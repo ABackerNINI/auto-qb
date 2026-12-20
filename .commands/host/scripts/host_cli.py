@@ -244,6 +244,13 @@ def cmd_uninstall(install_dir=None, *, purge_data: bool = False) -> int:
     except OSError as exc:
         print(f"[STOP] host.uninstall: {type(exc).__name__}: {exc}")
         return FAILED
+    if result.get("delegated"):
+        # 委托路径: 安装目录那份代码的卸载输出原样透传, 不重复打印本地摘要;
+        # 子进程无控制台输出(如 pythonw.exe)时回落到本地摘要, 由 result 字段保证口径一致
+        output = str(result.get("delegate_output") or "").strip()
+        if output:
+            print(output)
+            return OK
     runtime_text = "removed" if result.get("runtime_removed") else "absent"
     if result.get("task_state") == "unsupported":
         task_text = "skipped (unsupported_os)"

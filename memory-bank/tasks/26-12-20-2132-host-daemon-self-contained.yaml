@@ -10,9 +10,9 @@ steps:
   evidence: ''
   updated: 2026-12-20 21:32
 - id: uninstall-selfcontained
-  state: open
-  evidence: ''
-  updated: 2026-12-20 21:32
+  state: done
+  evidence: '委托卸载自包含落地: 每安装自带 runtime/host_cli.py + host_install.py, 约定根定位不扫描公共目录/零旧名; 升级旧卸旧新装新, 同版本幂等不委托; 递归自防 + digest 校验 + 降级守卫前置 + 子进程落地复核 + 裸命令仅留计划任务; 残留告警不再静默。评审 r3 收批 12 条引文全过, 修 11/入池 1(非原子升级 issue 0108), 检 12/12; 118 passed/1 skipped + 全量 host 314 passed/6 skipped/16 subtests + 守卫 9 passed'
+  updated: 2026-12-21 01:14
 - id: version-unify
   state: done
   evidence: HostVersion/HOST_VERSION 单一权威契约+read_version_marker source_digest 读取即校验+runtime_current digest 口径; test_host_version_guard 4 用例红→绿, test_host_install 69 passed; 评审 F1 minor 已修(签名走权威契约), 检1/1自查49行
@@ -80,5 +80,31 @@ events:
   step: ''
   from: ''
   to: 'interpreter-decouple 评审收批: 首轮正确性面检 1 条 nit(host_install.py:37 F8 docstring 陈旧)引文 PASS 已修; 关键风险 ShellExecuteExW 裸 lpFile 据微软官方文档证伪(裸名按 CWD/System32/PATH 搜索, runas 官方示例即裸名), task_python_exists 展示侧防护充分; r2 复评零发现。发现×修复对照 F1 nit 引文 PASS+已修(纯文档两行), 测试行为=静态审读无执行; 修0( nit 留痕)/入池0/检1/1/轮2。D12 极简方案落地: 裸 python 命令名+PATH, 前两案作废已归档(f80e80e6055c.void-direction-change/.void-authenticode)'
+- time: 2026-12-21 00:59
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'uninstall-selfcontained 实施决策(非方向性, 主代理裁决): 委托卸载仅在已装 runtime 与当前源码 digest 不同时触发; 同版本幂等重装不委托, 避免每次重装把刚装的自己卸掉; 旧版本委托卸载主路径不受影响。改动文件: .commands/host/scripts/host_install.py, .commands/host/scripts/host_cli.py, .commands/host/scripts/test_host_install.py。约定定位安装根下 runtime/host_cli.py, 不扫描公共目录。'
+- time: 2026-12-21 01:14
+  command: kb.step
+  step: uninstall-selfcontained
+  from: open
+  to: done
+- time: 2026-12-21 01:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'uninstall-selfcontained 评审收批: r3 三面(正确性/安全/测试缺口)检 12 条引文全 PASS, 修 11/入池 1/检 12/12/轮 3。发现×修复对照: F1(安全 minor, host_install.py:207 委托脚本仅凭子串即执行)→_runtime_uninstall_entry 增加 marker 文件清单 sha256 校验, 失败不委托; F2(安全 minor, :245 裸命令 PATH 劫持)→新增 _delegate_python 用 sys.executable 绝对路径并在 Windows 归一 python.exe; F3(正确性 major, :1364 升级委托绕过降级守卫)→新增 _guard_downgrade_before_delegation 在委托前拒绝降级, force 放行; F4(正确性 minor, :274 硬编码卸载结果)→子进程成功后复核 runtime/marker/任务并按实测填字段, 残留抛 delegate_uninstall_incomplete; F5(正确性 minor, :1363 先卸旧后装新非原子)→裁决为计划 D7 固有取舍, 入池 issue 26-12-21-0108, 本批不改; F6(测试缺口 minor, host_cli.py:250)→补 delegate_output 空/None 回落本地摘要用例; F7(:1361 install 递归自防)→补用例; F8(:1324 保守委托分支)→改为不委托并补三类桩; F9(:235 委托判据分支)→补 digest 相等/不等及 marker 异常用例; F10(:248 env 透传)→补 env 拷贝断言; F11(:1450 残留告警)→补 stdout WARN 与 warning 文件畸形 JSON 用例; F12(test_host_install.py:1795 installer 缺失分支)→补单独删除 installer 用例。测试行为: 指定集 118 passed/1 skipped/3 subtests, 全量 host 314 passed/6 skipped/16 subtests, naming/version 守卫 9 passed。Review:
+    代码配置 · 1035 行 · blocker 0 · 修 11 · 入池 1 · 检 12/12 · 基 d963e39a3750 · 派发 3 · 轮 3 · 复评后修 635 行 · 落后 不可核实'
+- time: 2026-12-21 01:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '涉码轮全量复核全绿(见 kb.baseline): 7928 passed/8 skipped, 覆盖率 99.55%。首次 test.full 因外部 TMPDIR 带自举标记导致 coverage 未 retarget 出现 TOTAL 0% 假红, 改用无标记临时根后恢复; 已对 coverage-xdist-zero 记复发 1 次并写明未命中原因。kb.check/kb.docmap/doc.links 全绿; doc.caps 3 项存量 cap 债务不拦提交, 转告用户另开会话清理。'
+- time: 2026-12-21 01:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '提交前 trailer 重取: 因坑档复发记账与 issue HTML 纳入可评面, 闸门实算由 1035 行变为 1061 行, 基哈希由 d963e39a3750 变为 57c6fbf0e9ea; 发现处置不变(修 11/入池 1/检 12/12/轮 3), 提交信息按重取后的 Review 整行写入。'
 hold: ''
-checksum: 3b04da85976ea559b8132e794aca33814d125eac3f7144956667e4d69f8d68a0
+checksum: f3f22daba5c4f0c2258106208a54d86d85895a65a503f239fdf8d9ba7b4c8592

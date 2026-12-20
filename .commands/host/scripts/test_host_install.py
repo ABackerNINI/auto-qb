@@ -64,6 +64,32 @@
 - test_cli_status_hints_missing_task_interpreter       status: 任务解释器不存在时给重装指引(F8)
 - test_cli_parser_install_uninstall_status             CLI 子命令解析 install/uninstall/status 参数
 - test_service_status_reports_runtime_version         HostService status 响应带 runtime_version
+- test_runtime_uninstall_entry_recognizes_only_self    自带卸载入口: 仅 <root>/runtime 双脚本+符号可识别, 缺一/损坏/非UTF-8 均 None; 不扫描公共目录
+- test_uninstall_delegates_to_runtime_cli             委托卸载走 runtime 那份代码: 子进程命令指向 <root>/runtime/host_cli.py uninstall --install-dir, 非当前 clone
+- test_uninstall_delegate_passes_purge_data           委托路径 --purge-data 原样透传, 结果 delegated/purge_data 正确
+- test_uninstall_delegate_failure_raises              委托失败(非 0/超时/启动异常)显式 InstallError, 不静默跳过(D10)
+- test_uninstall_delegate_self_guard_skips            被委托进程就是安装目录那份代码时不再委托, 直接落地卸载(递归自防)
+- test_uninstall_corrupt_runtime_falls_back           根在但 runtime 脚本缺失/损坏时走现有卸载流程, 不静默成功
+- test_install_upgrade_delegates_old_uninstall_first  升级「旧卸旧新装新」: 先委托旧安装卸载(保留数据)再全新安装, 顺序钉死且失败即中止
+- test_install_same_version_idempotent_no_delegate    同版本幂等重装不委托(零副作用)
+- test_install_no_scan_and_no_legacy_names            约定定位: 只按 COMMANDS_HOST_INSTALL_DIR/默认根, 不扫描公共目录; 源码零旧名
+- test_deploy_runtime_backup_residual_warns           残留告警: .runtime.old.* 删除失败收集到 warnings + 打印 [WARN], 不再静默
+- test_install_result_carries_backup_residual         残留告警回传: install 结果带 runtime_backup_residual 且 CLI 显示 [WARN]
+- test_cli_uninstall_delegated_output_passthrough     CLI 委托路径: 安装目录那份卸载输出原样透传, 不重复本地摘要
+- test_cli_uninstall_delegated_empty_output_falls_back  委托输出为空/None: CLI 回落本地摘要, 不打印空原文
+- test_install_recursion_self_guard_no_delegate       install 递归自防: 入口就是安装目录那份时不委托、不许 subprocess
+- test_install_should_delegate_corrupt_or_missing_marker_no_delegate  升级判据: marker 损坏/缺失/文件清单读取失败一律不委托
+- test_install_should_delegate_digest_equality_and_difference  升级判据: digest 相等不委托, 不等才委托且不 purge
+- test_uninstall_should_delegate_digest_and_marker_cases  卸载判据: digest 相等/不等、marker 损坏/缺失不委托
+- test_uninstall_delegate_env_is_copy_with_caller_data_dir  委托 env 是调用方环境的拷贝, 含 COMMANDS_HOST_DATA_DIR
+- test_install_backup_residual_warns_on_stdout        残留告警: redirect_stdout 捕获 [WARN] 与残留路径
+- test_write_warning_file_and_read_warning_file       告警文件: 占位不覆盖, 畸形 JSON/非 list 返回 []
+- test_runtime_uninstall_entry_missing_installer_returns_none  入口识别: 只删 installer 也返回 None
+- test_runtime_uninstall_entry_tampered_digest_no_delegate  完整性: 脚本 sha256 被篡改则 entry None、不委托
+- test_delegate_python_uses_absolute_non_pythonw      委托解释器: 绝对路径, Windows 有 python.exe 兄弟时不用 pythonw.exe
+- test_delegate_uninstall_incomplete_when_runtime_survives  委托复核: rc=0 但 runtime 残留抛 delegate_uninstall_incomplete
+- test_delegate_uninstall_verifies_fields             委托复核: 实测 runtime/marker/task 字段, 非 Windows 记 unsupported
+- test_install_downgrade_guard_before_delegation      降级守卫先于委托: 未 force 拒绝且不委托, force 允许委托
 """
 from __future__ import annotations
 
@@ -71,6 +97,8 @@ import contextlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1136,6 +1164,26 @@ class DeployRuntimeTest(unittest.TestCase):
         leftovers = [p.name for p in self.root.iterdir() if p.name.startswith(".runtime.old.")]
         self.assertEqual(len(leftovers), 1)
 
+    def test_deploy_runtime_backup_residual_warns(self):
+        self._place_old_runtime()
+        real_rmtree = hi.shutil.rmtree
+
+        def _flaky_rmtree(path, *args, **kwargs):
+            if ".runtime.old." in str(path):
+                raise OSError("假删除失败")
+            return real_rmtree(path, *args, **kwargs)
+
+        warnings: list[str] = []
+        err = io.StringIO()
+        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky_rmtree), \
+                contextlib.redirect_stderr(err):
+            hi._deploy_runtime(self.root, self.staged, self.files, warnings=warnings)
+        leftovers = [p.name for p in self.root.iterdir() if p.name.startswith(".runtime.old.")]
+        self.assertEqual(len(leftovers), 1)
+        self.assertEqual(warnings, [str(self.root / leftovers[0])])
+        self.assertIn("[WARN]", err.getvalue())
+        self.assertIn(".runtime.old.", err.getvalue())
+
     def test_remove_tree_under_rejects_symlink_and_escape(self):
         outside = self.base / "outside"
         outside.mkdir()
@@ -1719,6 +1767,471 @@ class ServiceStatusTest(InstallFlowBase):
         self.assertTrue(resp["ok"], resp)
         self.assertEqual(resp["runtime_version"], hi.RUNTIME_VERSION)
         self.assertEqual(resp["runtime_version"], proto.RUNTIME_VERSION)
+
+
+def _make_recognizable_source(base: Path) -> Path:
+    """造一个带『可识别自带卸载入口』的运行时源(供委托测试用)。"""
+    base.mkdir(parents=True, exist_ok=True)
+    src = _make_source(base)
+    (src / "host_cli.py").write_text(
+        "def cmd_uninstall(install_dir=None, *, purge_data=False):\n    return 0\n", encoding="utf-8"
+    )
+    (src / "host_install.py").write_text(
+        "def uninstall(install_root=None, *, environ=None, purge_data=False):\n    return {}\n",
+        encoding="utf-8",
+    )
+    return src
+
+
+class DelegatedUninstallTest(InstallFlowBase):
+    """期二: 自带卸载委托 / 升级旧卸旧新装新 / 约定定位。"""
+
+    def setUp(self):
+        super().setUp()
+        self.src = _make_recognizable_source(self.base / "rec-source")
+
+    @staticmethod
+    def _proc(rc=0, stdout="", stderr=""):
+        return subprocess.CompletedProcess(args=[], returncode=rc, stdout=stdout, stderr=stderr)
+
+    def _clean_run(self, rc=0, stdout="", stderr=""):
+        """模拟委托子进程真的完成了卸载: 删 runtime/marker 并把任务转成 absent。
+
+        委托后产品代码会做落地复核, 桩必须把子进程该做的删除也做掉, 否则会被复核拦下。
+        """
+        def _run(*args, **kwargs):
+            runtime = hi.runtime_dir(self.root)
+            if runtime.exists():
+                shutil.rmtree(runtime)
+            marker = hi.version_path(self.root)
+            if marker.exists():
+                marker.unlink()
+            self.task_state = "absent"
+            self.running = False  # 子进程卸载会停掉守护进程
+            return self._proc(rc=rc, stdout=stdout, stderr=stderr)
+        return _run
+
+    def run_capture(self, func, *args, **kwargs):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = func(*args, **kwargs)
+        return rc, out.getvalue()
+
+    def test_runtime_uninstall_entry_recognizes_only_self(self):
+        self.install()
+        entry = hi._runtime_uninstall_entry(self.root)
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry[0], self.root / "runtime" / "host_cli.py")
+        self.assertEqual(entry[1], self.root / "runtime" / "host_install.py")
+        # 缺一不可
+        entry[0].unlink()
+        self.assertIsNone(hi._runtime_uninstall_entry(self.root))
+        # 无卸载符号不可识别
+        entry[0].write_text("print('cli')\n", encoding="utf-8")
+        self.assertIsNone(hi._runtime_uninstall_entry(self.root))
+        # 非 UTF-8 损坏不可识别
+        entry[0].write_text("def cmd_uninstall(): pass\n", encoding="utf-8")
+        entry[1].write_bytes(b"\xff\xfe")
+        self.assertIsNone(hi._runtime_uninstall_entry(self.root))
+        # 不扫描公共目录: runtime 外的诱饵不算
+        decoy = self.base / "decoy-runtime"
+        decoy.mkdir()
+        (decoy / "host_cli.py").write_text("def cmd_uninstall(): pass\n", encoding="utf-8")
+        (decoy / "host_install.py").write_text("def uninstall(): pass\n", encoding="utf-8")
+        empty_root = self.base / "empty-root"
+        empty_root.mkdir()
+        self.assertIsNone(hi._runtime_uninstall_entry(empty_root))
+
+    def test_uninstall_delegates_to_runtime_cli(self):
+        self.install()
+        with mock.patch.object(hi.subprocess, "run",
+                               side_effect=self._clean_run(stdout="delegated ok\n")) as run:
+            result = self.uninstall()
+        self.assertTrue(result["delegated"])
+        self.assertEqual(result["delegate_entry"], str(self.root / "runtime" / "host_cli.py"))
+        args = run.call_args.args[0]
+        self.assertEqual(args[1], str(self.root / "runtime" / "host_cli.py"))
+        self.assertEqual(args[2], "uninstall")
+        self.assertIn("--install-dir", args)
+        self.assertEqual(args[args.index("--install-dir") + 1], str(self.root))
+        self.assertNotIn("--purge-data", args)
+        self.assertIn("delegated ok", result["delegate_output"])
+        # 委托的是安装目录那份代码: 命令路径落在 runtime 下, 不是当前 clone 的 host_cli.py
+        self.assertNotEqual(args[1], str(SCRIPTS_DIR / "host_cli.py"))
+        self.assertEqual(run.call_args.kwargs["timeout"], hi.DELEGATE_TIMEOUT_SECONDS)
+
+    def test_uninstall_delegate_passes_purge_data(self):
+        self.install()
+        with mock.patch.object(hi.subprocess, "run", side_effect=self._clean_run()) as run:
+            result = self.uninstall(purge_data=True)
+        args = run.call_args.args[0]
+        self.assertIn("--purge-data", args)
+        self.assertEqual(result["data_state"], "purged")
+
+    def test_uninstall_delegate_failure_raises(self):
+        self.install()
+        # 子进程非 0
+        with mock.patch.object(hi.subprocess, "run", return_value=self._proc(rc=3, stderr="boom")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "delegate_uninstall_failed")
+        self.assertIn("boom", str(ctx.exception))
+        # 超时
+        timeout = subprocess.TimeoutExpired(cmd=["x"], timeout=1)
+        with mock.patch.object(hi.subprocess, "run", side_effect=timeout):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "delegate_uninstall_timeout")
+        # 启动异常
+        with mock.patch.object(hi.subprocess, "run", side_effect=OSError("spawn failed")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "delegate_uninstall_failed")
+
+    def test_uninstall_delegate_self_guard_skips(self):
+        self.install()
+        # 模拟当前代码就是安装目录那份: __file__ 指向 runtime 的 installer
+        with mock.patch.object(hi, "__file__", str(self.root / "runtime" / "host_install.py")), \
+                mock.patch.object(hi.subprocess, "run") as run:
+            result = self.uninstall()
+        run.assert_not_called()
+        self.assertFalse(result.get("delegated"))
+        self.assertTrue(result["runtime_removed"])
+        self.assertFalse((self.root / "runtime").exists())
+
+    def test_uninstall_corrupt_runtime_falls_back(self):
+        self.install()
+        (self.root / "runtime" / "host_cli.py").write_text("print('x')\n", encoding="utf-8")
+        with mock.patch.object(hi.subprocess, "run") as run:
+            result = self.uninstall()
+        run.assert_not_called()
+        self.assertFalse(result.get("delegated"))
+        self.assertTrue(result["runtime_removed"])
+        self.assertFalse((self.root / "runtime").exists())
+
+    def test_install_upgrade_delegates_old_uninstall_first(self):
+        self.install()
+        self.bump_source("host_daemon.py", "print('daemon v2')\n")
+        order: list[str] = []
+        real_invoke = hi._invoke_apply
+
+        def _record_invoke(payload):
+            order.append("install")
+            return real_invoke(payload)
+
+        def _fake_run(*args, **kwargs):
+            order.append("delegate")
+            return self._clean_run(stdout="old uninstalled\n")(*args, **kwargs)
+
+        with mock.patch.object(hi.subprocess, "run", side_effect=_fake_run), \
+                mock.patch.object(hi, "_invoke_apply", side_effect=_record_invoke):
+            result = self.install()
+        self.assertEqual(order, ["delegate", "install"], order)
+        self.assertTrue(result["runtime_changed"])
+        # 委托失败 -> 安装中止, 不带着残留硬装(再 bump 一次以触发下一轮旧卸旧)
+        self.bump_source("host_daemon.py", "print('daemon v4')\n")
+        order.clear()
+        with mock.patch.object(hi.subprocess, "run", return_value=self._proc(rc=9, stderr="delegate boom")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install()
+        self.assertEqual(ctx.exception.code, "delegate_uninstall_failed")
+        self.assertEqual(order, [])
+
+    def test_install_same_version_idempotent_no_delegate(self):
+        self.install()
+        with mock.patch.object(hi.subprocess, "run") as run:
+            result = self.install()
+        run.assert_not_called()
+        self.assertFalse(result["runtime_changed"])
+
+    def test_install_no_scan_and_no_legacy_names(self):
+        env = {
+            "COMMANDS_HOST_INSTALL_DIR": str(self.root),
+            "COMMANDS_HOST_DATA_DIR": str(self.data),
+        }
+        self.assertEqual(hi._resolve_root(None, env), self.root)
+        self.assertEqual(hi._resolve_root(str(self.base / "explicit"), env), self.base / "explicit")
+        for filename in ("host_install.py", "host_cli.py"):
+            text = (SCRIPTS_DIR / filename).read_text(encoding="utf-8")
+            for token in ("doubao-host", "DOUBAO_HOST", "DoubaoHost"):
+                self.assertNotIn(token, text)
+
+    def test_install_result_carries_backup_residual(self):
+        self.install()
+        self.bump_source("host_daemon.py", "print('daemon v3')\n")
+        real_rmtree = hi.shutil.rmtree
+
+        def _flaky_rmtree(path, *args, **kwargs):
+            if ".runtime.old." in str(path):
+                raise OSError("假删除失败")
+            return real_rmtree(path, *args, **kwargs)
+
+        # 残留告警属于「原地升级」路径: 关掉委托, 让旧 runtime 进 backup 再删失败
+        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky_rmtree), \
+                mock.patch.object(hi, "_install_should_delegate", return_value=False):
+            result = self.install()
+        self.assertTrue(result["runtime_backup_residual"])
+        self.assertIn(".runtime.old.", result["runtime_backup_residual"][0])
+
+    def test_cli_uninstall_delegated_output_passthrough(self):
+        self.install()
+        delegated = {
+            "delegated": True,
+            "delegate_output": "  install_root=runtime-root runtime=removed marker=removed\n",
+        }
+        with mock.patch.object(hi, "uninstall", return_value=delegated):
+            rc, out = self.run_capture(cli.cmd_uninstall, str(self.root))
+        self.assertEqual(rc, 0)
+        self.assertIn("install_root=runtime-root", out)
+        self.assertNotIn("marker=absent", out)
+
+    def test_cli_uninstall_delegated_empty_output_falls_back(self):
+        """委托输出为空/None/纯空白时 CLI 回落本地摘要, 不打印空原文。"""
+        base = {
+            "delegated": True,
+            "install_root": str(self.root),
+            "runtime_dir": str(hi.runtime_dir(self.root)),
+            "data_dir": str(self.data),
+            "runtime_removed": True,
+            "marker_removed": True,
+            "task_name": hi.TASK_NAME,
+            "task_state": "absent",
+            "task_removed": True,
+            "data_state": "preserved",
+            "purged_dirs": [],
+        }
+        for output in ("", None, "  \n  "):
+            with self.subTest(output=output):
+                with mock.patch.object(hi, "uninstall", return_value=dict(base, delegate_output=output)):
+                    rc, out = self.run_capture(cli.cmd_uninstall, str(self.root))
+                self.assertEqual(rc, 0, out)
+                self.assertIn(f"install_root={self.root}", out)
+                self.assertIn("marker=removed", out)
+                self.assertIn("runtime=removed", out)
+                self.assertIn("data=preserved", out)
+                self.assertNotIn("[STOP]", out)
+
+    def test_install_recursion_self_guard_no_delegate(self):
+        """install 递归自防: 入口就是安装目录那份 installer 时不委托, 也不起子进程。"""
+        self.install()
+        self.bump_source("host_daemon.py", "print('daemon v3')\n")
+        with mock.patch.object(hi, "__file__", str(self.root / "runtime" / "host_install.py")), \
+                mock.patch.object(hi.subprocess, "run") as run, \
+                mock.patch.object(hi, "_delegate_uninstall") as delegate:
+            result = self.install()
+        run.assert_not_called()
+        delegate.assert_not_called()
+        self.assertTrue(result["runtime_changed"])
+
+    def test_install_should_delegate_corrupt_or_missing_marker_no_delegate(self):
+        """升级判据: marker 损坏/缺失/文件清单读取失败一律不委托。"""
+        self.install()
+        entry = (self.root / "runtime" / "host_cli.py", self.root / "runtime" / "host_install.py")
+        source = hi.build_source_manifest(self.src)
+        with mock.patch.object(hi, "read_version_marker", return_value=None):
+            self.assertFalse(hi._install_should_delegate(self.root, source, entry))
+        with mock.patch.object(hi, "read_version_marker",
+                               side_effect=hi.InstallError("corrupt_install", "bad")):
+            self.assertFalse(hi._install_should_delegate(self.root, source, entry))
+        fake_marker = {
+            "runtime_version": hi.RUNTIME_VERSION,
+            "protocol_version": proto.PROTOCOL_VERSION,
+            "source_digest": source["digest"],
+        }
+        with mock.patch.object(hi, "read_version_marker", return_value=fake_marker), \
+                mock.patch.object(hi, "_file_manifest",
+                                  side_effect=hi.InstallError("read_failed", "boom")):
+            self.assertFalse(hi._install_should_delegate(self.root, source, entry))
+
+    def test_install_should_delegate_digest_equality_and_difference(self):
+        """升级判据: digest 相等(当前安装)不委托, 不等才委托且固定 purge_data=False。"""
+        self.install()
+        entry = (self.root / "runtime" / "host_cli.py", self.root / "runtime" / "host_install.py")
+        source = hi.build_source_manifest(self.src)
+        self.assertFalse(hi._install_should_delegate(self.root, source, entry))
+        with mock.patch.object(hi.subprocess, "run") as run:
+            result = self.install()
+        run.assert_not_called()
+        self.assertFalse(result["runtime_changed"])
+        # 判据侧: source digest 变化即视为旧安装
+        self.assertTrue(hi._install_should_delegate(self.root, dict(source, digest="1" * 64), entry))
+        # 端到端: 源变更触发委托, 不带 --purge-data
+        self.bump_source("host_daemon.py", "print('daemon v9')\n")
+        with mock.patch.object(hi.subprocess, "run", side_effect=self._clean_run()) as run:
+            self.install()
+        self.assertNotIn("--purge-data", run.call_args.args[0])
+
+    def test_uninstall_should_delegate_digest_and_marker_cases(self):
+        """卸载判据: digest 相等不委托, 不等才委托; marker 损坏/缺失一律不委托。"""
+        self.install()
+        entry = (self.root / "runtime" / "host_cli.py", self.root / "runtime" / "host_install.py")
+        marker = self.marker()
+        current = hi.build_source_manifest()
+        with mock.patch.object(hi, "read_version_marker",
+                               return_value=dict(marker, source_digest=current["digest"])), \
+                mock.patch.object(hi, "build_source_manifest", return_value=current):
+            self.assertFalse(hi._uninstall_should_delegate(self.root, entry))
+        with mock.patch.object(hi, "read_version_marker",
+                               return_value=dict(marker, source_digest="f" * 64)), \
+                mock.patch.object(hi, "build_source_manifest", return_value=current):
+            self.assertTrue(hi._uninstall_should_delegate(self.root, entry))
+        with mock.patch.object(hi, "read_version_marker",
+                               side_effect=hi.InstallError("corrupt_install", "bad")):
+            self.assertFalse(hi._uninstall_should_delegate(self.root, entry))
+        with mock.patch.object(hi, "read_version_marker", return_value=None):
+            self.assertFalse(hi._uninstall_should_delegate(self.root, entry))
+
+    def test_uninstall_delegate_env_is_copy_with_caller_data_dir(self):
+        """委托 env 是调用方环境的拷贝, 含 COMMANDS_HOST_DATA_DIR 且不是同一对象。"""
+        self.install()
+        caller_env = dict(self.env, COMMANDS_HOST_DATA_DIR=str(self.data))
+        with mock.patch.object(hi.subprocess, "run", side_effect=self._clean_run()) as run:
+            hi.uninstall(str(self.root), environ=caller_env, purge_data=False)
+        child_env = run.call_args.kwargs["env"]
+        self.assertEqual(child_env["COMMANDS_HOST_DATA_DIR"], str(self.data))
+        self.assertIsNot(child_env, caller_env)
+
+    def test_install_backup_residual_warns_on_stdout(self):
+        """残留告警: redirect_stdout 包裹 install, 断言 [WARN] 与残留路径都出现。"""
+        self.install()
+        self.bump_source("host_daemon.py", "print('daemon v5')\n")
+        real_rmtree = hi.shutil.rmtree
+
+        def _flaky(path, *args, **kwargs):
+            if ".runtime.old." in str(path):
+                raise OSError("假删除失败")
+            return real_rmtree(path, *args, **kwargs)
+
+        out = io.StringIO()
+        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky), \
+                mock.patch.object(hi, "_install_should_delegate", return_value=False), \
+                contextlib.redirect_stdout(out):
+            result = self.install()
+        residual = result["runtime_backup_residual"][0]
+        self.assertIn(".runtime.old.", residual)
+        self.assertIn("[WARN]", out.getvalue())
+        self.assertIn(residual, out.getvalue())
+
+    def test_write_warning_file_and_read_warning_file(self):
+        """告警文件: 占位不覆盖; 畸形 JSON / 非 list 的 warnings 都返回 []。"""
+        victim = self.base / "warning-occupied.json"
+        victim.write_text("占位", encoding="utf-8")
+        hi._write_warning_file({"warning_path": str(victim)}, ["x"])
+        self.assertEqual(victim.read_text(encoding="utf-8"), "占位")
+
+        path = self.base / "warning.json"
+        hi._write_warning_file({"warning_path": str(path)}, ["a", "b"])
+        self.assertEqual(hi._read_warning_file({"warning_path": str(path)}), ["a", "b"])
+
+        bad = self.base / "bad-warning.json"
+        bad.write_text("{not json", encoding="utf-8")
+        self.assertEqual(hi._read_warning_file({"warning_path": str(bad)}), [])
+        nonlist = self.base / "nonlist-warning.json"
+        nonlist.write_text(json.dumps({"warnings": "abc"}), encoding="utf-8")
+        self.assertEqual(hi._read_warning_file({"warning_path": str(nonlist)}), [])
+        self.assertEqual(hi._read_warning_file({}), [])
+
+    def test_runtime_uninstall_entry_missing_installer_returns_none(self):
+        """入口识别: 只删 installer 也必须返回 None(原用例只删 cli)。"""
+        self.install()
+        installer = hi.runtime_dir(self.root) / hi.SELF_UNINSTALL_INSTALLER
+        self.assertIsNotNone(hi._runtime_uninstall_entry(self.root))
+        installer.unlink()
+        self.assertIsNone(hi._runtime_uninstall_entry(self.root))
+
+    def test_runtime_uninstall_entry_tampered_digest_no_delegate(self):
+        """完整性: 委托脚本 sha256 被篡改后 entry 为 None, 不发生委托。"""
+        self.install()
+        cli = hi.runtime_dir(self.root) / hi.SELF_UNINSTALL_CLI
+        # 保留结构符号, 仅篡改内容: 结构识别仍通过, 摘要校验必须拦下
+        cli.write_text(cli.read_text(encoding="utf-8") + "# tampered\n", encoding="utf-8")
+        self.assertIsNotNone(hi._runtime_uninstall_entry(self.root))
+        self.assertIsNone(hi._runtime_uninstall_entry(self.root, verify_digest=True))
+        with mock.patch.object(hi.subprocess, "run") as run:
+            result = self.uninstall()
+        run.assert_not_called()
+        self.assertFalse(result.get("delegated"))
+        self.assertTrue(result["runtime_removed"])
+
+    def test_delegate_python_uses_absolute_non_pythonw(self):
+        """委托解释器为绝对路径; Windows 有 python.exe 兄弟时不选 pythonw.exe。"""
+        fake_dir = self.base / "py"
+        fake_dir.mkdir()
+        pythonw = fake_dir / "pythonw.exe"
+        python = fake_dir / "python.exe"
+        pythonw.write_bytes(b"")
+        python.write_bytes(b"")
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi.sys, "executable", str(pythonw)):
+            delegated = hi._delegate_python()
+        self.assertTrue(os.path.isabs(delegated))
+        self.assertEqual(delegated, str(python))
+        self.assertEqual(os.path.basename(delegated).lower(), "python.exe")
+        # 无 python.exe 兄弟时退回 pythonw.exe 绝对路径
+        python.unlink()
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi.sys, "executable", str(pythonw)):
+            self.assertEqual(hi._delegate_python(), str(pythonw))
+        # 非 Windows 原样返回绝对路径
+        with mock.patch.object(hi, "IS_WINDOWS", False), \
+                mock.patch.object(hi.sys, "executable", str(pythonw)):
+            self.assertEqual(hi._delegate_python(), str(pythonw))
+
+    def test_delegate_uninstall_incomplete_when_runtime_survives(self):
+        """复核: 子进程 rc=0 但 runtime 仍在 -> delegate_uninstall_incomplete。"""
+        self.install()
+        cli = self.root / "runtime" / "host_cli.py"
+        with mock.patch.object(hi.subprocess, "run",
+                               return_value=self._proc(stdout="claimed ok\n")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._delegate_uninstall(self.root, self.env, cli, purge_data=False)
+        self.assertEqual(ctx.exception.code, "delegate_uninstall_incomplete")
+        self.assertIn(str(hi.runtime_dir(self.root)), str(ctx.exception))
+
+    def test_delegate_uninstall_verifies_fields(self):
+        """复核: runtime/marker/task 字段按实测填写; 非 Windows 记 unsupported。"""
+        self.install()
+        cli = self.root / "runtime" / "host_cli.py"
+        with mock.patch.object(hi.subprocess, "run",
+                               side_effect=self._clean_run(stdout="ok")) as run:
+            result = hi._delegate_uninstall(self.root, self.env, cli, purge_data=True)
+        self.assertTrue(result["runtime_removed"])
+        self.assertTrue(result["marker_removed"])
+        self.assertEqual(result["task_state"], "absent")
+        self.assertTrue(result["task_removed"])
+        self.assertEqual(result["data_state"], "purged")
+        self.assertEqual(result["purged_dirs"], [])
+        self.assertEqual(result["delegate_output"], "ok")
+        self.assertIsNot(run.call_args.kwargs["env"], self.env)
+
+        self.install()
+        with mock.patch.object(hi, "IS_WINDOWS", False), \
+                mock.patch.object(hi.subprocess, "run", side_effect=self._clean_run()), \
+                mock.patch.object(hi, "_task_state", side_effect=AssertionError("非 Windows 不应查任务")):
+            result = hi._delegate_uninstall(self.root, self.env, cli, purge_data=False)
+        self.assertEqual(result["task_state"], "unsupported")
+        self.assertTrue(result["runtime_removed"])
+        self.assertTrue(result["marker_removed"])
+
+    def test_install_downgrade_guard_before_delegation(self):
+        """降级守卫先于委托: 未 force 直接拒绝且不委托; force=True 才走旧卸旧新装新。"""
+        self.install()
+        marker = self.marker()
+        marker["runtime_version"] = "9.9.9"
+        hi.host_state.atomic_write_json(hi.version_path(self.root), marker)
+        self.bump_source("host_daemon.py", "print('daemon v6')\n")
+        with mock.patch.object(hi.subprocess, "run") as run, \
+                mock.patch.object(hi, "_delegate_uninstall") as delegate:
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install()
+        self.assertEqual(ctx.exception.code, "downgrade_refused")
+        run.assert_not_called()
+        delegate.assert_not_called()
+        self.assertEqual(self.marker()["runtime_version"], "9.9.9")
+        with mock.patch.object(hi.subprocess, "run", side_effect=self._clean_run()) as run:
+            result = self.install(force=True)
+        self.assertTrue(run.called)
+        self.assertTrue(result["runtime_changed"])
 
 
 if __name__ == "__main__":

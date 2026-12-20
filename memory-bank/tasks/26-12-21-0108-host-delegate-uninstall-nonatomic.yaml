@@ -1,0 +1,20 @@
+key: host-delegate-uninstall-nonatomic
+topic: host-delegate-uninstall-nonatomic
+plan: ''
+issues:
+- memory-bank/issues/26-12-21-0108-bug-host-delegate-uninstall-nonatomic.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-21 01:08
+events:
+- time: 2026-12-21 01:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 评审 F5 非原子升级入池, 独立成件不挂改造计划; 表单补齐现象/证据/影响面/定位锚点, 根因与建议修法待查
+hold: ''
+checksum: ac3d037c0c5298c9d399d40c46fca2a4849c21b255ae6272ff91d185cced0bde

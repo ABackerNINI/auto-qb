@@ -37,6 +37,19 @@
  - 解释器稳定面(F8): 计划任务使用裸命令名(pythonw.exe/python3)靠 PATH 解析, 不固化 clone 路径;
    interpreter_warning 仅为兼容已装旧任务的绝对路径(.venv/uv)告警; status 展示侧对裸名跳过存在性判断。
  - 非 Windows: 仍可复制运行时与写版本标识, 计划任务/进程检查/ACL 加固降级跳过并在结果中标明。
+ - 卸载自包含(期二 D6/D7/D8): 安装根自带 host_cli.py + host_install.py 且结构可识别时, 卸载优先
+   委托「该安装目录那份代码」清理它自己的任务/运行时/数据 —— 子进程执行 runtime/host_cli.py
+   uninstall --install-dir <root>, 非 0/超时/校验失败一律显式 InstallError(D10), 不静默跳过。
+   只按约定根(COMMANDS_HOST_INSTALL_DIR 覆盖 > 默认根)定位, 零旧名知识、不扫描公共目录;
+   安装根缺失走 F18 兜底, 脚本缺失/损坏走现有卸载流程而非静默成功。
+   委托脚本必须先过版本标识 sha256 校验: marker 缺失/损坏/两项脚本摘要不一致一律不委托,
+   绝不执行未验证的安装目录脚本; 委托解释器用当前进程绝对路径(避免 PATH 劫持与 pythonw.exe
+   无输出), 子进程 rc=0 后仍复核 runtime/marker/计划任务的真实落地结果, 有残留即报错。
+   升级编排「旧卸旧新装新」: install 前检测到约定根上有可识别且非当前的旧安装, 先委托旧代码卸载
+   (保留数据), 再全新安装; 委托失败即中止安装, 同版本幂等重装不委托。委托前先过降级守卫:
+   已装版本高于当前源且未 force 时直接拒绝, 杜绝「旧卸旧新装新」造成的无声降级。
+   递归自防: 被委托进程 runtime/host_install.py 与入口同路径时不再委托, 直接落地卸载。
+ - 残留告警: 升级替换运行时后 .runtime.old.* 备份删不掉时不再静默, 落 result 字段并打印 [WARN]。
  - 测试安全: 所有 schtasks/提权/进程探测/启动/ACL 都收敛到可打桩函数; 单元测试只使用临时目录,
    绝不实际改动本机计划任务或真实 %LOCALAPPDATA%\\commands-host。
 """
@@ -90,7 +103,11 @@ STOP_WAIT_SECONDS = 10.0
 STOP_POLL_SECONDS = 0.2
 SCHTASKS_TIMEOUT_SECONDS = 30.0
 ELEVATE_TIMEOUT_SECONDS = 120.0
+DELEGATE_TIMEOUT_SECONDS = 180.0
 MAX_PAYLOAD_CHARS = 24000
+# 安装自带卸载入口: 仅按 <root>/runtime 下的相对文件名定位, 不含任何旧名/旧根知识
+SELF_UNINSTALL_CLI = "host_cli.py"
+SELF_UNINSTALL_INSTALLER = "host_install.py"
 
 _VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -170,6 +187,152 @@ def runtime_dir(install_root) -> Path:
 
 def version_path(install_root) -> Path:
     return Path(install_root) / VERSION_FILENAME
+
+
+# ------------------------------------------------------------------ 安装自带卸载入口(自包含)
+
+
+def _runtime_uninstall_entry(root: Path, *, verify_digest: bool = False) -> tuple[Path, Path] | None:
+    """定位约定根自带的卸载入口, 返回 (cli, installer); 不可识别返回 None。
+
+    先做结构性识别: <root>/runtime/host_cli.py 与 host_install.py 都在、可读 UTF-8,
+    且分别含 cmd_uninstall / def uninstall 符号。不扫描公共目录、不硬编码旧名/旧根。
+    verify_digest=True(委托路径必开)时再加完整性校验: marker 必须可读且 files 中两项脚本
+    的 sha256 与磁盘文件一致; marker 缺失/损坏/文件清单非法/摘要不一致都返回 None ——
+    绝不执行未验证的安装目录脚本。
+    """
+    runtime = runtime_dir(root)
+    cli = runtime / SELF_UNINSTALL_CLI
+    installer = runtime / SELF_UNINSTALL_INSTALLER
+    if not (cli.is_file() and installer.is_file()):
+        return None
+    try:
+        cli_text = cli.read_text(encoding="utf-8")
+        installer_text = installer.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if "cmd_uninstall" not in cli_text or "def uninstall(" not in installer_text:
+        return None
+    if verify_digest:
+        try:
+            marker = read_version_marker(root)
+        except InstallError:
+            return None
+        if marker is None:
+            return None
+        files = marker.get("files")
+        if not isinstance(files, dict):
+            return None
+        for path, name in ((cli, SELF_UNINSTALL_CLI), (installer, SELF_UNINSTALL_INSTALLER)):
+            meta = files.get(name)
+            if not isinstance(meta, dict):
+                return None
+            expected = meta.get("sha256")
+            if not isinstance(expected, str) or _SHA256_RE.match(expected) is None:
+                return None
+            try:
+                actual = _sha256_file(path)
+            except OSError:
+                return None
+            if actual != expected:
+                return None
+    return cli, installer
+
+
+def _is_current_installation(installer: Path) -> bool:
+    """被委托进程若正运行在安装目录那份 host_install.py 里, 则不再委托(递归自防)。"""
+    try:
+        return Path(installer).resolve() == Path(__file__).resolve()
+    except OSError:
+        return False
+
+
+def _uninstall_should_delegate(root: Path, entry) -> bool:
+    """仅当自带卸载入口可识别且已装运行时非当前源时委托(旧卸旧)。
+
+    同版本由当前代码直接卸载, 避免无谓的二次进程与输出丢失; 标记损坏/缺失/当前源不可读时
+    一律不委托 —— 没有可信依据时不能执行安装目录那份脚本, 改由当前代码按现有口径处理。
+    """
+    if entry is None:
+        return False
+    try:
+        marker = read_version_marker(root)
+        current = build_source_manifest()
+    except InstallError:
+        return False
+    if marker is None:
+        return False
+    return marker.get("source_digest") != current["digest"]
+
+
+def _delegate_uninstall(root: Path, env, cli: Path, *, purge_data: bool) -> dict:
+    """委托安装目录自带的 host_cli.py 卸载; 子进程非 0/超时/异常一律抛 InstallError(D10)。
+
+    委托的是安装目录那份代码(命令行指向 runtime 下的 cli), 解释器用当前进程的绝对路径
+    (不经 PATH 解析, 也不让 pythonw.exe 吞掉输出), 当前代码只负责构造命令行与判定结果,
+    不直接删任务/运行时/数据。--install-dir 与 --purge-data 原样透传, 等价于调用方显式传
+    install_root。子进程 rc=0 后仍复核 runtime/版本标识/计划任务的真实落地结果, 有残留即抛
+    delegate_uninstall_incomplete, 不合成一个假的「已卸载」摘要。
+    """
+    args = [_delegate_python(), str(cli), "uninstall", "--install-dir", str(root)]
+    if purge_data:
+        args.append("--purge-data")
+    child_env = dict(env)
+    try:
+        proc = subprocess.run(
+            args, env=child_env, capture_output=True, text=True,
+            timeout=DELEGATE_TIMEOUT_SECONDS, check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise InstallError(
+            "delegate_uninstall_timeout",
+            f"自带卸载超时({DELEGATE_TIMEOUT_SECONDS:.0f}s): {cli}; 请手工核查安装目录 {root} 与计划任务 {TASK_NAME}",
+        ) from exc
+    except OSError as exc:
+        raise InstallError(
+            "delegate_uninstall_failed",
+            f"无法启动自带卸载 {cli}: {exc}; 请手工运行 `python host_cli.py uninstall --install-dir {root}`",
+        ) from exc
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()[:400]
+        raise InstallError(
+            "delegate_uninstall_failed",
+            f"自带卸载失败(rc={proc.returncode}): {detail}; 请手工核查 {root} 与计划任务 {TASK_NAME}",
+        )
+    runtime = runtime_dir(root)
+    marker_path = version_path(root)
+    runtime_removed = not (runtime.exists() or runtime.is_symlink())
+    marker_removed = not (marker_path.exists() or marker_path.is_symlink())
+    task_state = _task_state() if IS_WINDOWS else "unsupported"
+    task_removed = task_state in ("absent", "unsupported")
+    if not runtime_removed or not marker_removed or task_state == "present":
+        residual = []
+        if not runtime_removed:
+            residual.append(str(runtime))
+        if not marker_removed:
+            residual.append(str(marker_path))
+        if task_state == "present":
+            residual.append(f"计划任务 {TASK_NAME}")
+        raise InstallError(
+            "delegate_uninstall_incomplete",
+            f"自带卸载子进程返回成功但落地复核仍有残留: {', '.join(residual)}; 请手工核查 {root}",
+        )
+    return {
+        "install_root": str(root),
+        "runtime_dir": str(runtime),
+        "data_dir": str(effective_data_dir(root, env)),
+        "runtime_removed": runtime_removed,
+        "marker_removed": marker_removed,
+        "task_name": TASK_NAME,
+        "task_state": task_state,
+        "task_removed": task_removed,
+        "data_state": "purged" if purge_data else "preserved",
+        "purged_dirs": [],
+        "marker_error": None,
+        "delegated": True,
+        "delegate_entry": str(cli),
+        "delegate_output": (proc.stdout or "")[:4000],
+    }
 
 
 def _version_tuple(text) -> tuple[int, int, int]:
@@ -352,8 +515,25 @@ def _current_user() -> str:
 
 
 def _resolve_python() -> str:
-    """计划任务/提权子进程统一用裸命令名, 靠系统 PATH 解析, 不固化 clone 解释器绝对路径。"""
+    """计划任务 XML(及提权 apply 子进程)用裸命令名, 靠系统 PATH 解析, 不固化 clone 解释器路径。
+
+    委托卸载不走这里: 它有独立的可信解释器入口 _delegate_python(), 详见该函数说明。
+    """
     return "pythonw.exe" if IS_WINDOWS else "python3"
+
+
+def _delegate_python() -> str:
+    """自带卸载委托子进程的解释器: 当前进程 sys.executable 的绝对路径, 不经 PATH 解析。
+
+    Windows 上若当前解释器是 pythonw.exe(无控制台、stdout/stderr 丢失会让委托输出透传失效、
+    失败原因也看不到)且同目录存在 python.exe, 则改用 python.exe; 其余情况原样返回绝对路径。
+    """
+    exe = os.path.abspath(os.fspath(sys.executable))
+    if IS_WINDOWS and os.path.basename(exe).lower() == "pythonw.exe":
+        sibling = os.path.join(os.path.dirname(exe), "python.exe")
+        if os.path.isfile(sibling):
+            return sibling
+    return exe
 
 
 def interpreter_warning(python_exe) -> str:
@@ -943,13 +1123,14 @@ def _write_file_exclusive(path, data: bytes) -> None:
         raise InstallError("copy_write_failed", f"写入文件失败 {path}: {exc}") from exc
 
 
-def _deploy_runtime(root: Path, staged_dir: Path, files: dict) -> Path:
+def _deploy_runtime(root: Path, staged_dir: Path, files: dict, warnings: list[str] | None = None) -> Path:
     """提权侧部署运行时: 建 stage -> 先加固 ACL -> 逐文件独占创建+校验 -> 原子替换(失败回滚旧目录)。
 
     F15: stage 目录一建出来就上保护性 DACL 再写第一字节, 每个文件用 O_EXCL 独占创建,
     这样同用户进程无法在窗口期内塞硬链接把提权写入导向别处。
     F16: 同卷 rename 保留 ACL, 所以加固必须在 rename 之前完成 —— 一旦加固失败就抛错,
     runtime 与 backup 都不动, 旧任务继续指向旧的(已加固)运行时, 不留「未加固 runtime 已就位」窗口。
+    warnings: 可选收集器; 备份目录删除失败时追加残留路径并打印 [WARN], 不再静默保留。
     """
     runtime = runtime_dir(root)
     stage = root / f".{RUNTIME_SUBDIR}.new.{os.getpid()}.{time.time_ns()}"
@@ -980,8 +1161,12 @@ def _deploy_runtime(root: Path, staged_dir: Path, files: dict) -> Path:
         if backup is not None:
             try:
                 shutil.rmtree(backup)
-            except OSError:
-                pass  # 残留 .runtime.old.* 不影响正确性, 下次 install 覆盖
+            except OSError as exc:
+                # 残留 .runtime.old.* 不影响正确性, 但不再静默: 收集 + 日志 + 父进程 result 字段
+                residual = str(backup)
+                if warnings is not None:
+                    warnings.append(residual)
+                print(f"[WARN] 升级备份目录删除失败, 残留需手工清理: {residual}: {exc}", file=sys.stderr)
     except InstallError:
         if stage.exists():
             shutil.rmtree(stage, ignore_errors=True)
@@ -1017,9 +1202,10 @@ def _apply_install(payload: dict) -> dict:
     root = _payload_root(payload)
     files = _payload_files(payload)
     runtime_changed = False
+    warnings: list[str] = []
     if files:
         staged = _payload_stage_dir(root, payload)
-        _deploy_runtime(root, staged, files)
+        _deploy_runtime(root, staged, files, warnings=warnings)
         runtime_changed = True
     xml_text = payload.get("xml") or ""
     if not isinstance(xml_text, str):
@@ -1028,7 +1214,11 @@ def _apply_install(payload: dict) -> dict:
     if xml_text.strip():
         _register_task_xml(xml_text)
         task_registered = True
-    return {"runtime_changed": runtime_changed, "task_registered": task_registered}
+    result = {"runtime_changed": runtime_changed, "task_registered": task_registered}
+    if warnings:
+        _write_warning_file(payload, warnings)
+        result["backup_residual"] = warnings
+    return result
 
 
 def _apply_uninstall(payload: dict) -> dict:
@@ -1165,6 +1355,91 @@ def _error_path(root: Path) -> Path:
     return root / f".install-error.{os.getpid()}.{time.time_ns()}.json"
 
 
+def _warning_path(root: Path) -> Path:
+    return root / f".install-warning.{os.getpid()}.{time.time_ns()}.json"
+
+
+def _write_warning_file(payload: dict, warnings: list[str]) -> None:
+    """把非致命告警(如残留 .runtime.old.*)回传父进程; 独占创建, 占位不覆盖。"""
+    path = payload.get("warning_path")
+    if not isinstance(path, str) or not path.strip() or not warnings:
+        return
+    data = json.dumps({"warnings": list(warnings)}, ensure_ascii=False).encode("utf-8")
+    try:
+        _write_file_exclusive(Path(path), data)
+    except InstallError:
+        pass  # 占位/失败不影响正确性: 告警仅作排障增强, 主流程已成功
+
+
+def _read_warning_file(payload: dict) -> list[str]:
+    path = payload.get("warning_path")
+    if not isinstance(path, str) or not path.strip():
+        return []
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return []
+    items = data.get("warnings") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        return []
+    return [str(item) for item in items if isinstance(item, str)]
+
+
+def _install_should_delegate(root: Path, source_manifest: dict, entry) -> bool:
+    """升级编排判据: 约定根上有可识别且非当前的旧安装才委托旧代码卸载。
+
+    同版本幂等重装返回 False(零副作用); 标记损坏/缺失/runtime 文件清单读取失败一律返回
+    False —— 没有可信依据时不能执行安装目录那份脚本, 由当前代码按现有口径报错或重装。
+    旧命名安装不在约定根, 天然不碰。
+    """
+    if entry is None:
+        return False
+    try:
+        marker = read_version_marker(root)
+    except InstallError:
+        return False
+    if marker is None:
+        return False
+    runtime = runtime_dir(root)
+    try:
+        installed_files = _file_manifest(runtime) if runtime.is_dir() else {}
+    except InstallError:
+        return False
+    current = (
+        marker["runtime_version"] == RUNTIME_VERSION
+        and marker.get("protocol_version") == PROTOCOL_VERSION
+        and marker.get("source_digest") == source_manifest["digest"]
+        and installed_files == source_manifest["files"]
+    )
+    return not current
+
+
+def _downgrade_error(previous_version: str) -> InstallError:
+    """降级拒绝的唯一文案: 委托前守卫与 _install_locked 共用, 避免两处口径分叉。"""
+    return InstallError(
+        "downgrade_refused",
+        f"已安装版本 {previous_version} 高于当前源版本 {RUNTIME_VERSION}; 拒绝降级(确认要降级请加 --force)",
+    )
+
+
+def _guard_downgrade_before_delegation(root: Path, source_version: tuple, force: bool) -> None:
+    """委托旧代码卸载前先挡降级: 已装版本高于当前源且未 force 时直接拒绝。
+
+    否则「旧卸旧新装新」会先由旧代码删掉更高版本, 再装低版本, 变成无声降级。
+    标记损坏/缺失不在本守卫拦: 此时 _runtime_uninstall_entry(verify_digest=True) 返回 None,
+    根本不会委托, 后续 _install_locked 按原口径报错。
+    """
+    try:
+        marker = read_version_marker(root)
+    except InstallError:
+        return
+    if marker is None:
+        return
+    previous_version = str(marker["runtime_version"])
+    if _version_tuple(previous_version) > source_version and not force:
+        raise _downgrade_error(previous_version)
+
+
 # ------------------------------------------------------------------ 安装
 
 
@@ -1175,6 +1450,16 @@ def install(install_root=None, *, source_dir=None, environ=None, force: bool = F
     data_dir = effective_data_dir(root, env)
     source_manifest = build_source_manifest(source_dir)
     source_version = _version_tuple(RUNTIME_VERSION)
+    # 降级守卫必须在任何委托之前: 已装版本更高且未 force 时直接拒绝, 不让旧代码先卸载。
+    _guard_downgrade_before_delegation(root, source_version, force)
+    # 升级编排「旧卸旧新装新」: 约定根上有可识别且非当前的旧安装, 先委托旧代码卸载(保留数据),
+    # 再全新安装; 委托失败即中止。仅委托通过 sha256 校验的自带脚本, 当前代码就是安装目录那份时
+    # (entry==本文件)不自委托。
+    entry = _runtime_uninstall_entry(root, verify_digest=True)
+    if entry is not None and _is_current_installation(entry[1]):
+        entry = None
+    if _install_should_delegate(root, source_manifest, entry):
+        _delegate_uninstall(root, env, entry[0], purge_data=False)
     try:
         root.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
@@ -1205,10 +1490,7 @@ def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_ve
         previous_version = str(marker["runtime_version"])
         installed_version = _version_tuple(previous_version)
         if installed_version > source_version and not force:
-            raise InstallError(
-                "downgrade_refused",
-                f"已安装版本 {previous_version} 高于当前源版本 {RUNTIME_VERSION}; 拒绝降级(确认要降级请加 --force)",
-            )
+            raise _downgrade_error(previous_version)
         installed_files = _file_manifest(runtime) if runtime.is_dir() else {}
         runtime_changed = not (
             runtime.is_dir()
@@ -1236,14 +1518,17 @@ def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_ve
         stopped = True
         was_running = False
 
+    residuals: list[str] = []
     if needs_change:
         stage = _stage_runtime_files(root, source_manifest) if runtime_changed else None
         error_path = _error_path(root)
+        warning_path = _warning_path(root)
         payload = {
             "schema": PAYLOAD_SCHEMA,
             "action": "install",
             "root": str(root),
             "error_path": str(error_path),
+            "warning_path": str(warning_path),
             "files": (
                 {name: meta["sha256"] for name, meta in source_manifest["files"].items()}
                 if runtime_changed else {}
@@ -1254,13 +1539,17 @@ def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_ve
         }
         try:
             _invoke_apply(payload)
+            residuals = _read_warning_file(payload)
+            if residuals:
+                print(f"[WARN] 升级备份目录删除失败, 残留需手工清理: {', '.join(residuals)}")
         finally:
             if stage is not None:
                 shutil.rmtree(stage, ignore_errors=True)
-            try:
-                error_path.unlink()
-            except OSError:
-                pass
+            for temp_path in (error_path, warning_path):
+                try:
+                    temp_path.unlink()
+                except OSError:
+                    pass
 
     # 复核真实注册结果(F3): 版本标识只在确认后才记 task_signature
     state_after = "unsupported" if task_skipped else _task_state()
@@ -1313,6 +1602,7 @@ def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_ve
         "daemon_running": running,
         "interpreter_warning": interpreter_warning(spec["command"]),
         "source_digest": source_manifest["digest"],
+        "runtime_backup_residual": residuals,
     }
 
 
@@ -1320,11 +1610,19 @@ def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_ve
 
 
 def uninstall(install_root=None, *, environ=None, purge_data: bool = False) -> dict:
-    """移除计划任务与运行时; 默认保留数据目录, purge_data=True 才清理已知数据子目录。"""
+    """移除计划任务与运行时; 默认保留数据目录, purge_data=True 才清理已知数据子目录。
+
+    约定根存在且自带卸载入口可识别、且通过版本标识 sha256 校验时, 才委托该安装目录那份代码
+    卸载(子进程); 根缺失走 F18 兜底, 脚本缺失/损坏/摘要不一致走现有 _uninstall_locked, 均不静默成功。
+    """
     env = os.environ if environ is None else environ
     root = _resolve_root(install_root, env)
     if not root.exists():
         return _uninstall_without_root(root, env, purge_data=purge_data)
+    entry = _runtime_uninstall_entry(root, verify_digest=True)
+    if (entry is not None and not _is_current_installation(entry[1])
+            and _uninstall_should_delegate(root, entry)):
+        return _delegate_uninstall(root, env, entry[0], purge_data=purge_data)
     lock = host_state.FileLock(root / LOCK_FILENAME, timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
     try:
         with lock.locked():

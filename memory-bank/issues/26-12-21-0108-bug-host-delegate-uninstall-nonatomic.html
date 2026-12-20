@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>升级委托卸载后新装失败时旧安装不可回退 · bug · 计划外问题</title>
+<meta name="issue-slug" content="host-delegate-uninstall-nonatomic">
+<meta name="issue-stamp" content="26-12-21-0108">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="host-daemon-self-contained">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-21-0108-host-delegate-uninstall-nonatomic.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="升级委托卸载后新装失败时旧安装不可回退">
+<meta name="issue-summary" content="uninstall-selfcontained 的升级路径先委托旧安装卸载再装新版本；若随后安装失败，系统停在旧已卸、新未装空档，旧 runtime/marker/任务无法回退。">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>升级委托卸载后新装失败时旧安装不可回退</h1>
+<p class="lede">uninstall-selfcontained 的升级路径先委托旧安装卸载再装新版本；若随后安装失败，系统停在旧已卸、新未装空档，旧 runtime/marker/任务无法回退。</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-21-0108-bug-host-delegate-uninstall-nonatomic</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 01:08</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">host</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>在做 <code>uninstall-selfcontained</code>（计划 <code>26-12-20-2132-plan-host-daemon-self-contained</code>）的提交前评审时，正确性面第 5 条发现（F5）指出：升级编排先把旧安装委托卸载、再全新安装，两步不原子。读 <code>.commands/host/scripts/host_install.py</code> 的 <code>install()</code>（<code>:1352</code>）可见——<code>:1364</code> 调 <code>_delegate_uninstall(..., purge_data=False)</code> 永久删除旧 runtime / marker / 计划任务，<code>:1373</code> 才进 <code>_install_locked()</code> 装新版本。</p>
+  <p>现象：委托成功后若安装阶段抛错（如 <code>mkdir_failed</code> / <code>lock_timeout</code> / <code>downgrade_refused</code> / 写文件失败等），系统停在「旧已卸、新未装」空档，旧 runtime / marker / 任务已被永久删除、无法回退。触发条件：约定根上有可识别且非当前的旧安装（<code>_install_should_delegate</code> 为真）走升级分支，且紧随的安装失败。</p>
+  <p>来源与性质：此为代码评审发现，非真机跑命令踩坑，尚未在真机复现；与平台相关面为 Windows 计划任务 + 宿主转发运行时（委托卸载会删任务与 runtime）。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-21 01:08 · .commands/host/scripts/host_install.py（评审正确性面 F5 原文摘录）
+
+# ① install() 升级编排: 先委托卸载(永久删旧), 再进 _install_locked 全新安装
+1363→    if _install_should_delegate(root, source_manifest, entry):
+1364→        _delegate_uninstall(root, env, entry[0], purge_data=False)
+1365→    source_version = _version_tuple(RUNTIME_VERSION)
+1366→    try:
+1367→        root.mkdir(parents=True, exist_ok=True)
+1368→    except OSError as exc:
+1369→        raise InstallError("mkdir_failed", f"无法创建安装目录 {root}: {exc}") from exc
+1370→    lock = host_state.FileLock(root / LOCK_FILENAME, timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
+1371→    try:
+1372→        with lock.locked():
+1373→            return _install_locked(root, data_dir, source_manifest, source_version, force=force)
+
+# ② _delegate_uninstall 成功返回即已永久删除旧 runtime/marker/任务(purge_data=False 仅保留数据)
+270→    return {
+274→        "runtime_removed": True,
+275→        "marker_removed": True,
+278→        "task_removed": True,
+279→        "data_state": "purged" if purge_data else "preserved",
+282→        "delegated": True,
+283→    }</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>升级路径上约定根存在可识别且非当前的旧安装（<code>_install_should_delegate</code> 判定为真），委托卸载成功后 <code>_install_locked()</code> 阶段因任意原因失败（<code>mkdir_failed</code> / <code>lock_timeout</code> / <code>downgrade_refused</code> / <code>corrupt_install</code> / 写文件失败等）。全新安装（无旧安装）不触发。</td></tr>
+    <tr><td>影响范围</td><td>host 宿主转发的「升级」分支：<code>install()</code> 带旧安装的路径。旧 runtime / 版本 marker / 计划任务被委托卸载永久删除且无回退，停在新版本未装的空档，宿主转发守护进程缺失；仅升级场景，与具体站点 / 数据量无关。</td></tr>
+    <tr><td>严重度</td><td>中高：升级失败即丢失可用安装且不可回退，需人工重装恢复；数据因 <code>purge_data=False</code> 保留，尚未扩到数据丢失。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>.commands/host/scripts/host_install.py:1352</code>（取证 2026-12-21 01:08）· <code>install()</code> 升级编排：<code>:1363</code> <code>_install_should_delegate</code> 判定 → <code>:1364</code> <code>_delegate_uninstall(root, env, entry[0], purge_data=False)</code> → <code>:1373</code> <code>_install_locked(...)</code> · grep <code>_delegate_uninstall</code> / <code>_install_locked</code>。</li>
+    <li><code>.commands/host/scripts/host_install.py:238</code>（取证 2026-12-21 01:08）· <code>_delegate_uninstall()</code>，成功返回体 <code>:270-283</code> 的 <code>runtime_removed</code> / <code>marker_removed</code> / <code>task_removed</code> 均为 <code>True</code>，证实委托成功即永久删旧 · grep <code>runtime_removed</code> / <code>marker_removed</code>。</li>
+    <li><code>.commands/host/scripts/host_install.py:1321</code>（取证 2026-12-21 01:08）· <code>_install_should_delegate()</code>，何时走「旧卸新装」分支的判定 · grep <code>_install_should_delegate</code>。</li>
+  </ul>
+  <p class="hint">代码会漂移，以上靠符号名与 grep 重定位；行号只是当时（2026-12-21 01:08）的加速项。</p>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查。本件来自 uninstall-selfcontained 评审正确性面 F5，仅登记已确认事实：委托卸载永久删除旧 runtime / marker / 任务，且 <code>install()</code> 先卸后装不原子，失败时停在旧已卸新未装空档；是否为已知设计取舍、是否接受该空档不在入池阶段下结论，也不在此做进一步根因分析。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p class="todo">待查 / 待定：本件只登记评审发现，不在入池阶段定修法；认领后先复验锚点（确认现象仍在）再定方案。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-21 01:08 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-21-0108-bug-host-delegate-uninstall-nonatomic.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
