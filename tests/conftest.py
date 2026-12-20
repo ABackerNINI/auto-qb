@@ -3,12 +3,15 @@
 目录形参 `pytest tests`(addopts 带 `-n 8`)下, xdist controller 启动期**不加载**
 `tests/unit/conftest.py` —— 那里的覆盖率闸(retarget + 阈值)对 controller 不生效, 主进程 coverage
 落仓库根 `.coverage`、worker 落实例根, 汇总 glob 不到 -> `TOTAL 0%` 假绿。本文件在 tests 根
-(启动期加载面, controller 也会加载)承担三件事:
+(启动期加载面, controller 也会加载)承担四件事:
 
 1. 把 `tests/unit` 注入 `sys.path`(共享模块 `_tmp_bootstrap` / `_covgate` 与既有 support 模块都在那);
-2. 模块级 `_tmp_bootstrap.bootstrap()` 一次(实例根 + 写重型锁; 自身进程内幂等, `tests/unit/conftest.py`
-   里也会调, 不会建出第二个实例根);
-3. `pytest_configure` 调 `_covgate.apply(config)`(retarget + 平台阈值; 单点在 `_covgate`, 幂等)。
+2. 模块级 `_tmp_bootstrap.bootstrap()` 一次(实例目录 + 写重型锁; 自身进程内幂等, `tests/unit/conftest.py`
+   里也会调, 不会建出第二个实例目录);
+3. `pytest_configure` 调 `_covgate.apply(config)`(retarget + 平台阈值; 单点在 `_covgate`, 幂等);
+4. `pytest_addoption` 注册排障参数 `--aq-tmp-dir`(计划 26-12-19-0719 D22): 只为让 pytest 认这个参数,
+   取值由 `_tmp_bootstrap` 在模块导入期直接从 argv 读; `pytest_configure` 再把 pytest 认到的取值与实际生效的
+   实例目录名对账(`_tmp_bootstrap.debug_dir_mismatch`), 不一致直接 `UsageError`(rc=4)。
 
 ! 与 `tests/unit/conftest.py` 的分工: 本文件只管「启动期就要生效」的覆盖率闸; unit 那份继续承担
 fixtures 与守阵(--basetemp 登记、collection 禁令、副作用记账等)。
@@ -29,7 +32,29 @@ import _covgate  # noqa: E402
 _tmp_bootstrap.bootstrap()
 
 
+def pytest_addoption(parser):
+    """注册排障参数 `--aq-tmp-dir`(计划 26-12-19-0719 D22): 把本轮测试实例目录指到 base 下的另一个目录。
+
+    取值不在这里消费: 实例目录的自举发生在本文件模块导入期(早于 pytest 解析命令行), `_tmp_bootstrap` 直接从
+    argv 读, 形态校验与接管规则都在它那边(形态不对 rc=4 拒绝启动, 被占 rc=3)。参数名单点取模块常量。
+    只在本文件注册一次: 目录形参 `pytest tests` 下只有本文件是启动期加载面; `tests/unit/conftest.py`
+    不重复注册(两处都注册 pytest 会报 option names already added)。
+    """
+    parser.addoption(
+        _tmp_bootstrap.AQ_TMP_DIR_OPTION,
+        action="store",
+        default=None,
+        help="仅排障用: 把测试实例目录指到 <base>/<自己的 hash8>.<后缀>(形态校验与接管规则见 tests/unit/_tmp_bootstrap.py)",
+    )
+
+
 def pytest_configure(config):
+    mismatch = _tmp_bootstrap.debug_dir_mismatch(config.getoption("aq_tmp_dir"))
+    if mismatch:
+        # 选 UsageError 而不是 [WARN]: 排障参数是「本轮必须用这个目录」的显式指令, 经 PYTEST_ADDOPTS / ini addopts
+        # 给出时自举看不见(它只读 argv), 只警告一声就落回默认目录, 等于带着一条被忽略的指令跑完一整轮 ——
+        # 默认目录被占时还会提示用户去用他其实已经给了的参数。pytest 的用法错误出口正是 rc=4, 与形态不对同码。
+        raise pytest.UsageError(mismatch)
     _covgate.apply(config)
 
 

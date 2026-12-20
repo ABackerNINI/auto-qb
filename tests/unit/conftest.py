@@ -117,15 +117,16 @@ import sidefx
 from clock import fake_clock  # noqa: F401  (pytest 夹具再导出)
 
 # 临时目录自举 + 写重型互斥锁(计划 26-11-02-0657): 必须在任何插件固化 tempfile 缓存前跑,
-# 模块级调用一次; 外部 TMPDIR 不含自举标记 → 警告后忽略并自举接管; 写重型锁被占 → rc=3。
+# 模块级调用一次; 外部 TMPDIR 不含自举标记 → 警告后忽略并自举接管; 实例目录 / 写重型锁被占 → rc=3;
+# 排障参数 --aq-tmp-dir 形态不对时 rc=4(选项由 tests/conftest.py 注册, 这里从 argv 读)。
 import _tmp_bootstrap
 
 import _covgate
 
 # 自举前的系统 temp 快照: 必须在 `_tmp_bootstrap.bootstrap()` **之前**捕获 —— bootstrap()
-# 会把 `TMPDIR` 改写成实例根(`<系统temp>/auto-qb-tests/<实例>`), 之后 `tempfile.gettempdir()`
-# 返回实例根而不是系统 temp。拿调用期的 gettempdir() 当 `--basetemp` 越界判据, 会把
-# 「系统 temp 内但在实例根外」误判成越界(见 `_system_temp_ref_roots`)。
+# 会把 `TMPDIR` 改写成实例目录(`<系统temp>/auto-qb-tests/<hash8>`, 每 clone 一个固定目录), 之后
+# `tempfile.gettempdir()` 返回实例目录而不是系统 temp。拿调用期的 gettempdir() 当 `--basetemp`
+# 越界判据, 会把「系统 temp 内但在实例根外」误判成越界(见 `_system_temp_ref_roots`)。
 # 计划 26-12-06-0854 §04 S1: 自举上提到 tests/conftest.py 后, 本文件的本地快照会晚于自举;
 # 快照改由 `_tmp_bootstrap` 在模块导入期捕获(早于任何 bootstrap), 这里只取用。
 _SYSTEM_TEMP_SNAPSHOT = _tmp_bootstrap.SYSTEM_TEMP_SNAPSHOT
@@ -453,10 +454,10 @@ from webui_helpers import WEB_ENV_CONFIG_TEXT, _make_web_manager
 
 # ---- D8/D9 真仓只读守阵 (计划 26-12-19-0719): 本进程不得写真仓 memory-bank/pitfalls/_data ----
 # 两道, 判据实现单点在 kb_test_support:
-#   ① 写入口绊线 —— conftest 加载即装, 覆盖 import / collection / 全部用例, 进程级不卸载:
+#   (1) 写入口绊线 —— conftest 加载即装, 覆盖 import / collection / 全部用例, 进程级不卸载:
 #      pitfall_index.ensure_index 与 pitfall_find.log_miss 的落点解析到真仓 _data 之下时当场报错,
 #      错误里带 PYTEST_CURRENT_TEST(按用例归因)。只判「本进程写没写」, 不受并行会话的生产 kb.find 影响。
-#   ② 快照层 —— 会话级 autouse 夹具收尾比对; 跑前快照在本块(conftest 加载时)取, 早于任何测试模块
+#   (2) 快照层 —— 会话级 autouse 夹具收尾比对; 跑前快照在本块(conftest 加载时)取, 早于任何测试模块
 #      import; 兜绊线管不到的写穿(子进程、绕开写入口直接写文件), 生产合法差异(db / _misses.jsonl
 #      纯追加)只告警。
 # 此前只有快照层、且跑前快照取在首个用例 setup 时: 窗口既漏 import/collection 期, 又会把并行会话的
@@ -476,7 +477,7 @@ from kb_test_support import (  # noqa: E402
 
 
 def _install_real_pitfall_data_tripwire() -> None:
-    """守阵①: 包住两个写入口(不是解析点 —— 只解析不写的调用不触发), 落点在真仓 _data 之下即报错。"""
+    """守阵(1): 包住两个写入口(不是解析点 —— 只解析不写的调用不触发), 落点在真仓 _data 之下即报错。"""
     real_root = PITFALL_DATA.resolve()
 
     def _check(kind: str, target) -> None:

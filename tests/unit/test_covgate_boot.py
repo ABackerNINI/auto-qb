@@ -24,26 +24,35 @@
   当前档位 99.5 / 99.0 仍保留 2 位精度以匹配收尾摘要
 - test_gate_fires_fail_line_in_subprocess: 集成 —— 子进程窄收集面跑带覆盖率的 pytest, 断言收尾出现
   `FAIL Required test coverage of`(阈值真生效)与 TOTAL>0; 非覆盖面用例清 addopts(`-o addopts=`),
-  嵌套 env 清 TMPDIR/COVERAGE_FILE 走独立实例根(防毒源)。覆盖率目标收窄到 auto_qb.infra
+  嵌套 env 清 TMPDIR/COVERAGE_FILE 并用排障参数另指实例目录 `<hash8>.nested.single`(外层是排障目录时带外层后缀; 防毒源)。
+  覆盖率目标收窄到 auto_qb.infra
   (test_clock.py 真覆盖其中的 clock.py -> TOTAL>0, 其余大量未覆盖 -> 远低于阈值) —— 判据不变,
   但把 --cov=src 的 3.2 万语句插桩/报告压到 ~3 千, 消除满负载闸门下子进程与 8 个 worker 抢 I/O 的 220s
 - test_gate_effective_under_xdist_dir_collection: 真实失败形态 —— `pytest tests -n 2`(目录形参 + xdist)
   下覆盖率非 0 且打出 FAIL 行(单进程用例盖不住 controller 不加载 unit conftest 的那条路径);
   清 addopts 后显式重加全部旗标(含收窄的 --cov=auto_qb.infra + -n 2 + -p no:randomly +
   -m "not real_machine"), 保留目录形参/xdist 这个被验形态不变, 只把覆盖率目标从 src 收窄到单包;
-  同样清嵌套 env 走独立实例根; 600s 超时后 sidefx 清理仍在 finally 执行, TimeoutExpired 照常抛出不吞
+  同样清嵌套 env 并用排障参数另指实例目录 `<hash8>.nested.xdist`(外层是排障目录时带外层后缀); 600s 超时后 sidefx 清理仍在 finally 执行,
+  TimeoutExpired 照常抛出不吞
 - test_nested_cov_env_drops_shared_instance_root / test_all_nested_pytest_spawns_sanitize_cov_env:
-  守阵(a) —— cov.* 泄漏探针 + 静态钉所有嵌套 spawn 必须净化 env(防复发, 不真跑嵌套 pytest-cov)
+  守阵(a) —— cov.* 泄漏探针 + 静态钉所有嵌套 spawn 必须净化 env(防复发, 不真跑嵌套 pytest-cov); 嵌套实例目录
+  与外层会话**真实的**实例目录比: 必不同名、同一个 base、自举可识别
+- test_nested_tmp_dir_arg_is_stable_valid_debug_dir / test_all_nested_pytest_spawns_pass_own_tmp_dir:
+  守阵(a3) —— 嵌套 spawn 的排障参数值形态合法(hash8 现算、后缀稳定字面量、两个 spawn 点不同名; 外层是排障目录时
+  带上外层后缀, 并行会话互不相占) + 静态钉每个嵌套 spawn 的命令行都带它(漏带即被外层会话的活属主以 rc=3 拦下,
+  嵌套 pytest 起不来)
 - test_pytest_exe_trampoline_points_to_this_clone: 守阵(b) —— pytest.exe 内嵌解释器必须指向本仓 .venv
 - test_root_conftest_applies_covgate: 静态守阵 —— tests/conftest.py 的 pytest_configure 必须调
   `_covgate.apply`(行为用例在单进程下仍会绿, 删掉根 conftest 只有这条能抓)
 """
 from __future__ import annotations
 
+import ast
 import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -51,6 +60,7 @@ import pytest
 from coverage.results import display_covered, should_fail_under
 
 import _covgate
+import _tmp_bootstrap
 
 
 class _PM:
@@ -83,16 +93,61 @@ def _clean_nested_cov_env() -> dict[str, str]:
     外层 TMPDIR/COVERAGE_FILE(都指向外层实例根), 这一 erase 连锅端外层 worker 的 `cov.*`,
     带 contexts 时即刻显形(0 字节库 -> `no such table: context` -> xdist INTERNALERROR)。
 
-    - 清 COVERAGE_FILE: 让 erase 落到 cwd 的 `.coverage.*`, 不碰外层实例根;
-    - 清 TMPDIR: 让 `_tmp_bootstrap` 的幂等口不再复用外层实例根, 改探测独立新根并把
-      COVERAGE_FILE setdefault 到新根 —— 只清 COVERAGE_FILE 无效(按继承的 TMPDIR 回灌外层根,
-      且 retarget 无条件重绑)。两者一起清才得到真正独立的实例根。
+    - 清 COVERAGE_FILE: 让 erase 落到 cwd 的 `.coverage.*`, 不碰外层实例目录;
+    - 清 TMPDIR: 让 `_tmp_bootstrap` 的幂等口不再复用外层实例目录 —— 只清 COVERAGE_FILE 无效(按继承的
+      TMPDIR 回灌外层目录, 且 retarget 无条件重绑)。两者一起清才不再连锅端外层 worker 的 `cov.*`。
+    清掉 TMPDIR 之后嵌套 pytest 会照常自举: 固定实例目录下(计划 26-12-19-0719 D19)它若不带排障参数,
+    会落到与外层会话同一个 `<base>/<hash8>`, 被外层的活属主以 rc=3 拦下 —— 所以每个 spawn 点的命令行
+    还必须带 `_nested_tmp_dir_arg(...)`, 另指一个自己的实例目录(静态钉在
+    test_all_nested_pytest_spawns_pass_own_tmp_dir; 外层是排障目录时该目录名带上外层后缀, 同一 clone 的默认会话与
+    排障会话并行时互不相占)。
     本函数只读复制, 不改父进程 env。
     """
     env = dict(os.environ)
     env.pop("TMPDIR", None)
     env.pop("COVERAGE_FILE", None)
     return env
+
+
+def _outer_instance_suffix(hash8: str) -> list[str]:
+    """外层实例目录名里 hash8 之后的后缀段: 默认会话 `<hash8>` -> []; 排障会话 `<hash8>.<后缀>` -> ["<后缀>", ...]。
+
+    取自 `_tmp_bootstrap._INSTANCE_ROOT`(本会话自举实际生效的目录; 继承自举值的子进程就是同名的那个)。
+    """
+    outer = _tmp_bootstrap._INSTANCE_ROOT
+    name = outer.name if outer is not None else Path(tempfile.gettempdir()).name
+    parts = name.split(".")
+    return parts[1:] if parts[0].lower() == hash8.lower() else []
+
+
+def _nested_tmp_dir_arg(tag: str) -> str:
+    """嵌套 pytest 的排障参数: `--aq-tmp-dir=<自己的 hash8>[.<外层后缀>...].nested.<tag>`(hash8 与外层后缀运行时现算)。
+
+    每个 spawn 点各指一个自己的实例目录, 同样走接管规则、只留 1 份: 上个属主死了就清空重建。默认会话(外层是
+    `<hash8>`)仍是 `<hash8>.nested.<tag>`; 外层自己是排障目录 `<hash8>.<后缀>` 时变成 `<hash8>.<后缀>.nested.<tag>`
+    —— 同一 clone 的两个并行会话(一个默认、一个排障)各自跑到这两条用例时, 嵌套 pytest 不会指到同一个目录、被对方
+    的活属主以 rc=3 拦下。外层后缀是稳定字面量(不含 pid / 时间戳 / 随机数), 所以每个 clone 只固定多出这几个目录,
+    不会只增不减。两个 spawn 点的后缀必须不同: 这两条用例在并行跑时可能同时在两个 worker 上执行, 同名会互相被占。
+    """
+    hash8 = _tmp_bootstrap._repo_hash()
+    return f"{_tmp_bootstrap.AQ_TMP_DIR_OPTION}=" + ".".join([hash8, *_outer_instance_suffix(hash8), "nested", tag])
+
+
+def _nested_pytest_spawns(tree: ast.AST) -> list[ast.Call]:
+    """本文件 AST 里 subprocess 起 pytest 的调用(两条静态守阵共用的扫描面)。"""
+    spawn_names = {
+        a.asname or a.name
+        for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "subprocess"
+        for a in n.names if a.name in ("run", "Popen")
+    }
+
+    def is_spawn(n):
+        return (
+            isinstance(n.func, ast.Attribute) and n.func.attr in ("run", "Popen") and
+            isinstance(n.func.value, ast.Name) and n.func.value.id == "subprocess"
+        ) or (isinstance(n.func, ast.Name) and n.func.id in spawn_names)
+
+    return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and is_spawn(n)]
 
 
 @pytest.fixture()
@@ -189,8 +244,9 @@ def test_gate_fires_fail_line_in_subprocess(sidefx_recorder):
     (TOTAL>0), 但 infra 包整体远低于阈值 -> FAIL 行。覆盖率目标收窄到单个包而非 --cov=src: 判据
     (TOTAL>0 / FAIL 行 / rc!=0)完全不变, 只把插桩与报告面从 3.2 万语句压到 ~3 千 —— 满负载闸门下
     这条子进程曾与 8 个 worker 抢 I/O 跑到 220s(隔离仅 6s), 收窄后量级回归可控。
-    env 走 `_clean_nested_cov_env()`: 不继承外层 TMPDIR/COVERAGE_FILE(毒源), 子进程用独立实例根;
-    与外层数据文件不再共用, 故不再有分支/语句混写的约束 —— 仍保留 `--cov-branch` 以贴合全量口径。
+    env 走 `_clean_nested_cov_env()`: 不继承外层 TMPDIR/COVERAGE_FILE(毒源); 命令行带
+    `_nested_tmp_dir_arg("single")`: 嵌套 run 用自己的实例目录 `<hash8>.nested.single`, 与外层数据文件
+    不再共用, 故不再有分支/语句混写的约束 —— 仍保留 `--cov-branch` 以贴合全量口径。
     """
     repo = Path(__file__).resolve().parents[2]
     target = repo / "tests" / "unit" / "test_clock.py"
@@ -205,6 +261,7 @@ def test_gate_fires_fail_line_in_subprocess(sidefx_recorder):
         "--cov=auto_qb.infra",
         "--cov-branch",
         "--cov-report=term",
+        _nested_tmp_dir_arg("single"),
     ]
     proc = subprocess.run(
         cmd,
@@ -242,7 +299,8 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
     `--cov=auto_qb.infra`(~3 千语句): test_clock.py 真覆盖其中的 clock.py -> TOTAL>0, 其余大量
     未覆盖 -> 远低于阈值, 判据不变; 满负载闸门下这条子进程曾与 8 worker 抢 I/O 跑到 44s。
     清 addopts 后显式重加全部旗标(否则继承的 --cov=src 会与收窄目标叠加), 包括 -p no:randomly
-    与 -m "not real_machine" 对齐外层口径。嵌套 env 清 TMPDIR/COVERAGE_FILE 走独立实例根,
+    与 -m "not real_machine" 对齐外层口径。嵌套 env 清 TMPDIR/COVERAGE_FILE, 命令行带
+    `_nested_tmp_dir_arg("xdist")`: 嵌套 run(含它的 xdist worker)用自己的实例目录 `<hash8>.nested.xdist`,
     不触碰外层 worker 的 cov.*。600s 超时; sidefx 清理放 finally, 超时也剔除守阵自己的 POPEN,
     异常照常抛出不吞, 不污染后续用例。
     """
@@ -266,6 +324,7 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
         "--cov=auto_qb.infra",
         "--cov-branch",
         "--cov-report=term",
+        _nested_tmp_dir_arg("xdist"),
     ]
     try:
         proc = subprocess.run(
@@ -300,8 +359,6 @@ def test_root_conftest_applies_covgate():
     用 ast 而非全文子串: 模块 docstring 里就提了 `_covgate.apply`, 子串匹配在真实接线被注释掉时
     仍会绿(假守阵)。
     """
-    import ast
-
     root_conftest = Path(__file__).resolve().parents[1] / "conftest.py"
     tree = ast.parse(root_conftest.read_text(encoding="utf-8"), filename=str(root_conftest))
     configure = next(
@@ -320,30 +377,32 @@ def test_root_conftest_applies_covgate():
 
 
 def test_nested_cov_env_drops_shared_instance_root(monkeypatch, tmp_path):
-    """守阵(a): cov.* 泄漏探针 —— 嵌套 pytest 的 env 不得继承外层实例根的两个指针。
+    """守阵(a): cov.* 泄漏探针 —— 嵌套 pytest 的 env 不得继承外层实例目录的两个指针。
 
-    用 `_tmp_bootstrap` 的 BOOTSTRAP_MARK 造一个「看似外层实例根」的假路径:若哪天有人把
+    用 `_tmp_bootstrap` 的 BOOTSTRAP_MARK 造一个「看似外层实例目录」的假路径:若哪天有人把
     `_clean_nested_cov_env` 删掉, 或改成只清 COVERAGE_FILE(setdefault 会按继承的 TMPDIR
-    回灌外层根), 这条立即红 —— 不依赖真跑嵌套 pytest-cov(那会重演毒化)。
+    回灌外层目录), 这条立即红 —— 不依赖真跑嵌套 pytest-cov(那会重演毒化)。
     """
     shared = tmp_path / "auto-qb-tests" / "aaaaaaaa-4242-abc123"
     monkeypatch.setenv("TMPDIR", str(shared))
     monkeypatch.setenv("COVERAGE_FILE", str(shared / "cov"))
     env = _clean_nested_cov_env()
 
-    assert "TMPDIR" not in env, "继承外层 TMPDIR -> 嵌套 run 复用同一实例根 -> cov.* 被 erase 连锅端"
+    assert "TMPDIR" not in env, "继承外层 TMPDIR -> 嵌套 run 复用同一实例目录 -> cov.* 被 erase 连锅端"
     assert "COVERAGE_FILE" not in env, "继承外层 COVERAGE_FILE -> erase() 通配删外层 cov.*"
-    # cov.* 泄漏探针: 净化 env 不得有任何值指向外层根; 且按 _tmp_bootstrap 的 fresh-root
-    # 推导(清 TMPDIR 后 _pick_root 从候选盘/系统 temp 重选 base)得到的实例根必与外层不同。
+    # cov.* 泄漏探针: 净化 env 不得有任何值指向外层目录; 且嵌套 run 自己的实例目录(排障参数指到的
+    # `<base>/<hash8>[.<外层后缀>].nested.<tag>`)必与外层不同 —— 固定实例目录下它不会自己另起根, 全靠排障参数。
     shared_norm = os.path.normcase(str(shared))
-    assert not any(shared_norm in os.path.normcase(str(v)) for v in env.values()), (f"净化 env 仍含指向外层实例根 {shared} 的值")
-    with monkeypatch.context() as m:
-        m.delenv("TMPDIR", raising=False)
-        m.delenv("COVERAGE_FILE", raising=False)
-        m.setattr(_covgate._tmp_bootstrap, "_writable", lambda base: True)  # 纯探测: 不落 .probe 文件
-        fresh_base = _covgate._tmp_bootstrap._pick_root()
-    assert not str((fresh_base / "cov").resolve()).startswith(str(shared.resolve())
-                                                             ), (f"净化 env 推出的实例根仍在外层实例根 {shared} 下")
+    assert not any(shared_norm in os.path.normcase(str(v)) for v in env.values()), (f"净化 env 仍含指向外层实例目录 {shared} 的值")
+    outer = _tmp_bootstrap._INSTANCE_ROOT
+    assert outer is not None, "本会话已被自举接管, 外层实例目录必须存在"
+    nested = outer.parent / _nested_tmp_dir_arg("probe").split("=", 1)[1]
+    # 与外层会话**真实的**实例目录比(不是与本用例的假路径比 —— 那是同义反复): 排障参数退化成 <hash8> 时这里立即红。
+    # 这里不重探 base(_pick_root): 那会受 tempfile.tempdir 缓存 / TMP/TEMP 是否设置 / R: 是否可写影响, Linux 上必红;
+    # 嵌套 run 本就落在外层同一个 base 下(排障参数只换目录名, 不换 base), 直接取 outer.parent 才是被验的事实。
+    assert nested != outer, f"嵌套 run 的实例目录必须与外层不同, 否则被外层活属主以 rc=3 拦下: {nested}"
+    assert nested.parent == outer.parent, "嵌套 run 的实例目录落在外层同一个 base 下"
+    assert _tmp_bootstrap._is_bootstrap_path(str(nested)), "嵌套 run 的实例目录同样是自举可识别的实例根"
     # 只读副本: 不得改父进程 env(否则会污染同一会话里的其它用例)。
     assert os.environ["TMPDIR"] == str(shared)
     assert os.environ["COVERAGE_FILE"] == str(shared / "cov")
@@ -355,20 +414,8 @@ def test_all_nested_pytest_spawns_sanitize_cov_env():
     防复发: 后续新增嵌套 spawn 若忘清 TMPDIR/COVERAGE_FILE, 静态守阵先红。用 ast 而非全文
     子串(模块 docstring/注释里也提 subprocess.run, 子串匹配挡不住真调用被改坏)。
     """
-    import ast
-
     path = Path(__file__)
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    spawn_names = {
-        a.asname or a.name
-        for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "subprocess"
-        for a in n.names if a.name in ("run", "Popen")
-    }
-    is_spawn = lambda n: (
-        isinstance(n.func, ast.Attribute) and n.func.attr in
-        ("run", "Popen") and isinstance(n.func.value, ast.Name) and n.func.value.id == "subprocess"
-    ) or (isinstance(n.func, ast.Name) and n.func.id in spawn_names)
-    spawns = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and is_spawn(n)]
+    spawns = _nested_pytest_spawns(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
     assert len(spawns) >= 2, f"本文件至少两处嵌套 pytest spawn, 实得 {len(spawns)}"
     for node in spawns:
         env_kw = next((kw.value for kw in node.keywords if kw.arg == "env"), None)
@@ -377,6 +424,76 @@ def test_all_nested_pytest_spawns_sanitize_cov_env():
             isinstance(env_kw, ast.Call) and isinstance(env_kw.func, ast.Name) and
             env_kw.func.id == "_clean_nested_cov_env"
         ), f"subprocess.run 的 env 必须来自 _clean_nested_cov_env(line {node.lineno})"
+
+
+def test_nested_tmp_dir_arg_is_stable_valid_debug_dir(tmp_path, monkeypatch):
+    """守阵(a3)行为面: 嵌套 spawn 的排障参数值形态合法 —— hash8 运行时现算、后缀是稳定字面量、两个 spawn 点不同名;
+    外层是排障目录时后缀带上外层后缀(并行会话互不相占), 认不出外层时退回默认形态。
+
+    后缀若混进 pid / 时间戳 / 随机数, 每个 clone 的 base 下会只增不减; 两个 spawn 点若同名, 并行跑到
+    两个 worker 上时后起的会被先起的活属主以 rc=3 拦下(假红); 外层后缀若不带, 默认会话与排障会话并行时嵌套
+    pytest 指到同一个目录, 后起的被拦下(假红)。
+    """
+    hash8 = _tmp_bootstrap._repo_hash()
+    opt = _tmp_bootstrap.AQ_TMP_DIR_OPTION
+    single, xdist = _nested_tmp_dir_arg("single"), _nested_tmp_dir_arg("xdist")
+    assert single != xdist, "两个 spawn 点必须各指一个目录"
+    for tag, value in (("single", single), ("xdist", xdist)):
+        name = value.split("=", 1)[1]
+        assert name.startswith(hash8 + ".") and name.endswith(f".nested.{tag}"), value
+        assert _tmp_bootstrap._validate_dir_name(name, hash8), value  # 不合法会 SystemExit(4)
+    assert single == _nested_tmp_dir_arg("single"), "同一 tag 两次取值一致(稳定, 不含时间 / 随机成分)"
+
+    base = tmp_path / "auto-qb-tests"
+    with monkeypatch.context() as m:  # 默认会话: 外层就是 <hash8>
+        m.setattr(_tmp_bootstrap, "_INSTANCE_ROOT", base / hash8)
+        assert _nested_tmp_dir_arg("single") == f"{opt}={hash8}.nested.single"
+        assert _nested_tmp_dir_arg("xdist") == f"{opt}={hash8}.nested.xdist"
+    with monkeypatch.context() as m:  # 外层是排障目录: 后缀插在 hash8 与 nested 之间
+        m.setattr(_tmp_bootstrap, "_INSTANCE_ROOT", base / f"{hash8}.dbg.one")
+        assert _nested_tmp_dir_arg("single") == f"{opt}={hash8}.dbg.one.nested.single"
+        assert _nested_tmp_dir_arg("xdist") == f"{opt}={hash8}.dbg.one.nested.xdist"
+        m.setattr(_tmp_bootstrap, "_INSTANCE_ROOT", base / f"{hash8}.dbg.two")
+        assert _nested_tmp_dir_arg("single") == f"{opt}={hash8}.dbg.two.nested.single", "两个排障会话各用各的嵌套目录"
+    with monkeypatch.context() as m:  # 认不出外层是本 clone 的实例目录: 退回默认形态, 不把别人的目录名带进来
+        (tmp_path / "somewhere-else").mkdir()
+        m.setattr(_tmp_bootstrap, "_INSTANCE_ROOT", None)
+        m.setattr(tempfile, "tempdir", str(tmp_path / "somewhere-else"))
+        assert _nested_tmp_dir_arg("single") == f"{opt}={hash8}.nested.single"
+
+
+def test_all_nested_pytest_spawns_pass_own_tmp_dir():
+    """守阵(a3)静态面: 每个嵌套 pytest spawn 真正执行的命令行都必须带排障参数(值经 _nested_tmp_dir_arg)。
+
+    固定实例目录下漏带即被外层会话的活属主以 rc=3 拦下, 嵌套 pytest 起不来。用 ast 而非全文子串, 并且顺着
+    spawn 实际传的那个 `cmd` 变量去找它的列表定义 —— 只在别的列表里带参数不算数。
+    """
+    path = Path(__file__)
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    spawns = _nested_pytest_spawns(tree)
+    assert len(spawns) >= 2, f"本文件至少两处嵌套 pytest spawn, 实得 {len(spawns)}"
+    functions = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]
+    tags_seen: list[str] = []
+    for spawn in spawns:
+        assert isinstance(spawn.args[0],
+                          ast.Name) and spawn.args[0].id == "cmd", f"spawn 必须执行局部变量 cmd(line {spawn.lineno})"
+        owners = [f for f in functions if f.lineno <= spawn.lineno <= (f.end_lineno or f.lineno)]
+        lists = [
+            n.value for f in owners for n in ast.walk(f)
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "cmd"
+                                                 for t in n.targets) and isinstance(n.value, ast.List)
+        ]
+        assert lists, f"spawn(line {spawn.lineno}) 所在函数找不到 cmd = [...] 列表定义"
+        for cmd_list in lists:
+            arg_calls = [
+                e for e in cmd_list.elts
+                if isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id == "_nested_tmp_dir_arg"
+            ]
+            assert arg_calls, f"嵌套 pytest 的命令行必须带 _nested_tmp_dir_arg(...)(line {cmd_list.lineno})"
+            tag = arg_calls[0].args[0]
+            assert isinstance(tag, ast.Constant) and isinstance(tag.value, str) and tag.value, "tag 必须是稳定的字面量"
+            tags_seen.append(tag.value)
+    assert len(set(tags_seen)) == len(tags_seen) >= 2, f"每个 spawn 点的 tag 必须互不相同, 实得 {tags_seen}"
 
 
 def test_pytest_exe_trampoline_points_to_this_clone():

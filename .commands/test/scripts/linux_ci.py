@@ -39,6 +39,13 @@
    pid, 不设 trap —— 被杀即死, kill -0 可判), run_script 随后覆盖为自身 pid 并设 EXIT
    trap 自清 —— 解包段/venv 准备段/pytest 段任一处被杀都有标记可回收(标记只挂在
    run_script 会漏解包段: 那段被杀时 workdir 无标记, sweep 永远不碰它)。
+7. 固定实例目录清扫(计划 26-12-19-0719, 起 pytest 之前跑): 容器每轮 workdir 路径都不同 ->
+   hash8 每轮不同, 固定实例目录退化成每轮在容器系统 temp 的 `auto-qb-tests/` 下新增一份、只增
+   不减。run_script 起 pytest 前另起一段**独立**清扫(instance_sweep_script): base 解析与自举
+   `_system_temp` 同口径(TMP -> TEMP -> /tmp, 不看 TMPDIR), 只动该 base 下带属主标记 `owner` 且
+   标记里 pid 已死(`/proc/<pid>` 不在 且 kill -0 失败)的条目, 整目录删; 无标记条目(旧名 / 杂项)
+   不碰, 判活拿不准一律跳过 —— 只会多留, 不会多删。与第 6 条的 sweep_script 互不相干(后者只动
+   /root/auto-qb-tests, 被守卫钉死)。
 
 **代理透传(保留面, 计划 §04 S2 明示)**: 宿主代理变量里的回环主机改写成
 host.docker.internal(Docker Desktop 内建 DNS, 容器内免 --add-host, 2026-11-12 getent 实证),
@@ -90,6 +97,10 @@ INNER_PYTEST_TIMEOUT = 1500
 #: 清扫 mtime 超龄阈值(秒), 对齐 tests/unit/_tmp_bootstrap.py::CLEAN_AGE_HOURS
 SWEEP_AGE_SECONDS = int(12.0 * 3600)
 TIMEOUT_KILL_GRACE = 30  # 内层 timeout 到点后 SIGKILL 前的宽限
+#: 固定实例目录的 base 名与属主标记文件名: 与 tests/unit/_tmp_bootstrap.py 的 BOOTSTRAP_MARK / OWNER_MARK 同字面。
+#: 那个模块在 tests/ 下, 本包脚本不 import 它; 两边是否仍一致由 test_linux_ci.py 的文本对账守卫钉住。
+INSTANCE_BASE_NAME = "auto-qb-tests"
+INSTANCE_OWNER_MARK = "owner"
 
 # ---- 代理透传(保留面, 理由见模块 docstring) ----
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
@@ -226,6 +237,42 @@ done
 exit 0"""
 
 
+def instance_sweep_script() -> str:
+    """固定实例目录清扫(容器侧, 独立于 sweep_script): 起 pytest 之前清掉上一轮留下、属主已死的实例目录。
+
+    容器每轮 workdir 路径都不同 -> hash8 每轮不同, 固定实例目录退化成每轮在系统 temp 的 auto-qb-tests/ 下新增
+    一份(计划 26-12-19-0719)。本段只动该 base 的一级条目, 且必须同时满足: 带 `owner` 属主标记(没有标记的旧名
+    条目 / 杂项不碰)、标记里的 pid 是纯数字、该 pid 已死(`/proc/<pid>` 不在 **且** `kill -0` 失败)。判活拿不准
+    (标记里读不出 pid / kill -0 仍成功)一律跳过: 只会多留, 不会多删。
+    整段包在子壳里并以 exit 0 收尾: run_script 是 set -eu, 清扫出任何状况都不许挡本轮。
+    base 的解析与 tests/unit/_tmp_bootstrap.py::_system_temp 同口径: 只看 TMP -> TEMP -> /tmp, 不看 TMPDIR
+    (自举会先把外部 TMPDIR 当外部值忽略掉, 容器里若带 TMPDIR, 按它清扫就会在错的 base 下静默空转)。
+    """
+    return f"""(
+set -u
+base="${{TMP:-${{TEMP:-/tmp}}}}/{INSTANCE_BASE_NAME}"
+[ -d "$base" ] || exit 0
+for d in "$base"/*/; do
+  d=${{d%/}}
+  mark="$d/{INSTANCE_OWNER_MARK}"
+  [ -f "$mark" ] || continue
+  pid=$(sed -n 's/^pid=\\([0-9][0-9]*\\)$/\\1/p' "$mark" 2>/dev/null | head -n 1 || true)
+  [ -n "$pid" ] || continue
+  if [ -d "/proc/$pid" ] || kill -0 "$pid" 2>/dev/null; then
+    echo "[linux-ci] 实例目录清扫跳过(属主仍活或判不准): $d (pid $pid)"
+    continue
+  fi
+  if rm -rf "$d"; then
+    echo "[linux-ci] 清扫属主已死的实例目录: $d (pid $pid)"
+  else
+    echo "[linux-ci] 实例目录清扫失败(手动 docker exec rm -rf): $d"
+  fi
+done
+exit 0
+)
+"""
+
+
 def run_script(inner_timeout: int = INNER_PYTEST_TIMEOUT) -> str:
     """容器侧主脚本: venv 就绪(cp 模板 + export/pip delta) -> timeout 内层包裹全量 pytest。
 
@@ -239,6 +286,8 @@ def run_script(inner_timeout: int = INNER_PYTEST_TIMEOUT) -> str:
 mkdir -p "$AQB_WORK"
 printf '%s\\n' "$$" > "$AQB_WORK/.run-pid"
 trap 'rm -f "$AQB_WORK/.run-pid"' EXIT
+echo "[linux-ci] 阶段: 清扫容器系统 temp 下属主已死的固定实例目录(与 /root/auto-qb-tests 的 workdir 清扫互不相干)"
+{instance_sweep_script()}
 cd "$AQB_WORK/code" || {{ echo "[FAIL] workdir/code 不在(解包段未跑或被清)。NEXT: 重跑本 task(每轮先解包); 复现排查看上方 docker exec 输出。"; exit 24; }}
 echo "[linux-ci] 阶段: venv 就绪(cp 模板 + export/pip delta)"
 if [ ! -x .venv/bin/python ]; then

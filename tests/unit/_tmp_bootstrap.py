@@ -2,7 +2,7 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
 
 进程启动极早期由 tests/unit/conftest.py 模块级调用一次(`bootstrap()`)。职责:
 
-1. 探测实例唯一临时根: 候选顺序 R: → H: → 系统 temp(单一配置点 TMP_ROOT_CANDIDATES,
+1. 探测实例根所在 base: 候选顺序 R: → H: → 系统 temp(单一配置点 TMP_ROOT_CANDIDATES,
    唯一一份, 引用者 import 不得复制字面量 —— 散落守卫见 tests/unit/test_tmp_bootstrap.py;
    映射盘共享(Z:\R)不可入候选, 撤回实证见元组尾注);
 2. 外部 TMPDIR(值不含 BOOTSTRAP_MARK)不再拒收退出: 响亮警告([WARN] 打印原值/pid/已忽略 +
@@ -10,18 +10,36 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
    写死 R:/ 自 2026-09-23 引入起在本机静默回落从未生效 40 天 —— 教训就是不许静默),
    但不再要求调用者记得 env -u TMPDIR(12 次复发的根因); 要换根改 TMP_ROOT_CANDIDATES 单一配置点;
 3. 幂等: 已自举(值含标记, 如 xdist worker / 嵌套 pytest 继承 env)则复用, 不重探测;
-4. 残留清扫(异步, 计划 26-12-19-0719 D1-D5): 按目录名 hash8 分组, 组内按目录 mtime 倒序
-   (并列按名字) —— 形制匹配的根全参与排名(活 pid 也占名额, 只是不入选); 配额 = 每 clone 保留
-   最近 3 个实例根, 而当前运行根在清扫之后才创建、预先占 1 个名额 ⇒ 既存根只保留最近 2 个;
-   删除候选 = ((既存根名次 > 2 且 根龄 >= RANK_EVICT_MIN_AGE_HOURS) 或 根龄 >= CLEAN_AGE_HOURS)
-   且 内嵌 pid 已死(两个上限取严: 第 3 名满 1h 宽限即清, 超过 12h 连前 2 名也清);
-   活 pid 永不入选, 形制不匹配的条目不碰; 占坑残骸
-   <name>.deleting-<claimpid> 不占名次名额, 只在 claim pid 已死且龄达阈值时入选(D5)。
-   自举只挑名单(reap_candidates) -> 逐个改名占坑(失败跳过) -> spawn 脱离进程的后台删除
-   worker(reap_worker: 只读文件/目录先清只读属性再重试), 本进程不等删除完成(D3/D4: 不写日志、
-   不打印、不记盘, 删不掉留原地等下轮)。
-   旧实现的根因: shutil.rmtree(d, ignore_errors=True) 在 Windows 上删只读文件失败被静默吞掉,
-   残骸 mtime 仍老、pid 仍死 ⇒ 每轮重试每轮失败 ⇒ 永久残留(2026-12-19 只读实测, 见计划 §02);
+4. 固定实例目录 + 自举时同步清空(计划 26-12-19-0719 D19-D24, R10 改线): 每个 clone 一个固定目录
+   `<base>/<hash8>/`(只留 1 份), 目录里放属主标记 `owner`(pid / create_time / repo / started, 与写重型锁的
+   owner 文件同形)。自举三种结局: 目录不存在 -> 建目录写标记(先在 `<目录名>.new-<pid>` 下建好、再整目录改名
+   就位, 所以它一出现就带着完整标记); 属主活着 -> 直接拒绝(rc=3, 打印属主, 提示排障参数); 属主已死(标记
+   缺失或内容读不懂也算; 标记文件本身读不动不算, 按活着处理)-> 先把目录改名到 `<目录名>.old-<pid>`(改名即
+   原子抢占, 被瞬时占用挡住时小退避重试, 合计约 2 秒), 再新建目录写标记, 然后进程内同步清空改名走的那份;
+   改名仍被拒(占用/权限)同样拒绝, 不降级成原地清空。
+   - 会话用的目录永远是新建的空目录: 上一轮残留(含覆盖率数据)随旧目录被改名带走, 不存在混入;
+   - 改名成功还要核一遍暂存里的属主标记: 从读到「已死」到改名之间, 目录可能已被并发接管者搬走、名字又被
+     它的新目录占用, 那这一下搬走的就是活人的目录 —— 认出来立刻原样还回去, 再回头重读; 还回去也失败就按
+     被占拒绝(rc=3), 不清暂存、不再重试(那份活目录留给以后的清扫按属主判活处理);
+   - 同步清空只有 60 秒安全阀(CLEAR_TIME_LIMIT): 超了带着残留继续跑, 下一轮再清, 不设更小预算。接管成功后
+     顺手清掉自己名下、pid 已死的 `.old-<pid>` 暂存与 `.new-<pid>` 残骸(改名途中 / 就位途中被杀留下的),
+     只认精确形态, 不做前缀匹配; pid 还活着的一概不碰, 里面留着一个别的活进程的目录(标记读不动也算)也不碰;
+   - 判活保守: _pid_alive 只把「pid 不存在」判死, 查不动(EPERM / 拒绝访问)一律判活; Windows 再核属主标记里记的
+     进程创建时间, 对不上就是 pid 被复用, 判死; POSIX 不核。误判方向只能是多拒绝, 不能是多删。拒绝文案区分
+     「确认活着」与「查不动(权限不足 / 标记读不动)按活处理」, 不设按龄兜底;
+   - 排障参数 `--aq-tmp-dir=<自己的 hash8>.<后缀>`(D22): 把本轮实例目录指到 base 下的另一个目录, 只认
+     「base 的直接一级子目录、点号分隔、以自己的 hash8 开头」一种形态, 形态不对拒绝启动(RC_BAD_TMP_DIR);
+     后缀任一段不得以 old- / new- 开头(大小写无关: Windows 目录名不区分大小写)。pytest 经 PYTEST_ADDOPTS /
+     ini addopts 认到的取值自举看不见, 由 tests/conftest.py::pytest_configure 与实际生效的目录名对账
+     (debug_dir_mismatch), 不一致直接 UsageError, 不许静默落回默认目录。指定的目录走同一套接管规则, 被占
+     同样拒绝。仅排障用; 套件内自起的嵌套 pytest 也靠它各用各的目录;
+   - 清空遍历防链接调包: 进目录前后各取一次 lstat 比对文件身份(文件号 / 卷 / reparse tag), 带链接或 reparse
+     tag、或列目录途中身份变了的, 只摘链接本身, 不下钻;
+   - 不写旧名兼容(D23): 不认 `<hash8>-<pid>-<rand6>` 与 `.deleting-*`, 不做兼容清理; 别的 hash8 开头的目录不碰。
+   为什么不再有后台删除 worker: 经 commands run 跑的 pytest 整棵进程树在宿主 Job 里, pytest 一退 worker 就被
+   连带终止, 改名占坑做了、删除没做成(kb.pit show detached-child-killed-by-host-job)。
+   更早实现的根因(留作备查): shutil.rmtree(d, ignore_errors=True) 在 Windows 上删只读文件失败被静默吞掉,
+   残骸 mtime 仍老、pid 仍死, 每轮重试每轮失败, 永久残留(2026-12-19 只读实测, 见计划 §02);
 5. 互斥锁(写重型): <系统temp>/auto-qb-locks/<仓库hash> mkdir 原子抢占, 失败 rc=3,
    僵尸(pid 死 / CreateTime 不符)自愈, sessionfinish + atexit 双释放;
 6. coverage 落实例根, 不再脏仓库根: COVERAGE_FILE env(对 xdist worker/子进程有效)
@@ -50,18 +68,17 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
 from __future__ import annotations
 
 import atexit
+import ctypes
 import hashlib
 import os
-import random
 import re
 import shutil
 import stat
-import string
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import NoReturn
 
 # ===== 单一配置点: 候选根(全局唯一, 引用者 import 不得复制字面量) =====
 # (盘符根, 子路径); 系统 temp 用 None 表示 —— 探测时取 tempfile 默认(tempfile.tempdir
@@ -77,21 +94,32 @@ TMP_ROOT_CANDIDATES = (
 )
 
 BOOTSTRAP_MARK = "auto-qb-tests"  # 自举值可识别标记(路径段)
-CLEAN_AGE_HOURS = 12.0  # 残留清理年龄上限(计划 26-12-19-0719 D2: 与名次上限取严, 超过即清)
-# 名次淘汰宽限: 第 3 名起也要龄 >= 1h 才清 (根名内嵌 pid 是启动该轮 pytest 的父进程,
-# 嵌套子 pytest 继承自举值共用同一根; 父进程刚死时子进程可能还在写, 故不立即按名次清)
-RANK_EVICT_MIN_AGE_HOURS = 1.0
+OWNER_MARK = "owner"  # 属主标记文件名: 实例目录与写重型锁目录同形(四行 k=v; 格式单点 _owner_mark_text / _read_mark)
 LOCK_MARK = "auto-qb-locks"
-RC_TEST_LOCKED = 3  # 写重型锁被占
+RC_TEST_LOCKED = 3  # 写重型锁 / 实例目录被占(含改名暂存被拒): 与写重型锁同一个出口
+RC_BAD_TMP_DIR = 4  # 排障参数 --aq-tmp-dir 形态不对: 与 pytest 命令行用法错误同码, 区别于 rc=3 被占
+AQ_TMP_DIR_OPTION = "--aq-tmp-dir"  # 排障参数名(D22): tests/conftest.py 注册, 自举从 argv 读
+CLEAR_TIME_LIMIT = 60.0  # 同步清空的安全阀(秒): 超了带着残留继续跑, 下一轮再清; 不设更小预算
+TAKEOVER_ATTEMPTS = 8  # 接管循环上限: 每轮至多输给一个并发接管者, 到顶即致命退出
+TAKEOVER_RETRY_DELAY = 0.05  # 秒: 接管循环两次尝试之间的退避
+CLAIM_RETRIES = 5  # 改名抢占被拒(瞬时占用)时的小退避重试次数
+CLAIM_RETRY_DELAY = 0.4  # 秒: 每次重试前等这么久(合计约 2 秒: 杀软 / 索引器 / 上一轮 worker 收尾的瞬时占用)
+CREATE_TIME_TOLERANCE = 1.0  # 秒: 属主标记的创建时间与现役进程相差超过它 = pid 被复用
+_OWNER_FIELD_LIMIT = 100  # 属主标记单字段打印上限(字符): 标记来自磁盘, 不许把任意长内容搬上终端
+_STAGING_SEP = ".old-"  # 暂存名 <目录名>.old-<pid>: 属主已死的旧目录改名到这里(改名即原子抢占, 谁改名谁清)
+_PENDING_SEP = ".new-"  # 就位暂名 <目录名>.new-<pid>: 建好目录与属主标记后整目录改名成 <目录名>
 
 _LOCK_HELD: Path | None = None
 _INSTANCE_ROOT: Path | None = None
 _BOOTSTRAPPED = False
-_WORKER_PROCS: list = []  # 后台删除 worker 的 Popen 引用(防 GC 时的 ResourceWarning; 不 wait)
+_KERNEL32 = None  # ctypes 的 kernel32 句柄(懒建单例, 见 _kernel32)
+
+_now = time.monotonic  # 安全阀用的单调钟(测试可替换)
+_sleep = time.sleep  # 退避等待(测试可替换)
 
 # 自举前的系统 temp 快照(模块导入即捕获, 早于任何 bootstrap() 调用): 供 tests/unit/conftest.py
-# 的 --basetemp 越界告警取参照系。bootstrap() 会把 TMPDIR 改写成实例根, 之后
-# tempfile.gettempdir() 返回实例根而不是系统 temp —— 快照必须在改写前冻结(计划 26-12-06-0854
+# 的 --basetemp 越界告警取参照系。bootstrap() 会把 TMPDIR 改写成实例目录, 之后
+# tempfile.gettempdir() 返回实例目录而不是系统 temp —— 快照必须在改写前冻结(计划 26-12-06-0854
 # §04 S1: 自举上提到 tests/conftest.py 后, tests/unit/conftest.py 的本地快照会晚于自举)。
 SYSTEM_TEMP_SNAPSHOT = tuple(
     v for v in (tempfile.gettempdir(), os.environ.get("TMPDIR"), os.environ.get("TEMP"), os.environ.get("TMP")) if v
@@ -114,46 +142,99 @@ def _repo_hash() -> str:
     return hashlib.sha1(_norm(_repo_root()).encode()).hexdigest()[:8]
 
 
-def _pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    if os.name == "nt":
-        import ctypes
+# ===================== 判活(保守, D24): 只有「pid 不存在」判死 =====================
 
-        kernel32 = ctypes.windll.kernel32
-        h = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-        if not h:
-            return False
-        try:
-            code = ctypes.c_ulong()
-            if kernel32.GetExitCodeProcess(h, ctypes.byref(code)):
-                return code.value == 259  # STILL_ACTIVE
-            return False
-        finally:
-            kernel32.CloseHandle(h)
+_PROBE_ALIVE = "alive"  # pid 在, 且未退出
+_PROBE_GONE = "gone"  # pid 不存在或已退出: 唯一判死的依据
+_PROBE_UNKNOWN = "unknown"  # 查不动(权限 / 拒绝访问 / 其它): 判活
+_WIN_ERROR_INVALID_PARAMETER = 87  # OpenProcess 查无此 pid 时的 last error
+_WIN_STILL_ACTIVE = 259  # GetExitCodeProcess 对未退出进程的返回值
+
+
+def _kernel32():
+    """kernel32 的 ctypes 句柄(懒建单例)。
+
+    use_last_error=True: ctypes 为每次外调保存 last error 的私有副本, _last_error() 取到的才是这次调用的错误码
+    (ctypes.windll.kernel32 那份不保存, GetLastError 会被中间的调用冲掉)。只在 Windows 分支调用。
+    """
+    global _KERNEL32
+    if _KERNEL32 is None:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.argtypes = (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+        k32.OpenProcess.restype = ctypes.c_void_p
+        k32.GetExitCodeProcess.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong))
+        k32.GetExitCodeProcess.restype = ctypes.c_int
+        k32.GetProcessTimes.argtypes = (ctypes.c_void_p, ) + (ctypes.POINTER(ctypes.c_ulonglong), ) * 4
+        k32.GetProcessTimes.restype = ctypes.c_int
+        k32.CloseHandle.argtypes = (ctypes.c_void_p, )
+        k32.CloseHandle.restype = ctypes.c_int
+        _KERNEL32 = k32
+    return _KERNEL32
+
+
+def _last_error() -> int:
+    return ctypes.get_last_error()
+
+
+def _probe_pid_nt(pid: int) -> str:
+    """Windows: 问 pid 状态。OpenProcess 失败只把 87(查无此 pid)当成不存在, 拒绝访问等一律算查不动。"""
+    k32 = _kernel32()
+    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return _PROBE_GONE if _last_error() == _WIN_ERROR_INVALID_PARAMETER else _PROBE_UNKNOWN
+    try:
+        code = ctypes.c_ulong()
+        if not k32.GetExitCodeProcess(h, ctypes.byref(code)):
+            return _PROBE_UNKNOWN
+        return _PROBE_ALIVE if code.value == _WIN_STILL_ACTIVE else _PROBE_GONE
+    finally:
+        k32.CloseHandle(h)
+
+
+def _probe_pid_posix(pid: int) -> str:
+    """POSIX: kill(pid, 0) 只发探针不送信号。ESRCH = 不存在; EPERM 等 = 活着但无权问, 判活。"""
     try:
         os.kill(pid, 0)
-    except OSError:
-        return False
-    return True
+    except ProcessLookupError:
+        return _PROBE_GONE
+    except (OSError, OverflowError, ValueError):
+        return _PROBE_UNKNOWN
+    return _PROBE_ALIVE
+
+
+def _probe_pid(pid: int) -> str:
+    return _probe_pid_nt(pid) if os.name == "nt" else _probe_pid_posix(pid)
+
+
+def _pid_state(pid: int) -> str:
+    """pid 的探测结论(_PROBE_GONE / _PROBE_UNKNOWN / _PROBE_ALIVE); 非法 pid 不问系统, 直接算不存在。"""
+    if pid <= 0 or pid > 0xFFFFFFFF:
+        return _PROBE_GONE  # 不可能有这样的进程
+    return _probe_pid(pid)
+
+
+def _pid_alive(pid: int) -> bool:
+    """判活(D24 保守): 只把「pid 不存在」判死, 查不动(EPERM / 拒绝访问 / 其它)一律判活。
+
+    误判方向只能是多拒绝, 不能是多删。本函数同时供写重型锁的僵尸判定使用: 改保守后锁只会更不容易被误抢。
+    """
+    return _pid_state(pid) != _PROBE_GONE
 
 
 def _proc_create_time(pid: int) -> float | None:
-    """进程创建时间(epoch 秒); 取不到返回 None(僵尸判定降级由调用方处理)。"""
+    """进程创建时间(epoch 秒); 取不到返回 None(降级方向由调用方定)。"""
     if os.name == "nt":
-        import ctypes
-
-        kernel32 = ctypes.windll.kernel32
-        h = kernel32.OpenProcess(0x1000, False, pid)
+        k32 = _kernel32()
+        h = k32.OpenProcess(0x1000, False, pid)
         if not h:
             return None
         try:
             ct, et, kt, ut = (ctypes.c_ulonglong() for _ in range(4))
-            if not kernel32.GetProcessTimes(h, ctypes.byref(ct), ctypes.byref(et), ctypes.byref(kt), ctypes.byref(ut)):
+            if not k32.GetProcessTimes(h, ctypes.byref(ct), ctypes.byref(et), ctypes.byref(kt), ctypes.byref(ut)):
                 return None
-            return (ct.value / 10_000_000) - 11644473600  # FILETIME → epoch
+            return (ct.value / 10_000_000) - 11644473600  # FILETIME -> epoch
         finally:
-            kernel32.CloseHandle(h)
+            k32.CloseHandle(h)
     try:
         return os.stat(f"/proc/{pid}").st_ctime
     except OSError:
@@ -203,141 +284,275 @@ def _pick_root() -> Path:
     )
 
 
-def _rand6() -> str:
-    return "".join(random.choices(string.ascii_lowercase + string.digits, k=6))
+# ===================== 固定实例目录: 属主标记 / 接管 / 同步清空 / 排障参数(计划 26-12-19-0719 D19-D24) =====================
+
+# 排障参数的合法形态: <自己的 hash8>.<后缀>[.<后缀>...]。不含路径分隔符、盘符、冒号与空白, 所以值只能是
+# base 的直接一级子目录(落不到 base 之外); 点号紧跟 hash8, 所以不会与旧名 <hash8>-<pid>-<rand6> 混淆。
+_DIR_NAME_RE = re.compile(r"^(?P<hash8>[0-9a-f]{8})(?:\.(?P<seg>[A-Za-z0-9][A-Za-z0-9_-]*))+$")
+_RESERVED_SEGMENTS = ("old-", "new-")  # 后缀任一段不得以它们开头: 暂存名与就位暂名的保留前缀, 防止排障目录被当成残骸
+# 比较时大小写无关(先折小写): Windows 目录名不区分大小写, <hash8>.OLD-1 与暂存名 <hash8>.old-1 是同一个目录。
 
 
-# ===================== 残留清扫: 选名单 / 占坑改名 / 后台强制删除(计划 26-12-19-0719) =====================
+def _requested_dir_name(argv: list[str]) -> str | None:
+    """从 argv 读排障参数 --aq-tmp-dir 的值; 未给返回 None。
 
-_ROOT_NAME_RE = re.compile(r"^([0-9a-f]{8})-(\d+)-[a-z0-9]{6}$")
-# 占坑名: <实例根名>.deleting-<claimpid>; 反复占坑失败时后缀会叠加, 取最后一节为 claim pid(D5)
-_REAP_NAME_RE = re.compile(r"^([0-9a-f]{8})-(\d+)-[a-z0-9]{6}(?:\.deleting-(\d+))+$")
-CLAIM_MARK = ".deleting-"
-KEEP_EXISTING_ROOTS = 2  # 既存根保留名额: 配额 3 根含当前运行根(当前根清扫后才创建 ⇒ 预占 1)
-
-
-def reap_candidates(base: Path, now: float | None = None) -> list[Path]:
-    """挑待清名单(纯选名单, 不同步删): 判据见模块头职责 4 / 计划 D1/D2/D5。
-
-    - 分组: 目录名 hash8(实例根名首 8 位, 占坑名同样认);
-    - 名次: 组内形制匹配的实例根按目录 mtime 倒序(并列按名字) —— 活 pid 的根也占名次(不入选而已),
-      这样「同组保留总数 = 3」才成立(否则活根不占位会把保留数抬到 4);
-    - 删除候选 =（(名次 > KEEP_EXISTING_ROOTS 且 龄 >= RANK_EVICT_MIN_AGE_HOURS) 或
-      龄 >= CLEAN_AGE_HOURS）**且** 内嵌 pid 已死 —— 两个上限取严(第 3 名满 1h 宽限即清,
-      过 12h 连前 2 名也清); 活 pid 永不入选; 形制不匹配不碰;
-    - 占坑残骸(<name>.deleting-<claimpid>): 不占名次名额(已在删的残骸不是可用根), 只在
-      claim pid 死 且 龄 >= CLEAN_AGE_HOURS 时入选(worker 落盘删除会刷新目录 mtime,
-      12h 从最后一次删除起算, 不是下轮即清)。
-    竞态: is_dir 与 stat 之间被并发清扫者/worker 删掉 ⇒ FileNotFoundError 跳过该条;
-    其它 OSError(权限等)仍上抛, 不掩盖真实故障。
+    认 `--aq-tmp-dir=X` 与 `--aq-tmp-dir X` 两种写法, 重复给出时末次为准(与 argparse 一致); 裸 `--` 之后不再扫
+    (pytest 把那之后的 token 当普通参数)。为什么直接读 argv: bootstrap() 在 conftest 模块导入期就跑, 早于 pytest
+    解析命令行; 选项由 tests/conftest.py 的 pytest_addoption 注册(否则 pytest 报未知参数)。
     """
-    now = time.time() if now is None else now
-    try:
-        entries = list(base.iterdir())
-    except OSError:
-        return []
-    ranked: dict[str, list[tuple[float, Path, float, int]]] = {}
-    picked: list[Path] = []
-    for d in entries:
-        m_root = _ROOT_NAME_RE.match(d.name)
-        m_stub = _REAP_NAME_RE.match(d.name)
-        if m_root is None and m_stub is None:
-            continue  # 形制不匹配: 不碰
-        try:
-            if not d.is_dir():
-                continue
-            mtime = d.stat().st_mtime
-        except FileNotFoundError:
-            # 并发清扫者已在 is_dir 与 stat 之间删掉该条目; 跳过这一条。
-            # 只收口竞态: 权限等其它 OSError 仍上抛, 不掩盖真实故障。
+    value = None
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--":
+            break
+        if arg == AQ_TMP_DIR_OPTION and i + 1 < len(argv):
+            value = argv[i + 1]
+            i += 2
             continue
-        age_h = (now - mtime) / 3600.0
-        if m_stub is not None:
-            if age_h >= CLEAN_AGE_HOURS and not _pid_alive(int(m_stub.group(3))):
-                picked.append(d)
-            continue
-        ranked.setdefault(m_root.group(1), []).append((mtime, d, age_h, int(m_root.group(2))))
-    for group in ranked.values():
-        group.sort(key=lambda item: (-item[0], item[1].name))  # mtime 倒序, 并列按名字
-        for idx, (_mtime, d, age_h, pid) in enumerate(group):
-            evict_rank = idx + 1 > KEEP_EXISTING_ROOTS and age_h >= RANK_EVICT_MIN_AGE_HOURS
-            if (evict_rank or age_h >= CLEAN_AGE_HOURS) and not _pid_alive(pid):
-                picked.append(d)
-    return sorted(picked, key=lambda p: p.name)
+        if arg.startswith(AQ_TMP_DIR_OPTION + "="):
+            value = arg[len(AQ_TMP_DIR_OPTION) + 1:]
+        i += 1
+    return value
 
 
-def _claim_target(d: Path, claim_pid: int) -> Path:
-    """占坑名: <旧名>.deleting-<claimpid>(改名本身即原子抢占; 仍匹配识别形制, 故残骸可回收)。"""
-    return d.with_name(f"{d.name}{CLAIM_MARK}{claim_pid}")
-
-
-def claim_and_spawn(candidates: list[Path], claim_pid: int | None = None) -> list[Path]:
-    """逐个改名占坑(失败即跳过) -> 一次性 spawn 后台删除 worker(D3)。返回已占坑路径。"""
-    pid = os.getpid() if claim_pid is None else claim_pid
-    claimed: list[Path] = []
-    for d in candidates:
-        target = _claim_target(d, pid)
-        try:
-            os.rename(d, target)
-        except OSError:
-            continue  # 撞名/被并发抢占/已消失: 跳过, 不动别人的现场
-        claimed.append(target)
-    if claimed:
-        try:
-            _spawn_worker(claimed)
-        except Exception:  # noqa: BLE001 — D4: spawn 失败不打印不记盘; 占坑残骸留待 D5 回收
-            pass
-    return claimed
-
-
-def reap_stale(base: Path, claim_pid: int | None = None) -> list[Path]:
-    """自举期残留清扫编排入口: 选名单 -> 改名占坑 -> spawn worker; 不等删除完成(D3)。"""
-    return claim_and_spawn(reap_candidates(base), claim_pid)
-
-
-_UNIT_DIR = Path(__file__).resolve().parent  # tests/unit: worker 用它 sys.path.insert 导本模块
-
-# worker 引导: 同模块 reap_worker 为唯一实现(不另起脚本文件, 不依赖 CWD/已安装包)。
-_WORKER_CODE = (
-    "import sys; "
-    "sys.path.insert(0, sys.argv[1]); "
-    "import _tmp_bootstrap as b; "
-    "sys.exit(b.reap_worker(sys.argv[2:]))"
-)
-
-
-def _worker_command(paths: list[str]) -> list[str]:
-    """worker 命令行(纯函数, 可直接单测): python -c 引导同模块脏删除入口。"""
-    return [sys.executable, "-c", _WORKER_CODE, str(_UNIT_DIR), *paths]
-
-
-def _spawn_kwargs() -> dict:
-    """脱离参数(纯函数): Windows DETACHED_PROCESS + 新进程组; POSIX start_new_session。"""
-    if os.name == "nt":
-        return {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
-    return {"start_new_session": True}
-
-
-def _spawn_worker(paths: list[Path]) -> None:
-    """拉起脱离进程的后台删除 worker。守阵拿它作接缝(monkeypatch 后不真起进程)。"""
-    # 先回收已退出的旧 worker(避免僵尸/常驻句柄); poll 只看状态, 不阻塞等待
-    _WORKER_PROCS[:] = [p for p in _WORKER_PROCS if p.poll() is None]
-    proc = subprocess.Popen(
-        _worker_command([str(p) for p in paths]),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        **_spawn_kwargs(),
+def _reject_bad_option(value: str, reason: str) -> NoReturn:
+    print(
+        f"[FATAL] 排障参数 {AQ_TMP_DIR_OPTION} 形态不对, 拒绝启动: {value!r}\n原因: {reason}\n"
+        f"NEXT: 只认 <自己的 hash8>.<后缀>(base 的直接一级子目录, 点号分隔, 仅排障用), "
+        f"例: {AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.nested。",
+        file=sys.stderr,
     )
-    _WORKER_PROCS.append(proc)  # 持引用防 Popen.__del__ 的 ResourceWarning; 不 wait(不等删除完成)
+    raise SystemExit(RC_BAD_TMP_DIR) from None
+
+
+def _validate_dir_name(value: str, hash8: str) -> str:
+    """校验排障参数取值(D22): 合法返回原值, 不合法直接拒绝启动(RC_BAD_TMP_DIR, 打印原因)。"""
+    m = _DIR_NAME_RE.fullmatch(value)
+    if m is None:
+        _reject_bad_option(value, "只认 <自己的 hash8>.<后缀>: 不含路径分隔符、盘符、冒号、空白, 不许空段")
+    if m.group("hash8") != hash8:
+        _reject_bad_option(value, f"必须以本 clone 的 hash8 {hash8} 开头(不得指向别的 clone 的目录)")
+    reserved = [seg for seg in value.split(".")[1:] if seg.lower().startswith(_RESERVED_SEGMENTS)]
+    if reserved:
+        _reject_bad_option(value, f"后缀段不得以 old- / new- 开头, 大小写都算(暂存名与就位暂名的保留前缀): {reserved}")
+    return value
+
+
+def _owner_mark_text(create_time: float | None) -> str:
+    """属主标记正文(四行 k=v): 实例目录与写重型锁的 owner 文件同形, 格式单点在这里。"""
+    return (
+        f"pid={os.getpid()}\ncreate_time={'' if create_time is None else create_time}\n"
+        f"repo={_norm(_repo_root())}\nstarted={time.strftime('%Y-%m-%d %H:%M:%S')}\n"
+    )
+
+
+def _read_mark(d: Path) -> dict | None:
+    """读属主标记 -> dict。三种读不到必须分开:
+
+    - 文件不存在(或 `d` 根本不是目录、`owner` 不是文件): 返回空 dict, 按「标记缺失」处理(属主已死, D19);
+    - 内容读不懂(非 UTF-8 等): 返回空 dict, 同上(拍板说的「读不懂」指的就是这种);
+    - 文件在、但读不动(拒绝访问 / 共享冲突等 OSError): 返回 None, 调用方按属主活着处理 —— 拿不准不多删(D24)。
+    """
+    try:
+        text = (d / OWNER_MARK).read_text(encoding="utf-8")
+    except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+        return {}
+    except OSError:
+        return None
+    except ValueError:  # UnicodeDecodeError 的父类: 内容读不懂
+        return {}
+    return dict(kv.split("=", 1) for kv in text.splitlines() if "=" in kv)
+
+
+def _reuse_check_enabled() -> bool:
+    """是否核对进程创建时间: 只在 Windows 核(FILETIME 精确); POSIX 的 /proc 没有可靠的创建时间, 不核。"""
+    return os.name == "nt"
+
+
+def _to_float(value) -> float | None:
+    try:
+        return float(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+_OWNER_DEAD = "dead"  # 属主已死: 可以接管
+_OWNER_ALIVE = "alive"  # 确认活着
+_OWNER_UNKNOWN = "unknown"  # 查不动(标记读不动 / 问不到 pid / 创建时间核对不了): 按活着处理
+
+
+def _owner_alive(info: dict | None) -> bool:
+    """属主标记的判活(D24): 结论为「活」或「查不动」都算活着(拒绝接管, 不删), 只有确认已死才返回 False。
+
+    结论细分见 _owner_state; 拿不准一律按活处理, 误判方向只能是多拒绝, 不能是多删。
+    """
+    return _owner_state(info) != _OWNER_DEAD
+
+
+def _owner_state(info: dict | None) -> str:
+    """属主标记的判活结论: _OWNER_DEAD / _OWNER_ALIVE / _OWNER_UNKNOWN(判据与 D24 一致)。
+
+    - 标记读不动(None): 查不动;
+    - pid 缺失 / 非整数 / 非法: 没有可信的属主, 按属主已死处理(标记读不懂也算死);
+    - pid 不存在: 死; 问不到(EPERM / 拒绝访问): 查不动;
+    - Windows 再核进程创建时间: 对不上 = pid 被复用, 判死; 标记没记或现役创建时间查不到 = 核不了, 查不动;
+    - POSIX 不核创建时间: pid 活着就是确认活着。
+    """
+    if info is None:
+        return _OWNER_UNKNOWN
+    try:
+        pid = int(str(info.get("pid", "")).strip())
+    except (TypeError, ValueError):
+        return _OWNER_DEAD
+    probe = _pid_state(pid)
+    if probe == _PROBE_GONE:
+        return _OWNER_DEAD
+    if probe == _PROBE_UNKNOWN:
+        return _OWNER_UNKNOWN
+    if not _reuse_check_enabled():
+        return _OWNER_ALIVE
+    expect = _to_float(info.get("create_time"))
+    actual = _proc_create_time(pid)
+    if expect is None or actual is None:
+        return _OWNER_UNKNOWN
+    return _OWNER_ALIVE if abs(actual - expect) <= CREATE_TIME_TOLERANCE else _OWNER_DEAD
+
+
+def _held_by_live_other(info: dict | None) -> bool:
+    """暂存 / 残骸里是否留着一个别的活进程的目录: 读不动按是。
+
+    pid 是本进程自己的不算: 按 pid 归属的名字下只会有已死前主的遗留(否则 pid 复用时自己的暂存名在 POSIX 上
+    永远腾不出来 —— 那里不核创建时间, 同号的 pid 一律算活着)。
+    """
+    if info is None:
+        return True
+    try:
+        own = int(str(info.get("pid", "")).strip()) == os.getpid()
+    except (TypeError, ValueError):
+        return False
+    return not own and _owner_alive(info)
+
+
+def _clip(value, limit: int = _OWNER_FIELD_LIMIT) -> str:
+    text = str(value)
+    return text if len(text) <= limit else f"{text[:limit]}...(共 {len(text)} 字符, 已截断)"
+
+
+def _describe_owner(info: dict | None) -> str:
+    """属主 / 持锁者的一行描述。
+
+    标记内容来自磁盘(同用户任何进程都能改写): pid 收成整数, 启动时间与 repo 限长后经 repr 转义再打印 —— 控制
+    字符(终端转义序列 / 回车)与伪造的提示行不许原样出现在被拒会话的输出里(那些输出正是排障时照着读的)。
+    """
+    if info is None:
+        return "标记读不动(权限不足或被占用), 按属主活着处理"
+    raw_pid = str(info.get("pid", "?")).strip()
+    try:
+        pid = str(int(raw_pid))
+    except ValueError:
+        pid = repr(_clip(raw_pid))
+    return f"pid={pid} 启动={_clip(info.get('started', '?'))!r} repo={_clip(info.get('repo', '?'))!r}"
+
+
+def _liveness_note(state: str) -> str:
+    """拒绝文案里「凭什么判活」: 确认活着与查不动分开说。查不动只给提权重跑的出路, 不设按龄兜底(那是多删方向)。"""
+    if state == _OWNER_UNKNOWN:
+        return (
+            "属主判活查不动(标记读不动 / 权限不足问不到该 pid / 创建时间核对不了): 按属主活着处理, 不删不占。\n"
+            "NEXT: 非提权会话打不开属主 pid 时(如该 pid 已被系统服务复用), 提权重跑一次即可按创建时间核对; "
+            "要并行跑, 用排障参数"
+        )
+    return "NEXT: 等属主结束再跑。要并行跑, 用排障参数"
+
+
+def _reject_occupied(d: Path, info: dict | None) -> NoReturn:
+    print(
+        f"[FATAL] 测试实例目录被占: {d}\n属主 {_describe_owner(info)}\n"
+        f"{_liveness_note(_owner_state(info))} {AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> "
+        f"另指一个目录(仅排障用)。",
+        file=sys.stderr,
+    )
+    raise SystemExit(RC_TEST_LOCKED) from None
+
+
+def _reject_claim_failed(d: Path, staging: Path, info: dict | None, last: OSError | None = None) -> NoReturn:
+    print(
+        f"[FATAL] 测试实例目录接管被拒(改名暂存失败): {d} -> {staging}\n"
+        f"上一轮属主 {_describe_owner(info)}(已死, 但目录改名仍被拒)\n"
+        f"NEXT: 上一轮泄漏的进程可能还占着里面的文件, 或权限不足(已小退避重试 {CLAIM_RETRIES} 次、合计约 "
+        f"{CLAIM_RETRIES * CLAIM_RETRY_DELAY:g} 秒; 最后一次: {last})。结束占用进程后重试; 要马上跑, 用排障参数 "
+        f"{AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
+        file=sys.stderr,
+    )
+    raise SystemExit(RC_TEST_LOCKED) from None
+
+
+def _reject_staging_in_use(staging: Path, info: dict | None) -> NoReturn:
+    print(
+        f"[FATAL] 测试实例目录接管被拒: 暂存名 {staging} 下留着一个属主还活着的目录(上一轮接管没还回去的), "
+        f"本进程不清它、不拿它腾地方。\n属主 {_describe_owner(info)}\n"
+        f"NEXT: 等该属主结束(之后的清扫按它里面真实属主的死活回收), 或用排障参数 "
+        f"{AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
+        file=sys.stderr,
+    )
+    raise SystemExit(RC_TEST_LOCKED) from None
+
+
+def _reject_restore_failed(d: Path, staging: Path, info: dict | None) -> NoReturn:
+    print(
+        f"[FATAL] 测试实例目录接管中止: 改名搬走的目录属主还活着, 原样还回又失败: {staging} -> {d}\n"
+        f"属主 {_describe_owner(info)}\n"
+        f"NEXT: 没有删任何东西 —— 那份活目录原样留在 {staging}; 之后的清扫只按它里面真实属主的死活处理, "
+        f"不会因为名字里的 pid 已死就当残骸删掉。{d} 此刻被别人占着, 稍后重试; 要马上跑, 用排障参数 "
+        f"{AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
+        file=sys.stderr,
+    )
+    raise SystemExit(RC_TEST_LOCKED) from None
+
+
+def _reject_takeover_exhausted(d: Path, last: OSError | None) -> NoReturn:
+    print(
+        f"[FATAL] 实例目录接管连续失败 {TAKEOVER_ATTEMPTS} 次: {d}" + (f"(最后一次: {last})" if last else "") +
+        f"\nNEXT: 多半是瞬时占用(杀软 / 索引器)或权限问题, 稍后重试; 反复出现就用排障参数 "
+        f"{AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
+        file=sys.stderr,
+    )
+    raise SystemExit(RC_TEST_LOCKED) from None
+
+
+def debug_dir_mismatch(pytest_value: str | None) -> str | None:
+    """对账: pytest 认到的 --aq-tmp-dir 取值 与 自举实际生效的实例目录名。一致(或 pytest 没认到取值)返回 None,
+    否则返回给 pytest.UsageError 的说明(tests/conftest.py::pytest_configure 调用)。
+
+    为什么要对账: 自举发生在 conftest 导入期, 只读 argv; pytest 则把 PYTEST_ADDOPTS 与 ini addopts 并进自己的
+    参数表、不写回 sys.argv —— 经这两个渠道给出的取值自举看不见, 不对账就是「pytest 认了、自举没听」, 本轮静默
+    落回默认目录。按目录名比而不按完整路径: 继承自举值的子进程(xdist worker)复用外层目录, 名字对得上即一致。
+    """
+    if pytest_value is None:
+        return None
+    effective = None if _INSTANCE_ROOT is None else _INSTANCE_ROOT.name
+    if effective == pytest_value:
+        return None
+    return (
+        f"{AQ_TMP_DIR_OPTION} 取值与实际生效的实例目录不一致: pytest 认到 {pytest_value!r}, "
+        f"自举实际生效的是 {effective!r}。\n"
+        f"自举在 conftest 导入期运行, 只读命令行 argv; 经 PYTEST_ADDOPTS / ini addopts 给的取值它看不见"
+        f"(继承了自举实例目录的子进程也会忽略该参数并打 [WARN])。拒绝启动, 不许静默用别的目录。\n"
+        f"NEXT: 把 {AQ_TMP_DIR_OPTION}={pytest_value!r} 直接写在 pytest 命令行上; 子进程里去掉它。"
+    )
+
+
+class _ValveTripped(Exception):
+    """安全阀到点: 解开清空递归, 带着残留继续(只在 _clear_tree 内部收口, 不外抛)。"""
 
 
 def _clear_readonly(path: str | os.PathLike) -> None:
-    """清只读属性(stat.S_IWRITE): Windows 上只读文件/目录令 shutil.rmtree 报 PermissionError。
+    """清只读属性(stat.S_IWRITE): Windows 上只读文件/目录令删除报 PermissionError。
 
     兼送属主 rwx(S_IRWXU): POSIX 下目录要 w+x 才能删里面的子项, 只补 S_IWRITE 不够
     (0o400 目录补成 0o600 仍删不动子文件)。Windows 只认只读位, 多送位无影响。
-    失败不抛出(路径可能已被删), 由 rmtree 失败回调的重试自然收敛。
+    失败不抛出(路径可能已被删), 由删除回调的重试自然收敛。
     """
     try:
         os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE | stat.S_IRWXU)
@@ -345,52 +560,305 @@ def _clear_readonly(path: str | os.PathLike) -> None:
         pass
 
 
-def _retry_after_readonly(func, path, _exc) -> None:
-    """rmtree 失败回调(onexc): 先把失败项与其父目录的只读属性一并清掉, 再重试一次原调用。
+def _lstat_or_none(path: str) -> os.stat_result | None:
+    try:
+        return os.lstat(path)
+    except OSError:
+        return None
 
-    为什么连父目录一起清: POSIX 下 unlink/rmdir 子项取决于父目录的 w+x —— 只读子目录
-    (chmod 0o400)正好没有 w+x, 只清失败项自身的话在非 root POSIX 上重试仍 EACCES。
+
+def _is_link_like(st: os.stat_result) -> bool:
+    """符号链接 / junction / 其它重解析点: 只摘链接本身, 不下钻(chmod 也不许顺着链接改到树外)。"""
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_reparse_tag", 0))
+
+
+def _entry_identity(st: os.stat_result) -> tuple:
+    """lstat 结果里的文件身份(文件号 / 卷 / reparse tag / 类型位)。"""
+    return (st.st_ino, st.st_dev, getattr(st, "st_reparse_tag", 0), stat.S_IFMT(st.st_mode))
+
+
+def _swapped_or_gone(path: str, before: os.stat_result) -> bool:
+    """进门之后这个条目还在不在、还是不是进门前那一个(被换成链接也算换了)。"""
+    now = _lstat_or_none(path)
+    return now is None or _entry_identity(now) != _entry_identity(before)
+
+
+def _retry_after_readonly(func, path, _exc) -> None:
+    """删除失败的回调(形参沿用 shutil.rmtree 的 onexc): 先清失败项与其父目录的只读位, 再用原调用重试一次。
+
+    为什么连父目录一起清: POSIX 下 unlink/rmdir 子项取决于父目录的 w+x, 只读子目录(chmod 0o400)正好没有 w+x,
+    只清失败项自身的话在非 root POSIX 上重试仍 EACCES。
+    - 只认 os.unlink / os.rmdir 两种失败(rmtree 传进来的 func 还有别的, 那不是只读问题, 不重试);
+    - 链接条目(符号链接 / junction / 重解析点)不碰: chmod 会顺着链接改到树外文件的权限;
+    - 重试仍失败就吞掉: 单个条目删不掉只跳过, 同树其余照删(D24)。
     """
+    if func not in (os.unlink, os.rmdir):
+        return
+    st = _lstat_or_none(path)
+    if st is not None and _is_link_like(st):
+        return
     _clear_readonly(path)
     parent = os.path.dirname(os.fspath(path))
     if parent:
         _clear_readonly(parent)
-    func(path)
+    try:
+        func(path)
+    except OSError:
+        pass
 
 
-def _force_rmtree(path: Path) -> bool:
-    """强制删目录树(只读文件/目录先清只读属性再试); 返回是否删净。失败不打印不记盘(D4)。"""
-    if not path.exists():
+def _remove_entry(path: str) -> None:
+    """删一个非目录项或链接本身: 链接(符号链接 / junction / 重解析点)只删链接, 不进去、不清只读; 普通文件只读的清位重试。"""
+    st = _lstat_or_none(path)
+    if st is not None and _is_link_like(st):
+        for op in (os.unlink, os.rmdir):  # Windows 的目录型链接(junction / 目录符号链接)个别形态要 rmdir 才删得掉
+            try:
+                op(path)
+                return
+            except OSError:
+                continue
+        return
+    try:
+        os.unlink(path)
+    except OSError as exc:
+        _retry_after_readonly(os.unlink, path, exc)
+
+
+def _list_children(path: str, before: os.stat_result) -> tuple[list[str] | None, bool]:
+    """列出一个真目录的子项, 返回 (子项清单, 进门后是否被调包或挪走)。
+
+    读不了先清只读位再读一次; 还读不进去返回 (None, False), 调用方跳过它。调包要核两处: 第一次读失败时先核
+    (已是链接就不清只读位 —— 会顺着链接改到树外), 读完再核(清单只属于进门前那个目录)。
+    """
+    try:
+        with os.scandir(path) as it:
+            children = [entry.path for entry in it]
+    except OSError:
+        if _swapped_or_gone(path, before):
+            return None, True
+        _clear_readonly(path)  # 读不了目录: 多半是只读位, 清掉再读一次
+        try:
+            with os.scandir(path) as it:
+                children = [entry.path for entry in it]
+        except OSError:
+            return None, False  # 读不进去的子树(如提权会话建的受保护 ACL): 跳过它, 同树其余照删
+    if _swapped_or_gone(path, before):
+        return None, True
+    return children, False
+
+
+def _clear_entry(path: str, deadline: float) -> None:
+    """递归删一个条目: 先看安全阀, 再分链接 / 非目录 / 目录三种。只读条目清位重试; 删不掉只跳过。
+
+    防「判完是真目录、去列目录时已被换成指向树外的链接」: 判定用的那次 lstat 的身份一路带到底, 列完再核一遍,
+    变了就只摘链接本身、不下钻(窗口收窄到两次 lstat 之间)。
+    """
+    if _now() > deadline:
+        raise _ValveTripped
+    before = _lstat_or_none(path)
+    if before is None:
+        return  # 已不在 / 读不到: 不碰
+    if _is_link_like(before) or not stat.S_ISDIR(before.st_mode):
+        _remove_entry(path)
+        return
+    children, swapped = _list_children(path, before)
+    if children is None:
+        if swapped:
+            _remove_entry(path)
+        return
+    for child in children:
+        if _swapped_or_gone(path, before):
+            _remove_entry(path)  # 清子项的途中父目录被调包成链接: 停止下钻, 只摘链接本身(不许顺着它删树外)
+            return
+        _clear_entry(child, deadline)
+    if _swapped_or_gone(path, before):
+        _remove_entry(path)  # 清子项的途中被调包成链接: 同样只摘链接本身
+        return
+    try:
+        os.rmdir(path)
+    except OSError as exc:
+        _retry_after_readonly(os.rmdir, path, exc)
+
+
+def _clear_tree(path: str | os.PathLike, deadline: float) -> bool:
+    """进程内同步清空一棵树(D20/D24), 返回是否删净。不抛异常: 清残留不许打断自举。
+
+    不用 shutil.rmtree: 它没有取消口, 安全阀只能靠自己的遍历在条目之间停手。
+    """
+    try:
+        _clear_entry(os.fspath(path), deadline)
+    except (_ValveTripped, OSError):
+        pass
+    return not os.path.lexists(path)
+
+
+def _staging_name(name: str, pid: int) -> str:
+    return f"{name}{_STAGING_SEP}{pid}"
+
+
+def _pending_name(name: str, pid: int) -> str:
+    return f"{name}{_PENDING_SEP}{pid}"
+
+
+def _sweep_leftovers(base: Path, name: str, deadline: float) -> list[str]:
+    """清自己名下、pid 已死的残骸(D20), 返回没清净的残骸名。只认精确形态(ASCII 纯数字尾), 不做前缀匹配。
+
+    - 暂存 `<目录名>.old-<pid>`: 改名者被杀在清空途中留下的, 里面只有死属主的旧文件;
+    - 就位暂名 `<目录名>.new-<pid>`: 建好目录还没改名就被杀留下的。
+    两种都只清 pid 已死的: pid 还活着, 说明那个进程正在接管途中, 它的暂存名下可能是它刚抢到还没处理的目录, 不碰。
+    名字里的 pid 已死也还要看里面: 留着一个别的活进程的目录(上一轮接管没还回去的)同样不碰, 清扫按真实属主的
+    死活走, 不按名字删。预算与暂存清空共用同一份截止时间(自举最长只拖 60 秒, 不另起预算)。
+    """
+    old_re = re.compile(rf"^{re.escape(name)}{re.escape(_STAGING_SEP)}([0-9]+)$")
+    new_re = re.compile(rf"^{re.escape(name)}{re.escape(_PENDING_SEP)}([0-9]+)$")
+    left: list[str] = []
+    try:
+        entries = list(base.iterdir())
+    except OSError:
+        return left
+    for entry in entries:
+        m = old_re.fullmatch(entry.name) or new_re.fullmatch(entry.name)
+        if m is None or _pid_alive(int(m.group(1))):
+            continue
+        if _held_by_live_other(_read_mark(entry)):
+            continue
+        if not _clear_tree(entry, deadline):
+            left.append(entry.name)
+    return left
+
+
+def _publish_dir(base: Path, name: str, deadline: float) -> Path:
+    """让实例目录就位: 先在就位暂名 `<目录名>.new-<pid>` 下建好目录与属主标记, 再整目录改名成 `<目录名>`。
+
+    为什么要多这一步改名: 实例目录一出现就带着完整的属主标记。若先 mkdir 再补写标记, 「目录在、标记还没写」的
+    窗口里并发接管者会把标记缺失当成属主已死, 把活人的新目录改名带走。改名是一次原子调用, 目标已被别人占住就
+    失败, 输的一方回头重读对方的活标记。失败时清掉自己的暂名再上抛 OSError。
+    就位暂名按本进程 pid 归属: 名下只会有已死前主(同号 pid 的上一个主人)没就位的遗留, 直接清, 不看里面的标记
+    (POSIX 不核创建时间, 看了就会把同号的死 pid 判成活的自己)。
+    """
+    pending = base / _pending_name(name, os.getpid())
+    if os.path.lexists(pending):
+        _clear_tree(pending, deadline)  # 同号 pid 上一次没就位的残骸(本进程重试留下的, 或 pid 复用前主人的)
+    pending.mkdir()
+    (pending / OWNER_MARK).write_text(_owner_mark_text(_proc_create_time(os.getpid())), encoding="utf-8")
+    try:
+        os.rename(pending, base / name)
+    except OSError:
+        _clear_tree(pending, deadline)
+        raise
+    return base / name
+
+
+def _claim_dead_dir(d: Path, staging: Path, deadline: float, info: dict | None) -> bool:
+    """属主已死: 把目录改名到暂存名(改名即原子抢占)。返回暂存名下是否留着一个该由本进程清的死目录。
+
+    - 同号暂存先腾地方, 但只在它里面没有别的活进程的目录时才清(标记读不动也不清, 按被占拒绝);
+    - 改名被瞬时占用挡住(杀软 / 索引器 / 上一轮 worker 收尾)先小退避重试, 仍不行才按被占拒绝(连上一轮属主一起
+      打印), 不降级成原地清空;
+    - 改名成功还要核一遍: 从读到「属主已死」到改名之间, 目录可能已被并发接管者搬走、名字又被它的新目录占用 ——
+      那这一下搬走的就是活人的目录, 认出来立刻原样还回去; 还回去也失败就按被占拒绝, 不清暂存、不再重试。
+    """
+    if os.path.lexists(staging):
+        held = _read_mark(staging)
+        if _held_by_live_other(held):
+            _reject_staging_in_use(staging, held)
+        _clear_tree(staging, deadline)  # 同号 pid 上次没清完的暂存: 先腾地方
+    last: OSError | None = None
+    for attempt in range(CLAIM_RETRIES + 1):
+        try:
+            os.rename(d, staging)
+        except FileNotFoundError:
+            return False  # 目录已被并发接管者改名抢走: 回头重读
+        except OSError as exc:
+            last = exc
+            if attempt < CLAIM_RETRIES:
+                _sleep(CLAIM_RETRY_DELAY)
+            continue
+        break
+    else:
+        _reject_claim_failed(d, staging, info, last)
+    moved = _read_mark(staging)
+    if not _owner_alive(moved):
         return True
     try:
-        shutil.rmtree(path, onexc=_retry_after_readonly)  # requires-python >=3.12
+        os.rename(staging, d)  # 搬走的是活目录: 原样还回去, 再回头重读(多半读到对方的活标记)
     except OSError:
-        return False
-    return not path.exists()
+        _reject_restore_failed(d, staging, moved)
+    return False
 
 
-def reap_worker(paths: list[str] | tuple[str, ...] | None = None) -> int:
-    """后台删除 worker 入口(同模块: 可被 `python -c` 引导, 也可被守阵直接调用)。
+def _take_over_dir(base: Path, name: str) -> Path:
+    """固定实例目录的接管(D19-D21): 返回就位的实例目录。属主活着 / 改名被拒 / 连续失败 -> SystemExit(RC_TEST_LOCKED)。
 
-    逐个删净给定占坑目录; 删不掉(占用/权限/被强杀)留原地 → 占坑残骸由 D5 在 claim pid 死
-    且龄 >= CLEAN_AGE_HOURS 后回收。恒返回 0: 退出码不承载业务结果(D4: 不打印不记盘)。
+    每一轮先看目录在不在: 不在 -> 就位; 在 -> 属主活着即拒绝, 已死则改名暂存后轮到就位。就位输给并发接管者
+    (目标已被占)或被瞬时占用挡住, 就短退避后回头重读, 读到的是对方的活标记则拒绝: 同时自举的会话只有一个拿到
+    目录。循环有上限(TAKEOVER_ATTEMPTS), 到顶按被占拒绝, 不许无限让位。
     """
-    for raw in paths or ():
-        try:
-            _force_rmtree(Path(raw))
-        except Exception:  # noqa: BLE001 — worker 不得把异常泄漏成非零退出/堆栈
-            continue
-    return 0
+    d = base / name
+    deadline = _now() + CLEAR_TIME_LIMIT
+    staging = base / _staging_name(name, os.getpid())
+    claimed = False  # 暂存名下留着本进程改名抢到的死目录(谁改名谁清, 最后被拒也清)
+    left: list[str] = []
+    last: OSError | None = None
+    root: Path | None = None
+    try:
+        for attempt in range(TAKEOVER_ATTEMPTS):
+            if os.path.lexists(d):
+                info = _read_mark(d)
+                if _owner_alive(info):
+                    _reject_occupied(d, info)
+                claimed = False  # 上一轮抢到的暂存已在 _claim_dead_dir 开头腾掉或清完; 这一轮拒绝时 finally 不许清错东西
+                claimed = _claim_dead_dir(d, staging, deadline, info)
+            try:
+                root = _publish_dir(base, name, deadline)
+            except OSError as exc:
+                last = exc
+                if attempt + 1 < TAKEOVER_ATTEMPTS:
+                    _sleep(TAKEOVER_RETRY_DELAY)  # 被并发接管者抢先就位 / 暂名被瞬时占用: 退避后再来
+                continue
+            break
+        else:
+            _reject_takeover_exhausted(d, last)
+    finally:
+        if claimed:
+            try:
+                if not _clear_tree(staging, deadline):
+                    left.append(staging.name)
+            except Exception:  # noqa: BLE001 -- 清残留纯属尽力而为, 任何异常都不许中断自举(残骸留给下一轮)
+                pass
+    try:
+        left += _sweep_leftovers(base, name, deadline)
+    except Exception:  # noqa: BLE001 -- 同上
+        pass
+    if left:
+        why = "安全阀到点" if _now() > deadline else "有条目删不掉"
+        print(
+            f"[WARN] 上一轮实例目录没清净({why}), 带着残留继续, 下一轮自举再清: {', '.join(left)}",
+            file=sys.stderr,
+        )
+    if root is None:  # 走不到: 循环耗尽时上面已经退出; 只为把返回类型收成 Path
+        _reject_takeover_exhausted(d, last)
+    return root
 
 
-def _acquire_instance_root() -> Path:
+def _acquire_instance_root(argv: list[str] | None = None) -> Path:
     global _INSTANCE_ROOT
     if _INSTANCE_ROOT is not None:
         return _INSTANCE_ROOT
+    requested = _requested_dir_name(list(sys.argv[1:] if argv is None else argv))
+    if requested is not None:
+        # 形态校验先于一切落盘动作: 不合法直接拒绝启动, 连 base 都不探测。
+        requested = _validate_dir_name(requested, _repo_hash())
     env = os.environ.get("TMPDIR")
     if env:
         if _is_bootstrap_path(env):
-            _INSTANCE_ROOT = Path(env)  # 幂等口: 继承自举值(xdist worker / 嵌套 pytest)
+            _INSTANCE_ROOT = Path(env)  # 幂等口: 继承自举值(xdist worker / 嵌套 pytest), 不重新接管
+            if requested is not None:
+                print(
+                    f"[WARN] 排障参数 {AQ_TMP_DIR_OPTION}={requested} 已忽略: 本进程继承了自举实例目录 "
+                    f"{env!r}, 复用它、不重新接管。",
+                    file=sys.stderr,
+                )
             return _INSTANCE_ROOT
         # 拍板 2026-12-03 D2: 响亮警告 + 清掉外部值继续自举, 不再 rc=4 退出。
         # 保留「不许静默」(旧 R:/ 配置静默失效 40 天的教训) —— 只是把退出改为 stderr 警告;
@@ -404,19 +872,7 @@ def _acquire_instance_root() -> Path:
         os.environ.pop("TMPDIR", None)
         tempfile.tempdir = None  # 清 gettempdir 缓存, 防外部值残留影响后续探测
     base = _pick_root()
-    try:
-        reap_stale(base)  # 只占坑 + spawn 后台 worker, 不等删除完成(D3)
-    except Exception:  # noqa: BLE001 — D4: 清扫纯属尽力而为, 任何异常(名册/pid 探测/spawn)都不许中断自举
-        pass
-    for _ in range(8):  # mkdir 原子抢占, 撞名重摇
-        root = base / f"{_repo_hash()}-{os.getpid()}-{_rand6()}"
-        try:
-            root.mkdir()
-            break
-        except FileExistsError:
-            continue
-    else:
-        raise SystemExit(f"[FATAL] 实例根创建连续撞名 8 次: {base}")
+    root = _take_over_dir(base, requested if requested is not None else _repo_hash())
     os.environ["TMPDIR"] = str(root)
     tempfile.tempdir = None  # 清 gettempdir 缓存, 强制按新 TMPDIR 重算
     _INSTANCE_ROOT = root
@@ -459,15 +915,9 @@ def _is_write_heavy(argv: list[str]) -> bool:
     return has_tests_root and not has_filter
 
 
-def _read_lock(d: Path) -> dict:
-    try:
-        parts = (d / "owner").read_text(encoding="utf-8").splitlines()
-        return dict(kv.split("=", 1) for kv in parts if "=" in kv)
-    except OSError:
-        return {}
-
-
-def _lock_zombie(d: Path, info: dict) -> bool:
+def _lock_zombie(d: Path, info: dict | None) -> bool:
+    if info is None:
+        return False  # 属主标记读不动: 按持有者活着处理, 不抢(拿不准不多删)
     try:
         pid = int(info.get("pid", "-1"))
     except ValueError:
@@ -496,12 +946,10 @@ def acquire_test_lock(argv: list[str]) -> None:
             d.mkdir()
             break
         except FileExistsError:
-            info = _read_lock(d)
+            info = _read_mark(d)
             if not _lock_zombie(d, info):
-                who = (f"pid={info.get('pid', '?')} 启动={info.get('started', '?')} "
-                       f"repo={info.get('repo', '?')}")
                 print(
-                    f"[FATAL] 写重型测试锁被占: {d}\n持锁者 {who}\n"
+                    f"[FATAL] 写重型测试锁被占: {d}\n持锁者 {_describe_owner(info)}\n"
                     f"等其结束或排查后手动删锁目录(若确认持锁者已死)。",
                     file=sys.stderr,
                 )
@@ -509,10 +957,8 @@ def acquire_test_lock(argv: list[str]) -> None:
             shutil.rmtree(d, ignore_errors=True)  # 僵尸自愈
     else:
         raise SystemExit(f"[FATAL] 锁目录反复抢占失败: {d}")
-    ctime = _proc_create_time(os.getpid()) or time.time()
-    (d / "owner").write_text(
-        f"pid={os.getpid()}\ncreate_time={ctime}\nrepo={_norm(_repo_root())}\n"
-        f"started={time.strftime('%Y-%m-%d %H:%M:%S')}\n",
+    (d / OWNER_MARK).write_text(
+        _owner_mark_text(_proc_create_time(os.getpid()) or time.time()),
         encoding="utf-8",
     )
     _LOCK_HELD = d
@@ -576,7 +1022,7 @@ def bootstrap(argv: list[str] | None = None) -> Path:
     global _BOOTSTRAPPED
     if _BOOTSTRAPPED:
         return _INSTANCE_ROOT
-    root = _acquire_instance_root()
+    root = _acquire_instance_root(argv)
     acquire_test_lock(list(sys.argv[1:] if argv is None else argv))
     _BOOTSTRAPPED = True
     return root
