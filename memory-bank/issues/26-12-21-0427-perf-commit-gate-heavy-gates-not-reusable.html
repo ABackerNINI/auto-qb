@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>test.pkg.scoped 等重闸门不可复用, 提交链每轮真跑 · perf · 计划外问题</title>
+<meta name="issue-slug" content="commit-gate-heavy-gates-not-reusable">
+<meta name="issue-stamp" content="26-12-21-0427">
+<meta name="issue-type" content="perf">
+<meta name="doc-topic" content="dev-ship-gate-duration">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-commit-gate-heavy-gates-not-reusable.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="test.pkg.scoped 等重闸门不可复用, 提交链每轮真跑">
+<meta name="issue-summary" content="run 含 changed 或 each 占位符的闸门与 match 含空串哨兵的闸门都不进凭据; ship.commit 首轮与合流复跑轮各真跑一遍, review 包单次 162 秒, 引擎改动单次 220 秒">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· perf</div>
+<h1>test.pkg.scoped 等重闸门不可复用, 提交链每轮真跑</h1>
+<p class="lede">run 含 changed 或 each 占位符的闸门与 match 含空串哨兵的闸门都不进凭据; ship.commit 首轮与合流复跑轮各真跑一遍, review 包单次 162 秒, 引擎改动单次 220 秒</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-perf-commit-gate-heavy-gates-not-reusable</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">my-commit-flow</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>凭据复用只覆盖两类以外的闸门：run 里不含 <code>&lt;changed:&gt;</code> 或 <code>&lt;each:&gt;</code> 占位符，且 match 里不含空串哨兵。18 条闸门里只有 <code>test.full</code>、5 个 P2 映射族、会话切片、相对链接四类可复用。<code>test.pkg.scoped</code>、v.Nu、脚本冒烟、字符上限、命令漂移、KB 八连检、评审留痕、工位档案、技能链接同步每轮都真跑。</p>
+  <p><code>ship.commit</code> 首轮跑一遍，rebase 合入远端后复跑轮再跑一遍。文档批次里复用只省下相对链接一条（0.7–0.9 秒）；包批次里 <code>test.pkg.scoped</code> 每轮真跑，<code>review</code> 包一轮 162 秒，引擎改动一轮 220 秒。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+  <pre><code># 取证 2026-12-21 00:04–00:20, 闸门预跑的复用判定原文(文档批次)
+KB-8cmd     不可判定(fail-closed): 指纹计算失败, 真跑
+vnu         不可判定(fail-closed): 指纹计算失败, 真跑
+kb.gate     不可判定(fail-closed): 指纹计算失败, 真跑
+skill-sync  不可判定(fail-closed): 指纹计算失败, 真跑
+caps        不可判定(fail-closed): 指纹计算失败, 真跑
+cmd-drift   不可判定(fail-closed): 指纹计算失败, 真跑
+doc-links   闸门复用: 指纹 e671640f, 真跑于 2026-12-20 23:50:34
+# 代码批次的 test.full(00:50:34)
+test.full   未复用: 无凭据条目(指纹 4e478e88), 真跑
+
+# 判据原文(.commands/my-commit-flow/scripts/_gate_cache.py)
+if "&lt;changed:" in run_str or "&lt;each:" in run_str:
+    return None  # F2: changed 驱动闸门不启用复用, 不进缓存
+if "" in gate.get("match", []):
+    return None  # 空串哨兵闸门不复用
+
+# 提交链里的轮次(引擎流水 2026-12-20 23:29, 一次 ship.commit 25.5s 内两轮闸门)
+23:29:16–23:29:18  kb.anchor / review.trace / kb.gate / kb.docmap   首轮
+23:29:25–23:29:28  kb.anchor / review.trace / kb.gate / kb.docmap   合流复跑轮
+# 流水里 6 次 ship.commit 有 1 次出现合流复跑轮
+
+# test.pkg.scoped 单轮实测(2026-12-21 00:56–01:11)
+my-commit-flow 包 334 passed 65.29s | host 包 281 passed 22.67s
+review 包 365 passed 160.86s | 整跑(.commands + 引擎) 1343 passed 218.77s</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>每次 <code>ship.commit</code>（首轮必跑）；rebase 合入远端后多一轮。</td></tr>
+    <tr><td>影响范围</td><td>包批次最重：改 <code>.commands</code> 的提交近 30 天占 17%，<code>test.pkg.scoped</code> 每轮真跑；引擎改动（3.7%）一轮 220 秒。文档与代码批次的轻闸门每轮合计约 5 秒。</td></tr>
+    <tr><td>严重度</td><td>中。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>.commands/my-commit-flow/scripts/_gate_cache.py:198</code>（取证 2026-12-21 00:00 前后）· <code>gate_fingerprint</code> 开头的两处提前返回 · grep 关键词 <code>F2: changed 驱动闸门</code> 与 <code>空串哨兵闸门不复用</code> —— 不可复用的判据。</li>
+    <li><code>.commands/my-commit-flow/scripts/_gate_reuse.py:34</code>（同时）· <code>run_gates_with_reuse</code> —— 复用判定与记账的共享包装。</li>
+    <li><code>.commands/my-commit-flow/scripts/commit.py:598</code> 与 <code>:767</code>（取证 2026-12-21）· 首轮与合流复跑轮的调用点 · grep 关键词 <code>run_gates_with_reuse</code>。</li>
+    <li><code>.commands/my-commit-flow/.my-commit-flow.toml</code>（同时）· grep 关键词 <code>test.pkg.scoped</code> —— 该闸门的 run 含 <code>&lt;changed:.commands/**&gt;</code>。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查（设计取舍：计划 26-12-01-0327 的 F2 当时认为 changed 驱动的闸门结果依赖 changed 集合，同内容不同 changed 集合不可复用，为简化直接不启用）。对 <code>test.pkg.scoped</code> 而言，实际决定结果的只有受影响的包集合与这些包的内容，理论上可判定。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>方向：让重闸门可判定，轻闸门看成本。</p>
+  <ul>
+    <li><code>test.pkg.scoped</code> 按「受影响包集合 + 这些包的内容 hash」判定，两轮相同即复用；合流轮里远端合入面不新增包时直接复用。代价：要改指纹口径，需走计划；收益最大。配套：把 <code>test_gate_cache.py</code> 里 <code>test_changed_placeholder_gate_not_reusable</code> 的断言改成「同包集同内容两轮复用」，并新增表驱动用例覆盖「&lt;each:&gt; 占位符与空串哨兵仍不可复用」。</li>
+    <li>轻闸门（冒烟、字符上限、命令漂移、v.Nu）按改动文件的内容 hash 判定。代价：单条收益只有秒级。</li>
+    <li>空串哨兵闸门（评审留痕、工位档案、技能链接同步）依赖 git 历史或远端状态，保持每次真跑。</li>
+  </ul>
+  <p class="hint">不在本报告实施；认领后先复验。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-21-0427-perf-commit-gate-heavy-gates-not-reusable.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

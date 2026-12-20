@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>.my-commit-flow.toml 的 test.pkg 耗时注记与 timeout 基于过时实测 · docs · 计划外问题（便签）</title>
+<meta name="issue-slug" content="my-commit-flow-stale-pkg-timing-notes">
+<meta name="issue-stamp" content="26-12-21-0427">
+<meta name="issue-type" content="docs">
+<meta name="doc-topic" content="dev-ship-gate-duration">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-my-commit-flow-stale-pkg-timing-notes.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="light">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content=".my-commit-flow.toml 的 test.pkg 耗时注记与 timeout 基于过时实测">
+<meta name="issue-summary" content="注记 307/743/1072 秒取自 12-16, 12-21 在本机并行时段实测 66/162/220 秒; timeout 1800 秒按旧数字定">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（便签）· docs</div>
+<h1>.my-commit-flow.toml 的 test.pkg 耗时注记与 timeout 基于过时实测</h1>
+<p class="lede">注记 307/743/1072 秒取自 12-16, 12-21 在本机并行时段实测 66/162/220 秒; timeout 1800 秒按旧数字定</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-docs-my-commit-flow-stale-pkg-timing-notes</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">docs</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象</h2>
+  <p><code>.my-commit-flow.toml</code> 里 <code>test.pkg.scoped</code> 闸门、以及 test 包 config 里的 note，记的耗时与 timeout 依据取自 12-16 与 12-17 的实测：<code>my-commit-flow</code> 包 307 秒、<code>review</code> 包 743 秒、整跑 1072 秒、并集 600 秒。12-21 在本机多会话并行时段实测是 66 秒、162 秒、220 秒，但 12-16 那次的记录条件是空闲机独占，两次条件不同，4.6 倍差异不能全部归因于注记过时；timeout 1800 秒是按旧数字定的。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>位置</h2>
+  <p class="hint">文件 + grep 关键词（比行号稳）；行号要标取证时间。</p>
+  <ul>
+    <li><code>.commands/my-commit-flow/.my-commit-flow.toml</code>（取证 2026-12-21 00:00 前后）· <code>test.pkg.scoped</code> 闸门的 note · grep 关键词 <code>并集 .commands/my-commit-flow+.commands/test</code> 与 <code>timeout 300→600</code>。</li>
+    <li><code>.commands/test/config.toml</code>（同时）· <code>test.pkg</code> 的 note · grep 关键词 <code>2026-12-16 复调</code>。</li>
+    <li>对照（取证 2026-12-21 00:56–01:11，<code>-n 8</code>）：<code>my-commit-flow</code> 334 passed 65.29 秒；<code>host</code> 281 passed 22.67 秒；<code>review</code> 365 passed 160.86 秒；整跑 1343 passed 218.77 秒。</li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
+  <p>先在空闲机独占条件下复测，再按复测结果更新两处注记的数字与日期（不把并行时段的数字写死进注记）；复核 1800 秒的 timeout 是否仍需留这么大的余量。</p>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+</section>
+
+<footer>
+  26-12-21-0427-docs-my-commit-flow-stale-pkg-timing-notes.html · 便签档（light）· 由 create-issue skill 入池；入池不等于已修，改动状态在上面的「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

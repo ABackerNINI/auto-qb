@@ -1,0 +1,20 @@
+key: test-full-xdist-load-scheduling-tail
+topic: test-full-xdist-load-scheduling-tail
+plan: ''
+issues:
+- memory-bank/issues/26-12-21-0427-perf-test-full-xdist-load-scheduling-tail.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-21 04:27
+events:
+- time: 2026-12-21 04:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池: 安静时 8 个 worker 只跑出 4.2 倍, 扣固定开销后调度损失约 63s; xdist load 调度不补货不窃取为源码口径; 见报告 26-12-21-0435 §2.3'
+hold: ''
+checksum: 383cb0789b35462d4ea8d957d70c27b01fe7ec04c203a18d0edcff66acc27ad6

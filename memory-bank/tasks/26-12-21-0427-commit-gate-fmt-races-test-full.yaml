@@ -1,0 +1,20 @@
+key: commit-gate-fmt-races-test-full
+topic: commit-gate-fmt-races-test-full
+plan: ''
+issues:
+- memory-bank/issues/26-12-21-0427-perf-commit-gate-fmt-races-test-full.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-21 04:27
+events:
+- time: 2026-12-21 04:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池: 凭据指纹在进池前算好而格式化在池里改文件, 提交时 test.full 白跑一遍; 见报告 26-12-21-0435 §2.2 与 §2.6'
+hold: ''
+checksum: bb43baa1e1ce939fe17fc5fa6d0e21960774eb879382937bb1e96bee60e3f88c

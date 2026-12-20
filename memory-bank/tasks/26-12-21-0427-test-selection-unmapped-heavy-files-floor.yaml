@@ -1,0 +1,20 @@
+key: test-selection-unmapped-heavy-files-floor
+topic: test-selection-unmapped-heavy-files-floor
+plan: ''
+issues:
+- memory-bank/issues/26-12-21-0427-perf-test-selection-unmapped-heavy-files-floor.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-21 04:27
+events:
+- time: 2026-12-21 04:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池: 153 个未映射测试文件里 113 个在 tests/unit, 实际执行 1403 条累计 352s 占全量一半; 见报告 26-12-21-0435 §2.5'
+hold: ''
+checksum: 8d339c68b2fd5599c11d33df770d043a0c488066cf5da4303d2e513313a4cad6

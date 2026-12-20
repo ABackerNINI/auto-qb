@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>格式化在并发池里与测试同时启动, 凭据记的是格式化前的树 · perf · 计划外问题</title>
+<meta name="issue-slug" content="commit-gate-fmt-races-test-full">
+<meta name="issue-stamp" content="26-12-21-0427">
+<meta name="issue-type" content="perf">
+<meta name="doc-topic" content="dev-ship-gate-duration">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-commit-gate-fmt-races-test-full.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="格式化在并发池里与测试同时启动, 凭据记的是格式化前的树">
+<meta name="issue-summary" content="凭据指纹在进池前算好, dev.fmt 在池里改文件后 ship.commit 指纹不符, test.full 白跑一遍约 190 秒; 格式化明显变慢时另有读到半截文件的低概率假红">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· perf</div>
+<h1>格式化在并发池里与测试同时启动, 凭据记的是格式化前的树</h1>
+<p class="lede">凭据指纹在进池前算好, dev.fmt 在池里改文件后 ship.commit 指纹不符, test.full 白跑一遍约 190 秒; 格式化明显变慢时另有读到半截文件的低概率假红</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-perf-commit-gate-fmt-races-test-full</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">my-commit-flow</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p><code>dev.fmt</code> 的两条命令与 <code>test.full</code> 是并发池里挨着的前三个作业，同时起跑。凭据指纹在进池之前就算好了；格式化在池里改了文件之后，工作区的 <code>src</code>、<code>tests</code> 内容已经变了。到了 <code>ship.commit</code>，指纹对不上，<code>test.full</code> 再跑一遍，约 190 秒，哪怕闸门里那次测试实际跑的已经是格式化后的内容。</p>
+  <p>另有一个低概率风险：格式化明显变慢时（改动文件很多、缓存冷，或配置注记里记过的 yapf 沙箱缓存挂死），pytest 可能在收集阶段读到写到一半的文件，表现为一次假红。平时格式化 0.6–0.8 秒完成，pytest 会话要到作业开始 3.8 秒后才启动，撞不上。</p>
+  <p>格式化只改空白与换行，测试结果可以迁移，所以不存在「测的和提交的不一样」。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+  <pre><code># 取证 2026-12-21 00:50, 代码批次的闸门预跑, 逐命令计时
+  start     end     dur  rc  gate      command
+     2.49    3.28    0.79   0  dev.fmt   python .../run.py run dev.fmt -- src/auto_qb/core/modules/relocate_mod.py
+     2.49    3.13    0.63   0  dev.fmt   python .../run.py run dev.fmt -- tests/unit/test_relocate_mod_flow_wiring.py
+     2.49  195.89  193.40   0  test.full python .../run.py run test.full -- --reason "提交闸门"
+# pytest 会话起点 = 作业开始后 3.8s(193.40 - junit 189.6), 收集在那之后
+
+# 指纹在进池前算好, 跑绿后原样记账(.commands/my-commit-flow/scripts/_gate_reuse.py)
+73:  fp = _gate_cache.gate_fingerprint(root, gate, changed, now)
+89:  _gate_cache.mark_result(root, gate, fp, _note(gate) not in failed_notes, now)
+
+# 既有的慢格式化记录(.my-commit-flow.toml 格式化闸门注记)
+#   实测多数时候仍能在 &lt;1s 内正常跑完, 但当天确实观察到过挂死(100% 单核 + 持续写磁盘)
+# dev.fmt 人工调用: 近 14 天 0 次(格式化只靠闸门做)</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>改动送进闸门时还没有格式化好。实际频率没有任何记录。</td></tr>
+    <tr><td>影响范围</td><td>所有代码批次。</td></tr>
+    <tr><td>严重度</td><td>中：确定发生时多跑一遍约 190 秒；竞态假红为低概率。方向是安全的，只会多跑，不会误复用。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>.commands/my-commit-flow/.my-commit-flow.toml:86</code>（取证 2026-12-21 00:00 前后）· 第 1 个 <code>[[gates]]</code> 的两条 run · grep 关键词 <code>dev.fmt</code> —— 与第 2 个闸门（test.full，:99）在同一个池里。</li>
+    <li><code>.commands/my-commit-flow/scripts/_pipeline.py:671</code>（同时）· <code>run_gates</code> 的线程池 · grep 关键词 <code>ThreadPoolExecutor</code> 与 <code>GATE_WORKERS</code>（:598）—— 作业按配置序进池，并发 4。</li>
+    <li><code>.commands/my-commit-flow/scripts/_gate_reuse.py:73</code>（同时）· 进池前算指纹 · grep 关键词 <code>gate_fingerprint</code>。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查（机制上确定的两点是「指纹先于格式化」与「同池并发」；不确定的是格式化实际改写文件的频率，没有任何记录）。已排除：格式化改变语义——yapf 只改空白与换行。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>方向：把「会改文件」的闸门从并发池里拿出来，作为池前的串行步骤。</p>
+  <ul>
+    <li>先格式化，跑完后再算指纹，再进池。竞态与指纹失效同时消掉；代价是代码批次多等 0.6–0.8 秒。</li>
+    <li>闸门需要一个显式的「会改文件」声明，引擎按声明先跑；不靠 note 或命令串猜，改名就失效。新配置键要进 <code>_ship_config</code> 的白名单，否则会被当成未知键拦下。</li>
+    <li>让格式化闸门报一行「改了几个文件」，拿到频率数据（与可观测性那条相关）。</li>
+    <li>配套测试：会改文件的闸门在池前串行执行、其余闸门并发；指纹在该闸门改写文件之后才计算；新键进 <code>_ship_config</code> 白名单的校验用例。</li>
+  </ul>
+  <p class="hint">不在本报告实施；认领后先复验。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-21-0427-perf-commit-gate-fmt-races-test-full.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

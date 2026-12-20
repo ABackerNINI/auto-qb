@@ -1,0 +1,29 @@
+key: dev-ship-gate-duration
+topic: dev-ship-gate-duration
+plan: ''
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: verify
+  state: done
+  evidence: '取证与入池完成: 报告 memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html 落盘(结论, 按改动类型的组成表, test.full 与 test.pkg.scoped 拆解, 选择化现状, 提交链轮次, 方法与局限), 13 条 issue 入池并与报告互链; HTML 机检(L1+L2 与 v.Nu strict)14 件零命中'
+  updated: 2026-12-21 04:41
+events:
+- time: 2026-12-21 04:41
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-21 04:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'ship.gate 耗时组成实测: 按改动类型拆出墙钟构成(文档批次 5.5s, 代码批次 196s 其中 test.full 193.4s, 包测试 24 到 220s), test.full 拆成固定开销 15s 加用例本体加调度损失并做了有无覆盖率对照; 结论落报告 26-12-21-0435, 同专题 13 条 issue 入池'
+- time: 2026-12-21 04:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 两分面 r1(正确性 7 条: minor 4/nit 3; 测试缺口 6 条: minor 6)全部相关, 13 条全部修; 发现×修复对照: F1 KB 检查链 8 到 9 条命令(引文 PASS), F2 占比表改重叠口径, F3 70 到 26 秒墙钟口径(报告与 issue 1 同步), F4 注明两次测量负载条件不同并改为先空闲复测, F5 mark_result 87 到 89(报告同), F6 拆分 test.quick 无覆盖率全量表述, F7 补并行效率公式, F8 补 test_changed_placeholder_gate_not_reusable 改写与 each/哨兵表驱动用例要求, F9 补三件配套测试要求, F10 补 _check_shared_infra_and_unmapped_src 断言与 decide 用例要求, F11 补 mklink 失败保留旧链接与正斜杠归一用例要求, F12 补凭据绑定树指纹的测试要求, F13 补漏跑边界表驱动用例要求; 修 13/入池 0/检 13/13/轮 1, 基 4b1dcb25f733, 派发 2, 自查 55 行; HTML 机检(L1+L2 与 v.Nu strict)14 件零命中'
+hold: ''
+checksum: 96c4c32acb3c97378e32ffc59e1bf57e07fd308167ef1afcfc087cd96077ea72

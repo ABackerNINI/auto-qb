@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>test.full 小用例在机器忙时单条耗时涨约 10 倍 · perf · 计划外问题</title>
+<meta name="issue-slug" content="test-full-small-tests-load-sensitive">
+<meta name="issue-stamp" content="26-12-21-0425">
+<meta name="issue-type" content="perf">
+<meta name="doc-topic" content="dev-ship-gate-duration">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-21-0425-test-full-small-tests-load-sensitive.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="test.full 小用例在机器忙时单条耗时涨约 10 倍">
+<meta name="issue-summary" content="同一套 7936 条用例的累计时间从机器安静时的 688s 涨到忙时的 1229–1256s, 增量 567s 分散在 119 个文件, 集中在原本十几毫秒、重度使用 tmp_path 的小用例; 根因待查">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· perf</div>
+<h1>test.full 小用例在机器忙时单条耗时涨约 10 倍</h1>
+<p class="lede">同一套 7936 条用例的累计时间从机器安静时的 688s 涨到忙时的 1229–1256s, 增量 567s 分散在 119 个文件, 集中在原本十几毫秒、重度使用 tmp_path 的小用例; 根因待查</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-21-0425-perf-test-full-small-tests-load-sensitive</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:25</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">tests</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>在拆 <code>ship.gate</code> 的耗时组成时，对同一棵树（HEAD <code>369b5c27</code>，中间只有文档提交）多次跑 <code>test.full</code> 同款全量，发现同一套 7936 条用例的累计时间在机器安静时是 688 秒，在机器忙时涨到 1229–1256 秒。增量 567 秒分散在 119 个文件，几乎全落在原本不到 50 毫秒的小用例上，单条从十几毫秒涨到 150–300 毫秒。</p>
+  <p>与平台相关（Windows 11，32 逻辑核，pytest <code>-n 8</code>）；与是否带覆盖率无关。机器忙是指本机同时有其它会话在跑（取证期间 CPU 49%–62%，外部 python 进程 12–34 个），多 clone 并行是本项目的常态。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+  <pre><code># 取证 2026-12-21 00:50–01:04, 本机 Windows 11 / 32 逻辑核, 命令同 test.full (uv run pytest tests -q, 默认 addopts)
+# 四轮全量的 junit 汇总, 同一套 7936 条用例
+轮次               墙钟     用例累计   speedup
+23:17 轮(安静)     163.9s    688.4s    4.20x
+00:50 轮(忙)       189.6s   1229.0s    6.48x
+01:00 轮(忙,无cov)  177.4s   1255.5s    -
+01:01 轮(忙,有cov)  191.5s   1254.1s    -
+
+# 按安静轮(23:17)的单条耗时分桶, 对比忙轮(00:50)
+tiny(&lt;50ms)    n=6729  安静  48.1s -&gt; 忙 510.5s   (10.6 倍)
+mid(50ms-1s)   n=1099  安静 237.6s -&gt; 忙 340.1s   (1.4 倍)
+
+# 增幅最大的文件(安静 -&gt; 忙)与 tmp_path 在该文件里出现的次数
+test_relocate_foreign    0.9s -&gt; 28.6s   103 条   tmp_path 67 次
+test_traffic_raw_prune   0.6s -&gt; 26.4s   108 条   tmp_path 63 次
+test_alias_fs            0.6s -&gt; 21.2s    68 条   tmp_path 131 次
+test_fuse_mod            0.4s -&gt; 16.8s    47 条   tmp_path 94 次
+test_recycle_daemon      3.7s -&gt; 19.2s   116 条   tmp_path 357 次
+单条示例: test_sync_agent_skills_config::test_main_removes_stale_junction_by_default  0.13s -&gt; 1.32s
+
+# 机器负载两次采样
+00:59  CPU 62%  python 进程 34 个
+01:03  CPU 49%  python 进程 12 个 (本会话之外)
+
+# 临时根候选(单点配置)
+tests/unit/_tmp_bootstrap.py::TMP_ROOT_CANDIDATES = R:\Temp -&gt; H:\Temp -&gt; 系统 temp</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>机器上有其它会话或 clone 同时跑测试或做重 IO 时出现；安静时同一套用例不涨。具体是哪一类争用待查。</td></tr>
+    <tr><td>影响范围</td><td>所有全量测试调用：代码批次的收尾 full、<code>ship.gate</code> 闸门、<code>ship.commit</code> 的合流复跑轮。近 30 天 53% 的提交触及 <code>src</code> 或 <code>tests</code>。忙时 <code>test.full</code> 墙钟 177–196 秒，其中约 154 秒是被放大的用例本体。</td></tr>
+    <tr><td>严重度</td><td>中：不影响正确性，只拖慢；多 clone 并行时每个代码批次的墙钟多等约 26 秒（用例累计时间多 567 秒，但安静时调度损失更大，两者互相抵消）。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>tests/unit/_tmp_bootstrap.py:58</code>（取证 2026-12-21 00:59）· <code>TMP_ROOT_CANDIDATES</code> · grep 关键词 <code>TMP_ROOT_CANDIDATES</code> —— 临时根的候选顺序。</li>
+    <li><code>tests/unit/test_relocate_foreign.py</code>（取证 2026-12-21 00:59）· grep 关键词 <code>tmp_path</code> —— 增幅最大的重度 tmp_path 文件之一；同类还有 test_traffic_raw_prune、test_alias_fs、test_fuse_mod、test_recycle_daemon。</li>
+    <li><code>.test-reports/junit.xml</code>（由 <code>.commands/test/scripts/test_full_reason.py</code> 落盘）· 逐条用例耗时的事实源，只保留最近一轮。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查（已排除：覆盖率——有无覆盖率两轮累计时间为 1254.1 秒对 1255.5 秒；调度——忙时 speedup 6.5–7.5 倍，接近 8 个 worker 的理想值；用例数量——四轮同为 7936 条）。待查方向：临时根所在盘的 IO 争用、杀毒软件对新建目录的扫描、多 clone 共用同一临时根。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>方向：先定位是哪一类每条用例都要付的固定开销在忙时变贵，再决定改测试还是改环境。</p>
+  <ul>
+    <li>定位：在忙时对单个重度 tmp_path 文件跑 <code>-n 0</code>，与安静时对比；同时看临时根所在盘的队列与延迟。代价：一次对照约几分钟。</li>
+    <li>候选一：每个 worker 或每个 clone 使用独立的临时根，或把临时根指到本地高速盘。代价：需在忙时实测收益；配置里已记录过共享盘导致全量假红的前例，换根要谨慎。</li>
+    <li>候选二：合并同一文件内的夹具初始化，减少目录创建与清理次数。代价：要逐文件改测试。</li>
+  </ul>
+  <p class="hint">均未验证；认领后先复验。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-21 04:25 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-21-0425-perf-test-full-small-tests-load-sensitive.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

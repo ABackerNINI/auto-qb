@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>ship.gate 耗时组成实测报告</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="dev-ship-gate-duration">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-21-0435">
+<meta name="doc-updated" content="26-12-21-0435">
+<meta name="doc-refs" content="memory-bank/issues/26-12-21-0425-perf-test-full-heavy-tail-tests.html, memory-bank/issues/26-12-21-0425-perf-test-full-small-tests-load-sensitive.html, memory-bank/issues/26-12-21-0427-bug-sync-agent-skills-msys-python-misread.html, memory-bank/issues/26-12-21-0427-bug-test-selection-pinned-full-by-shared-infra.html, memory-bank/issues/26-12-21-0427-chore-ship-gate-no-per-gate-timing.html, memory-bank/issues/26-12-21-0427-docs-my-commit-flow-stale-pkg-timing-notes.html, memory-bank/issues/26-12-21-0427-perf-commit-gate-fmt-races-test-full.html, memory-bank/issues/26-12-21-0427-perf-commit-gate-heavy-gates-not-reusable.html, memory-bank/issues/26-12-21-0427-perf-ship-gate-docs-batch-fixed-overhead.html, memory-bank/issues/26-12-21-0427-perf-test-full-xdist-load-scheduling-tail.html, memory-bank/issues/26-12-21-0427-perf-test-selection-unmapped-heavy-files-floor.html, memory-bank/issues/26-12-21-0427-question-commit-merge-rerun-heavy-gates-order.html, memory-bank/issues/26-12-21-0427-question-test-full-dod-gate-duplicate-run.html">
+<meta name="doc-see" content="memory-bank/plans/26-12-17-0154-plan-test-selection-coverage.html, memory-bank/plans/26-12-01-0327-plan-test-loop-speedup.html, memory-bank/tasks/26-11-30-2356-test-speedup.md, memory-bank/plans/26-12-06-0854-plan-test-gate-coverage-slice.html, memory-bank/plans/26-11-01-0434-plan-commit-gate-scope.html, memory-bank/plans/26-11-11-0408-plan-ship-gate-prerun.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: dev-ship-gate-duration</div>
+<h1>ship.gate 耗时组成实测报告</h1>
+<p class="lede">本篇只回答: 截至 2026-12-21，提交闸门 <code>ship.gate</code> 一次运行的耗时由哪些部分组成、各占多少，时间具体花在哪里。本报告是取证现场快照，与同批入池的 13 条 issue 互为引用。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-21-0435 · <b>doc-updated</b> 26-12-21-0435 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指出 <code>ship.gate</code> 运行时间过长，要求先分析组成。实测于 2026-12-21 00:04–01:11，取证 HEAD <code>369b5c27</code>（develop）；专题档案 <code>memory-bank/tasks/26-12-21-0424-dev-ship-gate-duration.yaml</code>。结论拆成 13 条 issue 入池，即本文 <code>doc-refs</code> 所列。
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+<p><b>结论：</b><code>ship.gate</code> 自身没有固定的大头。18 条闸门命中后进 4 线程并发池，墙钟约等于最长的那一条，外加 0.1–2.5 秒的池前固定开销。慢只发生在三种情况：改了代码时慢在 <code>test.full</code>（165–200 秒），改了 <code>review</code> 包或引擎时慢在 <code>test.pkg.scoped</code>（160–220 秒），其余情况都在 6 秒以内。</p>
+
+<h3>按改动类型的组成（本机实测）</h3>
+<table>
+<tr><th>改动类型</th><th>近 30 天占比</th><th>ship.gate 墙钟</th><th>时间去向</th></tr>
+<tr><td>只改根文件（如 README.md）</td><td>很少</td><td>0.6 秒</td><td>kb.gate 0.45 秒，其余并行</td></tr>
+<tr><td>只改文档（memory-bank 等）</td><td>39%</td><td>5.5 秒</td><td>v.Nu 3.5 秒；kb.docmap 2.9 秒与它并行；池前固定 1.3 秒</td></tr>
+<tr><td>只改代码（src 或 tests）</td><td>43%</td><td>196 秒</td><td>test.full 一条占 193.4 秒（98.7%），其余 13 条命令 5.2 秒内跑完</td></tr>
+<tr><td>代码 + 包</td><td>10%</td><td>约 200–230 秒（估算，未单独实测）</td><td>test.full 与 test.pkg.scoped 同时跑</td></tr>
+<tr><td>只改包（.commands 下某个包）</td><td>8%</td><td>my-commit-flow 66 秒 / host 24 秒 / review 162 秒</td><td>test.pkg.scoped，加 1–2 秒固定开销</td></tr>
+<tr><td>改引擎（.agents/skills/commands，含在以上各类中）</td><td>3.7%</td><td>220 秒</td><td>test.pkg 整跑</td></tr>
+</table>
+<p class="cm">占比按近 30 天约 590 个提交统计（取证时刻窗口）。前三行与「只改包」行互斥，合计约 100%；「改引擎」一行与前几行重叠（22 个引擎提交里 20 个同时改了 src、tests 或 .commands），不计入合计。触及 src 或 tests 的提交合计 53%，触及 .commands 或引擎目录的合计 18%。</p>
+
+<h3>五条要点</h3>
+<ol>
+<li><b>代码批次的时间几乎全在 test.full 一条命令里。</b>它内部由四块组成：引擎与报告落盘约 4 秒，会话固定开销约 15 秒，用例本体（机器安静时 86 秒、忙时 154 秒），并行调度损失（安静时 63 秒、忙时 5–21 秒）。覆盖率只贵 14 秒，不是大头。</li>
+<li><b>test.full 对机器负载很敏感。</b>同一套 7936 条用例，安静时累计 688 秒，忙时 1229–1256 秒；多出来的 567 秒分散在 119 个文件，几乎全落在原本不到 50 毫秒、要碰文件系统的小用例上。</li>
+<li><b>选择化目前不生效，生效后收益也有限。</b>映射重采之后一个提交就改了共享测试基础设施文件，决策从此被钉在全量，且没有任何提示；另外 153 个未映射的测试文件里有 113 个在 tests/unit 且是最重的一批，占全量测试时间的一半。</li>
+<li><b>提交链上的重复执行比 ship.gate 自身更费时间。</b>ship.commit 内部再跑一轮闸门，rebase 合入远端后还跑第三轮；18 条闸门里只有 8 条能复用绿凭据。代码批次里收尾 DoD 的 test.full 与 ship.gate 的 test.full 是同一棵树跑两遍。</li>
+<li><b>配置里的包测试耗时已经过时。</b>注记里的 307 / 743 / 1072 秒取自 12-16，同条件下实测是 66 / 162 / 220 秒。</li>
+</ol>
+
+<h3>建议的优化顺序</h3>
+<ol>
+<li>先做 test.full：53% 的提交都会触发，每次约 190 秒。查清小用例在机器忙时为什么涨 10 倍（墙钟可省约 26 秒；用例累计时间可省约 68 秒，但安静时调度损失更大，两者互相抵消）；试 <code>--dist worksteal</code> 能否消掉安静时的调度长尾（最多约 60 秒，需实测）。不用动覆盖率。</li>
+<li>去掉同树重复：让收尾 DoD 那次 test.full 也记账凭据，每个代码批次省约 190 秒。</li>
+<li>让 test.pkg.scoped 可复用：省掉提交链里的第二、第三遍，review 包和引擎改动受益最大。</li>
+<li>解除选择化的钉死并给出提示；未映射重文件的口径需要先定方案，属于设计决策。</li>
+<li>文档批次只有约 1 秒空间，不值得先做。</li>
+</ol>
+
+<h2><span class="no">§02</span>证据快照</h2>
+<h3>2.1 闸门清单与调度模型</h3>
+<p>清单单点在 <code>.commands/my-commit-flow/.my-commit-flow.toml</code>，共 18 条。执行方式是先串行展开，再把命令按配置序丢进 4 线程的并发池（<code>_pipeline.py</code> 的 <code>GATE_WORKERS</code>）。凭据复用的判据在 <code>_gate_cache.py</code> 的 <code>gate_fingerprint</code>：run 里含 <code>&lt;changed:&gt;</code> 或 <code>&lt;each:&gt;</code> 占位符的闸门、match 里含空串哨兵的闸门，都不进凭据。</p>
+<table>
+<tr><th>#</th><th>闸门</th><th>触发条件</th><th>可复用</th><th>实测单次耗时</th></tr>
+<tr><td>1</td><td>格式化 dev.fmt</td><td>改 src 或 tests</td><td>否</td><td>0.6–0.8 秒</td></tr>
+<tr><td>2</td><td>test.full 全量（带覆盖率）</td><td>改 src 或 tests</td><td>是</td><td>177–196 秒</td></tr>
+<tr><td>3–7</td><td>5 个 P2 映射族（test.one）</td><td>改对应模块</td><td>是</td><td>本次未命中，未测</td></tr>
+<tr><td>8</td><td>test.pkg.scoped</td><td>改 .commands 或引擎目录</td><td>否</td><td>24–220 秒</td></tr>
+<tr><td>9</td><td>KB 检查链（9 条命令）</td><td>改 memory-bank</td><td>否</td><td>合计约 5 秒处理器时间</td></tr>
+<tr><td>10</td><td>v.Nu 规范级检查</td><td>改 HTML</td><td>否</td><td>2.1–3.5 秒</td></tr>
+<tr><td>11</td><td>会话切片校验</td><td>改 active-context</td><td>是</td><td>本次未命中，未测</td></tr>
+<tr><td>12</td><td>相对链接存在性</td><td>改 memory-bank、docs、AGENTS.md</td><td>是</td><td>0.7–0.9 秒</td></tr>
+<tr><td>13</td><td>脚本冒烟</td><td>改 .agents/skills 或 .commands</td><td>否</td><td>每脚本约 0.2 秒</td></tr>
+<tr><td>14</td><td>评审留痕 review.trace</td><td>每次（消息文件存在时）</td><td>否</td><td>0.2–1.2 秒</td></tr>
+<tr><td>15</td><td>工位档案 kb.gate</td><td>每次</td><td>否</td><td>0.45–0.6 秒</td></tr>
+<tr><td>16</td><td>技能链接同步</td><td>每次</td><td>否</td><td>0.14 秒</td></tr>
+<tr><td>17</td><td>上下文字符上限</td><td>每次（按改动文件）</td><td>否</td><td>0.34 秒</td></tr>
+<tr><td>18</td><td>命令漂移</td><td>每次（按改动文件）</td><td>否</td><td>0.14–0.19 秒</td></tr>
+</table>
+
+<h3>2.2 按改动类型的逐命令计时</h3>
+<p>三类改动各取一个真实提交的文件清单，用仓库外的计时脚本按 <code>gate.py</code> 的步骤原样执行（方法见 §03）。时间单位为秒，start 与 end 是相对闸门启动的时刻。</p>
+<pre><code># 文档批次(提交 87c5b1434 的文件清单): 总墙钟 5.49 ; 池前固定 1.27 ; 并发池 4.23 ; 13 条命令累计 10.3
+  start     end     dur  gate          command
+     0.02    0.09    0.07  git          status --porcelain -uall
+     1.27    1.41    0.15  KB 检查链    gen_kb_index.py --check
+     1.27    4.17    2.90  KB 检查链    run.py run kb.docmap
+     1.27    1.44    0.18  KB 检查链    gen_baseline_recent.py --check
+     1.27    1.96    0.69  KB 检查链    check_wording.py --check
+     1.41    1.81    0.40  KB 检查链    run.py run kb.anchor
+     1.44    1.72    0.28  KB 检查链    check_doc_templates.py --check
+     1.72    1.87    0.15  KB 检查链    timekit.py --check
+     1.81    2.68    0.86  KB 检查链    check_status_drift.py --check
+     1.87    2.06    0.19  KB 检查链    check_html.py --check
+     1.96    5.49    3.53  v.Nu         check_html.py --vnu --strict --skip-meta-only
+     2.06    2.55    0.49  kb.gate      run.py run kb.gate -- --from-git
+     2.55    2.69    0.14  技能链接同步  sync_agent_skills.py
+     2.68    3.02    0.34  字符上限      check_context_caps.py --files ...
+
+# 代码批次(提交 a31c59e7c 的文件清单): 总墙钟 195.89 ; 池前固定 2.49 ; 并发池 193.4 ; 14 条命令
+     2.49    3.28    0.79  dev.fmt      run.py run dev.fmt -- src/.../relocate_mod.py
+     2.49    3.13    0.63  dev.fmt      run.py run dev.fmt -- tests/.../test_relocate_mod_flow_wiring.py
+     2.49  195.89  193.40  test.full    run.py run test.full -- --reason "提交闸门"
+     (其余 11 条与文档批次同构, 最后一条在 5.24 结束)
+
+# 只改根文件(README.md): 总墙钟 0.55 ; 3 条命令: kb.gate 0.45 / 技能链接同步 0.14 / 命令漂移 0.19</code></pre>
+<p>文档批次的关键路径是「凭据判定 1.2 秒、check_wording 0.7 秒、v.Nu 3.5 秒」依次串在同一个线程上；<code>kb.docmap</code> 2.9 秒与它并行，不在关键路径上。池前的 1.2 秒几乎全是给「相对链接」闸门算指纹，而它实跑只要 0.7–0.9 秒；指纹成本高的原因是每个闸门各做三次全仓列举（<code>git ls-tree</code>、两次 <code>git ls-files</code>）再加一个临时 index，小匹配面的闸门也要 0.45 秒起。v.Nu 的成本是纯启动：单独校验 1 个文件 2060–2370 毫秒，8 个文件 2121 毫秒。引擎入口加快照自举约 0.65 秒（空树三次采样 632–694 毫秒）。</p>
+
+<h3>2.3 test.full 拆解</h3>
+<table>
+<tr><th>组成</th><th>实测</th><th>依据</th></tr>
+<tr><td>引擎、uv、报告落盘</td><td>约 4 秒</td><td>闸门作业 193.40 秒减去 pytest 会话 189.6 秒</td></tr>
+<tr><td>会话固定开销</td><td>约 15 秒</td><td>空跑一轮 xdist 会话 14.86 秒；单进程收集 7936 条 16.17 秒</td></tr>
+<tr><td>用例本体（累计除以 8）</td><td>安静 86 秒，忙 154 秒</td><td>junit 逐条用例耗时求和</td></tr>
+<tr><td>并行调度损失</td><td>安静 63 秒，忙 5–21 秒</td><td>墙钟减固定开销再减理论值</td></tr>
+<tr><td>覆盖率</td><td>多 14 秒</td><td>背靠背对照：无覆盖率 177.4 秒，有覆盖率 191.5 秒</td></tr>
+</table>
+<pre><code># 四轮全量的 junit 汇总(同一棵树, 同一套 7936 条用例); 安静轮取证 2026-12-20 23:17, 其余 2026-12-21 00:50–01:04
+轮次               墙钟     用例累计   speedup   调度损失
+23:17 轮(安静)     163.9s     688.4s    4.20x     63s
+00:50 轮(忙)       189.6s    1229.0s    6.48x     21s
+01:00 轮(忙,无cov)  177.4s    1255.5s      -       5s
+01:01 轮(忙,有cov)  191.5s    1254.1s      -      20s
+
+# 安静轮: 单条耗时与集中度
+per-test: median 0.0060s  p90 0.1290s  p99 1.196s  max 36.82s
+slowest 61 tests = 50% of total time ; slowest 17 files = 50% ; 24 条不少于 5s 的用例累计 150–208s
+Top files: 48.4s/17 test_flaky_timing_guards | 42.9s/16 test_covgate_boot | 40.2s/48 test_traffic_recovery_equivalence
+           34.0s/24 test_git_backup | 25.2s/10 test_kb_pit_tags | 23.4s/25 test_traffic_group_cache
+
+# 安静轮与忙轮按单条耗时分桶
+tiny(小于 50ms)   n=6729  安静  48.1s -&gt; 忙 510.5s   (10.6 倍)
+mid(50ms 到 1s)   n=1099  安静 237.6s -&gt; 忙 340.1s   (1.4 倍)
+# 增幅最大的文件全部重度使用 tmp_path: test_relocate_foreign 0.9 -&gt; 28.6s (tmp_path 67 次)
+#   test_traffic_raw_prune 0.6 -&gt; 26.4s (63 次) ; test_alias_fs 0.6 -&gt; 21.2s (131 次) ; test_fuse_mod 0.4 -&gt; 16.8s (94 次)
+# 机器负载采样: CPU 49%–62%, 外部 python 进程 12–34 个
+# 临时根候选(单点配置): tests/unit/_tmp_bootstrap.py 的 TMP_ROOT_CANDIDATES = R 盘 Temp, H 盘 Temp, 系统 temp
+
+# 调度器(xdist 3.8.0, 未指定 --dist 即默认 load)
+schedule():       node_chunksize = min(items_per_node // 4, maxschedchunk)     # 起步每个 worker 248 条
+check_schedule(): if duration &gt;= 0.1 and len(node_pending) &gt;= 2: return       # 跑慢用例的 worker 不补货; load 不做窃取</code></pre>
+
+<h3>2.4 test.pkg.scoped 拆解</h3>
+<p>取证 2026-12-21 00:56–01:11，命令与 <code>pkg_scoped.py</code> 相同（<code>uv run pytest &lt;目录&gt; -q --no-cov -n 8</code>）。</p>
+<table>
+<tr><th>范围</th><th>墙钟</th><th>结果</th><th>用例累计</th><th>并行效率</th><th>说明</th></tr>
+<tr><td>my-commit-flow 包</td><td>66 秒</td><td>334 passed</td><td>432 秒</td><td>7.5 倍</td><td>调度损失 3.8 秒；test_commit 与 test_sync 两个文件占 87%</td></tr>
+<tr><td>host 包</td><td>24 秒</td><td>281 passed</td><td>43 秒</td><td>3.1 倍</td><td>约 9 秒是会话固定开销；单条 test_timeout_kills_process_tree 10.1 秒</td></tr>
+<tr><td>review 包</td><td>162 秒</td><td>365 passed</td><td>1180 秒</td><td>7.8 倍</td><td>110 条不少于 5 秒的用例占 77%；调度损失 4.7 秒</td></tr>
+<tr><td>整跑（.commands 与引擎）</td><td>220 秒</td><td>1343 passed</td><td>1482 秒</td><td>7.0 倍</td><td>review 占 54%，my-commit-flow 占 39%，其余包合计不到 6%</td></tr>
+</table>
+<p class="cm">并行效率 = 用例累计 ÷ pytest 会话墙钟（junit 的 testsuites time，不含 uv 与 pytest 启动）；墙钟列取命令级墙钟，含启动。</p>
+<p>整跑对应「改引擎目录」时触发的 <code>test.pkg.scoped --full</code>。<code>.my-commit-flow.toml</code> 与 test 包 config 的注记是 12-16 的实测（307 / 743 / 1072 秒），timeout 1800 秒按旧数字定。</p>
+
+<h3>2.5 选择化现状</h3>
+<pre><code># 取证 2026-12-21 00:03, scripts/test_selection.py 的 decide() 用真实输入模拟
+universe test files = 418 ; mapped = 265 ; unmapped = 153 (tests/unit 113 个, tests/real 40 个)
+base commits: ['3996280d37c633471115b9533b335d69d324d4b9'] ; window size (base-&gt;worktree) = 97 files
+[真实窗口]        mode=full      reason=shared-test-infra  selected=0   skipped=0
+[单个 src 文件]   mode=selective reason=footprint-window  selected=173 skipped=245
+[纯文档]          mode=selective reason=footprint-window  selected=157 skipped=261
+
+# 时间线
+3996280d3 2026-12-19 05:27  映射的 base_commit
+a6ee02286 2026-12-19 06:01  最后一次重采(265 条)
+9fe96ad65 2026-12-19 06:28  改了 scripts/test_selection.py 与 tests/conftest.py, 此后每次决策都是全量
+
+# 未映射文件里实际执行的用例(安静轮 junit): 1403 条, 累计 352.0s, 占全量测试时间 688.4s 的一半
+# 单个 src 文件改动时 selected=173 = footprint 16 + hash-mismatch 4 + no-footprint-fail-closed 153</code></pre>
+<p>2026-12-20 23:17 的「纯文档」批次收尾就是在这种状态下跑的全量，167 秒（<code>.test-reports/last.json</code> 的 <code>mode</code> 为 <code>full</code>）。</p>
+
+<h3>2.6 提交链上的轮次与复用</h3>
+<pre><code># 引擎流水 2026-12-20 23:29, 一次 ship.commit(25.5 秒)内两轮闸门
+23:29:16–23:29:18  kb.anchor / review.trace / kb.gate / kb.docmap   首轮
+23:29:25–23:29:28  kb.anchor / review.trace / kb.gate / kb.docmap   rebase 合入远端后的复跑轮
+
+# 闸门预跑的复用判定原文(文档批次, 2026-12-21 00:20)
+KB 检查链 / v.Nu / kb.gate / 技能链接同步 / 字符上限 / 命令漂移   不可判定(fail-closed): 指纹计算失败, 真跑
+相对链接                                                          闸门复用: 指纹 e671640f, 同指纹 + TTL 内 + 上次绿
+# 代码批次的 test.full(00:50:34)
+test.full   未复用: 无凭据条目(指纹 4e478e88), 真跑
+
+# 判据(_gate_cache.py 的 gate_fingerprint): run 含 &lt;changed:&gt; 或 &lt;each:&gt; 的闸门, 以及 match 含空串哨兵的闸门, 不进凭据
+
+# 代码批次里 dev.fmt 与 test.full 同时起跑(00:50)
+     2.49    3.28    0.79  dev.fmt    ... -- src/auto_qb/core/modules/relocate_mod.py
+     2.49  195.89  193.40  test.full  ...
+# 指纹在进池前算好(_gate_reuse.py:73), 跑绿后原样记账(:89)</code></pre>
+
+<h3>2.7 引擎流水摘录（近 14 天，人工调用）</h3>
+<table>
+<tr><th>task</th><th>次数</th><th>耗时区间</th><th>中位数</th></tr>
+<tr><td>ship.gate</td><td>7</td><td>4.2–8.6 秒</td><td>5.0 秒</td></tr>
+<tr><td>test.full</td><td>7</td><td>133.1–203.0 秒</td><td>146.8 秒</td></tr>
+<tr><td>ship.commit</td><td>6</td><td>4.3–41.0 秒</td><td>22.7 秒</td></tr>
+</table>
+<p class="cm">流水只记经过引擎的 task，闸门里直接用 python 调用的脚本不在其中；记录到的 7 次 ship.gate 全是文档批次，没有一次命中 test.full 或 test.pkg.scoped。</p>
+
+<h3>2.8 取证过程中的一次副作用</h3>
+<pre><code># 取证 2026-12-21 00:04–00:19; 计时脚本最初用 Git Bash 的裸 python(MSYS2 ucrt64, 3.14.5)跑闸门命令
+$ python scripts/sync_agent_skills.py
+   ! agent-docs (指向别处 //?/D:/Projects/zcode/auto-qb-zcode-clone2/.agents/skills/agent-docs, 重建失败 -&gt; ...)
+   ...(26 行全部为 !)
+rc=1
+$ ls -a .codebuddy/skills | wc -l        -&gt; 0 个联接
+# 恢复: 用 venv 解释器重跑同一脚本, 重建 26 个联接, 形态与同机 clone1 一致
+$ .venv/Scripts/python.exe scripts/sync_agent_skills.py      rc=0</code></pre>
+<p>真实闸门经 <code>uv run</code> 启动，内部 <code>python</code> 是 venv 解释器，不受影响。之后所有计时都改在 venv 优先的 PATH 下重做。</p>
+
+<h3>2.9 issue 对照表</h3>
+<table>
+<tr><th>#</th><th>issue</th><th>类型 / 档位</th><th>证据所在</th></tr>
+<tr><td>1</td><td><a href="../issues/26-12-21-0425-perf-test-full-small-tests-load-sensitive.html">test.full 小用例在机器忙时单条耗时涨约 10 倍</a></td><td>perf / 标准</td><td>2.3</td></tr>
+<tr><td>2</td><td><a href="../issues/26-12-21-0427-perf-test-full-xdist-load-scheduling-tail.html">test.full 安静时并行调度损失约 63 秒</a></td><td>perf / 标准</td><td>2.3</td></tr>
+<tr><td>3</td><td><a href="../issues/26-12-21-0425-perf-test-full-heavy-tail-tests.html">test.full 重尾用例清单</a></td><td>perf / 便签</td><td>2.3</td></tr>
+<tr><td>4</td><td><a href="../issues/26-12-21-0427-question-test-full-dod-gate-duplicate-run.html">收尾 DoD 的 test.full 与 ship.gate 的 test.full 同树重复</a></td><td>question / 便签</td><td>2.6、2.7</td></tr>
+<tr><td>5</td><td><a href="../issues/26-12-21-0427-bug-test-selection-pinned-full-by-shared-infra.html">共享测试基础设施改动后选择化被无限期钉死在全量</a></td><td>bug / 标准</td><td>2.5</td></tr>
+<tr><td>6</td><td><a href="../issues/26-12-21-0427-perf-test-selection-unmapped-heavy-files-floor.html">113 个未映射的重测试文件让选择化最多只省一半</a></td><td>perf / 标准</td><td>2.5</td></tr>
+<tr><td>7</td><td><a href="../issues/26-12-21-0427-perf-commit-gate-heavy-gates-not-reusable.html">test.pkg.scoped 等重闸门不可复用，提交链每轮真跑</a></td><td>perf / 标准</td><td>2.1、2.6</td></tr>
+<tr><td>8</td><td><a href="../issues/26-12-21-0427-perf-commit-gate-fmt-races-test-full.html">格式化在并发池里与测试同时启动，凭据记的是格式化前的树</a></td><td>perf / 标准</td><td>2.2、2.6</td></tr>
+<tr><td>9</td><td><a href="../issues/26-12-21-0427-chore-ship-gate-no-per-gate-timing.html">ship.gate 成功时没有逐闸门耗时，直调脚本也不进引擎流水</a></td><td>chore / 便签</td><td>2.7、03</td></tr>
+<tr><td>10</td><td><a href="../issues/26-12-21-0427-docs-my-commit-flow-stale-pkg-timing-notes.html">.my-commit-flow.toml 的 test.pkg 耗时注记与 timeout 基于过时实测</a></td><td>docs / 便签</td><td>2.4</td></tr>
+<tr><td>11</td><td><a href="../issues/26-12-21-0427-perf-ship-gate-docs-batch-fixed-overhead.html">文档批次闸门的固定开销</a></td><td>perf / 便签</td><td>2.2</td></tr>
+<tr><td>12</td><td><a href="../issues/26-12-21-0427-bug-sync-agent-skills-msys-python-misread.html">scripts/sync_agent_skills.py 在 MSYS 版 Python 下误判并摘光技能联接</a></td><td>bug / 标准</td><td>2.8</td></tr>
+<tr><td>13</td><td><a href="../issues/26-12-21-0427-question-commit-merge-rerun-heavy-gates-order.html">合流复跑让重闸门跑两遍，可否推迟到 rebase 之后只跑一轮</a></td><td>question / 便签</td><td>2.6</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+<h3>怎么测的</h3>
+<ul>
+<li>闸门计时：仓库外的计时脚本加载提交流水线包的闸门引擎，按 <code>gate.py</code> 的 <code>run_gate_prerun</code> 逐步执行（加载配置、git status、命中判定、凭据判定、展开、并发池），对每条子命令记录起止时刻与退出码。改动清单取自真实提交，工作树保持干净。</li>
+<li>解释器环境：PATH 以 <code>.venv/Scripts</code> 优先，与 <code>uv run</code> 启动引擎后子进程看到的环境一致。</li>
+<li>全量测试内部：解析 <code>test.full</code> 落盘的 junit，逐条用例耗时求和，除以 worker 数得到理论值，与墙钟相减得到调度损失；会话固定开销用空跑一轮 xdist 会话单独测。</li>
+<li>覆盖率对照：背靠背跑无覆盖率与有覆盖率两轮。</li>
+<li>选择化：用 <code>decide()</code> 的真实输入（当前映射与真实 git 窗口）模拟决策，并用覆盖参数模拟单个文件改动。</li>
+<li>触发频率：<code>git log</code> 近 30 天按改动路径分类，一个提交只归一类。</li>
+<li>复用与轮次：读 <code>_gate_cache.py</code> 与 <code>_gate_reuse.py</code> 的判据，对照引擎流水里一次 ship.commit 内的调用序列。</li>
+</ul>
+<h3>负载档</h3>
+<p>取证期间本机有其它会话在跑（CPU 49%–62%，外部 python 进程 12–34 个），多 clone 并行是常态。报告里「忙」的数字是取证当晚的常态，「安静」的数字取自 2026-12-20 23:17 那轮的 junit。两档并列给出，不取平均。</p>
+<h3>局限</h3>
+<ul>
+<li>调度长尾的归因来自读 xdist 源码加汇总数字，没有逐 worker 验证。</li>
+<li>闸门里格式化实际改写文件的频率没有任何记录，凭据失效那一项的实际收益未知。</li>
+<li>合流复跑轮的出现频率样本只有流水里的 6 次 ship.commit。</li>
+<li>「代码 + 包」类型的墙钟是估算，没有单独实测；多 clone 并发下包测试与整跑没有重测。</li>
+<li>包测试只单独测了 my-commit-flow、host、review 三个包与整跑，其余包只在整跑里出现。</li>
+<li>机器的硬件型号与杀毒软件配置没有记录，负载敏感的根因未查。</li>
+<li>占比统计随 30 天窗口移动，本文数字对应取证时刻的窗口。</li>
+</ul>
+<h3>取证的副作用与处置</h3>
+<ul>
+<li>没有写凭据缓存；<code>.test-reports/</code> 在计时前备份、计时后还原；工作树在每一步之后核对为干净。</li>
+<li>技能联接层被摘空过一次（见 2.8），已用项目脚本在 venv 解释器下恢复。</li>
+<li>计时触发的引擎内部调用在流水里记为 gate 来源，不影响人工调用的统计。</li>
+<li>原始数据（计时脚本、各轮 junit 副本）留在仓库外的临时目录，不随库；需要复测时按本节的方法重跑即可。</li>
+</ul>
+
+</div>
+</body>
+</html>

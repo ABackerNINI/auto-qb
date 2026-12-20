@@ -1,0 +1,20 @@
+key: commit-merge-rerun-heavy-gates-order
+topic: commit-merge-rerun-heavy-gates-order
+plan: ''
+issues:
+- memory-bank/issues/26-12-21-0427-question-commit-merge-rerun-heavy-gates-order.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-21 04:27
+events:
+- time: 2026-12-21 04:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池: 合流复跑让重闸门跑两遍, 流水里 6 次 ship.commit 有 1 次合流轮; 提交前预取或重闸门后置两案待拍板; 见报告 26-12-21-0435 §2.6'
+hold: ''
+checksum: 7d86c1f7f97667dc2a694613d2f712580bae370e07f2aacf4996bdd64433b272
