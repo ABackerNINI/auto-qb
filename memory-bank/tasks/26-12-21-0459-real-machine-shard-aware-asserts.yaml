@@ -1,0 +1,20 @@
+key: real-machine-shard-aware-asserts
+topic: real-machine-shard-aware-asserts
+plan: ''
+issues:
+- memory-bank/issues/26-12-21-0459-test-real-machine-shard-aware-asserts.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-21 04:59
+events:
+- time: 2026-12-21 05:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池计划外真机用例 shard-aware 断言问题: RM02-02/03/08、RM03-13/17 直读单文件 state.json 在分片后失效; 用独立 topic 建档避免与已 Done 计划认领链冲突; 本批仅建档未修, 评审零发现'
+hold: ''
+checksum: e48ac22fa4ab28641dd5879d4928e07d15d4d29167f56f788b6bcd5d2560f29f
