@@ -314,7 +314,7 @@ class SpeedCurveModule(BaseModule):
         清理先例): 写入时顺带删掉保留期外的旧日键。仅主循环线程调用(黄金法则 5), 重复执行
         清理结果一致(幂等)。
         """
-        curve_state = self._ctx.state.data.setdefault("speed_limit_curve", {})
+        curve_state = self._ctx.state.setdefault("speed_limit_curve", {})  # 显式 API: 惰性建箱即标脏(期二)
         prune_day_keys(curve_state, today, _CURVE_STATE_KEEP_DAYS, lambda k, v: k)
         curve_state[today.isoformat()] = {
             "upload_kib": upload_kib,

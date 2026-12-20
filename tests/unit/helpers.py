@@ -1160,6 +1160,22 @@ def _example_rules_config():
     }
 
 
+def read_persisted_state(state_file):
+    """读门面落盘后的状态(期二): 有分片读分片(经 ShardedStateStore.load), 否则读存量单文件。
+
+    门面 save/load 已委托 store; 未物化时落 state.json, 持锁物化后拆成分片。测试断言要读
+    「真相」而非具体文件形状 —— 本 helper 对两种模式都返回带 schema_version 的整份 dict。
+    """
+    from auto_qb.core.state_store import MANIFEST_FILE, ShardedStateStore, shard_dir_for
+
+    if os.path.exists(os.path.join(shard_dir_for(state_file), MANIFEST_FILE)):
+        return ShardedStateStore(state_file).load()
+    if os.path.exists(state_file):
+        with open(state_file, encoding="utf-8") as f:
+            return json.load(f)
+    return None
+
+
 def make_manager(
     state_file=None,
     tracker_rules=None,

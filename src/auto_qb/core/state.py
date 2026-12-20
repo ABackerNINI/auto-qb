@@ -15,8 +15,8 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable, List, Optional, Tuple
 
 from ..infra import utils
-from ..infra.store_recovery import recover_corrupt_file
 from ..infra.versioning import CURRENT_VERSIONS, migrate
+from .state_store import ShardedStateStore
 from ..torrents import TorrentStore
 from ..torrents.store import TransitionalSkipCounts
 
@@ -92,6 +92,65 @@ def _evict_oldest(items: Iterable[Tuple[str, dict]],
     return evict
 
 
+class _DirtyDictMixin:
+    """dict 就地写后调用 self._on_mutate() 标脏所属片。
+
+    绑定对象(field_snapshots / transitional_missing_skips)与外部模块共享同一身份, 外部就地改
+    无法改走显式 API —— 在 mutating 方法上包一层 mark_dirty 使这类写也能被脏跟踪捕获。只标内存
+    记账, 不写盘(黄金法则 5)。读方法(get/__getitem__/items...)不标脏。
+    """
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        self._on_mutate()
+
+    def __delitem__(self, key):
+        super().__delitem__(key)
+        self._on_mutate()
+
+    def clear(self):
+        super().clear()
+        self._on_mutate()
+
+    def pop(self, *args):
+        result = super().pop(*args)
+        self._on_mutate()
+        return result
+
+    def popitem(self):
+        result = super().popitem()
+        self._on_mutate()
+        return result
+
+    def setdefault(self, key, default=None):
+        result = super().setdefault(key, default)
+        self._on_mutate()
+        return result
+
+    def update(self, *args, **kwargs):
+        super().update(*args, **kwargs)
+        self._on_mutate()
+
+
+class _DirtyFieldSnapshots(_DirtyDictMixin, dict):
+    """带脏标记的 field_snapshots(dict 子类, 身份与 state 载荷/store 字段同一对象)"""
+    def __init__(self, mark_dirty: Callable[[], None], *args, **kwargs):
+        self._mark_dirty = mark_dirty
+        super().__init__(*args, **kwargs)
+
+    def _on_mutate(self) -> None:
+        self._mark_dirty()
+
+
+class _DirtyTransitionalSkipCounts(_DirtyDictMixin, TransitionalSkipCounts):
+    """带脏标记的 TransitionalSkipCounts(键翻译逻辑继承父类, 写后标 misc 片脏)"""
+    def __init__(self, mark_dirty: Callable[[], None], *args, **kwargs):
+        self._mark_dirty = mark_dirty
+        super().__init__(*args, **kwargs)
+
+    def _on_mutate(self) -> None:
+        self._mark_dirty()
+
+
 def prune_day_keys(d: dict, today: date, keep_days: int, date_of: Callable[[str, dict], str]) -> None:
     """state 日键按日期淘汰的单点(仅主循环线程调用; 幂等)
 
@@ -108,74 +167,102 @@ def prune_day_keys(d: dict, today: date, keep_days: int, date_of: Callable[[str,
 
 
 class StateService:
-    """state.json 的读写 / 迁移 / 周期落盘 / 执行历史, 一处收拢"""
+    """状态持久化对外唯一门面(plan 26-12-20-2343 期二): load/save/物化委托 ShardedStateStore。
+
+    外部见到的仍是同一份「运行期真相 dict」(QbManager.state → self.data), 但落盘格式、分片
+    拓扑、manifest/generation、脏判定与损坏回退全部封在 core/state_store.py。门面只做三件事:
+    ① 持有 store 并把 data/migration_desc/pending_recovery_write 作为委托属性暴露(保持既有
+    调用面与测试形状不变); ② 对外提供显式读写 API(get/set/setdefault/pop/mutate/mark_dirty),
+    所有写点经它标脏; ③ 门面自身的历史/字段基线/bind 写点也改走显式 API。
+
+    单一写线程约束不变(kb.pit show concurrency-f5b830e6e9): 本服务与 store 都无锁无线程。
+    """
     def __init__(self, state_file: str) -> None:
         self.state_file = state_file
-        # 落盘载荷即运行期真相(QbManager.state 委托这里; 整体替换发生在启动加载, 见 load 调用方)
-        self.data: dict = {}
+        # 唯一存储后端: 分片引擎。load/save/物化/孤儿清理全委托它, 本类不再直接碰 state.json。
+        self._store = ShardedStateStore(state_file)
         # 周期落盘到期点: run() 加载状态后重置为首个到期点(manager._next_state_flush_at 委托)
         self.next_flush_at: float = 0.0
-        # 最近一次 load 发生的 schema 迁移描述("v1→v2"; 无迁移为空串) —— 供 run() 持锁后物化
-        self.migration_desc: str = ""
-        # 损坏恢复写回挂起(None = 无挂起; dict = 最近一次 load() 从 .bak 恢复出的待写回载荷,
-        # issue 26-11-07-0527): load 的调用链含 QbManager.__init__ 的 _reload_state(先于
-        # SingleInstanceLock.acquire)与 no_lock 只读模式(--export-yaml 等), 两态下立即写盘都
-        # 违背「未持锁不写盘」(materialize_migration/cleanup_orphan_tmp 同判据) —— 故 load 只
-        # 挂起不落盘, 由持锁后的 materialize_migration 物化; 物化前任何 save() 以
-        # keep_backup=False 写盘兜底(损坏主文件不得被复制成新 .bak, 见 save)。刻意存载荷
-        # 而非布尔标志: 物化写回的是「恢复出的内容」本身(与旧即时写回同载荷), 不依赖调用方
-        # 把返回值回填 data 的次序。挂起只反映最近一次 load 的结果: load() 入口复位 ——
-        # 主文件修复后再 load、备份转不可用后 load 返回空态, 陈旧载荷都不会活过去
-        # (materialize 据此不再把陈旧载荷写回一个内存已是别样真相的状态面)。
-        self.pending_recovery_write: Optional[dict] = None
+
+    # ---------- 委托属性: 保持既有调用面(`ctx.state.data` / `.migration_desc` / 挂起标志) ----------
+
+    @property
+    def data(self) -> dict:
+        """落盘载荷即运行期真相(与 store.data 同一对象; 整体替换发生在 load, 见调用方)"""
+        return self._store.data
+
+    @data.setter
+    def data(self, value: dict) -> None:
+        """整体替换内存态(仅启动加载/QbManager.state setter 用): 换对象即全片脏。"""
+        self._store.data = value
+        self._store.mark_all_dirty()
+
+    @property
+    def migration_desc(self) -> str:
+        """最近一次 load 发生的 schema 迁移描述(委托 store)"""
+        return self._store.migration_desc
+
+    @migration_desc.setter
+    def migration_desc(self, value: str) -> None:
+        self._store.migration_desc = value
+
+    @property
+    def pending_recovery_write(self) -> Optional[dict]:
+        """损坏恢复写回挂起(委托 store; 语义见 state_store.ShardedStateStore 类 docstring)"""
+        return self._store.pending_recovery_write
+
+    @pending_recovery_write.setter
+    def pending_recovery_write(self, value: Optional[dict]) -> None:
+        self._store.pending_recovery_write = value
+
+    # ---------- 对外显式读写 API(全部走 store, 写口标脏) ----------
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._store.get(key, default)
+
+    def set(self, key: str, value: Any) -> None:
+        self._store.set(key, value)
+
+    def setdefault(self, key: str, default: Any = None) -> Any:
+        return self._store.setdefault(key, default)
+
+    def pop(self, key: str, *args: Any) -> Any:
+        return self._store.pop(key, *args)
+
+    def mutate(self, key: str, fn: Callable, default_factory: Any = None) -> Any:
+        return self._store.mutate(key, fn, default_factory)
+
+    def pop_from(self, key: str, subkey: str, default: Any = None) -> Any:
+        """弹出顶层键容器内子键(有实际删除才标脏), 供嵌套删除写点走显式 API"""
+        return self._store.pop_from(key, subkey, default)
+
+    def mark_dirty(self, key: str) -> None:
+        """标记顶层键所属片脏(共享对象就地写后调用)"""
+        self._store.mark_key_dirty(key)
 
     # ---------- 加载 / 迁移 ----------
 
     def load(self) -> dict:
-        """加载状态; 主文件损坏时回退 `<state_file>.bak`(由 atomic_write 的 keep_backup 维护)
+        """加载状态(委托 store): 按 store.sharded 模式分流 —— 分片路径 or 存量单文件路径。
 
-        - 主文件不存在: 首启, 静默返回 {}
-        - 主文件损坏: 记 WARNING(损坏文件原样保留、不删) → 读到合法 .bak 即用(INFO 记录
-          "用了备份"), 恢复出的内容**只挂起不写回**(pending_recovery_write, 自愈写回延迟到
-          持锁后物化): 否则下次 save 会把损坏内容复制成新的 .bak, 把唯一一份好备份盖掉 ——
-          那等于这次恢复白做。写回不在 load() 里立即执行: 本方法被 QbManager.__init__ 的
-          _reload_state 调用(先于 SingleInstanceLock.acquire), no_lock 只读模式
-          (--export-yaml 等)同样会走到, 未持锁写盘违背单一写线程判据; 挂起载荷由 run()
-          持锁后的 materialize_migration 写回主文件, 物化前的 save() 以 keep_backup=False
-          兜底(见 save)
-        - 备份也不可用: 返回 {}(与修复前一致, 不阻塞启动, 但一路告警留痕)
+        - 已分片(物化后 sharded=True, 或磁盘已有 manifest/.pre-shard): store.load() —— 逐片
+          指纹校验, 坏片只退该片 .bak, manifest 坏退 .bak 再扫描重建; 恢复内容只挂
+          pending_recovery_write, 物化在持锁后的 materialize_migration(未持锁不写盘)。
+        - 未分片(未物化, 存量 state.json): store.legacy_load() —— 单文件损坏→.bak 恢复挂起 +
+          v1→v5 门闩, 语义逐字继承; 一次性拆片落盘延迟到持锁后物化(D3 不双写), 故立
+          pending_legacy_migration 标志。
+        - 都没有: 首启静默返回 {}。
 
-        读回的 dict 一律过 schema 升级链(versioning.migrate, 计划 26-09-26-0506): 磁盘版本
-        落后则在内存完成迁移, 描述记入 migration_desc 供 run() 持锁后物化落盘; 版本
-        比程序新 / 非法值 -> SchemaVersionError 直接放出去 fail-fast —— **不算** _CORRUPT:
-        版本问题不是内容损坏, 混进三态模型会触发错误的 .bak 回退(备份里也是同一个新版本)。
-
-        损坏分支的「留证 -> 读 .bak」编排与 hr 站点文件恢复链走同一 infra 单点
-        (infra.store_recovery.recover_corrupt_file, issue 26-10-11-0240): state 侧不传
-        quarantine(坏文件原地保留待查), 结论的分级日志与写回编排保留在本方法
-        (写回时机=挂起待持锁后物化, 不再立即落盘)。
+        SchemaVersionError(超前版本)从 store 直接放出去 fail-fast —— 不算损坏, 不回退备份。
         """
-        self.migration_desc = ""
-        self.pending_recovery_write = None  # 挂起只反映最近一次 load 的结果(复核 R2#1/#3)
-        data = self._read_state_file(self.state_file)
-        if data is not _CORRUPT:
-            return self._migrate_state_dict(data if isinstance(data, dict) else {})
-
-        bak_path = self.state_file + utils.BACKUP_SUFFIX
-        logger.warning(f"状态文件损坏, 无法解析(原样保留待查, 不删除): {self.state_file}")
-        rec = recover_corrupt_file(
-            read_backup=self._read_backup_dict,  # 不传 quarantine: state.json 口径, 坏文件原地保留待查
-            logger=logger,
-            what="状态文件",
+        if self._store.sharded or self._store.has_shards():
+            self._store.sharded = True
+            return self._store.load()
+        data = self._store.legacy_load()
+        self._store.pending_legacy_migration = bool(
+            os.path.exists(self.state_file) or os.path.exists(self.state_file + utils.BACKUP_SUFFIX)
         )
-        if rec.recovered:
-            logger.info(f"已用备份恢复状态: {bak_path}({len(rec.data)} 个键) —— 执行历史与跨日去重以备份为准;"
-                        "恢复写回挂起, 待持锁后物化(未持锁不写盘)")
-            bak = self._migrate_state_dict(rec.data)
-            self.pending_recovery_write = bak
-            return bak
-        logger.error(f"备份 {bak_path} 也不可用 -> 状态从空开始: 规则执行历史与跨日去重记录会丢失(同一天可能重复跳检)")
-        return {}
+        return data
 
     def _read_backup_dict(self) -> Tuple[dict, str]:
         """备份读法契约(给 infra 恢复链单点, issue 26-10-11-0240): (dict, None)=可用 /
@@ -244,14 +331,12 @@ class StateService:
             return False
 
     def cleanup_orphan_tmp(self) -> None:
-        """清理 atomic_write 遗留的孤儿临时文件 `<state_file>.<随机>.tmp`
+        """孤儿清理(委托 store): 清分片目录不被 manifest 引用的孤儿片与 tmp。
 
-        atomic_write 只清**自己**的异常路径; 崩溃落在 mkstemp 与 os.replace 之间时临时文件就留在盘上,
-        启动又没人清 ⇒ 每崩一次留一个, 久了状态目录里堆一片。
-        **判据 = 持锁后才清**: 持锁 ⇒ 没有别的实例在写, 同目录里任何匹配文件都是上次崩溃的遗留;
-        未持锁的只读模式(`--export-yaml` 等)根本不调用本方法(见 `QbManager.__init__`)。
-        只认 `<state_file>.<随机>.tmp` 这一个形状 —— `.bak` 与别人的 `.tmp` 一概不碰; 删除失败只告警。
+        兼容保留旧单文件形状 `<state_file>.<随机>.tmp` 的清理 —— 存量升级/崩溃残留的老 tmp
+        仍要收掉, 但分片是主路径。判据 = 持锁后才清(见 QbManager.__init__ 调用点)。
         """
+        self._store.cleanup_orphans()
         directory = os.path.dirname(os.path.abspath(self.state_file))
         prefix = os.path.basename(self.state_file) + "."
         suffix = utils.TMP_SUFFIX
@@ -262,7 +347,6 @@ class StateService:
             return
         removed = 0
         for name in names:
-            # 空随机段(如 `state.json..tmp`)不是 mkstemp 的产物 —— 不碰, 免得误删别人的文件
             if not (name.startswith(prefix) and name.endswith(suffix)) or len(name) <= len(prefix) + len(suffix):
                 continue
             try:
@@ -273,63 +357,31 @@ class StateService:
         if removed:
             logger.info(f"清理 {removed} 个孤儿临时文件: {prefix}*{suffix}")
 
-    # ---------- 落盘 ----------
+    # ---------- 落盘(委托 store: 只写脏片 + manifest 最后原子替换) ----------
 
     def save(self) -> None:
-        """落盘状态文件: 原子写(tmp + os.replace)并保留一份 .bak
+        """落盘(委托 store, 按模式分流): 分片态只写脏片 + 最后原子替换 manifest; 未物化态
+        仍写存量单文件(原子写 + .bak), 保持 cli fuse_release 等物化点之前的无锁写盘面语义。
 
-        原实现 `open(path, "w")` 会先 truncate: 写盘途中进程被杀 / 磁盘满 ⇒ state.json 变成半截
-        文件, 而 state 没有备份 ⇒ 执行历史(exec_history)与跨日去重(skip_check_day)全丢, 重启后
-        规则重放(同一天可能对同一种子重复跳检)。原子写保证目标文件"要么全旧、要么全新",
-        .bak 再兜一层"新内容本身写错了"的情况。写前盖 schema_version 章(见 _state_write_payload)。
-
-        恢复写回挂起期间(pending_recovery_write, issue 26-11-07-0527)刻意 keep_backup=False:
-        主文件此刻在盘上仍是损坏内容, 照常复制会把唯一一份好 .bak 盖掉 —— 本次写盘写入的是
-        恢复出的合法状态, 落盘本身即完成自愈, 写成功才清挂起(失败则保持, 下次落盘继续保护)。
-        覆盖 run() 物化点之前的 save 调用面(cli fuse_release 放行即落 state, 不经 run())。
+        损坏恢复挂起期间(pending_recovery_write 非空)以 keep_backup=False 自愈: 不把损坏现场
+        复制成好备份。分片态无脏片 + 无挂起 = no-op(D10 底座)。
         """
-        healed = self.pending_recovery_write is not None
-        try:
-            utils.atomic_write(
-                self.state_file,
-                lambda f: json.dump(self._state_write_payload(self.data), f, ensure_ascii=False, indent=2),
-                keep_backup=not healed,
-            )
-            if healed:
-                logger.info("备份恢复出的状态已随本次保存写回主文件(自愈完成, .bak 保持不动)")
-            self.pending_recovery_write = None
-        except OSError as e:
-            logger.error(f"保存状态文件失败: {e}")
+        if self._store.sharded:
+            self._store.save()
+        else:
+            self._store.legacy_save()
 
     def materialize_migration(self, dry_run: bool) -> None:
-        """启动序列的挂起写物化: 损坏恢复写回 + schema 迁移落盘(计划 26-09-26-0506; issue 26-11-07-0527)
+        """持锁后物化挂起(委托 store, 按模式分流): 存量单文件拆片 + 损坏恢复写回 + schema 迁移。
 
-        调用点在 run() 内 —— 只在**已持锁**后执行(与 cleanup_orphan_tmp 同判据: 持锁 ⇒ 没有
-        别的实例在写); __init__ 的早期加载只做内存迁移/挂起恢复写回、不落盘(未持锁写盘违背
-        单一写线程判据)。两个挂起面按序物化:
-        - 恢复写回(pending_recovery_write)先走: _write_back_recovered 不带 keep_backup ——
-          主文件修好之前, 任何 keep_backup=True 的写盘都会把损坏内容复制成新 .bak, 盖掉唯一
-          一份好备份;
-        - 迁移(migration_desc)随后: 常规 save(keep_backup=True), 此时主文件已是合法内容。
-        dry-run 不落盘(与退出路径 `if not dry_run` 口径一致), 只留 INFO 说明内存已生效,
-        挂起保持(dry-run 进程随后退出, 其余写盘面均被 `if not dry_run` 闸住, 不再有物化机会)。
-        幂等性: 迁移链的输入是磁盘上的真实版本, 落盘前崩溃则文件保持旧版本完整内容,
-        下次启动从旧版本重放同一条链(黄金法则 1); 恢复写回落盘前崩溃则主文件仍为损坏内容,
-        下次启动再走一次 .bak 恢复链, 结果一致。
+        未物化态走 store.materialize_legacy(legacy 写回 + 版本章 save 后一次性拆片, 切分片态);
+        分片态走 store.materialize_migration(逐片恢复写回 + 迁移)。dry-run 全程不落盘, 挂起保持。
+        幂等: 迁移链重放同一条链(黄金法则 1), 恢复写回落盘前崩溃则下次启动重走 .bak 恢复链。
         """
-        if self.pending_recovery_write is not None:
-            if dry_run:
-                logger.info("备份恢复出的状态写回挂起(dry-run 不落盘, 主文件在盘上仍为损坏内容)")
-            elif self._write_back_recovered(self.pending_recovery_write):
-                self.pending_recovery_write = None
-                logger.info("备份恢复出的状态已写回主文件(自愈完成)")
-        if not self.migration_desc:
-            return
-        if dry_run:
-            logger.info(f"state.json schema 已迁移 {self.migration_desc}(dry-run 仅内存生效, 不落盘)")
-            return
-        logger.info(f"state.json schema 已迁移 {self.migration_desc}, 物化落盘")
-        self.save()
+        if self._store.sharded:
+            self._store.materialize_migration(dry_run)
+        else:
+            self._store.materialize_legacy(dry_run)
 
     def maybe_flush(self, now: float, interval: float) -> None:
         """周期落盘(仅主循环线程调用): 把非优雅终止的状态丢失窗口压到 state_save_interval 以内
@@ -358,7 +410,7 @@ class StateService:
         日期淘汰 + 存量上限, 见模块头 _EXEC_HISTORY_* 常量注释。幂等: 重复执行清理结果一致。
         """
         now = datetime.now()
-        history = self.data.setdefault("exec_history", {})
+        history = self.setdefault("exec_history", {})
         self._prune_exec_history(history, now.date())
         history[f"{rule_name}:{hash}"] = {
             "ts": now.timestamp(),
@@ -379,7 +431,7 @@ class StateService:
                 del history[k]
 
     def get_exec_record(self, rule_name: str, hash: str) -> Optional[dict]:
-        return self.data.get("exec_history", {}).get(f"{rule_name}:{hash}")
+        return self.get("exec_history", {}).get(f"{rule_name}:{hash}")
 
     # ---------- per-run trace(规则排障, W4) ----------
 
@@ -403,7 +455,7 @@ class StateService:
                 "verdict": str(entry.get("verdict", "")),
                 "truncated": True,
             }
-        traces = self.data.setdefault("rule_traces", {})
+        traces = self.setdefault("rule_traces", {})
         dim = traces.setdefault(f"{rule_name}:{hash}", [])
         dim.append(item)
         if len(dim) > _TRACE_KEEP_PER_DIM:
@@ -442,9 +494,15 @@ class StateService:
         """把 store.field_snapshots 绑定到 state 顶层键(同一对象)
 
         store 的 update_field_snapshots 原地更新该 dict —— 原地改即落盘内容, 不需要
-        每次落盘前回拷。每次 self.data 被整体替换(启动加载)后必须重新绑定。
+        每次落盘前回拷。期二(plan 26-12-20-2343): 该共享对象包一层脏标记(_DirtyFieldSnapshots),
+        外部就地写 clear/del/赋值 都标脏所属片, 无指纹比对也能被脏跟踪捕获。每次 self.data 被
+        整体替换(启动加载)后必须重新绑定。
         """
-        store.field_snapshots = self.data.setdefault("field_snapshots", {})
+        snapshots = self.get("field_snapshots")
+        if not isinstance(snapshots, _DirtyFieldSnapshots):
+            snapshots = _DirtyFieldSnapshots(lambda: self.mark_dirty("field_snapshots"), snapshots or {})
+            self.set("field_snapshots", snapshots)
+        store.field_snapshots = snapshots
 
     def bind_transitional_missing_skips(self, store: TorrentStore) -> None:
         """把 store.transitional_missing_skips 绑定到 state 顶层键(同一对象; issue 26-11-07-0527 条目4)
@@ -452,18 +510,24 @@ class StateService:
         过渡态连续计数并入持久化(黄金法则 3): 重启不再清零 —— 否则重启落在 qB 改名窗口
         附近后计数清零, 真实缺失组要多容忍最多 TRANSITIONAL_SKIP_LIMIT 次触发才被暂停+
         打 MISSING。形态: state["transitional_missing_skips"] 与 store 同字段是**同一个**
-        TransitionalSkipCounts(原地改即落盘内容, 与 field_snapshots 同款); 其内部存储即
-        持久化键面(组短号, 见该类 docstring), json 落盘零转换。加载时旧编码串键一次性
-        迁移为短号, 已迁移的短号键原样保留 —— 二次加载幂等, 不丢计数。
+        TransitionalSkipCounts(与 field_snapshots 同款); 其内部存储即持久化键面(组短号,
+        见该类 docstring), json 落盘零转换。加载时旧编码串键一次性迁移为短号, 已迁移的短号键
+        原样保留 —— 二次加载幂等, 不丢计数。期二起该共享对象包脏标记(_DirtyTransitionalSkipCounts),
+        外部原地写 get/set/pop/clear 都标 misc 片脏。
         老 state 文件缺键: setdefault 物化空表 —— 补键非破坏性, 按 versioning 纪律不走
         schema 版本链(不为补字段造版本; 与 rule_traces / auto_categories / speed_limit_curve
         等顶层键同口径)。每次 self.data 被整体替换(__init__/run() 双入口加载, 见
         _reload_state)后必须重新绑定; 热重载 L2 不重读磁盘 state(rules_mod.rebuild_runtime),
         运行期清空(reset_runtime)经同一对象落盘, 口径一致。
         """
-        raw = self.data.setdefault("transitional_missing_skips", {})
-        wrapped = TransitionalSkipCounts(migrate_skip_count_keys(raw))  # 装填拷贝: 键面统一为组短号
-        self.data["transitional_missing_skips"] = wrapped  # 同一对象落回载荷: 运行期原地改即落盘内容
+        raw = self.get("transitional_missing_skips")
+        if isinstance(raw, _DirtyTransitionalSkipCounts):
+            wrapped = raw  # 已绑定(热重载不清空 state 时保持身份与标脏通道)
+        else:
+            wrapped = _DirtyTransitionalSkipCounts(
+                lambda: self.mark_dirty("transitional_missing_skips"), migrate_skip_count_keys(raw or {})
+            )
+            self.set("transitional_missing_skips", wrapped)  # 同一对象落回载荷: 运行期原地改即落盘内容
         store.transitional_missing_skips = wrapped
 
 

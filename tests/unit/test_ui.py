@@ -37,7 +37,7 @@ from auto_qb.infra.notify import NotifyHandler, PlatformChannel
 from auto_qb.core.qbmanager import QbConnectError
 from auto_qb.tray import ShowIpcServer, TrayUi, UiLogHandler, send_show
 from auto_qb.config import QbittorrentConfig
-from helpers import FakeClient, FakeConfig, FakeQbServer, FakeTorrent, make_manager, seed_store
+from helpers import FakeClient, FakeConfig, FakeQbServer, FakeTorrent, make_manager, read_persisted_state, seed_store
 from clock import wait_until  # noqa: E402  条件轮询单点(禁裸 time.sleep 睡等: tests/clock.py)
 
 
@@ -79,7 +79,8 @@ def test_run_stop_event_exit(tmp_path):
     stop = threading.Event()
     stop.set()
     mgr.run(dry_run=False, stop_event=stop)
-    assert (tmp_path / "state.json").exists(), "退出前应保存状态"
+    # 期二: run() 物化后状态在分片, 用 read_persisted_state 读真相
+    assert read_persisted_state(str(tmp_path / "state.json")) is not None, "退出前应保存状态"
 
 
 def test_run_unmanaged_connect_fail_raises(tmp_path):

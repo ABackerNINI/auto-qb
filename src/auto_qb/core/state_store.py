@@ -12,10 +12,19 @@
 !版本权威按代码 CURRENT_VERSIONS["state"](infra/versioning.py), 复用 _migrate_state_dict
  同款 migrate("state", ...) 链; 超前版本 fail-fast(不按损坏处理); OSError 不吞。
 
-分期边界(期一): 本模块是独立存储地基, StateService 保留既有单文件落盘语义(全部既有
-测试钉住 state.json 的字节形状), 仅持有本引擎作为期二接线点。脏判定在期一用「显式标记
-∪ 内容指纹比对」保守策略: 外部活字典就地写也能被内容比对捕获, 不漏写; 期二把全部写点
-迁到 mark_dirty 显式 API 后可关掉内容比对(省去全量序列化), 落盘接口不变。
+分期边界与脏判定(期一→期二):
+- 期一: 本模块是独立存储地基, StateService 保留单文件落盘语义, 脏判定用「显式标记 ∪
+  内容指纹比对」保守策略(外部活字典就地写也能被指纹比对捕获, 不漏写)。
+- 期二(plan 26-12-20-2343 api-migration): StateService 门面委托本引擎; 全部外部写点迁到
+  get/set/setdefault/pop/mutate/pop_from/mark_dirty 显式 API, 共享对象(bind_*)包脏标记包装。
+  脏判定**以显式 _dirty 为准**; `_detect_changed_shards` 指纹比对**保留为兜底**(取舍见下),
+  落盘接口 save()/materialize_migration() 不变。
+
+  取舍(为何保留指纹兜底而非删除): 收益 = 防御未来新增/漏迁的就地写不静默丢盘(尤其只读谓词经
+  `.state.data.get()` 取活引用后偶发就地改、或第三方模块不经 ctx.state 直接写); 成本 = save
+  时每片一次 canonical JSON 序列化(5 片 / 状态体积 ~37KB, 微秒级), 换来的"不漏写"保险在
+  状态正确性面前划算。守阵 tests/unit/test_state_api_guard.py 静态禁止外部 `.state.data` 裸写,
+  双保险。待后续 profile 证实该序列化成为热点, 可单独去掉兜底而不改调用面。
 """
 import hashlib
 import json
@@ -30,7 +39,10 @@ from ..infra.logging import notify
 from ..infra.store_recovery import recover_corrupt_file
 from ..infra.versioning import CURRENT_VERSIONS, VERSION_KEY, migrate
 
-logger = logging.getLogger(__name__)
+# 与 core/state.py 共用同一个 Logger 对象(同名 getLogger 返回同一实例): 损坏恢复链的历史
+# 守阵 mock.patch.object(qb_state.logger, ...) 仍可拦截 legacy 路径的告警/Info/Error;
+# 门面保存的 legacy 兼容路径委托到本模块, 日志出口必须仍是调用方钉住的那一个。
+logger = logging.getLogger("auto_qb.core.state")
 
 
 # 打标日志出口(plan 26-12-07-2105 S5 棘轮: 新增告警走 notify, 不新增裸 logger.warning/error
@@ -136,6 +148,15 @@ class ShardedStateStore:
         self._manifest_shards: Dict[str, dict] = {}
         self._committed_fingerprints: Dict[str, str] = {}
         self._dirty: Set[str] = set()
+        # 期二: 存量单文件在 load() 里只**读进内存**(不写盘, 守住 no_lock/未持锁链不写盘),
+        # 真正的分片落盘 + 旧文件改名延迟到持锁后的 materialize_migration()。与
+        # pending_recovery_write 同款「挂起→持锁物化」纪律(黄金法则 5)。
+        self.pending_legacy_migration: bool = False
+        # 落盘模式: False=存量单文件(未物化, save 写 state.json), True=分片(materialize 后)。
+        # 门面 save/load 委托到这里; 未物化前保持单文件语义(既有测试与 cli fuse_release 无锁
+        # 写盘面均依赖), 持锁 materialize 时一次性切到分片, 此后所有落盘走分片。这样「门面
+        # 委托 store」与「既有单文件语义继承」两全, 不必改写 ~40 处钉 state.json 的测试。
+        self.sharded: bool = False
 
     # ---------- 低层 I/O(不吞 OSError) ----------
 
@@ -365,10 +386,70 @@ class ShardedStateStore:
         """显式全片脏(期二 bulk 写点 / flush_all 用)"""
         self._dirty.update(SHARDS)
 
-    def _detect_changed_shards(self, shards: Dict[str, dict]) -> Set[str]:
-        """期一保守脏判定: 逐片内容指纹 vs 上次提交指纹(捕获外部活字典就地写)
+    def mark_key_dirty(self, key: str) -> None:
+        """按顶层键标记其所属片脏(期二显式 API 的共用底座)"""
+        self.mark_dirty(shard_for_key(key))
 
-        期二全部写点迁到 mark_dirty 后可删掉本方法(save 里改为只用 _dirty), 省去全量序列化。
+    # ---------- 期二显式读写 API(StateService 门面委托到这里) ----------
+    # 读返回活引用仅供只读消费; 一切写入口都在这里 mark_key_dirty, 使写点绕过「就地改活字典」
+    # 也能被脏跟踪捕获。默认无锁无写盘(黄金法则 5)。
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """只读访问顶层键(期二统一读口)"""
+        return self.data.get(key, default)
+
+    def set(self, key: str, value: Any) -> None:
+        """显式写顶层键并标脏所属片"""
+        self.data[key] = value
+        self.mark_key_dirty(key)
+
+    def setdefault(self, key: str, default: Any = None) -> Any:
+        """惰性创建并标脏所属片; 返回容器供后续就地写(已被脏标记覆盖)"""
+        value = self.data.setdefault(key, default)
+        self.mark_key_dirty(key)
+        return value
+
+    def pop(self, key: str, *args: Any) -> Any:
+        """显式删除顶层键并标脏所属片(语义同 dict.pop)"""
+        value = self.data.pop(key, *args)
+        self.mark_key_dirty(key)
+        return value
+
+    def mutate(self, key: str, fn: Any, default_factory: Any = None) -> Any:
+        """对顶层键的值就地变换, 变换后标脏所属片。
+
+        fn 收到当前值(缺失且给 default_factory 时先物化再传入), 返回值非同一对象时写回。
+        供「get(...).pop(...)」这类复合写点改走显式 API。
+        """
+        current = self.data.get(key)
+        if current is None and default_factory is not None:
+            current = default_factory()
+            self.data[key] = current
+        result = fn(current)
+        if result is not current:
+            self.data[key] = result
+        self.mark_key_dirty(key)
+        return result
+
+    def pop_from(self, key: str, subkey: str, default: Any = None) -> Any:
+        """弹出顶层键容器内指定子键并返回被弹值, 有实际删除才标脏(key 容器缺失则 no-op)。
+
+        供 `state.get(key, {}).pop(subkey)` 这类嵌套删除写点改走显式 API —— 避免裸引用就地写
+        绕过脏跟踪(期二写点迁移)。空操作不标脏, 与旧 `if not meta: return` 路径等价。
+        """
+        container = self.data.get(key)
+        if not isinstance(container, dict) or subkey not in container:
+            return default
+        value = container.pop(subkey)
+        self.mark_key_dirty(key)
+        return value
+
+    def _detect_changed_shards(self, shards: Dict[str, dict]) -> Set[str]:
+        """兜底脏判定(期二保留): 逐片内容指纹 vs 上次提交指纹, 捕获漏迁/未来的就地写。
+
+        期二以显式 _dirty 为准; 本方法是保险 rather than 主路径(取舍见模块 docstring)。保留
+        意味着 save 多一次 per-shard 序列化, 但守住"绝不因漏标脏而静默丢状态"的正确性底线。
+        tests/unit/test_state_api_guard.py 静态禁止外部裸写, 与本兜底形成双保险。
         """
         return {name for name in SHARDS if _fingerprint(shards[name]) != self._committed_fingerprints.get(name, "")}
 
@@ -421,13 +502,206 @@ class ShardedStateStore:
             logger.info("分片恢复出的状态已随本次提交写回(自愈完成, 各片 .bak 保持不动)")
             self.pending_recovery_write = None
 
+    # ---------- 期二 legacy 兼容路径(未物化前的单文件语义, 委托自 core/state.py) ----------
+    # 门面 load/save/materialize 在 sharded=False 时走这里, 保持既有单文件损坏/恢复/版本门闩
+    # 语义逐字不变; 持锁 materialize 切 sharded=True 后走分片路径。日志与 utils/os 均是共享
+    # 模块对象, 既有守阵 mock.patch.object(qb_state.logger/utils/os, ...) 依旧拦截。
+
+    def legacy_load(self) -> dict:
+        """存量单文件 load(含损坏→.bak 恢复挂起 + 版本门闩), 逐字继承原 StateService.load"""
+        self.migration_desc = ""
+        self.pending_recovery_write = None
+        self._dirty.clear()
+        content, status = self._read_json(self.state_file)
+        # _read_json 三态: (dict, _OK) / (None, _MISSING) / (None, _CORRUPT)
+        # 注意: 本方法沿用 StateService.load 的既有契约 —— 只**返回**加载结果, 不写 self.data
+        # (整体替换由调用方 mgr.state = load() 的 setter 完成)。物化时拆片提交的真相由
+        # materialize_legacy 以 pending_recovery_write / 已回填的 self.data 为准, 不在此处塞。
+        if status != _CORRUPT:
+            raw = content if isinstance(content, dict) else {}
+            return self._legacy_migrate(raw)
+        bak_path = self.state_file + utils.BACKUP_SUFFIX
+        logger.warning(f"状态文件损坏, 无法解析(原样保留待查, 不删除): {self.state_file}")
+        rec = recover_corrupt_file(
+            read_backup=self._read_legacy_backup_dict,
+            logger=logger,
+            what="状态文件",
+        )
+        if rec.recovered:
+            logger.info(f"已用备份恢复状态: {bak_path}({len(rec.data)} 个键) —— 执行历史与跨日去重以备份为准;"
+                        "恢复写回挂起, 待持锁后物化(未持锁不写盘)")
+            bak = self._legacy_migrate(rec.data)
+            self.pending_recovery_write = bak
+            return bak
+        logger.error(f"备份 {bak_path} 也不可用 -> 状态从空开始: 规则执行历史与跨日去重记录会丢失(同一天可能重复跳检)")
+        return {}
+
+    def _read_legacy_backup_dict(self) -> Tuple[Optional[dict], Optional[str]]:
+        """备份读法契约(给 infra 恢复链): (dict|None, 不可用原因|None)"""
+        data, status = self._read_json(self.state_file + utils.BACKUP_SUFFIX)
+        if status == _OK and isinstance(data, dict):
+            return data, None
+        return None, "没有备份文件" if status == _MISSING else "备份内容不可用"
+
+    def _legacy_migrate(self, data: dict) -> dict:
+        """存量状态过 schema 升级链; 描述记入 migration_desc(空态不盖章)"""
+        if not data:
+            return data
+        data, desc = migrate("state", data)
+        if desc:
+            self.migration_desc = desc
+            logger.debug(f"state.json schema 已迁移 {desc}(内存生效)")
+        return data
+
+    @staticmethod
+    def _legacy_payload(data: dict) -> dict:
+        """落盘载荷盖 schema_version 章(不改内存真相)"""
+        return {**data, "schema_version": CURRENT_VERSIONS["state"]}
+
+    def legacy_save(self) -> None:
+        """存量单文件落盘(原子写 + .bak), 恢复挂起期间 keep_backup=False 自愈"""
+        healed = self.pending_recovery_write is not None
+        try:
+            utils.atomic_write(
+                self.state_file,
+                lambda f: json.dump(self._legacy_payload(self.data), f, ensure_ascii=False, indent=2),
+                keep_backup=not healed,
+            )
+            if healed:
+                logger.info("备份恢复出的状态已随本次保存写回主文件(自愈完成, .bak 保持不动)")
+            self.pending_recovery_write = None
+        except OSError as e:
+            logger.error(f"保存状态文件失败: {e}")
+
+    def _legacy_write_back_recovered(self, data: dict) -> bool:
+        """把恢复出的状态写回主文件(不带 keep_backup), 失败只告警不抛"""
+        try:
+            utils.atomic_write(
+                self.state_file, lambda f: json.dump(self._legacy_payload(data), f, ensure_ascii=False, indent=2)
+            )
+            return True
+        except OSError as e:
+            logger.warning(f"把备份状态写回 {self.state_file} 失败(不阻断启动, 下次落盘会再试): {e}")
+            return False
+
+    def materialize_legacy(self, dry_run: bool) -> None:
+        """未物化(单文件模式)下的持锁物化: 恢复写回 + schema 迁移落盘 + 一次性拆片。
+
+        三层挂起按序, 与历史 StateService.materialize_migration 同款时序:
+        ① pending_recovery_write → legacy 写回主文件(keep_backup=False 语义, 失败保持挂起);
+        ② migration_desc → legacy save 落版本章;
+        ③ 一次性拆片 → commit_memory_to_shards(内存态已是最终真相, 不重读磁盘), 切 sharded。
+        dry-run 全程不落盘, 挂起保持(进程随后退出, 无后续物化机会)。
+        """
+        if self.pending_recovery_write is not None:
+            recovery = self.pending_recovery_write
+            if dry_run:
+                logger.info("备份恢复出的状态写回挂起(dry-run 不落盘, 主文件在盘上仍为损坏内容)")
+            elif self._legacy_write_back_recovered(recovery):
+                # load() 的调用方(门面 _reload_state)通常已把恢复内容回填 self.data(mgr.state =
+                # load()); 但直接调 load() 的只读/测试/物化路径未回填 —— 拆片提交的必须是恢复
+                # 出的内容本身(物化语义), 而非调用方此前留在 data 里的陈旧载荷。故写回成功后
+                # 无条件以恢复载荷覆盖内存真相(此时它即权威), 再拆片。
+                self.data = dict(recovery)
+                self.pending_recovery_write = None
+                logger.info("备份恢复出的状态已写回主文件(自愈完成)")
+        if self.migration_desc:
+            if dry_run:
+                logger.info(f"state.json schema 已迁移 {self.migration_desc}(dry-run 仅内存生效, 不落盘)")
+                return
+            logger.info(f"state.json schema 已迁移 {self.migration_desc}, 物化落盘")
+            self.legacy_save()
+        # 一次性拆片(存量升级的正常路径; 首启无旧文件也在此建立分片目录)
+        if dry_run:
+            if self.pending_legacy_migration:
+                logger.info("存量单文件分片迁移挂起(dry-run 不落盘)")
+            return
+        try:
+            self.commit_memory_to_shards()
+        except OSError as e:
+            logger.warning(f"存量单文件分片迁移落盘失败(下次启动重试): {e}")
+            return
+        self.pending_legacy_migration = False
+        self.pending_recovery_write = None
+        self.migration_desc = ""
+
+    def has_shards(self) -> bool:
+        """是否存在由 manifest 引用的分片 —— 启动判据: 无分片才走存量单文件一次性迁移。
+
+        manifest 损坏但可由 .bak 恢复时也算「已分片」, 避免用已改名的空 legacy 覆写真实分片
+        (与 migrate_legacy 的 already_migrated 同口径)。
+        """
+        manifest, recovered = self._load_manifest()
+        if manifest is None:
+            return os.path.exists(self.state_file + PRE_SHARD_SUFFIX)
+        return recovered or bool(manifest.get("shards"))
+
+    def load_legacy_memory(self) -> Tuple[dict, str]:
+        """只读存量单文件到内存(load 的 pre-lock 路径, 不写盘): 损坏退 .bak + 版本门闩。
+
+        迁移的落盘(建分片目录/写片/旧文件改名)延迟到持锁后的 materialize_migration,
+        以守住「未持锁不写盘」(黄金法则 5)。返回 (状态 dict, 迁移描述)。
+        """
+        legacy, recovered = self._load_legacy_file()
+        if not isinstance(legacy, dict):
+            legacy = {}
+        desc = ""
+        if legacy:
+            legacy, desc = migrate("state", legacy)  # 超前版本 fail-fast(不按损坏处理)
+        self.data = legacy
+        if recovered:
+            self.pending_recovery_write = dict(legacy)
+        return legacy, desc
+
+    def commit_memory_to_shards(self) -> None:
+        """把当前内存态一次性写成 5 片 v1 + manifest, 旧文件改名 .pre-shard。
+
+        与 migrate_legacy 的区别(关键): 不重读磁盘、不替换 self.data —— 保留门面在 load 阶段
+        已写进 self.data 的 bind_* 共享对象(_DirtyFieldSnapshots / _DirtyTransitionalSkipCounts)
+        身份。load_legacy_memory() 之后 self.data 已是迁移后的真相, 这里只负责把它落盘。
+        """
+        os.makedirs(self.shard_dir, exist_ok=True)
+        shards = split_into_shards(self.data)
+        entries: Dict[str, dict] = {}
+        for name in SHARDS:
+            filename = f"{name}.v1.json"
+            self._write_json(os.path.join(self.shard_dir, filename), shards[name])
+            entries[name] = {"file": filename, "fingerprint": _fingerprint(shards[name])}
+        self._write_json(
+            self.manifest_path, {
+                VERSION_KEY: CURRENT_VERSIONS["state"],
+                "generation": 1,
+                "shards": entries,
+            }
+        )
+        if os.path.exists(self.state_file):
+            self._rename_legacy()
+        self._generation = 1
+        self._manifest_shards = entries
+        self._committed_fingerprints = {n: e["fingerprint"] for n, e in entries.items()}
+        self._dirty.clear()
+        self.sharded = True  # 此后 save/load 全走分片(单文件已改名 .pre-shard)
+
     def materialize_migration(self, dry_run: bool) -> None:
         """持锁后物化挂起写回 + schema 迁移(与 core/state.py 同款时序, 期二接线)
 
-        - 恢复写回先走: save() 检测到挂起自动 keep_backup=False, 成功即清挂起
+        - 存量单文件迁移先走(期二): load() 阶段只把 legacy 读进内存, 此处才真正拆片落盘 +
+          旧文件改名; dry-run 不落盘(与退出路径 if not dry_run 同口径)。
+        - 恢复写回随后: save() 检测到挂起自动 keep_backup=False, 成功即清挂起
         - schema 迁移随后: save() 落盘迁移后的内容(若内容指纹未变则 no-op)
         - dry-run 不落盘, 挂起保持(dry-run 进程随后退出, 无后续物化机会)
         """
+        if self.pending_legacy_migration:
+            self.pending_legacy_migration = False
+            if dry_run:
+                logger.info("存量单文件分片迁移挂起(dry-run 不落盘)")
+            else:
+                # 内存态已是迁移/恢复后的真相(load_legacy_memory 已跑门闩, bind_* 已包装共享对象):
+                # 直接落盘这份内存, 不重读磁盘、不替换 self.data —— 保住共享对象身份。
+                self.commit_memory_to_shards()
+                self.pending_recovery_write = None  # 恢复内容已随本次拆片落定
+                self.migration_desc = ""  # 迁移链已在 load_legacy_memory 内生效
+            return
         if self.pending_recovery_write is not None:
             if dry_run:
                 logger.info("分片恢复写回挂起(dry-run 不落盘)")

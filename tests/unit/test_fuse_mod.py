@@ -48,6 +48,7 @@
 - test_fuse_resuming_triggered_member_not_repaused: 账窗口让路三 _advance triggered 支: 账在走不补暂停(恢复不被打回), 账闭合后仍拉流才照常补
 - test_fuse_resuming_account_close_restreaks_armed: 账闭合(经 reconcile 清账出册)后 armed 成员的真实拉流恢复计连击 —— 本 issue 主缺口收口; relocating 派生在册(job 未终态, 经 register_job 真派生成真)但 fuse 不再消费它
 - test_fuse_no_relocate_handle_yields_nothing: ctx 无 relocate 句柄(getattr None 防御分支, S5 派生查询消费面): fuse 拍不炸且让路不生效, 拉流照常计连击暂停
+- test_fuse_dirty_entries_mutators_mark_dirty: _DirtyEntries 复用 _DirtyDictMixin, 7 个就地写口(下标写/删/clear/pop/popitem/setdefault/update)均经门面标脏, 读口不标脏
 """
 
 from unittest import mock
@@ -55,6 +56,8 @@ from unittest import mock
 from auto_qb.config.impact import KERNEL_SECTIONS
 
 from auto_qb.config.models import DownloadFuseConfig
+
+from auto_qb.core.modules.fuse_mod import _DirtyEntries
 
 from auto_qb.core.modules import relocate_units as ru
 
@@ -841,3 +844,30 @@ def test_fuse_no_relocate_handle_yields_nothing(tmp_path):
     for _ in range(TICKS):
         _tick(mgr)
     assert _pause_calls(client) == [("pause", [tor.hash])], "无句柄: 让路不生效, 拉流照常计连击暂停"
+
+
+def test_fuse_dirty_entries_mutators_mark_dirty():
+    """_DirtyEntries 复用 _DirtyDictMixin: 7 个就地写口均经门面标脏, 读口不标脏。"""
+    calls = []
+    entries = _DirtyEntries(lambda: calls.append(1), {"a": {"status": "armed"}})
+    calls.clear()
+
+    entries["b"] = {"status": "armed"}
+    assert calls == [1], "下标写必须经门面标脏"
+    del entries["a"]
+    assert calls == [1, 1], "下标删必须经门面标脏"
+    entries.setdefault("c", {"status": "armed"})
+    assert calls == [1, 1, 1], "setdefault 必须经门面标脏"
+    entries.update({"d": {"status": "armed"}})
+    assert calls == [1, 1, 1, 1], "update 必须经门面标脏"
+    entries.pop("b")
+    assert calls == [1, 1, 1, 1, 1], "pop 必须经门面标脏"
+    entries.popitem()
+    assert calls == [1, 1, 1, 1, 1, 1], "popitem 必须经门面标脏"
+    entries.clear()
+    assert calls == [1, 1, 1, 1, 1, 1, 1], "clear 必须经门面标脏(F1: 原缺失写口)"
+    assert entries == {}, "清空后字典应为空"
+
+    calls.clear()
+    assert entries.get("a") is None and dict(entries.items()) == {}
+    assert calls == [], "只读消费不得标脏"

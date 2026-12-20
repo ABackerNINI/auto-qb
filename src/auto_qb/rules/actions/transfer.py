@@ -69,7 +69,7 @@ class ReannounceAction(BaseAction):
     def execute(self, ctx: RuleContext) -> ActionResult:
         if ctx.torrent.state_enum.is_stopped:
             return ActionResult.skip("种子已暂停, 无需汇报")
-        history = ctx.manager.state.setdefault("reannounce_ts", {})
+        history = ctx.manager.ctx.state.setdefault("reannounce_ts", {})  # 显式 API: 惰性建箱即标脏(期二)
         # 与 state_file 落盘的历史戳同侧相减: 挂钟语义走取时单点(S2 时钟注入收编)
         now = SYSTEM_CLOCK.now()
         if now - history.get(ctx.hash, 0) < self.MIN_INTERVAL:

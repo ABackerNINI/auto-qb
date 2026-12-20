@@ -496,7 +496,7 @@ class SkipMixin:
         重加确认成功(种子已回)或删除未生效(种子没丢)时留着它只剩副作用 —— 一个孤儿
         .torrent 文件 + 一条指向"待恢复"的误导性元数据。清理失败只记 warning(跳检本身已完成)。
         """
-        meta = self.state.get("skip_check_backup", {}).pop(hash, None)
+        meta = self.state.pop_from("skip_check_backup", hash)  # 显式 API: 嵌套删除标脏(期二)
         if not meta:
             return
         path = meta.get("path") or ""

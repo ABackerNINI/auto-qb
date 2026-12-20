@@ -144,7 +144,7 @@ class FullCheckingMixin:
                 continue
             rec = manager.store.get(h)
             if rec is None or rec.progress >= 1.0:
-                manager.state.get("recheck_fails", {}).pop(h, None)
+                manager.ctx.state.pop_from("recheck_fails", h)  # 显式 API: 嵌套删除标脏(期二)
                 # 自愈清除即时落盘(与 bump_recheck_fail 同写点纪律): 否则只剩周期落盘兜底,
                 # state_save_interval 窗口内崩溃/断电会丢本次自愈; 残留记录下次 1.6 会再自愈
                 # (代价=一次多余 recheck), 且频率受当日失败上限约束, 不怕写放大

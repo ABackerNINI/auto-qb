@@ -68,6 +68,12 @@ from .ops_skip import SkipMixin
 from .ops_verdict import VerdictMixin
 
 
+def _drop(d: dict, key: str) -> dict:
+    """mutate 用就地删子键后返回容器本体(期二显式 API 底座)"""
+    d.pop(key, None)
+    return d
+
+
 class OpsModule(SkipMixin, VerdictMixin, JobsMixin, BaseModule):
     """ops 模块: recheck/跳检执行体 + 提交点检查 + 按 source 保护策略 + 文件完整性检查
 
@@ -95,9 +101,13 @@ class OpsModule(SkipMixin, VerdictMixin, JobsMixin, BaseModule):
     # ---------- ctx.state 门面(checking_meta 冷却 helper 的鸭子类型面) ----------
 
     @property
-    def state(self) -> dict:
-        """运行期状态 dict(ctx.state 服务的落盘载荷, 与 manager.state 同一对象)"""
-        return self._ctx.state.data
+    def state(self):
+        """运行期状态门面(期二: 返回 StateService 而非裸 data dict, 写点经显式 API 标脏)
+
+        读调用面不变(`.get` / `.setdefault` 与 dict 同形), 但 `.setdefault` 现在由门面标脏;
+        需要就地复合写(如嵌套 `.pop`)的写点改走 `.mutate` / `.mark_dirty`, 不得再取裸引用。
+        """
+        return self._ctx.state
 
     def save_state(self) -> None:
         """状态立即落盘(冷却计数/跳检去重/备份元数据等非常规路径的即时写)"""
@@ -233,7 +243,9 @@ class OpsModule(SkipMixin, VerdictMixin, JobsMixin, BaseModule):
                 if rec is None:
                     # 种子已删除: 规则源默认重置重新入队 origin, 由其删除守卫(_handle_rule)判死
                     logger.warning(f"{prefix} {hash[:8]} | 校验轮询: 种子已删除")
-                    self.state.get("recheck_fails", {}).pop(hash, None)
+                    self._ctx.state.mutate(
+                        "recheck_fails", lambda fails: _drop(fails, hash), default_factory=dict
+                    )  # 种子删除: 清失败计数(显式 API 标脏)
                     if origin is not None:
                         tq.add_task(origin)
                     return FINISHED
@@ -257,7 +269,9 @@ class OpsModule(SkipMixin, VerdictMixin, JobsMixin, BaseModule):
                     logger.info(f"{prefix} {rec.log_repr} | 校验成功")
                     if on_success is not None:
                         on_success()
-                    self.state.get("recheck_fails", {}).pop(hash, None)  # 校验通过: 清除失败冷却计数
+                    self._ctx.state.mutate(
+                        "recheck_fails", lambda fails: _drop(fails, hash), default_factory=dict
+                    )  # 校验通过: 清除失败冷却计数(显式 API 标脏)
                     # 校验通过同时清除失败冷却窗口记录(26-11-08-1717): 数据已证实完整, 残留
                     # 记录只会造成窗口内的无谓 skip; 全来源清除 —— WEB 源校验成功同样构成
                     # 「数据完整」证据, 且 progress>=1 的种子本就被决策链 0 拦, 清除无副作用

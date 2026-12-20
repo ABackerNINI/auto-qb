@@ -68,7 +68,7 @@ from auto_qb.rules.base import Rule
 # state 当前 schema 版本(随 infra/versioning 演化, 用例不再硬编码)
 STATE_V = versioning.CURRENT_VERSIONS["state"]
 from auto_qb.core.taskqueue import FINISHED, REQUEUE, Task
-from helpers import FakeClient, FakeTorrent, make_manager, seed_store
+from helpers import FakeClient, FakeTorrent, make_manager, read_persisted_state, seed_store
 
 
 def test_load_rules_from_config():
@@ -144,9 +144,10 @@ def test_load_state_corrupt_falls_back_to_bak():
         assert mgr.ctx.state.pending_recovery_write is not None, "恢复写回必须挂起(待持锁后物化)"
         # 挂起期间损坏现场原样保留: 主文件仍是损坏内容, .bak 未被触碰
         assert open(state_file, encoding="utf-8").read() == "{not json"
-        # 持锁后物化(run() 内 materialize_migration 同一入口): 主文件修好(带版本章), .bak 仍是那份好备份
+        # 持锁后物化(run() 内 materialize_migration 同一入口): 恢复内容落盘(带版本章), 备份未被损坏内容盖掉
+        # 期二: 物化把状态拆成分片, 真相从 state.json 迁到分片 —— 用 read_persisted_state 读真相
         mgr.ctx.state.materialize_migration(dry_run=False)
-        assert json.loads(open(state_file, encoding="utf-8").read()) == {**first, "schema_version": STATE_V}
+        assert read_persisted_state(state_file) == {**first, "schema_version": STATE_V}
         assert json.loads(open(bak_file, encoding="utf-8").read()) == {**first, "schema_version": STATE_V}
         assert mgr.ctx.state.pending_recovery_write is None, "物化完成即清挂起标志"
 
@@ -203,8 +204,8 @@ def test_load_state_recovered_writeback_failure_is_nonfatal():
             mgr.ctx.state.materialize_migration(dry_run=False)
         assert any("写回" in c[0][0] for c in warn.call_args_list), "写回失败要留痕"
         assert mgr.ctx.state.pending_recovery_write is not None, "写回失败保持挂起, 下次落盘继续保护 .bak"
-        mgr.ctx.state.materialize_migration(dry_run=False)  # 磁盘恢复后重物化: 主文件修好
-        assert json.loads(open(state_file, encoding="utf-8").read()) == \
+        mgr.ctx.state.materialize_migration(dry_run=False)  # 磁盘恢复后重物化: 恢复内容落盘
+        assert read_persisted_state(state_file) == \
             {"exec_history": {"r:h": {"ts": 1.0}}, "schema_version": STATE_V}
         assert mgr.ctx.state.pending_recovery_write is None, "物化成功即清挂起"
 
@@ -232,9 +233,9 @@ def test_load_state_recovery_writeback_deferred_not_written_before_lock():
         m_write.assert_not_called(), "load 处在未持锁调用链, 不得写盘"
         assert svc.pending_recovery_write is not None, "恢复写回挂起"
         assert open(state_file, encoding="utf-8").read() == "{not json", "主文件损坏现场原样保留"
-        # 持锁后物化(run() 内 materialize_migration 同一入口): 主文件修好, .bak 保持不动
+        # 持锁后物化(run() 内 materialize_migration 同一入口): 恢复内容落盘, .bak 保持不动
         svc.materialize_migration(dry_run=False)
-        assert json.loads(open(state_file, encoding="utf-8").read()) == \
+        assert read_persisted_state(state_file) == \
             {"exec_history": {"k": 1}, "schema_version": STATE_V}, "物化写回带版本章"
         assert json.loads(open(bak_file, encoding="utf-8").read()) == \
             {"exec_history": {"k": 1}, "schema_version": STATE_V}, "好备份未被写回路径触碰"
@@ -349,10 +350,11 @@ def test_load_state_unusable_backup_on_reload_clears_pending():
         with mock.patch.object(qb_state.logger, "error"):
             assert svc.load() == {}, "第二次 load: 备份也不可用 -> 空状态"
         assert svc.pending_recovery_write is None, "陈旧挂起不得活过返回空态的 load"
-        with mock.patch.object(qb_state.utils, "atomic_write") as m_write:
-            svc.materialize_migration(dry_run=False)
-        m_write.assert_not_called(), "空态后物化不得把陈旧载荷写回主文件"
-        assert open(state_file, encoding="utf-8").read() == "{not json", "主文件损坏现场原样保留"
+        svc.materialize_migration(dry_run=False)
+        # 期二: 物化把空态拆成分片 —— 陈旧载荷(exec_history k=1)不得复活
+        persisted = read_persisted_state(state_file)
+        assert not (persisted or {}).get("exec_history"), "空态后物化不得把陈旧载荷写回状态"
+        assert os.path.exists(state_file + ".pre-shard"), "损坏现场改名留档(只读)"
 
 
 def test_load_state_valid_reload_clears_pending():
@@ -514,7 +516,7 @@ def test_load_state_migration_desc_recorded_and_materializable():
         svc.load()
         assert svc.migration_desc, "v1 旧档装载发生真迁移, 描述必须非空"
         svc.materialize_migration(dry_run=False)
-        assert json.loads(open(state_file, encoding="utf-8").read())["schema_version"] == STATE_V, \
+        assert read_persisted_state(state_file)["schema_version"] == STATE_V, \
             "迁移必须可物化落盘(磁盘版本章)"
 
         # 反向对照: 首启(文件不存在)无迁移 -> desc 为空串, materialize 不落盘(不伪造「已迁移」)
@@ -581,7 +583,7 @@ def test_load_state_bak_recovery_passes_migration_chain(monkeypatch):
         got = mgr.ctx.state.load()
         assert got["v2"] is True and got["schema_version"] == 2, "备份恢复出的状态也必须过链"
         mgr.ctx.state.materialize_migration(dry_run=False)  # 写回挂起, 持锁后物化(issue 26-11-07-0527)
-        assert json.loads(open(state_file, encoding="utf-8").read())["schema_version"] == 2, "自愈写回带新版本章"
+        assert read_persisted_state(state_file)["schema_version"] == 2, "自愈写回带新版本章"
 
 
 def test_materialize_state_migration():
@@ -595,7 +597,7 @@ def test_materialize_state_migration():
         mgr.ctx.state.materialize_migration(dry_run=True)
         assert not os.path.exists(state_file), "dry-run 仅内存生效, 不落盘"
         mgr.ctx.state.materialize_migration(dry_run=False)
-        assert json.loads(open(state_file, encoding="utf-8").read())["schema_version"] == STATE_V
+        assert read_persisted_state(state_file)["schema_version"] == STATE_V
 
 
 def test_state_migration_materialize_is_wired_in_run():

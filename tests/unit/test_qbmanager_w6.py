@@ -67,7 +67,7 @@ from auto_qb.core.qbmanager import RECONNECT_MAX_INTERVAL, QbConnectError, QbMan
 
 from auto_qb.torrents import QbCompatError
 
-from helpers import LEGACY_V1, FakeClient, FakeConfig, FakeTorrent, capture_logs, make_manager, seed_store
+from helpers import LEGACY_V1, FakeClient, FakeConfig, FakeTorrent, capture_logs, make_manager, read_persisted_state, seed_store
 
 from qbmanager_support import (
     _daemon_timer,
@@ -618,7 +618,6 @@ def test_w6_startup_state_write_survives_run():
         stop.set()  # 主循环首轮即停, 只考启动序列
         mgr.run(dry_run=False, stop_event=stop)
         assert started == [False], "桩 start_all 必须被 run() 调用且收到 dry_run"
-        with open(state_file, encoding="utf-8") as f:
-            disk = json.load(f)
+        disk = read_persisted_state(state_file)
         assert disk.get("startup_probe") == "kept", \
             "启动期 state 写点必须落盘(reload 挪后=写点被整体替换丢弃的回归)"

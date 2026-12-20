@@ -37,7 +37,7 @@ from ...infra.clock import SYSTEM_CLOCK, Clock
 from ..module import AppContext, BaseModule
 from . import relocate_units as ru
 from .relocate_model import RelocateJob
-from .relocate_common import logger
+from .relocate_common import logger, state_mark_dirty, state_setdefault
 from .relocate_foreign import ForeignMixin
 from .relocate_lifecycle import LifecycleMixin
 from .relocate_plan import PlanMixin
@@ -207,10 +207,10 @@ class RelocateModule(BaseModule, metaclass=_FacadeMeta):
     def _state_jobs(self) -> dict:
         """state.json 的 relocate.jobs 容器(惰性创建; 上下文缺失返回空 dict 不炸)"""
         st = getattr(self._ctx, "state", None) if self._ctx is not None else None
-        data = getattr(st, "data", None)
-        if not isinstance(data, dict):
+        relocate = state_setdefault(st, "relocate", {})  # 显式 API: 建箱标脏(期二)
+        if not isinstance(relocate, dict):
             return {}
-        return data.setdefault("relocate", {}).setdefault("jobs", {})
+        return relocate.setdefault("jobs", {})
 
     def _state_probes(self) -> dict:
         """state.json 的 relocate.probes 容器(同机强探测缓存, 计划 26-11-04-0055 §03.2)
@@ -219,10 +219,10 @@ class RelocateModule(BaseModule, metaclass=_FacadeMeta):
         仿 _state_jobs 的 setdefault 先例(惰性创建; 上下文缺失返回空 dict 不炸)。
         """
         st = getattr(self._ctx, "state", None) if self._ctx is not None else None
-        data = getattr(st, "data", None)
-        if not isinstance(data, dict):
+        relocate = state_setdefault(st, "relocate", {})  # 显式 API: 建箱标脏(期二)
+        if not isinstance(relocate, dict):
             return {}
-        return data.setdefault("relocate", {}).setdefault("probes", {})
+        return relocate.setdefault("probes", {})
 
     def probe_get(self, fingerprint: str) -> Optional[dict]:
         """按连接身份指纹查探测缓存; 未命中(无条目/坏条目)返回 None, 不抛异常
@@ -282,10 +282,9 @@ class RelocateModule(BaseModule, metaclass=_FacadeMeta):
         不同, 那是值级容错(覆盖写可修复), 这是箱体级(修复是唯一出路)。
         """
         st = getattr(self._ctx, "state", None) if self._ctx is not None else None
-        data = getattr(st, "data", None)
-        if not isinstance(data, dict):
+        relocate = state_setdefault(st, "relocate", {})  # 显式 API: 建箱标脏(期二)
+        if not isinstance(relocate, dict):
             return []
-        relocate = data.setdefault("relocate", {})
         box = relocate.get("probe_pending")
         if not isinstance(box, list):
             box = []
@@ -579,14 +578,14 @@ class RelocateModule(BaseModule, metaclass=_FacadeMeta):
         state 缺失(上下文不全)返回空串不炸, 与 probe_get 的退化形态一致。
         """
         st = getattr(self._ctx, "state", None) if self._ctx is not None else None
-        data = getattr(st, "data", None)
-        if not isinstance(data, dict):
+        relocate = state_setdefault(st, "relocate", {})  # 显式 API: 建箱标脏(期二)
+        if not isinstance(relocate, dict):
             return ""
-        relocate = data.setdefault("relocate", {})
         salt = relocate.get("probe_salt")
         if not isinstance(salt, str) or not salt:
             salt = new_probe_salt()
             relocate["probe_salt"] = salt
+            state_mark_dirty(st, "relocate")  # 换盐/清探测账: 显式标脏(期二)
             probes = relocate.get("probes")
             if isinstance(probes, dict) and probes:
                 probes.clear()

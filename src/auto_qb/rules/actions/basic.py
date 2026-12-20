@@ -78,7 +78,7 @@ class AddCategoryAction(BaseAction):
         if old_category == category:
             return ActionResult.skip("分类已设置")
 
-        auto_categories = ctx.manager.state.setdefault("auto_categories", {})
+        auto_categories = ctx.manager.ctx.state.setdefault("auto_categories", {})  # 显式 API: 惰性建箱即标脏(期二)
 
         # 定义一个内部函数可以利用if短路
         def can_update_previous() -> bool:

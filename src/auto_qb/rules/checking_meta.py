@@ -134,16 +134,21 @@ def self_recheck_failed_today(state: Any, hash: str) -> bool:
 
 
 def bump_recheck_fail(state: Any, hash: str) -> int:
-    """累加当日校验失败次数并返回当前次数"""
-    fails = state.data.setdefault("recheck_fails", {})
-    rec = fails.setdefault(hash, {"date": "", "count": 0})
-    today = date.today().isoformat()
-    if rec.get("date") != today:
-        rec["date"] = today
-        rec["count"] = 0
-    rec["count"] += 1
+    """累加当日校验失败次数并返回当前次数(写点走 StateService 显式 API, 期二)"""
+
+    # mutate 的 fn 拿到该键的活值(缺失时物化空表), 返回后自动标脏所属片; 内部就地改随 save 落盘。
+    def _bump(fails: dict) -> dict:
+        rec = fails.setdefault(hash, {"date": "", "count": 0})
+        today = date.today().isoformat()
+        if rec.get("date") != today:
+            rec["date"] = today
+            rec["count"] = 0
+        rec["count"] += 1
+        return fails
+
+    fails = state.mutate("recheck_fails", _bump, default_factory=dict)
     state.save()  # 冷却计数即时落盘: 丢了会对同一损坏文件多试 recheck(当日上限闸门失效一次); 上界 3 次/日/种, 频率天然低
-    return rec["count"]
+    return fails[hash]["count"]
 
 
 # ============================================================
@@ -181,7 +186,11 @@ def record_recheck_cooldown(state: Any, hash: str, now: float) -> None:
     达一次(轮询单跳判定唯一出口), 不存在同事件重复记; 落盘纪律与 bump_recheck_fail 相同
     (丢了 = 窗口闸门失效一次, 对同一损坏文件多试 recheck)。
     """
-    state.data.setdefault(RECHECK_COOLDOWN_KEY, {})[hash] = now
+    def _record(cds: dict) -> dict:
+        cds[hash] = now
+        return cds
+
+    state.mutate(RECHECK_COOLDOWN_KEY, _record, default_factory=dict)
     state.save()
 
 
@@ -191,6 +200,6 @@ def clear_recheck_cooldown(state: Any, hash: str) -> None:
     只在有记录时落盘(成功路径高频, 避免无写放行写); 数据已证实完整, 残留记录只会造成
     窗口内的无谓 skip。
     """
-    cds = state.data.get(RECHECK_COOLDOWN_KEY)
-    if cds and cds.pop(hash, None) is not None:
+    # pop_from 内建"有实际删除才标脏", 不在活引用上裸 pop(期二显式 API)
+    if state.pop_from(RECHECK_COOLDOWN_KEY, hash) is not None:
         state.save()

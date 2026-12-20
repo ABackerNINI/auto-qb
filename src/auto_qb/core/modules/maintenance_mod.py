@@ -111,10 +111,12 @@ class MaintenanceModule(BaseModule):
         幂等: pop(h, None) 重复清理无副作用(黄金法则 1); 主循环线程同步广播(黄金法则 5);
         dry_run 不闸: 删除是 qB 对账观察到的既成事实, 非本程序动作, 清残留只是状态对齐。
         """
-        auto_categories = self._ctx.state.data.get("auto_categories")
+        auto_categories = self._ctx.state.get("auto_categories")
         if not auto_categories:
             return  # 该键从未写过: 无残留可清, 也不得造键
-        removed_keys = [h for h in event.payload.get("hashes", []) if auto_categories.pop(h, None) is not None]
+        removed_keys = [
+            h for h in event.payload.get("hashes", []) if self._ctx.state.pop_from("auto_categories", h) is not None
+        ]
         if removed_keys:
             logger.debug(f"已清理 {len(removed_keys)} 条 auto_categories 残留(种子已删): {removed_keys}")
 
@@ -258,7 +260,7 @@ class MaintenanceModule(BaseModule):
         if old_category == category:  # 分类已存在
             return False
 
-        auto_categories = self._ctx.state.data.setdefault("auto_categories", {})
+        auto_categories = self._ctx.state.setdefault("auto_categories", {})  # 显式 API: 惰性建箱即标脏(期二)
 
         # 定义一个内部函数可以利用if短路
         def can_update_previous() -> bool:

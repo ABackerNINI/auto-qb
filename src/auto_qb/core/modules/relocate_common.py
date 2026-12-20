@@ -11,6 +11,30 @@ from ...infra.file_access import FileAccess
 
 logger = logging.getLogger("auto_qb.core.modules.relocate_mod")
 
+
+def state_setdefault(st: Any, key: str, default: Any) -> Any:
+    """惰性取 state 顶层键容器: 生产走 StateService 显式 API(建箱即标脏, 期二), 轻量测试桩
+    (只有 `.data` 的 SimpleNamespace)退化到 dict.setdefault. 返回容器供后续就地写(真实门面的
+    setdefault 已标脏, 覆盖嵌套写; 桩无落盘语义无需标脏). 上下文缺失返回 None.
+    """
+    if st is None:
+        return None
+    api = getattr(st, "setdefault", None)
+    if callable(api):
+        return api(key, default)
+    data = getattr(st, "data", None)
+    if isinstance(data, dict):
+        return data.setdefault(key, default)
+    return None
+
+
+def state_mark_dirty(st: Any, key: str) -> None:
+    """显式标脏(生产门面有效); 轻量桩无标脏语义, no-op."""
+    mark = getattr(st, "mark_dirty", None)
+    if callable(mark):
+        mark(key)
+
+
 # qB 未完成文件的孪生后缀(单点 utils.QB_INCOMPLETE_SUFFIX / qb_incomplete_twin_path;
 # 组内出现即判「数据未落定」, §3.1 拒绝行)
 _QB_TEMP_SUFFIX = utils.QB_INCOMPLETE_SUFFIX

@@ -23,6 +23,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from ...infra.clock import SYSTEM_CLOCK, Clock
 from ..module import AppContext, BaseModule, PhaseEvent, PhaseRegistry
+from ..state import _DirtyDictMixin
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +31,24 @@ STATE_KEY = "download_fuse"
 STATUS_ARMED = "armed"
 STATUS_TRIGGERED = "triggered"
 STATUS_RELEASED = "released"
+
+
+class _DirtyEntries(_DirtyDictMixin, dict):
+    """fuse 账本 entries 的带脏标记包装(期二): 就地写即经门面 mark_dirty(STATE_KEY) 标脏。
+
+    与 core/state.py 的 bind_* 共享对象同款思路 —— 直接复用 _DirtyDictMixin 的 7 个 mutator
+    (setitem/delitem/clear/pop/popitem/setdefault/update), 与 bind_* 包装同口径, 外部就地改
+    无论走哪条写口都经门面标脏, 不留"显式标脏通道形同虚设"的洞。entries 挂
+    state[STATE_KEY]["entries"](misc 片), 每次写都标该片脏, 落盘由周期 save + 优雅退出覆盖。
+    json 序列化按 dict 子类处理。
+    """
+    def __init__(self, mark_dirty, data=None):
+        self._mark_dirty = mark_dirty
+        super().__init__(data or {})
+
+    def _on_mutate(self) -> None:
+        self._mark_dirty()
+
 
 _BATCH = 100  # 批量写上限(§3.5 批 100 —— 常量而非配置键)
 # armed 条目补齐哨兵的连续上限: dl_limit==0 无法区分「写失败」与「用户清零」; 连续超限
@@ -341,15 +360,17 @@ class FuseModule(BaseModule):
     # ---------- state / 批写 ----------
 
     def _entries(self) -> Dict[str, dict]:
-        data = self._ctx.state.data
-        domain = data.get(STATE_KEY)
+        state = self._ctx.state
+        # 显式 API 惰性建域/建账(_DirtyEntries 就地写自动经门面标脏 STATE_KEY → misc 片)
+        domain = state.get(STATE_KEY)
         if not isinstance(domain, dict):
             domain = {}
-            data[STATE_KEY] = domain
+            state.set(STATE_KEY, domain)
         entries = domain.get("entries")
-        if not isinstance(entries, dict):
-            entries = {}
+        if not isinstance(entries, _DirtyEntries):
+            entries = _DirtyEntries(lambda: state.mark_dirty(STATE_KEY), entries)
             domain["entries"] = entries
+            state.mark_dirty(STATE_KEY)
         return entries
 
     def _drop_missing(self, entries: Dict[str, dict], store: Any) -> None:

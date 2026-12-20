@@ -10,7 +10,8 @@
 - test_quarantine_bad_file_missing_returns_empty: 文件不存在(无处可挪) -> 空串
 - test_quarantine_bad_file_replace_failure_returns_empty: 挪不动(OSError) -> 空串 + debug 留痕, 原文件保留现场
 - test_recovery_chain_single_point_in_infra: 静态守阵 —— 恢复链编排单点只在 infra/store_recovery.py;
-  hr/store.py 与 core/state.py 必须委托(自抄 `.bad-{int(SYSTEM_CLOCK.now())}` 时间戳留证即红)
+  hr/store.py 与 core/state_store.py 必须委托(期二门面把 state 恢复链委托给 store, 自抄
+  `.bad-{int(SYSTEM_CLOCK.now())}` 时间戳留证即红)
 - test_filelock_dependency_single_point_in_infra_locking: 静态守阵 —— `from filelock import` 只在
   infra/locking.py(hr 站点锁与单实例锁同族收口; 别处再裸 import 即红)
 """
@@ -149,11 +150,12 @@ def test_recovery_chain_single_point_in_infra():
     assert hits == ["infra/store_recovery.py"], f"时间戳留证(.bad-<ts>)只允许在 infra 单点, 现分布: {hits}"
     for rel, needle in (
         ("hr/store.py", "recover_corrupt_file"),
-        ("core/state.py", "recover_corrupt_file"),
+        ("core/state_store.py", "recover_corrupt_file"),
     ):
         text = (root / rel).read_text(encoding="utf-8")
         assert needle in text, f"{rel} 必须委托 infra.store_recovery.{needle}"
-        assert "quarantine_bad_file" in text or rel == "core/state.py", f"{rel} 的坏文件挪走应经 infra 单点"
+        # 期二: state 恢复链从 core/state.py 委托给 core/state_store.py(门面→引擎), 两者都不自抄时间戳留证
+        assert "quarantine_bad_file" in text or rel.startswith("core/state"), f"{rel} 的坏文件挪走应经 infra 单点"
 
 
 def test_filelock_dependency_single_point_in_infra_locking():

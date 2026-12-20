@@ -70,7 +70,7 @@ from auto_qb.core.qbmanager import RECONNECT_MAX_INTERVAL, QbConnectError, QbMan
 
 from auto_qb.torrents import QbCompatError
 
-from helpers import LEGACY_V1, FakeClient, FakeConfig, FakeTorrent, capture_logs, make_manager, seed_store
+from helpers import LEGACY_V1, FakeClient, FakeConfig, FakeTorrent, capture_logs, make_manager, read_persisted_state, seed_store
 
 
 def test_run_loop_managed_never_sleeps():
@@ -140,7 +140,8 @@ def test_run_main_loop():
         # !无需 stub sleep: 等待原语统一 _wait_next(事件等待), run() 不触 time.sleep(S3 收敛)
         mgr.run(dry_run=False)
         assert mgr._tick.call_count == 2, "异常应被捕获继续循环, KeyboardInterrupt 退出"
-        assert os.path.exists(state_file), "finally 应保存状态"
+        # 期二: run() 物化后状态在分片, 用 read_persisted_state 读真相
+        assert read_persisted_state(state_file) is not None, "finally 应保存状态"
 
 
 def test_tick_full_flow():
@@ -188,9 +189,8 @@ def test_run_save_state_on_exit():
         mgr.connect = mock.Mock(return_value=True)
         mgr._tick = mock.Mock(side_effect=KeyboardInterrupt())
         mgr.run(dry_run=False)  # 等待原语统一 _wait_next(事件等待), run() 不触 time.sleep(S3 收敛)
-        with open(state_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        assert isinstance(data, dict), "状态文件应为 JSON dict"
+        data = read_persisted_state(state_file)
+        assert isinstance(data, dict), "状态应为 JSON dict(分片或单文件)"
 
 
 def test_run_dry_run_no_save():

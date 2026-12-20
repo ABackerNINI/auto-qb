@@ -79,7 +79,7 @@ from typing import Any, Optional
 from ...config.models import bt_backup_path_of
 from ...infra import relocate_journal
 from . import relocate_units as ru
-from .relocate_common import logger
+from .relocate_common import logger, state_setdefault
 from .relocate_exec import arm_members_of
 
 # 每拍文件表比对的预算上限(R4 有界 FIFO 的定界常量): 一次比对 = 一次 qB files API 拉取
@@ -933,10 +933,10 @@ class ForeignMixin:
         (黄金法则 3; 仿 _state_jobs/_state_probes 的 setdefault 先例)。
         """
         st = getattr(self._ctx, "state", None) if self._ctx is not None else None
-        data = getattr(st, "data", None)
-        if not isinstance(data, dict):
+        relocate = state_setdefault(st, "relocate", {})  # 显式 API: 建箱标脏(期二)
+        if not isinstance(relocate, dict):
             return {}
-        return data.setdefault("relocate", {}).setdefault("foreign", {}).setdefault("notified", {})
+        return relocate.setdefault("foreign", {}).setdefault("notified", {})
 
     def _state_foreign_notified_view(self) -> dict:
         """已通知账的**只读视图**(三段 get, 绝不 setdefault materialize; 上下文缺失/账不在/
