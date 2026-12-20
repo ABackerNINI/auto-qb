@@ -2,7 +2,7 @@ key: host-daemon-self-contained
 topic: host-daemon-self-contained
 plan: memory-bank/plans/26-12-20-2132-plan-host-daemon-self-contained.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: baseline
@@ -14,9 +14,9 @@ steps:
   evidence: ''
   updated: 2026-12-20 21:32
 - id: version-unify
-  state: open
-  evidence: ''
-  updated: 2026-12-20 21:32
+  state: done
+  evidence: HostVersion/HOST_VERSION 单一权威契约+read_version_marker source_digest 读取即校验+runtime_current digest 口径; test_host_version_guard 4 用例红→绿, test_host_install 69 passed; 评审 F1 minor 已修(签名走权威契约), 检1/1自查49行
+  updated: 2026-12-20 22:32
 - id: interpreter-decouple
   state: open
   evidence: ''
@@ -40,5 +40,15 @@ events:
   step: ''
   from: ''
   to: 'review: 首轮派 1 面(正确性)检 2 条均引文 PASS 且已修——F1(minor) §04 version-unify 验收判据误引应用配置 validate_config, host 包版本校验入口实为 read_version_marker, 改为 read_version_marker+manifest schema 并注明仅应用配置键才走 validate_config; F2(minor) §04 uninstall-selfcontained 判据「新代码卸已装旧版」与 D7/D8 冲突, 改为旧版由旧代码自卸、新代码只卸自己; 发现×修复对照: F1/F2 引文 PASS+已修, 测试行为=静态文档无执行; 修 2/入池 0/检 2/2/轮 1, 自查 4 行闭合'
+- time: 2026-12-20 22:32
+  command: kb.step
+  step: version-unify
+  from: open
+  to: done
+- time: 2026-12-20 22:32
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'version-unify 评审收批: 正确性面检 1 条 F1(minor, HostVersion.task_signature 未走生产路径)引文 PASS 且已修——_task_definition 改调 host_protocol.HOST_VERSION.task_signature, 测试改走真实 _task_definition 路径验证绑定, 签名值逐字节不变; 独立复跑 test_host_install 69 passed 全绿(子代理报的 1 failure 为环境瞬时抖动); 发现×修复对照 F1 引文 PASS+已修, 测试行为=静态+复跑; 修1/入池0/检1/1/轮1/自查49行'
 hold: ''
-checksum: 4d8f623ece5a841a016d71325a41fbccd1a7961aee711a6626faf0fd326e2e9d
+checksum: bbd67ed2c1491dac261b7c1d1c5e1b4b8a450c11cb8ebb5061e10beb96e9fe2c

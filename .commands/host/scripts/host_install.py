@@ -72,8 +72,9 @@ RUNTIME_SUBDIR = "runtime"
 VERSION_FILENAME = "version.json"
 LOCK_FILENAME = ".install.lock"
 STAGE_PREFIX = ".stage."
-MANIFEST_SCHEMA = 1
-PAYLOAD_SCHEMA = 1
+# 版本 schema 单一权威: 由 host_protocol.HostVersion 契约派生, 不再独立硬编码(取值语义仍 =1)
+MANIFEST_SCHEMA = host_protocol.HOST_VERSION.manifest_schema
+PAYLOAD_SCHEMA = host_protocol.HOST_VERSION.payload_schema
 ELEVATED_APPLY_FLAG = "--elevated-apply"
 DATA_SUBDIRS = ("sessions", "jobs", "logs")
 TASK_XML_TMP_PREFIX = "commands-host-task-"
@@ -291,6 +292,13 @@ def read_version_marker(install_root) -> dict | None:
     if isinstance(protocol, bool) or not isinstance(protocol, int) or protocol < 1:
         raise InstallError("corrupt_install", f"版本标识 protocol_version 非法: {protocol!r}")
     data["files"] = _validate_marker_files(data.get("files"))
+    # source_digest 读取即校验: 对当前 runtime 文件清单(marker 内 files)重算 digest 并与记录值比对,
+    # 不一致/missing 一律 fail-fast 拒绝, 堵住「只写不校验」导致的 marker 篡改缺口。
+    source_digest = data.get("source_digest")
+    if not isinstance(source_digest, str) or _SHA256_RE.match(source_digest) is None:
+        raise InstallError("corrupt_install", f"版本标识 source_digest 非法: {source_digest!r}")
+    if source_digest != _manifest_digest(data["files"]):
+        raise InstallError("corrupt_install", "版本标识 source_digest 与 files 清单不一致(marker 可能被篡改)")
     task_signature = data.get("task_signature", "")
     if not isinstance(task_signature, str):
         raise InstallError("corrupt_install", "版本标识 task_signature 非法")
@@ -380,10 +388,8 @@ def _task_definition(root: Path, data_dir: Path) -> dict:
         "data_dir": str(data_dir),
         "working_dir": str(runtime),
     }
-    signature = hashlib.sha256(
-        json.dumps(spec, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
-    spec["signature"] = signature
+    # 签名算法唯一权威: host_protocol.HostVersion.task_signature(spec), 与契约同源避免两处分叉
+    spec["signature"] = host_protocol.HOST_VERSION.task_signature(spec)
     return spec
 
 
@@ -1527,10 +1533,12 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
                     result["error"] = str(exc)
                     result["runtime_state"] = "corrupt"
                 else:
+                    # marker 侧完整性统一到 digest 口径(read_version_marker 已保证 source_digest 与
+                    # files 一致); 磁盘侧仍逐文件比对, 保留对运行时文件被改写的检测。
                     current = (
                         marker["runtime_version"] == RUNTIME_VERSION
                         and marker.get("protocol_version") == PROTOCOL_VERSION
-                        and marker["files"] == source_manifest["files"]
+                        and marker.get("source_digest") == source_manifest["digest"]
                         and installed_files == source_manifest["files"]
                     )
                     result["runtime_current"] = current

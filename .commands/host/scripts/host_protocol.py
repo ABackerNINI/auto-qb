@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import getpass
+import hashlib
 import json
 import math
 import ntpath
@@ -28,6 +29,48 @@ from pathlib import PureWindowsPath
 
 PROTOCOL_VERSION = 1
 RUNTIME_VERSION = "1.0.0"  # S5: 运行时版本标识(安装/升级/状态共用单点)
+
+
+@dataclass(frozen=True)
+class HostVersion:
+    """宿主版本契约: 6 套版本标识的单一权威源。
+
+    - protocol_version / runtime_version 是权威输入(取自上面两个常量);
+    - manifest_schema / payload_schema / marker_schema 全部由 protocol_version 派生,
+      host_install 的 MANIFEST_SCHEMA/PAYLOAD_SCHEMA 与 version.json 的 schema 字段不再独立硬编码;
+    - task_signature(spec) 固化任务签名的唯一算法, 与权威源同处一地, spec 由任务定义派生;
+    - source_digest 的口径由 marker_schema 绑定(见 host_install.build_source_manifest /
+      read_version_marker)。
+    对外符号名与取值语义不变(=1、=1、"1.0.0"), 不改协议语义。
+    """
+
+    protocol_version: int
+    runtime_version: str
+
+    @property
+    def manifest_schema(self) -> int:
+        """安装/manifest 层 schema(= 协议版本)。"""
+        return self.protocol_version
+
+    @property
+    def payload_schema(self) -> int:
+        """提权载荷 schema(= 协议版本)。"""
+        return self.protocol_version
+
+    @property
+    def marker_schema(self) -> int:
+        """version.json 的 schema 字段(= manifest schema)。"""
+        return self.manifest_schema
+
+    @staticmethod
+    def task_signature(spec: dict) -> str:
+        """任务签名唯一算法: sha256(canonical_json(spec)), spec 为签名前的任务字段集。"""
+        canonical = json.dumps(spec, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+HOST_VERSION = HostVersion(PROTOCOL_VERSION, RUNTIME_VERSION)
+
 MAX_FRAME_BYTES = 1024 * 1024
 MAX_MARKER_KEY_LEN = 128
 MAX_MARKER_VALUE_LEN = 1024
