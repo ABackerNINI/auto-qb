@@ -30,9 +30,9 @@ steps:
   evidence: 'D6/D7 落地: test_git_backup.py(24 例)+test_git_backup_recovery.py(2 例)从 tests/unit 迁入 .commands/git/scripts 纯 unittest(TestCase+tempfile, 不用 pytest 夹具/tests 模块); 去 clone/fetch 与第二仓恢复流程, 恢复演练改直读裸库 refs/backup 对象(cat-file/rev-parse 还原 HEAD/分支/已跟踪/未跟踪), 备份不碰源仓工作区/index; 删旧两份文件并从 _tmp_bootstrap 头部清单删两行; 包内 34 passed(test.pkg.scoped .commands/git); docstring guard 15 passed; test_tmp_bootstrap+selection guard 29 passed; test.ascii 0 命中'
   updated: 2026-12-19 10:25
 - id: s7-fixed-dir
-  state: open
-  evidence: ''
-  updated: 2026-12-19 22:08
+  state: done
+  evidence: '固定目录接管两批落地(5afb5c90 第一批 + 本笔第二批): HASH8 固定目录, 属主标记与三结局, 属主活着/改名被拒 rc=3, --aq-tmp-dir 形态校验与对账 UsageError, 判活保守+Windows 创建时间, 60 秒安全阀, 残留回收, 嵌套 spawn 用 .nested.single/.nested.xdist; 第二批加内核级接管锁 .目录名.lock(msvcrt/flock, 进程退出自动释放, 临界区零清空, 锁外清暂存与残骸, 等锁 5s 上限, 输家三结局全 rc=3); 守阵 test_tmp_bootstrap.py 111 passed, test_covgate_boot 18 passed, test_flaky_timing_guards 17, test_platform_tolerance_guards 5, test.pkg.scoped .commands/test 140, test.ascii 0 命中; 评审: 第一批 检 38/38 修 28 入池 0 轮 2, 第二批 检 19/19 修 12 入池 0 轮 2'
+  updated: 2026-12-20 19:58
 - id: s8-guard-docs
   state: open
   evidence: ''
@@ -185,5 +185,20 @@ events:
   step: ''
   from: ''
   to: '评审收批(批 1b7c2a8032de; r1 三面 30 条合并 1 次 → 29 条过检, blocker 0 / major 1 / minor 21 / nit 7, 修 21; r2 复评三面闭合 25 / 未闭合 2(F6 残余 F30、F24 断言 F35) / 新增 9(F30–F38), 全过检, 修 7 条 fix + 2 条 nit; 合计 检 38/38, 修 28, 入池 0, 轮 2; 对照表: F1/F9 保留前缀大小写无关; F2 读不动判活; F3/F11 还回失败拒且不清暂存; F4 排障参数经 PYTEST_ADDOPTS 对账报 UsageError; F5 属主字段 repr 转义; F6/F30 lstat 身份贯穿 + 递归前重核父目录; F8/F34 容器侧 instance_sweep_script 只删带 owner 标记且 pid 死的条目; F10 改名退避重试; F12 判活查不动文案分流; F13 嵌套参数带外层后缀; F17/F38 PYTHONUTF8+PYTHONIOENCODING; F18 安全阀断言与顺序无关; F19 同号残骸; F20 只读重读; F21 标记容错; F22 耗尽 rc=3; F23 残骸上报与共用预算; F24/F32/F35 断言改为直接取 outer.parent 不重探; F25 autouse 防碰真 base; F31 claimed 每轮清零; F33 _LOCK_HELD 比较 prev; F36 _held_by_live_other(None); F37 另两处 _swapped_or_gone; 其余 nit 随手; 计划外顺手修 3 处带圈数字(HEAD 既有, scope-guard 阻塞例外); 闸门预跑绿(test.full 7996 passed / 9 skipped / 99.55%, 中途一条范围外偶发 test_utils_open_path_isolated deadline 用例首跑红、复跑单文件 5/5 绿、重跑闸门绿, 未动该文件; 详单 review 台账 .review-cache/findings/1b7c2a8032de)'
+- time: 2026-12-20 14:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 's7 第二批: 接管序列加内核级原子锁, 彻底封死并发接管的残余窗口'
+- time: 2026-12-20 19:58
+  command: kb.step
+  step: s7-fixed-dir
+  from: open
+  to: done
+- time: 2026-12-20 19:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '第二批(内核级原子锁)收批(批 5afb5c90f73b; r1 两面 14 条合并 1 次 → 13 条过检, blocker 0 / major 3 / minor 7 / nit 3, 修 10; r2 复评两面闭合 12 / 未闭合 2 / 新增 4(F14–F19), 全过检, 修 2 minor + 4 nit; 合计 检 19/19 修 12 入池 0 轮 2; 对照表: F1 POSIX 只 BlockingIOError 判被占; F2 pre_left 放锁后重清+WARN 提前; F3 pending 清空失败记入 left 并点名; F5 _INSTANCE_ROOT 恒真断言改真; F7 各 SystemExit 出口后断言锁已释放; F8 G7 预置同号残骸并断言 preclear 在 acquire 前; F9 假接缝 EIO 分支; F10 超时目录不存在分支; F11 预清空失败上报; F12 拿锁后重读活属主可区分; F15 pre_left 合并上报; F18 leftover clear 在放锁后断言; nit F4/F6/F13/F14/F16/F17/F19 顺手; 闸门预跑绿(test.full 全绿 99.55% 覆盖率; 中途两次守阵红已修: 裸 sleep 3 处改 wait_until/Event.wait, subprocess.run 缺 encoding/errors 补齐); 详单 review 台账 .review-cache/findings/5afb5c90f73b)'
 hold: ''
-checksum: 0667bbf89a96ff2aa297281b00c9d0e40bc4f959909a72d576a4610120c61a71
+checksum: 28714ff0abeab6c7083d246972d6303927461d6390815b36276856ab4b484ae4

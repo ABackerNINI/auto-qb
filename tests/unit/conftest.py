@@ -118,6 +118,7 @@ from clock import fake_clock  # noqa: F401  (pytest 夹具再导出)
 
 # 临时目录自举 + 写重型互斥锁(计划 26-11-02-0657): 必须在任何插件固化 tempfile 缓存前跑,
 # 模块级调用一次; 外部 TMPDIR 不含自举标记 → 警告后忽略并自举接管; 实例目录 / 写重型锁被占 → rc=3;
+# 接管锁等不到(另一个会话正接管中)或锁文件打不开 → 同样 rc=3;
 # 排障参数 --aq-tmp-dir 形态不对时 rc=4(选项由 tests/conftest.py 注册, 这里从 argv 读)。
 import _tmp_bootstrap
 

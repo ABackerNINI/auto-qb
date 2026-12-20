@@ -10,17 +10,26 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
    写死 R:/ 自 2026-09-23 引入起在本机静默回落从未生效 40 天 —— 教训就是不许静默),
    但不再要求调用者记得 env -u TMPDIR(12 次复发的根因); 要换根改 TMP_ROOT_CANDIDATES 单一配置点;
 3. 幂等: 已自举(值含标记, 如 xdist worker / 嵌套 pytest 继承 env)则复用, 不重探测;
-4. 固定实例目录 + 自举时同步清空(计划 26-12-19-0719 D19-D24, R10 改线): 每个 clone 一个固定目录
-   `<base>/<hash8>/`(只留 1 份), 目录里放属主标记 `owner`(pid / create_time / repo / started, 与写重型锁的
-   owner 文件同形)。自举三种结局: 目录不存在 -> 建目录写标记(先在 `<目录名>.new-<pid>` 下建好、再整目录改名
-   就位, 所以它一出现就带着完整标记); 属主活着 -> 直接拒绝(rc=3, 打印属主, 提示排障参数); 属主已死(标记
-   缺失或内容读不懂也算; 标记文件本身读不动不算, 按活着处理)-> 先把目录改名到 `<目录名>.old-<pid>`(改名即
-   原子抢占, 被瞬时占用挡住时小退避重试, 合计约 2 秒), 再新建目录写标记, 然后进程内同步清空改名走的那份;
-   改名仍被拒(占用/权限)同样拒绝, 不降级成原地清空。
+4. 固定实例目录 + 自举时同步清空(计划 26-12-19-0719 D19-D24, R10 改线; 接管序列加内核级原子锁见下):
+   每个 clone 一个固定目录 `<base>/<hash8>/`(只留 1 份), 接管序列由 `<base>/.<目录名>.lock` 串行化, 目录里放属主标记 `owner`(pid / create_time / repo /
+   started, 与写重型锁的 owner 文件同形)。自举三种结局: 目录不存在 -> 建目录写标记(先在 `<目录名>.new-<pid>`
+   下建好、再整目录改名就位, 所以它一出现就带着完整标记); 属主活着 -> 直接拒绝(rc=3, 打印属主, 提示排障参数);
+   属主已死(标记缺失或内容读不懂也算; 标记文件本身读不动不算, 按活着处理)-> 先把目录改名到 `<目录名>.old-<pid>`
+   (被瞬时占用挡住时小退避重试, 合计约 2 秒), 再新建目录写标记, 然后进程内同步清空改名走的那份; 改名仍被拒
+   (占用/权限)同样拒绝, 不降级成原地清空。
+   - 接管锁(内核级原子锁, 彻底封死并发接管的残余窗口): 「读标记 -> 判定 -> 死目录改名到暂存 -> (复核) -> 就位」
+     整段临界区由 `<base>/.<目录名>.lock` 串行化(前导点让排障参数形态校验直接拒绝它, 0 字节, 永不删除, 每目录名
+     每 clone 一个)。Windows 用 `msvcrt.locking(LK_NBLCK)` 字节区间锁, POSIX 用 `fcntl.flock(LOCK_EX|LOCK_NB)`;
+     锁随持有进程退出(含崩溃)由内核自动释放, 不留死锁。等锁总上限 LOCK_WAIT_LIMIT(5 秒, 轮询 LOCK_POLL_INTERVAL
+     0.02 秒); 输家三种结局一律 rc=3 且绝不无锁推进: 等到锁后读到活属主 -> 「被占」打印属主; 等到上限仍拿不到
+     锁 -> 「接管进行中」带锁文件路径与目录状态; 锁文件打不开 -> 「锁文件打不开」带路径。锁内不做清空(临界区要短,
+     就位改名瞬时失败只小退避重试); 同号残骸的预清空在拿锁之前, 自己改名抢到的暂存与 pid 已死的残骸都在放锁
+     之后同步清空;
    - 会话用的目录永远是新建的空目录: 上一轮残留(含覆盖率数据)随旧目录被改名带走, 不存在混入;
-   - 改名成功还要核一遍暂存里的属主标记: 从读到「已死」到改名之间, 目录可能已被并发接管者搬走、名字又被
-     它的新目录占用, 那这一下搬走的就是活人的目录 —— 认出来立刻原样还回去, 再回头重读; 还回去也失败就按
-     被占拒绝(rc=3), 不清暂存、不再重试(那份活目录留给以后的清扫按属主判活处理);
+   - 改名成功还要核一遍暂存里的属主标记(纵深防御, 有锁之后正常走不到, 留给有人绕过互斥时兜底): 从读到「已死」
+     到改名之间, 目录可能已被别人搬走、名字又被它的新目录占用, 那这一下搬走的就是活人的目录 —— 认出来立刻
+     原样还回去, 再回头重读; 还回去也失败就按被占拒绝(rc=3), 不清暂存、不再重试(那份活目录留给以后的清扫按
+     属主判活处理);
    - 同步清空只有 60 秒安全阀(CLEAR_TIME_LIMIT): 超了带着残留继续跑, 下一轮再清, 不设更小预算。接管成功后
      顺手清掉自己名下、pid 已死的 `.old-<pid>` 暂存与 `.new-<pid>` 残骸(改名途中 / 就位途中被杀留下的),
      只认精确形态, 不做前缀匹配; pid 还活着的一概不碰, 里面留着一个别的活进程的目录(标记读不动也算)也不碰;
@@ -100,13 +109,16 @@ RC_TEST_LOCKED = 3  # 写重型锁 / 实例目录被占(含改名暂存被拒): 
 RC_BAD_TMP_DIR = 4  # 排障参数 --aq-tmp-dir 形态不对: 与 pytest 命令行用法错误同码, 区别于 rc=3 被占
 AQ_TMP_DIR_OPTION = "--aq-tmp-dir"  # 排障参数名(D22): tests/conftest.py 注册, 自举从 argv 读
 CLEAR_TIME_LIMIT = 60.0  # 同步清空的安全阀(秒): 超了带着残留继续跑, 下一轮再清; 不设更小预算
-TAKEOVER_ATTEMPTS = 8  # 接管循环上限: 每轮至多输给一个并发接管者, 到顶即致命退出
-TAKEOVER_RETRY_DELAY = 0.05  # 秒: 接管循环两次尝试之间的退避
+LOCK_WAIT_LIMIT = 5.0  # 接管锁等锁总上限(秒): 打开锁文件与抢锁的重试共用这一个时限
+LOCK_POLL_INTERVAL = 0.02  # 等锁轮询间隔(秒)
+PUBLISH_ATTEMPTS = 5  # 就位失败放锁退避后重新拿锁重试的次数(锁外清暂名; 锁内不做长等待)
+PUBLISH_RETRY_DELAY = 0.05  # 秒: 每次重试前等这么久
 CLAIM_RETRIES = 5  # 改名抢占被拒(瞬时占用)时的小退避重试次数
 CLAIM_RETRY_DELAY = 0.4  # 秒: 每次重试前等这么久(合计约 2 秒: 杀软 / 索引器 / 上一轮 worker 收尾的瞬时占用)
 CREATE_TIME_TOLERANCE = 1.0  # 秒: 属主标记的创建时间与现役进程相差超过它 = pid 被复用
 _OWNER_FIELD_LIMIT = 100  # 属主标记单字段打印上限(字符): 标记来自磁盘, 不许把任意长内容搬上终端
-_STAGING_SEP = ".old-"  # 暂存名 <目录名>.old-<pid>: 属主已死的旧目录改名到这里(改名即原子抢占, 谁改名谁清)
+_LOCK_SUFFIX = ".lock"  # 接管锁文件名 `.<目录名>.lock`: 前导点让排障参数校验拒绝它, .lock 尾让残骸正则对不上
+_STAGING_SEP = ".old-"  # 暂存名 <目录名>.old-<pid>: 属主已死的旧目录改名到这里(谁改名谁清, 放锁之后清)
 _PENDING_SEP = ".new-"  # 就位暂名 <目录名>.new-<pid>: 建好目录与属主标记后整目录改名成 <目录名>
 
 _LOCK_HELD: Path | None = None
@@ -511,11 +523,37 @@ def _reject_restore_failed(d: Path, staging: Path, info: dict | None) -> NoRetur
     raise SystemExit(RC_TEST_LOCKED) from None
 
 
-def _reject_takeover_exhausted(d: Path, last: OSError | None) -> NoReturn:
+def _reject_takeover_exhausted(d: Path, last: OSError | None, stuck: list[str] | None = None) -> NoReturn:
+    stuck_note = f"\n没清掉的残骸: {', '.join(stuck)}" if stuck else ""
     print(
-        f"[FATAL] 实例目录接管连续失败 {TAKEOVER_ATTEMPTS} 次: {d}" + (f"(最后一次: {last})" if last else "") +
+        f"[FATAL] 实例目录就位连续失败 {PUBLISH_ATTEMPTS} 次: {d}" + (f"(最后一次: {last})" if last else "") + stuck_note +
         f"\nNEXT: 多半是瞬时占用(杀软 / 索引器)或权限问题, 稍后重试; 反复出现就用排障参数 "
         f"{AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
+        file=sys.stderr,
+    )
+    raise SystemExit(RC_TEST_LOCKED) from None
+
+
+def _reject_lock_busy(path: Path, base: Path, name: str, last: OSError | None = None) -> NoReturn:
+    d = base / name
+    if os.path.lexists(d):
+        state = f"目录在, 属主 {_describe_owner(_read_mark(d))}"
+    else:
+        state = "目录不存在"
+    print(
+        f"[FATAL] 测试实例目录接管进行中: 另一个会话正持着接管锁(等锁 {LOCK_WAIT_LIMIT:g} 秒仍未拿到), 不无锁推进: {d}\n"
+        f"锁文件 {path}\n当时看得到的目录状态: {state}\n"
+        f"最后一次: {last or '非阻塞抢锁返回被占(锁被另一个会话持有)'}\n"
+        f"NEXT: 稍后重试; 要并行跑, 用排障参数 {AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
+        file=sys.stderr,
+    )
+    raise SystemExit(RC_TEST_LOCKED) from None
+
+
+def _reject_lock_unopenable(path: Path, err: OSError | None) -> NoReturn:
+    print(
+        f"[FATAL] 测试实例目录接管锁文件打不开: {path}" + (f"({err})" if err else "") + "\n"
+        f"NEXT: 锁文件路径被占住(比如同名目录)或权限不足, 由人处置: 确认路径上没有目录或不可读的占位后重试。",
         file=sys.stderr,
     )
     raise SystemExit(RC_TEST_LOCKED) from None
@@ -700,6 +738,12 @@ def _pending_name(name: str, pid: int) -> str:
     return f"{name}{_PENDING_SEP}{pid}"
 
 
+def _takeover_lock_name(name: str) -> str:
+    """接管锁文件名 `.<目录名>.lock`: 前导点让排障参数形态校验直接拒绝它(值必须以 hash8 开头), .lock 尾让残骸
+    回收正则(要求 .old-<数字> / .new-<数字> 尾)对不上; 永不参与回收, 永不删除, 每目录名每 clone 一个, 0 字节。"""
+    return f".{name}{_LOCK_SUFFIX}"
+
+
 def _sweep_leftovers(base: Path, name: str, deadline: float) -> list[str]:
     """清自己名下、pid 已死的残骸(D20), 返回没清净的残骸名。只认精确形态(ASCII 纯数字尾), 不做前缀匹配。
 
@@ -731,38 +775,27 @@ def _publish_dir(base: Path, name: str, deadline: float) -> Path:
     """让实例目录就位: 先在就位暂名 `<目录名>.new-<pid>` 下建好目录与属主标记, 再整目录改名成 `<目录名>`。
 
     为什么要多这一步改名: 实例目录一出现就带着完整的属主标记。若先 mkdir 再补写标记, 「目录在、标记还没写」的
-    窗口里并发接管者会把标记缺失当成属主已死, 把活人的新目录改名带走。改名是一次原子调用, 目标已被别人占住就
-    失败, 输的一方回头重读对方的活标记。失败时清掉自己的暂名再上抛 OSError。
-    就位暂名按本进程 pid 归属: 名下只会有已死前主(同号 pid 的上一个主人)没就位的遗留, 直接清, 不看里面的标记
-    (POSIX 不核创建时间, 看了就会把同号的死 pid 判成活的自己)。
+    窗口里并发接管者会把标记缺失当成属主已死, 把活人的新目录改名带走。失败时不清任何东西(锁内不清空): 留下的
+    就位暂名由调用方在放锁之后清掉。就位暂名按本进程 pid 归属: 同号前主的遗留由调用方在拿锁之前 / 重试间隙清掉
+    (POSIX 不核创建时间, 看了标记会把同号的死 pid 判成活的自己)。
     """
     pending = base / _pending_name(name, os.getpid())
-    if os.path.lexists(pending):
-        _clear_tree(pending, deadline)  # 同号 pid 上一次没就位的残骸(本进程重试留下的, 或 pid 复用前主人的)
     pending.mkdir()
     (pending / OWNER_MARK).write_text(_owner_mark_text(_proc_create_time(os.getpid())), encoding="utf-8")
-    try:
-        os.rename(pending, base / name)
-    except OSError:
-        _clear_tree(pending, deadline)
-        raise
+    os.rename(pending, base / name)
     return base / name
 
 
 def _claim_dead_dir(d: Path, staging: Path, deadline: float, info: dict | None) -> bool:
-    """属主已死: 把目录改名到暂存名(改名即原子抢占)。返回暂存名下是否留着一个该由本进程清的死目录。
+    """属主已死: 把目录改名到暂存名。返回暂存名下是否留着一个该由本进程清的死目录。
 
-    - 同号暂存先腾地方, 但只在它里面没有别的活进程的目录时才清(标记读不动也不清, 按被占拒绝);
+    在接管锁内调用(同号暂存的预清空已在拿锁之前做完, 这里不清任何东西: 临界区要短)。
     - 改名被瞬时占用挡住(杀软 / 索引器 / 上一轮 worker 收尾)先小退避重试, 仍不行才按被占拒绝(连上一轮属主一起
       打印), 不降级成原地清空;
-    - 改名成功还要核一遍: 从读到「属主已死」到改名之间, 目录可能已被并发接管者搬走、名字又被它的新目录占用 ——
-      那这一下搬走的就是活人的目录, 认出来立刻原样还回去; 还回去也失败就按被占拒绝, 不清暂存、不再重试。
+    - 改名成功还要核一遍(纵深防御, 有锁之后正常走不到): 从读到「属主已死」到改名之间, 目录可能已被别人搬走、
+      名字又被它的新目录占用 —— 那这一下搬走的就是活人的目录, 认出来立刻原样还回去; 还回去也失败就按被占拒绝,
+      不清暂存、不再重试。
     """
-    if os.path.lexists(staging):
-        held = _read_mark(staging)
-        if _held_by_live_other(held):
-            _reject_staging_in_use(staging, held)
-        _clear_tree(staging, deadline)  # 同号 pid 上次没清完的暂存: 先腾地方
     last: OSError | None = None
     for attempt in range(CLAIM_RETRIES + 1):
         try:
@@ -787,57 +820,217 @@ def _claim_dead_dir(d: Path, staging: Path, deadline: float, info: dict | None) 
     return False
 
 
-def _take_over_dir(base: Path, name: str) -> Path:
-    """固定实例目录的接管(D19-D21): 返回就位的实例目录。属主活着 / 改名被拒 / 连续失败 -> SystemExit(RC_TEST_LOCKED)。
+def _lock_backend() -> str:
+    """接管锁原语: Windows 用 msvcrt 字节区间锁, 其余用 fcntl.flock(单一接缝, 测试可强制走 POSIX 分支)。"""
+    return "msvcrt" if os.name == "nt" else "flock"
 
-    每一轮先看目录在不在: 不在 -> 就位; 在 -> 属主活着即拒绝, 已死则改名暂存后轮到就位。就位输给并发接管者
-    (目标已被占)或被瞬时占用挡住, 就短退避后回头重读, 读到的是对方的活标记则拒绝: 同时自举的会话只有一个拿到
-    目录。循环有上限(TAKEOVER_ATTEMPTS), 到顶按被占拒绝, 不许无限让位。
+
+def _open_lock_file(path: Path, deadline: float) -> tuple[int | None, OSError | None]:
+    """打开(不存在就建)锁文件, 返回 (fd, None); 到 deadline 仍打不开返回 (None, 最后一次的 OSError)。
+
+    O_RDWR|O_CREAT 不截断: 锁文件永远 0 字节; Windows 加 O_BINARY 与字节区间锁一致。
+    """
+    flags = os.O_RDWR | os.O_CREAT | (getattr(os, "O_BINARY", 0) if os.name == "nt" else 0)
+    last: OSError | None = None
+    while True:
+        try:
+            return os.open(path, flags, 0o644), None
+        except OSError as exc:
+            last = exc
+            if _now() >= deadline:
+                return None, last
+            _sleep(LOCK_POLL_INTERVAL)
+
+
+def _try_lock_fd(fd: int, backend: str) -> bool:
+    """非阻塞抢锁: 抢到返回 True, 被占返回 False(其他 OSError 上抛, 由调用方收成「锁文件打不开」)。
+
+    被占只认平台原语在争用时真正会报的那一种: Windows msvcrt 的 EACCES(13, 个别环境 11); POSIX 的
+    BlockingIOError(EWOULDBLOCK/EAGAIN)。真权限错误(EPERM/EACCES 等)不许误判成被占 —— 那会白等满
+    LOCK_WAIT_LIMIT 后报「接管进行中」, 把「锁文件打不开」的真实原因埋掉。
+    """
+    if backend == "msvcrt":
+        import msvcrt
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            if exc.errno in (13, 11):  # EACCES(Windows 上锁被占就是 errno 13)
+                return False
+            raise
+        return True
+    import fcntl
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:  # EWOULDBLOCK/EAGAIN: 锁被占
+        return False
+    return True
+
+
+def _unlock_fd(fd: int, backend: str) -> None:
+    if backend == "msvcrt":
+        import msvcrt
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        except OSError:
+            pass
+        return
+    import fcntl
+    try:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    except OSError:
+        pass
+
+
+def _acquire_takeover_lock(base: Path, name: str) -> tuple[int, str, Path]:
+    """抢 `<base>/.<目录名>.lock`(内核级原子锁): 拿到返回 (fd, backend, 锁文件路径); 等到上限仍拿不到按被占拒绝。
+
+    锁靠持有进程打开的 fd 维持, 进程退出(含崩溃)由内核自动释放, 不留死锁、没有过期回收。输家等到上限仍拿不到
+    就 rc=3「接管进行中」, 绝不无锁推进。打开锁文件的重试与抢锁的重试共用 LOCK_WAIT_LIMIT 一个时限。
+    """
+    path = base / _takeover_lock_name(name)
+    backend = _lock_backend()
+    deadline = _now() + LOCK_WAIT_LIMIT
+    fd, open_err = _open_lock_file(path, deadline)
+    if fd is None:
+        _reject_lock_unopenable(path, open_err)
+    while True:
+        try:
+            got = _try_lock_fd(fd, backend)
+        except OSError as exc:
+            _close_fd(fd)
+            _reject_lock_unopenable(path, exc)
+        if got:
+            return fd, backend, path
+        if _now() >= deadline:
+            _close_fd(fd)
+            _reject_lock_busy(path, base, name)
+        _sleep(LOCK_POLL_INTERVAL)
+
+
+def _close_fd(fd: int) -> None:
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+
+
+def _release_takeover_lock(fd: int, backend: str) -> None:
+    """放锁: 显式解锁再关 fd(进程崩溃时内核也会自动释放)。锁文件永不删除。"""
+    _unlock_fd(fd, backend)
+    _close_fd(fd)
+
+
+def _take_over_dir(base: Path, name: str) -> Path:
+    """固定实例目录的接管(D19-D21 + 内核级原子锁): 返回就位的实例目录。被占 / 接管进行中 / 改名被拒 / 锁打不开 ->
+    SystemExit(RC_TEST_LOCKED)。
+
+    临界区(锁内, 不做清空): 读标记 -> 判定 -> 属主已死则改名到暂存 -> (复核) -> 就位。就位改名瞬时失败就放锁、
+    在锁外清掉自己的就位暂名、短退避后重新拿锁再来(PUBLISH_ATTEMPTS 次), 仍失败 rc=3。放锁之后才同步清空自己
+    改名抢到的暂存与回收 pid 已死的残骸。锁保证并发接管者串行: 赢家就位后放锁, 输家拿到锁重读到的是赢家的活
+    标记 -> rc=3; 等不到锁 -> rc=3「接管进行中」。claimed 每轮进 _claim_dead_dir 前清零: 被拒时 finally 不许
+    沿用上一轮的 claimed 清错东西。
     """
     d = base / name
     deadline = _now() + CLEAR_TIME_LIMIT
     staging = base / _staging_name(name, os.getpid())
-    claimed = False  # 暂存名下留着本进程改名抢到的死目录(谁改名谁清, 最后被拒也清)
+    pending = base / _pending_name(name, os.getpid())
+    claimed = False  # 暂存名下留着本进程改名抢到的死目录(谁改名谁清, 放锁之后清)
+    stale_may_clear = False  # 暂存名是否归本进程清理(同号残骸预清空之后为真; 活属主/复核拒绝后为假, 不许清)
+    pre_left: list[str] = []  # 同号残骸预清空没清掉的(名字): 留待放锁后的统一出口再清 / 上报
     left: list[str] = []
     last: OSError | None = None
     root: Path | None = None
-    try:
-        for attempt in range(TAKEOVER_ATTEMPTS):
-            if os.path.lexists(d):
-                info = _read_mark(d)
-                if _owner_alive(info):
-                    _reject_occupied(d, info)
-                claimed = False  # 上一轮抢到的暂存已在 _claim_dead_dir 开头腾掉或清完; 这一轮拒绝时 finally 不许清错东西
-                claimed = _claim_dead_dir(d, staging, deadline, info)
+    exhausted = False
+
+    def finish_stale() -> None:
+        """放锁后的统一出口: 暂存名下刚抢到的死目录再清一次; 同号残骸(staging / pending)与预清空没清掉的残骸
+        (pre_left)再清一次, 清不掉的记入 left; 先上报再走任何 SystemExit 出口。staging 只在「暂存名归本进程
+        清理」(预清空过了 / 刚抢到的死目录)时才碰: 活属主或复核拒绝之后, 那份活目录留在 staging 里是留给以后
+        清扫按真实属主处理的, 不许在这里清掉。
+        """
+        nonlocal claimed
+        was_claimed = claimed
+        claimed = False
+        if was_claimed:
             try:
+                if not _clear_tree(staging, deadline) and staging.name not in left:
+                    left.append(staging.name)
+            except Exception:  # noqa: BLE001 -- 清残留纯属尽力而为, 任何异常都不许中断自举(残骸留给下一轮)
+                if staging.name not in left:
+                    left.append(staging.name)
+        targets: list[Path] = [staging] if (was_claimed or stale_may_clear) else []
+        targets.append(pending)
+        for name in pre_left:
+            stale = base / name
+            if stale not in targets:
+                targets.append(stale)
+        for stale in targets:
+            try:
+                if os.path.lexists(stale) and not _clear_tree(stale, deadline) and stale.name not in left:
+                    left.append(stale.name)
+            except Exception:  # noqa: BLE001 -- 同上
+                if stale.name not in left:
+                    left.append(stale.name)
+
+    def warn_left() -> None:
+        if left:
+            why = "安全阀到点" if _now() > deadline else "有条目删不掉"
+            print(
+                f"[WARN] 上一轮实例目录没清净({why}), 带着残留继续, 下一轮自举再清: {', '.join(left)}",
+                file=sys.stderr,
+            )
+
+    try:
+        for attempt in range(PUBLISH_ATTEMPTS):
+            claimed = False  # 上一轮抢到的暂存已在下面腾掉 / 清完; 这一轮任何拒绝都不许清错东西
+            stale_may_clear = False
+            pre_left = []
+            # 同号残骸的预清空在拿锁之前(锁外): 名字只属于本进程 pid(自己的 .old-<me> / .new-<me>), 清它不依赖锁。
+            if os.path.lexists(staging):
+                held = _read_mark(staging)
+                if _held_by_live_other(held):
+                    _reject_staging_in_use(staging, held)
+                stale_may_clear = True
+                if not _clear_tree(staging, deadline):
+                    pre_left.append(staging.name)  # 没清掉: 放锁后的统一出口再清一次并记入 left 上报
+            if os.path.lexists(pending) and not _clear_tree(pending, deadline):
+                pre_left.append(pending.name)
+            fd, backend, _lock_path = _acquire_takeover_lock(base, name)
+            try:
+                if os.path.lexists(d):
+                    info = _read_mark(d)
+                    if _owner_alive(info):
+                        _reject_occupied(d, info)
+                    stale_may_clear = False  # 进了 _claim_dead_dir 之后暂存名由 claimed 说了算(可能是刚搬来的活目录)
+                    claimed = _claim_dead_dir(d, staging, deadline, info)
                 root = _publish_dir(base, name, deadline)
             except OSError as exc:
                 last = exc
-                if attempt + 1 < TAKEOVER_ATTEMPTS:
-                    _sleep(TAKEOVER_RETRY_DELAY)  # 被并发接管者抢先就位 / 暂名被瞬时占用: 退避后再来
-                continue
-            break
+                root = None
+            finally:
+                _release_takeover_lock(fd, backend)
+            if root is not None:
+                break
+            if os.path.lexists(pending):
+                _clear_tree(pending, deadline)  # 锁外清掉自己这一轮没就位的暂名(下一次重试前必须腾干净)
+            if attempt + 1 < PUBLISH_ATTEMPTS:
+                _sleep(PUBLISH_RETRY_DELAY)
         else:
-            _reject_takeover_exhausted(d, last)
-    finally:
-        if claimed:
-            try:
-                if not _clear_tree(staging, deadline):
-                    left.append(staging.name)
-            except Exception:  # noqa: BLE001 -- 清残留纯属尽力而为, 任何异常都不许中断自举(残骸留给下一轮)
-                pass
+            exhausted = True
+    except SystemExit:
+        finish_stale()
+        warn_left()
+        raise
+    finish_stale()
     try:
         left += _sweep_leftovers(base, name, deadline)
     except Exception:  # noqa: BLE001 -- 同上
         pass
-    if left:
-        why = "安全阀到点" if _now() > deadline else "有条目删不掉"
-        print(
-            f"[WARN] 上一轮实例目录没清净({why}), 带着残留继续, 下一轮自举再清: {', '.join(left)}",
-            file=sys.stderr,
-        )
-    if root is None:  # 走不到: 循环耗尽时上面已经退出; 只为把返回类型收成 Path
-        _reject_takeover_exhausted(d, last)
+    warn_left()
+    if exhausted or root is None:
+        _reject_takeover_exhausted(d, last, left)
     return root
 
 

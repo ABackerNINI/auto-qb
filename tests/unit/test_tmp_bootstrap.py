@@ -5,7 +5,7 @@ r"""_tmp_bootstrap 自举的回归阵(计划 26-11-02-0657; 固定实例目录�
 2. 探测/外部值自愈/幂等的核心行为漂移(本进程内可验幂等口、标记判定与外部 TMPDIR 吞并;
    锁的端到端已在本计划实施记录里实测, 这里留进程级用例);
 3. 固定实例目录接管漂移(计划 26-12-19-0719 R10): 每 clone 一个固定目录只留 1 份, 三种结局(新建 /
-   属主活着拒绝 / 属主已死改名暂存后新建并同步清空), 改名即原子抢占、被瞬时占用挡住先小退避重试、仍被拒不降级成
+   属主活着拒绝 / 属主已死改名暂存后新建并同步清空), 改名即原子抢占(接管锁串行化)、被瞬时占用挡住先小退避重试、仍被拒不降级成
    原地清空, 60 秒安全阀, 判活保守(标记读不动 / 查不动都按活), 排障参数只认一种形态, 旧名与别人的目录不碰;
 4. 删除健壮性: 只读文件与只读目录清得掉(旧 shutil.rmtree(ignore_errors=True) 静默失败的根因),
    单个条目删不掉不拦其余, 链接条目不清只读、不顺着删到树外, 列目录途中被调包成链接也不下钻。
@@ -23,7 +23,7 @@ sidefx 台账剔除自身 spawn。
 - test_lock_zombie_dual_condition: 僵尸判定 —— pid 死 / pid 活但 CreateTime 不符
 - test_retarget_cov_data_file: coverage 改 _filename 保后缀, combining 改 data_file, 未自举时 no-op
 - test_take_over_creates_fixed_dir_with_owner_mark_when_absent: 目录不存在 -> 就位 `<base>/<hash8>/` 并写属主标记(与锁 owner 同形), 新目录只有标记, TMPDIR / gettempdir / COVERAGE_FILE 跟过去
-- test_take_over_rejects_when_owner_alive_and_prints_owner: 属主活着 -> rc=3 + 打印属主(pid / 启动 / repo 三项值都对得上, 经 repr 转义)与排障参数提示; 原目录不动、不新建、不改 TMPDIR
+- test_take_over_rejects_when_owner_alive_and_prints_owner: 属主活着 -> rc=3 + 打印属主(pid / 启动 / repo 三项值都对得上, 经 repr 转义)与排障参数提示; 原目录不动、不新建、不改 TMPDIR; 拒绝后锁已释放可立刻再抢
 - test_take_over_dead_owner_renames_creates_and_clears_readonly_tree: 属主已死 -> 改名暂存、新建空目录写标记、同步清空暂存(含 cov 与 cov.<host>.<pid>.<后缀> 兄弟文件 / 只读文件 / 只读目录), base 下不留 .old-*
 - test_take_over_treats_missing_or_unreadable_mark_as_dead: 标记缺失 / 空 / 非 k=v / pid 非整数 / 非正数 / 非 UTF-8 字节, 都按属主已死接管
 - test_live_mark_with_stray_line_still_means_alive: 活属主标记旁夹一行没有等号的杂文: 杂文行被滤掉, 属主照样判活, rc=3 目录不动
@@ -36,10 +36,26 @@ sidefx 台账剔除自身 spawn。
 - test_restore_failure_rejects_without_clearing_staging: 活目录原样还回又失败 -> rc=3 说明现场, 不清暂存、不再重试; 残骸清扫不删里面住着活属主的暂存
 - test_claimed_flag_reset_each_round_so_finally_never_clears_live_staging: 上一轮抢到暂存但就位失败, 下一轮暂存是活目录且拒绝: finally 不许沿用上一轮的 claimed 清掉活目录
 - test_staging_holding_live_other_dir_is_not_used_as_room: 同号暂存名下是别的活进程的目录 -> 不拿它腾地方、不清它, rc=3
-- test_atomic_takeover_two_racers_only_one_wins: 真起两个子进程并发接管(已读到属主已死 / 同时看到目录不存在 两种起点; 子进程显式 PYTHONUTF8=1), 一胜一拒, 目录属主是胜者, 输的一方读到胜者活标记, 不留暂存与暂名
+- test_atomic_takeover_lock_four_racers_exactly_one_wins: 内核级接管锁: 真起四个子进程并发接管(属主已死 / 目录不存在 两种起点; 子进程显式 PYTHONUTF8=1), 临界区内同时只有一人, 一胜三拒, 目录属主仍是赢家(活目录没被搬走), 输家读到赢家活标记, 不留暂存与暂名, 锁文件还在且 0 字节
 - test_clear_stops_at_valve_and_bootstrap_continues: 安全阀到点立即停手, 恰删一个文件(与目录项顺序无关), 残留留在暂存并打一行 [WARN]; 回收不另起预算, 死 pid 残骸原样还在且被点名, 自举照常继续
 - test_undeletable_leftover_is_reported: 残骸里有删不掉的条目(不走安全阀)-> 自举照常返回, [WARN] 写「有条目删不掉」并点名该残骸
-- test_take_over_exhausts_attempts_and_rejects_with_rc3: 就位连续失败到 TAKEOVER_ATTEMPTS 次 -> rc=3(与被占同一出口), 打印连续失败次数与最后一次的错, 自己抢到的暂存照常清空, 循环不许无限让位
+- test_take_over_exhausts_attempts_and_rejects_with_rc3: 就位连续失败到 PUBLISH_ATTEMPTS 次 -> rc=3(与被占同一出口), 打印连续失败次数与最后一次的错, 自己抢到的暂存与没就位的暂名照常清空, 就位失败放锁退避后重新拿锁重试
+- test_takeover_lock_exclusive_and_released_on_process_exit: G1 真子进程持锁: 持有期间父进程非阻塞抢锁失败(Windows 上删锁文件也被内核拒绝); 子进程不解锁 os._exit / 显式释放后锁立刻可再抢, 锁文件 0 字节
+- test_takeover_recovers_after_holder_crash_at_every_stage: G3 持有者在 K1(改名暂存后)/ K2(建了就位暂名)/ K3(暂名带标记)/ K4(就位后放锁前)/ K5(放锁后清暂存途中)os._exit 崩溃: 锁已被内核释放, 下一个会话照常就位并回收死 pid 残骸
+- test_lock_wait_timeout_rejects_with_rc3: G4 等锁到上限仍拿不到 -> rc=3「接管进行中」带锁文件路径与目录状态(目录在 / 目录不存在两种分支), 按轮询间隔等到上限, 原目录一个字节不动, 拒绝后 _INSTANCE_ROOT 为空
+- test_lock_wait_then_reread_live_owner_rejects: G4/F12 被占两次后拿到锁, 锁内重读到活属主(拿锁前是死属主)-> rc=3「被占」打印活属主 pid(不是拿锁前的死属主), 活目录没被搬走
+- test_lock_file_unopenable_rejects_with_path: G4 锁文件打不开(路径被同名目录占住)-> rc=3「锁文件打不开」带路径, 不无锁推进
+- test_lock_posix_flock_branch_nonblocking_and_release: G5 POSIX 分支(假 fcntl 接缝): 抢锁一律 flock(LOCK_EX|LOCK_NB), BlockingIOError 算被占, 放锁调 LOCK_UN, 被拒时也关 fd
+- test_lock_posix_flock_oserror_other_than_busy_is_unopenable: F1/F9 POSIX 分支非被占 OSError(如 EIO)上抛 -> rc=3「锁文件打不开」带锁路径, fd 已关, 没建实例目录
+- test_lock_posix_flock_permission_error_is_unopenable_not_busy: F1 POSIX 上 flock 抛 PermissionError 不许当锁被占: 立刻「锁文件打不开」, 不轮询等满上限
+- test_lock_msvcrt_branch_fake_seam_calls_and_errno13_is_busy: F13/F17 Windows msvcrt 假接缝: 每次锁定前 lseek(0, SEEK_SET), LK_NBLCK(1) 两次(第一次 errno 13 判被占), LK_UNLCK(1) 一次
+- test_lock_msvcrt_branch_eio_is_unopenable: F17 msvcrt 分支 locking 抛 EIO -> 上抛成「锁文件打不开」, fd 已关, 没建实例目录
+- test_preclear_failure_is_retried_after_lock_and_reported: F2/F11 同号暂存预清空失败 -> 放锁后统一出口再清一次, 仍清不掉则 [WARN] 点名, 自举照常继续
+- test_preclear_failure_warned_before_systemexit_rejection: F2/F19 同号残骸预清空失败 + 同轮被拒 -> 拒绝行先出, 随后 [WARN] 点名残留
+- test_preclear_failure_reported_when_claim_rename_fails: F15 同号残骸预清空失败 + 改名暂存失败拒绝 -> [WARN] 仍上报预清空残留, 锁已释放
+- test_pending_clear_failure_reported_in_exhausted_message: F3/F11/F16 同号暂名清不掉 -> 重试耗尽, 拒绝文案点名 pending 路径(「没清掉的残骸」), [WARN] 先打出该残骸
+- test_takeover_lock_name_never_collides_and_survives: G6 锁文件名 .<目录名>.lock 不与合法 --aq-tmp-dir 取值 / 残骸正则 / 固定目录名 / 旧名相撞; 一整轮接管加清扫后它还在、0 字节、每目录名只 1 个
+- test_critical_section_does_no_clearing: G7/F8/F18 临界区(拿锁到放锁之间)零清空: 同号残骸(.old-<me> / .new-<me>)预清空都在拿锁之前, 自己抢到的暂存与死 pid 残骸都在放锁之后清(下标 > first_release)
 - test_pid_alive_posix_only_missing_pid_is_dead: POSIX 探针 ESRCH 才判死, EPERM / 其它 OSError / 溢出都算查不动; 收口到 _pid_alive 只有 gone 判死
 - test_pid_alive_access_denied_means_alive_windows_branch: Windows 分支 OpenProcess 失败只把 87 判死, 拒绝访问(5)判活; 退出码 259 活 / 其它死 / 查不动判活
 - test_pid_alive_illegal_pids_are_dead: 非正数与超范围 pid 直接判死, 不去问操作系统; 上界 0xFFFFFFFF 是合法 pid, 照常问
@@ -78,6 +94,7 @@ sidefx 台账剔除自身 spawn。
 from __future__ import annotations
 
 import ast
+import errno
 import importlib.util
 import os
 import re
@@ -86,12 +103,14 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 import pytest
 
 import _covgate
 import _tmp_bootstrap as tb
+from clock import wait_until
 
 REPO = Path(__file__).resolve().parent.parent.parent
 UNIT_DIR = Path(__file__).resolve().parent  # 并发接管用例的子进程从这里导入 _tmp_bootstrap
@@ -279,6 +298,18 @@ def _no_sleep(monkeypatch) -> list[float]:
     return sleeps
 
 
+def _base_names(base: Path, name: str = HASH8) -> list[str]:
+    """base 下除接管锁 `.<目录名>.lock`(0 字节、永不删)之外的条目名(排序)。"""
+    lock = tb._takeover_lock_name(name)
+    return sorted(p.name for p in base.iterdir() if p.name != lock)
+
+
+def _assert_lock_released(base: Path, name: str = HASH8) -> None:
+    """拒绝路径(临界区内抛 SystemExit)也必须放锁: 锁立刻可再抢, 再放掉。"""
+    fd, backend, _ = tb._acquire_takeover_lock(base, name)
+    tb._release_takeover_lock(fd, backend)
+
+
 def _fresh(monkeypatch) -> None:
     """让下一次 _acquire_instance_root 从头自举: 清进程级缓存, 不继承本会话的 TMPDIR / COVERAGE_FILE。"""
     monkeypatch.setattr(tb, "_INSTANCE_ROOT", None)
@@ -302,7 +333,7 @@ def test_take_over_creates_fixed_dir_with_owner_mark_when_absent(tmp_path, monke
 
     assert root == base / HASH8 and root.is_dir(), "不带排障参数时实例根恒为 <base>/<hash8>/"
     assert sorted(p.name for p in root.iterdir()) == [tb.OWNER_MARK], "会话用的目录是新建的空目录"
-    assert [p.name for p in base.iterdir()] == [HASH8], "就位不留暂名"
+    assert _base_names(base) == [HASH8], "就位不留暂名"
     info = tb._read_mark(root)
     assert sorted(info) == ["create_time", "pid", "repo", "started"], "属主标记与写重型锁的 owner 文件同形"
     assert info["pid"] == str(os.getpid()) and info["repo"] == tb._norm(tb._repo_root())
@@ -338,12 +369,13 @@ def test_take_over_rejects_when_owner_alive_and_prints_owner(tmp_path, monkeypat
     assert tb.AQ_TMP_DIR_OPTION in err, "被占时提示排障参数"
     assert sorted(p.name for p in d.iterdir()) == ["left.txt", tb.OWNER_MARK], "原目录一个字节不动"
     assert tb._read_mark(d)["pid"] == str(os.getpid()), "属主标记没被覆盖"
-    assert [p.name for p in base.iterdir()] == [HASH8], "不新建暂存、不另建目录"
+    assert _base_names(base) == [HASH8], "不新建暂存、不另建目录"
     assert "TMPDIR" not in os.environ and tb._INSTANCE_ROOT is None
+    _assert_lock_released(base)  # 临界区内抛 SystemExit 后锁已释放
 
 
 def test_take_over_dead_owner_renames_creates_and_clears_readonly_tree(tmp_path, monkeypatch):
-    """属主已死 -> 改名暂存(原子抢占)、新建空目录写标记、进程内同步清空暂存, 只读文件与只读目录也清得掉。
+    """属主已死 -> 改名暂存(接管锁内)、新建空目录写标记、进程内同步清空暂存, 只读文件与只读目录也清得掉。
 
     旧实现的根因在这里回验: shutil.rmtree(ignore_errors=True) 在 Windows 上删只读文件失败被静默吞掉,
     残骸每轮重试每轮失败(计划 §02)。
@@ -377,7 +409,7 @@ def test_take_over_dead_owner_renames_creates_and_clears_readonly_tree(tmp_path,
     assert root == d
     assert sorted(p.name for p in root.iterdir()) == [tb.OWNER_MARK], "会话目录是新建的空目录: 上一轮文件(含 cov 一族)一个不留"
     assert tb._read_mark(root)["pid"] == str(os.getpid())
-    assert [p.name for p in base.iterdir()] == [HASH8], "改名走的暂存已同步清空(含只读文件 / 只读目录 / 只读父目录), 不留 .old-*"
+    assert _base_names(base) == [HASH8], "改名走的暂存已同步清空(含只读文件 / 只读目录 / 只读父目录), 不留 .old-*"
     assert os.environ["TMPDIR"] == str(root)
 
 
@@ -403,7 +435,7 @@ def test_take_over_treats_missing_or_unreadable_mark_as_dead(tmp_path, monkeypat
     assert root == d
     assert sorted(p.name for p in root.iterdir()) == [tb.OWNER_MARK]
     assert tb._read_mark(d)["pid"] == str(os.getpid())
-    assert [p.name for p in base.iterdir()] == [HASH8]
+    assert _base_names(base) == [HASH8]
 
 
 def test_live_mark_with_stray_line_still_means_alive(tmp_path, monkeypatch):
@@ -425,7 +457,7 @@ def test_live_mark_with_stray_line_still_means_alive(tmp_path, monkeypatch):
 
     assert caught.value.code == tb.RC_TEST_LOCKED
     assert sorted(p.name for p in d.iterdir()) == ["keep.txt", tb.OWNER_MARK], "目录内容一个不动"
-    assert [p.name for p in base.iterdir()] == [HASH8], "不新建暂存"
+    assert _base_names(base) == [HASH8], "不新建暂存"
 
 
 def test_take_over_mark_unreadable_means_alive(tmp_path, monkeypatch, capsys):
@@ -457,7 +489,7 @@ def test_take_over_mark_unreadable_means_alive(tmp_path, monkeypatch, capsys):
     assert "测试实例目录被占" in err and "标记读不动" in err and tb.AQ_TMP_DIR_OPTION in err, err
     assert "等属主结束" not in err and "查不动" in err, "读不动属于查不动, 不是确认活着"
     assert sorted(p.name for p in d.iterdir()) == ["old.txt", tb.OWNER_MARK], "目录一个字节不动"
-    assert [p.name for p in base.iterdir()] == [HASH8], "不改名、不新建暂存"
+    assert _base_names(base) == [HASH8], "不改名、不新建暂存"
     assert "TMPDIR" not in os.environ and tb._INSTANCE_ROOT is None
 
     # 写重型锁: 属主标记读不动 -> 不判僵尸、不抢、不删
@@ -509,7 +541,7 @@ def test_staging_mark_unreadable_is_not_used_as_room(tmp_path, monkeypatch, caps
     assert "标记读不动" in err and str(staging) in err, err
     assert sorted(p.name for p in staging.iterdir()) == sorted(["peer.txt", tb.OWNER_MARK]), "读不动的暂存一个不动"
     assert sorted(p.name for p in d.iterdir()) == sorted(["old.txt", tb.OWNER_MARK]), "d 也没动"
-    assert sorted(p.name for p in base.iterdir()) == sorted([HASH8, staging.name])
+    assert _base_names(base) == sorted([HASH8, staging.name])
 
 
 def test_sweep_keeps_leftover_with_unreadable_mark(tmp_path, monkeypatch):
@@ -569,9 +601,13 @@ def test_take_over_rename_denied_rejects_without_clearing_in_place(tmp_path, mon
     assert "改名暂存失败" in err and str(d) in err and tb.AQ_TMP_DIR_OPTION in err
     assert f"已小退避重试 {tb.CLAIM_RETRIES} 次" in err and "in use" in err, "说明重试过、最后一次的错是什么"
     assert f"pid={DEAD_PID}" in err, "改名被拒同样打印属主(上一轮的), 排障时知道是谁留下的"
-    assert sorted(str(p.relative_to(base)) for p in base.rglob("*")) == before, "不降级成原地清空: 内容一个不少"
+    after = sorted(str(p.relative_to(base)) for p in base.rglob("*") if p.name != tb._takeover_lock_name(HASH8))
+    assert after == before, "不降级成原地清空: 内容一个不少(只多了 0 字节的接管锁文件)"
+    assert (base / tb._takeover_lock_name(HASH8)).is_file() and (base / tb._takeover_lock_name(HASH8)
+                                                                ).stat().st_size == 0, "接管锁文件还在, 0 字节"
     assert (d / tb.OWNER_MARK).read_text(encoding="utf-8") == _dead_mark(), "属主标记没被覆盖"
     assert "TMPDIR" not in os.environ and tb._INSTANCE_ROOT is None
+    _assert_lock_released(base)  # 临界区内抛 SystemExit 后锁已释放
 
 
 def test_take_over_rename_denied_transient_then_succeeds(tmp_path, monkeypatch, capsys):
@@ -603,7 +639,7 @@ def test_take_over_rename_denied_transient_then_succeeds(tmp_path, monkeypatch, 
     assert root == d and tb._read_mark(d)["pid"] == str(os.getpid()), "第三次改名成功, 照常接管"
     assert sleeps == [tb.CLAIM_RETRY_DELAY] * 2, "被挡两次就退避两次, 成功之后不再等"
     assert sorted(p.name for p in root.iterdir()) == [tb.OWNER_MARK], "旧内容随暂存被清"
-    assert [p.name for p in base.iterdir()] == [HASH8]
+    assert _base_names(base) == [HASH8]
     err = capsys.readouterr().err
     assert "[FATAL]" not in err, f"瞬时占用不该升级成拒绝:\n{err}"
 
@@ -668,6 +704,7 @@ def test_restore_failure_rejects_without_clearing_staging(tmp_path, monkeypatch,
     assert sorted(p.name for p in d.iterdir()) == ["third.txt"], "d 上是第三方的目录, 没被本进程占"
     assert (base / tb._staging_name(HASH8, 777) / "old.txt").exists(), "对方搬走的死目录不归本进程清"
     assert "TMPDIR" not in os.environ and tb._INSTANCE_ROOT is None
+    _assert_lock_released(base)  # 临界区内抛 SystemExit(_reject_restore_failed) 后锁已释放
 
     # 残骸清扫: 名字里的 pid 已死, 也要看里面住的是谁 —— 别的活属主的不删, 死属主的照常回收
     peer_mark = "pid=4242\ncreate_time=\nrepo=peer\nstarted=2026-12-20 00:00:00\n"
@@ -736,6 +773,7 @@ def test_claimed_flag_reset_each_round_so_finally_never_clears_live_staging(tmp_
     assert state["claim_calls"] == 2 and state["publish_calls"] == 1
     assert (staging / "live.txt").exists() and (staging / tb.OWNER_MARK).exists(), "finally 不许清掉这份活目录"
     assert sorted(p.name for p in staging.iterdir()) == sorted(["live.txt", tb.OWNER_MARK])
+    _assert_lock_released(base)  # 临界区内抛 SystemExit 后锁已释放
 
 
 def test_staging_holding_live_other_dir_is_not_used_as_room(tmp_path, monkeypatch, capsys):
@@ -759,7 +797,7 @@ def test_staging_holding_live_other_dir_is_not_used_as_room(tmp_path, monkeypatc
     assert "不清它" in err and str(staging) in err and "pid=4242" in err, err
     assert sorted(p.name for p in staging.iterdir()) == sorted(["peer.txt", tb.OWNER_MARK]), "暂存名下的活目录一个不动"
     assert (d / tb.OWNER_MARK).read_text(encoding="utf-8") == _dead_mark(), "d 也没动(没改名成功, 更没清空)"
-    assert [p.name for p in base.iterdir()] == sorted([HASH8, staging.name])
+    assert _base_names(base) == sorted([HASH8, staging.name])
 
 
 def test_stale_dead_verdict_restores_live_dir_instead_of_stealing(tmp_path, monkeypatch, capsys):
@@ -801,47 +839,32 @@ def test_stale_dead_verdict_restores_live_dir_instead_of_stealing(tmp_path, monk
     assert not (base / tb._staging_name(HASH8, os.getpid())).exists(), "不把活目录留在自己的暂存名下"
     assert (base / tb._staging_name(HASH8, 777) / "old.txt").exists(), "对方搬走的死目录不归本进程清"
     assert "TMPDIR" not in os.environ and tb._INSTANCE_ROOT is None
+    _assert_lock_released(base)  # 临界区内抛 SystemExit 后锁已释放
 
 
-# 并发接管的子进程: 两个接管者在指定阶段用旗子文件互等, 确保都已越过该阶段才放行(否则跑不到要验的那个窗口)。
-#   read    = 都已读到「属主已死」, 才放行去改名抢占;
-#   publish = 都已看到「目录不存在」, 才放行去就位。
-# 胜者留驻到输的一方退出(*.done 两个)才退: 属主活着, 输的一方才读得到它的活标记。
-_RACER_CODE = r'''
+# 并发接管的子进程(G2): 四个接管者在「就位」这一步举旗等父进程放行 —— 持锁的那一个进到临界区里,
+# 其余三个卡在等锁上; 父进程看到恰好一面旗就放行, 于是「临界区内同时只有一个人」可被确定性地观察到。
+# 胜者留驻到其余三个都退出(*.done 四个)才退: 属主活着, 输的一方才读得到它的活标记。
+_RACER_CODE = r"""
 import os, sys, time
 from pathlib import Path
-unit_dir, base, name, flags_dir, stage = sys.argv[1:6]
+unit_dir, base, name, flags_dir = sys.argv[1:5]
 sys.path.insert(0, unit_dir)
 import _tmp_bootstrap as tb
 flags = Path(flags_dir)
 pid = str(os.getpid())
+real_publish = tb._publish_dir
 
 
-def wait_for(flag_glob, count):
-    deadline = time.time() + 30
-    while len(list(flags.glob(flag_glob))) < count and time.time() < deadline:
+def publish_with_flag(base_dir, dir_name, deadline):
+    (flags / (pid + ".in-crit")).write_text("x", encoding="ascii")
+    deadline_t = time.time() + 30
+    while not (flags / "go").exists() and time.time() < deadline_t:
         time.sleep(0.01)
+    return real_publish(base_dir, dir_name, deadline)
 
 
-if stage == "read":
-    real_read = tb._read_mark
-
-    def read_then_wait(d):
-        info = real_read(d)
-        (flags / (pid + ".ready")).write_text("x", encoding="ascii")
-        wait_for("*.ready", 2)
-        return info
-
-    tb._read_mark = read_then_wait
-else:
-    real_publish = tb._publish_dir
-
-    def publish_after_peer(base_dir, dir_name, deadline):
-        (flags / (pid + ".ready")).write_text("x", encoding="ascii")
-        wait_for("*.ready", 2)
-        return real_publish(base_dir, dir_name, deadline)
-
-    tb._publish_dir = publish_after_peer
+tb._publish_dir = publish_with_flag
 code = 0
 try:
     tb._take_over_dir(Path(base), name)
@@ -850,26 +873,29 @@ except SystemExit as exc:
 (flags / (pid + ".done")).write_text("x", encoding="ascii")
 print("AQB_RACER %d %d" % (os.getpid(), code), flush=True)
 if code == 0:
-    wait_for("*.done", 2)
-'''
+    deadline_t = time.time() + 30
+    while len(list(flags.glob("*.done"))) < 4 and time.time() < deadline_t:
+        time.sleep(0.01)
+"""
 
 
-@pytest.mark.parametrize("stage", ["read", "publish"], ids=["dead-owner", "absent-dir"])
-def test_atomic_takeover_two_racers_only_one_wins(tmp_path, monkeypatch, sidefx_recorder, stage):
-    """改名抢占 / 就位改名都是原子的: 两个接管者同时越过同一起点, 只有一个拿到目录, 另一个 rc=3。
+@pytest.mark.parametrize("stage", ["dead-owner", "absent-dir"])
+def test_atomic_takeover_lock_four_racers_exactly_one_wins(tmp_path, monkeypatch, sidefx_recorder, stage):
+    """内核级接管锁: 四个并发接管者同时冲, 临界区内同时只有一个人, 恰好一个赢、三个 rc=3。
 
-    真起两个子进程(各自的 pid / 判活都是真的): 输的一方拒绝时读到的必须是胜者的活标记; 两个都退出后
-    base 下只剩实例目录本身(暂存与暂名都不留)。
+    赢家就位后放锁; 输家拿到锁重读到的是赢家的活标记 -> rc=3 打印赢家属主。已就位的活目录永不被搬走:
+    赛后目录属主仍是赢家, 赢家放进去的文件原样还在; 不留暂存与暂名; 锁文件还在且 0 字节。
     """
     base = _fake_base(tmp_path, monkeypatch)
-    if stage == "read":
+    if stage == "dead-owner":
         d = base / HASH8
         d.mkdir()
         (d / "old.txt").write_text("x", encoding="ascii")
         (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
     flags = tmp_path / "flags"
     flags.mkdir()
-    cmd = [sys.executable, "-c", _RACER_CODE, str(UNIT_DIR), str(base), HASH8, str(flags), stage]
+    cmd = [sys.executable, "-c", _RACER_CODE, str(UNIT_DIR), str(base), HASH8, str(flags)]
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     procs = [
         subprocess.Popen(
             cmd,
@@ -878,35 +904,710 @@ def test_atomic_takeover_two_racers_only_one_wins(tmp_path, monkeypatch, sidefx_
             text=True,
             encoding="utf-8",
             errors="replace",
-            # 子进程按 UTF-8 写 stderr: 不靠宿主 shell 恰好导出了 PYTHONUTF8(没导出的中文 Windows 上是 GBK,
-            # 父进程按 UTF-8 解码成乱码, 下面对中文提示的断言就会环境相关地假红); PYTHONIOENCODING 对 stdio 编码
-            # 优先于 UTF-8 模式, 宿主若导出 gbk 也要中和掉。
-            env={
-                **os.environ, "PYTHONUTF8": "1",
-                "PYTHONIOENCODING": "utf-8"
-            },
-        ) for _ in range(2)
+            env=env,
+        ) for _ in range(4)
     ]
     try:
-        outs = [p.communicate(timeout=60) for p in procs]
+        assert wait_until(lambda: len(list(flags.glob("*.in-crit"))) >= 1, timeout=30.0, interval=0.02), \
+            "持锁者没进就位步骤(旗子没出现)"
+        assert len(list(flags.glob("*.in-crit"))) == 1, "持锁者进了就位步骤, 其余三个必须卡在等锁上(临界区内只有一人)"
+        threading.Event().wait(0.3)  # 真窗观察: 0.3 秒内临界区仍只该有持锁者一人(合法等待, 非轮询)
+        assert len(list(flags.glob("*.in-crit"))) == 1, "0.3 秒过去临界区内仍只有持锁者一人"
+        (flags / "go").write_text("x", encoding="ascii")
+        outs = [p.communicate(timeout=90) for p in procs]
     finally:
-        # 这两次 POPEN 是守阵自己发起的(不是被测代码的真实副作用): 从台账剔除, 否则 sidefx 判越界。
         sidefx_recorder.records[:] = [
             r for r in sidefx_recorder.records
             if not (r[0] == "POPEN" and isinstance(r[1], (list, tuple)) and list(r[1]) == cmd)
         ]
+        for p in procs:
+            if p.poll() is None:
+                try:
+                    p.communicate(timeout=60)
+                except subprocess.TimeoutExpired:
+                    pass
     results = []
     for proc, (out, err) in zip(procs, outs):
         m = re.search(r"^AQB_RACER (\d+) (\d+)$", out, re.MULTILINE)
         assert m is not None, f"子进程没报结果(rc={proc.returncode}):\n{out}\n{err}"
         results.append((int(m.group(1)), int(m.group(2)), err))
-    assert sorted(code for _pid, code, _err in results) == [0, tb.RC_TEST_LOCKED], (f"两个接管者必须一胜一拒: {results}")
+    codes = sorted(code for _pid, code, _err in results)
+    assert codes == [0, tb.RC_TEST_LOCKED, tb.RC_TEST_LOCKED, tb.RC_TEST_LOCKED], f"四个接管者必须一胜三拒: {results}"
     winner = next(pid for pid, code, _err in results if code == 0)
-    loser_err = next(err for _pid, code, err in results if code == tb.RC_TEST_LOCKED)
-    assert f"pid={winner}" in loser_err and "测试实例目录被占" in loser_err, "输的一方读到的是胜者的活标记"
-    assert tb._read_mark(base / HASH8)["pid"] == str(winner), "目录属主是胜者"
-    assert sorted(p.name for p in base.iterdir()) == [HASH8], "暂存与暂名都不留"
-    assert not (base / HASH8 / "old.txt").exists(), "新会话目录是空的, 上一轮文件随暂存被清"
+    for _pid, code, err in results:
+        if code == tb.RC_TEST_LOCKED:
+            assert f"pid={winner}" in err and "测试实例目录被占" in err, "输家读到的是赢家的活标记"
+    assert tb._read_mark(base / HASH8)["pid"] == str(winner), "目录属主仍是赢家(活目录没被搬走)"
+    assert sorted(p.name for p in (base / HASH8).iterdir()) == [tb.OWNER_MARK], "赢家目录原样, 上一轮文件随暂存被清"
+    assert _base_names(base) == [HASH8], "暂存与暂名都不留"
+    lock = base / tb._takeover_lock_name(HASH8)
+    assert lock.is_file() and lock.stat().st_size == 0, "锁文件还在且 0 字节"
+
+
+# G1: 锁由真子进程持有, 父进程抢不到; 子进程不解锁直接 os._exit / 显式释放后, 锁都由内核释放。
+_LOCK_HOLDER_CODE = r"""
+import os, sys, time
+from pathlib import Path
+unit_dir, base, name, flags_dir, mode = sys.argv[1:6]
+sys.path.insert(0, unit_dir)
+import _tmp_bootstrap as tb
+flags = Path(flags_dir)
+pid = str(os.getpid())
+fd, backend, path = tb._acquire_takeover_lock(Path(base), name)
+(flags / (pid + ".locked")).write_text("x", encoding="ascii")
+deadline_t = time.time() + 30
+while not (flags / "release").exists() and time.time() < deadline_t:
+    time.sleep(0.01)
+if mode == "exit-without-unlock":
+    os._exit(0)
+tb._release_takeover_lock(fd, backend)
+os._exit(0)
+"""
+
+
+@pytest.mark.parametrize("mode", ["exit-without-unlock", "explicit-release"])
+def test_takeover_lock_exclusive_and_released_on_process_exit(tmp_path, monkeypatch, sidefx_recorder, mode):
+    """G1: 锁是真互斥 —— 子进程持有期间父进程非阻塞抢锁必须失败(Windows 上连删锁文件都被内核拒绝);
+    子进程退出(不解锁的 os._exit 或显式释放)后锁立刻可再抢。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    flags = tmp_path / "flags"
+    flags.mkdir()
+    cmd = [sys.executable, "-c", _LOCK_HOLDER_CODE, str(UNIT_DIR), str(base), HASH8, str(flags), mode]
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    proc = subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env
+    )
+    lock = base / tb._takeover_lock_name(HASH8)
+    try:
+        assert wait_until(lambda: bool(list(flags.glob("*.locked"))), timeout=30.0, interval=0.02), \
+            f"子进程没拿到锁: {proc.poll()}"
+        assert lock.is_file() and lock.stat().st_size == 0, "锁文件 0 字节"
+        fd = os.open(lock, os.O_RDWR | getattr(os, "O_BINARY", 0))
+        try:
+            assert tb._try_lock_fd(fd, tb._lock_backend()) is False, "锁被持有, 父进程非阻塞抢锁必须失败"
+        finally:
+            os.close(fd)
+        if os.name == "nt":
+            with pytest.raises(OSError):
+                os.unlink(lock)  # 持有期间删不掉: 内核强制
+        (flags / "release").write_text("x", encoding="ascii")
+        proc.communicate(timeout=60)
+        assert proc.returncode == 0, f"子进程未正常退出: rc={proc.returncode}"
+        fd2, backend, _ = tb._acquire_takeover_lock(base, HASH8)
+        tb._release_takeover_lock(fd2, backend)
+    finally:
+        sidefx_recorder.records[:] = [
+            r for r in sidefx_recorder.records
+            if not (r[0] == "POPEN" and isinstance(r[1], (list, tuple)) and list(r[1]) == cmd)
+        ]
+        if proc.poll() is None:
+            try:
+                proc.communicate(timeout=60)
+            except subprocess.TimeoutExpired:
+                pass
+
+
+# G3: 持有者在接管序列的任一点崩溃(os._exit), 锁随进程退出被内核释放; 下一个会话能就位并回收死 pid 残骸。
+_CRASHER_CODE = r"""
+import os, sys
+from pathlib import Path
+unit_dir, base, name, crash_at = sys.argv[1:5]
+sys.path.insert(0, unit_dir)
+import _tmp_bootstrap as tb
+base_path = Path(base)
+pid = os.getpid()
+real_publish = tb._publish_dir
+real_clear = tb._clear_tree
+
+
+def publish_crash(base_dir, dir_name, deadline):
+    pending = base_dir / tb._pending_name(dir_name, pid)
+    if crash_at == "K2":
+        pending.mkdir()
+        os._exit(9)
+    pending.mkdir()
+    (pending / tb.OWNER_MARK).write_text(tb._owner_mark_text(None), encoding="utf-8")
+    os._exit(9)
+
+
+if crash_at == "K1":
+    tb._publish_dir = lambda base_dir, dir_name, deadline: os._exit(9)
+elif crash_at in ("K2", "K3"):
+    tb._publish_dir = publish_crash
+elif crash_at == "K4":
+    tb._release_takeover_lock = lambda fd, backend: os._exit(9)
+elif crash_at == "K5":
+    def clear_crash(path, deadline):
+        if os.path.basename(os.fspath(path)).startswith(name + tb._STAGING_SEP):
+            os._exit(9)
+        return real_clear(path, deadline)
+    tb._clear_tree = clear_crash
+tb._take_over_dir(base_path, name)
+os._exit(0)
+"""
+
+
+@pytest.mark.parametrize("crash_at", ["K1", "K2", "K3", "K4", "K5"])
+def test_takeover_recovers_after_holder_crash_at_every_stage(tmp_path, monkeypatch, sidefx_recorder, crash_at):
+    """G3: 持有者死在 K1(改名暂存后)/ K2(建了就位暂名)/ K3(暂名带标记)/ K4(就位后放锁前)/ K5(放锁后清暂存途中):
+    锁已被内核释放, 下一个会话照常就位新目录并把死 pid 残骸全回收。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+    (d / "old.txt").write_text("x", encoding="ascii")
+    (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
+    cmd = [sys.executable, "-c", _CRASHER_CODE, str(UNIT_DIR), str(base), HASH8, crash_at]
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, env=env)
+    sidefx_recorder.records[:] = [
+        r for r in sidefx_recorder.records
+        if not (r[0] == "POPEN" and isinstance(r[1], (list, tuple)) and list(r[1]) == cmd)
+    ]
+    assert proc.returncode == 9, f"子进程应在 {crash_at} 崩溃退出: rc={proc.returncode}\n{proc.stderr}"
+    _only_these_alive(monkeypatch, os.getpid())
+    _no_sleep(monkeypatch)
+
+    root = tb._take_over_dir(base, HASH8)
+
+    assert root == d and tb._read_mark(d)["pid"] == str(os.getpid()), "锁已随崩溃释放, 下一个会话照常就位"
+    assert sorted(p.name for p in root.iterdir()) == [tb.OWNER_MARK], "会话目录是新的空目录"
+    assert _base_names(base) == [HASH8], "死 pid 残骸(.old-* / .new-*)全被回收"
+    lock = base / tb._takeover_lock_name(HASH8)
+    assert lock.is_file() and lock.stat().st_size == 0, "锁文件还在且 0 字节"
+
+
+def _fake_clock(monkeypatch) -> list[float]:
+    """假钟 + 记录睡眠: _sleep 推进 _now 并记下秒数(等锁轮询不真睡)。"""
+    clock = {"t": 0.0}
+    sleeps: list[float] = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        clock["t"] += seconds
+
+    monkeypatch.setattr(tb, "_now", lambda: clock["t"])
+    monkeypatch.setattr(tb, "_sleep", sleep)
+    return sleeps
+
+
+@pytest.mark.parametrize("dir_state", ["present", "absent"])
+def test_lock_wait_timeout_rejects_with_rc3(tmp_path, monkeypatch, capsys, dir_state):
+    """G4: 等锁到上限仍拿不到 -> rc=3「接管进行中」带锁文件路径与目录状态(目录在 / 目录不存在两种分支),
+    盘上一个字节不动(只多 0 字节锁文件); 拒绝后 _INSTANCE_ROOT 仍为空。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    d = base / HASH8
+    if dir_state == "present":
+        d.mkdir()
+        (d / "old.txt").write_text("x", encoding="ascii")
+        (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
+    _only_these_alive(monkeypatch, os.getpid())
+    _fresh(monkeypatch)
+    sleeps = _fake_clock(monkeypatch)
+    tries: list[int] = []
+    monkeypatch.setattr(tb, "_try_lock_fd", lambda fd, backend: tries.append(1) or False)
+
+    with pytest.raises(SystemExit) as caught:
+        tb._take_over_dir(base, HASH8)
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    lock = base / tb._takeover_lock_name(HASH8)
+    assert "接管进行中" in err and str(lock) in err and str(d) in err, err
+    if dir_state == "present":
+        assert "目录在" in err and f"pid={DEAD_PID}" in err
+        assert sorted(p.name for p in d.iterdir()) == ["old.txt", tb.OWNER_MARK], "没拿到锁: 原目录一个字节不动"
+    else:
+        assert "目录不存在" in err and "目录在" not in err
+        assert not d.exists(), "没拿到锁: 实例目录不许出现"
+    assert tb.AQ_TMP_DIR_OPTION in err
+    assert len(tries) >= int(tb.LOCK_WAIT_LIMIT / tb.LOCK_POLL_INTERVAL), "按轮询间隔一直等到上限"
+    assert sleeps and all(s == tb.LOCK_POLL_INTERVAL for s in sleeps) and sum(sleeps) >= tb.LOCK_WAIT_LIMIT
+    assert lock.is_file() and lock.stat().st_size == 0
+    assert tb._INSTANCE_ROOT is None, "超时拒绝后不许设置实例根"
+
+
+def test_lock_wait_then_reread_live_owner_rejects(tmp_path, monkeypatch, capsys):
+    """G4/F12: 等锁期间被占, 第三次(拿到锁)时 d 已被另一个会话换成活属主目录 -> 必须是在拿到锁之后重读,
+    被拒文案打印的是活属主 pid(不是拿锁前缓存的死属主), 且只成功拿锁一次。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+    (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")  # 拿锁前读到的是死属主
+    _fresh(monkeypatch)
+    _fake_clock(monkeypatch)
+    calls: list[int] = []
+    live_mark = tb._owner_mark_text(tb._proc_create_time(os.getpid()))
+
+    def busy_twice_then_peer_publishes(fd, backend):
+        calls.append(1)
+        if len(calls) <= 2:
+            return False
+        if len(calls) == 3:
+            # 拿到锁的那一刻: 另一个会话已把 d 换成活属主目录(拿锁前读到的是死属主, 锁内必须重读)
+            shutil.rmtree(d)
+            d.mkdir()
+            (d / tb.OWNER_MARK).write_text(live_mark, encoding="utf-8")
+            (d / "live.txt").write_text("live", encoding="ascii")
+        return True
+
+    monkeypatch.setattr(tb, "_try_lock_fd", busy_twice_then_peer_publishes)
+
+    with pytest.raises(SystemExit) as caught:
+        tb._take_over_dir(base, HASH8)
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    assert len(calls) == 3, "被占两次, 第三次拿到锁(只成功拿锁一次)"
+    assert "测试实例目录被占" in err and f"pid={os.getpid()}" in err and "接管进行中" not in err
+    assert "dead" not in err.lower() and f"pid={DEAD_PID}" not in err, "打印的是锁内重读到的活属主, 不是拿锁前的死属主"
+    assert sorted(p.name for p in d.iterdir()) == ["live.txt", tb.OWNER_MARK], "活属主目录原样不动(没被改名搬走)"
+
+
+def test_lock_file_unopenable_rejects_with_path(tmp_path, monkeypatch, capsys):
+    """G4: 锁文件打不开(路径被同名目录占住)-> rc=3「锁文件打不开」带路径, 不无锁推进, 目录与占位都不动。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    lock = base / tb._takeover_lock_name(HASH8)
+    lock.mkdir()
+    _fake_clock(monkeypatch)
+
+    with pytest.raises(SystemExit) as caught:
+        tb._take_over_dir(base, HASH8)
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    assert "锁文件打不开" in err and str(lock) in err, err
+    assert lock.is_dir(), "占着路径的目录不动"
+    assert [p.name for p in base.iterdir()] == [lock.name], "没无锁推进: 实例目录都没建"
+
+
+def test_lock_posix_flock_branch_nonblocking_and_release(tmp_path, monkeypatch):
+    """G5: POSIX 分支(Windows 上用假 fcntl 接缝): 抢锁一律 flock(LOCK_EX|LOCK_NB), BlockingIOError 算被占;
+    放锁调 flock(LOCK_UN); 被拒时也把 fd 关掉(不调 LOCK_UN, 关 fd 即释放)。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    calls: list[tuple[int, int]] = []
+    state = {"fail": 2}
+
+    class _FakeFcntl:
+        LOCK_EX = 2
+        LOCK_NB = 4
+        LOCK_UN = 8
+
+        @staticmethod
+        def flock(fd, op):
+            calls.append((fd, op))
+            if op == (_FakeFcntl.LOCK_EX | _FakeFcntl.LOCK_NB):
+                if state["fail"] > 0:
+                    state["fail"] -= 1
+                    raise BlockingIOError(11, "locked")
+                return None
+            if op == _FakeFcntl.LOCK_UN:
+                return None
+            raise AssertionError(f"非阻塞之外的操作: {op}")
+
+    monkeypatch.setitem(sys.modules, "fcntl", _FakeFcntl)
+    monkeypatch.setattr(tb, "_lock_backend", lambda: "flock")
+    _no_sleep(monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+    (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
+    _only_these_alive(monkeypatch, os.getpid())
+
+    root = tb._take_over_dir(base, HASH8)
+
+    assert root == d and tb._read_mark(d)["pid"] == str(os.getpid())
+    ops = [op for _fd, op in calls]
+    assert ops.count(_FakeFcntl.LOCK_EX | _FakeFcntl.LOCK_NB) == 3, "抢锁一律 LOCK_EX|LOCK_NB(非阻塞), 被占重试"
+    assert ops[-1] == _FakeFcntl.LOCK_UN and ops.count(_FakeFcntl.LOCK_UN) == 1, "放锁调 LOCK_UN 一次"
+    assert all(
+        op in (_FakeFcntl.LOCK_EX | _FakeFcntl.LOCK_NB, _FakeFcntl.LOCK_UN) for op in ops
+    ), "每次调用都带 LOCK_NB 或 LOCK_UN"
+
+    # 被拒时也释放: 锁一直被占 -> 等锁超时 rc=3, 不调 LOCK_UN, 但 fd 必须关掉
+    calls.clear()
+    state["fail"] = 100000
+    _fake_clock(monkeypatch)
+    closed: list[int] = []
+    real_close = os.close
+    monkeypatch.setattr(os, "close", lambda fd: (closed.append(fd), real_close(fd))[1])
+
+    with pytest.raises(SystemExit) as caught:
+        tb._take_over_dir(base, HASH8)
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    assert [op for _fd, op in calls] == [_FakeFcntl.LOCK_EX | _FakeFcntl.LOCK_NB] * len(calls), "被拒路径也不调 LOCK_UN"
+    assert closed, "被拒时 fd 必须关掉(不泄漏)"
+
+
+def test_lock_posix_flock_oserror_other_than_busy_is_unopenable(tmp_path, monkeypatch, capsys):
+    """F1/F9: POSIX 分支只把 BlockingIOError 判被占; 其余 OSError(如 EIO / EACCES)上抛, 由 _reject_lock_unopenable
+    收口: rc=3「锁文件打不开」带锁路径, fd 已关, 没建实例目录。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    lock = base / tb._takeover_lock_name(HASH8)
+
+    class _FakeFcntl:
+        LOCK_EX = 2
+        LOCK_NB = 4
+        LOCK_UN = 8
+
+        @staticmethod
+        def flock(fd, op):
+            raise OSError(errno.EIO, "io error")
+
+    monkeypatch.setitem(sys.modules, "fcntl", _FakeFcntl)
+    monkeypatch.setattr(tb, "_lock_backend", lambda: "flock")
+    _no_sleep(monkeypatch)
+    closed: list[int] = []
+    real_close = os.close
+    monkeypatch.setattr(os, "close", lambda fd: (closed.append(fd), real_close(fd))[1])
+
+    with pytest.raises(SystemExit) as caught:
+        tb._take_over_dir(base, HASH8)
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    assert "锁文件打不开" in err and str(lock) in err and "接管进行中" not in err, err
+    assert closed, "抢锁抛非被占 OSError 时 fd 必须关掉(不泄漏)"
+    assert _base_names(base) == [], "没建实例目录"
+
+
+def test_lock_posix_flock_permission_error_is_unopenable_not_busy(tmp_path, monkeypatch, capsys):
+    """F1: POSIX 上 flock 抛 PermissionError(真权限错误)不许当锁被占(否则白等满 LOCK_WAIT_LIMIT 报「接管进行中」):
+    直接按「锁文件打不开」拒绝, 不等满上限。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    lock = base / tb._takeover_lock_name(HASH8)
+    sleeps = _fake_clock(monkeypatch)
+
+    class _FakeFcntl:
+        LOCK_EX = 2
+        LOCK_NB = 4
+        LOCK_UN = 8
+
+        @staticmethod
+        def flock(fd, op):
+            raise PermissionError(errno.EACCES, "permission denied")
+
+    monkeypatch.setitem(sys.modules, "fcntl", _FakeFcntl)
+    monkeypatch.setattr(tb, "_lock_backend", lambda: "flock")
+
+    with pytest.raises(SystemExit) as caught:
+        tb._take_over_dir(base, HASH8)
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    assert "锁文件打不开" in err and str(lock) in err and "接管进行中" not in err, err
+    assert sleeps == [], "真权限错误不轮询等待: 立刻拒绝"
+    assert _base_names(base) == [], "没建实例目录"
+
+
+def test_lock_msvcrt_branch_fake_seam_calls_and_errno13_is_busy(tmp_path, monkeypatch):
+    """F13/F17(nit): Windows msvcrt 分支假接缝: 每次锁定前 lseek(fd, 0, SEEK_SET) 归零; locking(LK_NBLCK, 1);
+    errno 13 判被占; 放锁调 locking(LK_UNLCK, 1); 其他 OSError 上抛成「锁文件打不开」且 fd 已关。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    calls: list[tuple] = []
+    seeks: list[tuple] = []
+    state = {"fail": 1}
+    real_lseek = os.lseek
+
+    def spy_lseek(fd, offset, whence):
+        seeks.append((offset, whence))
+        return real_lseek(fd, offset, whence)
+
+    class _FakeMsvcrt:
+        LK_NBLCK = 2
+        LK_UNLCK = 0
+
+        @staticmethod
+        def locking(fd, mode, nbytes):
+            calls.append((mode, nbytes))
+            if mode == _FakeMsvcrt.LK_NBLCK and state["fail"] > 0:
+                state["fail"] -= 1
+                raise OSError(errno.EACCES, "locked")
+            return None
+
+    monkeypatch.setitem(sys.modules, "msvcrt", _FakeMsvcrt)
+    monkeypatch.setattr(tb, "_lock_backend", lambda: "msvcrt")
+    monkeypatch.setattr(os, "lseek", spy_lseek)
+    _no_sleep(monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+    (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
+    _only_these_alive(monkeypatch, os.getpid())
+
+    root = tb._take_over_dir(base, HASH8)
+
+    assert root == d and tb._read_mark(d)["pid"] == str(os.getpid())
+    assert calls == [(_FakeMsvcrt.LK_NBLCK, 1), (_FakeMsvcrt.LK_NBLCK, 1), (_FakeMsvcrt.LK_UNLCK, 1)], \
+        "抢锁两次 LK_NBLCK(字节数 1)后放锁一次 LK_UNLCK(字节数 1)"
+    assert len(seeks) == len(calls) and all(s == (0, os.SEEK_SET) for s in seeks), \
+        f"每次锁定前偏移归 0(lseek(fd, 0, SEEK_SET)): {seeks}"
+
+
+def test_lock_msvcrt_branch_eio_is_unopenable(tmp_path, monkeypatch, capsys):
+    """F17(nit): msvcrt 分支 locking 抛 errno 非 13/11 的 OSError(EIO) -> 上抛成「锁文件打不开」, fd 已关。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    lock = base / tb._takeover_lock_name(HASH8)
+    closed: list[int] = []
+    real_close = os.close
+
+    class _FakeMsvcrt:
+        LK_NBLCK = 2
+        LK_UNLCK = 0
+
+        @staticmethod
+        def locking(fd, mode, nbytes):
+            raise OSError(errno.EIO, "io error")
+
+    monkeypatch.setitem(sys.modules, "msvcrt", _FakeMsvcrt)
+    monkeypatch.setattr(tb, "_lock_backend", lambda: "msvcrt")
+    monkeypatch.setattr(os, "close", lambda fd: (closed.append(fd), real_close(fd))[1])
+    _no_sleep(monkeypatch)
+
+    with pytest.raises(SystemExit) as caught:
+        tb._take_over_dir(base, HASH8)
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    assert "锁文件打不开" in err and str(lock) in err and "接管进行中" not in err, err
+    assert closed, "抢锁抛非被占 OSError 时 fd 必须关掉(不泄漏)"
+    assert _base_names(base) == [], "没建实例目录"
+
+
+def test_takeover_lock_name_never_collides_and_survives(tmp_path, monkeypatch):
+    """G6: 锁文件名 `.<目录名>.lock` 与任何合法 --aq-tmp-dir 取值、残骸回收正则、固定目录名、旧名都不撞;
+    一整轮接管加清扫之后它还在、0 字节、每个目录名只 1 个。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    for name in (HASH8, f"{HASH8}.nested.single"):
+        lock_name = tb._takeover_lock_name(name)
+        assert lock_name == f".{name}.lock"
+        with pytest.raises(SystemExit) as caught:
+            tb._validate_dir_name(lock_name, HASH8)
+        assert caught.value.code == tb.RC_BAD_TMP_DIR, "前导点: 排障参数校验直接拒绝锁文件名"
+        (base / lock_name).write_bytes(b"")
+        assert tb._sweep_leftovers(base, name, tb._now() + tb.CLEAR_TIME_LIMIT) == []
+        assert (base / lock_name).is_file(), "回收不碰锁文件"
+        (base / lock_name).unlink()
+
+    d = base / HASH8
+    d.mkdir()
+    (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
+    _only_these_alive(monkeypatch, os.getpid())
+    _no_sleep(monkeypatch)
+
+    root = tb._take_over_dir(base, HASH8)
+
+    lock = base / tb._takeover_lock_name(HASH8)
+    assert root == d and lock.is_file() and lock.stat().st_size == 0, "整轮之后锁文件还在, 0 字节"
+    assert [p.name for p in base.iterdir() if "lock" in p.name] == [lock.name], "每目录名每 clone 只 1 个锁文件"
+    assert _base_names(base) == [HASH8]
+
+
+def test_critical_section_does_no_clearing(tmp_path, monkeypatch):
+    """G7/F8: 临界区(拿锁到放锁之间)零清空: 同号残骸(.old-<me> / .new-<me>)预清空在拿锁之前, 自己抢到的暂存与
+    死 pid 残骸都在放锁之后清。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+    (d / "old.txt").write_text("x", encoding="ascii")
+    (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
+    leftover = base / tb._staging_name(HASH8, 777)
+    leftover.mkdir()
+    (leftover / "junk").write_text("j", encoding="ascii")
+    me = os.getpid()
+    own_staging = base / tb._staging_name(HASH8, me)  # 同号残骸: 必须在拿锁之前清掉
+    own_staging.mkdir()
+    (own_staging / "stale.txt").write_text("s", encoding="ascii")
+    (own_staging / tb.OWNER_MARK).write_text(_dead_mark(me), encoding="utf-8")
+    own_pending = base / tb._pending_name(HASH8, me)  # 同号就位暂名: 必须在拿锁之前清掉
+    own_pending.mkdir()
+    (own_pending / tb.OWNER_MARK).write_text(_dead_mark(me), encoding="utf-8")
+    events: list[tuple[str, str]] = []
+    real_acquire = tb._acquire_takeover_lock
+    real_release = tb._release_takeover_lock
+    real_clear = tb._clear_tree
+
+    def acquire(base_path, name):
+        res = real_acquire(base_path, name)
+        events.append(("acquire", ""))
+        return res
+
+    def release(fd, backend):
+        events.append(("release", ""))
+        return real_release(fd, backend)
+
+    def clear(path, deadline):
+        events.append(("clear", os.path.basename(os.fspath(path))))
+        return real_clear(path, deadline)
+
+    monkeypatch.setattr(tb, "_acquire_takeover_lock", acquire)
+    monkeypatch.setattr(tb, "_release_takeover_lock", release)
+    monkeypatch.setattr(tb, "_clear_tree", clear)
+    _only_these_alive(monkeypatch, me)
+    _no_sleep(monkeypatch)
+
+    root = tb._take_over_dir(base, HASH8)
+
+    assert root == d
+    inside = False
+    for kind, arg in events:
+        if kind == "acquire":
+            inside = True
+        elif kind == "release":
+            inside = False
+        else:
+            assert not inside, f"临界区内不许清空: {events}"
+    clears = [arg for kind, arg in events if kind == "clear"]
+    assert leftover.name in clears and own_staging.name in clears, f"残骸与暂存都在锁外清: {events}"
+    first_acquire = next(i for i, e in enumerate(events) if e[0] == "acquire")
+    first_release = next(i for i, e in enumerate(events) if e[0] == "release")
+    for name in (own_staging.name, own_pending.name):
+        idx = next(i for i, e in enumerate(events) if e == ("clear", name))
+        assert idx < first_acquire, f"同号残骸 {name} 的预清空必须在拿锁之前: {events}"
+    leftover_idx = next(i for i, e in enumerate(events) if e == ("clear", leftover.name))
+    assert leftover_idx > first_release, f"死 pid 残骸在放锁之后才清: {events}"
+    assert not own_staging.exists() and not own_pending.exists(), "同号残骸已清"
+    assert leftover.name in clears and not leftover.exists(), "死 pid 残骸在放锁之后被清"
+
+
+def test_preclear_failure_is_retried_after_lock_and_reported(tmp_path, monkeypatch, capsys):
+    """F2/F11: 同号残骸(staging)预清空失败(返回 False 并保留)时: 放锁后的统一出口再清一次, 仍清不掉则 [WARN] 点名,
+    自举照常继续(d 不存在 -> 直接就位, 不被残骸挡路)。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    me = os.getpid()
+    own_staging = base / tb._staging_name(HASH8, me)
+    own_staging.mkdir()
+    (own_staging / "stuck.txt").write_text("s", encoding="ascii")
+    (own_staging / tb.OWNER_MARK).write_text(_dead_mark(me), encoding="utf-8")
+    real_clear = tb._clear_tree
+    clear_calls: list[str] = []
+
+    def clear_refusing_staging(path, deadline):
+        if os.fspath(path) == str(own_staging):
+            clear_calls.append(os.path.basename(os.fspath(path)))
+            return False  # 清不掉: 目录原样保留
+        return real_clear(path, deadline)
+
+    monkeypatch.setattr(tb, "_clear_tree", clear_refusing_staging)
+    _only_these_alive(monkeypatch, me)
+    _no_sleep(monkeypatch)
+
+    root = tb._take_over_dir(base, HASH8)
+
+    assert root == base / HASH8 and tb._read_mark(root)["pid"] == str(me), "预清空失败不挡自举"
+    assert len(clear_calls) >= 2, "预清空失败后在放锁后的统一出口再清一次(至少两回)"
+    assert own_staging.is_dir(), "清不掉的残骸原样留着"
+    err = capsys.readouterr().err
+    warns = [line for line in err.splitlines() if "[WARN]" in line]
+    assert len(warns) == 1 and own_staging.name in warns[0] and "有条目删不掉" in warns[0], f"[WARN] 要点名没清掉的残骸:\n{err}"
+
+
+def test_preclear_failure_warned_before_systemexit_rejection(tmp_path, monkeypatch, capsys):
+    """F2/F19: 同号残骸预清空失败 + 同轮随后被拒(属主活着 -> 临界区内抛 SystemExit): 残留不许无声 ——
+    拒绝文案([FATAL] 测试实例目录被占)之后、异常抛出之前 [WARN] 点名该残骸。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+    (d / tb.OWNER_MARK).write_text(tb._owner_mark_text(tb._proc_create_time(os.getpid())), encoding="utf-8")
+    me = os.getpid()
+    own_staging = base / tb._staging_name(HASH8, me)
+    own_staging.mkdir()
+    (own_staging / "stuck.txt").write_text("s", encoding="ascii")
+    (own_staging / tb.OWNER_MARK).write_text(_dead_mark(me), encoding="utf-8")
+    real_clear = tb._clear_tree
+
+    def clear_refusing_staging(path, deadline):
+        if os.fspath(path) == str(own_staging):
+            return False
+        return real_clear(path, deadline)
+
+    monkeypatch.setattr(tb, "_clear_tree", clear_refusing_staging)
+    _only_these_alive(monkeypatch, me)
+    _no_sleep(monkeypatch)
+
+    with pytest.raises(SystemExit) as caught:
+        tb._take_over_dir(base, HASH8)
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    assert "测试实例目录被占" in err
+    fatal_pos = err.index("测试实例目录被占")
+    warn_pos = err.index("[WARN]")
+    assert own_staging.name in err and "[WARN]" in err, f"被拒出口前也要上报残留:\n{err}"
+    assert fatal_pos < warn_pos, "拒绝行先出, 随后 [WARN] 点名残留(实现顺序: 临界区内拒绝 -> 放锁出口补报)"
+    assert own_staging.is_dir(), "清不掉的残骸原样留着"
+
+
+def test_preclear_failure_reported_when_claim_rename_fails(tmp_path, monkeypatch, capsys):
+    """F15: 同号残骸预清空失败(stale_may_clear=True)后 _claim_dead_dir 因改名失败抛 SystemExit:
+    finish_stale 仍要重试/记录 staging, 预清空失败的 [WARN] 上报不许丢。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+    (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
+    me = os.getpid()
+    own_staging = base / tb._staging_name(HASH8, me)
+    own_staging.mkdir()
+    (own_staging / "stuck.txt").write_text("s", encoding="ascii")
+    (own_staging / tb.OWNER_MARK).write_text(_dead_mark(me), encoding="utf-8")
+    real_clear = tb._clear_tree
+    real_rename = os.rename
+
+    def clear_refusing_staging(path, deadline):
+        if os.fspath(path) == str(own_staging):
+            return False
+        return real_clear(path, deadline)
+
+    def deny_staging(src, dst, *args, **kwargs):
+        if os.fspath(src) == str(d):
+            raise PermissionError(13, "in use")
+        return real_rename(src, dst, *args, **kwargs)
+
+    monkeypatch.setattr(tb, "_clear_tree", clear_refusing_staging)
+    monkeypatch.setattr(os, "rename", deny_staging)
+    _only_these_alive(monkeypatch, me)
+    _no_sleep(monkeypatch)
+
+    with pytest.raises(SystemExit) as caught:
+        tb._take_over_dir(base, HASH8)
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    assert "改名暂存失败" in err
+    assert "[WARN]" in err and own_staging.name in err, f"改名失败拒绝路径也要上报预清空残留:\n{err}"
+    assert own_staging.is_dir(), "清不掉的残骸原样留着"
+    _assert_lock_released(base)  # 临界区内抛 SystemExit 后锁已释放
+
+
+def test_pending_clear_failure_reported_in_exhausted_message(tmp_path, monkeypatch, capsys):
+    """F3/F11: 同号就位暂名(pending)清不掉时: 重试到耗尽, 拒绝文案点名 pending 路径(归因不误导成「瞬时占用」),
+    且 [WARN] 已先打出该残骸名。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+    (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
+    me = os.getpid()
+    own_pending = base / tb._pending_name(HASH8, me)
+    own_pending.mkdir()
+    (own_pending / tb.OWNER_MARK).write_text(_dead_mark(me), encoding="utf-8")
+    real_clear = tb._clear_tree
+
+    def clear_refusing_pending(path, deadline):
+        if os.fspath(path) == str(own_pending):
+            return False  # 清不掉: pending 一直在, _publish_dir 的 mkdir 会失败
+        return real_clear(path, deadline)
+
+    monkeypatch.setattr(tb, "_clear_tree", clear_refusing_pending)
+    _only_these_alive(monkeypatch, me)
+    _no_sleep(monkeypatch)
+
+    with pytest.raises(SystemExit) as caught:
+        tb._take_over_dir(base, HASH8)
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    assert f"连续失败 {tb.PUBLISH_ATTEMPTS} 次" in err, err
+    assert f"没清掉的残骸: {own_pending.name}" in err, f"拒绝文案要点名 pending 路径:\n{err}"
+    assert "[WARN]" in err and own_pending.name in err
+    assert own_pending.is_dir(), "清不掉的暂名原样留着"
 
 
 def test_clear_stops_at_valve_and_bootstrap_continues(tmp_path, monkeypatch, capsys):
@@ -988,8 +1689,8 @@ def test_undeletable_leftover_is_reported(tmp_path, monkeypatch, capsys):
 
 
 def test_take_over_exhausts_attempts_and_rejects_with_rc3(tmp_path, monkeypatch, capsys):
-    """就位连续失败到循环上限: rc=3(与被占同一出口), 打印「连续失败 8 次」与最后一次的错; 最后被拒也要清掉自己
-    改名抢到的暂存; 循环恰好转 TAKEOVER_ATTEMPTS 圈(不许无限让位, 也不许一失败就放弃)。"""
+    """就位连续失败到上限: rc=3(与被占同一出口), 打印「连续失败 PUBLISH_ATTEMPTS 次」与最后一次的错; 最后被拒也要
+    清掉自己改名抢到的暂存与自己这一轮没就位的暂名; 就位恰好试 PUBLISH_ATTEMPTS 次(就位失败放锁退避后重新拿锁重试)。"""
     base = _fake_base(tmp_path, monkeypatch)
     d = base / HASH8
     d.mkdir()
@@ -1010,13 +1711,15 @@ def test_take_over_exhausts_attempts_and_rejects_with_rc3(tmp_path, monkeypatch,
         tb._acquire_instance_root(argv=[])
 
     assert caught.value.code == tb.RC_TEST_LOCKED == 3, "耗尽与被占同一出口(不再是一个字符串消息的退出码 1)"
-    assert calls == [HASH8] * tb.TAKEOVER_ATTEMPTS, "循环恰好转 TAKEOVER_ATTEMPTS 圈"
-    assert sleeps == [tb.TAKEOVER_RETRY_DELAY] * (tb.TAKEOVER_ATTEMPTS - 1), "每两次尝试之间退避一次, 最后一次之后不等"
+    assert calls == [HASH8] * tb.PUBLISH_ATTEMPTS, "就位恰好试 PUBLISH_ATTEMPTS 次"
+    assert sleeps == [tb.PUBLISH_RETRY_DELAY] * (tb.PUBLISH_ATTEMPTS - 1), "每两次尝试之间退避一次, 最后一次之后不等"
     err = capsys.readouterr().err
-    assert f"连续失败 {tb.TAKEOVER_ATTEMPTS} 次" in err and str(d) in err and "target busy" in err, err
+    assert f"连续失败 {tb.PUBLISH_ATTEMPTS} 次" in err and str(d) in err and "target busy" in err, err
     assert tb.AQ_TMP_DIR_OPTION in err
     assert not (base / tb._staging_name(HASH8, os.getpid())).exists(), "被拒也要清掉自己改名抢到的暂存"
+    assert not (base / tb._pending_name(HASH8, os.getpid())).exists(), "被拒也要清掉自己这一轮没就位的暂名"
     assert "TMPDIR" not in os.environ and tb._INSTANCE_ROOT is None
+    _assert_lock_released(base)  # 耗尽拒绝后锁已释放
 
 
 # ---- 判活保守(D24) ----
@@ -1235,7 +1938,7 @@ def test_debug_param_valid_takes_over_requested_dir(tmp_path, monkeypatch, argv_
     assert sorted(p.name for p in root.iterdir()) == [tb.OWNER_MARK], "指定目录同样只留 1 份: 旧内容随暂存被清"
     assert tb._read_mark(root)["pid"] == str(os.getpid())
     assert not (base / HASH8).exists(), "默认固定目录不建、不碰"
-    assert [p.name for p in base.iterdir()] == [name]
+    assert _base_names(base, name) == [name]
     assert tb._norm(tempfile.gettempdir()) == tb._norm(root)
     assert os.environ["COVERAGE_FILE"] == str(root / "cov")
 
@@ -1341,7 +2044,8 @@ def test_debug_param_occupied_dir_rejects(tmp_path, monkeypatch, capsys):
     assert caught.value.code == tb.RC_TEST_LOCKED
     err = capsys.readouterr().err
     assert "测试实例目录被占" in err and str(base / name) in err and f"pid={os.getpid()}" in err
-    assert [p.name for p in base.iterdir()] == [name]
+    assert _base_names(base, name) == [name]
+    _assert_lock_released(base, name)  # 排障目录被占拒绝后锁已释放
 
 
 def test_debug_param_inherited_bootstrap_root_wins(tmp_path, monkeypatch, capsys):
@@ -1447,8 +2151,9 @@ def test_take_over_sweeps_own_staging_and_pending_leftovers(tmp_path, monkeypatc
     assert root == d and tb._read_mark(d)["pid"] == str(os.getpid())
     assert sorted(p.name for p in root.iterdir()) == [tb.OWNER_MARK]
     assert not stale_old.exists() and not stale_new.exists(), "死 pid 的暂存与暂名都被清掉"
-    assert sorted(p.name for p in base.iterdir()) == sorted([HASH8, *live]), "自己抢到的暂存已清; 活 pid 的一个不碰"
+    assert _base_names(base) == sorted([HASH8, *live]), "自己抢到的暂存已清; 活 pid 的一个不碰"
     assert all((base / name).is_dir() for name in live)
+    assert (base / tb._takeover_lock_name(HASH8)).is_file(), "接管锁文件还在"
 
 
 def test_take_over_clears_same_pid_staging_and_pending_leftovers(tmp_path, monkeypatch):
@@ -1476,7 +2181,7 @@ def test_take_over_clears_same_pid_staging_and_pending_leftovers(tmp_path, monke
     root = tb._take_over_dir(base, HASH8)
 
     assert root == d and tb._read_mark(d)["pid"] == str(me), "同号残骸不挡就位"
-    assert [p.name for p in base.iterdir()] == [HASH8], "两个同号残骸被腾掉, 抢到的暂存也清了"
+    assert _base_names(base) == [HASH8], "两个同号残骸被腾掉, 抢到的暂存也清了"
 
 
 def test_sweep_leftovers_matches_exact_shape_only(tmp_path, monkeypatch):
@@ -1542,10 +2247,10 @@ def test_take_over_leaves_old_names_and_other_clones_untouched(tmp_path, monkeyp
     assert root == base / HASH8
     after = {
         p.name: (p.is_dir(), p.read_bytes() if p.is_file() else sorted(str(q) for q in p.rglob("*")))
-        for p in base.iterdir() if p.name != HASH8
+        for p in base.iterdir() if p.name not in (HASH8, tb._takeover_lock_name(HASH8))
     }
     assert after == before, "旧名条目与别人的目录一个字节不动"
-    assert sorted(p.name for p in base.iterdir()) == sorted([*outsiders, HASH8])
+    assert _base_names(base) == sorted([*outsiders, HASH8])
 
 
 def test_stray_file_at_instance_dir_name_is_taken_over(tmp_path, monkeypatch):
@@ -1559,7 +2264,7 @@ def test_stray_file_at_instance_dir_name_is_taken_over(tmp_path, monkeypatch):
     root = tb._take_over_dir(base, HASH8)
 
     assert root == base / HASH8 and root.is_dir() and tb._read_mark(root)["pid"] == str(os.getpid())
-    assert [p.name for p in base.iterdir()] == [HASH8], "占着名字的杂散文件随暂存被清"
+    assert _base_names(base) == [HASH8], "占着名字的杂散文件随暂存被清"
 
 
 def test_inherited_bootstrap_root_skips_takeover(tmp_path, monkeypatch):
