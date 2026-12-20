@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-20-2055-sync-daemon-forward-bootstrap-deadlock.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="sync 挂宿主转发导致 daemon 故障时无法自举（循环依赖）">
 <meta name="issue-summary" content="my-commit-flow.sync 标 host=true 走 daemon 转发；daemon 老旧/损坏时 sync 本身被挡，而升级 daemon 又必须先 sync，形成死锁——daemon 检测/转发不该挂在 sync 上">
 <style>
@@ -85,14 +85,14 @@
 <body>
 <div class="sheet">
 
-<div class="kicker">计划外问题（未修）· bug</div>
+<div class="kicker">计划外问题（已修）· bug</div>
 <h1>sync 挂宿主转发导致 daemon 故障时无法自举（循环依赖）</h1>
 <p class="lede">my-commit-flow.sync 标 host=true 走 daemon 转发；daemon 老旧/损坏时 sync 本身被挡，而升级 daemon 又必须先 sync，形成死锁——daemon 检测/转发不该挂在 sync 上</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-20-2055-bug-sync-daemon-forward-bootstrap-deadlock</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-20 20:55</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -183,11 +183,12 @@ aeaf6aae4 🐛 修复守护进程队列线程启动失败卡死并接通 WorkBud
   <ul>
     <li>2026-12-20 20:55 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-20 21:03 — 提交前评审：正确性面 3 条发现（F1/F2 minor、F3 nit）均引文通过并已修（§05 根因表述、§04 锚点文件、§01 安装时间线）；状态仍 <strong>Open</strong>，未修缺陷本体。</li>
-  </ul>
+    <li>2026-12-21 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-21 — 锚点 <code>.commands/my-commit-flow/config.toml</code> 原 <code>:20</code> 的 <code>host = true</code> 已删除（<code>[tasks."my-commit-flow.sync"]</code> 段内已无该键）；引擎侧转发判定锚点 <code>.agents/skills/commands/scripts/run.py:82</code>（<code>if task.host and not _host_in_job()</code>）仍在。本机 daemon 仍不可用，全部验证带 <code>COMMANDS_HOST_LOCAL_BYPASS=1</code> 本地绕过前缀。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：去掉 <code>my-commit-flow.sync</code> 的 <code>host = true</code>（host 缺省即 false），sync 永远本地直跑；ship / commit / push 等其余任务的 <code>host = true</code> 均未动，与建议修法首选一致（未改引擎转发判定）。验证方式：配置守卫测试（解析真实 config.toml，断言 sync 无 host 键 / 值为 False）+ 引擎级断言（<code>cmd_run</code> 对 sync 不再改道，走本地直跑）+ 本地直跑测试（daemon 不可用下带绕过前缀）。测试数字：配置守卫 + 引擎级不转发用例 64 passed；my-commit-flow 包 scoped 334 passed / 6 subtests；全量复核全绿（见 kb.baseline）。</p>
 </section>
 
 <footer>

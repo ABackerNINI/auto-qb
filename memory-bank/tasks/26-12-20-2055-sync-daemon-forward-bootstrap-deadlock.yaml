@@ -3,13 +3,13 @@ topic: sync-daemon-forward-bootstrap-deadlock
 plan: ''
 issues:
 - memory-bank/issues/26-12-20-2055-bug-sync-daemon-forward-bootstrap-deadlock.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-20 20:55
+  state: done
+  evidence: '缺陷已修: 去掉 my-commit-flow.sync 的 host=true, sync 永远本地直跑, daemon 故障时不再被转发挡住; 配置契约守卫 + 引擎级不转发用例 64 passed, my-commit-flow scoped 334 passed/6 subtests, 全量复核全绿(见 kb.baseline); issue §07 复验与修复后补充已填, 状态机器级联到 Done'
+  updated: 2026-12-21 02:30
 events:
 - time: 2026-12-20 20:59
   command: kb.wrap
@@ -21,5 +21,20 @@ events:
   step: ''
   from: ''
   to: 'review: 首轮派 1 面(正确性)检 3 条全过检, F1(minor) §05「已排除 token/会话标识」与 bad_token 证据矛盾 -> 改写为 bad_token 是旧 daemon 未接通会话标识症状(aeaf6aae4 修复); F2(minor) 锚点 HOST_MARKER_PREFIX 误归 host_install.py -> 改 host_protocol.py:36 + 拆出 effective_data_dir:157; F3(nit) §01「安装于会话前」时间线错 -> 改会话中 host.install 20:48:45 拉起; 发现×修复对照表: F1/F2/F3 均引文 PASS 且已修; 修 3/入池 0/检 3/3/轮 1; 自查闭合'
+- time: 2026-12-21 01:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '实施: 按用户拍板去掉 sync 的 host=true, sync 永远本地直跑; 新增配置契约与引擎级不转发用例, README 与 issue §07 同步; 状态仍 Open 等收口。'
+- time: 2026-12-21 02:30
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-21 02:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '收口: issue 状态机器级联 Open→Done, §07 复验/实际修法/测试数字齐备; 修复=去掉 sync host=true, 验证=配置守卫+引擎级不转发+全量复核全绿'
 hold: ''
-checksum: 0a9ae09be4d97d09e9f027a062c2a995694d5b92c14c6cae94a73dbd5e954808
+checksum: b0964644333375ad0e1f297fec8307539e43305d68f7e11e7f6ac2dd0067d93d

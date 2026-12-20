@@ -73,6 +73,8 @@ test.pkg 收集面 = .commands + .agents/skills/commands, 改引擎必被收到(
 - test_host_wait_missing_value_stops             裸 --host-wait 缺秒数: _host_cli_flags 抛 ConfigError, 经 main 也 STOP 且含「缺少秒数」
 - test_host_submit_fallback_rejects_wait_and_detach  host_client 缺省时 detach / 自定义等待块 -> wait_unsupported STOP
 - test_host_token_file_read_error_and_link_fallback  token 文件读 OSError 上抛不轮换; link 竞争复用胜者/损坏替换/OSError 兜底同上
+- test_sync_task_host_flag_absent_in_real_config     sync-bootstrap: 真实 config.toml 里 sync 无 host 键(解析即 false), 其它 host=true 任务未动
+- test_sync_task_never_forwarded_by_engine           sync-bootstrap: cmd_run 对 sync 不再改道转发, daemon 不可用时仍走本地直跑
 """
 
 import argparse
@@ -930,6 +932,54 @@ def test_host_hook_unmarked_task_zero_change(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert rc == 0
     assert "[ok] doc.links" in out and "plain output" in out
+
+
+def test_sync_task_host_flag_absent_in_real_config():
+    """sync-bootstrap(2026-12-21): 真实 my-commit-flow 包配置里 sync 的 host 开关已删除 ——
+    直接解析 TOML 断言该键不存在(或为 false); 引擎解析口径缺省即 false; 其它 host=true 任务不动。
+    """
+    cfg = C.find_root() / ".commands" / "my-commit-flow" / "config.toml"
+    raw = C._read_toml(cfg)
+    sync_raw = raw["tasks"]["my-commit-flow.sync"]
+    assert "host" not in sync_raw or sync_raw["host"] is False, sync_raw
+    tree = C.load_tree()
+    assert tree.tasks["my-commit-flow.sync"].host is False
+    # 只摘 sync 的开关: 其余 host=true 任务不能被误伤。显式钉住全集(2026-12-21 实测),
+    # 不从配置动态现算期望值(否则守卫会自证), 任何 host 开关变动都会被本守卫捕获。
+    expected_host_true = sorted((
+        "dev.e2e", "dev.e2e-fast-shard", "dev.e2e-perf-serial", "env.sync",
+        "ship.commit", "test.fix", "test.full", "test.linux", "test.linux-clean",
+        "test.linux-env", "test.one", "test.perf", "test.pkg", "test.pkg.scoped",
+        "test.quick", "test.random-order",
+    ))
+    actual_host_true = sorted(tid for tid, task in tree.tasks.items() if task.host)
+    assert actual_host_true == expected_host_true, (actual_host_true, expected_host_true)
+    assert "my-commit-flow.sync" not in expected_host_true
+
+
+def test_sync_task_never_forwarded_by_engine(monkeypatch, capsys):
+    """sync-bootstrap(2026-12-21) 引擎级断言: 真实 sync 任务解析后 host=false, cmd_run 不再改道 ——
+    用现有测试桩钉住: 转发链路一被碰到就 _boom; 本地直跑必须经 _shell 成功返回。
+    """
+    _clear_host_markers(monkeypatch)  # 确保不在 daemon 作业内, 复现「daemon 不可用」的普通会话
+    tree = C.load_tree()
+    assert tree.tasks["my-commit-flow.sync"].host is False
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(engine, "_host_ensure_token", _boom)
+    monkeypatch.setattr(engine, "_host_submit_request", _boom)
+    seen: list[str] = []
+
+    def fake_shell(cmd, *a, **k):
+        seen.append(cmd)
+        return True, "sync ok"
+
+    monkeypatch.setattr(engine, "_shell", fake_shell)
+    rc = engine.cmd_run(argparse.Namespace(task="my-commit-flow.sync", extra=[]))
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert seen, "sync 必须走本地直跑分支(_shell 被调用), 不得被宿主转发改道"
+    assert "[ok] my-commit-flow.sync" in out and "sync ok" in out
+    assert engine._RUN_FORWARDED is False
 
 
 def test_host_forward_submits_request_and_renders_output(monkeypatch, capsys):

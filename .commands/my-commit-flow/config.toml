@@ -17,7 +17,6 @@ enabled = true
 # v2 的独立 preflight 任务已移除(闸门引擎收编进 _pipeline.py, 由 ship.commit 内部调用)。
 
 [tasks."my-commit-flow.sync"]
-host    = true
 script = "sync.py"
 pin    = true
 when   = "会话开工首轮必跑(每会话一次, 同会话后续轮次凭历史成功行跳过), 硬性无豁免; 同步 + 快进/rebase"

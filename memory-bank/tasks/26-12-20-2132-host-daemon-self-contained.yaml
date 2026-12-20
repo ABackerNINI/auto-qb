@@ -22,9 +22,9 @@ steps:
   evidence: 'D12 极简方案: _resolve_python 返回裸命令名(pythonw.exe/python3)靠 PATH 解析, 去掉 sys.executable/clone 路径固化; host_cli 展示侧对裸名跳过存在性判断; F8 docstring 同步; 新增 3 例, test_host_install 72 passed/目录 289 passed; 检1/1轮2零发现。前两案(动态发现/自带运行时+Authenticode)已作废回退'
   updated: 2026-12-21 00:41
 - id: sync-bootstrap
-  state: open
-  evidence: ''
-  updated: 2026-12-20 21:32
+  state: done
+  evidence: 按用户拍板去掉 sync 的 host=true, daemon 故障时 sync 本地直跑自举; 配置守卫断言 host 全集 16 条且 sync 不在其中, 引擎级用例钉 cmd_run 不转发; 评审 2 条 minor 引文全过并已修, 检 2/2/自查 18 行; test_engine 64 passed, scoped 334 passed/6 subtests, 全量复核全绿(见 kb.baseline); 关联 issue 26-12-20-2055 已机器级联 Done
+  updated: 2026-12-21 02:30
 - id: verify
   state: open
   evidence: ''
@@ -106,5 +106,20 @@ events:
   step: ''
   from: ''
   to: '提交前 trailer 重取: 因坑档复发记账与 issue HTML 纳入可评面, 闸门实算由 1035 行变为 1061 行, 基哈希由 d963e39a3750 变为 57c6fbf0e9ea; 发现处置不变(修 11/入池 1/检 12/12/轮 3), 提交信息按重取后的 Review 整行写入。'
+- time: 2026-12-21 01:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'sync-bootstrap 实施: 去掉 .commands/my-commit-flow/config.toml 中 sync 段 host=true, 让 daemon 故障时 sync 本地直跑; .agents/skills/commands/scripts/test_engine.py 新增配置契约与引擎级不转发用例; .commands/my-commit-flow/README.md 同步口径; issue 26-12-20-2055 §07 补复验与修复后补充。改动文件: .commands/my-commit-flow/config.toml, .agents/skills/commands/scripts/test_engine.py, .commands/my-commit-flow/README.md, memory-bank/issues/26-12-20-2055-bug-sync-daemon-forward-bootstrap-deadlock.html'
+- time: 2026-12-21 02:30
+  command: kb.step
+  step: sync-bootstrap
+  from: open
+  to: done
+- time: 2026-12-21 02:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'sync-bootstrap 评审收批: r1 两面(正确性/安全)检 2 条引文全 PASS, 修 2/入池 0/检 2/2/轮 1/自查 18 行。发现×修复对照: F1(正确性 minor, issue HTML:88 封面标未修而 §07 写实际修法)→kicker 改已修、§07 去待收口、kb.step 机器级联 issue 到 Done、测试数字回填; F2(正确性 minor, test_engine.py:948 只抽 2 条 host=true 样本)→改为显式钉住 16 条全集排序比对且 sync 不在其中。另修全量红: 文件头新增 2 行致退役 id 白名单行号偏移, tests/unit/test_commands_engine.py:361 第二段改 range(768,777)。测试行为: test_engine 64 passed, scoped 334 passed/6 subtests, 全量复核全绿(见 kb.baseline)。'
 hold: ''
-checksum: f3f22daba5c4f0c2258106208a54d86d85895a65a503f239fdf8d9ba7b4c8592
+checksum: 29bbfbd7ed91a72008fee2ff71aed53783ae864307969661acf25c20d1b9e75b
