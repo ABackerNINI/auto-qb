@@ -1,0 +1,44 @@
+key: host-daemon-self-contained
+topic: host-daemon-self-contained
+plan: memory-bank/plans/26-12-20-2132-plan-host-daemon-self-contained.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: baseline
+  state: open
+  evidence: ''
+  updated: 2026-12-20 21:32
+- id: uninstall-selfcontained
+  state: open
+  evidence: ''
+  updated: 2026-12-20 21:32
+- id: version-unify
+  state: open
+  evidence: ''
+  updated: 2026-12-20 21:32
+- id: interpreter-decouple
+  state: open
+  evidence: ''
+  updated: 2026-12-20 21:32
+- id: sync-bootstrap
+  state: open
+  evidence: ''
+  updated: 2026-12-20 21:32
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-20 21:32
+events:
+- time: 2026-12-20 21:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'grilling 4 轮产出改造计划: 界定自包含为 daemon 自身层(解释器/安装/卸载/版本)与 clone 解耦, 作业执行层仍回 clone venv; 拍板 D1-D10; 四主线 B2/C/D/A 三期落地, 6 机器步骤挂伴随 task; docmap/caps 校验通过'
+- time: 2026-12-20 21:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 首轮派 1 面(正确性)检 2 条均引文 PASS 且已修——F1(minor) §04 version-unify 验收判据误引应用配置 validate_config, host 包版本校验入口实为 read_version_marker, 改为 read_version_marker+manifest schema 并注明仅应用配置键才走 validate_config; F2(minor) §04 uninstall-selfcontained 判据「新代码卸已装旧版」与 D7/D8 冲突, 改为旧版由旧代码自卸、新代码只卸自己; 发现×修复对照: F1/F2 引文 PASS+已修, 测试行为=静态文档无执行; 修 2/入池 0/检 2/2/轮 1, 自查 4 行闭合'
+hold: ''
+checksum: 4d8f623ece5a841a016d71325a41fbccd1a7961aee711a6626faf0fd326e2e9d

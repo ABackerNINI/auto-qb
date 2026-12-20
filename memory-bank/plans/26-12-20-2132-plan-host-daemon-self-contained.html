@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>宿主转发 daemon 自包含改造计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="host-daemon-self-contained">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-20-2132">
+<meta name="doc-updated" content="26-12-20-2132">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-20-2132-host-daemon-self-contained.yaml">
+<meta name="doc-see" content="memory-bank/issues/26-12-20-2055-bug-sync-daemon-forward-bootstrap-deadlock.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: host-daemon-self-contained</div>
+<h1>宿主转发 daemon 自包含改造计划</h1>
+<p class="lede">本篇只回答：宿主转发 daemon 如何在「不改协议语义 / 作业模型 / 权限」的前提下做到自包含——解释器与项目 clone 解耦、每个安装自带卸载、版本单一权威，并让 sync 在 daemon 故障时仍能自举。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-20-2132 · <b>doc-updated</b> 26-12-20-2132 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-20 会话 grilling（4 轮逐项拍板 D1–D10）；事实由三路只读子代理取证；issue 26-12-20-2055 为触发背景
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>目标：让 daemon 的<strong>安装/卸载/版本/解释器</strong>不再依赖某个项目 clone 的易变环境，改了代码就能卸干净旧版；同时不破坏"作业仍回当前 clone 用它自己的 venv 执行"这一正确设计。</p>
+<p>设计底线（不可变量，来自 D2/D3）：</p>
+<ul>
+  <li><span class="good">守住</span> 作业执行模型：job 携带 <code>task/args/cwd/root</code>，daemon 把 cwd 切回 clone、调 <code>&lt;cwd&gt;\commands.cmd → run.py → uv/venv</code>。各 clone 的 venv 不同是正确形态——正在改代码时用旧 venv 会出错，必须回当前 clone 用它的环境。</li>
+  <li><span class="good">守住</span> 协议语义 / 队列作业模型 / 最高权限计划任务与 ACL 加固 / usage 口径，一律不动。</li>
+  <li><span class="good">守住</span> 不扫描、不枚举公共目录 <code>%LOCALAPPDATA%</code>；不硬编码任何版本专有名（doubao/commands 等）进新代码。</li>
+  <li><span class="bad">消除</span> 计划任务解释器固化到 clone 的 <code>.venv</code>；消除"新 uninstall 清不掉旧安装"；消除 6 套版本标识各自漂移；消除 sync 自举死锁。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>三路只读子代理取证（行号为取证时点，代码漂移后按符号 + grep 重新定位）：</p>
+<table>
+  <tr><th>痛点</th><th>证据</th><th>后果</th></tr>
+  <tr>
+    <td>解释器固化到 clone 的 .venv</td>
+    <td><code>_resolve_python()</code> = <code>sys.executable</code>（<code>host_install.py:346-352</code>）；计划任务 command 固化它（<code>:370-377</code>）。F8 告警已识别 <code>.venv</code>/<code>/uv/python/</code>/<code>/uv/cache/</code> 不稳定路径（<code>:103-111</code>）。</td>
+    <td>uv 清理 / 项目重建后计划任务静默失败，daemon 起不来——这是"依赖项目目录环境"的核心症结。</td>
+  </tr>
+  <tr>
+    <td>6 套版本标识无聚合、无同步守卫</td>
+    <td><code>PROTOCOL_VERSION</code>/<code>RUNTIME_VERSION</code>（<code>host_protocol.py:29-30</code>）、<code>MANIFEST_SCHEMA</code>/<code>PAYLOAD_SCHEMA</code>（<code>host_install.py:75-76</code>）、version.json 字段（<code>:308-330</code>）、<code>task_signature</code>（<code>:383-386</code>）。<code>source_digest</code> 只写不校验（写 <code>:308-314</code> vs 读 <code>:279-305</code>）。</td>
+    <td>升级时哪几个必须同步 bump 无守卫；digest 形同虚设；<code>runtime_current</code> 用 files 逐项比对而非 digest（<code>:1530-1535</code>），两套口径并存。</td>
+  </tr>
+  <tr>
+    <td>新 uninstall 清不掉旧安装</td>
+    <td>删任务用固定 <code>TASK_NAME</code>（<code>host_install.py:81,809</code>），只认新名；安装根默认 <code>commands-host</code>（<code>:135-148</code>）；命名迁移计划（26-12-19-2157）靠"先清旧再改代码"工序，代码里零旧名兼容。</td>
+    <td>用户反馈的"改了代码新的 uninstall 能否正确移除旧的"——答案是不能；旧任务/旧根/旧 marker/旧环境变量成孤儿。</td>
+  </tr>
+  <tr>
+    <td>sync 自举死锁</td>
+    <td><code>my-commit-flow.sync</code> 标 <code>host=true</code> 走 daemon 转发（issue 26-12-20-2055）；daemon 故障时 sync 本身被挡，而升级 daemon 又必须先 sync。</td>
+    <td>会话开工硬性步骤失败，常规命令面无法自愈，需人工注入 <code>DOUBAO_HOST_JOB</code> 标记绕行。</td>
+  </tr>
+  <tr>
+    <td>升级残留</td>
+    <td><code>_deploy_runtime</code> 整体替换能清孤儿 .py（<code>:966-982</code>），但 <code>rmtree</code> 失败时静默保留 <code>.runtime.old.*</code>（<code>:982</code>）。</td>
+    <td>升级失败残留靠"下次覆盖"兜底，无显式告警。</td>
+  </tr>
+</table>
+<p class="aside">Clause 6 套标识之间无绑定常量；守卫测试测了响应版本/管道名/manifest/升级/降级/签名重注册/schema 拒绝，<strong>未测</strong>：版本间同步关系、schema 与运行时绑定、source_digest 完整性、旧命名安装检测。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>四条主线，全部落在 <code>.commands/host/</code> 与 commands 引擎钩子内，不动协议/作业模型/权限：</p>
+<table>
+  <tr><th>主线</th><th>做法</th><th>拍板</th></tr>
+  <tr>
+    <td><strong>B2 解释器解耦</strong></td>
+    <td>daemon 进程改用系统稳定解释器（PATH 上的稳定 python / <code>py.exe</code>），安装时检测并拒绝/告警把 clone 的 <code>.venv</code> 固化为任务解释器。作业执行仍回 clone 用 clone 自己的 venv（D3 不变）。</td>
+    <td>D4</td>
+  </tr>
+  <tr>
+    <td><strong>C 版本治理</strong></td>
+    <td>设单一权威版本常量，其余标识由它派生；加同步守卫测试；<code>source_digest</code> 纳入读取校验，统一 digest 口径。</td>
+    <td>D5</td>
+  </tr>
+  <tr>
+    <td><strong>D 卸载自包含</strong></td>
+    <td>每个安装目录自带它自己的 uninstall（<code>&lt;root&gt;/runtime/host_cli.py uninstall</code>）。定位靠本版本约定（环境变量覆盖 or 默认根），<strong>不扫描公共目录</strong>；委托该安装的 uninstall 清它自己。旧名安装由旧版本代码的卸载流程负责，新代码零旧名知识。升级走"旧代码卸旧、新代码装新"。</td>
+    <td>D6/D7/D8</td>
+  </tr>
+  <tr>
+    <td><strong>A sync 自举</strong></td>
+    <td>sync 死锁作为本次改造的验收用例（不单开支线）：daemon 故障/缺失时 sync 仍能本地直跑，保证升级链路不断。</td>
+    <td>D1/D9</td>
+  </tr>
+</table>
+<h3>落点分期</h3>
+<ol>
+  <li><strong>期一 · 地基</strong>：版本单一权威 + 同步守卫（C），解释器解耦（B2）——先让"装得上、起得来、版本可治"。</li>
+  <li><strong>期二 · 卸载闭环</strong>：安装自带 uninstall + 委托定位 + 升级"旧卸旧新装新"（D）——兑现"改了代码能卸干净"。</li>
+  <li><strong>期三 · 验收</strong>：sync 自举用例 + 真机 + 守卫全量（A）——锁死不回归。</li>
+</ol>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>机器步骤挂在伴随 task <code>host-daemon-self-contained</code>（<code>tasks/26-12-20-2132-…yaml</code>），6 步分期推进：</p>
+<table>
+  <tr><th>步骤</th><th>内容</th><th>验收判据</th><th>分期</th></tr>
+  <tr>
+    <td><code>baseline</code></td>
+    <td>复验 §02 全部锚点（行号会漂，按符号 + grep 重定位），确认 6 套标识定义与 3 处缺口现状。</td>
+    <td>锚点重定位成功，缺口逐条复现或标注已消失。</td>
+    <td>期一</td>
+  </tr>
+  <tr>
+    <td><code>version-unify</code></td>
+    <td>引入单一权威版本常量，其余标识由它派生；补同步守卫测试（覆盖版本间关系 / schema 绑定 / digest 完整性）；读取侧校验 <code>source_digest</code>。</td>
+    <td>守卫测试红→绿可证；digest 篡改被拒；新键进 <code>read_version_marker</code> 与 manifest schema 校验（仅当新增的是 <code>src/auto_qb/config</code> 应用配置键时才走 <code>validate_config</code> + schema）。</td>
+    <td>期一</td>
+  </tr>
+  <tr>
+    <td><code>interpreter-decouple</code></td>
+    <td><code>_resolve_python()</code> 改走系统稳定解释器；安装时检测 <code>.venv</code>/uv 路径并 STOP 告警；降级/升级需显式 <code>--force</code>（保守默认）。</td>
+    <td>装完后计划任务 command 不含任何 clone 路径；旧 <code>.venv</code> 任务被识别并给出修复指引。</td>
+    <td>期一</td>
+  </tr>
+  <tr>
+    <td><code>uninstall-selfcontained</code></td>
+    <td>安装目录自带 uninstall 入口；新增约定定位（环境变量 / 默认根，不扫描公共目录）委托 <code>&lt;root&gt;/runtime/host_cli.py uninstall</code>；升级编排"旧代码卸旧 → 新代码装新"；残留显式告警。</td>
+    <td>旧版由其自带的旧代码 uninstall 完成卸载、新代码只卸自己（D7/D8）；同名同根的本版本安装可由新代码按约定定位委托卸载；<code>.runtime.old.*</code> 残留不再静默。</td>
+    <td>期二</td>
+  </tr>
+  <tr>
+    <td><code>sync-bootstrap</code></td>
+    <td>以 issue 26-12-20-2055 的复现路径为验收用例：模拟 daemon 缺失/损坏/版本落后，确认 sync 可本地直跑不被转发挡住。</td>
+    <td>daemon 不可用时 sync 仍能拉取上游并升级 daemon，死锁不复现。</td>
+    <td>期三</td>
+  </tr>
+  <tr>
+    <td><code>verify</code></td>
+    <td>真机自检（Windows 计划任务 / 命名管道 / 作业转发回 clone venv）+ <code>test.full</code> 闸门 + code-review 收口。</td>
+    <td>真机四实例验收通过；全量测试全绿（见 kb.baseline）；评审 blocker 清零。</td>
+    <td>期三</td>
+  </tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p class="good">grilling 4 轮已把 frontier 走空，D1–D10 全部拍板，无遗留待拍板项。</p>
+<p class="aside">唯一实施期可能再确认的工程细节（非方向性，不阻塞开工）：系统稳定解释器的具体选择（PATH python vs <code>py.exe</code>）应以真机能拉起最高权限任务为准；定位约定的环境变量名沿用本版本命名空间。<code>runtime_current</code> 是否统一到 digest 口径属 C 主线内部取舍，实施时按守卫结果定。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>2026-12-20 grilling 4 轮，逐项拍板（用户答"按推荐"或显式纠正）：</p>
+<table>
+  <tr><th>编号</th><th>决策</th><th>结论</th><th>来源</th></tr>
+  <tr><td>D1</td><td>sync 死锁是否纳入</td><td>纳入为验收用例，不单开支线</td><td>Q1 按推荐</td></tr>
+  <tr><td>D2</td><td>红线</td><td>不改协议语义 / 作业模型 / 权限与 usage 口径</td><td>Q3 按推荐</td></tr>
+  <tr><td>D3</td><td>作业执行环境</td><td>回 clone 用 clone 自己的 venv（原设计正确，保留）</td><td>Q2 用户纠正：venv 不同才是正确形态</td></tr>
+  <tr><td>D4</td><td>解释器</td><td>daemon 进程与 clone 解耦，系统稳定解释器</td><td>Q6 按推荐</td></tr>
+  <tr><td>D5</td><td>版本治理</td><td>单一权威 + 同步守卫 + source_digest 校验</td><td>Q7 按推荐</td></tr>
+  <tr><td>D6</td><td>卸载模型</td><td>每个安装自带 uninstall，委托安装目录的 uninstall 执行</td><td>Q8 用户纠正：每版本自己的卸载流程更好维护</td></tr>
+  <tr><td>D7</td><td>安装定位</td><td>约定定位，不扫描公共目录；旧名由旧版本代码负责，新代码零旧名知识</td><td>Q9′ 按推荐（Q9 用户纠正：LOCALAPPDATA 是公共目录不要乱动）</td></tr>
+  <tr><td>D8</td><td>升级边界</td><td>完整卸载再全新安装，数据保留；升级走"旧代码卸旧、新代码装新"</td><td>Q10 按推荐</td></tr>
+  <tr><td>D9</td><td>验收口径</td><td>解释器解耦 / 卸载自包含 / 版本治理 / sync 自举 四条</td><td>Q11 按推荐</td></tr>
+  <tr><td>D10</td><td>多版本并存与委托失败</td><td>全部委托清理、失败显式报错不静默跳过</td><td>第 3 轮默认口径，用户未改</td></tr>
+</table>
+<p class="aside">被作废的方向（留痕防回头）：①"daemon 自带引擎、执行完全不读 clone"——与 D3 冲突，作废；②"新代码内置旧名检测清理"——与 D7 零旧名知识冲突，作废。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+  <tr>
+    <td>稳定解释器选错，最高权限任务拉不起来</td>
+    <td>系统 PATH python 缺失 / 指向 Store 占位 / 无管理员上下文</td>
+    <td>安装时实跑一次任务注册自检；失败 STOP 并给指引，不静默降级到 clone venv（保守默认）。</td>
+  </tr>
+  <tr>
+    <td>升级编排中途失败，新旧安装并存</td>
+    <td>"旧卸旧"成功但"新装新"失败</td>
+    <td>委托失败显式报错不静默跳过（D10）；保留回滚指引；不在新代码里塞旧名兼容来兜底。</td>
+  </tr>
+  <tr>
+    <td>旧名安装无人清理</td>
+    <td>用户机器上是旧版本、手里没有旧版本代码可执行卸载</td>
+    <td>由旧版本代码自带卸载流程负责（D7）；真机验收覆盖"旧版 → 新版"切换路径；必要时一次性运维手段（非新代码兼容逻辑）。</td>
+  </tr>
+  <tr>
+    <td>版本标识漏 bump 导致协议不匹配重现</td>
+    <td>升级只改了部分标识</td>
+    <td>同步守卫测试钉死派生关系；source_digest 读取校验；bad_token 类不匹配在守卫层拦截。</td>
+  </tr>
+  <tr>
+    <td>作业执行被误改成"不读 clone"</td>
+    <td>实施者把 B2 解释器解耦扩大化</td>
+    <td>D3 为硬底线：job 形状与"回 clone 用 clone venv"不变；真机验收逐条验证作业 cwd/root 指向 clone。</td>
+  </tr>
+  <tr>
+    <td>计划外缺陷诱惑顺手改</td>
+    <td>实施中撞见本次范围外问题</td>
+    <td>范围守恒：一行不改，入池 issues/；scope-guard 判定是否现在修。</td>
+  </tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-20-2132</span> 来源：会话 grilling 4 轮（用户逐项拍板 D1–D10）+ 三路只读子代理取证。要点：界定"自包含"为 daemon 自身层（解释器/安装/卸载/版本）与 clone 解耦，作业执行层仍回 clone venv；四条主线 B2/C/D/A，三期落地，6 机器步骤挂伴随 task。</li>
+</ul>
+
+</div>
+</body>
+</html>
