@@ -8,7 +8,9 @@
 - test_default_install_dir_and_effective_data_dir      安装根/数据目录: 环境覆盖与 Windows/POSIX 默认
 - test_source_manifest_excludes_tests_and_is_stable    源清单仅收正式 .py(排除 test_*/__pycache__), digest 稳定且随内容变化
 - test_task_xml_logon_highest_restart_and_signature    任务 XML: 登录自启/最高权限/崩溃重启/防多实例/隐藏; 签名随参数变化且 XML 转义
-- test_interpreter_warning_flags_unstable_paths        解释器在 .venv/uv 目录时给出不稳定告警(F8)
+- test_interpreter_warning_flags_unstable_paths        解释器在 .venv/uv 目录时给出不稳定告警(F8, 兼容旧任务)
+- test_resolve_python_returns_bare_command             解释器解耦: 裸命令名 Windows pythonw.exe / POSIX python3, 不依赖 sys.executable
+- test_task_definition_command_has_no_clone_path       _task_definition command 为裸命令名, 不含 clone 路径/绝对路径
 - test_payload_roundtrip_and_rejects_garbage           提权载荷 base64+JSON 往返; 非法/超长/未知 schema/action 全拒(F1/F2)
 - test_apply_install_validates_payload_paths           提权侧 apply 校验安装根/暂存目录/文件名, 越界一律 bad_payload
 - test_apply_install_hardens_acl_before_register       提权侧顺序: 部署 -> 加固 ACL -> 注册任务; ACL 失败即停手不注册
@@ -23,6 +25,7 @@
 - test_install_daemon_running_guard_stops_or_blocks    旧进程守卫: 有任务时先停止再升级; 停不掉则拒绝且不覆盖运行时
 - test_install_blocks_foreign_daemon_without_task      无任务承载的旧进程: 新装直接拒绝且不创建运行时
 - test_install_uac_declined_keeps_nothing_for_retry    UAC 取消: 不改动运行时, 重试可继续
+- test_install_elevated_uses_bare_python_command       提权子进程 args[0] 为裸命令名, 不含 clone 路径
 - test_install_elevated_timeout_reports_and_not_registered  提权等待超时(124): 明确报错且不写 task_signature(F3)
 - test_install_task_query_failure_stops_install        计划任务查询失败: 报 task_query_failed 而不是当未注册(F6)
 - test_install_task_absent_after_register_raises       注册后复核仍缺失: 抛 task_register_failed 且标记签名留空(F3)
@@ -410,6 +413,31 @@ class DefaultsAndManifestTest(unittest.TestCase):
         self.assertEqual(hi.interpreter_warning(r"C:\Program Files\Python313\pythonw.exe"), "")
         self.assertEqual(hi.interpreter_warning(""), "")
 
+    def test_resolve_python_returns_bare_command(self):
+        with mock.patch.object(hi, "IS_WINDOWS", True):
+            self.assertEqual(hi._resolve_python(), "pythonw.exe")
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            self.assertEqual(hi._resolve_python(), "python3")
+        for _windows in (True, False):
+            with mock.patch.object(hi, "IS_WINDOWS", _windows):
+                command = hi._resolve_python()
+            self.assertNotIn(os.sep, command)
+            self.assertNotIn("/", command)
+            self.assertNotIn(":", command)
+            self.assertNotIn(str(SCRIPTS_DIR), command)
+
+    def test_task_definition_command_has_no_clone_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.object(hi, "IS_WINDOWS", True):
+                spec = hi._task_definition(root, root / "data")
+            self.assertEqual(spec["command"], "pythonw.exe")
+            self.assertNotIn(str(SCRIPTS_DIR), str(spec["command"]))
+            self.assertNotIn(os.sep, str(spec["command"]))
+            self.assertNotIn("/", str(spec["command"]))
+            self.assertEqual(spec["working_dir"], str(hi.runtime_dir(root)))
+            self.assertIn("<Command>pythonw.exe</Command>", hi.build_task_xml(spec))
+
 
 class InstallFlowTest(InstallFlowBase):
     def test_install_fresh_deploys_via_apply_marker_and_task(self):
@@ -614,6 +642,24 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(payload["files"], {k: v["sha256"] for k, v in manifest["files"].items()})
         self.assertIn("<RunLevel>HighestAvailable</RunLevel>", payload["xml"])
         self.assertTrue(host_state.is_within_root(str(self.root), payload["staged_dir"]))
+
+    def test_install_elevated_uses_bare_python_command(self):
+        self.elevated = False
+        seen: list[list[str]] = []
+        real_main = hi.main
+
+        def _spy(args, **kwargs):
+            seen.append(list(args))
+            with contextlib.redirect_stderr(io.StringIO()):
+                rc = real_main([hi.ELEVATED_APPLY_FLAG, args[-1]])
+            return rc, ""
+
+        with mock.patch.object(hi, "_run_elevated", side_effect=_spy):
+            self.install()
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][0], "pythonw.exe")
+        self.assertNotIn(str(SCRIPTS_DIR), seen[0][0])
+        self.assertNotIn(os.sep, seen[0][0])
 
     def test_install_elevated_timeout_reports_and_not_registered(self):
         self.elevated = False
@@ -852,8 +898,10 @@ class InspectTest(InstallFlowBase):
         self.assertEqual(current["task_state"], "present")
         self.assertTrue(current["task_current"])
         self.assertEqual(current["task_command"], hi._resolve_python())
-        self.assertTrue(current["task_python_exists"])
+        # 裸命令名靠 PATH 解析, task_python_exists 的 cwd 相对文件检查不再代表可用性
         self.assertTrue(current["task_python_matches"])
+        self.assertNotIn(os.sep, current["task_command"])
+        self.assertNotIn("/", current["task_command"])
 
         self.bump_source()
         outdated = self.inspect()
@@ -1607,7 +1655,7 @@ class CliTest(InstallFlowBase):
         self.assertEqual(rc, 0, out)
         self.assertIn("daemon=offline", out)
         self.assertIn("[WARN] 计划任务已就绪但立即启动失败", out)
-        self.assertIn("[WARN] 计划任务解释器位于易被重建/清理的路径", out)
+        self.assertNotIn("计划任务解释器位于易被重建/清理的路径", out)
 
         # 无变更且未尝试启动时不得谎报「启动失败」(非 Windows 降级即无启动尝试)
         with mock.patch.object(hi, "IS_WINDOWS", False):

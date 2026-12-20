@@ -18,9 +18,9 @@ steps:
   evidence: HostVersion/HOST_VERSION 单一权威契约+read_version_marker source_digest 读取即校验+runtime_current digest 口径; test_host_version_guard 4 用例红→绿, test_host_install 69 passed; 评审 F1 minor 已修(签名走权威契约), 检1/1自查49行
   updated: 2026-12-20 22:32
 - id: interpreter-decouple
-  state: open
-  evidence: ''
-  updated: 2026-12-20 21:32
+  state: done
+  evidence: 'D12 极简方案: _resolve_python 返回裸命令名(pythonw.exe/python3)靠 PATH 解析, 去掉 sys.executable/clone 路径固化; host_cli 展示侧对裸名跳过存在性判断; F8 docstring 同步; 新增 3 例, test_host_install 72 passed/目录 289 passed; 检1/1轮2零发现。前两案(动态发现/自带运行时+Authenticode)已作废回退'
+  updated: 2026-12-21 00:41
 - id: sync-bootstrap
   state: open
   evidence: ''
@@ -50,5 +50,35 @@ events:
   step: ''
   from: ''
   to: 'version-unify 评审收批: 正确性面检 1 条 F1(minor, HostVersion.task_signature 未走生产路径)引文 PASS 且已修——_task_definition 改调 host_protocol.HOST_VERSION.task_signature, 测试改走真实 _task_definition 路径验证绑定, 签名值逐字节不变; 独立复跑 test_host_install 69 passed 全绿(子代理报的 1 failure 为环境瞬时抖动); 发现×修复对照 F1 引文 PASS+已修, 测试行为=静态+复跑; 修1/入池0/检1/1/轮1/自查49行'
+- time: 2026-12-20 23:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '方向变更(D11, 用户拍板): interpreter-decouple 从「动态发现系统解释器(py.exe/PATH+可信根白名单)」改为「自带 Python 运行时」。理由: 动态发现方案 r1 检 4 条(PATH 劫持 major)、r2 复评检 7 条(2 major: LOCALAPPDATA 用户可写根被当可信、启动器输出 known_root=False 放行), 越修越复杂且提权面无法收敛; 用户权衡安全 vs 可用性(本机 Python 装 C:\Users\11059\AppData\Local, 排除则装不上)后选自带运行时彻底消除依赖。已回退被推翻的动态发现实现(git restore 3 文件, 工作树回 f80e80e6), 整批评审缓存归档为 f80e80e6055c.void-direction-change(保留证据)。下一步: 调研自带运行时可行性后重做。'
+- time: 2026-12-20 23:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '自带Python运行时实施决策(实施细节按保守默认自定, 非方向性): 来源=安装时从本机 sys.base_prefix 复制最小可运行 CPython 子集到安装根的 runtime/python 子目录 (pythonw.exe/python.exe/python3.dll/python3XX.dll/vcruntime140*.dll/Lib 去 site-packages+__pycache__+test/DLLs); 不用 embeddable(项目无素材+离线约束+新下载渠道违背自包含初衷); 体积约 43M(纯标准库24M+DLLs19M)。关键时序: 首次安装时自带解释器尚未落地, 提权子进程用当前 sys.executable 做一次性引导(不可避免, 属安装入口依赖), 自包含目标=daemon 运行时(计划任务)零外部依赖。runtime-scout 8 条关键约束已梳理供实施 spec。'
+- time: 2026-12-21 00:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '方向再变更(D12, 用户拍板): 放弃自带Python运行时+Authenticode(实施后评审 1 major+7 minor, 改动滚到939行, 且 Authenticode 校验/测试触发本机大量未签名阻止弹窗、把可用 Python 收窄到必须已签名)。用户判定绕远路, 回退到 f80e80e6 重写。新方向: daemon 解释器采用朴素方案——cwd 下 python 直跑或考虑 venv, 不再搞动态发现白名单/自带运行时/签名校验。已 git restore 代码 2 文件、归档评审缓存 f80e80e6055c 为 .void-authenticode。下一步按新方向轻量实现 interpreter-decouple。'
+- time: 2026-12-21 00:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'D12 落地细化(用户拍板): interpreter-decouple 采用极简方案——计划任务 command 改为裸 python/pythonw(不固化绝对路径), working_dir 设安装目录, 靠系统 PATH 解析; 不做动态发现白名单/自带运行时/Authenticode/专用 venv。彻底去掉 clone 路径依赖, 代码量最小; 代价是依赖 PATH 上有 Python。按此轻量实现。'
+- time: 2026-12-21 00:41
+  command: kb.step
+  step: interpreter-decouple
+  from: open
+  to: done
+- time: 2026-12-21 00:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'interpreter-decouple 评审收批: 首轮正确性面检 1 条 nit(host_install.py:37 F8 docstring 陈旧)引文 PASS 已修; 关键风险 ShellExecuteExW 裸 lpFile 据微软官方文档证伪(裸名按 CWD/System32/PATH 搜索, runas 官方示例即裸名), task_python_exists 展示侧防护充分; r2 复评零发现。发现×修复对照 F1 nit 引文 PASS+已修(纯文档两行), 测试行为=静态审读无执行; 修0( nit 留痕)/入池0/检1/1/轮2。D12 极简方案落地: 裸 python 命令名+PATH, 前两案作废已归档(f80e80e6055c.void-direction-change/.void-authenticode)'
 hold: ''
-checksum: bbd67ed2c1491dac261b7c1d1c5e1b4b8a450c11cb8ebb5061e10beb96e9fe2c
+checksum: 3b04da85976ea559b8132e794aca33814d125eac3f7144956667e4d69f8d68a0

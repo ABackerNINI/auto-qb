@@ -34,8 +34,8 @@
    错误), 后者一律报 task_query_failed, 不静默当 absent, 免得卸载留下孤儿任务、安装反复重注册。
  - 提权等待超时(F3): 超时即 TerminateProcess 结束提权子进程, 且注册后一律用 _task_state()
    复核真实结果, 版本标识只在复核通过后写 task_signature。
- - 解释器稳定面(F8): 安装时若解释器落在 .venv / uv 托管目录就给出告警; status 比对计划任务里
-   固化的解释器路径, 已不存在时给明确的重装指引, 不只报 task_current=False。
+ - 解释器稳定面(F8): 计划任务使用裸命令名(pythonw.exe/python3)靠 PATH 解析, 不固化 clone 路径;
+   interpreter_warning 仅为兼容已装旧任务的绝对路径(.venv/uv)告警; status 展示侧对裸名跳过存在性判断。
  - 非 Windows: 仍可复制运行时与写版本标识, 计划任务/进程检查/ACL 加固降级跳过并在结果中标明。
  - 测试安全: 所有 schtasks/提权/进程探测/启动/ACL 都收敛到可打桩函数; 单元测试只使用临时目录,
    绝不实际改动本机计划任务或真实 %LOCALAPPDATA%\\commands-host。
@@ -352,16 +352,12 @@ def _current_user() -> str:
 
 
 def _resolve_python() -> str:
-    exe = Path(sys.executable)
-    if IS_WINDOWS and exe.name.lower() != "pythonw.exe":
-        candidate = exe.with_name("pythonw.exe")
-        if candidate.is_file():
-            return str(candidate)
-    return str(exe)
+    """计划任务/提权子进程统一用裸命令名, 靠系统 PATH 解析, 不固化 clone 解释器绝对路径。"""
+    return "pythonw.exe" if IS_WINDOWS else "python3"
 
 
 def interpreter_warning(python_exe) -> str:
-    """解释器路径稳定性告警(F8): .venv / uv 托管目录会在重建或清理后让任务静默失败。"""
+    """兼容旧任务: 只有固化为绝对路径且落在 .venv/uv 时才告警; 新裸命令名靠 PATH, 无路径可判定。"""
     text = str(python_exe or "")
     if not text:
         return ""
