@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>sync 挂宿主转发导致 daemon 故障时无法自举（循环依赖） · bug · 计划外问题</title>
+<meta name="issue-slug" content="sync-daemon-forward-bootstrap-deadlock">
+<meta name="issue-stamp" content="26-12-20-2055">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="sync-daemon-forward-bootstrap-deadlock">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-20-2055-sync-daemon-forward-bootstrap-deadlock.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="sync 挂宿主转发导致 daemon 故障时无法自举（循环依赖）">
+<meta name="issue-summary" content="my-commit-flow.sync 标 host=true 走 daemon 转发；daemon 老旧/损坏时 sync 本身被挡，而升级 daemon 又必须先 sync，形成死锁——daemon 检测/转发不该挂在 sync 上">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>sync 挂宿主转发导致 daemon 故障时无法自举（循环依赖）</h1>
+<p class="lede">my-commit-flow.sync 标 host=true 走 daemon 转发；daemon 老旧/损坏时 sync 本身被挡，而升级 daemon 又必须先 sync，形成死锁——daemon 检测/转发不该挂在 sync 上</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-20-2055-bug-sync-daemon-forward-bootstrap-deadlock</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-20 20:55</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>会话首轮按硬性规程跑 <code>commands run my-commit-flow.sync</code>（每会话开工必跑）。本机运行的是旧版宿主转发守护进程（<code>doubao-host</code>，会话中由 <code>host.install</code> 于 20:48:45 拉起，本地分支落后上游 15 笔）。sync 标了 <code>host = true</code>，被透明转发给该守护进程执行——而守护进程本身已损坏 / 版本陈旧，于是 sync 这个「本该用来把上游新版 daemon 代码拉进来的命令」被挡在门外。</p>
+  <p>形成循环依赖：<strong>修 daemon 要先 sync 拉新代码 → sync 又要经 daemon 转发 → daemon 坏了转不动</strong>。正常命令面无法自举，只能靠手动注入 <code>DOUBAO_HOST_JOB</code> 标记绕过转发、本地直跑 sync，再卸载旧 daemon / 重装新 daemon 才恢复。</p>
+  <p>触发条件：daemon 缺失 / 损坏 / 版本落后到与调用方协议不匹配（本次表现为 <code>bad_token: token 未登记</code>），且此时恰好需要 sync。与平台相关：宿主转发为 Windows 计划任务 + 命名管道机制。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-20 20:48~20:54，本机 Windows / Git Bash
+
+# ① 首轮 sync：daemon 管道不通
+$ commands run my-commit-flow.sync
+[STOP] my-commit-flow.sync: 宿主转发不可用(pipe_unavailable): 无法连接宿主守护进程管道 \\.\pipe\doubao-host-11059 ...
+
+# ② host.install 拉起的是旧版 doubao-host（version.json installed_at=2026-12-20T20:48:45）
+$ commands run host.install
+install_root=...\doubao-host  runtime=updated version=1.0.0  task=DoubaoHostForward registered  daemon=started
+
+# ③ 再跑 sync：被旧 daemon 以 bad_token 拒绝
+$ commands run my-commit-flow.sync
+[STOP] my-commit-flow.sync: 宿主转发被拒(bad_token): token 未登记
+
+# ④ 绕转发本地直跑（注入 DOUBAO_HOST_JOB 标记触发引擎 _host_in_job 本地执行分支）→ 成功
+$ DOUBAO_HOST_JOB=manual-sync commands run my-commit-flow.sync
+同步: 远端领先 15 笔 → 快进 b00818f1→a350c459
+同步成功 a350c459
+
+# ⑤ 同步后新代码含迁移+修复提交，卸载旧 daemon（含 purge）→ 装新 daemon → 转发链路恢复
+$ commands run host.uninstall -- --purge-data
+  task=DoubaoHostForward removed data=purged
+$ commands run host.install
+  install_root=...\commands-host  task=CommandsHostForward registered  daemon=started
+$ commands run my-commit-flow.sync
+  已同步 a350c459   # 走新 daemon 转发，bad_token 消失
+
+# 上游相关提交（同步后进入工作树）
+a350c4596 ♻️ 宿主转发守护进程去 doubao 命名迁移到 commands-host
+aeaf6aae4 🐛 修复守护进程队列线程启动失败卡死并接通 WorkBuddy 会话标识</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>daemon 不可用 / 版本落后到协议不匹配（pipe_unavailable / bad_token 等），且此刻正要跑 sync（会话开工首轮必跑，无豁免）。本地分支落后上游时必踩。</td></tr>
+    <tr><td>影响范围</td><td>所有 <code>host = true</code> 的任务在 daemon 故障时均被挡；sync 特殊在于它是恢复 daemon 的前置——因此故障不可逆自举。本次 manual 绕过靠注入 <code>DOUBAO_HOST_*</code>（新代码为 <code>COMMANDS_HOST_*</code>）本地直跑，属引擎内部防递归开关，非公开排障入口。</td></tr>
+    <tr><td>严重度</td><td>中高：会话开工硬性步骤失败，常规命令面无法自愈，需人工介入手工卸载 / 重装 daemon；若无 manual 绕过知识则完全卡死。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>.commands/my-commit-flow/config.toml:20</code>（取证 2026-12-20 20:55）· <code>[tasks."my-commit-flow.sync"]</code> 段内 <code>host = true</code> · grep 关键词 <code>host *= *true</code> —— 把 sync 挂上宿主转发的开关，位置就在这里。</li>
+    <li><code>.agents/skills/commands/scripts/run.py:81-86</code>（取证 2026-12-20 20:55）· <code>cmd_run</code> / <code>if task.host and not _host_in_job()</code> · 转发改道判定，任何 host=true 任务在自证前就改道；<code>_host_in_job</code>（:663）靠环境里任一 <code>DOUBAO_HOST_*</code> 标记判本地执行。</li>
+    <li><code>.commands/host/scripts/host_protocol.py:36</code>（同步新代码后）· <code>HOST_MARKER_PREFIX = "COMMANDS_HOST_"</code> · 上游迁移后的新标记前缀（引擎侧同值定义在 <code>.agents/skills/commands/scripts/run.py:640</code>），grep <code>COMMANDS_HOST_</code>。</li>
+    <li><code>.commands/host/scripts/host_install.py:157</code>（同步新代码后）· <code>effective_data_dir</code> · 上游迁移后的新数据目录 <code>%LOCALAPPDATA%\commands-host</code>，grep <code>commands-host</code>。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">sync 是本该用来拉取上游（含新版 daemon）代码的「自举」命令，却标了 <code>host = true</code> 被挂到 daemon 转发上。daemon 一旦故障，执行 sync 的前提（daemon 可用）与 sync 的目的（修复 / 升级 daemon）互为死锁。结论：daemon 检测 / 转发不该挂在 sync 上——位置错了。本次 <code>bad_token: token 未登记</code> 是旧 daemon 未接通会话标识的症状，正由上游 <code>aeaf6aae4</code>「接通 WorkBuddy 会话标识」修复；重装新 daemon 后同一条 sync 恢复，佐证的是「旧 daemon 故障挡住 sync」这一环，而非排除 token / 会话标识因素。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>方向：让 sync 走本地直跑，不被宿主转发。候选：</p>
+  <ul>
+    <li>去掉 <code>my-commit-flow.sync</code> 的 <code>host = true</code>（或引擎对该任务显式豁免转发），代价：sync 里的 git 网络子命令回到沙箱内跑，需确认超时 / 权限在沙箱可接受。</li>
+    <li>引擎层识别「自举类」任务白名单，daemon 不可用时对白名单任务自动降级本地执行，代价：改引擎转发判定，影响面更广需守卫。</li>
+    <li>给 <code>host = true</code> 任务加「daemon 不可用时显式本地回退」开关，代价：与现规程「daemon 不可用绝不静默回退沙箱」冲突，需重新拍板。</li>
+  </ul>
+  <p class="hint">不在本报告实施；认领后先复验锚点再定方案。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-20 20:55 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-20 21:03 — 提交前评审：正确性面 3 条发现（F1/F2 minor、F3 nit）均引文通过并已修（§05 根因表述、§04 锚点文件、§01 安装时间线）；状态仍 <strong>Open</strong>，未修缺陷本体。</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-20-2055-bug-sync-daemon-forward-bootstrap-deadlock.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
