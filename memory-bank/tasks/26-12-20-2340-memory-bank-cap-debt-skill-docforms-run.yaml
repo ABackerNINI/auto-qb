@@ -1,0 +1,15 @@
+key: memory-bank-cap-debt-skill-docforms-run
+topic: memory-bank-cap-debt-skill-docforms-run
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-20 23:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '清理 doc.caps 三项 cap 债务: SKILL.md 参照设计段(与 references 重复)精简为指针; doc-forms 主键形态段 / run 客户机形态节整段逐字外迁 attachments 原位留指针; 三份文档降到 3667/7906/7620, doc.caps --strict 零债务, 外迁段逐字守恒核对一致, kb.check/doc.drift/doc.links/test.ascii 绿, 评审零发现'
+hold: ''
+checksum: fc71a1fc933a015eb834fb944744fbaa633e771f8e19c9ca9dd0ee1dbb782d7d
