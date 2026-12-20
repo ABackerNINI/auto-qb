@@ -41,5 +41,20 @@ events:
   step: ''
   from: ''
   to: '收尾补记: 新增坑档 review-finalize-after-fix(修复后重跑 review.finalize 会把已改掉的引文判成幻觉引文, 评审台账失真); 本批收批时踩中一次, 台账里 9 条真实发现曾被误判驳回, 已按快照指纹还原评审原文重跑收轮修复, 台账回到 检 15/15 修 15; 全量复核全绿(见 kb.baseline)'
+- time: 2026-12-20 23:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '坑档单独成批: 坑档 review-finalize-after-fix 连同它的检索未命中记录不并入计划件那笔(会让该批超过 400 行而首轮只派了一个评审面), 作为紧随的第二笔单独评审后入库'
+- time: 2026-12-20 23:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '更正前两条记账: 坑档 review-finalize-after-fix 没有入库 —— 第二批评审指出它是已记坑 ops/review-ingest-rerun-after-fix-refute(2026-12-14 入库)的复发, 已删除重复档, 改为 kb.pit recur 记复发(含没命中原因与实际处置)并补四个触发词; 计划件那笔(87c5b143)的评审台账是按快照指纹还原评审原文后重跑收轮恢复的, 与该坑档 fix 第三四条规定的处置不一致, 这一点同样记在复发记录里'
+- time: 2026-12-20 23:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review(第二笔, 坑档批): 正确性单面 r1, 发现 5 条(major 1/minor 3/nit 1), 引文 5/5 通过, 全部相关; 对照表(位置/修法): F1 L20 major 新档的处置与旧档 ops/review-ingest-rerun-after-fix-refute 的 fix 第三四条互斥, 删除新档, 复发记到旧档; F2 L1 minor 本条是已记坑的复发而非新坑, 对旧档 kb.pit recur 并写明没命中原因; F3 L20 minor 规则写成无条件不再跑 finalize, 随新档删除而消解(旧档 fix 本就限定为旧轮); F4 L24 minor 引文出处写错, 随新档删除而消解; F5 L22 nit 守阵理由自相矛盾, 随新档删除而消解; 修 4/入池 0/检 5/5/轮 1, 增量 77 行自查闭合; 测试行为: 纯知识库文档批, kb.pit check 与 kb.check 通过'
 hold: ''
-checksum: e47b6f8179b83569ad815c7ef51f967b4f980324c62fee7f89dbe3c815ba5cd9
+checksum: b4df9508e0bfe028964c8308cc29b6c075f018294ff5af563dc52a928b4ccc5d

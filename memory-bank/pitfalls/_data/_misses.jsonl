@@ -63,3 +63,5 @@
 {"query": "group key base64 解码 乱码 qB", "class": "testing", "time": "2026-12-19T03:14:25+08:00"}
 {"query": "qB group key 编码 base64 分组", "class": "backend", "time": "2026-12-19T03:14:26+08:00"}
 {"query": "测试抖动 flaky 重跑", "class": "testing", "time": "2026-12-19T08:24:15+08:00"}
+{"query": "修复后重跑 review.finalize 收轮, 已改掉的引文被判成幻觉引文驳回, 台账修和检的计数变小", "class": "git", "time": "2026-12-20T23:24:20+08:00"}
+{"query": "修复后重跑 review.finalize 收轮, 已改掉的引文被判成幻觉引文驳回, 台账修和检的计数变小", "class": "git", "time": "2026-12-20T23:48:05+08:00"}
