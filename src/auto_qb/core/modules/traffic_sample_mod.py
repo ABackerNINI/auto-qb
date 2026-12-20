@@ -88,7 +88,7 @@ flush 驱动与跨天切块(§3.3):
 
 优雅退出 stop() 钩子(§3.4): 经 host.stop_all() 触发 —— 封全部开放游程 + 全量 flush +
 聚合封口(完结层级照常检查落 agg); dry_run 短路; 幂等; OSError 按落盘失败口径告警不上抛。
-qbmanager 的 finally 与 state.save 顺序不改。
+qbmanager 的 finally 与 state.flush_all 顺序不改(期三 D10: 退出落盘改全量 + fsync)。
 
 聚合分层与恢复(S2b, §04): agg.dat(hour/day/month 9 列 + cov_s, 每系列一个, 追加混存;
 行型与逐级派生 v4 不变, 仅跨块结算规则改 —— 见 _agg_feed/_agg_credit_day_file):

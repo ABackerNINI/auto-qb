@@ -380,6 +380,9 @@ class SkipMixin:
 
     def _skip_step_delete(self, job: SkipJob) -> None:
         """删除种子(保留文件); keep_record=True: 不动快照(见 QbApi.torrents_delete 注)"""
+        # D10 屏障: _backup_torrent 已把 skip_check_backup 元数据写进 misc 片, 删种(不可逆)
+        # 前必须落盘 —— 强杀跳过 finally 时周期可能未到, 凭据丢了就无从恢复 .torrent。
+        self.state.barrier("misc")
         try:
             self._ctx.api.torrents_delete(torrent_hashes=job.hash, keep_record=True)
         except Exception as e:

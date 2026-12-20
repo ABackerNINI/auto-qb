@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable, Iterable, List, Optional, Tuple
 
 from ..infra import utils
+from ..infra.clock import Clock, SYSTEM_CLOCK
 from ..infra.versioning import CURRENT_VERSIONS, migrate
 from .state_store import ShardedStateStore
 from ..torrents import TorrentStore
@@ -177,10 +178,13 @@ class StateService:
 
     单一写线程约束不变(kb.pit show concurrency-f5b830e6e9): 本服务与 store 都无锁无线程。
     """
-    def __init__(self, state_file: str) -> None:
+    def __init__(self, state_file: str, clock: Clock = SYSTEM_CLOCK) -> None:
         self.state_file = state_file
         # 唯一存储后端: 分片引擎。load/save/物化/孤儿清理全委托它, 本类不再直接碰 state.json。
         self._store = ShardedStateStore(state_file)
+        # 周期落盘时钟(clock.py D8 构造期注入制): 默认 SYSTEM_CLOCK 向后兼容; qbmanager 透传
+        # 自己的 _clock, 使 flush_dirty 守闸与 next_flush_at 同源(假钟场景不拿真钟 now 比假钟到期点)。
+        self._clock = clock
         # 周期落盘到期点: run() 加载状态后重置为首个到期点(manager._next_state_flush_at 委托)
         self.next_flush_at: float = 0.0
 
@@ -394,12 +398,45 @@ class StateService:
         !interval 由调用方每调用现读传入(热重载 L0 语义: 改间隔即刻生效), 服务自身不持配置。
         刻意不做写点级 dirty 插桩: state 写点散在多个模块/动作文件, 逐点插桩必漏,
         周期兜底对未来新增写点同样生效。单一写线程约束不变 —— 本方法只在主循环线程跑。
+        D10: 到期后只交 flush_dirty(ignore_interval=True) —— 闸已在此判过, 不再二次判;
+        分片态无脏片时 store.save() 自身 no-op(「非脏 + 破间隔」不重写 manifest/D10)。
         """
         if interval <= 0:
             return
         if now >= self.next_flush_at:
-            self.save()
+            self.flush_dirty(ignore_interval=True)
             self.next_flush_at = now + interval
+
+    def flush_dirty(self, ignore_interval: bool = False) -> None:
+        """显式只写脏片(分片态 store.save 只提交脏片 + 最后原子替换 manifest; legacy 态写单文件)
+
+        ignore_interval=False 守周期闸(未到期 no-op); True 忽略间隔立即写 —— 周期回调
+        (maybe_flush 已判过闸)、危险动作屏障与人工强制 flush 走 True。非脏时 store.save()
+        自身 no-op, 故本方法不会因「破间隔」重写全量(D10)。仅主循环线程调用。
+        """
+        if not ignore_interval and self._clock.now() < self.next_flush_at:
+            return
+        self.save()
+
+    def flush_all(self) -> None:
+        """全量 + fsync(优雅退出 / 人工触发): 标记全片脏后走 save, 5 片与 manifest 全量重写。
+
+        atomic_write 内含 f.flush + os.fsync + os.replace(共享 _replace_retry), 「全量」指
+        拓扑上的所有片而非绕过原子写。未物化 legacy 态退化为单文件全量写, 与退出路径既有
+        语义一致。仅主循环线程调用。
+        """
+        self._store.mark_all_dirty()
+        self.save()
+
+    def barrier(self, shard: str) -> None:
+        """危险动作前落盘屏障: 强制提交目标片(及其余脏片), 不看周期间隔(D10)。
+
+        用于 skip_check_backup 写入后删种前(misc 片)、relocate 相位切换下发 setLocation 前
+        (relocate 片): 强杀跳过 finally 时凭据已落盘, 不因周期未到而丢。目标片标脏后复用
+        flush_dirty(ignore_interval=True), 分片态只写脏片, 不重写全量。仅主循环线程调用。
+        """
+        self._store.mark_dirty(shard)
+        self.flush_dirty(ignore_interval=True)
 
     # ---------- 执行历史(规则去重依据) ----------
 

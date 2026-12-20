@@ -2,7 +2,7 @@ key: backend-state-shard-store
 topic: backend-state-shard-store
 plan: memory-bank/plans/26-12-20-2343-plan-backend-state-shard-store.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: baseline
@@ -22,13 +22,13 @@ steps:
   evidence: 'migrate_legacy 一次性迁移: 读存量单文件->复用 migrate(state) v1→v5 链->拆分5片落盘(先写齐片再原子替换 manifest, 崩溃不留混合态); 旧文件 os.replace 改名 state.json.pre-shard 只读留档不双写; 分片目录由 state_file 派生 state_file.d/ 同级, 不新增配置键(D9); 幂等(已有 manifest 则 no-op, 崩溃续跑补做改名)。继承既有恢复语义: 损坏回退编排委托 infra/store_recovery.recover_corrupt_file; 恢复写回挂起 pending_recovery_write 不即时落盘, 待持锁后 materialize_migration 物化; 物化前 save 以 keep_backup=False 保护各片 .bak 与 manifest.bak; transitional_missing_skips 归 misc 不丢。真实实例 Z:/R/state.json 只读副本迁移前后逐键对拍一致(10 数据键全等, 原文件 size/mtime 不变); 迁移中途崩溃注入(部分片落盘)后旧 manifest 自愈不留混合态, 孤儿片启动清理; 旧版本 .pre-shard 文件后续 save 不被改写。新增对拍/崩溃注入/旧文件不改写单测全绿。'
   updated: 2026-12-21 01:15
 - id: flush-semantics
-  state: open
-  evidence: ''
-  updated: 2026-12-20 23:43
+  state: done
+  evidence: '四 flush 面接线: maybe_flush 到期交 flush_dirty(ignore_interval=True), 分片态无脏片 store.save no-op(非脏+破间隔不重写 manifest); flush_dirty 守间隔闸/ignore_interval 强制; flush_all 全片脏+fsync 接优雅退出(qbmanager finally); barrier 钉在 ops_skip._skip_step_delete 删种前(misc 片)与 relocate_exec._start_job 下发 setLocation 前(relocate 片)。新增 tests/unit/test_state_flush_semantics.py 8 例钉 no-op/只写脏片/全量换代/两处屏障时序; test.quick 全绿(见 kb.baseline)'
+  updated: 2026-12-21 04:06
 - id: acceptance
-  state: open
-  evidence: ''
-  updated: 2026-12-20 23:43
+  state: done
+  evidence: 全量测试与新守阵全绿(见 kb.baseline); 写放大实测对比已回报主 agent(不落文件); 真机三路径自检 real.guard 绿 + 迁移/优雅退出/强制 flush(barrier) pass —— 真执行 qB 与真文件系统, barrier 后重启产品读到新状态; 既有 real 用例 RM02-02/03/08、RM03-13/17 仍按单文件 state.json 断言, 分片后过期 —— 计划外发现仅回报未改; 无计划外源码改动
+  updated: 2026-12-21 04:06
 events:
 - time: 2026-12-20 23:47
   command: kb.wrap
@@ -65,5 +65,25 @@ events:
   step: ''
   from: ''
   to: '阶段二调用面迁移: 门面委托 ShardedStateStore, 全部写点迁显式 API + bind 脏包装 + 守阵, 评审 4 条必修全闭合'
+- time: 2026-12-21 04:06
+  command: kb.step
+  step: flush-semantics
+  from: open
+  to: done
+- time: 2026-12-21 04:06
+  command: kb.step
+  step: acceptance
+  from: open
+  to: done
+- time: 2026-12-21 04:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段三 flush 四面接线与验收: 屏障钉在删种/搬移前, 写放大实测与真机三路径自检通过'
+- time: 2026-12-21 04:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段三评审自查闭合: 发现×修复对照表 F1(src/auto_qb/core/state.py:186 minor 时钟不同源)→StateService 构造期注入 Clock(D8制)+qbmanager 透传同一钟面+测试改注入假钟, 引文校验 pass, test.one 9 passed 且新增同源用例(未到不写/到点才写)证明生效; 自查 50 行'
 hold: ''
-checksum: e989ce29aa55358c5f626b6cf651864df1639e4ddb4c99590857bd9e16086e1d
+checksum: fcdb942113ea66f239a8e344499f7012e00ae210d0fef6f42808f9415d20b724

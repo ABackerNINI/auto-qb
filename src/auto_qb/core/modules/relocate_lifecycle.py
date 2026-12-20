@@ -63,7 +63,7 @@ class LifecycleMixin:
         补写只在本会话接管过 job 账(_load_jobs 恢复过 / register_job/_set_job 动过)时做:
         _persist 是整段重写(内存表覆盖 state 的 relocate.jobs), 而 enabled=false 启动且未
         热启用时内存 _jobs 为空 —— 无条件补写会把 state 里的历史在途 job 整段清空, 紧随
-        stop_all 的 ctx.state.save() 落盘后清账即永久失账(别名链接无人收口、未收尾拦截失明)。
+        stop_all 的 ctx.state.flush_all() 落盘后清账即永久失账(别名链接无人收口、未收尾拦截失明)。
         跳过补写 = state 维持上次会话的账, 下次启用时由 _load_jobs 正常恢复。
 
         回收 daemon 是独立进程, 不随 auto-qb 消亡(D10 收敛公理: 它要在 auto-qb 不在时

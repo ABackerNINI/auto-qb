@@ -2887,6 +2887,12 @@ class ExecMixin:
                 "phase": job.phase,
                 "notes": list(verdict["notes"]) + ["dry-run: 未下发搬迁"]
             }
+        # D10 屏障: 相位已切到 MOVING、job 账(_persist)已写进 relocate 片, 下发 setLocation
+        # (外部 qB 动作)前必须落盘 —— 强杀跳过 finally 时周期可能未到, 在途凭据丢了恢复判据
+        # (phase / move_issued)就失明。轻量测试桩的 state 无 barrier 时跳过(与 _load_jobs 同款容错)。
+        _barrier = getattr(getattr(self._ctx, "state", None), "barrier", None)
+        if callable(_barrier):
+            _barrier("relocate")
         issue_set_location(self._ctx.api, [job.mover], job.dst)
         self._rt[job_id]["issue"] = False
         self._mark_issued(job)  # 重启恢复靠这一位区分崩溃窗口(未下发)与真停滞(见 _recover)

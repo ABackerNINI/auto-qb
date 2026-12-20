@@ -214,7 +214,8 @@ class QbManager(
         # 调用时才解析, 时序无碍
         self.api = QbApi(self._client, self.store, self.ctx)
         # 状态持久化服务(plan P0 自 RuleEngineMixin 迁出): state.json 读写/迁移/周期落盘单点
-        self.ctx.state = StateService(self.config.state_file)
+        # 时钟与 manager 同源(clock.py D8 构造期注入): flush_dirty 守闸与 next_flush_at 同一钟面
+        self.ctx.state = StateService(self.config.state_file, clock=self._clock)
         # 数据目录(state/锁/日志/跳检备份同处): 显式建目录, 不依赖日志文件配置(console-only 时无日志建目录)
         os.makedirs(os.path.dirname(self.state_file) or ".", exist_ok=True)
         self._reload_state()  # 从文件加载(run() 时再次加载覆盖; 直接使用(测试/process_torrent 入口)也含历史)
@@ -764,7 +765,9 @@ class QbManager(
             # 启动不落空态 state.json, 锁则在任何路径都释放(修掉 HR fail-fast 的既有漏锁)。
             self.host.stop_all()
             if not dry_run and lifecycle_ready:
-                self.ctx.state.save()
+                # D10: 优雅退出走全量 + fsync(flush_all, 内部 mark_all_dirty 后 save),
+                # 不再只提交脏片 —— 退出是本轮最后一次落盘机会, 不留任何未提交面。
+                self.ctx.state.flush_all()
             if self._lock is not None:
                 self._lock.release()
 
