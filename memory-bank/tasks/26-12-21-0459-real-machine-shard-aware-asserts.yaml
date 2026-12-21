@@ -3,18 +3,33 @@ topic: real-machine-shard-aware-asserts
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-0459-test-real-machine-shard-aware-asserts.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 04:59
+  state: done
+  evidence: '五例改 shard-aware: 新增 tests/real/lib/state.py 双读与 manifest/分片探针; RM02-02 校验退出 flush_all 严格推进 generation; RM02-03 按 D10 重设计(脏源推进/非脏 no-op 不改 manifest/interval=0 关闭三腿); RM02-08 存活期验启动自愈写回+分片隔离+孤儿清理; RM03-13/17 走双读; 真机五例全过, test.full 全绿(见 kb.baseline)'
+  updated: 2026-12-21 18:22
 events:
 - time: 2026-12-21 05:24
   command: kb.wrap
   step: ''
   from: ''
   to: '入池计划外真机用例 shard-aware 断言问题: RM02-02/03/08、RM03-13/17 直读单文件 state.json 在分片后失效; 用独立 topic 建档避免与已 Done 计划认领链冲突; 本批仅建档未修, 评审零发现'
+- time: 2026-12-21 18:22
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-21 21:08
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '五例 shard-aware 断言修复并加固: 新增 tests/real/lib/state.py 双读+严格分片校验, RM02-02/03/08 与 RM03-13/17 全过, 真机五例与 test.full 全绿; r3 测试缺口 8 项已修, 正确性评审因用量限额未交件'
+- time: 2026-12-21 21:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r5 评审两面零发现收轮(Review: 729 行/blocker 0/修 0/入池 0), 真机五例与 test.full 全绿; 正确性评审 r3 曾因 429 失败, 重派后闭合'
 hold: ''
-checksum: e48ac22fa4ab28641dd5879d4928e07d15d4d29167f56f788b6bcd5d2560f29f
+checksum: 66fac27927d3877588bd705dd95abac76d1ae5c92edebc8ee8fd256baabff585

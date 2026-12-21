@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-0459-real-machine-shard-aware-asserts.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="真机用例直读单文件 state.json 在分片改造后失效, 需改 shard-aware 断言">
 <meta name="issue-summary" content="RM02-02/03/08、RM03-13/17 仍直读 state.json; 分片后单文件改名 .pre-shard, RM02-03 还钉空闲期 mtime 每30s推进与新 no-op 语义冲突">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0459-test-real-machine-shard-aware-asserts</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:59</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">tests/real · state 落盘</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">阶段三实施子智能体（真机自检）</div></div>
 </div>
@@ -154,11 +154,20 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 04:59 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-21 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-21 18:22 五个真机用例 RM02-02 / RM02-03 / RM02-08 / RM03-13 / RM03-17 在 <code>real.guard</code> 通过后单跑全过，问题已消失；<code>test.full</code> 全绿（见 <code>kb.baseline</code>）。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><b>实际修法</b>（与建议修法一致，未改道）：</p>
+  <ul>
+    <li>新增 <code>tests/real/lib/state.py</code>：与 <code>tests/unit/helpers.py::read_persisted_state</code> 同口径的双读 <code>read_state</code>（有 manifest 走 <code>ShardedStateStore.load()</code>，否则读 legacy 单文件），外加 manifest / 分片路径探针（<code>state_file</code> / <code>pre_shard_file</code> / <code>shard_dir</code> / <code>manifest_path</code> / <code>read_manifest</code> / <code>manifest_generation</code> / <code>manifest_mtime</code> / <code>referenced_shards</code> / <code>referenced_shard</code> / <code>shard_backup</code>）；并按评审加固补 <code>verify_shards</code>（片名齐、逐片可解析、指纹与 manifest 一致）与 <code>read_state(strict=True)</code>，挡住 <code>load()</code> 的 .bak/空片回退把坏片掩盖成假绿。</li>
+    <li><code>RM02-02</code>：改为断言退出后 manifest 存在且引用齐 5 片、legacy state.json 不出现、manifest mtime 新鲜、双读状态带 <code>schema_version</code>；并在进程存活期记录启动物化写出的 generation，断言退出 <code>flush_all</code> 严格推进它（防止退出落盘失效被启动物化掩盖）；红验 dry-run 不建分片目录 / manifest / state.json。</li>
+    <li><code>RM02-03</code>：按 D10 重设计三腿——正向腿用 real-fake 假种子 + interval 规则作确定性脏源，75s 内 manifest generation 至少推进两次且 <code>rule_traces</code> 落盘、强杀丢失窗口不超过 interval+10s；干净腿零种子零规则，40s 破间隔窗口内 generation / manifest 内容 / mtime 全不变且进程存活；红验腿 <code>state_save_interval=0S</code> 仍触发规则但不推进 generation、trace 不落盘。</li>
+    <li><code>RM02-08</code>：两次起停生成 .bak 后，给 <code>misc.bak</code> 注入哨兵键、给 <code>rules.bak</code> 注入隔离哨兵、写坏 <code>misc</code> 当前片并留孤儿 tmp；带伤启动后在进程存活期轮询确认自愈已落盘（新 generation + <code>misc</code> 片等于 .bak 内容、<code>misc.bak</code> 未被覆盖、<code>rules</code> 片内容未变且不含隔离哨兵），再断言日志锚（分片不可用 / 已用备份恢复 / 恢复状态已写回 / 孤儿清理）、孤儿 tmp 消失、双读状态含哨兵、legacy 不复活。</li>
+    <li><code>RM03-13</code> / <code>RM03-17</code>：<code>rule_traces</code> 与 <code>_state_payload</code> 改走 <code>state_lib.read_state</code> 双读。</li>
+  </ul>
+  <p><b>验证方式</b>：<code>real.guard</code> → <code>real.run</code> 单跑 RM02-02 / RM02-03 / RM02-08 与 RM03-13 / RM03-17 全过；<code>test.full</code> 全绿（见 <code>kb.baseline</code>）。</p>
 </section>
 
 <footer>

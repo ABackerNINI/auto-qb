@@ -71,7 +71,7 @@ from qbittorrentapi import TorrentState
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lib import app, instances, torrent  # noqa: E402
+from lib import app, instances, state as state_lib, torrent  # noqa: E402
 from lib.net import local_host  # noqa: E402
 from lib.qb import QbError, _multipart  # noqa: E402
 
@@ -151,16 +151,14 @@ def assert_no_crash(case: Path) -> None:
 
 
 def rule_traces(case: Path) -> dict:
-    """state.json 里的 rule_traces(per-run trace, W4; 键 = {规则全名}:{hash},
-    每维环形 5 条; 优雅退出/周期落盘时刷盘 —— 调用方须 graceful_after 起停)。"""
-    p = case / "data" / "state.json"
-    if not p.is_file():
-        return {}
-    try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return {}
-    return data.get("rule_traces") or {}
+    """落盘状态里的 rule_traces(per-run trace, W4; 键 = {规则全名}:{hash},
+    每维环形 5 条; 优雅退出/周期落盘时刷盘 —— 调用方须 graceful_after 起停)。
+
+    分片后真相在 <state_file>.d, 这里统一走 lib.state 双读, 不再直读 legacy state.json;
+    严格读(片名齐/可解析/指纹匹配)避免坏片被 .bak 回退掩盖成假绿。
+    """
+    data = state_lib.read_state(case, strict=True)
+    return (data or {}).get("rule_traces") or {}
 
 
 def purge_tree(root) -> None:
@@ -709,7 +707,7 @@ def test_rm03_12_on_error_policies():
 
 
 def test_rm03_13_rule_trace_state_surface():
-    """[RM03-13] per-run trace: state.json rule_traces 键面(全名:hash 键 / 环形 5 条 / 超长条目 2KiB 截断)
+    """[RM03-13] per-run trace: 落盘状态 rule_traces 键面(全名:hash 键 / 环形 5 条 / 超长条目 2KiB 截断)
 
     前置: 1 枚假种子; c13small = 常规规则(add_tags, 每轮一条 trace); c13big = 30 个
           print_torrent_details 动作(单条 trace 明细体积超 2048 字节, 触发 state 层截断存根);
@@ -1165,7 +1163,7 @@ def test_rm03_17_skip_checking_phases_and_dedup():
             lambda: (lambda d: (d.get("skip_check_day") or {}).get(ih_b) == time.strftime("%Y-%m-%d"))
             (_state_payload(case)),
             15,
-            "state.json 无 skip_check_day 当日记账",
+            "落盘状态无 skip_check_day 当日记账",
         )
         # ---- 去重红验前置: 首跳重加(skip_checking)后 B progress=1, 决策链 0 会先拦, 去重闸走不到
         #      (造法校准, 见模块头注) —— 删掉重加回「暂停中未完成」态(同 hash, paused+数据在场)
@@ -1205,11 +1203,8 @@ def test_rm03_17_skip_checking_phases_and_dedup():
 
 
 def _state_payload(case: Path) -> dict:
-    """state.json 原始载荷(skip_check_day/skip_check_backup 等 ops 即时落盘键)。"""
-    p = case / "data" / "state.json"
-    if not p.is_file():
-        return {}
-    try:
-        return json.loads(p.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return {}
+    """落盘状态原始载荷(skip_check_day/skip_check_backup 等 ops 即时落盘键)。
+
+    分片/单文件双读由 lib.state 统一承担, 测试只看真相不看文件形状; 严格读挡住坏片假绿。
+    """
+    return state_lib.read_state(case, strict=True) or {}

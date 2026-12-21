@@ -25,9 +25,13 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+import yaml
 
-from lib import app, instances
+from lib import app, guard, instances, state as state_lib, torrent
+from lib.net import local_host
 from lib.proxy import TcpProxy
+from lib.qb import QbError
+from auto_qb.core.state_store import SHARDS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -37,6 +41,13 @@ pytestmark = [
 
 WORK = Path(__file__).resolve().parents[1] / ".work" / "rm02"
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # 绕 HTTP_PROXY(127.0.0.1 不走代理)
+
+# RM02-03 的确定性脏源: 1 枚 real-fake 假种子 + 1 条 interval 规则。规则每轮写 rule_traces,
+# 给 maybe_flush 提供「脏片」; 不碰真实种子, announce 指本机死端口零外连。
+DIRTY_TRACKER = "rm02fake"
+DIRTY_RULESET = "rm02_rules"
+DIRTY_TAG = "rm02-dirty"
+DIRTY_HOST = local_host()
 
 # ---------------------------------------------------------------- 基座
 
@@ -188,6 +199,86 @@ def sync_gaps(proxy: TcpProxy, window: float, skip: int = 1, since: float | None
     return [b - a for a, b in zip(ts, ts[1:])][skip:]
 
 
+# ---------------------------------------------------------------- RM02-03 脏源基座
+
+
+def _qbfake():
+    return instances.make(instances.SECONDARY)
+
+
+def _tags_of(t: dict) -> set[str]:
+    return {x.strip() for x in (t.get("tags") or "").split(",") if x.strip()}
+
+
+def _wait_until(fn, timeout: float, desc: str) -> None:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if fn():
+            return
+        time.sleep(0.5)
+    raise AssertionError(f"等待超时({timeout}s): {desc}")
+
+
+def _inject_dirty_rules(cfg: Path) -> None:
+    """把配置补成「假种子绑定 interval 规则」—— 规则每轮写 rule_traces, 脏源确定。"""
+    tree = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    conf = tree["config"]
+    conf["trackers"] = {
+        DIRTY_TRACKER: {
+            "domains": [DIRTY_HOST],
+            "rules": [f"@{DIRTY_RULESET}"],
+        }
+    }
+    conf[DIRTY_RULESET] = {
+        "dirty": {
+            "trigger": "interval",
+            "actions": [{
+                "add_tags": [DIRTY_TAG]
+            }],
+        }
+    }
+    cfg.write_text(yaml.safe_dump(tree, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+
+def _seed_dirty(qb, case: Path) -> str:
+    """加一枚暂停的 real-fake 假种子(零数据/zero traffic), 返回 infohash。"""
+    savepath = case / "seed"
+    savepath.mkdir(parents=True, exist_ok=True)
+    raw, ih = torrent.build_stream(
+        "rm02dirty.bin", 256 * 1024, "random", "rm02dirty", f"http://{DIRTY_HOST}:1/announce"
+    )
+    for attempt in range(4):
+        try:
+            qb.add_torrent(raw, str(savepath), paused=True, tags=guard.REAL_FAKE_TAG, infohash_hint=ih)
+            return ih
+        except QbError as e:
+            if "409" not in str(e):
+                raise
+            stale = qb.torrent(ih)
+            if stale is None:
+                time.sleep(1.5)
+                continue
+            qb.delete(stale["hash"], delete_files=True)
+            _wait_until(lambda: qb.torrent(ih) is None, 15, f"409 旧副本删除未生效: {ih[:8]}")
+    raise AssertionError(f"add 持续 409: {ih[:8]}")
+
+
+def _cleanup_fakes(qb) -> None:
+    for t in qb.torrents():
+        if guard.REAL_FAKE_TAG not in _tags_of(t):
+            continue
+        qb.delete(t["hash"], delete_files=True)
+        try:
+            qb.remove_tags(t["hash"], guard.REAL_FAKE_TAG)
+        except QbError:  # 种子已删时该调用无害失败
+            pass
+    _wait_until(
+        lambda: not [t for t in qb.torrents() if guard.REAL_FAKE_TAG in _tags_of(t)],
+        15,
+        "real-fake 清理后仍有残留",
+    )
+
+
 # ---------------------------------------------------------------- RM02-01
 
 
@@ -230,34 +321,87 @@ def test_rm02_01_interval_cadence():
 
 
 def test_rm02_02_graceful_exit_saves_state():
-    """[RM02-02] 优雅退出落盘: state.json 退出即写 + 锁 meta 清干净; 红验: dry-run 必须不写
+    """[RM02-02] 优雅退出落盘: manifest + 5 片退出即写 + 锁 meta 清干净; 红验: dry-run 不写
 
-    前置: 直连 副实例(不经代理); 非 dry-run; 进程内 8s 后自投 SIGTERM(graceful_after);
-          启动前 state.json 不存在(fresh 目录)。
-    副作用: 用例目录写 state.json/.bak/state.lock(随目录清理); 副实例 零写。
+    前置: 直连 副实例(不经代理); 非 dry-run; 进程内按 graceful_after=12s 自投 SIGTERM
+          (存活期采样窗口 10s, 必须早于自投时刻, 否则退出落盘归因不成立);
+          启动前 state.json / 分片目录都不存在(fresh 目录)。
+    副作用: 用例目录写 <state_file>.d/manifest.json + 5 片 + state.lock(随目录清理); 副实例 零写。
     回滚: 进程已自行退出; 删用例目录。
     失败判据: 日志无优雅退出锚(非托管模式 SIGTERM 经 KeyboardInterrupt 走 run() 的
               except KeyboardInterrupt ->「停止」一行; 托管模式才是「收到停止信号, 退出主循环」)
-              / 退出码非 0 / state.json 没写出 / state.lock.meta.json 残留;
-              红验: 同法 dry-run 跑一遍必须**不写** state.json(否则「落盘」断言恒绿)。
+              / 退出码非 0 / manifest 或分片没落盘 / 分片名不齐、不可解析或指纹与 manifest 不符
+              / 退出后 generation 未超过存活期(启动物化写 gen=1, 退出 flush_all 必须严格推进,
+              否则退出落盘断言会被启动物化掩盖) / manifest mtime 未超过存活期 / 5 片 .bak 缺失
+              或内容不等于启动物化的 v1 片(首退 flush_all 的 keep_backup 语义) / state.lock.meta.json 残留;
+              红验: 同法 dry-run 跑一遍必须**不写** legacy 单文件也不建分片目录
+              (否则「非 dry-run 才落盘」断言恒绿)。
     """
     case = case_dir("rm02_02")
     try:
         cfg = write_cfg(case)  # 直连 副实例, web 关
-        state_json = case / "data" / "state.json"
+        state_json = state_lib.state_file(case)
         meta = case / "data" / "state.lock.meta.json"
-        assert not state_json.exists(), "fresh 目录里不该有 state.json, 用例前提不成立"
+        assert not state_json.exists(), "fresh 目录里不该有 legacy state.json, 用例前提不成立"
+        assert not state_lib.manifest_path(case).exists(), "fresh 目录里不该有 manifest, 用例前提不成立"
+        assert not state_lib.shard_dir(case).exists(), "fresh 目录里不该有分片目录, 用例前提不成立"
 
         t_start = time.time()
-        p = start(cfg, case, graceful_after=8.0)
+        p = start(cfg, case, graceful_after=12.0)
+        # 存活期持续采样启动物化写出的 generation / mtime / v1 片内容: 退出 flush_all 必须让
+        # generation 严格推进且 manifest 重写, 否则「退出即写」的断言会被启动物化单独满足。
+        # 不首次见到 manifest 就 break —— 采到窗口结束, 防止启动期后续写盘让采样变陈旧。
+        gen_alive = 0
+        mtime_alive = 0.0
+        v1_shards: dict[str, dict] = {}
+        alive_deadline = time.time() + 10.0
+        while time.time() < alive_deadline:
+            assert p.alive(), f"进程在 12s 自投 SIGTERM 之前就退出了:\n{p.log()[-800:]}"
+            if state_lib.manifest_path(case).is_file():
+                gen_alive = max(gen_alive, state_lib.manifest_generation(case))
+                mtime_alive = max(mtime_alive, state_lib.manifest_mtime(case))
+                for name, path in state_lib.referenced_shard_map(case).items():
+                    try:
+                        data = json.loads(path.read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+                        continue
+                    if isinstance(data, dict):
+                        v1_shards[name] = data
+            time.sleep(0.2)
+        assert p.alive(), "存活期采样窗口结束时进程已退出, 退出落盘归因不成立"
+        assert gen_alive >= 1, \
+            f"存活期启动物化没有写出 manifest(generation={gen_alive}):\n{p.log()[-800:]}"
+        assert set(v1_shards) == set(SHARDS), \
+            f"存活期启动物化没有写齐 5 片: {sorted(v1_shards)}"
         rc = p.wait(90)
         assert rc == 0, f"优雅退出退出码应为 0, 实际 {rc}; 日志尾部:\n{p.log()[-900:]}"
         stop_lines = [ln for _t, _lv, ln in log_records(case) if ln.rstrip().endswith("停止")]
         assert stop_lines, "日志没有优雅退出行(「停止」), 收尾路径可能没跑"
-        assert state_json.is_file(), f"优雅退出后 state.json 没落盘(非 dry-run 退出必须 save):\n{p.log()[-600:]}"
-        assert state_json.stat().st_mtime >= t_start - 1, "state.json 是旧文件, 不是这次退出写的"
-        # 注: .bak 只在「写盘前已存在旧文件」时生成(atomic_write keep_backup 语义) ——
-        # fresh 目录首次退出没有旧文件可备, .bak 断言归 RM02-08(两次起停后)管。
+
+        manifest = state_lib.read_manifest(case)
+        assert manifest, f"优雅退出后没有 manifest(非 dry-run 退出必须 save):\n{p.log()[-600:]}"
+        assert manifest["generation"] > gen_alive, \
+            (f"退出 flush_all 没有推进 generation(存活期 {gen_alive} -> 退出后 {manifest.get('generation')})"
+             f" —— 退出落盘路径失效(上面的 manifest 只是启动物化写的)")
+        assert manifest["generation"] >= 2, f"manifest generation 越界: {manifest}"
+        shards = state_lib.referenced_shards(case)
+        assert len(shards) == 5 and all(p.is_file() for p in shards), \
+            f"优雅退出后 manifest 未引用齐 5 片: {[p.name for p in shards]}"
+        problems = state_lib.verify_shards(case)
+        assert not problems, f"退出落盘的分片不完整/与 manifest 不一致: {problems}"
+        assert not state_json.exists(), "分片模式下 legacy state.json 不该再出现(应只留 .pre-shard 留档)"
+        assert state_lib.manifest_mtime(case) > mtime_alive, \
+            "manifest 没在退出时重写(mtime 未超过存活期最后一次观测)"
+        state = state_lib.read_state(case, strict=True)
+        assert isinstance(state, dict) and "schema_version" in state, \
+            f"严格双读回来的落盘状态不是带版本章的 dict: {str(state)[:120]}"
+        # 分片后启动物化已先写出 5 片 v1, 首次优雅退出 flush_all 会把 v1 各片复制成 .bak
+        # (keep_backup 语义) —— 逐片断言 .bak 存在且内容等于存活期采到的 v1 片。
+        for name in SHARDS:
+            bak = state_lib.shard_backup(case, name)
+            assert bak.is_file(), f"首次优雅退出后缺分片备份: {bak.name}"
+            assert json.loads(bak.read_text(encoding="utf-8")) == v1_shards[name], \
+                f"{name}.bak 不等于启动物化的 v1 片内容(keep_backup 语义失效)"
         assert not meta.exists(), "优雅退出后 state.lock.meta.json 残留(release 没走完)"
         del p
 
@@ -268,8 +412,11 @@ def test_rm02_02_graceful_exit_saves_state():
         try:
             rc2 = d.wait(90)
             assert rc2 == 0, f"dry-run 退出码 {rc2}; 日志:\n{d.log()[-600:]}"
-            assert not (case2 / "data" / "state.json").exists(), \
-                "红验失败: dry-run 也写了 state.json —— 「非 dry-run 才落盘」这条断言从此恒绿, 本条作废"
+            assert not state_lib.state_file(case2).exists(), \
+                "红验失败: dry-run 也写了 legacy state.json —— 「非 dry-run 才落盘」断言从此恒绿"
+            assert not state_lib.manifest_path(case2).exists(), \
+                "红验失败: dry-run 也写了 manifest —— 「非 dry-run 才落盘」断言从此恒绿"
+            assert not state_lib.shard_dir(case2).exists(), "红验失败: dry-run 也建了分片目录"
         finally:
             cleanup(case2)
     finally:
@@ -280,60 +427,132 @@ def test_rm02_02_graceful_exit_saves_state():
 
 
 def test_rm02_03_flush_window():
-    """[RM02-03] 非优雅终止丢失窗口 <= state_save_interval; 红验: interval=0 必须不中途写盘
+    """[RM02-03] D10 刷盘语义: 脏时按间隔推进 generation; 非脏 no-op 不重写 manifest
 
-    前置: 配置 state_save_interval=30S(校验下限); 非 dry-run 运行 >=70s; 直连 副实例。
-    副作用: 用例目录 state.json 多次改写; 进程被 taskkill /F /T 强杀。
-    回滚: 删用例目录(强杀进程已死, 无需停)。
-    失败判据: 运行期内 mtime 推进次数 <2(75s 应有 ~30s/60s 两次); taskkill 后最后写入
-              距 kill 时刻 > interval(30s)+裕量(10s); 红验: state_save_interval=0S 时
-              运行期内 state.json 不出现(0=关) —— 对照不红则本条按 L3 验收不合格。
+    前置: 配置 state_save_interval=30S(校验下限); 非 dry-run; 正向/红验腿直连 副实例;
+          干净腿经本地 TCP 代理连 副实例(同步线请求作主循环活动锚, 证明跨过了 30s 到期点)。
+          正向腿造 1 枚 real-fake 假种子 + interval 规则作确定性脏源; 干净腿零种子零规则;
+          红验腿同样脏但 state_save_interval=0S。
+    副作用: 用例目录 manifest + 分片多次改写; 正向腿进程被 taskkill /F /T 强杀。
+    回滚: 删用例目录 + real-fake 种子(连数据)。
+    失败判据: 75s 内 manifest generation 推进 <2(30s/60s 两次); kill 时距最后一次 manifest
+              改写 > interval(30s)+裕量(10s); 任一观测窗口内进程自行退出(死亡不得冒充推进);
+              干净腿破间隔后 manifest 内容/generation/mtime 任一变了(D10 no-op 失效), 或窗口内
+              同步线请求停滞(主循环没在跑); 落盘分片严格校验(片名/可解析/指纹)不过;
+              红验腿 interval=0 仍推进 generation(0=关语义丢失)。
+    注: 分片后「启动即物化」会写一次 manifest, 因此 0=关/非脏断言不能再看 state.json 是否
+        出现, 要看启动物化之后 generation / manifest 是否再推进。
     """
     case = case_dir("rm02_03")
+    qb = _qbfake()
     try:
+        # ---- 正向: 脏源持续存在 -> 每 30s 提交一次脏片, generation 至少推进两次
+        ih = _seed_dirty(qb, case)
         cfg = write_cfg(case, state_save_interval="30S")
+        _inject_dirty_rules(cfg)
         p = start(cfg, case)
         try:
             assert p.wait_log("启动 qB 管理器", 40), f"进程没起来:\n{p.log()[-800:]}"
-            state_json = case / "data" / "state.json"
-            mtimes: list[float] = []
+            assert p.wait_log("加载规则 1 条(启用 1 条)", 40), f"规则没加载上:\n{p.log()[-800:]}"
+            _wait_until(lambda: DIRTY_TAG in _tags_of(qb.torrent(ih) or {}), 25, "脏源规则未命中(前提不成立)")
+            _wait_until(lambda: state_lib.manifest_generation(case) >= 1, 20, "启动物化没有写出 manifest")
+
+            advances: list[int] = []
+            last_gen = state_lib.manifest_generation(case)
             deadline = time.time() + 75.0
             while time.time() < deadline:
-                if state_json.is_file():
-                    m = state_json.stat().st_mtime
-                    if not mtimes or m > mtimes[-1] + 0.5:
-                        mtimes.append(m)
+                assert p.alive(), "正向腿进程在 75s 观测窗口内提前退出(死亡不得冒充周期推进)"
+                gen = state_lib.manifest_generation(case)
+                if gen > last_gen:
+                    advances.append(gen)
+                    last_gen = gen
                 time.sleep(1.0)
-            assert len(mtimes) >= 2, f"75s 运行期内周期落盘 mtime 只推进 {len(mtimes)} 次(预期 >=2): {mtimes}"
+            assert len(advances) >= 2, \
+                f"75s 运行期 generation 只推进 {len(advances)} 次(预期 >=2): {advances}"
+            assert p.alive(), "正向腿进程在 kill 之前已自行退出, 丢失窗口断言不成立"
+            state = state_lib.read_state(case, strict=True)
+            assert state is not None, "正向腿落盘分片严格校验不通过(片坏/指纹不符)"
+            assert f"{DIRTY_RULESET}.dirty:{ih}" in (state.get("rule_traces") or {}), \
+                "落盘分片里没有脏源的 rule_traces(generation 推进可能来自别的写点)"
 
             kill_ts = time.time()
             p.kill()
             assert not p.alive(), "taskkill 后进程还活着"
-            last = state_json.stat().st_mtime if state_json.is_file() else 0.0
-            loss = kill_ts - last
+            loss = kill_ts - state_lib.manifest_mtime(case)
             assert loss <= 40.0, \
-                f"丢失窗口 {loss:.0f}s 超过 state_save_interval(30s)+裕量(10s): 最后落盘 {last:.0f}, kill {kill_ts:.0f}"
+                f"丢失窗口 {loss:.0f}s 超过 state_save_interval(30s)+裕量(10s)"
         finally:
             if p.alive():
                 p.kill()
         del p
+        _cleanup_fakes(qb)
 
-        # ---- 红验: interval=0(关闭)运行期内必须不写盘
-        case2 = case_dir("rm02_03_off")
-        cfg2 = write_cfg(case2, state_save_interval="0S")
+        # ---- 非脏 no-op: 干净实例破间隔后不得重写 manifest(D10)
+        case2 = case_dir("rm02_03_clean")
+        px = TcpProxy(app.QB_PORT, port=app.free_port())
+        px.start()
+        cfg2 = write_cfg(case2, qb_port=px.port, state_save_interval="30S")
         p2 = start(cfg2, case2)
         try:
-            assert p2.wait_log("启动 qB 管理器", 40), f"红验进程没起来:\n{p2.log()[-600:]}"
-            state2 = case2 / "data" / "state.json"
+            assert p2.wait_log("启动 qB 管理器", 40), f"干净腿进程没起来:\n{p2.log()[-800:]}"
+            _wait_until(lambda: state_lib.manifest_generation(case2) >= 1, 20, "干净腿启动物化没有写出 manifest")
+            # 主循环活动锚: 同步线经代理持续有请求, 证明主循环在真跑(不是启动阻塞/卡死), 40s
+            # 窗口从启动后起算必然跨过 30s 的 next_flush_at 到期点, D10 no-op 结论才不空转。
+            assert px.wait_requests(6, 30), f"干净腿同步线没有请求(主循环没在跑):\n{p2.log()[-600:]}"
+            gen0 = state_lib.manifest_generation(case2)
+            blob0 = state_lib.manifest_path(case2).read_bytes()
+            mtime0 = state_lib.manifest_mtime(case2)
+            n_req0 = len(px.requests())
+            deadline = time.time() + 40.0
+            while time.time() < deadline:
+                assert p2.alive(), "干净腿进程在 40s 破间隔窗口内提前退出, D10 no-op 结论不成立"
+                assert state_lib.manifest_generation(case2) == gen0, \
+                    f"非脏 + 破间隔却推进了 generation({gen0} -> {state_lib.manifest_generation(case2)}): D10 no-op 失效"
+                assert state_lib.manifest_path(case2).read_bytes() == blob0, \
+                    "非脏 + 破间隔却重写了 manifest: D10 no-op 失效"
+                assert state_lib.manifest_mtime(case2) == mtime0, \
+                    "非脏 + 破间隔却重写了 manifest(内容相同但 mtime 变了): D10 no-op 失效"
+                time.sleep(1.0)
+            n_req1 = len(px.requests())
+            assert n_req1 - n_req0 >= 5, \
+                (f"干净腿 40s 窗口内同步线只新增 {n_req1 - n_req0} 次请求 —— 主循环没持续跑, "
+                 f"D10 no-op 结论不成立")
+        finally:
+            if p2.alive():
+                p2.kill()
+            px.stop()
+            cleanup(case2)
+
+        # ---- 红验: interval=0(关闭)时脏源仍在写, 但不得推进 generation
+        case3 = case_dir("rm02_03_off")
+        ih3 = _seed_dirty(qb, case3)
+        cfg3 = write_cfg(case3, state_save_interval="0S")
+        _inject_dirty_rules(cfg3)
+        p3 = start(cfg3, case3)
+        try:
+            assert p3.wait_log("启动 qB 管理器", 40), f"红验进程没起来:\n{p3.log()[-800:]}"
+            assert p3.wait_log("加载规则 1 条(启用 1 条)", 40), f"红验规则没加载上:\n{p3.log()[-800:]}"
+            _wait_until(lambda: DIRTY_TAG in _tags_of(qb.torrent(ih3) or {}), 25, "红验脏源规则未命中(前提不成立)")
+            _wait_until(lambda: state_lib.manifest_generation(case3) >= 1, 20, "红验启动物化没有写出 manifest")
+            gen0 = state_lib.manifest_generation(case3)
             deadline = time.time() + 45.0
             while time.time() < deadline:
-                assert not state2.is_file(), \
-                    "红验失败: state_save_interval=0 运行期内 state.json 出现了(0=关语义丢失) —— 主断言恒绿, 本条作废"
+                assert p3.alive(), "红验腿进程在 45s 窗口内提前退出, 0=关结论不成立"
+                assert state_lib.manifest_generation(case3) == gen0, (
+                    f"红验失败: state_save_interval=0 仍推进 generation({gen0} -> "
+                    f"{state_lib.manifest_generation(case3)}) —— 0=关语义丢失, 主断言作废"
+                )
                 time.sleep(1.0)
+            state3 = state_lib.read_state(case3, strict=True)
+            assert state3 is not None, "红验腿落盘分片严格校验不通过(片坏/指纹不符)"
+            assert not (state3.get("rule_traces") or {}), \
+                "红验失败: interval=0 却把脏源 trace 刷进了分片 —— 0=关语义丢失"
         finally:
-            p2.kill()
-            cleanup(case2)
+            if p3.alive():
+                p3.kill()
+            cleanup(case3)
     finally:
+        _cleanup_fakes(qb)
         cleanup(case)
 
 
@@ -640,56 +859,213 @@ def test_rm02_07_disconnect_throttle_and_backoff():
 
 
 def test_rm02_08_state_corruption_recovery():
-    """[RM02-08] state 损坏恢复: .bak 回退 + 自愈写回 + 孤儿 tmp 清理
+    """[RM02-08] 分片损坏恢复: 单片 .bak 回退 + 自愈写回 + 分片孤儿 tmp 清理
 
-    前置: 先正常起停**两次**生成合法 state.json + .bak(.bak 只在写盘前已有旧文件时生成,
-          首次退出没有 —— atomic_write keep_backup 语义); 停机态把主文件写坏(乱字节);
-          另留一个孤儿 <state_file>.<随机>.tmp。
-    副作用: 用例目录 state.json 被自愈重写; 孤儿 tmp 被删; 第二次优雅退出再写一对新件。
+    前置: 先正常起停**两次**生成 manifest + 5 片 + 各片 .bak; 停机态给 misc 片 .bak
+          注入哨兵键(制造与当前版本的内容差异), 把当前 misc 片写坏(乱字节); 另给 rules
+          片 .bak 注入隔离哨兵(验证不误回退好片); 再留一个分片目录内的 <shard>.vN.json.<随机>.tmp。
+    副作用: 用例目录坏片被自愈成新版本片; 孤儿 tmp 被删; 带伤退出再写一轮新片。
     回滚: 删用例目录。
-    失败判据: 启动崩溃或退出码非 0; 未从 .bak 恢复(主文件内容不回); 恢复了但没写回主文件;
-              日志缺「状态文件损坏」WARNING / 「已用备份恢复状态」INFO; 孤儿 tmp 残留。
+    失败判据: 启动崩溃或退出码非 0; 未从该片 .bak 恢复; 恢复后没写回新片(存活期盘上就须可见
+              新 generation + 恢复片, 不能靠退出 flush_all 掩盖); 好片 rules 内容被回退/改写
+              (产品自愈提交会整片重写 5 片, 隔离只判内容不被 .bak 哨兵污染); 日志缺
+              「分片 X 不可用」WARNING / 「分片 X 已用备份恢复」INFO /
+              「分片恢复出的状态已写回」INFO; 孤儿 tmp 残留; 第二腿(合法 JSON 但指纹不符)
+              没走同片恢复/自愈写回。
     """
     case = case_dir("rm02_08")
     try:
         cfg = write_cfg(case)  # 直连 副实例
-        state_json = case / "data" / "state.json"
-        state_bak = case / "data" / "state.json.bak"
 
-        # 两次正常起停: 第一轮生成 state.json, 第二轮退出时才有 .bak(keep_backup 语义)
+        # 两次正常起停: 首启建分片, 优雅退出 flush_all 生成 .bak(keep_backup 语义)
         for i in (1, 2):
             pi = start(cfg, case, graceful_after=6.0)
             rci = pi.wait(90)
             assert rci == 0, f"第 {i} 次起停退出码 {rci}:\n{pi.log()[-600:]}"
             del pi
-        assert state_json.is_file() and state_bak.is_file(), "两次优雅退出后没有 state.json/.bak, 前提不成立"
-        good = json.loads(state_bak.read_text(encoding="utf-8"))
-        assert isinstance(good, dict), ".bak 不是 JSON 对象"
+        manifest = state_lib.read_manifest(case)
+        assert manifest and manifest.get("generation", 0) >= 2, "两次优雅退出后没有合法的 manifest, 前提不成立"
+        assert not state_lib.state_file(case).exists(), "分片模式下不该出现 legacy state.json, 前提不成立"
 
-        # 停机态注入: 主文件写坏 + 孤儿 tmp
+        # 固定选 misc 片: 注入一个未知顶层键后它仍归 misc, 不会在下次拆片时漂到别片。
+        # 先把该片 .bak 改得与当前版本不同(加哨兵键): 恢复内容指纹才会变化, save() 才会
+        # 物化出新版本片; 内容相同的空片会被「无脏片 no-op」跳过, 盘上坏片不会换版本。
+        shard_name = "misc"
+        other_name = "rules"
+        sentinel_key = "rm02_recovery_sentinel"
+        sentinel_val = "from-bak"
+        shard_path = state_lib.referenced_shard(case, shard_name)
+        shard_bak = state_lib.shard_backup(case, shard_name)
+        assert shard_path and shard_path.is_file() and _is_json(shard_path), "misc 当前片缺失/不可读, 前提不成立"
+        assert shard_bak.is_file() and _is_json(shard_bak), "misc .bak 缺失/不可读, 前提不成立"
+        good = json.loads(shard_bak.read_text(encoding="utf-8"))
+        assert isinstance(good, dict), "分片 .bak 不是 JSON 对象"
+        good[sentinel_key] = sentinel_val
+        shard_bak.write_text(json.dumps(good, ensure_ascii=False, indent=2), encoding="utf-8")
+        gen_before = state_lib.manifest_generation(case)
+
+        # 坏片隔离对照: rules 当前片是好的, 但把它的 .bak 也改出差异; 若实现全量回退 .bak,
+        # rules 片内容会变成哨兵内容。正确实现只从坏掉的 misc.bak 取恢复内容, rules 内容保持
+        # 原样(产品 healed save 会整片重写 5 片, 所以隔离判据是内容不被回退, 不是片版本不变)。
+        other_path = state_lib.referenced_shard(case, other_name)
+        other_bak = state_lib.shard_backup(case, other_name)
+        assert other_path and other_path.is_file() and _is_json(other_path), "rules 当前片缺失/不可读, 前提不成立"
+        assert other_bak.is_file() and _is_json(other_bak), "rules .bak 缺失/不可读, 前提不成立"
+        other_before = json.loads(other_path.read_text(encoding="utf-8"))
+        other_bak_data = json.loads(other_bak.read_text(encoding="utf-8"))
+        other_bak_data["exec_history"] = {"__rm02_isolated__": {"date": "2000-01-01"}}
+        other_bak.write_text(json.dumps(other_bak_data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        # 停机态注入: 引用中的分片写坏 + 分片目录孤儿 tmp
         garbage = b"\xff\xfe NOT-JSON {{{ nope"
-        state_json.write_bytes(garbage)
-        orphan = case / "data" / "state.json.orphan-test.tmp"
+        shard_path.write_bytes(garbage)
+        orphan = state_lib.shard_dir(case) / f"{shard_name}.v999.json.orphan-test.tmp"
         orphan.write_bytes(b"{}")
-        assert not _is_json(state_json), "损坏注入没生效"
+        assert not _is_json(shard_path), "损坏注入没生效"
+        assert orphan.exists(), "孤儿 tmp 注入没生效"
 
-        # 带伤启动: 必须用 .bak 恢复 + 自愈写回 + 清孤儿 tmp
-        p2 = start(cfg, case, graceful_after=6.0)
+        # 带伤启动: 必须用该片 .bak 恢复 + 自愈写回 + 清孤儿 tmp
+        p2 = start(cfg, case, graceful_after=18.0)
         try:
+            # 自愈写回必须在进程存活期间就落盘可观测: 等到优雅退出再看的话, 退出 flush_all
+            # 会把 5 片全量重写一遍, generation 推进/新版本片都能被退出路径单独满足, 无法
+            # 归因到启动自愈。这里轮询到「新 generation + misc 片已是 .bak 内容」且进程还活着。
+            heal_deadline = time.time() + 16.0
+            while True:
+                assert p2.alive(), f"带伤进程在启动自愈落盘前就退出了:\n{p2.log()[-1000:]}"
+                hp = state_lib.referenced_shard(case, shard_name)
+                if (
+                    state_lib.manifest_generation(case) > gen_before and hp is not None and hp != shard_path and
+                    _is_json(hp) and json.loads(hp.read_text(encoding="utf-8")) == good
+                ):
+                    break
+                assert time.time() < heal_deadline, (
+                    f"16s 内启动自愈没有把恢复片写回磁盘(generation={state_lib.manifest_generation(case)}):"
+                    f"\n{p2.log()[-1000:]}"
+                )
+                time.sleep(0.3)
+            assert p2.alive(), "启动自愈写回时进程已退出, 无法归因到启动自愈(会被退出 flush_all 掩盖)"
+            healed_path = state_lib.referenced_shard(case, shard_name)
+            assert healed_path and healed_path != shard_path, "manifest 仍指向被写坏的旧片(自愈没换版本)"
+            assert json.loads(healed_path.read_text(encoding="utf-8")) == good, \
+                "存活期自愈写回的新片内容不等于该片 .bak(恢复源不对)"
+            assert json.loads(state_lib.shard_backup(case, shard_name).read_text(encoding="utf-8")) == good, \
+                "自愈写回覆盖了该片 .bak(挂起恢复期应保持 .bak 不动)"
+            other_now = state_lib.referenced_shard(case, other_name)
+            assert other_now and _is_json(other_now), f"好片 {other_name} 在存活期自愈后不可读"
+            other_now_data = json.loads(other_now.read_text(encoding="utf-8"))
+            assert "__rm02_isolated__" not in json.dumps(other_now_data, ensure_ascii=False), \
+                f"坏片隔离失效: 好片 {other_name} 在存活期自愈时被一并回退成 .bak 哨兵内容"
+            assert other_now_data == other_before, \
+                f"坏片隔离失效: 好片 {other_name} 在存活期自愈时内容被改写(应保持原内容)"
+            assert json.loads(other_bak.read_text(encoding="utf-8")) == other_bak_data, \
+                f"好片 {other_name}.bak 在存活期自愈时被覆盖(挂起恢复期应保持 .bak 不动)"
+
             rc2 = p2.wait(90)
             assert rc2 == 0, f"带伤启动退出码 {rc2}(应不崩):\n{p2.log()[-1200:]}"
             log = p2.log()
-            assert "状态文件损坏" in log, "日志缺「状态文件损坏」WARNING(损坏没有被报出来)"
-            assert "已用备份恢复状态" in log, "日志缺「已用备份恢复状态」INFO(.bak 回退没走)"
-            assert "清理 1 个孤儿临时文件" in log, "孤儿 tmp 没被清理(或清理日志缺失)"
-            assert _is_json(state_json), "主文件没有自愈写回(下次 save 会把坏内容复制成新 .bak)"
-            healed = json.loads(state_json.read_text(encoding="utf-8"))
+            assert f"分片 {shard_name} 不可用" in log, f"日志缺「分片 {shard_name} 不可用」WARNING"
+            assert f"分片 {shard_name} 已用备份恢复" in log, "日志缺分片备份恢复 INFO(.bak 回退没走)"
+            assert "分片恢复出的状态已写回" in log, "日志缺自愈写回 INFO(恢复只进内存没落盘)"
+            # 旧版本分片也会被一并判为孤儿, 所以清理数 >=1 而不是恰好 1; 注入的那个 tmp 必须消失。
+            cleanup_counts = []
+            for line in log.splitlines():
+                m = re.search(r"清理 (\d+) 个孤儿分片/tmp 文件", line)
+                if m:
+                    cleanup_counts.append(int(m.group(1)))
+            assert cleanup_counts and cleanup_counts[-1] >= 1, \
+                f"孤儿分片/tmp 没被清理(或清理日志缺失): {cleanup_counts[-3:]}"
+            assert not orphan.exists(), "孤儿分片 tmp 残留"
+
+            # 退出 flush_all 之后复核: 内容仍保持自愈结果, 好片仍未被回退, legacy 不复活
+            healed_manifest = state_lib.read_manifest(case)
+            assert healed_manifest.get("generation", 0) > gen_before, \
+                f"自愈后 generation 没推进({gen_before} -> {healed_manifest.get('generation')})"
+            healed_path = state_lib.referenced_shard(case, shard_name)
+            assert healed_path and _is_json(healed_path), "退出后 misc 片不是合法 JSON"
+            assert json.loads(healed_path.read_text(encoding="utf-8")) == good, \
+                "退出后新版本片内容不等于该片 .bak(恢复源不对)"
+            other_path = state_lib.referenced_shard(case, other_name)
+            assert other_path and _is_json(other_path), "对照分片在恢复后不可读"
+            assert json.loads(other_path.read_text(encoding="utf-8")) == other_before, \
+                f"坏片隔离失效: {other_name} 片被一并回退/改写(应只恢复 {shard_name})"
+            healed = state_lib.read_state(case, strict=True)
+            assert healed is not None, "自愈后落盘分片严格校验不通过(片坏/指纹不符)"
             assert isinstance(healed, dict) and "schema_version" in healed, \
-                f"自愈内容不对(应来自 .bak, 带 schema_version): {str(healed)[:120]}"
-            assert not orphan.exists(), "孤儿 .tmp 残留"
+                f"双读回来的自愈状态不对: {str(healed)[:120]}"
+            assert healed.get(sentinel_key) == sentinel_val, "自愈状态里没有 .bak 哨兵键(恢复源不对)"
+            assert not state_lib.state_file(case).exists(), "自愈不该把 legacy state.json 写回来"
         finally:
             if p2.alive():
                 p2.kill()
+
+        # ---- 第二腿: 合法 JSON 但指纹与 manifest 不符(篡改当前 misc 片内容)也必须走同片
+        # .bak 恢复 + 自愈写回。只注入乱字节会漏掉分片完整性校验的另一半分支。
+        gen_before_fp = state_lib.manifest_generation(case)
+        tampered_path = state_lib.referenced_shard(case, shard_name)
+        assert tampered_path and tampered_path.is_file() and _is_json(tampered_path), \
+            "指纹不符腿前提不成立: 当前 misc 片不可读"
+        # 指纹不符腿的坏片隔离对照: 给 rules.bak 另注入哨兵, 若该分支全量回退 .bak,
+        # rules 片内容会被污染; 正确实现只读坏掉的 misc.bak, 且挂起恢复期不覆盖 .bak。
+        other_bak_fp = json.loads(other_bak.read_text(encoding="utf-8"))
+        other_bak_fp["exec_history"] = {"__rm02_fp_isolated__": {"date": "2000-01-01"}}
+        other_bak.write_text(json.dumps(other_bak_fp, ensure_ascii=False, indent=2), encoding="utf-8")
+        other_before_fp = json.loads(other_path.read_text(encoding="utf-8"))
+        tampered = json.loads(tampered_path.read_text(encoding="utf-8"))
+        assert tampered == good, "指纹不符腿前提不成立: 当前 misc 片内容不等于已恢复的 .bak 内容"
+        tampered["rm02_fp_tamper"] = 1
+        tampered_path.write_text(json.dumps(tampered, ensure_ascii=False, indent=2), encoding="utf-8")
+        p3 = start(cfg, case, graceful_after=18.0)
+        try:
+            fp_deadline = time.time() + 16.0
+            while True:
+                assert p3.alive(), f"指纹不符腿进程在自愈落盘前退出:\n{p3.log()[-1000:]}"
+                hp = state_lib.referenced_shard(case, shard_name)
+                if (
+                    state_lib.manifest_generation(case) > gen_before_fp and hp is not None and hp != tampered_path and
+                    _is_json(hp) and json.loads(hp.read_text(encoding="utf-8")) == good
+                ):
+                    break
+                assert time.time() < fp_deadline, (
+                    f"16s 内指纹不符腿没有把恢复片写回磁盘"
+                    f"(generation={state_lib.manifest_generation(case)}):\n{p3.log()[-1000:]}"
+                )
+                time.sleep(0.3)
+            assert p3.alive(), "指纹不符腿自愈写回时进程已退出, 无法归因到启动自愈"
+            # 指纹不符分支的坏片隔离与 .bak 保护: 与内容损坏分支分开证明, 一条分支的全量
+            # .bak 回退回归不能靠另一条腿绿来掩盖。
+            other_now2 = state_lib.referenced_shard(case, other_name)
+            assert other_now2 and _is_json(other_now2), "指纹不符腿好片 rules 在存活期不可读"
+            other_now2_data = json.loads(other_now2.read_text(encoding="utf-8"))
+            assert "__rm02_fp_isolated__" not in json.dumps(other_now2_data, ensure_ascii=False), \
+                "坏片隔离失效: 指纹不符腿把好片 rules 回退成 .bak 哨兵内容"
+            assert other_now2_data == other_before_fp, \
+                "坏片隔离失效: 指纹不符腿改写了好片 rules 内容"
+            assert json.loads(other_bak.read_text(encoding="utf-8")) == other_bak_fp, \
+                "指纹不符腿覆盖了 rules.bak(挂起恢复期应保持 .bak 不动)"
+            rc3 = p3.wait(90)
+            assert rc3 == 0, f"指纹不符腿退出码 {rc3}:\n{p3.log()[-1200:]}"
+            log3 = p3.log()
+            assert f"分片 {shard_name} 不可用(指纹不符)" in log3, \
+                "日志缺「分片 misc 不可用(指纹不符)」—— 指纹校验分支没走"
+            assert f"分片 {shard_name} 已用备份恢复" in log3, "指纹不符腿日志缺备份恢复 INFO"
+            assert "分片恢复出的状态已写回" in log3, "指纹不符腿日志缺自愈写回 INFO"
+            healed_path = state_lib.referenced_shard(case, shard_name)
+            assert healed_path and _is_json(healed_path), "指纹不符腿退出后 misc 片不可读"
+            assert json.loads(healed_path.read_text(encoding="utf-8")) == good, \
+                "指纹不符腿恢复源不对(新片内容不等于 .bak)"
+            healed3 = state_lib.read_state(case, strict=True)
+            assert healed3 is not None, "指纹不符腿落盘分片严格校验不通过"
+            assert healed3.get(sentinel_key) == sentinel_val, "指纹不符腿自愈状态里没有 .bak 哨兵键"
+            assert "rm02_fp_tamper" not in healed3, "篡改键还在落盘状态里(自愈没生效)"
+            other_after3 = state_lib.referenced_shard(case, other_name)
+            assert other_after3 and _is_json(other_after3), "指纹不符腿退出后好片 rules 不可读"
+            assert json.loads(other_after3.read_text(encoding="utf-8")) == other_before_fp, \
+                "坏片隔离失效: 指纹不符腿退出后好片 rules 内容不对"
+            assert not state_lib.state_file(case).exists(), "指纹不符腿自愈不该把 legacy state.json 写回来"
+        finally:
+            if p3.alive():
+                p3.kill()
     finally:
         cleanup(case)
 
