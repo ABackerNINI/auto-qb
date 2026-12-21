@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-1856-test-open-path-isolated-deadline-flaky.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="open_path_isolated deadline 用例间歇失败(shell_timeout=0.01 与 Shell 段耗时 0.009s 贴边)">
 <meta name="issue-summary" content="2026-12-20 批 dd59cda4fa5c 收尾闸门预跑 test_open_path_isolated_deadline_stops_fallback_chain 首跑红, 单文件复跑 5/5 绿; shell_timeout=0.01 与 Shell 调用耗时 0.009s 贴边, 该批任务未改该文件">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-1856-test-test-open-path-isolated-deadline-flaky</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 18:56</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -163,24 +163,25 @@ ____________ test_open_path_isolated_deadline_stops_fallback_chain ____________
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
   <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
-  <div class="callout">待查（已排除：批 dd59cda4fa5c 改动引入 —— 未修改该文件；确定性必现 —— 同文件单跑 5/5 绿；边界竞态仅为假设，未证实）</div>
+  <div class="callout">测试侧的墙钟竞态（非生产缺陷）：用例用 <code>shell_timeout=0.01</code> 真实 10ms 墙钟，Shell 桩由 timeout guard 在 <code>Event.wait(0.01)</code> 到期后放闸；<code>deadline</code> 在 <code>_run</code>（源码 1112 行）采样，<code>t_step</code> 在稍后的源码 1014/1021 行采样，桩可能在 0.009s（早于 deadline）返回，使源码 1022 行关键点检查放行、误起 <code>_win_string_open</code> 字符串兜底 → 断言红。并行/高负载下抖动放大为间歇失败。已排除：批 dd59cda4fa5c 改动引入（未修改该文件）；确定性必现（单跑 5/5 绿）。</div>
 </section>
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
   <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
-  <p>待定（可考虑：给 10ms deadline 留足余量或改为事件驱动；认领后先复验）。</p>
+  <p>建议改为事件驱动（已按此实施）：注入测试侧统一假钟 <code>fake_clock</code> 到 <code>aq_utils.SYSTEM_CLOCK</code>，Shell 桩进入时置 <code>entered</code> 事件，用例确认进入后 <code>fake_clock.advance(0.02)</code> 把假钟推过 deadline 再放闸 —— 关键点检查必然判定超时，与真实墙钟/调度抖动彻底解耦。生产实现（<code>utils.py</code> 的 deadline 检查）无需改动。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 18:56 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-21 — 状态 Open → Done（kb.status）：假钟事件驱动替换 10ms 墙钟竞态</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验 2026-12-21 23:5x：原实现下把 <code>_check_shell_deadline</code> 临时置空后，本用例必红（1 failed, 7 passed），证明守阵有效；恢复后单文件连续复跑 9 次全绿（8 passed / 次），此前 5/5 绿的间歇红窗口已消除。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法 = 建议修法（事件驱动假钟）：<code>tests/unit/test_utils_open_path_isolated.py::test_open_path_isolated_deadline_stops_fallback_chain</code> 注入 <code>fake_clock</code>、Shell 桩置 <code>entered</code>、用例确认进入后 <code>fake_clock.advance(0.02)</code> 再放闸；新增 <code>entered.wait(0.5)</code> 装配自检。验证方式：单文件连续 9 次 + 全量闸门（<code>test.full</code> 全绿，见 kb.baseline）。生产源码未改。守阵 <code>test_flaky_timing_guards.py</code> 17 passed，未引入新的裸 sleep / 裸取时违例。</p>
 </section>
 
 <footer>

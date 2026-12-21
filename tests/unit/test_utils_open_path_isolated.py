@@ -288,12 +288,20 @@ def test_open_path_isolated_watchdog_arm_cancel_on_success_and_exception(monkeyp
         _join_isolated_threads()
 
 
-def test_open_path_isolated_deadline_stops_fallback_chain(monkeypatch, tmp_path):
-    """Shell 关键点检查 deadline: 超时后不再起下一段字符串路线, 线程自然结束。"""
+def test_open_path_isolated_deadline_stops_fallback_chain(monkeypatch, tmp_path, fake_clock):
+    """Shell 关键点检查 deadline: 超时后不再起下一段字符串路线, 线程自然结束。
+
+    假钟事件驱动: 确认 Shell 段卡住后把假钟推过 deadline 再放闸, 关键点检查必然判定
+    超时。原先用真实 10ms 时钟 + timeout guard 放闸, t_step 比 deadline 晚采样, Shell
+    桩可能在 0.009s 返回(早于 deadline)导致字符串兜底误起 —— 间歇红(issue 26-12-21-1856)。
+    """
+    monkeypatch.setattr(aq_utils, "SYSTEM_CLOCK", fake_clock)
+    entered = threading.Event()
     release = threading.Event()
     string_calls = []
 
     def _slow_false(path):
+        entered.set()
         release.wait(_JOIN_BUDGET_S)
         return False
 
@@ -315,6 +323,9 @@ def test_open_path_isolated_deadline_stops_fallback_chain(monkeypatch, tmp_path)
         on_done=lambda r: (results.append(r), done.set()),
     )
     try:
+        assert entered.wait(0.5), "未触达 Shell 段(测试装配失败)"
+        # 事件驱动保证假钟越过 deadline, 与真实墙钟/调度抖动彻底解耦。
+        fake_clock.advance(0.02)
         assert done.wait(0.5) and results[0]["ok"] is False, results
     finally:
         release.set()

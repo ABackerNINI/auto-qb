@@ -3,13 +3,23 @@ topic: test-open-path-isolated-deadline-flaky
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-1856-test-test-open-path-isolated-deadline-flaky.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 18:56
-events: []
+  state: done
+  evidence: 注入 fake_clock 事件驱动替换 10ms 墙钟竞态; 单文件连续 9 次全绿 + 全量闸门全绿(见 kb.baseline); 置空 deadline 检查时必红, 守阵有效
+  updated: 2026-12-21 23:57
+events:
+- time: 2026-12-21 23:57
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-21 23:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复 deadline flaky 测试: 假钟事件驱动替换 10ms 墙钟竞态, 单文件 9 连绿 + test.full 全绿, issue 翻 Done'
 hold: ''
-checksum: baf201b29ca0a01f7de8a162a39a5d6fac5c2392bb9e3e8516ab4acdb81a6ae7
+checksum: 85f4c4fe7eb388858bcc5a85bbf1b09b52a083048e269d5a9f30428fabc36d55
