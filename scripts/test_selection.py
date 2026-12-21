@@ -14,7 +14,8 @@ DECISION MODES
                   slice is dropped (S5). Never skipped by selection.
 - ``collect``   : upgrade to a FULL collection round (``--cov-context=test``) so
                   the S3 collector can refresh footprints. Emits a directive;
-                  this batch does NOT run the collector itself.
+                  this batch does NOT run the collector itself. F6 shared-infra
+                  changes upgrade here too (never silently pin in ``full``).
 - ``selective`` : run ONLY ``decision['selected']`` files, with ``--no-cov``
                   (a narrow collection must not be judged by the full-tree
                   coverage gate), and a loud declaration (D12). Never drops a
@@ -516,10 +517,28 @@ def decide(
         except Exception as exc:  # noqa: BLE001 - fail closed
             return full_with("git-diff-failed", error=str(exc))
 
-    # F6: 共享测试基础设施/选择机制本身变了, 映射无法自证不受影响 -> 全量兜底.
-    # 放在平台过期检查之前: 这类改动必须无条件跑全量 (真实窗口与 override 同效).
+    # F6: 共享测试基础设施/选择机制本身变了, 映射无法自证不受影响.
+    # 升级为采集轮: 仍是全量+覆盖率(fail-closed, 不选择), 但带 --cov-context=test
+    # 并给出重采指令 —— 让"何时解除"有自动出口, 不再静默钉死在 full.
+    # 放在平台过期检查之前: 这类改动无条件走采集轮 (真实窗口与 override 同效).
     if any(is_shared_test_infra(p) for p in changed):
-        return full_with("shared-test-infra", changed=changed)
+        directive = (
+            "[test-selection] shared test infrastructure changed; upgraded to "
+            "the FULL collection round (--cov-context=test); run "
+            "collect_test_selection_map.py after it finishes to refresh the map."
+        )
+        return {
+            "mode": "collect",
+            "enabled": True,
+            "force": False,
+            "reason": "shared-test-infra",
+            "selected": [],
+            "skipped": [],
+            "skipped_count": 0,
+            "changed": sorted(changed),
+            "directive": directive,
+            "drop_baseline_slice": False,
+        }
 
     # F4/F5: src/ 下但不在任何 entry footprint 里的改动(静态资源 / 仅 import 时
     # 执行的模块), 映射证明不了哪些测试覆盖它 -> 不做全量轮, 但强制纳入全部映射
@@ -799,6 +818,7 @@ def _check_stale() -> None:
     stale = decide(sm, tempfile.gettempdir(), enabled=True, now=TEST_NOW,
                    platform=TEST_PLATFORM, changed_override=[])
     assert stale["mode"] == "collect" and stale["directive"], "stale map must upgrade to collection"
+    assert "collect_test_selection_map.py" in stale["directive"], stale["directive"]
     fresh = decide({"schema_version": SCHEMA_VERSION, "test_files": {"t": _mk_entry(
         {"win32": []}, {"win32": "2026-12-16T23:59:59Z"}, "base", "x")}},
         tempfile.gettempdir(), enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
@@ -876,7 +896,7 @@ def _check_universe_fail_closed() -> None:
 
 
 def _check_shared_infra_and_unmapped_src() -> None:
-    # F4/F5/F6: 共享测试基础设施改动 -> 全量; src/ 下无 footprint 的改动 ->
+    # F4/F5/F6: 共享测试基础设施改动 -> 采集轮(collect, 全量+contexts+指令); src/ 下无 footprint 的改动 ->
     # 选择性但强制纳入全部映射测试; 已知 src 路径仍只跑原有子集 (防过度扩大).
     fdir = tempfile.mkdtemp(prefix="s4_f456_", dir=tempfile.gettempdir())
     try:
@@ -896,13 +916,18 @@ def _check_shared_infra_and_unmapped_src() -> None:
             return decide(m, fdir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
                           changed_override=[path])
 
-        # (a) shared infra / selection machinery -> full/shared-test-infra.
+        # (a) shared infra / selection machinery -> collect/shared-test-infra.
+        # F6 fix: still a full+coverage round (fail-closed), but upgraded to
+        # collect so it carries --cov-context=test and prints a re-collect
+        # directive — the pin is now visible and releasable.
         for path in sorted(SHARED_TEST_INFRA_PATHS) + [
             "tests/conftest.py", "tests/unit/conftest.py", "tests/real/conftest.py",
         ]:
             d = run(path)
-            assert d["mode"] == "full" and d["reason"] == "shared-test-infra", (path, d)
+            assert d["mode"] == "collect" and d["reason"] == "shared-test-infra", (path, d)
             assert d["selected"] == [] and d["changed"] == [path], (path, d)
+            assert d["directive"] and "collect_test_selection_map.py" in d["directive"], (path, d)
+            assert "--cov-context=test" in pytest_args_for(d), (path, d)
 
         # (b) unmapped src (incl. static asset / import-only module) -> selective,
         # all mapped selected, skipped==0, reason recorded per entry.
@@ -1009,6 +1034,7 @@ def _check_invalid_base() -> None:
         d1 = decide_with_base("deadbeef" * 5)
         assert d1["mode"] == "collect" and d1["reason"] == "base-invalid", str(d1)
         assert d1["directive"] and "collect" in d1["directive"].lower()
+        assert "collect_test_selection_map.py" in d1["directive"], d1["directive"]
         assert not d1["selected"], "invalid base must never yield a selective decision"
         # (b) rebase 常态: 对象还在就照常算窗口(多跑方向), 不升级采集轮.
         #     The orphan object exists locally though it is not an ancestor of

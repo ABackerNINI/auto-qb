@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-test-selection-pinned-full-by-shared-infra.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="共享测试基础设施改动后选择化被无限期钉死在全量">
 <meta name="issue-summary" content="映射 12-19 06:01 重采后, 06:28 的提交 9fe96ad65 改了 scripts/test_selection.py, 此后每次决策都是 full/shared-test-infra, 没有任何提示或重采触发; 12-20 纯文档批次因此跑了 167 秒全量">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-bug-test-selection-pinned-full-by-shared-infra</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">scripts/test_selection.py</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -170,11 +170,13 @@ tests/conftest.py
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-21 09:26 — 状态 Open → Done（kb.step）</li>
   </ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>2026-12-21 09:25 — 修复前证据（§02）仍复现；修复后 <code>scripts/test_selection.py --enable --changed-file scripts/test_selection.py --json</code> 返回 <code>mode=collect / reason=shared-test-infra</code> 且 <code>directive</code> 非空，<code>--changed-file README.md</code> 仍返回 <code>selective</code>。钉死已消失。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：<code>decide()</code> 共享清单命中从 <code>full/shared-test-infra</code> 改为 <code>collect/shared-test-infra</code> —— 仍是全量+覆盖率（fail-closed，不选择），但带 <code>--cov-context=test</code> 并输出重采指令；未自动跑 collector（保持 S3/S4 分层，避免每次 full 写脏工作树），与建议修法第一、二条合并。配套：同步改 <code>_check_shared_infra_and_unmapped_src</code> 断言，并为 stale-collection / base-invalid / shared-test-infra 三条重采分支各补 directive 断言。验证方式：selector <code>--self-test</code>、定向 pytest、真实输入 CLI 对照。测试数字：全绿（见 kb.baseline）。</p>
+  <p>建议修法第三条（复核清单是否过宽）未采纳：放宽有漏跑风险，需逐项论证，另案处理。</p>
 </section>
 
 <footer>
