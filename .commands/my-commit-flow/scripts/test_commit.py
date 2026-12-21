@@ -97,14 +97,13 @@
                                           先入 base + tasks/ 前缀) → 不打提示行
 - test_review_boundary_intersection_marked 落点 2 相交标注: 远端两笔、其中 x.txt 与本批同一文件
                                           → N=2 且 M=1, 两条路径都在提示行
-- test_commit_reuses_same_tree_gate        凭据复用(P3): 首跑绿写凭据后树不变再跑 → run_gates 替身零调用
-- test_commit_no_gate_reuse_forces         --no-gate-reuse 参数透传 → 替身照跑(参数解析同测)
-- test_commit_no_gate_reuse_argparse_accepted  静态钉面: 两参都进 argparse(main 直接吃参数)
-- test_post_rebase_rerun_also_reuses       合流后步骤 6 复跑也走同一凭据判定: 树未变不再真跑
+- test_commit_no_gate_reuse_forwards_env   --no-gate-reuse 只透传 AUTOQB_NO_GATE_REUSE=1, 闸门照跑
+- test_commit_no_gate_reuse_argparse_accepted  静态钉面: 参数进 argparse 且旗标透传(main 直接吃参数)
+- test_post_rebase_rerun_runs_same_gates   合流后步骤 6 复跑仍走同一批闸门命令(调度层不判缓存)
 - test_commit_auto_attaches_generated_slice  S3b/F4: 改动面命中 test.full → full_gate_hit=True;
-                                          非 full 闸门复用被滤掉(F1), 切片路径进 add 清单并随本笔落库
-- test_commit_full_gate_reuse_forwarded_no_slice
-                                          F4: full 闸门自身复用行原样转发, 不落切片(未真跑 full)
+                                          报告 reused=False, 切片路径进 add 清单并随本笔落库
+- test_commit_full_gate_reused_report_no_slice
+                                          命令自己写 reused=True → 不落切片(未真跑 full)
 - test_commit_slice_error_blocks_commit     S3b: SliceError 一行原因停手, git commit 前返回 1
 - test_commit_prune_appends_deleted_to_stage  S2(26-12-11-1024): 新切片写盘后裁剪, 被删路径进 to_stage 走 rm --cached
 - test_commit_reuse_round_skips_prune      S2: 复用轮(slice_path 空)零裁剪, 不打 prune 行
@@ -129,7 +128,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import _gate_cache as cache  # noqa: E402
 import _pipeline as pipeline_mod  # noqa: E402
 import commit as commit_mod  # noqa: E402
 import msg_check as msg_check_mod  # noqa: E402
@@ -1750,53 +1748,40 @@ def _setup_untouched_tree(repo, monkeypatch) -> list[list[str]]:
     return calls
 
 
-def test_commit_reuses_same_tree_gate(repo, monkeypatch, capsys):
+def test_commit_no_gate_reuse_forwards_env(repo, monkeypatch, capsys) -> None:
+    """--no-gate-reuse 只透传强制旗标给命令层; 两轮闸门照跑, 调度层不判缓存。"""
     calls = _setup_untouched_tree(repo, monkeypatch)
-    assert commit_mod.main(["--no-push"]) == 1  # 首跑: commit 红停手, 但闸门已真跑并写绿凭据
-    assert len(calls) == 1
-    assert cache.load_cache(repo)  # 凭据落盘
-    capsys.readouterr()
-
-    assert commit_mod.main(["--no-push"]) == 0  # 树不变再跑: 凭据命中
-    out = capsys.readouterr().out
-    assert len(calls) == 1  # 第二次 run_gates 替身未被调用
-    assert "闸门复用 1 条" in out and _result(out).startswith("提交成功 ")  # --no-push: 结果行仍报未推送
-
-
-def test_commit_no_gate_reuse_forces(repo, monkeypatch, capsys):
-    calls = _setup_untouched_tree(repo, monkeypatch)
-    assert commit_mod.main(["--no-push"]) == 1
+    monkeypatch.delenv(commit_mod.FORCE_ENV, raising=False)
+    assert commit_mod.main(["--no-push"]) == 1  # 首跑 commit 红停手
     assert len(calls) == 1
     capsys.readouterr()
 
-    # --no-gate-reuse 与 --no-push 共存, 被 argparse 接受并透传到两处闸门调用
     assert commit_mod.main(["--no-push", "--no-gate-reuse"]) == 0
-    out = capsys.readouterr().out
-    assert len(calls) == 2  # 强制真跑: 替身照跑
-    assert "闸门复用" not in out
+    assert len(calls) == 2  # 强制真跑只影响命令层, 调度层照跑闸门
+    assert os.environ.get(commit_mod.FORCE_ENV) == "1"
+    assert "闸门复用" not in capsys.readouterr().out
 
 
 def test_commit_no_gate_reuse_argparse_accepted():
     src = Path(commit_mod.__file__).read_text(encoding="utf-8")
     assert 'add_argument("--no-gate-reuse"' in src
-    assert "force=args.no_gate_reuse" in src  # 两处闸门调用同一 force(静态钉面)
+    assert 'os.environ[FORCE_ENV] = "1"' in src  # 静态钉面: 旗标只透传, 不进闸门调用
 
 
-def test_post_rebase_rerun_also_reuses(repo, tmp_path, monkeypatch, capsys):
-    """合流后步骤 6 复跑走同一凭据判定: match 面未变 → 第二轮不再真跑(同一 force)。"""
+def test_post_rebase_rerun_runs_same_gates(repo, tmp_path, monkeypatch, capsys):
+    """合流后步骤 6 复跑仍走同一批闸门命令 —— 复用由命令自己判, 调度层不摘闸门。"""
     calls = _patch_reuse_gate(monkeypatch)
     monkeypatch.setattr(commit_mod, "check_refs", lambda *a, **k: (True, []))
     monkeypatch.setattr(push_mod, "run_push", lambda steps=None: (True, "推送成功 abcdef01"))
     _write_msg(repo)
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
-    _push_remote_commit(repo, tmp_path, "b.txt", "b\n")  # 远端改非 match 面, src 面指纹不变
+    _push_remote_commit(repo, tmp_path, "b.txt", "b\n")
 
     assert commit_mod.main([]) == 0
-    out = capsys.readouterr().out
-    assert len(calls) == 1  # 提交前真跑一轮; 合流后复跑复用, 不再调 run_gates
-    assert calls[0] == ["src/a.py"]
-    assert "闸门复用 1 条" in out and _result(out).startswith("提交推送成功 ")
+    assert len(calls) == 2  # 提交前一轮 + 合流后复跑一轮
+    assert calls[0] == ["src/a.py"] and calls[1] == ["src/a.py"]
+    assert _result(capsys.readouterr().out).startswith("提交推送成功 ")
 
 
 # ------------------------------------------------------------------ 机械基线切片(S3b)
@@ -1805,7 +1790,7 @@ SLICE_REL = "memory-bank/testing/baselines/26-12-06-1200-auto-abcdef12.md"
 
 
 def _full_gate_note(hits) -> str:
-    """复用行的 note 取自 test.full 那条命中(_gate_reuse 拼行用 gate.note)。"""
+    """取命中 test.full 的那条闸门 note, 钉住 full_gate_hit 的判据面。"""
     notes = [str(g.get("note", "")) for g in hits if "test.full" in " ".join(str(x) for x in g.get("run", []))]
     assert notes and notes[0], "harness 必须命中真实 test.full 闸门"  # F4: 防 full_gate_hit 恒 False 回归
     return notes[0]
@@ -1826,24 +1811,21 @@ def _record_added(monkeypatch) -> list[str]:
 
 
 def test_commit_auto_attaches_generated_slice(repo, monkeypatch, capsys):
-    """F4/F1: 改动面命中 test.full → full_gate_hit 必为 True; 非 full 闸门的复用行不得被当成
-    full 复用, 切片照常落盘并随本笔暂存。替身不再吞掉 kwargs —— 逐项核对转发证据。"""
+    """F4: 改动面命中 test.full → full_gate_hit 必为 True; 报告 reused=False → 切片照常落盘。"""
     _patch_ok_flow(monkeypatch)
     slice_file = repo / SLICE_REL
     slice_file.parent.mkdir(parents=True, exist_ok=True)
     slice_file.write_text("# 1 passed —— auto\n", encoding="utf-8")  # 让主流程真走到 git add
 
-    other_reuse = "  - 闸门复用「ASCII 增量」: 凭据有效"  # 只复用别的闸门, full 真跑了
-
-    def _gates_with_reuse(hits, ctx, *, force, emit=print, runner=None):
+    def _gates(hits, ctx):
         assert _full_gate_note(hits)  # 本用例的 hits 必须含 full 闸门
-        return [], [], 0, [other_reuse]
+        return [], [], 0
 
-    monkeypatch.setattr(commit_mod, "run_gates_with_reuse", _gates_with_reuse)
+    monkeypatch.setattr(commit_mod, "run_gates", _gates)
 
     def _recorder(**kw):
         assert kw["full_gate_hit"] is True, kw  # F4: 钉住 full_gate_hit, 防恒 False 回归
-        assert kw["full_gate_reuse_lines"] == [], kw  # F1: 非 full 复用被滤掉, 不挡切片
+        assert kw["full_gate_reused"] is False, kw  # 真跑轮报告无 reused 字段时按 False 处理
         return SLICE_REL, f"[slice] 已自动生成 {SLICE_REL}"
 
     monkeypatch.setattr(commit_mod._slice_auto, "auto_attach", _recorder)
@@ -1858,22 +1840,23 @@ def test_commit_auto_attaches_generated_slice(repo, monkeypatch, capsys):
     assert SLICE_REL in _git(repo, "show", "--name-only", "--format=", "HEAD").split()
 
 
-def test_commit_full_gate_reuse_forwarded_no_slice(repo, monkeypatch, capsys):
-    """F4: full 闸门自身的复用行必须原样转发给 auto_attach; 未真跑 full → 不暂存切片。"""
+def test_commit_full_gate_reused_report_no_slice(repo, monkeypatch, capsys):
+    """命令自己写 reused=True → commit.py 从报告读出并转发, 未真跑 full → 不暂存切片。"""
     _patch_ok_flow(monkeypatch)
-    seen: dict = {}
+    reports = repo / ".test-reports"
+    reports.mkdir(exist_ok=True)
+    (reports / "last.json").write_text('{"reused": true}', encoding="utf-8")
 
-    def _gates_with_reuse(hits, ctx, *, force, emit=print, runner=None):
-        line = f"  - 闸门复用「{_full_gate_note(hits)}」: 凭据有效"
-        seen["reuse_lines"] = [line]
-        return [], [], 0, seen["reuse_lines"]
+    def _gates(hits, ctx):
+        assert _full_gate_note(hits)
+        return [], [], 0
 
-    monkeypatch.setattr(commit_mod, "run_gates_with_reuse", _gates_with_reuse)
+    monkeypatch.setattr(commit_mod, "run_gates", _gates)
 
     def _recorder(**kw):
         assert kw["full_gate_hit"] is True, kw
-        assert kw["full_gate_reuse_lines"] == seen["reuse_lines"], kw  # 原样转发, 未被过滤掉
-        return None, "[slice] 本轮闸门复用, 未真跑 full, 不落切片"
+        assert kw["full_gate_reused"] is True, kw  # 报告信号原样转发
+        return None, "[slice] 本轮命令层复用, 未真跑 full, 不落切片"
 
     monkeypatch.setattr(commit_mod._slice_auto, "auto_attach", _recorder)
     added = _record_added(monkeypatch)
@@ -1882,7 +1865,7 @@ def test_commit_full_gate_reuse_forwarded_no_slice(repo, monkeypatch, capsys):
     (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
     assert commit_mod.main([]) == 0
     out = capsys.readouterr().out
-    assert "[slice] 本轮闸门复用, 未真跑 full, 不落切片" in out
+    assert "[slice] 本轮命令层复用, 未真跑 full, 不落切片" in out
     assert SLICE_REL not in added  # 复用轮不暂存切片
     assert SLICE_REL not in _git(repo, "show", "--name-only", "--format=", "HEAD").split()
 
@@ -1910,11 +1893,11 @@ PRUNE_OLD_REL = "memory-bank/testing/baselines/26-11-01-0000-auto-11111111.md"
 
 
 def _stub_full_gate(monkeypatch) -> None:
-    """让闸门替身报 full 命中(无复用), 使 main 走到 auto_attach 的落切片分支。"""
-    def _gates(hits, ctx, *, force, emit=print, runner=None):
-        return [], [], 0, []
+    """让闸门替身全绿, 使 main 走到 auto_attach 的落切片分支。"""
+    def _gates(hits, ctx):
+        return [], [], 0
 
-    monkeypatch.setattr(commit_mod, "run_gates_with_reuse", _gates)
+    monkeypatch.setattr(commit_mod, "run_gates", _gates)
 
 
 def test_commit_prune_appends_deleted_to_stage(repo, monkeypatch, capsys):
@@ -1956,16 +1939,15 @@ def test_commit_prune_appends_deleted_to_stage(repo, monkeypatch, capsys):
 
 
 def test_commit_reuse_round_skips_prune(repo, monkeypatch, capsys):
-    """复用轮(slice_path 空)不裁剪, 不打 prune 行。"""
+    """命令层复用轮(slice_path 空)不裁剪, 不打 prune 行。"""
     _patch_ok_flow(monkeypatch)
-
-    def _gates_with_reuse(hits, ctx, *, force, emit=print, runner=None):
-        return [], [], 0, [f"  - 闸门复用「test.full」: 凭据有效"]
-
-    monkeypatch.setattr(commit_mod, "run_gates_with_reuse", _gates_with_reuse)
+    reports = repo / ".test-reports"
+    reports.mkdir(exist_ok=True)
+    (reports / "last.json").write_text('{"reused": true}', encoding="utf-8")
 
     def _recorder(**kw):
-        return None, "[slice] 本轮闸门复用, 未真跑 full, 不落切片"
+        assert kw["full_gate_reused"] is True, kw
+        return None, "[slice] 本轮命令层复用, 未真跑 full, 不落切片"
 
     monkeypatch.setattr(commit_mod._slice_auto, "auto_attach", _recorder)
 

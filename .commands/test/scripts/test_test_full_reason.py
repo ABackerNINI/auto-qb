@@ -33,6 +33,22 @@
 - test_collector_merge_maps_pytest_gate: S6 D13.2 撞车裁决纯函数自动 pytest 覆盖(复用 collector)
 - test_selector_self_test_runs_in_pytest: S6 D13.3 钉 7+extra+bonus 检查真被 pytest gate 调用
 - test_bare_pytest_never_selects: S6 D13.4 裸 pytest 配置面无 --select / 环境变量
+
+## 命令层凭据接线 (issue 26-12-21-0427 架构重做)
+- test_main_full_green_marks_credential: 全量绿后按当前树记账(调用 mark(ok=True))
+- test_main_full_red_clears_credential: 全量红后记账 ok=False(清凭据)
+- test_main_reuse_skips_pytest_and_report: 绿凭据命中 → 不起 pytest / 不写真跑报告 / 不记账, 只补 reused 信号
+- test_main_selective_round_skips_cache: 选择化轮不读写凭据(窄覆盖面不能当全量结论)
+- test_main_collect_round_marks_credential: 采集轮参与缓存(全量收集面 + 覆盖率)
+- test_main_no_gate_reuse_forces_run: --no-gate-reuse 透传 force=True 且不泄漏给 pytest
+- test_main_force_env_forces_run: AUTOQB_NO_GATE_REUSE=1 透传 force=True(调度层旗标桥)
+- test_main_reuse_writes_reused_signal: 复用轮保留上一轮数字并写 reused=True
+- test_write_report_marks_real_run: 真跑报告写 reused=False
+- test_main_narrowed_pytest_args_skip_cache: 带 -k 等收窄参数 → 不读写凭据
+- test_main_drop_flag_alone_skips_cache: full + drop_baseline_slice=True → 不读写凭据
+- test_main_selective_without_drop_flag_skips_cache: selective + drop=False → 不读写凭据
+- test_main_mark_failure_only_warns: 记账抛异常 → 只打 [WARN], rc 不变
+- test_main_post_run_tree_change_does_not_mark_green: 跑后树变 → 打 WARN 且不写绿凭据
 """
 
 from __future__ import annotations
@@ -47,6 +63,18 @@ import pytest
 import test_full_reason as w
 import test_selection as sel
 import collect_test_selection_map as collector
+
+
+@pytest.fixture(autouse=True)
+def _isolate_gate_reuse(monkeypatch):
+    """本模块所有接线测试都不碰真实凭据(仓库里可能有绿凭据会让 main 直接短路)。
+
+    缓存语义由 tests/unit/test_command_cache.py 与下面显式覆盖替身的接线测试各自覆盖。
+    """
+    monkeypatch.setattr(w.gate_cache, "resolve",
+                        lambda *a, **k: (False, "测试隔离: 不复用"))
+    monkeypatch.setattr(w.gate_cache, "mark", lambda *a, **k: None)
+    monkeypatch.setattr(w.gate_cache, "fingerprint", lambda *a, **k: "test-fp")
 
 
 def test_parse_reason_space_form() -> None:
@@ -439,16 +467,16 @@ def test_main_forwards_mode_and_drop_flag_to_report(monkeypatch, tmp_path) -> No
     probe = _MainProbe(monkeypatch, tmp_path)
     monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _selective_decision())
     assert w.main(["--select", "--reason", "x"]) == 0
-    assert probe.report_kwargs[-1] == {"mode": "selective", "drop_baseline_slice": True}
+    assert probe.report_kwargs[-1] == {"mode": "selective", "drop_baseline_slice": True, "reused": False}
 
     assert w.main(["--reason", "x"]) == 0  # bare wrapper -> full
-    assert probe.report_kwargs[-1] == {"mode": "full", "drop_baseline_slice": False}
+    assert probe.report_kwargs[-1] == {"mode": "full", "drop_baseline_slice": False, "reused": False}
 
     collect = {"mode": "collect", "reason": "stale-map", "selected": [], "skipped": [],
                "skipped_count": 0, "changed": [], "directive": "", "drop_baseline_slice": False}
     monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: collect)
     assert w.main(["--select", "--reason", "x"]) == 0
-    assert probe.report_kwargs[-1] == {"mode": "collect", "drop_baseline_slice": False}
+    assert probe.report_kwargs[-1] == {"mode": "collect", "drop_baseline_slice": False, "reused": False}
 
 
 # --------------------------------------------------------------------------- #
@@ -668,3 +696,211 @@ def test_bare_pytest_never_selects() -> None:
             assert needle not in text, path.as_posix() + " must not enable selection: " + needle
     assert checked >= 2, "pytest config/conftest/CI surfaces must really be scanned"
     assert seen_conftest >= 3, "all nested conftest.py files (incl. .commands/ and tests/real/) must be scanned"
+
+
+# --------------------------------------------------------------------------- #
+# 闸门凭据接线 (issue 26-12-21-0427)
+# --------------------------------------------------------------------------- #
+def test_main_full_green_marks_credential(monkeypatch, tmp_path) -> None:
+    """全量绿 → 记账 ok=True; 替身只收调用, 不碰真实缓存。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    marks: list[bool] = []
+    monkeypatch.setattr(w.gate_cache, "mark", lambda _root, ok, **k: marks.append(ok))
+    assert w.main(["--reason", "x"]) == 0
+    assert len(probe.calls) == 1, "无凭据必须真跑"
+    assert marks == [True]
+
+
+def test_main_full_red_clears_credential(monkeypatch, tmp_path) -> None:
+    """全量红 → 记账 ok=False(清该闸门凭据), rc 原样上抛。"""
+    probe = _MainProbe(monkeypatch, tmp_path, rc=1)
+    marks: list[bool] = []
+    monkeypatch.setattr(w.gate_cache, "mark", lambda _root, ok, **k: marks.append(ok))
+    assert w.main(["--reason", "x"]) == 1
+    assert marks == [False]
+
+
+def test_main_reuse_skips_pytest_and_report(monkeypatch, tmp_path, capsys) -> None:
+    """绿凭据命中 → 不启 pytest / 不写 last.json / 不记账; 打印可审计原因。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    marks: list[bool] = []
+    monkeypatch.setattr(w.gate_cache, "resolve",
+                        lambda *_a, **_k: (True, "闸门复用: 指纹 abc12345, 真跑于 00:00"))
+    monkeypatch.setattr(w.gate_cache, "mark", lambda _root, ok, **k: marks.append(ok))
+    assert w.main(["--reason", "x"]) == 0
+    assert probe.calls == [] and probe.reports == [] and marks == []
+    assert "闸门复用: 指纹 abc12345" in capsys.readouterr().out
+
+
+def test_main_selective_round_skips_cache(monkeypatch, tmp_path) -> None:
+    """选择化轮结果不是全量结论 —— 凭据判定与记账都不许发生。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    seen: list[str] = []
+
+    def resolve(*_a, **_k):
+        seen.append("resolve")
+        return False, "不应被调用"
+
+    def mark(*_a, **_k):
+        seen.append("mark")
+
+    monkeypatch.setattr(w.gate_cache, "resolve", resolve)
+    monkeypatch.setattr(w.gate_cache, "mark", mark)
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _selective_decision())
+    assert w.main(["--select", "--reason", "x"]) == 0
+    assert probe.calls, "选择化轮仍须起 pytest"
+    assert seen == [], "选择化轮不得读写凭据"
+
+
+def test_main_collect_round_marks_credential(monkeypatch, tmp_path) -> None:
+    """采集轮是全量收集面 + 覆盖率, 与 full 同档参与缓存。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    marks: list[bool] = []
+    collect = {"mode": "collect", "reason": "stale-map", "selected": [], "skipped": [],
+               "skipped_count": 0, "changed": [], "directive": "", "drop_baseline_slice": False}
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: collect)
+    monkeypatch.setattr(w.gate_cache, "mark", lambda _root, ok, **k: marks.append(ok))
+    assert w.main(["--select", "--reason", "x"]) == 0
+    assert probe.calls and marks == [True]
+
+
+def test_main_no_gate_reuse_forces_run(monkeypatch, tmp_path) -> None:
+    """--no-gate-reuse → force=True 传给判定层, 且旗标不透传 pytest。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    seen: dict = {}
+
+    def resolve(*_a, **kwargs):
+        seen.update(kwargs)
+        return False, "强制真跑"
+
+    monkeypatch.setattr(w.gate_cache, "resolve", resolve)
+    assert w.main(["--reason", "x", "--no-gate-reuse"]) == 0
+    assert seen.get("force") is True
+    assert probe.calls and "--no-gate-reuse" not in probe.calls[0][0]
+
+
+def test_main_narrowed_pytest_args_skip_cache(monkeypatch, tmp_path) -> None:
+    """带 -k/-m/文件路径等收窄参数 → 禁用缓存: 既不复用全量凭据, 也不写窄跑绿结果。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    seen: list[str] = []
+
+    def resolve(*_a, **_k):
+        seen.append("resolve")
+        return False, "不应被调用"
+
+    def mark(*_a, **_k):
+        seen.append("mark")
+
+    monkeypatch.setattr(w.gate_cache, "resolve", resolve)
+    monkeypatch.setattr(w.gate_cache, "mark", mark)
+    assert w.main(["--reason", "x", "-k", "traffic"]) == 0
+    assert probe.calls and "-k" in probe.calls[0][0]
+    assert seen == [], "窄化参数轮不得读写凭据"
+
+
+def test_main_drop_flag_alone_skips_cache(monkeypatch, tmp_path) -> None:
+    """full 模式但 drop_baseline_slice=True → 不读写凭据(两个守卫各自独立)。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    seen: list[str] = []
+
+    def resolve(*_a, **_k):
+        seen.append("resolve")
+        return False, "不应被调用"
+
+    def mark(*_a, **_k):
+        seen.append("mark")
+
+    monkeypatch.setattr(w.gate_cache, "resolve", resolve)
+    monkeypatch.setattr(w.gate_cache, "mark", mark)
+    decision = {"mode": "full", "reason": "x", "selected": [], "skipped": [],
+                "skipped_count": 0, "changed": [], "directive": "", "drop_baseline_slice": True}
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: decision)
+    assert w.main(["--select", "--reason", "x"]) == 0
+    assert probe.calls and seen == []
+
+
+def test_main_selective_without_drop_flag_skips_cache(monkeypatch, tmp_path) -> None:
+    """selective 模式但 drop_baseline_slice=False → 不读写凭据(两个守卫各自独立)。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    seen: list[str] = []
+
+    def resolve(*_a, **_k):
+        seen.append("resolve")
+        return False, "不应被调用"
+
+    def mark(*_a, **_k):
+        seen.append("mark")
+
+    monkeypatch.setattr(w.gate_cache, "resolve", resolve)
+    monkeypatch.setattr(w.gate_cache, "mark", mark)
+    decision = _selective_decision()
+    decision["drop_baseline_slice"] = False
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: decision)
+    assert w.main(["--select", "--reason", "x"]) == 0
+    assert probe.calls and seen == []
+
+
+
+def test_main_force_env_forces_run(monkeypatch, tmp_path) -> None:
+    """调度层旗标经 AUTOQB_NO_GATE_REUSE=1 透传 → force=True, 旗标不泄漏给 pytest。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    seen: dict = {}
+
+    def resolve(*_a, **kwargs):
+        seen.update(kwargs)
+        return False, "强制真跑"
+
+    monkeypatch.setattr(w.gate_cache, "resolve", resolve)
+    monkeypatch.setenv(w.gate_cache.FORCE_ENV, "1")
+    assert w.main(["--reason", "x"]) == 0
+    assert seen.get("force") is True
+    assert probe.calls and "--no-gate-reuse" not in probe.calls[0][0]
+
+
+def test_main_reuse_writes_reused_signal(monkeypatch, tmp_path) -> None:
+    """复用轮保留上一轮真跑数字, 只补 reused=True / reuse_reason 供提交链判切片。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    previous = {"passed": 100, "coverage_percent": 99.5, "reused": False, "rc": 0}
+    (tmp_path / "last.json").write_text(json.dumps(previous), encoding="utf-8")
+    monkeypatch.setattr(w.gate_cache, "resolve",
+                        lambda *_a, **_k: (True, "命令复用「test.full」: 指纹 abc12345"))
+    assert w.main(["--reason", "x"]) == 0
+    assert probe.calls == [] and probe.reports == []
+    data = json.loads((tmp_path / "last.json").read_text(encoding="utf-8"))
+    assert data["reused"] is True and data["passed"] == 100
+    assert "abc12345" in data["reuse_reason"]
+
+
+def test_write_report_marks_real_run(monkeypatch, tmp_path) -> None:
+    """真跑报告显式写 reused=False —— 提交链据此与复用轮区分。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    assert w.main(["--reason", "x"]) == 0
+    assert probe.report_kwargs and probe.report_kwargs[0]["reused"] is False
+
+
+def test_main_mark_failure_only_warns(monkeypatch, tmp_path, capsys) -> None:
+    """凭据记账抛异常 → 只打 [WARN], rc 不受影响(fail-closed: 记账是副产物)。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+
+    def boom(*_a, **_k):
+        raise RuntimeError("磁盘满")
+
+    monkeypatch.setattr(w.gate_cache, "mark", boom)
+    assert w.main(["--reason", "x"]) == 0
+    assert probe.calls
+    err = capsys.readouterr().err
+    assert "[WARN]" in err and "记账失败" in err
+
+
+def test_main_post_run_tree_change_does_not_mark_green(monkeypatch, tmp_path, capsys) -> None:
+    """跑后树与判定时不同 → 打 WARN, 且把不一致的指纹交给 mark(拒绝写绿凭据)。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    fps = iter(["fp-before", "fp-after"])
+    seen: list[dict] = []
+    monkeypatch.setattr(w.gate_cache, "fingerprint", lambda *a, **k: next(fps))
+    monkeypatch.setattr(w.gate_cache, "mark", lambda *a, **k: seen.append(k))
+    assert w.main(["--reason", "x"]) == 0
+    assert probe.calls
+    assert seen and seen[0].get("expected_fp") == "fp-before"
+    assert seen[0].get("fp") == "fp-after"
+    assert "[WARN]" in capsys.readouterr().err

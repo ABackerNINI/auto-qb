@@ -80,7 +80,6 @@ from _pipeline import (  # noqa: E402
     staged_overflow,
     step,
 )
-from _gate_reuse import run_gates_with_reuse  # noqa: E402
 import _slice_auto  # noqa: E402  (机械基线切片: 闸门全过后自动落盘并随提交暂存, S3b)
 from _ship_config import (  # noqa: E402
     ConfigMissing,
@@ -94,6 +93,9 @@ from msg_check import check_message_file  # noqa: E402  (提交消息机检, 计
 
 BULK = {"-A", "--all", ".", "*", "-u", "--update"}
 DEFAULT_MESSAGE_REL = Path(".git") / "COMMIT_MSG_AI.txt"
+# 与 scripts/command_cache.py::FORCE_ENV 同值(跨包字面量钉面见 tests/unit/test_command_cache.py)。
+# 调度层只透传旗标, 不判复用也不记账。
+FORCE_ENV = "AUTOQB_NO_GATE_REUSE"
 # 记账类前缀 —— 同源抄自 .commands/review/scripts/review_content.py(排除面实现单点; 初版曾抄自
 # check_review_trace.py, 判据收编进 review_content 后随迁。跨包不 import, 这里保留一份字面量抄用,
 # 漂移后果仅: 评审边界提示行多打或少打一行, 不判红)。注: 旧注释所引「SENSITIVE_PATH_MARKERS 与
@@ -114,7 +116,7 @@ def emit(steps: list[str], line: str, extra: list[str] | None = None) -> None:
 
     为什么必须集中: 一次提交里 HEAD 最多被改写三次(自身 → 内部 rebase → 闸门改后 amend);
     只要有一个出口绕开这里, 那个 hash 变化就成了无人解释的黑箱 —— 正是 v3.1 要补的洞。
-    `extra` 是可选的复用摘要行, 打在步骤行之后、结果行之前 —— 结果行仍是最后一行(审核/测试
+    `extra` 是可选的补充行, 打在步骤行之后、结果行之前 —— 结果行仍是最后一行(审核/测试
     钉的就是它), 既有两参调用语义一字不变。
     """
     emit_steps(steps)
@@ -123,19 +125,17 @@ def emit(steps: list[str], line: str, extra: list[str] | None = None) -> None:
     print(line)
 
 
-def full_gate_reuse_lines(hits: list[dict], gate_reuse_lines: list[str]) -> list[str]:
-    """只保留 full 闸门自身的复用凭据 —— 别的闸门复用不得挤掉真跑 full 的切片(F1)。
+def _report_reused(root: Path) -> bool:
+    """从 test.full 自己的报告读本轮是否复用(命令层缓存的权威信号)。
 
-    复用行由 `_gate_reuse.run_gates_with_reuse` 拼成 `  - 闸门复用「<note>」: <reason>`,
-    所以按命中 full 闸门(`run` 里含 `test.full`)的 note 逐条包含匹配。空 note 会匹配一切,
-    不算证据。
+    调度层不判缓存 —— 复用与否由命令写进 `.test-reports/last.json` 的 `reused` 字段。
+    缺失 / 坏 JSON / 旧报告无该字段 → False(全量轮口径, 与既有行为一致)。
     """
-    notes = [
-        note for note in
-        (str(g.get("note", "(无 note)")) for g in hits if "test.full" in " ".join(str(x) for x in g.get("run", [])))
-        if note
-    ]
-    return [line for line in gate_reuse_lines if any(note in line for note in notes)]
+    try:
+        report = json.loads((root / ".test-reports" / "last.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(report, dict) and report.get("reused") is True
 
 
 def _report_drop_baseline_slice(root: Path) -> bool:
@@ -493,14 +493,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("paths", nargs="*", help="要暂存的路径(缺省 = 全部改动); 传了即子集提交")
     parser.add_argument("--message-file", default=None, help=f"提交消息文件(缺省 <root>/{DEFAULT_MESSAGE_REL}; 约定路径落稳后自动删除)")
     parser.add_argument("--no-push", action="store_true", help="只提交不推送(不同步, 离线可用; 补推: commands run ship.push)")
-    parser.add_argument("--no-gate-reuse", action="store_true", help="强制全闸门真跑, 不读/不写绿凭据(flaky 采样用)")
+    parser.add_argument("--no-gate-reuse", action="store_true", help="透传强制真跑旗标给闸门命令(flaky 采样用; 命令层自行判缓存)")
     args = parser.parse_args(argv)
     steps: list[str] = []  # 步骤登记簿由入口持有(见 _pipeline.py「步骤登记」段的三条纪律)
-    gate_reuse_lines: list[str] = []  # 两轮闸门复用的凭据命中(成功出口如实打一行摘要)
-
-    def _reuse_extra() -> list[str] | None:
-        # 只在真有复用时多打一行 —— 无复用时结果行仍是唯一/末行(审核脚本与守阵都钉它)。
-        return [f"闸门复用 {len(gate_reuse_lines)} 条(同指纹凭据, 未真跑)"] if gate_reuse_lines else None
+    # 缓存属于命令: 这里只透传旗标, 两轮闸门都不判复用也不记账。
+    if args.no_gate_reuse:
+        os.environ[FORCE_ENV] = "1"
 
     try:  # 外置配置缺失 → 停手引导, 不猜默认值
         cfg, _src = load_config()
@@ -595,9 +593,7 @@ def main(argv: list[str] | None = None) -> int:
     hits = gates_for(present, cfg["gates"])
     full_gate_hit = any("test.full" in " ".join(str(x) for x in g.get("run", [])) for g in hits)
     with _gate_base(gate_base):
-        failures, manual, _ran, gate_reuse_lines = run_gates_with_reuse(
-            hits, ctx, force=args.no_gate_reuse, runner=run_gates
-        )
+        failures, manual, _ran = run_gates(hits, ctx)
     if failures:
         note, cmd, rc, secs, tail = failures[0]
         emit(steps, f"提交失败: 闸门「{note}」未过 (rc={rc}, {secs:.1f}s) —— 处理后重跑 commands run ship.commit")
@@ -609,15 +605,17 @@ def main(argv: list[str] | None = None) -> int:
         print("人工闸门(未自动执行, 需自行跑): " + " ; ".join(manual))
 
     # S3b 机械基线切片: 真跑 test.full 的批次在这些闸门全过后落一条切片并随本笔暂存;
-    # 未命中闸门 / 闸门复用轮由 _slice_auto 打跳过行; 报告缺失/无效即停手, 无逃生口。
+    # 未命中闸门 / 命令层复用轮由 _slice_auto 打跳过行; 报告缺失/无效即停手, 无逃生口。
+    # 复用信号取自命令自己写的报告(reused=True), 调度层不判缓存。
     # S5(D12): 选择化轮写的报告带 drop_baseline_slice=True —— 跳过 attach, prune 也随之跳过。
     # 旧报告无该字段 → False(全量轮, 照旧落切片), 向后兼容。
     drop_baseline_slice = _report_drop_baseline_slice(root)
+    full_gate_reused = _report_reused(root)
     try:
         slice_path, slice_line = _slice_auto.auto_attach(
             root=root,
             full_gate_hit=full_gate_hit,
-            full_gate_reuse_lines=full_gate_reuse_lines(hits, gate_reuse_lines),  # 只递 full 闸门凭据(F1)
+            full_gate_reused=full_gate_reused,
             drop_baseline_slice=drop_baseline_slice,
         )
     except _slice_auto.SliceError as exc:
@@ -694,7 +692,7 @@ def main(argv: list[str] | None = None) -> int:
     consume_message_file(msg_file, root)
 
     if args.no_push:  # 纯本地提交: 不同步不推送(离线可用), 合流留给补推时的 ship.push
-        emit(steps, f"提交成功 {sha}(未推送 —— 补推: commands run ship.push)", extra=_reuse_extra())
+        emit(steps, f"提交成功 {sha}(未推送 —— 补推: commands run ship.push)")
         if warn_files:
             print(f"WARN: 已包含: {'、'.join(warn_files)} —— 确认是有意的")
         return 0
@@ -706,7 +704,7 @@ def main(argv: list[str] | None = None) -> int:
     ok, sync_line = run_sync(steps)
     if not ok:
         sep = "" if sync_line.startswith("需解决") else ": "
-        emit(steps, f"提交成功 {sha}(未推送)", extra=_reuse_extra())
+        emit(steps, f"提交成功 {sha}(未推送)")
         print(f"推送未完成: 同步失败{sep}{sync_line} —— 补推: commands run ship.push")
         if warn_files:
             print(f"WARN: 已包含: {'、'.join(warn_files)} —— 确认是有意的")
@@ -762,15 +760,11 @@ def main(argv: list[str] | None = None) -> int:
             batch_file.write_text("\n".join(present), encoding="utf-8")
             os.environ["COMMIT_FLOW_GATE_BATCH_FILE"] = str(batch_file)
             post_marker.write_text(sha_full, encoding="utf-8")
-            # 合流后复跑走同一套凭据判定/记账(同一 force) —— 树未变时不再重复真跑。
+            # 合流后复跑仍是同一批闸门命令 —— 复用由命令自己判, 这里只负责调度。
             with _gate_base(gate_base):
-                failures_r, _manual_r, _ran_r, reuse_r = run_gates_with_reuse(
-                    gates_for(present, cfg["gates"]),
-                    ctx_rerun,
-                    force=args.no_gate_reuse,
-                    runner=run_gates,
+                failures_r, _manual_r, _ran_r = run_gates(
+                    gates_for(present, cfg["gates"]), ctx_rerun
                 )
-            gate_reuse_lines.extend(reuse_r)
         finally:
             post_marker.unlink(missing_ok=True)
             batch_file.unlink(missing_ok=True)
@@ -778,7 +772,7 @@ def main(argv: list[str] | None = None) -> int:
         if failures_r:
             note, cmd, rc, secs, tail = failures_r[0]
             _boundary("组合树测试闸门未过")
-            emit(steps, f"提交成功 {head_now[:8]}(未推送)", extra=_reuse_extra())
+            emit(steps, f"提交成功 {head_now[:8]}(未推送)")
             print(
                 f"推送未完成: 闸门「{note}」未过(合并远端后复跑, rc={rc}, {secs:.1f}s) —— "
                 f"修复后重跑 commands run ship.commit(修复将作为新提交入库)"
@@ -796,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
             if proc.returncode != 0:
                 err = (proc.stderr or "").strip().splitlines()
                 _boundary()
-                emit(steps, f"提交成功 {head_now[:8]}(未推送)", extra=_reuse_extra())
+                emit(steps, f"提交成功 {head_now[:8]}(未推送)")
                 print(f"推送未完成: git add 失败 {path} —— {err[-1] if err else 'git 非 0'} —— 补推: commands run ship.push")
                 if warn_files:
                     print(f"WARN: 已包含: {'、'.join(warn_files)} —— 确认是有意的")
@@ -807,7 +801,7 @@ def main(argv: list[str] | None = None) -> int:
             if amend.returncode != 0:
                 detail = [l.strip() for l in ((amend.stdout or "") + (amend.stderr or "")).splitlines() if l.strip()]
                 _boundary()
-                emit(steps, f"提交成功 {head_now[:8]}(未推送)", extra=_reuse_extra())
+                emit(steps, f"提交成功 {head_now[:8]}(未推送)")
                 print(f"推送未完成: 闸门改动 amend 失败 —— {detail[-1] if detail else 'git 非 0'} —— 补推: commands run ship.push")
                 if warn_files:
                     print(f"WARN: 已包含: {'、'.join(warn_files)} —— 确认是有意的")
@@ -832,13 +826,13 @@ def main(argv: list[str] | None = None) -> int:
 
     pushed, push_line = run_push(steps)
     if not pushed:
-        emit(steps, f"提交成功 {sha}(未推送)", extra=_reuse_extra())
+        emit(steps, f"提交成功 {sha}(未推送)")
         print(f"推送未完成: {push_line} —— 补推: commands run ship.push")
     else:
         # run_push 内部同步可能又 rebase(竞态) → 以终值为准; 中间那次改写由它自己登记在步骤行里
         # 只有走到这里的出口才可报「提交推送成功」—— 未推送的各出口仍如实写「提交成功 <hash>(未推送)」
         sha = git_run("rev-parse", "HEAD").stdout.strip()[:8]
-        emit(steps, f"提交推送成功 {sha}", extra=_reuse_extra())
+        emit(steps, f"提交推送成功 {sha}")
     if warn_files:
         print(f"WARN: 已包含: {'、'.join(warn_files)} —— 确认是有意的")
     return 0

@@ -172,9 +172,9 @@ class StateService:
 
     外部见到的仍是同一份「运行期真相 dict」(QbManager.state → self.data), 但落盘格式、分片
     拓扑、manifest/generation、脏判定与损坏回退全部封在 core/state_store.py。门面只做三件事:
-    ① 持有 store 并把 data/migration_desc/pending_recovery_write 作为委托属性暴露(保持既有
-    调用面与测试形状不变); ② 对外提供显式读写 API(get/set/setdefault/pop/mutate/mark_dirty),
-    所有写点经它标脏; ③ 门面自身的历史/字段基线/bind 写点也改走显式 API。
+    1) 持有 store 并把 data/migration_desc/pending_recovery_write 作为委托属性暴露(保持既有
+    调用面与测试形状不变); 2) 对外提供显式读写 API(get/set/setdefault/pop/mutate/mark_dirty),
+    所有写点经它标脏; 3) 门面自身的历史/字段基线/bind 写点也改走显式 API。
 
     单一写线程约束不变(kb.pit show concurrency-f5b830e6e9): 本服务与 store 都无锁无线程。
     """

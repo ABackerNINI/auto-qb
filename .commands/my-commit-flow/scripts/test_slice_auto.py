@@ -9,7 +9,7 @@
 - test_render_valid / test_render_stamp_injection / test_render_invalid_reports_raise: 渲染面(含坏报告 SliceError)
 - test_write_creates_once_and_refuses_overwrite: 落盘一次且拒覆盖(切片不可变)
 - test_auto_attach_no_full_gate_does_not_touch_report / test_auto_attach_full_gate_reuse_does_not_touch_report
-                                          两档跳过不读报告
+                                          两档跳过不读报告(复用信号来自命令报告 reused=True)
 - test_auto_attach_selective_round_does_not_touch_report: S5/D12 选择化轮(drop_baseline_slice=True)
                                           第三档跳过: 不落切片、不读报告、返回空 path 让 prune 也跳过
 - test_auto_attach_valid_writes_slice: 真跑 full / 采集轮落切片(默认 flag=False, 含旧报告口径)
@@ -148,7 +148,7 @@ def test_auto_attach_no_full_gate_does_not_touch_report(tmp_path: Path) -> None:
     reports.mkdir()
     (reports / "last.json").write_text("{broken", encoding="utf-8")  # 读了就会炸
 
-    rel, status = sa.auto_attach(root=root, full_gate_hit=False, full_gate_reuse_lines=[])
+    rel, status = sa.auto_attach(root=root, full_gate_hit=False)
 
     assert rel is None
     assert status == "[slice] 本批未触发 test.full 闸门, 不落切片"
@@ -161,10 +161,10 @@ def test_auto_attach_full_gate_reuse_does_not_touch_report(tmp_path: Path) -> No
     reports.mkdir()
     (reports / "last.json").write_text("{broken", encoding="utf-8")
 
-    rel, status = sa.auto_attach(root=root, full_gate_hit=True, full_gate_reuse_lines=["  - 闸门复用「test.full」: 凭据有效"])
+    rel, status = sa.auto_attach(root=root, full_gate_hit=True, full_gate_reused=True)
 
     assert rel is None
-    assert status == "[slice] 本轮闸门复用, 未真跑 full, 不落切片"
+    assert status == "[slice] 本轮命令层复用, 未真跑 full, 不落切片"
     assert not (root / "memory-bank" / "testing" / "baselines").exists()
 
 
@@ -176,7 +176,7 @@ def test_auto_attach_selective_round_does_not_touch_report(tmp_path: Path) -> No
     (reports / "last.json").write_text("{broken", encoding="utf-8")  # 读了就会炸
 
     rel, status = sa.auto_attach(
-        root=root, full_gate_hit=True, full_gate_reuse_lines=[], drop_baseline_slice=True
+        root=root, full_gate_hit=True, drop_baseline_slice=True
     )
 
     assert rel is None
@@ -190,7 +190,7 @@ def test_auto_attach_valid_writes_slice(tmp_path: Path) -> None:
     reports.mkdir()
     (reports / "last.json").write_text(json.dumps(_report(), ensure_ascii=False), encoding="utf-8")
 
-    rel, status = sa.auto_attach(root=root, full_gate_hit=True, full_gate_reuse_lines=[])
+    rel, status = sa.auto_attach(root=root, full_gate_hit=True)
 
     assert rel is not None and (root / rel).is_file()
     assert status == f"[slice] 已自动生成 {rel}"
@@ -200,14 +200,14 @@ def test_auto_attach_valid_writes_slice(tmp_path: Path) -> None:
 def test_auto_attach_missing_or_bad_report_raises(tmp_path: Path) -> None:
     root = _seed_root(tmp_path)
     with pytest.raises(sa.SliceError) as exc:
-        sa.auto_attach(root=root, full_gate_hit=True, full_gate_reuse_lines=[])
+        sa.auto_attach(root=root, full_gate_hit=True)
     assert "last.json" in str(exc.value)
 
     reports = root / ".test-reports"
     reports.mkdir()
     (reports / "last.json").write_text("{broken", encoding="utf-8")
     with pytest.raises(sa.SliceError):
-        sa.auto_attach(root=root, full_gate_hit=True, full_gate_reuse_lines=[])
+        sa.auto_attach(root=root, full_gate_hit=True)
 
 
 def test_template_shape() -> None:

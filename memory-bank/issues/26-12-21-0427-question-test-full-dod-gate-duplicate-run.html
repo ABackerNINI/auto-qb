@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-test-full-dod-gate-duplicate-run.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="收尾 DoD 的 test.full 与 ship.gate 的 test.full 同树重复">
 <meta name="issue-summary" content="收尾 DoD 第 4 步要求跑一次 test.full, ship.gate 的同名闸门因没有凭据再跑一遍(实测 193 秒), 两棵树相同; 由谁跑或是否让 DoD 那次记账凭据, 待拍板">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-question-test-full-dod-gate-duplicate-run</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">question</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -107,22 +107,32 @@
   <ul>
     <li><code>.agents/skills/memory-bank/SKILL.md</code>（取证 2026-12-21）· 收尾 DoD 第 4 步「闸门」· grep 关键词 <code>闸门全量复核</code> —— 要求收尾跑 test.full。</li>
     <li><code>.commands/my-commit-flow/.my-commit-flow.toml</code>（取证 2026-12-21 00:00 前后）· 第 2 个 <code>[[gates]]</code> · grep 关键词 <code>提交闸门全量</code> —— ship.gate 与 ship.commit 用的同一条闸门。</li>
-    <li><code>.commands/my-commit-flow/scripts/_gate_reuse.py:34</code>（取证 2026-12-21 00:00 前后）· <code>run_gates_with_reuse</code> · grep 关键词 <code>mark_result</code> —— 凭据只在这里读写。</li>
+    <li><code>.commands/my-commit-flow/scripts/_gate_reuse.py:34</code>（取证 2026-12-21 00:00 前后）· <code>run_gates_with_reuse</code> · grep 关键词 <code>mark_result</code> —— 当时凭据只在调度层读写；2026-12-22 架构重做后该文件已删除，缓存归属命令层 <code>scripts/command_cache.py</code>。</li>
     <li>证据一行（取证 2026-12-21 00:50:34，闸门预跑的复用判定）：<code>test.full 未复用: 无凭据条目(指纹 4e478e88), 真跑</code>。引擎流水近 14 天 test.full 人工调用 7 次，133.1–203.0 秒。</li>
   </ul>
 </section>
 
 <section id="s3">
   <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
-  <p>待拍板，二选一：让收尾 DoD 那次也记账凭据，ship.gate 直接复用；或规定代码批次的 full 只由 ship.gate 跑。倾向前者，不改流程，每个代码批次省约 190 秒。</p>
-<p>若走前者，配套测试：DoD 入口写凭据后 gate 复用一次；树变化后不复用；人工入口参数非法或指纹缺失时拒绝写凭据。</p>
+  <p><strong>已拍板并实施（2026-12-22，架构重做）：缓存归属命令层，每个闸门命令自己判复用。</strong>手动 <code>commands run test.full</code> 与 ship.gate 同名闸门跑同一条命令, 由命令自己按同一身份 / 指纹读写凭据; 调度层(my-commit-flow)只负责执行与透传强制旗标, 不判缓存也不记账。不改流程，同一棵树只真跑一遍。</p>
+<p>配套守阵：命令身份隔离 / 树变化 / 跑红 / force / 指纹不可算时真跑；选择化轮与带 <code>-k</code> / <code>-m</code> 等窄化参数的轮次一律不读写凭据；my-commit-flow 包内不得残留集中缓存引用。</p>
 </section>
 
 <section id="s4">
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-22 — 状态 Open → Done（kb.step）</li>
+    <li>2026-12-22 02:06 — 架构重做（缓存从调度层下沉到命令层），状态保持 <strong>Done</strong></li>
+</ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>修复结论（2026-12-22 架构重做）</h2>
+  <p>通用缓存算法迁到 <code>scripts/command_cache.py</code>：按 <code>command_id</code> + 命令自己声明的 <code>surface</code> glob 面 + 版本 / env / extra 快照算指纹, TTL 3h, 绿写红清, 全部 fail-closed。凭据文件沿用 <code>.git/gate-reuse-cache.json</code>, 条目键改为命令身份。</p>
+  <p><code>test_full_reason.py</code> 是 <code>test.full</code> 的缓存单点: 全量 / 采集轮跑前判复用(命中跳过 pytest, 保留上一轮报告数字并写 <code>reused=True</code> 信号), 真跑绿后按当前树记账、红清; 选择化轮 / 窄化 pytest 参数 / <code>drop_baseline_slice=True</code> 不读写凭据。<code>--no-gate-reuse</code> 或 <code>AUTOQB_NO_GATE_REUSE=1</code> 强制真跑。</p>
+  <p><code>gate.py</code> / <code>commit.py</code> 删掉 <code>_gate_reuse</code> 集中判定, 直接 <code>run_gates</code>; <code>--no-gate-reuse</code> 只透传环境旗标。<code>_slice_auto.auto_attach</code> 改收 <code>full_gate_reused</code>, 由 commit.py 从 <code>.test-reports/last.json</code> 的 <code>reused</code> 字段读取, 复用轮不落基线切片。原 <code>_gate_cache.py</code> / <code>_gate_reuse.py</code> / <code>full_gate_reuse.py</code> 及其守阵已删除。</p>
+  <div class="callout">教训：缓存挂调度层时, 人工入口必须反向依赖调度层包配置(踩 <code>COMMAND_FLOW_PACK_DIR</code> 注入坑), 且只有被接线的命令才享受复用。缓存下沉命令层后, 手动与闸门天然同一条路径, 调度层不再持有任何缓存逻辑。</div>
 </section>
 
 <footer>

@@ -24,6 +24,14 @@ pytest 跑完把结构化结果写到 `.test-reports/last.json`(目录不存在�
 pytest 都不选择(poka-yoke)。选择轮: 把选择器给出的文件清单喂给 pytest, 追加 --no-cov
 (窄收集面不判覆盖率闸、不落基线切片), 并响亮声明; 全量/采集轮: 仍跑 `tests` + 覆盖率。
 --force(可配 --select 或不配) 走全量, 绕过选择。
+
+## 命令层凭据接入(issue 26-12-21-0427 架构重做)
+缓存属于**命令本身**, 不属于调度层: 手动 `commands run test.full` 与 ship.gate 的同名闸门跑的是
+同一条命令, 用同一个命令身份 + 同一份声明面指纹读写同一份凭据(`.git/gate-reuse-cache.json`)。
+全量/采集轮参与: 跑前判复用(命中即跳过 pytest, 保留上一轮报告并补 `reused` 信号), 真跑绿后
+写凭据、红则清; 选择化轮 / 窄化 pytest 参数不读写(窄覆盖面不能当全量结论)。
+`--no-gate-reuse` 或 `AUTOQB_NO_GATE_REUSE=1` 强制真跑(后者供调度层旗标透传)。
+判定/记账全部 fail-closed, 不影响 pytest 的 rc。凭据算法单点在 scripts/command_cache.py。
 """
 
 from __future__ import annotations
@@ -44,12 +52,22 @@ REPORTS_DIR = REPO_ROOT / ".test-reports"
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import test_selection as sel  # noqa: E402
 import collect_test_selection_map as collector  # noqa: E402  (S6 D13.1 map guard)
+import command_cache as gate_cache  # noqa: E402  (命令层凭据单点)
 
 MAP_PATH = REPO_ROOT / sel.DEFAULT_MAP_PATH
+# 缓存身份由命令自己声明 —— 不读闸门配置、不看 --reason, 手动与闸门跑同一条命令必须同身份。
+CACHE_COMMAND_ID = "test.full"
+CACHE_SURFACE = (
+    "src/*", "tests/*", "pyproject.toml", "uv.lock", "conftest.py",
+    "scripts/*", ".commands/test/*", ".commands/conftest.py",
+)
+CACHE_EXTRA = {"schema": "command-cache-v1"}
 USAGE = (
     "用法: commands run test.full -- --reason \"<本次全量复核的理由>\"\n"
     "      python .commands/test/scripts/test_full_reason.py --reason \"<理由>\"\n"
-    "test.full 是提交闸门同款全量复核(带覆盖率), 必须写明理由才执行; 迭代期请用 test.quick。"
+    "test.full 是提交闸门同款全量复核(带覆盖率), 必须写明理由才执行; 迭代期请用 test.quick。\n"
+    "同树全量轮复用命令凭据(TTL 3h); --no-gate-reuse / AUTOQB_NO_GATE_REUSE=1 强制真跑; "
+    "选择化轮不读写凭据。"
 )
 
 
@@ -219,11 +237,13 @@ def _parse_coverage(path: Path) -> tuple[float | None, int | None, int | None]:
 
 
 def _write_report(reason: str, rc: int, *, mode: str | None = None,
-                  drop_baseline_slice: bool = False) -> None:
+                  drop_baseline_slice: bool = False,
+                  reused: bool = False, reuse_reason: str | None = None) -> None:
     """把结构化结果落到 .test-reports/last.json(目录不存在就建)。
 
     S5: 持久化本轮 mode / drop_baseline_slice, 供提交链判「选择化轮不落切片」。
-    旧报告无这两字段时消费端按默认值(full / 允许落切片)处理, 向后兼容。
+    命令层凭据: 持久化 reused / reuse_reason, 供提交链判「复用轮不落基线切片」;
+    旧报告无这些字段时消费端按默认值(全量轮 / 真跑)处理, 向后兼容。
     """
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     passed, skipped, failed, duration_s = _parse_junit(REPORTS_DIR / "junit.xml")
@@ -236,6 +256,8 @@ def _write_report(reason: str, rc: int, *, mode: str | None = None,
         "reason": reason,
         "mode": mode,
         "drop_baseline_slice": bool(drop_baseline_slice),
+        "reused": bool(reused),
+        "reuse_reason": reuse_reason,
         "rc": rc,
         "passed": passed,
         "skipped": skipped,
@@ -264,6 +286,32 @@ def _clean_stale(reports_dir: Path) -> None:
             print(f"[WARN] 清理上一轮 {name} 失败(继续跑): {exc}", file=sys.stderr)
 
 
+def _mark_reused_report(reason_line: str) -> None:
+    """复用轮保留上一轮真跑报告的数字, 只补 reused 信号供提交链判「不落切片」。
+
+    凭据存在就说明此前真跑过, 但 last.json 可能被手工清掉 —— 此时写最小信号, 消费端先判
+    reused 再读数字, 不会拿空报告去渲染切片。写失败只 WARN, 不改本轮 rc。
+    """
+    path = REPORTS_DIR / "last.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("报告不是 JSON 对象")
+    except (OSError, ValueError) as exc:
+        print(f"[WARN] 复用轮无可读报告, 写最小凭据信号: {exc}", file=sys.stderr)
+        data = {}
+    data.update({
+        "reused": True,
+        "reuse_reason": reason_line,
+        "reuse_ts": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+    })
+    try:
+        REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError as exc:
+        print(f"[WARN] 写复用信号失败: {exc}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--safety" in argv:
@@ -283,6 +331,12 @@ def main(argv: list[str] | None = None) -> int:
     reason = reason.strip()
     print(f"[test.full] reason: {reason}")
     sel_opts, pytest_rest = parse_selection_args(rest)
+    # 凭据强制旗标: 命令行 --no-gate-reuse 或调度层透传的 AUTOQB_NO_GATE_REUSE=1。
+    # 命令行旗标必须在这里摘掉 —— 否则会当未知参数透传给 pytest, 收集阶段直接报 unrecognized。
+    force_run = ("--no-gate-reuse" in pytest_rest
+                 or os.environ.get(gate_cache.FORCE_ENV) == "1")
+    if "--no-gate-reuse" in pytest_rest:
+        pytest_rest = [a for a in pytest_rest if a != "--no-gate-reuse"]
     # 选择只在 --select 且未 --no-select 时开启; 否则强制全量(poka-yoke / D13.4)。
     selecting = sel_opts["select"] and not sel_opts["no_select"]
     if selecting:
@@ -300,6 +354,27 @@ def main(argv: list[str] | None = None) -> int:
         # honestly and finish with rc=0 without launching pytest at all.
         print("[test-selection] 选择化清单为空, 无测试需跑, 跳过执行")
         return 0
+
+    # 命令层凭据(issue 26-12-21-0427): 只全量/采集轮参与 —— 选择化轮的结果不是全量结论,
+    # 不能替代命令凭据(否则闸门跑同一条命令时会拿窄覆盖面的结果当全量绿)。判定放在清产物之前:
+    # 复用轮保留上一轮 last.json 的数字, 只补 reused 信号, 提交链据此不落切片。
+    # pytest_rest 非空 = 用户额外带了 -k/-m/测试文件等收窄参数: 既不能拿它复用全量凭据,
+    # 也不能把窄跑的绿结果写成全量凭据(否则会跳过真正的全量真跑)。
+    cache_eligible = (decision.get("mode") in ("full", "collect")
+                      and not decision.get("drop_baseline_slice", False)
+                      and not pytest_rest)
+    if cache_eligible:
+        expected_fp = gate_cache.fingerprint(
+            REPO_ROOT, command_id=CACHE_COMMAND_ID, surface=CACHE_SURFACE, extra=CACHE_EXTRA
+        )
+        can_reuse, reason_line = gate_cache.resolve(
+            REPO_ROOT, command_id=CACHE_COMMAND_ID, fp=expected_fp, force=force_run
+        )
+        print(f"[test.full] 凭据: {reason_line}")
+        if can_reuse:
+            _mark_reused_report(reason_line)
+            return 0
+
     target = sel.target_for(decision)
     extra_pytest = sel.pytest_args_for(decision)
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -308,9 +383,24 @@ def main(argv: list[str] | None = None) -> int:
            *_report_args(REPORTS_DIR), *pytest_rest]
     # ! 不捕获 stdout/stderr —— 5 分钟跑动期间保持流式输出; 结果从 junit/cov 落盘产物解析。
     rc = subprocess.run(cmd, cwd=str(REPO_ROOT)).returncode
+    if cache_eligible:
+        # 真跑后按当前树记账(绿写 / 红清); 跑后树与判定时不一致就不写, 防把未测的树标绿。
+        after_fp = gate_cache.fingerprint(
+            REPO_ROOT, command_id=CACHE_COMMAND_ID, surface=CACHE_SURFACE, extra=CACHE_EXTRA
+        )
+        if rc == 0 and expected_fp is not None and after_fp != expected_fp:
+            print("[WARN] test.full 跑后树与判定时不同, 不写凭据(避免把未测的树标绿)", file=sys.stderr)
+        try:
+            gate_cache.mark(
+                REPO_ROOT, command_id=CACHE_COMMAND_ID, fp=after_fp,
+                ok=rc == 0, expected_fp=expected_fp,
+            )
+        except Exception as exc:  # noqa: BLE001 - 记账是副产物, 失败不得影响 rc
+            print(f"[WARN] test.full 凭据记账失败({exc})", file=sys.stderr)
     try:
         _write_report(reason, rc, mode=decision.get("mode"),
-                      drop_baseline_slice=decision.get("drop_baseline_slice", False))
+                      drop_baseline_slice=decision.get("drop_baseline_slice", False),
+                      reused=False)
     except Exception as exc:  # noqa: BLE001 - 报告是副产物, 写失败不得影响 rc
         print(f"[WARN] 写 .test-reports/last.json 失败: {exc}", file=sys.stderr)
     return rc

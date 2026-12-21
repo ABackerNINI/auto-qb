@@ -3,18 +3,39 @@ topic: test-full-dod-gate-duplicate-run
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-0427-question-test-full-dod-gate-duplicate-run.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 04:27
+  state: done
+  evidence: 手工 test.full 全量轮真跑绿后写闸门凭据, 同树复跑秒级命中复用; gate 侧读同一凭据判定复用; 选择化轮/窄化参数/跑红/force/指纹不可算均 fail-closed; 守阵全绿, 评审 blocker 0 修 8 检 8/8
+  updated: 2026-12-22 01:17
 events:
 - time: 2026-12-21 04:42
   command: kb.wrap
   step: ''
   from: ''
   to: '入池: 收尾 DoD 的 test.full 与 ship.gate 同树重复, gate 侧实测 193.4s; 由谁跑或是否让 DoD 那次记账凭据待拍板; 见报告 26-12-21-0435 §2.6'
+- time: 2026-12-22 01:17
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-22 01:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'test.full 接入闸门凭据: 手工全量绿写凭据, 同树复跑与 ship.gate 直接复用, 选择化/窄化/红/force 全 fail-closed'
+- time: 2026-12-22 02:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '架构重做: 缓存从 my-commit-flow 调度层下沉到命令层(scripts/command_cache.py); test.full 包装器自行判复用并写 reused 信号; gate/commit 删集中缓存; 切片改读报告 reused; 守阵全绿'
+- time: 2026-12-22 02:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review 收批对照表(复评后收批, 轮 2, 检 8/8, 修 8, 入池 0, blocker 0): F1(安全/major, 透传参数可缩窄但写绿凭据)->cache_eligible 加 not pytest_rest, 窄化轮既不复用也不记账, 引文过, 守阵 test_main_narrowed_pytest_args_skip_cache; F2(安全/minor, 跑红且闸门定义不可判定时不清理)->command_cache.mark(ok=False) 按 command_id 直接清条目不再依赖闸门定义, 引文过, 守阵 test_red_result_clears_credential/test_main_full_red_clears_credential; F3(安全/minor, 跑后树指纹记账)->mark 要求 fp==expected_fp 才写绿且 wrapper 跑后重算打 WARN, 引文过, 守阵 test_mark_green_requires_matching_post_run_tree/test_main_post_run_tree_change_does_not_mark_green; F4(正确性/major, cache_eligible 忽略 pytest_rest)->同 F1 守卫, 引文过, 守阵同上; F5(测试缺口/minor, CONFIG_PATH 整体替换致真配置路径无覆盖)->命令层缓存不再读闸门配置, 相关夹具与依赖随架构重做删除, 引文过(文件已删); F6(测试缺口/minor, 选择化排除条件不可区分)->拆两条单条件用例 test_main_drop_flag_alone_skips_cache 与 test_main_selective_without_drop_flag_skips_cache, 引文过; F7(测试缺口/minor, mark 记账异常只 WARN 无守阵)->补 test_main_mark_failure_only_warns, 引文过; F8(正确性/minor, save_cache 清空路径未包 try/except)->command_cache.save_cache 内部吞 OSError 且 wrapper 仍包 try/except
+    只 WARN, 引文过, 守阵 test_main_mark_failure_only_warns/test_cache_roundtrip'
 hold: ''
-checksum: 6ad51d6b9db8584074c54071255048f52cd48b0b86aa1a5236096ce6598f157b
+checksum: b094d05af31bb34b9c885d50351b20014e164525cd410b7d1be3216407bac4ef

@@ -588,9 +588,9 @@ class ShardedStateStore:
         """未物化(单文件模式)下的持锁物化: 恢复写回 + schema 迁移落盘 + 一次性拆片。
 
         三层挂起按序, 与历史 StateService.materialize_migration 同款时序:
-        ① pending_recovery_write → legacy 写回主文件(keep_backup=False 语义, 失败保持挂起);
-        ② migration_desc → legacy save 落版本章;
-        ③ 一次性拆片 → commit_memory_to_shards(内存态已是最终真相, 不重读磁盘), 切 sharded。
+        1) pending_recovery_write → legacy 写回主文件(keep_backup=False 语义, 失败保持挂起);
+        2) migration_desc → legacy save 落版本章;
+        3) 一次性拆片 → commit_memory_to_shards(内存态已是最终真相, 不重读磁盘), 切 sharded。
         dry-run 全程不落盘, 挂起保持(进程随后退出, 无后续物化机会)。
         """
         if self.pending_recovery_write is not None:

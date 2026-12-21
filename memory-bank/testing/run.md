@@ -1,7 +1,7 @@
 # 怎么跑测试
 
-> 摘要: 跑全量的完整命令、内置的 `TMPDIR`、耗时口径、WSL 侧复现与并行默认这类环境纪律。
-> 触发: 跑测试, 全量, pytest, uv sync, TMPDIR, 覆盖率, 耗时, 并发, WSL, 图形化配置编辑器, 沙箱, 超时, 守护进程, 转发, host, 作业
+> 摘要: 跑全量的完整命令、内置的 `TMPDIR`、耗时口径、WSL 侧复现与并行默认这类环境纪律, 以及全量轮与提交闸门共用凭据的复用口径。
+> 触发: 跑测试, 全量, pytest, uv sync, TMPDIR, 覆盖率, 耗时, 并发, WSL, 图形化配置编辑器, 沙箱, 超时, 守护进程, 转发, host, 作业, 凭据复用, gate-reuse, no-gate-reuse
 
 ## 命令
 
@@ -9,7 +9,7 @@
 
 | 触发 | 命令 | 口径 |
 |---|---|---|
-| 提交闸门 / 收尾默认 | `commands run test.full -- --reason "<说明>" [--select \| --no-select \| --force]` | 带覆盖率(选择化轮 `--no-cov`), `--reason` 必填; 提交时闸门自动跑, 基线切片由提交链自动生成(选择化轮不落) |
+| 提交闸门 / 收尾默认 | `commands run test.full -- --reason "<说明>" [--select \| --no-select \| --force \| --no-gate-reuse]` | 带覆盖率(选择化轮 `--no-cov`), `--reason` 必填; 全量/采集轮与闸门共用凭据(同树复用, 见下节), 基线切片由提交链自动生成(选择化轮 / 复用轮不落) |
 | 迭代期本地快跑 | `commands run test.quick` | 无覆盖率, 不是提交依据 |
 | 迭代失败回路 | `commands run test.fix -- <上次失败用例>` | 改完先重跑失败用例, 绿了再提交 |
 | 单文件 / `-k` 排查 | `commands run test.one -- tests/unit/xxx.py` 或 `... -- -k <kw>` | 内置 `--no-cov` |
@@ -25,6 +25,12 @@
 
 **选择化轮不是权威全量跑**: 它只做本地提速, 不判覆盖率闸、不当基线、不落基线切片(也不触发裁剪)。**采集轮(collect)** 才是那次全量收集(`--cov-context=test`)——判覆盖率闸并落基线切片; 兜底触发时由选择器发指令升级, 本批次不自行跑采集器。提交链只读报告里的 `drop_baseline_slice` 决定是否落切片(`mode` 仅供查看/诊断), 旧报告无字段时按全量轮处理。
 
+### 命令层凭据复用(issue 26-12-21-0427)
+
+缓存属于**命令本身**: `test.full` 的**全量 / 采集轮**由命令自己按 `command_id=test.full` + 声明面指纹读写 `.git/gate-reuse-cache.json`(TTL 3h, fail-closed)。手动 `commands run test.full` 与 ship.gate 同名闸门跑的是同一条命令, 因此天然共用凭据 —— 一侧真跑绿后另一侧同树直接复用(秒级返回)。调度层(my-commit-flow)只负责执行与透传 `--no-gate-reuse` 旗标(`AUTOQB_NO_GATE_REUSE=1`), 不判复用也不记账; 算法单点在 `scripts/command_cache.py`。
+
+**不参与缓存**: 选择化轮、带 `-k` / `-m` / 测试文件等透传 pytest 参数的窄化轮、跑红、指纹算不出 / 缓存损坏。绿凭据的写入还要求判定时与跑后树一致; 不一致只真跑不记账。复用轮保留上一轮报告数字并写 `reused=True` 信号, 提交链据此不落切片(旧报告无该字段按真跑处理)。
+
 反例清单:
 
 - 不要每次改完代码都跑 `test.full` (迭代用 quick/fix)
@@ -39,6 +45,7 @@ commands run test.full -- --reason "<说明>"         # 提交闸门 / 收尾默
 commands run test.full -- --reason "<说明>" --select    # task run 行已带 --select: 选择化子集跑, --no-cov, 不落切片
 commands run test.full -- --reason "<说明>" --no-select # 显式全量, 关选择(poka-yoke)
 commands run test.full -- --reason "<说明>" --force    # 绕过选择, 强制全量(权威口径, 可落切片)
+commands run test.full -- --reason "<说明>" --no-gate-reuse # 跳过凭据复用, 强制真跑(仍写新凭据)
 commands run test.quick                            # 迭代期本地快跑: 无覆盖率, 不是提交依据
 commands run test.fix -- <上次失败用例>             # 迭代失败回路: 改完先重跑失败用例, 绿了再提交
 commands run test.one -- tests/unit/xxx.py          # 单文件 / -k 排查: 内置 --no-cov
