@@ -1,0 +1,56 @@
+key: test-commands-gate-rewrite
+topic: test-commands-gate-rewrite
+plan: memory-bank/plans/26-12-22-0428-plan-test-commands-gate-rewrite.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: baseline
+  state: open
+  evidence: ''
+  updated: 2026-12-22 04:28
+- id: rename-gate
+  state: open
+  evidence: ''
+  updated: 2026-12-22 04:28
+- id: wrapper-dispatch
+  state: open
+  evidence: ''
+  updated: 2026-12-22 04:28
+- id: guard-sync
+  state: open
+  evidence: ''
+  updated: 2026-12-22 04:28
+- id: git-fake
+  state: open
+  evidence: ''
+  updated: 2026-12-22 04:28
+- id: my-commit-flow-fake
+  state: open
+  evidence: ''
+  updated: 2026-12-22 04:28
+- id: review-fake
+  state: open
+  evidence: ''
+  updated: 2026-12-22 04:28
+- id: cleanup
+  state: open
+  evidence: ''
+  updated: 2026-12-22 04:28
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-22 04:28
+events:
+- time: 2026-12-22 04:29
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 6 轮拍板 D1-D14 后建计划 HTML + 伴随 task(9 步), kb.check 全绿
+- time: 2026-12-22 04:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 两处 minor 自查闭合: §01 来源补 D7; §10 波次数统一为五波次; 对照表: F1 line85 引用 D3/D4/D7/D11/D12 引文通过-已修; F2 line218 五波次(波次0-4) 引文通过-已修'
+hold: ''
+checksum: 62098b39221d651e4219555a0aca51aaf341cdf5cc671b382913831acd80258c

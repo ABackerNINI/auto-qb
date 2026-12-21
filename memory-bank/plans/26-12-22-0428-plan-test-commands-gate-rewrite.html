@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>test.commands 闸门与测试集改造计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-commands-gate-rewrite">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-22-0428">
+<meta name="doc-updated" content="26-12-22-0428">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-22-0428-test-commands-gate-rewrite.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-commands-gate-rewrite</div>
+<h1>test.commands 闸门与测试集改造计划</h1>
+<p class="lede">本篇只回答: 怎么把提交闸门的 <code>test.pkg</code> / <code>test.pkg.scoped</code> 合并为唯一的 <code>test.commands</code>，并按「改动类型 → 该测什么」分发，把重型真 git 测试改成 fake 为主、少量真实为辅，让单包测试逼近 10 秒目标。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-22-0428 · <b>doc-updated</b> 26-12-22-0428 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-22 会话 grilling（6 轮逐项拍板 D1–D14，用户多轮纠正）；现状事实由五路只读子代理取证（套件清点 / git 包深读 / 历史裁决 / 命令↔测试映射 / 改动分类）
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>目标：<span class="good">消除</span> 闸门里高密度真实 git 子进程带来的墙钟瓶颈与 Windows 并发假红；<span class="good">建立</span> 「一个命令族/包对应一份轻量测试集」的分发语义，改哪跑哪；<span class="good">达成</span> 单包测试 10 秒目标（非硬上限）。</p>
+<p>设计底线（不可变量，来自 D3/D4/D7/D11/D12）：</p>
+<ul>
+  <li><span class="good">守住</span> 闸门触发签名：<code>match</code>、<code>auto=true</code>、<code>shard=false</code>、timeout（先保持 1800，实测后再议）不动；fail-closed 不放宽（pytest 收集空 rc=5 → FAIL，issue 26-11-01-0921）。</li>
+  <li><span class="good">守住</span> 测试归属：包内测试继续留在 <code>.commands/&lt;包&gt;/</code>，<span class="bad">不挪进</span> <code>tests/</code>——否则 <code>tests/conftest.py</code> 的 <code>sidefx_recorder</code> 把 git 子进程记越界 POPEN 整卷判红。</li>
+  <li><span class="good">守住</span> 少量真实 git 不可清零：fake 为主但每包留 1–2 例真实冒烟，守住"真货与假货一致"；既有裁决（26-10-03-1544、26-12-07-1946）否决的是"全 mock"，不是"少量真实"。</li>
+  <li><span class="bad">消除</span> 闸门里"改一个小包也要跑 956 例整跑"的粗放语义；消除 <code>pkg_scoped.plan()</code> 对 <code>.commands/conftest.py</code> 产出伪包名的盲点。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>五路只读子代理取证（行号为取证时点，代码漂移后按符号 + grep 重定位）：</p>
+<table>
+  <tr><th>痛点</th><th>证据</th><th>后果</th></tr>
+  <tr>
+    <td>闸门为两个命令、按包粗放收窄</td>
+    <td>闸门两条 run：<code>test.pkg.scoped -- &lt;changed:.commands/**&gt;</code> + <code>--full -- &lt;changed:.agents/skills/commands/**&gt;</code>（<code>.my-commit-flow.toml:162-171</code>）。<code>pkg_scoped.plan()</code> 按 <code>.commands/&lt;包&gt;/</code> 前缀归并（<code>pkg_scoped.py:32-42</code>）；≥2 包跑并集（D4，2026-12-17）。</td>
+    <td>名字 <code>test.pkg</code> 名不副实（测的是 commands 包）；改任一命令仍跑整包全部用例，无法 finer-grained。</td>
+  </tr>
+  <tr>
+    <td>真 git 子进程密集，墙钟与假红</td>
+    <td>实收 1441 例（12-16 快照 956 已过时），真起 git 子进程约 382 例：<code>review</code> 217、<code>my-commit-flow</code> 142、<code>git</code> 23。12-16 空闲独占 <code>-n8</code> 整跑 1072s，同一用例 <code>-n0</code> 7.8s vs <code>-n8</code> 75s，CPU 仅 15–18%（<code>test/config.toml:81</code>）。</td>
+    <td>根因是 Windows 高密度 git 子进程树 CreateProcess/Defender/IO 争用，非 CPU；timeout 被迫抬到 1800；并行时段与独占时段 4.6x 差异使基线不可比（issue 26-12-21-0427 Open）。</td>
+  </tr>
+  <tr>
+    <td>测试文件与命令不对应</td>
+    <td>90 命令 / 14 个 config.toml。dev 13、kb 20、real 9 条在 <code>.commands/</code> 下零专属测试（测试在 <code>tests/unit</code> 按脚本名分布）；<code>test_review_pkg.py</code> 6626 行 / 371 例覆盖 review 全部 11 条命令；host 6 条命令入口同为 <code>host_cli.py</code>，测试按 helper 模块切。</td>
+    <td>"改哪个命令跑哪个命令测试"在现有物理结构下做不到——这是设计缺陷，用户裁决按包为粒度落地（D6）。</td>
+  </tr>
+  <tr>
+    <td>分发有伪包名盲点</td>
+    <td><code>plan()</code> 对 <code>.commands/conftest.py</code> / <code>test_conftest_guard.py</code> 会产出伪包 <code>conftest.py</code> / <code>test_conftest_guard.py</code>（子代理实测）。这类根级全局文件改了影响所有包，却落不到任何命令/包。</td>
+    <td>需要显式兜底为"跑全部包"，否则分发语义有洞。</td>
+  </tr>
+  <tr>
+    <td>陈旧引用</td>
+    <td><code>pkg_scoped.py:12</code> 与 <code>test/config.toml:81</code> 引用 <code>.review-cache/pkg-timing2</code>，目录已不在盘上；956 / 1072s 数字过时。</td>
+    <td>文档失真；不可用旧数字做新基线。</td>
+  </tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>四条主线，全部落在 <code>.commands/test/</code>、闸门配置与各包测试集内，不改 protocol/作业模型/<code>config.yml</code> 红线：</p>
+<table>
+  <tr><th>主线</th><th>做法</th><th>拍板</th></tr>
+  <tr>
+    <td><strong>A 命令合并与改名</strong></td>
+    <td>删 <code>test.pkg</code> / <code>test.pkg.scoped</code>，新增唯一 <code>test.commands</code>（host=true，script=<code>commands_scoped.py</code>，由 <code>pkg_scoped.py</code> 改造）。闸门两条 run 并为一条，引擎作为内置分支而非独立命令。</td>
+    <td>D1/D2/D5/D13</td>
+  </tr>
+  <tr>
+    <td><strong>B 分发语义</strong></td>
+    <td><code>plan()</code> 从"按包归并"改为"按改动类型分发"：引擎改动→引擎测试；包改动→受影响包测试集；根级全局文件→全部包；0 包且无引擎→可区分提示 rc 0；统一 fail-closed。</td>
+    <td>D11/D12</td>
+  </tr>
+  <tr>
+    <td><strong>C 测试集 fake 化</strong></td>
+    <td>三类替换手法：调用策略→假接缝（复用 <code>_stub_backup_pipeline</code>）；产物验证→直读裸库对象（D7 既有模式）；状态机行为→每包留 1–2 例真 git 冒烟。fake seam 留包内 <code>scripts/</code>，不进 <code>tests/</code>。</td>
+    <td>D3/D9</td>
+  </tr>
+  <tr>
+    <td><strong>D 分期验收</strong></td>
+    <td>按包分批推进，git 包先验证手法，再 my-commit-flow、review；每包 10 秒目标；基线用同条件复测，不引用旧 1072s/220s 对比。</td>
+    <td>D8/D10</td>
+  </tr>
+</table>
+<h3>落点分期</h3>
+<ol>
+  <li><strong>波次 0 · 地基</strong>：命令合并 + wrapper 改造 + 守阵同步（baseline / rename-gate / wrapper-dispatch / guard-sync）。</li>
+  <li><strong>波次 1–3 · fake 化</strong>：git（23 例）→ my-commit-flow（142 例）→ review（217 例），逐包验收。</li>
+  <li><strong>波次 4 · 收口</strong>：陈旧引用清理 + 同条件复测 + test.full 闸门 + code-review（cleanup / verify）。</li>
+</ol>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>机器步骤挂伴随 task <code>test-commands-gate-rewrite</code>（<code>tasks/26-12-22-0428-…yaml</code>），9 步分期推进：</p>
+<table>
+  <tr><th>步骤</th><th>内容</th><th>验收判据</th><th>分期</th></tr>
+  <tr><td><code>baseline</code></td><td>复验 §02 全部锚点（行号会漂，按符号 + grep 重定位），确认 382 例真 git 分布与两类陈旧引用现状；做一次同条件墙钟复测作为相对基线。</td><td>锚点逐条复现或标注消失；新基线数字只进 <code>testing/baselines/</code> 切片（见 kb.baseline），正文不抄。</td><td>波次 0</td></tr>
+  <tr><td><code>rename-gate</code></td><td>删 <code>test.pkg</code>/<code>test.pkg.scoped</code>，建 <code>test.commands</code>；闸门两条 run 并为一条；引擎作为分发分支。timeout 先不动。</td><td>闸门面只剩 <code>test.commands</code>；<code>commands list test</code> 不再出现旧 id；引擎改动仍被收集。</td><td>波次 0</td></tr>
+  <tr><td><code>wrapper-dispatch</code></td><td><code>pkg_scoped.py</code>→<code>commands_scoped.py</code>：<code>plan()</code> 改为按改动类型分发，根级全局文件映射为"全部包"，消除伪包名；fail-closed 透传 rc。</td><td>单测覆盖引擎/包/根级/0包四分支；伪包名不再出现；rc=5 透传为 FAIL。</td><td>波次 0</td></tr>
+  <tr><td><code>guard-sync</code></td><td>同步 §07 守阵清单里所有逐字钉死的字符串与文件名；<code>test_pkg_scoped.py</code>→<code>test_commands.py</code>；更新「测试计划」清单与豁免表。</td><td><code>kb.check</code> / <code>doc.drift</code> / <code>test.full</code> 全绿；无残留旧 id 引用。</td><td>波次 0</td></tr>
+  <tr><td><code>git-fake</code></td><td>git 包 23 例真 git 按三类手法 fake 化，保留 1–2 例真实冒烟；验证手法可复制。</td><td>单包墙钟逼近 10 秒目标；每个被替换真实例有对应 fake 断言；真机冒烟通过。</td><td>波次 1</td></tr>
+  <tr><td><code>my-commit-flow-fake</code></td><td>my-commit-flow 142 例同法处理（sync/commit 写状态操作保留少量真实，验证拒绝与回滚行为不被 mock 丢失）。</td><td>单包墙钟目标达成；真实拒绝/回滚用例保留且通过。</td><td>波次 2</td></tr>
+  <tr><td><code>review-fake</code></td><td>review 217 例（单文件 6626 行）拆分/fake 化，最重一波。</td><td>单包墙钟目标达成；引文校验与裁决守阵绿。</td><td>波次 3</td></tr>
+  <tr><td><code>cleanup</code></td><td>清理 <code>.review-cache/pkg-timing2</code> 失效指针、956/1072s 陈旧数字；回写 memory-bank 主题文档与 README。</td><td>无失效引用；数字只在 <code>testing/baselines/</code> 最新切片一处出现。</td><td>波次 4</td></tr>
+  <tr><td><code>verify</code></td><td>同条件全量复测 + <code>test.full</code> 闸门 + code-review 收口。</td><td>全量绿（见 kb.baseline）；评审 blocker 清零；真机自检按 testing/real-machine.md 判定。</td><td>波次 4</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p class="good">grilling 6 轮已把 frontier 走空，D1–D14 全部拍板，无遗留待拍板项。</p>
+<p class="aside">实施期可能再确认的工程细节（非方向性，不阻塞开工）：伴随 task 是否现在就按 9 步推进（骨架已派生步骤，默认否，待用户开工指令）；timeout 下调的具体数值须以波次 0 同条件复测数字为准并走用户授权（历史约定：timeout 调整须授权 + 同步 <code>test_gate_timeouts.py</code>）。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>2026-12-22 grilling 6 轮，逐项拍板（用户答"按推荐"或显式纠正）：</p>
+<table>
+  <tr><th>编号</th><th>决策</th><th>结论</th><th>来源</th></tr>
+  <tr><td>D1</td><td>改写边界</td><td>只改含真实 git 的行为测试；config guard 保留</td><td>第 1 轮 Q1 推荐</td></tr>
+  <tr><td>D2</td><td>成功标准</td><td>确定性优先（真 git 子进程降到少量）+ 速度 + 覆盖率闸不破</td><td>第 1 轮 Q2 推荐</td></tr>
+  <tr><td>D3</td><td>替代形态</td><td>fake 为主、少量真实为辅；按用途分类收缩真 git 面，不整体假化</td><td>用户第 2 条纠正 + Q3′</td></tr>
+  <tr><td>D4</td><td>闸门语义</td><td>match/auto/shard/timeout 保留，改造只在测试内部</td><td>第 1 轮 Q4 推荐</td></tr>
+  <tr><td>D5</td><td>命名与合并</td><td><code>test.pkg</code>/<code>test.pkg.scoped</code> 合并为唯一 <code>test.commands</code>；引擎测试挂闸门内置分支，不设独立命令</td><td>用户第 1 条 + 第 4 轮引擎口径</td></tr>
+  <tr><td>D6</td><td>对应粒度</td><td>按包为键（用户否掉"一命令一文件"与"显式清单"）：90 命令多数无专属测试，物理按命令切不现实</td><td>AskUserQuestion 用户选"按包"</td></tr>
+  <tr><td>D7</td><td>测试归属</td><td>包内测试不挪进 <code>tests/</code>（sidefx_recorder 越界）</td><td>Q3′ 硬约束</td></tr>
+  <tr><td>D8</td><td>推进方式</td><td>全部测试按包重排为目标，逐包分批推进（git→my-commit-flow→review）</td><td>第 3 轮 Q10 推荐</td></tr>
+  <tr><td>D9</td><td>覆盖率契约</td><td>以行为结果覆盖为准，不设用例数下限，不搞 1:1 对齐；分支用 subtests 保住</td><td>Q13 按推荐</td></tr>
+  <tr><td>D10</td><td>10 秒口径</td><td>每包 10 秒为目标、非硬上限；超了记债务不判 FAIL</td><td>用户第 4 条</td></tr>
+  <tr><td>D11</td><td>闸门形态</td><td>闸门只留一条 run，wrapper 内部按改动类型分发；零测试包 fail-closed 不放宽</td><td>Q14 按推荐</td></tr>
+  <tr><td>D12</td><td>全局文件兜底</td><td><code>.commands/conftest.py</code> 等根级文件→跑全部包，消除伪包名</td><td>Q14 按推荐</td></tr>
+  <tr><td>D13</td><td>引擎分支</td><td>改引擎即跑引擎测试，不特殊命令；两者都改则都跑，不退化成全跑</td><td>用户第 4 轮</td></tr>
+  <tr><td>D14</td><td>改名连锁</td><td>逐字钉死的字符串与文件名同步照改，不留别名兼容</td><td>Q8 默认口径</td></tr>
+</table>
+<p class="aside">被作废的方向（留痕防回头）：①"一命令一测试集物理重排"——90 命令多数无专属测试、大量跨命令共用，拆分会大量复制，用户改选按包（D6）；②"造 fake git 状态机整体替换"——退化为"测自己写的模拟器"，改按用途分类（D3）；③"把真 git 测试挪进 tests/"——sidefx_recorder 越界，作废（D7）。</p>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+  <tr><td>fake 化丢真实行为</td><td>写状态操作（sync/commit 的拒绝与回滚）被 mock 掉，测不出真实拒绝行为</td><td>每包留 1–2 例真实冒烟，专测拒绝/回滚（D3）；既有全 mock 裁决不是本次口径。</td></tr>
+  <tr><td>守阵漏同步导致闸门红</td><td>旧 id 字符串/文件名在守卫里逐字钉死，改名后未全改</td><td><code>guard-sync</code> 步骤按 §清单逐项改；<code>kb.check</code>/<code>doc.drift</code>/<code>test.full</code> 三闸过。</td></tr>
+  <tr><td>基线不可比</td><td>用 12-16 独占 1072s 对比并行时段 220s 得出 4.6x 提速假象</td><td>波次 0 做同条件复测；数字只进 <code>testing/baselines/</code> 切片；不引用旧数字对比（issue 26-12-21-0427）。</td></tr>
+  <tr><td>timeout 擅改</td><td>未经授权下调 timeout 或漏同步 <code>test_gate_timeouts.py</code></td><td>timeout 先保持 1800；下调须用户授权 + 同步守卫测试（历史约定）。</td></tr>
+  <tr><td>计划外缺陷诱惑顺手改</td><td>实施中撞见本次范围外问题（如 12-21 Open issue 的陈旧计时注释）</td><td>范围守恒：陈旧引用清理属 cleanup 步骤在范围内；其余一行不改，入池 issues/。</td></tr>
+</table>
+<h3>改名必撞的守阵清单（子代理实测）</h3>
+<ul>
+  <li><code>.commands/my-commit-flow/scripts/test_pipeline.py::GateScopingConfigTest</code>：逐字钉两条 run 与 <code>shard = false</code>。</li>
+  <li><code>.commands/test/scripts/test_pkg_scoped.py</code>（11 例）：改名为 <code>test_commands.py</code>，钉 <code>plan()</code> 归并、单包 argv、<code>--full</code> 转调、0 包提示、两包并集。</li>
+  <li><code>tests/unit/test_gate_timeouts.py</code>：锁 4 个 task timeout 与闸门 1800。</li>
+  <li><code>.agents/skills/commands/scripts/test_engine.py</code>：钉 host=true 全集含 test.pkg/test.pkg.scoped、<code>silent_success</code>。</li>
+  <li><code>tests/unit/test_test_plan_docstring_guard.py</code>：「测试计划」清单与 def 逐名对账 + EXEMPT_FILES 路径。</li>
+  <li><code>.commands/*/scripts/test_*_pkg.py</code>（dev/doc/env/git/kb/real/release/review/ui-config）：包级零测试 fail-closed 守阵。</li>
+  <li><code>tests/unit/_tmp_bootstrap.py</code>：静默任务名集合；<code>scripts/check_command_drift.py</code> 与文档手抄命令。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-22-0428</span> 来源：会话 grilling 6 轮（用户逐项拍板 D1–D14，多轮纠正命名/粒度/口径）+ 五路只读子代理取证。要点：test.pkg/test.pkg.scoped 合并为唯一 test.commands，闸门单条 run 按改动类型分发（引擎/包/根级全局），真 git 测试按用途三类 fake 化、少量真实保留，每包 10 秒目标（非硬上限），五波次推进（波次 0–4），9 机器步骤挂伴随 task。</li>
+</ul>
+
+</div>
+</body>
+</html>
