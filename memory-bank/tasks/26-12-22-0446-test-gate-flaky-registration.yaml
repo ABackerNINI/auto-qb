@@ -1,0 +1,15 @@
+key: test-gate-flaky-registration
+topic: test-gate-flaky-registration
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-22 04:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: flaky-ledger 登记 3 组提交闸门高负载偶红用例(kb_pit_index 插桩计时 / test_pipeline 超时清理 WinError 32 / web_keys drain KeyError bg2), 均单跑绿、未改测试代码, 留观察待采样归因
+hold: ''
+checksum: eb9613a3340adc9ea09356f63c6a217b0e2279a0e14b92d30250e28dd9ad5972
