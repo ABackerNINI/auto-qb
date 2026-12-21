@@ -2,7 +2,7 @@ key: test-commands-gate-rewrite
 topic: test-commands-gate-rewrite
 plan: memory-bank/plans/26-12-22-0428-plan-test-commands-gate-rewrite.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: baseline
@@ -10,37 +10,38 @@ steps:
   evidence: ''
   updated: 2026-12-22 04:28
 - id: rename-gate
-  state: open
-  evidence: ''
-  updated: 2026-12-22 04:28
+  state: done
+  evidence: config.toml 删 test.pkg/test.pkg.scoped、新增唯一 test.commands(host=true,tier=2,script=commands_scoped.py,timeout=1800, silent_success=true); .my-commit-flow.toml 两条 run 并为一条 test.commands(match/auto/shard=false 不动); commands list test 确认无旧 id; kb.check 160 份 YAML 自洽零漂移
+  updated: 2026-12-22 04:55
 - id: wrapper-dispatch
-  state: open
-  evidence: ''
-  updated: 2026-12-22 04:28
+  state: done
+  evidence: 'pkg_scoped.py git mv 为 commands_scoped.py 并重写: plan() 纯函数分引擎/包/根级全局三类, 根级文件不产伪包名, fail-closed rc 原样透传(rc=5 FAIL), TMPDIR 不预设; test_pkg_scoped.py git mv 为 test_commands.py, 18 条测试计划同步; commands run test.one -- .commands/test/scripts/test_commands.py => 18 passed in 0.04s'
+  updated: 2026-12-22 04:55
 - id: guard-sync
-  state: open
-  evidence: ''
-  updated: 2026-12-22 04:28
+  state: done
+  evidence: '守阵全绿: test_commands.py 18 passed; my-commit-flow/test_pipeline.py 92 passed+10 subtests; .agents test_engine.py 64 passed; tests/unit(test_gate_timeouts+test_test_plan_guard+_tmp_bootstrap+test_tmp_bootstrap) 155 passed; test_commands_engine.py 38 passed+1 skipped; kb.check OK、doc.drift 无手抄0处、commands list test 无旧 id。代码面无可执行旧引用, 注释/冻结文档残留归阶段三'
+  updated: 2026-12-22 04:55
 - id: git-fake
-  state: open
-  evidence: ''
-  updated: 2026-12-22 04:28
+  state: done
+  evidence: 'git 包三测试文件 fake 化: 44->43 例(恢复文件两例重复合并, 断言并入保留例), 真 git 子进程从约 23 例降到 2 例真冒烟(test_git_backup.py::EndToEndTest::test_end_to_end_captures_all_local_state 全状态捕获+对象闭包+mode 保真; test_git_backup_recovery.py::BareBankContentTest::test_bank_refs_and_objects_reconstruct_all_local_state 直读裸库字节+源仓库不变)。手法三类: 纯函数不建仓(clone_id/failfast_text); 产物验证喂假 stdout 或篡改 loose 对象字节(fingerprint/integrity/two-clones/existing_fingerprints); 调用策略用 _stub_backup_pipeline + 内存 ref 表假 _git_bank(main 幂等/keep/gc/bundle/selfcheck/prune/retention)。分支用 subTest 保住(6->11)。自测: commands run test.one -- .commands/git => 43 passed+11 subtests, 墙钟约 12.5s(test) / 13.8s(wall), 未达 10s 目标但已非硬上限(较基线 48.6s 降约 4x); test_test_plan_docstring_guard 8 passed; kb.check 160 份 YAML 零漂移。未 commit/push。'
+  updated: 2026-12-22 05:10
 - id: my-commit-flow-fake
-  state: open
-  evidence: ''
-  updated: 2026-12-22 04:28
+  state: done
+  evidence: 'fake-first 完成: 新增包内 _fake_git.ScriptedGit; test_sync 47 passed/16.2s (4 真 git 冒烟), test_commit 96 passed/37.4s (13 真 git 冒烟), test_snapshot 去 git init; 整包 311 passed+13 subtests/66.4s (基线 335.7s), docstring guard 8 passed, kb.check OK; 断言 HEAD 637->697 (+60)'
+  updated: 2026-12-22 05:44
 - id: review-fake
-  state: open
-  evidence: ''
-  updated: 2026-12-22 04:28
+  state: done
+  evidence: 'review 包 fake-first 完成: 新增自包含 .commands/review/scripts/_fake_script.py(进程内 main() 执行接缝 + run_real 真子进程路径), 改造 test_review_pkg.py: _run_script/_run_handoff/_run_dispatch/_run_trace 默认进程内跑脚本(省 python 解释器启动), 6 例 @_real_smoke 走真 python 子进程(引文逐字校验 test_valid_finding_passes_rc0 / pack 修复增量 test_second_pack_computes_fix_increment / dispatch 开轮 test_dispatch_builds_dirs_and_baselines / finalize 收轮+闸门自检 test_finalize_all_closed_prints_trailer_and_passes_gate / handoff ingest 台账初始化 test_first_ingest_creates_ledger_and_assigns_ids / handoff counts fail-closed test_counts_refuses_if_any_live_run_lacks_post); _make_repo 仓库模板缓存(3 形态真 git 仓各建一次后 copytree 复用)+ _DispatchFixture 工作仓模板化(bare 每例独立, 避免状态机串味, 路径用 as_posix 修 .git/config 反斜杠故障)。脚本内部真 git 照旧: 引文逐字命中/diff/hash/台账语义不变。契约守恒: self.assert 1516/HEAD 1516, subTest 17/17, def test_ 371/371, 测试计划 docstring 未动。自测: commands run test.one -- .commands/review => 371 passed+81 subtests in 354.22s(0:05:54), WALL=356s(基线 558.78s/WALL560s, 提速约 1.6x;
+    10s 目标非硬上限, 真 git 状态机+真仓模板仍占大头); docstring guard 8 passed/4.22s; kb.check 160 份 YAML 零漂移。未 commit/push, 未切分支, 未跑 sync, 未碰 config.yml/auto-qb-data, 未改生产代码。'
+  updated: 2026-12-22 06:45
 - id: cleanup
-  state: open
-  evidence: ''
-  updated: 2026-12-22 04:28
+  state: done
+  evidence: '陈旧引用清理+文档回写完成。①ship/config.toml:16-17注释旧id test.pkg/test.pkg.scoped→唯一test.commands, 删12-16时点数字154→956例/1072s改时不变措辞「随套件规模增长抬到1800(规模数字见kb.baseline)」, 保留timeout1800与2026-12-17授权日期, 正文不抄新数字。②文档回写(时不变措辞): conventions/process.md:31 shard=false聚合闸门示例test.pkg.scoped→test.commands; testing/baseline.md:38「走commands run test.pkg」→test.commands(按改动类型分发:包/引擎/根级全局)。testing/run.md与根README.md对旧id零命中无需回写。③grep复核: pkg-timing2源码面0(仅memory-bank/plans/26-12-22计划档自身2处+2个未跟踪gitignored的__pycache__旧字节码); 旧id可执行引用(定义面tasks.test.pkg/run.py run test.pkg/commands run test.pkg)在.commands/.agents/scripts/tests的py/toml/json中0命中, 新id唯一定义test/config.toml:82。残留均为注释性历史说明/冻结档案(issues/reports/tasks/plans/active-context/HANDOFF/flaky-ledger dated Done记录/pitfalls坑档), 按范围守恒保留不动。④自测: kb.check零漂移+HTML L1+L2零命中+160份YAML自洽; kb.docmap 1851份1025专题认领链自洽; doc.drift无手抄0处。未commit/push, 未切分支, 未跑sync, 未碰config.yml/auto-qb-data。'
+  updated: 2026-12-22 06:51
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-22 04:28
+  state: done
+  evidence: '总验收完成: r1 三面 6 条(2 major+4 minor)引文 6/6 PASS 全相关并全修; r2 三面复评闭合 6/6、新增 0; 收批 trailer: Review: 代码配置 · 3029 行 · blocker 0 · 修 6 · 入池 0 · 检 6/6 · 基 66f7f7624a72 · 派发 3 · 轮 2 · 复评后修 207 行 · 落后 不可核实。发现×修复对照: F1/F3 同根因(全通配占位符放大注入面+长命令行 STOP)→ 新增单占位符 OR match_changed, 闸门改用 .commands/** 与引擎子树两条 glob, 保留一条 run + shard=false, 补 OR 命中/单条展开回归; F2 _fake_script sys.path 泄漏 → 隔离生效后 exec_module + finally 原地复原 sys.path; F4 替身 git 默认 check=False → 改 True 与生产一致并补非零 rc 抛错用例; F5 wrapper engine+pkg 拼接分支缺测 → 补 test_engine_plus_pkgs_scopes_union; F6 内容寻址去重断言被删 → 恢复真 git 双 clone 冒烟(count-objects before/after + cat-file -t)。实测: 定向四文件 198 passed+24 subtests/44s, review 整包 371 passed+81 subtests/374s, 计划/pitfall 守卫 17 passed, kb.check 160 份 YAML 自洽 + 1252 HTML L1+L2 零命中, test.full 8145 passed/10 skipped/17 warnings/99%/414s。未 commit/push, 未碰 config.yml/auto-qb-data。'
+  updated: 2026-12-22 07:34
 events:
 - time: 2026-12-22 04:29
   command: kb.wrap
@@ -52,5 +53,50 @@ events:
   step: ''
   from: ''
   to: '评审 r1 两处 minor 自查闭合: §01 来源补 D7; §10 波次数统一为五波次; 对照表: F1 line85 引用 D3/D4/D7/D11/D12 引文通过-已修; F2 line218 五波次(波次0-4) 引文通过-已修'
+- time: 2026-12-22 04:55
+  command: kb.step
+  step: rename-gate
+  from: open
+  to: done
+- time: 2026-12-22 04:55
+  command: kb.step
+  step: wrapper-dispatch
+  from: open
+  to: done
+- time: 2026-12-22 04:55
+  command: kb.step
+  step: guard-sync
+  from: open
+  to: done
+- time: 2026-12-22 05:10
+  command: kb.step
+  step: git-fake
+  from: open
+  to: done
+- time: 2026-12-22 05:44
+  command: kb.step
+  step: my-commit-flow-fake
+  from: open
+  to: done
+- time: 2026-12-22 06:45
+  command: kb.step
+  step: review-fake
+  from: open
+  to: done
+- time: 2026-12-22 06:51
+  command: kb.step
+  step: cleanup
+  from: open
+  to: done
+- time: 2026-12-22 07:34
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-22 07:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '主 agent 总验收闭环: 三阶段子代理实施全部落地后, 主会话做 r1 三面评审→6 条发现全修→r2 三面复评→零未闭合; 发现×修复对照已写入 verify 步骤证据(F1/F3 OR 单占位符收窄、F2 sys.path 复原、F4 替身 check 对齐、F5 wrapper 拼接分支单测、F6 真 git 去重冒烟); test.full 8145 passed/10 skipped/99%, review 整包 371 passed, 定向四文件 198 passed; 收批 trailer 已取, 未 commit/push。'
 hold: ''
-checksum: 62098b39221d651e4219555a0aca51aaf341cdf5cc671b382913831acd80258c
+checksum: 9ce9cd0f4c410ed0eeaffba2da46deae9af328c0a4b4e812e8905ea905e5b7ac

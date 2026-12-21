@@ -419,7 +419,17 @@ def _glob_match(path: str, pattern: str) -> bool:
 
 
 def match_changed(changed: list[str], pattern: str) -> list[str]:
-    return sorted(p for p in changed if _glob_match(p, pattern))
+    """`<changed:>` 的匹配; `|` 分隔多个 GLOB, 任一命中即入选(单占位符覆盖多子树)。
+
+    为什么支持 OR: 聚合闸门(如 test.commands)要同时看 `.commands/**` 与引擎子树。写成两个
+    `<changed:>` 占位符时, expand_run 对任一无匹配就整条跳过 → 只改一类文件时静默漏检
+    (fail-open); 写成 `<changed:**>` 又把全部改动路径喂进 shell 命令串, 放大注入面与
+    cmd.exe 长命令行风险。单占位符 OR 同时避开两者: 仍是一条 run、一次完整集合分发。
+    """
+    patterns = [part for part in pattern.split("|") if part]
+    if not patterns:
+        return []
+    return sorted(p for p in changed if any(_glob_match(p, pat) for pat in patterns))
 
 
 def changed_for_expand(ctx: dict) -> list[str]:
@@ -518,8 +528,9 @@ def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str]
     - 默认 `allow_shard = True` = **逐文件检查类**闸门(`<changed:>` 只是把一组文件喂给同一次检查,
       拆开跑与合跑语义等价, 如 timekit / check_html / check_command_drift --files)。
     - 配置里标 `shard = false` = **聚合语义**闸门: 一次调用要看到**完整**文件集合才能判
-      (如 `test.pkg.scoped -- <changed:.commands/**>` 要按全局包集合决定「≥2 包并集」
-      —— 2026-12-17 D4 调整: ≥2 包改跑受影响包并集、不再转调 test.pkg 整跑;
+      (如 `test.commands -- <changed:.commands/**|.agents/skills/commands/**>` 要按完整改动集合
+      决定「引擎 + 受影响包并集」; `|` 是单占位符内的 OR, 见 match_changed
+      —— 2026-12-17 D4 调整: ≥2 包改跑受影响包并集、不再转调全套整跑;
       拆片会逐片重算、语义失效且多片 pytest -n 8 同池并发)。这类闸门展开后超限**直接
       ExpandError STOP**, 不分片、不截断、不降级。
     """

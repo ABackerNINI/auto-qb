@@ -2,11 +2,11 @@
 
 为什么放在包目录而不是项目的 `tests/`: 这份包是**跨项目资产**, 绑进某个仓库的 `tests/`
 会把两边耦合起来; 它依赖的是包自己的脚本, 不是那个仓库的 `src/`。
-(本项目 pyproject `[tool.pytest.ini_options]` 的 `testpaths = tests` 也不会收集到它 —— 正合预期; 提交闸门 test.pkg 会跑。)
+(本项目 pyproject `[tool.pytest.ini_options]` 的 `testpaths = tests` 也不会收集到它 —— 正合预期; 提交闸门 test.commands 会跑。)
 
 跑法:
     python <包>/scripts/test_pipeline.py
-    uv run pytest .commands -q --no-cov   (test.pkg 的口径)
+    uv run pytest .commands -q --no-cov   (test.commands 的口径)
 
 v3(计划 26-09-28-0157)收掉的旧面: 检查表分类(classify_sync / sync_recipe / behind_rows /
 classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_sync.py 用**真实临时仓库**测。
@@ -30,7 +30,7 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
                                writes 闸门票前逐条串行(会改文件的闸门先跑完才放只读闸门进池,
                                无半截文件竞态) + 失败仍按配置序排列(issue 26-12-21-0427)
 - GateScopingConfigTest        闸门收窄形态(计划 26-11-01-0434): drift 三条(--files/--full)/ caps 三条
-                               (--files)/ test.pkg 两条(scoped) 逐字钉死 + 脚本侧参数在位
+                               (--files)/ test.commands 一条(按改动类型分发) 逐字钉死 + 脚本侧参数在位
 - GitRetryTest                 git 命令: 单次 20s 超时 + 有界重试(网络子命令失败即重试 / 非幂等本地写
                                不重试 / 只读命令仅超时与瞬时签名重试 / attempts=1 关重试 / retry_note
                                / 子命令跳可执行名: Windows 全路径与 POSIX 全路径都认, 反斜杠归一
@@ -111,6 +111,32 @@ class GlobMatchTest(unittest.TestCase):
         self.assertTrue(_pipeline._glob_match(".agents/skills/my-commit-flow/scripts/sync.py", pat))
         self.assertTrue(_pipeline._glob_match(".agents/skills/a/b/scripts/x.py", pat))
         self.assertFalse(_pipeline._glob_match(".agents/skills/a/b/x.py", pat))
+
+    def test_changed_or_pattern_matches_either_subtree(self) -> None:
+        """单占位符 OR: `|` 两边任一命中即入选, 无关路径不进命令行。"""
+        pat = ".commands/**|.agents/skills/commands/**"
+        self.assertEqual(
+            _pipeline.match_changed(
+                ["README.md", ".commands/kb/scripts/x.py", ".agents/skills/commands/scripts/run.py", "memory-bank/a.md"],
+                pat,
+            ),
+            [".agents/skills/commands/scripts/run.py", ".commands/kb/scripts/x.py"],
+        )
+        self.assertEqual(_pipeline.match_changed(["README.md"], pat), [])
+
+    def test_changed_or_expands_one_command_with_narrow_surface(self) -> None:
+        """OR 占位符展开仍是单条 run(聚合语义), 且只带相关子树路径, 不把全部改动喂进 shell。"""
+        files = ["README.md", ".commands/kb/a.py", ".agents/skills/commands/scripts/run.py"]
+        cmds, reason = _pipeline.expand_run(
+            "python p.py run test.commands -- <changed:.commands/**|.agents/skills/commands/**>",
+            ctx(Path("."), files),
+            allow_shard=False,
+        )
+        self.assertIsNone(reason)
+        self.assertEqual(len(cmds), 1)
+        self.assertIn(".commands/kb/a.py", cmds[0])
+        self.assertIn(".agents/skills/commands/scripts/run.py", cmds[0])
+        self.assertNotIn("README.md", cmds[0])
 
 
 class HitTest(unittest.TestCase):
@@ -277,7 +303,7 @@ class ExpandTest(unittest.TestCase):
         files = [f".commands/pkg{i}/scripts/{'x' * 50}-{i:03d}.py" for i in range(150)]
         with self.assertRaises(_pipeline.ExpandError) as raised:
             _pipeline.expand_run(
-                "python p.py run test.pkg.scoped -- <changed:.commands/**>",
+                "python p.py run test.commands -- <changed:.commands/**>",
                 ctx(self.root, files),
                 allow_shard=False,
             )
@@ -285,7 +311,7 @@ class ExpandTest(unittest.TestCase):
         # 装得下时仍是一条完整命令(不是被 "优化" 成多片)
         small = files[:3]
         cmds, _ = _pipeline.expand_run(
-            "python p.py run test.pkg.scoped -- <changed:.commands/**>",
+            "python p.py run test.commands -- <changed:.commands/**>",
             ctx(self.root, small),
             allow_shard=False,
         )
@@ -443,7 +469,7 @@ class RunGatesTest(unittest.TestCase):
         """闸门级显式 `shard = false`: 100+ 文件也不拆片 —— 单条超限直接 rc=-2 STOP,
         一条都不执行(聚合语义在拆片时已失真, 跑半截比不跑更坏)。"""
         files = [f".commands/pkg{i:03d}/scripts/{'z' * 50}-{i:03d}.py" for i in range(150)]
-        gate = self._gate("python p.py run test.pkg.scoped -- <changed:.commands/**>")
+        gate = self._gate("python p.py run test.commands -- <changed:.commands/**>")
         gate["shard"] = False
         failures, manual, ran = _pipeline.run_gates([gate], ctx(self.root, files))
         self.assertEqual(len(failures), 1)
@@ -487,7 +513,7 @@ class RunGatesTest(unittest.TestCase):
 class GateScopingConfigTest(unittest.TestCase):
     """闸门配置的**按改动收窄形态**(计划 memory-bank/plans/26-11-01-0434, 2026-11-01 落地)。
 
-    drift / caps / test.pkg 三条闸门各自一拆多 run, 靠 `<changed:GLOB>` 无匹配即整条静默跳过
+    drift / caps / test.commands 三条闸门各自一拆多 run, 靠 `<changed:GLOB>` 无匹配即整条静默跳过
     实现收窄 —— run 清单的 glob 形态被改坏(拼错 / 删条)时收窄变**漏检**, 这里逐字钉死;
     脚本侧的 --files/--full 参数与配置引用两侧同钉(引用在、实现不在 = 展开即炸, 反之 = 漏检)。
     """
@@ -515,18 +541,20 @@ class GateScopingConfigTest(unittest.TestCase):
             self.assertIn(frag, self.text, f"caps 闸门缺 run 行: {frag}")
 
     def test_pkg_gate_scoped_runs(self) -> None:
-        for frag in (
-            '"python <skill-dir:commands>/scripts/run.py run test.pkg.scoped -- <changed:.commands/**>"',
-            '"python <skill-dir:commands>/scripts/run.py run test.pkg.scoped --full -- <changed:.agents/skills/commands/**>"',
-        ):
-            self.assertIn(frag, self.text, f"test.pkg 闸门缺 run 行: {frag}")
+        # 计划 26-12-22-0428 r1 修复: 两条 run 合并为单条, 用单占位符 OR 覆盖包与引擎两棵子树
+        # (双占位符 fail-open, <changed:**> 放大注入面与命令行长度; OR 两者都避开)
+        frag = (
+            '"python <skill-dir:commands>/scripts/run.py run test.commands -- '
+            '<changed:.commands/**|.agents/skills/commands/**>"'
+        )
+        self.assertIn(frag, self.text, f"test.commands 闸门缺 run 行: {frag}")
 
     def test_pkg_gate_is_declared_no_shard(self) -> None:
         """聚合语义闸门必须**显式**声明 shard = false —— 否则 100+ 改动文件时会被拆成多片,
-        每片只看到局部包集合, 「受影响包 ≥2 → 整跑」静默失效。"""
+        每片只看到局部改动集合, 「引擎 + 全部包合并分发」静默失效。"""
         gates = tomllib.loads(self.text)["gates"]
-        pkg = [g for g in gates if any("test.pkg.scoped" in r for r in g.get("run", []))]
-        self.assertEqual(len(pkg), 1, "test.pkg.scoped 闸门应只有一条")
+        pkg = [g for g in gates if any("test.commands" in r for r in g.get("run", []))]
+        self.assertEqual(len(pkg), 1, "test.commands 闸门应只有一条")
         self.assertIs(pkg[0].get("shard"), False)
 
     def test_scoped_modes_exist_in_scripts(self) -> None:

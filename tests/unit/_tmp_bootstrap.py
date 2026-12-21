@@ -60,7 +60,7 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
      挂起时重放一次; 不吞的流(`-s` / `--capture=no`、已透传的 tee-sys 的 TeeCaptureIO 带 `_other`、xdist
      worker 的 execnet 替换流)直出不暂存。自举期直接退出的拒绝出口(rc=3 / rc=4, 走不到 pytest_configure)
      在 raise SystemExit 前也重放一次, 暂存的告警不丢。可见性边界: 裸 pytest 与非静默任务(如 test.one)
-     看得到; 静默任务(test.full / test.quick / test.pkg, silent_success)成功输出只留结论行, `[WARN]` 会被
+     看得到; 静默任务(test.full / test.quick / test.commands, silent_success)成功输出只留结论行, `[WARN]` 会被
      引擎过滤。`[FATAL]` 出口不变(仍直写 stderr, 抛异常时 pytest 自己回写捕获内容)。
    为什么不再有后台删除 worker: 经 commands run 跑的 pytest 整棵进程树在宿主 Job 里, pytest 一退 worker 就被
    连带终止, 改名占坑做了、删除没做成(kb.pit show detached-child-killed-by-host-job)。

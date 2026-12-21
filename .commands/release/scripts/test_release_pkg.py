@@ -1,6 +1,6 @@
-"""release 包配置守阵 —— 闸门 `test.pkg.scoped` 要求改包必带自测(env 先例, 26-11-01-0921)。
+"""release 包配置守阵 —— 闸门 `test.commands` 要求改包必带自测(env 先例, 26-11-01-0921)。
 
-test.pkg.scoped 对改动包跑 `pytest .commands/<包>`, 包内零 test_*.py 时收集为空 →
+test.commands 对改动包跑 `pytest .commands/<包>`, 包内零 test_*.py 时收集为空 →
 退出码 5 → 闸门 FAIL(fail-closed)。本文件是 release 包的最小守阵: 不跑任何任务动作
 (不 bump / 不 merge / 不建页), 只静态核 config.toml 结构、task 引用的脚本存在、
 项目事实参数(远端/分支/仓库名)、以及两条拍板口径的机械面版本(build 必须 --wheel,

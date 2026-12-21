@@ -1,10 +1,10 @@
-"""review 包配置守阵与脚本行为测试 —— 闸门 test.pkg.scoped 要求改包必带自测(fail-closed)。
+"""review 包配置守阵与脚本行为测试 —— 闸门 test.commands 要求改包必带自测(fail-closed)。
 
 包内没有任何 test_*.py 时 pytest 收集为空 -> 退出码 5 -> 闸门 FAIL(同 dev/doc/env/kb/real 先例)。
 本文件不碰真实仓库工作区: pack/check 全部跑在 pytest tmp_path 的临时 git 仓库里。
 
 !运行边界: 本包测试会起真子进程(跑 review_pack.py + 临时仓库里的 git), 属测试期必需品。
-  它只归 test.pkg / test.pkg.scoped 收(`pytest .commands/review`, 不加载 tests/conftest.py)。
+  它只归 test.commands 收(`pytest .commands/review`, 不加载 tests/conftest.py)。
   **不要**把它与 `tests/` 塞进同一条 pytest 命令 —— tests/conftest.py 的会话级 sidefx_recorder
   一旦加载, 会把这里的 git 子进程记成越界 POPEN, 整卷红(那是执行方式错, 不是代码缺陷)。
 
@@ -63,6 +63,28 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from review_content import batch_base_hash, dispatch_faces  # noqa: E402  # 自带 pack 后写真实基哈希/面数
+import _fake_script  # noqa: E402  # 进程内脚本执行接缝(计划 26-12-22-0428 review-fake)
+
+#: 真实子进程冒烟开关: @_real_smoke 标记的用例走真 python 子进程(少量), 其余走进程内 main() 调用。
+#: 两条路径都跑生产脚本 + 真 git, 冒烟只额外证明"进程壳替换后行为一致"。
+_FORCE_REAL = False
+
+
+def _real_smoke(fn):
+    """标记此用例走真 python 子进程(状态机冒烟); 进程内 runner 见 _fake_script。"""
+    import functools
+
+    @functools.wraps(fn)
+    def wrap(self, *a, **kw):
+        global _FORCE_REAL
+        old = _FORCE_REAL
+        _FORCE_REAL = True
+        try:
+            return fn(self, *a, **kw)
+        finally:
+            _FORCE_REAL = old
+
+    return wrap
 
 PKG = Path(__file__).resolve().parents[1]  # .commands/review/scripts/ -> .commands/review/
 ROOT = PKG.parents[1]  # -> 仓库根
@@ -129,37 +151,28 @@ def _lane_doc_sections() -> dict[str, dict[str, str]]:
 
 
 def _run_script(*args: str, cwd: Path | None = None, input: str | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, str(SCRIPT), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=cwd,
-        input=input,
-    )
+    # fake-first: 默认进程内跑脚本 main()(真 git 照旧, 只省 python 解释器启动); 冒烟用例走真子进程。
+    if _FORCE_REAL:
+        return _fake_script.run_real(SCRIPT, list(args), cwd=cwd, input=input)
+    return _fake_script.run_inprocess(SCRIPT, list(args), cwd=cwd, input=input)
 
 
 def _run_handoff(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, str(HANDOFF_SCRIPT), *args],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=cwd,
-    )
+    if _FORCE_REAL:
+        return _fake_script.run_real(HANDOFF_SCRIPT, list(args), cwd=cwd)
+    return _fake_script.run_inprocess(HANDOFF_SCRIPT, list(args), cwd=cwd)
 
 
-def _make_repo(tmp: Path, *, with_gate: bool = True, dirty: bool = True, sensitive: bool = True) -> str:
-    """临时 git 仓库, 返回基线 commit hash。
+#: 仓库模板缓存(计划 26-12-22-0428 review-fake): _make_repo 的三种 fixture 形态各建一次真 git 仓,
+#: 后续用例 shutil.copytree 复用 —— 省掉每例 init/config/add/commit/mv/rm 共 8 次 git 子进程,
+#: 但 working tree / index / .git 全部是真实字节, 脚本内部 diff/hash/引文校验语义不变(D3/D9)。
+#: 每个用例拿到独立副本, 互不污染; 模板只在此进程内只读复用。
+_REPO_TEMPLATES: dict[tuple[bool, bool, bool], tuple[Path, str]] = {}
+_TEMPLATE_HOLDERS: list[tempfile.TemporaryDirectory] = []
 
-    with_gate=False 不拷闸门配置(测读不到时的降级); dirty=False 不产生改动(测干净树);
-    sensitive=False 不放凭据类内容(测分档只由行数决定)。
-    敏感模式: app.py 新增 password 行; 重命名 a b/old name.py -> new name.py 且新增 TOKEN_R 行
-    (旧路径在目录 a b/ 下、新路径含空格, 测 +++ 头归因不被 " b/" 截断也不带尾随 TAB); extra.py 删除; 未跟踪 new_mod.py / state.json /
-    config.yml(红线) / 想法.md(警告清单)。
-    """
+
+def _build_repo_fixture(tmp: Path, *, with_gate: bool, dirty: bool, sensitive: bool) -> str:
+    """真 git 构造一次仓库, 返回基线 commit hash(原 _make_repo 的实现体)。"""
     def git(*args: str) -> str:
         proc = subprocess.run(
             ["git", *args], cwd=tmp, capture_output=True, text=True, encoding="utf-8", errors="replace"
@@ -201,6 +214,28 @@ def _make_repo(tmp: Path, *, with_gate: bool = True, dirty: bool = True, sensiti
         (tmp / "new_mod.py").write_text("X = 1\n", encoding="utf-8")
     (tmp / "config.yml").write_text("qb: {}\n", encoding="utf-8")
     (tmp / "想法.md").write_text("note\n", encoding="utf-8")
+    return base
+
+
+def _make_repo(tmp: Path, *, with_gate: bool = True, dirty: bool = True, sensitive: bool = True) -> str:
+    """临时 git 仓库, 返回基线 commit hash。
+
+    fake 化(计划 26-12-22-0428 review-fake): fixture 形态按 (with_gate,dirty,sensitive) 各建一次
+    真 git 仓当模板, 之后 shutil.copytree 复制到每个用例的 tmp —— working tree / index / .git
+    全是真实字节, 脚本内部 diff/hash/引文校验逐字语义不变, 只省掉每例重复的 init/config/add/
+    commit/mv/rm 共 8 次 git 子进程。第一个用例仍走完整真 git 构造(等同于真冒烟)。
+    """
+    key = (with_gate, dirty, sensitive)
+    if key not in _REPO_TEMPLATES:
+        holder = tempfile.TemporaryDirectory(prefix="review_repo_tpl_")
+        src = Path(holder.name) / "repo"
+        src.mkdir()
+        base = _build_repo_fixture(src, with_gate=with_gate, dirty=dirty, sensitive=sensitive)
+        _REPO_TEMPLATES[key] = (src, base)
+        # holder 绑定在模块级缓存对象上随进程存活; 显式保留引用供进程退出时清理
+        _TEMPLATE_HOLDERS.append(holder)
+    src, base = _REPO_TEMPLATES[key]
+    shutil.copytree(src, tmp, dirs_exist_ok=True, symlinks=True)
     return base
 
 
@@ -1283,6 +1318,7 @@ class CheckTest(unittest.TestCase):
         base.update(over)
         return base
 
+    @_real_smoke  # 真子进程冒烟: 引文逐字校验走真 python 子进程(证明进程壳替换后行为一致)
     def test_valid_finding_passes_rc0(self):
         proc = self._check([self._finding()])
         self.assertEqual(proc.returncode, 0, proc.stdout)
@@ -2062,6 +2098,7 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("app.py", paths)  # 树非空, 空树上的「无前缀」是假绿
         self.assertEqual([p for p in paths if p.startswith(".review-cache/")], [])
 
+    @_real_smoke  # 真子进程冒烟: pack 修复增量快照走真 python 子进程
     def test_second_pack_computes_fix_increment(self):
         first = self._pack()
         self.assertIn("评审规模: 12 行", _line_of(first, "评审规模:"))  # 无敏感 fixture 金值(敏感版是 15)
@@ -2637,7 +2674,9 @@ def _run_trace(root: Path, msg_file: Path | None = None) -> subprocess.Completed
     # 子进程会继承 COMMIT_FLOW_MSG_FILE, 嵌套的 trace 探针误读真实提交消息 → 「按 HEAD 判」
     # 提示与消息来源断言全歪(2026-11-08 pkg.scoped 实测)。探针的消息来源必须只由参数决定。
     env = {k: v for k, v in os.environ.items() if k != "COMMIT_FLOW_MSG_FILE"}
-    return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    if _FORCE_REAL:
+        return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    return _fake_script.run_inprocess(TRACE_SCRIPT, args[2:], env=env)
 
 
 class TraceDecideTest(unittest.TestCase):
@@ -3871,6 +3910,7 @@ class HandoffFindingsTest(unittest.TestCase):
 
     # ---- ingest
 
+    @_real_smoke  # 真子进程冒烟: handoff ingest 台账初始化走真 python 子进程
     def test_first_ingest_creates_ledger_and_assigns_ids(self):
         self._write_inbox(1, "正确性", [self._finding()])
         proc = self._handoff("ingest")
@@ -4339,6 +4379,7 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertIn("verify.post", proc.stderr)
         self.assertIn("下一步:", proc.stderr)
 
+    @_real_smoke  # 真子进程冒烟: handoff counts fail-closed 走真 python 子进程
     def test_counts_refuses_if_any_live_run_lacks_post(self):
         # 整批 fail-closed: 即使 r1 已 PASS, 新一轮 r2 尚无 post 也不得提前出数
         self._write_ledger(
@@ -5144,14 +5185,53 @@ class HandoffFindingsTest(unittest.TestCase):
 
 
 def _run_dispatch(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        [sys.executable, str(DISPATCH_SCRIPT), *args],
-        capture_output=True,
-        text=True,
+    if _FORCE_REAL:
+        return _fake_script.run_real(DISPATCH_SCRIPT, list(args), cwd=cwd)
+    return _fake_script.run_inprocess(DISPATCH_SCRIPT, list(args), cwd=cwd)
+
+
+#: 派遣夹具模板(计划 26-12-22-0428 review-fake): 工作仓在首例构造一次(含 batch_base_hash 现算),
+#: 之后每例 copytree 复用 —— .git/index/对象库/工作树全是真字节, 脚本内 diff/hash/引文校验不变。
+#: bare 远端每例现建现推: 多个用例会 update-ref/push/clone 远端做状态机断言, 共享 bare 会串味,
+#: 故只 template 工作仓(省 7 次 git + batch_base_hash), bare 仍走真 git(3 次)保证每例独立。
+_DISPATCH_TEMPLATE: dict = {}
+
+
+def _build_dispatch_template(holder_tmp: Path) -> dict:
+    """真 git 构造一次完整派遣夹具, 返回模板目录与派生值。"""
+    def git(cwd: Path, *args: str) -> str:
+        proc = subprocess.run(
+            ["git", *args], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace"
+        )
+        assert proc.returncode == 0, f"git {args}: {proc.stderr}"
+        return proc.stdout.strip()
+
+    root = holder_tmp / "repo"
+    root.mkdir()
+    git(root, "init", "-q")
+    git(root, "config", "user.email", "t@example.test")
+    git(root, "config", "user.name", "t")
+    (root / "src").mkdir()
+    (root / "src" / "app.py").write_text("line one\nline two\n", encoding="utf-8")
+    (root / "memory-bank" / "tasks").mkdir(parents=True)
+    (root / "memory-bank" / "tasks" / "t.md").write_text("task\n", encoding="utf-8")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "base")
+    head = git(root, "rev-parse", "HEAD")
+    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    git(root, "remote", "add", "origin", "PLACEHOLDER_BARE")
+    old_batch = root / ".review-cache" / "findings" / "aaaaaaaaaaaa"
+    (old_batch / "control").mkdir(parents=True)
+    (old_batch / "control" / "ledger.json").write_text('{"runs": {}, "findings": []}', encoding="utf-8")
+    (root / "src" / "app.py").write_text("line one\nline two\nline three\n", encoding="utf-8")
+    (root / "src" / "scratch.py").write_text("scratch = 1\n", encoding="utf-8")
+    base_hash = batch_base_hash(root, head)
+    snapshot = root / ".review-cache" / "snapshot.json"
+    snapshot.write_text(
+        json.dumps({"entries": [{"anchor": head, "base_hash": base_hash}]}, ensure_ascii=False),
         encoding="utf-8",
-        errors="replace",
-        cwd=cwd,
     )
+    return {"root": root, "head": head, "branch": branch, "base_hash": base_hash}
 
 
 class _DispatchFixture(unittest.TestCase):
@@ -5160,40 +5240,26 @@ class _DispatchFixture(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.tmp = Path(self._tmp.name)
+        if not _DISPATCH_TEMPLATE:
+            holder = tempfile.TemporaryDirectory(prefix="review_dispatch_tpl_")
+            _TEMPLATE_HOLDERS.append(holder)
+            _DISPATCH_TEMPLATE.update(_build_dispatch_template(Path(holder.name)))
         self.root = self.tmp / "repo"
-        self.root.mkdir()
-        self.git("init", "-q")
-        self.git("config", "user.email", "t@example.test")
-        self.git("config", "user.name", "t")
-        (self.root / "src").mkdir()
-        (self.root / "src" / "app.py").write_text("line one\nline two\n", encoding="utf-8")
-        (self.root / "memory-bank" / "tasks").mkdir(parents=True)
-        (self.root / "memory-bank" / "tasks" / "t.md").write_text("task\n", encoding="utf-8")
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", "base")
-        self.head = self.git("rev-parse", "HEAD")
-        self.branch = self.git("rev-parse", "--abbrev-ref", "HEAD")
         self.bare = self.tmp / "upstream.git"
+        shutil.copytree(_DISPATCH_TEMPLATE["root"], self.root, symlinks=True)
+        # 模板 .git/config 的 origin 是占位符; 改写为本例 bare 路径(纯文本, 无 git 子进程)
+        cfg = self.root / ".git" / "config"
+        cfg.write_text(cfg.read_text(encoding="utf-8").replace(
+            "PLACEHOLDER_BARE", self.bare.as_posix()
+        ), encoding="utf-8")
+        # bare 每例现建现推(状态机用例会 update-ref/push/clone 它, 必须独立)
         self.git("init", "-q", "--bare", str(self.bare))
-        self.git("remote", "add", "origin", str(self.bare))
-        self.git("push", "-q", "origin", f"HEAD:refs/heads/{self.branch}")
-        # 旧批目录: 派遣前就在缓存里, 往这里写文件属条件4 判红面
+        self.git("push", "-q", "origin", f"HEAD:refs/heads/{_DISPATCH_TEMPLATE['branch']}")
+        self.head = _DISPATCH_TEMPLATE["head"]
+        self.branch = _DISPATCH_TEMPLATE["branch"]
+        self.base_hash = _DISPATCH_TEMPLATE["base_hash"]
         self.old_batch = self.root / ".review-cache" / "findings" / "aaaaaaaaaaaa"
-        (self.old_batch / "control").mkdir(parents=True)
-        (self.old_batch / "control" / "ledger.json").write_text('{"runs": {}, "findings": []}', encoding="utf-8")
-        # 派遣时点就存在的可评脏文件(条件3 的「既有脏文件指纹」/「被回退或删除」面)
-        (self.root / "src" / "app.py").write_text("line one\nline two\nline three\n", encoding="utf-8")
-        (self.root / "src" / "scratch.py").write_text("scratch = 1\n", encoding="utf-8")  # 未跟踪可评脏文件
-        # 开轮自带 pack(D1): dispatch 会现算基哈希并拍快照, fixture 的快照写真实值(脏文件落定后算), 测试逐字断言。
-        self.base_hash = batch_base_hash(self.root, self.head)
         self.snapshot = self.root / ".review-cache" / "snapshot.json"
-        self.snapshot.write_text(
-            json.dumps({"entries": [{
-                "anchor": self.head,
-                "base_hash": self.base_hash
-            }]}, ensure_ascii=False),
-            encoding="utf-8",
-        )
 
     def git(self, *args: str, cwd: Path | None = None) -> str:
         proc = subprocess.run(
@@ -5262,6 +5328,7 @@ class _DispatchFixture(unittest.TestCase):
 
 class ReviewDispatchTest(_DispatchFixture):
     """dispatch: 两面目录 / 三份基线 / 外部锚行 / 新开轮 / kind / 裁剪 / 零副作用。"""
+    @_real_smoke  # 真子进程冒烟: dispatch 开轮走真 python 子进程(三钉/基线/台账)
     def test_dispatch_builds_dirs_and_baselines(self):
         proc = self.dispatch("--faces", "正确性,安全")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -6429,6 +6496,7 @@ class ReviewFinalizeTest(_DispatchFixture):
         self.assertFalse(self.ledger()["runs"]["r1"]["void"], "缺 pre 不作废")
         self.assertTrue(self.ledger()["runs"]["r1"]["verify"]["post"].startswith("pass"))
 
+    @_real_smoke  # 真子进程冒烟: finalize 收轮 + 闸门自检走真 python 子进程
     def test_finalize_all_closed_prints_trailer_and_passes_gate(self):
         # 第3批: 全闭合支 —— 发现清单 + 整行 trailer + 收批提示; 生成的 trailer 过提交闸门
         dispatched = self.dispatch("--faces", "正确性")

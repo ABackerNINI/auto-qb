@@ -14,7 +14,7 @@ r"""_tmp_bootstrap 自举的回归阵(计划 26-11-02-0657; 固定实例目录�
    会吞输出的捕获流只暂存、不直接写(直接写会与收尾回写 / 重放叠加成两遍), tests/conftest.py::pytest_configure
    在捕获挂起时重放一次; 自举期直接退出的拒绝出口(rc=3 / rc=4)在 raise SystemExit 前也重放一次。不吞的流
    (-s 与已透传的 tee-sys / xdist worker)直出不暂存。可见性边界: 裸 pytest 与非静默任务(如 test.one)可见;
-   静默任务(test.full / test.quick / test.pkg, silent_success)成功输出只留结论行, [WARN] 会被引擎过滤
+   静默任务(test.full / test.quick / test.commands, silent_success)成功输出只留结论行, [WARN] 会被引擎过滤
    (口径见计划 §08.3)。
 
 纪律: 一切落盘动作都在 tmp_path 下的假 base 上做, 打桩 _pick_root / _repo_hash / 判活, 绝不碰真实 base;

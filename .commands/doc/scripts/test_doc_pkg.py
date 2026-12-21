@@ -1,6 +1,6 @@
-"""doc 包配置守阵 —— 闸门 `test.pkg.scoped` 要求改包必带自测(issue 26-11-01-0921, 方案 1)。
+"""doc 包配置守阵 —— 闸门 `test.commands` 要求改包必带自测(issue 26-11-01-0921, 方案 1)。
 
-背景: test.pkg.scoped(计划 26-11-01-0434 方案 C)对改动包跑 `pytest .commands/<包>`,
+背景: test.commands(计划 26-11-01-0434 方案 C)对改动包跑 `pytest .commands/<包>`,
 包内没有任何 test_*.py 时 pytest 收集为空 → 退出码 5 → 闸门 FAIL(fail-closed, 无豁免路径)。
 dev/doc/env/kb 四包同款; real 已按先例补过最小自测(.commands/real/scripts/test_real_pkg.py)。
 本文件是 doc 包的最小守阵: 不跑任何任务动作, 只静态核 config.toml 与它引用的脚本。
@@ -8,7 +8,7 @@ doc 的 run 引用两种落点: `<skill-dir:memory-bank>/...`(展开规则单点
 .agents/skills/commands/scripts/_config.py 的 find_skill_dir —— 就地加载复用, 不抄候选表)
 与仓库根相对路径(引擎 cwd=仓库根)。
 
-跑法: uv run pytest .commands/doc -q --no-cov -n 8 (test.pkg.scoped 口径)
+跑法: uv run pytest .commands/doc -q --no-cov -n 8 (test.commands 口径)
 
 ## 测试计划
 - ConfigTomlTest   config.toml 可解析 + [pack].name == "doc" + 任务必备键(run/timeout/when)

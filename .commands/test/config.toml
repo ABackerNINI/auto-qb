@@ -72,22 +72,21 @@ timeout = 300
 when    = "提交闸门喂改动文件做增量(只扫本次改动文件里的表 A 禁用符号, 发现新增即拦), 无参即全库兜底(扫 SCAN_ROOTS 全部源文件)"
 note    = "闸门经 `<changed:**/*>` 喂文件清单走增量; 无参 = 全库模式(低频兜底/周期巡检, 与旧 test_repo_matches_frozen 同量级, 空载约 36s, 不进每次提交闸门); 脚本按 SCAN_ROOTS/SCAN_SUFFIXES/EXCLUDE_* 三张排除表收面, 与全库对账同一口径; 分片(shard 默认 true)逐片独立判, 互不影响; timeout 300 给单机全量留余量。自测 scripts/test_check_ascii.py; 判据与扫描面单点见 tests/unit/_ascii_symbol_frozen.py"
 
-[tasks."test.pkg"]
+# test.commands(计划 26-12-22-0428, D5/D11/D12/D13): 合并旧 test.pkg / test.pkg.scoped 为唯一提交闸门。
+# 单条 run 把本批改动文件喂给 wrapper commands_scoped.py, 由 plan() 按改动类型分发:
+# 引擎(.agents/skills/commands/**)→ 引擎测试; .commands/<包>/** → 受影响包(排序去重并集跑);
+# .commands/ 根级文件(conftest.py/test_conftest_guard.py 等)→ 全部包(替代旧 test.pkg 整跑配方);
+# 0 包且无引擎/全局 → 打可区分提示行后 rc 0(兜底, issue 26-11-17-2339)。
+# fail-closed: pytest 子进程 rc 原样透传(收集空 rc=5 必须让闸门 FAIL, issue 26-11-01-0921), 无成功兜底。
+# 引擎作为 wrapper 内部分支, 不设独立命令, 也不再有 --full 转调分支。timeout 先保持 1800(D4/D10)。
+[tasks."test.commands"]
 host    = true
 tier = 2
-run     = ['uv run pytest .commands .agents/skills/commands -q --no-cov -n 8']
+script  = "commands_scoped.py"
 timeout = 1800
-when    = "改了 .commands/ 下的包脚本或 commands 引擎 —— 它们的测试不在 testpaths(tests/) 里, 全量测试收不到"
-note    = "**-n 0 曾挂住, 已于 2026-10-03 修根因**(根因与修法见 kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03): 原先串行在本机**挂住** —— my-commit-flow 的真实临时仓库用例跑到第 15 个后不再推进, 从而**卡死 ship.commit 的闸门**(闸门是这个 task 的调用方, 表现是提交无输出即中止)。根因**不是仓库逻辑**, 是 Windows 上 `subprocess.run(capture_output=True)` 高负载 + 大量 spawn 时无限挂死(CreateProcess 不返回 / 孙进程占管道写端); 已在 `_pipeline.run_capture` 加看门狗(硬截止 + `taskkill /F /T` 杀整棵树), 修复后 `-n 0` 跑三个包脚本用例 79 passed / 275s 不再挂。**并行度 2026-10-08 由 -n 4 调为 -n 8**: 这 134 个用例是**真实 git 子进程**场景(每个含 init/push/rebase), 属 IO 密集而非 CPU 密集 —— 实测 154 passed 下 -n 4 117s / -n 6 90s / **-n 8 73s** / -n 12 92s, 而 `-n auto`(32 worker)会因机器打满致夹具超时(**2 failed + 16 errors, 别用**); -n 8 是甜点(2026-10-08 套件仅 154 例时的旧结论, 2026-12-16 套件已涨到 956 例, 该甜点已过时, 见本 note 末复调)。收集面含 .agents/skills/commands(引擎测试贴着引擎放, 2026-09-27 起)。2026-09-28 起也要 TMPDIR 前缀: 上述场景测试用 tmp_path 夹具会建 pytest 临时目录(原『不建临时目录』的说法随 v3 场景测试过时)。**2026-12-16 复调(956 passed + 117 subtests, 空闲机独占串行, UV_FROZEN=1, 原始日志 .review-cache/pkg-timing2/)**: 整跑 `.commands .agents/skills/commands` 空载墙钟 -n8=1072.4s / -n16=784.5s / -n24=788.0s(n16 触顶, n24/n32 无收益, worksteal/loadscope 更慢); 重包 review 365 例 -n8=743.1s/-n16=516.7s, my-commit-flow 316 例 -n8=306.8s/-n16=264.5s, 二者加性主导整跑; 根因是高密度真实 git 子进程树在 Windows 并发下的 CreateProcess/Defender/IO 争用(同一用例 -n0 串行 7.8s vs -n8 75s), 非固定等待、非每条 uv 冷启动、非 CPU 打满(整机 CPU 仅 15-18%)。旧 2026-10-08「154 例 -n8 73s」是套件 154 例时的历史甜点, 已过时。timeout 600→1800(2026-12-17 用户授权: 空载 -n8 已 1072s, 1200 仅 1.12x 余量且船内 GATE_WORKERS=4 并发更慢, 取 1800 与 test.pkg.scoped/test.full 同档; run 行 -n 8 不动)。silent_success: 成功只出结论行"
+when    = "提交闸门：按改动类型分发（引擎/包/根级全局）"
+note    = "**改名合并(计划 26-12-22-0428 D5/D11/D12/D13)**: 旧 test.pkg / test.pkg.scoped 合并为本条唯一闸门, 单条 run(`python <skill-dir:commands>/scripts/run.py run test.commands -- <changed:**>`)一次喂入全部改动, wrapper `commands_scoped.py` 按路径前缀分流并忽略无关路径 —— 引擎(.agents/skills/commands/**)→ 跑引擎测试(.agents/skills/commands); .commands/<包>/** → 受影响包排序去重、同一条 pytest 跑并集(`uv run pytest .commands/<p1> ... -q --no-cov -n 8`); .commands/ 根级文件(conftest.py / test_conftest_guard.py 等无子目录者)→ 跑全部包(等价于旧 test.pkg 整跑配方, 消除旧 plan() 把根级文件误读成伪包名的盲点); 三者同时命中合并跑; 0 项 → 打可区分提示行后 rc 0(闸门展开本应跳过, 兜底, issue 26-11-17-2339)。**fail-closed 不放宽**: pytest 子进程 rc 原样透传, 收集空 rc=5 必须让闸门 FAIL(issue 26-11-01-0921), 不做任何『成功兜底』。TMPDIR 不预设(现行 _tmp_bootstrap 自举口径, 不回退旧 R:/ 前缀)。timeout 先保持 1800 不下调(D4/D10, 待同条件复测后再议)。silent_success 承接旧 test.pkg(成功只出结论行)。自测 scripts/test_commands.py"
 silent_success = true
-
-[tasks."test.pkg.scoped"]
-host    = true
-tier = 2
-script  = "pkg_scoped.py"
-timeout = 1800
-when    = "提交闸门: 改了 .commands/ 下的包(按包收窄, D4)或 commands 引擎(--full 整跑)"
-note    = "wrapper 归并规则: 改动文件按 `.commands/<包>/` 前缀归并, 单包只跑该包(pytest <包> -q --no-cov -n 8, TMPDIR 由 wrapper 内置); ≥2 包 → 同一条 pytest 跑**受影响包并集**(排序去重的 .commands/<p1> .commands/<p2> ..., 2026-12-17 用户授权调整 D4: 旧规则「≥2 包保守转调 test.pkg 整跑」在套件 154→956 例、空载 -n8 整跑 1072s 后撞 600s 闸门, 改为并集; 不 skip/xfail, 受影响包内用例全跑, 只是不再连带未改动包); --full(引擎目录 .agents/skills/commands 改动)→ 仍转调 run.py run test.pkg 整跑(配方单点不复制, 语义不变); 0 包 → 打可区分提示行后 rc 0(闸门展开本应跳过, 兜底, issue 26-11-17-2339)。timeout 300→600(2026-11-28 历史)→1800(2026-12-17 用户授权: 2026-12-16 ship 该闸门 600.5s 超时被杀, 套件 154→956 例, 并集墙钟以提交前实测为准, 1800 与 test.pkg/test.full 同档, 避免嵌套 task 先被自身 timeout 截杀)。计划 26-11-01-0434 方案 C; 自测 scripts/test_pkg_scoped.py"
 
 [tasks."test.one"]
 host    = true

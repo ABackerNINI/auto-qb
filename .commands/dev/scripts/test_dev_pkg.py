@@ -1,12 +1,12 @@
-"""dev 包配置守阵 —— 闸门 `test.pkg.scoped` 要求改包必带自测(issue 26-11-01-0921, 方案 1)。
+"""dev 包配置守阵 —— 闸门 `test.commands` 要求改包必带自测(issue 26-11-01-0921, 方案 1)。
 
-背景: test.pkg.scoped(计划 26-11-01-0434 方案 C)对改动包跑 `pytest .commands/<包>`,
+背景: test.commands(计划 26-11-01-0434 方案 C)对改动包跑 `pytest .commands/<包>`,
 包内没有任何 test_*.py 时 pytest 收集为空 → 退出码 5 → 闸门 FAIL(fail-closed, 无豁免路径)。
 dev/doc/env/kb 四包同款; real 已按先例补过最小自测(.commands/real/scripts/test_real_pkg.py)。
 本文件是 dev 包的最小守阵: 不跑任何任务动作, 只静态核 config.toml 与它引用的脚本
 (引擎 cwd=仓库根, run 命令里的相对路径一律按仓库根解析)。
 
-跑法: uv run pytest .commands/dev -q --no-cov -n 8 (test.pkg.scoped 口径, TMPDIR 由 wrapper 内置)
+跑法: uv run pytest .commands/dev -q --no-cov -n 8 (test.commands 口径, TMPDIR 由 wrapper 内置)
 
 ## 测试计划
 - ConfigTomlTest   config.toml 可解析 + [pack].name == "dev" + 任务必备键(run/timeout/when)

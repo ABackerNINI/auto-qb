@@ -35,8 +35,8 @@
 ## 常驻警告 (看数字前先读)
 
 ⚠ 另有包内脚本测试(`.commands/my-commit-flow/scripts/test_pipeline.py` —— 即旧的 `test_preflight.py`,
-随 v3 预检下沉改名)—— 它们在 `testpaths(tests/)` **之外**, 走 `commands run test.pkg`,
-已挂进提交闸门(`match = [".commands/", ".agents/skills/commands/"]`)。
+随 v3 预检下沉改名)—— 它们在 `testpaths(tests/)` **之外**, 走 `commands run test.commands`
+(按改动类型分发: 包/引擎/根级全局), 已挂进提交闸门(`match = [".commands/", ".agents/skills/commands/"]`)。
 **具体条数不在这里手抄**(本文件口径: 数字只写 `baselines/` 切片), 看最新一条基线的「包内脚本测试」段。
 Linux (WSL 沙箱) 未重测。
 

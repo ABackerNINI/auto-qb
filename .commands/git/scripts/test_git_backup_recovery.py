@@ -5,10 +5,14 @@ D7 推翻 26-12-14-2136 batch2b 的「建第二仓 clone/fetch 做真恢复演�
 HEAD / 分支 / 已跟踪改动 / 未跟踪文件, 直接 git --git-dir=<bank> rev-parse / cat-file 比对
 字节即可验明可还原。备份与断言全程不碰源仓库工作区与 index 字节; 全部落在 tempfile 临时目录。
 
+fake 化(计划 26-12-22-0428 §04 git-fake / D3/D9): 本文件保留 1 例真 git 冒烟 —— 真 init/config/
+add/commit + backup.main 真跑 + 直读裸库对象字节(产物验证类, 沿用 D7 模式); 原第二例与其
+setup/断言几乎重复, 已把「源仓库 index/工作区逐字节不变」断言并入该例, 不另起真 git。
+git 包另一例真冒烟在 test_git_backup.py::test_end_to_end_captures_all_local_state。
+
 ## 测试计划(每个测试方法一条)
 
-- test_bank_refs_and_objects_reconstruct_all_local_state: 裸库 refs/backup/<clone-id>/<stamp>-<fp>/ 的 ref 与对象直接 cat-file/rev-parse 能还原 HEAD commit/分支 ref/已跟踪改动/未跟踪文件字节, 对象均可达 (不 clone/fetch)
-- test_backup_and_bank_assertions_leave_source_untouched: 备份 + 裸库断言全程源仓库工作区文件与 index 逐字节不变
+- test_bank_refs_and_objects_reconstruct_all_local_state: 裸库 refs/backup/<clone-id>/<stamp>-<fp>/ 的 ref 与对象直接 cat-file/rev-parse 能还原 HEAD commit/分支 ref/已跟踪改动/未跟踪文件字节, 对象均可达; 备份 + 断言全程源仓库工作区文件与 index 逐字节不变 (不 clone/fetch)
 """
 from __future__ import annotations
 
@@ -195,17 +199,11 @@ def _assert_bank_reconstructs(s):
 
 class BareBankContentTest(unittest.TestCase):
     def test_bank_refs_and_objects_reconstruct_all_local_state(self):
-        """裸库 ref + 对象直接可读: HEAD/分支/已跟踪改动/未跟踪文件内容字节都对 (不建第二仓)。"""
+        """裸库 ref + 对象直接可读: HEAD/分支/已跟踪改动/未跟踪文件内容字节都对 (不建第二仓); 源仓库逐字节不变。"""
         with tempfile.TemporaryDirectory(prefix="git-backup-bank-") as td:
             s = _backup_setup(Path(td))
             _assert_bank_reconstructs(s)
-
-    def test_backup_and_bank_assertions_leave_source_untouched(self):
-        """备份与全部裸库断言全程不碰源仓库: index 与工作区文件逐字节不变。"""
-        with tempfile.TemporaryDirectory(prefix="git-backup-bank-") as td:
-            s = _backup_setup(Path(td))
-            _assert_bank_reconstructs(s)
-
+            # 备份 + 全部裸库断言全程不碰源仓库: index 与工作区文件逐字节不变
             self.assertEqual((s.src / ".git" / "index").read_bytes(), s.index_before, "源仓库 index 字节被改动")
             for name, before in s.files_before.items():
                 self.assertEqual((s.src / name).read_bytes(), before, f"源仓库 {name} 字节被改动")

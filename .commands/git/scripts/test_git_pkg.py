@@ -1,32 +1,34 @@
-"""git 包配置守阵与脚本行为自测 —— 闸门 test.pkg.scoped 要求改包必带自测(fail-closed)。
+"""git 包配置守阵与脚本行为自测 —— 闸门 test.commands 要求改包必带自测(fail-closed)。
 
 包内没有 test_*.py 时 pytest 收集为空 -> 退出码 5 -> 闸门 FAIL。
 本文件纯标准库 unittest: 不依赖 tests/conftest.py 夹具, 不依赖 pytest fixture;
-只在 tempfile 临时 git 仓库里起子进程, 不碰真实仓库 config.yml / auto-qb-data/。
+不碰真实仓库 config.yml / auto-qb-data/。
+
+fake 化(计划 26-12-22-0428 §04 git-fake / D3/D9): clone_id_of 只依赖路径与主机名, 不需要真建仓库;
+fail-fast 在进程内调 backup.main 并用接缝替掉 resolve_repo/read_bank/探盘, 验证同一行为结果
+(非零退出 + 落点推荐 + 不静默建库), 不再起真 git 子进程, 也不再真跑 PowerShell 探盘。
+真 git 冒烟集中在 test_git_backup.py / test_git_backup_recovery.py(每包 1-2 例, D3)。
 
 ## 测试计划
 - PureFunctionTest  safe_component(斜杠/空格转连字符·标点折叠·空串回退 x) / ref_component(refs/heads/feature/foo 与 feature-foo 不碰撞且长度受限) / clone_id_of(同路径稳定·跨路径区分·尾段 12 位 hex) / failfast_text(三条推荐键 + [STOP]/[WARN] 且无图形符号)
 - ConfigTomlTest    config.toml 可解析 + pack.name==git + [tasks."git.backup"] 命令必备键 + script 指向 scripts/backup.py + doc 指针 references/backup.md 落到 .commands/git/references/backup.md 存在
-- CliFailfastTest   临时 git 仓库无 backup.bankPath -> CLI 非零退出且输出给落点推荐、不静默建库(探盘 PowerShell 有 30s 内建超时, 测试外窗放宽到 60s 防高负载假红)
+- CliFailfastTest   无 backup.bankPath -> main 返回 1 且输出落点推荐、不静默建库(进程内假接缝: resolve_repo/read_bank/enumerate_candidates 替换, 不真起 git / PowerShell)
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
-import subprocess
-import sys
+import io
 import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PKG = Path(__file__).resolve().parents[1]  # .commands/git
 SCRIPT = Path(__file__).with_name("backup.py")  # .commands/git/scripts/backup.py
 CONFIG = PKG / "config.toml"
 DOC = PKG / "references" / "backup.md"
-# 未配置落点时 backup.py 会跑 _drive_types() 探盘, PowerShell Get-CimInstance 自带 30s
-# 超时; 提交闸门并发满载时 25s 外窗会先到, 造成 fail-fast 用例假红。外窗放宽到 60s,
-# 仍严格断言「非零退出 + 推荐文案」, 不吞掉脚本自身超时。
-FAILFAST_TIMEOUT_SECONDS = 60.0
 
 _spec = importlib.util.spec_from_file_location("git_backup_pkg", SCRIPT)
 backup = importlib.util.module_from_spec(_spec)
@@ -37,24 +39,12 @@ def _load_cfg():
     return tomllib.loads(CONFIG.read_text(encoding="utf-8"))
 
 
-def _init_repo(path):
-    path.mkdir(parents=True, exist_ok=True)
-
-    def git(*args):
-        return subprocess.run(
-            ["git", "-C", str(path), *args],
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-
-    git("init", "-q")
-    git("config", "user.email", "t@t.t")
-    git("config", "user.name", "tester")
-    (path / "a.txt").write_text("base\n", encoding="utf-8")
-    git("add", "a.txt")
-    git("commit", "-qm", "base")
-    return path
+def _run_main(argv):
+    """进程内调 backup.main 并捕获 stdout/stderr (替代 pytest capsys)。"""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = backup.main(argv)
+    return code, out.getvalue(), err.getvalue()
 
 
 class PureFunctionTest(unittest.TestCase):
@@ -72,9 +62,10 @@ class PureFunctionTest(unittest.TestCase):
         self.assertLessEqual(len(b), 80)
 
     def test_clone_id_stable_and_path_sensitive(self):
+        # clone_id_of 只读路径名 + 主机名 + 规范化路径, 不碰 git 对象库: 用两条不同路径即可, 不建仓。
         with tempfile.TemporaryDirectory(prefix="git-pkg-") as td:
-            a = _init_repo(Path(td) / "a")
-            b = _init_repo(Path(td) / "b")
+            a = Path(td) / "a"
+            b = Path(td) / "b"
             first = backup.clone_id_of(a)
             self.assertEqual(first, backup.clone_id_of(a))
             self.assertNotEqual(backup.clone_id_of(b), first)
@@ -115,17 +106,15 @@ class ConfigTomlTest(unittest.TestCase):
 
 class CliFailfastTest(unittest.TestCase):
     def test_no_config_exits_nonzero_with_recommendation(self):
+        # 无落点 -> main 早退: 进程内用接缝替掉仓库解析 / 配置读取 / 探盘, 断言同一行为结果
+        # (返回 1 + 落点推荐 + 不建库), 不真起 git 子进程, 也不真跑 PowerShell 探盘。
         with tempfile.TemporaryDirectory(prefix="git-pkg-") as td:
-            repo = _init_repo(Path(td) / "r")
-            proc = subprocess.run(
-                [sys.executable, str(SCRIPT), "--repo", str(repo)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=FAILFAST_TIMEOUT_SECONDS,
-            )
-            out = proc.stdout.decode("utf-8", "replace")
-            err = proc.stderr.decode("utf-8", "replace")
-            self.assertNotEqual(proc.returncode, 0)
+            repo = Path(td) / "r"
+            with mock.patch.object(backup, "resolve_repo", lambda explicit: (repo, repo)):
+                with mock.patch.object(backup, "read_bank", lambda repo_arg: None):
+                    with mock.patch.object(backup, "enumerate_candidates", lambda toplevel: []):
+                        code, out, err = _run_main(["--repo", str(repo)])
+            self.assertNotEqual(code, 0)
             self.assertIn("backup.bankPath", out + err)
             self.assertIn("跨盘优先", out + err)
 

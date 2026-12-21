@@ -1,7 +1,9 @@
-"""sync.py 的场景测试 —— **真实临时仓库**(本地 bare 远端), 覆盖 v3 同步行分类与线性历史承诺。
+"""sync.py 的场景测试 —— **fake 为主、少量真 git 冒烟**, 覆盖 v3 同步行分类与线性历史承诺。
 
-同步是写状态的操作, mock 测不出 git 的真实拒绝/回滚行为 —— 全部场景跑真 git, 仓库建在
-pytest 的 tmp_path 下(不碰任何真实 clone); 判据引用 kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose 的环境约束。
+正常路径 / 参数 / 输出契约 / 生成物自动化解 / 选择映射由包内 `_fake_git.ScriptedGit` 脚本化接缝驱动
+(不碰生产逻辑); 同步是写状态的操作, mock 测不出 git 的真实拒绝/回滚行为, 故落后脏重叠拒绝、
+分叉 rebase 线性、分叉冲突回滚、选择映射真合并四条仍跑真 git 临时仓库(本地 bare 远端, 建在
+pytest 的 tmp_path 下); 判据引用 kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose 的环境约束。
 
 ## 测试计划
 - test_in_sync_reports_same_hash        齐平 → 已同步 <hash>(HEAD 不变)
@@ -71,6 +73,9 @@ v3.1 步骤行(「改写留痕」; 纪律见 `_pipeline.py`「步骤登记」段
 - test_heal_failure_or_noise_is_silent              heal 非 0 + 双流噪声: 静默跳过, 结果行/退出码逐字不变(capfd 抓子进程 fd 透出)
 - test_heal_timeout_is_silent                       heal 抛 TimeoutExpired: 静默跳过, 无 traceback, 结果行/退出码逐字不变(r2-N1)
 
+fake 接缝契约(r1 评审 F4):
+- test_fake_git_default_check_fail_closed  替身 git 默认 check=True 与生产接缝一致, 非零 rc 抛错
+
 (注: 旧的「配置被自我改写后的重取」4 条守阵已随快照自举退役 —— 快照语义下自动化解一律用本进程
 启动时那份配置, 不重取; 机制守阵迁到 test_snapshot.py。)
 """
@@ -93,6 +98,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import sync as sync_mod  # noqa: E402
 import test_selection as sel  # noqa: E402
+from _fake_git import FakeProc, ScriptedGit  # noqa: E402
 from _pipeline import run_capture  # noqa: E402
 from _ship_config import find_root  # noqa: E402
 
@@ -134,7 +140,7 @@ def env(tmp_path, monkeypatch):
 
 
 def _push_remote_commit(env: dict, name: str, content: str, msg: str = "remote") -> Path:
-    """第二个工作仓 b: 模拟"别的 clone 推了新提交"。"""
+    """第二个工作仓 b: 模拟"别的 clone 推了新提交"(仅保留给真实状态机冒烟用例)。"""
     b = env.tmp / "b"
     if not b.exists():
         _git(env.tmp, "clone", "-b", "develop", env.origin.name, "b")
@@ -143,6 +149,102 @@ def _push_remote_commit(env: dict, name: str, content: str, msg: str = "remote")
     _commit_file(b, name, content, msg)
     _git(b, "push", "origin", "develop")
     return b
+
+
+# ------------------------------------------------------------------ fake 接缝夹具(计划 26-12-22-0428 D3/D9)
+# 只替换 git 调用接缝: run_sync / _resolve_rebase / _resolve_behind_overlap / 生成器脚本与产物
+# 全走生产代码; 写状态的拒绝/回滚/远端前移另有真 git 冒烟守阵。
+H0, H1, H2, H3 = "1" * 40, "2" * 40, "3" * 40, "4" * 40
+
+
+def _fake_env(tmp_path, monkeypatch, *, head: str = H0, remote: str | None = H1,
+              left_right: str = "0 0", staged=(), unstaged=(), responses=None,
+              silent: bool = True):
+    """最小工作树 + 脚本化 git 接缝; 返回与真 env 同形的 SimpleNamespace, 另带 g(调用记录器)。"""
+    tmp = tmp_path
+    a = tmp / "a"
+    a.mkdir(exist_ok=True)
+    monkeypatch.chdir(a)
+    monkeypatch.setenv("COMMAND_FLOW_PACK_DIR", str(PKG))
+    base = {
+        "ls-remote": (f"{remote}\trefs/heads/develop\n" if remote
+                      else FakeProc("", "fatal: unable to access 'origin/'", 128)),
+        "rev-list --left-right --count": left_right + "\n",
+    }
+    base.update(responses or {})
+    g = ScriptedGit(head=head, root=str(a).replace("\\", "/"), staged=staged,
+                    unstaged=unstaged, responses=base)
+    g.install(monkeypatch, sync_mod, silent=silent)
+    # _ship_config.resolve_main_remote / resolve_branch 直接读 _pipeline.git, 不走 sync 的接缝 —— 一并钉住
+    monkeypatch.setattr(sync_mod, "resolve_main_remote", lambda cfg: ("origin", "origin.git"))
+    monkeypatch.setattr(sync_mod, "resolve_branch", lambda cfg: cfg.get("branch") or "develop")
+    return SimpleNamespace(tmp=tmp, a=a, g=g, origin=tmp / "origin.git")
+
+
+def _moves_head(sha: str) -> str:
+    """脚本化快进 / rebase 落地 / amend: 更新假 HEAD 并返回 rc=0。"""
+    return "@HEAD:" + sha
+
+
+def _rebase_conflict(*conflicts: str):
+    return FakeProc("", "error: could not apply", 1)
+
+
+def _unmerged(*paths: str) -> str:
+    """`git diff --name-only --diff-filter=U` 的 stdout。"""
+    return "".join(p + "\n" for p in paths)
+
+
+def _behind_gen_responses(*, ff_ok: bool = True) -> dict:
+    """`_resolve_behind_overlap` 的脚本化命令面(生成物白名单由假生成器脚本真跑)。
+
+    第一次 merge --ff-only(主流程)被树脏挡下; 自动化解丢弃本地那份后第二次才快进成功。
+    """
+    seen = []
+
+    def _merge(_argv):
+        seen.append(1)
+        if len(seen) == 1:
+            return FakeProc("", "error: Your local changes would be overwritten", 1)
+        return _moves_head(H1) if ff_ok else FakeProc("", "error: still blocked", 1)
+
+    return {
+        "merge --ff-only": _merge,
+        "diff --name-only HEAD": "gen/a.md\n",
+        "diff --name-only --diff-filter=M": "gen/a.md\n",
+        "diff --cached --name-only --diff-filter=M": "",
+        "cat-file -e": FakeProc(),
+        "status --porcelain -uall": " M gen/a.md\n",
+        "checkout HEAD": FakeProc(),
+    }
+
+
+def _rebase_gen_responses(*, extra_changed: str = "") -> dict:
+    """`_resolve_rebase` 的脚本化命令面(生成物白名单 / 重跑 / 自证由假生成器真跑)。"""
+    seen = []
+
+    def _status(_argv):
+        seen.append(1)
+        # 首次(冲突循环内)重跑写出生成物; rebase --continue 之后冲突件已入库, 只剩 extra_changed
+        return (" M gen/a.md\n" if len(seen) == 1 else "") + extra_changed
+
+    return {
+        "rebase": _rebase_conflict("gen/a.md"),
+        "diff --name-only --diff-filter=U": _unmerged("gen/a.md"),
+        "checkout --ours": FakeProc(),
+        "status --porcelain -uall": _status,
+        "add": FakeProc(),
+        "rebase --continue": _moves_head(H2),
+        "commit --amend --no-edit": _moves_head(H3),
+    }
+
+
+def _map_stage_responses(local: str, remote: str) -> dict:
+    """`_merge_selection_map` 两侧 stage blob 的脚本化响应。"""
+    return {
+        "show :2:": local if local is not None else FakeProc("", "fatal: path does not exist", 128),
+        "show :3:": remote if remote is not None else FakeProc("", "fatal: path does not exist", 128),
+    }
 
 
 # ------------------------------------------------------------------ 生成物自动化解夹具
@@ -237,7 +339,7 @@ def _install_fake_generator(
 def _seed_generated_conflict(env: dict, monkeypatch, **fake_kwargs) -> None:
     """建一个生成物索引冲突场景: HEAD 有一份旧生成物, 本地重跑过(脏), 远端也改了同一文件。"""
     (env.a / "gen").mkdir(exist_ok=True)
-    (env.a / "gen" / "a.md").write_text("stale" + NL, encoding="utf-8")
+    (env.a / "gen" / "a.md").write_text(_gen_content("gen/a.md"), encoding="utf-8")
     _git(env.a, "add", "-A")
     _git(env.a, "commit", "-m", "add gen index")
     _git(env.a, "push", "origin", "develop")
@@ -246,105 +348,104 @@ def _seed_generated_conflict(env: dict, monkeypatch, **fake_kwargs) -> None:
     _push_remote_commit(env, "gen/a.md", "remote" + NL)  # 远端也改了同一生成物
 
 
-def test_in_sync_reports_same_hash(env, monkeypatch):
-    monkeypatch.chdir(env.a)
-    before = _git(env.a, "rev-parse", "HEAD")
+def test_in_sync_reports_same_hash(tmp_path, monkeypatch):
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1)
     ok, line = sync_mod.run_sync()
     assert ok
     m = re.match(r"^已同步 ([0-9a-f]{8})$", line)
-    assert m and _git(env.a, "rev-parse", "HEAD").startswith(m.group(1))
-    assert _git(env.a, "rev-parse", "HEAD") == before
+    assert m and env.g.head.startswith(m.group(1))
+    assert env.g.head == H1
+    assert env.g.count("fetch") == 1
 
 
-def test_ahead_only_is_noop(env, monkeypatch):
-    monkeypatch.chdir(env.a)
-    _commit_file(env.a, "local.txt", "local\n", "local work")
-    before = _git(env.a, "rev-parse", "HEAD")
+def test_ahead_only_is_noop(tmp_path, monkeypatch):
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, left_right="0 1",
+                    staged=("local.txt",))
     steps: list[str] = []
     ok, line = sync_mod.run_sync(steps)
-    assert ok and line.startswith("已同步 ")
-    assert _git(env.a, "rev-parse", "HEAD") == before
+    assert ok and line == f"已同步 {H1[:8]}"
+    assert env.g.head == H1
     assert steps == [], f"本地领先也没改写 HEAD, 不该有步骤行: {steps}"
+    assert not env.g.has("merge") and not env.g.has("rebase")
 
 
-def test_no_steps_when_nothing_happened(env, monkeypatch):
+def test_no_steps_when_nothing_happened(tmp_path, monkeypatch):
     """登记纪律第 2 条: 没发生的步骤一律不报 —— 齐平时零步骤行(run_sync 直接 return, 出口还差一圈麻烦)。"""
-    monkeypatch.chdir(env.a)
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1)
     steps: list[str] = []
     ok, line = sync_mod.run_sync(steps)
     assert ok and re.match(r"^已同步 [0-9a-f]{8}$", line)
     assert steps == [], f"齐平不该留任何步骤行: {steps}"
+    assert env.g.count("rev-list --left-right --count") == 0
 
 
-def test_step_line_traces_head_rewrite(env, monkeypatch):
+def test_step_line_traces_head_rewrite(tmp_path, monkeypatch):
     """登记纪律第 1 条 + 第 3 条: 改写 HEAD 的步骤必带 旧hash→新hash, 链尾 == 结果行 hash, 完事儿。"""
-    monkeypatch.chdir(env.a)
-    _push_remote_commit(env, "b.txt", "b\n")
-    old = _git(env.a, "rev-parse", "HEAD")[:8]
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    responses={"merge --ff-only": _moves_head(H1)})
     steps: list[str] = []
     ok, line = sync_mod.run_sync(steps)
     assert ok and re.match(r"^同步成功 ([0-9a-f]{8})$", line)
     new = re.match(r"^同步成功 ([0-9a-f]{8})$", line).group(1)
     assert len(steps) == 1 and steps[0].startswith("同步: 远端领先 1 笔 → 快进 ")
-    assert steps[0].endswith(f"{old}→{new}")  # 链尾(箭头右侧) == 结果行的 hash
+    assert steps[0].endswith(f"{H0[:8]}→{new}")
+    assert env.g.head.startswith(new) and env.g.count("merge --ff-only") == 1
 
 
-def test_dirty_fast_forward_step_says_kept(env, monkeypatch):
+def test_dirty_fast_forward_step_says_kept(tmp_path, monkeypatch):
     """落后 + 树脏无重叠: 快进保住了本地未提交改动 —— 不写这句, 读的人会去怀疑自己的改动被冲了。"""
-    monkeypatch.chdir(env.a)
-    (env.a / "local.txt").write_text("dirty\n", encoding="utf-8")  # 未跟踪 = 树脏
-    _push_remote_commit(env, "b.txt", "b\n")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    unstaged=("local.txt",), responses={"merge --ff-only": _moves_head(H1)})
     steps: list[str] = []
     ok, _line = sync_mod.run_sync(steps)
     assert ok and len(steps) == 1 and "本地未提交改动原样保留" in steps[0]
+    assert env.g.head == H1
 
 
-def test_rebase_step_explains_hash_change(env, monkeypatch):
+def test_rebase_step_explains_hash_change(tmp_path, monkeypatch):
     """分叉 rebase 是 hash 变化的头号疑惑源: 步骤行必须把「重放 N 笔 旧→新」摆出来。"""
-    monkeypatch.chdir(env.a)
-    _commit_file(env.a, "a-only.txt", "a\n", "local work")
-    _push_remote_commit(env, "b.txt", "b\n")
-    old = _git(env.a, "rev-parse", "HEAD")[:8]
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses={"rebase": _moves_head(H2)})
     steps: list[str] = []
     ok, line = sync_mod.run_sync(steps)
+    assert ok and re.match(r"^同步成功 ([0-9a-f]{8})$", line)
     new = re.match(r"^同步成功 ([0-9a-f]{8})$", line).group(1)
-    assert ok and new != old
-    assert steps == [f"同步: 远端领先 1 笔 · 本地领先 1 笔(分叉) → rebase 重放本地 1 笔 {old}→{new}"]
+    assert new == H2[:8] and new != H0[:8]
+    assert steps == [f"同步: 远端领先 1 笔 · 本地领先 1 笔(分叉) → rebase 重放本地 1 笔 {H0[:8]}→{new}"]
+    assert env.g.count("rebase") == 1
 
 
-def test_rebase_then_amend_steps_are_in_order(env, monkeypatch):
+def test_rebase_then_amend_steps_are_in_order(tmp_path, monkeypatch):
     """一次同步里连改两次 HEAD(先 rebase 重放, 再收尾重跑后 amend): 两行必须**按发生顺序**排,
     否则箭头链读起来是倒的(上一步的终点对不上下一步的起点)。
 
     用替身钉住编排顺序 —— 真实场景要求「重放完 tip 上仍是中间态」, 用假生成器构造不出来
     (它写的是与树无关的固定内容), 而顺序这件事本身是纯编排, 正好是替身能覆盖的。
     """
-    monkeypatch.chdir(env.a)
-    _commit_file(env.a, "a-only.txt", "a\n", "local work")
-    _push_remote_commit(env, "b.txt", "b\n")
-    old = _git(env.a, "rev-parse", "HEAD")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses={"rebase": _rebase_conflict("base.txt")})
     monkeypatch.setattr(sync_mod, "_resolve_rebase", lambda rsha, cfg, ahead, head: (True, 1, 0, "a" * 40, "b" * 40, ""))
     steps: list[str] = []
     ok, _line = sync_mod.run_sync(steps)
     assert ok and steps == [
-        f"同步: 远端领先 1 笔 · 本地领先 1 笔(分叉) → rebase 重放本地 1 笔 {old[:8]}→{'a' * 8}",
+        f"同步: 远端领先 1 笔 · 本地领先 1 笔(分叉) → rebase 重放本地 1 笔 {H0[:8]}→{'a' * 8}",
         f"同步: 生成物自动重跑后 amend {'a' * 8}→{'b' * 8}",
     ], steps
 
 
-def test_behind_clean_fast_forwards(env, monkeypatch):
-    monkeypatch.chdir(env.a)
-    _push_remote_commit(env, "b.txt", "b\n")
-    remote_tip = _git(env.a, "ls-remote", "origin", "develop").split()[0]
+def test_behind_clean_fast_forwards(tmp_path, monkeypatch):
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    responses={"merge --ff-only": _moves_head(H1)})
     ok, line = sync_mod.run_sync()
     assert ok and re.match(r"^同步成功 [0-9a-f]{8}$", line)
-    assert _git(env.a, "rev-parse", "HEAD") == remote_tip
+    assert env.g.head == H1
+    assert env.g.count("merge --ff-only") == 1
 
 
-def test_behind_dirty_without_overlap_ok(env, monkeypatch):
-    monkeypatch.chdir(env.a)
-    (env.a / "local.txt").write_text("dirty\n", encoding="utf-8")  # 未跟踪 = 树脏
-    _push_remote_commit(env, "b.txt", "b\n")
+def test_behind_dirty_without_overlap_ok(tmp_path, monkeypatch):
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    unstaged=("local.txt",), responses={"merge --ff-only": _moves_head(H1)})
+    (env.a / "local.txt").write_text("dirty\n", encoding="utf-8")
     ok, line = sync_mod.run_sync()
     assert ok and line.startswith("同步成功 ")
     assert (env.a / "local.txt").read_text(encoding="utf-8") == "dirty\n"  # 本地改动原样
@@ -394,49 +495,55 @@ def test_diverged_conflict_rolls_back(env, monkeypatch):
     assert not (env.a / ".git" / "rebase-apply").exists()
 
 
-def test_diverged_dirty_refuses(env, monkeypatch):
-    monkeypatch.chdir(env.a)
-    _commit_file(env.a, "a-only.txt", "a\n", "local work")
-    (env.a / "base.txt").write_text("dirty\n", encoding="utf-8")
-    _push_remote_commit(env, "b.txt", "b\n")
+def test_diverged_dirty_refuses(tmp_path, monkeypatch):
+    """分叉 + 树脏 → rebase 前拦下, 附解锁配方(不推进死锁)。"""
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    unstaged=("base.txt",))
     ok, line = sync_mod.run_sync()
     assert not ok
     assert "已分叉且工作区脏" in line
     assert sync_mod.is_dirty_block(line) and "git stash push -u" in line and "git stash pop" in line
     assert "先提交或 stash 后重跑" not in line  # 旧指引会把执行者推进死锁
+    assert env.g.head == H0 and env.g.count("rebase") == 0
 
 
-def test_dirty_block_flag_recognized(env, monkeypatch):
+def test_dirty_block_flag_recognized(tmp_path, monkeypatch, subtests):
     """is_dirty_block 的分流: 只有「本地改动挡路」这一类算脏类 —— commit.py 靠它决定补不补死锁护栏。"""
-    monkeypatch.chdir(env.a)
-    (env.a / "base.txt").write_text("my edit\n", encoding="utf-8")
-    _push_remote_commit(env, "base.txt", "remote edit\n")
-    _, dirty = sync_mod.run_sync()
-    assert sync_mod.is_dirty_block(dirty)
-    # 冲突(已提交后分叉)与离线都不是脏类 —— 各自的处置不含 stash 配方
-    _git(env.a, "checkout", "--", "base.txt")
-    _commit_file(env.a, "base.txt", "my line\n", "local edit")
-    _push_remote_commit(env, "base.txt", "remote line\n")
-    _, conflict = sync_mod.run_sync()
-    assert not sync_mod.is_dirty_block(conflict)
-    _git(env.a, "remote", "set-url", "origin", str(env.tmp / "nonexistent.git"))
-    _, offline = sync_mod.run_sync()
-    assert not sync_mod.is_dirty_block(offline)
+    cases = [
+        # 落后 + 脏重叠
+        ("1 0", {"merge --ff-only": FakeProc("", "error: Your local changes would be overwritten", 1),
+                 "diff --name-only HEAD": "base.txt\n", "diff --name-only --diff-filter=M": "base.txt\n",
+                 "cat-file -e": FakeProc()}, True),
+        # 分叉冲突(已提交后)
+        ("1 1", {"rebase": _rebase_conflict("base.txt"),
+                 "diff --name-only --diff-filter=U": _unmerged("base.txt"),
+                 "generate_list_cmd_miss": ""}, False),
+        # 离线
+        ("0 0", {"ls-remote": FakeProc("", "fatal: unable to access", 128)}, False),
+    ]
+    for left_right, extra, expected in cases:
+        with subtests.test(left_right=left_right, expected=expected):
+            env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right=left_right,
+                            responses={k: v for k, v in extra.items() if k != "generate_list_cmd_miss"})
+            _install_fake_generator(env, monkeypatch)  # 白名单走临时假生成器, 不扫真实 memory-bank
+            _, line = sync_mod.run_sync()
+            assert sync_mod.is_dirty_block(line) is expected, line
 
 
-def test_offline_reports_unreachable(env, monkeypatch):
-    monkeypatch.chdir(env.a)
-    _git(env.a, "remote", "set-url", "origin", str(env.tmp / "nonexistent.git"))
+def test_offline_reports_unreachable(tmp_path, monkeypatch):
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=None)
     ok, line = sync_mod.run_sync()
     assert not ok
     assert "拿不到远端 origin/develop" in line and "联网后重跑" in line
+    assert env.g.count("ls-remote") == 1
+    assert not env.g.has("merge") and not env.g.has("rebase")
 
 
-def test_remote_branch_absent_reports_unpushed(env, monkeypatch):
-    monkeypatch.chdir(env.a)
-    # 远端可达(develop 在), 但当前特性分支从未推送 —— ls-remote rc=0 且无 refs/heads/<branch>。
-    _git(env.a, "checkout", "-b", "feat/new-branch")
-    assert _git(env.origin, "for-each-ref", "--format=%(refname)", "refs/heads/") == "refs/heads/develop"
+def test_remote_branch_absent_reports_unpushed(tmp_path, monkeypatch):
+    # 远端可达(有别的分支), 但当前特性分支从未推送 —— ls-remote rc=0 且无 refs/heads/<branch>。
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=None,
+                    responses={"ls-remote": H1 + "\trefs/heads/develop\n"})
+    monkeypatch.setattr(sync_mod, "resolve_branch", lambda cfg: "feat/new-branch")
     ok, line = sync_mod.run_sync()
     assert not ok
     assert "远端 origin/feat/new-branch 不存在" in line
@@ -445,226 +552,251 @@ def test_remote_branch_absent_reports_unpushed(env, monkeypatch):
     # 本地分支不需要推送 —— 也不要塞 push -u 指引(用户平时走 develop 同步)
     assert "离线?" not in line and "联网后重跑" not in line
     assert "push -u" not in line
+    assert env.g.count("ls-remote") == 1
 
 
-def test_staged_overflow_refuses(env, monkeypatch):
-    monkeypatch.chdir(env.a)
-    bulk = env.a / "bulk"
-    bulk.mkdir()
-    for i in range(201):
-        (bulk / f"f{i}.txt").write_text("x\n", encoding="utf-8")
-    _git(env.a, "add", "-A")
+def test_staged_overflow_refuses(tmp_path, monkeypatch):
+    bulk = [f"bulk/f{i}.txt" for i in range(201)]
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, staged=bulk)
     ok, line = sync_mod.run_sync()
     assert not ok
     assert "staged 201" in line and "add -A" in line  # ref 回退信号, 拒绝继续
+    assert env.g.calls == [("rev-parse", "--is-inside-work-tree")], "溢出在 fetch 前就拒跑"
 
 
-def test_main_prints_one_line_contract(env, monkeypatch, capsys):
-    monkeypatch.chdir(env.a)
+def test_main_prints_one_line_contract(tmp_path, monkeypatch, capsys):
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1)
     # 显式空表: main() 裸调会去读 pytest 自己的 sys.argv(2026-10-03 修 `argv or []` 带来的
     # 必然结果) —— 本用例测的是输出契约, 与 CLI 参数无关, 所以钉住动作入口。
     assert sync_mod.main([]) == 0
     assert capsys.readouterr().out.count("\n") == 1  # 成功恰好一行
-    _push_remote_commit(env, "base.txt", "remote line\n")
-    _commit_file(env.a, "base.txt", "my line\n", "local edit")
+    env.g.head = H0
+    env.g.responses.insert(0, (("rev-list", "--left-right", "--count"), "1 1\n"))
+    env.g.responses.insert(0, (("rebase",), _rebase_conflict("base.txt")))
+    env.g.responses.insert(0, (("diff", "--name-only", "--diff-filter=U"), _unmerged("base.txt")))
     assert sync_mod.main([]) == 1
     out = capsys.readouterr().out
     assert re.search(r"^同步失败需解决冲突 本地[0-9a-f]{8} 远端[0-9a-f]{8}", out)  # 约定模板
     assert len(out.strip().splitlines()) == 1  # 失败也是一行(原因 + 步骤都在行内)
+    assert env.g.has("rebase --abort")
 
 
 # ------------------------------------------------------------------ CLI 参数入口(2026-10-03 缺陷回归)
 
 
-def test_cli_flag_reaches_main_without_running_sync(env, monkeypatch, capsys):
+def test_cli_flag_reaches_main_without_running_sync(tmp_path, monkeypatch, capsys):
     """`main()` 裸调(= CLI 直跑)时参数必须能到达 —— 旧 `parse_args(argv or [])` 把 sys.argv
     整个丢掉, 于是 `sync.py --help` **真的同步一次**(冒烟闸门就在跑它)。
 
     判据: 裸调 + sys.argv 带 `--safety` → 只答探针, HEAD 不动。这条用例是"CLI 参数入口"的
     唯一守卫 —— 下面那条 main([]) 用例走的是显式空表, 覆盖不到 `argv or []` 这个形态。
     """
-    monkeypatch.chdir(env.a)
-    before = _git(env.a, "rev-parse", "HEAD")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0")
     monkeypatch.setattr(sys, "argv", ["sync.py", "--safety"])
     assert sync_mod.main() == 0
     out = capsys.readouterr().out
     assert "action-without-args" in out
-    assert _git(env.a, "rev-parse", "HEAD") == before  # 真的没跑同步
+    assert env.g.calls == [] and env.g.head == H0  # 真的没跑同步
 
 
-def test_cli_unknown_flag_exits_without_action(env, monkeypatch, capsys):
+def test_cli_unknown_flag_exits_without_action(tmp_path, monkeypatch, capsys):
     """陌生参数必须 Exit(2), **绝不下沉到 run_sync()** —— 否则任何探活都会变成真同步。"""
-    monkeypatch.chdir(env.a)
-    before = _git(env.a, "rev-parse", "HEAD")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0")
     monkeypatch.setattr(sys, "argv", ["sync.py", "--bogus"])
     with pytest.raises(SystemExit) as raised:
         sync_mod.main()
     assert raised.value.code == 2
-    assert _git(env.a, "rev-parse", "HEAD") == before
+    assert env.g.calls == [] and env.g.head == H0
 
 
-def test_main_empty_list_still_is_the_action_entry(env, monkeypatch, capsys):
+def test_main_empty_list_still_is_the_action_entry(tmp_path, monkeypatch, capsys):
     """显式空表([])= 无参动作 —— 测试里裸调 main() 的入口语义不能被上面的修法改掉。"""
-    monkeypatch.chdir(env.a)
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1)
     assert sync_mod.main([]) == 0
     assert capsys.readouterr().out.count("\n") == 1
+    assert env.g.count("fetch") == 1
 
 
 # ------------------------------------------------------------------ 生成物冲突自动化解
 
 
-def test_behind_dirty_overlap_generated_autoresolves(env, monkeypatch):
+def test_behind_dirty_overlap_generated_autoresolves(tmp_path, monkeypatch):
     """落后 + 脏重叠且重叠 = 生成物 → 自动丢弃本地那份 + 快进 + 重跑; 内容 == 生成结果。"""
-    monkeypatch.chdir(env.a)
-    _seed_generated_conflict(env, monkeypatch)
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    responses=_behind_gen_responses())
+    _install_fake_generator(env, monkeypatch)
+    (env.a / "gen").mkdir()
+    (env.a / "gen" / "a.md").write_text(_gen_content("gen/a.md"), encoding="utf-8")
     ok, line = sync_mod.run_sync()
     assert ok and "自动重跑生成物" in line
     assert (env.a / "gen" / "a.md").read_text(encoding="utf-8") == _gen_content("gen/a.md")
-    remote_tip = _git(env.a, "ls-remote", "origin", "develop").split()[0]
-    assert _git(env.a, "rev-parse", "HEAD") == remote_tip
+    assert env.g.head == H1
+    assert env.g.count("checkout HEAD") == 1 and env.g.count("merge --ff-only") == 2
+    assert env.g.count("reset --hard") == 0
 
 
-def test_behind_dirty_overlap_handwritten_refuses(env, monkeypatch):
+def test_behind_dirty_overlap_handwritten_refuses(tmp_path, monkeypatch):
     """落后 + 重叠含非生成物 → 仍失败; HEAD 与脏文件原样(现状回归)。"""
-    monkeypatch.chdir(env.a)
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    responses={
+                        "merge --ff-only": FakeProc("", "error: would be overwritten", 1),
+                        "diff --name-only HEAD": "base.txt\n",
+                        "diff --name-only --diff-filter=M": "base.txt\n",
+                    })
     _install_fake_generator(env, monkeypatch)
     (env.a / "base.txt").write_text("my edit" + NL, encoding="utf-8")
-    _push_remote_commit(env, "base.txt", "remote edit" + NL)
-    before = _git(env.a, "rev-parse", "HEAD")
     ok, line = sync_mod.run_sync()
     assert not ok and "重叠" in line
     assert sync_mod.is_dirty_block(line)
-    assert _git(env.a, "rev-parse", "HEAD") == before
+    assert env.g.head == H0
     assert (env.a / "base.txt").read_text(encoding="utf-8") == "my edit" + NL
+    assert env.g.count("checkout HEAD") == 0 and env.g.count("reset --hard") == 0
 
 
-def test_diverged_conflict_generated_autoresolves(env, monkeypatch):
+def test_diverged_conflict_generated_autoresolves(tmp_path, monkeypatch):
     """分叉冲突仅在生成物 → 自动解决; 零 merge commit(线性); 内容 == 生成结果。"""
-    monkeypatch.chdir(env.a)
-    _seed_generated_conflict(env, monkeypatch)
-    _commit_file(env.a, "gen/a.md", _gen_content("gen/a.md"), "local regen")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses=_rebase_gen_responses())
+    _install_fake_generator(env, monkeypatch)
     ok, line = sync_mod.run_sync()
     assert ok and "自动重跑生成物" in line
-    assert _git(env.a, "rev-list", "--merges", "--count", "HEAD") == "0"
+    assert not env.g.has("merge")  # 线性, 无 merge commit
     assert (env.a / "gen" / "a.md").read_text(encoding="utf-8") == _gen_content("gen/a.md")
-    remote_tip = _git(env.a, "ls-remote", "origin", "develop").split()[0]
-    assert _git(env.a, "rev-list", "--count", f"{remote_tip}..HEAD") == "1"
+    assert env.g.head == H2
+    assert env.g.count("rebase --continue") == 1 and env.g.count("rebase --abort") == 0
 
 
-def test_diverged_conflict_handwritten_rolls_back(env, monkeypatch):
+def test_diverged_conflict_handwritten_rolls_back(tmp_path, monkeypatch):
     """分叉冲突含手写文件 → 回滚; 失败行逐字不变(现状回归)。"""
-    monkeypatch.chdir(env.a)
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses={
+                        "rebase": _rebase_conflict("base.txt"),
+                        "diff --name-only --diff-filter=U": _unmerged("base.txt"),
+                    })
     _install_fake_generator(env, monkeypatch)
-    _commit_file(env.a, "base.txt", "my line" + NL, "local edit")
-    before = _git(env.a, "rev-parse", "HEAD")
-    _push_remote_commit(env, "base.txt", "remote line" + NL)
     ok, line = sync_mod.run_sync()
     assert not ok
     assert re.search(r"需解决冲突 本地[0-9a-f]{8} 远端[0-9a-f]{8}", line)
-    assert "已自动回滚" in line
-    assert _git(env.a, "rev-parse", "HEAD") == before
-    assert not (env.a / ".git" / "rebase-merge").exists()
-    assert not (env.a / ".git" / "rebase-apply").exists()
+    assert "已自动回滚" in line and "冲突含非生成物" in line
+    assert env.g.head == H0
+    assert env.g.count("rebase --abort") == 1 and env.g.count("rebase --continue") == 0
 
 
-def test_autoresolve_whitelist_unavailable_refuses(env, monkeypatch):
+def test_autoresolve_whitelist_unavailable_refuses(tmp_path, monkeypatch):
     """白名单取不到(--list 非 0) → 失败; 仓库状态与跑之前一致。"""
-    monkeypatch.chdir(env.a)
-    _seed_generated_conflict(env, monkeypatch, list_ok=False)
-    before = _git(env.a, "rev-parse", "HEAD")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    responses=_behind_gen_responses())
+    _install_fake_generator(env, monkeypatch, list_ok=False)
+    (env.a / "gen").mkdir()
+    (env.a / "gen" / "a.md").write_text(_gen_content("gen/a.md"), encoding="utf-8")
     before_bytes = (env.a / "gen" / "a.md").read_bytes()
     ok, line = sync_mod.run_sync()
     assert not ok and "重叠" in line
-    assert _git(env.a, "rev-parse", "HEAD") == before
+    assert env.g.head == H0
     assert (env.a / "gen" / "a.md").read_bytes() == before_bytes
+    assert env.g.count("checkout HEAD") == 0
 
 
-def test_autoresolve_regen_failure_rolls_back(env, monkeypatch):
+def test_autoresolve_regen_failure_rolls_back(tmp_path, monkeypatch):
     """重跑 rc≠0 → 失败; 仓库状态与跑之前一致。"""
-    monkeypatch.chdir(env.a)
-    _seed_generated_conflict(env, monkeypatch, regen_ok=False)
-    before = _git(env.a, "rev-parse", "HEAD")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    responses=_behind_gen_responses())
+    _install_fake_generator(env, monkeypatch, regen_ok=False)
+    (env.a / "gen").mkdir()
+    (env.a / "gen" / "a.md").write_text(_gen_content("gen/a.md"), encoding="utf-8")
     before_bytes = (env.a / "gen" / "a.md").read_bytes()
     ok, line = sync_mod.run_sync()
     assert not ok and "重叠" in line
-    assert _git(env.a, "rev-parse", "HEAD") == before
+    assert env.g.head == H0
     assert (env.a / "gen" / "a.md").read_bytes() == before_bytes
+    assert env.g.count("checkout HEAD") == 1 and env.g.count("reset --hard") == 1  # 重跑失败后回滚
 
 
-def test_autoresolve_check_red_refuses(env, monkeypatch):
+def test_autoresolve_check_red_refuses(tmp_path, monkeypatch):
     """自证红(--check 非 0) → 失败; 仓库状态与跑之前一致(预检即在改动前拦下)。"""
-    monkeypatch.chdir(env.a)
-    _seed_generated_conflict(env, monkeypatch, check_ok=False)
-    before = _git(env.a, "rev-parse", "HEAD")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    responses=_behind_gen_responses())
+    _install_fake_generator(env, monkeypatch, check_ok=False)
+    (env.a / "gen").mkdir()
+    (env.a / "gen" / "a.md").write_text(_gen_content("gen/a.md"), encoding="utf-8")
     before_bytes = (env.a / "gen" / "a.md").read_bytes()
     ok, line = sync_mod.run_sync()
     assert not ok and "重叠" in line
-    assert _git(env.a, "rev-parse", "HEAD") == before
+    assert env.g.head == H0
     assert (env.a / "gen" / "a.md").read_bytes() == before_bytes
+    assert env.g.count("checkout HEAD") == 0
 
 
-def test_autoresolve_step_says_discarded(env, monkeypatch):
+def test_autoresolve_step_says_discarded(tmp_path, monkeypatch):
     """生成物自动化解: 本地那份是**被丢弃后重跑**的 —— 步骤行必须说明, 否则读的人以为改动还在。"""
-    monkeypatch.chdir(env.a)
-    _seed_generated_conflict(env, monkeypatch)
-    old = _git(env.a, "rev-parse", "HEAD")[:8]
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    responses=_behind_gen_responses())
+    _install_fake_generator(env, monkeypatch)
+    (env.a / "gen").mkdir()
+    (env.a / "gen" / "a.md").write_text(_gen_content("gen/a.md"), encoding="utf-8")
     steps: list[str] = []
     ok, line = sync_mod.run_sync(steps)
     new = re.match(r"^同步成功 ([0-9a-f]{8}) 自动重跑生成物 1 处$", line).group(1)
-    assert ok and steps == [f"同步: 远端领先 1 笔 · 重叠 1 处全在生成物 → 丢弃本地那份后快进 {old}→{new}"]
+    assert ok and new == H1[:8]
+    assert steps == [f"同步: 远端领先 1 笔 · 重叠 1 处全在生成物 → 丢弃本地那份后快进 {H0[:8]}→{new}"]
 
 
-def test_main_prints_steps_above_result(env, monkeypatch, capsys):
+def test_main_prints_steps_above_result(tmp_path, monkeypatch, capsys):
     """入口的顺序: 步骤行在上面, 结果行压尾(结果行才是要贴进回复 / 档案的那个值)。"""
-    monkeypatch.chdir(env.a)
-    _commit_file(env.a, "a-only.txt", "a\n", "local work")
-    _push_remote_commit(env, "b.txt", "b\n")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses={"rebase": _moves_head(H2)})
     assert sync_mod.main([]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
     assert len(lines) == 2 and lines[0].startswith("同步: ") and lines[1].startswith("同步成功 ")
+    assert lines[0].endswith(f"{H0[:8]}→{H2[:8]}") and lines[1] == f"同步成功 {H2[:8]}"
 
 
-def test_diverged_new_generated_path_autoresolves(env, monkeypatch):
+def test_diverged_new_generated_path_autoresolves(tmp_path, monkeypatch):
     """issue 26-11-01-2140 的最小复现: 远端新基引入**本地 tip 树里不存在**的新生成物路径, 本地又有
     与生成物重叠的提交。旧代码重跑后只 add 冲突集: 新路径件被重跑改成未暂存修改(MM),
     `rebase --continue` 被 git 拒绝 → 整体 abort → 失败行只有一句「需解决冲突」。
     修后: add 面与改动面对齐, 自动化解成功且新路径件被重跑结果**入库**(不留在工作区脏着)。
     """
-    monkeypatch.chdir(env.a)
-    # 本地 tip: 只有 gen/a.md; 远端新基额外引入 gen/b/arc.md(本地 tip 树里不存在的新生成物路径)
-    _seed_generated_conflict(env, monkeypatch, paths=("gen/a.md", "gen/b/arc.md"))
-    _push_remote_commit(env, "gen/b/arc.md", "remote" + NL)
-    _commit_file(env.a, "gen/a.md", _gen_content("gen/a.md"), "local regen")
+    paths = ("gen/a.md", "gen/b/arc.md")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses=_rebase_gen_responses(extra_changed="?? gen/b/arc.md\n"))
+    _install_fake_generator(env, monkeypatch, paths=paths)
     ok, line = sync_mod.run_sync()
     assert ok and "自动重跑生成物" in line, line
-    assert _git(env.a, "rev-list", "--merges", "--count", "HEAD") == "0"  # 线性
+    assert not env.g.has("merge")  # 线性
     assert (env.a / "gen" / "a.md").read_text(encoding="utf-8") == _gen_content("gen/a.md")
-    # 关键回归: 新生成物路径的件被重跑并入库, 内容 == 生成结果, 工作区干净
+    # 关键回归: 新生成物路径的件被重跑并入库(进了 add 清单与收尾 amend), 不留 MM / 未跟踪残留
     assert (env.a / "gen" / "b" / "arc.md").read_text(encoding="utf-8") == _gen_content("gen/b/arc.md")
-    assert _git(env.a, "status", "--porcelain", "-uall") == ""  # 不留 MM / 未跟踪残留
+    added = [call for call in env.g.calls if call[:2] == ("add", "--")]
+    assert ("add", "--", "gen/a.md", "gen/b/arc.md") in added, added
+    assert env.g.count("commit --amend --no-edit") == 1
 
 
-def test_conflict_failure_line_lists_conflicts(env, monkeypatch):
+def test_conflict_failure_line_lists_conflicts(tmp_path, monkeypatch):
     """失败行观测面(同 issue): 冲突清单直接进失败行 —— 旧行不带路径, 全生成物冲突被误判成
     手写件冲突, 要人工 merge-tree 探测才能认出。这里钉非生成物冲突的形态: 给出路径。"""
-    monkeypatch.chdir(env.a)
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses={"rebase": _rebase_conflict("base.txt"),
+                               "diff --name-only --diff-filter=U": _unmerged("base.txt")})
     _install_fake_generator(env, monkeypatch)
-    _commit_file(env.a, "base.txt", "my line" + NL, "local edit")
-    _push_remote_commit(env, "base.txt", "remote line" + NL)
     ok, line = sync_mod.run_sync()
     assert not ok
     assert re.search(r"需解决冲突 本地[0-9a-f]{8} 远端[0-9a-f]{8}", line)  # 约定模板前缀不变
     assert "已自动回滚" in line and "手动合流" in line
     assert "冲突含非生成物" in line and "base.txt" in line  # 冲突清单进了失败行
     assert NL not in line  # 仍是一行
+    assert env.g.count("rebase --abort") == 1
 
 
-def test_autoresolve_is_idempotent(env, monkeypatch):
+def test_autoresolve_is_idempotent(tmp_path, monkeypatch):
     """化解成功后重跑 sync → 已同步(幂等)。"""
-    monkeypatch.chdir(env.a)
-    _seed_generated_conflict(env, monkeypatch)
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses=_rebase_gen_responses())
+    _install_fake_generator(env, monkeypatch)
     ok1, line1 = sync_mod.run_sync()
     assert ok1 and "自动重跑生成物" in line1
+    env.g.head = H1
+    env.g.responses.insert(0, (("rev-list", "--left-right", "--count"), "0 0\n"))
     ok2, line2 = sync_mod.run_sync()
     assert ok2 and line2.startswith("已同步 ")
 
@@ -689,10 +821,9 @@ def _install_backup_probe(a: Path, marker: Path, rc: int = 0) -> None:
     )
 
 
-def test_sync_without_bank_config_never_calls_backup(env, monkeypatch, capsys):
+def test_sync_without_bank_config_never_calls_backup(tmp_path, monkeypatch, capsys):
     """无 backup.bankPath 配置的 clone: sync 输出契约逐字不变, backup.py 绝不被调用(完全无感)。"""
-    monkeypatch.chdir(env.a)
-    assert run_capture(["git", "config", "--local", "--get", "backup.bankPath"], cwd=env.a).returncode != 0
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False)
     marker = env.tmp / "backup-ran-none.marker"
     _install_backup_probe(env.a, marker)  # 探针在, 但未配置 -> 不该被触发
 
@@ -705,12 +836,14 @@ def test_sync_without_bank_config_never_calls_backup(env, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert re.match(r"^已同步 [0-9a-f]{8}\n$", out)
     assert "BACKUP-" not in out
+    assert env.g.count("config --local --get backup.bankPath") == 2
 
 
-def test_sync_with_bank_config_calls_backup_silently(env, monkeypatch, capsys):
+def test_sync_with_bank_config_calls_backup_silently(tmp_path, monkeypatch, capsys):
     """已配置 backup.bankPath 的 clone: sync 输出契约仍逐字不变, backup 静默执行过(marker 证明)。"""
-    monkeypatch.chdir(env.a)
-    _git(env.a, "config", "--local", "backup.bankPath", str(env.tmp / "bank.git"))
+    bank = tmp_path / "bank.git"
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False,
+                    responses={"config --local --get backup.bankPath": str(bank) + "\n"})
     marker = env.tmp / "backup-ran-yes.marker"
     _install_backup_probe(env.a, marker)
 
@@ -725,16 +858,18 @@ def test_sync_with_bank_config_calls_backup_silently(env, monkeypatch, capsys):
     assert out.count("\n") == 1
     assert re.match(r"^已同步 [0-9a-f]{8}\n$", out)
     assert "BACKUP-" not in out
+    assert env.g.count("config --local --get backup.bankPath") == 2
 
 
-def test_backup_failure_is_silent(env, monkeypatch, capsys):
+def test_backup_failure_is_silent(tmp_path, monkeypatch, capsys):
     """已配置但 backup.py 非 0 退出 + 双流噪声: 静默跳过, sync 结果行与退出码逐字不变。
 
     守 `_silent_backup` docstring 的核心承诺 —— 失败也绝不污染输出、绝不改退出码。若实现误加
     check=True(非 0 即抛)或把子进程 stdout/stderr 透出, 这条用例会立刻拦住(旧的恒成功探针做不到)。
     """
-    monkeypatch.chdir(env.a)
-    _git(env.a, "config", "--local", "backup.bankPath", str(env.tmp / "bank.git"))
+    bank = tmp_path / "bank.git"
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False,
+                    responses={"config --local --get backup.bankPath": str(bank) + "\n"})
     marker = env.tmp / "backup-ran-fail.marker"
     _install_backup_probe(env.a, marker, rc=7)  # 非 0 退出, stdout/stderr 都打噪声
 
@@ -743,6 +878,7 @@ def test_backup_failure_is_silent(env, monkeypatch, capsys):
     assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)  # 仍逐字单行, 退出码不变
     assert "BACKUP-" not in captured.out and "BACKUP-" not in captured.err  # 双流噪声都不得透出
     assert marker.read_text(encoding="utf-8") == "ran", "backup.py 必须被真正执行过"
+    assert env.g.has("config --local --get backup.bankPath")
 
 
 # ------------------------------------------------------------------ 开工 venv 路径自愈(2026-12-17)
@@ -766,22 +902,23 @@ def _install_heal_probe(a: Path, marker: Path, argv_log: Path, rc: int = 0) -> N
     )
 
 
-def test_sync_heal_script_absent_is_noop(env, monkeypatch, capsys):
+def test_sync_heal_script_absent_is_noop(tmp_path, monkeypatch, capsys):
     """无 heal_venv.py: sync 输出契约逐字不变、不报错(老 clone / 精简仓没有 env 包)。"""
-    monkeypatch.chdir(env.a)
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False)
     assert not (env.a / ".commands" / "env" / "scripts" / "heal_venv.py").exists()
     ok, line = sync_mod.run_sync()
     assert ok and re.match(r"^已同步 [0-9a-f]{8}$", line)
     assert sync_mod.main([]) == 0
     assert re.match(r"^已同步 [0-9a-f]{8}\n$", capsys.readouterr().out)
+    assert env.g.count("rev-parse --show-toplevel") == 2
 
 
-def test_sync_calls_heal_silently_with_root(env, monkeypatch, capfd):
+def test_sync_calls_heal_silently_with_root(tmp_path, monkeypatch, capfd):
     """heal 脚本存在: 静默执行过(marker)+ argv 带 --root <真实工作树根>, 输出契约逐字不变。
 
     F5: 用 capfd 而非 capsys —— 子进程对 fd 1/2 的噪声只有 capfd 观测得到。
     """
-    monkeypatch.chdir(env.a)
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False)
     marker = env.tmp / "heal-ran.marker"
     argv_log = env.tmp / "heal-argv.txt"
     _install_heal_probe(env.a, marker, argv_log)
@@ -799,14 +936,15 @@ def test_sync_calls_heal_silently_with_root(env, monkeypatch, capfd):
     out = captured.out
     assert re.match(r"^已同步 [0-9a-f]{8}\n$", out)
     assert "HEAL-" not in out and "HEAL-" not in captured.err
+    assert env.g.count("rev-parse --show-toplevel") == 2
 
 
-def test_heal_failure_or_noise_is_silent(env, monkeypatch, capfd):
+def test_heal_failure_or_noise_is_silent(tmp_path, monkeypatch, capfd):
     """heal 非 0 退出 + 双流噪声: 静默跳过, 结果行与退出码逐字不变(误加 check=True / 透出 stderr 都拦住)。
 
     F5: 用 capfd —— capsys 抓不到子进程 fd 级 stderr 透出, 换 capfd 才真正守得住。
     """
-    monkeypatch.chdir(env.a)
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False)
     marker = env.tmp / "heal-ran-fail.marker"
     argv_log = env.tmp / "heal-argv-fail.txt"
     _install_heal_probe(env.a, marker, argv_log, rc=9)
@@ -816,15 +954,16 @@ def test_heal_failure_or_noise_is_silent(env, monkeypatch, capfd):
     assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)  # 仍逐字单行, 退出码不变
     assert "HEAL-" not in captured.out and "HEAL-" not in captured.err  # 双流噪声不得透出
     assert marker.read_text(encoding="utf-8") == "ran", "失败探针也必须被真正执行过"
+    assert env.g.has("rev-parse --show-toplevel")
 
 
-def test_heal_timeout_is_silent(env, monkeypatch, capfd):
+def test_heal_timeout_is_silent(tmp_path, monkeypatch, capfd):
     """r2-N1: _silent_venv_heal 的 TimeoutExpired 静默跳过分支 —— 超时绝不阻断开工。
 
     补 subprocess.run 抛超时的守阵: 该 except 被删/漏捕获会让 traceback 冒出,
     击穿「自愈绝不阻断开工」契约。结果行逐字不变、退出码 0、fd 级零噪声。
     """
-    monkeypatch.chdir(env.a)
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False)
     _install_heal_probe(env.a, env.tmp / "heal-timeout.marker", env.tmp / "heal-timeout-argv.txt")
 
     real_run = sync_mod.subprocess.run
@@ -840,6 +979,7 @@ def test_heal_timeout_is_silent(env, monkeypatch, capfd):
     captured = capfd.readouterr()
     assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)  # 结果行逐字不变
     assert "Traceback" not in captured.err and "Timeout" not in captured.err  # 异常不外泄
+    assert env.g.has("rev-parse --show-toplevel")
 
 
 # ------------------------------------------------------------------ 选择映射撞车裁决(S6/D7, 同 rebase 管线)
@@ -933,12 +1073,36 @@ def test_diverged_selection_map_conflict_merges(env, monkeypatch):
     assert tracked == [], status  # 裁决结果已入库, 工作区无残留改动
 
 
-def test_diverged_selection_map_corrupt_side_fails_closed(env, monkeypatch):
+_MAP_DEFAULT = object()
+
+
+def _map_conflict_responses(*, local=_MAP_DEFAULT, remote=_MAP_DEFAULT, extra=None) -> dict:
+    """选择映射撞车在 `_resolve_rebase` 里的脚本化命令面(裁决走真 collector); None = 缺一侧。"""
+    if local is _MAP_DEFAULT:
+        local = _map_text(["src/local.py"], "2026-02-01T00:00:00Z", "b2", "h2")
+    if remote is _MAP_DEFAULT:
+        remote = _map_text(["src/remote.py"], "2026-03-01T00:00:00Z", "b3", "h3")
+    def _show(argv):
+        side = local if argv[1].startswith(":2:") else remote
+        return side if side is not None else FakeProc("", "fatal: missing", 128)
+
+    res = {
+        "rebase": _rebase_conflict(sync_mod.SELECTION_MAP_REL),
+        "diff --name-only --diff-filter=U": _unmerged(sync_mod.SELECTION_MAP_REL),
+        "show": _show,
+        "add": FakeProc(),
+        "rebase --continue": _moves_head(H2),
+    }
+    res.update(extra or {})
+    return res
+
+
+def test_diverged_selection_map_corrupt_side_fails_closed(tmp_path, monkeypatch):
     """一侧坏 JSON → 写 schema 无效映射(消费端 fail-closed), rebase 照常完成不阻塞。"""
-    _seed_map_base(env, monkeypatch)
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses=_map_conflict_responses(remote="{not json"))
     target = env.a / sync_mod.SELECTION_MAP_REL
-    _local_map_edit(env, target)
-    _push_remote_commit(env, sync_mod.SELECTION_MAP_REL, "{not json", "corrupt map edit")
+    target.parent.mkdir(parents=True, exist_ok=True)
 
     ok, line = sync_mod.run_sync()
     assert ok and "同步成功" in line, line  # 损坏侧不阻塞 rebase
@@ -947,16 +1111,15 @@ def test_diverged_selection_map_corrupt_side_fails_closed(env, monkeypatch):
     assert warning and not data["test_files"]  # schema 无效 → 消费端拒收
     decision = sel.decide(data, str(env.a), enabled=True, map_warning=warning, changed_override=[])
     assert decision["mode"] == "full" and decision["drop_baseline_slice"] is False
-    _assert_no_rebase_left(env.a)
+    assert env.g.count("rebase --abort") == 0
 
 
-def test_diverged_selection_map_missing_stage_side_invalid(env, monkeypatch):
+def test_diverged_selection_map_missing_stage_side_invalid(tmp_path, monkeypatch):
     """映射仅一侧存在(modify/delete) → git show 缺一侧 → 写无效映射, rebase 照常完成。"""
-    _seed_map_base(env, monkeypatch)
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses=_map_conflict_responses(local=None))
     target = env.a / sync_mod.SELECTION_MAP_REL
-    _git(env.a, "rm", sync_mod.SELECTION_MAP_REL)
-    _git(env.a, "commit", "-m", "delete map")
-    _remote_map_edit(env)
+    target.parent.mkdir(parents=True, exist_ok=True)
 
     ok, line = sync_mod.run_sync()
     assert ok and "同步成功" in line, line
@@ -965,15 +1128,15 @@ def test_diverged_selection_map_missing_stage_side_invalid(env, monkeypatch):
     assert data == sync_mod.INVALID_SELECTION_MAP
     data_loaded, warning = sel.load_map(str(target))
     assert warning and not data_loaded["test_files"]
-    _assert_no_rebase_left(env.a)
+    assert env.g.count("rebase --abort") == 0
 
 
-def test_diverged_selection_map_collector_import_fails(env, monkeypatch):
+def test_diverged_selection_map_collector_import_fails(tmp_path, monkeypatch):
     """collector 不可导入 → 写无效映射(fail-closed), rebase 照常完成不阻塞。"""
-    _seed_map_base(env, monkeypatch)
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses=_map_conflict_responses())
     target = env.a / sync_mod.SELECTION_MAP_REL
-    _local_map_edit(env, target)
-    _remote_map_edit(env)
+    target.parent.mkdir(parents=True, exist_ok=True)
     monkeypatch.setitem(sys.modules, "collect_test_selection_map", None)  # import 抛 ImportError
 
     ok, line = sync_mod.run_sync()
@@ -981,16 +1144,15 @@ def test_diverged_selection_map_collector_import_fails(env, monkeypatch):
     assert "自动重跑生成物" not in line and "选择映射裁决 1 处" in line
     data = json.loads(target.read_text(encoding="utf-8"))
     assert data == sync_mod.INVALID_SELECTION_MAP
-    _assert_no_rebase_left(env.a)
+    assert env.g.count("rebase --abort") == 0
 
 
-def test_diverged_selection_map_only_ignores_generator(env, monkeypatch):
+def test_diverged_selection_map_only_ignores_generator(tmp_path, monkeypatch):
     """纯映射撞车不受生成物白名单 / 重跑 / 自证约束: 生成器全挂也照常完成。"""
-    _seed_map_base(env, monkeypatch)
-    target = env.a / sync_mod.SELECTION_MAP_REL
-    _local_map_edit(env, target)
-    _remote_map_edit(env)
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses=_map_conflict_responses())
     _install_fake_generator(env, monkeypatch, list_ok=False, regen_ok=False, check_ok=False)
+    target = env.a / sync_mod.SELECTION_MAP_REL
 
     ok, line = sync_mod.run_sync()
     assert ok and "同步成功" in line, line
@@ -998,58 +1160,63 @@ def test_diverged_selection_map_only_ignores_generator(env, monkeypatch):
     data = json.loads(target.read_text(encoding="utf-8"))
     entry = data["test_files"][MAP_TF]
     assert set(entry["platform_footprints"]["win32"]) == {"src/local.py", "src/remote.py"}
-    _assert_no_rebase_left(env.a)
+    assert not env.g.has("rebase --abort") and env.g.count("rebase --continue") == 1
 
 
-def test_diverged_selection_map_plus_generated_merges(env, monkeypatch):
+def test_diverged_selection_map_plus_generated_merges(tmp_path, monkeypatch):
     """映射 + 白名单生成物同轮冲突 → 映射裁决与生成物重跑一起落库。"""
-    _seed_map_base(env, monkeypatch)
-    _commit_file(env.a, "gen/a.md", "stale" + NL, "add gen base")
-    _git(env.a, "push", "origin", "develop")
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses=_map_conflict_responses(extra={
+                        "diff --name-only --diff-filter=U": _unmerged(sync_mod.SELECTION_MAP_REL, "gen/a.md"),
+                        "checkout --ours": FakeProc(),
+                    }))
+    _install_fake_generator(env, monkeypatch)
     target = env.a / sync_mod.SELECTION_MAP_REL
-    target.write_text(_map_text(["src/local.py"], "2026-02-01T00:00:00Z", "b2", "h2"), encoding="utf-8")
-    (env.a / "gen" / "a.md").write_text("local gen" + NL, encoding="utf-8")
-    _git(env.a, "add", "-A")
-    _git(env.a, "commit", "-m", "local map+gen edit")
-    _push_remote_files(env, {
-        sync_mod.SELECTION_MAP_REL: _map_text(["src/remote.py"], "2026-03-01T00:00:00Z", "b3", "h3"),
-        "gen/a.md": "remote gen" + NL,
-    }, "remote map+gen edit")
 
     ok, line = sync_mod.run_sync()
     assert ok and "同步成功" in line, line
     assert "自动重跑生成物 1 处" in line and "选择映射裁决 1 处" in line
-    assert _git(env.a, "rev-list", "--merges", "--count", "HEAD") == "0"
+    assert not env.g.has("merge")
     data = json.loads(target.read_text(encoding="utf-8"))
     entry = data["test_files"][MAP_TF]
     assert set(entry["platform_footprints"]["win32"]) == {"src/local.py", "src/remote.py"}
     assert (env.a / "gen" / "a.md").read_text(encoding="utf-8") == _gen_content("gen/a.md")
-    assert _git(env.a, "show", "HEAD:gen/a.md") == _gen_content("gen/a.md").strip()
-    status = _git(env.a, "status", "--porcelain", "-uall")
-    tracked = [s for s in status.splitlines() if "__pycache__" not in s]
-    assert tracked == [], status
-    _assert_no_rebase_left(env.a)
+    assert ("add", "--", "gen/a.md", sync_mod.SELECTION_MAP_REL) in env.g.calls
+    assert not env.g.has("rebase --abort")
 
 
-def test_diverged_selection_map_plus_handwritten_rolls_back(env, monkeypatch):
+def test_fake_git_default_check_fail_closed():
+    """替身默认 check 必须与生产 _pipeline.git(check=True) 同口径: 非零 rc 不得被吞。"""
+    fake = ScriptedGit(responses={"status --porcelain": FakeProc(stderr="fatal: boom", returncode=128)})
+    with pytest.raises(RuntimeError, match="status --porcelain 失败"):
+        fake.git("status", "--porcelain")
+    # 生产里显式 check=False 的调用点仍拿得到 stdout, 不受默认收紧影响
+    assert fake.git("status", "--porcelain", check=False) == ""
+
+
+def test_diverged_selection_map_plus_handwritten_rolls_back(tmp_path, monkeypatch):
     """映射 + 手写非白名单文件同轮冲突 → 整体回滚, 工作树与 HEAD 恢复原样。"""
-    _seed_map_base(env, monkeypatch)
-    target = env.a / sync_mod.SELECTION_MAP_REL
     local_map = _map_text(["src/local.py"], "2026-02-01T00:00:00Z", "b2", "h2")
+    def _abort_restore(_argv):
+        # 真 git rebase --abort 会把工作树恢复成 abort 前的本地版本
+        target.write_text(local_map, encoding="utf-8")
+        return ""
+
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses=_map_conflict_responses(extra={
+                        "diff --name-only --diff-filter=U": _unmerged(sync_mod.SELECTION_MAP_REL, "base.txt"),
+                        "rebase --abort": _abort_restore,
+                    }))
+    _install_fake_generator(env, monkeypatch)
+    target = env.a / sync_mod.SELECTION_MAP_REL
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(local_map, encoding="utf-8")
     (env.a / "base.txt").write_text("local handwritten" + NL, encoding="utf-8")
-    _git(env.a, "add", "-A")
-    _git(env.a, "commit", "-m", "local map+handwritten edit")
-    before = _git(env.a, "rev-parse", "HEAD")
-    _push_remote_files(env, {
-        sync_mod.SELECTION_MAP_REL: _map_text(["src/remote.py"], "2026-03-01T00:00:00Z", "b3", "h3"),
-        "base.txt": "remote handwritten" + NL,
-    }, "remote map+handwritten edit")
 
     ok, line = sync_mod.run_sync()
     assert not ok
     assert "冲突含非生成物" in line and "base.txt" in line, line
-    assert _git(env.a, "rev-parse", "HEAD") == before
+    assert env.g.head == H0
     assert target.read_text(encoding="utf-8") == local_map
     assert (env.a / "base.txt").read_text(encoding="utf-8") == "local handwritten" + NL
-    _assert_no_rebase_left(env.a)
+    assert env.g.count("rebase --abort") == 1 and env.g.count("rebase --continue") == 0

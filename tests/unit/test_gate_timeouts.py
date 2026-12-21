@@ -7,7 +7,7 @@ test.quick 1200; test.full 1800, 26-12-06 闸门改跑带覆盖率 full 时由 9
 「改动必过守卫」的意图(B1-b test_skill_caps_values_are_locked 先例)铺到闸门链 timeout:
 后续每次授权调整随批更新本文件期望值, 调整行为在 diff 里可见。
 
-2026-12-17 授权: ship.commit / ship.gate 1200→1800 —— test.pkg / test.pkg.scoped 闸门各自抬到 1800
+2026-12-17 授权: ship.commit / ship.gate 1200→1800 —— 包/引擎闸门当时(test.pkg / test.pkg.scoped, 26-12-22 合并为 test.commands)各自抬到 1800
 (套件 154→956 例, 空载 -n8 整跑 1072s), ship 照搬全部 auto 闸门, 必须与闸门上限同档, 否则嵌套闸门先被截。
 
 ## 测试计划

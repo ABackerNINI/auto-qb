@@ -2,7 +2,7 @@
 分级视图(tier) / 族提示(family) / add 收录引导(计划 26-12-06-2359 第 1 批)。
 
 被测对象是 commands 引擎本体(.agents/skills/commands/scripts/run.py), 测试贴着引擎放;
-test.pkg 收集面 = .commands + .agents/skills/commands, 改引擎必被收到(修复"闸门空转")。
+test.commands 收集面 = .commands + .agents/skills/commands, 改引擎必被收到(修复"闸门空转")。
 不碰真实仓库状态: cmd_run 的 _shell 全部 monkeypatch, load_tree 只读真实包配置;
 分级 / 族 / add 用例一律用**临时目录里的合成包树**(tmp_path), 不往真实 .commands/ 写一个字节。
 
@@ -46,7 +46,7 @@ test.pkg 收集面 = .commands + .agents/skills/commands, 改引擎必被收到(
 - test_list_all_expands_tier2                    --all: 二级逐条展开(含子包里的二级), 与"没人标二级"时的平铺逐字相同
 - test_list_pack_path_expands_tier2              给包路径(父包 / 子包): 该子树全展开, 子包里的二级照样逐条展开
 - test_tier2_index_wraps_by_display_width        索引行按显示宽度 110 列折行(中文双宽; 边界 110 放行 / 111 折行), id 完整不截, 续行对齐
-- test_family_hint_exact_stem_or_unique_in_pack  族提示: 三段 id 去掉末段恰是族命令才提示; 两段 id 只在所在包恰有一条族命令时提示; 混住包与 test.pkg.xyz 不给
+- test_family_hint_exact_stem_or_unique_in_pack  族提示: 三段 id 去掉末段恰是族命令才提示; 两段 id 只在所在包恰有一条族命令时提示; 混住包与 test.commands.xyz 不给
 - test_add_defaults_to_tier2                     add 默认二级: 片段恒写 tier; dry-run 不落盘, --write 落盘后可加载; 收录五问固定打印
 - test_add_rejects_tier1_when_over_limit         一级且「何时用」超过 80 字符直接拒(80 整放行; 二级不限长)
 - test_add_rejects_tier2_with_pin                二级 + --pin 直接拒; --tier 1 + --pin 放行
@@ -125,12 +125,13 @@ def test_conclusion_patterns_are_anchored():
 
 
 def test_silent_success_flag_parsed_from_config():
-    """test.full/quick/pkg 声明了 silent_success —— 引擎从真实包配置解析出该旗标; 信息类不声明。"""
+    """test.full/quick/commands 声明了 silent_success —— 引擎从真实包配置解析出该旗标; 信息类不声明。
+    test.commands 承接旧 test.pkg 的 silent_success(改名合并, 计划 26-12-22-0428 D5)。"""
     mod = engine
     tree = mod.C.load_tree()
     assert tree.tasks["test.full"].silent_success is True
     assert tree.tasks["test.quick"].silent_success is True
-    assert tree.tasks["test.pkg"].silent_success is True
+    assert tree.tasks["test.commands"].silent_success is True
     assert tree.tasks["kb.active"].silent_success is False  # 信息类: 成功全文透传, 靠声明而非引擎摘要省 token
 
 
@@ -749,7 +750,7 @@ def test_family_hint_exact_stem_or_unique_in_pack(tmp_path):
     """旧 id 找不到时的族提示要指得准, 判不准就不给:
     - 三段及以上「包.族.子命令」: 去掉末段正好是一条族命令才提示(同首段还有别的族也只提这一条);
     - 两段「包.旧任务」: 所在包里恰好一条族命令才提示, 没有或不止一条都不给;
-    - 混住包里拼错的 id(如 review.findings.count)不得被配上别的族; test.pkg.xyz 不会被提示成 test.pkg -- xyz。"""
+    - 混住包里拼错的 id(如 review.findings.count)不得被配上别的族; test.commands.xyz 不会被提示成 test.commands -- xyz。"""
     real = _task("real.seed", "family = true") + _task("real.prune", "family = true") + _task("real.up")
     review = _task("review.lane", "family = true") + _task("review.findings.counts") + _task("review.check")
     mutants = _task("mutants.step", "family = true") + _task("mutants.why")
@@ -759,7 +760,7 @@ def test_family_hint_exact_stem_or_unique_in_pack(tmp_path):
             "real/config.toml": _cfg("real", tasks=real),  # 混住包: 两条族命令 + 普通命令
             "review/config.toml": _cfg("review", tasks=review),  # 混住包: 一条族命令 + 普通命令
             "mutants/config.toml": _cfg("mutants", tasks=mutants),
-            "test/config.toml": _cfg("test", tasks=_task("test.pkg") + _task("test.one")),
+            "test/config.toml": _cfg("test", tasks=_task("test.commands") + _task("test.one")),
         },
     )
 
@@ -779,10 +780,10 @@ def test_family_hint_exact_stem_or_unique_in_pack(tmp_path):
 
     assert hints("review.findings.count") == []  # 混住包里拼错的 id: 不许配 review.lane -- count
     assert "review.lane -- count" not in _pick_stop(tree, "review.findings.count")
-    msg = _pick_stop(tree, "test.pkg.xyz")  # 反例: test 包没有族命令, 只给既有的「相近」提示
-    assert "[STOP] 没有这个 task: test.pkg.xyz" in msg
-    assert "族命令" not in msg and "test.pkg -- xyz" not in msg
-    assert "相近: test.one, test.pkg" in msg and "包/子包.<task>" in msg
+    msg = _pick_stop(tree, "test.commands.xyz")  # 反例: test 包没有族命令, 只给既有的「相近」提示
+    assert "[STOP] 没有这个 task: test.commands.xyz" in msg
+    assert "族命令" not in msg and "test.commands -- xyz" not in msg
+    assert "相近: test.commands, test.one" in msg and "包/子包.<task>" in msg
     assert hints("test.ghost") == []  # 两段: 包里没有族命令
     assert hints("nope.whatever") == []  # 包前缀对不上任何族命令
     assert hints("real") == []  # 裸包名给不出子命令, 不提示
@@ -949,7 +950,7 @@ def test_sync_task_host_flag_absent_in_real_config():
     expected_host_true = sorted((
         "dev.e2e", "dev.e2e-fast-shard", "dev.e2e-perf-serial", "env.sync",
         "ship.commit", "test.fix", "test.full", "test.linux", "test.linux-clean",
-        "test.linux-env", "test.one", "test.perf", "test.pkg", "test.pkg.scoped",
+        "test.linux-env", "test.one", "test.perf", "test.commands",
         "test.quick", "test.random-order",
     ))
     actual_host_true = sorted(tid for tid, task in tree.tasks.items() if task.host)

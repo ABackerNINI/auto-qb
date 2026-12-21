@@ -72,14 +72,6 @@ _SNAP_VARS = (
 )
 
 
-def _git(cwd: Path, *args: str) -> str:
-    proc = subprocess.run(
-        ["git", *args], cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace"
-    )
-    assert proc.returncode == 0, f"git {' '.join(args)} 失败: {proc.stderr}"
-    return proc.stdout.strip()
-
-
 def _run(args: list[str], cwd: Path, env: dict | None = None) -> subprocess.CompletedProcess:
     """跑子进程 —— 默认**抹掉**外层可能残留的快照环境变量, 免得测试间互相污染。"""
     base = {k: v for k, v in os.environ.items() if k not in _SNAP_VARS}
@@ -103,9 +95,14 @@ def _probe_text(proc: subprocess.CompletedProcess, report: Path) -> str:
 
 
 def _make_repo(root: Path) -> Path:
+    """产物面最小工作仓标记: `_snapshot._find_repo_root` 只认 `.git/HEAD`, 无需真起 git init。
+
+    快照自举的被测行为是「复制包到仓库外 + 重入 + 免疫/采纳」, 不依赖真实 git 对象库;
+    直写 `.git/HEAD` 与 `git init` 在该判据上等价, 省掉 6 次子进程 spawn。
+    """
     repo = root / "repo"
-    repo.mkdir()
-    _git(root, "init", "-b", "develop", str(repo))
+    (repo / ".git").mkdir(parents=True)
+    (repo / ".git" / "HEAD").write_text("ref: refs/heads/develop\n", encoding="utf-8")
     return repo
 
 

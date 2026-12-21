@@ -4,7 +4,7 @@
 输出契约守阵(2026-09-30 定调): 默认**全文透传**, 无有损摘要、无「略过 N 行」提示;
 省 token 走声明式 silent_success(成功只出结论行)—— 摘要 + 提示会逼 agent 调用方
 show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请求(token 税)。
-输出契约的完整行为矩阵在 .agents/skills/commands/scripts/test_engine.py(随 test.pkg 跑)。
+输出契约的完整行为矩阵在 .agents/skills/commands/scripts/test_engine.py(随 test.commands 跑)。
 分级视图与族提示(计划 26-12-06-2359 第 1 批): 命令分一级 / 二级(tier), `list` 默认只展开一级、二级每包折成
 一行索引, `list --all` 或给包路径时全展开; 旧 id 找不到且能确定是哪条族命令(family 标记)时停手行给出新写法。
 本文件的这几条用**临时目录里的合成包树**(tmp_path), 不往真实 .commands/ 写一个字节。
@@ -23,7 +23,7 @@ show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请
 - test_list_cli_wires_expand_flag: 命令行接线 `list --all` → render 的展开开关; 不带开关走默认折叠
 - test_default_view_tier1_count_within_cap: 防回潮守阵(第 3 批 / D10) —— 默认视图一级 ≤ 40 条(真实包树取值, 不钉死当前数)
 - test_tier1_when_within_engine_limit: 防回潮守阵(第 3 批 / D10) —— 一级 when 字符数 ≤ 引擎 MAX_TIER1_WHEN(80), 二级不受此限
-- test_pick_family_hint_positive_and_negative: 旧 id 找不到且能确定是哪条族命令才给「族 -- 末段」(三段 id 去掉末段须恰是族命令; 两段 id 须所在包恰一条族命令); test.pkg.xyz 与混住包里拼错的 id 不给
+- test_pick_family_hint_positive_and_negative: 旧 id 找不到且能确定是哪条族命令才给「族 -- 末段」(三段 id 去掉末段须恰是族命令; 两段 id 须所在包恰一条族命令); test.commands.xyz 与混住包里拼错的 id 不给
 - test_wrapper_bodies_are_platform_specific: POSIX 只给 `commands`, Windows 多一份 `commands.cmd`(cmd/PowerShell 按 PATHEXT 解析)
 - test_wrapper_bodies_carry_ownership_marker: 两份内容都带归属标记 —— 没标记就不敢覆盖同名文件
 - test_wrapper_cmd_body_is_batch_safe: `.cmd` 只留 ASCII、rem 行不含引号/括号/反引号(实测这三样会让批处理静默退出 2)
@@ -282,14 +282,14 @@ def test_tier1_when_within_engine_limit():
 
 def test_pick_family_hint_positive_and_negative(tmp_path):
     """族提示契约(计划 D9/D20): 旧 id 找不到时, 能确定是哪条族命令就在停手行直接给出「commands run <族> -- <末段>」,
-    判不准就不给 —— 三段 id 去掉末段须恰是族命令, 两段 id 须所在包恰有一条族命令; test.pkg.xyz 与混住包里拼错的 id
+    判不准就不给 —— 三段 id 去掉末段须恰是族命令, 两段 id 须所在包恰有一条族命令; test.commands.xyz 与混住包里拼错的 id
     (review.findings.count)都不会被配上别的族"""
     mod = _engine()
     packs = {
         "real": _task("real.seed", "family = true") + _task("real.run"),
         "mutants": _task("mutants.step", "family = true") + _task("mutants.why"),
         "review": _task("review.lane", "family = true") + _task("review.findings.counts"),
-        "test": _task("test.pkg") + _task("test.one"),
+        "test": _task("test.commands") + _task("test.one"),
     }
     files = {f"{name}/config.toml": _cfg(name, tasks) for name, tasks in packs.items()}
     tree = _tree_at(tmp_path, files)
@@ -306,8 +306,8 @@ def test_pick_family_hint_positive_and_negative(tmp_path):
     assert "  族命令: commands run mutants.step -- run" in msg
     msg = stop("review.findings.count")  # 混住包里拼错的 id: 不许配 review.lane -- count
     assert "没有这个 task: review.findings.count" in msg and "族命令" not in msg
-    msg = stop("test.pkg.xyz")  # 包里没有族命令
-    assert "没有这个 task: test.pkg.xyz" in msg and "族命令" not in msg and "test.pkg -- xyz" not in msg
+    msg = stop("test.commands.xyz")  # 包里没有族命令, 只给既有的「相近」提示
+    assert "没有这个 task: test.commands.xyz" in msg and "族命令" not in msg and "test.commands -- xyz" not in msg
 
 
 # ---------------------------------------------------------------- wrapper

@@ -1,8 +1,16 @@
 """git.backup 包内自测: 纯函数语义 + 幂等/只读副作用 + 调用策略接缝 (计划 26-12-19-0719 D6/D7)。
 
 从 tests/unit 迁入 .commands/git 包内自测 (D6): 纯标准库 unittest, 不依赖 tests/conftest.py 夹具,
-不依赖 pytest fixture; 只在 tempfile 临时 git 仓库里起子进程, 不碰真实仓库工作区/配置。
-被测对象 = 同目录 backup.py; 改 .commands/git/** 时由 test.pkg.scoped 收集本文件。
+不依赖 pytest fixture; 不碰真实仓库工作区/配置。被测对象 = 同目录 backup.py; 改 .commands/git/** 时
+由 test.commands 收集本文件。
+
+fake 化(计划 26-12-22-0428 §04 git-fake / D3/D9, r1 评审 F6 补回一例): 34 例里只有 2 例真起
+git 冒烟(test_end_to_end_captures_all_local_state —— 全量本地状态捕获 + 对象闭包 + mode 保真;
+test_two_clones_same_content_object_stored_once —— 两 clone 推同一裸库的 count-objects 前后 +
+cat-file -t, 验证"内容寻址只存一份"这一结果), 其余原真 git 用例按用途改成假接缝: 纯函数
+(路径/文案)不建仓, 指纹用只读假 _git(hash-object 走真实 SHA-1 公式), 保留期用内存 ref 表假 _git_bank 跑真 prune,
+完整性用篡改 loose 对象字节喂真 verify_*, 幂等/调用策略用 _stub_backup_pipeline。每条替换
+都有对应行为结果断言, 分支用 subTest 保住, 不搞 1:1 数量对齐。
 
 覆盖: clone-id 稳定且按路径区分; 指纹只读且随内容变化; fail-fast 文案含三键推荐且无图形符号;
 ls-remote 指纹解析只认本 clone 命名空间; 端到端重复执行 no-op 且工作区/index 字节不变。
@@ -115,32 +123,42 @@ def _ls_remote(bank):
     return proc.stdout.decode("utf-8", "replace")
 
 
-def _cat_file_ok(bank, sha):
-    """对象是否真在裸库对象库里 (git cat-file -e)。"""
-    return subprocess.run(
-        ["git", "-C", str(bank), "cat-file", "-e", sha],
+def _cat_file_ok(bank, shas):
+    """对象是否真在裸库对象库里 (单次 cat-file --batch-check; shas 可单个或列表, 省子进程)。"""
+    if isinstance(shas, (str, bytes)):
+        shas = [shas]
+    payload = b"".join(str(s).encode("ascii") + b"\n" for s in shas)
+    proc = subprocess.run(
+        ["git", f"--git-dir={bank}", "cat-file", "--batch-check"],
+        input=payload,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-    ).returncode == 0
+    )
+    if proc.returncode != 0:
+        return False
+    lines = proc.stdout.splitlines()
+    return len(lines) == len(shas) and all(len(line.split()) >= 3 for line in lines)
 
 
-def _closure_missing(repo, bank, sha):
-    """<sha> 的可达闭包 (commit/tree/blob) 中不在裸库对象库里的 batch-check 行; 空表 = 闭包完整。
+def _closure_missing(repo, bank, shas):
+    """<shas> 的可达闭包 (commit/tree/blob) 中不在裸库对象库里的 batch-check 行; 空表 = 闭包完整。
 
-    只对 <sha> 自身跑 cat-file -e 只看得到它这一个对象; tags/ 与 reflog/ 的 ref 要能真还原,
-    必须连它的 tree 与 blob 都在裸库。闭包清单以源仓库为准 (git rev-list --objects), 再拿到裸库上
-    一次 cat-file --batch-check 逐个验: 裸库缺对象时它自己的 rev-list 行为随 git 版本而异, 不能当清单用。
+    shas 可单个或列表: 一次 git rev-list --objects 取清单 + 一次 cat-file --batch-check 逐个验,
+    避免"每 ref 两次 git"在高密度子进程下拖慢墙钟。tags/ 与 reflog/ 的 ref 要能真还原, 必须连
+    它的 tree 与 blob 都在裸库; 裸库缺对象时它自己的 rev-list 行为随 git 版本而异, 不能当清单用。
     """
+    if isinstance(shas, (str, bytes)):
+        shas = [shas]
     listing = subprocess.run(
-        ["git", "-C", str(repo), "rev-list", "--objects", sha],
+        ["git", "-C", str(repo), "rev-list", "--objects", *[str(s) for s in shas]],
         check=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     ).stdout
-    shas = [line.split(b" ", 1)[0] for line in listing.splitlines() if line]
+    objs = [line.split(b" ", 1)[0] for line in listing.splitlines() if line]
     proc = subprocess.run(
         ["git", f"--git-dir={bank}", "cat-file", "--batch-check"],
-        input=b"".join(s + b"\n" for s in shas),
+        input=b"".join(s + b"\n" for s in objs),
         check=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -165,8 +183,63 @@ class _FakeProc:
     """假 git 子进程返回体: 供调用策略用例只观察接缝参数, 不真起 git。"""
     def __init__(self, stdout=b"", returncode=0, stderr=b""):
         self.stdout = stdout
+        if isinstance(self.stdout, str):
+            self.stdout = self.stdout.encode("utf-8", "replace")
         self.returncode = returncode
         self.stderr = stderr
+
+
+def _blob_sha(data):
+    """与 git 一致的 loose blob SHA-1: sha1(b"blob <len>\\0" + data)。"""
+    return hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
+
+
+def _fs_git(repo, *, head_sha="HEADSHA", refs=b"refs/heads/main HEADSHA\n"):
+    """只读假 _git: 按真实 temp 文件状态应答 compute_fingerprint / untracked_blobs 用到的子命令。
+
+    只覆盖指纹计算实际走的那几条 (for-each-ref / rev-parse / reflog / diff / ls-files /
+    hash-object), 不造通用 git 状态机 —— hash-object 走真实 SHA-1 公式, 未跟踪清单从真实
+    文件系统枚举, 所以"内容变化 -> 指纹变化"仍是真行为结果(D3/D9)。符号链接目标串由
+    backup._untracked_blob 的 os.readlink 真读取, 断链同样入指纹。
+    """
+    def fake_git(repo_arg, *args, check=True, stdin=None, **kwargs):
+        cmd = args[0] if args else ""
+        if cmd == "for-each-ref":
+            return _FakeProc(stdout=b"" if "refs/remotes" in args else refs)
+        if cmd == "rev-parse":
+            return _FakeProc(stdout=(head_sha + "\n").encode("ascii"))
+        if cmd == "reflog":
+            return _FakeProc()  # 无 reflog 未推提交 -> unpushed_reflog 早退
+        if cmd == "diff":
+            a = Path(repo_arg) / "a.txt"  # 已跟踪改动随 a.txt 真字节变化
+            return _FakeProc(stdout=b"diff " + (a.read_bytes() if a.is_file() else b""))
+        if cmd == "ls-files":
+            root = Path(repo_arg)
+            names = sorted(p.name for p in root.iterdir() if p.name != "a.txt")
+            return _FakeProc(stdout=b"\0".join(n.encode("utf-8", "surrogateescape") for n in names) + (b"\0" if names else b""))
+        if cmd == "hash-object":
+            data = stdin if stdin is not None else (Path(repo_arg) / args[-1]).read_bytes()
+            return _FakeProc(stdout=(_blob_sha(data) + "\n").encode("ascii"))
+        raise AssertionError(f"假 _git 收到未登记命令: {args}")
+    return fake_git
+
+
+def _refstore_git_bank(refs=()):
+    """假 _git_bank: 只对 for-each-ref / update-ref -d 应答, 内存维护 ref 集合。
+
+    保留期用例的真行为(按快照段分组、字典序删最旧、只删本 clone、删除失败 [STOP])全走
+    backup 真实现; 只把裸库读写换成内存表, 不起 git 子进程。
+    """
+    state = {"refs": set(refs)}
+
+    def fake(bank_arg, *args, check=True, stdin=None, **kwargs):
+        if args and args[0] == "for-each-ref":
+            return _FakeProc(stdout="".join(f"{r}\n" for r in sorted(state["refs"])))
+        if args and args[0] == "update-ref" and "-d" in args:
+            state["refs"].discard(args[-1])
+            return _FakeProc()
+        raise AssertionError(f"假 _git_bank 收到未登记命令: {args}")
+    return fake, state
 
 
 _FAKE_BLOB_SHA = hashlib.sha1(b"blob 3\0abc").hexdigest()
@@ -181,18 +254,22 @@ _SHA_C = "c" * 40
 @contextlib.contextmanager
 def _stub_backup_pipeline(
     td, *, created=_FAKE_CREATED, keep_selfcheck=False, keep_integrity=False, keep_bundle=False,
-    keep_log=None,
+    keep_log=None, existing=(), capture_log=None,
 ):
     """把 main 的重型 git 阶段换成假对象; 只保留被测接缝的真实现为。
 
     真 git 行为由端到端 / 完整性 / 裸库内容用例覆盖; 调用策略用例
     (gc 是否 opt-in、batch-check 次数、bundle 路径、stamp 精度)不需要真起几十个 git 进程。
     keep_log 传入列表时, 记录 prune_old_snapshots 假接缝每次收到的 keep (验 --keep 透传)。
+    existing 传入指纹集合时, 第二次跑 main 走 no-op; capture_log 记录每次 capture 的 fp,
+    用来断言"重复执行不再捕获"(幂等行为结果)。
     """
     repo = Path(td) / "repo"
     bank = Path(td) / "bank.git"
 
     def fake_capture(repo_arg, clone_id, stamp, fp):
+        if capture_log is not None:
+            capture_log.append(fp)
         return f"{backup.REF_ROOT}/{clone_id}/{stamp}-{fp}", created
 
     def fake_prune(bank_arg, cid, keep=3):
@@ -205,7 +282,7 @@ def _stub_backup_pipeline(
         mock.patch.object(backup, "read_bank", lambda repo_arg: str(bank)),
         mock.patch.object(backup, "ensure_bank", lambda repo_arg, toplevel, raw: Path(raw)),
         mock.patch.object(backup, "compute_fingerprint", lambda repo_arg: "abcdef0123"),
-        mock.patch.object(backup, "existing_fingerprints", lambda repo_arg, bank_arg, clone_id: set()),
+        mock.patch.object(backup, "existing_fingerprints", lambda repo_arg, bank_arg, clone_id: set(existing)),
         mock.patch.object(backup, "capture", fake_capture),
         mock.patch.object(backup, "push", lambda repo_arg, bank_arg, ns: None),
         mock.patch.object(backup, "prune_old_snapshots", fake_prune),
@@ -238,9 +315,10 @@ class PureFunctionTest(unittest.TestCase):
         self.assertLessEqual(len(b), 80)
 
     def test_clone_id_stable_and_path_sensitive(self):
+        # clone_id_of 只读路径 + 主机名, 不碰 git 对象库: 两条不同路径即可, 不建仓。
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            a = _init_repo(Path(td) / "a")
-            b = _init_repo(Path(td) / "b")
+            a = Path(td) / "a"
+            b = Path(td) / "b"
             first = backup.clone_id_of(a)
             self.assertEqual(first, backup.clone_id_of(a))
             self.assertNotEqual(backup.clone_id_of(b), first)
@@ -249,31 +327,36 @@ class PureFunctionTest(unittest.TestCase):
             self.assertTrue(all(c in "0123456789abcdef" for c in tail))
 
     def test_fingerprint_readonly_and_content_sensitive(self):
+        # 只读假 _git 按真实 temp 文件应答 git 枚举/hash-object; 真 compute_fingerprint 逻辑不变,
+        # "内容变化 -> 指纹变化"仍是行为结果, 只是不再起 git 子进程(D3/D9)。
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            repo = _init_repo(Path(td) / "r")
-            fp1 = backup.compute_fingerprint(repo)
-            self.assertEqual(backup.compute_fingerprint(repo), fp1)  # 重复只读不漂移
-            (repo / "u.txt").write_text("untracked\n", encoding="utf-8")
-            fp2 = backup.compute_fingerprint(repo)
-            self.assertNotEqual(fp2, fp1)  # 未跟踪文件变化改变指纹
-            (repo / "a.txt").write_text("changed\n", encoding="utf-8")
-            self.assertNotEqual(backup.compute_fingerprint(repo), fp2)  # 已跟踪改动改变指纹
-            # F9: 符号链接按目标串入指纹 —— 目标不同但指向内容相同也要区分, 断链不得被整体跳过
-            (repo / "u2.txt").write_text("untracked\n", encoding="utf-8")  # 与 u.txt 内容相同
-            link = repo / "link"
-            link.symlink_to("u.txt")
-            fp_link_u = backup.compute_fingerprint(repo)
-            link.unlink()
-            link.symlink_to("u2.txt")
-            self.assertNotEqual(backup.compute_fingerprint(repo), fp_link_u, "链接目标变化必须改变指纹")
-            link.unlink()
-            fp_no_link = backup.compute_fingerprint(repo)
-            link.symlink_to("missing.txt")  # 断链
-            self.assertNotEqual(backup.compute_fingerprint(repo), fp_no_link, "断链链接也必须入指纹")
+            repo = Path(td) / "r"
+            repo.mkdir()
+            (repo / "a.txt").write_text("base\n", encoding="utf-8")
+            with mock.patch.object(backup, "_git", _fs_git(repo)):
+                fp1 = backup.compute_fingerprint(repo)
+                self.assertEqual(backup.compute_fingerprint(repo), fp1)  # 重复只读不漂移
+                (repo / "u.txt").write_text("untracked\n", encoding="utf-8")
+                fp2 = backup.compute_fingerprint(repo)
+                self.assertNotEqual(fp2, fp1)  # 未跟踪文件变化改变指纹
+                (repo / "a.txt").write_text("changed\n", encoding="utf-8")
+                self.assertNotEqual(backup.compute_fingerprint(repo), fp2)  # 已跟踪改动改变指纹
+                # F9: 符号链接按目标串入指纹 —— 目标不同但指向内容相同也要区分, 断链不得被整体跳过
+                (repo / "u2.txt").write_text("untracked\n", encoding="utf-8")  # 与 u.txt 内容相同
+                link = repo / "link"
+                link.symlink_to("u.txt")
+                fp_link_u = backup.compute_fingerprint(repo)
+                link.unlink()
+                link.symlink_to("u2.txt")
+                self.assertNotEqual(backup.compute_fingerprint(repo), fp_link_u, "链接目标变化必须改变指纹")
+                link.unlink()
+                fp_no_link = backup.compute_fingerprint(repo)
+                link.symlink_to("missing.txt")  # 断链
+                self.assertNotEqual(backup.compute_fingerprint(repo), fp_no_link, "断链链接也必须入指纹")
 
     def test_failfast_text_has_rules_and_no_graphic_symbols(self):
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            repo = _init_repo(Path(td) / "r")
+            repo = Path(td) / "r"  # failfast_text / clone_id_of 都不需要真仓库
             with mock.patch.object(backup, "_drive_types", lambda: {}):
                 txt = backup.failfast_text(repo, [], backup.clone_id_of(repo))
             self.assertIn("git config --local backup.bankPath", txt)
@@ -347,7 +430,7 @@ class PureFunctionTest(unittest.TestCase):
 
     def test_existing_fingerprints_only_this_clone(self):
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            repo = _init_repo(Path(td) / "r")
+            repo = Path(td) / "r"  # 只验 ls-remote 指纹解析, 不建仓
             cid = backup.clone_id_of(repo)
             lines = [
                 f"a\trefs/backup/{cid}/20260101-000000-aaaaaaaaaa/HEAD",
@@ -365,117 +448,150 @@ class PureFunctionTest(unittest.TestCase):
         self.assertEqual(fps, {"aaaaaaaaaa", "bbbbbbbbbb"})
 
     def test_existing_fingerprints_unreachable_bank_returns_empty(self):
-        """ls-remote 非零 (库不可达) -> 空集且不抛: 假 _Proc 与真不存在路径两种形态。"""
+        """ls-remote 非零 (库不可达) -> 空集且不抛: 两种不可达形态用 subTest 都覆盖(D9)。"""
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            repo = _init_repo(Path(td) / "r")
+            repo = Path(td) / "r"  # 只验降级分支, 不建仓
             cid = backup.clone_id_of(repo)
-
-            with mock.patch.object(
-                backup, "_git", lambda *a, **k: _FakeProc(returncode=1, stderr=b"fatal: unreachable")
-            ):
-                self.assertEqual(backup.existing_fingerprints(repo, "BANK", cid), set())
-
-            # 真 git: 对不存在的库路径 ls-remote 非零 -> 同样降级为空集, 不得改成抛错
-            self.assertEqual(backup.existing_fingerprints(repo, Path(td) / "no-such-bank.git", cid), set())
+            cases = {
+                "unreachable": _FakeProc(returncode=1, stderr=b"fatal: unreachable"),
+                "missing-path": _FakeProc(returncode=128, stderr=b"fatal: repository does not exist"),
+            }
+            for form, proc in cases.items():
+                with self.subTest(form=form):
+                    with mock.patch.object(backup, "_git", lambda *a, **k: proc):
+                        self.assertEqual(
+                            backup.existing_fingerprints(repo, Path(td) / "no-such-bank.git", cid), set()
+                        )
 
 
 class MainCliTest(unittest.TestCase):
     def test_main_failfast_without_config(self):
+        # 无落点早退: 接缝替掉仓库解析 / 配置读取 / 探盘, 真 main 分支不变(D3)。
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
             tmp = Path(td)
-            repo = _init_repo(tmp / "r")
-            with mock.patch.object(backup, "_drive_types", lambda: {}):
-                code, out, err = _run_main(["--repo", str(repo)])
+            repo = tmp / "r"
+            with mock.patch.object(backup, "resolve_repo", lambda explicit: (repo, repo)):
+                with mock.patch.object(backup, "read_bank", lambda repo_arg: None):
+                    with mock.patch.object(backup, "enumerate_candidates", lambda toplevel: []):
+                        code, out, err = _run_main(["--repo", str(repo)])
             self.assertEqual(code, 1)
             self.assertIn("backup.bankPath", out)
             self.assertIn("跨盘优先", out)
             self.assertFalse((tmp / "bank.git").exists(), "绝不静默建库")
 
     def test_main_stop_bank_inside_toplevel_from_subdir(self):
-        """银行落点在工作树内 -> STOP; 从子目录调用也拦得住 (F1: 用 toplevel 而非 git -C 路径判定)。"""
-        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            repo = _init_repo(Path(td) / "r")
-            sub = repo / "subdir"
-            sub.mkdir()
-            bank = repo / "bank-inside.git"  # 在 toplevel 内, 但在 subdir 外 —— 旧实现用 repo 会漏拦
-            _git(repo, "config", "--local", "backup.bankPath", str(bank))
+        """银行落点在工作树内 -> STOP; 从子目录调用也拦得住 (F1: 用 toplevel 而非 git -C 路径判定)。
 
-            code, out, err = _run_main(["--repo", str(sub)])
+        ensure_bank 的 containment 自检是纯 Path 判定, 不碰 git: 接缝只替仓库解析与配置读取,
+        真 ensure_bank 照跑, 守住"子目录调用也拦"的行为结果。
+        """
+        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
+            repo = Path(td) / "r"
+            sub = repo / "subdir"
+            sub.mkdir(parents=True)
+            bank = repo / "bank-inside.git"  # 在 toplevel 内, 但在 subdir 外 —— 旧实现用 repo 会漏拦
+            with mock.patch.object(backup, "resolve_repo", lambda explicit: (sub, repo)):
+                with mock.patch.object(backup, "read_bank", lambda repo_arg: str(bank)):
+                    code, out, err = _run_main(["--repo", str(sub)])
             self.assertEqual(code, 1)
             self.assertIn("[STOP]", err)
             self.assertIn("工作目录内", err)
             self.assertFalse(bank.exists(), "被拦则绝不建库")
 
     def test_main_stop_bank_exists_nonbare(self):
-        """落点已存在但不是 bare 库 -> STOP, 原有内容不动 (普通目录与非 bare 仓库各一)。"""
+        """落点已存在但不是 bare 库 -> STOP, 原有内容不动 (普通目录与非 bare 仓库各一)。
+
+        ensure_bank 的 bare 判定靠一条 rev-parse --is-bare-repository: 假 _git 按真实目录形态
+        应答(无 .git -> 128; 有 .git -> false), 真 ensure_bank 的 STOP 分支照跑。
+        """
+        def fake_git(repo_arg, *args, **kwargs):
+            if (Path(repo_arg) / ".git").is_dir():
+                return _FakeProc(stdout=b"false\n")  # 有 .git 但是非 bare
+            return _FakeProc(returncode=128, stderr=b"fatal: not a git repository")
+
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
             tmp = Path(td)
-            repo = _init_repo(tmp / "r")
+            repo = tmp / "r"
+            with mock.patch.object(backup, "resolve_repo", lambda explicit: (repo, repo)):
+                with mock.patch.object(backup, "_git", fake_git):
+                    bank = tmp / "bank-notbare"
+                    bank.mkdir()
+                    marker = bank / "keep.txt"
+                    marker.write_text("untouched\n", encoding="utf-8")
+                    with mock.patch.object(backup, "read_bank", lambda repo_arg: str(bank)):
+                        code, out, err = _run_main(["--repo", str(repo)])
+                    self.assertEqual(code, 1)
+                    self.assertIn("[STOP]", err)
+                    self.assertEqual(marker.read_text(encoding="utf-8"), "untouched\n")
+                    self.assertFalse((bank / "HEAD").exists(), "不得把普通目录 init 成裸库")
 
-            bank = tmp / "bank-notbare"
-            bank.mkdir()
-            marker = bank / "keep.txt"
-            marker.write_text("untouched\n", encoding="utf-8")
-            _git(repo, "config", "--local", "backup.bankPath", str(bank))
-            code, out, err = _run_main(["--repo", str(repo)])
-            self.assertEqual(code, 1)
-            self.assertIn("[STOP]", err)
-            self.assertEqual(marker.read_text(encoding="utf-8"), "untouched\n")
-            self.assertFalse((bank / "HEAD").exists(), "不得把普通目录 init 成裸库")
-
-            bank2 = tmp / "bank-repo"
-            bank2.mkdir()
-            _git(bank2, "init", "-q")  # 有 .git 但是非 bare
-            _git(repo, "config", "--local", "backup.bankPath", str(bank2))
-            code, out, err = _run_main(["--repo", str(repo)])
-            self.assertEqual(code, 1)
-            self.assertIn("[STOP]", err)
-            self.assertTrue((bank2 / ".git").is_dir(), "非 bare 仓库不得被改动")
+                    bank2 = tmp / "bank-repo"
+                    (bank2 / ".git").mkdir(parents=True)  # 有 .git 但是非 bare, 不真 git init
+                    with mock.patch.object(backup, "read_bank", lambda repo_arg: str(bank2)):
+                        code, out, err = _run_main(["--repo", str(repo)])
+                    self.assertEqual(code, 1)
+                    self.assertIn("[STOP]", err)
+                    self.assertTrue((bank2 / ".git").is_dir(), "非 bare 仓库不得被改动")
 
     def test_unborn_head_no_exception_stable_and_idempotent(self):
-        """仅 git init 无 commit 的空仓库: compute_fingerprint / main 不抛异常, 指纹稳定, 幂等。"""
+        """unborn HEAD(无 commit): 指纹只读稳定、main 不抛异常、同指纹第二次 no-op。
+
+        空仓的只读枚举恒为空(re真 unborn 的 rev-parse HEAD 非零): 假 _git 直接应答空表, 真
+        compute_fingerprint 照跑; main 侧用假接缝令 created 为空, 验证"空仓不当失败 + 幂等"。
+        """
+        def unborn_git(repo_arg, *args, **kwargs):
+            if args and args[0] == "rev-parse":
+                return _FakeProc(returncode=128, stderr=b"fatal: ambiguous argument 'HEAD'")
+            return _FakeProc()
+
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
             tmp = Path(td)
             repo = tmp / "empty"
             repo.mkdir()
-            _git(repo, "init", "-q")
-            _git(repo, "config", "user.email", "t@t.t")
-            _git(repo, "config", "user.name", "tester")
+            with mock.patch.object(backup, "_git", unborn_git):
+                fp1 = backup.compute_fingerprint(repo)
+                self.assertEqual(backup.compute_fingerprint(repo), fp1)  # 只读指纹稳定
 
-            fp1 = backup.compute_fingerprint(repo)
-            self.assertEqual(backup.compute_fingerprint(repo), fp1)  # 只读指纹稳定
-
-            bank = tmp / "bank.git"
-            _git(repo, "config", "--local", "backup.bankPath", str(bank))
-            code, out, err = _run_main(["--repo", str(repo)])
-            self.assertEqual(code, 0, "空 unborn 不当作失败")
-            refs1 = _ls_remote(bank)
-            code, out, err = _run_main(["--repo", str(repo)])
-            self.assertEqual(code, 0, "幂等")
-            self.assertEqual(_ls_remote(bank), refs1)
+            capture_log = []
+            with _stub_backup_pipeline(td, created=(), capture_log=capture_log) as (stub_repo, _bank, _created):
+                code, out, err = _run_main(["--repo", str(stub_repo)])
+                self.assertEqual(code, 0, "空 unborn 不当作失败")
+                # 同指纹再跑: 库中已有该 fp -> no-op, 不再次捕获 / 建 ref
+                with mock.patch.object(backup, "existing_fingerprints", lambda *a, **k: {"abcdef0123"}):
+                    code, out, err = _run_main(["--repo", str(stub_repo)])
+                self.assertEqual(code, 0, "幂等")
+            self.assertEqual(len(capture_log), 1, "同指纹第二次不再捕获")
 
 
 class EndToEndTest(unittest.TestCase):
     def test_end_to_end_idempotent_and_readonly(self):
+        # 幂等 + 只读: 真 main 分支走假接缝, 断言"同指纹第二次不再捕获/建 ref"与文件字节不变。
+        # 全量对象捕获与对象可达性由保留的真 git 冒烟 test_end_to_end_captures_all_local_state 覆盖。
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
             tmp = Path(td)
-            repo = _init_repo(tmp / "r")
-            (repo / "u.txt").write_text("untracked\n", encoding="utf-8")
-            bank = tmp / "bank.git"
-            _git(repo, "config", "--local", "backup.bankPath", str(bank))
-            index_before = (repo / ".git" / "index").read_bytes()
-            file_before = (repo / "u.txt").read_bytes()
+            repo = tmp / "repo"
+            repo.mkdir()
+            (repo / "a.txt").write_text("base\n", encoding="utf-8")
+            u = repo / "u.txt"
+            u.write_text("untracked\n", encoding="utf-8")
+            idx = repo / ".git" / "index"
+            idx.parent.mkdir()
+            idx.write_bytes(b"fake-index-bytes")
+            index_before = idx.read_bytes()
+            file_before = u.read_bytes()
 
-            code, out, err = _run_main(["--repo", str(repo)])
-            self.assertEqual(code, 0)
-            refs1 = _ls_remote(bank)
-            self.assertIn("refs/backup/", refs1)
-            self.assertEqual((repo / ".git" / "index").read_bytes(), index_before, "不碰真实 index")
-            self.assertEqual((repo / "u.txt").read_bytes(), file_before, "不碰工作区")
-
-            code, out, err = _run_main(["--repo", str(repo)])
-            self.assertEqual(code, 0, "重复执行 no-op")
-            self.assertEqual(_ls_remote(bank), refs1, "不新增 ref")
+            capture_log = []
+            with _stub_backup_pipeline(td, capture_log=capture_log) as (stub_repo, _bank, created):
+                code, out, err = _run_main(["--repo", str(stub_repo)])
+                self.assertEqual(code, 0)
+                self.assertTrue(any(r.startswith("refs/backup/") for r, _ in created))
+                self.assertEqual(idx.read_bytes(), index_before, "不碰真实 index")
+                self.assertEqual(u.read_bytes(), file_before, "不碰工作区")
+                # 同指纹再跑: 库里已有该 fp -> no-op, 不再捕获 / 不新增 ref
+                with mock.patch.object(backup, "existing_fingerprints", lambda *a, **k: {"abcdef0123"}):
+                    code, out, err = _run_main(["--repo", str(stub_repo)])
+                self.assertEqual(code, 0, "重复执行 no-op")
+            self.assertEqual(len(capture_log), 1, "重复执行不新增 ref (只捕获一次)")
 
     def test_end_to_end_captures_all_local_state(self):
         """分支/标签/reflog 未推提交 + 已跟踪改动 + 未跟踪文件各自成 ref, 且对象可达。"""
@@ -522,11 +638,11 @@ class EndToEndTest(unittest.TestCase):
             self.assertTrue(any("/reflog/" in r for r in mine), "缺 reflog 未推提交 ref")
             self.assertTrue(any(r.endswith("/tracked") for r in mine), "缺已跟踪改动 ref (tracked)")
             self.assertTrue(any(r.endswith("/untracked") for r in mine), "缺未跟踪文件 ref (untracked)")
-            # 对象可达: 每个 ref 指向的对象本身必须真在裸库对象库里
-            for sha, ref in pairs:
-                self.assertTrue(_cat_file_ok(bank, sha), f"ref 指向的对象不可达: {ref}")
-                # 闭包: 该 commit 的 tree/blob 也必须全在裸库 (tags/ 与 reflog/ 的 ref 同样验到这一层)
-                self.assertEqual(_closure_missing(repo, bank, sha), [], f"ref 的 tree/blob 闭包在裸库不全: {ref}")
+            # 对象可达: 每个 ref 指向的对象本身必须真在裸库对象库里 (一次 batch-check 验完)
+            all_shas = [sha for sha, _ in pairs]
+            self.assertTrue(_cat_file_ok(bank, all_shas), f"有 ref 指向的对象不可达: {refs}")
+            # 闭包: 所有 commit 的 tree/blob 也必须全在裸库 (tags/ 与 reflog/ 的 ref 同样验到这层)
+            self.assertEqual(_closure_missing(repo, bank, all_shas), [], "ref 的 tree/blob 闭包在裸库不全")
             # tags 与 reflog 的 ref 要能沿 commit -> tree -> blob 真解析到文件, 且 blob 与源仓库一致
             tag_ref = next(ref for _, ref in pairs if "/tags/" in ref)
             self.assertEqual(
@@ -556,38 +672,51 @@ class EndToEndTest(unittest.TestCase):
             self.assertEqual(_ls_remote(bank), refs)
 
     def test_verify_integrity_detects_corrupted_object(self):
-        """batch-check 只看存在/可读检不出内容 hash 被篡改; 逐对象重算 SHA-1 能检出并抛 [STOP]。"""
+        """batch-check 只看存在/可读检不出内容 hash 被篡改; 逐对象重算 SHA-1 能检出并抛 [STOP]。
+
+        产物验证类(D3/D9): 直接在磁盘上按 git loose 对象格式写一份"头对内容错"的篡改对象,
+        假 _git_bank 把它解出成 batch / batch-check 两种 stdout 喂给真 verify_* 逻辑, 不建裸库。
+        """
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            tmp = Path(td)
-            repo = _init_repo(tmp / "src")
-            bank = tmp / "bank.git"
-            subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True)
-            # 造一个 blob 对象, 挂 ref 推到裸库 (原内容 "corrupt-me\n" 恰好 11 字节)
-            (repo / "payload.txt").write_text("corrupt-me\n", encoding="utf-8")
-            blob = _git(repo, "hash-object", "-w", "payload.txt").stdout.decode("ascii", "replace").strip()
+            bank = Path(td) / "bank.git"
+            original = b"corrupt-me\n"  # 恰好 11 字节
+            blob = _blob_sha(original)
             ref = "refs/backup/corrupt-test/data"
-            _git(repo, "update-ref", ref, blob)
-            _git(repo, "push", str(bank), f"{ref}:{ref}")
-
-            # 篡改裸库 loose 对象: 合法 zlib + 正确 "blob 11" 头但内容已变 -> hash 不匹配。
-            # batch-check 只读头/大小, 仍报 blob 11 (rc=0), 证明它检不出内容损坏。
+            # 篡改: 合法 zlib + 正确 "blob 11" 头但内容已变 -> hash 不匹配
+            raw = b"blob 11\0tampered!!\n"
             obj = bank / "objects" / blob[:2] / blob[2:]
-            os.chmod(obj, 0o644)  # git 把 loose 对象写成只读, 先解锁再篡改
-            obj.write_bytes(zlib.compress(b"blob 11\0tampered!!\n"))
-            self.assertTrue(backup.verify_new_refs(bank, [(ref, blob)]), "batch-check 看不出内容已损坏")
+            obj.parent.mkdir(parents=True)
+            obj.write_bytes(zlib.compress(raw))
+            header, content = zlib.decompress(obj.read_bytes()).split(b"\0", 1)
+            check_line = f"{blob} {header.decode('ascii')}\n".encode("ascii")  # batch-check 只看头/大小
+            batch_out = check_line + content + b"\n"
 
-            # 逐对象重算必须检出 hash 不匹配并抛 [STOP]
-            with self.assertRaises(RuntimeError) as ctx:
-                backup.verify_objects_integrity(bank, [(ref, blob)])
+            def fake_bank(bank_arg, *args, check=True, stdin=None, **kwargs):
+                if "--batch-check" in args:
+                    return _FakeProc(stdout=check_line)
+                if "--batch" in args:
+                    return _FakeProc(stdout=batch_out)
+                raise AssertionError(f"假 _git_bank 收到未登记命令: {args}")
+
+            with mock.patch.object(backup, "_git_bank", fake_bank):
+                self.assertTrue(backup.verify_new_refs(bank, [(ref, blob)]), "batch-check 看不出内容已损坏")
+                with self.assertRaises(RuntimeError) as ctx:
+                    backup.verify_objects_integrity(bank, [(ref, blob)])
             self.assertIn("[STOP]", str(ctx.exception))
             self.assertIn("SHA-1", str(ctx.exception))
 
     def test_two_clones_same_content_object_stored_once(self):
-        """两不同路径/名字 clone 推完全相同内容: 命名空间独立, untracked 对象 SHA 相同且库中只存一份。"""
+        """两不同 clone 推完全相同内容: 命名空间独立, untracked 对象 SHA 相同且库中只存一份。
+
+        评审 r1 F6 恢复真 git 冒烟: 内容寻址去重是**推入裸库后的对象库结果**, 不是 SHA 计算前提。
+        假 _git 的"同内容 -> 同 SHA"只验了前提, 必须由 count-objects before/after + cat-file -t
+        钉住"第二 clone 未新增对象副本、对象真落库"这一被测行为结果。
+        """
         fixed = {"GIT_AUTHOR_DATE": backup.FIXED_GIT_DATE, "GIT_COMMITTER_DATE": backup.FIXED_GIT_DATE}
 
         def g(path, *args):
             env = os.environ.copy()
+            env.update(_GIT_IDENTITY_ENV)
             env.update(fixed)  # 固定提交时间 -> 两源仓 base commit SHA 一致
             return subprocess.run(
                 ["git", "-C", str(path), *args],
@@ -599,15 +728,14 @@ class EndToEndTest(unittest.TestCase):
 
         def make_source(path):
             path.mkdir(parents=True, exist_ok=True)
-            g(path, "init", "-q")
-            g(path, "config", "user.email", "t@t.t")
+            g(path, "init", "-q", "-b", "main")
             g(path, "config", "user.name", "tester")
-            g(path, "config", "commit.gpgsign", "false")  # 同 _init_repo: 签名只认本地配置
+            g(path, "config", "user.email", "t@t.t")
+            g(path, "config", "commit.gpgsign", "false")
             g(path, "config", "tag.gpgsign", "false")
             (path / "a.txt").write_text("base\n", encoding="utf-8")
             g(path, "add", "a.txt")
             g(path, "commit", "-qm", "base")
-            # 完全相同的内容: 已跟踪改动 + 未跟踪文件
             (path / "a.txt").write_text("changed\n", encoding="utf-8")
             (path / "u.txt").write_text("same-untracked\n", encoding="utf-8")
             return path
@@ -615,31 +743,28 @@ class EndToEndTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
             tmp = Path(td)
             bank = tmp / "bank.git"
+            c1, c2 = make_source(tmp / "clone-one"), make_source(tmp / "clone-two")
+            self.assertNotEqual(backup.clone_id_of(c1), backup.clone_id_of(c2), "不同路径须得不同 clone-id")
+            g(c1, "config", "--local", "backup.bankPath", str(bank))
+            g(c2, "config", "--local", "backup.bankPath", str(bank))
+            subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True)
 
             def object_count():
                 out = subprocess.run(
                     ["git", f"--git-dir={bank}", "count-objects", "-v"],
-                    check=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
+                    check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 ).stdout.decode("ascii", "replace")
                 vals = {}
-                for ln in out.splitlines():
-                    key, sep, val = ln.partition(":")
+                for line in out.splitlines():
+                    key, sep, val = line.partition(":")
                     if sep:
                         vals[key.strip()] = val.strip()
                 return int(vals.get("count", 0)) + int(vals.get("in-pack", 0))
 
-            c1 = make_source(tmp / "clone-one")
-            c2 = make_source(tmp / "clone-two")
-            self.assertNotEqual(backup.clone_id_of(c1), backup.clone_id_of(c2), "不同路径须得不同 clone-id")
-            g(c1, "config", "--local", "backup.bankPath", str(bank))
-            g(c2, "config", "--local", "backup.bankPath", str(bank))
-
-            code, out, err = _run_main(["--repo", str(c1)])
+            code, _, _ = _run_main(["--repo", str(c1)])
             self.assertEqual(code, 0)
             before = object_count()
-            code, out, err = _run_main(["--repo", str(c2)])
+            code, _, _ = _run_main(["--repo", str(c2)])
             self.assertEqual(code, 0)
             after = object_count()
 
@@ -648,134 +773,101 @@ class EndToEndTest(unittest.TestCase):
             ns2 = f"refs/backup/{backup.clone_id_of(c2)}/"
 
             def untracked_sha(ns):
-                for ln in refs.splitlines():
-                    sha, _, ref = ln.partition("\t")
+                for line in refs.splitlines():
+                    sha, _, ref = line.partition("\t")
                     ref = ref.strip()
                     if ref.startswith(ns) and ref.endswith("/untracked"):
                         return sha.strip()
                 return None
 
             u1, u2 = untracked_sha(ns1), untracked_sha(ns2)
-            self.assertTrue(u1 and u2, f"两 clone 命名空间都须在库中 (互不覆盖): {refs}")
+            self.assertTrue(u1 and u2, f"两 clone 命名空间都须在库中(互不覆盖): {refs}")
             self.assertEqual(u1, u2, f"相同内容的 untracked 对象须同一 SHA: {u1} vs {u2}")
-
-            # 该对象真在裸库对象库里 (内容寻址按 SHA 存, 天然只有一份)
             typ = subprocess.run(
                 ["git", f"--git-dir={bank}", "cat-file", "-t", u1],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             )
             self.assertEqual(typ.returncode, 0)
             self.assertEqual(typ.stdout.decode("ascii", "replace").strip(), "commit")
-            # 第二 clone 推相同内容未新增任何对象副本
             self.assertEqual(after, before, f"第二 clone 推相同内容不得新增对象副本: {before} -> {after}")
 
 
 class RetentionTest(unittest.TestCase):
     def test_retention_keeps_last_three_and_spares_other_clone(self):
-        """4 份快照 -> 只清本 clone 最旧那份、留最近 3 份; 前缀相邻 clone 的 ref 原样保留。"""
-        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            tmp = Path(td)
-            repo = _init_repo(tmp / "r")
-            sha = _git(repo, "rev-parse", "HEAD").stdout.decode("ascii", "replace").strip()
-            bank = tmp / "bank.git"
-            subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True)
+        """4 份快照 -> 只清本 clone 最旧那份、留最近 3 份; 前缀相邻 clone 的 ref 原样保留。
 
-            cid, other = "myclone", "myclone2"  # 互为前缀的相邻 clone-id
-            mine = []
-            for stamp in ("20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000"):
-                ref = f"{backup.REF_ROOT}/{cid}/{stamp}-aaaaaaaaaa/HEAD"
-                _git(repo, "update-ref", ref, sha)
-                mine.append(ref)
-            # 与本 clone 同名快照段, 但落在前缀相邻的 myclone2 命名空间
-            foreign = f"{backup.REF_ROOT}/{other}/20260101-000000-aaaaaaaaaa/HEAD"
-            _git(repo, "update-ref", foreign, sha)
-            _git(repo, "push", str(bank), "+refs/backup/*:refs/backup/*")
-
-            deleted = backup.prune_old_snapshots(bank, cid, keep=3)
+        内存 ref 表假 _git_bank 只替裸库读写; 真 list_bank_refs / prune_old_snapshots 的分组、
+        字典序删最旧、命名空间隔离全照跑(D3/D9)。
+        """
+        cid, other = "myclone", "myclone2"  # 互为前缀的相邻 clone-id
+        mine = [f"{backup.REF_ROOT}/{cid}/{stamp}-aaaaaaaaaa/HEAD" for stamp in
+                ("20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000")]
+        foreign = f"{backup.REF_ROOT}/{other}/20260101-000000-aaaaaaaaaa/HEAD"
+        fake, state = _refstore_git_bank(mine + [foreign])
+        with mock.patch.object(backup, "_git_bank", fake):
+            deleted = backup.prune_old_snapshots("BANK", cid, keep=3)
             self.assertIn(mine[0], deleted, "最旧快照应被删除")
             self.assertNotIn(foreign, deleted, "前缀相邻 clone 的同名快照段不得被 prune 删除")
-            remaining = backup.list_bank_refs(bank, cid)
+            remaining = backup.list_bank_refs("BANK", cid)
             self.assertNotIn(mine[0], remaining, "最旧快照的 leaf ref 必须从裸库删除")
             self.assertTrue(all(r in remaining for r in mine[1:]), "最近 3 份快照须全部保留")
-            allrefs = subprocess.run(
-                ["git", f"--git-dir={bank}", "for-each-ref", "--format=%(refname)"],
-                check=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            ).stdout.decode("utf-8", "replace").splitlines()
-            self.assertIn(foreign, allrefs, "前缀相邻 clone 的 ref 必须原样保留")
+            self.assertIn(foreign, state["refs"], "前缀相邻 clone 的 ref 必须原样保留")
             self.assertNotIn(foreign, remaining, "list_bank_refs 不得串到前缀相邻 clone 命名空间")
 
     def test_prune_delete_failure_stops(self):
         """单个 leaf ref 删除失败 -> 抛 [STOP], 不静默吞掉 (F1)。"""
-        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            tmp = Path(td)
-            repo = _init_repo(tmp / "r")
-            sha = _git(repo, "rev-parse", "HEAD").stdout.decode("ascii", "replace").strip()
-            bank = tmp / "bank.git"
-            subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True)
-            cid = "myclone"
-            for stamp in ("20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000"):
-                _git(repo, "update-ref", f"{backup.REF_ROOT}/{cid}/{stamp}-aaaaaaaaaa/HEAD", sha)
-            _git(repo, "push", str(bank), "+refs/backup/*:refs/backup/*")
+        cid = "myclone"
+        refs = [f"{backup.REF_ROOT}/{cid}/{stamp}-aaaaaaaaaa/HEAD" for stamp in
+                ("20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000")]
+        fake, _state = _refstore_git_bank(refs)
 
-            real = backup._git_bank
+        def spy(bank_arg, *args, **kwargs):
+            if args and args[0] == "update-ref" and "-d" in args:
+                raise RuntimeError("[STOP] git update-ref -d 失败: simulated delete failure")
+            return fake(bank_arg, *args, **kwargs)
 
-            def spy(bank_arg, *args, **kwargs):
-                if args and args[0] == "update-ref" and "-d" in args:
-                    raise RuntimeError("[STOP] git update-ref -d 失败: simulated delete failure")
-                return real(bank_arg, *args, **kwargs)
-
-            with mock.patch.object(backup, "_git_bank", spy):
-                with self.assertRaises(RuntimeError) as ctx:
-                    backup.prune_old_snapshots(bank, cid, keep=3)
-            self.assertIn("[STOP]", str(ctx.exception), "删除失败必须抛 [STOP], 不得静默跳过")
+        with mock.patch.object(backup, "_git_bank", spy):
+            with self.assertRaises(RuntimeError) as ctx:
+                backup.prune_old_snapshots("BANK", cid, keep=3)
+        self.assertIn("[STOP]", str(ctx.exception), "删除失败必须抛 [STOP], 不得静默跳过")
 
     def test_prune_keep_zero_deletes_all(self):
         """keep<=0 -> 清掉该 clone 全部快照, 不依赖 [:-keep] 的空切片歧义 (F2)。"""
-        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            tmp = Path(td)
-            repo = _init_repo(tmp / "r")
-            sha = _git(repo, "rev-parse", "HEAD").stdout.decode("ascii", "replace").strip()
-            bank = tmp / "bank.git"
-            subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True)
-            cid = "myclone"
-            for stamp in ("20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000"):
-                _git(repo, "update-ref", f"{backup.REF_ROOT}/{cid}/{stamp}-aaaaaaaaaa/HEAD", sha)
-            _git(repo, "push", str(bank), "+refs/backup/*:refs/backup/*")
-
-            deleted = backup.prune_old_snapshots(bank, cid, keep=0)
+        cid = "myclone"
+        refs = [f"{backup.REF_ROOT}/{cid}/{stamp}-aaaaaaaaaa/HEAD" for stamp in
+                ("20260101-000000", "20260102-000000", "20260103-000000", "20260104-000000")]
+        fake, state = _refstore_git_bank(refs)
+        with mock.patch.object(backup, "_git_bank", fake):
+            deleted = backup.prune_old_snapshots("BANK", cid, keep=0)
             self.assertEqual(len(deleted), 4, f"keep=0 应清掉全部 4 份: {deleted}")
-            self.assertEqual(backup.list_bank_refs(bank, cid), [], "keep=0 后本 clone 不应残留任何 ref")
+            self.assertEqual(backup.list_bank_refs("BANK", cid), [], "keep=0 后本 clone 不应残留任何 ref")
+        self.assertEqual(state["refs"], set(), "keep=0 后内存裸库不应残留任何 ref")
 
     def test_list_bank_refs_unreachable_bank_returns_empty(self):
-        """库路径不存在 / 存在但不是 git 库 / for-each-ref 非零 -> 空表, 不炸。"""
+        """库路径不存在 / 存在但不是 git 库 / for-each-ref 非零 -> 空表, 不炸(三种形态 subTest)。"""
         with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            self.assertEqual(backup.list_bank_refs(Path(td) / "no-such-bank.git", "myclone"), [])
             plain = Path(td) / "plain-dir"
             plain.mkdir()
-            self.assertEqual(backup.list_bank_refs(plain, "myclone"), [])
-            with mock.patch.object(
-                backup, "_git_bank", lambda *a, **k: _FakeProc(returncode=128, stderr=b"fatal: not a git repository")
-            ):
-                self.assertEqual(backup.list_bank_refs("BANK", "myclone"), [])
+            unreachable = lambda *a, **k: _FakeProc(returncode=128, stderr=b"fatal: not a git repository")
+            with mock.patch.object(backup, "_git_bank", unreachable):
+                for bank in (Path(td) / "no-such-bank.git", plain, "BANK"):
+                    with self.subTest(bank=str(bank)):
+                        self.assertEqual(backup.list_bank_refs(bank, "myclone"), [])
 
     def test_prune_old_snapshots_unreachable_bank_returns_empty(self):
         """库不可达 -> 无 ref 可删, 返回空表, 且不尝试任何 update-ref。"""
-        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
-            missing_bank = Path(td) / "no-such-bank.git"
+        missing_bank = Path("no-such-bank.git")
+        calls = []
+
+        def spy(bank_arg, *args, **kwargs):
+            calls.append(tuple(str(a) for a in args))
+            return _FakeProc(returncode=128, stderr=b"fatal: not a git repository")
+
+        with mock.patch.object(backup, "_git_bank", spy):
             self.assertEqual(backup.prune_old_snapshots(missing_bank, "myclone", keep=1), [])
-
-            calls = []
-
-            def spy(bank_arg, *args, **kwargs):
-                calls.append(tuple(str(a) for a in args))
-                return _FakeProc(returncode=128, stderr=b"fatal: not a git repository")
-
-            with mock.patch.object(backup, "_git_bank", spy):
-                self.assertEqual(backup.prune_old_snapshots(missing_bank, "myclone", keep=0), [])
-            self.assertEqual([c for c in calls if c and c[0] == "update-ref"], [], "库不可达时不得尝试删 ref")
+            calls.clear()
+            self.assertEqual(backup.prune_old_snapshots(missing_bank, "myclone", keep=0), [])
+        self.assertEqual([c for c in calls if c and c[0] == "update-ref"], [], "库不可达时不得尝试删 ref")
 
 
 class PipelinePolicyTest(unittest.TestCase):

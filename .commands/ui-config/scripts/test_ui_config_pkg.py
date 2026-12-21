@@ -7,7 +7,7 @@
 3. list_ui_skills.py 行为: 真实仓库扫出顶层 8 个技能、--grep theme 恰 1 行、
    坏 frontmatter fail-closed 非零退出、--help rc=0。
 
-跑法: uv run pytest .commands/ui-config -q --no-cov -n 8 (test.pkg.scoped 口径)
+跑法: uv run pytest .commands/ui-config -q --no-cov -n 8 (test.commands 口径)
 
 ## 测试计划
 - test_pack_name_and_when: [pack].name 逐字 ui-config 且 when 非空
