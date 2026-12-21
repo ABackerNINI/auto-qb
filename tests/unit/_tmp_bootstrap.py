@@ -24,7 +24,8 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
      锁随持有进程退出(含崩溃)由内核自动释放, 不留死锁。等锁总上限 LOCK_WAIT_LIMIT(5 秒, 轮询 LOCK_POLL_INTERVAL
      0.02 秒); 输家三种结局一律 rc=3 且绝不无锁推进: 等到锁后读到活属主 -> 「被占」打印属主; 等到上限仍拿不到
      锁 -> 「接管进行中」带锁文件路径与目录状态; 锁文件打不开 -> 「锁文件打不开」带路径(锁文件位置被换成链接、或
-     打开到的不是打开前 lstat 的那一个, 同按打不开拒绝: POSIX 打开带 O_NOFOLLOW, 打开后 fstat 与打开前 lstat 核身份)。
+     打开到的不是打开前 lstat 的那一个, 同按打不开拒绝: POSIX 打开带 O_NOFOLLOW, 打开后 fstat 与打开前 lstat 核身份
+    含 ctime, 删后原地重建 / inode 号复用也认得出)。
      锁内不做清空(临界区要短,
      就位改名瞬时失败只小退避重试); 同号残骸的预清空在拿锁之前, 自己改名抢到的暂存与 pid 已死的残骸都在放锁
      之后同步清空;
@@ -52,6 +53,15 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
      dir_fd=父目录 fd 或子目录 fd 相对执行, 不再按路径串重解析(父目录路径被换成链接也带不偏); stat 与 open 之间
      核身份(ino / dev / 类型位 / reparse tag 之外再比 ctime, 目录删后重建、inode 号被复用也认得出), 对不上不进不删;
    - 不写旧名兼容(D23): 不认 `<hash8>-<pid>-<rand6>` 与 `.deleting-*`, 不做兼容清理; 别的 hash8 开头的目录不碰。
+   - 非致命告警的输出通道(2026-12-21 s4-verify 实测后补, 评审 r1 F1/F4 修, 评审 r2 F7 修): 自举期的 `[WARN]`
+     行一律走 `_warn` 单点 —— stderr 是会把输出收走的捕获流(pytest 加载 conftest 期间默认 fd 级捕获
+     EncodedFile / sys 级捕获 CaptureIO)时只暂存、不直接写 stderr(直接写会进捕获缓冲, 与 pytest 收尾回写 /
+     pytest_configure 重放叠加成两遍), 由 `tests/conftest.py::pytest_configure` 调 `replay_warnings()` 在捕获
+     挂起时重放一次; 不吞的流(`-s` / `--capture=no`、已透传的 tee-sys 的 TeeCaptureIO 带 `_other`、xdist
+     worker 的 execnet 替换流)直出不暂存。自举期直接退出的拒绝出口(rc=3 / rc=4, 走不到 pytest_configure)
+     在 raise SystemExit 前也重放一次, 暂存的告警不丢。可见性边界: 裸 pytest 与非静默任务(如 test.one)
+     看得到; 静默任务(test.full / test.quick / test.pkg, silent_success)成功输出只留结论行, `[WARN]` 会被
+     引擎过滤。`[FATAL]` 出口不变(仍直写 stderr, 抛异常时 pytest 自己回写捕获内容)。
    为什么不再有后台删除 worker: 经 commands run 跑的 pytest 整棵进程树在宿主 Job 里, pytest 一退 worker 就被
    连带终止, 改名占坑做了、删除没做成(kb.pit show detached-child-killed-by-host-job)。
    更早实现的根因(留作备查): shutil.rmtree(d, ignore_errors=True) 在 Windows 上删只读文件失败被静默吞掉,
@@ -87,6 +97,7 @@ import atexit
 import ctypes
 import errno
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -305,6 +316,7 @@ def _pick_root() -> Path:
         if _writable(base):
             return base
         errors.append(f"{base} 不可写")
+    replay_warnings()
     raise SystemExit(
         f"[FATAL] 临时根探测失败: 所有候选不可写 ({'; '.join(errors)})\n"
         f"候选顺序见 tests/unit/_tmp_bootstrap.py::TMP_ROOT_CANDIDATES(R→H→系统temp, 单一配置点)。"
@@ -350,6 +362,7 @@ def _reject_bad_option(value: str, reason: str) -> NoReturn:
         f"例: {AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.nested。",
         file=sys.stderr,
     )
+    replay_warnings()
     raise SystemExit(RC_BAD_TMP_DIR) from None
 
 
@@ -379,22 +392,27 @@ def _read_mark(d: Path) -> dict | None:
 
     - 文件不存在(或 `d` 根本不是目录): 返回空 dict, 按「标记缺失」处理(属主已死, D19);
     - 内容读不懂(非 UTF-8 等): 返回空 dict, 同上(拍板说的「读不懂」指的就是这种);
-    - 文件在、但读不动(拒绝访问 / 共享冲突等 OSError), 或 owner 不是普通文件(指向树外的链接 / 目录 / 其它):
+    - 文件在、但读不动(拒绝访问 / 共享冲突等 OSError), 或 owner 不是普通文件(指向树外的链接 / 目录 / 其它),
+      或 `d` 本身是链接 / 重解析点, 或打开到的与判定时不是同一个条目(lstat / stat 之后被换):
       返回 None, 调用方按属主活着处理 —— 拿不准不多删(D24), 更不顺着链接去读树外的内容。
+
+    不先 lstat 再按路径 read_text(那样两步之间 owner 被换成链接、或 d 本身是链接时仍会顺着路径读到树外):
+    POSIX 走 dir_fd 相对 + O_NOFOLLOW 打开后 fstat 核对身份(含 ctime)再读 fd(_read_mark_at); Windows 走 lstat +
+    open + fstat 身份核对(_read_mark_path; Windows 上 lstat 的 ctime 对刚写完的文件可能是目录项缓存的旧值, 不比
+    ctime, 靠非链接 + 同一文件身份)。两条都不按路径 read_text。
     """
-    mark = d / OWNER_MARK
-    st = _lstat_or_none(mark)
-    if st is not None and (not stat.S_ISREG(st.st_mode) or _is_link_like(st)):
-        return None
-    try:
-        text = mark.read_text(encoding="utf-8")
-    except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
-        return {}
-    except OSError:
-        return None
-    except ValueError:  # UnicodeDecodeError 的父类: 内容读不懂
-        return {}
-    return dict(kv.split("=", 1) for kv in text.splitlines() if "=" in kv)
+    st_d, err = _lstat_result(os.fspath(d))
+    if st_d is None:
+        if err is not None and err.errno in (errno.ENOENT, errno.ENOTDIR):
+            return {}
+        return None  # d 读不动: 按标记读不动处理
+    if _is_link_like(st_d):
+        return None  # d 本身是链接 / 重解析点: 不顺着读
+    if not stat.S_ISDIR(st_d.st_mode):
+        return {}  # d 不是目录: owner 必不在, 按标记缺失
+    if _use_fd_relative():
+        return _read_mark_at(d, st_d)
+    return _read_mark_path(d, st_d)
 
 
 def _reuse_check_enabled() -> bool:
@@ -505,6 +523,7 @@ def _reject_occupied(d: Path, info: dict | None) -> NoReturn:
         f"另指一个目录(仅排障用)。",
         file=sys.stderr,
     )
+    replay_warnings()
     raise SystemExit(RC_TEST_LOCKED) from None
 
 
@@ -517,6 +536,7 @@ def _reject_claim_failed(d: Path, staging: Path, info: dict | None, last: OSErro
         f"{AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
         file=sys.stderr,
     )
+    replay_warnings()
     raise SystemExit(RC_TEST_LOCKED) from None
 
 
@@ -528,6 +548,7 @@ def _reject_staging_in_use(staging: Path, info: dict | None) -> NoReturn:
         f"{AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
         file=sys.stderr,
     )
+    replay_warnings()
     raise SystemExit(RC_TEST_LOCKED) from None
 
 
@@ -540,6 +561,7 @@ def _reject_restore_failed(d: Path, staging: Path, info: dict | None) -> NoRetur
         f"{AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
         file=sys.stderr,
     )
+    replay_warnings()
     raise SystemExit(RC_TEST_LOCKED) from None
 
 
@@ -551,6 +573,7 @@ def _reject_takeover_exhausted(d: Path, last: OSError | None, stuck: list[str] |
         f"{AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
         file=sys.stderr,
     )
+    replay_warnings()
     raise SystemExit(RC_TEST_LOCKED) from None
 
 
@@ -567,6 +590,7 @@ def _reject_lock_busy(path: Path, base: Path, name: str, last: OSError | None = 
         f"NEXT: 稍后重试; 要并行跑, 用排障参数 {AQ_TMP_DIR_OPTION}=<{_repo_hash()}>.<后缀> 另指一个目录(仅排障用)。",
         file=sys.stderr,
     )
+    replay_warnings()
     raise SystemExit(RC_TEST_LOCKED) from None
 
 
@@ -576,7 +600,70 @@ def _reject_lock_unopenable(path: Path, err: OSError | None) -> NoReturn:
         f"NEXT: 锁文件路径被占住(比如同名目录)或权限不足, 由人处置: 确认路径上没有目录或不可读的占位后重试。",
         file=sys.stderr,
     )
+    replay_warnings()
     raise SystemExit(RC_TEST_LOCKED) from None
+
+
+# ===================== 非致命告警的输出通道 =====================
+
+_WARN_STASH: list[str] = []  # 自举期攒下的 [WARN] 行(stderr 被换掉时): tests/conftest.py::pytest_configure 调 replay_warnings() 重放
+
+
+def _stderr_swallows() -> bool:
+    """当前 sys.stderr 是不是「写了会被收走、看不见」的捕获流(评审 r1 F4 收窄判据, r2 F7 补边界)。
+
+    - stderr 就是解释器启动时的那个对象(sys.__stderr__): 没被换过(-s / --capture=no / 捕获挂起), 直出不暂存;
+    - 带 `_other` 转发属性的 tee 流(pytest --capture=tee-sys 的 TeeCaptureIO): 已实时转发到原流, 不暂存;
+    - 普通 io.TextIOWrapper 本身(xdist worker 的 execnet 替换流, execnet init_popen_io 的 fdopen): 直通, 不暂存;
+    - 其余非启动流(pytest 默认 fd 级捕获的 EncodedFile 子类、sys 级捕获的 CaptureIO 子类、测试替身流): 会吞, 暂存。
+    注意 xdist controller 默认捕获下 stderr 也是 EncodedFile: 判真只暂存、不直接写(直接写会进捕获缓冲,
+    收尾回写与 pytest_configure 重放叠加成两遍, r2 F7 实测), 统一由 replay_warnings() 重放一次。
+    只看流对象本身的形状, 不按 pytest 内部模块路径判断。
+    """
+    stream = sys.stderr
+    if stream is getattr(sys, "__stderr__", None):
+        return False
+    if hasattr(stream, "_other"):
+        return False
+    if type(stream) is io.TextIOWrapper:
+        return False
+    return True
+
+
+def _warn(text: str) -> None:
+    """非致命告警单点([WARN] 行): 会吞输出的捕获流只暂存(不直接写), 不吞的流直接写 stderr; 重放统一走 replay_warnings()。
+
+    为什么要暂存: pytest 从 pytest_load_initial_conftests 起就开着全局捕获, 自举跑在加载 conftest 这一段里,
+    那时写到 stderr 的内容会被捕获流收走; 默认 fd 级捕获(os.dup2 重定向 fd 2)下写 sys.__stderr__ 一样被吞,
+    只能等捕获挂起(pytest_configure)时再写。为什么判真时不再同时直接写(评审 r2 F7): xdist controller 的
+    默认捕获流是 EncodedFile, 直接写的内容会在 pytest 收尾被回写到原 stderr, 再叠加 pytest_configure 的
+    重放, 同一条 [WARN] 打两遍; 只暂存、统一由 replay_warnings() 重放一次就没有第二份。
+    「捕获开着」的判据见 _stderr_swallows: -s 直出、tee-sys / xdist worker 的透传流不暂存, 只有确实会吞的流
+    才暂存。[FATAL] 出口不走这里(仍直接写 stderr), 行为不变。自举期直接退出的拒绝出口(rc=3 / rc=4,
+    走不到 pytest_configure)在 raise SystemExit 前调 replay_warnings(), 暂存不丢。
+    """
+    if _stderr_swallows():
+        _WARN_STASH.append(text)
+        return
+    print(text, file=sys.stderr)
+
+
+def replay_warnings() -> None:
+    """把自举期暂存的 [WARN] 行写到 stderr: 由 tests/conftest.py::pytest_configure 调(那一刻捕获已挂起);
+    自举期直接退出的拒绝出口(rc=3 / rc=4)也在 raise SystemExit 前调一次, 走不到 pytest_configure 的会话
+    暂存告警不丢(评审 r2 F7)。
+
+    先取走暂存再写, 重复进入不会打两遍。尽力而为: 自己出错(流已关 / 写不动)不往外抛, 不拖垮会话配置。
+    在捕获流仍开着时调用(拒绝出口)写进捕获缓冲, pytest 抛异常时自己会把它回写到原 stderr, 仍只出现一次。
+    """
+    pending = list(_WARN_STASH)
+    _WARN_STASH.clear()
+    for text in pending:
+        try:
+            print(text, file=sys.stderr)
+            sys.stderr.flush()
+        except Exception:  # noqa: BLE001 -- 重放是尽力而为, 任何异常都不许打断 pytest 配置
+            return
 
 
 def debug_dir_mismatch(pytest_value: str | None) -> str | None:
@@ -625,6 +712,134 @@ def _lstat_or_none(path: str) -> os.stat_result | None:
         return None
 
 
+def _lstat_result(path: str) -> tuple[os.stat_result | None, OSError | None]:
+    """lstat 并把「不存在 / 不是目录」与「读不动」分开: 返回 (st, None) 或 (None, 原始 OSError)。"""
+    try:
+        return os.lstat(path), None
+    except OSError as exc:
+        return None, exc
+
+
+def _parse_mark(text: str) -> dict:
+    """属主标记正文 -> dict(没有等号的杂文行滤掉; 同形文件见 _owner_mark_text)。"""
+    return dict(kv.split("=", 1) for kv in text.splitlines() if "=" in kv)
+
+
+def _read_mark_fd(fd: int, st: os.stat_result, *, with_ctime: bool) -> tuple[bytes | None, bool]:
+    """从已打开的 fd 读属主标记正文, 先 fstat 核对身份与普通文件再读。
+
+    返回 (raw_bytes, unreadable): unreadable=True 表示 fstat 失败 / 身份对不上 / 不是普通文件 / 读失败
+    (调用方一律按读不动 None 处理); 否则 raw_bytes 是读到的字节(空文件为 b"")。不返回「已删走」这一状态:
+    文件在打开后已被删走时 fstat 仍看得到旧条目(身份对得上), 照常读它打开到的那份内容。
+    """
+    try:
+        fst = os.fstat(fd)
+    except OSError:
+        return None, True
+    if _is_link_like(fst) or not stat.S_ISREG(fst.st_mode) or not _same_entry(fst, st, with_ctime=with_ctime):
+        return None, True
+    chunks: list[bytes] = []
+    try:
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            chunks.append(chunk)
+    except OSError:
+        return None, True
+    return b"".join(chunks), False
+
+
+def _decode_mark(raw: bytes) -> dict:
+    """字节 -> dict; 非 UTF-8(读得动但读不懂)按标记缺失(空 dict, 属主已死)处理。"""
+    try:
+        text = raw.decode("utf-8")
+    except ValueError:
+        return {}
+    return _parse_mark(text)
+
+
+def _read_mark_path(d: Path, st_d: os.stat_result) -> dict | None:
+    """Windows 分支: 核 d 仍是判定时那个真目录 -> lstat 核普通文件 -> 打开 -> 再核 d 与 fstat 身份 -> 读 fd。
+    不按路径 read_text; d 在打开途中被换成链接 / 重解析点也认得出。
+
+    身份核对在 Windows 上不比 ctime: NTFS 的目录项缓存(lstat 走的 GetFileAttributesEx)在文件刚写完时
+    ctime 可能还是旧值(实测 3–14/200 与 fstat 不一致, ctime 停在 birthtime), 比 ctime 会把刚写好的 owner
+    误判成「被换掉」; 这里靠 lstat 查非链接 + 打开后 fstat 核 ino / dev / 类型位 / reparse tag 同一身份。
+    """
+    mark = d / OWNER_MARK
+    cur_d, _ = _lstat_result(os.fspath(d))
+    if cur_d is None or _is_link_like(cur_d) or not _same_entry(cur_d, st_d, with_ctime=False):
+        return None
+    st, err = _lstat_result(os.fspath(mark))
+    if st is None:
+        if err is not None and err.errno in (errno.ENOENT, errno.ENOTDIR):
+            return {}
+        return None  # 读不动(拒绝访问等)
+    if _is_link_like(st) or not stat.S_ISREG(st.st_mode):
+        return None  # owner 不是普通文件: 按读不动处理, 不顺着链接读树外
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(os.fspath(mark), flags)
+    except FileNotFoundError:
+        return {}
+    except OSError:
+        return None
+    try:
+        now_d, _ = _lstat_result(os.fspath(d))
+        if now_d is None or _is_link_like(now_d) or not _same_entry(now_d, st_d, with_ctime=False):
+            return None  # d 在打开途中被换成链接 / 别的目录: 不开读
+        raw, unreadable = _read_mark_fd(fd, st, with_ctime=False)
+    finally:
+        _close_fd(fd)
+    if unreadable:
+        return None
+    return _decode_mark(raw)
+
+
+def _read_mark_at(d: Path, st_d: os.stat_result) -> dict | None:
+    """POSIX 分支: d 用 O_RDONLY|O_DIRECTORY|O_NOFOLLOW 打开并核身份(链接 / 重解析点原子拒入, d 被换也认得出),
+    owner 用 dir_fd 相对 O_RDONLY|O_NOFOLLOW|O_NONBLOCK 打开, fstat 核身份(含 ctime)后读 fd —— 全程不按路径串重解析。"""
+    try:
+        dfd = os.open(os.fspath(d), os.O_RDONLY | _POSIX_O_DIRECTORY | _POSIX_O_NOFOLLOW)
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+            return None if exc.errno == errno.ELOOP else {}
+        return None
+    try:
+        try:
+            dst = os.fstat(dfd)
+        except OSError:
+            return None
+        if _is_link_like(dst) or not _same_entry(dst, st_d, with_ctime=True):
+            return None  # d 在 lstat 与 open 之间被换掉 / 被换成链接
+        try:
+            mst = os.stat(OWNER_MARK, dir_fd=dfd, follow_symlinks=False)
+        except FileNotFoundError:
+            return {}
+        except OSError:
+            return None
+        if _is_link_like(mst) or not stat.S_ISREG(mst.st_mode):
+            return None
+        try:
+            mfd = os.open(OWNER_MARK, os.O_RDONLY | _POSIX_O_NOFOLLOW | _POSIX_O_NONBLOCK, dir_fd=dfd)
+        except FileNotFoundError:
+            return {}
+        except OSError:
+            return None
+        try:
+            raw, unreadable = _read_mark_fd(mfd, mst, with_ctime=True)
+        finally:
+            _close_fd(mfd)
+    finally:
+        _close_fd(dfd)
+    if unreadable:
+        return None
+    return _decode_mark(raw)
+
+
 def _is_link_like(st: os.stat_result) -> bool:
     """符号链接 / junction / 其它重解析点: 只摘链接本身, 不下钻(chmod 也不许顺着链接改到树外)。"""
     return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_reparse_tag", 0))
@@ -656,15 +871,21 @@ def _retry_after_readonly(func, path, _exc) -> None:
     只清失败项自身的话在非 root POSIX 上重试仍 EACCES。
     - 只认 os.unlink / os.rmdir 两种失败(rmtree 传进来的 func 还有别的, 那不是只读问题, 不重试);
     - 链接条目(符号链接 / junction / 重解析点)不碰: chmod 会顺着链接改到树外文件的权限;
+    - 失败项连 lstat 都做不成时先清父目录, 再核一次链接: 父目录没有 x(搜索位)的话非特权进程够不着里面的条目,
+      不先清父目录, 清失败项自身那一步会被 EACCES 挡掉(静默), 重试时它的只读位还原样留着; root 不受目录权限位
+      约束, Windows 目录的只读位也不挡访问, 这两侧走不到这个分支;
     - 重试仍失败就吞掉: 单个条目删不掉只跳过, 同树其余照删(D24)。
     """
     if func not in (os.unlink, os.rmdir):
         return
+    parent = os.path.dirname(os.fspath(path))
     st = _lstat_or_none(path)
+    if st is None and parent:
+        _clear_readonly(parent)
+        st = _lstat_or_none(path)
     if st is not None and _is_link_like(st):
         return
     _clear_readonly(path)
-    parent = os.path.dirname(os.fspath(path))
     if parent:
         _clear_readonly(parent)
     try:
@@ -1088,7 +1309,8 @@ def _open_lock_file(path: Path, deadline: float) -> tuple[int | None, OSError | 
     O_RDWR|O_CREAT 不截断: 锁文件永远 0 字节; Windows 加 O_BINARY 与字节区间锁一致。
     锁文件位置被换成链接(指到树外)不许跟: POSIX 打开带 O_NOFOLLOW(原子拒入); Windows 没有这个位, 打开前先 lstat,
     是链接 / 重解析点就按打不开拒绝。打开后再核一遍: 打开到的 fd 与打开前 lstat 到的是同一个文件(这次新建的与
-    打开后的 lstat 比), 对不上(打开途中被换)就关掉 fd 按打不开拒绝, 绝不在来路不明的文件上锁。
+    打开后的 lstat 比), 对不上(打开途中被换)就关掉 fd 按打不开拒绝, 绝不在来路不明的文件上锁。身份核对与清空分支
+    同一口径 _same_entry(..., with_ctime=True): 锁文件被删后原地重建 / inode 号复用(只有 ctime 不同)也认得出。
     """
     flags = os.O_RDWR | os.O_CREAT | (getattr(os, "O_BINARY", 0) if os.name == "nt" else 0)
     if os.name != "nt":
@@ -1112,7 +1334,7 @@ def _open_lock_file(path: Path, deadline: float) -> tuple[int | None, OSError | 
             _close_fd(fd)
             return None, exc
         after = before if before is not None else _lstat_or_none(path)
-        if after is None or _is_link_like(after) or _entry_identity(after) != _entry_identity(fst):
+        if after is None or _is_link_like(after) or not _same_entry(after, fst, with_ctime=True):
             _close_fd(fd)
             return None, OSError(errno.ELOOP, "lock file changed while opening", os.fspath(path))
         return fd, None
@@ -1253,10 +1475,7 @@ def _take_over_dir(base: Path, name: str) -> Path:
     def warn_left() -> None:
         if left:
             why = "安全阀到点" if _now() > deadline else "有条目删不掉"
-            print(
-                f"[WARN] 上一轮实例目录没清净({why}), 带着残留继续, 下一轮自举再清: {', '.join(left)}",
-                file=sys.stderr,
-            )
+            _warn(f"[WARN] 上一轮实例目录没清净({why}), 带着残留继续, 下一轮自举再清: {', '.join(left)}")
 
     try:
         for attempt in range(PUBLISH_ATTEMPTS):
@@ -1298,6 +1517,7 @@ def _take_over_dir(base: Path, name: str) -> Path:
     except SystemExit:
         finish_stale()
         warn_left()
+        replay_warnings()
         raise
     finish_stale()
     try:
@@ -1323,20 +1543,16 @@ def _acquire_instance_root(argv: list[str] | None = None) -> Path:
         if _is_bootstrap_path(env):
             _INSTANCE_ROOT = Path(env)  # 幂等口: 继承自举值(xdist worker / 嵌套 pytest), 不重新接管
             if requested is not None:
-                print(
-                    f"[WARN] 排障参数 {AQ_TMP_DIR_OPTION}={requested} 已忽略: 本进程继承了自举实例目录 "
-                    f"{env!r}, 复用它、不重新接管。",
-                    file=sys.stderr,
-                )
+                _warn(f"[WARN] 排障参数 {AQ_TMP_DIR_OPTION}={requested} 已忽略: 本进程继承了自举实例目录 "
+                      f"{env!r}, 复用它、不重新接管。")
             return _INSTANCE_ROOT
         # 拍板 2026-12-03 D2: 响亮警告 + 清掉外部值继续自举, 不再 rc=4 退出。
         # 保留「不许静默」(旧 R:/ 配置静默失效 40 天的教训) —— 只是把退出改为 stderr 警告;
         # 不再让调用者每次都得记得 env -u TMPDIR(12 次复发的根因)。
-        print(
+        _warn(
             f"[WARN] 外部 TMPDIR 已忽略: {env!r}(进程 {os.getpid()})。\n"
             f"外部值被忽略, 已改由本模块自举接管(R→H→系统temp), 无须调用者清环境变量。\n"
             f"要换根, 改 tests/unit/_tmp_bootstrap.py::TMP_ROOT_CANDIDATES 单一配置点。",
-            file=sys.stderr,
         )
         os.environ.pop("TMPDIR", None)
         tempfile.tempdir = None  # 清 gettempdir 缓存, 防外部值残留影响后续探测
@@ -1349,6 +1565,7 @@ def _acquire_instance_root(argv: list[str] | None = None) -> Path:
     actual = _norm(tempfile.gettempdir())
     expect = _norm(root)
     if actual != expect:
+        replay_warnings()
         raise SystemExit(
             f"[FATAL] TMPDIR 自举后 gettempdir()={actual} 未落在实例根 {expect} 下 —— "
             f"有插件先于本模块固化了 tempfile 缓存, 拒绝带病继续。"
@@ -1422,9 +1639,11 @@ def acquire_test_lock(argv: list[str]) -> None:
                     f"等其结束或排查后手动删锁目录(若确认持锁者已死)。",
                     file=sys.stderr,
                 )
+                replay_warnings()
                 raise SystemExit(RC_TEST_LOCKED) from None
             shutil.rmtree(d, ignore_errors=True)  # 僵尸自愈
     else:
+        replay_warnings()
         raise SystemExit(f"[FATAL] 锁目录反复抢占失败: {d}")
     (d / OWNER_MARK).write_text(
         _owner_mark_text(_proc_create_time(os.getpid()) or time.time()),

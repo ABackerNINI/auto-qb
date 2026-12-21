@@ -3,7 +3,7 @@
 目录形参 `pytest tests`(addopts 带 `-n 8`)下, xdist controller 启动期**不加载**
 `tests/unit/conftest.py` —— 那里的覆盖率闸(retarget + 阈值)对 controller 不生效, 主进程 coverage
 落仓库根 `.coverage`、worker 落实例根, 汇总 glob 不到 -> `TOTAL 0%` 假绿。本文件在 tests 根
-(启动期加载面, controller 也会加载)承担四件事:
+(启动期加载面, controller 也会加载)承担五件事:
 
 1. 把 `tests/unit` 注入 `sys.path`(共享模块 `_tmp_bootstrap` / `_covgate` 与既有 support 模块都在那);
 2. 模块级 `_tmp_bootstrap.bootstrap()` 一次(实例目录 + 写重型锁; 自身进程内幂等, `tests/unit/conftest.py`
@@ -12,6 +12,9 @@
 4. `pytest_addoption` 注册排障参数 `--aq-tmp-dir`(计划 26-12-19-0719 D22): 只为让 pytest 认这个参数,
    取值由 `_tmp_bootstrap` 在模块导入期直接从 argv 读; `pytest_configure` 再把 pytest 认到的取值与实际生效的
    实例目录名对账(`_tmp_bootstrap.debug_dir_mismatch`), 不一致直接 `UsageError`(rc=4)。
+5. `pytest_configure` 末尾调 `_tmp_bootstrap.replay_warnings()`: 把自举期的非致命告警(`[WARN]` 行)重放到
+   stderr —— pytest 加载 conftest(自举就跑在这段里)期间开着全局捕获, 那时写到 stderr 的会被吞(2026-12-21
+   s4-verify 实测), 这一刻捕获已挂起。
 
 ! 与 `tests/unit/conftest.py` 的分工: 本文件只管「启动期就要生效」的覆盖率闸; unit 那份继续承担
 fixtures 与守阵(--basetemp 登记、collection 禁令、副作用记账等)。
@@ -56,6 +59,9 @@ def pytest_configure(config):
         # 默认目录被占时还会提示用户去用他其实已经给了的参数。pytest 的用法错误出口正是 rc=4, 与形态不对同码。
         raise pytest.UsageError(mismatch)
     _covgate.apply(config)
+    # 自举期的非致命告警([WARN])在加载 conftest 期间被 pytest 的全局捕获吞了; 这一刻捕获已挂起, 重放到真正的 stderr。
+    # 放在拒绝出口之后: UsageError 那条路 pytest 自己会把捕获内容回写, 先重放会打两遍。重放是尽力而为, 不抛。
+    _tmp_bootstrap.replay_warnings()
 
 
 @pytest.fixture(autouse=True)

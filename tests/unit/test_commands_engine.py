@@ -14,7 +14,7 @@ show → 裸跑两步返工, 会话后期每步都是带全量历史的整轮请
 - test_passthrough_keeps_middle_warn_lines: 全文透传 —— 检查表中段的 WARN 内容原样可见(有损摘要两版均已被推翻)
 - test_passthrough_preserves_short_output: 短输出原样透传(两格缩进, 无别的加工)
 - test_emit_no_truncation_note: 「略过 N 行 + show 怎么看全文」的提示不得出现
-- test_conclusions_keep_only_conclusion_lines: 声明式静默只留结论行(N passed / TOTAL)
+- test_conclusions_keep_only_conclusion_lines: 声明式静默只留结论行(N passed / TOTAL); [WARN] 行(自举期告警)会被过滤不保留
 - test_pick_accepts_pack_qualified_id: 包路径限定写法(`包/子包.<task>` 与 `包.<task>`)与短 id 等价 —— 只认一种会在"看起来对"的另一种上 STOP
 - test_pick_unknown_id_stops_with_howto: 未知 id → STOP 且提示里给出可解析的写法(不是只说"没有这个 task")
 - test_list_footer_offers_expand_flag: list 页脚三项齐全(聚焦 / 展开二级 / 看单条)—— 二级默认折叠后, 调用方靠这一项知道怎么展开
@@ -123,14 +123,19 @@ def test_emit_no_truncation_note(capsys):
 
 
 def test_conclusions_keep_only_conclusion_lines():
-    """声明式静默(silent_success 任务): 成功只留结论行(N passed / TOTAL), 明细不上屏"""
+    """声明式静默(silent_success 任务): 成功只留结论行(N passed / TOTAL), 明细不上屏; 自举期的 [WARN] 行会被
+    引擎过滤(F9: 静默任务成功输出里看不到 [WARN], 口径与计划 §08.3 一致)。"""
     mod = _engine()
     out = "\n".join(
-        [f"cov row {i:02d}"
-         for i in range(10)] + ["1818 passed, 3 skipped, 6 warnings in 20.09s", "TOTAL 12504 914 4204 388 91%"]
+        [f"cov row {i:02d}" for i in range(10)] + [
+            "[WARN] 外部 TMPDIR 已忽略: 'C:\\\\Windows\\\\Temp'(进程 4242)。",
+            "1818 passed, 3 skipped, 6 warnings in 20.09s",
+            "TOTAL 12504 914 4204 388 91%",
+        ]
     )
     picked = mod._conclusions(out)
     assert picked == ["1818 passed, 3 skipped, 6 warnings in 20.09s", "TOTAL 12504 914 4204 388 91%"]
+    assert not any("[WARN]" in line for line in picked), "静默成功路径: [WARN] 行被 _conclusions 过滤, 不保留"
 
 
 def test_pick_accepts_pack_qualified_id():

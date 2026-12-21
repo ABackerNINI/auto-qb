@@ -1,6 +1,6 @@
 r"""_tmp_bootstrap 自举的回归阵(计划 26-11-02-0657; 固定实例目录与同步清空按计划 26-12-19-0719 D19-D24)。
 
-防四件事:
+防五件事:
 1. 候选根字面量散落 —— TMP_ROOT_CANDIDATES 必须全局唯一, 别处不得复制盘符/标记;
 2. 探测/外部值自愈/幂等的核心行为漂移(本进程内可验幂等口、标记判定与外部 TMPDIR 吞并;
    锁的端到端已在本计划实施记录里实测, 这里留进程级用例);
@@ -9,6 +9,13 @@ r"""_tmp_bootstrap 自举的回归阵(计划 26-11-02-0657; 固定实例目录�
    原地清空, 60 秒安全阀, 判活保守(标记读不动 / 查不动都按活), 排障参数只认一种形态, 旧名与别人的目录不碰;
 4. 删除健壮性: 只读文件与只读目录清得掉(旧 shutil.rmtree(ignore_errors=True) 静默失败的根因),
    单个条目删不掉不拦其余, 链接条目不清只读、不顺着删到树外, 列目录途中被调包成链接也不下钻。
+5. 自举期的非致命告警([WARN] 行)在通过的会话里看得到(2026-12-21 s4-verify 实测后补, 评审 r1 F1/F4 修,
+   评审 r2 F7 修): pytest 加载 conftest 期间(自举就跑在这段里)开着 fd 级全局捕获, 直接写 stderr 会被吞 ——
+   会吞输出的捕获流只暂存、不直接写(直接写会与收尾回写 / 重放叠加成两遍), tests/conftest.py::pytest_configure
+   在捕获挂起时重放一次; 自举期直接退出的拒绝出口(rc=3 / rc=4)在 raise SystemExit 前也重放一次。不吞的流
+   (-s 与已透传的 tee-sys / xdist worker)直出不暂存。可见性边界: 裸 pytest 与非静默任务(如 test.one)可见;
+   静默任务(test.full / test.quick / test.pkg, silent_success)成功输出只留结论行, [WARN] 会被引擎过滤
+   (口径见计划 §08.3)。
 
 纪律: 一切落盘动作都在 tmp_path 下的假 base 上做, 打桩 _pick_root / _repo_hash / 判活, 绝不碰真实 base;
 模块级 autouse 夹具默认让 _pick_root 当场失败, 漏打桩的用例自己会红并指名。真起子进程的用例(并发接管)从
@@ -30,6 +37,9 @@ sidefx 台账剔除自身 spawn。
 - test_live_mark_with_stray_line_still_means_alive: 活属主标记旁夹一行没有等号的杂文: 杂文行被滤掉, 属主照样判活, rc=3 目录不动
 - test_take_over_mark_unreadable_means_alive: 标记文件在但读不动(拒绝访问)-> 按属主活着处理: rc=3 + 「标记读不动」+ 排障提示, 不改名不清空; 写重型锁遇读不动的标记同样不抢不删, _LOCK_HELD 不被改动
 - test_read_mark_non_regular_owner_is_unreadable_not_followed: F25 owner 不是普通文件(指向树外的链接 / 目录)-> 不读内容, 按读不动处理(rc=3「标记读不动」, 不接管); 普通文件照常解析
+- test_read_mark_fd_unreadable_on_fstat_mismatch_or_read_error: F14 _read_mark_fd 契约与实现统一: 成功 (bytes, False), 空文件 (b"", False); fstat 失败 / 身份对不上(ino 或 ctime) / 非普通文件 / read 失败一律 (None, True), 不再有「已删走」的 (None, False) 分支
+- test_read_mark_d_link_and_swap_race_never_follows_outside: F3/F11 _read_mark 不先 lstat 再按路径 read_text: d 本身是链接 / 重解析点不顺着读, owner 在 stat 与 open 之间被换成链接按读不动, POSIX 上仅 ctime 不同(删后重建)按读不动、Windows 不比 ctime, 树外文件不动; 建不出符号链接显式 skip(需要符号链接权限, 不静默通过)
+- test_acquire_test_lock_rejects_link_or_dir_owner_as_alive: F5/F11 写重型锁 owner 是链接 / 目录 -> 按活拒绝 rc=3、不判僵尸、不 rmtree 锁目录、不改 _LOCK_HELD; 建不出链接显式 skip(需要符号链接权限)
 - test_staging_mark_unreadable_is_not_used_as_room: 同号暂存的 owner 标记读不动 -> 不拿它腾地方、不清它, rc=3 + 「标记读不动」, staging 与 d 原样不动
 - test_sweep_keeps_leftover_with_unreadable_mark: 残骸 pid 已死但 owner 标记读不动 -> 拿不准按活, 清扫返回空且目录保留
 - test_take_over_rename_denied_rejects_without_clearing_in_place: 改名暂存被拒 -> 先小退避重试(CLAIM_RETRIES 次, 合计约 2 秒), 仍被拒才 rc=3 + 打印上一轮属主 + 提示排障参数; 不降级成原地清空(内容与旧标记原样不动)
@@ -53,6 +63,7 @@ sidefx 台账剔除自身 spawn。
 - test_lock_msvcrt_branch_fake_seam_calls_and_errno13_is_busy: F13/F17 Windows msvcrt 假接缝: 每次锁定前 lseek(0, SEEK_SET), LK_NBLCK(1) 两次(第一次 errno 13 判被占), LK_UNLCK(1) 一次
 - test_lock_msvcrt_branch_eio_is_unopenable: F17 msvcrt 分支 locking 抛 EIO -> 上抛成「锁文件打不开」, fd 已关, 没建实例目录
 - test_lock_file_rejects_link_and_identity_mismatch: F24 锁文件位置是链接 / 打开到的与打开前 lstat 身份对不上 -> 按「锁文件打不开」rc=3 拒绝, 树外文件不动; POSIX 打开带 O_NOFOLLOW
+- test_lock_file_ctime_identity_rejects_recreated_lock: F2/F13 _open_lock_file 身份核对含 ctime: 锁文件在 lstat 与打开之间被删后原地重建 / inode 复用(只有 ctime 不同)-> 关 fd 拒绝并断言刚打开的 fd 已关(不泄漏); 没被换照常打开
 - test_preclear_failure_is_retried_after_lock_and_reported: F2/F11 同号暂存预清空失败 -> 放锁后统一出口再清一次, 仍清不掉则 [WARN] 点名, 自举照常继续
 - test_preclear_failure_warned_before_systemexit_rejection: F2/F19 同号残骸预清空失败 + 同轮被拒 -> 拒绝行先出, 随后 [WARN] 点名残留
 - test_preclear_failure_reported_when_claim_rename_fails: F15 同号残骸预清空失败 + 改名暂存失败拒绝 -> [WARN] 仍上报预清空残留, 锁已释放
@@ -74,6 +85,7 @@ sidefx 台账剔除自身 spawn。
 - test_debug_param_inherited_bootstrap_root_wins: 继承了自举值的进程给排障参数 -> 形态照校验, 之后复用继承值并 [WARN] 说明已忽略, 不重新接管
 - test_debug_dir_mismatch_detects_silent_channels: 对账只看 pytest 认到的取值与生效目录名是否一致: 一致 / 未给不报, 不一致返回带两个取值的说明
 - test_root_conftest_reconciles_pytest_seen_debug_dir: tests/conftest.py::pytest_configure 用 getoption 取值对账, 不一致抛 pytest.UsageError(rc=4), 一致 / 未给放行
+- test_root_conftest_replays_warnings_after_debug_dir_check: F12 tests/conftest.py::pytest_configure 重放顺序: 对账一致时 replay_warnings 调一次, mismatch 抛 UsageError 时调零次(拒绝出口之后才重放)
 - test_take_over_sweeps_own_staging_and_pending_leftovers: 接管成功后清掉自己改名抢到的暂存与 pid 已死的 .old-<pid> / .new-<pid> 残骸; pid 活着的一概不碰(对方正在接管途中)
 - test_take_over_clears_same_pid_staging_and_pending_leftovers: pid 复用: 同号的 .old-<pid> / .new-<pid> 残骸(里面是已死前主的遗留)被腾掉, 照常就位, 不 rc=3
 - test_sweep_leftovers_matches_exact_shape_only: 暂存回收只认 `<目录名>.old-<ASCII 纯数字>` / `.new-<ASCII 纯数字>` 精确形态, 非 ASCII 数字尾、别的目录名的暂存、别人的排障目录一概不碰
@@ -90,6 +102,7 @@ sidefx 台账剔除自身 spawn。
 - test_clear_tree_removes_swapped_link_before_rmdir: 清完唯一子项、rmdir 前被换成指向树外只读文件的链接 -> 核身份认出链接, 只摘链接本身, 树外只读文件不动
 - test_retry_after_readonly_clears_flag_and_retries_func: 回调传真 os.unlink 与 os.rmdir: 重试前失败项与父目录的只读位都已清掉, 原调用重试一次; _clear_readonly 对 0o400 目录清位后同时带 S_IWRITE 与 S_IRWXU
 - test_retry_after_readonly_ignores_other_funcs_and_links: unlink/rmdir 以外的 func 不重试也不清只读; 链接条目不清只读, 树外只读文件 mode 不变
+- test_retry_after_readonly_reaches_item_behind_parent_without_x: 非特权 POSIX 口径(打桩模拟权限检查): 父目录没有 x 时失败项连 lstat / stat 都是 EACCES -> 回调先清父目录再核链接再清失败项, 重试之前两处只读位都已清掉, 文件删净(root 与 Windows 的真实环境撞不上这条, 靠打桩守住)
 - test_clear_tree_does_not_follow_links_out_of_tree: 树内符号链接 / 目录符号链接 / junction 指向树外只读文件时只删链接本身, 树删净, 树外文件字节与 mode 不变
 - test_clear_branch_selection_by_platform: 清空遍历分支选择(POSIX 走 fd 相对 / Windows 走路径 + lstat 身份核对, 单一接缝)
 - test_clear_tree_dispatches_to_platform_branch_without_forcing: F19 端到端分支选择(不强制接缝): 按平台真的走到对应分支(POSIX 调 _clear_entry_fd / Windows 调 _lstat_or_none)
@@ -111,12 +124,20 @@ sidefx 台账剔除自身 spawn。
 - test_acquire_instance_root_survives_staging_clear_failure: 自举层端到端: 清暂存抛异常不影响自举, 实例根照常交出, 残骸留待下一轮
 - test_no_background_reap_worker_left: 后台删除 worker 整套(spawn / 脱离参数 / 年龄阈值)已删净, 模块不再引用 subprocess
 - test_root_conftest_registers_aq_tmp_dir_option: 排障参数只由 tests/conftest.py 注册一次且名字取模块常量, tests/unit/conftest.py 不重复注册
+- test_nested_pytest_shows_external_tmpdir_warn_under_default_capture: 告警输出通道(真嵌套 pytest, 不带 -s, base 经 -p 插件桩到 tmp_path): 外部 TMPDIR 被忽略的 [WARN] 在子进程 stderr 里出现且只出现一次, 会话 rc=0; 不重放时被 pytest 全局捕获吞掉
+- test_nested_pytest_shows_leftover_warn_under_default_capture: 同一条通道: 清扫残骸时「有条目删不掉」的 [WARN](-p 插件注入: 把指定暂存目录的清空结果伪造成没删净)在默认捕获的子进程 stderr 里出现且只出现一次, 会话 rc=0
+- test_warn_stash_and_replay_contract: F7 _warn / replay_warnings 契约: 会吞的捕获流只暂存不直接写, -s 口径直出不暂存, 重放写一遍即清空且重复进入不打两遍, 重放自己出错不往外抛
+- test_stashed_warn_replayed_before_rejection_exit: F7 死路保底: 自举早期暂存的 [WARN](外部 TMPDIR 已忽略)在随后被拒 rc=3 的 SystemExit 出口前重放出来(拒绝行之后), 走不到 pytest_configure 也不丢, [FATAL] 行为不变
+- test_nested_pytest_tee_sys_shows_warn_once: F4 --capture=tee-sys 下 TeeCaptureIO 已实时转发 -> 不暂存不重放, 外部 TMPDIR 的 [WARN] 在子进程 stderr 里只出现一次, 会话 rc=0
+- test_nested_pytest_xdist_worker_warn_shows_once: F4/F8 xdist(-n 1 默认捕获, 不带 -s)同时注入 controller 与 worker 两侧 [WARN]: controller 只暂存不直接写(不叠加回写成两遍), worker 的透传流不暂存, 每条 [WARN] 在子进程 stderr 里各出现一次, 会话 rc=0(嵌套 env 清掉继承的 xdist 身份)
+- test_plan_warn_channel_wording_states_silent_task_boundary: F1 计划 §08.3 口径句写准确(裸 pytest 与非静默任务可见, 静默任务 test.full/test.quick/test.pkg 成功只留结论行会过滤 [WARN]), 不再写「经 commands run 时显示在结论行之后」
 """
 from __future__ import annotations
 
 import ast
 import errno
 import importlib.util
+import io
 import os
 import re
 import shutil
@@ -132,6 +153,7 @@ import pytest
 import _covgate
 import _tmp_bootstrap as tb
 from clock import wait_until
+from test_covgate_boot import _clean_nested_cov_env  # 嵌套 pytest 的 env 单点: 不继承外层实例根的 TMPDIR / COVERAGE_FILE
 
 REPO = Path(__file__).resolve().parent.parent.parent
 UNIT_DIR = Path(__file__).resolve().parent  # 并发接管用例的子进程从这里导入 _tmp_bootstrap
@@ -149,6 +171,12 @@ def _never_touch_real_base(monkeypatch):
         pytest.fail("用例未打桩 _pick_root, 会碰真实 base")
 
     monkeypatch.setattr(tb, "_pick_root", unstubbed_pick_root)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_warn_stash(monkeypatch):
+    """告警暂存逐用例隔离: 每个用例起手一份空暂存, 避免上一个用例留下的 [WARN] 被本用例重放出来。"""
+    monkeypatch.setattr(tb, "_WARN_STASH", [])
 
 
 def test_candidates_single_source():
@@ -219,6 +247,7 @@ def test_external_tmpdir_swallowed_with_warning(tmp_path, monkeypatch, capsys):
     assert tb._norm(tempfile.gettempdir()) == tb._norm(root)
     assert os.environ["COVERAGE_FILE"] == "sentinel-cov"
 
+    tb.replay_warnings()  # capsys 的捕获流也算会吞: 暂存的告警要经 replay 才落到 stderr(同 pytest_configure)
     err = capsys.readouterr().err
     assert "[WARN]" in err
     assert repr(external) in err  # 警告以 {env!r} 打印原值(反斜杠转义)
@@ -492,14 +521,14 @@ def test_take_over_mark_unreadable_means_alive(tmp_path, monkeypatch, capsys):
     (d / "old.txt").write_text("x", encoding="ascii")
     (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
     _only_these_alive(monkeypatch, os.getpid())
-    real_read_text = Path.read_text
+    real_open = os.open
 
-    def denied_owner_read(self, *args, **kwargs):
-        if self.name == tb.OWNER_MARK:
-            raise PermissionError(13, "access denied")
-        return real_read_text(self, *args, **kwargs)
+    def denied_owner_open(path, flags, *args, **kwargs):
+        if os.path.basename(os.fspath(path)) == tb.OWNER_MARK:
+            raise PermissionError(13, "access denied", os.fspath(path))
+        return real_open(path, flags, *args, **kwargs)
 
-    monkeypatch.setattr(Path, "read_text", denied_owner_read)
+    monkeypatch.setattr(os, "open", denied_owner_open)
     _fresh(monkeypatch)
 
     with pytest.raises(SystemExit) as caught:
@@ -530,6 +559,49 @@ def test_take_over_mark_unreadable_means_alive(tmp_path, monkeypatch, capsys):
     assert "写重型测试锁被占" in lock_err and "持锁者" in lock_err and "标记读不动" in lock_err, lock_err
     assert lock_dir.is_dir() and (lock_dir / tb.OWNER_MARK).exists(), "读不动标记的锁不抢也不删"
     assert tb._LOCK_HELD is prev_held, "没抢到锁就不许改动已持有的登记(原本没持锁仍是 None; 串行跑目录形参时保持原锁)"
+
+
+def test_acquire_test_lock_rejects_link_or_dir_owner_as_alive(tmp_path, monkeypatch, capsys):
+    """F5/F11: 写重型锁目录的 owner 是链接 / 目录(s8 把 _read_mark 对非普通 owner 的返回值改为 None=按活处理):
+    acquire_test_lock 按活拒绝 rc=3、不判僵尸、不 rmtree 锁目录、不改 _LOCK_HELD; 锁目录与 owner 原样保留。
+    建不出符号链接时显式 skip(需要符号链接权限), 不静默通过; owner 为目录段照跑。"""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "owner").write_text(_dead_mark(), encoding="utf-8")
+    lock_dir = tmp_path / "auto-qb-locks" / HASH8
+    lock_dir.mkdir(parents=True)
+    owner = lock_dir / tb.OWNER_MARK
+    monkeypatch.setattr(tb, "_lock_dir", lambda: lock_dir)
+    monkeypatch.setenv("AQ_TEST_LOCK", "force")
+    prev_held = tb._LOCK_HELD
+
+    # 1) owner 是目录
+    owner.mkdir()
+    assert tb._read_mark(lock_dir) is None
+    assert tb._lock_zombie(lock_dir, tb._read_mark(lock_dir)) is False, "owner 是目录: 按活, 不是僵尸"
+    with pytest.raises(SystemExit) as caught:
+        tb.acquire_test_lock(argv=[])
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    assert "写重型测试锁被占" in err and "持锁者" in err and "标记读不动" in err, err
+    assert lock_dir.is_dir() and owner.is_dir(), "锁目录原样保留(没 rmtree)"
+    assert tb._LOCK_HELD is prev_held, "没抢到锁就不许改动已持有的登记"
+    owner.rmdir()
+
+    # 2) owner 是指向树外死属主标记的链接
+    if not _try_symlink(outside / "owner", owner):
+        pytest.skip("需要符号链接权限: 写重型锁 owner 为链接段未覆盖(owner 为目录段已验)")
+    assert tb._read_mark(lock_dir) is None
+    assert tb._lock_zombie(lock_dir, tb._read_mark(lock_dir)) is False, "owner 是链接: 按活, 不是僵尸"
+    with pytest.raises(SystemExit) as caught:
+        tb.acquire_test_lock(argv=[])
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    err = capsys.readouterr().err
+    assert "写重型测试锁被占" in err and "持锁者" in err and "标记读不动" in err, err
+    assert lock_dir.is_dir() and os.path.islink(owner), "锁目录与链接原样保留(没 rmtree)"
+    assert (outside / "owner").read_text(encoding="utf-8") == _dead_mark(), "树外文件一个字节不动"
+    assert tb._LOCK_HELD is prev_held, "没抢到锁就不许改动已持有的登记"
+    owner.unlink()
 
 
 def test_staging_mark_unreadable_is_not_used_as_room(tmp_path, monkeypatch, capsys):
@@ -1460,6 +1532,54 @@ def test_lock_file_rejects_link_and_identity_mismatch(tmp_path, monkeypatch, cap
         lock.unlink()
 
 
+def test_lock_file_ctime_identity_rejects_recreated_lock(tmp_path, monkeypatch):
+    """F2/F13: _open_lock_file 的身份核对与清空分支同一口径 _same_entry(..., with_ctime=True): 锁文件在 lstat 与打开之间
+    被删后原地重建 / inode 号复用(ino / dev / 类型位全对得上, 只有 ctime 不同)-> 关 fd 按「锁文件打不开」拒绝,
+    不在重建出来的陌生文件上锁; 拒绝路径必须关闭刚打开的 fd(不泄漏); 没被换时照常打开。"""
+    base = tmp_path / "base"
+    base.mkdir()
+    lock = base / tb._takeover_lock_name(HASH8)
+    deadline = tb._now() + tb.LOCK_WAIT_LIMIT
+    fd, err = tb._open_lock_file(lock, deadline)
+    assert fd is not None and err is None
+    os.close(fd)
+    real_open = os.open
+    real_fstat = os.fstat
+    real_close = os.close
+    state = {"on": False, "fd": None, "closed": []}
+
+    def open_tracked(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        if state["on"] and os.fspath(path) == str(lock):
+            state["fd"] = fd
+        return fd
+
+    def fstat_with_shift(fd):
+        st = real_fstat(fd)
+        if state["on"] and fd == state["fd"]:
+            return _StatView(st, ctime_ns=st.st_ctime_ns + 10**9)  # 只有 ctime 不同: 删后重建 / inode 复用
+        return st
+
+    def close_tracked(fd):
+        if state["on"] and fd == state["fd"]:
+            state["closed"].append(fd)
+        return real_close(fd)
+
+    monkeypatch.setattr(os, "open", open_tracked)
+    monkeypatch.setattr(os, "fstat", fstat_with_shift)
+    monkeypatch.setattr(os, "close", close_tracked)
+    state["on"] = True
+    fd, err = tb._open_lock_file(lock, deadline)
+    assert fd is None and isinstance(err, OSError), "只有 ctime 不同: 拒绝, 不在重建出来的锁文件上锁"
+    assert state["fd"] is not None, "前置: 拒绝前确实打开过 fd"
+    assert state["closed"] == [state["fd"]], "拒绝路径必须关闭刚打开的 fd(不泄漏)"
+    assert lock.is_file() and lock.stat().st_size == 0, "锁文件原样"
+    state["on"] = False
+    fd, err = tb._open_lock_file(lock, deadline)
+    assert fd is not None and err is None, "没被换时照常打得开"
+    os.close(fd)
+
+
 def test_read_mark_non_regular_owner_is_unreadable_not_followed(tmp_path, monkeypatch, capsys):
     """F25: owner 不是普通文件(指向树外文件的链接 / 目录)-> 不读内容, 按读不动(None)处理: 判属主活着、rc=3
     「标记读不动」, 不改名不清空(树外文件里躺着一个死属主, 读进来就会被判死接管); 普通文件照常解析。"""
@@ -1492,6 +1612,179 @@ def test_read_mark_non_regular_owner_is_unreadable_not_followed(tmp_path, monkey
     # 对照: 普通文件照常解析成 dict
     (d / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
     assert tb._read_mark(d)["pid"] == str(DEAD_PID)
+
+
+def _link_dir_best_effort(target: Path, link: Path) -> bool:
+    """尽力把 link 建成指向目录 target 的链接(Windows 上符号链接建不出时退 junction); 建不出返回 False 并清残留。"""
+    if _try_symlink(target, link, target_is_directory=True):
+        return True
+    if os.name == "nt":
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True)
+        if made.returncode == 0 and link.exists():
+            return True
+        if os.path.lexists(link):
+            try:
+                os.rmdir(link)
+            except OSError:
+                pass
+    return False
+
+
+def _remove_link_only(link: Path) -> None:
+    """只摘链接本身(不跟进去删目标): 先 unlink 再 rmdir, 都失败就算了。"""
+    for op in (os.unlink, os.rmdir):
+        try:
+            op(link)
+            return
+        except OSError:
+            continue
+
+
+def test_read_mark_d_link_and_swap_race_never_follows_outside(tmp_path, monkeypatch):
+    """F3/F11: _read_mark 不先 lstat 再按路径 read_text: d 本身是指向树外目录的链接 / 重解析点 -> 不顺着读(None);
+    owner 在 stat 与 open 之间被换成指向树外文件(里面躺着一个死属主)的链接 -> 打开后 fstat 身份对不上 / O_NOFOLLOW
+    拒入, 按读不动(None), 树外文件内容不被解析成标记; POSIX 分支上 fstat 与 stat 只有 ctime 不同(删后原地重建 /
+    inode 复用)同样按读不动, Windows 分支不比 ctime(NTFS 目录项缓存的 ctime 对刚写完的文件可能是旧值)照常读。
+    树外文件一个字节不动。建不出符号链接的环境显式 skip(需要符号链接权限, 不静默通过)。"""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / tb.OWNER_MARK).write_text(_dead_mark(), encoding="utf-8")
+    base = _fake_base(tmp_path, monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+
+    # 1) d 本身是链接 / 重解析点: 不顺着读树外目录里的 owner
+    linked_d = base / (HASH8 + ".linked")
+    if _link_dir_best_effort(outside, linked_d):
+        try:
+            assert tb._read_mark(linked_d) is None, "d 是链接 / 重解析点: 不顺着读树外"
+        finally:
+            _remove_link_only(linked_d)
+
+    owner = d / tb.OWNER_MARK
+    owner.write_text(_dead_mark(), encoding="utf-8")
+    real_open = os.open
+    real_fstat = os.fstat
+
+    def is_owner_open(path, kwargs) -> bool:
+        return os.fspath(path) == str(owner) or (kwargs.get("dir_fd") is not None and os.fspath(path) == tb.OWNER_MARK)
+
+    # 2) owner 的 fstat 身份与 stat 时只有 ctime 不同(模拟删后原地重建 / inode 号复用): POSIX fd 相对分支比 ctime,
+    #    身份对不上 -> 读不动(None); Windows 分支不比 ctime(NTFS 目录项缓存的 ctime 对刚写完的文件可能是旧值),
+    #    靠非链接 + 同一文件身份, 照常读。
+    swap2 = {"owner_fds": []}
+
+    def open_track_owner(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        if is_owner_open(path, kwargs) and not swap2["owner_fds"]:
+            swap2["owner_fds"].append(fd)
+        return fd
+
+    def fstat_with_shift(fd):
+        st = real_fstat(fd)
+        if fd in swap2["owner_fds"]:
+            return _StatView(st, ctime_ns=st.st_ctime_ns + 10**9)
+        return st
+
+    monkeypatch.setattr(os, "open", open_track_owner)
+    monkeypatch.setattr(os, "fstat", fstat_with_shift)
+    try:
+        result2 = tb._read_mark(d)
+    finally:
+        monkeypatch.setattr(os, "open", real_open)
+        monkeypatch.setattr(os, "fstat", real_fstat)
+    assert swap2["owner_fds"], "前置: 读到了 owner"
+    if tb._use_fd_relative():
+        assert result2 is None, "身份对不上(只有 ctime 不同): 按读不动, 不解析"
+    else:
+        assert result2 is not None and result2.get("pid") == str(DEAD_PID), "Windows 分支不比 ctime, 身份一致照常读"
+
+    # 3) owner 在 stat 与 open 之间被换成指向树外文件的链接(建不出符号链接时显式 skip, 不静默通过)
+    probe_link = base / "probe-link-cap"
+    if not _try_symlink(outside / tb.OWNER_MARK, probe_link):
+        pytest.skip("需要符号链接权限: owner 换链竞态段未覆盖(本进程建不出符号链接)")
+    probe_link.unlink()
+    swap = {"done": False}
+
+    def open_after_swap(path, flags, *args, **kwargs):
+        if not swap["done"] and is_owner_open(path, kwargs):
+            swap["done"] = True
+            owner.unlink()
+            assert _try_symlink(outside / tb.OWNER_MARK, owner), "前置: 建得出符号链接"
+        return real_open(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", open_after_swap)
+    try:
+        result = tb._read_mark(d)
+    finally:
+        monkeypatch.setattr(os, "open", real_open)
+    assert swap["done"], "前置: 读 owner 时触发了换链"
+    assert result is None, "owner 被换成链接: 按读不动, 不顺着读树外死属主标记"
+    assert os.path.islink(owner) and (outside / tb.OWNER_MARK).read_text(encoding="utf-8") == _dead_mark()
+    _remove_link_only(owner)
+
+
+def test_read_mark_fd_unreadable_on_fstat_mismatch_or_read_error(tmp_path, monkeypatch):
+    """F14: _read_mark_fd 契约与实现统一 —— 成功返回 (bytes, False), 空文件返回 (b"", False);
+    fstat 失败 / 身份对不上(ino 或 ctime 不同) / 非普通文件 / os.read 出错一律返回 (None, True), 调用方按读不动 None 处理;
+    不再有「文件已删走返回 (None, False)」的分支。"""
+    mark = tmp_path / "owner"
+    mark.write_text(_dead_mark(), encoding="utf-8")
+    st = os.lstat(mark)
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+    fd = os.open(mark, flags)
+    try:
+        raw, unreadable = tb._read_mark_fd(fd, st, with_ctime=False)
+        assert raw == mark.read_bytes() and unreadable is False, "身份一致: 照常读"
+        os.lseek(fd, 0, os.SEEK_SET)
+        raw, unreadable = tb._read_mark_fd(fd, _StatView(st, ctime_ns=st.st_ctime_ns + 10**9), with_ctime=True)
+        assert raw is None and unreadable is True, "ctime 对不上: 按读不动"
+        other = tmp_path / "other"
+        other.write_text("x", encoding="ascii")
+        raw, unreadable = tb._read_mark_fd(fd, os.lstat(other), with_ctime=False)
+        assert raw is None and unreadable is True, "ino 对不上: 按读不动"
+
+        class _DirStat:
+            def __init__(self, base_st):
+                self._base_st = base_st
+                self.st_mode = stat.S_IFDIR | 0o700
+
+            def __getattr__(self, name):
+                return getattr(self._base_st, name)
+
+        raw, unreadable = tb._read_mark_fd(fd, _DirStat(st), with_ctime=False)
+        assert raw is None and unreadable is True, "不是普通文件: 按读不动"
+    finally:
+        os.close(fd)
+
+    empty = tmp_path / "empty-owner"
+    empty.write_bytes(b"")
+    empty_st = os.lstat(empty)
+    empty_fd = os.open(empty, flags)
+    try:
+        raw, unreadable = tb._read_mark_fd(empty_fd, empty_st, with_ctime=False)
+        assert raw == b"" and unreadable is False, "空文件是读得动的空正文(解成空 dict), 不是读不动"
+    finally:
+        os.close(empty_fd)
+
+    fd = os.open(mark, flags)
+    try:
+        with monkeypatch.context() as m:
+
+            def bad_fstat(_fd):
+                raise OSError("fstat failed")
+
+            m.setattr(os, "fstat", bad_fstat)
+            assert tb._read_mark_fd(fd, st, with_ctime=False) == (None, True), "fstat 失败: 按读不动"
+        with monkeypatch.context() as m:
+
+            def bad_read(_fd, _size):
+                raise OSError("read failed")
+
+            m.setattr(os, "read", bad_read)
+            assert tb._read_mark_fd(fd, st, with_ctime=False) == (None, True), "读 fd 出错: 按读不动"
+    finally:
+        os.close(fd)
 
 
 def test_writable_probe_exclusive_create_never_follows_link(tmp_path, monkeypatch):
@@ -1651,6 +1944,7 @@ def test_preclear_failure_is_retried_after_lock_and_reported(tmp_path, monkeypat
     assert root == base / HASH8 and tb._read_mark(root)["pid"] == str(me), "预清空失败不挡自举"
     assert len(clear_calls) >= 2, "预清空失败后在放锁后的统一出口再清一次(至少两回)"
     assert own_staging.is_dir(), "清不掉的残骸原样留着"
+    tb.replay_warnings()
     err = capsys.readouterr().err
     warns = [line for line in err.splitlines() if "[WARN]" in line]
     assert len(warns) == 1 and own_staging.name in warns[0] and "有条目删不掉" in warns[0], f"[WARN] 要点名没清掉的残骸:\n{err}"
@@ -1806,6 +2100,7 @@ def test_clear_stops_at_valve_and_bootstrap_continues(tmp_path, monkeypatch, cap
     assert sum((staging / f"d{i}" / "f.txt").exists() for i in range(4)) == 4 - len(emptied), "没被删到的 f.txt 一个不少"
     assert staging.is_dir(), "到点停手: 残留留在暂存里(已删的不回滚)"
     assert leftover.is_dir() and (leftover / "junk").exists(), "回收不另起预算: 到点后死 pid 残骸原样还在"
+    tb.replay_warnings()
     err = capsys.readouterr().err
     warns = [line for line in err.splitlines() if "[WARN]" in line]
     assert len(warns) == 1 and "安全阀到点" in warns[0], "带着残留继续要响亮说明原因"
@@ -1838,6 +2133,7 @@ def test_undeletable_leftover_is_reported(tmp_path, monkeypatch, capsys):
     root = tb._take_over_dir(base, HASH8)
 
     assert root == base / HASH8 and tb._read_mark(root)["pid"] == str(os.getpid()), "残骸删不掉不挡自举"
+    tb.replay_warnings()
     err = capsys.readouterr().err
     warns = [line for line in err.splitlines() if "[WARN]" in line]
     assert len(warns) == 1 and "有条目删不掉" in warns[0] and stuck_dir.name in warns[0], f"残骸静默留存:\n{err}"
@@ -2225,6 +2521,7 @@ def test_debug_param_inherited_bootstrap_root_wins(tmp_path, monkeypatch, capsys
     assert caught.value.code == tb.RC_BAD_TMP_DIR, "继承了自举值也照样校验形态"
     assert tb._INSTANCE_ROOT is None
     assert tb._acquire_instance_root(argv=[f"{tb.AQ_TMP_DIR_OPTION}={HASH8}.other"]) == inherited
+    tb.replay_warnings()
     err = capsys.readouterr().err
     assert "[WARN]" in err and tb.AQ_TMP_DIR_OPTION in err and "已忽略" in err, "参数被忽略要响亮说明"
     assert tb._INSTANCE_ROOT == inherited
@@ -2278,6 +2575,33 @@ def test_root_conftest_reconciles_pytest_seen_debug_dir(monkeypatch):
 
     assert repr(f"{effective.name}.other") in str(caught.value) and repr(effective.name) in str(caught.value)
     assert asked[-1] == "aq_tmp_dir"
+
+
+def test_root_conftest_replays_warnings_after_debug_dir_check(monkeypatch):
+    """F12: tests/conftest.py::pytest_configure 的重放顺序 —— 对账一致时 replay_warnings 调一次; mismatch 抛
+    UsageError 时调零次(重放必须在对账拒绝出口之后, 否则拒绝路径先重放再被 pytest 回写会打两遍)。"""
+    monkeypatch.setattr(_covgate, "_APPLIED", True)
+    spec = importlib.util.spec_from_file_location("_root_conftest_replay_probe", REPO / "tests" / "conftest.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    calls: list[int] = []
+    monkeypatch.setattr(tb, "replay_warnings", lambda: calls.append(1))
+
+    class _Config:
+        def __init__(self, value):
+            self.value = value
+
+        def getoption(self, name):
+            return self.value
+
+    effective = tb._INSTANCE_ROOT
+    assert effective is not None, "本会话已被自举接管, 外层实例目录必须存在"
+    module.pytest_configure(_Config(effective.name))
+    assert calls == [1], "对账一致: replay_warnings 调一次"
+    calls.clear()
+    with pytest.raises(pytest.UsageError):
+        module.pytest_configure(_Config(f"{effective.name}.other"))
+    assert calls == [], "mismatch 抛 UsageError 时不得调 replay_warnings(必须放在拒绝出口之后)"
 
 
 # ---- 暂存回收(D20) ----
@@ -2671,6 +2995,66 @@ def test_retry_after_readonly_ignores_other_funcs_and_links(tmp_path):
 
     assert os.path.islink(link), "链接条目不动(不清只读也不删), 交给 _remove_entry 的链接分支"
     assert not (os.stat(outside).st_mode & stat.S_IWRITE), "树外只读文件的 mode 不变"
+
+
+def test_retry_after_readonly_reaches_item_behind_parent_without_x(tmp_path, monkeypatch):
+    """非特权 POSIX 口径(打桩模拟权限检查): 父目录没有 x(搜索位)时, 里面的失败项连 lstat / stat 都是 EACCES。
+
+    root 不受目录权限位约束, Windows 目录的只读位也不挡访问(st_mode 恒带执行位), 真实环境里这两侧都撞不上这条,
+    所以用打桩守住: 父目录在被打过清位(chmod)之前算作没有 x, 这期间里面条目的 lstat / stat 一律 EACCES。
+    回调要先清父目录(让失败项够得着), 再核链接, 再清失败项自身; 重试之前两处只读位都已清掉, 文件删净。
+    没有先清父目录这一步的话, 清失败项自身被 EACCES 挡掉(静默), 重试时它的只读位原样留着。
+    """
+    parent = tmp_path / "no-x"
+    parent.mkdir()
+    ro = parent / "ro.txt"
+    ro.write_text("x", encoding="ascii")
+    os.chmod(ro, stat.S_IREAD)
+    os.chmod(parent, stat.S_IREAD)
+    parent_key = os.path.normcase(os.fspath(parent))
+    prefix = os.path.join(parent_key, "")
+    real_stat, real_lstat, real_chmod = os.stat, os.lstat, os.chmod
+    opened = {"parent": False}  # 父目录被打过清位之前, 按非特权进程的口径算作没有 x
+
+    def _denied(p) -> bool:
+        if not isinstance(p, (str, os.PathLike)):
+            return False
+        return not opened["parent"] and os.path.normcase(os.fspath(p)).startswith(prefix)
+
+    def enforcing_stat(p, *args, **kwargs):
+        if _denied(p):
+            raise PermissionError(errno.EACCES, "simulated: parent has no search permission", os.fspath(p))
+        return real_stat(p, *args, **kwargs)
+
+    def enforcing_lstat(p, *args, **kwargs):
+        if _denied(p):
+            raise PermissionError(errno.EACCES, "simulated: parent has no search permission", os.fspath(p))
+        return real_lstat(p, *args, **kwargs)
+
+    def tracking_chmod(p, mode, *args, **kwargs):
+        result = real_chmod(p, mode, *args, **kwargs)
+        if isinstance(p, (str, os.PathLike)) and os.path.normcase(os.fspath(p)) == parent_key:
+            opened["parent"] = True
+        return result
+
+    monkeypatch.setattr(os, "stat", enforcing_stat)
+    monkeypatch.setattr(os, "lstat", enforcing_lstat)
+    monkeypatch.setattr(os, "chmod", tracking_chmod)
+    calls: list[str] = []
+    real_unlink = os.unlink
+
+    def checked_unlink(p, *args, **kwargs):
+        calls.append(os.fspath(p))
+        assert real_stat(p).st_mode & stat.S_IWRITE, "重试前必须已清失败项只读位"
+        assert real_stat(parent).st_mode & stat.S_IWRITE, "重试前必须已清父目录只读位"
+        return real_unlink(p, *args, **kwargs)
+
+    monkeypatch.setattr(os, "unlink", checked_unlink)
+
+    tb._retry_after_readonly(os.unlink, str(ro), PermissionError("denied"))
+
+    assert calls == [str(ro)], "原调用被重试一次"
+    assert not ro.exists(), "失败项删净"
 
 
 def test_clear_tree_does_not_follow_links_out_of_tree(tmp_path):
@@ -3781,3 +4165,273 @@ def test_root_conftest_registers_aq_tmp_dir_option():
     assert not any(
         isinstance(n, ast.FunctionDef) and n.name == "pytest_addoption" for n in unit_tree.body
     ), "两处都注册 pytest 会报 option names already added"
+
+
+# ---- 非致命告警的输出通道(防第 5 件事) ----
+# 嵌套 pytest 子进程不带 -s(默认捕获, 与真实会话同形)。本文件绝不碰真实 base: 子进程用 -p 插件在 conftest
+# 导入之前(preparse, 早于自举)把 base 桩到 tmp_path; 嵌套 env 走 test_covgate_boot._clean_nested_cov_env。
+_WARN_GUARD_PLUGIN = "aq_warn_guard_child"
+_WARN_GUARD_PLUGIN_SRC = r'''
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, os.path.join(os.getcwd(), "tests", "unit"))
+import _tmp_bootstrap as tb
+
+tb._pick_root = lambda: Path(os.environ["AQ_WARN_GUARD_BASE"])  # base 桩到临时目录, 不碰真实 base
+dead_pid = int(os.environ["AQ_WARN_GUARD_DEAD_PID"])
+_real_probe = tb._probe_pid
+tb._probe_pid = lambda pid: tb._PROBE_GONE if pid == dead_pid else _real_probe(pid)
+undeletable = os.environ.get("AQ_WARN_GUARD_UNDELETABLE")
+if undeletable:
+    _real_clear_tree = tb._clear_tree
+
+    def _clear_tree(path, deadline):
+        if os.path.basename(os.fspath(path)) == undeletable:
+            return False  # 注入: 这一份残骸有条目删不掉(目录原样留着)
+        return _real_clear_tree(path, deadline)
+
+    tb._clear_tree = _clear_tree
+worker_warn = os.environ.get("AQ_WARN_GUARD_WORKER_WARN")
+if worker_warn and os.environ.get("PYTEST_XDIST_WORKER"):
+    _real_bootstrap = tb.bootstrap
+
+    def _bootstrap_with_warn(argv=None):
+        if not tb._BOOTSTRAPPED:
+            tb._warn("[WARN] 工作进程守阵(%s): %s" % (os.environ.get("PYTEST_XDIST_WORKER"), worker_warn))
+        return _real_bootstrap(argv)
+
+    tb.bootstrap = _bootstrap_with_warn
+controller_warn = os.environ.get("AQ_WARN_GUARD_CONTROLLER_WARN")
+if controller_warn and not os.environ.get("PYTEST_XDIST_WORKER"):
+    _real_bootstrap_ctl = tb.bootstrap
+
+    def _bootstrap_with_ctl_warn(argv=None):
+        if not tb._BOOTSTRAPPED:
+            tb._warn("[WARN] 控制器守阵: %s" % controller_warn)
+        return _real_bootstrap_ctl(argv)
+
+    tb.bootstrap = _bootstrap_with_ctl_warn
+'''
+
+
+def _run_nested_pytest(
+    sidefx_recorder,
+    tmp_path,
+    base: Path,
+    extra_env: dict[str, str],
+    *,
+    n: str = "0",
+    extra_args: tuple[str, ...] = ()
+) -> subprocess.CompletedProcess:
+    """真起嵌套 pytest: 收 tests/unit/test_clock.py, base 经 -p 插件桩到 tmp_path, env 走 _clean_nested_cov_env()。
+
+    n 默认 0(串行, 无 worker); 需要验 xdist worker 时传 n="1"。extra_args 追加在命令行尾部
+    (如 --capture=tee-sys), 与真实会话同形地覆盖 pyproject addopts。同时把守阵自己这次 POPEN 从副作用台账
+    剔除(守阵手段 != 真实副作用), 超时也剔。
+    """
+    (tmp_path / f"{_WARN_GUARD_PLUGIN}.py").write_text(_WARN_GUARD_PLUGIN_SRC, encoding="utf-8")
+    base.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        sys.executable,
+        "-m",
+        "pytest",
+        "tests/unit/test_clock.py",
+        "-q",
+        "-n",
+        n,
+        "--no-cov",
+        "-p",
+        _WARN_GUARD_PLUGIN,
+        *extra_args,
+    ]
+    env = _clean_nested_cov_env()
+    env.update(
+        {
+            "PYTHONUTF8": "1",
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONPATH": str(tmp_path),
+            "AQ_WARN_GUARD_BASE": str(base),
+            "AQ_WARN_GUARD_DEAD_PID": str(DEAD_PID),
+            **extra_env,
+        }
+    )
+    try:
+        return subprocess.run(
+            cmd,
+            cwd=str(REPO),
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=240
+        )
+    finally:
+        sidefx_recorder.records[:] = [
+            r for r in sidefx_recorder.records
+            if not (r[0] == "POPEN" and isinstance(r[1], (list, tuple)) and list(r[1]) == cmd)
+        ]
+
+
+def test_nested_pytest_shows_external_tmpdir_warn_under_default_capture(tmp_path, sidefx_recorder):
+    """告警输出通道(真嵌套 pytest, 不带 -s): 外部 TMPDIR 被忽略的 [WARN] 在子进程 stderr 里出现且只出现一次,
+    会话照常跑完。红->绿: 不重放时这一行被 pytest 加载 conftest 期间的全局捕获吞掉, stderr 里没有。
+    """
+    hash8 = tb._repo_hash()
+    base = tmp_path / tb.BOOTSTRAP_MARK
+    external = _external_tmp_samples()[0] + "-not-marked"
+    proc = _run_nested_pytest(sidefx_recorder, tmp_path, base, {"TMPDIR": external})
+
+    tail = f"\n--- stdout ---\n{proc.stdout[-1500:]}\n--- stderr ---\n{proc.stderr[-1500:]}"
+    assert proc.returncode == 0, f"嵌套会话没正常跑完: rc={proc.returncode}{tail}"
+    assert re.search(r"\d+ passed", proc.stdout), f"嵌套会话要用例跑绿:{tail}"
+    assert proc.stderr.count("[WARN] 外部 TMPDIR 已忽略") == 1, f"[WARN] 要在 stderr 里出现且只出现一次:{tail}"
+    assert repr(external) in proc.stderr, "警告以 {env!r} 打印原值"
+    assert (base / hash8 / tb.OWNER_MARK).is_file(), "外部值被忽略: 实例目录落在桩好的 base 下"
+
+
+def test_nested_pytest_shows_leftover_warn_under_default_capture(tmp_path, sidefx_recorder):
+    """同一条通道: 接管后清扫残骸时「有条目删不掉」的 [WARN] 同样在默认捕获的子进程 stderr 里出现且只出现一次,
+    会话照常跑完。注入点 = -p 插件把指定暂存目录的清空结果伪造成没删净(跨平台成立, 不靠文件占用 / 权限)。
+    """
+    hash8 = tb._repo_hash()
+    base = tmp_path / tb.BOOTSTRAP_MARK
+    leftover = base / f"{hash8}.old-{DEAD_PID}"
+    leftover.mkdir(parents=True)
+    proc = _run_nested_pytest(sidefx_recorder, tmp_path, base, {"AQ_WARN_GUARD_UNDELETABLE": leftover.name})
+
+    tail = f"\n--- stdout ---\n{proc.stdout[-1500:]}\n--- stderr ---\n{proc.stderr[-1500:]}"
+    assert proc.returncode == 0, f"嵌套会话没正常跑完: rc={proc.returncode}{tail}"
+    assert re.search(r"\d+ passed", proc.stdout), f"嵌套会话要用例跑绿:{tail}"
+    assert proc.stderr.count("[WARN] 上一轮实例目录没清净") == 1, f"[WARN] 要在 stderr 里出现且只出现一次:{tail}"
+    assert leftover.name in proc.stderr and "有条目删不掉" in proc.stderr, f"要点名没清净的残骸与原因:{tail}"
+    assert leftover.is_dir(), "注入的是删不掉: 残骸原样留着, 下一轮再清"
+    assert (base / hash8 / tb.OWNER_MARK).is_file(), "带着残留继续: 实例目录照常就位"
+
+
+def test_warn_stash_and_replay_contract(monkeypatch):
+    """F7: _warn / replay_warnings 契约 —— 会吞输出的捕获流(stderr 被换成别的对象)只暂存、不直接写(直接写会与
+    回写 / 重放叠加成两遍); -s 口径(stderr 仍是启动时那个对象)直出不暂存; 重放写一遍即清空, 重复进入不打两遍;
+    重放自己出错不往外抛, 暂存照样清空。"""
+    monkeypatch.setattr(tb, "_WARN_STASH", [])
+    startup = sys.__stderr__
+    # 捕获开着: stderr 被换成别的对象 -> 只暂存, 不直接写它
+    sink = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", sink)
+    tb._warn("[WARN] captured-one")
+    assert sink.getvalue() == "", "会吞的捕获流只暂存, 不直接写(否则与回写 / 重放叠加成两遍)"
+    assert tb._WARN_STASH == ["[WARN] captured-one"], "捕获开着: 暂存"
+    # -s 口径: stderr 就是启动时那个对象 -> 直出, 不暂存
+    monkeypatch.setattr(sys, "__stderr__", sink)
+    tb._warn("[WARN] direct-two")
+    assert sink.getvalue() == "[WARN] direct-two\n"
+    assert tb._WARN_STASH == ["[WARN] captured-one"], "-s 下不暂存, 也就不会重放"
+    monkeypatch.setattr(sys, "__stderr__", startup)
+    # 重放(pytest_configure 时刻: stderr 是启动时那个对象): 只写暂存的那条, 写完清空; 再进一次什么都不打
+    live = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", live)
+    monkeypatch.setattr(sys, "__stderr__", live)
+    tb.replay_warnings()
+    assert live.getvalue() == "[WARN] captured-one\n"
+    assert tb._WARN_STASH == [], "重放后清空暂存"
+    tb.replay_warnings()
+    assert live.getvalue() == "[WARN] captured-one\n", "重复进入 pytest_configure 不打两遍"
+    # 尽力而为: stderr 写不动时重放不往外抛, 暂存照样清空
+    tb._WARN_STASH.append("[WARN] broken-three")
+
+    class _Broken:
+        def write(self, _data):
+            raise OSError("stream closed")
+
+        def flush(self):
+            raise ValueError("flush of closed file")
+
+    monkeypatch.setattr(sys, "stderr", _Broken())
+    tb.replay_warnings()
+    assert tb._WARN_STASH == []
+
+
+def test_stashed_warn_replayed_before_rejection_exit(tmp_path, monkeypatch, capsys):
+    """F7 死路保底: 自举早期暂存的 [WARN](外部 TMPDIR 已忽略)在随后被拒 rc=3 的 SystemExit 出口前重放出来 ——
+    拒绝出口走不到 pytest_configure, 暂存告警不丢; [FATAL] 拒绝行照旧直写、行为不变。"""
+    base = _fake_base(tmp_path, monkeypatch)
+    d = base / HASH8
+    d.mkdir()
+    (d / tb.OWNER_MARK).write_text(tb._owner_mark_text(tb._proc_create_time(os.getpid())), encoding="utf-8")
+    external = _external_tmp_samples()[0] + "-not-marked"
+    _fresh(monkeypatch)
+    monkeypatch.setenv("TMPDIR", external)
+    monkeypatch.setattr(sys, "stderr", io.StringIO())  # 模拟捕获流开着: _warn 只暂存
+
+    with pytest.raises(SystemExit) as caught:
+        tb._acquire_instance_root(argv=[])
+
+    assert caught.value.code == tb.RC_TEST_LOCKED
+    assert tb._WARN_STASH == [], "拒绝出口前已重放并清空暂存"
+    captured = sys.stderr.getvalue()
+    assert "[WARN] 外部 TMPDIR 已忽略" in captured and repr(external) in captured, f"暂存的告警要重放出来:\n{captured}"
+    assert "测试实例目录被占" in captured, "[FATAL] 拒绝行照旧直写"
+    assert captured.index("测试实例目录被占") < captured.index("[WARN] 外部 TMPDIR 已忽略"), "拒绝行先出, 暂存告警随后重放"
+
+
+def test_nested_pytest_tee_sys_shows_warn_once(tmp_path, sidefx_recorder):
+    """F4: --capture=tee-sys 下 conftest 加载时 sys.stderr 是已实时转发到原流的 TeeCaptureIO(带 _other): 不暂存、
+    pytest_configure 不重放, 外部 TMPDIR 被忽略的 [WARN] 在子进程 stderr 里只出现一次(原先判据只比 sys.__stderr__
+    会暂存再重放, 同一条打两遍), 会话 rc=0。"""
+    hash8 = tb._repo_hash()
+    base = tmp_path / tb.BOOTSTRAP_MARK
+    external = _external_tmp_samples()[0] + "-not-marked"
+    proc = _run_nested_pytest(sidefx_recorder, tmp_path, base, {"TMPDIR": external}, extra_args=("--capture=tee-sys", ))
+
+    tail = f"\n--- stdout ---\n{proc.stdout[-1500:]}\n--- stderr ---\n{proc.stderr[-1500:]}"
+    assert proc.returncode == 0, f"嵌套会话没正常跑完: rc={proc.returncode}{tail}"
+    assert re.search(r"\d+ passed", proc.stdout), f"嵌套会话要用例跑绿:{tail}"
+    assert proc.stderr.count("[WARN] 外部 TMPDIR 已忽略") == 1, f"tee-sys 下 [WARN] 只出现一次(不重放两遍):{tail}"
+    assert repr(external) in proc.stderr
+    assert (base / hash8 / tb.OWNER_MARK).is_file()
+
+
+def test_nested_pytest_xdist_worker_warn_shows_once(tmp_path, sidefx_recorder):
+    """F4/F8: xdist(-n 1, 默认捕获, 不带 -s)同时注入 controller 与 worker 两侧 [WARN]:
+    controller 的默认捕获流(EncodedFile)会吞 -> _warn 只暂存、不直接写(否则 pytest 收尾回写 + pytest_configure
+    重放叠加成两遍), 由 pytest_configure 重放一次; worker 的 execnet 替换流是普通 TextIOWrapper(直通, 不暂存,
+    worker 的 pytest_configure 不重放)。断言每条 [WARN] 在子进程 stderr 里各只出现一次, 会话 rc=0。
+    注入点 = -p 插件在 bootstrap 入口前打一条 [WARN](controller / worker 各自一条, 按 PYTEST_XDIST_WORKER 区分)。
+    外层是全量 xdist 时(本用例跑在 xdist worker 里)嵌套 env 由 _clean_nested_cov_env 清掉继承的 xdist 身份
+    (PYTEST_XDIST_WORKER / _COUNT / _TESTRUNUID), 嵌套 controller 不会带着 worker id 再打一条。"""
+    hash8 = tb._repo_hash()
+    base = tmp_path / tb.BOOTSTRAP_MARK
+    proc = _run_nested_pytest(
+        sidefx_recorder,
+        tmp_path,
+        base,
+        {
+            "AQ_WARN_GUARD_WORKER_WARN": "xdist-worker-guard",
+            "AQ_WARN_GUARD_CONTROLLER_WARN": "xdist-controller-guard",
+        },
+        n="1",
+    )
+
+    tail = f"\n--- stdout ---\n{proc.stdout[-1500:]}\n--- stderr ---\n{proc.stderr[-1500:]}"
+    assert proc.returncode == 0, f"嵌套会话没正常跑完: rc={proc.returncode}{tail}"
+    assert re.search(r"\d+ passed", proc.stdout), f"嵌套会话要用例跑绿:{tail}"
+    assert proc.stderr.count("[WARN] 工作进程守阵") == 1, f"worker 的 [WARN] 在 stderr 里只出现一次:{tail}"
+    assert proc.stderr.count("[WARN] 控制器守阵") == 1, f"controller 的 [WARN] 在 stderr 里只出现一次:{tail}"
+    assert "xdist-worker-guard" in proc.stderr and "xdist-controller-guard" in proc.stderr
+    assert (base / hash8 / tb.OWNER_MARK).is_file(), "实例目录由 controller 就位"
+
+
+def test_plan_warn_channel_wording_states_silent_task_boundary():
+    """F1: 计划 §08.3 的告警输出通道口径句写准确 —— 裸 pytest 与非静默任务(如 test.one)可见, 静默任务
+    (test.full / test.quick / test.pkg)成功输出只留结论行、[WARN] 会被引擎过滤; 不再写「经 commands run 时
+    显示在结论行之后」。只读计划 HTML, 不 import 引擎、不读 skill 代码。"""
+    plan = (REPO / "memory-bank" / "plans" / "26-12-19-0719-plan-test-tmp-root-reap.html").read_text(encoding="utf-8")
+    i = plan.find("自举期的非致命告警")
+    assert i >= 0, "计划 §08.3 缺告警输出通道口径句"
+    sentence = plan[i:i + 900]
+    assert "经 <code>commands run</code> 时显示在结论行之后" not in plan, "旧口径已不成立, 不得留在计划里"
+    assert "test.full" in sentence and "test.quick" in sentence and "test.pkg" in sentence
+    assert "silent_success" in sentence and "结论行" in sentence
+    assert "test.one" in sentence and "裸 pytest" in sentence
