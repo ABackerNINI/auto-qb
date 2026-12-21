@@ -778,7 +778,7 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
 
     # 开轮自带 pack(计划 26-12-13-1355 第 2 批): 一个调用完成 pack + 派遣单。
     # 同步与全量闸门只在本批首轮做一次(D8), 这里不检查落后 —— 复评轮更不再查(pre 已退役, post 只报告)。
-    pack = run_pack(root, args.base)
+    pack = run_pack(root, args.base, fmt=not getattr(args, "no_fmt", False))
     base_rev = pack["base"]
     base_hash = pack["base_hash"]
     total = pack["total"]
@@ -1423,6 +1423,7 @@ def main(argv: list[str] | None = None) -> int:
     p_dispatch.add_argument("--base", help="评审基准修订(缺省取自动现算的闸门锚点)")
     p_dispatch.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
     p_dispatch.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
+    p_dispatch.add_argument("--no-fmt", action="store_true", help="跳过自带 pack 前的 dev.fmt(诊断用; 默认格式化本批 src/、tests/ 可评 py)")
     p_dispatch.add_argument("--seam", action="store_true", help="收口批接缝终审旗标(D13): 派遣单加接缝终审段")
 
     p_verify = sub.add_parser("verify", help="三钉机检: --phase pre|post")

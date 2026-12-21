@@ -27,6 +27,7 @@
 - DispatchFacesTest   固定表(计划 26-12-13-1355 D3): 400 行以内不敏感派 1 个(正确性) / 只超行数派 2 个(正确性 + 测试缺口) / 只敏感派 2 个(正确性 + 安全) / 两者都中派 3 个; 400/401 边界; 阈值单点(闸门的 CEILING 与 pack 分档同引 review_content.TIER_LINE_LIMIT)
 - AfterFixResolveTest 修复后的去向判定(review_content.resolve_after_fix, 计划 26-12-13-1355 D6; 纯函数不读盘): 首轮后(轮数 1)累计修复 ≤ 上限且未修 blocker -> selfcheck / 101 行 -> rereview 且原因报实数(边界: 恰好 100 行放行) / 修了 blocker 不论行数 -> rereview, 两个扳机同时命中原因逐条给 / 增量不可判定与快照否决(blocked: 触红线这类与行数无关的否决)-> rereview / 复评后(轮数 ≥ 2)未再修 blocker -> close 且不看行数(0/100/101/500/None 都收批, blocked 也不再参与) / 又修 blocker -> rereview(轮数 3 同段) / 轮数 1 与 2 落在不同段(同一组输入两种结论) / 上限是入参不是常量(换上限边界跟着走) / 轮数 0 或负、负行数 -> ValueError 不落成任何去向(未收 fail-closed 的另一半) / 去向三种与事实状态四种常量钉值, review_handoff 用 import 而非同值抄本
 - PackDestinationLineTest pack 去向行端到端(计划 26-12-13-1355 D6; §04 第 2 批验收项「去向判定覆盖四种情形」): 真 pack + 手写台账 —— 首轮行不变 / 没开过轮(pack 跑多次)事实照打、去向待定 / 首轮后 5 行无 blocker -> 可自查闭合且给出 `· 自查 5 行` / 首轮后 101 行 -> 复评一轮(报实数 + 下一步命令) / 首轮后修 blocker 行数再小也复评(入池·drop 的 blocker 不算) / 复评后 120 行超线 -> 直接收批、不再说「必须重派复评」(旧缺陷回归) / 复评后小修也收批且不带 `· 自查` / 复评后又修 blocker -> 再核一轮 / 最新一轮未收 -> 去向待定先收轮 / 台账不可读 -> pack 仍 rc=0、无 [FAIL]、不改台账 / 最新编号轮作废时退到最新非 void 轮; 直调 selfcheck_line —— 快照层面四种否决(缓存损坏·基线失效·增量不可判定·触红线)首轮后只能复评、复评后不再参与 / 首轮记录叠加已收台账不当成首批 / 上限取 SELFCHECK_LINE_LIMIT 不是写死 / import 方向无模块级环(review_pack 只在函数内局部 import review_handoff)
+- PackPreformatTest   pack 默认在算基哈希前经 commands 引擎调 dev.fmt(假 run.py 记录调用并模拟格式化, 证明哈希按格式化后的树算); --no-fmt 跳过引擎调用且文件保持原样; dev.fmt 失败 fail-closed(rc=2 + [FAIL] 且不出基哈希); 引擎缺失优雅跳过; 大批按 7000 字符分片且不丢路径; dispatch --no-fmt 转发到自带 pack
 - SnapshotTest        修复循环增量快照(review_snapshot, 计划 26-11-29-0135): 首轮无上轮快照 -> 自查通道不适用 + 缓存记录结构(anchor/tree 40hex/increment None/first_round) + 快照树不含 .review-cache/(ls-tree 负例); 第二轮现算修复增量 1 行 -> 允许自查; 缓存自身不计入评审规模(.review-cache/ 排除面) + .gitignore 排除层(缓存不进规模/未跟踪面, git status 无缓存条目; 中性被忽略路径 ignored-dir/x.py 不计行不入清单, 钉 git --exclude-standard); 增量 120 行 -> 关闭(超 100 行) + 阈值边界(100 行允许/101 行关闭; 阈值 30 提到 100, 计划 26-12-13-1355 D6); 批级敏感面(password 行)不再否决 -> 允许, 敏感面照记进快照、预警行照报(D6); 批级红线(config.yml)-> 关闭; 累计口径防洗(blocker 钉面: 120 行判关闭后重跑仍 120、补 1 行 -> 121 仍关闭); 无改动重跑 -> 增量 0 允许; 缓存损坏 -> fail-closed 且本批基线永久失效到换锚点(连续重跑仍关闭, 换锚点回首轮: 首轮/不适用 + first_round=True/baseline_invalid=False); 捕获失败条目不毒化链(基线取首条有效树) + 基线树对象失效 -> 增量真实不可判定(不可用/关闭); 换锚点 -> 首轮; 记账类/生成物(gen_all --list 清单面)补写不产生增量
 - CheckTest           PASS(rc=0); 幻觉引文/超窗/缺字段/坏枚举/过短引文/非字符串字段/缺文件 REFUTE(rc=1); 窗口边界与 --window; stdin; 根外与穿越 REFUTE; 快照 root(无 .git)放行; 非 UTF-8 兜底; 行注入单行化; 非 JSON/非数组/非 UTF-8 输入 rc=2; 空数组 rc=0; 元素非对象 rc=1
 - BatchBaseHashTest   基哈希(batch_base_hash, 共享模块 review_content): 同树确定且 12hex; 金值锁规范化格式(固定 fixture 硬编码 12hex, 改钉子必红须显式换金值); 记账类/生成物变更(含未跟踪)不动哈希; 可评已跟踪/未跟踪变更动哈希; 工作树 CRLF 行尾噪音不动哈希(--ignore-cr-at-eol 两侧压掉); 未跟踪文件序无关(按 path 排序); repo 配置逐颗覆写(diff.context/前缀/颜色/算法/orderFile/excludesFile/quotepath/diff.external...)哈希不漂(env 掐 system+global + -c 逐键压 repo 的回归); 工作树改名按删+增展开(name-only 两条路径/无 rename 段); pathspec 逐字精确(f[1].txt 不 glob 误匹配、分块不重复); pack 输出「基哈希:」行与共享实现同值; generated_paths 优先 gen_all --list 清单(反斜杠归一)
@@ -6514,6 +6515,111 @@ class ReviewFinalizeTest(_DispatchFixture):
         after = next(f for f in self.ledger()["findings"] if f["id"] == fid)
         self.assertEqual(after["disposition"]["state"], "issue")
         self.assertEqual(after["disposition"]["by"], "agent", "重跑 ingest 不覆盖 agent 处置")
+
+
+class PackPreformatTest(unittest.TestCase):
+    """pack 默认在算基哈希前经 commands 引擎调 dev.fmt(不重写 yapf 逻辑); --no-fmt 跳过。
+
+    临时仓放一个假 run.py 记录调用并模拟格式化, 证明「格式化发生在哈希之前」与逃生口有效。
+    """
+    def setUp(self):
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmpdir.name)
+        self.base = _make_repo(self.tmp, sensitive=False)
+        tests = self.tmp / "tests"
+        tests.mkdir()
+        (tests / "fmt_me.py").write_text("x=1\n", encoding="utf-8")
+        self.marker = self.tmp.parent / f"fmt-called-{self.tmp.name}"
+        engine = self.tmp / ".agents" / "skills" / "commands" / "scripts" / "run.py"
+        engine.parent.mkdir(parents=True)
+        engine.write_text(
+            "import pathlib, sys\n"
+            "args = sys.argv[1:]\n"
+            "assert args[:3] == ['run', 'dev.fmt', '--'], args\n"
+            f"with pathlib.Path({str(self.marker)!r}).open('a', encoding='utf-8') as fh:\n"
+            "    fh.write(chr(10).join(args[3:]) + chr(10))\n"
+            "for rel in args[3:]:\n"
+            "    p = pathlib.Path(rel)\n"
+            "    p.write_text(p.read_text(encoding='utf-8').replace('x=1', 'x = 1'), encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+
+    def tearDown(self):
+        self.marker.unlink(missing_ok=True)
+        self._tmpdir.cleanup()
+
+    def test_pack_calls_dev_fmt_before_hashing(self):
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[fmt] 已调用 dev.fmt 格式化 1 个可评 py 文件", proc.stdout)
+        self.assertTrue(self.marker.is_file(), "假引擎没有记录调用")
+        self.assertEqual(self.marker.read_text(encoding="utf-8").splitlines(), ["tests/fmt_me.py"])
+        self.assertEqual((self.tmp / "tests" / "fmt_me.py").read_text(encoding="utf-8"), "x = 1\n")
+        # 基哈希按格式化后的树算: 再跑一次 --no-fmt 必与首次同哈希
+        after = _run_script("pack", "--base", self.base, "--root", str(self.tmp), "--no-fmt")
+        self.assertEqual(after.returncode, 0, after.stdout + after.stderr)
+        self.assertEqual(_line_of(proc.stdout, "基哈希:"), _line_of(after.stdout, "基哈希:"))
+
+    def test_no_fmt_skips_engine(self):
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp), "--no-fmt")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("[fmt] 已调用", proc.stdout)
+        self.assertFalse(self.marker.exists())
+        self.assertEqual((self.tmp / "tests" / "fmt_me.py").read_text(encoding="utf-8"), "x=1\n")
+
+    def test_dev_fmt_failure_fails_closed(self):
+        # 失败分支必须拦下, 不能用未格式化内容静默算基哈希(否则重演 hash 漂移)
+        engine = self.tmp / ".agents" / "skills" / "commands" / "scripts" / "run.py"
+        engine.write_text("import sys\nsys.exit(1)\n", encoding="utf-8")
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("[FAIL] pack 前 dev.fmt 失败(rc=1)", proc.stderr)
+        self.assertNotIn("基哈希:", proc.stdout)
+
+    def test_missing_engine_skips_gracefully(self):
+        # 临时仓夹具形态: 有可评 py 但没有 commands 引擎 -> 跳过且不改文件
+        engine = self.tmp / ".agents" / "skills" / "commands" / "scripts" / "run.py"
+        engine.unlink()
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[fmt] 跳过: 未找到 commands 引擎", proc.stdout)
+        self.assertIn("基哈希:", proc.stdout)
+        self.assertEqual((self.tmp / "tests" / "fmt_me.py").read_text(encoding="utf-8"), "x=1\n")
+
+    def test_dispatch_no_fmt_skips_engine(self):
+        # dispatch 的 --no-fmt 必须真的转发到自带 pack, 否则诊断逃生口是假开关
+        proc = _run_dispatch("dispatch", "--base", self.base, "--root", str(self.tmp), "--no-fmt")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertFalse(self.marker.exists())
+        self.assertEqual((self.tmp / "tests" / "fmt_me.py").read_text(encoding="utf-8"), "x=1\n")
+
+    def test_dev_fmt_chunks_large_path_list(self):
+        # 引擎内部 shell=True 受 cmd.exe 8191 上限, 大批可评 py 必须分片且不丢路径
+        for i in range(90):
+            name = f"chunk_{i:03d}_" + "x" * 70 + ".py"
+            (self.tmp / "tests" / name).write_text("x=1\n", encoding="utf-8")
+        engine = self.tmp / ".agents" / "skills" / "commands" / "scripts" / "run.py"
+        engine.write_text(
+            "import pathlib, sys\n"
+            "args = sys.argv[1:]\n"
+            "assert args[:3] == ['run', 'dev.fmt', '--'], args\n"
+            "paths = args[3:]\n"
+            "assert sum(len(p) + 1 for p in paths) <= 7000, len(paths)\n"
+            f"with pathlib.Path({str(self.marker)!r}).open('a', encoding='utf-8') as fh:\n"
+            "    fh.write(chr(10).join(paths) + chr(10))\n"
+            "for rel in paths:\n"
+            "    p = pathlib.Path(rel)\n"
+            "    p.write_text(p.read_text(encoding='utf-8').replace('x=1', 'x = 1'), encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[fmt] 已调用 dev.fmt 格式化 91 个可评 py 文件", proc.stdout)
+        self.assertIn("批)", proc.stdout)
+        recorded = self.marker.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(recorded), 91)
+        self.assertEqual(len(set(recorded)), 91)
+        self.assertTrue(all((self.tmp / rel).read_text(encoding="utf-8") == "x = 1\n" for rel in recorded))
 
 
 if __name__ == "__main__":

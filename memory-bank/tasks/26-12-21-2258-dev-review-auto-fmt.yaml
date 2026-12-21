@@ -1,0 +1,24 @@
+key: dev-review-auto-fmt
+topic: dev-review-auto-fmt
+plan: ''
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: implement
+  state: done
+  evidence: review_pack.run_pack 默认在 numstat/base_hash 前经 commands 引擎调 dev.fmt, 只覆盖本批 src/、tests/ 可评 py; review.pack/review.dispatch 均加 --no-fmt; 文档与代码评审契约同步
+  updated: 2026-12-21 23:51
+events:
+- time: 2026-12-21 23:51
+  command: kb.step
+  step: implement
+  from: open
+  to: done
+- time: 2026-12-22 00:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review.pack/review.dispatch 开轮前默认经 commands 引擎调 dev.fmt(复用提交闸门同一命令, 不重写 yapf); 支持 --no-fmt 诊断逃生口, 按 7000 字符预算分片避开 cmd.exe 上限, fail-closed; 新增 6 例 PackPreformatTest, 修复 pitfall ledger 行号漂移; test.full 8127 passed, r3 正确性零发现收轮(Review: 217 行/基 054fb72af4ea)'
+hold: ''
+checksum: 4c69c369ff5076a80e0e31ffedef41f47a00fc60b2985849fd2a561b316ba7e4
