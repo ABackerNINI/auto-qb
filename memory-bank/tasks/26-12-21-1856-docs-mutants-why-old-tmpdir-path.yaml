@@ -1,0 +1,15 @@
+key: docs-mutants-why-old-tmpdir-path
+topic: docs-mutants-why-old-tmpdir-path
+plan: ''
+issues:
+- memory-bank/issues/26-12-21-1856-docs-docs-mutants-why-old-tmpdir-path.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-21 18:56
+events: []
+hold: ''
+checksum: b6870594f20d8e2eb259530c9c4f883d058f0a7d65120798a25ca20dc31b47db

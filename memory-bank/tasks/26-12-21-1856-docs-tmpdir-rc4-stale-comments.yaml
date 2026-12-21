@@ -1,0 +1,15 @@
+key: docs-tmpdir-rc4-stale-comments
+topic: docs-tmpdir-rc4-stale-comments
+plan: ''
+issues:
+- memory-bank/issues/26-12-21-1856-docs-docs-tmpdir-rc4-stale-comments.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-21 18:56
+events: []
+hold: ''
+checksum: a8474362c1a5f6c5ddff75a218285bc70432d0e06eddf28575990e9116b0afbb

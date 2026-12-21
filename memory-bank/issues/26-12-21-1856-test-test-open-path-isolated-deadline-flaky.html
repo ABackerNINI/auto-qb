@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>open_path_isolated deadline 用例间歇失败(shell_timeout=0.01 与 Shell 段耗时 0.009s 贴边) · test · 计划外问题</title>
+<meta name="issue-slug" content="test-open-path-isolated-deadline-flaky">
+<meta name="issue-stamp" content="26-12-21-1856">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="test-open-path-isolated-deadline-flaky">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-21-1856-test-open-path-isolated-deadline-flaky.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="open_path_isolated deadline 用例间歇失败(shell_timeout=0.01 与 Shell 段耗时 0.009s 贴边)">
+<meta name="issue-summary" content="2026-12-20 批 dd59cda4fa5c 收尾闸门预跑 test_open_path_isolated_deadline_stops_fallback_chain 首跑红, 单文件复跑 5/5 绿; shell_timeout=0.01 与 Shell 调用耗时 0.009s 贴边, 该批任务未改该文件">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>open_path_isolated deadline 用例间歇失败(shell_timeout=0.01 与 Shell 段耗时 0.009s 贴边)</h1>
+<p class="lede">闸门预跑 test_open_path_isolated_deadline_stops_fallback_chain 首跑红, 单文件复跑 5/5 绿; shell_timeout=0.01 与 Shell 调用耗时 0.009s 贴边, 本轮任务未改该文件</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-21-1856-test-test-open-path-isolated-deadline-flaky</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 18:56</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-20 批 <code>dd59cda4fa5c</code> 收尾闸门预跑 <code>test.full</code>（reason 提交闸门）时，<code>tests/unit/test_utils_open_path_isolated.py::test_open_path_isolated_deadline_stops_fallback_chain</code> 失败一次（1 failed, 7995 passed, 9 skipped）。该批任务未修改该文件。随后单文件 <code>test.one tests/unit/test_utils_open_path_isolated.py</code> 连续复跑 5 次全绿（rc=0），重跑闸门绿。用例以 <code>shell_timeout=0.01</code>（10ms）等 Shell 段慢返回后断言不再起字符串兜底；失败日志显示 Shell 段实际耗时 0.009s。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 闸门预跑失败原文（取证 2026-12-21，宿主日志 NBD4-A6NF.log，2026-12-20 13:20 左右）
+================================== FAILURES ===================================
+____________ test_open_path_isolated_deadline_stops_fallback_chain ____________
+[gw1] win32 -- Python 3.13.15 C:\Users\11059\Desktop\Projects\zcode\auto-qb-zcode-clone1\.venv\Scripts\python.exe
+  &gt;       assert not string_calls, "deadline 已过, 不该再起字符串路线"
+  E       AssertionError: deadline 已过, 不该再起字符串路线
+  E       assert not [('R:\\Temp\\auto-qb-tests\\acb2ba26\\pytest-of-11059\\pytest-0\\popen-gw1\\test_open_path_isolated_deadli0\\target',)]
+  tests\unit\test_utils_open_path_isolated.py:322: AssertionError
+  ------------------------------ Captured log call ------------------------------
+  DEBUG    auto_qb.infra.utils:utils.py:1008 打开目标文件夹: Shell 段进入 | select=True path=...
+  DEBUG    auto_qb.infra.utils:utils.py:1015 打开目标文件夹: 调用 _win_shell_open(...) | ...
+  DEBUG    auto_qb.infra.utils:utils.py:1020 打开目标文件夹: _win_shell_open 失败(耗时 0.009s) | ...
+  DEBUG    auto_qb.infra.utils:utils.py:1024 打开目标文件夹: _win_string_open 返回(耗时 0.000s) | ...
+  DEBUG    auto_qb.infra.utils:utils.py:1043 打开目标文件夹: Shell 段退出(耗时 0.009s) | ...
+=========================== short test summary info ===========================
+  FAILED tests/unit/test_utils_open_path_isolated.py::test_open_path_isolated_deadline_stops_fallback_chain
+  1 failed, 7995 passed, 9 skipped, 17 warnings in 163.72s (0:02:43)
+
+# 单文件复跑（5 次 test.one，均 rc=0；宿主日志目录 %LOCALAPPDATA%\commands-host\logs\，job: 6BMF-FD4X / AWR8-SNKW / HQD0-ZCA2 / PZH0-9MJN / 1TBP-426K）
+# 6BMF-FD4X.log
+[ok] test.one (5.1s)
+  8 passed in 0.73s
+# AWR8-SNKW.log
+[ok] test.one (2.0s)
+  8 passed in 0.73s
+# HQD0-ZCA2.log
+[ok] test.one (2.0s)
+  8 passed in 0.71s
+# PZH0-9MJN.log
+[ok] test.one (2.1s)
+  8 passed in 0.75s
+# 1TBP-426K.log
+[ok] test.one (2.0s)
+  8 passed in 0.76s</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td><code>shell_timeout=0.01</code> 的 10ms 窗口与 Shell 段实际耗时贴边（失败日志 Shell 段 0.009s），并行/高负载下偶发</td></tr>
+    <tr><td>影响范围</td><td>仅 <code>tests/unit/test_utils_open_path_isolated.py::test_open_path_isolated_deadline_stops_fallback_chain</code> 一条；2026-12-20 批 <code>dd59cda4fa5c</code> 收尾闸门预跑首次撞红</td></tr>
+    <tr><td>严重度</td><td>低（测试间歇性红 / 边界竞态，不影响生产）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>tests/unit/test_utils_open_path_isolated.py:291</code>（取证 2026-12-21）· 函数 <code>test_open_path_isolated_deadline_stops_fallback_chain</code> · grep 关键词 <code>shell_timeout=0.01</code> / <code>deadline 已过, 不该再起字符串路线</code>。</li>
+    <li>产品侧：<code>src/auto_qb/infra/utils.py</code> 的 <code>open_path_isolated</code> / <code>_run</code>（失败日志行号 1008/1015/1020/1024/1043，取证 2026-12-21）。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查（已排除：批 dd59cda4fa5c 改动引入 —— 未修改该文件；确定性必现 —— 同文件单跑 5/5 绿；边界竞态仅为假设，未证实）</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>待定（可考虑：给 10ms deadline 留足余量或改为事件驱动；认领后先复验）。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-21 18:56 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-21-1856-test-test-open-path-isolated-deadline-flaky.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

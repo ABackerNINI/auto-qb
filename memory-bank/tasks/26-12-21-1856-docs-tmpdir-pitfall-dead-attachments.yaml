@@ -1,0 +1,15 @@
+key: docs-tmpdir-pitfall-dead-attachments
+topic: docs-tmpdir-pitfall-dead-attachments
+plan: ''
+issues:
+- memory-bank/issues/26-12-21-1856-docs-docs-tmpdir-pitfall-dead-attachments.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-21 18:56
+events: []
+hold: ''
+checksum: 80e7af7f3beb7e35f1b5b3931f9da58a509f9c8630e1eee2156534980175fb94
