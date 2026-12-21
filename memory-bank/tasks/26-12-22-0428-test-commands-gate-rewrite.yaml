@@ -98,5 +98,10 @@ events:
   step: ''
   from: ''
   to: '主 agent 总验收闭环: 三阶段子代理实施全部落地后, 主会话做 r1 三面评审→6 条发现全修→r2 三面复评→零未闭合; 发现×修复对照已写入 verify 步骤证据(F1/F3 OR 单占位符收窄、F2 sys.path 复原、F4 替身 check 对齐、F5 wrapper 拼接分支单测、F6 真 git 去重冒烟); test.full 8145 passed/10 skipped/99%, review 整包 371 passed, 定向四文件 198 passed; 收批 trailer 已取, 未 commit/push。'
+- time: 2026-12-22 07:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'ship.commit 合流复跑暴露高负载偶红: test_pipeline.test_timeout_is_failure 只认看门狗的“超时”文案, 高负载下走“卡死”分支而误红; 断言改为同时接受两条 rc=-1 合法文案, 逐字对应 run_capture 两条路径; test_pipeline 94 passed+10 subtests, 单面评审收批后作为新提交入库。'
 hold: ''
-checksum: 9ce9cd0f4c410ed0eeaffba2da46deae9af328c0a4b4e812e8905ea905e5b7ac
+checksum: f68027bb3afe618b953f45dc10b3d255cb8d5e1ae9223852a26a9414b5876700

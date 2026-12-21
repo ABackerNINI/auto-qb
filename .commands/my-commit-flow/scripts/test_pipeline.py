@@ -355,7 +355,12 @@ class RunGatesTest(unittest.TestCase):
         )
         self.assertEqual(len(failures), 1)
         self.assertEqual(failures[0][2], -1)
-        self.assertIn("超时", failures[0][4])
+        # rc=-1 的看门狗有两条合法文案: communicate 到点 = "超时", 线程卡在管道/系统调用 = "卡死";
+        # 高负载下后者也会出现(2026-12-22 ship.commit 合流复跑实测), 两者都属超时失败。
+        self.assertTrue(
+            "超时" in failures[0][4] or "卡死" in failures[0][4],
+            f"看门狗失败文案须带超时语义: {failures[0][4]}",
+        )
 
     def test_manual_gate_is_not_executed(self) -> None:
         cmd = f'"{PY}" -c "import sys; sys.exit(3)"'
