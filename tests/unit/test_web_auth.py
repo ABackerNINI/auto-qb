@@ -900,7 +900,7 @@ def test_oversized_request_line_hits_h11_default_cap(web_env):
 
     from auto_qb.webui import start_web_server, stop_web_server
 
-    from _test_ports import free_port as _free_port  # 端口单点(防散落守卫: tests/test_free_port.py)
+    from _test_ports import free_port as _free_port  # 端口单点(防散落守卫: tests/unit/test_free_port.py)
 
     mgr, _client = web_env
     mgr.config.web.port = _free_port()

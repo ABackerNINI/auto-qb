@@ -62,13 +62,15 @@ commands run test.perf                             # 性能基准: 无插桩环�
 - **关沙箱(应急面)**: 子进程无法自判沙箱, 不做代码级拦截; 关沙箱 = agent 侧 shell 显式关闭, 或用户侧 Settings → Permission Approval(`%USERPROFILE%\.trae-cn\permission\global.json`)关掉该工作区 shell 沙箱。
 - **同族坑**: 沙箱假红判据与复发史见 `kb.pit show sandbox-full-run`; 守护进程装机/换机/作业环境三类坑见 `kb.pit show host-forward-daemon`。
 
-## ⚠️ `TMPDIR` 已内置在 task 里 —— 不要再手工加前缀
+## ⚠️ `TMPDIR` 由 pytest 进程内自举探测 —— 不要再手工加前缀
 
 - **历史**: 工具 shell 的 `TMPDIR` 曾默认指向 `H:\Temp`, pytest 会在**会话结束的清理阶段**抛
   `PermissionError`(**测试本身是过的**)⇒ **退出码非 0**、提交闸门误判红; 改 H 盘权限 / 只改 `TMP` / `TEMP` /
   只加 `--basetemp` 均**无效**(Python 的 `tempfile` **先读 `TMPDIR`**)。
-- **现在**: 前缀写在 `.commands/test/` 这个包里(`test.full` / `test.quick` / `test.one`),
-  调用者**看不见也不用管** —— 这正是把命令收进包的价值: 不该靠每个人记得导出。
+- **现在**: 前缀写法**已废止**(2026-11-02, 计划 26-11-02-0657) —— `TMPDIR` 不再由命令前缀设置, 改由
+  `tests/unit/_tmp_bootstrap.py` 在 pytest 进程内自举探测(单一配置点 `TMP_ROOT_CANDIDATES`, R→H→系统 temp,
+  实例根固定为 `<base>/<hash8>/`); 外部 TMPDIR 不含自举标记 → `[WARN]` 响亮警告后忽略其值、由自举接管
+  (不再 rc=4), 调用者**看不见也不用管**。
 - ⚠ 手工加 POSIX 前缀 `TMPDIR=… cmd` 在本 shell **不生效**(实测 rc=1), 别再这么写。
 - 完整判据与"治本解"见 `kb.pit show tmpdir`。
 

@@ -5,8 +5,8 @@ TOCTOU 窗口(取到的端口在 socket 关闭后被别的进程抢走), 高机�
 本模块收敛为单一实现: 至多取 3 个不同端口, 逐个**回绑自验**(候选被抢即换下一个),
 三次都被抢才失败。调用方语义不变(仍返回一个当前可用端口号)。
 
-引用纪律与 tests/_tmp_bootstrap.py::TMP_ROOT_CANDIDATES 相同: 全仓库唯一一份,
-别处不得复制 `def _free_port` 实现(散落守卫见 tests/test_free_port.py::test_free_port_single_source)。
+引用纪律与 tests/unit/_tmp_bootstrap.py::TMP_ROOT_CANDIDATES 相同: 全仓库唯一一份,
+别处不得复制 `def _free_port` 实现(散落守卫见 tests/unit/test_free_port.py::test_free_port_single_source)。
 
 三个入口: `free_port()` 给"只要一个空闲端口"的用例; `hold_run(n)` 给"需要连续 n 个可绑端口
 并当场占住"的连号候选表用例(base 单验不等于整段可绑, 见 issue 26-11-06-0330; 基址走私用段

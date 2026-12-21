@@ -43,7 +43,7 @@ from auto_qb.webui import create_app
 
 from webui_helpers import WEB_ENV_CONFIG_TEXT, _web_stub, _make_web_manager, _make_grouped_manager
 
-from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/test_free_port.py); 取本机空闲端口
+from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/unit/test_free_port.py); 取本机空闲端口
 
 # ---------- Web 视图与配置热重载 ----------
 

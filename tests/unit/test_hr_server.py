@@ -127,7 +127,7 @@ def make_server(*, queue=None, token=TOKEN, extension_id="", now_fn=time.time, s
     )
 
 
-from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/test_free_port.py)
+from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/unit/test_free_port.py)
 from clock import wait_until  # noqa: E402  条件轮询单点(禁裸 time.sleep 睡等: tests/clock.py)
 
 # ---------- 1. 纯逻辑路由 ----------

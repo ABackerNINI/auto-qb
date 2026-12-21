@@ -3,13 +3,23 @@ topic: docs-testing-run-tmpdir-prefix-drift
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-1856-docs-docs-testing-run-tmpdir-prefix-drift.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 18:56
-events: []
+  state: done
+  evidence: 'run.md TMPDIR 节改为现行口径: 前缀写法已废止, 改由 tests/unit/_tmp_bootstrap.py 进程内自举探测(TMP_ROOT_CANDIDATES, 固定实例目录 hash8), 外部 TMPDIR 无标记 → [WARN] 忽略并接管(不再 rc=4); 与 .commands/test/config.toml:7-12 及坑档 tmpdir 一致。复验 ''前缀写在'' 0 命中。'
+  updated: 2026-12-21 22:27
+events:
+- time: 2026-12-21 22:27
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-21 22:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: run.md TMPDIR 节改为前缀废止+自举+WARN 接管口径
 hold: ''
-checksum: e48c7a2e0ab5210904c26c9b4594aaaef8b93b338a6d44624c56f5859775442a
+checksum: 5557cdade386356decc54c10eb24b0d82579430f0f07fb81cd5e0e8b819fbe37

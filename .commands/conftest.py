@@ -1,6 +1,6 @@
 """.commands 包测试的临时目录防呆闸 —— issue 26-11-14-0857 P1b(2026-11-14)。
 
-tests/ 树有 tests/_tmp_bootstrap.py 守着, 包测试此前裸奔: 沙箱把 /tmp 弄成不可写时, tempfile
+tests/ 树有 tests/unit/_tmp_bootstrap.py 守着, 包测试此前裸奔: 沙箱把 /tmp 弄成不可写时, tempfile
 候选列表末位会**静默回落 CWD**, 而 test.pkg 恰以仓库根起跑 ⇒ gettempdir()=仓库根, 快照副本
 (mkdtemp)落进仓库、违背「副本必须在仓库之外」的设计不变量, 删除 / 清扫类操作的爆炸半径也对准了
 仓库本身(26-11-13 T4 移植事故同族面)。本闸只拦这一致命面: gettempdir() 解析后落在仓库根之内

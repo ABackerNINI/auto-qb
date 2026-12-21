@@ -3,13 +3,28 @@ topic: docs-test-ports-old-tmp-bootstrap-path
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-1856-docs-docs-test-ports-old-tmp-bootstrap-path.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 18:56
-events: []
+  state: done
+  evidence: '修复 §02 列出的 4 处旧路径: tests/unit/_test_ports.py:8/9, .commands/conftest.py:3, .commands/mutants/scripts/mutants.py:810, 均改为 tests/unit/_tmp_bootstrap.py 与 tests/unit/test_free_port.py; 目标符号 TMP_ROOT_CANDIDATES / test_free_port_single_source 实证存在, 无测试断言这些注释字面。复验旧路径 0 命中。'
+  updated: 2026-12-21 22:27
+events:
+- time: 2026-12-21 22:27
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-21 22:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复 §02 四处旧路径引用至 tests/unit/ 实际位置
+- time: 2026-12-21 22:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '同源补充: 另 8 个 tests/unit/*.py 注释的 tests/test_free_port.py 旧路径一并改为 tests/unit/test_free_port.py, 复验仓库旧路径 0 命中'
 hold: ''
-checksum: 9a09a1a93ca76970668bbe3c6990b14db676e3421d3f18723ed00609132822bc
+checksum: e8fd774eb7c113c2dfbe0741ae86c20d8fd98ae80573d3ef7eaa24db5ff24140

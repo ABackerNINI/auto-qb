@@ -55,7 +55,7 @@ from auto_qb.hr.service import POLL_INTERVAL
 
 import auto_qb.hr.runtime as rt_module
 
-from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/test_free_port.py); 取当前空闲端口
+from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/unit/test_free_port.py); 取当前空闲端口
 
 from helpers import capture_logs
 from hr_runtime_support import (

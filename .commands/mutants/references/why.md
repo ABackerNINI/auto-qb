@@ -80,8 +80,9 @@ WSL `/mnt/*` 上的文件偶发空读, GNU `patch` 可能读不到内容却返�
 
 ```text
 # pytest-gremlins(Windows, 兜底) —— mutants.step -- gremlins 展开成这一条
-TMPDIR=R:/Temp/auto-qb/tests COVERAGE_FILE=R:/Temp/auto-qb/gremlins.cov \
-  uv run --with pytest-gremlins==1.11.2 pytest <pool...> --gremlins \
+# 不再手设 TMPDIR / COVERAGE_FILE: TMPDIR 由 tests/unit/_tmp_bootstrap.py 在 pytest 进程内自举探测
+# (固定实例目录 <base>/<hash8>/; 外部 TMPDIR 无自举标记 → [WARN] 忽略并接管); gremlins 走 --no-cov 本就不产覆盖率文件
+uv run --with pytest-gremlins==1.11.2 pytest <pool...> --gremlins \
   --gremlin-targets=<目标文件> -n 0 --no-cov --gremlin-workers=8
 ```
 

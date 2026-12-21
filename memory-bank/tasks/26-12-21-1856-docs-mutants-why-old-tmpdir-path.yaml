@@ -3,13 +3,23 @@ topic: docs-mutants-why-old-tmpdir-path
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-1856-docs-docs-mutants-why-old-tmpdir-path.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 18:56
-events: []
+  state: done
+  evidence: why.md:83 gremlins 兜底示例去掉写死的 TMPDIR=R:/Temp/auto-qb/tests 与 COVERAGE_FILE=R:/Temp/auto-qb/gremlins.cov,改为现行自举口径(TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举, 外部 [WARN] 忽略接管); :160 历史段按建议保留。复验 grep 旧前缀 0 命中。
+  updated: 2026-12-21 22:27
+events:
+- time: 2026-12-21 22:27
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-21 22:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: why.md gremlins 示例去除写死 TMPDIR/COVERAGE_FILE, 改现行自举口径
 hold: ''
-checksum: b6870594f20d8e2eb259530c9c4f883d058f0a7d65120798a25ca20dc31b47db
+checksum: 5c7ee1f5e2dfdb3320b8cd2bdc508bc1160e4b35d094dc318934feaf21423cba

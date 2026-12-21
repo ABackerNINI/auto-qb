@@ -95,7 +95,7 @@ ORIGIN = "chrome-extension://" + "a" * 32
 TK = "t" * 48  # 测试用数据端点密钥(字面量本身无意义, 只验聚合透传)
 SC = "s" * 48  # 测试用配对密钥(同上; 真生成路径由 runtime 用例走 resolve_pairing_secret)
 
-from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/test_free_port.py)
+from _test_ports import free_port as _free_port  # noqa: E402  端口单点(防散落守卫: tests/unit/test_free_port.py)
 from _test_ports import hold_run as _hold_run  # noqa: E402  连号候选段单点(整段自验, 见 issue 26-11-06-0330)
 from helpers import capture_logs
 from clock import wait_until  # noqa: E402  条件轮询单点(禁裸 time.sleep 睡等: tests/clock.py)

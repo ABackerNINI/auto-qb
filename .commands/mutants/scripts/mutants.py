@@ -807,7 +807,7 @@ def cmd_gremlins(args: argparse.Namespace) -> int:
     root = repo_root()
     env = dict(os.environ)
     # TMPDIR(2026-11-02, 计划 26-11-02-0657): 不再写死 R:/(无 R 盘机器从未生效);
-    # 子进程 pytest 由 tests/_tmp_bootstrap.py 自举探测, 这里原样透传。
+    # 子进程 pytest 由 tests/unit/_tmp_bootstrap.py 自举探测, 这里原样透传。
     # COVERAGE_FILE 同理不再写死 —— gremlins 走 --no-cov, 覆盖率文件本就不产。
     env.pop("COVERAGE_FILE", None)
     if not args.pool:
