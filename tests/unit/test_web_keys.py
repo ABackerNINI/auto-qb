@@ -293,7 +293,7 @@ def test_drain_web_commands_bulk_skip_check_aggregated():
                 )
             )
             mgr.web.consume_commands()
-            drive_skip(mgr)  # 批量走异步入口: 相位由调度器推进到终态后才写回执
+            assert drive_skip(mgr), "在途跳检 job 应推到终态后才写回执"  # 批量走异步入口
         rec = mgr.web.results["bs1"]
         assert rec["status"] == "error", rec
         # 文案逐段: ok 之外的三类各占一段(跳过与失败都按原因分桶/聚合; 同因多目标才合并计数)
@@ -322,7 +322,7 @@ def test_drain_web_commands_bulk_skip_check_aggregated():
                     })
                 )
                 mgr2.web.consume_commands()
-                drive_skip(mgr2)  # 批量走异步入口: 相位由调度器推进到终态后才写回执
+                assert drive_skip(mgr2), "在途跳检 job 应推到终态后才写回执"  # 批量走异步入口
             assert mgr2.web.results["bs2"]["status"] == "ok", mgr2.web.results["bs2"]
             assert any("批量跳检(成功 1 个种子)" in m for m in cap2.messages), cap2.messages
 
@@ -353,7 +353,7 @@ def test_drain_web_commands_bulk_skip_check_gated():
         mgr.config.web.skip_check_menu = True
         mgr.web.commands.put(("bulk_torrents", {"hashes": ["HASH123"], "action": "skip_check", "cmd_id": "bg2"}))
         mgr.web.consume_commands()
-        drive_skip(mgr)  # 批量走异步入口: 相位由调度器推进到终态后才写回执
+        assert drive_skip(mgr), "在途跳检 job 应推到终态后才写回执"  # 批量走异步入口
         assert mgr.web.results["bg2"]["status"] == "ok", mgr.web.results["bg2"]
         assert any(c[0] == "export" for c in client.calls), client.calls
 

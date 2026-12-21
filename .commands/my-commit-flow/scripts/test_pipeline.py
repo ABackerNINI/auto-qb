@@ -79,6 +79,28 @@ def ctx(root: Path, changed: list[str], each_limit: int = 99) -> dict:
     return {"root": root, "changed": changed, "each_limit": each_limit}
 
 
+def _cleanup_temp(tmp: tempfile.TemporaryDirectory) -> None:
+    """退避清理临时目录: Windows 上超时杀进程后 cwd/句柄释放有延迟, cleanup() 会撞 WinError 32。
+
+    只吸收这种环境时序的 PermissionError(等待后重试同一 cleanup), 重试耗尽照抛原异常 ——
+    不吞真实删除失败, 断言强度不变。非 Windows 上首轮即成功, 零额外开销。
+
+    2026-12-22 提交闸门(test.pkg.scoped, -n8 满载 525s)实证: 生产 _pipeline.run_capture
+    已 _kill_tree 杀整棵进程树并 wait, 但 Windows 内核释放被杀 cwd 目录句柄仍可超过 5s,
+    旧 5s 退避耗尽 → os.rmdir 撞 WinError 32。放宽到 30s 覆盖满载收尸延迟; 正常路径首轮
+    即成功, 零成本。
+    """
+    deadline = time.monotonic() + 30.0
+    while True:
+        try:
+            tmp.cleanup()
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.1)
+
+
 class GlobMatchTest(unittest.TestCase):
     def test_star_matches_across_dirs(self) -> None:
         self.assertTrue(_pipeline._glob_match("src/auto_qb/a.py", "*.py"))
@@ -279,7 +301,7 @@ class RunGatesTest(unittest.TestCase):
         self.root = Path(self.tmp.name)
 
     def tearDown(self) -> None:
-        self.tmp.cleanup()
+        _cleanup_temp(self.tmp)  # test_timeout_is_failure 杀进程后句柄释放延迟, 退避清理
 
     def _gate(self, cmd: str, auto: bool = True, timeout: int = 60, note: str = "测试闸门") -> dict:
         return {"match": [""], "run": [cmd], "auto": auto, "timeout": timeout, "note": note}
@@ -373,11 +395,17 @@ class RunGatesTest(unittest.TestCase):
     def test_changed_shards_execute_without_truncation(self) -> None:
         """S4-2 执行面: 分片的每条子命令都真的跑到了, 参数一个不少(不是只测展开字符串)。"""
         probe = self.root / "probe.py"
-        # 分片是并发 job; 多个进程 append 同一文件会在 4KB 边界交错(Windows 实测截断首字符)。
-        # 每片写自己的 pid 文件再聚合, 测的是「参数一个不少」而不是文件追加的原子性。
+        # 分片是并发 job; 多进程写文件时不保证「创建即可读全」: 主进程在 run_gates 返回后
+        # 立即 glob, 高负载下首字节被吃(atch/f028 vs batch/f000)。每片先写临时文件再
+        # os.replace 原子落定, 主进程另外等到 ran 个落定文件齐了才聚合 —— 测的是「参数
+        # 一个不少」, 不被文件系统的可见时序误伤; 断言强度不变。
         probe.write_text(
-            "import os, sys\nwith open(f'out-{os.getpid()}.txt', 'w', encoding='utf-8') as fh:\n"
-            "    fh.write(' '.join(sys.argv[1:]) + '\\n')\n",
+            "import os, sys\n"
+            "final = f'out-{os.getpid()}.txt'\n"
+            "tmp = final + '.tmp'\n"
+            "with open(tmp, 'w', encoding='utf-8') as fh:\n"
+            "    fh.write(' '.join(sys.argv[1:]) + '\\n')\n"
+            "os.replace(tmp, final)\n",
             encoding="utf-8",
         )
         files = [f"batch/f{i:03d}-{'y' * 60}.md" for i in range(120)]
@@ -385,6 +413,11 @@ class RunGatesTest(unittest.TestCase):
         failures, _, ran = _pipeline.run_gates([gate], {"root": self.root, "changed": files, "each_limit": 99})
         self.assertEqual(failures, [])
         self.assertGreater(ran, 1, "120 条约 72 字符的路径必须分片执行")
+        # 子进程退出≠目录项已全部可见(Windows 句柄释放有延迟), 有界轮询等分片文件落齐;
+        # 超时不静默放过 —— 下面的逐字比对照旧拦漏片/截断。
+        deadline = time.monotonic() + 10.0
+        while len(list(self.root.glob("out-*.txt"))) < ran and time.monotonic() < deadline:
+            time.sleep(0.02)
         got: list[str] = []
         for shard_file in self.root.glob("out-*.txt"):
             got.extend(shard_file.read_text(encoding="utf-8").split())
@@ -757,8 +790,11 @@ class SmokeSafetyTest(unittest.TestCase):
 
     def test_safety_filter_drops_parameterless_action_scripts(self) -> None:
         """探针判据是**问脚本自己**(`--safety` 吐 `action-without-args`), 不是文件名规则。"""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+        # hang.py 探针超时被杀后 Windows 句柄释放延迟, 局部临时目录直接 with 退出会撞
+        # WinError 32; 显式 try/finally 走退避清理辅助, 断言逐字不变。
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            root = Path(tmp.name)
             scripts = root / ".commands" / "p" / "scripts"
             scripts.mkdir(parents=True)
             (scripts / "doit.py").write_text(
@@ -779,6 +815,8 @@ class SmokeSafetyTest(unittest.TestCase):
             self.assertEqual(len(cmds), 1)  # 只有 check.py 留下
             self.assertIn("check.py", cmds[0])
             self.assertNotIn("doit.py", cmds[0])
+        finally:
+            _cleanup_temp(tmp)
 
     def test_safety_filter_all_dropped_is_skip_not_silent_run(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -965,9 +1003,7 @@ class ConfigProblemsTest(unittest.TestCase):
 
     def test_valid_writes_true_is_not_stop(self) -> None:
         """writes = true 是合法的「会改文件」声明(池前串行), 不能被当未知键停手。"""
-        problems = self._problems(
-            self.BASE + '[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nauto = true\nwrites = true\n'
-        )
+        problems = self._problems(self.BASE + '[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nauto = true\nwrites = true\n')
         self.assertFalse([p for p in problems if p[0] == "STOP"])
 
     def test_bad_writes_type_is_stop(self) -> None:
@@ -975,9 +1011,7 @@ class ConfigProblemsTest(unittest.TestCase):
         # 无论哪种非 bool 都必须 STOP(issue 26-12-21-0427)。
         for bad in ('"true"', '"false"', '1', '""'):
             with self.subTest(bad=bad):
-                problems = self._problems(
-                    self.BASE + f'[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nwrites = {bad}\n'
-                )
+                problems = self._problems(self.BASE + f'[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nwrites = {bad}\n')
                 self.assertTrue(any(lvl == "STOP" and "writes" in msg for lvl, msg in problems), bad)
 
     def test_bad_auto_resolve_type_is_stop(self) -> None:
@@ -1015,9 +1049,7 @@ class ConfigProblemsTest(unittest.TestCase):
         for bad in ("0", "-1", "true", "false", '"2"', "1.5"):
             with self.subTest(bad=bad):
                 problems = self._problems(self.BASE + f"baseline_keep_recent = {bad}\n")
-                self.assertTrue(
-                    any(lvl == "STOP" and "baseline_keep_recent" in msg for lvl, msg in problems), bad
-                )
+                self.assertTrue(any(lvl == "STOP" and "baseline_keep_recent" in msg for lvl, msg in problems), bad)
 
     def test_unconfirmed_draft_is_warn(self) -> None:
         problems = self._problems('confirmed = false\nred_lines = ["a"]\n')

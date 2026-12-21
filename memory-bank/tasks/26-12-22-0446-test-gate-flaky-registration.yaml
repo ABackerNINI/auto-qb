@@ -11,5 +11,20 @@ events:
   step: ''
   from: ''
   to: flaky-ledger 登记 3 组提交闸门高负载偶红用例(kb_pit_index 插桩计时 / test_pipeline 超时清理 WinError 32 / web_keys drain KeyError bg2), 均单跑绿、未改测试代码, 留观察待采样归因
+- time: 2026-12-22 05:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'flaky 台账摸排后分派子智能体施工并验收: 2 条状态漂移翻 Done(views relocate / open_path deadline), 4 条确定性 flaky 修复(kb_pit_index 插桩预算按条目数归一 / sidefx 映射盘门控 / test_pipeline 退避清理与原子分片 / reannounce 假钟化), 全部翻 Done 并留去向; 独立复跑与 timing 守阵全绿'
+- time: 2026-12-22 05:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '诊断并修复 test_drain_web_commands_bulk_skip_check_aggregated 与同族 gated 偶发 flaky: drive_skip 5s 墙钟窗口在满负载插桩下贴边且返回值被忽略导致误导性 KeyError; 改 timeout 15s + 有界连续推进, 补 3 处 assert; test.full 全绿'
+- time: 2026-12-22 05:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审发现×修复对照表: F1(tests/unit/helpers.py:1322 drive_skip 超时静默返回致其它调用点误导性KeyError; 引文通过; 修=加 strict=True 默认断言, 79 passed 验证) / F2(tests/unit/test_sidefx.py:347 _ram_root_resolvable 用 isdir 代理生产判据且硬编码根串; 引文通过; 修=改用 sidefx._in_ram_scratch 同源门控, 79 passed 验证); 自查闭合 39 行'
 hold: ''
-checksum: eb9613a3340adc9ea09356f63c6a217b0e2279a0e14b92d30250e28dd9ad5972
+checksum: 86f7baf1e3c7fada81d6bccb13c5f4dba99e65ad8f993877b624d9ae9c445b49

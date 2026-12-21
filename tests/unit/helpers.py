@@ -1296,21 +1296,34 @@ def make_ctx(mgr, tor, client, dry_run=False):
     return RuleContext(mgr, client, mgr.config, tor.hash, dry_run=dry_run)
 
 
-def drive_skip(mgr, timeout=5.0):
+def drive_skip(mgr, timeout=15.0, strict=True):
     """把在途跳检 job 驱动到终态(测试替身: 主循环的第三条时间线)
 
     生产由主循环每轮调 `ops.advance_due()`, 等待超时由 `next_run_at()` 并入; 测试里没有主循环,
-    这里按同一预算反复推进直到没有在途 job。返回是否清空(超时 -> False)。
+    这里按同一预算反复推进直到没有在途 job。返回是否清空; strict=True(默认)时超时直接断言失败,
+    报出「在途 job 未推到终态」的真因, 不让忽略返回值的调用点在回执未写时抛误导性 KeyError。
     轮询骨架已收编进 tests/clock.py 的 wait_until 单点(计划 26-11-05-0118 S1), 这里只留
-    领域语义: 每拍 pump 一次 advance_due, 清空即 True。
+    领域语义: 每拍有界连续 pump advance_due(减少 OS 调度次数对 6 相位的抖动放大), 清空即 True。
+
+    2026-12-22: 满负载 test.full(xdist -n8 + coverage 插桩)下, 相位内含 state.barrier("misc")
+    落盘与 .torrent 备份写盘, 叠加 10~50ms 退避, 旧 5s 真实墙钟窗口贴边 → 超时返回 False;
+    调用点若忽略返回值, 就会在 results[cmd_id] 上报误导性的 KeyError(26-12-22 aggregated /
+    gated 同族)。放宽到 15s + 默认 strict 断言仍严格验全部 job 到终态, 不放宽任何结果断言。
     """
     ops = mgr.ctx.ops
 
     def _drive() -> bool:
-        ops.advance_due(budget_ms=200.0, budget_calls=100)
+        # 立即到期的相位(prepare→delete→gone→add→appeared→finish)在同一拍内连续推进,
+        # 只在 _skip_retry 设了未来 next_run 时才真正交回 wait_until 退避等待。
+        for _ in range(20):
+            if ops.advance_due(budget_ms=200.0, budget_calls=100) == 0:
+                break
         return ops.next_run_at() is None
 
-    return wait_until(_drive, timeout=timeout, interval=0.01)
+    ok = wait_until(_drive, timeout=timeout, interval=0.01)
+    if not ok and strict:
+        raise AssertionError(f"在途跳检 job 未在 {timeout}s 内推到终态(回执可能尚未写入)")
+    return ok
 
 
 def seed_store(mgr, torrents=None):

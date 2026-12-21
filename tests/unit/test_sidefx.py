@@ -22,7 +22,7 @@
 - test_sidefx_recorder_install_uninstall_restores: 装卸安全 —— uninstall 还原各入口, 不污染后续
 - test_sidefx_aumid_write_is_stubbed: AUMID 键写入被拦成 StubRegKey; 且它**不在**放行清单(真落盘即越界)
 - test_sidefx_report_shape: 台账报告可读(总数/越界数/分类计数)
-- test_sidefx_ram_scratch_allowed_and_outside: 内存盘纯写面(RAM_SCRATCH_ROOTS)放行/越界双验 —— 探针删除与建链在内存盘落点不判越界(盘符路径语义前提, 放行半边仅 Windows 跑), 面外照旧
+- test_sidefx_ram_scratch_allowed_and_outside: 内存盘纯写面(RAM_SCRATCH_ROOTS)放行/越界双验 —— 探针删除与建链在内存盘落点不判越界(盘符路径语义前提, 放行半边按生产 _in_ram_scratch 同源门控), 面外照旧
 """
 import os
 import tempfile
@@ -340,15 +340,18 @@ def test_sidefx_aumid_write_is_stubbed():
 def test_sidefx_ram_scratch_allowed_and_outside():
     """内存盘纯写面(26-11-28): FSDEL/SYMLINK 落在 RAM_SCRATCH_ROOTS(种子/rm04 探针落点)不判越界; 面外照旧越界。
 
-    放行半边的前提是 **Windows 盘符路径语义**(两侧同经 _norm_path 归一, Z:\\R 映射盘 realpath 解析成
-    UNC 后仍同源): POSIX 上这些字面量是**相对路径**, realpath 按 CWD 拼接, 且根字面量里的反斜杠不构成
-    路径分隔, 归一后必然失配 —— 此时判越界是守卫"宁可误报"的正确行为, 失配的是断言前提而非策略
-    (26-11-29 Linux 侧实证), 故放行断言仅 Windows 跑; 面外半边平台无关, 照跑。
+    放行半边的前提是 **Windows 盘符路径语义 + 映射盘当前可用**: 两侧同经 _norm_path 归一,
+    Z:\\R 映射盘 realpath 解析成 UNC 后仍同源; 盘符不可用时 realpath 退回原样, 根与目标归一后
+    无共同前缀(2026-11-30 提交闸门 recorder 族假红根因, 26-12-22 日期取自 `commands run kb.time date`
+    复核)。门控直接复用生产判据 `_in_ram_scratch`(与 is_violation 同源, 不硬编码根串/不靠
+    isdir 代理): 归一失配时跳过该样本的放行断言而不放宽生产策略。面外半边平台无关, **无条件照跑**。
     """
-    if os.name == "nt":
-        assert not sidefx.is_violation(("FSDEL", r"Z:/R/qbt-fake/.probe-1"))
-        assert not sidefx.is_violation(("FSDEL", r"R:/qbt-fake/rm04/.probe-2"))
-        assert not sidefx.is_violation(("SYMLINK", r"Z:/R/qbt-fake/rm04/link"))
+    for op, sample in (
+        ("FSDEL", r"Z:/R/qbt-fake/.probe-1"), ("SYMLINK", r"Z:/R/qbt-fake/rm04/link"),
+        ("FSDEL", r"R:/qbt-fake/rm04/.probe-2")
+    ):
+        if sidefx._in_ram_scratch(sample):
+            assert not sidefx.is_violation((op, sample)), (op, sample)
     # 面外样本: 仓库内文件与内存盘白名单外的兄弟路径, 必须照旧判越界 —— 平台无关(POSIX 上这些
     # 字面量归一后落在 CWD 下, 同样不在临时目录/内存盘任何放行面内)
     assert sidefx.is_violation(("FSDEL", r"Z:/R/elsewhere/x.bin"))

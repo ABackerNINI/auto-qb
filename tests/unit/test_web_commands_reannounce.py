@@ -328,14 +328,20 @@ def test_reannounce_skips_inactive_targets():
         assert mgr.web.results["t-dead"]["code"] == "reannounce_inactive", "单种跳过 warn 带机器码 reannounce_inactive"
 
 
-def test_reannounce_register_immediate_verdicts_and_deadline():
+def test_reannounce_register_immediate_verdicts_and_deadline(fake_clock, monkeypatch):
     """注册直判: 非活跃种子不进确认层 + 竞态兜底仍出结论; 推迟检出早回执 + 后台登记; deadline 公式与 600 上限
 
     2026-10-10 投递收敛后 (a) 支改口径: 非活跃目标在**投递面**就被拦下(前端 reannouncePlan +
     后端 _reannounce_active), 根本走不到注册 —— 故 (a) 支从常规路径退化为**竞态兜底**
     ("过滤判活跃 -> 注册前转停止"的瞬态), 契约面改为在本测试里直接调注册面来钉住。
+
+    取时单点(D8): 构造期把 QbManager 默认 SYSTEM_CLOCK 换为统一假钟(经装配链透传至
+    WebUIRuntime), 使本用例 now/fut 与 consume_commands / _register_reannounce_pending
+    的 t0 同源, 消除墙钟双读在 25s 推迟阈值与 deadline 公式上的竞态。
     """
-    import time as _time
+    from auto_qb.core import qbmanager as _qm
+
+    monkeypatch.setattr(_qm, "SYSTEM_CLOCK", fake_clock)
 
     with tempfile.TemporaryDirectory() as td:
         mgr, client, key = _make_grouped_manager(td)
@@ -360,7 +366,7 @@ def test_reannounce_register_immediate_verdicts_and_deadline():
     with tempfile.TemporaryDirectory() as td:
         mgr, client, key = _make_grouped_manager(td)
         u = "https://tracker.hhanclub.net/announce.php"
-        fut = _time.time() + 1000
+        fut = fake_clock.now() + 1000
         client.trackers_map = {"HA": [_epoch_tracker(url=u, status=2, next_announce=fut, min_announce=fut)]}
         # (b) 推迟检出: min_e - t0 > 25s -> 立即 warn「已受理」+ 后台登记
         mgr.web.commands.put(("reannounce_torrent", {"hash": "HA", "cmd_id": "cmd6"}))
@@ -376,7 +382,7 @@ def test_reannounce_register_immediate_verdicts_and_deadline():
         mgr, client, key = _make_grouped_manager(td)
         u = "https://tracker.hhanclub.net/announce.php"
         # 立即路径: min_e - t0 = 20s(<= 25 不推迟) -> deadline = t0 + max(30, 20+15) = t0+35
-        now = _time.time()
+        now = fake_clock.now()
         client.trackers_map = {"HA": [_epoch_tracker(url=u, status=2, next_announce=now + 20, min_announce=now + 20)]}
         mgr.web.commands.put(("reannounce_torrent", {"hash": "HA", "cmd_id": "cmd7"}))
         mgr.web.consume_commands()
