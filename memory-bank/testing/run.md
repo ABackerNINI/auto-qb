@@ -83,8 +83,9 @@ commands run test.perf                             # 性能基准: 无插桩环�
 
 ## 环境纪律
 
-- **并行是默认**(`pyproject [tool.pytest.ini_options]` 的 `addopts = -n 8`, 需 dev 依赖 `pytest-xdist`;
-  上调依据 / sidefx 台账回传 / 覆盖率 partial 与串行差 1 的样本与判据见 `kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03`):
+- **并行是默认**(`pyproject [tool.pytest.ini_options]` 的 `addopts = -n 8 --dist=worksteal`, 需 dev 依赖 `pytest-xdist`;
+  上调依据 / sidefx 台账回传 / 覆盖率 partial 与串行差 1 的样本与判据见 `kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03`;
+  `--dist=worksteal` 定案见 issue 26-12-21-0427 —— 默认 `load` 在慢 worker 上不再补货、也不窃取, 慢文件占住一个 worker 形成长尾):
   **单文件排查用 `-n 0`** —— 并行会慢在 worker 启动上。
   ⚠ 既有说法"`FakeQbServer` 绑固定端口所以不能并行"**事实有误**(它用 `("127.0.0.1", 0)`)。
 - 测试**基本全部使用 Fake, 不连真实 qBittorrent**(随时可全量运行)。唯一例外是

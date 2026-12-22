@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-test-full-xdist-load-scheduling-tail.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="test.full 安静时并行调度损失约 63 秒">
 <meta name="issue-summary" content="8 个 worker 在机器安静时只跑出 4.2 倍: 用例累计 688 秒除以 8 理论 86 秒, pytest 会话墙钟 163.9 秒, 扣除约 15 秒会话固定开销后损失约 63 秒; xdist 3.8.0 的 load 调度不给跑慢用例的 worker 补货也不窃取(源码口径, 未逐 worker 验证)">
 <style>
@@ -85,14 +85,14 @@
 <body>
 <div class="sheet">
 
-<div class="kicker">计划外问题（未修）· perf</div>
+<div class="kicker">计划外问题（已修）· perf</div>
 <h1>test.full 安静时并行调度损失约 63 秒</h1>
 <p class="lede">8 个 worker 在机器安静时只跑出 4.2 倍: 用例累计 688 秒除以 8 理论 86 秒, pytest 会话墙钟 163.9 秒, 扣除约 15 秒会话固定开销后损失约 63 秒; xdist 3.8.0 的 load 调度不给跑慢用例的 worker 补货也不窃取(源码口径, 未逐 worker 验证)</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-perf-test-full-xdist-load-scheduling-tail</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">tests</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -174,11 +174,15 @@ check_schedule(): if duration &gt;= 0.1 and len(node_pending) &gt;= 2:
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-23 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验 2026-12-23：仍复现。本机（CPU 负载 2%、宿主作业队列空）同口径 <code>commands run test.full</code> 两轮：墙钟 346.0s / 353.4s（中位 349.7s），用例累计 1042.2s / 1138.4s，加速比 3.01x / 3.22x，扣 15 秒会话开销后调度损失 200.7s / 196.1s（口径说明见下「用例累计跨调度不可比」）。当前机器态下用例本体比入池时重（单文件 <code>test_traffic_recovery_equivalence</code> 220.1s，入池时 40.2s；<code>test.one</code> 串行无覆盖率单跑同文件 177.8s，确认不是覆盖率或并行假象），但调度损失仍占墙钟约 57%，锚点成立。逐 worker 时间线未做（宿主转发静默输出不含 <code>[gwN]</code>），长尾归因维持源码口径。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><b>实际修法</b>：<code>pyproject.toml</code> 的 <code>[tool.pytest.ini_options].addopts</code> 在 <code>-n 8</code> 后加 <code>--dist=worksteal</code>（xdist 3.8.0 自带调度，与并行度同处单点；全量 / CI / 裸 pytest 同走 worksteal；<code>test.one</code> / <code>test.fix</code> 的 <code>-n 0</code> 与 <code>test.random-order</code> 的 <code>-o addopts=</code> 替换串不受影响）。新增守阵 <code>tests/unit/test_pytest_addopts_guard.py</code> 钉住 <code>-n 8</code> + <code>--dist=worksteal</code>；同步改 <code>memory-bank/testing/run.md</code>、<code>baseline.md</code> 及 <code>tests/real/rm*/conftest.py</code>、<code>.commands/host/scripts/conftest.py</code> 里「默认 --dist load」的旧口径。</p>
+  <p><b>改道说明</b>：按 §06 候选一落地。候选二 <code>loadfile</code> / <code>loadscope</code> 按文件成组分配，而单文件 220.1s 已大于理论值 130.3s，墙钟下界反而更高，未实测；候选三排序未做。另实测 <code>--maxschedchunk=1</code>（仍是 load 调度，逐条派发最均衡）：重用例（traffic 对拍族）并发争抢把用例累计从 1042.2s 放大到 2272.3s，墙钟 357.3s 反升（比 load 两轮都慢），不采用（按固定工作基准它的并行损失 212.0s 也是六轮最差；旧口径「损失 58.2s 最好」是用例累计被放大后的假象）。</p>
+  <p><b>验证方式与数字</b>（同机同口径，带覆盖率与 <code>--cov-context=test</code>，墙钟取 junit testsuite time）：以墙钟为主指标 —— load 两轮 346.0s / 353.4s（中位 349.7s），worksteal 四轮 325.4s / 249.9s / 281.8s / 290.4s（中位 286.1s），中位降约 18%。用例累计（sum）跨调度不可比（见下段），跨调度比较改用固定工作基准 1042.2s（load 轮累计：该轮重测试在单 worker 串行、近似无争抢；理想墙钟 = 1042.2/8 + 15 ≈ 145.3s）：距理想墙钟的差距 load 200.7s → worksteal 180.1s / 104.6s / 136.5s / 145.1s（中位 140.8s，降约 30%），固定基准加速比 3.01x → 3.20x / 4.17x / 3.70x / 3.59x（中位 3.65x）。落地后 <code>commands run test.full</code> 全绿：<code>8148 passed, 10 skipped</code>，覆盖率 99.59%，<code>test.one</code> 守阵 9 passed。测试数字见 <code>kb.baseline</code>。</p>
+  <p><b>用例累计跨调度不可比</b>（2026-12-23 复核）：六轮 junit 逐条对齐为同 8157 条（落地后两轮 8158 条，多守阵一条），无缺失；累计差 253~525s 的 66%~108% 来自 <code>test_traffic_recovery_equivalence</code> 的 48 条重测试 —— load 220.1s（单 worker 串行，≈ 串行无覆盖率单跑 177.8s + 覆盖率开销），worksteal 493.9~610.6s（单条中位 1.84s → 5.76~7.93s），其余 8109 条仅 0.97~1.22x（<code>--maxschedchunk=1</code> 轮 1.86x）。对照：该文件单独 <code>-n 8 --dist=worksteal</code>（带覆盖率）累计 263.1s、中位 2.41s、墙钟 62.3s，只比 load 高 1.2x，说明 2.2~2.8x 的放大来自全量下与套件其余测试并发时的系统争抢（子进程密集用例、共享临时盘/内存），不是调度器或这 48 条自身的固定代价。故 load 的低累计对应的是重测试串行长尾（低并行度），不是更少的工作量；加速比/调度损失只在同一调度配置内可比，跨调度一律用固定工作基准与墙钟。</p>
 </section>
 
 <footer>

@@ -83,6 +83,12 @@ build-backend = "hatchling.build"
 #   .commands 那批真实 git 子进程是 IO 密集, 同样 -n 8; -n auto(32 worker)打满机器致夹具超时, 别用。
 #   单文件排查加 -n 0(worker 启动反而慢); sidefx 台账并行下靠 conftest workeroutput 回传,
 #   覆盖率与串行差 1 个单位, 换并行要重刷基线(kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03)。
+# --dist=worksteal: 26-12-23 修 issue 26-12-21-0427 —— 默认 load 调度在慢 worker 上不再补货、也不窃取,
+#   慢文件占住一个 worker 形成长尾; 本机同口径全量 load 两轮 / worksteal 四轮: 中位墙钟 350s -> 286s (-18%),
+#   以 load 轮累计 1042s 为固定工作基准(理想墙钟 145s), 距理想差距 201s -> 141s(中位, -30%), 加速比 3.0x -> 3.65x。
+#   用例累计(sum)跨调度不可比: worksteal 下 48 条重测试摊到多 worker 与其余套件并发, 单条放大 2.2~2.8x,
+#   基于 sum 的加速比/损失会失真。试过 --maxschedchunk=1: 累计放大到 2272s, 墙钟反升到 357s, 不采用。
+#   回退位 = 删本旗标(同步改 tests/unit/test_pytest_addopts_guard.py)。
 # -p no:randomly: pytest-randomly 默认整体禁用, 主套件顺序不动; 唯一显式随机序入口 test.random-order
 #   用 -o addopts= 整体替换本行加载插件(替换串已拼入 -m "not real_machine", R8)。
 # 覆盖率闸不在这里写死: 两侧分母不同(Windows 独有代码 Linux 跑不到), 单一阈值必有一侧恒红;
@@ -92,7 +98,7 @@ build-backend = "hatchling.build"
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-addopts = "-n 8 --cov=src --cov-report=term-missing --cov-branch -p no:randomly -m \"not real_machine\""
+addopts = "-n 8 --dist=worksteal --cov=src --cov-report=term-missing --cov-branch -p no:randomly -m \"not real_machine\""
 filterwarnings = [
     "ignore:Using `httpx` with `starlette.testclient`:",
     "ignore:The anyio.abc.BlockingPortal alias is deprecated:",

@@ -1,6 +1,6 @@
 """宿主转发包测试基座: 真命名管道集成用例跨进程串行。
 
-根 pyproject `[tool.pytest.ini_options]` 的 addopts 是 `-n 8`(--dist load), 该模式下
+根 pyproject `[tool.pytest.ini_options]` 的 addopts 是 `-n 8 --dist=worksteal`(非 `loadgroup` 调度), 该模式下
 `xdist_group` 标记**不生效**(同款结论见 tests/real/rm01_startup/conftest.py)。
 RealPipeIntegrationTest 每条都在进程内起临时 daemon + 真命名管道 + cmd.exe 子进程,
 且「递归拒绝 <1.5s」「detach 立即返回 <1.5s」是紧墙钟阈值: 与其它用例并发时机器

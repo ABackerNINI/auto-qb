@@ -3,18 +3,38 @@ topic: test-full-xdist-load-scheduling-tail
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-0427-perf-test-full-xdist-load-scheduling-tail.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 04:27
+  state: done
+  evidence: 复验 2026-12-23 仍复现(load 两轮墙钟 346.0/353.4s, 调度损失 200.7/196.1s); pyproject addopts 加 --dist=worksteal, worksteal 三轮 325.4/249.9/281.8s 中位 281.8s, 调度损失中位 84.0s(vs load 198.4s), 加速比中位 5.18x(vs 3.12x); --maxschedchunk=1 争抢放大反慢(357.3s)不采用; 新增守阵 test_pytest_addopts_guard; test.full 8148 passed/10 skipped 覆盖率 99.59%
+  updated: 2026-12-23 04:45
 events:
 - time: 2026-12-21 04:42
   command: kb.wrap
   step: ''
   from: ''
   to: '入池: 安静时 8 个 worker 只跑出 4.2 倍, 扣固定开销后调度损失约 63s; xdist load 调度不补货不窃取为源码口径; 见报告 26-12-21-0435 §2.3'
+- time: 2026-12-23 04:45
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-23 04:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修 issue 26-12-21-0427: test.full addopts 加 --dist=worksteal(load 调度不补货不窃取致长尾), worksteal 三轮中位 281.8s/损失 84.0s 对 load 中位 349.7s/损失 198.4s; 同步 run.md/baseline.md 与 real/host conftest 注释, 新增 test_pytest_addopts_guard 守阵; test.full 全绿(见 kb.baseline)'
+- time: 2026-12-23 04:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 收批: 5 条 findings 全修(F1 load 调度措辞对齐源码, F2 数字对齐 issue 中位数, F3 空格, F4 issue kicker 改已修, F5 守阵兼容空格形态与 -n 边界), 引文 5/5 PASS, blocker 0, 自查 26 行; 终验 test.full 8148 passed/10 skipped/覆盖率 99.59%'
+- time: 2026-12-23 05:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '复核修正口径(用例累计跨调度不可比): 六轮 junit 逐条对齐同 8157 条无缺失, 累计差 253~525s 的 66%~108% 来自 test_traffic_recovery_equivalence 48 条重测试(load 220.1s 串行 vs worksteal 493.9~610.6s, 单条放大 2.2~2.8x; 单独 -n 8 worksteal 仅 263.1s/墙钟 62.3s), 其余 8109 条仅 0.97~1.22x; 旧口径加速比/损失失真(msc1 旧损失 58.2s 最好而墙钟 357.3s 最差)。改以墙钟为主: load 两轮中位 349.7s -> worksteal 四轮中位 286.1s(-18%); 固定工作基准 1042.2s(理想墙钟 145.3s)下距理想差距 200.7s -> 中位 140.8s(-30%), 加速比 3.0x -> 3.65x; msc1 固定基准损失 212.0s 最差。同步改 issue §07、pyproject 注释、守阵 docstring; test.full 8148 passed/10 skipped 覆盖率 99.59%; 评审去向修复后收批(基 1aae1dead31f, 自查 39 行)'
 hold: ''
-checksum: 383cb0789b35462d4ea8d957d70c27b01fe7ec04c203a18d0edcff66acc27ad6
+checksum: 9b77e292e6051b38971e6b72deaba3a8677afebce3059c123694aabefc0d3589

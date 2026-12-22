@@ -52,8 +52,8 @@ Linux (WSL 沙箱) 未重测。
 - **成因(单点: `kb.pit show perf-measurement-61d292d922`)**: 本机每次文件操作
   曾收一笔**固定开销**, **已由系统层排除项治好** ⇒ 这 3.8× 来自**环境**, 不是代码优化;
   若全量又变慢, 先按操作类型逐项复测。
-- **并行**: 已是**默认**(`pyproject [tool.pytest.ini_options]` 的 `addopts = -n 8`, dev 依赖 `pytest-xdist`;
-  上调依据见 `kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03`);
+- **并行**: 已是**默认**(`pyproject [tool.pytest.ini_options]` 的 `addopts = -n 8 --dist=worksteal`, dev 依赖 `pytest-xdist`;
+  上调依据见 `kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03`; `--dist=worksteal` 定案见 issue 26-12-21-0427);
   单文件排查用 `-n 0`。
 
 ## 缺口净额台账 (M8, 2026-11-05 定稿)
