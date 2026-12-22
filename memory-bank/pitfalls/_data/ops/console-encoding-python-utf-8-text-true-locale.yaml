@@ -82,8 +82,8 @@ notes: "[文件头]\n# 管道下按错的编码出/解中文 = 乱码但静默(�
   \ ASCII(`FUTURE_DATE`), 断言同步; `run_capture` 的 UTF-8 契约与真实闸门的中文输出不在本批范围。\n- **复发**:\
   \ +1; 最近 (2026-12-01, 该用例): 为什么没命中 —— 坑档早记了「按码页出 / 按 UTF-8 解」, 但写测试时只看 `commands\
   \ run` 的绿环境, 没把裸跑/CI 纳入判据, 把环境依赖写进了中文断言。\n\n[打印外部输出时不要假定它是 UTF-8]\n> 已外迁: 包装脚本打印子进程输出时中文变\
-  \ U+FFFD 的取证、PYTHONIOENCODING 注入与兜底解码链 → [attachments/console-encoding-print-external.md](attachments/console-encoding-print-external.md)(26-11-22\
-  \ cap 清零)\n\n[引擎自身的 stdout 同理 —— \"部分终端乱码\"的另一半(2026-09-30 补)]\n判据、修复、守阵与复发记录见 [attachments/console-encoding-engine-stdout.md](attachments/console-encoding-engine-stdout.md)。\n\
+  \ U+FFFD 的取证、PYTHONIOENCODING 注入与兜底解码链 → `kb.pit show console-encoding-stdout-2026-10-04`(26-11-22\
+  \ cap 清零)\n\n[引擎自身的 stdout 同理 —— \"部分终端乱码\"的另一半(2026-09-30 补)]\n判据、修复、守阵与复发记录见 `kb.pit show console-encoding-stdout-2026-10-04`。\n\
   \nRefs: memory-bank/tasks/26-11-07-1300-test-legacy-review4-scripts-fix.md, memory-bank/tasks/26-11-12-0147-backend-stale-ref-utf8-pin.md,\
   \ memory-bank/issues/26-11-23-0012-bug-port-kill-gbk-mojibake.html"
 status: open

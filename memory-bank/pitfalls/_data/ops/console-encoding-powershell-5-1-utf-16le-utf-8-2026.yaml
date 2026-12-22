@@ -25,7 +25,7 @@ notes: '[文件头]
 
   [测量探针变体: 表头被本地化 + 解析器按英文字面匹配 ⇒ 读数静默为 0(2026-10-15 补)]
 
-  详细判据、处置与守阵见 [attachments/console-encoding-measure-probe.md](attachments/console-encoding-measure-probe.md)。
+  详细判据、处置与守阵见 `kb.pit show console-encoding-python-utf-8-text-true-locale`。
 
 
   Refs: memory-bank/tasks/26-11-07-1300-test-legacy-review4-scripts-fix.md, memory-bank/tasks/26-11-12-0147-backend-stale-ref-utf8-pin.md, memory-bank/issues/26-11-23-0012-bug-port-kill-gbk-mojibake.html'

@@ -11,7 +11,7 @@ tags:
   - kb-cli
 trigger: 在 `tasks/`、`plans/`、`reports/`、`issues/` 找一条已完结(Done/Dropped)的记录; 或按主索引核「全量」。
 diagnose: 主索引说明写明 `CLOSED_KEEP` 只是**最近若干条**的展示上限(受 8,000 字符预算挤压), 老档案原地仍在目录里, 只是不出现在索引 —— 主索引缺条目不代表档案不存在。
-fix: ①先看 `_index.md` 的已完结段; ②不在索引时查各目录 `attachments/_archive.md`(全量清单, 不计 cap); ③仍无则按日期前缀直接 `ls` 对应目录/文件; ④统计「全量 N 条」以目录实文件为准, 不以主索引条数为准。
+fix: ①先看 `_index.md` 的已完结段; ②不在索引时查各目录旧全量清单(随 2026-12-04 迁移清理, 历史见 git log); ③仍无则按日期前缀直接 `ls` 对应目录/文件; ④统计「全量 N 条」以目录实文件为准, 不以主索引条数为准。
 guard: '`commands run kb.check`(索引与档案一致性) + 目录实文件计数。'
 recurrence_log: []
 notes: '[文件头]
@@ -25,5 +25,5 @@ notes: '[文件头]
   复发: 0
 
 
-  Refs: `memory-bank/pitfalls/backend/_index.md` · `memory-bank/pitfalls/testing/_index.md` · `memory-bank/pitfalls/web-ui/_index.md` · `memory-bank/tasks/_index.md` · `memory-bank/tasks/attachments/_archive.md`'
+  Refs: `memory-bank/pitfalls/backend/_index.md` · `memory-bank/pitfalls/testing/_index.md` · `memory-bank/pitfalls/web-ui/_index.md` · `memory-bank/tasks/_index.md` · `memory-bank/tasks/` 目录'
 status: open

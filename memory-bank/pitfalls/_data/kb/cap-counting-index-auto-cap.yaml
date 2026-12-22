@@ -27,5 +27,5 @@ notes: '[文件头]
   摘要: 守卫的字符数比编辑器统计**每行多 1**(CRLF); cap 是**字符数**而外部常报**字节数**(中文一字 3 字节 ⇒ 可差 3 倍, 误报出根本不存在的债务); append-only 流水撞 `log` cap 的正解是**轮转**; 外迁到 `attachments/` 时随迁的相对链接要**整体上移一层**(否则 `doc.links` 坏链); 而生成式索引撞 cap 时先查**渲染口径**而不是先搬条目。
 
 
-  旧政策与复发记录: 见 [attachments/cap-counting-history.md](attachments/cap-counting-history.md)。'
+  旧政策与复发记录: 见 `kb.pit show cap-counting-cap`。'
 status: open

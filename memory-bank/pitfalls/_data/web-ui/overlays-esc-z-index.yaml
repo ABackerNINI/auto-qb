@@ -9,7 +9,7 @@ tags:
   - css
 trigger: 新增浮层 / 调 `lifecycle.js` 的 Esc 退栈链 / 两个浮层可能同开。
 diagnose: "退栈链是一串 `else if`, **书写顺序即优先级**; 这个顺序必须等于用户看到的层叠\n  (z-index 高的先关), 否则那次 Esc 会**穿过上层去关底下被盖住的那层**。2026-10-06 报障:\n  qB 口径流量图(停靠抽屉, z-index 80)与历史流量图(`.modal-mask` 遮罩, z-index 130)同开时,\n  链上抽屉分支排在历史弹层**之前** ⇒ 第一次 Esc 关了看不见的抽屉, 第二次才关看得见的弹层 ——\n  与视觉层叠正好相反。"
-fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`；相关档案见 memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

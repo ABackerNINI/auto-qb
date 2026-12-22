@@ -10,7 +10,7 @@ tags:
   - regression
 trigger: 写乐观 UI 的兜底。
 diagnose: "`updated === false` 时前端**不回传数组也不整表替换**, 行对象保持原引用 ⇒\n  任何\"我不再写它了\"的写法都会把值**永久留在行上**。"
-fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

@@ -33,17 +33,17 @@ notes: '[文件头]
 
   [已外迁的条目(原文见附件)]
 
-  - 冒烟整体执行 `elementHandle.click: Timeout` ≠ 桩没起来: HEAD stash 对照归因 — [attachments/smoke-attribution-and-gestures.md](attachments/smoke-attribution-and-gestures.md)
+  - 冒烟整体执行 `elementHandle.click: Timeout` ≠ 桩没起来: HEAD stash 对照归因 — `kb.pit show smoke-8f0d187a44`
 
-  - 行内可交互后代会吞修饰键点击 / 行高于视口时 `scrollIntoView(center)` 把落点推出视口 — [attachments/smoke-click-and-geometry.md](attachments/smoke-click-and-geometry.md)
+  - 行内可交互后代会吞修饰键点击 / 行高于视口时 `scrollIntoView(center)` 把落点推出视口 — `kb.pit show smoke-8f0d187a44`
 
-  - 可复用的验证手法: 逐视图比对响应键、逐步喂时序复现竞态、聚合行状态色取色 — [attachments/smoke-verification-techniques.md](attachments/smoke-verification-techniques.md)
+  - 可复用的验证手法: 逐视图比对响应键、逐步喂时序复现竞态、聚合行状态色取色 — `kb.pit show smoke-8f0d187a44`
 
-  - 真实手势的前置条件: 拖拽收尾吞 click / 浮层离场动画拦截; 回归第一嫌疑是验错对象(旧桩/旧页签) — [attachments/smoke-attribution-and-gestures.md](attachments/smoke-attribution-and-gestures.md)
+  - 真实手势的前置条件: 拖拽收尾吞 click / 浮层离场动画拦截; 回归第一嫌疑是验错对象(旧桩/旧页签) — `kb.pit show smoke-8f0d187a44`
 
-  - Edge 同 `user-data-dir` 会单例移交(残留页面继续"幽灵操作") — [attachments/smoke-edge-singleton.md](attachments/smoke-edge-singleton.md)
+  - Edge 同 `user-data-dir` 会单例移交(残留页面继续"幽灵操作") — `kb.pit show smoke-8f0d187a44`
 
-  - 一批环境怪象(`--window-size` 钳制 / `file://#anchor` 空白图 / 截图裁剪 / `--dump-dom` 单行 / `--headless=new` 挂起 / 注入路由被遮蔽) — [attachments/smoke-env-misc.md](attachments/smoke-env-misc.md)
+  - 一批环境怪象(`--window-size` 钳制 / `file://#anchor` 空白图 / 截图裁剪 / `--dump-dom` 单行 / `--headless=new` 挂起 / 注入路由被遮蔽) — `kb.pit show smoke-8f0d187a44`
 
 
   Refs: memory-bank/testing/baselines/26-10-29-0348-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-11-03-1053-ci-e2e-base-url-fix.md'

@@ -9,7 +9,7 @@ tags:
   - css
 trigger: 改多选 / 批量操作 / 整表替换后的选中状态。
 diagnose: "增量刷新(整表替换)会丢选中 ⇒ 必须按 key/hash 交集保留;\n  **虚拟行 key(`u-<hash>`)不做存在性校验**; 批量目标拆解时**已消失的 key 跳过**。"
-fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`；相关档案见 memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

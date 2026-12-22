@@ -14,7 +14,7 @@ tags:
   - blank-screen
 trigger: 改设置页配置扁平化 / 分组。
 diagnose: "子卡内字段**已归属父字段**, 再参与分组会把它们收进 children 而 **roots 为空** ⇒\n  子卡渲染成**空壳且不报错**。"
-fix: 详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

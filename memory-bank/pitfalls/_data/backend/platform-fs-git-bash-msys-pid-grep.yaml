@@ -18,7 +18,7 @@ tags:
   - shell
 trigger: 在 Bash 工具里对 Windows 原生进程做生命周期管理, 或检查文件行尾。
 diagnose: "①后台 `\"$PY\" ... &` 的 `$!` 是 **MSYS pid**, 拿它去 `taskkill //PID`\n  永远「没有找到进程」—— 要 Windows pid (可从 filelock meta / fail-fast 消息里的\n  `PID nnnnn` 提取); ②`grep -c $'\\r' file` 在该 shell 里可能**不展开成 CR**, 退化\n  成数全部行数, 输出恰好等于文件行数, 极易误判「全 CRLF」。"
-fix: "行尾事实一律用 python bytes 层 (`read_bytes().count(b\"\\r\\n\")`), 不信\n  grep 计数; 杀 Windows 进程先拿到真 Windows pid。\n\n> 已外迁: POSIX 目录 st_nlink 恒 ≥2 / Windows=1，「拿目录当代表文件」的探测只在 Linux 炸 → [attachments/26-11-22-1622-platform-fs-nlink-dir-probe.md](attachments/26-11-22-1622-platform-fs-nlink-dir-probe.md)(26-11-22 cap 清零)"
+fix: "行尾事实一律用 python bytes 层 (`read_bytes().count(b\"\\r\\n\")`), 不信\n  grep 计数; 杀 Windows 进程先拿到真 Windows pid。\n\n> 原外迁附件已清理: POSIX 目录 st_nlink 恒 ≥2 / Windows=1，「拿目录当代表文件」的探测只在 Linux 炸 → `kb.pit show platform-fs-d-r`(26-11-22 cap 清零)"
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

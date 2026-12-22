@@ -64,9 +64,9 @@ tags:
 |---|---|---|
 | **L1 单文件（7 条）** | ①必填字段齐全 ②类型正确（含 `triggers`≥3 / `tags`≥1 / `status` 词表 / slug 形态）③`id` 与文件名一致 ④`class` 与目录一致且在 7 类内 ⑤`fix` ≤ 2,000 ⑥`guard` 与 `no_guard_reason` 互斥且穷尽 ⑦`recurrence_log` 元素 `{date, why}` 形态正确 | 只查改动且匹配 `_data/<类>/*.yaml` 的条目文件；显式排除 `_tags.yaml` / `_misses.jsonl` |
 | **L2 跨条目（3 条）** | ⑧`(class, triggers[*])` 唯一 ⑨`tags` 全在闭集内 ⑩`id` 全库唯一 | 改动文件的暂存 blob + 全库条目的**键字段**（只读 `id / class / triggers / tags`，不解析正文，不读 `_index.db`）。⑨ 对键扫描到的每一条逐一比对闭集 |
-| **L3 全量（3 条）** | ⑪零 `pitfalls/**/*.md` ⑫零 `attachments/` ⑬引用完整性：所有 `kb.pit show <id>` 的 id 都能解析到现存条目 | ⑪⑫ 是树级 glob（恒跑）；⑬ 只在含删除(D)或重命名(R)时跑，「现存条目」以暂存树实际 yaml 为唯一依据，禁读 `_index.db` |
+| **L3 全量（4 条）** | ⑪零 `pitfalls/**/*.md` ⑫零 `attachments/` ⑬引用完整性：所有 `kb.pit show <id>` 的 id 都能解析到现存条目 ⑭条目正文零 `attachments/*.md` 死链指针 | ⑪⑫ 是树级 glob（恒跑）；⑬ 只在含删除(D)或重命名(R)时跑，「现存条目」以暂存树实际 yaml 为唯一依据，禁读 `_index.db`；⑭ 扫暂存树全量条目字符串叶（恒跑，拦 `fix` / `notes` / `triggers` 等处指向已删附件的指针） |
 
-增量闸门 = L1 + L2 + ⑪⑫；本批含 D 或 R 时额外跑 ⑬；`test.full` = L1+L2+L3 全量。
+增量闸门 = L1 + L2 + ⑪⑫⑭；本批含 D 或 R 时额外跑 ⑬；`test.full` = L1+L2+L3 全量。
 rebase / cherry-pick 不过增量闸门，兜底靠 `test.full`。
 
 ### 两个计数器（§3.5 可度量）

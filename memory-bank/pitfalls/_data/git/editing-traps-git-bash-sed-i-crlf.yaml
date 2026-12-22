@@ -28,5 +28,5 @@ notes: '[文件头]
   摘要: 工具 shell 里改文件的多类静默事故 —— 编辑器挂死、行尾被归一(`sed -i` 把 LF 写成 CRLF, git 侧看不见、cap 侧多算)、文本模式写回双重换行(`\r\r\n`)、编码写坏、多行替换错位、同文件多次 Edit、edit 工具 CRLF 匹配、PowerShell 引号剥除 (旧"stash 毁库"条已随拦截层修复解除)。2026-10-02 起仓库 .gitattributes 统一 LF, 行尾类条目适用范围收窄(见首节)。
 
 
-  复发记录: 四次复发(Edit 工具改配置/KB/前端 JS/追加文档)的现场与"为什么没命中"见 [attachments/sed-i-recurrence-history.md](attachments/sed-i-recurrence-history.md)。'
+  复发记录: 四次复发(Edit 工具改配置/KB/前端 JS/追加文档)的现场与"为什么没命中"见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`。'
 status: open

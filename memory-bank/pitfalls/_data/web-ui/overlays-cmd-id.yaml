@@ -9,7 +9,7 @@ tags:
   - css
 trigger: 改 WEB 命令投递 / 回执。
 diagnose: "入队生成 `cmd_id`, 主循环执行完写 `_web_results[cmd_id]`(**reannounce 例外**, 由确认跟踪器写),\n  Web 线程经 `GET /api/cmd/{id}` **只读**; `_drain_web_commands` 把 `cmd_id` 从 args **剔除后才分发**\n  (否则 handler TypeError)。\n  ❗**下划线前缀键是元数据**(如 `_queued_ts`), drain 里过滤掉**不传 handler**; 测试断言入队参数时也要先 pop。"
-fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`；相关档案见 memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

@@ -9,7 +9,7 @@ tags:
   - css
 trigger: 把命中列表/面板从占位布局改成悬浮浮层(或反向); 给覆盖式浮层加新触发交互。
 diagnose: "浮层显隐只由输入词驱动、收起只剩显式动作(清空钮/Esc/离开页面) ⇒ 用户视角就是\n  「盖住内容且不消失」; 分栏时代拍板的「点命中只选中、保留搜索」在浮层态变死锁 —— 点完命中,\n  切换效果全留在浮层底下看不见, 浮层还赖着(2026-09-28 站点搜索报障: 下拉盖详情且不主动消失;\n  形态改浮层时 JS 零改动直接沿用旧交互是直接成因)。"
-fix: 详细步骤与实测证据见 [attachments/overlays-details.md](attachments/overlays-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`；相关档案见 memory-bank/tasks/26-10-13-0344-memory-bank-kb-nav-esc.md
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

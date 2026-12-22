@@ -13,10 +13,10 @@ tags:
   - blank-screen
 trigger: 迁移 / 重放模板提交时。
 diagnose: 静态 class 覆盖检查必须**双向**做 —— "模板用到但 CSS 未定义"**与**"CSS 定义了但模板从不使用"。
-fix: '详细步骤与实测证据见 [attachments/template-render-details.md](attachments/template-render-details.md)
+fix: '详细步骤与实测证据见 `kb.pit show template-render-11c4a00d84`
 
 
-  - 删死模板要连带清它独占的 CSS —— 但"死类"判定不能只看带前缀的类名: 详见 [attachments/template-render-details.md](attachments/template-render-details.md)'
+  - 删死模板要连带清它独占的 CSS —— 但"死类"判定不能只看带前缀的类名: 详见 `kb.pit show template-render-11c4a00d84`'
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

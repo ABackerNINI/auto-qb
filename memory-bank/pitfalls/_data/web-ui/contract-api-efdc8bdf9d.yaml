@@ -10,7 +10,7 @@ tags:
   - regression
 trigger: 前端想按 state 猜原因 / 想自己算阈值。
 diagnose: tracker 错误原因由 `_error_reason()` **一个出口**算好透出; HR 筛选只消费后端算好的组级计数 / 成员布尔。
-fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

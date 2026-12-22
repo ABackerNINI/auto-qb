@@ -3,13 +3,23 @@ topic: docs-tmpdir-pitfall-dead-attachments
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-1856-docs-docs-tmpdir-pitfall-dead-attachments.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 18:56
-events: []
+  state: done
+  evidence: 124 份 YAML 334 处 attachments/*.md 死链归零并改写为 kb.pit show / 迁移报告指针；L3 (14) 守卫新增并红验；kb.pit check --staged/--all 与 test.full 全绿
+  updated: 2026-12-22 22:12
+events:
+- time: 2026-12-22 22:12
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-22 22:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 清理 124 份坑档 YAML 内 334 处 attachments/*.md 死链，改写为仓库内现有指针；新增 L3 (14) 守卫禁止该形态复发
 hold: ''
-checksum: 80e7af7f3beb7e35f1b5b3931f9da58a509f9c8630e1eee2156534980175fb94
+checksum: 1bb6b1a0d1b49ca290e8eca121b68f4bd59662699f8d8c3c78bb658c6f9a01bf

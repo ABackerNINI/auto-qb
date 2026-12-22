@@ -29,9 +29,9 @@ notes: '[文件头]
 
   [已外迁(原文见附件)]
 
-  - 本机复现 CI 的平台差异(`test.linux` / Docker / WSL / 容器代理 / canon 等价论证): [attachments/patching-local-linux-repro.md](attachments/patching-local-linux-repro.md)
+  - 本机复现 CI 的平台差异(`test.linux` / Docker / WSL / 容器代理 / canon 等价论证): `kb.pit show patching-linux`
 
-  - 工具 shell 注入 `PYTHONUTF8=1` 造的「本地码页回退」假红(含 2026-09-25 真缺陷修正与守阵): [attachments/patching-pythonutf8.md](attachments/patching-pythonutf8.md)
+  - 工具 shell 注入 `PYTHONUTF8=1` 造的「本地码页回退」假红(含 2026-09-25 真缺陷修正与守阵): `kb.pit show patching-linux`
 
 
   Refs: memory-bank/tasks/26-10-04-0613-test-ci-platform.md,memory-bank/tasks/26-10-11-2332-doc-links-strict-check.md'

@@ -12,7 +12,7 @@ tags:
   - sticky
 trigger: "给同一行/元件加第二种选中类状态, 且两个状态是**平行关系**(无主次层级) ——\n  2026-10-31 kb.nav 多选验收: msel(批量目标) 首版用单击预览 tr.sel 的 cyan 降透明度(.45 vs 满亮),\n  用户报「单击的左条比选中的更亮, 且色系一致, 容易搞混」。"
 diagnose: "两态是**层级关系**(如 待办实 / 完结虚) → 拉明度(上一条状态徽章口径); 两态是**平行关系**\n  (单击预览 vs 批量选中, 语义无主次) → 明度差只会让用户猜\"更亮的是不是更重要\", 必须换专用色相族。\n  auto-qb views.css R10-07 同款定案: 选中态专用 `--sel-*` 靛蓝族, 与品牌 accent/状态色彻底分家。"
-fix: 详细步骤与实测证据见 [attachments/layout-css-details.md](attachments/layout-css-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

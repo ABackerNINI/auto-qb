@@ -11,7 +11,7 @@ tags:
   - boot-js
 trigger: '把一段实现从 `<old>.js` **搬到**新文件(不是新增片段)时(计划 26-10-11-2106 W1: `drawer.js` → `drawer_store.js` 的数据/行为层)。'
 diagnose: '一批守阵是**按文件名读取**来定位方法体的(`_read("<file>.js")` / `open(os.path.join(shared, "<file>.js"))` 后对文本跑正则), **不读聚合** —— 方法体一搬走, 它们整批判「找不到方法体」。这与上一条「加**新**守阵一律读聚合」不冲突: 老守阵的 `_read(<文件>)` 本身就是它钉的契约(方法住在哪个文件), 搬迁即改了契约。'
-fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`；相关档案见 memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

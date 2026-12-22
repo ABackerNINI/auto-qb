@@ -10,7 +10,7 @@ tags:
   - regression
 trigger: 想让前端"随时能拿到"某字段(如 `magnet_uri`)。
 diagnose: 每轮响应体加字段在大库上是 **MB 级**。
-fix: 详细步骤与实测证据见 [attachments/contract-api-details.md](attachments/contract-api-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

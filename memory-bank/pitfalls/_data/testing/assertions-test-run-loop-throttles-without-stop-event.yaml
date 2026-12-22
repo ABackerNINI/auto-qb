@@ -14,7 +14,7 @@ tags:
   - timing
 trigger: 全量跑出 1 条红。
 diagnose: 墙钟时序断言在覆盖率开启 + 全量负载下偶发超时; 单跑 `test_qbmanager_*` 恒绿、同代码重复全量时红时绿。
-fix: 先换全新临时根重跑再判回归 —— 详细数字与实况见 [attachments/assertions-run-loop-throttle-flaky.md](attachments/assertions-run-loop-throttle-flaky.md)。
+fix: 先换全新临时根重跑再判回归 —— 详细数字与实况见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`。
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

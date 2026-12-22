@@ -46,7 +46,7 @@ notes: '[文件头]
   # 自绘 combobox 收层: 主判据走 @focusout, 且不能同步收(label 转发回焦会闪)
 
 
-  摘要: 自绘下拉(combobox)收层判据 —— @focusout 合帧 + label/清空钮/面板根/组件根的 @click.stop 与 @mousedown.prevent、焦点纪律按区域设、净空限高与容器预留、落点归属; 收层守卫的家族成员由 DOM 派生(不维护 id 名单)。多轮取证见 [attachments/combobox-focusout-close-details.md](attachments/combobox-focusout-close-details.md) 与 [attachments/combobox-focusout-close-rounds1-4.md](attachments/combobox-focusout-close-rounds1-4.md)。
+  摘要: 自绘下拉(combobox)收层判据 —— @focusout 合帧 + label/清空钮/面板根/组件根的 @click.stop 与 @mousedown.prevent、焦点纪律按区域设、净空限高与容器预留、落点归属; 收层守卫的家族成员由 DOM 派生(不维护 id 名单)。多轮取证见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html` 与 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`。
 
 
   现行口径(收层时序): ①主判据 = 字段 `@focusout` + `COMBO_BLUR_CLOSE_MS`(40ms) 合帧, 焦点回来由开层方法 `_popBlurCancel` 撤销; ②字段 label 一律 `@mousedown.prevent` + `@click.stop`(缺一即回归), 面板根 `@mousedown.prevent`、组件根 `@click.stop`; ③JS 兜底 `_popBlurShouldHold`(add_torrent.js 单点)在定时器触发那刻判「焦点已回本族输入框 / 本族 label 的 mousedown 在 `COMBO_LABEL_HOLD_MS`(350ms)内」—— 家族成员由 DOM 派生(`.add-input-row input`), 不维护 id 名单。
@@ -55,7 +55,7 @@ notes: '[文件头]
   教训: ①「限高」只解决「下方有净空但不够」——组合框是表单**最后一项**时净空为负, `avail>0` 门让算式恒不生效, 此时任何限高值都无意义, 必须换解法(预留空间); 复用时不能只搬视觉与 JS 口径, 要复核**字段在表单中的位置**这个几何前提。②居中弹窗量几何必须等入场动画跑完再量: `.modal` 的 modal-in 带 `scale(.985)`, 动画进行中量宽度会少 4px(实测 856 vs 稳态 860), e2e 用 `getAnimations({subtree:true})` 的 finished 等待。③量 containment(下拉是否在容器内)不量位移 —— 居中弹窗增高时上下对半扩, 量「被推下多少」只有真实增量一半(pitfalls/web-ui/dialog-measure)。
 
 
-  - 面板内非交互区与落点归属(第六/七轮原文): 详见 [attachments/combobox-focusout-close-details.md](attachments/combobox-focusout-close-details.md)
+  - 面板内非交互区与落点归属(第六/七轮原文): 详见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`
 
 
   Refs: memory-bank/tasks/26-10-19-2221-webui-move-dialog-geometry.md, memory-bank/tasks/26-10-29-0116-webui-move-dialog-pick-geometry.md, memory-bank/plans/26-10-29-0041-plan-webui-move-dialog-pick-geometry.html, memory-bank/testing/baselines/26-10-29-0314-webui-move-dialog-pick-geometry.md, memory-bank/testing/baselines/26-10-29-0348-webui-move-dialog-pick-geometry.md'

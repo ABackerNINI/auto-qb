@@ -15,7 +15,7 @@ tags:
   - encoding
 trigger: 跑 `commands run kb.index`(或任何用 Python 文本模式写 `.md` 的生成器)后看 `git status`。
 diagnose: 一批 `_index.md` 被标记 modified, 但 `git diff` **返回 0**; `git ls-files --eol` 显 `i/lf w/crlf` —— **这不是索引内容漂移**。
-fix: 生成器已显式 `newline="\n"` 根治(2026-10-04); 存量手写文件归一只需 `git checkout -- <那批文件>`; 幽灵 M 用 `git add -- <那批文件>` 刷 stat。完整现场、守阵与两次复发见 [attachments/kbindex-crlf-index-history.md](attachments/kbindex-crlf-index-history.md)。
+fix: 生成器已显式 `newline="\n"` 根治(2026-10-04); 存量手写文件归一只需 `git checkout -- <那批文件>`; 幽灵 M 用 `git add -- <那批文件>` 刷 stat。完整现场、守阵与两次复发见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`。
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

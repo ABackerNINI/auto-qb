@@ -11,7 +11,7 @@ tags:
   - boot-js
 trigger: 给列表加行窗口化占位(`row-pad`)、加/改空态(`.empty`)、或者新开一个列表视图(groups / torrents / shows 之外)。
 diagnose: '这两块此前各抄多遍且**互相独立地漂** —— ①`row-pad` 是 P1-2 **行窗口化契约**: 上下占位撑住滚动容器总高, 滚到底与滚动条长度才与全量渲染一致; 四处手写意味着改一处 `aria-hidden` 或 px 写法另三处不同步**零报错**, 症状是两个视图的滚动几何悄悄分叉。②`.empty` 的结构不是"随便一个 div": 三皮肤 `components.css` 直接按 `.empty`(flex 纵列居中)与 `.empty .ico` 选择 —— 包一层 wrapper 或改类名就**整条空态样式静默失效**(页面不报错, 只是空态变成左上角裸文字)。③空态图标的语义分工(加载中 / 出错 / 空)长期无文档, 新增的人只能临摹邻近处 ⇒ 设置页 HR 三张表的空态连 `<svg>` 都没写。'
-fix: 详细步骤与实测证据见 [attachments/frontend-split-details.md](attachments/frontend-split-details.md)
+fix: 判据见本条 diagnose；原外迁细节随 2026-12-04 坑档结构化迁移清理，见 `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`；相关档案见 memory-bank/tasks/26-10-11-0305-webui-drawer-refactor.md
 guard: null
 no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
 recurrence_log: []

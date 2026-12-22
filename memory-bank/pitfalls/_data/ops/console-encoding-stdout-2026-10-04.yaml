@@ -25,7 +25,7 @@ notes: '[文件头]
 
   [CLI 入口的同一兜底: gtm 非控制台 print 中文会崩(2026-11-03 补, 同因不另立坑档)]
 
-  > 已外迁: gtm CLI 非控制台 print 中文崩溃的判据、复现与守阵 → [attachments/console-encoding-cli-gtm.md](attachments/console-encoding-cli-gtm.md)(26-11-28 cap 清零)
+  > 原外迁附件已清理: gtm CLI 非控制台 print 中文崩溃的判据、复现与守阵 → `kb.pit show console-encoding-python-utf-8-text-true-locale`(26-11-28 cap 清零)
 
 
   Refs: memory-bank/tasks/26-11-07-1300-test-legacy-review4-scripts-fix.md, memory-bank/tasks/26-11-12-0147-backend-stale-ref-utf8-pin.md, memory-bank/issues/26-11-23-0012-bug-port-kill-gbk-mojibake.html'

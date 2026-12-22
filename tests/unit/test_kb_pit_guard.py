@@ -1,6 +1,6 @@
 """test_kb_pit_guard: 坑档结构化守阵分层红验(计划 26-12-04-0912 §04 guard / §3.5)。
 
-13 条判据按 L1(7)/L2(3)/L3(3) 逐条红验; 闸门挂 L1+L2+(11)(12), 本批含 D/R 时额外跑 (13);
+14 条判据按 L1(7)/L2(3)/L3(4) 逐条红验; 闸门挂 L1+L2+(11)(12)(14), 本批含 D/R 时额外跑 (13);
 test.full = L1+L2+L3 全量。必测用例 R1-R7 与判据号分开编号。git 行为一律由内存替身
 伪造(_git / diff --cached / grep), 测试期不启动 git 子进程。
 
@@ -19,6 +19,7 @@ test.full = L1+L2+L3 全量。必测用例 R1-R7 与判据号分开编号。git 
 - test_l3_11_obsolete_md_red: (11) 残留 pitfalls/**/*.md -> check_tree 红
 - test_l3_12_attachments_red: (12) 残留 attachments/ -> check_tree 红
 - test_l3_13_reference_red: (13) 悬空 kb.pit show id -> check_tree 红
+- test_l3_14_attachment_pointer_red: (14) 条目正文残留 attachments/*.md 死链指针 -> check_tree 红, 合法 kb.pit show 指针绿
 - test_r1_delete_reference_red_by_gate_and_full: R1 删除仍被引用条目, 闸门与 test.full 两处 (13) 各红一次
 - test_r2_rename_old_id_reference_red: R2 伪造 R 状态改 id, 旧 id 引用仍悬空 -> 闸门 (13) 红
 - test_r3_tag_only_change_red: R3 只改 _tags.yaml 删掉仍被引用 tag -> L2 (9) 红并指出引用条目
@@ -271,7 +272,7 @@ def test_l2_10_duplicate_id_red() -> None:
     assert any("duplicate id 'same'" in p for p in problems), problems
 
 
-# --------------------------------------------------------------------------- L3 (11)-(13)
+# --------------------------------------------------------------------------- L3 (11)-(14)
 
 
 def test_l3_11_obsolete_md_red() -> None:
@@ -288,6 +289,19 @@ def test_l3_12_attachments_red() -> None:
 def test_l3_13_reference_red() -> None:
     problems = ps.check_tree([], [], [("docs/ref.md", "gone-id")], ["alive-id"])
     assert any("kb.pit show gone-id cannot resolve" in p for p in problems), problems
+
+
+def test_l3_14_attachment_pointer_red() -> None:
+    data = _entry_data("pointer")
+    data["fix"] = "详见 [attachments/old-details.md](attachments/old-details.md)"
+    entry, problems = ps.parse_entry_text(yaml.safe_dump(data, allow_unicode=True), path=_entry_path("pointer"))
+    assert entry is not None and not problems, problems
+    red = ps.check_tree([], [], [], [], [entry])
+    assert any("obsolete attachments pointer 'attachments/old-details.md'" in p for p in red), red
+    data["fix"] = "同源条目见 `kb.pit show alive-id`"
+    clean, problems = ps.parse_entry_text(yaml.safe_dump(data, allow_unicode=True), path=_entry_path("pointer"))
+    assert clean is not None and not problems, problems
+    assert ps.check_tree([], [], [], ["pointer", "alive-id"], [clean]) == []
 
 
 # --------------------------------------------------------------------------- R1-R7

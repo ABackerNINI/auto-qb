@@ -7,7 +7,7 @@ the later `kb.pit check` command wraps these functions. Schema single point is
 Layers:
   L1 check_entry        - single file, 7 criteria (plus slug/status shape)
   L2 check_cross        - cross entry, 3 criteria, O(N) key scan
-  L3 check_tree         - whole tree, 3 criteria
+  L3 check_tree         - whole tree, 4 criteria (incl. forbidden attachments/*.md pointers)
   check_all             - orchestration + the two counters (Stats)
 """
 from __future__ import annotations
@@ -33,6 +33,9 @@ TAG_REQUIRED_KEYS = ("name", "axis", "desc")
 
 SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# L3 (14): the 2026-12-04 migration deleted every pitfall attachments/ directory;
+# entries must use valid in-repo pointers instead of dead attachments/*.md links.
+ATTACHMENT_POINTER_RE = re.compile(r"attachments/[^)\]\(\[\s\"'\\`<>|]+\.md")
 
 # --------------------------------------------------------------------------- data carriers
 
@@ -266,7 +269,30 @@ def check_cross(entries: Sequence[KeyEntry], tag_names: Iterable[str]) -> list[s
     return problems
 
 
-# --------------------------------------------------------------------------- L3: full tree, 3 criteria
+# --------------------------------------------------------------------------- L3: full tree, 4 criteria
+
+
+def _iter_strings(value: object, prefix: str = "") -> Iterable[tuple[str, str]]:
+    """Yield (field path, text) for every string leaf of a parsed entry."""
+    if isinstance(value, str):
+        yield prefix, value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _iter_strings(item, f"{prefix}.{key}" if prefix else str(key))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _iter_strings(item, f"{prefix}[{index}]")
+
+
+def check_attachment_pointers(entries: Sequence[LoadedEntry]) -> list[str]:
+    """L3 (14): no structured entry may point to an obsolete attachments/*.md file."""
+    problems: list[str] = []
+    for entry in entries:
+        where = f"{entry.path}: " if entry.path else ""
+        for field, text in _iter_strings(entry.data):
+            for match in ATTACHMENT_POINTER_RE.finditer(text):
+                problems.append(f"{where}{field} references obsolete attachments pointer {match.group(0)!r}")
+    return problems
 
 
 def check_tree(
@@ -274,8 +300,9 @@ def check_tree(
     attachment_paths: Sequence[str],
     references: Sequence[tuple[str, str]],
     existing_ids: Iterable[str],
+    entries: Sequence[LoadedEntry] = (),
 ) -> list[str]:
-    """L3 (3 criteria): zero md, zero attachments, reference integrity."""
+    """L3 (4 criteria): zero md, zero attachments, reference integrity, zero attachment pointers."""
     problems: list[str] = []
     for path in md_paths:
         problems.append(f"{path}: obsolete markdown pitfall entry still present")
@@ -285,6 +312,7 @@ def check_tree(
     for source, ref_id in references:
         if ref_id not in ids:
             problems.append(f"{source}: kb.pit show {ref_id} cannot resolve to an existing entry")
+    problems.extend(check_attachment_pointers(entries))
     return problems
 
 
@@ -310,7 +338,15 @@ def check_all(
         problems.extend(check_entry(entry))
     problems.extend(check_cross([entry.key() for entry in all_entries], tag_names))
     if run_l3:
-        problems.extend(check_tree(md_paths, attachment_paths, references, [e.data.get("id", "") for e in all_entries]))
+        problems.extend(
+            check_tree(
+                md_paths,
+                attachment_paths,
+                references,
+                [e.data.get("id", "") for e in all_entries],
+                entries=all_entries,
+            )
+        )
     return Report(
         problems=problems,
         stats=Stats(validated_count=len(changed), keys_read_count=len(all_entries)),

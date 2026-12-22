@@ -57,5 +57,5 @@ notes: '[文件头]
   摘要: Windows / Linux 差异、长路径、稀疏文件、删除拦截层、事件循环断连噪音、批处理与 PATH 条目的写法坑 —— 与宿主环境强相关的一类坑。
 
 
-  副作用: 同机多实例必须真的报错, 工序与守阵见 [attachments/platform-fs-long-evidence.md](attachments/platform-fs-long-evidence.md)。'
+  副作用: 同机多实例必须真的报错, 工序与守阵见 `kb.pit show platform-fs-d-r`。'
 status: open

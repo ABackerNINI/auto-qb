@@ -59,13 +59,13 @@ notes: '[文件头]
 
   [已外迁的形态(原文见附件)]
 
-  - 形态一/二(config schema 键面轮): CRLF 让多行锚点静默失配、手抄缩进差 1 空格 — [attachments/redverify-forms-crlf-indent.md](attachments/redverify-forms-crlf-indent.md)
+  - 形态一/二(config schema 键面轮): CRLF 让多行锚点静默失配、手抄缩进差 1 空格 — `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`
 
-  - 形态三/四/五/九: 字节层类型失配、dump 整体去缩进/续行不归一、hunk 函数相对行号/`ǁ` 字形/docstring 续行、`min` 位移伪判 SURVIVED — [attachments/redverify-dump-and-hunk-forms.md](attachments/redverify-dump-and-hunk-forms.md)
+  - 形态三/四/五/九: 字节层类型失配、dump 整体去缩进/续行不归一、hunk 函数相对行号/`ǁ` 字形/docstring 续行、`min` 位移伪判 SURVIVED — `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`
 
-  - 形态六/七(hunk 上下文行 / `add` 行缩进基准取首行 ⇒ `IndentationError` 伪判 KILLED) — [attachments/redverify-hunk-context-forms.md](attachments/redverify-hunk-context-forms.md)
+  - 形态六/七(hunk 上下文行 / `add` 行缩进基准取首行 ⇒ `IndentationError` 伪判 KILLED) — `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`
 
-  - 形态十(写侧 `write_text` 反向污染行尾 + `read_text` 探针洗白 + KB 回写同型)与不可达分支上的空转探针 — [attachments/redverify-write-side-and-probe.md](attachments/redverify-write-side-and-probe.md)
+  - 形态十(写侧 `write_text` 反向污染行尾 + `read_text` 探针洗白 + KB 回写同型)与不可达分支上的空转探针 — `memory-bank/reports/26-12-04-2049-report-pitfall-migrate.html`
 
 
   ### 形态十一: 红验脚本解释器漂移 —— 环境坏的"测试"被按"守阵杀死变异"判红（global-traffic-monitor S3 轮）

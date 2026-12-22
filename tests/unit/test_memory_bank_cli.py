@@ -131,7 +131,7 @@ memory-bank skill 的 `scripts/flip_status.py` / `bump_doc.py`, **进程内 impo
 - test_new_doc_pitfall_yaml_skeleton_guard_branches: kb.new pitfall 两条分支 (计划 §04 store 验收) ——
   带 --guard 产 `_data/<类>/<id>.yaml` 骨架且过 L1; 不带 --guard 时 guard=null +
   no_guard_reason 空占位必须被 L1 报红, 填原因后转绿
-- test_pitfall_kernel_layers_and_counters: 校验内核 L1 7 条 / L2 3 条 / L3 3 条 + 两个计数器
+- test_pitfall_kernel_layers_and_counters: 校验内核 L1 7 条 / L2 3 条 / L3 4 条 + 两个计数器
   (校验次数 == 改动条目数; 键读取次数 == N), 空 _data 树必须被接受
 - test_pitfall_kernel_accepts_real_empty_data_tree: 对**真实** `_data/` 空树验收 —— 7 类目录、
   axis+desc 词表解析、空 _misses.jsonl, 内核 check_all 零问题且键读取次数 == 0
@@ -2171,7 +2171,7 @@ def test_new_doc_pitfall_yaml_skeleton_guard_branches(tmp_path: Path) -> None:
 
 
 def test_pitfall_kernel_layers_and_counters() -> None:
-    """校验内核 L1 7 条 / L2 3 条 / L3 3 条 + 两个计数器; 空 _data 树必须被接受。"""
+    """校验内核 L1 7 条 / L2 3 条 / L3 4 条 + 两个计数器; 空 _data 树必须被接受。"""
     import sys
 
     if str(SKILL_SCRIPTS) not in sys.path:
