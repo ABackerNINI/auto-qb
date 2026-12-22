@@ -7,8 +7,10 @@
               <!-- 剧行: 展开箭头 + 剧名; 聚合列仅展示统计(速度/大小等在集行粒度才有意义)
                    FX-13: 右键 = 整剧菜单(此前该层无 @contextmenu, "剧"这一级操作无处可做) -->
               <!-- data-key: 键盘光标定位锚点(计划 26-09-28-0354 W2; 剧/集单元与 _kbRows 链同 id) -->
-              <div class="group-row show-row" data-table="show" :data-key="s.key" :class="{ expanded: isShowExpanded(s.key), 'search-hit': s.hit, selected: showSelState(s).selected, partial: showSelState(s).partial, 'is-pending': isShowPending(s), 'kb-cursor': isKbCursor('show', s.key) }"
-                   :style="gridStyle('show')" @click="onShowClick(s, $event)"
+              <div class="group-row show-row" data-table="show" :data-key="s.key" :class="[vmkCls(s), { expanded: isShowExpanded(s.key), 'search-hit': s.hit, selected: showSelState(s).selected, partial: showSelState(s).partial, 'is-pending': isShowPending(s), 'kb-cursor': isKbCursor('show', s.key) }]"
+                   :style="[gridStyle('show'), vmkStyle(s)]"
+                   :data-aq-tip="vmkTip(s)"
+                   @click="onShowClick(s, $event)"
                    @contextmenu.prevent="openShowMenu($event, s)">
                 <aq-show-cells :cols="visibleShowCols" :s="s"></aq-show-cells>
               </div>
@@ -24,8 +26,9 @@
                     </span>
                   </div>
                   <template v-for="e in sn.episodes" :key="s.key + '~' + sn.season + '~' + e.epKeyStr">
-                    <div class="group-row ep-row" data-table="show" :data-key="showEpRowId(s.key, sn.season, e.epKeyStr)" :class="['s-' + epState(e), { expanded: expandedShowEp === showEpRowId(s.key, sn.season, e.epKeyStr), selected: epSelState(e).selected, partial: epSelState(e).partial, 'is-pending': isEpPending(e), 'kb-cursor': isKbCursor('ep', showEpRowId(s.key, sn.season, e.epKeyStr)) }]"
-                         :style="gridStyle('show')"
+                    <div class="group-row ep-row" data-table="show" :data-key="showEpRowId(s.key, sn.season, e.epKeyStr)" :class="['s-' + epState(e), vmkCls(e), { expanded: expandedShowEp === showEpRowId(s.key, sn.season, e.epKeyStr), selected: epSelState(e).selected, partial: epSelState(e).partial, 'is-pending': isEpPending(e), 'kb-cursor': isKbCursor('ep', showEpRowId(s.key, sn.season, e.epKeyStr)) }]"
+                         :style="[gridStyle('show'), vmkStyle(e)]"
+                         :data-aq-tip="vmkTip(e)"
                          @click="onShowEpClick(s, sn, e, $event)"
                          @contextmenu.prevent="openShowEpMenu($event, s, e)">
                       <aq-ep-cells :cols="visibleShowCols" :e="e"></aq-ep-cells>
@@ -37,8 +40,9 @@
                       <!-- 集成员行同样走窗口(通常不到阈值; 超 200 个版本的集才真正生效) -->
                       <aq-row-pad v-if="memberPadTop(e.members)" :height="memberPadTop(e.members)"></aq-row-pad>
                       <div v-for="m in winMembers(e.members)" :key="m.hash" class="member-row" data-table="detail" :data-hash="m.hash"
-                           :class="[m.kind, { 'search-hit': m.hit, selected: isMemberSelected(m), 'is-pending': isPending(m.hash), 'kb-cursor': isKbCursor('torrent', m.hash) }]"
-                           :style="gridStyle('detail')"
+                           :class="[m.kind, vmkCls(m), { 'search-hit': m.hit, selected: isMemberSelected(m), 'is-pending': isPending(m.hash), 'kb-cursor': isKbCursor('torrent', m.hash) }]"
+                           :style="[gridStyle('detail'), vmkStyle(m)]"
+                           :data-aq-tip="vmkTip(m)"
                            @click="onMemberClick(m, $event)"
                            @dblclick="openTorrentDrawer(m.hash)"
                            @contextmenu.prevent="openMemberMenu($event, m)">
@@ -59,7 +63,9 @@
               </button>
               <div v-show="unrecognizedOpen" class="unrecognized-body">
                 <div v-for="m in unrecognizedTorrents" :key="m.hash" class="member-row unrecognized-row"
-                     :class="m.kind"
+                     :class="[m.kind, vmkCls(m)]"
+                     :style="vmkStyle(m)"
+                     :data-aq-tip="vmkTip(m)"
                      @contextmenu.prevent="openMemberMenu($event, m)">
                   <!-- 站点问题(计划 26-10-19-2206 D9): 与辅种明细同口径 —— 只染文字色 + 同款 tooltip -->
                   <span class="m-site" :class="siteAlertClass(m)"

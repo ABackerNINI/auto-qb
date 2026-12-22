@@ -1,7 +1,7 @@
 /* visual_markers.css — WEBUI 视觉标识行底色与层序(计划 26-12-16-0230 S2, 步骤 id: render-engine)
  *
- * 作用域 .rl-scope(主表容器, 与 row_lang.css 同界): 只染主表组行/种子行(组行 = .group-row, 种子行 =
- * .group-row.torrent-row), 抽屉/设置/明细行(.member-row)等其它表面不波及(S6 次级面再扩)。
+ * 作用域 .rl-scope(主表容器, 与 row_lang.css 同界): 组行/种子行/剧行/集行(.group-row)与辅种明细/
+ * 追剧集明细/未识别成员行(.member-row); 抽屉/设置等其它表面不波及(抽屉行无 tag/category, 非映射语义)。
  *
  * 色源单点 = 皮肤主题令牌(四皮肤同名同集, prism 五主题各一套; 声明在 atlas/console/flux 的 style.css
  * 与 prism/css/themes/*.css):
@@ -55,5 +55,14 @@ html[data-theme="golden"] .rl-scope .group-row.vmk-on:not(:hover):not(.selected)
 }
 html[data-theme="frost"] .rl-scope .group-row.vmk-on:not(:hover):not(.selected):not(.partial):not(.expanded):not(.search-hit) > :first-child,
 html[data-theme="golden"] .rl-scope .group-row.vmk-on:not(:hover):not(.selected):not(.partial):not(.expanded):not(.search-hit) > :first-child {
+  background: var(--vmk-fill, var(--bg));
+}
+
+/* ---- 4. S6 次级面 · 明细成员行(.member-row) ----
+ * 辅种明细/追剧集明细/未识别成员行: 绑定同一 mixin 三件套(vmkCls/vmkStyle/vmkTip)与同一 --vmk-fill
+ * 表达式; 只命中带 .rl-scope 的容器内行。抽屉 .group-row(对端/tracker/内容行)无 tag/category 且
+ * 不在本 scope, 不在此规则内。member-row 无 flat/wave 行板, 静止态直接铺 tint, hover/选中/搜索
+ * 命中显式让位(不改既有状态规则)。 */
+.rl-scope .member-row.vmk-on:not(:hover):not(.selected):not(.partial):not(.search-hit) {
   background: var(--vmk-fill, var(--bg));
 }

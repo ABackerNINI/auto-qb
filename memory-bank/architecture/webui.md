@@ -1,7 +1,7 @@
 # WEB UI 运行时
 
-> 摘要: FastAPI 装配单点与启动 fail-fast、皮肤目录即 URL 与静态契约、线程边界(读快照 + 投命令)、视图发布与版本门控、组行 hash 引用式(聚合 + members hash 数组)、truth 通道、version-reload 自愈、图形化配置编辑器骨架。
-> 触发: WEB UI, webui, FastAPI, create_app, 路由, 皮肤, 静态, 线程边界, 视图发布, group_view_ver, hash 引用式, members hash 数组, memberByHash, VIEW_ARRAYS, 物化, _materializeGroupRows, _rematQueue, version-reload, _versionSelfHeal, truth, 回执, 乐观 UI, 响应性, 窗口化, 表格几何, dt_table, DT_TABLE, columns_grid, gridTemplate, 排序, setSort, 三态排序, defKey, defDir, dtSortCell, dtSortState, IP 点分数值序, HR 三表, hrDetail, hrWave, hrKv, hr-full-modal, 列风格, colstyle, colStyle, data-cs-, csb-, csp-, cst-, csu-, cs-v, cs-u, --cs-fill, 进度条样式, LED 方块条, 色阶谱, 单位色组, progBand, speedBand, numScale, fmtSizeParts, fmtSpeedParts, 部分组, 部分组预警, partialGroups, 将缺文件, 整组迁移, 键位, 键帽, 键位现场提示, 显影, 常驻, kbd-reveal, kbd-persist, Backquote, kbShortcutDisplay, kbKeycapOf, kbKeysRev, aq-kbd, 配置编辑器, schema, writer, 配置备份, bundle, 导出配置, 导入配置, backup, 掩码, ui_prefs, PREF_KEYS
+> 摘要: FastAPI 装配单点与启动 fail-fast、皮肤目录即 URL 与静态契约、线程边界(读快照 + 投命令)、视图发布与版本门控、组行 hash 引用式(聚合 + members hash 数组)、truth 通道、version-reload 自愈、视觉标识配置与判定单点、图形化配置编辑器骨架。
+> 触发: WEB UI, webui, FastAPI, create_app, 路由, 皮肤, 静态, 线程边界, 视图发布, group_view_ver, hash 引用式, members hash 数组, memberByHash, VIEW_ARRAYS, 物化, _materializeGroupRows, _rematQueue, version-reload, _versionSelfHeal, truth, 回执, 乐观 UI, 响应性, 窗口化, 表格几何, dt_table, DT_TABLE, columns_grid, gridTemplate, 排序, setSort, 三态排序, defKey, defDir, dtSortCell, dtSortState, IP 点分数值序, HR 三表, hrDetail, hrWave, hrKv, hr-full-modal, 列风格, colstyle, colStyle, data-cs-, csb-, csp-, cst-, csu-, cs-v, cs-u, --cs-fill, 进度条样式, LED 方块条, 色阶谱, 单位色组, progBand, speedBand, numScale, fmtSizeParts, fmtSpeedParts, 部分组, 部分组预警, partialGroups, 将缺文件, 整组迁移, 视觉标识, visual_markers, VMR_ENGINE, AQB_VMK_RENDER, --vmk-slot, --vmk-fill, 标识子菜单, quickmark, 键位, 键帽, 键位现场提示, 显影, 常驻, kbd-reveal, kbd-persist, Backquote, kbShortcutDisplay, kbKeycapOf, kbKeysRev, aq-kbd, 配置编辑器, schema, writer, 配置备份, bundle, 导出配置, 导入配置, backup, 掩码, ui_prefs, PREF_KEYS
 
 ## 装配单点与启动 (webui/server/factory.py, webui/module.py)
 
@@ -36,6 +36,16 @@
 > 已外迁: 排序引擎单点(AQB_SORT.setSort 三态 / 默认升序键修复) → [attachments/webui-rendering-details.md](attachments/webui-rendering-details.md)
 > 已外迁: 列风格引擎(五维 / data-cs-* 派生 / 判定纯函数家族) → [attachments/webui-rendering-details.md](attachments/webui-rendering-details.md)
 > 已外迁: 部分组操作预警(判定聚合双单点 / 三落点 / 后端纵深闸) → [attachments/webui-interaction-details.md](attachments/webui-interaction-details.md)
+
+## 视觉标识 (visual_markers, 计划 26-12-16-0230)
+
+- **配置层**: `web.visual_markers.markers` 是有序列表(`source` = `tag` | `category`, `value`, `name`, `color` = 色号槽位 `1..6`, `effect` 缺省/空串回落 `background`); **列表序即优先级序**(主标识 = 首命中)。预置唯一来源 `config/visual_markers.py`(6 项: 待删/特殊/在追/珍藏/暂缓/看过; 只预置定义不预建 qB tag)。缺 `web.visual_markers` 键时 UI 回落系统预置; 显式 `markers: []` = 一键清空 = 零视觉。配置校验 `config/validation` 聚合报错(未知键、重复 `(source, value)`、形状/类型/空串/非法色号槽位等); 设置页编辑器 `visual-markers.html` + `visual_markers.js` 走定制面板接缝。
+- **判定与渲染单点**: `shared/visual_markers_render.js` 的 `VMR_ENGINE` + `AQB_VMK_RENDER` mixin(`vmkCls` / `vmkStyle` / `vmkTip`), `vmkMapReload` 从 `/api/config` + `/api/config/schema` 编译映射(sig 含列表序), 失败保持旧缓存。单行走 `matchRow`; 组行/集行(`members`)与剧行(优先 `decoratedShows` 附带的过滤前 `fullMembers` 全集, 未附带时回落 `seasons[*].episodes[*].members` 展平并按 hash 去重)走同一 `matchGroup` 全命中/部分命中聚合; 无映射/无命中返回空串/null。所有模板只调三件套, 禁止平行判定实现。
+- **覆盖行面**: 主表组行/种子行(`groups.html` / `torrents.html`); 次级面 S6 已接入辅种明细成员行(`groups.html .member-row`)、追剧剧行/集行/集明细成员行/未识别成员行(`shows.html`), 共用同一判定与浮层 `data-aq-tip`。抽屉行(`drawer_rows.js` / `drawer_tpl` 的对端/tracker/内容行)数据源无 `tags`/`category`, 非映射语义, 不接入也不伪造。
+- **色号槽位令牌制与层序**: `shared/visual_markers.css` 零字面色值, 只消费皮肤主题令牌 `--vmk-slot-1..6` + `--vmk-tint-w` + `--vmk-tint-w-part`(四皮肤同名同集, prism 五主题逐主题原值表, 亮主题调档)。tint 铺行底色栈底(`.rl-scope .group-row.vmk-on` / `.member-row.vmk-on`, 吸左首格同填 `--vmk-fill`); hover/选中/部分/展开/搜索命中显式让位, wave 下 `.rl-zebra` 斑马让位。多标识呈现偏好 `autoqb.ui.vmkRender`(默认 `single`, 可选 `band` 绝对 px 分段色带)登记在 `ui_prefs.js`。
+- **右键「标识」子菜单**: `ctx_menu.js::CTX_ITEM_DEFS` 的 multi/member/group 三支挂动态子菜单 `quickmark`(`CTX_MARK_SUB`), 子项由 `visual_markers_menu.js::ctxMarkMenuItems` 按当前映射生成, 点击 `ctxMarkToggle` 走 `/api/tags` 先建后设(与「标签/分类…」同一端点口径); episode 支(整集/整剧)与无 `meta` 项同口径不加, 不新建机制。定制面板/子菜单/渲染共用同一配置与判定来源。
+- **测试守阵**: `tests/unit/test_visual_markers_render.py`(node 电池: compile/判定/组/剧聚合/mixin/memo/偏好 + 模板接线/CSS 层序/四皮肤五主题 8 令牌名集与原值表)、`test_visual_markers_config.py`(配置校验全非法形态/默认回落)、`test_visual_markers_editor.py`(编辑器写路径契约)、`test_visual_markers_menu.py`(子菜单 node+接线)、`test_webui_static_skins_skin.py::test_frontend_visual_markers_tpl_class_css_paired`(模板类→CSS 配对, 四皮肤有效级联面); e2e `tests/e2e/visual-markers.spec.mjs`(SKINS_ALL 主表+prism 五主题通道核色)与 `visual-markers-quickmark.spec.mjs`(子菜单交互)。
+
 ## 图形化配置编辑器 (webui/static/shared/ + config/writer.py)
 
 - **前端持与磁盘同构的 YAML 树**(标量全为字符串, 与加载层 BaseLoader 语义一致): 编辑即就地增删改, 无格式往返转换零语义漂移; 脏检测用 JSON 快照对比。

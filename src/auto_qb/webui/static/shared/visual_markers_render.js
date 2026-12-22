@@ -77,7 +77,41 @@ const VMR_ENGINE = {
     return hits;
   },
 
-  /* 组行命中集合 = 成员标识集聚合: 逐条映射(保持映射列表序)统计命中成员数 n ——
+  /* 聚合成员提取(S6): 组行/集行 = members 数组; 剧行优先 fullMembers(由 decoratedShows 按
+   * 过滤前全集算好的成员对象, 搜索/筛选裁剪可见集不影响满/部分命中与 tip), 未附带时回落
+   * seasons[*].episodes[*].members 展平(按 hash 去重); 普通成员/独立种子行 = null(走
+   * matchRow 单行语义)。返回数组成立即走 matchGroup —— 次级面与主表共用同一判定, 不复制逻辑。 */
+  membersOf(x) {
+    if (!x || typeof x !== "object") return null;
+    if (Array.isArray(x.members)) return x.members;
+    if (Array.isArray(x.fullMembers)) return x.fullMembers;
+    if (Array.isArray(x.seasons)) {
+      const ms = [];
+      const seen = Object.create(null);
+      for (let i = 0; i < x.seasons.length; i++) {
+        const sn = x.seasons[i] || {};
+        const eps = Array.isArray(sn.episodes) ? sn.episodes : [];
+        for (let j = 0; j < eps.length; j++) {
+          const ep = eps[j] || {};
+          const list = Array.isArray(ep.members) ? ep.members : [];
+          for (let k = 0; k < list.length; k++) {
+            const m = list[k];
+            if (!m || typeof m !== "object") continue;
+            const h = typeof m.hash === "string" ? m.hash : "";
+            if (h) {
+              if (seen[h]) continue;
+              seen[h] = true;
+            }
+            ms.push(m);
+          }
+        }
+      }
+      return ms;
+    }
+    return null;
+  },
+
+  /* 组行/剧行命中集合 = 成员标识集聚合: 逐条映射(保持映射列表序)统计命中成员数 n ——
    *   n === 成员数(且 > 0) -> partial:false(全命中, 满强度)
    *   0 < n < 成员数      -> partial:true (部分命中, 弱化呈现)
    * 成员为空返回 []。单成员组等价于行语义(全命中)。 */
@@ -194,12 +228,13 @@ function vmrRowKey(row, sig) {
   return sig + "\u0001" + cat + "\u0002" + tags;
 }
 
-/* 组行指纹: 映射 sig + 成员数 + 逐成员 category/tags 值(成员换序/换人也失效)。 */
-function vmrGroupKey(group, sig) {
-  const ms = Array.isArray(group.members) ? group.members : [];
-  const parts = [sig, String(ms.length)];
-  for (let i = 0; i < ms.length; i++) {
-    const m = ms[i] || {};
+/* 聚合行指纹(组行/集行/剧行): 映射 sig + 成员数 + 逐成员 category/tags 值(成员换序/换人/
+ * 剧集增删都失效)。 */
+function vmrGroupKey(ms, sig) {
+  const list = Array.isArray(ms) ? ms : [];
+  const parts = [sig, String(list.length)];
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i] || {};
     parts.push(typeof m.category === "string" ? m.category : "");
     parts.push(Array.isArray(m.tags) ? m.tags.join("\u0003") : "");
   }
@@ -236,18 +271,19 @@ window.AQB_VMK_RENDER = {
       const m = this.vmkMap;
       return m && Array.isArray(m.items) ? m : { sig: "", items: [] };
     },
-    /* 行命中(组行 / 种子行统一入口): 组行对象带 members 数组 -> 成员聚合; 其余按单行判定。
-     * 返回按行对象缓存的命中数组(同一输入同一数组实例, 调用方只读不改)。 */
+    /* 行命中(全部行面统一入口): 组行/集行(members) 或剧行(seasons 展平成员) -> 成员聚合;
+     * 其余(成员行/种子行)按单行判定。返回按行对象缓存的命中数组(同一输入同一数组实例, 调用方只读不改)。 */
     vmkHits(x) {
       if (!x || typeof x !== "object") return [];
       const comp = this.vmkCompiled();
       if (!comp.items.length) return [];
-      const isGroup = Array.isArray(x.members);
+      const ms = VMR_ENGINE.membersOf(x);
+      const isGroup = ms !== null;
       const memo = isGroup ? VMR_GROUP_MEMO : VMR_ROW_MEMO;
-      const key = isGroup ? vmrGroupKey(x, comp.sig) : vmrRowKey(x, comp.sig);
+      const key = isGroup ? vmrGroupKey(ms, comp.sig) : vmrRowKey(x, comp.sig);
       const prev = memo.get(x);
       if (prev && prev.key === key) return prev.hits;
-      const hits = isGroup ? VMR_ENGINE.matchGroup(comp, x.members) : VMR_ENGINE.matchRow(comp, x);
+      const hits = isGroup ? VMR_ENGINE.matchGroup(comp, ms) : VMR_ENGINE.matchRow(comp, x);
       memo.set(x, { key: key, hits: hits });
       return hits;
     },
@@ -263,7 +299,7 @@ window.AQB_VMK_RENDER = {
     vmkTip(x) {
       const hits = this.vmkHits(x);
       if (!hits.length) return null;
-      return VMR_ENGINE.tipText(hits, Array.isArray(x.members));
+      return VMR_ENGINE.tipText(hits, VMR_ENGINE.membersOf(x) !== null);
     },
     /* 多标识呈现偏好(single|band): 读方给模板/样式用, 写方落 localStorage + html 属性 */
     vmkRenderMode() {

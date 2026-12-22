@@ -136,6 +136,21 @@ window.AQB_SHOWS = {
       for (const s of this.shows.list) {
         let keptEps = 0;
         let keptMembers = 0;
+        /* S6 视觉标识: 剧行聚合取全量成员全集(过滤前的 seasons/episodes), 不随搜索/筛选裁剪
+         * 跳变; 按 hash 去重, 跳过已不在 memberByHash 的陈旧 hash。模板 vmkHits(s) 经
+         * VMR_ENGINE.membersOf 优先消费 fullMembers(与组行恒按 g.members 聚合同口径)。 */
+        const fullMembers = [];
+        const seenFull = new Set();
+        for (const sn0 of s.seasons) {
+          for (const ep0 of sn0.episodes) {
+            for (const h of ep0.members) {
+              if (seenFull.has(h)) continue;
+              seenFull.add(h);
+              const m0 = this.memberByHash.get(h);
+              if (m0) fullMembers.push({ ...m0 });
+            }
+          }
+        }
         const seasons = [];
         for (const sn of s.seasons) {
           const eps = [];
@@ -157,7 +172,7 @@ window.AQB_SHOWS = {
           if (eps.length) seasons.push({ ...sn, episodes: eps });
         }
         if (seasons.length) {
-          out.push({ ...s, seasons, hit: !!(q && keptEps === s.episode_count), keptEps, keptMembers });
+          out.push({ ...s, seasons, fullMembers, hit: !!(q && keptEps === s.episode_count), keptEps, keptMembers });
         }
       }
       const key = this.showSortKey;

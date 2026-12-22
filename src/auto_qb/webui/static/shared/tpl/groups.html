@@ -38,8 +38,9 @@
                         :sort-key="detailSortKey" :sort-dir="detailSortDir" :drag="colDrag"></aq-table>
               <aq-row-pad v-if="memberPadTop(g.members)" :height="memberPadTop(g.members)"></aq-row-pad>
               <div v-for="m in winMembers(g.members)" :key="m.hash"
-                   class="member-row" data-table="detail" :data-hash="m.hash" :class="[m.kind, { 'search-hit': m.hit, selected: isMemberSelected(m), 'is-pending': isPending(m.hash), 'kb-cursor': isKbCursor('torrent', m.hash) }]"
-                   :style="gridStyle('detail')"
+                   class="member-row" data-table="detail" :data-hash="m.hash" :class="[m.kind, vmkCls(m), { 'search-hit': m.hit, selected: isMemberSelected(m), 'is-pending': isPending(m.hash), 'kb-cursor': isKbCursor('torrent', m.hash) }]"
+                   :style="[gridStyle('detail'), vmkStyle(m)]"
+                   :data-aq-tip="vmkTip(m)"
                    @click="onMemberClick(m, $event)"
                    @dblclick="openTorrentDrawer(m.hash)"
                    @contextmenu.prevent="openMemberMenu($event, m)">

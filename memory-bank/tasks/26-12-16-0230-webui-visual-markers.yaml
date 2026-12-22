@@ -2,7 +2,7 @@ key: webui-visual-markers
 topic: webui-visual-markers
 plan: memory-bank/plans/26-12-16-0230-plan-webui-visual-markers.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: cfg-schema
@@ -26,9 +26,9 @@ steps:
   evidence: 模板类→CSS 四皮肤配对闸(从后端单源派生槽位/ctx 骨架白名单收窄) + 配置非法形态补全；node 电池/e2e(SKINS_ALL)/配置校验覆盖矩阵核查；test.full 全绿无既有失败归因；评审 r1 零发现→r2 收 2 minor 修复闭合
   updated: 2026-12-23 03:21
 - id: full-coverage
-  state: open
-  evidence: ''
-  updated: 2026-12-16 02:30
+  state: done
+  evidence: 辅种明细/追剧剧集明细/未识别行接入同一判定单点(剧行按过滤前全量成员聚合) + member-row 层序 CSS + architecture/webui.md 视觉标识章节回写 + 守卫覆盖 matchRow/matchGroup 平行实现；test.full/e2e 全绿；评审 r1 自查闭合(blocker 0，修 2，引文 3/3)
+  updated: 2026-12-23 04:14
 events:
 - time: 2026-12-16 02:41
   command: kb.wrap
@@ -95,5 +95,15 @@ events:
   step: ''
   from: ''
   to: 'S5 评审 r2 收批对照表: F1(minor, tests/unit/test_webui_static_skins_skin.py:1218 引文PASS, 槽位 1..6 硬编码第二份)改为从 schema.fields.VISUAL_MARKER_COLOR_SLOTS 单源派生并断言单源非空; F2(minor, tests/unit/test_webui_static_skins_skin.py:1234 引文PASS, ctx-* 全模板扫描超范围)收窄为 _VMK_CTX_SUB_FLOORS 白名单并校验 token 在模板存在; nit 留痕不修; r1 零发现(r2 为记账后重开轮); 计数 修 2/入池 0/检 3/3/轮 2/基 4f91f6f22086/复评后修 38 行'
+- time: 2026-12-23 04:14
+  command: kb.step
+  step: full-coverage
+  from: open
+  to: done
+- time: 2026-12-23 04:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S6 评审 r1 自查闭合对照表: F1(minor, src/auto_qb/webui/static/shared/tpl/shows.html:11 引文PASS, 剧行按过滤后可见集聚合随搜索/筛选跳变)在 shows.js decoratedShows 过滤前构造 fullMembers 全集挂剧行, membersOf 优先用全集走 matchGroup, node 电池与静态守阵钉住; F2(minor, tests/unit/test_visual_markers_render.py:674 引文PASS, 守阵清单含不存在文件被静默跳过且未守 matchRow)清单改为实存脚本且缺失即红, 同时断言 function matchRow/matchGroup 与 matchRow(comp/matchGroup(comp 无平行实现; nit 留痕不修; 计数 修 2/入池 0/检 3/3/轮 1/基 8f7a08c8d185; 增量 72 行<=100 无 blocker 未触敏感面 -> 自查通道允许'
 hold: ''
-checksum: 10612c953debf38fb163394b7233a5d971ea8bb373d8f561a2ecd9e581fb915a
+checksum: d2e1dcc029f0a0775b96678d678cde7c54599dc8dfa2ba80fd357be4c08be498
