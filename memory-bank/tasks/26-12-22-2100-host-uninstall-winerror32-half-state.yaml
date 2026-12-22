@@ -1,0 +1,15 @@
+key: host-uninstall-winerror32-half-state
+topic: host-uninstall-winerror32-half-state
+plan: ''
+issues:
+- memory-bank/issues/26-12-22-2100-bug-host-uninstall-winerror32-half-state.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-22 21:00
+events: []
+hold: ''
+checksum: 9c25d7ba60c55e69fa3bdb973c3da6d3aebed8928df899e7b3bfc713cc4fa8ae

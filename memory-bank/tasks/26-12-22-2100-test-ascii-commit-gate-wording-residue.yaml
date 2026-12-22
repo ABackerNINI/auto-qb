@@ -1,0 +1,15 @@
+key: test-ascii-commit-gate-wording-residue
+topic: test-ascii-commit-gate-wording-residue
+plan: ''
+issues:
+- memory-bank/issues/26-12-22-2100-docs-test-ascii-commit-gate-wording-residue.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-22 21:00
+events: []
+hold: ''
+checksum: e7462c7d08433a9b2f642e79f01f22f547ab50d8a7673dbfc59d6d751908bba5

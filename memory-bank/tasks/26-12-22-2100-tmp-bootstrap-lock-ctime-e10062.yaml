@@ -1,0 +1,15 @@
+key: tmp-bootstrap-lock-ctime-e10062
+topic: tmp-bootstrap-lock-ctime-e10062
+plan: ''
+issues:
+- memory-bank/issues/26-12-22-2100-bug-tmp-bootstrap-lock-ctime-e10062.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-22 21:00
+events: []
+hold: ''
+checksum: 803b85cc87243230d21ad81bf22bcd719520dfe9d102bc659155f645af4c1045

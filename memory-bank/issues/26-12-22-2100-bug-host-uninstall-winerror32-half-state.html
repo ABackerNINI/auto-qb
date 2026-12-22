@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>host.uninstall 删 runtime 遇 WinError 32 留下 task=absent 半卸载且重装被守卫挡住 · bug · 计划外问题</title>
+<meta name="issue-slug" content="host-uninstall-winerror32-half-state">
+<meta name="issue-stamp" content="26-12-22-2100">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="host-uninstall-winerror32-half-state">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-22-2100-host-uninstall-winerror32-half-state.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="host.uninstall 删 runtime 遇 WinError 32 留下 task=absent 半卸载且重装被守卫挡住">
+<meta name="issue-summary" content="守护进程在线时 uninstall 先删计划任务再删 runtime 目录报 WinError 32 remove_failed, 留下 runtime=outdated task=absent; 随后 host.install 因无任务可停触发 daemon_running 守卫拒绝, 需人工介入">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>host.uninstall 删 runtime 遇 WinError 32 留下 task=absent 半卸载且重装被守卫挡住</h1>
+<p class="lede">守护进程在线时 uninstall 先删计划任务再删 runtime 目录报 WinError 32 remove_failed, 留下 runtime=outdated task=absent; 随后 host.install 因无任务可停触发 daemon_running 守卫拒绝, 需人工介入</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-22-2100-bug-host-uninstall-winerror32-half-state</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-22 21:00</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-22 凌晨用户要求「停止所有进程」时，为终止正在跑的宿主作业树，跑了 <code>commands run host.uninstall</code>（经 <code>.commands/host/scripts/host_install.py</code> 的 <code>uninstall</code> → <code>_uninstall_locked</code> → 提权 <code>_invoke_apply</code>）。守护进程在线时 <code>_stop_daemon_for_change</code> 经 <code>schtasks /End</code> 停计划任务并等互斥体释放，随后提权载荷先删计划任务、再删 <code>runtime</code> 目录；删目录撞 <code>WinError 32</code> 报 <code>remove_failed</code> 失败，但计划任务已被删除、版本标识也可能已动。结果留下 <code>runtime=outdated task=absent</code> 而守护进程 <code>pythonw.exe</code> 仍在线（崩溃重启/未完全退出）的半卸载态；紧接着 <code>commands run host.install</code> 因「检测到运行中的旧守护进程且没有可停止的计划任务 <code>CommandsHostForward</code>」被 <code>daemon_running</code> 守卫拒绝，形成自锁，必须人工介入。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-22 04:02（Windows 本机）
+$ commands run host.uninstall
+[FAIL] host.uninstall (4.6s)
+  [STOP] host.uninstall: 提权安装步骤失败(rc=1): 删除失败
+    C:\Users\movef\AppData\Local\commands-host\runtime:
+    [WinError 32] 另一个程序正在使用此文件，进程无法访问。: '...runtime' (remove_failed)
+
+$ commands run host.install
+[FAIL] host.install (0.3s)
+  [STOP] host.install: 检测到运行中的旧守护进程且没有可停止的计划任务
+    CommandsHostForward, 被守卫阻止; 请人工结束该进程/注销后重试 (daemon_running)
+
+$ commands run host.status
+  installed=yes version=1.0.0 source_version=1.0.0 runtime=outdated task=absent
+  daemon=online pid=2952
+</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>Windows；<code>host.uninstall</code> 时守护进程在线且 <code>schtasks /End</code> 后 <code>runtime</code> 目录仍被 pythonw.exe 占用（含被计划任务崩溃重启拉回）→ 删目录 WinError 32</td></tr>
+    <tr><td>影响范围</td><td>宿主转发运行时（<code>.commands/host</code>）：卸载半途失败，且卸载后 <code>host.install</code> 装不回去、登录自启计划任务丢失；期间 <code>commands run</code> 靠残留在线 daemon 仍可用，但重启后可能失效</td></tr>
+    <tr><td>严重度</td><td>中高——破坏宿主转发安装一致性并致重装自锁，需人工排障；本轮仅靠在线 daemon 侥幸未影响提交</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>.commands/host/scripts/host_install.py:1770-1855</code>（取证 2026-12-22 21:00）· <code>_uninstall_locked</code> · grep <code>remove_failed</code> / <code>_stop_daemon_for_change</code> / <code>delete_task</code></li>
+    <li><code>.commands/host/scripts/host_install.py:1312-1326</code>（取证 2026-12-22 21:00）· 提权载荷 <code>_delete_task</code> 先于 <code>remove_runtime</code> 执行 · grep <code>delete_task</code></li>
+    <li><code>.commands/host/scripts/host_install.py:1116-1126</code>（取证 2026-12-22 21:00）· <code>_stop_daemon_for_change</code>（无任务时直接拒绝）· grep <code>daemon_running</code></li>
+    <li><code>.commands/host/scripts/host_install.py:1596-1604</code>（取证 2026-12-22 21:00）· <code>install</code> 的 <code>needs_change and was_running</code> 守卫 · grep <code>needs_change</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查（现场推测，未做隔离复验）：提权侧卸载顺序把「删计划任务」放在「删 runtime 目录」之前，且 <code>_stop_daemon_for_change</code> 只等互斥体释放、未确保 pythonw.exe 进程已真正退出并释放 <code>runtime</code> 目录句柄；目录删失败后 <code>task=absent</code> 已成既成事实，导致 <code>install</code> 的 <code>_stop_daemon_for_change(task_exists=False)</code> 无任务可停而 <code>daemon_running</code> 拒装。需复验确认提权侧 Ordering 与进程退出时序，不要把推测当结论。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>待定。候选方向：①提权卸载改为「先删 runtime 目录，成功后再删计划任务」，或在 <code>_uninstall_locked</code> 里对 <code>remove_failed</code> 做计划任务回滚重建；②<code>_stop_daemon_for_change</code> 后增加「守护进程真的退出且目录句柄释放」的复核（超时则明确报错、不自毁任务）；③给 <code>install</code> 补一条「daemon 在线但 <code>task=absent</code>」的自愈路径（如先优雅停 daemon 再装），避免半卸载态需人工介入；④补 Windows 真机回归：daemon 在线跑 <code>host.uninstall</code> 失败后 <code>host.install</code> 仍能自恢复。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-22 21:00 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-22-2100-bug-host-uninstall-winerror32-half-state.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
