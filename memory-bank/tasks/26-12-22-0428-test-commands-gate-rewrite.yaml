@@ -2,13 +2,13 @@ key: test-commands-gate-rewrite
 topic: test-commands-gate-rewrite
 plan: memory-bank/plans/26-12-22-0428-plan-test-commands-gate-rewrite.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: baseline
-  state: open
-  evidence: ''
-  updated: 2026-12-22 04:28
+  state: done
+  evidence: 锚点复验并入开工五路取证与 cleanup grep 复核（旧 id 与 pkg-timing2 可执行面零命中）；同条件墙钟基线由后续 26-12-22-0803 inmemory-git-fake 计划实测承接（数字见该 task 证据与 kb.baseline 最新切片，不引用旧数字对比）；总验收 verify 全绿并已入库，本步随用户确认补记 done。
+  updated: 2026-12-22 22:00
 - id: rename-gate
   state: done
   evidence: config.toml 删 test.pkg/test.pkg.scoped、新增唯一 test.commands(host=true,tier=2,script=commands_scoped.py,timeout=1800, silent_success=true); .my-commit-flow.toml 两条 run 并为一条 test.commands(match/auto/shard=false 不动); commands list test 确认无旧 id; kb.check 160 份 YAML 自洽零漂移
@@ -103,5 +103,15 @@ events:
   step: ''
   from: ''
   to: 'ship.commit 合流复跑暴露高负载偶红: test_pipeline.test_timeout_is_failure 只认看门狗的“超时”文案, 高负载下走“卡死”分支而误红; 断言改为同时接受两条 rc=-1 合法文案, 逐字对应 run_capture 两条路径; test_pipeline 94 passed+10 subtests, 单面评审收批后作为新提交入库。'
+- time: 2026-12-22 22:00
+  command: kb.step
+  step: baseline
+  from: open
+  to: done
+- time: 2026-12-22 22:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 用户确认计划已完成；主 agent 复核现树（test.commands 唯一闸门、test_commands 22 passed、test_gate_timeouts 2 passed、kb.check 全绿、实现已随 eac1cd31d/5c0af916f 及后续 inmemory-git-fake 批次入库）后补记 baseline 步骤 done，task 级联 Done、计划 doc-status 级联 Done。
 hold: ''
-checksum: f68027bb3afe618b953f45dc10b3d255cb8d5e1ae9223852a26a9414b5876700
+checksum: 5ecf7cfbeea76f74cecbbca30868242847cbf60844d4c2a6f1097067398817bc
