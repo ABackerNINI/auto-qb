@@ -1,12 +1,13 @@
-"""非 ASCII 图形符号闸门(表 A)的增量 / 全库执行器(26-11-30 测试提速改造)。
+"""非 ASCII 图形符号检查(表 A)的增量 / 全库执行器(26-11-30 测试提速改造)。
 
-判据单点不复制: 常量与扫描面在 tests/unit/_ascii_symbol_frozen.py, 计数与 finding 逻辑复用
+2026-12-17 用户拍板: 仅保留检查能力, 不自动执行、不强制要求; 本脚本是手工周期清理入口,
+不随提交自动运行。判据单点不复制: 常量与扫描面在 tests/unit/_ascii_symbol_frozen.py, 计数与 finding 逻辑复用
 tests/unit/test_ascii_symbol_guard.py 的 _count_text / _findings。本脚本只把「扫哪些文件」从
-全库换成 changed 清单 —— 不改阈值、不缩样本、不松判据、不加静默重试。
+全库换成给定文件清单 —— 不改阈值、不缩样本、不松判据、不加静默重试。
 
 用法:
-    commands run test.ascii -- <changed:**/*>   # 增量: 只扫本次改动文件(闸门默认)
-    commands run test.ascii                     # 无参即全库: 低频兜底(P1 移除真仓对账后的闭合项)
+    commands run test.ascii -- <文件...>   # 只扫给定文件(可选增量)
+    commands run test.ascii                # 无参即全库扫描(手工周期清理入口)
 
 无参 = 全库模式(只读); 发现新增表 A 符号 → 打印明细并 rc=1; 干净 → rc=0。
 """
@@ -28,8 +29,8 @@ from _ascii_symbol_frozen import (  # noqa: E402
 from test_ascii_symbol_guard import Cell, _count_text, _findings  # noqa: E402
 
 USAGE = (
-    "用法: commands run test.ascii -- <changed:**/*>   (增量: 只扫改动文件)\n"
-    "      commands run test.ascii                     (无参即全库: 低频兜底)\n"
+    "用法: commands run test.ascii -- <文件...>   (只扫给定文件, 可选增量)\n"
+    "      commands run test.ascii              (无参即全库扫描, 手工周期清理入口)\n"
     "发现表 A 禁用符号的新增 / 超量即 rc=1; 确需豁免走 _ascii_symbol_frozen.py 三张排除表并写明理由。"
 )
 
@@ -68,7 +69,7 @@ def scan(changed: list[str] | None = None) -> tuple[Counter, list[str]]:
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--safety" in argv:
-        print("action-without-args: 无参=全库扫描(只读, 但仍属真动作, 冒烟跳过)")
+        print("action-without-args: 无参=全库扫描(只读, 手工周期清理入口, 但仍属真动作, 冒烟跳过)")
         return 0
     if "--help" in argv or "-h" in argv:
         print(USAGE)

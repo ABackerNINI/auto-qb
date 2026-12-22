@@ -3,23 +3,27 @@
 跑法: uv run pytest .commands/test/scripts/test_check_ascii.py -q --no-cov -n 0
 
 ## 测试计划
-- test_normalize: 反斜杠与 ./ 前缀归一(闸门 changed 清单的版本差兜底)
+- test_normalize: 反斜杠与 ./ 前缀归一(增量清单的版本差兜底)
 - test_eligible_files_excludes_red_line_config: 红线 config.yml 与排除目录不进扫描面
 - test_eligible_files_intersects_changed: 只保留 changed ∩ 扫描面, 非扫描面文件被丢弃
 - test_eligible_files_full_mode_is_superset: 全库面严格包含增量面(同一 collect_files 口径)
 - test_scan_clean_file_has_no_finding: 扫一个干净源文件零 finding(空 FROZEN 下不误报)
-- test_scan_detects_new_symbol: 合成禁用字符(chr 构造, 不落盘)→ 新增判红, 证明闸门非空转
+- test_scan_detects_new_symbol: 合成禁用字符(chr 构造, 不落盘)→ 新增判红, 证明检查器非空转
 - test_main_help_and_safety: --help / --safety 不起扫描, rc=0
 - test_declared_scan_surface_is_covered: 规范后缀 ⊆ SCAN_SUFFIXES; 根级候选与 .github/.vscode 真实进入 collect_files
 - test_real_exempt_cell_skips_counting: 真实 EXEMPT_CELLS 单元经 _count_text 默认 exempt 路径零 finding(只读一个真实文件)
 - test_main_passes_changed_to_scan: main(["src/x.py"]) 把该文件清单透传给 scan(替身捕获, 不真扫全库)
 - test_main_no_args_scans_full_repo: main([]) 以 None 调 scan(全库口径接线, 不真扫断言全库干净)
 - test_main_returns_one_on_findings: scan 返回 finding 时 main 返回 rc=1 并打印明细
+- test_ascii_policy_wording_guard: config.toml 的 test.ascii when/note 为手工周期清理口径(无自动闸门残留), 提交闸门配置未重挂 test.ascii, 且本文件自测不真扫全库
 """
 
 from __future__ import annotations
 
+import ast
+import inspect
 import re
+import tomllib
 from pathlib import Path
 
 import check_ascii as w
@@ -157,3 +161,35 @@ def test_main_returns_one_on_findings(monkeypatch, capsys) -> None:
     monkeypatch.setattr(w, "scan", lambda changed=None: ({}, [finding]))
     assert w.main(["src/x.py"]) == 1
     assert finding in capsys.readouterr().out
+
+
+def test_ascii_policy_wording_guard() -> None:
+    """口径守卫(issue 26-12-22-2100): config.toml 的 test.ascii when/note 不得再写成自动拦截,
+    且本文件自测维持只钉接线、不做真扫全库断言(防闸门被复活重演卡住 ship.commit)。"""
+    config = w.REPO_ROOT / ".commands" / "test" / "config.toml"
+    task = tomllib.loads(config.read_text(encoding="utf-8"))["tasks"]["test.ascii"]
+    text = f"{task['when']}\n{task['note']}"
+    for banned in ("提交闸门", "发现新增即拦", "<changed:**/*>"):
+        assert banned not in text, f"test.ascii when/note 残留自动闸门口径: {banned}"
+    assert "手工" in text and "周期清理" in text, "test.ascii 应明确为手工周期清理入口"
+
+    flow = w.REPO_ROOT / ".commands" / "my-commit-flow" / ".my-commit-flow.toml"
+    gates = tomllib.loads(flow.read_text(encoding="utf-8")).get("gates", [])
+    revived = [gate for gate in gates if any("test.ascii" in run for run in gate.get("run", []))]
+    assert not revived, f"提交闸门重挂 test.ascii: {revived}"
+
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+            continue
+        if not (node.func.attr == "scan" and isinstance(node.func.value, ast.Name) and node.func.value.id == "w"):
+            continue
+        first = node.args[0] if node.args else None
+        kw = next((k.value for k in node.keywords if k.arg == "changed"), None)
+        target = first if first is not None else kw
+        assert target is not None and not (isinstance(target, ast.Constant) and target.value is None), (
+            f"第 {node.lineno} 行以全库口径调用 w.scan —— 自测不得真扫全库"
+        )
+    source = inspect.getsource(test_main_no_args_scans_full_repo)
+    assert 'monkeypatch.setattr(w, "scan"' in source, "无参用例必须替身 scan, 只钉接线"
+    assert "assert not findings" not in source, "无参用例不得断言全库干净"

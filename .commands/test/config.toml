@@ -53,15 +53,16 @@ timeout = 300
 when    = "P4 五场景可复用本地 git 工作场景测试 + 三负例 (计划 26-12-01-2202 / task 26-12-01-memory-bank-kb-workstation-state-machine); 随 memory-bank skill 自包含(计划 26-12-07-1946), 独立入口, 默认套件不收"
 note    = '用法: `commands run test.workscenarios` 全跑; `commands run test.workscenarios -- -k s1` 只跑场景一, `-- -k neg` 只跑负例, `-- -vv` 看细节; <args> 原样接在 pytest 后。**自包含**: 测试目录就在 skill 内, 夹具只挂 fixtures/ 自带的 kb 包配置与项目绑定配置 + commands 引擎 + 该 skill 的 scripts/templates/config, 不读宿主项目任何 `.commands/` 或 `config/project.toml` —— 所以 skill 整目录搬进别的项目后 `pytest <skill>/tests` 仍可跑(口径见 skill 的 references/PORTING.md)。引擎按「skill 兄弟目录 commands/」探测, 缺失 fail-fast 报缺引擎。全部动作走真实 `commands run`, 不用 Python 假实现替代命令行为。-o addopts= 空掉 pyproject 默认 -n 8/覆盖率/默认 marker, 配 -n 0 串行稳跑窄收集面(覆盖率闸只对全量, 窄跑必假红)。场景 4 与漏事件负例都走只读检查面 kb.state --check [<topic>] [--require-wrap] 真红; P5 已把该检查面接进提交闸门(kb.gate), 另有两条真仓闸门用例(无档案红 / 存量清单与机器事件放行)。本仓入口注册由 tests/unit/test_workscenarios_entry.py 守。'
 
-# 非 ASCII 图形符号闸门(26-11-30 测试提速改造): 原 pytest 真仓对账测试(36s)迁到这里。
+# 非 ASCII 图形符号检查(手工周期清理入口, 2026-12-17 用户拍板不再随提交自动执行):
+# 2026-11-30 测试提速改造: 原 pytest 真仓对账测试(36s)迁到这里。
 # 判据单点在 tests/unit/_ascii_symbol_frozen.py + test_ascii_symbol_guard.py 的 _count_text/_findings,
-# 本包脚本只换「扫哪些文件」; 增量闸门 + 低频全库兜底共同覆盖, 不再有 P1 阶段的兜底空窗。
+# 本包脚本只换「扫哪些文件」; 无参全库扫描供手工周期清理, 带文件清单只扫指定文件(可选增量)。
 [tasks."test.ascii"]
 tier = 2
 script  = "check_ascii.py"
 timeout = 300
-when    = "提交闸门喂改动文件做增量(只扫本次改动文件里的表 A 禁用符号, 发现新增即拦), 无参即全库兜底(扫 SCAN_ROOTS 全部源文件)"
-note    = "闸门经 `<changed:**/*>` 喂文件清单走增量; 无参 = 全库模式(低频兜底/周期巡检, 与旧 test_repo_matches_frozen 同量级, 空载约 36s, 不进每次提交闸门); 脚本按 SCAN_ROOTS/SCAN_SUFFIXES/EXCLUDE_* 三张排除表收面, 与全库对账同一口径; 分片(shard 默认 true)逐片独立判, 互不影响; timeout 300 给单机全量留余量。自测 scripts/test_check_ascii.py; 判据与扫描面单点见 tests/unit/_ascii_symbol_frozen.py"
+when    = "手工周期清理入口(不随提交自动执行): 无参扫全库表 A 禁用符号, 可带文件清单只扫指定文件"
+note    = "2026-12-17 用户拍板: 非 ASCII 图形符号检查不作自动检查/不强制, 仅保留为手工周期清理入口 —— 由用户定期发起统一清理时经 `commands run test.ascii` 手工调用(无参全库扫 SCAN_ROOTS 全部源文件, 与旧 test_repo_matches_frozen 同量级, 空载约 36s; 带文件清单只扫指定文件走可选增量)。脚本按 SCAN_ROOTS/SCAN_SUFFIXES/EXCLUDE_* 三张排除表收面, 与全库对账同一口径; 分片(shard 默认 true)逐片独立判, 互不影响; timeout 300 给单机全量留余量。自测 scripts/test_check_ascii.py; 判据与扫描面单点见 tests/unit/_ascii_symbol_frozen.py"
 
 # test.commands(计划 26-12-22-0428, D5/D11/D12/D13): 合并旧 test.pkg / test.pkg.scoped 为唯一提交闸门。
 # 单条 run 把本批改动文件喂给 wrapper commands_scoped.py, 由 plan() 按改动类型分发:
