@@ -3,18 +3,47 @@ topic: host-status-task-signature-interpreter
 plan: ''
 issues:
 - memory-bank/issues/26-12-22-2142-bug-host-status-task-signature-interpreter.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-22 21:42
+  state: done
+  evidence: '2026-12-23 复验: inspect_install 的期望签名经 _task_definition 现算 command=_task_python(), 随运行 status 的进程 base_prefix 变化; 系统 python 3.15 与 uv python 3.13 并存时与安装期签名必然不一致'
+  updated: 2026-12-23 01:35
+- id: fix
+  state: done
+  evidence: '修复落地: _task_definition 增加可选 python_exe(安装路径缺省 _task_python()), inspect_install 用 marker.task.command 作解释器口径求期望签名, 其余字段仍按当前安装参数现算; 新增 test_inspect_signature_pinned_to_recorded_task_interpreter 与 test_inspect_signature_still_flags_non_interpreter_drift; 评审 r4 正确性面 0 发现; host 单测与 test.full 全绿(见 kb.baseline)'
+  updated: 2026-12-23 01:38
 events:
 - time: 2026-12-22 21:45
   command: kb.wrap
   step: ''
   from: ''
   to: '入池 issue 26-12-22-2142-bug-host-status-task-signature-interpreter(Open, 未修): host.status 任务签名复核随运行解释器变化误报签名不一致。评审 r1 正确性单面 2 条引文全过: F1(minor, §02 证据块省略首行与 concurrency/running/queued 非逐字原文)→补齐两段完整原文输出; F2(nit, §04 锚点缺取证行号)→补 host_install.py:2248,2348,2351-2354 与 549,651 行号; 发现×修复对照: F1/F2 引文 PASS 且已修, 测试行为=纯文档批 kb.check 兜底; 修 1/入池 0/检 2/2/轮 1, 自查 14 行闭合'
+- time: 2026-12-23 01:35
+  command: kb.step
+  step: fix
+  from: open
+  to: open
+- time: 2026-12-23 01:35
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-23 01:38
+  command: kb.step
+  step: fix
+  from: open
+  to: done
+- time: 2026-12-23 01:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: r4 正确性面 0 发现, 修 0 入池 0 检 0/0, 基 2eaf5f3f36e3, 轮 1; 修复: _task_definition 增加可选 python_exe(安装缺省 _task_python), inspect_install 复核签名固定用 marker.task.command 解释器口径而其他字段仍按当前参数现算, 换解释器运行 host.status 不再误报签名不一致; 新增 2 条回归用例(换解释器不误报 / 非解释器字段漂移仍判不一致); 问题报告补修复后补充; test.full 全绿(见 kb.baseline)'
+- time: 2026-12-23 01:40
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 复评 r5(含问题报告回写)正确性面 0 发现, 轮 2 / 检 0/0 / 修 0 / 入池 0; 任务与 issue 均 Done
 hold: ''
-checksum: d13940b807e53ce8d506dacaa032aa5827e43f2e3c142393c0a6a10078896029
+checksum: 287d7b7db123607f8369cb525869e1996c31d23a763cb19f28f325181be26a7b

@@ -42,6 +42,8 @@
 - test_uninstall_task_query_failure_stops_uninstall    计划任务查询失败: 报错而不是跳过删任务留孤儿(F6)
 - test_uninstall_non_windows_skips_task                非 Windows 卸载: 跳过计划任务, 仍移除运行时
 - test_inspect_install_states                          inspect: 缺失/当前/过期/损坏/任务 present/unknown 与解释器字段
+- test_inspect_signature_pinned_to_recorded_task_interpreter  inspect: 签名复核按 marker 记录的安装期解释器口径, 换解释器运行 status 不误报
+- test_inspect_signature_still_flags_non_interpreter_drift  inspect: data_dir 等非解释器字段漂移仍判签名不一致
 - test_inspect_bare_command_matches_when_task_python_raises  inspect: 旧裸命令名在 _task_python 抛 InstallError 时仍判 matches=True(F4)
 - test_deploy_runtime_verify_failure_keeps_old         部署校验失败: 抛 copy_verify_failed 且旧运行时原样保留(F11)
 - test_deploy_runtime_rename_failure_rolls_back        rename 失败: 还原 backup, 旧运行时原样(F11)
@@ -1637,6 +1639,33 @@ class InspectTest(InstallFlowBase):
         unknown = self.inspect()
         self.assertEqual(unknown["task_state"], "unknown")
         self.assertFalse(unknown["task_current"])
+
+    def test_inspect_signature_pinned_to_recorded_task_interpreter(self):
+        # 回归 26-12-22-2142: 安装用解释器 A 注册任务, 换解释器 B 运行 status 不得误报签名不一致。
+        installed_python = self.base / "pyA" / "pythonw.exe"
+        other_python = self.base / "pyB" / "pythonw.exe"
+        for exe in (installed_python, other_python):
+            exe.parent.mkdir(parents=True, exist_ok=True)
+            exe.write_text("stub\n", encoding="utf-8")
+        with mock.patch.object(hi, "_task_python", return_value=str(installed_python)):
+            self.install()
+            same = self.inspect()
+        with mock.patch.object(hi, "_task_python", return_value=str(other_python)):
+            other = self.inspect()
+        self.assertEqual(same["task_command"], str(installed_python))
+        self.assertTrue(same["task_signature_matches"])
+        self.assertTrue(same["task_current"])
+        self.assertTrue(other["task_python_exists"])
+        self.assertFalse(other["task_python_matches"])
+        self.assertTrue(other["task_signature_matches"])
+        self.assertTrue(other["task_current"])
+
+    def test_inspect_signature_still_flags_non_interpreter_drift(self):
+        self.install()
+        with mock.patch.dict(self.env, {"COMMANDS_HOST_DATA_DIR": str(self.base / "other-data")}):
+            info = self.inspect()
+        self.assertFalse(info["task_signature_matches"])
+        self.assertFalse(info["task_current"])
 
     def test_inspect_flags_missing_task_interpreter(self):
         self.install()

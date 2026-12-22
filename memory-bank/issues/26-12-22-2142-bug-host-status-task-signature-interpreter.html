@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-22-2142-host-status-task-signature-interpreter.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="host.status 任务签名复核随运行解释器变化, 误报计划任务签名不一致">
 <meta name="issue-summary" content="host.status 用当前解释器的 pythonw 推算任务签名, 与安装时解释器不同即误报签名不一致并提示重装">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-22-2142-bug-host-status-task-signature-interpreter</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-22 21:42</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">host</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -174,11 +174,14 @@ marker task.command:       C:\Users\movef\AppData\Roaming\uv\python\cpython-3.13
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-22 21:42 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-23 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-23 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
   <p>复验 2026-12-22 21:41：仍复现（系统 python 3.15 下 status 报 task_note，uv python 3.13 下无）。</p>
   <h3>修复后补充</h3>
-  <p class="hint">待修后填写。</p>
+  <p>实际修法（采用建议①/③）：<code>_task_definition</code> 增加可选参数 <code>python_exe</code>，安装路径仍走 <code>_task_python()</code>；<code>inspect_install</code> 复核签名时传入 marker 记录的 <code>task.command</code> 作为解释器口径，其余字段仍按当前安装参数现算，因此换解释器运行 <code>host.status</code> 不再误报，而 <code>data_dir</code> 等非解释器字段漂移仍判签名不一致。新增回归用例覆盖「安装期与运行期解释器不同」「非解释器字段漂移仍报错」两条路径。</p>
+  <p>验证：<code>host</code> 安装/CLI 单测全绿；<code>test.full</code> 全绿（见 kb.baseline）；评审 r4 正确性面 0 发现。</p>
 </section>
 
 <footer>

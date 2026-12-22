@@ -648,9 +648,15 @@ def interpreter_warning(python_exe, environ=None, *, elevated_task=IS_WINDOWS) -
     return " | ".join(parts)
 
 
-def _task_definition(root: Path, data_dir: Path) -> dict:
+def _task_definition(root: Path, data_dir: Path, *, python_exe: str | None = None) -> dict:
+    """按当前安装参数生成任务定义与签名; python_exe 仅复核侧传入安装期记录的解释器。
+
+    安装路径缺省走 _task_python(); inspect_install 复核签名时必须传入 marker 记录的 task.command,
+    否则期望签名会随运行 status 的进程解释器变化(base_prefix 不同即误报)。
+    """
     runtime = runtime_dir(root)
-    python_exe = _task_python()
+    if not python_exe:
+        python_exe = _task_python()
     script = str(runtime / "host_daemon.py")
     user = _current_user()
     arguments = subprocess.list2cmdline([script, "--data-dir", str(data_dir)])
@@ -2344,8 +2350,11 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
                     except (OSError, InstallError):
                         absolute_match = False
                     result["task_python_matches"] = bool(bare_match or absolute_match)
+                # 复核签名的解释器口径固定为安装期 marker 记录的 command, 不随当前进程解释器变化:
+                # 系统 python 与 uv python 并存时运行 status 不应误报任务签名不一致。
+                recorded_command = command if isinstance(command, str) and command else None
                 try:
-                    expected = _task_definition(root, data_dir)["signature"]
+                    expected = _task_definition(root, data_dir, python_exe=recorded_command)["signature"]
                 except Exception:  # noqa: BLE001
                     expected = ""
                 result["task_signature_matches"] = (
