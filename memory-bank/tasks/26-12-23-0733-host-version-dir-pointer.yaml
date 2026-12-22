@@ -1,0 +1,45 @@
+key: host-version-dir-pointer
+topic: host-version-dir-pointer
+plan: memory-bank/plans/26-12-23-0733-plan-host-version-dir-pointer.html
+issues:
+- memory-bank/issues/26-12-21-0108-bug-host-delegate-uninstall-nonatomic.html
+status: Open
+steps_provisional: false
+steps:
+- id: layout-pointer
+  state: open
+  evidence: ''
+  updated: 2026-12-23 07:33
+- id: install-tx
+  state: open
+  evidence: ''
+  updated: 2026-12-23 07:33
+- id: migration
+  state: open
+  evidence: ''
+  updated: 2026-12-23 07:33
+- id: contract-cleanup
+  state: open
+  evidence: ''
+  updated: 2026-12-23 07:33
+- id: tests
+  state: open
+  evidence: ''
+  updated: 2026-12-23 07:33
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-23 07:33
+events:
+- time: 2026-12-23 07:33
+  command: kb.status
+  step: ''
+  from: host-delegate-uninstall-nonatomic
+  to: adopted issue host-delegate-uninstall-nonatomic by host-version-dir-pointer (memory-bank/plans/26-12-23-0733-plan-host-version-dir-pointer.html)
+- time: 2026-12-23 07:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review 发现×修复对照表(r1 正确性面 检3/3 全 PASS, 修3/入池0, 自查14行): F1(minor, 计划:151 跨计划 D6/D7/D8/D10 编号与本计划撞车)→正文/§06 D3/§10 R0 统一加前序计划 26-12-20-2132 的 前缀·引文PASS·文档自检无编号歧义; F2(major, 计划:160 host.uninstall 删除清单漏固定启动器目录 runtime 会留半卸载态并触发 B1 误判)→补规范路径全集(runtime/current/versions/任务)由 _apply_uninstall 事务统一删除并复核清空+验收断言·引文PASS·文档自检闭环; F3(minor, 计划:170/80 拍板口径 Q6–Q14 与决策表只到 Q13 不符)→meta 与 §06 统一改 Q6–Q13·引文PASS·文档自检一致; kb.check/kb.docmap 全绿'
+hold: ''
+checksum: f01400e6fdc5ddba5dd94ecda69d8690439e3f8e70312a549c6ca402a5955442

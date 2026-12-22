@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>宿主转发版本目录与指针原子升级计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="host-version-dir-pointer">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-23-0733">
+<meta name="doc-updated" content="26-12-23-0733">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-23-0733-host-version-dir-pointer.yaml, memory-bank/issues/26-12-21-0108-bug-host-delegate-uninstall-nonatomic.html">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: host-version-dir-pointer</div>
+<h1>宿主转发版本目录与指针原子升级计划</h1>
+<p class="lede">本篇只回答：怎么把宿主转发的「升级＝委托旧版卸载再全新安装」改造为「不可变版本目录 + 原子指针切换 + 健康提交点」，使升级失败可回退、从根上消除 issue <code>26-12-21-0108</code> 的「旧已卸、新未装」空档。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-23-0733 · <b>doc-updated</b> 26-12-23-0733 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-23 会话 grilling 4 轮共 14 项 D1–D14（用户 Q1–Q4、Q5 方案②、Q6–Q13 全部拍板）；前序成熟方案调研（版本目录 + 薄启动器/指针、rename-then-replace、独立 updater、MSI 延迟卸载旧版等）与代码取证
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>目标：<span class="good">消除</span>升级路径上「先委托永久删旧、再装新」的非原子空档（issue <code>26-12-21-0108</code>）；<span class="good">保证</span>提交点之前任一步失败都能回切到旧指针与旧 daemon，旧安装始终完整；<span class="good">守住</span>现有 CLI 消费面、幂等/降级守卫、数据保留与进程安全红线。</p>
+<p>设计底线（不变量，来自 D1–D14）：</p>
+<ul>
+  <li><span class="good">删旧晚于新版可用</span>：不可逆的「删旧版本目录」严格排在健康提交点之后，而非之前（D10）；这是本 issue 的核心不变量。</li>
+  <li><span class="good">单一权威</span>：根 <code>version.json</code> 退役，活动版本 manifest 唯一落在版本目录内；<code>&lt;root&gt;/current</code> 只存单行版本目录名，不存第二份 digest（D8/D9）。</li>
+  <li><span class="good">任务契约零漂移</span>：固定薄启动器落在任务 XML 现有 <code>script</code> 路径，<code>task_signature</code> 不随升级变化、永不因升级重注册任务（D6）。</li>
+  <li><span class="good">代码数据分离</span>：版本目录只放不可变 runtime + 自带 <code>version.json</code>；<code>sessions/jobs/logs</code> 留在数据根，永不随版本切换或清理（D13）。</li>
+  <li><span class="good">对外向后兼容</span>：<code>host.status</code>/<code>inspect_install</code>/<code>host.uninstall</code> 输出字段与命令语义保持兼容，只增量补字段（D11）。</li>
+  <li><span class="bad">范围守恒</span>：不新增命令、不做持久化失败版本拉黑、不引入双轨委托路径；计划外缺陷入池，不夹带修复。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>行号为 2026-12-23 取证时点，代码漂移后按符号 + grep 重定位：</p>
+<table>
+  <tr><th>环节</th><th>现状证据</th><th>后果</th></tr>
+  <tr>
+    <td>升级编排非原子</td>
+    <td><code>host_install.py:1895 install()</code>：先 <code>_guard_downgrade_before_delegation</code>（:1903）→ <code>_install_should_delegate</code>（:1910）→ <code>_delegate_uninstall(root, env, entry[0], purge_data=False)</code>（:1911）永久删旧 runtime/marker/任务，再 <code>root.mkdir</code>（:1913）与 <code>_install_locked</code>（:1919）装新；<code>_delegate_uninstall</code>（:290，成功返回体 :342-357）的 <code>runtime_removed/marker_removed/task_removed</code> 均为 True。</td>
+    <td>委托成功后安装阶段任意失败（<code>mkdir_failed</code>/<code>lock_timeout</code>/<code>downgrade_refused</code>/写文件失败等），停在「旧已卸、新未装」空档，旧 runtime/marker/计划任务不可回退，需人工重装。</td>
+  </tr>
+  <tr>
+    <td>已有可复用的事务基础设施</td>
+    <td><code>_apply_uninstall</code>（:1566，issue <code>26-12-22-2100</code> 已 Done）已实现「退役 rename → 删任务提交点（仅 absent 才提交、unknown 回滚）→ 提交点前失败回滚并恢复任务运行态 → 提交点后 <code>MoveFileExW</code> 延迟删除」；<code>_rename_with_retry</code>（:1432）、<code>_schedule_delete_on_reboot</code>（:1455）、<code>_sweep_stale_uninstall_trash</code>（:1505）现成。</td>
+    <td>卸载侧事务化已落地，升级路径没用上它；本改造可直接复用退役命名/回滚/延迟删除原语，不必重造。</td>
+  </tr>
+  <tr>
+    <td>marker / 任务 / 状态契约</td>
+    <td>唯一 marker 是根 <code>&lt;root&gt;/version.json</code>：<code>read_version_marker</code>（:448）校验 <code>source_digest</code>/<code>task_signature</code>/<code>task</code>，<code>_write_marker</code>（:501）用 <code>host_state.atomic_write_json</code> 写；<code>_task_definition</code>（:651）把 <code>script</code> 写死为 <code>runtime_dir(root)/"host_daemon.py"</code>（:660），签名含该路径；<code>inspect_install</code>（:2254）与 <code>host_cli.cmd_status</code>（:160）均按此复核。</td>
+    <td>任何布局改动都要统一收口到 resolver；启动器沿用 :660 路径可让任务定义与签名零变化。</td>
+  </tr>
+  <tr>
+    <td>存量安装与委托入口</td>
+    <td><code>_runtime_uninstall_entry</code>（:217，<code>verify_digest=True</code> 校验 <code>marker.files</code> 两项脚本 sha256）、<code>_uninstall_should_delegate</code>（:272）、<code>uninstall</code>（:2072）委托 <code>&lt;runtime&gt;/host_cli.py</code>；<code>_apply_uninstall</code>（:1581）与 <code>_uninstall_locked</code>（:2163）显式拒绝 runtime 为符号链接/联接（<code>unsafe_path</code>）。</td>
+    <td>约定根仍是旧的扁平 <code>&lt;root&gt;/runtime</code> + 根 <code>version.json</code>；需要一次性可逆迁移，且不可走 junction（与 <code>unsafe_path</code> 守卫冲突，这是选 A2 薄启动器而非 A1 的直接原因）。</td>
+  </tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>目录布局（D2/D4/D5/D8/D9/D13）</h3>
+<pre><code>&lt;root&gt;/
+  current                          # 纯文本单行 UTF-8：活动版本目录名 &lt;ver&gt;-&lt;digest8&gt;，原子 os.replace 写
+  runtime/                         # 固定薄启动器目录：host_daemon.py(启动器) + 完整性校验，任务 XML 指向此处
+  versions/
+    &lt;ver&gt;-&lt;digest8&gt;/             # 不可变完整 runtime 树 + 该版本自带 version.json
+      1.0.1-a1b2c3d4/              # 当前活动版本
+      1.0.0-9f8e7d6c/              # 保留的前 1 个版本（回滚用）
+  sessions/ jobs/ logs/            # 数据目录，留在 &lt;root&gt;，永不随版本切换/清理
+  .install.lock                    # 沿用单一写线程安装锁</code></pre>
+<p>统一 resolver（单点收口）：<code>read_current(root)</code> 读 <code>&lt;root&gt;/current</code> → 校验目录名格式 <code>^&lt;ver&gt;-[0-9a-f]{8}$</code> → 定位 <code>&lt;root&gt;/versions/&lt;name&gt;/</code> → 读其内 <code>version.json</code> 并校验 <code>source_digest</code> 自洽；任一不满足报 <code>corrupt_install</code>。原有读根 <code>version.json</code> 的入口（<code>read_version_marker</code>/<code>inspect_install</code>/<code>_runtime_uninstall_entry</code>/状态复核）全部改走 resolver。</p>
+
+<h3>固定薄启动器（D6）</h3>
+<p><code>&lt;root&gt;/runtime/host_daemon.py</code> 是版本无关的固定启动器：读 <code>&lt;root&gt;/current</code> 得活动版本目录名，用 <code>os.execv</code> 原地替换进程为 <code>&lt;root&gt;/versions/&lt;name&gt;/host_daemon.py</code>（PID 不变，<code>_daemon_running</code>/PID 复核口径不变）。启动器代码本身纳入根层完整性校验（独立字段或固定校验项），每次 install/status 校验 sha256，被改写即报 <code>corrupt_install</code>，不引入未守护的信任面。</p>
+
+<h3>升级事务时序与健康提交点（D7/D10）</h3>
+<pre><code>① 部署并校验新版本目录 &lt;root&gt;/versions/&lt;new&gt;/   (旧 daemon 仍运行，不受影响)
+② 原子切 &lt;root&gt;/current → &lt;new&gt;                 (os.replace；此刻旧版本目录仍在)
+③ 停旧 daemon                                    (复用 stop_daemon / 管道反查 PID 定点终止)
+④ 启动任务 → 启动器读 current，os.execv 拉起新版 host_daemon.py
+⑤ 健康判据：_control("status") 管道握手回读 runtime_version/protocol_version 与新版一致
+           + 有界健康窗口内无崩溃重启 (保守默认秒数，实施期实测确认)
+── 提交点 = ⑤ 通过；此后才删除更早的旧版本目录（保留前 1 版，D4）──
+失败回切：②~⑤ 任一步失败 → &lt;root&gt;/current 原子写回旧版本目录名 + 重启旧 daemon
+          保留新版本目录供排障；若 ② 切指针本身失败，旧 daemon 毫发无损</code></pre>
+<p class="aside">关键不变量：不可逆的「删旧版本目录」严格排在健康提交点之后，提交点前每个失败点都有确定的回切动作，旧安装全程完整。健康窗口与超时用保守默认并可配置，避免坏版本被误提交。</p>
+
+<h3>存量迁移与决策对齐（D1/D2/D3）</h3>
+<p>B1 可逆 rename 收养：检测旧扁平布局（无 <code>versions/</code>）时，把 <code>&lt;root&gt;/runtime</code> 原子 rename 成 <code>&lt;root&gt;/versions/&lt;oldver&gt;-&lt;digest8&gt;/</code> 作为基线版本，其 <code>version.json</code> 直接搬入版本目录内，再部署固定启动器、写 <code>&lt;root&gt;/current</code> 指向基线、重装任务定义指向固定启动器；任一步失败回滚 rename。全程 rename 可逆，一次委托也不走。按约定根结构解析旧版 <code>version.json</code> 不属于硬编码旧名，保留前序计划 <code>26-12-20-2132</code> 的 D7「零旧名知识」。</p>
+<p>对前序计划 <code>26-12-20-2132</code> 决策的处置：取代其 D8（不再「完整卸载再全新安装」）；重定义其 D6「每版本自带卸载＝删自己的版本目录」；重定义其 D10「版本目录自清理 + 委托仅用于存量迁移一次（本方案连迁移也不用委托，委托路径退役）」；保留其 D7。以上「前序 D6/D7/D8/D10」均指 <code>26-12-20-2132</code>，与本计划 §06 的 D1–D14 编号不同，勿混淆。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>机器步骤挂伴随 task <code>host-version-dir-pointer</code>（<code>tasks/26-12-23-0733-host-version-dir-pointer.yaml</code>），6 步推进：</p>
+<table>
+  <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><code>layout-pointer</code></td><td>落地 <code>versions/&lt;ver&gt;-&lt;digest8&gt;/</code> 布局、<code>&lt;root&gt;/current</code> 原子指针、统一 resolver（校验目录名格式 + 目标 <code>version.json</code> 的 <code>source_digest</code> 自洽）；固定薄启动器 <code>&lt;root&gt;/runtime/host_daemon.py</code> 读指针 + <code>os.execv</code>，启动器完整性纳入校验；任务 XML/签名保持指向固定启动器路径不变。</td><td>resolver 全分支单测（缺失/格式非法/目录不存在/marker 损坏/篡改）；启动器 <code>os.execv</code> 保持 PID；任务定义与 <code>task_signature</code> 对旧值零变化。</td></tr>
+  <tr><td><code>install-tx</code></td><td>重写 <code>install()</code> 升级编排为 §03 时序：部署新版本目录 → 原子切指针 → 停旧 daemon → 启新 → 管道握手 + 有界健康窗口判据；提交点前失败一律回切指针 + 重启旧 daemon；提交点后清理更早版本目录（保留前 1 版），清理失败复用 <code>MoveFileExW</code> 延迟删除；降级守卫与幂等重装适配新布局。</td><td>单测覆盖部署失败/切指针失败/停 daemon 失败/健康窗口失败/提交点后清理/延迟删除各分支；旧指针与旧版本目录在失败时完好；幂等与降级守卫不回归。</td></tr>
+  <tr><td><code>migration</code></td><td>实现 B1 存量扁平安装可逆 rename 收养；退役委托卸载路径（<code>_delegate_uninstall</code>/<code>_runtime_uninstall_entry</code>/<code>_uninstall_should_delegate</code> 按新布局收敛）；删除或改写入口对根 <code>version.json</code> 的依赖。</td><td>单测覆盖旧扁平安装 → 新布局迁移成功、迁移各步失败回滚 rename、迁移后幂等重装；无残留根 <code>version.json</code> 读取死路径。</td></tr>
+  <tr><td><code>contract-cleanup</code></td><td>对外契约兼容：<code>host.status</code>/<code>inspect_install</code>/<code>host.uninstall</code> 输出字段与命令语义向后兼容，增量补 <code>active_version</code>/<code>versions_kept</code>；<code>host.uninstall</code> 改为删规范路径全集（固定启动器目录 <code>&lt;root&gt;/runtime</code> + 指针 <code>&lt;root&gt;/current</code> + 全部 <code>&lt;root&gt;/versions</code> + 任务），由 <code>_apply_uninstall</code> 事务统一删除并复核全部清空（避免残留 <code>&lt;root&gt;/runtime</code> 触发下次 install 误判旧扁平布局走 B1），<code>purge_data</code> 仍只清数据子目录。</td><td>CLI / inspect 级用例覆盖旧字段兼容、新字段正确、卸载后规范路径（runtime/current/versions/任务）全清空、<code>purge_data</code> 不碰版本目录与数据边界。</td></tr>
+  <tr><td><code>tests</code></td><td>补针对本 issue 的回归用例：模拟「新版本部署失败」断言旧指针/旧版本目录/任务/daemon 全部完好可回退；同步 <code>tests/unit/_tmp_bootstrap.py</code> 头部「测试计划」清单。</td><td>新增用例全绿；<code>test_host_install</code> 与 host 包全绿；测试计划清单与 def 逐名对账。</td></tr>
+  <tr><td><code>verify</code></td><td>真机自检（旧扁平安装 → 新布局迁移 → 升级 → 失败回切闭环）+ <code>test.full</code> 闸门 + code-review 收口 + DoD 回写。</td><td>全绿（见 kb.baseline）；评审 blocker 清零；真机按 <code>testing/real-machine.md</code> 判定；issue <code>26-12-21-0108</code> 复验已消失并翻状态。</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p class="good">grilling 4 轮已把 frontier 走空，D1–D14 全部拍板，无遗留待拍板项。</p>
+<p class="aside">实施期可能再确认的工程细节（非方向性，不阻塞开工）：有界健康窗口与管道握手重试的具体秒数（取值需实测确认）；版本目录名 <code>digest8</code> 的截取长度（与 <code>source_digest</code> 前 8 位对齐）；保留前 1 版的清理在提交点后同步还是延迟执行；是否现在就按 6 步推进伴随 task（骨架已派生步骤，默认否，待用户开工指令）。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>2026-12-23 grilling 4 轮，逐项拍板（Q1–Q4、Q5 方案②、Q6–Q13 均按推荐/选定）：</p>
+<table>
+  <tr><th>编号</th><th>决策</th><th>结论</th><th>来源</th></tr>
+  <tr><td>D1</td><td>总体架构</td><td>采用「架构级、版本目录 + 指针」取代委托卸载升级</td><td>用户指令 + 第 1 轮</td></tr>
+  <tr><td>D2</td><td>指针形态</td><td>A2 固定薄启动器 + 活动版本指针文件，<code>os.execv</code> 保持 PID，避开 junction</td><td>第 1 轮 Q1</td></tr>
+  <tr><td>D3</td><td>与既有决策关系</td><td>取代前序计划 <code>26-12-20-2132</code> 的 D8、重定义其 D6/D10、保留其 D7（与本计划 D1–D14 编号不同）</td><td>第 1 轮 Q2</td></tr>
+  <tr><td>D4</td><td>版本保留</td><td>内容寻址 <code>&lt;ver&gt;-&lt;digest8&gt;</code>，保留当前 + 前 1 版，更早提交点后清理</td><td>第 1 轮 Q4</td></tr>
+  <tr><td>D5</td><td>指针载体</td><td>方案②：独立 <code>&lt;root&gt;/current</code> 指针 + 每版本目录内各持完整 <code>version.json</code></td><td>第 2 轮 Q5</td></tr>
+  <tr><td>D6</td><td>启动器路径与自保护</td><td>固定 <code>&lt;root&gt;/runtime/host_daemon.py</code>，任务 XML/签名零变化，启动器完整性纳入校验</td><td>第 2 轮 Q6</td></tr>
+  <tr><td>D7</td><td>健康提交点判据</td><td>管道握手回读版本一致 + 有界健康窗口无崩溃重启</td><td>第 2 轮 Q7</td></tr>
+  <tr><td>D8</td><td>根 marker 处置</td><td>根 <code>version.json</code> 退役，统一 resolver 读 <code>current</code> → 版本目录内 marker</td><td>第 3 轮 Q8</td></tr>
+  <tr><td>D9</td><td>指针格式与完整性</td><td>纯文本单行 <code>^&lt;ver&gt;-[0-9a-f]{8}$</code>，原子 <code>os.replace</code> 写，完整性由目标版本 marker 单点保证</td><td>第 3 轮 Q9</td></tr>
+  <tr><td>D10</td><td>升级时序与失败回切</td><td>部署 → 切指针 → 停旧 → 启新 → 健康判据；失败回切旧指针 + 重启旧 daemon，删旧晚于提交点</td><td>第 3 轮 Q10</td></tr>
+  <tr><td>D11</td><td>对外契约兼容</td><td><code>status</code>/<code>inspect_install</code>/<code>uninstall</code> 字段与语义向后兼容，增量补字段</td><td>第 4 轮 Q11</td></tr>
+  <tr><td>D12</td><td>失败兜底</td><td>不做持久化失败版本拉黑，不新增 <code>host.rollback</code> 命令，自动回切闭环</td><td>第 4 轮 Q12</td></tr>
+  <tr><td>D13</td><td>数据与版本目录边界</td><td>版本目录只放不可变 runtime + 自带 marker；数据留根，<code>purge_data</code> 只清数据子目录</td><td>第 4 轮 Q13</td></tr>
+  <tr><td>D14</td><td>存量迁移</td><td>B1 可逆 rename 收养旧扁平安装，不走委托卸载</td><td>第 1 轮 Q3</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+  <tr><td>启动器成为新单点</td><td>固定启动器被改写或缺失，所有版本都无法拉起</td><td>启动器代码纳入完整性校验（D6），每次 install/status 校验 sha256，不匹配报 <code>corrupt_install</code>；启动器极薄、版本无关，极少变更。</td></tr>
+  <tr><td>切指针后 daemon 未及时可用</td><td>新版部署成功并切了指针，但启动后崩溃或握手超时</td><td>健康判据（D7）+ 失败回切旧指针与旧 daemon（D10）；旧版本目录保留供排障，不进入删旧步骤。</td></tr>
+  <tr><td>坏版本被误提交</td><td>健康窗口过短，坏版本启动瞬间未暴露即被判可用</td><td>有界健康窗口 + 管道握手回读版本，窗口秒数实施期实测确认；不缩短窗口换速度。</td></tr>
+  <tr><td>旧扁平安装迁移失败留半态</td><td>B1 rename 收养中途失败</td><td>rename 全程可逆，任一步失败回滚 rename 恢复旧扁平布局（D14）；迁移前先校验旧 <code>version.json</code> 可读。</td></tr>
+  <tr><td><code>unsafe_path</code> 守卫与布局冲突</td><td>误用 junction/symlink 作 runtime 触发 <code>:1581</code>/<code>:2163</code> 拒绝</td><td>选 A2 固定启动器而非 A1 junction（D2），新布局不依赖任何符号链接/联接。</td></tr>
+  <tr><td>版本目录无限增长</td><td>多次升级后旧版本目录累积</td><td>只保留当前 + 前 1 版（D4），提交点后清理更早版本；清理失败用 <code>MoveFileExW</code> 延迟删除并回传。</td></tr>
+  <tr><td>范围蔓延</td><td>实施中顺手改 CLI 消费面或加回滚命令</td><td>范围守恒：对外契约保持兼容（D11）、不新增命令（D12），计划外缺陷入池。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-23-0733</span> 来源：会话 grilling 4 轮（D1–D14 全拍板，Q5 取方案②）+ 成熟方案调研与代码取证。要点：不可变版本目录 <code>&lt;ver&gt;-&lt;digest8&gt;</code> + 独立 <code>&lt;root&gt;/current</code> 单行指针 + 固定薄启动器 <code>os.execv</code>；根 <code>version.json</code> 退役、统一 resolver 收口；部署→切指针→停旧→启新→管道握手+健康窗口的提交点时序，失败回切旧指针与旧 daemon，删旧晚于提交点；B1 可逆 rename 收养存量、取代前序计划 <code>26-12-20-2132</code> 的 D8 并重定义其 D6/D10、保留其 D7；对外契约兼容、数据与版本目录分离、不做拉黑不加命令；6 机器步骤挂伴随 task，并收编 issue <code>26-12-21-0108</code>。</li>
+</ul>
+
+</div>
+</body>
+</html>

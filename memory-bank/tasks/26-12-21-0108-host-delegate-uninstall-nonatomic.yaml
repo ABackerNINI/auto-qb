@@ -1,9 +1,8 @@
 key: host-delegate-uninstall-nonatomic
 topic: host-delegate-uninstall-nonatomic
 plan: ''
-issues:
-- memory-bank/issues/26-12-21-0108-bug-host-delegate-uninstall-nonatomic.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
@@ -16,5 +15,10 @@ events:
   step: ''
   from: ''
   to: 评审 F5 非原子升级入池, 独立成件不挂改造计划; 表单补齐现象/证据/影响面/定位锚点, 根因与建议修法待查
+- time: 2026-12-23 07:33
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped; adopted by host-version-dir-pointer (memory-bank/tasks/26-12-23-0733-host-version-dir-pointer.yaml)
 hold: ''
-checksum: ac3d037c0c5298c9d399d40c46fca2a4849c21b255ae6272ff91d185cced0bde
+checksum: aaf515d458cc8457a2b0baafd84d405a4042c371dd2600ae1806c132144d69ac
