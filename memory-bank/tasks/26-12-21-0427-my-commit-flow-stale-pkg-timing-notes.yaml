@@ -3,18 +3,33 @@ topic: my-commit-flow-stale-pkg-timing-notes
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-0427-docs-my-commit-flow-stale-pkg-timing-notes.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 04:27
+  state: done
+  evidence: '2026-12-23 02:09 本机独占(CPU 4%, 无并发 pytest)复测: commands run test.commands -- .commands/conftest.py 引擎 88.9s / pytest 87.62s, 1517 passed, 6 skipped, 168 subtests; 两处 test.commands 注记(.my-commit-flow.toml weight 与 note、test/config.toml note)改为本次数字与日期并删去待同条件复测再议; timeout 1800 复核维持(89s 约 20x 余量, 下调须授权并同步 test_gate_timeouts.py); 旧 test.pkg/test.pkg.scoped 已于 26-12-22-0428 合并, 旧数字退场; kb.check 全绿, test.commands 受影响包 483 passed'
+  updated: 2026-12-23 02:16
 events:
 - time: 2026-12-21 04:42
   command: kb.wrap
   step: ''
   from: ''
   to: '入池: 注记 307/743/1072s 取自 12-16, 同条件实测 66/162/220s; 见报告 26-12-21-0435 §2.4'
+- time: 2026-12-23 02:16
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-23 02:16
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 独占复测 test.commands 整跑 89s(1517 例), 更新两处过时耗时注记与日期, timeout 1800 复核维持, issue Done
+- time: 2026-12-23 02:20
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 发现 1 条 nit(test/config.toml:73 注释仍写先保持 1800)已修, 对照: F1 引文通过/已修, 改为与 note 一致的 2026-12-23 独占复测口径; 去向自查闭合 2 行, trailer 基 cf671bd9e2cf'
 hold: ''
-checksum: bc850519890a31476916e7c357bb9e8138294f679073672b89313b0bef775e22
+checksum: ea1dc3387c0c4696cea216aa6ed227ba7cdc52391afd84e7cc671beb199349ae

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-my-commit-flow-stale-pkg-timing-notes.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content=".my-commit-flow.toml 的 test.pkg 耗时注记与 timeout 基于过时实测">
 <meta name="issue-summary" content="注记 307/743/1072 秒取自 12-16, 12-21 在本机并行时段实测 66/162/220 秒; timeout 1800 秒按旧数字定">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-docs-my-commit-flow-stale-pkg-timing-notes</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">docs</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -120,7 +120,12 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-23 — 状态 Open → Done（kb.step）</li>
+</ul>
+  <h3>修复后补充</h3>
+  <p><b>复测</b>（2026-12-23 02:09，本机独占：CPU 4%，无并发 pytest/python 作业）：<code>commands run test.commands -- .commands/conftest.py</code>（根级文件触发全部包与引擎整跑）引擎报告 88.9 秒，pytest 报 <code>1517 passed, 6 skipped, 168 subtests passed in 87.62s</code>。</p>
+  <p><b>修复</b>：旧 <code>test.pkg</code> / <code>test.pkg.scoped</code> 已随计划 26-12-22-0428 合并为唯一 <code>test.commands</code>，旧注记数字（307 / 743 / 1072 秒）同步退场；本次把 <code>.commands/my-commit-flow/.my-commit-flow.toml</code> 的 test.commands 闸门 weight 注记与 note、以及 <code>.commands/test/config.toml</code> 的 test.commands note 更新为 2026-12-23 独占复测数字与日期，并删去「待同条件复测再议」。</p>
+  <p><b>timeout 复核</b>：1800 秒维持不下调 —— 独占实测 89 秒，余量约 20 倍；下调须用户授权并同步 <code>tests/unit/test_gate_timeouts.py</code>，本次未改 timeout 值。</p>
 </section>
 
 <footer>
