@@ -1,0 +1,396 @@
+"""test_visual_markers_menu 测试计划: 行右键「标识」子菜单守阵(计划 26-12-16-0230 S3, 步骤 id: quickmark)
+
+## 背景
+S3 = 行右键「标识」子菜单(仅列 web.visual_markers 映射里的 tag 源标识; 点击对当前菜单作用域切换该 tag:
+全员已带 -> remove_tags, 否则 add_tags; 加方向先 POST /api/tags 建标签定义再投 /api/torrents/bulk,
+走既有「先建后设」+ _cmd_tags 幂等链) + 挂 ctx_menu 注册表(kind:"submenu", subName: CTX_MARK_SUB,
+multi/member/group 三支与「标签/分类…」同支集; 布局/显隐照走 web.ctx_menu 与定制面板, 不新造平行机制)。
+元信息弹窗的完整 tag 编辑能力保留不动(dialogs.js 不改)。
+
+本文件守阵两层:
+  1. node 电池真跑(shared/visual_markers_render.js + shared/visual_markers_menu.js): 子项只含 tag 源
+     (映射序/label/id/act 参数); 空映射给空态灰项并可跳设置卡; 切换方向(add/remove/混合多选/全员已带/
+     单组 keys 口径); 入参 trim/非法 no-op; 在途重复点(创建 POST await 窗口亦挡) = no-op 只投一次;
+     _auditScope/_postWaitCmd/菜单收起接线。
+  2. 静态守阵: 四皮肤 manifest 装载序(render < menu < state.js < app.js)+ app.js mixin 恰一次 +
+     state.js ctxMarkBusy 声明 + 注册表 quickmark 父项只挂三支(episode 不加)且不带 key +
+     动作走 _postWaitCmd 单点 / _ctxScope 单点 / /api/tags 创建链 / 不新开端点。
+
+## 测试计划(每个测试函数一条)
+
+- test_vmm_menu_node_battery: node 电池真跑「标识」子菜单数据面与切换动作(子项仅 tag 源/空态跳设置/加摘方向/多选与单组/在途重复点 no-op/入参守卫)
+- test_vmm_menu_wiring_static: 静态接线守阵(注册表三支 quickmark 父项与 REG 导出/ctxRenderLayer 动态分派/app.js mixin/四皮肤装载序/state 键/动作与端点接线)
+"""
+import json
+import os
+import shutil
+import subprocess
+
+from webui_helpers import STATIC_ROOT, _UI_ALL, _ui_manifest
+
+_SHARED = os.path.join(STATIC_ROOT, "shared")
+_RENDER_JS = os.path.join(_SHARED, "visual_markers_render.js")
+_MENU_JS = os.path.join(_SHARED, "visual_markers_menu.js")
+_CTX_JS = os.path.join(_SHARED, "ctx_menu.js")
+_STATE_JS = os.path.join(_SHARED, "state.js")
+_APP_JS = os.path.join(_SHARED, "app.js")
+
+_NODE_MENU_PROBE = r"""
+const fs = require("fs");
+const store = {};
+global.localStorage = {
+  getItem(k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+  setItem(k, v) { store[k] = String(v); },
+  removeItem(k) { delete store[k]; },
+};
+const attrs = {};
+global.document = {
+  documentElement: {
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+  },
+};
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));   // visual_markers_render.js(引擎 + 偏好)
+eval(fs.readFileSync(process.argv[2], "utf8"));   // visual_markers_menu.js(子菜单数据面 + 切换动作)
+const E = window.AQB_VMK_ENGINE;
+const RM = window.AQB_VMK_RENDER.methods;
+const MM = window.AQB_VMK_MENU.methods;
+const MK = [
+  { source: "tag", value: "在追", name: "在追", color: "3" },
+  { source: "category", value: "Movies", name: "待删", color: "1" },
+  { source: "tag", value: "HHan", name: "特殊", color: "2" },
+];
+
+function mkVm(markers, scope, rowTags) {
+  const rec = { api: [], post: [], audit: [], toast: [], openSettings: 0, hubGo: [], patch: 0, postMark: 0 };
+  const mm = new Map();
+  for (const [h, tags] of Object.entries(rowTags || {})) mm.set(h, { hash: h, tags: tags.slice() });
+  const vm = {
+    rec,
+    flags: {},
+    menu: { visible: true },
+    ctxMarkBusy: false,
+    __defer: null,
+    __postResult: true,
+    vmkMap: E.compile(markers),
+    _ctxScope() { return scope; },
+    memberByHash: mm,
+    api(url, opts) { rec.api.push({ url, body: JSON.parse(opts.body) }); return vm.__defer ? vm.__defer.promise : Promise.resolve({ ok: true }); },
+    _postWaitCmd(obj, key, url, body, o) {
+      rec.post.push({ obj: obj === vm, key, url, body });
+      obj[key] = true;
+      return Promise.resolve(vm.__postResult).then((ok) => { obj[key] = false; if (o && o.onPost) o.onPost(); return ok; });
+    },
+    _auditScope(name, payload) { rec.audit.push({ name, payload }); },
+    toast(msg, kind, ttl, opts) { rec.toast.push({ msg, kind, ttl, opts }); },
+    _newCmdStats() { return {}; },
+    _markCmdPatch() { rec.patch++; },
+    _markCmdPost() { rec.postMark++; },
+    openSettings() { rec.openSettings++; return Promise.resolve(); },
+    hubGo(v) { rec.hubGo.push(v); },
+  };
+  vm.vmkCompiled = RM.vmkCompiled.bind(vm);   // 真实渲染引擎读侧单点(vmkMap -> 编译映射)
+  for (const k of Object.keys(MM)) vm[k] = MM[k].bind(vm);   // 仿 Vue mixin 合并到实例
+  return vm;
+}
+const out = {};
+(async () => {
+  // 1. 子项: 只列 tag 源(映射序), label=name, id=vmk-tag:value, act 透传 value
+  {
+    const vm = mkVm(MK, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: [] });
+    const items = MM.ctxMarkMenuItems.call(vm);
+    out.itemIds = items.map((i) => i.id);
+    out.itemLabels = items.map((i) => i.label);
+    out.itemKinds = items.map((i) => i.kind);
+    out.itemGated = items.map((i) => i.gated);
+    out.itemNoKey = items.every((i) => !("key" in i));
+    items[1].act(vm);
+    await new Promise((r) => setTimeout(r, 0));
+    out.itemActTarget = vm.rec.post.length ? vm.rec.post[0].body.tags[0] : null;
+  }
+  // 2. 空映射(category-only) -> 一条空态灰项, 点击跳设置 WebUI 卡
+  {
+    const vm = mkVm([{ source: "category", value: "Movies", name: "待删", color: "1" }], { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: [] });
+    const items = MM.ctxMarkMenuItems.call(vm);
+    out.emptyN = items.length;
+    out.emptyLabel = items[0] && items[0].label;
+    out.emptyGated = items[0] && items[0].gated;
+    out.emptyId = items[0] && items[0].id;
+    items[0].act(vm);
+    await Promise.resolve();
+    out.emptyOpenSettings = vm.rec.openSettings;
+    out.emptyHubGo = vm.rec.hubGo.slice();
+    out.emptyMenuHidden = vm.menu.visible === false;
+  }
+  // 3. 加方向: 未带 -> add_tags; 先 POST /api/tags 建定义, 再 POST bulk; 记审计/回执; 收菜单
+  {
+    const vm = mkVm(MK, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: [] });
+    out.addRet = await vm.ctxMarkToggle("在追");
+    out.addApi = vm.rec.api.slice();
+    out.addPost = vm.rec.post.map((p) => ({ obj: p.obj, key: p.key, url: p.url, body: p.body }));
+    out.addAudit = vm.rec.audit.map((a) => a.name);
+    out.addBusyAfter = vm.ctxMarkBusy;
+    out.addMenuHidden = vm.menu.visible === false;
+  }
+  // 4. 摘方向: 全员已带 -> remove_tags(且不建标签定义 POST)
+  {
+    const vm = mkVm(MK, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: ["HHan", "x"] });
+    out.remRet = await vm.ctxMarkToggle("HHan");
+    out.remApi = vm.rec.api.length;
+    out.remBody = vm.rec.post[0] && vm.rec.post[0].body;
+    out.remAudit = vm.rec.audit.map((a) => a.name);
+  }
+  // 5. 多选批量: 混合态(一个带一个不带) -> add_tags 两个 hash; 全员已带 -> remove_tags 两个 hash
+  {
+    const scope = { keys: [], hashes: ["h1", "h2"], closure: new Set(["h1", "h2"]) };
+    const vmMix = mkVm(MK, scope, { h1: ["HHan"], h2: [] });
+    await vmMix.ctxMarkToggle("HHan");
+    out.mixBody = vmMix.rec.post[0] && vmMix.rec.post[0].body;
+    const vmAll = mkVm(MK, scope, { h1: ["HHan"], h2: ["HHan"] });
+    await vmAll.ctxMarkToggle("HHan");
+    out.allBody = vmAll.rec.post[0] && vmAll.rec.post[0].body;
+  }
+  // 6. 单组: 作用域 keys 口径(hashes 空, closure = 成员 hash); 全员已带 -> remove_tags keys
+  {
+    const vm = mkVm(MK, { keys: ["G%201"], hashes: [], closure: new Set(["h1", "h2"]) }, { h1: ["在追"], h2: ["在追"] });
+    await vm.ctxMarkToggle("在追");
+    out.groupBody = vm.rec.post[0] && vm.rec.post[0].body;
+  }
+  // 7. 在途重复点 no-op: 创建 POST await 窗口内第二次调用被 busy 闸挡住; 收口后可再发
+  {
+    let resolveDefer = null;
+    const defer = { promise: new Promise((r) => { resolveDefer = r; }) };
+    const vm = mkVm(MK, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: [] });
+    vm.__defer = defer;
+    const p1 = vm.ctxMarkToggle("在追");
+    out.dupBusyDuring = vm.ctxMarkBusy === true;
+    const p2 = vm.ctxMarkToggle("在追");
+    const r2 = await p2;
+    out.dupSecondRet = r2;
+    out.dupApiDuring = vm.rec.api.length;
+    out.dupPostDuring = vm.rec.post.length;
+    resolveDefer({ ok: true });
+    out.dupFirstRet = await p1;
+    out.dupBusyAfter = vm.ctxMarkBusy;
+    vm.__defer = null;
+    out.dupRetryRet = await vm.ctxMarkToggle("在追");
+    out.dupApiTotal = vm.rec.api.length;
+    out.dupPostTotal = vm.rec.post.length;
+  }
+  // 8. 入参: 空/空白 no-op; 两侧空白 trim; 无目标(keys/hashes 全空) no-op
+  {
+    const vm = mkVm(MK, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: [] });
+    out.invEmpty = await vm.ctxMarkToggle("   ");
+    out.invNullApi = vm.rec.api.length + vm.rec.post.length;
+    out.trimRet = await vm.ctxMarkToggle("  在追  ");
+    out.trimTag = vm.rec.post[0] && vm.rec.post[0].body.tags[0];
+    const vm0 = mkVm(MK, { keys: [], hashes: [], closure: new Set() }, {});
+    out.noTarget = await vm0.ctxMarkToggle("在追");
+    out.noTargetCalls = vm0.rec.api.length + vm0.rec.post.length;
+  }
+  // 9. 创建 POST 失败(非 auth): warn toast 对齐 metaAddNewTags 且不阻断打标; busy 归位可再发
+  {
+    let rejectDefer = null;
+    const defer = { promise: new Promise((r, j) => { rejectDefer = j; }) };
+    const vm = mkVm(MK, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: [] });
+    vm.__defer = defer;
+    const p = vm.ctxMarkToggle("在追");
+    rejectDefer(new Error("tags create 500"));
+    out.rejRet = await p;
+    out.rejBusyAfter = vm.ctxMarkBusy;
+    out.rejToast = vm.rec.toast.slice();
+    out.rejPostN = vm.rec.post.length;
+    vm.__defer = null;
+    out.rejRetryRet = await vm.ctxMarkToggle("在追");
+    out.rejRetryPostN = vm.rec.post.length;
+  }
+  // 10. _postWaitCmd 返回 false(回执失败): busy 归 false 且可再次发起
+  {
+    const vm = mkVm(MK, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: [] });
+    vm.__postResult = false;
+    out.postFailRet = await vm.ctxMarkToggle("在追");
+    out.postFailBusyAfter = vm.ctxMarkBusy;
+    out.postFailPostN = vm.rec.post.length;
+    vm.__postResult = true;
+    out.postFailRetryRet = await vm.ctxMarkToggle("在追");
+    out.postFailRetryPostN = vm.rec.post.length;
+  }
+  // 11. 组作用域 closure 部分命中 -> add_tags + keys 口径; 多选 keys+hashes 同非空 body 形状
+  {
+    const vmPart = mkVm(MK, { keys: ["G%201"], hashes: [], closure: new Set(["h1", "h2"]) }, { h1: ["在追"], h2: [] });
+    await vmPart.ctxMarkToggle("在追");
+    out.groupPartBody = vmPart.rec.post[0] && vmPart.rec.post[0].body;
+    out.groupPartApiN = vmPart.rec.api.length;
+    const vmBoth = mkVm(MK, { keys: ["G%201"], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: [] });
+    await vmBoth.ctxMarkToggle("在追");
+    out.multiBothBody = vmBoth.rec.post[0] && vmBoth.rec.post[0].body;
+  }
+  console.log(JSON.stringify(out));
+})();
+"""
+
+
+def _run_node(node, script, *args):
+    proc = subprocess.run(
+        [node, "-e", script, *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert proc.returncode == 0, f"node 电池跑挂: {proc.stderr.strip()}"
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+def test_vmm_menu_node_battery():
+    """node 电池真跑「标识」子菜单数据面 + 切换动作(方向/多选/单组/重复点 no-op/空态)"""
+    node = shutil.which("node")
+    if not node:
+        return
+    r = _run_node(node, _NODE_MENU_PROBE, _RENDER_JS, _MENU_JS)
+
+    # 1. 子项仅 tag 源, 映射序, 空映射 -> 空态
+    assert r["itemIds"] == ["vmk-tag:在追", "vmk-tag:HHan"], f"子项应只列 tag 源且保映射序: {r['itemIds']}"
+    assert r["itemLabels"] == ["在追", "特殊"], f"子项 label 应为映射 name: {r['itemLabels']}"
+    assert r["itemKinds"] == ["item", "item"] and r["itemGated"] == [False, False], r
+    assert r["itemNoKey"] is True, "动态子项不得带 key 字段"
+    assert r["itemActTarget"] == "HHan", f"子项 act 应把映射 value 交给 ctxMarkToggle: {r['itemActTarget']}"
+
+    assert r["emptyN"] == 1 and r["emptyId"] == "vmk-empty", f"空映射应给唯一空态项: {r}"
+    assert "未配置标识" in r["emptyLabel"] and r["emptyGated"] is True, r
+    assert r["emptyOpenSettings"] == 1 and r["emptyHubGo"] == [
+        "webui"
+    ] and r["emptyMenuHidden"] is True, (f"空态项点击应跳设置 WebUI 卡并收菜单: {r}")
+
+    # 2. 加方向: 先 POST /api/tags 建定义, 再 POST /api/torrents/bulk add_tags
+    assert r["addRet"] is True and r["addBusyAfter"] is False and r["addMenuHidden"] is True, r
+    assert r["addApi"] == [{"url": "/api/tags", "body": {"tags": ["在追"]}}], f"加方向必须先建标签定义: {r['addApi']}"
+    assert r["addPost"] == [
+        {
+            "obj": True,
+            "key": "ctxMarkBusy",
+            "url": "/api/torrents/bulk",
+            "body": {
+                "action": "add_tags",
+                "keys": [],
+                "hashes": ["h1"],
+                "tags": ["在追"]
+            },
+        }
+    ], f"加方向 bulk 载荷形状漂移: {r['addPost']}"
+    assert r["addAudit"] == ["ctxmark:add_tags"], r
+    assert r["addRet"] is True, "加方向应返回 _postWaitCmd 结果"
+
+    # 3. 摘方向: 全员已带 -> remove_tags, 不再 POST /api/tags
+    assert r["remRet"] is True and r["remApi"] == 0, f"摘方向不建标签定义(实测 api={r['remApi']})"
+    assert r["remBody"] == {"action": "remove_tags", "keys": [], "hashes": ["h1"], "tags": ["HHan"]}, r["remBody"]
+    assert r["remAudit"] == ["ctxmark:remove_tags"], r
+
+    # 4. 多选批量同口径: 混合态 -> add 两个; 全员已带 -> remove 两个
+    assert r["mixBody"] == {"action": "add_tags", "keys": [], "hashes": ["h1", "h2"], "tags": ["HHan"]}, r["mixBody"]
+    assert r["allBody"] == {"action": "remove_tags", "keys": [], "hashes": ["h1", "h2"], "tags": ["HHan"]}, r["allBody"]
+
+    # 5. 单组: keys 口径, closure 定方向
+    assert r["groupBody"] == {"action": "remove_tags", "keys": ["G%201"], "hashes": [], "tags": ["在追"]}, r["groupBody"]
+
+    # 6. 在途重复点 no-op: 创建 POST 等待窗口内第二次调用静默返回 false 且不重复投递
+    assert r["dupBusyDuring"] is True and r["dupSecondRet"] is False, f"在途重复点应被 busy 闸挡下: {r}"
+    assert r["dupApiDuring"] == 1 and r["dupPostDuring"] == 0, f"第二发在创建 await 窗口内不得漏出: {r}"
+    assert r["dupFirstRet"] is True and r["dupBusyAfter"] is False, r
+    assert r["dupRetryRet"] is True and r["dupApiTotal"] == 2 and r["dupPostTotal"] == 2, (f"在途收口后应可再次发起(每次恰一建一打): {r}")
+
+    # 7. 入参守卫
+    assert r["invEmpty"] is False and r["invNullApi"] == 0, f"空 tag no-op 不该发任何请求: {r}"
+    assert r["trimRet"] is True and r["trimTag"] == "在追", f"tag 两侧空白应 trim: {r['trimTag']}"
+    assert r["noTarget"] is False and r["noTargetCalls"] == 0, f"空作用域 no-op: {r}"
+
+    # 8. 创建 POST 失败(非 auth): warn toast 不阻断打标, busy 归位可再发
+    assert r["rejRet"] is True and r["rejPostN"] == 1, f"标签创建失败不应阻断 bulk 打标: {r}"
+    assert r["rejToast"] == [
+        {
+            "msg": "标签创建失败",
+            "kind": "warn",
+            "ttl": 4000,
+            "opts": {
+                "detail": "可能已存在，继续尝试打标"
+            }
+        }
+    ], f"非 auth 创建失败应给 warn toast(对齐 metaAddNewTags): {r['rejToast']}"
+    assert r["rejBusyAfter"] is False, "创建 POST 抛错后 busy 闸必须复位"
+    assert r["rejRetryRet"] is True and r["rejRetryPostN"] == 2, f"busy 归位后应可再次发起: {r}"
+
+    # 9. _postWaitCmd 返回 false: busy 归位且可再发
+    assert r["postFailRet"] is False and r["postFailPostN"] == 1, r
+    assert r["postFailBusyAfter"] is False, "回执失败路径 busy 闸必须复位"
+    assert r["postFailRetryRet"] is True and r["postFailRetryPostN"] == 2, f"回执失败后应可再次发起: {r}"
+
+    # 10. 单组 closure 部分命中 -> add_tags + keys 口径; 多选 keys+hashes 同非空形状
+    assert r["groupPartBody"] == {
+        "action": "add_tags",
+        "keys": ["G%201"],
+        "hashes": [],
+        "tags": ["在追"]
+    }, (f"组内部分成员已带应走 add_tags(keys 口径): {r['groupPartBody']}")
+    assert r["groupPartApiN"] == 1, f"add 方向应建标签定义一次: {r['groupPartApiN']}"
+    assert r["multiBothBody"] == {
+        "action": "add_tags",
+        "keys": ["G%201"],
+        "hashes": ["h1"],
+        "tags": ["在追"]
+    }, (f"多选 keys+hashes 同非空时 body 形状漂移: {r['multiBothBody']}")
+
+
+def test_vmm_menu_wiring_static():
+    """静态守阵: 注册表父项/装载序/mixin/state 键/动作接线"""
+    ctx = open(_CTX_JS, encoding="utf-8").read()
+    assert 'const CTX_MARK_SUB = "quickmark";' in ctx, "ctx_menu.js 缺 CTX_MARK_SUB 动态 submenu 名单点"
+    assert "CTX_MARK_SUB," in ctx[ctx.index("window.AQB_CTX_MENU_REG = {"):], "REG 必须导出 CTX_MARK_SUB"
+    assert "vm.ctxMarkMenuItems" in ctx, "ctxRenderLayer 动态子项解析缺 vm.ctxMarkMenuItems 单点"
+    # 父项只挂 multi/member/group(与「标签/分类…」同支集), 不带 key, subName 指向 CTX_MARK_SUB
+    for branch in ("multi", "member", "group"):
+        seg = ctx[ctx.index("    %s: [" % branch):]
+        seg = seg[:seg.index("    ],")]
+        assert 'id: "quickmark", label: "标识"' in seg, f"{branch} 支缺「标识」父项"
+        qline = [ln for ln in seg.splitlines() if 'id: "quickmark"' in ln][0]
+        assert 'kind: "submenu"' in qline and "subName: CTX_MARK_SUB" in qline, f"{branch} quickmark 父项形状漂移: {qline}"
+        assert "key:" not in qline, f"{branch} quickmark 是动态父项, 不得带 key 字段"
+    epi = ctx[ctx.index("    episode: ["):]
+    epi = epi[:epi.index("    ],")]
+    assert 'id: "quickmark"' not in epi, "episode 支无「标签/分类…」, 不得加「标识」(项集同口径)"
+
+    app_js = open(_APP_JS, encoding="utf-8").read()
+    assert app_js.count("app.mixin(window.AQB_VMK_MENU)") == 1, "app.js 必须恰注入一次 AQB_VMK_MENU mixin"
+    assert app_js.index("app.mixin(window.AQB_VMK_RENDER)") < app_js.index("app.mixin(window.AQB_VMK_MENU)"
+                                                                          ), ("AQB_VMK_MENU 应排在 AQB_VMK_RENDER 之后")
+
+    for ui in _UI_ALL:
+        scripts = _ui_manifest(ui)["scripts"]
+        assert "/shared/visual_markers_menu.js" in scripts, f"{ui} 清单缺 visual_markers_menu.js"
+        i_ctx = scripts.index("/shared/ctx_menu.js")
+        i_vr = scripts.index("/shared/visual_markers_render.js")
+        i_menu = scripts.index("/shared/visual_markers_menu.js")
+        i_state = scripts.index("/shared/state.js")
+        i_app = scripts.index("/shared/app.js")
+        assert i_ctx < i_menu and i_vr < i_menu < i_state < i_app, (
+            f"{ui} 装载序错误(须 ctx_menu/render < visual_markers_menu < state.js < app.js): "
+            f"{i_ctx}/{i_vr}/{i_menu}/{i_state}/{i_app}"
+        )
+
+    state = open(_STATE_JS, encoding="utf-8").read()
+    assert "ctxMarkBusy: false" in state, "state.js 须声明 ctxMarkBusy(在途闸, 未声明不进响应式)"
+
+    menu_js = open(_MENU_JS, encoding="utf-8").read()
+    assert 'window.AQB_VMK_MENU = {' in menu_js, "visual_markers_menu.js 缺 AQB_VMK_MENU 挂载面"
+    for needle in (
+        "ctxMarkMenuItems()",
+        "async ctxMarkToggle(tag)",
+        'this._ctxScope()',
+        '"/api/tags"',
+        'this._postWaitCmd(this, "ctxMarkBusy", "/api/torrents/bulk", body, {',
+        'this.menu.visible = false',
+        'if (!value || this.ctxMarkBusy) return false;',
+        'if (!it || it.source !== "tag") continue;',
+    ):
+        assert needle in menu_js, f"visual_markers_menu.js 缺接线 {needle}"
+    assert "/api/tags/post" not in menu_js and "/api/torrents/bulk_tags" not in menu_js, "不得新开端点(走既有 /api/tags + /api/torrents/bulk)"

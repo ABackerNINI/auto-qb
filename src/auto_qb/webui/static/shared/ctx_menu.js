@@ -23,11 +23,15 @@
   const CTX_BRANCHES = ["multi", "episode", "member", "group"];
   /* 次级菜单名(state.js subMenu: "" | "advanced"; 四支共用) */
   const CTX_SUB_NAME = "advanced";
-  /* 动态 submenu 名(子项不在注册表里, 由 vm 单点提供; 当前唯一 = 转移, 计划 26-10-31-0306 D5):
-   * 子项来源 = transfer_flow.js::ctxTransferMenuItems(启用目标列表 / 无目标时空态灰项),
-   * 父项仍走本注册表(布局可经 web.ctx_menu 定制), 与「更多操作」共用同一套 submenu
+  /* 动态 submenu 名(子项不在注册表里, 由 vm 单点提供):
+   *   转移(计划 26-10-31-0306 D5): 子项来源 = transfer_flow.js::ctxTransferMenuItems(启用目标列表 /
+   *     无目标时空态灰项);
+   *   标识(S3 计划 26-12-16-0230 D10): 子项来源 = visual_markers_menu.js::ctxMarkMenuItems(仅列
+   *     web.visual_markers 映射里的 tag 源标识, 一键切换该 tag; 未配置时给空态灰项)。
+   * 父项仍走本注册表(布局可经 web.ctx_menu 定制/隐藏), 与「更多操作」共用同一套 submenu
    * 骨架与展开交互(openSub/keepSub/scheduleSubClose 在 menu.js, 名字进 state.js subMenu)。 */
   const CTX_DYN_SUB = "transfer";
+  const CTX_MARK_SUB = "quickmark";
   /* 门控键 -> flags 真值(与模板 v-if 逐字同径):
    *   skip_check_menu = web.skip_check_menu(fail-closed, 后端端点同步拒单)
    *   qb_traffic      = flags.qb_traffic_enabled(流量图入口, 无入口即无请求) */
@@ -81,6 +85,9 @@
       { id: "limits", label: "速度限制…", icon: { cls: "ico-gauge", use: "#i-gauge" }, act: (vm) => vm.ctxAct("limits") },
       { id: "move", label: "设定位置…", key: "edit-move", icon: { cls: "ico-move", use: "#i-folder-open" }, act: (vm) => vm.ctxAct("location") },
       { id: "meta", label: "标签/分类…", key: "act-meta", icon: { cls: "ico-tag", use: "#i-tag" }, act: (vm) => vm.ctxMeta() },
+      /* 「标识」父项(S3 计划 26-12-16-0230 D10): 子项 = 当前映射的 tag 源标识(动态, 见 CTX_MARK_SUB);
+       * 仅 multi/member/group 三支有(与「标签/分类…」项同口径, episode 支无 meta 亦不加) */
+      { id: "quickmark", label: "标识", icon: { cls: "ico-tag", use: "#i-layers" }, kind: "submenu", subName: CTX_MARK_SUB },
       { id: "export", label: "导出 .torrent", key: "export-torrent", icon: { cls: "ico-export", use: "#i-download" }, act: (vm) => vm.ctxAct("export") },
       /* 「转移到」父项(计划 26-10-31-0306 D5): 子项 = 启用转移目标列表(动态, 不在本注册表 ——
        * 来源与空态见 CTX_DYN_SUB 注释); 四支各一项, 同位次(删除线前)。动态子项无 key 字段,
@@ -114,6 +121,8 @@
       { id: "move", label: "设定位置…", key: "edit-move", icon: { cls: "ico-move", use: "#i-folder-open" }, act: (vm) => vm.editMove() },
       { id: "rename", label: "重命名…", key: "edit-rename", icon: { cls: "ico-rename", use: "#i-pencil" }, act: (vm) => vm.editRename() },
       { id: "meta", label: "标签/分类…", key: "act-meta", icon: { cls: "ico-tag", use: "#i-tag" }, act: (vm) => vm.openMetaDialog(vm.menu.hash) },
+      /* 「标识」父项(S3): 子项 = 当前映射的 tag 源标识(动态, 见 CTX_MARK_SUB) */
+      { id: "quickmark", label: "标识", icon: { cls: "ico-tag", use: "#i-layers" }, kind: "submenu", subName: CTX_MARK_SUB },
       { id: "sep:d3", kind: "sep" },
       { id: "recheck", label: "强制重新检查", key: "act-recheck", icon: { cls: "ico-recheck", use: "#i-refresh" }, act: (vm) => vm.torrentCmd("recheck", null, "强制重新检查") },
       { id: "skip_check", label: "跳过哈希校验…", icon: { cls: "ico-recheck", use: "#i-bolt" }, gate: "skip_check_menu", act: (vm) => vm.skipCheckTorrent() },
@@ -139,6 +148,8 @@
       { id: "limits", label: "速度限制…", icon: { cls: "ico-gauge", use: "#i-gauge" }, act: (vm) => vm.editLimitsGroup() },
       { id: "move", label: "设定位置…", key: "edit-move", icon: { cls: "ico-move", use: "#i-folder-open" }, act: (vm) => vm.editMoveGroup() },
       { id: "meta", label: "标签/分类…", key: "act-meta", icon: { cls: "ico-tag", use: "#i-tag" }, act: (vm) => vm.metaGroup() },
+      /* 「标识」父项(S3): 子项 = 当前映射的 tag 源标识(动态, 见 CTX_MARK_SUB) */
+      { id: "quickmark", label: "标识", icon: { cls: "ico-tag", use: "#i-layers" }, kind: "submenu", subName: CTX_MARK_SUB },
       { id: "export", label: "导出 .torrent", key: "export-torrent", icon: { cls: "ico-export", use: "#i-download" }, act: (vm) => vm.exportGroup() },
       { id: "sep:d2", kind: "sep" },
       { id: "open-path", label: "打开目标文件夹", key: "act-open-folder", icon: { cls: "ico-folder", use: "#i-folder-open" }, act: (vm) => vm.openTargetPath("group", vm.menu.key) },
@@ -276,11 +287,21 @@
     return key ? !!(flags && flags[key]) : true;
   }
 
+  /* 动态 submenu 子项解析(名字 -> vm 单点; 无供给方/未知名字回落空数组, 父项仍由注册表渲染):
+   *   CTX_DYN_SUB  -> transfer_flow.js::ctxTransferMenuItems
+   *   CTX_MARK_SUB -> visual_markers_menu.js::ctxMarkMenuItems */
+  function ctxDynSubItems(sub, vm) {
+    if (!vm) return [];
+    if (sub === CTX_DYN_SUB && typeof vm.ctxTransferMenuItems === "function") return vm.ctxTransferMenuItems();
+    if (sub === CTX_MARK_SUB && typeof vm.ctxMarkMenuItems === "function") return vm.ctxMarkMenuItems();
+    return [];
+  }
+
   /* 渲染解析: 合并布局 -> 可见渲染项数组(顺序即渲染序)。
    *   - hidden 滤除(槽位在 order 里保留, 不重排)
    *   - gate 滤除(flags 关 = v-if 不渲染; 与模板 v-if 语义逐字同径)
  *   - submenu 父项: 注册表次级(advanced)无可见项时不渲染(D7, 单选项菜单 = 半残 UI); 动态
- *     submenu(CTX_DYN_SUB)无注册表次级, 父项恒渲染(子项由 vm 单点供给, 含空态); 次级层
+ *     submenu(CTX_DYN_SUB / CTX_MARK_SUB)无注册表次级, 父项恒渲染(子项由 vm 单点供给, 含空态); 次级层
  *     itself 不渲染 submenu(结构项不可嵌套, 定制块亦不提供它的跨层移动)
  *   - 动态 label / 置灰态(gated)在此就地求值(vm = Vue 实例, 响应式依赖随渲染收集);
  *     submenu 父项就地解析出 subName + subItems(模板一个骨架消费两种质料)
@@ -305,7 +326,7 @@
         if (level === 1) continue; // 次级里不渲染 submenu 父项(不可嵌套)
         if ((def.subName || CTX_SUB_NAME) === CTX_SUB_NAME
           && ctxLayerVisibleCount(branch, 1, merged.sub, flags) === 0) continue; // D7: 注册表次级空不显示入口
-        // 动态 submenu(CTX_DYN_SUB)无注册表次级: 子项恒由 vm 单点供给(含空态), 父项恒渲染
+        // 动态 submenu(CTX_DYN_SUB/CTX_MARK_SUB)无注册表次级: 子项恒由 vm 单点供给(含空态), 父项恒渲染
       }
       if (def.gate && !ctxGateOk(def.gate, flags)) continue;
       const item = ctxRenderItem(def, vm, level, draft);
@@ -314,9 +335,7 @@
         item.subName = sub;
         item.subItems = sub === CTX_SUB_NAME
           ? ctxRenderLayer(branch, 1, flags, vm)  // 注册表次级 = 「更多操作」内容
-          : (sub === CTX_DYN_SUB && vm && typeof vm.ctxTransferMenuItems === "function"
-            ? vm.ctxTransferMenuItems()           // 动态子项(转移目标/空态), transfer_flow.js 单点
-            : []);
+          : ctxDynSubItems(sub, vm);              // 动态子项(转移目标/标识列表), 各自 vm 单点
       }
       out.push(item);
     }
@@ -381,6 +400,7 @@
     CTX_BRANCHES,
     CTX_SUB_NAME,
     CTX_DYN_SUB,
+    CTX_MARK_SUB,
     CTX_ITEM_DEFS,
     CTX_SUB_ITEM_DEFS,
     DEFAULT_CTX_LAYOUT,

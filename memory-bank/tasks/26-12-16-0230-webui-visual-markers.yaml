@@ -14,9 +14,9 @@ steps:
   evidence: 前端判定纯函数/组行聚合 + 行底色层序(斑马让位/hover/选中) + 优先级单色与分段色带可选档 + 悬浮浮层 + 四皮肤令牌槽位接入；node 电池与 e2e(四皮肤+prism五主题+组行+冷启动)全绿；评审 r1/r2 闭合(blocker 0，修 5)
   updated: 2026-12-23 00:55
 - id: quickmark
-  state: open
-  evidence: ''
-  updated: 2026-12-16 02:30
+  state: done
+  evidence: 行右键「标识」子菜单(仅映射 tag 源, 走 /api/tags+_cmd_tags 幂等链) + ctx_menu 注册表 submenu + 定制面板可显隐；幂等/多选/单组/空态 node 电池与 e2e 全绿；评审 r1 自查闭合(blocker 0，修 3，引文 5/5)
+  updated: 2026-12-23 01:44
 - id: presets-palette
   state: open
   evidence: ''
@@ -55,5 +55,20 @@ events:
   step: render-engine
   from: open
   to: done
+- time: 2026-12-23 01:20
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S3 quickmark 实现完成（行右键标识子菜单/ctx_menu 注册表/定制面板可显隐/幂等与多选 e2e），进入评审批次
+- time: 2026-12-23 01:44
+  command: kb.step
+  step: quickmark
+  from: open
+  to: done
+- time: 2026-12-23 01:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S3 评审 r1 自查闭合对照表: F1(minor, visual_markers_menu.js:98 引文PASS, 创建标签 POST 失败静默吞错)已对齐 metaAddNewTags 加 warn toast 不阻断 bulk; F3(minor, visual_markers_menu.js:114 引文PASS, busy 闸失败路径无断言)node 电池补 POST reject 与 _postWaitCmd=false 两例复位断言; F4(minor, visual_markers_menu.js:88 引文PASS, 单组部分已带/多选 keys+hashes 未覆盖)node 电池补两例; 两条 nit 留痕不修; 计数 修 3/入池 0/检 5/5/轮 1/基 035c5560e192; 增量 81 行<=100 无 blocker 未触敏感面 -> 自查通道允许'
 hold: ''
-checksum: dedebe9004296bba901bd3f0038cc6f79c43aaa3c3a5c43965b7ea0c97da244d
+checksum: 45db227770fe3cb1ad8e0620a13ac3abe79c81dbe03deff9d3ca48dec4301e37

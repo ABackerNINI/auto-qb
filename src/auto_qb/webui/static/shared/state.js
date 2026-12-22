@@ -225,7 +225,7 @@ window.AQB_STATE = {
       // 队列/TMM/超级做种/强制启动/分享率限制/复制族 都在它里面(见 conventions/webui.md)
       // S2(计划 26-11-20-0009)起表头菜单的五维 flyout 也走这一组两层状态(D12 不加第三层):
       // 面板名仍单值互斥, 同一时刻全页面至多开一个子面板(行菜单/表头菜单共用一套收起链)
-      subMenu: "",        // "" | "advanced" | "transfer"(「转移到」动态子面板, 计划 26-10-31-0306 T6)
+      subMenu: "",        // "" | "advanced" | "transfer"(「转移到」动态子面板, 计划 26-10-31-0306 T6) | "quickmark"(「标识」动态子面板, S3 计划 26-12-16-0230)
                           // | "cs-*"(列风格五维 flyout: cs-barstyle/cs-barramp/cs-speedramp/cs-numeric/cs-units)
       subFlip: false,     // 子面板向左翻(父项靠右, 右展会伸出视口)
       // 子面板垂直位移(相对父项顶的 top 内联值, px): 子面板高(~12 项 ≈ 440px)锚在父项顶
@@ -545,6 +545,7 @@ window.AQB_STATE = {
       metaCatMouseAt: null,  // 悬停接管门限坐标(comboHoverIdx, 同 addCatMouseAt)
       metaNewTags: "",       // 新标签输入(逗号分隔可批量)
       metaBusy: false,       // 有命令在飞(防误关 + 防重复投递)
+      ctxMarkBusy: false,    // 行右键「标识」快捷切换在途(S3 计划 26-12-16-0230; 重复点 no-op 闸)
       // 设定位置对话框(2026-10-13): 单种子/单组/多选批量三入口统一改, 保存路径下拉候选
       // 按「最近使用」排序(与添加种子保存路径同口径, 复用 add_torrent.js 的 _addRecencyMaps/
       // _addOrderByRecent/_addNormPath 单点)。下拉候选 = /api/paths 已知保存路径; 单种子预填

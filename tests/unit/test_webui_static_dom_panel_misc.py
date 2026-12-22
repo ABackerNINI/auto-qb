@@ -414,7 +414,7 @@ const vm = {
   menuTorrent: () => ({ super_seeding: false, force_start: false, auto_tmm: false }),
   ctxSeedCount: () => 42,
 };
-const subNames = [R.CTX_SUB_NAME, R.CTX_DYN_SUB];
+const subNames = [R.CTX_SUB_NAME, R.CTX_DYN_SUB, R.CTX_MARK_SUB];
 for (const branch of R.CTX_BRANCHES) {
   const declared = (R.ctxDefsOf(branch, 0) || []).filter((d) => d.kind === "submenu").map((d) => d.id);
   const layer = R.ctxRenderLayer(branch, 0, vm.flags, vm);
@@ -429,14 +429,20 @@ for (const branch of R.CTX_BRANCHES) {
   }
 }
 /* 现状一级入口数(渲染层计数): 「转移到」四支各一 + 「更多操作」只在单种子支
- * = member 支 2 个, 其余支 1 个。加第三个次级入口 = 有意的层级决策,
+ * + 「标识」只在 multi/member/group 三支(S3 计划 26-12-16-0230, 与「标签/分类…」同支集)
+ * = member 支 3 个, multi/group 支 2 个, episode 支 1 个。再加次级入口 = 有意的层级决策,
  * 须回写 webui.md / webui-menu-components.md 口径并同步本电池。 */
 const memberSubs = subOf(R.ctxRenderLayer("member", 0, vm.flags, vm)).map((it) => it.id);
-ok("member 支现状两个一级次级入口(更多操作 + 转移到)",
-   memberSubs.length === 2 && memberSubs.indexOf("sub-more") >= 0 && memberSubs.indexOf("transfer") >= 0);
-for (const branch of ["multi", "episode", "group"]) {
+ok("member 支现状三个一级次级入口(更多操作 + 转移到 + 标识)",
+   memberSubs.length === 3 && memberSubs.indexOf("sub-more") >= 0 && memberSubs.indexOf("transfer") >= 0
+   && memberSubs.indexOf("quickmark") >= 0);
+for (const branch of ["multi", "group"]) {
   const subs = subOf(R.ctxRenderLayer(branch, 0, vm.flags, vm)).map((it) => it.id);
-  ok(branch + " 支现状只有「转移到」一个一级次级入口", subs.length === 1 && subs[0] === "transfer");
+  ok(branch + " 支现状两个一级次级入口(转移到 + 标识)", subs.length === 2 && subs.indexOf("transfer") >= 0 && subs.indexOf("quickmark") >= 0);
+}
+{
+  const subs = subOf(R.ctxRenderLayer("episode", 0, vm.flags, vm)).map((it) => it.id);
+  ok("episode 支现状只有「转移到」一个一级次级入口", subs.length === 1 && subs[0] === "transfer");
 }
 console.log(JSON.stringify({
   ok: checks.filter((c) => c[1]).length, total: checks.length,
@@ -500,7 +506,7 @@ def test_frontend_ctx_submenu_single_entry_and_hover_close():
         assert "subMenu === 'copy'" not in text, (f"{ui} 仍残留 subMenu === 'copy' 分支 —— 复制已并入「更多操作」, 双入口会回潮(CTX-06)")
     # 2b. 一级次级入口数从注册表渲染层计数(原静态骨架断言对运行时项集失明, 存量评审 R5#30):
     #     渲染层的 submenu 父项必须与注册表 kind:"submenu" 声明一一对应, subName 落在注册表
-    #     两个单点(advanced/transfer)内, 且现状入口数被显式钉住(改 = 有意的层级决策, 须回写
+    #     两个单点(advanced/transfer)+ S3 标识动态子面板 quickmark 内, 且现状入口数被显式钉住(改 = 有意的层级决策, 须回写
     #     webui.md / webui-menu-components.md 口径)。无 node 静默跳过(与其它 node 电池同口径)。
     node = shutil.which("node")
     if node:

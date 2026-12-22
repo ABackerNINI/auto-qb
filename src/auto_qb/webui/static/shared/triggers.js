@@ -38,6 +38,10 @@ const TRIGGER_DEFS = {
       "scope": "sel", "dispatch": "edit"
     },
     {
+      "id": "ctx.multi.quickmark", "ui": "ctx-menu", "variant": "multi", "entry": "ctxMarkToggle",
+      "scope": "sel", "dispatch": "edit"
+    },
+    {
       "id": "ctx.multi.delete", "ui": "ctx-menu", "variant": "multi", "entry": "ctxDelete",
       "scope": "sel", "dispatch": "delete"
     },
@@ -64,6 +68,10 @@ const TRIGGER_DEFS = {
     {
       "id": "ctx.member.edit", "ui": "ctx-menu", "variant": "member",
       "entry": "editLimits|editMove|editRename|editShareLimits|openMetaDialog",
+      "scope": "anchor", "dispatch": "edit"
+    },
+    {
+      "id": "ctx.member.quickmark", "ui": "ctx-menu", "variant": "member", "entry": "ctxMarkToggle",
       "scope": "anchor", "dispatch": "edit"
     },
     {
@@ -112,6 +120,10 @@ const TRIGGER_DEFS = {
     },
     {
       "id": "ctx.group.meta", "ui": "ctx-menu", "variant": "group", "entry": "metaGroup",
+      "scope": "anchor", "dispatch": "edit"
+    },
+    {
+      "id": "ctx.group.quickmark", "ui": "ctx-menu", "variant": "group", "entry": "ctxMarkToggle",
       "scope": "anchor", "dispatch": "edit"
     },
     {
@@ -339,6 +351,10 @@ const TRIGGER_DEFS = {
     {
       "file": "transfer_flow.js", "fn": "_transferExec", "ep": "/api/transfer/run",
       "scope": "sel|anchor", "why": "种子转移批次执行(计划 26-10-31-0306 W4/T7): hashes 来自右键菜单作用域快照(_ctxScope 闭包), 确认弹窗预检后才投递"
+    },
+    {
+      "file": "visual_markers_menu.js", "fn": "ctxMarkToggle", "ep": "/api/tags (先建后设)",
+      "scope": "none", "why": "行右键「标识」快捷切换的候选资源创建(计划 26-12-16-0230 S3): 第一步 POST /api/tags 建标签定义, 第二步 _postWaitCmd 投 /api/torrents/bulk(add_tags/remove_tags) 才带目标(_ctxScope)"
     }
   ]
 };

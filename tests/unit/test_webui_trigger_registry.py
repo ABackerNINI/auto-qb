@@ -316,7 +316,7 @@ def test_scope_audit_wiring() -> None:
     """T6: 运行时审计接线(S4, 计划 26-10-10-2001 §5b/§6)。
 
     审计是第三张网的运行时半张: 各出口各记账一次, e2e 断言环内无偏差。本守阵钉三件事:
-    1. 四出口(_actCore/_deleteFlow/_metaBulk/transferOpen)各恰一处 `_auditScope(` ——
+    1. 五出口(_actCore/_deleteFlow/_metaBulk/transferOpen/ctxMarkToggle)各恰一处 `_auditScope(` ——
        出口收敛的运行时消费点, 少一处 = 有出口绕开审计; 多一处 = 审计面被稀释(同一动作记两次账);
     2. 开关 `window.__AQB_AUDIT_SCOPE__` 全源码(含模板)无赋值点 —— 生产默认关是保守默认
        硬约束(黄金法则 2); 打开只允许发生在 e2e 的 Playwright 注入脚本里;
@@ -326,13 +326,14 @@ def test_scope_audit_wiring() -> None:
     audit = all_text.get("scope_audit.js")
     assert audit, "shared/scope_audit.js 不存在(S4 审计单点被删?)"
 
-    # 1) 四出口各恰一处(26-10-31-0306 T7 起加 transfer_flow::transferOpen —— 种子转移
-    #    是继命令/删除/元数据之后的第四个作用域消费出口, 账只记这一处)
+    # 1) 五出口各恰一处(26-10-31-0306 T7 起加 transfer_flow::transferOpen; S3 计划 26-12-16-0230
+    #    起加 visual_markers_menu::ctxMarkToggle —— 行右键「标识」快捷切换是第五条命令出口, 账只记这一处)
     outlets = {
         "commands.js": "_actCore",
         "delete_flow.js": "_deleteFlow",
         "dialogs.js": "_metaBulk",
         "transfer_flow.js": "transferOpen",
+        "visual_markers_menu.js": "ctxMarkToggle",
     }
     for fname, fn in outlets.items():
         body = _method_body(all_text[fname], fn)

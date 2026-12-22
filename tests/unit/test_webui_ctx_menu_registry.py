@@ -29,15 +29,16 @@ v-for 消费 ctxItems/ctxSubItems, 判据链与子面板交互原样); 3. 接线
   次级空与只剩线不显示父项(D7) + 未知 id 容忍与 sep 一等公民 + 门控两态 + 结构项防嵌套 +
   动态 label + 置灰 title 数据与 ctxRun 短路 gated + 静态名(labelText)成对 + 动词族灰色后缀(四支 12 项,
   计划 26-10-20-0145) + 动态 submenu「转移到」(四支各一, 子项 vm 单点供给/无供给方空数组/
-  advanced 空不压父项/次级防嵌套/布局可隐藏, 计划 26-10-31-0306 T6) + key 字段逐条对账 §05
-  映射表(key 引用存在于 shortcuts 注册表/四条不映射项无 key/两条空位 key 照填, 计划
+  advanced 空不压父项/次级防嵌套/布局可隐藏, 计划 26-10-31-0306 T6; quickmark 同构: 三支各一/
+  episode 不加/子项 vm 单点/无供给方空数组/次级防嵌套/布局可隐藏, S3 计划 26-12-16-0230)+ key 字段逐条对账 §05
+  映射表(key 引用存在于 shortcuts 注册表/不映射与 quickmark 动态父项无 key/两条空位 key 照填, 计划
   26-11-12-0344 S2) + 键帽渲染(kbd 经 kbShortcutDisplay 现算/绑定项出键帽/danger 照常 D5/
   qb-traffic scope 口径差仍标/不映射与空位项无 kbd 字段/改绑即时跟随与显式禁用隐藏);
   W4 恒渲染槽只改模板层: ctx_menu.js 取数链(kbd 字段有键位才产出)一行不动, 故本节
   「不映射/空位项无 kbd 字段」断言仍成立, 空串留白形状由本文件模板消费守阵 + e2e 接棒
 - test_ctx_menu_key_fields_reconcile_shortcut_registry: key 字段对账 python 静态面(计划
   26-11-12-0344 S2/§05, 不依赖 node) —— key 引用必须存在于 shortcuts 注册表(_registry 解析) /
-  「不映射」四项(limits/skip_check/transfer/sub-more)无 key / 其余非 sep 项一律带 key /
+  「不映射」清单(limits/skip_check/transfer/sub-more + S3 动态父项 quickmark)无 key / 其余非 sep 项一律带 key /
   落点总数 == 44(multi 8 + episode 5 + member 一级 11 + group 10 + 次级 10)
 - test_ctx_custom_panel_wiring: 设置页「WebUI」卡接线守阵(W4) —— 卡片注册/hubNow/hubGo 复位/
   hubRestore 认它 + 模板 v-else-if 分支内四支 tab 与两个固定区(D17)+ 跳检开关绑 cmSkipCheck(D6)
@@ -203,10 +204,10 @@ const vmWith = (ctxMenu, flagOver) => stubVm({
 // ---- 1. 默认布局硬编码钉(与静态模板四支 + 次级逐位平移; 改此项 = 默认菜单形态漂移, 必须显式 review)
 // transfer(计划 26-10-31-0306 T6): 四支各一项「转移到」, 同位次 = 删除线前(D5 一级项 + 动态子面板)
 const EXPECT = {
-  multi: { order: ["resume", "pause", "reannounce", "sep:d1", "recheck", "skip_check", "limits", "move", "meta", "export", "transfer", "sep:d2", "delete"], hidden: [], sub: { order: [], hidden: [] } },
+  multi: { order: ["resume", "pause", "reannounce", "sep:d1", "recheck", "skip_check", "limits", "move", "meta", "quickmark", "export", "transfer", "sep:d2", "delete"], hidden: [], sub: { order: [], hidden: [] } },
   episode: { order: ["resume", "pause", "reannounce", "sep:d1", "open-path", "transfer", "sep:d2", "delete"], hidden: [], sub: { order: [], hidden: [] } },
-  member: { order: ["resume", "pause", "reannounce", "sep:d1", "info", "sep:d2", "limits", "move", "rename", "meta", "sep:d3", "recheck", "skip_check", "export", "open-path", "transfer", "sep:d4", "sub-more", "sep:d5", "delete"], hidden: [], sub: { order: ["queue-top", "queue-up", "queue-down", "queue-bottom", "sep:s1", "super-seeding", "force-start", "auto-tmm", "share-limits", "sep:s2", "copy-name", "copy-hash"], hidden: [] } },
-  group: { order: ["resume", "pause", "reannounce", "sep:d1", "recheck", "skip_check", "limits", "move", "meta", "export", "sep:d2", "open-path", "qb-traffic", "transfer", "sep:d3", "delete"], hidden: [], sub: { order: [], hidden: [] } },
+  member: { order: ["resume", "pause", "reannounce", "sep:d1", "info", "sep:d2", "limits", "move", "rename", "meta", "quickmark", "sep:d3", "recheck", "skip_check", "export", "open-path", "transfer", "sep:d4", "sub-more", "sep:d5", "delete"], hidden: [], sub: { order: ["queue-top", "queue-up", "queue-down", "queue-bottom", "sep:s1", "super-seeding", "force-start", "auto-tmm", "share-limits", "sep:s2", "copy-name", "copy-hash"], hidden: [] } },
+  group: { order: ["resume", "pause", "reannounce", "sep:d1", "recheck", "skip_check", "limits", "move", "meta", "quickmark", "export", "sep:d2", "open-path", "qb-traffic", "transfer", "sep:d3", "delete"], hidden: [], sub: { order: [], hidden: [] } },
 };
 for (const b of ["multi", "episode", "member", "group"]) {
   checks.push(["默认布局 " + b, eq(R.DEFAULT_CTX_LAYOUT[b], EXPECT[b])]);
@@ -215,7 +216,8 @@ let nItem = 0, nSep = 0;
 for (const b of ["multi", "episode", "member", "group"]) {
   for (const t of EXPECT[b].order) { if (t.indexOf("sep:") === 0) nSep++; else nItem++; }
 }
-checks.push(["一级计数 45 项 + 12 线", nItem === 45 && nSep === 12]);
+checks.push(["一级计数 48 项 + 12 线", nItem === 48 && nSep === 12]);
+/* quickmark(S3 计划 26-12-16-0230): multi/member/group 各加「标识」父项 -> 45 + 3 = 48 */
 let sItem = 0, sSep = 0;
 for (const t of EXPECT.member.sub.order) { if (t.indexOf("sep:") === 0) sSep++; else sItem++; }
 checks.push(["次级计数 10 项 + 2 线", sItem === 10 && sSep === 2]);  // copy-magnet 退役(issue 26-11-09-0639): 11 -> 10
@@ -410,6 +412,24 @@ checks.push(["次级默认仅 member", eq(Object.keys(R.CTX_SUB_ITEM_DEFS), ["me
   checks.push(["transfer 可经布局隐藏且槽位保留", ids(M.methods.ctxItems.call(vmHide, "member")).indexOf("transfer") < 0 && mergedHide.order.indexOf("transfer") >= 0]);
 }
 
+// ---- 19. 动态 submenu「标识」(S3 计划 26-12-16-0230 D10): 父项走注册表(multi/member/group 三支,
+//      与「标签/分类…」同支集; episode 无 meta 亦不加), 子项由 vm 单点 ctxMarkMenuItems 供给
+{
+  const sentMark = [{ id: "vmk-tag:在追", kind: "item", label: "在追", act: () => {} }];
+  const vmMark = stubVm({ ctxMarkMenuItems: () => sentMark });
+  const parM = M.methods.ctxItems.call(vmMark, "member").filter((i) => i.id === "quickmark")[0];
+  checks.push(["quickmark 父项渲染(kind submenu/subName=quickmark/子项来自 vm 单点)",
+    !!parM && parM.kind === "submenu" && parM.subName === R.CTX_MARK_SUB && parM.subName === "quickmark" && parM.subItems === sentMark]);
+  checks.push(["quickmark 在三支各一个(multi/member/group)", ["multi", "member", "group"].every((b) => M.methods.ctxItems.call(vmMark, b).filter((i) => i.id === "quickmark").length === 1)]);
+  checks.push(["episode 支无 quickmark(与 meta 同已存在项集口径)", M.methods.ctxItems.call(vmMark, "episode").filter((i) => i.id === "quickmark").length === 0]);
+  const bareM = M.methods.ctxItems.call(stubVm(), "group").filter((i) => i.id === "quickmark")[0];
+  checks.push(["无供给方时子项空数组(父项仍在)", !!bareM && bareM.kind === "submenu" && Array.isArray(bareM.subItems) && bareM.subItems.length === 0]);
+  const vmNestM = vmWith({ member: { order: R.DEFAULT_CTX_LAYOUT.member.order.filter((t) => t !== "quickmark"), hidden: [], sub: { order: ["quickmark", "queue-top"], hidden: [] } } });
+  checks.push(["次级不渲染 quickmark 父项", ids(M.methods.ctxSubItems.call(vmNestM, "member")).indexOf("quickmark") < 0]);
+  const vmHideM = vmWith({ member: { order: R.DEFAULT_CTX_LAYOUT.member.order.slice(), hidden: ["quickmark"], sub: { order: R.DEFAULT_CTX_LAYOUT.member.sub.order.slice(), hidden: [] } } });
+  checks.push(["quickmark 可经布局隐藏且槽位保留", ids(M.methods.ctxItems.call(vmHideM, "member")).indexOf("quickmark") < 0 && R.ctxMergeLayout("member", { member: { order: R.DEFAULT_CTX_LAYOUT.member.order.slice(), hidden: ["quickmark"] } }).order.indexOf("quickmark") >= 0]);
+}
+
 // ---- 13. ctxRun 分派: 调注册表 act 并透传 vm; 置灰项完全禁用(零动作/零 toast)
 {
   let seen = null;
@@ -450,10 +470,10 @@ checks.push(["次级默认仅 member", eq(Object.keys(R.CTX_SUB_ITEM_DEFS), ["me
 //      shortcut id; 「不映射」四项(limits/skip_check/transfer/sub-more)不给 key 字段; 「空位」
 //      两项(super-seeding/share-limits, 注册表 def:"")key 照填 —— 默认不显示, 绑键后自动出现
 const EXPECT_KEY = {
-  multi: { resume: "act-resume", pause: "act-pause", reannounce: "act-reannounce", recheck: "act-recheck", skip_check: null, limits: null, move: "edit-move", meta: "act-meta", export: "export-torrent", transfer: null, delete: "act-delete" },
+  multi: { resume: "act-resume", pause: "act-pause", reannounce: "act-reannounce", recheck: "act-recheck", skip_check: null, limits: null, move: "edit-move", meta: "act-meta", quickmark: null, export: "export-torrent", transfer: null, delete: "act-delete" },
   episode: { resume: "act-resume", pause: "act-pause", reannounce: "act-reannounce", "open-path": "act-open-folder", transfer: null, delete: "act-delete" },
-  member: { resume: "act-resume", pause: "act-pause", reannounce: "act-reannounce", info: "act-detail", limits: null, move: "edit-move", rename: "edit-rename", meta: "act-meta", recheck: "act-recheck", skip_check: null, export: "export-torrent", "open-path": "act-open-folder", transfer: null, "sub-more": null, delete: "act-delete" },
-  group: { resume: "act-resume", pause: "act-pause", reannounce: "act-reannounce", recheck: "act-recheck", skip_check: null, limits: null, move: "edit-move", meta: "act-meta", export: "export-torrent", "open-path": "act-open-folder", "qb-traffic": "open-qb-traffic", transfer: null, delete: "act-delete" },
+  member: { resume: "act-resume", pause: "act-pause", reannounce: "act-reannounce", info: "act-detail", limits: null, move: "edit-move", rename: "edit-rename", meta: "act-meta", quickmark: null, recheck: "act-recheck", skip_check: null, export: "export-torrent", "open-path": "act-open-folder", transfer: null, "sub-more": null, delete: "act-delete" },
+  group: { resume: "act-resume", pause: "act-pause", reannounce: "act-reannounce", recheck: "act-recheck", skip_check: null, limits: null, move: "edit-move", meta: "act-meta", quickmark: null, export: "export-torrent", "open-path": "act-open-folder", "qb-traffic": "open-qb-traffic", transfer: null, delete: "act-delete" },
 };
 const EXPECT_SUB_KEY = {
   member: { "queue-top": "queue-top", "queue-up": "queue-up", "queue-down": "queue-down", "queue-bottom": "queue-bottom", "super-seeding": "super-seeding", "force-start": "force-start", "auto-tmm": "auto-tmm", "share-limits": "share-limits", "copy-name": "copy-name", "copy-hash": "copy-hash" },
@@ -692,7 +712,7 @@ def test_ctx_menu_key_fields_reconcile_shortcut_registry():
     reg_text = text[text.index("const CTX_ITEM_DEFS = {"):text.index("const DEFAULT_CTX_LAYOUT")]
     reg_ids = {r["id"] for r in _registry()}
 
-    no_key_ids = {"limits", "skip_check", "transfer", "sub-more"}  # §05「不映射」四项
+    no_key_ids = {"limits", "skip_check", "transfer", "sub-more", "quickmark"}  # §05「不映射」清单(quickmark 为 S3 新增动态父项)
     keys = []
     for chunk in reg_text.split('{ id: "')[1:]:
         item_id = chunk.split('"', 1)[0]
