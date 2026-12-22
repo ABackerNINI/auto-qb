@@ -314,6 +314,8 @@ function makeVm(over) {
     loadWebFlags() { vm.webFlagLoads++; },
     ttReloads: 0,
     transferTargetsReload() { vm.ttReloads++; },
+    vmkReloads: 0,
+    vmkMapReload() { vm.vmkReloads++; },  // S2(计划 26-12-16-0230): cfgSave 成功后随刷视觉标识映射(与 transferTargetsReload 同款刷新点)
     kbSaves: 0,
     async kbSaveKeys() { vm.kbSaves++; return true; },
     hubRestore() {},
@@ -430,7 +432,7 @@ ok("保存成功分支: 恰好刷新一次", reloads.length === 1);
 ok("保存成功分支: PUT+重拉 GET 两次请求", vm3.apiCalls.join(",") === "PUT,GET");
 ok("保存成功分支: 键位草稿后存(双脏源第二源)", vm3.kbSaves === 1);
 ok("保存成功分支: ok toast + 成功后立即刷功能旗标", vm3.webFlagLoads === 1 && vm3.ttReloads === 1 &&
-   vm3.toasts.some((t) => t[1] === "ok"));
+   vm3.vmkReloads === 1 && vm3.toasts.some((t) => t[1] === "ok"));
 ok("保存成功分支: 延时补拉已排程(2s)", timers.some((t) => t.ms === 2000));
 ok("保存成功分支: 守卫已摘除(同句柄注销)", vm3._cfgGuardOn === false &&
    byType("beforeunload", "remove").length === 1 && byType("beforeunload", "remove")[0].fn === armedOk);

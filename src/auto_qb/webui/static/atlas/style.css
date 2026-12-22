@@ -54,6 +54,17 @@
   --warn-soft: rgba(251, 191, 36, .16);
   --error: #f87171;
   --error-soft: rgba(248, 113, 113, .16);
+  /* 视觉标识色号槽位(计划 26-12-16-0230 S2/D11): 1 待删红 / 2 特殊橙 / 3 在追蓝 / 4 珍藏琥珀 / 5 暂缓紫灰 / 6 看过灰绿;
+   * 色源单点(shared/visual_markers.css 的 color-mix 管线消费), 基值引用本皮肤语义色令牌自动随主题适配 */
+  --vmk-slot-1: var(--error);
+  --vmk-slot-2: var(--hr-pending);
+  --vmk-slot-3: var(--blue);
+  --vmk-slot-4: var(--warn);
+  --vmk-slot-5: var(--violet);
+  --vmk-slot-6: color-mix(in srgb, var(--teal) 60%, var(--fg-dim));
+  /* 行底色 tint 权重(深色档): 满强度 / 部分命中弱化(组行部分命中弱化呈现) */
+  --vmk-tint-w: 20%;
+  --vmk-tint-w-part: 10%;
 
   /* 描边与表面(半透明表面用于 hover/分区, 不破坏底色的层次) */
   --border: #253045;

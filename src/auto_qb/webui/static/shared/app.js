@@ -973,6 +973,7 @@ app.mixin(window.AQB_CTX_MENU);  // 行右键菜单注册表 + 布局解析(计�
 app.mixin(window.AQB_CTX_CUSTOM);  // 设置页「WebUI」卡右键菜单定制块(W4): 读写同一份 web.ctx_menu 草稿, 合并语义复用 AQB_CTX_MENU_REG
 app.mixin(window.AQB_TRANSFER_TARGETS);  // 设置页「WebUI」卡种子转移目标编辑器(计划 26-10-31-0306 W1/T5): 读写同一份 web.transfer 草稿, 模板件 AQ_TRANSFER_TARGETS_COMPONENT 见下
 app.mixin(window.AQB_VISUAL_MARKERS);  // 设置页「WebUI」卡视觉标识映射编辑器(计划 26-12-16-0230 S1): 读写同一份 web.visual_markers 草稿, 模板件 AQ_VISUAL_MARKERS_COMPONENT 见下
+app.mixin(window.AQB_VMK_RENDER);  // 视觉标识渲染引擎(计划 26-12-16-0230 S2): 主表行判定/底色绑定 + 读侧缓存 vmkMapReload(visual_markers_render.js)
 app.mixin(window.AQB_BT_BACKUP_EDITOR);  // 设置页「整组迁移」块 BT_backup 编辑器(计划 26-11-07-0708 S2 建, 26-11-11-0259 S4 重写): 读写 relocate.bt_backup 标量草稿 + 「自动探测」按钮(D3 读法2: 按钮显式触发唯一入口), 模板件 AQ_BT_BACKUP_EDITOR_COMPONENT 见下
 app.mixin(window.AQB_TRANSFER_FLOW);  // 种子转移交互流(计划 26-10-31-0306 W4/T6): 右键菜单「转移到」读侧缓存 + 触发钩子单点 transferOpen(确认弹窗 T7 实现于其内)
 app.mixin(window.AQB_COMMANDS);

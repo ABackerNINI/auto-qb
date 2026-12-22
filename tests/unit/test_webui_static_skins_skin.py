@@ -943,7 +943,7 @@ def test_frontend_console_square_radius():
     (S5 圆角三档 16/10/6 已退役, 令牌取值回 0px; flux 侧不受本守阵白名单管辖, 形状
     回退由 flux 自有 CSS 与令牌取值承担)。
     回归向量 = flux 意图的圆角经**共享面**漏进 console: console 实际加载 shared/row_lang.css、
-    dt_table.css、hscroll.css、console_hub.css 四件, 任何一件被写进大半径圆角, console 的
+    dt_table.css、hscroll.css、console_hub.css、visual_markers.css 五件, 任何一件被写进大半径圆角, console 的
     详情模板(抽屉变体表格走 dt_table)与文字元素即集体变圆。真机复现轮(2026-11-01)在
     develop@d127d3b0 上全状态扫描(groups/torrents/抽屉/右键菜单/shows/设置面)未复现
     (仅存量 999px 胶囊), 说明当前树是干净的 —— 本守阵把它钉住, 防再犯。
@@ -951,7 +951,7 @@ def test_frontend_console_square_radius():
     钉两层(按**声明值**白名单, 新值入列必须显式改本测试 = 有意识决策):
     1. console/style.css 方角令牌单点: --radius-lg/--radius/--radius-sm 全为 0px
        (var 引用值是否方角由本条决定);
-    2. console 自有 CSS(style.css + css/*.css)与上述四件共享面的 border-radius 声明值
+    2. console 自有 CSS(style.css + css/*.css)与上述五件共享面的 border-radius 声明值
        全部在方角白名单内。
     """
     files = [
@@ -959,7 +959,7 @@ def test_frontend_console_square_radius():
         *(os.path.join(STATIC_ROOT, "console", "css", n) for n in ("components.css", "views.css", "dialogs.css")),
         *(
             os.path.join(STATIC_ROOT, "shared", n)
-            for n in ("row_lang.css", "dt_table.css", "hscroll.css", "console_hub.css")
+            for n in ("row_lang.css", "dt_table.css", "hscroll.css", "console_hub.css", "visual_markers.css")
         ),
     ]
     tokens = open(files[0], encoding="utf-8").read()

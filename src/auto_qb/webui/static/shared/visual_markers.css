@@ -1,0 +1,59 @@
+/* visual_markers.css — WEBUI 视觉标识行底色与层序(计划 26-12-16-0230 S2, 步骤 id: render-engine)
+ *
+ * 作用域 .rl-scope(主表容器, 与 row_lang.css 同界): 只染主表组行/种子行(组行 = .group-row, 种子行 =
+ * .group-row.torrent-row), 抽屉/设置/明细行(.member-row)等其它表面不波及(S6 次级面再扩)。
+ *
+ * 色源单点 = 皮肤主题令牌(四皮肤同名同集, prism 五主题各一套; 声明在 atlas/console/flux 的 style.css
+ * 与 prism/css/themes/*.css):
+ *   --vmk-slot-1..6      六枚色号槽位(1 待删红 / 2 特殊橙 / 3 在追蓝 / 4 珍藏琥珀 / 5 暂缓紫灰 / 6 看过灰绿)
+ *   --vmk-tint-w         满强度 tint 权重(相对 --bg 的 color-mix 占比)
+ *   --vmk-tint-w-part    部分命中弱化权重(D4 组行部分命中弱化呈现)
+ * 本文件零色值: 填充表达式 --vmk-fill 由 shared/visual_markers_render.js 单点生成
+ *   color-mix(in srgb, var(--vmk-slot-N) var(--vmk-tint-w|-part), var(--bg))   (单色档)
+ *   linear-gradient(90deg, 各段同样色混 绝对 px 分段)                         (可选档: 分段色带)
+ * 这里只管层序与状态让位。
+ *
+ * 层序(D4 拍板):
+ *   标识 tint 铺在行底色栈底(替换静止态行底) -> 标识行斑马让位(波行语言 wave 下 .rl-zebra 条纹被
+ *   tint 压掉, 不混色) -> hover / 选中(selected/partial) / 展开(expanded) / 搜索命中(search-hit)
+ *   这些既有状态仍压其上: 本文件规则用 :not(...) 显式让位, 不改既有状态规则一个字。
+ *   波行语言的 hover 是 ::after 扫光层(不换行板底) ⇒ wave 规则不排除 :hover(tint 留在底下, 扫光叠其上);
+ *   flat / 亮主题的 hover 换行板底 ⇒ 规则排除 :hover 让 hover 底照常生效。
+ * 吸左首格(:first-child, sticky 不透明)必须与行板同表达式 --vmk-fill(与 row_lang.css 首格镜像同一
+ * 纪律: 不同源的话横滚时首格后露异色竖带; 色带档用绝对 px 分段就是为此)。
+ */
+
+/* ---- 1. 深色三皮肤 + prism 深色三主题 · 行语言 flat(默认) ----
+ * 静止态接管: 行板与吸左首格同填 --vmk-fill; hover(白 12% 纯色)/选中/展开/搜索命中由 row_lang.css 照常生效。
+ * 前缀与 row_lang.css 同形再叠 .vmk-on + :not(...) 提权, 稳压 flat 基色 (0,5,1) 与皮肤基色。 */
+html[data-rowlang="flat"]:not([data-theme="frost"]):not([data-theme="golden"]) .rl-scope .group-row.vmk-on:not(:hover):not(.selected):not(.partial):not(.expanded):not(.search-hit) {
+  background: var(--vmk-fill, var(--bg));
+}
+html[data-rowlang="flat"]:not([data-theme="frost"]):not([data-theme="golden"]) .rl-scope .group-row.vmk-on:not(:hover):not(.selected):not(.partial):not(.expanded):not(.search-hit) > :first-child {
+  background: var(--vmk-fill, var(--bg));
+}
+
+/* ---- 2. 深色三皮肤 + prism 深色三主题 · 行语言 wave(斑马让位) ----
+ * 不排除 :hover(tint 留在扫光之下); 选中/半选/展开/搜索命中仍排除(它们压 tint)。
+ * .vmk-on.rl-zebra 单列一条: 斑马条纹规则(0,6,1)被本规则压掉 = 标识行斑马让位, 不出现 tint 叠斑马双色。 */
+html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .rl-scope .group-row.vmk-on:not(.selected):not(.partial):not(.expanded):not(.search-hit),
+html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .rl-scope .group-row.vmk-on.rl-zebra:not(.selected):not(.partial):not(.expanded):not(.search-hit) {
+  background: var(--vmk-fill, var(--bg));
+}
+html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .rl-scope .group-row.vmk-on:not(.selected):not(.partial):not(.expanded):not(.search-hit) > :first-child,
+html[data-rowlang="wave"]:not([data-theme="frost"]):not([data-theme="golden"]) .rl-scope .group-row.vmk-on.rl-zebra:not(.selected):not(.partial):not(.expanded):not(.search-hit) > :first-child {
+  background: var(--vmk-fill, var(--bg));
+}
+
+/* ---- 3. prism 亮主题 frost / golden ----
+ * flat/wave 行语言对亮主题不吃(见 row_lang.css 的 :not 排除), 行底色/悬停/选中/展开/搜索命中由
+ * prism/css/views.css 管。这里只接管静止态(排除 hover/selected/partial/expanded/search-hit),
+ * 行板与吸左首格同填 --vmk-fill。 */
+html[data-theme="frost"] .rl-scope .group-row.vmk-on:not(:hover):not(.selected):not(.partial):not(.expanded):not(.search-hit),
+html[data-theme="golden"] .rl-scope .group-row.vmk-on:not(:hover):not(.selected):not(.partial):not(.expanded):not(.search-hit) {
+  background: var(--vmk-fill, var(--bg));
+}
+html[data-theme="frost"] .rl-scope .group-row.vmk-on:not(:hover):not(.selected):not(.partial):not(.expanded):not(.search-hit) > :first-child,
+html[data-theme="golden"] .rl-scope .group-row.vmk-on:not(:hover):not(.selected):not(.partial):not(.expanded):not(.search-hit) > :first-child {
+  background: var(--vmk-fill, var(--bg));
+}

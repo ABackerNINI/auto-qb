@@ -173,6 +173,8 @@ STORAGE_WRITE_BASELINE = {
         1,  # autoqb_version_reload_v1: version-reload 自愈的 reload 时间戳防抖(S3, 计划 26-11-11-0630; sessionStorage 非 localStorage)
     "lifecycle.js": 1,  # autoqb.ui.kbdPersist: 键位常驻开关本机偏好(计划 26-11-14-0041 S5/W2, 关=仅按住反引号)
     "rowlang.js": 1,  # 主表行语言选择(计划 26-10-30-0217 阶段1: data-rowlang 落 localStorage, 刷新后保持)
+    "visual_markers_render.js": 1,  # autoqb.ui.vmkRender: 视觉标识多标识呈现档 single(默认)|band(计划 26-12-16-0230 S2/D5=C;
+    #     键已在 ui_prefs.js::PREF_KEYS 登记, VMR_PREF.set 单点写, 隐私模式吞异常会话内生效)
     "qb_traffic_chart.js":
         3,  # qbWinGlobal/qbWinShared + qbYAxis{Global,Torrent,Group}(纵轴固定模式, 2026-10-08) + qbFx(动效参数 autoqb.ui.qbFx, R8 plan 26-11-12-1139 §05.5)
     "view.js": 2,  # 视图选择

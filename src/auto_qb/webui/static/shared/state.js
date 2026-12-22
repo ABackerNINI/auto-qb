@@ -364,6 +364,13 @@ window.AQB_STATE = {
         drag: null,     // 拖拽中的条目下标(null = 无拖拽)
         over: null,     // 拖拽悬停落点下标(null = 未落在行上)
       },
+      // WEBUI 视觉标识渲染引擎(计划 26-12-16-0230 S2; 方法在 visual_markers_render.js):
+      // vmkMap = 读侧缓存(登录后/本机免鉴权入页/设置页保存后 vmkMapReload 拉 GET /api/config +
+      // /api/config/schema 编译后整份替换; 渲染只读这里, 与 trTargets 同款)。未加载/失败 = 空映射 = 零视觉变化。
+      vmkMap: { sig: "", items: [] },
+      // 多标识呈现偏好(single|band; localStorage["autoqb.ui.vmkRender"] 镜像, 默认 single 保守档;
+      // 初值取 AQB_VMK_RENDER_PREF.get(), 与 html[data-vmk-render] 同源)
+      vmkRender: window.AQB_VMK_RENDER_PREF ? window.AQB_VMK_RENDER_PREF.get() : "single",
       // 种子转移目标缓存(计划 26-10-31-0306 T6; 方法在 transfer_flow.js): 菜单「转移到」
       // 子项的读侧 —— GET /api/config 的 web.transfer.targets 原样缓存(整表替换), 登录后/
       // 设置页保存后/展开子面板时刷新(transferTargetsReload), 渲染只读这里不另拉。

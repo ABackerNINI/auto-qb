@@ -209,6 +209,7 @@ window.AQB_AUTH = {
         this.startPolling();
         this.loadWebFlagsBoot();  // R2(计划 26-10-02-1955 W1): 登录成功取一次功能旗标(方法在 lifecycle.js); 失败保持 false = fail-closed; boot 期带有限重试(issue 26-11-11-0633)
         this.transferTargetsReload();  // T6(计划 26-10-31-0306): 预拉转移目标缓存(右键菜单「转移到」读侧; 方法在 transfer_flow.js)
+        this.vmkMapReload();  // S2(计划 26-12-16-0230): 预拉视觉标识映射(主表行底色/浮层读侧缓存; 方法在 visual_markers_render.js)
         this._pullErrlogBoot();  // 通知 S3: 密钥路径的开页全量合并(方法在 lifecycle.js; 本机免鉴权路径在 lifecycle mounted)
       } catch (e) {
         if (!e.auth) {

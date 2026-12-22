@@ -22,8 +22,11 @@
           <aq-row-pad v-if="groupPadTop" :height="groupPadTop"></aq-row-pad>
           <template v-for="g in visibleGroups" :key="g.key">
             <!-- 单元格按「可见列」渲染: 顺序与 grid 模板同源(见 app.js 列模型), 不会再错位 -->
-            <div class="group-row" data-table="group" :data-key="g.key" :class="['s-' + g.status.primary, { expanded: expandedKey===g.key, selected: groupSelState(g).selected, partial: groupSelState(g).partial, 'is-pending': isGroupPending(g), 'kb-cursor': isKbCursor('group', g.key) }]"
-                 :style="[gridStyle('group'), groupSelStyle(g)]"
+            <!-- 视觉标识渲染(计划 26-12-16-0230 S2): vmkCls 落行类(vmk-on/vmk-part, 无命中为空串 = 零视觉变化),
+                 vmkStyle 落 --vmk-fill(无命中为 null 不写 style), vmkTip 落悬浮浮层文案(列全命中标识, 无命中不落属性) -->
+            <div class="group-row" data-table="group" :data-key="g.key" :class="['s-' + g.status.primary, { expanded: expandedKey===g.key, selected: groupSelState(g).selected, partial: groupSelState(g).partial, 'is-pending': isGroupPending(g), 'kb-cursor': isKbCursor('group', g.key) }, vmkCls(g)]"
+                 :style="[gridStyle('group'), groupSelStyle(g), vmkStyle(g)]"
+                 :data-aq-tip="vmkTip(g)"
                  @click="onGroupClick(g, $event)"
                  @contextmenu.prevent="openMenu($event, g)">
               <aq-group-cells :cols="visibleGroupCols" :g="g"></aq-group-cells>

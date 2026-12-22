@@ -21,6 +21,18 @@
       映射列表已清空 —— 主表行不会显示任何视觉标识(零视觉变化)。可「+ 新增标识」重新添加，或点「恢复预置」回到系统预置的 6 项。
     </p>
 
+    <!-- 多标识呈现档(计划 26-12-16-0230 S2/D5=C): 仅本机浏览器偏好(autoqb.ui.vmkRender 单键,
+         见 shared/visual_markers_render.js VMR_PREF; 不进配置/服务端), 默认 single(保守档) =
+         行底色只染优先级最高者, 其余全列在悬浮浮层; band = 分段色带 -->
+    <p class="hb-hp vmk-hint">
+      多标识同时命中的行底色：
+      <select class="hb-select" :value="$root.vmkRenderMode()" @change="$root.vmkSetRenderMode($event.target.value)"
+              title="仅本机浏览器偏好(不进配置)；默认单色 = 只染优先级最高者，全部命中标识见行悬浮提示">
+        <option value="single">单色（取优先级最高者，默认）</option>
+        <option value="band">分段色带（各标识并排）</option>
+      </select>
+    </p>
+
     <div v-if="$root.vmList.length" class="vmk-list" @dragover.prevent @drop.prevent="$root.vmDropTail()">
       <div v-for="(m, i) in $root.vmList" :key="i" class="vmk-row"
            :class="{ open: $root.vmk.edit === i, dragging: $root.vmk.drag === i, over: $root.vmk.over === i }"

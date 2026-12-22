@@ -70,6 +70,9 @@ const PREF_KEYS = [
   /* 列风格五维(app.js COLSTYLE_STORE_KEY 键, app.js loadColStyle 读 / colstyle.js setColStyle 写;
    * 计划 26-11-20-0009 D4: JSON+版本单键, 全局一份不分段) */
   "autoqb.colstyle.v1",
+  /* 视觉标识多标识呈现档(visual_markers_render.js VMR_PREF 键单点: 首帧读 / vmkSetRenderMode 写;
+   * 计划 26-12-16-0230 S2/D5=C: single(默认保守档) | band(分段色带), 仅本机浏览器偏好) */
+  "autoqb.ui.vmkRender",
 ];
 /* PREF_EXCLUDED: 明确不进 bundle 的存储键(排除面, S4 对账闸的另一半)。 */
 const PREF_EXCLUDED = [

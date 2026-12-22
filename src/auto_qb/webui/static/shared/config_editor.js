@@ -230,6 +230,7 @@ window.CONFIG_EDITOR = {
         // (竞态只朝 fail-closed 方向: 菜单暂藏, 后端 gate 仍真值兜底)。
         this.loadWebFlags();
         this.transferTargetsReload();  // T6(计划 26-10-31-0306): 转移目标随保存刷新(菜单读侧缓存与磁盘树对齐)
+        this.vmkMapReload();  // S2(计划 26-12-16-0230): 视觉标识映射随保存刷新(视觉标识编辑器改动即时落主表行底色)
         setTimeout(() => this.loadWebFlags(), 2000);
         return true;
       } catch (e) {

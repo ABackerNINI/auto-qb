@@ -8,9 +8,11 @@
             <!-- 行级 search-hit 与另两页对齐(groups/shows 的 member 行、shows 的 show 行均有;
                  issue 26-10-20-2231 补漏): 种子页行对象**刻意不带** hit 字段(filters.js:268-270,
                  26-10-07「保留即命中, 全亮反而无区分」决策) —— 本绑定当前休眠, 决策反转即自动生效 -->
+            <!-- 视觉标识渲染(计划 26-12-16-0230 S2): 与组行同一套绑定(vmkCls/vmkStyle/vmkTip), 无命中零属性零样式 -->
             <div v-for="m in visibleTorrents" :key="m.hash" class="group-row torrent-row" data-table="torrent" :data-hash="m.hash"
-                 :class="['s-' + m.kind, { selected: isMemberSelected(m), 'is-pending': isPending(m.hash), 'kb-cursor': isKbCursor('torrent', m.hash), 'search-hit': m.hit }]"
-                 :style="gridStyle('torrent')"
+                 :class="['s-' + m.kind, { selected: isMemberSelected(m), 'is-pending': isPending(m.hash), 'kb-cursor': isKbCursor('torrent', m.hash), 'search-hit': m.hit }, vmkCls(m)]"
+                 :style="[gridStyle('torrent'), vmkStyle(m)]"
+                 :data-aq-tip="vmkTip(m)"
                  @click="onTorrentClick(m, $event)"
                  @dblclick="openTorrentDrawer(m.hash)"
                  @contextmenu.prevent="openMemberMenu($event, m)">

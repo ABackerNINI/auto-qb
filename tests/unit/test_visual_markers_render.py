@@ -1,0 +1,680 @@
+"""test_visual_markers_render 测试计划: WEBUI 视觉标识渲染引擎守阵(计划 26-12-16-0230 S2, 步骤 id: render-engine)
+
+## 背景
+S2 主表先行(组行 + 种子行): 行判定纯函数 `VMR_ENGINE`(shared/visual_markers_render.js 顶部单点) ->
+行底色表达式 `--vmk-fill`(color-mix(in srgb, var(--vmk-slot-N) 权重, var(--bg)) 单色档 / 可选分段色带) ->
+mixin `AQB_VMK_RENDER` 的模板绑定三件套(vmkCls / vmkStyle / vmkTip) + 读侧缓存 vmkMapReload。
+层序/状态让位在 shared/visual_markers.css(零色值, 只消费 --vmk-fill); 色号槽位令牌在四皮肤主题 CSS
+(atlas/console/flux style.css + prism 五主题 themes/*.css, 8 个 --vmk-* 名集相等)。
+
+本文件守阵两层:
+  1. node 电池真跑(不经字符串锚): 判定纯函数全形态(compile 归一/丢弃/matchRow 映射序与去重/
+     matchGroup 全命中-部分命中两态/fill 单色-色带-几何 px 停靠/classOf/tipText) + mixin 语义
+     (vmkMapReload 显式/缺键回落预置/清空/失败保持; vmkHits memo 命中与失效; band 档偏好写入);
+     以及呈现偏好 boot 读值(localStorage 单键 -> html[data-vmk-render], 默认 single 保守档)。
+  2. 静态守阵: app.js mixin 注入与次序; 四皮肤 manifest 装载序(visual_markers.js < render < state.js <
+     app.js) 与 index.html CSS link(row_lang.css 之后恰一次); 模板绑定三件套(组行/种子行); 刷新点接线
+     (auth/lifecycle/config_editor); state.js 新键; ui_prefs.js 偏好键登记; visual-markers.html 呈现档
+     select; visual_markers.css 层序关键形态 + 零字面色值; 四皮肤 8 个 --vmk-* 令牌名集相等且引用
+     var(--) 槽位(零硬编码色值, 逐主题取色通道)。
+
+## 测试计划(每个测试函数一条)
+- test_vmr_engine_node_battery: node 电池真跑 VMR_ENGINE 判定纯函数 —— compile 归一(trim/name 缺省/
+  slot 归一/非法条目丢弃/列表序 sig); matchRow(tag 交集/category 相等/映射序优先/去重/区分大小写/
+  空输入); matchGroup(全命中 partial:false / 部分命中 partial:true / 单成员组=行语义 / 空成员 / 无命中);
+  fill(空 ""/single/partial 权重/band 单命中=single/band 2-3 段绝对 px 停靠/BAND_PX); classOf(空/
+  vmk-on/vmk-on vmk-part 只看主标识); tipText(单行/组部分命中标「(部分成员)」/组全命中不标);
+  mixin(vmkMapReload 显式 markers/缺键回落 schema 预置/显式空列表清空/失败保持旧缓存; vmkHits 行/组
+  两套 WeakMap memo 命中与输入变更失效、映射 sig 变更重算; vmkStyle/vmkCls/vmkTip 无命中 null/空串;
+  band 档 vmkSetRenderMode 写 state+localStorage+html 属性、非法值回落 single)
+- test_vmr_pref_boot_node_battery: node 电池真跑呈现偏好 boot 读取 —— 空存储/非法值回落 single、
+  band 读回 band 并同步 html[data-vmk-render]、键名与 MODES 单点
+- test_vmr_render_wiring_static: 静态接线守阵 —— app.js mixin 注入与 AQB_VISUAL_MARKERS 次序; 四皮肤
+  manifest 装载序 visual_markers.js < visual_markers_render.js < state.js < app.js; 四皮肤 index.html
+  visual_markers.css link 恰一次且位于 row_lang.css 之后; groups.html/torrents.html 模板三件套绑定;
+  auth.js/lifecycle.js/config_editor.js 刷新点; state.js vmkMap/vmkRender; ui_prefs.js 偏好键登记;
+  visual-markers.html 呈现档 select 接 vmkRenderMode/vmkSetRenderMode
+- test_vmr_css_layer_and_token_static: 静态守阵 —— visual_markers.css 三段层序(flat/wave/亮主题)关键
+  形态(.rl-scope .group-row.vmk-on / > :first-child 镜像 / .rl-zebra 让位 / :not(:hover/.selected/
+  .partial/.expanded/.search-hit) 让位 / var(--vmk-fill, var(--bg))) + 零字面色值 + 花括号配平;
+  四皮肤+prism 五主题 8 个 --vmk-* 令牌名集相等、各恰一次、槽位值引用 var(--) 无硬编码色值、权重为
+  百分比且 0 < part < full
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+
+from webui_helpers import STATIC_ROOT, _UI_ALL, _ui_manifest
+
+_SHARED = os.path.join(STATIC_ROOT, "shared")
+_RENDER_JS = os.path.join(_SHARED, "visual_markers_render.js")
+_VMK_CSS = os.path.join(_SHARED, "visual_markers.css")
+_STATE_JS = os.path.join(_SHARED, "state.js")
+_APP_JS = os.path.join(_SHARED, "app.js")
+_AUTH_JS = os.path.join(_SHARED, "auth.js")
+_LIFECYCLE_JS = os.path.join(_SHARED, "lifecycle.js")
+_CFG_EDITOR_JS = os.path.join(_SHARED, "config_editor.js")
+_UI_PREFS_JS = os.path.join(_SHARED, "ui_prefs.js")
+_GROUPS_TPL = os.path.join(_SHARED, "tpl", "groups.html")
+_TORRENTS_TPL = os.path.join(_SHARED, "tpl", "torrents.html")
+_VM_TPL = os.path.join(_SHARED, "tpl", "visual-markers.html")
+
+_SLOT_NAMES = [
+    "--vmk-slot-1",
+    "--vmk-slot-2",
+    "--vmk-slot-3",
+    "--vmk-slot-4",
+    "--vmk-slot-5",
+    "--vmk-slot-6",
+    "--vmk-tint-w",
+    "--vmk-tint-w-part",
+]
+_TOKEN_FILES = [
+    os.path.join(STATIC_ROOT, "atlas", "style.css"),
+    os.path.join(STATIC_ROOT, "console", "style.css"),
+    os.path.join(STATIC_ROOT, "flux", "style.css"),
+    os.path.join(STATIC_ROOT, "prism", "css", "themes", "ocean.css"),
+    os.path.join(STATIC_ROOT, "prism", "css", "themes", "galaxy.css"),
+    os.path.join(STATIC_ROOT, "prism", "css", "themes", "frost.css"),
+    os.path.join(STATIC_ROOT, "prism", "css", "themes", "golden.css"),
+    os.path.join(STATIC_ROOT, "prism", "css", "themes", "orbit.css"),
+]
+
+# node 电池: 桩 window/document/localStorage 后真跑 visual_markers_render.js, 输出全形态结果 JSON。
+# schema constants 由 python 从后端 schema_payload() 原样传入(预置真值单点 = 后端, 不手抄第二份)。
+_NODE_RENDER_PROBE = r"""
+const fs = require("fs");
+const store = {};
+global.localStorage = {
+  getItem(k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+  setItem(k, v) { store[k] = String(v); },
+  removeItem(k) { delete store[k]; },
+};
+const attrs = {};
+global.document = {
+  documentElement: {
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+  },
+};
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const E = window.AQB_VMK_ENGINE;
+const M = window.AQB_VMK_RENDER;
+const P = window.AQB_VMK_RENDER_PREF;
+const presets = JSON.parse(process.argv[2]);
+const out = {};
+
+// ---- 0. 挂载面与偏好初始态(默认 single 保守档)
+out.globals = Object.keys(window).filter((k) => k.indexOf("AQB_VMK") === 0).sort();
+out.prefKey = P.KEY;
+out.prefModes = P.MODES.slice();
+out.prefDefault = P.get();
+out.attrAfterInit = attrs["data-vmk-render"] === undefined ? null : attrs["data-vmk-render"];
+out.storeEmptyAtInit = Object.keys(store).length === 0;
+
+// ---- 1. compile: 预置编译 + 归一/丢弃
+const pre = E.compile(presets);
+out.presetNames = pre.items.map((i) => i.name);
+out.presetSlots = pre.items.map((i) => i.slot);
+out.presetN = pre.items.length;
+out.presetSig = pre.sig;
+out.presetSigDiffersOnReorder = E.compile(presets.slice().reverse()).sig !== pre.sig;
+const dirty = [
+  { source: " tag ", value: "  HHan  ", name: "", color: "9" },
+  { source: "bogus", value: "x" },
+  { source: "tag", value: "   " },
+  null, "str", [], 42,
+  { source: "category", value: " Movies ", name: " 电影 ", color: " 3 " },
+  { source: "tag", value: "x", color: 4 },
+];
+out.dirty = E.compile(dirty).items;
+out.emptyCompileItems = E.compile(null).items.length;
+out.emptyCompileSig = E.compile(null).sig;
+out.slotCases = ["1", "6", " 2 ", "0", "7", "x", "", null, undefined, 3].map((v) => E.slot(v));
+
+// ---- 2. matchRow: tag 交集 / category 相等 / 映射序优先 / 去重 / 区分大小写
+const CL = [
+  { source: "tag", value: "HHan", name: "特殊", color: "2" },
+  { source: "category", value: "Movies", name: "待删", color: "1" },
+  { source: "tag", value: "hr-e2e", name: "在追", color: "3" },
+  { source: "tag", value: "low-ratio", name: "低比例", color: "4" },
+];
+const C = E.compile(CL);
+out.rowSingle = E.matchRow(C, { tags: ["HHan", "x"], category: "TV" });
+out.rowTriple = E.matchRow(C, { tags: ["HHan", "hr-e2e"], category: "Movies" });
+out.rowMappingOrder = E.matchRow(C, { tags: ["low-ratio", "hr-e2e", "HHan"], category: "" }).map((h) => h.name);
+out.rowDupTags = E.matchRow(C, { tags: ["HHan", "HHan"], category: "TV" }).length;
+out.rowCaseSensitive = E.matchRow(C, { tags: ["hhan"], category: "movies" }).length;
+out.rowNoTags = E.matchRow(C, { category: "TV" }).length;
+out.rowNull = E.matchRow(C, null).length;
+out.rowEmptyCompiled = E.matchRow(E.compile([]), { tags: ["HHan"], category: "Movies" }).length;
+out.rowNoMapFields = E.matchRow(C, { tags: undefined, category: undefined }).length;
+
+// ---- 3. matchGroup: 全命中 partial:false / 部分命中 partial:true / 单成员=行语义
+const gMixed = E.matchGroup(C, [{ tags: ["HHan"], category: "TV" }, { tags: ["HHan", "hr-e2e"], category: "TV" }]);
+out.groupMixed = gMixed; // 特殊 全命中, 在追 部分命中
+const gPart = E.matchGroup(C, [{ tags: ["hr-e2e"], category: "TV" }, { tags: ["HHan", "hr-e2e"], category: "TV" }]);
+out.groupPart = gPart; // 特殊 部分命中(主标识), 在追 全命中
+out.groupSingle = E.matchGroup(C, [{ tags: ["HHan", "hr-e2e"], category: "Movies" }]);
+out.groupEmpty = E.matchGroup(C, []).length;
+out.groupNone = E.matchGroup(C, [{ tags: [], category: "TV" }, { tags: [], category: "" }]).length;
+out.groupCatPartial = E.matchGroup(C, [{ tags: [], category: "Movies" }, { tags: [], category: "TV" }]);
+out.groupCatAll = E.matchGroup(C, [{ category: "Movies" }, { category: "Movies" }]);
+out.groupEmptyCompiled = E.matchGroup(E.compile([]), [{ tags: ["HHan"] }]).length;
+out.groupNonArr = E.matchGroup(C, null).length;
+
+// ---- 4. primary / mixExpr / fill / classOf / tipText
+const h1 = E.matchRow(C, { tags: ["HHan"], category: "TV" });
+const h3 = E.matchRow(C, { tags: ["HHan", "hr-e2e"], category: "Movies" });
+out.primaryEmpty = E.primary([]);
+out.primaryName = E.primary(h3).name;
+out.mixFull = E.mixExpr("2", false);
+out.mixPart = E.mixExpr("2", true);
+out.mixBadSlot = E.mixExpr("9", false);
+out.fillEmptySingle = E.fill([], "single");
+out.fillEmptyBand = E.fill([], "band");
+out.fillSingle = E.fill(h1, "single");
+out.fillSingleBand = E.fill(h1, "band");
+out.fillBand2 = E.fill(h3.slice(0, 2), "band");
+out.fillBand3 = E.fill(h3, "band");
+out.fillBandPart = E.fill(gMixed, "band");
+out.bandPx = E.BAND_PX;
+out.clsEmpty = E.classOf([]);
+out.clsFull = E.classOf(h1);
+out.clsPart = E.classOf(gPart);
+out.clsPartNotPrimary = E.classOf(gMixed);
+out.tipEmpty = E.tipText([], false);
+out.tipRow = E.tipText(h3, false);
+out.tipGroupPartial = E.tipText(gPart, true);
+out.tipGroupAllFull = E.tipText(E.matchGroup(C, [{ tags: ["HHan"], category: "Movies" }, { tags: ["HHan"], category: "Movies" }]), true);
+out.tipRowSameHitsNoSuffix = E.tipText(gPart, false);
+
+// ---- 5. mixin: vmkMapReload / memo / 三件套 / 偏好写入
+const treeExplicit = { tree: { config: { web: { visual_markers: { markers: [
+  { source: "tag", value: "HHan", name: "特殊", color: "2" },
+  { source: "category", value: "Movies", name: "待删", color: "1" },
+] } } } } };
+const treeMissing = { tree: { config: { web: { skip_check_menu: "true" } } } };
+const treeCleared = { tree: { config: { web: { visual_markers: { markers: [] } } } } };
+const schemaResp = { constants: { visual_marker_presets: presets } };
+let confResp = treeExplicit;
+let mode = "ok";
+const calls = [];
+const ctx = {
+  vmkMap: { sig: "", items: [] },
+  vmkRender: "single",
+  api(url) {
+    calls.push(url);
+    if (mode === "fail") return Promise.reject(new Error("boom"));
+    if (url === "/api/config") return Promise.resolve(confResp);
+    if (url === "/api/config/schema") return Promise.resolve(schemaResp);
+    return Promise.reject(new Error("unexpected url " + url));
+  },
+};
+for (const k of Object.keys(M.methods)) ctx[k] = M.methods[k];
+
+(async () => {
+  // 空映射守阵: 零命中 = 空串 / null / null
+  out.zeroCls = ctx.vmkCls({ tags: ["HHan"], category: "Movies" });
+  out.zeroStyle = ctx.vmkStyle({ tags: ["HHan"], category: "Movies" });
+  out.zeroTip = ctx.vmkTip({ tags: ["HHan"], category: "Movies" });
+  out.defaultMode = ctx.vmkRenderMode();
+
+  // 显式 markers
+  await ctx.vmkMapReload();
+  out.reloadCalls = calls.slice();
+  out.reloadNames = ctx.vmkCompiled().items.map((i) => i.name);
+  out.reloadSig = ctx.vmkCompiled().sig;
+
+  // memo: 行对象 WeakMap 命中 / 同内容数组同键 / 内容变更失效 / category 变更失效
+  const row = { tags: ["HHan"], category: "TV" };
+  const a1 = ctx.vmkHits(row);
+  out.memoSame = ctx.vmkHits(row) === a1 && a1.length === 1;
+  row.tags = ["HHan"];
+  out.memoSameContent = ctx.vmkHits(row) === a1;
+  row.tags = ["x"];
+  const a3 = ctx.vmkHits(row);
+  out.memoChanged = a3 !== a1 && a3.length === 0;
+  row.category = "Movies";
+  out.memoCatChanged = ctx.vmkHits(row).map((h) => h.name);
+  // 组行 memo: 成员追加后失效且转部分命中
+  const grp = { members: [{ tags: ["HHan"], category: "TV" }] };
+  const g1 = ctx.vmkHits(grp);
+  out.groupMemoSame = ctx.vmkHits(grp) === g1 && g1.length === 1 && g1[0].partial === false;
+  grp.members.push({ tags: [], category: "TV" });
+  const g3 = ctx.vmkHits(grp);
+  out.groupMemoInvalidated = g3 !== g1 && g3[0].partial === true;
+  out.groupStyle = ctx.vmkStyle(grp);
+  out.groupTip = ctx.vmkTip(grp);
+  out.rowStyle = ctx.vmkStyle(row);
+  out.rowTip = ctx.vmkTip(row);
+  out.rowCls = ctx.vmkCls(row);
+
+  // 缺键回落 schema 预置(且 sig 变更让同一 row 对象重算)
+  confResp = treeMissing;
+  await ctx.vmkMapReload();
+  out.fallbackNames = ctx.vmkCompiled().items.map((i) => i.name);
+  out.fallbackPresetEq = JSON.stringify(ctx.vmkCompiled().sig) === JSON.stringify(pre.sig);
+  out.sigChangedRecompute = ctx.vmkHits(row).map((h) => h.name);
+
+  // 显式空列表 = 清空(零视觉)
+  confResp = treeCleared;
+  await ctx.vmkMapReload();
+  out.clearedItems = ctx.vmkCompiled().items.length;
+  out.clearedCls = ctx.vmkCls({ tags: ["HHan"], category: "Movies" });
+
+  // 失败保持上次缓存
+  confResp = treeExplicit;
+  await ctx.vmkMapReload();
+  out.beforeFailNames = ctx.vmkCompiled().items.map((i) => i.name);
+  mode = "fail";
+  await ctx.vmkMapReload();
+  out.afterFailNames = ctx.vmkCompiled().items.map((i) => i.name);
+  mode = "ok";
+
+  // band 档偏好写入: state + localStorage + html 属性; 非法值回落 single
+  const multi = { tags: ["HHan"], category: "Movies" };
+  out.singleStyle = ctx.vmkStyle(multi);
+  out.setBand = ctx.vmkSetRenderMode("band");
+  out.bandRender = ctx.vmkRenderMode();
+  out.bandStored = store["autoqb.ui.vmkRender"];
+  out.bandAttr = attrs["data-vmk-render"];
+  out.bandStyle = ctx.vmkStyle(multi);
+  out.bandSingleHitStyle = ctx.vmkStyle({ tags: ["HHan"], category: "TV" });
+  out.setBad = ctx.vmkSetRenderMode("bogus");
+  out.badStored = store["autoqb.ui.vmkRender"];
+  out.badAttr = attrs["data-vmk-render"];
+  out.badRender = ctx.vmkRenderMode();
+  out.prefAfterSet = P.get();
+  ctx.vmkRender = "weird";
+  out.weirdMode = ctx.vmkRenderMode();
+  out.nullRowCls = ctx.vmkCls(null);
+  out.nullRowTip = ctx.vmkTip(undefined);
+
+  console.log(JSON.stringify(out));
+})();
+"""
+
+# 偏好 boot 读取电池: argv[2] = 预置存储值("__NONE__" = 无键)
+_NODE_PREF_BOOT_PROBE = r"""
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[1], "utf8");
+const stored = process.argv[2];
+const store = {};
+if (stored !== "__NONE__") store["autoqb.ui.vmkRender"] = stored;
+let setCalls = 0;
+const attrs = {};
+global.localStorage = {
+  getItem(k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+  setItem(k, v) { setCalls++; store[k] = String(v); },
+};
+global.document = {
+  documentElement: {
+    setAttribute(k, v) { attrs[k] = String(v); },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+  },
+};
+global.window = {};
+eval(src);
+const P = window.AQB_VMK_RENDER_PREF;
+console.log(JSON.stringify({
+  get: P.get(),
+  attr: Object.prototype.hasOwnProperty.call(attrs, "data-vmk-render") ? attrs["data-vmk-render"] : null,
+  key: P.KEY,
+  modes: P.MODES.slice(),
+  setCalls: setCalls,
+}));
+"""
+
+
+def _run_node(node, probe, *args):
+    proc = subprocess.run(
+        [node, "-e", probe, *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert proc.returncode == 0, f"探针跑挂: {proc.stderr.strip()}"
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+def _presets():
+    from auto_qb.config import schema
+    return schema.schema_payload()["constants"]["visual_marker_presets"]
+
+
+def test_vmr_engine_node_battery():
+    """node 电池真跑判定纯函数 + mixin 语义(S2 渲染引擎单点)"""
+    node = shutil.which("node")
+    if not node:
+        return
+    presets = _presets()
+    rep = _run_node(node, _NODE_RENDER_PROBE, _RENDER_JS, json.dumps(presets, ensure_ascii=False))
+
+    # ---- 0. 挂载面 / 偏好初始态(默认 single 保守档; 初始不写 localStorage)
+    assert rep["globals"] == ["AQB_VMK_ENGINE", "AQB_VMK_RENDER", "AQB_VMK_RENDER_PREF"], rep["globals"]
+    assert rep["prefKey"] == "autoqb.ui.vmkRender", rep["prefKey"]
+    assert rep["prefModes"] == ["single", "band"], rep["prefModes"]
+    assert rep["prefDefault"] == "single", f"默认呈现档必须是 single(保守档): {rep['prefDefault']}"
+    assert rep["attrAfterInit"] == "single", f"初始 html[data-vmk-render] 应为 single: {rep['attrAfterInit']}"
+    assert rep["storeEmptyAtInit"] is True, "初始读偏好不得写 localStorage"
+
+    # ---- 1. compile: 预置编译(与后端预置同形同序) + 归一/丢弃
+    assert rep["presetN"] == len(presets), rep["presetN"]
+    assert rep["presetNames"] == [p["name"] for p in presets], rep["presetNames"]
+    assert rep["presetSlots"] == [p["color"] for p in presets], rep["presetSlots"]
+    assert rep["presetSigDiffersOnReorder"] is True, "映射 sig 必须含列表序(换序 = 换优先级 = 必须重算)"
+    assert rep["dirty"] == [
+        {
+            "source": "tag",
+            "value": "HHan",
+            "name": "HHan",
+            "slot": "1"
+        },
+        {
+            "source": "category",
+            "value": "Movies",
+            "name": "电影",
+            "slot": "3"
+        },
+        {
+            "source": "tag",
+            "value": "x",
+            "name": "x",
+            "slot": "4"
+        },
+    ], f"compile 归一/丢弃不对: {rep['dirty']}"
+    assert rep["emptyCompileItems"] == 0, "空/缺映射应编译成空列表"
+    assert rep["slotCases"] == ["1", "6", "2", "1", "1", "1", "1", "1", "1", "3"], rep["slotCases"]
+
+    # ---- 2. matchRow
+    assert rep["rowSingle"] == [{"idx": 0, "name": "特殊", "slot": "2", "partial": False}], rep["rowSingle"]
+    assert rep["rowTriple"] == [
+        {
+            "idx": 0,
+            "name": "特殊",
+            "slot": "2",
+            "partial": False
+        },
+        {
+            "idx": 1,
+            "name": "待删",
+            "slot": "1",
+            "partial": False
+        },
+        {
+            "idx": 2,
+            "name": "在追",
+            "slot": "3",
+            "partial": False
+        },
+    ], rep["rowTriple"]
+    assert rep["rowMappingOrder"] == ["特殊", "在追", "低比例"], (f"命中顺序必须按映射列表序(优先级序), 不按 tag 顺序: {rep['rowMappingOrder']}")
+    assert rep["rowDupTags"] == 1, "重复 tag 不得产重复标识"
+    assert rep["rowCaseSensitive"] == 0, "tag/category 匹配区分大小写"
+    assert rep["rowNoTags"] == 0 and rep["rowNull"] == 0, rep
+    assert rep["rowEmptyCompiled"] == 0, "空映射永不命中(零配置零视觉)"
+    assert rep["rowNoMapFields"] == 0, rep["rowNoMapFields"]
+
+    # ---- 3. matchGroup: 全命中/部分命中两态
+    assert rep["groupMixed"] == [
+        {
+            "idx": 0,
+            "name": "特殊",
+            "slot": "2",
+            "partial": False
+        },
+        {
+            "idx": 2,
+            "name": "在追",
+            "slot": "3",
+            "partial": True
+        },
+    ], f"组行聚合(逐映射全/部分命中)不对: {rep['groupMixed']}"
+    assert rep["groupPart"] == [
+        {
+            "idx": 0,
+            "name": "特殊",
+            "slot": "2",
+            "partial": True
+        },
+        {
+            "idx": 2,
+            "name": "在追",
+            "slot": "3",
+            "partial": False
+        },
+    ], rep["groupPart"]
+    assert rep["groupSingle"] == [
+        {
+            "idx": 0,
+            "name": "特殊",
+            "slot": "2",
+            "partial": False
+        },
+        {
+            "idx": 1,
+            "name": "待删",
+            "slot": "1",
+            "partial": False
+        },
+        {
+            "idx": 2,
+            "name": "在追",
+            "slot": "3",
+            "partial": False
+        },
+    ], "单成员组应等价行语义(全命中)"
+    assert rep["groupEmpty"] == 0 and rep["groupNone"] == 0 and rep["groupNonArr"] == 0, "空成员/无命中/非法入参应返回空"
+    assert rep["groupCatPartial"] == [{"idx": 1, "name": "待删", "slot": "1", "partial": True}], rep["groupCatPartial"]
+    assert rep["groupCatAll"] == [{"idx": 1, "name": "待删", "slot": "1", "partial": False}], rep["groupCatAll"]
+    assert rep["groupEmptyCompiled"] == 0, rep["groupEmptyCompiled"]
+
+    # ---- 4. primary / fill / classOf / tipText
+    assert rep["primaryEmpty"] is None and rep["primaryName"] == "特殊", rep
+    assert rep["mixFull"] == "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w), var(--bg))", rep["mixFull"]
+    assert rep["mixPart"] == "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w-part), var(--bg))", rep["mixPart"]
+    assert rep["mixBadSlot"] == "color-mix(in srgb, var(--vmk-slot-1) var(--vmk-tint-w), var(--bg))", rep["mixBadSlot"]
+    assert rep["fillEmptySingle"] == "" and rep["fillEmptyBand"] == "", "无命中 = 空表达式(不落 style)"
+    assert rep["fillSingle"] == rep["mixFull"], "单色档取主标识"
+    assert rep["fillSingleBand"] == rep["mixFull"], "色带档单命中等同单色档"
+    assert rep["bandPx"] == 96, rep["bandPx"]
+    m2 = "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w), var(--bg))"
+    m1 = "color-mix(in srgb, var(--vmk-slot-1) var(--vmk-tint-w), var(--bg))"
+    m3 = "color-mix(in srgb, var(--vmk-slot-3) var(--vmk-tint-w), var(--bg))"
+    assert rep["fillBand2"] == f"linear-gradient(90deg, {m2} 0px 96px, {m1} 96px)", rep["fillBand2"]
+    assert rep["fillBand3"] == f"linear-gradient(90deg, {m2} 0px 96px, {m1} 96px 192px, {m3} 192px)", (
+        f"色带三段绝对 px 停靠不对: {rep['fillBand3']}"
+    )
+    p2 = "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w-part), var(--bg))"
+    mp3 = "color-mix(in srgb, var(--vmk-slot-3) var(--vmk-tint-w-part), var(--bg))"
+    assert rep["fillBandPart"] == f"linear-gradient(90deg, {m2} 0px 96px, {mp3} 96px)", rep["fillBandPart"]
+    assert rep["clsEmpty"] == "" and rep["clsFull"] == "vmk-on" and rep["clsPart"] == "vmk-on vmk-part", rep
+    assert rep["clsPartNotPrimary"] == "vmk-on", "partial 类只看主标识(非主标识部分命中不影响类)"
+    assert rep["tipEmpty"] == "", rep["tipEmpty"]
+    assert rep["tipRow"] == "视觉标识: 特殊、待删、在追", rep["tipRow"]
+    assert rep["tipGroupPartial"] == "视觉标识: 特殊(部分成员)、在追", rep["tipGroupPartial"]
+    assert rep["tipGroupAllFull"] == "视觉标识: 特殊、待删", rep["tipGroupAllFull"]
+    assert rep["tipRowSameHitsNoSuffix"] == "视觉标识: 特殊、在追", "非组行不得带「(部分成员)」后缀"
+
+    # ---- 5. mixin 语义
+    assert rep["zeroCls"] == "" and rep["zeroStyle"] is None and rep["zeroTip"] is None, (
+        f"空映射下三件套必须零属性(零配置零视觉): {rep['zeroCls']}/{rep['zeroStyle']}/{rep['zeroTip']}"
+    )
+    assert rep["defaultMode"] == "single", rep["defaultMode"]
+    assert rep["reloadCalls"] == ["/api/config", "/api/config/schema"], rep["reloadCalls"]
+    assert rep["reloadNames"] == ["特殊", "待删"], rep["reloadNames"]
+    assert rep["memoSame"] is True, "同对象同输入应复用 memo 数组实例"
+    assert rep["memoSameContent"] is True, "tags 值序列不变(仅换数组)应命中缓存"
+    assert rep["memoChanged"] is True, "tags 值变了必须失效重算"
+    assert rep["memoCatChanged"] == ["待删"], rep["memoCatChanged"]
+    assert rep["groupMemoSame"] is True, "组行 memo 应对同一成员形态复用"
+    assert rep["groupMemoInvalidated"] is True, "成员变了组行 memo 必须失效且转部分命中"
+    assert rep["groupStyle"] == {
+        "--vmk-fill": "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w-part), var(--bg))"
+    }, f"组行部分命中应走弱化权重: {rep['groupStyle']}"
+    assert rep["groupTip"] == "视觉标识: 特殊(部分成员)", rep["groupTip"]
+    assert rep["rowStyle"] == {
+        "--vmk-fill": "color-mix(in srgb, var(--vmk-slot-1) var(--vmk-tint-w), var(--bg))"
+    }, rep["rowStyle"]
+    assert rep["rowTip"] == "视觉标识: 待删", rep["rowTip"]
+    assert rep["rowCls"] == "vmk-on", rep["rowCls"]
+    assert rep["fallbackNames"] == [p["name"]
+                                    for p in presets], (f"缺 web.visual_markers 应回落 schema 预置: {rep['fallbackNames']}")
+    assert rep["fallbackPresetEq"] is True, "缺键回落编译结果应与预置同 sig"
+    assert rep["sigChangedRecompute"] == [], f"映射 sig 变更后同一行对象必须重算: {rep['sigChangedRecompute']}"
+    assert rep["clearedItems"] == 0 and rep["clearedCls"] == "", "显式 markers: [] 应清空 = 零视觉"
+    assert rep["beforeFailNames"] == ["特殊", "待删"] and rep["afterFailNames"] == ["特殊", "待删"], ("拉取失败应保持上次缓存")
+    assert rep["singleStyle"] == {
+        "--vmk-fill": "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w), var(--bg))"
+    }, rep["singleStyle"]
+    assert rep["setBand"] == "band" and rep["bandRender"] == "band", "切档应写 state 并返回新档"
+    assert rep["bandStored"] == "band" and rep["bandAttr"] == "band", "切档应落 localStorage 单键 + html 属性"
+    assert rep["bandStyle"] == {
+        "--vmk-fill":
+            (
+                "linear-gradient(90deg, color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w), var(--bg)) 0px 96px, "
+                "color-mix(in srgb, var(--vmk-slot-1) var(--vmk-tint-w), var(--bg)) 96px)"
+            )
+    }, f"band 档双命中应出分段色带: {rep['bandStyle']}"
+    assert rep["bandSingleHitStyle"] == {
+        "--vmk-fill": "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w), var(--bg))"
+    }, "band 档单命中应回落单色"
+    assert rep["setBad"] == "single" and rep["badRender"] == "single", "非法档应回落 single"
+    assert rep["badStored"] == "single" and rep["badAttr"] == "single", rep
+    assert rep["prefAfterSet"] == "single", rep["prefAfterSet"]
+    assert rep["weirdMode"] == "single", "state 脏值(非 band)一律读作 single"
+    assert rep["nullRowCls"] == "" and rep["nullRowTip"] is None, "空行对象三件套不抛且零属性"
+
+
+def test_vmr_pref_boot_node_battery():
+    """node 电池: 呈现偏好 boot 读值(localStorage 单键 -> get/attr, 默认 single)"""
+    node = shutil.which("node")
+    if not node:
+        return
+    expect_map = [
+        ("__NONE__", "single"),
+        ("single", "single"),
+        ("band", "band"),
+        ("bogus", "single"),
+    ]
+    for stored, want in expect_map:
+        rep = _run_node(node, _NODE_PREF_BOOT_PROBE, _RENDER_JS, stored)
+        assert rep["key"] == "autoqb.ui.vmkRender" and rep["modes"] == ["single", "band"], rep
+        assert rep["get"] == want, f"存储值 {stored!r}: get() 应为 {want}, 实得 {rep['get']}"
+        assert rep["attr"] == want, f"存储值 {stored!r}: html[data-vmk-render] 应为 {want}, 实得 {rep['attr']}"
+        assert rep["setCalls"] == 0, "boot 读取仅同步属性, 不得回写 localStorage"
+
+
+def test_vmr_render_wiring_static():
+    """静态接线守阵: mixin/清单装载序/CSS link/模板三件套/刷新点/state/偏好登记/呈现档 select"""
+    app_js = open(_APP_JS, encoding="utf-8").read()
+    assert app_js.count("app.mixin(window.AQB_VMK_RENDER)") == 1, "app.js 必须恰注入一次 AQB_VMK_RENDER mixin"
+    i_vm_mix = app_js.index("app.mixin(window.AQB_VISUAL_MARKERS)")
+    i_vr_mix = app_js.index("app.mixin(window.AQB_VMK_RENDER)")
+    assert i_vm_mix < i_vr_mix, "渲染引擎 mixin 应排在视觉标识编辑器 mixin 之后(注释口径: 紧跟其后)"
+
+    for ui in _UI_ALL:
+        mf = _ui_manifest(ui)
+        scripts = mf["scripts"]
+        assert "/shared/visual_markers_render.js" in scripts, f"{ui} 清单缺 visual_markers_render.js(渲染引擎不加载)"
+        i_vm = scripts.index("/shared/visual_markers.js")
+        i_vr = scripts.index("/shared/visual_markers_render.js")
+        i_state = scripts.index("/shared/state.js")
+        i_app = scripts.index("/shared/app.js")
+        assert i_vm < i_vr < i_state < i_app, (
+            f"{ui} 装载序错误(须 visual_markers.js < render < state.js < app.js): {i_vm}/{i_vr}/{i_state}/{i_app}"
+        )
+        shell = open(os.path.join(STATIC_ROOT, ui, "index.html"), encoding="utf-8").read()
+        assert shell.count("/shared/visual_markers.css") == 1, f"{ui}/index.html 应恰引用一次 visual_markers.css"
+        assert shell.index("/shared/row_lang.css") < shell.index("/shared/visual_markers.css"), (
+            f"{ui}/index.html visual_markers.css 须排在 row_lang.css 之后(层序压过行语言基色)"
+        )
+
+    groups = open(_GROUPS_TPL, encoding="utf-8").read()
+    for needle in ("vmkCls(g)", "vmkStyle(g)", "vmkTip(g)"):
+        assert needle in groups, f"groups.html 组行缺绑定 {needle}"
+    torrents = open(_TORRENTS_TPL, encoding="utf-8").read()
+    for needle in ("vmkCls(m)", "vmkStyle(m)", "vmkTip(m)"):
+        assert needle in torrents, f"torrents.html 种子行缺绑定 {needle}"
+    for p in (_GROUPS_TPL, _TORRENTS_TPL):
+        assert "data-aq-tip" in open(p, encoding="utf-8").read(), f"{os.path.basename(p)} 缺悬浮浮层 data-aq-tip 绑定"
+
+    for p, label in (
+        (_AUTH_JS, "auth.js 登录成功"), (_LIFECYCLE_JS, "lifecycle.js 本机免鉴权入页"), (_CFG_EDITOR_JS, "config_editor.js 保存成功")
+    ):
+        assert "this.vmkMapReload();" in open(p, encoding="utf-8").read(), f"{label} 缺 vmkMapReload 刷新点"
+
+    state = open(_STATE_JS, encoding="utf-8").read()
+    assert "vmkMap:" in state and "vmkRender:" in state, "state.js 缺 vmkMap / vmkRender 字段"
+    assert "AQB_VMK_RENDER_PREF.get()" in state, "state.js vmkRender 初值须取 AQB_VMK_RENDER_PREF.get()"
+
+    prefs = open(_UI_PREFS_JS, encoding="utf-8").read()
+    assert '"autoqb.ui.vmkRender"' in prefs, "ui_prefs.js PREF_KEYS 未登记 autoqb.ui.vmkRender"
+    assert 'KEY = "autoqb.ui.vmkRender"' in open(_RENDER_JS, encoding="utf-8").read(), "偏好键名应与登记单点一致"
+
+    vm_tpl = open(_VM_TPL, encoding="utf-8").read()
+    assert "$root.vmkRenderMode()" in vm_tpl and "$root.vmkSetRenderMode($event.target.value)" in vm_tpl, (
+        "visual-markers.html 缺多标识呈现档 select 接线(可选档入口)"
+    )
+    assert 'value="single"' in vm_tpl and 'value="band"' in vm_tpl, "呈现档 select 缺 single/band 两个选项"
+
+
+def test_vmr_css_layer_and_token_static():
+    """静态守阵: 层序规则形态/零色值 + 四皮肤逐主题 8 个 --vmk-* 令牌名集相等"""
+    css = open(_VMK_CSS, encoding="utf-8").read()
+    code = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    # 层序关键形态
+    for needle in (
+        ".rl-scope .group-row.vmk-on",
+        "> :first-child",
+        "background: var(--vmk-fill, var(--bg))",
+        'html[data-rowlang="flat"]',
+        'html[data-rowlang="wave"]',
+        ".rl-zebra",
+        'html[data-theme="frost"]',
+        'html[data-theme="golden"]',
+        ":not(:hover)",
+        ":not(.selected)",
+        ":not(.partial)",
+        ":not(.expanded)",
+        ":not(.search-hit)",
+    ):
+        assert needle in code, f"visual_markers.css 缺层序规则形态「{needle}」"
+    # 零字面色值(色源只走皮肤令牌)
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", code), "visual_markers.css 不得写字面 hex 色值(色源 = 皮肤令牌)"
+    assert not re.search(r"\b(?:rgba?|hsla?)\(", code), "visual_markers.css 不得写字面 rgb()/hsl() 色值"
+    assert code.count("{") == code.count("}"), "visual_markers.css 花括号未配平"
+    assert code.count("{") >= 6, f"层序规则条数过少(疑似整段丢失): {code.count('{')}"
+
+    # 每文件 8 个令牌恰一次、名集四皮肤/五主题相等、槽位引用 var(--) 槽位(无硬编码色值)、权重百分比结构
+    seen_sets = {}
+    for path in _TOKEN_FILES:
+        rel = os.path.relpath(path, STATIC_ROOT).replace(os.sep, "/")
+        txt = open(path, encoding="utf-8").read()
+        decls = re.findall(r"(--vmk-[a-z0-9-]+)\s*:\s*([^;]+);", txt)
+        names = [n for n, _ in decls]
+        assert len(names) == len(set(names)), f"{rel} 令牌有重复声明: {names}"
+        assert set(names) == set(
+            _SLOT_NAMES
+        ), f"{rel} --vmk-* 令牌名集不对: 缺 {sorted(set(_SLOT_NAMES) - set(names))}, 多 {sorted(set(names) - set(_SLOT_NAMES))}"
+        seen_sets[rel] = set(names)
+        vals = dict(decls)
+        for i in range(1, 7):
+            v = vals[f"--vmk-slot-{i}"].strip()
+            assert "var(--" in v, f"{rel} --vmk-slot-{i} 应引用皮肤语义令牌(零硬编码色值): {v}"
+            assert not re.search(r"#[0-9a-fA-F]{3,8}\b", v), f"{rel} --vmk-slot-{i} 写死了 hex 色值: {v}"
+        w = vals["--vmk-tint-w"].strip()
+        wp = vals["--vmk-tint-w-part"].strip()
+        for label, raw in (("--vmk-tint-w", w), ("--vmk-tint-w-part", wp)):
+            assert re.fullmatch(r"\d+(?:\.\d+)?%", raw), f"{rel} {label} 应为百分比: {raw}"
+        full = float(w.rstrip("%"))
+        part = float(wp.rstrip("%"))
+        assert 0 < part < full <= 100, f"{rel} 权重结构应满足 0 < part < full <= 100: {w} / {wp}"
+    ref = next(iter(seen_sets.values()))
+    for rel, s in seen_sets.items():
+        assert s == ref, f"{rel} 的 --vmk-* 令牌名集与其它皮肤不等(四皮肤同标门禁)"

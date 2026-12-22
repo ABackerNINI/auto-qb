@@ -10,9 +10,9 @@ steps:
   evidence: 配置键 web.visual_markers + validate_config 聚合校验 + schema 声明 + 设置页「视觉标识」编辑器 + 6 项预置；评审 r1/r2 闭合(blocker 0，修 5)；定向/闸门测试全绿(见 kb.baseline)
   updated: 2026-12-22 23:19
 - id: render-engine
-  state: open
-  evidence: ''
-  updated: 2026-12-16 02:30
+  state: done
+  evidence: 前端判定纯函数/组行聚合 + 行底色层序(斑马让位/hover/选中) + 优先级单色与分段色带可选档 + 悬浮浮层 + 四皮肤令牌槽位接入；node 电池与 e2e(四皮肤+prism五主题+组行+冷启动)全绿；评审 r1/r2 闭合(blocker 0，修 5)
+  updated: 2026-12-23 00:55
 - id: quickmark
   state: open
   evidence: ''
@@ -45,5 +45,15 @@ events:
   step: cfg-schema
   from: open
   to: done
+- time: 2026-12-23 00:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S2 render-engine 实现完成（判定纯函数/组行聚合/底色层序/单色+分段档/悬浮浮层/四皮肤令牌接入与 e2e），进入评审批次
+- time: 2026-12-23 00:55
+  command: kb.step
+  step: render-engine
+  from: open
+  to: done
 hold: ''
-checksum: 2cfdfec328fc73d2b6210a8d4b0cc936dffc8c2e6bb4dec851086ec304e2431e
+checksum: dedebe9004296bba901bd3f0038cc6f79c43aaa3c3a5c43965b7ea0c97da244d
