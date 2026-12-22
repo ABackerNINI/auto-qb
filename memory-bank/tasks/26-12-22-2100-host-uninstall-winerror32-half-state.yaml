@@ -3,13 +3,49 @@ topic: host-uninstall-winerror32-half-state
 plan: ''
 issues:
 - memory-bank/issues/26-12-22-2100-bug-host-uninstall-winerror32-half-state.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-22 21:00
-events: []
+  state: done
+  evidence: '2026-12-22 21:13 复验仍复现: commands run host.status 输出 installed=yes version=1.0.0 source_version=1.0.0 runtime=outdated task=absent daemon=online pid=2952; 代码锚点确认 _apply_uninstall 先删任务后删 runtime, _stop_daemon_for_change 在 task_exists=False 时直接拒'
+  updated: 2026-12-22 21:13
+- id: fix
+  state: done
+  evidence: '事务化卸载+自愈修复落地: 提权侧先停 daemon(父进程尽力预停/提权侧 stop_daemon 恒 true 再停, 管道反查 PID 定点终止)→runtime/version.json 原子 rename 退役→删任务提交点(仅复核 absent 才提交, unknown 回滚)→退役物 MoveFileExW 延迟删除并回传 cleanup_deferred/residual; 提交点前失败回滚并恢复任务运行态; task=absent+daemon 在线自愈。评审两轮 r1 11 条(含 blocker 1)+r2 9 条, 修 19/入池 0/检 20/20/轮 2, 复评后收批; test_host_install 136 passed/3 subtests, host 包 1491 passed/5 skipped, test.full 8145 passed/10 skipped'
+  updated: 2026-12-22 21:36
+events:
+- time: 2026-12-22 21:13
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-22 21:13
+  command: kb.state --hold
+  step: ''
+  from: ''
+  to: '修复进行中: verify 已完成, 待实现与验证'
+- time: 2026-12-22 21:14
+  command: kb.step
+  step: fix
+  from: open
+  to: open
+- time: 2026-12-22 21:14
+  command: kb.state --clear-hold
+  step: ''
+  from: '修复进行中: verify 已完成, 待实现与验证'
+  to: ''
+- time: 2026-12-22 21:36
+  command: kb.step
+  step: fix
+  from: open
+  to: done
+- time: 2026-12-22 21:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 两轮(正确性+测试缺口)共 20 条引文全过, 修 19(1 nit 留痕), 入池 0, 检 20/20/轮 2, 基 30246fc83e20; 发现×修复对照表: F1(blocker, 父进程无权 OpenProcess High IL daemon 导致自愈/卸载失效)→父进程 _try_stop_daemon_for_change 尽力预停+载荷 stop_daemon 恒 true 由提权侧再停, 仅提权侧也停不掉才报 daemon_running·引文PASS·测试 test_install_parent_prestop_failure_delegates_stop_to_elevated/test_uninstall_parent_prestop_failure_delegates_stop_to_elevated; F2(major, 删任务报错后 unknown 被当已提交)→仅复核 absent 才提交, present 抛原错, unknown 抛 task_delete_failed/task_query_failed 并回滚·PASS·test_uninstall_delete_task_error_but_absent_commits/error_unknown_rolls_back/unknown_without_error_rolls_back; F3(minor, 陈旧退役物清理在 rename 之后)→移至 rename 之前·PASS·test_apply_uninstall_sweep_runs_before_renames; F4(minor, OpenProcess 缺 argtypes/restype)→补齐·PASS·静态检查; F5(minor, 符号链接检查在停 daemon 之后)→提权侧与父进程侧均先检查再停·PASS·test_apply_uninstall_rejects_symlink_before_stopping_daemon/test_uninstall_locked_rejects_symlink_before_stopping_daemon; F6(minor, _rename_with_retry 缺测)→补 busy 重试/非 busy 立即抛/超时三例·PASS;
+    F7(minor, 删任务报错后 absent/unknown 缺测)→补三例·PASS; F8(minor, install 侧 stop_daemon 缺测)→补载荷字段与 apply 部署前停 daemon 两例·PASS; F9(minor, 管道 PID/定点结束守卫缺测)→补 fake kernel32 镜像名拒绝/各 API 失败/Wait 超时与句柄关闭·PASS; F10(minor, purge 校验先于改动缺断言)→补 runtime/marker/task 未动断言·PASS; F11(minor, marker rename 失败回滚缺测)→补回滚用例·PASS; F12(minor, 父进程在符号链接检查前停 daemon)→父侧先检查再停·PASS·test_uninstall_locked_rejects_symlink_before_stopping_daemon; F13(minor, stop_daemon 按父快照门禁漏 UAC 窗口拉起)→Windows 恒 true·PASS·test_install_payload_carries_hashes_and_xml_to_child; F14(minor, 回滚未恢复提权侧停掉的 daemon)→记录 stopped_daemon 并入回滚条件·PASS·test_apply_uninstall_rollback_restarts_daemon_stopped_by_elevated; F15(minor, 管道/定点结束失败分支缺测)→补 fake kernel32 各分支用例·PASS; F16(minor, 回滚失败与 _start_task 抛错分支缺测)→补两例·PASS; F17(minor, 停 daemon 先于部署/rename 缺顺序断言)→order 记录并断言·PASS; F18(minor, 提交后 purge 失败包装分支缺测)→补用例·PASS; F19(minor, _schedule_delete_on_reboot 分支缺测)→补 fake MoveFileExW 用例·PASS; F20(nit, 重试吞 stop 异常分支缺测)→补用例留痕; 验证 test_host_install 136 passed/3 subtests, host
+    包 1491 passed/5 skipped, test.full 8145 passed/10 skipped'
 hold: ''
-checksum: 9c25d7ba60c55e69fa3bdb973c3da6d3aebed8928df899e7b3bfc713cc4fa8ae
+checksum: 8ad8378b3af09f0931324dd7a38889cf89e2791d39c0dec00233de1311262420

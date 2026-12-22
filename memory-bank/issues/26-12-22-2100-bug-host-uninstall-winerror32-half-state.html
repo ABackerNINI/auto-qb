@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-22-2100-host-uninstall-winerror32-half-state.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="host.uninstall 删 runtime 遇 WinError 32 留下 task=absent 半卸载且重装被守卫挡住">
 <meta name="issue-summary" content="守护进程在线时 uninstall 先删计划任务再删 runtime 目录报 WinError 32 remove_failed, 留下 runtime=outdated task=absent; 随后 host.install 因无任务可停触发 daemon_running 守卫拒绝, 需人工介入">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-22-2100-bug-host-uninstall-winerror32-half-state</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-22 21:00</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -160,11 +160,22 @@ $ commands run host.status
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-22 21:00 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-22 — 状态 Open → Done（kb.step）</li>
+    <li>2026-12-22 — 状态 Done → In Progress（kb.state --hold）</li>
+    <li>2026-12-22 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验 2026-12-22 21:13：仍复现。<code>commands run host.status</code> 实测输出 <code>installed=yes version=1.0.0 source_version=1.0.0 runtime=outdated task=absent daemon=online pid=2952</code>；源码锚点确认 <code>_apply_uninstall</code> 先删计划任务再删 runtime，且 <code>_stop_daemon_for_change(task_exists=False)</code> 直接抛 <code>daemon_running</code>。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法</strong>（参照 Windows 安装器成熟方案：事务提交点 + 回滚 + 延迟删除）：</p>
+  <ul>
+    <li><strong>卸载事务化</strong>：提权侧先停 daemon，再把 <code>runtime</code> 与 <code>version.json</code> 原子 rename 到安装根内隐藏退役名，最后删计划任务作为<strong>提交点</strong>。提交点前任一步失败都回滚 rename 并恢复任务运行态，保持「已安装」完整状态；提交点后规范路径已清空，退役物清理失败（仍被外部占用）用 <code>MoveFileExW(MOVEFILE_DELAY_UNTIL_REBOOT)</code> 登记重启后删除并回传 <code>cleanup_deferred</code> / <code>cleanup_residual</code>，同时清扫上次中断遗留的 <code>*.uninstalling.*</code> 退役物。不再出现 <code>task=absent</code> + <code>runtime</code> 存在的半卸载态。</li>
+    <li><strong>停 daemon 可靠化</strong>：<code>_stop_daemon_for_change</code> 先走 <code>schtasks /End</code>；仍不退或任务缺失时经命名管道 <code>GetNamedPipeServerProcessId</code> 反查服务端 PID（再核 <code>python*.exe</code> 镜像名）定点 <code>TerminateProcess</code> 并等进程对象信号；提权侧改文件前再停一次，消除 UAC 等待窗口内任务被 <code>RestartOnFailure</code> 拉起的竞态；不再以「没有可停止的计划任务」直接拒卸/拒装。</li>
+    <li><strong>自愈</strong>：<code>host.install</code> / <code>host.uninstall</code> 对 <code>task=absent</code> + daemon 在线（本件旧半卸载态）都能先定点结束 daemon 再继续，不再需要人工排障。</li>
+  </ul>
+  <p><strong>验证方式</strong>：<code>.commands/host/scripts/test_host_install.py</code> 新增回归用例覆盖 WinError 32 回滚并恢复 daemon、删任务失败/复核仍 present 回滚、退役物清理延迟删除与残留回传、陈旧退役物清扫、旧半卸载态下安装/卸载自愈、提权侧 UAC 窗口重启再停；host 包全量单测全绿（数字见 <code>kb.baseline</code>）。真机只读确认 <code>_daemon_pipe_pid()</code> 命中在线 daemon（pid 2952）、<code>_terminate_pid()</code> 对临时子进程生效；完整提权卸载/重装闭环因当前 shell 为非提权中完整性且 UAC 不可交互未跑，本机旧半卸载态待在可确认 UAC 的会话执行 <code>commands run host.install</code> 由新代码自愈。</p>
+  <p><strong>与建议修法关系</strong>：未改成「先删 runtime 再删任务」的裸顺序，而是采用更稳的提交点 + 原子退役 rename + 回滚 + 延迟删除（对应建议①并补强）；同时覆盖②（停后定点终止并核实）与③（install/uninstall 自愈路径）；④真机回归部分执行，剩余 UAC 闭环见上。</p>
+  <p><strong>评审加固</strong>：两轮代码评审（r1 11 条含 1 个 blocker，r2 9 条）共修 19 条：非提权父进程对 High IL daemon 无 <code>OpenProcess</code> 权限时不再直接判 <code>daemon_running</code>，改为父进程尽力预停、提权载荷（<code>stop_daemon</code> 在 Windows 下恒为 true）改文件前再停，仅提权侧也停不掉才报错；删任务报错后仅复核为 <code>absent</code> 才提交，复核 <code>unknown</code> 一律回滚（<code>task_delete_failed</code>/<code>task_query_failed</code>）；陈旧退役物清理移到本次 rename 之前；符号链接/联接检查在父进程与提权侧都先于停 daemon；回滚恢复任务运行态同时考虑提权侧停掉的 daemon；补齐管道反查/定点结束/MoveFileExW/重试/回滚失败等分支单测。</p>
 </section>
 
 <footer>

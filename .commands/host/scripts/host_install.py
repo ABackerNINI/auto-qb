@@ -27,9 +27,18 @@
    不再合成 absent 留下孤儿任务; --purge-data 在无法确认数据目录归属时明确拒绝。
  - 幂等: 运行时内容(版本 + 所有 .py 的 sha256)与任务签名均未变化时不重写文件/版本标识,
    不调用 schtasks(零 UAC); 无变更但 daemon 已停时仍尝试 schtasks /Run 拉一次(F5)。
+ - 卸载事务化(参照 Windows 安装器成熟做法, 不留半卸载态):
+   停 daemon -> 运行时/版本标识原子 rename 到安装根内退役名 -> 删计划任务(提交点) -> 清理退役物。
+   提交点之前任一步失败都回滚 rename 并恢复任务运行态, 保持「已安装」完整状态;
+   停 daemon 先走计划任务 /End, 仍不退或任务缺失时经命名管道反查服务端 PID 定点结束
+   (不再因「无任务可停」直接拒卸/拒装, 旧半卸载残留可自愈);
+   提权侧在真正改文件前再停一次(消除 UAC 等待窗口内任务被 RestartOnFailure 拉起的竞态);
+   提交点后退役目录清理失败(文件仍被外部占用)时用 MoveFileEx(MOVEFILE_DELAY_UNTIL_REBOOT)
+   登记重启后删除并显式回传残留, 规范路径已清空, 不再出现 task=absent + runtime 存在的半卸载态。
  - 守卫: 安装/卸载用安装目录文件锁串行化; 有变更需要替换运行时或重注册任务时先检查
-   daemon 互斥体, 旧进程在跑则先尝试 schtasks /End 并等待退出, 仍占用则明确拒绝并保持
-   原有运行时/数据不动(多实例由 daemon 互斥体 + 任务 MultipleInstancesPolicy=IgnoreNew 兜底)。
+   daemon 互斥体, 旧进程在跑则先尝试 schtasks /End 并等待退出, 仍占用则定点结束进程;
+   仍停不掉才明确拒绝并保持原有运行时/数据不动(多实例由 daemon 互斥体 +
+   任务 MultipleInstancesPolicy=IgnoreNew 兜底)。
  - 计划任务查询(F6): schtasks 的非 0 返回先分辨「任务不存在」与其它失败(拒绝访问/超时/参数
    错误), 后者一律报 task_query_failed, 不静默当 absent, 免得卸载留下孤儿任务、安装反复重注册。
  - 提权等待超时(F3): 超时即 TerminateProcess 结束提权子进程, 且注册后一律用 _task_state()
@@ -136,6 +145,12 @@ _UNSTABLE_INTERPRETER_MARKERS = (
 _USER_WRITABLE_ENV = ("LOCALAPPDATA", "APPDATA", "USERPROFILE", "HOME")
 _ERROR_CANCELLED = 1223
 _WAIT_TIMEOUT = 0x00000102
+_WAIT_OBJECT_0 = 0x00000000
+_MOVEFILE_DELAY_UNTIL_REBOOT = 0x00000004
+_PROCESS_TERMINATE = 0x0001
+_PROCESS_SYNCHRONIZE = 0x00100000
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_RENAME_BUSY_WINERRORS = frozenset({5, 32, 33})  # ACCESS_DENIED / SHARING_VIOLATION / LOCK_VIOLATION
 
 
 class InstallError(RuntimeError):
@@ -1101,27 +1116,154 @@ def _daemon_running() -> bool:
         return False
 
 
-def _wait_daemon_stopped() -> None:
-    deadline = time.monotonic() + max(0.0, STOP_WAIT_SECONDS)
+def _wait_daemon_stopped(timeout: float | None = None) -> bool:
+    """等 daemon 单实例互斥体释放; 超时返回 False(由调用方决定定点结束或报错)。"""
+    limit = STOP_WAIT_SECONDS if timeout is None else max(0.0, timeout)
+    deadline = time.monotonic() + limit
     while _daemon_running():
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            raise InstallError(
-                "daemon_running",
-                f"旧守护进程仍在运行(互斥体被占用), 被守卫阻止; 请结束计划任务 {TASK_NAME} 对应进程或注销后重试",
-            )
+            return False
         time.sleep(min(STOP_POLL_SECONDS, remaining))
+    return True
+
+
+def _daemon_pipe_pid() -> int | None:
+    """经命名管道反查 daemon 服务端 PID(仅 Windows; 管道 DACL 限当前用户, 再核镜像名)。
+
+    GetNamedPipeServerProcessId(Win8+) 从已连接管道句柄取服务端 PID; 连接后立即关闭,
+    daemon 侧按空请求/EOF 正常收尾。镜像名只认 python*.exe, 不误杀同用户其它程序。
+    """
+    if not IS_WINDOWS:
+        return None
+    try:
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = k32.CreateFileW
+        create.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+            wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+        ]
+        create.restype = wintypes.HANDLE
+        close = k32.CloseHandle
+        close.argtypes = [wintypes.HANDLE]
+        close.restype = wintypes.BOOL
+        handle = create(
+            host_protocol.default_pipe_name(),
+            0x80000000 | 0x40000000,  # GENERIC_READ | GENERIC_WRITE
+            0, None, 3, 0, None,      # OPEN_EXISTING
+        )
+        if not handle or handle == ctypes.c_void_p(-1).value:
+            return None
+        try:
+            get_pid = k32.GetNamedPipeServerProcessId
+            get_pid.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.ULONG)]
+            get_pid.restype = wintypes.BOOL
+            pid = wintypes.ULONG(0)
+            if not get_pid(handle, ctypes.byref(pid)) or not pid.value:
+                return None
+            server_pid = int(pid.value)
+        finally:
+            close(handle)
+        open_process = k32.OpenProcess
+        open_process.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        open_process.restype = wintypes.HANDLE
+        proc = open_process(_PROCESS_QUERY_LIMITED_INFORMATION, False, server_pid)
+        if not proc:
+            return None
+        try:
+            query = k32.QueryFullProcessImageNameW
+            query.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+            query.restype = wintypes.BOOL
+            buf = ctypes.create_unicode_buffer(1024)
+            size = wintypes.DWORD(1024)
+            if not query(proc, 0, buf, ctypes.byref(size)):
+                return None
+            base = os.path.basename(buf.value).lower()
+            if not (base.startswith("python") and base.endswith(".exe")):
+                return None
+        finally:
+            close(proc)
+        return server_pid
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _terminate_pid(pid: int, timeout: float | None = None) -> bool:
+    """定点结束指定 PID(已由管道+镜像名确认): TerminateProcess 并等进程对象信号。"""
+    if not IS_WINDOWS or not pid:
+        return False
+    try:
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        open_process = k32.OpenProcess
+        open_process.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        open_process.restype = wintypes.HANDLE
+        terminate = k32.TerminateProcess
+        terminate.argtypes = [wintypes.HANDLE, wintypes.UINT]
+        terminate.restype = wintypes.BOOL
+        wait = k32.WaitForSingleObject
+        wait.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        wait.restype = wintypes.DWORD
+        close = k32.CloseHandle
+        close.argtypes = [wintypes.HANDLE]
+        close.restype = wintypes.BOOL
+        handle = open_process(_PROCESS_TERMINATE | _PROCESS_SYNCHRONIZE, False, int(pid))
+        if not handle:
+            return False
+        try:
+            terminate(handle, 1)
+            limit = STOP_WAIT_SECONDS if timeout is None else max(0.0, timeout)
+            return int(wait(handle, int(limit * 1000))) == _WAIT_OBJECT_0
+        finally:
+            close(handle)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _terminate_daemon_process() -> bool:
+    """经命名管道定位 daemon 服务端 PID 并定点结束(不依赖计划任务, 不按进程名批量杀)。"""
+    pid = _daemon_pipe_pid()
+    if pid is None:
+        return False
+    return _terminate_pid(pid)
 
 
 def _stop_daemon_for_change(task_exists: bool) -> None:
-    """有变更需要停掉旧 daemon: 经计划任务 /End 并等待; 无任务承载或停不掉则拒绝。"""
-    if not task_exists:
-        raise InstallError(
-            "daemon_running",
-            f"检测到运行中的旧守护进程且没有可停止的计划任务 {TASK_NAME}, 被守卫阻止; 请人工结束该进程/注销后重试",
-        )
-    _stop_task()
-    _wait_daemon_stopped()
+    """有变更需要停掉旧 daemon: 有任务先 /End; 仍不退或任务缺失时经管道 PID 定点结束。
+
+    不再以「没有可停止的计划任务」直接拒绝: 无任务承载的 daemon(旧版半卸载残留)同样可被结束,
+    避免 task=absent + daemon 在线 的自锁。停不掉才报 daemon_running, 此时尚未改动任何文件。
+    """
+    if task_exists:
+        _stop_task()
+        if _wait_daemon_stopped():
+            return
+    _terminate_daemon_process()
+    if _wait_daemon_stopped():
+        return
+    raise InstallError(
+        "daemon_running",
+        f"旧守护进程仍在运行且无法停止(计划任务 {TASK_NAME} {'存在' if task_exists else '缺失'}), "
+        f"被守卫阻止; 请人工结束该进程/注销后重试",
+    )
+
+
+def _ensure_daemon_stopped(task_exists: bool) -> None:
+    """提权侧在真正改文件前复核并停掉可能在 UAC 等待期间被计划任务拉起的 daemon。"""
+    if _daemon_running():
+        _stop_daemon_for_change(task_exists)
+
+
+def _try_stop_daemon_for_change(task_exists: bool) -> bool:
+    """父进程尽力预停 daemon: 失败不在此判死, 交给提权载荷再停(High IL daemon 需提权侧结束)。"""
+    try:
+        _stop_daemon_for_change(task_exists)
+        return True
+    except InstallError:
+        return False
 
 
 # ------------------------------------------------------------------ 提权侧 apply 载荷
@@ -1281,19 +1423,111 @@ def _remove_tree_under(base: Path, target: Path) -> None:
         raise InstallError("remove_failed", f"删除失败 {target_path}: {exc}") from exc
 
 
+def _rename_with_retry(src: Path, dst: Path, *, task_exists: bool = False, timeout: float | None = None) -> None:
+    """原子 rename; 撞占用类 WinError(5/32/33)时短暂重试, 期间若 daemon 被拉起则再停一次。"""
+    limit = STOP_WAIT_SECONDS if timeout is None else max(0.0, timeout)
+    deadline = time.monotonic() + limit
+    while True:
+        try:
+            os.rename(src, dst)
+            return
+        except OSError as exc:
+            winerr = getattr(exc, "winerror", None)
+            if winerr not in _RENAME_BUSY_WINERRORS:
+                raise
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            if _daemon_running():
+                try:
+                    _stop_daemon_for_change(task_exists)
+                except InstallError:
+                    pass  # 交给下一轮重试/超时后由调用方报 remove_failed
+            time.sleep(min(STOP_POLL_SECONDS, remaining))
+
+
+def _schedule_delete_on_reboot(path) -> bool:
+    """MoveFileExW(MOVEFILE_DELAY_UNTIL_REBOOT): 登记下次启动时删除被外部占用的文件/目录。"""
+    if not IS_WINDOWS:
+        return False
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        move = k32.MoveFileExW
+        move.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        move.restype = ctypes.c_int
+        return bool(move(os.fspath(path), None, _MOVEFILE_DELAY_UNTIL_REBOOT))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _discard_committed_path(path: Path) -> tuple[list[str], list[str]]:
+    """清理已移出规范路径的退役物: 能删就删, 被占用的登记重启删除; 返回 (deferred, residual)。
+
+    卸载提交点(删任务)之后调用: 这里的结果只影响残留报告, 不再影响卸载是否成立。
+    """
+    deferred: list[str] = []
+    residual: list[str] = []
+    target = Path(path)
+    if not (target.exists() or target.is_symlink()):
+        return deferred, residual
+
+    def _dispose(item: Path, *, is_dir: bool) -> None:
+        try:
+            if is_dir:
+                os.rmdir(item)
+            else:
+                os.remove(item)
+        except OSError:
+            if _schedule_delete_on_reboot(item):
+                deferred.append(str(item))
+            else:
+                residual.append(str(item))
+
+    if target.is_dir() and not target.is_symlink():
+        for dirpath, dirnames, filenames in os.walk(target, topdown=False):
+            for name in filenames:
+                _dispose(Path(dirpath) / name, is_dir=False)
+            for name in dirnames:
+                child = Path(dirpath) / name
+                _dispose(child, is_dir=not child.is_symlink())
+        _dispose(target, is_dir=True)
+    else:
+        _dispose(target, is_dir=False)
+    return deferred, residual
+
+
+def _sweep_stale_uninstall_trash(root: Path) -> tuple[list[str], list[str]]:
+    """清理上次卸载中断遗留的退役物(隐藏前缀), 只清本模块自己的 uninstalling 命名。"""
+    deferred: list[str] = []
+    residual: list[str] = []
+    prefixes = (f".{RUNTIME_SUBDIR}.uninstalling.", f".{VERSION_FILENAME}.uninstalling.")
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return deferred, residual
+    for entry in entries:
+        if entry.name.startswith(prefixes):
+            d, r = _discard_committed_path(entry)
+            deferred.extend(d)
+            residual.extend(r)
+    return deferred, residual
+
+
 def _apply_install(payload: dict) -> dict:
-    """提权侧安装: 部署运行时(内含 ACL 加固, 加固失败即停手) -> 用内存 XML 注册任务。"""
+    """提权侧安装: 停掉可能在 UAC 窗口被拉起的 daemon -> 部署运行时 -> 用内存 XML 注册任务。"""
     root = _payload_root(payload)
     files = _payload_files(payload)
-    runtime_changed = False
-    warnings: list[str] = []
-    if files:
-        staged = _payload_stage_dir(root, payload)
-        _deploy_runtime(root, staged, files, warnings=warnings)
-        runtime_changed = True
     xml_text = payload.get("xml") or ""
     if not isinstance(xml_text, str):
         raise InstallError("bad_payload", "提权载荷 xml 非法")
+    staged = _payload_stage_dir(root, payload) if files else None
+    if payload.get("stop_daemon") and IS_WINDOWS:
+        _ensure_daemon_stopped(bool(payload.get("task_exists")))
+    runtime_changed = False
+    warnings: list[str] = []
+    if files:
+        _deploy_runtime(root, staged, files, warnings=warnings)
+        runtime_changed = True
     task_registered = False
     if xml_text.strip():
         _register_task_xml(xml_text)
@@ -1305,47 +1539,151 @@ def _apply_install(payload: dict) -> dict:
     return result
 
 
+def _validate_purge_payload(payload: dict) -> tuple[Path | None, list[str]]:
+    """先校验 purge 目标再动任何文件: 非法载荷不能等运行时都删了才报 bad_payload。"""
+    if not payload.get("purge"):
+        return None, []
+    data_dir = payload.get("data_dir")
+    if not isinstance(data_dir, str) or not data_dir.strip():
+        raise InstallError("bad_payload", "提权载荷缺少数据目录")
+    targets = payload.get("purge_targets") or []
+    if not isinstance(targets, list):
+        raise InstallError("bad_payload", "提权载荷 purge_targets 非法")
+    checked: list[str] = []
+    for name in targets:
+        if name not in DATA_SUBDIRS:
+            raise InstallError("bad_payload", f"提权载荷 purge 目标非法: {name!r}")
+        checked.append(name)
+    return _abspath(data_dir), checked
+
+
 def _apply_uninstall(payload: dict) -> dict:
-    """提权侧卸载: 删任务 -> 删运行时 -> 删版本标识 -> (可选)清理已知数据子目录。"""
+    """提权侧卸载: 停 daemon -> 退役 rename 运行时/版本标识 -> 删任务(提交点) -> 清理退役物。
+
+    事务语义(参照 Windows 安装器的回滚 + 延迟删除):
+    - 提交点(删任务)之前任一步失败都回滚 rename 并恢复任务运行态, 已安装状态保持完整;
+    - 提交点之后规范路径(task/runtime/version.json)已全部移除, 退役物清理失败只登记
+      MOVEFILE_DELAY_UNTIL_REBOOT 重启后删除并显式回传, 绝不留下 task=absent + runtime 存在的半卸载态。
+    """
     root = _payload_root(payload)
-    task_removed = False
-    if payload.get("delete_task"):
-        _delete_task()
-        task_removed = True
-    runtime_removed = False
+    purge_base, purge_names = _validate_purge_payload(payload)
     runtime = runtime_dir(root)
-    if payload.get("remove_runtime") and (runtime.exists() or runtime.is_symlink()):
-        _remove_tree_under(root, runtime)
-        runtime_removed = True
-    marker_removed = False
     marker = version_path(root)
-    if payload.get("remove_marker") and (marker.exists() or marker.is_symlink()):
-        try:
-            marker.unlink()
-        except OSError as exc:
-            raise InstallError("remove_failed", f"删除版本标识失败 {marker}: {exc}") from exc
-        marker_removed = True
+    remove_runtime = bool(payload.get("remove_runtime") and (runtime.exists() or runtime.is_symlink()))
+    remove_marker = bool(payload.get("remove_marker") and (marker.exists() or marker.is_symlink()))
+    delete_task = bool(payload.get("delete_task"))
+    if remove_runtime and (runtime.is_symlink() or getattr(runtime, "is_junction", lambda: False)()):
+        raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {runtime}")
+    stopped_daemon = False
+    if payload.get("stop_daemon") and IS_WINDOWS:
+        if _daemon_running():
+            _ensure_daemon_stopped(bool(payload.get("delete_task")))
+            stopped_daemon = True
+
+    suffix = f"{os.getpid()}.{time.time_ns()}"
+    runtime_trash = root / f".{RUNTIME_SUBDIR}.uninstalling.{suffix}"
+    marker_trash = root / f".{VERSION_FILENAME}.uninstalling.{suffix}"
+    moved_runtime = False
+    moved_marker = False
+    task_removed = False
+    # 先清上次中断遗留的退役物再生成本次后缀名, 避免把自己刚 rename 出的退役物当成陈旧残留重复清理
+    stale_deferred, stale_residual = _sweep_stale_uninstall_trash(root)
+    try:
+        if remove_runtime:
+            try:
+                _rename_with_retry(runtime, runtime_trash, task_exists=delete_task)
+            except OSError as exc:
+                raise InstallError("remove_failed", f"删除失败 {runtime}: {exc}") from exc
+            moved_runtime = True
+        if remove_marker:
+            try:
+                os.rename(marker, marker_trash)
+            except OSError as exc:
+                raise InstallError("remove_failed", f"删除失败 {marker}: {exc}") from exc
+            moved_marker = True
+        if delete_task:
+            delete_exc: BaseException | None = None
+            try:
+                _delete_task()
+            except BaseException as exc:  # noqa: BLE001
+                delete_exc = exc
+            state_after_delete = _task_state()
+            if state_after_delete == "present":
+                if delete_exc is not None:
+                    raise delete_exc
+                raise InstallError("task_delete_failed", f"计划任务 {TASK_NAME} 删除后复核仍存在, 卸载未完成")
+            if state_after_delete != "absent":
+                # 状态查询失败(unknown)不能当已删提交: 否则留下任务可能仍在但运行时/标识已移除的半卸载态
+                if delete_exc is not None:
+                    raise delete_exc
+                raise InstallError(
+                    "task_query_failed",
+                    f"计划任务 {TASK_NAME} 删除后状态无法确认({state_after_delete}), 卸载未完成",
+                )
+            if delete_exc is not None:
+                print(
+                    f"[WARN] 删除计划任务命令报错但复核状态为 {state_after_delete}: {delete_exc}",
+                    file=sys.stderr,
+                )
+            task_removed = True
+    except BaseException:
+        # 提交点之前失败: 回滚 rename 并恢复任务运行态, 保持「已安装」完整
+        rollback_errors: list[str] = []
+        if moved_marker:
+            try:
+                os.rename(marker_trash, marker)
+            except OSError as exc:
+                rollback_errors.append(f"{marker_trash} -> {marker}: {exc}")
+        if moved_runtime:
+            try:
+                _rename_with_retry(runtime_trash, runtime, task_exists=False)
+            except OSError as exc:
+                rollback_errors.append(f"{runtime_trash} -> {runtime}: {exc}")
+        # F14: 提权侧在 UAC 窗口停掉的 daemon 也必须在回滚时恢复运行态, 不只看父进程快照
+        if not task_removed and (payload.get("daemon_was_running") or stopped_daemon) and IS_WINDOWS:
+            try:
+                _start_task()
+            except Exception:  # noqa: BLE001
+                pass
+        if rollback_errors:
+            print(f"[WARN] 卸载回滚不完整: {'; '.join(rollback_errors)}", file=sys.stderr)
+        raise
+
+    # 已提交: 规范路径已全部移除, 下面只是退役物清理与可选数据清理
+    deferred: list[str] = list(stale_deferred)
+    residual: list[str] = list(stale_residual)
+    if moved_runtime:
+        d, r = _discard_committed_path(runtime_trash)
+        deferred.extend(d)
+        residual.extend(r)
+    if moved_marker:
+        d, r = _discard_committed_path(marker_trash)
+        deferred.extend(d)
+        residual.extend(r)
+    warnings = [f"重启后删除: {p}" for p in deferred] + [f"未能删除: {p}" for p in residual]
+    if warnings:
+        _write_warning_file(payload, warnings, extra={
+            "cleanup_deferred": deferred, "cleanup_residual": residual,
+        })
     purged: list[str] = []
-    if payload.get("purge"):
-        data_dir = payload.get("data_dir")
-        if not isinstance(data_dir, str) or not data_dir.strip():
-            raise InstallError("bad_payload", "提权载荷缺少数据目录")
-        base = _abspath(data_dir)
-        targets = payload.get("purge_targets") or []
-        if not isinstance(targets, list):
-            raise InstallError("bad_payload", "提权载荷 purge_targets 非法")
-        for name in targets:
-            if name not in DATA_SUBDIRS:
-                raise InstallError("bad_payload", f"提权载荷 purge 目标非法: {name!r}")
-            target = base / name
+    if purge_base is not None:
+        for name in purge_names:
+            target = purge_base / name
             if target.exists() or target.is_symlink():
-                _remove_tree_under(base, target)
+                try:
+                    _remove_tree_under(purge_base, target)
+                except InstallError as exc:
+                    raise InstallError(
+                        exc.code, f"{exc} (计划任务/运行时/版本标识已移除, 仅数据清理未完成)"
+                    ) from exc
                 purged.append(str(target))
     return {
         "task_removed": task_removed,
-        "runtime_removed": runtime_removed,
-        "marker_removed": marker_removed,
+        "runtime_removed": moved_runtime,
+        "marker_removed": moved_marker,
         "purged_dirs": purged,
+        "cleanup_deferred": deferred,
+        "cleanup_residual": residual,
     }
 
 
@@ -1443,30 +1781,51 @@ def _warning_path(root: Path) -> Path:
     return root / f".install-warning.{os.getpid()}.{time.time_ns()}.json"
 
 
-def _write_warning_file(payload: dict, warnings: list[str]) -> None:
+def _write_warning_file(payload: dict, warnings: list[str], extra: dict | None = None) -> None:
     """把非致命告警(如残留 .runtime.old.*)回传父进程; 独占创建, 占位不覆盖。"""
     path = payload.get("warning_path")
     if not isinstance(path, str) or not path.strip() or not warnings:
         return
-    data = json.dumps({"warnings": list(warnings)}, ensure_ascii=False).encode("utf-8")
+    data: dict = {"warnings": list(warnings)}
+    if isinstance(extra, dict):
+        data.update(extra)
+    raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
     try:
-        _write_file_exclusive(Path(path), data)
+        _write_file_exclusive(Path(path), raw)
     except InstallError:
         pass  # 占位/失败不影响正确性: 告警仅作排障增强, 主流程已成功
 
 
-def _read_warning_file(payload: dict) -> list[str]:
+def _read_warning_payload(payload: dict) -> dict:
     path = payload.get("warning_path")
     if not isinstance(path, str) or not path.strip():
-        return []
+        return {}
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
-        return []
-    items = data.get("warnings") if isinstance(data, dict) else None
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _read_warning_file(payload: dict) -> list[str]:
+    data = _read_warning_payload(payload)
+    items = data.get("warnings")
     if not isinstance(items, list):
         return []
     return [str(item) for item in items if isinstance(item, str)]
+
+
+def _read_cleanup_lists(payload: dict) -> tuple[list[str], list[str]]:
+    """读取卸载退役物清理结果: (已登记重启删除, 未能删除的残留)。"""
+    data = _read_warning_payload(payload)
+
+    def _items(key: str) -> list[str]:
+        value = data.get(key)
+        if not isinstance(value, list):
+            return []
+        return [str(item) for item in value if isinstance(item, str)]
+
+    return _items("cleanup_deferred"), _items("cleanup_residual")
 
 
 def _install_should_delegate(root: Path, source_manifest: dict, entry) -> bool:
@@ -1597,10 +1956,12 @@ def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_ve
 
     was_running = _daemon_running()
     needs_change = runtime_changed or task_changed
+    daemon_was_running = was_running
     stopped = False
     if needs_change and was_running:
-        _stop_daemon_for_change(task_exists)
-        stopped = True
+        # 非提权父进程通常无权结束 High IL 的 daemon: 尽力预停, 失败不在此判死,
+        # 交给提权载荷(stop_daemon=true)先停再改文件, 仅提权侧也停不掉才报 daemon_running。
+        stopped = _try_stop_daemon_for_change(task_exists)
         was_running = False
 
     residuals: list[str] = []
@@ -1621,6 +1982,10 @@ def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_ve
             "staged_dir": str(stage) if stage is not None else "",
             "xml": build_task_xml(spec) if task_changed else "",
             "task_signature": spec["signature"],
+            # 提权侧在真正改文件前再停一次: 消除 UAC 等待窗口内任务被 RestartOnFailure 拉起的竞态
+            # (F13: 不按父进程快照门禁, 提权侧 _ensure_daemon_stopped 自身会先探测, 不在跑则无操作)
+            "stop_daemon": not task_skipped,
+            "task_exists": task_exists,
         }
         try:
             _invoke_apply(payload)
@@ -1759,7 +2124,7 @@ def _uninstall_without_root(root: Path, env, *, purge_data: bool) -> dict:
         _delete_task()
         after = _task_state()
         result["task_state"] = after
-        result["task_removed"] = after != "present"
+        result["task_removed"] = after == "absent"
         if after == "present":
             raise InstallError("task_delete_failed", f"计划任务 {TASK_NAME} 删除后复核仍存在, 卸载未完成")
     elif state == "unknown":
@@ -1786,18 +2151,23 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
             f"缺少有效版本标识, 无法确认数据目录归属, 拒绝清理根外数据目录: {data_dir}",
         )
 
-    task_skipped = not IS_WINDOWS
-    task_state = "unsupported" if task_skipped else _require_task_state("卸载")
-    if not task_skipped and _daemon_running():
-        _stop_daemon_for_change(task_state == "present")
-        if _daemon_running():
-            raise InstallError(
-                "daemon_running",
-                "守护进程仍在运行(可能由非计划任务进程启动), 卸载被守卫阻止; 请先结束该进程/注销后重试",
-            )
-
     runtime = runtime_dir(root)
     marker_path = version_path(root)
+    # 符号链接/联接拒绝必须先于停 daemon: 否则会先把 daemon 停掉再在提权侧报 unsafe_path(F12)
+    if (runtime.exists() or runtime.is_symlink()) and (
+        runtime.is_symlink() or getattr(runtime, "is_junction", lambda: False)()
+    ):
+        raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {runtime}")
+
+    task_skipped = not IS_WINDOWS
+    task_state = "unsupported" if task_skipped else _require_task_state("卸载")
+    daemon_was_running = False
+    if not task_skipped:
+        daemon_was_running = _daemon_running()
+        if daemon_was_running:
+            # 非提权父进程对 High IL daemon 往往无权结束: 尽力预停, 停不掉交由提权载荷内再停
+            _try_stop_daemon_for_change(task_state == "present")
+
     remove_runtime = bool(runtime.exists() or runtime.is_symlink())
     remove_marker = bool(marker_path.exists() or marker_path.is_symlink())
     delete_task = (not task_skipped) and task_state == "present"
@@ -1807,27 +2177,40 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
             name for name in DATA_SUBDIRS if (data_dir / name).exists() or (data_dir / name).is_symlink()
         ]
 
+    cleanup_deferred: list[str] = []
+    cleanup_residual: list[str] = []
     if delete_task or remove_runtime or remove_marker or purge_targets:
         error_path = _error_path(root)
+        warning_path = _warning_path(root)
         payload = {
             "schema": PAYLOAD_SCHEMA,
             "action": "uninstall",
             "root": str(root),
             "error_path": str(error_path),
+            "warning_path": str(warning_path),
             "delete_task": delete_task,
             "remove_runtime": remove_runtime,
             "remove_marker": remove_marker,
             "purge": bool(purge_targets),
             "data_dir": str(data_dir),
             "purge_targets": purge_targets,
+            # 提权侧在真正改文件前再停一次 daemon: 消除 UAC 等待窗口内任务被 RestartOnFailure 拉起的竞态
+            "stop_daemon": not task_skipped,
+            "daemon_was_running": daemon_was_running,
         }
         try:
             _invoke_apply(payload)
+            cleanup_deferred, cleanup_residual = _read_cleanup_lists(payload)
+            if cleanup_deferred:
+                print(f"[WARN] 卸载退役物已登记重启后删除: {', '.join(cleanup_deferred)}")
+            if cleanup_residual:
+                print(f"[WARN] 卸载残留未能删除, 需手工清理: {', '.join(cleanup_residual)}")
         finally:
-            try:
-                error_path.unlink()
-            except OSError:
-                pass
+            for temp_path in (error_path, warning_path):
+                try:
+                    temp_path.unlink()
+                except OSError:
+                    pass
 
     state_after = "unsupported" if task_skipped else _task_state()
     if delete_task and state_after == "present":
@@ -1850,9 +2233,11 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
         "marker_removed": marker_removed,
         "task_name": TASK_NAME,
         "task_state": state_after,
-        "task_removed": bool(delete_task and state_after != "present"),
+        "task_removed": bool(delete_task and state_after == "absent"),
         "data_state": "purged" if purge_targets else "preserved",
         "purged_dirs": purged_dirs,
+        "cleanup_deferred": cleanup_deferred,
+        "cleanup_residual": cleanup_residual,
         "marker_error": marker_error,
     }
 

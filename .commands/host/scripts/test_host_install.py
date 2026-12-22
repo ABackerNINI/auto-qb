@@ -94,6 +94,38 @@
 - test_delegate_uninstall_incomplete_when_runtime_survives  委托复核: rc=0 但 runtime 残留抛 delegate_uninstall_incomplete
 - test_delegate_uninstall_verifies_fields             委托复核: 实测 runtime/marker/task 字段, 非 Windows 记 unsupported
 - test_install_downgrade_guard_before_delegation      降级守卫先于委托: 未 force 拒绝且不委托, force 允许委托
+- test_install_task_absent_daemon_self_heals          旧半卸载态自愈: task=absent + daemon 在线仍可定点结束并安装
+- test_uninstall_rename_locked_rolls_back_and_restarts_daemon  卸载删运行时遇 WinError 32: 回滚并恢复任务运行态, 不留半卸载态
+- test_uninstall_task_delete_failure_rolls_back_runtime_and_marker  删任务失败: 回滚已退役的运行时/版本标识
+- test_uninstall_delete_task_still_present_rolls_back  删任务后复核仍 present: 回滚并报 task_delete_failed
+- test_uninstall_locked_trash_cleanup_deferred_to_reboot  退役目录清理遇占用: 登记重启删除, 规范路径已清空
+- test_uninstall_cleanup_residual_reported_without_half_state  延迟删除不可用: 显式回传残留且不留半卸载态
+- test_uninstall_task_absent_daemon_self_heals        旧半卸载态自愈: task=absent + daemon 在线仍可卸载
+- test_uninstall_apply_stops_daemon_restarted_during_uac  提权侧改文件前再停一次 daemon(UAC 窗口重启竞态)
+- test_uninstall_sweeps_stale_uninstalling_trash      卸载提交后清理上次中断遗留的 uninstalling 退役物
+- test_install_parent_prestop_failure_delegates_stop_to_elevated  父进程停不掉 High IL daemon 时由提权侧再停后安装成功
+- test_uninstall_parent_prestop_failure_delegates_stop_to_elevated  父进程停不掉 High IL daemon 时由提权侧再停后卸载成功
+- test_uninstall_delete_task_error_but_absent_commits  删除任务报错但复核 absent: 按已删提交并告警
+- test_uninstall_delete_task_error_unknown_rolls_back  删除任务报错且复核 unknown: 回滚运行时/标识
+- test_uninstall_delete_task_unknown_without_error_rolls_back  删除无报错但复核 unknown: 回滚并报 task_query_failed
+- test_uninstall_marker_rename_failure_rolls_back_runtime  运行时已退役后标识 rename 失败: 回滚运行时
+- test_apply_uninstall_rejects_symlink_before_stopping_daemon  运行时是符号链接/联接: 先拒 unsafe_path 且不停 daemon
+- test_apply_uninstall_sweep_runs_before_renames      陈旧退役物清理先于本次 rename, 不重复处理本次退役物
+- test_install_payload_stop_daemon_flag_when_daemon_running  升级时 daemon 在线: 载荷 stop_daemon/task_exists 如实传递
+- test_apply_install_stops_daemon_before_deploy       提权侧安装部署前再停一次 daemon
+- test_rename_with_retry_busy_then_success            占用类 WinError 重试期间再停 daemon 后成功
+- test_rename_with_retry_non_busy_error_raises_immediately  非占用类 WinError 不重试直接抛
+- test_rename_with_retry_timeout_raises               持续占用到超时后抛 OSError
+- test_pipe_pid_and_terminate_guards                  管道 PID 反查/定点结束的平台与空参数守卫
+- test_rename_with_retry_swallows_stop_error_and_retries  重试期间再停 daemon 抛错被吞不中断重试
+- test_daemon_pipe_pid_image_and_failure_paths        管道反查: 非 python 镜像名拒绝, 各 WinAPI 失败返回 None
+- test_terminate_pid_failure_wait_timeout_and_success 定点结束: OpenProcess 失败/Wait 超时/成功与句柄关闭
+- test_schedule_delete_on_reboot_branches             MoveFileExW 延迟删除: 平台守卫/入参/返回值/异常映射
+- test_uninstall_locked_rejects_symlink_before_stopping_daemon  父进程侧符号链接检查先于停 daemon
+- test_apply_uninstall_rollback_restarts_daemon_stopped_by_elevated  回滚恢复提权侧停掉的 daemon(父快照为 False)
+- test_uninstall_rollback_failure_warns_and_keeps_original_error  回滚自身失败: 打 WARN 且保留原错误
+- test_uninstall_rollback_start_failure_does_not_mask_original_error  回滚里启动任务抛错被吞, 原错正常传播
+- test_apply_uninstall_purge_failure_after_commit_annotates  提交后 purge 失败: 原错误码 + 仅数据清理未完成标注
 """
 from __future__ import annotations
 
@@ -119,6 +151,28 @@ import host_state  # noqa: E402
 from host_protocol import HostControlRequest  # noqa: E402
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
+
+
+def _winerror_oserror(winerr: int, message: str) -> OSError:
+    exc = OSError(message)
+    exc.errno = winerr
+    try:
+        exc.winerror = winerr
+    except Exception:  # noqa: BLE001
+        pass
+    return exc
+
+
+class _FakeFunc:
+    """ctypes 函数替身: 可设 argtypes/restype 并能被调用。"""
+
+    def __init__(self, impl):
+        self._impl = impl
+        self.argtypes = None
+        self.restype = None
+
+    def __call__(self, *args):
+        return self._impl(*args)
 
 
 def _assert_absolute_base_prefix_python(testcase, command):
@@ -270,6 +324,7 @@ class InstallFlowBase(unittest.TestCase):
         self.elevated_rc = None
         self.start_result = True
         self.stop_releases = True
+        self.terminate_result = False
         self.acl_ok = True
         self.register_effect = True
         self.register_error = None
@@ -277,6 +332,7 @@ class InstallFlowBase(unittest.TestCase):
         self.start_calls = 0
         self.stop_calls = 0
         self.delete_calls = 0
+        self.terminate_calls = 0
         self.elevated_calls = 0
         self.xmls: list[str] = []
         self.order: list[str] = []
@@ -294,6 +350,7 @@ class InstallFlowBase(unittest.TestCase):
         self.stack.enter_context(mock.patch.object(hi, "_delete_task", side_effect=self._fake_delete))
         self.stack.enter_context(mock.patch.object(hi, "_start_task", side_effect=self._fake_start))
         self.stack.enter_context(mock.patch.object(hi, "_stop_task", side_effect=self._fake_stop))
+        self.stack.enter_context(mock.patch.object(hi, "_terminate_daemon_process", side_effect=self._fake_terminate))
         self.stack.enter_context(mock.patch.object(hi, "_run_elevated", side_effect=self._fake_run_elevated))
 
     # ---------------------------------------------------------- 打桩实现
@@ -327,9 +384,16 @@ class InstallFlowBase(unittest.TestCase):
 
     def _fake_stop(self):
         self.stop_calls += 1
+        self.order.append("stop")
         if self.stop_releases:
             self.running = False
         return self.stop_releases
+
+    def _fake_terminate(self):
+        self.terminate_calls += 1
+        if self.terminate_result:
+            self.running = False
+        return self.terminate_result
 
     def _fake_run_elevated(self, args, **kwargs):
         """假提权: 把载荷交回 hi.main 在同等桩环境里执行一遍(等价于提权子进程)。"""
@@ -753,7 +817,9 @@ class InstallFlowTest(InstallFlowBase):
         with self.assertRaises(hi.InstallError) as ctx:
             self.install()
         self.assertEqual(ctx.exception.code, "daemon_running")
-        self.assertEqual(self.stop_calls, 1)
+        # 父进程尽力预停(1 次) + 提权侧再停(1 次) 均失败才报 daemon_running
+        self.assertEqual(self.stop_calls, 2)
+        self.assertEqual(self.terminate_calls, 2)
         self.assertEqual(
             (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon')\n"
         )
@@ -766,6 +832,23 @@ class InstallFlowTest(InstallFlowBase):
             (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
         )
 
+    def test_install_parent_prestop_failure_delegates_stop_to_elevated(self):
+        """F1: 非提权父进程停不掉 High IL daemon 时不直接失败, 由提权侧改文件前停掉后安装成功。"""
+        self.install()
+        self.bump_source()
+        self.running = True
+        self.stop_releases = True
+        with mock.patch.object(hi, "_try_stop_daemon_for_change", return_value=False):
+            result = self.install()
+        self.assertTrue(result["runtime_changed"])
+        self.assertEqual(result["task_state"], "present")
+        # 仅提权侧停过一次; 装完重新拉起
+        self.assertEqual(self.stop_calls, 1)
+        self.assertTrue(self.running)
+        self.assertEqual(
+            (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
+        )
+
     def test_install_blocks_foreign_daemon_without_task(self):
         self.running = True
         with self.assertRaises(hi.InstallError) as ctx:
@@ -773,6 +856,24 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(ctx.exception.code, "daemon_running")
         self.assertFalse(hi.runtime_dir(self.root).exists())
         self.assertEqual(self.stop_calls, 0)
+
+    def test_install_task_absent_daemon_self_heals(self):
+        """复现旧版半卸载态(task=absent + runtime=outdated + daemon 在线): 不再自锁, 自愈重装。"""
+        self.install()
+        self.bump_source()
+        self.task_state = "absent"
+        self.running = True
+        self.terminate_result = True
+        result = self.install()
+        self.assertTrue(result["runtime_changed"])
+        self.assertTrue(result["task_registered"])
+        self.assertTrue(result["daemon_stopped"])
+        self.assertEqual(self.terminate_calls, 1)
+        self.assertEqual(self.task_state, "present")
+        self.assertTrue(self.running)
+        self.assertEqual(
+            (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
+        )
 
     def test_install_uac_declined_keeps_nothing_for_retry(self):
         self.elevated = False
@@ -809,6 +910,64 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(payload["files"], {k: v["sha256"] for k, v in manifest["files"].items()})
         self.assertIn("<RunLevel>HighestAvailable</RunLevel>", payload["xml"])
         self.assertTrue(host_state.is_within_root(str(self.root), payload["staged_dir"]))
+        # F13: Windows 下始终置 stop_daemon, 由提权侧自行探测(防 UAC 窗口内任务被拉起)
+        self.assertTrue(payload["stop_daemon"])
+
+    def test_install_payload_stop_daemon_flag_when_daemon_running(self):
+        """F8: 升级时 daemon 在线 -> 载荷 stop_daemon=true 且 task_exists 如实传递。"""
+        self.install()
+        self.bump_source()
+        self.running = True
+        self.stop_releases = True
+        self.elevated = False
+        seen: list[dict] = []
+        real_main = hi.main
+
+        def _spy(args, **kwargs):
+            self.elevated_calls += 1
+            seen.append(hi.decode_payload(args[-1]))
+            with contextlib.redirect_stderr(io.StringIO()):
+                rc = real_main([hi.ELEVATED_APPLY_FLAG, args[-1]])
+            return rc, ""
+
+        with mock.patch.object(hi, "_run_elevated", side_effect=_spy):
+            self.install()
+        self.assertEqual(len(seen), 1)
+        self.assertTrue(seen[0]["stop_daemon"])
+        self.assertTrue(seen[0]["task_exists"])
+
+    def test_apply_install_stops_daemon_before_deploy(self):
+        """F8: 提权侧 apply_install 在部署前复核并停掉 UAC 窗口内被拉起的 daemon。"""
+        self.install()
+        self.bump_source()
+        self.running = True
+        self.stop_releases = True
+        manifest = hi.build_source_manifest(self.src)
+        staged = hi._stage_runtime_files(self.root, manifest)
+        self.order.clear()
+        payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "install",
+            "root": str(self.root),
+            "files": {k: v["sha256"] for k, v in manifest["files"].items()},
+            "staged_dir": str(staged),
+            "xml": "",
+            "stop_daemon": True,
+            "task_exists": True,
+        }
+        try:
+            result = hi.apply_payload(payload)
+        finally:
+            shutil.rmtree(staged, ignore_errors=True)
+        self.assertTrue(result["runtime_changed"])
+        self.assertFalse(self.running)
+        self.assertEqual(self.stop_calls, 1)
+        # F17: 停 daemon 必须发生在部署(ACL 加固/替换文件)之前
+        self.assertIn("stop", self.order)
+        self.assertLess(self.order.index("stop"), self.order.index("acl"))
+        self.assertEqual(
+            (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
+        )
 
     def test_install_elevated_uses_absolute_python_command(self):
         self.elevated = False
@@ -998,6 +1157,391 @@ class UninstallFlowTest(InstallFlowBase):
         self.assertFalse(result["task_removed"])
         self.assertTrue(result["runtime_removed"])
         self.assertFalse(hi.runtime_dir(self.root).exists())
+
+    def test_uninstall_rename_locked_rolls_back_and_restarts_daemon(self):
+        """删 runtime 遇 WinError 32(文件被占): 提交点之前失败 -> 回滚 + 恢复任务运行态, 无半卸载态。"""
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+        marker_before = self.marker()
+        starts_before = self.start_calls
+        self.running = True
+        self.stop_releases = True
+        real_rename = os.rename
+
+        def _locked(src, dst, *args, **kwargs):
+            if Path(src) == runtime:
+                raise _winerror_oserror(32, "另一个程序正在使用此文件, 进程无法访问")
+            return real_rename(src, dst, *args, **kwargs)
+
+        with mock.patch.object(hi.os, "rename", side_effect=_locked):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "remove_failed")
+        self.assertIn("删除失败", str(ctx.exception))
+        self.assertTrue(runtime.is_dir())
+        self.assertEqual(self.marker(), marker_before)
+        self.assertEqual(self.task_state, "present")
+        self.assertTrue(self.running, "回滚后应恢复任务运行态")
+        self.assertEqual(self.start_calls, starts_before + 1)
+        leftovers = [p.name for p in self.root.iterdir() if ".uninstalling." in p.name]
+        self.assertEqual(leftovers, [])
+
+    def test_uninstall_task_delete_failure_rolls_back_runtime_and_marker(self):
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+        marker_before = self.marker()
+        with mock.patch.object(hi, "_delete_task", side_effect=hi.InstallError("task_delete_failed", "schtasks 拒绝")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "task_delete_failed")
+        self.assertTrue(runtime.is_dir())
+        self.assertEqual(self.marker(), marker_before)
+        self.assertEqual(self.task_state, "present")
+        leftovers = [p.name for p in self.root.iterdir() if ".uninstalling." in p.name]
+        self.assertEqual(leftovers, [])
+
+    def test_uninstall_delete_task_still_present_rolls_back(self):
+        self.install()
+        with mock.patch.object(hi, "_delete_task", return_value=None):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "task_delete_failed")
+        self.assertTrue(hi.runtime_dir(self.root).is_dir())
+        self.assertTrue(hi.version_path(self.root).is_file())
+        self.assertEqual(self.task_state, "present")
+
+    def test_uninstall_locked_trash_cleanup_deferred_to_reboot(self):
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+        deferred_paths: list[str] = []
+        real_remove = os.remove
+
+        def _remove(path):
+            if ".runtime.uninstalling." in str(path):
+                raise _winerror_oserror(32, "文件仍被占用")
+            return real_remove(path)
+
+        def _schedule(path):
+            deferred_paths.append(str(path))
+            return True
+
+        with mock.patch.object(hi.os, "remove", side_effect=_remove), \
+                mock.patch.object(hi, "_schedule_delete_on_reboot", side_effect=_schedule):
+            result = self.uninstall()
+        self.assertTrue(result["runtime_removed"])
+        self.assertTrue(result["marker_removed"])
+        self.assertEqual(self.task_state, "absent")
+        self.assertFalse(runtime.exists())
+        self.assertFalse(hi.version_path(self.root).exists())
+        self.assertTrue(result["cleanup_deferred"])
+        self.assertEqual(result["cleanup_residual"], [])
+        self.assertTrue(deferred_paths)
+
+    def test_uninstall_cleanup_residual_reported_without_half_state(self):
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+        real_remove = os.remove
+
+        def _remove(path):
+            if ".runtime.uninstalling." in str(path):
+                raise _winerror_oserror(32, "文件仍被占用")
+            return real_remove(path)
+
+        with mock.patch.object(hi.os, "remove", side_effect=_remove), \
+                mock.patch.object(hi, "_schedule_delete_on_reboot", return_value=False):
+            result = self.uninstall()
+        self.assertTrue(result["runtime_removed"])
+        self.assertTrue(result["marker_removed"])
+        self.assertEqual(self.task_state, "absent")
+        self.assertFalse(runtime.exists())
+        self.assertFalse(hi.version_path(self.root).exists())
+        self.assertEqual(result["cleanup_deferred"], [])
+        self.assertTrue(result["cleanup_residual"])
+
+    def test_uninstall_task_absent_daemon_self_heals(self):
+        """复现旧版半卸载态(task=absent + runtime/marker 仍在 + daemon 在线): 卸载不再被守卫挡住。"""
+        self.install()
+        self.task_state = "absent"
+        self.running = True
+        self.terminate_result = True
+        result = self.uninstall()
+        self.assertFalse(result["task_removed"])
+        self.assertTrue(result["runtime_removed"])
+        self.assertTrue(result["marker_removed"])
+        self.assertFalse(self.running)
+        self.assertEqual(self.terminate_calls, 1)
+        self.assertFalse(hi.runtime_dir(self.root).exists())
+        self.assertFalse(hi.version_path(self.root).exists())
+
+    def test_uninstall_sweeps_stale_uninstalling_trash(self):
+        self.install()
+        stale = self.root / ".runtime.uninstalling.old.1"
+        stale.mkdir()
+        (stale / "leftover.py").write_text("old\n", encoding="utf-8")
+        result = self.uninstall()
+        self.assertTrue(result["runtime_removed"])
+        self.assertFalse(stale.exists())
+
+    def test_uninstall_apply_stops_daemon_restarted_during_uac(self):
+        """UAC 等待窗口内任务被重新拉起: 提权侧改文件前再停一次(含 /End 失效回退定点结束)。"""
+        self.install()
+        self.running = True
+        self.stop_releases = False
+        self.terminate_result = True
+        self.order.clear()
+        payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "uninstall",
+            "root": str(self.root),
+            "delete_task": True,
+            "remove_runtime": True,
+            "remove_marker": True,
+            "stop_daemon": True,
+            "daemon_was_running": True,
+        }
+        real_rename = os.rename
+
+        def _rename(src, dst, *args, **kwargs):
+            self.order.append("rename")
+            return real_rename(src, dst, *args, **kwargs)
+
+        with mock.patch.object(hi.os, "rename", side_effect=_rename):
+            result = hi.apply_payload(payload)
+        self.assertTrue(result["task_removed"])
+        self.assertFalse(self.running)
+        self.assertEqual(self.terminate_calls, 1)
+        # F17: 停 daemon 必须发生在退役 rename 之前
+        self.assertIn("stop", self.order)
+        self.assertIn("rename", self.order)
+        self.assertLess(self.order.index("stop"), self.order.index("rename"))
+        self.assertFalse(hi.runtime_dir(self.root).exists())
+        self.assertFalse(hi.version_path(self.root).exists())
+        self.assertEqual(self.task_state, "absent")
+
+    def test_uninstall_parent_prestop_failure_delegates_stop_to_elevated(self):
+        """F1: 非提权父进程停不掉 High IL daemon 时不直接失败, 由提权侧改文件前停掉后卸载成功。"""
+        self.install()
+        self.running = True
+        self.stop_releases = True
+        with mock.patch.object(hi, "_try_stop_daemon_for_change", return_value=False):
+            result = self.uninstall()
+        self.assertTrue(result["task_removed"])
+        self.assertTrue(result["runtime_removed"])
+        self.assertEqual(self.stop_calls, 1)
+        self.assertFalse(hi.runtime_dir(self.root).exists())
+        self.assertFalse(hi.version_path(self.root).exists())
+
+    def test_uninstall_delete_task_error_but_absent_commits(self):
+        """F2: 删除命令报错但复核任务已 absent -> 按已删提交(不回滚出半卸载态)。"""
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+
+        def _delete_then_raise():
+            self.delete_calls += 1
+            self.task_state = "absent"
+            raise hi.InstallError("task_delete_failed", "schtasks 返回非 0 但任务已不存在")
+
+        err = io.StringIO()
+        with mock.patch.object(hi, "_delete_task", side_effect=_delete_then_raise), \
+                contextlib.redirect_stderr(err):
+            result = self.uninstall()
+        self.assertTrue(result["task_removed"])
+        self.assertEqual(self.task_state, "absent")
+        self.assertFalse(runtime.exists())
+        self.assertFalse(hi.version_path(self.root).exists())
+        self.assertIn("[WARN]", err.getvalue())
+
+    def test_uninstall_delete_task_error_unknown_rolls_back(self):
+        """F2: 删除报错且复核状态 unknown 不得当已删提交 -> 回滚运行时/标识。"""
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+        marker_before = self.marker()
+
+        def _delete_then_unknown():
+            self.delete_calls += 1
+            self.task_state = "unknown"
+            raise hi.InstallError("task_delete_failed", "schtasks 删除报错")
+
+        with mock.patch.object(hi, "_delete_task", side_effect=_delete_then_unknown):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "task_delete_failed")
+        self.assertTrue(runtime.is_dir())
+        self.assertEqual(self.marker(), marker_before)
+        self.assertEqual(self.task_state, "unknown")
+        leftovers = [p.name for p in self.root.iterdir() if ".uninstalling." in p.name]
+        self.assertEqual(leftovers, [])
+
+    def test_uninstall_delete_task_unknown_without_error_rolls_back(self):
+        """F2: 删除未报错但复核 unknown(查询失败) -> 回滚并报 task_query_failed。"""
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+
+        def _delete_then_unknown():
+            self.delete_calls += 1
+            self.task_state = "unknown"
+
+        with mock.patch.object(hi, "_delete_task", side_effect=_delete_then_unknown):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "task_query_failed")
+        self.assertTrue(runtime.is_dir())
+        self.assertTrue(hi.version_path(self.root).is_file())
+        leftovers = [p.name for p in self.root.iterdir() if ".uninstalling." in p.name]
+        self.assertEqual(leftovers, [])
+
+    def test_uninstall_marker_rename_failure_rolls_back_runtime(self):
+        """F11: 运行时已退役后标识 rename 失败 -> 回滚运行时, 保持已安装态完整。"""
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+        marker = hi.version_path(self.root)
+        marker_before = marker.read_text(encoding="utf-8")
+        real_rename = os.rename
+
+        def _locked(src, dst, *args, **kwargs):
+            if Path(src) == marker:
+                raise _winerror_oserror(32, "版本标识被占用")
+            return real_rename(src, dst, *args, **kwargs)
+
+        with mock.patch.object(hi.os, "rename", side_effect=_locked):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "remove_failed")
+        self.assertTrue(runtime.is_dir())
+        self.assertEqual(marker.read_text(encoding="utf-8"), marker_before)
+        self.assertEqual(self.task_state, "present")
+        leftovers = [p.name for p in self.root.iterdir() if ".uninstalling." in p.name]
+        self.assertEqual(leftovers, [])
+
+    def test_apply_uninstall_rejects_symlink_before_stopping_daemon(self):
+        """F5: 运行时是符号链接/联接时先拒(unsafe_path), 不先把 daemon 停掉再失败。"""
+        self.install()
+        self.running = True
+        payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "uninstall",
+            "root": str(self.root),
+            "delete_task": True,
+            "remove_runtime": True,
+            "remove_marker": True,
+            "stop_daemon": True,
+            "daemon_was_running": True,
+        }
+        with mock.patch.object(hi.Path, "is_symlink", return_value=True):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.apply_payload(payload)
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertEqual(self.stop_calls, 0)
+        self.assertTrue(self.running)
+        self.assertEqual(self.task_state, "present")
+
+    def test_apply_uninstall_sweep_runs_before_renames(self):
+        """F3: 陈旧退役物清理发生在本次 rename 之前, 不会重复处理本次刚生成的退役物。"""
+        self.install()
+        stale = self.root / ".runtime.uninstalling.old.1"
+        stale.mkdir()
+        (stale / "leftover.py").write_text("old\n", encoding="utf-8")
+        order: list[str] = []
+        real_discard = hi._discard_committed_path
+
+        def _spy(path):
+            order.append(Path(path).name)
+            return real_discard(path)
+
+        with mock.patch.object(hi, "_discard_committed_path", side_effect=_spy):
+            result = self.uninstall()
+        self.assertTrue(result["runtime_removed"])
+        self.assertFalse(stale.exists())
+        self.assertEqual(len(order), 3)
+        self.assertEqual(order[0], stale.name)
+        self.assertNotEqual(order[1], order[2])
+
+    def test_uninstall_locked_rejects_symlink_before_stopping_daemon(self):
+        """F12: 父进程侧符号链接/联接检查先于停 daemon, 不留下「daemon 被停掉后失败」的中间态。"""
+        self.install()
+        self.running = True
+        with mock.patch.object(hi.Path, "is_symlink", return_value=True):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertEqual(self.stop_calls, 0)
+        self.assertTrue(self.running)
+        self.assertEqual(self.task_state, "present")
+
+    def test_apply_uninstall_rollback_restarts_daemon_stopped_by_elevated(self):
+        """F14: 父进程快照未运行但提权侧在 UAC 窗口停掉了 daemon, 回滚必须恢复任务运行态。"""
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+        self.running = True
+        self.stop_releases = True
+        starts_before = self.start_calls
+        real_rename = os.rename
+
+        def _locked(src, dst, *args, **kwargs):
+            if Path(src) == runtime:
+                raise _winerror_oserror(32, "占用")
+            return real_rename(src, dst, *args, **kwargs)
+
+        payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "uninstall",
+            "root": str(self.root),
+            "delete_task": True,
+            "remove_runtime": True,
+            "remove_marker": True,
+            "stop_daemon": True,
+            "daemon_was_running": False,
+        }
+        with mock.patch.object(hi.os, "rename", side_effect=_locked):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.apply_payload(payload)
+        self.assertEqual(ctx.exception.code, "remove_failed")
+        self.assertTrue(runtime.is_dir())
+        self.assertEqual(self.task_state, "present")
+        self.assertTrue(self.running, "回滚应恢复提权侧停掉的 daemon")
+        self.assertEqual(self.start_calls, starts_before + 1)
+
+    def test_uninstall_rollback_failure_warns_and_keeps_original_error(self):
+        """F16: 回滚自身 rename 也失败时只打 [WARN] 并保留原错误, 不吞成别的异常。"""
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+        marker = hi.version_path(self.root)
+        real_rename = os.rename
+
+        def _locked(src, dst, *args, **kwargs):
+            if Path(src) == marker or ".runtime.uninstalling." in Path(src).name:
+                raise _winerror_oserror(32, "占用")
+            return real_rename(src, dst, *args, **kwargs)
+
+        err = io.StringIO()
+        with mock.patch.object(hi.os, "rename", side_effect=_locked), contextlib.redirect_stderr(err):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "remove_failed")
+        self.assertIn("卸载回滚不完整", err.getvalue())
+        self.assertFalse(runtime.exists())
+        leftovers = [p.name for p in self.root.iterdir() if ".runtime.uninstalling." in p.name]
+        self.assertEqual(len(leftovers), 1)
+
+    def test_uninstall_rollback_start_failure_does_not_mask_original_error(self):
+        """F16: 回滚里 _start_task 抛错被吞, 原 remove_failed 仍正常传播。"""
+        self.install()
+        runtime = hi.runtime_dir(self.root)
+        self.running = True
+        self.stop_releases = True
+        real_rename = os.rename
+
+        def _locked(src, dst, *args, **kwargs):
+            if Path(src) == runtime:
+                raise _winerror_oserror(32, "占用")
+            return real_rename(src, dst, *args, **kwargs)
+
+        with mock.patch.object(hi.os, "rename", side_effect=_locked), \
+                mock.patch.object(hi, "_start_task", side_effect=RuntimeError("schtasks 启动失败")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "remove_failed")
+        self.assertTrue(runtime.is_dir())
 
 
 class UninstallWithoutRootTest(InstallFlowBase):
@@ -1523,11 +2067,16 @@ class PayloadAndApplyTest(InstallFlowBase):
         self.assertFalse(hi.version_path(second).exists())
 
     def test_apply_uninstall_validates_purge_targets(self):
+        """F10: 非法 purge 载荷在任何文件/任务改动之前就报 bad_payload。"""
         self.install()
+        runtime = hi.runtime_dir(self.root)
         payload = {
             "schema": hi.PAYLOAD_SCHEMA,
             "action": "uninstall",
             "root": str(self.root),
+            "delete_task": True,
+            "remove_runtime": True,
+            "remove_marker": True,
             "purge": True,
             "data_dir": str(self.data),
             "purge_targets": ["../escape"],
@@ -1535,6 +2084,45 @@ class PayloadAndApplyTest(InstallFlowBase):
         with self.assertRaises(hi.InstallError) as ctx:
             hi.apply_payload(payload)
         self.assertEqual(ctx.exception.code, "bad_payload")
+        self.assertTrue(runtime.is_dir())
+        self.assertTrue(hi.version_path(self.root).is_file())
+        self.assertEqual(self.task_state, "present")
+        self.assertEqual(self.delete_calls, 0)
+
+        no_data_dir = dict(payload, purge_targets=[], data_dir="")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.apply_payload(no_data_dir)
+        self.assertEqual(ctx.exception.code, "bad_payload")
+        self.assertTrue(runtime.is_dir())
+        self.assertTrue(hi.version_path(self.root).is_file())
+
+    def test_apply_uninstall_purge_failure_after_commit_annotates(self):
+        """F18: 提交点之后 purge 失败: 保留原错误码并标注仅数据清理未完成, 规范路径保持已移除。"""
+        self.install()
+        self.place_data()
+        payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "uninstall",
+            "root": str(self.root),
+            "delete_task": True,
+            "remove_runtime": True,
+            "remove_marker": True,
+            "purge": True,
+            "data_dir": str(self.data),
+            "purge_targets": ["sessions"],
+            "stop_daemon": False,
+        }
+        with mock.patch.object(
+            hi, "_remove_tree_under", side_effect=hi.InstallError("remove_failed", "删除失败 sessions")
+        ):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.apply_payload(payload)
+        self.assertEqual(ctx.exception.code, "remove_failed")
+        self.assertIn("仅数据清理未完成", str(ctx.exception))
+        self.assertFalse(hi.runtime_dir(self.root).exists())
+        self.assertFalse(hi.version_path(self.root).exists())
+        self.assertEqual(self.task_state, "absent")
+        self.assertTrue((self.data / "sessions").is_dir())
 
     def test_main_reports_usage_and_errors(self):
         err = io.StringIO()
@@ -1604,16 +2192,34 @@ class LowLevelTest(unittest.TestCase):
                 hi._require_task_state("安装")
             self.assertEqual(ctx.exception.code, "task_query_failed")
 
-        with mock.patch.object(hi, "_wait_daemon_stopped") as wait, \
-                mock.patch.object(hi, "_stop_task") as stop:
+        with mock.patch.object(hi, "_wait_daemon_stopped", return_value=True) as wait, \
+                mock.patch.object(hi, "_stop_task") as stop, \
+                mock.patch.object(hi, "_terminate_daemon_process") as terminate:
             self.assertIsNone(hi._stop_daemon_for_change(True))
             stop.assert_called_once_with()
             wait.assert_called_once_with()
-        with mock.patch.object(hi, "_wait_daemon_stopped") as wait:
+            self.assertFalse(terminate.called)
+        # 任务缺失(旧半卸载残留): 不拒装/拒卸, 改经管道 PID 定点结束 daemon
+        with mock.patch.object(hi, "_wait_daemon_stopped", return_value=True) as wait, \
+                mock.patch.object(hi, "_stop_task") as stop, \
+                mock.patch.object(hi, "_terminate_daemon_process", return_value=True) as terminate:
+            self.assertIsNone(hi._stop_daemon_for_change(False))
+            self.assertFalse(stop.called)
+            terminate.assert_called_once_with()
+            wait.assert_called_once_with()
+        # /End 未释放互斥体: 回退到定点结束
+        with mock.patch.object(hi, "_wait_daemon_stopped", side_effect=[False, True]) as wait, \
+                mock.patch.object(hi, "_stop_task") as stop, \
+                mock.patch.object(hi, "_terminate_daemon_process", return_value=True) as terminate:
+            self.assertIsNone(hi._stop_daemon_for_change(True))
+            stop.assert_called_once_with()
+            terminate.assert_called_once_with()
+        # 仍停不掉: 明确 daemon_running
+        with mock.patch.object(hi, "_wait_daemon_stopped", return_value=False), \
+                mock.patch.object(hi, "_terminate_daemon_process", return_value=False):
             with self.assertRaises(hi.InstallError) as ctx:
                 hi._stop_daemon_for_change(False)
             self.assertEqual(ctx.exception.code, "daemon_running")
-            self.assertFalse(wait.called)
 
     def test_delete_task_paths(self):
         exe = r"C:\Windows\System32\schtasks.exe"
@@ -1768,6 +2374,207 @@ class LowLevelTest(unittest.TestCase):
                 with self.assertRaises(hi.InstallError) as ctx:
                     hi._harden_tree_acl(Path(tmp) / "missing", hi._RUNTIME_ACL_SDDL)
                 self.assertEqual(ctx.exception.code, "acl_failed")
+
+    def test_rename_with_retry_busy_then_success(self):
+        """F6: 占用类 WinError(32) 重试期间若 daemon 在跑则再停一次, 随后 rename 成功。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            src = base / "src"
+            src.mkdir()
+            dst = base / "dst"
+            real_rename = os.rename
+            calls = {"n": 0}
+
+            def _flaky(a, b):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    raise _winerror_oserror(32, "另一个程序正在使用此文件")
+                return real_rename(a, b)
+
+            with mock.patch.object(hi, "STOP_WAIT_SECONDS", 0.2), \
+                    mock.patch.object(hi, "STOP_POLL_SECONDS", 0.01), \
+                    mock.patch.object(hi, "_daemon_running", return_value=True), \
+                    mock.patch.object(hi, "_stop_daemon_for_change") as stop, \
+                    mock.patch.object(hi.os, "rename", side_effect=_flaky):
+                hi._rename_with_retry(src, dst, task_exists=True)
+            self.assertTrue(dst.is_dir())
+            self.assertEqual(calls["n"], 2)
+            stop.assert_called_once_with(True)
+
+    def test_rename_with_retry_non_busy_error_raises_immediately(self):
+        """F6: 非占用类 WinError(2) 不重试直接抛出。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            src = base / "src"
+            src.mkdir()
+            with mock.patch.object(hi, "STOP_WAIT_SECONDS", 5.0), \
+                    mock.patch.object(hi.os, "rename", side_effect=_winerror_oserror(2, "找不到")) as rename:
+                with self.assertRaises(OSError):
+                    hi._rename_with_retry(src, base / "dst")
+            self.assertEqual(rename.call_count, 1)
+
+    def test_rename_with_retry_timeout_raises(self):
+        """F6: 持续占用到超时后抛出 OSError(由调用方映射 remove_failed)。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            src = base / "src"
+            src.mkdir()
+            with mock.patch.object(hi, "STOP_WAIT_SECONDS", 0.03), \
+                    mock.patch.object(hi, "STOP_POLL_SECONDS", 0.01), \
+                    mock.patch.object(hi, "_daemon_running", return_value=False), \
+                    mock.patch.object(hi.os, "rename", side_effect=_winerror_oserror(32, "占用")) as rename:
+                with self.assertRaises(OSError):
+                    hi._rename_with_retry(src, base / "dst")
+            self.assertGreaterEqual(rename.call_count, 2)
+
+    def test_pipe_pid_and_terminate_guards(self):
+        """F9: 平台/空 PID/无管道时守卫返回 None/False, 不发起系统调用。"""
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            self.assertIsNone(hi._daemon_pipe_pid())
+            self.assertFalse(hi._terminate_pid(1234))
+        with mock.patch.object(hi, "IS_WINDOWS", True):
+            self.assertFalse(hi._terminate_pid(0))
+        with mock.patch.object(hi, "_daemon_pipe_pid", return_value=None):
+            self.assertFalse(hi._terminate_daemon_process())
+        with mock.patch.object(hi, "_daemon_pipe_pid", return_value=4321), \
+                mock.patch.object(hi, "_terminate_pid", return_value=True) as terminate:
+            self.assertTrue(hi._terminate_daemon_process())
+        terminate.assert_called_once_with(4321)
+
+    def test_rename_with_retry_swallows_stop_error_and_retries(self):
+        """F20: 重试期间 _stop_daemon_for_change 抛错被吞, 不中断重试(后续成功即返回)。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            src = base / "src"
+            src.mkdir()
+            dst = base / "dst"
+            real_rename = os.rename
+            calls = {"n": 0}
+
+            def _flaky(a, b):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    raise _winerror_oserror(32, "占用")
+                return real_rename(a, b)
+
+            with mock.patch.object(hi, "STOP_WAIT_SECONDS", 0.2), \
+                    mock.patch.object(hi, "STOP_POLL_SECONDS", 0.01), \
+                    mock.patch.object(hi, "_daemon_running", return_value=True), \
+                    mock.patch.object(
+                        hi, "_stop_daemon_for_change",
+                        side_effect=hi.InstallError("daemon_running", "停不掉"),
+                    ), \
+                    mock.patch.object(hi.os, "rename", side_effect=_flaky):
+                hi._rename_with_retry(src, dst, task_exists=False)
+            self.assertTrue(dst.is_dir())
+            self.assertEqual(calls["n"], 2)
+
+    def test_daemon_pipe_pid_image_and_failure_paths(self):
+        """F15: 管道反查 PID 的镜像名拒绝与各 WinAPI 失败分支(防误杀)。"""
+
+        def _k32(*, create=101, getpid=1, openproc=202, query=1, image=r"C:\Python\pythonw.exe"):
+            k = type("K32", (), {})()
+            closed: list = []
+            k.CloseHandle = _FakeFunc(lambda h: closed.append(h) or 1)
+            k.CreateFileW = _FakeFunc(lambda *a: create)
+
+            def _getpid(handle, ptr):
+                if getpid:
+                    ptr._obj.value = 4321
+                return getpid
+
+            k.GetNamedPipeServerProcessId = _FakeFunc(_getpid)
+            k.OpenProcess = _FakeFunc(lambda *a: openproc)
+
+            def _query(proc, flags, buf, size_ptr):
+                if query:
+                    buf.value = image
+                return query
+
+            k.QueryFullProcessImageNameW = _FakeFunc(_query)
+            k._closed = closed
+            return k
+
+        good = _k32()
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi.ctypes, "WinDLL", return_value=good):
+            self.assertEqual(hi._daemon_pipe_pid(), 4321)
+        self.assertEqual(good._closed, [101, 202])
+
+        other = _k32(image=r"C:\Windows\System32\notepad.exe")
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi.ctypes, "WinDLL", return_value=other):
+            self.assertIsNone(hi._daemon_pipe_pid())
+
+        for kwargs in ({"create": 0}, {"getpid": 0}, {"openproc": 0}, {"query": 0}):
+            fake = _k32(**kwargs)
+            with mock.patch.object(hi, "IS_WINDOWS", True), \
+                    mock.patch.object(hi.ctypes, "WinDLL", return_value=fake):
+                self.assertIsNone(hi._daemon_pipe_pid(), kwargs)
+
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi.ctypes, "WinDLL", side_effect=OSError("no dll")):
+            self.assertIsNone(hi._daemon_pipe_pid())
+
+    def test_terminate_pid_failure_wait_timeout_and_success(self):
+        """F15: _terminate_pid 的 OpenProcess 失败/Wait 超时/成功/异常分支与句柄关闭。"""
+
+        def _k32(*, openproc=1, wait_rc=0):
+            k = type("K32", (), {})()
+            calls = {"closed": [], "terminated": []}
+            k.OpenProcess = _FakeFunc(lambda *a: openproc)
+            k.TerminateProcess = _FakeFunc(lambda h, code: calls["terminated"].append((h, code)) or 1)
+            k.WaitForSingleObject = _FakeFunc(lambda h, ms: wait_rc)
+            k.CloseHandle = _FakeFunc(lambda h: calls["closed"].append(h) or 1)
+            k._calls = calls
+            return k
+
+        with mock.patch.object(hi, "IS_WINDOWS", True):
+            k = _k32(openproc=0)
+            with mock.patch.object(hi.ctypes, "WinDLL", return_value=k):
+                self.assertFalse(hi._terminate_pid(4321))
+            self.assertEqual(k._calls["closed"], [])
+            self.assertEqual(k._calls["terminated"], [])
+
+            k = _k32(openproc=5, wait_rc=0x102)
+            with mock.patch.object(hi.ctypes, "WinDLL", return_value=k):
+                self.assertFalse(hi._terminate_pid(4321, timeout=0.01))
+            self.assertEqual(k._calls["closed"], [5])
+            self.assertEqual(len(k._calls["terminated"]), 1)
+
+            k = _k32(openproc=5, wait_rc=0)
+            with mock.patch.object(hi.ctypes, "WinDLL", return_value=k):
+                self.assertTrue(hi._terminate_pid(4321))
+            self.assertEqual(k._calls["closed"], [5])
+
+            with mock.patch.object(hi.ctypes, "WinDLL", side_effect=OSError("no dll")):
+                self.assertFalse(hi._terminate_pid(4321))
+
+    def test_schedule_delete_on_reboot_branches(self):
+        """F19: 非 Windows 返回 False; Windows 调用 MoveFileExW(path, None, 0x4) 并映射返回值/异常。"""
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            self.assertFalse(hi._schedule_delete_on_reboot(Path("C:/x")))
+
+        calls: list = []
+        k = type("K32", (), {})()
+        k.MoveFileExW = _FakeFunc(lambda a, b, c: calls.append((a, b, c)) or 1)
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi.ctypes, "WinDLL", return_value=k):
+            self.assertTrue(hi._schedule_delete_on_reboot(Path("C:/x/y")))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], os.fspath(Path("C:/x/y")))
+        self.assertIsNone(calls[0][1])
+        self.assertEqual(calls[0][2], 0x4)
+
+        k0 = type("K32", (), {})()
+        k0.MoveFileExW = _FakeFunc(lambda a, b, c: 0)
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi.ctypes, "WinDLL", return_value=k0):
+            self.assertFalse(hi._schedule_delete_on_reboot(Path("C:/x/y")))
+
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi.ctypes, "WinDLL", side_effect=OSError("no dll")):
+            self.assertFalse(hi._schedule_delete_on_reboot(Path("C:/x/y")))
 
 
 class CliTest(InstallFlowBase):
