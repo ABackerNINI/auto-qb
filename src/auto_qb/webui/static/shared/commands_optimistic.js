@@ -227,9 +227,9 @@ Object.assign(window.AQB_COMMANDS.methods, {
      * `actionForceReannounce->setEnabled(false)` 同语义(commit aa189a7, issue #12080);
      * 判据单点 = decorate.js::reannounceTargetsGate(任一目标活跃即可用, 与 qB
      * oneCanForceReannounce 同口径)。
-     * 前端两层: 入口处"置灰可见 + title 提示原因"(ctx-menus.html / drawer_tpl 04-06),
-     * 行为层由本方法兜底 —— 菜单项仍可被点(置灰只改样式, 见 .ctx-item.is-gated 口径),
-     * 键盘与详情面板又是另外两条入口, 不接一层就绕得过去。
+     * 前端两层: 右键菜单置灰项**完全禁用**(pointer-events:none + 不挂 title + ctxRun 短路 act,
+     * 零动作/零 toast; 见 ctx_menu.js / ctx-menus.html), 详情面板重报钮置灰(drawer_tpl 04-06);
+     * 行为层由本方法兜底 —— 键盘(_kbAct)与详情面板(torrentCmd)是另外两条入口, 不接一层就绕得过去。
      * 返回 false = 已给 toast, 调用方直接 return(尚未发请求, 零副作用)。
      *
      * !本闸门只判"允不允许"(集合级全有全无, 与 qB 的 oneCanForceReannounce 一致),

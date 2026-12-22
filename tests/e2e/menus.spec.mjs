@@ -959,8 +959,9 @@ for (const skin of SKINS) {
      * (qB commit `aa189a7` 关闭 issue #12080: isPaused/isChecking/isQueued 时置灰)。
      * 行状态用**真实 DOM 类**选(`.torrent-row` 的 `s-<kind>` 由模板绑定, 桩状态池按 8 循环
      * ⇒ 首屏窗口内恒有 s-paused 与 s-seeding/s-downloading 两种), 不借 vm 造数据;
-     * 三层断言 = 置灰类 + title 给原因 + **真实点击零 reannounce 请求**(行为层闸门才是
-     * "不可点"的实证 —— 置灰只改样式, 光看类名验不出绕行路径被堵住)。 */
+     * 三层断言 = 置灰类 + **完全禁用**(pointer-events:none 真禁点击 / 无 tooltip / 程序派发也零动作) +
+     * **程序派发 click 零 reannounce 请求 / 零 toast**(2026-12-23 修「被禁用的右键仍可点击」: 此前置灰项仍可点击且带
+     * 鼠标 tooltip, 点击后弹 error toast; 现改为完全禁用 —— 不挂 :title、ctxRun 短路 gated、零 toast)。 */
     test.describe('块E: 强制汇报可用性(qB 口径)', () => {
       installRuntimeErrorGuard(test);
 
@@ -978,20 +979,21 @@ for (const skin of SKINS) {
         const item = ctxItem(page, '强制重新汇报');
         await expect(item).toBeVisible({ timeout: 5_000 });
         await expect(item, '非活跃种子的强制汇报项应置灰(is-gated)').toHaveClass(/is-gated/);
-        /* 原因提示读 **data-aq-tip**: 全站悬浮提示由 ui_feedback 的拦截层把 title **单向迁移**成
-         * data-aq-tip 并删掉原属性(原生气泡断供式, 见其文件头) —— 页面上 `title` 早已不存在,
-         * 真浏览器里只能读迁移后的落点。 */
-        const tip = (await item.getAttribute('data-aq-tip')) || (await item.getAttribute('title'));
-        expect(tip, '置灰项提示应给出原因(data-aq-tip)').toMatch(/无法强制重新汇报/);
+        /* 完全禁用: pointer-events:none 真禁鼠标点击与悬浮, 不挂 title/data-aq-tip(无 tooltip) */
+        expect(await item.evaluate((el) => getComputedStyle(el).pointerEvents), '置灰项应 pointer-events:none')
+          .toBe('none');
+        expect((await item.getAttribute('data-aq-tip')) || (await item.getAttribute('title')),
+          '置灰项不得挂 tooltip(title/data-aq-tip)').toBeNull();
         const { hits, off } = reannounceTap(page);
-        await item.click();          // 置灰项仍可被点(样式拦显示), 行为层必须拦住
+        // 派发原生 click 绕过 pointer-events:none, 验证 ctxRun 短路(零动作/零 toast)
+        await item.dispatchEvent('click');
         await observeWindow(700); // 观察窗: 越过点击 -> 投递的短窗 —— 负条件观察窗, 见 observeWindow 注
         off();
         expect(hits.n, '非活跃种子点击强制汇报不得发出任何 reannounce 请求').toBe(0);
-        await expect.poll(async () => {
-          const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.title)");
-          return (ts || []).some((x) => x.startsWith('error|') && x.includes('无法强制重新汇报'));
-        }, { message: '置灰项被点击后应有一条 error toast 说明原因', timeout: 5_000 }).toBe(true);
+        expect((await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.title)")) || [],
+          '置灰项被点击后不得弹 error toast(完全禁用)').not.toContainEqual(
+          expect.stringMatching(/^error\|.*无法强制重新汇报/)
+        );
 
         // 活跃态对照: 同一菜单项不得置灰(判据只在非活跃目标上生效)
         await page.keyboard.press('Escape');

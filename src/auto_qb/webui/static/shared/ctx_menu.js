@@ -54,8 +54,10 @@
    *   icon  { cls, use } —— cls 为 "" 时渲染 class="ico ico-sm"(危险项原样); use 如 "#i-play"
    *   act   (vm) => void —— 点击分派, 原方法调用逐字平移(动作链一行不动, 只改"渲染哪些项")
    *   gate  flags 门控键: 关时**不渲染**(v-if 语义), 布局槽位保留(用户开开关即归位)
-   *   dyn   "reannounce" —— 运行时置灰 + title 钩子(reannounceMenuGate, qB 口径; 判据单点
-   *         decorate.js::REANNOUNCE_BLOCKED_STATES, 目标全部非活跃时置灰不可用)
+   *   dyn   "reannounce" —— 运行时置灰钩子(reannounceMenuGate, qB 口径; 判据单点
+   *         decorate.js::REANNOUNCE_BLOCKED_STATES, 目标全部非活跃时置灰不可用)。
+   *         置灰项 = 完全禁用: CSS pointer-events:none 真禁点击与悬浮提示(不挂 title),
+   *         ctxRun 再短路 act(零动作/零 toast), 行为层 _guardReannounce 兜底其它入口。
    *   danger true —— .ctx-item.danger 样式
    *   kind  "item"(缺省) | "sep" | "submenu"; submenu = 「更多操作」父项(次级内容见 CTX_SUB_ITEM_DEFS)
    *   key   引用 shortcuts.js 注册表(AQB_SHORTCUT_DEFS)的 shortcut id(计划 26-11-12-0344 §05 映射表,
@@ -280,7 +282,7 @@
  *   - submenu 父项: 注册表次级(advanced)无可见项时不渲染(D7, 单选项菜单 = 半残 UI); 动态
  *     submenu(CTX_DYN_SUB)无注册表次级, 父项恒渲染(子项由 vm 单点供给, 含空态); 次级层
  *     itself 不渲染 submenu(结构项不可嵌套, 定制块亦不提供它的跨层移动)
- *   - 动态 label / 置灰 title 在此就地求值(vm = Vue 实例, 响应式依赖随渲染收集);
+ *   - 动态 label / 置灰态(gated)在此就地求值(vm = Vue 实例, 响应式依赖随渲染收集);
  *     submenu 父项就地解析出 subName + subItems(模板一个骨架消费两种质料)
    */
   function ctxRenderLayer(branch, level, flags, vm) {
@@ -353,7 +355,9 @@
     if (def.dyn === "reannounce" && vm && typeof vm.reannounceMenuGate === "function") {
       const gate = vm.reannounceMenuGate();
       item.gated = !gate.ok;
-      item.title = gate.title || ""; // 恒绑字符串: 可用时空串(ui_feedback 空串 title = 清除提示通道)
+      /* title 保留为原因数据(测试/行为层口径), 但模板不绑定 :title —— 置灰项完全禁用,
+       * 不弹 tooltip; 行为层 _guardReannounce 另给 toast 兜底其它入口(键盘/面板)。 */
+      item.title = gate.title || "";
     }
     /* 键帽字段(S2, I1 现算): 有键位才产出 —— 只增字段不改既有字段, 既有消费方兼容;
      * 空串(未绑定/无 key)不产出该字段, 模板 v-if 不渲染键帽但 .ctx-text flex 吃满整行,
@@ -403,9 +407,12 @@
       ctxSubItems(branch) {
         return window.AQB_CTX_MENU_REG.ctxRenderLayer(branch, 1, this.flags, this);
       },
-      /* 点击分派: 原方法调用逐字平移(act 闭包捕获 vm), 关闭菜单等行为仍在各原方法内 */
+      /* 点击分派: 原方法调用逐字平移(act 闭包捕获 vm), 关闭菜单等行为仍在各原方法内。
+       * 置灰项(gated)完全禁用 —— 样式层 pointer-events:none 真禁点击, 这里再短路 act
+       * (零动作/零 toast, 即使经程序或辅助技术触发), 与 popovers.html c.disabled 同款双保险。 */
       ctxRun(it) {
-        if (it && typeof it.act === "function") it.act(this);
+        if (!it || it.gated) return;
+        if (typeof it.act === "function") it.act(this);
       },
     },
   };

@@ -148,8 +148,8 @@ window.AQB_TRANSFER_FLOW = {
           label: "未配置目标，去设置",
           note: "",
           icon: { cls: "", use: "#i-settings" },
-          cls: "",
-          gated: true,  // is-gated 灰态(样式诉求), 但仍可点: 点击跳设置卡
+          cls: "muted",  // 灰态(样式诉求)但不禁用: gated 现专指完全禁用, 本项仍可点跳设置卡
+          gated: false,
           title: "",
           act: (vm) => vm.ctxTransferGoSettings(),
           level: 1,

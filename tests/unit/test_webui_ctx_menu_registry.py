@@ -27,7 +27,7 @@ v-for 消费 ctxItems/ctxSubItems, 判据链与子面板交互原样); 3. 接线
   硬编码钉(四支 + 次级逐位) + 注册表完整性(id 唯一/形状齐/gate·dyn 合法/次级默认仅 member) +
   无 cfg 渲染 == 默认序 + 补尾 + 隐藏槽位保留与恢复归位 + 跨层双向 + sep 增删与 token 分配 +
   次级空与只剩线不显示父项(D7) + 未知 id 容忍与 sep 一等公民 + 门控两态 + 结构项防嵌套 +
-  动态 label + 置灰 title + ctxRun 分派 + 静态名(labelText)成对 + 动词族灰色后缀(四支 12 项,
+  动态 label + 置灰 title 数据与 ctxRun 短路 gated + 静态名(labelText)成对 + 动词族灰色后缀(四支 12 项,
   计划 26-10-20-0145) + 动态 submenu「转移到」(四支各一, 子项 vm 单点供给/无供给方空数组/
   advanced 空不压父项/次级防嵌套/布局可隐藏, 计划 26-10-31-0306 T6) + key 字段逐条对账 §05
   映射表(key 引用存在于 shortcuts 注册表/四条不映射项无 key/两条空位 key 照填, 计划
@@ -346,7 +346,7 @@ checks.push(["次级默认仅 member", eq(Object.keys(R.CTX_SUB_ITEM_DEFS), ["me
   checks.push(["次级不渲染 submenu 父项", ids(M.methods.ctxSubItems.call(vm, "member")).indexOf("sub-more") < 0]);
 }
 
-// ---- 12. 动态 label 与置灰 title
+// ---- 12. 动态 label 与置灰 title 数据(模板不挂 :title, 置灰项完全禁用)
 {
   /* 计划 26-10-20-0145: 四支的 启动/停止/删除 已统一为「动词 + 灰色 N 个种子」——
    * label 里不再有 scope 词(批量/该种子/整组/整剧/整集), 于是 episode 支不再按 scope 变文案,
@@ -410,7 +410,7 @@ checks.push(["次级默认仅 member", eq(Object.keys(R.CTX_SUB_ITEM_DEFS), ["me
   checks.push(["transfer 可经布局隐藏且槽位保留", ids(M.methods.ctxItems.call(vmHide, "member")).indexOf("transfer") < 0 && mergedHide.order.indexOf("transfer") >= 0]);
 }
 
-// ---- 13. ctxRun 分派: 调注册表 act 并透传 vm
+// ---- 13. ctxRun 分派: 调注册表 act 并透传 vm; 置灰项完全禁用(零动作/零 toast)
 {
   let seen = null;
   const vm = stubVm();
@@ -420,6 +420,9 @@ checks.push(["次级默认仅 member", eq(Object.keys(R.CTX_SUB_ITEM_DEFS), ["me
   M.methods.ctxRun.call(vm, null);
   M.methods.ctxRun.call(vm, { id: "y", kind: "sep" });
   checks.push(["ctxRun 对空/sep 静默", seen === vm]);
+  seen = null;
+  M.methods.ctxRun.call(vm, { id: "reannounce", gated: true, act: (v) => { seen = v; } });
+  checks.push(["ctxRun 对置灰项短路 act(点击零反应)", seen === null]);
 }
 
 // ---- 14. 静态名成对(W4 定制面板用): label 是函数 => labelText 必须给(面板没有菜单上下文)
@@ -581,6 +584,20 @@ def test_ctx_menu_template_consumes_registry():
     body = re.sub(r"<!--.*?-->", "", row, flags=re.S)
     for dead in ("Shift + ", "Ctrl + ", "Alt + "):
         assert dead not in body, (f"行菜单模板出现写死键位串「{dead}」—— 键位显示串一律经 kbShortcutDisplay 单点现算(I1)")
+
+    # 6. 置灰项完全禁用(2026-12-23 修「被禁用的右键仍可点击」): 两份 .ctx-item 骨架
+    #    不挂 :title(无 tooltip), 靠 .is-gated 的 pointer-events:none 真禁点击 + ctxRun 短路 act
+    assert ":title=" not in body, ("行菜单 .ctx-item 骨架挂了 :title —— 置灰项须完全禁用(不弹 tooltip), 原因由行为层 toast 兜底")
+    assert "'is-gated': it.gated" in body and "'is-gated': sit.gated" in body, \
+        "两份 .ctx-item 骨架须一致消费置灰态 is-gated"
+    reg_js = open(os.path.join(STATIC_ROOT, "shared", "ctx_menu.js"), encoding="utf-8").read()
+    assert "if (!it || it.gated) return;" in reg_js, \
+        "ctxRun 未短路置灰项 —— 点击仍会触发 act/报错 toast(须零动作/零 toast)"
+    # gated 现专指完全禁用: transfer-empty 空态灰项只是灰态样式诉求, 仍可点跳设置卡, 不得挂 gated
+    tf = open(os.path.join(STATIC_ROOT, "shared", "transfer_flow.js"), encoding="utf-8").read()
+    empty = tf.split('id: "transfer-empty"', 1)[1].split("});", 1)[0]
+    assert 'gated: false' in empty and 'cls: "muted"' in empty, \
+        "transfer-empty 空态灰项须 gated:false + cls:muted —— 挂 gated 会被 pointer-events:none/ctxRun 一并禁死(点击跳设置卡失效)"
 
 
 # 表头菜单列风格五维白名单(计划 26-11-20-0009): 引擎 COLSTYLE_FIELDS(barstyle/barramp/

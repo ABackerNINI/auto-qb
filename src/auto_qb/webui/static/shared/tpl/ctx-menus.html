@@ -18,7 +18,9 @@
                改项集改注册表单点, 别回本模板逐项直写(直写 = 四支人肉奇偶, 复发路径即
                pitfall ctx-menu-branch-parity: 2026-10-09 用户报「辅种页单组右键菜单缺选项」)。
                置灰判据单点 = decorate.js::REANNOUNCE_BLOCKED_STATES(注册表 dyn: "reannounce"
-               钩子 reannounceMenuGate(), qB 口径; title 恒绑字符串, 空串 = 清除提示通道)。
+               钩子 reannounceMenuGate(), qB 口径)。置灰项 = 完全禁用: .is-gated 样式
+               pointer-events:none 真禁点击与悬浮提示, 模板不挂 :title(无 tooltip), ctxRun
+               再短路 act(零动作/零 toast); 原因由行为层 _guardReannounce 的 toast 兜底其它入口。
 
                !文案口径(计划 26-10-20-0145): 四支的 启动/停止/删除 一律「动词 + 行内灰色 N 个种子」
                (scope 词 批量/该种子/整组/整剧/整集 全部退场), N 由注册表 note 给出、模板渲染成
@@ -63,7 +65,7 @@
                    @click.stop @mouseenter="keepSub()">
                 <template v-for="sit in it.subItems" :key="sit.id">
                   <div v-if="sit.kind === 'sep'" class="ctx-sep"></div>
-                  <div v-else class="ctx-item" :class="[sit.cls, { 'is-gated': sit.gated }]" :title="sit.title" :data-item="sit.id" @click="ctxRun(sit)">
+                  <div v-else class="ctx-item" :class="[sit.cls, { 'is-gated': sit.gated }]" :data-item="sit.id" @click="ctxRun(sit)">
                     <svg class="ico ico-sm" :class="sit.icon.cls" viewBox="0 0 16 16"><use :href="sit.icon.use"></use></svg><span class="ctx-text">{{ sit.label }} <span v-if="sit.note" class="ctx-note">{{ sit.note }}</span></span><span class="ctx-kbd-slot"><kbd v-if="sit.kbd" class="aq-kbd">{{ sit.kbd }}</kbd></span>
                   </div>
                 </template>
@@ -80,7 +82,7 @@
                  才把已渲染的键帽文本切为可见 —— 槽恒在 DOM, 显影只切 opacity/visibility,
                  文字位置永不位移(I3 零跳动)。键帽形状 .aq-kbd 在共享 CSS 尾段单点(I4:
                  键位提示不走 title/.aq-tip 通道), 模板禁写死键位串。 -->
-            <div v-else class="ctx-item" :class="[it.cls, { 'is-gated': it.gated }]" :title="it.title" :data-item="it.id" @click="ctxRun(it)">
+            <div v-else class="ctx-item" :class="[it.cls, { 'is-gated': it.gated }]" :data-item="it.id" @click="ctxRun(it)">
               <svg class="ico ico-sm" :class="it.icon.cls" viewBox="0 0 16 16"><use :href="it.icon.use"></use></svg><span class="ctx-text">{{ it.label }} <span v-if="it.note" class="ctx-note">{{ it.note }}</span></span><span class="ctx-kbd-slot"><kbd v-if="it.kbd" class="aq-kbd">{{ it.kbd }}</kbd></span>
             </div>
           </template>

@@ -1,0 +1,15 @@
+key: webui-gated-ctx-item-disable
+topic: webui-gated-ctx-item-disable
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-23 06:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复暂停种子右键『强制重新汇报』仍可点击且有 tooltip: 四皮肤 .ctx-menu .ctx-item.is-gated 加 pointer-events:none + 模板两份骨架摘 :title + ctx_menu.js ctxRun 短路 gated(零动作/零 toast); transfer-empty 改灰态可点(cls:muted + gated:false)防一刀切误伤; 守阵静态+node电池+e2e 块E/drawer-merge 双红验; review r1 5 发现(1 major F1 已修)自查闭合 24 行; test.full 全绿 + @fast e2e 32/34 passed'
+hold: ''
+checksum: e12819c48d78774e00e2c31677bf443060a6761719306018f71117f1bf0fb7ff

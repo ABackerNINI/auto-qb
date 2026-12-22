@@ -191,7 +191,9 @@ def test_frontend_reannounce_inactive_gate_wiring():
     四个面逐项钉住(键盘与详情面板是右键之外的两条绕行路径, 少接一处即形同虚设):
       1. 判定单点 decorate.js:两张表 + 读 state + 多目标任一活跃即可用(qB oneCanForceReannounce);
       2. 右键菜单四支的置灰钩子成对(W3 计划 26-10-20-0024 起在注册表 ctx_menu.js:
-         四支各一条 dyn: "reannounce" + ctxRenderItem 求值单点, 模板统一消费 it.gated/it.title);
+         四支各一条 dyn: "reannounce" + ctxRenderItem 求值单点, 模板统一消费 it.gated;
+         置灰项完全禁用 —— 四皮肤 pointer-events:none + 模板不挂 :title(无 tooltip) +
+         ctxRun 短路 act(零动作/零 toast), 见 2026-12-23 修「被禁用的右键仍可点击」);
       3. 行为层:_actCore 的 reannounce 前置(早于乐观补丁/POST)+ _kbAct 的先拦后确认;
       4. 详情面板:04/05/06 重报钮挂 drawerReannounceGate() + 各变体 .is-gated CSS + torrentCmd 兜底;
       5. 投递收敛:reannouncePlan 单点 + 跳过文案 + 空投递收口 + 前后端判据表逐项同表;
@@ -230,15 +232,23 @@ def test_frontend_reannounce_inactive_gate_wiring():
         "多目标判据未按「任一活跃即可用」写(qB oneCanForceReannounce 口径)"
 
     # 2. 右键菜单四支: 置灰钩子逐支成对。W3(计划 26-10-20-0024)起比对面搬到注册表 ——
-    #    四支各一条 dyn: "reannounce", 求值单点在 ctx_menu.js ctxRenderItem; 模板统一
-    #    :class/:title 消费 it.gated/it.title(逐项直写时期是四段重复的 reannounceMenuGate() 调用)
+    #    四支各一条 dyn: "reannounce", 求值单点在 ctx_menu.js ctxRenderItem; 模板仅
+    #    :class 消费 it.gated(不挂 :title —— 置灰项完全禁用, 逐项直写时期是四段重复的
+    #    reannounceMenuGate() 调用)
     reg = open(os.path.join(shared, "ctx_menu.js"), encoding="utf-8").read()
     assert reg.count('dyn: "reannounce"') == 4, \
         "ctx_menu.js 四支(多选/整集/单种子/单组)的强制汇报项未全部挂 dyn: reannounce"
     assert "item.gated = !gate.ok" in reg and 'item.title = gate.title || ""' in reg, \
-        "ctx_menu.js ctxRenderItem 缺置灰/title 求值单点(模板只消费 it.gated/it.title)"
-    assert "'is-gated': it.gated" in menus and ':title="it.title"' in menus, \
-        "ctx-menus.html 菜单项未统一消费置灰态与 title 通道(用户看不到为什么变灰)"
+        "ctx_menu.js ctxRenderItem 缺置灰/title 求值单点(模板只消费 it.gated)"
+    assert "'is-gated': it.gated" in menus and ':title="it.title"' not in menus, \
+        "ctx-menus.html 菜单项未消费置灰态或仍挂 :title(置灰项须完全禁用, 无 tooltip)"
+    assert "if (!it || it.gated) return;" in reg, \
+        "ctx_menu.js ctxRun 未短路置灰项 —— 点击仍会触发 act/报错 toast(须零动作/零 toast)"
+    for skin in ("atlas", "console", "flux", "prism"):
+        css = open(os.path.join(STATIC_ROOT, skin, "css", "components.css"), encoding="utf-8").read()
+        line = next((l for l in css.splitlines() if ".ctx-menu .ctx-item.is-gated" in l and "color:" in l), "")
+        assert "pointer-events: none" in line, \
+            f"{skin} css/components.css 的 .ctx-item.is-gated 缺 pointer-events:none(置灰项仍可被点击)"
     for act in (
         'vm.ctxAct("reannounce")', 'vm.actEpisode("reannounce")', 'vm.actTorrent("reannounce")', 'vm.act("reannounce")'
     ):

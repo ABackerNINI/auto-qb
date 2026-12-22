@@ -155,8 +155,11 @@ for (const skin of SKINS) {
       const item = menu.locator(MERGE_ITEM);
       await expect(item).toHaveClass(/is-gated/);
 
-      // 置灰项点击 = 零状态变化(菜单保持打开, 不出双列, 页签栏仍四页签)
-      await item.click();
+      // 置灰项完全禁用 = 零状态变化(菜单保持打开, 不出双列, 页签栏仍四页签)
+      // pointer-events:none 真禁鼠标点击; 派发原生 click 绕过后 dtToggleMerge 行为层仍拦一道
+      expect(await item.evaluate((el) => getComputedStyle(el).pointerEvents), '置灰项应 pointer-events:none')
+        .toBe('none');
+      await item.dispatchEvent('click');
       await expect(menu).toBeVisible();
       await expect(drawer.locator('.drawer-split')).toHaveCount(0);
       await expect(drawer.locator('.drawer-tabs button', { hasText: '常规&内容' })).toHaveCount(0);

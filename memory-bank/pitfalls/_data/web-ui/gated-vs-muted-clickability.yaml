@@ -1,0 +1,19 @@
+id: "gated-vs-muted-clickability"
+class: "web-ui"
+title: "右键置灰项的「完全禁用」与「灰态可点」两种语义别共用 gated"
+triggers:
+  - "置灰右键项完全禁用"
+  - "pointer-events:none"
+  - "gated 一刀切"
+  - "灰态仍可点"
+tags:
+  - webui
+  - ctx-menu
+trigger: "把右键菜单置灰项改造成完全禁用(pointer-events:none + ctxRun 短路 gated + 摘 :title), 而菜单里还有只想要灰态样式、仍须可点的项(如 transfer-empty「未配置目标，去设置」)。"
+diagnose: "gated/is-gated 此前混担两种语义 —— ①门不满足的禁用项(非活跃种子的强制重新汇报、窄视口合并页签), ②纯灰态样式但可点的引导项(transfer_flow.js::transfer-empty 的 gated:true 注释明写「样式诉求, 但仍可点: 点击跳设置卡」)。一刀切加 pointer-events:none 与 ctxRun 短路后, 第②类项变死项: 转移目标未配置时「去设置」入口彻底失效, 且无报错、静态锚仍绿, 只有真浏览器点得出来。"
+fix: "语义拆开: gated=true 专指完全禁用(CSS pointer-events:none + 模板不挂 :title + ctxRun 短路 act, 零动作/零 toast); 只想要灰态样式的可点项改用 cls:'muted'(四皮肤 .muted 均有定义) + gated:false。静态守阵钉 transfer-empty 的 gated:false + cls:'muted' 防回潮; 改禁用口径时逐项盘点 gated:true 消费方, 别默认全是禁用。"
+guard: "tests/unit/test_webui_ctx_menu_registry.py::test_ctx_menu_template_consumes_registry (transfer-empty gated:false + cls:muted) 与 tests/unit/test_webui_static_dom_panel_misc.py::test_frontend_reannounce_inactive_gate_wiring (四皮肤 pointer-events:none + ctxRun 短路 + 模板无 :title)"
+no_guard_reason: ""
+recurrence_log: []
+notes: "2026-12-23 修「WEBUI 被禁用的右键仍可点击」时由评审发现(F1 major): 首版一刀切把 transfer-empty 误禁, 拆语义后修复。相关坑 reannounce-inactive-gate-css(置灰 CSS 特异性)仍成立 —— pointer-events:none 加在既有 .ctx-menu .ctx-item.is-gated 同一条规则上, > .ico 并集不动。"
+status: open

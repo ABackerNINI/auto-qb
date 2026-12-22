@@ -77,3 +77,7 @@
 {"query": "MSYS python 路径形态 WindowsPath 正斜杠", "class": "backend", "time": "2026-12-21T05:20:27+08:00"}
 {"query": "并发池", "class": "ops", "time": "2026-12-23T00:31:42+08:00"}
 {"query": "长作业", "class": "ops", "time": "2026-12-23T00:32:40+08:00"}
+{"query": "禁用右键仍可点击", "class": "web-ui", "time": "2026-12-23T06:20:10+08:00"}
+{"query": "强制重新汇报 暂停 种子", "class": "web-ui", "time": "2026-12-23T06:20:10+08:00"}
+{"query": "置灰 不可点 特异性", "class": "web-ui", "time": "2026-12-23T06:21:53+08:00"}
+{"query": "禁用 点击 tooltip", "class": "web-ui", "time": "2026-12-23T06:21:54+08:00"}
