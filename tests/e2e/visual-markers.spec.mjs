@@ -64,6 +64,68 @@ const MARKERS = [
 const TINT_EXPR = (/** @type {string} */ slot, /** @type {boolean} */ partial = false) =>
   `color-mix(in srgb, var(--vmk-slot-${slot}) ${partial ? 'var(--vmk-tint-w-part)' : 'var(--vmk-tint-w)'}, var(--bg))`;
 
+/** 浏览器现算色字符串 -> [r,g,b,a](兼容 rgb()/rgba() 与 color-mix 返回的 color(srgb r g b); S4 通道差断言只读页面真值, 不写死色值)。 */
+function parseRgba(/** @type {string} */ s) {
+  let m = /rgba?\(([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\)/.exec(s);
+  if (m) return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+  m = /color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\)/.exec(s);
+  if (m) return [Number(m[1]) * 255, Number(m[2]) * 255, Number(m[3]) * 255, m[4] === undefined ? 1 : Number(m[4])];
+  throw new Error(`无法解析现算色: ${s}`);
+}
+
+/** 两色最大单通道差(S4 可辨性通道口径; 阈值由测试统一断言)。 */
+function maxChannelDiff(/** @type {number[]} */ a, /** @type {number[]} */ b) {
+  return Math.max(...[0, 1, 2].map((i) => Math.abs(a[i] - b[i])));
+}
+
+/** 把半透明叠层色按 alpha 叠到不透明底上(选中态 linear-gradient 叠加的实际合成色)。 */
+function blendOver(/** @type {number[]} */ fg, /** @type {number[]} */ bg) {
+  const a = fg[3];
+  return [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a));
+}
+
+/** 读一行实际合成的底色: backgroundColor 之上再按 backgroundImage 首层渐变色 alpha 叠加(亮主题选中态是 bg-row + sel-bg 渐变)。 */
+function rowBgRgb(/** @type {{ bg: string, img: string }} */ row) {
+  const base = parseRgba(row.bg);
+  if (!row.img || row.img === 'none') return base;
+  const m = /(?:rgba?\([^)]*\)|color\(srgb[^)]*\))/.exec(row.img);
+  if (!m) return base;
+  return blendOver(parseRgba(m[0]), base);
+}
+
+/** 现读该主题六枚 tint 的合成色(零写死色值)。 */
+async function collectTintRgbs(/** @type {import('@playwright/test').Page} */ page) {
+  /** @type {number[][]} */
+  const tints = [];
+  for (let i = 1; i <= 6; i++) tints.push(parseRgba((await probeBg(page, TINT_EXPR(String(i)))).bg));
+  return tints;
+}
+
+/** 六枚 tint 两两通道差 >= 10 且各对 --bg >= 20; 返回最小两两通道差作为核色证据。 */
+function assertTintPaletteSeparation(/** @type {number[][]} */ tints, /** @type {number[]} */ baseRgb, /** @type {string} */ label) {
+  let minPair = Infinity;
+  for (let i = 0; i < tints.length; i++) {
+    const dBase = maxChannelDiff(tints[i], baseRgb);
+    expect(dBase, `${label} 槽 ${i + 1} tint 与 --bg 通道差过小: ${dBase}`).toBeGreaterThanOrEqual(20);
+    for (let j = i + 1; j < tints.length; j++) {
+      const d = maxChannelDiff(tints[i], tints[j]);
+      minPair = Math.min(minPair, d);
+      expect(d, `${label} 槽 ${i + 1}/${j + 1} tint 通道差过小(六色不可辨): ${d}`).toBeGreaterThanOrEqual(10);
+    }
+  }
+  return minPair;
+}
+
+/** 六枚 tint 分别对实际渲染 hover / 选中底通道差 >= 10(状态叠加切换可辨)。 */
+function assertTintStateSeparation(/** @type {number[][]} */ tints, /** @type {number[]} */ hoverRgb, /** @type {number[]} */ selRgb, /** @type {string} */ label) {
+  tints.forEach((tint, i) => {
+    const dHover = maxChannelDiff(tint, hoverRgb);
+    const dSel = maxChannelDiff(tint, selRgb);
+    expect(dHover, `${label} 槽 ${i + 1} tint 与 hover 底通道差过小: ${dHover}`).toBeGreaterThanOrEqual(10);
+    expect(dSel, `${label} 槽 ${i + 1} tint 与选中底通道差过小: ${dSel}`).toBeGreaterThanOrEqual(10);
+  });
+}
+
 /**
  * 拦截 GET /api/config 把 web.visual_markers 注回树(真实响应上打补丁, 其余配置原样保留)。
  * @param {import('@playwright/test').Page} page
@@ -419,6 +481,18 @@ for (const skin of SKINS_ALL) {
     expect(tint2, 'tint 应区别于基础底色(色号槽位没被解析/权重为 0?)').not.toBe(base);
     expect(new Set([tint1, tint2, tint3]).size, '三枚槽位混出的 tint 应互异').toBe(3);
 
+    // ---- S4 逐皮肤通道比对: 六枚 tint 两两 >= 10, tint 对 --bg >= 20(零写死色值, 全读现算值)
+    /** @type {number[][]} */
+    const skinTintRgbs = [];
+    for (let i = 1; i <= 6; i++) skinTintRgbs.push(parseRgba((await probeBg(page, TINT_EXPR(String(i)))).bg));
+    const skinBaseRgb = parseRgba(base);
+    for (let i = 0; i < skinTintRgbs.length; i++) {
+      expect(maxChannelDiff(skinTintRgbs[i], skinBaseRgb), `[${skin}] 槽 ${i + 1} tint 与 --bg 通道差过小: ${maxChannelDiff(skinTintRgbs[i], skinBaseRgb)}`).toBeGreaterThanOrEqual(20);
+      for (let j = i + 1; j < skinTintRgbs.length; j++) {
+        expect(maxChannelDiff(skinTintRgbs[i], skinTintRgbs[j]), `[${skin}] 槽 ${i + 1}/${j + 1} tint 通道差过小(六色不可辨): ${maxChannelDiff(skinTintRgbs[i], skinTintRgbs[j])}`).toBeGreaterThanOrEqual(10);
+      }
+    }
+
     // ---- 单命中行(槽 2 特殊): 类/内联 --vmk-fill/行板+首格同色/浮层文案
     const rSingle = await awaitRowStable(page, hSingle);
     expect(rSingle.cls.split(/\s+/)).toContain('vmk-on');
@@ -500,6 +574,12 @@ for (const skin of SKINS_ALL) {
     await page.mouse.move(5, 5);
     await expect.poll(async () => (await pollRow(page, hCtrl))?.hovered, { timeout: 5_000 }).toBe(false);
     const ctrlSel = await awaitRowStable(page, hCtrl);
+
+    // S4 四皮肤统一六槽通道守阵(不只槽 2): 六枚 tint 两两/对底色/对实际 hover 与选中合成底逐一断言
+    const skinTints = await collectTintRgbs(page);
+    const skinBaseRgb2 = parseRgba((await probeBg(page, 'var(--bg)')).bg);
+    assertTintPaletteSeparation(skinTints, skinBaseRgb2, `[${skin}]`);
+    assertTintStateSeparation(skinTints, rowBgRgb(ctrlHover), rowBgRgb(ctrlSel), `[${skin}]`);
 
     await ctrlClickRow(page, hHit);
     await expect.poll(async () => (await pollRow(page, hHit))?.selected, { message: 'Ctrl+click 未能选中命中行', timeout: 5_000 }).toBe(true);
@@ -809,7 +889,7 @@ test.describe('prism 五主题逐主题取色通道', () => {
     await stubMarkers(page, MARKERS);
     await openTorrents(page, 'prism');
     const hs = await injectRoles(page);
-    const [hSingle] = hs;
+    const [hSingle, , , , , hZero2] = hs;
     await expect.poll(async () => (await pollRow(page, hSingle))?.cls.includes('vmk-on'), { timeout: 15_000 }).toBe(true);
 
     /** @type {string[]} */
@@ -818,6 +898,8 @@ test.describe('prism 五主题逐主题取色通道', () => {
     const rowBgs = [];
     /** @type {string[]} */
     const weightSigs = [];
+    /** @type {number[]} 逐主题六枚 tint 最小两两通道差(S4 核色证据) */
+    const channelMins = [];
 
     for (const theme of PRISM_THEMES) {
       await page.evaluate((/** @type {string} */ th) => /** @type {any} */ (window).AutoQbTheme.set(th), theme);
@@ -841,6 +923,32 @@ test.describe('prism 五主题逐主题取色通道', () => {
       expect(new Set(slots).size, `[${theme}] 六枚槽位应解出六枚互异颜色: ${slots.join(' / ')}`).toBe(6);
       signatures.push(slots.join('|'));
 
+      /* S4 通道比对(现读该主题真值, 零写死色值):
+       * - 六枚 tint 两两最大单通道差 >= 10(六色两两可辨; 亮/暗同口径)
+       * - tint 对 --bg >= 20(静止态标识本色可辨)
+       * - tint 对**实际渲染** hover / 选中底 >= 10(状态叠加切换可辨; 零命中对照行现量) */
+      const tints = await collectTintRgbs(page);
+      const baseRgb = parseRgba((await probeBg(page, 'var(--bg)')).bg);
+      expect(await hoverRow(page, hZero2), `[${theme}] 指针未能落在零命中对照行内`).toBe(true);
+      await expect.poll(async () => (await pollRow(page, hZero2))?.hovered, { timeout: 5_000 }).toBe(true);
+      const hoverRgb = rowBgRgb(await awaitRowStable(page, hZero2));
+      await page.mouse.move(5, 5);
+      await ctrlClickRow(page, hZero2);
+      await expect.poll(async () => (await pollRow(page, hZero2))?.selected, { message: `[${theme}] Ctrl+click 未能选中对照行`, timeout: 5_000 }).toBe(true);
+      await page.mouse.move(5, 5);
+      await expect.poll(async () => (await pollRow(page, hZero2))?.hovered, { timeout: 5_000 }).toBe(false);
+      const selRow = await awaitRowStable(page, hZero2);
+      if (theme === 'frost' || theme === 'golden') {
+        expect(selRow.img, `[${theme}] 亮主题选中底应带 sel-bg 渐变叠层(通道合成必须吃 img 而非只看 backgroundColor)`).toContain('linear-gradient');
+      }
+      const selRgb = rowBgRgb(selRow);
+      await ctrlClickRow(page, hZero2);
+      await expect.poll(async () => (await pollRow(page, hZero2))?.selected, { message: `[${theme}] Ctrl+click 未能取消对照行选中`, timeout: 5_000 }).toBe(false);
+      await page.mouse.move(5, 5);
+      const minPairDiff = assertTintPaletteSeparation(tints, baseRgb, `[${theme}]`);
+      assertTintStateSeparation(tints, hoverRgb, selRgb, `[${theme}]`);
+      channelMins.push(minPairDiff);
+
       // 行底色 = 该主题现算 color-mix (槽 2, 现读权重, 现读 --bg)
       const tint2 = (await probeBg(page, TINT_EXPR('2'))).bg;
       const r = await awaitRowStable(page, hSingle);
@@ -853,8 +961,10 @@ test.describe('prism 五主题逐主题取色通道', () => {
     // 逐主题取色通道的硬证据: 五主题槽位签名两两不同 + 行底色五主题两两不同
     expect(new Set(signatures).size, `五主题槽位真值应两两不同(逐主题通道被同一套色顶替?): ${signatures.join(' ## ')}`).toBe(PRISM_THEMES.length);
     expect(new Set(rowBgs).size, `五主题下行底色应两两不同: ${rowBgs.join(' / ')}`).toBe(PRISM_THEMES.length);
-    // 亮/暗主题权重在 S2 允许不同(S4 定稿), 但五主题都必须给出合法百分比结构(上面逐主题已断言)
+    // 亮/暗主题权重在 S4 定稿: 暗 20%/10%, 亮 16%/8%(14-16% 区间), 五主题都必须给出合法百分比结构
     expect(weightSigs.length).toBe(PRISM_THEMES.length);
+    expect(channelMins.length, `五主题应逐主题完成通道比对: ${channelMins.join(' / ')}`).toBe(PRISM_THEMES.length);
+    expect(Math.min(...channelMins), `五主题最小两两通道差应 >= 10(核色证据: ${channelMins.join(' / ')})`).toBeGreaterThanOrEqual(10);
   });
 });
 

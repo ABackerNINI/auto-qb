@@ -15,8 +15,8 @@ mixin `AQB_VMK_RENDER` 的模板绑定三件套(vmkCls / vmkStyle / vmkTip) + �
   2. 静态守阵: app.js mixin 注入与次序; 四皮肤 manifest 装载序(visual_markers.js < render < state.js <
      app.js) 与 index.html CSS link(row_lang.css 之后恰一次); 模板绑定三件套(组行/种子行); 刷新点接线
      (auth/lifecycle/config_editor); state.js 新键; ui_prefs.js 偏好键登记; visual-markers.html 呈现档
-     select; visual_markers.css 层序关键形态 + 零字面色值; 四皮肤 8 个 --vmk-* 令牌名集相等且引用
-     var(--) 槽位(零硬编码色值, 逐主题取色通道)。
+     select; visual_markers.css 层序关键形态 + 零字面色值; 四皮肤 8 个 --vmk-* 令牌名集相等, 槽位
+     为逐主题色号原值表(S4/D11: 显式 hex 原值且六枚互异、prism 五主题原值两两不同、亮主题权重 14-16%)。
 
 ## 测试计划(每个测试函数一条)
 - test_vmr_engine_node_battery: node 电池真跑 VMR_ENGINE 判定纯函数 —— compile 归一(trim/name 缺省/
@@ -37,8 +37,8 @@ mixin `AQB_VMK_RENDER` 的模板绑定三件套(vmkCls / vmkStyle / vmkTip) + �
 - test_vmr_css_layer_and_token_static: 静态守阵 —— visual_markers.css 三段层序(flat/wave/亮主题)关键
   形态(.rl-scope .group-row.vmk-on / > :first-child 镜像 / .rl-zebra 让位 / :not(:hover/.selected/
   .partial/.expanded/.search-hit) 让位 / var(--vmk-fill, var(--bg))) + 零字面色值 + 花括号配平;
-  四皮肤+prism 五主题 8 个 --vmk-* 令牌名集相等、各恰一次、槽位值引用 var(--) 无硬编码色值、权重为
-  百分比且 0 < part < full
+  四皮肤+prism 五主题 8 个 --vmk-* 令牌名集相等、各恰一次、槽位为逐主题色号原值表(显式 hex、六枚
+  互异、prism 五主题两两不同, S4/D11 定稿)、亮主题权重 14-16%、权重为百分比且 0 < part < full
 """
 import json
 import os
@@ -625,7 +625,7 @@ def test_vmr_render_wiring_static():
 
 
 def test_vmr_css_layer_and_token_static():
-    """静态守阵: 层序规则形态/零色值 + 四皮肤逐主题 8 个 --vmk-* 令牌名集相等"""
+    """静态守阵: 层序规则形态/零色值 + 四皮肤逐主题 8 个 --vmk-* 令牌名集相等 + S4 色号原值表"""
     css = open(_VMK_CSS, encoding="utf-8").read()
     code = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     # 层序关键形态
@@ -651,8 +651,10 @@ def test_vmr_css_layer_and_token_static():
     assert code.count("{") == code.count("}"), "visual_markers.css 花括号未配平"
     assert code.count("{") >= 6, f"层序规则条数过少(疑似整段丢失): {code.count('{')}"
 
-    # 每文件 8 个令牌恰一次、名集四皮肤/五主题相等、槽位引用 var(--) 槽位(无硬编码色值)、权重百分比结构
+    # 每文件 8 个令牌恰一次、名集四皮肤/五主题相等; 槽位 = 逐主题色号原值表(S4/D11 定稿:
+    # 显式 hex 原值, 六枚互异; prism 五主题原值表两两不同, 亮主题权重调档 14-16%); 权重百分比结构
     seen_sets = {}
+    prism_slot_sigs = {}
     for path in _TOKEN_FILES:
         rel = os.path.relpath(path, STATIC_ROOT).replace(os.sep, "/")
         txt = open(path, encoding="utf-8").read()
@@ -664,10 +666,14 @@ def test_vmr_css_layer_and_token_static():
         ), f"{rel} --vmk-* 令牌名集不对: 缺 {sorted(set(_SLOT_NAMES) - set(names))}, 多 {sorted(set(names) - set(_SLOT_NAMES))}"
         seen_sets[rel] = set(names)
         vals = dict(decls)
+        slots = []
         for i in range(1, 7):
             v = vals[f"--vmk-slot-{i}"].strip()
-            assert "var(--" in v, f"{rel} --vmk-slot-{i} 应引用皮肤语义令牌(零硬编码色值): {v}"
-            assert not re.search(r"#[0-9a-fA-F]{3,8}\b", v), f"{rel} --vmk-slot-{i} 写死了 hex 色值: {v}"
+            assert re.fullmatch(r"#[0-9a-fA-F]{6}", v), (f"{rel} --vmk-slot-{i} 应为逐主题色号原值表(6 位 hex 原值): {v}")
+            slots.append(v.lower())
+        assert len(set(slots)) == 6, f"{rel} 六枚色号原值应互异: {slots}"
+        if rel.startswith("prism/css/themes/"):
+            prism_slot_sigs[rel] = tuple(slots)
         w = vals["--vmk-tint-w"].strip()
         wp = vals["--vmk-tint-w-part"].strip()
         for label, raw in (("--vmk-tint-w", w), ("--vmk-tint-w-part", wp)):
@@ -675,6 +681,9 @@ def test_vmr_css_layer_and_token_static():
         full = float(w.rstrip("%"))
         part = float(wp.rstrip("%"))
         assert 0 < part < full <= 100, f"{rel} 权重结构应满足 0 < part < full <= 100: {w} / {wp}"
+        if rel in ("prism/css/themes/frost.css", "prism/css/themes/golden.css"):
+            assert 14 <= full <= 16, f"{rel} 亮主题 tint 权重应在 D11 调档区间 14-16%: {w}"
+    assert len(set(prism_slot_sigs.values())) == len(prism_slot_sigs), (f"prism 五主题色号原值表应逐主题取值两两不同: {prism_slot_sigs}")
     ref = next(iter(seen_sets.values()))
     for rel, s in seen_sets.items():
         assert s == ref, f"{rel} 的 --vmk-* 令牌名集与其它皮肤不等(四皮肤同标门禁)"

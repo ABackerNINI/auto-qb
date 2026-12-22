@@ -18,9 +18,9 @@ steps:
   evidence: 行右键「标识」子菜单(仅映射 tag 源, 走 /api/tags+_cmd_tags 幂等链) + ctx_menu 注册表 submenu + 定制面板可显隐；幂等/多选/单组/空态 node 电池与 e2e 全绿；评审 r1 自查闭合(blocker 0，修 3，引文 5/5)
   updated: 2026-12-23 01:44
 - id: presets-palette
-  state: open
-  evidence: ''
-  updated: 2026-12-16 02:30
+  state: done
+  evidence: 6 项预置核对(D7) + 四皮肤/prism 五主题逐主题色号原值表定稿(亮主题 16%/8% 深色相档) + e2e 通道差核色断言(全槽位/合成选中底)；评审 r1 自查闭合(blocker 0，修 2，引文 2/2)
+  updated: 2026-12-23 02:24
 - id: guards
   state: open
   evidence: ''
@@ -70,5 +70,20 @@ events:
   step: ''
   from: ''
   to: 'S3 评审 r1 自查闭合对照表: F1(minor, visual_markers_menu.js:98 引文PASS, 创建标签 POST 失败静默吞错)已对齐 metaAddNewTags 加 warn toast 不阻断 bulk; F3(minor, visual_markers_menu.js:114 引文PASS, busy 闸失败路径无断言)node 电池补 POST reject 与 _postWaitCmd=false 两例复位断言; F4(minor, visual_markers_menu.js:88 引文PASS, 单组部分已带/多选 keys+hashes 未覆盖)node 电池补两例; 两条 nit 留痕不修; 计数 修 3/入池 0/检 5/5/轮 1/基 035c5560e192; 增量 81 行<=100 无 blocker 未触敏感面 -> 自查通道允许'
+- time: 2026-12-23 02:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S4 presets-palette 实现完成（6 项预置核对 + 四皮肤/prism 五主题逐主题色号原值表与亮主题 16%/8% 调档 + 通道差核色断言），进入评审批次
+- time: 2026-12-23 02:24
+  command: kb.step
+  step: presets-palette
+  from: open
+  to: done
+- time: 2026-12-23 02:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S4 评审 r1 自查闭合对照表: F1(minor, tests/e2e/visual-markers.spec.mjs:890 引文PASS, 亮主题选中底只读 backgroundColor 漏 backgroundImage 渐变叠层)新增 blendOver/rowBgRgb 合成底色并加 frost/golden 渐变存在断言; F2(minor, tests/e2e/visual-markers.spec.mjs:521 引文PASS, §2 仅槽 2 对 hover/选中做通道差)抽公共 helper 使四皮肤全部六槽统一校验两两/对底色/对 hover/选中底通道差; 计数 修 2/入池 0/检 2/2/轮 1/基 df10b22c982a; 增量 83 行<=100 无 blocker 未触敏感面 -> 自查通道允许'
 hold: ''
-checksum: 45db227770fe3cb1ad8e0620a13ac3abe79c81dbe03deff9d3ca48dec4301e37
+checksum: 76aa929fc606453e3436dcc0e36c3f5575e172e04673e687f27e995f7b8667bc

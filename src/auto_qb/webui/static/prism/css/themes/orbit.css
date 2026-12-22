@@ -99,14 +99,14 @@
   --path-src: #8f9fc7;
   --knob: #fff;
 
-  /* 视觉标识色号槽位(计划 26-12-16-0230 S2/D11): 1 待删红 / 2 特殊橙 / 3 在追蓝 / 4 珍藏琥珀 / 5 暂缓紫灰 / 6 看过灰绿;
-   * 逐主题一套(五主题同名同集, 与 atlas/console/flux 令牌名集相等); 基值引用本主题语义色令牌自动随主题适配 */
-  --vmk-slot-1: var(--error);
-  --vmk-slot-2: var(--hr-pending);
-  --vmk-slot-3: var(--blue);
-  --vmk-slot-4: var(--warn);
-  --vmk-slot-5: var(--violet);
-  --vmk-slot-6: color-mix(in srgb, var(--teal) 60%, var(--fg-dim));
+  /* 视觉标识色号槽位(计划 26-12-16-0230 S4/D11 定稿): 1 待删红 / 2 特殊橙 / 3 在追蓝 / 4 珍藏琥珀 / 5 暂缓紫灰 / 6 看过灰绿;
+   * 逐主题色号原值表(本主题专属取值; 五主题同名同集, 与 atlas/console/flux 令牌名集相等); 经 tint 混色后两两可辨 */
+  --vmk-slot-1: #f04f58;
+  --vmk-slot-2: #ff941f;
+  --vmk-slot-3: #1471f2;
+  --vmk-slot-4: #eed35c;
+  --vmk-slot-5: #9b68e0;
+  --vmk-slot-6: #3fa9a8;
   /* 行底色 tint 权重(深色档): 满强度 / 部分命中弱化(组行部分命中弱化呈现) */
   --vmk-tint-w: 20%;
   --vmk-tint-w-part: 10%;
