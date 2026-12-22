@@ -3,7 +3,7 @@
 守什么: 场景套件已搬进 memory-bank skill 内自包含, 但「本仓有没有给它登记入口」仍是**项目事实** ——
 skill 那边的测试不可能断言宿主项目的 `.commands/test/config.toml`(那正是它刻意解耦掉的东西)。
 所以由本文件守两件事: 入口仍注册且指向 skill 内的 `tests/`; 该目录仍在 `pyproject` 的
-`testpaths` 之外(否则 `test.quick` / `test.full` / CI 会把它收进默认收集面)。
+`testpaths` 之外(否则 `test.full` / CI 会把它收进默认收集面)。
 
 解耦不变量用 AST 查判据, 不用字符串黑名单(黑名单换个变量名就绕过, 评审 F5/F8/F12/F18):
 夹具的拷贝源只允许 `FIXTURES` / `SKILL_ROOT` / 引擎, 任何 `/` 路径表达式从 skill 根向上累计不得超过

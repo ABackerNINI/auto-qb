@@ -125,12 +125,12 @@ def test_conclusion_patterns_are_anchored():
 
 
 def test_silent_success_flag_parsed_from_config():
-    """test.full/quick/commands 声明了 silent_success —— 引擎从真实包配置解析出该旗标; 信息类不声明。
-    test.commands 承接旧 test.pkg 的 silent_success(改名合并, 计划 26-12-22-0428 D5)。"""
+    """test.full/commands 声明了 silent_success —— 引擎从真实包配置解析出该旗标; 信息类不声明。
+    test.commands 承接旧 test.pkg 的 silent_success(改名合并, 计划 26-12-22-0428 D5);
+    test.quick 已禁用删除(26-12-22-0138 两态化)。"""
     mod = engine
     tree = mod.C.load_tree()
     assert tree.tasks["test.full"].silent_success is True
-    assert tree.tasks["test.quick"].silent_success is True
     assert tree.tasks["test.commands"].silent_success is True
     assert tree.tasks["kb.active"].silent_success is False  # 信息类: 成功全文透传, 靠声明而非引擎摘要省 token
 
@@ -951,7 +951,7 @@ def test_sync_task_host_flag_absent_in_real_config():
         "dev.e2e", "dev.e2e-fast-shard", "dev.e2e-perf-serial", "env.sync",
         "ship.commit", "test.fix", "test.full", "test.linux", "test.linux-clean",
         "test.linux-env", "test.one", "test.perf", "test.commands",
-        "test.quick", "test.random-order",
+        "test.random-order",
     ))
     actual_host_true = sorted(tid for tid, task in tree.tasks.items() if task.host)
     assert actual_host_true == expected_host_true, (actual_host_true, expected_host_true)

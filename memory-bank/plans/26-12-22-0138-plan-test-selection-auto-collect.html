@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试选择全自动采集改造(两态化与禁用quick)</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-selection-auto-collect">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-22-0138">
+<meta name="doc-updated" content="26-12-22-0305">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-22-0138-test-selection-auto-collect.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-17-0154-plan-test-selection-coverage.html, memory-bank/plans/26-12-19-0043-plan-test-selection-coverage-remediation.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-selection-auto-collect</div>
+<h1>测试选择全自动采集改造(两态化与禁用quick)</h1>
+<p class="lede">本篇只回答: 怎么把本地 <code>test.full</code> 改成「两态化 + 采集全自动闭环」——取消独立 collect 态并入 full、full 跑全量时顺便自动采集并前移 base、禁用 quick、去掉 <code>--reason</code> 必填、采集文件做好引导并排除出评审面。不动 CI, CI 恒全量零改动。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-22-0138 · <b>doc-updated</b> 26-12-22-0305 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> grilling 会话 2026-12-22 用户逐项拍板(§06 D1–D11); 前序计划 26-12-17-0154(D1–D16)/返修 26-12-19-0043、issue 26-12-21-0427 为约束与现状依据
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景与目标。</b>现行选择化的两个实测痛点: ①采集轮只加 <code>--cov-context=test</code> 并打印手采指令, collector 无人触发, 映射 <code>base_commit</code> 永不前进; ②D9 窗口自采集提交起累积, 3 天改动把所有测试都触发却仍不重采(7 天时钟未到)。目标是<b>全自动、无钉死</b>: full 跑全量顺便完成采集闭环、窗口能归零、选择化真正生效。</p>
+<p><b>设计底线(不变量)。</b></p>
+<ul>
+<li><b>fail-closed,永不漏跑</b>(沿用 D10): 任何不确定性退化为全跑/多跑; collector 失败即整轮失败, 不静默放行。</li>
+<li><b>覆盖率闸语义</b>(沿用 D2/D12): 闸只对全量收集面成立; 合并后闸只在 full 判, selective 不判闸、不落切片、响亮声明。</li>
+<li><b>权威面与隔离不动</b>(沿用 D2/D4): CI 恒全量零改动; 裸 pytest 永不选择; real 面维持 <code>-m "not real_machine"</code> 隔离。</li>
+<li><b>映射进 git</b>(沿用 D5): 自动写出的 map 作为回写件随正常提交入库; collector 只写文件、不碰 git, commit/push 仍需用户显式授权。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+<li><b>三态并存且 collect 无出口</b>: <code>scripts/test_selection.py</code> 的 <code>decide()</code> 返回 selective / full / collect; collect 的三条分支(<code>base-invalid</code>:503 / <code>shared-test-infra</code>:530 / <code>stale-collection</code>:583)带 directive 但只 print, 无自动采集入口 —— 全仓 <code>collect_map()</code> 调用者仅采集器 main 与 self-test。</li>
+<li><b>merge 规则钉死 base</b>: 采集器幂等 merge(<code>collect_test_selection_map.py</code>:177-234)对 <code>base_commit</code> 取老者(D7 保守), 即使重采也无法前移基准、窗口不归零。</li>
+<li><b>窗口退化无重采</b>: D9 对比采集提交起全部改动, 7 天时钟(<code>MAX_AGE_DAYS=7</code>)未到则不升级; 153/418 未映射文件恒选中(约 36.6% 底噪)。</li>
+<li><b>quick 冗余</b>: 26-12-06 起提交闸门已是 <code>test.full</code> 独自把关(<code>.my-commit-flow.toml</code>:106), quick 退回迭代期; 选择化修好后 quick 基本无优势, 且多一套包装/守阵/口径维护面。</li>
+<li><b>采集文件进评审面</b>: <code>test-selection-map.json</code> 不在 <code>BOOKKEEPING_PREFIXES</code>(<code>review_content.py</code>:76 / <code>commit.py</code>:102), 自动写会污染评审行数与基哈希; 工作树多出改动又无引导, 新接手 agent 易疑惑。</li>
+<li><b><code>--reason</code> 必填</b>: <code>test_full_reason.py</code> 缺理由 rc=1 拒跑, 为"防误跑全量"的旧门槛; 两态化后 full 自带采集, 门槛失去意义。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线</b>: 以 <code>full</code> 为主态合并 collect, 打通"判定 → 全量+contexts → 自动采集 → base 前移 → 窗口归零"闭环; 同步清理 quick 与 <code>--reason</code>、做好引导与评审排除。六步见 §04。</p>
+<table>
+<tr><th>维度</th><th>合并前 full</th><th>合并前 collect</th><th>合并后 full</th></tr>
+<tr><td><code>mode</code> / 跑全量</td><td>full / ✓</td><td>collect / ✓</td><td><b>full / ✓</b></td></tr>
+<tr><td>判覆盖率闸 + 落切片</td><td>✓</td><td>✓</td><td>✓(<code>drop_baseline_slice=False</code>)</td></tr>
+<tr><td><code>--cov-context=test</code></td><td>✗</td><td>✓</td><td><b>✓</b></td></tr>
+<tr><td>自动跑 collector + 前移 base</td><td>✗</td><td>✗</td><td><b>✓(新增核心)</b></td></tr>
+<tr><td><code>directive</code></td><td>空</td><td>非空(手采指令)</td><td><b>空, 改一行声明已自动采集</b></td></tr>
+</table>
+<p><code>reason</code> 继续区分触发来源, <code>mode</code> 统一 <code>full</code>; <code>selective</code> 保持独立。唯一例外 <code>selection-not-enabled</code> 维持纯全量、不采集、不写映射(poka-yoke)。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>step</th><th>内容</th><th>验收判据</th></tr>
+<tr><td><code>s1-selector</code></td><td><code>decide()</code> 取消 collect 态, 原三条 collect 分支与新增选择率退化触发统一返回 <code>full</code>; 加 <code>selected / 全集 &gt; 60%</code> 触发(7 天时钟降兜底); 响亮声明从手采指令改为"已自动采集"。自测断言同步。</td><td>selector <code>--self-test</code> 绿; 真实输入下退化场景返回 full 且 directive 为空; 选择化不受影响</td></tr>
+<tr><td><code>s2-collect-loop</code></td><td>full 轮 pytest 成功后包装器自调 collector: 写全新映射(覆盖 D7 base 取老)、base 前移本轮 HEAD、窗口归零; collector 失败即整轮 rc≠0、不写映射、base 不前移(自愈); collector 只写文件不碰 git; map 顶层加 <code>_guidance</code> 引导字段 + 采集完成响亮输出行 + <code>run.md</code>/<code>README</code> 口径。</td><td>陈旧/缺失映射下一次 full 自动闭环、无人敲 collector; collector 失败 loud 且不写映射; 引导三处齐全</td></tr>
+<tr><td><code>s3-remove-reason</code></td><td>去 <code>--reason</code> 必填: <code>test_full_reason.py</code> 支持无参; <code>.my-commit-flow.toml</code> 闸门行去 <code>--reason "提交闸门"</code>; <code>last.json</code> 的 <code>reason</code> 自动填决策来源; <code>config.toml</code> note 与自测同步。</td><td><code>commands run test.full</code> 无参可跑; last.json 带决策 reason; 相关定向测试绿</td></tr>
+<tr><td><code>s4-disable-quick</code></td><td>删 <code>[tasks."test.quick"]</code> 及 <code>test_quick_reason.py</code>/<code>test_quick_reason_wiring.py</code>; 清 <code>SHARED_TEST_INFRA_PATHS</code> 成员、<code>test_test_full_reason.py</code> 双 task 循环、<code>test_gate_timeouts.py</code> quick 项等硬编码; 改 <code>config.toml</code>/<code>README</code>/<code>run.md</code>/<code>real-machine.md</code> 现行口径(历史流水数字不篡改)。</td><td><code>commands list</code> 无 test.quick; 全仓现行口径无 quick 悬空引用; 守阵绿</td></tr>
+<tr><td><code>s5-review-exclude</code></td><td><code>test-selection-map.json</code> 加入 <code>BOOKKEEPING_PREFIXES</code>(<code>review_content.py</code> + <code>commit.py</code> 两处同源), 不计评审行、不进派遣单可评清单、不影响基哈希。</td><td>仅改 map 的批次 <code>review.pack</code> 实算 0 行、基哈希不变; 排除面相关测试绿</td></tr>
+<tr><td><code>s6-verify</code></td><td>验收五条(见下)逐条实测; code-review + <code>test.full</code> 闸门 + <code>kb.wrap</code> 收口。</td><td>五条全过; 评审零 actionable; 闸门绿</td></tr>
+</table>
+<p><b>验收五条(§04 s6 判据)</b>: ①陈旧/缺失映射下一次 full 自动完成采集闭环、base 前移、无人敲 collector; ②连续小改动稳定走 selective; ③窗口退化(选择率 &gt; 60%)自动转 full 重采、下轮恢复 selective; ④fail-closed 不漏跑(<code>--force</code>/映射损坏/共享清单/collector 失败 loud 各就位); ⑤不破既有守阵(闸只在 full 判、selective 不判不落切片、D4 real 隔离、裸 pytest 永不选择、毒源守阵)。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p><b>无遗留</b> —— D1–D11 已于 grilling 会话全部拍板(§06)。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>#</th><th>拍板</th><th>结论(2026-12-22 grilling 会话)</th></tr>
+<tr><td>D1</td><td>两态模型</td><td>取消干净 full 与独立 collect; <code>test.full</code> 两态 selective / full, <b>将 collect 并入 full</b>(以 full 为主态, 跑全量顺便采); full = 全量+contexts+自动采集+判闸落切片+前移 base+窗口归零</td></tr>
+<tr><td>D2</td><td>采集闭环与 base</td><td>full 轮 pytest 成功后包装器自调 collector, 写全新映射(覆盖 D7 base 取老)、base 前移本轮 HEAD; collector 只写文件不碰 git, commit/push 仍需显式授权</td></tr>
+<tr><td>D3</td><td>映射持久化</td><td>保留 D5 进 git, 自动写的 map 作回写件随正常提交入库</td></tr>
+<tr><td>D4</td><td>触发时机</td><td>fail-closed 与共享清单照旧转 full; 加选择率退化 <code>selected/全集 &gt; 60%</code> 自动转 full 重采; 7 天时钟降兜底</td></tr>
+<tr><td>D5</td><td>collector 失败</td><td>pytest 成功但 collector 失败: 整轮判失败、不写映射、报红, base 不前移, 下轮自愈(fail-closed)</td></tr>
+<tr><td>D6</td><td>禁用 quick</td><td>彻底删 <code>[tasks."test.quick"]</code> 与 <code>test_quick_reason*.py</code>, 清硬编码引用与现行文档口径(历史流水数字不篡改); D11 两态口径不再分叉</td></tr>
+<tr><td>D7</td><td>去 <code>--reason</code></td><td>取消必填, <code>test.full</code> 支持无参, 闸门行去 <code>--reason</code>; <code>last.json</code> 的 reason 自动填决策来源</td></tr>
+<tr><td>D8</td><td>引导</td><td>采集完成响亮输出行 + <code>run.md</code>/<code>README</code> 口径 + map 顶层 <code>_guidance</code> 字段; <b>不在 AGENTS.md 加</b></td></tr>
+<tr><td>D9</td><td>排除评审</td><td><code>test-selection-map.json</code> 加入 <code>BOOKKEEPING_PREFIXES</code> 两处同源抄本, 不计评审行/不进可评清单/不影响基哈希</td></tr>
+<tr><td>D10</td><td>验收口径</td><td>五条硬指标全收(见 §04 s6): 无人触发采集 + 退化自愈为相对旧设计新增指标</td></tr>
+<tr><td>D11</td><td>唯一例外</td><td><code>selection-not-enabled</code> 维持纯全量、不采集、不写映射(poka-yoke)</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>全量 contexts 成常态依赖</td><td>取消干净 full 后每次兜底都带 contexts</td><td>S0 毒源守阵与 S1 全量 contexts 健康(121.93s 全绿)从低频事件升为常态依赖; collector 失败面更频繁暴露, 按 D5 loud fail + base 不前移自愈</td></tr>
+<tr><td>自动写 map 弄脏工作树</td><td>每次 full 都改写映射</td><td>D3 进 git 作回写件随正常提交入库; D8 三处引导解释来源; 脏树挡独立 sync 由现有解锁配方处理, ship.commit 提交先行不挡</td></tr>
+<tr><td>collector 反复失败致循环 full</td><td>contexts 持续损坏</td><td>base 不前移, 每轮转 full 重采; 属 fail-closed 安全方向, 由人工按毒源/环境台账排查, 不静默放行</td></tr>
+<tr><td>quick 悬空引用漏清</td><td>历史测试/文档/守阵仍点名 quick</td><td>§04 s4 全仓普查现行引用逐项清理; 历史流水/档案数字为事实记录不篡改, 口径区分现行与历史</td></tr>
+<tr><td>评审排除面漏同步</td><td><code>review_content.py</code> 与 <code>commit.py</code> 两处抄本只改一处</td><td>两处同源同步, 以 <code>review.pack</code> 实算 0 行与基哈希不变双向核验</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-22-0138</span> 初版: grilling 会话 11 决策点拍板(D1–D11)+ 六步实施(s1-selector/s2-collect-loop/s3-remove-reason/s4-disable-quick/s5-review-exclude/s6-verify); 沿用前序计划 D2/D4/D5/D10/D12 不变量, 取消独立 collect 态并入 full、禁用 quick、去 --reason、引导与评审排除</li>
+  <li><span class="tag">R1 · 26-12-22-0305</span> s1-s6 全部实施并验收：两态化+选择率退化、full 自动采集闭环、去 --reason、禁 quick、map 排除评审面；两轮评审修 10 项零 actionable；五条硬验收全过</li>
+</ul>
+
+</div>
+</body>
+</html>

@@ -7,8 +7,8 @@
 - test_parse_reason_equals_form: `--reason=<text>` 抽出理由(含等号只切第一段)
 - test_parse_reason_keeps_extra_args: 其它参数(如 -k / 文件路径)原样透传
 - test_parse_reason_missing_value: `--reason` 缺值 → None, 不吞后续参数
-- test_parse_reason_empty_value: 空串理由 → None(由 main 统一拒跑)
-- test_parse_reason_whitespace_value: 纯空白理由 → 原样返回空白串(是否拒跑由 main 的 strip 判定)
+- test_parse_reason_empty_value: 空串理由 → None(遗留参数, 不再拒跑)
+- test_parse_reason_whitespace_value: 纯空白理由 → 原样返回空白串(遗留参数, 不再拒跑)
 - test_parse_reason_strips_bare_separator: 前导 `--` 被剥掉(REMAINDER 版本差兜底)
 - test_report_args_paths: 落盘旗标指向 `<reports>/junit.xml` 与 `<reports>/coverage.json`
 - test_parse_junit_counts_and_duration: junit 多 testsuite 汇总 passed/skipped/failed/时长; 缺失文件与坏格式 → 全 None
@@ -18,13 +18,12 @@
 - test_parse_coverage_totals: coverage.json 取 percent/statements/missed; 缺失/坏格式 → 全 None
 - test_write_report_fields: 结构化报告字段齐全(ts/head/branch/platform/reason/rc/passed/skipped/failed/duration_s/coverage_percent/statements/missed/mode/drop_baseline_slice)
 - test_write_report_missing_artifacts: 落盘产物缺失时数值字段为 None, 仍写出 last.json
-- test_main_rejects_without_reason: 无理由 → rc=1 + 用法, 且不起子进程
-- test_main_rejects_whitespace_reason: 纯空白理由 → rc=1 + 用法, 且不起子进程
-- test_main_runs_full_with_reason: 有理由 → 原 full 命令 + 落盘旗标被起, cwd=仓库根, 理由只打印不传给 pytest
+- test_main_runs_without_reason: 无参直接跑原 full 命令 + 落盘旗标, cwd=仓库根, last.json reason=机器决策来源
+- test_main_legacy_reason_ignored: 遗留 --reason 不被拒跑也不透传给 pytest, last.json reason 仍取机器决策
 - test_main_propagates_child_rc: 子进程非 0 → 原样上抛(报告仍记 rc)
 - test_main_report_failure_keeps_rc: 写报告抛异常 → 只打 [WARN], rc 不变
 - test_main_help_and_safety: --help / --safety 不打子进程, rc=0
-- test_main_forwards_rest_args: --reason 之后的 rest 原样透传(排在落盘旗标之后)
+- test_main_forwards_rest_args: pytest 参数原样透传(排在落盘旗标之后)
 
 ## S5 / S6 接线 (计划 26-12-17-0154)
 - test_write_report_carries_selection_mode: 报告持久化 mode / drop_baseline_slice, 旧报告缺省按全量
@@ -49,6 +48,20 @@
 - test_main_selective_without_drop_flag_skips_cache: selective + drop=False → 不读写凭据
 - test_main_mark_failure_only_warns: 记账抛异常 → 只打 [WARN], rc 不变
 - test_main_post_run_tree_change_does_not_mark_green: 跑后树变 → 打 WARN 且不写绿凭据
+
+## 26-12-22-0138 s2 自动采集闭环 (D2 / D5 / D8 / D11)
+- test_main_full_auto_collect_refreshes_map_and_prints_guidance: full+auto_collect 成功后自调 collector 并打印引导行
+- test_main_full_collector_failure_loud_fails: collector 失败整轮 rc≠0、报红、不写映射、base 不前移
+- test_main_no_auto_collect_on_selective_or_poka_yoke_full: selective 与裸 full 不触发采集
+- test_main_explicit_no_auto_collect_full_skips: auto_collect=False 的 full 不触发采集
+- test_main_full_systemexit_from_collector_loud_fails: collector 抛 SystemExit 也报红 rc=1 (D5)
+- test_main_full_auto_collect_skipped_when_pytest_fails: pytest 失败轮不刷新映射/前移 base (rc==0 守卫)
+- test_collector_auto_collect_map_pytest_gate: auto_collect_map/write_map_atomic 的 pytest 门面覆盖(base 前移/他平台保留/_guidance/原子写/空 cov fail-closed)
+- test_run_auto_collect_uses_clone_instance_dir: discover_cov 收到本仓 <base>/<hash8> 或 --aq-tmp-dir, 非共享 base (F1 回归)
+
+## 26-12-22-0138 s3 去掉 --reason 必填 (D7)
+- test_main_runs_without_reason: 无参直接执行, last.json reason 自动填机器决策来源
+- test_main_legacy_reason_ignored: 遗留 --reason 兼容但不作门槛, 不进 pytest, 不覆盖机器 reason
 """
 
 from __future__ import annotations
@@ -56,7 +69,9 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -267,7 +282,7 @@ def test_main_cleans_stale_before_running(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(w.subprocess, "run", fake_run)
     monkeypatch.setattr(w, "REPORTS_DIR", tmp_path)
     monkeypatch.setattr(w, "_write_report", lambda reason, rc, **kwargs: None)
-    assert w.main(["--reason", "x"]) == 0
+    assert w.main([]) == 0
     assert seen == {"junit_gone": True, "coverage_gone": True}, ("起 pytest 前必须清掉上一轮 junit/coverage, 否则旧产物会冒充本轮结果")
 
 
@@ -284,6 +299,9 @@ class _MainProbe:
 
         monkeypatch.setattr(w.subprocess, "run", fake_run)
         monkeypatch.setattr(w, "REPORTS_DIR", tmp_path)
+        # 探针默认隔离真实凭据缓存(不复用也不记账); 凭据专项用例各自 monkeypatch 覆盖。
+        monkeypatch.setattr(w.gate_cache, "resolve", lambda *a, **k: (False, "探针不复用凭据"))
+        monkeypatch.setattr(w.gate_cache, "mark", lambda *a, **k: None)
         if write_report_raises:
 
             def boom(reason, rc, **kwargs):
@@ -298,38 +316,32 @@ class _MainProbe:
             monkeypatch.setattr(w, "_write_report", capture)
 
 
-def test_main_rejects_without_reason(monkeypatch, tmp_path, capsys) -> None:
+def test_main_runs_without_reason(monkeypatch, tmp_path, capsys) -> None:
+    """D7: 无参直接执行原 full 命令, last.json reason 自动填机器决策来源。"""
     probe = _MainProbe(monkeypatch, tmp_path)
-    assert w.main([]) == 1
-    assert probe.calls == [], "无理由时绝不能起 pytest"
-    err = capsys.readouterr().err
-    assert "用法" in err and "--reason" in err
+    assert w.main([]) == 0
+    assert len(probe.calls) == 1
+    argv, kwargs = probe.calls[0]
+    assert argv == [*w.PYTEST_CMD, *w._report_args(tmp_path)], "落盘旗标必须排在 rest 之前"
+    assert kwargs["cwd"] == str(w.REPO_ROOT)
+    assert "selection-not-enabled" in capsys.readouterr().out
+    assert probe.reports == [("selection-not-enabled", 0)], "reason 必须是机器决策来源"
 
 
-def test_main_rejects_whitespace_reason(monkeypatch, tmp_path, capsys) -> None:
-    """纯空白理由必须按「无理由」拒跑, 绝不能放行执行 pytest。"""
-    probe = _MainProbe(monkeypatch, tmp_path)
-    assert w.main(["--reason", "   "]) == 1
-    assert probe.calls == [], "纯空白理由时绝不能起 pytest"
-    err = capsys.readouterr().err
-    assert "用法" in err and "--reason" in err
-
-
-def test_main_runs_full_with_reason(monkeypatch, tmp_path, capsys) -> None:
+def test_main_legacy_reason_ignored(monkeypatch, tmp_path, capsys) -> None:
+    """D7: 遗留 --reason 兼容解析, 不拒跑、不透传 pytest、不覆盖机器 reason。"""
     probe = _MainProbe(monkeypatch, tmp_path)
     assert w.main(["--reason", "改了流量聚合, 全量复核"]) == 0
     assert len(probe.calls) == 1
-    argv, kwargs = probe.calls[0]
-    assert argv == [*w.PYTEST_CMD, *w._report_args(tmp_path)], "理由不得透传, 落盘旗标必须排在 rest 之前"
-    assert kwargs["cwd"] == str(w.REPO_ROOT)
-    assert "全量复核" in capsys.readouterr().out
-    assert probe.reports == [("改了流量聚合, 全量复核", 0)], "跑完必须落一次报告"
+    argv, _ = probe.calls[0]
+    assert argv == [*w.PYTEST_CMD, *w._report_args(tmp_path)], "遗留 reason 不得透传给 pytest"
+    assert probe.reports == [("selection-not-enabled", 0)], "机器 reason 优先于遗留 --reason"
 
 
 def test_main_forwards_rest_args(monkeypatch, tmp_path) -> None:
-    """--reason 之后的 rest 必须原样透传给 pytest, 排在落盘旗标之后。"""
+    """pytest 参数原样透传, 排在落盘旗标之后。"""
     probe = _MainProbe(monkeypatch, tmp_path)
-    assert w.main(["--reason", "x", "-k", "traffic"]) == 0
+    assert w.main(["-k", "traffic"]) == 0
     assert len(probe.calls) == 1
     argv, _kwargs = probe.calls[0]
     assert argv == [*w.PYTEST_CMD, *w._report_args(tmp_path), "-k", "traffic"]
@@ -337,14 +349,14 @@ def test_main_forwards_rest_args(monkeypatch, tmp_path) -> None:
 
 def test_main_propagates_child_rc(monkeypatch, tmp_path) -> None:
     probe = _MainProbe(monkeypatch, tmp_path, rc=7)
-    assert w.main(["--reason", "x"]) == 7
-    assert probe.reports == [("x", 7)], "非 0 rc 也要落报告(记录真实 rc)"
+    assert w.main([]) == 7
+    assert probe.reports == [("selection-not-enabled", 7)], "非 0 rc 也要落报告(记录真实 rc)"
 
 
 def test_main_report_failure_keeps_rc(monkeypatch, tmp_path, capsys) -> None:
     """报告写失败不得影响 rc —— 只打一行 [WARN]。"""
     probe = _MainProbe(monkeypatch, tmp_path, rc=3, write_report_raises=True)
-    assert w.main(["--reason", "x"]) == 3
+    assert w.main([]) == 3
     assert len(probe.calls) == 1
     assert "[WARN]" in capsys.readouterr().err
 
@@ -354,7 +366,7 @@ def test_main_help_and_safety(monkeypatch, tmp_path, capsys) -> None:
     assert w.main(["--help"]) == 0
     assert w.main(["--safety"]) == 0
     assert probe.calls == []
-    assert "--reason" in capsys.readouterr().out
+    assert "--select" in capsys.readouterr().out
 
 
 # --------------------------------------------------------------------------- #
@@ -393,7 +405,7 @@ def test_main_selective_feeds_file_list_and_no_cov(monkeypatch, tmp_path, capsys
     """--select + 选择化决策 -> pytest 收文件清单(非 tests)+--no-cov + 响亮声明。"""
     probe = _MainProbe(monkeypatch, tmp_path)
     monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _selective_decision())
-    assert w.main(["--select", "--reason", "x"]) == 0
+    assert w.main(["--select"]) == 0
     assert len(probe.calls) == 1
     argv, _ = probe.calls[0]
     assert "tests" not in argv, "选择化轮不得把 tests 目录整体喂给 pytest"
@@ -413,7 +425,7 @@ def test_main_selective_empty_short_circuits(monkeypatch, tmp_path, capsys) -> N
         "skipped_count": 1, "changed": [], "directive": "",
         "drop_baseline_slice": True,
     })
-    assert w.main(["--select", "--reason", "x"]) == 0
+    assert w.main(["--select"]) == 0
     assert probe.calls == [], "empty selective must not launch pytest"
     out = capsys.readouterr().out
     assert "无测试需跑" in out and "跳过执行" in out
@@ -423,7 +435,7 @@ def test_main_forced_full_bypasses_selection(monkeypatch, tmp_path, capsys) -> N
     """--force 决策 -> 跑整个 tests、无 --no-cov、无选择化声明。"""
     probe = _MainProbe(monkeypatch, tmp_path)
     monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _forced_decision())
-    assert w.main(["--select", "--force", "--reason", "x"]) == 0
+    assert w.main(["--select", "--force"]) == 0
     argv, _ = probe.calls[0]
     assert "tests" in argv and "--no-cov" not in argv
     out = capsys.readouterr().out
@@ -438,7 +450,8 @@ def test_main_bare_wrapper_never_selects(monkeypatch, tmp_path) -> None:
         raise AssertionError("无 --select 不得调用 compute_decision")
 
     monkeypatch.setattr(w, "compute_decision", boom)
-    assert w.main(["--reason", "x"]) == 0
+    assert w.main([]) == 0
+    assert w.main(["--select", "--no-select"]) == 0  # --no-select 压过 --select, 仍不进选择器
     argv, _ = probe.calls[0]
     assert "tests" in argv and "--no-cov" not in argv
 
@@ -453,7 +466,7 @@ def test_main_passes_changed_override_and_select(monkeypatch, tmp_path) -> None:
         return _forced_decision()
 
     monkeypatch.setattr(w, "compute_decision", capture)
-    assert w.main(["--select", "--reason", "x", "--changed-file", "src/a.py"]) == 0
+    assert w.main(["--select", "--changed-file", "src/a.py"]) == 0
     assert seen.get("select") is True
     assert seen.get("changed") == ["src/a.py"]
     assert probe.calls, "试跑仍需起 pytest"
@@ -466,17 +479,212 @@ def test_main_forwards_mode_and_drop_flag_to_report(monkeypatch, tmp_path) -> No
     """
     probe = _MainProbe(monkeypatch, tmp_path)
     monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _selective_decision())
-    assert w.main(["--select", "--reason", "x"]) == 0
+    assert w.main(["--select"]) == 0
     assert probe.report_kwargs[-1] == {"mode": "selective", "drop_baseline_slice": True, "reused": False}
 
-    assert w.main(["--reason", "x"]) == 0  # bare wrapper -> full
+    assert w.main([]) == 0  # bare wrapper -> full
     assert probe.report_kwargs[-1] == {"mode": "full", "drop_baseline_slice": False, "reused": False}
 
-    collect = {"mode": "collect", "reason": "stale-map", "selected": [], "skipped": [],
-               "skipped_count": 0, "changed": [], "directive": "", "drop_baseline_slice": False}
-    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: collect)
-    assert w.main(["--select", "--reason", "x"]) == 0
-    assert probe.report_kwargs[-1] == {"mode": "collect", "drop_baseline_slice": False, "reused": False}
+    full = {"mode": "full", "reason": "stale-collection", "selected": [], "skipped": [],
+            "skipped_count": 0, "changed": [], "directive": "",
+            "auto_collect": True, "drop_baseline_slice": False}
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: full)
+    monkeypatch.setattr(w, "run_auto_collect", lambda *args: {"base_commit": "head1234567890",
+                                                            "test_files": 265})
+    assert w.main(["--select"]) == 0
+    assert probe.report_kwargs[-1] == {"mode": "full", "drop_baseline_slice": False, "reused": False}
+
+# --------------------------------------------------------------------------- #
+# 26-12-22-0138 s2: full 自动采集闭环接线 (D2 / D5 / D8 / D11)
+# --------------------------------------------------------------------------- #
+def _full_decision(auto_collect: bool = True) -> dict:
+    return {
+        "mode": "full", "reason": "stale-collection", "selected": [], "skipped": [],
+        "skipped_count": 0, "changed": [], "directive": "",
+        "auto_collect": auto_collect, "drop_baseline_slice": False,
+    }
+
+
+def test_main_full_auto_collect_refreshes_map_and_prints_guidance(monkeypatch, tmp_path, capsys) -> None:
+    """D2/D8: full+auto_collect 在 pytest 成功后调 collector, 打印引导行, rc=0。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _full_decision(True))
+    seen: list[bool] = []
+
+    def fake_collect(*args):
+        seen.append(True)
+        return {"base_commit": "head1234567890abcdef", "test_files": 265}
+
+    monkeypatch.setattr(w, "run_auto_collect", fake_collect)
+    assert w.main(["--select"]) == 0
+    assert seen == [True], "pytest 成功后必须自动触发一次采集"
+    assert "--cov-context=test" in probe.calls[0][0], "full+auto_collect 必须带 contexts 供采集"
+    out = capsys.readouterr().out
+    assert "全量采集轮" in out and "[自动采集并前移 base]" in out, "决策声明须与 auto_collect 一致"
+    assert "自动采集完成" in out and "test-selection-map.json" in out
+    assert "随正常提交入库" in out and "不要手工编辑或回退" in out
+    assert probe.reports == [("stale-collection", 0)]
+
+
+def test_main_full_collector_failure_loud_fails(monkeypatch, tmp_path, capsys) -> None:
+    """D5: pytest 成功但 collector 失败 -> 整轮 rc≠0、报红、不写映射、base 不前移。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _full_decision(True))
+
+    def boom(*args):
+        raise RuntimeError("cov db unreadable")
+
+    monkeypatch.setattr(w, "run_auto_collect", boom)
+    marks: list[bool] = []
+    monkeypatch.setattr(w.gate_cache, "mark", lambda _root, ok, **k: marks.append(ok))
+    assert w.main(["--select"]) == 1, "collector 失败必须整轮判失败"
+    err = capsys.readouterr().err
+    assert "自动采集失败" in err and "base 未前移" in err
+    assert probe.reports == [("stale-collection", 1)], "报告必须记下真实失败 rc"
+    assert marks == [False], "采集失败必须清凭据(ok=False), 下轮才自愈真跑"
+
+
+def test_main_no_auto_collect_on_selective_or_poka_yoke_full(monkeypatch, tmp_path) -> None:
+    """D11: selective 与 selection-not-enabled 裸 full 都不得触发采集。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    called: list[bool] = []
+
+    def boom(*args):
+        called.append(True)
+        raise AssertionError("selective / poka-yoke full 不得触发 collector")
+
+    monkeypatch.setattr(w, "run_auto_collect", boom)
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _selective_decision())
+    assert w.main(["--select"]) == 0
+    assert w.main([]) == 0  # bare wrapper -> selection-not-enabled full
+    assert called == []
+    assert probe.calls
+
+
+def test_main_explicit_no_auto_collect_full_skips(monkeypatch, tmp_path) -> None:
+    """auto_collect=False 的 full 决策不触发采集。"""
+    _MainProbe(monkeypatch, tmp_path)
+    called: list[bool] = []
+
+    def boom(*args):
+        called.append(True)
+        raise AssertionError("auto_collect=False 不得触发 collector")
+
+    monkeypatch.setattr(w, "run_auto_collect", boom)
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _full_decision(False))
+    assert w.main(["--select"]) == 0
+    assert called == []
+
+
+def test_main_full_systemexit_from_collector_loud_fails(monkeypatch, tmp_path, capsys) -> None:
+    """D5: _pick_root()/discover_cov() 的 SystemExit 也必须被捕成报红, 不裸崩。"""
+    _MainProbe(monkeypatch, tmp_path)
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _full_decision(True))
+
+    def boom(*args):
+        raise SystemExit("no 'cov' found under instance root")
+
+    monkeypatch.setattr(w, "run_auto_collect", boom)
+    assert w.main(["--select"]) == 1
+    err = capsys.readouterr().err
+    assert "自动采集失败" in err and "base 未前移" in err and "下一轮 full" in err
+
+
+def test_main_full_auto_collect_skipped_when_pytest_fails(monkeypatch, tmp_path) -> None:
+    """D2/D5: full+auto_collect=True 但 pytest 失败(rc≠0) 时绝不刷新映射/前移 base。"""
+    probe = _MainProbe(monkeypatch, tmp_path, rc=7)
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _full_decision(True))
+    called: list[object] = []
+
+    def boom(*args):
+        called.append(True)
+        raise AssertionError("pytest 失败轮不得触发 collector")
+
+    monkeypatch.setattr(w, "run_auto_collect", boom)
+    assert w.main(["--select"]) == 7
+    assert called == []
+    assert probe.reports == [("stale-collection", 7)]
+
+
+def test_run_auto_collect_uses_clone_instance_dir(monkeypatch, tmp_path) -> None:
+    """F1: discover_cov 必须收到本仓 <base>/<hash8>(或 --aq-tmp-dir), 不是共享 base。"""
+    fake_bootstrap = SimpleNamespace(
+        _pick_root=lambda: tmp_path / "base",
+        _repo_hash=lambda: "deadbeef",
+        _requested_dir_name=lambda argv: next(
+            (a.split("=", 1)[1] for a in argv if a.startswith("--aq-tmp-dir=")), None
+        ),
+    )
+    monkeypatch.setitem(sys.modules, "_tmp_bootstrap", fake_bootstrap)
+    seen: list[str] = []
+    monkeypatch.setattr(collector, "discover_cov", lambda root: seen.append(root) or "cov.db")
+    monkeypatch.setattr(collector, "auto_collect_map",
+                        lambda db, repo, mp, **kw: ({"test_files": {}}, {"base_commit": "head"}))
+    monkeypatch.setattr(collector, "write_map_atomic", lambda mp, data: None)
+    monkeypatch.setattr(w, "_git", lambda args: "head")
+    w.run_auto_collect([])
+    assert seen == [str(tmp_path / "base" / "deadbeef")], seen
+    w.run_auto_collect(["--aq-tmp-dir=deadbeef.diag"])
+    assert seen[-1] == str(tmp_path / "base" / "deadbeef.diag"), seen
+
+
+def test_collector_auto_collect_map_pytest_gate(tmp_path) -> None:
+    """D2/D5/D6/D8: auto_collect_map + write_map_atomic 在 pytest 门面下的直接覆盖。"""
+    import sqlite3
+
+    adir = tmp_path
+    adb = adir / "cov"
+    con = sqlite3.connect(str(adb))
+    con.execute("CREATE TABLE context (id INTEGER PRIMARY KEY, context TEXT)")
+    con.execute("CREATE TABLE file (id INTEGER PRIMARY KEY, path TEXT)")
+    con.execute("CREATE TABLE arc (context_id INTEGER, file_id INTEGER, fromno INTEGER, tono INTEGER)")
+    con.execute("INSERT INTO context VALUES (1, 'tests/unit/test_a.py::test_x|run')")
+    con.execute("INSERT INTO file VALUES (1, ?)", (str(adir / "src" / "a.py"),))
+    con.execute("INSERT INTO arc VALUES (1, 1, 1, 2)")
+    con.commit()
+    con.close()
+    (adir / "src").mkdir(exist_ok=True)
+    (adir / "src" / "a.py").write_text("a = 1\n", encoding="utf-8")
+    (adir / "tests" / "unit").mkdir(parents=True, exist_ok=True)
+    (adir / "tests" / "unit" / "test_a.py").write_text("def test_x(): pass\n", encoding="utf-8")
+    amap = adir / "map.json"
+    prev = {"schema_version": collector.SCHEMA_VERSION, "test_files": {
+        "tests/unit/test_z.py": {
+            "platform_footprints": {"linux": ["src/z.py"]},
+            "platform_ts": {"linux": "2026-01-01T00:00:00Z"},
+            "base_commit": "oldbase",
+            "test_file_hash": "z",
+        },
+    }}
+    amap.write_text(json.dumps(prev, indent=2), encoding="utf-8")
+    merged, stats = collector.auto_collect_map(
+        str(adb), str(adir), str(amap), platform="win32",
+        ts="2026-12-22T00:00:00Z", base_commit="headnew", min_agg_entries=1,
+    )
+    assert stats["mode"] == "auto" and stats["base_commit"] == "headnew"
+    assert merged[collector.GUIDANCE_KEY] == collector.GUIDANCE_TEXT
+    a = merged["test_files"]["tests/unit/test_a.py"]
+    z = merged["test_files"]["tests/unit/test_z.py"]
+    assert a["base_commit"] == "headnew", "refreshed platform base must advance"
+    assert z["platform_footprints"] == {"linux": ["src/z.py"]}, "other platform preserved"
+    assert z["base_commit"] == "oldbase", "untouched platform base must stay old"
+    collector.write_map_atomic(str(amap), merged)
+    assert list(adir.glob(".test-selection-map.*.tmp")) == []
+    assert json.loads(amap.read_text(encoding="utf-8"))[collector.GUIDANCE_KEY] == collector.GUIDANCE_TEXT
+    # hollow coverage DB must fail closed without touching the map
+    empty_db = adir / "cov_empty"
+    con = sqlite3.connect(str(empty_db))
+    con.execute("CREATE TABLE context (id INTEGER PRIMARY KEY, context TEXT)")
+    con.execute("CREATE TABLE file (id INTEGER PRIMARY KEY, path TEXT)")
+    con.execute("CREATE TABLE arc (context_id INTEGER, file_id INTEGER, fromno INTEGER, tono INTEGER)")
+    con.commit()
+    con.close()
+    before = amap.read_text(encoding="utf-8")
+    with pytest.raises(RuntimeError, match="too few"):
+        collector.auto_collect_map(str(empty_db), str(adir), str(amap),
+                                   platform="win32", base_commit="headnew2",
+                                   min_agg_entries=1)
+    assert amap.read_text(encoding="utf-8") == before, "map must stay intact on fail-closed"
 
 
 # --------------------------------------------------------------------------- #
@@ -486,9 +694,11 @@ def test_compute_decision_delegates_to_real_selector(monkeypatch, tmp_path) -> N
     # F7: run the REAL compute_decision against a temp map (no canned decision)
     # and assert it delegates to sel.decide with the expected mode.
     tf = "tests/unit/test_real_route.py"
+    idle = "tests/unit/test_idle.py"
     p = tmp_path / tf
     p.parent.mkdir(parents=True)
     p.write_text("body", encoding="utf-8")
+    (tmp_path / idle).write_text("idle", encoding="utf-8")
     digest = hashlib.sha256(b"body").hexdigest()
     entry = {
         "platform_footprints": {sel.current_platform(): ["src/real.py"]},
@@ -496,7 +706,15 @@ def test_compute_decision_delegates_to_real_selector(monkeypatch, tmp_path) -> N
         "base_commit": "base",
         "test_file_hash": digest,
     }
-    map_data = {"schema_version": sel.SCHEMA_VERSION, "test_files": {tf: entry}}
+    idle_entry = {
+        "platform_footprints": {sel.current_platform(): ["src/idle.py"]},
+        "platform_ts": {sel.current_platform(): "2999-01-01T00:00:00Z"},
+        "base_commit": "base",
+        "test_file_hash": hashlib.sha256(b"idle").hexdigest(),
+    }
+    # Two mapped universe files; only 1/2 = 0.5 selected -> below the D4 0.60
+    # degeneration threshold so this test exercises the selective route.
+    map_data = {"schema_version": sel.SCHEMA_VERSION, "test_files": {tf: entry, idle: idle_entry}}
     map_path = tmp_path / "map.json"
     map_path.write_text(json.dumps(map_data), encoding="utf-8")
     monkeypatch.setattr(w, "MAP_PATH", map_path)
@@ -523,8 +741,10 @@ def test_compute_decision_delegates_to_real_selector(monkeypatch, tmp_path) -> N
 
 
 def test_config_toml_select_flag_is_wired() -> None:
-    # F8: both run lines carry --select, and the flag is parsed by the wrapper.
+    # F8: test.full run line carries --select, and the flag is parsed by the wrapper.
+    # 26-12-22-0138 D6: test.quick disabled/removed.
     cfg = (Path(w.REPO_ROOT) / ".commands" / "test" / "config.toml").read_text(encoding="utf-8")
+    assert '[tasks."test.quick"]' not in cfg, "test.quick 必须已禁用删除"
 
     def run_line(task: str) -> str:
         marker = '[tasks."' + task + '"]'
@@ -536,11 +756,10 @@ def test_config_toml_select_flag_is_wired() -> None:
                 return line
         raise AssertionError("missing run line for " + task)
 
-    for task in ("test.full", "test.quick"):
-        line = run_line(task)
-        assert "--select" in line, task + " run line must pass --select: " + line
-        opts, _rest = w.parse_selection_args(["--select"])
-        assert opts["select"] is True
+    line = run_line("test.full")
+    assert "--select" in line, "test.full run line must pass --select: " + line
+    opts, _rest = w.parse_selection_args(["--select"])
+    assert opts["select"] is True
 
 
 # --------------------------------------------------------------------------- #
@@ -608,7 +827,7 @@ def test_main_forwards_guard_warning(monkeypatch, tmp_path) -> None:
         return _forced_decision()
 
     monkeypatch.setattr(w, "compute_decision", capture)
-    assert w.main(["--select", "--reason", "x"]) == 0
+    assert w.main(["--select"]) == 0
     assert probe.calls and seen["extra_warning"] == "map schema guard: bad"
 
 
@@ -753,14 +972,14 @@ def test_main_selective_round_skips_cache(monkeypatch, tmp_path) -> None:
 
 
 def test_main_collect_round_marks_credential(monkeypatch, tmp_path) -> None:
-    """采集轮是全量收集面 + 覆盖率, 与 full 同档参与缓存。"""
+    """两态化后 full+auto_collect 轮是全量收集面 + 覆盖率, 参与凭据记账。"""
     probe = _MainProbe(monkeypatch, tmp_path)
     marks: list[bool] = []
-    collect = {"mode": "collect", "reason": "stale-map", "selected": [], "skipped": [],
-               "skipped_count": 0, "changed": [], "directive": "", "drop_baseline_slice": False}
-    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: collect)
+    monkeypatch.setattr(w, "compute_decision", lambda opts, **kwargs: _full_decision(True))
+    monkeypatch.setattr(w, "run_auto_collect",
+                        lambda *args: {"base_commit": "head1234567890", "test_files": 265})
     monkeypatch.setattr(w.gate_cache, "mark", lambda _root, ok, **k: marks.append(ok))
-    assert w.main(["--select", "--reason", "x"]) == 0
+    assert w.main(["--select"]) == 0
     assert probe.calls and marks == [True]
 
 

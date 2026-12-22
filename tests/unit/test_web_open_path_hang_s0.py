@@ -177,7 +177,7 @@ def test_open_path_enqueue_returns_immediately_under_shell_hang(web_env, tmp_pat
         assert receipt["status"] == "ok"
         assert receipt["truth"] == {"opened": target_norm, "select": False}
     finally:
-        release.set()  # 无论断言成败都放闸, 防拖死 test.quick -n 8 worker
+        release.set()  # 无论断言成败都放闸, 防拖死测试 -n 8 worker
 
 
 def test_open_path_endpoint_diag_mode_watchdog_only_at_daemon_entry(web_env, tmp_path, monkeypatch):

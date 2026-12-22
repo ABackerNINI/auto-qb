@@ -88,7 +88,7 @@ class Task:
     risky: bool = False
     pin: bool = False
     # W2-4(计划 26-09-28-0157 §10): 成功路径只出结论行、不打「略过 N 行」提示 —— 给"成功即静默"
-    # 的任务(test.full / test.quick)声明; 信息类命令(kb.active 等)**不加**, 它们的有损摘要靠提示兜底。
+    # 的任务(test.full / test.pkg)声明; 信息类命令(kb.active 等)**不加**, 它们的有损摘要靠提示兜底。
     silent_success: bool = False
     # 命令成功静默(计划 26-12-10-1112): 成功路径不逐条打引擎的 `[ok] <task> (耗时)` 行 ——
     # 只压这一行, 不改输出内容/结论行/_emit/失败路径; 与 silent_success 相互独立(可只设其一或都设)。

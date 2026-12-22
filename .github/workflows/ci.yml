@@ -75,7 +75,7 @@ jobs:
         run: uv run pytest tests -q
 
   # perf 族(计划 26-12-06-0854 §04 S2/D8): 整文件 skipif(_COV_MEASURING), 带覆盖率的 test job 与
-  # test.quick 都跑不到本族。本 job = **镜像滞后兜底, 只判可执行性、不判阈值**(A4 计时在 runner 上
+  # 本地 test.full 都跑不到本族。本 job = **镜像滞后兜底, 只判可执行性、不判阈值**(A4 计时在 runner 上
   # 与本地差异大, 阈值判定留本地 test.perf); continue-on-error 让环境漂移不拦主线。
   test-perf:
     name: Perf (A4 baseline, ubuntu-latest)

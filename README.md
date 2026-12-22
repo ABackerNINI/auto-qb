@@ -260,8 +260,7 @@ auto-qb 是**微内核 + 插件式模块**结构(2026-09 内核化重构落地):
 ```text
 commands run env.sync                              # 同步依赖(含开发/测试依赖)
 
-commands run test.full -- --reason "<说明>"        # 提交闸门/收尾默认: 带覆盖率, --reason 必填
-commands run test.quick                            # 迭代期本地快跑: 无覆盖率, 不是提交依据
+commands run test.full                             # 提交闸门/收尾默认: 选择化子集跑或全量+覆盖率+自动采集刷新映射
 commands run test.fix -- <上次失败用例>             # 迭代失败回路: 改完先重跑失败用例, 绿了再提交
 commands run test.one -- tests/unit/xxx.py 或 -- -k <kw>   # 单文件/-k 排查: 内置 --no-cov
 commands run test.perf                             # 性能基准: 无插桩环境跑 A4 + kb 索引 2s

@@ -1,12 +1,12 @@
-"""test.full 的 --reason 守门包装器(26-11-30 测试提速改造 D5; 26-12-06-0854 §04 S2 加结构化报告)。
+"""test.full 的选择消费包装器(26-11-30 测试提速改造 D5; 26-12-06-0854 §04 S2 结构化报告; 26-12-22-0138 两态化)。
 
 用法:
-    commands run test.full -- --reason "改了流量聚合, 全量复核"
-    python .commands/test/scripts/test_full_reason.py --reason "改了流量聚合, 全量复核"
+    commands run test.full
+    python .commands/test/scripts/test_full_reason.py
 
-无 --reason(或空理由)→ rc=1 + 用法, **不跑 pytest**; 有 → 执行原 full 命令
-`uv run pytest tests -q`(额外参数原样透传给 pytest)。本包装只做「确认理由」一件事:
-不缩样本、不松判据、不加静默重试, 覆盖率闸仍由全量收集面上的 conftest 判定。
+无参直接执行(26-12-22-0138 D7 取消 --reason 必填; 旧 --reason <text> 仍兼容解析但不作门槛),
+额外参数原样透传给 pytest。本包装不缩样本、不松判据、不加静默重试, 覆盖率闸仍由全量收集面
+上的 conftest 判定。`.test-reports/last.json` 的 `reason` 自动填机器决策来源(decision['reason'])。
 
 ## 结构化报告(计划 26-12-06-0854 §04 S2)
 
@@ -18,11 +18,16 @@ pytest 跑完把结构化结果写到 `.test-reports/last.json`(目录不存在�
 
 自测: .commands/test/scripts/test_test_full_reason.py(纯函数 + main 用替身, 不真跑 pytest)。
 
-## S4 选择化接入(计划 26-12-17-0154)
-本包装是 test.full 的选择消费端, 与 test.quick 共用 scripts/test_selection.py 选择器。
+## S4 选择化接入(计划 26-12-17-0154; 两态化 26-12-22-0138)
+本包装是 test.full 的选择消费端, 单点共用 scripts/test_selection.py 选择器。
 选择只在**显式 --select** 时开启(config.toml 的 test.full run 行传入), 裸跑本脚本 / 裸
-pytest 都不选择(poka-yoke)。选择轮: 把选择器给出的文件清单喂给 pytest, 追加 --no-cov
-(窄收集面不判覆盖率闸、不落基线切片), 并响亮声明; 全量/采集轮: 仍跑 `tests` + 覆盖率。
+pytest 都不选择(poka-yoke)。两态语义(26-12-22-0138 D1/D2, collect 并入 full):
+- selective: 把选择器给出的文件清单喂给 pytest, 追加 --no-cov(窄收集面不判覆盖率闸、
+  不落基线切片), 并响亮声明;
+- full: 跑整个 `tests` + 覆盖率闸 + 落切片; 当 decision.auto_collect=True(除
+  selection-not-enabled 外的所有 full)时追加 --cov-context=test, 并在 pytest 成功后
+  自调 collector 刷新映射、base 前移本轮 HEAD、窗口归零(D9), 打印引导行; collector
+  失败则整轮 rc≠0、不写映射、base 不前移, 下轮自愈(D5)。collector 只写文件不碰 git。
 --force(可配 --select 或不配) 走全量, 绕过选择。
 
 ## 命令层凭据接入(issue 26-12-21-0427 架构重做)
@@ -63,18 +68,19 @@ CACHE_SURFACE = (
 )
 CACHE_EXTRA = {"schema": "command-cache-v1"}
 USAGE = (
-    "用法: commands run test.full -- --reason \"<本次全量复核的理由>\"\n"
-    "      python .commands/test/scripts/test_full_reason.py --reason \"<理由>\"\n"
-    "test.full 是提交闸门同款全量复核(带覆盖率), 必须写明理由才执行; 迭代期请用 test.quick。\n"
+    "用法: commands run test.full [-- --select | --no-select | --force | <pytest 参数>]\n"
+    "      python .commands/test/scripts/test_full_reason.py [<pytest 参数>]\n"
+    "test.full 是提交闸门同款全量复核(带覆盖率; 两态化后 full ⊇ collect, 自动采集)。\n"
     "同树全量轮复用命令凭据(TTL 3h); --no-gate-reuse / AUTOQB_NO_GATE_REUSE=1 强制真跑; "
     "选择化轮不读写凭据。"
 )
 
 
 def parse_reason(argv: list[str]) -> tuple[str | None, list[str]]:
-    """从 argv 抽出 --reason / --reason=<text>; 其余参数原样返回给 pytest。纯函数。
+    """从 argv 抽出遗留的 --reason / --reason=<text>; 其余参数原样返回给 pytest。纯函数。
 
-    缺值 / 空串一律返回 None(由 main 统一按「无理由」拒跑, 不猜默认理由)。
+    26-12-22-0138 D7: --reason 已取消必填, 这里仅保留解析以便旧调用方传入时不误透传给
+    pytest; 缺值 / 空串一律返回 None, main 不再据此拒跑。
     """
     reason: str | None = None
     rest: list[str] = []
@@ -164,7 +170,7 @@ _UNSET = object()
 def compute_decision(opts: dict, *, extra_warning: str | None | object = _UNSET) -> dict:
     """调用共享选择器算决策(仅 --select 时由 main 调用; 可单测替身)。
 
-    默认自带 map schema 守卫(test.quick 也走这里); 测试可显式传 extra_warning 覆盖。
+    默认自带 map schema 守卫; 测试可显式传 extra_warning 覆盖。
     """
     os.environ[sel.ENV_ENABLE] = "1"  # 显式门: 声明本进程处于选择消费端
     map_data, warning = sel.load_map(str(MAP_PATH))
@@ -270,6 +276,28 @@ def _write_report(reason: str, rc: int, *, mode: str | None = None,
     (REPORTS_DIR / "last.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def run_auto_collect(pytest_rest: list[str] | None = None) -> dict:
+    """26-12-22-0138 D2: after a successful full+contexts round, refresh the map.
+
+    Looks up the merged coverage DB from THIS clone's bootstrap instance dir
+    ``<base>/<hash8>`` (or the requested ``--aq-tmp-dir`` dir), never from the
+    shared base where another clone's larger ``cov`` could be picked (same
+    discipline as S1: never set COVERAGE_FILE, read the instance dir only),
+    then calls the collector in ``--auto`` mode (fresh write, base -> HEAD,
+    _guidance). Raises on any failure so the caller can fail the round.
+    """
+    sys.path.insert(0, str(REPO_ROOT / "tests" / "unit"))
+    import _tmp_bootstrap as bootstrap  # noqa: E402  (lazy: only on auto-collect)
+    base = Path(str(bootstrap._pick_root()))
+    name = bootstrap._requested_dir_name(list(pytest_rest or [])) or bootstrap._repo_hash()
+    db = collector.discover_cov(str(base / name))
+    merged, stats = collector.auto_collect_map(
+        db, str(REPO_ROOT), str(MAP_PATH), base_commit=_git(["rev-parse", "HEAD"]),
+    )
+    collector.write_map_atomic(str(MAP_PATH), merged)
+    return stats
+
+
 def _clean_stale(reports_dir: Path) -> None:
     """跑前删上一轮落盘产物。
 
@@ -315,21 +343,14 @@ def _mark_reused_report(reason_line: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--safety" in argv:
-        # 冒烟探针: 无参只打印用法并 rc=1, 不执行 pytest —— 不是「无参即真动作」的脚本。
-        print("safe: 无 --reason 仅打印用法并返回 1, 不执行 pytest")
+        # 冒烟探针: 只打印用法并 rc=0, 不执行 pytest —— 不是「无参即真动作」的脚本。
+        print("safe: --safety 仅打印用法并返回 0, 不执行 pytest")
         return 0
     if "--help" in argv or "-h" in argv:
         print(USAGE)
         return 0
 
-    reason, rest = parse_reason(argv)
-    if not reason or not reason.strip():
-        print(USAGE, file=sys.stderr)
-        print("[STOP] test.full 拒绝执行: 缺少 --reason <说明>", file=sys.stderr)
-        return 1
-
-    reason = reason.strip()
-    print(f"[test.full] reason: {reason}")
+    _legacy_reason, rest = parse_reason(argv)  # D7: --reason 兼容解析, 不再作门槛
     sel_opts, pytest_rest = parse_selection_args(rest)
     # 凭据强制旗标: 命令行 --no-gate-reuse 或调度层透传的 AUTOQB_NO_GATE_REUSE=1。
     # 命令行旗标必须在这里摘掉 —— 否则会当未知参数透传给 pytest, 收集阶段直接报 unrecognized。
@@ -346,8 +367,12 @@ def main(argv: list[str] | None = None) -> int:
         decision = {
             "mode": "full", "reason": "selection-not-enabled", "selected": [],
             "skipped": [], "skipped_count": 0, "changed": [], "directive": "",
+            "auto_collect": False,  # D11: poka-yoke bare full does not collect
             "drop_baseline_slice": False,
         }
+    # D7: last.json 的 reason 自动填机器决策来源(不再依赖人工 --reason)。
+    reason = str(decision.get("reason") or "selection-not-enabled")
+    print(f"[test.full] reason: {reason}")
     if decision.get("mode") == "selective" and not decision.get("selected"):
         # F5: an empty selective list must NOT be fed to pytest (which would
         # fall back to testpaths and silently run the whole tests tree). Declare
@@ -360,7 +385,7 @@ def main(argv: list[str] | None = None) -> int:
     # 复用轮保留上一轮 last.json 的数字, 只补 reused 信号, 提交链据此不落切片。
     # pytest_rest 非空 = 用户额外带了 -k/-m/测试文件等收窄参数: 既不能拿它复用全量凭据,
     # 也不能把窄跑的绿结果写成全量凭据(否则会跳过真正的全量真跑)。
-    cache_eligible = (decision.get("mode") in ("full", "collect")
+    cache_eligible = (decision.get("mode") == "full"
                       and not decision.get("drop_baseline_slice", False)
                       and not pytest_rest)
     if cache_eligible:
@@ -383,6 +408,31 @@ def main(argv: list[str] | None = None) -> int:
            *_report_args(REPORTS_DIR), *pytest_rest]
     # ! 不捕获 stdout/stderr —— 5 分钟跑动期间保持流式输出; 结果从 junit/cov 落盘产物解析。
     rc = subprocess.run(cmd, cwd=str(REPO_ROOT)).returncode
+    # 26-12-22-0138 D2/D5: full ⊇ collect. Only AFTER a clean full+contexts
+    # round do we refresh the map (base -> HEAD, window reset). A collector
+    # failure loud-fails the whole round (rc != 0) without writing the map or
+    # advancing base, so the next round self-heals. Never touches git.
+    # 放在凭据记账之前: 采集失败把 rc 置 1 → 记账 ok=False 清凭据, 下轮必自愈真跑。
+    if rc == 0 and decision.get("mode") == "full" and decision.get("auto_collect"):
+        try:
+            stats = run_auto_collect(pytest_rest)
+        except (Exception, SystemExit) as exc:  # noqa: BLE001 - D5: loud fail, never silent pass
+            rc = 1
+            print(
+                "[test-selection] [FAIL] 自动采集失败, 整轮判失败: " + str(exc),
+                file=sys.stderr,
+            )
+            print(
+                "[test-selection] 映射未改写、base 未前移; 下一轮 full 会重新采集(自愈)",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                "[test-selection] 自动采集完成: 已刷新 " + sel.DEFAULT_MAP_PATH
+                + " (base -> HEAD " + str(stats.get("base_commit", ""))[:12]
+                + ", 测试文件 " + str(stats.get("test_files", 0))
+                + "); 此文件由 test.full 自动生成, 随正常提交入库, 不要手工编辑或回退"
+            )
     if cache_eligible:
         # 真跑后按当前树记账(绿写 / 红清); 跑后树与判定时不一致就不写, 防把未测的树标绿。
         after_fp = gate_cache.fingerprint(

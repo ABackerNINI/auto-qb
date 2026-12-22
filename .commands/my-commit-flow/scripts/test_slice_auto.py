@@ -83,7 +83,7 @@ def test_render_valid(tmp_path: Path) -> None:
     assert lines[2] == f"> 摘要: 提交链自动生成 · {REASON}"
     assert lines[3] == "> 基线时间: 2026-12-06 10:31"  # 用报告 ts 的墙上时间, 非 UTC 换算
 
-    assert f'commands run test.full -- --reason "{REASON}"' in content
+    assert f'commands run test.full` (提交闸门同款; reason={REASON})' in content
     assert "提交闸门同款" in content
     assert "4321 passed, 7 skipped in 321.45s" in content
     assert "failed=0" in content

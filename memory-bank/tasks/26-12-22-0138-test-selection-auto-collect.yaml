@@ -1,0 +1,69 @@
+key: test-selection-auto-collect
+topic: test-selection-auto-collect
+plan: memory-bank/plans/26-12-22-0138-plan-test-selection-auto-collect.html
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: s1-selector
+  state: done
+  evidence: selector 两态化+选择率退化触发; --self-test 与 CLI 实测通过
+  updated: 2026-12-22 03:05
+- id: s2-collect-loop
+  state: done
+  evidence: full 自动采集闭环+引导+loud-fail; wrapper 自测与生产 full 轮刷 map 通过
+  updated: 2026-12-22 03:05
+- id: s3-remove-reason
+  state: done
+  evidence: 去 --reason 必填, last.json.reason 取机器决策; 定向测试绿
+  updated: 2026-12-22 03:05
+- id: s4-disable-quick
+  state: done
+  evidence: 禁用删除 test.quick 及现行引用; 命令注册表无 test.quick, 守阵绿
+  updated: 2026-12-22 03:05
+- id: s5-review-exclude
+  state: done
+  evidence: map 加入两处 BOOKKEEPING_PREFIXES; 排除面测试绿
+  updated: 2026-12-22 03:05
+- id: s6-verify
+  state: done
+  evidence: 五条硬验收逐条实测通过; 两轮评审修 10 项零 actionable; test.full 全绿
+  updated: 2026-12-22 03:05
+events:
+- time: 2026-12-22 03:05
+  command: kb.step
+  step: s1-selector
+  from: open
+  to: done
+- time: 2026-12-22 03:05
+  command: kb.step
+  step: s2-collect-loop
+  from: open
+  to: done
+- time: 2026-12-22 03:05
+  command: kb.step
+  step: s3-remove-reason
+  from: open
+  to: done
+- time: 2026-12-22 03:05
+  command: kb.step
+  step: s4-disable-quick
+  from: open
+  to: done
+- time: 2026-12-22 03:05
+  command: kb.step
+  step: s5-review-exclude
+  from: open
+  to: done
+- time: 2026-12-22 03:05
+  command: kb.step
+  step: s6-verify
+  from: open
+  to: done
+- time: 2026-12-22 03:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '完成两态化+full 自动采集闭环改造(去 --reason/禁 quick/map 排除评审面/引导三处)，五条硬验收全过，两轮评审修 10 项零 actionable；Review: 代码配置 · 1437 行 · blocker 0 · 修 10 · 入池 0 · 检 10/10 · 轮 2 · 派发 2 · 基 916358964197'
+hold: ''
+checksum: f65230fa6e6dd9f484b351f0243fb713499efab0b335032fe85dff339b006342

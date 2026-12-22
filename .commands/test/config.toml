@@ -13,30 +13,21 @@ scripts_dir = "scripts"
 
 [tasks."test.full"]
 # S4(计划 26-12-17-0154): --select 是选择化的显式门(poka-yoke, D13.4) —— 本 task 才开选择,
-# 裸跑包装器 / 裸 pytest / CI 都无此旗标恒全量。选择器单点 scripts/test_selection.py,
-# 与 test.quick 共用; --force 透传给选择器走全量绕过选择。
+# 裸跑包装器 / 裸 pytest / CI 都无此旗标恒全量。选择器单点 scripts/test_selection.py;
+# --force 透传给选择器走全量绕过选择。
+# 26-12-22-0138 D1/D2/D7: 两态化(selective / full ⊇ collect), full 跑全量时自动采集并前移 base,
+# 取消 --reason 必填。
 host    = true
 run     = ['uv run python .commands/test/scripts/test_full_reason.py --select <args>']
 timeout = 1800
 pin     = true
 when    = "提交闸门全量复核,带覆盖率;别在迭代期用"
-note    = "**--reason 必填(26-11-30 测试提速改造, D5)**: 无 reason 直接 rc=1 拒跑(用法见 wrapper 自述); 传法 `commands run test.full -- --reason \"提交前全量复核\"`。**26-12-06 起本命令是提交闸门的执行体**(计划 26-12-06-0854 D1/D2): quick 退回迭代期, full 成为唯一把关点 —— 覆盖率闸只在全量收集面生效, 阈值单点 `tests/unit/_covgate.py`(临时降档 Windows 99.2 / 其余 98.5, 见 issue 26-12-06-0925-test-coverage-debt-99-26, 补测后抬回 99.5/99.0)。跑完落 `.test-reports/last.json`(passed/skipped/耗时/覆盖率/head/平台/reason)供提交链生成基线切片; 跑前清上一轮 junit/coverage 产物, 避免假数字。CI 不走本 task(CI 直接 `uv run pytest tests -q`)。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); timeout 900→1800(2026-11-02: B 环境四 clone 并发机载实测全量 1519s); silent_success: 成功只出结论行(TOTAL/passed), 覆盖率明细按需 show [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
+note    = "**26-12-22-0138 两态化 + 全自动采集(D1/D2/D7)**: `commands run test.full` 无参可跑(已取消 --reason 必填, 遗留 --reason 仍兼容解析但不作门槛); selective 子集跑(--no-cov、不落切片、响亮声明)或 full 全量(判覆盖率闸+落切片+--cov-context=test+自动采集刷新映射并前移 base、窗口归零); collector 失败整轮 rc≠0、不写映射、base 不前移, 下轮自愈。**26-12-06 起本命令是提交闸门的执行体**(计划 26-12-06-0854 D1/D2): 覆盖率闸只在全量收集面生效, 阈值单点 `tests/unit/_covgate.py`(临时降档 Windows 99.2 / 其余 98.5, 见 issue 26-12-06-0925-test-coverage-debt-99-26, 补测后抬回 99.5/99.0)。跑完落 `.test-reports/last.json`(passed/skipped/耗时/覆盖率/head/平台/reason=机器决策来源)供提交链生成基线切片; 跑前清上一轮 junit/coverage 产物, 避免假数字。CI 不走本 task(CI 直接 `uv run pytest tests -q`)。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); timeout 900→1800(2026-11-02: B 环境四 clone 并发机载实测全量 1519s); silent_success: 成功只出结论行(TOTAL/passed), 覆盖率明细按需 show [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
 silent_success = true
 
-[tasks."test.quick"]
-# S4(计划 26-12-17-0154): 与 test.full 共用 scripts/test_selection.py 选择器, --select 是显式门。
-# pytest 配方(-q --no-cov --dist=worksteal -n 8 -m "...")单点搬到
-# .commands/test/scripts/test_quick_reason.py::QUICK_BASE(包装器内), 未动 pyproject addopts;
-# 裸跑 / CI / 无 --select 恒全量。7 天未采集时 collect 模式临时加 --cov-context=test 升级采集轮。
-host    = true
-run     = ['uv run python .commands/test/scripts/test_quick_reason.py --select <args>']
-# timeout 900→1200(2026-11-29 用户授权链路: 同 ship.commit/gate 1200;四 clone 并发机载下
-# 实测 365~480s、单跑 729s+ 逼近旧限 900,600s 截断×2 见坑档 multi-clone-gate-load;
-# test.full 26-11-02 有 900→1800 同款先例 b8f7e870)
-timeout = 1200
-when    = "迭代期本地快跑,无覆盖率;不能当提交依据"
-note    = "**--dist=worksteal(26-11-30 P3 A/B 定案)**: 空载同负载两采中位数 —— load -n8 70.6s / worksteal -n8 61.4s(-13%) / worksteal -n12 60.1s / load -n12 66.5s / load -n16 73.8s(更慢); worksteal 下 n8 与 n12 差 1.3s 在噪声内, 取 n8 最小改动且收益近最优; -n auto(32) 已知打满机器挂, 不用。只改本 task 的 run, **不动 pyproject addopts**(full/CI 共用入口, D6 CI 零改动): full 与 CI 仍走默认 load -n8; 回退位 = 删本行 `--dist=worksteal`。**-m 表达式必须合并写全(26-11-30 测试提速改造, 评审 F1)**: `-m \"not real_machine and not slow and not perf\"` —— pytest 命令行 -m **覆盖** pyproject addopts 里的 `-m \"not real_machine\"`, 只写 `not slow and not perf` 会让 real_machine 用例重新进闸门, 故三者合并; 分模块重跑 slow/perf 族见 my-commit-flow 闸门映射表。TMPDIR 由 tests/unit/_tmp_bootstrap.py 自举(2026-11-02 起); 显式 -n 8 覆盖 pyproject [tool.pytest.ini_options] 默认(-n 4): 2772 个用例实测 -n 4 43.8s → -n 8 26.6s(2026-10-08)。**别再降回 -n 4** —— 那是按 tests/ 老体量定的, 用例长到 2772 后已不是甜点; 详见 kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03。silent_success: 成功只出结论行 [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
-silent_success = true
+# 26-12-22-0138 D6: test.quick 已禁用并删除(选择化修好后 quick 无优势, 两态化后 full 自带采集);
+# 迭代期定向排查用 test.one / test.fix, 提交闸门与收尾用 test.full。
+# 历史流水/档案中的 test.quick 数字是事实记录, 不篡改。
 
 # perf 族(计划 26-12-06-0854 §04 S2): 整文件 skipif(_COV_MEASURING) —— 带覆盖率的 test.full 与 CI
 # 全量都跑不到本族, 改 test.full 后的提交闸门也覆盖不到; 只有本命令与改 webui.server.traffic_qb 的
@@ -53,8 +44,8 @@ silent_success = true
 # P4 工位状态机五场景 (计划 26-12-01-2202 §04, task 26-12-01-memory-bank-kb-workstation-state-machine);
 # 2026-12-07 起随 skill 自包含(计划 26-12-07-1946): 落位 .agents/skills/memory-bank/tests/,
 # kb 包配置与项目绑定配置由该目录的 fixtures/ 自带, 不再读本仓 .commands/kb 与 config/project.toml。
-# 仍不在 pyproject testpaths=[tests] 内 —— test.quick 显式 `pytest tests`, test.full/CI 走 testpaths,
-# 都不收本套件, 默认闸门零增时零红。
+# 仍不在 pyproject testpaths=[tests] 内 —— test.full/CI 走 testpaths, 都不收本套件,
+# 默认闸门零增时零红。
 [tasks."test.workscenarios"]
 tier = 2
 run     = ['uv run python -m pytest .agents/skills/memory-bank/tests -q --no-cov -n 0 -o addopts= <args>']

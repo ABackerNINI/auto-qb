@@ -106,6 +106,8 @@ BOOKKEEPING_PREFIXES = (
     "memory-bank/active-context/",
     "memory-bank/testing/baselines/",
     "memory-bank/testing/real-baselines/",
+    # 26-12-22-0138 D9: full 轮自动采集生成物(随正常提交入库), 不计评审行/不进基哈希
+    "memory-bank/testing/test-selection-map.json",
     "memory-bank/reports/attachments/legacy-review4/",
     ".review-cache/",  # 修复循环增量快照缓存(review_snapshot, 26-11-29-0135); 仅影响边界提示行
 )

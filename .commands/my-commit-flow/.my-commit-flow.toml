@@ -101,14 +101,15 @@ match = ["src/*", "tests/*"]
 # ! 不在这里抄命令 —— 走 `commands` 引擎的 `test.full`。命令只有一处定义(在 `.commands/test/`),
 #   抄一份到这里就是第 N+1 处副本, 而"哪份才是生效的那份"不写在命令旁边(见 commands SKILL.md 初衷)。
 #   TMPDIR / cmd.exe 写法 / 引号这些陷阱跟着 task 走, 由包自持, 这里看不见也不需要看见。
-#   计划 26-12-06-0854 §04 S2: 提交闸门改跑带覆盖率的 full(覆盖率闸真红), quick 退回迭代期本地快跑。
-#   test.full 的 --reason 必填, 漏了 wrapper 直接 rc=1 拒跑。
-run   = ["python <skill-dir:commands>/scripts/run.py run test.full -- --reason \"提交闸门\""]
+#   计划 26-12-06-0854 §04 S2: 提交闸门改跑带覆盖率的 full(覆盖率闸真红)。
+#   26-12-22-0138 D1/D7: test.full 两态化(selective / full ⊇ collect), 自动采集;
+#   取消 --reason 必填, 闸门行不再传 --reason, last.json 的 reason 自动填决策来源。
+run   = ["python <skill-dir:commands>/scripts/run.py run test.full"]
 auto  = true
 # timeout 900→1800(计划 26-12-06-0854 §04 S2): 闸门改跑带覆盖率的 full —— 空载实测 324s, 多 clone
 #   并发下 600s+(见该计划 §07 风险表); 900 不够, 抬到 1800 留并发余量。
 timeout = 1800
-note  = "提交闸门全量(带覆盖率): 经 commands 引擎跑 test.full --reason \"提交闸门\", 红了即 STOP(含覆盖率低于阈值); quick 退回迭代期本地快跑; 重测试(slow/perf)由下面 P2 映射闸门按改动触发, perf 另走 test.perf"
+note  = "提交闸门全量(带覆盖率, 26-12-22-0138 两态化): 经 commands 引擎跑 test.full, 红了即 STOP(含覆盖率低于阈值); full 轮自检覆盖率并自动采集刷新映射; 重测试(slow/perf)由下面 P2 映射闸门按改动触发, perf 另走 test.perf"
 
 # ---- P2 显式模块→测试文件映射闸门(26-11-30) ---------------------------------------------------
 # 改哪族跑哪族: 重测试已打 slow/perf marker 移出 quick, 改动命中下列模块时单独重跑对应族。
@@ -188,7 +189,7 @@ run   = ["python <skill-dir:memory-bank>/scripts/gen_kb_index.py --check",
          "python <skill-dir:memory-bank>/scripts/check_wording.py --check",
          # 2026-11-17 (计划 26-11-17-0010 S2): 锚守卫摘出 kb.check 默认链(fail-closed: 锚文件
          # 缺失即红, 不满足「对新空库恒绿」), 本项目侧经 kb 包 `kb.anchor` task 显式挂载 ——
-         # 不在这里抄命令, 走 commands 引擎单点(同 dev.fmt / test.quick 形态); 拦截行为不变。
+         # 不在这里抄命令, 走 commands 引擎单点(同 dev.fmt / review.trace 形态); 拦截行为不变。
          "python <skill-dir:commands>/scripts/run.py run kb.anchor",
          "python <skill-dir:memory-bank>/scripts/check_doc_templates.py --check",
          "python <skill-dir:memory-bank>/scripts/timekit.py --check --files <changed:memory-bank/**>",

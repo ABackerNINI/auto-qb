@@ -1178,7 +1178,7 @@ def test_m12_show_name_mode_rescanned_locally():
 # ---------- fuzz: 固定种子随机操作序列 ----------
 
 
-@pytest.mark.slow  # 已注册标记(perf/slow 由 test.quick 排除): CI 抖动可单独剔除或按族重跑
+@pytest.mark.slow  # 已注册标记(perf/slow 由 marker 过滤): CI 抖动可单独剔除或按族重跑
 def test_fuzz_random_operation_sequence():
     """固定种子(random.Random(20261007))随机操作序列 N=220 轮, 每轮断言 B ≡ A
 

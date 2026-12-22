@@ -3280,6 +3280,8 @@ class TraceDecideTest(unittest.TestCase):
         self.assertFalse(self._counted("memory-bank/active-context/26-11-06-0000-x.md", set()))
         self.assertFalse(self._counted("memory-bank/testing/baselines/26-11-06-0000-x.md", set()))
         self.assertFalse(self._counted("memory-bank/testing/real-baselines/26-11-21-0446-real-rm11-sliceA.md", set()))
+        # 26-12-22-0138 D9: full 轮自动采集生成物不计评审行/不进基哈希
+        self.assertFalse(self._counted("memory-bank/testing/test-selection-map.json", set()))
         self.assertFalse(self._counted("memory-bank/reports/attachments/legacy-review4/route-R1.json", set()))
         self.assertFalse(self._counted("memory-bank/reports/attachments/legacy-review4/route-R1-notes.md", set()))
         self.assertTrue(self._counted("memory-bank/reports/attachments/26-10-31-2346-fx-research-notes.md", set()))

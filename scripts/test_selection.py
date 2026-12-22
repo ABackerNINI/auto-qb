@@ -1,21 +1,23 @@
-r"""S4 test selector for plan 26-12-17-0154 (consumer side, test selection).
+r"""S4 test selector for plan 26-12-17-0154, revamped by 26-12-22-0138 (two-state).
 
-This is the SHARED selector consumed by both ``test.full`` (test_full_reason.py)
-and ``test.quick`` (test_quick_reason.py). It is a pure-function module plus a
-CLI and a ``--self-test``. It never runs pytest and never imports the collector's
-sqlite path; it only reads the git-tracked mapping JSON produced by S3 at
-``memory-bank/testing/test-selection-map.json`` (schema documented in
+This is the selector consumed by ``test.full`` (test_full_reason.py). It is a
+pure-function module plus a CLI and a ``--self-test``. It never runs pytest and
+never imports the collector's sqlite path; it only reads the git-tracked mapping
+JSON at ``memory-bank/testing/test-selection-map.json`` (schema documented in
 ``scripts/collect_test_selection_map.py``).
 
-DECISION MODES
---------------
-- ``full``      : run the whole ``tests`` tree WITH coverage (authoritative /
-                  fail-closed round). The coverage gate judges and the baseline
-                  slice is dropped (S5). Never skipped by selection.
-- ``collect``   : upgrade to a FULL collection round (``--cov-context=test``) so
-                  the S3 collector can refresh footprints. Emits a directive;
-                  this batch does NOT run the collector itself. F6 shared-infra
-                  changes upgrade here too (never silently pin in ``full``).
+DECISION MODES (two-state, 26-12-22-0138 D1)
+--------------------------------------------
+- ``full``      : run the whole ``tests`` tree WITH ``--cov-context=test``.
+                  The coverage gate judges and the baseline slice is dropped
+                  (S5). ``auto_collect`` marks that this round also refreshes
+                  the map (fresh write, base_commit advanced to HEAD) after
+                  pytest succeeds; the wrapper owns the collector call. The
+                  sole exception is ``selection-not-enabled`` (poka-yoke,
+                  selection off), which is a plain full with no collection.
+                  Former ``collect`` branches (base-invalid / shared-test-infra
+                  / stale-collection) and the selection-rate-degraded trigger
+                  all land here — no separate collect mode.
 - ``selective`` : run ONLY ``decision['selected']`` files, with ``--no-cov``
                   (a narrow collection must not be judged by the full-tree
                   coverage gate), and a loud declaration (D12). Never drops a
@@ -44,15 +46,21 @@ window grows monotonically as HEAD advances and is reset by periodic collection
 D6: a test file's footprint is the UNION of all its per-platform footprints;
 intersecting against that union means neither platform's tests are skipped.
 
-D3 FOUR FALLBACKS
------------------
+D3 FOUR FALLBACKS (26-12-22-0138: all funnel to ``full`` + auto-collect)
+-----------------------------------------------------------------------
 (1) last-run failed tests must rerun: nodeids in
     ``.pytest_cache/v/cache/lastfailed`` map to test files and are force-selected.
 (2) map missing / corrupt / schema mismatch -> fail-closed FULL run.
 (3) explicit ``--force`` -> FULL run (bypasses selection).
-(4) the CURRENT platform's timestamp older than 7 days -> COLLECTION run;
+(4) the CURRENT platform's timestamp older than 7 days -> FULL run + collect;
     missing current-platform data -> force-include that test file (fail-closed,
     no global collect). Each platform's clock is independent (D6 / F3).
+
+D4 SELECTION-RATE DEGENERATION (26-12-22-0138 D4)
+--------------------------------------------------
+If ``selected / len(universe) > SELECTION_RATE_THRESHOLD`` (0.60), selection
+saves too little, so upgrade to ``full`` + auto-collect to reset the window.
+The 7-day clock is now a backstop.
 
 Self-test:  .venv/Scripts/python.exe scripts/test_selection.py --self-test
 """
@@ -73,6 +81,9 @@ SCHEMA_VERSION = 1
 DEFAULT_MAP_PATH = "memory-bank/testing/test-selection-map.json"
 ENV_ENABLE = "AUTO_QB_TEST_SELECTION"
 MAX_AGE_DAYS = 7
+# D4 (26-12-22-0138): selection-rate degeneration trigger. If selected/universe
+# exceeds this, selection saves too little -> upgrade to full + auto-collect.
+SELECTION_RATE_THRESHOLD = 0.60
 TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 LASTFAILED_REL = ".pytest_cache/v/cache/lastfailed"
 
@@ -85,7 +96,6 @@ SHARED_TEST_INFRA_PATHS = frozenset({
     "scripts/collect_test_selection_map.py",
     "scripts/aggregate_test_context_lines.py",
     ".commands/test/scripts/test_full_reason.py",
-    ".commands/test/scripts/test_quick_reason.py",
 })
 # F4/F5: src/ 下但不在任何 footprint 的文件(静态资源 / import-only 模块)同样无法
 # 自证覆盖范围, 此时不做全量轮, 但强制纳入全部已映射测试 (永不漏跑 D10).
@@ -330,7 +340,13 @@ def collect_universe(repo_root: str) -> set[str]:
 # the decision
 # --------------------------------------------------------------------------- #
 def full_with(reason: str, changed: set[str] | None = None, **extra) -> dict:
-    """Build a fail-closed FULL decision."""
+    """Build a fail-closed FULL decision (26-12-22-0138: full ⊇ collect).
+
+    All full rounds carry ``--cov-context=test`` and set ``auto_collect=True``
+    so the wrapper refreshes the map after pytest succeeds — except the
+    poka-yoke ``selection-not-enabled`` round, which is a plain full with no
+    collection. No directive is emitted: collection is automatic, not manual.
+    """
     d = {
         "mode": "full",
         "enabled": False,
@@ -341,6 +357,8 @@ def full_with(reason: str, changed: set[str] | None = None, **extra) -> dict:
         "skipped_count": 0,
         "changed": sorted(changed or []),
         "directive": "",
+        # D2: full ⊇ collect; the wrapper runs the collector when True.
+        "auto_collect": reason != "selection-not-enabled",
         # F9: assertable flag. True only on a selective round, which must
         # never produce/land a baseline slice (it is not authoritative).
         "drop_baseline_slice": False,
@@ -442,6 +460,7 @@ def decide(
     lastfailed_path: str | None = None,
     universe: list[str] | set[str] | None = None,
     map_warning: str | None = None,
+    rate_threshold: float = SELECTION_RATE_THRESHOLD,
 ) -> dict:
     """Compute the selection decision. Pure w.r.t. injected inputs; git I/O is
     performed only when ``changed_override`` is None. Always fails closed on
@@ -492,53 +511,19 @@ def decide(
         except Exception as exc:  # noqa: BLE001 - fail closed
             return full_with("git-diff-failed", error=str(exc))
         if invalid:
-            directive = (
-                "[test-selection] invalid base_commit(s): "
-                + ", ".join(invalid[:5])
-                + "; missing from this repo. Run the "
-                + "FULL collection round (--cov-context=test), then "
-                + "collect_test_selection_map.py to refresh the map with a valid base."
-            )
-            return {
-                "mode": "collect",
-                "enabled": True,
-                "force": False,
-                "reason": "base-invalid",
-                "selected": [],
-                "skipped": [],
-                "skipped_count": 0,
-                "changed": [],
-                "base_invalid": invalid,
-                "directive": directive,
-                "drop_baseline_slice": False,
-            }
+            # D1 (26-12-22-0138): full ⊇ collect; auto-collect refreshes the map
+            # with a valid base after pytest succeeds. No manual directive.
+            return full_with("base-invalid", base_invalid=invalid)
         try:
             changed = git_changed_files(repo_root, bases)
         except Exception as exc:  # noqa: BLE001 - fail closed
             return full_with("git-diff-failed", error=str(exc))
 
     # F6: 共享测试基础设施/选择机制本身变了, 映射无法自证不受影响.
-    # 升级为采集轮: 仍是全量+覆盖率(fail-closed, 不选择), 但带 --cov-context=test
-    # 并给出重采指令 —— 让"何时解除"有自动出口, 不再静默钉死在 full.
-    # 放在平台过期检查之前: 这类改动无条件走采集轮 (真实窗口与 override 同效).
+    # 26-12-22-0138 D1: full ⊇ collect, 走 full + auto_collect, 跑完自动重采并前移
+    # base, 不再静默钉死也不再需要人工指令. 放在平台过期检查之前: 无条件走采集.
     if any(is_shared_test_infra(p) for p in changed):
-        directive = (
-            "[test-selection] shared test infrastructure changed; upgraded to "
-            "the FULL collection round (--cov-context=test); run "
-            "collect_test_selection_map.py after it finishes to refresh the map."
-        )
-        return {
-            "mode": "collect",
-            "enabled": True,
-            "force": False,
-            "reason": "shared-test-infra",
-            "selected": [],
-            "skipped": [],
-            "skipped_count": 0,
-            "changed": sorted(changed),
-            "directive": directive,
-            "drop_baseline_slice": False,
-        }
+        return full_with("shared-test-infra", changed)
 
     # F4/F5: src/ 下但不在任何 entry footprint 里的改动(静态资源 / 仅 import 时
     # 执行的模块), 映射证明不了哪些测试覆盖它 -> 不做全量轮, 但强制纳入全部映射
@@ -574,32 +559,26 @@ def decide(
         if is_stale_ts(pts.get(cur_platform), now):
             stale.append(cur_platform + ":<current-platform>")
     if stale:
-        directive = (
-            "[test-selection] 7-day collection window expired for "
-            + ", ".join(sorted(set(stale))[:5])
-            + "; run the FULL collection round (--cov-context=test), then "
-            + "collect_test_selection_map.py to refresh the map."
-        )
-        return {
-            "mode": "collect",
-            "enabled": True,
-            "force": False,
-            "reason": "stale-collection",
-            "selected": [],
-            "skipped": [],
-            "skipped_count": 0,
-            "changed": sorted(changed),
-            "stale": sorted(set(stale)),
-            "directive": directive,
-            # F9: the collection round lands a baseline slice.
-            "drop_baseline_slice": False,
-        }
+        # 26-12-22-0138 D1: full ⊇ collect; 7-day clock is now a backstop to
+        # the selection-rate degeneration trigger, both land in full+auto_collect.
+        return full_with("stale-collection", changed, stale=sorted(set(stale)))
 
-    return _select_from_window(
+    decision = _select_from_window(
         map_data, repo_root, changed,
         lastfailed_path=lastfailed_path, universe=universe,
         force_select=force_select, force_all_reason=force_all_reason,
     )
+    # D4 (26-12-22-0138): selection-rate degeneration trigger. If the selective
+    # subset is too large to save meaningful time, upgrade to full + auto-collect
+    # so the window resets on the next round. Requires a universe to measure.
+    if universe is not None and decision["mode"] == "selective":
+        denom = len({normalize_path(t) for t in universe})
+        if denom:
+            rate = len(decision["selected"]) / denom
+            if rate > rate_threshold:
+                return full_with("selection-rate-degraded", changed,
+                                 selected_rate=round(rate, 4))
+    return decision
 
 
 # --------------------------------------------------------------------------- #
@@ -618,10 +597,13 @@ def loud_line(decision: dict) -> str:
             + str(decision.get("skipped_count", 0))
             + " 文件)" + tail
         )
-    if mode == "collect":
-        return "[test-selection] 采集轮(全量+contexts): 判覆盖率闸并落基线切片"
     if mode == "full":
-        return "[test-selection] 全量轮(跳过选择): " + str(decision.get("reason", ""))
+        if not decision.get("auto_collect"):
+            return "[test-selection] 全量轮(跳过选择, 不采集): " + str(decision.get("reason", ""))
+        return (
+            "[test-selection] 全量采集轮(全量+contexts, 判覆盖率闸并落基线切片): "
+            + str(decision.get("reason", "")) + " [自动采集并前移 base]"
+        )
     return ""
 
 
@@ -648,7 +630,10 @@ def pytest_args_for(decision: dict) -> list[str]:
     if decision.get("mode") == "selective":
         # Narrow collection would falsely trip the full-tree coverage gate.
         return ["--no-cov"]
-    if decision.get("mode") == "collect":
+    if decision.get("mode") == "full" and decision.get("auto_collect", False):
+        # full ⊇ collect: every auto-collect full round emits contexts so the
+        # collector can refresh footprints after pytest succeeds. The sole
+        # exception is selection-not-enabled (poka-yoke plain full).
         return ["--cov-context=test"]
     return []
 
@@ -811,19 +796,20 @@ def _check_lastfailed() -> None:
 
 
 def _check_stale() -> None:
-    # (6) fallback 4: 7-day stale -> collect (negative: fresh -> selective).
+    # (6) fallback 4: 7-day stale -> full + auto_collect (negative: fresh -> selective).
     old = "2026-12-09T00:00:00Z"  # 8 days before TEST_NOW
     se = _mk_entry({"win32": []}, {"win32": old}, "base", "x")
     sm = {"schema_version": SCHEMA_VERSION, "test_files": {"tests/unit/test_s.py": se}}
     stale = decide(sm, tempfile.gettempdir(), enabled=True, now=TEST_NOW,
                    platform=TEST_PLATFORM, changed_override=[])
-    assert stale["mode"] == "collect" and stale["directive"], "stale map must upgrade to collection"
-    assert "collect_test_selection_map.py" in stale["directive"], stale["directive"]
+    assert stale["mode"] == "full" and stale["reason"] == "stale-collection", stale
+    assert stale["auto_collect"] is True and not stale["directive"], stale
+    assert "--cov-context=test" in pytest_args_for(stale), stale
     fresh = decide({"schema_version": SCHEMA_VERSION, "test_files": {"t": _mk_entry(
         {"win32": []}, {"win32": "2026-12-16T23:59:59Z"}, "base", "x")}},
         tempfile.gettempdir(), enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
         changed_override=[])
-    assert fresh["mode"] == "selective", "fresh timestamps must not upgrade to collection"
+    assert fresh["mode"] == "selective", "fresh timestamps must not upgrade to full"
 
 
 def _check_decl() -> None:
@@ -837,9 +823,19 @@ def _check_decl() -> None:
     # F9: the flag is assertable, not just a slogan.
     assert sel["drop_baseline_slice"] is True
     assert full_with("force")["drop_baseline_slice"] is False
-    full_line = loud_line({"mode": "full", "reason": "force"})
+    full_line = loud_line({"mode": "full", "reason": "force", "auto_collect": True})
     assert "选择化子集跑" not in full_line, "full round must not emit selective declaration"
-    assert "--no-cov" not in pytest_args_for({"mode": "full"})
+    assert "自动采集" in full_line, "auto-collect full must declare collection"
+    assert "--no-cov" not in pytest_args_for({"mode": "full", "auto_collect": True})
+    assert "--cov-context=test" in pytest_args_for({"mode": "full", "auto_collect": True})
+    assert pytest_args_for({"mode": "full", "reason": "selection-not-enabled",
+                            "auto_collect": False}) == [], "poka-yoke plain full must not collect"
+    plain_line = loud_line({"mode": "full", "reason": "selection-not-enabled",
+                            "auto_collect": False})
+    assert "不采集" in plain_line and "全量+contexts" not in plain_line, plain_line
+    # 三处缺省口径一致: full 决策缺 auto_collect 键时按 False(不采集)处理。
+    assert pytest_args_for({"mode": "full", "reason": "selection-not-enabled"}) == []
+    assert "不采集" in loud_line({"mode": "full", "reason": "selection-not-enabled"})
 
 
 def _check_current_platform_gate() -> None:
@@ -862,7 +858,9 @@ def _check_current_platform_gate() -> None:
         bad = _mk_entry({"win32": []}, {"linux": "not-a-timestamp"}, "base", digest)
         m2 = {"schema_version": SCHEMA_VERSION, "test_files": {tf: bad}}
         d2 = decide(m2, gdir, enabled=True, now=TEST_NOW, platform="linux", changed_override=[])
-        assert d2["mode"] == "collect", "unparseable current-platform ts must fail closed to collect"
+        assert d2["mode"] == "full" and d2["reason"] == "stale-collection", \
+            "unparseable current-platform ts must fail closed to full + auto_collect"
+        assert d2["auto_collect"] is True
     finally:
         shutil.rmtree(gdir, ignore_errors=True)
 
@@ -881,8 +879,11 @@ def _check_universe_fail_closed() -> None:
         # the universe loop must NOT add it a second time.
         entry = _mk_entry({"win32": ["src/hit.py"]}, {"win32": FRESH_TS}, "base", digest)
         m = {"schema_version": SCHEMA_VERSION, "test_files": {mapped: entry}}
+        # rate_threshold=1.01 isolates the universe fail-closed behavior from
+        # the D4 degeneration trigger (2/2 selected would otherwise upgrade to full).
         d = decide(m, udir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
-                   changed_override=["src/hit.py"], universe=[mapped, unmapped])
+                   changed_override=["src/hit.py"], universe=[mapped, unmapped],
+                   rate_threshold=1.01)
         assert unmapped in d["selected"], "unmapped test in universe must be force-included"
         assert "no-footprint-fail-closed" in d["reasons"][unmapped]
         assert d["selected"].count(mapped) == 1, "mapped test must not be duplicated"
@@ -896,7 +897,7 @@ def _check_universe_fail_closed() -> None:
 
 
 def _check_shared_infra_and_unmapped_src() -> None:
-    # F4/F5/F6: 共享测试基础设施改动 -> 采集轮(collect, 全量+contexts+指令); src/ 下无 footprint 的改动 ->
+    # F4/F5/F6: 共享测试基础设施改动 -> full + auto_collect(全量+contexts+自动采集); src/ 下无 footprint 的改动 ->
     # 选择性但强制纳入全部映射测试; 已知 src 路径仍只跑原有子集 (防过度扩大).
     fdir = tempfile.mkdtemp(prefix="s4_f456_", dir=tempfile.gettempdir())
     try:
@@ -916,17 +917,16 @@ def _check_shared_infra_and_unmapped_src() -> None:
             return decide(m, fdir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
                           changed_override=[path])
 
-        # (a) shared infra / selection machinery -> collect/shared-test-infra.
-        # F6 fix: still a full+coverage round (fail-closed), but upgraded to
-        # collect so it carries --cov-context=test and prints a re-collect
-        # directive — the pin is now visible and releasable.
+        # (a) shared infra / selection machinery -> full/shared-test-infra + auto_collect.
+        # 26-12-22-0138 D1/D2: full ⊇ collect; auto-collect refreshes & advances base
+        # after pytest succeeds, no manual directive, pin is releasable automatically.
         for path in sorted(SHARED_TEST_INFRA_PATHS) + [
             "tests/conftest.py", "tests/unit/conftest.py", "tests/real/conftest.py",
         ]:
             d = run(path)
-            assert d["mode"] == "collect" and d["reason"] == "shared-test-infra", (path, d)
+            assert d["mode"] == "full" and d["reason"] == "shared-test-infra", (path, d)
             assert d["selected"] == [] and d["changed"] == [path], (path, d)
-            assert d["directive"] and "collect_test_selection_map.py" in d["directive"], (path, d)
+            assert d["auto_collect"] is True and not d["directive"], (path, d)
             assert "--cov-context=test" in pytest_args_for(d), (path, d)
 
         # (b) unmapped src (incl. static asset / import-only module) -> selective,
@@ -1030,11 +1030,11 @@ def _check_invalid_base() -> None:
             # No changed_override -> real git window path where the pre-check runs.
             return decide(m, repo, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM)
 
-        # (a) never-exists base (random 40-hex sha) -> fail closed to collect.
+        # (a) never-exists base (random 40-hex sha) -> fail closed to full + auto_collect.
         d1 = decide_with_base("deadbeef" * 5)
-        assert d1["mode"] == "collect" and d1["reason"] == "base-invalid", str(d1)
-        assert d1["directive"] and "collect" in d1["directive"].lower()
-        assert "collect_test_selection_map.py" in d1["directive"], d1["directive"]
+        assert d1["mode"] == "full" and d1["reason"] == "base-invalid", str(d1)
+        assert d1["auto_collect"] is True and not d1["directive"], d1
+        assert "--cov-context=test" in pytest_args_for(d1), d1
         assert not d1["selected"], "invalid base must never yield a selective decision"
         # (b) rebase 常态: 对象还在就照常算窗口(多跑方向), 不升级采集轮.
         #     The orphan object exists locally though it is not an ancestor of
@@ -1089,14 +1089,52 @@ def _check_cross_platform_stale() -> None:
                        {"win32": old, "linux": FRESH_TS})
         assert run(other_old, "linux")["mode"] == "selective", \
             "another platform's expired ts must not couple linux into collect"
-        # (iii) CURRENT platform ts expired -> collect (D3 fallback intact).
+        # (iii) CURRENT platform ts expired -> full + auto_collect (D3 fallback intact).
         cur_old = mk({"win32": ["src/w.py"], "linux": ["src/l.py"]},
                      {"win32": FRESH_TS, "linux": old})
         d3 = run(cur_old, "linux")
-        assert d3["mode"] == "collect" and d3["reason"] == "stale-collection", \
-            "expired current-platform ts must still upgrade to collection"
+        assert d3["mode"] == "full" and d3["reason"] == "stale-collection", \
+            "expired current-platform ts must still upgrade to full + auto_collect"
+        assert d3["auto_collect"] is True
     finally:
         shutil.rmtree(cdir, ignore_errors=True)
+
+
+def _check_selection_rate_degraded() -> None:
+    # D4 (26-12-22-0138): selected/universe > threshold -> full + auto_collect;
+    # below threshold stays selective (negative). Requires universe.
+    rdir = tempfile.mkdtemp(prefix="s4_rate_", dir=tempfile.gettempdir())
+    try:
+        hit = "tests/unit/test_hit.py"
+        idle = "tests/unit/test_idle.py"
+        for tf in (hit, idle):
+            p = Path(rdir) / tf
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(tf, encoding="utf-8")
+        he = _mk_entry({"win32": ["src/hit.py"]}, {"win32": FRESH_TS}, "base",
+                       hashlib.sha256(hit.encode()).hexdigest())
+        ie = _mk_entry({"win32": ["src/other.py"]}, {"win32": FRESH_TS}, "base",
+                       hashlib.sha256(idle.encode()).hexdigest())
+        m = {"schema_version": SCHEMA_VERSION, "test_files": {hit: he, idle: ie}}
+        universe = [hit, idle]
+        # 1/2 selected = 0.5: below 0.60 -> selective.
+        low = decide(m, rdir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                     changed_override=["src/hit.py"], universe=universe,
+                     rate_threshold=0.60)
+        assert low["mode"] == "selective", low
+        # 1/2 selected = 0.5 > 0.40 -> full + auto_collect.
+        high = decide(m, rdir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                      changed_override=["src/hit.py"], universe=universe,
+                      rate_threshold=0.40)
+        assert high["mode"] == "full" and high["reason"] == "selection-rate-degraded", high
+        assert high["auto_collect"] is True and high["selected_rate"] == 0.5, high
+        assert "--cov-context=test" in pytest_args_for(high)
+        # no universe -> no degeneration trigger (selective unchanged).
+        no_uni = decide(m, rdir, enabled=True, now=TEST_NOW, platform=TEST_PLATFORM,
+                        changed_override=["src/hit.py"], rate_threshold=0.40)
+        assert no_uni["mode"] == "selective", no_uni
+    finally:
+        shutil.rmtree(rdir, ignore_errors=True)
 
 
 def _check_bonus() -> None:
@@ -1129,6 +1167,7 @@ EXTRA_CHECKS = [
     ("base_commits union (F10)", _check_base_commits_union),
     ("invalid base fail-closed (F1)", _check_invalid_base),
     ("cross-platform stale (F3)", _check_cross_platform_stale),
+    ("selection-rate degraded (D4)", _check_selection_rate_degraded),
 ]
 
 
@@ -1139,7 +1178,7 @@ def self_test() -> None:
     for _name, check in REQUIRED_CHECKS + EXTRA_CHECKS:
         check()
     _check_bonus()
-    print("[ok] self-test passed (7 required + fail-closed/poka-yoke + F1/F3/F4/F5/F6/F10 extras)")
+    print("[ok] self-test passed (7 required + fail-closed/poka-yoke + F1/F3/F4/F5/F6/F10/D4 extras)")
 
 
 def main(argv: list[str] | None = None) -> int:

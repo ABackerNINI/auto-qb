@@ -1,7 +1,7 @@
 """test_gate_timeouts 测试计划: 闸门链 timeout 值级守卫。
 
 守什么: 闸门链 timeout 经用户授权抬档后(ship.commit / ship.gate 1800[2026-12-17 授权, 由 1200 再抬];
-test.quick 1200; test.full 1800, 26-12-06 闸门改跑带覆盖率 full 时由 900 抬到 1800), 静默回落会让闸门假红。
+test.full 1800, 26-12-06 闸门改跑带覆盖率 full 时由 900 抬到 1800; 26-12-22-0138 禁用 quick), 静默回落会让闸门假红。
 此前 tests/ 与 scripts/ 无任何断言读这些配置 —— 静默回落 1200→900 可全绿过闸(多 clone 并发机载下闸门会
 重新开始假红, 见 kb.pit show multi-clone-gate-load)。本守卫把
 「改动必过守卫」的意图(B1-b test_skill_caps_values_are_locked 先例)铺到闸门链 timeout:
@@ -32,14 +32,12 @@ ROOT = Path(__file__).resolve().parents[2]
 EXPECTED: dict[str, int] = {
     "ship.commit": 1800,
     "ship.gate": 1800,
-    "test.quick": 1200,
     "test.full": 1800,
 }
 
 _SOURCES: dict[str, Path] = {
     "ship.commit": ROOT / ".commands/my-commit-flow/ship/config.toml",
     "ship.gate": ROOT / ".commands/my-commit-flow/ship/config.toml",
-    "test.quick": ROOT / ".commands/test/config.toml",
     "test.full": ROOT / ".commands/test/config.toml",
 }
 

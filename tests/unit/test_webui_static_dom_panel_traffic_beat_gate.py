@@ -980,7 +980,7 @@ def test_frontend_qb_beat_gate_battery():
 
 # S2 结构护栏(plan 26-12-09-0651 §04): 四症状的制造点整条删除, 老行为电池不再当症状已修证明。
 # 八条禁止项全集保留; 批 B(S3/S4)与批 C(S5/S6)删完即翻正常驻断言, 未删的 S7 继续严格
-# xfail 预置(XPASS 会强制翻正 marker), 逐批翻正, 不让 test.quick 因未删路径假红。
+# xfail 预置(XPASS 会强制翻正 marker), 逐批翻正, 不让测试闸门因未删路径假红。
 _OLD_PATH_BAN = {
     "S3 _qbBeatConverge 二次 setData+setScale+尾点摆回":
         ("qb_traffic_chart.js", "u.setScale(\"y\", { min: 0, max: yMaxEnd })"),

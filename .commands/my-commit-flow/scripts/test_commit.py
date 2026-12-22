@@ -99,6 +99,9 @@ ref 核对 / kb.gate 契约均由包内 `_fake_git.ScriptedGit` 与 `_fake_kb_ga
 - test_review_boundary_silent_when_remote_all_bookkeeping
                                           D3 不打条件: 远端改动全在记账类/生成物(gen_all --list 桩
                                           先入 base + tasks/ 前缀) → 不打提示行
+- test_review_boundary_silent_when_remote_only_selection_map
+                                          D9(26-12-22-0138): 远端仅提交自动采集的
+                                          test-selection-map.json → 不打评审边界行
 - test_review_boundary_intersection_marked 落点 2 相交标注: 远端两笔、其中 x.txt 与本批同一文件
                                           → N=2 且 M=1, 两条路径都在提示行
 - test_commit_no_gate_reuse_forwards_env   --no-gate-reuse 只透传 AUTOQB_NO_GATE_REUSE=1, 闸门照跑
@@ -1404,6 +1407,21 @@ def test_review_boundary_silent_when_remote_all_bookkeeping(tmp_path, monkeypatc
     gen_script = repo / ".agents" / "skills" / "memory-bank" / "scripts" / "gen_all.py"
     gen_script.parent.mkdir(parents=True)
     gen_script.write_text("print('gen/out.md')\n", encoding="utf-8")
+    monkeypatch.setattr(commit_mod, "run_gates", lambda hits, ctx: ([], [], 0))
+    monkeypatch.setattr(push_mod, "run_push", lambda steps=None: (True, "推送成功 abcdef01"))
+    _write_msg(repo)
+    (repo / "x.txt").write_text("x\n", encoding="utf-8")
+    assert commit_mod.main([]) == 0
+    out = capsys.readouterr().out
+    assert _result(out).startswith("提交推送成功 ")
+    assert "评审边界" not in out, out
+
+
+def test_review_boundary_silent_when_remote_only_selection_map(tmp_path, monkeypatch, capsys):
+    """26-12-22-0138 D9: 远端仅提交自动采集的 test-selection-map.json → 不打评审边界行。"""
+    env = _fake_rebase_repo(tmp_path, monkeypatch,
+                            remote_paths=("memory-bank/testing/test-selection-map.json",))
+    repo = env.a
     monkeypatch.setattr(commit_mod, "run_gates", lambda hits, ctx: ([], [], 0))
     monkeypatch.setattr(push_mod, "run_push", lambda steps=None: (True, "推送成功 abcdef01"))
     _write_msg(repo)

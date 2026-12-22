@@ -110,7 +110,7 @@ def render(report: dict, *, root: Path, stamp: str | None = None) -> tuple[str, 
     reason = str(report.get("reason") or "").strip()
     passed = report["passed"]
     numbers = [
-        f'- command: `commands run test.full -- --reason "{reason}"` (提交闸门同款)',
+        f'- command: `commands run test.full` (提交闸门同款; reason={reason})',
         f"- 汇总: `{passed} passed, {skipped} skipped in {duration}s`" + (" (failed=0)" if "failed" in report else ""),
         f"- coverage: `{report['coverage_percent']}%` "
         f"(statements `{report['statements']}`, missed `{missed}`)",

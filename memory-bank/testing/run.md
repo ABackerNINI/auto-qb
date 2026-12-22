@@ -5,25 +5,26 @@
 
 ## 命令
 
-五个合法触发(唯一判定表; 其余写法都不合法):
+四个合法触发(唯一判定表; 其余写法都不合法):
 
 | 触发 | 命令 | 口径 |
 |---|---|---|
-| 提交闸门 / 收尾默认 | `commands run test.full -- --reason "<说明>" [--select \| --no-select \| --force \| --no-gate-reuse]` | 带覆盖率(选择化轮 `--no-cov`), `--reason` 必填; 全量/采集轮与闸门共用凭据(同树复用, 见下节), 基线切片由提交链自动生成(选择化轮 / 复用轮不落) |
-| 迭代期本地快跑 | `commands run test.quick` | 无覆盖率, 不是提交依据 |
+| 提交闸门 / 收尾默认 | `commands run test.full [-- --select \| --no-select \| --force \| --no-gate-reuse]` | 两态化(26-12-22-0138): selective(`--no-cov`, 不落切片)或 full(判闸、落切片、自动采集并前移 base); 无 `--reason` 必填; 全量轮与闸门共用凭据(同树复用, 见下节), 基线切片由提交链自动生成(选择化轮 / 复用轮不落) |
 | 迭代失败回路 | `commands run test.fix -- <上次失败用例>` | 改完先重跑失败用例, 绿了再提交 |
 | 单文件 / `-k` 排查 | `commands run test.one -- tests/unit/xxx.py` 或 `... -- -k <kw>` | 内置 `--no-cov` |
 | 性能基准 | `commands run test.perf` | 无插桩环境跑 A4 + kb 索引 2s; full/CI 插桩面数字失真 |
 
-### 测试选择与覆盖率闸的两种轮次(计划 26-12-17-0154 D2/D12)
+### 测试选择两态与全自动采集(26-12-22-0138 D1/D2/D4/D8)
 
-`test.full` / `test.quick` 共用同一选择器, 选择只在 task 的 run 行显式传 `--select` 时开启(裸跑 / 裸 pytest 永不选择)。旗标语义:
+选择只在 run 行传 `--select` 时开启(裸跑 / 裸 pytest 永不选择):
 
-- `--select`: 开启选择。`full` 轮照跑 `tests` + 覆盖率; 选择命中时按变更窗口缩成文件清单, 追加 `--no-cov`, 并响亮声明「选择化子集跑(跳过 N 文件), 不落切片、不当基线」。
-- `--no-select`: 显式关选择, 强制全量(poka-yoke, 与裸跑同口径)。
-- `--force`: 绕过选择走全量(兜底之一); 可与 `--select` 同传, 仍按全量处理。
+- `--select`: 开启选择。`test.full` 由选择器判两态:
+  - `selective`: 按变更窗口缩成文件清单, 追加 `--no-cov`, 响亮声明; **不判覆盖率闸、不当基线、不落基线切片**(也不触发裁剪)。
+  - `full`(**已并入 collect, full ⊇ collect**): 跑整个 `tests` + 覆盖率闸 + 落基线切片, 追加 `--cov-context=test`, pytest 成功后**自动调采集器**刷新 `memory-bank/testing/test-selection-map.json`、前移 `base_commit` 到本轮 HEAD、窗口归零 —— 无需手敲 collector。触发: fail-closed(映射损坏/缺失、base 无效、lastfailed 损坏、共享测试设施改动)、选择率退化(>60%, 7 天时钟兜底)、`--force`。
+- `--no-select`: 关选择, 强制全量(poka-yoke, 纯全量不采集)。
+- `--force`: 绕过选择走全量(兜底之一); 可与 `--select` 同传。
 
-**选择化轮不是权威全量跑**: 它只做本地提速, 不判覆盖率闸、不当基线、不落基线切片(也不触发裁剪)。**采集轮(collect)** 才是那次全量收集(`--cov-context=test`)——判覆盖率闸并落基线切片; 兜底触发时由选择器发指令升级, 本批次不自行跑采集器。提交链只读报告里的 `drop_baseline_slice` 决定是否落切片(`mode` 仅供查看/诊断), 旧报告无字段时按全量轮处理。
+**采集闭环失败语义(D5)**: pytest 成功但采集器失败 → 整轮判失败(`rc≠0`)、不写映射、`base_commit` 不前移, 下一轮 full 自愈; 采集器只写文件、不碰 git, 映射作回写件随正常提交入库。工作树里该 map 的改动是 full 轮自动采集产物(顶层 `_guidance` 与结束输出行写明来源), **不要手工编辑或回退**, 不纳入评审面。提交链只读报告的 `drop_baseline_slice` 决定是否落切片(`mode` 仅供查看), 旧报告无字段按全量轮处理。
 
 ### 命令层凭据复用(issue 26-12-21-0427)
 
@@ -33,20 +34,19 @@
 
 反例清单:
 
-- 不要每次改完代码都跑 `test.full` (迭代用 quick/fix)
-- 不要用 `test.quick` 当提交依据
+- 不要每次改完代码都跑 `test.full` (迭代定向用 test.one / test.fix)
 - 不要裸 `uv run pytest <单文件>` 不带 `--no-cov`
 - 不要把 perf 塞回 full/CI (插桩计时失真)
 - 不要手建基线切片或手抄测试数字 (提交链自动生成)
+- 不要手工编辑/回退自动采集的 `test-selection-map.json` (随正常提交入库)
 
 ```bash
 commands run env.sync                              # 依赖统一 uv 管理 (pyproject.toml + uv.lock); 首次 / 依赖变更后
-commands run test.full -- --reason "<说明>"         # 提交闸门 / 收尾默认: 带覆盖率, --reason 必填
-commands run test.full -- --reason "<说明>" --select    # task run 行已带 --select: 选择化子集跑, --no-cov, 不落切片
-commands run test.full -- --reason "<说明>" --no-select # 显式全量, 关选择(poka-yoke)
-commands run test.full -- --reason "<说明>" --force    # 绕过选择, 强制全量(权威口径, 可落切片)
-commands run test.full -- --reason "<说明>" --no-gate-reuse # 跳过凭据复用, 强制真跑(仍写新凭据)
-commands run test.quick                            # 迭代期本地快跑: 无覆盖率, 不是提交依据
+commands run test.full                             # 提交闸门 / 收尾默认: 两态化自动采集, 无 --reason 必填
+commands run test.full -- --select                 # 选择化子集跑或自动采集全量
+commands run test.full -- --no-select              # 显式全量, 纯全量不采集
+commands run test.full -- --force                  # 强制全量, 落切片+自动采集
+commands run test.full -- --no-gate-reuse          # 跳过凭据复用, 强制真跑(仍写新凭据)
 commands run test.fix -- <上次失败用例>             # 迭代失败回路: 改完先重跑失败用例, 绿了再提交
 commands run test.one -- tests/unit/xxx.py          # 单文件 / -k 排查: 内置 --no-cov
 commands run test.one -- -k <kw>                    # 同上, 按关键词
@@ -109,7 +109,7 @@ commands run test.perf                             # 性能基准: 无插桩环�
   `error: failed to remove directory .venv/Lib: Input/output error (os error 5)`,
   而且可能把 Windows 侧的 venv 弄坏。
 - **解法**: 给 WSL **单独指定环境目录** —— 先 `export UV_PROJECT_ENVIRONMENT=/tmp/aqb-venv`,
-  再 `commands run env.sync` 与 `commands run test.full -- --reason "WSL 环境重建后全量验收"`
+  再 `commands run env.sync` 与 `commands run test.full`
   (首次同步约几十秒, 之后 `/tmp` 里的环境可复用)。
 - ⚠ **仓库副本要 `cp -r` 到 `~/` 下**(不要放 `/tmp`): 副本落在临时目录里会让 `test_sidefx.py` 的两条
   `is_temp_path` 类用例**假红**(实测 /tmp 副本 2 failed, 同代码挪到 `~/` 即 0 failed —— **不是回归**)。

@@ -169,7 +169,7 @@ def _short_group_key(group: dict) -> str:
     return hashlib.blake2b(canonical, digest_size=16).hexdigest()
 
 
-@pytest.mark.perf  # 已注册标记(体积基准): test.quick 排除, CI 抖动可单独剔除
+@pytest.mark.perf  # 已注册标记(体积基准): CI 抖动可单独剔除
 def test_g1_field_level_delta_payload_bytes(capsys):
     """G1 体积守阵(计划 §01): 同一 S0 夹具构造两种视图字段级 delta, 紧凑/gzip 不超阈值
 
