@@ -4,8 +4,9 @@ tests/ 树有 tests/unit/_tmp_bootstrap.py 守着, 包测试此前裸奔: 沙箱
 候选列表末位会**静默回落 CWD**, 而 test.pkg 恰以仓库根起跑 ⇒ gettempdir()=仓库根, 快照副本
 (mkdtemp)落进仓库、违背「副本必须在仓库之外」的设计不变量, 删除 / 清扫类操作的爆炸半径也对准了
 仓库本身(26-11-13 T4 移植事故同族面)。本闸只拦这一致命面: gettempdir() 解析后落在仓库根之内
-⇒ 响亮退出 rc=4(与 tests/ 自举的拒收口径一致); 指向仓库外的外部 TMPDIR 一律放行 —— 包是跨项目
-资产, 不复制 tests/ 自举全案, 守卫必须轻到能随包移植。
+⇒ 响亮退出 rc=4; 指向仓库外的外部 TMPDIR 一律放行(tests/ 自举的现行口径是外部 TMPDIR 不含自举
+标记时打 [WARN] 后忽略并接管, 不再 rc=4 拒收, 与本闸不是同一口径) —— 包是跨项目资产, 不复制
+tests/ 自举全案, 守卫必须轻到能随包移植。
 
 为什么不 import _snapshot._find_repo_root: 本闸是全体 .commands 包的基建, 不与单个包耦合;
 判据(目录须含 HEAD / 文件形态=worktree)按同口径在此落地, 判据漂移时以 _snapshot.py 为准回改。
