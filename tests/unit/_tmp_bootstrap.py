@@ -93,6 +93,8 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
   hidden->visible 同 seq 回场收口 redraw 且零残留 rAF)
 - tests/unit/test_webui_seedview_partial_group_fallback.py: 种子页 groups 缺席时删除框部分组回退 node 电池 (方案 D: occ_key 惰性索引 / 四不触发 / _findGroup 合成最小组与权威优先级 / _delExpandHashes 补集 / _deleteView 与辅种页逐字段一致 / 辅种页零回归)
 - .commands/host/scripts/test_host_{executor,queue,cli,integration}.py (改动既有文件): daemon host 强杀运行中作业 cancel 契约 (计划 26-12-22-2222: Win/POSIX 两路径强杀进程树 + cancelled 终态/error/timed_out=False + _finish_locked 归一化回归 + queue 同步等终态/超时不死锁/并发幂等 + CLI 报错码/凭据脱敏 + 真管道槽释放 + 评审 r1 补无 aborter 能力/aborter 返回 False 无 _cancelling 残留/非 cancelled 收敛/wait_timeout 非法值/缺 Job 句柄/POSIX killpg 失败传播 + r2 补 Win cancel 优先级打桩/POSIX 已回收 pid 不发 killpg/cancelled 默认 error/两条异常出口 _cancelling 清理)
+- tests/unit/test_visual_markers_config.py: 计划 26-12-16-0230 S1 配置层守阵 (web.visual_markers 校验/预置 6 项/显式清空/重复键与未知键矩阵/缺键默认回落)
+- tests/unit/test_visual_markers_editor.py: 计划 26-12-16-0230 S1 编辑器写路径契约 + 静态接线/node 电池 (定制面板配置结构与写盘契约、偏好/接线守阵)
 - tests/unit/test_visual_markers_render.py: 计划 26-12-16-0230 S2 渲染引擎守阵 node 电池 + 静态接线 (判定纯函数 matchRow/matchGroup/fill/tipText、mixin vmkMapReload/memo/band 偏好、四皮肤 --vmk-* 令牌名集与层序规则、e2e visual-markers.spec.mjs 四皮肤行底色/叠加态/五主题现读)
 - tests/unit/test_visual_markers_menu.py: 计划 26-12-16-0230 S3 行右键「标识」子菜单守阵 node 电池 + 静态接线 (子项仅 tag 源/空态/切换方向 add-remove/多选批量/单组 keys/在途重复点 no-op、注册表三支父项+mixin+四皮肤装载序、e2e visual-markers-quickmark.spec.mjs)
 """

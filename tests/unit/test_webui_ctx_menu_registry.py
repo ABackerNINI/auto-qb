@@ -566,9 +566,10 @@ def test_ctx_menu_template_consumes_registry():
     assert row.count('class="ctx-item has-sub"') == 1, "「更多操作」父项骨架应恰 1 份(has-sub)"
 
     # 3. 子面板结构(CTX-05/06 交互 + 钳位消费; D7 下次级空时注册表不出父项, 面板恒有内容)。
-    #    2026-10-31(计划 26-10-31-0306 T6)起子面板两种质料共用一条骨架: 「更多操作」(advanced)
-    #    与「转移到」(transfer, 动态目标列表)—— 子项内容由注册表渲染层就地解析成 it.subItems,
-    #    子面板名走 it.subName(state.js subMenu: "" | "advanced" | "transfer"), 模板不再区分质料。
+    #    2026-10-31(计划 26-10-31-0306 T6)起子面板多种质料共用一条骨架: 「更多操作」(advanced)、
+    #    「转移到」(transfer, 动态目标列表)与「标识」(quickmark, S3 计划 26-12-16-0230, 动态标识项)——
+    #    子项内容由注册表渲染层就地解析成 it.subItems, 子面板名走 it.subName(state.js subMenu:
+    #    "" | "advanced" | "transfer" | "quickmark"), 模板不再区分质料。
     assert "it.subItems" in row, "子面板未消费 it.subItems(子项由注册表渲染层就地解析, 模板不区分质料)"
     assert "subMenu === it.subName" in row, "子面板开合判据未走 it.subName(动态子面板与「更多操作」共用骨架)"
     assert "has-sub" in row and "ctx-caret" in row, "缺 submenu 父项结构(has-sub/ctx-caret)"

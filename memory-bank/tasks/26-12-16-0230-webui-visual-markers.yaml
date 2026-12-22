@@ -105,5 +105,15 @@ events:
   step: ''
   from: ''
   to: 'S6 评审 r1 自查闭合对照表: F1(minor, src/auto_qb/webui/static/shared/tpl/shows.html:11 引文PASS, 剧行按过滤后可见集聚合随搜索/筛选跳变)在 shows.js decoratedShows 过滤前构造 fullMembers 全集挂剧行, membersOf 优先用全集走 matchGroup, node 电池与静态守阵钉住; F2(minor, tests/unit/test_visual_markers_render.py:674 引文PASS, 守阵清单含不存在文件被静默跳过且未守 matchRow)清单改为实存脚本且缺失即红, 同时断言 function matchRow/matchGroup 与 matchRow(comp/matchGroup(comp 无平行实现; nit 留痕不修; 计数 修 2/入池 0/检 3/3/轮 1/基 8f7a08c8d185; 增量 72 行<=100 无 blocker 未触敏感面 -> 自查通道允许'
+- time: 2026-12-23 05:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接缝终审(r2收4条: 3 minor + 1 nit; r3复评零发现闭合)对照表: F1(minor, tests/unit/_tmp_bootstrap.py:93 引文PASS)头部新增测试登记清单补 test_visual_markers_config.py 与 test_visual_markers_editor.py; F2(minor, memory-bank/conventions/attachments/webui-menu-components.md:12 引文PASS)与 conventions/webui.md 同步补第三入口「标识」(quickmark)并更新两份守阵测试注释保持一致; F3(minor, tests/e2e/visual-markers.spec.mjs:446 引文PASS)新增2例 prism 浏览器级 e2e 覆盖辅种明细 member-row 与追剧剧行/集行/集明细/未识别行的底色与 aq-tip 浮层; F4(nit, ctx-menus.html:41)留痕不修; 计数 修 3/入池 0/检 4/4/轮 2/基 f84086107f3f/复评后修 267 行; 单测相关 188 passed, e2e visual-markers 27 passed; 跨批接缝结论: 配置键/全局名/ctx 契约/CSS 令牌一致，无其余漂移'
+- time: 2026-12-23 05:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接缝终审修复全量闸门补丁: tests/e2e/visual-markers.spec.mjs hoverAnyRow 以两帧 requestAnimationFrame 渲染落定替代 waitForTimeout(120)，过 test_repo_no_new_wait_for_timeout_in_e2e 守阵; 定向守卫与 test_wake_drains_commands_without_extra_ticks 复跑通过(后者为时序抖动)，visual-markers e2e 27 passed; 复评后收批 trailer 基 9888a63741b4'
 hold: ''
-checksum: d2e1dcc029f0a0775b96678d678cde7c54599dc8dfa2ba80fd357be4c08be498
+checksum: 7c9223d38f4f59452f00834b6aeec4c7271319996ecbbefffa8a92e6668a3270

@@ -440,6 +440,124 @@ async function injectGroupRoles(page) {
   return { kPart, kFull, kZero };
 }
 
+/* ---------------- S6 次级行面通用读取/悬停/注入 helper ---------------- */
+
+/** 读任意次级行(按 selector + 属性等值定位): 类表/计算背景/首格/浮层/内联 --vmk-fill。 */
+const readAnyRow = (/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ selector, /** @type {string} */ attr, /** @type {string} */ val) => page.evaluate(([sel, a, v]) => {
+  const els = Array.from(document.querySelectorAll(sel));
+  const el = a ? els.find((x) => x.getAttribute(a) === v) : els[0];
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  const first = el.firstElementChild;
+  const fcs = first ? getComputedStyle(first) : null;
+  return {
+    classes: Array.from(el.classList),
+    bg: cs.backgroundColor,
+    img: cs.backgroundImage,
+    firstBg: fcs ? fcs.backgroundColor : null,
+    firstImg: fcs ? fcs.backgroundImage : null,
+    tip: el.getAttribute('data-aq-tip'),
+    fill: el.style.getPropertyValue('--vmk-fill'),
+    hovered: el.matches(':hover'),
+    selected: el.classList.contains('selected'),
+  };
+}, /** @type {[string, string, string]} */ ([selector, attr, val]));
+
+/** 原子轮询次级行期望态(避免轮询复原/过渡竞窗把多字段拆成不同拍)。 */
+async function expectSubRow(/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ selector, /** @type {string} */ attr, /** @type {string} */ val, /** @type {Record<string, any>} */ want, timeout = 10_000) {
+  await expect.poll(async () => {
+    const r = await readAnyRow(page, selector, attr, val);
+    if (!r) return null;
+    /** @type {Record<string, any>} */
+    const full = {
+      on: r.classes.includes('vmk-on'),
+      part: r.classes.includes('vmk-part'),
+      fill: r.fill,
+      bg: r.bg,
+      img: r.img,
+      firstBg: r.firstBg,
+      firstImg: r.firstImg,
+      tip: r.tip,
+    };
+    /** @type {Record<string, any>} */
+    const out = {};
+    for (const k of Object.keys(want)) out[k] = full[k];
+    return out;
+  }, { message: `次级行未达期望态: ${selector}[${attr}=${val}]`, timeout }).toEqual(want);
+}
+
+/** 真手势悬停任意次级行(先滚进视口, 再逐拍试落点)。 */
+async function hoverAnyRow(/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ selector, /** @type {string} */ attr, /** @type {string} */ val) {
+  await page.evaluate(([sel, a, v]) => {
+    const els = Array.from(document.querySelectorAll(sel));
+    const el = a ? els.find((x) => x.getAttribute(a) === v) : els[0];
+    if (el) el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  }, /** @type {[string, string, string]} */ ([selector, attr, val]));
+  // scroll 事件会触发 ui_feedback 立即收起浮层(锚点位移); 等两帧渲染落定后再移动指针, 避免把刚起的浮层隐掉
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const b = await page.evaluate(([sel, a, v]) => {
+      const els = Array.from(document.querySelectorAll(sel));
+      const el = a ? els.find((x) => x.getAttribute(a) === v) : els[0];
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return null;
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    }, /** @type {[string, string, string]} */ ([selector, attr, val]));
+    if (!b) return false;
+    const x = Math.min(b.x + Math.min(b.w / 2, 400), 1300);
+    const y = Math.min(Math.max(b.y + b.h / 2, 8), 880);
+    await page.mouse.move(x, y);
+    const hit = await page.evaluate(([sel, a, v]) => {
+      const els = Array.from(document.querySelectorAll(sel));
+      const el = a ? els.find((x) => x.getAttribute(a) === v) : els[0];
+      return !!el && el.matches(':hover');
+    }, /** @type {[string, string, string]} */ ([selector, attr, val]));
+    if (hit) return true;
+  }
+  return false;
+}
+
+/** 按 hash 给成员对象注入 tags/category + 80ms 心跳重注(同步 groups/singles/torrents 三份, 覆盖 memberByHash 取值顺序)。 */
+async function injectRolesByHash(/** @type {import('@playwright/test').Page} */ page, /** @type {Record<string, { tags: string[], category: string }>} */ roles, /** @type {string | null} */ unrecHash = null) {
+  await withVm(page, `
+    const roles = ${JSON.stringify(roles)};
+    const unrec = ${JSON.stringify(unrecHash)};
+    const def = { tags: [], category: 'TV' };
+    const setOne = (m) => {
+      if (!m || !m.hash) return;
+      const w = roles[m.hash] || def;
+      const cur = Array.isArray(m.tags) ? m.tags : [];
+      const same = cur.length === w.tags.length && cur.every((v, i) => v === w.tags[i]);
+      if (!same) m.tags = w.tags.slice();
+      if (m.category !== w.category) m.category = w.category;
+    };
+    const apply = () => {
+      for (const g of (vm.groups || [])) for (const m of (g.members || [])) setOne(m);
+      for (const m of (vm.singles || [])) setOne(m);
+      for (const m of (vm.torrents || [])) setOne(m);
+      if (unrec && vm.shows) {
+        const cur = Array.isArray(vm.shows.unrecognized) ? vm.shows.unrecognized : [];
+        if (cur.indexOf(unrec) < 0) vm.shows.unrecognized = cur.concat([unrec]);
+      }
+    };
+    apply();
+    if (window.__vmkBeat) clearInterval(window.__vmkBeat);
+    window.__vmkBeat = setInterval(apply, 80);
+    return true;
+  `);
+}
+
+/** 属性选择器值转义(次级面 key 含路径/竖线, 一律按等值属性定位)。 */
+function attrSel(/** @type {string} */ attr, /** @type {string} */ val) {
+  return `[${attr}="${String(val).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`;
+}
+
+/** 追剧集行 id 构造(与 shows.js::showEpRowId 同式)。 */
+function showEpRowId(/** @type {string} */ showKey, /** @type {number | null} */ season, /** @type {string} */ epKeyStr) {
+  return `${showKey}|${season === null || season === undefined ? '~' : season}|${epKeyStr}`;
+}
+
 /* ==========================================================================
  * §1. 四皮肤主表种子行: 命中底色(现读令牌 color-mix) + 全命中浮层 + 未命中零属性
  * ========================================================================== */
@@ -877,6 +995,138 @@ for (const skin of SKINS_ALL) {
     expect(hitSel.bg === tint2Part && hitSel.firstBg === tint2Part, '组行选中态下部分命中 tint 仍外露(状态未压过 tint)').toBe(false);
   });
 }
+
+/* ==========================================================================
+ * §4c. S6 次级行面(prism 深色主题真实渲染): 辅种明细 .member-row、追剧剧行/集行
+ *      (部分命中弱化) 与集明细成员行/未识别成员行的 .vmk-on 底色 + data-aq-tip 浮层
+ * ========================================================================== */
+test('[prism] 次级行面 · 辅种明细成员行: .member-row.vmk-on 底色/浮层 + 未命中零属性', async ({ page }) => {
+  collectRuntimeErrors(page);
+  await presetLocal(page, 'autoqb.ui.theme', 'ocean');
+  await stubMarkers(page, MARKERS);
+  await openApp(page, 'prism');
+  await expect(page.locator('.group-row[data-table="group"]').first()).toBeVisible({ timeout: 15_000 });
+
+  // 展开首组 -> 明细成员行(.detail .member-row)
+  await page.locator('.group-row[data-table="group"]').first().locator('.g-name').click({ force: true });
+  const members = page.locator('.detail .member-row');
+  await expect(members.first()).toBeVisible({ timeout: 10_000 });
+  expect(await members.count(), '首组展开后应至少渲染 2 条成员行').toBeGreaterThanOrEqual(2);
+  const hHit = await members.nth(0).getAttribute('data-hash');
+  const hZero = await members.nth(1).getAttribute('data-hash');
+  expect(hHit && hZero, '成员行应带 data-hash').toBeTruthy();
+
+  // hHit: tag HHan -> 特殊(槽 2 满强度); hZero: 默认 TV 无标签 -> 零命中
+  await injectRolesByHash(page, { [/** @type {string} */ (hHit)]: { tags: ['HHan'], category: 'TV' } });
+  await page.mouse.move(5, 5);
+  const tint2 = (await probeBg(page, TINT_EXPR('2'))).bg;
+
+  await expectSubRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit), {
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: '视觉标识: 特殊',
+  });
+  await expectSubRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hZero), {
+    on: false, part: false, fill: '', tip: null,
+  });
+
+  // 悬浮浮层(ui_feedback 既有 [data-aq-tip] 委托): 悬停命中成员行 -> .aq-tip 带文案
+  expect(await hoverAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit)), '指针未能落在命中成员行内').toBe(true);
+  await expect(page.locator('.aq-tip'), '辅种明细成员行悬浮浮层未带标识文案').toContainText('视觉标识: 特殊', { timeout: 5_000 });
+  await page.mouse.move(5, 5);
+});
+
+test('[prism] 次级行面 · 追剧剧行/集行部分命中弱化 + 集明细/未识别成员行', async ({ page }) => {
+  collectRuntimeErrors(page);
+  await presetLocal(page, 'autoqb.ui.theme', 'ocean');
+  await stubMarkers(page, MARKERS);
+  await openApp(page, 'prism');
+  await tab(page, 'shows').click();
+  await expect(page.locator('.show-row').first()).toBeVisible({ timeout: 30_000 });
+
+  // 取真实渲染的首剧数据(按 data-key 反查 vm.shows.list, 不假设列表序)
+  const showKey = await page.locator('.show-row').first().getAttribute('data-key');
+  expect(showKey, '剧行应带 data-key').toBeTruthy();
+  const info = /** @type {{ key: string, eps: { season: number | null, epKeyStr: string, members: string[] }[], allHashes: string[] }} */ (await readInst(page, `(() => {
+    const s = (vm.shows.list || []).find((x) => x.key === ${JSON.stringify(showKey)});
+    if (!s) return null;
+    const eps = [];
+    const all = [];
+    const seen = new Set();
+    for (const sn of s.seasons) {
+      for (const e of sn.episodes) {
+        eps.push({ season: (sn.season === null || sn.season === undefined) ? null : sn.season, epKeyStr: e.key.join('-'), members: e.members.slice() });
+        for (const h of e.members) if (!seen.has(h)) { seen.add(h); all.push(h); }
+      }
+    }
+    return { key: s.key, eps, allHashes: all };
+  })()`));
+  expect(info, '首剧数据不可读').toBeTruthy();
+  const multiEps = info.eps.filter((e) => e.members.length >= 2);
+  expect(multiEps.length, '首剧应至少有 2 集且每集 >= 2 成员(合成种子数据前提)').toBeGreaterThanOrEqual(2);
+  const epPart = multiEps[0];
+  const epFull = multiEps[1];
+  const used = new Set([...epPart.members, ...epFull.members]);
+  const uHash = info.allHashes.find((h) => !used.has(h));
+  expect(uHash, '首剧应存在第三成员用于未识别行').toBeTruthy();
+
+  // 角色: epPart 首成员 HHan(部分命中); epFull 全员 HHan(全命中); uHash 分类 Movies(未识别行命中待删)
+  /** @type {Record<string, { tags: string[], category: string }>} */
+  const roles = { [epPart.members[0]]: { tags: ['HHan'], category: 'TV' } };
+  for (const h of epFull.members) roles[h] = { tags: ['HHan'], category: 'TV' };
+  roles[/** @type {string} */ (uHash)] = { tags: [], category: 'Movies' };
+  await injectRolesByHash(page, roles, /** @type {string} */ (uHash));
+  await page.mouse.move(5, 5);
+
+  const tint2Part = (await probeBg(page, TINT_EXPR('2', true))).bg;
+  const tint2Full = (await probeBg(page, TINT_EXPR('2', false))).bg;
+  const tint1 = (await probeBg(page, TINT_EXPR('1'))).bg;
+  expect(tint2Part, '弱化权重 tint 应区别于满强度 tint').not.toBe(tint2Full);
+
+  // 1) 剧行: 成员聚合部分命中(特殊 + 待删均部分) -> vmk-on + vmk-part + 弱化底色 + 浮层标 (部分成员)
+  await expectSubRow(page, '.show-row', 'data-key', /** @type {string} */ (showKey), {
+    on: true, part: true, fill: TINT_EXPR('2', true), bg: tint2Part, img: 'none', firstBg: tint2Part,
+    tip: '视觉标识: 特殊(部分成员)、待删(部分成员)',
+  });
+  expect(await hoverAnyRow(page, '.show-row', 'data-key', /** @type {string} */ (showKey)), '指针未能落在剧行内').toBe(true);
+  await expect(page.locator('.aq-tip'), '剧行悬浮浮层未带 (部分成员) 标注').toContainText('视觉标识: 特殊(部分成员)、待删(部分成员)', { timeout: 5_000 });
+  await page.mouse.move(5, 5);
+
+  // 展开剧行 -> 集行(.ep-row): epPart 部分命中弱化 / epFull 全命中满强度
+  await page.locator(`.show-row${attrSel('data-key', /** @type {string} */ (showKey))}`).locator('.g-name').click({ force: true });
+  await expect(page.locator('.ep-row').first()).toBeVisible({ timeout: 10_000 });
+  const partId = showEpRowId(/** @type {string} */ (showKey), epPart.season, epPart.epKeyStr);
+  const fullId = showEpRowId(/** @type {string} */ (showKey), epFull.season, epFull.epKeyStr);
+  await expectSubRow(page, '.ep-row', 'data-key', partId, {
+    on: true, part: true, fill: TINT_EXPR('2', true), bg: tint2Part, img: 'none', firstBg: tint2Part,
+    tip: '视觉标识: 特殊(部分成员)',
+  });
+  await expectSubRow(page, '.ep-row', 'data-key', fullId, {
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2Full, img: 'none', firstBg: tint2Full,
+    tip: '视觉标识: 特殊',
+  });
+
+  // 2) 集明细: 展开 epPart -> 命中成员行(vmk-on 满强度) + 未命中成员行(零属性)
+  await page.locator(`.ep-row${attrSel('data-key', partId)}`).locator('.ep-name').click({ force: true });
+  await expect(page.locator('.detail .member-row').first()).toBeVisible({ timeout: 10_000 });
+  await expectSubRow(page, '.detail .member-row', 'data-hash', epPart.members[0], {
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2Full, img: 'none', tip: '视觉标识: 特殊',
+  });
+  await expectSubRow(page, '.detail .member-row', 'data-hash', epPart.members[1], {
+    on: false, part: false, fill: '', tip: null,
+  });
+
+  // 3) 未识别成员行(.unrecognized-row): 展开后命中分类 Movies -> 待删(槽 1)满强度 + 浮层
+  await expect(page.locator('.unrecognized-head')).toHaveCount(1, { timeout: 10_000 });
+  if (!(await readInst(page, 'vm.unrecognizedOpen'))) await page.locator('.unrecognized-head').click();
+  await expectSubRow(page, '.unrecognized-row', '', '', {
+    on: true, part: false, fill: TINT_EXPR('1'), bg: tint1, img: 'none', tip: '视觉标识: 待删',
+  });
+  // 落点走行左内边距(子节点 .m-site/.m-name 自带 title 浮层, 中心落点会命中内层 title 提示)
+  const uBox = await page.locator('.unrecognized-row').first().boundingBox();
+  expect(uBox, '未识别成员行取不到行盒').not.toBeNull();
+  await page.mouse.move(/** @type {any} */ (uBox).x + 2, Math.min(Math.max(/** @type {any} */ (uBox).y + /** @type {any} */ (uBox).height / 2, 8), 880));
+  await expect(page.locator('.aq-tip'), '未识别成员行悬浮浮层未带标识文案').toContainText('视觉标识: 待删', { timeout: 5_000 });
+  await page.mouse.move(5, 5);
+});
 
 /* ==========================================================================
  * §5. prism 五主题逐主题取色通道: 现读 --vmk-* 真值 + 行底色随主题变(不写死色值)
