@@ -323,21 +323,21 @@
           "hashes": [],
           "location": "",
           "links_created": [
-            "S:/gold/src\\a.mkv",
-            "S:/gold/src\\b.mkv"
+            "S:/gold/src/a.mkv",
+            "S:/gold/src/b.mkv"
           ],
           "links_skipped": [],
           "penetrated": null,
           "link_log": [
             [
               "file",
-              "S:/gold/src\\a.mkv",
-              "D:/gold/dst\\a.mkv"
+              "S:/gold/src/a.mkv",
+              "D:/gold/dst/a.mkv"
             ],
             [
               "file",
-              "S:/gold/src\\b.mkv",
-              "D:/gold/dst\\b.mkv"
+              "S:/gold/src/b.mkv",
+              "D:/gold/dst/b.mkv"
             ]
           ]
         },
@@ -348,8 +348,8 @@
           "location": "",
           "links_created": [],
           "links_skipped": [
-            "S:/gold/src\\a.mkv",
-            "S:/gold/src\\b.mkv"
+            "S:/gold/src/a.mkv",
+            "S:/gold/src/b.mkv"
           ],
           "penetrated": null,
           "link_log": []
@@ -360,15 +360,15 @@
           "hashes": [],
           "location": "",
           "links_created": [
-            "S:/gold/src\\Show"
+            "S:/gold/src/Show"
           ],
           "links_skipped": [],
           "penetrated": null,
           "link_log": [
             [
               "dir",
-              "S:/gold/src\\Show",
-              "D:/gold/dst\\Show"
+              "S:/gold/src/Show",
+              "D:/gold/dst/Show"
             ]
           ]
         },

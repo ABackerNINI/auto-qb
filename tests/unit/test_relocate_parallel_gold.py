@@ -73,6 +73,18 @@ def _canon(value):
     return value
 
 
+def _posix_sep(value):
+    """路径分隔符归一到正斜杠: forward 的 native() 走 os.path.join, Windows 产反斜杠 /
+    POSIX 产正斜杠; 快照对拍按平台无关的正斜杠规范形比, 不写死单侧形状。"""
+    if isinstance(value, str):
+        return value.replace("\\", "/")
+    if isinstance(value, (tuple, list)):
+        return [_posix_sep(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _posix_sep(v) for k, v in value.items()}
+    return value
+
+
 def _load_gold() -> dict:
     assert GOLD_PATH.is_file(), f"gold-master 数据文件缺失: {GOLD_PATH}"
     data = json.loads(GOLD_PATH.read_text(encoding="utf-8"))
@@ -109,7 +121,7 @@ def _no_makedirs():
 
     - os.makedirs: file_links 建链 mkdir;
     - os.path.isdir/islink/listdir/rmdir: dir_alias 建链 create_dir_link 会探测/清
-      固定路径 S:/gold/src\\Show。
+      固定路径 S:/gold/src/Show。
     penetrate 用注入的 fa.exists/getsize(不经 os.path), 不受本守卫影响。
     """
     import os as _os
@@ -297,7 +309,7 @@ def _actuals_forward() -> dict:
     rec_fields = ("stage", "issued", "hashes", "location", "links_created", "links_skipped", "penetrated")
 
     def receipt_fields(r):
-        return {name: _canon(getattr(r, name)) for name in rec_fields}
+        return {name: _posix_sep(_canon(getattr(r, name))) for name in rec_fields}
 
     # move: 下发唯一端口, setLocation 参数是当前模块可观测副作用
     calls = []
@@ -346,7 +358,7 @@ def _actuals_forward() -> dict:
         rec = receipt_fields(
             rforward.apply(link_plan, link_facts, client=object(), stage="link", alias_fs_mod=fake_afs(log_created))
         )
-    rec["link_log"] = _canon(log_created)
+    rec["link_log"] = _posix_sep(_canon(log_created))
     out["apply:link_created"] = rec
     log_skip = []
     rec = receipt_fields(
@@ -358,7 +370,7 @@ def _actuals_forward() -> dict:
             alias_fs_mod=fake_afs(log_skip, points=True, kind="hardlink")
         )
     )
-    rec["link_log"] = _canon(log_skip)
+    rec["link_log"] = _posix_sep(_canon(log_skip))
     out["apply:link_skipped"] = rec
 
     # link(dir_alias): 按 scope_rel 建目录别名
@@ -376,7 +388,7 @@ def _actuals_forward() -> dict:
         rec = receipt_fields(
             rforward.apply(dir_plan, dir_facts, client=object(), stage="link", alias_fs_mod=fake_afs(log_dir))
         )
-    rec["link_log"] = _canon(log_dir)
+    rec["link_log"] = _posix_sep(_canon(log_dir))
     out["apply:link_dir_alias"] = rec
 
     # penetrate: 穿透确认(fa_ok 的 getsize 与 plan.files 声明的 a.mkv 大小 1 对齐 -> penetrated=True)

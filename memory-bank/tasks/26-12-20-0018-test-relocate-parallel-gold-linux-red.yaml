@@ -3,13 +3,37 @@ topic: test-relocate-parallel-gold-linux-red
 plan: ''
 issues:
 - memory-bank/issues/26-12-20-0018-test-test-relocate-parallel-gold-linux-red.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-20 00:18
-events: []
+  state: done
+  evidence: '2026-12-23 复验: Windows 定向用例通过; 以 POSIX 分隔符语义替换 relocate_forward.native 后复现 links_created 反斜杠期望与正斜杠实得不一致'
+  updated: 2026-12-23 05:36
+- id: fix
+  state: done
+  evidence: 测试新增 _posix_sep 归一 forward 边界路径字段与建链日志分隔符, 黄金样本 forward 路径字面量改正斜杠规范形; 定向用例与 POSIX 模拟对拍通过, test.full 全绿(见 kb.baseline)
+  updated: 2026-12-23 05:36
+events:
+- time: 2026-12-23 05:36
+  command: kb.step
+  step: fix
+  from: open
+  to: open
+- time: 2026-12-23 05:36
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-23 05:36
+  command: kb.step
+  step: fix
+  from: open
+  to: done
+- time: 2026-12-23 05:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修 Linux CI 假红: 测试 _posix_sep 归一 forward 路径分隔符 + 黄金样本改斜杠规范形, 两条用例跨平台通过; 定向与 POSIX 模拟验证, test.full 全绿(见 kb.baseline)'
 hold: ''
-checksum: afa8247e851de8d1cd007b14bad17e1e939771edeb33cd02402104e9aa57a530
+checksum: 679d117a1b7160d7febf7ccee5e6a42cf4110a5f4308a29cda056858e8b966a6

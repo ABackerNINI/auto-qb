@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-20-0018-test-relocate-parallel-gold-linux-red.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="test_relocate_parallel_gold 两条用例在 Linux testbed 恒红: 黄金样本含 Windows 分隔符字面量">
 <meta name="issue-summary" content="test_gold_forward_boundary 与 test_gold_all_boundaries_consistent 在容器 auto-qb-testbed 失败, links_created 期望值带反斜杠字面量而 Linux 实得正斜杠; 测试无平台守卫">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-20-0018-test-test-relocate-parallel-gold-linux-red</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-20 00:18</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -138,7 +138,7 @@
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
   <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
-  <div class="callout">待查。已排除: 测试临时根清理分支引入的回归(该测试、夹具与被测 <code>src/</code> 本分支未改)。方向性判断, 未验证: 期望值把 Windows 分隔符写成了字面量, Linux 上路径分隔符不同, 而该测试没有平台守卫。</div>
+  <div class="callout">根因确认: <code>relocate_forward.native()</code> 走 <code>os.path.join</code>, Windows 产反斜杠、POSIX 产正斜杠; 黄金样本 <code>relocate_gold_master.json</code> 的 forward 边界把 Windows 反斜杠写成了字面量, 测试对拍时未做分隔符归一, 违反跨平台断言规范「禁写死仅一侧成立的形状」。已排除: 测试临时根清理分支引入的回归(该测试、夹具与被测 <code>src/</code> 本分支未改)。</div>
 </section>
 
 <section id="s6">
@@ -151,11 +151,14 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-20 00:18 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-23 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-23 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>认领后先重跑锚点, 在这里补一行「复验: 时间 仍复现 / 已消失」。</p>
+  <p>复验 2026-12-23：Windows 宿主定向用例通过; 将 <code>relocate_forward.native</code> 替换为 POSIX 分隔符语义后仍复现 <code>links_created</code> 反斜杠期望与正斜杠实得不一致。</p>
   <h3>修复后补充</h3>
-  <p>修完时在这里写「实际修法 / 验证方式 / 测试数字」; 与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法（采用建议①按平台无关规范形对拍，两条用例在 Linux 上也真跑）：测试新增 <code>_posix_sep</code> 把 forward 边界实得路径字段与建链日志中的 <code>\</code> 统一归一为正斜杠; 黄金样本 forward 边界的路径字面量同步改为正斜杠规范形。Windows 与 POSIX 语义下实得归一后均与黄金样本一致, 不放宽其他字段的字面量对拍。</p>
+  <p>验证：<code>test_relocate_parallel_gold.py</code>、<code>test_relocate_forward.py</code>、<code>test_platform_tolerance_guards.py</code> 定向用例全绿; POSIX 分隔符模拟下 forward 边界对拍通过; <code>test.full</code> 全绿（见 kb.baseline）。</p>
 </section>
 
 <footer>
