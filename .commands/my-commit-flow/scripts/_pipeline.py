@@ -626,21 +626,25 @@ def run_gates(hits: list[dict], ctx: dict) -> tuple[list[tuple[str, str, int, fl
       声明 `shard = false` 的聚合语义闸门**不分片**: 单条超限直接走展开失败(rc=-2 STOP),
       不会降级成"跑若干半截聚合检查"(语义在拆片时已经失真)。
 
-    执行模型(2026-11-01, 计划 26-11-01-0434 方案 B; 2026-12-21 issue ...0427 加池前串行段):
+    执行模型(2026-11-01, 计划 26-11-01-0434 方案 B; 2026-12-21 issue ...0427 加池前串行段与长作业优先):
     三段 —— 先**串行展开**全部命中闸门(顺序 = 配置序; 冒烟摘除的 print 只发生在这里), 再把
     声明 `writes = true` 的闸门(会改工作区文件, 如 dev.fmt)**逐条串行跑完**, 最后把其余只读
-    命令按提交序丢进线程池并发跑(`GATE_WORKERS`)。writes 段与并发段严格先后 —— 命令层凭据
-    指纹由命令自己在进程内算, 必然晚于本函数前的 writes 段, 因此记下的是格式化后的树;
-    重型只读闸门也不会读到写到一半的文件。失败全量收集后**按提交序**排列(展开失败在前, 串行/并发按各自提交序归位),
-    调用方「取 failures[0]」的语义不变; run_capture 的看门狗/杀树/超时语义逐条原样沿用 ——
-    线程只等 subprocess, Windows 下安全。2026-11-01 前是双层串行 for(十连检 6.2s 全走墙钟)。
+    命令按 `weight` 降序(稳定排序, 同权重仍按配置序)丢进线程池并发跑(`GATE_WORKERS`)。
+    weight 让 v.Nu 纯 JVM 启动、test.full 这类长作业占住首波 worker, 不被 0.7s 短检查堵在队头
+    (issue 26-12-21-0427 §03 队头阻塞); 失败全量收集后**按配置序**排列(展开失败在前, 串行/并发按各自
+    原 jobs 位置归位), 调用方「取 failures[0]」的语义不变 —— weight 排序只影响入池先后, 不影响归位与诊断。
+    writes 段与并发段严格先后 —— 命令层凭据指纹由命令自己在进程内算, 必然晚于本函数前的 writes
+    段, 因此记下的是格式化后的树; 重型只读闸门也不会读到写到一半的文件。run_capture 的看门狗/
+    杀树/超时语义逐条原样沿用 —— 线程只等 subprocess, Windows 下安全。2026-11-01 前是双层串行
+    for(十连检 6.2s 全走墙钟)。
     """
     failures: list[tuple[str, str, int, float, str]] = []
     manual: list[str] = []
-    # (note, 命令, timeout, writes) —— 提交序 = 配置序; writes 为会改文件的闸门, 池前串行跑。
+    # (note, 命令, timeout, writes, weight) —— 提交序 = 配置序; writes 为会改文件的闸门, 池前串行跑;
+    # weight 为非负整数, 越大越先入池(仅池内排序, 结果仍按配置序归位)。
     # 取 `is True` 而非 bool()/真值: config_problems 已把非 bool 的 writes 拦成 STOP, 这里再
     # 认一次布尔真值, 免得测试里手塞的脏 gate 绕过类型校验(字符串 "true" 不该意外进串行组)。
-    jobs: list[tuple[str, str, int, bool]] = []
+    jobs: list[tuple[str, str, int, bool, int]] = []
     for gate in hits:
         note = gate.get("note", "(无 note)")
         timeout = int(gate.get("timeout", 600))
@@ -648,6 +652,11 @@ def run_gates(hits: list[dict], ctx: dict) -> tuple[list[tuple[str, str, int, fl
         # `<changed:>` 保持单条, 超限即展开失败 STOP。判据写在 expand_run 的 docstring。
         allow_shard = bool(gate.get("shard", True))
         writes = gate.get("writes") is True
+        # 与 writes 同理: config_problems 已把非非负整数的 weight 拦成 STOP, 这里再归一化一次,
+        # 免得测试里手塞的脏 gate 绕过类型校验后让排序键 -weight 抛 TypeError 崩掉整轮闸门。
+        raw_weight = gate.get("weight", 0)
+        weight = raw_weight if (isinstance(raw_weight, int) and not isinstance(raw_weight, bool)
+                                and raw_weight >= 0) else 0
         for cmd in gate.get("run", []):
             try:
                 cmds, skip = expand_run(cmd, ctx, allow_shard=allow_shard)
@@ -662,12 +671,12 @@ def run_gates(hits: list[dict], ctx: dict) -> tuple[list[tuple[str, str, int, fl
                 manual.extend(cmds)
                 continue
             for real in cmds:
-                jobs.append((note, real, timeout, writes))
+                jobs.append((note, real, timeout, writes, weight))
 
-    def _run(job: tuple[str, str, int, bool]) -> tuple[int, float, str] | None:
+    def _run(job: tuple[str, str, int, bool, int]) -> tuple[int, float, str] | None:
         # 返回 None = 通过; (rc, secs, tail) = 失败。线程池内不许让异常逃走 —— 例外按
         # rc=-1 收成失败(与超时同码), 不中断其余命令的收集。
-        _note, real, timeout, _writes = job
+        _note, real, timeout, _writes, _weight = job
         t0 = time.monotonic()
         try:
             # 走 run_capture(shell 模式): 闸门命令串同样会撞 Windows 的 CreateProcess / 管道挂死,
@@ -687,21 +696,28 @@ def run_gates(hits: list[dict], ctx: dict) -> tuple[list[tuple[str, str, int, fl
     # 两阶段(issue 26-12-21-0427): writes 闸门(会改工作区文件, 如 dev.fmt)在池前**串行**跑完,
     # 其余只读闸门等它们结束后才进池。命令层凭据指纹由命令进程自己在其运行时计算 —— 因此
     # 记录的是格式化后的树, 不会记下「测的是格式化后的树、凭据却是格式化前」的错账; pytest
-    # 也不会在收集阶段读到 yapf 写到一半的文件。保留提交序: 先用 _ordered_results 按 jobs 原序
-    # 落位(串行组 + 并发组各自算完), 最后统一按 jobs 顺序 append 失败 —— failures[0] 语义不变。
-    writes_jobs = [j for j in jobs if j[3]]
+    # 也不会在收集阶段读到 yapf 写到一半的文件。池内只读作业按 weight 降序稳定排序后提交,
+    # 让长作业先占住首波 worker; 结果仍按 jobs 原序落位(串行组 + 并发组各自算完), 最后统一
+    # 按 jobs 顺序 append 失败 —— failures[0] 语义不变。
     pool_jobs = [j for j in jobs if not j[3]]
     results: list[tuple[int, float, str] | None] = [None] * len(jobs)
     for idx, job in enumerate(jobs):
         if job[3]:
             results[idx] = _run(job)  # 串行: 逐条跑完再跑下一条
     if pool_jobs:
+        # 稳定排序: key=-weight, 同权重保持配置序; submit 顺序即入池先后, 首波 GATE_WORKERS
+        # 个 worker 领走最重的作业。pool.map 按提交序返回结果, 用 pool_positions 归位。
+        pool_indexed = sorted(
+            ((i, j) for i, j in enumerate(jobs) if not j[3]),
+            key=lambda pair: -pair[1][4],
+        )
+        pool_order = [j for _i, j in pool_indexed]
+        pool_positions = [i for i, _j in pool_indexed]
         with ThreadPoolExecutor(max_workers=min(GATE_WORKERS, len(pool_jobs))) as pool:
-            pool_results = list(pool.map(_run, pool_jobs))
-        pool_positions = [i for i, j in enumerate(jobs) if not j[3]]
+            pool_results = list(pool.map(_run, pool_order))
         for idx, res in zip(pool_positions, pool_results):
             results[idx] = res
-    for (note, real, _timeout, _writes), res in zip(jobs, results):
+    for (note, real, _timeout, _writes, _weight), res in zip(jobs, results):
         if res is not None:
             rc, secs, tail = res
             failures.append((note, real, rc, secs, tail))

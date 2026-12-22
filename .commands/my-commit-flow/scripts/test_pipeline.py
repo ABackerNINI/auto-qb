@@ -28,7 +28,9 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
                                分片执行不截断(参数全到) / 长度守卫失败 rc=-2 不降级 /
                                聚合闸门 shard=false 在 100+ 文件时单条 STOP /
                                writes 闸门票前逐条串行(会改文件的闸门先跑完才放只读闸门进池,
-                               无半截文件竞态) + 失败仍按配置序排列(issue 26-12-21-0427)
+                               无半截文件竞态) + 失败仍按配置序排列(issue 26-12-21-0427) /
+                               weight 高的先入池(长作业占首波 worker, 消队头阻塞) + 失败归位仍按配置序
+                               + 脏 gate 的 weight 归一化不崩排序
 - GateScopingConfigTest        闸门收窄形态(计划 26-11-01-0434): drift 三条(--files/--full)/ caps 三条
                                (--files)/ test.commands 一条(按改动类型分发) 逐字钉死 + 脚本侧参数在位
 - GitRetryTest                 git 命令: 单次 20s 超时 + 有界重试(网络子命令失败即重试 / 非幂等本地写
@@ -49,6 +51,7 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
 - ConfigProblemsTest           未知键 / timeout 非法 / 生成物自动化解键类型 → STOP
                                + baseline_keep_recent 默认值 1 / 正整数守卫(拒 0/负/bool/字符串/浮点)
                                + shard/writes 合法布尔放行、非 bool 字符串 STOP(writes 静默失效会复活竞态)
+                               + weight 合法非负整数放行、负数/字符串/bool/浮点 STOP(长作业优先静默失效)
 """
 
 from __future__ import annotations
@@ -514,6 +517,53 @@ class RunGatesTest(unittest.TestCase):
         self.assertEqual([f[0] for f in failures], ["g-test", "g-fmt"])
         self.assertEqual([f[2] for f in failures], [4, 3])
         self.assertEqual(ran, 2)
+
+    def test_higher_weight_job_runs_before_lower_weight_blockers(self) -> None:
+        """issue 26-12-21-0427 §03: weight 高的长作业先入池占住首波 worker, 不被短检查堵在队头。
+        4 条低权重占位门占满 GATE_WORKERS=4 个 worker 等 flag 文件; 高权重门排在配置末位、
+        一启动就写 flag。若按配置序入池, 4 条占位门占满池且拿不到 flag 全部超时失败;
+        按 weight 降序入池则高权重门先跑写 flag, 占位门随即全绿。"""
+        flag = self.root / "heavy_started.txt"
+        write_flag = (
+            f'"{PY}" -c "import pathlib; '
+            f"pathlib.Path('heavy_started.txt').write_text('ok')\""
+        )
+        wait_flag = (
+            f'"{PY}" -c "import time,pathlib,sys; '
+            "p=pathlib.Path('heavy_started.txt'); "
+            "[time.sleep(0.02) for _ in range(200) if not p.exists()]; "
+            "sys.exit(0 if p.exists() else 1)\""
+        )
+        blockers = [self._gate(wait_flag, note=f"light-{i}", timeout=10) for i in range(4)]
+        heavy = self._gate(write_flag, note="heavy", timeout=10)
+        heavy["weight"] = 10
+        # 高权重门放配置末位 —— 只有 weight 排序能让它抢在 4 条占位门之前入池
+        failures, _, ran = _pipeline.run_gates(blockers + [heavy], ctx(self.root, []))
+        self.assertEqual(failures, [])
+        self.assertEqual(ran, 5)
+        self.assertEqual(flag.read_text(encoding="utf-8"), "ok")
+
+    def test_weight_ordering_keeps_failures_in_config_order(self) -> None:
+        """weight 只改入池先后, 失败归位仍按配置序 —— failures[0] 语义不变。"""
+        low = self._gate(PY + ' -c "import sys; sys.exit(3)"', note="g-low")
+        low["weight"] = 0
+        high = self._gate(PY + ' -c "import sys; sys.exit(4)"', note="g-high")
+        high["weight"] = 10
+        # 高权重门放第二位 —— 先入池、先失败, 但 failures[0] 仍应是配置序第一位的 g-low
+        failures, _, ran = _pipeline.run_gates([low, high], ctx(self.root, []))
+        self.assertEqual([f[0] for f in failures], ["g-low", "g-high"])
+        self.assertEqual([f[2] for f in failures], [3, 4])
+        self.assertEqual(ran, 2)
+
+    def test_dirty_weight_does_not_crash_sort(self) -> None:
+        """手塞的脏 gate(绕过 config_problems)带非 int/bool/负数 weight 时归一化为 0,
+        不让排序键 -weight 抛 TypeError 崩掉整轮闸门。"""
+        for bad in ("10", True, False, -1, 1.5, None):
+            with self.subTest(bad=bad):
+                gate = self._gate(f'"{PY}" -c "pass"', note="dirty")
+                gate["weight"] = bad
+                failures, _, ran = _pipeline.run_gates([gate], ctx(self.root, []))
+                self.assertEqual((failures, ran), ([], 1))
 
 
 class GateScopingConfigTest(unittest.TestCase):
@@ -1063,6 +1113,22 @@ class ConfigProblemsTest(unittest.TestCase):
             with self.subTest(bad=bad):
                 problems = self._problems(self.BASE + f'[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nwrites = {bad}\n')
                 self.assertTrue(any(lvl == "STOP" and "writes" in msg for lvl, msg in problems), bad)
+
+    def test_valid_weight_is_not_stop(self) -> None:
+        """weight 非负整数是合法的「长作业优先入池」声明, 不能被当未知键停手。"""
+        for good in ("0", "10", "100"):
+            with self.subTest(good=good):
+                problems = self._problems(
+                    self.BASE + f'[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nauto = true\nweight = {good}\n'
+                )
+                self.assertFalse([p for p in problems if p[0] == "STOP"])
+
+    def test_bad_weight_is_stop(self) -> None:
+        """weight 写错类型/负数会让长作业优先静默失效, 与 timeout 同级 STOP。"""
+        for bad in ("-1", '"10"', "true", "false", "1.5"):
+            with self.subTest(bad=bad):
+                problems = self._problems(self.BASE + f'[[gates]]\nmatch = ["src/"]\nrun = ["x"]\nweight = {bad}\n')
+                self.assertTrue(any(lvl == "STOP" and "weight" in msg for lvl, msg in problems), bad)
 
     def test_bad_auto_resolve_type_is_stop(self) -> None:
         # 1 不是 bool —— 按错类型动作会让化解路径静默失效, 必须 STOP

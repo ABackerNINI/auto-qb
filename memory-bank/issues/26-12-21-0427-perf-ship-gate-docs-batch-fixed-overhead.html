@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-ship-gate-docs-batch-fixed-overhead.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="文档批次闸门的固定开销">
 <meta name="issue-summary" content="v.Nu 3.5 秒是纯 JVM 启动成本却排在一条 0.7 秒的检查后面; 相对链接闸门算指纹 1.2 到 1.6 秒而实跑只要 0.7 到 0.9 秒; 合计约 1 秒每次">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-perf-ship-gate-docs-batch-fixed-overhead</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -120,7 +120,13 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-23 — 状态 Open → Done（kb.step）</li>
   </ul>
+  <h3>复验</h3>
+  <p>复验 2026-12-23：两处开销一消一改。其一「相对链接闸门先算指纹 1.2–1.6 秒」已消失 —— §02 锚点 <code>_gate_cache.py:117</code> 的 <code>_match_tree</code> 连同 <code>_gate_cache.py</code> / <code>_gate_reuse.py</code> 已随 <code>5b76c76c8</code> 删除，缓存判据下沉命令层 <code>scripts/command_cache.py</code>；<code>run_gates</code> 不再做池前指纹计算，文档批次的 1.27 秒池前固定开销随之归零（该批次唯一走命令层凭据的是 <code>test.full</code>，文档批次不触发）。其二「v.Nu 纯启动 3.5 秒排在 0.7 秒检查后面」仍在 <code>_pipeline.py</code> 的 <code>run_gates</code>（<code>jobs.append</code> 按配置序入池），已按 §03 建议修法解决。</p>
+  <h3>修复后补充</h3>
+  <p><b>实际修法（§03 两条建议各落地一条）</b>：① 指纹开销随架构重做自然消解（见 §04 复验，无需再做「指纹成本高于实跑就不复用 / 缓存全仓列举」这类调度层补丁）。② 长作业优先入池：新增闸门级可选键 <code>weight</code>（非负整数，默认 0，越大越先入池，<code>_ship_config.GATE_KEYS</code> + <code>config_problems</code> 类型校验，写错即 STOP）；<code>_pipeline.run_gates</code> 把 <code>weight</code> 带进 job 元组，池内只读作业按 <code>-weight</code> 稳定排序后提交线程池（同权重仍按配置序），结果按原 <code>jobs</code> 位置归位，<code>failures[0]</code> 与全量诊断的配置序语义一字不变。在 <code>.my-commit-flow.toml</code> 给重闸门声明权重：<code>test.full</code> 100 / <code>test.commands</code> 95 / 五条 <code>test.one</code> 90 / v.Nu 30 / KB 检查链 20，其余默认 0 —— 文档批次里 v.Nu 与 kb.docmap 进首波 worker，不再被 0.7 秒短检查堵在队头。</p>
+  <p><b>验证方式</b>：<code>commands run test.commands -- &lt;改动文件&gt;</code> 全绿（320 passed, 27 subtests）；新增 5 条守卫测试 —— <code>test_higher_weight_job_runs_before_lower_weight_blockers</code>（4 条权重 0 占位门占满 4 worker 等 flag，末位高权重门一启动就写 flag，验证只有 weight 排序能让它抢先入池）、<code>test_weight_ordering_keeps_failures_in_config_order</code>（失败归位仍按配置序）、<code>test_dirty_weight_does_not_crash_sort</code>（脏 gate 的非 int/bool/负数 weight 归一化为 0，不崩排序）、<code>test_valid_weight_is_not_stop</code> / <code>test_bad_weight_is_stop</code>（非负整数放行、负数/字符串/bool/浮点 STOP），并同步 <code>test_pipeline.py</code> 头部「测试计划」清单。配置自检 <code>config_problems</code> 零 STOP。测试数字见 <code>kb.baseline</code>。</p>
 </section>
 
 <footer>

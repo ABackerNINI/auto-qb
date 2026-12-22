@@ -100,7 +100,11 @@ POSITIVE_INT_KEYS = ("baseline_keep_recent",)
 # 并发池里拿出来、在池前串行跑完(多条 run 也逐条串行), 其余闸门等它结束才进池。这样凭据指纹
 # 在格式化之后才计算, 不会记下「测的是格式化后的树、凭据却是格式化前」的错账; 也避免 pytest
 # 在收集阶段读到写到一半的文件。取错类型(如 "true" 字符串)会让它**静默不生效**, 与 shard 同级 STOP。
-GATE_KEYS = {"match", "run", "note", "auto", "timeout", "shard", "when_message", "writes"}
+# `weight`(可选, 默认 0, issue 26-12-21-0427 §03): 非负整数, 越大越先提交进并发池 —— 让 v.Nu
+# 纯 JVM 启动、test.full 这类长作业占住首波 worker, 不被 0.7s 短检查堵在队头(队头阻塞)。
+# 稳定排序保证同权重仍按配置序, 失败归位/诊断仍按配置序, failures[0] 语义不变。写错类型/负数
+# 会让重作业排后、优化静默失效, 与 timeout 同级 STOP。
+GATE_KEYS = {"match", "run", "note", "auto", "timeout", "shard", "when_message", "writes", "weight"}
 
 # <skill-dir:NAME> 的候选位置 —— 按此顺序找, 第一个存在的即命中。
 # 项目级在前(同一份 skill 的 .codebuddy 版本是 .agents 的 junction), 用户级兜底。
@@ -532,6 +536,10 @@ def config_problems(cfg: dict, path: Path | None = None) -> list[tuple[str, str]
         writes = gate.get("writes", False)
         if not isinstance(writes, bool):
             problems.append(("STOP", f"gate「{note}」的 writes 非法: {writes!r}(true / false)"))
+        # weight 写错类型/负数会让「长作业优先入池」静默失效(重作业退回配置序队尾), 与 timeout 同级 STOP。
+        weight = gate.get("weight", 0)
+        if isinstance(weight, bool) or not isinstance(weight, int) or weight < 0:
+            problems.append(("STOP", f"gate「{note}」的 weight 非法: {weight!r}(非负整数, 越大越先入池)"))
 
     # 生成物自动化解三键的类型: 写错(如 auto_resolve_generated = 1)会让化解路径行为异常, 停手。
     for key, want in GENERATED_KEY_TYPES.items():

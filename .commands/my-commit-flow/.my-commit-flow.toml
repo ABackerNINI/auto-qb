@@ -69,7 +69,11 @@ generated_regen_cmd = "python <skill-dir:memory-bank>/scripts/gen_all.py"
 #   STOP(不分片、不截断、不降级)。
 # 闸门级可选键 `writes`(缺省 false): true = 会改工作区文件的闸门(如格式化) —— 引擎在并发池
 #   之前逐条串行跑完, 凭据指纹也在闸门跑完后才算; 详见首个 [[gates]] 的注记(issue 0427)。
-# 未知键 / timeout 非法 / shard 或 writes 非布尔 → STOP: 闸门很贵, 拼错键让它静默失效比报错坏得多。
+# 闸门级可选键 `weight`(缺省 0, 非负整数): 越大越先提交进并发池 —— 让 v.Nu 纯 JVM 启动、
+#   test.full 这类长作业占住首波 worker, 不被 0.7s 短检查堵在队头(issue 26-12-21-0427 §03);
+#   稳定排序保证同权重仍按配置序, 失败归位/诊断仍按配置序, 只影响入池先后。
+# 未知键 / timeout 非法 / shard 或 writes 非布尔 / weight 非非负整数 → STOP: 闸门很贵,
+#   拼错键让它静默失效比报错坏得多。
 # ---------------------------------------------------------------------------
 
 [[gates]]
@@ -106,6 +110,7 @@ match = ["src/*", "tests/*"]
 #   取消 --reason 必填, 闸门行不再传 --reason, last.json 的 reason 自动填决策来源。
 run   = ["python <skill-dir:commands>/scripts/run.py run test.full"]
 auto  = true
+weight = 100  # 最重闸门(190s): 长作业优先占住首波 worker, 不被轻检查堵在队头(issue 26-12-21-0427 §03)
 # timeout 900→1800(计划 26-12-06-0854 §04 S2): 闸门改跑带覆盖率的 full —— 空载实测 324s, 多 clone
 #   并发下 600s+(见该计划 §07 风险表); 900 不够, 抬到 1800 留并发余量。
 timeout = 1800
@@ -121,6 +126,7 @@ match = ["src/auto_qb/core/modules/traffic_sample_agg.py",
          "src/auto_qb/core/traffic_store.py"]
 run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_traffic_recovery_equivalence.py"]
 auto  = true
+weight = 90
 timeout = 900
 note  = "流量恢复等价性族(slow): 三模块任一改动 → 重跑 test_traffic_recovery_equivalence.py; 样本与判据不动"
 
@@ -128,6 +134,7 @@ note  = "流量恢复等价性族(slow): 三模块任一改动 → 重跑 test_t
 match = ["src/auto_qb/webui/server/traffic_qb.py"]
 run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_traffic_qb_bucket_cache_perf.py"]
 auto  = true
+weight = 90
 timeout = 900
 note  = "A4 性能基准族(perf): webui.server.traffic_qb 改动 → 重跑 test_traffic_qb_bucket_cache_perf.py; 走 test.one(内置 --no-cov)满足整文件 skipif(_COV_MEASURING) 的标定环境要求"
 
@@ -135,6 +142,7 @@ note  = "A4 性能基准族(perf): webui.server.traffic_qb 改动 → 重跑 tes
 match = ["src/auto_qb/hr/ratelimit.py", "src/auto_qb/hr/model.py"]
 run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_hr_ratelimit.py"]
 auto  = true
+weight = 90
 timeout = 900
 note  = "限速族(slow): hr.ratelimit / hr.model 改动 → 重跑 test_hr_ratelimit.py"
 
@@ -142,6 +150,7 @@ note  = "限速族(slow): hr.ratelimit / hr.model 改动 → 重跑 test_hr_rate
 match = ["tests/unit/test_sidefx.py", "tests/unit/sidefx.py", "tests/unit/conftest.py"]
 run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_sidefx.py"]
 auto  = true
+weight = 90
 timeout = 900
 note  = "recorder 族(slow)按测试文件命中: 改 test_sidefx.py / 实现 sidefx.py / 夹具 conftest.py(sidefx_recorder 在 conftest.py) → 重跑 test_sidefx.py(含 2 条 @pytest.mark.slow 的 recorder 用例); conftest.py 命中面广但已属其它 tests/* 闸门覆盖面, 此处只多一条本族重跑, 不新增跨闸门误触发"
 
@@ -149,6 +158,7 @@ note  = "recorder 族(slow)按测试文件命中: 改 test_sidefx.py / 实现 si
 match = ["tests/unit/test_ascii_symbol_guard.py", "tests/unit/_ascii_symbol_frozen.py"]
 run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_ascii_symbol_guard.py"]
 auto  = true
+weight = 90
 timeout = 300
 note  = "ASCII 检查脚本自测按测试文件命中: 改守阵或冻结数据模块 → 重跑本文件(合成红验全绿); 符号检查已不作提交闸门(2026-12-17 用户拍板), 检查能力保留供手工周期清理(`commands run test.ascii`)"
 
@@ -167,6 +177,7 @@ auto  = true
 # 每片各自重算(单包结论被当成全局结论), 且多片 pytest -n 8 会在同一资源池并发。故不分片,
 # 展开后超单条上限即 STOP(缩小本次提交范围)。
 shard = false
+weight = 95  # 包/引擎测试曾单轮 162–220s, 长作业优先入池(issue 26-12-21-0427 §03)
 timeout = 1800
 note  = "包与引擎的脚本测试, 单条闸门按改动类型分发(计划 26-12-22-0428): 引擎改动→引擎测试; 包改动→受影响包并集(排序去重); 根级全局文件→全部包; 两者都改合并跑 —— fail-closed 不放宽(pytest rc 原样透传, 收集空 rc=5 必须 FAIL, issue 26-11-01-0921)。timeout 保持 1800(2026-12-17 用户授权旧档, D4/D10 先不下调, 待同条件复测再议)"
 
@@ -196,6 +207,7 @@ run   = ["python <skill-dir:memory-bank>/scripts/gen_kb_index.py --check",
          "python <skill-dir:memory-bank>/scripts/check_status_drift.py --check",
          "python <skill-dir:memory-bank>/scripts/check_html.py --check <changed:**/*.html>"]
 auto  = true
+weight = 20  # kb.docmap 2.9s 是该链最长一条, 整链排在轻闸门(0)之前入池(issue 26-12-21-0427 §03)
 timeout = 60
 note  = "知识库索引 + 制品索引与专题视图 + 日期守卫 + 基线切片结构 + 回写措辞: 生成物与滚动面都必须自洽 (整目录一条闸门, 不再按子目录各配一条; 2026-11-08 起索引生成只剩 gen_kb_index/pitfalls 一家); gen_doc_map --check (主键校验 + 认领链双向, 2026-11-17 S2 起摘出 kb.check 默认链, 经 kb 包 kb.docmap task 显式挂载, 本行调用行为不变); timekit --check 拦未来日期 / 坏体例 (2026-10-06 加); gen_baseline_recent / check_wording (2026-10-11 加, 补齐 kb.check 覆盖面); check_doc_templates --check (2026-10-17 P1 加: 冻结线之后新建族文件的命名/头部/状态词表/无残留 SLOT, 存量豁免; 2026-10-31 修: plan/report 圈面改文件名 stamp 前缀, 堵「缺 doc-added 手写新件整件逃逸」洞, RM02-RM10 事故); check_mutation_anchor (2026-10-31 加: 常驻锚防流水, 台账/逐轮日志写回 = 红; 2026-11-17 S2 起摘出 kb.check 默认链, 经 kb 包 kb.anchor task 显式挂载, 本行调用行为不变); check_status_drift --check (2026-10-31 加: 状态漂移守卫, progress 判据节反链 x Open / issue badge vs meta / status-unreadable 硬拦; 2026-11-08 重构 W5: progress 判据节反链档随 progress/ 目录退役删除)"
 
@@ -213,6 +225,7 @@ match = ["*.html"]
 # 改谁谁达标 的增量本意不涵盖纯路径/时间戳平移)。默认关闭, 仅闸门显式开启。
 run   = ["python <skill-dir:memory-bank>/scripts/check_html.py --vnu --strict --skip-meta-only <changed:**/*.html>"]
 auto  = true
+weight = 30  # v.Nu 3.5s 纯 JVM 启动成本, 排在 KB 链(20)之前先占 worker(issue 26-12-21-0427 §03)
 timeout = 120
 note  = "HTML 规范级增量检查(v.Nu): 全仓改动 HTML 都查(2026-11-01 起不限 memory-bank); 有 error 即 STOP; 修复后重跑, 或 commands run kb.html-audit 看全库报告"
 

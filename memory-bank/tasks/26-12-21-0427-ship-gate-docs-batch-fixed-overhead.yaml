@@ -3,18 +3,33 @@ topic: ship-gate-docs-batch-fixed-overhead
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-0427-perf-ship-gate-docs-batch-fixed-overhead.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 04:27
+  state: done
+  evidence: '§02 两处开销: 指纹 1.2-1.6s 随 5b76c76c8 下沉命令层消失(_gate_cache.py 删除, 池前指纹归零); v.Nu 3.5s 队头阻塞按 §03 落地闸门级 weight 长作业优先入池(_ship_config 校验 + _pipeline 稳定降序提交 + .my-commit-flow.toml 声明), 失败仍按配置序归位; test.commands 319 passed 21 subtests, 新增 4 条 weight 守阵'
+  updated: 2026-12-23 00:38
 events:
 - time: 2026-12-21 04:42
   command: kb.wrap
   step: ''
   from: ''
   to: '入池: v.Nu 3.5s 纯启动成本排在 0.7s 检查后, 相对链接指纹 1.2 到 1.6s 而实跑 0.7 到 0.9s; 见报告 26-12-21-0435 §2.2'
+- time: 2026-12-23 00:38
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-23 00:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修 issue 26-12-21-0427 文档批次固定开销: 指纹随命令层缓存架构重做消失, v.Nu 队头阻塞以闸门级 weight 长作业优先入池解决, 补 4 条守阵, issue 翻 Done'
+- time: 2026-12-23 00:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审修复轮: r1 补 weight 脏值归一化防排序崩溃 + docstring 措辞, r2 对齐 issue 测试计数(5 条/320 passed 27 subtests), r3 零发现收批; test.full 全绿(见 kb.baseline), ship.gate/kb.check 全绿'
 hold: ''
-checksum: 86fbf14d35c337d539b77a6b215cce4dd2b8eab9ab7e551d3c356485d4ce5314
+checksum: cfce09912026bf58c10b964083da8c5279c9eef19f63d6e687810ce6b2fba187
