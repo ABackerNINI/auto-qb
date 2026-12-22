@@ -26,6 +26,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import _memory_git  # noqa: E402  # 内存 git 引擎(计划 26-12-22-0803): 只拦 git 子进程, 其余照旧
+
 
 class _Completed:
     """subprocess.CompletedProcess 的最小同形替身(仅测试断言用到的四个字段)。"""
@@ -81,18 +83,26 @@ def run_inprocess(
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             # load_fresh 必须在 cwd/env/argv 隔离**之后**执行: 脚本模块级代码也是被测行为的一部分
             mod = load_fresh(script, name)
+            # 计划 26-12-22-0803 engine: load_fresh 之后、main() 之前装内存 git 引擎。
+            # 脚本 import 的 review_content / review_snapshot 等助手模块共享同一个 subprocess
+            # 模块对象, 故引擎在 subprocess.run 属性上替换(只拦 argv[0]=git), 其余真调用照旧。
+            # run_real 路径不经过本函数, 不安装 —— 真冒烟照旧起真 git。
+            _memory_git.install()
             try:
-                result = mod.main()
-                rc = int(result) if isinstance(result, int) else 0
-            except SystemExit as exc:
-                code = exc.code
-                if code is None:
-                    rc = 0
-                elif isinstance(code, int):
-                    rc = code
-                else:
-                    print(code, file=sys.stderr)
-                    rc = 1
+                try:
+                    result = mod.main()
+                    rc = int(result) if isinstance(result, int) else 0
+                except SystemExit as exc:
+                    code = exc.code
+                    if code is None:
+                        rc = 0
+                    elif isinstance(code, int):
+                        rc = code
+                    else:
+                        print(code, file=sys.stderr)
+                        rc = 1
+            finally:
+                _memory_git.uninstall()
     finally:
         sys.argv = saved_argv
         sys.stdin = saved_stdin

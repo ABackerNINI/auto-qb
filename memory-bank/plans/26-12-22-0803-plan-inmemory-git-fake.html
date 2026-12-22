@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>内存 fake git 引擎：把 commands 测试压回 10s 目标</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="inmemory-git-fake">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-22-0803">
+<meta name="doc-updated" content="26-12-22-1952">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-22-0803-inmemory-git-fake.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-22-0428-plan-test-commands-gate-rewrite.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: inmemory-git-fake</div>
+<h1>内存 fake git 引擎：把 commands 测试压回 10s 目标</h1>
+<p class="lede">本篇只回答: 怎么用共享的内存 git 状态机替换 commands 测试里剩余的真 git 子进程，把单命令测试压回 10s 目标并消除提交闸门的 git 进程风暴。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-22-0803 · <b>doc-updated</b> 26-12-22-1952 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户 2026-12-22 验收反馈（10s 目标未达成、提交时大量 git 进程）+ 同日实测取证 + 用户三选一拍板「内存 fake git 引擎」；前序计划 memory-bank/plans/26-12-22-0428-plan-test-commands-gate-rewrite.html
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>前一轮把测试外壳 fake 化了，但脚本内部的 git 调用仍是真子进程，用户验收明确判定不通过。目标：my-commit-flow 与 review 两包单进程墙钟逼近 10s（至少降一个数量级），两包真实 git 子进程从 602 / 约 3000 降到 100 以内；全仓只留 2–3 个真 git 冒烟；行为结果覆盖不降（断言与 subTest 数不减、分支不丢）。</p>
+<p>底线：不改生产代码、不碰 config.yml / auto-qb-data、不放宽 fail-closed；真冒烟继续覆盖写状态、冲突与回滚；每个命令仍只有 <code>test.commands</code> 一个 id，闸门仍按改动类型分发。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>实测（2026-12-22，pytest 单进程 <code>-n 0 --no-cov</code>，诊断插件统计 <code>subprocess.run/Popen</code> 中 argv[0] 为 git 的调用）：</p>
+<ul>
+  <li>my-commit-flow：314 passed / 13 subtests / <b>54.30s</b>，真实 git <b>602 次</b>（<code>rev-parse HEAD</code> 72、<code>add -A</code> 40、<code>remote -v</code> 30、<code>init</code>/<code>commit</code>/<code>push</code> 各 16）。慢用例：真 KB 闸门 12.74s、安全冒烟 11.16s、远端前移 7.70s、冲突回滚 6.16s。</li>
+  <li>review：371 passed / 81 subtests / <b>210.81s</b>，真实 git 约 <b>3000 次</b>（<code>write-tree</code> 402、<code>ls-remote</code> 280、<code>status --porcelain</code> 270、<code>hash-object</code> 266×2、<code>rev-list</code> 200+）。调用点在 <code>review_content.py</code>、<code>review_pack.py</code>、<code>review_dispatch.py</code>、<code>review_lane.py</code>、<code>review_snapshot.py</code>、<code>check_review_trace.py</code> 的 <code>subprocess.run(["git", ...])</code>。</li>
+  <li>提交闸门：文件改动多时 <code>test.commands</code> 跑 1042 例 / <b>512s</b>，即用户观察到的 git 进程风暴。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线（D1 拍板）：建一个<b>共享内存 git 引擎</b>（工作树快照 + 提交 DAG + 虚拟 ref/远端 + SHA-1 公式），在测试中把脚本的 <code>subprocess.run</code> git 调用接到它，全部在进程内完成；真 git 只留 2–3 个显式冒烟。</p>
+<ul>
+  <li>落点优先 <code>.commands/review/scripts/_memory_git.py</code>（review 脚本内部调用面最大，模块名与 my-commit-flow 的 <code>_fake_git.py</code> 错开避免同进程 <code>sys.modules</code> 撞名）；my-commit-flow 复用现有 <code>_fake_git.ScriptedGit</code> 做剩余真用例的脚本化改造，不重复造第二套状态机。</li>
+  <li>安装接缝在 <code>_fake_script.run_inprocess</code>：<code>load_fresh</code> 之后、<code>main()</code> 之前注入假 <code>subprocess.run</code>；<code>run_real</code> 路径不注入，真冒烟照旧。</li>
+  <li>分期：波次 1 先吃 review 的大头（约 3000 次调用）；波次 2 收 my-commit-flow 剩余 17 个真用例；波次 3 实测验收 + 评审 + 提交。</li>
+</ul>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步</th><th>做什么</th><th>验收判据</th></tr>
+  <tr><td><code>survey</code></td><td>逐脚本钉死 git 子命令与字节/文本输出形态</td><td>调用点清单覆盖 §02 六份脚本，无遗漏</td></tr>
+  <tr><td><code>engine</code></td><td>实现共享内存 git 引擎 + 安装接缝</td><td>假引擎单测覆盖 SHA-1/ref/log/diff/status；无真 git 子进程</td></tr>
+  <tr><td><code>review-fake</code></td><td>review 脚本默认走假引擎，保留 2 个真冒烟</td><td>371 例断言/subTest 不减，墙钟逼近 10s，git 调用 &lt;100</td></tr>
+  <tr><td><code>mcf-fake</code></td><td>my-commit-flow 剩余真用例改 ScriptedGit，保留 1 个真冒烟</td><td>314 例断言/subTest 不减，墙钟逼近 10s</td></tr>
+  <tr><td><code>perf-verify</code></td><td>诊断插件复测 git 进程数 + test.full + 闸门实跑</td><td>数字写进 task 证据，闸门不再出现进程风暴</td></tr>
+  <tr><td><code>review-ship</code></td><td>分批评审、收批、按用户指令提交</td><td>Review trailer 与终审零 actionable；不擅自提交</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无新增待拍板项：路线与 10s 目标均由用户在本次会话裁定，已迁 §06。真冒烟的具体保留清单由实施按“覆盖写状态/冲突/回滚”原则给出，验收时逐条核对；若用户另有指定再改。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>路线选「内存 fake git 引擎」，不选快慢双模式、不选只砍真测试数量</td><td>2026-12-22</td></tr>
+  <tr><td>D2</td><td>10s 目标必须实测逼近；此前「非硬上限所以放行」的验收结论作废</td><td>2026-12-22</td></tr>
+  <tr><td>D3</td><td>全仓只留 2–3 个真 git 冒烟；行为结果覆盖口径沿用前序 D3/D9，不按用例数 1:1</td><td>2026-12-22</td></tr>
+  <tr><td>D4</td><td>不改生产代码、不放宽 fail-closed、只保留一个 <code>test.commands</code></td><td>2026-12-22</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ul>
+  <li>假引擎与真 git 语义漂移：触发=冒烟红或输出格式变动；处置=补真冒烟对照 + 逐字断言，不为跑快放宽断言。</li>
+  <li>哈希字节不一致（review 引文/基哈希靠字节精确）：触发=hash 断言红；处置=假引擎按 git 的 <code>sha1("blob &lt;len&gt;\0"+data)</code> 公式实现，真冒烟复核。</li>
+  <li>临时路径/动态 hash 进入回放输出：触发=换 tmp 目录即红；处置=假引擎按内容算值，不做录固定字符串。</li>
+  <li>评审基哈希失配：触发=pack 后改文件；处置=自查/数字核对全部放到开轮前。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-22-0803</span> 用户验收反馈与实测数字成文；路线三选一拍板为内存 fake git 引擎；六步伴随任务建档。</li>
+</ul>
+
+</div>
+</body>
+</html>

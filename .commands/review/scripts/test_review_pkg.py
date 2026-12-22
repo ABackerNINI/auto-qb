@@ -3,7 +3,9 @@
 包内没有任何 test_*.py 时 pytest 收集为空 -> 退出码 5 -> 闸门 FAIL(同 dev/doc/env/kb/real 先例)。
 本文件不碰真实仓库工作区: pack/check 全部跑在 pytest tmp_path 的临时 git 仓库里。
 
-!运行边界: 本包测试会起真子进程(跑 review_pack.py + 临时仓库里的 git), 属测试期必需品。
+!运行边界(计划 26-12-22-0803): 本包默认在进程内跑脚本 + 内存 git 引擎(_memory_git), 只有 2 例
+  真子进程冒烟: CheckTest::test_valid_finding_passes_rc0(引文逐字校验)与
+  ReviewFinalizeTest::test_finalize_all_closed_prints_trailer_and_passes_gate(闸门契约)。
   它只归 test.commands 收(`pytest .commands/review`, 不加载 tests/conftest.py)。
   **不要**把它与 `tests/` 塞进同一条 pytest 命令 —— tests/conftest.py 的会话级 sidefx_recorder
   一旦加载, 会把这里的 git 子进程记成越界 POPEN, 整卷红(那是执行方式错, 不是代码缺陷)。
@@ -64,14 +66,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from review_content import batch_base_hash, dispatch_faces  # noqa: E402  # 自带 pack 后写真实基哈希/面数
 import _fake_script  # noqa: E402  # 进程内脚本执行接缝(计划 26-12-22-0428 review-fake)
+import _memory_git  # noqa: E402  # 内存 git 引擎(计划 26-12-22-0803 engine)
 
-#: 真实子进程冒烟开关: @_real_smoke 标记的用例走真 python 子进程(少量), 其余走进程内 main() 调用。
-#: 两条路径都跑生产脚本 + 真 git, 冒烟只额外证明"进程壳替换后行为一致"。
+
+def setup_module(module):
+    """整个 review 测试模块共享内存 git 引擎: 夹具写状态与脚本只读调用都不再起真 git 子进程。"""
+    _memory_git.install()
+
+
+def teardown_module(module):
+    _memory_git.uninstall()
+
+
+#: 真实子进程冒烟开关: @_real_smoke 标记的用例走真 python 子进程 + 真 git(仅 2 例), 其余走进程内 main()。
 _FORCE_REAL = False
 
 
 def _real_smoke(fn):
-    """标记此用例走真 python 子进程(状态机冒烟); 进程内 runner 见 _fake_script。"""
+    """标记此用例走真 python 子进程(状态机冒烟); 临时卸载引擎, 让整条链真 git。"""
     import functools
 
     @functools.wraps(fn)
@@ -79,9 +91,11 @@ def _real_smoke(fn):
         global _FORCE_REAL
         old = _FORCE_REAL
         _FORCE_REAL = True
+        _memory_git.uninstall()
         try:
             return fn(self, *a, **kw)
         finally:
+            _memory_git.install()
             _FORCE_REAL = old
 
     return wrap
@@ -2098,7 +2112,6 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("app.py", paths)  # 树非空, 空树上的「无前缀」是假绿
         self.assertEqual([p for p in paths if p.startswith(".review-cache/")], [])
 
-    @_real_smoke  # 真子进程冒烟: pack 修复增量快照走真 python 子进程
     def test_second_pack_computes_fix_increment(self):
         first = self._pack()
         self.assertIn("评审规模: 12 行", _line_of(first, "评审规模:"))  # 无敏感 fixture 金值(敏感版是 15)
@@ -3910,7 +3923,6 @@ class HandoffFindingsTest(unittest.TestCase):
 
     # ---- ingest
 
-    @_real_smoke  # 真子进程冒烟: handoff ingest 台账初始化走真 python 子进程
     def test_first_ingest_creates_ledger_and_assigns_ids(self):
         self._write_inbox(1, "正确性", [self._finding()])
         proc = self._handoff("ingest")
@@ -4379,7 +4391,6 @@ class HandoffFindingsTest(unittest.TestCase):
         self.assertIn("verify.post", proc.stderr)
         self.assertIn("下一步:", proc.stderr)
 
-    @_real_smoke  # 真子进程冒烟: handoff counts fail-closed 走真 python 子进程
     def test_counts_refuses_if_any_live_run_lacks_post(self):
         # 整批 fail-closed: 即使 r1 已 PASS, 新一轮 r2 尚无 post 也不得提前出数
         self._write_ledger(
@@ -5328,7 +5339,6 @@ class _DispatchFixture(unittest.TestCase):
 
 class ReviewDispatchTest(_DispatchFixture):
     """dispatch: 两面目录 / 三份基线 / 外部锚行 / 新开轮 / kind / 裁剪 / 零副作用。"""
-    @_real_smoke  # 真子进程冒烟: dispatch 开轮走真 python 子进程(三钉/基线/台账)
     def test_dispatch_builds_dirs_and_baselines(self):
         proc = self.dispatch("--faces", "正确性,安全")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)

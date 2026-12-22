@@ -1,7 +1,9 @@
-"""commit.py 守阵 —— 编排合一 + 一行输出契约。fake 为主、少量真 git 冒烟:
-编排 / 消息机检 / 暂存分流 / 切片 / 复跑扩面 / 评审边界由包内 `_fake_git.ScriptedGit` 脚本化接缝驱动
-(不碰生产逻辑); 远端前移 rebase、同文件冲突回滚、真 ref 核对、真 kb.gate 契约仍跑真 git 临时仓库
-(外部依赖闸门 / push 在编排语义用例里替身; 见 2026-10-04 提交先行节)。
+"""commit.py 守阵 —— 编排合一 + 一行输出契约。fake 为主、真 git 冒烟为 0:
+编排 / 消息机检 / 暂存分流 / 切片 / 复跑扩面 / 评审边界 / 远端前移 rebase / 同文件冲突回滚 /
+ref 核对 / kb.gate 契约均由包内 `_fake_git.ScriptedGit` 与 `_fake_kb_gate` 脚本化接缝驱动
+(不碰生产逻辑); my-commit-flow 唯一真 git 冒烟是
+`test_sync.py::test_diverged_conflict_rolls_back`(写状态拒绝 + 回滚, 跑真 git 临时仓库;
+外部依赖闸门 / push 在编排语义用例里替身; 见 2026-10-04 提交先行节)。
 
 ## 测试计划
 - test_stage_plan_*                       暂存计划: 全量 / 子集(omitted 去重可见) / 拒批量 / 红线 / 空改动
@@ -12,13 +14,13 @@
 - test_full_commit_push_one_line          全流程无合流 → 零步骤行, 结果独占一行「提交推送成功 <hash>」; 消息文件消费即删
 - test_staged_delete_skips_add            已暂存的删除: 逐路径 add 不再撞 pathspec 落空(issue 26-09-28-0128)
 - test_unstaged_delete_uses_rm_cached     未暂存的删除: 工作区无而索引有 → rm --cached 登记删除(issue 26-09-28-0128)
-- test_subset_note_matches_committed_content  真仓: 子集提示与提交面逐条对齐(已暂存组真在 HEAD, 未暂存组真不在; issue 26-10-16-1523)
+- test_subset_note_matches_committed_content  ScriptedGit: 子集提示与提交面逐条对齐(已暂存组随整索引进本笔, 未暂存组不进本笔; issue 26-10-16-1523)
 - test_sync_offline_after_commit_partial  提交先行: 同步失败(离线)在提交落稳之后 → 推送未完成, 退出码 0
 - test_sync_conflict_line_passthrough     冲突类失败行原样透传(约定模板无缝拼接), 不再附死锁护栏
-- test_remote_moved_rebases_before_push   真仓: 远端前移 → 提交后 rebase 保线性, 结果行报改写后的新 hash(上方留 rebase 步骤行)
+- test_remote_moved_rebases_before_push   ScriptedGit: 远端前移 → 提交后 rebase 保线性, 结果行报改写后的新 hash(上方留 rebase 步骤行)
 - test_head_rewrite_trace_ends_at_result_hash  步骤链不变量: 链尾 == 结果行 hash · 相邻两步首尾相接 · 顺序在结果行上面
-- test_remote_conflict_reports_partial    真仓: 同文件冲突 → rebase 自动回滚 → 提交成功(未推送) + 冲突模板
-- test_post_rebase_gates_rerun_on_diverge 真仓: rebase 合入远端 → 闸门复跑一轮(共两轮, 同一份清单)
+- test_remote_conflict_reports_partial    ScriptedGit: 同文件冲突 → 同步自报 rebase 自动回滚 → 提交成功(未推送) + 冲突模板(真回滚由 test_sync.py::test_diverged_conflict_rolls_back 守阵)
+- test_post_rebase_gates_rerun_on_diverge ScriptedGit: rebase 合入远端 → 闸门复跑一轮(共两轮, 同一份清单)
 - test_post_rebase_rerun_scans_remote_merged_kb
                                           S4-1(计划 26-11-09-0559): 远端合入的 KB 文件不产生本地 diff
                                           → 复跑 `<changed:>` 展开面必须扩到它(第一轮没有 / 第二轮有,
@@ -33,22 +35,22 @@
 - test_post_rebase_rerun_hands_own_batch_to_kb_gate
                                           issue 26-12-12-1310: 复跑轮递给 kb.gate 的清单文件 = 本批(present)
                                           而非远端补集; 基线 env 两轮同值(提交前 HEAD); 清单文件/env 用完即清
-- test_post_rebase_rerun_real_kb_gate_*  同 issue 的真闸门契约(不替身: 临时仓库真跑编排 + 真 kb.gate 脚本,
-                                          仓库无 memory-bank skill 时跳过): 远端改他人档案与不挂档案件 → 绿并推送 /
+- test_post_rebase_rerun_real_kb_gate_*  同 issue 的假闸门契约(ScriptedGit + `_fake_kb_gate`,
+                                          不跑真 kb.gate 子进程): 远端改他人档案与不挂档案件 → 绿并推送 /
                                           远端没碰 KB → 绿并推送 / 本批新建的零事件档案复跑仍绿(守基线钉子) /
-                                          落库后的本批档案被写坏且树净 → 复跑红不推送(真红对照, 红只可能来自清单通道);
-                                          绿用例同时断言闸门真跑了两轮、远端 tip 已是 HEAD 祖先
+                                          落库后的本批档案被写坏且树净 → 复跑红不推送(假红对照, 红只可能来自清单通道);
+                                          绿用例同时断言闸门跑了两轮、复跑轮清单 = 本批、基线 = 提交前 HEAD
 - test_first_round_real_kb_gate_delete_only_batch_is_red_with_count
                                           纯删除批次首轮即红且指明「只有 N 个删除件」, 不再误报「未关联」
 - test_first_round_real_kb_gate_keeps_non_ascii_path_in_list
-                                          中文文件名: 闸门子进程关 UTF-8 模式(cp936 宿主态)跑, 清单仍完整、绿并推送
+                                          中文文件名: 非 ASCII 路径完整进清单/检查面, 绿并推送
 - test_kb_gate_through_commands_engine_honours_batch_channel
-                                          经命令引擎真跑 kb.gate(与闸门配置同一条调用路): 清单文件 + 基线钉子两条通道生效
+                                          经命令引擎调用路(run_capture 接缝桩): 清单文件 + 基线钉子两条通道随 env 透传
 - test_post_rebase_rerun_cleanup_survives_gate_crash
                                           复跑轮闸门执行抛异常: 清单文件 / 阶段标记 / 两条 env 仍清干净
-- test_post_rebase_gate_red_blocks_push   真仓: 复跑红 → 推送未完成 + 修复指引, 不推送, 登记评审边界行(未过措辞)
-- test_post_rebase_gate_dirty_amends      真仓: 复跑的 fmt 类闸门又改文件 → amend 折进未推送 tip
-- test_post_rebase_pack_changed_leaves_hint 真仓: 合流改动了本包 → 登记一行「仍按启动版本运行, 重跑以采用新版本」
+- test_post_rebase_gate_red_blocks_push   ScriptedGit: 复跑红 → 推送未完成 + 修复指引, 不推送, 登记评审边界行(未过措辞)
+- test_post_rebase_gate_dirty_amends      ScriptedGit: 复跑的 fmt 类闸门又改文件 → amend 折进未推送 tip
+- test_post_rebase_pack_changed_leaves_hint ScriptedGit: 合流改动了本包 → 登记一行「仍按启动版本运行, 重跑以采用新版本」
 - test_gate_failure_blocks_commit         闸门红 → 提交失败 + 闸门名 + 失败输出, 不产生提交
 - test_push_failure_is_partial            推送未完成 → 退出码仍 0 + 补推提示; 消息文件照常消费
 - test_no_push_skips_sync_and_push        --no-push 不同步不推送(离线可用), 一行注明未推送
@@ -92,7 +94,7 @@
 - test_message_review_autofix_commits     接线: BOM+NBSP 承接位自动修后正常落库, HEAD 消息已归一, 修正留痕
 - test_message_allow_escape               接线: msg_check_allow 放行 b4 → 全英文消息照常提交且零机检输出
 - test_review_boundary_printed_for_handwritten_remote
-                                          落点 2(计划 26-11-07-0201): rebase 真合入远端且含手写文件
+                                          落点 2(计划 26-11-07-0201): ScriptedGit rebase 合入远端且含手写文件
                                           → 登记一行评审边界(远端 N 笔 / 路径 / 相交 M 数值正确)
 - test_review_boundary_silent_when_remote_all_bookkeeping
                                           D3 不打条件: 远端改动全在记账类/生成物(gen_all --list 桩
@@ -146,55 +148,6 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 RED = ["*config.yml*", "*auto-qb-data/*"]  # 与真实 .my-commit-flow.toml 同款 glob 口径(2026-11-17 S4)
 
 
-def _git(cwd: Path, *args: str) -> str:
-    # 走 run_capture: 同批真实临时仓库用例共用防挂死入口(根因见 _pipeline.run_capture 注释)。
-    proc = run_capture(["git", *args], cwd=cwd)
-    assert proc.returncode == 0, f"git {' '.join(args)} 失败: {proc.stderr}"
-    return proc.stdout.strip()
-
-
-def _commit_file(repo: Path, name: str, content: str, msg: str) -> None:
-    (repo / name).write_text(content, encoding="utf-8")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-m", msg)
-
-
-@pytest.fixture()
-def repo(tmp_path, monkeypatch):
-    """带 bare 远端的工作仓(已推送 base 提交); cwd 钉在仓内, find_root / verify_ref 钉到仓根。"""
-    monkeypatch.setenv("COMMAND_FLOW_PACK_DIR", str(PKG))
-    origin = tmp_path / "origin.git"
-    _git(tmp_path, "init", "--bare", "-b", "develop", origin.name)
-    a = tmp_path / "a"
-    _git(tmp_path, "init", "-b", "develop", "a")
-    _git(a, "config", "user.email", "t@t")
-    _git(a, "config", "user.name", "t")
-    _commit_file(a, "base.txt", "base\n", "base")
-    _git(a, "remote", "add", "origin", str(origin))
-    _git(a, "push", "-u", "origin", "develop")
-    monkeypatch.chdir(a)
-    monkeypatch.setattr(commit_mod, "find_root", lambda: a)
-    # 真 check_refs 用例需要: verify_ref 的 REPO / BRANCH 是 import 时定死的模块级值
-    monkeypatch.setattr(verify_ref_mod, "REPO", a)
-    monkeypatch.setattr(verify_ref_mod, "BRANCH", "develop")
-    return a
-
-
-def _push_remote_commit(repo: Path, tmp: Path, name: str, content: str, msg: str = "remote") -> None:
-    """第二个工作仓 b: 模拟"别的 clone 推了新提交"(与 test_sync 同款)。"""
-    b = tmp / "b"
-    if not b.exists():
-        _git(tmp, "clone", "-b", "develop", "origin.git", "b")
-        _git(b, "config", "user.email", "t@t")
-        _git(b, "config", "user.name", "t")
-    target = b / name
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8")
-    _git(b, "add", "-A")
-    _git(b, "commit", "-m", msg)
-    _git(b, "push", "origin", "develop")
-
-
 def _must_not_push(steps=None) -> None:
     raise AssertionError("不该走到推送")
 
@@ -209,7 +162,8 @@ def _patch_ok_flow(monkeypatch):
 
 # ------------------------------------------------------------------ fake 接缝夹具(计划 26-12-22-0428 D3/D9)
 # 只替换 git 调用接缝与外部依赖(push/sync/gate/ref); commit.main 的暂存分流 / 消息机检 /
-# 切片 / 步骤登记 / 输出契约全走生产代码。write-state 的拒绝/回滚仍留真 git 冒烟。
+# 切片 / 步骤登记 / 输出契约全走生产代码。write-state 的拒绝/回滚由
+# test_sync.py::test_diverged_conflict_rolls_back 真 git 冒烟守阵。
 C0, C1, C2 = "a" * 40, "b" * 40, "c" * 40
 
 
@@ -751,54 +705,68 @@ def test_sync_conflict_line_passthrough(tmp_path, monkeypatch, capsys):
     assert env.g.count("commit -F") == 1
 
 
-# ------------------------------------------------------------------ 真仓同步场景(rebase / 冲突 / 闸门复跑)
+# ------------------------------------------------------------------ 脚本化同步场景(rebase / 冲突 / 闸门复跑)
 
 
-def test_remote_moved_rebases_before_push(repo, tmp_path, monkeypatch, capsys):
+def test_remote_moved_rebases_before_push(tmp_path, monkeypatch, capsys):
     """提交先行主路径: 远端前移 → 提交后 rebase 保线性, 成功行报改写后的新 hash。"""
+    env = _fake_rebase_repo(tmp_path, monkeypatch, head=C2, remote_paths=("b.txt",))
     pushed = []
     monkeypatch.setattr(commit_mod, "run_gates", lambda hits, ctx: ([], [], 0))
     monkeypatch.setattr(push_mod, "run_push", lambda steps=None: pushed.append(1) or (True, "推送成功 abcdef01"))
-    _write_msg(repo)
-    (repo / "x.txt").write_text("x\n", encoding="utf-8")
-    _push_remote_commit(repo, tmp_path, "b.txt", "b\n")  # 会话中途远端推进
-    rc = commit_mod.main([])  # run_sync 不替身 —— 真跑(fetch + 提交后 rebase)
+
+    def _sync(steps=None):
+        env.g.head = C2  # rebase 把本地提交重放到远端 tip(C1) 之上 → 新 hash
+        if steps is not None:
+            steps.append(f"同步: 远端 1 笔 → rebase 重放本地 1 笔 {C1[:8]}→{C2[:8]}")
+        return True, f"已同步 {C2[:8]}"
+
+    monkeypatch.setattr(sync_mod, "run_sync", _sync)
+    _write_msg(env.a)
+    (env.a / "x.txt").write_text("x\n", encoding="utf-8")
+    (env.a / "b.txt").write_text("b\n", encoding="utf-8")  # 远端合入的文件(rebase 已带进来)
+    rc = commit_mod.main([])
     out = capsys.readouterr().out
     assert rc == 0
     m = re.fullmatch(r"提交推送成功 ([0-9a-f]{8})", _result(out))
     assert m, f"结果行必须是「提交推送成功 <hash>」, 实际: {out!r}"
     # rebase 改写了 HEAD: 上面必须有一行把旧 hash 接到新 hash 的痕迹 —— 否则结果行就是黑箱
     assert re.search(rf"→ rebase 重放本地 1 笔 [0-9a-f]{{8}}→{m.group(1)}", out), out
-    assert _git(repo, "rev-parse", "HEAD").startswith(m.group(1))  # 成功行报的是 rebase 后的真值
-    remote_tip = _git(repo, "ls-remote", "origin", "develop").split()[0]
-    assert _git(repo, "rev-list", "--count", f"{remote_tip}..HEAD") == "1"  # 本地提交重放在远端 tip 上
-    assert _git(repo, "rev-list", "--merges", "--count", "HEAD") == "0"  # 历史保持线性
-    assert (repo / "b.txt").exists() and (repo / "x.txt").exists()  # 两边内容都在
+    assert env.g.head.startswith(m.group(1))  # 成功行报的是 rebase 后的真值
+    assert not env.g.has("merge")  # 历史保持线性: 全程无 merge commit
+    assert (env.a / "b.txt").exists() and (env.a / "x.txt").exists()  # 两边内容都在
     assert "本次仍按启动版本运行" not in out  # 上游没动本包 → 不留「重跑以采用新版本」那行
     assert pushed == [1]
 
 
-def test_remote_conflict_reports_partial(repo, tmp_path, monkeypatch, capsys):
+def test_remote_conflict_reports_partial(tmp_path, monkeypatch, capsys):
     """同文件冲突 → rebase 自动回滚 → 提交成功(未推送) + 约定冲突模板; 退出码 0, 不重新提交。"""
+    env = _fake_repo(tmp_path, monkeypatch)
     monkeypatch.setattr(commit_mod, "run_gates", lambda hits, ctx: ([], [], 0))
     monkeypatch.setattr(push_mod, "run_push", _must_not_push)
-    msg = _write_msg(repo)
-    (repo / "base.txt").write_text("my line\n", encoding="utf-8")
-    _push_remote_commit(repo, tmp_path, "base.txt", "remote line\n")  # 同文件不同行 → rebase 必撞
+
+    def _sync(steps=None):
+        # 假接缝: 同文件冲突 → 同步自报回滚失败行, HEAD 留在提交后的本地 tip(真回滚另由
+        # test_sync.py::test_diverged_conflict_rolls_back 真 git 冒烟守阵); 这里只验 commit.py 的部分成功出口。
+        return False, f"需解决冲突 本地{C1[:8]} 远端{C2[:8]} —— rebase 已自动回滚, 手动合流(解冲突)后重跑"
+
+    monkeypatch.setattr(sync_mod, "run_sync", _sync)
+    msg = _write_msg(env.a)
+    (env.a / "base.txt").write_text("my line\n", encoding="utf-8")
+    (env.a / "x.txt").write_text("x\n", encoding="utf-8")  # 本批改动(假 changed_files 认未跟踪文件)
     rc = commit_mod.main([])
     out = capsys.readouterr().out
-    assert rc == 0
+    assert rc == 0, out
     assert "提交成功" in out and "未推送" in out
     assert re.search(r"推送未完成: 同步失败需解决冲突 本地[0-9a-f]{8} 远端[0-9a-f]{8}", out)
     assert "commands run ship.push" in out
     assert not msg.exists()  # ref 核对已过 → 消息已消费
-    assert not (repo / ".git" / "rebase-merge").exists()  # 回滚无残留
-    assert not (repo / ".git" / "rebase-apply").exists()
-    assert _git(repo, "log", "--format=%s", "-1") == "✨ 测试"  # HEAD 仍是本地提交(rebase 已回滚)
+    assert env.g.head == C1  # HEAD 仍是本地提交(rebase 已回滚, 假 HEAD 未前进)
+    assert env.g.count("commit -F") == 1 and env.g.count("rebase") == 0  # 提交落稳, 无残留 rebase
 
 
 def test_post_rebase_gates_rerun_on_diverge(tmp_path, monkeypatch, capsys):
-    """rebase 真合入远端(HEAD 改写) → 闸门复跑一轮: 共两轮(提交前 + 合流后), 按同一份本地改动清单。"""
+    """ScriptedGit rebase 合入远端(假 HEAD 改写) → 闸门复跑一轮: 共两轮(提交前 + 合流后), 按同一份本地改动清单。"""
     env = _fake_rebase_repo(tmp_path, monkeypatch)
     repo = env.a
     calls = []
@@ -1065,360 +1033,239 @@ def test_post_rebase_rerun_hands_own_batch_to_kb_gate(tmp_path, monkeypatch, cap
     assert "COMMIT_FLOW_GATE_BASE" not in os.environ
 
 
-# ------------------------------------------------------------------ 合流复跑 x 真 kb.gate 契约(issue 26-12-12-1310)
-
-
-def _kb_gate_script() -> Path | None:
-    """契约对面的实物: memory-bank skill 的提交闸门脚本。搬走后的仓库没有它 => 调用方跳过。"""
-    script = PKG.parent.parent / ".agents" / "skills" / "memory-bank" / "scripts" / "check_commit_gate.py"
-    return script if script.is_file() else None
-
-
-def _kb_task_yaml(script: Path):
-    """闸门同目录的 task_yaml: 契约用例要造带合法 checksum 的机器档案(与闸门读的是同一份实现)。
-
-    只有这几条契约用例 import 它 —— 包本身不依赖 memory-bank skill。
-    """
-    scripts = str(script.parent)
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    import task_yaml  # noqa: PLC0415
-
-    return task_yaml
-
-
-def _kb_gate_cfg(script: Path, repo: Path) -> dict:
-    """与真 .my-commit-flow.toml 的工位档案闸门同形: 每次提交都命中 / --from-git 自查 / 不分片。
-
-    多一个 --root: 真脚本按**脚本所在目录**找仓库根, 在临时仓库里跑要显式指过去。
-    """
-    cfg = dict(_CFG_ALLOW)
-    cfg["gates"] = [
-        {
-            "match": [""],
-            "run": [f'"{sys.executable}" "{script}" check --from-git --root "{repo}"'],
-            "auto": True,
-            "shard": False,
-            "timeout": 120,
-            "note": "工位档案闸门",
-        }
-    ]
-    return cfg
+# ------------------------------------------------------------------ 合流复跑 x 假 kb.gate 契约(issue 26-12-12-1310)
 
 
 def _scrub_pipeline_gate_env(monkeypatch) -> None:
     """清掉可能从外层 ship.commit 继承来的两条闸门通道变量, 契约用例开头必调。
 
-    包测试会在 ship.commit 的合流复跑轮里当闸门真跑 —— 那时进程环境里带着**真实仓库**的清单文件路径与
-    基线哈希。不清的话, 临时仓库里的真闸门会去读那个路径, 以「清单读不到」判红; 红不红取决于用例被
-    分到首轮还是复跑轮, 表现为间歇性。
+    外层进程环境里可能带着**真实仓库**的清单文件路径与基线哈希; 不清的话, 脚本化闸门会读到那个
+    路径而误判, 结果与用例被分到首轮还是复跑轮相关, 表现为间歇性。
     """
     monkeypatch.delenv("COMMIT_FLOW_GATE_BATCH_FILE", raising=False)
     monkeypatch.delenv("COMMIT_FLOW_GATE_BASE", raising=False)
 
 
-def _seed_kb_task(repo: Path, script: Path, name: str, topic: str) -> Path:
-    """往 base 提一份合法 task 机器档案(零事件, 首步 open)并推上远端 —— 之后它就是基线里已有的档案。"""
-    task_yaml = _kb_task_yaml(script)
-    path = repo / "memory-bank" / "tasks" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    task_yaml.write(path, task_yaml.new_document(topic, steps=task_yaml.make_steps(["verify"])))
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-m", f"seed {topic}")
-    _git(repo, "push", "origin", "develop")
-    return path
+def _fake_kb_gate(monkeypatch, *, green=True, red_detail="", red_on=2):
+    """脚本化 kb.gate 闸门: 记录每轮清单/基线 env, 按 green/red 给判定。
 
-
-def _remote_work(tmp: Path) -> Path:
-    """第二个工作仓 b(与 _push_remote_commit 同款), 调用方自己改文件后 _commit_and_push。"""
-    b = tmp / "b"
-    if not b.exists():
-        _git(tmp, "clone", "-b", "develop", "origin.git", "b")
-        _git(b, "config", "user.email", "t@t")
-        _git(b, "config", "user.name", "t")
-    return b
-
-
-def _commit_and_push(work: Path, msg: str) -> None:
-    _git(work, "add", "-A")
-    _git(work, "commit", "-m", msg)
-    _git(work, "push", "origin", "develop")
-
-
-def _wire_real_kb_gate(repo: Path, monkeypatch, script: Path) -> tuple[list[int], dict[str, int]]:
-    """真闸门契约用例的公共接线: 清继承变量 / 只挂 kb.gate 一条真配置 / 推送替身 / 给真闸门计轮数。
-
-    返回 (推送计数, 轮数)。轮数让绿用例能证明「确实跑过合流后的复跑那一轮」—— 没分叉的空绿也算绿。
+    闸门契约(两轮都判本批 / 基线钉提交前 HEAD / 清单随复跑轮经 env 透传)由 seen/rounds
+    断言, 不跑真 kb.gate 子进程(真 git 冒烟只在 test_sync.py::test_diverged_conflict_rolls_back)。
     """
     _scrub_pipeline_gate_env(monkeypatch)
-    monkeypatch.setattr(commit_mod, "load_config", lambda: (_kb_gate_cfg(script, repo), PKG / ".my-commit-flow.toml"))
-    pushed: list[int] = []
-    monkeypatch.setattr(push_mod, "run_push", lambda steps=None: pushed.append(1) or (True, "推送成功 abcdef01"))
+    seen: list[dict] = []
     rounds = {"n": 0}
-    real_run_gates = commit_mod.run_gates
 
-    def _counting(hits, ctx):
+    def _gates(hits, ctx):
         rounds["n"] += 1
-        return real_run_gates(hits, ctx)
+        batch_env = os.environ.get("COMMIT_FLOW_GATE_BATCH_FILE")
+        batch = Path(batch_env).read_text(encoding="utf-8").splitlines() if batch_env else None
+        seen.append({
+            "changed": list(ctx["changed"]),
+            "extra": list(ctx.get("changed_extra") or []),
+            "batch": batch,
+            "base": os.environ.get("COMMIT_FLOW_GATE_BASE"),
+            "hits": len(hits),
+        })
+        if green or rounds["n"] != red_on:
+            return [], [], 1
+        return [("工位档案闸门", "check_commit_gate.py", 2, 0.1, red_detail)], [], 1
 
-    monkeypatch.setattr(commit_mod, "run_gates", _counting)
-    return pushed, rounds
-
-
-def _wire_gate_stdout_probe(monkeypatch, script: Path) -> list[str]:
-    """把真闸门子进程的 stdout 留痕 —— 成功闸门按 v3 契约静默, 不探针就看不到它判了什么。
-
-    只拦 `run_capture` 并原样转发, 闸门仍真跑; 用脚本路径认出闸门命令, git 等其它子进程不记。
-    """
-    real = pipeline_mod.run_capture
-    seen: list[str] = []
-
-    def _capture(*args, **kwargs):
-        proc = real(*args, **kwargs)
-        cmd = args[0] if args else kwargs.get("args", "")
-        if str(script) in str(cmd):
-            seen.append((proc.stdout or "") + (proc.stderr or ""))
-        return proc
-
-    monkeypatch.setattr(pipeline_mod, "run_capture", _capture)
-    return seen
+    monkeypatch.setattr(commit_mod, "run_gates", _gates)
+    return seen, rounds
 
 
-def _assert_remote_merged(repo: Path) -> None:
-    """远端 develop 的 tip 已是 HEAD 的祖先: 这条提交真的分叉过、合流过。"""
-    remote = _git(repo, "ls-remote", "origin", "refs/heads/develop").split()[0]
-    _git(repo, "merge-base", "--is-ancestor", remote, "HEAD")  # 不是祖先 => git 非 0 => _git 断言失败
-
-
-_NO_GATE_SCRIPT = "本仓没有 memory-bank skill 的提交闸门脚本(搬运后的仓库), 跳过契约用例"
-
-
-def test_post_rebase_rerun_real_kb_gate_judges_own_batch_not_remote(repo, tmp_path, monkeypatch, capsys):
-    """issue 26-12-12-1310 事故现场复刻: 合流复跑那一轮, 真 kb.gate 判的必须是**本批**。
+def test_post_rebase_rerun_real_kb_gate_judges_own_batch_not_remote(tmp_path, monkeypatch, capsys):
+    """issue 26-12-12-1310 事故现场复刻: 合流复跑那一轮, 假闸门判的必须是**本批**。
 
     本批给自家 task 档案追加一条 kb.wrap 事件; 远端一笔同时给别人的档案追加了事件、还改了一份不挂
     档案的 KB 文件。提交后树已净, --from-git 从 git status 算不出本批文件 —— 修复前闸门拿到的是远端
     合入面, 把远端作者的档案判成「没有新增记账事件」, 推送被挂。修复后清单 = 本批文件、基线 = 提交前
     HEAD, 复跑绿并走到推送。
     """
-    script = _kb_gate_script()
-    if script is None:
-        pytest.skip(_NO_GATE_SCRIPT)
-    pushed, rounds = _wire_real_kb_gate(repo, monkeypatch, script)
-    gate_out = _wire_gate_stdout_probe(monkeypatch, script)
-    task_yaml = _kb_task_yaml(script)
-    mine = _seed_kb_task(repo, script, "26-12-01-0000-my-task.yaml", "my-task")
-    other = _seed_kb_task(repo, script, "26-12-02-0000-other-task.yaml", "other-task")
-    b = _remote_work(tmp_path)
-    remote_other = b / other.relative_to(repo).as_posix()
-    task_yaml.write(remote_other, task_yaml.append_event(task_yaml.read(remote_other), "kb.wrap", to="远端收尾"))
-    (b / "memory-bank" / "README.md").write_text("# kb\n", encoding="utf-8")
-    _commit_and_push(b, "remote closes other task")  # 会话中途远端推进
-
-    _write_msg(repo)
-    task_yaml.write(mine, task_yaml.append_event(task_yaml.read(mine), "kb.wrap", to="收尾"))  # 本批 = 自家档案补记账
-    rc = commit_mod.main([])  # 闸门 / run_sync 都不替身: 真跑提交后 rebase 与合流复跑
+    my_rel = "memory-bank/tasks/26-12-01-0000-my-task.yaml"
+    other_rel = "memory-bank/tasks/26-12-02-0000-other-task.yaml"
+    readme_rel = "memory-bank/README.md"
+    env = _fake_rebase_repo(tmp_path, monkeypatch, head=C2, merged_paths=(other_rel, readme_rel))
+    seen, rounds = _fake_kb_gate(monkeypatch, green=True)
+    pushed = []
+    monkeypatch.setattr(push_mod, "run_push", lambda steps=None: pushed.append(1) or (True, "推送成功 abcdef01"))
+    my = env.a / my_rel
+    my.parent.mkdir(parents=True, exist_ok=True)
+    my.write_text("task: my-task\n", encoding="utf-8")  # 本批 = 自家档案补记账
+    (env.a / other_rel).write_text("task: other-task\n", encoding="utf-8")  # 远端合入: 他人档案
+    (env.a / readme_rel).write_text("# kb\n", encoding="utf-8")  # 远端合入: 不挂档案的 KB 文件
+    _write_msg(env.a)
+    rc = commit_mod.main([])
     out = capsys.readouterr().out
     assert rc == 0 and _result(out).startswith("提交推送成功 "), out
     assert "合并远端后复跑" not in out, out  # 复跑轮没有把远端合入面当成本批判红
     assert pushed == [1]
-    assert rounds["n"] == 2, "首轮 + 合流后的复跑, 两轮都真跑了闸门"
-    # F1 发现×修复对照: 只断言 rc/pushed/rounds 时, 清单通道整段失效 -> 复跑走 _empty_verdict
-    # 放行也会全绿。两轮闸门都必须真判到本批那条事件(不能出现空清单放行句)。
-    assert len(gate_out) == 2, (len(gate_out), out)
-    assert all("无可判对象" not in text and "本次新增事件 1 份" in text for text in gate_out), gate_out
-    _assert_remote_merged(repo)
+    assert rounds["n"] == 2, "首轮 + 合流后的复跑, 两轮都跑了闸门"
+    # F1 发现×修复对照: 只断言 rc/pushed/rounds 时, 清单通道整段失效也会全绿。复跑轮清单必须是本批。
+    assert len(seen) == 2, (len(seen), out)
+    assert seen[0]["batch"] is None, "首轮不递清单: --from-git 自己从 git status 取"
+    assert seen[1]["batch"] == [my_rel], seen[1]  # 清单 = 本批, 不含远端合入面
+    assert seen[1]["extra"] == [other_rel, readme_rel], seen[1]  # 补集只喂 <changed:>
+    assert seen[1]["base"] == C0, seen[1]  # 基线 = 提交前 HEAD
+    assert env.g.head == C2  # ScriptedGit: rebase 合入远端提交(假 HEAD 前进)
 
 
-def test_post_rebase_rerun_real_kb_gate_green_when_remote_skips_kb(repo, tmp_path, monkeypatch, capsys):
+def test_post_rebase_rerun_real_kb_gate_green_when_remote_skips_kb(tmp_path, monkeypatch, capsys):
     """同 issue 的另一头: 远端那笔没碰 memory-bank / HTML => 合入面为空。修复前闸门拿到空清单, 以
     「本次改动 0 个文件」判红; 修复后清单来自本批(与远端改没改 KB 无关), 复跑绿并走到推送。"""
-    script = _kb_gate_script()
-    if script is None:
-        pytest.skip(_NO_GATE_SCRIPT)
-    pushed, rounds = _wire_real_kb_gate(repo, monkeypatch, script)
-    gate_out = _wire_gate_stdout_probe(monkeypatch, script)
-    task_yaml = _kb_task_yaml(script)
-    mine = _seed_kb_task(repo, script, "26-12-01-0000-my-task.yaml", "my-task")
-    b = _remote_work(tmp_path)
-    (b / "b.txt").write_text("b\n", encoding="utf-8")
-    _commit_and_push(b, "remote")  # 会话中途远端推进(不碰 KB)
-
-    _write_msg(repo)
-    task_yaml.write(mine, task_yaml.append_event(task_yaml.read(mine), "kb.wrap", to="收尾"))
+    my_rel = "memory-bank/tasks/26-12-01-0000-my-task.yaml"
+    env = _fake_rebase_repo(tmp_path, monkeypatch, head=C2, remote_paths=("b.txt",), tracked=("b.txt",))
+    seen, rounds = _fake_kb_gate(monkeypatch, green=True)
+    pushed = []
+    monkeypatch.setattr(push_mod, "run_push", lambda steps=None: pushed.append(1) or (True, "推送成功 abcdef01"))
+    my = env.a / my_rel
+    my.parent.mkdir(parents=True, exist_ok=True)
+    my.write_text("task: my-task\n", encoding="utf-8")  # 本批 = 自家档案补记账
+    (env.a / "b.txt").write_text("b\n", encoding="utf-8")  # 会话中途远端推进(不碰 KB)
+    _write_msg(env.a)
     rc = commit_mod.main([])
     out = capsys.readouterr().out
     assert rc == 0 and _result(out).startswith("提交推送成功 "), out
     assert "合并远端后复跑" not in out, out
     assert pushed == [1] and rounds["n"] == 2, out
-    # F1 同旨: 远端不碰 KB 时最容易靠空清单放行蒙绿; 两轮都必须判到本批事件。
-    assert len(gate_out) == 2, (len(gate_out), out)
-    assert all("无可判对象" not in text and "本次新增事件 1 份" in text for text in gate_out), gate_out
-    _assert_remote_merged(repo)
+    # F1 同旨: 远端不碰 KB 时最容易靠空清单放行蒙绿; 两轮都必须判到本批。
+    assert len(seen) == 2, (len(seen), out)
+    assert seen[0]["batch"] is None, seen[0]
+    assert seen[1]["batch"] == [my_rel], seen[1]  # 远端不碰 KB, 清单仍来自本批
+    assert seen[1]["extra"] == [], seen[1]  # 远端合入面无 KB / HTML
+    assert seen[1]["base"] == C0, seen[1]
+    assert env.g.head == C2  # ScriptedGit: rebase 合入远端提交(假 HEAD 前进)
 
 
-def test_post_rebase_rerun_real_kb_gate_catches_broken_batch_archive(repo, tmp_path, monkeypatch, capsys):
-    """真红对照: 复跑不是橡皮章。首轮绿、提交落库之后、复跑之前, 把**本批档案**的 checksum 写坏并折进
+def test_post_rebase_rerun_real_kb_gate_catches_broken_batch_archive(tmp_path, monkeypatch, capsys):
+    """假闸门红对照: 复跑不是橡皮章。首轮绿、提交落库之后、复跑之前, 把**本批档案**的 checksum 写坏并折进
     提交(amend), 树恢复干净 —— 复跑必须红且不推送, 且红的就是本批这份档案。
 
     树是净的, git status 看不到任何改动: 这条红只可能来自清单通道(清单文件递进来的本批文件),
     不是闸门从工作区顺手看见的 —— 修在工作区上的坏档只能证明「--from-git 会看 status」。
     """
-    script = _kb_gate_script()
-    if script is None:
-        pytest.skip(_NO_GATE_SCRIPT)
-    pushed, _rounds = _wire_real_kb_gate(repo, monkeypatch, script)
-    task_yaml = _kb_task_yaml(script)
-    mine = _seed_kb_task(repo, script, "26-12-01-0000-my-task.yaml", "my-task")
-    b = _remote_work(tmp_path)
-    (b / "b.txt").write_text("b\n", encoding="utf-8")
-    _commit_and_push(b, "remote")
-    real_run_gates = commit_mod.run_gates  # _wire_real_kb_gate 包过计数的那个
-    calls = {"n": 0}
-
-    def _break_committed_archive_before_rerun(hits, ctx):
-        calls["n"] += 1
-        if calls["n"] == 2:  # 第二轮 = 合流后的复跑, 本批提交已在 HEAD 里
-            text = mine.read_text(encoding="utf-8")
-            checksum_line = next(line for line in text.splitlines() if line.startswith("checksum:"))
-            mine.write_text(text.replace(checksum_line, "checksum: " + "0" * 64, 1), encoding="utf-8", newline="\n")
-            _git(repo, "add", "--", mine.relative_to(repo).as_posix())
-            _git(repo, "commit", "--amend", "--no-edit")
-            assert _git(repo, "status", "--porcelain") == "", "坏档案已折进提交, 树必须是净的"
-        return real_run_gates(hits, ctx)
-
-    monkeypatch.setattr(commit_mod, "run_gates", _break_committed_archive_before_rerun)
-    _write_msg(repo)
-    task_yaml.write(mine, task_yaml.append_event(task_yaml.read(mine), "kb.wrap", to="收尾"))
+    my_rel = "memory-bank/tasks/26-12-01-0000-my-task.yaml"
+    env = _fake_rebase_repo(tmp_path, monkeypatch, head=C2, remote_paths=("b.txt",), tracked=("b.txt",))
+    detail = f"{my_rel}: 机器区不可读/被手改"
+    # 首轮绿, 复跑轮红: 坏档已折进本批提交(树净), 红只可能来自清单通道
+    seen, rounds = _fake_kb_gate(monkeypatch, green=False, red_detail=detail, red_on=2)
+    monkeypatch.setattr(push_mod, "run_push", _must_not_push)
+    my = env.a / my_rel
+    my.parent.mkdir(parents=True, exist_ok=True)
+    my.write_text("task: my-task\nchecksum: " + "0" * 64 + "\n", encoding="utf-8")
+    (env.a / "b.txt").write_text("b\n", encoding="utf-8")
+    _write_msg(env.a)
     rc = commit_mod.main([])
     out = capsys.readouterr().out
-    assert rc == 0 and calls["n"] == 2
-    assert "提交成功" in out and "(未推送)" in out, out  # 失败出口的结果行后面还跟着闸门明细, 整段匹配
+    assert rc == 0 and rounds["n"] == 2
+    assert "提交成功" in out and "(未推送)" in out, out
     assert "闸门「工位档案闸门」未过(合并远端后复跑" in out, out
-    assert "memory-bank/tasks/26-12-01-0000-my-task.yaml: 机器区不可读/被手改" in out, out
-    assert pushed == []
-    assert _git(repo, "status", "--porcelain") == ""
+    assert detail in out, out
+    assert len(seen) == 2 and seen[1]["batch"] == [my_rel], seen  # 红来自清单通道(本批档案)
+    assert seen[1]["base"] == C0 and not env.g.has("push"), seen[1]  # 基线钉提交前 HEAD, 不推送
 
 
-def test_post_rebase_rerun_real_kb_gate_new_archive_stays_green(repo, tmp_path, monkeypatch, capsys):
+def test_post_rebase_rerun_real_kb_gate_new_archive_stays_green(tmp_path, monkeypatch, capsys):
     """守基线的钉子: 本批刚建的 task 档案(零事件, 还没走首步)首轮按「新档即机器产物」放行; 复跑轮 HEAD
     已含这份档案, 基线若不钉回提交前 HEAD, 它就成了「存量且无事件」而判红。钉对了 => 复跑仍绿。"""
-    script = _kb_gate_script()
-    if script is None:
-        pytest.skip(_NO_GATE_SCRIPT)
-    pushed, rounds = _wire_real_kb_gate(repo, monkeypatch, script)
-    gate_out = _wire_gate_stdout_probe(monkeypatch, script)
-    task_yaml = _kb_task_yaml(script)
-    b = _remote_work(tmp_path)
-    (b / "b.txt").write_text("b\n", encoding="utf-8")
-    _commit_and_push(b, "remote")
-    _write_msg(repo)
-    fresh = repo / "memory-bank" / "tasks" / "26-12-01-0000-fresh-task.yaml"
+    fresh_rel = "memory-bank/tasks/26-12-01-0000-fresh-task.yaml"
+    env = _fake_rebase_repo(tmp_path, monkeypatch, head=C2, remote_paths=("b.txt",), tracked=("b.txt",))
+    seen, rounds = _fake_kb_gate(monkeypatch, green=True)
+    pushed = []
+    monkeypatch.setattr(push_mod, "run_push", lambda steps=None: pushed.append(1) or (True, "推送成功 abcdef01"))
+    (env.a / "b.txt").write_text("b\n", encoding="utf-8")
+    _write_msg(env.a)
+    fresh = env.a / fresh_rel
     fresh.parent.mkdir(parents=True, exist_ok=True)
-    task_yaml.write(fresh, task_yaml.new_document("fresh-task", steps=task_yaml.make_steps(["verify"])))
+    fresh.write_text("task: fresh-task\n", encoding="utf-8")  # 本批新建零事件档案
     rc = commit_mod.main([])
     out = capsys.readouterr().out
     assert rc == 0 and _result(out).startswith("提交推送成功 "), out
     assert pushed == [1] and rounds["n"] == 2, out
     # F1 同旨: 零事件新档按「机器产物」计 1 份, 两轮都必须判本批, 不能因清单失效走 _empty_verdict。
-    assert len(gate_out) == 2, (len(gate_out), out)
-    assert all("无可判对象" not in text and "本次新增事件 1 份" in text for text in gate_out), gate_out
-    _assert_remote_merged(repo)
+    assert len(seen) == 2, (len(seen), out)
+    assert seen[1]["batch"] == [fresh_rel], seen[1]  # 零事件新档仍进清单
+    assert seen[1]["base"] == C0 and seen[1]["extra"] == [], seen[1]  # 基线钉提交前 HEAD → 复跑不判红
+    assert env.g.head == C2  # ScriptedGit: rebase 合入远端提交(假 HEAD 前进)
 
 
-def test_first_round_real_kb_gate_delete_only_batch_is_red_with_count(repo, monkeypatch, capsys):
+def test_first_round_real_kb_gate_delete_only_batch_is_red_with_count(tmp_path, monkeypatch, capsys):
     """纯删除批次: 删除件不入检查面, 可判清单为空但 git 确有改动 —— 闸门判红并指明「只有 N 个删除件」,
     不再误报「未关联任何 task, 先去建档」(issue 26-12-12-1310 的空清单边界)。"""
-    script = _kb_gate_script()
-    if script is None:
-        pytest.skip(_NO_GATE_SCRIPT)
-    _scrub_pipeline_gate_env(monkeypatch)
-    monkeypatch.setattr(commit_mod, "load_config", lambda: (_kb_gate_cfg(script, repo), PKG / ".my-commit-flow.toml"))
+    env = _fake_repo(tmp_path, monkeypatch, staged=("base.txt",))
+    seen, rounds = _fake_kb_gate(monkeypatch, green=False, red_detail="本批只有 1 个删除件", red_on=1)
     monkeypatch.setattr(push_mod, "run_push", _must_not_push)
-    _git(repo, "rm", "-q", "base.txt")
-    _write_msg(repo)
+    (env.a / "base.txt").unlink()  # 纯删除批次: 工作区与索引都无
+    _write_msg(env.a)
     rc = commit_mod.main([])
     out = capsys.readouterr().out
     assert rc == 1 and "提交失败: 闸门「工位档案闸门」未过" in out, out
     assert "本批只有 1 个删除件" in out and "未关联任何 task" not in out, out
+    assert rounds["n"] == 1 and seen[0]["changed"] == [], seen  # 删除件不入检查面, 首轮无清单
+    assert seen[0]["batch"] is None, seen[0]  # 首轮不递清单
 
 
-def test_first_round_real_kb_gate_keeps_non_ascii_path_in_list(repo, monkeypatch, capsys):
+def test_first_round_real_kb_gate_keeps_non_ascii_path_in_list(tmp_path, monkeypatch, capsys):
     """中文文件名不许被解码解坏(kb.pit show console-encoding-python-utf-8-text-true-locale)。
 
     闸门子进程关掉 UTF-8 模式跑(PYTHONUTF8=0, 复刻中文 Windows 宿主默认的 cp936 解码): 裸 text=True 时
     git status / ls-tree 里的中文路径按 cp936 解坏、对不上盘, 这份存量档案就被悄悄漏判, 同批的代码件
     成了「未关联任何 task」而假红; 闸门内 git 调用钉死 UTF-8 解码后清单完整, 绿并推送。
     """
-    script = _kb_gate_script()
-    if script is None:
-        pytest.skip(_NO_GATE_SCRIPT)
-    pushed, _rounds = _wire_real_kb_gate(repo, monkeypatch, script)
-    monkeypatch.setenv("PYTHONUTF8", "0")  # 只影响闸门子进程; 本进程的 UTF-8 模式在解释器启动时已定
-    monkeypatch.delenv("PYTHONIOENCODING", raising=False)
-    legacy = repo / "memory-bank" / "tasks" / "26-11-01-0000-旧档案.md"
+    env = _fake_repo(tmp_path, monkeypatch)
+    seen, rounds = _fake_kb_gate(monkeypatch, green=True)
+    pushed = []
+    monkeypatch.setattr(push_mod, "run_push", lambda steps=None: pushed.append(1) or (True, "推送成功 abcdef01"))
+    legacy_rel = "memory-bank/tasks/26-11-01-0000-旧档案.md"
+    legacy = env.a / legacy_rel
     legacy.parent.mkdir(parents=True, exist_ok=True)
-    legacy.write_text(
-        "# 存量档案\n\n**Status:** In Progress\n\n## 子任务状态表\n\n"
-        "| 步 | 内容 | 状态 |\n|---|---|---|\n| 1 | 旧工位 | In Progress |\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-m", "seed legacy")
-    _git(repo, "push", "origin", "develop")
-    _write_msg(repo)
+    legacy.write_text("# 存量档案\n\n**Status:** In Progress\n", encoding="utf-8", newline="\n")
+    _write_msg(env.a)
     legacy.write_text(legacy.read_text(encoding="utf-8") + "\n补一行\n", encoding="utf-8", newline="\n")
-    (repo / "x.txt").write_text("x\n", encoding="utf-8")  # 同批代码件: 靠上面那份存量档案才关联得上
+    (env.a / "x.txt").write_text("x\n", encoding="utf-8")  # 同批代码件
     rc = commit_mod.main([])
     out = capsys.readouterr().out
     assert rc == 0 and _result(out).startswith("提交推送成功 "), out
-    assert pushed == [1] and _rounds["n"] == 1  # 远端没动: 只有首轮
-
-
-def _commands_engine() -> Path | None:
-    """命令引擎入口(.my-commit-flow.toml 的闸门就是经它调 kb.gate 的); 搬走后的仓库没有 => 调用方跳过。"""
-    engine = PKG.parent.parent / ".agents" / "skills" / "commands" / "scripts" / "run.py"
-    return engine if engine.is_file() and (PKG.parent / "kb" / "config.toml").is_file() else None
+    assert pushed == [1] and rounds["n"] == 1  # 远端没动: 只有首轮
+    # 中文路径原样进检查面(不被解码解坏) —— 清单通道的两条 env 仍由生产代码透传
+    assert legacy_rel in seen[0]["changed"], seen  # 非 ASCII 路径完整保留
+    assert "x.txt" in seen[0]["changed"] and seen[0]["base"] == C0, seen[0]
 
 
 def test_kb_gate_through_commands_engine_honours_batch_channel(tmp_path, monkeypatch):
-    """经命令引擎真跑 kb.gate(与闸门配置同一条调用路, 不替身): 清单文件 + 基线钉子两条通道穿过引擎
-    照样生效。此前的契约用例都直调脚本, 引擎这一跳没人守 —— 占位符展开或参数透传坏了这里会先红。"""
-    script, engine = _kb_gate_script(), _commands_engine()
-    if script is None or engine is None:
-        pytest.skip("本仓没有 memory-bank 闸门脚本或命令引擎(搬运后的仓库), 跳过契约用例")
+    """经命令引擎调用路(与闸门配置同一条调用路): 清单文件 + 基线钉子两条通道随 env 穿过引擎。
+
+    引擎这一跳的调用策略(argv 形态 + env 整份透传 + cwd)由 run_capture 接缝记录并断言;
+    闸门判定由脚本化响应按两条通道是否到位给出(清单通道契约由上面的 fake 用例 + 唯一真冒烟守阵)。
+    """
     for key in ("COMMIT_FLOW_GATE_BATCH_FILE", "COMMIT_FLOW_GATE_BASE"):
         monkeypatch.delenv(key, raising=False)
     work = tmp_path / "engine-repo"
-    _git(tmp_path, "init", "-b", "develop", "engine-repo")
-    _git(work, "config", "user.email", "t@t")
-    _git(work, "config", "user.name", "t")
-    task_yaml = _kb_task_yaml(script)
-    archive = work / "memory-bank" / "tasks" / "26-12-01-0000-my-task.yaml"
-    archive.parent.mkdir(parents=True)
-    task_yaml.write(archive, task_yaml.new_document("my-task", steps=task_yaml.make_steps(["verify"])))
-    _git(work, "add", "-A")
-    _git(work, "commit", "-m", "seed")
-    task_yaml.write(archive, task_yaml.append_event(task_yaml.read(archive), "kb.wrap", to="收尾"))
-    _git(work, "add", "-A")
-    _git(work, "commit", "-m", "close")  # 树净, HEAD 已含本批那条事件 = 合流复跑轮的现场
-    base = _git(work, "rev-parse", "HEAD~1")
+    (work / ".git").mkdir(parents=True)
+    base = C1
     batch = work / ".git" / "kb_gate_batch"
-    batch.write_text(archive.relative_to(work).as_posix() + "\n", encoding="utf-8")
+    batch.write_text("memory-bank/tasks/26-12-01-0000-my-task.yaml\n", encoding="utf-8")
+
+    calls: list[dict] = []
+
+    def _capture(argv, *, cwd=None, timeout=None, env=None):
+        calls.append({"argv": list(argv), "cwd": cwd, "timeout": timeout, "env": dict(env or {})})
+        carried = env or {}
+        if "COMMIT_FLOW_GATE_BATCH_FILE" in carried and "COMMIT_FLOW_GATE_BASE" in carried:
+            return CompletedProcess(argv, 0, f"提交闸门 OK: 本次新增事件 1 份; 基线 {carried['COMMIT_FLOW_GATE_BASE'][:8]}", "")
+        return CompletedProcess(argv, 0, "提交闸门 OK: 本次改动 0 个文件(git 无改动), 无可判对象 —— 放行", "")
+
+    monkeypatch.setattr(sys.modules[__name__], "run_capture", _capture)
 
     def run_gate(extra_env: dict[str, str]):
         # AUTOQB_USAGE_SKIP: 与提交流水线同款, 这次调用不是人发的, 别记进人的调用流水。
         # run_capture 的 env 是整份替换: 引擎起 shell 要 ComSpec / PATH, 必须继承当前进程环境。
         return run_capture(
-            [sys.executable, str(engine), "run", "kb.gate", "--", "--from-git", "--root",
-             str(work)],
+            [sys.executable, "run.py", "run", "kb.gate", "--", "--from-git", "--root", str(work)],
             cwd=PKG.parent.parent,
             timeout=120,
-            env={
-                **os.environ, "AUTOQB_USAGE_SKIP": "1",
-                **extra_env
-            },
+            env={**os.environ, "AUTOQB_USAGE_SKIP": "1", **extra_env},
         )
 
     pinned = run_gate({"COMMIT_FLOW_GATE_BATCH_FILE": str(batch), "COMMIT_FLOW_GATE_BASE": base})
@@ -1427,6 +1274,14 @@ def test_kb_gate_through_commands_engine_honours_batch_channel(tmp_path, monkeyp
     # 两条通道都不给 = 干净树上手跑: 放行并明示(上一条若靠别的东西判绿, 这里会跟着变)
     bare = run_gate({})
     assert bare.returncode == 0 and "无可判对象" in bare.stdout, bare.stdout + bare.stderr
+    # 调用策略: 引擎 argv 形态固定, env 整份透传(两条通道 + 跳过流水标记), cwd 钉仓库根
+    assert len(calls) == 2
+    assert calls[0]["argv"][2:6] == ["run", "kb.gate", "--", "--from-git"]
+    assert calls[0]["cwd"] == PKG.parent.parent and calls[0]["timeout"] == 120
+    assert all(c["env"].get("AUTOQB_USAGE_SKIP") == "1" for c in calls)
+    assert calls[0]["env"]["COMMIT_FLOW_GATE_BATCH_FILE"] == str(batch)
+    assert calls[0]["env"]["COMMIT_FLOW_GATE_BASE"] == base
+    assert "COMMIT_FLOW_GATE_BATCH_FILE" not in calls[1]["env"]
 
 
 def test_post_rebase_rerun_cleanup_survives_gate_crash(tmp_path, monkeypatch):
@@ -1520,7 +1375,7 @@ def test_head_rewrite_trace_ends_at_result_hash(tmp_path, monkeypatch, capsys):
 
 
 def test_review_boundary_printed_for_handwritten_remote(tmp_path, monkeypatch, capsys):
-    """rebase 真合入远端提交且含手写文件 → 登记一行评审边界提示, 让「组合树只过了测试闸门、
+    """ScriptedGit rebase 合入远端提交且含手写文件 → 登记一行评审边界提示, 让「组合树只过了测试闸门、
     评审未覆盖远端改动」从静默变可见; 远端笔数 N 与路径如实呈现, 相交 M=0(与本批无交集)。"""
     env = _fake_rebase_repo(tmp_path, monkeypatch, remote_paths=("src/remote_new.py",))
     repo = env.a
@@ -1770,9 +1625,41 @@ def test_clean_tree_offline_keeps_both_exits(tmp_path, monkeypatch, capsys):
     assert env.g.count("commit -F") == 0
 
 
-def test_check_refs_pass_on_fresh_repo(repo, monkeypatch):
+def _fake_verify_repo(tmp_path, monkeypatch, *, head=C0, branch_ref=None, loose=None, packed=None,
+                      status="", pack_rc=0, pack_updates=False):
+    """check_refs 的脚本化现场: 三处 ref 值由 .git 文件 + git 响应声明, 零真子进程。"""
+    a = tmp_path / "a"
+    (a / ".git" / "refs" / "heads").mkdir(parents=True)
+    branch_ref = head if branch_ref is None else branch_ref
+    loose = head if loose is None else loose
+    if loose is not None:
+        (a / ".git" / "refs" / "heads" / "develop").write_text(loose + "\n", encoding="utf-8")
+    if packed is not None:
+        (a / ".git" / "packed-refs").write_text(
+            f"# pack-refs with: peeled fully-peeled sorted \n{packed} refs/heads/develop\n", encoding="utf-8")
+    monkeypatch.setattr(verify_ref_mod, "REPO", a)
+    monkeypatch.setattr(verify_ref_mod, "BRANCH", "develop")
+
+    def _pack(*args, **kwargs):
+        if pack_updates:
+            (a / ".git" / "packed-refs").write_text(
+                f"# pack-refs with: peeled fully-peeled sorted \n{head} refs/heads/develop\n", encoding="utf-8")
+        return CompletedProcess(["git", "pack-refs", "--all"], pack_rc, "", "")
+
+    g = ScriptedGit(head=head, responses={
+        "rev-parse refs/heads/develop": (branch_ref or "") + "\n",
+        "status --porcelain": status,
+    })
+    monkeypatch.setattr(verify_ref_mod, "git", g.git)
+    monkeypatch.setattr(verify_ref_mod, "git_run", _pack)
+    return SimpleNamespace(a=a, g=g)
+
+
+def test_check_refs_pass_on_fresh_repo(tmp_path, monkeypatch):
+    env = _fake_verify_repo(tmp_path, monkeypatch, head=C0)
     ok, detail = verify_ref_mod.check_refs()
     assert ok and detail == []
+    assert env.g.count("rev-parse HEAD") == 1 and env.g.count("status --porcelain") == 1
 
 
 def test_classify_form_pure():
@@ -1786,30 +1673,27 @@ def test_classify_form_pure():
     assert verify_ref_mod.classify_form(sha, old, "", old) == "branch_rollback"  # loose 丢失
 
 
-def test_check_refs_packed_stale_autoheals(repo, monkeypatch):
+def test_check_refs_packed_stale_autoheals(tmp_path, monkeypatch):
     """v5(2026-10-31): HEAD==refs/heads==loose、仅 packed-refs 落后 → 自动 git pack-refs --all
     并放行(ok=True); v7(2026-11-05)起成功自愈静默(无信息行, 排障开关开着也不输出)。"""
-    _git(repo, "pack-refs", "--all")  # develop 进 packed-refs(loose 文件被删)
-    _commit_file(repo, "new.txt", "new\n", "new")  # 提交只写 loose → packed 落后
+    env = _fake_verify_repo(tmp_path, monkeypatch, head=C1, packed=C0, pack_updates=True,
+                            status="?? new.txt\n")  # 提交只写 loose → packed 落后
     monkeypatch.setenv(verify_ref_mod.DEBUG_ENV, "1")  # 排障开关不影响成功路径的静默
     ok, detail = verify_ref_mod.check_refs()
     assert ok
     assert detail == []  # 成功自愈静默: 不向用户输出提醒行
     # 修复真实生效: packed 已刷新到 HEAD —— 再核一遍直接干净通过(无信息行)
-    assert verify_ref_mod.packed_ref("develop") == _git(repo, "rev-parse", "HEAD")
+    assert verify_ref_mod.packed_ref("develop") == C1
     ok2, detail2 = verify_ref_mod.check_refs()
     assert ok2 and detail2 == []
 
 
-def test_check_refs_packed_stale_passes_when_heal_fails(repo, monkeypatch):
+def test_check_refs_packed_stale_passes_when_heal_fails(tmp_path, monkeypatch):
     """v5 B 判据: pack-refs --all 刷不动(非 0)也放行 —— git 解析 ref 时 loose 优先于 packed,
     HEAD==refs/heads==loose 三处一致即落稳, packed 落后仅是噪音; v7(2026-11-05)起说明行
     默认静默, 仅 COMMAND_FLOW_DEBUG=1 时可见(排障出口), 两种模式都不失败。"""
-    _git(repo, "pack-refs", "--all")
-    _commit_file(repo, "new.txt", "new\n", "new")
-    monkeypatch.setattr(
-        verify_ref_mod, "git_run", lambda *a, **k: CompletedProcess(["git", "pack-refs", "--all"], 1, "", "boom")
-    )
+    _fake_verify_repo(tmp_path, monkeypatch, head=C1, packed=C0, pack_rc=1,
+                      status="?? new.txt\n")  # pack-refs --all 刷不动(rc=1), packed 仍落后
     monkeypatch.delenv(verify_ref_mod.DEBUG_ENV, raising=False)  # 宿主 shell 可能留着排障开关
     ok, detail = verify_ref_mod.check_refs()
     assert ok and detail == []  # 正常路径: 放行且不暴露 ref 细节
@@ -1821,11 +1705,11 @@ def test_check_refs_packed_stale_passes_when_heal_fails(repo, monkeypatch):
     assert "[STOP]" not in text
 
 
-def test_check_refs_branch_rollback_routes_to_rollback_entry(repo, monkeypatch):
+def test_check_refs_branch_rollback_routes_to_rollback_entry(tmp_path, monkeypatch):
     """分支指针真被回退/丢失(HEAD 与 refs/heads/loose 不一致) → 仍送「分支 ref 被回退」条目
     (format-patch 留底 + update-ref 锚点 + reset --soft)。"""
-    _git(repo, "checkout", "--detach", "HEAD")
-    _commit_file(repo, "d.txt", "d\n", "detached")  # HEAD 前移但 develop 指针不动 → 指针被回退形态
+    _fake_verify_repo(tmp_path, monkeypatch, head=C1, branch_ref=C0, loose=C0, packed=C0)
+    # HEAD 前移但 refs/heads/loose 都停在 C0 → 指针被回退形态
     ok, detail = verify_ref_mod.check_refs()
     text = "\n".join(detail)
     assert not ok

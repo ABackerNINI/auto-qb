@@ -1,0 +1,80 @@
+key: inmemory-git-fake
+topic: inmemory-git-fake
+plan: memory-bank/plans/26-12-22-0803-plan-inmemory-git-fake.html
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: survey
+  state: done
+  evidence: 六份 review 脚本的 git 调用点逐一看过; 实测 my-commit-flow 54.30s/602 次真 git, review 210.81s/约3000 次真 git, 提交闸门 1042 例/512s; 计划档 10 处 SLOT 填完。
+  updated: 2026-12-22 08:04
+- id: engine
+  state: done
+  evidence: '新增 .commands/review/scripts/_fake_git.py 内存 git 引擎(真实 .git 对象/refs/index/工作树字节 + SHA-1 + tree/commit DAG + diff/status/rev-list/log/ls-remote; 写状态夹具命令), 接入 _fake_script.run_inprocess(load_fresh 后 main 前只替换 subprocess.run, run_real 不安装, finally 复原)。主 agent 独立复测: review 371 passed+81 subtests, 单进程 36.84s/62 次真 git, 8 workers 17.23s, docstring 守卫 8 passed; 仅 2 例真冒烟。'
+  updated: 2026-12-22 19:15
+- id: review-fake
+  state: done
+  evidence: review 内存引擎接入 _fake_script.run_inprocess(load_fresh 后 main 前只替换 subprocess.run, run_real 不安装, finally 复原), _real_smoke 装饰器临时卸载; 371 例保持, 仅 2 例真冒烟(CheckTest::test_valid_finding_passes_rc0, ReviewFinalizeTest::test_finalize_all_closed_prints_trailer_and_passes_gate); 与 engine 步同一批落地, r1/r2 评审后 397 passed+81 subtests/20.84s, 真 git 62 次。未 commit/push。
+  updated: 2026-12-22 19:52
+- id: mcf-fake
+  state: done
+  evidence: '17 个剩余真 git 用例改 ScriptedGit/fake 接缝, 只留 test_diverged_conflict_rolls_back 一例真冒烟; 另把假生成器从真 python 子进程改进程内 runpy 接缝。主 agent 独立复测: 314 passed+13 subtests/8.14s(<10s), git 子进程 45 次(<100), docstring 守卫 8 passed; assert 700→722 未降, 测试计划清单对账通过。未 commit/push。'
+  updated: 2026-12-22 08:21
+- id: perf-verify
+  state: done
+  evidence: '强制真跑全量(--no-gate-reuse)先遇 test_kb_pit_migrate 派生台账失配, 按测试自身枚举口径重算 data-pitfall-unresolved-refs.jsonl 后复跑全绿: 8145 passed/10 skipped/17 warnings/99%/105.81s(原 414s)。用户 2026-12-22 裁定接受 review 17.23s 作为工程折中, 不再追 10s。'
+  updated: 2026-12-22 19:15
+- id: review-ship
+  state: done
+  evidence: '分批评审两轮收批完成, blocker 0 / 修 5 / 入池 0 / 检 5/5 / 派发 2 / 轮 2 / 复评后未再修 blocker, 引擎去向「复评后收批」。发现×修复对照(引文校验 5/5 PASS 全相关全修): F1 _fake_git.py:891 status porcelain 缺 rename R/C 双记录 → 加 blob 相似度配对与 -z 双记录(R  new\0old\0)/非 -z 箭头/按主路径排序, 生产 _status_entries 的 i+=2 分支直测可达, 测试 test_status_rename_double_record_and_consumer 等; F2 _fake_git.py:1022 literal pathspec endswith 过宽 → 仅 p == q 精确匹配, test_diff_literal_pathspec_exact; F3 _fake_git.py:1 1219 行零直接单测 → 新增 test_fake_git.py 26 条直接单测钉住 blob SHA-1/DIRC index/tree/commit/status XY/rename/rev-list/log/diff 各形态/ls-remote/失败 rc/install-uninstall, docstring 守卫 8 passed; F4 test_commit.py:3 头部与测试计划仍称真 git 冒烟且真仓 helper 悬空 → 回写为 ScriptedGit/假闸门口径、删零引用真仓 helper、写明 my-commit-flow 唯一真冒烟 test_sync.py::test_diverged_conflict_rolls_back, 守卫 8 passed; F5 _fake_git.py:1133 改名相似度用 difflib 行比值而非 git diffcore-delta spanhash → 实现 _spanhash/_rename_score 对齐 src_copied*60000/max_size 与 50% 阈值, status 与 diff 共用, test_diff_rename_score_uses_git_diffcore 钉真 git R071(difflib
+    仅 21% 漏判), test_diff_rename_similarity_headers 改真 git 90%, 真 git 14/14 校准一致。实测: review 397 passed+81 subtests/20.84s(真 git 62 次), my-commit-flow 314 passed+13 subtests/8.41s(真 git 45 次), test.full --no-gate-reuse 8145 passed/10 skipped/99%/136.73s, kb.check 1253 HTML L1+L2 零命中/162 task YAML 自洽。最终 trailer: Review: 代码配置 · 2730 行 · blocker 0 · 修 5 · 入池 0 · 检 5/5 · 基 6b17d5992fec · 派发 2 · 轮 2 · 复评后修 846 行 · 落后 0。未 commit/push, 未碰 config.yml/auto-qb-data。'
+  updated: 2026-12-22 19:52
+events:
+- time: 2026-12-22 08:04
+  command: kb.step
+  step: survey
+  from: open
+  to: done
+- time: 2026-12-22 08:21
+  command: kb.step
+  step: mcf-fake
+  from: open
+  to: done
+- time: 2026-12-22 19:15
+  command: kb.step
+  step: engine
+  from: open
+  to: done
+- time: 2026-12-22 19:15
+  command: kb.step
+  step: perf-verify
+  from: open
+  to: done
+- time: 2026-12-22 19:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '内存 fake git 引擎两路实施完成: my-commit-flow 8.14s/45 次 git(314 例), review 17.23s(8 workers)/62 次 git(371 例), 全仓真冒烟 3 例; 强制真跑全量 8145 passed/99%/106s; 用户裁定接受现状收口, 进入评审。'
+- time: 2026-12-22 19:52
+  command: kb.step
+  step: review-fake
+  from: open
+  to: done
+- time: 2026-12-22 19:52
+  command: kb.step
+  step: review-ship
+  from: open
+  to: done
+- time: 2026-12-22 19:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '内存 fake git 引擎批次收尾: 两轮分批评审 blocker 0/修 5/入池 0/检 5/5, 发现×修复对照见 review-ship 步骤证据; 末轮 plan doc-status 自动级联 Done 后重算最终 trailer: Review: 代码配置 · 2730 行 · blocker 0 · 修 5 · 入池 0 · 检 5/5 · 基 67e0f23ea482 · 派发 2 · 轮 2 · 复评后修 852 行 · 落后 0; 实测 review 397 passed+81 subtests/20.84s/62 次真 git, my-commit-flow 314 passed+13 subtests/8.41s/45 次真 git, test.full --no-gate-reuse 8145 passed/10 skipped/99%/136.73s; 接受 review 约 20s 工程折中, 待提交。'
+- time: 2026-12-22 20:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'ship.commit 闸门暴露跨包模块撞名: review 内存引擎与 my-commit-flow ScriptedGit 同名 _fake_git.py, 合并单进程跑两包时 sys.modules 冲突致 371 errors; review 侧改名 _memory_git.py(单测改 test_memory_git.py)并同步 _fake_script/test_review_pkg/计划档落点, 合并闸门复验 711 passed+94 subtests/21.28s, test.full --no-gate-reuse 8145 passed/10 skipped/99%/142.95s; 末轮 trailer 基 40f86d5f19f1。'
+hold: ''
+checksum: 127ced81050459e0f6ec709617646b33b2160314448d37db8c2658cab095c56f

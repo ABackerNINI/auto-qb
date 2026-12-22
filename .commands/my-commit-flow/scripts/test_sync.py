@@ -1,9 +1,10 @@
 """sync.py 的场景测试 —— **fake 为主、少量真 git 冒烟**, 覆盖 v3 同步行分类与线性历史承诺。
 
-正常路径 / 参数 / 输出契约 / 生成物自动化解 / 选择映射由包内 `_fake_git.ScriptedGit` 脚本化接缝驱动
-(不碰生产逻辑); 同步是写状态的操作, mock 测不出 git 的真实拒绝/回滚行为, 故落后脏重叠拒绝、
-分叉 rebase 线性、分叉冲突回滚、选择映射真合并四条仍跑真 git 临时仓库(本地 bare 远端, 建在
-pytest 的 tmp_path 下); 判据引用 kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose 的环境约束。
+正常路径 / 参数 / 输出契约 / 生成物自动化解 / 选择映射 / 落后脏重叠拒绝 / 分叉 rebase 线性 /
+选择映射真合并均由包内 `_fake_git.ScriptedGit` 脚本化接缝驱动(不碰生产逻辑, 行为断言迁到产物/调用策略);
+同步是写状态的操作, 只留 1 条真 git 冒烟守阵 `test_diverged_conflict_rolls_back`(写状态拒绝 + 回滚,
+证明假接缝与真 git 同契约), 跑真 git 临时仓库(本地 bare 远端, 建在 pytest 的 tmp_path 下);
+判据引用 kb.pit show refs-ref-ship-commit-head-refs-heads-branch-loose 的环境约束。
 
 ## 测试计划
 - test_in_sync_reports_same_hash        齐平 → 已同步 <hash>(HEAD 不变)
@@ -82,8 +83,13 @@ fake 接缝契约(r1 评审 F4):
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import os
 import re
+import runpy
+import shlex
 import shutil
 import subprocess
 import sys
@@ -333,6 +339,37 @@ def _install_fake_generator(
     pack.mkdir(exist_ok=True)
     (pack / ".my-commit-flow.toml").write_text(_cfg_text(gen), encoding="utf-8")
     monkeypatch.setenv("COMMAND_FLOW_PACK_DIR", str(pack))
+
+    # 进程内执行接缝: 生产 _whitelist/_regen/_self_check 经 sync_mod._expand_and_run 起真 python
+    # 子进程跑 fake_gen.py(--list / 默认 regen / --check), 单次 0.5s+。这里只钉这一个接缝:
+    # 命令含 fake_gen.py 的调用改为 runpy 在进程内跑同一份脚本(注入 argv / 捕获 stdout / 传 cwd),
+    # 返回 CompletedProcess 形状与原子进程逐字一致; 其它命令原样走生产函数。三条分支与失败路径
+    # 仍由 FAKE_GEN 脚本本体裁决, 测试不另写一套逻辑, 断言口径不变。
+    real_expand = sync_mod._expand_and_run
+
+    def _inproc_expand(cmd: str, root: str, timeout: int = 120):
+        argv = shlex.split(cmd)
+        if not any(Path(tok).name == gen.name for tok in argv):
+            return real_expand(cmd, root, timeout)
+        script = next(tok for tok in argv if Path(tok).name == gen.name)
+        script_argv = [script, *argv[argv.index(script) + 1:]]
+        buf = io.StringIO()
+        saved_argv, saved_cwd = sys.argv, os.getcwd()
+        rc = 0
+        try:
+            sys.argv = script_argv
+            os.chdir(root)
+            with contextlib.redirect_stdout(buf):
+                try:
+                    runpy.run_path(script, run_name="__main__")
+                except SystemExit as exc:  # FAKE_GEN 用 raise SystemExit(main()) 返回 rc
+                    rc = exc.code if isinstance(exc.code, int) else (0 if exc.code is None else 1)
+        finally:
+            os.chdir(saved_cwd)
+            sys.argv = saved_argv
+        return subprocess.CompletedProcess(argv, rc, buf.getvalue(), "")
+
+    monkeypatch.setattr(sync_mod, "_expand_and_run", _inproc_expand)
     return gen
 
 
@@ -451,11 +488,12 @@ def test_behind_dirty_without_overlap_ok(tmp_path, monkeypatch):
     assert (env.a / "local.txt").read_text(encoding="utf-8") == "dirty\n"  # 本地改动原样
 
 
-def test_behind_dirty_overlap_refuses(env, monkeypatch):
-    monkeypatch.chdir(env.a)
+def test_behind_dirty_overlap_refuses(tmp_path, monkeypatch):
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 0",
+                    unstaged=("base.txt",),
+                    responses={"merge --ff-only": FakeProc("", "error: Your local changes would be overwritten", 1)})
+    _install_fake_generator(env, monkeypatch, paths=("gen/a.md",))  # 重叠不在白名单 → 不自动解, 退回现状失败行
     (env.a / "base.txt").write_text("my edit\n", encoding="utf-8")  # 与远端将改的文件重叠
-    _push_remote_commit(env, "base.txt", "remote edit\n")
-    before = _git(env.a, "rev-parse", "HEAD")
     ok, line = sync_mod.run_sync()
     assert not ok
     assert "重叠" in line
@@ -463,22 +501,23 @@ def test_behind_dirty_overlap_refuses(env, monkeypatch):
     assert sync_mod.is_dirty_block(line)
     assert "git stash push -u" in line and "git stash pop" in line
     assert "先提交或移出" not in line
-    assert _git(env.a, "rev-parse", "HEAD") == before  # 仓库状态不变
+    assert env.g.head == H0  # 仓库状态不变(HEAD 未动)
     assert (env.a / "base.txt").read_text(encoding="utf-8") == "my edit\n"
+    assert env.g.count("checkout HEAD") == 0 and env.g.count("reset --hard") == 0  # 脏文件未被触碰
 
 
-def test_diverged_rebases_linear(env, monkeypatch):
-    monkeypatch.chdir(env.a)
-    _commit_file(env.a, "a-only.txt", "a\n", "local work")  # 本地独有(未推送)
-    _push_remote_commit(env, "b.txt", "b\n")  # 远端新提交
-    old_local = _git(env.a, "rev-parse", "HEAD")
+def test_diverged_rebases_linear(tmp_path, monkeypatch):
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses={"rebase": _moves_head(H2)})  # 无冲突 rebase → 本地提交重放到 H2
+    (env.a / "a-only.txt").write_text("a\n", encoding="utf-8")  # 本地独有(未推送)
+    old_local = env.g.head
     ok, line = sync_mod.run_sync()
     assert ok and re.match(r"^同步成功 [0-9a-f]{8}$", line)
-    assert _git(env.a, "rev-parse", "HEAD") != old_local  # rebase 改写 hash
-    assert _git(env.a, "rev-list", "--merges", "--count", "HEAD") == "0"  # 历史保持线性
+    assert env.g.head != old_local and env.g.head == H2  # rebase 改写 hash
+    assert not env.g.has("merge")  # 历史保持线性: 全程无 merge commit
     assert (env.a / "a-only.txt").exists()  # 提交内容不变
-    remote_tip = _git(env.a, "ls-remote", "origin", "develop").split()[0]
-    assert _git(env.a, "rev-list", "--count", f"{remote_tip}..HEAD") == "1"  # 本地提交重放在远端 tip 上
+    assert ("rebase", H1) in env.g.calls  # 本地提交以远端 tip 为基底重放
+    assert env.g.count("rebase") == 1 and env.g.count("rebase --abort") == 0
 
 
 def test_diverged_conflict_rolls_back(env, monkeypatch):
@@ -1050,27 +1089,26 @@ def _remote_map_edit(env, fp: str = "src/remote.py") -> None:
                         _map_text([fp], "2026-03-01T00:00:00Z", "b3", "h3"), "remote map edit")
 
 
-def test_diverged_selection_map_conflict_merges(env, monkeypatch):
+def test_diverged_selection_map_conflict_merges(tmp_path, monkeypatch):
     """两侧各改映射同一行 → 同通道裁决: 足迹并集 / ts=max / base 较老 / hash 取新, rebase 不阻塞。"""
-    _seed_map_base(env, monkeypatch)
+    env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
+                    responses=_map_conflict_responses())  # 两侧 stage blob 由真 collector 逐条目裁决
     target = env.a / sync_mod.SELECTION_MAP_REL
-    _local_map_edit(env, target)
-    _remote_map_edit(env)
+    target.parent.mkdir(parents=True, exist_ok=True)
 
     ok, line = sync_mod.run_sync()
     assert ok and "同步成功" in line, line
     assert "自动重跑生成物" not in line, "映射裁决不得计入生成物重跑: " + line
     assert "选择映射裁决 1 处" in line, line
-    assert _git(env.a, "rev-list", "--merges", "--count", "HEAD") == "0"  # 线性, 无 merge commit
+    assert not env.g.has("merge")  # 线性, 无 merge commit
     data = json.loads(target.read_text(encoding="utf-8"))
     entry = data["test_files"][MAP_TF]
     assert set(entry["platform_footprints"]["win32"]) == {"src/local.py", "src/remote.py"}
     assert entry["platform_ts"]["win32"] == "2026-03-01T00:00:00Z"  # ts=max
     assert entry["base_commit"] == "b2"  # 较老采集侧(ts=02-01)
     assert entry["test_file_hash"] == "h3"  # hash 冲突取 ts 新侧(03-01)
-    status = _git(env.a, "status", "--porcelain", "-uall")
-    tracked = [line for line in status.splitlines() if "__pycache__" not in line]  # 导入纯函数会落 pyc
-    assert tracked == [], status  # 裁决结果已入库, 工作区无残留改动
+    assert ("add", "--", sync_mod.SELECTION_MAP_REL) in env.g.calls  # 裁决结果已入库(stage 随 rebase 落库)
+    assert not env.g.has("rebase --abort") and env.g.count("rebase --continue") == 1  # 工作区无残留回滚
 
 
 _MAP_DEFAULT = object()

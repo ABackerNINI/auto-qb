@@ -65,6 +65,7 @@ import time
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -822,7 +823,11 @@ class SmokeSafetyTest(unittest.TestCase):
         self.assertEqual((m.group(1), m.group(2)), ("src/**/*.py", None))
 
     def test_safety_filter_drops_parameterless_action_scripts(self) -> None:
-        """探针判据是**问脚本自己**(`--safety` 吐 `action-without-args`), 不是文件名规则。"""
+        """探针判据是**问脚本自己**(`--safety` 吐 `action-without-args`), 不是文件名规则。
+
+        超时那一支用同形 rc=-1 替身代替真 sleep(10s): 本例测的是安全过滤对非零 rc 的处置,
+        看门狗真超时语义由 RunGatesTest.test_timeout_is_failure 单独钉住, 不为这一支付 10s 墙钟。
+        """
         # hang.py 探针超时被杀后 Windows 句柄释放延迟, 局部临时目录直接 with 退出会撞
         # WinError 32; 显式 try/finally 走退避清理辅助, 断言逐字不变。
         tmp = tempfile.TemporaryDirectory()
@@ -843,11 +848,23 @@ class SmokeSafetyTest(unittest.TestCase):
             )  # 探针会超时 —— 按不安全处理, 不拿 --help 去赌
             changed = [".commands/p/scripts/doit.py", ".commands/p/scripts/check.py", ".commands/p/scripts/hang.py"]
             ctx = {"root": root, "changed": changed, "each_limit": 99}
-            cmds, skip = _pipeline.expand_run("python <each:.commands/**/scripts/*.py|--with-safety> --help", ctx)
+            real_probe = _pipeline.run_capture
+            probed: list[str] = []
+
+            def fast_probe(args, **kwargs):
+                script = Path(args[1])
+                probed.append(script.name)
+                if script.name == "hang.py":
+                    return subprocess.CompletedProcess(args, -1, "", "模拟探针超时")
+                return real_probe(args, **kwargs)
+
+            with mock.patch.object(_pipeline, "run_capture", fast_probe):
+                cmds, skip = _pipeline.expand_run("python <each:.commands/**/scripts/*.py|--with-safety> --help", ctx)
             self.assertIsNone(skip)
             self.assertEqual(len(cmds), 1)  # 只有 check.py 留下
             self.assertIn("check.py", cmds[0])
             self.assertNotIn("doit.py", cmds[0])
+            self.assertIn("hang.py", probed)  # 超时分支确实被走到, 不是被跳过
         finally:
             _cleanup_temp(tmp)
 
