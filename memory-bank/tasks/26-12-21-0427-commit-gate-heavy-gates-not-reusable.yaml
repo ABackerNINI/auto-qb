@@ -3,18 +3,28 @@ topic: commit-gate-heavy-gates-not-reusable
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-0427-perf-commit-gate-heavy-gates-not-reusable.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 04:27
+  state: done
+  evidence: '架构重做(5b76c76c8、17eda35e2 + 计划 26-12-22-0428): 缓存下沉命令层 scripts/command_cache.py, test.full 手动与闸门共用凭据(TTL 3h, fail-closed), 调度层删除 _gate_cache/_gate_reuse/full_gate_reuse 集中缓存; 最重闸门 test.pkg.scoped 合并为 test.commands 并 fake 化提速。实测真跑 428.6s 写凭据后同树第二次与闸门同款命令均 1.6s 命中复用, 守阵全绿(见 kb.baseline); 首轮与合流复跑轮重跑痛点消除。'
+  updated: 2026-12-23 00:16
 events:
 - time: 2026-12-21 04:42
   command: kb.wrap
   step: ''
   from: ''
   to: '入池: 18 条闸门只有 8 条可复用, test.pkg.scoped 每轮真跑(单轮 24 到 220s); 见报告 26-12-21-0435 §2.1 与 §2.6'
+- time: 2026-12-23 00:16
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-23 00:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 确认 issue 26-12-21-0427 已由命令层凭据缓存(5b76c76c8)+test.commands 合并 fake 化(26-12-22-0428)消解, kb.step 级联翻 issue Open→Done 并补§07复验/改道说明
 hold: ''
-checksum: 0b633525c5f1f1e9eea5472ca11d6dddc695462d79d14c1cec0cf7c450e71789
+checksum: 8ef99fb660c866beedcc0e32b0089229ca2c03766bd94c667f53713aa121b625

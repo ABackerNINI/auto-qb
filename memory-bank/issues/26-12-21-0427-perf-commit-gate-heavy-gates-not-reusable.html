@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-commit-gate-heavy-gates-not-reusable.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="test.pkg.scoped 等重闸门不可复用, 提交链每轮真跑">
 <meta name="issue-summary" content="run 含 changed 或 each 占位符的闸门与 match 含空串哨兵的闸门都不进凭据; ship.commit 首轮与合流复跑轮各真跑一遍, review 包单次 162 秒, 引擎改动单次 220 秒">
 <style>
@@ -85,14 +85,14 @@
 <body>
 <div class="sheet">
 
-<div class="kicker">计划外问题（未修）· perf</div>
+<div class="kicker">计划外问题 · perf</div>
 <h1>test.pkg.scoped 等重闸门不可复用, 提交链每轮真跑</h1>
 <p class="lede">run 含 changed 或 each 占位符的闸门与 match 含空串哨兵的闸门都不进凭据; ship.commit 首轮与合流复跑轮各真跑一遍, review 包单次 162 秒, 引擎改动单次 220 秒</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-perf-commit-gate-heavy-gates-not-reusable</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">my-commit-flow</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -176,11 +176,13 @@ review 包 365 passed 160.86s | 整跑(.commands + 引擎) 1343 passed 218.77s</
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-23 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-23 已消失 —— §04 锚点 <code>_gate_cache.py</code> / <code>_gate_reuse.py</code> 与 §06 提到的 <code>test_gate_cache.py</code> 已删除，<code>test.pkg.scoped</code> 合并为 <code>test.commands</code>，缓存判据整体下沉命令层。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><b>实际修法（与 §06 建议不同，改道）</b>：未沿用「给 changed 驱动闸门按包集+内容 hash 进凭据」的方向，而是两次架构重做把问题从根上消解 —— ① <code>5b76c76c8</code> 把缓存下沉到命令层单点 <code>scripts/command_cache.py</code>（指纹 = command_id + 声明面工作区内容 + 版本/env 白名单 + extra，TTL 3h，fail-closed），<code>test.full</code> 手动跑与闸门跑同一条命令、天然共用凭据；删除调度层 <code>_gate_cache.py</code> / <code>_gate_reuse.py</code> / <code>full_gate_reuse.py</code> 与集中缓存用例，<code>gate.py</code> / <code>commit.py</code> 只透传 <code>--no-gate-reuse</code>。② <code>26-12-22-0428</code> 计划把最重的 <code>test.pkg.scoped</code> 合并为唯一 <code>test.commands</code> 并按改动类型分发、真 git 测试 fake 化，单轮从 162–220 秒压到逼近 10 秒目标。§06 建议修法原文保留，改道原因是「缓存属于命令而非调度层」更彻底，且重闸门本身变轻后不再依赖跨轮凭据复用。</p>
+  <p><b>验证方式</b>：<code>commands run test.full</code> 真跑写命令层凭据后，同树第二次与闸门同款命令均秒级命中复用（<code>last.json</code> 写 <code>reused=True</code>）；<code>test_command_cache</code> / <code>test_test_full_reason</code> / <code>test_commit</code> / <code>test_gate</code> / <code>test_slice_auto</code> 守阵全绿；口径见 <code>memory-bank/testing/run.md</code>「命令层凭据复用(issue 26-12-21-0427)」。测试数字见 <code>kb.baseline</code>。</p>
 </section>
 
 <footer>
