@@ -175,6 +175,13 @@ def test_visual_markers_invalid_fields_aggregate_errors():
                         "color": "red",
                         "effect": "background"
                     },
+                    {},
+                    {
+                        "source": "   ",
+                        "value": "  ",
+                        "name": "\t",
+                        "color": True,
+                    },
                 ]
         }
     )
@@ -188,8 +195,16 @@ def test_visual_markers_invalid_fields_aggregate_errors():
     assert "config.web.visual_markers.markers[1].value" in joined and "必须是字符串" in joined
     assert "config.web.visual_markers.markers[1].name" in joined and "必须是字符串" in joined
     assert "config.web.visual_markers.markers[1].color" in joined and "red" in joined
+    # 第三项: 必填键全缺——四个必填字段逐项报「不能为空」, effect 可选不报错
+    for field in ("source", "value", "name", "color"):
+        assert f"config.web.visual_markers.markers[2].{field}: 不能为空" in joined, (field, joined)
+    assert "markers[2].effect" not in joined
+    # 第四项: 纯空白等同空值; color=bool 即使 str(True) 也不得混进槽位
+    for field in ("source", "value", "name"):
+        assert f"config.web.visual_markers.markers[3].{field}: 不能为空" in joined, (field, joined)
+    assert "config.web.visual_markers.markers[3].color: 色号非法" in joined
     # 只报错不抛: 返回 list
-    assert isinstance(errs, list) and len(errs) >= 8
+    assert isinstance(errs, list) and len(errs) >= 16
 
 
 def test_visual_markers_unknown_keys_fail_fast():

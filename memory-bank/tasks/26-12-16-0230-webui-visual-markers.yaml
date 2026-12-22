@@ -22,9 +22,9 @@ steps:
   evidence: 6 项预置核对(D7) + 四皮肤/prism 五主题逐主题色号原值表定稿(亮主题 16%/8% 深色相档) + e2e 通道差核色断言(全槽位/合成选中底)；评审 r1 自查闭合(blocker 0，修 2，引文 2/2)
   updated: 2026-12-23 02:24
 - id: guards
-  state: open
-  evidence: ''
-  updated: 2026-12-16 02:30
+  state: done
+  evidence: 模板类→CSS 四皮肤配对闸(从后端单源派生槽位/ctx 骨架白名单收窄) + 配置非法形态补全；node 电池/e2e(SKINS_ALL)/配置校验覆盖矩阵核查；test.full 全绿无既有失败归因；评审 r1 零发现→r2 收 2 minor 修复闭合
+  updated: 2026-12-23 03:21
 - id: full-coverage
   state: open
   evidence: ''
@@ -85,5 +85,15 @@ events:
   step: ''
   from: ''
   to: 'S4 评审 r1 自查闭合对照表: F1(minor, tests/e2e/visual-markers.spec.mjs:890 引文PASS, 亮主题选中底只读 backgroundColor 漏 backgroundImage 渐变叠层)新增 blendOver/rowBgRgb 合成底色并加 frost/golden 渐变存在断言; F2(minor, tests/e2e/visual-markers.spec.mjs:521 引文PASS, §2 仅槽 2 对 hover/选中做通道差)抽公共 helper 使四皮肤全部六槽统一校验两两/对底色/对 hover/选中底通道差; 计数 修 2/入池 0/检 2/2/轮 1/基 df10b22c982a; 增量 83 行<=100 无 blocker 未触敏感面 -> 自查通道允许'
+- time: 2026-12-23 03:21
+  command: kb.step
+  step: guards
+  from: open
+  to: done
+- time: 2026-12-23 03:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'S5 评审 r2 收批对照表: F1(minor, tests/unit/test_webui_static_skins_skin.py:1218 引文PASS, 槽位 1..6 硬编码第二份)改为从 schema.fields.VISUAL_MARKER_COLOR_SLOTS 单源派生并断言单源非空; F2(minor, tests/unit/test_webui_static_skins_skin.py:1234 引文PASS, ctx-* 全模板扫描超范围)收窄为 _VMK_CTX_SUB_FLOORS 白名单并校验 token 在模板存在; nit 留痕不修; r1 零发现(r2 为记账后重开轮); 计数 修 2/入池 0/检 3/3/轮 2/基 4f91f6f22086/复评后修 38 行'
 hold: ''
-checksum: 76aa929fc606453e3436dcc0e36c3f5575e172e04673e687f27e995f7b8667bc
+checksum: 10612c953debf38fb163394b7233a5d971ea8bb373d8f561a2ecd9e581fb915a

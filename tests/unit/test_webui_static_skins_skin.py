@@ -36,6 +36,7 @@
   shared/console_hub_controls.css)有选择器规则 —— 类挂 DOM 而无规则 = 选择器永不命中,
   新结构静默失效。范围只扫 nt-* 前缀, 历史未配对类不掀(与列风格守阵同口径)。
 - test_frontend_toast_detail_tpl_class_css_paired: toast 双行模板类(toast-txt/toast-t/toast-s) → 四皮肤有效级联面配对守阵(接缝修复 F1; 规则下沉 shared/console_hub_controls.css)
+- test_frontend_visual_markers_tpl_class_css_paired: 视觉标识编辑器 vmk-* 静态类 / 动态槽位类 vmk-sw1..6 / vmk-row 状态复合键 + ctx 子菜单骨架类 → 四皮肤有效级联面配对守阵(计划 26-12-16-0230 S5; 裸 vmk 命名空间不入 used; 范围克制不掀历史类)
 - test_toast_detail_guard_fires_when_detail_arg_removed: 两段非空守阵反例 —— 删一处真实 this.toast 明细实参必须判红(计划 26-12-08-0923 S3, 基线 0 无棘轮)
 - test_toast_detail_guard_fires_on_alias_toast_without_detail: 两段非空守阵反例 —— 别名接收者 this.ce.toast 缺明细实参也必须判红, 报错带真实接收者(修复 F1)
 - test_toast_detail_guard_fires_when_finish_toast_detail_removed: 两段非空守阵反例 —— _finishToast 第 5 位明细删掉必须判红
@@ -1153,6 +1154,128 @@ def test_frontend_toast_detail_tpl_class_css_paired():
         if gap:
             missing[ui] = gap
     assert not missing, f"toast 双行「模板类→CSS 配对」失守: {missing} —— 规则单点在 shared/console_hub_controls.css"
+
+
+# 视觉标识编辑器 / ctx 子菜单模板类配对守阵(计划 26-12-16-0230 S5): used 面存活下限显式点名,
+# 防模板改版后提取空转而恒绿。裸 vmk 是命名空间/挂载类, 无 .vmk 规则, 不入 used 面。
+_VMK_STATIC_FLOORS = (
+    "vmk-empty",
+    "vmk-hint",
+    "vmk-list",
+    "vmk-row",
+    "vmk-grip",
+    "vmk-pri",
+    "vmk-swatch",
+    "vmk-name",
+    "vmk-badge",
+    "vmk-val",
+    "vmk-color",
+    "vmk-acts",
+    "vmk-editor",
+    "vmk-grid",
+    "vmk-f",
+    "vmk-fl",
+    "vmk-pick",
+    "vmk-saveerr",
+)
+_VMK_CTX_CUSTOM_FLOORS = ("ctx-custom-arrow", "ctx-custom-note")
+_VMK_ROW_STATES = ("open", "dragging", "over")
+_VMK_CTX_SUB_FLOORS = (
+    "ctx-menu",
+    "ctx-item",
+    "has-sub",
+    "ctx-text",
+    "ctx-caret",
+    "ctx-sub",
+    "ctx-kbd-slot",
+    "ctx-note",
+)
+
+
+def test_frontend_visual_markers_tpl_class_css_paired():
+    """视觉标识 / ctx 子菜单模板类 → CSS 配对守阵(计划 26-12-16-0230 S5): 四皮肤有效级联面均有定义。
+
+    与列风格/通知面板守阵同族故障: 类挂 DOM 而无选择器规则 = 编辑器列表/色样/子菜单骨架静默失效,
+    无报错。used 面三源:
+      1. shared/tpl/visual-markers.html 静态 class="...": vmk-* 命名空间 + 本模板复用的
+         ctx-custom-arrow/ctx-custom-note; 根容器裸 vmk 是命名空间/挂载类, 无 .vmk 规则, 显式
+         排除(仍断言它在模板里, 防命名空间改版后本守阵未察觉)。
+      2. 模板动态 :class: vmk-row 状态对象 open/dragging/over → 复合键 vmk-row.<state>;
+         'vmk-sw' + $root.vmSlot(m.color) → vmk-sw<色号槽位> 全集(槽位从后端单源
+         schema.fields.VISUAL_MARKER_COLOR_SLOTS 派生, 扩槽时本守阵自动跟随并强制补规则)。
+      3. shared/tpl/ctx-menus.html 的 S3「标识」子菜单实际复用骨架白名单
+         _VMK_CTX_SUB_FLOORS(逐 token 与模板静态 class 互证; 不扫其它 ctx 功能类, 与无关改动解耦)。
+    defined 面: _ui_css_effective(ui) 剥注释后从规则选择器段提取; 判据 used ⊆ defined 对四皮肤
+    逐一成立。范围克制: 只扫本任务相关命名空间/骨架, 不扩成全模板扫描(历史未配对类不掀)。
+    """
+    vm_path = os.path.join(STATIC_ROOT, "shared", "tpl", "visual-markers.html")
+    assert os.path.isfile(vm_path), "缺 shared/tpl/visual-markers.html(视觉标识模板类 used 面提取源)"
+    vm_html = re.sub(r"<!--.*?-->", "", open(vm_path, encoding="utf-8").read(), flags=re.S)
+    vm_static = set()
+    for m in re.finditer(r'(?<![:\w-])class="([^"]*)"', vm_html):
+        vm_static.update(m.group(1).split())
+    assert "vmk" in vm_static, "visual-markers.html 根容器缺命名空间类 vmk(模板结构已改版?)"
+    used_vmk = {t for t in vm_static if t.startswith("vmk-")}
+    used_ctx_custom = {t for t in vm_static if t.startswith("ctx-custom-")}
+    for floor in _VMK_STATIC_FLOORS:
+        assert floor in used_vmk, (f"视觉标识模板静态类提取丢失 {floor}(实测 {sorted(used_vmk)}) —— 模板改版须同步本守阵 used 面")
+    for floor in _VMK_CTX_CUSTOM_FLOORS:
+        assert floor in used_ctx_custom, (f"视觉标识模板复用的 ctx 类提取丢失 {floor}(实测 {sorted(used_ctx_custom)}) —— 模板改版须同步本守阵")
+    # 动态槽位类: 模板只经 :class 拼接 'vmk-sw' + vmSlot(m.color), 静态提不出类名 ——
+    # 钉源码表达式(防改用别的前缀让白名单空转) + 6 槽全值域枚举。
+    assert "'vmk-sw' + $root.vmSlot(m.color)" in vm_html, (
+        "visual-markers.html 的槽位动态类源表达式已漂移(应仍为 'vmk-sw' + $root.vmSlot(m.color))"
+    )
+    # 槽位值域从后端单源常量派生(不抄第二份 1..6): 扩槽时 used 面自动多出 vmk-sw<N>,
+    # 缺 CSS 规则即红, 强制同步模板/色板/守阵。
+    from auto_qb.config.schema import fields as schema_fields
+    slot_ids = tuple(schema_fields.VISUAL_MARKER_COLOR_SLOTS)
+    assert slot_ids, "schema.VISUAL_MARKER_COLOR_SLOTS 为空 —— 色号槽位单源失守, 配对面会空转"
+    used_dynamic = {f"vmk-sw{s}" for s in slot_ids}
+    # 动态状态类: vmk-row 的 :class 对象绑定键 = 状态复合键; 键集变化即红, 防漏收新状态类。
+    state_bind = re.search(r':class="\{([^}]*)\}"', vm_html)
+    assert state_bind, "visual-markers.html 缺 vmk-row 的 :class 对象绑定(状态复合键源)"
+    used_states = set(re.findall(r"\b([A-Za-z_][\w-]*)\s*:", state_bind.group(1)))
+    assert used_states == set(_VMK_ROW_STATES), (
+        f"vmk-row 状态类绑定键漂移: 实测 {sorted(used_states)}, 预期 {sorted(_VMK_ROW_STATES)} —— "
+        "须同步本守阵状态复合键"
+    )
+    # ctx 子菜单骨架: S3「标识」子菜单复用 ctx-menus.html 既有骨架, 不新增专属 marker 类。
+    # 只认白名单 _VMK_CTX_SUB_FLOORS(逐 token 与模板互证), 不扫模板里其它 ctx 功能类
+    # (ctx-sep/ctx-tick 等归各自功能守阵, 避免本守阵以视觉标识名义误红无关改动)。
+    ctx_path = os.path.join(STATIC_ROOT, "shared", "tpl", "ctx-menus.html")
+    assert os.path.isfile(ctx_path), "缺 shared/tpl/ctx-menus.html(ctx 子菜单模板类 used 面提取源)"
+    ctx_html = re.sub(r"<!--.*?-->", "", open(ctx_path, encoding="utf-8").read(), flags=re.S)
+    ctx_static = set()
+    for m in re.finditer(r'(?<![:\w-])class="([^"]*)"', ctx_html):
+        ctx_static.update(m.group(1).split())
+    for floor in _VMK_CTX_SUB_FLOORS:
+        assert floor in ctx_static, (
+            f"ctx 子菜单模板类提取丢失 {floor}(实测 ctx 静态类 {sorted(t for t in ctx_static if t.startswith('ctx-') or t == 'has-sub')})"
+            " —— 模板改版须同步 _VMK_CTX_SUB_FLOORS 白名单"
+        )
+    used_ctx_sub = set(_VMK_CTX_SUB_FLOORS)
+
+    used = (used_vmk | used_ctx_custom | used_dynamic | used_ctx_sub | {f"vmk-row.{s}" for s in used_states})
+    missing = {}
+    for ui in _UI_ALL:
+        css = re.sub(r"/\*.*?\*/", "", _ui_css_effective(ui), flags=re.S)
+        defined = set()
+        for mo in re.finditer(r"([^{}@/][^{}]*)\{", css):
+            sel = mo.group(1)
+            defined.update(re.findall(r"\.([A-Za-z][A-Za-z0-9_-]*)", sel))
+            # 状态复合键: .vmk-row.<state> 的修饰 token 以复合键进 defined 面(与列风格修饰同口径)。
+            for st in used_states:
+                if re.search(rf"\.vmk-row\.{st}\b", sel):
+                    defined.add(f"vmk-row.{st}")
+        gap = sorted(used - defined)
+        if gap:
+            missing[ui] = gap
+    assert not missing, (
+        "视觉标识 / ctx 子菜单「模板类→CSS 配对」失守: 以下类名(含 vmk-row.<状态> 复合键)在该皮肤的有效级联面里 "
+        "没有任何选择器规则(类照挂 DOM 但选择器永不命中, 编辑器/色样/子菜单静默失效): "
+        f"{missing} —— 视觉标识编辑器规则单点在 shared/console_hub_panels.css, 四皮肤逐一面都要吃到"
+    )
 
 
 def _toast_contract_problems(src):
