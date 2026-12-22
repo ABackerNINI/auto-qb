@@ -691,3 +691,46 @@ body.kbd-persist .sb-kbd-sw {
 @media (max-width: 900px) {
   .sb-speed .sb-spd .lim { min-width: 4ch; }
 }
+
+/* ---- G · 视觉标识映射编辑器(.vmk-*: 设置页「WebUI」卡「视觉标识」块, 计划 26-12-16-0230 S1) ----
+ * 四皮肤共用层(与 .tr-tgt-* 同层); 只摆列表/编辑器/色号样块的版式, 控件外观复用 hb-* 件套。
+ * 排版字面量 ratchet 纪律(计划 26-12-03-1306 S2/D10'): 间距/字号一律走 --sp-N 与 --fs-N 令牌,
+ * 本段零散写字面量(含 0)。色号色板: 消费 --vmk-slot-1..6 槽位令牌, fallback 值只是 S1 的
+ * 预览色 —— S4 逐主题色号原值表落令牌文件后由主题接管覆盖, 这里不成为第二份颜色真值。 */
+.vmk-empty { padding: var(--sp-8) var(--sp-12); }
+.vmk-list { border-top: 1px solid var(--hairline); }
+.vmk-row { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap;
+  padding: var(--sp-8) var(--sp-12); border-bottom: 1px solid var(--hairline); }
+.vmk-row:last-child { border-bottom: 0; }
+.vmk-row.open { background: var(--surface-1); }
+.vmk-row.dragging { opacity: var(--vmk-drag-opacity, 0.45); }
+.vmk-row.over { box-shadow: inset 0 2px 0 var(--accent); }
+.vmk-grip { color: var(--fg-dim); cursor: grab; user-select: none; }
+.vmk-pri { min-width: 14px; text-align: right; color: var(--fg-muted); font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums; }
+.vmk-swatch { display: inline-block; flex: none; width: 12px; height: 12px;
+  border-radius: var(--radius-sm); border: 1px solid var(--border); }
+.vmk-sw1 { background: var(--vmk-slot-1, #d9776e); }
+.vmk-sw2 { background: var(--vmk-slot-2, #e0a458); }
+.vmk-sw3 { background: var(--vmk-slot-3, #6b9bd8); }
+.vmk-sw4 { background: var(--vmk-slot-4, #d8b24a); }
+.vmk-sw5 { background: var(--vmk-slot-5, #9a8cc0); }
+.vmk-sw6 { background: var(--vmk-slot-6, #7fa08a); }
+.vmk-name { font-weight: 600; font-size: var(--fs-13); }
+.vmk-badge { flex: none; font-size: var(--fs-11); padding: var(--sp-4) var(--sp-8);
+  border-radius: var(--radius-sm); background: var(--surface-2); color: var(--fg-muted); }
+.vmk-val { flex: 1 1 auto; min-width: 80px; color: var(--fg-dim); font-size: var(--fs-12);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vmk-color { color: var(--fg-muted); font-size: var(--fs-12); }
+.vmk-acts { display: inline-flex; align-items: center; gap: var(--sp-4); margin-left: auto; }
+.vmk-editor { flex-basis: 100%; margin-top: var(--sp-8); display: flex; flex-direction: column;
+  gap: var(--sp-8); }
+.vmk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-8) var(--sp-12); }
+.vmk-f { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.vmk-fl { font-size: var(--fs-12); color: var(--fg-dim); }
+.vmk-pick { display: flex; align-items: center; gap: var(--sp-8); }
+.vmk-pick .hb-select { flex: 1 1 auto; min-width: 0; }
+.vmk-hint { font-size: var(--fs-11); color: var(--fg-muted); }
+.vmk-saveerr { margin: var(--sp-8) var(--sp-12); padding: var(--sp-8) var(--sp-12); white-space: pre-wrap;
+  font-size: var(--fs-12); color: var(--error); border: 1px solid var(--error-line);
+  border-radius: var(--radius-sm); }

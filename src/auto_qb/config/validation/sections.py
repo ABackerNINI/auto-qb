@@ -17,6 +17,9 @@ from ..schema.fields import (
     RELOCATE_VERIFY_MODES,
     TRANSFER_AFTER_STATES,
     TRANSFER_TARGET_TYPES,
+    VISUAL_MARKER_COLOR_SLOTS,
+    VISUAL_MARKER_EFFECTS,
+    VISUAL_MARKER_SOURCES,
 )
 from .core import (
     _check_regex_patterns,
@@ -70,7 +73,22 @@ KNOWN_RELOCATE_KEYS = {
     "foreign_torrent",
 }
 
-KNOWN_WEB_KEYS = {"enabled", "host", "port", "token", "skip_local_verify", "skip_check_menu", "ctx_menu", "transfer"}
+KNOWN_WEB_KEYS = {
+    "enabled",
+    "host",
+    "port",
+    "token",
+    "skip_local_verify",
+    "skip_check_menu",
+    "ctx_menu",
+    "transfer",
+    "visual_markers",
+}
+
+# WEBUI 视觉标识映射(计划 26-12-16-0230 §03① / §04 S1, D6/D9/D11/D12): web.visual_markers 段键集
+# 与条目键集(优先级 = markers 列表顺序, 无 priority 字段 —— 出现即按未知键 fail-fast)
+KNOWN_VISUAL_MARKERS_KEYS = {"markers"}
+KNOWN_VISUAL_MARKER_ENTRY_KEYS = {"source", "value", "name", "color", "effect"}
 
 # 种子转移(计划 26-10-31-0306 §03): web.transfer 段与 target 条目的合法键
 KNOWN_TRANSFER_KEYS = {"targets"}
@@ -1105,6 +1123,79 @@ def _validate_transfer(spec: dict | None, errors: List[str]) -> None:
             _validate_transfer_path_map(item["path_map"], f"{w}.path_map", errors)
 
 
+def _validate_visual_markers(spec: Any, where: str, errors: List[str]) -> None:
+    """校验 web.visual_markers(视觉标识映射, 计划 26-12-16-0230 §03① / S1, D6/D9/D11/D12)
+
+    形状: {markers: [{source: tag|category, value, name, color: 色号槽位 1~6, effect: background}]}
+    - 整段缺省/无 markers 合法(= 6 项系统预置); markers: [] 合法(= 清空, 零视觉变化);
+    - 逐项聚合校验: 未知键 fail-fast(priority 不是字段 —— 优先级 = 列表顺序) / source 枚举 /
+      value 与 name 非空字符串 / color 色号槽位 / effect 枚举(v1 仅 background; 缺字段/空串回落 background);
+    - 同一 (source, value) 不可重复(映射歧义, 列表序优先级下后者永无机会命中);
+    - 全部进 errors 聚合不抛 —— 保存被 400 拦下, 不落盘。
+    """
+    if spec is None:
+        return
+    if not isinstance(spec, dict):
+        errors.append(f"{where}: 必须是字典")
+        return
+    _check_unknown_keys(spec, KNOWN_VISUAL_MARKERS_KEYS, where, errors)
+    raw = spec.get("markers")
+    if raw is None:
+        return
+    markers_where = f"{where}.markers"
+    if not isinstance(raw, list):
+        errors.append(f"{markers_where}: 必须是列表")
+        return
+    seen: dict = {}
+    for i, item in enumerate(raw):
+        w = f"{markers_where}[{i}]"
+        if not isinstance(item, dict):
+            errors.append(f"{w}: 必须是字典")
+            continue
+        _check_unknown_keys(item, KNOWN_VISUAL_MARKER_ENTRY_KEYS, w, errors)
+        # source: 必填 + 枚举(tag|category)
+        source = item.get("source")
+        source_ok = False
+        if source is None or (isinstance(source, str) and not source.strip()):
+            errors.append(f"{w}.source: 不能为空, 可选: {'/'.join(VISUAL_MARKER_SOURCES)}")
+        elif not isinstance(source, str) or source not in VISUAL_MARKER_SOURCES:
+            errors.append(f"{w}.source: 取值非法: '{source}', 可选: {'/'.join(VISUAL_MARKER_SOURCES)}")
+        else:
+            source_ok = True
+        # value / name: 必填非空字符串(先卡类型再判空, 防 dict/list 经 str() 变成垃圾串)
+        for key, label in (("value", "匹配值"), ("name", "显示名")):
+            value = item.get(key)
+            if value is None:
+                errors.append(f"{w}.{key}: 不能为空({label})")
+            elif not isinstance(value, str):
+                errors.append(f"{w}.{key}: 必须是字符串(当前为 {type(value).__name__})")
+            elif not value.strip():
+                errors.append(f"{w}.{key}: 不能为空({label})")
+        # color: 必填 + 色号槽位(1~6; 固定色板逐主题取色, D11)
+        color = item.get("color")
+        if color is None or (isinstance(color, str) and not color.strip()):
+            errors.append(f"{w}.color: 不能为空, 可选色号: {'/'.join(VISUAL_MARKER_COLOR_SLOTS)}")
+        elif isinstance(color, bool) or str(color) not in VISUAL_MARKER_COLOR_SLOTS:
+            errors.append(f"{w}.color: 色号非法: '{color}', 可选色号: {'/'.join(VISUAL_MARKER_COLOR_SLOTS)}")
+        # effect: 可选枚举(v1 仅 background=底色); 缺键 / None / 空串(含纯空白) = 回落 background(D9)
+        # —— 与 loader(_load_visual_markers 的 strip 后回落 background)和 _strip_none 同口径:
+        # 直接调 validate_config 与走 load_config 对同一配置的结论必须一致(空串不得报非法)。
+        if "effect" in item:
+            effect = item["effect"]
+            if effect is None or (isinstance(effect, str) and not effect.strip()):
+                pass  # 留空 = 回落 background(D9)
+            elif not isinstance(effect, str) or effect not in VISUAL_MARKER_EFFECTS:
+                errors.append(f"{w}.effect: 取值非法: '{effect}', 可选: {'/'.join(VISUAL_MARKER_EFFECTS)}")
+        # 同一 (source, value) 去重(仅在两键各自合法时比较, 报错不重复叠加)
+        value_s = item.get("value")
+        if source_ok and isinstance(value_s, str) and value_s.strip():
+            ident = (str(item.get("source")), value_s.strip())
+            if ident in seen:
+                errors.append(f"{w}: 与 markers[{seen[ident]}] 重复(同一 源+值 只允许出现一次): {ident[0]}/{ident[1]}")
+            else:
+                seen[ident] = i
+
+
 def _validate_web(spec: dict | None, errors: List[str]) -> None:
     """校验 config.web 段(仅本机默认; token 留空 = 随机生成)"""
     if spec is None:
@@ -1138,6 +1229,8 @@ def _validate_web(spec: dict | None, errors: List[str]) -> None:
         _validate_ctx_menu(spec["ctx_menu"], "config.web.ctx_menu", errors)
     if "transfer" in spec:
         _validate_transfer(spec["transfer"], errors)
+    if "visual_markers" in spec:
+        _validate_visual_markers(spec["visual_markers"], "config.web.visual_markers", errors)
 
 
 def _validate_notify(spec: dict | None, errors: List[str]) -> None:

@@ -8,6 +8,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
+from .visual_markers import VISUAL_MARKER_PRESETS
+
 DEFAULT_CONFIG_FILE = "config.yml"
 UNLIMITED_SPEED = "0KiB/s"
 
@@ -326,6 +328,36 @@ class TransferConfig:
     targets: Tuple[TransferTargetConfig, ...] = ()
 
 
+@dataclass(frozen=True)
+class VisualMarker:
+    """一条视觉标识匹配器(web.visual_markers.markers[] 条目, 计划 26-12-16-0230 §03①)
+
+    source: 匹配源(枚举 tag|category, D6); value: 匹配值(种子 tag 或分类名);
+    name: 显示名; color: 色号槽位(1~6, D11 固定色板); effect: 效果枚举(v1 仅 background=底色,
+    缺字段回落 background, D9)。优先级 = markers 列表顺序(D12), 条目不带优先级字段。
+    """
+    source: str = "tag"
+    value: str = ""
+    name: str = ""
+    color: str = "1"
+    effect: str = "background"
+
+
+def default_visual_markers() -> Tuple[VisualMarker, ...]:
+    """预置 6 项默认映射(D7): 优先级序 = 预置表序; 只预置定义, 不预建 qB tag"""
+    return tuple(VisualMarker(**preset) for preset in VISUAL_MARKER_PRESETS)
+
+
+@dataclass
+class VisualMarkersConfig:
+    """WEBUI 视觉标识映射(web.visual_markers, 计划 26-12-16-0230 §03①)
+
+    markers 列表序即优先级(D12); 缺省 = 6 项系统预置(预置为缺省生成, D7);
+    显式空列表 = 清空(零视觉变化, 黄金法则 2 保守默认)。
+    """
+    markers: Tuple[VisualMarker, ...] = field(default_factory=default_visual_markers)
+
+
 @dataclass
 class WebConfig:
     """WEB UI(辅种管理)配置
@@ -343,6 +375,9 @@ class WebConfig:
     结构 = {支名: {order: [项 id | "sep:分隔线 token"], hidden: [隐藏项 id], sub: {order: [...], hidden: [...]}}};
     缺省 None = 四支全用默认布局(与静态模板逐位一致, 不写配置零漂移); 原样 dict 透传
     (宽松: 形状由校验层把关, 项 id 语义由前端注册表解释, 未知 id 前端补尾/忽略)
+    visual_markers: WEBUI 视觉标识映射(计划 26-12-16-0230 §03①, D6/D8/D9/D11/D12):
+    {markers: [{source: tag|category, value, name, color: 色号槽位 1~6, effect: background}]};
+    列表序即优先级(D12); 缺省 = 6 项系统预置; 显式空 markers = 清空(零视觉变化)。
     """
     enabled: bool = False
     host: str = "127.0.0.1"
@@ -353,6 +388,9 @@ class WebConfig:
     ctx_menu: Optional[Dict[str, Any]] = None
     # 种子转移(计划 26-10-31-0306 W1): 目标下载器配置; 空 = 未配置, 功能不可用(保守默认)
     transfer: "TransferConfig" = field(default_factory=TransferConfig)
+    # WEBUI 视觉标识映射(计划 26-12-16-0230 S1): tag/分类 -> 视觉标识; 缺省 = 6 项系统预置,
+    # 显式空 markers = 清空(零视觉变化); 后端零新状态, 仅配置定义(S2 渲染层只读)
+    visual_markers: "VisualMarkersConfig" = field(default_factory=VisualMarkersConfig)
 
 
 @dataclass

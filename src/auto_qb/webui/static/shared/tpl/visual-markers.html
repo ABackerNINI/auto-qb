@@ -1,0 +1,94 @@
+<!-- 「视觉标识」映射编辑器(计划 26-12-16-0230 §03① / §04 S1, D6/D7/D8/D9/D11/D12):
+     x-template 注入 body(transfer-targets.html 同范式) —— 本文件只贡献模板, 数据与动作一律经
+     $root 回调根实例(方法域在 shared/visual_markers.js 的 vm* 系列); 组件里再写一份会触发
+     _scan_mixin_wiring 重名守阵。挂载点: settings-detail.html 的 hub.view === 'webui' 分支。
+     树形状 / 整对象替换写回 / 空列表(清空)与缺键(预置)语义差异见 visual_markers.js 头注释。
+     校验不在前端做平行实现: 非法配置由后端 validate_config 聚合 400 拦下, 报错经
+     cfg.saveError(config_editor.js)在列表下方原样展开(多行 pre-wrap)。 -->
+<script type="text/x-template" id="tpl-aq-visual-markers">
+  <div class="hb-blk hb-cut vmk">
+    <div class="hb-blk-hd">
+      <span class="bh-t">视觉标识</span>
+      <span class="bh-n">把指定标签/分类映射成主表行底色标识；列表顺序即优先级(靠前者优先)；只引用色号，颜色随主题适配</span>
+      <span class="bh-r">
+        <button class="hb-btn ghost sm" :disabled="!$root.vmCustomized()" @click="$root.vmResetPresets()">恢复预置</button>
+        <button class="hb-btn ghost sm" :disabled="!$root.vmList.length" @click="$root.vmClearAll()">清空</button>
+        <button class="hb-btn primary sm" @click="$root.vmAdd()">+ 新增标识</button>
+      </span>
+    </div>
+
+    <p v-if="!$root.vmList.length" class="hb-hp vmk-empty">
+      映射列表已清空 —— 主表行不会显示任何视觉标识(零视觉变化)。可「+ 新增标识」重新添加，或点「恢复预置」回到系统预置的 6 项。
+    </p>
+
+    <div v-if="$root.vmList.length" class="vmk-list" @dragover.prevent @drop.prevent="$root.vmDropTail()">
+      <div v-for="(m, i) in $root.vmList" :key="i" class="vmk-row"
+           :class="{ open: $root.vmk.edit === i, dragging: $root.vmk.drag === i, over: $root.vmk.over === i }"
+           draggable="true"
+           @dragstart="$root.vmDragStart(i, $event)" @dragover.prevent="$root.vmDragOver(i)"
+           @drop.prevent.stop="$root.vmDropAt(i)" @dragend="$root.vmDragEnd()">
+        <span class="vmk-grip" title="拖动调整优先级(列表顺序即优先级)" aria-hidden="true">⋮⋮</span>
+        <span class="vmk-pri" title="优先级序(1 最先命中)">{{ i + 1 }}</span>
+        <span class="vmk-swatch" :class="'vmk-sw' + $root.vmSlot(m.color)" aria-hidden="true"></span>
+        <span class="vmk-name">{{ $root.vmName(m) }}</span>
+        <span class="vmk-badge">{{ $root.vmSourceLabel(m.source) }}</span>
+        <span class="vmk-val" :title="m.value">{{ m.value || '(未填匹配值)' }}</span>
+        <span class="vmk-color">{{ $root.vmSlotLabel(m.color) }} · {{ $root.vmEffectLabel(m.effect) }}</span>
+        <span class="vmk-acts">
+          <button class="ctx-custom-arrow" :disabled="i === 0" title="上移(优先级提前)"
+                  @click="$root.vmMove(i, -1)">↑</button>
+          <button class="ctx-custom-arrow" :disabled="i === $root.vmList.length - 1" title="下移(优先级后移)"
+                  @click="$root.vmMove(i, 1)">↓</button>
+          <button class="hb-btn ghost sm" @click="$root.vmToggleEditor(i)">{{ $root.vmk.edit === i ? '收起' : '编辑' }}</button>
+          <button class="hb-btn ghost sm" @click="$root.vmRemove(i)">删除</button>
+        </span>
+
+        <div v-if="$root.vmk.edit === i" class="vmk-editor">
+          <div class="vmk-grid">
+            <label class="vmk-f">
+              <span class="vmk-fl">匹配源</span>
+              <select class="hb-select" :value="m.source || 'tag'"
+                      @change="$root.vmSet(i, 'source', $event.target.value)">
+                <option v-for="s in $root.vmkSources()" :key="s" :value="s">{{ $root.vmSourceLabel(s) }}({{ s }})</option>
+              </select>
+            </label>
+            <label class="vmk-f">
+              <span class="vmk-fl">匹配值(标签名/分类名)</span>
+              <input class="hb-input" :value="m.value" placeholder="如 待删"
+                     @input="$root.vmSet(i, 'value', $event.target.value)">
+            </label>
+            <label class="vmk-f">
+              <span class="vmk-fl">显示名</span>
+              <input class="hb-input" :value="m.name" placeholder="如 待删"
+                     @input="$root.vmSet(i, 'name', $event.target.value)">
+            </label>
+            <label class="vmk-f">
+              <span class="vmk-fl">色号(色板预览)</span>
+              <span class="vmk-pick">
+                <span class="vmk-swatch" :class="'vmk-sw' + $root.vmSlot(m.color)" aria-hidden="true"></span>
+                <select class="hb-select" :value="$root.vmSlot(m.color)"
+                        @change="$root.vmSet(i, 'color', $event.target.value)">
+                  <option v-for="c in $root.vmkSlots()" :key="c" :value="c">{{ $root.vmSlotLabel(c) }}</option>
+                </select>
+              </span>
+            </label>
+            <label class="vmk-f">
+              <span class="vmk-fl">效果(v1 仅底色)</span>
+              <select class="hb-select" :value="m.effect || 'background'"
+                      @change="$root.vmSet(i, 'effect', $event.target.value)">
+                <option v-for="ef in $root.vmkEffects()" :key="ef" :value="ef">{{ $root.vmEffectLabel(ef) }}</option>
+              </select>
+            </label>
+          </div>
+          <div class="vmk-hint">优先级 = 列表顺序(拖拽行或 ↑↓ 调整)；同一「匹配源 + 匹配值」只能出现一条；改动随配置一起保存。</div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="$root.cfg.saveError" class="vmk-saveerr">{{ $root.cfg.saveError }}</div>
+    <p class="ctx-custom-note">
+      标识随其它配置项一起保存(右上角「保存并应用」)，非法配置会被后端整体拒下并在上方列出全部问题。
+      预置 6 项只预置映射定义，不预建 qB 标签；清空后零视觉变化。色号只引用槽位，具体颜色随主题适配。
+    </p>
+  </div>
+</script>

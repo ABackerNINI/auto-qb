@@ -50,7 +50,14 @@ import yaml
 
 from auto_qb.config import Config, load_config, schema
 from auto_qb.config.compat import CHOOSE_BRANCH_KEYS, CHOOSE_KNOWN_KEYS, CONDITION_COMBO_KEYS
-from auto_qb.config.models import QbTraffic, TransferConfig, TransferPathMapEntry, TransferTargetConfig
+from auto_qb.config.models import (
+    QbTraffic,
+    TransferConfig,
+    TransferPathMapEntry,
+    TransferTargetConfig,
+    VisualMarker,
+    VisualMarkersConfig,
+)
 from auto_qb.config.schema import HR_CHECK_SITES_FIELDS, RULE_FIELDS, TRACKER_FIELDS
 from auto_qb.config.validation import KNOWN_CONFIG_KEYS
 from auto_qb.config.validation.sections import KNOWN_PATH_MAP_ENTRY_KEYS
@@ -353,6 +360,36 @@ _LOADER_PROBES = {
                         skip_check=False,
                         path_map=(TransferPathMapEntry(src="/data/Downloads", dst="/mnt/downloads"), ),
                     ),
+                )
+            ),
+        ),
+    # web.visual_markers(WEBUI 视觉标识映射, 计划 26-12-16-0230 S1): schema 打 hidden 的整体段
+    # (ctx_menu/transfer 同款), 键面只入 web.visual_markers 一个叶键 —— 探针覆盖 markers 列表往返
+    # (探针值刻意偏离 6 项系统预置: source=category / 色号 3 / 名与值不同 / 缺 effect 回落 background)
+    "web.visual_markers":
+        (
+            {
+                "markers":
+                    [
+                        {
+                            "source": "category",
+                            "value": "probe-cat",
+                            "name": "探针分类",
+                            "color": "3",
+                        },
+                        {
+                            "source": "tag",
+                            "value": "probe-tag",
+                            "name": "探针标签",
+                            "color": "5",
+                            "effect": "background",
+                        },
+                    ]
+            },
+            VisualMarkersConfig(
+                markers=(
+                    VisualMarker(source="category", value="probe-cat", name="探针分类", color="3", effect="background"),
+                    VisualMarker(source="tag", value="probe-tag", name="探针标签", color="5", effect="background"),
                 )
             ),
         ),

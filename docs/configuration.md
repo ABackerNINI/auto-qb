@@ -87,6 +87,15 @@ config:
         #           path_map: []             # 有序 from->to 保存路径前缀替换; 首条命中生效, 空 = 原样
         #             # - from: "D:/Downloads"
         #             #   to: "/mnt/downloads"
+        # 视觉标识映射(计划 26-12-16-0230): 把指定标签/分类映射成行底色标识; 列表顺序即优先级(靠前者优先)
+        # 缺省 = 6 项系统预置(待删/特殊/在追/珍藏/暂缓/看过, 只预置定义不预建 qB tag); markers: [] = 清空(零视觉变化)
+        # visual_markers:
+        #     markers:
+        #         - source: tag        # 匹配源: tag(标签) | category(分类)
+        #           value: "待删"      # 匹配值(标签名/分类名, 非空; 同一 source+value 只允许一条)
+        #           name: "待删"       # 显示名(非空)
+        #           color: "1"         # 色号槽位 1~6(固定色板, 逐主题取色)
+        #           effect: background # 效果枚举, v1 仅 background(底色); 缺字段自动回落 background
 
     # 主动通知: WARNING 及以上日志推送系统原生通知(默认关闭)
     # ❗容器部署无效: 无桌面会话, 且 slim 镜像没有 notify-send —— send() 只返回 False, 静默无通知

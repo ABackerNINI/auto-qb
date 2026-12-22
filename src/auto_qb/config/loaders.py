@@ -37,6 +37,8 @@ from .models import (
     TransferPathMapEntry,
     TransferTargetConfig,
     default_transfer_fields,
+    VisualMarker,
+    VisualMarkersConfig,
     WebConfig,
     PeriodCurve,
     QbittorrentConfig,
@@ -179,6 +181,30 @@ def _load_transfer_config(spec: Any) -> TransferConfig:
     return TransferConfig(targets=tuple(_load_transfer_target(item) for item in raw_targets if isinstance(item, dict)))
 
 
+def _load_visual_markers(spec: Any) -> VisualMarkersConfig:
+    """解析 web.visual_markers 段(计划 26-12-16-0230 §03①): markers 列表逐项转换; 空/缺省 = 预置
+
+    缺省(整段缺失 / 无 markers 键) = 6 项系统预置(预置为缺省生成, D7);
+    显式 markers: [] = 空表(清空, 零视觉变化); effect 缺键回落 background(旧配置自动适配, D9)。
+    仅转换, 合法性由 validate_config 保证。
+    """
+    if not isinstance(spec, dict):
+        return VisualMarkersConfig()
+    raw = spec.get("markers")
+    if not isinstance(raw, list):
+        return VisualMarkersConfig()
+    markers = tuple(
+        VisualMarker(
+            source=str(item.get("source", "") or "").strip(),
+            value=str(item.get("value", "") or "").strip(),
+            name=str(item.get("name", "") or "").strip(),
+            color=str(item.get("color", "") or "").strip(),
+            effect=str(item.get("effect", "") or "background").strip() or "background",
+        ) for item in raw if isinstance(item, dict)
+    )
+    return VisualMarkersConfig(markers=markers)
+
+
 def load_web_config(spec: dict) -> WebConfig:
     """解析 web 段(仅转换, 合法性由 validate_config 保证)"""
     d = WebConfig()
@@ -194,6 +220,8 @@ def load_web_config(spec: dict) -> WebConfig:
         ctx_menu=_get(spec, "ctx_menu", d.ctx_menu),
         # 种子转移(计划 26-10-31-0306 W1): targets 列表解析成带模板默认的带类型结构
         transfer=_load_transfer_config(spec.get("transfer")),
+        # WEBUI 视觉标识(计划 26-12-16-0230 S1): 缺省/无 markers = 6 项系统预置; 空列表 = 清空
+        visual_markers=_load_visual_markers(spec.get("visual_markers")),
     )
 
 

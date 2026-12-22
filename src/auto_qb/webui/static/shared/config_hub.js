@@ -244,19 +244,21 @@ window.CONFIG_HUB = {
        * 状态机(GET/PUT /api/keys), 展开即全屏覆盖层; 读数 = 菜单定制 + 目标数 + 键位三段拼接。 */
       const cmReadout = this.cmCardReadout ? this.cmCardReadout() : "";
       const trReadout = this.ttCardReadout ? this.ttCardReadout() : "";
+      const vmReadout = this.vmCardReadout ? this.vmCardReadout() : "";
       const kbReadout = this.kbReadout ? this.kbReadout() : "";
       cards.push({
         key: "webui",
         icon: "i-sliders",
         title: "WebUI",
         label: "WebUI",
-        desc: "右键菜单布局定制：重排、显隐、移进「更多操作」；快捷键自定义；跳检开关；种子转移目标管理。",
+        desc: "右键菜单布局定制：重排、显隐、移进「更多操作」；快捷键自定义；跳检开关；种子转移目标管理；视觉标识映射。",
         lede: "界面行为定制。四支行右键菜单（多选批量/整集整剧/单种子/单组）的项可以重排、隐藏、以及在一级与「更多操作」之间移动；" +
           "布局存在服务端配置里，保存后当前标签立即生效，其它标签/浏览器刷新后生效。跳检开关也搬到了这一张卡（键不变，仍是 config.yml 的 web.skip_check_menu）。" +
           "「键盘快捷键」的查看与自定义也在这里（展开即进入全屏编辑层）：每条动作可重新录制键位（按下即录，改动即时试用），冲突时可交换或覆盖并置空对方，浏览器保留键当场拒绑。" +
-          "「种子转移目标」同样在这里配置：把种子任务原样转移到其它下载器（移动任务、不动数据），保留哪些字段按目标各配一套。",
+          "「种子转移目标」同样在这里配置：把种子任务原样转移到其它下载器（移动任务、不动数据），保留哪些字段按目标各配一套。" +
+          "「视觉标识」把指定标签/分类映射成主表行底色标识：列表顺序即优先级，只引用色号槽位、颜色随主题适配，缺省 6 项系统预置（可一键清空）。",
         led: "on",
-        readout: [cmReadout, trReadout, kbReadout].filter(Boolean).join(" · ") || "默认布局",
+        readout: [cmReadout, trReadout, vmReadout, kbReadout].filter(Boolean).join(" · ") || "默认布局",
         badges: [],
       });
       return cards;
@@ -288,7 +290,7 @@ window.CONFIG_HUB = {
         // 键盘快捷键编辑也并入本卡(独立「keys」卡删除), 页头说明一并交代
         return {
           key: "webui", label: "WebUI", icon: "i-sliders", title: "WebUI",
-          lede: "界面行为定制。四支行右键菜单（多选批量/整集整剧/单种子/单组）的项可以重排、隐藏、以及在一级与「更多操作」之间移动；布局存在服务端配置里，保存后当前标签立即生效，其它标签/浏览器刷新后生效。「键盘快捷键」在下方：展开即进入全屏编辑层，录制新键位（按下即录，改动即时试用）、冲突交换、恢复默认。「种子转移目标」也在本页：把种子任务原样转移到其它下载器（移动任务、不动数据），目标可以增删改配、逐目标测连通。",
+          lede: "界面行为定制。四支行右键菜单（多选批量/整集整剧/单种子/单组）的项可以重排、隐藏、以及在一级与「更多操作」之间移动；布局存在服务端配置里，保存后当前标签立即生效，其它标签/浏览器刷新后生效。「键盘快捷键」在下方：展开即进入全屏编辑层，录制新键位（按下即录，改动即时试用）、冲突交换、恢复默认。「种子转移目标」也在本页：把种子任务原样转移到其它下载器（移动任务、不动数据），目标可以增删改配、逐目标测连通。「视觉标识」把指定标签/分类映射成主表行底色标识：列表顺序即优先级，只引用色号槽位、颜色随主题适配，缺省 6 项系统预置（可一键清空）。",
         };
       }
       const schema = this.cfg.schema;
@@ -443,6 +445,8 @@ window.CONFIG_HUB = {
       if (key === "webui") this.cmPanelEnter();
       // 同卡的目标编辑器(W1/T5, 计划 26-10-31-0306): 收起展开中的编辑器与测试回执, 不带残留进分区
       if (key === "webui" && this.ttPanelEnter) this.ttPanelEnter();
+      // 同卡的视觉标识映射编辑器(计划 26-12-16-0230 S1): 收起展开中的条目与拖拽残留, 不带残留进分区
+      if (key === "webui" && this.vmkEnter) this.vmkEnter();
       // 同卡键位编辑覆盖层(本轮改版): 进分区回折叠(展开态不持久化, 运行日志/HR 同款先例);
       // 键位草稿只可能存在于覆盖层展开期(kbFullClose 守卫), 这里复位不会丢未保存改动
       if (key === "webui") this.kbFullOpen = false;

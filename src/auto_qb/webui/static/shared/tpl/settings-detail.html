@@ -127,7 +127,7 @@
                      模板在 shared/tpl/transfer-targets.html(x-template 组件), 方法在
                      shared/transfer_targets.js; 体量原因抽独立分片(单分片 560 行上限, 见
                      test_webui_static_skins_skin.py 的 settings-detail 例外额度注)。 -->
-                <aq-transfer-targets></aq-transfer-targets>
+                <aq-transfer-targets></aq-transfer-targets><aq-visual-markers></aq-visual-markers><!-- 视觉标识映射(计划 26-12-16-0230 S1): 挂「WebUI」卡(配置树 web.visual_markers), 行为层 shared/visual_markers.js + 分片 tpl/visual-markers.html; 同行并挂净 +0 行(560 行单分片上限) -->
 
                 <!-- 键位编辑全屏覆盖层(HR 站点状态同款骨架, 复用 .hr-full-mask/.hr-full-modal):
                      覆盖层盖住配置树 actbar, 任一时刻视野里只有一个保存按钮(键位草稿独立状态机,

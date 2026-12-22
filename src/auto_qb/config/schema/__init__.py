@@ -53,7 +53,11 @@ from .fields import (
     TRANSFER_TARGET_TYPES,
     TRIGGERS,
     UNIT_KINDS,
+    VISUAL_MARKER_COLOR_SLOTS,
+    VISUAL_MARKER_EFFECTS,
+    VISUAL_MARKER_SOURCES,
 )
+from ..visual_markers import VISUAL_MARKER_PRESETS
 from .groups import GROUPS
 from .hr import HR_CHECK_CHANNEL_FIELDS, HR_CHECK_FIELDS, HR_CHECK_SITES_FIELDS
 from .rules import ACTION_PLUGINS, CHECKING_SECTION_FIELDS, CONDITION_PLUGINS, RULE_FIELDS
@@ -85,6 +89,10 @@ __all__ = [
     "DELETED_ALLOWED_ACTIONS",
     "TRANSFER_TARGET_TYPES",
     "TRANSFER_AFTER_STATES",
+    "VISUAL_MARKER_SOURCES",
+    "VISUAL_MARKER_EFFECTS",
+    "VISUAL_MARKER_COLOR_SLOTS",
+    "VISUAL_MARKER_PRESETS",
     "HR_OUTPUT_FIELDS",
     "TRACKER_HR_FIELDS",
     "TRACKER_FIELDS",
@@ -188,6 +196,16 @@ def schema_payload() -> Dict[str, Any]:
                     list(STATE_ATTRS),
                 "deleted_allowed_actions":
                     list(DELETED_ALLOWED_ACTIONS),
+                # WEBUI 视觉标识映射(计划 26-12-16-0230 §03① / S1, D6/D7/D9/D11):
+                # 编辑器「视觉标识」卡的下拉值域 + 预置 6 项默认映射(一键恢复预置的数据源,
+                # 与 models.default_visual_markers 同源 = config/visual_markers.py 单点)
+                "visual_marker_sources":
+                    list(VISUAL_MARKER_SOURCES),
+                "visual_marker_effects":
+                    list(VISUAL_MARKER_EFFECTS),
+                "visual_marker_color_slots":
+                    list(VISUAL_MARKER_COLOR_SLOTS),
+                "visual_marker_presets": [dict(p) for p in VISUAL_MARKER_PRESETS],
                 # 内置 HR 站点档案(计划 26-09-27-1318; 双域字段见 26-09-27-1930 §3.2): 「HR 在线核实」
                 # 分区站点接入卡片的数据源 —— 卡片键集合来自这里(而非配置里已存在的键), 点选启用即
                 # 写入 hr_check.sites.<id>; web_domain 只派生页面地址, tracker_domain 供默认映射展示

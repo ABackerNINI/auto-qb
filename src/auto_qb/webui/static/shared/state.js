@@ -356,6 +356,14 @@ window.AQB_STATE = {
         test: null,     // 最近一次「测试连接」回执 { name, ok, text }; null = 无
         testing: "",    // 正在测试的目标名("" = 空闲; 防重复点击)
       },
+      // WEBUI 视觉标识映射编辑器(计划 26-12-16-0230 S1; 方法在 visual_markers.js): 与 trTgt 同款 ——
+      // 编辑直接落 cfg.tree.config.web.visual_markers(整对象替换写回, 脏标记/保存/放弃全走全局
+      // actbar), 本处只放**视图态**(展开编辑器/拖拽中/悬停落点), 不持久化也不进 localStorage。
+      vmk: {
+        edit: -1,       // 展开编辑器的条目下标; -1 = 全部收起
+        drag: null,     // 拖拽中的条目下标(null = 无拖拽)
+        over: null,     // 拖拽悬停落点下标(null = 未落在行上)
+      },
       // 种子转移目标缓存(计划 26-10-31-0306 T6; 方法在 transfer_flow.js): 菜单「转移到」
       // 子项的读侧 —— GET /api/config 的 web.transfer.targets 原样缓存(整表替换), 登录后/
       // 设置页保存后/展开子面板时刷新(transferTargetsReload), 渲染只读这里不另拉。

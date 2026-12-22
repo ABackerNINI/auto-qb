@@ -178,11 +178,12 @@ def test_notify_channels_hidden_from_ui_but_kept_in_contract():
                 walk(f.fields or ())
 
         walk((top, ))
-    assert sorted(hidden) == ["bt_backup", "channels", "ctx_menu", "skip_check_menu", "transfer"], (
-        f"hidden 声明面变了({sorted(hidden)}) —— 合法隐藏键只有五处: "
+    assert sorted(hidden) == ["bt_backup", "channels", "ctx_menu", "skip_check_menu", "transfer", "visual_markers"], (
+        f"hidden 声明面变了({sorted(hidden)}) —— 合法隐藏键只有六处: "
         "channels(UI 表达不出差异, 见报障 2026-10-10) / web.ctx_menu(设置页新卡「WebUI」客户端块编辑, 计划 26-10-20-0024) / "
         "web.skip_check_menu(同卡迁入的跳检开关, W4 D6) / web.transfer(种子转移 targets 列表结构, "
-        "设置页「WebUI」卡目标编辑器承担, 计划 26-10-31-0306 W1) / relocate.bt_backup(「整组迁移」块"
+        "设置页「WebUI」卡目标编辑器承担, 计划 26-10-31-0306 W1) / web.visual_markers(视觉标识映射列表, "
+        "设置页「WebUI」卡「视觉标识」编辑器承担, 计划 26-12-16-0230 S1) / relocate.bt_backup(「整组迁移」块"
         "专用编辑器接管: 单路径输入 + 自动探测按钮, 计划 26-11-11-0259 S4; 不打 hidden = 同键双输入框)。"
         "原顶层 bt_backup hidden 整体段已随 26-11-11-0259 S1 退役(收编为 relocate.bt_backup 标量)"
     )
@@ -652,7 +653,8 @@ def test_schema_payload_constants_keys_exact():
     """
     payload = schema.schema_payload()
     # stop_if 已随 stop_following_rules_if 退役移出 constants(plan 26-11-01-0106 W1); W2 起加
-    # on_error_policies/on_error_defaults(plan 26-11-01-0106 W2), 共 13 项逐位钉死
+    # on_error_policies/on_error_defaults(plan 26-11-01-0106 W2), 共 13 项; 26-12-16-0230 S1 加
+    # visual_marker_sources/effects/color_slots/presets 4 项(视觉标识编辑器值域 + 预置映射), 共 17 项逐位钉死
     assert set(payload["constants"]) == {
         "log_levels",
         "notify_levels",
@@ -667,6 +669,10 @@ def test_schema_payload_constants_keys_exact():
         "hr_check_site_presets",
         "on_error_policies",
         "on_error_defaults",
+        "visual_marker_sources",
+        "visual_marker_effects",
+        "visual_marker_color_slots",
+        "visual_marker_presets",
     }
 
 
@@ -686,6 +692,11 @@ def test_schema_payload_constants_values():
     # on_error 取值域/缺省值(W2): 与 normalize 注入、引擎解析同源(schema/fields 单点)
     assert payload["on_error_policies"] == list(schema.ON_ERROR_POLICIES)
     assert payload["on_error_defaults"] == dict(schema.ON_ERROR_DEFAULTS)
+    # 视觉标识映射值域/预置(计划 26-12-16-0230 S1, D6/D7/D9/D11)
+    assert payload["visual_marker_sources"] == list(schema.VISUAL_MARKER_SOURCES)
+    assert payload["visual_marker_effects"] == list(schema.VISUAL_MARKER_EFFECTS)
+    assert payload["visual_marker_color_slots"] == list(schema.VISUAL_MARKER_COLOR_SLOTS)
+    assert payload["visual_marker_presets"] == [dict(p) for p in schema.VISUAL_MARKER_PRESETS]
 
 
 def test_schema_payload_preset_key_metadata():

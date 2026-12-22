@@ -176,6 +176,15 @@ RELOCATE_VERIFY_MODES = ("size", "sample")
 # 仅写不读; 固定前缀避免与用户自定义标签/规则 remove_tags 相互污染。
 RELOCATE_TAG_NS = "zRelocate"
 
+# WEBUI 视觉标识映射(计划 26-12-16-0230 §03①, D6/D9/D11/D12): 取值域单点在本表 ——
+# validation/sections 与 schema payload 引用同一对象(枚举族单源守卫钉 is 断言)。
+# - 源: tag(标签) | category(分类), 仅纳入映射的 tag/分类才有视觉(D1 路线 A: 吃 qB tag)
+# - 效果: 枚举制, v1 仅 background(底色); 旧配置缺字段自动回落 background(D9)
+# - 色号: 色号槽位制 1~6(固定色板), 逐主题取色在 S4 的色号原值表; 优先级 = 列表顺序(D12, 零新字段)
+VISUAL_MARKER_SOURCES = ("tag", "category")
+VISUAL_MARKER_EFFECTS = ("background", )
+VISUAL_MARKER_COLOR_SLOTS = ("1", "2", "3", "4", "5", "6")
+
 # 种子转移(计划 26-10-31-0306 §03/D10): 目标下载器类型枚举(qb 先行, tr 留接口 stub)
 # 与转移后状态单选(keep = 保持原状态[默认] / paused = 统一暂停, D9)。
 # 取值域单点在本表 —— validation/sections 与 schema 声明引用同一对象。
