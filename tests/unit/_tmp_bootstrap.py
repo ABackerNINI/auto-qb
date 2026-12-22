@@ -25,7 +25,9 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
      0.02 秒); 输家三种结局一律 rc=3 且绝不无锁推进: 等到锁后读到活属主 -> 「被占」打印属主; 等到上限仍拿不到
      锁 -> 「接管进行中」带锁文件路径与目录状态; 锁文件打不开 -> 「锁文件打不开」带路径(锁文件位置被换成链接、或
      打开到的不是打开前 lstat 的那一个, 同按打不开拒绝: POSIX 打开带 O_NOFOLLOW, 打开后 fstat 与打开前 lstat 核身份
-    含 ctime, 删后原地重建 / inode 号复用也认得出)。
+     含 ctime, 删后原地重建 / inode 号复用也认得出; Windows 不比 ctime —— lstat 目录项缓存的 ctime 可能是旧值, 且
+     O_RDWR|O_CREAT 打开已存在文件本身会刷新 fstat 的 ctime, 跨 open 比 ctime 对常驻 0 字节锁文件恒判不等
+     (issue 26-12-22-2100 [Errno 10062]), 靠 ino / dev / reparse tag / 类型位 + 非链接核身份)。
      锁内不做清空(临界区要短,
      就位改名瞬时失败只小退避重试); 同号残骸的预清空在拿锁之前, 自己改名抢到的暂存与 pid 已死的残骸都在放锁
      之后同步清空;
@@ -850,6 +852,18 @@ def _entry_identity(st: os.stat_result) -> tuple:
     return (st.st_ino, st.st_dev, getattr(st, "st_reparse_tag", 0), stat.S_IFMT(st.st_mode))
 
 
+def _ctime_trusted_across_open() -> bool:
+    """lstat 与 fstat 的 ctime 能不能跨一次 open 比对: 只有 POSIX 能(单一接缝, 测试可强制)。
+
+    Windows 上 lstat 走目录项缓存(GetFileAttributesEx), ctime 对刚写完 / 刚改过元数据的文件可能是旧值; 且
+    O_RDWR|O_CREAT 打开已存在文件本身会把 fstat 的 ctime 刷新成当前时间 —— 跨 open 比 ctime 对常驻 0 字节锁文件
+    恒判不等(每轮自举报 [Errno 10062] lock file changed while opening, issue 26-12-22-2100)。与 _read_mark_path 的
+    Windows 分支同口径: Windows 不比 ctime, 靠 ino / dev / reparse tag / 类型位 + 非链接核身份; POSIX 仍比 ctime
+    (删后原地重建 / inode 号复用也认得出)。
+    """
+    return os.name != "nt"
+
+
 def _same_entry(a: os.stat_result, b: os.stat_result, *, with_ctime: bool) -> bool:
     """两次 stat 是不是同一个条目。with_ctime 再比 ctime: 目录被删后原地重建、inode 号被复用时 ino / dev / 类型位全
     对得上, 只有 ctime 不同。中间给条目自己清过权限位的不能比 ctime(chmod 会改它)。"""
@@ -1309,8 +1323,10 @@ def _open_lock_file(path: Path, deadline: float) -> tuple[int | None, OSError | 
     O_RDWR|O_CREAT 不截断: 锁文件永远 0 字节; Windows 加 O_BINARY 与字节区间锁一致。
     锁文件位置被换成链接(指到树外)不许跟: POSIX 打开带 O_NOFOLLOW(原子拒入); Windows 没有这个位, 打开前先 lstat,
     是链接 / 重解析点就按打不开拒绝。打开后再核一遍: 打开到的 fd 与打开前 lstat 到的是同一个文件(这次新建的与
-    打开后的 lstat 比), 对不上(打开途中被换)就关掉 fd 按打不开拒绝, 绝不在来路不明的文件上锁。身份核对与清空分支
-    同一口径 _same_entry(..., with_ctime=True): 锁文件被删后原地重建 / inode 号复用(只有 ctime 不同)也认得出。
+    打开后的 lstat 比), 对不上(打开途中被换)就关掉 fd 按打不开拒绝, 绝不在来路不明的文件上锁。身份核对走
+    _same_entry(..., with_ctime=_ctime_trusted_across_open()): POSIX 连 ctime 一起比(删后原地重建 / inode 号复用
+    也认得出); Windows 不比 ctime(lstat 目录项缓存可能是旧值, 且 O_RDWR|O_CREAT 打开已存在文件会刷新 fstat 的
+    ctime, 跨 open 比 ctime 会把常驻锁文件恒判成 changed, 见 _ctime_trusted_across_open)。
     """
     flags = os.O_RDWR | os.O_CREAT | (getattr(os, "O_BINARY", 0) if os.name == "nt" else 0)
     if os.name != "nt":
@@ -1334,7 +1350,8 @@ def _open_lock_file(path: Path, deadline: float) -> tuple[int | None, OSError | 
             _close_fd(fd)
             return None, exc
         after = before if before is not None else _lstat_or_none(path)
-        if after is None or _is_link_like(after) or not _same_entry(after, fst, with_ctime=True):
+        if after is None or _is_link_like(after
+                                         ) or not _same_entry(after, fst, with_ctime=_ctime_trusted_across_open()):
             _close_fd(fd)
             return None, OSError(errno.ELOOP, "lock file changed while opening", os.fspath(path))
         return fd, None

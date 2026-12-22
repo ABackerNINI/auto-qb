@@ -63,7 +63,8 @@ sidefx 台账剔除自身 spawn。
 - test_lock_msvcrt_branch_fake_seam_calls_and_errno13_is_busy: F13/F17 Windows msvcrt 假接缝: 每次锁定前 lseek(0, SEEK_SET), LK_NBLCK(1) 两次(第一次 errno 13 判被占), LK_UNLCK(1) 一次
 - test_lock_msvcrt_branch_eio_is_unopenable: F17 msvcrt 分支 locking 抛 EIO -> 上抛成「锁文件打不开」, fd 已关, 没建实例目录
 - test_lock_file_rejects_link_and_identity_mismatch: F24 锁文件位置是链接 / 打开到的与打开前 lstat 身份对不上 -> 按「锁文件打不开」rc=3 拒绝, 树外文件不动; POSIX 打开带 O_NOFOLLOW
-- test_lock_file_ctime_identity_rejects_recreated_lock: F2/F13 _open_lock_file 身份核对含 ctime: 锁文件在 lstat 与打开之间被删后原地重建 / inode 复用(只有 ctime 不同)-> 关 fd 拒绝并断言刚打开的 fd 已关(不泄漏); 没被换照常打开
+- test_lock_file_ctime_identity_rejects_recreated_lock: F2/F13 + issue 26-12-22-2100 _open_lock_file 身份核对按平台口径: POSIX 含 ctime(删后原地重建 / inode 复用 -> 关 fd 拒绝, fd 不泄漏); Windows 不比 ctime(lstat 目录项缓存旧值 + O_RDWR|O_CREAT 打开已存在文件刷新 fstat ctime -> 常驻锁恒判 changed), 只有 ino 不同仍拒绝; 没被换照常打开
+- test_open_lock_file_reuses_existing_resident_lock: issue 26-12-22-2100 常驻 0 字节锁文件(上一轮留下, 坑档「不要手删」)连续多次 _open_lock_file 照常成功、仍 0 字节(真平台口径, Windows 旧实现必报 Errno 10062)
 - test_preclear_failure_is_retried_after_lock_and_reported: F2/F11 同号暂存预清空失败 -> 放锁后统一出口再清一次, 仍清不掉则 [WARN] 点名, 自举照常继续
 - test_preclear_failure_warned_before_systemexit_rejection: F2/F19 同号残骸预清空失败 + 同轮被拒 -> 拒绝行先出, 随后 [WARN] 点名残留
 - test_preclear_failure_reported_when_claim_rename_fails: F15 同号残骸预清空失败 + 改名暂存失败拒绝 -> [WARN] 仍上报预清空残留, 锁已释放
@@ -1533,9 +1534,12 @@ def test_lock_file_rejects_link_and_identity_mismatch(tmp_path, monkeypatch, cap
 
 
 def test_lock_file_ctime_identity_rejects_recreated_lock(tmp_path, monkeypatch):
-    """F2/F13: _open_lock_file 的身份核对与清空分支同一口径 _same_entry(..., with_ctime=True): 锁文件在 lstat 与打开之间
-    被删后原地重建 / inode 号复用(ino / dev / 类型位全对得上, 只有 ctime 不同)-> 关 fd 按「锁文件打不开」拒绝,
-    不在重建出来的陌生文件上锁; 拒绝路径必须关闭刚打开的 fd(不泄漏); 没被换时照常打开。"""
+    """F2/F13 + issue 26-12-22-2100: _open_lock_file 的身份核对按平台口径: POSIX 连 ctime 一起比(锁文件在 lstat 与打开
+    之间被删后原地重建 / inode 号复用, 只有 ctime 不同 -> 关 fd 按「锁文件打不开」拒绝, 不在重建出来的陌生文件上锁,
+    拒绝路径必须关闭刚打开的 fd 不泄漏); Windows 不比 ctime(lstat 目录项缓存的 ctime 可能是旧值, 且 O_RDWR|O_CREAT
+    打开已存在文件会刷新 fstat 的 ctime, 跨 open 比 ctime 对常驻锁文件恒判不等), 靠 ino / dev / reparse tag / 类型位
+    核身份(只有 ino 不同 -> 同样关 fd 拒绝); 没被换时照常打开。两条分支都用 _ctime_trusted_across_open 接缝强制, 与
+    平台无关。"""
     base = tmp_path / "base"
     base.mkdir()
     lock = base / tb._takeover_lock_name(HASH8)
@@ -1546,7 +1550,7 @@ def test_lock_file_ctime_identity_rejects_recreated_lock(tmp_path, monkeypatch):
     real_open = os.open
     real_fstat = os.fstat
     real_close = os.close
-    state = {"on": False, "fd": None, "closed": []}
+    state = {"on": False, "fd": None, "closed": [], "ctime_shift": 0, "ino_shift": 0}
 
     def open_tracked(path, flags, *args, **kwargs):
         fd = real_open(path, flags, *args, **kwargs)
@@ -1557,7 +1561,7 @@ def test_lock_file_ctime_identity_rejects_recreated_lock(tmp_path, monkeypatch):
     def fstat_with_shift(fd):
         st = real_fstat(fd)
         if state["on"] and fd == state["fd"]:
-            return _StatView(st, ctime_ns=st.st_ctime_ns + 10**9)  # 只有 ctime 不同: 删后重建 / inode 复用
+            return _StatView(st, ctime_ns=st.st_ctime_ns + state["ctime_shift"], ino=st.st_ino + state["ino_shift"])
         return st
 
     def close_tracked(fd):
@@ -1569,15 +1573,53 @@ def test_lock_file_ctime_identity_rejects_recreated_lock(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "fstat", fstat_with_shift)
     monkeypatch.setattr(os, "close", close_tracked)
     state["on"] = True
+
+    # 1) POSIX 口径: 只有 ctime 不同(删后原地重建 / inode 复用) -> 拒绝, fd 已关
+    monkeypatch.setattr(tb, "_ctime_trusted_across_open", lambda: True)
+    state["ctime_shift"] = 10**9
     fd, err = tb._open_lock_file(lock, deadline)
     assert fd is None and isinstance(err, OSError), "只有 ctime 不同: 拒绝, 不在重建出来的锁文件上锁"
     assert state["fd"] is not None, "前置: 拒绝前确实打开过 fd"
     assert state["closed"] == [state["fd"]], "拒绝路径必须关闭刚打开的 fd(不泄漏)"
     assert lock.is_file() and lock.stat().st_size == 0, "锁文件原样"
+
+    # 2) Windows 口径: 不比 ctime -> 只有 ctime 不同照常打开; 只有 ino 不同(换了文件)仍拒绝且关 fd
+    monkeypatch.setattr(tb, "_ctime_trusted_across_open", lambda: False)
+    state["closed"].clear()
+    state["fd"] = None
+    fd, err = tb._open_lock_file(lock, deadline)
+    assert err is None and isinstance(fd, int), "Windows 口径不比 ctime: 只有 ctime 不同照常打得开"
+    assert not state["closed"], "照常打开不关 fd"
+    state["fd"] = None
+    os.close(fd)
+    state["ino_shift"] = 1
+    fd, err = tb._open_lock_file(lock, deadline)
+    assert fd is None and isinstance(err, OSError), "ino 不同(换了文件): 拒绝"
+    assert state["fd"] is not None and state["closed"] == [state["fd"]], "拒绝路径必须关闭刚打开的 fd(不泄漏)"
+
+    # 3) 没被换时照常打开(真平台口径, 不打桩)
     state["on"] = False
+    monkeypatch.setattr(tb, "_ctime_trusted_across_open", lambda: os.name != "nt")
     fd, err = tb._open_lock_file(lock, deadline)
     assert fd is not None and err is None, "没被换时照常打得开"
     os.close(fd)
+
+
+def test_open_lock_file_reuses_existing_resident_lock(tmp_path):
+    """issue 26-12-22-2100 ([Errno 10062]): base 下已存在常驻的 0 字节锁文件(上一轮留下的, 坑档「不要手删」)时
+    _open_lock_file 必须照常打开。Windows 上 O_RDWR|O_CREAT 打开已存在文件会刷新 fstat 的 ctime(lstat 目录项缓存
+    仍是旧值), 旧实现跨 open 比 ctime 把常驻锁判成 lock file changed while opening, 自举 rc=3 起不来。真平台口径
+    (不打桩 _ctime_trusted_across_open), 连续多次打开同一锁文件都成功、文件仍 0 字节。"""
+    base = tmp_path / "base"
+    base.mkdir()
+    lock = base / tb._takeover_lock_name(HASH8)
+    lock.write_bytes(b"")  # 模拟上一轮留下的常驻 0 字节锁
+    deadline = tb._now() + tb.LOCK_WAIT_LIMIT
+    for i in range(3):
+        fd, err = tb._open_lock_file(lock, deadline)
+        assert err is None and isinstance(fd, int), f"第 {i + 1} 次打开常驻锁失败: {err!r}"
+        os.close(fd)
+    assert lock.is_file() and lock.stat().st_size == 0, "锁文件仍 0 字节, 没被截断 / 改写"
 
 
 def test_read_mark_non_regular_owner_is_unreadable_not_followed(tmp_path, monkeypatch, capsys):
@@ -3289,17 +3331,20 @@ def test_clear_tree_removes_swapped_link_before_rmdir(tmp_path, monkeypatch, _wi
 
 
 class _StatView:
-    """stat_result 的代理视图: 默认只换 st_mode 的权限位, 其余属性(含 st_reparse_tag)原样透传; ctime_ns 给了就换
-    st_ctime_ns(模拟 inode 号被复用、只有 ctime 不同的那个重建目录)。
+    """stat_result 的代理视图: 默认只换 st_mode 的权限位, 其余属性(含 st_reparse_tag)原样透传; ctime_ns / ino 给了就换
+    st_ctime_ns / st_ino(模拟 inode 号被复用、只有 ctime 不同的那个重建目录, 或换 ino 的调包)。
 
     不用 os.stat_result 元组重建: Windows 上那样会丢 st_reparse_tag(变 None), 与 lstat 的 0 对不上。
     """
-    __slots__ = ("_st", "st_mode", "st_ctime_ns")
+    __slots__ = ("_st", "st_mode", "st_ctime_ns", "st_ino")
 
-    def __init__(self, st: os.stat_result, mode: int | None = None, *, ctime_ns: int | None = None):
+    def __init__(
+        self, st: os.stat_result, mode: int | None = None, *, ctime_ns: int | None = None, ino: int | None = None
+    ):
         self._st = st
         self.st_mode = st.st_mode if mode is None else (st.st_mode & ~0o777) | mode
         self.st_ctime_ns = st.st_ctime_ns if ctime_ns is None else ctime_ns
+        self.st_ino = st.st_ino if ino is None else ino
 
     def __getattr__(self, name):
         return getattr(self._st, name)

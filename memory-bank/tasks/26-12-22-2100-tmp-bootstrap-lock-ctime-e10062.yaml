@@ -3,13 +3,47 @@ topic: tmp-bootstrap-lock-ctime-e10062
 plan: ''
 issues:
 - memory-bank/issues/26-12-22-2100-bug-tmp-bootstrap-lock-ctime-e10062.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-22 21:00
-events: []
+  state: done
+  evidence: '2026-12-22 21:53 复验仍复现: 对 R:\Temp\auto-qb-tests\.e6892ada.lock 调用 _open_lock_file 返回 [Errno 10062] lock file changed while opening; 隔离实测确认根因: Windows 上 O_RDWR|O_CREAT 打开已存在文件会把 fstat.st_ctime_ns 刷新为当前时间(每次 open 都变), 而 lstat 目录项缓存仍是旧 ctime; 新建文件 lstat/fstat 亦有 2/300(R:) 与 16/300(C:) 不等'
+  updated: 2026-12-22 21:53
+- id: fix
+  state: done
+  evidence: '修复落地: tests/unit/_tmp_bootstrap.py 新增 _ctime_trusted_across_open()(仅 POSIX 返回 True), _open_lock_file 身份核对改为 with_ctime=_ctime_trusted_across_open(): POSIX 保留 ctime 比对(删后原地重建/inode 复用仍认得出), Windows 不比 ctime(目录项缓存旧值 + O_RDWR|O_CREAT 打开已存在文件刷新 fstat ctime), 靠 ino/dev/reparse tag/类型位+非链接核身份; 测试更新 test_lock_file_ctime_identity_rejects_recreated_lock(POSIX ctime 差异拒绝并关 fd; Windows ctime 差异放行、ino 差异仍拒绝并关 fd) 并新增 test_open_lock_file_reuses_existing_resident_lock(常驻 0 字节锁连续打开); 真机复验 R:\Temp\auto-qb-tests\.e6892ada.lock 可正常打开; 评审 r1 0 发现, 自查闭合 2 行(去掉测试 sleep 满足 bare-sleep 守卫); test.full 全绿(见 kb.baseline)'
+  updated: 2026-12-22 22:00
+events:
+- time: 2026-12-22 21:53
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-22 21:53
+  command: kb.state --hold
+  step: ''
+  from: ''
+  to: '修复进行中: verify 已完成, 待实现与验证'
+- time: 2026-12-22 21:53
+  command: kb.step
+  step: fix
+  from: open
+  to: open
+- time: 2026-12-22 21:53
+  command: kb.state --clear-hold
+  step: ''
+  from: '修复进行中: verify 已完成, 待实现与验证'
+  to: ''
+- time: 2026-12-22 22:00
+  command: kb.step
+  step: fix
+  from: open
+  to: done
+- time: 2026-12-22 22:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 1 轮(正确性)0 发现, 修 0 入池 0 检 0/0, 基 a78323509a05, 自查闭合 2 行(评审后去掉测试 time.sleep 满足 bare-sleep 守卫); 修复: _ctime_trusted_across_open() 单一接缝 + _open_lock_file 身份核对按平台口径(POSIX 比 ctime, Windows 不比 ctime 靠 ino/dev/reparse tag/类型位+非链接), 更新 test_lock_file_ctime_identity_rejects_recreated_lock + 新增 test_open_lock_file_reuses_existing_resident_lock; 真机 R:\Temp\auto-qb-tests\.e6892ada.lock 复验可打开; test.full 全绿(见 kb.baseline)'
 hold: ''
-checksum: 803b85cc87243230d21ad81bf22bcd719520dfe9d102bc659155f645af4c1045
+checksum: cec6d20ec2152c445eef474961495e1bce3ba0221cab4a467ceddd0c09f49892

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-22-2100-tmp-bootstrap-lock-ctime-e10062.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="Windows 上接管锁已存在时 _open_lock_file 以 [Errno 10062] 拒绝">
 <meta name="issue-summary" content="已存在的接管锁文件用 os.open(O_CREAT) 刷新 fstat ctime, _same_entry(with_ctime=True) 判 lock file changed while opening; 与 tmpdir 坑档「0 字节锁文件常驻不要手删」冲突">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-22-2100-bug-tmp-bootstrap-lock-ctime-e10062</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-22 21:00</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -159,11 +159,15 @@ tests/unit/_tmp_bootstrap.py:_same_entry:
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-22 21:00 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-22 — 状态 Open → Done（kb.step）</li>
+    <li>2026-12-22 — 状态 Done → In Progress（kb.state --hold）</li>
+    <li>2026-12-22 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验 2026-12-22 21:53：仍复现。对 <code>R:\Temp\auto-qb-tests\.e6892ada.lock</code> 调 <code>_open_lock_file</code> 返回 <code>[Errno 10062] lock file changed while opening</code>。隔离实测确认根因：Windows 上 <code>os.lstat</code> 走目录项缓存，ctime 停在创建时的旧值；<code>O_RDWR|O_CREAT</code> 打开已存在文件会把 <code>fstat().st_ctime_ns</code> 刷新为当前时间（每次 open 都变，隔 20ms 复现 30/30），跨 open 比 ctime 恒判不等；新建文件 lstat/fstat 亦有 2/300（R:）与 16/300（C:）不等。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法</strong>：<code>tests/unit/_tmp_bootstrap.py</code> 新增单一接缝 <code>_ctime_trusted_across_open()</code>（仅 POSIX 返回 True），<code>_open_lock_file</code> 身份核对改为 <code>_same_entry(after, fst, with_ctime=_ctime_trusted_across_open())</code>：POSIX 保留 ctime 比对（删后原地重建 / inode 复用仍认得出）；Windows 不比 ctime，与 <code>_read_mark_path</code> 的 Windows 分支同口径，靠 ino / dev / reparse tag / 类型位 + 非链接核身份。未采用建议①的「已存在路径先只读打开再 O_CREAT」（第二次 O_RDWR 打开仍会刷新 ctime，绕不开），也未改 <code>tmpdir</code> 坑档「0 字节锁文件常驻不要手删」口径——修复后代码与坑档一致。</p>
+  <p><strong>验证方式</strong>：<code>tests/unit/test_tmp_bootstrap.py</code> 更新 <code>test_lock_file_ctime_identity_rejects_recreated_lock</code>（POSIX 口径 ctime 差异拒绝并关 fd；Windows 口径 ctime 差异放行、ino 差异仍拒绝并关 fd；真平台口径照常打开），新增 <code>test_open_lock_file_reuses_existing_resident_lock</code> 覆盖常驻 0 字节锁文件连续多次打开仍成功、仍 0 字节；真机复验 <code>R:\Temp\auto-qb-tests\.e6892ada.lock</code> 已能正常打开（err=None）。测试全绿（数字见 <code>kb.baseline</code>）。</p>
 </section>
 
 <footer>
