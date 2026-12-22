@@ -6,7 +6,9 @@
    调度按 FIFO 扫描最早可跑作业(队头被同 clone/会话挡住时允许后面无冲突的作业先跑)。
  - timeout 从实际开跑计时: 入队只记 created_at; 开跑才记 started_at, 并把
    min(作业自带 timeout_seconds, job_max_seconds) 交给执行器; job_max_seconds 绝对上限永远存在。
- - 取消只作用于尚未开始的作业(queued -> cancelled, 立即落盘, 不再调度); 运行中/终态返回 False。
+ - 取消: queued -> cancelled 立即落盘不再调度; running -> 触执行器强杀整棵进程树并同步等
+   作业线程 _finish_locked 落盘 cancelled(error="cancelled while running", timed_out=False);
+   终态返回 False; 终态仅由作业线程单写, cancel 线程不写终态。
  - 作业记录集中在 host_state.JobStore; 重启后未完成作业由 mark_unfinished_interrupted 标 interrupted, 不重放。
  - 执行器通过 runner(job_record, timeout_seconds=...) -> {"status","rc","elapsed","timed_out","log_path","error","pid"}
    注入; 缺省用 host_executor.JobExecutor(Windows Job Object 承载整棵进程树)。
@@ -37,7 +39,10 @@ from host_state import (
 
 _QUEUED = "queued"
 _RUNNING = "running"
-_RUNNER_STATUSES = ("done", "failed", "timed_out")
+_CANCELLED = "cancelled"
+_RUNNER_STATUSES = ("done", "failed", "timed_out", _CANCELLED)
+# 同步等待运行中作业强杀后终态落盘的上限(对齐执行器强杀后等 5s 惯例 + 调度余量)
+DEFAULT_CANCEL_WAIT_SECONDS = 8.0
 
 
 class QueueError(RuntimeError):
@@ -77,7 +82,7 @@ def _clone_key(root, cwd) -> str:
 
 
 class JobQueue:
-    """FIFO 作业队列 + 约束调度器(同 clone/会话串行, 取消未开始, 开跑计时)。"""
+    """FIFO 作业队列 + 约束调度器(同 clone/会话串行, 取消排队/强杀运行中, 开跑计时)。"""
 
     def __init__(
         self,
@@ -122,6 +127,7 @@ class JobQueue:
         self._cond = threading.Condition(threading.RLock())
         self._queue: collections.deque[str] = collections.deque()
         self._running: dict[str, _Running] = {}
+        self._cancelling: set[str] = set()  # 已触发强杀、正等终态的作业(并发重复 cancel 只触发一次强杀)
         self._threads: set[threading.Thread] = set()
         self._closed = False
 
@@ -249,38 +255,80 @@ class JobQueue:
             raise QueueError("job_forbidden", "作业不属于当前会话")
         return record
 
-    def cancel(self, job_id: str, *, session_id: str) -> bool:
-        """取消尚未开始的作业(须属于 session_id): queued -> cancelled 落盘; 其它情况返回 False。"""
+    def cancel(self, job_id: str, *, session_id: str, wait_timeout: float | None = None) -> bool:
+        """取消本会话作业: queued 立即落盘 cancelled; running 触执行器强杀并同步等终态落盘。
+
+        跨会话抛 QueueError(job_forbidden); 终态/不存在返回 False; 重复 cancel 幂等。
+        强杀失败或等待终态超时抛 QueueError(cancel_failed/cancel_timeout), 不谎报成功;
+        终态仅由作业线程 _finish_locked 单写并兜底收敛。
+        """
+        wait_f = _validate_timeout(wait_timeout, "wait_timeout")
+        if wait_f is None:
+            wait_f = DEFAULT_CANCEL_WAIT_SECONDS
         record = self._owned_job(job_id, session_id)
         if record is None:
             return False
         display = str(record["id"])
         with self._cond:
-            if display not in self._queue:
-                return False
-            current = self.store.get_job(display)
-            if current is None or current.get("status") != _QUEUED:
+            if display in self._queue:
+                current = self.store.get_job(display)
+                if current is None or current.get("status") != _QUEUED:
+                    try:
+                        self._queue.remove(display)
+                    except ValueError:
+                        pass
+                    self._cond.notify_all()
+                    return False
+                # 先落盘成功再出队, 避免 update 失败时把仍在 queued 的作业从内存队列摘掉
+                self.store.update_job(
+                    display,
+                    status=_CANCELLED,
+                    finished_at=self._clock(),
+                    timed_out=False,
+                    error=None,
+                )
                 try:
                     self._queue.remove(display)
                 except ValueError:
                     pass
                 self._cond.notify_all()
+                self._pump_locked()
+                return True
+            if display not in self._running:
                 return False
-            # 先落盘成功再出队, 避免 update 失败时把仍在 queued 的作业从内存队列摘掉
-            self.store.update_job(
-                display,
-                status="cancelled",
-                finished_at=self._clock(),
-                timed_out=False,
-                error=None,
-            )
+            current = self.store.get_job(display)
+            if current is None or current.get("status") != _RUNNING:
+                return False
+            aborter = getattr(self.executor, "cancel_job", None)
+            if not callable(aborter):
+                return False  # 自定义 runner 无强杀能力: 不谎报成功
+            added = display not in self._cancelling
+            if added:
+                self._cancelling.add(display)
             try:
-                self._queue.remove(display)
-            except ValueError:
-                pass
-            self._cond.notify_all()
-            self._pump_locked()
-            return True
+                if added:
+                    try:
+                        triggered = aborter(display)
+                    except Exception as exc:  # noqa: BLE001
+                        raise QueueError(
+                            "cancel_failed", f"强杀作业 {display} 失败: {type(exc).__name__}: {exc}",
+                        ) from exc
+                    if not triggered:
+                        return False  # 无活跃句柄(F4 僵死态/已自然结束): 不强改状态, 不谎报成功
+                deadline = time.monotonic() + wait_f
+                while True:
+                    current = self.store.get_job(display)
+                    if current is None or current.get("status") in TERMINAL_STATUSES:
+                        return current is not None and current.get("status") == _CANCELLED
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise QueueError("cancel_timeout", f"等待作业 {display} 强杀终态超时({wait_f:g}s)")
+                    # 必须释放 _cond 等待, 靠 _finish_locked 的 notify_all 唤醒;
+                    # 持 _cond sleep/忙等会与 _finish_locked 争锁死锁到超时。
+                    self._cond.wait(remaining)
+            finally:
+                if added:
+                    self._cancelling.discard(display)
 
     def get_job(self, job_id: str, *, session_id: str) -> dict | None:
         """按作业 id + 会话归属读记录; 跨会话抛 QueueError(job_forbidden), 不存在返回 None。"""
@@ -498,7 +546,10 @@ class JobQueue:
             timed_out = timed_out_raw is not None and bool(timed_out_raw)
         rc_raw = outcome.get("rc")
         rc = rc_raw if isinstance(rc_raw, int) and not isinstance(rc_raw, bool) else None
-        if timed_out or status == "timed_out":
+        if status == _CANCELLED:
+            # 强杀取消优先裁决: 保留 error/timed_out=False, 不被 timed_out 或非 0 rc 归一化吞成 failed
+            timed_out = False
+        elif timed_out or status == "timed_out":
             status = "timed_out"
             timed_out = True
         elif status not in _RUNNER_STATUSES:
@@ -529,6 +580,8 @@ class JobQueue:
             error = str(error)
         if isinstance(error, str):
             error = redact_credentials(error)
+        if status == _CANCELLED and not error:
+            error = "cancelled while running"  # 自定义 runner 仅给 status=cancelled 时补齐契约文案
         pid_raw = outcome.get("pid")
         pid = pid_raw if isinstance(pid_raw, int) and not isinstance(pid_raw, bool) else None
         if pid is None:

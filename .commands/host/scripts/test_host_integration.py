@@ -10,6 +10,7 @@
 - test_concurrent_wait_block_does_not_block_recursion_reject  长作业等待占连接时, 带标记请求被当场拒绝不阻塞
 - test_running_job_child_process_rejected_by_job_object       子进程绕过标记直连管道 -> Job Object 命中 recursion_blocked 不入队
 - test_detach_returns_running_immediately           真管道 detach -> 立即 running, 作业后台完成
+- test_real_pipe_cancel_running_job_releases_slot   真管道强杀运行中父子进程树 -> cancelled/error/timed_out=False, 并发槽释放
 """
 from __future__ import annotations
 
@@ -119,6 +120,13 @@ class RealPipeIntegrationTest(unittest.TestCase):
                 mock.patch.object(hc, "_try_start_task", return_value=False) as start_mock:
             resp = hc.submit(request, wait_seconds=wait_seconds, detach=detach)
         self.assertFalse(start_mock.called, "集成测试中管道应始终可用, 不得触发 schtasks 拉起分支")
+        return resp
+
+    def client_control(self, op: str, **fields) -> dict:
+        with mock.patch.object(proto, "default_pipe_name", lambda user=None: self.pipe_name), \
+                mock.patch.object(hc, "_try_start_task", return_value=False) as start_mock:
+            resp = hc.control(op, **fields)
+        self.assertFalse(start_mock.called)
         return resp
 
     def start_daemon(self, service: hs.HostService, max_connections: int):
@@ -353,6 +361,88 @@ class RealPipeIntegrationTest(unittest.TestCase):
         finished = service.queue.wait(job_id, timeout=15.0, session_id="it-sess-detach")
         self.assertEqual(finished["status"], "done")
         self.assertIn("DETACHED-DONE", Path(finished["log_path"]).read_text(encoding="utf-8", errors="replace"))
+
+    def test_real_pipe_cancel_running_job_releases_slot(self):
+        """真管道 + 真 Job Object: cancel 强杀运行中父子进程树, 落 cancelled 并释放并发槽。"""
+        from test_host_executor import _pid_alive
+
+        repo = _make_repo(self.base, "@echo off\r\nexit /b 0\r\n", name="repo-cancel")
+        tree_helper = repo / "tree_helper.py"
+        tree_helper.write_text(
+            "import os, subprocess, sys, time\n"
+            "child_script, child_pid_file, parent_pid_file = sys.argv[1:4]\n"
+            "subprocess.Popen([sys.executable, child_script, child_pid_file])\n"
+            "with open(parent_pid_file, 'w', encoding='utf-8') as fh:\n"
+            "    fh.write(str(os.getpid()))\n"
+            "time.sleep(30)\n",
+            encoding="utf-8",
+        )
+        child_script = repo / "child.py"
+        child_script.write_text(
+            "import os, sys, time\n"
+            "with open(sys.argv[1], 'w', encoding='utf-8') as fh:\n"
+            "    fh.write(str(os.getpid()))\n"
+            "time.sleep(30)\n",
+            encoding="utf-8",
+        )
+        child_pid_file = self.base / "child.pid"
+        parent_pid_file = self.base / "parent.pid"
+        (repo / "commands.cmd").write_text(
+            "@echo off\r\n"
+            f'"{PY_EXE}" "{tree_helper}" "{child_script}" "{child_pid_file}" "{parent_pid_file}"\r\n'
+            "exit /b 0\r\n",
+            encoding="utf-8",
+            newline="",
+        )
+        service = hs.HostService(self.data, concurrency=1, job_max_seconds=60)
+        self._services.append(service)
+        token = service.sessions.ensure_session(repo, "it-sess-cancel")["token"]
+        # 探活 1 + 长作业 detach 提交 1 + cancel 1 + 释放槽后短作业提交 1 = 4
+        daemon, thread, errors = self.start_daemon(service, max_connections=4)
+        _wait_listening(self.pipe_name)
+        try:
+            submitted = self.client_submit(_base_request(token, repo), wait_seconds=0.0, detach=True)
+            self.assertTrue(submitted["ok"], submitted)
+            self.assertEqual(submitted["status"], "running")
+            job_id = submitted["job"]
+            deadline = time.monotonic() + 20.0
+            while time.monotonic() < deadline:
+                if child_pid_file.is_file() and parent_pid_file.is_file() and service.queue.snapshot()["running"]:
+                    break
+                time.sleep(0.03)
+            self.assertTrue(child_pid_file.is_file() and parent_pid_file.is_file(), "父子进程应已启动")
+            pids = [int(parent_pid_file.read_text(encoding="utf-8").strip()),
+                    int(child_pid_file.read_text(encoding="utf-8").strip())]
+
+            cancelled = self.client_control("job.cancel", token=token, job=job_id)
+            self.assertTrue(cancelled["ok"], cancelled)
+            self.assertEqual(cancelled["status"], "cancelled")
+            self.assertEqual(cancelled["job_info"]["error"], "cancelled while running")
+            self.assertFalse(cancelled["job_info"]["timed_out"])
+            self.assertEqual(service.queue.snapshot()["running"], [], "并发槽必须已释放")
+            deadline = time.monotonic() + 8.0
+            while time.monotonic() < deadline and any(_pid_alive(pid) for pid in pids):
+                time.sleep(0.05)
+            self.assertFalse(any(_pid_alive(pid) for pid in pids), "父子进程树必须全部被杀")
+
+            (repo / "commands.cmd").write_text(
+                "@echo off\r\necho SLOT-RELEASED-DONE\r\nexit /b 0\r\n", encoding="utf-8", newline="",
+            )
+            follow = self.client_submit(_base_request(token, repo), wait_seconds=30.0, detach=False)
+            self.assertTrue(follow["ok"], follow)
+            self.assertEqual(follow["status"], "done")
+            self.assertIn("SLOT-RELEASED-DONE", follow["output"])
+            thread.join(timeout=10)
+        finally:
+            for svc in self._services:
+                svc.queue.shutdown(wait=False)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(errors, [])
+        self.assertEqual(daemon.served_count, 4)
+        record = service.store.require_job(job_id)
+        self.assertEqual(record["status"], "cancelled")
+        self.assertEqual(record["error"], "cancelled while running")
+        self.assertFalse(record["timed_out"])
 
 
 if __name__ == "__main__":

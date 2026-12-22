@@ -30,6 +30,12 @@
 - test_non_windows_degradation                     非 Windows: JobObject 抛 OSError, process_creation_time None, process_in_any_job 恒 False
 - test_posix_timeout_kills_process_group            非 Windows 真实超时: 杀整组(含忽略 SIGTERM 的孙进程)并标 timed_out
 - test_posix_setsid_descendant_escapes_group       非 Windows: setsid 后代脱离进程组存活(进程组隔离不等于进程树隔离, 降级边界)
+- test_cancel_job_windows_kills_process_tree       Windows: cancel_job 强杀父子进程树并打标记, 返回 cancelled/error/timed_out=False, _active 清空
+- test_cancel_job_posix_kills_process_group        非 Windows: cancel_job 杀整组, 返回 cancelled/error/timed_out=False, _active 清空
+- test_cancel_job_missing_and_failure_rolls_back   无活跃句柄返回 False; Win terminate/POSIX killpg 失败与缺 Job 句柄(cancel_unavailable)均回退标记并上抛
+- test_cancel_flag_priority_over_timeout_and_rc    跨平台打桩: cancel 标记优先于自然结束/硬超时裁决
+- test_cancel_flag_priority_windows_stub           Windows 打桩: cancel 标记优先于 timed_out 与非 0 rc 裁决
+- test_cancel_job_posix_reaped_pid_no_killpg       POSIX: 主进程已回收(proc.poll()非 None)/killpg 竞态 ProcessLookupError 时不发(或视为)误杀, 清标记返回 False
 """
 from __future__ import annotations
 
@@ -1203,6 +1209,186 @@ class NonWindowsTest(ExecutorTestBase):
             except OSError:
                 pass
             self.wait_pids_dead([child_pid], timeout=5.0)
+
+
+class CancelRunningJobTest(ExecutorTestBase):
+    """host.job cancel 强杀运行中作业的底层执行器契约(Windows/POSIX 两条路径)。"""
+
+    @unittest.skipUnless(IS_WINDOWS, "Windows Job Object 强杀仅 Windows 可测")
+    def test_cancel_job_windows_kills_process_tree(self):
+        root = self.make_clone("clone-cancel-win", TREE_HELPER)
+        child_py = root / "child.py"
+        child_py.write_text(CHILD_CODE, encoding="utf-8")
+        child_pid_file = root / "child.pid"
+        parent_pid_file = root / "parent.pid"
+        ex = self.make_executor(root, job_max_seconds=60)
+        job = self.make_job(
+            root, session_id="sess-cancel-win",
+            args=[str(child_py), str(child_pid_file), str(parent_pid_file)],
+        )
+        thread, box = self.run_in_thread(lambda: ex.run_job(job, timeout_seconds=TREE_JOB_TIMEOUT_SECONDS))
+        pids = self.wait_pid_files([parent_pid_file, child_pid_file], timeout=TREE_PID_WAIT_SECONDS)
+        self.assertTrue(thread.is_alive(), "强杀前作业应仍在运行")
+        self.assertTrue(ex.cancel_job(job["id"]), "活跃句柄必须存在并可触发强杀")
+        outcome = self.join_box(thread, box, timeout=TREE_WALL_CAP_SECONDS)
+        self.assertEqual(outcome["status"], "cancelled")
+        self.assertEqual(outcome["error"], "cancelled while running")
+        self.assertFalse(outcome["timed_out"])
+        self.assertNotEqual(outcome["rc"], 0)
+        self.wait_pids_dead(pids, timeout=8.0)
+        self.assertEqual(ex._active, {})
+
+    @unittest.skipIf(IS_WINDOWS, "POSIX 进程组强杀仅非 Windows 可测")
+    def test_cancel_job_posix_kills_process_group(self):
+        root = self.tmp / "clone-cancel-posix"
+        (root / ".commands").mkdir(parents=True, exist_ok=True)
+        (root / "helper.py").write_text(POSIX_TREE_HELPER, encoding="utf-8")
+        (root / "commands.cmd").write_text(
+            f'#!/bin/sh\nexec "{sys.executable}" "{root / "helper.py"}" "$@"\n', encoding="utf-8",
+        )
+        child_py = root / "child.py"
+        child_py.write_text(CHILD_CODE, encoding="utf-8")
+        child_pid_file = root / "child.pid"
+        parent_pid_file = root / "parent.pid"
+        ex = hx.JobExecutor(self.tmp / "logs", base_env=dict(os.environ), job_max_seconds=60)
+        job = self.make_job(
+            root, session_id="sess-cancel-posix",
+            args=[str(child_py), str(child_pid_file), str(parent_pid_file)],
+        )
+        thread, box = self.run_in_thread(lambda: ex.run_job(job, timeout_seconds=TREE_JOB_TIMEOUT_SECONDS))
+        pids = self.wait_pid_files([parent_pid_file, child_pid_file], timeout=TREE_PID_WAIT_SECONDS)
+        self.assertTrue(thread.is_alive(), "强杀前作业应仍在运行")
+        self.assertTrue(ex.cancel_job(job["id"]), "活跃句柄必须存在并可触发强杀")
+        outcome = self.join_box(thread, box, timeout=TREE_WALL_CAP_SECONDS)
+        self.assertEqual(outcome["status"], "cancelled")
+        self.assertEqual(outcome["error"], "cancelled while running")
+        self.assertFalse(outcome["timed_out"])
+        self.wait_pids_dead(pids, timeout=8.0)
+        self.assertEqual(ex._active, {})
+
+    def test_cancel_job_missing_and_failure_rolls_back(self):
+        ex = hx.JobExecutor(self.tmp / "logs", base_env={})
+        self.assertFalse(ex.cancel_job("NOPE-0001"), "无活跃句柄返回 False(F4 不强改状态)")
+
+        fake_job = mock.MagicMock()
+        fake_job.terminate.side_effect = OSError("terminate denied")
+        active = hx._ActiveJob(job_id="FAIL-0001", job=fake_job, pid=999, created=0)
+        ex._active["FAIL-0001"] = active
+        try:
+            with mock.patch.object(hx, "IS_WINDOWS", True):
+                with self.assertRaises(OSError):
+                    ex.cancel_job("FAIL-0001")
+            fake_job.terminate.assert_called_once_with(1)
+            self.assertFalse(active.cancel_requested.is_set(), "强杀抛错必须回退 cancel 标记")
+
+            # POSIX: cancel 路径必须传播 killpg 失败, 清除标记并上抛, 不虚报成功
+            active.cancel_requested.clear()
+            with mock.patch.object(hx, "IS_WINDOWS", False), \
+                    mock.patch.object(hx.os, "killpg", side_effect=PermissionError("killpg denied"),
+                                      create=True) as spy:
+                with self.assertRaises(PermissionError):
+                    ex.cancel_job("FAIL-0001")
+            spy.assert_called_once_with(999, getattr(signal, "SIGKILL", signal.SIGTERM))
+            self.assertFalse(active.cancel_requested.is_set())
+
+            # Windows 缺失 Job Object 句柄: 抛 cancel_unavailable 并回退标记
+            active_no_job = hx._ActiveJob(job_id="NOJOB-0001", job=None, pid=1000, created=0)
+            ex._active["NOJOB-0001"] = active_no_job
+            with mock.patch.object(hx, "IS_WINDOWS", True):
+                with self.assertRaises(hx.ExecutionError) as ctx:
+                    ex.cancel_job("NOJOB-0001")
+            self.assertEqual(ctx.exception.code, "cancel_unavailable")
+            self.assertFalse(active_no_job.cancel_requested.is_set(), "缺失 Job 句柄必须回退 cancel 标记")
+        finally:
+            ex._active.clear()
+
+    def test_cancel_flag_priority_over_timeout_and_rc(self):
+        ex = hx.JobExecutor(self.tmp / "logs", base_env={})
+        root = self.make_clone("clone-cancel-prio", PRINT_HELPER)
+        log_path = self.tmp / "logs" / "PRIOJOB.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        fake = mock.MagicMock()
+        fake.pid = 55555
+
+        def fake_wait_natural(timeout=None):
+            ex._active["PRIOJOB"].cancel_requested.set()
+            return 0  # 自然退出码为 0, 但 cancel 标记优先
+
+        fake.wait.side_effect = fake_wait_natural
+        with mock.patch.object(hx.subprocess, "Popen", return_value=fake), \
+                mock.patch.object(hx, "_kill_group"):
+            outcome = ex._execute_posix("PRIOJOB", root, "t", [], {"PATH": str(root)}, log_path, 5.0)
+        self.assertEqual(outcome["status"], "cancelled")
+        self.assertEqual(outcome["error"], "cancelled while running")
+        self.assertFalse(outcome["timed_out"])
+        self.assertEqual(ex._active, {})
+
+        def fake_wait_timeout(timeout=None):
+            ex._active["PRIOJOB"].cancel_requested.set()
+            raise hx.subprocess.TimeoutExpired("cmd", timeout)
+
+        fake.reset_mock()
+        fake.wait.side_effect = fake_wait_timeout
+        with mock.patch.object(hx.subprocess, "Popen", return_value=fake), \
+                mock.patch.object(hx, "_kill_group"):
+            outcome = ex._execute_posix("PRIOJOB", root, "t", [], {"PATH": str(root)}, log_path, 5.0)
+        self.assertEqual(outcome["status"], "cancelled")
+        self.assertEqual(outcome["error"], "cancelled while running")
+        self.assertFalse(outcome["timed_out"])
+        self.assertEqual(ex._active, {})
+
+    def test_cancel_flag_priority_windows_stub(self):
+        ex = hx.JobExecutor(self.tmp / "logs", base_env={})
+        root = self.make_clone("clone-win-prio", PRINT_HELPER)
+        log_path = self.tmp / "logs" / "WINPRIO.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        fake_k32 = mock.MagicMock()
+        fake_k32.ResumeThread.return_value = 1
+        fake_k32.CloseHandle.return_value = 1
+
+        def fake_wait(handle, wait_ms):
+            if "WINPRIO" in ex._active:
+                ex._active["WINPRIO"].cancel_requested.set()
+            return hx._WAIT_TIMEOUT  # 配合 effective_timeout=0 令 timed_out=True 同时 cancel_requested 置位
+
+        fake_k32.WaitForSingleObject.side_effect = fake_wait
+        fake_job = mock.MagicMock()
+        fake_job.process_ids.return_value = []
+        fake_msvcrt = mock.MagicMock(get_osfhandle=lambda fd: 1)
+        with mock.patch.object(hx, "IS_WINDOWS", True), \
+                mock.patch.object(hx, "_k32", fake_k32, create=True), \
+                mock.patch.object(hx, "msvcrt", fake_msvcrt, create=True), \
+                mock.patch.object(hx, "JobObject", return_value=fake_job), \
+                mock.patch.object(hx, "_spawn_windows", return_value=(101, 102, 4321)), \
+                mock.patch.object(hx, "_get_exit_code", return_value=1):
+            outcome = ex._execute_windows("WINPRIO", root, "t", [], {"PATH": str(root)}, log_path, 0.0)
+        self.assertEqual(outcome["status"], "cancelled")
+        self.assertEqual(outcome["error"], "cancelled while running")
+        self.assertFalse(outcome["timed_out"])
+        self.assertEqual(outcome["rc"], 1)
+        self.assertEqual(ex._active, {})
+
+    def test_cancel_job_posix_reaped_pid_no_killpg(self):
+        ex = hx.JobExecutor(self.tmp / "logs", base_env={})
+        proc = mock.MagicMock()
+        proc.poll.return_value = 0  # 主进程已被 wait 回收, pid 可能复用
+        active = hx._ActiveJob(job_id="REAPED", job=None, pid=777, created=0, proc=proc)
+        ex._active["REAPED"] = active
+        try:
+            with mock.patch.object(hx, "IS_WINDOWS", False), \
+                    mock.patch.object(hx.os, "killpg", create=True) as spy:
+                self.assertFalse(ex.cancel_job("REAPED"), "已回收进程不得再发 killpg")
+            spy.assert_not_called()
+            self.assertFalse(active.cancel_requested.is_set(), "已回收进程须清除 cancel 标记")
+
+            proc.poll.return_value = None
+            active.cancel_requested.clear()
+            with mock.patch.object(hx, "IS_WINDOWS", False), \
+                    mock.patch.object(hx.os, "killpg", side_effect=ProcessLookupError("gone"), create=True):
+                self.assertFalse(ex.cancel_job("REAPED"), "poll 与 killpg 间退出视为已结束, 不虚报 cancel_failed")
+            self.assertFalse(active.cancel_requested.is_set())
+        finally:
+            ex._active.clear()
 
 
 if __name__ == "__main__":

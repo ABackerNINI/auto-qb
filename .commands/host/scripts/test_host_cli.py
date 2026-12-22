@@ -6,7 +6,10 @@
 - test_service_job_list_scoped_and_newest_first  job.list 仅当前会话且按创建时间倒序; 跨会话作业不泄露
 - test_service_job_log_chunks_and_last           job.log 按 offset 分块(含多字节边界)/--last 取最近一条/全文拼接
 - test_service_job_resolution_candidates_max3    未命中只列当前会话近似候选(<=3, 不自动采用); 跨会话 id 按不存在处理
-- test_service_job_cancel_only_queued            job.cancel 只取消 queued; running/终态 -> not_cancellable; 跨会话不可见
+- test_service_job_cancel_queued_and_running     job.cancel 覆盖 queued/running; 终态 -> not_cancellable; 跨会话不可见
+- test_service_job_cancel_running_contract       running 强杀同步确认: cancelled/error/timed_out=False/槽释放/重复幂等
+- test_service_job_cancel_running_error_paths    running 强杀抛错与同步等待超时 -> cancel_failed/cancel_timeout 不谎报成功
+- test_cli_job_cancel_error_paths                host.job cancel 超时/强杀失败/跨会话拒绝走 _print_control_error 返回 rc=1
 - test_service_session_control_ops               session.ensure/list/end 控制面; F2 token/归属校验/mismatch; end 后 token 失效
 - test_service_session_end_accepts_alias         F20 daemon session.end 按 aliases 解析主会话, 别名不算 session_mismatch
 - test_service_read_control_does_not_touch_session F8 只读控制操作不 touch 会话 last_used_at
@@ -46,6 +49,7 @@ import host_client as hc  # noqa: E402
 import host_daemon as hd  # noqa: E402
 import host_ids  # noqa: E402
 import host_protocol as proto  # noqa: E402
+import host_queue as hq  # noqa: E402
 import host_service as hs  # noqa: E402
 import host_session as hsess  # noqa: E402
 from host_protocol import HostControlRequest, HostRequest  # noqa: E402
@@ -81,26 +85,59 @@ def _wait_listening(pipe_name: str, timeout: float = 5.0) -> None:
 
 
 class FakeExecutor:
-    """可控假执行器: 支持阻塞/写日志/进程树查询返回 False。"""
+    """可控假执行器: 支持阻塞/写日志/进程树查询返回 False/外部强杀。"""
 
     def __init__(self):
         self.block = False
         self.release = threading.Event()
         self.logs: dict[str, str] = {}
         self.calls: list[str] = []
+        self.cancel_calls: list[str] = []
+        self.cancel_error: Exception | None = None
+        self.cancel_converge_delay: float | None = None
+        self.cancel_requested: set[str] = set()
 
     def process_in_any_job(self, pid: int, created: int = 0) -> bool:
         return False
 
+    def cancel_job(self, job_id: str) -> bool:
+        key = str(job_id)
+        self.cancel_calls.append(key)
+        if self.cancel_error is not None:
+            raise self.cancel_error
+        if key not in self.calls:
+            return False
+
+        def converge():
+            self.cancel_requested.add(key)
+            self.release.set()
+
+        if self.cancel_converge_delay is not None:
+            threading.Timer(self.cancel_converge_delay, converge).start()
+        else:
+            converge()
+        return True
+
     def run_job(self, job: dict, *, timeout_seconds=None) -> dict:
-        self.calls.append(str(job.get("id")))
+        key = str(job.get("id"))
+        self.calls.append(key)
         if self.block:
             self.release.wait(10)
         log_path = None
-        text = self.logs.get(str(job.get("id")))
+        text = self.logs.get(key)
         if text is not None:
             logs_dir = Path(job.get("log_path") or (Path(job.get("cwd", ".")) / "dummy")).parent
             log_path = str(job.get("log_path") or "")
+        if key in self.cancel_requested:
+            return {
+                "status": "cancelled",
+                "rc": 1,
+                "elapsed": 0.01,
+                "timed_out": False,
+                "log_path": log_path,
+                "error": "cancelled while running",
+                "pid": 123,
+            }
         return {
             "status": "done",
             "rc": 0,
@@ -373,7 +410,7 @@ class ServiceControlTest(ServiceControlTestBase):
         empty = self.control("job.log", token=self.token_a, last=True)
         self.assertTrue(empty["ok"], "有作业时 --last 应命中")
 
-    def test_service_job_cancel_only_queued(self):
+    def test_service_job_cancel_queued_and_running(self):
         self.executor.block = True
         resp1 = self.service.handle(self.submit_request())
         self.assertTrue(resp1["ok"], resp1)
@@ -397,13 +434,90 @@ class ServiceControlTest(ServiceControlTestBase):
         self.assertEqual(again["status"], "cancelled")
 
         running = self.control("job.cancel", token=self.token_a, job=running_id)
-        self.assertFalse(running["ok"], running)
-        self.assertEqual(running["code"], "not_cancellable")
-        self.assertEqual(running["status"], "running")
+        self.assertTrue(running["ok"], running)
+        self.assertEqual(running["status"], "cancelled")
+        self.assertEqual(running["job_info"]["error"], "cancelled while running")
+        self.assertFalse(running["job_info"]["timed_out"])
+        self.assertEqual(self.service.store.require_job(running_id)["status"], "cancelled")
+        self.assertEqual(self.service.queue.snapshot()["running"], [])
+
+        again_running = self.control("job.cancel", token=self.token_a, job=running_id)
+        self.assertFalse(again_running["ok"], again_running)
+        self.assertEqual(again_running["code"], "not_cancellable")
 
         other = self.control("job.cancel", token=self.token_b, job=running_id)
         self.assertFalse(other["ok"], other)
         self.assertEqual(other["code"], "job_not_found")
+
+    def test_service_job_cancel_running_contract(self):
+        self.executor.block = True
+        resp = self.service.handle(self.submit_request())
+        self.assertTrue(resp["ok"], resp)
+        running_id = resp["job"]
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not self.service.queue.snapshot()["running"]:
+            time.sleep(0.01)
+        next_id = self.service.handle(self.submit_request())["job"]
+        self.assertEqual(self.service.queue.snapshot()["queued"], [next_id])
+
+        cancelled = self.control("job.cancel", token=self.token_a, job=running_id)
+        self.assertTrue(cancelled["ok"], cancelled)
+        self.assertEqual(cancelled["job"], running_id)
+        self.assertEqual(cancelled["status"], "cancelled")
+        info = cancelled["job_info"]
+        self.assertEqual(info["status"], "cancelled")
+        self.assertEqual(info["error"], "cancelled while running")
+        self.assertFalse(info["timed_out"])
+        self.assertIsNotNone(info["finished_at"])
+        self.assertEqual(self.executor.cancel_calls, [running_id])
+        self.assertNotIn(running_id, self.service.queue.snapshot()["running"], "被强杀作业必须释放并发槽")
+
+        # 终态幂等 + 跨会话拒绝
+        again = self.control("job.cancel", token=self.token_a, job=running_id)
+        self.assertFalse(again["ok"], again)
+        self.assertEqual(again["code"], "not_cancellable")
+        self.assertEqual(again["status"], "cancelled")
+        cross = self.control("job.cancel", token=self.token_b, job=running_id)
+        self.assertFalse(cross["ok"], cross)
+        self.assertEqual(cross["code"], "job_not_found")
+
+        self.assertTrue(self.service.queue.wait_idle(timeout=5))
+        self.assertEqual(self.service.store.require_job(next_id)["status"], "done")
+
+    def test_service_job_cancel_running_error_paths(self):
+        self.executor.block = True
+        resp = self.service.handle(self.submit_request())
+        self.assertTrue(resp["ok"], resp)
+        running_id = resp["job"]
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not self.service.queue.snapshot()["running"]:
+            time.sleep(0.01)
+
+        # 强杀抛错 -> cancel_failed, 不谎报成功且不私写终态; 异常文案凭据脱敏
+        token = host_ids.new_token()
+        compact = host_ids.token_key(token)
+        self.executor.cancel_error = OSError(f"terminate denied token={token} compact={compact}")
+        failed = self.control("job.cancel", token=self.token_a, job=running_id)
+        self.assertFalse(failed["ok"], failed)
+        self.assertEqual(failed["code"], "cancel_failed")
+        self.assertIn("terminate denied", failed["message"])
+        self.assertNotIn(token, failed["message"])
+        self.assertNotIn(compact, failed["message"])
+        self.assertIn("[token]", failed["message"])
+        self.assertEqual(self.service.store.require_job(running_id)["status"], "running")
+        self.executor.cancel_error = None
+
+        # 同步等待上限超时 -> cancel_timeout, 作业线程兜底收敛
+        with mock.patch.object(hq, "DEFAULT_CANCEL_WAIT_SECONDS", 0.2):
+            self.executor.cancel_converge_delay = 0.6
+            started = time.monotonic()
+            timed_out = self.control("job.cancel", token=self.token_a, job=running_id)
+            elapsed = time.monotonic() - started
+        self.assertFalse(timed_out["ok"], timed_out)
+        self.assertEqual(timed_out["code"], "cancel_timeout")
+        self.assertLess(elapsed, 2.0)
+        self.assertTrue(self.service.queue.wait_idle(timeout=5))
+        self.assertEqual(self.service.store.require_job(running_id)["status"], "cancelled")
 
     def test_service_session_control_ops(self):
         new_repo = self.base / "repo2"
@@ -818,6 +932,25 @@ class CliTest(unittest.TestCase):
         rc, out = self.run_cli(cli.cmd_job_cancel, None, last=False)
         self.assertEqual(rc, 1)
         self.assertIn("需要作业 id 或 --last", out)
+
+    def test_cli_job_cancel_error_paths(self):
+        for code, message in (
+            ("cancel_timeout", "等待作业 ID-0002 强杀终态超时(8s)"),
+            ("cancel_failed", "强杀作业 ID-0002 失败: OSError: terminate denied"),
+            ("job_not_found", "作业不存在(当前会话): ID-0002"),
+            ("not_cancellable", "作业 ID-0002 当前状态: done, 无法取消(仅排队或运行中作业可取消)"),
+        ):
+            with mock.patch.object(cli, "_find_root", return_value=self.repo), \
+                    mock.patch.object(cli, "_current_token", return_value="tok"), \
+                    mock.patch.object(cli, "_control", return_value={
+                        "ok": False, "code": code, "message": message,
+                    }):
+                rc, out = self.run_cli(cli.cmd_job_cancel, "ID-0002")
+            self.assertEqual(rc, 1, f"{code} 必须返回 rc=1, 不谎报成功")
+            self.assertIn("[STOP] host.job", out)
+            self.assertIn(message, out)
+            self.assertIn(f"({code})", out)
+            self.assertNotIn("cancelled job=", out)
 
     def test_current_session_id_multi_harness(self):
         import host_session as hsess

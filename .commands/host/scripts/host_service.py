@@ -271,7 +271,10 @@ class HostService:
             if op == "job.status":
                 return ok_response("job.status", job=self._job_summary(record))
             if op == "job.cancel":
-                cancelled = self.queue.cancel(job_id, session_id=sid)
+                try:
+                    cancelled = self.queue.cancel(job_id, session_id=sid)
+                except QueueError as exc:
+                    return error_response(exc.code, redact_credentials(str(exc)), job=job_id)
                 if cancelled:
                     refreshed = self.store.get_job(job_id) or record
                     summary = self._job_summary(refreshed)
@@ -280,7 +283,7 @@ class HostService:
                 status = str(refreshed.get("status") or "").lower()
                 return error_response(
                     "not_cancellable",
-                    f"只能取消尚未开始的作业; 作业 {job_id} 当前状态: {status}",
+                    f"作业 {job_id} 当前状态: {status}, 无法取消(仅排队或运行中作业可取消)",
                     job=job_id,
                     status=status,
                     job_info=self._job_summary(refreshed),

@@ -30,7 +30,7 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from host_protocol import HOST_MARKER_PREFIX, MAX_MARKER_VALUE_LEN
@@ -551,13 +551,17 @@ class _ActiveJob:
     job: JobObject | None
     pid: int
     created: int
+    cancel_requested: threading.Event = field(default_factory=threading.Event)
+    proc: subprocess.Popen | None = None  # POSIX: 用于强杀前确认进程未被 wait 回收, 防 PID 复用误杀
 
 
-def _kill_group(pgid: int) -> None:
+def _kill_group(pgid: int, *, raise_on_error: bool = False) -> None:
+    """向进程组发 SIGKILL; 默认吞错误(超时/清理路径), cancel 路径置 raise_on_error 让失败可传播。"""
     try:
         os.killpg(int(pgid), getattr(signal, "SIGKILL", signal.SIGTERM))
     except (ProcessLookupError, PermissionError, OSError):
-        pass
+        if raise_on_error:
+            raise
 
 
 def tail_log(log_path, max_lines: int = TAIL_DEFAULT_LINES, max_bytes: int = TAIL_MAX_BYTES) -> str:
@@ -632,6 +636,46 @@ class JobExecutor:
                 return True  # 取不到创建时间时 fail-closed, 宁可误拒不可放过自锁
         return False
 
+    # ---- 外部强杀(host.job cancel 对运行中作业)
+
+    def cancel_job(self, job_id: str) -> bool:
+        """强杀指定运行中作业的整棵进程树并打 cancel 标记; 无活跃句柄返回 False。
+
+        仅由 cancel 线程调用: 打标记 + 触发强杀, 绝不直接写终态; 终态由作业线程在
+        run_job 识别标记后统一返回 cancelled, 再由 JobQueue._finish_locked 落盘。
+        标记先于强杀置位, 保证作业线程 Wait 返回时必已可见; 强杀抛错则回退标记并上抛,
+        让上层报明确错误、状态由作业线程兜底收敛。
+        """
+        key = str(job_id)
+        with self._active_lock:
+            active = self._active.get(key)
+            if active is None:
+                return False  # F4 僵死态(无句柄)或已自然结束: 本轮不强改状态
+            active.cancel_requested.set()
+            try:
+                if IS_WINDOWS:
+                    if active.job is None:
+                        raise ExecutionError("cancel_unavailable", "作业缺少 Job Object 句柄, 无法强杀")
+                    active.job.terminate(1)
+                else:
+                    # POSIX: proc.wait 在 _active_lock 外回收进程, 故强杀前用 proc.poll() 确认
+                    # 主进程尚未被回收(否则 pid 可能已复用), 已回收则清标记视为无活跃句柄返回 False,
+                    # 残留子孙交由 _execute_posix 的 finally 清理; 其余强杀失败须传播避免虚报成功。
+                    proc = active.proc
+                    if proc is not None and proc.poll() is not None:
+                        active.cancel_requested.clear()
+                        return False
+                    try:
+                        _kill_group(active.pid, raise_on_error=True)
+                    except ProcessLookupError:
+                        # poll 与 killpg 之间进程恰好退出: 视为已结束, 不虚报 cancel_failed
+                        active.cancel_requested.clear()
+                        return False
+            except Exception:
+                active.cancel_requested.clear()
+                raise
+        return True
+
     # ---- 执行入口
 
     def run_job(self, job: dict, *, timeout_seconds=None) -> dict:
@@ -705,6 +749,7 @@ class JobExecutor:
         pid = 0
         log_file = None
         null_file = None
+        cancel_requested = threading.Event()
         try:
             log_file = open(log_path, "wb")
             null_file = open(os.devnull, "rb", buffering=0)
@@ -723,7 +768,9 @@ class JobExecutor:
                 raise ExecutionError("job_assign_failed", f"进程加入 Job Object 失败: {exc}") from exc
             created = process_creation_time(pid) or 0
             with self._active_lock:
-                self._active[job_id] = _ActiveJob(job_id=job_id, job=job_obj, pid=pid, created=created)
+                self._active[job_id] = _ActiveJob(
+                    job_id=job_id, job=job_obj, pid=pid, created=created, cancel_requested=cancel_requested,
+                )
             if _k32.ResumeThread(h_thread) == 0xFFFFFFFF:
                 raise ExecutionError("resume_failed", f"ResumeThread 失败: {_win_error_text()}")
             _k32.CloseHandle(h_thread)
@@ -757,14 +804,19 @@ class JobExecutor:
             except OSError:
                 pass
             elapsed = time.monotonic() - started
-            status = "timed_out" if timed_out else ("done" if rc == 0 else "failed")
+            if cancel_requested.is_set():
+                status, error, timed_out = "cancelled", "cancelled while running", False
+            elif timed_out:
+                status, error = "timed_out", None
+            else:
+                status, error = ("done" if rc == 0 else "failed"), None
             return {
                 "status": status,
                 "rc": rc,
                 "elapsed": elapsed,
                 "timed_out": timed_out,
                 "log_path": str(log_path),
-                "error": None,
+                "error": error,
                 "pid": pid,
             }
         finally:
@@ -788,6 +840,7 @@ class JobExecutor:
         started = time.monotonic()
         timed_out = False
         wait_abandoned = False
+        cancel_requested = threading.Event()
         with open(log_path, "wb") as log_file:
             try:
                 proc = subprocess.Popen(
@@ -802,7 +855,9 @@ class JobExecutor:
             except OSError as exc:
                 raise ExecutionError("spawn_failed", f"启动作业进程失败: {exc}") from exc
             with self._active_lock:
-                self._active[job_id] = _ActiveJob(job_id=job_id, job=None, pid=proc.pid, created=0)
+                self._active[job_id] = _ActiveJob(
+                    job_id=job_id, job=None, pid=proc.pid, created=0, cancel_requested=cancel_requested, proc=proc,
+                )
             try:
                 try:
                     rc = proc.wait(timeout=effective_timeout)
@@ -822,17 +877,23 @@ class JobExecutor:
                             rc = None
                             wait_abandoned = True
             finally:
-                _kill_group(proc.pid)  # 清理进程组内残留子孙
+                # 摘除 _active 后清进程组内残留子孙; cancel_job 强杀前另用 proc.poll() 核对
+                # 主进程是否已被回收, 避免对已回收/复用的 pid 发 killpg。
                 with self._active_lock:
                     self._active.pop(job_id, None)
+                _kill_group(proc.pid)  # 清理进程组内残留子孙
         elapsed = time.monotonic() - started
-        status = "timed_out" if timed_out else ("done" if rc == 0 else "failed")
+        if cancel_requested.is_set():
+            status, error, timed_out = "cancelled", "cancelled while running", False
+        else:
+            status = "timed_out" if timed_out else ("done" if rc == 0 else "failed")
+            error = "wait_timeout_after_kill" if wait_abandoned else None
         return {
             "status": status,
             "rc": -1 if rc is None else int(rc),
             "elapsed": elapsed,
             "timed_out": timed_out,
             "log_path": str(log_path),
-            "error": "wait_timeout_after_kill" if wait_abandoned else None,
+            "error": error,
             "pid": proc.pid,
         }

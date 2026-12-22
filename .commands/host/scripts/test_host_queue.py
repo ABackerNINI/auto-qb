@@ -5,10 +5,20 @@
 - test_fifo_serial_default_concurrency           默认并发 1 时跨 clone 全局 FIFO 串行, 终态字段齐全
 - test_concurrency_two_different_clones_parallel concurrency=2 时不同 clone 真正并行
 - test_same_clone_serialized_despite_concurrency 同 clone 即使有空槽也串行; 同会话跨 clone 串行
+- test_same_session_serialized_across_clones    同会话跨 clone 串行(不同 clone 也不得并行)
 - test_same_clone_case_insensitive_windows       Windows 下路径大小写不同仍视为同 clone(仅 Windows)
 - test_fifo_eligible_scan_skips_blocked_head     队头被同 clone 挡住时按 FIFO 扫描让后面无冲突作业先跑
 - test_timeout_starts_when_running_and_caps      超时开跑才计时; 传执行器超时 = min(作业 timeout, job_max_seconds)
-- test_cancel_queued_only                       仅本会话 queued 可取消(落盘 cancelled 且不再调度); 运行中/终态/未知返回 False; 跨会话拒绝
+- test_cancel_queued_only                       仅本会话 queued 可取消(落盘 cancelled 且不再调度); 无强杀能力时运行中/终态/未知返回 False; 跨会话拒绝
+- test_cancel_running_job_status_contract       running 触执行器强杀并同步等终态: cancelled/error/timed_out=False/finished_at/槽释放
+- test_finish_locked_keeps_cancelled             _RUNNER_STATUSES 纳入 cancelled, 归一化回归(非 0 rc/timed_out 不吞成 failed)
+- test_cancel_running_wait_timeout_and_deadlock 等待上限超时抛 cancel_timeout 且不持 _cond 死锁, 作业线程兜底收敛
+- test_cancel_running_abort_failure             强杀抛错抛 cancel_failed 不谎报成功, 作业线程兜底收敛
+- test_cancel_running_concurrent_repeated       并发重复 cancel 幂等(仅一者 True), 无死锁, 终态 cancelled
+- test_cancel_running_without_aborter_capability 自定义 runner 无 cancel_job 能力时 running cancel 返回 False 不谎报成功
+- test_cancel_running_aborter_returns_false_no_leak aborter 返回 False 不残留 _cancelling, 再次 cancel 可重新触发强杀
+- test_cancel_running_converges_to_non_cancelled 强杀后收敛 done/failed/timed_out 时 cancel 返回 False 不谎报成功
+- test_cancel_invalid_wait_timeout             cancel 的 wait_timeout 非法值(负数/bool/NaN/inf/非数值)抛 ValueError 且不触发强杀
 - test_runner_failures_and_result_mapping        runner 异常/非 dict/非零 rc/未知 status/timed_out 归一化, 不拖垮队列
 - test_runner_error_redacts_credentials          runner 异常文本里的 token 凭据在记录/落盘中被过滤
 - test_snapshot_and_wait                         snapshot 状态; wait/wait_idle 超时与非法参数(含 NaN/inf); 未知作业报错
@@ -75,7 +85,10 @@ time.sleep(30)
 class FakeRunner:
     """可控假执行器: 记录 start/end 顺序与并发数, 支持闸门(Event)与按任务定制返回。"""
 
-    def __init__(self, *, delays=None, gates=None, results=None, raises=None):
+    def __init__(
+        self, *, delays=None, gates=None, results=None, raises=None, cancel_gates=None, cancel_raises=None,
+        cancel_return_false=None, cancel_no_mark=None,
+    ):
         self.lock = threading.Lock()
         self.events = []
         self.started = {}
@@ -86,6 +99,13 @@ class FakeRunner:
         self.gates = gates or {}
         self.results = results or {}
         self.raises = raises or {}
+        self.job_tasks = {}
+        self.cancel_calls = []
+        self.cancel_triggered = set()
+        self.cancel_gates = cancel_gates or {}
+        self.cancel_raises = cancel_raises or {}
+        self.cancel_return_false = set(cancel_return_false or ())
+        self.cancel_no_mark = set(cancel_no_mark or ())
 
     def _event(self, task):
         with self.lock:
@@ -105,12 +125,28 @@ class FakeRunner:
         with self.lock:
             return any(k == "start" and t == task for k, t, _ in self.events)
 
+    def cancel_job(self, job_id: str) -> bool:
+        with self.lock:
+            self.cancel_calls.append(str(job_id))
+            task = self.job_tasks.get(str(job_id))
+            if task in self.cancel_raises:
+                raise self.cancel_raises[task]
+            if task in self.cancel_return_false or task is None or task not in self.active:
+                return False
+            if task not in self.cancel_no_mark:
+                self.cancel_triggered.add(task)
+            gate = self.cancel_gates.get(task)
+            if gate is not None:
+                gate.set()
+            return True
+
     def run_job(self, job, *, timeout_seconds=None):
         task = job["task"]
         ev = self._event(task)
         with self.lock:
             self.events.append(("start", task, time.monotonic()))
             self.timeouts[task] = timeout_seconds
+            self.job_tasks[str(job.get("id"))] = task
             self.active.add(task)
             self.max_active = max(self.max_active, len(self.active))
         ev.set()
@@ -123,6 +159,11 @@ class FakeRunner:
                 time.sleep(delay)
             if task in self.raises:
                 raise self.raises[task]
+            if task in self.cancel_triggered:
+                return {
+                    "status": "cancelled", "rc": 1, "elapsed": 0.01, "timed_out": False,
+                    "log_path": None, "error": "cancelled while running", "pid": 1234,
+                }
             res = self.results.get(
                 task,
                 {"status": "done", "rc": 0, "elapsed": 0.01, "timed_out": False,
@@ -411,7 +452,6 @@ class QueueTest(QueueTestBase):
         self.assertFalse(rec_b["timed_out"])
         self.assertEqual(q.snapshot()["queued"], [j_c["id"]])
         self.assertFalse(q.cancel(j_b["id"], session_id="s2"), "已取消不得重复取消")
-        self.assertFalse(q.cancel(j_a["id"], session_id="s1"), "运行中作业不可取消")
         self.assertFalse(q.cancel(host_ids.new_job_id(), session_id="s1"), "不存在的作业返回 False")
         with self.assertRaises(host_ids.IdentifierError):
             q.cancel("not-a-job-id", session_id="s1")
@@ -1023,6 +1063,195 @@ class QueueTest(QueueTestBase):
         # 清理: 释放旧队列被闸门挡住的线程
         gate_a.set()
         q1.shutdown(wait=True, timeout=5)
+
+
+class CancelRunningJobTest(QueueTestBase):
+    """running 作业强杀取消: 同步确认 / 终态契约 / 归一化回归 / 死锁与超时边界。"""
+
+    def test_cancel_running_job_status_contract(self):
+        gate_a = threading.Event()
+        runner = FakeRunner(gates={"A": gate_a})
+        q = self.make_queue(runner, concurrency=1)
+        j_a = self.sub(q, "A", root=self.root_a, session="s1")
+        self.assertTrue(runner.wait_started("A"))
+        j_b = self.sub(q, "B", root=self.root_b, session="s2")
+        timer = threading.Timer(0.15, gate_a.set)
+        timer.start()
+        try:
+            self.assertTrue(q.cancel(j_a["id"], session_id="s1", wait_timeout=5.0),
+                            "强杀后应同步等终态落盘并返回成功")
+        finally:
+            timer.cancel()
+        rec_a = q.get_job(j_a["id"], session_id="s1")
+        self.assertEqual(rec_a["status"], "cancelled")
+        self.assertEqual(rec_a["error"], "cancelled while running")
+        self.assertFalse(rec_a["timed_out"])
+        self.assertIsNotNone(rec_a["finished_at"])
+        self.assertGreaterEqual(rec_a["finished_at"], rec_a["started_at"])
+        self.assertEqual(runner.cancel_calls, [j_a["id"]])
+        self.assertNotIn(j_a["id"], q.snapshot()["running"], "被取消作业必须释放并发槽")
+        self.assertFalse(q.cancel(j_a["id"], session_id="s1"), "终态重复 cancel 幂等返回 False")
+        self.assertTrue(q.wait_idle(timeout=5))
+        self.assertEqual(q.get_job(j_b["id"], session_id="s2")["status"], "done", "释放槽后排队作业应继续调度")
+
+    def test_finish_locked_keeps_cancelled(self):
+        self.assertIn("cancelled", hq._RUNNER_STATUSES)
+        runner = FakeRunner()
+        q = self.make_queue(runner, concurrency=1)
+        job = self.sub(q, "NORM", root=self.root_a, session="s1")
+        self.assertTrue(runner.wait_started("NORM"))
+        for outcome in (
+            {"status": "cancelled", "rc": 1, "timed_out": False, "error": "cancelled while running"},
+            {"status": "cancelled", "rc": 1, "timed_out": True, "error": "cancelled while running"},
+            {"status": "cancelled", "rc": 0, "timed_out": False, "error": "cancelled while running"},
+            {"status": "cancelled", "rc": 1, "timed_out": True},  # 缺 error 补默认文案
+            {"status": "cancelled", "rc": 1, "timed_out": False, "error": ""},  # 空 error 补默认文案
+        ):
+            q._finish_locked(job["id"], job, outcome)
+            rec = self.store.require_job(job["id"])
+            self.assertEqual(rec["status"], "cancelled", f"归一化不得吞掉 cancelled: {outcome}")
+            self.assertEqual(rec["error"], "cancelled while running")
+            self.assertFalse(rec["timed_out"])
+        # 未知 status 仍按既有规则归一化(回归)
+        q._finish_locked(job["id"], job, {"status": "weird", "rc": 0, "timed_out": False, "error": None})
+        self.assertEqual(self.store.require_job(job["id"])["status"], "done")
+        q._finish_locked(job["id"], job, {"status": "weird", "rc": 3, "timed_out": False, "error": None})
+        self.assertEqual(self.store.require_job(job["id"])["status"], "failed")
+
+    def test_cancel_running_wait_timeout_and_deadlock(self):
+        gate_a = threading.Event()
+        runner = FakeRunner(gates={"A": gate_a})
+        q = self.make_queue(runner, concurrency=1)
+        j_a = self.sub(q, "A", root=self.root_a, session="s1")
+        self.assertTrue(runner.wait_started("A"))
+        started = time.monotonic()
+        with self.assertRaises(hq.QueueError) as ctx:
+            q.cancel(j_a["id"], session_id="s1", wait_timeout=0.2)
+        elapsed = time.monotonic() - started
+        self.assertEqual(ctx.exception.code, "cancel_timeout")
+        self.assertEqual(q._cancelling, set(), "等待超时异常出口必须清理 _cancelling")
+        self.assertLess(elapsed, 2.0, "等待上限超时不得卡死调用方")
+        self.assertTrue(q._cond.acquire(blocking=False), "超时后不得仍持有 _cond(死锁)")
+        q._cond.release()
+        self.assertEqual(q.get_job(j_a["id"], session_id="s1")["status"], "running",
+                         "超时不得由 cancel 线程私写终态")
+        gate_a.set()
+        self.assertTrue(q.wait_idle(timeout=5))
+        self.assertIn(q.get_job(j_a["id"], session_id="s1")["status"], hs.TERMINAL_STATUSES,
+                      "作业线程兜底收敛, 不留在 running")
+
+    def test_cancel_running_abort_failure(self):
+        gate_a = threading.Event()
+        runner = FakeRunner(gates={"A": gate_a}, cancel_raises={"A": OSError("terminate denied")})
+        q = self.make_queue(runner, concurrency=1)
+        j_a = self.sub(q, "A", root=self.root_a, session="s1")
+        self.assertTrue(runner.wait_started("A"))
+        with self.assertRaises(hq.QueueError) as ctx:
+            q.cancel(j_a["id"], session_id="s1", wait_timeout=0.3)
+        self.assertEqual(ctx.exception.code, "cancel_failed")
+        self.assertEqual(q._cancelling, set(), "强杀抛错异常出口必须清理 _cancelling")
+        self.assertIn("terminate denied", str(ctx.exception))
+        self.assertEqual(q.get_job(j_a["id"], session_id="s1")["status"], "running",
+                         "强杀失败不得谎报成功或私写终态")
+        gate_a.set()
+        self.assertTrue(q.wait_idle(timeout=5))
+        self.assertEqual(q.get_job(j_a["id"], session_id="s1")["status"], "done")
+
+    def test_cancel_running_concurrent_repeated(self):
+        gate_a = threading.Event()
+        runner = FakeRunner(gates={"A": gate_a})
+        q = self.make_queue(runner, concurrency=1)
+        j_a = self.sub(q, "A", root=self.root_a, session="s1")
+        self.assertTrue(runner.wait_started("A"))
+        results = []
+        errors = []
+        barrier = threading.Barrier(5)
+
+        def worker():
+            barrier.wait()
+            try:
+                results.append(q.cancel(j_a["id"], session_id="s1", wait_timeout=5.0))
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, daemon=True) for _ in range(5)]
+        for thread in threads:
+            thread.start()
+        timer = threading.Timer(0.1, gate_a.set)
+        timer.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        timer.cancel()
+        self.assertFalse(any(t.is_alive() for t in threads), "并发 cancel 不得死锁")
+        self.assertEqual(errors, [])
+        self.assertEqual(results, [True] * 5, "并发重复 cancel 均同步确认终态 cancelled 且幂等")
+        self.assertEqual(runner.cancel_calls, [j_a["id"]], "强杀只触发一次")
+        rec = q.get_job(j_a["id"], session_id="s1")
+        self.assertEqual(rec["status"], "cancelled")
+        self.assertEqual(rec["error"], "cancelled while running")
+        self.assertFalse(rec["timed_out"])
+        self.assertEqual(q.snapshot()["running"], [])
+
+    def test_cancel_running_without_aborter_capability(self):
+        gate = threading.Event()
+        runner = FakeRunner(gates={"A": gate})
+        q = self.make_queue(
+            lambda job, *, timeout_seconds=None: runner.run_job(job, timeout_seconds=timeout_seconds),
+            concurrency=1,
+        )
+        j_a = self.sub(q, "A", root=self.root_a, session="s1")
+        self.assertTrue(runner.wait_started("A"))
+        self.assertFalse(q.cancel(j_a["id"], session_id="s1"), "无 cancel_job 能力不得谎报成功")
+        self.assertEqual(q.get_job(j_a["id"], session_id="s1")["status"], "running")
+        gate.set()
+        self.assertTrue(q.wait_idle(timeout=5))
+        self.assertEqual(q.get_job(j_a["id"], session_id="s1")["status"], "done")
+
+    def test_cancel_running_aborter_returns_false_no_leak(self):
+        gate_a = threading.Event()
+        runner = FakeRunner(gates={"A": gate_a}, cancel_gates={"A": gate_a}, cancel_return_false={"A"})
+        q = self.make_queue(runner, concurrency=1)
+        j_a = self.sub(q, "A", root=self.root_a, session="s1")
+        self.assertTrue(runner.wait_started("A"))
+        self.assertFalse(q.cancel(j_a["id"], session_id="s1"), "无活跃句柄返回 False")
+        self.assertEqual(q.get_job(j_a["id"], session_id="s1")["status"], "running")
+        self.assertNotIn(j_a["id"], q._cancelling, "提前 return 必须清理 _cancelling, 不得残留")
+        runner.cancel_return_false.clear()
+        self.assertTrue(q.cancel(j_a["id"], session_id="s1", wait_timeout=5.0),
+                        "再次 cancel 必须重新触发强杀而非空等超时")
+        self.assertEqual(runner.cancel_calls, [j_a["id"], j_a["id"]])
+        self.assertEqual(q.get_job(j_a["id"], session_id="s1")["status"], "cancelled")
+
+    def test_cancel_running_converges_to_non_cancelled(self):
+        for status, rc in (("done", 0), ("failed", 2), ("timed_out", 1)):
+            with self.subTest(status=status):
+                gate = threading.Event()
+                runner = FakeRunner(
+                    gates={"A": gate}, cancel_gates={"A": gate}, cancel_no_mark={"A"},
+                    results={"A": {"status": status, "rc": rc, "elapsed": 0.01,
+                                   "timed_out": status == "timed_out", "error": None, "pid": 1234}},
+                )
+                q = self.make_queue(runner, concurrency=1)
+                j_a = self.sub(q, "A", root=self.root_a, session="s1")
+                self.assertTrue(runner.wait_started("A"))
+                self.assertFalse(q.cancel(j_a["id"], session_id="s1", wait_timeout=5.0),
+                                 "强杀后收敛为非 cancelled 终态不得谎报成功")
+                rec = q.get_job(j_a["id"], session_id="s1")
+                self.assertEqual(rec["status"], status)
+                self.assertEqual(q._cancelling, set())
+
+    def test_cancel_invalid_wait_timeout(self):
+        gate = threading.Event()
+        runner = FakeRunner(gates={"A": gate})
+        q = self.make_queue(runner, concurrency=1)
+        j_a = self.sub(q, "A", root=self.root_a, session="s1")
+        self.assertTrue(runner.wait_started("A"))
+        for bad in (-1, -0.1, True, float("inf"), float("nan"), "5", object()):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                q.cancel(j_a["id"], session_id="s1", wait_timeout=bad)
+        self.assertEqual(runner.cancel_calls, [], "非法参数不得触发强杀")
+        self.assertEqual(q.get_job(j_a["id"], session_id="s1")["status"], "running")
+        gate.set()
 
 
 if __name__ == "__main__":

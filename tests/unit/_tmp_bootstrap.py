@@ -92,6 +92,7 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
   每轨尾线与辉光末段唯一, 静止拍辉光回 n-1 / rewin 数据一次落地且显示锚一格滑入有 >2px 中间帧 /
   hidden->visible 同 seq 回场收口 redraw 且零残留 rAF)
 - tests/unit/test_webui_seedview_partial_group_fallback.py: 种子页 groups 缺席时删除框部分组回退 node 电池 (方案 D: occ_key 惰性索引 / 四不触发 / _findGroup 合成最小组与权威优先级 / _delExpandHashes 补集 / _deleteView 与辅种页逐字段一致 / 辅种页零回归)
+- .commands/host/scripts/test_host_{executor,queue,cli,integration}.py (改动既有文件): daemon host 强杀运行中作业 cancel 契约 (计划 26-12-22-2222: Win/POSIX 两路径强杀进程树 + cancelled 终态/error/timed_out=False + _finish_locked 归一化回归 + queue 同步等终态/超时不死锁/并发幂等 + CLI 报错码/凭据脱敏 + 真管道槽释放 + 评审 r1 补无 aborter 能力/aborter 返回 False 无 _cancelling 残留/非 cancelled 收敛/wait_timeout 非法值/缺 Job 句柄/POSIX killpg 失败传播 + r2 补 Win cancel 优先级打桩/POSIX 已回收 pid 不发 killpg/cancelled 默认 error/两条异常出口 _cancelling 清理)
 """
 from __future__ import annotations
 
