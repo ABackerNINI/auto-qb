@@ -1,0 +1,15 @@
+key: webui-delete-dialog-hr-title-nowrap
+topic: webui-delete-dialog-hr-title-nowrap
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-23 03:04
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '删除确认框 H&R 风险标题折行: 四皮肤 dialogs.css 的 .del-block-hd .t 由固定 flex-basis 56px 改为 flex:0 0 auto + min-width:56px + white-space:nowrap; 同类扫描仅此一处; test.one 71 passed'
+hold: ''
+checksum: 26c881884abb57be6c5b1beb51eda4efc4f3e603da5a4e78c0b1d10cd8426754
