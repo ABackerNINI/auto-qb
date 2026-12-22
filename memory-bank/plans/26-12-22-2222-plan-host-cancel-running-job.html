@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>daemon host 强杀运行中作业能力计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="host-cancel-running-job">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-22-2222">
+<meta name="doc-updated" content="26-12-22-2222">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-22-2222-host-cancel-running-job.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: host-cancel-running-job</div>
+<h1>daemon host 强杀运行中作业能力计划</h1>
+<p class="lede">本篇只回答: 怎么把 <code>host.job cancel</code> 从「只能取消尚未开始的排队作业」扩展为能强杀正在运行的作业，并给出跨线程、跨平台的同步确认与终态交接方案。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-22-2222 · <b>doc-updated</b> 26-12-22-2222 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-22 会话 grilling（3 轮共 11 项 D1–D11，用户全部按推荐拍板）；现状事实由两路只读子代理取证（daemon/队列/执行器全链 + 状态/测试/坑档）
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>目标：<span class="good">补齐</span> <code>JobQueue.cancel()</code> 对 <code>running</code> 作业返回 False 的能力缺口，让「手动中止卡死/跑飞作业」有确定入口；<span class="good">保证</span> 命令返回时进程树确已终止、并发槽已释放；<span class="good">守住</span> 现有权限、幂等与跨平台一致性。</p>
+<p>设计底线（不可变量，来自 D1–D11）：</p>
+<ul>
+  <li><span class="good">终态单写</span>：终态一律由作业线程 <code>_finish_locked</code> 写，<code>cancel</code> 线程不直接落终态，避免双写竞态（D5）。</li>
+  <li><span class="good">强杀即时</span>：cancel 线程直接对执行器句柄 <code>terminate()</code>，不依赖作业线程轮询间隔；不做优雅中断（D4）。</li>
+  <li><span class="good">跨平台一致</span>：Windows 与 POSIX 两条执行路径一并支持，同接口不留「一侧不支持」（D9）。</li>
+  <li><span class="good">同步确认 + 诚实报错</span>：等终态落盘才报成功，超时/失败报非零，不谎报；状态由作业线程兜底收敛（D6/D11）。</li>
+  <li><span class="bad">范围守恒</span>：不新增命令、不加状态枚举、不加 JobStore 字段；F4 僵死态（无进程句柄）另案，不动既有 Job Object 强杀机制与禁 <code>taskkill</code> 红线（D2/D7/D8/D10）。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>两路只读子代理取证（行号为取证时点，代码漂移后按符号 + grep 重定位）：</p>
+<table>
+  <tr><th>环节</th><th>现状证据</th><th>后果</th></tr>
+  <tr>
+    <td><code>cancel</code> 缺口</td>
+    <td><code>host_queue.py:252-283</code> 持 <code>_cond</code> 仅对 <code>display in self._queue</code> 生效；queued 先 <code>store.update_job(status="cancelled")</code> 再出队，running/终态只移除陈旧项 + <code>notify_all()</code> + 返回 False；文件头 :9 明载「取消只作用于尚未开始」。</td>
+    <td>作业一旦开跑就无法主动终止，只能等 <code>job_max_seconds</code>（默认 7200s）硬超时，卡死作业长时间占死并发槽。</td>
+  </tr>
+  <tr>
+    <td>线程与锁边界</td>
+    <td>accept 主循环 <code>host_daemon.py:590-620</code> 不碰队列；每连接起 <code>host-handler</code> 线程（:423）执行 <code>host_service.py:274 queue.cancel()</code>；作业线程 <code>host-job-&lt;id&gt;</code> 的 <code>_run_job</code> 阻塞在 <code>WaitForSingleObject</code>，<code>_finish_locked</code>（:501-551）写终态。一致性靠 <code>_cond</code> / <code>JobStore._lock</code> / <code>_active_lock</code> 三把 RLock。</td>
+    <td>cancel 与作业线程分处两线程，必须设计跨线程交接，不能沿用「handler 线程直接改终态」的 queued 写法。</td>
+  </tr>
+  <tr>
+    <td>强杀句柄与既有路径</td>
+    <td><code>JobExecutor._active[job_id]=_ActiveJob(job, pid, created)</code>（<code>host_executor.py:725-726</code>，<code>_active_lock</code> :594 保护）；Windows <code>JobObject.terminate()</code>（:447-451 = <code>TerminateJobObject</code>，Job 仅设 <code>KILL_ON_JOB_CLOSE</code> :428），硬超时 :732-752 用 <code>WaitForSingleObject</code> 超时后 <code>terminate(1)</code> + 再等 5s + 清残留子孙；POSIX <code>_kill_group</code>（:556）SIGKILL 进程组。</td>
+    <td>强杀原语已现成，缺的是「外部取消请求 → 触发强杀 → 作业线程识别并落 cancelled」的接线。</td>
+  </tr>
+  <tr>
+    <td>状态与字段</td>
+    <td><code>host_state.py:19-20,45</code> 状态机 <code>queued → running → done|failed|timed_out|cancelled|interrupted</code>，<code>cancelled</code> 已是终态；<code>create_job</code>（:785-806）无 reason 字段，queued 取消复用 <code>finished_at</code> + <code>timed_out=False</code> + <code>error=None</code>；<code>update_job</code>（:831-842）不校验合法转移。但 <code>host_queue.py:40 _RUNNER_STATUSES=(done,failed,timed_out)</code>，<code>_finish_locked</code>（:504-505）把不在该元组的 status 归一化为 <code>done if rc == 0 else failed</code>；且 <code>_finish_locked</code> 内部要 <code>with self._cond</code>（:537）。</td>
+    <td><code>cancelled</code> 虽是合法终态，却被 <code>_finish_locked</code> 归一化吞掉（强杀 rc 非 0 → <code>failed</code>）；必须显式放行 <code>cancelled</code>，否则核心目标落空。同步等待还得处理 <code>_finish_locked</code> 对 <code>_cond</code> 的争用。</td>
+  </tr>
+  <tr>
+    <td>CLI 与测试</td>
+    <td><code>host_cli.py:407-422 cmd_job_cancel</code> 成功输出 <code>cancelled job=&lt;id&gt;</code>（rc=0），失败走 <code>_print_control_error</code>（:73-85，rc=1）；服务端 <code>not_cancellable</code>（<code>host_service.py:281-287</code>）「只能取消尚未开始的作业」。<code>test_host_queue.py:391 test_cancel_queued_only</code> 断言 running 返回 False；<code>test_host_executor.py</code> 有超时强杀系列；<code>test_host_integration.py</code> 无 cancel 用例。</td>
+    <td>CLI 与测试口径需随新语义同步更新，尤其 <code>test_cancel_queued_only</code> 的 running 断言。</td>
+  </tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>四条主线，全部落在 <code>.commands/host/</code> 内，不改 protocol/作业模型/<code>config.yml</code> 红线：</p>
+<table>
+  <tr><th>主线</th><th>做法</th><th>拍板</th></tr>
+  <tr>
+    <td><strong>A 跨线程交接</strong></td>
+    <td>cancel 线程从 <code>JobExecutor._active[job_id]</code> 取句柄直接 <code>terminate()</code> + 打 cancel 标记；作业线程 <code>WaitForSingleObject</code> 随即返回，按其 <code>_finish_locked</code> 单一通道落 <code>cancelled</code>。cancel 线程不直接写终态。</td>
+    <td>D4/D5</td>
+  </tr>
+  <tr>
+    <td><strong>B 跨平台强杀</strong></td>
+    <td>Windows 复用 <code>JobObject.terminate()</code>（KILL_ON_JOB_CLOSE 清残留子孙），POSIX 复用 <code>_kill_group</code>；两条 <code>run_job</code> 路径都接入 cancel 触发的强杀与标记。</td>
+    <td>D9</td>
+  </tr>
+  <tr>
+    <td><strong>C 同步确认</strong></td>
+    <td><code>host.job cancel</code> 等作业线程落盘 <code>cancelled</code> 才返回成功，等待设上限；超时或 <code>terminate()</code> 抛错按 <code>_print_control_error</code> 报明确错误并返回非零，状态由作业线程 finally / <code>_finish_locked</code> 兜底收敛。</td>
+    <td>D6/D11</td>
+  </tr>
+  <tr>
+    <td><strong>D 契约与边界</strong></td>
+    <td><code>error="cancelled while running"</code> 区分排队取消，<code>timed_out=False</code>、<code>finished_at</code> 照常填；沿用跨会话拒绝（<code>job_forbidden</code>）、queued 原逻辑、终态 False、重复 cancel 幂等；F4 僵死态另案。</td>
+    <td>D8/D10/D7</td>
+  </tr>
+</table>
+<h3>交接时序</h3>
+<pre><code>cancel(host-handler 线程)                  run_job(host-job-&lt;id&gt; 线程)
+  ├ 持 _cond 校验归属 + 定位 running          阻塞于 WaitForSingleObject
+  ├ 触执行器 cancel(job_id):                 │
+  │   _active_lock 取 _ActiveJob              │
+  │   terminate() + 置 cancel 标记             │ ← 进程/进程组被杀, Wait 返回
+  └ 等终态落盘(带上限) ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ →   _finish_locked:
+        │                                       status="cancelled"
+        └ 返回 cancelled job=&lt;id&gt;  ← ─ ─ ─      error="cancelled while running"
+                                                timed_out=False, finished_at=...
+                                                (finally: 清 _active / 释放并发槽)</code></pre>
+<p class="aside">关键不变量：① <code>terminate()</code> 与 cancel 标记由 cancel 线程写入，终态字段仅由作业线程写；两者通过「标记」而非「双写终态」同步，规避 handler 线程与作业线程的写竞态。② 强杀与自然结束/硬超时若几乎同时发生，以 cancel 标记为优先裁决。③ <code>_finish_locked</code> 的 <code>_RUNNER_STATUSES</code> 须显式放行 <code>cancelled</code>（或短路），否则 <code>cancelled</code> 会被归一化成 <code>failed</code>。④ cancel 线程同步等待终态必须用 <code>self._cond.wait(remaining)</code> 在等待期释放 <code>_cond</code>，靠 <code>_finish_locked</code> 的 <code>notify_all()</code> 唤醒；严禁持 <code>_cond</code> 期间 sleep/忙等（否则与 <code>_finish_locked</code>:537 争锁死锁到超时）。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>机器步骤挂伴随 task <code>host-cancel-running-job</code>（<code>tasks/26-12-22-2222-host-cancel-running-job.yaml</code>），5 步推进：</p>
+<table>
+  <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><code>executor-abort</code></td><td><code>JobExecutor</code> 增 cancel 触发强杀接口：按 <code>job_id</code> 从 <code>_active</code> 取句柄，Windows <code>terminate()</code> / POSIX <code>_kill_group</code>，并置 cancel 标记；<code>run_job</code> 两条路径识别标记后把返回 status 定为 <code>cancelled</code>、<code>error="cancelled while running"</code>、<code>timed_out=False</code>。<code>_finish_locked</code> 把 <code>cancelled</code> 纳入 <code>_RUNNER_STATUSES</code>（或短路放行），保留 <code>error</code>/<code>timed_out</code> 不被归一化覆盖。</td><td>单测覆盖 Windows/POSIX 两路径；父子进程树被杀、<code>_active</code> 清空；<strong>终态断言确为 <code>cancelled</code>（非 <code>failed</code>）</strong>、<code>error</code> 文案与 <code>timed_out=False</code> 正确（含 <code>_finish_locked</code> 归一化回归测试）。</td></tr>
+  <tr><td><code>queue-cancel</code></td><td><code>JobQueue.cancel()</code> 扩展 <code>running</code> 分支：持 <code>_cond</code> 校验归属后调用执行器强杀接口，并同步等待作业线程落盘终态（设上限）；等待用 <code>self._cond.wait(remaining)</code> 释放 <code>_cond</code>、由 <code>_finish_locked</code> 的 <code>notify_all()</code> 唤醒，禁持锁 sleep/忙等；<code>queued</code> 走原逻辑、终态返回 False、重复 cancel 幂等。</td><td>单测覆盖 queued / running / 终态 / 跨会话 / 并发重复；等待上限超时不卡死调用方，且不与 <code>_finish_locked</code> 死锁。</td></tr>
+  <tr><td><code>cli-contract</code></td><td><code>host_service.py</code> / <code>host_cli.py</code> 透传新语义：成功仍输出 <code>cancelled job=&lt;id&gt;</code>（rc=0），<code>not_cancellable</code> 文案按新语义调整；超时/强杀失败走 <code>_print_control_error</code> 报明确错误、rc=1。</td><td>CLI 级用例覆盖成功、超时、强杀失败、跨会话拒绝；不谎报成功。</td></tr>
+  <tr><td><code>tests</code></td><td>更新 <code>test_cancel_queued_only</code> 的 running 断言，补 running 强杀单测与集成用例（含并发槽释放、父子进程树清理）；同步 <code>_tmp_bootstrap.py</code> 头部「测试计划」清单。</td><td>新增用例全绿；测试计划清单与 def 逐名对账。</td></tr>
+  <tr><td><code>verify</code></td><td>真机自检（真实 daemon + running 作业强杀 + 槽释放）+ <code>test.full</code> 闸门 + code-review 收口 + DoD 回写。</td><td>全绿（见 kb.baseline）；评审 blocker 清零；真机按 <code>testing/real-machine.md</code> 判定。</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p class="good">grilling 3 轮已把 frontier 走空，D1–D11 全部拍板，无遗留待拍板项。</p>
+<p class="aside">实施期可能再确认的工程细节（非方向性，不阻塞开工）：同步等待上限的具体秒数（对齐既有强杀后等 5s 惯例，取值需实测确认）；Windows 强杀退出码沿用 <code>terminate(1)</code>；伴随 task 是否现在就按 5 步推进（骨架已派生步骤，默认否，待用户开工指令）。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>2026-12-22 grilling 3 轮，逐项拍板（用户均答「按推荐」）：</p>
+<table>
+  <tr><th>编号</th><th>决策</th><th>结论</th><th>来源</th></tr>
+  <tr><td>D1</td><td>主场景</td><td>手动中止卡死/跑飞作业为主，与自动化清理共用同一底层强杀能力</td><td>第 1 轮 Q1</td></tr>
+  <tr><td>D2</td><td>入口与粒度</td><td>扩展 <code>host.job cancel</code> 覆盖 <code>running</code>，不新增命令；只按 <code>job_id</code> 杀单个作业</td><td>第 1 轮 Q2/Q3</td></tr>
+  <tr><td>D3</td><td>终止力度</td><td>直接强杀整棵进程树，不做优雅中断</td><td>第 1 轮 Q4</td></tr>
+  <tr><td>D4</td><td>强杀执行者</td><td>cancel 线程从 <code>_active[job_id]</code> 取句柄直接 <code>terminate()</code> + 打标记</td><td>第 2 轮 Q1</td></tr>
+  <tr><td>D5</td><td>终态归属</td><td>终态统一由作业线程 <code>_finish_locked</code> 单写 <code>cancelled</code>，cancel 线程不写终态</td><td>第 2 轮 Q1</td></tr>
+  <tr><td>D6</td><td>返回语义</td><td>同步等终态落盘再返回，等待设上限</td><td>第 2 轮 Q2</td></tr>
+  <tr><td>D7</td><td>范围边界</td><td>本轮只杀真实运行中进程；F4 僵死态（无句柄）另案</td><td>第 2 轮 Q3</td></tr>
+  <tr><td>D8</td><td>权限与幂等</td><td>沿用跨会话拒绝、queued 原逻辑、终态 False、重复 cancel 幂等</td><td>第 2 轮 Q4</td></tr>
+  <tr><td>D9</td><td>跨平台</td><td>Windows 与 POSIX 两条路径一并实现（POSIX 复用 <code>_kill_group</code>）</td><td>第 3 轮 Q1</td></tr>
+  <tr><td>D10</td><td>终态字段</td><td><code>error="cancelled while running"</code> 区分排队取消，不加新状态/字段</td><td>第 3 轮 Q2</td></tr>
+  <tr><td>D11</td><td>失败收尾</td><td><code>terminate()</code> 抛错或同步超时报明确错误返回非零；状态由作业线程兜底收敛</td><td>第 3 轮 Q3</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件</th><th>对策</th></tr>
+  <tr><td>终态双写竞态</td><td>cancel 线程与作业线程同时写 JobStore 的 <code>cancelled</code> / <code>done</code> / <code>failed</code></td><td>终态仅由作业线程 <code>_finish_locked</code> 单写（D5）；cancel 线程只触发强杀 + 打标记 + 等待。</td></tr>
+  <tr><td>强杀与超时/自然结束撞车</td><td>cancel <code>terminate()</code> 与 deadline 到期几乎同时发生</td><td>以 cancel 标记为优先裁决，由 <code>_finish_locked</code> 单点决定 <code>cancelled</code>，避免状态撕裂。</td></tr>
+  <tr><td><code>cancelled</code> 被归一化成 <code>failed</code></td><td><code>_finish_locked</code> 的 <code>_RUNNER_STATUSES</code> 不含 <code>cancelled</code>，强杀 rc 非 0 → 落 <code>failed</code></td><td>把 <code>cancelled</code> 纳入放行或短路，保留 <code>error</code>/<code>timed_out</code>；单测断言终态确为 <code>cancelled</code>（评审 F1）。</td></tr>
+  <tr><td>持锁同步等待死锁</td><td>cancel 持 <code>_cond</code> 等待终态，而 <code>_finish_locked</code>:537 也需 <code>_cond</code> 才能落盘并 <code>notify_all</code></td><td>用 <code>self._cond.wait(remaining)</code> 释放锁等待，禁持锁 sleep/忙等（评审 F2）。</td></tr>
+  <tr><td>同步等待卡住调用方</td><td>强杀后作业线程未在等待上限内落盘终态</td><td>等待设上限（D6），超时 CLI 报非零但不强改状态（D11）；作业线程 finally / <code>_finish_locked</code> 兜底收敛，不留在 running。</td></tr>
+  <tr><td>子进程树逃逸</td><td>主进程被杀后 Job 内残留子孙</td><td>沿用 <code>KILL_ON_JOB_CLOSE</code> 与强杀后清残留子孙既有机制（<code>host_executor.py:754-756</code>），不新造 <code>taskkill</code> 路径。</td></tr>
+  <tr><td>范围蔓延到 F4 僵死态</td><td>实施中撞见「卡 running 但无 <code>_active</code> 句柄」的作业</td><td>范围守恒：本轮不动，入池/另案按坑档 <code>host-forward-daemon.yaml</code> F4 既有修法处理（D7）。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-22-2222</span> 来源：会话 grilling 3 轮（D1–D11 全按推荐拍板）+ 两路只读子代理取证。要点：扩展 <code>host.job cancel</code> 覆盖 running，cancel 线程直取执行器句柄强杀 + 打标记、终态仍由作业线程 <code>_finish_locked</code> 单写；Windows/POSIX 一致；同步等落盘并设上限，失败诚实报错；<code>error="cancelled while running"</code> 区分排队取消；沿用权限与幂等，F4 僵死态另案；5 机器步骤挂伴随 task。</li>
+</ul>
+
+</div>
+</body>
+</html>

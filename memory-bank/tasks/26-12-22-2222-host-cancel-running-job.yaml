@@ -1,0 +1,35 @@
+key: host-cancel-running-job
+topic: host-cancel-running-job
+plan: memory-bank/plans/26-12-22-2222-plan-host-cancel-running-job.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: executor-abort
+  state: open
+  evidence: ''
+  updated: 2026-12-22 22:22
+- id: queue-cancel
+  state: open
+  evidence: ''
+  updated: 2026-12-22 22:22
+- id: cli-contract
+  state: open
+  evidence: ''
+  updated: 2026-12-22 22:22
+- id: tests
+  state: open
+  evidence: ''
+  updated: 2026-12-22 22:22
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-22 22:22
+events:
+- time: 2026-12-22 22:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 3 轮 D1-D11 拍板后建计划文档与伴随 task; 评审 r1 发现 2 项(_finish_locked 归一化吞 cancelled / 持 _cond 同步等待死锁)已修并自查闭合
+hold: ''
+checksum: 93723e64d3d7ce7c2ef8aa2086ec6c6e0c3b4bdc1c3e047ff0f63fc59c0070f0
