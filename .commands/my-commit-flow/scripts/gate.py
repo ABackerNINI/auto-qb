@@ -23,13 +23,15 @@ review 之前原样演一遍, 让 review 评到的树已经是闸门绿的。
      影响: rc!=0 照拦(评审未做不许提交)。
   6. 输出: 成功一行(「闸门全绿: ...」, 贴进评审记录); 失败 = 一行结果 + 全量逐条明细
      (预跑是诊断面, 与 commit 取 failures[0] 不同 —— 一次看全, 一轮修完)。
+     `--show-timing` 显式明细开关: 全绿时在结果行之后附逐条命令耗时(含不经引擎的直调脚本),
+     默认静默 —— 成功静默分类的「交付语句型」: 那句结果行本身就是交付物, 过程耗时按需取。
 
 凭据复用(issue 26-12-21-0427 架构重做): 缓存属于**命令**, 不属于调度层。gate 只按配置执行
 闸门命令, 不判复用也不记账 —— 手动跑 `commands run test.full` 与闸门跑同一条命令时, 由命令
 自己按同一身份 / 指纹读写凭据, 因此两侧共用复用能力。本模块只把 `--no-gate-reuse` 通过
 `AUTOQB_NO_GATE_REUSE=1` 透传给命令(flaky 采样用), 失败语义/全量明细一字不改。
 
-用法: commands run ship.gate [--no-gate-reuse]   (--safety 是冒烟闸门的探针)
+用法: commands run ship.gate [--no-gate-reuse] [--show-timing]   (--safety 是冒烟闸门的探针)
 """
 
 from __future__ import annotations
@@ -67,12 +69,25 @@ def _is_pending_failure(tail: str) -> bool:
     return any(row.strip().startswith(PENDING_TRACE_PREFIX) for row in tail.splitlines())
 
 
-def run_gate_prerun(steps: list[str], force: bool = False) -> tuple[bool, str, list[str]]:
-    """预跑主体: 返回 (是否全绿, 结果行, 失败明细行)。
+def _timing_detail(timings: list[tuple[str, str, int, float]]) -> list[str]:
+    """`--show-timing` 的逐条耗时明细 —— 结果行之后, 覆盖所有执行过的命令(含直调脚本)。
 
-    明细行由入口打在**结果行之后**(commit.py 同序: 可执行的结论先行, 证据垫底)。
+    格式与失败明细同风格(「note」/ $ cmd), 只换耗时列: 耗时取每条命令自身墙钟(并发池里
+    start/end 重叠, 单条耗时相加不等于总墙钟, 这点与报告 26-12-21-0435 §2.2 一致)。
+    """
+    return [f"  - 「{note}」 ({secs:.2f}s)  $ {cmd}" for note, cmd, _rc, secs in timings]
+
+
+def run_gate_prerun(
+    steps: list[str], force: bool = False, show_timing: bool = False
+) -> tuple[bool, str, list[str]]:
+    """预跑主体: 返回 (是否全绿, 结果行, 明细行)。
+
+    明细行由入口打在**结果行之后**(commit.py 同序: 可执行的结论先行, 证据垫底):
+    失败时是全量失败明细, 成功时默认空(成功静默), 仅 `show_timing=True` 时附逐条耗时明细。
     `steps` 是步骤登记簿位(gate 不改写 HEAD, 现在恒空; 保留入口形状与 sync/commit 一致,
     以后加可追溯步骤时不必改调用面)。`force=True` = `--no-gate-reuse`, 只把旗标透传给命令层。
+    `show_timing=True` = `--show-timing`, 经 run_gates 的 timings 收集器取逐条耗时。
     """
     cfg, _src = load_config()
     stops = config_stops(cfg, _src)
@@ -118,8 +133,9 @@ def run_gate_prerun(steps: list[str], force: bool = False) -> tuple[bool, str, l
     if force:
         os.environ[FORCE_ENV] = "1"
     ctx = {"root": root, "changed": present, "each_limit": cfg.get("each_limit", 99)}
+    timings: list[tuple[str, str, int, float]] = []
     t0 = time.monotonic()
-    failures, manual, ran = run_gates(hits, ctx)
+    failures, manual, ran = run_gates(hits, ctx, timings=timings if show_timing else None)
     secs = time.monotonic() - t0
 
     if manual:  # 本仓库配置里没有 auto=false 的闸门, 纯兜底提示(与 commit.py 同款)
@@ -152,9 +168,11 @@ def run_gate_prerun(steps: list[str], force: bool = False) -> tuple[bool, str, l
         return True, (
             f"闸门全绿: 命中 {len(hits)} 条, 执行 {ran} 条命令, 总耗时 {secs:.1f}s"
             f"(略过 {len(skipped)} 条); 另: 评审留痕待评审(评审后闭合) —— 结果行贴进评审记录"
-        ), detail
+        ), detail + (_timing_detail(timings) if show_timing else [])
     return True, (f"闸门全绿: 命中 {len(hits)} 条, 执行 {ran} 条命令, 总耗时 {secs:.1f}s"
-                  f"(略过 {len(skipped)} 条) —— 结果行贴进评审记录"), []
+                  f"(略过 {len(skipped)} 条) —— 结果行贴进评审记录"), (
+        _timing_detail(timings) if show_timing else []
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -169,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--safety", action="store_true", help="回答「无参跑我是否即真动作」(冒烟安全过滤用)")
     parser.add_argument("--no-gate-reuse", action="store_true", help="透传强制真跑旗标给闸门命令(flaky 采样用; 命令层自行判缓存)")
+    parser.add_argument("--show-timing", action="store_true", help="全绿时在结果行后附逐条命令耗时明细(默认静默, 按需取回)")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if args.safety:  # 冒烟安全过滤的探针: 只答常量, 不碰 git
         # 无参 = 真动作(fmt 真格式化 / test 真跑全套) —— 自认后冒烟闸门摘除本脚本。
@@ -177,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
 
     steps: list[str] = []
     try:
-        ok, line, detail = run_gate_prerun(steps, force=args.no_gate_reuse)
+        ok, line, detail = run_gate_prerun(steps, force=args.no_gate_reuse, show_timing=args.show_timing)
     except ConfigMissing as exc:
         ok, line, detail = False, str(exc), []
     print(line)

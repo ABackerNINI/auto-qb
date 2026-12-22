@@ -609,7 +609,9 @@ def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str]
 GATE_WORKERS = 4
 
 
-def run_gates(hits: list[dict], ctx: dict) -> tuple[list[tuple[str, str, int, float, str]], list[str], int]:
+def run_gates(
+    hits: list[dict], ctx: dict, timings: list[tuple[str, str, int, float]] | None = None
+) -> tuple[list[tuple[str, str, int, float, str]], list[str], int]:
     """执行命中的 `auto = true` 闸门 —— **全过即静默**(v3 契约), 失败才说话。
 
     返回 (failures, manual, ran):
@@ -617,6 +619,10 @@ def run_gates(hits: list[dict], ctx: dict) -> tuple[list[tuple[str, str, int, fl
       展开失败 rc 记 -2(不是 git 的码, 避免与真实 rc 混淆), 超时记 -1。
     - manual: 非自动闸门的展开命令(不执行; 调用方决定要不要提示 —— 本仓库配置里没有这类)。
     - ran: 真正执行过的命令条数。
+    参数 `timings` 是可选收集器 —— 非 None 时按配置序追加每条**执行过**的命令的
+    (gate note, 命令, rc, 耗时s), 含不经引擎的直调脚本; 默认 None = 成功静默零开销。
+    供 ship.gate --show-timing 这类显式明细开关按需取回(成功静默分类 D1);
+    不传时本函数行为与返回值对外一字不变。
     - `<each:>` / `<changed:>` 无匹配文件 → 按设计跳过(它们只盯本次改动, 不改 rc / 跳过语义),
       且**静默** —— 沉默即成功契约覆盖跳过: 空匹配不是失败也不是通过, 什么都不说
       (2026-11-29 用户裁决, 反转 26-11-17-2339 批次的可见提示; pkg_scoped 零包兜底提示不受
@@ -673,9 +679,10 @@ def run_gates(hits: list[dict], ctx: dict) -> tuple[list[tuple[str, str, int, fl
             for real in cmds:
                 jobs.append((note, real, timeout, writes, weight))
 
-    def _run(job: tuple[str, str, int, bool, int]) -> tuple[int, float, str] | None:
-        # 返回 None = 通过; (rc, secs, tail) = 失败。线程池内不许让异常逃走 —— 例外按
-        # rc=-1 收成失败(与超时同码), 不中断其余命令的收集。
+    def _run(job: tuple[str, str, int, bool, int]) -> tuple[int, float, str]:
+        # 返回 (rc, secs, tail): rc==0 时 tail 为空, 成功静默契约由调用方按 rc 分流保证
+        # (不打印、不进 failures); 线程池内不许让异常逃走 —— 例外按 rc=-1 收成失败
+        # (与超时同码), 不中断其余命令的收集。
         _note, real, timeout, _writes, _weight = job
         t0 = time.monotonic()
         try:
@@ -689,7 +696,7 @@ def run_gates(hits: list[dict], ctx: dict) -> tuple[list[tuple[str, str, int, fl
             rc, out = -1, f"执行异常: {exc}"
         secs = time.monotonic() - t0
         if rc == 0:
-            return None
+            return rc, secs, ""
         lines = [l for l in out.splitlines() if l.strip()]
         return rc, secs, "\n".join(lines[-20:])
 
@@ -720,7 +727,10 @@ def run_gates(hits: list[dict], ctx: dict) -> tuple[list[tuple[str, str, int, fl
     for (note, real, _timeout, _writes, _weight), res in zip(jobs, results):
         if res is not None:
             rc, secs, tail = res
-            failures.append((note, real, rc, secs, tail))
+            if timings is not None:
+                timings.append((note, real, rc, secs))
+            if rc != 0:
+                failures.append((note, real, rc, secs, tail))
     ran = len(jobs)
     return failures, manual, ran
 

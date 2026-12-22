@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-21-0427-ship-gate-no-per-gate-timing.yaml, memory-bank/reports/26-12-21-0435-report-dev-ship-gate-duration.html">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="ship.gate 成功时没有逐闸门耗时, 直调脚本也不进引擎流水">
 <meta name="issue-summary" content="全绿只有总耗时一行, 流水只记经引擎的 task; 文档批次 13 条命令里流水只看得到 3 条, 拆组成只能靠仓库外脚本">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0427-chore-ship-gate-no-per-gate-timing</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:27</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">chore</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -119,7 +119,8 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-21 04:27 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-23 — 状态 Open → Done（kb.status）· 修法: <code>ship.gate</code> 加 <code>--show-timing</code> 显式明细开关(默认静默, 成功静默原则), <code>run_gates</code> 可选 <code>timings</code> 收集器覆盖全部执行命令含直调脚本, 全绿结果行后附逐条耗时; 验证: <code>test_gate.py</code> + <code>test_pipeline.py</code> 125 passed, 端到端 <code>commands run ship.gate -- --show-timing</code> 实跑</li>
+</ul>
 </section>
 
 <footer>

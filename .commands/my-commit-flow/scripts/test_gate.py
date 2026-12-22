@@ -43,6 +43,14 @@
                                                    → config_problems STOP(删 isinstance 检查即红)(分面 2)
 - test_no_gate_reuse_forwards_force_env            --no-gate-reuse 只透传 AUTOQB_NO_GATE_REUSE=1,
                                                    闸门照跑; 调度层不判复用也不记账(架构重做)
+- test_show_timing_default_silent                  不带 --show-timing: 全绿只一行结果行, 不取
+                                                   timings 收集器(成功静默, 交付语句型)
+- test_show_timing_appends_per_command_detail      --show-timing: 全绿结果行后附逐条命令耗时明细
+                                                   (note/耗时/$cmd, 含直调脚本), 结果行逐字不变
+- test_show_timing_pending_trace_keeps_both        --show-timing 与待评审降级并存: 待办行与逐条耗时
+                                                   明细都在, 结果行仍绿
+- test_show_timing_failure_unchanged               --show-timing 不改变失败路径: 失败明细不重复
+                                                   附耗时行(失败本就全量带 rc/耗时/命令)
 """
 
 from __future__ import annotations
@@ -62,15 +70,20 @@ PKG = Path(__file__).resolve().parent.parent
 
 
 class _GateSpy:
-    """run_gates 替身: 记下 (hits, ctx) 供断言, 返回预置结果。"""
-    def __init__(self, failures=(), manual=(), ran=0):
+    """run_gates 替身: 记下 (hits, ctx) 供断言, 返回预置结果; 按需填 timings 收集器。"""
+    def __init__(self, failures=(), manual=(), ran=0, timings=()):
         self.failures = list(failures)
         self.manual = list(manual)
         self.ran = ran
+        self.timings = list(timings)
         self.calls: list[tuple[list, dict]] = []
+        self.timings_arg: list | None = None  # 记录调用方是否传了 timings 收集器
 
-    def __call__(self, hits, ctx):
+    def __call__(self, hits, ctx, timings=None):
         self.calls.append((list(hits), dict(ctx)))
+        self.timings_arg = timings
+        if timings is not None:
+            timings.extend(self.timings)
         return list(self.failures), list(self.manual), self.ran
 
 
@@ -412,3 +425,81 @@ def test_no_gate_reuse_forwards_force_env(repo, monkeypatch, capsys) -> None:
     assert len(spy.calls) == 1  # 闸门照跑, 调度层不摘闸门
     assert os.environ.get(gate_mod.FORCE_ENV) == "1"
     assert "闸门复用" not in out  # 调度层不产出复用结论
+
+
+# ------------------------------------------------------------------ 显式明细开关(--show-timing)
+
+
+def test_show_timing_default_silent(repo, monkeypatch, capsys):
+    """默认静默: 全绿只一行结果行, 不取 timings 收集器(成功静默分类的交付语句型)。"""
+    _patch_changed(monkeypatch, staged=["src/a.py"])
+    _patch_cfg(monkeypatch, gates=[_gate("甲"), _gate("乙")])
+    spy = _GateSpy(ran=3, timings=[("甲", "cmd-a", 0, 0.75), ("乙", "cmd-b", 0, 0.30)])
+    monkeypatch.setattr(gate_mod, "run_gates", spy)
+
+    rc = gate_mod.main([])
+    lines = capsys.readouterr().out.splitlines()
+    assert rc == 0
+    assert len(lines) == 1 and lines[0].startswith("闸门全绿:")
+    assert "$ cmd-a" not in lines[0] and "0.75s" not in lines[0]
+    assert spy.timings_arg is None  # 不收集, 默认零开销
+
+
+def test_show_timing_appends_per_command_detail(repo, monkeypatch, capsys):
+    """--show-timing: 全绿结果行逐字不变, 其后附逐条命令耗时明细(含直调脚本)。"""
+    _patch_changed(monkeypatch, staged=["src/a.py"])
+    _patch_cfg(monkeypatch, gates=[_gate("甲"), _gate("乙")])
+    timings = [
+        ("甲", "run.py run kb.docmap", 0, 2.90),
+        ("乙", "python scripts/direct.py", 0, 0.14),
+    ]
+    spy = _GateSpy(ran=2, timings=timings)
+    monkeypatch.setattr(gate_mod, "run_gates", spy)
+
+    rc = gate_mod.main(["--show-timing"])
+    lines = capsys.readouterr().out.splitlines()
+    assert rc == 0
+    assert lines[0].startswith("闸门全绿: 命中 2 条, 执行 2 条命令")
+    assert "贴进评审记录" in lines[0]  # 结果行逐字不变
+    assert lines[1:] == [
+        f"  - 「{note}」 ({secs:.2f}s)  $ {cmd}" for note, cmd, _rc, secs in timings
+    ]
+    assert spy.timings_arg is not None and len(spy.timings_arg) == 2
+
+
+def test_show_timing_pending_trace_keeps_both(repo, monkeypatch, capsys):
+    """--show-timing 与待评审降级并存: 待办行与逐条耗时明细都在, 结果行仍绿。"""
+    _patch_changed(monkeypatch, staged=["src/a.py"])
+    _patch_cfg(monkeypatch, gates=[_gate("甲"), _gate("评审留痕")])
+    spy = _GateSpy(
+        failures=[("评审留痕", "cmd-trace", 1, 1.0, "评审留痕[待评审]: 本批累计 4 行待评未留痕")],
+        ran=2,
+        timings=[("甲", "cmd-a", 0, 0.75), ("评审留痕", "cmd-trace", 1, 1.0)],
+    )
+    monkeypatch.setattr(gate_mod, "run_gates", spy)
+    _write_msg(repo)
+
+    rc = gate_mod.main(["--show-timing"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "另: 评审留痕待评审" in out
+    assert "待评未留痕" in out
+    assert "  - 「甲」 (0.75s)  $ cmd-a" in out
+    assert "  - 「评审留痕」 (1.00s)  $ cmd-trace" in out
+
+
+def test_show_timing_failure_unchanged(repo, monkeypatch, capsys):
+    """--show-timing 不改变失败路径: 失败本就全量带 rc/耗时/命令, 不重复附耗时行。"""
+    _patch_changed(monkeypatch, staged=["src/a.py"])
+    _patch_cfg(monkeypatch, gates=[_gate("甲")])
+    spy = _GateSpy(
+        failures=[("甲", "cmd-a", 1, 1.5, "boom-a")],
+        timings=[("甲", "cmd-a", 1, 1.5), ("乙", "cmd-b", 0, 0.30)],
+    )
+    monkeypatch.setattr(gate_mod, "run_gates", spy)
+
+    rc = gate_mod.main(["--show-timing"])
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "(rc=1, 1.5s)" in out and "$ cmd-a" in out and "boom-a" in out
+    assert "(0.30s)" not in out  # 失败路径不附全量耗时明细, 与默认逐字一致

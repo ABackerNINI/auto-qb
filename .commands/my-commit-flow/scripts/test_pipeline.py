@@ -30,7 +30,8 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
                                writes 闸门票前逐条串行(会改文件的闸门先跑完才放只读闸门进池,
                                无半截文件竞态) + 失败仍按配置序排列(issue 26-12-21-0427) /
                                weight 高的先入池(长作业占首波 worker, 消队头阻塞) + 失败归位仍按配置序
-                               + 脏 gate 的 weight 归一化不崩排序
+                               + 脏 gate 的 weight 归一化不崩排序 /
+                               timings 收集器按配置序收全部执行命令(含直调脚本/rc/耗时), 默认 None 静默
 - GateScopingConfigTest        闸门收窄形态(计划 26-11-01-0434): drift 三条(--files/--full)/ caps 三条
                                (--files)/ test.commands 一条(按改动类型分发) 逐字钉死 + 脚本侧参数在位
 - GitRetryTest                 git 命令: 单次 20s 超时 + 有界重试(网络子命令失败即重试 / 非幂等本地写
@@ -554,6 +555,21 @@ class RunGatesTest(unittest.TestCase):
         self.assertEqual([f[0] for f in failures], ["g-low", "g-high"])
         self.assertEqual([f[2] for f in failures], [3, 4])
         self.assertEqual(ran, 2)
+
+    def test_timings_collector_records_every_command_in_config_order(self) -> None:
+        """timings 收集器按配置序收全部执行命令(note/cmd/rc/耗时), 含不经引擎的直调脚本;
+        不传时默认 None = 成功静默零开销, 与旧行为逐字一致(ship.gate --show-timing 的底座)。"""
+        gates = [
+            self._gate(f'"{PY}" -c "pass"', note="g-甲"),
+            self._gate(f'"{PY}" -c "pass"', note="g-乙"),
+        ]
+        timings: list[tuple[str, str, int, float]] = []
+        failures, _, ran = _pipeline.run_gates(gates, ctx(self.root, []), timings=timings)
+        self.assertEqual((failures, ran), ([], 2))
+        self.assertEqual([t[0] for t in timings], ["g-甲", "g-乙"])
+        self.assertEqual([t[2] for t in timings], [0, 0])
+        self.assertTrue(all(t[3] >= 0 for t in timings))
+        self.assertTrue(all('"pass"' in t[1] for t in timings))
 
     def test_dirty_weight_does_not_crash_sort(self) -> None:
         """手塞的脏 gate(绕过 config_problems)带非 int/bool/负数 weight 时归一化为 0,
