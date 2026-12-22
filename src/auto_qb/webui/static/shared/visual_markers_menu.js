@@ -4,22 +4,25 @@
  *   ctx_menu.js              注册表: 「标识」父项(kind:"submenu", subName: CTX_MARK_SUB) 挂在
  *                            multi / member / group 三支(与「标签/分类…」同支集同口径; episode 无 meta 亦不加);
  *                            布局(显隐/排序)照走 web.ctx_menu + 定制面板, 不新造平行机制
- *   本文件                   动态子项 vm 单点 ctxMarkMenuItems() + 切换动作 ctxMarkToggle(tag)
+ *   本文件                   动态子项 vm 单点 ctxMarkMenuItems() + 切换动作 ctxMarkToggle(source, value)
  *   visual_markers_render.js 映射读侧缓存 vmkMap(编译后的 {source,value,name,slot} 列表)
  *
- * 子菜单口径(D10 / §03③):
- *   - 仅列当前映射里的 **tag 源** 标识(列表序 = 映射序); category 源标识不是 tag, 不走本子菜单
- *     (它们的视觉呈现不受影响, 分类改由「标签/分类…」或规则引擎管) —— 菜单保持短;
+ * 子菜单口径(D10 / D14):
+ *   - 按当前映射序列出 **tag 源 + category 源** 两类标识(列表序 = 映射序), id 分别
+ *     `vmk-tag:<value>` / `vmk-cat:<value>`; tag 图标沿用 #i-layers, category 用 #i-folder;
  *   - 点击 = 对当前菜单作用域(多选选中集合 / 单种子 / 单组全部成员, 与「标签/分类…」同目标口径,
- *     走 selection.js::_ctxScope 单点)切换该 tag:
- *       选中目标 **全部** 已带该 tag -> remove_tags(全部摘);
- *       否则(无人带 / 部分带)            -> add_tags(全部加, 已带的成员后端集合语义 no-op)。
- *     方向判据取「共同携带」与元信息弹窗 metaToggleTag 同一口径(一次点击一条 bulk 命令);
- *   - 加方向先 POST /api/tags 建标签定义(已存在时创建失败不阻断打标), 再投 /api/torrents/bulk
- *     (add_tags/remove_tags) —— 与元信息弹窗同一条「先建后设」+ _cmd_tags 幂等链, 不新开端点;
+ *     走 selection.js::_ctxScope 单点)切换该标识:
+ *       tag 源: 目标 **全部** 已带该 tag -> remove_tags(全部摘); 否则 -> add_tags(全部加);
+ *       category 源: 目标 **全部** 已是该 category -> set_category category:"": 直接清除分类(不 POST 创建);
+ *       否则 -> 先 POST /api/categories 建分类定义, 再 set_category 设为该分类(已存在时创建失败
+ *       不阻断设置, 非 auth 失败给 warn toast, 对齐 metaSetCategory 口径);
+ *     方向判据取「共同携带/共同分类」与元信息弹窗 metaToggleTag/metaSetCategory 同一口径(一次点击一条 bulk 命令);
+ *   - 加方向先 POST /api/tags 或 /api/categories 建定义(已存在时创建失败不阻断), 再投 /api/torrents/bulk
+ *     (add_tags/remove_tags/set_category) —— 与元信息弹窗同一条「先建后设」+ _cmd_tags / set_category 幂等链,
+ *     不新开端点;
  *   - 幂等/重复点: 入口 busy 闸 ctxMarkBusy 同步占闸(创建 POST 在途窗口亦挡), 在途重复点击 = no-op;
- *     后端 add_tags/remove_tags 对已存在/重复标签集合语义幂等;
- *   - 映射为空(显式 markers: []) 时给一条空态灰项「未配置标识，去设置」(照「转移到」空态先例),
+ *     后端 add_tags/remove_tags/set_category 对重复/同值语义幂等;
+ *   - 映射为空(无任何 tag/category 条目)时给一条空态灰项「未配置标识，去设置」(照「转移到」空态先例),
  *     子面板不空(点击 = 跳设置页「WebUI」卡, 同 transfer_flow.js::ctxTransferGoSettings 口径)。
  *
  * 装载序: 须排在 visual_markers_render.js / ctx_menu.js 之后、state.js / app.js 之前;
@@ -28,23 +31,24 @@
 window.AQB_VMK_MENU = {
   methods: {
     /* 「标识」子面板子项(注册表 ctxRenderLayer 经 vm 调用; 与 ctxTransferMenuItems 同构):
-     * 只列编译映射里 source === "tag" 的条目, label = 显示名(name), id = "vmk-tag:" + value;
-     * 子项无 key 字段(动态子项一律无键帽)。空映射(无 tag 源条目)返回一条空态灰项(仍可点: 去设置)。 */
+     * 按映射序列出 source 为 tag/category 的条目, label = 显示名(name), id = "vmk-tag:"/"vmk-cat:" + value;
+     * 子项无 key 字段(动态子项一律无键帽)。无任何条目返回一条空态灰项(仍可点: 去设置)。 */
     ctxMarkMenuItems() {
       const comp = typeof this.vmkCompiled === "function" ? this.vmkCompiled() : { items: [] };
       const items = [];
       for (const it of (comp && Array.isArray(comp.items) ? comp.items : [])) {
-        if (!it || it.source !== "tag") continue;
+        if (!it || (it.source !== "tag" && it.source !== "category")) continue;
+        const isCat = it.source === "category";
         items.push({
-          id: "vmk-tag:" + it.value,
+          id: (isCat ? "vmk-cat:" : "vmk-tag:") + it.value,
           kind: "item",
           label: it.name,
           note: "",
-          icon: { cls: "ico-tag", use: "#i-layers" },
+          icon: isCat ? { cls: "ico-folder", use: "#i-folder" } : { cls: "ico-tag", use: "#i-layers" },
           cls: "",
           gated: false,
           title: "",
-          act: (vm) => vm.ctxMarkToggle(it.value),
+          act: (vm) => vm.ctxMarkToggle(it.source, it.value),
           level: 1,
         });
       }
@@ -68,39 +72,58 @@ window.AQB_VMK_MENU = {
       return items;
     },
 
-    /* 快捷切换 tag: 目标集合 = 当前菜单作用域(selection.js::_ctxScope 单点, 与 ctxSeedCount 同口径),
-     * 方向 = 目标闭包是否**全员**已带该 tag(同 metaToggleTag 共同标签口径)。
+    /* 快捷切换标识: 目标集合 = 当前菜单作用域(selection.js::_ctxScope 单点, 与 ctxSeedCount 同口径),
+     * source 只认 tag|category; 方向 = 目标闭包是否**全员**已带该 tag / 已设为该 category。
      * 返回 Promise<boolean>(成功与否); 入参非法 / 无目标 / 在途重复点一律静默 no-op 返回 false。 */
-    async ctxMarkToggle(tag) {
+    async ctxMarkToggle(source, value) {
       this.menu.visible = false;  // 菜单根 @click.stop, 全局点空白关闭接不到 -> 入口先收菜单
-      const value = String(tag == null ? "" : tag).trim();
-      if (!value || this.ctxMarkBusy) return false;
+      const src = String(source == null ? "" : source).trim();
+      const val = String(value == null ? "" : value).trim();
+      if ((src !== "tag" && src !== "category") || !val || this.ctxMarkBusy) return false;
       const d = typeof this._ctxScope === "function" ? this._ctxScope() : null;
       const keys = d && Array.isArray(d.keys) ? d.keys.slice() : [];
       const hashes = d && Array.isArray(d.hashes) ? d.hashes.slice() : [];
       const closure = d && d.closure ? Array.from(d.closure) : [];
       if (!keys.length && !hashes.length) return false;
       const map = this.memberByHash;
+      const isCat = src === "category";
       const allHave = closure.length > 0 && closure.every((h) => {
         const m = map && typeof map.get === "function" ? map.get(h) : null;
-        return !!(m && Array.isArray(m.tags) && m.tags.indexOf(value) !== -1);
+        if (!m) return false;
+        if (isCat) return m.category === val;
+        return Array.isArray(m.tags) && m.tags.indexOf(val) !== -1;
       });
-      const action = allHave ? "remove_tags" : "add_tags";
-      /* 过闸即同步占闸: 加方向先 POST /api/tags(await 窗口内若只靠 _postWaitCmd 置 busy 会漏闸并发);
-       * 复位归 _postWaitCmd finally + 本方法 finally(创建失败/提前异常也必复位)。 */
+      /* 过闸即同步占闸: 加方向先 POST /api/tags 或 /api/categories(await 窗口内若只靠 _postWaitCmd
+       * 置 busy 会漏闸并发); 复位归 _postWaitCmd finally + 本方法 finally(创建失败/提前异常也必复位)。 */
       this.ctxMarkBusy = true;
       try {
-        if (action === "add_tags") {
-          /* 新标签定义先入队创建(同 metaAddNewTags「先建后设」FIFO): 已存在时创建失败不影响后续打标 */
-          try {
-            await this.api("/api/tags", { method: "POST", body: JSON.stringify({ tags: [value] }) });
-          } catch (e) {
-            /* 已存在/创建失败不阻断打标(真正的成败看下方 bulk 回执); 非 auth 失败对齐 metaAddNewTags 给 warn 提示 */
-            if (!e || !e.auth) this.toast("标签创建失败", "warn", 4000, { detail: "可能已存在，继续尝试打标" });
+        if (!allHave) {
+          if (isCat) {
+            /* 新分类定义先入队创建(同 metaSetCategory「先建后设」FIFO): 已存在时创建失败不影响后续设置 */
+            try {
+              await this.api("/api/categories", { method: "POST", body: JSON.stringify({ name: val }) });
+            } catch (e) {
+              /* 已存在/创建失败不阻断设置(真正的成败看下方 bulk 回执); 非 auth 失败对齐 metaSetCategory 给 warn 提示 */
+              if (!e || !e.auth) this.toast("分类创建失败", "warn", 4000, { detail: `「${val}」可能已存在, 继续尝试设置` });
+            }
+          } else {
+            /* 新标签定义先入队创建(同 metaAddNewTags「先建后设」FIFO): 已存在时创建失败不影响后续打标 */
+            try {
+              await this.api("/api/tags", { method: "POST", body: JSON.stringify({ tags: [val] }) });
+            } catch (e) {
+              /* 已存在/创建失败不阻断打标(真正的成败看下方 bulk 回执); 非 auth 失败对齐 metaAddNewTags 给 warn 提示 */
+              if (!e || !e.auth) this.toast("标签创建失败", "warn", 4000, { detail: "可能已存在，继续尝试打标" });
+            }
           }
         }
-        const okText = (allHave ? "移除标签「" : "添加标签「") + value + "」";
-        const body = { action: action, keys: keys, hashes: hashes, tags: [value] };
+        const action = isCat ? "set_category" : (allHave ? "remove_tags" : "add_tags");
+        const okText = isCat
+          ? (allHave ? "清除分类「" : "设置分类「") + val + "」"
+          : (allHave ? "移除标签「" : "添加标签「") + val + "」";
+        const body = isCat
+          ? { action: action, keys: keys, hashes: hashes, category: allHave ? "" : val }
+          : { action: action, keys: keys, hashes: hashes, tags: [val] };
+        /* 单一出口审计/统计/回执: tag 与 category 共用同一条 _auditScope 调用点(守阵要求每出口恰 1 处) */
         this._auditScope("ctxmark:" + action, { keys: keys, hashes: hashes });
         const t0 = this._newCmdStats(action);
         this._markCmdPatch(t0);

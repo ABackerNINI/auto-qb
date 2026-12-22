@@ -39,7 +39,7 @@
            draggable="true"
            @dragstart="$root.vmDragStart(i, $event)" @dragover.prevent="$root.vmDragOver(i)"
            @drop.prevent.stop="$root.vmDropAt(i)" @dragend="$root.vmDragEnd()">
-        <span class="vmk-grip" title="拖动调整优先级(列表顺序即优先级)" aria-hidden="true">⋮⋮</span>
+        <span class="vmk-grip" title="拖动调整优先级(列表顺序即优先级)" aria-hidden="true"><svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-drag"></use></svg></span>
         <span class="vmk-pri" title="优先级序(1 最先命中)">{{ i + 1 }}</span>
         <span class="vmk-swatch" :class="'vmk-sw' + $root.vmSlot(m.color)" aria-hidden="true"></span>
         <span class="vmk-name">{{ $root.vmName(m) }}</span>
@@ -48,9 +48,9 @@
         <span class="vmk-color">{{ $root.vmSlotLabel(m.color) }} · {{ $root.vmEffectLabel(m.effect) }}</span>
         <span class="vmk-acts">
           <button class="ctx-custom-arrow" :disabled="i === 0" title="上移(优先级提前)"
-                  @click="$root.vmMove(i, -1)">↑</button>
+                  @click="$root.vmMove(i, -1)"><svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-arrow-up"></use></svg></button>
           <button class="ctx-custom-arrow" :disabled="i === $root.vmList.length - 1" title="下移(优先级后移)"
-                  @click="$root.vmMove(i, 1)">↓</button>
+                  @click="$root.vmMove(i, 1)"><svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-arrow-down"></use></svg></button>
           <button class="hb-btn ghost sm" @click="$root.vmToggleEditor(i)">{{ $root.vmk.edit === i ? '收起' : '编辑' }}</button>
           <button class="hb-btn ghost sm" @click="$root.vmRemove(i)">删除</button>
         </span>
@@ -92,7 +92,7 @@
               </select>
             </label>
           </div>
-          <div class="vmk-hint">优先级 = 列表顺序(拖拽行或 ↑↓ 调整)；同一「匹配源 + 匹配值」只能出现一条；改动随配置一起保存。</div>
+          <div class="vmk-hint">优先级 = 列表顺序(拖拽行或上移/下移按钮调整)；同一「匹配源 + 匹配值」只能出现一条；改动随配置一起保存。</div>
         </div>
       </div>
     </div>

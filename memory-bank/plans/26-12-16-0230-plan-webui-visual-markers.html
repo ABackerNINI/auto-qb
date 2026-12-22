@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="webui-visual-markers">
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-16-0230">
-<meta name="doc-updated" content="26-12-23-0414">
+<meta name="doc-updated" content="26-12-23-0618">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-16-0230-webui-visual-markers.yaml">
 <meta name="doc-see" content="memory-bank/architecture/webui.md, memory-bank/architecture/rule-engine.md">
 <style>
@@ -76,7 +76,7 @@
 <h1>WEBUI 视觉标识:tag/分类映射层与行底色叠加方案</h1>
 <p class="lede">本篇只回答: WEBUI 上给特定种子/分组挂独特视觉元素(行底色标识)怎么做——标识语义从哪来(qB tag/分类映射层, 后端零新状态)、底色怎么叠(层序/多标识/逐主题色板)、手动与规则两条打标链怎么接(右键快捷子菜单 / 规则 <code>add_tags</code>); 不回答规则引擎本体改造与独立标识体系(已裁决不做, 见 §06 D1)。
 <div class="meta">
-  <b>doc-added</b> 26-12-16-0230 · <b>doc-updated</b> 26-12-23-0414 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-16-0230 · <b>doc-updated</b> 26-12-23-0618 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> grilling 会话 12 决策点用户拍板(2026-12-16, §06 D1-D12); 事实核查 decorate.js / row_lang.css / filters.js / dialogs.js / prism theme.js 与 memory-bank 架构文档(webui.md / rule-engine.md)
 </div>
 
@@ -123,7 +123,7 @@
 </ul>
 <h3>③ 交互层(手动打标增强, D10)</h3>
 <ul>
-  <li>行右键「标识」子菜单: 仅列映射中标识(菜单保持短), 点击即对选中行切换该 tag——走既有 <code>_cmd_tags</code> 幂等链, 多选批量同口径; 挂 ctx_menu 注册表 + 定制面板(显隐可配)接缝。</li>
+  <li>行右键「标识」子菜单: 按映射序列出 tag/category 两类源标识(菜单保持短), 点击即对选中行切换该 tag/分类——tag 走既有 <code>_cmd_tags</code> 幂等链, category 走 <code>/api/categories</code> 先建后设 + <code>set_category</code>(全员同分类则直接清除分类), 多选批量同口径; 挂 ctx_menu 注册表 + 定制面板(显隐可配)接缝。</li>
   <li>元信息弹窗的完整 tag 编辑能力保留不动。</li>
 </ul>
 <p><b>筛选白捡</b>: 标识 tag/分类自动进现有标签/分类筛选器, 零新增工作。<b>不做</b>: 独立标识体系(路线 B: 后端命令/存储/视图字段/增量链/新筛选面五面齐动, 首版性价比低, 见 D1); 规则失配自动摘标(语义边界见风险 4)。</p>
@@ -133,15 +133,15 @@
 <tr><th>步(task step id)</th><th>内容</th><th>验收判据</th></tr>
 <tr><td><code>S1 cfg-schema</code></td><td>config.yml 新键 + validate_config 校验 + config/schema/ 声明 + 配置编辑器「视觉标识」卡(匹配器列表: 源/值/名/色号/拖拽排序)+ 预置默认映射数据</td><td>validate_config 聚合报错覆盖新键全部非法形态; 编辑器卡可增删改排; 守阵测试过</td></tr>
 <tr><td><code>S2 render-engine</code></td><td>前端判定纯函数 + 底色渲染(层序/优先级单色/分段可选档/悬浮浮层)+ 逐主题色号槽位接入四皮肤</td><td>判定函数 node 电池; e2e 主表标识行底色(四皮肤 + prism 五主题, 现读变量真值); 叠加态(hover/选中/斑马让位)断言; 零配置 = 零视觉变化守阵</td></tr>
-<tr><td><code>S3 quickmark</code></td><td>行右键「标识」子菜单 + 定制面板接缝</td><td>e2e 右键切换 tag 幂等(重复点 = no-op); 多选批量; 定制面板可见可显隐</td></tr>
-<tr><td><code>S4 presets-palette</code></td><td>6 项预置映射(待删/特殊/在追/珍藏/暂缓/看过, 优先级序即列表序)+ 逐主题色号原值表(prism 五主题含两亮调档)</td><td>预置随配置默认生成(不预建 tag); 色号表入各主题令牌文件; 亮暗主题人工核色 + e2e 通道比对</td></tr>
+<tr><td><code>S3 quickmark</code></td><td>行右键「标识」子菜单(tag/category 两类源) + 定制面板接缝</td><td>e2e 右键切换 tag/category 幂等(重复点 = no-op; category 全员同分类→清除, 否则先建分类后设分类); 多选批量; 定制面板可见可显隐</td></tr>
+<tr><td><code>S4 presets-palette</code></td><td>6 项预置映射(待删/特殊/在追/珍藏/暂缓/看过, 优先级序即列表序)+ 逐主题色号原值表(prism 五主题含两亮调档)</td><td>预置随配置默认生成(不预建 tag); 色号表入各主题令牌文件; e2e 逐主题通道比对与令牌真值断言(人工核色按 D15 暂不执行)</td></tr>
 <tr><td><code>S5 guards</code></td><td>守阵集合: 片段模板类→CSS 配对闸(四皮肤级联面)+ node 电池 + e2e(SKINS_ALL)+ 配置校验测试</td><td><code>test.full</code> 全绿, 无既有失败归因</td></tr>
-<tr><td><code>S6 full-coverage</code></td><td>主表精修后分阶段全覆盖: 辅种/追剧明细行、抽屉等次级面(判定同单点)+ architecture/webui.md 回写</td><td>次级面渲染与主表同判定单点(无平行实现); 回写合流</td></tr>
+<tr><td><code>S6 full-coverage</code></td><td>主表精修后分阶段全覆盖: 辅种/追剧明细行等次级面(判定同单点); 抽屉等无 tags/category 数据源面按 D13 不接入 + architecture/webui.md 回写</td><td>次级面渲染与主表同判定单点(无平行实现); 抽屉不伪造数据(D13); 回写合流</td></tr>
 </table>
 <p class="aside">S1-S5 = 主表先行阶段(D3), S6 = 精修后的全覆盖阶段; 每步走 <code>kb.step</code> 记账, 收尾按会话协议(code-review 闸门 + test.full)。</p>
 
 <h2><span class="no">§05</span>待拍板清单</h2>
-无未决项——本计划 12 个决策点已在 grilling 中全部拍板(结论表见 §06)。实施期如遇形状级新决策(如组行部分命中呈现), 回 grilling 流程拍板后追加 D 编号到本节, 不静默假设。
+无未决项——本计划 15 个决策点(12 个 grilling 拍板 + 3 个实施期追加 D13-D15)均已拍板(结论表见 §06)。实施期如遇形状级新决策(如组行部分命中呈现), 回 grilling 流程拍板后追加 D 编号到本节, 不静默假设。
 
 <h2><span class="no">§06</span>拍板记录</h2>
 <table>
@@ -158,12 +158,15 @@
 <tr><td>D10</td><td>快捷打标</td><td><b>行右键「标识」子菜单进首版</b>(列映射标识, 一键切换, <code>_cmd_tags</code> 幂等链; 元信息弹窗保留)</td></tr>
 <tr><td>D11</td><td>色板</td><td><b>固定色板 = 色号槽位制, 逐主题取值</b>; 亮色模式核实后修正: prism frost/golden 两亮主题 tint 权重单独调档, e2e 现读变量真值钉住</td></tr>
 <tr><td>D12</td><td>优先级语义</td><td><b>优先级 = 映射列表顺序</b>(面板拖拽即调, 零新字段)</td></tr>
+<tr><td>D13</td><td>抽屉覆盖</td><td><b>抽屉不接入</b>: 抽屉对端/tracker/内容行数据源无 <code>tags</code>/<code>category</code>; S6 覆盖为主表组行/种子行 + 辅种明细成员行 + 追剧剧行/集行/集明细/未识别行, 不接入抽屉也不伪造数据(用户 2026-12-23 验收拍板)</td></tr>
+<tr><td>D14</td><td>「标识」子菜单源与切换</td><td><b>tag 源与 category 源都进子菜单</b>(映射序, id 分别 <code>vmk-tag:&lt;value&gt;</code> / <code>vmk-cat:&lt;value&gt;</code>; 空映射给「未配置标识，去设置」空态灰项)。点击切换: tag 全员已带→<code>remove_tags</code>(不 POST), 否则先 POST <code>/api/tags</code> 再 <code>add_tags</code>; category 目标闭包全员同分类→直接 <code>set_category</code> 清除分类(<code>category:""</code>, 不 POST 创建), 否则先 POST <code>/api/categories</code> 再 <code>set_category</code> 设为该分类(创建失败非 auth 给 warn 不阻断, 对齐 metaSetCategory 口径); 审计/统计/回执对齐现有 <code>set_category</code> 口径(用户 2026-12-23 验收拍板)</td></tr>
+<tr><td>D15</td><td>亮暗主题人工核色</td><td><b>暂不执行人工核色</b>(用户 2026-12-23 验收裁定), 以 e2e 逐主题通道比对与令牌真值断言为准</td></tr>
 </table>
 
 <h2><span class="no">§07</span>风险与对策</h2>
 <ol>
   <li><b>行底色与既有层叠加冲突</b>(hover/选中/斑马/迁移状态色)——触发: 叠加态不可辨或混脏; 处置: 层序显式定义 + 标识行斑马让位 + e2e 断言叠加态; 若仍压不住再议选中底色调档(计划外发现走 scope-guard)。</li>
-  <li><b>亮主题 tint 可辨性不足</b>——触发: frost/golden 下默认权重区分度差; 处置: 亮主题权重调档(14-16%)或深色相档, S4 验收含人工核色 + e2e 通道比对。</li>
+  <li><b>亮主题 tint 可辨性不足</b>——触发: frost/golden 下默认权重区分度差; 处置: 亮主题权重调档(14-16%)或深色相档, S4 验收含 e2e 逐主题通道比对与令牌真值断言(人工核色按 D15 暂不执行)。</li>
   <li><b>组行标识聚合歧义</b>(组行 = 成员聚合, 部分成员命中如何呈现)——触发: S2 判定设计时; 处置: 组行 = 成员标识集聚合(全命中/部分命中两态, 部分命中弱化呈现), 细化参照部分组预警聚合先例; 若出现形状级分歧回 grilling 追加拍板。</li>
   <li><b>规则失配不自动摘标</b>(D1 语义边界: <code>add_tags</code> 命中打、失配不摘)——触发: 用户期望条件失配自动摘; 处置: 文档明示「打了就留」语义(六预置全是该语义, 吻合); 真需求出现独立立项(路线 B 方向)。</li>
   <li><b>未来动效的性能账</b>——触发: 后续加流动特效枚举时; 处置: 默认关闭 + prefers-reduced-motion + 按行窗口化先例实测, 届时另立计划。</li>
@@ -173,6 +176,7 @@
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-16-0230</span> 初版: grilling 12 决策点拍板(2026-12-16)成文, 方案三落点(配置/渲染/交互)+ 6 步实施 + 12 条拍板记录 + 5 条风险; 事实核查 decorate.js / row_lang.css / filters.js / dialogs.js / prism theme.js; 亮色模式核实(prism 两亮主题)修正 D11 色板为逐主题取值。</li>
+  <li><span class="tag">R1 · 26-12-23-0618</span> 验收后追加 D13(抽屉不接入)/D14(标识子菜单纳入 category 源及切换口径)/D15(人工核色暂不执行), 同步 §03③、§04 S3/S6 措辞</li>
 </ul>
 
 </div>

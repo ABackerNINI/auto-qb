@@ -96,7 +96,7 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
 - tests/unit/test_visual_markers_config.py: 计划 26-12-16-0230 S1 配置层守阵 (web.visual_markers 校验/预置 6 项/显式清空/重复键与未知键矩阵/缺键默认回落)
 - tests/unit/test_visual_markers_editor.py: 计划 26-12-16-0230 S1 编辑器写路径契约 + 静态接线/node 电池 (定制面板配置结构与写盘契约、偏好/接线守阵)
 - tests/unit/test_visual_markers_render.py: 计划 26-12-16-0230 S2 渲染引擎守阵 node 电池 + 静态接线 (判定纯函数 matchRow/matchGroup/fill/tipText、mixin vmkMapReload/memo/band 偏好、四皮肤 --vmk-* 令牌名集与层序规则、e2e visual-markers.spec.mjs 四皮肤行底色/叠加态/五主题现读)
-- tests/unit/test_visual_markers_menu.py: 计划 26-12-16-0230 S3 行右键「标识」子菜单守阵 node 电池 + 静态接线 (子项仅 tag 源/空态/切换方向 add-remove/多选批量/单组 keys/在途重复点 no-op、注册表三支父项+mixin+四皮肤装载序、e2e visual-markers-quickmark.spec.mjs)
+- tests/unit/test_visual_markers_menu.py: 计划 26-12-16-0230 S3 行右键「标识」子菜单守阵 node 电池 + 静态接线 (子项含 tag/category 两类源与 vmk-cat id/空态/切换方向 tag add-remove + category set_category 先建后设与全员同分类清除不 POST/多选批量/单组 keys/在途重复点 no-op、注册表三支父项+mixin+四皮肤装载序、e2e visual-markers-quickmark.spec.mjs)
 """
 from __future__ import annotations
 

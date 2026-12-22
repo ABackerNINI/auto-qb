@@ -705,7 +705,8 @@ body.kbd-persist .sb-kbd-sw {
 .vmk-row.open { background: var(--surface-1); }
 .vmk-row.dragging { opacity: var(--vmk-drag-opacity, 0.45); }
 .vmk-row.over { box-shadow: inset 0 2px 0 var(--accent); }
-.vmk-grip { color: var(--fg-dim); cursor: grab; user-select: none; }
+.vmk-grip { display: inline-flex; align-items: center; color: var(--fg-dim); cursor: grab; user-select: none; }
+.vmk-acts .ctx-custom-arrow { display: inline-flex; align-items: center; justify-content: center; }
 .vmk-pri { min-width: 14px; text-align: right; color: var(--fg-muted); font-size: var(--fs-11);
   font-variant-numeric: tabular-nums; }
 .vmk-swatch { display: inline-block; flex: none; width: 12px; height: 12px;

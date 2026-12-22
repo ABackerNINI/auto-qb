@@ -1,7 +1,7 @@
 """test_visual_markers_editor 测试计划: 「WebUI」卡视觉标识映射编辑器守阵(计划 26-12-16-0230 S1)
 
 ## 背景
-设置页「WebUI」卡新增「视觉标识」块: 匹配器列表增删改排(拖拽/↑↓ = 优先级) + 色号预览。
+设置页「WebUI」卡新增「视觉标识」块: 匹配器列表增删改排(拖拽/上移、下移按钮 = 优先级) + 色号预览。
 行为层在 shared/visual_markers.js, 模板在 shared/tpl/visual-markers.html(x-template 组件),
 编辑直接落 cfg.tree.config.web.visual_markers(整对象替换, 脏标记/保存/放弃走全局 actbar)。
 本文件守阵两层: 1. node 真跑写路径喂后端 validate_config(两端对「合法配置」认定一致:
@@ -16,8 +16,9 @@ mixin+component / 挂载面 / 拖拽与色号预览 / saveError 展示 / CSS 类
 - test_vm_editor_wiring: 静态接线守阵 —— app.js mixin+component; 四份 manifest 成对登记且
   装载序 bt_backup_editor.js < visual_markers.js < app.js(与分片 visual-markers.html);
   settings-detail.html 的 hub.view === 'webui' 分支挂载 <aq-visual-markers>; 模板: 拖拽
-  排序/↑↓/增删/编辑/色号预览(色板槽位类)/saveError 聚合报错展示; state.js vmk 视图态
-  (不持久化, 无 localStorage); 共享层 .vmk-* 类成对
+  排序/上移·下移按钮/增删/编辑/色号预览(色板槽位类)/saveError 聚合报错展示; 模板不得以
+  ⋮/↑/↓ 字符代图标(拖拽/上移/下移全部用 #i-drag/#i-arrow-up/#i-arrow-down SVG); state.js
+  vmk 视图态(不持久化, 无 localStorage); 共享层 .vmk-* 类成对
 """
 import json
 import os
@@ -342,6 +343,17 @@ def test_vm_editor_wiring():
     ):
         assert needle in tpl, f"模板缺 {needle}(列表增删改排不全)"
     assert 'draggable="true"' in tpl, "行未开启拖拽排序(优先级 = 列表序)"
+    # 不能以图形字符代替图标: 拖拽/上移/下移全走既有 sprite symbol(四皮肤 index.html 均有)
+    for glyph in ("⋮", "↑", "↓"):
+        assert glyph not in tpl, f"visual-markers.html 不得出现字符图标 {glyph!r}(应使用既有 SVG symbol)"
+    for sym in ("#i-drag", "#i-arrow-up", "#i-arrow-down"):
+        assert sym in tpl, f"visual-markers.html 缺 SVG 图标引用 {sym}"
+    assert ".vmk-grip { display: inline-flex; align-items: center;" in _SHARED_CSS, (
+        "shared/console_hub*.css 缺 .vmk-grip 图标对齐规则(display:inline-flex;align-items:center)"
+    )
+    assert ".vmk-acts .ctx-custom-arrow { display: inline-flex; align-items: center; justify-content: center; }" in _SHARED_CSS, (
+        "shared/console_hub*.css 缺视觉标识上移/下移按钮图标居中规则"
+    )
     # 色号预览: 选中/列表共用的色板槽位类 + 槽位下拉
     assert "$root.vmSlot(m.color)" in tpl and "vmk-sw" in tpl, "缺色号预览(色板槽位类)"
     assert "$root.vmkSlots()" in tpl and "$root.vmSlotLabel(c)" in tpl, "缺色号槽位下拉"

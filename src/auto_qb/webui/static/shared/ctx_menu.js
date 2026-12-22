@@ -26,8 +26,8 @@
   /* 动态 submenu 名(子项不在注册表里, 由 vm 单点提供):
    *   转移(计划 26-10-31-0306 D5): 子项来源 = transfer_flow.js::ctxTransferMenuItems(启用目标列表 /
    *     无目标时空态灰项);
-   *   标识(S3 计划 26-12-16-0230 D10): 子项来源 = visual_markers_menu.js::ctxMarkMenuItems(仅列
-   *     web.visual_markers 映射里的 tag 源标识, 一键切换该 tag; 未配置时给空态灰项)。
+   *   标识(S3 计划 26-12-16-0230 D10/D14): 子项来源 = visual_markers_menu.js::ctxMarkMenuItems(按映射序
+   *     列 web.visual_markers 里的 tag 源与 category 源标识, 一键切换该 tag/分类; 无条目时给空态灰项)。
    * 父项仍走本注册表(布局可经 web.ctx_menu 定制/隐藏), 与「更多操作」共用同一套 submenu
    * 骨架与展开交互(openSub/keepSub/scheduleSubClose 在 menu.js, 名字进 state.js subMenu)。 */
   const CTX_DYN_SUB = "transfer";
@@ -85,7 +85,8 @@
       { id: "limits", label: "速度限制…", icon: { cls: "ico-gauge", use: "#i-gauge" }, act: (vm) => vm.ctxAct("limits") },
       { id: "move", label: "设定位置…", key: "edit-move", icon: { cls: "ico-move", use: "#i-folder-open" }, act: (vm) => vm.ctxAct("location") },
       { id: "meta", label: "标签/分类…", key: "act-meta", icon: { cls: "ico-tag", use: "#i-tag" }, act: (vm) => vm.ctxMeta() },
-      /* 「标识」父项(S3 计划 26-12-16-0230 D10): 子项 = 当前映射的 tag 源标识(动态, 见 CTX_MARK_SUB);
+      /* 「标识」父项(S3 计划 26-12-16-0230 D10/D14): 子项 = 当前映射序列出的 tag 源 + category 源标识(动态, 见 CTX_MARK_SUB);
+       * tag 切换 = remove_tags/add_tags, category 切换 = set_category 清除(全员同分类)/先 POST /api/categories 后 set_category 设值;
        * 仅 multi/member/group 三支有(与「标签/分类…」项同口径, episode 支无 meta 亦不加) */
       { id: "quickmark", label: "标识", icon: { cls: "ico-tag", use: "#i-layers" }, kind: "submenu", subName: CTX_MARK_SUB },
       { id: "export", label: "导出 .torrent", key: "export-torrent", icon: { cls: "ico-export", use: "#i-download" }, act: (vm) => vm.ctxAct("export") },
@@ -121,7 +122,7 @@
       { id: "move", label: "设定位置…", key: "edit-move", icon: { cls: "ico-move", use: "#i-folder-open" }, act: (vm) => vm.editMove() },
       { id: "rename", label: "重命名…", key: "edit-rename", icon: { cls: "ico-rename", use: "#i-pencil" }, act: (vm) => vm.editRename() },
       { id: "meta", label: "标签/分类…", key: "act-meta", icon: { cls: "ico-tag", use: "#i-tag" }, act: (vm) => vm.openMetaDialog(vm.menu.hash) },
-      /* 「标识」父项(S3): 子项 = 当前映射的 tag 源标识(动态, 见 CTX_MARK_SUB) */
+      /* 「标识」父项(S3/D14): 子项 = 当前映射序列出的 tag 源 + category 源标识(tag=remove_tags/add_tags, category=set_category 清除/先建后设; 动态, 见 CTX_MARK_SUB) */
       { id: "quickmark", label: "标识", icon: { cls: "ico-tag", use: "#i-layers" }, kind: "submenu", subName: CTX_MARK_SUB },
       { id: "sep:d3", kind: "sep" },
       { id: "recheck", label: "强制重新检查", key: "act-recheck", icon: { cls: "ico-recheck", use: "#i-refresh" }, act: (vm) => vm.torrentCmd("recheck", null, "强制重新检查") },
@@ -148,7 +149,7 @@
       { id: "limits", label: "速度限制…", icon: { cls: "ico-gauge", use: "#i-gauge" }, act: (vm) => vm.editLimitsGroup() },
       { id: "move", label: "设定位置…", key: "edit-move", icon: { cls: "ico-move", use: "#i-folder-open" }, act: (vm) => vm.editMoveGroup() },
       { id: "meta", label: "标签/分类…", key: "act-meta", icon: { cls: "ico-tag", use: "#i-tag" }, act: (vm) => vm.metaGroup() },
-      /* 「标识」父项(S3): 子项 = 当前映射的 tag 源标识(动态, 见 CTX_MARK_SUB) */
+      /* 「标识」父项(S3/D14): 子项 = 当前映射序列出的 tag 源 + category 源标识(tag=remove_tags/add_tags, category=set_category 清除/先建后设; 动态, 见 CTX_MARK_SUB) */
       { id: "quickmark", label: "标识", icon: { cls: "ico-tag", use: "#i-layers" }, kind: "submenu", subName: CTX_MARK_SUB },
       { id: "export", label: "导出 .torrent", key: "export-torrent", icon: { cls: "ico-export", use: "#i-download" }, act: (vm) => vm.exportGroup() },
       { id: "sep:d2", kind: "sep" },
