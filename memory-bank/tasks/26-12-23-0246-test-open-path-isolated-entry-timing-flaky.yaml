@@ -1,0 +1,15 @@
+key: test-open-path-isolated-entry-timing-flaky
+topic: test-open-path-isolated-entry-timing-flaky
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-23 02:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修 open_path_isolated 入口立即返回断言在 Windows CI 8-worker 下的挂钟假红: 改成 caller_returned 与 _on_done 严格因果序断言, shell_timeout 0.5s 留握手余量; 红绿双验 + test.full/CI 全量全绿; 评审 minor 1 已修'
+hold: ''
+checksum: ec6132b139d14cc85401cd2e8a19e7edf0d840d620caf528e4ca9141ab3a273b

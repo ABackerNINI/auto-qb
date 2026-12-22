@@ -1,7 +1,7 @@
 """S1.1 批次1: open_path_isolated daemon 隔离执行入口 + 硬超时
 
 ## 测试计划(每个测试函数一条)
-- test_open_path_isolated_hung_shell_times_out_without_blocking_caller: 目录外部 explorer 进入挂起时 on_done 在 shell_timeout 内收到失败回执, 调用线程不阻塞(try/finally 放闸 + join)
+- test_open_path_isolated_hung_shell_times_out_without_blocking_caller: 目录外部 explorer 进入挂起时 on_done 在 shell_timeout 内收到失败回执, 入口立即返回(严格因果序断言: caller_returned 先于回执, 不量挂钟上界; try/finally 放闸 + join)
 - test_open_path_isolated_success_truth_shape: 成功路径 truth = {opened: <target>, select: <bool>}, 置前照常调度
 - test_open_path_isolated_foreground_four_layers_preserved: 隔离入口的置前仍逐层走 TOPMOST/AttachThreadInput/ALT 解锁/SwitchToThisWindow, 失败静默
 - test_open_path_isolated_foreground_deadline_caps_wait_and_retry: 置前等待+重试共用 deadline, 总时长不超 fg_timeout(直接调用与入口接线两侧)
@@ -116,7 +116,9 @@ def test_open_path_isolated_hung_shell_times_out_without_blocking_caller(monkeyp
     entered = threading.Event()
     release = threading.Event()
     done = threading.Event()
+    caller_returned = threading.Event()
     results = []
+    order_ok = []
 
     def _hang(path):
         entered.set()
@@ -125,6 +127,7 @@ def test_open_path_isolated_hung_shell_times_out_without_blocking_caller(monkeyp
 
     def _on_done(result):
         results.append(result)
+        order_ok.append(caller_returned.is_set())
         done.set()
 
     target = _patch_win_target(
@@ -133,11 +136,16 @@ def test_open_path_isolated_hung_shell_times_out_without_blocking_caller(monkeyp
         external_enter=_hang,
     )
     try:
-        t0 = time.monotonic()
-        aq_utils.open_path_isolated(target, shell_timeout=0.15, fg_timeout=0.1, on_done=_on_done)
-        assert time.monotonic() - t0 < 0.1, "入口必须立即返回, 不阻塞调用线程"
+        # 「入口立即返回」按严格因果序判定: 回执发生时调用线程必须已返回, 不量挂钟上界。
+        # Windows CI 8-worker 下两次 Thread.start() 的内核握手实测可到 0.17s, 属合法调度放大
+        # 而非入口阻塞(见 kb.pit show timing-tolerance / busy-release-takeover-racy-assert-2a734f6e9b)。
+        # 若入口 join 工作线程或同步跑 _run, 挂起点 release 要 3s 才放闸, 超时回执先于返回 -> order_ok 为 False。
+        # shell_timeout 0.5s 给握手留足余量(>=0.5s), 避免下调后被 0.17s 握手反噬。
+        aq_utils.open_path_isolated(target, shell_timeout=0.5, fg_timeout=0.1, on_done=_on_done)
+        caller_returned.set()
         assert entered.wait(1.0), "未触达挂起点(测试装配失败)"
-        assert done.wait(0.5), "shell_timeout 内必须回调 on_done"
+        assert done.wait(0.9), "shell_timeout 内必须回调 on_done"
+        assert all(order_ok), "入口必须立即返回, 不阻塞调用线程"
         assert len(results) == 1, "回调至多一次"
         assert results[0]["ok"] is False and "超时" in results[0]["error"], results
     finally:
