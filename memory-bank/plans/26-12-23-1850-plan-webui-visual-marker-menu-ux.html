@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI 标识子菜单精修与底色叠加层序</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-visual-marker-menu-ux">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-23-1850">
+<meta name="doc-updated" content="26-12-23-1850">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-23-1850-webui-visual-marker-menu-ux.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-16-0230-plan-webui-visual-markers.html, memory-bank/architecture/webui.md">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-visual-marker-menu-ux</div>
+<h1>WEBUI 标识子菜单精修与底色叠加层序</h1>
+<p class="lede">本篇只回答: 右键「标识」子菜单怎么收紧并补齐预览/状态/独立图标, 以及标识行底色与鼠标交互状态怎么改为叠加而非替换; 接续 26-12-16-0230 视觉标识计划(D1-D15), 拍板编号自 D16 起。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-23-1850 · <b>doc-updated</b> 26-12-23-1850 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-23 grilling 四轮会话(用户逐项拍板 D16-D21) + 代码事实核查(四皮肤 CSS / 菜单模板 / 渲染引擎 / e2e)
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>: 解决右键标识子菜单「太宽 / 无预览 / 无状态 / 图标完全一致」四项体验问题, 并把「标识是底色、鼠标交互与选中是叠加」的模型落进渲染层; 四皮肤 × prism 五主题观感与守阵一致。</p>
+<p><b>完成判据</b>: 菜单收紧不截断, 项内有独立图标、色样与三态状态; hover/选中/部分/展开/搜索命中叠加后标识底色通道仍在, 选中辨识不降; 6 项预置各有专属图标, 配置与编辑器同步; 守阵与 test.full 全绿。</p>
+<h3>设计底线 / 不变量</h3>
+<ol>
+  <li><b>沿用路线 A</b>: qB tag/分类仍是标识真源, 后端零新状态、零新命令, 规则引擎不动(D1)。</li>
+  <li><b>四皮肤 shared 单点</b>: 渲染与菜单项结构走 shared 单点, 色源逐皮肤/逐主题原位, 模板类→CSS 配对闸保持(D4)。</li>
+  <li><b>保守默认</b>: 映射列表清空 = 零视觉与零行为变化; 新 <code>icon</code> 字段可选, 旧配置零影响。</li>
+  <li><b>编码约束</b>: 禁 emoji/图形符号, 复用四皮肤逐字相等的既有 SVG sprite, 状态形状纯 CSS。</li>
+  <li><b>范围与授权</b>: 本次只立计划、不实施; 不建 issue、不 commit/push, 实施与提交另行显式确认。</li>
+</ol>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+  <li><b>太宽</b>: 四皮肤 <code>.ctx-sub</code> 均 <code>min-width:260px</code> 且无 <code>max-width</code>, 菜单项快捷键槽固定 88px, <code>menu.js:403-407</code> 估宽写死 272px; 长名无处理策略。</li>
+  <li><b>无预览 / 无状态 / 图标一致</b>: 子项骨架 <code>ctx-menus.html:66-71</code> 只有「图标 + 名称 + 备注 + 快捷键槽」; tag 项一律 <code>#i-layers</code>、category 项一律 <code>#i-folder</code>(<code>visual_markers_menu.js:47</code>); 无预览元素、无勾选态, <code>allHave</code> 仅点击时现算。</li>
+  <li><b>底色被替换</b>: <code>visual_markers.css:29-34</code> flat 模式用 <code>:not(:hover/.selected/...)</code> 撤回 <code>--vmk-fill</code>, 底层 <code>row_lang.css:99-103,134-137</code> 以 <code>background</code> 整属性替换; wave 模式 <code>:39-46</code> 不排除 hover、由 <code>::after</code> 扫光叠加(<code>:469-481</code>)。e2e <code>visual-markers.spec.mjs:684-686,707-711</code> 断言的正是「hover/选中压住底色」——实现符合旧设计 §03②, 与用户期望不符的是旧层序口径本身。</li>
+  <li><b>配置无图标位</b>: <code>sections.py:90-91</code> 仅 <code>source,value,name,color,effect</code>; 前端编译产物 <code>visual_markers_render.js:55</code> 仅含 <code>source,value,name,slot</code>。四皮肤 SVG sprite 各 67 个 symbol 且逐字相等, 可直接复用。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线</b>: 三落点 + 一守阵, 全部拍板见 §06 D16-D21。</p>
+<ul>
+  <li><b>① 层序(D16)</b>: 标识 = 底色层(<code>--vmk-fill</code> 始终在场); hover / 选中 / 部分 / 展开 / 搜索命中统一改为半透明层叠加, 不再用 <code>background</code> 整属性替换。选中辨识靠左条 <code>--rl-bar-on</code> + accent 叠层, wave 扫光照旧; shared 规则一套覆盖四皮肤与 prism 五主题。</li>
+  <li><b>② 菜单几何与项内呈现(D17/D18/D19)</b>: 只收紧不截断(min-width 约 196px、收紧内边距与图标间距、去掉标识子菜单 88px 快捷键槽、估宽同步下调并保持视口钳位与 flip-x 复核); 项内顺序「图标 → 名称 → 色样 + 状态勾并排右对齐」, 色样取 <code>--vmk-fill</code>; 三态为实勾 / 半透明勾 / 留空, 打开现算 + 回执刷新, 在途 <code>ctxMarkBusy</code> 灰态, 点击语义不变。</li>
+  <li><b>③ 图标配置与编辑器(D20)</b>: 配置条目新增可选 <code>icon</code>, 白名单复用现存 67 个 symbol; 6 预置分配 <code>i-trash</code> / <code>i-spark</code> / <code>i-play</code> / <code>i-shield</code> / <code>i-hourglass</code> / <code>i-check</code>, 未配按槽位自动回落; <code>validate_config</code> + schema 同步, 设置页编辑器一并支持图标选择。</li>
+</ul>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+<tr><th>步(step id)</th><th>内容</th><th>验收判据</th></tr>
+<tr><td><code>layer-order</code></td><td>标识底色常驻, flat/wave 统一改为状态半透明叠加; 同步 <code>architecture/webui.md</code> 层序条款</td><td>四皮肤 + prism 五主题 e2e 断言叠加后标识底色通道仍在, 选中仍可辨</td></tr>
+<tr><td><code>menu-geometry</code></td><td>四皮肤 <code>.ctx-sub</code> / <code>.ctx-item</code> 收紧, 标识子菜单去快捷键占位槽, <code>menu.js</code> 估宽同步</td><td>长名不截断不换行, 视口钳位与 flip-x 复核不出屏, 守阵扫描值与 CSS 一致</td></tr>
+<tr><td><code>menu-items</code></td><td>shared 骨架加色样与状态槽, 项内顺序与三态视觉, 状态现算/回执刷新</td><td>色样与行底色同管线, 实勾/半透明勾/留空三态, 幂等切换与多选批量 e2e 全绿</td></tr>
+<tr><td><code>icon-config</code></td><td>配置可选 <code>icon</code> + 白名单校验 + schema + 6 预置 + 槽位回落 + 编辑器选择器</td><td>非法 icon 聚合报错, 旧配置零影响, 每项图标互异且四皮肤一致</td></tr>
+<tr><td><code>guards</code></td><td>同步模板类→CSS 配对闸、几何扫描、图标精确断言与 e2e 覆盖, 跑 test.full</td><td>全绿无既有失败归因; 新机制均有守阵, 无弱断言</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无未决项——本计划 6 个决策点(D16-D21)已在 grilling 四轮会话中由用户逐项拍板。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>D</th><th>决策点</th><th>结论(2026-12-23)</th></tr>
+<tr><td>D16</td><td>底色与状态层序</td><td><b>标识是底色层, hover/选中/部分/展开/搜索命中等状态是叠加</b>, 不替换底色; 取代 26-12-16-0230 计划 §03② 的「hover/选中压其上」替换式实现口径; 选中辨识靠左条 + accent, wave 扫光照旧; 同步架构文档与 e2e 断言, 追加新决策编号</td></tr>
+<tr><td>D17</td><td>子菜单宽度</td><td><b>只收紧、不截断</b>: min-width 约 196px、收紧内边距与间距、标识子菜单去掉 88px 快捷键槽、估宽同步下调并保留视口钳位; 长名自然撑开、不省略号、不换行; 四皮肤同口径</td></tr>
+<tr><td>D18</td><td>预览与项内布局</td><td><b>图标 → 名称 → 色样 + 状态勾并排右对齐</b>; 色样复用现有色样块形态, 色源取 <code>--vmk-fill</code> 与打标后行底色同管线、逐主题一致</td></tr>
+<tr><td>D19</td><td>状态三态</td><td>全员已带＝实勾, 部分已带＝<b>半透明勾</b>(仅降 <code>.ctx-tick</code> 状态槽亮度, 文字与项不降亮, 区别整项置灰), 未带＝留空; 打开现算 + 回执刷新, 在途 <code>ctxMarkBusy</code> 灰态, 点击语义不变(短横方案已否决)</td></tr>
+<tr><td>D20</td><td>独立图标与配置</td><td>配置新增可选 <code>icon</code> + 白名单复用现存 67 个 SVG symbol, 不改 sprite、禁 emoji; 6 预置 <code>i-trash</code>/<code>i-spark</code>/<code>i-play</code>/<code>i-shield</code>/<code>i-hourglass</code>/<code>i-check</code>, 未配按槽位回落, 旧配置零影响; <code>validate_config</code>+schema 同步, 编辑器一并支持图标选择</td></tr>
+<tr><td>D21</td><td>范围与产物</td><td><b>本次先立计划、不实施</b>; 后端零新状态/零新命令, 规则引擎不动; 不建 issue、不 commit/push, 实施与提交另行显式授权</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ol>
+  <li><b>状态叠加削弱选中辨识</b>——触发: 叠加后选中行与 hover 行难区分; 处置: 左条 + accent 叠层保留, e2e 校验叠加通道差与选中辨识。</li>
+  <li><b>不截断长名撑宽面板</b>——触发: 极长标识名; 处置: 沿用 <code>_subFitViewport</code> / <code>_subFitRefit</code> 钳位与 flip-x 复核链, e2e 加长名场景。</li>
+  <li><b>四皮肤与亮主题偏差</b>——触发: 叠加层在 frost/golden 上过淡或过脏; 处置: shared 规则 + 逐主题现读变量真值, e2e SKINS_ALL 覆盖。</li>
+  <li><b>守阵钉死旧几何与旧图标</b>——触发: <code>webui_static_scan_css.py:270,342</code>、<code>test_visual_markers_menu.py:381-388,606-663</code>、<code>test_webui_ctx_menu_registry.py</code> 与新值冲突; 处置: 同步单源与断言, 不放宽或绕过守卫。</li>
+  <li><b>新配置键兼容</b>——触发: 存量 config.yml 无 <code>icon</code> 或旧版本回退; 处置: 字段可选 + 槽位回落 + 白名单聚合报错, 遵循 D8 既有回滚取舍。</li>
+</ol>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-23-1850</span> 初版: 2026-12-23 grilling 四轮会话拍板 D16-D21 成文; 事实核查四皮肤 CSS、菜单模板与骨架、渲染层序、e2e 断言与既有 SVG sprite; 接续 26-12-16-0230 计划(D1-D15), 本次只立计划不实施</li>
+</ul>
+
+</div>
+</body>
+</html>

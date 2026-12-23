@@ -1,0 +1,35 @@
+key: webui-visual-marker-menu-ux
+topic: webui-visual-marker-menu-ux
+plan: memory-bank/plans/26-12-23-1850-plan-webui-visual-marker-menu-ux.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: layer-order
+  state: open
+  evidence: ''
+  updated: 2026-12-23 18:50
+- id: menu-geometry
+  state: open
+  evidence: ''
+  updated: 2026-12-23 18:50
+- id: menu-items
+  state: open
+  evidence: ''
+  updated: 2026-12-23 18:50
+- id: icon-config
+  state: open
+  evidence: ''
+  updated: 2026-12-23 18:50
+- id: guards
+  state: open
+  evidence: ''
+  updated: 2026-12-23 18:50
+events:
+- time: 2026-12-23 18:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '建档批: kb.new plan 26-12-23-1850(webui-visual-marker-menu-ux, 5 steps)+task yaml; grilling 四轮拍板 D16-D21 成文(标识底色常驻与状态叠加, 子菜单收紧不截断, 图标+色样+三态与独立图标配置, 编辑器同步, 先立计划不实施); 评审 r1 正确性面 1 派发 0 发现; Review: 代码配置 · 152 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 28ba05dc0e40 · 派发 1 · 轮 1 · 落后 0'
+hold: ''
+checksum: 323ca648374cb380a5f904e82c1a714f50170c67103aa327cef226e4e6baf048
