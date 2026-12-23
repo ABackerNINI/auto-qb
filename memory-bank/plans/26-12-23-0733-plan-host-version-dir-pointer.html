@@ -7,9 +7,9 @@
 <title>宿主转发版本目录与指针原子升级计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="host-version-dir-pointer">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-23-0733">
-<meta name="doc-updated" content="26-12-23-0754">
+<meta name="doc-updated" content="26-12-23-2225">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-23-0733-host-version-dir-pointer.yaml, memory-bank/issues/26-12-21-0108-bug-host-delegate-uninstall-nonatomic.html">
 <meta name="doc-see" content="">
 <style>
@@ -76,7 +76,7 @@
 <h1>宿主转发版本目录与指针原子升级计划</h1>
 <p class="lede">本篇只回答：怎么把宿主转发的「升级＝委托旧版卸载再全新安装」改造为「不可变版本目录 + 原子指针切换 + 健康提交点」，使升级失败可回退、从根上消除 issue <code>26-12-21-0108</code> 的「旧已卸、新未装」空档。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-23-0733 · <b>doc-updated</b> 26-12-23-0754 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-23-0733 · <b>doc-updated</b> 26-12-23-2225 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-23 会话 grilling 4 轮共 14 项 D1–D14（用户 Q1–Q4、Q5 方案②、Q6–Q13 全部拍板）；前序成熟方案调研（版本目录 + 薄启动器/指针、rename-then-replace、独立 updater、MSI 延迟卸载旧版等）与代码取证
 </div>
 

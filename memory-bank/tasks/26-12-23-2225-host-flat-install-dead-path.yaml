@@ -1,0 +1,15 @@
+key: host-flat-install-dead-path
+topic: host-flat-install-dead-path
+plan: ''
+issues:
+- memory-bank/issues/26-12-23-2225-refactor-host-flat-install-dead-path.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-23 22:25
+events: []
+hold: ''
+checksum: d58d890cf91ab6204d6498bf3e9f9f8911c8016fea1e8f242006ca00c68765fa

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/plans/26-12-23-0733-plan-host-version-dir-pointer.html, memory-bank/tasks/26-12-23-0733-host-version-dir-pointer.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="升级委托卸载后新装失败时旧安装不可回退">
 <meta name="issue-summary" content="uninstall-selfcontained 的升级路径先委托旧安装卸载再装新版本；若随后安装失败，系统停在旧已卸、新未装空档，旧 runtime/marker/任务无法回退。">
 <style>
@@ -85,14 +85,14 @@
 <body>
 <div class="sheet">
 
-<div class="kicker">计划外问题（未修）· bug</div>
+<div class="kicker">计划外问题（已修）· bug</div>
 <h1>升级委托卸载后新装失败时旧安装不可回退</h1>
 <p class="lede">uninstall-selfcontained 的升级路径先委托旧安装卸载再装新版本；若随后安装失败，系统停在旧已卸、新未装空档，旧 runtime/marker/任务无法回退。</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0108-bug-host-delegate-uninstall-nonatomic</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 01:08</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">host</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -170,11 +170,12 @@
   <ul>
     <li>2026-12-21 01:08 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-23 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-23 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-23 已消失 —— 生产 <code>install()</code> 零委托卸载，B1 可逆 rename 收养存量扁平安装，升级走「部署不可变版本目录 → 原子切 <code>current</code> → 停旧 → 启新 → 有界健康窗口提交点」事务；提交点前失败回切指针并重启旧 daemon，旧安装不被提前删除。真机自检实证失败回切保留旧基线 <code>1.0.0-a81668bc</code> 完好在线、修复后升级成功落 <code>1.0.0-5ad43b81</code>。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：按计划 <code>26-12-23-0733</code>「版本目录 + 指针」架构落地（6 步：layout-pointer / install-tx / migration / contract-cleanup / tests / verify），退役全部委托卸载符号。验证方式：新增 <code>test_issue_26_12_21_0108_deploy_failure_keeps_old_and_recovers</code> 经公共 <code>install()</code> 触发真实 sha256 部署失败，断言旧指针/旧版本目录/任务/daemon 逐字节完好并修源重试闭环；真机 <code>host.install</code> B1 迁移→升级→失败回切闭环通过。测试数字见 <code>kb.baseline</code>（host 包全绿，覆盖率 99.59%）。接缝终审 F1（旧扁平死路径残留）另案入池 <code>26-12-23-2225</code>；安装根父目录 ACL 另案 <code>26-12-23-1809</code>。</p>
 </section>
 
 <footer>

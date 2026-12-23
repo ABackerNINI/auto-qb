@@ -3,7 +3,7 @@ topic: host-version-dir-pointer
 plan: memory-bank/plans/26-12-23-0733-plan-host-version-dir-pointer.html
 issues:
 - memory-bank/issues/26-12-21-0108-bug-host-delegate-uninstall-nonatomic.html
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: layout-pointer
@@ -27,9 +27,9 @@ steps:
   evidence: '补 issue 26-12-21-0108 级回归 test_issue_26_12_21_0108_deploy_failure_keeps_old_and_recovers: 经公共 install() 触发真实 sha256 copy_verify_failed, 断言旧 current 指针/旧版本目录与 version.json/固定启动器/任务 XML 签名/daemon 运行态逐字节完好, 修源重试干净升级且旧版本保留供回退; 头部测试计划清单 223/223 零漂移, 未新建测试文件故 _tmp_bootstrap.py 登记无需变更; 实测 test.one test_host_install.py 260 passed/2 skipped/97 subtests, host 包 497 passed/9 skipped/119 subtests, kb.state --check OK, r1 评审 0 发现'
   updated: 2026-12-23 21:47
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-23 07:33
+  state: done
+  evidence: '真机自检旧扁平→B1迁移→升级→失败回切闭环通过: 首跑暴露 Win32 GetSidSubAuthorityCount restype=c_ubyte 与 GetProcessTimes None 出参两处真机 access violation, 已修 host_protocol.py+test_host_protocol.py 并经 r2 复评(修1/入池1/检2/2); 修复前失败回切实证旧基线 1.0.0-a81668bc 完好在线, 修复后 host.install 成功落 layout=versioned/active_version=1.0.0-5ad43b81/versions_kept=当前+前1版/daemon=online pid6836/任务不变/转发作业 jobs_total 8→9; test.full 宿主相关全绿覆盖率 99.59%(3 条 pitfall 词表失败为 develop 020738486 既有问题与本分支无关); kb.check/kb.docmap/kb.state --check 全绿; 接缝终审 F1 入池 26-12-23-2225'
+  updated: 2026-12-23 22:25
 events:
 - time: 2026-12-23 07:33
   command: kb.status
@@ -165,5 +165,15 @@ events:
   step: ''
   from: ''
   to: 'r2 F2 minor 修复: host_protocol.pipe_server_identity 对 GetSidSubAuthority 返回的 POINTER(wintypes.DWORD) 补空指针守卫, 命中即抛 ProtocolError(pipe_peer_check_failed), 与 GetSidSubAuthorityCount 守卫对齐; test_host_protocol.py::_sid_sub 增 fail==sub 返回 None 分支并加入失败循环, 头部测试计划清单不变; 实测 test.one test_host_protocol.py 16 passed/1 skipped/7 subtests, host 包 497 passed/9 skipped/120 subtests, kb.state --check OK, 未提交'
+- time: 2026-12-23 22:25
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-23 22:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'DoD 收批发现×修复对照表(r1 修2/入池0/检2/2/自查8行): F1(minor 池 issue 26-12-23-2225 §02 锚点 grep install_legacy 152 处与事实不符)→改「grep self.install( 147 处经 InstallFlowBase.install→install_legacy 直调死路径, install_legacy 字面 5 处, 合计 152」与摘要口径对齐·引文PASS; F2(minor 已翻 Done 的 issue 26-12-21-0108 §07 复验/修复后补充仍是 TODO 占位且 kicker 仍写未修)→补「复验 2026-12-23 已消失」+实际修法/验证方式/测试数字(见 kb.baseline)并把 kicker 改已修·引文PASS; kb.check/kb.docmap/kb.state --check 全绿'
 hold: ''
-checksum: a6f0dfa48db3ace26968de2f7421ac220bb8dc197bf4909419ccc1a760cb30f0
+checksum: abc1e2901098977c62ea23ffe3a25fc673bf20c03040b73208c65e996018c71b
