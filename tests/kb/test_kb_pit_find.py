@@ -3,7 +3,7 @@
 真仓 `_data` 只读直读 (计划 26-12-19-0719 D8/D9, 语料 0 复制): 会话级只建一次索引 db 且 db 落
 tmp 外置路径, 每个直读用例把索引 db 与 `_misses.jsonl` 落点经环境变量
 (AQ_PITFALL_INDEX_DB / AQ_PITFALL_MISSES —— D9 的单点外置口) 指向 tmp。
-真仓 `memory-bank/pitfalls/_data` 一个字节也不动, 由 tests/unit/conftest.py 的两道守阵钉死:
+真仓 `memory-bank/pitfalls/_data` 一个字节也不动, 由 tests/kb/conftest.py 的两道守阵钉死:
 写入口绊线 (本进程把 db / `_misses.jsonl` 落点解析到真仓 _data 之下即当场报错) + 会话级快照比对
 `_real_pitfall_data_guard` (条目/词表/目录变了或 `_misses.jsonl` 被截断改写即判红; 生产 kb.find 的
 合法差异只告警)。
@@ -34,7 +34,7 @@ test_kb_pit_index 的 perf 用例)。所有写操作一律落 tmp; 不起 git �
 - test_drive_relative_placement_override_reports_one_line: 盘符相对路径外置口在两个 main 里都只给一行报错 + rc=1(Win), 不出 traceback; 坏 misses 口只拦查询形态, --classes 照常可用
 - test_real_data_guard_detects_miss_log_and_db_writes: 快照层红验(合成源): 同 size 改字节 / 追加换行 / 删条目 / 新建空目录 / _misses.jsonl 新建或截断改写或被删逐项判红; _misses.jsonl 纯追加、*.db 及其 journal/wal/shm 边车的新增/删除/字节变化只告警
 - test_real_pitfall_data_tripwire_blocks_writes_into_real_data: 写入口绊线红验(真仓上): ensure_index 与 log_miss 落到真仓 _data 之下时当场报错并带用例名, 索引库与 _misses.jsonl 字节不变; 两个外置口经环境变量指向真仓时同样被拦
-- test_conftest_d9_env_cleared_and_guard_wired: 夹具接线: 本用例夹具闭包含 no_pitfall_placement_env 与 _real_pitfall_data_guard; 守阵为 session+autouse 且单点来自 tests/unit/conftest.py; class 级布下的 D9 外置口在用例体内已被清空; 两个环境变量常量与文档化的名字对账; 守阵夹具读模块级跑前快照(取值时机, 不在夹具体内现取)
+- test_conftest_d9_env_cleared_and_guard_wired: 夹具接线: 本用例夹具闭包含 no_pitfall_placement_env 与 _real_pitfall_data_guard; 守阵为 session+autouse 且单点来自 tests/kb/conftest.py; class 级布下的 D9 外置口在用例体内已被清空; 两个环境变量常量与文档化的名字对账; 守阵夹具读模块级跑前快照(取值时机, 不在夹具体内现取)
 """
 from __future__ import annotations
 
@@ -672,7 +672,7 @@ def _d9_env_planted():
 
 
 def test_conftest_d9_env_cleared_and_guard_wired(request, _d9_env_planted):
-    """F16: tests/unit/conftest.py 的两个保护夹具确实挂在本用例上 —— D9 外置口被清、会话级守阵在盘。
+    """F16: tests/kb/conftest.py 的两个保护夹具确实挂在本用例上 —— D9 外置口被清、会话级守阵在盘。
 
     只钉接线形态, 不重复判据本身(判据由 test_real_data_guard_detects_miss_log_and_db_writes 钉)。
     """
@@ -685,16 +685,15 @@ def test_conftest_d9_env_cleared_and_guard_wired(request, _d9_env_planted):
     assert "no_pitfall_placement_env" in request.fixturenames, request.fixturenames
     assert "_real_pitfall_data_guard" in request.fixturenames, request.fixturenames
 
-    # 2. 守阵形态: 唯一定义 = 会话级 + autouse, 且定义点在 tests/unit/conftest.py(非别处覆盖)
+    # 2. 守阵形态: 唯一定义 = 会话级 + autouse, 且定义点在 tests/kb/conftest.py(非别处覆盖)
     defs = request._arg2fixturedefs["_real_pitfall_data_guard"]
     assert [(d.scope, d._autouse, d.baseid)
-            for d in defs] == [("session", True, "tests/unit")], [(d.scope, d._autouse, d.baseid) for d in defs]
+            for d in defs] == [("session", True, "tests/kb")], [(d.scope, d._autouse, d.baseid) for d in defs]
 
     # 2b. 清理夹具形态: 函数级 + autouse(与 conftest 模块头的表述同口径)
     env_defs = request._arg2fixturedefs["no_pitfall_placement_env"]
-    assert [(d.scope, d._autouse, d.baseid) for d in env_defs] == [("function", True, "tests/unit")], [
-        (d.scope, d._autouse, d.baseid) for d in env_defs
-    ]
+    assert [(d.scope, d._autouse, d.baseid)
+            for d in env_defs] == [("function", True, "tests/kb")], [(d.scope, d._autouse, d.baseid) for d in env_defs]
 
     # 2c. 跑前快照取值时机: 守阵夹具读的是模块级基线(conftest 加载期取好), 不是夹具体内现取 ——
     #     旧形态把 before 取在夹具体内, 漏掉 import/collection 期, 这条断言会红

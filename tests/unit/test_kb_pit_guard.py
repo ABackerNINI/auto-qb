@@ -438,7 +438,7 @@ def test_r7_staged_worktree_pollution(tmp_path: Path, monkeypatch) -> None:
 def test_reference_scan_ignores_migrate_fixture_but_keeps_test_pointers(tmp_path: Path, monkeypatch) -> None:
     fake = _FakeGit()
     fake.worktree = {
-        "tests/unit/test_kb_pit_migrate.py": 'assert "kb.pit show sample-single" in out\n',
+        "tests/kb/test_kb_pit_migrate.py": 'assert "kb.pit show sample-single" in out\n',
         "tests/unit/test_kb_pit_guard.py": 'assert "kb.pit show victim" in out\n',
         "tests/unit/test_fake.py": '#: kb.pit show never-exists\n',
     }
@@ -459,7 +459,7 @@ def test_reference_scan_ignores_migrate_fixture_but_keeps_test_pointers(tmp_path
 def test_reference_scan_staged_ignores_fixture_literals(tmp_path: Path, monkeypatch) -> None:
     victim = _entry_path("victim")
     fake = _fake_repo(monkeypatch, entries={victim: _entry_text("victim")})
-    fake.staged["tests/unit/test_kb_pit_migrate.py"] = 'assert "kb.pit show sample-single" in out\n'
+    fake.staged["tests/kb/test_kb_pit_migrate.py"] = 'assert "kb.pit show sample-single" in out\n'
     fake.staged["tests/unit/test_kb_pit_guard.py"] = 'assert "kb.pit show victim" in out\n'
     fake.worktree = dict(fake.staged)
     del fake.staged[victim]

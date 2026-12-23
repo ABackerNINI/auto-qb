@@ -35,7 +35,7 @@ silent_success = true
 [tasks."test.perf"]
 host    = true
 tier = 2
-run     = ['uv run pytest tests/unit/test_traffic_qb_bucket_cache_perf.py tests/unit/test_kb_pit_index.py::test_full_rebuild_under_two_seconds -q --no-cov -n 0']
+run     = ['uv run pytest tests/unit/test_traffic_qb_bucket_cache_perf.py tests/kb/test_kb_pit_index.py::test_full_rebuild_under_two_seconds -q --no-cov -n 0']
 timeout = 900
 when    = "计时基准与索引重建;无插桩环境跑"
 note    = "**计时基准必须无插桩环境**(pytest-cov 行追踪使 CPU 密集冷路径膨胀 ~4.6x, 阈值断言失真): 故 --no-cov。含两条——A4 基准(整文件 skipif(_COV_MEASURING))与 kb 索引重建 2s 判据(插桩面放宽到 8s 只防量级回归, 2s 真判据在这里)。full 带覆盖率与 CI 全量都跑不到真判据; 改 webui.server.traffic_qb 时模块映射闸门会重跑 A4(test.one 内置 --no-cov)。**CI 的 test-perf job 只判可执行性、不判阈值**(镜像滞后兜底, 阈值判定留本地)。timeout 900: 两条分钟级。silent_success: 成功只出结论行 [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"

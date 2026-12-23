@@ -3,7 +3,7 @@
 索引库是工作树派生物, 本文件只在 tmp_path 造样本; 三处读真仓 `_data` 的用例 (2 个 perf + 1 个 gitignore 对账)
 全部只读直读, 语料 0 复制 (计划 26-12-19-0719 D8/D9): 索引 db 一律落 tmp 外置路径
 (`ensure_index(db_path=...)`), 不写真仓、不起 git 子进程 (sidefx 台账只允许 node)。
-真仓 `memory-bank/pitfalls/_data` 一个字节也不动, 由 tests/unit/conftest.py 的两道守阵钉死:
+真仓 `memory-bank/pitfalls/_data` 一个字节也不动, 由 tests/kb/conftest.py 的两道守阵钉死:
 写入口绊线(本进程把 db / `_misses.jsonl` 落点解析到真仓 _data 之下即当场报错) + 会话级快照比对
 (条目/词表/目录变了或 `_misses.jsonl` 被截断改写即判红; 生产 kb.find 的合法差异只告警)。
 

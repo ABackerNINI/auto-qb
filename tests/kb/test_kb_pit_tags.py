@@ -15,7 +15,7 @@
 - test_apply_only_touches_tag_and_trigger_arrays: F7 除 tags/triggers 块外逐字不变(注释/键序/缩进), 抓 SafeDumper 丢注释回归
 
 全程 tmp_path(apply 写用例落代码构造的合成小语料, 或决策表点名持有者的字节副本), 无 git 子进程, 真仓 _data
-只读; tests/unit/conftest.py 的两道守阵钉死「本进程不得写真仓 _data」: 写入口绊线 + 会话级快照比对
+只读; tests/kb/conftest.py 的两道守阵钉死「本进程不得写真仓 _data」: 写入口绊线 + 会话级快照比对
 `_real_pitfall_data_guard`(计划 26-12-19-0719 D8/D9)。
 """
 from __future__ import annotations

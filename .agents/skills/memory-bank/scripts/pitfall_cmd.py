@@ -31,7 +31,8 @@ REF_GREP_RE = r"kb\.pit[[:space:]]+show[[:space:]]+[a-z0-9][a-z0-9-]*"
 # neither carries real pointers. Other test sources stay in scope for (13).
 REF_PATHS = (
     ".",
-    ":(exclude)tests/unit/test_kb_pit_migrate.py",
+    ":(exclude)tests/kb/test_kb_pit_migrate.py",
+    ":(exclude)tests/unit/test_kb_pit_migrate.py",  # 旧路径兼容历史
     ":(exclude)tests/unit/test_kb_pit_guard.py",
 )
 ENTRY_TAIL_RE = re.compile(r"([^/]+)/([^/]+)\.yaml$")

@@ -16,18 +16,33 @@
    stderr —— pytest 加载 conftest(自举就跑在这段里)期间开着全局捕获, 那时写到 stderr 的会被吞(2026-12-21
    s4-verify 实测), 这一刻捕获已挂起。
 
-! 与 `tests/unit/conftest.py` 的分工: 本文件只管「启动期就要生效」的覆盖率闸; unit 那份继续承担
-fixtures 与守阵(--basetemp 登记、collection 禁令、副作用记账等)。
+6. 全 tests 根共享的公共 autouse 守卫夹具(副作用记账、通知/注册表拦截、HR 注册表隔离、GTM 探活、
+   collection 期日志采集禁令) —— 计划 26-12-24-0053 repo-buckets 评审 F4/F5 从 tests/unit/conftest.py
+   上提至此, 保证 tests/unit、tests/kb、tests/project 三桶统一受保护(pytest 夹具按目录限定作用域)。
+
+! 与 `tests/unit/conftest.py` 的分工: 本文件管启动期覆盖率闸 + 全桶公共 autouse 守卫与 collection 禁令;
+  unit 那份只留 --basetemp 登记/日志禁令之外的 unit 专属夹具(web_env 等); 真仓 _data 守阵在
+  `tests/kb/conftest.py`。守卫原语单点在 `tests/_guard_support.py`。
 """
 from __future__ import annotations
 
+import inspect
+import re
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "unit"))
+# 真仓守阵桶 tests/kb 的支撑件(kb_test_support / kb_nav_support)跨桶共享:
+# 注入 tests/kb 并置顶, 让 tests/kb、tests/project、tests/unit 的 `from kb_test_support import ...`
+# 一致解析到 tests/kb 的副本(ROOT=parents[2] 仍指向本仓根, D8/D9 守阵不失效)。
+sys.path.insert(0, str(Path(__file__).resolve().parent / "kb"))
 
+import sidefx  # noqa: E402
+import _guard_support  # noqa: E402
 import _tmp_bootstrap  # noqa: E402  (sys.path 注入后才能导入)
 import _covgate  # noqa: E402
 
@@ -119,3 +134,210 @@ def reap_transfer_verify_workers(monkeypatch):
             for thread in threading.enumerate() if thread.name == "transfer-verify-worker" and thread.is_alive()
         ]
         assert not leaked, f"transfer-verify-worker 线程泄漏(未随用例收尾): {leaked}"
+
+
+# ---- 全桶公共守卫原语与钩子 (repo-buckets 评审 F4/F5: 从 tests/unit/conftest.py 上提) ----
+NOTIFIER_EXECUTABLES = _guard_support.NOTIFIER_EXECUTABLES
+NOTIFIER_PAYLOAD_FLAG = _guard_support.NOTIFIER_PAYLOAD_FLAG
+NOTIFIER_OSASCRIPT_PHRASE = _guard_support.NOTIFIER_OSASCRIPT_PHRASE
+AUMID_KEY_PREFIX = _guard_support.AUMID_KEY_PREFIX
+_is_notifier_cmd = _guard_support.is_notifier_cmd
+_real_run = subprocess.run
+_guard_run = _guard_support.make_guard_run(lambda: _real_run)
+# AUMID 键的空操作替身由 sidefx 提供 —— 记账器据此识别"被守卫拦下的调用", 两个夹具谁先安装都不影响判定
+_StubRegKey = sidefx.StubRegKey
+
+# 日志采集的 collection 禁令(计划 26-12-03-1310 §04 S2): 单点白名单 + 静态形态正则。
+# 路径相对 tests 根, 覆盖 tests/unit、tests/kb、tests/project 全部桶。
+_LOG_CAPTURE_ALLOWLIST = frozenset({"unit/test_logging.py::test_capture_logs_survives_qbmanager_setup_logging"})
+_RAW_LOGGER_HANDLER = re.compile(r"getLogger\s*\([^)]*\)\s*\.\s*addHandler\s*\(", re.S)
+
+
+def pytest_collection_modifyitems(items):
+    """collection 期禁 `caplog` 签名与裸 `getLogger(...).addHandler(...)`, 不改 logging 状态。
+
+    扫描 tests/ 下全部桶; 对照守阵 `test_capture_logs_survives_qbmanager_setup_logging` 是唯一白名单 ——
+    它靠 caplog 恒空证明"别用 caplog"的前提仍成立。既有模块 logger 自建捕获器写成两行
+    (`lg = getLogger(...); lg.addHandler(...)`), 不命中本正则, 语义已安全。
+    """
+    tests_root = Path(__file__).resolve().parent
+    violations = []
+    for item in items:
+        path = Path(str(getattr(item, "path", None) or item.fspath)).resolve()
+        if tests_root not in path.parents:
+            continue
+        name = getattr(item, "originalname", item.name)
+        rel = path.relative_to(tests_root).as_posix()
+        if f"{rel}::{name}" in _LOG_CAPTURE_ALLOWLIST:
+            continue
+        obj = getattr(item, "obj", None)
+        if obj is None:
+            continue
+        try:
+            params = inspect.signature(obj).parameters
+        except (TypeError, ValueError):
+            params = ()
+        if "caplog" in params:
+            violations.append(f"{rel}::{name}: 签名含 caplog(改用 helpers.capture_logs)")
+        try:
+            src = inspect.getsource(obj)
+        except (OSError, TypeError):
+            src = ""
+        if _RAW_LOGGER_HANDLER.search(src):
+            violations.append(f"{rel}::{name}: 源码含 getLogger(...).addHandler(...)(改用 helpers.capture_logs)")
+    if violations:
+        # 用 UsageError 而非 pytest.fail: collection hook 里 fail 会被 pluggy 当 INTERNALERROR,
+        # 看不出是守阵拦下的; UsageError 是干净的 ERROR 行 + 非零退出码, 且不会跑任何用例。
+        raise pytest.UsageError("日志采集机械禁令: 发现 " + str(len(violations)) + " 处违例:\n  " + "\n  ".join(violations))
+
+
+# 并行(xdist)下各 worker 回传的台账原文(串行跑时恒为空 —— 那时台账在 sidefx.LAST_REPORT)
+_WORKER_REPORTS = []
+
+# 台账首行形如「副作用台账: 共 2036 条, 越界 0 条」
+_SIDEFX_HEAD = re.compile(r"共 (\d+) 条, 越界 (\d+) 条")
+
+
+def pytest_testnodedown(node, error):
+    """xdist 钩子: 收各 worker 回传的副作用台账(串行跑时不会被调用; xdist 未装时本钩子不被注册)"""
+    report = (getattr(node, "workeroutput", None) or {}).get("sidefx_report")
+    if report:
+        _WORKER_REPORTS.append(report)
+
+
+def pytest_terminal_summary(terminalreporter):
+    """把副作用台账打进收尾总结 —— 没有越界时守卫是静默的, 不打印就没人知道它在工作
+
+    !并行(xdist)下每个 worker 各跑一个会话, 而**终端总结只在控制器上产出** ⇒ worker 的台账若不回传,
+    「越界 0 条」这行在日常输出里会**静默消失**(拦截仍在: 越界时 worker 自己的会话夹具已让本次运行失败,
+    见 `sidefx_recorder` —— 丢的只是**可见性**)。回传走 xdist 的 `workeroutput`:
+    worker 侧写进 `config.workeroutput`, 控制器侧在 `pytest_testnodedown` 里从 `node.workeroutput` 收。
+    串行跑时 `pytest_testnodedown` 不会被调用, 走下面的原路径。
+    """
+    if _WORKER_REPORTS:
+        # 汇总成一行 —— 逐 worker 打 8 行会把收尾刷屏, 而这行的用处正是"扫一眼确认越界 0";
+        # 但**只要有越界就把该 worker 的全文打出来**, 否则真出事时反而看不到细节。
+        total = violations = 0
+        offending = []
+        for i, rep in enumerate(_WORKER_REPORTS, 1):
+            m = _SIDEFX_HEAD.search(rep)
+            if not m:
+                continue
+            total += int(m.group(1))
+            bad = int(m.group(2))
+            violations += bad
+            if bad:
+                offending.append((i, rep))
+        terminalreporter.write_sep("=", "测试期真实系统副作用台账 (守卫见 tests/sidefx.py)")
+        terminalreporter.write_line(f"副作用台账({len(_WORKER_REPORTS)} 个并行 worker 汇总): 共 {total} 条, 越界 {violations} 条")
+        for i, rep in offending:
+            terminalreporter.write_line(f"--- worker {i} 有越界 ---")
+            for line in rep.splitlines():
+                terminalreporter.write_line(line)
+        return
+    report = sidefx.LAST_REPORT
+    if not report:
+        return
+    terminalreporter.write_sep("=", "测试期真实系统副作用台账 (守卫见 tests/sidefx.py)")
+    for line in report.splitlines():
+        terminalreporter.write_line(line)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def sidefx_recorder(request):
+    """会话级: 全程记录真实系统副作用; 收尾时如有越界项**让本次运行失败**(详见 tests/unit/conftest.py docstring 3.)
+
+    测试可请求本夹具取用记账器(如断言"某个操作没有产生副作用")。
+    """
+    recorder = sidefx.SideFxRecorder()
+    sidefx.SESSION = recorder
+    recorder.install()
+    try:
+        yield recorder
+    finally:
+        recorder.uninstall()
+        sidefx.SESSION = None
+        sidefx.LAST_REPORT = recorder.report()  # 交给 pytest_terminal_summary 打印
+        # 并行时把台账回传给控制器 —— 否则终端总结(只在控制器上产出)看不到它, 「越界 0 条」会静默消失
+        workeroutput = getattr(request.config, "workeroutput", None)
+        if workeroutput is not None:
+            workeroutput["sidefx_report"] = sidefx.LAST_REPORT
+        violations = recorder.violations
+        if violations:
+            raise AssertionError(
+                f"测试期出现 {len(violations)} 条越界的真实系统副作用"
+                "(放行清单见 tests/sidefx.py, 确认新出现的副作用是必须的再到那里登记):\n" + recorder.report()
+            )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_real_system_notification():
+    """会话级: 通知器命令一律不启动(详见 tests/unit/conftest.py docstring 1.)"""
+    subprocess.run = _guard_run
+    try:
+        yield
+    finally:
+        subprocess.run = _real_run
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_real_aumid_registry_write():
+    """会话级: 只把 AUMID 键的写入变成空操作, 其余注册表写入放行(详见 tests/unit/conftest.py docstring 2.)"""
+    try:
+        import winreg
+    except ImportError:  # 非 Windows: notify 不会走 win32 后端, 无需处理
+        yield
+        return
+
+    real_create_key_ex = winreg.CreateKeyEx
+    real_set_value_ex = winreg.SetValueEx
+
+    def create_key_ex(key, sub_key, *args, **kwargs):
+        if str(sub_key).startswith(AUMID_KEY_PREFIX):
+            return _StubRegKey()
+        return real_create_key_ex(key, sub_key, *args, **kwargs)
+
+    def set_value_ex(key, name, *args, **kwargs):
+        if isinstance(key, _StubRegKey):
+            return None
+        return real_set_value_ex(key, name, *args, **kwargs)
+
+    winreg.CreateKeyEx = create_key_ex
+    winreg.SetValueEx = set_value_ex
+    try:
+        yield
+    finally:
+        winreg.CreateKeyEx = real_create_key_ex
+        winreg.SetValueEx = real_set_value_ex
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _isolated_hr_registry(tmp_path_factory):
+    """会话级: HR 实例注册表重定向到临时目录(详见 tests/unit/conftest.py docstring 4.); 返回该路径供守阵断言
+
+    !只 patch `auto_qb.hr.runtime` 命名空间里的引用 —— `hr.discovery.default_registry_path` 本身
+    不动, 否则 `test_default_registry_path_platform_shape`(断言真实平台形态)会跟着被改掉。
+    """
+    from auto_qb.hr import runtime as hr_runtime
+
+    path = str(tmp_path_factory.mktemp("hr-registry") / "registry.json")
+    real = hr_runtime.default_registry_path
+    # 签名随 per-clone 拆分(计划 26-11-10-0515 S1): default_registry_path(entry_id) —— 拦下
+    # entry_id 参数, 整个会话仍指到同一个临时文件(隔离面不变)
+    hr_runtime.default_registry_path = lambda entry_id: path
+    try:
+        yield path
+    finally:
+        hr_runtime.default_registry_path = real
+
+
+@pytest.fixture(autouse=True)
+def gtm_spike_isolation(monkeypatch):
+    """测试期 GTM 告警取数一律「不可达」(详见 tests/unit/conftest.py docstring 5.)
+
+    默认替身 = 保留旧段、零请求: 快照刷新用例不受本机真实 GTM 影响。要覆盖的用例在测试体内
+    再 monkeypatch 本模块属性即可(后设的替身生效)。
+    """
+    from auto_qb.core.traffic_source import agent as _agent
+
+    monkeypatch.setattr(_agent, "fetch_last_spike", lambda *a, **k: (False, None))

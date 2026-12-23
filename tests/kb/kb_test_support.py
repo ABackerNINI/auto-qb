@@ -42,7 +42,7 @@ PITFALL_DATA = MB / "pitfalls" / "_data"
 
 # 生产 `kb.find` 在真仓 _data 里的合法写点: 零命中追加与索引库按需重建(连同 sqlite 边车)。会话级
 # 快照分不清「测试子进程写穿」与「并行会话的生产写入」, 所以对这两类只告警; 本进程的写穿由写入口
-# 绊线当场拦(tests/unit/conftest.py `_install_real_pitfall_data_tripwire`)。
+# 绊线当场拦(tests/kb/conftest.py `_install_real_pitfall_data_tripwire`)。
 MISS_LOG_NAME = "_misses.jsonl"
 
 # 派生索引的 sqlite 边车: 重建期的 DDL、崩溃残留、并行会话都可能让 `_index.db-journal` 这类文件

@@ -114,7 +114,7 @@ def _is_ignored(rel: str, ignored: set[str]) -> bool:
 def _real_files_without_git(root: Path) -> list[str]:
     """近似 git ls-files 的只读替身: 跳过 SKIP_PARTS 与 .gitignore 里无 glob 的路径规则, 不启 git 子进程。"""
     skip_dirs = set(pm.SKIP_PARTS) | {".review-cache", ".codebuddy"}
-    skip_files = {"tests/unit/test_kb_pit_migrate.py"}
+    skip_files = {"tests/kb/test_kb_pit_migrate.py"}
     ignored = _ignored_paths(root)
     files: list[str] = []
     for base, dirs, names in pm.os.walk(root):
