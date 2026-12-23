@@ -2,17 +2,17 @@ key: multi-clone-disk-dedup
 topic: multi-clone-disk-dedup
 plan: memory-bank/plans/26-12-23-2004-plan-multi-clone-disk-dedup.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: bank-init
-  state: open
-  evidence: ''
-  updated: 2026-12-23 20:04
+  state: done
+  evidence: 'bank_init.py 与 bank_common.py 落地: 发现身份守卫、autobq.bankId 不可变 UUID、state_file 分档节流与量化阈值、每卷固定中立根 .shared 与 DO-NOT-DELETE.md; 守阵测试全绿'
+  updated: 2026-12-23 22:37
 - id: hygiene-tool
-  state: open
-  evidence: ''
-  updated: 2026-12-23 20:04
+  state: done
+  evidence: 'hygiene_tool.py 落地: 白名单清理与工具硬链缓存, 接入 .commands/git/config.toml 与 bank_maintenance.md; 守阵测试全绿'
+  updated: 2026-12-23 22:37
 - id: migrate-existing
   state: open
   evidence: ''
@@ -45,5 +45,20 @@ events:
   step: ''
   from: ''
   to: 'R2/R3/R4 落地机制与发现机制收敛: D17-D22 六问、.shared 每卷一份固定约定中立根+DO-NOT-DELETE.md 禁删说明、禁环境变量与指针文件、autobq.bankId 不可变 UUID、state_file 分档独立节流与量化阈值、守阵测试与负向验收; 收尾评审 r4-r7 闭合'
+- time: 2026-12-23 22:37
+  command: kb.step
+  step: bank-init
+  from: open
+  to: done
+- time: 2026-12-23 22:37
+  command: kb.step
+  step: hygiene-tool
+  from: open
+  to: done
+- time: 2026-12-23 22:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '步骤1-2机制落地: bank-init/发现身份守卫/state_file/白名单清理/工具硬链缓存 + 116 条守阵测试全绿'
 hold: ''
-checksum: 0649f4ec02f936178c62641f56765fe6c63f9afaedd14873f7575280ac072f04
+checksum: 0bf59e84a4c69b6cd8ff6320b505b0d3a8d79d3cc615760234068cd2f34630bb

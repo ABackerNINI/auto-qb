@@ -11,7 +11,7 @@ fail-fast 在进程内调 backup.main 并用接缝替掉 resolve_repo/read_bank/
 
 ## 测试计划
 - PureFunctionTest  safe_component(斜杠/空格转连字符·标点折叠·空串回退 x) / ref_component(refs/heads/feature/foo 与 feature-foo 不碰撞且长度受限) / clone_id_of(同路径稳定·跨路径区分·尾段 12 位 hex) / failfast_text(三条推荐键 + [STOP]/[WARN] 且无图形符号)
-- ConfigTomlTest    config.toml 可解析 + pack.name==git + [tasks."git.backup"] 命令必备键 + script 指向 scripts/backup.py + doc 指针 references/backup.md 落到 .commands/git/references/backup.md 存在
+- ConfigTomlTest    config.toml 可解析 + pack.name==git + [tasks."git.backup"] 命令必备键 + script 指向 scripts/backup.py + doc 指针 references/backup.md 落到 .commands/git/references/backup.md 存在; 新增 git.bank-init / git.hygiene-tool 的 tier=2 + 必备键 + script/doc 指针真实存在
 - CliFailfastTest   无 backup.bankPath -> main 返回 1 且输出落点推荐、不静默建库(进程内假接缝: resolve_repo/read_bank/enumerate_candidates 替换, 不真起 git / PowerShell)
 """
 from __future__ import annotations
@@ -19,6 +19,8 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -102,6 +104,52 @@ class ConfigTomlTest(unittest.TestCase):
         self.assertEqual(task["doc"], "references/backup.md")
         self.assertTrue((PKG / task["doc"]).is_file())
         self.assertTrue(DOC.is_file())
+
+    def test_bank_maintenance_commands_registered(self):
+        cfg = _load_cfg()
+        for task_id, script_name in (
+            ("git.bank-init", "bank_init.py"),
+            ("git.hygiene-tool", "hygiene_tool.py"),
+        ):
+            self.assertIn(task_id, cfg["tasks"])
+            task = cfg["tasks"][task_id]
+            self.assertEqual(task["tier"], 2)
+            self.assertIsInstance(task["timeout"], int)
+            self.assertGreater(task["timeout"], 0)
+            for key in ("script", "timeout", "when", "note", "doc"):
+                self.assertIn(key, task)
+                self.assertTrue(str(task[key]).strip())
+            self.assertEqual(task["script"], script_name)
+            script_path = PKG / "scripts" / script_name
+            self.assertTrue(script_path.is_file())
+            doc = PKG / task["doc"]
+            self.assertTrue(doc.is_file(), f"doc pointer missing: {doc}")
+            self.assertTrue(doc.as_posix().startswith((PKG / "references").as_posix()))
+            # 冒烟闸门探针: --help / --safety 返回 0, 安全口径不退化且不触发真动作
+            safety_mark = {
+                "bank_init.py": "read-only-default",
+                "hygiene_tool.py": "action-without-args",
+            }[script_name]
+            with tempfile.TemporaryDirectory(prefix="git-pkg-probe-") as td:
+                probe_cwd = Path(td)
+                with contextlib.chdir(probe_cwd):
+                    for probe in ("--help", "--safety"):
+                        proc = subprocess.run(
+                            [sys.executable, str(script_path), probe],
+                            stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE,
+                            timeout=30,
+                        )
+                        self.assertEqual(
+                            proc.returncode, 0,
+                            f"{script_name} {probe}: {proc.stderr.decode('utf-8', 'replace')}",
+                        )
+                        stdout = proc.stdout.decode("utf-8", "replace")
+                        self.assertTrue(stdout.strip())
+                        if probe == "--safety":
+                            self.assertIn(safety_mark, stdout)
+                    self.assertFalse((probe_cwd / ".shared").exists())
+                    self.assertFalse(list(probe_cwd.glob("auto-qb-maintenance-state.json")))
 
 
 class CliFailfastTest(unittest.TestCase):

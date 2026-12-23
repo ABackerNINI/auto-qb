@@ -11,3 +11,19 @@ quiet_ok  = true
 when      = "危险 git 操作前备份本地独有状态; 未配置落点时给推荐并停手"
 note      = "必须经本命令捕获: 自读 clone 的 git config --local backup.bankPath; 未配置只枚举推荐, 绝不建库/改配置; 对象挂 refs/backup/<clone-id>/<stamp>-<fp>/ 保可达; 指纹相同则 no-op。本机 git 2.56.1 的 stash create 不支持 -u, 未跟踪文件走 hash-object -w + commit-tree; 成功零输出, --verbose 看明细"
 doc       = "references/backup.md"
+
+[tasks."git.bank-init"]
+tier      = 2
+script    = "bank_init.py"
+timeout   = 600
+when      = "每卷一次在中立根建 auto-qb.git 对象库与 tool-cache; 幂等且只增不 prune"
+note      = "必须显式传 --root <VOL>:/.../.shared; 固定约定目录名与 DO-NOT-DELETE.md 纳入身份守卫; 落盘 gc.pruneExpire=never/autobq.bank=true/autobq.bankId 不可变 UUID; 重复执行零副作用, 绝不 prune/repack -ad"
+doc       = "references/bank_maintenance.md"
+
+[tasks."git.hygiene-tool"]
+tier      = 2
+script    = "hygiene_tool.py"
+timeout   = 300
+when      = "clone-local 白名单清理与同卷 tool-cache 硬链去重; 默认自动执行"
+note      = "白名单含活跃进程避让与排除集; 无约定裸库即独立工作并告警; 缓存路径由命中裸库同级推导, 只读且哈希不符拒绝链接; state_file 原子替换+文件锁, 冲突不推进档位; --dry-run 仅手动排查"
+doc       = "references/bank_maintenance.md"
