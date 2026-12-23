@@ -72,13 +72,13 @@
 
 ## 分档节流与 sync 挂载 (D21)
 
-脚本 `disk_dedup.py` 为 clone-local 机制层, 由 `my-commit-flow.sync` 通过 `hygiene_tool.py` 同包的 `--from-sync --stage pre|post` 静默挂载 (捕获 stdout/stderr、超时与异常静默跳过, 不改 v3.1 输出契约与退出码, 不进 `ship.commit`); 显式全量并入走先并后新: `commands run git.hygiene-tool -- --apply`。
+脚本 `disk_dedup.py` 为 clone-local 机制层, 由 `my-commit-flow.sync` 直接以 `--from-sync --stage pre|post` 静默挂载 (捕获 stdout/stderr、超时与异常静默跳过, 不改 v3.1 输出契约与退出码, 不进 `ship.commit`); 显式全量并入走先并后新: `commands run git.hygiene-tool -- --apply`。
 
 | 档位 | 触发与节流 | 动作 |
 |---|---|---|
 | 轻量 | 24h | 白名单清理 + 工具硬链 + alternates 只读校验 |
 | 中量 | 随每次 sync, 按 bank 指纹 no-op | bank 只增 fetch + 本地 bank 预取; 保底后首次并入事务 |
-| 重型 | 7 天或 `duplicate_objects_bytes >= 64 MiB` 先到者 (git 未输出重复对象统计时按 `size + size-pack` 本地对象字节代理) | 本 clone `repack -a -d -l` + `fsck --connectivity-only` + `count-objects -vH` |
+| 重型 | 7 天或 `duplicate_objects_bytes >= 64 MiB` 先到者 (git 未输出重复对象统计时按 `size + size-pack` 本地对象字节代理) | 本 clone `repack -a -d -l` + `fsck --connectivity-only` + `count-objects -vH`, 再持 `HEAVY_LOCK` 对本地 `backup.bankPath` 调 `backup.py --reclaim` (仅隔离 backup-bank, 不作用于 objects-bank; 任一子步失败 `[WARN]` + 累计 `alerts.count` 且不推进 `heavy.last_run`) |
 
 ## 换机 / 换卷沿用 (D13/D16)
 
@@ -87,7 +87,7 @@
 - 新机器或新卷: 每个有 clone 的卷只做一次人工 1 (`git.bank-init`), 由人显式决定本卷中立根; 单卷机器即每机一次。同卷其它 clone 与后续新建 clone 全部靠发现协议自动并入, 不再重复人工。
 - 每份 clone 只做一次人工 2 (`backup.bankPath` 指向该机隔离的 backup-bank), 之后由 clone-local 自动维护档接管。
 - 不跨机、不跨卷共用 bank: 每机每卷的 bank 与 backup-bank 独立, 相对 alternates 只在本卷内有效, 跨卷或跨机复制裸库均不自动生效。
-- 无 bank 或 bank 未通过身份守卫 (D20): 自动档跳过 alternates 借链与 tool-cache 硬链 (未并入时只跑 clone-local 白名单清理与备份保底), 输出 `[WARN]` 且保留完整独立仓库; 但重型档阈值到达时仍会在本 clone 本地执行 `repack -a -d -l` + `fsck --connectivity-only` + `count-objects -vH` (不跳过 `repack -l`); 日后 bank 就绪时下一次 sync 自动并入, 无需重克隆。
+- 无 bank 或 bank 未通过身份守卫 (D20): 自动档跳过 alternates 借链与 tool-cache 硬链 (未并入时只跑 clone-local 白名单清理与备份保底), 输出 `[WARN]` 且保留完整独立仓库; 重型档阈值到达时整档跳过 `repack -a -d -l` (含 `repack -l`) 与 `--reclaim`, 只累计告警且不推进 `heavy.last_run`; 日后 bank 就绪时下一次 sync 自动并入, 无需重克隆。
 - bank 在并入后不可达 (D16): 输出 `[WARN]` 并停止自动维护, **绝不自动拆 alternates** (本地重复对象已由 `repack -a -d -l` 清除, 拆链会直接造成对象缺失)。处置二选一: 从备份恢复整个 `.shared/` 到原约定路径并复核 `autobq.bankId` 与 `DO-NOT-DELETE.md`, 或显式脱钩重建 (`git clone --dissociate` / 删除本 clone alternates 后 `git repack -a`)。
 - 告警定位: 自动档告警统一带 `[WARN]` / `[STOP]` 前缀, 计数落在各 clone 自身 `<clone>/.git/auto-qb-maintenance-state.json` 的 `alerts.count`; 维护档挂在 `my-commit-flow.sync` 下静默运行, 排查时在单 clone cwd 内用 `git.hygiene-tool -- --dry-run --verbose` (不写文件且打印明细) 复现, 不遍历其它 clone; 单独 `--verbose` 会真实执行清理并写 state_file, 排查须配合 `--dry-run` 才零写入。
 

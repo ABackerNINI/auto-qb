@@ -14,6 +14,7 @@
 逐用例清单 (与 def test_* 逐条对账):
 - test_active_process_skips_with_warning: 活跃测试进程避让并告警
 - test_bank_id_not_compared_with_head: bankId 为不可变 UUID, 不与 HEAD 比对
+- test_check_identity_resolves_symlink_candidate_before_guards: 符号链接候选先解析再校验约定/同卷/身份 (F12)
 - test_cache_lock_conflict_returns_warning: 缓存锁冲突返回告警
 - test_corrupt_state_is_treated_as_miss: state_file 损坏按未命中幂等重算
 - test_detection_failures_are_fail_closed: 进程检测失败 fail-closed
@@ -27,6 +28,7 @@
 - test_first_promotion_readonly_cache_and_hardlink_second_clone: 首次提升只读缓存与次仓硬链
 - test_force_rmtree_removes_readonly_tree: 只读树强制删除回退
 - test_guard_rejects_backup_bank_overlap_and_cross_volume: backup-bank 重合与跨卷裸库拒绝
+- test_guard_normalizes_backup_bank_path_before_overlap_check: ~ 与符号链接指向 objects-bank 的身份守卫拒绝 (F2)
 - test_guard_rejects_bank_id_gc_prune_expire_and_origin_tamper: bankId/gc.pruneExpire/origin 篡改即拒绝
 - test_guard_rejects_missing_or_tampered_do_not_delete: DO-NOT-DELETE.md 缺失或标记篡改即拒绝
 - test_guard_rejects_non_bare_repo_and_bank_inside_clone: 非裸库与 clone 工作树内裸库拒绝
@@ -231,6 +233,53 @@ class DiscoveryGuardTest(_Base):
         fake_vol = lambda p: "VOL-B" if common.BANK_REPO_NAME in str(p) else "VOL-A"
         self.assertIsNone(common.discover_bank(self.clone, volume_of=fake_vol).bank)
         self.assertIsNotNone(common.discover_bank(self.clone).bank)
+
+    def test_guard_normalizes_backup_bank_path_before_overlap_check(self):
+        """F2: backup.bankPath 的 ~ 展开与符号链接必须先规范化再判与 objects-bank 重合。"""
+        rel = self.bank.relative_to(self.root).as_posix()
+        with mock.patch.dict(os.environ, {"HOME": str(self.root), "USERPROFILE": str(self.root)}):
+            self.assertIsNone(
+                common.discover_bank(self.clone, backup_bank_path="~/" + rel).bank
+            )
+        link = self.root / "alias-backup.git"
+        try:
+            os.symlink(self.bank, link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("当前环境不支持目录符号链接")
+        self.assertIsNone(common.discover_bank(self.clone, backup_bank_path=str(link)).bank)
+
+    def test_check_identity_resolves_symlink_candidate_before_guards(self):
+        """F12: 符号链接候选先解析到真实路径, 再校验固定约定、同卷与身份守卫。"""
+        alias = self.root / "alias-shared"
+        try:
+            os.symlink(self.shared, alias, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("当前环境不支持目录符号链接")
+        candidate = alias / common.BANK_REPO_NAME
+        info, why = common._check_identity(candidate, self.clone, "", common.volume_key)
+        self.assertEqual(why, "")
+        assert info is not None
+        self.assertEqual(info.bank_dir, self.bank)
+
+        # 不同名符号链接解析后仍按真实路径的固定约定校验
+        weird = alias / "not-a-bank.git"
+        os.symlink(self.bank, weird, target_is_directory=True)
+        info, why = common._check_identity(weird, self.clone, "", common.volume_key)
+        self.assertEqual(why, "")
+        assert info is not None
+        self.assertEqual(info.bank_dir, self.bank)
+
+        # 同卷守卫看到的是解析后的真实路径
+        fake_vol = lambda p: "VOL-B" if common.norm_path(p) == common.norm_path(self.bank) else "VOL-A"
+        info, why = common._check_identity(candidate, self.clone, "", fake_vol)
+        self.assertIsNone(info)
+        self.assertIn("跨卷", why)
+
+        # 身份守卫命中解析后的真实裸库
+        config_bank(self.bank, "autobq.bankId", "bad-id")
+        info, why = common._check_identity(candidate, self.clone, "", common.volume_key)
+        self.assertIsNone(info)
+        self.assertIn("bankId", why)
 
     def test_relative_backup_bank_path_resolved_against_clone(self):
         # 相对 backup.bankPath 必须相对 clone 工作树根解析, 而非进程 cwd

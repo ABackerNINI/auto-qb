@@ -229,13 +229,23 @@ def _silent_backup(root: str | None = None) -> bool | None:
 
 # 自动维护档静默挂载 (计划 26-12-23-2004 D19/D21/D22): 与 _silent_backup / _silent_venv_heal
 # 同构 —— 捕获双流、超时、异常静默跳过; 不进 ship.commit, 不改 v3.1 输出契约与退出码。
-SILENT_DISK_DEDUP_TIMEOUT = 900
+# 父子预算闭合: 单事务子命令上限 600s (repack / fsck / backup.py --reclaim),
+# 单条 git 探测上限 60s (bank_common.run_git / git_cmd 默认)。
+# pre 最坏链 = 轻量档发现守卫(7 x 60) + pre 发现守卫(7 x 60) + 2 x 指纹/fetch/预取(5 x 60)
+#   + onboard 3 x 600s + count-objects(60) = 3120s (含额外探测约 3195s); 取 3300s 留余量,
+#   否则父进程在已写 alternates 后杀掉子进程会跳过 onboard 回滚。
+# post 最坏链 = 发现守卫(7 x 60) + 2 x count-objects + 隔离守卫(4 x 60)
+#   + repack/fsck/--reclaim(3 x 600) = 2580s; 取 2700s 留 120s 余量,
+#   避免中断 backup-bank 的 git gc --prune。
+SILENT_DISK_DEDUP_TIMEOUT_PRE = 3300
+SILENT_DISK_DEDUP_TIMEOUT_POST = 2700
+SILENT_DISK_DEDUP_TIMEOUT = SILENT_DISK_DEDUP_TIMEOUT_PRE  # 兼容旧引用
 
 
 def _silent_disk_dedup(stage: str, backup_ok: bool | None = None, root: str | None = None) -> bool:
-    """静默触发 clone-local 维护档 (pre: bank fetch + 本地预取 + 保底后并入; post: 重型 repack)。
+    """静默触发 clone-local 维护档 (pre: bank fetch + 本地预取 + 保底后并入; post: 重型 repack/fsck/--reclaim)。
 
-    固定顺序「bank 只增 fetch -> 本地 bank 预取 -> clone sync -> 本 clone repack -a -d -l」
+    固定顺序「bank 只增 fetch -> 本地 bank 预取 -> clone sync -> 本 clone repack -a -d -l + --reclaim」
     由 run_sync / _run_sync_core 的调用位置保证; 不做任何额外 Gitee 同步, 不打印任何内容。
     """
     root = root or _repo_root()
@@ -253,7 +263,10 @@ def _silent_disk_dedup(stage: str, backup_ok: bool | None = None, root: str | No
             argv,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            timeout=SILENT_DISK_DEDUP_TIMEOUT,
+            timeout=(
+                SILENT_DISK_DEDUP_TIMEOUT_PRE if stage == "pre"
+                else SILENT_DISK_DEDUP_TIMEOUT_POST
+            ),
         )
         return proc.returncode == 0
     except (OSError, subprocess.TimeoutExpired):

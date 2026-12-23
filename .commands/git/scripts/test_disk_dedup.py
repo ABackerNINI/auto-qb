@@ -8,11 +8,13 @@ fake git 接缝, 真实本地 git 只用于验证 alternates/repack/fsck/state �
 - FetchAndPrefetchTest  只增 fetch 不删分支/快照、ls-remote 去重、锁冲突、失败静默、本地预取专用 ref 与顺序
 - OnboardTransactionTest 保底失败拒绝迁移、repack/fsck 失败仅回滚本工具 alternates 行、成功幂等、相对路径与 onboarded
 - HeavyTierTest         7d / 64 MiB 阈值边界、重型 repack -a -d -l -> fsck -> count-objects、失败不推进档位
+- HeavyReclaimTest     D15/D21 重型档 backup.py --reclaim 顺序/失败不推进/隔离守卫、D20 无 bank 跳过、opt-in 不变
 - DegradedTest          D20 无银行独立工作、D16 已并入后银行不可达告警并停维护不拆 alternates
 - ParseTest             git count-objects -vH 人读体积解析与中量指纹
 
 逐用例清单 (与 def test_* 逐条对账):
 - test_backup_failure_refuses_migration_and_preserves_full_clone: 保底失败拒绝迁移并保留完整 clone
+- test_backup_reclaim_remains_opt_in: backup.py 默认 opt-in 语义不变, 仅显式 --reclaim 回收
 - test_bank_fingerprint_changes_with_heads_and_triggers_next_sync: bank heads 变化触发下次同步
 - test_cli_apply_success_and_backup_guarantee_failure: CLI --apply 成功与保底失败路径
 - test_cli_from_sync_pre_with_and_without_backup_ok_and_post: CLI --from-sync pre/post 与 --backup-ok 分流
@@ -25,7 +27,21 @@ fake git 接缝, 真实本地 git 只用于验证 alternates/repack/fsck/state �
 - test_fingerprint_recomputed_after_fetch_not_stale: fetch 后重算指纹不陈旧
 - test_fsck_failure_rolls_back_alternates_and_does_not_advance_state: repack 前 fsck 失败回滚且不推进状态
 - test_heavy_count_objects_verification_failure_does_not_advance: 重型 count-objects 验活失败不推进
+- test_heavy_no_bank_d20_skips_repack_l_and_reclaim: D20 无 bank 重型档跳过 repack -l 与 --reclaim
+- test_heavy_no_bank_d20_warns_only_when_due: D20 无 bank 仅重型档到期时告警累计, 未到阈值静默跳过 (F8)
+- test_heavy_reclaim_real_backup_script_gc_on_relative_backup_bank: 真 backup.py --reclaim 端到端对相对隔离 backup-bank 执行 gc, objects-bank 不受影响 (F13)
 - test_heavy_noop_when_below_threshold: 低于重型阈值 no-op
+- test_heavy_reclaim_called_after_repack_fsck_and_count_objects: 重型档 repack/fsck/count-objects 后调 backup.py --reclaim
+- test_heavy_reclaim_failure_warns_and_does_not_advance_state: --reclaim 失败告警累计且不推进 heavy.last_run (含 OSError, F8)
+- test_heavy_reclaim_missing_backup_script_warns_and_does_not_advance: 缺 backup.py 告警不推进且不启子进程 (F7)
+- test_heavy_reclaim_passes_cwd_base_for_relative_backup_path: 相对 backup.bankPath 守卫与子进程 cwd 同以 base 为准, 且子进程 timeout 等于 DEFAULT_GIT_TIMEOUT (F4/F12)
+- test_heavy_reclaim_rejects_backup_path_inside_clone: backup.bankPath 落在 clone 内拒绝 --reclaim
+- test_heavy_reclaim_rejects_objects_bank_ancestor_and_objects_dir: objects-bank 祖先目录与 objects 子目录反向包含拒绝 (F10)
+- test_heavy_reclaim_rejects_other_clones_objects_bank: 同卷其它 clone 的 objects-bank 及身份标记裸库拒绝 (F5)
+- test_heavy_reclaim_rejects_tilde_alias_of_objects_bank: ~ 展开指向 objects-bank 的 backup.bankPath 拒绝 --reclaim (F2)
+- test_heavy_reclaim_rejects_symlink_to_objects_bank: 符号链接指向 objects-bank 的 backup.bankPath 拒绝 --reclaim (F2)
+- test_heavy_reclaim_run_post_sync_rejects_objects_bank_alias: run_post_sync 端到端拒绝 ~ 别名指向 objects-bank 的 backup.bankPath (F5)
+- test_heavy_reclaim_skipped_without_backup_bank_path: 未配置 backup.bankPath 时 --reclaim no-op
 - test_heavy_post_repack_fsck_failure_does_not_advance: 重型 repack 后 fsck 失败不推进
 - test_heavy_repack_failure_does_not_advance_state: 重型 repack 失败不推进档位
 - test_heavy_threshold_boundary_triggers_repack_and_updates_state: 重型阈值触发 repack 并更新状态
@@ -40,7 +56,7 @@ fake git 接缝, 真实本地 git 只用于验证 alternates/repack/fsck/state �
 - test_parse_count_objects_human_and_plain: count-objects 人读与纯数字解析
 - test_post_onboarded_bank_unreachable_stops_without_removing_alternates: post 已并入 bank 不可达停维护不拆链
 - test_post_repack_fsck_failure_keeps_alternates_to_avoid_corruption: repack 后 fsck 失败保留 alternates 防损坏
-- test_post_sync_heavy_lock_conflict_does_not_advance: post 重型锁冲突不推进状态
+- test_post_sync_heavy_lock_conflict_does_not_advance: post 重型锁冲突不推进状态且不调 --reclaim (F9)
 - test_pre_and_post_state_lock_conflict_does_not_advance: pre/post 状态锁冲突不推进档位
 - test_pre_sync_fixed_order_bank_fetch_then_local_prefetch: pre 固定顺序 bank fetch 后本地预取
 - test_pre_sync_run_light_failure_sets_light_error_and_filters_warnings: 轻量失败记错误并过滤告警
@@ -63,6 +79,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -311,7 +328,7 @@ class OnboardTransactionTest(_Base):
         state = common.default_state()
         ok, rel, metrics = dedup.onboard_transaction(
             self.clone, self.info, backup_ok=False, state=state,
-            now=self.now, cmd_runner=cmd, warn=warnings.append,
+            cmd_runner=cmd, warn=warnings.append,
         )
         self.assertFalse(ok)
         self.assertEqual(rel, "")
@@ -332,7 +349,7 @@ class OnboardTransactionTest(_Base):
         state = common.default_state()
         ok, _rel, _metrics = dedup.onboard_transaction(
             self.clone, self.info, backup_ok=True, state=state,
-            now=self.now, cmd_runner=cmd, warn=warnings.append,
+            cmd_runner=cmd, warn=warnings.append,
         )
         self.assertFalse(ok)
         self.assertEqual(self.alternates.read_text(encoding="utf-8").strip(), pre_existing)
@@ -346,7 +363,7 @@ class OnboardTransactionTest(_Base):
         state = common.default_state()
         ok, _rel, _metrics = dedup.onboard_transaction(
             self.clone, self.info, backup_ok=True, state=state,
-            now=self.now, cmd_runner=cmd, warn=warnings.append,
+            cmd_runner=cmd, warn=warnings.append,
         )
         self.assertFalse(ok)
         self.assertFalse(self.alternates.exists())
@@ -368,7 +385,7 @@ class OnboardTransactionTest(_Base):
         state = common.default_state()
         ok, _rel, _metrics = dedup.onboard_transaction(
             self.clone, self.info, backup_ok=True, state=state,
-            now=self.now, cmd_runner=cmd, warn=warnings.append,
+            cmd_runner=cmd, warn=warnings.append,
         )
         self.assertFalse(ok)
         self.assertFalse(state["alternates.onboarded"])
@@ -381,7 +398,7 @@ class OnboardTransactionTest(_Base):
         state = common.default_state()
         ok, rel, metrics = dedup.onboard_transaction(
             self.clone, self.info, backup_ok=True, state=state,
-            now=self.now, cmd_runner=cmd, warn=warnings.append,
+            cmd_runner=cmd, warn=warnings.append,
         )
         self.assertTrue(ok, warnings)
         self.assertTrue(state["alternates.onboarded"])
@@ -396,7 +413,7 @@ class OnboardTransactionTest(_Base):
         repacks_before = cmd.count("-C", str(self.clone), "repack")
         ok2, rel2, _ = dedup.onboard_transaction(
             self.clone, self.info, backup_ok=True, state=state,
-            now=self.now, cmd_runner=cmd, warn=warnings.append,
+            cmd_runner=cmd, warn=warnings.append,
         )
         self.assertTrue(ok2)
         self.assertEqual(rel2, rel)
@@ -688,6 +705,15 @@ class LockAndLightIntegrationTest(_Base):
         self.assertFalse(self.alternates.exists())
 
     def test_post_sync_heavy_lock_conflict_does_not_advance(self):
+        # F9: 备齐 backup.py 与 backup.bankPath, 用 spy 断言锁冲突时不触发 --reclaim
+        scripts = self.clone / ".commands" / "git" / "scripts"
+        scripts.mkdir(parents=True, exist_ok=True)
+        (scripts / "backup.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+        backup_path = self.root / "backup-bank.git"
+        fx.git(self.root, "init", "--bare", str(backup_path))
+        fx.git(self.clone, "config", "--local", "backup.bankPath", str(backup_path))
+        called: list[tuple] = []
+        reclaim = lambda *a, **k: (called.append(a), mock.Mock(returncode=0))[1]
         heavy_lock = common.FileLock(self.clone / ".git" / common.HEAVY_LOCK_NAME, timeout=0.0)
         heavy_lock.acquire()
         try:
@@ -695,12 +721,14 @@ class LockAndLightIntegrationTest(_Base):
             warnings: list[str] = []
             res = dedup.run_post_sync(
                 self.clone, now=self.now, force=True, cmd_runner=cmd, warn=warnings.append,
+                reclaim_runner=reclaim,
             )
         finally:
             heavy_lock.release()
         self.assertFalse(res.ok)
         self.assertFalse(res.heavy_ran)
         self.assertEqual(cmd.count("repack"), 0)
+        self.assertEqual(called, [])
         self.assertTrue(any("重型档锁冲突" in w for w in warnings))
         # F21: post 锁冲突告警累计到 state, 但不推进任何分档键
         self.assertEqual(self.state()["alerts.count"], dedup._alert_count(warnings))
@@ -774,7 +802,7 @@ class OnboardBranchesTest(_Base):
             warnings: list[str] = []
             ok, rel, metrics = dedup.onboard_transaction(
                 self.clone, self.info, backup_ok=True, state=common.default_state(),
-                now=self.now, cmd_runner=self.fake_cmd(), warn=warnings.append,
+                cmd_runner=self.fake_cmd(), warn=warnings.append,
             )
         self.assertFalse(ok)
         self.assertEqual(rel, "")
@@ -790,7 +818,7 @@ class OnboardBranchesTest(_Base):
         state = common.default_state()
         ok, written, metrics = dedup.onboard_transaction(
             self.clone, self.info, backup_ok=True, state=state,
-            now=self.now, cmd_runner=self.fake_cmd(), warn=lambda m: None,
+            cmd_runner=self.fake_cmd(), warn=lambda m: None,
         )
         self.assertTrue(ok)
         self.assertEqual(written, rel)
@@ -806,7 +834,7 @@ class OnboardBranchesTest(_Base):
             state = common.default_state()
             ok, rel, _metrics = dedup.onboard_transaction(
                 self.clone, self.info, backup_ok=True, state=state,
-                now=self.now, cmd_runner=cmd, warn=warnings.append,
+                cmd_runner=cmd, warn=warnings.append,
             )
         self.assertFalse(ok)
         self.assertEqual(rel, "")
@@ -869,6 +897,338 @@ class HeavyBranchesTest(_Base):
         self.assertEqual(self.state()["heavy.last_run"], "")
         self.assertEqual(self.state()["alerts.count"], dedup._alert_count(warnings))
         self.assertTrue(any("重型档 count-objects -vH 验活失败" in w for w in warnings))
+
+
+class HeavyReclaimTest(_Base):
+    """D15/D20/D21: 重型档 backup.py --reclaim 调用顺序、失败告警不推进、隔离守卫与无 bank 跳过。"""
+
+    def _install_backup_script(self, rc: int = 0) -> tuple[Path, Path]:
+        d = self.clone / ".commands" / "git" / "scripts"
+        d.mkdir(parents=True, exist_ok=True)
+        backup_py = d / "backup.py"
+        backup_py.write_text(f"raise SystemExit({rc})\n", encoding="utf-8")
+        backup_path = self.root / "backup-bank.git"
+        fx.git(self.root, "init", "--bare", str(backup_path))
+        fx.git(self.clone, "config", "--local", "backup.bankPath", str(backup_path))
+        return backup_py, backup_path
+
+    def test_heavy_reclaim_called_after_repack_fsck_and_count_objects(self):
+        backup_py, backup_path = self._install_backup_script(rc=0)
+        common.write_state(self.state_file, common.default_state())
+        events: list[str] = []
+        cap = self.fake_cmd()
+
+        def cmd(*args, timeout=60):
+            tup = tuple(str(a) for a in args)
+            if tup[:3] == ("-C", str(self.clone), "repack"):
+                events.append("repack")
+            elif tup[:3] == ("-C", str(self.clone), "fsck"):
+                events.append("fsck")
+            elif tup[:3] == ("-C", str(self.clone), "count-objects"):
+                events.append("count-objects")
+            return cap(*args, timeout=timeout)
+
+        def reclaim(argv, **kwargs):
+            events.append(argv)
+            return mock.Mock(returncode=0, stdout=b"", stderr=b"")
+
+        warnings: list[str] = []
+        res = dedup.run_post_sync(
+            self.clone, now=self.now, force=True, cmd_runner=cmd,
+            warn=warnings.append, reclaim_runner=reclaim,
+        )
+        self.assertTrue(res.ok, warnings)
+        self.assertTrue(res.heavy_ran and res.reclaimed)
+        self.assertEqual(events[:4], ["count-objects", "repack", "fsck", "count-objects"], events)
+        self.assertEqual(events[4], [sys.executable, str(backup_py), "--repo", str(self.clone), "--reclaim"], events)
+        self.assertEqual(len(events), 5)
+        self.assertEqual(fx.git(self.clone, "config", "--local", "--get", "backup.bankPath"),
+                         str(backup_path), "重型档不得改写 backup.bankPath")
+        self.assertTrue(self.state()["heavy.last_run"])
+        self.assertEqual(self.state()["alerts.count"], 0)
+
+    def test_heavy_reclaim_failure_warns_and_does_not_advance_state(self):
+        self._install_backup_script(rc=7)
+
+        def make_reclaim(outcome):
+            def _run(*args, **kwargs):
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return outcome
+            return _run
+
+        for label, outcome in (
+            ("rc", mock.Mock(returncode=7, stdout=b"", stderr=b"gc failed")),
+            ("timeout", subprocess.TimeoutExpired(["backup.py"], 600)),
+            ("oserror", OSError("spawn failed")),  # F8: process_runner 抛 OSError
+        ):
+            with self.subTest(outcome=label):
+                common.write_state(self.state_file, common.default_state())
+                warnings: list[str] = []
+                res = dedup.run_post_sync(
+                    self.clone, now=self.now, force=True, cmd_runner=self.fake_cmd(),
+                    warn=warnings.append, reclaim_runner=make_reclaim(outcome),
+                )
+                self.assertFalse(res.ok)
+                self.assertTrue(res.repacked and res.fsck_ok)
+                self.assertFalse(res.heavy_ran or res.reclaimed)
+                self.assertTrue(any("[WARN]" in w and "--reclaim" in w for w in warnings), warnings)
+                self.assertEqual(self.state()["heavy.last_run"], "")
+                self.assertEqual(self.state()["alerts.count"], dedup._alert_count(warnings))
+                self.assertEqual(self.state()["alerts.count"], 1)
+
+    def test_heavy_reclaim_skipped_without_backup_bank_path(self):
+        common.write_state(self.state_file, common.default_state())
+        called: list[tuple] = []
+
+        def reclaim(*args, **kwargs):
+            called.append(args)
+            return mock.Mock(returncode=0)
+
+        res = dedup.run_post_sync(
+            self.clone, now=self.now, force=True, cmd_runner=self.fake_cmd(),
+            warn=lambda m: None, reclaim_runner=reclaim,
+        )
+        self.assertTrue(res.ok and res.heavy_ran)
+        self.assertFalse(res.reclaimed)
+        self.assertEqual(called, [])
+        self.assertTrue(self.state()["heavy.last_run"])
+
+    def test_heavy_reclaim_rejects_backup_path_inside_clone(self):
+        self._install_backup_script(rc=0)
+        called: list[tuple] = []
+        reclaim = lambda *a, **k: (called.append(a), mock.Mock(returncode=0))[1]
+        fx.git(self.clone, "config", "--local", "backup.bankPath", str(self.clone / ".git"))
+        common.write_state(self.state_file, common.default_state())
+        warnings: list[str] = []
+        res = dedup.run_post_sync(
+            self.clone, now=self.now, force=True, cmd_runner=self.fake_cmd(),
+            warn=warnings.append, reclaim_runner=reclaim,
+        )
+        self.assertFalse(res.ok)
+        self.assertFalse(res.heavy_ran or res.reclaimed)
+        self.assertEqual(called, [])
+        self.assertTrue(any("[WARN]" in w and "拒绝 --reclaim" in w for w in warnings), warnings)
+        self.assertEqual(self.state()["heavy.last_run"], "")
+        self.assertEqual(self.state()["alerts.count"], dedup._alert_count(warnings))
+
+    def _assert_reclaim_rejects_objects_bank_alias(self, backup_value: str, env=None):
+        """直接考 reclaim_backup_bank 隔离守卫: 身份守卫会先拒 bank, 因此须显式注入 bank。"""
+        self._install_backup_script(rc=0)
+        called: list[tuple] = []
+        reclaim = lambda *a, **k: (called.append(a), mock.Mock(returncode=0))[1]
+        fx.git(self.clone, "config", "--local", "backup.bankPath", backup_value)
+        warnings: list[str] = []
+        ctx = mock.patch.dict(os.environ, env) if env else contextlib.nullcontext()
+        with ctx:
+            ok, invoked = dedup.reclaim_backup_bank(
+                self.clone, bank=self.info, cmd_runner=self.fake_cmd(),
+                warn=warnings.append, process_runner=reclaim,
+            )
+        self.assertFalse(ok)
+        self.assertFalse(invoked)
+        self.assertEqual(called, [])
+        self.assertTrue(any("objects-bank" in w and "拒绝 --reclaim" in w for w in warnings), warnings)
+
+    def test_heavy_reclaim_rejects_tilde_alias_of_objects_bank(self):
+        """F2: ~ 展开后恰为 objects-bank 的 backup.bankPath 不得绕过 D15 隔离守卫。"""
+        rel = self.bank.relative_to(self.root).as_posix()
+        self._assert_reclaim_rejects_objects_bank_alias(
+            "~/" + rel, {"HOME": str(self.root), "USERPROFILE": str(self.root)},
+        )
+
+    def test_heavy_reclaim_rejects_symlink_to_objects_bank(self):
+        """F2: 符号链接指向 objects-bank 的 backup.bankPath 不得绕过 D15 隔离守卫。"""
+        link = self.root / "alias-backup.git"
+        try:
+            os.symlink(self.bank, link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("当前环境不支持目录符号链接")
+        self._assert_reclaim_rejects_objects_bank_alias(str(link))
+
+    def test_heavy_reclaim_rejects_objects_bank_ancestor_and_objects_dir(self):
+        """F10: backup.bankPath 为 objects-bank 祖先目录(.shared)或 bank/objects 时反向包含守卫拒绝。"""
+        for label, value in (("ancestor", self.shared), ("objects", self.bank / "objects")):
+            with self.subTest(label=label):
+                self._assert_reclaim_rejects_objects_bank_alias(str(value))
+
+    def test_heavy_reclaim_run_post_sync_rejects_objects_bank_alias(self):
+        """F5: run_post_sync 真链路对 ~ 别名指向 objects-bank 的 backup.bankPath 一致拒绝。"""
+        self._install_backup_script(rc=0)
+        other = fx.make_bank(self.root / "other-work" / common.SHARED_DIR_NAME, self.origin)
+        rel = other.relative_to(self.root).as_posix()
+        fx.git(self.clone, "config", "--local", "backup.bankPath", "~/" + rel)
+        common.write_state(self.state_file, common.default_state())
+        called: list[tuple] = []
+        reclaim = lambda *a, **k: (called.append(a), mock.Mock(returncode=0))[1]
+        warnings: list[str] = []
+        with mock.patch.dict(os.environ, {"HOME": str(self.root), "USERPROFILE": str(self.root)}):
+            res = dedup.run_post_sync(
+                self.clone, now=self.now, force=True, cmd_runner=self.fake_cmd(),
+                warn=warnings.append, reclaim_runner=reclaim,
+            )
+        self.assertFalse(res.ok)
+        self.assertFalse(res.heavy_ran or res.reclaimed)
+        self.assertEqual(called, [])
+        self.assertTrue(any("[WARN]" in w and "objects-bank" in w and "拒绝 --reclaim" in w for w in warnings), warnings)
+        self.assertEqual(self.state()["heavy.last_run"], "")
+        self.assertEqual(self.state()["alerts.count"], dedup._alert_count(warnings))
+        self.assertEqual(self.state()["alerts.count"], 1)
+
+    def test_heavy_reclaim_passes_cwd_base_for_relative_backup_path(self):
+        """F4/F12: 隔离守卫按 base 解析相对 backup.bankPath, 子进程 cwd 与 timeout 均钉在 base/基准。"""
+        self._install_backup_script(rc=0)
+        backup_path = self.root / "backup-bank.git"
+        rel = os.path.relpath(backup_path, self.clone).replace("\\", "/")
+        fx.git(self.clone, "config", "--local", "backup.bankPath", rel)
+        called: list[dict] = []
+
+        def reclaim(argv, **kwargs):
+            called.append(kwargs)
+            return mock.Mock(returncode=0, stdout=b"", stderr=b"")
+
+        ok, invoked = dedup.reclaim_backup_bank(
+            self.clone, bank=self.info, cmd_runner=self.fake_cmd(),
+            warn=lambda m: None, process_runner=reclaim,
+        )
+        self.assertTrue(ok and invoked)
+        self.assertEqual(len(called), 1)
+        self.assertEqual(called[0].get("cwd"), str(self.clone))
+        self.assertEqual(called[0].get("timeout"), dedup.DEFAULT_GIT_TIMEOUT)
+        self.assertEqual(common.resolve_backup_bank_path(self.clone, rel), backup_path)
+
+    def test_heavy_reclaim_rejects_other_clones_objects_bank(self):
+        """F5: 同卷另一 clone 的 objects-bank 及带身份标记的裸库一律拒绝 --reclaim。"""
+        self._install_backup_script(rc=0)
+        other_bank = fx.make_bank(self.root / "other-work" / common.SHARED_DIR_NAME, self.origin)
+        opaque_gc = self.root / "opaque-gc.git"
+        opaque_flag = self.root / "opaque-flag.git"
+        fx.git(self.root, "init", "--bare", str(opaque_gc))
+        fx.config_bank(opaque_gc, "gc.pruneExpire", "never")
+        fx.git(self.root, "init", "--bare", str(opaque_flag))
+        fx.config_bank(opaque_flag, "autobq.bank", "true")
+        for label, value in (
+            ("other-clone-convention", other_bank),
+            ("gc-prune-expire-never", opaque_gc),
+            ("autobq-bank-true", opaque_flag),
+        ):
+            with self.subTest(label=label):
+                called: list[tuple] = []
+                reclaim = lambda *a, **k: (called.append(a), mock.Mock(returncode=0))[1]
+                fx.git(self.clone, "config", "--local", "backup.bankPath", str(value))
+                warnings: list[str] = []
+                ok, invoked = dedup.reclaim_backup_bank(
+                    self.clone, bank=self.info, cmd_runner=self.fake_cmd(),
+                    warn=warnings.append, process_runner=reclaim,
+                )
+                self.assertFalse(ok)
+                self.assertFalse(invoked)
+                self.assertEqual(called, [])
+                self.assertTrue(any("objects-bank" in w and "拒绝 --reclaim" in w for w in warnings), warnings)
+
+    def test_heavy_reclaim_missing_backup_script_warns_and_does_not_advance(self):
+        """F7: 缺 backup.py 时告警、累计 alerts.count、不推进 heavy.last_run 且不启子进程。"""
+        backup_path = self.root / "backup-bank.git"
+        fx.git(self.root, "init", "--bare", str(backup_path))
+        fx.git(self.clone, "config", "--local", "backup.bankPath", str(backup_path))
+        common.write_state(self.state_file, common.default_state())
+        called: list[tuple] = []
+        reclaim = lambda *a, **k: (called.append(a), mock.Mock(returncode=0))[1]
+        warnings: list[str] = []
+        res = dedup.run_post_sync(
+            self.clone, now=self.now, force=True, cmd_runner=self.fake_cmd(),
+            warn=warnings.append, reclaim_runner=reclaim,
+        )
+        self.assertFalse(res.ok)
+        self.assertFalse(res.heavy_ran or res.reclaimed)
+        self.assertEqual(called, [])
+        self.assertTrue(any("[WARN]" in w and "backup.py 不存在" in w for w in warnings), warnings)
+        self.assertEqual(self.state()["heavy.last_run"], "")
+        self.assertEqual(self.state()["alerts.count"], dedup._alert_count(warnings))
+        self.assertEqual(self.state()["alerts.count"], 1)
+
+    def test_heavy_no_bank_d20_skips_repack_l_and_reclaim(self):
+        outside = fx.make_clone(self.root / "outside", self.origin)
+        outside_state = common.state_path_for(outside / ".git")
+        common.write_state(outside_state, common.default_state())
+        cap = self.fake_cmd()
+        called: list[tuple] = []
+        reclaim = lambda *a, **k: (called.append(a), mock.Mock(returncode=0))[1]
+        warnings: list[str] = []
+        res = dedup.run_post_sync(
+            outside, now=self.now, force=True, cmd_runner=cap,
+            warn=warnings.append, reclaim_runner=reclaim,
+        )
+        self.assertTrue(res.ok)
+        self.assertFalse(res.heavy_ran)
+        self.assertEqual(cap.count("repack"), 0)
+        self.assertEqual(cap.count("fsck"), 0)
+        self.assertEqual(called, [])
+        self.assertTrue(any("[WARN]" in w and "D20" in w for w in warnings), warnings)
+        after = common.load_state(outside_state)[0]
+        self.assertEqual(after["heavy.last_run"], "")
+        self.assertEqual(after["alerts.count"], dedup._alert_count(warnings))
+
+    def test_heavy_no_bank_d20_warns_only_when_due(self):
+        """F8: D20 无 bank 只在重型档到期时告警并累计 alerts.count, 未到阈值静默跳过。"""
+        outside = fx.make_clone(self.root / "outside", self.origin)
+        outside_state = common.state_path_for(outside / ".git")
+        state = common.default_state()
+        state["heavy.last_run"] = common.iso_utc(self.now - _dt.timedelta(days=1))
+        common.write_state(outside_state, state)
+        cap = self.fake_cmd()
+        warnings: list[str] = []
+        res = dedup.run_post_sync(outside, now=self.now, cmd_runner=cap, warn=warnings.append)
+        self.assertTrue(res.ok)
+        self.assertFalse(res.heavy_ran)
+        self.assertEqual(cap.count("repack"), 0)
+        self.assertEqual(warnings, [])
+        self.assertFalse(res.state_written)
+        self.assertEqual(common.load_state(outside_state)[0]["alerts.count"], 0)
+
+        state["heavy.last_run"] = common.iso_utc(self.now - _dt.timedelta(days=8))
+        common.write_state(outside_state, state)
+        warnings.clear()
+        res = dedup.run_post_sync(outside, now=self.now, cmd_runner=cap, warn=warnings.append)
+        self.assertTrue(res.ok)
+        self.assertTrue(res.state_written)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("D20", warnings[0])
+        self.assertEqual(common.load_state(outside_state)[0]["alerts.count"], 1)
+
+    def test_heavy_reclaim_real_backup_script_gc_on_relative_backup_bank(self):
+        """F13: disk_dedup -> 真 backup.py --reclaim -> ensure_bank -> git gc --prune=7.days 端到端。"""
+        scripts = self.clone / ".commands" / "git" / "scripts"
+        scripts.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(Path(__file__).with_name("backup.py"), scripts / "backup.py")
+        backup_path = self.root / "backup-bank.git"
+        fx.git(self.root, "init", "--bare", "-q", str(backup_path))
+        rel = os.path.relpath(backup_path, self.clone).replace("\\", "/")
+        fx.git(self.clone, "config", "--local", "backup.bankPath", rel)
+        # 无人可达的陈旧 loose blob: 证明真 git gc --prune=7.days 在隔离 backup-bank 上执行
+        sha = subprocess.run(
+            ["git", "--git-dir", str(backup_path), "hash-object", "-w", "--stdin"],
+            input=b"stale-reclaim-probe", stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+        ).stdout.decode("ascii").strip()
+        stale = backup_path / "objects" / sha[:2] / sha[2:]
+        old = _dt.datetime(2020, 1, 1, tzinfo=_dt.timezone.utc).timestamp()
+        os.utime(stale, (old, old))
+        common.write_state(self.state_file, common.default_state())
+        warnings: list[str] = []
+        res = dedup.run_post_sync(
+            self.clone, now=self.now, force=True, cmd_runner=self.fake_cmd(), warn=warnings.append,
+        )
+        self.assertTrue(res.ok, warnings)
+        self.assertTrue(res.heavy_ran and res.reclaimed)
+        self.assertFalse(stale.exists(), "真 backup.py --reclaim 须对隔离 backup-bank 执行 git gc --prune")
+        self.assertEqual(common.git_config_get(self.bank, "gc.pruneExpire"), "never")
+        self.assertTrue(self.state()["heavy.last_run"])
+        self.assertEqual(self.state()["alerts.count"], 0)
+
+    def test_backup_reclaim_remains_opt_in(self):
+        text = Path(__file__).with_name("backup.py").read_text(encoding="utf-8")
+        self.assertIn('ap.add_argument("--reclaim", action="store_true"', text)
+        self.assertIn("if args.reclaim:", text)
 
 
 class BackupGuaranteeTest(_Base):

@@ -4,7 +4,7 @@
 - test_help_and_safety_do_not_touch_git / test_help_and_safety(冒烟探针不执行真动作)
 - test_init_creates_bank_and_identity_without_prune  建库与身份落盘, 零 prune/repack/maintenance
 - test_repeat_init_is_zero_side_effect               重复执行零副作用
-- test_rejects_wrong_root_name_and_clone_inside_tree / test_rejects_backup_bank_overlap / test_existing_bank_failing_guard_is_not_overwritten / test_rejects_git_worktree_neutral_root / test_existing_bank_missing_tool_cache_or_bad_doc_is_not_overwritten
+- test_rejects_wrong_root_name_and_clone_inside_tree / test_rejects_backup_bank_overlap / test_rejects_backup_bank_overlap_via_tilde_and_symlink (F11) / test_rejects_backup_bank_overlap_via_tilde_before_creation (F4) / test_existing_bank_with_independent_backup_alias_is_noop (F11) / test_existing_bank_failing_guard_is_not_overwritten / test_rejects_git_worktree_neutral_root / test_existing_bank_missing_tool_cache_or_bad_doc_is_not_overwritten
 - test_main_creates_bank_and_returns_zero / test_failure_branches_stop_without_half_baked_bank
 - test_doc_text_contains_expected_template_marker_and_no_banned_symbols
 """
@@ -131,6 +131,75 @@ class BankInitTest(unittest.TestCase):
         res = bank_init.init_bank(self.shared, source_url=str(self.origin), cwd=self.clone)
         self.assertFalse(res.ok)
         self.assertFalse(self.shared.exists())
+
+    def test_rejects_backup_bank_overlap_via_tilde_and_symlink(self):
+        """F11: ~ 与符号链接别名指向中立根时拒绝重合, 且不改写已有 bank。"""
+        bank = fx.make_bank(self.shared, self.origin)
+        head_before = fx.git_bank(bank, "rev-parse", "HEAD")
+        bank_id_before = common.git_config_get(bank, "autobq.bankId")
+        rel = self.shared.relative_to(self.root).as_posix()
+        with mock.patch.dict(os.environ, {"HOME": str(self.root), "USERPROFILE": str(self.root)}):
+            fx.git(self.clone, "config", "--local", "backup.bankPath", "~/" + rel)
+            res = bank_init.init_bank(self.shared, source_url=str(self.origin), cwd=self.clone)
+        self.assertFalse(res.ok)
+        self.assertTrue(any("[STOP]" in w and "backup.bankPath" in w for w in res.warnings), res.warnings)
+        self.assertEqual(fx.git_bank(bank, "rev-parse", "HEAD"), head_before)
+        self.assertEqual(common.git_config_get(bank, "autobq.bankId"), bank_id_before)
+
+        link = self.root / "alias-shared"
+        try:
+            os.symlink(self.shared, link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("当前环境不支持目录符号链接")
+        fx.git(self.clone, "config", "--local", "backup.bankPath", str(link))
+        res = bank_init.init_bank(self.shared, source_url=str(self.origin), cwd=self.clone)
+        self.assertFalse(res.ok)
+        self.assertTrue(any("[STOP]" in w and "backup.bankPath" in w for w in res.warnings), res.warnings)
+        self.assertEqual(fx.git_bank(bank, "rev-parse", "HEAD"), head_before)
+        self.assertEqual(common.git_config_get(bank, "autobq.bankId"), bank_id_before)
+
+    def test_rejects_backup_bank_overlap_via_tilde_before_creation(self):
+        """F4: 中立根未创建时 ~ 别名指向中立根仍须在建库前拦截, 且不创建中立根。"""
+        rel = self.shared.relative_to(self.root).as_posix()
+        with mock.patch.dict(os.environ, {"HOME": str(self.root), "USERPROFILE": str(self.root)}):
+            fx.git(self.clone, "config", "--local", "backup.bankPath", "~/" + rel)
+            res = bank_init.init_bank(self.shared, source_url=str(self.origin), cwd=self.clone)
+        self.assertFalse(res.ok)
+        self.assertTrue(any("[STOP]" in w and "backup.bankPath" in w for w in res.warnings), res.warnings)
+        self.assertFalse(self.shared.exists())
+
+    def test_existing_bank_with_independent_backup_alias_is_noop(self):
+        """F11: 已有合规 bank 且 backup.bankPath 为 ~ / 相对 / 符号链接指向独立备份库时零副作用 no-op。"""
+        bank = fx.make_bank(self.shared, self.origin)
+        head_before = fx.git_bank(bank, "rev-parse", "HEAD")
+        bank_id_before = common.git_config_get(bank, "autobq.bankId")
+        doc = self.shared / common.DO_NOT_DELETE_NAME
+        doc_mtime = doc.stat().st_mtime_ns
+        home = self.root / "fakehome"
+        home.mkdir()
+        independent = home / "independent-backup.git"
+        fx.git(self.root, "init", "--bare", "-q", str(independent))
+        rel_independent = os.path.relpath(independent, self.clone).replace("\\", "/")
+        cases = [("~/independent-backup.git", {"HOME": str(home), "USERPROFILE": str(home)}),
+                 (rel_independent, None)]
+        link = self.root / "alias-independent-backup.git"
+        try:
+            os.symlink(independent, link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            pass
+        else:
+            cases.append((str(link), None))
+        for value, env in cases:
+            with self.subTest(backup_bank_path=value):
+                with mock.patch.dict(os.environ, env or {}):
+                    fx.git(self.clone, "config", "--local", "backup.bankPath", value)
+                    res = bank_init.init_bank(self.shared, source_url=str(self.origin), cwd=self.clone)
+                self.assertTrue(res.ok, res.warnings)
+                self.assertTrue(res.no_op)
+                self.assertEqual(res.bank, bank)
+                self.assertEqual(fx.git_bank(bank, "rev-parse", "HEAD"), head_before)
+                self.assertEqual(common.git_config_get(bank, "autobq.bankId"), bank_id_before)
+                self.assertEqual(doc.stat().st_mtime_ns, doc_mtime)
 
     def test_existing_bank_failing_guard_is_not_overwritten(self):
         bank = fx.make_bank(self.shared, self.origin)

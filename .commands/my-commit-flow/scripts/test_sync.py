@@ -133,6 +133,7 @@ fake 接缝契约(r1 评审 F4):
 - test_sync_dedup_failure_and_timeout_are_silent: 维护档失败与超时静默跳过
 - test_sync_dedup_hooks_fixed_order_and_silent: D19 维护档固定顺序且静默不改输出契约
 - test_sync_dedup_post_skipped_on_sync_failure_or_overflow: 同步失败或溢出拒跑时跳过 post 钩子
+- test_sync_dedup_timeouts_cover_pre_and_post: F3/F6/F7/F12: pre/post 父子预算按 disk_dedup.DEFAULT_GIT_TIMEOUT 与 --reclaim 子进程上限联动闭合, 覆盖子命令链与 60s 探测余量
 - test_sync_dedup_without_backup_config_passes_no_backup_ok: 无 backup.bankPath 时 pre 不带 --backup-ok
 - test_sync_heal_script_absent_is_noop: 无 heal_venv.py → 输出契约逐字不变, 不报错
 - test_sync_with_bank_config_calls_backup_silently: 已配置 → 输出契约逐字不变, backup 静默执行过
@@ -143,6 +144,8 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import importlib.util
+import inspect
 import io
 import json
 import os
@@ -1417,6 +1420,57 @@ def test_sync_dedup_failure_and_timeout_are_silent(tmp_path, monkeypatch, capfd)
     captured = capfd.readouterr()
     assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)
     assert "Traceback" not in captured.err and "Timeout" not in captured.err
+
+
+def test_sync_dedup_timeouts_cover_pre_and_post(tmp_path, monkeypatch):
+    """F3/F6/F7/F12: pre/post 父超时与子命令链上限联动闭合, 防父杀子跳过 onboard 回滚或中断 gc。"""
+    scripts = tmp_path / ".commands" / "git" / "scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "disk_dedup.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+    timeouts = {}
+
+    def fake_run(argv, *a, **k):
+        if any("disk_dedup.py" in str(x) for x in (argv or [])):
+            stage = argv[argv.index("--stage") + 1]
+            timeouts[stage] = k.get("timeout")
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+        raise AssertionError(f"unexpected subprocess.run: {argv}")
+
+    monkeypatch.setattr(sync_mod.subprocess, "run", fake_run)
+    assert sync_mod._silent_disk_dedup("pre", root=str(tmp_path)) is True
+    assert sync_mod._silent_disk_dedup("post", root=str(tmp_path)) is True
+    spec = importlib.util.spec_from_file_location(
+        "dedup_timeout_budget", REPO_ROOT / ".commands" / "git" / "scripts" / "disk_dedup.py")
+    dedup = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = dedup
+    spec.loader.exec_module(dedup)
+    t = dedup.DEFAULT_GIT_TIMEOUT  # 单事务子命令上限 (repack / fsck / backup.py --reclaim)
+    g = inspect.signature(dedup.common.run_git).parameters["timeout"].default  # 单条 git 探测上限
+    assert g == inspect.signature(dedup.common.git_cmd).parameters["timeout"].default == 60
+    # F12: --reclaim 子进程的 timeout 必须与子命令基准同源, 父子预算才可回归联动
+    clone = tmp_path / "clone"
+    (clone / ".commands" / "git" / "scripts").mkdir(parents=True)
+    (clone / ".commands" / "git" / "scripts" / "backup.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+    isolated = tmp_path / "isolated-backup.git"
+    child_timeouts = []
+
+    def reclaim_spy(argv, **kwargs):
+        child_timeouts.append(kwargs.get("timeout"))
+        return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+    ok, invoked = dedup.reclaim_backup_bank(
+        clone, bank=None,
+        cmd_runner=lambda *a, **k: (0, str(isolated), ""),
+        warn=lambda m: None, process_runner=reclaim_spy,
+    )
+    assert ok and invoked and child_timeouts == [t]
+    # post: 发现守卫 7 x g + 2 x count-objects + 隔离守卫 4 x g + 3 x t (含 --reclaim 子进程上限)
+    post_budget = 3 * t + 15 * g
+    # pre: 轻量档发现守卫 7 x g + pre 发现守卫 7 x g + fetch/指纹/预取 5 x g + 3 x t + count-objects
+    pre_budget = 3 * t + 25 * g
+    assert timeouts["post"] == sync_mod.SILENT_DISK_DEDUP_TIMEOUT_POST >= post_budget
+    assert timeouts["pre"] == sync_mod.SILENT_DISK_DEDUP_TIMEOUT_PRE >= pre_budget
+    assert timeouts["pre"] > timeouts["post"]
 
 
 def test_sync_dedup_without_backup_config_passes_no_backup_ok(tmp_path, monkeypatch, capfd):

@@ -8,7 +8,11 @@ clone-local 机制层, 由 hygiene_tool.py --apply 显式触发全量并入, 由
 repack -a -d -l -> fsck --connectivity-only -> git count-objects -vH 验活; repack 成功前
 失败才回滚本工具写入的那一行 alternates (保留既有条目), repack 成功后失败必须保留
 alternates 防缺对象损坏, 均告警且不推进 alternates.onboarded。
-分档节流 (D21): 轻量 24h / 中量按 bank 指纹 / 重型 7d 或重复对象 >= 64 MiB; 失败不推进档位。
+分档节流 (D21): 轻量 24h / 中量按 bank 指纹 / 重型 7d 或重复对象 >= 64 MiB; 重型档在
+HEAVY_LOCK 内完成 repack/fsck/count-objects 后, 对本地 backup.bankPath 显式调用
+backup.py --reclaim (仅作用于隔离 backup-bank, backup.py 默认仍 opt-in); 任一子步失败
+均告警、累计 alerts.count 且不推进 heavy.last_run。无 bank 且未并入 (D20) 时跳过
+repack -l 与硬链缓存, 独立工作。
 
 路径全部由参数推导, 不含任何本机绝对路径; 无环境变量 / 指针文件 / 全局配置通道。
 """
@@ -18,6 +22,7 @@ import argparse
 import datetime as _dt
 import hashlib
 import importlib.util
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,6 +56,7 @@ class DedupResult:
     state_written: bool = False
     state_lock_conflict: bool = False
     heavy_ran: bool = False
+    reclaimed: bool = False
     before: dict[str, int] = field(default_factory=dict)
     after: dict[str, int] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
@@ -118,7 +124,6 @@ def onboard_transaction(
     *,
     backup_ok: bool,
     state: dict,
-    now: _dt.datetime | None = None,
     cmd_runner=common.git_cmd,
     warn=print,
     timeout: int = DEFAULT_GIT_TIMEOUT,
@@ -288,7 +293,7 @@ def run_pre_sync(
         if not onboarded:
             ok_onboard, rel, metrics = onboard_transaction(
                 base, bank, backup_ok=(backup_ok is True), state=state,
-                now=now_dt, cmd_runner=cmd_runner, warn=w, timeout=DEFAULT_GIT_TIMEOUT,
+                cmd_runner=cmd_runner, warn=w, timeout=DEFAULT_GIT_TIMEOUT,
             )
             if ok_onboard:
                 res.onboarded = True
@@ -307,6 +312,83 @@ def run_pre_sync(
         lock.release()
 
 
+def is_objects_bank(path: Path, cmd_runner=common.git_cmd) -> bool:
+    """通用 objects-bank 判定: 固定约定 <dir>/.shared/auto-qb.git 或裸库身份标记。
+
+    不只比对本 clone 发现的 bank_dir: 同卷其它 clone 的 objects-bank 同样受 D15 保护,
+    绝不能作为 --reclaim 的目标 (否则其 gc.pruneExpire=never 会被 git gc --prune 破坏)。
+    """
+    if path.parent.name == common.SHARED_DIR_NAME and path.name == common.BANK_REPO_NAME:
+        return True
+    if not path.is_dir():
+        return False
+    rc, out, _err = cmd_runner("--git-dir", str(path), "rev-parse", "--is-bare-repository")
+    if rc != 0 or out.strip() != "true":
+        return False
+    for key, expected in (("gc.pruneExpire", "never"), ("autobq.bank", "true")):
+        rc, out, _err = cmd_runner("--git-dir", str(path), "config", "--get", key)
+        if rc == 0 and out.strip() == expected:
+            return True
+    return False
+
+
+def reclaim_backup_bank(
+    base: Path,
+    *,
+    bank: common.BankInfo | None = None,
+    cmd_runner=common.git_cmd,
+    warn=print,
+    timeout: int = DEFAULT_GIT_TIMEOUT,
+    process_runner=subprocess.run,
+) -> tuple[bool, bool]:
+    """重型档对本地 backup.bankPath 显式调用 backup.py --reclaim (D15/D21)。
+
+    仅作用于隔离 backup-bank: 不改任何配置、不与 objects-bank 或本 clone 重合;
+    未配置 backup.bankPath 时 no-op。backup.py 默认 opt-in 语义不变, 仅此处传 --reclaim。
+    返回 (ok, invoked): 失败 ok=False, 由调用方告警、累计 alerts.count 且不推进 heavy.last_run。
+    """
+    rc, out, _err = cmd_runner("-C", str(base), "config", "--local", "--get", "backup.bankPath")
+    if rc != 0 or not out.strip():
+        return True, False
+    # 必须先 expanduser/resolve 规范化再做隔离守卫: ~ 或符号链接指向 objects-bank 的
+    # backup.bankPath 不能绕过 D15, 否则 --reclaim 会破坏其 gc.pruneExpire=never。
+    backup_path = common.resolve_backup_bank_path(base, out)
+    if common.is_within(backup_path, base):
+        warn("[WARN] backup.bankPath 位于本 clone 内, 拒绝 --reclaim")
+        return False, False
+    bank_dir = bank.bank_dir.resolve() if bank is not None else None
+    if bank_dir is not None and (
+        common.is_within(bank_dir, backup_path)
+        or common.is_within(backup_path, bank_dir)
+    ):
+        warn("[WARN] backup.bankPath 与 objects-bank 重合, 拒绝 --reclaim (D15)")
+        return False, False
+    # F5: 通用 objects-bank 拒绝, 覆盖同卷其它 clone 的 bank (约定或身份标记命中即拒)
+    if is_objects_bank(backup_path, cmd_runner):
+        warn("[WARN] backup.bankPath 指向 objects-bank, 拒绝 --reclaim (D15)")
+        return False, False
+    backup_script = base / ".commands" / "git" / "scripts" / BACKUP_SCRIPT_NAME
+    if not backup_script.is_file():
+        warn("[WARN] 重型档 --reclaim 失败: backup.py 不存在")
+        return False, False
+    argv = [sys.executable, str(backup_script), "--repo", str(base), "--reclaim"]
+    try:
+        # F4: cwd 必须钉在 base, 与 resolve_backup_bank_path(base, ...) 的守卫解析基准一致
+        proc = process_runner(
+            argv, cwd=str(base), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        warn(f"[WARN] 重型档 backup.py --reclaim 异常, 不推进 heavy.last_run: {exc}")
+        return False, True
+    if proc.returncode != 0:
+        err = proc.stderr or proc.stdout or ""
+        if isinstance(err, bytes):
+            err = err.decode("utf-8", "replace")
+        warn(f"[WARN] 重型档 backup.py --reclaim 失败 (rc={proc.returncode}), 不推进 heavy.last_run: {str(err).strip()[:200]}")
+        return False, True
+    return True, True
+
+
 def run_post_sync(
     root: Path | str,
     *,
@@ -316,8 +398,9 @@ def run_post_sync(
     cmd_runner=common.git_cmd,
     warn=print,
     verbose: bool = False,
+    reclaim_runner=subprocess.run,
 ) -> DedupResult:
-    """D19 固定顺序的收尾 + D21 重型档: 本 clone repack -a -d -l -> fsck -> count-objects。"""
+    """D19 收尾 + D21 重型档: 本 clone repack -a -d -l -> fsck -> count-objects -> backup --reclaim。"""
     res = DedupResult(stage="post")
     w = _warn_into(res, warn)
     base = Path(root).resolve(strict=False)
@@ -339,6 +422,15 @@ def run_post_sync(
             w("[WARN] 已并入 clone 未发现合规中立库, 停止自动维护并告警 (D16); 不自动拆 alternates")
             res.ok = False
             _persist_alerts(state_file, state, res)
+            return res
+        if bank is None:
+            # D20: 无 bank 且未并入时跳过 repack -l 与硬链缓存, 保持完整独立仓库;
+            # 仅重型档到期(due)才告警并累计 alerts.count, 避免每次 post sync 无谓增长
+            if force or common.heavy_due(state, now_dt):
+                w("[WARN] 未发现合规中立库, 重型档跳过 repack -l 与硬链缓存 (D20)")
+                _persist_alerts(state_file, state, res)
+            elif verbose:
+                w("[disk-dedup] 未发现合规中立库, 重型档未到阈值, 静默跳过 (D20)")
             return res
         before = count_objects(base, cmd_runner)
         res.before = before
@@ -370,6 +462,15 @@ def run_post_sync(
                     _persist_alerts(state_file, state, res)
                     return res
                 res.after = after
+                ok_reclaim, invoked = reclaim_backup_bank(
+                    base, bank=bank, cmd_runner=cmd_runner, warn=w,
+                    timeout=DEFAULT_GIT_TIMEOUT, process_runner=reclaim_runner,
+                )
+                if not ok_reclaim:
+                    res.ok = False
+                    _persist_alerts(state_file, state, res)
+                    return res
+                res.reclaimed = invoked
                 res.heavy_ran = True
                 state["heavy.last_run"] = common.iso_utc(now_dt)
                 state["heavy.dup_bytes_snapshot"] = after.get("size_duplicate", 0)
@@ -397,7 +498,6 @@ def run_backup_guarantee(root: Path | str, *, cmd_runner=common.git_cmd) -> bool
     if not backup_script.is_file():
         return False
     try:
-        import subprocess
         proc = subprocess.run(
             [sys.executable, str(backup_script), "--repo", str(base)],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600,

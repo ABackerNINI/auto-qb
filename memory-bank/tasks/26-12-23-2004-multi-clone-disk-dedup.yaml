@@ -90,5 +90,10 @@ events:
   step: ''
   from: ''
   to: '步骤5-6收口: 跨机沿用/禁删恢复文档 + 零硬编码路径守阵 + test.full 8172 passed 覆盖率99.58% + 本机全量落地验收'
+- time: 2026-12-24 02:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '接缝终审闭合: 重型档自动 backup-bank --reclaim + 路径规范化/隔离守卫 + 父子超时预算 + 4 项 minor 对齐, test.full 8172 passed'
 hold: ''
-checksum: 42836901abc136c113e3698543cfd838d46d1001c2ec18f1cf651565dfd815ed
+checksum: 35e4010a992c4bbd891ca3cbe22eba22b31a91e38543dcbaf5be62d5c33ea259

@@ -210,6 +210,18 @@ def read_local_backup_bank_path(clone_dir: Path) -> str:
     return run_git("-C", str(clone_dir), "config", "--local", "--get", "backup.bankPath")
 
 
+def resolve_backup_bank_path(clone_dir: Path | str, raw: str) -> Path:
+    """规范化 backup.bankPath: expanduser + 相对路径按 clone 根解析 + resolve 消解符号链接。
+
+    身份守卫 (D15) 与重型档 --reclaim 隔离守卫共用, 防止 ~ / 符号链接绕过与 objects-bank
+    的重合判定。
+    """
+    p = Path(str(raw).strip()).expanduser()
+    if not p.is_absolute():
+        p = Path(clone_dir) / p
+    return p.resolve()
+
+
 @dataclass(frozen=True)
 class BankInfo:
     """通过全部身份守卫的中立裸库信息。"""
@@ -234,6 +246,7 @@ def _check_identity(
     volume_of,
 ) -> tuple[BankInfo | None, str]:
     """逐项身份守卫; 返回 (BankInfo, '') 或 (None, 拒绝原因)。"""
+    bank = Path(bank).resolve()
     shared = bank.parent
     # 1) 路径严格符合固定约定 <dir>/.shared/auto-qb.git
     if shared.name != SHARED_DIR_NAME or bank.name != BANK_REPO_NAME or not bank.is_dir():
@@ -241,11 +254,9 @@ def _check_identity(
     # 2) 不在当前 clone 工作树内
     if is_within(bank, clone_dir):
         return None, f"裸库位于当前 clone 工作树内: {bank}"
-    # 3) 不与 backup.bankPath 重合 (相对路径按当前 clone 工作树根解析, 不依赖进程 cwd)
-    backup = backup_bank_path
-    if backup and not os.path.isabs(backup):
-        backup = str(Path(clone_dir) / backup)
-    if backup and (is_within(bank, backup) or is_within(backup, bank)):
+    # 3) 不与 backup.bankPath 重合 (规范化 ~ / 相对路径 / 符号链接后比对, 不依赖进程 cwd)
+    backup = resolve_backup_bank_path(clone_dir, backup_bank_path) if backup_bank_path else None
+    if backup is not None and (is_within(bank, backup) or is_within(backup, bank)):
         return None, f"裸库与 backup.bankPath 重合: {bank}"
     # 4) 同卷
     if volume_of(bank) != volume_of(clone_dir):

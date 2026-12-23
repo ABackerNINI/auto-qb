@@ -64,8 +64,11 @@ def init_bank(
         res.warnings.append(f"[STOP] 中立根不得位于当前 clone 工作树内: {neutral}")
         warn(res.warnings[-1])
         return res
-    backup_path = common.read_local_backup_bank_path(toplevel) if toplevel else ""
-    if backup_path and (common.is_within(neutral, backup_path) or common.is_within(backup_path, neutral)):
+    raw_backup = common.read_local_backup_bank_path(toplevel) if toplevel else ""
+    backup_path = common.resolve_backup_bank_path(toplevel or here, raw_backup) if raw_backup else None
+    if backup_path is not None and (
+        common.is_within(neutral, backup_path) or common.is_within(backup_path, neutral)
+    ):
         res.warnings.append(f"[STOP] 中立根不得与 backup.bankPath 重合: {neutral}")
         warn(res.warnings[-1])
         return res
@@ -82,7 +85,7 @@ def init_bank(
     if bank.exists():
         # 幂等: 已通过全部身份守卫 + 同级 tool-cache + 禁删说明齐全 -> 零副作用
         vol = common.volume_key
-        info, why = common._check_identity(bank, toplevel or here, backup_path or None, vol)
+        info, why = common._check_identity(bank, toplevel or here, raw_backup or None, vol)
         if info is None:
             res.warnings.append(f"[STOP] 已有裸库未通过身份守卫, 拒绝覆盖/改写: {why}")
             warn(res.warnings[-1])

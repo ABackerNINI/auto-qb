@@ -27,6 +27,8 @@ ls-remote 指纹解析只认本 clone 命名空间; 端到端重复执行 no-op 
 - test_main_failfast_without_config: 无 bankPath 配置时 fail-fast 返回 1 且不静默建库
 - test_end_to_end_idempotent_and_readonly: 端到端重复执行 no-op 且 index/工作区字节不变
 - test_main_stop_bank_inside_toplevel_from_subdir: 银行落工作树内 -> STOP, 从子目录调用亦拦截
+- test_main_expands_tilde_bank_path_from_subdir_with_reclaim: ~ 形态 backup.bankPath 展开后 ensure_bank 与 --reclaim 的 gc 落在同一裸库 (F9)
+- test_main_resolves_relative_bank_path_against_toplevel: 相对 backup.bankPath 按 toplevel 解析而非 subdir/cwd, ensure_bank 与 --reclaim 目标一致 (F3/F4)
 - test_main_stop_bank_exists_nonbare: 落点已存在但非裸库 -> STOP, 原有内容不动
 - test_unborn_head_no_exception_stable_and_idempotent: 空仓库(unborn HEAD)指纹稳定且 main 不抛异常、幂等
 - test_end_to_end_captures_all_local_state: 分支/标签/reflog/改动/未跟踪各自成 ref, 每个 ref 的 commit/tree/blob 闭包均在裸库(含 tags 与 reflog 未推提交)且 mode 保真
@@ -40,7 +42,10 @@ ls-remote 指纹解析只认本 clone 命名空间; 端到端重复执行 no-op 
 - test_main_stamp_has_millisecond_precision: stamp 精确到毫秒, 同秒内多备份按时间序, fp 仍是末段(调用策略假接缝, 不真起 git)
 - test_keep_flag_forwarded_to_prune: --keep N 透传到 prune_old_snapshots(keep=N), 不带时默认 3(调用策略假接缝)
 - test_reclaim_is_opt_in: 默认不跑 git gc, 仅 --reclaim 触发且 --prune 取值形态完整(调用策略假接缝; 真 gc 不属本用例)
+- test_reclaim_runs_on_fingerprint_hit: 指纹命中时 --reclaim 仍真跑一次 gc, 默认仍不跑(F1/D21)
+- test_reclaim_runs_on_empty_capture: 空捕获 created=() 时 --reclaim 仍跑一次 gc, 默认不跑(F2)
 - test_reclaim_gc_failure_stops: git gc 非零 -> reclaim_bank 抛 [STOP], main --reclaim 退 1 不静默吞失败(调用策略假接缝)
+- test_reclaim_gc_failure_stops_on_fingerprint_hit: 指纹命中 + --reclaim 的 gc 非零 -> main 退 1 且输出 [STOP] (F10)
 - test_incremental_selfcheck_detects_missing_object_once: 单次 batch-check 检出缺失对象 -> [STOP] 非零退出(调用策略假接缝; 真对象缺失由端到端用例覆盖)
 - test_verify_flag_uses_bundle_path: --verify 走 bundle create/verify 深检且落点一致, 默认不跑 bundle(调用策略假接缝; 内容 hash 真检另有专项)
 - test_verify_bundle_failure_stops: bundle verify 非零 -> verify_bundle 抛 [STOP], main --verify 退 1, 默认仍不跑 bundle(调用策略假接缝)
@@ -498,6 +503,78 @@ class MainCliTest(unittest.TestCase):
             self.assertIn("工作目录内", err)
             self.assertFalse(bank.exists(), "被拦则绝不建库")
 
+    def test_main_expands_tilde_bank_path_from_subdir_with_reclaim(self):
+        """F9: ~ 形态 backup.bankPath 展开后 ensure_bank 与 --reclaim 的 gc 落在同一裸库, 与 cwd 无关。"""
+        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
+            tmp = Path(td)
+            repo = _init_repo(tmp / "repo")
+            sub = repo / "subdir"
+            sub.mkdir()
+            other = tmp / "elsewhere"
+            other.mkdir()
+            home = tmp / "fakehome"
+            home.mkdir()
+            bank = home / "isolated-backup.git"
+            subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            _git(repo, "config", "--local", "backup.bankPath", "~/isolated-backup.git")
+            calls = []
+
+            def spy(bank_arg, *args, **kwargs):
+                calls.append((str(bank_arg), tuple(str(a) for a in args)))
+                return _FakeProc()
+
+            cwd_before = Path.cwd()
+            try:
+                os.chdir(other)
+                with mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}):
+                    self.assertEqual(backup.ensure_bank(sub, repo, "~/isolated-backup.git"), bank)
+                    self.assertEqual(Path("~/isolated-backup.git").expanduser().resolve(), bank)
+                    with mock.patch.object(backup, "_git_bank", spy):
+                        code, _out, err = _run_main(["--repo", str(sub), "--reclaim"])
+            finally:
+                os.chdir(cwd_before)
+        self.assertEqual(code, 0, err)
+        self.assertTrue(all(c[0] == str(bank) for c in calls), calls)
+        gc = [c for c in calls if c[1] and c[1][0] == "gc"]
+        self.assertEqual(len(gc), 1, calls)
+        self.assertEqual(gc[0][1], ("gc", "--prune=7.days"))
+
+    def test_main_resolves_relative_bank_path_against_toplevel(self):
+        """F4: 相对 backup.bankPath 按 --repo 的 toplevel 解析, 与进程 cwd 无关 (守卫与 gc 目标一致)。"""
+        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
+            tmp = Path(td)
+            repo = tmp / "r"
+            sub = repo / "subdir"
+            sub.mkdir(parents=True)
+            other = tmp / "nested" / "other"
+            other.mkdir(parents=True)
+            bank = tmp / "backup-bank.git"
+            subprocess.run(["git", "init", "--bare", "-q", str(bank)], check=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            cwd_before = Path.cwd()
+            bank_calls = []
+            try:
+                os.chdir(other)
+                self.assertEqual(backup.ensure_bank(sub, repo, "../backup-bank.git"), bank)
+                with mock.patch.object(backup, "resolve_repo", lambda explicit: (sub, repo)):
+                    with mock.patch.object(backup, "read_bank", lambda repo_arg: "../backup-bank.git"):
+                        with mock.patch.object(backup, "compute_fingerprint", lambda repo_arg: "fp1"):
+                            with mock.patch.object(backup, "existing_fingerprints", lambda *a: {"fp1"}):
+                                with mock.patch.object(
+                                    backup, "_git_bank",
+                                    lambda bank_arg, *args, **kw: (
+                                        bank_calls.append((str(bank_arg), args)), _FakeProc()
+                                    )[1],
+                                ):
+                                    code, _out, err = _run_main(["--repo", str(sub), "--reclaim"])
+            finally:
+                os.chdir(cwd_before)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(bank_calls), 1, bank_calls)
+            self.assertEqual(bank_calls[0][0], str(bank))
+            self.assertEqual(bank_calls[0][1][0], "gc")
+
     def test_main_stop_bank_exists_nonbare(self):
         """落点已存在但不是 bare 库 -> STOP, 原有内容不动 (普通目录与非 bare 仓库各一)。
 
@@ -929,6 +1006,49 @@ class PipelinePolicyTest(unittest.TestCase):
                     self.assertEqual(len(prune), 1, f"gc 须带保守 --prune 宽限期: {gc}")
                     self.assertRegex(prune[0], r"^--prune=\d+\.days$", f"gc 须带保守 --prune 宽限期: {gc}")
 
+    def test_reclaim_runs_on_fingerprint_hit(self):
+        """F1/D21: sync 已推当前指纹而命中 no-op 时, 显式 --reclaim 仍须真跑一次 gc。"""
+        calls = []
+
+        def spy(bank_arg, *args, **kwargs):
+            calls.append(tuple(str(a) for a in args))
+            return _FakeProc()
+
+        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
+            with _stub_backup_pipeline(td, existing={"abcdef0123"}) as (repo, _bank, _created):
+                with mock.patch.object(backup, "_git_bank", spy):
+                    code, out, err = _run_main(["--repo", str(repo)])
+                    self.assertEqual(code, 0, err)
+                    self.assertFalse([c for c in calls if c and c[0] == "gc"], "默认绝不自动 prune")
+
+                    calls.clear()
+                    code, out, err = _run_main(["--repo", str(repo), "--reclaim"])
+                    self.assertEqual(code, 0, err)
+                    gc = [c for c in calls if c and c[0] == "gc"]
+                    self.assertEqual(len(gc), 1, f"指纹命中时 --reclaim 仍须触发一次 gc: {gc}")
+                    self.assertTrue(any(str(a).startswith("--prune=") for a in gc[0]), gc)
+
+    def test_reclaim_runs_on_empty_capture(self):
+        """F2: 空捕获(created=())带 --reclaim 仍须恰好一次 gc --prune=..., 不带为零次。"""
+        calls = []
+
+        def spy(bank_arg, *args, **kwargs):
+            calls.append(tuple(str(a) for a in args))
+            return _FakeProc()
+
+        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
+            with _stub_backup_pipeline(td, created=()) as (repo, _bank, _created):
+                with mock.patch.object(backup, "_git_bank", spy):
+                    code, _out, err = _run_main(["--repo", str(repo)])
+                    self.assertEqual(code, 0, err)
+                    self.assertFalse([c for c in calls if c and c[0] == "gc"])
+                    calls.clear()
+                    code, _out, err = _run_main(["--repo", str(repo), "--reclaim"])
+                    self.assertEqual(code, 0, err)
+                    gc = [c for c in calls if c and c[0] == "gc"]
+                    self.assertEqual(len(gc), 1, gc)
+                    self.assertTrue(any(str(a).startswith("--prune=") for a in gc[0]), gc)
+
     def test_reclaim_gc_failure_stops(self):
         """git gc 非零 -> reclaim_bank 抛 [STOP]; main --reclaim 退 1, 不静默吞 gc 失败。
 
@@ -951,6 +1071,26 @@ class PipelinePolicyTest(unittest.TestCase):
                     code, out, err = _run_main(["--repo", str(repo), "--reclaim"])
         self.assertEqual(code, 1)
         self.assertIn("[STOP]", err)
+
+    def test_reclaim_gc_failure_stops_on_fingerprint_hit(self):
+        """F10: 指纹命中分支 --reclaim 的 gc 非零时 main 返回 1 并输出 [STOP], 不吞回收失败。"""
+        calls = []
+
+        def spy(bank_arg, *args, **kwargs):
+            calls.append(tuple(str(a) for a in args))
+            if args and args[0] == "gc":
+                return _FakeProc(returncode=1, stderr=b"gc: simulated gc failure on fingerprint hit")
+            return _FakeProc()
+
+        with tempfile.TemporaryDirectory(prefix="git-backup-") as td:
+            with _stub_backup_pipeline(td, existing={"abcdef0123"}) as (repo, _bank, _created):
+                with mock.patch.object(backup, "_git_bank", spy):
+                    code, _out, err = _run_main(["--repo", str(repo), "--reclaim"])
+        self.assertEqual(code, 1)
+        self.assertIn("[STOP]", err)
+        self.assertIn("simulated gc failure on fingerprint hit", err)
+        gc = [c for c in calls if c and c[0] == "gc"]
+        self.assertEqual(len(gc), 1, calls)
 
     def test_incremental_selfcheck_detects_missing_object_once(self):
         """单次 batch-check 检出本次新增对象缺失 -> [STOP] 非零退出, 且 batch-check 只调用一次。

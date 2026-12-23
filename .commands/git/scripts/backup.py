@@ -9,7 +9,8 @@
 - 推送成功后按 clone 命名空间做保留: 每个 clone 只留最近 3 份快照 (快照段 <stamp>-<fp>,
   stamp 定宽到毫秒, 字典序即时间序), 更旧快照的全部 leaf ref 从裸库删除; 删除失败即 [STOP]
   不静默降级; 绝不碰其它 clone 命名空间 (--keep N 可调, 默认 3; N<=0 清空该 clone 全部快照)。
-- 对象回收仅显式 opt-in: 传 --reclaim 才对裸库跑 ``git gc --prune=7.days``; 默认绝不自动 prune。
+- 对象回收仅显式 opt-in: 传 --reclaim 才对裸库跑 ``git gc --prune=7.days``; 指纹命中或
+  空捕获时同样执行回收; 默认绝不自动 prune。
 - 推送后单次 ``git cat-file --batch-check`` 校验本次新增对象可读, 缺失则 [STOP] 非零退出
   (只看存在/可读, 检不出内容 hash 被篡改); 传 --verify 才逐新增对象读回原始字节重算 SHA-1
   与期望 sha 比对 (只校验本次新增对象, 不读其它 clone 的既有对象) 并用本次新增 ref 造 bundle
@@ -349,9 +350,12 @@ def ensure_bank(repo, toplevel, bank_raw):
 
      containment 自检必须用工作树顶层 (toplevel) 而非 git -C 的 repo 路径: 从子目录调用时,
      落在工作树其它位置的 bank 相对子目录并不 "在内", 但 git clean/reset 会清掉它 —— 用
-     repo 判定会漏拦这种跨 clone 写。
+     repo 判定会漏拦这种跨 clone 写。相对 bank_raw 同样按 toplevel 解析, 不依赖进程 cwd。
     """
-    bank = Path(bank_raw).expanduser().resolve()
+    # 相对 backup.bankPath 按 --repo 的 toplevel 解析, 与 disk_dedup.resolve_backup_bank_path
+    # 的隔离守卫基准一致; 不依赖子进程 cwd (F4)。
+    bank_path = Path(str(bank_raw).strip()).expanduser()
+    bank = (bank_path if bank_path.is_absolute() else Path(toplevel) / bank_path).resolve()
     try:
         bank.relative_to(toplevel)
     except ValueError:
@@ -612,6 +616,10 @@ def main(argv=None):
         bank = ensure_bank(repo, toplevel, bank_raw)
         fp = compute_fingerprint(repo)
         if fp in existing_fingerprints(repo, bank, clone_id):
+            # 指纹命中只跳过捕获/推送, 不跳过显式 --reclaim: sync 已推当前指纹,
+            # 重型档到期时若因此 no-op, backup-bank 将永不回收 (D21)。
+            if args.reclaim:
+                reclaim_bank(bank)
             if args.verbose:
                 print(f"git.backup: no-op, 指纹 {fp} 已在库中")
             return 0
@@ -628,8 +636,8 @@ def main(argv=None):
                 verify_objects_integrity(bank, created)  # 逐新增对象重算 SHA-1, 检内容损坏 -> [STOP]
                 verify_bundle(bank, created)  # 可选 bundle 可达性深检
             prune_old_snapshots(bank, clone_id, keep=args.keep)  # 只清本 clone 旧快照
-            if args.reclaim:
-                reclaim_bank(bank)  # 显式 opt-in 才回收共享库
+        if args.reclaim:
+            reclaim_bank(bank)  # 显式 opt-in 才回收共享库 (指纹命中/空捕获同样执行)
         if args.verbose:
             print(f"git.backup: 推送 {len(created)} 个 ref 到 {bank}")
             print(f"git.backup: 命名空间 {ns}")
