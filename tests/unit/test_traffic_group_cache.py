@@ -18,7 +18,7 @@
   标记逐拍新增逼近预算(组点 + 空值点 > 500)-> 自然 k 逐级上调, 应用 k 滞后: 单拍
   不一致保持现 k, 连续 2 拍一致才切换(单调自然 k 流下精确形态: 自然 k 持平拍应用 k
   追平/上调拍保持); 带迟滞态续传的冷算逐位等价(状态演进两路一致); 未达 500 标记
-  over_budget 恒 False
+  over_budget 恒 False(样本收窄: 前 40 拍每拍 10 组 r/n 推高标记, 其后逐拍 1 组逼近预算)
 - test_over_budget_propagation: 缺口标记数 >= 500(预算数学不可达)-> over_budget=True
   如实标注 + stride = 窗内样本数(k 上限)+ 空值点一个不弃, 与冷算逐位等价
 - test_tail_snapshot_handoff: 活尾快照整体替换面 —— 未落盘槽走活尾 -> 下一拍落盘磁盘
@@ -289,23 +289,26 @@ def test_stride_hysteresis_on_new_marks(tmp_path):
     空值点 > 500)-> 自然 k 逐级上调, 应用 k 滞后 —— 单拍不一致保持现 k, 连续 2 拍一致
     才切换。3h 窗(si=2, 预期 5400 样本 -> k_init=11)全数据面窗内标记只增不减 -> 自然 k
     单调不减, 滞回带下应用 k 的精确形态: 自然 k 持平拍应用 k 追平, 上调拍应用 k 保持。
-    带迟滞态续传的冷算逐位等价(状态演进两路一致); 未达 500 标记 over_budget 恒 False"""
+    带迟滞态续传的冷算逐位等价(状态演进两路一致); 未达 500 标记 over_budget 恒 False。
+    样本量收窄(issue 26-12-21-0425 重尾): 前 40 拍每拍 10 组 r/n(把标记快速推到 400),
+    其后每拍 1 组逐拍逼近预算 —— 自然 k 的滞回形态(11 停留 / 首次上调 12 / 次拍切换)与
+    逐拍 1 组相同, 拍数 990 -> 100(每拍磁盘读写与冷算参照都是全量现算)。"""
     key = "global"
     writer = _SeriesWriter(str(tmp_path), key, interval_s=_SI)
     cache = V4SeriesGroupCache()
     daycache = V4DayCache(str(tmp_path))
-    t = _BASE
+    cursor = _BASE + 0.5
     stride_seq = []
     natural_seq = []
     rounds = []
-    for i in range(990):
-        ts = t + 0.5 + i * _SI
-        if i % 2:
-            writer.n(ts, 1)  # 断连游程逐拍新增标记(每拍 1 枚 n 槽 = 1 标记)
-        else:
-            writer.r(ts, 45_000, 22_000)
+    for n_pairs in [10] * 40 + [1] * 60:
+        for _ in range(n_pairs):
+            writer.r(cursor, 45_000, 22_000)
+            cursor += _SI
+            writer.n(cursor, 1)  # 断连游程逐拍新增标记(每拍 1 枚 n 槽 = 1 标记)
+            cursor += _SI
         writer.write()
-        now = ts + _SI
+        now = cursor
         grid = build_grid("3h", now, _SI)
         days = daycache.read_window(key, grid.t0 - _SI - _V4_SEAM_LOOKBACK_S, grid.t1)
         res, _blocks, tail_slots = cache.series_result(key, days, grid, (), _SI)
@@ -315,8 +318,8 @@ def test_stride_hysteresis_on_new_marks(tmp_path):
         natural_seq.append(_cold_reference(days, grid, tail_slots, _SI).stride)
     # --- 语义断言(单缺口标记不翻 k 是本守阵主钉面, 先于等价对账) ---
     assert all(not r[0].over_budget for r in rounds)  # 全程未达不可达角(over_budget 恒 False)
-    assert stride_seq[40] == stride_seq[100] == 11  # 标记未顶破预算段 k 恒定(k_init)
-    assert stride_seq[-1] > stride_seq[100]  # 标记逼近预算 -> k 上调(滞回后仍切换)
+    assert stride_seq[40] == stride_seq[97] == 11  # 标记未顶破预算段 k 恒定(k_init)
+    assert stride_seq[-1] > stride_seq[97]  # 标记逼近预算 -> k 上调(滞回后仍切换)
     assert stride_seq == sorted(stride_seq)  # 单调自然 k 流下应用 k 单调不减
     assert stride_seq[0] == natural_seq[0]  # 无态首拍直接采纳
     for i in range(1, len(stride_seq)):

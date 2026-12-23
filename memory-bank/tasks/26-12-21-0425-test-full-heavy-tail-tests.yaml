@@ -3,18 +3,28 @@ topic: test-full-heavy-tail-tests
 plan: ''
 issues:
 - memory-bank/issues/26-12-21-0425-perf-test-full-heavy-tail-tests.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-21 04:25
+  state: done
+  evidence: '8 个源文件重尾优化落地: covgate 收集面收窄+conftest 延迟导入、语料整日批量写入(新增同字节钉住测试)、S3 单次 walk、stride 样本收窄、kb_pit_tags lru_cache、平台守阵字面量预筛; 评审 r1 零发现; test.full 全绿(见 kb.baseline)'
+  updated: 2026-12-24 00:19
 events:
 - time: 2026-12-21 04:42
   command: kb.wrap
   step: ''
   from: ''
   to: '入池: 24 条不少于 5s 的用例累计 150 到 208s, 最慢 17 个文件占一半, 单条最长 36.8s; 见报告 26-12-21-0435 §2.3'
+- time: 2026-12-24 00:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复 test.full 重尾用例: covgate 嵌套 pytest 收集面收窄 + conftest 延迟导入 webui 重依赖链; 语料合成整日批量写入(同字节并新增钉住测试); S3 全仓扫描每函数单次 walk 去 get_source_segment; stride 迟滞样本收窄; kb_pit_tags 真仓只读加载 lru_cache; 平台守阵全仓扫描字面量预筛'
+- time: 2026-12-24 00:19
+  command: kb.step
+  step: verify
+  from: open
+  to: done
 hold: ''
-checksum: f84b08c1f3c2520a814151df56ce871c1a38cf3fb96df0d4a427ee5a2aac4872
+checksum: 2cb4eca394525fc78dfcf346cded71c2c78543ff51fa3e4688d9d0968195e654

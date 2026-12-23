@@ -80,6 +80,9 @@ r"""flaky 治理六类守阵: 裸 sleep / waitForTimeout / 裸取时 / bind 位�
 
 提速(26-11-30): 六把全仓扫描共享同一份源文本 AST 缓存(按源文本键, 上限 4096),
 每文件只 parse 一次; 扫描口径/白名单/活性探针全不变。
+再提速(issue 26-12-21-0425 重尾): S3 三探测器每测试函数只 ast.walk 一次(节点表复用于
+豁免标记与各探测器), 豁免标记改按函数行区间切片判 —— 不再逐函数 ast.get_source_segment
+(每次重建整份源 splitlines, 全仓 2 万+ 函数下曾占 ~11s); 扫描口径/命中行文本不变。
 """
 from __future__ import annotations
 
@@ -299,10 +302,10 @@ def _int_time_call(node: ast.AST) -> bool:
     )
 
 
-def _origin_vars(fn: ast.AST) -> dict[str, int]:
+def _origin_vars(nodes) -> dict[str, int]:
     """int(time.time()) 赋值到的变量名 -> 赋值行号(6a 的喂数起点)"""
     out: dict[str, int] = {}
-    for node in ast.walk(fn):
+    for node in nodes:
         value = None
         targets = ()
         if isinstance(node, ast.Assign):
@@ -317,9 +320,9 @@ def _origin_vars(fn: ast.AST) -> dict[str, int]:
     return out
 
 
-def _feeds_range_loop(fn: ast.AST, origin_vars: dict[str, int]) -> bool:
+def _feeds_range_loop(nodes, origin_vars: dict[str, int]) -> bool:
     """起点变量在 range 循环的循环体内参与加法(ts+i 喂数形态)"""
-    for node in ast.walk(fn):
+    for node in nodes:
         if not (
             isinstance(node, ast.For) and isinstance(node.iter, ast.Call) and _call_name(node.iter.func) == "range"
         ):
@@ -333,10 +336,10 @@ def _feeds_range_loop(fn: ast.AST, origin_vars: dict[str, int]) -> bool:
     return False
 
 
-def _has_clock_freeze(fn: ast.AST) -> bool:
+def _has_clock_freeze(nodes) -> bool:
     """端点/用例任一侧已钉钟(6b 的放行侧): 专用 helper / clock.freeze /
     monkeypatch.setattr(..., "time"|"SYSTEM_CLOCK", ...) 或其字符串模块路径形态"""
-    for node in ast.walk(fn):
+    for node in nodes:
         if isinstance(node, ast.Attribute) and node.attr == "freeze":
             return True
         if not isinstance(node, ast.Call):
@@ -388,9 +391,9 @@ def _live_body_compare(node: ast.AST) -> bool:
     )
 
 
-def _has_explicit_clock_start(fn: ast.AST) -> bool:
+def _has_explicit_clock_start(nodes) -> bool:
     """6c 放行侧: 同函数内出现带参 FakeClock/_Clock 或 freeze, 说明起点已显式指定"""
-    for node in ast.walk(fn):
+    for node in nodes:
         if isinstance(node, ast.Attribute) and node.attr == "freeze":
             return True
         if isinstance(node, ast.Call) and _call_name(node.func) in ("FakeClock", "_Clock"):
@@ -399,17 +402,17 @@ def _has_explicit_clock_start(fn: ast.AST) -> bool:
     return False
 
 
-def _boundary_dep_signal(fn: ast.AST) -> list[str]:
+def _boundary_dep_signal(nodes) -> list[str]:
     """6c 的「断言依赖同日/小时边界」信号: 日/月累计器字段, 或 v4_day_epoch 配小时取整"""
     names = set()
-    for node in ast.walk(fn):
+    for node in nodes:
         if isinstance(node, ast.Attribute):
             names.add(node.attr)
         elif isinstance(node, ast.Name):
             names.add(node.id)
     hit = sorted(names & {"day_hours", "day_epoch", "month_days"})
     if "v4_day_epoch" in names and any(
-        isinstance(node, ast.BinOp) and isinstance(node.op, ast.FloorDiv) for node in ast.walk(fn)
+        isinstance(node, ast.BinOp) and isinstance(node.op, ast.FloorDiv) for node in nodes
     ):
         hit.append("v4_day_epoch+hour_floor")
     return hit
@@ -432,7 +435,11 @@ def _test_functions(tree: ast.AST):
 
 
 def _scan_s3(sources, detector) -> dict[str, Counter]:
-    """三探测器共用骨架: AST 遍历一次/文件, 命中按 路径::用例名 记行文本, 标记整函数豁免"""
+    """三探测器共用骨架: AST 遍历一次/文件, 命中按 路径::用例名 记行文本, 标记整函数豁免。
+
+    每函数只 ast.walk 一次(nodes 列表复用于豁免标记与各探测器), 豁免标记按函数行区间切片判 ——
+    ast.get_source_segment 每次调用都会把整份源 splitlines 重建一遍(全仓 2 万+ 函数下曾占
+    ~11s, issue 26-12-21-0425 重尾); 扫描口径不变。"""
     out: dict[str, Counter] = {}
     for rel, src in sources:
         tree = _ast_of(src)
@@ -440,9 +447,10 @@ def _scan_s3(sources, detector) -> dict[str, Counter]:
             continue
         lines = src.splitlines()
         for fn in _test_functions(tree):
-            if S3_EXEMPT_MARKER in (ast.get_source_segment(src, fn) or ""):
+            end = fn.end_lineno or fn.lineno
+            if S3_EXEMPT_MARKER in "\n".join(lines[fn.lineno - 1:end]):
                 continue
-            hits = detector(fn, lines)
+            hits = detector(fn, lines, list(ast.walk(fn)))
             if hits:
                 out[f"{rel}::{fn.name}"] = Counter(hits)
     return out
@@ -450,11 +458,11 @@ def _scan_s3(sources, detector) -> dict[str, Counter]:
 
 def scan_daycount_origin(sources) -> dict[str, Counter]:
     """6a. int(time.time()) 喂 range 循环且未锚 v4_day_epoch 的日计数阈值用例"""
-    def detect(fn, lines):
-        origins = _origin_vars(fn)
-        if not origins or not _feeds_range_loop(fn, origins):
+    def detect(fn, lines, nodes):
+        origins = _origin_vars(nodes)
+        if not origins or not _feeds_range_loop(nodes, origins):
             return []
-        if any(_call_name(node.func) == "v4_day_epoch" for node in ast.walk(fn) if isinstance(node, ast.Call)):
+        if any(_call_name(node.func) == "v4_day_epoch" for node in nodes if isinstance(node, ast.Call)):
             return []
         return [lines[lineno - 1].strip() for lineno in origins.values()]
 
@@ -463,14 +471,13 @@ def scan_daycount_origin(sources) -> dict[str, Counter]:
 
 def scan_boundary_assert(sources) -> dict[str, Counter]:
     """6b. 现时刻 + 边界派生断言(尾桶/响应全等)同函数且无钉钟"""
-    def detect(fn, lines):
-        if not any(_time_time_call(node) or _int_time_call(node) for node in ast.walk(fn)):
+    def detect(fn, lines, nodes):
+        if not any(_time_time_call(node) or _int_time_call(node) for node in nodes):
             return []
-        if _has_clock_freeze(fn):
+        if _has_clock_freeze(nodes):
             return []
         return [
-            lines[node.lineno - 1].strip()
-            for node in ast.walk(fn) if _boundary_subscript(node) or _live_body_compare(node)
+            lines[node.lineno - 1].strip() for node in nodes if _boundary_subscript(node) or _live_body_compare(node)
         ]
 
     return _scan_s3(sources, detect)
@@ -478,14 +485,14 @@ def scan_boundary_assert(sources) -> dict[str, Counter]:
 
 def scan_default_epoch(sources) -> dict[str, Counter]:
     """6c. 无参 FakeClock()/_Clock() + 同日/小时累计断言, 且起点未显式指定"""
-    def detect(fn, lines):
-        if _has_explicit_clock_start(fn):
+    def detect(fn, lines, nodes):
+        if _has_explicit_clock_start(nodes):
             return []
-        if not _boundary_dep_signal(fn):
+        if not _boundary_dep_signal(nodes):
             return []
         return [
-            lines[node.lineno - 1].strip() for node in ast.walk(fn) if isinstance(node, ast.Call) and
-            _call_name(node.func) in ("FakeClock", "_Clock") and not node.args and not node.keywords
+            lines[node.lineno - 1].strip() for node in nodes if isinstance(node, ast.Call) and _call_name(node.func) in
+            ("FakeClock", "_Clock") and not node.args and not node.keywords
         ]
 
     return _scan_s3(sources, detect)

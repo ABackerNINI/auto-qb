@@ -29,6 +29,7 @@ dt_ms —— 与写侧漂移判据同口径)。两族语料(B2 对拍要求, 随
 """
 
 import math
+import os
 import random
 from contextlib import contextmanager
 
@@ -37,10 +38,12 @@ from auto_qb.core.modules.traffic_sample_mod import TrafficSampleModule
 from auto_qb.core.traffic_store import (
     HOUR_SECONDS,
     TrafficV4Store,
+    V4Block,
     V4NullRun,
     V4Sample,
     V4ZeroRun,
     format_agg_row,
+    format_v4_day_text,
     v4_block_agg_totals,
     v4_block_gap_continuous,
     v4_block_slots,
@@ -213,10 +216,13 @@ class _NoFsyncOs:
 def _corpus_writes(durable: bool):
     """把语料写入的持久化开销隔离在测试夹具里。
 
-    对拍测的是「解析/记账等价性」，不是 append_records 的掉电持久化；语料写入仍走
-    TrafficV4Store.append_records 的完整文本格式与处理器，仅在 durable=False 时把
-    traffic_store 模块看到的 os.fsync 换成 no-op。写后同进程读取不依赖 fsync，
-    崩溃恢复/撕裂尾形态由定向用例自己写文件覆盖，不受这里影响。
+    对拍测的是「解析/记账等价性」，不是 append_records 的掉电持久化；durable=False 时语料
+    按日整文件写入(format_v4_day_text，文本与 append_records 逐块追加逐字节相同 —— 单点由
+    format_v4_day_text 与 append_records 共用同一组 format_v4_* 行序列化函数保证，并有
+    test_synthesize_corpus_batched_text_matches_append_records 钉住)：省掉每块两次 open
+    (Windows 上每次 open ~ms 级，r-heavy 千余块可达数十秒)，同时把 traffic_store 模块看到的
+    os.fsync 换成 no-op 作兜底。写后同进程读取不依赖 fsync，崩溃恢复/撕裂尾形态由定向用例
+    自己写文件覆盖，不受这里影响。
     """
     if durable:
         yield
@@ -227,6 +233,15 @@ def _corpus_writes(durable: bool):
         yield
     finally:
         _traffic_store_mod.os = real_os
+
+
+def _write_day_blocks(store: TrafficV4Store, key: str, date_str: str, blocks: tuple) -> None:
+    """durable=False 语料写入: 整日文本一次落盘(与 TrafficV4Store.append_records 逐块追加
+    逐字节相同 —— format_v4_day_text 是同一组 format_v4_* 序列化函数的整文件形态)。"""
+    path = store.series_day_path(key, date_str)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(format_v4_day_text(key, blocks))
 
 
 def synthesize_series_files(
@@ -242,7 +257,8 @@ def synthesize_series_files(
     run_dt_jitter: bool = False,
     durable: bool = True
 ) -> dict:
-    """对拍语料入口。durable=False 只去掉语料写入的 fsync，文件形态与读取路径不变。"""
+    """对拍语料入口。durable=False 去掉 fsync 并按日整文件一次写入(文本与逐块 append_records
+    逐字节相同)，文件形态与读取路径不变。"""
     with _corpus_writes(durable):
         return _synthesize_series_files_impl(
             store,
@@ -253,13 +269,14 @@ def synthesize_series_files(
             style=style,
             totals=totals,
             exact_grid=exact_grid,
-            run_dt_jitter=run_dt_jitter
+            run_dt_jitter=run_dt_jitter,
+            durable=durable
         )
 
 
 def _synthesize_series_files_impl(
     store: TrafficV4Store, key: str, day_dates: tuple, rng: random.Random, *, interval: float, style: str,
-    totals: tuple, exact_grid: bool, run_dt_jitter: bool
+    totals: tuple, exact_grid: bool, run_dt_jitter: bool, durable: bool
 ) -> dict:
     """随机合成 writer 形态天文件语料(B1/B2 对拍基准; P1c 复用): 逐日一文件写入 store,
     返回 {date: (块数, 槽位数)} 信息面。
@@ -273,7 +290,11 @@ def _synthesize_series_files_impl(
     - n-only 前缀块(3 列 B)偶发, 与基线块任意顺序并存;
     - exact_grid=True(配 interval=1.5 = 生产 1.5s 精确栅格族): r 行恒标称, 槽位链
       全程 FP 精确; run_dt_jitter=True(随机 dt 族): 游程显式 dt_ms 带超容差实测
-      抖动, spacing 非精确可表示 —— B2 闭合式 cov ULP 免责路径的真实触发形态。"""
+      抖动, spacing 非精确可表示 —— B2 闭合式 cov ULP 免责路径的真实触发形态。
+
+    durable=False: 逐块只攒 V4Block, 日末一次 _write_day_blocks(整日文本 format_v4_day_text);
+    durable=True: 逐块 store.append_records(含 fsync)。两条路径产出文件逐字节相同(见
+    test_synthesize_corpus_batched_text_matches_append_records)。"""
     z_p, n_p = _STYLE_PROBS[style]
     tot = _Totals(*totals)
     si = interval
@@ -282,13 +303,22 @@ def _synthesize_series_files_impl(
     for di, date in enumerate(day_dates):
         d_end = v4_date_str_epoch(day_dates[di + 1]) if di + 1 < len(day_dates) else v4_date_str_epoch(date) + 86400.0
         n_blocks, n_slots = 0, 0
+        day_blocks: list = []
+
+        def _emit(header, recs, base):
+            if durable:
+                store.append_records(key, date, header, recs, base)
+            else:
+                dl_base, up_base = base if base is not None else (None, None)
+                day_blocks.append(V4Block(int(header[0]), float(header[1]), dl_base, up_base, recs))
+
         while t < d_end - 2 * si:
             start, recs, base, chain, slots = _build_block(
                 rng, tot, t, si, z_p, n_p, d_end, rng.randint(2, 6), exact_grid=exact_grid, run_dt_jitter=run_dt_jitter
             )
             if not recs:
                 break
-            store.append_records(key, date, (start, si), recs, base)
+            _emit((start, si), recs, base)
             n_blocks += 1
             n_slots += slots
             # 下一块时刻: floor(chain)+1 保证 B.start 严格晚于前块末槽(写侧产出不变式);
@@ -304,9 +334,7 @@ def _synthesize_series_files_impl(
             tail_start = math.floor(tail_last - si)
             tot.bump(rng)
             tot.bump(rng)
-            store.append_records(
-                key,
-                date,
+            _emit(
                 (float(tail_start), si),
                 (
                     V4Sample(rng.randrange(0, 500_000), rng.randrange(0, 200_000), tot.dl, tot.up),
@@ -320,6 +348,8 @@ def _synthesize_series_files_impl(
             t = max(chain + 1.0, d_end) + rng.uniform(0.0, si * 0.4)  # 次日首块 >= 日界(不跨天)
         else:
             t = max(t, d_end) + rng.uniform(0.0, 2 * si)  # 奇数序日: 跨日真空
+        if not durable and day_blocks:
+            _write_day_blocks(store, key, date, tuple(day_blocks))
         info[date] = (n_blocks, n_slots)
     return info
 

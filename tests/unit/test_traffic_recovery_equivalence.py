@@ -4,6 +4,9 @@ harness 单点在 tests/traffic_recovery_support.py(语料合成 + 逐槽参照�
 + 对拍断言)。参照件 = B2 改造前生产 _agg_credit_day_file 的逐字镜像(冻结在测试侧)。
 
 ## 测试计划(每个测试函数一条)
+- test_synthesize_corpus_batched_text_matches_append_records: 语料写入两条路径同文本 ——
+  durable=False(整日一次 format_v4_day_text 落盘)与 durable=True(逐块 append_records,
+  fsync 隔离成 no-op)对同一 rng 种子产出逐字节相同天文件
 - test_b1_equivalence_random_corpus_three_phases: 随机合成语料(3 风格 x 6 种子)x 三水位
   相位(当日 fresh / 陈旧至昨日 / 无水位 fallback)—— 逐槽参照(全解析 + 全槽入账 + 尾部
   丢弃)vs 生产路径(B1 字节级开放段 + 记账入口过滤 + B2 游程级闭合式): hour 桶集 +
@@ -64,10 +67,15 @@ S4 全管线 day/month rollup 对拍守阵(plan 26-11-21-1546 S4-1, D2 day/month
 生成 —— 测的是解析/记账等价性，不是 append_records 的掉电持久化；语料文件文本、
 读取路径与断言面全不变，只把语料构建期的 fsync 隔离成测试夹具 no-op。掉电持久化
 与撕裂尾由 traffic_store 专项用例和本文件定向写文件用例覆盖，不在这里重复计时。
+再提速(issue 26-12-21-0425 重尾): durable=False 改为逐块攒 V4Block、日末一次
+format_v4_day_text 整日写入(与逐块 append_records 逐字节相同, 钉在
+test_synthesize_corpus_batched_text_matches_append_records) —— 去掉每块两次 open,
+r-heavy 语料从每份 ~20s 降到亚秒级; 语料内容/读取路径/断言面同样不变。
 """
 
 import os
 import random
+from pathlib import Path
 from time import perf_counter
 
 import pytest
@@ -103,6 +111,7 @@ from auto_qb.core.traffic_store import (
 
 from traffic_recovery_support import (
     COV_ULP_TOL,
+    _corpus_writes,
     assert_b1_bitwise_equivalent,
     assert_folds_field_equivalent,
     b1_production_credit,
@@ -128,6 +137,20 @@ def _build_corpus(tmp_path, seed, style):
     store = TrafficV4Store(str(tmp_path))
     info = synthesize_series_files(store, GLOBAL_SERIES_KEY, CORPUS_DATES, rng, style=style, durable=False)
     return store, info
+
+
+def test_synthesize_corpus_batched_text_matches_append_records(tmp_path):
+    """语料写入两条路径同文本: durable=False(整日一次 format_v4_day_text 落盘)与
+    durable=True(逐块 append_records, fsync 隔离成 no-op)对同一 rng 种子产出逐字节相同天文件。"""
+    dates = ("2026-06-04", "2026-06-05")
+    texts = []
+    for name, durable in (("batched", False), ("appended", True)):
+        store = TrafficV4Store(str(tmp_path / name))
+        rng = random.Random("batched-text-equivalence")
+        with _corpus_writes(False):  # durable=True 路径也隔离 fsync(本用例只验文本, 不验持久化)
+            synthesize_series_files(store, GLOBAL_SERIES_KEY, dates, rng, style="mixed", durable=durable)
+        texts.append({d: Path(store.series_day_path(GLOBAL_SERIES_KEY, d)).read_bytes() for d in dates})
+    assert texts[0] == texts[1]
 
 
 @pytest.mark.parametrize("style", ["z-heavy", "r-heavy", "mixed"])

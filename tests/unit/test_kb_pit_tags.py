@@ -20,6 +20,7 @@
 """
 from __future__ import annotations
 
+import functools
 import json
 import sys
 from pathlib import Path
@@ -95,6 +96,14 @@ def _real_plan() -> dict:
     return json.loads(PLAN_PATH.read_text(encoding="utf-8"))
 
 
+@functools.lru_cache(maxsize=1)
+def _real_entries() -> dict:
+    """真仓 _data 全量只读加载, 模块内缓存一份(issue 26-12-21-0425 重尾): 4 条用例各自
+    pt._load_entries(REAL_DATA) 一次, ruamel 往返解析 847+ 条 yaml 每次 ~2s; 真仓只读守阵
+    (conftest 绊线 + 会话快照)保证测试期内容不变, 缓存返回的 (path, data) 只读消费不修改。"""
+    return pt._load_entries(REAL_DATA)
+
+
 def test_audit_three_metrics(tmp_path):
     entries = {
         "a-one": _entry("a-one", "testing", ["shared-key", "x", "y"], ["tbd"]),
@@ -166,7 +175,7 @@ def test_apply_drops_real_plan_words_on_synthetic_corpus(tmp_path):
     assert pt.apply_plan(data_dir, {"trigger_drops": picked})["changed_files"] == len(picked)
     assert {path: path.read_bytes() for path in data_dir.rglob("*.yaml")} == dropped
     # 真仓只读不变量(只读读不算写): 真决策表点名的词在真实持有者上已不存在。
-    real_loaded = pt._load_entries(REAL_DATA)
+    real_loaded = _real_entries()
     for entry_id, words in plan["trigger_drops"].items():
         assert entry_id in real_loaded, entry_id
         assert not (set(words) & set(real_loaded[entry_id][1].get("triggers") or ())), entry_id
@@ -183,7 +192,7 @@ def test_apply_keeps_real_holder_bytes_outside_arrays(tmp_path):
     plan = _real_plan()
     drops = plan["trigger_drops"]
     assert len(drops) == 17, len(drops)
-    real_loaded = pt._load_entries(REAL_DATA)  # 只读
+    real_loaded = _real_entries()  # 只读
     data_dir = tmp_path / "memory-bank" / "pitfalls" / "_data"
     data_dir.mkdir(parents=True)
     (data_dir / "_tags.yaml").write_bytes((REAL_DATA / "_tags.yaml").read_bytes())
@@ -225,7 +234,7 @@ def test_apply_rejects_wrong_holder_drop(tmp_path):
     持有者身份与词从真仓只读取(不让合成词遮住真实形态), 但落盘语料是代码构造的最少两条
     (D8: 不复制真仓条目) —— 守卫判据是持有者身份, 不依赖语料规模。
     """
-    real_loaded = pt._load_entries(REAL_DATA)  # 只读
+    real_loaded = _real_entries()  # 只读
     counts: dict[str, set[str]] = {}
     for entry_id, (_path, data) in real_loaded.items():
         for word in (data.get("triggers") or ()):
@@ -252,7 +261,7 @@ def test_discard_winner_and_holders_match_real_data():
     from collections import defaultdict
 
     plan = _real_plan()
-    real_entries = pt._load_entries(REAL_DATA)
+    real_entries = _real_entries()
     current: dict[str, set[str]] = defaultdict(set)
     for entry_id, (_path, data) in real_entries.items():
         for word in (data.get("triggers") or ()):

@@ -451,8 +451,6 @@ def _isolated_hr_registry(tmp_path_factory):
         hr_runtime.default_registry_path = real
 
 
-from webui_helpers import WEB_ENV_CONFIG_TEXT, _make_web_manager
-
 # ---- D8/D9 真仓只读守阵 (计划 26-12-19-0719): 本进程不得写真仓 memory-bank/pitfalls/_data ----
 # 两道, 判据实现单点在 kb_test_support:
 #   (1) 写入口绊线 —— conftest 加载即装, 覆盖 import / collection / 全部用例, 进程级不卸载:
@@ -578,6 +576,9 @@ def web_env(tmp_path, request):
     from fastapi.testclient import TestClient
 
     from auto_qb.webui import create_app, ensure_web_token
+    # 延迟导入(issue 26-12-21-0425 重尾): webui_helpers 会拉起 auto_qb.webui/fastapi 重依赖链(~1s),
+    # 只在本夹具用; 放模块级会让每个 pytest 进程(含 xdist controller/worker 与嵌套 pytest)都付一次。
+    from webui_helpers import WEB_ENV_CONFIG_TEXT, _make_web_manager
 
     params = getattr(request, "param", None) or {}
     mgr = _make_web_manager(tmp_path, params.get("config_text", WEB_ENV_CONFIG_TEXT))

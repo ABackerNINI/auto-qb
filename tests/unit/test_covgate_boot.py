@@ -32,6 +32,8 @@
   下覆盖率非 0 且打出 FAIL 行(单进程用例盖不住 controller 不加载 unit conftest 的那条路径);
   清 addopts 后显式重加全部旗标(含收窄的 --cov=auto_qb.infra + -n 2 + -p no:randomly +
   -m "not real_machine"), 保留目录形参/xdist 这个被验形态不变, 只把覆盖率目标从 src 收窄到单包;
+  收集面用 --ignore/--ignore-glob 收窄到 test_clock.py(目录形参 tests 不动, controller 仍只加载
+  tests/conftest.py、不加载 tests/unit/conftest.py; -k 只筛执行不省收集/导入);
   同样清嵌套 env 并用排障参数另指实例目录 `<hash8>.nested.xdist`(外层是排障目录时带外层后缀); 600s 超时后 sidefx 清理仍在 finally 执行,
   TimeoutExpired 照常抛出不吞
 - test_nested_cov_env_drops_shared_instance_root / test_all_nested_pytest_spawns_sanitize_cov_env:
@@ -360,12 +362,16 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
 
     11-27..12-06 失效的正是这条路径 —— controller 启动期不加载 tests/unit/conftest.py, 阈值与
     retarget 双失效 -> `TOTAL 0%` 且不 FAIL。上面那条单进程用例盖不住它(单进程下 unit conftest
-    自己就 apply 了)。这里保留 xdist 与目录形参, 只把收集面用 `-k` 收窄控耗时。
+    自己就 apply 了)。这里保留 xdist 与目录形参, 收集面用 --ignore/--ignore-glob 收窄控耗时。
 
     被验形态 = 目录形参 `tests` + xdist `-n 2` + 覆盖率旗标存在, 三者一个不动(controller 不加载
     unit conftest 的路径正由此触发)。覆盖率目标从 `--cov=src`(3.2 万语句)收窄到单个包
     `--cov=auto_qb.infra`(~3 千语句): test_clock.py 真覆盖其中的 clock.py -> TOTAL>0, 其余大量
     未覆盖 -> 远低于阈值, 判据不变; 满负载闸门下这条子进程曾与 8 worker 抢 I/O 跑到 44s。
+    收集面同样收窄: 只用 `-k` 时仍要导入 tests/unit 全部 383 个 test 模块(controller + 2 worker
+    各一遍, 单条曾 34-44s), 故用 --ignore/--ignore-glob 只留下 tests/unit/test_clock.py 参与收集
+    (tests 目录形参不变, controller 仍只加载 tests/conftest.py); tests/real 的 40 个文件一并
+    忽略(带 real_machine 标记本就不执行, 收集仍会导入)。
     清 addopts 后显式重加全部旗标(否则继承的 --cov=src 会与收窄目标叠加), 包括 -p no:randomly
     与 -m "not real_machine" 对齐外层口径。嵌套 env 清 TMPDIR/COVERAGE_FILE, 命令行带
     `_nested_tmp_dir_arg("xdist")`: 嵌套 run(含它的 xdist worker)用自己的实例目录 `<hash8>.nested.xdist`,
@@ -383,6 +389,14 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
         "addopts=",
         "-k",
         "test_clock",
+        # 收集面收窄到 tests/unit/test_clock.py(glob 取反写法避开 fnmatch 无负向): 不匹配
+        # 非 c 开头 / c 非 l 开头 / cl 非 o 开头(留下 test_clock.py, 忽略 test_cli.py),
+        # 其余 cl* 文件显式忽略; 目录形参 tests 保持不变。
+        "--ignore=tests/real",
+        "--ignore=tests/unit/test_clone_kill_script.py",
+        "--ignore-glob=tests/unit/test_[!c]*.py",
+        "--ignore-glob=tests/unit/test_c[!l]*.py",
+        "--ignore-glob=tests/unit/test_cl[!o]*.py",
         "-n",
         "2",
         "-p",
