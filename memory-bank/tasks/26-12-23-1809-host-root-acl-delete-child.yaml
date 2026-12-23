@@ -1,0 +1,15 @@
+key: host-root-acl-delete-child
+topic: host-root-acl-delete-child
+plan: ''
+issues:
+- memory-bank/issues/26-12-23-1809-bug-host-root-acl-delete-child.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-23 18:09
+events: []
+hold: ''
+checksum: 7fd00c72de75530a88fc280ceceba50664fd62296ee14ea4da482be21bea8255

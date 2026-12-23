@@ -76,6 +76,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -95,6 +96,9 @@ IS_WINDOWS = sys.platform == "win32"
 INSTALL_DIR_ENV = "COMMANDS_HOST_INSTALL_DIR"
 RUNTIME_SUBDIR = "runtime"
 VERSION_FILENAME = "version.json"
+VERSIONS_SUBDIR = "versions"
+CURRENT_FILENAME = "current"
+LAUNCHER_FILENAME = "host_daemon.py"
 LOCK_FILENAME = ".install.lock"
 STAGE_PREFIX = ".stage."
 # 版本 schema 单一权威: 由 host_protocol.HostVersion 契约派生, 不再独立硬编码(取值语义仍 =1)
@@ -121,8 +125,10 @@ MAX_PAYLOAD_CHARS = 24000
 SELF_UNINSTALL_CLI = "host_cli.py"
 SELF_UNINSTALL_INSTALLER = "host_install.py"
 
-_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+_VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+# 版本目录名 <ver>-<digest8>: digest8 = source_digest 前 8 位(D4/D9); 严格 ASCII 数字(F3)
+_VERSION_DIR_RE = re.compile(r"^([0-9]+\.[0-9]+\.[0-9]+)-([0-9a-f]{8})$")
 _TASK_NOT_FOUND_MARKERS = (
     "cannot find",
     "does not exist",
@@ -151,6 +157,123 @@ _PROCESS_TERMINATE = 0x0001
 _PROCESS_SYNCHRONIZE = 0x00100000
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _RENAME_BUSY_WINERRORS = frozenset({5, 32, 33})  # ACCESS_DENIED / SHARING_VIOLATION / LOCK_VIOLATION
+
+# 固定薄启动器(D2/D6): 版本无关, 落在 <root>/runtime/host_daemon.py(任务 XML 现有 script 路径不变)。
+# 源码固化于此, 其 sha256 即固定完整性校验项; 原子部署, install/status 复核, 被改写即 corrupt_install。
+LAUNCHER_SOURCE = r'''"""宿主转发固定薄启动器: 读安装根 current 指针后 os.execv 到活动版本 host_daemon.py。
+
+版本无关, 仅用标准库, 不依赖安装根内任何其它模块(完整性由 host_install 守护)。
+execv 前复核目标版本目录 version.json 的 schema/protocol_version/source_digest/文件清单自洽(F2/F14)。
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+_VERSION_DIR_RE = re.compile(r"^([0-9]+\.[0-9]+\.[0-9]+)-([0-9a-f]{8})$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_CURRENT_FILENAME = "current"
+_VERSIONS_SUBDIR = "versions"
+_VERSION_FILENAME = "version.json"
+# 与 host_protocol.HOST_VERSION.manifest_schema 对齐(版本无关, 仅用标准库)
+_MANIFEST_SCHEMA = 1
+
+
+def _read_current(root: Path) -> str:
+    path = root / _CURRENT_FILENAME
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RuntimeError(f"读取活动版本指针失败 {path}: {exc}") from exc
+    if raw.endswith("\n"):
+        raw = raw[:-1]
+    if "\n" in raw or "\r" in raw or _VERSION_DIR_RE.fullmatch(raw) is None:
+        raise RuntimeError(f"活动版本指针格式非法 {path}: {raw!r}")
+    return raw
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _verify_version_dir(vdir: Path, name: str) -> None:
+    """复核目标版本目录 version.json 的 source_digest 与 .py 文件清单自洽(F2)。"""
+    ver, digest8 = _VERSION_DIR_RE.fullmatch(name).groups()
+    if vdir.is_symlink() or not vdir.is_dir():
+        raise RuntimeError(f"活动版本目录不存在或为链接: {vdir}")
+    marker_file = vdir / _VERSION_FILENAME
+    if marker_file.is_symlink() or not marker_file.is_file():
+        raise RuntimeError(f"活动版本标识缺失或为链接: {marker_file}")
+    try:
+        marker = json.loads(marker_file.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise RuntimeError(f"活动版本标识损坏 {marker_file}: {exc}") from exc
+    if not isinstance(marker, dict):
+        raise RuntimeError("活动版本标识顶层必须是对象")
+    schema = marker.get("schema")
+    if isinstance(schema, bool) or not isinstance(schema, int) or schema != _MANIFEST_SCHEMA:
+        raise RuntimeError("活动版本标识 schema 非法")
+    protocol = marker.get("protocol_version")
+    if isinstance(protocol, bool) or not isinstance(protocol, int) or protocol < 1:
+        raise RuntimeError("活动版本标识 protocol_version 非法")
+    source_digest = marker.get("source_digest")
+    files = marker.get("files")
+    if not isinstance(source_digest, str) or _SHA256_RE.fullmatch(source_digest) is None:
+        raise RuntimeError("活动版本标识 source_digest 非法")
+    if marker.get("runtime_version") != ver or source_digest[:8] != digest8:
+        raise RuntimeError(f"活动版本目录名与版本标识不一致: {name}")
+    if not isinstance(files, dict) or not files:
+        raise RuntimeError("活动版本标识 files 非法")
+    for fname, meta in files.items():
+        if not isinstance(fname, str) or not fname or "/" in fname or "\\" in fname or fname in (".", ".."):
+            raise RuntimeError("活动版本标识文件名非法")
+        if (not isinstance(meta, dict) or not isinstance(meta.get("sha256"), str)
+                or _SHA256_RE.fullmatch(meta["sha256"]) is None
+                or isinstance(meta.get("size"), bool) or not isinstance(meta.get("size"), int)
+                or meta["size"] < 0):
+            raise RuntimeError("活动版本标识文件项非法")
+    canonical = json.dumps(files, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    if hashlib.sha256(canonical.encode("utf-8")).hexdigest() != source_digest:
+        raise RuntimeError("活动版本标识 source_digest 与 files 清单不一致")
+    installed = {}
+    for entry in sorted(vdir.iterdir(), key=lambda p: p.name.lower()):
+        if entry.is_symlink():
+            raise RuntimeError(f"活动版本文件为链接: {entry}")
+        if entry.is_file() and entry.suffix == ".py" and not entry.name.startswith("test_"):
+            installed[entry.name] = {"sha256": _sha256_file(entry), "size": entry.stat().st_size}
+    if installed != files:
+        raise RuntimeError(f"活动版本文件与版本标识不一致(可能被改写): {vdir}")
+
+
+def main(argv: list[str] | None = None) -> int:
+    root = Path(__file__).resolve().parent.parent
+    try:
+        name = _read_current(root)
+        vdir = root / _VERSIONS_SUBDIR / name
+        _verify_version_dir(vdir, name)
+        target = vdir / "host_daemon.py"
+        if target.is_symlink() or not target.is_file():
+            raise RuntimeError(f"活动版本守护脚本缺失: {target}")
+    except (OSError, RuntimeError) as exc:
+        print(f"[STOP] corrupt_install: {exc}", file=sys.stderr)
+        return 2
+    args = [sys.executable, str(target), *(sys.argv[1:] if argv is None else argv)]
+    os.execv(sys.executable, args)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+LAUNCHER_SHA256 = hashlib.sha256(LAUNCHER_SOURCE.encode("utf-8")).hexdigest()
 
 
 class InstallError(RuntimeError):
@@ -209,6 +332,32 @@ def runtime_dir(install_root) -> Path:
 
 def version_path(install_root) -> Path:
     return Path(install_root) / VERSION_FILENAME
+
+
+def versions_dir(install_root) -> Path:
+    return Path(install_root) / VERSIONS_SUBDIR
+
+
+def current_path(install_root) -> Path:
+    return Path(install_root) / CURRENT_FILENAME
+
+
+def launcher_path(install_root) -> Path:
+    return runtime_dir(install_root) / LAUNCHER_FILENAME
+
+
+def version_dir(install_root, name: str) -> Path:
+    return versions_dir(install_root) / name
+
+
+def version_dir_name(runtime_version, source_digest) -> str:
+    """版本目录名 <ver>-<digest8>; digest8 = source_digest 前 8 位(D4/D9/F3)。"""
+    if (not isinstance(runtime_version, str)
+            or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", runtime_version) is None):
+        raise InstallError("corrupt_install", f"runtime_version 非法: {runtime_version!r}")
+    if not isinstance(source_digest, str) or _SHA256_RE.fullmatch(source_digest) is None:
+        raise InstallError("corrupt_install", f"source_digest 非法: {source_digest!r}")
+    return _check_version_dir_name(f"{runtime_version}-{source_digest[:8]}")
 
 
 # ------------------------------------------------------------------ 安装自带卸载入口(自包含)
@@ -394,6 +543,8 @@ def _python_files_in(directory: Path) -> list[Path]:
         raise InstallError("read_failed", f"读取目录失败 {directory}: {exc}") from exc
     out = []
     for path in entries:
+        if path.suffix == ".py" and not path.name.startswith("test_") and path.is_symlink():
+            raise InstallError("corrupt_install", f"运行时文件为符号链接: {path}")
         if path.is_file() and path.suffix == ".py" and not path.name.startswith("test_"):
             out.append(path)
     out.sort(key=lambda p: p.name.lower())
@@ -445,9 +596,8 @@ def _validate_marker_files(files) -> dict:
     return normalized
 
 
-def read_version_marker(install_root) -> dict | None:
-    """读 <root>/version.json; 不存在返回 None; 损坏/不支持版本抛 InstallError。"""
-    path = version_path(install_root)
+def _parse_version_marker(path: Path) -> dict | None:
+    """读并校验指定路径的 version.json; 不存在返回 None; 损坏/不支持版本抛 InstallError。"""
     try:
         raw = path.read_text(encoding="utf-8")
     except FileNotFoundError:
@@ -498,6 +648,11 @@ def read_version_marker(install_root) -> dict | None:
     return data
 
 
+def read_version_marker(install_root) -> dict | None:
+    """读旧扁平布局 <root>/version.json; 不存在返回 None; 损坏/不支持版本抛 InstallError。"""
+    return _parse_version_marker(version_path(install_root))
+
+
 def _write_marker(root: Path, source_manifest: dict, spec: dict, *, now: str, installed_at: str,
                   data_dir: Path, task_signature: str) -> None:
     payload = {
@@ -525,6 +680,126 @@ def _write_marker(root: Path, source_manifest: dict, spec: dict, *, now: str, in
         host_state.atomic_write_json(version_path(root), payload)
     except Exception as exc:  # noqa: BLE001
         raise InstallError("marker_write_failed", f"写入版本标识失败 {version_path(root)}: {exc}") from exc
+
+
+# ------------------------------------------------------------------ 版本目录 + 指针 resolver(D2/D5/D6/D8/D9)
+
+
+def _check_version_dir_name(name) -> str:
+    if not isinstance(name, str) or _VERSION_DIR_RE.fullmatch(name) is None:
+        raise InstallError("corrupt_install", f"活动版本目录名格式非法: {name!r}")
+    return name
+
+
+def read_current(install_root) -> str:
+    """读 <root>/current 单行 UTF-8 指针(仅版本目录名, 不存第二份 digest)。
+
+    缺失/非法 UTF-8/格式非法一律 InstallError("corrupt_install")。
+    """
+    path = current_path(install_root)
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise InstallError("corrupt_install", f"读取活动版本指针失败 {path}: {exc}") from exc
+    if raw.endswith("\n"):
+        raw = raw[:-1]
+    if "\n" in raw or "\r" in raw or _VERSION_DIR_RE.fullmatch(raw) is None:
+        raise InstallError("corrupt_install", f"活动版本指针格式非法 {path}: {raw!r}")
+    return raw
+
+
+def write_current(install_root, name: str) -> None:
+    """原子写 <root>/current 单行 UTF-8 指针(替换前对临时文件加固 ACL, 无 TOCTOU)。"""
+    _check_version_dir_name(name)
+    path = current_path(install_root)
+    try:
+        host_state.atomic_write_bytes(
+            path, (name + "\n").encode("utf-8"),
+            before_replace=lambda tmp: _apply_protected_acl(tmp, _RUNTIME_ACL_SDDL),
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise InstallError("corrupt_install", f"写入活动版本指针失败 {path}: {exc}") from exc
+
+
+def resolve_active_version(install_root) -> dict:
+    """统一 resolver: 读 current -> 校验目录名 -> 定位 versions/<name> -> 读其内 version.json 并校验 source_digest 自洽。
+
+    返回 {"name": 版本目录名, "version_dir": 版本目录 Path, "marker": 版本标识 dict};
+    缺失/格式非法/目录或 marker 或 .py 为链接/marker 损坏或篡改一律 InstallError("corrupt_install")。
+    """
+    name = read_current(install_root)
+    ver, digest8 = _VERSION_DIR_RE.fullmatch(name).groups()
+    target = version_dir(install_root, name)
+    if target.is_symlink() or not target.is_dir():
+        raise InstallError("corrupt_install", f"活动版本目录不存在或为链接: {target}")
+    marker_file = target / VERSION_FILENAME
+    if marker_file.is_symlink():
+        raise InstallError("corrupt_install", f"活动版本标识为符号链接: {marker_file}")
+    try:
+        marker = _parse_version_marker(marker_file)
+    except InstallError as exc:
+        raise InstallError("corrupt_install", f"活动版本标识损坏 {marker_file}: {exc}") from exc
+    if marker is None:
+        raise InstallError("corrupt_install", f"活动版本目录缺少版本标识: {marker_file}")
+    if marker["source_digest"][:8] != digest8 or marker["runtime_version"] != ver:
+        raise InstallError("corrupt_install", f"活动版本目录名与版本标识不一致: {name}")
+    try:
+        installed_files = _file_manifest(target)
+    except InstallError as exc:
+        raise InstallError("corrupt_install", f"活动版本文件清单读取失败 {target}: {exc}") from exc
+    if installed_files != marker["files"]:
+        raise InstallError("corrupt_install", f"活动版本文件与版本标识不一致(可能被改写): {target}")
+    return {"name": name, "version_dir": target, "marker": marker}
+
+
+def read_active_version_marker(install_root) -> dict:
+    """新布局下读活动版本 marker 的唯一入口(统一走 resolver)。"""
+    return resolve_active_version(install_root)["marker"]
+
+
+def harden_layout_acl(install_root) -> None:
+    """部署期固化 current 指针与 versions 树写保护(_RUNTIME_ACL_SDDL); 拒绝符号链接/联接(F2/F18)。"""
+    cur = current_path(install_root)
+    if _is_link_or_junction(cur):
+        raise InstallError("corrupt_install", f"活动版本指针为符号链接或联接: {cur}")
+    if cur.exists():
+        _apply_protected_acl(cur, _RUNTIME_ACL_SDDL)
+    verdir = versions_dir(install_root)
+    if _is_link_or_junction(verdir):
+        raise InstallError("corrupt_install", f"版本目录根为符号链接或联接: {verdir}")
+    if verdir.exists():
+        _harden_tree_acl(verdir, _RUNTIME_ACL_SDDL)
+
+
+def deploy_launcher(install_root) -> Path:
+    """先固化 current/versions 布局 ACL, 再原子替换固定启动器(替换前对临时文件加固 ACL); 失败旧启动器不动(F1/F2/F13)。"""
+    path = launcher_path(install_root)
+    try:
+        harden_layout_acl(install_root)
+        host_state.atomic_write_bytes(
+            path, LAUNCHER_SOURCE.encode("utf-8"),
+            before_replace=lambda tmp: _apply_protected_acl(tmp, _RUNTIME_ACL_SDDL),
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise InstallError("corrupt_install", f"写入固定启动器失败 {path}: {exc}") from exc
+    return path
+
+
+def verify_launcher(install_root) -> str:
+    """校验固定启动器是常规文件且 sha256 与内置固定校验项一致; 缺失/符号链接/被改写即 corrupt_install。"""
+    path = launcher_path(install_root)
+    if path.is_symlink():
+        raise InstallError("corrupt_install", f"固定启动器为符号链接: {path}")
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode):
+            raise InstallError("corrupt_install", f"固定启动器不是常规文件: {path}")
+        actual = _sha256_file(path)
+    except OSError as exc:
+        raise InstallError("corrupt_install", f"固定启动器缺失或不可读 {path}: {exc}") from exc
+    if actual != LAUNCHER_SHA256:
+        raise InstallError("corrupt_install", f"固定启动器 sha256 不一致(可能被改写): {path}")
+    return actual
 
 
 # ------------------------------------------------------------------ 任务定义与 XML
@@ -795,18 +1070,35 @@ def _apply_protected_acl(path, sddl: str) -> None:
         local_free(p_sd)
 
 
+def _is_link_or_junction(path) -> bool:
+    """判符号链接或 Windows 联接(junction), 防止提权 ACL 跟随到树外。"""
+    p = Path(path)
+    return p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction())
+
+
 def _harden_tree_acl(path, sddl: str) -> None:
-    """递归固化目录树 ACL(先子后父); 非 Windows 空操作。"""
+    """递归固化目录树 ACL(先子后父); 拒绝符号链接/联接, 绝不跟随到树外(F12); 非 Windows 空操作。"""
     if not IS_WINDOWS:
         return
     target = Path(path)
+    if _is_link_or_junction(target):
+        raise InstallError("corrupt_install", f"待加固路径为符号链接或联接: {target}")
     if not target.exists():
         raise InstallError("acl_failed", f"待加固的路径不存在: {target}")
-    for dirpath, dirnames, filenames in os.walk(target, topdown=False):
-        for name in filenames:
-            _apply_protected_acl(Path(dirpath) / name, sddl)
+    nodes = []
+    for dirpath, dirnames, filenames in os.walk(target, topdown=True, followlinks=False):
         for name in dirnames:
-            _apply_protected_acl(Path(dirpath) / name, sddl)
+            child = Path(dirpath) / name
+            if _is_link_or_junction(child):
+                raise InstallError("corrupt_install", f"待加固目录树含符号链接或联接: {child}")
+        for name in filenames:
+            child = Path(dirpath) / name
+            if _is_link_or_junction(child):
+                raise InstallError("corrupt_install", f"待加固目录树含符号链接或联接: {child}")
+            nodes.append(child)
+        nodes.extend(Path(dirpath) / name for name in dirnames)
+    for node in reversed(nodes):
+        _apply_protected_acl(node, sddl)
     _apply_protected_acl(target, sddl)
 
 

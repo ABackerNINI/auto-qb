@@ -7,9 +7,9 @@
 <title>宿主转发版本目录与指针原子升级计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="host-version-dir-pointer">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-23-0733">
-<meta name="doc-updated" content="26-12-23-0733">
+<meta name="doc-updated" content="26-12-23-0754">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-23-0733-host-version-dir-pointer.yaml, memory-bank/issues/26-12-21-0108-bug-host-delegate-uninstall-nonatomic.html">
 <meta name="doc-see" content="">
 <style>
@@ -76,7 +76,7 @@
 <h1>宿主转发版本目录与指针原子升级计划</h1>
 <p class="lede">本篇只回答：怎么把宿主转发的「升级＝委托旧版卸载再全新安装」改造为「不可变版本目录 + 原子指针切换 + 健康提交点」，使升级失败可回退、从根上消除 issue <code>26-12-21-0108</code> 的「旧已卸、新未装」空档。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-23-0733 · <b>doc-updated</b> 26-12-23-0733 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-23-0733 · <b>doc-updated</b> 26-12-23-0754 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-23 会话 grilling 4 轮共 14 项 D1–D14（用户 Q1–Q4、Q5 方案②、Q6–Q13 全部拍板）；前序成熟方案调研（版本目录 + 薄启动器/指针、rename-then-replace、独立 updater、MSI 延迟卸载旧版等）与代码取证
 </div>
 
@@ -132,7 +132,7 @@
 <p>统一 resolver（单点收口）：<code>read_current(root)</code> 读 <code>&lt;root&gt;/current</code> → 校验目录名格式 <code>^&lt;ver&gt;-[0-9a-f]{8}$</code> → 定位 <code>&lt;root&gt;/versions/&lt;name&gt;/</code> → 读其内 <code>version.json</code> 并校验 <code>source_digest</code> 自洽；任一不满足报 <code>corrupt_install</code>。原有读根 <code>version.json</code> 的入口（<code>read_version_marker</code>/<code>inspect_install</code>/<code>_runtime_uninstall_entry</code>/状态复核）全部改走 resolver。</p>
 
 <h3>固定薄启动器（D6）</h3>
-<p><code>&lt;root&gt;/runtime/host_daemon.py</code> 是版本无关的固定启动器：读 <code>&lt;root&gt;/current</code> 得活动版本目录名，用 <code>os.execv</code> 原地替换进程为 <code>&lt;root&gt;/versions/&lt;name&gt;/host_daemon.py</code>（PID 不变，<code>_daemon_running</code>/PID 复核口径不变）。启动器代码本身纳入根层完整性校验（独立字段或固定校验项），每次 install/status 校验 sha256，被改写即报 <code>corrupt_install</code>，不引入未守护的信任面。</p>
+<p><code>&lt;root&gt;/runtime/host_daemon.py</code> 是版本无关的固定启动器：读 <code>&lt;root&gt;/current</code> 得活动版本目录名，用 <code>os.execv</code> 替换进程为 <code>&lt;root&gt;/versions/&lt;name&gt;/host_daemon.py</code>，无常驻中间进程；POSIX 下为原地替换（PID 不变），Windows 下 CPython 的 <code>os.execv</code> 为 spawn+exit、启动器 PID 与真实 daemon PID 不同，但 <code>_daemon_running</code>（互斥体）与 <code>_daemon_pipe_pid</code>（管道反查）均取真实 daemon PID、不依赖启动器 PID，故 PID 复核口径不变。启动器代码本身纳入根层完整性校验（独立字段或固定校验项），每次 install/status 校验 sha256，被改写即报 <code>corrupt_install</code>，不引入未守护的信任面。</p>
 
 <h3>升级事务时序与健康提交点（D7/D10）</h3>
 <pre><code>① 部署并校验新版本目录 &lt;root&gt;/versions/&lt;new&gt;/   (旧 daemon 仍运行，不受影响)
@@ -154,7 +154,7 @@
 <p>机器步骤挂伴随 task <code>host-version-dir-pointer</code>（<code>tasks/26-12-23-0733-host-version-dir-pointer.yaml</code>），6 步推进：</p>
 <table>
   <tr><th>步骤</th><th>内容</th><th>验收判据</th></tr>
-  <tr><td><code>layout-pointer</code></td><td>落地 <code>versions/&lt;ver&gt;-&lt;digest8&gt;/</code> 布局、<code>&lt;root&gt;/current</code> 原子指针、统一 resolver（校验目录名格式 + 目标 <code>version.json</code> 的 <code>source_digest</code> 自洽）；固定薄启动器 <code>&lt;root&gt;/runtime/host_daemon.py</code> 读指针 + <code>os.execv</code>，启动器完整性纳入校验；任务 XML/签名保持指向固定启动器路径不变。</td><td>resolver 全分支单测（缺失/格式非法/目录不存在/marker 损坏/篡改）；启动器 <code>os.execv</code> 保持 PID；任务定义与 <code>task_signature</code> 对旧值零变化。</td></tr>
+  <tr><td><code>layout-pointer</code></td><td>落地 <code>versions/&lt;ver&gt;-&lt;digest8&gt;/</code> 布局、<code>&lt;root&gt;/current</code> 原子指针、统一 resolver（校验目录名格式 + 目标 <code>version.json</code> 的 <code>source_digest</code> 自洽）；固定薄启动器 <code>&lt;root&gt;/runtime/host_daemon.py</code> 读指针 + <code>os.execv</code>，启动器完整性纳入校验；任务 XML/签名保持指向固定启动器路径不变。</td><td>resolver 全分支单测（缺失/格式非法/目录不存在/marker 损坏/篡改）；启动器无常驻中间进程、真实 daemon PID 由互斥体/管道反查确定、任务签名零漂移（任务定义与 <code>task_signature</code> 对旧值零变化）；Windows 下不断言启动器 PID 不变。</td></tr>
   <tr><td><code>install-tx</code></td><td>重写 <code>install()</code> 升级编排为 §03 时序：部署新版本目录 → 原子切指针 → 停旧 daemon → 启新 → 管道握手 + 有界健康窗口判据；提交点前失败一律回切指针 + 重启旧 daemon；提交点后清理更早版本目录（保留前 1 版），清理失败复用 <code>MoveFileExW</code> 延迟删除；降级守卫与幂等重装适配新布局。</td><td>单测覆盖部署失败/切指针失败/停 daemon 失败/健康窗口失败/提交点后清理/延迟删除各分支；旧指针与旧版本目录在失败时完好；幂等与降级守卫不回归。</td></tr>
   <tr><td><code>migration</code></td><td>实现 B1 存量扁平安装可逆 rename 收养；退役委托卸载路径（<code>_delegate_uninstall</code>/<code>_runtime_uninstall_entry</code>/<code>_uninstall_should_delegate</code> 按新布局收敛）；删除或改写入口对根 <code>version.json</code> 的依赖。</td><td>单测覆盖旧扁平安装 → 新布局迁移成功、迁移各步失败回滚 rename、迁移后幂等重装；无残留根 <code>version.json</code> 读取死路径。</td></tr>
   <tr><td><code>contract-cleanup</code></td><td>对外契约兼容：<code>host.status</code>/<code>inspect_install</code>/<code>host.uninstall</code> 输出字段与命令语义向后兼容，增量补 <code>active_version</code>/<code>versions_kept</code>；<code>host.uninstall</code> 改为删规范路径全集（固定启动器目录 <code>&lt;root&gt;/runtime</code> + 指针 <code>&lt;root&gt;/current</code> + 全部 <code>&lt;root&gt;/versions</code> + 任务），由 <code>_apply_uninstall</code> 事务统一删除并复核全部清空（避免残留 <code>&lt;root&gt;/runtime</code> 触发下次 install 误判旧扁平布局走 B1），<code>purge_data</code> 仍只清数据子目录。</td><td>CLI / inspect 级用例覆盖旧字段兼容、新字段正确、卸载后规范路径（runtime/current/versions/任务）全清空、<code>purge_data</code> 不碰版本目录与数据边界。</td></tr>
@@ -171,7 +171,7 @@
 <table>
   <tr><th>编号</th><th>决策</th><th>结论</th><th>来源</th></tr>
   <tr><td>D1</td><td>总体架构</td><td>采用「架构级、版本目录 + 指针」取代委托卸载升级</td><td>用户指令 + 第 1 轮</td></tr>
-  <tr><td>D2</td><td>指针形态</td><td>A2 固定薄启动器 + 活动版本指针文件，<code>os.execv</code> 保持 PID，避开 junction</td><td>第 1 轮 Q1</td></tr>
+  <tr><td>D2</td><td>指针形态</td><td>A2 固定薄启动器 + 活动版本指针文件，<code>os.execv</code> 无常驻中间进程（Windows spawn+exit、PID 以互斥体/管道反查真实 daemon 为准；POSIX 原地替换），避开 junction</td><td>第 1 轮 Q1 / R1 口径修订</td></tr>
   <tr><td>D3</td><td>与既有决策关系</td><td>取代前序计划 <code>26-12-20-2132</code> 的 D8、重定义其 D6/D10、保留其 D7（与本计划 D1–D14 编号不同）</td><td>第 1 轮 Q2</td></tr>
   <tr><td>D4</td><td>版本保留</td><td>内容寻址 <code>&lt;ver&gt;-&lt;digest8&gt;</code>，保留当前 + 前 1 版，更早提交点后清理</td><td>第 1 轮 Q4</td></tr>
   <tr><td>D5</td><td>指针载体</td><td>方案②：独立 <code>&lt;root&gt;/current</code> 指针 + 每版本目录内各持完整 <code>version.json</code></td><td>第 2 轮 Q5</td></tr>
@@ -201,6 +201,7 @@
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-23-0733</span> 来源：会话 grilling 4 轮（D1–D14 全拍板，Q5 取方案②）+ 成熟方案调研与代码取证。要点：不可变版本目录 <code>&lt;ver&gt;-&lt;digest8&gt;</code> + 独立 <code>&lt;root&gt;/current</code> 单行指针 + 固定薄启动器 <code>os.execv</code>；根 <code>version.json</code> 退役、统一 resolver 收口；部署→切指针→停旧→启新→管道握手+健康窗口的提交点时序，失败回切旧指针与旧 daemon，删旧晚于提交点；B1 可逆 rename 收养存量、取代前序计划 <code>26-12-20-2132</code> 的 D8 并重定义其 D6/D10、保留其 D7；对外契约兼容、数据与版本目录分离、不做拉黑不加命令；6 机器步骤挂伴随 task，并收编 issue <code>26-12-21-0108</code>。</li>
+  <li><span class="tag">R1 · 26-12-23-0754</span> 拍板 A：保留 <code>os.execv</code>，承认 Windows 下 PID 会变，修订计划口径。§03 固定薄启动器段、§04 <code>layout-pointer</code> 验收判据、§06 D2 行统一改为：启动器无常驻中间进程；Windows 上 CPython 的 <code>os.execv</code> 为 spawn+exit、启动器 PID 与真实 daemon PID 不同，但 <code>_daemon_running</code>（互斥体）与 <code>_daemon_pipe_pid</code>（管道反查）均取真实 daemon PID、不依赖启动器 PID，POSIX 才是原地替换；验收判据改为「启动器无常驻中间进程、真实 daemon PID 由互斥体/管道反查确定、任务签名零漂移」，不再断言 Windows PID 不变。</li>
 </ul>
 
 </div>

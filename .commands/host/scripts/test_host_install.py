@@ -128,10 +128,19 @@
 - test_uninstall_rollback_failure_warns_and_keeps_original_error  回滚自身失败: 打 WARN 且保留原错误
 - test_uninstall_rollback_start_failure_does_not_mask_original_error  回滚里启动任务抛错被吞, 原错正常传播
 - test_apply_uninstall_purge_failure_after_commit_annotates  提交后 purge 失败: 原错误码 + 仅数据清理未完成标注
+- test_version_dir_name_and_current_pointer_atomic            版本目录名 <ver>-<digest8> 与 current 单行指针原子写/非法输入拒绝(layout-pointer)
+- test_resolve_active_version_valid_and_full_branches         resolver 全分支: 正常/缺失/格式非法/目录不存在/符号链接/marker 损坏与篡改(layout-pointer)
+- test_launcher_deploy_and_verify_integrity                   固定薄启动器原子部署与 sha256 固定校验项, 缺失/改写即 corrupt_install(layout-pointer)
+- test_launcher_execv_no_resident_intermediary               启动器经版本清单复核后 os.execv 无常驻中间进程(POSIX 原地替换/Windows spawn+exit), Windows 分支实测 _daemon_running 互斥体 + fail-fast(layout-pointer)
+- test_launcher_verify_marker_full_branches                  启动器独立复核 schema/protocol_version 与 source_digest↔files 自洽及各类损坏分支(F14/F16)
+- test_harden_tree_acl_rejects_links                         _harden_tree_acl 拒绝符号链接/联接不跟随到树外(F12)
+- test_harden_layout_acl_links_and_failure_rollback          harden_layout_acl 拒绝 current/versions 符号链接且布局加固失败保留旧启动器无半加固态(F17/F18)
+- test_task_definition_script_and_signature_zero_drift        任务 XML script 路径仍指向固定启动器且 task_signature 对旧值零变化(layout-pointer)
 """
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -3257,6 +3266,571 @@ class DelegatedUninstallTest(InstallFlowBase):
             result = self.install(force=True)
         self.assertTrue(run.called)
         self.assertTrue(result["runtime_changed"])
+
+
+class LayoutPointerTests(unittest.TestCase):
+    """layout-pointer: 版本目录布局 + current 原子指针 + 统一 resolver + 固定薄启动器。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        self.root = self.base / "install"
+        self.data = self.base / "data"
+        self.root.mkdir()
+
+    def _setup_version_layout(self, version: str = "1.0.1", daemon_source: str | None = None):
+        """建一份自洽的新布局: versions/<ver>-<digest8>/ 含 runtime .py + version.json, current 指向它。"""
+        stage = hi.versions_dir(self.root) / "_stage"
+        stage.mkdir(parents=True)
+        for fname in ("host_daemon.py", "host_service.py", "host_protocol.py"):
+            content = daemon_source if (daemon_source is not None and fname == "host_daemon.py") \
+                else f"# {fname} {version}\n"
+            (stage / fname).write_text(content, encoding="utf-8")
+        manifest = hi.build_source_manifest(source_dir=stage)
+        name = hi.version_dir_name(version, manifest["digest"])
+        vdir = hi.version_dir(self.root, name)
+        stage.rename(vdir)
+        spec = hi._task_definition(self.root, self.data, python_exe="pythonw.exe")
+        with mock.patch.object(hi, "RUNTIME_VERSION", version):
+            hi._write_marker(
+                vdir, manifest, spec,
+                now="2026-12-23T00:00:00+00:00", installed_at="2026-12-23T00:00:00+00:00",
+                data_dir=self.data, task_signature=spec["signature"],
+            )
+        hi.write_current(self.root, name)
+        return name, vdir, manifest
+
+    def test_version_dir_name_and_current_pointer_atomic(self):
+        """版本目录名 <ver>-<digest8> 与 current 单行指针原子写/非法输入拒绝。"""
+        self.assertEqual(hi.version_dir_name("1.0.1", "a" * 64), "1.0.1-aaaaaaaa")
+        for bad in (("1.0", "a" * 64), ("bad", "a" * 64), ("1.0.1", "A" * 64),
+                    ("1.0.1", "a1b2c3d4"), ("1.0.1", "g" * 64), ("1.0.1", None),
+                    ("1.0.1", 123), ("١.٠.١", "a" * 64), (" 1.0.1", "a" * 64)):
+            with self.subTest(bad=bad), self.assertRaises(hi.InstallError) as ctx:
+                hi.version_dir_name(*bad)
+            self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertNotIn(r"\d", hi._VERSION_DIR_RE.pattern)
+        self.assertNotIn(r"\d", hi._VERSION_RE.pattern)
+        self.assertNotIn(r"\d", hi.LAUNCHER_SOURCE)
+
+        with mock.patch.object(hi.host_state, "atomic_write_bytes",
+                               wraps=hi.host_state.atomic_write_bytes) as atomic:
+            hi.write_current(self.root, "1.0.1-a1b2c3d4")
+        atomic.assert_called_once()
+        self.assertEqual(atomic.call_args.args, (hi.current_path(self.root), b"1.0.1-a1b2c3d4\n"))
+        self.assertIn("before_replace", atomic.call_args.kwargs)
+        self.assertEqual(hi.current_path(self.root).read_bytes(), b"1.0.1-a1b2c3d4\n")
+        self.assertEqual(hi.read_current(self.root), "1.0.1-a1b2c3d4")
+
+        # F6: 原子写失败不破坏原 current
+        before = hi.current_path(self.root).read_bytes()
+        with mock.patch.object(hi.host_state, "atomic_write_bytes", side_effect=OSError("disk full")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.write_current(self.root, "1.0.1-b2c3d4e5")
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(hi.current_path(self.root).read_bytes(), before)
+
+        for bad_name in ("1.0.1", "1.0.1-AAAAAAAA", "1.0.1-a1b2c3d", "1.0.1-a1b2c3d45",
+                         "../1.0.1-a1b2c3d4", "1.0.1-a1b2c3d4\n2.0.0-00000000"):
+            with self.subTest(bad_name=bad_name), self.assertRaises(hi.InstallError) as ctx:
+                hi.write_current(self.root, bad_name)
+            self.assertEqual(ctx.exception.code, "corrupt_install")
+        hi.current_path(self.root).unlink()
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.read_current(self.root)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        hi.current_path(self.root).write_bytes(b"\xff\xfe")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.read_current(self.root)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+
+    def test_resolve_active_version_valid_and_full_branches(self):
+        """resolver 全分支: 正常/缺失/格式非法/目录不存在/符号链接/marker 损坏与篡改一律 corrupt_install。"""
+        name, vdir, manifest = self._setup_version_layout()
+        resolved = hi.resolve_active_version(self.root)
+        self.assertEqual(resolved["name"], name)
+        self.assertEqual(resolved["version_dir"], vdir)
+        self.assertEqual(resolved["marker"]["source_digest"], manifest["digest"])
+        self.assertEqual(hi.read_active_version_marker(self.root), resolved["marker"])
+        self.assertEqual(hi.current_path(self.root).read_text(encoding="utf-8"), f"{name}\n")
+
+        def assert_corrupt(label):
+            with self.subTest(label=label), self.assertRaises(hi.InstallError) as ctx:
+                hi.resolve_active_version(self.root)
+            self.assertEqual(ctx.exception.code, "corrupt_install")
+
+        # 缺失 / 格式非法
+        hi.current_path(self.root).unlink()
+        assert_corrupt("missing current")
+        bad_pointers = {
+            "empty": b"",
+            "no digest8": b"1.0.1\n",
+            "uppercase": b"1.0.1-A1B2C3D4\n",
+            "short digest8": b"1.0.1-a1b2c3d\n",
+            "long digest8": b"1.0.1-a1b2c3d45\n",
+            "two lines": b"1.0.1-a1b2c3d4\n2.0.0-00000000\n",
+            "crlf": b"1.0.1-a1b2c3d4\r\n",
+            "trailing space": b"1.0.1-a1b2c3d4 \n",
+            "path traversal": b"../1.0.1-a1b2c3d4\n",
+            "non utf8": b"\xff\xfe",
+        }
+        for label, raw in bad_pointers.items():
+            hi.current_path(self.root).write_bytes(raw)
+            assert_corrupt(label)
+
+        # 目录不存在 / 符号链接
+        hi.current_path(self.root).write_bytes(b"1.0.1-00000000\n")
+        assert_corrupt("missing version dir")
+        try:
+            link = hi.versions_dir(self.root) / "1.0.1-00000000"
+            link.symlink_to(vdir, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            pass
+        else:
+            assert_corrupt("symlink version dir")
+            link.unlink()
+        hi.write_current(self.root, name)
+
+        # marker 缺失 / 损坏 / 非 UTF-8 / digest 篡改
+        marker_file = vdir / hi.VERSION_FILENAME
+        marker_orig = marker_file.read_bytes()
+        marker_file.unlink()
+        assert_corrupt("missing marker")
+        marker_file.write_text("{bad json", encoding="utf-8")
+        assert_corrupt("corrupt json marker")
+        marker_file.write_bytes(b"\xff\xfe")
+        assert_corrupt("non utf8 marker")
+        marker = json.loads(marker_orig.decode("utf-8"))
+        marker["source_digest"] = "0" * 64
+        hi.host_state.atomic_write_json(marker_file, marker)
+        assert_corrupt("tampered source_digest")
+        marker_file.write_bytes(marker_orig)
+
+        # F9: _file_manifest 异常与 schema 过高折叠为 corrupt_install
+        with mock.patch.object(hi, "_file_manifest", side_effect=hi.InstallError("read_failed", "boom")):
+            assert_corrupt("file_manifest failure")
+        marker = json.loads(marker_orig.decode("utf-8"))
+        marker["schema"] = hi.MANIFEST_SCHEMA + 1
+        hi.host_state.atomic_write_json(marker_file, marker)
+        assert_corrupt("unsupported schema folded")
+        marker_file.write_bytes(marker_orig)
+
+        # F5: marker 为符号链接
+        try:
+            marker_file.unlink()
+            marker_file.symlink_to(vdir / "host_daemon.py")
+        except (OSError, NotImplementedError):
+            marker_file.write_bytes(marker_orig)
+        else:
+            assert_corrupt("symlink marker")
+            marker_file.unlink()
+            marker_file.write_bytes(marker_orig)
+
+        # 目录名与 marker 的 digest8 / runtime_version 不一致
+        renamed = hi.versions_dir(self.root) / f"1.0.1-{'0' * 8}"
+        vdir.rename(renamed)
+        hi.write_current(self.root, renamed.name)
+        assert_corrupt("digest8 mismatch with marker")
+        renamed2 = hi.versions_dir(self.root) / f"9.9.9-{manifest['digest'][:8]}"
+        renamed.rename(renamed2)
+        hi.write_current(self.root, renamed2.name)
+        assert_corrupt("runtime_version mismatch with marker")
+        # 磁盘上 runtime 文件被改写(marker 未同步)
+        vdir = renamed2
+        hi.write_current(self.root, vdir.name)
+        daemon = vdir / "host_daemon.py"
+        daemon.write_text(daemon.read_text(encoding="utf-8") + "# tampered\n", encoding="utf-8")
+        assert_corrupt("tampered runtime file")
+        # F5: .py 为符号链接
+        daemon_orig = daemon.read_bytes()
+        try:
+            daemon.unlink()
+            daemon.symlink_to(vdir / "host_service.py")
+        except (OSError, NotImplementedError):
+            daemon.write_bytes(daemon_orig)
+        else:
+            assert_corrupt("symlink runtime py")
+            daemon.unlink()
+            daemon.write_bytes(daemon_orig)
+        # F2: 部署期布局 ACL 固化(POSIX 降级跳过)
+        hi.harden_layout_acl(self.root)
+
+    def test_launcher_deploy_and_verify_integrity(self):
+        """固定薄启动器原子部署与 sha256 固定校验项, 缺失/改写即 corrupt_install。"""
+        self.assertEqual(hi.LAUNCHER_SHA256, hashlib.sha256(hi.LAUNCHER_SOURCE.encode("utf-8")).hexdigest())
+        self.assertIn("os.execv", hi.LAUNCHER_SOURCE)
+        self.assertNotIn("import host_", hi.LAUNCHER_SOURCE)
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.verify_launcher(self.root)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        path = hi.launcher_path(self.root)
+
+        # F7: 原子写失败 → corrupt_install 且无半部署 launcher 残留
+        with mock.patch.object(hi.host_state, "atomic_write_bytes", side_effect=OSError("disk full")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.deploy_launcher(self.root)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertFalse(path.exists())
+
+        path = hi.deploy_launcher(self.root)
+        self.assertEqual(path, hi.launcher_path(self.root))
+        self.assertEqual(hi.runtime_dir(self.root) / "host_daemon.py", path)
+        self.assertEqual(path.read_text(encoding="utf-8"), hi.LAUNCHER_SOURCE)
+        self.assertEqual(hi.verify_launcher(self.root), hi.LAUNCHER_SHA256)
+        original = path.read_bytes()
+
+        # F1/F7/F15: ACL 在 os.replace 前对临时文件应用; 失败则回滚, 保留旧启动器且错误码统一 corrupt_install
+        with mock.patch.object(hi, "_apply_protected_acl",
+                               wraps=hi._apply_protected_acl) as acl:
+            hi.deploy_launcher(self.root)
+        acl.assert_called_once()
+        self.assertNotEqual(acl.call_args.args[0], path)
+        new_source = hi.LAUNCHER_SOURCE + "# v2\n"
+        replace_calls = []
+        real_replace = os.replace
+
+        def spy_replace(src, dst):
+            replace_calls.append((Path(src).exists(), Path(dst).read_bytes() if Path(dst).exists() else None))
+            return real_replace(src, dst)
+
+        with mock.patch.object(hi, "LAUNCHER_SOURCE", new_source), \
+                mock.patch.object(hi, "_apply_protected_acl",
+                                  side_effect=hi.InstallError("acl_failed", "denied")), \
+                mock.patch.object(os, "replace", side_effect=spy_replace):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.deploy_launcher(self.root)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(path.read_bytes(), original)
+        self.assertNotEqual(path.read_bytes(), new_source.encode("utf-8"))
+        self.assertEqual(replace_calls, [], "ACL 失败时不得执行 os.replace")
+        self.assertEqual(sorted(p.name for p in hi.runtime_dir(self.root).iterdir()),
+                         [hi.LAUNCHER_FILENAME])
+
+        path.write_text(hi.LAUNCHER_SOURCE + "# tampered\n", encoding="utf-8")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.verify_launcher(self.root)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        # F4: 指向同内容副本的符号链接也拒绝
+        twin = hi.runtime_dir(self.root) / "twin.py"
+        twin.write_text(hi.LAUNCHER_SOURCE, encoding="utf-8")
+        path.unlink()
+        try:
+            path.symlink_to(twin)
+        except (OSError, NotImplementedError):
+            path.write_bytes(hi.LAUNCHER_SOURCE.encode("utf-8"))
+        else:
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.verify_launcher(self.root)
+            self.assertEqual(ctx.exception.code, "corrupt_install")
+            path.unlink()
+        twin.unlink()
+        path.write_bytes(hi.LAUNCHER_SOURCE.encode("utf-8"))
+        self.assertEqual(hi.verify_launcher(self.root), hi.LAUNCHER_SHA256)
+        path.unlink()
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.verify_launcher(self.root)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        # F19: launcher_path 建为目录时 S_ISREG 拒绝
+        path.mkdir()
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.verify_launcher(self.root)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        path.rmdir()
+
+    def test_launcher_execv_no_resident_intermediary(self):
+        """拍板 A: 启动器复核版本清单后 os.execv 无常驻中间进程, PID 口径与 fail-fast。"""
+        name, vdir, _manifest = self._setup_version_layout(
+            daemon_source="import os, sys\nprint(os.getpid(), *sys.argv[1:])\n"
+        )
+        hi.deploy_launcher(self.root)
+        launcher = hi.launcher_path(self.root)
+        proc = subprocess.Popen(
+            [sys.executable, str(launcher), "--data-dir", str(self.data)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+        )
+        stdout, stderr = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 0, stderr)
+        parts = stdout.strip().split()
+        self.assertEqual(parts[1:], ["--data-dir", str(self.data)])
+        # 拍板 A: 启动器无常驻中间进程; POSIX 原地替换 PID 不变, Windows CPython 的
+        # os.execv 为 spawn+exit(新 PID), 启动器已退出且不依赖启动器 PID。
+        # _daemon_running(互斥体)此处用真实命名互斥体验证; _daemon_pipe_pid(管道反查)
+        # 需真实 daemon 管道服务端, 由 test_daemon_pipe_pid_image_and_failure_paths 与真机自检覆盖,
+        # 本用例只验证无常驻中间进程与 PID 关系, 不断言未搭建的管道反查。
+        if os.name != "nt":
+            self.assertEqual(parts[0], str(proc.pid), "POSIX 上 os.execv 必须保持 PID 不变")
+        else:
+            self.assertEqual(proc.returncode, 0)
+            self.assertTrue(parts[0].isdigit())
+            self.assertNotEqual(parts[0], str(proc.pid), "Windows spawn+exit 启动器 PID 与真实 daemon PID 不同")
+            unique_mutex = f"Local\\commands-host-test-{os.getpid()}"
+            guard = hi.host_daemon.SingleInstance(unique_mutex)
+            self.assertTrue(guard.acquire())
+            try:
+                with mock.patch.object(hi.host_daemon, "default_mutex_name", return_value=unique_mutex):
+                    self.assertTrue(hi._daemon_running(), "互斥体占用时 _daemon_running 必须为 True")
+            finally:
+                guard.release()
+            with mock.patch.object(hi.host_daemon, "default_mutex_name", return_value=unique_mutex):
+                self.assertFalse(hi._daemon_running())
+
+        def assert_launcher_stop(label):
+            with self.subTest(label=label):
+                bad = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True,
+                                     encoding="utf-8", timeout=30, check=False)
+                self.assertEqual(bad.returncode, 2, bad.stderr)
+                self.assertIn("corrupt_install", bad.stderr)
+
+        # F8: current 格式非法 / 缺失 / 非 UTF-8
+        hi.current_path(self.root).write_bytes(b"not-a-version-dir\n")
+        assert_launcher_stop("bad current format")
+        hi.current_path(self.root).unlink()
+        assert_launcher_stop("missing current")
+        hi.current_path(self.root).write_bytes(b"\xff\xfe")
+        assert_launcher_stop("non utf8 current")
+        hi.write_current(self.root, name)
+
+        # F8: 目标 host_daemon.py 为符号链接
+        daemon = vdir / "host_daemon.py"
+        daemon_orig = daemon.read_bytes()
+        try:
+            daemon.unlink()
+            daemon.symlink_to(vdir / "host_service.py")
+        except (OSError, NotImplementedError):
+            daemon.write_bytes(daemon_orig)
+        else:
+            assert_launcher_stop("symlink daemon")
+            daemon.unlink()
+            daemon.write_bytes(daemon_orig)
+
+        # F2②: 目标 version.json source_digest 篡改 / 磁盘 .py 被改写
+        marker_file = vdir / hi.VERSION_FILENAME
+        marker_orig = marker_file.read_bytes()
+        marker = json.loads(marker_orig.decode("utf-8"))
+        marker["source_digest"] = "0" * 64
+        hi.host_state.atomic_write_json(marker_file, marker)
+        assert_launcher_stop("tampered source_digest")
+        marker_file.write_bytes(marker_orig)
+        daemon.write_bytes(daemon_orig + b"# tampered\n")
+        assert_launcher_stop("tampered runtime file")
+        daemon.write_bytes(daemon_orig)
+        # 恢复后启动器恢复正常
+        ok = subprocess.run([sys.executable, str(launcher)], capture_output=True, text=True,
+                            encoding="utf-8", timeout=30, check=False)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+
+    def test_launcher_verify_marker_full_branches(self):
+        """F14/F16: 启动器独立复核 schema/protocol_version 与 source_digest↔files 核心自洽及各类损坏。"""
+        name, vdir, _manifest = self._setup_version_layout()
+        hi.deploy_launcher(self.root)
+        launcher = hi.launcher_path(self.root)
+        marker_file = vdir / hi.VERSION_FILENAME
+        marker_orig = marker_file.read_bytes()
+        marker = json.loads(marker_orig.decode("utf-8"))
+
+        def assert_stop(label):
+            with self.subTest(label=label):
+                res = subprocess.run([sys.executable, str(launcher)], capture_output=True,
+                                     text=True, encoding="utf-8", timeout=30, check=False)
+                self.assertEqual(res.returncode, 2, res.stderr)
+                self.assertIn("corrupt_install", res.stderr)
+
+        def restore():
+            marker_file.write_bytes(marker_orig)
+
+        # F14: schema / protocol_version
+        for label, key, value in (
+            ("schema too high", "schema", hi.MANIFEST_SCHEMA + 1),
+            ("schema bool", "schema", True),
+            ("schema str", "schema", "1"),
+            ("protocol zero", "protocol_version", 0),
+            ("protocol bool", "protocol_version", True),
+            ("protocol str", "protocol_version", "1"),
+        ):
+            hi.host_state.atomic_write_json(marker_file, dict(marker, **{key: value}))
+            assert_stop(label)
+        restore()
+
+        # F16: 核心自洽分支 —— 保持 source_digest 前 8 位与目录名一致而篡改 files
+        tampered_files = {k: dict(v) for k, v in marker["files"].items()}
+        first = next(iter(tampered_files))
+        tampered_files[first]["size"] += 1
+        bad = dict(marker, files=tampered_files)
+        self.assertEqual(bad["source_digest"][:8], name.split("-")[1])
+        hi.host_state.atomic_write_json(marker_file, bad)
+        res = subprocess.run([sys.executable, str(launcher)], capture_output=True,
+                             text=True, encoding="utf-8", timeout=30, check=False)
+        self.assertEqual(res.returncode, 2, res.stderr)
+        self.assertIn("corrupt_install", res.stderr)
+        self.assertIn("source_digest 与 files 清单不一致", res.stderr)
+        restore()
+
+        # F16: files/meta schema 非法
+        for label, bad_files in (
+            ("files not dict", []),
+            ("files empty", {}),
+            ("bad filename", {"../evil.py": {"sha256": "a" * 64, "size": 1}}),
+            ("bad meta sha256", {"host_daemon.py": {"sha256": "zz", "size": 1}}),
+            ("bad meta size bool", {"host_daemon.py": {"sha256": "a" * 64, "size": True}}),
+            ("bad meta size neg", {"host_daemon.py": {"sha256": "a" * 64, "size": -1}}),
+        ):
+            hi.host_state.atomic_write_json(marker_file, dict(marker, files=bad_files))
+            assert_stop(label)
+        restore()
+
+        # F16: version.json 缺失 / 损坏 / 符号链接
+        marker_file.unlink()
+        assert_stop("missing version.json")
+        marker_file.write_text("{bad json", encoding="utf-8")
+        assert_stop("corrupt json version.json")
+        marker_file.write_bytes(b"\xff\xfe")
+        assert_stop("non utf8 version.json")
+        marker_file.unlink()
+        try:
+            marker_file.symlink_to(vdir / "host_daemon.py")
+        except (OSError, NotImplementedError):
+            marker_file.write_bytes(marker_orig)
+        else:
+            assert_stop("symlink version.json")
+            marker_file.unlink()
+        restore()
+
+        # F16: 目录内非 .py 条目为符号链接
+        outside = self.base / "outside.txt"
+        outside.write_text("# outside\n", encoding="utf-8")
+        link = vdir / "notes.txt"
+        try:
+            link.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            pass
+        else:
+            assert_stop("symlink non-py entry")
+            link.unlink()
+        ok = subprocess.run([sys.executable, str(launcher)], capture_output=True,
+                            text=True, encoding="utf-8", timeout=30, check=False)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+
+    def test_harden_tree_acl_rejects_links(self):
+        """F12: _harden_tree_acl 遇符号链接/联接即报 corrupt_install, 不跟随到树外。"""
+        outside = self.base / "outside"
+        outside.mkdir()
+        victim = outside / "victim.py"
+        victim.write_text("# outside\n", encoding="utf-8")
+        tree = self.root / "versions" / "1.0.1-a1b2c3d4"
+        tree.mkdir(parents=True)
+        (tree / "host_daemon.py").write_text("# inner\n", encoding="utf-8")
+        (tree / "sub").mkdir()
+        calls = []
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_apply_protected_acl",
+                                  side_effect=lambda p, s: calls.append(Path(p))):
+            link = tree / "link.py"
+            try:
+                link.symlink_to(victim)
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._harden_tree_acl(tree, hi._RUNTIME_ACL_SDDL)
+                self.assertEqual(ctx.exception.code, "corrupt_install")
+                self.assertEqual(calls, [])
+                link.unlink()
+            dirlink = tree / "dirlink"
+            try:
+                dirlink.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._harden_tree_acl(tree, hi._RUNTIME_ACL_SDDL)
+                self.assertEqual(ctx.exception.code, "corrupt_install")
+                self.assertEqual(calls, [])
+                dirlink.unlink()
+            rootlink = self.root / "versions" / "rootlink"
+            try:
+                rootlink.symlink_to(tree, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                pass
+            else:
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._harden_tree_acl(rootlink, hi._RUNTIME_ACL_SDDL)
+                self.assertEqual(ctx.exception.code, "corrupt_install")
+                self.assertEqual(calls, [])
+                rootlink.unlink()
+            hi._harden_tree_acl(tree, hi._RUNTIME_ACL_SDDL)
+            self.assertIn(tree / "host_daemon.py", calls)
+            self.assertIn(tree / "sub", calls)
+            self.assertIn(tree, calls)
+            self.assertNotIn(victim, calls)
+
+    def test_harden_layout_acl_links_and_failure_rollback(self):
+        """F17/F18: harden_layout_acl 拒绝 current/versions 符号链接; 布局加固失败保留旧启动器无半加固态。"""
+        name, _vdir, _manifest = self._setup_version_layout()
+        path = hi.deploy_launcher(self.root)
+        original = path.read_bytes()
+        real_acl = hi._apply_protected_acl
+        layout_calls = []
+
+        def fail_layout_acl(p, sddl):
+            pp = Path(p)
+            if hi.RUNTIME_SUBDIR not in pp.parts:
+                layout_calls.append(pp)
+                raise hi.InstallError("acl_failed", "denied")
+            return real_acl(p, sddl)
+
+        with mock.patch.object(hi, "_apply_protected_acl", side_effect=fail_layout_acl):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.deploy_launcher(self.root)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(len(layout_calls), 1, "布局加固首步即失败, 不留半加固态")
+        self.assertEqual(sorted(p.name for p in hi.runtime_dir(self.root).iterdir()),
+                         [hi.LAUNCHER_FILENAME])
+
+        # F18: current 符号链接
+        cur_orig = hi.current_path(self.root).read_bytes()
+        hi.current_path(self.root).unlink()
+        try:
+            hi.current_path(self.root).symlink_to(self.root / "versions" / name)
+        except (OSError, NotImplementedError):
+            hi.current_path(self.root).write_bytes(cur_orig)
+        else:
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.harden_layout_acl(self.root)
+            self.assertEqual(ctx.exception.code, "corrupt_install")
+            hi.current_path(self.root).unlink()
+            hi.current_path(self.root).write_bytes(cur_orig)
+
+        # F18: versions 符号链接
+        verdir = hi.versions_dir(self.root)
+        verdir_renamed = self.root / "versions_real"
+        verdir.rename(verdir_renamed)
+        try:
+            verdir.symlink_to(verdir_renamed, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            verdir_renamed.rename(verdir)
+        else:
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.harden_layout_acl(self.root)
+            self.assertEqual(ctx.exception.code, "corrupt_install")
+            verdir.unlink()
+            verdir_renamed.rename(verdir)
+
+    def test_task_definition_script_and_signature_zero_drift(self):
+        """任务 XML script 路径仍指向固定启动器且 task_signature 对旧值零变化。"""
+        python_exe = r"C:\Users\movef\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\pythonw.exe"
+        demo_root = Path("C:/tmp/demo-root")
+        with mock.patch.object(hi, "_current_user", return_value=r"WIN11ATE\movef"), \
+                mock.patch.object(hi, "_task_python", return_value=python_exe):
+            spec = hi._task_definition(demo_root, demo_root)
+        self.assertEqual(spec["script"], str(demo_root / "runtime" / "host_daemon.py"))
+        self.assertEqual(hi.launcher_path(demo_root), Path(spec["script"]))
+        self.assertIn(str(demo_root / "runtime" / "host_daemon.py"), spec["arguments"])
+        self.assertEqual(
+            spec["signature"],
+            "0aa6bf2eb45db982674336c940c78c65b75f64f204495af1ee26d9fe31682659",
+        )
 
 
 if __name__ == "__main__":

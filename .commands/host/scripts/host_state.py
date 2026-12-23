@@ -171,10 +171,11 @@ def _restrict_windows_dacl(path) -> None:
         local_free(p_sd)
 
 
-def atomic_write_bytes(path, data: bytes) -> None:
+def atomic_write_bytes(path, data: bytes, *, before_replace=None) -> None:
     """同目录临时文件 + fsync + os.replace; 失败清理临时文件, 不留半截目标文件。
 
     POSIX 临时文件权限 0600; Windows 替换前对临时文件设置仅当前用户 FA 的保护性 DACL。
+    before_replace 若提供, 在 os.replace 之前以临时文件路径调用(用于替换前加固 ACL, 消除 TOCTOU)。
     """
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -187,6 +188,8 @@ def atomic_write_bytes(path, data: bytes) -> None:
             os.fsync(handle.fileno())
         if sys.platform == "win32":
             _restrict_windows_dacl(tmp)
+        if before_replace is not None:
+            before_replace(tmp)
         os.replace(tmp, target)
     except BaseException:
         try:

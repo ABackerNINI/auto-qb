@@ -3,13 +3,13 @@ topic: host-version-dir-pointer
 plan: memory-bank/plans/26-12-23-0733-plan-host-version-dir-pointer.html
 issues:
 - memory-bank/issues/26-12-21-0108-bug-host-delegate-uninstall-nonatomic.html
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: layout-pointer
-  state: open
-  evidence: ''
-  updated: 2026-12-23 07:33
+  state: done
+  evidence: 落地 versions 版本目录布局 + current 原子指针 + 统一 resolver + 固定薄启动器与 sha256 校验；计划按拍板 A 修订 Windows PID 口径并抬 doc-updated/R1；test_host_install 143 passed + 34 subtests（LayoutPointerTests 5 passed + 31 subtests），任务签名零漂移
+  updated: 2026-12-23 07:54
 - id: install-tx
   state: open
   evidence: ''
@@ -41,5 +41,27 @@ events:
   step: ''
   from: ''
   to: 'review 发现×修复对照表(r1 正确性面 检3/3 全 PASS, 修3/入池0, 自查14行): F1(minor, 计划:151 跨计划 D6/D7/D8/D10 编号与本计划撞车)→正文/§06 D3/§10 R0 统一加前序计划 26-12-20-2132 的 前缀·引文PASS·文档自检无编号歧义; F2(major, 计划:160 host.uninstall 删除清单漏固定启动器目录 runtime 会留半卸载态并触发 B1 误判)→补规范路径全集(runtime/current/versions/任务)由 _apply_uninstall 事务统一删除并复核清空+验收断言·引文PASS·文档自检闭环; F3(minor, 计划:170/80 拍板口径 Q6–Q14 与决策表只到 Q13 不符)→meta 与 §06 统一改 Q6–Q13·引文PASS·文档自检一致; kb.check/kb.docmap 全绿'
+- time: 2026-12-23 07:54
+  command: kb.step
+  step: layout-pointer
+  from: open
+  to: done
+- time: 2026-12-23 07:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 拍板 A 修订计划 os.execv 的 Windows PID 口径并抬 doc-updated/R1，layout-pointer 全绿记账
+- time: 2026-12-23 08:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r1 评审 10 条(修9/nit1/blocker0)发现×修复对照: F1(major deploy_launcher TOCTOU/ACL 不回滚)→host_state.atomic_write_bytes 增 before_replace 回调, 替换前对临时文件上 _RUNTIME_ACL_SDDL, 失败删临时文件、旧启动器不动、错误码统一 corrupt_install; F2(major 启动器不校验目标+current/versions 无 ACL)→write_current 替换前加固 ACL + 新增 harden_layout_acl 固化 current 与 versions 树, LAUNCHER_SOURCE 仅用标准库在 execv 前复核 version.json 的 source_digest/digest8/文件清单, 不符打印 STOP corrupt_install 返回 2; F3(minor Unicode 数字正则)→version_dir_name 严格 ASCII 正则 fullmatch 并复用 _check_version_dir_name, _VERSION_RE/_VERSION_DIR_RE/LAUNCHER_SOURCE 全改 [0-9]; F4(minor verify_launcher 跟 symlink)→先 is_symlink 与 os.lstat/S_ISREG 拒绝再比对 sha256; F5(minor resolver 放任内文件 symlink)→增 marker_file.is_symlink 检与 _python_files_in 拒绝 symlink .py, 命中 corrupt_install; F6(major write_current 原子写失败无测试)→注入 OSError 断言 corrupt_install 且原 current 不被破坏; F7(major deploy_launcher 写/ACL 失败无测试且漏 acl_failed)→两分支同 try 注入失败, 断言 corrupt_install、无半部署残留、旧启动器保留、ACL 回调作用于临时文件; F8(minor 启动器 symlink 与 _read_current OSError/UnicodeDecodeError
+    无测试)→subprocess 增 current 缺失/非 UTF-8/目标 daemon symlink 三例及版本清单篡改两例, 断言 rc=2 且 stderr 含 corrupt_install; F9(minor resolver _file_manifest 异常与 unsupported_install_version 折叠无断言)→注入 _file_manifest 失败与 schema 过高 marker, 断言 corrupt_install; F10(minor 用例名/docstring 仍称 PID 不变)→重命名 test_launcher_execv_no_resident_intermediary 并同步清单, Windows 断言启动器已退出且真实 daemon PID 与启动器 PID 不同、_daemon_running/_daemon_pipe_pid 为权威口径; F11(nit source_digest 非 str)→补 None/123 及 Unicode 数字版本 bad 入参; 实测 test_host_install 143 passed+48 subtests, host 包 378 passed/6 skipped/64 subtests, 计划口径零冲突'
+- time: 2026-12-23 18:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r2 评审 10 条(F11 入池/F12-F19 修/blocker0)发现×修复对照: F11(入池另案, 用户拍板 B 本步不改安装根父目录 ACL)→已填实 memory-bank/issues/26-12-23-1809-bug-host-root-acl-delete-child.html 的现象/证据/影响面/定位锚点/根因待查/保守修法方向; F12(minor _harden_tree_acl 遍历跟随链接)→新增 _is_link_or_junction, 遍历前与每节点拒 symlink/junction 报 corrupt_install, 单测注入文件/目录/根链接断言零 ACL 调用; F13(minor 布局加固晚于启动器替换)→deploy_launcher 改为先 harden_layout_acl 再原子替换启动器, 失败旧启动器不动; F14(minor 启动器未校验 schema/protocol_version)→LAUNCHER_SOURCE 增 _MANIFEST_SCHEMA=1 与 protocol_version>=1 非 bool int 校验, 不符 STOP corrupt_install 返回 2, 单测覆盖 6 分支; F15(major ACL 失败回滚用例检不出顺序回归)→mock LAUNCHER_SOURCE 为不同字节 + spy os.replace, 断言 corrupt_install、目标仍为旧字节且 os.replace 零调用; F16(minor 核心 source_digest↔files 自洽分支未触达)→新增 subprocess 用例保持 digest8 一致而篡改 files 触发哈希失配, 另补 files/meta 非法、version.json 缺失/损坏/符号链接、非 .py 符号链接分支, 断言 rc=2 含 corrupt_install; F17(minor harden_layout_acl 失败分支未测)→已有布局下仅布局阶段注入 acl_failed, 断言 corrupt_install、旧启动器不变、首步即停无半加固态; F18(minor current/versions 符号链接静默跳过)→harden_layout_acl 用 _is_link_or_junction
+    拒 current/versions 链接报 corrupt_install, 补两例符号链接用例; Windows 分支以真实命名互斥体实测 _daemon_running 占用/释放, _daemon_pipe_pid 需真实管道服务端故收敛到既有专用用例与真机自检; F19(nit S_ISREG)→补 launcher_path 建为目录断言 corrupt_install; 实测 test_host_install 146 passed+65 subtests, host 包 381 passed/6 skipped/81 subtests, 头部清单与 3 个新 def 逐名对账无新增漂移'
 hold: ''
-checksum: f01400e6fdc5ddba5dd94ecda69d8690439e3f8e70312a549c6ca402a5955442
+checksum: 842c5def390bcbd205d21bfff5cc016d4cf70a4c856aa2ebbc10aa98f7d876f3
