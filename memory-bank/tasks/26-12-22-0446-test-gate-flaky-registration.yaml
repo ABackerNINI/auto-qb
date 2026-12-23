@@ -31,5 +31,10 @@ events:
   step: ''
   from: ''
   to: 'flaky-ledger 登记 2026-12-23 ship.commit test.commands 闸门偶红 2 例: test_host_queue::test_cancel_running_concurrent_repeated(并发 cancel 1/5 返回 False, 并发/竞态候选) 与 test_host_integration::test_detach_returns_running_immediately(FAILED+teardown ERROR, 待采样归因命名管道/时序候选), 均单跑绿/重跑闸门绿, 状态 Open 留观察; 评审 r1 0 发现'
+- time: 2026-12-24 00:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'flaky-ledger 追加 test_host_queue::test_cancel_running_concurrent_repeated 2026-12-24 ship.commit(6b2d6038 前) test.commands 闸门再次偶红: 5 并发 cancel 得 [True, False, False, True, True] 2 个 False, 单跑/重跑闸门均绿; 状态保持 Open 留观察, 未改代码'
 hold: ''
-checksum: 09e7d68876f13ad1d7b59bc969d6d9a85066ab4ae7e0204e931328077545f807
+checksum: 0054634900705a44ed99f3012560a7b0d1381cb6baecf14388a493c906956bd9
