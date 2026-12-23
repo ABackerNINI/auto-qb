@@ -80,6 +80,63 @@ fake 接缝契约(r1 评审 F4):
 
 (注: 旧的「配置被自我改写后的重取」4 条守阵已随快照自举退役 —— 快照语义下自动化解一律用本进程
 启动时那份配置, 不重取; 机制守阵迁到 test_snapshot.py。)
+
+逐用例清单 (与 def test_* 逐条对账):
+- test_ahead_only_is_noop: 本地领先(未推送) → 已同步, 零步骤行, 推送即快进
+- test_autoresolve_check_red_refuses: 自证红 → 失败; 仓库状态与跑之前一致
+- test_autoresolve_is_idempotent: 化解成功后重跑 sync → 已同步(幂等)
+- test_autoresolve_regen_failure_rolls_back: 重跑 rc≠0 → 失败; 仓库状态与跑之前一致
+- test_autoresolve_step_says_discarded: 自动化解 → 步骤行写明「重叠 N 处全在生成物 → 丢弃本地那份」
+- test_autoresolve_whitelist_unavailable_refuses: 白名单取不到 → 失败; 仓库状态与跑之前一致
+- test_backup_failure_is_silent: 已配置但 backup 非 0 + 双流噪声 → 静默跳过, 输出与退出码不变
+- test_behind_clean_fast_forwards: 纯落后+树净 → 同步成功, HEAD == 远端 tip
+- test_behind_dirty_overlap_generated_autoresolves: 落后+脏重叠且重叠=生成物 → 自动丢弃+快进+重跑
+- test_behind_dirty_overlap_handwritten_refuses: 落后+重叠含非生成物 → 仍失败; HEAD 与脏文件原样
+- test_behind_dirty_overlap_refuses: 落后+脏重叠 → 失败(自带解锁配方), HEAD 与脏文件原样
+- test_behind_dirty_without_overlap_ok: 落后+树脏无重叠 → 同步成功, 本地改动原样保留
+- test_cli_flag_reaches_main_without_running_sync: 裸调 main() 时 sys.argv 参数必须到达(不真跑同步)
+- test_cli_unknown_flag_exits_without_action: 陌生参数 Exit(2), 不下沉到 run_sync()
+- test_conflict_failure_line_lists_conflicts: 失败行自带非生成物冲突路径清单
+- test_d22_lag_probe_reads_ls_remote_only: D22 判滞后只用 ls-remote 不读 refs/remotes/*
+- test_dirty_block_flag_recognized: 脏类失败行被 is_dirty_block 认出; 冲突/离线类不被认成脏类
+- test_dirty_fast_forward_step_says_kept: 落后+树脏快进 → 写明本地未提交改动原样保留
+- test_diverged_conflict_generated_autoresolves: 分叉冲突仅在生成物 → 自动解决; 零 merge commit
+- test_diverged_conflict_handwritten_rolls_back: 分叉冲突含手写文件 → 回滚; 失败行逐字不变
+- test_diverged_conflict_rolls_back: 分叉同文件冲突 → 约定失败行 + 自动回滚(无残留, HEAD 不变)
+- test_diverged_dirty_refuses: 分叉+树脏 → 失败(自带解锁配方)
+- test_diverged_new_generated_path_autoresolves: 远端新基引入新生成物路径 + 本地重叠提交 → 自动化解且入库
+- test_diverged_rebases_linear: 分叉(不同文件) → rebase 保线性: 零 merge commit, 提交内容不变
+- test_diverged_selection_map_collector_import_fails: collector 不可导入 → 写无效映射, rebase 完成
+- test_diverged_selection_map_conflict_merges: 两侧各改一条映射 → 同通道裁决, rebase 不阻塞
+- test_diverged_selection_map_corrupt_side_fails_closed: 一侧坏 JSON → 写 schema 无效映射, 消费端 fail-closed
+- test_diverged_selection_map_missing_stage_side_invalid: 仅一侧存在(modify/delete) → 无效映射, rebase 完成
+- test_diverged_selection_map_only_ignores_generator: 纯映射撞车不依赖生成器白名单/重跑
+- test_diverged_selection_map_plus_generated_merges: 映射 + 白名单生成物同轮冲突 → 两者均落库
+- test_diverged_selection_map_plus_handwritten_rolls_back: 映射 + 手写冲突 → 整体回滚
+- test_fake_git_default_check_fail_closed: 替身 git 默认 check=True 与生产接缝一致, 非零 rc 抛错
+- test_heal_failure_or_noise_is_silent: heal 非 0 + 双流噪声 → 静默跳过, 结果行/退出码逐字不变
+- test_heal_timeout_is_silent: heal 抛 TimeoutExpired → 静默跳过, 无 traceback, 输出不变
+- test_in_sync_reports_same_hash: 齐平 → 已同步 <hash>(HEAD 不变)
+- test_main_empty_list_still_is_the_action_entry: 显式空表([])仍是无参动作入口
+- test_main_prints_one_line_contract: main() 输出形态: 无步骤时成功一行 / 冲突行恰为约定模板
+- test_main_prints_steps_above_result: main(): 步骤行在上面, 结果行压尾
+- test_no_steps_when_nothing_happened: 齐平 → 零步骤行(没发生的不报)
+- test_offline_reports_unreachable: 远端不可达 → 拿不到远端
+- test_rebase_step_explains_hash_change: 分叉 rebase → 写明「重放 N 笔 旧→新」
+- test_rebase_then_amend_steps_are_in_order: 一次同步连改两次 HEAD → 两行按发生顺序排
+- test_remote_branch_absent_reports_unpushed: 远端通但无同名分支 → 只报「不存在(分支未推送, 非离线)」事实
+- test_staged_overflow_refuses: staged 暴增 → 拒绝(ref 回退信号)
+- test_step_line_traces_head_rewrite: 快进 → 一行 旧hash→新hash, 链尾 == 结果行 hash
+- test_sync_calls_heal_silently_with_root: heal 脚本存在 → 静默执行过(argv 带 --root 真根), 输出契约不变
+- test_sync_dedup_backup_exception_passes_no_backup_ok: F26: TimeoutExpired/OSError → False, pre 不带 --backup-ok 且不写 alternates
+- test_sync_dedup_backup_failure_passes_no_backup_ok: backup 非 0 时 pre 不带 --backup-ok 且不写链
+- test_sync_dedup_failure_and_timeout_are_silent: 维护档失败与超时静默跳过
+- test_sync_dedup_hooks_fixed_order_and_silent: D19 维护档固定顺序且静默不改输出契约
+- test_sync_dedup_post_skipped_on_sync_failure_or_overflow: 同步失败或溢出拒跑时跳过 post 钩子
+- test_sync_dedup_without_backup_config_passes_no_backup_ok: 无 backup.bankPath 时 pre 不带 --backup-ok
+- test_sync_heal_script_absent_is_noop: 无 heal_venv.py → 输出契约逐字不变, 不报错
+- test_sync_with_bank_config_calls_backup_silently: 已配置 → 输出契约逐字不变, backup 静默执行过
+- test_sync_without_bank_config_never_calls_backup: 无 backup.bankPath → 输出契约逐字不变, backup 绝不被调用
 """
 
 from __future__ import annotations

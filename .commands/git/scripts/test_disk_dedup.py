@@ -10,6 +10,50 @@ fake git 接缝, 真实本地 git 只用于验证 alternates/repack/fsck/state �
 - HeavyTierTest         7d / 64 MiB 阈值边界、重型 repack -a -d -l -> fsck -> count-objects、失败不推进档位
 - DegradedTest          D20 无银行独立工作、D16 已并入后银行不可达告警并停维护不拆 alternates
 - ParseTest             git count-objects -vH 人读体积解析与中量指纹
+
+逐用例清单 (与 def test_* 逐条对账):
+- test_backup_failure_refuses_migration_and_preserves_full_clone: 保底失败拒绝迁移并保留完整 clone
+- test_bank_fingerprint_changes_with_heads_and_triggers_next_sync: bank heads 变化触发下次同步
+- test_cli_apply_success_and_backup_guarantee_failure: CLI --apply 成功与保底失败路径
+- test_cli_from_sync_pre_with_and_without_backup_ok_and_post: CLI --from-sync pre/post 与 --backup-ok 分流
+- test_cli_no_args_errors_and_safety_is_readonly: CLI 无参报错且 safety 只读
+- test_existing_rel_without_onboarded_flag_retries_transaction: 既有 alternates 缺 onboarded 标记重试事务
+- test_fetch_degraded_after_onboarding_d16: 并入后 bank 降级按 D16 停维护不拆链
+- test_fetch_degraded_before_onboarding_d20: 并入前 bank 降级按 D20 跳过借用
+- test_fetch_failure_is_silent_and_does_not_advance: fetch 失败静默且不推进档位
+- test_fetch_lock_conflict_backs_off: fetch 锁冲突退避
+- test_fingerprint_recomputed_after_fetch_not_stale: fetch 后重算指纹不陈旧
+- test_fsck_failure_rolls_back_alternates_and_does_not_advance_state: repack 前 fsck 失败回滚且不推进状态
+- test_heavy_count_objects_verification_failure_does_not_advance: 重型 count-objects 验活失败不推进
+- test_heavy_noop_when_below_threshold: 低于重型阈值 no-op
+- test_heavy_post_repack_fsck_failure_does_not_advance: 重型 repack 后 fsck 失败不推进
+- test_heavy_repack_failure_does_not_advance_state: 重型 repack 失败不推进档位
+- test_heavy_threshold_boundary_triggers_repack_and_updates_state: 重型阈值触发 repack 并更新状态
+- test_ls_remote_up_to_date_skips_fetch: ls-remote 最新跳过 fetch
+- test_medium_fingerprint_and_heavy_threshold_boundary: 中量指纹与重型阈值边界
+- test_missing_backup_script_rejected: backup.py 缺失拒绝
+- test_no_bank_works_independently_d20: D20 无 bank 独立工作
+- test_non_clone_and_missing_config_rejected: 非 clone 与缺 local config 拒绝
+- test_onboarded_bank_unreachable_stops_maintenance_without_removing_alternates_d16: D16 已并入后 bank 不可达停维护不拆链
+- test_only_add_fetch_never_prunes_snapshots_or_local_branches: 只增 fetch 不 prune 快照或本地分支
+- test_only_subprocess_rc_zero_passes: 仅子进程 rc=0 通过
+- test_parse_count_objects_human_and_plain: count-objects 人读与纯数字解析
+- test_post_onboarded_bank_unreachable_stops_without_removing_alternates: post 已并入 bank 不可达停维护不拆链
+- test_post_repack_fsck_failure_keeps_alternates_to_avoid_corruption: repack 后 fsck 失败保留 alternates 防损坏
+- test_post_sync_heavy_lock_conflict_does_not_advance: post 重型锁冲突不推进状态
+- test_pre_and_post_state_lock_conflict_does_not_advance: pre/post 状态锁冲突不推进档位
+- test_pre_sync_fixed_order_bank_fetch_then_local_prefetch: pre 固定顺序 bank fetch 后本地预取
+- test_pre_sync_run_light_failure_sets_light_error_and_filters_warnings: 轻量失败记错误并过滤告警
+- test_pre_sync_run_light_success_cleans_and_counts_only_alerts: 轻量成功清理且仅计告警
+- test_pre_sync_with_backup_ok_completes_onboarding_and_state: 保底后 pre 完成并入与状态落盘
+- test_prefetch_failure_does_not_advance_medium_fingerprint: 预取失败不推进中量指纹
+- test_real_git_count_objects_output_triggers_64mib_heavy_threshold: 真实 git 输出触发 64MiB 重型阈值
+- test_relative_recalc_failure_refuses_migration: 相对路径回算失败拒绝迁移
+- test_repack_failure_rolls_back_only_added_alternates_line: repack 失败仅回滚本工具 alternates 行
+- test_success_writes_relative_alternates_and_is_idempotent: 成功写相对 alternates 且幂等
+- test_up_to_date_bank_still_prefetches_and_fingerprint_converges: bank 最新仍预取且指纹收敛
+- test_verbose_messages_not_counted_in_alerts: verbose 明细不计入告警
+- test_write_alternates_failure_refuses_migration: 写 alternates 失败拒绝迁移
 """
 from __future__ import annotations
 

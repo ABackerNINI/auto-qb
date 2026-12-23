@@ -230,7 +230,7 @@ def failfast_text(toplevel, candidates, clone_id):
     lines += [
         "",
         "写入配置后重跑本命令即可, 例如:",
-        '  git config --local backup.bankPath "R:\\git-backup-bank"',
+        '  git config --local backup.bankPath "<跨盘根目录>/git-backup-bank"',
         "",
         "[WARN] 中性裸库不得位于任何 clone 工作目录内 (跨 clone 写禁令)。",
     ]

@@ -80,6 +80,23 @@
 | 中量 | 随每次 sync, 按 bank 指纹 no-op | bank 只增 fetch + 本地 bank 预取; 保底后首次并入事务 |
 | 重型 | 7 天或 `duplicate_objects_bytes >= 64 MiB` 先到者 (git 未输出重复对象统计时按 `size + size-pack` 本地对象字节代理) | 本 clone `repack -a -d -l` + `fsck --connectivity-only` + `count-objects -vH` |
 
+## 换机 / 换卷沿用 (D13/D16)
+
+跨机器分发的只是脚本与规程 (随 Gitee develop 入库), 不共享对象库、不共享盘、不携带任何绝对路径配置:
+
+- 新机器或新卷: 每个有 clone 的卷只做一次人工 1 (`git.bank-init`), 由人显式决定本卷中立根; 单卷机器即每机一次。同卷其它 clone 与后续新建 clone 全部靠发现协议自动并入, 不再重复人工。
+- 每份 clone 只做一次人工 2 (`backup.bankPath` 指向该机隔离的 backup-bank), 之后由 clone-local 自动维护档接管。
+- 不跨机、不跨卷共用 bank: 每机每卷的 bank 与 backup-bank 独立, 相对 alternates 只在本卷内有效, 跨卷或跨机复制裸库均不自动生效。
+- 无 bank 或 bank 未通过身份守卫 (D20): 自动档跳过 alternates 借链与 tool-cache 硬链 (未并入时只跑 clone-local 白名单清理与备份保底), 输出 `[WARN]` 且保留完整独立仓库; 但重型档阈值到达时仍会在本 clone 本地执行 `repack -a -d -l` + `fsck --connectivity-only` + `count-objects -vH` (不跳过 `repack -l`); 日后 bank 就绪时下一次 sync 自动并入, 无需重克隆。
+- bank 在并入后不可达 (D16): 输出 `[WARN]` 并停止自动维护, **绝不自动拆 alternates** (本地重复对象已由 `repack -a -d -l` 清除, 拆链会直接造成对象缺失)。处置二选一: 从备份恢复整个 `.shared/` 到原约定路径并复核 `autobq.bankId` 与 `DO-NOT-DELETE.md`, 或显式脱钩重建 (`git clone --dissociate` / 删除本 clone alternates 后 `git repack -a`)。
+- 告警定位: 自动档告警统一带 `[WARN]` / `[STOP]` 前缀, 计数落在各 clone 自身 `<clone>/.git/auto-qb-maintenance-state.json` 的 `alerts.count`; 维护档挂在 `my-commit-flow.sync` 下静默运行, 排查时在单 clone cwd 内用 `git.hygiene-tool -- --dry-run --verbose` (不写文件且打印明细) 复现, 不遍历其它 clone; 单独 `--verbose` 会真实执行清理并写 state_file, 排查须配合 `--dry-run` 才零写入。
+
+## 本机路径零硬编码
+
+- 机制层不含任何本机绝对路径字面量 (盘符 + 用户目录 / 工作区根 / POSIX 家目录): 中立根由发现协议逐级查 `<dir>/.shared/auto-qb.git` 得到, tool-cache 由命中裸库同级推导, alternates 由 `<bank>/objects` 相对 `<clone>/.git/objects` 换算并回算校验, backup-bank 由各 clone 的 local `backup.bankPath` 读取。
+- 不设指针文件、不设环境变量、不写全局 `~/.gitconfig`; fail-fast 推荐落点由本机盘符枚举动态生成, 文案里的配置示例只给占位符, 不写死具体盘符或本机目录。
+- 守阵 `.commands/git/scripts/test_bank_guards.py` 用通用形态断言扫描 `.commands/git/scripts/` 与 `.commands/my-commit-flow/scripts/sync.py`, 新增本机路径字面量即判红。
+
 ## 参数
 
 | 命令 | 参数 | 作用 |
@@ -88,6 +105,7 @@
 | `git.bank-init` | `--source-url URL` | 初次镜像来源; `remote.origin.url` 恒为 Gitee 主线 |
 | `git.hygiene-tool` | `--root PATH` | clone 根 (默认当前工作树) |
 | `git.hygiene-tool` | `--dry-run` | 手动排查档, 不写任何文件 |
+| `git.hygiene-tool` | `-v` / `--verbose` | 打印明细; 单独使用会真实执行清理并写 state_file, 排查须配合 `--dry-run` 才零写入 |
 | `git.hygiene-tool` | `--upgrade` | 显式升级工具缓存 |
 | `git.hygiene-tool` | `--apply` | 显式全量并入事务 (保底 + 只增 fetch + 预取 + alternates + repack + fsck) |
 | 两者 | `--help` / `--safety` | 冒烟闸门探针, 不执行真动作 |

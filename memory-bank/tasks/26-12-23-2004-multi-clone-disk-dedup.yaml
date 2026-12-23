@@ -2,7 +2,7 @@ key: multi-clone-disk-dedup
 topic: multi-clone-disk-dedup
 plan: memory-bank/plans/26-12-23-2004-plan-multi-clone-disk-dedup.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: bank-init
@@ -22,13 +22,13 @@ steps:
   evidence: 新 clone 接入即走 .shared alternates 与分档节流、sync 静默挂载; 与 migrate-existing 共用同一套事务与保底机制, 本机实测 size-pack 107.20 MiB→1.53 MiB, in-pack 79500→1063, gantry alternates 相对路径, git fsck rc=0, 501 passed 全绿
   updated: 2026-12-24 00:33
 - id: multi-machine
-  state: open
-  evidence: ''
-  updated: 2026-12-23 20:04
+  state: done
+  evidence: 'D13/D16 跨机沿用与禁删恢复文档落地 bank_maintenance.md: 跨机只分发脚本与规程, 每卷一次 bank-init + 每 clone 一次 backup.bankPath, 每机每卷 bank 独立不跨机/卷共用; bank 并入后不可达时 [WARN]/[STOP] 停维护且绝不自动拆 alternates, 处置为从备份恢复 .shared 或显式脱钩重建; 本机 alternates 相对路径与 fsck rc=0 已实测'
+  updated: 2026-12-24 01:14
 - id: guards-acceptance
-  state: open
-  evidence: ''
-  updated: 2026-12-23 20:04
+  state: done
+  evidence: 'D17-D22 守阵矩阵与零硬编码路径守阵: 新增 test_bank_guards.py 并补 test_bank_common/test_disk_dedup/test_hygiene_tool/test_sync 逐用例清单, backup.py fail-fast 文案改占位符; test.full 8172 passed / skipped 10 / failed 0 / coverage 99.58%, 本机 alternates 相对路径与 fsck rc=0, 零硬编码路径守阵扫描 .commands/git/scripts/ 与 sync.py 全绿'
+  updated: 2026-12-24 01:14
 events:
 - time: 2026-12-23 20:07
   command: kb.wrap
@@ -75,5 +75,20 @@ events:
   step: ''
   from: ''
   to: '步骤3-4落地: alternates 保底并入事务/分档节流/sync 静默挂载 + 本机全量落地(107.20 MiB→1.53 MiB) + 501 条守阵测试全绿'
+- time: 2026-12-24 01:14
+  command: kb.step
+  step: multi-machine
+  from: open
+  to: done
+- time: 2026-12-24 01:14
+  command: kb.step
+  step: guards-acceptance
+  from: open
+  to: done
+- time: 2026-12-24 01:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '步骤5-6收口: 跨机沿用/禁删恢复文档 + 零硬编码路径守阵 + test.full 8172 passed 覆盖率99.58% + 本机全量落地验收'
 hold: ''
-checksum: 09393bdd189daf4063de01428c79dade11533dae1c687d63422ea6c1add887b1
+checksum: 42836901abc136c113e3698543cfd838d46d1001c2ec18f1cf651565dfd815ed

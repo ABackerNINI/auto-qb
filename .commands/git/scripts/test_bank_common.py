@@ -10,6 +10,50 @@
 - ActiveProcessTest   win32 CommandLine 与 POSIX ps 解析 / 失败 fail-closed / 只读检测
 - CleanupTest         白名单与排除集 / 7 天旧报告与旧子目录 / 活跃进程避让 / dry-run / 只读树与逐目录失败跳过
 - ToolCacheTest       首次提升只读缓存与硬链 / 哈希不符拒链 / 可写缓存拒绝链接 / 升级校验 / 缓存锁冲突
+
+逐用例清单 (与 def test_* 逐条对账):
+- test_active_process_skips_with_warning: 活跃测试进程避让并告警
+- test_bank_id_not_compared_with_head: bankId 为不可变 UUID, 不与 HEAD 比对
+- test_cache_lock_conflict_returns_warning: 缓存锁冲突返回告警
+- test_corrupt_state_is_treated_as_miss: state_file 损坏按未命中幂等重算
+- test_detection_failures_are_fail_closed: 进程检测失败 fail-closed
+- test_directory_cache_inner_writable_refuses_link: 目录缓存内部可写拒绝链接
+- test_discover_skips_rejected_near_bank_and_accepts_upper: 跳过不合规近邻裸库并接受上层合规库
+- test_discover_stops_at_first_valid_near_bank: 首个合规近邻裸库即止不继续上溯
+- test_discovers_first_valid_bank_on_ancestor_path: 祖先路径逐级发现首个合规裸库
+- test_dry_run_removes_nothing: dry-run 零删除
+- test_fetch_lock_inner_second_check_dedupes_concurrent_fetch: fetch 锁内二次检查去重并发抓取
+- test_first_promotion_hash_mismatch_cleans_cache_and_link: 首次提升哈希不符清理缓存与链接
+- test_first_promotion_readonly_cache_and_hardlink_second_clone: 首次提升只读缓存与次仓硬链
+- test_force_rmtree_removes_readonly_tree: 只读树强制删除回退
+- test_guard_rejects_backup_bank_overlap_and_cross_volume: backup-bank 重合与跨卷裸库拒绝
+- test_guard_rejects_bank_id_gc_prune_expire_and_origin_tamper: bankId/gc.pruneExpire/origin 篡改即拒绝
+- test_guard_rejects_missing_or_tampered_do_not_delete: DO-NOT-DELETE.md 缺失或标记篡改即拒绝
+- test_guard_rejects_non_bare_repo_and_bank_inside_clone: 非裸库与 clone 工作树内裸库拒绝
+- test_hash_mismatch_refuses_link_and_cache_stays_readonly: 哈希不符拒链且缓存保持只读
+- test_light_and_heavy_throttles: 轻量 24h 与重型 7d/64MiB 节流边界
+- test_load_state_non_dict_and_partial_keys: 非 dict 与缺省键合并读取
+- test_load_state_rejects_corrupt_value_types: 损坏值类型按未命中处理
+- test_lock_conflict_and_atomic_state_write: state_file 锁冲突与原子替换写入
+- test_old_report_subdir_and_continue_on_dir_failure: 旧报告子目录与逐目录失败跳过
+- test_old_reports_only_and_last_json_kept: 仅清 7 天旧报告并保留 last.json
+- test_outside_tree_clone_finds_no_bank: 树外 clone 发现不到 bank 并独立工作
+- test_parse_count_objects_real_git_output_derives_duplicate_bytes: 真实 git 输出推导重复对象字节
+- test_parse_human_bytes_and_count_objects_edge_cases: 人读体积与 count-objects 边界解析
+- test_posix_parses_ps_args_and_excludes_self: POSIX ps 参数解析并排除自身
+- test_prefetch_from_bank_failure_warns_and_does_not_block: 本地 bank 预取失败告警不阻断
+- test_relative_backup_bank_path_resolved_against_clone: 相对 backup.bankPath 按 clone 根解析
+- test_relative_path_roundtrip_case_and_slash_normalized: alternates 相对路径大小写与斜杠规范化回算
+- test_restore_alternates_refuses_concurrent_change: 并发改动时拒绝恢复 alternates
+- test_roundtrip_mismatch_rejects_write: 回算不等或跨卷拒写 alternates
+- test_tool_cache_mkdir_failure_and_link_failure_restores_backup: 缓存建目录与链接失败回滚备份
+- test_upgrade_directory_tool_relinks_and_verifies_readonly: 目录工具升级重建链接并校验只读
+- test_upgrade_updates_cache_relinks_and_verifies: 升级更新缓存重建链接并校验
+- test_whitelist_removes_only_allowed_and_keeps_exclusions: 白名单清理与排除集保护
+- test_win32_reads_command_line_and_never_kills: win32 只读 CommandLine 且禁 taskkill
+- test_windows_dir_cache_injected_writable_child_refuses_link: Windows 目录缓存子项可写拒绝链接
+- test_writable_cache_refuses_link_without_repair: 可写缓存拒绝链接且不自动修复
+- test_write_alternates_preserves_existing_entries: 写 alternates 保留既有条目
 """
 from __future__ import annotations
 

@@ -6,6 +6,37 @@
 ## 测试计划
 - HygienePositiveTest  默认执行清理/alternates/硬链/state_file, 24h 节流 no-op, dry-run, 损坏重算, 冒烟探针, CLI --upgrade 绕过节流
 - HygieneNegativeTest  禁删标记/身份守卫逐项/backup 重合/跨卷/树外/非 clone/state 锁冲突与 OSError/活跃进程/回算不等不推进档位/缓存哈希不符、可写与只读冲突
+
+逐用例清单 (与 def test_* 逐条对账):
+- test_active_test_process_skips_cleanup_and_alternates: 活跃测试进程跳清理与 alternates
+- test_backup_bank_path_overlap: backup.bankPath 重合负向验收
+- test_cli_apply_dry_run_is_mutually_exclusive_and_writes_nothing: --apply 与 --dry-run 互斥且零写入
+- test_cli_apply_forwards_root_and_verbose_and_returncode: CLI --apply 透传 root/verbose/退出码
+- test_cli_apply_real_load_completes_onboarding_in_temp_clone: CLI --apply 真实 load 完成并入
+- test_cli_dry_run_and_default_root_write_nothing: CLI dry-run 与默认根零写入
+- test_cli_lock_conflict_and_cache_failure_exit_nonzero: 锁冲突与缓存失败非零退出
+- test_cli_main_passes_upgrade_and_bypasses_throttle: CLI main 透传 --upgrade 绕过节流
+- test_corrupt_alerts_count_value_recomputed_without_crash: 损坏 alerts.count 安全重算
+- test_corrupt_state_recomputed_idempotently: 损坏 state_file 幂等重算
+- test_cross_volume_bank_rejected: 跨卷 bank 负向验收
+- test_default_run_cleans_and_hardlinks_without_writing_alternates: 默认清理与硬链但不写 alternates
+- test_dry_run_writes_nothing: dry-run 零写入
+- test_existing_relative_alternates_validated_read_only: 既有相对 alternates 只读校验
+- test_help_and_safety: help/safety 冒烟探针只读
+- test_light_tier_never_writes_alternates: 轻量档绝不写 alternates
+- test_missing_do_not_delete: 禁删说明缺失负向验收
+- test_non_clone_root_stops_without_state: 非 clone 根停手不写 state
+- test_outside_tree_clone_works_independently: 树外 clone 按 D20 独立工作
+- test_repeat_run_within_24h_is_noop: 24h 内重跑 no-op
+- test_state_file_lock_conflict_does_not_advance: state_file 锁冲突不推进档位
+- test_state_file_lock_oserror_does_not_advance: state_file 锁 OSError 不推进档位
+- test_state_loaded_inside_lock: state_file 在锁内加载
+- test_tampered_bank_id_gc_prune_and_origin: bankId/gc.pruneExpire/origin 篡改负向验收
+- test_tampered_do_not_delete_marker: 禁删标记篡改负向验收
+- test_tool_cache_hash_mismatch_refuses_link_and_alternates: 缓存哈希不符拒链且不写 alternates
+- test_tool_cache_read_only_conflict_does_not_advance: 缓存只读冲突不推进档位
+- test_upgrade_when_throttled_refreshes_cache_without_advancing_state: 节流中 --upgrade 刷新缓存不推进档位
+- test_writable_cache_refuses_link_and_alternates: 可写缓存拒链且不写 alternates
 """
 from __future__ import annotations
 
