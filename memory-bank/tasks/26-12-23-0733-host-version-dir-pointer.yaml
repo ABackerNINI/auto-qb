@@ -15,9 +15,9 @@ steps:
   evidence: install() 新布局分派 _install_tx_locked/提权侧 _apply_install_tx 落地 §03 五步事务(部署不可变版本目录→原子切 current→停旧→启新→管道握手+有界健康窗口), 提交点前失败回切指针+重启旧 daemon 保留新目录, 提交点后清理更早版本保留当前+前1版并复用 MoveFileExW 延迟删除, verify_launcher 接线 install/status; 新增 InstallTxTests 13 例; test_host_install 159 passed+65 subtests, host 包 394 passed/6 skipped/81 subtests
   updated: 2026-12-23 18:24
 - id: migration
-  state: open
-  evidence: ''
-  updated: 2026-12-23 07:33
+  state: done
+  evidence: 'B1 可逆 rename 收养旧扁平安装落地: _adopt_flat_layout_locked 校验旧 marker/文件清单/digest 与降级守卫后停旧 daemon, 原子 rename runtime 到 versions 基线版本目录并搬迁根 version.json, 部署固定启动器+写 current, 任一步失败逆序回滚并重启 daemon, 零委托; install() 单一安装锁内旧扁平→收养→新事务, 新鲜安装直接走事务并补部署启动器; 退役 8 个委托符号及生产调用; 新增 MigrationTests 13 例; test_host_install 177 passed+1 skipped+71 subtests, host 包 415 passed/7 skipped/93 subtests, 头部清单 178/178 零漂移'
+  updated: 2026-12-23 19:37
 - id: contract-cleanup
   state: open
   evidence: ''
@@ -95,5 +95,27 @@ events:
   from: ''
   to: 'r2 复评 12 条(修12/入池0/blocker0)发现×修复对照: F26(major 首个 versions 容器 ACL 前缺 check_versions 且惰性加载 Win32 模块)→_pinned_versions_guard 前移 _windows_security_api 预加载, 首个 _apply_protected_acl(versions) 与 version.json ACL 前紧邻 check_versions; F27(minor except 清理删 stage 前未复核)→两处 except InstallError/OSError 的 rmtree(stage) 改为 check_versions()+_remove_tree_under(versions,stage) 受约束清理; F28(minor 延迟删除仅词法 abspath)→新增 _physical_path_under_versions 以 FinalPath/realpath 固定物理目录并核实仍在 versions 身份内再登记 MoveFileExW; F29(minor 探针根 .install-health-probe 可预置 junction)→_probe_session_root 固定 data_dir 下确定路径, 创建前后均 _is_link_or_junction 且 realpath 核实位于 data_dir 内否则 unsafe_path; F30(major 健康窗口上界 120 致最坏 248s 超提权 120s 超时)→HEALTH_WINDOW_MAX_SECONDS 收到 30, 增 HEALTH_WINDOW_MARGIN_SECONDS 与 _health_worst_case 常量关系断言(最坏 68s < 120s), _health_window_params 断言守界; F31(major 探针固定 session_id/__file__ 根/不吊销)→每次唯一 uuid session_id 并在 _await_health/_health_probe finally 调 _health_end_session 吊销, 失败不吞异常显式抛 probe_session_failed; F32(minor
     同 F26 首次 ACL 窗口)→与 F26 同修并补真测; F33(major pipe_server_identity 零真测)→test_host_protocol 以假 WinDLL/conn 走真函数体覆盖 High/Medium IL RID、creation_time、6 项 Win32 失败归一与非 Windows 分支; F34(major on_connect 透传链零测)→test_host_client 覆盖 control/_send_payload/_roundtrip_with_retry/_roundtrip_until 逐轮透传与失败中断, test_host_protocol 覆盖属主校验后/发帧前回调与属主不符不回调; F35(minor 仅任务变更 stop_daemon 父子口径分叉)→stop_for_change=not task_skipped and (runtime_changed or task_changed), 父侧 stopped/attempted/started 按实际停启如实回报; F36(minor 自洽复用与 backup 恢复失败零测)→补同名目标自洽 return target 不建 stage/不 rename 及恢复失败异常含 backup 绝对路径两例; F37(minor 探针失败降级/非 dict 响应/运行期 check_versions 零测)→补 ensure_session 抛错→probe_session_failed→pipe_unavailable、非 dict→bad_response、运行期注入 check_versions 抛 unsafe_path 阻断提权写与延迟删除; 实测 test_host_install 182 passed+1 skipped+71 subtests, host 包 420 passed/7 skipped/93 subtests, 三文件头部清单 183/183+17/17+14/14 零漂移, kb.state --check OK; 残留 TOCTOU(安装根 父目录 FA 含 FILE_DELETE_CHILD)归入 26-12-23-1809(拍板 B 不改), 无需拍板项'
+- time: 2026-12-23 19:37
+  command: kb.step
+  step: migration
+  from: open
+  to: done
+- time: 2026-12-23 19:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'migration 步落地 B1 可逆 rename 收养(_adopt_flat_layout_locked: 旧 marker/磁盘文件/digest 校验 + 降级守卫 + 停旧 daemon + 原子 rename runtime 到 versions 基线 + 搬迁根 version.json + 部署固定启动器 + 写 current, 各步失败逆序回滚并重启 daemon, 零委托), install() 单一锁内分派旧扁平→收养→新事务/新鲜安装直接走事务并补部署启动器; 退役 _delegate_uninstall/_runtime_uninstall_entry/_uninstall_should_delegate/_delegate_python/_install_should_delegate/_guard_downgrade_before_delegation/DELEGATE_TIMEOUT_SECONDS/SELF_UNINSTALL_* 及生产调用; 新增 MigrationTests 13 例(迁移成功/幂等/升级/校验/链接/降级/停 daemon 与各步回滚/新鲜安装/无委托), 保留 LegacyContractTest 与 CliTest/PayloadAndApplyTest 旧扁平契约过渡; 契约收口接缝: _uninstall_locked/inspect_install 仍读根 version.json 且 host_cli.py 仍保留 delegated 输出透传, 留待 contract-cleanup; 实测 test_host_install 177 passed/1 skipped/71 subtests, host 包 415 passed/7 skipped/93 subtests, 头部清单 178/178 零漂移, 未提交'
+- time: 2026-12-23 20:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r1 复评 12 条(修12/入池0/blocker1)发现×修复对照: F1(blocker 非提权父进程直接加固 versions/rename runtime 真机必败)→新增提权侧 _apply_adopt(payload) 承担 ACL 加固/停 daemon/rename runtime/搬根 marker/部署固定启动器/写 current/逆序回滚, 父侧 _adopt_flat_layout_locked 仅校验+构造 layout=adopt payload+_invoke_apply+复核, _apply_install 按 layout 分派; F2(major 父侧硬停 daemon Medium IL 无权 /End)→父侧 _try_stop_daemon_for_change 尽力预停不 abort, 提权侧实时 _task_state 与 _ensure_daemon_stopped 兜底, 按任务实存恢复 daemon; F3(major 逆序回滚静默吞错且不校验旧布局)→收集 rollback_errors, 校验 current/versions 清空+runtime 与根 version.json 恢复+清单一致+daemon 状态, 写 warning/error 并抛 adopt_rollback_failed 不掩盖原异常; F4(minor install() 丢弃收养摘要 daemon_was_running/adopted_name/task_state)→合并 adopted_name/adopt_task_state/daemon_was_running/daemon_stopped 到返回; F5(REQUIRED_SOURCE_FILES 守卫未真命中)→同步 marker files+source_digest 使磁盘清单一致再命中守卫; F6(_apply_install_tx 启动器部署与失败回退零测)→补部署/旧启动器保留/deploy_launcher 注入失败无半安装态; F7(漏检 4 退役符号)→核 10 个退役委托符号且不起子进程; F8(回滚未断言 running、未运行 daemon 不重启)→断言 self.running=True 与 daemon_was_running=False
+    不拉起; F9(_verify_version_dir_self/_harden_tree_acl 两步回滚零测)→注入两步骤失败各自逆序回滚; F10(force=True 高版本扁平收养+升级漏测)→补 force=True 收养 9.9.9 基线再升级; F11(current/marker 符号链接、Windows junction、缺 marker/runtime、目标已存在未覆盖)→全分支补测; F12(迁移成功返回值/key_steps/daemon 运行态未断言)→断言返回值事实+完整 7 步关键序列+running=True; 实测 test_host_install 183 passed/1 skipped/76 subtests, host 包 421 passed/7 skipped/98 subtests, 头部清单 184/184 零漂移, kb.state --check OK; 无需拍板项, 未提交'
+- time: 2026-12-23 20:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r2 复评 8 条(修8/入池0/blocker0)发现×修复对照: F13(minor _apply_adopt 回滚复核 _file_manifest 未捕获异常会冲出 except BaseException 掩盖 original_exc)→把 restored_marker 与 _file_manifest(runtime) 同包 try/except (InstallError, OSError) 收集进 rollback_errors, 保证 daemon 恢复/告警/adopt_rollback_failed 不被掩盖; F14(minor _apply_adopt 缺 versions 目录身份钉扎)→复用 _pinned_versions_guard(versions) 得 check_versions, 在每次提权写/ACL/rename/部署/写指针及回滚删除前 check_versions(), 与 _deploy_version_dir 一致; F15(minor 父侧丢弃 _apply_adopt 返回 daemon 事实)→_write_warning_file 支持仅 extra 落盘, 提权侧回传 adopt_daemon_was_running/adopt_daemon_stopped, _adopt_flat_layout_locked 读回并纳入 install() 摘要合并; F16(minor 孤儿 daemon 回滚与 _start_task 抛错收集零测)→补 task_state=absent 告警「无计划任务托管, 需人工重启」且 start_calls==0 与 _start_task 抛错收集进 rollback_errors 两例; F17(minor 缺根 marker 仅余固定启动器 no-op 与 _sha256_file OSError 子分支零测)→补有效启动器零 adopt 载荷交事务重部署、篡改拒收与 OSError 拒收; F18(minor 回滚不完整断言不充分)→补 _write_error_file 落地及「请手工核查」文案、__cause__.code==acl_failed; F19(minor UAC 窗口 daemon 拉起场景零测)→补父进程 running=False
+    提权侧转 True 触发 _ensure_daemon_stopped(True)、摘要如实回报与失败回滚重启两例; F20(nit 提权载荷前置守卫零直接测试)→补直接 apply_payload 注入 adopted_name 不符/target 已存在/路径链接三例断言 corrupt_install 且磁盘零改动; 实测 test_host_install 189 passed/1 skipped/76 subtests, host 包 427 passed/7 skipped/98 subtests, 头部清单 190/190 零漂移, kb.state --check OK; 无需拍板项, 未提交'
 hold: ''
-checksum: ca4a59ab6ed16274b60396a927ccf3d2758852b9046a5c96fb75555e6df95c69
+checksum: e05a4351e4e84527c8726e88bad3a8cd4ae5493fc827e29ec5a1f9932c062bd6

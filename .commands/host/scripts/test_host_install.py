@@ -68,32 +68,14 @@
 - test_cli_status_hints_missing_task_interpreter       status: 任务解释器不存在时给重装指引(F8)
 - test_cli_parser_install_uninstall_status             CLI 子命令解析 install/uninstall/status 参数
 - test_service_status_reports_runtime_version         HostService status 响应带 runtime_version
-- test_runtime_uninstall_entry_recognizes_only_self    自带卸载入口: 仅 <root>/runtime 双脚本+符号可识别, 缺一/损坏/非UTF-8 均 None; 不扫描公共目录
-- test_uninstall_delegates_to_runtime_cli             委托卸载走 runtime 那份代码: 子进程命令指向 <root>/runtime/host_cli.py uninstall --install-dir, 非当前 clone
-- test_uninstall_delegate_passes_purge_data           委托路径 --purge-data 原样透传, 结果 delegated/purge_data 正确
-- test_uninstall_delegate_failure_raises              委托失败(非 0/超时/启动异常)显式 InstallError, 不静默跳过(D10)
-- test_uninstall_delegate_self_guard_skips            被委托进程就是安装目录那份代码时不再委托, 直接落地卸载(递归自防)
 - test_uninstall_corrupt_runtime_falls_back           根在但 runtime 脚本缺失/损坏时走现有卸载流程, 不静默成功
-- test_install_upgrade_delegates_old_uninstall_first  升级「旧卸旧新装新」: 先委托旧安装卸载(保留数据)再全新安装, 顺序钉死且失败即中止
-- test_install_same_version_idempotent_no_delegate    同版本幂等重装不委托(零副作用)
 - test_install_no_scan_and_no_legacy_names            约定定位: 只按 COMMANDS_HOST_INSTALL_DIR/默认根, 不扫描公共目录; 源码零旧名
 - test_deploy_runtime_backup_residual_warns           残留告警: .runtime.old.* 删除失败收集到 warnings + 打印 [WARN], 不再静默
 - test_install_result_carries_backup_residual         残留告警回传: install 结果带 runtime_backup_residual 且 CLI 显示 [WARN]
 - test_cli_uninstall_delegated_output_passthrough     CLI 委托路径: 安装目录那份卸载输出原样透传, 不重复本地摘要
 - test_cli_uninstall_delegated_empty_output_falls_back  委托输出为空/None: CLI 回落本地摘要, 不打印空原文
-- test_install_recursion_self_guard_no_delegate       install 递归自防: 入口就是安装目录那份时不委托、不许 subprocess
-- test_install_should_delegate_corrupt_or_missing_marker_no_delegate  升级判据: marker 损坏/缺失/文件清单读取失败一律不委托
-- test_install_should_delegate_digest_equality_and_difference  升级判据: digest 相等不委托, 不等才委托且不 purge
-- test_uninstall_should_delegate_digest_and_marker_cases  卸载判据: digest 相等/不等、marker 损坏/缺失不委托
-- test_uninstall_delegate_env_is_copy_with_caller_data_dir  委托 env 是调用方环境的拷贝, 含 COMMANDS_HOST_DATA_DIR
 - test_install_backup_residual_warns_on_stdout        残留告警: redirect_stdout 捕获 [WARN] 与残留路径
 - test_write_warning_file_and_read_warning_file       告警文件: 占位不覆盖, 畸形 JSON/非 list 返回 []
-- test_runtime_uninstall_entry_missing_installer_returns_none  入口识别: 只删 installer 也返回 None
-- test_runtime_uninstall_entry_tampered_digest_no_delegate  完整性: 脚本 sha256 被篡改则 entry None、不委托
-- test_delegate_python_uses_absolute_non_pythonw      委托解释器: 绝对路径, Windows 有 python.exe 兄弟时不用 pythonw.exe
-- test_delegate_uninstall_incomplete_when_runtime_survives  委托复核: rc=0 但 runtime 残留抛 delegate_uninstall_incomplete
-- test_delegate_uninstall_verifies_fields             委托复核: 实测 runtime/marker/task 字段, 非 Windows 记 unsupported
-- test_install_downgrade_guard_before_delegation      降级守卫先于委托: 未 force 拒绝且不委托, force 允许委托
 - test_install_task_absent_daemon_self_heals          旧半卸载态自愈: task=absent + daemon 在线仍可定点结束并安装
 - test_uninstall_rename_locked_rolls_back_and_restarts_daemon  卸载删运行时遇 WinError 32: 回滚并恢复任务运行态, 不留半卸载态
 - test_uninstall_task_delete_failure_rolls_back_runtime_and_marker  删任务失败: 回滚已退役的运行时/版本标识
@@ -188,6 +170,31 @@
 - test_health_window_budget_below_elevate_timeout                F30: 健康窗口最坏预算严格小于提权超时, 越界值回退默认。
 - test_probe_session_root_rejects_junction                       F29: .install-health-probe 预置为符号链接/联接时拒绝, 不建 .commands。
 - test_task_only_change_reports_daemon_stop_and_start            F35: 仅任务变更时父子口径一致, 如实回报 daemon_stopped/start_attempted/started。
+- test_migration_success_adopts_flat_layout_and_idempotent_reinstall  F1/F4/F12: 提权 B1 收养落新布局, 返回摘要保留停启历史, 迁移后幂等重装零部署零改名(migration)
+- test_migration_elevated_stops_daemon_when_parent_prestop_fails     F2: 非提权父进程预停失败不中止, 提权侧按实时任务面停 daemon 后收养成功(migration)
+- test_migration_then_upgrade_uses_version_transaction               收养基线后源变更走 §03 版本目录事务, 保留基线供回滚(migration)
+- test_migration_validation_rejects_corrupt_flat_layout              F5: 磁盘清单不符与 REQUIRED_SOURCE_FILES 守卫都真命中, 旧布局逐字节不变(migration)
+- test_migration_downgrade_guard_before_rename                      降级守卫先于 rename, 未 force 拒绝且零改名零停 daemon(migration)
+- test_migration_rejects_links_on_layout_paths                      关键路径符号链接/联接拒绝收养, 不跟随到树外(migration)
+- test_migration_rejects_missing_marker_runtime_and_existing_target  F11: 缺根 marker/缺 runtime/目标版本目录已存在三类损坏分支各自拒绝且旧布局不变(migration)
+- test_migration_stop_daemon_failure_keeps_flat_layout              停旧 daemon 失败即中止, 尚未 rename 且旧布局完好(migration)
+- test_migration_rollback_on_versions_acl_failure                   versions 容器 ACL 失败回滚新建目录并重启 daemon(migration)
+- test_migration_rollback_on_runtime_rename_failure                 runtime rename 失败回滚并重启 daemon(migration)
+- test_migration_rollback_on_marker_move_failure                    根 version.json 搬入版本目录失败回滚 runtime rename(migration)
+- test_migration_rollback_on_launcher_deploy_failure                固定启动器部署失败回滚 marker 与 runtime rename(migration)
+- test_migration_rollback_on_write_current_failure                  写 current 失败回滚启动器目录/marker/runtime rename(migration)
+- test_migration_rollback_on_verify_self_and_harden_failure         F9: 版本目录自校验与递归 ACL 加固失败均触发收养回滚并还原旧扁平布局(migration)
+- test_migration_rollback_without_daemon_running_does_not_restart   F8: daemon 本未运行时收养回滚不误拉起 daemon, 旧布局仍恢复(migration)
+- test_migration_rollback_incomplete_reports_and_warns             F3/F18: 回滚不完整时收集全部错误写 error/warning 并抛 adopt_rollback_failed, __cause__ 保留原异常(migration)
+- test_fresh_install_via_tx_deploys_launcher_and_pointer            新鲜安装不委托, 直接走新版事务落地启动器/版本目录/current/任务(migration)
+- test_install_tx_deploys_launcher_and_failure_keeps_old_launcher   F6: _apply_install_tx 部署固定启动器; deploy_launcher 抛错时旧启动器未被动、无半安装态(migration)
+- test_no_delegation_symbols_in_production_paths                    F7: 10 个退役委托符号彻底退役, 生产 install/uninstall 不起子进程(migration)
+- test_migration_rollback_manifest_verify_error_collected          F13: 回滚复核 _file_manifest 抛错收集进 rollback_errors, 不掩盖原异常且 daemon 仍恢复(r2)
+- test_migration_rollback_orphan_daemon_reports_manual_restart     F16: 孤儿 daemon 回滚不 _start_task, 告警提示「无计划任务托管, 需人工重启」(r2)
+- test_migration_rollback_start_task_failure_collected             F16: 回滚中 _start_task 抛错收集进 rollback_errors 并落告警(r2)
+- test_migration_noop_when_root_marker_missing_and_only_launcher   F17: 缺根 marker 且 runtime 仅余有效固定启动器 no-op 交事务; 篡改/_sha256_file OSError 拒收(r2)
+- test_migration_uac_window_daemon_promoted_to_running             F19/F15: UAC 窗口内 daemon 被任务拉起时提权侧停掉并如实回报摘要, 失败回滚重启(r2)
+- test_migration_apply_adopt_payload_guards                        F20: 提权载荷前置守卫直接命中(adopted_name 不符/target 已存在/路径链接), 磁盘零改动(r2)
 """
 from __future__ import annotations
 
@@ -471,8 +478,33 @@ class InstallFlowBase(unittest.TestCase):
 
     # ---------------------------------------------------------- 便捷动作
 
+    def install_legacy(self, install_root=None, **kwargs):
+        """旧扁平布局实现直调: 供 contract-cleanup 前既有单测覆盖; 生产 install() 的 B1 迁移见 MigrationTests。"""
+        env = kwargs.pop("environ", None)
+        env = os.environ if env is None else env
+        root = hi._resolve_root(self.root if install_root is None else install_root, env)
+        source_dir = kwargs.pop("source_dir", str(self.src))
+        force = kwargs.pop("force", False)
+        source_manifest = hi.build_source_manifest(source_dir)
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise hi.InstallError("mkdir_failed", f"无法创建安装目录 {root}: {exc}") from exc
+        lock = host_state.FileLock(root / hi.LOCK_FILENAME, timeout=hi.INSTALL_LOCK_TIMEOUT_SECONDS)
+        try:
+            with lock.locked():
+                return hi._install_locked(
+                    root, hi.effective_data_dir(root, env), source_manifest,
+                    hi._version_tuple(hi.RUNTIME_VERSION), environ=env, force=force,
+                )
+        except host_state.StateError as exc:
+            if getattr(exc, "code", None) == "lock_timeout":
+                raise hi.InstallError("lock_timeout", f"另一个安装/卸载进程正在操作 {root}: {exc}") from exc
+            raise hi.InstallError(getattr(exc, "code", "state_error"), str(exc)) from exc
+
     def install(self, **kwargs):
-        return hi.install(str(self.root), source_dir=str(self.src), environ=self.env, **kwargs)
+        kwargs.setdefault("environ", self.env)
+        return self.install_legacy(**kwargs)
 
     def uninstall(self, **kwargs):
         return hi.uninstall(str(self.root), environ=self.env, **kwargs)
@@ -2088,6 +2120,10 @@ class DeployRuntimeTest(unittest.TestCase):
 
 
 class PayloadAndApplyTest(InstallFlowBase):
+    def setUp(self):
+        super().setUp()
+        self.stack.enter_context(mock.patch.object(hi, "install", side_effect=self.install_legacy))
+
     def test_payload_roundtrip_and_rejects_garbage(self):
         payload = {"schema": hi.PAYLOAD_SCHEMA, "action": "install", "root": str(self.root), "files": {}}
         token = hi.encode_payload(payload)
@@ -2674,6 +2710,8 @@ class CliTest(InstallFlowBase):
         self.env_patch = mock.patch.dict(os.environ, {"COMMANDS_HOST_DATA_DIR": str(self.data)}, clear=False)
         self.env_patch.start()
         self.addCleanup(self.env_patch.stop)
+        # CLI 契约用例聚焦旧扁平布局输出字段; 生产 install() 的 B1 迁移见 MigrationTests
+        self.stack.enter_context(mock.patch.object(hi, "install", side_effect=self.install_legacy))
 
     def run_capture(self, func, *args, **kwargs):
         out = io.StringIO()
@@ -2856,180 +2894,14 @@ class ServiceStatusTest(InstallFlowBase):
         self.assertEqual(resp["runtime_version"], proto.RUNTIME_VERSION)
 
 
-def _make_recognizable_source(base: Path) -> Path:
-    """造一个带『可识别自带卸载入口』的运行时源(供委托测试用)。"""
-    base.mkdir(parents=True, exist_ok=True)
-    src = _make_source(base)
-    (src / "host_cli.py").write_text(
-        "def cmd_uninstall(install_dir=None, *, purge_data=False):\n    return 0\n", encoding="utf-8"
-    )
-    (src / "host_install.py").write_text(
-        "def uninstall(install_root=None, *, environ=None, purge_data=False):\n    return {}\n",
-        encoding="utf-8",
-    )
-    return src
-
-
-class DelegatedUninstallTest(InstallFlowBase):
-    """期二: 自带卸载委托 / 升级旧卸旧新装新 / 约定定位。"""
-
-    def setUp(self):
-        super().setUp()
-        self.src = _make_recognizable_source(self.base / "rec-source")
-
-    @staticmethod
-    def _proc(rc=0, stdout="", stderr=""):
-        return subprocess.CompletedProcess(args=[], returncode=rc, stdout=stdout, stderr=stderr)
-
-    def _clean_run(self, rc=0, stdout="", stderr=""):
-        """模拟委托子进程真的完成了卸载: 删 runtime/marker 并把任务转成 absent。
-
-        委托后产品代码会做落地复核, 桩必须把子进程该做的删除也做掉, 否则会被复核拦下。
-        """
-        def _run(*args, **kwargs):
-            runtime = hi.runtime_dir(self.root)
-            if runtime.exists():
-                shutil.rmtree(runtime)
-            marker = hi.version_path(self.root)
-            if marker.exists():
-                marker.unlink()
-            self.task_state = "absent"
-            self.running = False  # 子进程卸载会停掉守护进程
-            return self._proc(rc=rc, stdout=stdout, stderr=stderr)
-        return _run
+class LegacyContractTest(InstallFlowBase):
+    """退役委托后仍须保留的旧扁平布局兼容契约(根 version.json 收口留待 contract-cleanup)。"""
 
     def run_capture(self, func, *args, **kwargs):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = func(*args, **kwargs)
         return rc, out.getvalue()
-
-    def test_runtime_uninstall_entry_recognizes_only_self(self):
-        self.install()
-        entry = hi._runtime_uninstall_entry(self.root)
-        self.assertIsNotNone(entry)
-        self.assertEqual(entry[0], self.root / "runtime" / "host_cli.py")
-        self.assertEqual(entry[1], self.root / "runtime" / "host_install.py")
-        # 缺一不可
-        entry[0].unlink()
-        self.assertIsNone(hi._runtime_uninstall_entry(self.root))
-        # 无卸载符号不可识别
-        entry[0].write_text("print('cli')\n", encoding="utf-8")
-        self.assertIsNone(hi._runtime_uninstall_entry(self.root))
-        # 非 UTF-8 损坏不可识别
-        entry[0].write_text("def cmd_uninstall(): pass\n", encoding="utf-8")
-        entry[1].write_bytes(b"\xff\xfe")
-        self.assertIsNone(hi._runtime_uninstall_entry(self.root))
-        # 不扫描公共目录: runtime 外的诱饵不算
-        decoy = self.base / "decoy-runtime"
-        decoy.mkdir()
-        (decoy / "host_cli.py").write_text("def cmd_uninstall(): pass\n", encoding="utf-8")
-        (decoy / "host_install.py").write_text("def uninstall(): pass\n", encoding="utf-8")
-        empty_root = self.base / "empty-root"
-        empty_root.mkdir()
-        self.assertIsNone(hi._runtime_uninstall_entry(empty_root))
-
-    def test_uninstall_delegates_to_runtime_cli(self):
-        self.install()
-        with mock.patch.object(hi.subprocess, "run",
-                               side_effect=self._clean_run(stdout="delegated ok\n")) as run:
-            result = self.uninstall()
-        self.assertTrue(result["delegated"])
-        self.assertEqual(result["delegate_entry"], str(self.root / "runtime" / "host_cli.py"))
-        args = run.call_args.args[0]
-        self.assertEqual(args[1], str(self.root / "runtime" / "host_cli.py"))
-        self.assertEqual(args[2], "uninstall")
-        self.assertIn("--install-dir", args)
-        self.assertEqual(args[args.index("--install-dir") + 1], str(self.root))
-        self.assertNotIn("--purge-data", args)
-        self.assertIn("delegated ok", result["delegate_output"])
-        # 委托的是安装目录那份代码: 命令路径落在 runtime 下, 不是当前 clone 的 host_cli.py
-        self.assertNotEqual(args[1], str(SCRIPTS_DIR / "host_cli.py"))
-        self.assertEqual(run.call_args.kwargs["timeout"], hi.DELEGATE_TIMEOUT_SECONDS)
-
-    def test_uninstall_delegate_passes_purge_data(self):
-        self.install()
-        with mock.patch.object(hi.subprocess, "run", side_effect=self._clean_run()) as run:
-            result = self.uninstall(purge_data=True)
-        args = run.call_args.args[0]
-        self.assertIn("--purge-data", args)
-        self.assertEqual(result["data_state"], "purged")
-
-    def test_uninstall_delegate_failure_raises(self):
-        self.install()
-        # 子进程非 0
-        with mock.patch.object(hi.subprocess, "run", return_value=self._proc(rc=3, stderr="boom")):
-            with self.assertRaises(hi.InstallError) as ctx:
-                self.uninstall()
-        self.assertEqual(ctx.exception.code, "delegate_uninstall_failed")
-        self.assertIn("boom", str(ctx.exception))
-        # 超时
-        timeout = subprocess.TimeoutExpired(cmd=["x"], timeout=1)
-        with mock.patch.object(hi.subprocess, "run", side_effect=timeout):
-            with self.assertRaises(hi.InstallError) as ctx:
-                self.uninstall()
-        self.assertEqual(ctx.exception.code, "delegate_uninstall_timeout")
-        # 启动异常
-        with mock.patch.object(hi.subprocess, "run", side_effect=OSError("spawn failed")):
-            with self.assertRaises(hi.InstallError) as ctx:
-                self.uninstall()
-        self.assertEqual(ctx.exception.code, "delegate_uninstall_failed")
-
-    def test_uninstall_delegate_self_guard_skips(self):
-        self.install()
-        # 模拟当前代码就是安装目录那份: __file__ 指向 runtime 的 installer
-        with mock.patch.object(hi, "__file__", str(self.root / "runtime" / "host_install.py")), \
-                mock.patch.object(hi.subprocess, "run") as run:
-            result = self.uninstall()
-        run.assert_not_called()
-        self.assertFalse(result.get("delegated"))
-        self.assertTrue(result["runtime_removed"])
-        self.assertFalse((self.root / "runtime").exists())
-
-    def test_uninstall_corrupt_runtime_falls_back(self):
-        self.install()
-        (self.root / "runtime" / "host_cli.py").write_text("print('x')\n", encoding="utf-8")
-        with mock.patch.object(hi.subprocess, "run") as run:
-            result = self.uninstall()
-        run.assert_not_called()
-        self.assertFalse(result.get("delegated"))
-        self.assertTrue(result["runtime_removed"])
-        self.assertFalse((self.root / "runtime").exists())
-
-    def test_install_upgrade_delegates_old_uninstall_first(self):
-        self.install()
-        self.bump_source("host_daemon.py", "print('daemon v2')\n")
-        order: list[str] = []
-        real_invoke = hi._invoke_apply
-
-        def _record_invoke(payload):
-            order.append("install")
-            return real_invoke(payload)
-
-        def _fake_run(*args, **kwargs):
-            order.append("delegate")
-            return self._clean_run(stdout="old uninstalled\n")(*args, **kwargs)
-
-        with mock.patch.object(hi.subprocess, "run", side_effect=_fake_run), \
-                mock.patch.object(hi, "_invoke_apply", side_effect=_record_invoke):
-            result = self.install()
-        self.assertEqual(order, ["delegate", "install"], order)
-        self.assertTrue(result["runtime_changed"])
-        # 委托失败 -> 安装中止, 不带着残留硬装(再 bump 一次以触发下一轮旧卸旧)
-        self.bump_source("host_daemon.py", "print('daemon v4')\n")
-        order.clear()
-        with mock.patch.object(hi.subprocess, "run", return_value=self._proc(rc=9, stderr="delegate boom")):
-            with self.assertRaises(hi.InstallError) as ctx:
-                self.install()
-        self.assertEqual(ctx.exception.code, "delegate_uninstall_failed")
-        self.assertEqual(order, [])
-
-    def test_install_same_version_idempotent_no_delegate(self):
-        self.install()
-        with mock.patch.object(hi.subprocess, "run") as run:
-            result = self.install()
-        run.assert_not_called()
-        self.assertFalse(result["runtime_changed"])
 
     def test_install_no_scan_and_no_legacy_names(self):
         env = {
@@ -3053,12 +2925,47 @@ class DelegatedUninstallTest(InstallFlowBase):
                 raise OSError("假删除失败")
             return real_rmtree(path, *args, **kwargs)
 
-        # 残留告警属于「原地升级」路径: 关掉委托, 让旧 runtime 进 backup 再删失败
-        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky_rmtree), \
-                mock.patch.object(hi, "_install_should_delegate", return_value=False):
+        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky_rmtree):
             result = self.install()
         self.assertTrue(result["runtime_backup_residual"])
         self.assertIn(".runtime.old.", result["runtime_backup_residual"][0])
+
+    def test_install_backup_residual_warns_on_stdout(self):
+        self.install()
+        self.bump_source("host_daemon.py", "print('daemon v5')\n")
+        real_rmtree = hi.shutil.rmtree
+
+        def _flaky(path, *args, **kwargs):
+            if ".runtime.old." in str(path):
+                raise OSError("假删除失败")
+            return real_rmtree(path, *args, **kwargs)
+
+        out = io.StringIO()
+        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky), \
+                contextlib.redirect_stdout(out):
+            result = self.install()
+        residual = result["runtime_backup_residual"][0]
+        self.assertIn(".runtime.old.", residual)
+        self.assertIn("[WARN]", out.getvalue())
+        self.assertIn(residual, out.getvalue())
+
+    def test_write_warning_file_and_read_warning_file(self):
+        victim = self.base / "warning-occupied.json"
+        victim.write_text("占位", encoding="utf-8")
+        hi._write_warning_file({"warning_path": str(victim)}, ["x"])
+        self.assertEqual(victim.read_text(encoding="utf-8"), "占位")
+
+        path = self.base / "warning.json"
+        hi._write_warning_file({"warning_path": str(path)}, ["a", "b"])
+        self.assertEqual(hi._read_warning_file({"warning_path": str(path)}), ["a", "b"])
+
+        bad = self.base / "bad-warning.json"
+        bad.write_text("{not json", encoding="utf-8")
+        self.assertEqual(hi._read_warning_file({"warning_path": str(bad)}), [])
+        nonlist = self.base / "nonlist-warning.json"
+        nonlist.write_text(json.dumps({"warnings": "abc"}), encoding="utf-8")
+        self.assertEqual(hi._read_warning_file({"warning_path": str(nonlist)}), [])
+        self.assertEqual(hi._read_warning_file({}), [])
 
     def test_cli_uninstall_delegated_output_passthrough(self):
         self.install()
@@ -3073,7 +2980,6 @@ class DelegatedUninstallTest(InstallFlowBase):
         self.assertNotIn("marker=absent", out)
 
     def test_cli_uninstall_delegated_empty_output_falls_back(self):
-        """委托输出为空/None/纯空白时 CLI 回落本地摘要, 不打印空原文。"""
         base = {
             "delegated": True,
             "install_root": str(self.root),
@@ -3098,227 +3004,678 @@ class DelegatedUninstallTest(InstallFlowBase):
                 self.assertIn("data=preserved", out)
                 self.assertNotIn("[STOP]", out)
 
-    def test_install_recursion_self_guard_no_delegate(self):
-        """install 递归自防: 入口就是安装目录那份 installer 时不委托, 也不起子进程。"""
+    def test_uninstall_corrupt_runtime_falls_back(self):
         self.install()
-        self.bump_source("host_daemon.py", "print('daemon v3')\n")
-        with mock.patch.object(hi, "__file__", str(self.root / "runtime" / "host_install.py")), \
-                mock.patch.object(hi.subprocess, "run") as run, \
-                mock.patch.object(hi, "_delegate_uninstall") as delegate:
-            result = self.install()
-        run.assert_not_called()
-        delegate.assert_not_called()
-        self.assertTrue(result["runtime_changed"])
-
-    def test_install_should_delegate_corrupt_or_missing_marker_no_delegate(self):
-        """升级判据: marker 损坏/缺失/文件清单读取失败一律不委托。"""
-        self.install()
-        entry = (self.root / "runtime" / "host_cli.py", self.root / "runtime" / "host_install.py")
-        source = hi.build_source_manifest(self.src)
-        with mock.patch.object(hi, "read_version_marker", return_value=None):
-            self.assertFalse(hi._install_should_delegate(self.root, source, entry))
-        with mock.patch.object(hi, "read_version_marker",
-                               side_effect=hi.InstallError("corrupt_install", "bad")):
-            self.assertFalse(hi._install_should_delegate(self.root, source, entry))
-        fake_marker = {
-            "runtime_version": hi.RUNTIME_VERSION,
-            "protocol_version": proto.PROTOCOL_VERSION,
-            "source_digest": source["digest"],
-        }
-        with mock.patch.object(hi, "read_version_marker", return_value=fake_marker), \
-                mock.patch.object(hi, "_file_manifest",
-                                  side_effect=hi.InstallError("read_failed", "boom")):
-            self.assertFalse(hi._install_should_delegate(self.root, source, entry))
-
-    def test_install_should_delegate_digest_equality_and_difference(self):
-        """升级判据: digest 相等(当前安装)不委托, 不等才委托且固定 purge_data=False。"""
-        self.install()
-        entry = (self.root / "runtime" / "host_cli.py", self.root / "runtime" / "host_install.py")
-        source = hi.build_source_manifest(self.src)
-        self.assertFalse(hi._install_should_delegate(self.root, source, entry))
-        with mock.patch.object(hi.subprocess, "run") as run:
-            result = self.install()
-        run.assert_not_called()
-        self.assertFalse(result["runtime_changed"])
-        # 判据侧: source digest 变化即视为旧安装
-        self.assertTrue(hi._install_should_delegate(self.root, dict(source, digest="1" * 64), entry))
-        # 端到端: 源变更触发委托, 不带 --purge-data
-        self.bump_source("host_daemon.py", "print('daemon v9')\n")
-        with mock.patch.object(hi.subprocess, "run", side_effect=self._clean_run()) as run:
-            self.install()
-        self.assertNotIn("--purge-data", run.call_args.args[0])
-
-    def test_uninstall_should_delegate_digest_and_marker_cases(self):
-        """卸载判据: digest 相等不委托, 不等才委托; marker 损坏/缺失一律不委托。"""
-        self.install()
-        entry = (self.root / "runtime" / "host_cli.py", self.root / "runtime" / "host_install.py")
-        marker = self.marker()
-        current = hi.build_source_manifest()
-        with mock.patch.object(hi, "read_version_marker",
-                               return_value=dict(marker, source_digest=current["digest"])), \
-                mock.patch.object(hi, "build_source_manifest", return_value=current):
-            self.assertFalse(hi._uninstall_should_delegate(self.root, entry))
-        with mock.patch.object(hi, "read_version_marker",
-                               return_value=dict(marker, source_digest="f" * 64)), \
-                mock.patch.object(hi, "build_source_manifest", return_value=current):
-            self.assertTrue(hi._uninstall_should_delegate(self.root, entry))
-        with mock.patch.object(hi, "read_version_marker",
-                               side_effect=hi.InstallError("corrupt_install", "bad")):
-            self.assertFalse(hi._uninstall_should_delegate(self.root, entry))
-        with mock.patch.object(hi, "read_version_marker", return_value=None):
-            self.assertFalse(hi._uninstall_should_delegate(self.root, entry))
-
-    def test_uninstall_delegate_env_is_copy_with_caller_data_dir(self):
-        """委托 env 是调用方环境的拷贝, 含 COMMANDS_HOST_DATA_DIR 且不是同一对象。"""
-        self.install()
-        caller_env = dict(self.env, COMMANDS_HOST_DATA_DIR=str(self.data))
-        with mock.patch.object(hi.subprocess, "run", side_effect=self._clean_run()) as run:
-            hi.uninstall(str(self.root), environ=caller_env, purge_data=False)
-        child_env = run.call_args.kwargs["env"]
-        self.assertEqual(child_env["COMMANDS_HOST_DATA_DIR"], str(self.data))
-        self.assertIsNot(child_env, caller_env)
-
-    def test_install_backup_residual_warns_on_stdout(self):
-        """残留告警: redirect_stdout 包裹 install, 断言 [WARN] 与残留路径都出现。"""
-        self.install()
-        self.bump_source("host_daemon.py", "print('daemon v5')\n")
-        real_rmtree = hi.shutil.rmtree
-
-        def _flaky(path, *args, **kwargs):
-            if ".runtime.old." in str(path):
-                raise OSError("假删除失败")
-            return real_rmtree(path, *args, **kwargs)
-
-        out = io.StringIO()
-        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky), \
-                mock.patch.object(hi, "_install_should_delegate", return_value=False), \
-                contextlib.redirect_stdout(out):
-            result = self.install()
-        residual = result["runtime_backup_residual"][0]
-        self.assertIn(".runtime.old.", residual)
-        self.assertIn("[WARN]", out.getvalue())
-        self.assertIn(residual, out.getvalue())
-
-    def test_write_warning_file_and_read_warning_file(self):
-        """告警文件: 占位不覆盖; 畸形 JSON / 非 list 的 warnings 都返回 []。"""
-        victim = self.base / "warning-occupied.json"
-        victim.write_text("占位", encoding="utf-8")
-        hi._write_warning_file({"warning_path": str(victim)}, ["x"])
-        self.assertEqual(victim.read_text(encoding="utf-8"), "占位")
-
-        path = self.base / "warning.json"
-        hi._write_warning_file({"warning_path": str(path)}, ["a", "b"])
-        self.assertEqual(hi._read_warning_file({"warning_path": str(path)}), ["a", "b"])
-
-        bad = self.base / "bad-warning.json"
-        bad.write_text("{not json", encoding="utf-8")
-        self.assertEqual(hi._read_warning_file({"warning_path": str(bad)}), [])
-        nonlist = self.base / "nonlist-warning.json"
-        nonlist.write_text(json.dumps({"warnings": "abc"}), encoding="utf-8")
-        self.assertEqual(hi._read_warning_file({"warning_path": str(nonlist)}), [])
-        self.assertEqual(hi._read_warning_file({}), [])
-
-    def test_runtime_uninstall_entry_missing_installer_returns_none(self):
-        """入口识别: 只删 installer 也必须返回 None(原用例只删 cli)。"""
-        self.install()
-        installer = hi.runtime_dir(self.root) / hi.SELF_UNINSTALL_INSTALLER
-        self.assertIsNotNone(hi._runtime_uninstall_entry(self.root))
-        installer.unlink()
-        self.assertIsNone(hi._runtime_uninstall_entry(self.root))
-
-    def test_runtime_uninstall_entry_tampered_digest_no_delegate(self):
-        """完整性: 委托脚本 sha256 被篡改后 entry 为 None, 不发生委托。"""
-        self.install()
-        cli = hi.runtime_dir(self.root) / hi.SELF_UNINSTALL_CLI
-        # 保留结构符号, 仅篡改内容: 结构识别仍通过, 摘要校验必须拦下
-        cli.write_text(cli.read_text(encoding="utf-8") + "# tampered\n", encoding="utf-8")
-        self.assertIsNotNone(hi._runtime_uninstall_entry(self.root))
-        self.assertIsNone(hi._runtime_uninstall_entry(self.root, verify_digest=True))
+        (self.root / "runtime" / "host_cli.py").write_text("print('x')\n", encoding="utf-8")
         with mock.patch.object(hi.subprocess, "run") as run:
             result = self.uninstall()
         run.assert_not_called()
         self.assertFalse(result.get("delegated"))
         self.assertTrue(result["runtime_removed"])
+        self.assertFalse((self.root / "runtime").exists())
 
-    def test_delegate_python_uses_absolute_non_pythonw(self):
-        """委托解释器为绝对路径; Windows 有 python.exe 兄弟时不选 pythonw.exe。"""
-        fake_dir = self.base / "py"
-        fake_dir.mkdir()
-        pythonw = fake_dir / "pythonw.exe"
-        python = fake_dir / "python.exe"
-        pythonw.write_bytes(b"")
-        python.write_bytes(b"")
-        with mock.patch.object(hi, "IS_WINDOWS", True), \
-                mock.patch.object(hi.sys, "executable", str(pythonw)):
-            delegated = hi._delegate_python()
-        self.assertTrue(os.path.isabs(delegated))
-        self.assertEqual(delegated, str(python))
-        self.assertEqual(os.path.basename(delegated).lower(), "python.exe")
-        # 无 python.exe 兄弟时退回 pythonw.exe 绝对路径
-        python.unlink()
-        with mock.patch.object(hi, "IS_WINDOWS", True), \
-                mock.patch.object(hi.sys, "executable", str(pythonw)):
-            self.assertEqual(hi._delegate_python(), str(pythonw))
-        # 非 Windows 原样返回绝对路径
-        with mock.patch.object(hi, "IS_WINDOWS", False), \
-                mock.patch.object(hi.sys, "executable", str(pythonw)):
-            self.assertEqual(hi._delegate_python(), str(pythonw))
 
-    def test_delegate_uninstall_incomplete_when_runtime_survives(self):
-        """复核: 子进程 rc=0 但 runtime 仍在 -> delegate_uninstall_incomplete。"""
+class MigrationTests(InstallFlowBase):
+    """migration: B1 提权可逆 rename 收养 + 委托路径退役 + 迁移后幂等/降级守卫。"""
+
+    def setUp(self):
+        super().setUp()
+        self.health_resp = {
+            "ok": True, "code": "ok", "runtime_version": hi.RUNTIME_VERSION,
+            "protocol_version": hi.PROTOCOL_VERSION, "daemon_pid": 4242,
+        }
+        self.stack.enter_context(mock.patch.object(hi, "_health_probe",
+                                                   side_effect=lambda *a, **k: self.health_resp))
+        self.stack.enter_context(mock.patch.object(hi, "_health_window_params",
+                                                   return_value=(0.02, 0.005, 0.3)))
+        self.order = []
+        self.acl_error = None
+        self.harden_error = None
+        self.verify_self_error = None
+        self.rename_error = None
+        self.rmdir_error = None
+        self.launcher_error = None
+        self.write_current_error = None
+        self.stop_daemon_error = None
+        self.deploy_error = None
+        self.invoke_payloads = []
+        self.ensure_stop_args = []
+        self.harden_calls = 0
+        self.rename_calls = 0
+        self._real_deploy = hi._deploy_version_dir
+        self._real_write_current = hi.write_current
+        self._real_deploy_launcher = hi.deploy_launcher
+        self._real_harden_tree_acl = hi._harden_tree_acl
+        self._real_verify_self = hi._verify_version_dir_self
+        self._real_invoke_apply = hi._invoke_apply
+        self._real_ensure_daemon_stopped = hi._ensure_daemon_stopped
+        self._real_rename = os.rename
+        self._real_rmdir = os.rmdir
+        self.stack.enter_context(mock.patch.object(hi, "_apply_protected_acl", side_effect=self._spy_acl))
+        self.stack.enter_context(mock.patch.object(hi, "_harden_tree_acl", side_effect=self._spy_harden_tree_acl))
+        self.stack.enter_context(mock.patch.object(hi, "_verify_version_dir_self", side_effect=self._spy_verify_self))
+        self.stack.enter_context(mock.patch.object(hi, "deploy_launcher", side_effect=self._spy_deploy_launcher))
+        self.stack.enter_context(mock.patch.object(hi, "write_current", side_effect=self._spy_write_current))
+        self.stack.enter_context(mock.patch.object(hi, "_deploy_version_dir", side_effect=self._spy_deploy))
+        self.stack.enter_context(mock.patch.object(hi, "_ensure_daemon_stopped",
+                                                   side_effect=self._spy_ensure_daemon_stopped))
+        self.stack.enter_context(mock.patch.object(hi, "_invoke_apply", side_effect=self._spy_invoke_apply))
+        self.stack.enter_context(mock.patch.object(hi, "_stop_daemon_for_change",
+                                                   side_effect=self._fake_stop_daemon_change))
+        self.stack.enter_context(mock.patch.object(hi.os, "rename", side_effect=self._spy_rename))
+        self.stack.enter_context(mock.patch.object(hi.os, "rmdir", side_effect=self._spy_rmdir))
+        self.task_state = "present"
+        self.running = True
+
+    # ---------------------------------------------------------- 打桩/夹具
+
+    def _spy_acl(self, *args, **kwargs):
+        self.order.append("acl")
+        if self.acl_error is not None:
+            raise self.acl_error
+        return None
+
+    def _spy_harden_tree_acl(self, *args, **kwargs):
+        self.harden_calls += 1
+        self.order.append("harden")
+        if self.harden_error is not None:
+            raise self.harden_error
+        return self._real_harden_tree_acl(*args, **kwargs)
+
+    def _spy_verify_self(self, *args, **kwargs):
+        self.order.append("verify_self")
+        if self.verify_self_error is not None:
+            raise self.verify_self_error
+        return self._real_verify_self(*args, **kwargs)
+
+    def _spy_ensure_daemon_stopped(self, task_exists):
+        self.ensure_stop_args.append(task_exists)
+        return self._real_ensure_daemon_stopped(task_exists)
+
+    def _spy_invoke_apply(self, payload):
+        self.invoke_payloads.append(payload)
+        self.order.append("invoke")
+        return self._real_invoke_apply(payload)
+
+    def _spy_rename(self, src, dst):
+        self.rename_calls += 1
+        self.order.append("rename")
+        if self.rename_error is not None and self.rename_calls == self.rename_error[0]:
+            raise self.rename_error[1]
+        return self._real_rename(src, dst)
+
+    def _spy_rmdir(self, path, *args, **kwargs):
+        if self.rmdir_error is not None and Path(path).name == hi.VERSIONS_SUBDIR:
+            raise self.rmdir_error
+        return self._real_rmdir(path, *args, **kwargs)
+
+    def _spy_deploy_launcher(self, root):
+        self.order.append("launcher")
+        if self.launcher_error is not None:
+            raise self.launcher_error
+        return self._real_deploy_launcher(root)
+
+    def _spy_write_current(self, root, name):
+        self.order.append("pointer")
+        if self.write_current_error is not None:
+            raise self.write_current_error
+        return self._real_write_current(root, name)
+
+    def _spy_deploy(self, *args, **kwargs):
+        self.order.append("deploy")
+        if self.deploy_error is not None:
+            raise self.deploy_error
+        return self._real_deploy(*args, **kwargs)
+
+    def _fake_stop_daemon_change(self, task_exists):
+        self.order.append("stop")
+        if self.stop_daemon_error is not None:
+            raise self.stop_daemon_error
+        self.running = False
+        return True
+
+    def install(self, **kwargs):
+        kwargs.setdefault("source_dir", str(self.src))
+        kwargs.setdefault("environ", self.env)
+        return hi.install(str(self.root), **kwargs)
+
+    def _setup_flat_layout(self, *, source_dir=None):
+        """构造真实旧扁平安装(runtime + 根 version.json), 返回旧 marker。"""
+        with mock.patch.object(hi, "deploy_launcher", side_effect=AssertionError("旧扁平安装不部署启动器")):
+            legacy = InstallFlowBase.install(self, source_dir=str(source_dir or self.src))
+        self.assertTrue(legacy["runtime_changed"])
+        self.assertTrue(hi.version_path(self.root).is_file())
+        self.assertTrue(hi.runtime_dir(self.root).is_dir())
+        self.assertFalse(hi.current_path(self.root).exists())
+        self.assertFalse(hi.versions_dir(self.root).exists())
+        self.task_state = "present"
+        self.running = True
+        self.order.clear()
+        self.start_calls = 0
+        self.rename_calls = 0
+        self.invoke_payloads.clear()
+        self.ensure_stop_args.clear()
+        self.harden_calls = 0
+        return self.marker()
+
+    def _flat_snapshot(self):
+        """旧扁平布局磁盘内容快照, 供回滚逐字节比对。"""
+        snap = {}
+        for path in sorted(hi.runtime_dir(self.root).rglob("*")):
+            if path.is_file():
+                snap[str(path.relative_to(self.root))] = path.read_bytes()
+        marker_path = hi.version_path(self.root)
+        if marker_path.is_file():
+            snap[marker_path.name] = marker_path.read_bytes()
+        return snap
+
+    def _assert_flat_restored(self, snap):
+        self.assertEqual(self._flat_snapshot(), snap)
+        self.assertFalse(hi.current_path(self.root).exists())
+        self.assertFalse(hi.versions_dir(self.root).exists())
+        self.assertTrue(hi.version_path(self.root).is_file())
+        self.assertTrue(hi.runtime_dir(self.root).is_dir())
+
+    # ---------------------------------------------------------- 用例
+
+    def test_migration_success_adopts_flat_layout_and_idempotent_reinstall(self):
+        """F1/F4/F9/F12: 提权 B1 收养落新布局, 返回摘要保留停启历史, 迁移后幂等重装零部署零改名。"""
+        marker = self._setup_flat_layout()
+        adopted = hi.version_dir_name(marker["runtime_version"], marker["source_digest"])
+        result = self.install()
+        self.assertEqual(hi.read_current(self.root), adopted)
+        self.assertEqual(hi.resolve_active_version(self.root)["name"], adopted)
+        self.assertFalse(hi.version_path(self.root).exists())
+        self.assertTrue((hi.versions_dir(self.root) / adopted / hi.VERSION_FILENAME).is_file())
+        self.assertEqual(hi.verify_launcher(self.root), hi.LAUNCHER_SHA256)
+        self.assertEqual(
+            hi._file_manifest(hi.versions_dir(self.root) / adopted),
+            hi.build_source_manifest(str(self.src))["files"],
+        )
+        # F12: 返回值事实与完整关键步骤序列
+        self.assertEqual(result["adopted_name"], adopted)
+        self.assertEqual(result["previous_version"], marker["runtime_version"])
+        self.assertEqual(result["adopt_task_state"], "present")
+        self.assertTrue(result["daemon_was_running"])
+        self.assertTrue(result["daemon_stopped"])
+        self.assertTrue(result["daemon_started"])
+        self.assertFalse(result["runtime_changed"])
+        key_steps = [x for x in self.order
+                     if x in ("invoke", "stop", "rename", "verify_self", "launcher", "pointer", "deploy")]
+        self.assertEqual(key_steps[:7], ["stop", "invoke", "rename", "rename", "verify_self", "launcher", "pointer"])
+        self.assertEqual(set(key_steps[7:]), {"verify_self"})
+        self.assertTrue(self.running)
+        self.assertGreaterEqual(self.harden_calls, 1)
+        # F1: ACL 加固/rename/部署/写指针全部在 invoke 之后(提权载荷内), 且载荷声明 adopt + stop_daemon
+        self.assertLess(self.order.index("invoke"), self.order.index("acl"))
+        self.assertEqual(self.invoke_payloads[0]["layout"], "adopt")
+        self.assertTrue(self.invoke_payloads[0]["stop_daemon"])
+        # 迁移后幂等重装: 无任何改名/部署/提权/停启(仅版本目录自校验复用)
+        self.order.clear()
+        self.elevated_calls = 0
+        again = self.install()
+        self.assertFalse(again["runtime_changed"])
+        self.assertEqual(set(self.order), {"verify_self"})
+        self.assertEqual(self.elevated_calls, 0)
+        self.assertEqual(hi.read_current(self.root), adopted)
+
+    def test_migration_elevated_stops_daemon_when_parent_prestop_fails(self):
+        """F2: 非提权父进程预停失败不中止, 提权侧按实时任务面停 daemon 后收养成功。"""
+        self._setup_flat_layout()
+        with mock.patch.object(hi, "_try_stop_daemon_for_change", return_value=False):
+            result = self.install()
+        self.assertIn(True, self.ensure_stop_args)
+        self.assertTrue(result["daemon_was_running"])
+        self.assertTrue(self.running)
+        self.assertEqual(hi.read_current(self.root), result["adopted_name"])
+
+    def test_migration_then_upgrade_uses_version_transaction(self):
+        """收养基线后源变更 → 走 §03 版本目录升级事务, 保留基线版本目录供回滚。"""
+        marker = self._setup_flat_layout()
+        adopted = hi.version_dir_name(marker["runtime_version"], marker["source_digest"])
         self.install()
-        cli = self.root / "runtime" / "host_cli.py"
-        with mock.patch.object(hi.subprocess, "run",
-                               return_value=self._proc(stdout="claimed ok\n")):
-            with self.assertRaises(hi.InstallError) as ctx:
-                hi._delegate_uninstall(self.root, self.env, cli, purge_data=False)
-        self.assertEqual(ctx.exception.code, "delegate_uninstall_incomplete")
-        self.assertIn(str(hi.runtime_dir(self.root)), str(ctx.exception))
+        self.bump_source("host_daemon.py", "print('daemon v2')\n")
+        self.order.clear()
+        result = self.install()
+        self.assertTrue(result["runtime_changed"])
+        self.assertEqual(result["previous_version"], marker["runtime_version"])
+        self.assertIn("deploy", self.order)
+        self.assertLess(self.order.index("deploy"), self.order.index("pointer"))
+        self.assertTrue((hi.versions_dir(self.root) / adopted).is_dir())
+        self.assertEqual(hi.read_current(self.root), hi.version_dir_name(
+            hi.RUNTIME_VERSION, hi.build_source_manifest(str(self.src))["digest"]))
 
-    def test_delegate_uninstall_verifies_fields(self):
-        """复核: runtime/marker/task 字段按实测填写; 非 Windows 记 unsupported。"""
-        self.install()
-        cli = self.root / "runtime" / "host_cli.py"
-        with mock.patch.object(hi.subprocess, "run",
-                               side_effect=self._clean_run(stdout="ok")) as run:
-            result = hi._delegate_uninstall(self.root, self.env, cli, purge_data=True)
-        self.assertTrue(result["runtime_removed"])
-        self.assertTrue(result["marker_removed"])
-        self.assertEqual(result["task_state"], "absent")
-        self.assertTrue(result["task_removed"])
-        self.assertEqual(result["data_state"], "purged")
-        self.assertEqual(result["purged_dirs"], [])
-        self.assertEqual(result["delegate_output"], "ok")
-        self.assertIsNot(run.call_args.kwargs["env"], self.env)
-
-        self.install()
-        with mock.patch.object(hi, "IS_WINDOWS", False), \
-                mock.patch.object(hi.subprocess, "run", side_effect=self._clean_run()), \
-                mock.patch.object(hi, "_task_state", side_effect=AssertionError("非 Windows 不应查任务")):
-            result = hi._delegate_uninstall(self.root, self.env, cli, purge_data=False)
-        self.assertEqual(result["task_state"], "unsupported")
-        self.assertTrue(result["runtime_removed"])
-        self.assertTrue(result["marker_removed"])
-
-    def test_install_downgrade_guard_before_delegation(self):
-        """降级守卫先于委托: 未 force 直接拒绝且不委托; force=True 才走旧卸旧新装新。"""
-        self.install()
+    def test_migration_validation_rejects_corrupt_flat_layout(self):
+        """F5: 磁盘清单不符与 REQUIRED_SOURCE_FILES 守卫都真命中, 旧布局逐字节不变。"""
+        self._setup_flat_layout()
+        original_daemon = (hi.runtime_dir(self.root) / "host_daemon.py").read_bytes()
+        (hi.runtime_dir(self.root) / "host_daemon.py").write_text("tampered\n", encoding="utf-8")
+        snap = self._flat_snapshot()
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(self._flat_snapshot(), snap)
+        self.assertEqual(self.order, [])
+        # 同步从 marker files 移除必需脚本并重算 source_digest, 使磁盘清单一致以真命中 REQUIRED_SOURCE_FILES 守卫
+        (hi.runtime_dir(self.root) / "host_daemon.py").write_bytes(original_daemon)
         marker = self.marker()
-        marker["runtime_version"] = "9.9.9"
+        marker["files"].pop("host_protocol.py")
+        marker["source_digest"] = hi._manifest_digest(marker["files"])
         hi.host_state.atomic_write_json(hi.version_path(self.root), marker)
-        self.bump_source("host_daemon.py", "print('daemon v6')\n")
-        with mock.patch.object(hi.subprocess, "run") as run, \
-                mock.patch.object(hi, "_delegate_uninstall") as delegate:
+        (hi.runtime_dir(self.root) / "host_protocol.py").unlink()
+        self.assertEqual(hi._file_manifest(hi.runtime_dir(self.root)), marker["files"])
+        snap = self._flat_snapshot()
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(self._flat_snapshot(), snap)
+        self.assertEqual(self.order, [])
+
+    def test_migration_downgrade_guard_before_rename(self):
+        """F10: force=False 拒绝; force=True 高版本扁平布局收养并升级至当前源版本。"""
+        self._setup_flat_layout()
+        marker = self.marker()
+        hi.host_state.atomic_write_json(hi.version_path(self.root), dict(
+            marker, runtime_version="9.9.9"))
+        snap = self._flat_snapshot()
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "downgrade_refused")
+        self.assertEqual(self.order, [])
+        self.assertEqual(self.start_calls, 0)
+        self.assertEqual(self._flat_snapshot(), snap)
+        # force=True: 先收养 9.9.9 基线, 再经版本事务升级至 RUNTIME_VERSION
+        result = self.install(force=True)
+        self.assertEqual(result["adopted_name"], hi.version_dir_name("9.9.9", marker["source_digest"]))
+        self.assertEqual(hi.read_current(self.root), hi.version_dir_name(
+            hi.RUNTIME_VERSION, hi.build_source_manifest(str(self.src))["digest"]))
+        self.assertTrue((hi.versions_dir(self.root) / result["adopted_name"]).is_dir())
+        self.assertFalse(hi.version_path(self.root).exists())
+        self.assertTrue(self.running)
+
+    def test_migration_rejects_links_on_layout_paths(self):
+        """F11: current/versions/marker/runtime 符号链接与 Windows junction 全部拒绝。"""
+        flat_marker = self._setup_flat_layout()
+        try:
+            os.symlink(self.base / "nonexistent-target", hi.current_path(self.root))
+        except OSError as exc:
+            self.skipTest(f"当前环境无创建符号链接权限: {exc}")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        hi.current_path(self.root).unlink()
+
+        os.symlink(self.base / "nonexistent-versions", hi.versions_dir(self.root))
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        hi.versions_dir(self.root).unlink()
+
+        hi.version_path(self.root).unlink()
+        os.symlink(self.base / "nonexistent-marker", hi.version_path(self.root))
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        hi.version_path(self.root).unlink()
+        # 恢复根 marker
+        hi.host_state.atomic_write_json(hi.version_path(self.root), flat_marker)
+
+        runtime = hi.runtime_dir(self.root)
+        backup = self.base / "runtime-backup"
+        os.rename(runtime, backup)
+        os.symlink(backup, runtime)
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        runtime.unlink()
+        os.rename(backup, runtime)
+
+        # Windows junction: 以 _is_link_or_junction 命中模拟, 不依赖环境变量权限
+        for path in (hi.versions_dir(self.root), hi.runtime_dir(self.root), hi.version_path(self.root)):
+            with self.subTest(junction=path.name), \
+                    mock.patch.object(hi, "_is_link_or_junction",
+                                      side_effect=lambda p, target=path: Path(p) == target):
+                expected = "unsafe_path" if path == hi.runtime_dir(self.root) else "corrupt_install"
+                with self.assertRaises(hi.InstallError) as ctx:
+                    self.install()
+                self.assertEqual(ctx.exception.code, expected)
+
+    def test_migration_rejects_missing_marker_runtime_and_existing_target(self):
+        """F11: marker 缺失(非纯启动器)、marker 在 runtime 缺失、目标版本目录已存在均 corrupt_install。"""
+        self._setup_flat_layout()
+        snap = self._flat_snapshot()
+        # marker 存在但 runtime 缺失
+        runtime = hi.runtime_dir(self.root)
+        shutil.rmtree(runtime)
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        # 重建 flat 用于后续分支
+        self._setup_flat_layout()
+        # marker 缺失但 runtime 非纯启动器目录
+        marker = self.marker()
+        hi.version_path(self.root).unlink()
+        (hi.runtime_dir(self.root) / "stray.py").write_text("stray\n", encoding="utf-8")
+        snap = self._flat_snapshot()
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(self._flat_snapshot(), snap)
+        # 目标版本目录已存在: 直调 _adopt_flat_layout_locked 命中目标存在守卫
+        hi.host_state.atomic_write_json(hi.version_path(self.root), marker)
+        target_name = hi.version_dir_name(marker["runtime_version"], marker["source_digest"])
+        (hi.versions_dir(self.root) / target_name).mkdir(parents=True)
+        snap = self._flat_snapshot()
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._adopt_flat_layout_locked(self.root, hi._version_tuple(hi.RUNTIME_VERSION), force=False)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(self._flat_snapshot(), snap)
+
+    def test_migration_stop_daemon_failure_keeps_flat_layout(self):
+        """停旧 daemon 失败即中止, 尚未 rename, 旧扁平布局与 daemon 完好。"""
+        self._setup_flat_layout()
+        snap = self._flat_snapshot()
+        self.stop_daemon_error = hi.InstallError("daemon_running", "假停不掉")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "daemon_running")
+        self._assert_flat_restored(snap)
+        self.assertTrue(self.running)
+        self.assertEqual(self.start_calls, 0)
+
+    def test_migration_rollback_on_versions_acl_failure(self):
+        """versions 容器 ACL 加固失败: 回滚新建的 versions 目录, 旧扁平布局完好且重启 daemon。"""
+        self._setup_flat_layout()
+        snap = self._flat_snapshot()
+        self.acl_error = hi.InstallError("acl_failed", "假 ACL 失败")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "acl_failed")
+        self._assert_flat_restored(snap)
+        self.assertEqual(self.start_calls, 1)
+        self.assertTrue(self.running)
+
+    def test_migration_rollback_on_runtime_rename_failure(self):
+        """runtime → versions/<old> rename 失败: 旧扁平布局完好且重启 daemon。"""
+        self._setup_flat_layout()
+        snap = self._flat_snapshot()
+        self.rename_error = (1, OSError("假 rename 失败"))
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "os_error")
+        self._assert_flat_restored(snap)
+        self.assertEqual(self.start_calls, 1)
+        self.assertTrue(self.running)
+
+    def test_migration_rollback_on_marker_move_failure(self):
+        """根 version.json 搬入版本目录失败: 回滚 runtime rename, 旧扁平布局完好且重启 daemon。"""
+        self._setup_flat_layout()
+        snap = self._flat_snapshot()
+        self.rename_error = (2, OSError("假 marker 移动失败"))
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "os_error")
+        self._assert_flat_restored(snap)
+        self.assertEqual(self.start_calls, 1)
+        self.assertTrue(self.running)
+
+    def test_migration_rollback_on_launcher_deploy_failure(self):
+        """固定启动器部署失败: 回滚 marker 与 runtime rename, 旧扁平布局完好且重启 daemon。"""
+        self._setup_flat_layout()
+        snap = self._flat_snapshot()
+        self.launcher_error = hi.InstallError("corrupt_install", "假启动器失败")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self._assert_flat_restored(snap)
+        self.assertEqual(self.start_calls, 1)
+        self.assertTrue(self.running)
+
+    def test_migration_rollback_on_write_current_failure(self):
+        """写 current 失败: 回滚启动器目录 + marker + runtime rename, 旧扁平布局完好且重启 daemon。"""
+        self._setup_flat_layout()
+        snap = self._flat_snapshot()
+        self.write_current_error = hi.InstallError("corrupt_install", "假写指针失败")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self._assert_flat_restored(snap)
+        self.assertEqual(self.start_calls, 1)
+        self.assertTrue(self.running)
+
+    def test_migration_rollback_on_verify_self_and_harden_failure(self):
+        """F9: _verify_version_dir_self 与 _harden_tree_acl 两步失败均逆序回滚并重启 daemon。"""
+        self._setup_flat_layout()
+        for attr in ("verify_self_error", "harden_error"):
+            with self.subTest(step=attr):
+                self.start_calls = 0
+                snap = self._flat_snapshot()
+                setattr(self, attr, hi.InstallError("corrupt_install", f"假 {attr} 失败"))
+                with self.assertRaises(hi.InstallError) as ctx:
+                    self.install()
+                self.assertEqual(ctx.exception.code, "corrupt_install")
+                self._assert_flat_restored(snap)
+                self.assertEqual(self.start_calls, 1)
+                self.assertTrue(self.running)
+                setattr(self, attr, None)
+
+    def test_migration_rollback_without_daemon_running_does_not_restart(self):
+        """F8: 收养前 daemon 未在线时回滚不重启 daemon, 旧扁平布局恢复。"""
+        self._setup_flat_layout()
+        snap = self._flat_snapshot()
+        self.running = False
+        self.start_calls = 0
+        self.acl_error = hi.InstallError("acl_failed", "假 ACL 失败")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "acl_failed")
+        self._assert_flat_restored(snap)
+        self.assertEqual(self.start_calls, 0)
+        self.assertFalse(self.running)
+
+    def test_migration_rollback_incomplete_reports_and_warns(self):
+        """F3/F18: 回滚 rmdir 失败留半迁移态时落告警/error 并抛 adopt_rollback_failed, __cause__ 保留原异常。"""
+        self._setup_flat_layout()
+        self.acl_error = hi.InstallError("acl_failed", "假 ACL 失败")
+        self.rmdir_error = OSError("假 rmdir 失败")
+        with mock.patch.object(hi, "_write_warning_file", wraps=hi._write_warning_file) as warn:
+            with mock.patch.object(hi, "_write_error_file", wraps=hi._write_error_file) as err:
+                with self.assertRaises(hi.InstallError) as ctx:
+                    self.install()
+        self.assertEqual(ctx.exception.code, "adopt_rollback_failed")
+        self.assertIn("请手工核查", str(ctx.exception))
+        self.assertIsInstance(ctx.exception.__cause__, hi.InstallError)
+        self.assertEqual(ctx.exception.__cause__.code, "acl_failed")
+        self.assertTrue(warn.called)
+        self.assertIn("B1 收养回滚未完成", str(warn.call_args.args[1]))
+        self.assertTrue(err.called)
+        self.assertEqual(err.call_args.args[1], "adopt_rollback_failed")
+        self.assertIn("请手工核查", str(err.call_args.args[2]))
+        self.assertTrue(hi.versions_dir(self.root).exists())
+
+    def test_fresh_install_via_tx_deploys_launcher_and_pointer(self):
+        """新鲜安装不再委托: 直接走新版事务, 固定启动器/版本目录/current/任务全部落地。"""
+        result = self.install()
+        self.assertTrue(result["runtime_changed"])
+        self.assertEqual(hi.read_current(self.root), hi.version_dir_name(
+            hi.RUNTIME_VERSION, hi.build_source_manifest(str(self.src))["digest"]))
+        self.assertEqual(hi.verify_launcher(self.root), hi.LAUNCHER_SHA256)
+        self.assertEqual(hi.resolve_active_version(self.root)["marker"]["runtime_version"], hi.RUNTIME_VERSION)
+        self.assertTrue(self.task_state == "present")
+
+    def test_no_delegation_symbols_in_production_paths(self):
+        """F7: 10 个退役委托符号全部消失防回潮, 生产路径不起子进程。"""
+        for symbol in ("_delegate_uninstall", "_runtime_uninstall_entry", "_uninstall_should_delegate",
+                       "_delegate_python", "_install_should_delegate", "DELEGATE_TIMEOUT_SECONDS",
+                       "_guard_downgrade_before_delegation", "_is_current_installation",
+                       "SELF_UNINSTALL_CLI", "SELF_UNINSTALL_INSTALLER"):
+            self.assertFalse(hasattr(hi, symbol), symbol)
+        with mock.patch.object(hi.subprocess, "run", side_effect=AssertionError("禁止委托子进程")) as run:
+            self.install()
+            self.uninstall()
+        run.assert_not_called()
+
+    # ---------------------------------------------------------- r2 复评 F13–F20
+
+    def test_migration_rollback_manifest_verify_error_collected(self):
+        """F13: 回滚复核 _file_manifest 抛错被收集进 rollback_errors, 不掩盖原异常且 daemon 仍恢复。"""
+        self._setup_flat_layout()
+        self.acl_error = hi.InstallError("acl_failed", "假 ACL 失败")
+        real_manifest = hi._file_manifest
+        calls = {"n": 0}
+
+        def _flaky_manifest(path):
+            calls["n"] += 1
+            # 前 3 次: build_source_manifest / 父侧校验 / 提权侧校验; 第 4 次为回滚复核
+            if calls["n"] >= 4:
+                raise OSError("假清单读取失败")
+            return real_manifest(path)
+
+        with mock.patch.object(hi, "_file_manifest", side_effect=_flaky_manifest):
+            with mock.patch.object(hi, "_write_warning_file", wraps=hi._write_warning_file) as warn:
+                with self.assertRaises(hi.InstallError) as ctx:
+                    self.install()
+        self.assertGreaterEqual(calls["n"], 4)
+        self.assertEqual(ctx.exception.code, "adopt_rollback_failed")
+        self.assertEqual(ctx.exception.__cause__.code, "acl_failed")
+        self.assertIn("复核旧运行时内容失败", str(warn.call_args.args[1]))
+        self.assertTrue(self.running)
+
+    def test_migration_rollback_orphan_daemon_reports_manual_restart(self):
+        """F16: 孤儿 daemon(live_task_exists=False)回滚不 _start_task, 告警提示人工重启。"""
+        self._setup_flat_layout()
+        self.task_state = "absent"
+        snap = self._flat_snapshot()
+        self.acl_error = hi.InstallError("acl_failed", "假 ACL 失败")
+        with mock.patch.object(hi, "_write_warning_file", wraps=hi._write_warning_file) as warn:
             with self.assertRaises(hi.InstallError) as ctx:
                 self.install()
-        self.assertEqual(ctx.exception.code, "downgrade_refused")
-        run.assert_not_called()
-        delegate.assert_not_called()
-        self.assertEqual(self.marker()["runtime_version"], "9.9.9")
-        with mock.patch.object(hi.subprocess, "run", side_effect=self._clean_run()) as run:
-            result = self.install(force=True)
-        self.assertTrue(run.called)
+        self.assertEqual(ctx.exception.code, "adopt_rollback_failed")
+        self.assertEqual(ctx.exception.__cause__.code, "acl_failed")
+        self.assertIn("无计划任务托管, 需人工重启", str(warn.call_args.args[1]))
+        self.assertEqual(self.start_calls, 0)
+        self._assert_flat_restored(snap)
+
+    def test_migration_rollback_start_task_failure_collected(self):
+        """F16: 回滚中 _start_task 抛错被收集进 rollback_errors, 抛 adopt_rollback_failed 并告警。"""
+        self._setup_flat_layout()
+        self.acl_error = hi.InstallError("acl_failed", "假 ACL 失败")
+        with mock.patch.object(hi, "_start_task",
+                               side_effect=hi.InstallError("task_start_failed", "假启动任务失败")):
+            with mock.patch.object(hi, "_write_warning_file", wraps=hi._write_warning_file) as warn:
+                with self.assertRaises(hi.InstallError) as ctx:
+                    self.install()
+        self.assertEqual(ctx.exception.code, "adopt_rollback_failed")
+        self.assertEqual(ctx.exception.__cause__.code, "acl_failed")
+        self.assertIn("重启计划任务", str(warn.call_args.args[1]))
+        self.assertIn("假启动任务失败", str(warn.call_args.args[1]))
+
+    def test_migration_noop_when_root_marker_missing_and_only_launcher(self):
+        """F17: 缺根 marker 且 runtime 仅余有效固定启动器 → no-op 交事务; 篡改/_sha256_file OSError 则 corrupt_install。"""
+        self._setup_flat_layout()
+        runtime = hi.runtime_dir(self.root)
+        shutil.rmtree(runtime)
+        hi.version_path(self.root).unlink()
+        self._real_deploy_launcher(self.root)
+        result = self.install()
+        self.assertEqual([p["layout"] for p in self.invoke_payloads], ["versioned"])
         self.assertTrue(result["runtime_changed"])
+        self.assertEqual(hi.read_current(self.root), hi.version_dir_name(
+            hi.RUNTIME_VERSION, hi.build_source_manifest(str(self.src))["digest"]))
+
+        # 篡改固定启动器内容 → sha256 不匹配
+        shutil.rmtree(runtime)
+        hi.current_path(self.root).unlink()
+        shutil.rmtree(hi.versions_dir(self.root))
+        runtime.mkdir()
+        (runtime / hi.LAUNCHER_FILENAME).write_bytes(b"tampered\n")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        # _sha256_file 抛 OSError 子分支(仅对启动器注入, 避免影响 build_source_manifest)
+        real_sha256 = hi._sha256_file
+
+        def _flaky_sha256(path):
+            p = Path(path)
+            if p.name == hi.LAUNCHER_FILENAME and p.parent == runtime:
+                raise OSError("假读取失败")
+            return real_sha256(path)
+
+        with mock.patch.object(hi, "_sha256_file", side_effect=_flaky_sha256):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install()
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+
+    def test_migration_uac_window_daemon_promoted_to_running(self):
+        """F19/F15: 父进程未见 daemon 而提权侧 _daemon_running() 转 True → 提权停 daemon 且摘要如实回报; 失败回滚重启。"""
+        self._setup_flat_layout()
+        self.running = False
+        real_invoke = hi._invoke_apply
+
+        def _promote_then_invoke(payload):
+            self.running = True  # UAC 等待窗口内被计划任务拉起
+            return real_invoke(payload)
+
+        with mock.patch.object(hi, "_invoke_apply", side_effect=_promote_then_invoke):
+            result = self.install()
+        self.assertFalse(self.invoke_payloads[0]["daemon_was_running"])
+        self.assertIn(True, self.ensure_stop_args)
+        self.assertTrue(result["daemon_was_running"])
+        self.assertTrue(result["daemon_stopped"])
+        self.assertTrue(self.running)
+        self.assertEqual(hi.read_current(self.root), result["adopted_name"])
+
+        # 同场景注入收养失败 → 回滚依 stopped_daemon 重启 daemon
+        shutil.rmtree(self.root)
+        self._setup_flat_layout()
+        self.running = False
+        self.start_calls = 0
+        self.acl_error = hi.InstallError("acl_failed", "假 ACL 失败")
+        with mock.patch.object(hi, "_invoke_apply", side_effect=_promote_then_invoke):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install()
+        self.assertEqual(ctx.exception.code, "acl_failed")
+        self.assertIn(True, self.ensure_stop_args)
+        self.assertEqual(self.start_calls, 1)
+        self.assertTrue(self.running)
+
+    def test_migration_apply_adopt_payload_guards(self):
+        """F20: 提权载荷前置守卫直接命中(adopted_name 不符/target 已存在/路径为链接), 磁盘零改动。"""
+        marker = self._setup_flat_layout()
+        old_name = hi.version_dir_name(marker["runtime_version"], marker["source_digest"])
+        base_payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "install",
+            "layout": "adopt",
+            "root": str(self.root),
+            "adopted_name": old_name,
+            "stop_daemon": False,
+            "task_exists": True,
+            "daemon_was_running": False,
+        }
+        snap = self._flat_snapshot()
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.apply_payload(dict(base_payload, adopted_name=hi.version_dir_name("1.0.0", "deadbeef")))
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(self._flat_snapshot(), snap)
+
+        hi.versions_dir(self.root).mkdir()
+        (hi.versions_dir(self.root) / old_name).mkdir()
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.apply_payload(base_payload)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(self._flat_snapshot(), snap)
+        (hi.versions_dir(self.root) / old_name).rmdir()
+        hi.versions_dir(self.root).rmdir()
+
+        try:
+            os.symlink(self.base / "nonexistent-versions", hi.versions_dir(self.root))
+        except OSError as exc:
+            self.skipTest(f"当前环境无创建符号链接权限: {exc}")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.apply_payload(base_payload)
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(self._flat_snapshot(), snap)
 
 
 class LayoutPointerTests(unittest.TestCase):
@@ -4264,14 +4621,39 @@ class InstallTxTests(InstallFlowBase):
         self.assertEqual(self.start_calls, 0)
 
     def test_fresh_install_failure_removes_current_pointer(self):
-        """F21: 全新安装(old_name 空)提交点前失败回退删除 current, 不留半安装态。"""
+        """F21/F6: 全新安装(old_name 空)提交点前失败回退删除 current 与本次部署的启动器目录, 不留半安装态。"""
         payload = self._tx_payload(self._make_variant(), previous_name="")
         self.stop_daemon_error = hi.InstallError("daemon_running", "假停不掉")
         with self.assertRaises(hi.InstallError) as ctx:
             hi._apply_install_tx(payload)
         self.assertEqual(ctx.exception.code, "daemon_running")
         self.assertFalse(hi.current_path(self.root).exists())
+        self.assertFalse((hi.runtime_dir(self.root) / hi.LAUNCHER_FILENAME).exists())
+        self.assertFalse(hi.runtime_dir(self.root).exists())
         self.assertEqual(self.start_calls, 1)
+
+    def test_install_tx_deploys_launcher_and_failure_keeps_old_launcher(self):
+        """F6: _apply_install_tx 部署固定启动器; deploy_launcher 抛错时旧启动器未被动、无半安装态。"""
+        variant = self._make_variant()
+        self.install(source_dir=str(variant))
+        self.assertEqual(hi.verify_launcher(self.root), hi.LAUNCHER_SHA256)
+        old_launcher = hi.launcher_path(self.root).read_bytes()
+        self.order.clear()
+        self.start_calls = 0
+        real_deploy_launcher = hi.deploy_launcher
+
+        def _flaky_deploy_launcher(root):
+            self.order.append("launcher_fail")
+            raise hi.InstallError("corrupt_install", "假启动器部署失败")
+
+        with mock.patch.object(hi, "deploy_launcher", side_effect=_flaky_deploy_launcher):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install(source_dir=str(self._make_variant(tag="variant3")))
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        self.assertEqual(hi.launcher_path(self.root).read_bytes(), old_launcher)
+        self.assertNotIn("pointer", self.order)
+        self.assertNotIn("stop", self.order)
+        self.assertEqual(self.start_calls, 0)
 
     def test_task_only_change_registers_without_deploy(self):
         """F1: 仅任务变更(files 空)走注册+启动, 不部署/不切指针/不健康握手。"""

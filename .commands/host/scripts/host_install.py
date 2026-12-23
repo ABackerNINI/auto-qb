@@ -142,11 +142,7 @@ if HEALTH_WORST_CASE_MAX_SECONDS >= ELEVATE_TIMEOUT_SECONDS:
     raise RuntimeError(
         f"健康窗口最坏预算 {HEALTH_WORST_CASE_MAX_SECONDS:.1f}s 必须小于提权超时 {ELEVATE_TIMEOUT_SECONDS:.1f}s"
     )
-DELEGATE_TIMEOUT_SECONDS = 180.0
 MAX_PAYLOAD_CHARS = 24000
-# 安装自带卸载入口: 仅按 <root>/runtime 下的相对文件名定位, 不含任何旧名/旧根知识
-SELF_UNINSTALL_CLI = "host_cli.py"
-SELF_UNINSTALL_INSTALLER = "host_install.py"
 
 _VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)\.([0-9]+)$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -381,152 +377,6 @@ def version_dir_name(runtime_version, source_digest) -> str:
     if not isinstance(source_digest, str) or _SHA256_RE.fullmatch(source_digest) is None:
         raise InstallError("corrupt_install", f"source_digest 非法: {source_digest!r}")
     return _check_version_dir_name(f"{runtime_version}-{source_digest[:8]}")
-
-
-# ------------------------------------------------------------------ 安装自带卸载入口(自包含)
-
-
-def _runtime_uninstall_entry(root: Path, *, verify_digest: bool = False) -> tuple[Path, Path] | None:
-    """定位约定根自带的卸载入口, 返回 (cli, installer); 不可识别返回 None。
-
-    先做结构性识别: <root>/runtime/host_cli.py 与 host_install.py 都在、可读 UTF-8,
-    且分别含 cmd_uninstall / def uninstall 符号。不扫描公共目录、不硬编码旧名/旧根。
-    verify_digest=True(委托路径必开)时再加完整性校验: marker 必须可读且 files 中两项脚本
-    的 sha256 与磁盘文件一致; marker 缺失/损坏/文件清单非法/摘要不一致都返回 None ——
-    绝不执行未验证的安装目录脚本。
-    """
-    runtime = runtime_dir(root)
-    cli = runtime / SELF_UNINSTALL_CLI
-    installer = runtime / SELF_UNINSTALL_INSTALLER
-    if not (cli.is_file() and installer.is_file()):
-        return None
-    try:
-        cli_text = cli.read_text(encoding="utf-8")
-        installer_text = installer.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
-    if "cmd_uninstall" not in cli_text or "def uninstall(" not in installer_text:
-        return None
-    if verify_digest:
-        try:
-            marker = read_version_marker(root)
-        except InstallError:
-            return None
-        if marker is None:
-            return None
-        files = marker.get("files")
-        if not isinstance(files, dict):
-            return None
-        for path, name in ((cli, SELF_UNINSTALL_CLI), (installer, SELF_UNINSTALL_INSTALLER)):
-            meta = files.get(name)
-            if not isinstance(meta, dict):
-                return None
-            expected = meta.get("sha256")
-            if not isinstance(expected, str) or _SHA256_RE.match(expected) is None:
-                return None
-            try:
-                actual = _sha256_file(path)
-            except OSError:
-                return None
-            if actual != expected:
-                return None
-    return cli, installer
-
-
-def _is_current_installation(installer: Path) -> bool:
-    """被委托进程若正运行在安装目录那份 host_install.py 里, 则不再委托(递归自防)。"""
-    try:
-        return Path(installer).resolve() == Path(__file__).resolve()
-    except OSError:
-        return False
-
-
-def _uninstall_should_delegate(root: Path, entry) -> bool:
-    """仅当自带卸载入口可识别且已装运行时非当前源时委托(旧卸旧)。
-
-    同版本由当前代码直接卸载, 避免无谓的二次进程与输出丢失; 标记损坏/缺失/当前源不可读时
-    一律不委托 —— 没有可信依据时不能执行安装目录那份脚本, 改由当前代码按现有口径处理。
-    """
-    if entry is None:
-        return False
-    try:
-        marker = read_version_marker(root)
-        current = build_source_manifest()
-    except InstallError:
-        return False
-    if marker is None:
-        return False
-    return marker.get("source_digest") != current["digest"]
-
-
-def _delegate_uninstall(root: Path, env, cli: Path, *, purge_data: bool) -> dict:
-    """委托安装目录自带的 host_cli.py 卸载; 子进程非 0/超时/异常一律抛 InstallError(D10)。
-
-    委托的是安装目录那份代码(命令行指向 runtime 下的 cli), 解释器用当前进程的绝对路径
-    (不经 PATH 解析, 也不让 pythonw.exe 吞掉输出), 当前代码只负责构造命令行与判定结果,
-    不直接删任务/运行时/数据。--install-dir 与 --purge-data 原样透传, 等价于调用方显式传
-    install_root。子进程 rc=0 后仍复核 runtime/版本标识/计划任务的真实落地结果, 有残留即抛
-    delegate_uninstall_incomplete, 不合成一个假的「已卸载」摘要。
-    """
-    args = [_delegate_python(), str(cli), "uninstall", "--install-dir", str(root)]
-    if purge_data:
-        args.append("--purge-data")
-    child_env = dict(env)
-    try:
-        proc = subprocess.run(
-            args, env=child_env, capture_output=True, text=True,
-            timeout=DELEGATE_TIMEOUT_SECONDS, check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise InstallError(
-            "delegate_uninstall_timeout",
-            f"自带卸载超时({DELEGATE_TIMEOUT_SECONDS:.0f}s): {cli}; 请手工核查安装目录 {root} 与计划任务 {TASK_NAME}",
-        ) from exc
-    except OSError as exc:
-        raise InstallError(
-            "delegate_uninstall_failed",
-            f"无法启动自带卸载 {cli}: {exc}; 请手工运行 `python host_cli.py uninstall --install-dir {root}`",
-        ) from exc
-    if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip()[:400]
-        raise InstallError(
-            "delegate_uninstall_failed",
-            f"自带卸载失败(rc={proc.returncode}): {detail}; 请手工核查 {root} 与计划任务 {TASK_NAME}",
-        )
-    runtime = runtime_dir(root)
-    marker_path = version_path(root)
-    runtime_removed = not (runtime.exists() or runtime.is_symlink())
-    marker_removed = not (marker_path.exists() or marker_path.is_symlink())
-    task_state = _task_state() if IS_WINDOWS else "unsupported"
-    task_removed = task_state in ("absent", "unsupported")
-    if not runtime_removed or not marker_removed or task_state == "present":
-        residual = []
-        if not runtime_removed:
-            residual.append(str(runtime))
-        if not marker_removed:
-            residual.append(str(marker_path))
-        if task_state == "present":
-            residual.append(f"计划任务 {TASK_NAME}")
-        raise InstallError(
-            "delegate_uninstall_incomplete",
-            f"自带卸载子进程返回成功但落地复核仍有残留: {', '.join(residual)}; 请手工核查 {root}",
-        )
-    return {
-        "install_root": str(root),
-        "runtime_dir": str(runtime),
-        "data_dir": str(effective_data_dir(root, env)),
-        "runtime_removed": runtime_removed,
-        "marker_removed": marker_removed,
-        "task_name": TASK_NAME,
-        "task_state": task_state,
-        "task_removed": task_removed,
-        "data_state": "purged" if purge_data else "preserved",
-        "purged_dirs": [],
-        "marker_error": None,
-        "delegated": True,
-        "delegate_entry": str(cli),
-        "delegate_output": (proc.stdout or "")[:4000],
-    }
 
 
 def _version_tuple(text) -> tuple[int, int, int]:
@@ -846,7 +696,6 @@ def _resolve_python() -> str:
 
     D13 后新任务与提权子进程一律走 _task_python() 的 base_prefix 绝对路径, 不再依赖 PATH;
     本函数仅留给 inspect_install 展示侧识别旧任务记录的裸命令名, 不用于新任务或提权子进程。
-    委托卸载另有独立的可信解释器入口 _delegate_python(), 详见该函数说明。
     """
     return "pythonw.exe" if IS_WINDOWS else "python3"
 
@@ -884,20 +733,6 @@ def _task_python() -> str:
     if not exe.is_file():
         raise InstallError("interpreter_missing", f"base_prefix/bin 与 sys.executable 下都找不到系统 Python: {base}")
     return str(exe)
-
-
-def _delegate_python() -> str:
-    """自带卸载委托子进程的解释器: 当前进程 sys.executable 的绝对路径, 不经 PATH 解析。
-
-    Windows 上若当前解释器是 pythonw.exe(无控制台、stdout/stderr 丢失会让委托输出透传失效、
-    失败原因也看不到)且同目录存在 python.exe, 则改用 python.exe; 其余情况原样返回绝对路径。
-    """
-    exe = os.path.abspath(os.fspath(sys.executable))
-    if IS_WINDOWS and os.path.basename(exe).lower() == "pythonw.exe":
-        sibling = os.path.join(os.path.dirname(exe), "python.exe")
-        if os.path.isfile(sibling):
-            return sibling
-    return exe
 
 
 def _in_current_user_writable_dir(text: str, environ) -> bool:
@@ -1946,8 +1781,157 @@ def _sweep_stale_uninstall_trash(root: Path) -> tuple[list[str], list[str]]:
     return deferred, residual
 
 
+def _apply_adopt(payload: dict) -> dict:
+    """提权侧 B1 可逆 rename 收养事务(§03/D14): 停旧 daemon -> 加固 versions ->
+    rename runtime 到版本目录 -> 搬根 version.json -> 部署固定启动器 -> 写 current。
+    全程在提权上下文执行(非提权父进程无权操作受 _RUNTIME_ACL_SDDL 保护的目录);
+    任一步失败逆序回滚并复核旧扁平布局确已恢复, 回滚失败落 error/warning 并明确提示人工介入。
+    """
+    root = _payload_root(payload)
+    old_name = _check_version_dir_name(payload.get("adopted_name"))
+    runtime = runtime_dir(root)
+    marker_path = version_path(root)
+    versions = versions_dir(root)
+    cur = current_path(root)
+    target = version_dir(root, old_name)
+    for path in (cur, versions, runtime, marker_path):
+        if _is_link_or_junction(path):
+            raise InstallError("corrupt_install", f"收养路径为符号链接或联接: {path}")
+    marker = read_version_marker(root)
+    if marker is None or not runtime.is_dir():
+        raise InstallError("corrupt_install", "收养前旧扁平布局已变化(marker 或运行时缺失)")
+    installed_files = _file_manifest(runtime)
+    if installed_files != marker["files"] or REQUIRED_SOURCE_FILES - set(installed_files):
+        raise InstallError("corrupt_install", "收养前旧扁平运行时与版本标识不一致")
+    if version_dir_name(str(marker["runtime_version"]), marker["source_digest"]) != old_name:
+        raise InstallError("corrupt_install", "收养目标版本目录名与旧版本标识不一致")
+    if target.exists() or _is_link_or_junction(target):
+        raise InstallError("corrupt_install", f"收养目标版本目录已存在: {target}")
+
+    task_skipped = not IS_WINDOWS
+    # F2/F16: 提权侧按实时任务面停 daemon, 覆盖 UAC 等待窗口内被任务拉起的情形
+    live_task_exists = _task_state() == "present" if not task_skipped else False
+    daemon_was_running = _daemon_running()
+    stopped_daemon = False
+    if payload.get("stop_daemon") and not task_skipped:
+        if daemon_was_running or _daemon_running():
+            _ensure_daemon_stopped(live_task_exists)
+            stopped_daemon = True
+
+    versions_created = False
+    runtime_renamed = False
+    marker_moved = False
+    launcher_deployed = False
+    current_written = False
+    check_versions = None
+    try:
+        versions.mkdir(parents=True, exist_ok=True)
+        versions_created = True
+        # F14: 与 _deploy_version_dir 一致, 固定 versions 目录身份并在每次提权写/ACL/rename/删除前复核
+        check_versions = _pinned_versions_guard(versions)
+        check_versions()
+        _apply_protected_acl(versions, _RUNTIME_ACL_SDDL)
+        check_versions()
+        _rename_with_retry(runtime, target, task_exists=live_task_exists)
+        runtime_renamed = True
+        check_versions()
+        os.rename(marker_path, target / VERSION_FILENAME)
+        marker_moved = True
+        check_versions()
+        _verify_version_dir_self(target, old_name)
+        check_versions()
+        _harden_tree_acl(versions, _RUNTIME_ACL_SDDL)
+        check_versions()
+        deploy_launcher(root)
+        launcher_deployed = True
+        check_versions()
+        write_current(root, old_name)
+        current_written = True
+    except BaseException as original_exc:  # noqa: BLE001
+        # F3: 逆序回滚每步显式收集失败, 不静默吞错
+        rollback_errors: list[str] = []
+        if current_written:
+            try:
+                cur.unlink()
+            except OSError as exc:
+                rollback_errors.append(f"删除 {cur}: {exc}")
+        if launcher_deployed:
+            try:
+                if check_versions is not None:
+                    check_versions()
+                _remove_tree_under(root, runtime)
+            except (InstallError, OSError) as exc:
+                rollback_errors.append(f"删除 {runtime}: {exc}")
+        if marker_moved:
+            try:
+                os.rename(target / VERSION_FILENAME, marker_path)
+            except OSError as exc:
+                rollback_errors.append(f"恢复 {marker_path}: {exc}")
+        if runtime_renamed:
+            try:
+                if check_versions is not None:
+                    check_versions()
+                os.rename(target, runtime)
+            except (InstallError, OSError) as exc:
+                rollback_errors.append(f"恢复 {runtime}: {exc}")
+        if versions_created:
+            try:
+                if check_versions is not None:
+                    check_versions()
+                versions.rmdir()
+            except (InstallError, OSError) as exc:
+                rollback_errors.append(f"删除 {versions}: {exc}")
+        # F3: 复核旧扁平布局确已恢复(current/versions 清空, runtime + 根 version.json 就位)
+        if cur.exists() or cur.is_symlink():
+            rollback_errors.append(f"仍残留活动版本指针: {cur}")
+        if versions.exists() or versions.is_symlink():
+            rollback_errors.append(f"仍残留版本目录根: {versions}")
+        if not runtime.is_dir() or _is_link_or_junction(runtime):
+            rollback_errors.append(f"旧运行时目录未恢复: {runtime}")
+        if not marker_path.is_file() or _is_link_or_junction(marker_path):
+            rollback_errors.append(f"根版本标识未恢复: {marker_path}")
+        # F13: 清单复核异常也收集进 rollback_errors, 绝不冲出 except 掩盖 original_exc
+        try:
+            restored_marker = read_version_marker(root) if marker_path.is_file() else None
+            restored_files = _file_manifest(runtime) if runtime.is_dir() else None
+        except (InstallError, OSError) as exc:
+            rollback_errors.append(f"复核旧运行时内容失败: {exc}")
+            restored_marker, restored_files = None, None
+        if restored_marker is None or (restored_files is not None and restored_files != restored_marker["files"]):
+            rollback_errors.append(f"旧运行时内容与根版本标识不一致: {runtime}")
+        # F2: 按实际任务存在性恢复 daemon 运行态; 无任务托管的孤儿 daemon 明确登记告警
+        if not task_skipped and (payload.get("daemon_was_running") or stopped_daemon) and not _daemon_running():
+            if live_task_exists:
+                try:
+                    _start_task()
+                except Exception as exc:  # noqa: BLE001
+                    rollback_errors.append(f"重启计划任务 {TASK_NAME}: {exc}")
+            else:
+                rollback_errors.append("停掉的 daemon 无计划任务托管, 需人工重启")
+        if rollback_errors:
+            message = "B1 收养回滚不完整, 旧扁平布局未确认恢复: " + "; ".join(rollback_errors) + f"; 请手工核查 {root}"
+            _write_warning_file(payload, ["B1 收养回滚未完成", *rollback_errors],
+                                extra={"adopt_rollback_failed": rollback_errors})
+            _write_error_file(payload, "adopt_rollback_failed", message)
+            print(f"[WARN] {message}", file=sys.stderr)
+            raise InstallError("adopt_rollback_failed", message) from original_exc
+        raise
+    # F15: 提权侧 daemon 停启事实经 warning 文件回传父进程, 覆盖 UAC 窗口内被任务拉起的情形
+    _write_warning_file(payload, [], extra={
+        "adopt_daemon_was_running": daemon_was_running,
+        "adopt_daemon_stopped": stopped_daemon,
+    })
+    return {
+        "adopted_name": old_name,
+        "daemon_was_running": daemon_was_running,
+        "daemon_stopped": stopped_daemon,
+    }
+
+
 def _apply_install(payload: dict) -> dict:
-    """提权侧安装: 版本目录走升级事务(_apply_install_tx), 旧扁平布局走原部署。"""
+    """提权侧安装: B1 收养走 _apply_adopt, 版本目录走升级事务(_apply_install_tx), 旧扁平布局走原部署。"""
+    if payload.get("layout") == "adopt":
+        return _apply_adopt(payload)
     if payload.get("layout") == "versioned":
         return _apply_install_tx(payload)
     root = _payload_root(payload)
@@ -2219,7 +2203,7 @@ def _warning_path(root: Path) -> Path:
 def _write_warning_file(payload: dict, warnings: list[str], extra: dict | None = None) -> None:
     """把非致命告警(如残留 .runtime.old.*)回传父进程; 独占创建, 占位不覆盖。"""
     path = payload.get("warning_path")
-    if not isinstance(path, str) or not path.strip() or not warnings:
+    if not isinstance(path, str) or not path.strip() or (not warnings and not extra):
         return
     data: dict = {"warnings": list(warnings)}
     if isinstance(extra, dict):
@@ -2263,59 +2247,12 @@ def _read_cleanup_lists(payload: dict) -> tuple[list[str], list[str]]:
     return _items("cleanup_deferred"), _items("cleanup_residual")
 
 
-def _install_should_delegate(root: Path, source_manifest: dict, entry) -> bool:
-    """升级编排判据: 约定根上有可识别且非当前的旧安装才委托旧代码卸载。
-
-    同版本幂等重装返回 False(零副作用); 标记损坏/缺失/runtime 文件清单读取失败一律返回
-    False —— 没有可信依据时不能执行安装目录那份脚本, 由当前代码按现有口径报错或重装。
-    旧命名安装不在约定根, 天然不碰。
-    """
-    if entry is None:
-        return False
-    try:
-        marker = read_version_marker(root)
-    except InstallError:
-        return False
-    if marker is None:
-        return False
-    runtime = runtime_dir(root)
-    try:
-        installed_files = _file_manifest(runtime) if runtime.is_dir() else {}
-    except InstallError:
-        return False
-    current = (
-        marker["runtime_version"] == RUNTIME_VERSION
-        and marker.get("protocol_version") == PROTOCOL_VERSION
-        and marker.get("source_digest") == source_manifest["digest"]
-        and installed_files == source_manifest["files"]
-    )
-    return not current
-
-
 def _downgrade_error(previous_version: str) -> InstallError:
-    """降级拒绝的唯一文案: 委托前守卫与 _install_locked 共用, 避免两处口径分叉。"""
+    """降级拒绝的唯一文案: B1 收养、_install_tx_locked 与旧扁平兼容路径共用, 避免口径分叉。"""
     return InstallError(
         "downgrade_refused",
         f"已安装版本 {previous_version} 高于当前源版本 {RUNTIME_VERSION}; 拒绝降级(确认要降级请加 --force)",
     )
-
-
-def _guard_downgrade_before_delegation(root: Path, source_version: tuple, force: bool) -> None:
-    """委托旧代码卸载前先挡降级: 已装版本高于当前源且未 force 时直接拒绝。
-
-    否则「旧卸旧新装新」会先由旧代码删掉更高版本, 再装低版本, 变成无声降级。
-    标记损坏/缺失不在本守卫拦: 此时 _runtime_uninstall_entry(verify_digest=True) 返回 None,
-    根本不会委托, 后续 _install_locked 按原口径报错。
-    """
-    try:
-        marker = read_version_marker(root)
-    except InstallError:
-        return
-    if marker is None:
-        return
-    previous_version = str(marker["runtime_version"])
-    if _version_tuple(previous_version) > source_version and not force:
-        raise _downgrade_error(previous_version)
 
 
 # ------------------------------------------------------------------ 安装
@@ -2326,11 +2263,128 @@ def _is_versioned_layout(root: Path) -> bool:
     return current_path(root).exists() or versions_dir(root).exists()
 
 
+def _is_flat_layout(root: Path) -> bool:
+    """旧扁平布局判据: 无 current/versions 新布局, 且存在 runtime 目录或根 version.json。"""
+    if _is_versioned_layout(root):
+        return False
+    return any(
+        p.exists() or p.is_symlink()
+        for p in (runtime_dir(root), version_path(root))
+    )
+
+
+def _adopt_flat_layout_locked(root: Path, source_version: tuple, *, force: bool) -> dict | None:
+    """B1 可逆 rename 收养父进程侧(§03/D14, 全程 rename 可逆、零委托)。
+
+    父进程只做非提权校验(旧根 version.json + 磁盘文件/digest 自洽、降级守卫、链接拒绝)、
+    尽力预停 daemon，再构造 layout=adopt 载荷交 _invoke_apply 提权侧(_apply_adopt)执行
+    ACL 加固、rename、搬 marker、部署启动器、写 current 与逆序回滚；父进程事后复核新布局落地。
+    新鲜安装(无 runtime 且无根 marker)返回 None(no-op)。
+    """
+    runtime = runtime_dir(root)
+    marker_path = version_path(root)
+    versions = versions_dir(root)
+    cur = current_path(root)
+    # 新布局关键路径若为符号链接/联接, 绝不误判为扁平后覆盖
+    for path in (cur, versions):
+        if _is_link_or_junction(path):
+            raise InstallError("corrupt_install", f"新布局路径为符号链接或联接: {path}")
+    if _is_link_or_junction(runtime):
+        raise InstallError("unsafe_path", f"拒绝收养符号链接/联接运行时: {runtime}")
+    if _is_link_or_junction(marker_path):
+        raise InstallError("corrupt_install", f"版本标识为符号链接或联接: {marker_path}")
+    marker = read_version_marker(root)
+    if marker is None:
+        if runtime.exists():
+            # 全新安装/迁移回滚可能残留纯固定启动器目录(无根 marker), 由后续事务核验/重部署
+            if runtime.is_dir() and not _is_link_or_junction(runtime):
+                entries = [p.name for p in runtime.iterdir()]
+                if entries == [LAUNCHER_FILENAME]:
+                    try:
+                        if _sha256_file(runtime / LAUNCHER_FILENAME) == LAUNCHER_SHA256:
+                            return None
+                    except OSError:
+                        pass
+            raise InstallError(
+                "corrupt_install",
+                f"运行时目录已存在但缺少版本标识 {marker_path}: {runtime}; 请先清理或运行 host.uninstall",
+            )
+        return None  # 新鲜安装: 无旧扁平布局可收养
+    if not runtime.is_dir():
+        raise InstallError("corrupt_install", f"版本标识存在但运行时目录缺失: {runtime}")
+    installed_files = _file_manifest(runtime)
+    if installed_files != marker["files"]:
+        raise InstallError("corrupt_install", f"旧扁平运行时文件与版本标识不一致: {runtime}")
+    missing = REQUIRED_SOURCE_FILES - set(installed_files)
+    if missing:
+        raise InstallError("corrupt_install", f"旧扁平运行时缺少必需脚本: {', '.join(sorted(missing))}")
+    previous_version = str(marker["runtime_version"])
+    installed_version = _version_tuple(previous_version)
+    if installed_version > source_version and not force:
+        raise _downgrade_error(previous_version)
+    old_name = version_dir_name(previous_version, marker["source_digest"])
+    target = version_dir(root, old_name)
+    if target.exists() or _is_link_or_junction(target):
+        raise InstallError("corrupt_install", f"收养目标版本目录已存在: {target}")
+
+    task_skipped = not IS_WINDOWS
+    task_state = "unsupported" if task_skipped else _require_task_state("迁移")
+    task_exists = task_state == "present"
+    daemon_was_running = _daemon_running()
+    # F2: 非提权父进程尽力预停(Medium IL 无权结束 High IL daemon 时失败不在此判死,
+    # 由提权载荷 stop_daemon 恒 true 再停 + UAC 窗口后在线复核); 停不掉交提权侧。
+    prestopped = False
+    if daemon_was_running and not task_skipped:
+        prestopped = _try_stop_daemon_for_change(task_exists)
+
+    error_path = _error_path(root)
+    warning_path = _warning_path(root)
+    payload = {
+        "schema": PAYLOAD_SCHEMA,
+        "action": "install",
+        "layout": "adopt",
+        "root": str(root),
+        "error_path": str(error_path),
+        "warning_path": str(warning_path),
+        "adopted_name": old_name,
+        "stop_daemon": not task_skipped,
+        "task_exists": task_exists,
+        "daemon_was_running": daemon_was_running,
+    }
+    try:
+        _invoke_apply(payload)
+        adopt_report = _read_warning_payload(payload)
+        adopt_warnings = adopt_report.get("warnings") or []
+        if adopt_warnings:
+            print(f"[WARN] B1 收养告警: {', '.join(str(x) for x in adopt_warnings)}", file=sys.stderr)
+    finally:
+        for temp_path in (error_path, warning_path):
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+    # 父进程复核新布局落地: current 指向基线、根 version.json 已迁入版本目录、固定启动器完整
+    if read_current(root) != old_name:
+        raise InstallError("corrupt_install", f"B1 收养后活动版本指针未指向基线 {old_name}")
+    if marker_path.exists() or marker_path.is_symlink():
+        raise InstallError("corrupt_install", f"B1 收养后根版本标识仍残留: {marker_path}")
+    verify_launcher(root)
+    return {
+        "adopted_name": old_name,
+        "previous_version": previous_version,
+        "daemon_was_running": daemon_was_running,
+        "daemon_prestopped": prestopped,
+        "task_state": task_state,
+        "elevated_daemon_was_running": bool(adopt_report.get("adopt_daemon_was_running")),
+        "elevated_daemon_stopped": bool(adopt_report.get("adopt_daemon_stopped")),
+    }
+
+
 def install(install_root=None, *, source_dir=None, environ=None, force: bool = False) -> dict:
     """安装/升级/幂等重装宿主转发运行时与计划任务; 返回结果摘要 dict。
 
-    新布局走 §03 版本目录升级事务(_install_tx_locked); 旧扁平安装在本步作为过渡桩继续走
-    _install_locked, B1 存量收养留待 migration 步实现。
+    全程单一安装锁内分派(无委托): 旧扁平安装先经 B1 可逆 rename 收养(_adopt_flat_layout_locked),
+    再统一走 §03 版本目录升级事务(_install_tx_locked); 新布局与新鲜安装直接走该事务。
     """
     env = os.environ if environ is None else environ
     root = _resolve_root(install_root, env)
@@ -2341,25 +2395,22 @@ def install(install_root=None, *, source_dir=None, environ=None, force: bool = F
         root.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise InstallError("mkdir_failed", f"无法创建安装目录 {root}: {exc}") from exc
-    # 旧扁平安装的委托卸载必须发生在持锁之前(子进程会争同一把锁); 仅当预检为非版本目录布局时预委托。
-    # 事务/过渡桩的最终分派统一在持锁后重判(F8), 消除判定与持锁之间的布局竞态。
-    if not _is_versioned_layout(root):
-        # 降级守卫必须在任何委托之前: 已装版本更高且未 force 时直接拒绝, 不让旧代码先卸载。
-        _guard_downgrade_before_delegation(root, source_version, force)
-        # 升级编排「旧卸旧新装新」: 约定根上有可识别且非当前的旧安装, 先委托旧代码卸载(保留数据),
-        # 再全新安装; 委托失败即中止。仅委托通过 sha256 校验的自带脚本, 当前代码就是安装目录那份时
-        # (entry==本文件)不自委托。
-        entry = _runtime_uninstall_entry(root, verify_digest=True)
-        if entry is not None and _is_current_installation(entry[1]):
-            entry = None
-        if _install_should_delegate(root, source_manifest, entry):
-            _delegate_uninstall(root, env, entry[0], purge_data=False)
     lock = host_state.FileLock(root / LOCK_FILENAME, timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
     try:
         with lock.locked():
-            if _is_versioned_layout(root):
-                return _install_tx_locked(root, data_dir, source_manifest, source_version, environ=env, force=force)
-            return _install_locked(root, data_dir, source_manifest, source_version, environ=env, force=force)
+            adopt = _adopt_flat_layout_locked(root, source_version, force=force) if _is_flat_layout(root) else None
+            result = _install_tx_locked(root, data_dir, source_manifest, source_version, environ=env, force=force)
+            if adopt is not None:
+                # F4/F15: 保留 B1 收养的父子停启历史与基线事实, 含 UAC 窗口内提权侧实测 daemon
+                elevated_was_running = bool(adopt.get("elevated_daemon_was_running"))
+                elevated_stopped = bool(adopt.get("elevated_daemon_stopped"))
+                result["adopted_name"] = adopt["adopted_name"]
+                result["adopt_task_state"] = adopt["task_state"]
+                result["daemon_was_running"] = bool(
+                    adopt["daemon_was_running"] or elevated_was_running or result["daemon_was_running"])
+                result["daemon_stopped"] = bool(
+                    adopt["daemon_was_running"] or elevated_was_running or elevated_stopped or result["daemon_stopped"])
+            return result
     except host_state.StateError as exc:
         if getattr(exc, "code", None) == "lock_timeout":
             raise InstallError("lock_timeout", f"另一个安装/卸载进程正在操作 {root}: {exc}") from exc
@@ -2860,6 +2911,8 @@ def _apply_install_tx(payload: dict) -> dict:
         marker = _parse_version_marker(new_dir / VERSION_FILENAME)
         expected_version = marker["runtime_version"]
         expected_protocol = marker["protocol_version"]
+        # 固定薄启动器(任务 XML 指向此处)随版本目录一并原子部署, 失败不触碰旧启动器
+        deploy_launcher(root)
         # ② 原子切 current → <new>(os.replace; 此刻旧版本目录仍在)
         try:
             write_current(root, new_name)
@@ -2897,11 +2950,17 @@ def _apply_install_tx(payload: dict) -> dict:
                     _write_warning_file(payload, [f"回切活动版本指针失败: {restore_exc}"],
                                         extra={"pointer_rollback_failed": str(restore_exc)})
             else:
-                # 全新安装失败: 回退指针, 不留半安装态
+                # 全新安装失败: 回退指针与本次部署的固定启动器, 不留半安装态
                 try:
                     current_path(root).unlink()
                 except OSError:
                     pass
+                launcher_dir = runtime_dir(root)
+                if launcher_dir.is_dir() and not launcher_dir.is_symlink():
+                    try:
+                        _remove_tree_under(root, launcher_dir)
+                    except (InstallError, OSError):
+                        pass
         if not task_skipped:
             try:
                 _start_task()
@@ -2934,16 +2993,24 @@ def _apply_install_tx(payload: dict) -> dict:
 
 def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source_version: tuple,
                        *, environ=None, force: bool) -> dict:
-    """新布局下的安装/升级/幂等重装编排(§03 时序)。"""
+    """新布局下的安装/升级/幂等重装编排(§03 时序); 无 current 指针时按全新安装处理。"""
     env = os.environ if environ is None else environ
-    verify_launcher(root)
-    active = resolve_active_version(root)
-    old_name = active["name"]
-    old_marker = active["marker"]
-    previous_version = str(old_marker["runtime_version"])
-    installed_version = _version_tuple(previous_version)
-    if installed_version > source_version and not force:
-        raise _downgrade_error(previous_version)
+    if current_path(root).exists():
+        verify_launcher(root)
+        active = resolve_active_version(root)
+        old_name = active["name"]
+        old_marker = active["marker"]
+        previous_version = str(old_marker["runtime_version"])
+        installed_version = _version_tuple(previous_version)
+        if installed_version > source_version and not force:
+            raise _downgrade_error(previous_version)
+        installed_files = _file_manifest(active["version_dir"])
+    else:
+        active = None
+        old_name = ""
+        old_marker = {}
+        previous_version = None
+        installed_files = {}
 
     new_name = version_dir_name(RUNTIME_VERSION, source_manifest["digest"])
     spec = _task_definition(root, data_dir)
@@ -2951,9 +3018,8 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
     task_state = "unsupported" if task_skipped else _require_task_state("安装")
     task_exists = task_state == "present"
     marker_sig = str(old_marker.get("task_signature") or "")
-    # F4: 非 Windows/task_skipped 时照搬 _install_locked 置 task_changed=False, 不发 XML
+    # F4: 非 Windows/task_skipped 时照搬旧扁平路径置 task_changed=False, 不发 XML
     task_changed = False if task_skipped else ((not task_exists) or marker_sig != spec["signature"])
-    installed_files = _file_manifest(active["version_dir"])
     runtime_changed = not (
         old_name == new_name
         and previous_version == RUNTIME_VERSION
@@ -3063,17 +3129,13 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
 def uninstall(install_root=None, *, environ=None, purge_data: bool = False) -> dict:
     """移除计划任务与运行时; 默认保留数据目录, purge_data=True 才清理已知数据子目录。
 
-    约定根存在且自带卸载入口可识别、且通过版本标识 sha256 校验时, 才委托该安装目录那份代码
-    卸载(子进程); 根缺失走 F18 兜底, 脚本缺失/损坏/摘要不一致走现有 _uninstall_locked, 均不静默成功。
+    委托卸载路径已随 migration 退役, 统一在单一安装锁内走 _uninstall_locked; 根缺失走 F18 兜底。
+    新布局规范路径全集(runtime/current/versions)的卸载收口留待 contract-cleanup 步完成。
     """
     env = os.environ if environ is None else environ
     root = _resolve_root(install_root, env)
     if not root.exists():
         return _uninstall_without_root(root, env, purge_data=purge_data)
-    entry = _runtime_uninstall_entry(root, verify_digest=True)
-    if (entry is not None and not _is_current_installation(entry[1])
-            and _uninstall_should_delegate(root, entry)):
-        return _delegate_uninstall(root, env, entry[0], purge_data=purge_data)
     lock = host_state.FileLock(root / LOCK_FILENAME, timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
     try:
         with lock.locked():
