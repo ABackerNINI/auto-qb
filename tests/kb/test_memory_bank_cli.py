@@ -23,13 +23,17 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 memory-bank skill 的 `scripts/new_doc.py` / `wrap_session.py` / `check_doc_templates.py`,
 **进程内 import** —— 本项目测试禁止起子进程):
 
-- test_new_doc_creates_valid_plan_and_task: 真建 plan + task 各一件 (tmp 夹具) —— 命名/头部字段
-  / SLOT 清单齐; 建后残留 SLOT 判红 (守卫设计), 填完判绿; stdout 含「机械 0」收录断言 (§5.4)
+- test_new_doc_creates_valid_plan_and_task: 真建 plan + 默认 YAML task 各一件 (tmp 夹具) —— 命名/头部字段
+  / SLOT 清单齐; 建后残留 SLOT 判红 (守卫设计), 填完判绿; YAML task 断言 SCHEMA_FIELDS/checksum/
+  空 steps 零 SLOT; stdout 含「机械 0」收录断言 (§5.4)
+- test_new_doc_task_legacy_md_template_compat: 兼容专项 (冻结 .md 模板) —— `--legacy-md` 建旧格式
+  档案: 头部字段由参数派生 (Status/Summary/Topics/Added/Updated)、SLOT 填完判绿; 不承担默认主冒烟
 - test_new_doc_refuses_slice_and_duplicates: slice 族拒绝并指路 kb.wrap; 重复建/坏 topic/坏领域
   全 fail-fast (--refs 已由 P2 的 D4 双向补链接手, 见下; 重复建冻结 timekit.now 钉同分钟 ——
   plan 分钟戳命名 + 真墙钟跨分钟 = 两次文件名不同永不撞名, CI 偶发红 26-10-17 实证)
 - test_new_doc_task_domain_is_longest_prefix_match: 领域段最长前缀匹配 (P1 首段切分缺陷,
-  P2 补) —— 连字符领域 `memory-bank` 可建 / `memory-` 前缀撞名不误收 / 裸领域沿用 P1 行为
+  P2 补) —— 默认 YAML 路径: 连字符领域 `memory-bank` 可建 / `memory-` 前缀撞名不误收 /
+  裸领域沿用 P1 行为
 
 项目配置化 (S1, 计划 26-11-17-0010; 领域枚举/跨 clone 查重范围外置 `<skill>/config/project.toml`,
 D12 统一落点 + D13 宽容回落 —— 校验类缺失跳过对应校验并**必打**提示行, 禁静默降级;
@@ -59,12 +63,12 @@ D12 统一落点 + D13 宽容回落 —— 校验类缺失跳过对应校验并*
   [siblings] 节 → 跳过**跨 clone 部分**查重 + 必打提示 (D13); 领域校验不受影响;
   **本 clone 查重照查** (同 clone 同 slug 仍拒, 评审 RB-1)
 - test_wrap_appends_task_event_and_freezes_slices: P2 收尾只在 task YAML 追加 kb.wrap bookkeeping
-  事件 (events+checksum 同落, kb.state --check 绿), 同 did 幂等; 存量切片与 .md 档案逐字节冻结, 不建新切片
+  事件 (events+checksum 同落, kb.state --check 绿), 同 did 幂等; 存量切片与直写冻结 .md 档案逐字节冻结, 不建新切片
 - test_wrap_archive_flag_is_accepted_but_writes_nothing: `--archive` 仍接受 (坏 kebab 拒), 兼作
-  task topic 兜底键; 不建切片、绝不改存量 .md 档案; 无 task YAML 时只提示并零写入
+  task topic 兜底键; 不建切片、绝不改直写存量 .md 档案; 无 task YAML 时只提示并零写入
 - test_wrap_fail_paths_do_not_write: 手改 task YAML / 空 --did / 注入 write OSError 三条失败路径
   全部 rc=1, 目标文件逐字节不变且无半文件 (校验失败在读路径 fail-fast)
-- test_checker_three_mutations_judged_red: 红绿双验 —— 填完 = 基准绿; 三类突变 (删状态行 /
+- test_checker_three_mutations_judged_red: 红绿双验 —— 静态合法 md 夹具直写; 基准绿; 三类突变 (删状态行 /
   词表外值 / 留 SLOT) 逐类判红, 每类还原后复绿 (证明绿不是恒绿)
 - test_checker_freeze_line_exempts_stock: 冻结线之前 (档案日期 26-10-16 / plan·report 文件名
   stamp 0735) 的缺陷件豁免; 之后 (26-10-17 / 0740) 入检查面判红 (D3 存量冻结只拦新增)
@@ -74,8 +78,9 @@ D12 统一落点 + D13 宽容回落 —— 校验类缺失跳过对应校验并*
 - test_family_registry_matches_templates: 模板烤进去的出厂值与 `_common.FAMILIES` 同源
   (设计底线: 不造第二套词表/命名规则)
 
-P0 机器区 task YAML (计划 26-12-01-2202): `kb.new task` 新建默认落 `.yaml`, 本文件里所有
-针对存量 `.md` 模板/认领链/翻转的用例显式带 `--legacy-md` 钉住冻结格式; YAML schema、
+P0 机器区 task YAML (计划 26-12-01-2202): `kb.new task` 新建默认落 `.yaml`, 仅
+`test_new_doc_task_legacy_md_template_compat` 用 `--legacy-md` 做模板兼容回归, 其余 md 冻结/突变/
+认领链用例为测试侧直写 md 夹具; YAML schema、
 步骤合并、`--no-task` 豁免与 issue 伴随件由 `tests/unit/test_memory_bank_task_yaml.py`
 专项覆盖 (两份夹具互不替代: 旧格式回归 + 新格式机检)。
 - test_new_doc_plan_requires_steps_zero_writes: plan 建 task 缺 --steps → rc=1 且指路 --steps id1,id2, 目标目录零新增 (计划 26-12-12-1538 步1 fail-fast)
@@ -104,16 +109,17 @@ memory-bank skill 的 `scripts/flip_status.py` / `bump_doc.py`, **进程内 impo
   零触碰, note 自动 HTML 转义) + doc-updated 抬; 档案抬 Updated / 切片抬最后活动; 无变更
   记录段 fail-fast 指路; issue 改版仍拒绝 (文案指路 kb.status, W4 起翻状态走那边); 输出含「机械 0」
 - test_new_doc_refs_auto_chains_bidirectionally: D4 反向认领 —— 本件写 doc-refs / **Refs:**,
-  目标件 (HTML/md 四类载体) 自动反向声明, 幂等合并 (逗号); 坏 refs (不存在/库外/生成物)
-  全 fail-fast 且不落半文件; 无 --refs 与 P1 行为一致
+  目标件 (live HTML issue/切片 + 直写冻结 md 兼容契约) 自动反向声明, 幂等合并 (逗号);
+  坏 refs (不存在/库外/生成物) 全 fail-fast 且不落半文件; 无 --refs 只挂伴随 YAML task
 - test_new_doc_see_writes_one_way_for_three_families: kb.new --see 端到端 —— plan/report/issue
   三族真落 doc-see, 单向不补反向 (目标件逐字未动), 目标可指冻结 plans/reports
 - test_new_doc_see_refuses_bad_families: --see 仅 plan/report/issue, task/pitfall 拒写 (D8)
 - test_new_doc_see_refuses_bad_targets: --see 目标不存在 / 库外 / 与 --refs 重叠三条均 fail-fast 零落盘
 - test_new_doc_see_refuses_self_reference: --see 自引用守卫 (注入同派生路径) rc=1 零落盘
 - test_new_doc_see_merges_multiple_targets: --see a,b 逗号分隔两目标并入单一 meta 且顺序稳定, 单向不补反向
-- test_p2_full_chain_drill: P2 验收演练 (计划 §07) —— kb.new(--refs) → 填空 → kb.status →
-  kb.bump → gen_doc_map --check 双向机检绿; 改过的件再过新增面守卫仍绿
+- test_p2_full_chain_drill: P2 验收演练 (计划 §07) —— kb.new plan --steps 建伴随 YAML task →
+  填空 → kb.status 翻 plan → kb.step 推进 task → kb.bump → gen_doc_map 双向机检绿;
+  人工破坏 task.plan 反向声明判红、还原复绿; 改过的件再过新增面守卫与 kb.state 体检仍绿
 - test_kb_status_and_bump_are_registered: kb.status / kb.bump 已收录进 .commands/kb (收录
   协议; 不接线 = 没人跑)
 
@@ -152,7 +158,7 @@ new_issue.py 退役, 进程内 import):
   light (docs→light 默认档) / standard (--tier 覆盖与 bug→standard 推导) 各建一件: 命名
   (ISSUE_FILE_RE 完整文件名) / meta (slug/type/tier/status=Open/topic 默认 slug 与显式覆盖) /
   badge 机读形态 (2026-11-08 重构 W3: issues 索引已退役, 建后不再重建); 幂等拒绝 (冻结
-  timekit.now); --refs 双向补链;
+  timekit.now); --refs 双向补链 (目标 = live HTML issue);
   末尾 kb.new → kb.status 全链一步 (评审 RB2 1a): 对真建出的 issue 翻 In Progress, 断言
   badge / meta / 状态变更日志行 三处
 - test_new_doc_issue_params_fail_fast: issue 族参数校验 —— 枚举外 --type / 缺 --type /
@@ -233,13 +239,16 @@ from kb_test_support import (
 
 
 def test_new_doc_creates_valid_plan_and_task(tmp_path: Path) -> None:
-    """真建 plan + task 各一件 (tmp 夹具): 命名/头部/SLOT 清单齐, 建后残留 SLOT 判红、填完判绿。
+    """真建 plan + 默认 YAML task 各一件 (tmp 夹具): 命名/头部/SLOT 清单齐, 建后残留 SLOT 判红、填完判绿;
+    task 走默认机器区 .yaml (SCHEMA_FIELDS 齐/checksum 自洽/空 steps 零 SLOT), 不再拿冻结 .md 模板当主冒烟。
 
     同时钉住 §5.4 收录断言: 两条命令的 stdout 必须含「机械 0」断言行 —— 这是计划把
     「剩余人工步骤」从散文变成可机检契约的那一行。
     """
     import io
     from contextlib import redirect_stderr, redirect_stdout
+
+    import task_yaml  # helper 已把 SKILL_SCRIPTS 插进 sys.path
 
     new_doc = _new_doc()
     checker = _doc_templates()
@@ -285,7 +294,6 @@ def test_new_doc_creates_valid_plan_and_task(tmp_path: Path) -> None:
                 "--mb-dir",
                 str(mb),
                 "task",
-                "--legacy-md",
                 "--title",
                 "冒烟档案标题",
                 "--topic",
@@ -294,6 +302,51 @@ def test_new_doc_creates_valid_plan_and_task(tmp_path: Path) -> None:
         )
     assert rc == 0
     assert "机械 0" in out.getvalue(), f"kb.new task 输出缺「机械 0」收录断言: {out.getvalue()}"
+
+    task = list((mb / "tasks").glob("*-backend-smoke.yaml"))
+    assert len(task) == 1, f"应建出且只建出一份 YAML 机器档案: {task}"
+    assert re.match(r"^\d{2}-\d{2}-\d{2}-\d{4}-backend-smoke\.yaml$", task[0].name), \
+        "机器档案文件名应是 YY-MM-DD-HHMM-<slug>.yaml (4 位到分)"
+    data = task_yaml.read(task[0])
+    assert tuple(data) == task_yaml.SCHEMA_FIELDS, f"schema 字段必须齐: {tuple(data)}"
+    assert data["key"] == "backend-smoke" and data["topic"] == "backend-smoke"
+    assert data["status"] == "Open", "出厂机器区状态 Open"
+    assert data["plan"] == "" and data["issues"] == [], "独立 task 不绑定 plan/issue"
+    assert data["steps"] == [] and data["steps_provisional"] is False, "task 默认空 steps (零 SLOT)"
+    assert data["events"] == [] and data["hold"] == ""
+    assert task_yaml.verify_checksum(data), "新建 task YAML checksum 必须自洽"
+    assert _task_state()._check_one(task[0], tmp_path, mb) == [], "建后机器区体检必须绿"
+
+
+def test_new_doc_task_legacy_md_template_compat(tmp_path: Path) -> None:
+    """兼容专项 (冻结 .md 模板): --legacy-md 仍能建旧格式档案 —— 头部字段由参数派生、SLOT 填完判绿。
+    冻结产线只作兼容回归, 不再承担默认建件主冒烟 (默认落 YAML, 见 test_new_doc_creates_valid_plan_and_task)。"""
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    new_doc = _new_doc()
+    checker = _doc_templates()
+    mb = tmp_path / "memory-bank"
+    mb.mkdir()
+
+    out = io.StringIO()
+    with redirect_stdout(out), redirect_stderr(io.StringIO()):
+        rc = new_doc.main(
+            [
+                "--root",
+                str(tmp_path),
+                "--mb-dir",
+                str(mb),
+                "task",
+                "--legacy-md",
+                "--title",
+                "冒烟档案标题",
+                "--topic",
+                "backend-smoke",
+            ]
+        )
+    assert rc == 0
+    assert "机械 0" in out.getvalue(), f"kb.new task --legacy-md 输出缺「机械 0」收录断言: {out.getvalue()}"
 
     task = list((mb / "tasks").glob("*-backend-smoke.md"))
     assert len(task) == 1, f"应建出且只建出一份档案: {task}"
@@ -474,6 +527,8 @@ def test_new_doc_task_domain_is_longest_prefix_match(tmp_path: Path) -> None:
     import io
     from contextlib import redirect_stderr, redirect_stdout
 
+    import task_yaml  # helper 已把 SKILL_SCRIPTS 插进 sys.path
+
     new_doc = _new_doc()
     mb = tmp_path / "memory-bank"
     mb.mkdir()
@@ -488,7 +543,6 @@ def test_new_doc_task_domain_is_longest_prefix_match(tmp_path: Path) -> None:
                     "--mb-dir",
                     str(mb),
                     "task",
-                    "--legacy-md",
                     "--title",
                     "领域回归",
                     "--topic",
@@ -499,9 +553,11 @@ def test_new_doc_task_domain_is_longest_prefix_match(tmp_path: Path) -> None:
 
     rc, _, err = run("memory-bank-doc-pipeline")
     assert rc == 0, f"连字符领域 memory-bank 必须可建 (P1 首段切分缺陷): {err}"
-    created = list((mb / "tasks").glob("*-memory-bank-doc-pipeline.md"))
-    assert len(created) == 1, f"应建出且只建出一份档案: {created}"
-    assert "**Topics:** memory-bank-doc-pipeline" in created[0].read_text(encoding="utf-8")
+    created = list((mb / "tasks").glob("*-memory-bank-doc-pipeline.yaml"))
+    assert len(created) == 1, f"应建出且只建出一份 YAML 机器档案: {created}"
+    data = task_yaml.read(created[0])
+    assert data["topic"] == "memory-bank-doc-pipeline"
+    assert data["key"] == "memory-bank-doc-pipeline"
 
     rc, _, err = run("memory-foo")
     assert rc == 1 and "领域枚举" in err, f"memory- 开头的非领域必须拒 (最长前缀不得误收): {err}"
@@ -747,16 +803,19 @@ def test_wrap_appends_task_event_and_freezes_slices(tmp_path: Path) -> None:
         task_path, task_yaml.new_document("wrap-topic", steps=task_yaml.make_steps(["verify"]), moment=_kb_clock())
     )
     slice_path = _write_slice(mb)
-    new_doc = _new_doc()
-    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-        assert new_doc.main(
-            [
-                "--root",
-                str(tmp_path), "--mb-dir",
-                str(mb), "task", "--legacy-md", "--title", "冻结档案", "--topic", "backend-wrap-slug"
-            ]
-        ) == 0
-    archive = next((mb / "tasks").glob("*-backend-wrap-slug.md"))
+    # 直写最小冻结 .md 诱饵 (测试侧静态夹具, 不经 kb.new --legacy-md 造新 md)
+    archive = mb / "tasks" / "26-10-17-0900-backend-wrap-slug.md"
+    archive.write_text(
+        "# 26-10-17-0900-backend-wrap-slug — 冻结档案\n\n"
+        "**Status:** In Progress\n"
+        "**Added:** 2026-10-17 09:00\n"
+        "**Updated:** 2026-10-17 09:00\n"
+        "**Summary:** 冻结档案\n"
+        "**Topics:** backend-wrap-slug\n\n"
+        "## 原始请求\n\nx\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     before = {p: p.read_bytes() for p in (slice_path, archive)}
     slices_before = sorted((mb / "active-context").glob("*.md"))
 
@@ -794,16 +853,19 @@ def test_wrap_archive_flag_is_accepted_but_writes_nothing(tmp_path: Path) -> Non
     import task_yaml  # helper 已把 SKILL_SCRIPTS 插进 sys.path
 
     mb = _p2_fixture(tmp_path)
-    new_doc = _new_doc()
-    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-        assert new_doc.main(
-            [
-                "--root",
-                str(tmp_path), "--mb-dir",
-                str(mb), "task", "--legacy-md", "--title", "伞形档案", "--topic", "test-umbrella-audit"
-            ]
-        ) == 0
-    archive = next((mb / "tasks").glob("*-test-umbrella-audit.md"))
+    # 直写最小冻结 .md 诱饵 (测试侧静态夹具, 不经 kb.new --legacy-md 造新 md)
+    archive = mb / "tasks" / "26-10-17-0900-test-umbrella-audit.md"
+    archive.write_text(
+        "# 26-10-17-0900-test-umbrella-audit — 伞形档案\n\n"
+        "**Status:** In Progress\n"
+        "**Added:** 2026-10-17 09:00\n"
+        "**Updated:** 2026-10-17 09:00\n"
+        "**Summary:** 伞形档案\n"
+        "**Topics:** test-umbrella-audit\n\n"
+        "## 原始请求\n\nx\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     before = archive.read_bytes()
 
     def wrap_run(topic: str, did: str, archive_key: str | None = None) -> tuple[int, str]:
@@ -894,34 +956,26 @@ def test_checker_three_mutations_judged_red(tmp_path: Path) -> None:
 
     三类 = 删状态行 / 留 SLOT / 词表外值 —— 分别对应「头部字段缺失」「填空未完成」
     「状态词漂移」三个失败模式, 守卫少了任何一类, 那个模式就没人拦。
+    夹具 = 测试侧静态合法 md 文本直写 tmp (不经 kb.new --legacy-md 造件)。
     """
-    new_doc = _new_doc()
     checker = _doc_templates()
     mb = tmp_path / "memory-bank"
-    mb.mkdir()
-
-    import io
-    from contextlib import redirect_stderr, redirect_stdout
-
-    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-        assert new_doc.main(
-            [
-                "--root",
-                str(tmp_path),
-                "--mb-dir",
-                str(mb),
-                "task",
-                "--legacy-md",
-                "--title",
-                "突变档案",
-                "--topic",
-                "backend-mutant",
-            ]
-        ) == 0
-    task = next((mb / "tasks").glob("*-backend-mutant.md"))
-    _fill_slots(task)
+    (mb / "tasks").mkdir(parents=True)
+    task = mb / "tasks" / "26-10-17-0900-backend-mutant.md"
+    task.write_text(
+        "# 26-10-17-0900-backend-mutant — 突变档案\n\n"
+        "**Status:** In Progress\n"
+        "**Added:** 2026-10-17 09:00\n"
+        "**Updated:** 2026-10-17 09:00\n"
+        "**Summary:** 突变档案\n"
+        "**Topics:** backend-mutant\n\n"
+        "## 原始请求\n\n"
+        "已填内容\n",
+        encoding="utf-8",
+        newline="\n",
+    )
     original = task.read_text(encoding="utf-8")
-    assert checker.validate_file(task, "task") == [], "填完必须绿 —— 否则红绿双验失去基准"
+    assert checker.validate_file(task, "task") == [], "静态合法 md 必须绿 —— 否则红绿双验失去基准"
 
     mutations = {
         "删状态行": lambda t: "\n".join(line for line in t.split("\n") if not line.startswith("**Status:**")),
@@ -1426,19 +1480,22 @@ def test_bump_doc_appends_changelog_and_fails_fast(tmp_path: Path) -> None:
 
 
 def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
-    """D4 反向认领 (计划 §08): --refs 自动双向补链 —— 本件写 doc-refs / **Refs:**,
-    目标件 (HTML/md 各类载体) 自动反向声明, 幂等合并; 坏 refs 全 fail-fast 不落半文件。"""
+    """D4 反向认领 (计划 §08): --refs 自动双向补链 —— 本件写 doc-refs, 目标件 (live HTML/md)
+    自动反向声明, 幂等合并; 坏 refs 全 fail-fast 不落半文件。
+
+    目标面: live HTML issue 两件 + active-context 切片 + 直写冻结 .md 档案 (兼容契约, 见下注);
+    不再用旧 pitfalls/git/*.md 形态造件, 也不经 kb.new --legacy-md 造新 md 声明方。
+    """
     import io
     from contextlib import redirect_stderr, redirect_stdout
 
     new_doc = _new_doc()
     mb = _p2_fixture(tmp_path)
+    # 兼容契约: 冻结 .md 档案被反向补 **Refs:** 行仍是现行行为 —— 用测试侧直写 md 夹具钉住;
+    # 是否允许改冻结 md 属留待用户后续拍板的设计问题, 本阶段不改生产代码行为。
     target_task = _write_task(mb)
-    pit_dir = mb / "pitfalls" / "git"
-    pit_dir.mkdir(parents=True)
-    target_pit = pit_dir / "x-sync-pull.md"
-    target_pit.write_text("# 坑标题\n\n> 摘要: abc\n> 触发: git, push\n\n### entry\n", encoding="utf-8", newline="\n")
     target_issue = _write_issue(mb)
+    target_issue2 = _write_issue(mb, name="26-10-17-0901-docs-p2b.html")
     target_slice = _write_slice(mb)
 
     def run(*extra: str) -> tuple[int, str, str]:
@@ -1451,7 +1508,7 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
     rc, out, err = run(
         "plan", "--title", "引用计划", "--topic", "refs-plan", "--steps", "scan", "--refs",
         "memory-bank/tasks/26-10-17-backend-p2.md,"
-        "memory-bank/pitfalls/git/x-sync-pull.md,"
+        "memory-bank/issues/26-10-17-0901-docs-p2b.html,"
         "memory-bank/issues/26-10-17-0900-bug-p2.html,"
         "memory-bank/active-context/26-10-17-0900-p2-topic.md"
     )
@@ -1463,27 +1520,25 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
     plan_refs = set(re.search(r'<meta name="doc-refs" content="([^"]*)">', ptext).group(1).split(", "))
     assert {
         "memory-bank/tasks/26-10-17-backend-p2.md",
-        "memory-bank/pitfalls/git/x-sync-pull.md",
+        "memory-bank/issues/26-10-17-0901-docs-p2b.html",
         "memory-bank/issues/26-10-17-0900-bug-p2.html",
         "memory-bank/active-context/26-10-17-0900-p2-topic.md",
     } <= plan_refs, ptext[:600]
     assert any(ref.startswith("memory-bank/tasks/") and ref.endswith("-refs-plan.yaml") for ref in plan_refs)
     plan_rel = f"memory-bank/plans/{plan[0].name}"
     assert f"**Refs:** {plan_rel}" in target_task.read_text(encoding="utf-8")
-    assert f"**Refs:** {plan_rel}" in target_pit.read_text(encoding="utf-8")
+    assert f'<meta name="doc-refs" content="{plan_rel}">' in target_issue2.read_text(encoding="utf-8")
     assert f'<meta name="doc-refs" content="{plan_rel}">' in target_issue.read_text(encoding="utf-8")
     assert f"**Refs:** {plan_rel}" in target_slice.read_text(encoding="utf-8")
     assert out.count("已双向补链") == 4, f"四类目标各一行: {out}"
 
     # mb 相对形态 + 幂等合并 (同目标再来一件 → 目标已有反向声明, 合并为逗号列表)
-    rc, out, err = run(
-        "task", "--legacy-md", "--title", "引用档案", "--topic", "backend-refs-task", "--refs",
-        "tasks/26-10-17-backend-p2.md"
-    )
+    rc, out, err = run("report", "--title", "引用报告", "--topic", "refs-report", "--refs", "tasks/26-10-17-backend-p2.md")
     assert rc == 0, err
-    task = list((mb / "tasks").glob("*-backend-refs-task.md"))
-    assert len(task) == 1
-    assert "**Refs:** memory-bank/tasks/26-10-17-backend-p2.md" in task[0].read_text(encoding="utf-8")
+    report = list((mb / "reports").glob("*-report-refs-report.html"))
+    assert len(report) == 1
+    report_refs = re.search(r'<meta name="doc-refs" content="([^"]*)">', report[0].read_text(encoding="utf-8")).group(1)
+    assert report_refs == "memory-bank/tasks/26-10-17-backend-p2.md", report_refs
     refline = [ln for ln in target_task.read_text(encoding="utf-8").splitlines() if ln.startswith("**Refs:**")]
     assert len(refline) == 1 and refline[0].count(",") == 1, f"目标反向声明应合并为一行两条: {refline}"
 
@@ -1666,12 +1721,16 @@ def test_new_doc_see_merges_multiple_targets(tmp_path: Path) -> None:
 
 
 def test_p2_full_chain_drill(tmp_path: Path) -> None:
-    """P2 验收 (计划 §07): 对临时件全链演练 —— kb.new(--refs) → 填空 → kb.status → kb.bump
-    → 认领链双向机检 (gen_doc_map --check) 绿; 改过的件再过新增面守卫仍绿。"""
+    """P2 验收 (计划 §07; P0 YAML 生命周期重排): 对临时件全链演练 —— kb.new plan --steps 原子建
+    伴随 task YAML (双向认领链) → 填空 → kb.status 翻 plan (In Progress / Done) → kb.step 推进
+    task 步骤到 Done (机器档案不用 kb.status 翻) → kb.bump → 认领链双向机检绿; 人工破坏 task.plan
+    反向声明判红、还原复绿; 改过的件再过新增面守卫与 kb.state 体检仍绿。"""
     import io
     from contextlib import redirect_stderr, redirect_stdout
 
-    new_doc, flip, bump = _new_doc(), _flip_status(), _bump_doc()
+    import task_yaml  # helper 已把 SKILL_SCRIPTS 插进 sys.path
+
+    new_doc, flip, bump, task_state = _new_doc(), _flip_status(), _bump_doc(), _task_state()
     checker, docmap = _doc_templates(), _gen_doc_map()
     mb = _p2_fixture(tmp_path)
 
@@ -1681,39 +1740,53 @@ def test_p2_full_chain_drill(tmp_path: Path) -> None:
             rc = mod.main(["--root", str(tmp_path), "--mb-dir", str(mb), *argv])
         return rc, out.getvalue(), err.getvalue()
 
-    # 1. 先建档案, 再建计划并 --refs 档案 (D4 双向补链)
-    rc, _, err = run(new_doc, ["task", "--legacy-md", "--title", "演练档案", "--topic", "docs-drill"])
-    assert rc == 0, err
-    task = list((mb / "tasks").glob("*-docs-drill.md"))
-    assert len(task) == 1
-    task_rel = f"memory-bank/tasks/{task[0].name}"
-    rc, out, err = run(
-        new_doc, ["plan", "--title", "演练计划", "--topic", "drill-topic", "--steps", "scan", "--refs", task_rel]
-    )
+    # 1. 建计划 (--steps 原子建同 topic 伴随 task YAML, 双向认领链自动成立)
+    rc, out, err = run(new_doc, ["plan", "--title", "演练计划", "--topic", "drill-topic", "--steps", "scan"])
     assert rc == 0, err
     plan = list((mb / "plans").glob("*-plan-drill-topic.html"))
     assert len(plan) == 1
-    assert "已双向补链" in out, f"D4 应打印双向补链行: {out}"
+    task = list((mb / "tasks").glob("*-drill-topic.yaml"))
+    assert len(task) == 1
+    plan_rel = f"memory-bank/plans/{plan[0].name}"
+    task_rel = f"memory-bank/tasks/{task[0].name}"
+    assert task_rel in plan[0].read_text(encoding="utf-8"), "计划正向 doc-refs 应声明伴随 task YAML"
+    data = task_yaml.read(task[0])
+    assert data["plan"] == plan_rel and [step["id"] for step in data["steps"]] == ["scan"]
+    assert task_yaml.verify_checksum(data)
 
-    # 2. 填空 (agent 的一次编辑)
+    # 2. 填空 (agent 的一次编辑; task YAML 零 SLOT)
     _fill_slots(plan[0])
-    _fill_slots(task[0])
     assert checker.validate_file(plan[0], "plan") == [], "填空后计划必须过新增面守卫"
-    assert checker.validate_file(task[0], "task") == [], "填空后档案必须过新增面守卫"
+    assert task_state._check_one(task[0], tmp_path, mb) == [], "建后+填空后机器区体检必须绿"
 
-    # 3. kb.status 翻转 (终态)
+    # 3. kb.status 翻转计划 (终态带条件提醒)
     rc, out, err = run(flip, [str(plan[0].relative_to(tmp_path)), "In Progress"])
     assert rc == 0 and "已翻转" in out, out
-    rc, out, err = run(flip, [f"memory-bank/plans/{plan[0].name}", "Done"])
+    rc, out, err = run(flip, [plan_rel, "Done"])
     assert rc == 0 and "条件 1" in out, out
-    rc, out, err = run(flip, [task_rel, "Done"])
-    assert rc == 0 and "Summary 收口" in out, out
 
-    # 4. kb.bump 改版记录 (计划有变更记录段)
-    rc, out, err = run(bump, [f"memory-bank/plans/{plan[0].name}", "--note", "R1: 演练改版"])
+    # 4. YAML task 状态推进走 kb.step (不用 kb.status 翻机器档案): 全步骤 done + 证据 -> Done
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        rc = task_state.main(
+            ["step", "--root",
+             str(tmp_path), "--mb-dir",
+             str(mb), "drill-topic", "scan", "done", "--evidence", "演练完成"]
+        )
+    out, err = out.getvalue(), err.getvalue()
+    assert rc == 0 and "已记账" in out and "task status=Done" in out, out + err
+    data = task_yaml.read(task[0])
+    assert data["status"] == "Done" and data["steps"][0]["state"] == "done"
+    assert data["steps"][0]["evidence"] == "演练完成"
+    assert task_yaml.verify_checksum(data), "kb.step 必须重算 checksum"
+    assert task_state._check_one(task[0], tmp_path, mb) == [], "kb.step 后机器区体检必须绿"
+
+    # 5. kb.bump 改版记录 (计划有变更记录段)
+    rc, out, err = run(bump, [plan_rel, "--note", "R1: 演练改版"])
     assert rc == 0 and "R1" in out, out
+    assert "R1: 演练改版" in plan[0].read_text(encoding="utf-8")
 
-    # 5. 认领链双向机检绿 (计划 §07 P2 验收判据; gen_doc_map.main() 只读 sys.argv,
+    # 6. 认领链双向机检绿 (计划 §07 P2 验收判据; gen_doc_map.main() 只读 sys.argv,
     #    进程内直调它的 check 函数 —— 与既有守卫直调 validate_file 同做法)
     docmap = _gen_doc_map()
     items = docmap.collect(mb)
@@ -1721,20 +1794,22 @@ def test_p2_full_chain_drill(tmp_path: Path) -> None:
     assert problems == [], f"认领链双向机检必须绿: {problems}"
     assert docmap.check_topics(items) == 0, "演练件的跨形态主键必须齐"
     assert docmap.check_status_vocabulary(items) == 0, "演练件状态词必须在 5 词表内"
+    assert docmap.check_task_cardinality(items, tmp_path, mb) == [], "机器区认领链基数必须绿"
 
-    # 6. 红绿双验 (§06): 删掉目标件的反向声明 = 人工造单向链 → 机检必须红 (证明绿不是恒绿);
-    #    还原 → 复绿
-    ttext = task[0].read_text(encoding="utf-8")
-    plan_rel = f"memory-bank/plans/{plan[0].name}"
-    task[0].write_text(ttext.replace(f"**Refs:** {plan_rel}", ""), encoding="utf-8")
-    broken = docmap.check_claim_chain(docmap.collect(mb), tmp_path, mb)
-    assert any("反向声明" in p for p in broken), f"单向链必须判红 (判据恒绿 = 没守): {broken}"
-    task[0].write_text(ttext, encoding="utf-8")
+    # 7. 红绿双验 (§06): 删掉 task YAML 的 plan 反向声明 = 人工造单向链 → 机检必须红
+    #    (证明绿不是恒绿); 还原 → 复绿
+    original = task_yaml.read(task[0])
+    broken = dict(original)
+    broken["plan"] = ""
+    task_yaml.write(task[0], broken)
+    problems = docmap.check_claim_chain(docmap.collect(mb), tmp_path, mb)
+    assert any("反向声明" in p for p in problems), f"单向链必须判红 (判据恒绿 = 没守): {problems}"
+    task_yaml.write(task[0], original)
     assert docmap.check_claim_chain(docmap.collect(mb), tmp_path, mb) == [], "还原后必须复绿"
 
-    # 7. 改过的件再过新增面守卫仍绿 (翻转/bump 没破坏形态)
+    # 8. 改过的件再过守卫仍绿 (plan 翻转+bump 后过新增面守卫; task YAML 过机器区体检)
     assert checker.validate_file(plan[0], "plan") == [], "翻转+bump 后的计划必须仍过守卫"
-    assert checker.validate_file(task[0], "task") == [], "翻转后的档案必须仍过守卫"
+    assert task_state._check_one(task[0], tmp_path, mb) == [], "kb.step 后的 YAML 机器档案必须仍过体检"
 
 
 def test_kb_status_and_bump_are_registered() -> None:
@@ -1914,21 +1989,20 @@ def test_new_doc_creates_issue_family_end_to_end(tmp_path: Path, monkeypatch) ->
     assert '<meta name="issue-tier" content="standard">' in bug, "bug 默认档 = standard (TIER_BY_TYPE 推导)"
     assert '<meta name="doc-topic" content="custom-topic">' in bug, "--topic 显式覆盖默认 slug"
 
-    # 4. --refs D4 双向补链对 issue 件照常生效 (issue 为声明方)
-    assert run("task", "--legacy-md", "--title", "链目标档案", "--topic", "backend-issue-ref")[0] == 0
-    task = next((mb / "tasks").glob("*-backend-issue-ref.md"))
+    # 4. --refs D4 双向补链对 issue 件照常生效 (issue 为声明方, 目标 = live HTML issue)
+    target_rel = f"memory-bank/issues/{issue.name}"
     rc, out, err = run(
-        "issue", "chained-issue", "--type", "feat", "--title", "带链问题", "--summary", "链", "--refs",
-        f"memory-bank/tasks/{task.name}"
+        "issue", "chained-issue", "--type", "feat", "--title", "带链问题", "--summary", "链", "--refs", target_rel
     )
     assert rc == 0, f"--refs 建件必须成功: {err}"
     assert "已双向补链" in out, f"D4 反向补链输出: {out}"
     chained_path = next((mb / "issues").glob("*-feat-chained-issue.html"))
     chained = chained_path.read_text(encoding="utf-8")
     chained_refs = set(re.search(r'<meta name="doc-refs" content="([^"]*)">', chained).group(1).split(", "))
-    assert f"memory-bank/tasks/{task.name}" in chained_refs, "issue 正向 doc-refs"
+    assert target_rel in chained_refs, "issue 正向 doc-refs"
     assert any(ref.endswith("-chained-issue.yaml") for ref in chained_refs), "P0 伴随 task 也在 doc-refs"
-    assert f"memory-bank/issues/{chained_path.name}" in task.read_text(encoding="utf-8"), "目标档案反向声明本 issue"
+    assert f"memory-bank/issues/{chained_path.name}" in issue.read_text(encoding="utf-8"), \
+        "目标 issue 反向声明本 issue"
 
     # 5. 幂等拒绝 (冻结时钟下撞同名 —— 同分钟同 slug 同 type)
     rc, _, err = run("issue", "smoke-issue", "--type", "docs", "--title", "t", "--summary", "s")

@@ -163,5 +163,15 @@ events:
   step: ''
   from: ''
   to: 'r1 评审 5 条×修复: F1 补真实库 doc-see 非空不变量 / F2 删恒真空表断言 / F3+F4 docstring 同步去 TASKnnn 旧注 / F5 两测试改名去 real_* 并同步清单; 验证: 目标5文件 115 passed, kb.check/kb.docmap/doc.drift 全绿'
+- time: 2026-12-24 05:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段2B R-09~R-16 改造: R-09 主冒烟改默认 YAML task(旧 md 模板断言拆为兼容专项); R-10 领域最长前缀用例改默认 YAML 断言; R-11/R-12 wrap 用例改直写冻结 md 诱饵; R-13 三突变改用静态 md 夹具; R-14 去旧 pitfall md 目标改 live HTML, 冻结 md 反向补链保留为兼容契约; R-15 端到端演练改 YAML plan/task 生命周期+ kb.step; R-16 issue --refs 靶改 live HTML issue; 验证: test_memory_bank_cli 48 passed, tests/kb+tests/project 361 passed, kb.check/kb.docmap/doc.drift 全绿'
+- time: 2026-12-24 05:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r1 评审 F1 修复: cli docstring P0 段同步为仅 legacy 兼容专项带 --legacy-md, 其余直写 md 夹具; cli 48 passed'
 hold: 严格 src-only 未达成：B10/B11 共 60 例知识库测试仍留 tests/unit，27 例建议删除未另案确认（task 已 Done 终态拒绝 kb.step --define 登记 unit-tail-followup，改用官方 hold 回 In Progress 保持机器级联自洽）
-checksum: 55ae246f745236c5527accf1ed236d17f65e91e767169837afc7922f9b9978a9
+checksum: e86ddc6e2b133c7c0d867455b2d4aa869e66daca4ded4d3da07751cf34dde3b1
