@@ -710,5 +710,98 @@ class ToolCacheTest(_Base):
         self.assertFalse((cache / ".tools" / "vnu.jar").exists())
 
 
+class DedupHelperTest(_Base):
+    """F11/F17/F18: 回滚并发保护、预取失败告警与体积解析边界。"""
+
+    def test_restore_alternates_refuses_concurrent_change(self):
+        src = self.clone / ".git" / "objects"
+        info_file = src / "info" / "alternates"
+        before = ["../../other-objects"]
+        info_file.parent.mkdir(parents=True, exist_ok=True)
+        info_file.write_text("\n".join(before) + "\n", encoding="utf-8")
+        ok, rel = common.write_alternates(src, self.bank / "objects")
+        self.assertTrue(ok)
+        self.assertNotIn(rel, before)
+        self.assertEqual(common.read_alternates(src), [*before, rel])
+        # 第三方在回滚前追加一行 -> 拒绝覆盖
+        with info_file.open("a", encoding="utf-8", newline="\n") as fh:
+            fh.write("../third-party-objects\n")
+        self.assertFalse(common.restore_alternates(src, before, rel))
+        self.assertEqual(common.read_alternates(src), [*before, rel, "../third-party-objects"])
+        self.assertEqual(git(self.clone, "fsck", "--connectivity-only"), "")
+
+    def test_prefetch_from_bank_failure_warns_and_does_not_block(self):
+        cmd = mock.Mock(return_value=(1, "", "fatal: prefetch refused"))
+        warnings: list[str] = []
+        ok = common.prefetch_from_bank(self.clone, self.bank, cmd_runner=cmd, warn=warnings.append)
+        self.assertFalse(ok)
+        self.assertTrue(any("[WARN] 本地 bank 预取失败" in w for w in warnings))
+        self.assertTrue(any("退回普通网络 fetch" in w for w in warnings))
+        cmd.assert_called_once_with(
+            "-C", str(self.clone), "fetch", str(self.bank), common.LOCAL_PREFETCH_REFSPEC
+        )
+        self.assert_clone_independent()
+
+    def test_parse_human_bytes_and_count_objects_edge_cases(self):
+        for text, expected in (
+            ("", 0), ("not-a-size", 0), ("12 bytes + junk", 0),
+            ("0 bytes", 0), ("12", 12 * 1024), ("12 KiB", 12 * 1024),
+            ("2.00 MiB", 2 * 1024 * 1024), ("1.5 GiB", int(1.5 * 1024 ** 3)),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(common.parse_human_bytes(text), expected)
+        parsed = common.parse_count_objects(
+            "count: abc\nin-pack: 12 junk\nsize: 182.50 KiB\n"
+            "size_duplicates: 65.00 MiB\nalternate: C:/some/objects\n"
+            "size-garbage: 0 bytes\n"
+        )
+        self.assertEqual(parsed["in_loose"], 0)  # 非整数容忍
+        self.assertEqual(parsed["in_pack"], 12)
+        self.assertEqual(parsed["size"], int(182.50 * 1024))
+        self.assertEqual(parsed["size_duplicate"], int(65.00 * 1024 * 1024))  # 别名
+        self.assertNotIn("alternate", parsed)  # alternate 行是路径, 不当体积解析
+        self.assertEqual(parsed["size_garbage"], 0)
+
+    def test_parse_count_objects_real_git_output_derives_duplicate_bytes(self):
+        """F20: 真实 git 不输出 size-duplicate; 以 size + size-pack 代理本地重复字节。"""
+        text = (
+            "count: 1\nsize: 182.50 KiB\nin-pack: 12\npacks: 1\nsize-pack: 64.00 MiB\n"
+            "prune-packable: 0\ngarbage: 0\nsize-garbage: 0 bytes\n"
+            "alternate: C:/volume/.shared/auto-qb.git/objects\n"
+        )
+        parsed = common.parse_count_objects(text)
+        self.assertNotIn("alternate", parsed)
+        self.assertEqual(parsed["size_duplicate"], parsed["size"] + parsed["size_pack"])
+        self.assertGreaterEqual(parsed["size_duplicate"], common.HEAVY_DUP_BYTES_THRESHOLD)
+        explicit = common.parse_count_objects(text + "size-duplicate: 0 bytes\n")
+        self.assertEqual(explicit["size_duplicate"], 0)  # 显式字段优先, 不覆盖
+
+    def test_fetch_lock_inner_second_check_dedupes_concurrent_fetch(self):
+        """F27: 抢锁后锁内 ls-remote/for-each-ref 与本地一致 -> up-to-date, 零重复 fetch。"""
+        remote = common.bank_remote_refs(self.bank)
+        remote["refs/heads/remote-ahead"] = "c" * 40
+        remote_out = "".join(f"{sha}\t{ref}\n" for ref, sha in remote.items())
+        local_out = "".join(f"{sha}\t{ref}\n" for ref, sha in common.bank_local_heads(self.bank).items())
+        calls = {"ls": 0, "fetch": 0}
+
+        def cmd_runner(*args, **kwargs):
+            if args[0] == "--git-dir" and args[1] == str(self.bank):
+                if args[2] == "ls-remote":
+                    calls["ls"] += 1
+                    return 0, remote_out if calls["ls"] == 1 else local_out, ""
+                if args[2] == "fetch":
+                    calls["fetch"] += 1
+                    return 0, "", ""
+            return common.git_cmd(*args, **kwargs)
+
+        ok, status = common.bank_fetch_incremental(
+            self.bank, lock_timeout=0.05, cmd_runner=cmd_runner, warn=lambda m: None
+        )
+        self.assertTrue(ok)
+        self.assertEqual(status, "up-to-date")
+        self.assertEqual(calls["ls"], 2)
+        self.assertEqual(calls["fetch"], 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -107,6 +107,9 @@ class ConfigTomlTest(unittest.TestCase):
 
     def test_bank_maintenance_commands_registered(self):
         cfg = _load_cfg()
+        # F29: 先并后新, --apply 不另注册命令 id
+        self.assertEqual(set(cfg["tasks"]), {"git.backup", "git.bank-init", "git.hygiene-tool"})
+        self.assertIn("--apply", cfg["tasks"]["git.hygiene-tool"]["note"])
         for task_id, script_name in (
             ("git.bank-init", "bank_init.py"),
             ("git.hygiene-tool", "hygiene_tool.py"),
@@ -150,6 +153,31 @@ class ConfigTomlTest(unittest.TestCase):
                             self.assertIn(safety_mark, stdout)
                     self.assertFalse((probe_cwd / ".shared").exists())
                     self.assertFalse(list(probe_cwd.glob("auto-qb-maintenance-state.json")))
+
+    def test_disk_dedup_internal_script_safety(self):
+        """disk_dedup.py 供 sync --from-sync 与 --apply 挂载: 探针 --help/--safety 零动作。"""
+        script = PKG / "scripts" / "disk_dedup.py"
+        self.assertTrue(script.is_file())
+        with tempfile.TemporaryDirectory(prefix="git-pkg-dedup-") as td:
+            probe_cwd = Path(td)
+            with contextlib.chdir(probe_cwd):
+                for probe in ("--help", "--safety"):
+                    proc = subprocess.run(
+                        [sys.executable, str(script), probe],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+                    )
+                    self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
+                    stdout = proc.stdout.decode("utf-8", "replace")
+                    self.assertTrue(stdout.strip())
+                    if probe == "--safety":
+                        self.assertIn("action-without-args", stdout)
+                # 无参不得下沉真动作
+                proc = subprocess.run(
+                    [sys.executable, str(script)],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+                )
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertFalse(list(probe_cwd.glob("auto-qb-maintenance-state.json")))
 
 
 class CliFailfastTest(unittest.TestCase):

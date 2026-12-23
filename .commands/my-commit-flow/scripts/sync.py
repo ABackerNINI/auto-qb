@@ -175,7 +175,7 @@ SILENT_BACKUP_TIMEOUT = 120
 SILENT_HEAL_TIMEOUT = 900
 
 
-def _silent_venv_heal() -> None:
+def _silent_venv_heal(root: str | None = None) -> None:
     """开工时静默自愈 venv 路径/入口壳(本地复制 clone 场景)。
 
     完全无感 —— 脚本缺失 / 健康 / 失败 / 超时一律静默跳过: 既不污染 sync 的结果行契约,
@@ -183,7 +183,7 @@ def _silent_venv_heal() -> None:
     "脚本存在就静默调一次"。路径用 `_repo_root()` 拼真实工作树根 —— 快照自举后 `__file__`
     指向仓库外的临时副本, 不能用它拼; 与 `_silent_backup` 同一条纪律。
     """
-    root = _repo_root()
+    root = root or _repo_root()
     heal_script = Path(root) / ".commands" / "env" / "scripts" / "heal_venv.py"
     if not heal_script.is_file():
         return
@@ -199,30 +199,65 @@ def _silent_venv_heal() -> None:
         pass  # 静默: 自愈是尽力而为, 失败绝不阻断会话开工的硬性同步
 
 
-def _silent_backup() -> None:
-    """fetch 前静默备份一次本地独有状态。完全无感: 未配置 backup.bankPath 直接返回,
+def _silent_backup(root: str | None = None) -> bool | None:
+    """fetch 前静默备份一次本地独有状态。完全无感: 未配置 backup.bankPath 直接返回 None,
     不调 backup、不打印; 已配置则捕获 backup 的全部 stdout/stderr, 失败/超时静默跳过,
     既不污染 sync 的输出契约(结果行逐字不动), 也不改 sync 退出码。
+    返回值仅供自动并入事务判定保底是否成功: None=未配置, True=成功, False=失败。
     """
     # 只读本地配置; attempts=1 省掉本地读命令的无谓重试。未配置 -> 立即静默返回。
     bank = git("config", "--local", "--get", "backup.bankPath", check=False, attempts=1).strip()
     if not bank:
-        return
+        return None
     # 快照自举后 __file__ 指向仓库外的临时副本, 绝不能用它拼 backup.py 路径 ——
     # 必须用 _repo_root() 拿真实工作树根 (respawn 原样透传 cwd, 故此处取到的是真根)。
-    root = _repo_root()
+    root = root or _repo_root()
     backup_script = Path(root) / ".commands" / "git" / "scripts" / "backup.py"
     if not backup_script.is_file():
-        return
+        return False
     try:
-        subprocess.run(
+        proc = subprocess.run(
             [sys.executable, str(backup_script), "--repo", root],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=SILENT_BACKUP_TIMEOUT,
         )
+        return proc.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
-        pass  # backup 失败静默跳过, sync 照常同步
+        return False  # backup 失败静默跳过, sync 照常同步
+
+
+# 自动维护档静默挂载 (计划 26-12-23-2004 D19/D21/D22): 与 _silent_backup / _silent_venv_heal
+# 同构 —— 捕获双流、超时、异常静默跳过; 不进 ship.commit, 不改 v3.1 输出契约与退出码。
+SILENT_DISK_DEDUP_TIMEOUT = 900
+
+
+def _silent_disk_dedup(stage: str, backup_ok: bool | None = None, root: str | None = None) -> bool:
+    """静默触发 clone-local 维护档 (pre: bank fetch + 本地预取 + 保底后并入; post: 重型 repack)。
+
+    固定顺序「bank 只增 fetch -> 本地 bank 预取 -> clone sync -> 本 clone repack -a -d -l」
+    由 run_sync / _run_sync_core 的调用位置保证; 不做任何额外 Gitee 同步, 不打印任何内容。
+    """
+    root = root or _repo_root()
+    script = Path(root) / ".commands" / "git" / "scripts" / "disk_dedup.py"
+    if not script.is_file():
+        return False
+    argv = [sys.executable, str(script), "--root", root, "--from-sync", "--stage", stage]
+    if stage == "pre" and backup_ok is not None:
+        # 保底由 _silent_backup() 已执行; 失败时由环境变量外的布尔旗标拒绝写 alternates
+        # (子进程独立, 用 --backup-ok 显式传递本轮保底结果, 绝不读全局配置或指针文件)
+        if backup_ok:
+            argv.append("--backup-ok")
+    try:
+        proc = subprocess.run(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=SILENT_DISK_DEDUP_TIMEOUT,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def _expand_and_run(cmd: str, root: str, timeout: int = 120) -> subprocess.CompletedProcess | None:
@@ -556,6 +591,19 @@ def _step_rebase(steps: list[str] | None, behind: int, ahead: int, head: str, ne
 
 
 def run_sync(steps: list[str] | None = None) -> tuple[bool, str]:
+    """入口: 先做 sync 主体, 仅在同步成功后的固定顺序末尾静默跑重型档 repack -a -d -l。"""
+    holder: dict[str, str] = {}  # 由主体在溢出拒跑之后填根, 收尾钩子复用而不多打一次 git
+    ok, line = _run_sync_core(steps, root_holder=holder)
+    if ok:
+        _silent_disk_dedup("post", root=holder.get("root"))  # 顺序尾: repack -a -d -l (D19)
+    return ok, line
+
+
+def _run_sync_core(
+    steps: list[str] | None = None,
+    *,
+    root_holder: dict[str, str] | None = None,
+) -> tuple[bool, str]:
     """核心动作。返回 (ok, line): 成功时 line 是完整结果行(已同步/同步成功 <hash>);
     失败时 line 是「同步失败」的**后缀** —— 冲突场景以「需解决冲突 本地<x> 远端<y> …」开头,
     main 拼上「同步失败」后正好是约定模板「同步失败需解决冲突 本地<x> 远端<y> <步骤>」。
@@ -579,8 +627,12 @@ def run_sync(steps: list[str] | None = None) -> tuple[bool, str]:
     if not main:
         return False, f"找不到主线远端 —— git remote -v 核对后改 {CONFIG_NAME} 的 main_candidates"
 
-    _silent_backup()  # 危险操作前静默备份一次(无配置/失败都无感, 不碰 sync 输出与退出码)
-    _silent_venv_heal()  # 开工静默自愈 venv 路径(健康瞬时返回/stale 跑 uv sync/失败无感)
+    root = _repo_root()  # 溢出拒跑之后才取真实工作树根 (快照自举后不能用 __file__)
+    if root_holder is not None:
+        root_holder["root"] = root
+    backup_ok = _silent_backup(root)  # 危险操作前静默备份一次(无配置/失败都无感, 不碰 sync 输出与退出码)
+    _silent_venv_heal(root)  # 开工静默自愈 venv 路径(健康瞬时返回/stale 跑 uv sync/失败无感)
+    _silent_disk_dedup("pre", backup_ok=backup_ok, root=root)  # 顺序首: bank fetch -> 本地预取 -> 并入
     git("fetch", main, branch, check=False)  # 只为把远端 tip 的对象拉进对象库; 判据不读 refs/remotes
     rsha, miss = remote_sha_probe(main, branch)
     if not rsha:

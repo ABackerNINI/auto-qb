@@ -67,6 +67,7 @@ v3.1 步骤行(「改写留痕」; 纪律见 `_pipeline.py`「步骤登记」段
 - test_sync_without_bank_config_never_calls_backup  无 backup.bankPath: sync 输出契约逐字不变, backup 绝不被调用(完全无感)
 - test_sync_with_bank_config_calls_backup_silently  已配置: sync 输出契约仍逐字不变, backup 静默执行过(marker 证明)
 - test_backup_failure_is_silent                    已配置但 backup 非 0 退出 + 双流噪声: 静默跳过, 结果行与退出码逐字不变(误加 check=True / stderr 透出都拦住)
+- test_sync_dedup_backup_exception_passes_no_backup_ok  F26: TimeoutExpired/OSError -> False, pre 不带 --backup-ok 且不写 alternates
 
 开工 venv 路径自愈(2026-12-17): heal_venv.py 探针放在真实工作树根(快照自举后 __file__ 指向仓库外):
 - test_sync_heal_script_absent_is_noop              无 heal_venv.py: 输出契约逐字不变, 不报错(老 clone / 精简仓)
@@ -83,6 +84,7 @@ fake 接缝契约(r1 评审 F4):
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
 import json
@@ -1258,3 +1260,215 @@ def test_diverged_selection_map_plus_handwritten_rolls_back(tmp_path, monkeypatc
     assert target.read_text(encoding="utf-8") == local_map
     assert (env.a / "base.txt").read_text(encoding="utf-8") == "local handwritten" + NL
     assert env.g.count("rebase --abort") == 1 and env.g.count("rebase --continue") == 0
+
+
+# ------------------------------------------------------------------ 自动维护档静默挂载 (26-12-23-2004 D19/D21/D22)
+def _install_dedup_probe(a: Path, marker: Path, argv_log: Path, event_log: Path, rc: int = 0) -> None:
+    """在临时工作树根放假 disk_dedup.py: 记录 argv/阶段顺序 + 双流噪声 + 可配非 0 退出。"""
+    d = a / ".commands" / "git" / "scripts"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "disk_dedup.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "print('DEDUP-STDOUT-NOISE')\n"
+        "print('DEDUP-STDERR-NOISE', file=sys.stderr)\n"
+        f"Path({str(marker)!r}).write_text('ran', encoding='utf-8')\n"
+        "args = sys.argv[1:]\n"
+        f"with Path({str(argv_log)!r}).open('a', encoding='utf-8') as fh:\n"
+        "    fh.write(repr(args) + '\\n')\n"
+        "if '--stage' in args:\n"
+        f"    with Path({str(event_log)!r}).open('a', encoding='utf-8') as fh:\n"
+        "        fh.write(args[args.index('--stage') + 1] + '\\n')\n"
+        f"raise SystemExit({rc})\n",
+        encoding="utf-8",
+    )
+
+
+def _install_backup_ok_probe(a: Path, event_log: Path) -> None:
+    """假 backup.py: 成功写保底痕迹, 供断言保底在写 alternates 前完成。"""
+    d = a / ".commands" / "git" / "scripts"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "backup.py").write_text(
+        "from pathlib import Path\n"
+        "print('BACKUP-STDOUT-NOISE')\n"
+        "with Path(" + repr(str(event_log)) + ").open('a', encoding='utf-8') as fh:\n"
+        "    fh.write('backup\\n')\n"
+        "raise SystemExit(0)\n",
+        encoding="utf-8",
+    )
+
+
+def test_sync_dedup_hooks_fixed_order_and_silent(tmp_path, monkeypatch, capfd):
+    """D19 顺序: bank fetch + 本地预取 (pre) -> clone sync -> 本 clone repack (post); 输出契约逐字不变。"""
+    event_log = tmp_path / "events.txt"
+    dedup_marker = tmp_path / "dedup.marker"
+    argv_log = tmp_path / "dedup-argv.txt"
+    bank = tmp_path / "bank.git"
+
+    def _record_fetch(_argv):
+        with event_log.open("a", encoding="utf-8") as fh:
+            fh.write("clone-fetch\n")
+        return ""
+
+    env = _fake_env(
+        tmp_path, monkeypatch, head=H1, remote=H1, silent=False,
+        responses={
+            "config --local --get backup.bankPath": str(bank) + "\n",
+            "fetch": _record_fetch,
+        },
+    )
+    _install_backup_ok_probe(env.a, event_log)
+    _install_dedup_probe(env.a, dedup_marker, argv_log, event_log)
+
+    assert sync_mod.main([]) == 0
+    captured = capfd.readouterr()
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)
+    assert "DEDUP-" not in captured.out and "DEDUP-" not in captured.err
+    assert "BACKUP-" not in captured.out and "BACKUP-" not in captured.err
+    assert dedup_marker.read_text(encoding="utf-8") == "ran"
+    events = event_log.read_text(encoding="utf-8").splitlines()
+    assert events[0] == "backup", events
+    assert events.index("pre") < events.index("clone-fetch") < events.index("post"), events
+    args_lines = [ast.literal_eval(line) for line in argv_log.read_text(encoding="utf-8").splitlines()]
+    assert len(args_lines) == 2
+    assert "--from-sync" in args_lines[0] and "--backup-ok" in args_lines[0]
+    assert "--stage" in args_lines[1] and "post" in args_lines[1]
+    assert "--backup-ok" not in args_lines[1]
+
+
+def test_sync_dedup_failure_and_timeout_are_silent(tmp_path, monkeypatch, capfd):
+    """维护档非 0 退出或超时: 静默跳过, 结果行与退出码逐字不变。"""
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False)
+    _install_dedup_probe(
+        env.a, tmp_path / "dedup-fail.marker",
+        tmp_path / "dedup-fail-argv.txt", tmp_path / "dedup-fail-events.txt", rc=7,
+    )
+    assert sync_mod.main([]) == 0
+    captured = capfd.readouterr()
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)
+    assert "DEDUP-" not in captured.out and "DEDUP-" not in captured.err
+
+    real_run = sync_mod.subprocess.run
+
+    def timeout_run(argv, *a, **k):
+        if any("disk_dedup.py" in str(x) for x in (argv or [])):
+            raise subprocess.TimeoutExpired(["disk_dedup.py"], 900)
+        return real_run(argv, *a, **k)
+
+    monkeypatch.setattr(sync_mod.subprocess, "run", timeout_run)
+    assert sync_mod.main([]) == 0
+    captured = capfd.readouterr()
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)
+    assert "Traceback" not in captured.err and "Timeout" not in captured.err
+
+
+def test_sync_dedup_without_backup_config_passes_no_backup_ok(tmp_path, monkeypatch, capfd):
+    """无 backup.bankPath: pre 钩子不带 --backup-ok, 保底不成立故绝不写 alternates。"""
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False)
+    argv_log = tmp_path / "dedup-nobackup-argv.txt"
+    _install_dedup_probe(
+        env.a, tmp_path / "dedup-nobackup.marker", argv_log, tmp_path / "dedup-nobackup-events.txt"
+    )
+    assert sync_mod.main([]) == 0
+    captured = capfd.readouterr()
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)
+    args_lines = [ast.literal_eval(line) for line in argv_log.read_text(encoding="utf-8").splitlines()]
+    assert len(args_lines) == 2
+    assert "--backup-ok" not in args_lines[0]
+
+
+def test_sync_dedup_backup_failure_passes_no_backup_ok(tmp_path, monkeypatch, capfd):
+    """F9: 已配置 backup.bankPath 但 backup 非 0 -> pre argv 不带 --backup-ok 且不写 alternates。"""
+    bank = tmp_path / "bank.git"
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False,
+                    responses={"config --local --get backup.bankPath": str(bank) + "\n"})
+    marker = tmp_path / "backup-fail-dedup.marker"
+    argv_log = tmp_path / "dedup-backup-fail-argv.txt"
+    _install_backup_probe(env.a, marker, rc=7)
+    _install_dedup_probe(env.a, marker, argv_log, tmp_path / "dedup-backup-fail-events.txt")
+
+    assert sync_mod.main([]) == 0
+    captured = capfd.readouterr()
+    assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)
+    assert "BACKUP-" not in captured.out and "BACKUP-" not in captured.err
+    assert marker.read_text(encoding="utf-8") == "ran"
+    args_lines = [ast.literal_eval(line) for line in argv_log.read_text(encoding="utf-8").splitlines()]
+    assert len(args_lines) == 2
+    assert "--from-sync" in args_lines[0] and "--backup-ok" not in args_lines[0]
+    assert "--stage" in args_lines[0] and "pre" in args_lines[0]
+    assert not (env.a / ".git" / "objects" / "info" / "alternates").exists()
+
+
+def test_sync_dedup_backup_exception_passes_no_backup_ok(tmp_path, monkeypatch, capfd):
+    """F26: _silent_backup 的 TimeoutExpired/OSError -> False; pre 不带 --backup-ok 且不写 alternates。"""
+    cases = (
+        ("timeout", lambda argv: subprocess.TimeoutExpired(argv, 600)),
+        ("oserror", lambda argv: OSError("cannot start backup")),
+    )
+    real_run = sync_mod.subprocess.run
+    for name, exc_factory in cases:
+        case_dir = tmp_path / name
+        case_dir.mkdir(exist_ok=True)
+        bank = case_dir / "bank.git"
+        env = _fake_env(case_dir, monkeypatch, head=H1, remote=H1, silent=False,
+                        responses={"config --local --get backup.bankPath": str(bank) + "\n"})
+        marker = case_dir / "backup-exc.marker"
+        argv_log = case_dir / "dedup-backup-exc-argv.txt"
+        _install_backup_probe(env.a, marker, rc=0)
+        _install_dedup_probe(env.a, case_dir / "dedup.marker", argv_log, case_dir / "events.txt")
+
+        def raise_on_backup(argv, *a, _exc=exc_factory, **k):
+            if any("backup.py" in str(x) for x in (argv or [])):
+                raise _exc(argv)
+            return real_run(argv, *a, **k)
+
+        monkeypatch.setattr(sync_mod.subprocess, "run", raise_on_backup)
+        assert sync_mod.main([]) == 0
+        captured = capfd.readouterr()
+        assert re.match(r"^已同步 [0-9a-f]{8}\n$", captured.out)
+        assert "BACKUP-" not in captured.out and "BACKUP-" not in captured.err
+        assert not marker.exists()
+        args_lines = [ast.literal_eval(line) for line in argv_log.read_text(encoding="utf-8").splitlines()]
+        assert len(args_lines) == 2
+        assert "--from-sync" in args_lines[0] and "--backup-ok" not in args_lines[0]
+        assert "--stage" in args_lines[0] and "pre" in args_lines[0]
+        assert not (env.a / ".git" / "objects" / "info" / "alternates").exists()
+
+
+def test_sync_dedup_post_skipped_on_sync_failure_or_overflow(tmp_path, monkeypatch, capfd):
+    """F16: 同步失败或溢出拒跑时绝不执行 --stage post 重型 repack 钩子。"""
+    # 1) 同步冲突失败
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H1, silent=False)
+    argv_log = tmp_path / "dedup-conflict-argv.txt"
+    _install_dedup_probe(env.a, tmp_path / "dedup-conflict.marker",
+                         argv_log, tmp_path / "dedup-conflict-events.txt")
+    env.g.head = H0  # 与远端 H1 分叉 -> 走 rebase 冲突路径
+    env.g.responses.insert(0, (("rev-list", "--left-right", "--count"), "1 1\n"))
+    env.g.responses.insert(0, (("rebase",), _rebase_conflict("base.txt")))
+    env.g.responses.insert(0, (("diff", "--name-only", "--diff-filter=U"), _unmerged("base.txt")))
+    assert sync_mod.main([]) == 1
+    capfd.readouterr()
+    assert argv_log.exists()
+    args_lines = [ast.literal_eval(line) for line in argv_log.read_text(encoding="utf-8").splitlines()]
+    assert len(args_lines) == 1 and "pre" in args_lines[0]
+    assert not any("--stage" in a and "post" in a for a in args_lines), args_lines
+
+    # 2) staged 溢出拒跑(在 fetch 前就停手, 任何维护档钩子都不执行)
+    bulk = [f"bulk/f{i}.txt" for i in range(201)]
+    (tmp_path / "overflow").mkdir(exist_ok=True)
+    env2 = _fake_env(tmp_path / "overflow", monkeypatch, head=H0, remote=H1, staged=bulk)
+    argv_log2 = tmp_path / "dedup-overflow-argv.txt"
+    _install_dedup_probe(env2.a, tmp_path / "dedup-overflow.marker",
+                         argv_log2, tmp_path / "dedup-overflow-events.txt")
+    ok, line = sync_mod.run_sync()
+    assert not ok and "staged 201" in line
+    assert not argv_log2.exists(), "溢出拒跑不得触发维护档钩子"
+
+
+def test_d22_lag_probe_reads_ls_remote_only(tmp_path, monkeypatch):
+    """D22: 判滞后仍只用 ls-remote 现查真值对比 HEAD, 不读 refs/remotes/*。"""
+    env = _fake_env(tmp_path, monkeypatch, head=H1, remote=H2)
+    sha, miss = sync_mod.remote_sha_probe("origin", "develop")
+    assert sha == H2 and miss == ""
+    assert env.g.has("ls-remote")
+    assert not any("refs/remotes/" in " ".join(call) for call in env.g.calls)

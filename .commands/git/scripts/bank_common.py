@@ -1003,3 +1003,231 @@ def promote_or_link_tools(
     finally:
         lock.release()
     return res
+
+
+# ------------------------------------------------------------------ 只增 bank fetch 与本地 bank 预取 (D19/D22)
+
+BANK_FETCH_REFSPEC = "+refs/heads/*:refs/heads/*"
+LOCAL_PREFETCH_REF = "refs/remotes/objects-bank/develop"
+LOCAL_PREFETCH_REFSPEC = "+refs/heads/develop:" + LOCAL_PREFETCH_REF
+BANK_FETCH_LOCK_NAME = ".autobq-bank-fetch.lock"
+HEAVY_LOCK_NAME = ".autobq-heavy.lock"
+
+_HUMAN_SIZE_RE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)\s*(bytes?|b|kib|kb|mib|mb|gib|gb|tib|tb)?$", re.IGNORECASE)
+_SIZE_UNITS = {
+    "b": 1, "byte": 1, "bytes": 1,
+    "kib": 1024, "kb": 1024,
+    "mib": 1024 ** 2, "mb": 1024 ** 2,
+    "gib": 1024 ** 3, "gb": 1024 ** 3,
+    "tib": 1024 ** 4, "tb": 1024 ** 4,
+}
+
+
+def git_cmd(*args: str, cwd: Path | None = None, timeout: int = 60) -> tuple[int, str, str]:
+    """统一 git 子进程入口(保留 rc 与 stderr); 异常按非零 rc 返回, 由调用方告警。"""
+    try:
+        proc = subprocess.run(
+            ["git", *[str(a) for a in args]],
+            cwd=str(cwd) if cwd is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 1, "", str(exc)
+    return (
+        proc.returncode,
+        proc.stdout.decode("utf-8", "replace").strip(),
+        proc.stderr.decode("utf-8", "replace").strip(),
+    )
+
+
+def parse_human_bytes(text: str) -> int:
+    """解析 `git count-objects -vH` 的体积字段 (如 '107.20 MiB' / '182' / '0 bytes'); 不可解析给 0。"""
+    m = _HUMAN_SIZE_RE.match(str(text).strip())
+    if not m:
+        return 0
+    try:
+        value = float(m.group(1))
+    except ValueError:
+        return 0
+    unit = (m.group(2) or "kib").lower()
+    return int(value * _SIZE_UNITS.get(unit, 1024))
+
+
+def parse_count_objects(text: str) -> dict[str, int]:
+    """解析 `git count-objects -vH` 输出为规范化整数字典; size* 字段统一折算字节。
+
+    真实 git 不输出 duplicates/size-duplicate, 且 `alternate:` 行是对象库路径而非体积:
+    跳过 alternate* 行, 缺少重复对象字段时以本地对象总字节 (size + size-pack) 作为
+    `size_duplicate` 代理, 使 64 MiB 重型阈值在真实运行中不会恒为 0。
+    """
+    out: dict[str, int] = {
+        "count": 0, "size": 0, "in_pack": 0, "packs": 0, "size_pack": 0,
+        "prune_packable": 0, "garbage": 0, "size_garbage": 0,
+        "duplicates": 0, "in_loose": 0,
+    }
+    for line in str(text or "").splitlines():
+        if ":" not in line:
+            continue
+        key, raw = line.split(":", 1)
+        key = key.strip().lower().replace("-", "_").replace(" ", "_")
+        raw = raw.strip()
+        if not key or key.startswith("alternate"):
+            continue  # alternate 行是路径, 不是体积
+        if key.startswith("size"):
+            out[key] = parse_human_bytes(raw)
+        else:
+            try:
+                out[key] = int(raw.split()[0])
+            except (TypeError, ValueError):
+                continue
+    out["in_loose"] = out["count"]
+    if "size_duplicates" in out:
+        out["size_duplicate"] = out["size_duplicates"]
+    elif "size_duplicate" not in out:
+        out["size_duplicate"] = out["size"] + out["size_pack"]
+    return out
+
+
+def bank_remote_refs(bank_dir: Path | str, cmd_runner=git_cmd) -> dict[str, str]:
+    """`ls-remote origin` 取中立库远端真值 {ref: sha}; 不可达返回空字典。"""
+    rc, out, _err = cmd_runner("--git-dir", str(bank_dir), "ls-remote", "origin")
+    if rc != 0:
+        return {}
+    refs: dict[str, str] = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            refs[parts[1]] = parts[0]
+    return refs
+
+
+def bank_local_heads(bank_dir: Path | str, cmd_runner=git_cmd) -> dict[str, str]:
+    """取中立库本地 refs/heads 真值 {ref: sha}。"""
+    rc, out, _err = cmd_runner(
+        "--git-dir", str(bank_dir), "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads"
+    )
+    if rc != 0:
+        return {}
+    refs: dict[str, str] = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            refs[parts[1]] = parts[0]
+    return refs
+
+
+def bank_fetch_incremental(
+    bank_dir: Path | str,
+    *,
+    lock_timeout: float = 0.5,
+    cmd_runner=git_cmd,
+    warn=print,
+) -> tuple[bool, str]:
+    """中立库只增 fetch: 先 ls-remote 对比 + 同机文件互斥锁, 落后才 fetch +refs/heads/*:refs/heads/*。
+
+    永不 prune / 永不 repack -ad / 不删本 clone 分支、快照或本地提交;
+    失败静默告警, 返回 (False, status) 供调用方降级, 绝不阻断 clone sync。
+    """
+    bank = Path(bank_dir)
+    remote = bank_remote_refs(bank, cmd_runner)
+    if not remote:
+        msg = "[WARN] 中立库 origin 不可达, 跳过只增 fetch (clone 独立工作)"
+        warn(msg)
+        return False, "unreachable"
+    local = bank_local_heads(bank, cmd_runner)
+    needed = {ref: sha for ref, sha in remote.items() if ref.startswith("refs/heads/") and local.get(ref) != sha}
+    if not needed:
+        return True, "up-to-date"
+    lock = FileLock(bank / BANK_FETCH_LOCK_NAME, timeout=lock_timeout)
+    try:
+        with lock:
+            # 持锁再比一次, 避免多 clone 并发重复 fetch
+            remote2 = bank_remote_refs(bank, cmd_runner)
+            if not remote2:
+                warn("[WARN] 中立库锁内 ls-remote 失败, 跳过只增 fetch")
+                return False, "unreachable"
+            local2 = bank_local_heads(bank, cmd_runner)
+            needed2 = {
+                ref: sha for ref, sha in remote2.items()
+                if ref.startswith("refs/heads/") and local2.get(ref) != sha
+            }
+            if not needed2:
+                return True, "up-to-date"
+            rc, _out, err = cmd_runner("--git-dir", str(bank), "fetch", "origin", BANK_FETCH_REFSPEC)
+            if rc != 0:
+                warn(f"[WARN] 中立库只增 fetch 失败, 跳过且不阻断 clone sync: {err[:200]}")
+                return False, "fetch-failed"
+            return True, "fetched"
+    except (LockError, OSError) as exc:
+        warn(f"[WARN] 中立库 fetch 锁冲突, 跳过本轮只增 fetch: {exc}")
+        return False, "locked"
+
+
+def prefetch_from_bank(
+    clone_dir: Path | str,
+    bank_dir: Path | str,
+    *,
+    cmd_runner=git_cmd,
+    warn=print,
+) -> bool:
+    """D22 本地预取: 从中立库仅取主线单分支到专用 ref, 供 clone sync 扩展 have 集合(零网络)。
+
+    不干扰 sync.py 判落后(其只用 ls-remote 真值对比 HEAD, 不读 refs/remotes/*)。
+    """
+    rc, _out, err = cmd_runner(
+        "-C", str(clone_dir), "fetch", str(bank_dir), LOCAL_PREFETCH_REFSPEC
+    )
+    if rc != 0:
+        warn(f"[WARN] 本地 bank 预取失败, 退回普通网络 fetch: {err[:200]}")
+        return False
+    return True
+
+
+def restore_alternates(
+    clone_objects: Path | str,
+    before_lines: list[str],
+    expected_added_rel: str,
+) -> bool:
+    """事务回滚: 仅删除本工具追加的那一行, 保留既有条目; 期间被他人改动则拒绝覆盖。"""
+    src = Path(clone_objects)
+    info_file = src / "info" / "alternates"
+    current = read_alternates(src)
+    expected = [*before_lines, expected_added_rel]
+    if current != expected:
+        return False
+    payload = ("\n".join(before_lines) + "\n") if before_lines else ""
+    try:
+        if not before_lines:
+            info_file.unlink()
+            return True
+        fd, tmp = tempfile.mkstemp(prefix=".alternates-", dir=str(info_file.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(payload)
+            os.replace(tmp, info_file)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
+        return True
+    except OSError:
+        return False
+
+
+def heavy_due(state: dict, now: _dt.datetime, current_dup_bytes: int = 0) -> bool:
+    """D21 重型档判定: 距上次成功 >= 7 天 或 当前重复对象 >= 64 MiB 先到者触发。"""
+    last = parse_iso_utc(state.get("heavy.last_run", ""))
+    if last is None or (now - last).total_seconds() >= HEAVY_THROTTLE_SECONDS:
+        return True
+    try:
+        dup = int(current_dup_bytes or 0)
+    except (TypeError, ValueError):
+        dup = 0
+    return dup >= HEAVY_DUP_BYTES_THRESHOLD
+
+
+def medium_fingerprint_changed(state: dict, fingerprint: str) -> bool:
+    """D21 中量档随 sync 执行, 靠 bank 指纹 no-op 去重 (不适用时间节流)。"""
+    return bool(fingerprint) and state.get("medium.last_fingerprint") != fingerprint

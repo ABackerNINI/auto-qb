@@ -5,6 +5,7 @@
 
 默认作用于当前 clone 工作树; 白名单清理默认执行 (无需 --apply)。
 --dry-run 只作手动排查档, 不写任何文件; --upgrade 显式走「更新缓存 -> 重建链接 -> 校验哈希」。
+--apply 显式触发全量并入事务 (disk_dedup.py: 保底 -> 只增 fetch -> 预取 -> alternates -> repack -> fsck)。
 state_file = <clone>/.git/auto-qb-maintenance-state.json, 临时文件 + 原子替换写入, 冲突不推进档位。
 """
 from __future__ import annotations
@@ -66,6 +67,7 @@ def run_hygiene(
             state_lock.acquire()
         except (common.LockError, OSError) as exc:
             res.state_lock_conflict = True
+            res.ok = False
             res.warnings.append(f"[WARN] state_file 锁冲突, 跳过本档且不推进状态: {exc}")
             warn(res.warnings[-1])
             return res
@@ -99,35 +101,32 @@ def run_hygiene(
         discovery = common.discover_bank(base, backup_bank_path=common.read_local_backup_bank_path(base))
         bank = discovery.bank
         res.bank = bank
-        alternates_failed = False
         if bank is None:
             msg = "[WARN] 未发现通过全部身份守卫的中立裸库, 独立工作并跳过 alternates 与硬链"
             if verbose and discovery.rejections:
                 msg += " (" + "; ".join(discovery.rejections[:3]) + ")"
             res.warnings.append(msg)
             warn(msg)
-        elif (upgrade or not throttled) and not dry_run:
-            # 显式 --upgrade 绕过 24h 节流, 但不推进 light.last_run 以外的节流状态
-            res.tools = common.promote_or_link_tools(
-                base, bank.tool_cache_dir, lock_timeout=lock_timeout, upgrade=upgrade
-            )
-            res.warnings.extend(res.tools.warnings)
-            for line in res.tools.warnings:
-                warn(line)
-            if not res.tools.ok:
-                # 缓存锁冲突/哈希不符/只读冲突: 告警, 不写 alternates 且不推进 state_file
-                return res
-            ok, rel_or_why = common.write_alternates(git_dir / "objects", bank.objects_dir)
-            if ok:
-                res.alternates_rel = rel_or_why
-                state["alternates.onboarded"] = True
-            else:
-                alternates_failed = True
-                res.warnings.append(f"[WARN] {rel_or_why}, 不写 alternates")
-                warn(res.warnings[-1])
+        else:
+            # 轻量档只做 alternates 只读校验; 写 alternates 与 repack/fsck 事务归 disk_dedup
+            expected_rel = common.alternates_relative(git_dir / "objects", bank.objects_dir)
+            if expected_rel and expected_rel in common.read_alternates(git_dir / "objects"):
+                res.alternates_rel = expected_rel
+            if (upgrade or not throttled) and not dry_run:
+                # 显式 --upgrade 绕过 24h 节流, 但不推进 light.last_run 以外的节流状态
+                res.tools = common.promote_or_link_tools(
+                    base, bank.tool_cache_dir, lock_timeout=lock_timeout, upgrade=upgrade
+                )
+                res.warnings.extend(res.tools.warnings)
+                for line in res.tools.warnings:
+                    warn(line)
+                if not res.tools.ok:
+                    # 缓存锁冲突/哈希不符/只读冲突: 告警并报失败, 不推进 state_file
+                    res.ok = False
+                    return res
 
         state["alerts.count"] = common.safe_alerts_count(state) + len(res.warnings)
-        if not throttled and not dry_run and not alternates_failed:
+        if not throttled and not dry_run:
             state["light.last_run"] = common.iso_utc(now_dt)
         # 节流 no-op 且无真实告警需计数时不重写 state_file; 显式升级不推进档位状态
         should_write_state = (
@@ -151,11 +150,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", help="clone 根目录 (默认当前工作树)")
     parser.add_argument("--dry-run", action="store_true", help="手动排查档: 只报告, 不写任何文件")
     parser.add_argument("--upgrade", action="store_true", help="显式升级工具缓存: 更新缓存 -> 重建链接 -> 校验哈希")
+    parser.add_argument("--apply", action="store_true", help="显式全量并入 (保底 -> 只增 fetch -> 预取 -> alternates -> repack -> fsck)")
     parser.add_argument("-v", "--verbose", action="store_true", help="打印明细")
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if args.safety:
         print("hygiene_tool.py: action-without-args")
         return 0
+    if args.apply:
+        if args.dry_run:
+            # --apply 会真写 alternates/repack/state, 与 --dry-run「不写任何文件」互斥
+            print("[STOP] --apply 与 --dry-run 互斥, 拒绝执行任何写动作", file=sys.stderr)
+            return 1
+        # 先并后新: 全量并入挂在本命令的 --apply 子动作上, 不另注册命令 id
+        spec = importlib.util.spec_from_file_location("autobq_disk_dedup", Path(__file__).with_name("disk_dedup.py"))
+        dedup = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = dedup
+        spec.loader.exec_module(dedup)
+        return dedup.main(["--apply"] + (["--root", args.root] if args.root else []) +
+                          (["-v"] if args.verbose else []))
     root = args.root
     if root is None:
         root = common.run_git("rev-parse", "--show-toplevel")

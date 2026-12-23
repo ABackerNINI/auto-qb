@@ -25,5 +25,5 @@ tier      = 2
 script    = "hygiene_tool.py"
 timeout   = 300
 when      = "clone-local 白名单清理与同卷 tool-cache 硬链去重; 默认自动执行"
-note      = "白名单含活跃进程避让与排除集; 无约定裸库即独立工作并告警; 缓存路径由命中裸库同级推导, 只读且哈希不符拒绝链接; state_file 原子替换+文件锁, 冲突不推进档位; --dry-run 仅手动排查"
+note      = "白名单含活跃进程避让与排除集; 无约定裸库即独立工作并告警; 缓存路径由命中裸库同级推导, 只读且哈希不符拒绝链接; state_file 原子替换+文件锁, 冲突不推进档位; --dry-run 仅手动排查; --apply 显式触发全量并入事务 (先并后新, 不另注册命令 id)"
 doc       = "references/bank_maintenance.md"

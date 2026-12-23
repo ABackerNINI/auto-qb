@@ -115,9 +115,11 @@ class ScriptedGit:
         monkeypatch.setattr(mod, "changed_files", self.changed_files)
         if silent:
             if hasattr(mod, "_silent_backup"):
-                monkeypatch.setattr(mod, "_silent_backup", lambda: None)
+                monkeypatch.setattr(mod, "_silent_backup", lambda *a, **k: None)
             if hasattr(mod, "_silent_venv_heal"):
-                monkeypatch.setattr(mod, "_silent_venv_heal", lambda: None)
+                monkeypatch.setattr(mod, "_silent_venv_heal", lambda *a, **k: None)
+            if hasattr(mod, "_silent_disk_dedup"):
+                monkeypatch.setattr(mod, "_silent_disk_dedup", lambda *a, **k: False)
         return self
 
     @staticmethod

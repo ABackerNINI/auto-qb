@@ -5,7 +5,7 @@
 人工 1 (每卷一次): `commands run git.bank-init -- --root <VOL>:/.../.shared`
 人工 2 (每 clone 一次): `git config --local backup.bankPath "<本机中立备份裸库路径>"`
 
-其余动作全部由 clone-local 自动维护档完成。本阶段只交付机制层与守阵测试, 不在本机真实执行 bank-init / 清理 / 硬链; 不写全局 `~/.gitconfig`、不建计划任务、不引入指针文件或环境变量、不遍历其它 clone 跑 git 命令。
+其余动作全部由 clone-local 自动维护档完成。不写全局 `~/.gitconfig`、不建计划任务、不引入指针文件或环境变量、不遍历其它 clone 跑 git 命令。
 
 ## bank-init (步骤 1)
 
@@ -62,6 +62,24 @@
 
 缓存路径由命中裸库的同级 `<bank>/../tool-cache/` 推导, 无裸库则跳过、不硬编码路径。首个执行的 clone 将 `.tools/vnu.jar` / `node_modules` 提升为只读缓存, 其余 clone 哈希校验后建 NTFS/POSIX 硬链接; 缓存只读、哈希不符或只读冲突拒绝链接并告警。显式 `--upgrade` 走「更新缓存 -> 重建链接 -> 校验哈希」, 首次提升与升级纳入同机文件互斥锁/退避重试, 冲突告警且不推进 state_file。绝不碰 `.venv`。
 
+## 只增 fetch、本地预取与并入事务 (D19/D22)
+
+- 固定顺序: **bank 只增 fetch -> 本地 bank 预取 -> clone 从 Gitee sync -> 本 clone `repack -a -d -l`**。
+- bank 只增 fetch: 先 `ls-remote origin` 与本地 `refs/heads` 对比, 持同机文件互斥锁 `<bank>/.autobq-bank-fetch.lock` 后再 `git --git-dir=<bank> fetch origin +refs/heads/*:refs/heads/*`; 永不 prune、永不 `repack -ad`, 失败静默告警且不阻断 clone sync。
+- 本地预取: `git -C <clone> fetch <bank> +refs/heads/develop:refs/remotes/objects-bank/develop` (本地磁盘、零网络), 扩展 sync 的 have 集合; `sync.py` 判落后只用 `ls-remote` 对比 HEAD、不读 `refs/remotes/*`, 故不干扰同步。
+- 并入事务: `_silent_backup()` 成功保底后才写相对 alternates, 然后 `repack -a -d -l` -> `fsck --connectivity-only` -> `git count-objects -vH` 验活; 成功才写 `alternates.onboarded`; `repack` 成功前的失败仅删除本工具追加的 alternates 行 (保留既有条目) 并告警, `repack` 成功后失败必须保留 alternates 防缺对象损坏、不得手工回滚, 均不推进档位。幂等, 已并入则 no-op。
+- 降级 (D16/D20): 未发现合规裸库或 bank 不可达时, 迁移前跳过 alternates 与硬链、保留本地完整对象并独立工作; 已并入后 bank 不可达则告警并停止自动维护, 不自动拆 alternates。
+
+## 分档节流与 sync 挂载 (D21)
+
+脚本 `disk_dedup.py` 为 clone-local 机制层, 由 `my-commit-flow.sync` 通过 `hygiene_tool.py` 同包的 `--from-sync --stage pre|post` 静默挂载 (捕获 stdout/stderr、超时与异常静默跳过, 不改 v3.1 输出契约与退出码, 不进 `ship.commit`); 显式全量并入走先并后新: `commands run git.hygiene-tool -- --apply`。
+
+| 档位 | 触发与节流 | 动作 |
+|---|---|---|
+| 轻量 | 24h | 白名单清理 + 工具硬链 + alternates 只读校验 |
+| 中量 | 随每次 sync, 按 bank 指纹 no-op | bank 只增 fetch + 本地 bank 预取; 保底后首次并入事务 |
+| 重型 | 7 天或 `duplicate_objects_bytes >= 64 MiB` 先到者 (git 未输出重复对象统计时按 `size + size-pack` 本地对象字节代理) | 本 clone `repack -a -d -l` + `fsck --connectivity-only` + `count-objects -vH` |
+
 ## 参数
 
 | 命令 | 参数 | 作用 |
@@ -71,4 +89,5 @@
 | `git.hygiene-tool` | `--root PATH` | clone 根 (默认当前工作树) |
 | `git.hygiene-tool` | `--dry-run` | 手动排查档, 不写任何文件 |
 | `git.hygiene-tool` | `--upgrade` | 显式升级工具缓存 |
+| `git.hygiene-tool` | `--apply` | 显式全量并入事务 (保底 + 只增 fetch + 预取 + alternates + repack + fsck) |
 | 两者 | `--help` / `--safety` | 冒烟闸门探针, 不执行真动作 |
