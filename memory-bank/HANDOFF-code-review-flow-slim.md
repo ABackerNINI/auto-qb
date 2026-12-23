@@ -96,7 +96,7 @@
 - **并发上限**: 新版套餐下同时起 3 个子智能体必被拒(「进行中的请求过多」), 稳定值是 2。评审三面要串行补位, 或降到 2 面一轮。
 - **额度会中断子智能体**: 中断后改动通常已在盘上, 用 `SendMessage` 唤醒同一个子智能体让它 `git status` + 读现状续跑; 同一任务非正常失败 3 次就停手等人工。
 - **裸 `python` 不在 PATH**: 临时脚本用 `.venv/Scripts/python.exe`, 临时文件放 `tempfile.gettempdir()`, 不往仓库留; Windows 上 Python 写不了 Git Bash 的 `/tmp`。
-- **坑档指针清单会因行号漂移判红**: `memory-bank/reports/data-pitfall-unresolved-refs.jsonl` 是派生件, 不许手改; 改过 `test_review_pkg.py` 等被引用文件后, 用 `pitfall_migrate._write_unresolved_refs` 按 `tests/unit/test_kb_pit_migrate.py` 同一口径重生成(它自己给了 `_real_files_without_git` 替身)。
+- **坑档指针清单已随脚本退役**: `pitfall_import.py` / `pitfall_migrate.py` 与其测试已随测试分离二期收尾退役, 派生台账 `memory-bank/reports/data-pitfall-unresolved-refs.jsonl` 一并退役删除, 不再有该维护路径。
 - **`test.pkg.scoped` 不带文件清单不跑**: 手工跑要 `-- <改动文件...>`。
 - **沙箱**: 所有测试面走非沙箱 shell。
 - **yapf**: `dev.fmt` 只管 `src/*` 与 `tests/*`; 评审脚本不在范围, 跑了会重排无关行, 不要跑。

@@ -96,4 +96,4 @@ rebase / cherry-pick 不过增量闸门，兜底靠 `test.full`。
 
 - 读：`kb.find <类> "<现象句>"` / `kb.find --classes`（检索）、`kb.pit show <id>`（单条全文）、`kb.pit check --staged|--all`（按 §5 分层校验）。
 - 写：`kb.pit recur <id> --why "..."`（追加 `recurrence_log`）、`kb.pit tag-add` / `tag-rm`（维护 §3 闭集词表）、`kb.new pitfall`（§6 骨架）。
-- `pitfall_import.py` / `pitfall_migrate.py` / `pitfall_tags.py` / `pitfall_index.py` 是一次性脚本，不进命令面；理由同上（迁移合流直改文件）。
+- `pitfall_tags.py` / `pitfall_index.py` 是脚本层工具，不进命令面；理由同上（迁移合流直改文件）。

@@ -46,9 +46,9 @@ markdown 主档、附件、`_index.md`、`_about.md` 已随 26-12-04 migrate 全
 ## 4. 不进命令面的脚本
 
 下列脚本直接 `python <skill-dir>/scripts/<name>.py ...` 跑，**不注册 `kb.*`**，不是命令面的一部分：
-`pitfall_import.py`（存量 md → yaml）、`pitfall_migrate.py`（删除 / 审计）、`pitfall_tags.py`（词表与撞词审计）、
+`pitfall_tags.py`（词表与撞词审计）、
 `pitfall_index.py`（FTS5 建库）、`pitfall_store.py`（校验内核，供守阵 import）。
-一次性迁移跑完就留在脚本层；把它们升格成命令只会多一条要同步的写入路径。
+这些脚本留在脚本层；把它们升格成命令只会多一条要同步的写入路径。
 
 ## 5. 删除后的找回
 

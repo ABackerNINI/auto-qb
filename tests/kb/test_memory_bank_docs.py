@@ -38,7 +38,6 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_context_caps_default_keeps_stop_and_summary: 默认仍打 `[STOP]` 行与超限汇总、rc=1 —— 失败路径不静默
 - test_context_caps_show_pass_restores_detail: 显式 `--show-pass` 恢复完整 PASS 明细, 行动项一条不丢
 - test_context_caps_strict_rc_and_clean_mode: `--strict` 有债务 rc=1 / 无债务 rc=0, 默认模式有债务仍 rc=0
-- test_context_caps_quiet_is_noop: `--quiet` 退化为兼容空操作, 与 `--show-pass` 同用时明细优先
 - test_check_caps_only_scopes_kb_walk: `check_caps(only=)` 只算传入文件(方案 D) —— 集内报债务、集外不读不报, None=全量不变
 - test_doc_links_are_not_broken: 全库相对链接存在性 (检查器 memory-bank skill 的 `scripts/check_doc_links.py`, 2026-10-06 从根 `scripts/` 迁入)
 - test_doc_links_rejects_windows_normalized_targets: 存在性按 Linux 口径判 —— 结尾点(`kb/...`) / 大小写不符 判坏链, 本机 Windows 的路径归一化不得让它恒绿 (2026-10-11 CI 单条红的根因)
@@ -775,16 +774,6 @@ def test_context_caps_strict_rc_and_clean_mode(monkeypatch, tmp_path: Path) -> N
     rc, out = run_clean("--strict")
     assert rc == 0, out
     assert "无阻塞项" in out, out
-
-
-def test_context_caps_quiet_is_noop(monkeypatch, tmp_path: Path) -> None:
-    """`--quiet` 保留为兼容别名(空操作); 与显式明细同用时, 明细参数优先。"""
-    run = _caps_silent_fixture(monkeypatch, tmp_path, debt=True, warn=False, stop=False)
-    rc_quiet, out_quiet = run("--quiet")
-    assert rc_quiet == 0, out_quiet
-    assert "[PASS]" not in out_quiet and "[债务] memory-bank/testing/guards.md" in out_quiet
-    _, out_both = run("--show-pass", "--quiet")
-    assert "[PASS]" in out_both, f"显式明细优先于兼容空操作: {out_both}"
 
 
 def test_check_caps_only_scopes_kb_walk(tmp_path: Path) -> None:

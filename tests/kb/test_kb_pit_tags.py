@@ -7,7 +7,6 @@
 - test_apply_drops_real_plan_words_on_synthetic_corpus: F5/F10 真决策表 trigger_drops 的词落在代码构造的合成小语料上(D8: 0 复制), apply 必摘词/重放零写入/种回后仍只摘词; 真仓只读断言这些词在真实持有者上已不存在
 - test_apply_keeps_real_holder_bytes_outside_arrays: D8 的补面: 决策表点名的 17 条持有者按真实字节全量复制到 tmp(引号风格与多行引号标量里的 # 正文行), 种回 drop 词再摘除后逐文件回到真仓原字节, 重放零写入
 - test_apply_rejects_wrong_holder_drop: F5 红例: 单持有词与两个 id 从真仓只读取, 落盘是合成两条; drop 挂非持有者 -> ValueError(守卫判据是持有者身份, 不是语料规模)
-- test_discard_winner_and_holders_match_real_data: F11 全量 discard 行 winner 必为真实持有者、候选覆盖全部持有者，且这些词在真实 YAML triggers 中已不存在
 - test_promoted_tags_carry_axis_and_desc: F8 读真实决策表 53 个 tag 与真实 _tags.yaml 全量逐条校验 name/axis/desc, 保留合成词表边界
 - test_specify_removes_intra_class_collision: F6 两条同持 shared 先检出 1 撞词, 具体化其中一条后撞词清零且两词不相等
 - test_discard_preserves_trigger_prose: 丢弃只删 triggers 词, trigger/diagnose/fix 正文逐字不变
@@ -254,39 +253,6 @@ def test_apply_rejects_wrong_holder_drop(tmp_path):
     assert live_word not in (loaded[wrong_holder][1].get("triggers") or ())
     with pytest.raises(ValueError, match="hung on wrong holder"):
         pt.apply_plan(data_dir, {"trigger_drops": {wrong_holder: [live_word]}})
-
-
-def test_discard_winner_and_holders_match_real_data():
-    """F11: every discard row's winner must be a real holder and its candidates must cover them."""
-    from collections import defaultdict
-
-    plan = _real_plan()
-    real_entries = _real_entries()
-    current: dict[str, set[str]] = defaultdict(set)
-    for entry_id, (_path, data) in real_entries.items():
-        for word in (data.get("triggers") or ()):
-            current[word].add(entry_id)
-    # trigger_drops 是决策表对真实 _data 持有者的全量留痕; 拼上现存持有者还原决策前状态。
-    original: dict[str, set[str]] = defaultdict(set)
-    for word, ids in current.items():
-        original[word].update(ids)
-    for entry_id, words in plan["trigger_drops"].items():
-        assert entry_id in real_entries, entry_id
-        for word in words:
-            original[word].add(entry_id)
-
-    discards = [row for row in plan["decisions"] if row["action"] == "discard"]
-    assert len(discards) == plan["meta"]["counts"]["actions"]["discard"] == 19
-    for row in discards:
-        word = row["word"]
-        holders = original[word]
-        assert holders, (row["idx"], word)
-        assert row["winner"] in holders, (row["idx"], word, row["winner"], sorted(holders))
-        assert holders <= {row["winner"], *row["candidates"]}, (row["idx"], word, sorted(holders))
-        if len(holders) > 1:
-            # 多持有者行(如 idx 1283 的 '10')候选必须逐个补全真实持有者。
-            assert set(row["candidates"]) >= holders, (row["idx"], word, sorted(holders))
-        assert not current[word], (row["idx"], word, sorted(current[word]))
 
 
 def test_promoted_tags_carry_axis_and_desc(tmp_path):

@@ -55,7 +55,7 @@ cap 的机器单点是 `_common.CAP_POLICY`, 人读镜像在 [SKILL.md](../SKILL
 | 机器区 | `new_doc.py` / `task_yaml.py` / `task_state.py` / `wrap_session.py` / `bump_doc.py` / `flip_status.py` / `set_doc_refs.py` | 建件 / schema 与 checksum / `kb.step`+级联 / `kb.wrap` 记账 / 抬版号 / 翻状态 / 认领链回填 |
 | 提交闸门 | `check_commit_gate.py` | P5 只读提交闸门: 改动必须有 task 机器 YAML / 存量 .md 档案与本次记账事件; `check` 判红绿、`inventory` 出存量只读清单, 复用 `kb.state --check --require-wrap` 检查面 |
 | 坑档命令 | `pitfall_store.py` / `pitfall_cmd.py` / `pitfall_find.py` / `pitfall_index.py` | 校验内核 / `kb.pit` 五命令 / `kb.find` 单跳检索 / FTS5 建库(`_index.db` 不入库) |
-| 一次性脚本 | `pitfall_import.py` / `pitfall_migrate.py` / `pitfall_tags.py` | 存量导入 / 删除与审计 / 词表与撞词审计 —— 直接跑, **不注册 `kb.*`**(命令面见 [pitfall-lifecycle.md](pitfall-lifecycle.md)) |
+| 一次性脚本 | `pitfall_tags.py` | 词表与撞词审计 —— 直接跑, **不注册 `kb.*`**(命令面见 [pitfall-lifecycle.md](pitfall-lifecycle.md)) |
 
 **「索引目录」是自发现的**: 含 `_about.md` 的目录即纳入 —— 26-11-08 四族 `_index` 退役、26-12-04 坑档 `_index` 删除后生成物集合为空; 检索 = `kb.find`(坑档) / README 路由 / `kb.nav`(人) / grep 兜底。
 生成器都有 `--check`(只比对, 闸门用); 守卫**在进程内 import 检查器**(本项目测试禁止起子进程, `tests/sidefx.py` 会记账越界)。

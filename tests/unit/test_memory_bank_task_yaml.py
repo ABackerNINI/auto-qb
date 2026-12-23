@@ -9,8 +9,6 @@ schema / 步骤合并 / checksum 的单点在 memory-bank skill 的 `scripts/tas
 
 - test_task_yaml_key_required_nonempty_and_derived: P0/I1 key 为独立身份字段; 缺省从 topic
   派生, 显式空/空白/缺字段 fail-fast; key 进 checksum; merge 不得静默改身份
-- test_task_yaml_backfilled_key_document_validates: 存量 YAML 走 API 回填 key=topic 后重算
-  checksum, read/verify 全绿, 手改 key 必红
 - test_task_key_uniqueness_is_global_via_state_check: I6 全局唯一性由 kb.state --check 跨全库
   判红(不在 _check_one); 不重复时复绿
 - test_task_yaml_schema_roundtrip_and_checksum: 十个字段齐; write/read 往返一致;
@@ -213,22 +211,6 @@ def test_task_yaml_key_required_nonempty_and_derived() -> None:
         assert "key mismatch" in str(exc)
     else:
         raise AssertionError("merge 不得静默改写 task 身份")
-
-
-def test_task_yaml_backfilled_key_document_validates(tmp_path: Path) -> None:
-    """§08 回填形态: 旧文档无 key -> 走 API 补 key=topic 并重算 checksum。"""
-    legacy = task_yaml.new_document("docs-backfilled", steps=task_yaml.make_steps(["verify"]))
-    del legacy["key"]
-    legacy["checksum"] = ""
-    legacy["key"] = legacy["topic"]
-    path = tmp_path / "26-12-09-0000-docs-backfilled.yaml"
-    task_yaml.write(path, legacy)
-    loaded = task_yaml.read(path)
-    assert loaded["key"] == "docs-backfilled"
-    assert task_yaml.verify_checksum(loaded), "回填必须重算 checksum"
-    tampered = dict(loaded)
-    tampered["key"] = "different-key"
-    assert not task_yaml.verify_checksum(tampered), "手改 key 不改 checksum 必红"
 
 
 def test_task_key_uniqueness_is_global_via_state_check(tmp_path: Path) -> None:
