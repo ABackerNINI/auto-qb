@@ -65,14 +65,15 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 「要修吗 / 什么时候修」的答案永远在 issue 侧; 「修到哪了」在档案侧。默认每 issue 自带独立 task(key=slug, issues=[自己]); 共享只由 `kb.new plan --issues` / `--task-key` 显式认领; 双向引用须与 task.issues[] 一致。
 **认领口径**: issue 保持 `Open`, task 首步启动机器派生 `In Progress`, 无需 agent 认领; 本节只管双向引用。
 
-- **声明方式**: HTML 用 `<meta name="doc-refs">`, md (任务档案/切片/坑档) 用首个 `**Refs:**` 行; 值=仓库根相对路径, 多目标英文逗号全写一行; `·`/`、`/`;`/`|` 会整串当单一路径判「目标不存在」。只校验声明过的件, 未声明豁免。
-- **合法目标**: 能反向声明的文件 (四形态件/基线切片/坑档/active-context 切片) 都合法; 反向声明=目标件写一行 `**Refs:** <引用方路径>` (md 建议三行头后); 引向无法反向声明的文件判红。**task YAML 不作认领目标也不作声明方** (`kb.new --refs` / `kb.ref --add` 同拒 `.yaml`, 判据单点 `_common.is_task_yaml`): 机器档案的认领链由 `plan`/`issues` 字段表达, 报告/issue 指向 task yaml 走相关引用 (`--see`, 单向)。
+- **声明方式**: HTML 用 `<meta name="doc-refs">`, md (任务档案/切片/坑档) 用首个 `**Refs:**` 行; 值=仓库根相对路径, 多目标逗号一行全写; `·`/`、`/`;`/`|` 当单路径判「目标不存在」。只校验已声明件。
+- **合法目标**: 可反向声明的文件 (四形态件/基线切片/坑档/active-context 切片) 均合法; 反向声明=目标件 `**Refs:**` 行写引用方路径 (md 建议三行头后); 引向不可反向声明者判红。**task YAML 不作认领目标/声明方** (`kb.new --refs`/`kb.ref --add` 同拒 `.yaml`, 判据 `_common.is_task_yaml`): 机器档案认领链走 `plan`/`issues`, 报告/issue 指向 task yaml 走 `--see` (单向)。
+> 冻结存量 `.md` 允许 `--refs` 反向补 `**Refs:**` 行 (2026-12-24 拍板: 只动元数据行不改正文, 与 `kb.wrap`「不改存量 .md 档案体」不冲突)。
 > 已外迁: 导航页口径(kb.nav 五态渲染 / basename 归档回退退役) → [attachments/doc-forms-index-retrieval.md](attachments/doc-forms-index-retrieval.md)「导航页口径」(2026-12-11 cap 清零)
-- **机检单点**: `gen_doc_map.py --check` (提交闸门 memory-bank/ 与 kb 包 kb.docmap; 2026-11-17 S2 摘出 kb.check 默认链 —— fail-closed 空库判红; 2026-10-03 自 test_docs_forms 下沉同函数复验), 声明方=四形态全量; P4 另挂 `kb.state --check` 绑定闸: key 唯一 / 多 issue task 有 plan 或 adoption / issue ref ↔ task.issues[] 双向 / plan refs 是 task.issues[] 子集。
+- **机检单点**: `gen_doc_map.py --check` (提交闸门 memory-bank/ 与 kb 包 kb.docmap; 2026-11-17 S2 摘出 kb.check 默认链, fail-closed 空库判红; 2026-10-03 自 test_docs_forms 下沉复验), 声明方=四形态全量; P4 另挂 `kb.state --check` 绑定闸: key 唯一 / 多 issue task 有 plan 或 adoption / issue ref ↔ task.issues[] 双向 / plan refs 是 task.issues[] 子集。
 
 ## 相关引用
 
-「相关但不认领」的件间引用, 与认领 (归属) 严格区分: 认领是义务 (双向), 相关是事实 (单向)。写盘面只有声明方一处, 反向边由生成器读时补齐 —— 绝不写回目标件 (目标常是冻结件, 强制双向等于要求改冻结件)。
+「相关但不认领」的件间引用, 与认领 (归属) 严格区分: 认领是义务 (双向), 相关是事实 (单向)。
 
 - **声明方式**: HTML 三形态 (plan/report/issue) 用 `<meta name="doc-see">`; 值=仓库根相对路径, 多目标英文逗号全写一行。md / task yaml 本期不作声明方。
 - **目标范围**: memory-bank 内任意件 (含 task yaml / 坑档 / 切片), 不限四形态。
@@ -100,7 +101,7 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 
 - **专题主键两形态全族等价** (issue 26-11-08-1131): 表内 `--topic` 与位置参数等价 (issue 族位置=slug, 其余=专题主键); 非 issue 族同给异值即拒, issue 缺位置时 `--topic` 兼作 slug, 给足时仍覆盖 doc-topic (默认=slug)。
 - 命令建后留 `<!-- SLOT: -->` 填空标记 (判断面), **头部区零 SLOT**; 新增面守卫判红残留 (坑档/进展件无时间戳, 不在扫描面, 由既有守卫兜底)。
-- `--refs` 走 D4 双向补链: 目标件自动反向声明, 只动元数据行, 幂等 (见上「认领链」)。
+- `--refs` 走 D4 双向补链: 目标件自动反向声明, 幂等 (见上「认领链」)。
 - **存量切片冻结只读** (kb.new 不建); issues 已入列 (2026-11-07 D2): 入池 `kb.new issue` / 终态 `kb.status`, 流程语义见 create-issue skill。
 - **伞形档案与派生计划各持不同 key 时用档案锚点**: `kb.wrap -- --topic <slug> --archive <档案 Topics 键>` 中 `--archive` 仅兜底地址 (地址亦可用 --key/--issue/--plan 显式给出; topic 仅唯一命中兼容; 多份 rc=1 列候选; 不猜 key); **不要改档案 Topics** —— 档案键是件自身身份, 不随计划变。
 

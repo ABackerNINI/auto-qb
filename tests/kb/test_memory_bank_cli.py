@@ -109,8 +109,9 @@ memory-bank skill 的 `scripts/flip_status.py` / `bump_doc.py`, **进程内 impo
   零触碰, note 自动 HTML 转义) + doc-updated 抬; 档案抬 Updated / 切片抬最后活动; 无变更
   记录段 fail-fast 指路; issue 改版仍拒绝 (文案指路 kb.status, W4 起翻状态走那边); 输出含「机械 0」
 - test_new_doc_refs_auto_chains_bidirectionally: D4 反向认领 —— 本件写 doc-refs / **Refs:**,
-  目标件 (live HTML issue/切片 + 直写冻结 md 兼容契约) 自动反向声明, 幂等合并 (逗号);
-  坏 refs (不存在/库外/生成物) 全 fail-fast 且不落半文件; 无 --refs 只挂伴随 YAML task
+  目标件 (live HTML issue/切片 + 直写冻结 md 兼容契约; 冻结 md 反向补链已拍板允许 2026-12-24)
+  自动反向声明, 幂等合并 (逗号); 坏 refs (不存在/库外/生成物) 全 fail-fast 且不落半文件;
+  无 --refs 只挂伴随 YAML task
 - test_new_doc_see_writes_one_way_for_three_families: kb.new --see 端到端 —— plan/report/issue
   三族真落 doc-see, 单向不补反向 (目标件逐字未动), 目标可指冻结 plans/reports
 - test_new_doc_see_refuses_bad_families: --see 仅 plan/report/issue, task/pitfall 拒写 (D8)
@@ -1491,8 +1492,8 @@ def test_new_doc_refs_auto_chains_bidirectionally(tmp_path: Path) -> None:
 
     new_doc = _new_doc()
     mb = _p2_fixture(tmp_path)
-    # 兼容契约: 冻结 .md 档案被反向补 **Refs:** 行仍是现行行为 —— 用测试侧直写 md 夹具钉住;
-    # 是否允许改冻结 md 属留待用户后续拍板的设计问题, 本阶段不改生产代码行为。
+    # 兼容契约: 用户 2026-12-24 已拍板允许冻结存量 .md 被 --refs 反向补 **Refs:** 元数据行,
+    # 此兼容契约正式确立 (现行生产行为 _reverse_chain 即如此, 无需改生产代码); 用测试侧直写 md 夹具钉住。
     target_task = _write_task(mb)
     target_issue = _write_issue(mb)
     target_issue2 = _write_issue(mb, name="26-10-17-0901-docs-p2b.html")

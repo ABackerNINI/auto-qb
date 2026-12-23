@@ -7,9 +7,9 @@
 <title>测试分离改造：tests/unit 只测 src，知识库测试四分法分流</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="test-separation-refactor">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-24-0053">
-<meta name="doc-updated" content="26-12-24-0325">
+<meta name="doc-updated" content="26-12-24-0624">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-24-0053-test-separation-refactor.yaml, memory-bank/issues/26-12-23-0800-refactor-test-separation-unit-src-only.html">
 <meta name="doc-see" content="">
 <style>
@@ -76,7 +76,7 @@
 <h1>测试分离改造：tests/unit 只测 src，知识库测试四分法分流</h1>
 <p class="lede">本篇只回答: 怎么把 <code>tests/unit</code> 收窄为「只测 <code>src/</code>」，并把混放的知识库/守阵测试按「可移植迁 skill · 真仓守阵留本仓 · 项目接线留本仓 · 历史包袱另案评估」四分法分流，而不破坏提交闸门与真仓守阵。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-24-0053 · <b>doc-updated</b> 26-12-24-0325 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-24-0053 · <b>doc-updated</b> 26-12-24-0624 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling 3 轮（Q1–Q8 全拍板，见 §06）+ 只读分类盘点（21 个知识库测试逐文件证据 + 90 个非 import 测试粗分）+ issue 26-12-23-0800
 </div>
 
@@ -158,6 +158,7 @@
 <ul>
   <li><span class="tag">R0 · 26-12-24-0053</span> 来源：会话 grilling 3 轮（Q1–Q8 全拍板）+ 21 个知识库测试逐文件分类盘点与 90 个非 import 测试粗分 + issue 26-12-23-0800 收编。要点：严格 src-only 按被测对象判据、四分法分流（4 迁 skill / 12 真仓守阵 / 3 项目接线 / 11 历史包袱重叠）、真仓守阵留 <code>tests/</code> 新桶随提交自动跑、最小接线 + 三账对账、两期落地（删除另案）；6 步骤挂伴随 task <code>test-separation-refactor</code>。</li>
   <li><span class="tag">R1 · 26-12-24-0325</span> 一期 5 步（inventory / portable-migrate / repo-buckets / wiring-docs / verify-phase1）与二期 legacy-assess 建议表均已落地并提交（<code>d10752e4</code>、<code>2f0d0057</code>、<code>d7798a41</code>、<code>ce6e5d4b</code>）：4 可移植迁 skill 独立入口、12 真仓守阵迁 <code>tests/kb/</code>、3 项目接线迁 <code>tests/project/</code>、D8/D9 守阵随迁；三账对账 8083 + 126 = 8209 例零丢失、覆盖率 99.5837% 硬闸绿。但 <code>tests/unit/test_kb_pit_guard.py</code> 与 <code>tests/unit/test_memory_bank_task_yaml.py</code>（B10/B11 共 60 例知识库测试）仍留 <code>tests/unit</code>，严格 src-only 边界尚未达成，27 例建议删除也未经逐项确认；task 已 Done 终态无法再登记开放步，改用 <code>kb.state --hold</code> 把 task/计划/issue 退回 In Progress 保持机器级联自洽，B10/B11 迁出与 27 例删除另案跟踪。</li>
+  <li><span class="tag">R2 · 26-12-24-0624</span> 二期落地收口（提交 <code>6c24d4461</code> → <code>4472627c1</code> + 本次收口提交）：删除 27 例（D-01～D-27）、退役 <code>pitfall_import.py</code>/<code>pitfall_migrate.py</code> 两脚本、R-01~R-24 改造、B10/B11 与 nav_shell/pit_tags 四文件迁入 <code>.agents/skills/memory-bank/tests/</code>、<code>REF_PATHS</code> 收敛为 <code>('.',)</code>、活跃文档锚点收口；三账对账 default 7951（7941 passed + 10 skipped）+ skill 入口 231 = 8182 例（较一期 8209 净减 27 逐项吻合）、覆盖率 99.58% 硬闸绿、真仓 <code>pitfalls/_data/</code> 零改动。用户已拍板允许冻结存量 <code>.md</code> 被 <code>--refs</code> 反向补 <code>**Refs:**</code> 元数据行（只动元数据行、不改正文）。<code>kb.step</code> 登记 <code>legacy-cleanup</code> done + <code>kb.state --clear-hold</code> 清 hold，task 自动回 Done 并级联把本计划 <code>doc-status</code> 与 issue <code>issue-status</code> 翻 Done（issue 另追加状态变更日志行）；正文叙述同步与 Done 自洽。</li>
 </ul>
 
 </div>

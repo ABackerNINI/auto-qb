@@ -3,7 +3,7 @@ topic: test-separation-refactor
 plan: memory-bank/plans/26-12-24-0053-plan-test-separation-refactor.html
 issues:
 - memory-bank/issues/26-12-23-0800-refactor-test-separation-unit-src-only.html
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: inventory
@@ -33,9 +33,9 @@ steps:
   evidence: 报告 memory-bank/reports/26-12-24-0313-report-test-separation-legacy-assess.html：11 文件共 265 例逐案举证完成，①建议保留 214（80.75%）/②建议删除（另案逐项确认）27（10.19%，D-01～D-27）/③建议改造后保留 24（9.06%，R-01～R-24）；含 B10/B11 迁出落点建议；本次未删除或修改任何用例，删除另案逐项经用户确认。
   updated: 2026-12-24 03:20
 - id: legacy-cleanup
-  state: open
-  evidence: ''
-  updated: 2026-12-24 04:59
+  state: done
+  evidence: 二期历史包袱清理完成：删除 27 例(D-01~D-27)、退役 pitfall_import/pitfall_migrate 两脚本、R-01~R-24 改造、B10/B11 与 nav_shell/pit_tags 迁入 .agents/skills/memory-bank/tests/、REF_PATHS 收敛为 ('.',)、活跃文档锚点收口；三账 默认面 7951(7941 passed+10 skipped)+skill 入口 231=8182，较一期 8209 净减 27 逐项吻合，覆盖率 99.58% 硬闸绿；用户已拍板允许冻结 md 反向补链
+  updated: 2026-12-24 06:24
 events:
 - time: 2026-12-24 00:53
   command: kb.status
@@ -183,5 +183,25 @@ events:
   step: ''
   from: ''
   to: '阶段4 活跃文档锚点收口: guards.md:27 与 webui_static_scan_css.py:1187 / webui_static_scan_js.py:1132 的 _rel_lum/_contrast 来源锚点改指 .agents/skills/memory-bank/tests/test_kb_nav_shell.py:142-154(实测行号), test_memory_bank_cli.py:84 docstring 改指 .agents/skills/memory-bank/tests/test_memory_bank_task_yaml.py; 历史 issue/task 档案与 tmp-analysis 不改, skill 内相对/裸名引用迁后恰好正确; 验证 kb.check/kb.docmap/doc.drift/doc.caps(既有 4 项债务无新增)/定向 pytest 34 passed/test.ascii 本批零新增; r1 评审 0 发现·自查 0 行'
-hold: 严格 src-only 未达成：B10/B11 共 60 例知识库测试仍留 tests/unit，27 例建议删除未另案确认（task 已 Done 终态拒绝 kb.step --define 登记 unit-tail-followup，改用官方 hold 回 In Progress 保持机器级联自洽）
-checksum: b7d9ca3bb9c1025887dc16817d633e04f8eed557e4568ba1ccb1381f89c8c2cb
+- time: 2026-12-24 06:24
+  command: kb.step
+  step: legacy-cleanup
+  from: open
+  to: done
+- time: 2026-12-24 06:24
+  command: kb.state --clear-hold
+  step: ''
+  from: 严格 src-only 未达成：B10/B11 共 60 例知识库测试仍留 tests/unit，27 例建议删除未另案确认（task 已 Done 终态拒绝 kb.step --define 登记 unit-tail-followup，改用官方 hold 回 In Progress 保持机器级联自洽）
+  to: ''
+- time: 2026-12-24 06:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 收口：用户拍板允许冻结存量 .md 被 --refs 反向补 **Refs:** 元数据行（只动元数据行不改正文，doc-forms.md 口径同步并精简至 8077 字符保持既有 4 项 cap 债务）；kb.step 登记 legacy-cleanup done（二期 27 例删除、两脚本退役、R-01~R-24 改造、B10/B11 等 4 文件迁入 skill/tests、三账 7951+231=8182、覆盖率 99.58% 硬闸绿）；kb.state --clear-hold 级联 task/计划/issue 回 Done 并追加状态变更日志；计划 §10 R2 与 issue §07 复验/修复后补充正文同步，kb.check/kb.docmap/doc.drift/doc.caps/kb.pit check --all 与 test_memory_bank_cli 48 passed 全绿
+- time: 2026-12-24 06:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '收口批评审 F1 nit 发现×修复对照(引文 1/1 PASS): F1 计划 §10 R2 称级联『各追加状态变更日志』不准确(计划侧无状态变更日志节, 仅 issue 侧追加)→改为『级联把 doc-status 与 issue-status 翻 Done（issue 另追加状态变更日志行）』, kb.check 全绿; 自查 2 行收批'
+hold: ''
+checksum: 509fdde64a169792736f91f9dcd5668cf7797a77d9cd3e06cae86703cc47a571
