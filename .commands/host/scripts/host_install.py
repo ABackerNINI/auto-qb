@@ -526,6 +526,16 @@ def read_version_marker(install_root) -> dict | None:
     return _parse_version_marker(version_path(install_root))
 
 
+_TASK_MARKER_FIELDS = ("name", "user", "command", "arguments", "script", "data_dir", "working_dir")
+
+
+def _marker_task_fields(task: dict) -> dict:
+    """版本标识里 task 字段的唯一规范化形态, 避免各写入点漏键或夹带派生字段。"""
+    if not isinstance(task, dict):
+        raise InstallError("bad_payload", "版本标识任务定义非法")
+    return {key: task.get(key, "") for key in _TASK_MARKER_FIELDS}
+
+
 def _write_marker(root: Path, source_manifest: dict, spec: dict, *, now: str, installed_at: str,
                   data_dir: Path, task_signature: str) -> None:
     payload = {
@@ -537,15 +547,7 @@ def _write_marker(root: Path, source_manifest: dict, spec: dict, *, now: str, in
         "runtime_dir": RUNTIME_SUBDIR,
         "installed_at": installed_at,
         "updated_at": now,
-        "task": {
-            "name": spec["name"],
-            "user": spec["user"],
-            "command": spec["command"],
-            "arguments": spec["arguments"],
-            "script": spec["script"],
-            "data_dir": spec["data_dir"],
-            "working_dir": spec["working_dir"],
-        },
+        "task": _marker_task_fields(spec),
         "task_signature": task_signature,
         "data_dir": str(data_dir),
     }
@@ -1081,11 +1083,6 @@ def _harden_tree_acl(path, sddl: str) -> None:
     for node in reversed(nodes):
         _apply_protected_acl(node, sddl)
     _apply_protected_acl(target, sddl)
-
-
-def _harden_runtime_acl(path) -> None:
-    """runtime 树只允许 Administrators/SYSTEM 改写(F1): 挡掉同用户进程换掉宿主代码换管理员令牌。"""
-    _harden_tree_acl(path, _RUNTIME_ACL_SDDL)
 
 
 def _harden_task_xml_file(path) -> None:
@@ -1628,61 +1625,6 @@ def _write_file_exclusive(path, data: bytes) -> None:
         raise InstallError("copy_write_failed", f"写入文件失败 {path}: {exc}") from exc
 
 
-def _deploy_runtime(root: Path, staged_dir: Path, files: dict, warnings: list[str] | None = None) -> Path:
-    """提权侧部署运行时: 建 stage -> 先加固 ACL -> 逐文件独占创建+校验 -> 原子替换(失败回滚旧目录)。
-
-    F15: stage 目录一建出来就上保护性 DACL 再写第一字节, 每个文件用 O_EXCL 独占创建,
-    这样同用户进程无法在窗口期内塞硬链接把提权写入导向别处。
-    F16: 同卷 rename 保留 ACL, 所以加固必须在 rename 之前完成 —— 一旦加固失败就抛错,
-    runtime 与 backup 都不动, 旧任务继续指向旧的(已加固)运行时, 不留「未加固 runtime 已就位」窗口。
-    warnings: 可选收集器; 备份目录删除失败时追加残留路径并打印 [WARN], 不再静默保留。
-    """
-    runtime = runtime_dir(root)
-    stage = root / f".{RUNTIME_SUBDIR}.new.{os.getpid()}.{time.time_ns()}"
-    backup = None
-    stage.mkdir(parents=True, exist_ok=False)
-    try:
-        _harden_runtime_acl(stage)
-        for name in sorted(files):
-            try:
-                data = (Path(staged_dir) / name).read_bytes()
-            except OSError as exc:
-                raise InstallError("copy_read_failed", f"读取暂存运行时失败 {name}: {exc}") from exc
-            if _sha256_bytes(data) != files[name]:
-                raise InstallError("copy_verify_failed", f"运行时文件 sha256 校验失败: {name}")
-            _write_file_exclusive(stage / name, data)
-        if runtime.exists() or runtime.is_symlink():
-            backup = root / f".{RUNTIME_SUBDIR}.old.{os.getpid()}.{time.time_ns()}"
-            os.rename(runtime, backup)
-        try:
-            os.rename(stage, runtime)
-        except BaseException:
-            if backup is not None and backup.exists() and not runtime.exists():
-                try:
-                    os.rename(backup, runtime)
-                except OSError:
-                    pass
-            raise
-        if backup is not None:
-            try:
-                shutil.rmtree(backup)
-            except OSError as exc:
-                # 残留 .runtime.old.* 不影响正确性, 但不再静默: 收集 + 日志 + 父进程 result 字段
-                residual = str(backup)
-                if warnings is not None:
-                    warnings.append(residual)
-                print(f"[WARN] 升级备份目录删除失败, 残留需手工清理: {residual}: {exc}", file=sys.stderr)
-    except InstallError:
-        if stage.exists():
-            shutil.rmtree(stage, ignore_errors=True)
-        raise
-    except OSError as exc:
-        if stage.exists():
-            shutil.rmtree(stage, ignore_errors=True)
-        raise InstallError("runtime_replace_failed", f"替换运行时目录失败: {exc}") from exc
-    return runtime
-
-
 def _remove_tree_under(base: Path, target: Path) -> None:
     """只删除严格位于 base 内的目录/文件; 拒绝符号链接/联接与越界路径。"""
     target_path = Path(target)
@@ -2051,33 +1993,16 @@ def _apply_adopt(payload: dict) -> dict:
 
 
 def _apply_install(payload: dict) -> dict:
-    """提权侧安装: B1 收养走 _apply_adopt, 版本目录走升级事务(_apply_install_tx), 旧扁平布局走原部署。"""
-    if payload.get("layout") == "adopt":
+    """提权侧安装分派: B1 收养走 _apply_adopt, 版本目录走升级事务(_apply_install_tx)。
+
+    旧扁平布局安装路径已随版本目录改造退役; 缺少合法 layout 的载荷一律 bad_payload。
+    """
+    layout = payload.get("layout")
+    if layout == "adopt":
         return _apply_adopt(payload)
-    if payload.get("layout") == "versioned":
+    if layout == "versioned":
         return _apply_install_tx(payload)
-    root = _payload_root(payload)
-    files = _payload_files(payload)
-    xml_text = payload.get("xml") or ""
-    if not isinstance(xml_text, str):
-        raise InstallError("bad_payload", "提权载荷 xml 非法")
-    staged = _payload_stage_dir(root, payload) if files else None
-    if payload.get("stop_daemon") and IS_WINDOWS:
-        _ensure_daemon_stopped(bool(payload.get("task_exists")))
-    runtime_changed = False
-    warnings: list[str] = []
-    if files:
-        _deploy_runtime(root, staged, files, warnings=warnings)
-        runtime_changed = True
-    task_registered = False
-    if xml_text.strip():
-        _register_task_xml(xml_text)
-        task_registered = True
-    result = {"runtime_changed": runtime_changed, "task_registered": task_registered}
-    if warnings:
-        _write_warning_file(payload, warnings)
-        result["backup_residual"] = warnings
-    return result
+    raise InstallError("bad_payload", f"提权载荷 layout 非法: {layout!r}")
 
 
 def _validate_purge_payload(payload: dict) -> tuple[Path | None, list[str]]:
@@ -2446,7 +2371,7 @@ def _read_cleanup_lists(payload: dict) -> tuple[list[str], list[str]]:
 
 
 def _downgrade_error(previous_version: str) -> InstallError:
-    """降级拒绝的唯一文案: B1 收养、_install_tx_locked 与旧扁平兼容路径共用, 避免口径分叉。"""
+    """降级拒绝的唯一文案: B1 收养与 _install_tx_locked 共用, 避免口径分叉。"""
     return InstallError(
         "downgrade_refused",
         f"已安装版本 {previous_version} 高于当前源版本 {RUNTIME_VERSION}; 拒绝降级(确认要降级请加 --force)",
@@ -2632,149 +2557,6 @@ def install(install_root=None, *, source_dir=None, environ=None, force: bool = F
         if getattr(exc, "code", None) == "lock_timeout":
             raise InstallError("lock_timeout", f"另一个安装/卸载进程正在操作 {root}: {exc}") from exc
         raise InstallError(getattr(exc, "code", "state_error"), str(exc)) from exc
-
-
-def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_version: tuple,
-                    *, environ=None, force: bool) -> dict:
-    env = os.environ if environ is None else environ
-    marker = read_version_marker(root)
-    runtime = runtime_dir(root)
-    previous_version = None
-    if marker is None:
-        if runtime.exists():
-            raise InstallError(
-                "corrupt_install",
-                f"运行时目录已存在但缺少版本标识 {version_path(root)}: {runtime}; 请先清理或运行 host.uninstall",
-            )
-        runtime_changed = True
-    else:
-        previous_version = str(marker["runtime_version"])
-        installed_version = _version_tuple(previous_version)
-        if installed_version > source_version and not force:
-            raise _downgrade_error(previous_version)
-        installed_files = _file_manifest(runtime) if runtime.is_dir() else {}
-        runtime_changed = not (
-            runtime.is_dir()
-            and previous_version == RUNTIME_VERSION
-            and marker.get("protocol_version") == PROTOCOL_VERSION
-            and marker["files"] == source_manifest["files"]
-            and installed_files == source_manifest["files"]
-        )
-
-    spec = _task_definition(root, data_dir)
-    task_skipped = not IS_WINDOWS
-    task_state = "unsupported" if task_skipped else _require_task_state("安装")
-    task_exists = task_state == "present"
-    if task_skipped:
-        task_changed = False
-    else:
-        marker_sig = str(marker.get("task_signature") or "") if marker is not None else ""
-        task_changed = (not task_exists) or marker is None or marker_sig != spec["signature"]
-
-    was_running = _daemon_running()
-    needs_change = runtime_changed or task_changed
-    daemon_was_running = was_running
-    stopped = False
-    if needs_change and was_running:
-        # 非提权父进程通常无权结束 High IL 的 daemon: 尽力预停, 失败不在此判死,
-        # 交给提权载荷(stop_daemon=true)先停再改文件, 仅提权侧也停不掉才报 daemon_running。
-        stopped = _try_stop_daemon_for_change(task_exists)
-        was_running = False
-
-    residuals: list[str] = []
-    if needs_change:
-        stage = _stage_runtime_files(root, source_manifest) if runtime_changed else None
-        error_path = _error_path(root)
-        warning_path = _warning_path(root)
-        payload = {
-            "schema": PAYLOAD_SCHEMA,
-            "action": "install",
-            "root": str(root),
-            "error_path": str(error_path),
-            "warning_path": str(warning_path),
-            "files": (
-                {name: meta["sha256"] for name, meta in source_manifest["files"].items()}
-                if runtime_changed else {}
-            ),
-            "staged_dir": str(stage) if stage is not None else "",
-            "xml": build_task_xml(spec) if task_changed else "",
-            "task_signature": spec["signature"],
-            # 提权侧在真正改文件前再停一次: 消除 UAC 等待窗口内任务被 RestartOnFailure 拉起的竞态
-            # (F13: 不按父进程快照门禁, 提权侧 _ensure_daemon_stopped 自身会先探测, 不在跑则无操作)
-            "stop_daemon": not task_skipped,
-            "task_exists": task_exists,
-        }
-        try:
-            _invoke_apply(payload)
-            residuals = _read_warning_file(payload)
-            if residuals:
-                print(f"[WARN] 升级备份目录删除失败, 残留需手工清理: {', '.join(residuals)}")
-        finally:
-            if stage is not None:
-                shutil.rmtree(stage, ignore_errors=True)
-            for temp_path in (error_path, warning_path):
-                try:
-                    temp_path.unlink()
-                except OSError:
-                    pass
-
-    # 复核真实注册结果(F3): 版本标识只在确认后才记 task_signature
-    state_after = "unsupported" if task_skipped else _task_state()
-    task_registered = bool(task_changed and state_after in ("present", "unknown"))
-    now = _now_iso()
-    installed_at = now
-    if marker is not None and isinstance(marker.get("installed_at"), str) and marker["installed_at"]:
-        installed_at = marker["installed_at"]
-    marker_signature = "" if task_skipped else (spec["signature"] if state_after in ("present", "unknown") else "")
-    if runtime_changed or marker is None or marker.get("task_signature") != marker_signature:
-        _write_marker(
-            root, source_manifest, spec,
-            now=now, installed_at=installed_at, data_dir=data_dir, task_signature=marker_signature,
-        )
-    if task_changed and state_after == "absent":
-        raise InstallError(
-            "task_register_failed",
-            f"计划任务 {TASK_NAME} 注册后复核仍未找到; 运行时已部署, 请重跑 `commands run host.install`",
-        )
-
-    running = was_running
-    attempted = False
-    started = False
-    if not task_skipped and state_after != "absent" and not running:
-        attempted = True
-        started = _start_task()
-        running = started
-    if attempted and not started:
-        running = _daemon_running()
-
-    return {
-        "install_root": str(root),
-        "runtime_dir": str(runtime),
-        "data_dir": str(data_dir),
-        "runtime_version": RUNTIME_VERSION,
-        "protocol_version": PROTOCOL_VERSION,
-        "previous_version": previous_version,
-        "runtime_changed": runtime_changed,
-        "task_name": TASK_NAME,
-        "task_state": state_after,
-        "task_exists": state_after == "present",
-        "task_changed": task_changed,
-        "task_registered": task_registered,
-        "task_skipped": task_skipped,
-        "task_skip_reason": "unsupported_os" if task_skipped else "",
-        "daemon_was_running": was_running,
-        "daemon_stopped": stopped,
-        "daemon_start_attempted": attempted,
-        "daemon_started": started,
-        "daemon_running": running,
-        # F6: 提权告警按真实任务面门禁; POSIX/task_skipped 时 elevated_task=False, 只留易变路径告警。
-        # env 一并传入, 让测试注入的用户目录变量(LOCALAPPDATA/HOME 等)参与用户可写判定。
-        "interpreter_warning": interpreter_warning(
-            spec["command"], env, elevated_task=not task_skipped
-        ),
-        "source_digest": source_manifest["digest"],
-        "runtime_backup_residual": residuals,
-    }
 
 
 # ------------------------------------------------------------------ 版本目录升级事务(D7/D10, install-tx)
@@ -2988,12 +2770,20 @@ def _deploy_version_dir(root: Path, staged_dir: Path, files: dict, name: str, sp
     }
     # 同名目标已存在且自洽时复用(幂等重装/失败重试); F5: 比较完整 marker 的 files 字段 + source_digest
     if target.is_dir():
+        existing = None
+        reuse = False
         try:
-            if (_verify_version_dir_self(target, name)["files"] == source_manifest["files"]
-                    and _parse_version_marker(target / VERSION_FILENAME)["source_digest"] == source_manifest["digest"]):
-                return target
+            if (_verify_version_dir_self(target, name)["files"] == source_manifest["files"]):
+                existing = _parse_version_marker(target / VERSION_FILENAME)
+                reuse = existing is not None and existing["source_digest"] == source_manifest["digest"]
         except InstallError:
-            pass
+            reuse = False
+        if reuse:
+            # 复用目标可能是上次任务变更升级失败留下的旧 marker: 对齐本次 spec 与签名, 避免残留空签名/旧任务
+            desired_task = _marker_task_fields(spec)
+            if existing.get("task") != desired_task or existing.get("task_signature") != task_signature:
+                _update_version_marker_task(root, name, desired_task, task_signature)
+            return target
     check_versions()
     stage = versions / f".{STAGE_PREFIX}version.{name}.{os.getpid()}.{time.time_ns()}"
     backup = None
@@ -3094,6 +2884,42 @@ def _cleanup_old_versions(root: Path, keep: set[str]) -> tuple[list[str], list[s
     return deferred, residual
 
 
+def _update_version_marker_task(root: Path, name: str, task: dict, task_signature: str) -> None:
+    """任务签名/任务定义变更确认后回写活动版本 marker 的任务字段(不改动不可变运行时文件)。
+
+    F12/F14: 写前按 versions 固定身份复核目标版本目录/marker 非符号链接或联接且仍在 versions 内。
+    """
+    _check_version_dir_name(name)
+    versions = versions_dir(root)
+    if _is_link_or_junction(versions):
+        raise InstallError("unsafe_path", f"版本目录根为符号链接或联接: {versions}")
+    check_versions = _pinned_versions_guard(versions)
+    check_versions()
+    target_dir = version_dir(root, name)
+    if _is_link_or_junction(target_dir):
+        raise InstallError("unsafe_path", f"目标版本目录为符号链接或联接: {target_dir}")
+    marker_path = target_dir / VERSION_FILENAME
+    if _is_link_or_junction(marker_path):
+        raise InstallError("unsafe_path", f"版本标识为符号链接或联接: {marker_path}")
+    marker = _parse_version_marker(marker_path)
+    if marker is None:
+        raise InstallError("corrupt_install", f"活动版本标识缺失: {marker_path}")
+    marker["task"] = _marker_task_fields(task)
+    marker["task_signature"] = task_signature
+    marker["updated_at"] = _now_iso()
+    try:
+        check_versions()
+        host_state.atomic_write_json(marker_path, marker)
+        check_versions()
+        _apply_protected_acl(marker_path, _RUNTIME_ACL_SDDL)
+    except InstallError as exc:
+        if exc.code == "unsafe_path":
+            raise
+        raise InstallError("marker_write_failed", f"更新版本标识任务信息失败 {marker_path}: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001
+        raise InstallError("marker_write_failed", f"更新版本标识任务信息失败 {marker_path}: {exc}") from exc
+
+
 def _apply_install_tx(payload: dict) -> dict:
     """提权侧版本目录升级事务(§03 时序): ①部署新版本目录 ②原子切 current ③停旧 daemon
     ④启新任务 ⑤管道握手+有界健康窗口; 提交点前失败回切指针+重启旧 daemon;
@@ -3119,11 +2945,15 @@ def _apply_install_tx(payload: dict) -> dict:
 
     expected_version = ""
     expected_protocol = 0
+    task_spec = payload.get("task") if isinstance(payload.get("task"), dict) else None
+    # 任务变更时初始版本标识先留空签名, 只有注册确认后才回写真实 task_signature(与旧契约一致)
+    initial_signature = "" if xml_text.strip() else task_signature
     if runtime_changed:
         # ① 部署并校验新版本目录(旧 daemon 仍运行、不受影响)
+        marker_spec = task_spec if task_spec is not None else _task_definition(root, data_dir)
         new_dir = _deploy_version_dir(
-            root, staged, files, new_name, _task_definition(root, data_dir),
-            now=now, installed_at=installed_at, data_dir=data_dir, task_signature=task_signature,
+            root, staged, files, new_name, marker_spec,
+            now=now, installed_at=installed_at, data_dir=data_dir, task_signature=initial_signature,
         )
         marker = _parse_version_marker(new_dir / VERSION_FILENAME)
         expected_version = marker["runtime_version"]
@@ -3147,6 +2977,17 @@ def _apply_install_tx(payload: dict) -> dict:
                 raise InstallError("daemon_running", "停旧 daemon 后仍有守护进程残留, 拒绝进入启新任务")
         if xml_text.strip() and not task_skipped:
             _register_task_xml(xml_text)
+            state = _task_state()
+            if state == "absent":
+                raise InstallError(
+                    "task_register_failed",
+                    f"计划任务 {TASK_NAME} 注册后复核仍未找到; 运行时已部署, 请重跑 `commands run host.install`",
+                )
+            # 版本标识只在任务注册确认后才记 task_signature(与旧契约一致), 任务定义同写活动版本 marker
+            if task_spec is not None and task_signature and state in ("present", "unknown"):
+                active_name = new_name if runtime_changed else old_name
+                if active_name:
+                    _update_version_marker_task(root, active_name, task_spec, task_signature)
         started = False
         if not task_skipped:
             started = _start_task()
@@ -3281,7 +3122,17 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
             # F2: 始终携带当前活动版本; 仅任务变更时回退不得误删 current 指针
             "previous_name": old_name,
             "xml": build_task_xml(spec) if task_changed else "",
-            "task_signature": spec["signature"],
+            # 任务签名待注册确认后由提权侧回写 marker; 非 Windows 跳任务时保持空签名
+            "task_signature": "" if task_skipped else spec["signature"],
+            "task": {
+                "name": spec["name"],
+                "user": spec["user"],
+                "command": spec["command"],
+                "arguments": spec["arguments"],
+                "script": spec["script"],
+                "data_dir": spec["data_dir"],
+                "working_dir": spec["working_dir"],
+            },
             "installed_at": old_marker.get("installed_at") or _now_iso(),
             "data_dir": str(data_dir),
             "stop_daemon": stop_for_change,
@@ -3302,6 +3153,11 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
                     pass
 
     state_after = "unsupported" if task_skipped else _task_state()
+    if task_changed and state_after == "absent":
+        raise InstallError(
+            "task_register_failed",
+            f"计划任务 {TASK_NAME} 注册后复核仍未找到; 运行时已部署, 请重跑 `commands run host.install`",
+        )
     task_registered = bool(task_changed and state_after in ("present", "unknown"))
     running = _daemon_running()
     attempted = False

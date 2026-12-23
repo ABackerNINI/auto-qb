@@ -3,13 +3,23 @@ topic: host-flat-install-dead-path
 plan: ''
 issues:
 - memory-bank/issues/26-12-23-2225-refactor-host-flat-install-dead-path.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-23 22:25
-events: []
+  state: done
+  evidence: 删除旧扁平安装死路径 _install_locked/_apply_install 平铺分支/_deploy_runtime/_harden_runtime_acl; test_host_install 迁移到公共 install() 版本目录路径并保留 B1 收养/扁平兼容夹具; 补齐注册后 marker 回写签名与 task_register_failed 复核、复用目录 marker 校正、回写入口链接/身份守卫; 评审 r2/r3 发现全闭合; 全量测试全绿(见 kb.baseline)
+  updated: 2026-12-24 00:01
+events:
+- time: 2026-12-23 23:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 删除旧扁平安装死路径(_install_locked/_apply_install 平铺分支/_deploy_runtime/_harden_runtime_acl)并迁移 test_host_install 到版本目录公共 install()(含 B1 收养/扁平夹具), 补齐任务注册后回写活动版本 marker 签名与 task_register_failed 复核; host 单测全绿
+- time: 2026-12-24 00:01
+  command: kb.step
+  step: verify
+  from: open
+  to: done
 hold: ''
-checksum: d58d890cf91ab6204d6498bf3e9f9f8911c8016fea1e8f242006ca00c68765fa
+checksum: b10117388538cd85a074ca861c7c28684fbc7ee4b1e8477a88db0a798ed038ff

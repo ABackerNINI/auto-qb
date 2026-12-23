@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-23-2225-host-flat-install-dead-path.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-23-0733-plan-host-version-dir-pointer.html, memory-bank/tasks/26-12-23-0733-host-version-dir-pointer.yaml">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="旧扁平安装死路径与 legacy 用例测试面分叉">
 <meta name="issue-summary" content="版本目录改造后生产 install() 已统一走 _install_tx_locked，但 _install_locked/_apply_install 平铺分支/_deploy_runtime 约 200 行仍留在生产代码仅由 test_host_install.install_legacy() 直调维持，152 处 legacy 用例验证的是死路径且仍读根 version.json；接缝终审 F1 入池另案。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-23-2225-refactor-host-flat-install-dead-path</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-23 22:25</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">refactor</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -120,7 +120,8 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-23 22:25 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-24 — 状态 Open → Done（kb.step）</li>
+</ul>
 </section>
 
 <footer>

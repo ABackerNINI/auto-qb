@@ -16,6 +16,7 @@
 - test_task_python_windows_prefers_pythonw_not_venv_executable  _task_python Windows 取 base_prefix/pythonw.exe(回退 python.exe), 不等于 venv 的 sys.executable
 - test_payload_roundtrip_and_rejects_garbage           提权载荷 base64+JSON 往返; 非法/超长/未知 schema/action 全拒(F1/F2)
 - test_apply_install_validates_payload_paths           提权侧 apply 校验安装根/暂存目录/文件名, 越界一律 bad_payload
+- test_apply_install_rejects_missing_layout           提权侧安装载荷缺少合法 layout(非 adopt/versioned): bad_payload 且不动磁盘
 - test_apply_install_hardens_acl_before_register       提权侧顺序: 部署 -> 加固 ACL -> 注册任务; ACL 失败即停手不注册
 - test_install_fresh_deploys_via_apply_marker_and_task 首次安装: 运行时落地、写版本标识、注册任务并启动、清理暂存
 - test_install_repeat_is_idempotent_no_rewrite_no_uac  重复安装幂等: 不重写版本标识/不重注册/零提权
@@ -32,6 +33,8 @@
 - test_install_elevated_timeout_reports_and_not_registered  提权等待超时(124): 明确报错且不写 task_signature(F3)
 - test_install_task_query_failure_stops_install        计划任务查询失败: 报 task_query_failed 而不是当未注册(F6)
 - test_install_task_absent_after_register_raises       注册后复核仍缺失: 抛 task_register_failed 且标记签名留空(F3)
+- test_install_marker_update_accepts_unknown_after_register 注册后任务状态 unknown 仍回写 marker task/task_signature
+- test_install_marker_update_failure_rolls_back_and_restarts_old_daemon 注册确认后回写 marker 失败: 回切指针/重启旧 daemon/旧 marker 不变
 - test_install_non_windows_skips_task                  非 Windows: 复制运行时+标记, 跳过计划任务/启动并标明
 - test_install_lock_timeout_maps_error                 安装文件锁被占用: 映射 lock_timeout 错误
 - test_uninstall_removes_task_runtime_preserves_data   卸载: 删任务+运行时+标记, 默认保留数据; 重复卸载幂等
@@ -44,14 +47,12 @@
 - test_inspect_signature_pinned_to_recorded_task_interpreter  inspect: 签名复核按 marker 记录的安装期解释器口径, 换解释器运行 status 不误报
 - test_inspect_signature_still_flags_non_interpreter_drift  inspect: data_dir 等非解释器字段漂移仍判签名不一致
 - test_inspect_bare_command_matches_when_task_python_raises  inspect: 旧裸命令名在 _task_python 抛 InstallError 时仍判 matches=True(F4)
-- test_deploy_runtime_verify_failure_keeps_old         部署校验失败: 抛 copy_verify_failed 且旧运行时原样保留(F11)
-- test_deploy_runtime_rename_failure_rolls_back        rename 失败: 还原 backup, 旧运行时原样(F11)
-- test_deploy_runtime_backup_removal_tolerated         backup 删除失败: 部署成功, 残留 .runtime.old.*(F11)
-- test_deploy_hardens_stage_before_first_byte          stage 目录先加固再生效: 加固时目录已建但还空着, runtime 尚未 rename(F15/F16)
-- test_deploy_acl_failure_leaves_runtime_and_backup_untouched  加固失败: 旧 runtime 原样、stage 清理干净、无 backup 残留(F16)
 - test_write_file_exclusive_refuses_existing_target    独占写: 目标已存在(硬链接占位)直接失败且原内容不变(F15)
 - test_write_error_file_never_overwrites               错误文件占位时提权写入不覆盖, 正常路径写 JSON(F15)
 - test_install_acl_failure_keeps_old_runtime_and_skips_task   升级加固失败: 旧运行时/标记不变且不注册任务(F16)
+- test_update_version_marker_task_missing_marker_raises_corrupt_install 活动版本 marker 缺失: 回写任务信息报 corrupt_install
+- test_update_version_marker_task_write_or_acl_failure_raises_marker_write_failed 回写 marker 写盘/ACL 失败统一归一 marker_write_failed
+- test_update_version_marker_task_rejects_links_and_guard_failure 回写入口链接/身份守卫: versions/目标目录/marker 链接或固定句柄复核失败报 unsafe_path 且不写 marker
 - test_uninstall_without_root_deletes_orphan_task      安装根缺失: 仍删除孤儿计划任务(F18)
 - test_uninstall_without_root_marks_unknown_instead_of_absent  安装根缺失+查询失败: 报 unknown 并提示, 不合成 absent(F18)
 - test_uninstall_without_root_delete_failure_raises    安装根缺失: 任务删不掉时报 task_delete_failed(F18)
@@ -70,11 +71,10 @@
 - test_service_status_reports_runtime_version         HostService status 响应带 runtime_version
 - test_uninstall_corrupt_runtime_falls_back           根在但 runtime 脚本缺失/损坏时走现有卸载流程, 不静默成功
 - test_install_no_scan_and_no_legacy_names            约定定位: 只按 COMMANDS_HOST_INSTALL_DIR/默认根, 不扫描公共目录; 源码零旧名
-- test_deploy_runtime_backup_residual_warns           残留告警: .runtime.old.* 删除失败收集到 warnings + 打印 [WARN], 不再静默
 - test_install_result_carries_backup_residual         残留告警回传: install 结果带 runtime_backup_residual 且 CLI 显示 [WARN]
 - test_cli_uninstall_delegated_output_passthrough     CLI 委托路径: 安装目录那份卸载输出原样透传, 不重复本地摘要
 - test_cli_uninstall_delegated_empty_output_falls_back  委托输出为空/None: CLI 回落本地摘要, 不打印空原文
-- test_install_backup_residual_warns_on_stdout        残留告警: redirect_stdout 捕获 [WARN] 与残留路径
+- test_install_backup_residual_warns_on_stderr         残留告警: redirect_stderr 捕获 [WARN] 与残留路径
 - test_write_warning_file_and_read_warning_file       告警文件: 占位不覆盖, 畸形 JSON/非 list 返回 []
 - test_install_task_absent_daemon_self_heals          旧半卸载态自愈: task=absent + daemon 在线仍可定点结束并安装
 - test_uninstall_rename_locked_rolls_back_and_restarts_daemon  卸载删运行时遇 WinError 32: 回滚并恢复任务运行态, 不留半卸载态
@@ -94,7 +94,6 @@
 - test_apply_uninstall_rejects_symlink_before_stopping_daemon  运行时是符号链接/联接: 先拒 unsafe_path 且不停 daemon
 - test_apply_uninstall_sweep_runs_before_renames      陈旧退役物清理先于本次 rename, 不重复处理本次退役物
 - test_install_payload_stop_daemon_flag_when_daemon_running  升级时 daemon 在线: 载荷 stop_daemon/task_exists 如实传递
-- test_apply_install_stops_daemon_before_deploy       提权侧安装部署前再停一次 daemon
 - test_rename_with_retry_busy_then_success            占用类 WinError 重试期间再停 daemon 后成功
 - test_rename_with_retry_non_busy_error_raises_immediately  非占用类 WinError 不重试直接抛
 - test_rename_with_retry_timeout_raises               持续占用到超时后抛 OSError
@@ -135,7 +134,6 @@
 - test_cli_install_user_writable_interpreter_warn                回归用例
 - test_delete_task_paths                                         回归用例
 - test_deploy_hardens_versions_container_acl                     F15: install-tx 部署对 versions 容器自身加固 ACL, 与 harden_layout_acl 一致。
-- test_deploy_runtime_success                                    回归用例
 - test_elevated_stop_uses_live_task_state                        F16: 提权侧停 daemon 以实时 _task_state() 为准, 不用 UAC 弹窗前父进程快照。
 - test_fresh_install_failure_removes_current_pointer             F21: 全新安装(old_name 空)提交点前失败回退删除 current, 不留半安装态。
 - test_harden_tree_acl_platform_guard                            回归用例
@@ -157,6 +155,8 @@
 - test_symlink_in_versions_reported_residual_not_followed        F25: versions/ 下符号链接/联接条目记 residual 不跟随删除, 新指针保持有效。
 - test_task_only_change_failure_keeps_current_pointer            F2/F21: 仅任务变更失败回退不误删仍有效的 current 指针, 并重启旧 daemon。
 - test_task_only_change_registers_without_deploy                 F1: 仅任务变更(files 空)走注册+启动, 不部署/不切指针/不健康握手。
+- test_apply_install_tx_missing_or_invalid_task_payload_does_not_write_marker 载荷缺 task 或 task 非 dict: 不回写 marker 且结构不损坏
+- test_apply_install_tx_empty_task_signature_does_not_write_marker 载荷带合法 task 但 task_signature 为空: 不回写 marker 且签名保持为空
 - test_task_state_mapping                                        回归用例
 - test_uninstall_blocks_foreign_daemon                           回归用例
 - test_uninstall_purge_refused_outside_data_dir                  回归用例
@@ -165,6 +165,7 @@
 - test_deferred_delete_uses_physical_path_and_guard              F28/F37: 延迟删除登记 FinalPath 物理路径; 物理路径越界时不调用 _schedule_delete_on_reboot。
 - test_deploy_backup_restore_failure_reports_backup_path         F36: os.rename(backup, target) 恢复失败时异常消息含 backup 绝对路径。
 - test_deploy_reuses_selfconsistent_target_without_stage         F36: 同名目标自洽时直接复用, 不建 stage/不 rename。
+- test_deploy_reuse_normalizes_marker_task_and_signature 同名自洽版本目录复用时对齐遗留 marker 的 task/task_signature
 - test_except_cleanup_stage_guarded_by_check_versions            F27: 部署异常清理删 stage 前复核 versions 身份并经 _remove_tree_under 约束。
 - test_first_versions_acl_guarded_by_check_versions              F26/F32: 首个 versions 容器 ACL 加固紧邻前先 check_versions()。
 - test_health_status_token_failure_and_bad_response              F37: 探针会话失败显式上抛并归一为 pipe_unavailable; 非 dict 响应归一为 bad_response。
@@ -412,6 +413,9 @@ class _FailingLock:
 
 
 class InstallFlowBase(unittest.TestCase):
+    # 旧流程用例共用默认健康桩; 自带健康判据打桩/真实函数捕获的子类置 False
+    STUB_HEALTH = True
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -440,6 +444,10 @@ class InstallFlowBase(unittest.TestCase):
         self.elevated_calls = 0
         self.xmls: list[str] = []
         self.order: list[str] = []
+        self.health_resp = {
+            "ok": True, "code": "ok", "runtime_version": hi.RUNTIME_VERSION,
+            "protocol_version": hi.PROTOCOL_VERSION, "daemon_pid": 4242,
+        }
 
         self.stack = contextlib.ExitStack()
         self.addCleanup(self.stack.close)
@@ -449,7 +457,17 @@ class InstallFlowBase(unittest.TestCase):
         self.stack.enter_context(mock.patch.object(hi, "_daemon_running", side_effect=lambda: self.running))
         self.stack.enter_context(mock.patch.object(hi, "_task_state", side_effect=lambda: self.task_state))
         self.stack.enter_context(mock.patch.object(hi, "_is_elevated", side_effect=lambda: self.elevated))
-        self.stack.enter_context(mock.patch.object(hi, "_harden_runtime_acl", side_effect=self._fake_acl))
+        # 版本目录事务会在 versions/stage/marker/current/launcher 多处加固 ACL; 统一打桩避免真实 WinACL
+        self.stack.enter_context(mock.patch.object(hi, "_apply_protected_acl", side_effect=self._fake_acl))
+        if self.STUB_HEALTH:
+            def _stub_health(*a, **k):
+                resp = dict(self.health_resp)
+                if resp.get("ok") and resp.get("code") == "ok":
+                    resp["runtime_version"] = hi.RUNTIME_VERSION
+                return resp
+            self.stack.enter_context(mock.patch.object(hi, "_health_probe", side_effect=_stub_health))
+            self.stack.enter_context(mock.patch.object(hi, "_health_window_params",
+                                                       return_value=(0.02, 0.005, 0.3)))
         self.stack.enter_context(mock.patch.object(hi, "_register_task_xml", side_effect=self._fake_register_xml))
         self.stack.enter_context(mock.patch.object(hi, "_delete_task", side_effect=self._fake_delete))
         self.stack.enter_context(mock.patch.object(hi, "_start_task", side_effect=self._fake_start))
@@ -459,7 +477,7 @@ class InstallFlowBase(unittest.TestCase):
 
     # ---------------------------------------------------------- 打桩实现
 
-    def _fake_acl(self, path):
+    def _fake_acl(self, path, *args, **kwargs):
         self.acl_calls += 1
         self.order.append("acl")
         if not self.acl_ok:
@@ -511,33 +529,72 @@ class InstallFlowBase(unittest.TestCase):
 
     # ---------------------------------------------------------- 便捷动作
 
-    def install_legacy(self, install_root=None, **kwargs):
-        """旧扁平布局实现直调: 供 contract-cleanup 前既有单测覆盖; 生产 install() 的 B1 迁移见 MigrationTests。"""
-        env = kwargs.pop("environ", None)
-        env = os.environ if env is None else env
-        root = hi._resolve_root(self.root if install_root is None else install_root, env)
-        source_dir = kwargs.pop("source_dir", str(self.src))
-        force = kwargs.pop("force", False)
-        source_manifest = hi.build_source_manifest(source_dir)
-        try:
-            root.mkdir(parents=True, exist_ok=True)
-        except OSError as exc:
-            raise hi.InstallError("mkdir_failed", f"无法创建安装目录 {root}: {exc}") from exc
-        lock = host_state.FileLock(root / hi.LOCK_FILENAME, timeout=hi.INSTALL_LOCK_TIMEOUT_SECONDS)
-        try:
-            with lock.locked():
-                return hi._install_locked(
-                    root, hi.effective_data_dir(root, env), source_manifest,
-                    hi._version_tuple(hi.RUNTIME_VERSION), environ=env, force=force,
-                )
-        except host_state.StateError as exc:
-            if getattr(exc, "code", None) == "lock_timeout":
-                raise hi.InstallError("lock_timeout", f"另一个安装/卸载进程正在操作 {root}: {exc}") from exc
-            raise hi.InstallError(getattr(exc, "code", "state_error"), str(exc)) from exc
-
     def install(self, **kwargs):
+        kwargs.setdefault("source_dir", str(self.src))
         kwargs.setdefault("environ", self.env)
-        return self.install_legacy(**kwargs)
+        return hi.install(str(self.root), **kwargs)
+
+    def active_dir(self) -> Path:
+        return hi.resolve_active_version(self.root)["version_dir"]
+
+    def add_older_version(self, version="0.8.0", tag="older") -> Path:
+        """在 versions/ 下放一个更早的自洽版本目录, 供提交点后清理判据使用。"""
+        stage = self.base / f"older-src-{tag}"
+        stage.mkdir(exist_ok=True)
+        manifest = hi.build_source_manifest(str(self.src))
+        for fname in manifest["files"]:
+            (stage / fname).write_text(
+                (self.src / fname).read_text(encoding="utf-8") + f"# {tag}\n", encoding="utf-8"
+            )
+        older_manifest = hi.build_source_manifest(str(stage))
+        name = hi.version_dir_name(version, older_manifest["digest"])
+        data_dir = hi.effective_data_dir(self.root, self.env)
+        spec = hi._task_definition(self.root, data_dir)
+        files = {n: meta["sha256"] for n, meta in older_manifest["files"].items()}
+        now = hi._now_iso()
+        with mock.patch.object(hi, "RUNTIME_VERSION", version):
+            return hi._deploy_version_dir(
+                self.root, stage, files, name, spec,
+                now=now, installed_at=now, data_dir=data_dir, task_signature=spec["signature"],
+            )
+
+    def install_flat_fixture(self, *, source_dir=None, task_signature=None):
+        """测试夹具: 直接落盘旧扁平布局(runtime + 根 version.json), 不调用生产安装实现。
+
+        仅用于需要「尚未 B1 收养的旧扁平安装」作为前置状态的用例(迁移/兼容/卸载夹具);
+        生产 install() 本身已不再写这种布局。
+        """
+        src = Path(source_dir) if source_dir is not None else self.src
+        manifest = hi.build_source_manifest(str(src))
+        runtime = hi.runtime_dir(self.root)
+        runtime.mkdir(parents=True, exist_ok=True)
+        for name in manifest["files"]:
+            (runtime / name).write_bytes((src / name).read_bytes())
+        data_dir = hi.effective_data_dir(self.root, self.env)
+        spec = hi._task_definition(self.root, data_dir)
+        now = hi._now_iso()
+        signature = spec["signature"] if task_signature is None else task_signature
+        hi._write_marker(
+            self.root, manifest, spec,
+            now=now, installed_at=now, data_dir=data_dir, task_signature=signature,
+        )
+        return self.marker()
+
+    def marker_path(self) -> Path:
+        if hi._is_versioned_layout(self.root) and hi.current_path(self.root).exists():
+            try:
+                return hi.resolve_active_version(self.root)["version_dir"] / hi.VERSION_FILENAME
+            except hi.InstallError:
+                pass
+        return hi.version_path(self.root)
+
+    def marker(self):
+        if hi._is_versioned_layout(self.root) and hi.current_path(self.root).exists():
+            try:
+                return hi.read_active_version_marker(self.root)
+            except hi.InstallError:
+                pass
+        return hi.read_version_marker(self.root)
 
     def uninstall(self, **kwargs):
         return hi.uninstall(str(self.root), environ=self.env, **kwargs)
@@ -546,9 +603,6 @@ class InstallFlowBase(unittest.TestCase):
         real = hi.build_source_manifest
         with mock.patch.object(hi, "build_source_manifest", side_effect=lambda *a, **k: real(str(self.src))):
             return hi.inspect_install(str(self.root), environ=self.env, **kwargs)
-
-    def marker(self):
-        return hi.read_version_marker(self.root)
 
     def bump_source(self, name="host_daemon.py", text="print('daemon v2')\n"):
         (self.src / name).write_text(text, encoding="utf-8")
@@ -802,7 +856,8 @@ class DefaultsAndManifestTest(unittest.TestCase):
 class InstallFlowTest(InstallFlowBase):
     def test_install_fresh_deploys_via_apply_marker_and_task(self):
         result = self.install()
-        runtime = hi.runtime_dir(self.root)
+        launcher_dir = hi.runtime_dir(self.root)
+        version_dir = self.active_dir()
         self.assertTrue(result["runtime_changed"])
         self.assertTrue(result["task_registered"])
         self.assertFalse(result["task_skipped"])
@@ -810,22 +865,26 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(result["daemon_started"], True)
         self.assertEqual(result["daemon_running"], True)
         self.assertEqual(self.start_calls, 1)
+        # 固定启动器目录只放薄启动器, 完整运行时落在活动版本目录
+        self.assertEqual(sorted(p.name for p in launcher_dir.iterdir()), [hi.LAUNCHER_FILENAME])
         self.assertEqual(
-            sorted(p.name for p in runtime.glob("*.py")),
+            sorted(p.name for p in version_dir.glob("*.py")),
             ["host_cli.py", "host_daemon.py", "host_protocol.py", "host_service.py"],
         )
-        self.assertEqual((runtime / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon')\n")
+        self.assertEqual((version_dir / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon')\n")
         marker = self.marker()
         self.assertEqual(marker["runtime_version"], hi.RUNTIME_VERSION)
         self.assertEqual(marker["data_dir"], str(self.data))
         self.assertTrue(marker["task_signature"])
         self.assertEqual(len(self.xmls), 1)
         self.assertIn("<RunLevel>HighestAvailable</RunLevel>", self.xmls[0])
-        # 提权侧顺序: 部署完成后才加固 ACL, 加固后才注册
-        self.assertEqual(self.order, ["acl", "register"])
-        self.assertEqual(self.acl_calls, 1)
+        # 提权侧顺序: 版本目录 ACL 加固先于任务注册
+        self.assertIn("register", self.order)
+        self.assertGreater(self.acl_calls, 0)
+        # 版本目录 ACL 加固先于任务注册(注册确认后回写 marker 的 ACL 加固可排在 register 之后)
+        self.assertLess(self.order.index("acl"), self.order.index("register"))
         # 暂存目录与错误文件都已清理
-        leftovers = [p.name for p in self.root.iterdir() if p.name.startswith(hi.STAGE_PREFIX)]
+        leftovers = [p.name for p in hi.versions_dir(self.root).iterdir() if p.name.startswith(hi.STAGE_PREFIX)]
         self.assertEqual(leftovers, [])
         self.assertEqual(list(self.root.glob(".install-error.*")), [])
 
@@ -872,7 +931,7 @@ class InstallFlowTest(InstallFlowBase):
         self.assertFalse(result["task_registered"])
         self.assertEqual(self.xmls, [])
         self.assertEqual(
-            (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
+            (self.active_dir() / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
         )
         marker = self.marker()
         self.assertEqual(marker["installed_at"], installed_at)
@@ -881,10 +940,8 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(first["runtime_version"], result["runtime_version"])
 
     def test_install_version_upgrade_from_older_marker(self):
-        self.install()
-        marker = self.marker()
-        marker["runtime_version"] = "0.9.0"
-        hi.host_state.atomic_write_json(hi.version_path(self.root), marker)
+        with mock.patch.object(hi, "RUNTIME_VERSION", "0.9.0"):
+            self.install()
         result = self.install()
         self.assertEqual(result["previous_version"], "0.9.0")
         self.assertTrue(result["runtime_changed"])
@@ -904,10 +961,8 @@ class InstallFlowTest(InstallFlowBase):
         self.assertTrue(marker["task_signature"])
 
     def test_install_refuses_downgrade_and_force_overrides(self):
-        self.install()
-        marker = self.marker()
-        marker["runtime_version"] = "9.9.9"
-        hi.host_state.atomic_write_json(hi.version_path(self.root), marker)
+        with mock.patch.object(hi, "RUNTIME_VERSION", "9.9.9"):
+            self.install()
         with self.assertRaises(hi.InstallError) as ctx:
             self.install()
         self.assertEqual(ctx.exception.code, "downgrade_refused")
@@ -946,11 +1001,11 @@ class InstallFlowTest(InstallFlowBase):
         with self.assertRaises(hi.InstallError) as ctx:
             self.install()
         self.assertEqual(ctx.exception.code, "daemon_running")
-        # 父进程尽力预停(1 次) + 提权侧再停(1 次) 均失败才报 daemon_running
-        self.assertEqual(self.stop_calls, 2)
-        self.assertEqual(self.terminate_calls, 2)
+        # 版本目录事务只由提权侧停旧 daemon 一次; 停不掉即回切指针
+        self.assertEqual(self.stop_calls, 1)
+        self.assertEqual(self.terminate_calls, 1)
         self.assertEqual(
-            (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon')\n"
+            (self.active_dir() / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon')\n"
         )
         self.stop_releases = True
         self.running = True
@@ -958,7 +1013,7 @@ class InstallFlowTest(InstallFlowBase):
         self.assertTrue(result["runtime_changed"])
         self.assertTrue(result["daemon_stopped"])
         self.assertEqual(
-            (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
+            (self.active_dir() / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
         )
 
     def test_install_parent_prestop_failure_delegates_stop_to_elevated(self):
@@ -975,7 +1030,7 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(self.stop_calls, 1)
         self.assertTrue(self.running)
         self.assertEqual(
-            (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
+            (self.active_dir() / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
         )
 
     def test_install_blocks_foreign_daemon_without_task(self):
@@ -1001,7 +1056,7 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(self.task_state, "present")
         self.assertTrue(self.running)
         self.assertEqual(
-            (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
+            (self.active_dir() / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
         )
 
     def test_install_uac_declined_keeps_nothing_for_retry(self):
@@ -1041,6 +1096,18 @@ class InstallFlowTest(InstallFlowBase):
         self.assertTrue(host_state.is_within_root(str(self.root), payload["staged_dir"]))
         # F13: Windows 下始终置 stop_daemon, 由提权侧自行探测(防 UAC 窗口内任务被拉起)
         self.assertTrue(payload["stop_daemon"])
+        self.assertEqual(payload["layout"], "versioned")
+        self.assertTrue(payload["version_name"])
+        self.assertEqual(payload["previous_name"], "")
+        spec = hi._task_definition(self.root, self.data)
+        self.assertEqual(payload["task_signature"], spec["signature"])
+        expected_task = {
+            "name": spec["name"], "user": spec["user"], "command": spec["command"],
+            "arguments": spec["arguments"], "script": spec["script"],
+            "data_dir": spec["data_dir"], "working_dir": spec["working_dir"],
+        }
+        self.assertEqual(set(payload["task"]), set(expected_task))
+        self.assertEqual(payload["task"], expected_task)
 
     def test_install_payload_stop_daemon_flag_when_daemon_running(self):
         """F8: 升级时 daemon 在线 -> 载荷 stop_daemon=true 且 task_exists 如实传递。"""
@@ -1064,39 +1131,6 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(len(seen), 1)
         self.assertTrue(seen[0]["stop_daemon"])
         self.assertTrue(seen[0]["task_exists"])
-
-    def test_apply_install_stops_daemon_before_deploy(self):
-        """F8: 提权侧 apply_install 在部署前复核并停掉 UAC 窗口内被拉起的 daemon。"""
-        self.install()
-        self.bump_source()
-        self.running = True
-        self.stop_releases = True
-        manifest = hi.build_source_manifest(self.src)
-        staged = hi._stage_runtime_files(self.root, manifest)
-        self.order.clear()
-        payload = {
-            "schema": hi.PAYLOAD_SCHEMA,
-            "action": "install",
-            "root": str(self.root),
-            "files": {k: v["sha256"] for k, v in manifest["files"].items()},
-            "staged_dir": str(staged),
-            "xml": "",
-            "stop_daemon": True,
-            "task_exists": True,
-        }
-        try:
-            result = hi.apply_payload(payload)
-        finally:
-            shutil.rmtree(staged, ignore_errors=True)
-        self.assertTrue(result["runtime_changed"])
-        self.assertFalse(self.running)
-        self.assertEqual(self.stop_calls, 1)
-        # F17: 停 daemon 必须发生在部署(ACL 加固/替换文件)之前
-        self.assertIn("stop", self.order)
-        self.assertLess(self.order.index("stop"), self.order.index("acl"))
-        self.assertEqual(
-            (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon v2')\n"
-        )
 
     def test_install_elevated_uses_absolute_python_command(self):
         self.elevated = False
@@ -1135,9 +1169,12 @@ class InstallFlowTest(InstallFlowBase):
         with self.assertRaises(hi.InstallError) as ctx:
             self.install()
         self.assertEqual(ctx.exception.code, "task_register_failed")
-        self.assertTrue(hi.runtime_dir(self.root).is_dir())
-        marker = self.marker()
-        self.assertIsNotNone(marker)
+        self.assertFalse(hi.current_path(self.root).exists())
+        self.assertFalse(hi.runtime_dir(self.root).exists())
+        self.assertIsNone(self.marker())
+        versions = [p for p in hi.versions_dir(self.root).iterdir() if hi._VERSION_DIR_RE.fullmatch(p.name)]
+        self.assertEqual(len(versions), 1)
+        marker = hi._parse_version_marker(versions[0] / hi.VERSION_FILENAME)
         self.assertEqual(marker["task_signature"], "")
 
     def test_install_register_failure_propagates_and_marker_unwritten(self):
@@ -1146,6 +1183,132 @@ class InstallFlowTest(InstallFlowBase):
             self.install()
         self.assertEqual(ctx.exception.code, "task_register_failed")
         self.assertIsNone(self.marker())
+
+    def test_install_marker_update_accepts_unknown_after_register(self):
+        """注册后任务状态 unknown 仍按旧契约回写 task 定义与签名。"""
+        def _register_unknown(xml_text):
+            self.order.append("register")
+            self.xmls.append(xml_text)
+            self.task_state = "unknown"
+
+        with mock.patch.object(hi, "_register_task_xml", side_effect=_register_unknown):
+            result = self.install()
+        self.assertTrue(result["task_changed"])
+        self.assertTrue(result["task_registered"])
+        spec = hi._task_definition(self.root, self.data)
+        marker = self.marker()
+        expected_task = {
+            "name": spec["name"], "user": spec["user"], "command": spec["command"],
+            "arguments": spec["arguments"], "script": spec["script"],
+            "data_dir": spec["data_dir"], "working_dir": spec["working_dir"],
+        }
+        self.assertEqual(set(marker["task"]), set(expected_task))
+        self.assertEqual(marker["task"], expected_task)
+        self.assertEqual(marker["task_signature"], spec["signature"])
+
+    def test_install_marker_update_failure_rolls_back_and_restarts_old_daemon(self):
+        """注册确认后回写 marker 失败: 事务回切指针并重启旧 daemon, 旧 marker 不变。"""
+        self.install()
+        old_name = hi.read_current(self.root)
+        old_marker = self.marker()
+        self.start_calls = 0
+        self.bump_source()
+        with mock.patch.object(hi, "_task_python", return_value=r"C:\other\pythonw.exe"):
+            with mock.patch.object(
+                hi, "_update_version_marker_task",
+                side_effect=hi.InstallError("marker_write_failed", "假回写失败"),
+            ):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    self.install()
+        self.assertEqual(ctx.exception.code, "marker_write_failed")
+        self.assertEqual(hi.read_current(self.root), old_name)
+        self.assertEqual(self.marker()["task_signature"], old_marker["task_signature"])
+        self.assertEqual(self.marker()["task"], old_marker["task"])
+        self.assertEqual(self.start_calls, 1)
+        self.assertTrue(self.running)
+
+    def test_update_version_marker_task_missing_marker_raises_corrupt_install(self):
+        self.install()
+        name = hi.read_current(self.root)
+        (hi.version_dir(self.root, name) / hi.VERSION_FILENAME).unlink()
+        spec = hi._task_definition(self.root, self.data)
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._update_version_marker_task(self.root, name, spec, spec["signature"])
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+
+    def test_update_version_marker_task_write_or_acl_failure_raises_marker_write_failed(self):
+        self.install()
+        name = hi.read_current(self.root)
+        spec = hi._task_definition(self.root, self.data)
+        with mock.patch.object(hi.host_state, "atomic_write_json", side_effect=OSError("disk full")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._update_version_marker_task(self.root, name, spec, spec["signature"])
+        self.assertEqual(ctx.exception.code, "marker_write_failed")
+        with mock.patch.object(hi, "_apply_protected_acl", side_effect=hi.InstallError("acl_failed", "假失败")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._update_version_marker_task(self.root, name, spec, spec["signature"])
+        self.assertEqual(ctx.exception.code, "marker_write_failed")
+
+    def test_deploy_reuse_normalizes_marker_task_and_signature(self):
+        """同名自洽版本目录复用时, 对齐上次失败遗留 marker 的 task/task_signature。"""
+        self.install()
+        name = hi.read_current(self.root)
+        target = hi.version_dir(self.root, name)
+        marker = hi.read_active_version_marker(self.root)
+        marker["task"]["command"] = r"C:\stale\pythonw.exe"
+        marker["task_signature"] = ""
+        hi.host_state.atomic_write_json(target / hi.VERSION_FILENAME, marker)
+        stage = self.base / "reuse-stage"
+        stage.mkdir()
+        manifest = hi.build_source_manifest(self.src)
+        for fname in manifest["files"]:
+            (stage / fname).write_bytes((self.src / fname).read_bytes())
+        files = {fname: meta["sha256"] for fname, meta in manifest["files"].items()}
+        spec = hi._task_definition(self.root, self.data)
+        now = hi._now_iso()
+        result = hi._deploy_version_dir(
+            self.root, stage, files, name, spec,
+            now=now, installed_at=now, data_dir=self.data, task_signature=spec["signature"],
+        )
+        self.assertEqual(result, target)
+        updated = hi.read_active_version_marker(self.root)
+        expected_task = {
+            "name": spec["name"], "user": spec["user"], "command": spec["command"],
+            "arguments": spec["arguments"], "script": spec["script"],
+            "data_dir": spec["data_dir"], "working_dir": spec["working_dir"],
+        }
+        self.assertEqual(set(updated["task"]), set(expected_task))
+        self.assertEqual(updated["task"], expected_task)
+        self.assertEqual(updated["task_signature"], spec["signature"])
+        self.assertEqual(updated["installed_at"], marker["installed_at"])
+
+    def test_update_version_marker_task_rejects_links_and_guard_failure(self):
+        """回写入口链接/身份守卫: versions/目标版本目录/marker 为链接或固定句柄复核失败均 unsafe_path。"""
+        self.install()
+        name = hi.read_current(self.root)
+        versions = hi.versions_dir(self.root)
+        target = hi.version_dir(self.root, name)
+        marker_path = target / hi.VERSION_FILENAME
+        before = marker_path.read_text(encoding="utf-8")
+        spec = hi._task_definition(self.root, self.data)
+        for label, link_path in (("versions", versions), ("target", target), ("marker", marker_path)):
+            with self.subTest(case=label), \
+                    mock.patch.object(
+                        hi, "_is_link_or_junction",
+                        side_effect=lambda p, link_path=link_path: Path(p) == link_path,
+                    ):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._update_version_marker_task(self.root, name, spec, "sig")
+                self.assertEqual(ctx.exception.code, "unsafe_path")
+                self.assertEqual(marker_path.read_text(encoding="utf-8"), before)
+        with mock.patch.object(
+            hi, "_pinned_versions_guard",
+            side_effect=hi.InstallError("unsafe_path", "假固定句柄复核失败"),
+        ):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._update_version_marker_task(self.root, name, spec, "sig")
+            self.assertEqual(ctx.exception.code, "unsafe_path")
+            self.assertEqual(marker_path.read_text(encoding="utf-8"), before)
 
     def test_install_non_windows_skips_task(self):
         with mock.patch.object(hi, "IS_WINDOWS", False):
@@ -1184,9 +1347,10 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(ctx.exception.code, "lock_timeout")
 
     def test_install_acl_failure_keeps_old_runtime_and_skips_task(self):
-        """F16: 加固失败必须落在 rename 之前 —— 旧运行时原样、不注册任务、标记不变。"""
+        """F16: 加固失败必须落在切换指针之前 —— 旧活动版本原样、不注册任务、标记不变。"""
         self.install()
         marker_before = self.marker()
+        old_dir = self.active_dir()
         self.bump_source()
         self.acl_ok = False
         self.xmls.clear()
@@ -1194,11 +1358,12 @@ class InstallFlowTest(InstallFlowBase):
             self.install()
         self.assertEqual(ctx.exception.code, "acl_failed")
         self.assertEqual(
-            (hi.runtime_dir(self.root) / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon')\n"
+            (old_dir / "host_daemon.py").read_text(encoding="utf-8"), "print('daemon')\n"
         )
+        self.assertEqual(self.active_dir(), old_dir)
         self.assertEqual(self.xmls, [], "加固失败时不得注册最高权限任务")
         self.assertEqual(self.marker(), marker_before, "加固失败不得改写版本标识")
-        leftovers = [p.name for p in self.root.iterdir() if p.name.startswith(f".{hi.RUNTIME_SUBDIR}.new.")]
+        leftovers = [p.name for p in hi.versions_dir(self.root).iterdir() if p.name.startswith(hi.STAGE_PREFIX)]
         self.assertEqual(leftovers, [])
 
 
@@ -1237,7 +1402,7 @@ class UninstallFlowTest(InstallFlowBase):
 
     def test_uninstall_purge_refused_outside_data_dir(self):
         self.install()
-        hi.version_path(self.root).write_text("{broken", encoding="utf-8")
+        hi.current_path(self.root).write_text("bad-name\n", encoding="utf-8")
         outside = self.base / "outside-data"
         (outside / "sessions").mkdir(parents=True)
         with self.assertRaises(hi.InstallError) as ctx:
@@ -1336,7 +1501,7 @@ class UninstallFlowTest(InstallFlowBase):
                 self.uninstall()
         self.assertEqual(ctx.exception.code, "task_delete_failed")
         self.assertTrue(hi.runtime_dir(self.root).is_dir())
-        self.assertTrue(hi.version_path(self.root).is_file())
+        self.assertTrue(self.marker_path().is_file())
         self.assertEqual(self.task_state, "present")
 
     def test_uninstall_locked_trash_cleanup_deferred_to_reboot(self):
@@ -1434,6 +1599,8 @@ class UninstallFlowTest(InstallFlowBase):
             "root": str(self.root),
             "delete_task": True,
             "remove_runtime": True,
+            "remove_current": True,
+            "remove_versions": True,
             "remove_marker": True,
             "stop_daemon": True,
             "daemon_was_running": True,
@@ -1454,7 +1621,8 @@ class UninstallFlowTest(InstallFlowBase):
         self.assertIn("rename", self.order)
         self.assertLess(self.order.index("stop"), self.order.index("rename"))
         self.assertFalse(hi.runtime_dir(self.root).exists())
-        self.assertFalse(hi.version_path(self.root).exists())
+        self.assertFalse(hi.current_path(self.root).exists())
+        self.assertFalse(hi.versions_dir(self.root).exists())
         self.assertEqual(self.task_state, "absent")
 
     def test_uninstall_parent_prestop_failure_delegates_stop_to_elevated(self):
@@ -1525,21 +1693,21 @@ class UninstallFlowTest(InstallFlowBase):
                 self.uninstall()
         self.assertEqual(ctx.exception.code, "task_query_failed")
         self.assertTrue(runtime.is_dir())
-        self.assertTrue(hi.version_path(self.root).is_file())
+        self.assertTrue(self.marker_path().is_file())
         leftovers = [p.name for p in self.root.iterdir() if ".uninstalling." in p.name]
         self.assertEqual(leftovers, [])
 
     def test_uninstall_marker_rename_failure_rolls_back_runtime(self):
-        """F11: 运行时已退役后标识 rename 失败 -> 回滚运行时, 保持已安装态完整。"""
+        """F11: 运行时已退役后活动版本目录 rename 失败 -> 回滚运行时/指针, 保持已安装态完整。"""
         self.install()
         runtime = hi.runtime_dir(self.root)
-        marker = hi.version_path(self.root)
-        marker_before = marker.read_text(encoding="utf-8")
+        versions = hi.versions_dir(self.root)
+        marker_before = self.marker()
         real_rename = os.rename
 
         def _locked(src, dst, *args, **kwargs):
-            if Path(src) == marker:
-                raise _winerror_oserror(32, "版本标识被占用")
+            if Path(src) == versions:
+                raise _winerror_oserror(32, "版本目录被占用")
             return real_rename(src, dst, *args, **kwargs)
 
         with mock.patch.object(hi.os, "rename", side_effect=_locked):
@@ -1547,7 +1715,9 @@ class UninstallFlowTest(InstallFlowBase):
                 self.uninstall()
         self.assertEqual(ctx.exception.code, "remove_failed")
         self.assertTrue(runtime.is_dir())
-        self.assertEqual(marker.read_text(encoding="utf-8"), marker_before)
+        self.assertTrue(versions.is_dir())
+        self.assertTrue(hi.current_path(self.root).is_file())
+        self.assertEqual(self.marker(), marker_before)
         self.assertEqual(self.task_state, "present")
         leftovers = [p.name for p in self.root.iterdir() if ".uninstalling." in p.name]
         self.assertEqual(leftovers, [])
@@ -1591,9 +1761,10 @@ class UninstallFlowTest(InstallFlowBase):
             result = self.uninstall()
         self.assertTrue(result["runtime_removed"])
         self.assertFalse(stale.exists())
-        self.assertEqual(len(order), 3)
+        # 规范路径全集 runtime/current/versions(3 个现存项)+ 陈旧退役物 = 4
+        self.assertEqual(len(order), 4)
         self.assertEqual(order[0], stale.name)
-        self.assertNotEqual(order[1], order[2])
+        self.assertEqual(len(set(order[1:])), 3)
 
     def test_uninstall_locked_rejects_symlink_before_stopping_daemon(self):
         """F12: 父进程侧符号链接/联接检查先于停 daemon, 不留下「daemon 被停掉后失败」的中间态。"""
@@ -1644,11 +1815,11 @@ class UninstallFlowTest(InstallFlowBase):
         """F16: 回滚自身 rename 也失败时只打 [WARN] 并保留原错误, 不吞成别的异常。"""
         self.install()
         runtime = hi.runtime_dir(self.root)
-        marker = hi.version_path(self.root)
+        versions = hi.versions_dir(self.root)
         real_rename = os.rename
 
         def _locked(src, dst, *args, **kwargs):
-            if Path(src) == marker or ".runtime.uninstalling." in Path(src).name:
+            if Path(src) == versions or ".runtime.uninstalling." in Path(src).name:
                 raise _winerror_oserror(32, "占用")
             return real_rename(src, dst, *args, **kwargs)
 
@@ -1817,7 +1988,7 @@ class InspectTest(InstallFlowBase):
         self.install()
         marker = self.marker()
         marker["task"]["command"] = str(self.base / "gone" / "pythonw.exe")
-        hi.host_state.atomic_write_json(hi.version_path(self.root), marker)
+        hi.host_state.atomic_write_json(self.marker_path(), marker)
         info = self.inspect()
         self.assertFalse(info["task_python_exists"])
         self.assertFalse(info["task_python_matches"])
@@ -1828,7 +1999,7 @@ class InspectTest(InstallFlowBase):
         self.install()
         marker = self.marker()
         marker["task"]["command"] = hi._resolve_python()  # Windows 桩下为 "pythonw.exe"
-        hi.host_state.atomic_write_json(hi.version_path(self.root), marker)
+        hi.host_state.atomic_write_json(self.marker_path(), marker)
         with mock.patch.object(hi, "_task_python", side_effect=hi.InstallError("interpreter_missing", "gone")):
             info = self.inspect()
         self.assertEqual(info["task_command"], hi._resolve_python())
@@ -1846,7 +2017,7 @@ class RealAclTest(unittest.TestCase):
     """F23: 真跑 ctypes 加固路径, 再用 GetNamedSecurityInfoW 读回校验(非 Windows 跳过)。
 
     两档:
-     - 必跑档: 用「owner 指向当前用户」的产品同构 SDDL 真跑 _harden_runtime_acl, 验证 SDDL 解析、
+     - 必跑档: 用「owner 指向当前用户」的产品同构 SDDL 真跑 _harden_tree_acl, 验证 SDDL 解析、
        owner 设置、PROTECTED_DACL 切断父目录继承、递归覆盖子项、BUILTIN\\Users 只剩读+执行。
        其中「加固后新建文件」的 owner 取自令牌而非目录继承: 提权会话下允许是 Administrators。
      - 提权档: 只有当前会话已提权时才跑产品原样 SDDL, 断言 owner 变成 S-1-5-32-544(Administrators)。
@@ -1916,7 +2087,7 @@ class RealAclTest(unittest.TestCase):
         )
         with mock.patch.object(hi, "_RUNTIME_ACL_SDDL", sddl):
             try:
-                hi._harden_runtime_acl(tree)
+                hi._harden_tree_acl(tree, hi._RUNTIME_ACL_SDDL)
             except hi.InstallError as exc:
                 self.skipTest(f"当前会话无权设置 owner/DACL: {exc}")
 
@@ -1950,7 +2121,7 @@ class RealAclTest(unittest.TestCase):
         tree = self.base / "runtime-real"
         tree.mkdir()
         (tree / "host_daemon.py").write_text("print(1)\n", encoding="utf-8")
-        hi._harden_runtime_acl(tree)
+        hi._harden_tree_acl(tree, hi._RUNTIME_ACL_SDDL)
         owner, aces = _read_acl(tree)
         self.assertEqual(owner, self.ADMINISTRATORS)
         self._assert_no_write_for(aces, self.BUILTIN_USERS, "runtime-real")
@@ -1959,114 +2130,15 @@ class RealAclTest(unittest.TestCase):
         self._assert_no_write_for(file_aces, self.BUILTIN_USERS, "host_daemon.py")
 
 
-class DeployRuntimeTest(unittest.TestCase):
+class FilesystemGuardTest(unittest.TestCase):
+    """删除守卫与独占写/错误文件原语(原 _deploy_runtime 死路径用例已随死代码退役)。"""
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         self.root = self.base / "install"
         self.root.mkdir()
-        self.staged = self.base / "stage"
-        self.staged.mkdir()
-        (self.staged / "host_daemon.py").write_text("print('new')\n", encoding="utf-8")
-        (self.staged / "host_protocol.py").write_text("VERSION = 2\n", encoding="utf-8")
-        self.files = {
-            name: hi._sha256_file(self.staged / name)
-            for name in ("host_daemon.py", "host_protocol.py")
-        }
-        self.runtime = hi.runtime_dir(self.root)
-        # 真实 ACL 加固在单测里一律打桩; 记录调用点用于验证「先加固再写」
-        self.harden_calls: list[dict] = []
-
-        def _record_harden(path):
-            target = Path(path)
-            self.harden_calls.append({
-                "path": target,
-                "exists": target.is_dir(),
-                "entries": sorted(p.name for p in target.iterdir()) if target.is_dir() else None,
-                # 加固时必须还没 rename: runtime 里不该出现新运行时的文件
-                "runtime_has_new_file": (self.runtime / "host_daemon.py").exists(),
-            })
-
-        self._harden_patch = mock.patch.object(hi, "_harden_runtime_acl", side_effect=_record_harden)
-        self._harden_patch.start()
-        self.addCleanup(self._harden_patch.stop)
-
-    def _place_old_runtime(self):
-        self.runtime.mkdir(parents=True)
-        (self.runtime / "keep.py").write_text("old\n", encoding="utf-8")
-
-    def test_deploy_runtime_success(self):
-        self._place_old_runtime()
-        result = hi._deploy_runtime(self.root, self.staged, self.files)
-        self.assertEqual(result, self.runtime)
-        self.assertEqual((self.runtime / "host_daemon.py").read_text(encoding="utf-8"), "print('new')\n")
-        self.assertFalse((self.runtime / "keep.py").exists())
-        self.assertEqual([p for p in self.root.iterdir() if p.name != hi.RUNTIME_SUBDIR], [])
-
-    def test_deploy_runtime_verify_failure_keeps_old(self):
-        self._place_old_runtime()
-        bad = dict(self.files)
-        bad["host_daemon.py"] = "0" * 64
-        with self.assertRaises(hi.InstallError) as ctx:
-            hi._deploy_runtime(self.root, self.staged, bad)
-        self.assertEqual(ctx.exception.code, "copy_verify_failed")
-        self.assertEqual((self.runtime / "keep.py").read_text(encoding="utf-8"), "old\n")
-        self.assertFalse((self.runtime / "host_daemon.py").exists())
-        self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".runtime.new.")], [])
-
-    def test_deploy_runtime_rename_failure_rolls_back(self):
-        self._place_old_runtime()
-        real_rename = os.rename
-        calls = {"n": 0}
-
-        def _flaky(src, dst):
-            calls["n"] += 1
-            if calls["n"] == 2:
-                raise OSError("假 rename 失败")
-            return real_rename(src, dst)
-
-        with mock.patch.object(hi.os, "rename", side_effect=_flaky):
-            with self.assertRaises(hi.InstallError) as ctx:
-                hi._deploy_runtime(self.root, self.staged, self.files)
-        self.assertEqual(ctx.exception.code, "runtime_replace_failed")
-        self.assertEqual((self.runtime / "keep.py").read_text(encoding="utf-8"), "old\n")
-        self.assertFalse((self.runtime / "host_daemon.py").exists())
-
-    def test_deploy_runtime_backup_removal_tolerated(self):
-        self._place_old_runtime()
-        real_rmtree = hi.shutil.rmtree
-
-        def _flaky_rmtree(path, *args, **kwargs):
-            if ".runtime.old." in str(path):
-                raise OSError("假删除失败")
-            return real_rmtree(path, *args, **kwargs)
-
-        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky_rmtree):
-            hi._deploy_runtime(self.root, self.staged, self.files)
-        self.assertEqual((self.runtime / "host_daemon.py").read_text(encoding="utf-8"), "print('new')\n")
-        leftovers = [p.name for p in self.root.iterdir() if p.name.startswith(".runtime.old.")]
-        self.assertEqual(len(leftovers), 1)
-
-    def test_deploy_runtime_backup_residual_warns(self):
-        self._place_old_runtime()
-        real_rmtree = hi.shutil.rmtree
-
-        def _flaky_rmtree(path, *args, **kwargs):
-            if ".runtime.old." in str(path):
-                raise OSError("假删除失败")
-            return real_rmtree(path, *args, **kwargs)
-
-        warnings: list[str] = []
-        err = io.StringIO()
-        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky_rmtree), \
-                contextlib.redirect_stderr(err):
-            hi._deploy_runtime(self.root, self.staged, self.files, warnings=warnings)
-        leftovers = [p.name for p in self.root.iterdir() if p.name.startswith(".runtime.old.")]
-        self.assertEqual(len(leftovers), 1)
-        self.assertEqual(warnings, [str(self.root / leftovers[0])])
-        self.assertIn("[WARN]", err.getvalue())
-        self.assertIn(".runtime.old.", err.getvalue())
 
     def test_remove_tree_under_rejects_symlink_and_escape(self):
         outside = self.base / "outside"
@@ -2109,37 +2181,6 @@ class DeployRuntimeTest(unittest.TestCase):
         hi._remove_tree_under(self.root, inside)
         self.assertFalse(inside.exists())
 
-    # ---------------------------------------------------------- F15/F16 加固与独占写
-
-    def test_deploy_hardens_stage_before_first_byte(self):
-        self._place_old_runtime()
-        hi._deploy_runtime(self.root, self.staged, self.files)
-        self.assertEqual(len(self.harden_calls), 1, self.harden_calls)
-        call = self.harden_calls[0]
-        self.assertTrue(call["path"].name.startswith(f".{hi.RUNTIME_SUBDIR}.new."), call["path"])
-        self.assertTrue(call["exists"], "加固时 stage 目录必须已建好")
-        self.assertEqual(call["entries"], [], "加固必须发生在写第一个文件之前")
-        self.assertFalse(call["runtime_has_new_file"], "加固必须发生在 rename 之前(runtime 尚未被替换)")
-        self.assertEqual(
-            sorted(p.name for p in self.runtime.glob("*.py")), ["host_daemon.py", "host_protocol.py"]
-        )
-        self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".runtime.new.")], [])
-
-    def test_deploy_acl_failure_leaves_runtime_and_backup_untouched(self):
-        self._place_old_runtime()
-
-        def _boom(path):
-            raise hi.InstallError("acl_failed", "假加固失败")
-
-        with mock.patch.object(hi, "_harden_runtime_acl", side_effect=_boom):
-            with self.assertRaises(hi.InstallError) as ctx:
-                hi._deploy_runtime(self.root, self.staged, self.files)
-        self.assertEqual(ctx.exception.code, "acl_failed")
-        self.assertEqual((self.runtime / "keep.py").read_text(encoding="utf-8"), "old\n")
-        self.assertFalse((self.runtime / "host_daemon.py").exists())
-        names = sorted(p.name for p in self.root.iterdir())
-        self.assertEqual(names, [hi.RUNTIME_SUBDIR], f"stage 必须清理干净, 实际: {names}")
-
     def test_write_file_exclusive_refuses_existing_target(self):
         target = self.base / "victim.txt"
         target.write_text("victim", encoding="utf-8")
@@ -2172,10 +2213,6 @@ class DeployRuntimeTest(unittest.TestCase):
 
 
 class PayloadAndApplyTest(InstallFlowBase):
-    def setUp(self):
-        super().setUp()
-        self.stack.enter_context(mock.patch.object(hi, "install", side_effect=self.install_legacy))
-
     def test_payload_roundtrip_and_rejects_garbage(self):
         payload = {"schema": hi.PAYLOAD_SCHEMA, "action": "install", "root": str(self.root), "files": {}}
         token = hi.encode_payload(payload)
@@ -2229,7 +2266,9 @@ class PayloadAndApplyTest(InstallFlowBase):
 
     def test_apply_install_hardens_acl_before_register(self):
         self.install()
-        self.assertEqual(self.order, ["acl", "register"])
+        self.assertIn("register", self.order)
+        self.assertGreater(self.acl_calls, 0)
+        self.assertLess(self.order.index("acl"), self.order.index("register"))
         runtime = hi.runtime_dir(self.root)
         self.assertTrue(runtime.is_dir())
 
@@ -2243,7 +2282,32 @@ class PayloadAndApplyTest(InstallFlowBase):
             hi.install(str(second), source_dir=str(self.src), environ=self.env)
         self.assertEqual(ctx.exception.code, "acl_failed")
         self.assertEqual(self.xmls, [])
-        self.assertFalse(hi.version_path(second).exists())
+        self.assertFalse(hi.current_path(second).exists())
+
+    def test_apply_install_rejects_missing_layout(self):
+        """旧扁平安装载荷分支已退役: 缺少或非法 layout 的安装载荷一律 bad_payload 且不动磁盘。"""
+        self.root.mkdir(parents=True, exist_ok=True)
+        stage = self.base / "legacy-stage"
+        stage.mkdir()
+        base_payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "install",
+            "root": str(self.root),
+            "files": {"host_daemon.py": "0" * 64},
+            "staged_dir": str(stage),
+            "xml": "",
+        }
+        before = sorted(p.name for p in self.root.iterdir())
+        cases = [None, "flat", 123]
+        for layout in cases:
+            payload = dict(base_payload)
+            if layout is not None:
+                payload["layout"] = layout
+            with self.subTest(layout=layout):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi.apply_payload(payload)
+                self.assertEqual(ctx.exception.code, "bad_payload")
+                self.assertEqual(sorted(p.name for p in self.root.iterdir()), before)
 
     def test_apply_uninstall_validates_purge_targets(self):
         """F10: 非法 purge 载荷在任何文件/任务改动之前就报 bad_payload。"""
@@ -2255,6 +2319,8 @@ class PayloadAndApplyTest(InstallFlowBase):
             "root": str(self.root),
             "delete_task": True,
             "remove_runtime": True,
+            "remove_current": True,
+            "remove_versions": True,
             "remove_marker": True,
             "purge": True,
             "data_dir": str(self.data),
@@ -2264,7 +2330,8 @@ class PayloadAndApplyTest(InstallFlowBase):
             hi.apply_payload(payload)
         self.assertEqual(ctx.exception.code, "bad_payload")
         self.assertTrue(runtime.is_dir())
-        self.assertTrue(hi.version_path(self.root).is_file())
+        self.assertTrue(hi.current_path(self.root).is_file())
+        self.assertTrue(hi.versions_dir(self.root).is_dir())
         self.assertEqual(self.task_state, "present")
         self.assertEqual(self.delete_calls, 0)
 
@@ -2273,7 +2340,8 @@ class PayloadAndApplyTest(InstallFlowBase):
             hi.apply_payload(no_data_dir)
         self.assertEqual(ctx.exception.code, "bad_payload")
         self.assertTrue(runtime.is_dir())
-        self.assertTrue(hi.version_path(self.root).is_file())
+        self.assertTrue(hi.current_path(self.root).is_file())
+        self.assertTrue(hi.versions_dir(self.root).is_dir())
 
     def test_apply_uninstall_purge_failure_after_commit_annotates(self):
         """F18: 提交点之后 purge 失败: 保留原错误码并标注仅数据清理未完成, 规范路径保持已移除。"""
@@ -2285,6 +2353,8 @@ class PayloadAndApplyTest(InstallFlowBase):
             "root": str(self.root),
             "delete_task": True,
             "remove_runtime": True,
+            "remove_current": True,
+            "remove_versions": True,
             "remove_marker": True,
             "purge": True,
             "data_dir": str(self.data),
@@ -2299,7 +2369,8 @@ class PayloadAndApplyTest(InstallFlowBase):
         self.assertEqual(ctx.exception.code, "remove_failed")
         self.assertIn("仅数据清理未完成", str(ctx.exception))
         self.assertFalse(hi.runtime_dir(self.root).exists())
-        self.assertFalse(hi.version_path(self.root).exists())
+        self.assertFalse(hi.current_path(self.root).exists())
+        self.assertFalse(hi.versions_dir(self.root).exists())
         self.assertEqual(self.task_state, "absent")
         self.assertTrue((self.data / "sessions").is_dir())
 
@@ -2320,9 +2391,12 @@ class PayloadAndApplyTest(InstallFlowBase):
         payload = {
             "schema": hi.PAYLOAD_SCHEMA,
             "action": "install",
+            "layout": "versioned",
             "root": str(self.root),
             "files": {"host_daemon.py": "0" * 64},
             "staged_dir": str(self.root),
+            "version_name": "1.0.0-00000000",
+            "previous_name": "",
             "xml": "",
             "error_path": str(error_path),
         }
@@ -2762,8 +2836,6 @@ class CliTest(InstallFlowBase):
         self.env_patch = mock.patch.dict(os.environ, {"COMMANDS_HOST_DATA_DIR": str(self.data)}, clear=False)
         self.env_patch.start()
         self.addCleanup(self.env_patch.stop)
-        # CLI 契约用例聚焦旧扁平布局输出字段; 生产 install() 的 B1 迁移见 MigrationTests
-        self.stack.enter_context(mock.patch.object(hi, "install", side_effect=self.install_legacy))
 
     def run_capture(self, func, *args, **kwargs):
         out = io.StringIO()
@@ -2852,13 +2924,14 @@ class CliTest(InstallFlowBase):
 
     def test_cli_install_start_failure_warn(self):
         self.start_result = False
-        # 本用例只验「启动失败」告警; 把解释器钉到受保护路径, 避免本机 base_prefix 落在
+        # 本用例只验「启动失败」错误口径; 把解释器钉到受保护路径, 避免本机 base_prefix 落在
         # uv/python + 用户可写根时 F1/F3 产生与启动失败无关的 [WARN](见独立告警用例)。
         with mock.patch.object(hi, "_task_python", return_value=r"C:\Program Files\Python313\pythonw.exe"):
             rc, out = self.run_capture(cli.cmd_install, str(self.root))
-        self.assertEqual(rc, 0, out)
-        self.assertIn("daemon=offline", out)
-        self.assertIn("[WARN] 计划任务已就绪但立即启动失败", out)
+        # 版本目录事务把启新失败视为提交点前失败: 回切指针并报 daemon_start_failed
+        self.assertEqual(rc, 1, out)
+        self.assertIn("[STOP] host.install", out)
+        self.assertIn("daemon_start_failed", out)
         self.assertNotIn("计划任务解释器位于易被重建/清理的路径", out)
         self.assertNotIn("当前用户可写", out)
 
@@ -2969,37 +3042,41 @@ class LegacyContractTest(InstallFlowBase):
 
     def test_install_result_carries_backup_residual(self):
         self.install()
+        older = self.add_older_version()
         self.bump_source("host_daemon.py", "print('daemon v3')\n")
-        real_rmtree = hi.shutil.rmtree
+        real_remove = hi._remove_tree_under
 
-        def _flaky_rmtree(path, *args, **kwargs):
-            if ".runtime.old." in str(path):
-                raise OSError("假删除失败")
-            return real_rmtree(path, *args, **kwargs)
+        def _flaky_remove(base, target):
+            if Path(target) == older:
+                raise hi.InstallError("remove_failed", "假占用")
+            return real_remove(base, target)
 
-        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky_rmtree):
+        with mock.patch.object(hi, "_remove_tree_under", side_effect=_flaky_remove), \
+                mock.patch.object(hi, "_schedule_delete_on_reboot", return_value=False):
             result = self.install()
         self.assertTrue(result["runtime_backup_residual"])
-        self.assertIn(".runtime.old.", result["runtime_backup_residual"][0])
+        self.assertIn(older.name, result["runtime_backup_residual"][0])
 
-    def test_install_backup_residual_warns_on_stdout(self):
+    def test_install_backup_residual_warns_on_stderr(self):
         self.install()
+        older = self.add_older_version()
         self.bump_source("host_daemon.py", "print('daemon v5')\n")
-        real_rmtree = hi.shutil.rmtree
+        real_remove = hi._remove_tree_under
 
-        def _flaky(path, *args, **kwargs):
-            if ".runtime.old." in str(path):
-                raise OSError("假删除失败")
-            return real_rmtree(path, *args, **kwargs)
+        def _flaky_remove(base, target):
+            if Path(target) == older:
+                raise hi.InstallError("remove_failed", "假占用")
+            return real_remove(base, target)
 
-        out = io.StringIO()
-        with mock.patch.object(hi.shutil, "rmtree", side_effect=_flaky), \
-                contextlib.redirect_stdout(out):
+        err = io.StringIO()
+        with mock.patch.object(hi, "_remove_tree_under", side_effect=_flaky_remove), \
+                mock.patch.object(hi, "_schedule_delete_on_reboot", return_value=False), \
+                contextlib.redirect_stderr(err):
             result = self.install()
         residual = result["runtime_backup_residual"][0]
-        self.assertIn(".runtime.old.", residual)
-        self.assertIn("[WARN]", out.getvalue())
-        self.assertIn(residual, out.getvalue())
+        self.assertIn(older.name, residual)
+        self.assertIn("[WARN]", err.getvalue())
+        self.assertIn(residual, err.getvalue())
 
     def test_write_warning_file_and_read_warning_file(self):
         victim = self.base / "warning-occupied.json"
@@ -3069,6 +3146,8 @@ class LegacyContractTest(InstallFlowBase):
 
 class MigrationTests(InstallFlowBase):
     """migration: B1 提权可逆 rename 收养 + 委托路径退役 + 迁移后幂等/降级守卫。"""
+
+    STUB_HEALTH = False
 
     def setUp(self):
         super().setUp()
@@ -3193,9 +3272,7 @@ class MigrationTests(InstallFlowBase):
 
     def _setup_flat_layout(self, *, source_dir=None):
         """构造真实旧扁平安装(runtime + 根 version.json), 返回旧 marker。"""
-        with mock.patch.object(hi, "deploy_launcher", side_effect=AssertionError("旧扁平安装不部署启动器")):
-            legacy = InstallFlowBase.install(self, source_dir=str(source_dir or self.src))
-        self.assertTrue(legacy["runtime_changed"])
+        legacy = self.install_flat_fixture(source_dir=source_dir)
         self.assertTrue(hi.version_path(self.root).is_file())
         self.assertTrue(hi.runtime_dir(self.root).is_dir())
         self.assertFalse(hi.current_path(self.root).exists())
@@ -4303,6 +4380,8 @@ class LayoutPointerTests(unittest.TestCase):
 class InstallTxTests(InstallFlowBase):
     """install-tx: 版本目录升级事务(§03 时序 + 健康提交点 + 失败回切 + 提交点后清理)。"""
 
+    STUB_HEALTH = False
+
     def setUp(self):
         super().setUp()
         self._real_deploy = hi._deploy_version_dir
@@ -4796,6 +4875,47 @@ class InstallTxTests(InstallFlowBase):
         self.assertIn("register", self.order)
         self.assertTrue(self.running)
 
+    def test_apply_install_tx_missing_or_invalid_task_payload_does_not_write_marker(self):
+        """提权载荷缺 task 或 task 非 dict 时不回写 marker 任务字段, 也不破坏结构。"""
+        variant = self._make_variant()
+        base_payload = self._tx_payload(variant)
+        base_payload["xml"] = "<Task/>"
+        base_payload["task_signature"] = "sig"
+        for bad_task in (None, "not-a-dict"):
+            payload = dict(base_payload)
+            if bad_task is None:
+                payload.pop("task", None)
+            else:
+                payload["task"] = bad_task
+            with self.subTest(task=bad_task):
+                with mock.patch.object(
+                    hi, "_update_version_marker_task",
+                    side_effect=AssertionError("不应回写 marker"),
+                ) as upd:
+                    result = hi._apply_install_tx(payload)
+                self.assertFalse(upd.called)
+                self.assertTrue(result["version_changed"])
+
+    def test_apply_install_tx_empty_task_signature_does_not_write_marker(self):
+        """载荷带合法 task 但 task_signature 为空时: 不回写 marker, 新版本标识签名保持为空。"""
+        variant = self._make_variant()
+        payload = self._tx_payload(variant)
+        payload["xml"] = "<Task/>"
+        spec = hi._task_definition(self.root, self.data)
+        payload["task"] = {
+            "name": spec["name"], "user": spec["user"], "command": spec["command"],
+            "arguments": spec["arguments"], "script": spec["script"],
+            "data_dir": spec["data_dir"], "working_dir": spec["working_dir"],
+        }
+        payload["task_signature"] = ""
+        with mock.patch.object(
+            hi, "_update_version_marker_task",
+            side_effect=AssertionError("不应回写 marker"),
+        ) as upd:
+            hi._apply_install_tx(payload)
+        self.assertFalse(upd.called)
+        self.assertEqual(hi.read_active_version_marker(self.root)["task_signature"], "")
+
     def test_task_only_change_failure_keeps_current_pointer(self):
         """F2/F21: 仅任务变更失败回退不误删仍有效的 current 指针, 并重启旧 daemon。"""
         self.task_state = "absent"
@@ -5215,7 +5335,8 @@ class ContractCleanupTests(InstallTxTests):
     def test_inspect_flat_layout_honest_contract(self):
         """旧扁平安装(尚未 B1 收养): status 诚实兼容、uninstall 正常卸载, 不误判 corrupt。"""
         self.uninstall()  # 清掉 setUp 的新布局基线, 还原为纯旧扁平安装
-        self.install_legacy(environ=self.env)
+        self.install_flat_fixture()
+        self.task_state = "present"
         info = self.inspect()
         self.assertEqual(info["layout"], "flat")
         self.assertIsNone(info["active_version"])
