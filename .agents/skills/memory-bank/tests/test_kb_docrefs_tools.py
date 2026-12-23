@@ -45,8 +45,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-SKILL_SCRIPTS = ROOT / ".agents" / "skills" / "memory-bank" / "scripts"
+ROOT = Path(__file__).resolve().parents[1]
+SKILL_SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SKILL_SCRIPTS))
 
 from _common import html_set_refs, md_set_refs  # noqa: E402

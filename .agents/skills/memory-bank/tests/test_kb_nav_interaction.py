@@ -92,7 +92,10 @@ from pathlib import Path
 
 import pytest
 
-from kb_nav_support import (
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from kb_nav_support import (  # noqa: E402  (skill/tests 同目录自足副本)
     SHELL,
     _rule,
     _shell_css,

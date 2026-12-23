@@ -11,9 +11,9 @@ steps:
   evidence: 取证报告 memory-bank/reports/26-12-24-0126-report-test-separation-inventory.html；D5 复核 90 非 import 测试=21 KB+26 基础设施+28 webui+15 其他，69 维持现状不迁、与四分法无冲突；21 文件逐条定稿(4 迁 skill/tests、12 迁 tests/kb、3 迁 tests/project、2 带包袱留 tests/unit)，11 历史包袱只标不删；test-selection-map.json 21/21 零在册一致；kb.check/kb.docmap/doc.drift 全绿
   updated: 2026-12-24 01:28
 - id: portable-migrate
-  state: open
-  evidence: ''
-  updated: 2026-12-24 00:53
+  state: done
+  evidence: 4 个可移植测试(test_kb_docrefs_tools/kb_nav_data/kb_nav_interaction/kb_nav_server)迁入 .agents/skills/memory-bank/tests/，新建同目录 kb_nav_support.py 自足副本(ROOT=parents[1], SKILL_SCRIPTS=ROOT/scripts, SHELL=SKILL_SCRIPTS/nav_page.html)，3 个 kb_nav_* 改同目录导入、docrefs_tools 锚点按报告 :194 改；保留 tests/unit/kb_nav_support.py，仅删 4 个原测试；commands run test.workscenarios 126 passed(原 22 + 新 104)，tests/unit -k 四项收集 0；kb.check/kb.docmap/doc.drift 全绿
+  updated: 2026-12-24 01:46
 - id: repo-buckets
   state: open
   evidence: ''
@@ -61,5 +61,20 @@ events:
   step: ''
   from: ''
   to: 'inventory 批只读评审 6 条发现×修复对照(修6/入池0/blocker0): F1(major 547 例谎称与计划一致)→§02.5 改 547 例/17002 行=HEAD 5b47966f9, 计划 b757157a 544 例/16913 行, docrefs_tools +3; F2(minor 100 例+参数化+4 归因错)→改 HEAD AST 103+参数展开+1=实收104, b757157a 100 AST; F3(minor kb_test_support:15 SKILL_SCRIPTS 错)→改 :15 MB、:19 SKILL_SCRIPTS; F4(minor conftest:450-542/:455 错)→改 :454-542、:464 _MB_SKILL_SCRIPTS; F5(nit test_kb_pit_index:52-53 SKILL_SCRIPTS 偏移)→改 :51 SKILL_SCRIPTS、:52-53 sys.path; F6(minor 手抄 8167/10/99.58% 基线)→删括号内裸数字仅留 kb.baseline 引用; 引文全 PASS; kb.check/kb.docmap/doc.drift 全绿'
+- time: 2026-12-24 01:46
+  command: kb.step
+  step: portable-migrate
+  from: open
+  to: done
+- time: 2026-12-24 01:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'portable-migrate 步完成: 4 个可移植测试迁入 skill/tests 并新建 kb_nav_support.py 自足副本，独立入口 126 passed、原目录零残留，kb.check/kb.docmap/doc.drift 全绿'
+- time: 2026-12-24 01:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'portable-migrate 批评审 3 条发现×修复对照(修0/入池3/blocker0): F1(minor .agents/skills/memory-bank/tests/kb_nav_support.py:16 双副本无同步守阵)→入池·守阵加固另案; F2(minor .agents/skills/memory-bank/tests/test_kb_nav_data.py:1 迁入 4 测试不在测试计划对账与 bundle 齐备清单)→入池·守阵加固另案; F3(minor .agents/skills/memory-bank/tests/test_kb_docrefs_tools.py:49 退出 testpaths 后默认闸门覆盖缺口)→入池·与已拍板 D2/D7 冲突; 裁决为 issue 理由: 三条均 minor 加固类建议、非本批功能正确性缺陷, F1/F2 属守阵加固、F3 与 D2/D7(可移植走独立入口/默认套件不收/不动CI)冲突, 入池另案保最小改动面, 入池 issue 文件留另案; 引文 3/3 PASS; 本批测试行为: 独立入口 commands run test.workscenarios 126 passed(原 22 + 新 104), tests/unit -k 四项收集 0, kb.check/kb.docmap/doc.drift 全绿'
 hold: ''
-checksum: 144f2da28ec4e5bf65f2b3fc219149a89c5fd9fd26011cef25f2eed1e858af65
+checksum: 7bd9c432680b4678aeebe092131661fe776fe312af1d70b74214822e559da3c8
