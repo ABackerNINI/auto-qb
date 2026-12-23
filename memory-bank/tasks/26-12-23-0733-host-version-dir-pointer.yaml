@@ -11,9 +11,9 @@ steps:
   evidence: 落地 versions 版本目录布局 + current 原子指针 + 统一 resolver + 固定薄启动器与 sha256 校验；计划按拍板 A 修订 Windows PID 口径并抬 doc-updated/R1；test_host_install 143 passed + 34 subtests（LayoutPointerTests 5 passed + 31 subtests），任务签名零漂移
   updated: 2026-12-23 07:54
 - id: install-tx
-  state: open
-  evidence: ''
-  updated: 2026-12-23 07:33
+  state: done
+  evidence: install() 新布局分派 _install_tx_locked/提权侧 _apply_install_tx 落地 §03 五步事务(部署不可变版本目录→原子切 current→停旧→启新→管道握手+有界健康窗口), 提交点前失败回切指针+重启旧 daemon 保留新目录, 提交点后清理更早版本保留当前+前1版并复用 MoveFileExW 延迟删除, verify_launcher 接线 install/status; 新增 InstallTxTests 13 例; test_host_install 159 passed+65 subtests, host 包 394 passed/6 skipped/81 subtests
+  updated: 2026-12-23 18:24
 - id: migration
   state: open
   evidence: ''
@@ -63,5 +63,37 @@ events:
   from: ''
   to: 'r2 评审 10 条(F11 入池/F12-F19 修/blocker0)发现×修复对照: F11(入池另案, 用户拍板 B 本步不改安装根父目录 ACL)→已填实 memory-bank/issues/26-12-23-1809-bug-host-root-acl-delete-child.html 的现象/证据/影响面/定位锚点/根因待查/保守修法方向; F12(minor _harden_tree_acl 遍历跟随链接)→新增 _is_link_or_junction, 遍历前与每节点拒 symlink/junction 报 corrupt_install, 单测注入文件/目录/根链接断言零 ACL 调用; F13(minor 布局加固晚于启动器替换)→deploy_launcher 改为先 harden_layout_acl 再原子替换启动器, 失败旧启动器不动; F14(minor 启动器未校验 schema/protocol_version)→LAUNCHER_SOURCE 增 _MANIFEST_SCHEMA=1 与 protocol_version>=1 非 bool int 校验, 不符 STOP corrupt_install 返回 2, 单测覆盖 6 分支; F15(major ACL 失败回滚用例检不出顺序回归)→mock LAUNCHER_SOURCE 为不同字节 + spy os.replace, 断言 corrupt_install、目标仍为旧字节且 os.replace 零调用; F16(minor 核心 source_digest↔files 自洽分支未触达)→新增 subprocess 用例保持 digest8 一致而篡改 files 触发哈希失配, 另补 files/meta 非法、version.json 缺失/损坏/符号链接、非 .py 符号链接分支, 断言 rc=2 含 corrupt_install; F17(minor harden_layout_acl 失败分支未测)→已有布局下仅布局阶段注入 acl_failed, 断言 corrupt_install、旧启动器不变、首步即停无半加固态; F18(minor current/versions 符号链接静默跳过)→harden_layout_acl 用 _is_link_or_junction
     拒 current/versions 链接报 corrupt_install, 补两例符号链接用例; Windows 分支以真实命名互斥体实测 _daemon_running 占用/释放, _daemon_pipe_pid 需真实管道服务端故收敛到既有专用用例与真机自检; F19(nit S_ISREG)→补 launcher_path 建为目录断言 corrupt_install; 实测 test_host_install 146 passed+65 subtests, host 包 381 passed/6 skipped/81 subtests, 头部清单与 3 个新 def 逐名对账无新增漂移'
+- time: 2026-12-23 18:24
+  command: kb.step
+  step: install-tx
+  from: open
+  to: done
+- time: 2026-12-23 18:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'install-tx 接线 §03 版本目录升级事务: install 新布局分派 _install_tx_locked/提权侧 _apply_install_tx, 五步时序+健康提交点+失败回切+提交点后清理与延迟删除, verify_launcher 接线 install/status; 旧扁平安装保留过渡桩待 migration 步 B1 收养; InstallTxTests 13 例全绿'
+- time: 2026-12-23 18:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r1 25 条修复(上 F1-F13): F1 空 files 守卫跳过部署/切指针/健康; F2 恒传 previous_name=old_name; F3 专用探针会话 ensure_session; F4 POSIX task_skipped 置 task_changed=False 并守卫注册; F5 比较 marker[files]+source_digest; F6 两阶段计时; F7 健康窗口 env 有限上界; F8 锁内重判布局; F9 回切写指针失败并入告警且始终重启旧 daemon; F10 身份键 PID+创建时间; F11 恢复异常附 backup 路径; F12 _pinned_versions_guard 固定句柄每步复核; F13 pipe_server_identity 校验 High IL+PID 一致, on_connect 回调不改帧协议'
+- time: 2026-12-23 18:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r1 25 条修复(下 F14-F25): F14(minor 延迟删除未重验 entry/versions)→_cleanup_old_versions 延迟删除前 check_versions+_is_link_or_junction+is_within_root 并传已核实绝对路径给 MoveFileExW; F15(minor versions 容器未加固 ACL)→部署创建后立即 _apply_protected_acl(versions,_RUNTIME_ACL_SDDL); F16(minor 提权侧停 daemon 用父进程 UAC 前快照)→改实时 _task_state()==present 计算 live_task_exists 并复核 _daemon_running 无残留; F17(minor 启动器 _verify_version_dir 未拒 junction)→补 is_junction 拒绝与 _FakeJunction 单测; F18(major register 失败回滚零覆盖)→注入 task_state=absent+register_error 断言回切/重启旧 daemon/无 cleanup; F19(major ④⑤⑥ 回滚未断言重启不变量)→三例补 start_calls==2 与 running=True, 健康两例补原因文案; F20(minor 部署内部失败未覆盖)→篡改暂存文件触发真实 copy_verify_failed 断言旧版本目录/指针/逐字节内容不变(26-12-21-0108); F21(minor 全新安装与仅任务变更回滚零覆盖)→直接 _apply_install_tx 验全新安装失败删 current 与仅任务变更失败保留 current; F22(minor 幂等用例未断言不部署)→补 assertNotIn(deploy,order) 并简化 before_calls; F23(minor 非法 env 未覆盖)→参数化 abc/-1/0/inf/nan/121.0 断言回退默认且有界; F24(minor 延迟删除桩忽略入参)→记录 deferred_paths 并断言 older 绝对路径; F25(minor 清理符号链接残留无守卫)→补 versions/ 下符号链接记
+    residual 不跟随且新指针有效; 实测 test_host_install 173 passed+71 subtests, host 包 407 passed/6 skipped/87 subtests, 头部清单 173/173 零漂移, 计划口径零冲突, 无需拍板项(含 F13 防伪未改帧协议)'
+- time: 2026-12-23 18:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r1 25 条修复最终验证数字更正: test_host_install 173 passed+71 subtests, host 包 408 passed/6 skipped/87 subtests(上条 407 为前一次运行值); 头部清单 173/173 零漂移, kb.state --check OK, 未提交'
+- time: 2026-12-23 19:16
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r2 复评 12 条(修12/入池0/blocker0)发现×修复对照: F26(major 首个 versions 容器 ACL 前缺 check_versions 且惰性加载 Win32 模块)→_pinned_versions_guard 前移 _windows_security_api 预加载, 首个 _apply_protected_acl(versions) 与 version.json ACL 前紧邻 check_versions; F27(minor except 清理删 stage 前未复核)→两处 except InstallError/OSError 的 rmtree(stage) 改为 check_versions()+_remove_tree_under(versions,stage) 受约束清理; F28(minor 延迟删除仅词法 abspath)→新增 _physical_path_under_versions 以 FinalPath/realpath 固定物理目录并核实仍在 versions 身份内再登记 MoveFileExW; F29(minor 探针根 .install-health-probe 可预置 junction)→_probe_session_root 固定 data_dir 下确定路径, 创建前后均 _is_link_or_junction 且 realpath 核实位于 data_dir 内否则 unsafe_path; F30(major 健康窗口上界 120 致最坏 248s 超提权 120s 超时)→HEALTH_WINDOW_MAX_SECONDS 收到 30, 增 HEALTH_WINDOW_MARGIN_SECONDS 与 _health_worst_case 常量关系断言(最坏 68s < 120s), _health_window_params 断言守界; F31(major 探针固定 session_id/__file__ 根/不吊销)→每次唯一 uuid session_id 并在 _await_health/_health_probe finally 调 _health_end_session 吊销, 失败不吞异常显式抛 probe_session_failed; F32(minor
+    同 F26 首次 ACL 窗口)→与 F26 同修并补真测; F33(major pipe_server_identity 零真测)→test_host_protocol 以假 WinDLL/conn 走真函数体覆盖 High/Medium IL RID、creation_time、6 项 Win32 失败归一与非 Windows 分支; F34(major on_connect 透传链零测)→test_host_client 覆盖 control/_send_payload/_roundtrip_with_retry/_roundtrip_until 逐轮透传与失败中断, test_host_protocol 覆盖属主校验后/发帧前回调与属主不符不回调; F35(minor 仅任务变更 stop_daemon 父子口径分叉)→stop_for_change=not task_skipped and (runtime_changed or task_changed), 父侧 stopped/attempted/started 按实际停启如实回报; F36(minor 自洽复用与 backup 恢复失败零测)→补同名目标自洽 return target 不建 stage/不 rename 及恢复失败异常含 backup 绝对路径两例; F37(minor 探针失败降级/非 dict 响应/运行期 check_versions 零测)→补 ensure_session 抛错→probe_session_failed→pipe_unavailable、非 dict→bad_response、运行期注入 check_versions 抛 unsafe_path 阻断提权写与延迟删除; 实测 test_host_install 182 passed+1 skipped+71 subtests, host 包 420 passed/7 skipped/93 subtests, 三文件头部清单 183/183+17/17+14/14 零漂移, kb.state --check OK; 残留 TOCTOU(安装根 父目录 FA 含 FILE_DELETE_CHILD)归入 26-12-23-1809(拍板 B 不改), 无需拍板项'
 hold: ''
-checksum: 842c5def390bcbd205d21bfff5cc016d4cf70a4c856aa2ebbc10aa98f7d876f3
+checksum: ca4a59ab6ed16274b60396a927ccf3d2758852b9046a5c96fb75555e6df95c69

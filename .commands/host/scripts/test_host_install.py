@@ -32,7 +32,6 @@
 - test_install_elevated_timeout_reports_and_not_registered  提权等待超时(124): 明确报错且不写 task_signature(F3)
 - test_install_task_query_failure_stops_install        计划任务查询失败: 报 task_query_failed 而不是当未注册(F6)
 - test_install_task_absent_after_register_raises       注册后复核仍缺失: 抛 task_register_failed 且标记签名留空(F3)
-- test_install_marker_write_failure_keeps_runtime      版本标识写失败: runtime_replace 已完成但报 marker_write_failed
 - test_install_non_windows_skips_task                  非 Windows: 复制运行时+标记, 跳过计划任务/启动并标明
 - test_install_lock_timeout_maps_error                 安装文件锁被占用: 映射 lock_timeout 错误
 - test_uninstall_removes_task_runtime_preserves_data   卸载: 删任务+运行时+标记, 默认保留数据; 重复卸载幂等
@@ -61,7 +60,6 @@
 - test_harden_runtime_acl_really_applies_protected_admin_only_acl  真跑 ctypes 加固并读回: owner/保护性 DACL/递归/无 BU 写权限(F23)
 - test_harden_runtime_acl_sets_administrators_owner_when_elevated  提权档: 产品 SDDL 下 owner=Administrators(F23, 未提权跳过)
 - test_remove_tree_under_rejects_symlink_and_escape    删除守卫: 递归删除拒绝符号链接/越界路径(F12)
-- test_low_level_task_state_and_schtasks               底层: _task_state 三态映射/启动停止/删除与提权回退
 - test_register_task_xml_protected_temp_file           注册: XML 落先加固后写入的临时文件并在用后删除(F2)
 - test_register_task_xml_error_codes                   注册失败码: UAC 取消/超时/失败分别映射(F3)
 - test_wait_child_terminates_on_timeout                提权等待超时: TerminateProcess 并返回 124(F3)
@@ -136,6 +134,60 @@
 - test_harden_tree_acl_rejects_links                         _harden_tree_acl 拒绝符号链接/联接不跟随到树外(F12)
 - test_harden_layout_acl_links_and_failure_rollback          harden_layout_acl 拒绝 current/versions 符号链接且布局加固失败保留旧启动器无半加固态(F17/F18)
 - test_task_definition_script_and_signature_zero_drift        任务 XML script 路径仍指向固定启动器且 task_signature 对旧值零变化(layout-pointer)
+- test_upgrade_commit_and_cleanup_keeps_current_plus_one      升级事务 ①~⑤ 通过=提交点, 清理更早版本目录保留当前+前1版, 顺序严格遵循 §03(install-tx)
+- test_deploy_failure_keeps_old_pointer_dir_task_daemon_intact ① 部署失败旧指针/旧版本目录/任务/daemon 全完好(26-12-21-0108 核心不变量, install-tx)
+- test_pointer_switch_failure_leaves_old_daemon_untouched     ② 切指针失败旧 daemon 毫发无损不触发停/启(install-tx)
+- test_stop_daemon_failure_rolls_back_pointer_and_restarts_old ③ 停旧 daemon 失败回切指针+重启旧 daemon+保留新版本目录(install-tx)
+- test_start_task_failure_rolls_back                          ④ 启新任务失败回切指针+重启旧 daemon(install-tx)
+- test_health_version_mismatch_rolls_back                     ⑤ 健康握手版本不符拒绝提交并回切(install-tx)
+- test_health_window_crash_restart_rolls_back                 ⑤ 健康窗口内 PID 抖动(崩溃重启)拒绝提交并回切(install-tx)
+- test_cleanup_failure_deferred_delete_on_reboot              提交点后清理失败复用 MoveFileExW 延迟删除(install-tx)
+- test_cleanup_failure_without_deferred_reports_residual      延迟删除不可用时显式回传清理残留(install-tx)
+- test_idempotent_reinstall_no_pointer_switch                 同版本同 digest 幂等重装不切指针/不部署/零健康握手(install-tx)
+- test_downgrade_guard_and_force                              降级守卫拒绝未 force 降级, --force 允许(install-tx)
+- test_verify_launcher_wired_in_install_and_status            固定启动器被改写 install 与 status 均报 corrupt_install(install-tx)
+- test_health_window_params_env_override                     健康窗口常量可由环境变量覆写且保持正值(install-tx)
+- test_apply_uninstall_validates_purge_targets                   F10: 非法 purge 载荷在任何文件/任务改动之前就报 bad_payload。
+- test_await_health_pid_reuse_identity_detected                  F10: 同 PID 但创建时间变化(PID 复用/崩溃重启)时健康窗口重置并拒绝提交。
+- test_cli_install_info_fallback                                 回归用例
+- test_cli_install_user_writable_interpreter_warn                回归用例
+- test_delete_task_paths                                         回归用例
+- test_deploy_hardens_versions_container_acl                     F15: install-tx 部署对 versions 容器自身加固 ACL, 与 harden_layout_acl 一致。
+- test_deploy_runtime_success                                    回归用例
+- test_elevated_stop_uses_live_task_state                        F16: 提权侧停 daemon 以实时 _task_state() 为准, 不用 UAC 弹窗前父进程快照。
+- test_fresh_install_failure_removes_current_pointer             F21: 全新安装(old_name 空)提交点前失败回退删除 current, 不留半安装态。
+- test_harden_tree_acl_platform_guard                            回归用例
+- test_health_probe_creates_probes_session_without_active_sessions F3: 无活跃会话时安装期 ensure_session 建立专用探针 token。
+- test_health_probe_rejects_medium_il_peer_and_pid_mismatch      F13/F10: 健康探测核验服务端 High IL 与 status PID 一致, 并附带进程创建时间。
+- test_inspect_corrupt_runtime                                   回归用例
+- test_inspect_flags_missing_task_interpreter                    回归用例
+- test_install_payload_carries_hashes_and_xml_to_child           回归用例
+- test_install_posix_home_python_no_elevation_warning            回归用例
+- test_install_register_failure_propagates_and_marker_unwritten  回归用例
+- test_internal_deploy_failure_keeps_baseline_intact             F20: 部署内部真实 sha256 校验失败时旧版本目录/指针/内容逐字节不变(issue 26-12-21-0108)。
+- test_main_reports_usage_and_errors                             回归用例
+- test_main_writes_error_file                                    回归用例
+- test_pinned_versions_guard_rejects_replaced_versions           F12/F14: versions 被替换为联接/符号链接时固定句柄复核抛 unsafe_path。
+- test_register_task_failure_rolls_back_pointer_and_restarts_old F18: ③ _register_task_xml 失败时回切指针 + 重启旧 daemon, 无 cleanup。
+- test_rollback_write_current_failure_keeps_original_error       F9: 回切写指针失败不顶替原始异常, 且仍尽力执行 _start_task 重启旧 daemon。
+- test_start_stop_and_query_failure                              回归用例
+- test_symlink_in_versions_reported_residual_not_followed        F25: versions/ 下符号链接/联接条目记 residual 不跟随删除, 新指针保持有效。
+- test_task_only_change_failure_keeps_current_pointer            F2/F21: 仅任务变更失败回退不误删仍有效的 current 指针, 并重启旧 daemon。
+- test_task_only_change_registers_without_deploy                 F1: 仅任务变更(files 空)走注册+启动, 不部署/不切指针/不健康握手。
+- test_task_state_mapping                                        回归用例
+- test_uninstall_blocks_foreign_daemon                           回归用例
+- test_uninstall_purge_refused_outside_data_dir                  回归用例
+- test_launcher_rejects_junction_version_dir                     F17: 固定启动器 _verify_version_dir 拒绝 Windows junction 与符号链接。
+- test_check_versions_blocks_deploy_privileged_ops               F37/F26: 运行期注入 check_versions 抛 unsafe_path 阻断提权写/重命名, 指针不切。
+- test_deferred_delete_uses_physical_path_and_guard              F28/F37: 延迟删除登记 FinalPath 物理路径; 物理路径越界时不调用 _schedule_delete_on_reboot。
+- test_deploy_backup_restore_failure_reports_backup_path         F36: os.rename(backup, target) 恢复失败时异常消息含 backup 绝对路径。
+- test_deploy_reuses_selfconsistent_target_without_stage         F36: 同名目标自洽时直接复用, 不建 stage/不 rename。
+- test_except_cleanup_stage_guarded_by_check_versions            F27: 部署异常清理删 stage 前复核 versions 身份并经 _remove_tree_under 约束。
+- test_first_versions_acl_guarded_by_check_versions              F26/F32: 首个 versions 容器 ACL 加固紧邻前先 check_versions()。
+- test_health_status_token_failure_and_bad_response              F37: 探针会话失败显式上抛并归一为 pipe_unavailable; 非 dict 响应归一为 bad_response。
+- test_health_window_budget_below_elevate_timeout                F30: 健康窗口最坏预算严格小于提权超时, 越界值回退默认。
+- test_probe_session_root_rejects_junction                       F29: .install-health-probe 预置为符号链接/联接时拒绝, 不建 .commands。
+- test_task_only_change_reports_daemon_stop_and_start            F35: 仅任务变更时父子口径一致, 如实回报 daemon_stopped/start_attempted/started。
 """
 from __future__ import annotations
 
@@ -143,6 +195,7 @@ import contextlib
 import hashlib
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -3831,6 +3884,761 @@ class LayoutPointerTests(unittest.TestCase):
             spec["signature"],
             "0aa6bf2eb45db982674336c940c78c65b75f64f204495af1ee26d9fe31682659",
         )
+
+
+class InstallTxTests(InstallFlowBase):
+    """install-tx: 版本目录升级事务(§03 时序 + 健康提交点 + 失败回切 + 提交点后清理)。"""
+
+    def setUp(self):
+        super().setUp()
+        self._real_deploy = hi._deploy_version_dir
+        self._real_cleanup = hi._cleanup_old_versions
+        self._real_write_current = hi.write_current
+        self._real_remove_under = hi._remove_tree_under
+        self._real_health_window_params = hi._health_window_params
+        self._real_health_probe = hi._health_probe
+        # 临时目录不做真实 WinACL 加固(避免非提权测试进程调用 SetNamedSecurityInfoW 失败)
+        self.stack.enter_context(mock.patch.object(hi, "_apply_protected_acl", return_value=None))
+        self.stack.enter_context(mock.patch.object(hi, "_harden_tree_acl", return_value=None))
+        # 健康判据打桩 + 极短窗口, 保证单测不拖慢
+        self.health_resp = {
+            "ok": True, "code": "ok", "runtime_version": hi.RUNTIME_VERSION,
+            "protocol_version": hi.PROTOCOL_VERSION, "daemon_pid": 4242,
+        }
+        self.health_calls = 0
+        self.stack.enter_context(mock.patch.object(hi, "_health_probe",
+                                                   side_effect=lambda *a, **k: self._fake_health()))
+        self.stack.enter_context(mock.patch.object(hi, "_health_window_params",
+                                                   return_value=(0.02, 0.005, 0.3)))
+        self.order = []
+        self.deploy_error = None
+        self.stop_daemon_error = None
+        self.write_current_error = None
+        self.remove_error = None
+        self.schedule_delete = False
+        self.deferred_paths = []
+        self.stop_task_exists_args = []
+        self.stack.enter_context(mock.patch.object(hi, "_deploy_version_dir",
+                                                   side_effect=self._spy_deploy))
+        self.stack.enter_context(mock.patch.object(hi, "_cleanup_old_versions",
+                                                   side_effect=self._spy_cleanup))
+        self.stack.enter_context(mock.patch.object(hi, "write_current",
+                                                   side_effect=self._spy_write_current))
+        self.stack.enter_context(mock.patch.object(hi, "_stop_daemon_for_change",
+                                                   side_effect=self._fake_stop_daemon_change))
+        self.stack.enter_context(mock.patch.object(hi, "_remove_tree_under",
+                                                   side_effect=self._spy_remove_tree))
+        self.stack.enter_context(mock.patch.object(hi, "_schedule_delete_on_reboot",
+                                                   side_effect=self._fake_schedule_delete))
+        self.task_state = "present"
+        self.running = True
+        self.start_result = True
+        self._setup_baseline()
+
+    # ---------------------------------------------------------- 打桩/夹具
+
+    def install(self, **kwargs):
+        kwargs.setdefault("source_dir", str(self.src))
+        kwargs.setdefault("environ", self.env)
+        return hi.install(str(self.root), **kwargs)
+
+    def _fake_health(self):
+        self.health_calls += 1
+        self.order.append("health")
+        if callable(self.health_resp):
+            return self.health_resp(self.health_calls)
+        return self.health_resp
+
+    def _fake_stop_daemon_change(self, task_exists):
+        self.order.append("stop")
+        self.stop_task_exists_args.append(task_exists)
+        if self.stop_daemon_error is not None:
+            raise self.stop_daemon_error
+        self.running = False
+        return True
+
+    def _spy_deploy(self, *args, **kwargs):
+        self.order.append("deploy")
+        if self.deploy_error is not None:
+            raise self.deploy_error
+        return self._real_deploy(*args, **kwargs)
+
+    def _spy_cleanup(self, root, keep):
+        self.order.append("cleanup")
+        return self._real_cleanup(root, keep)
+
+    def _spy_write_current(self, root, name):
+        self.order.append("pointer")
+        if self.write_current_error is not None:
+            raise self.write_current_error
+        return self._real_write_current(root, name)
+
+    def _spy_remove_tree(self, base, target):
+        if self.remove_error is not None:
+            raise self.remove_error
+        return self._real_remove_under(base, target)
+
+    def _fake_schedule_delete(self, path):
+        self.deferred_paths.append(str(path))
+        return self.schedule_delete
+
+    def _tx_payload(self, source_dir, *, previous_name=None):
+        """构造提权侧版本目录事务载荷(供内部失败/全新安装失败等直接注入用例)。"""
+        manifest = hi.build_source_manifest(str(source_dir))
+        stage = self.root / f".stage-test-{len(self.deferred_paths)}"
+        stage.mkdir(parents=True, exist_ok=True)
+        for fname in manifest["files"]:
+            (stage / fname).write_bytes((Path(source_dir) / fname).read_bytes())
+        return {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "install",
+            "layout": "versioned",
+            "root": str(self.root),
+            "error_path": "",
+            "warning_path": "",
+            "files": {n: meta["sha256"] for n, meta in manifest["files"].items()},
+            "staged_dir": str(stage),
+            "version_name": hi.version_dir_name(hi.RUNTIME_VERSION, manifest["digest"]),
+            "previous_name": self.baseline_name if previous_name is None else previous_name,
+            "xml": "",
+            "task_signature": "",
+            "installed_at": hi._now_iso(),
+            "data_dir": str(self.data),
+            "stop_daemon": True,
+            "task_exists": True,
+        }
+
+    def _setup_baseline(self, version="1.0.0"):
+        with mock.patch.object(hi, "RUNTIME_VERSION", version):
+            manifest = hi.build_source_manifest(str(self.src))
+            name = hi.version_dir_name(version, manifest["digest"])
+            spec = hi._task_definition(self.root, self.data)
+            now = hi._now_iso()
+            sha_files = {n: meta["sha256"] for n, meta in manifest["files"].items()}
+            self.baseline_dir = self._real_deploy(
+                self.root, self.src, sha_files, name, spec,
+                now=now, installed_at=now, data_dir=self.data, task_signature=spec["signature"],
+            )
+        self._real_write_current(self.root, name)
+        self.baseline_name = name
+        hi.deploy_launcher(self.root)
+        return name
+
+    def _make_variant(self, tag="variant"):
+        variant = self.base / tag
+        variant.mkdir(exist_ok=True)
+        for fname in ("host_daemon.py", "host_service.py", "host_protocol.py", "host_cli.py"):
+            (variant / fname).write_text(
+                (self.src / fname).read_text(encoding="utf-8") + f"# {tag}\n", encoding="utf-8"
+            )
+        return variant
+
+    def _add_older_version_dir(self, version="0.9.9", tag="older"):
+        """在 versions/ 下放一个更早的自洽版本目录, 供清理判据使用。"""
+        spec = hi._task_definition(self.root, self.data)
+        now = hi._now_iso()
+        stage = self.base / f"older-{version}"
+        stage.mkdir(parents=True)
+        for fname in ("host_daemon.py", "host_service.py", "host_protocol.py", "host_cli.py"):
+            (stage / fname).write_text(
+                (self.src / fname).read_text(encoding="utf-8") + f"# {tag}\n", encoding="utf-8"
+            )
+        manifest = hi.build_source_manifest(str(stage))
+        name = hi.version_dir_name(version, manifest["digest"])
+        sha_files = {n: meta["sha256"] for n, meta in manifest["files"].items()}
+        with mock.patch.object(hi, "RUNTIME_VERSION", version), \
+                mock.patch.object(hi, "_apply_protected_acl", return_value=None), \
+                mock.patch.object(hi, "_harden_tree_acl", return_value=None):
+            return self._real_deploy(
+                self.root, stage, sha_files, name, spec,
+                now=now, installed_at=now, data_dir=self.data, task_signature=spec["signature"],
+            )
+
+    # ---------------------------------------------------------- 用例
+
+    def test_upgrade_commit_and_cleanup_keeps_current_plus_one(self):
+        """①~⑤ 全通过=提交点; 清理更早版本目录, 保留当前 + 前 1 版; 顺序严格遵循 §03。"""
+        older = self._add_older_version_dir()
+        variant = self._make_variant()
+        result = self.install(source_dir=str(variant))
+        new_name = hi.version_dir_name(hi.RUNTIME_VERSION, hi.build_source_manifest(str(variant))["digest"])
+        self.assertTrue(result["runtime_changed"])
+        self.assertEqual(result["previous_version"], "1.0.0")
+        self.assertEqual(hi.read_current(self.root), new_name)
+        self.assertEqual(hi.resolve_active_version(self.root)["name"], new_name)
+        self.assertTrue((hi.versions_dir(self.root) / self.baseline_name).is_dir())
+        self.assertFalse(older.exists())
+        self.assertEqual(result["runtime_backup_residual"], [])
+        self.assertLess(self.order.index("deploy"), self.order.index("pointer"))
+        self.assertLess(self.order.index("pointer"), self.order.index("stop"))
+        self.assertLess(self.order.index("stop"), self.order.index("health"))
+        self.assertLess(self.order.index("health"), self.order.index("cleanup"))
+        self.assertGreaterEqual(self.health_calls, 1)
+
+    def test_deploy_failure_keeps_old_pointer_dir_task_daemon_intact(self):
+        """核心不变量(issue 26-12-21-0108): ① 新版本部署失败时旧指针/旧版本目录/任务/daemon 全完好。"""
+        self.deploy_error = hi.InstallError("copy_verify_failed", "假 sha256 校验失败")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(ctx.exception.code, "copy_verify_failed")
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertEqual(hi.resolve_active_version(self.root)["name"], self.baseline_name)
+        self.assertEqual(hi._file_manifest(self.baseline_dir), hi.build_source_manifest(str(self.src))["files"])
+        self.assertEqual(self.task_state, "present")
+        self.assertTrue(self.running)
+        self.assertNotIn("pointer", self.order)
+        self.assertEqual(self.start_calls, 0)
+        self.assertEqual(self.stop_calls, 0)
+
+    def test_pointer_switch_failure_leaves_old_daemon_untouched(self):
+        """② 切指针本身失败: 旧 daemon 毫发无损, 不触发停/启。"""
+        self.write_current_error = hi.InstallError("corrupt_install", "假指针写入失败")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(ctx.exception.code, "pointer_switch_failed")
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertTrue(self.running)
+        self.assertEqual(self.start_calls, 0)
+        self.assertEqual(self.stop_calls, 0)
+
+    def test_stop_daemon_failure_rolls_back_pointer_and_restarts_old(self):
+        """③ 停旧 daemon 失败: 回切指针 + 重启旧 daemon, 保留新版本目录供排障。"""
+        variant = self._make_variant()
+        self.stop_daemon_error = hi.InstallError("daemon_running", "假停不掉")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install(source_dir=str(variant))
+        self.assertEqual(ctx.exception.code, "daemon_running")
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertEqual(self.start_calls, 1)
+        new_name = hi.version_dir_name(hi.RUNTIME_VERSION, hi.build_source_manifest(str(variant))["digest"])
+        self.assertTrue(hi.version_dir(self.root, new_name).is_dir(), "新版本目录保留供排障")
+        self.assertNotIn("cleanup", self.order)
+
+    def test_start_task_failure_rolls_back(self):
+        """④ 启新任务失败: 回切指针 + 重启旧 daemon。"""
+        calls = []
+
+        def _start_first_fails_then_rollback_succeeds():
+            self.start_calls += 1
+            calls.append(1)
+            ok = len(calls) > 1
+            if ok:
+                self.running = True
+            return ok
+
+        self.stack.enter_context(mock.patch.object(hi, "_start_task",
+                                                   side_effect=_start_first_fails_then_rollback_succeeds))
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(ctx.exception.code, "daemon_start_failed")
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertEqual(self.start_calls, 2)
+        self.assertTrue(self.running)
+        self.assertNotIn("cleanup", self.order)
+
+    def test_health_version_mismatch_rolls_back(self):
+        """⑤ 健康握手回读版本不符: 提交点未到, 回切指针 + 重启旧 daemon。"""
+        self.health_resp = {"ok": True, "code": "ok", "runtime_version": "9.9.9",
+                            "protocol_version": hi.PROTOCOL_VERSION, "daemon_pid": 4242}
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(ctx.exception.code, "health_check_failed")
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertEqual(self.start_calls, 2)
+        self.assertTrue(self.running)
+        self.assertGreaterEqual(self.health_calls, 1)
+        self.assertIn("健康握手失败", str(ctx.exception))
+        self.assertNotIn("cleanup", self.order)
+
+    def test_health_window_crash_restart_rolls_back(self):
+        """⑤ 有界健康窗口内 PID 抖动(崩溃重启): 拒绝提交并回切。"""
+        self.health_resp = lambda n: {"ok": True, "code": "ok",
+                                      "runtime_version": hi.RUNTIME_VERSION,
+                                      "protocol_version": hi.PROTOCOL_VERSION,
+                                      "daemon_pid": 4242 if n % 2 else 4243}
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(ctx.exception.code, "health_check_failed")
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertEqual(self.start_calls, 2)
+        self.assertTrue(self.running)
+        self.assertGreaterEqual(self.health_calls, 1)
+        self.assertIn("崩溃重启", str(ctx.exception))
+        self.assertNotIn("cleanup", self.order)
+
+    def test_cleanup_failure_deferred_delete_on_reboot(self):
+        """提交点后清理失败复用 MoveFileExW 延迟删除, 不影响提交结果(F24: 校验登记路径)。"""
+        older = self._add_older_version_dir()
+        self.remove_error = hi.InstallError("remove_failed", "假占用")
+        self.schedule_delete = True
+        result = self.install(source_dir=str(self._make_variant()))
+        self.assertTrue(result["runtime_changed"])
+        self.assertEqual(len(result["runtime_backup_residual"]), 1)
+        self.assertIn(older.name, result["runtime_backup_residual"][0])
+        # F28: 登记的是 FinalPath 固定物理路径(Windows 下 normcase 折叠大小写)
+        self.assertIn(os.path.normcase(os.path.abspath(str(older))),
+                      [os.path.normcase(p) for p in self.deferred_paths])
+
+    def test_cleanup_failure_without_deferred_reports_residual(self):
+        """延迟删除不可用时把清理失败显式回传为残留, 不静默吞掉。"""
+        self._add_older_version_dir()
+        self.remove_error = hi.InstallError("remove_failed", "假占用")
+        self.schedule_delete = False
+        result = self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(len(result["runtime_backup_residual"]), 1)
+
+    def test_idempotent_reinstall_no_pointer_switch(self):
+        """同版本同 digest 幂等重装: 不切指针、不部署、零健康握手(F22)。"""
+        health_calls_before = self.health_calls
+        result = self.install()
+        self.assertFalse(result["runtime_changed"])
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertNotIn("pointer", self.order)
+        self.assertNotIn("deploy", self.order)
+        self.assertEqual(self.health_calls, health_calls_before)
+
+    def test_downgrade_guard_and_force(self):
+        """降级守卫: 已装版本更高未 force 拒绝, --force 允许。"""
+        self._setup_baseline(version="9.9.9")
+        with mock.patch.object(hi, "RUNTIME_VERSION", "1.0.0"):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.install(str(self.root), source_dir=str(self.src), environ=self.env)
+            self.assertEqual(ctx.exception.code, "downgrade_refused")
+            result = hi.install(str(self.root), source_dir=str(self.src), environ=self.env, force=True)
+            self.assertTrue(result["runtime_changed"])
+
+    def test_verify_launcher_wired_in_install_and_status(self):
+        """固定启动器被改写: install 与 status 都报 corrupt_install。"""
+        hi.launcher_path(self.root).write_text("# tampered\n", encoding="utf-8")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(ctx.exception.code, "corrupt_install")
+        info = hi.inspect_install(str(self.root), environ=self.env)
+        self.assertEqual(info["runtime_state"], "corrupt")
+        self.assertIn("固定启动器", info["error"])
+
+    def test_health_window_params_env_override(self):
+        """健康窗口常量可由环境变量覆写须有限且有界, 非法值回退默认(F7/F23)。"""
+        with mock.patch.dict(os.environ, {hi.HEALTH_WINDOW_ENV: "12.5"}):
+            window, poll, timeout = self._real_health_window_params()
+        self.assertEqual(window, 12.5)
+        self.assertEqual(poll, hi.HEALTH_POLL_SECONDS)
+        self.assertGreaterEqual(timeout, window)
+        for bad in ("abc", "-1", "0", "inf", "nan", str(hi.HEALTH_WINDOW_MAX_SECONDS + 1)):
+            with self.subTest(bad=bad), mock.patch.dict(os.environ, {hi.HEALTH_WINDOW_ENV: bad}):
+                window, poll, timeout = self._real_health_window_params()
+                self.assertEqual(window, hi.HEALTH_WINDOW_SECONDS)
+                self.assertTrue(math.isfinite(timeout))
+                self.assertEqual(timeout, max(hi.HEALTH_WINDOW_SECONDS + hi.HEALTH_WINDOW_MARGIN_SECONDS,
+                                              hi.HEALTH_START_TIMEOUT_SECONDS))
+
+    # ---------------------------------------------------------- r1 25 条修复回归用例
+
+    def test_register_task_failure_rolls_back_pointer_and_restarts_old(self):
+        """F18: ③ _register_task_xml 失败时回切指针 + 重启旧 daemon, 无 cleanup。"""
+        self.task_state = "absent"
+        self.register_error = hi.InstallError("task_register_failed", "假注册失败")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(ctx.exception.code, "task_register_failed")
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertIn("register", self.order)
+        self.assertEqual(self.start_calls, 1)
+        self.assertTrue(self.running)
+        self.assertNotIn("cleanup", self.order)
+
+    def test_internal_deploy_failure_keeps_baseline_intact(self):
+        """F20: 部署内部真实 sha256 校验失败时旧版本目录/指针/内容逐字节不变(issue 26-12-21-0108)。"""
+        variant = self._make_variant()
+        payload = self._tx_payload(variant)
+        (Path(payload["staged_dir"]) / "host_daemon.py").write_text("# tampered\n", encoding="utf-8")
+        before = {p.name: p.read_bytes() for p in self.baseline_dir.glob("*.py")}
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "copy_verify_failed")
+        self.assertTrue(self.baseline_dir.is_dir())
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertEqual(hi.resolve_active_version(self.root)["name"], self.baseline_name)
+        self.assertEqual({p.name: p.read_bytes() for p in self.baseline_dir.glob("*.py")}, before)
+        self.assertNotIn("pointer", self.order)
+        self.assertEqual(self.start_calls, 0)
+
+    def test_fresh_install_failure_removes_current_pointer(self):
+        """F21: 全新安装(old_name 空)提交点前失败回退删除 current, 不留半安装态。"""
+        payload = self._tx_payload(self._make_variant(), previous_name="")
+        self.stop_daemon_error = hi.InstallError("daemon_running", "假停不掉")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "daemon_running")
+        self.assertFalse(hi.current_path(self.root).exists())
+        self.assertEqual(self.start_calls, 1)
+
+    def test_task_only_change_registers_without_deploy(self):
+        """F1: 仅任务变更(files 空)走注册+启动, 不部署/不切指针/不健康握手。"""
+        self.task_state = "absent"
+        result = self.install()
+        self.assertFalse(result["runtime_changed"])
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertNotIn("deploy", self.order)
+        self.assertNotIn("pointer", self.order)
+        self.assertNotIn("health", self.order)
+        self.assertIn("register", self.order)
+        self.assertTrue(self.running)
+
+    def test_task_only_change_failure_keeps_current_pointer(self):
+        """F2/F21: 仅任务变更失败回退不误删仍有效的 current 指针, 并重启旧 daemon。"""
+        self.task_state = "absent"
+        self.register_error = hi.InstallError("task_register_failed", "假注册失败")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "task_register_failed")
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertEqual(hi.resolve_active_version(self.root)["name"], self.baseline_name)
+        self.assertNotIn("deploy", self.order)
+        self.assertNotIn("pointer", self.order)
+        self.assertEqual(self.start_calls, 1)
+        self.assertTrue(self.running)
+        self.assertNotIn("cleanup", self.order)
+
+    def test_rollback_write_current_failure_keeps_original_error(self):
+        """F9: 回切写指针失败不顶替原始异常, 且仍尽力执行 _start_task 重启旧 daemon。"""
+        real_write = self._real_write_current
+        self.write_current_calls = 0
+
+        def _flaky_write(root, name):
+            self.write_current_calls += 1
+            if self.write_current_calls == 2:
+                raise hi.InstallError("corrupt_install", "假回切写指针失败")
+            return real_write(root, name)
+
+        self.stack.enter_context(mock.patch.object(hi, "write_current", side_effect=_flaky_write))
+        self.stop_daemon_error = hi.InstallError("daemon_running", "原始停 daemon 失败")
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(ctx.exception.code, "daemon_running", "原始异常未被回切失败顶替")
+        self.assertEqual(self.write_current_calls, 2)
+        self.assertEqual(self.start_calls, 1)
+
+    def test_elevated_stop_uses_live_task_state(self):
+        """F16: 提权侧停 daemon 以实时 _task_state() 为准, 不用 UAC 弹窗前父进程快照。"""
+        self.task_state = "present"
+        payload = self._tx_payload(self._make_variant())
+        payload["task_exists"] = False
+        hi._apply_install_tx(payload)
+        self.assertEqual(self.stop_task_exists_args, [True], "传实时任务面 present 而非载荷快照 False")
+
+    def test_deploy_hardens_versions_container_acl(self):
+        """F15: install-tx 部署对 versions 容器自身加固 ACL, 与 harden_layout_acl 一致。"""
+        acl_targets = []
+        real_protected = lambda p, sddl: acl_targets.append(str(p))
+        self.stack.enter_context(mock.patch.object(hi, "_apply_protected_acl", side_effect=real_protected))
+        self.install(source_dir=str(self._make_variant()))
+        self.assertIn(str(hi.versions_dir(self.root)), acl_targets)
+
+    def test_launcher_rejects_junction_version_dir(self):
+        """F17: 固定启动器 _verify_version_dir 拒绝 Windows junction 与符号链接。"""
+        ns = {"__name__": "launcher_probe"}
+        exec(compile(hi.LAUNCHER_SOURCE, "host_daemon_launcher", "exec"), ns)
+
+        class _FakeJunction:
+            def is_symlink(self):
+                return False
+
+            def is_junction(self):
+                return True
+
+            def is_dir(self):
+                return True
+
+        with self.assertRaises(RuntimeError) as ctx:
+            ns["_verify_version_dir"](_FakeJunction(), hi.version_dir_name(hi.RUNTIME_VERSION, "a" * 64))
+        self.assertIn("链接", str(ctx.exception))
+
+    def test_pinned_versions_guard_rejects_replaced_versions(self):
+        """F12/F14: versions 被替换为联接/符号链接时固定句柄复核抛 unsafe_path。"""
+        versions = hi.versions_dir(self.root)
+        check = hi._pinned_versions_guard(versions)
+        check()
+        outside = self.base / "outside-versions"
+        outside.mkdir(exist_ok=True)
+        backup = self.base / "versions-moved"
+        versions.rename(backup)
+        try:
+            os.symlink(outside, versions, target_is_directory=True)
+        except OSError:
+            versions.rename(backup)
+            self.skipTest("当前环境不允许创建目录符号链接")
+        with self.assertRaises(hi.InstallError) as ctx:
+            check()
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+
+    def test_symlink_in_versions_reported_residual_not_followed(self):
+        """F25: versions/ 下符号链接/联接条目记 residual 不跟随删除, 新指针保持有效。"""
+        link = hi.versions_dir(self.root) / "1.2.3-abcdef12"
+        outside = self.base / "outside-link"
+        outside.mkdir(exist_ok=True)
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        try:
+            os.symlink(outside, link, target_is_directory=True)
+        except OSError:
+            self.skipTest("当前环境不允许创建目录符号链接")
+        result = self.install(source_dir=str(self._make_variant()))
+        self.assertTrue((outside / "keep.txt").is_file())
+        self.assertIn(str(link), result["runtime_backup_residual"])
+        self.assertEqual(hi.read_current(self.root), hi.resolve_active_version(self.root)["name"])
+
+    def test_health_probe_creates_probes_session_without_active_sessions(self):
+        """F3/F31: 无活跃会话时以唯一 session_id 建立专用探针会话, finally 可吊销。"""
+        self.assertEqual(host_state.SessionStore(self.data).list_sessions(), [])
+        token, sid = hi._health_status_token(self.data)
+        self.assertTrue(token)
+        self.assertTrue(sid.startswith(hi._HEALTH_PROBE_SESSION_ID_PREFIX))
+        sessions = host_state.SessionStore(self.data).list_sessions()
+        self.assertEqual(len(sessions), 1)
+        self.assertEqual(sessions[0]["token"], token)
+        hi._health_end_session(self.data, sid)
+        self.assertEqual(host_state.SessionStore(self.data).list_sessions(), [])
+
+    def test_health_probe_rejects_medium_il_peer_and_pid_mismatch(self):
+        """F13/F10: 健康探测核验服务端 High IL 与 status PID 一致, 并附带进程创建时间。"""
+        resp = {
+            "ok": True, "code": "ok", "runtime_version": hi.RUNTIME_VERSION,
+            "protocol_version": hi.PROTOCOL_VERSION, "daemon_pid": 4242,
+        }
+        identity = {"pid": 4242, "creation_time": 123456, "integrity_level": 0x3000}
+
+        def _fake_control(op, *, allow_start=True, on_connect=None, **fields):
+            self.assertEqual(op, "status")
+            on_connect(object())
+            return dict(resp)
+
+        with mock.patch.object(hi, "_health_status_token", return_value=("probe-token", "")), \
+                mock.patch.object(hi.host_client, "control", side_effect=_fake_control), \
+                mock.patch.object(hi.host_protocol, "pipe_server_identity", side_effect=lambda c: identity):
+            ok_resp = self._real_health_probe(self.root, self.data)
+            self.assertTrue(ok_resp["ok"])
+            self.assertEqual(ok_resp["daemon_created"], 123456)
+            self.assertEqual(ok_resp["daemon_integrity_level"], 0x3000)
+            identity["integrity_level"] = 0x2000  # Medium IL 伪造管道
+            denied = self._real_health_probe(self.root, self.data)
+            self.assertFalse(denied["ok"])
+            self.assertIn("完整性级别不足", denied["message"])
+            identity["integrity_level"] = 0x3000
+            identity["pid"] = 9999  # status 回读 PID 与服务端不一致
+            resp["daemon_pid"] = 4242
+            mismatch = self._real_health_probe(self.root, self.data)
+            self.assertFalse(mismatch["ok"])
+            self.assertEqual(mismatch["code"], "pipe_peer_mismatch")
+
+    def test_await_health_pid_reuse_identity_detected(self):
+        """F10: 同 PID 但创建时间变化(PID 复用/崩溃重启)时健康窗口重置并拒绝提交。"""
+        calls = []
+
+        def _probe(*a, **k):
+            calls.append(1)
+            return {"ok": True, "code": "ok", "runtime_version": hi.RUNTIME_VERSION,
+                    "protocol_version": hi.PROTOCOL_VERSION,                     "daemon_pid": 4242,
+                    "daemon_created": 100 if len(calls) % 2 else 200}
+
+        with mock.patch.object(hi, "_health_probe", side_effect=_probe):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._await_health(self.root, self.data, expected_version=hi.RUNTIME_VERSION,
+                                 expected_protocol=hi.PROTOCOL_VERSION,
+                                 window=0.02, poll=0.005, start_timeout=0.06)
+        self.assertEqual(ctx.exception.code, "health_check_failed")
+        self.assertIn("崩溃重启", str(ctx.exception))
+
+    # ---------------------------------------------------------- r2 12 条修复回归用例
+
+    def test_first_versions_acl_guarded_by_check_versions(self):
+        """F26/F32: 首个 versions 容器 ACL 加固紧邻前先 check_versions()。"""
+        events = []
+        real_guard = hi._pinned_versions_guard
+
+        def _spy_guard(versions):
+            check = real_guard(versions)
+
+            def _checked():
+                events.append(("check", str(versions)))
+                return check()
+
+            return _checked
+
+        versions_str = str(hi.versions_dir(self.root))
+        with mock.patch.object(hi, "_pinned_versions_guard", side_effect=_spy_guard), \
+                mock.patch.object(hi, "_apply_protected_acl",
+                                  side_effect=lambda p, sddl: events.append(("acl", str(p)))):
+            self.install(source_dir=str(self._make_variant()))
+        first_acl = next(i for i, e in enumerate(events) if e == ("acl", versions_str))
+        self.assertGreater(first_acl, 0)
+        self.assertEqual(events[first_acl - 1], ("check", versions_str))
+
+    def test_except_cleanup_stage_guarded_by_check_versions(self):
+        """F27: 部署异常清理删 stage 前复核 versions 身份并经 _remove_tree_under 约束。"""
+        events = []
+        real_guard = hi._pinned_versions_guard
+        real_remove = hi._remove_tree_under
+
+        def _spy_guard(versions):
+            check = real_guard(versions)
+
+            def _checked():
+                events.append("check")
+                return check()
+
+            return _checked
+
+        def _spy_remove(base, target):
+            events.append("remove")
+            return real_remove(base, target)
+
+        with mock.patch.object(hi, "_pinned_versions_guard", side_effect=_spy_guard), \
+                mock.patch.object(hi, "_harden_tree_acl", side_effect=hi.InstallError("acl_failed", "假失败")), \
+                mock.patch.object(hi, "_remove_tree_under", side_effect=_spy_remove):
+            with self.assertRaises(hi.InstallError):
+                hi._apply_install_tx(self._tx_payload(self._make_variant()))
+        self.assertIn("remove", events)
+        self.assertEqual(events[events.index("remove") - 1], "check")
+
+    def test_check_versions_blocks_deploy_privileged_ops(self):
+        """F37/F26: 运行期注入 check_versions 抛 unsafe_path 阻断提权写/重命名, 指针不切。"""
+        calls = {"n": 0}
+        real_guard = hi._pinned_versions_guard
+
+        def _flaky_guard(versions):
+            check = real_guard(versions)
+
+            def _checked():
+                calls["n"] += 1
+                if calls["n"] >= 3:
+                    raise hi.InstallError("unsafe_path", "假 versions 被替换")
+                return check()
+
+            return _checked
+
+        with mock.patch.object(hi, "_pinned_versions_guard", side_effect=_flaky_guard):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        self.assertNotIn("pointer", self.order)
+        self.assertEqual(self.start_calls, 0)
+
+    def test_deferred_delete_uses_physical_path_and_guard(self):
+        """F28/F37: 延迟删除登记 FinalPath 物理路径; 物理路径越界时不调用 _schedule_delete_on_reboot。"""
+        older = self._add_older_version_dir()
+        self.remove_error = hi.InstallError("remove_failed", "假占用")
+        self.schedule_delete = True
+        result = self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(len(result["runtime_backup_residual"]), 1)
+        self.assertEqual(len(self.deferred_paths), 1)
+        self.assertEqual(os.path.normcase(self.deferred_paths[0]),
+                         os.path.normcase(os.path.realpath(str(older))))
+
+        self.deferred_paths.clear()
+        older2 = self._add_older_version_dir(version="0.8.8", tag="older2")
+        with mock.patch.object(hi, "_physical_path_under_versions",
+                               side_effect=hi.InstallError("unsafe_path", "假越界")):
+            result2 = self.install(source_dir=str(self._make_variant(tag="variant2")))
+        self.assertEqual(self.deferred_paths, [])
+        self.assertIn(older2.name, result2["runtime_backup_residual"][0])
+
+    def test_probe_session_root_rejects_junction(self):
+        """F29: .install-health-probe 预置为符号链接/联接时拒绝, 不建 .commands。"""
+        probe = self.data / ".install-health-probe"
+        outside = self.base / "outside-probe"
+        outside.mkdir(exist_ok=True)
+        try:
+            os.symlink(outside, probe, target_is_directory=True)
+        except OSError:
+            self.skipTest("当前环境不允许创建目录符号链接")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._probe_session_root(self.data)
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertFalse((outside / ".commands").exists())
+
+    def test_health_window_budget_below_elevate_timeout(self):
+        """F30: 健康窗口最坏预算严格小于提权超时, 越界值回退默认。"""
+        self.assertLess(hi._health_worst_case(hi.HEALTH_WINDOW_MAX_SECONDS), hi.ELEVATE_TIMEOUT_SECONDS)
+        with mock.patch.dict(os.environ, {hi.HEALTH_WINDOW_ENV: str(hi.HEALTH_WINDOW_MAX_SECONDS)}):
+            window, poll, start = self._real_health_window_params()
+        self.assertEqual(window, hi.HEALTH_WINDOW_MAX_SECONDS)
+        self.assertLess(start + window + hi.HEALTH_WINDOW_MARGIN_SECONDS, hi.ELEVATE_TIMEOUT_SECONDS)
+        with mock.patch.dict(os.environ, {hi.HEALTH_WINDOW_ENV: str(hi.HEALTH_WINDOW_MAX_SECONDS + 1)}):
+            window, poll, start = self._real_health_window_params()
+        self.assertEqual(window, hi.HEALTH_WINDOW_SECONDS)
+
+    def test_health_status_token_failure_and_bad_response(self):
+        """F37: 探针会话失败显式上抛并归一为 pipe_unavailable; 非 dict 响应归一为 bad_response。"""
+        with mock.patch.object(hi.host_state.SessionStore, "ensure_session",
+                               side_effect=RuntimeError("假会话故障")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._health_status_token(self.data)
+            self.assertEqual(ctx.exception.code, "probe_session_failed")
+            probe = self._real_health_probe(self.root, self.data)
+            self.assertFalse(probe["ok"])
+            self.assertEqual(probe["code"], "pipe_unavailable")
+            self.assertIn("假会话故障", probe["message"])
+        with mock.patch.object(hi, "_health_status_token", return_value=("tok", "sid")), \
+                mock.patch.object(hi.host_client, "control", return_value=["not", "dict"]):
+            self.assertEqual(self._real_health_probe(self.root, self.data)["code"], "bad_response")
+
+    def test_task_only_change_reports_daemon_stop_and_start(self):
+        """F35: 仅任务变更时父子口径一致, 如实回报 daemon_stopped/start_attempted/started。"""
+        self.task_state = "absent"
+        self.running = True
+        result = self.install()
+        self.assertFalse(result["runtime_changed"])
+        self.assertTrue(result["task_changed"])
+        self.assertTrue(result["daemon_stopped"])
+        self.assertTrue(result["daemon_start_attempted"])
+        self.assertTrue(result["daemon_started"])
+        self.assertTrue(result["daemon_running"])
+
+    def test_deploy_reuses_selfconsistent_target_without_stage(self):
+        """F36: 同名目标自洽时直接复用, 不建 stage/不 rename。"""
+        variant = self._make_variant()
+        payload = self._tx_payload(variant)
+        spec = hi._task_definition(self.root, self.data)
+        staged = Path(payload["staged_dir"])
+        with mock.patch.object(hi, "RUNTIME_VERSION", hi.RUNTIME_VERSION):
+            self._real_deploy(self.root, staged, payload["files"], payload["version_name"], spec,
+                              now=hi._now_iso(), installed_at=hi._now_iso(),
+                              data_dir=self.data, task_signature="")
+        with mock.patch.object(hi, "_write_file_exclusive",
+                               side_effect=AssertionError("不应写 stage")), \
+                mock.patch.object(hi.os, "rename",
+                                  side_effect=AssertionError("不应 rename")):
+            target = self._real_deploy(self.root, staged, payload["files"], payload["version_name"], spec,
+                                       now=hi._now_iso(), installed_at=hi._now_iso(),
+                                       data_dir=self.data, task_signature="")
+        self.assertEqual(target, hi.version_dir(self.root, payload["version_name"]))
+
+    def test_deploy_backup_restore_failure_reports_backup_path(self):
+        """F36: os.rename(backup, target) 恢复失败时异常消息含 backup 绝对路径。"""
+        variant = self._make_variant()
+        payload = self._tx_payload(variant)
+        target = hi.version_dir(self.root, payload["version_name"])
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "stray.py").write_text("# stray\n", encoding="utf-8")  # 破坏自洽, 强制走 stage+rename
+        real_rename = os.rename
+        backups = []
+
+        def _flaky_rename(src, dst):
+            s = str(src)
+            if ".version-old." in s:
+                backups.append(s)
+                raise OSError("假恢复失败")
+            if ".stage.version." in s and ".version-old." not in s:
+                raise OSError("假 stage->target 失败")
+            return real_rename(src, dst)
+
+        with mock.patch.object(hi.os, "rename", side_effect=_flaky_rename):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "version_deploy_failed")
+        self.assertEqual(len(backups), 1)
+        self.assertIn(backups[0], str(ctx.exception))
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@
 - test_sibling_protocol_prefers_loaded_module      _protocol() 复用已加载的同路径 host_protocol 模块
 - test_sibling_module_fallback_dynamic_load        sys.modules 无同路径模块时按路径动态加载 host_protocol
 - test_sibling_module_missing_package_error        spec 不可得 -> HostClientError(host_package_missing)
+- test_control_on_connect_passthrough              on_connect 经 control/_send_payload/_roundtrip_with_retry/_roundtrip_until 透传至 pipe_roundtrip, 失败中断不拉起(F34)
 """
 from __future__ import annotations
 
@@ -284,6 +285,82 @@ class SubmitTest(unittest.TestCase):
                     hc._sibling_module("host_protocol")
         self.assertEqual(ctx.exception.code, "host_package_missing")
         self.assertIn("host_protocol.py", str(ctx.exception))
+
+    def test_control_on_connect_passthrough(self):
+        """F34: on_connect 经 control/_send_payload/_roundtrip_with_retry/_roundtrip_until 透传至 pipe_roundtrip。"""
+        import host_protocol as proto
+
+        events = []
+
+        def _cb(conn):
+            events.append("cb")
+
+        def _fake_roundtrip(pipe_name, payload, *, on_connect=None):
+            events.append("roundtrip")
+            if on_connect is not None:
+                on_connect(object())
+            return {"ok": True, "code": "ok", "op": payload.get("op")}
+
+        with mock.patch.object(hc, "_protocol", return_value=proto), \
+                mock.patch.object(proto, "pipe_roundtrip", side_effect=_fake_roundtrip):
+            resp = hc.control("status", allow_start=False, token="tok", on_connect=_cb)
+        self.assertEqual(resp["op"], "status")
+        self.assertEqual(events, ["roundtrip", "cb"])
+
+        # 重试路径: 首次 pipe_unavailable, 第二次成功, 两轮均透传 on_connect
+        events.clear()
+        seq = iter([proto.ProtocolError("pipe_unavailable", "offline"), {"ok": True, "code": "ok"}])
+
+        def _retry_roundtrip(pipe_name, payload, *, on_connect=None):
+            if on_connect is not None:
+                on_connect(object())
+            item = next(seq)
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+        with mock.patch.object(hc, "_protocol", return_value=proto), \
+                mock.patch.object(proto, "pipe_roundtrip", side_effect=_retry_roundtrip), \
+                mock.patch.object(hc, "CONNECT_RETRY_DELAY", 0.0):
+            resp = hc.control("status", allow_start=False, token="tok", on_connect=_cb)
+        self.assertTrue(resp["ok"])
+        self.assertEqual(events, ["cb", "cb"])
+
+        # until 路径: 初连失败 -> schtasks 拉起 -> 重试就绪, on_connect 逐轮透传
+        events.clear()
+        seq2 = iter([
+            proto.ProtocolError("pipe_unavailable", "offline"),
+            proto.ProtocolError("pipe_unavailable", "offline"),
+            {"ok": True, "code": "ok"},
+        ])
+
+        def _until_roundtrip(pipe_name, payload, *, on_connect=None):
+            if on_connect is not None:
+                on_connect(object())
+            item = next(seq2)
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+        with mock.patch.object(hc, "_protocol", return_value=proto), \
+                mock.patch.object(proto, "pipe_roundtrip", side_effect=_until_roundtrip), \
+                mock.patch.object(hc, "CONNECT_RETRY_DELAY", 0.0), \
+                mock.patch.object(hc, "START_POLL_SECONDS", 0.0), \
+                mock.patch.object(hc, "_try_start_task", return_value=True):
+            resp = hc.control("status", allow_start=True, token="tok", on_connect=_cb)
+        self.assertTrue(resp["ok"])
+        self.assertEqual(events, ["cb", "cb", "cb"])
+
+        # on_connect 自身抛 pipe_peer_untrusted 立即中断, 不重试、不触发拉起
+        events.clear()
+        with mock.patch.object(hc, "_protocol", return_value=proto), \
+                mock.patch.object(proto, "pipe_roundtrip",
+                                  side_effect=proto.ProtocolError("pipe_peer_untrusted", "Medium IL")), \
+                mock.patch.object(hc, "_try_start_task") as start_task:
+            with self.assertRaises(hc.HostClientError) as ctx:
+                hc.control("status", allow_start=True, token="tok", on_connect=_cb)
+        self.assertEqual(ctx.exception.code, "pipe_peer_untrusted")
+        start_task.assert_not_called()
 
 
 if __name__ == "__main__":

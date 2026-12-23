@@ -73,6 +73,7 @@ import ctypes
 import getpass
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -81,6 +82,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
@@ -117,8 +119,29 @@ _TASK_XML_ACL_SDDL = "O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)"
 INSTALL_LOCK_TIMEOUT_SECONDS = 30.0
 STOP_WAIT_SECONDS = 10.0
 STOP_POLL_SECONDS = 0.2
+# 健康提交点(D7/D10): 管道握手回读版本一致 + 有界健康窗口内无崩溃重启; 保守默认、可按环境覆写。
+HEALTH_WINDOW_SECONDS = 6.0          # 窗口时长: 同一 daemon 实例持续无崩溃重启
+HEALTH_WINDOW_MAX_SECONDS = 30.0     # 环境变量覆写上界(F7/F23); F30: 须保证最坏健康预算 < 提权超时
+HEALTH_POLL_SECONDS = 0.25           # 握手轮询间隔
+HEALTH_START_TIMEOUT_SECONDS = 20.0  # 首次握手成功上界(超时即判健康失败, 与稳定窗口分开计时 F6)
+HEALTH_WINDOW_MARGIN_SECONDS = 4.0   # 稳定窗口后的总余量, 计入最坏健康预算(F30)
+HEALTH_WINDOW_ENV = "COMMANDS_HOST_HEALTH_WINDOW_SECONDS"
+_HEALTH_PROBE_SESSION_ID_PREFIX = "host-install-health-probe-"
+# 版本保留(D4): 当前 + 前 1 版
+VERSION_KEEP_COUNT = 2
 SCHTASKS_TIMEOUT_SECONDS = 30.0
 ELEVATE_TIMEOUT_SECONDS = 120.0
+# F30: _await_health 最坏耗时 = start_timeout + window + margin; 必须严格小于提权超时,
+# 否则提权子进程会在健康窗口结束前被 TerminateProcess 杀掉, 留下 current 已切但旧 daemon 未重启的半事务态。
+def _health_worst_case(window: float) -> float:
+    return max(window + HEALTH_WINDOW_MARGIN_SECONDS, HEALTH_START_TIMEOUT_SECONDS) + window + HEALTH_WINDOW_MARGIN_SECONDS
+
+
+HEALTH_WORST_CASE_MAX_SECONDS = _health_worst_case(HEALTH_WINDOW_MAX_SECONDS)
+if HEALTH_WORST_CASE_MAX_SECONDS >= ELEVATE_TIMEOUT_SECONDS:
+    raise RuntimeError(
+        f"健康窗口最坏预算 {HEALTH_WORST_CASE_MAX_SECONDS:.1f}s 必须小于提权超时 {ELEVATE_TIMEOUT_SECONDS:.1f}s"
+    )
 DELEGATE_TIMEOUT_SECONDS = 180.0
 MAX_PAYLOAD_CHARS = 24000
 # 安装自带卸载入口: 仅按 <root>/runtime 下的相对文件名定位, 不含任何旧名/旧根知识
@@ -207,10 +230,10 @@ def _sha256_file(path: Path) -> str:
 def _verify_version_dir(vdir: Path, name: str) -> None:
     """复核目标版本目录 version.json 的 source_digest 与 .py 文件清单自洽(F2)。"""
     ver, digest8 = _VERSION_DIR_RE.fullmatch(name).groups()
-    if vdir.is_symlink() or not vdir.is_dir():
+    if vdir.is_symlink() or getattr(vdir, "is_junction", lambda: False)() or not vdir.is_dir():
         raise RuntimeError(f"活动版本目录不存在或为链接: {vdir}")
     marker_file = vdir / _VERSION_FILENAME
-    if marker_file.is_symlink() or not marker_file.is_file():
+    if marker_file.is_symlink() or getattr(marker_file, "is_junction", lambda: False)() or not marker_file.is_file():
         raise RuntimeError(f"活动版本标识缺失或为链接: {marker_file}")
     try:
         marker = json.loads(marker_file.read_text(encoding="utf-8"))
@@ -245,7 +268,7 @@ def _verify_version_dir(vdir: Path, name: str) -> None:
         raise RuntimeError("活动版本标识 source_digest 与 files 清单不一致")
     installed = {}
     for entry in sorted(vdir.iterdir(), key=lambda p: p.name.lower()):
-        if entry.is_symlink():
+        if entry.is_symlink() or getattr(entry, "is_junction", lambda: False)():
             raise RuntimeError(f"活动版本文件为链接: {entry}")
         if entry.is_file() and entry.suffix == ".py" and not entry.name.startswith("test_"):
             installed[entry.name] = {"sha256": _sha256_file(entry), "size": entry.stat().st_size}
@@ -721,17 +744,12 @@ def write_current(install_root, name: str) -> None:
         raise InstallError("corrupt_install", f"写入活动版本指针失败 {path}: {exc}") from exc
 
 
-def resolve_active_version(install_root) -> dict:
-    """统一 resolver: 读 current -> 校验目录名 -> 定位 versions/<name> -> 读其内 version.json 并校验 source_digest 自洽。
-
-    返回 {"name": 版本目录名, "version_dir": 版本目录 Path, "marker": 版本标识 dict};
-    缺失/格式非法/目录或 marker 或 .py 为链接/marker 损坏或篡改一律 InstallError("corrupt_install")。
-    """
-    name = read_current(install_root)
+def _verify_version_dir_self(target: Path, name: str) -> dict:
+    """校验单个版本目录自洽: 目录名格式/非链接/marker 完整/digest8 与 runtime_version 对齐/文件清单一致。"""
+    _check_version_dir_name(name)
     ver, digest8 = _VERSION_DIR_RE.fullmatch(name).groups()
-    target = version_dir(install_root, name)
-    if target.is_symlink() or not target.is_dir():
-        raise InstallError("corrupt_install", f"活动版本目录不存在或为链接: {target}")
+    if target.is_symlink() or getattr(target, "is_junction", lambda: False)() or not target.is_dir():
+        raise InstallError("corrupt_install", f"版本目录不存在或为链接: {target}")
     marker_file = target / VERSION_FILENAME
     if marker_file.is_symlink():
         raise InstallError("corrupt_install", f"活动版本标识为符号链接: {marker_file}")
@@ -749,6 +767,18 @@ def resolve_active_version(install_root) -> dict:
         raise InstallError("corrupt_install", f"活动版本文件清单读取失败 {target}: {exc}") from exc
     if installed_files != marker["files"]:
         raise InstallError("corrupt_install", f"活动版本文件与版本标识不一致(可能被改写): {target}")
+    return marker
+
+
+def resolve_active_version(install_root) -> dict:
+    """统一 resolver: 读 current -> 校验目录名 -> 定位 versions/<name> -> 读其内 version.json 并校验 source_digest 自洽。
+
+    返回 {"name": 版本目录名, "version_dir": 版本目录 Path, "marker": 版本标识 dict};
+    缺失/格式非法/目录或 marker 或 .py 为链接/marker 损坏或篡改一律 InstallError("corrupt_install")。
+    """
+    name = read_current(install_root)
+    target = version_dir(install_root, name)
+    marker = _verify_version_dir_self(target, name)
     return {"name": name, "version_dir": target, "marker": marker}
 
 
@@ -1074,6 +1104,111 @@ def _is_link_or_junction(path) -> bool:
     """判符号链接或 Windows 联接(junction), 防止提权 ACL 跟随到树外。"""
     p = Path(path)
     return p.is_symlink() or (hasattr(p, "is_junction") and p.is_junction())
+
+
+_WIN_FILE_READ_ATTRIBUTES = 0x00000080
+_WIN_FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
+_WIN_FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
+_WIN_FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
+
+
+def _win_open_dir_identity(path: Path) -> tuple[int, int, int, str]:
+    """以 FILE_FLAG_OPEN_REPARSE_POINT 打开目录句柄(不跟随重解析点), 取 (卷号, 索引高, 索引低, FinalPath)。"""
+    import ctypes
+    from ctypes import wintypes
+
+    class _ByHandleFileInformation(ctypes.Structure):
+        _fields_ = [
+            ("dwFileAttributes", wintypes.DWORD),
+            ("ftCreationTime", wintypes.FILETIME),
+            ("ftLastAccessTime", wintypes.FILETIME),
+            ("ftLastWriteTime", wintypes.FILETIME),
+            ("dwVolumeSerialNumber", wintypes.DWORD),
+            ("nFileSizeHigh", wintypes.DWORD),
+            ("nFileSizeLow", wintypes.DWORD),
+            ("nNumberOfLinks", wintypes.DWORD),
+            ("nFileIndexHigh", wintypes.DWORD),
+            ("nFileIndexLow", wintypes.DWORD),
+        ]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+        ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.GetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+    k32.GetFileInformationByHandle.restype = wintypes.BOOL
+    k32.GetFinalPathNameByHandleW.argtypes = [wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD]
+    k32.GetFinalPathNameByHandleW.restype = wintypes.DWORD
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.restype = wintypes.BOOL
+    handle = k32.CreateFileW(
+        os.fspath(path), _WIN_FILE_READ_ATTRIBUTES,
+        0x00000001 | 0x00000002,  # FILE_SHARE_READ | FILE_SHARE_WRITE
+        None, 3,  # OPEN_EXISTING
+        _WIN_FILE_FLAG_BACKUP_SEMANTICS | _WIN_FILE_FLAG_OPEN_REPARSE_POINT,
+        None,
+    )
+    if handle in (None, wintypes.HANDLE(-1).value):
+        raise InstallError("unsafe_path", f"无法固定目录句柄 {path}: WinError {ctypes.get_last_error()}")
+    try:
+        info = _ByHandleFileInformation()
+        if not k32.GetFileInformationByHandle(handle, ctypes.byref(info)):
+            raise InstallError("unsafe_path", f"GetFileInformationByHandle 失败 {path}: {ctypes.get_last_error()}")
+        if info.dwFileAttributes & _WIN_FILE_ATTRIBUTE_REPARSE_POINT:
+            raise InstallError("unsafe_path", f"目录为重解析点/联接: {path}")
+        buf = ctypes.create_unicode_buffer(32768)
+        size = k32.GetFinalPathNameByHandleW(handle, buf, len(buf), 0)
+        if size == 0 or size >= len(buf):
+            raise InstallError("unsafe_path", f"GetFinalPathNameByHandleW 失败 {path}: {ctypes.get_last_error()}")
+        final = buf.value
+        if final.startswith("\\\\?\\"):
+            final = final[4:]
+        return (
+            int(info.dwVolumeSerialNumber), int(info.nFileIndexHigh), int(info.nFileIndexLow),
+            os.path.normcase(os.path.normpath(final)),
+        )
+    finally:
+        k32.CloseHandle(handle)
+
+
+def _pinned_versions_guard(versions: Path):
+    """固定 versions 目录身份, 返回 check() 供每次提权写/改 ACL/重命名/删除前复核(F12/F14)。
+
+    Windows 以 FILE_FLAG_OPEN_REPARSE_POINT 句柄的卷号+文件索引+FinalPath 钉住目录;
+    非 Windows 退化为 _is_link_or_junction 复核。
+    """
+    expected = os.path.normcase(os.path.normpath(os.path.abspath(os.fspath(versions))))
+    # F26/F32: 惰性 Win32 模块加载全部前移到 pinning 之前, 消除 pinning 与首次 ACL 写之间的加载窗口
+    if IS_WINDOWS:
+        _windows_security_api()
+    baseline = _win_open_dir_identity(versions) if IS_WINDOWS else None
+    if baseline is not None and baseline[3] != expected:
+        raise InstallError("unsafe_path", f"版本目录根 FinalPath 越出预期: {baseline[3]} != {expected}")
+
+    def check() -> None:
+        if _is_link_or_junction(versions):
+            raise InstallError("unsafe_path", f"版本目录根为符号链接或联接: {versions}")
+        current = _win_open_dir_identity(versions) if IS_WINDOWS else None
+        if current is not None and (current != baseline or current[3] != expected):
+            raise InstallError("unsafe_path", f"版本目录根在事务期间被替换: {versions}")
+
+    return check
+
+
+def _physical_path_under_versions(base: Path, target: Path) -> str:
+    """把 target 解析为固定物理路径(Windows FinalPath / POSIX realpath)并核实仍在 base 固定身份内(F28)。"""
+    if IS_WINDOWS:
+        base_identity = _win_open_dir_identity(base)
+        target_identity = _win_open_dir_identity(target)
+        base_physical, physical = base_identity[3], target_identity[3]
+    else:
+        base_physical = os.path.normcase(os.path.realpath(os.fspath(base)))
+        physical = os.path.normcase(os.path.realpath(os.fspath(target)))
+    if not physical.startswith(base_physical + os.sep):
+        raise InstallError("unsafe_path", f"目标物理路径越出版本目录根: {physical}")
+    return physical
 
 
 def _harden_tree_acl(path, sddl: str) -> None:
@@ -1812,7 +1947,9 @@ def _sweep_stale_uninstall_trash(root: Path) -> tuple[list[str], list[str]]:
 
 
 def _apply_install(payload: dict) -> dict:
-    """提权侧安装: 停掉可能在 UAC 窗口被拉起的 daemon -> 部署运行时 -> 用内存 XML 注册任务。"""
+    """提权侧安装: 版本目录走升级事务(_apply_install_tx), 旧扁平布局走原部署。"""
+    if payload.get("layout") == "versioned":
+        return _apply_install_tx(payload)
     root = _payload_root(payload)
     files = _payload_files(payload)
     xml_text = payload.get("xml") or ""
@@ -2184,30 +2321,44 @@ def _guard_downgrade_before_delegation(root: Path, source_version: tuple, force:
 # ------------------------------------------------------------------ 安装
 
 
+def _is_versioned_layout(root: Path) -> bool:
+    """新布局判据: 存在 current 指针或 versions/ 目录(含 B1 收养后形态)。"""
+    return current_path(root).exists() or versions_dir(root).exists()
+
+
 def install(install_root=None, *, source_dir=None, environ=None, force: bool = False) -> dict:
-    """安装/升级/幂等重装宿主转发运行时与计划任务; 返回结果摘要 dict。"""
+    """安装/升级/幂等重装宿主转发运行时与计划任务; 返回结果摘要 dict。
+
+    新布局走 §03 版本目录升级事务(_install_tx_locked); 旧扁平安装在本步作为过渡桩继续走
+    _install_locked, B1 存量收养留待 migration 步实现。
+    """
     env = os.environ if environ is None else environ
     root = _resolve_root(install_root, env)
     data_dir = effective_data_dir(root, env)
     source_manifest = build_source_manifest(source_dir)
     source_version = _version_tuple(RUNTIME_VERSION)
-    # 降级守卫必须在任何委托之前: 已装版本更高且未 force 时直接拒绝, 不让旧代码先卸载。
-    _guard_downgrade_before_delegation(root, source_version, force)
-    # 升级编排「旧卸旧新装新」: 约定根上有可识别且非当前的旧安装, 先委托旧代码卸载(保留数据),
-    # 再全新安装; 委托失败即中止。仅委托通过 sha256 校验的自带脚本, 当前代码就是安装目录那份时
-    # (entry==本文件)不自委托。
-    entry = _runtime_uninstall_entry(root, verify_digest=True)
-    if entry is not None and _is_current_installation(entry[1]):
-        entry = None
-    if _install_should_delegate(root, source_manifest, entry):
-        _delegate_uninstall(root, env, entry[0], purge_data=False)
     try:
         root.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise InstallError("mkdir_failed", f"无法创建安装目录 {root}: {exc}") from exc
+    # 旧扁平安装的委托卸载必须发生在持锁之前(子进程会争同一把锁); 仅当预检为非版本目录布局时预委托。
+    # 事务/过渡桩的最终分派统一在持锁后重判(F8), 消除判定与持锁之间的布局竞态。
+    if not _is_versioned_layout(root):
+        # 降级守卫必须在任何委托之前: 已装版本更高且未 force 时直接拒绝, 不让旧代码先卸载。
+        _guard_downgrade_before_delegation(root, source_version, force)
+        # 升级编排「旧卸旧新装新」: 约定根上有可识别且非当前的旧安装, 先委托旧代码卸载(保留数据),
+        # 再全新安装; 委托失败即中止。仅委托通过 sha256 校验的自带脚本, 当前代码就是安装目录那份时
+        # (entry==本文件)不自委托。
+        entry = _runtime_uninstall_entry(root, verify_digest=True)
+        if entry is not None and _is_current_installation(entry[1]):
+            entry = None
+        if _install_should_delegate(root, source_manifest, entry):
+            _delegate_uninstall(root, env, entry[0], purge_data=False)
     lock = host_state.FileLock(root / LOCK_FILENAME, timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
     try:
         with lock.locked():
+            if _is_versioned_layout(root):
+                return _install_tx_locked(root, data_dir, source_manifest, source_version, environ=env, force=force)
             return _install_locked(root, data_dir, source_manifest, source_version, environ=env, force=force)
     except host_state.StateError as exc:
         if getattr(exc, "code", None) == "lock_timeout":
@@ -2350,6 +2501,554 @@ def _install_locked(root: Path, data_dir: Path, source_manifest: dict, source_ve
         "daemon_running": running,
         # F6: 提权告警按真实任务面门禁; POSIX/task_skipped 时 elevated_task=False, 只留易变路径告警。
         # env 一并传入, 让测试注入的用户目录变量(LOCALAPPDATA/HOME 等)参与用户可写判定。
+        "interpreter_warning": interpreter_warning(
+            spec["command"], env, elevated_task=not task_skipped
+        ),
+        "source_digest": source_manifest["digest"],
+        "runtime_backup_residual": residuals,
+    }
+
+
+# ------------------------------------------------------------------ 版本目录升级事务(D7/D10, install-tx)
+
+
+def _health_window_params() -> tuple[float, float, float]:
+    """健康窗口参数: 有界默认常量, 环境变量覆写须有限且 <= 上界(保守不缩短, F7/F23/F30)。"""
+    window = HEALTH_WINDOW_SECONDS
+    raw = os.environ.get(HEALTH_WINDOW_ENV)
+    if raw is not None:
+        try:
+            candidate = float(raw)
+        except ValueError:
+            candidate = window
+        if math.isfinite(candidate) and 0 < candidate <= HEALTH_WINDOW_MAX_SECONDS:
+            window = candidate
+    start_timeout = max(window + HEALTH_WINDOW_MARGIN_SECONDS, HEALTH_START_TIMEOUT_SECONDS)
+    assert _health_worst_case(window) < ELEVATE_TIMEOUT_SECONDS  # F30: 最坏预算恒定低于提权超时
+    return window, HEALTH_POLL_SECONDS, start_timeout
+
+
+def _probe_session_root(data_dir: Path) -> Path:
+    """固定探针根为 data_dir 下的确定路径(不依赖 __file__), 拒绝符号链接/联接与越界(F29/F31)。"""
+    probe = data_dir / ".install-health-probe"
+    if _is_link_or_junction(probe):
+        raise InstallError("unsafe_path", f"探针根为符号链接或联接: {probe}")
+    commands = probe / ".commands"
+    if _is_link_or_junction(commands):
+        raise InstallError("unsafe_path", f"探针根 .commands 为符号链接或联接: {commands}")
+    try:
+        probe.mkdir(parents=True, exist_ok=True)
+        if _is_link_or_junction(probe):
+            raise InstallError("unsafe_path", f"探针根为符号链接或联接: {probe}")
+        commands.mkdir(parents=True, exist_ok=True)
+        if _is_link_or_junction(commands):
+            raise InstallError("unsafe_path", f"探针根 .commands 为符号链接或联接: {commands}")
+        base_real = os.path.normcase(os.path.realpath(os.fspath(data_dir)))
+        probe_real = os.path.normcase(os.path.realpath(os.fspath(commands)))
+        if not probe_real.startswith(base_real + os.sep):
+            raise InstallError("unsafe_path", f"探针根越出 data_dir: {probe_real}")
+    except OSError as exc:
+        raise InstallError("unsafe_path", f"创建探针根失败 {probe}: {exc}") from exc
+    return probe
+
+
+def _health_status_token(data_dir: Path) -> tuple[str, str]:
+    """安装期以每次唯一 session_id 建立专用探针会话, 返回 (token, session_id)(F3/F31)。
+
+    不吞异常: 探针会话建立失败(含 root_mismatch/链接越界)显式上抛, 由 _health_probe 归一为
+    pipe_unavailable 并带上真实原因; 调用方须在 finally 用 _health_end_session 吊销会话。
+    """
+    try:
+        probe_root = _probe_session_root(data_dir)
+        sid = _HEALTH_PROBE_SESSION_ID_PREFIX + uuid.uuid4().hex
+        rec = host_state.SessionStore(data_dir).ensure_session(probe_root, sid)
+        return str(rec["token"]), sid
+    except InstallError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise InstallError("probe_session_failed", f"建立健康探针会话失败: {exc}") from exc
+
+
+def _health_end_session(data_dir: Path, session_id: str) -> None:
+    """健康判据结束后吊销探针会话, 避免会话泄漏(F31); 吊销失败不影响主流程。"""
+    if not session_id:
+        return
+    try:
+        host_state.SessionStore(data_dir).end_session(session_id, reason="host-install-health-probe")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _health_probe(root: Path, data_dir: Path, *, token: str = "") -> dict:
+    """提权侧管道握手 _control("status"): 核验对端服务端 High IL + 进程身份, 回读版本(防伪 F13/F2)。
+
+    同用户 Medium IL 进程无法伪造 High IL 管道服务端, 也无法让 status 回读 PID 与服务端 PID 不一致;
+    把服务端创建时间并入响应供稳定窗口识别 PID 复用(F10)。任何异常归一为 ok=False。
+    """
+    peer: dict = {}
+
+    def _guard_peer(conn) -> None:
+        identity = host_protocol.pipe_server_identity(conn)
+        if identity["integrity_level"] < 0x3000:  # SECURITY_MANDATORY_HIGH_RID
+            raise host_protocol.ProtocolError(
+                "pipe_peer_untrusted",
+                f"管道服务端完整性级别不足(0x{identity['integrity_level']:x}), 拒绝作为健康判据",
+            )
+        peer.update(identity)
+
+    own_sid = ""
+    try:
+        if not token:
+            token, own_sid = _health_status_token(data_dir)
+        if not token:
+            return {"ok": False, "code": "pipe_unavailable", "message": "无法建立健康探针会话"}
+        resp = host_client.control("status", allow_start=False, token=token, on_connect=_guard_peer)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "code": "pipe_unavailable", "message": str(exc)}
+    finally:
+        if own_sid:
+            _health_end_session(data_dir, own_sid)
+    if not isinstance(resp, dict):
+        return {"ok": False, "code": "bad_response"}
+    if peer:
+        if resp.get("daemon_pid") != peer["pid"]:
+            return {"ok": False, "code": "pipe_peer_mismatch", "message": "status 回读 PID 与管道服务端不一致"}
+        resp = dict(resp)
+        resp["daemon_created"] = peer["creation_time"]
+        resp["daemon_integrity_level"] = peer["integrity_level"]
+    return resp
+
+
+def _await_health(root: Path, data_dir: Path, *, expected_version: str, expected_protocol: int,
+                  window: float, poll: float, start_timeout: float) -> dict:
+    """健康判据(§03 ⑤): 首次握手 + 有界稳定窗口内同一 daemon 实例(PID + 创建时间)无崩溃重启。
+
+    两阶段计时(F6): 先用 start_timeout 等首次健康握手, 成功后另起 window 计时且保证 start_timeout
+    为 window 预留余量; 超时/版本不符/窗口内实例身份抖动(含 PID 复用)抛 InstallError("health_check_failed")。
+    """
+    start_deadline = time.monotonic() + max(0.0, start_timeout)
+    overall_deadline = start_deadline + window + HEALTH_WINDOW_MARGIN_SECONDS
+    stable_identity: tuple | None = None
+    window_deadline: float | None = None
+    last: dict = {"ok": False, "code": "pipe_unavailable", "message": "尚未握手"}
+    token, sid = _health_status_token(data_dir)
+    try:
+        while True:
+            resp = _health_probe(root, data_dir, token=token)
+            last = resp if isinstance(resp, dict) else {"ok": False, "code": "bad_response"}
+            ok = (
+                last.get("ok") is True
+                and last.get("runtime_version") == expected_version
+                and last.get("protocol_version") == expected_protocol
+            )
+            pid = last.get("daemon_pid")
+            created = last.get("daemon_created")
+            # 实例身份: PID + 进程创建时间; 无创建时间时退化为 PID(测试桩兼容), PID 复用时组合键变化
+            identity = (pid, created) if isinstance(pid, int) and pid > 0 else None
+            now = time.monotonic()
+            if ok and identity is not None:
+                if stable_identity is None or identity != stable_identity:
+                    stable_identity = identity
+                    window_deadline = now + window
+                elif window_deadline is not None and now >= window_deadline:
+                    return last
+            else:
+                stable_identity = None
+                window_deadline = None
+            if window_deadline is None and now >= start_deadline:
+                raise InstallError(
+                    "health_check_failed",
+                    f"新版守护进程健康握手失败(期望 runtime_version={expected_version}/"
+                    f"protocol_version={expected_protocol}); 最后响应: {str(last)[:300]}",
+                )
+            if now >= overall_deadline:
+                raise InstallError(
+                    "health_check_failed",
+                    f"新版守护进程在健康窗口 {window:.1f}s 内发生崩溃重启或进程身份不稳定, 拒绝提交",
+                )
+            bound = window_deadline if window_deadline is not None else start_deadline
+            time.sleep(min(poll, max(0.0, min(bound, overall_deadline) - now)))
+    finally:
+        _health_end_session(data_dir, sid)
+
+
+def _deploy_version_dir(root: Path, staged_dir: Path, files: dict, name: str, spec: dict,
+                        *, now: str, installed_at: str, data_dir: Path, task_signature: str) -> Path:
+    """提权侧部署不可变版本目录 <root>/versions/<name>/: stage -> 加固 ACL -> 独占写文件 ->
+    写自带 version.json -> 自洽校验 -> 原子 rename。旧 daemon 仍运行、不受影响。
+    """
+    _check_version_dir_name(name)
+    ver, digest8 = _VERSION_DIR_RE.fullmatch(name).groups()
+    versions = versions_dir(root)
+    try:
+        versions.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise InstallError("mkdir_failed", f"无法创建版本目录根 {versions}: {exc}") from exc
+    if _is_link_or_junction(versions):
+        raise InstallError("unsafe_path", f"版本目录根为符号链接或联接: {versions}")
+    # F12: 固定 versions 目录句柄身份, 后续每次提权写/改 ACL/重命名/删除前复核
+    check_versions = _pinned_versions_guard(versions)
+    # F15/F26/F32: versions 容器自身也加固, 紧邻复核后再写保护性 ACL
+    check_versions()
+    _apply_protected_acl(versions, _RUNTIME_ACL_SDDL)
+    target = version_dir(root, name)
+    if _is_link_or_junction(target):
+        raise InstallError("unsafe_path", f"目标版本目录为符号链接或联接: {target}")
+    # 读取暂存文件并逐文件校验 sha256, 同步构造 _file_manifest 形态的 files 清单
+    source_files: dict = {}
+    payload_data: dict = {}
+    for fname in sorted(files):
+        try:
+            data = (Path(staged_dir) / fname).read_bytes()
+        except OSError as exc:
+            raise InstallError("copy_read_failed", f"读取暂存运行时失败 {fname}: {exc}") from exc
+        digest = _sha256_bytes(data)
+        if digest != files[fname]:
+            raise InstallError("copy_verify_failed", f"运行时文件 sha256 校验失败: {fname}")
+        source_files[fname] = {"sha256": digest, "size": len(data)}
+        payload_data[fname] = data
+    digest = _manifest_digest(source_files)
+    if digest[:8] != digest8:
+        raise InstallError("bad_payload", f"版本目录名与目标 digest 不一致: {name}")
+    source_manifest = {
+        "schema": MANIFEST_SCHEMA,
+        "runtime_version": ver,
+        "protocol_version": PROTOCOL_VERSION,
+        "files": source_files,
+        "digest": digest,
+        "source_dir": str(staged_dir),
+    }
+    # 同名目标已存在且自洽时复用(幂等重装/失败重试); F5: 比较完整 marker 的 files 字段 + source_digest
+    if target.is_dir():
+        try:
+            if (_verify_version_dir_self(target, name)["files"] == source_manifest["files"]
+                    and _parse_version_marker(target / VERSION_FILENAME)["source_digest"] == source_manifest["digest"]):
+                return target
+        except InstallError:
+            pass
+    check_versions()
+    stage = versions / f".{STAGE_PREFIX}version.{name}.{os.getpid()}.{time.time_ns()}"
+    backup = None
+    stage.mkdir(parents=True, exist_ok=False)
+    try:
+        check_versions()
+        _harden_tree_acl(stage, _RUNTIME_ACL_SDDL)
+        for fname in sorted(payload_data):
+            check_versions()
+            _write_file_exclusive(stage / fname, payload_data[fname])
+        check_versions()
+        _write_marker(stage, source_manifest, spec, now=now, installed_at=installed_at,
+                      data_dir=data_dir, task_signature=task_signature)
+        check_versions()
+        _apply_protected_acl(stage / VERSION_FILENAME, _RUNTIME_ACL_SDDL)
+        check_versions()
+        _verify_version_dir_self(stage, name)
+        if target.exists():
+            check_versions()
+            backup = versions / f".{STAGE_PREFIX}version-old.{name}.{os.getpid()}.{time.time_ns()}"
+            os.rename(target, backup)
+        check_versions()
+        try:
+            os.rename(stage, target)
+        except BaseException:
+            if backup is not None and backup.exists() and not target.exists():
+                check_versions()
+                try:
+                    os.rename(backup, target)
+                except OSError as restore_exc:
+                    # F11: 恢复失败时把 backup 路径写入异常消息, 供人工恢复
+                    raise InstallError(
+                        "version_deploy_failed",
+                        f"部署版本目录失败 {name}: 恢复旧版本目录 {backup} 失败: {restore_exc}",
+                    ) from restore_exc
+            raise
+        if backup is not None:
+            check_versions()
+            shutil.rmtree(backup, ignore_errors=True)
+    except InstallError:
+        # F27: 异常清理递归删 stage 前同样复核 versions 身份与 stage 非链接且位于 versions 内
+        if stage.exists():
+            try:
+                check_versions()
+                _remove_tree_under(versions, stage)
+            except InstallError:
+                pass  # 身份已变或 stage 为链接: 放弃删除, 保留现场不越界删除
+        raise
+    except OSError as exc:
+        if stage.exists():
+            try:
+                check_versions()
+                _remove_tree_under(versions, stage)
+            except InstallError:
+                pass
+        raise InstallError("version_deploy_failed", f"部署版本目录失败 {name}: {exc}") from exc
+    return target
+
+
+def _cleanup_old_versions(root: Path, keep: set[str]) -> tuple[list[str], list[str]]:
+    """提交点后清理更早的版本目录(只保留 keep 集合, D4); 清理失败复用 MoveFileExW 延迟删除。
+
+    F14: 延迟删除前重新核验 versions 句柄身份与 entry 非链接且 realpath 位于 versions 内,
+    杜绝按可替换父路径登记越界删除。
+    """
+    versions = versions_dir(root)
+    deferred: list[str] = []
+    residual: list[str] = []
+    try:
+        if not versions.is_dir():
+            return deferred, residual
+        check_versions = _pinned_versions_guard(versions)
+        entries = sorted(versions.iterdir(), key=lambda p: p.name)
+    except (OSError, InstallError):
+        return deferred, residual
+    for entry in entries:
+        if entry.name in keep or _VERSION_DIR_RE.fullmatch(entry.name) is None:
+            continue
+        if entry.is_symlink() or getattr(entry, "is_junction", lambda: False)():
+            residual.append(str(entry))
+            continue
+        try:
+            check_versions()
+            _remove_tree_under(versions, entry)
+        except InstallError:
+            try:
+                check_versions()
+                if _is_link_or_junction(entry) or not host_state.is_within_root(versions, entry):
+                    raise InstallError("unsafe_path", f"延迟删除目标越界或为链接: {entry}")
+                # F28: 解析 FinalPath/realpath 固定物理目录并核实仍在 versions 固定身份内, 不按可替换父路径登记
+                verified = _physical_path_under_versions(versions, entry)
+                if _schedule_delete_on_reboot(verified):
+                    deferred.append(verified)
+                else:
+                    residual.append(verified)
+            except InstallError as exc:
+                residual.append(str(entry))
+    return deferred, residual
+
+
+def _apply_install_tx(payload: dict) -> dict:
+    """提权侧版本目录升级事务(§03 时序): ①部署新版本目录 ②原子切 current ③停旧 daemon
+    ④启新任务 ⑤管道握手+有界健康窗口; 提交点前失败回切指针+重启旧 daemon;
+    提交点后清理更早版本目录(保留当前+前 1 版), 清理失败登记重启后删除。
+    """
+    root = _payload_root(payload)
+    files = _payload_files(payload)
+    staged = _payload_stage_dir(root, payload) if files else None
+    # F1: 仅任务变更(runtime_changed=False)时 payload.files 为空, 不部署、不切指针、不做版本健康握手
+    runtime_changed = bool(files)
+    new_name = _check_version_dir_name(payload.get("version_name"))
+    old_name_raw = payload.get("previous_name") or ""
+    old_name = _check_version_dir_name(old_name_raw) if old_name_raw else ""
+    xml_text = payload.get("xml") or ""
+    if not isinstance(xml_text, str):
+        raise InstallError("bad_payload", "提权载荷 xml 非法")
+    task_skipped = not IS_WINDOWS
+    data_dir = _abspath(payload.get("data_dir") or effective_data_dir(root, os.environ))
+    window, poll, start_timeout = _health_window_params()
+    now = _now_iso()
+    installed_at = payload.get("installed_at") or now
+    task_signature = str(payload.get("task_signature") or "")
+
+    expected_version = ""
+    expected_protocol = 0
+    if runtime_changed:
+        # ① 部署并校验新版本目录(旧 daemon 仍运行、不受影响)
+        new_dir = _deploy_version_dir(
+            root, staged, files, new_name, _task_definition(root, data_dir),
+            now=now, installed_at=installed_at, data_dir=data_dir, task_signature=task_signature,
+        )
+        marker = _parse_version_marker(new_dir / VERSION_FILENAME)
+        expected_version = marker["runtime_version"]
+        expected_protocol = marker["protocol_version"]
+        # ② 原子切 current → <new>(os.replace; 此刻旧版本目录仍在)
+        try:
+            write_current(root, new_name)
+        except InstallError as exc:
+            # ② 切指针本身失败: 旧 daemon 毫发无损, 不做回切动作
+            raise InstallError("pointer_switch_failed", f"切换活动版本指针失败: {exc}") from exc
+
+    # ③~⑤ 事务体: 任一步失败回切指针 + 重启旧 daemon, 保留新版本目录供排障
+    try:
+        if payload.get("stop_daemon") and IS_WINDOWS:
+            # F16: 用提权上下文实时任务面, 不用 UAC 弹窗前父进程采集的 task_exists 快照
+            live_task_exists = _task_state() == "present"
+            _ensure_daemon_stopped(live_task_exists)
+            if _daemon_running():
+                raise InstallError("daemon_running", "停旧 daemon 后仍有守护进程残留, 拒绝进入启新任务")
+        if xml_text.strip() and not task_skipped:
+            _register_task_xml(xml_text)
+        started = False
+        if not task_skipped:
+            started = _start_task()
+            if not started:
+                raise InstallError("daemon_start_failed", f"启动计划任务 {TASK_NAME} 失败")
+            if runtime_changed:
+                _await_health(
+                    root, data_dir, expected_version=expected_version, expected_protocol=expected_protocol,
+                    window=window, poll=poll, start_timeout=start_timeout,
+                )
+    except BaseException:
+        # F2/F9: 只有确实切过指针才回切; 回切写指针失败不得顶替原始异常或跳过 _start_task()
+        if runtime_changed:
+            if old_name:
+                try:
+                    write_current(root, old_name)
+                except Exception as restore_exc:  # noqa: BLE001
+                    _write_warning_file(payload, [f"回切活动版本指针失败: {restore_exc}"],
+                                        extra={"pointer_rollback_failed": str(restore_exc)})
+            else:
+                # 全新安装失败: 回退指针, 不留半安装态
+                try:
+                    current_path(root).unlink()
+                except OSError:
+                    pass
+        if not task_skipped:
+            try:
+                _start_task()
+            except Exception:  # noqa: BLE001
+                pass
+        raise
+
+    # ---- 提交点 = ⑤ 通过; 此后才删除更早版本目录(保留当前 + 前 1 版, D4)
+    deferred, residual = ([], [])
+    if runtime_changed:
+        keep = {new_name}
+        if old_name:
+            keep.add(old_name)
+        deferred, residual = _cleanup_old_versions(root, keep)
+    warnings = [f"旧版本目录已登记重启后删除: {p}" for p in deferred]
+    warnings += [f"旧版本目录删除失败需手工清理: {p}" for p in residual]
+    if warnings:
+        _write_warning_file(payload, warnings, extra={
+            "cleanup_deferred": deferred, "cleanup_residual": residual,
+        })
+        print(f"[WARN] 旧版本目录清理未完成, 残留需手工清理: {', '.join(warnings)}", file=sys.stderr)
+    return {
+        "version_changed": runtime_changed,
+        "active_version": new_name if runtime_changed else old_name,
+        "previous_version": old_name,
+        "cleanup_deferred": deferred,
+        "cleanup_residual": residual,
+    }
+
+
+def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source_version: tuple,
+                       *, environ=None, force: bool) -> dict:
+    """新布局下的安装/升级/幂等重装编排(§03 时序)。"""
+    env = os.environ if environ is None else environ
+    verify_launcher(root)
+    active = resolve_active_version(root)
+    old_name = active["name"]
+    old_marker = active["marker"]
+    previous_version = str(old_marker["runtime_version"])
+    installed_version = _version_tuple(previous_version)
+    if installed_version > source_version and not force:
+        raise _downgrade_error(previous_version)
+
+    new_name = version_dir_name(RUNTIME_VERSION, source_manifest["digest"])
+    spec = _task_definition(root, data_dir)
+    task_skipped = not IS_WINDOWS
+    task_state = "unsupported" if task_skipped else _require_task_state("安装")
+    task_exists = task_state == "present"
+    marker_sig = str(old_marker.get("task_signature") or "")
+    # F4: 非 Windows/task_skipped 时照搬 _install_locked 置 task_changed=False, 不发 XML
+    task_changed = False if task_skipped else ((not task_exists) or marker_sig != spec["signature"])
+    installed_files = _file_manifest(active["version_dir"])
+    runtime_changed = not (
+        old_name == new_name
+        and previous_version == RUNTIME_VERSION
+        and old_marker.get("protocol_version") == PROTOCOL_VERSION
+        and old_marker["files"] == source_manifest["files"]
+        and installed_files == source_manifest["files"]
+    )
+
+    # ① 部署新版本目录不触碰旧版本目录/固定启动器/current, 故旧 daemon 全程可继续运行;
+    # 停旧 daemon 排在 ② 切指针之后, 由提权侧事务体(_apply_install_tx)按 §03 时序执行。
+    daemon_was_running = _daemon_running()
+    # F35: 提权侧在 runtime_changed 或 task_changed 时都会先停旧再启新; 父侧口径对齐,
+    # 避免仅任务变更时结果摘要误报 daemon_stopped/start_attempted/started=False。
+    stop_for_change = bool(not task_skipped and (runtime_changed or task_changed))
+    stopped = bool(stop_for_change and daemon_was_running)
+    residuals: list[str] = []
+
+    if runtime_changed or task_changed:
+        stage = _stage_runtime_files(root, source_manifest) if runtime_changed else None
+        error_path = _error_path(root)
+        warning_path = _warning_path(root)
+        payload = {
+            "schema": PAYLOAD_SCHEMA,
+            "action": "install",
+            "layout": "versioned",
+            "root": str(root),
+            "error_path": str(error_path),
+            "warning_path": str(warning_path),
+            "files": (
+                {name: meta["sha256"] for name, meta in source_manifest["files"].items()}
+                if runtime_changed else {}
+            ),
+            "staged_dir": str(stage) if stage is not None else "",
+            "version_name": new_name,
+            # F2: 始终携带当前活动版本; 仅任务变更时回退不得误删 current 指针
+            "previous_name": old_name,
+            "xml": build_task_xml(spec) if task_changed else "",
+            "task_signature": spec["signature"],
+            "installed_at": old_marker.get("installed_at") or _now_iso(),
+            "data_dir": str(data_dir),
+            "stop_daemon": stop_for_change,
+            "task_exists": task_exists,
+        }
+        try:
+            _invoke_apply(payload)
+            warn_data = _read_warning_payload(payload)
+            residuals = [str(x) for x in (warn_data.get("cleanup_deferred") or []) if isinstance(x, str)]
+            residuals += [str(x) for x in (warn_data.get("cleanup_residual") or []) if isinstance(x, str)]
+        finally:
+            if stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
+            for temp_path in (error_path, warning_path):
+                try:
+                    temp_path.unlink()
+                except OSError:
+                    pass
+
+    state_after = "unsupported" if task_skipped else _task_state()
+    task_registered = bool(task_changed and state_after in ("present", "unknown"))
+    running = _daemon_running()
+    attempted = False
+    started = False
+    if stop_for_change:
+        # F35: 提权侧已按 ④ 启新(仅任务变更亦然), 如实反映停启; 未拉起时尽力补启一次
+        attempted = True
+        started = running
+        if not started and state_after != "absent":
+            started = _start_task()
+            running = started
+    elif not task_skipped and state_after != "absent" and not running:
+        attempted = True
+        started = _start_task()
+        running = started
+    if attempted and not started:
+        running = _daemon_running()
+    return {
+        "install_root": str(root),
+        "runtime_dir": str(runtime_dir(root)),
+        "data_dir": str(data_dir),
+        "runtime_version": RUNTIME_VERSION,
+        "protocol_version": PROTOCOL_VERSION,
+        "previous_version": previous_version,
+        "runtime_changed": runtime_changed,
+        "task_name": TASK_NAME,
+        "task_state": state_after,
+        "task_exists": state_after == "present",
+        "task_changed": task_changed,
+        "task_registered": task_registered,
+        "task_skipped": task_skipped,
+        "task_skip_reason": "unsupported_os" if task_skipped else "",
+        "daemon_was_running": daemon_was_running,
+        "daemon_stopped": stopped,
+        "daemon_start_attempted": attempted,
+        "daemon_started": started,
+        "daemon_running": running,
         "interpreter_warning": interpreter_warning(
             spec["command"], env, elevated_task=not task_skipped
         ),
@@ -2577,6 +3276,14 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
         result["source_digest"] = source_manifest["digest"]
     except InstallError as exc:
         result["error"] = str(exc)
+
+    # 新布局固定薄启动器完整性纳入 status 校验(§03 固定薄启动器段); 旧扁平布局不触发。
+    if current_path(root).exists():
+        try:
+            verify_launcher(root)
+        except InstallError as exc:
+            result["runtime_state"] = "corrupt"
+            result["error"] = str(exc)
 
     marker = None
     try:

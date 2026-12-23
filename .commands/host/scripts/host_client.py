@@ -145,11 +145,12 @@ def _try_start_task(task_name: str) -> bool:
     return completed.returncode == 0
 
 
-def _roundtrip_with_retry(proto, payload: dict, attempts: int, delay: float) -> dict:
+def _roundtrip_with_retry(proto, payload: dict, attempts: int, delay: float, *, on_connect=None) -> dict:
+    kwargs = {"on_connect": on_connect} if on_connect is not None else {}
     last = None
     for index in range(max(1, attempts)):
         try:
-            return proto.pipe_roundtrip(proto.default_pipe_name(), payload)
+            return proto.pipe_roundtrip(proto.default_pipe_name(), payload, **kwargs)
         except proto.ProtocolError as exc:
             if exc.code != "pipe_unavailable":
                 raise
@@ -159,11 +160,12 @@ def _roundtrip_with_retry(proto, payload: dict, attempts: int, delay: float) -> 
     raise last
 
 
-def _roundtrip_until(proto, payload: dict, wait_seconds: float, poll: float) -> dict:
+def _roundtrip_until(proto, payload: dict, wait_seconds: float, poll: float, *, on_connect=None) -> dict:
+    kwargs = {"on_connect": on_connect} if on_connect is not None else {}
     deadline = time.monotonic() + max(0.0, float(wait_seconds))
     while True:
         try:
-            return proto.pipe_roundtrip(proto.default_pipe_name(), payload)
+            return proto.pipe_roundtrip(proto.default_pipe_name(), payload, **kwargs)
         except proto.ProtocolError as exc:
             if exc.code != "pipe_unavailable":
                 raise
@@ -173,10 +175,11 @@ def _roundtrip_until(proto, payload: dict, wait_seconds: float, poll: float) -> 
                 time.sleep(poll)
 
 
-def _send_payload(proto, payload: dict, *, allow_start: bool = True) -> dict:
+def _send_payload(proto, payload: dict, *, allow_start: bool = True, on_connect=None) -> dict:
     """发送一帧并返回响应: 首次重连 + 离线 schtasks 拉起一次 + 错误码映射(submit/control 共用)。"""
+    kwargs = {"on_connect": on_connect} if on_connect is not None else {}
     try:
-        return _roundtrip_with_retry(proto, payload, CONNECT_ATTEMPTS, CONNECT_RETRY_DELAY)
+        return _roundtrip_with_retry(proto, payload, CONNECT_ATTEMPTS, CONNECT_RETRY_DELAY, **kwargs)
     except OSError as exc:
         raise HostClientError("io_error", f"与宿主守护进程通信失败: {type(exc).__name__}: {exc}") from exc
     except proto.ProtocolError as exc:
@@ -190,7 +193,7 @@ def _send_payload(proto, payload: dict, *, allow_start: bool = True) -> dict:
     task_name = str(proto.SCHEDULED_TASK_NAME)
     if _try_start_task(task_name):
         try:
-            return _roundtrip_until(proto, payload, START_WAIT_SECONDS, START_POLL_SECONDS)
+            return _roundtrip_until(proto, payload, START_WAIT_SECONDS, START_POLL_SECONDS, **kwargs)
         except OSError as exc:
             raise HostClientError("io_error", f"与宿主守护进程通信失败: {type(exc).__name__}: {exc}") from exc
         except proto.ProtocolError as exc:
@@ -220,7 +223,7 @@ def submit(request: dict, *, wait_seconds: float, detach: bool) -> dict:
     return _send_payload(proto, payload)
 
 
-def control(op: str, *, allow_start: bool = True, **fields) -> dict:
+def control(op: str, *, allow_start: bool = True, on_connect=None, **fields) -> dict:
     """S4 控制面请求(status/queue/job.*/session.*): 同一管道/重连/拉起/错误映射。
 
     先按协议校验构造/校验请求帧(非法字段本地即报 HostClientError bad_request), 再发送。
@@ -238,4 +241,5 @@ def control(op: str, *, allow_start: bool = True, **fields) -> dict:
         raise HostClientError(exc.code, str(exc)) from exc
     except TypeError as exc:
         raise HostClientError("bad_request", f"控制请求字段非法: {exc}") from exc
-    return _send_payload(proto, parsed.to_dict(), allow_start=allow_start)
+    kwargs = {"on_connect": on_connect} if on_connect is not None else {}
+    return _send_payload(proto, parsed.to_dict(), allow_start=allow_start, **kwargs)

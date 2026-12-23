@@ -564,8 +564,81 @@ def pipe_owner_sid(conn) -> str:
         k32.LocalFree(sd)
 
 
-def pipe_roundtrip(pipe_name: str, obj: dict) -> dict:
-    """客户端: 连命名管道, 校验对端属主为当前用户后收发一帧(仅 Windows)。"""
+def pipe_server_identity(conn) -> dict:
+    """已连接命名管道服务端的进程身份(PID + 创建时间 + 完整性级别 RID, 仅 Windows)。
+
+    供安装期高权限健康探测核验对端确为提权 daemon, 防同用户 Medium IL 进程抢占管道伪造 status;
+    不修改管道帧格式。任何 Win32 失败归一为 ProtocolError("pipe_peer_check_failed")。
+    """
+    if sys.platform != "win32":
+        raise OSError("管道服务端身份查询仅支持 Windows")
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32.GetNamedPipeServerProcessId.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    k32.GetNamedPipeServerProcessId.restype = wintypes.BOOL
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.GetProcessTimes.argtypes = [
+        wintypes.HANDLE, ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME),
+        ctypes.POINTER(wintypes.FILETIME), ctypes.POINTER(wintypes.FILETIME),
+    ]
+    k32.GetProcessTimes.restype = wintypes.BOOL
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.restype = wintypes.BOOL
+    adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    adv.OpenProcessToken.restype = wintypes.BOOL
+    adv.GetTokenInformation.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+    ]
+    adv.GetTokenInformation.restype = wintypes.BOOL
+    adv.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
+    adv.GetSidSubAuthorityCount.restype = ctypes.c_ubyte
+    adv.GetSidSubAuthority.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+    adv.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
+
+    handle = msvcrt.get_osfhandle(conn.fileno())
+    pid = wintypes.DWORD()
+    if not k32.GetNamedPipeServerProcessId(handle, ctypes.byref(pid)):
+        raise ProtocolError("pipe_peer_check_failed", f"GetNamedPipeServerProcessId 失败: {ctypes.get_last_error()}")
+    h_proc = k32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h_proc:
+        raise ProtocolError("pipe_peer_check_failed", f"OpenProcess 失败: {ctypes.get_last_error()}")
+    try:
+        created = wintypes.FILETIME()
+        if not k32.GetProcessTimes(h_proc, ctypes.byref(created), None, None, None):
+            raise ProtocolError("pipe_peer_check_failed", f"GetProcessTimes 失败: {ctypes.get_last_error()}")
+        creation_time = (created.dwHighDateTime << 32) | created.dwLowDateTime
+        h_token = wintypes.HANDLE()
+        if not adv.OpenProcessToken(h_proc, 0x0008, ctypes.byref(h_token)):
+            raise ProtocolError("pipe_peer_check_failed", f"OpenProcessToken 失败: {ctypes.get_last_error()}")
+        try:
+            size = wintypes.DWORD(0)
+            adv.GetTokenInformation(h_token, 25, None, 0, ctypes.byref(size))  # TokenIntegrityLevel
+            buf = ctypes.create_string_buffer(size.value)
+            if not adv.GetTokenInformation(h_token, 25, buf, size, ctypes.byref(size)):
+                raise ProtocolError("pipe_peer_check_failed", f"GetTokenInformation 失败: {ctypes.get_last_error()}")
+            sid_ptr = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
+            count = adv.GetSidSubAuthorityCount(sid_ptr)
+            if count < 1:
+                raise ProtocolError("pipe_peer_check_failed", "完整性级别 SID 缺少子权威")
+            integrity_level = int(adv.GetSidSubAuthority(sid_ptr, count - 1)[0])
+        finally:
+            k32.CloseHandle(h_token)
+    finally:
+        k32.CloseHandle(h_proc)
+    return {"pid": int(pid.value), "creation_time": int(creation_time), "integrity_level": integrity_level}
+
+
+def pipe_roundtrip(pipe_name: str, obj: dict, *, on_connect=None) -> dict:
+    """客户端: 连命名管道, 校验对端属主为当前用户后收发一帧(仅 Windows)。
+
+    on_connect(conn) 可选回调在属主校验通过、发帧之前执行, 供安装期核验服务端进程身份/完整性;
+    不改变帧格式, 返回响应 dict。
+    """
     if sys.platform != "win32":
         raise ProtocolError("unsupported_os", "命名管道客户端仅支持 Windows")
     try:
@@ -577,6 +650,8 @@ def pipe_roundtrip(pipe_name: str, obj: dict) -> dict:
         actual = pipe_owner_sid(conn)
         if actual != expected:
             raise ProtocolError("pipe_owner_mismatch", f"管道属主 SID 不匹配: {actual} != {expected}")
+        if on_connect is not None:
+            on_connect(conn)
         write_frame(conn, obj)
         resp = read_frame(conn)
     if resp is None:

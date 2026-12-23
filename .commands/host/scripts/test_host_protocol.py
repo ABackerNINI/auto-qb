@@ -16,6 +16,8 @@
 - test_response_helpers                   ok_response / error_response 形状
 - test_default_pipe_name                  管道名含用户名
 - test_pipe_roundtrip_non_windows         非 Windows 抛 unsupported_os(Windows 真管道在 daemon 测试覆盖)
+- test_pipe_server_identity_win32_mocked  真函数体+Mock Win32: High/Medium IL RID、creation_time、失败归一与非 Windows 分支(F33)
+- test_pipe_roundtrip_on_connect           属主校验后、发帧前调用 on_connect; 属主不符或回调失败不发帧(F34)
 """
 from __future__ import annotations
 
@@ -24,6 +26,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -257,6 +260,161 @@ class RequestTest(unittest.TestCase):
         with self.assertRaises(proto.ProtocolError) as ctx:
             proto.pipe_roundtrip("pipe", {})
         self.assertEqual(ctx.exception.code, "unsupported_os")
+
+    def test_pipe_server_identity_win32_mocked(self):
+        """F33: 以假 WinDLL/conn 走 pipe_server_identity 真函数体, 覆盖 IL RID/创建时间/失败归一/非 Windows。"""
+        import ctypes
+        from ctypes import wintypes
+
+        state = {"rid": 0x3000, "count": 1, "fail": "", "creation": (0x01D00000, 0x12345678)}
+        sid_buf = ctypes.create_string_buffer(16)
+        sid_buf[0] = 1  # SID_REVISION
+        sid_buf[1] = 1  # SubAuthorityCount
+
+        class _FakeK32:
+            def __init__(self, *a, **k):
+                self.GetNamedPipeServerProcessId = lambda h, out: (
+                    0 if state["fail"] == "pipeid" else (setattr(out._obj, "value", 4242) or 1)
+                )
+                self.OpenProcess = lambda access, inherit, pid: (
+                    0 if state["fail"] == "openproc" else 0x1234
+                )
+
+                def _times(handle, created, *rest):
+                    if state["fail"] == "times":
+                        return 0
+                    created._obj.dwHighDateTime, created._obj.dwLowDateTime = state["creation"]
+                    return 1
+
+                self.GetProcessTimes = _times
+                self.CloseHandle = lambda handle: 1
+
+        class _FakeAdv:
+            def __init__(self, *a, **k):
+                def _token(handle, access, out):
+                    if state["fail"] == "token":
+                        return 0
+                    out._obj.value = 0x5678
+                    return 1
+
+                def _tok_info(handle, cls, buf, size, ret):
+                    if state["fail"] == "tokinfo":
+                        return 0
+                    if buf is None:
+                        ret._obj.value = ctypes.sizeof(ctypes.c_void_p) + ctypes.sizeof(wintypes.DWORD)
+                        return 1
+                    ctypes.memmove(buf, ctypes.byref(ctypes.c_void_p(ctypes.addressof(sid_buf))),
+                                   ctypes.sizeof(ctypes.c_void_p))
+                    return 1
+
+                def _sid_count(sid_ptr):
+                    if state["fail"] == "count":
+                        return 0
+                    sid_buf[1] = state["count"]
+                    return ctypes.c_ubyte.from_address(sid_ptr + 1).value
+
+                def _sid_sub(sid_ptr, index):
+                    addr = sid_ptr + 8 + 4 * index
+                    ctypes.memmove(addr, ctypes.byref(ctypes.c_uint32(state["rid"])), 4)
+                    return ctypes.cast(addr, ctypes.POINTER(wintypes.DWORD))
+
+                self.OpenProcessToken = _token
+                self.GetTokenInformation = _tok_info
+                self.GetSidSubAuthorityCount = _sid_count
+                self.GetSidSubAuthority = _sid_sub
+
+        def _fake_windll(name, *a, **k):
+            return _FakeK32() if name == "kernel32" else _FakeAdv()
+
+        class _Conn:
+            def fileno(self):
+                return 0
+
+        with mock.patch.object(ctypes, "WinDLL", side_effect=_fake_windll), \
+                mock.patch("msvcrt.get_osfhandle", return_value=0x99, create=True):
+            ident = proto.pipe_server_identity(_Conn())
+            self.assertEqual(ident["pid"], 4242)
+            self.assertEqual(ident["creation_time"], (0x01D00000 << 32) | 0x12345678)
+            self.assertEqual(ident["integrity_level"], 0x3000)  # High IL
+            state["rid"] = 0x2000  # Medium IL
+            self.assertEqual(proto.pipe_server_identity(_Conn())["integrity_level"], 0x2000)
+            for fail in ("pipeid", "openproc", "times", "token", "tokinfo", "count"):
+                with self.subTest(fail=fail):
+                    state["fail"] = fail
+                    with self.assertRaises(proto.ProtocolError) as ctx:
+                        proto.pipe_server_identity(_Conn())
+                    self.assertEqual(ctx.exception.code, "pipe_peer_check_failed")
+            state["fail"] = ""
+            state["count"] = 0
+            with self.assertRaises(proto.ProtocolError) as ctx:
+                proto.pipe_server_identity(_Conn())
+            self.assertEqual(ctx.exception.code, "pipe_peer_check_failed")
+            with mock.patch.object(sys, "platform", "linux"):
+                with self.assertRaises(OSError):
+                    proto.pipe_server_identity(_Conn())
+
+    def test_pipe_roundtrip_on_connect(self):
+        """F34: 属主校验通过后发帧前调 on_connect; 属主不符或回调抛错则不发帧。"""
+        from unittest import mock
+
+        events = []
+
+        class _FakeConn:
+            def fileno(self):
+                return 0
+
+            def write(self, data):
+                return len(data)
+
+            def flush(self):
+                pass
+
+            def read(self, n):
+                return b""
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        conn = _FakeConn()
+        with mock.patch.object(sys, "platform", "win32"), \
+                mock.patch("builtins.open", return_value=conn), \
+                mock.patch.object(proto, "current_user_sid", return_value="S-1-5-21-1-2-3-4"), \
+                mock.patch.object(proto, "pipe_owner_sid", return_value="S-1-5-21-1-2-3-4"), \
+                mock.patch.object(proto, "write_frame", side_effect=lambda c, o: events.append("frame")), \
+                mock.patch.object(proto, "read_frame", return_value={"ok": True, "code": "ok"}):
+            cb = lambda c: events.append("cb")
+            resp = proto.pipe_roundtrip("pipe", {"op": "status"}, on_connect=cb)
+            self.assertEqual(resp["ok"], True)
+            self.assertEqual(events, ["cb", "frame"])
+
+        events.clear()
+        with mock.patch.object(sys, "platform", "win32"), \
+                mock.patch("builtins.open", return_value=conn), \
+                mock.patch.object(proto, "current_user_sid", return_value="S-1-5-21-1-2-3-4"), \
+                mock.patch.object(proto, "pipe_owner_sid", return_value="S-1-5-9"), \
+                mock.patch.object(proto, "write_frame", side_effect=lambda c, o: events.append("frame")):
+            with self.assertRaises(proto.ProtocolError) as ctx:
+                proto.pipe_roundtrip("pipe", {"op": "status"}, on_connect=lambda c: events.append("cb"))
+            self.assertEqual(ctx.exception.code, "pipe_owner_mismatch")
+            self.assertEqual(events, [])
+
+        events.clear()
+        with mock.patch.object(sys, "platform", "win32"), \
+                mock.patch("builtins.open", return_value=conn), \
+                mock.patch.object(proto, "current_user_sid", return_value="S-1-5-21-1-2-3-4"), \
+                mock.patch.object(proto, "pipe_owner_sid", return_value="S-1-5-21-1-2-3-4"), \
+                mock.patch.object(proto, "write_frame", side_effect=lambda c, o: events.append("frame")):
+            def _deny(c):
+                events.append("cb")
+                raise proto.ProtocolError("pipe_peer_untrusted", "Medium IL")
+
+            with self.assertRaises(proto.ProtocolError) as ctx:
+                proto.pipe_roundtrip("pipe", {"op": "status"}, on_connect=_deny)
+            self.assertEqual(ctx.exception.code, "pipe_peer_untrusted")
+            self.assertEqual(events, ["cb"])
 
 
 if __name__ == "__main__":
