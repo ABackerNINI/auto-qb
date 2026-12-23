@@ -66,7 +66,7 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 **认领口径**: issue 保持 `Open`, task 首步启动机器派生 `In Progress`, 无需 agent 认领; 本节只管双向引用。
 
 - **声明方式**: HTML 用 `<meta name="doc-refs">`, md (任务档案/切片/坑档) 用首个 `**Refs:**` 行; 值=仓库根相对路径, 多目标英文逗号全写一行; `·`/`、`/`;`/`|` 会整串当单一路径判「目标不存在」。只校验声明过的件, 未声明豁免。
-- **合法目标**: 能反向声明的文件 (四形态件/基线切片/坑档/active-context 切片) 都合法; 反向声明=目标件写一行 `**Refs:** <引用方路径>` (md 建议三行头后); 引向无法反向声明的文件判红。
+- **合法目标**: 能反向声明的文件 (四形态件/基线切片/坑档/active-context 切片) 都合法; 反向声明=目标件写一行 `**Refs:** <引用方路径>` (md 建议三行头后); 引向无法反向声明的文件判红。**task YAML 不作认领目标也不作声明方** (`kb.new --refs` / `kb.ref --add` 同拒 `.yaml`, 判据单点 `_common.is_task_yaml`): 机器档案的认领链由 `plan`/`issues` 字段表达, 报告/issue 指向 task yaml 走相关引用 (`--see`, 单向)。
 > 已外迁: 导航页口径(kb.nav 五态渲染 / basename 归档回退退役) → [attachments/doc-forms-index-retrieval.md](attachments/doc-forms-index-retrieval.md)「导航页口径」(2026-12-11 cap 清零)
 - **机检单点**: `gen_doc_map.py --check` (提交闸门 memory-bank/ 与 kb 包 kb.docmap; 2026-11-17 S2 摘出 kb.check 默认链 —— fail-closed 空库判红; 2026-10-03 自 test_docs_forms 下沉同函数复验), 声明方=四形态全量; P4 另挂 `kb.state --check` 绑定闸: key 唯一 / 多 issue task 有 plan 或 adoption / issue ref ↔ task.issues[] 双向 / plan refs 是 task.issues[] 子集。
 

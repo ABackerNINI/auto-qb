@@ -4,10 +4,11 @@
 两种模式, **互斥**(同时给 `--add` 与 `--see` 直接报错, 不静默取其一):
 
 **认领模式 (`--add`, 双向)**: 把「issue/档案 认领回填」从两次手工编辑(声明方 doc-refs +
-被指方反向声明)收成一条命令。`plans/` 与 `reports/` **不作 --add 目标**(冻结制品不进认领链,
-只在正文提及) —— 引用面收到「对方也能写反向声明」的件 (tasks / active-context / pitfalls /
-testing/baselines / issues)。反向声明自动补: 目标件没有声明则原位补一行 (HTML meta 插在
-doc-updated 后 / md 按锚点链), 幂等。
+被指方反向声明)收成一条命令。`plans/`、`reports/` 与 task YAML **不作 --add 目标**(冻结制品
+不进认领链; task 认领链由 `plan`/`issues` 字段表达, 报告/issue 指向 task yaml 走 `--see`) ——
+引用面收到「对方也能写反向声明」的件 (tasks / active-context / pitfalls / testing/baselines /
+issues)。反向声明自动补: 目标件没有声明则原位补一行 (HTML meta 插在 doc-updated 后 / md 按
+锚点链), 幂等。声明方同样不得是 task YAML (yaml 不承载 md `**Refs:**` 行)。
 
 **相关模式 (`--see`, 单向)**: 只改声明方 (`doc-see` meta), **不补反向** —— 与 `--add` 的双向
 补链正相反 (D6: 认领是义务(双向), 相关是事实(单向); 目标常是冻结件, 强制双向等于要求改冻结件)。
@@ -51,6 +52,7 @@ from _common import (  # noqa: E402
     resolve_doc_path,
     resolve_mb_dir,
     find_root,
+    is_task_yaml,
     split_refs,
 )
 
@@ -196,6 +198,12 @@ def main(argv: list[str] | None = None) -> int:
             return _fail("--no-reverse 只对 --add 有意义; --see 本就单向 (不补反向)")
         return _run_see(args.see, root, mb, path)
 
+    if is_task_yaml(path):
+        return _fail(
+            f"声明方不能是 task YAML: {rel_posix(path, root)} —— --add 只串 HTML / 冻结 .md; "
+            "task 认领链由 plan/issues 字段表达"
+        )
+
     refs = split_refs(args.add)
     if not refs:
         return _fail("--add 为空 —— 多目标英文逗号分隔; 要清空声明请直接编辑该文件")
@@ -213,6 +221,11 @@ def main(argv: list[str] | None = None) -> int:
             problems.append(f"{ref}: 目标不存在 —— 认领方件必须先落盘再回填 (复发 6); 建件走 kb.new/kb.wrap")
         elif not target.resolve().is_relative_to(mb.resolve()):
             problems.append(f"{ref}: 目标不在 memory-bank 内")
+        elif is_task_yaml(target):
+            problems.append(
+                f"{ref}: refs 目标不能是 task YAML —— task 认领链由 plan/issues 字段表达; "
+                "报告/issue 指向 task yaml 走 --see (单向相关引用)"
+            )
         elif target.name.startswith("_"):
             problems.append(f"{ref}: 生成物 `_` 前缀文件不作认领链目标")
         elif target.resolve() == path.resolve():

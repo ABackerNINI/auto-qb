@@ -3,18 +3,33 @@ topic: kb-ref-add-task-yaml-invalid
 plan: ''
 issues:
 - memory-bank/issues/26-12-20-2028-bug-kb-ref-add-task-yaml-invalid.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-20 20:28
+  state: done
+  evidence: kb.ref --add 目标/声明方拒 task YAML 并共用 _common.is_task_yaml, --see 指向 task YAML 保持可用; 定向用例与 test.full 全绿(见 kb.baseline); 评审 r1 零发现, 台账 1 行增量自查闭合
+  updated: 2026-12-24 00:58
 events:
 - time: 2026-12-20 20:59
   command: kb.wrap
   step: ''
   from: ''
   to: 'review: r3 测试缺口面 3 条 minor 全相关, 引文 3/3 过: F4 -> issue §05 补记同款守卫先例(kb.new --refs 已拒 yaml 目标, kb.ref --add 是第二个入口), §06 补拒绝判据两入口共用; F3(--see 指向 task yaml 无用例) 与 F5(reports/ 拒写契约与零写入未测) 并入本 issue 修法清单(修 issue 时补用例); 全批 修 3/入池 2/检 5/5/轮 2, 基 7474d8d11ff3'
+- time: 2026-12-24 00:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修 kb.ref --add 指向 task yaml 写坏档案: 拒绝判据收成 _common.is_task_yaml 单点(kb.new --refs 与 kb.ref --add 共用), --add 拒 task yaml 目标与声明方(rc=1 零写入), 指引用 --see 单向; 补测试计划清单与 4 类用例, 回写 doc-forms/kb.ref 注意事项与 issue 复验/修复补充; 评审 r1 0 发现, 对照表: 无发现, 台账补登 1 行 test_qbmanager_w6 墙钟 flake 自查 1 行闭合; test.full 全绿(见 kb.baseline)'
+- time: 2026-12-24 00:58
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-24 01:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '提交前评审去向自查闭合: 对照表 F=无新发现(r1 子代理 0 发现; 增量 8 行为 issue 复验/修复补充段与状态日志, 引文不适用=未涉及发现条目, 测试行为 test.full 全绿见 kb.baseline), 累计自查 8 行'
 hold: ''
-checksum: 70ff50467b1bd769fa9a14d3fdc00a50a580861ba0ce35c81d2ad79358cf8fe8
+checksum: 0727c4c62749fd578c0336c7336416fb8b6b6f81a2f3741daa15ac5ca80dcd20

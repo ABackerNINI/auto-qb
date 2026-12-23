@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-20-2028-kb-ref-add-task-yaml-invalid.yaml">
 <meta name="doc-see" content="memory-bank/conventions/doc-forms.md">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="kb.ref --add 指向 task yaml: 反向声明写成 markdown 行, 档案变非法 YAML 且认领链不闭合">
 <meta name="issue-summary" content="kb.ref --add 把 task yaml 当目标时不拒绝也不合法落盘, 而是在 yaml 顶部插入 markdown 形态的 Refs 行: 档案不再是合法 YAML(kb.docmap 报 task YAML 校验失败), checksum 未重算, 认领链仍单向; 报告指向 task yaml 现只能走 --see 单向相关引用">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-20-2028-bug-kb-ref-add-task-yaml-invalid</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-20 20:28</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">memory-bank</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -182,11 +182,13 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-20 20:28 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-24 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-24 00:42 仍复现 —— 临时目录夹具（reports/r.html 声明方 + tasks/*.yaml 目标）跑 <code>kb.ref --add</code>：rc=0、回「已补链 反向」，目标顶部被插入 <code>**Refs:** memory-bank/reports/r.html</code> 加空行，<code>yaml.safe_load</code> 报 <code>ScannerError: while scanning an alias</code>；与入池证据同形。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法</strong>（建议修法①最小修 + 同款声明方守卫）：拒绝判据收成 <code>_common.is_task_yaml</code> 单点，<code>kb.new --refs</code> 与 <code>kb.ref --add</code> 共用；<code>kb.ref --add</code> 目标为 task YAML 当场 rc=1 零写入（报告/issue 指向 task yaml 走 <code>--see</code>），声明方为 task YAML 同样拒写；<code>kb.ref</code> 注意事项与 <code>doc-forms</code>「认领链」同步补口径。未走方案②（task YAML schema 不改）。</p>
+  <p><strong>验证方式 / 测试</strong>：新增/补齐 <code>tests/unit/test_kb_docrefs_tools.py</code> 用例（<code>--add</code> 目标 task YAML 拒写、声明方 task YAML 拒写、<code>--see</code> 目标 task YAML 成功且目标逐字节不变可解析、<code>--add</code> 拒写参数化覆盖 plans/reports 且两侧逐字节不变）；定向测试与全量测试全绿（见 kb.baseline）。</p>
 </section>
 
 <footer>

@@ -302,6 +302,15 @@ TASK_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.m
 # 存量 .md 冻结只读; 两扩展名各自有正则, 守卫按扩展名分派, 不混写。
 TASK_YAML_FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.yaml$")
 
+
+def is_task_yaml(path: Path) -> bool:
+    """YAML 机器档案判定 (单点): 认领链不往 yaml 塞 md `**Refs:**` 行。
+
+    `kb.new --refs` 与 `kb.ref --add` 共用这一判据 (目标与声明方都查) —— 往 yaml 写
+    md 行会让档案变非法 YAML 且 checksum 失配 (issue 26-12-20-2028); 新写入入口只 import 这里。
+    """
+    return path.suffix.lower() == ".yaml"
+
 # 模板里的填空标记 (`new_doc` 建后据此打印 SLOT 清单; `check_doc_templates` 判「无残留」)
 SLOT_RE = re.compile(r"<!--\s*SLOT:\s*(.*?)\s*-->", re.DOTALL)
 

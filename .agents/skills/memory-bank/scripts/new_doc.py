@@ -91,6 +91,7 @@ from _common import (  # noqa: E402
     html_set_refs,
     html_set_see,
     ISSUE_FILE_RE,
+    is_task_yaml,
     load_project_config,
     match_domain,
     md_field,
@@ -234,7 +235,7 @@ def _resolve_refs(raw: str, root: Path, mb: Path) -> tuple[list[str], list[Path]
             return f"refs 目标不在 memory-bank 下: {raw_ref} —— 认领链只串库内件"
         if path.name.startswith("_"):
             return f"refs 目标不能是生成物 (`_` 前缀的索引/about): {raw_ref}"
-        if path.suffix == ".yaml":
+        if is_task_yaml(path):
             return (
                 f"refs 目标不能是 task YAML: {raw_ref} —— 伴随 task 由 kb.new 自动双向声明, "
                 "或用 task 的 plan/issues 字段; --refs 只串 HTML / 冻结 .md"

@@ -108,7 +108,7 @@ note    = "P5 存量兼容: 只读现算, 不改冻结档案/切片; 默认只�
 tier = 2
 run     = ["uv run python <skill-dir:memory-bank>/scripts/set_doc_refs.py <args>"]
 when    = "认领链回填一条命令: 声明方原位并值 + 目标自动反向声明 (双向义务机器保证, 人只给值)"
-note    = "拦死两类复发形态: 目标未落盘整笔拒写(先回填后落盘, 复发 6) / 声明方已有重复声明行拒写(另插一行, 复发 8); plans/reports 不作 --add 目标(复发 5 收敛法); 幂等, 只动元数据行; <args> = <path> --add <ref>[,<ref>...] [--no-reverse]; --see <ref>[,<ref>...] 相关模式(单向, 不补反向, 不受 FROZEN_REF_DIRS 限制可指 plans/reports; 声明方限 HTML 三形态; 目标须已落盘/库内/非自引用/不与本件 doc-refs 重叠; 与 --add 互斥)"
+note    = "拦死两类复发形态: 目标未落盘整笔拒写(先回填后落盘, 复发 6) / 声明方已有重复声明行拒写(另插一行, 复发 8); plans/reports/task yaml 不作 --add 目标(复发 5 收敛法; task 认领链走 plan/issues, 报告/issue 指向 task yaml 用 --see), task yaml 也不作 --add 声明方; 幂等, 只动元数据行; <args> = <path> --add <ref>[,<ref>...] [--no-reverse]; --see <ref>[,<ref>...] 相关模式(单向, 不补反向, 不受 FROZEN_REF_DIRS 限制可指 plans/reports/task yaml; 声明方限 HTML 三形态; 目标须已落盘/库内/非自引用/不与本件 doc-refs 重叠; 与 --add 互斥)"
 timeout = 60
 
 [tasks."kb.status"]

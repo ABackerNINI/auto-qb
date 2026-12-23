@@ -19,10 +19,13 @@
 - test_doc_map_flags_duplicate_declarations: 多行声明判红(HTML doc-refs / doc-see + md), 干净目录无报
 - test_set_doc_refs_claims_bidirectionally: 双向补链 + 幂等重跑无改动 + 声明各仅一处
 - test_set_doc_refs_refuses_missing_target: 目标未落盘整笔拒写(复发 6), 声明方零改动
-- test_set_doc_refs_refuses_frozen_targets: plans/ 目标拒绝 (复发 5 收敛法)
+- test_set_doc_refs_refuses_frozen_targets: plans/ 与 reports/ 目标均拒绝 (复发 5 收敛法), 两侧逐字节不变
+- test_set_doc_refs_refuses_task_yaml_target: --add 目标为 task YAML 拒写 (不把 **Refs:** 写进机器档案), 两侧逐字节不变
+- test_set_doc_refs_refuses_task_yaml_declarer: --add 声明方为 task YAML 拒写, 两侧逐字节不变
 - test_set_doc_refs_refuses_duplicate_declaration: 声明方已有重复 meta 拒写 (复发 8)
 - test_set_doc_refs_see_is_one_way: --see 只写声明方 doc-see, 不补目标反向声明 (D6)
 - test_set_doc_refs_see_allows_frozen_targets: --see 目标可指 plans/reports (不受 FROZEN_REF_DIRS 限制)
+- test_set_doc_refs_see_allows_task_yaml_target: --see 目标可指 task YAML (报告 doc-see), 目标逐字节不变且仍可解析, 幂等
 - test_set_doc_refs_see_refuses_missing_target: --see 目标未落盘整笔拒写零改动 (复发 6)
 - test_set_doc_refs_see_refuses_refs_overlap: --see 与本件 doc-refs 重叠拒写 (相关与认领互斥)
 - test_set_doc_refs_see_is_idempotent: --see 重跑幂等无改动
@@ -38,6 +41,9 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+
+import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILL_SCRIPTS = ROOT / ".agents" / "skills" / "memory-bank" / "scripts"
@@ -87,6 +93,18 @@ TASK_MD = """# 26-10-31-demo — demo
 **Refs:**
 
 ## 原始请求
+"""
+
+TASK_YAML = """key: demo
+topic: demo
+plan: ''
+issues: []
+status: Open
+steps_provisional: true
+steps: []
+events: []
+hold: ''
+checksum: deadbeef
 """
 
 
@@ -174,14 +192,53 @@ def test_set_doc_refs_refuses_missing_target(tmp_path: Path) -> None:
     assert issue.read_text(encoding="utf-8") == before, "拒写时声明方必须零改动 (复发 6 拦截)"
 
 
-def test_set_doc_refs_refuses_frozen_targets(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("subdir", "name"), [("plans", "p.html"), ("reports", "r.html")])
+def test_set_doc_refs_refuses_frozen_targets(tmp_path: Path, subdir: str, name: str) -> None:
     root, mb = _mb(tmp_path)
     issue = mb / "issues" / "i.html"
-    plan = mb / "plans" / "p.html"
+    target = mb / subdir / name
     issue.write_text(ISSUE_HTML, encoding="utf-8")
-    plan.write_text(ISSUE_HTML, encoding="utf-8")
-    rc = sdr.main(["--root", str(root), str(issue), "--add", "memory-bank/plans/p.html"])
+    target.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    issue_before = issue.read_text(encoding="utf-8")
+    target_before = target.read_text(encoding="utf-8")
+    rc = sdr.main(["--root", str(root), str(issue), "--add", f"memory-bank/{subdir}/{name}"])
     assert rc == 1
+    assert issue.read_text(encoding="utf-8") == issue_before, "拒写时声明方必须逐字节不变"
+    assert target.read_text(encoding="utf-8") == target_before, "拒写时目标必须逐字节不变"
+
+
+def test_set_doc_refs_refuses_task_yaml_target(tmp_path: Path, capsys) -> None:
+    """--add 目标为 task YAML: 拒写, 不把 md **Refs:** 行写进机器档案 (issue 26-12-20-2028)。"""
+    root, mb = _mb(tmp_path)
+    report = mb / "reports" / "r.html"
+    task = mb / "tasks" / "26-12-11-1652-docs-x.yaml"
+    report.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    task.write_text(TASK_YAML, encoding="utf-8")
+    report_before = report.read_text(encoding="utf-8")
+    task_before = task.read_text(encoding="utf-8")
+    rc = sdr.main(["--root", str(root), str(report), "--add", "memory-bank/tasks/26-12-11-1652-docs-x.yaml"])
+    assert rc == 1
+    assert "refs 目标不能是 task YAML" in capsys.readouterr().err
+    assert report.read_text(encoding="utf-8") == report_before, "拒写时声明方必须逐字节不变"
+    assert task.read_text(encoding="utf-8") == task_before, "拒写时 task YAML 必须逐字节不变"
+    assert yaml.safe_load(task.read_text(encoding="utf-8"))["key"] == "demo"
+
+
+def test_set_doc_refs_refuses_task_yaml_declarer(tmp_path: Path, capsys) -> None:
+    """--add 声明方为 task YAML: 拒写, 不往机器档案里塞 md **Refs:** 行。"""
+    root, mb = _mb(tmp_path)
+    task = mb / "tasks" / "26-12-11-1652-docs-x.yaml"
+    issue = mb / "issues" / "i.html"
+    task.write_text(TASK_YAML, encoding="utf-8")
+    issue.write_text(ISSUE_HTML, encoding="utf-8")
+    task_before = task.read_text(encoding="utf-8")
+    issue_before = issue.read_text(encoding="utf-8")
+    rc = sdr.main(["--root", str(root), str(task), "--add", "memory-bank/issues/i.html"])
+    assert rc == 1
+    assert "声明方不能是 task YAML" in capsys.readouterr().err
+    assert task.read_text(encoding="utf-8") == task_before, "拒写时声明方必须逐字节不变"
+    assert issue.read_text(encoding="utf-8") == issue_before, "拒写时目标必须逐字节不变"
+    assert yaml.safe_load(task.read_text(encoding="utf-8"))["key"] == "demo"
 
 
 def test_set_doc_refs_refuses_duplicate_declaration(tmp_path: Path) -> None:
@@ -228,6 +285,29 @@ def test_set_doc_refs_see_allows_frozen_targets(tmp_path: Path) -> None:
     assert rc == 0
     assert 'content="memory-bank/plans/p.html"' in src.read_text(encoding="utf-8")
     assert tgt.read_text(encoding="utf-8") == before
+
+
+def test_set_doc_refs_see_allows_task_yaml_target(tmp_path: Path, capsys) -> None:
+    """--see 目标可指 task YAML (报告 doc-see 挂 task 档案): 成功, 目标逐字节不变且仍可解析, 重跑幂等。"""
+    root, mb = _mb(tmp_path)
+    report = mb / "reports" / "r.html"
+    task = mb / "tasks" / "26-12-11-1652-docs-x.yaml"
+    report.write_text(PLAN_SEE_HTML.format(refs="", see=""), encoding="utf-8")
+    task.write_text(TASK_YAML, encoding="utf-8")
+    task_before = task.read_text(encoding="utf-8")
+    argv = ["--root", str(root), str(report), "--see", "memory-bank/tasks/26-12-11-1652-docs-x.yaml"]
+    rc = sdr.main(argv)
+    assert rc == 0
+    report_after = report.read_text(encoding="utf-8")
+    see_lines = [ln for ln in report_after.splitlines() if '<meta name="doc-see"' in ln]
+    assert len(see_lines) == 1, f"doc-see 必须只有一行: {see_lines}"
+    assert "memory-bank/tasks/26-12-11-1652-docs-x.yaml" in see_lines[0]
+    assert task.read_text(encoding="utf-8") == task_before, "单向相关引用不得改目标件"
+    assert yaml.safe_load(task.read_text(encoding="utf-8"))["key"] == "demo"
+    capsys.readouterr()
+    assert sdr.main(argv) == 0
+    assert report.read_text(encoding="utf-8") == report_after
+    assert "幂等, 无改动" in capsys.readouterr().out
 
 
 def test_set_doc_refs_see_refuses_missing_target(tmp_path: Path) -> None:
