@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>核心引擎 C++ 重写：可行性、选型与分片实施计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="cpp-core-rewrite">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-24-0523">
+<meta name="doc-updated" content="26-12-24-0551">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: cpp-core-rewrite</div>
+<h1>核心引擎 C++ 重写：可行性、选型与分片实施计划</h1>
+<p class="lede">本篇只回答：在「低配机器流畅运行 + 降低内存占用」的目标下，把 auto-qb 后端整体重写为 C++ 原生可执行是否可行、用什么依赖、怎么分片实施、每片怎么验收；Web 前端静态资源一行不改，外部契约（config.yml / state.json / auto-qb-data 布局 / HTTP API / CLI 参数）全部兼容。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-24-0523 · <b>doc-updated</b> 26-12-24-0551 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 3 轮（Q1–Q17 全拍板，R1 增补 Q17，见 §09）+ 依赖调研（GitHub API/Release 快照 2026-12-24 + 官方文档/论文）+ 初步验证（Linux VM C++ PoC 与 Windows 本机 Python 内存实测，见 §05）
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><strong>为什么做</strong>：目标不是「换个语言重写一遍」，而是用 C++ 的低常驻内存、无解释器/无大量第三方包导入开销、异步 IO 与批量请求能力，把 auto-qb 自身变成一个在低配机器上「开机即用、几乎不占资源」的原生常驻进程。已实测的 Python 基线（Windows 11，本仓 <code>.venv</code>）：仅 <code>import auto_qb.cli</code> 后常驻工作集即 <strong>82.1 MB</strong>，装入 5000 种子全量载荷后 108–116 MB、峰值 125.7 MB（其中 fastapi+uvicorn 一档占 16 MB、httpx/requests 21.7 MB、托盘三件套 10 MB，解释器本身 17.2 MB）——这些固定开销与「低配」直接冲突。</p>
+<p><strong>做到什么程度算成</strong>（验收口径，Q1/Q9/Q14 拍板）：</p>
+<table>
+  <tr><th>维度</th><th>口径</th></tr>
+  <tr><td>验收机</td><td>4 核 / 8 GB 内存 / Win10 22H2 x64；qBittorrent 与 auto-qb 同机；整机 4 GB 只做「能跑起来」压测确认，不做硬指标</td></tr>
+  <tr><td>内存（硬指标）</td><td>auto-qb 自身常驻 RSS：5000 种子 <strong>≤ 50 MB</strong>；空闲 10 种子 <strong>≤ 15 MB</strong>；同机同负载 ≤ 现 Python 版实测 RSS 的 <strong>40%</strong>（Python 基线 82.1 MB 空闲 / 108.0 MB 满载，见 §05）</td></tr>
+  <tr><td>响应（硬指标）</td><td>启动到 Web 可交互 ≤ 3 s；稳态 tick 漂移 ≤ 1 s；<code>/api/state</code> 全量 p95 ≤ 200 ms；规则任务吞吐 ≥ 200 任务/s；稳态空闲 CPU ≤ 1%（单核折算）</td></tr>
+  <tr><td>兼容契约（硬指标）</td><td>同一份 <code>config.yml</code>、只换二进制：键与语义不变；<code>state.json</code> 解析后结构等价（不要求字段字节顺序）；<code>auto-qb-data/</code> 布局不变；HTTP API 路径/方法/请求体/响应结构不变；CLI 参数不变。行为以现有 2772 例测试承载的语义为准，由静态黄金夹具逐条差分证明</td></tr>
+</table>
+<p><strong>设计底线 / 不变量</strong>（Q15 拍板，五条黄金法则全部继承）：</p>
+<ol>
+  <li><strong>幂等性</strong>：重复执行无副作用；每日一次语义仍靠 <code>state.json</code> 去重，不依赖循环频率。</li>
+  <li><strong>保守默认</strong>：跳检 / 强制汇报 / 删除种子 / 覆盖限速默认关闭，只对显式配置范围生效。</li>
+  <li><strong>状态持久化</strong>：跨轮状态统一进 <code>state.json</code>；优雅退出同步落盘 + 周期落盘（下限 30 s，0=关）。</li>
+  <li><strong>fail-fast</strong>：配置全量校验、聚合报错，之后代码假定配置已正确。</li>
+  <li><strong>单一写线程 → 单一事件循环</strong>：C++ 用单线程 Asio/事件循环独占全部状态与落盘；所有定时任务、HTTP 命令、qB 响应回调都投递到该线程；唯一例外是只读重活（relocate 扫描、缺文件目录遍历、哈希）进有界 IO 线程池，算完把结果投回事件循环再改状态。</li>
+</ol>
+<p><strong>非目标</strong>：不做桌面 UI（最简托盘，见 §04）；不保留 YAML 注释（Q5 拍板）；不维护/不依赖仿真端做验收（Q6 拍板）；不逐条翻译 2772 例测试（Q7 拍板）；施工期不在 Python 版上加新功能（Q8 拍板）；不动 <code>src/</code> 既有 Python 实现与 <code>config.yml</code> / <code>auto-qb-data/</code> 红线文件。</p>
+
+<h2><span class="no">§02</span>现状与痛点（含实测证据）</h2>
+<h3>体量盘点（<code>src/auto_qb</code>，<code>*.py</code> 行数）</h3>
+<table>
+  <tr><th>域</th><th>行数</th><th>主要内容</th></tr>
+  <tr><td><code>core/</code></td><td>28,162</td><td>主循环、模块编排、relocate 全套（exec 3053 / units 1996 / mod 1012 / foreign 974 / plan 787 / probe 685 …）、traffic 采样/聚合/存取、分组、规则模块、状态存取、qbapi 薄封装</td></tr>
+  <tr><td><code>webui/</code> Python</td><td>11,165</td><td>FastAPI 路由层（<strong>96 个</strong> route/websocket 装饰器，SSE 事件流/运行时流/流量流）、runtime 视图/命令/转移、配置与备份 API、工具客户端；静态前端另计 JS 41,582 / CSS 13,821 / HTML 9,187 行（<strong>一行不改</strong>）</td></tr>
+  <tr><td><code>hr/</code></td><td>8,099</td><td>HR 在线核实：波次服务、站点解析、状态机、worker、报告</td></tr>
+  <tr><td><code>config/</code></td><td>7,340</td><td>配置模型/校验/热生效/备份（fail-fast 全量校验的载体）</td></tr>
+  <tr><td><code>infra/</code></td><td>5,165</td><td>文件访问/别名路径、日志、通知、relocate journal、bt_backup 探测、路径与解析工具</td></tr>
+  <tr><td><code>rules/</code></td><td>3,008</td><td>自定义规则引擎：触发 + 13 条件 × 12 动作 + 表达式环境</td></tr>
+  <tr><td><code>torrents/</code> 等</td><td>4,410</td><td>种子记录/存储、transfer 编排与适配、tools、托盘</td></tr>
+  <tr><td>根文件</td><td>≈ 600</td><td><code>cli.py</code>（16.9 KB）、<code>__init__.py</code>（版本号单源）、<code>__main__.py</code></td></tr>
+  <tr><td><strong>Python 合计</strong></td><td><strong>≈ 56,526（不含 webui）/ 67,691（含）</strong></td><td>测试约 2772 例，覆盖率门槛 Windows 99.5% / 其余 99%</td></tr>
+</table>
+<h3>已有性能证据（5000 种子仿真 <code>memory-bank/plans/26-09-19-1433-sim-client-5000-plan.html</code>，未改动 <code>src/</code>）</h3>
+<ul>
+  <li>稳态同步层：每 2 s tick 约 <strong>4 ms（0.2%）</strong>——<strong>Python 解释器不是稳态瓶颈</strong>。</li>
+  <li>真瓶颈：① 串行网络往返拉 <code>files</code>/<code>trackers</code>（首轮 14.4 s）；② <code>max_tasks_per_tick=20</code> 卡死规则吞吐（实测 10.6 任务/s，5000 种子 + 2 规则周期 16.7 min，而配置写 60 s）；③ <code>/api/state</code> 全量视图 p95 609 ms（单线程轮询使 tick 漂移 0.33→0.95 s；4 线程压测基线阈值 1218.4 ms）；④ <code>qbittorrent-api</code> 每次写前多查一次 <code>app/webapiVersion</code>（3583 = 写请求数），逐种子写标签 5000 种子 = 7166 次请求。</li>
+</ul>
+<div class="aside">结论对重写方向的含义：C++ 的收益 <strong>不来自「算得更快」</strong>，而来自 ① 去掉 82 MB 常驻固定开销；② 事件循环 + 有界并发把 <code>files</code>/<code>trackers</code> 拉取与 qB 请求做成并发流水；③ 批量提交（<code>addTags</code> 多 hash）+ 版本缓存消掉写放大；④ simdjson 类零拷贝解析把全量载荷的 CPU/内存压到可忽略（§05 实测 7 ms / 18.6 MB）。因此架构与依赖选择必须围绕「低内存 + 高并发 IO + 批量」，而不是堆计算库。</div>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>终态形态与施工形态（Q2 拍板）</h3>
+<ul>
+  <li><strong>终态 = 全原生</strong>：一个 C++ 常驻进程承担引擎 + HTTP API（托管同一套静态前端）+ CLI + 最简托盘；不再需要 Python 运行时。<code>src/</code> Python 版到 parity 后停止发布，保留源码一个版本周期可回退。</li>
+  <li><strong>施工形态 = 双轨并存</strong>：<code>src-cpp/</code> 目录独立 CMake 工程，按纵向切片逐片接管；每片过黄金夹具才视为该片 parity。</li>
+  <li><strong>仓库与版本管理（Q13/Q17 拍板）</strong>：同仓同主线新顶层目录 <code>src-cpp/</code>，在 <code>develop</code> 小步提交、按片合并；<strong>不建长命分支、不建独立仓库</strong>。版本号单源沿用 <code>src/auto_qb/__init__.py</code> 的 <code>__version__</code>，CMake 构建期读取注入 <code>auto-qb.exe --version</code> 与 <code>auto_qb_version.h</code>。过渡期两个发布物并存（Python 包 + C++ zip）。</li>
+  <li><strong>产物</strong>：<code>auto-qb.exe</code> + 相邻 <code>webui/</code> 目录（Q16 拍板，静态前端零改动、路径解析与现版同构）+ 必要运行时 DLL（优先 /MT 静态链接减少 DLL；若用 OpenSSL 动态库则随包）。</li>
+</ul>
+<h3>C++ 模块边界先重构（Q17 拍板，参照 module-design-diagnosis）</h3>
+<p>Python 版已经历 kernel-module-refactor（微内核 + <code>AppContext</code> 服务定位器 + <code>ModuleHost</code> + 按字符串键广播的 <code>EventBus</code>，14 个模块，装配顺序 = 相位内消费序 = 生命周期序，模块间不互相 import 而经 <code>ctx</code> 取服务）；同时为 Python 的可测性与行数控制做了细碎文件拆分（<code>relocate_*.py</code> 15 个文件、<code>traffic_sample_*</code> 5 个文件、<code>webui/runtime_*.py</code> 多文件）。<strong>这些是 Python 约束下的合理决定，但不是 C++ 的答案</strong>：照抄会把服务定位器、字符串事件总线、动态注册与细碎文件边界原样搬进静态类型语言，把 Python 的耦合方式与编译期成本一起带过来。C++ 版必须在写第一行生产代码前，按 <code>module-design-diagnosis</code> 技能完成一轮模块设计的诊断与重构，再按结论落模块，<strong>不按 <code>src/auto_qb</code> 的文件树逐文件翻译</strong>。</p>
+<table>
+  <tr><th>阶段</th><th>必须产出（按技能 D0–D3）</th><th>准出 / 验收</th></tr>
+  <tr><td>D0 定范围</td><td>按变更热点圈定诊断对象（<code>git log</code> 改动频次 × 复杂度排序：relocate、hr、traffic、rules、config、webui runtime 优先）；回答「这笔重构由哪个未来改动兑现」= C++ 移植本身</td><td>范围清单 + 兑现者写进设计报告</td></tr>
+  <tr><td>D1 诊断</td><td>① 原设计意图（读 kernel-module-refactor 计划、<code>core/module.py</code> 与 <code>core/modules/__init__.py</code> 的设计注释，不许把有意设计写成缺陷）；② 现有代码结构图（文件角色/行数、入口、依赖方向、状态在哪、测试面在哪、一条典型 tick 的完整路径）；③ 11 透镜逐条覆盖表（命中/阴性/不适用 + 证据）；④ 三份参照设计（读代码知情版 + 两份盲版）与三方对照差异表；⑤ 病灶清单（现象→透镜→证据→后果）</td><td><strong>诊断完停下，等用户确认病灶清单</strong>（技能硬规定）；透镜覆盖无空缺；每条证据可复现（文件:行 / 命令输出）</td></tr>
+  <tr><td>D2 设计</td><td>① 至少 2 个<strong>边界切法真正不同</strong>的备选（不得互为超集/子集，至少一个挑战推荐方案前提）；② 每个备选写全：职责一句话、隐藏的秘密、接口（不变式/错误模式/顺序约束）、接缝位置、依赖方向、删除测试、行为不变证明面、调用方负担前后对比、改前/改后结构对照图、变化清单、对三份参照的逐条回应；③ 病灶→对策映射表；④ 选型理由 + 明确不做</td><td>用 D3 回检：不引入时间分解/信息泄漏/浅模块；调用方要记住的事变少；接口即测试面；每个病灶有去处</td></tr>
+  <tr><td>交付物</td><td>设计报告（<code>memory-bank/reports/</code>，经 <code>kb.new report</code> 建）+ 实施用的 <code>src-cpp/ARCHITECTURE.md</code>（模块清单、每个模块隐藏的秘密与依赖方向、接口契约、禁止复制清单）</td><td>未出报告与 <code>ARCHITECTURE.md</code> 不得进入 <code>skeleton</code> 及以后切片</td></tr>
+</table>
+<ul>
+  <li><strong>禁止照抄清单</strong>：不 1:1 复制 Python 文件树（<code>relocate_*.py</code> 15 文件、<code>traffic_sample_*</code> 5 文件、<code>webui/runtime_*.py</code> 等按 Python 测试/行数切的边界）；不机械复制 <code>AppContext</code> 服务定位器、字符串相位 <code>EventBus</code>、<code>Module</code> 协议（sections/start/stop/apply/subscribe）与运行期动态注册；<code>QbManager</code> 式万能组合根若被诊断判为「什么都知道的上帝对象」，按结论拆。</li>
+  <li><strong>必须继承清单</strong>：2 s tick 主循环与 rid 增量语义、单一写线程（→单线程事件循环）、fail-fast 全量配置校验、幂等 / 保守默认 / 状态持久化、外部契约兼容（§01）—— 这些是行为不变量，边界重画不得改动其语义，由黄金夹具兜底。</li>
+  <li><strong>C++ 表达偏好</strong>：编译期装配的组合根（不用运行时服务定位器）优先、强类型接口与值语义优先、按「隐藏的最可能变的决策」（Parnas 信息隐藏）立模块而非按流程阶段；模块依赖方向单向，用头文件包含图机械检查。</li>
+  <li><strong>边界结论 &gt; Python 文件归属</strong>：C++ 模块允许合并 / 拆分 / 改名 / 新增 / 删除；§06 的 <code>engine-core</code> 小片顺序按设计结论的模块清单排，不再按 Python 文件名排。</li>
+</ul>
+<h3>架构骨架（C++，示意；模块边界以 module-design 报告结论为准）</h3>
+<pre><code>main thread ── Asio io_context (单线程事件循环)
+   ├─ 定时器: main tick / 各模块独立计时 / 周期落盘(≥30s)
+   ├─ HTTP server (cpp-httplib, 有界线程池) ── 命令投递到事件循环 ── 等结果/流式返回
+   ├─ qB HTTP client (cpp-httplib, 阻塞) ── 由事件循环发起的异步作业, 完成回调投回事件循环
+   ├─ state / torrents store (事件循环独占, 无锁)
+   ├─ modules: sync → tags/category/episode → maintenance/ops → hr → rules → grouping/missing → relocate → traffic/speed → transfer → notify
+   └─ 有界 IO 线程池: 只读计算 (relocate 扫描 / 缺文件遍历 / 哈希 / 静态文件 IO), 结果 post 回事件循环
+</code></pre>
+<ul>
+  <li><strong>零锁状态</strong>：状态只在事件循环线程读写（Q15）；HTTP 处理线程只做 JSON 编解码与投递命令，读视图用事件循环快照（或用不可变快照 <code>shared_ptr&lt;const View&gt;</code> 交接）。</li>
+  <li><strong>qB 请求并发</strong>：按 W5 归因，首轮 14.4 s 几乎全在串行 <code>files</code>/<code>trackers</code>；新客户端用固定并发度（建议 4–8，可配）并发拉取 + 预筛（同 <code>save_path</code> 才拉 <code>files</code>）+ 新种子分批处理，同时遵守现有写速率上限红线。</li>
+  <li><strong>写放大治理</strong>：客户端进程内缓存 <code>app/webapiVersion</code>（只查一次）；标签/分类批量写（<code>addTags</code> 多 hash，按 200 个/批）；这两条与语言无关，但必须在 C++ 客户端第一版就带上，否则验收指标不达标。</li>
+  <li><strong>内存纪律</strong>：全量 sync 载荷用 simdjson on-demand 直接扫描进领域结构（不建通用 DOM）；大响应（<code>/api/state</code>）用共享不可变缓冲 + <code>set_content_provider</code> 分块发送，禁止「每请求复制 10 MB」（§05 PoC 8 路并发 240 MB 峰值的直接教训）。</li>
+  <li><strong>兼容的语义陷阱</strong>：<code>state.json</code> 比较按解析后结构等价，但输出要稳定（有序容器代替 <code>unordered_map</code> 参与序列化）；JSON 整数按 int64/uint64 原样输出，浮点格式化策略单点封装；路径与编码全程 UTF-8 内部表示（Windows 落盘/API 边界转 UTF-16）。</li>
+</ul>
+<h3>分片路线（Q8 拍板：纵向切片 + 特性冻结）</h3>
+<p>细节与验收判据见 §06：<code>baseline</code>（测试 qB + 黄金夹具采集 + Python 基线实测）与 <code>module-design</code>（module-design-diagnosis D0–D3：模块边界诊断 + 两版备选设计 + 报告与 <code>ARCHITECTURE.md</code>）→ <code>skeleton</code>（工程骨架 + 最小闭环，按设计结论的模块落子）→ <code>engine-core</code>（按设计结论的模块清单逐片接管：同步层 → 标签/分类/集数 → maintenance/ops → HR → 规则 → 辅种分组/缺文件 → relocate → 流量/限速 → transfer/notify）→ <code>webui-parity</code>（96 个路由 + SSE + 静态前端 + 最简托盘）→ <code>acceptance</code>（全量差分 + 真机冒烟 + 指标达标）→ <code>rollout</code>（双发布、文档回写、Python 退场）。</p>
+
+<h2><span class="no">§04</span>技术选型与依赖替换</h2>
+<h3>调研方法与约束（Q5/Q11 拍板）</h3>
+<p>不接受凭印象选型。2026-12-24 通过 GitHub API/release feed 拉取候选仓的 stars、最近推送日、许可证、最新 release；结合官方文档与公开 benchmark 论文/幻灯片作速度与内存依据。约束：许可证仅宽松型（MIT / BSD / Apache-2.0 / BSL / Zlib），排除 GPL/AGPL；包管理用 <strong>vcpkg manifest + <code>builtin-baseline</code> + <code>version&gt;=</code>/<code>overrides</code></strong> 钉版本并配合 binary cache 复现构建，对齐「精确钉版本」的既有口径；CMake + Ninja；内存目标是硬约束。</p>
+<h3>候选调研快照（2026-12-24）</h3>
+<table>
+  <tr><th>库</th><th>版本</th><th>许可证</th><th>活跃度 / 规模</th><th>关键特性 / 备注</th></tr>
+  <tr><td><a href="https://github.com/yhirose/cpp-httplib">cpp-httplib</a></td><td>v0.72.0（release feed 快照；§05 PoC 实测用 v0.18.3）</td><td>MIT</td><td>单头文件；发布节奏活跃</td><td>server+client 一套；阻塞式（需自配线程池）；OpenSSL 支持 HTTPS；注意 Windows 下用 <code>127.0.0.1</code> 规避 <code>localhost</code> DNS 延迟</td></tr>
+  <tr><td><a href="https://github.com/boostorg/beast">Boost.Beast</a></td><td>Boost 1.93.0</td><td>BSL-1.0</td><td>4,845 ★，2026-12-11 推送</td><td>基于 Asio 的异步 HTTP/WebSocket，header-only；模板重、编译慢、上手成本高</td></tr>
+  <tr><td><a href="https://github.com/simdjson/simdjson">simdjson</a></td><td>master 单头</td><td>Apache-2.0</td><td>24,916 ★，2026-12-23 推送</td><td>on-demand 按需解析，GB/s 级；CppCon 2025 幻灯片自报 3.6 GB/s ≈ 14× nlohmann；峰值内存最低</td></tr>
+  <tr><td><a href="https://github.com/nlohmann/json">nlohmann/json</a></td><td>v3.12.0</td><td>MIT</td><td>51,161 ★，2026-12-23 推送</td><td>易用 DOM；v3.13 博客实测持续提速；解析 9.9 MB 约 101 ms、峰值 56.5 MB（§05）</td></tr>
+  <tr><td><a href="https://github.com/Tencent/rapidjson">RapidJSON</a></td><td>v1.1.0</td><td>MIT</td><td>—</td><td>SAX/DOM，快但接口陈旧；作 JSON 备选</td></tr>
+  <tr><td><a href="https://github.com/biojppm/rapidyaml">rapidyaml</a></td><td>0.16.0</td><td>MIT</td><td>771 ★，2026-12-23 推送</td><td>zero-copy 视图树、单头可用；自报解析 ~150 MB/s（Linux），比 yaml-cpp 快 10–70×；可配自定义分配器</td></tr>
+  <tr><td><a href="https://github.com/jbeder/yaml-cpp">yaml-cpp</a></td><td>0.9.0</td><td>MIT</td><td>—</td><td>成熟稳定但慢（benchmark 15 MB/s 级）；作 YAML 备选</td></tr>
+  <tr><td><a href="https://github.com/gabime/spdlog">spdlog</a></td><td>v1.17.0</td><td>MIT</td><td>29,942 ★，2026-12-12 推送</td><td>头文件/编译库皆可；带 fmt（MIT，26,024 ★）</td></tr>
+  <tr><td><a href="https://github.com/CLIUtils/CLI11">CLI11</a></td><td>2.7.2</td><td>BSD-3-Clause</td><td>4,551 ★，2026-12-19 推送</td><td>单头可选；子命令/选项校验完整</td></tr>
+  <tr><td><a href="https://github.com/google/googletest">GoogleTest</a></td><td>v1.18.0</td><td>BSD-3-Clause</td><td>39,927 ★，2026-12-23 推送</td><td>＋CTest 跑测；备选 Catch2 3.x（BSL-1.0，21,656 ★）/ doctest（MIT，7,034 ★）</td></tr>
+  <tr><td><a href="https://github.com/openssl/openssl">OpenSSL</a></td><td>3.x</td><td>Apache-2.0</td><td>—</td><td>仅 HTTPS 需要（qB WebUI 若开 HTTPS / 站点抓取）；随包或静态链接</td></tr>
+  <tr><td>vcpkg</td><td>manifest</td><td>MIT</td><td>微软官方</td><td>manifest 模式支持 <code>builtin-baseline</code> 与最小版本/强制版本，保证可复现构建</td></tr>
+</table>
+<div class="aside">直接排除：Microsoft C++ REST SDK（cpprestsdk）已官方归档、仅建议迁往 libcurl 或 Beast；GPL/AGPL 系一概不进门；Q5 已放宽 YAML 注释保留，因此不因「保注释」偏向 ruamel 对等方案。</div>
+<h3>选型结论与替换映射</h3>
+<table>
+  <tr><th>现 Python 依赖（用量）</th><th>C++ 选型</th><th>理由与注意</th></tr>
+  <tr><td><code>fastapi</code>（36 处 import）+ <code>uvicorn</code>（1）</td><td><strong>cpp-httplib</strong>（server，有界线程池）</td><td>96 个路由 + 3 类 SSE 流逐条复刻；静态前端同目录托管；阻塞模型放到独立 HTTP 线程池，状态仍只在事件循环线程改。若后续出现 SSE 长连接压满线程池，再评估 Beast/Asio 替换 server 层（接口先抽薄）</td></tr>
+  <tr><td><code>qbittorrent-api</code>（14）+ <code>httpx</code>/<code>requests</code>（2）</td><td><strong>cpp-httplib</strong>（client）+ 自写薄 qB API 封装</td><td>只需 qB WebUI API 子集（login/version/sync/maindata/torrents/*/app/*）；顺带做版本缓存与批量写。worker 池内并发调用，回调投回事件循环</td></tr>
+  <tr><td><code>pyyaml</code> + <code>ruamel.yaml</code>（6+3）</td><td><strong>rapidyaml</strong>（解析 + 写回）</td><td>不保留注释；须用测试语料覆盖 PyYAML 1.1 习惯写法（<code>yes/no/on/off</code>、锚点/合并键、空值、多行块），校验层复刻「全量聚合报错」</td></tr>
+  <tr><td>—（qB sync 载荷解析）</td><td><strong>simdjson</strong>（热路径）+ <strong>nlohmann/json</strong>（小载荷/state/API）</td><td>§05 实测：9.9 MB 全量载荷 simdjson 7 ms / 18.6 MB vs nlohmann 101 ms / 56.5 MB vs Python 74.5 ms。热路径不建 DOM，扫描进领域结构；配置/状态/HTTP 响应等小对象用 nlohmann 保可读与省人力</td></tr>
+  <tr><td><code>filelock</code>（3）</td><td>Win32 <code>LockFileEx</code> / POSIX <code>flock</code> 薄封装</td><td>语义同「同一份配置同时只能运行一个实例」，含进程退出自动释放</td></tr>
+  <tr><td><code>pystray</code> + <code>pillow</code> + <code>customtkinter</code> + <code>tkinter</code></td><td>Win32 <code>Shell_NotifyIconW</code> + 原生菜单</td><td>只留：托盘图标 + 右键菜单「打开 Web 控制台 / 退出」；<strong>去掉</strong>设置窗口、图标绘制、任何 GUI 框架；Linux/macOS 与 Docker 走无托盘后台模式；目标 ≤ 300 行</td></tr>
+  <tr><td>通知（PowerShell WinRT toast / notify-send / osascript）</td><td>沿用系统原生调用（子进程），不重造</td><td>行为与现版一致；不引 WinRT C++ 依赖</td></tr>
+  <tr><td><code>json</code>（stdlib，state.json 等）</td><td>nlohmann/json</td><td>写回格式稳定；数字类型（int64/uint64/浮点）显式标注，防 Python int 与 C++ 宽度的边界差</td></tr>
+  <tr><td>日志 / CLI / 测试</td><td>spdlog / CLI11 / GoogleTest + CTest</td><td>spdlog 异步/同步模式按低内存选同步；测试框架 BSD/MIT 系</td></tr>
+</table>
+
+<h2><span class="no">§05</span>初步验证（PoC 实测）</h2>
+<p><strong>验证目的</strong>：在写一行生产代码前，拿数验证三件决定架构与选型的事——① 全量 5000 种子载荷的解析谁快、谁省内存；② C++ HTTP 回环收发 10 MB 级载荷的真实延迟与内存；③ 现 Python 版的真实内存基线，用来填 §01 的 40% 相对口径。</p>
+<h3>方法与环境</h3>
+<ul>
+  <li>载荷：Python 脚本生成 <code>sync/maindata</code> 全量形态 JSON——<strong>5000 种子 × 72 字段，9.89 MB</strong>（W0 实测真实 qB 回环载荷 8.77 MB，量级一致；中文与 magnet URI 与真实一致）。增量载荷 500 种子 × 8 字段，108 KB。</li>
+  <li>C++ 侧：云主机 Ubuntu 22.04，g++ 11.4 <code>-std=c++20 -O2</code>，CMake 3.22；单头下载：nlohmann json v3.11.3、simdjson master 单头、cpp-httplib v0.18.3。3 次取中位。峰值内存 = <code>getrusage(RUSAGE_SELF).ru_maxrss</code>。</li>
+  <li>Python 侧：本机 Windows 11，仓库 <code>.venv</code>，用 <code>GetProcessMemoryInfo</code> 逐阶段打点（脚本一次性，不入库）。</li>
+</ul>
+<h3>结果一：全量载荷解析（9.89 MB / 5000 种子）</h3>
+<table>
+  <tr><th>实现</th><th>解析耗时</th><th>遍历/提取耗时</th><th>进程峰值 RSS</th><th>说明</th></tr>
+  <tr><td>Python <code>json.loads</code>（Windows）</td><td>63.2–66.5 ms</td><td>—</td><td>峰值 125.7 MB（含导入后 82.1 MB 基线；装载后 108.0 MB）</td><td>C 实现，单看解析并不慢；代价在导入固定开销与对象常驻</td></tr>
+  <tr><td>Python <code>json.loads</code>（Linux VM）</td><td>74.5 ms</td><td>—</td><td>77.2 MB（含解释器）</td><td>对照基线</td></tr>
+  <tr><td>C++ nlohmann/json</td><td>101.1 ms</td><td>5.6 ms</td><td>56.5 MB</td><td><span class="wr">比 Python 还慢</span>——DOM 节点分配重；只适合小载荷</td></tr>
+  <tr><td>C++ simdjson on-demand</td><td colspan="2"><strong>7.0 ms 解析+遍历合计</strong></td><td><strong>18.6 MB</strong></td><td>比 Python 快约 10×，峰值内存降到 1/4～1/7；<span class="good">热路径首选</span></td></tr>
+</table>
+<h3>结果二：cpp-httplib 回环收发（同机 server + client）</h3>
+<table>
+  <tr><th>场景</th><th>结果</th><th>含义</th></tr>
+  <tr><td>顺序 GET 9.89 MB 全量载荷 × 30</td><td>4.01 ms/req ≈ 2.47 GB/s</td><td>HTTP 层不是瓶颈；「解析快」能直接兑现成响应快</td></tr>
+  <tr><td>顺序 GET 108 KB 增量载荷 × 500</td><td>0.097 ms/req</td><td>稳态增量同步网络层成本可忽略</td></tr>
+  <tr><td>8 并发 × 10 次 GET 全量载荷</td><td>80 次共 317.5 ms；<span class="wr">峰值 RSS 240.4 MB</span></td><td><strong>反证</strong>：每次响应都整块复制 10 MB，并发即乘法膨胀 → 架构必须用共享不可变缓冲 + 分批/流式提供，并限制并发</td></tr>
+</table>
+<h3>结果三：Python 版内存基线（Windows，逐步 import）</h3>
+<table>
+  <tr><th>阶段</th><th>常驻工作集</th><th>增量</th></tr>
+  <tr><td>解释器空载</td><td>17.2 MB</td><td>—</td></tr>
+  <tr><td>+ yaml / ruamel</td><td>21.2 MB</td><td>+4.0</td></tr>
+  <tr><td>+ httpx / requests</td><td>42.9 MB</td><td>+21.7</td></tr>
+  <tr><td>+ qbittorrentapi</td><td>44.0 MB</td><td>+1.1</td></tr>
+  <tr><td>+ fastapi / uvicorn</td><td>60.0 MB</td><td>+16.0</td></tr>
+  <tr><td>+ pystray / PIL / customtkinter</td><td>70.0 MB</td><td>+10.0</td></tr>
+  <tr><td>+ auto_qb.cli 全量导入</td><td><strong>82.1 MB</strong></td><td>+12.1</td></tr>
+  <tr><td>+ 构建 9.3 MB 载荷串（峰值）</td><td>93.5 MB（峰值 122.4）</td><td>—</td></tr>
+  <tr><td>+ <code>json.loads</code> 5000 种子</td><td><strong>108.0 MB</strong>（峰值 125.7）</td><td>+14.5 常驻</td></tr>
+  <tr><td>+ 每种子归一化 dict 副本</td><td>115.7 MB</td><td>+7.7</td></tr>
+</table>
+<h3>验证结论与局限</h3>
+<ul>
+  <li><strong>可行性成立</strong>：C++ 在解析（7 ms）、HTTP 收发（4 ms/10 MB 回环）与峰值内存（18.6 MB 含 9.9 MB 源缓冲）三项上均留有数量级余量，§01 的「满载 ≤ 50 MB / 空闲 ≤ 15 MB」不是口号，按 PoC 量级加上业务状态（数万条种子记录 + 视图）预计可落在 25–40 MB。相对口径 40% 的基线数字现已确定为 82.1 MB（空闲）/ 108.0 MB（满载）。</li>
+  <li><strong>选型被数据钉住</strong>：热路径必须 simdjson（nlohmann 连 Python 都跑不过）；HTTP 层用 cpp-httplib 可行但必须自带防拷贝策略；Boost.Beast 不进第一版（复杂度/编译代价不划算），仅作 server 层替换备选。</li>
+  <li><strong>局限</strong>：① 载荷为合成数据（非真实 qB 抓包），正式验收以 <code>baseline</code> 片从测试 qB 录制为准；② C++ 侧只在 Linux GCC 11 上编过，MSVC 2022 未实测（<code>skeleton</code> 片第一件事补上）；③ 未测 Windows 落盘 IO 与完整业务路径——那属于实施期验收，不在 PoC 范围。</li>
+</ul>
+
+<h2><span class="no">§06</span>实施步骤（切片与验收门）</h2>
+<p>每片完成即过对应验收门，未过不进入下一片。<code>baseline</code>（夹具与基线）与 <code>module-design</code>（模块边界诊断与重构设计，见 §03）可同轮开工，<code>skeleton</code> 必须等 <code>module-design</code> 报告与 <code>ARCHITECTURE.md</code> 经确认后才开工。粗估总量级：单人 4–6 个月（2 人并行 2–3 个月），<strong>仅作量级参考</strong>，<code>module-design</code> 与 <code>skeleton</code> 完成后按实际速度重估。施工期 Python 版特性冻结、只修 bug（Q8）。</p>
+<table>
+  <tr><th>#</th><th>切片 / task step</th><th>范围与产出</th><th>验收门</th></tr>
+  <tr><td>1</td><td><code>baseline</code></td><td>用现有 <code>tests/real</code> 真机轨的测试 qB 实例（<code>C:\Programs\qBittorrent-testing</code>，端口 56589/56590，独立配置/端口/下载目录、合成小文件种子，脱离真实数据）起停与重置脚本；一次性采集脚本 <code>src-cpp/tools/golden_capture</code> 采集静态黄金夹具（qB 响应、state.json、写请求序列）入 <code>src-cpp/tests/golden/</code>；同一测试 qB 上复测 Python 版 5000 合成种子的 RSS/启动/吞吐基线</td><td>夹具覆盖：全量/增量 sync、files、trackers、addTags/setCategory/pause/resume/delete、state 落盘、/api/state 等；采集脚本可重复执行结果稳定；夹具文件静态入库、CI 只回放不起 qB</td></tr>
+  <tr><td>2</td><td><code>module-design</code></td><td>按 module-design-diagnosis 技能 D0→D3 对 Python 版模块设计做诊断与重构设计：变更热点排序 → 原设计意图 + 现有代码结构图 + 11 透镜覆盖表 + 三份参照设计对照 → 病灶清单（<strong>停下等用户确认</strong>）→ ≥2 个边界切法不同的备选方案 + 病灶→对策映射表 → 选型与 D3 自检；产出设计报告（<code>memory-bank/reports/</code>）与 <code>src-cpp/ARCHITECTURE.md</code>（C++ 模块清单/秘密/依赖方向/接口契约/禁止照抄清单）</td><td>用户确认病灶清单与最终边界方案；11 透镜无空缺、证据可复现；每个备选通过删除测试与调用方负担对比；D3 回检无新增时间分解/信息泄漏/浅模块；报告 + <code>ARCHITECTURE.md</code> 落盘</td></tr>
+  <tr><td>3</td><td><code>skeleton</code></td><td>CMake ≥3.25 + vcpkg manifest（<code>builtin-baseline</code> + overrides）+ Ninja；MSVC 2022 与 Linux GCC 13 双端可编；按 <code>ARCHITECTURE.md</code> 的模块边界建目标（<code>auto_qb_core</code> / <code>auto-qb</code> / 测试，不按 Python 文件名建）；日志(spdlog)、CLI(CLI11)、YAML(rapidyaml)、配置全量校验、state 读写（原子替换）、qB HTTP 客户端（版本缓存）、单线程事件循环 + 有界 IO 池、main tick 最小闭环（读配置→连 qB→sync→打标签→落 state）；<code>--version</code> 读自 <code>__version__</code>；CI 增 C++ 构建 + 单测 + 头文件依赖方向检查</td><td>同一份 <code>config.yml</code> 最小闭环在测试 qB 上跑通；非法配置聚合报错与 Python 版逐条一致；用 5000 种子夹具回放稳态 tick 漂移 ≤ 1 s；自测 RSS 空闲 ≤ 15 MB；模块依赖方向与 <code>ARCHITECTURE.md</code> 一致</td></tr>
+  <tr><td>4</td><td><code>engine-core</code></td><td>按 <code>ARCHITECTURE.md</code> 的模块清单与依赖序逐片接管（功能范围仍是：同步层 → 标签/分类/集数标签 → maintenance/ops（跳检等高危动作全走保守默认）→ HR（在线核实波次/状态机/报告）→ 规则引擎（触发 + 条件 × 动作 + 去重冷却）→ 辅种分组/缺文件/冲突闸门（含 partial-group 后端闸门）→ relocate 全套 → 流量采样/聚合/限速曲线 → transfer 编排 → 通知）；同步落地 W5 四条治理：并发拉 files/trackers、批量 addTags、版本缓存、/api/state 缓存/增量</td><td>每小片对应黄金夹具差分全绿才切下一小片；幂等（两次回放写序列 diff 为空）、保守默认（高危动作默认零写）、部分组带文件删除拒收、relocate 部分组预警等不变量有专门用例；覆盖率：核心模块 ≥ 90%，外围 ≥ 80%；不出现把 Python 模块边界硬套成 C++ 文件的情况（评审对账 <code>ARCHITECTURE.md</code>）</td></tr>
+  <tr><td>5</td><td><code>webui-parity</code></td><td>96 个路由/SSE 流逐条复刻（路径/方法/参数/状态码/响应结构一致）；静态前端 <code>webui/</code> 同目录托管零改动；配置热保存/备份导出导入；<strong>最简托盘</strong>（Win32 Shell_NotifyIcon：打开控制台/退出，≤ 300 行）；<code>--no-tray</code>/无桌面环境后台模式</td><td>黄金 HTTP 响应差分全绿；前端在真浏览器里主流程可用（沿用现有 e2e 冒烟场景跑 C++ 后端）；托盘按 Q10 边界无设置窗口/无 GUI 框架</td></tr>
+  <tr><td>6</td><td><code>acceptance</code></td><td>在验收机（4 核/8 GB/Win10 x64）与测试 qB（5000 合成种子）上全量跑：内存 RSS、启动可交互、tick 漂移、/api/state 全量 p95、规则吞吐、CPU 空闲；<code>tests/real</code> 真机冒烟用例对 C++ 二进制跑一轮；黄金夹具全量差分</td><td>§01 全部硬指标达标并记录实测表；任一不达标不进入 rollout</td></tr>
+  <tr><td>7</td><td><code>rollout</code></td><td>双发布期：GitHub Release 同时发 Python 包与 C++ zip（<code>auto-qb.exe</code>+<code>webui/</code>+DLL，附第三方许可清单）；README/AGENTS/memory-bank 文档回写；Python 版停止加功能、仅修 bug 一个版本周期；之后 Python 路径退场、<code>src-cpp/</code> 成为唯一实现</td><td>用户用 C++ zip 在真实配置上跑满一个版本周期无回归；回退文档就绪；文档守卫（kb.check/doc.caps/doc.drift）全绿</td></tr>
+</table>
+
+<h2><span class="no">§07</span>测试策略与质量门</h2>
+<ul>
+  <li><strong>测试框架</strong>：GoogleTest v1.18.0 + CTest（vcpkg 装）；单测与夹具差分测试分开，CI 两段都跑。</li>
+  <li><strong>覆盖率</strong>（Q7 拍板）：不照搬 Python 99.5%/99%；C++ 侧核心模块（<code>rules</code>、<code>relocate_judge/exec/plan</code>、<code>hr</code> 状态机、配置校验）≥ 90% 行覆盖，外围 ≥ 80%；在 Linux CI 用 gcovr 量行覆盖，Windows 不重复量。变异测试仅对判定密集模块抽样跑。</li>
+  <li><strong>必须 100% 有专门用例的不变量</strong>：幂等（重复执行写序列为空差）、保守默认（高危动作默认零写）、fail-fast 配置全量聚合报错、单一事件循环/状态落盘、partial-group 带文件删除拒收与部分组迁移需显式确认、状态落盘周期下限 30 s、退出同步落盘。</li>
+  <li><strong>黄金夹具</strong>（Q6 拍板）：在测试 qB（独立实例、脱离真实数据）上由 Python 版录制一次，<strong>静态文件入库</strong>；C++ 侧回放差分 HTTP 响应 / 写请求序列 / state.json（解析等价）。仿真端 <code>scripts/sim_qb.py</code> 不再维护、不进 C++ 验收门。</li>
+  <li><strong>测试 qB 真机冒烟</strong>：沿用仓库既有 <code>tests/real</code>（<code>real.guard</code> 白名单 + 真实种子归零 → <code>real.run</code>），C++ 二进制替换被测程序跑一轮；CI 不起 qB。</li>
+  <li><strong>集成与构建矩阵</strong>：Windows（MSVC 2022，x64）+ Linux（GCC 13，Docker 测试容器）双端编译 + 单测；前端静态资源不参与 C++ 构建，直接拷贝 <code>src/auto_qb/webui/</code> 静态目录到发行包。</li>
+</ul>
+
+<h2><span class="no">§08</span>待拍板清单（均有推荐默认）</h2>
+<table>
+  <tr><th>编号</th><th>问题</th><th>推荐（是=就按推荐）</th><th>备选</th></tr>
+  <tr><td>O1</td><td>计划批准后的开工顺序</td><td><code>baseline</code> 与 <code>module-design</code> 可同轮开工（夹具采集与模块诊断无依赖）；<code>skeleton</code> 等 <code>module-design</code> 报告与 <code>ARCHITECTURE.md</code> 经用户确认后开工（硬门）</td><td>严格串行先 module-design 再 baseline</td></tr>
+  <tr><td>O2</td><td>覆盖率测量工具</td><td>仅 Linux CI 用 gcovr 量行覆盖；Windows 侧靠单测通过与黄金夹具</td><td>Windows 也接 OpenCppCoverage（多一套工具链维护）</td></tr>
+  <tr><td>O3</td><td>依赖版本钉法</td><td>以开工日 vcpkg <code>builtin-baseline</code> 最新稳定 + <code>overrides</code> 钉死主版本；本计划表格版本号仅作调研快照</td><td>硬钉表中版本（可能已过期或无 vcpkg port）</td></tr>
+  <tr><td>O4</td><td>Web server 选型兜底</td><td>先 cpp-httplib；仅当 SSE 长连接/并发压测不达标时把 server 层替换为 Boost.Beast，接口先抽薄</td><td>一开始直接 Beast</td></tr>
+</table>
+
+<h2><span class="no">§09</span>拍板记录（2026-12-24，grilling 3 轮）</h2>
+<table>
+  <tr><th>编号</th><th>结论</th></tr>
+  <tr><td>D1（Q1）</td><td>目标 = 低配机器流畅运行 + 降低内存占用；以可测指标立项</td></tr>
+  <tr><td>D2（Q2）</td><td>边界 = 除前端静态资源外的整个后端；终态 A 全原生，施工形态 C 双轨过渡；托盘只做最简，不做桌面 UI</td></tr>
+  <tr><td>D3（Q3）</td><td>对外契约全兼容（config.yml / state.json / auto-qb-data / HTTP API / CLI）；验收不用仿真端</td></tr>
+  <tr><td>D4（Q4）</td><td>Windows 优先 + Linux 进 CI，macOS 暂缓；交付目录 zip；MSVC 2022 为主、GCC/Clang 验可移植；C++20</td></tr>
+  <tr><td>D5（Q5）</td><td>依赖先调研不凭印象；YAML 注释可放宽（不保留）</td></tr>
+  <tr><td>D6（Q6）</td><td>验收用测试 qB、脱离真实数据</td></tr>
+  <tr><td>D7（Q7）</td><td>按功能清单重写测试，不逐条翻译 2772 例；覆盖率目标 C++ 侧另定 90/80</td></tr>
+  <tr><td>D8（Q8）</td><td>纵向切片 + 特性冻结</td></tr>
+  <tr><td>D9（Q9/Q14）</td><td>验收机 4 核/8 GB/Win10 x64，整机 4 GB 只做能跑确认；RSS 5000 种子 ≤ 50 MB、空闲 ≤ 15 MB、≤ Python 实测 40%；启动 ≤ 3 s、tick 漂移 ≤ 1 s、/api/state p95 ≤ 200 ms、规则吞吐 ≥ 200 任务/s</td></tr>
+  <tr><td>D10（Q10）</td><td>托盘边界：Win32 原生图标 + 右键菜单（打开控制台/退出），系统原生通知沿用；去掉设置窗口/自绘/GPU 框架/跨平台 GUI；Linux/macOS/Docker 无托盘后台</td></tr>
+  <tr><td>D11（Q11）</td><td>许可证只收宽松型；vcpkg manifest 钉版本；允许 Boost 进候选但按调研表打分；内存硬约束</td></tr>
+  <tr><td>D12（Q12）</td><td>测试 qB 用本机独立实例（既有 tests/real 轨端口 56589/56590）；夹具静态入库、CI 不起 qB；Docker 冒烟可选项不进验收门</td></tr>
+  <tr><td>D13（Q13）</td><td>同仓同主线新顶层目录 <code>src-cpp/</code>（Q17 修订：目录名由 <code>cpp/</code> 定为 <code>src-cpp/</code>），不建长命分支/独立仓库；版本号沿用 <code>__version__</code> 单源；双发布过渡</td></tr>
+  <tr><td>D14（Q15）</td><td>五条黄金法则全部继承；单写线程落地为单线程事件循环 + 有界 IO 线程池</td></tr>
+  <tr><td>D15（Q16）</td><td>静态前端同目录 <code>webui/</code> 交付，不改一行；不内嵌进 exe</td></tr>
+  <tr><td>D16（Q17）</td><td>C++ 源码目录定为 <code>src-cpp/</code></td></tr>
+  <tr><td>D17（Q17）</td><td>C++ 模块边界先重构、不照抄 Python 文件树与模块机制：<code>module-design</code> 作为 <code>skeleton</code> 之前的硬门，参照 <code>module-design-diagnosis</code> 技能 D0–D3 产出设计报告 + <code>src-cpp/ARCHITECTURE.md</code>，病灶清单须经用户确认；行为不变量与外部契约仍由黄金夹具兜底</td></tr>
+</table>
+
+<h2><span class="no">§10</span>风险与对策</h2>
+<table>
+  <tr><th>风险</th><th>触发条件 / 证据</th><th>对策</th></tr>
+  <tr><td><strong>工作量与语义密度</strong>（最大风险）</td><td>5.65 万行后端含 relocate 8 千、HR 8 千、规则 3 千、配置 7 千行，边界条件与中文注释里的业务规则多</td><td>纵向切片 + 每片黄金夹具门；禁止边搬边加功能；<code>skeleton</code> 后重估排期；必要时按域拆并行（各自独立夹具子集）</td></tr>
+  <tr><td>YAML 1.1 语义漂移</td><td>PyYAML 对 <code>yes/no/on/off</code>、八进制、锚点/合并键的处理与 rapidyaml(YAML 1.2) 不同</td><td>把仓库全部 <code>examples/*.yml</code> 与测试配置语料做成反例集；配置校验层显式复刻旧语义或聚合报错；注释不保留已拍板</td></tr>
+  <tr><td>JSON 数字/顺序/格式漂移</td><td>Python int 任意精度、dict 插入序；C++ int64/uint64/浮点格式化差异会污染 state.json 与 API 响应</td><td>验收按解析等价；写回字段用有序容器 + 显式数字类型；浮点格式化单点封装；黄金夹具覆盖 state 往返</td></tr>
+  <tr><td>HTTP 阻塞模型内存放大</td><td>PoC 8 并发全量响应峰值 240 MB（每请求复制 10 MB）</td><td>共享不可变缓冲 + <code>set_content_provider</code> 分块；全量视图走缓存/版本号/rid 增量；并发上限可配；压测不过则切 Boost.Beast（O4）</td></tr>
+  <tr><td>Windows 文件系统/编码坑</td><td>大小写不敏感、长路径、符号链接、别名路径、中文名；<code>infra/alias_fs.py</code> 1057 行与 <code>file_access.py</code> 316 行的现有语义</td><td>路径工具单点封装 <code>std::filesystem</code> + Win32 扩展；移植对应单测；测试 qB 用真实小文件种子覆盖</td></tr>
+  <tr><td>托盘/通知最小化后的回归</td><td>去掉设置窗口后旧用户习惯变化</td><td>设置全部走 Web UI（现版已推荐）；托盘只留打开控制台/退出；通知行为保持原通道</td></tr>
+  <tr><td>依赖二进制体积/许可</td><td>OpenSSL DLL、spdlog/fmt 等第三方许可</td><td>优先静态链接；发行包内附 THIRD-PARTY-NOTICES；只收宽松许可库</td></tr>
+  <tr><td>测试 qB 实例漂移</td><td>本机实例配置被改/端口变化/残留自造种子</td><td>沿用 <code>real.guard</code> 白名单与归零守卫；夹具静态冻结后 CI 不受影响；<code>real.env</code> 现场核对</td></tr>
+  <tr><td><strong>照抄 Python 模块边界</strong></td><td>Python 版有微内核 + AppContext/EventBus 动态机制与按测试/行数切的细碎文件（relocate 15 文件、traffic_sample_* 5 文件、webui runtime 多文件）；逐文件翻译会把 Python 的耦合方式带进 C++</td><td><code>module-design</code> 硬门：D0–D3 诊断 + 两版备选边界 + 报告与 <code>ARCHITECTURE.md</code> 经用户确认后才写 <code>skeleton</code>；<code>engine-core</code> 按 C++ 模块清单而非 Python 文件排；CI 头文件依赖方向检查；评审对账 <code>ARCHITECTURE.md</code></td></tr>
+  <tr><td>范围蔓延</td><td>施工期新需求或顺手重构</td><td>特性冻结；范围外缺陷入 <code>issues/</code> 不顺手改（范围守恒）</td></tr>
+</table>
+
+<h2><span class="no">§11</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-24-0523</span> 初版：grilling 3 轮（Q1–Q16 全拍板，D1–D15）+ 依赖调研快照（GitHub API/release feed 2026-12-24）+ PoC 实测（Linux VM C++ 解析/HTTP 基准 + Windows Python 内存基线）+ 分片实施路线与验收门。</li>
+  <li><span class="tag">R1 · 26-12-24-0551</span> Q17 增补: C++ 源码目录定为 src-cpp/; 新增 module-design 硬门切片(module-design-diagnosis D0-D3 诊断+两版边界备选+报告与 ARCHITECTURE.md, skeleton 前须用户确认), 明确禁止照抄 Python 文件树/AppContext/EventBus/Module 协议, 保留行为不变量与契约由黄金夹具兜底; 实施步骤重排为 7 片, 待拍板 O1 与风险表同步</li>
+</ul>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,58 @@
+key: cpp-core-rewrite
+topic: cpp-core-rewrite
+plan: memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: baseline
+  state: open
+  evidence: ''
+  updated: 2026-12-24 05:23
+- id: skeleton
+  state: open
+  evidence: ''
+  updated: 2026-12-24 05:23
+- id: engine-core
+  state: open
+  evidence: ''
+  updated: 2026-12-24 05:23
+- id: webui-parity
+  state: open
+  evidence: ''
+  updated: 2026-12-24 05:23
+- id: acceptance
+  state: open
+  evidence: ''
+  updated: 2026-12-24 05:23
+- id: rollout
+  state: open
+  evidence: ''
+  updated: 2026-12-24 05:23
+- id: module-design
+  state: open
+  evidence: ''
+  updated: 2026-12-24 05:51
+events:
+- time: 2026-12-24 05:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'grilling 3 轮(Q1-Q16 全拍板)收敛并落正式计划 26-12-24-0523-plan-cpp-core-rewrite.html: 目标=低配流畅+降内存, 终态全原生 C++ 后端(前端静态零改), 外部契约全兼容; 依赖调研快照(GitHub API/release feed 2026-12-24)+PoC 实测(Python 基线 82.1MB 空闲/108MB 满载 峰值125.7MB; simdjson 7ms/18.6MB vs nlohmann 101ms/56.5MB vs Python 64-75ms; httplib 10MB 回环 4ms); 6 切片 baseline/skeleton/engine-core/webui-parity/acceptance/rollout; 待拍板 O1-O4 有默认'
+- time: 2026-12-24 05:51
+  command: kb.step
+  step: module-design
+  from: open
+  to: open
+- time: 2026-12-24 05:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'Q17 增补(用户指令): C++ 源码目录定为 src-cpp/; 新增 module-design 硬门切片与 D16/D17 拍板, 参照 module-design-diagnosis 技能 D0-D3 先诊断再重构模块边界(禁止照抄 Python 文件树与 AppContext/EventBus/Module 协议, 诊断后停下等用户确认病灶, 出报告+src-cpp/ARCHITECTURE.md 才进 skeleton); 实施步骤重排 7 片, O1/风险表同步; 计划 R1 已 bump'
+- time: 2026-12-24 05:59
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: r1 正确性面 3 发现(2 minor+1 nit)引文全过, 修 2 入池 0 检 3/3 轮 1, 基 af3d730ad86f, 自查闭合 10 行; 发现×修复对照表: F1(minor §04 cpp-httplib v0.72.0 与 §05 PoC v0.18.3 矛盾)→§04 标注 release feed 快照 v0.72.0 且 PoC 实测用 v0.18.3·引文PASS; F2(minor traffic_sample_* 8 文件)→实测 5 文件, §03/§10 两处改 5·引文PASS; F3(nit 来源 Q1–Q16)→改 Q1–Q17(R1 增补 Q17)·留痕; trailer: Review: 代码配置 · 321 行 · blocker 0 · 修 2 · 入池 0 · 检 3/3 · 基 af3d730ad86f · 派发 1 · 轮 1 · 自查 10 行 · 落后 不可核实'
+hold: ''
+checksum: 52d1bb9a5d786046cad61dad845258b557fa0a92cd749208a675fd32a7379ca5
