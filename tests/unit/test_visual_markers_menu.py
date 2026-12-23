@@ -14,14 +14,14 @@ web.ctx_menu 与定制面板, 不新造平行机制)。元信息弹窗的完整 
      (加/清除/混合多选/全员同值/单组 keys 口径); category 仅加方向 POST /api/categories; 入参/源 trim
      与非法 no-op; 在途重复点(创建 POST await 窗口亦挡) = no-op 只投一次; _auditScope/_newCmdStats/
      _postWaitCmd/菜单收起接线。
-  2. 静态守阵: 四皮肤 manifest 装载序(render < menu < state.js < app.js)+ app.js mixin 恰一次 +
-     state.js ctxMarkBusy 声明 + 注册表 quickmark 父项只挂三支(episode 不加)且不带 key +
-     动作走 _postWaitCmd 单点 / _ctxScope 单点 / /api/tags + /api/categories 创建链 / 不新开端点。
+    3. D18/D19: 色样 vmkFill 与行底色同管线(vmkFillExpr), 状态三态 all/partial/none 打开现算 +
+     命令回执 ctxMarkRefresh 递增刷新, 在途 ctxMarkBusy 模板灰态。
+    4. D20: 子项图标消费编译条目 icon(6 预置专属 symbol, 未配按槽位回落, 逐项可区分)。
 
 ## 测试计划(每个测试函数一条)
 
-- test_vmm_menu_node_battery: node 电池真跑「标识」子菜单数据面与切换动作(子项含 tag/category 两类源/空态跳设置/tag 加摘方向/category 加清除方向/多选与单组/在途重复点 no-op/入参守卫)
-- test_vmm_menu_wiring_static: 静态接线守阵(注册表三支 quickmark 父项与 REG 导出/ctxRenderLayer 动态分派/app.js mixin/四皮肤装载序/state 键/动作与端点接线)
+- test_vmm_menu_node_battery: node 电池真跑「标识」子菜单数据面与切换动作(子项含 tag/category 两类源/空态跳设置/tag 加摘方向/category 加清除方向/多选与单组/在途重复点 no-op/入参守卫/D18 色样同管线/D19 三态与回执刷新/D20 预置与槽位图标)
+- test_vmm_menu_wiring_static: 静态接线守阵(注册表三支 quickmark 父项与 REG 导出/ctxRenderLayer 动态分派/app.js mixin/四皮肤装载序/state 键/动作与端点接线/D20 图标消费接线)
 """
 import json
 import os
@@ -34,6 +34,7 @@ _SHARED = os.path.join(STATIC_ROOT, "shared")
 _RENDER_JS = os.path.join(_SHARED, "visual_markers_render.js")
 _MENU_JS = os.path.join(_SHARED, "visual_markers_menu.js")
 _CTX_JS = os.path.join(_SHARED, "ctx_menu.js")
+_CTX_TPL = os.path.join(_SHARED, "tpl", "ctx-menus.html")
 _STATE_JS = os.path.join(_SHARED, "state.js")
 _APP_JS = os.path.join(_SHARED, "app.js")
 
@@ -58,6 +59,7 @@ eval(fs.readFileSync(process.argv[2], "utf8"));   // visual_markers_menu.js(子�
 const E = window.AQB_VMK_ENGINE;
 const RM = window.AQB_VMK_RENDER.methods;
 const MM = window.AQB_VMK_MENU.methods;
+const constants = JSON.parse(process.argv[3]);
 const MK = [
   { source: "tag", value: "在追", name: "在追", color: "3" },
   { source: "category", value: "Movies", name: "待删", color: "1" },
@@ -77,6 +79,7 @@ function mkVm(markers, scope, rows) {
     flags: {},
     menu: { visible: true },
     ctxMarkBusy: false,
+    ctxMarkRefresh: 0,
     __defer: null,
     __postResult: true,
     vmkMap: E.compile(markers),
@@ -102,6 +105,7 @@ function mkVm(markers, scope, rows) {
     hubGo(v) { rec.hubGo.push(v); },
   };
   vm.vmkCompiled = RM.vmkCompiled.bind(vm);   // 真实渲染引擎读侧单点(vmkMap -> 编译映射)
+  vm.vmkFillExpr = RM.vmkFillExpr.bind(vm);   // D18 色样表达式同源单点
   for (const k of Object.keys(MM)) vm[k] = MM[k].bind(vm);   // 仿 Vue mixin 合并到实例
   return vm;
 }
@@ -117,6 +121,8 @@ const out = {};
     out.itemGated = items.map((i) => i.gated);
     out.itemNoKey = items.every((i) => !("key" in i));
     out.itemIcons = items.map((i) => i.icon && i.icon.use);
+    out.itemFills = items.map((i) => i.vmkFill);
+    out.itemStates = items.map((i) => i.markState);
     const vmTag = mkVm(MK, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: { tags: [], category: "" } });
     out.itemActTagRet = await items[0].act(vmTag);
     out.itemActTagPost = vmTag.rec.post[0] && vmTag.rec.post[0].body;
@@ -132,6 +138,7 @@ const out = {};
     out.emptyN = items.length;
     out.emptyLabel = items[0] && items[0].label;
     out.emptyGated = items[0] && items[0].gated;
+    out.emptyCls = items[0] && items[0].cls;
     out.emptyId = items[0] && items[0].id;
     await items[0].act(vm);
     await Promise.resolve();
@@ -353,6 +360,42 @@ const out = {};
     out.catPostFailRetryRet = await vm.ctxMarkToggle("category", "Movies");
     out.catPostFailRetryPostN = vm.rec.post.length;
   }
+  // 19. D18/D19 色样同管线 + 状态三态 + 回执刷新: 未带=none / 部分=partial / 全员=all
+  {
+    const scope = { keys: [], hashes: ["h1", "h2"], closure: new Set(["h1", "h2"]) };
+    const noneVm = mkVm(MK, scope, { h1: { tags: [], category: "" }, h2: { tags: [], category: "" } });
+    out.stateNone = MM.ctxMarkMenuItems.call(noneVm).map((i) => i.markState);
+    const partVm = mkVm(MK, scope, { h1: { tags: ["在追"], category: "" }, h2: { tags: [], category: "" } });
+    out.statePartial = MM.ctxMarkMenuItems.call(partVm).map((i) => i.markState);
+    const allVm = mkVm(MK, scope, { h1: { tags: ["在追", "HHan"], category: "Movies" }, h2: { tags: ["在追", "HHan"], category: "Movies" } });
+    out.stateAll = MM.ctxMarkMenuItems.call(allVm).map((i) => i.markState);
+    out.stateFills = MM.ctxMarkMenuItems.call(allVm).map((i) => i.vmkFill);
+    out.fillExprAll = RM.vmkFillExpr.call(allVm, "1") === out.stateFills[1]
+      && RM.vmkFillExpr.call(allVm, "2") === out.stateFills[2]
+      && RM.vmkFillExpr.call(allVm, "3") === out.stateFills[0];
+    const before = allVm.ctxMarkRefresh;
+    await allVm.ctxMarkToggle("tag", "在追");
+    out.refreshBumped = allVm.ctxMarkRefresh === before + 1;
+  }
+  // 19b. D19 边界: 空 closure -> none; memberByHash 缺 hash 跳过, 不误判 partial/all
+  {
+    const emptyVm = mkVm(MK, { keys: [], hashes: [], closure: new Set() }, { h1: { tags: ["在追"], category: "" } });
+    out.stateEmptyClosure = MM.ctxMarkMenuItems.call(emptyVm).map((i) => i.markState);
+    const missingVm = mkVm(MK, { keys: [], hashes: ["h1", "h2"], closure: new Set(["h1", "h2"]) }, { h1: { tags: ["在追"], category: "" } });
+    out.stateMissingMember = MM.ctxMarkMenuItems.call(missingVm).map((i) => i.markState);
+    const missingOnlyVm = mkVm(MK, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, {});
+    out.stateMissingOnly = MM.ctxMarkMenuItems.call(missingOnlyVm).map((i) => i.markState);
+  }
+  // 20. D20: 6 预置专属图标 + 未配 icon 的自定义项按色号槽位自动回落(逐项可区分)
+  {
+    const pVm = mkVm(constants.visual_marker_presets, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: { tags: [], category: "" } });
+    out.d20PresetIcons = MM.ctxMarkMenuItems.call(pVm).map((i) => i.icon.use);
+    const custom = ["1", "2", "3", "4", "5", "6"].map((c, idx) => ({
+      source: idx % 2 ? "category" : "tag", value: "v" + c, name: "n" + c, color: c,
+    }));
+    const cVm = mkVm(custom, { keys: [], hashes: ["h1"], closure: new Set(["h1"]) }, { h1: { tags: [], category: "" } });
+    out.d20SlotIcons = MM.ctxMarkMenuItems.call(cVm).map((i) => i.icon.use);
+  }
   console.log(JSON.stringify(out));
 })();
 """
@@ -375,7 +418,9 @@ def test_vmm_menu_node_battery():
     node = shutil.which("node")
     if not node:
         return
-    r = _run_node(node, _NODE_MENU_PROBE, _RENDER_JS, _MENU_JS)
+    from auto_qb.config import schema
+    constants = schema.schema_payload()["constants"]
+    r = _run_node(node, _NODE_MENU_PROBE, _RENDER_JS, _MENU_JS, json.dumps(constants, ensure_ascii=False))
 
     # 1. 子项含 tag+category 两类源, 映射序, id 前缀按源区分, act 透传 (source, value)
     assert r["itemIds"] == ["vmk-tag:在追", "vmk-cat:Movies",
@@ -383,8 +428,10 @@ def test_vmm_menu_node_battery():
     assert r["itemLabels"] == ["在追", "待删", "特殊"], f"子项 label 应为映射 name: {r['itemLabels']}"
     assert r["itemKinds"] == ["item", "item", "item"] and r["itemGated"] == [False, False, False], r
     assert r["itemIcons"] == [
-        "#i-layers", "#i-folder", "#i-layers"
-    ], f"tag 用 #i-layers, category 用 #i-folder: {r['itemIcons']}"
+        "#" + constants["visual_marker_slot_icons"][2],
+        "#" + constants["visual_marker_slot_icons"][0],
+        "#" + constants["visual_marker_slot_icons"][1],
+    ], f"未配 icon 的旧条目应按槽位分配内置图标: {r['itemIcons']}"
     assert r["itemNoKey"] is True, "动态子项不得带 key 字段"
     assert r["itemActTagRet"] is True and r["itemActTagPost"] == {
         "action": "add_tags",
@@ -408,7 +455,9 @@ def test_vmm_menu_node_battery():
 
     # 2. 空映射(无任何条目) -> 空态灰项跳设置; 仅 category 源不算空映射
     assert r["emptyN"] == 1 and r["emptyId"] == "vmk-empty", f"空映射应给唯一空态项: {r}"
-    assert "未配置标识" in r["emptyLabel"] and r["emptyGated"] is True, r
+    assert "未配置标识" in r["emptyLabel"] and r["emptyGated"] is False and r["emptyCls"] == "muted", (
+        f"空态项应灰态可点(cls=muted, gated=false, 否则 ctxRun 短路跳设置永不可达): {r}"
+    )
     assert r["emptyOpenSettings"] == 1 and r["emptyHubGo"] == [
         "webui"
     ] and r["emptyMenuHidden"] is True, (f"空态项点击应跳设置 WebUI 卡并收菜单: {r}")
@@ -602,6 +651,28 @@ def test_vmm_menu_node_battery():
     assert r["catPostFailBusyAfter"] is False, "category 回执失败路径 busy 闸必须复位"
     assert r["catPostFailRetryRet"] is True and r["catPostFailRetryPostN"] == 2, f"category 回执失败后应可再次发起: {r}"
 
+    # 19. D18/D19 色样同管线 + 状态三态 + 命令回执刷新
+    assert r["itemFills"] == [
+        "color-mix(in srgb, var(--vmk-slot-3) var(--vmk-tint-w), var(--bg))",
+        "color-mix(in srgb, var(--vmk-slot-1) var(--vmk-tint-w), var(--bg))",
+        "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w), var(--bg))",
+    ], f"色样应与打标后行底色同管线(vmkFillExpr): {r['itemFills']}"
+    assert r["fillExprAll"] is True, "色样表达式应逐槽取自 vmkFillExpr 单点"
+    assert r["stateNone"] == ["none", "none", "none"], f"未带标识应三枚均留空: {r['stateNone']}"
+    assert r["statePartial"] == ["partial", "none", "none"], f"部分已带应仅该项半透明勾: {r['statePartial']}"
+    assert r["stateAll"] == ["all", "all", "all"], f"全员已带应三枚均实勾: {r['stateAll']}"
+    assert r["refreshBumped"] is True, "命令回执后应递增 ctxMarkRefresh 触发现算刷新"
+    assert r["stateEmptyClosure"] == ["none", "none", "none"], f"空 closure 应全为 none: {r['stateEmptyClosure']}"
+    assert r["stateMissingMember"] == ["partial", "none",
+                                       "none"], (f"memberByHash 缺 hash 应跳过且不误判 partial/all: {r['stateMissingMember']}")
+    assert r["stateMissingOnly"] == ["none", "none", "none"], f"全部缺员应全为 none: {r['stateMissingOnly']}"
+
+    # 20. D20: 6 预置专属图标 + 未配 icon 自定义项逐槽互异回落
+    assert r["d20PresetIcons"] == ["#" + p["icon"] for p in constants["visual_marker_presets"]], r["d20PresetIcons"]
+    assert len(set(r["d20PresetIcons"])) == 6 and all(s.startswith("#i-") for s in r["d20PresetIcons"])
+    assert r["d20SlotIcons"] == ["#" + s for s in constants["visual_marker_slot_icons"]], r["d20SlotIcons"]
+    assert len(set(r["d20SlotIcons"])) == 6, "未配 icon 的自定义项按槽位回落须逐项可区分"
+
 
 def test_vmm_menu_wiring_static():
     """静态守阵: 注册表父项/装载序/mixin/state 键/动作接线"""
@@ -641,11 +712,16 @@ def test_vmm_menu_wiring_static():
 
     state = open(_STATE_JS, encoding="utf-8").read()
     assert "ctxMarkBusy: false" in state, "state.js 须声明 ctxMarkBusy(在途闸, 未声明不进响应式)"
+    assert "ctxMarkRefresh: 0" in state, "state.js 须声明 ctxMarkRefresh(D19 回执刷新响应式锚)"
 
     menu_js = open(_MENU_JS, encoding="utf-8").read()
     assert 'window.AQB_VMK_MENU = {' in menu_js, "visual_markers_menu.js 缺 AQB_VMK_MENU 挂载面"
     for needle in (
         "ctxMarkMenuItems()",
+        "ctxMarkScopeState(source, value)",
+        "this.vmkFillExpr(it.slot)",
+        '"#" + sym',
+        "this.ctxMarkRefresh = (this.ctxMarkRefresh || 0) + 1;",
         "async ctxMarkToggle(source, value)",
         'this._ctxScope()',
         '"/api/tags"',
@@ -660,4 +736,20 @@ def test_vmm_menu_wiring_static():
         assert needle in menu_js, f"visual_markers_menu.js 缺接线 {needle}"
     assert "/api/tags/post" not in menu_js and "/api/torrents/bulk_tags" not in menu_js, (
         "不得新开端点(走既有 /api/tags + /api/categories + /api/torrents/bulk)"
+    )
+
+    # D18/D19 模板分支静态守阵: 色样/三态/无键位槽/在途灰态/灰态类绑定缺一即红
+    tpl = open(_CTX_TPL, encoding="utf-8").read()
+    for needle in (
+        'v-else-if="sit.vmkFill || sit.noKbd"',
+        '[sit.cls, { \'is-gated\': sit.gated || !!ctxMarkBusy,',
+        "'vmk-mark-all': sit.markState === 'all'",
+        "'vmk-mark-part': sit.markState === 'partial'",
+        'v-if="sit.vmkFill" class="vmk-swatch" :style="{ \'--vmk-fill\': sit.vmkFill }"',
+        'v-if="sit.markState && sit.markState !== \'none\'" class="ico ico-sm ctx-tick"',
+        '@click="ctxRun(sit)"',
+    ):
+        assert needle in tpl, f"ctx-menus.html 缺 D18/D19 模板绑定 {needle}"
+    assert 'cls: "muted"' in menu_js and "gated: false" in menu_js, (
+        "空态项须灰态可点(cls:muted, gated:false), 否则 ctxRun 短路跳设置不可达"
     )

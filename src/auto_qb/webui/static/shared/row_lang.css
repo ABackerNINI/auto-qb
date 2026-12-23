@@ -33,6 +33,8 @@
  * - --rl-zebra-tint  wave 斑马行 tint(回退 rgba(255,255,255,.03))
  * - --rl-wave-tint   wave 扫层=高亮终色(回退 rgba(255,255,255,.12), 与 flat hover 同档 ——
  *                    验收修正: 旧 9% 与斑马 3% 过近, 用户读作"斑马纹与 hover 分不清")
+ * - --rl-hover-overlay / --rl-sel-overlay  D16 标识底色常驻后的状态半透明叠加令牌(白 12% /
+ *                    accent 10%, 叠在 --vmk-fill 之上, 不替换底色; 消费点在 visual_markers.css)
  *
  * 阶段口径: flat(A) 组与 wave(B) 组均已落地; 两语言共用的行缝归零/左条/选中基础各组自带。
  * 状态底重锚(阶段 4, 计划 §04-4)已落地: expanded/search-hit 两语言各写「行板 + 吸左首格」
@@ -50,6 +52,18 @@
  * data-theme, 非 prism 皮肤无该属性); 令牌一律直呼皮肤令牌名(--bg-elev/--border-strong/...
  * 名集相等由 test_frontend_skin_css_token_parity 守阵兜底)。
  */
+
+/* D16 状态叠加令牌单点: 半透明层叠在标识 --vmk-fill 之上(四皮肤 + prism 五主题共用, 逐主题现读);
+ * 与 --rl-hover-solid / --rl-sel-solid 的不透明纯色(替换式旧口径)分家 —— 后者仍服务零标识行。 */
+:root {
+  --rl-hover-overlay: rgba(255,255,255,.12);
+  --rl-sel-overlay: rgba(58,166,166,.10);
+}
+/* 亮主题(frost/golden)白 12% 在浅底上不足 4 通道差, 改浅底暗叠加(accent 族), 仍走同一条 shared 规则 */
+html[data-theme="frost"], html[data-theme="golden"] {
+  --rl-hover-overlay: rgba(20,38,68,.10);
+  --rl-sel-overlay: rgba(77,88,196,.14);
+}
 
 /* ---------------------------------------------------------------- wave(B): 斑马纹 + 「波即高亮」扩散波
  * 规格单点 = 计划 26-10-30-0217 §03 模板 B mock(.mk-b) + §06 D4 追记五(终版):

@@ -19,6 +19,7 @@ from ..schema.fields import (
     TRANSFER_TARGET_TYPES,
     VISUAL_MARKER_COLOR_SLOTS,
     VISUAL_MARKER_EFFECTS,
+    VISUAL_MARKER_ICONS,
     VISUAL_MARKER_SOURCES,
 )
 from .core import (
@@ -88,7 +89,7 @@ KNOWN_WEB_KEYS = {
 # WEBUI 视觉标识映射(计划 26-12-16-0230 §03① / §04 S1, D6/D9/D11/D12): web.visual_markers 段键集
 # 与条目键集(优先级 = markers 列表顺序, 无 priority 字段 —— 出现即按未知键 fail-fast)
 KNOWN_VISUAL_MARKERS_KEYS = {"markers"}
-KNOWN_VISUAL_MARKER_ENTRY_KEYS = {"source", "value", "name", "color", "effect"}
+KNOWN_VISUAL_MARKER_ENTRY_KEYS = {"source", "value", "name", "color", "effect", "icon"}
 
 # 种子转移(计划 26-10-31-0306 §03): web.transfer 段与 target 条目的合法键
 KNOWN_TRANSFER_KEYS = {"targets"}
@@ -1124,12 +1125,14 @@ def _validate_transfer(spec: dict | None, errors: List[str]) -> None:
 
 
 def _validate_visual_markers(spec: Any, where: str, errors: List[str]) -> None:
-    """校验 web.visual_markers(视觉标识映射, 计划 26-12-16-0230 §03① / S1, D6/D9/D11/D12)
+    """校验 web.visual_markers(视觉标识映射, 计划 26-12-16-0230 §03① / S1, D6/D9/D11/D12; 26-12-23-1850 D20)
 
-    形状: {markers: [{source: tag|category, value, name, color: 色号槽位 1~6, effect: background}]}
+    形状: {markers: [{source: tag|category, value, name, color: 色号槽位 1~6, effect: background,
+      icon?: VISUAL_MARKER_ICONS 白名单}]}
     - 整段缺省/无 markers 合法(= 6 项系统预置); markers: [] 合法(= 清空, 零视觉变化);
     - 逐项聚合校验: 未知键 fail-fast(priority 不是字段 —— 优先级 = 列表顺序) / source 枚举 /
-      value 与 name 非空字符串 / color 色号槽位 / effect 枚举(v1 仅 background; 缺字段/空串回落 background);
+      value 与 name 非空字符串 / color 色号槽位 / effect 枚举(v1 仅 background; 缺字段/空串回落 background) /
+      icon 可选白名单(缺字段/空串回落按色号槽位分配内置图标; 非法含 emoji 聚合报错);
     - 同一 (source, value) 不可重复(映射歧义, 列表序优先级下后者永无机会命中);
     - 全部进 errors 聚合不抛 —— 保存被 400 拦下, 不落盘。
     """
@@ -1175,7 +1178,7 @@ def _validate_visual_markers(spec: Any, where: str, errors: List[str]) -> None:
         color = item.get("color")
         if color is None or (isinstance(color, str) and not color.strip()):
             errors.append(f"{w}.color: 不能为空, 可选色号: {'/'.join(VISUAL_MARKER_COLOR_SLOTS)}")
-        elif isinstance(color, bool) or str(color) not in VISUAL_MARKER_COLOR_SLOTS:
+        elif isinstance(color, bool) or str(color).strip() not in VISUAL_MARKER_COLOR_SLOTS:
             errors.append(f"{w}.color: 色号非法: '{color}', 可选色号: {'/'.join(VISUAL_MARKER_COLOR_SLOTS)}")
         # effect: 可选枚举(v1 仅 background=底色); 缺键 / None / 空串(含纯空白) = 回落 background(D9)
         # —— 与 loader(_load_visual_markers 的 strip 后回落 background)和 _strip_none 同口径:
@@ -1184,8 +1187,16 @@ def _validate_visual_markers(spec: Any, where: str, errors: List[str]) -> None:
             effect = item["effect"]
             if effect is None or (isinstance(effect, str) and not effect.strip()):
                 pass  # 留空 = 回落 background(D9)
-            elif not isinstance(effect, str) or effect not in VISUAL_MARKER_EFFECTS:
+            elif not isinstance(effect, str) or effect.strip() not in VISUAL_MARKER_EFFECTS:
                 errors.append(f"{w}.effect: 取值非法: '{effect}', 可选: {'/'.join(VISUAL_MARKER_EFFECTS)}")
+        # icon: 可选白名单(D20); 缺键 / None / 空串(含纯空白) = 读侧按 color 槽位分配内置图标;
+        # 非法值(含 emoji / 非白名单 symbol / #i-* / 非字符串)进 errors 聚合, 与 _strip_none 同口径。
+        if "icon" in item:
+            icon = item["icon"]
+            if icon is None or (isinstance(icon, str) and not icon.strip()):
+                pass  # 留空 = 按槽位回落内置图标(D20)
+            elif not isinstance(icon, str) or icon.strip() not in VISUAL_MARKER_ICONS:
+                errors.append(f"{w}.icon: 图标非法: '{icon}', 可选 symbol: {', '.join(VISUAL_MARKER_ICONS)}")
         # 同一 (source, value) 去重(仅在两键各自合法时比较, 报错不重复叠加)
         value_s = item.get("value")
         if source_ok and isinstance(value_s, str) and value_s.strip():

@@ -1,7 +1,9 @@
-"""test_visual_markers_editor 测试计划: 「WebUI」卡视觉标识映射编辑器守阵(计划 26-12-16-0230 S1)
+"""test_visual_markers_editor 测试计划: 「WebUI」卡视觉标识映射编辑器守阵(计划 26-12-16-0230 S1;
+ 26-12-23-1850 D20 加图标选择器)
 
 ## 背景
-设置页「WebUI」卡新增「视觉标识」块: 匹配器列表增删改排(拖拽/上移、下移按钮 = 优先级) + 色号预览。
+设置页「WebUI」卡新增「视觉标识」块: 匹配器列表增删改排(拖拽/上移、下移按钮 = 优先级) + 色号预览 +
+可选图标选择器(白名单同源 schema constants, 留空按槽位自动, D20)。
 行为层在 shared/visual_markers.js, 模板在 shared/tpl/visual-markers.html(x-template 组件),
 编辑直接落 cfg.tree.config.web.visual_markers(整对象替换, 脏标记/保存/放弃走全局 actbar)。
 本文件守阵两层: 1. node 真跑写路径喂后端 validate_config(两端对「合法配置」认定一致:
@@ -16,7 +18,7 @@ mixin+component / 挂载面 / 拖拽与色号预览 / saveError 展示 / CSS 类
 - test_vm_editor_wiring: 静态接线守阵 —— app.js mixin+component; 四份 manifest 成对登记且
   装载序 bt_backup_editor.js < visual_markers.js < app.js(与分片 visual-markers.html);
   settings-detail.html 的 hub.view === 'webui' 分支挂载 <aq-visual-markers>; 模板: 拖拽
-  排序/上移·下移按钮/增删/编辑/色号预览(色板槽位类)/saveError 聚合报错展示; 模板不得以
+  排序/上移·下移按钮/增删/编辑/色号预览(色板槽位类)/D20 图标白名单选择器与预览/saveError 聚合报错展示; 模板不得以
   ⋮/↑/↓ 字符代图标(拖拽/上移/下移全部用 #i-drag/#i-arrow-up/#i-arrow-down SVG); state.js
   vmk 视图态(不持久化, 无 localStorage); 共享层 .vmk-* 类成对
 """
@@ -80,6 +82,9 @@ out.treeUntouched = clone(vm.cfg.tree.config.web);
 out.siblingsDefault = siblings();
 out.slotFallback = vm.vmSlot("9");
 out.slotOk = vm.vmSlot("3");
+out.iconWhitelist = vm.vmkIcons();
+out.slotIcons = vm.vmkSlotIcons();
+out.presetIconUses = vm.vmList.map((m) => vm.vmIconUse(m));
 
 // ---- 2. 未配置时点新增: 生效列表(预置)整体落树 + 新条目追加在末尾, 展开该行
 vm.vmAdd();
@@ -99,7 +104,14 @@ vm.vmSet(0, "source", "category");
 vm.vmSet(0, "value", "动画");
 vm.vmSet(0, "name", "番剧");
 vm.vmSet(0, "color", "3");
+vm.vmSet(0, "icon", "i-bolt");
 out.patched = clone(vm.cfg.tree.config.web.visual_markers.markers);
+out.iconPickedUse = vm.vmIconUse(vm.vmList[0]);
+out.slotFallbackUse = vm.vmIconUse({ color: "5" });
+out.badIconUse = vm.vmIconUse({ color: "3", icon: "#i-bogus" });
+vm.vmSet(0, "icon", "");
+out.iconCleared = clone(vm.cfg.tree.config.web.visual_markers.markers[0]);
+out.iconClearedUse = vm.vmIconUse(vm.vmList[0]);
 out.siblingsPatched = siblings();
 
 // ---- 4. 追加两条 -> ↑↓ / 越界 / 拖拽中途 / 拖到尾 / 展开下标随条目走
@@ -186,6 +198,16 @@ out.afterEnter = clone(vm.vmk);
 // ---- 10. toast 均有 detail(回执契约)
 out.toasts = vm.toasts.map((t) => ({ text: t[0], detail: t[3] && t[3].detail }));
 
+// ---- 11. D20 兜底: schema constants 缺席时与 VMR_ENGINE.icon 同口径(正则形态白名单 + 6 槽回落)
+vm.cfg.schema.constants = {};
+out.noConstantsIconUses = [
+  vm.vmIconUse({ color: "2", icon: "i-bolt" }),
+  vm.vmIconUse({ color: "2" }),
+  vm.vmIconUse({ color: "5", icon: "#i-trash" }),
+  vm.vmIconUse({ color: "6", icon: "\ud83d\udd1d" }),
+];
+out.noConstantsSlotIcons = vm.vmkSlotIcons();
+
 console.log(JSON.stringify(out));
 """
 
@@ -229,6 +251,10 @@ def test_vm_write_path_passes_config_contract():
     assert rep["siblingsDefault"] == rep["siblingsExpected"], "只读展示不该动同级 web 键"
     assert rep["defaultReadout"] == "6 个视觉标识", rep["defaultReadout"]
     assert rep["slotFallback"] == "1" and rep["slotOk"] == "3", "色号归一(非法回落槽位 1)不对"
+    # D20: 图标白名单与槽位回落图标同源 schema constants; 预置逐项图标预览与后端一致
+    assert rep["iconWhitelist"] == constants["visual_marker_icons"], "编辑器图标白名单未取 schema constants"
+    assert rep["slotIcons"] == constants["visual_marker_slot_icons"], "编辑器槽位回落图标未取 schema constants"
+    assert rep["presetIconUses"] == ["#" + p["icon"] for p in constants["visual_marker_presets"]]
 
     # ---- 2. 未配置时新增: 生效列表(6 预置)整体落树 + 新条目追加在末尾(模板五字段标量全字符串), 展开新行
     markers_added = rep["treeAfterAdd"]["visual_markers"]["markers"]
@@ -253,7 +279,22 @@ def test_vm_write_path_passes_config_contract():
         "name": "番剧",
         "color": "3",
         "effect": "background",
+        "icon": "i-bolt",
     }, rep["patched"][0]
+    assert validate_config({"config": {"web": {"visual_markers": {"markers": rep["patched"]}}}}) == []
+    assert rep["iconPickedUse"] == "#i-bolt"
+    assert rep["slotFallbackUse"] == "#" + constants["visual_marker_slot_icons"][4]
+    assert rep["badIconUse"] == "#" + constants["visual_marker_slot_icons"][2]
+    assert rep["iconCleared"]["icon"] == ""
+    assert rep["iconClearedUse"] == "#" + constants["visual_marker_slot_icons"][2]
+    assert validate_config({"config": {"web": {"visual_markers": {"markers": [rep["iconCleared"]]}}}}) == []
+    # constants 缺席兜底与 VMR_ENGINE.icon 同口径(形态正则 + 6 槽回落, 不得放行任意串/全回落 #i-layers)
+    assert rep["noConstantsIconUses"] == ["#i-bolt"] + [
+        "#" + constants["visual_marker_slot_icons"][1],
+        "#" + constants["visual_marker_slot_icons"][4],
+        "#" + constants["visual_marker_slot_icons"][5],
+    ], f"constants 缺席时编辑器图标兜底口径分叉: {rep['noConstantsIconUses']}"
+    assert rep["noConstantsSlotIcons"] == list(constants["visual_marker_slot_icons"])
     assert rep["siblingsPatched"] == rep["siblingsExpected"], "编辑写回把同级 web 键丢了/改了(保存会清掉 ctx_menu 等配置)"
 
     # ---- 4. 排序语义: 列表序即优先级
@@ -359,6 +400,18 @@ def test_vm_editor_wiring():
     assert "$root.vmkSlots()" in tpl and "$root.vmSlotLabel(c)" in tpl, "缺色号槽位下拉"
     # 源/效果选项来自 schema constants(vmkSources/vmkEffects), 不手抄第二份值域
     assert "$root.vmkSources()" in tpl and "$root.vmkEffects()" in tpl, "源/效果选项未从 schema constants 取"
+    # D20 图标选择器: 白名单同源 schema constants(vmkIcons), 预览走 vmIconUse, 留空按槽位自动
+    assert "$root.vmkIcons()" in tpl and "$root.vmIconUse(m)" in tpl, "编辑器缺图标选择器/预览接线"
+    assert '<option value="">按槽位自动</option>' in tpl, "图标选择器缺「按槽位自动」留空档"
+    assert "vmkIcons()" in js and "vmkSlotIcons()" in js and "vmIconUse(m)" in js, (
+        "visual_markers.js 缺 D20 图标白名单/槽位回落方法"
+    )
+    from auto_qb.config import schema
+    m_fb = re.search(r"const VMK_FALLBACK_SLOT_ICONS = \[([^\]]+)\];", js)
+    assert m_fb, "visual_markers.js 缺 VMK_FALLBACK_SLOT_ICONS 兜底常量"
+    fb = re.findall(r'"([a-z0-9-]+)"', m_fb.group(1))
+    assert tuple(fb) == tuple(schema.VISUAL_MARKER_SLOT_ICONS
+                             ), (f"VMK_FALLBACK_SLOT_ICONS 与 schema.VISUAL_MARKER_SLOT_ICONS 漂移: {fb}")
     # 一键清空 + 恢复预置
     assert "$root.vmClearAll()" in tpl and "$root.vmResetPresets()" in tpl, "缺一键清空/恢复预置钮"
     # 聚合报错展示: cfg.saveError 由 cfgSave 写入(config_editor.js 单点), 编辑器块内 pre-wrap 展开

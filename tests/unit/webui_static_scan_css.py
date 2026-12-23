@@ -268,21 +268,22 @@ def _scan_progress_val_parity(problems):
 
 
 def _scan_ctx_sub_width(problems):
-    """右键菜单次级子面板宽度守阵: 四皮肤 `.ctx-sub` min-width 互证同值 260px + menu.js 首帧估宽算术绑定(2026-11-13)
+    """右键菜单次级子面板宽度守阵: 四皮肤 `.ctx-sub` min-width 互证同值 196px + menu.js 首帧估宽算术绑定(D17 收紧)
 
     五处数字耦合(四皮肤 components.css 的 min-width 各一份 + menu.js::_subOverflowsRight 首帧估宽)此前
     零守阵, 单边改动即静默复发两种故障:
-    - 某皮肤 min-width 回退(260 -> 190): 该皮肤子菜单 label+键帽放不下折行(260 = 最长项
-      「开启自动种子管理」104px + 键帽「Shift + T」约 75px, 单行实需约 246 取整留余);
+    - 某皮肤 min-width 回退(低于与 .ctx-menu 同档的 196px): 该皮肤短名子面板也跟着缩窄;
+      D17 只收紧不截断、不换行, 长名靠 .ctx-sub .ctx-item .ctx-text{min-width:auto;white-space:nowrap}
+      自然撑开, 标识子菜单去掉 88px 键位槽后典型行落在 196px 下限内;
     - 估宽与 min-width 脱钩: _subOverflowsRight 按估宽先判子面板翻不翻, 估宽 < min-width 时首帧按
       窄面板判向, 实测复核(_subFitViewport)前面板已探出视口右缘(用户报"二级菜单部分出现在屏幕外")。
     钉两件事(缺一即红):
     1. 四皮肤 `<ui>/css/components.css` 基础 `.ctx-sub` 规则各恰 1 条, 体内 min-width 四值互证同值
-       且 == 260px(单皮肤回退 = 四皮肤静默分叉, 该皮肤折行);
-    2. `_subOverflowsRight` 的 probeRight 第二参 == min-width 260 + 内边距 12(=272; JS 写字面量 272
-       或表达式 260 + 12 均认) —— 与 CSS 侧算术绑定, 改宽度漏同步 JS(或反之)即红。
+       且 == 196px(单皮肤回退 = 四皮肤静默分叉);
+    2. `_subOverflowsRight` 的 probeRight 第二参 == min-width 196 + 内边距 12(=208; JS 写字面量 208
+       或表达式 196 + 12 均认) —— 与 CSS 侧算术绑定, 改宽度漏同步 JS(或反之)即红。
     """
-    want, pad = 260, 12
+    want, pad = 196, 12
     vals = {}
     for ui in _UI_ALL:
         path = os.path.join(STATIC_ROOT, ui, "css", "components.css")
@@ -309,7 +310,7 @@ def _scan_ctx_sub_width(problems):
     if drifted:
         problems.append(
             f"{'+'.join(drifted)} 皮肤 `.ctx-sub` min-width = {vals[drifted[0]]:g}px(应 {want}px) —— "
-            "260 = 最长项「开启自动种子管理」+ 键帽「Shift + T」单行实需约 246 取整留余, 回退即折行复发"
+            "D17 只收紧不截断: 196 与 .ctx-menu 同下限, 长名自然撑开不换行, 回退即单皮肤分叉"
         )
     menu_path = os.path.join(STATIC_ROOT, "shared", "menu.js")
     menu = open(menu_path, encoding="utf-8").read()
@@ -345,14 +346,16 @@ def _scan_ctx_kbd_slot(problems):
     恒渲染键位槽(ctx-menus.html 一级/次级 .ctx-kbd-slot)把「键位列几何」从键帽文本宽度解耦:
     无论该项有无键位, 每行都占同一固定列宽(min-width), 显影(按住反引号)只切键帽
     opacity/visibility, 文字位置永不位移(I3); 无键位项槽内留白(不渲染 kbd)。数字是外观定案
-    B 档(槽宽 88 / 槽距 0, 2026-11-14 用户拍板; 子面板回 260 / 菜单 259), 落皮肤专属布局层
+    B 档(槽宽 88 / 槽距 0, 2026-11-14 用户拍板; D17 收紧后子面板下限 196 / 菜单 196), 落皮肤专属布局层
     四皮肤同值, 守阵钉住防止单皮肤静默回退。
     钉四件事(缺一即红):
     1. 四皮肤 components.css 基础 `.ctx-item .ctx-kbd-slot` 规则各恰 1 条, 体内 min-width
        与 margin-left 四值互证同值且 == 88 / 0(0 允许无单位写法; 单皮肤回退 = 该皮肤各行
        label 右缘不对齐);
-    2. 四皮肤 `.ctx-item` 基础规则 gap 四值互证 == 9px(W4 五处连锁之一, 与 .ctx-sub 260 /
-       menu.js 272 / _scan_ctx_sub_width want,pad 同口径);
+    2. 四皮肤 `.ctx-item` 基础规则 gap 四值互证 == var(--ctx-item-gap)(D17 间距单点,
+       共享 console_hub_panels.css 钉 --ctx-item-gap: 6px, 与 .ctx-sub 196 / menu.js 208 /
+       _scan_ctx_sub_width want,pad 同口径), padding 钉 var(--sp-8) var(--sp-8)
+       (D17 收紧 8px, 单皮肤回退 11px 即红);
     3. 共享 console_hub_panels.css 有 `.ctx-item .ctx-kbd-slot { flex: none; text-align: right; }`
        结构单点(四皮肤 index.html 全 link => 同构), 且共享侧不带 min-width/margin-left
        (外观数字只在皮肤专属层, 共享结构侧不分裂第二份宽度口径);
@@ -361,7 +364,7 @@ def _scan_ctx_kbd_slot(problems):
        上限)与正则同款 —— 前端漏写/拆块即红, 不会静默漏检(与 _scan_ctx_sub_width 解析
        .ctx-sub 同款口径)。
     """
-    want_min, want_margin, want_gap = 88, 0, 9
+    want_min, want_margin, want_gap = 88, 0, 6
     slot_re = r"\.ctx-item \.ctx-kbd-slot\s*\{([^{}]*)\}"
     item_re = r"(?m)^\.ctx-item\s*\{([^{}]*)\}"
     vals_min, vals_margin, vals_gap = {}, {}, {}
@@ -386,14 +389,28 @@ def _scan_ctx_kbd_slot(problems):
         if len(items) != 1:
             problems.append(f"{rel} 基础 `.ctx-item` 规则数 = {len(items)}(应恰 1 条) —— gap 连锁守阵无处落")
             continue
-        g = re.search(r"gap\s*:\s*([0-9.]+)px", items[0])
-        if not g:
-            problems.append(f"{rel} `.ctx-item` 缺 gap —— W4 五处连锁之一失锚")
+        g = re.search(r"gap\s*:\s*([^;]+)", items[0])
+        if not g or g.group(1).strip() != "var(--ctx-item-gap)":
+            problems.append(
+                f"{rel} `.ctx-item` gap 应走共享单点 var(--ctx-item-gap)(实测 {g.group(1).strip() if g else '缺'}) —— D17 间距单点失锚"
+            )
             continue
-        vals_gap[ui] = float(g.group(1))
-    for label, vals, want in (
-        ("min-width", vals_min, want_min), ("margin-left", vals_margin, want_margin), ("gap", vals_gap, want_gap)
-    ):
+        p = re.search(r"padding\s*:\s*([^;]+)", items[0])
+        if not p or p.group(1).strip() != "var(--sp-8) var(--sp-8)":
+            problems.append(
+                f"{rel} `.ctx-item` padding 应为 var(--sp-8) var(--sp-8)(D17 收紧 8px, 实测 {p.group(1).strip() if p else '缺'}) —— 单皮肤回退即键帽右缘错位"
+            )
+            continue
+        vals_gap[ui] = want_gap
+    shared = os.path.join(STATIC_ROOT, "shared", "console_hub_panels.css")
+    shared_text = re.sub(r"/\*.*?\*/", "", open(shared, encoding="utf-8").read(), flags=re.S)
+    tg = re.search(r"--ctx-item-gap\s*:\s*([0-9.]+)px", shared_text)
+    if not tg or float(tg.group(1)) != want_gap:
+        problems.append(
+            f"shared/console_hub_panels.css --ctx-item-gap 应 = {want_gap}px(实测 {tg.group(1) if tg else '缺'}) —— "
+            "四皮肤 gap 共享单点失锚"
+        )
+    for label, vals, want in (("min-width", vals_min, want_min), ("margin-left", vals_margin, want_margin)):
         if len(vals) < len(_UI_ALL):
             continue  # 缺口已在上面逐皮肤报出
         if len(set(vals.values())) > 1:
@@ -407,8 +424,8 @@ def _scan_ctx_kbd_slot(problems):
                 f"{'+'.join(drifted)} 皮肤 {label} = {vals[drifted[0]]:g}(应 {want}) —— "
                 "改数字须四皮肤 components.css + 守阵锚值同步(§08 菜单加宽连锁)"
             )
-    shared = os.path.join(STATIC_ROOT, "shared", "console_hub_panels.css")
-    shared_text = re.sub(r"/\*.*?\*/", "", open(shared, encoding="utf-8").read(), flags=re.S)
+    if len(vals_gap) < len(_UI_ALL):
+        pass  # gap 缺口已在上面逐皮肤报出
     shared_slots = re.findall(slot_re, shared_text)
     if len(shared_slots) != 1:
         problems.append(

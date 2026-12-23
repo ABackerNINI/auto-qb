@@ -2,34 +2,64 @@ key: webui-visual-marker-menu-ux
 topic: webui-visual-marker-menu-ux
 plan: memory-bank/plans/26-12-23-1850-plan-webui-visual-marker-menu-ux.html
 issues: []
-status: Open
+status: Done
 steps_provisional: false
 steps:
 - id: layer-order
-  state: open
-  evidence: ''
-  updated: 2026-12-23 18:50
+  state: done
+  evidence: 'D16 shared 叠加口径落地: row_lang.css 叠加令牌 + visual_markers.css 常驻 --vmk-fill/半透明叠加 + architecture/webui.md 同步; unit 13 passed, visual-markers e2e 27 passed(四皮肤+prism五主题), main-table-pinned hover/matrix/selected e2e 41 passed'
+  updated: 2026-12-23 19:23
 - id: menu-geometry
-  state: open
-  evidence: ''
-  updated: 2026-12-23 18:50
+  state: done
+  evidence: D17 四皮肤 .ctx-sub 260→196px, .ctx-item padding→8px/gap→共享 --ctx-item-gap:6px, 长名 nowrap 自然撑开; menu.js 估宽 272→208 保留钳位与 flip-x; 守阵同步扫描单源; unit 58 passed, menus+colstyle e2e 70 passed
+  updated: 2026-12-23 19:30
 - id: menu-items
-  state: open
-  evidence: ''
-  updated: 2026-12-23 18:50
+  state: done
+  evidence: 'D18/D19 落地: vmkFillExpr 同源色样(.ctx-vmk-tail .vmk-swatch 消费 --vmk-fill)、图标→名称→色样+勾右对齐、标识子菜单含空态不占88px槽、ctxMarkScopeState 三态(实勾/半透明勾.45/留空, 仅降 tick 亮度)、打开现算+ctxMarkRefresh 回执刷新+ctxMarkBusy 在途灰态; unit 58 passed, quickmark e2e 26 passed, visual-markers+menus e2e 69 passed/8 skipped'
+  updated: 2026-12-23 19:48
 - id: icon-config
-  state: open
-  evidence: ''
-  updated: 2026-12-23 18:50
+  state: done
+  evidence: 'D20 落地: 配置条目新增可选 icon 与四皮肤既有 SVG symbol 白名单同源 schema constants, 6 预置各配专属图标, 未配按色号槽位自动分配互异内置图标; validate_config/loader/models/schema/groups 同步与非法 icon 聚合报错; 读侧编译与 ctxMarkMenuItems 消费条目 icon 并同步头注释; 设置页编辑器加图标选择器与预览(白名单同源); 定向单测全绿(见 kb.baseline)'
+  updated: 2026-12-23 19:57
 - id: guards
-  state: open
-  evidence: ''
-  updated: 2026-12-23 18:50
+  state: done
+  evidence: 同步模板类→CSS 配对闸(vmk-icon)与配置/编辑器/渲染/菜单单测、schema 常量键与白名单同源四皮肤 SVG symbol 守阵、测试计划清单; e2e 补四皮肤每项图标互异/预览色样与三态/旧配置槽位回落/长名不截断, 叠加态通道常驻守阵复核通过; 全绿(见 kb.baseline)
+  updated: 2026-12-23 20:09
 events:
 - time: 2026-12-23 18:53
   command: kb.wrap
   step: ''
   from: ''
   to: '建档批: kb.new plan 26-12-23-1850(webui-visual-marker-menu-ux, 5 steps)+task yaml; grilling 四轮拍板 D16-D21 成文(标识底色常驻与状态叠加, 子菜单收紧不截断, 图标+色样+三态与独立图标配置, 编辑器同步, 先立计划不实施); 评审 r1 正确性面 1 派发 0 发现; Review: 代码配置 · 152 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 28ba05dc0e40 · 派发 1 · 轮 1 · 落后 0'
+- time: 2026-12-23 19:23
+  command: kb.step
+  step: layer-order
+  from: open
+  to: done
+- time: 2026-12-23 19:30
+  command: kb.step
+  step: menu-geometry
+  from: open
+  to: done
+- time: 2026-12-23 19:48
+  command: kb.step
+  step: menu-items
+  from: open
+  to: done
+- time: 2026-12-23 19:57
+  command: kb.step
+  step: icon-config
+  from: open
+  to: done
+- time: 2026-12-23 20:09
+  command: kb.step
+  step: guards
+  from: open
+  to: done
+- time: 2026-12-23 20:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '实施批收尾: 5 step 全 done; r1 9 发现(1 major+8 minor)逐条修完(F1空态 gated:true→cls:muted/gated:false+模板 sit.cls 绑定; F2编辑器 vmIconUse constants 缺席兜底正则+6槽; F3 icon/effect/color strip 与 loader 归一; F4 .ctx-item padding 8px 静态+e2e 双钉; F5成员行 hover/选中/反选/search-hit 叠加 e2e; F6展开/search-hit 首格同构 e2e; F7 ctx-menus.html D18/D19 模板静态守阵; F8空 closure/缺员 node 电池; F9 constants 缺席 compile 用例+SLOT_ICONS 与 schema 逐字对账); r2 因评审期补改 e2e 判对象变作废, r3 复评 0 发现收批; test.full 全绿(见 kb.baseline)+定向 e2e 5/5; Review: 代码配置 · 1574 行 · blocker 0 · 修 9 · 入池 0 · 检 9/9 · 基 ad74a4048d69 · 派发 2 · 轮 2 · 复评后修 227 行 · 落后 0'
 hold: ''
-checksum: 323ca648374cb380a5f904e82c1a714f50170c67103aa327cef226e4e6baf048
+checksum: d66778d48bc768ac263e65683fe86b842f9bebf4c5b9793532758f6e564dd6a9

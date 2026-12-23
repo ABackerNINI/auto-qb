@@ -12,8 +12,9 @@
  *      (命中 ≥2 时并排分段, 绝对 px 分段 → 行板与吸左首格同几何)。偏好只进 localStorage
  *      ["autoqb.ui.vmkRender"], 默认 single; 不进配置、不进服务端。范式同 colstyle.js/rowlang.js。
  *   4. 读侧缓存: 登录后/本机免鉴权入页/设置页保存后拉 GET /api/config + /api/config/schema(预置真值
- *      在后端 constants) -> 编译进 state.vmkMap(整份替换); 渲染只读 state.vmkMap, 不另拉。
+ *      与图标白名单在后端 constants) -> 编译进 state.vmkMap(整份替换); 渲染只读 state.vmkMap, 不另拉。
  *      缺键/缺 visual_markers/缺 markers 数组 = 系统预置 6 项; 显式 markers: [] = 清空(零视觉变化)。
+ *      D20: 编译条目带 icon(白名单 symbol id), 未配/非法按色号槽位回落 SLOT_ICONS(逐槽互异)。
  *
  * 记忆化(沿 decorate.js WeakMap + 输入指纹范式): 主表轮询/选中/hover 都会重渲染行, 判定结果按
  * 行对象(组行 = 组对象)进 WeakMap, 指纹 = 映射 sig + 行输入(tags 值/category 值, 组行再加成员数
@@ -30,6 +31,10 @@ const VMR_ENGINE = {
    * 不用 % 停靠点 —— % 随元素宽各自缩放, 首格会被压缩成另一条色带)。 */
   BAND_PX: 96,
 
+  /* 槽位回落图标(D20): 与后端 schema.fields.VISUAL_MARKER_SLOT_ICONS 同源(守阵钉逐字相等),
+   * 索引 = 色号槽位 1..6 - 1; 仅作 constants 缺席时的兜底, 正常路径读 schema payload。 */
+  SLOT_ICONS: ["i-trash", "i-spark", "i-play", "i-shield", "i-hourglass", "i-check"],
+
   /* 颜色槽位归一: 只认 "1".."6"(与后端 schema constants.visual_marker_color_slots 同域),
    * 其余回落 "1"。后端已校验, 这里只对脏数据兜底, 不做第二份校验规则。 */
   slot(v) {
@@ -37,11 +42,25 @@ const VMR_ENGINE = {
     return /^[1-6]$/.test(s) ? s : "1";
   },
 
+  /* 条目图标归一(D20): 白名单真值 = 后端 constants.visual_marker_icons(不在此复制 67 个 symbol);
+   * 非法/留空按 color 槽位回落 constants.visual_marker_slot_icons(兜底 SLOT_ICONS), 逐槽互异。 */
+  icon(raw, slot, constants) {
+    const c = constants && typeof constants === "object" ? constants : {};
+    const allow = Array.isArray(c.visual_marker_icons) ? c.visual_marker_icons : null;
+    const slots = Array.isArray(c.visual_marker_slot_icons) ? c.visual_marker_slot_icons : this.SLOT_ICONS;
+    const s = String(raw && raw.icon != null ? raw.icon : "").trim();
+    const ok = allow ? allow.indexOf(s) >= 0 : /^i-[a-z0-9-]+$/.test(s);
+    if (ok) return s;
+    return slots[Number(slot) - 1] || slots[0] || "i-layers";
+  },
+
   /* 映射数组 -> 编译结果 { sig, items }。条目形状 = 后端 web.visual_markers.markers[]:
-   * { source, value, name, color, effect }。只取渲染所需字段: source 只认 tag|category(其它永不命中),
+   * { source, value, name, color, effect, icon? }。只取渲染所需字段: source 只认 tag|category(其它永不命中),
    * value 去首尾空白(与后端判重归一 / 编辑器 trim 同口径), 空 value 永不命中直接丢弃;
-   * name 缺省回落 value(与编辑器同口径); 列表序 = 优先级序(原样保留)。sig = 整份映射指纹(含顺序)。 */
-  compile(list) {
+   * name 缺省回落 value(与编辑器同口径); icon 走白名单+槽位回落(D20);
+   * 列表序 = 优先级序(原样保留)。sig = 整份映射指纹(含顺序与图标)。
+   * 第二参 opt 可传后端 schema constants(visual_marker_icons / visual_marker_slot_icons)。 */
+  compile(list, opt) {
     const items = [];
     const arr = Array.isArray(list) ? list : [];
     for (let i = 0; i < arr.length; i++) {
@@ -52,7 +71,11 @@ const VMR_ENGINE = {
       const value = String(raw.value == null ? "" : raw.value).trim();
       if (!value) continue;
       const name = String(raw.name == null ? "" : raw.name).trim() || value;
-      items.push({ source: source, value: value, name: name, slot: this.slot(raw.color) });
+      const slot = this.slot(raw.color);
+      items.push({
+        source: source, value: value, name: name, slot: slot,
+        icon: this.icon(raw, slot, opt),
+      });
     }
     return { sig: JSON.stringify(items), items: items };
   },
@@ -261,7 +284,7 @@ window.AQB_VMK_RENDER = {
           : null;
         /* 语义与编辑器 vmList/loader 同款: 显式 markers 数组(含空数组 = 清空)优先; 缺键回落系统预置 */
         const raw = vm && Array.isArray(vm.markers) ? vm.markers : presets;
-        this.vmkMap = VMR_ENGINE.compile(raw);
+        this.vmkMap = VMR_ENGINE.compile(raw, constants);
       } catch (e) {
         /* 保持上次缓存 */
       }
@@ -295,6 +318,11 @@ window.AQB_VMK_RENDER = {
       const hits = this.vmkHits(x);
       if (!hits.length) return null;
       return { "--vmk-fill": VMR_ENGINE.fill(hits, this.vmkRenderMode()) };
+    },
+    /* 单枚标识的色样填充表达式(D18): 与 vmkStyle 同管线(单命中满强度 color-mix), 逐主题现读;
+     * 菜单色样自己消费 --vmk-fill, 与打标后的行底色同源同值。 */
+    vmkFillExpr(slot) {
+      return VMR_ENGINE.mixExpr(slot, false);
     },
     vmkTip(x) {
       const hits = this.vmkHits(x);

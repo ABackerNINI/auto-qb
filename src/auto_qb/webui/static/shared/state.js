@@ -546,6 +546,7 @@ window.AQB_STATE = {
       metaNewTags: "",       // 新标签输入(逗号分隔可批量)
       metaBusy: false,       // 有命令在飞(防误关 + 防重复投递)
       ctxMarkBusy: false,    // 行右键「标识」快捷切换在途(S3 计划 26-12-16-0230; 重复点 no-op 闸)
+      ctxMarkRefresh: 0,     // 标识子菜单状态三态(D19): 命令回执后递增触发现算刷新
       // 设定位置对话框(2026-10-13): 单种子/单组/多选批量三入口统一改, 保存路径下拉候选
       // 按「最近使用」排序(与添加种子保存路径同口径, 复用 add_torrent.js 的 _addRecencyMaps/
       // _addOrderByRecent/_addNormPath 单点)。下拉候选 = /api/paths 已知保存路径; 单种子预填

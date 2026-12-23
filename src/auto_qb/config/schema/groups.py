@@ -231,17 +231,20 @@ GROUPS: Tuple[Group, ...] = (
                         "超级做种默认关)/转移后状态(保持原状态/统一暂停)/跳过校验/路径映射; "
                         "目标编辑器在设置页「WebUI」卡; 缺省空表 = 未配置任何目标, 功能不可用",
                     ),
-                    # visual_markers(WEBUI 视觉标识映射, 计划 26-12-16-0230 §03① / S1, D6/D8/D9/D11/D12):
-                    # 结构 {markers: [{source: tag|category, value, name, color: 1~6, effect: background}]},
-                    # 列表序即优先级 —— 是数据不是 UI 元数据, 通用编辑树表达不了(与 ctx_menu/transfer 同款):
-                    # 打 hidden 保留在配置契约里(校验接受 / loader 读 / 存量值保留), 专用编辑器在设置页
-                    # 「WebUI」卡(shared/visual_markers.js + tpl/visual-markers.html); 摘掉会被键面守卫判成删键。
+                    # visual_markers(WEBUI 视觉标识映射, 计划 26-12-16-0230 §03① / S1, D6/D8/D9/D11/D12;
+                    # 26-12-23-1850 D20 加可选 icon):
+                    # 结构 {markers: [{source: tag|category, value, name, color: 1~6, effect: background,
+                    # icon?: 白名单 SVG symbol}]}, 列表序即优先级 —— 是数据不是 UI 元数据, 通用编辑树
+                    # 表达不了(与 ctx_menu/transfer 同款): 打 hidden 保留在配置契约里(校验接受 / loader 读 /
+                    # 存量值保留), 专用编辑器在设置页「WebUI」卡(shared/visual_markers.js +
+                    # tpl/visual-markers.html); 摘掉会被键面守卫判成删键。
                     Field(
                         "visual_markers",
                         "视觉标识",
                         "object",
                         hidden=True,
                         help="WEBUI 主表行底色的视觉标识映射: 把指定标签/分类映射成色号标识, 列表顺序即优先级; "
+                        "可选 icon 复用四皮肤既有 SVG symbol 白名单(未配按色号槽位自动分配内置图标); "
                         "缺省 = 6 项系统预置(待删/特殊/在追/珍藏/暂缓/看过, 只预置定义不预建 qB tag), "
                         "清空列表 = 零视觉变化; 编辑器在设置页「WebUI」卡",
                     ),

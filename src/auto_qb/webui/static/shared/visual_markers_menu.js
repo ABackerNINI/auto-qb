@@ -5,11 +5,12 @@
  *                            multi / member / group 三支(与「标签/分类…」同支集同口径; episode 无 meta 亦不加);
  *                            布局(显隐/排序)照走 web.ctx_menu + 定制面板, 不新造平行机制
  *   本文件                   动态子项 vm 单点 ctxMarkMenuItems() + 切换动作 ctxMarkToggle(source, value)
- *   visual_markers_render.js 映射读侧缓存 vmkMap(编译后的 {source,value,name,slot} 列表)
+ *   visual_markers_render.js 映射读侧缓存 vmkMap(编译后的 {source,value,name,slot,icon} 列表)
  *
- * 子菜单口径(D10 / D14):
+ * 子菜单口径(D10 / D14 / D20):
  *   - 按当前映射序列出 **tag 源 + category 源** 两类标识(列表序 = 映射序), id 分别
- *     `vmk-tag:<value>` / `vmk-cat:<value>`; tag 图标沿用 #i-layers, category 用 #i-folder;
+ *     `vmk-tag:<value>` / `vmk-cat:<value>`; 每项图标取条目 icon(D20: 6 预置各配专属 symbol,
+ *     自定义项未配 icon 时编译侧按色号槽位自动分配内置图标, 白名单同源四皮肤既有 67 个 SVG symbol);
  *   - 点击 = 对当前菜单作用域(多选选中集合 / 单种子 / 单组全部成员, 与「标签/分类…」同目标口径,
  *     走 selection.js::_ctxScope 单点)切换该标识:
  *       tag 源: 目标 **全部** 已带该 tag -> remove_tags(全部摘); 否则 -> add_tags(全部加);
@@ -30,24 +31,52 @@
  */
 window.AQB_VMK_MENU = {
   methods: {
+    /* 当前菜单作用域下某枚标识的三态(D19): 全员已带 = all(实勾) / 部分已带 = partial(半透明勾) /
+     * 未带 = none(留空)。打开菜单现算、命令回执后随 memberByHash 与 ctxMarkRefresh 刷新;
+     * 判据与 ctxMarkToggle 同源(_ctxScope 闭包 + memberByHash), 不改点击方向语义。 */
+    ctxMarkScopeState(source, value) {
+      const d = typeof this._ctxScope === "function" ? this._ctxScope() : null;
+      const closure = d && d.closure ? Array.from(d.closure) : [];
+      if (!closure.length) return "none";
+      const map = this.memberByHash;
+      const isCat = source === "category";
+      let hit = 0;
+      for (const h of closure) {
+        const m = map && typeof map.get === "function" ? map.get(h) : null;
+        if (!m) continue;
+        const has = isCat ? m.category === value : (Array.isArray(m.tags) && m.tags.indexOf(value) !== -1);
+        if (has) hit++;
+      }
+      return hit === 0 ? "none" : (hit === closure.length ? "all" : "partial");
+    },
+
     /* 「标识」子面板子项(注册表 ctxRenderLayer 经 vm 调用; 与 ctxTransferMenuItems 同构):
      * 按映射序列出 source 为 tag/category 的条目, label = 显示名(name), id = "vmk-tag:"/"vmk-cat:" + value;
-     * 子项无 key 字段(动态子项一律无键帽)。无任何条目返回一条空态灰项(仍可点: 去设置)。 */
+     * 子项无 key 字段(动态子项一律无键帽, D17 标识子菜单不占 88px 键位槽);
+     * D18/D19: vmkFill = vmkFillExpr(slot) 供色样消费 --vmk-fill, markState = ctxMarkScopeState 三态;
+     * D20: icon.use = "#" + it.icon(白名单 symbol id, 编译侧已归一/槽位回落);
+     * 在途 ctxMarkBusy 由模板转 is-gated 灰态(入口 ctxMarkToggle 仍同步占闸)。
+     * 无任何条目返回一条空态灰项(仍可点: 去设置)。 */
     ctxMarkMenuItems() {
+      const refresh = this.ctxMarkRefresh || 0; // 命令回执刷新响应式锚(打开现算 + 回执后重算)
+      void refresh;
       const comp = typeof this.vmkCompiled === "function" ? this.vmkCompiled() : { items: [] };
       const items = [];
       for (const it of (comp && Array.isArray(comp.items) ? comp.items : [])) {
         if (!it || (it.source !== "tag" && it.source !== "category")) continue;
         const isCat = it.source === "category";
+        const sym = typeof it.icon === "string" && /^i-[a-z0-9-]+$/.test(it.icon) ? it.icon : "i-layers";
         items.push({
           id: (isCat ? "vmk-cat:" : "vmk-tag:") + it.value,
           kind: "item",
           label: it.name,
           note: "",
-          icon: isCat ? { cls: "ico-folder", use: "#i-folder" } : { cls: "ico-tag", use: "#i-layers" },
+          icon: { cls: "", use: "#" + sym },
           cls: "",
           gated: false,
           title: "",
+          vmkFill: typeof this.vmkFillExpr === "function" ? this.vmkFillExpr(it.slot) : "",
+          markState: this.ctxMarkScopeState(it.source, it.value),
           act: (vm) => vm.ctxMarkToggle(it.source, it.value),
           level: 1,
         });
@@ -59,8 +88,9 @@ window.AQB_VMK_MENU = {
           label: "未配置标识，去设置",
           note: "",
           icon: { cls: "", use: "#i-settings" },
-          cls: "",
-          gated: true,  // 灰态(样式诉求), 仍可点: 点击跳设置卡
+          cls: "muted",  // 灰态(样式诉求)但不禁用: gated 现专指完全禁用, 本项仍可点跳设置卡(照 transfer_flow.js 空态先例)
+          gated: false,
+          noKbd: true,  // D17 标识子菜单(含空态项)不占 88px 快捷键槽
           title: "",
           act: (vm) => {
             vm.menu.visible = false;
@@ -136,6 +166,8 @@ window.AQB_VMK_MENU = {
         });
       } finally {
         this.ctxMarkBusy = false;
+        /* 命令回执(成功/失败/提前异常)统一刷新子菜单状态三态, 下次打开或仍在途时现算 */
+        this.ctxMarkRefresh = (this.ctxMarkRefresh || 0) + 1;
       }
     },
   },

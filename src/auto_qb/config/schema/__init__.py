@@ -55,6 +55,8 @@ from .fields import (
     UNIT_KINDS,
     VISUAL_MARKER_COLOR_SLOTS,
     VISUAL_MARKER_EFFECTS,
+    VISUAL_MARKER_ICONS,
+    VISUAL_MARKER_SLOT_ICONS,
     VISUAL_MARKER_SOURCES,
 )
 from ..visual_markers import VISUAL_MARKER_PRESETS
@@ -92,6 +94,8 @@ __all__ = [
     "VISUAL_MARKER_SOURCES",
     "VISUAL_MARKER_EFFECTS",
     "VISUAL_MARKER_COLOR_SLOTS",
+    "VISUAL_MARKER_ICONS",
+    "VISUAL_MARKER_SLOT_ICONS",
     "VISUAL_MARKER_PRESETS",
     "HR_OUTPUT_FIELDS",
     "TRACKER_HR_FIELDS",
@@ -205,6 +209,11 @@ def schema_payload() -> Dict[str, Any]:
                     list(VISUAL_MARKER_EFFECTS),
                 "visual_marker_color_slots":
                     list(VISUAL_MARKER_COLOR_SLOTS),
+                # D20: 图标白名单(四皮肤既有 67 个 SVG symbol) + 未配 icon 时按槽位 1..6 回落的一组内置图标
+                "visual_marker_icons":
+                    list(VISUAL_MARKER_ICONS),
+                "visual_marker_slot_icons":
+                    list(VISUAL_MARKER_SLOT_ICONS),
                 "visual_marker_presets": [dict(p) for p in VISUAL_MARKER_PRESETS],
                 # 内置 HR 站点档案(计划 26-09-27-1318; 双域字段见 26-09-27-1930 §3.2): 「HR 在线核实」
                 # 分区站点接入卡片的数据源 —— 卡片键集合来自这里(而非配置里已存在的键), 点选启用即

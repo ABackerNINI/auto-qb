@@ -176,14 +176,95 @@ RELOCATE_VERIFY_MODES = ("size", "sample")
 # 仅写不读; 固定前缀避免与用户自定义标签/规则 remove_tags 相互污染。
 RELOCATE_TAG_NS = "zRelocate"
 
-# WEBUI 视觉标识映射(计划 26-12-16-0230 §03①, D6/D9/D11/D12): 取值域单点在本表 ——
-# validation/sections 与 schema payload 引用同一对象(枚举族单源守卫钉 is 断言)。
+# WEBUI 视觉标识映射(计划 26-12-16-0230 §03①, D6/D9/D11/D12; 26-12-23-1850 D20):
+# 取值域单点在本表 —— validation/sections 与 schema payload 引用同一对象(枚举族单源守卫钉 is 断言)。
 # - 源: tag(标签) | category(分类), 仅纳入映射的 tag/分类才有视觉(D1 路线 A: 吃 qB tag)
 # - 效果: 枚举制, v1 仅 background(底色); 旧配置缺字段自动回落 background(D9)
 # - 色号: 色号槽位制 1~6(固定色板), 逐主题取色在 S4 的色号原值表; 优先级 = 列表顺序(D12, 零新字段)
+# - 图标: 可选 icon, 白名单 = 四皮肤 index.html SVG sprite 的 67 个 symbol id(去 "#" 前缀),
+#   逐皮肤逐字相等; 不新造 sprite、禁 emoji/图形符号(D20)。未配 icon 的条目按色号槽位
+#   1..6 自动分配 VISUAL_MARKER_SLOT_ICONS 中对应内置图标(逐槽互异, 旧配置零影响)。
 VISUAL_MARKER_SOURCES = ("tag", "category")
 VISUAL_MARKER_EFFECTS = ("background", )
 VISUAL_MARKER_COLOR_SLOTS = ("1", "2", "3", "4", "5", "6")
+VISUAL_MARKER_ICONS = (
+    "i-arrow-down",
+    "i-arrow-up",
+    "i-bell",
+    "i-bolt",
+    "i-calendar",
+    "i-cards",
+    "i-caret",
+    "i-chart",
+    "i-check",
+    "i-check-circle",
+    "i-chevron",
+    "i-chevron-up",
+    "i-clock",
+    "i-close",
+    "i-columns",
+    "i-copy",
+    "i-download",
+    "i-drag",
+    "i-ellipsis",
+    "i-external",
+    "i-eye",
+    "i-eye-off",
+    "i-filter",
+    "i-folder",
+    "i-folder-open",
+    "i-gauge",
+    "i-globe",
+    "i-hash",
+    "i-hdd",
+    "i-history",
+    "i-hourglass",
+    "i-hr",
+    "i-inbox",
+    "i-info",
+    "i-layers",
+    "i-link",
+    "i-list",
+    "i-lock",
+    "i-monitor",
+    "i-orbit",
+    "i-panel",
+    "i-pause",
+    "i-pencil",
+    "i-percent",
+    "i-play",
+    "i-plus",
+    "i-prism",
+    "i-pulse",
+    "i-refresh",
+    "i-search",
+    "i-select-all",
+    "i-settings",
+    "i-shield",
+    "i-sliders",
+    "i-sort",
+    "i-spark",
+    "i-tag",
+    "i-timer",
+    "i-traffic",
+    "i-trash",
+    "i-trash-x",
+    "i-turtle",
+    "i-tv",
+    "i-undo",
+    "i-upload",
+    "i-warn",
+    "i-x-circle",
+)
+# 槽位回落图标(索引 = 色号槽位 1..6 - 1; 与 6 项预置图标同序, 每项互异)
+VISUAL_MARKER_SLOT_ICONS = (
+    "i-trash",
+    "i-spark",
+    "i-play",
+    "i-shield",
+    "i-hourglass",
+    "i-check",
+)
 
 # 种子转移(计划 26-10-31-0306 §03/D10): 目标下载器类型枚举(qb 先行, tr 留接口 stub)
 # 与转移后状态单选(keep = 保持原状态[默认] / paused = 统一暂停, D9)。

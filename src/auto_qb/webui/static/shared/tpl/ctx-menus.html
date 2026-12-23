@@ -65,6 +65,14 @@
                    @click.stop @mouseenter="keepSub()">
                 <template v-for="sit in it.subItems" :key="sit.id">
                   <div v-if="sit.kind === 'sep'" class="ctx-sep"></div>
+                  <!-- D17/D18/D19 标识子项: 「图标 → 名称 → 色样 + 状态勾并排右对齐」, 不占 88px 快捷键槽;
+                       色样消费 sit.vmkFill 注入的 --vmk-fill(与打标行底色同管线); 三态经 vmk-mark-all /
+                       vmk-mark-part 仅调 .ctx-tick 亮度, 未带不渲染勾, 在途沿用 ctxMarkBusy 灰态。 -->
+                  <div v-else-if="sit.vmkFill || sit.noKbd" class="ctx-item vmk-mark-item"
+                       :class="[sit.cls, { 'is-gated': sit.gated || !!ctxMarkBusy, 'vmk-mark-all': sit.markState === 'all', 'vmk-mark-part': sit.markState === 'partial' }]"
+                       :data-item="sit.id" @click="ctxRun(sit)">
+                    <svg class="ico ico-sm" :class="sit.icon.cls" viewBox="0 0 16 16"><use :href="sit.icon.use"></use></svg><span class="ctx-text">{{ sit.label }} <span v-if="sit.note" class="ctx-note">{{ sit.note }}</span></span><span class="ctx-vmk-tail"><span v-if="sit.vmkFill" class="vmk-swatch" :style="{ '--vmk-fill': sit.vmkFill }"></span><svg v-if="sit.markState && sit.markState !== 'none'" class="ico ico-sm ctx-tick" viewBox="0 0 16 16"><use href="#i-check"></use></svg></span>
+                  </div>
                   <div v-else class="ctx-item" :class="[sit.cls, { 'is-gated': sit.gated }]" :data-item="sit.id" @click="ctxRun(sit)">
                     <svg class="ico ico-sm" :class="sit.icon.cls" viewBox="0 0 16 16"><use :href="sit.icon.use"></use></svg><span class="ctx-text">{{ sit.label }} <span v-if="sit.note" class="ctx-note">{{ sit.note }}</span></span><span class="ctx-kbd-slot"><kbd v-if="sit.kbd" class="aq-kbd">{{ sit.kbd }}</kbd></span>
                   </div>

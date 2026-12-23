@@ -21,7 +21,7 @@ mixin `AQB_VMK_RENDER` 的模板绑定三件套(vmkCls / vmkStyle / vmkTip) + �
 
 ## 测试计划(每个测试函数一条)
 - test_vmr_engine_node_battery: node 电池真跑 VMR_ENGINE 判定纯函数 —— compile 归一(trim/name 缺省/
-  slot 归一/非法条目丢弃/列表序 sig); matchRow(tag 交集/category 相等/映射序优先/去重/区分大小写/
+  slot 归一/icon 白名单与槽位回落/非法条目丢弃/列表序 sig); matchRow(tag 交集/category 相等/映射序优先/去重/区分大小写/
   空输入); matchGroup(全命中 partial:false / 部分命中 partial:true / 单成员组=行语义 / 空成员 / 无命中);
   fill(空 ""/single/partial 权重/band 单命中=single/band 2-3 段绝对 px 停靠/BAND_PX); classOf(空/
   vmk-on/vmk-on vmk-part 只看主标识); tipText(单行/组部分命中标「(部分成员)」/组全命中不标);
@@ -49,6 +49,7 @@ import re
 import shutil
 import subprocess
 
+from auto_qb.config import schema
 from webui_helpers import STATIC_ROOT, _UI_ALL, _ui_manifest
 
 _SHARED = os.path.join(STATIC_ROOT, "shared")
@@ -109,6 +110,7 @@ const E = window.AQB_VMK_ENGINE;
 const M = window.AQB_VMK_RENDER;
 const P = window.AQB_VMK_RENDER_PREF;
 const presets = JSON.parse(process.argv[2]);
+const constants = JSON.parse(process.argv[3]);
 const out = {};
 
 // ---- 0. 挂载面与偏好初始态(默认 single 保守档)
@@ -123,6 +125,20 @@ out.storeEmptyAtInit = Object.keys(store).length === 0;
 const pre = E.compile(presets);
 out.presetNames = pre.items.map((i) => i.name);
 out.presetSlots = pre.items.map((i) => i.slot);
+out.presetIcons = pre.items.map((i) => i.icon);
+out.iconCases = E.compile([
+  { source: "tag", value: "a", name: "A", color: "2", icon: "i-bolt" },
+  { source: "tag", value: "b", name: "B", color: "2" },
+  { source: "tag", value: "c", name: "C", color: "5", icon: "#i-trash" },
+  { source: "tag", value: "d", name: "D", color: "6", icon: "\ud83d\udd1d" },
+], constants).items.map((i) => i.icon);
+out.noConstantsIconCases = E.compile([
+  { source: "tag", value: "a", name: "A", color: "2", icon: "i-bolt" },
+  { source: "tag", value: "b", name: "B", color: "2" },
+  { source: "tag", value: "c", name: "C", color: "5", icon: "#i-trash" },
+  { source: "tag", value: "d", name: "D", color: "6", icon: "\ud83d\udd1d" },
+]).items.map((i) => i.icon);
+out.slotIconsFallback = E.SLOT_ICONS.slice();
 out.presetN = pre.items.length;
 out.presetSig = pre.sig;
 out.presetSigDiffersOnReorder = E.compile(presets.slice().reverse()).sig !== pre.sig;
@@ -218,7 +234,7 @@ const treeExplicit = { tree: { config: { web: { visual_markers: { markers: [
 ] } } } } };
 const treeMissing = { tree: { config: { web: { skip_check_menu: "true" } } } };
 const treeCleared = { tree: { config: { web: { visual_markers: { markers: [] } } } } };
-const schemaResp = { constants: { visual_marker_presets: presets } };
+const schemaResp = { constants: Object.assign({ visual_marker_presets: presets }, constants) };
 let confResp = treeExplicit;
 let mode = "ok";
 const calls = [];
@@ -401,7 +417,11 @@ def test_vmr_engine_node_battery():
     if not node:
         return
     presets = _presets()
-    rep = _run_node(node, _NODE_RENDER_PROBE, _RENDER_JS, json.dumps(presets, ensure_ascii=False))
+    constants = schema.schema_payload()["constants"]
+    rep = _run_node(
+        node, _NODE_RENDER_PROBE, _RENDER_JS, json.dumps(presets, ensure_ascii=False),
+        json.dumps(constants, ensure_ascii=False)
+    )
 
     # ---- 0. 挂载面 / 偏好初始态(默认 single 保守档; 初始不写 localStorage)
     assert rep["globals"] == ["AQB_VMK_ENGINE", "AQB_VMK_RENDER", "AQB_VMK_RENDER_PREF"], rep["globals"]
@@ -415,25 +435,43 @@ def test_vmr_engine_node_battery():
     assert rep["presetN"] == len(presets), rep["presetN"]
     assert rep["presetNames"] == [p["name"] for p in presets], rep["presetNames"]
     assert rep["presetSlots"] == [p["color"] for p in presets], rep["presetSlots"]
+    assert rep["presetIcons"] == [p["icon"] for p in presets], "D20 预置编译须保留专属图标"
+    assert rep["iconCases"] == [
+        "i-bolt",  # 白名单内直接用条目 icon
+        constants["visual_marker_slot_icons"][1],  # 缺 icon 按槽位 2 回落
+        constants["visual_marker_slot_icons"][4],  # # 前缀非法 -> 槽位 5
+        constants["visual_marker_slot_icons"][5],  # emoji 非法 -> 槽位 6
+    ], f"D20 图标白名单/槽位回落不对: {rep['iconCases']}"
+    assert rep["noConstantsIconCases"] == ["i-bolt"] + [
+        constants["visual_marker_slot_icons"][1],
+        constants["visual_marker_slot_icons"][4],
+        constants["visual_marker_slot_icons"][5],
+    ], f"D20 constants 缺席时的形态白名单/槽位回落口径分叉: {rep['noConstantsIconCases']}"
+    assert tuple(rep["slotIconsFallback"]) == tuple(
+        schema.VISUAL_MARKER_SLOT_ICONS
+    ), (f"VMR_ENGINE.SLOT_ICONS 与后端 schema.VISUAL_MARKER_SLOT_ICONS 漂移: {rep['slotIconsFallback']}")
     assert rep["presetSigDiffersOnReorder"] is True, "映射 sig 必须含列表序(换序 = 换优先级 = 必须重算)"
     assert rep["dirty"] == [
         {
             "source": "tag",
             "value": "HHan",
             "name": "HHan",
-            "slot": "1"
+            "slot": "1",
+            "icon": constants["visual_marker_slot_icons"][0]
         },
         {
             "source": "category",
             "value": "Movies",
             "name": "电影",
-            "slot": "3"
+            "slot": "3",
+            "icon": constants["visual_marker_slot_icons"][2]
         },
         {
             "source": "tag",
             "value": "x",
             "name": "x",
-            "slot": "4"
+            "slot": "4",
+            "icon": constants["visual_marker_slot_icons"][3]
         },
     ], f"compile 归一/丢弃不对: {rep['dirty']}"
     assert rep["emptyCompileItems"] == 0, "空/缺映射应编译成空列表"
@@ -744,13 +782,19 @@ def test_vmr_css_layer_and_token_static():
         ".rl-zebra",
         'html[data-theme="frost"]',
         'html[data-theme="golden"]',
-        ":not(:hover)",
         ":not(.selected)",
         ":not(.partial)",
         ":not(.expanded)",
         ":not(.search-hit)",
+        "var(--rl-hover-overlay)",
+        "var(--rl-sel-overlay)",
+        "linear-gradient(90deg, var(--accent-soft), transparent 220px), var(--vmk-fill, var(--bg))",
     ):
         assert needle in code, f"visual_markers.css 缺层序规则形态「{needle}」"
+    assert ":not(:hover)" not in code, "D16: visual_markers.css 不得再用 :not(:hover) 撤回标识底色"
+    assert code.count(".vmk-on:not(") == 1 and ":hover > :first-child" in code, (
+        "D16: 仅允许 flat hover 首格为对齐 row_lang.css 特异性排除其它状态层, 不得用 :not 撤回 --vmk-fill"
+    )
     # 零字面色值(色源只走皮肤令牌)
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", code), "visual_markers.css 不得写字面 hex 色值(色源 = 皮肤令牌)"
     assert not re.search(r"\b(?:rgba?|hsla?)\(", code), "visual_markers.css 不得写字面 rgb()/hsl() 色值"

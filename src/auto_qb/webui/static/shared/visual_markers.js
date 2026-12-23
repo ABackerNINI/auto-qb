@@ -1,4 +1,5 @@
-/* auto-qb WEB UI · 设置页「WebUI」卡的视觉标识映射编辑器(计划 26-12-16-0230 §03① / §04 S1, D6/D7/D8/D9/D11/D12)
+/* auto-qb WEB UI · 设置页「WebUI」卡的视觉标识映射编辑器(计划 26-12-16-0230 §03① / §04 S1, D6/D7/D8/D9/D11/D12;
+ * 26-12-23-1850 D20 加可选 icon 选择器)
  *
  * 分工(与 transfer_targets.js / ctx_menu_custom.js 同款分层):
  *   本文件                      行为层: 读 config.web.visual_markers -> 用户增删改排 -> 整对象替换写回配置树
@@ -20,11 +21,11 @@
  *
  * 树形状(与磁盘 YAML 同构, 标量全为字符串 —— yaml.BaseLoader 语义):
  *   config.web.visual_markers.markers = [ { source("tag"|"category"), value, name,
- *     color("1".."6" 色号槽位), effect("background") }, ... ]
+ *     color("1".."6" 色号槽位), effect("background"), icon?(白名单 SVG symbol id) }, ... ]
  *   列表顺序即优先级(D12, 零 priority 字段; 靠前者优先)。合法性全由后端 validate_config
  *   聚合把关(保存 400 拦下), 前端不做平行校验(两份规则必漂移); 报错经 cfg.saveError 原样展开。
  *
- * 语义进配置、呈现偏好走浏览器本地存储(既有先例约束): 配置里只写 5 个语义字段, 面板呈现偏好
+ * 语义进配置、呈现偏好走浏览器本地存储(既有先例约束): 配置里只写语义字段(icon 可选), 面板呈现偏好
  * 一律不进配置树; 本编辑器也不需要任何持久化偏好(视图态在 state.js 的 vmk, 不落浏览器存储)。
  *
  * !装载序: 四份 index.html 清单里本文件紧跟 bt_backup_editor.js 之后、app.js 之前
@@ -42,6 +43,10 @@ const VMK_EFFECT_LABELS = { background: "底色" };
 
 /* 默认色号槽位(后端 constants.visual_marker_color_slots 缺席时的兜底; 正常路径读 schema payload) */
 const VMK_FALLBACK_SLOTS = ["1", "2", "3", "4", "5", "6"];
+
+/* 槽位回落图标兜底(后端 constants.visual_marker_slot_icons 缺席时; 与 VMR_ENGINE.SLOT_ICONS
+ * 和 schema.fields.VISUAL_MARKER_SLOT_ICONS 逐字相等, 守阵对账, D20) */
+const VMK_FALLBACK_SLOT_ICONS = ["i-trash", "i-spark", "i-play", "i-shield", "i-hourglass", "i-check"];
 
 /* 挂 window 供守阵探针(test_visual_markers_editor.py)与复用方读取。 */
 window.AQB_VISUAL_MARKER_LABELS = VMK_SOURCE_LABELS;
@@ -75,6 +80,15 @@ window.AQB_VISUAL_MARKERS = {
       const arr = this.vmkConstants().visual_marker_color_slots;
       return Array.isArray(arr) && arr.length ? arr : VMK_FALLBACK_SLOTS.slice();
     },
+    /* 图标白名单 / 槽位回落图标同源读 schema constants(不在前端复制 67 个 symbol, D20) */
+    vmkIcons() {
+      const arr = this.vmkConstants().visual_marker_icons;
+      return Array.isArray(arr) ? arr : [];
+    },
+    vmkSlotIcons() {
+      const arr = this.vmkConstants().visual_marker_slot_icons;
+      return Array.isArray(arr) && arr.length ? arr : VMK_FALLBACK_SLOT_ICONS.slice();
+    },
     /* 系统预置副本(每次新拷贝, 调用方随便改不会污染常量); 真值单点 = 后端 constants.visual_marker_presets */
     vmPresets() {
       const arr = this.vmkConstants().visual_marker_presets;
@@ -85,6 +99,7 @@ window.AQB_VISUAL_MARKERS = {
         name: String((p && p.name) || ""),
         color: String((p && p.color) || "1"),
         effect: String((p && p.effect) || "background"),
+        icon: String((p && p.icon) || ""),
       }));
     },
 
@@ -95,7 +110,7 @@ window.AQB_VISUAL_MARKERS = {
       web.visual_markers = { markers: markers.map((m) => Object.assign({}, m)) };
       this.cfg.tree.config.web = web;
     },
-    /* 新建条目模板(5 个语义字段齐全, 标量全字符串; 效果只有底色一档) */
+    /* 新建条目模板(5 个必填语义字段齐全, 标量全字符串; icon 可选不预写, 留空按槽位自动回落) */
     vmTemplate() {
       return { source: "tag", value: "", name: "", color: "1", effect: "background" };
     },
@@ -124,6 +139,18 @@ window.AQB_VISUAL_MARKERS = {
     },
     vmSlotLabel(slot) {
       return "色" + this.vmSlot(slot);
+    },
+    /* 条目图标 <use> href(D20): 白名单内用条目 icon, 留空/非法按色号槽位回落内置图标(与
+     * VMR_ENGINE.icon 同口径: constants 缺席时白名单退化为 /^i-[a-z0-9-]+$/ 形态校验,
+     * 不把任意串当 symbol, 也不把 6 槽全回落 #i-layers) */
+    vmIconUse(m) {
+      const allow = this.vmkIcons();
+      const icon = String((m && m.icon) || "").trim();
+      const ok = allow.length ? allow.indexOf(icon) >= 0 : /^i-[a-z0-9-]+$/.test(icon);
+      if (icon && ok) return "#" + icon;
+      const slots = this.vmkSlotIcons();
+      const idx = Number(this.vmSlot(m && m.color)) - 1;
+      return "#" + (slots[idx] || slots[0] || "i-layers");
     },
     vmName(m) {
       const n = String((m && m.name) || "").trim();

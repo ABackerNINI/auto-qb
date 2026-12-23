@@ -208,7 +208,7 @@ html[data-theme="frost"] .rowlang-group, html[data-theme="golden"] .rowlang-grou
 .ctx-menu { position: fixed; z-index: 100; min-width: 196px; padding: var(--sp-8); border-radius: var(--radius);
   background: var(--bg-card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-3);
   animation: drop-in .12s var(--ease); }
-.ctx-item { display: flex; align-items: center; gap: 9px; padding: 8px 11px; border-radius: var(--radius-sm);
+.ctx-item { display: flex; align-items: center; gap: var(--ctx-item-gap); padding: var(--sp-8) var(--sp-8); border-radius: var(--radius-sm);
   font-size: var(--fs-13); cursor: pointer; transition: background var(--dur) var(--ease); }
 .ctx-item:hover { background: var(--bg-hover); } .ctx-item .ctx-kbd-slot { min-width: 88px; margin-left: 0; }
 .ctx-menu .ctx-item.is-gated, .ctx-menu .ctx-item.is-gated > .ico { color: var(--fg-dim, #888); cursor: default; pointer-events: none; } .ctx-menu .ctx-item.is-gated:hover { background: transparent; }  /* 右键菜单置灰项(R2 S3; W6 自 drawer_templates.js 注入迁入): 门不满足时完全禁用 —— pointer-events:none 真禁点击与悬浮提示(不挂 title, 无 tooltip), ctxRun / dtToggleMerge 行为层再拦一道; 并上 `> .ico` 不压 .ico-sync 蓝 */
@@ -368,9 +368,9 @@ select option { background: var(--bg-elev); color: var(--fg); }
 .ctx-item.has-sub.open .ctx-caret { opacity: 1; transform: none; color: var(--accent-hi); }
 .ctx-item.has-sub.open { background: var(--bg-hover); }
 /* top 的内联覆盖见 menu.js _subFitViewport: 父项靠视口下部时子面板实测上移收进视口, 内联 top 恒 -6px(改默认值两处同步);
- * min-width 260 是生效下限: W4 定案 B(槽宽 88 / 槽距 0)后 Chromium 实测菜单宽 259(atlas/console/flux) / 257(prism 主题边框口径), 最长行内容需求 246~248 ≤ 260, 故子面板宽由 min-width 回落到 260 —— 即「子面板 260 / 菜单 259」; 较 A 档 279 正好少 20(= 槽宽 -8 + 槽距 -12); menu.js 272 属保守估宽(实测重判在 _subFitViewport 兜底), 259 ≤ 260 ≤ 272 三层对账不冲突 —— 四皮肤 components.css 同值 */
+ * min-width 196(D17 只收紧不截断, 与 .ctx-menu 同下限; 长名自然撑开不换行), menu.js 208=196+12 估宽, 实测 _subFitViewport/Refit 兜底 */
 .ctx-sub { position: absolute; left: calc(100% + 4px); top: -6px; z-index: 1;
-  min-width: 260px; padding: var(--sp-8); border-radius: var(--radius);
+  min-width: 196px; padding: var(--sp-8); border-radius: var(--radius);
   background: var(--bg-card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-3);
   animation: drop-in .12s var(--ease); }
 .ctx-sub.flip-x { left: auto; right: calc(100% + 4px); }

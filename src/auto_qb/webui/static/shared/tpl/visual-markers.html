@@ -1,4 +1,5 @@
-<!-- 「视觉标识」映射编辑器(计划 26-12-16-0230 §03① / §04 S1, D6/D7/D8/D9/D11/D12):
+<!-- 「视觉标识」映射编辑器(计划 26-12-16-0230 §03① / §04 S1, D6/D7/D8/D9/D11/D12;
+     26-12-23-1850 D20 加可选 icon 选择器, 白名单同源四皮肤既有 67 个 SVG symbol):
      x-template 注入 body(transfer-targets.html 同范式) —— 本文件只贡献模板, 数据与动作一律经
      $root 回调根实例(方法域在 shared/visual_markers.js 的 vm* 系列); 组件里再写一份会触发
      _scan_mixin_wiring 重名守阵。挂载点: settings-detail.html 的 hub.view === 'webui' 分支。
@@ -41,6 +42,7 @@
            @drop.prevent.stop="$root.vmDropAt(i)" @dragend="$root.vmDragEnd()">
         <span class="vmk-grip" title="拖动调整优先级(列表顺序即优先级)" aria-hidden="true"><svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-drag"></use></svg></span>
         <span class="vmk-pri" title="优先级序(1 最先命中)">{{ i + 1 }}</span>
+        <span class="vmk-icon" aria-hidden="true"><svg class="ico ico-sm" viewBox="0 0 16 16"><use :href="$root.vmIconUse(m)"></use></svg></span>
         <span class="vmk-swatch" :class="'vmk-sw' + $root.vmSlot(m.color)" aria-hidden="true"></span>
         <span class="vmk-name">{{ $root.vmName(m) }}</span>
         <span class="vmk-badge">{{ $root.vmSourceLabel(m.source) }}</span>
@@ -90,6 +92,17 @@
                       @change="$root.vmSet(i, 'effect', $event.target.value)">
                 <option v-for="ef in $root.vmkEffects()" :key="ef" :value="ef">{{ $root.vmEffectLabel(ef) }}</option>
               </select>
+            </label>
+            <label class="vmk-f">
+              <span class="vmk-fl">菜单图标(留空按色号槽位自动)</span>
+              <span class="vmk-pick">
+                <span class="vmk-icon" aria-hidden="true"><svg class="ico ico-sm" viewBox="0 0 16 16"><use :href="$root.vmIconUse(m)"></use></svg></span>
+                <select class="hb-select" :value="m.icon || ''"
+                        @change="$root.vmSet(i, 'icon', $event.target.value)">
+                  <option value="">按槽位自动</option>
+                  <option v-for="ic in $root.vmkIcons()" :key="ic" :value="ic">#{{ ic }}</option>
+                </select>
+              </span>
             </label>
           </div>
           <div class="vmk-hint">优先级 = 列表顺序(拖拽行或上移/下移按钮调整)；同一「匹配源 + 匹配值」只能出现一条；改动随配置一起保存。</div>

@@ -577,9 +577,25 @@ body.kbd-reveal .aq-kbd, body.kbd-persist .aq-kbd { opacity: 1; visibility: visi
  * opacity/visibility, 槽恒在 DOM 几何不变, 显影前后菜单项文字像素位置不变(I3 零跳动)。
  * .ctx-item 的 flex/gap 与 danger/is-gated 等既有口径在各皮肤 components.css(不动);
  * submenu 父项无键位槽(注册表不映射)故 .ctx-caret 的 margin-left:auto 不受影响。 */
+/* D17 菜单项间距/不换行单点: 四皮肤 .ctx-item 一律消费 --ctx-item-gap(6px, 较旧 9px 收紧),
+ * 次级面板长名自然撑开、不省略号不换行(含标识长名); 键位列仍是 W4 恒渲染 88px 单点, 标识子菜单不占槽。 */
+:root { --ctx-item-gap: 6px; }
+.ctx-item { white-space: nowrap; }
 .ctx-item .ctx-text { flex: 1 1 auto; min-width: 0; }
+.ctx-sub .ctx-item .ctx-text { min-width: auto; white-space: nowrap; }
 .ctx-item .ctx-kbd-slot { flex: none; text-align: right; }
 .ctx-item .aq-kbd { flex: none; }
+/* D18/D19 标识子菜单色样与三态勾(四皮肤共享单点): 色样复用 .cs-ramp 迷你色块形态与既有
+ * .vmk-swatch 色块(本段用 .ctx-vmk-tail 作用域加宽为 28x12, 不覆盖设置页 12x12 基础形),
+ * 背景直消费本元素内联 --vmk-fill(= vmkFillExpr(slot), 与打标行底色同管线、逐主题一致);
+ * 色样与 .ctx-tick 并排右对齐, 仅部分态降 .ctx-tick 透明度(文字与项不降亮)。 */
+.ctx-item.vmk-mark-item { white-space: nowrap; }
+.ctx-vmk-tail { display: inline-flex; align-items: center; gap: var(--ctx-item-gap); margin-left: auto; flex: none; }
+.ctx-vmk-tail .vmk-swatch { display: inline-flex; width: 28px; height: 12px; flex: none;
+  border-color: var(--border-soft); background: var(--vmk-fill); }
+.ctx-vmk-tail .ctx-tick { margin-left: initial; }
+.vmk-mark-all .ctx-tick { opacity: 1; }
+.vmk-mark-part .ctx-tick { opacity: .45; }
 
 /* ---- 抽屉页签键帽徽标版式(计划 26-11-12-0344 S4 建 / 26-11-14-0041 S2 形态同步 / W5 角标化) ----
  * 页签栏是 44px 高的头部(align-items: stretch, 按钮满高), 页签文字竖向居中占中段; 键帽改
@@ -709,6 +725,8 @@ body.kbd-persist .sb-kbd-sw {
 .vmk-acts .ctx-custom-arrow { display: inline-flex; align-items: center; justify-content: center; }
 .vmk-pri { min-width: 14px; text-align: right; color: var(--fg-muted); font-size: var(--fs-11);
   font-variant-numeric: tabular-nums; }
+.vmk-icon { display: inline-flex; align-items: center; justify-content: center; flex: none;
+  color: var(--fg-dim); }
 .vmk-swatch { display: inline-block; flex: none; width: 12px; height: 12px;
   border-radius: var(--radius-sm); border: 1px solid var(--border); }
 .vmk-sw1 { background: var(--vmk-slot-1, #d9776e); }

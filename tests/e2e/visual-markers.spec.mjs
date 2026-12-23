@@ -116,13 +116,33 @@ function assertTintPaletteSeparation(/** @type {number[][]} */ tints, /** @type 
   return minPair;
 }
 
-/** 六枚 tint 分别对实际渲染 hover / 选中底通道差 >= 10(状态叠加切换可辨)。 */
-function assertTintStateSeparation(/** @type {number[][]} */ tints, /** @type {number[]} */ hoverRgb, /** @type {number[]} */ selRgb, /** @type {string} */ label) {
+/**
+ * D16 叠加态核色: 六枚 tint 逐枚经 hover / 选中半透明叠加后,
+ * 1) 标识通道仍在(叠加后 tint 与叠加后 --bg 通道差 >= 10);
+ * 2) 叠加态与静止态可辨(叠加后 tint 与静止 tint 差 >= 4);
+ * 3) hover 与选中叠加态彼此可辨(差 >= 4)。零写死色值, 全走页面现读令牌。
+ */
+function assertTintStateSeparation(
+  /** @type {number[][]} */ tints,
+  /** @type {number[]} */ baseRgb,
+  /** @type {number[]} */ hoverOverlay,
+  /** @type {number[]} */ selOverlay,
+  /** @type {string} */ label
+) {
+  const hoverBase = blendOver(hoverOverlay, baseRgb);
+  const selBase = blendOver(selOverlay, baseRgb);
   tints.forEach((tint, i) => {
-    const dHover = maxChannelDiff(tint, hoverRgb);
-    const dSel = maxChannelDiff(tint, selRgb);
-    expect(dHover, `${label} 槽 ${i + 1} tint 与 hover 底通道差过小: ${dHover}`).toBeGreaterThanOrEqual(10);
-    expect(dSel, `${label} 槽 ${i + 1} tint 与选中底通道差过小: ${dSel}`).toBeGreaterThanOrEqual(10);
+    const h = blendOver(hoverOverlay, tint);
+    const s = blendOver(selOverlay, tint);
+    const dHoverTint = maxChannelDiff(h, hoverBase);
+    const dSelTint = maxChannelDiff(s, selBase);
+    expect(dHoverTint, `${label} 槽 ${i + 1} hover 叠加后标识通道仍在(与零命中对照差 ${dHoverTint})`).toBeGreaterThanOrEqual(10);
+    expect(dSelTint, `${label} 槽 ${i + 1} 选中叠加后标识通道仍在(与零命中对照差 ${dSelTint})`).toBeGreaterThanOrEqual(10);
+    const dHover = maxChannelDiff(h, tint);
+    const dSel = maxChannelDiff(s, tint);
+    expect(dHover, `${label} 槽 ${i + 1} hover 叠加辨识度不足: ${dHover}`).toBeGreaterThanOrEqual(4);
+    expect(dSel, `${label} 槽 ${i + 1} 选中叠加辨识度不足: ${dSel}`).toBeGreaterThanOrEqual(4);
+    expect(maxChannelDiff(h, s), `${label} 槽 ${i + 1} hover 与选中叠加态不可辨`).toBeGreaterThanOrEqual(4);
   });
 }
 
@@ -201,6 +221,7 @@ const readRow = (/** @type {import('@playwright/test').Page} */ page, /** @type 
   const el = document.querySelector(`.torrent-row[data-hash="${h}"]`);
   if (!el) return null;
   const cs = getComputedStyle(el);
+  const pcs = getComputedStyle(el, '::before');
   const first = el.firstElementChild;
   const fcs = first ? getComputedStyle(first) : null;
   return {
@@ -209,6 +230,8 @@ const readRow = (/** @type {import('@playwright/test').Page} */ page, /** @type 
     img: cs.backgroundImage,
     firstBg: fcs ? fcs.backgroundColor : null,
     firstImg: fcs ? fcs.backgroundImage : null,
+    barOpacity: pcs.opacity,
+    barBg: pcs.backgroundColor,
     tip: el.getAttribute('data-aq-tip'),
     fill: el.style.getPropertyValue('--vmk-fill'),
     hovered: el.matches(':hover'),
@@ -323,6 +346,7 @@ const readGroupRow = (/** @type {import('@playwright/test').Page} */ page, /** @
   const el = Array.from(document.querySelectorAll('.group-row[data-table="group"]')).find((x) => x.getAttribute('data-key') === k);
   if (!el) return null;
   const cs = getComputedStyle(el);
+  const pcs = getComputedStyle(el, '::before');
   const first = el.firstElementChild;
   const fcs = first ? getComputedStyle(first) : null;
   return {
@@ -331,6 +355,7 @@ const readGroupRow = (/** @type {import('@playwright/test').Page} */ page, /** @
     img: cs.backgroundImage,
     firstBg: fcs ? fcs.backgroundColor : null,
     firstImg: fcs ? fcs.backgroundImage : null,
+    barOpacity: pcs.opacity,
     tip: el.getAttribute('data-aq-tip'),
     fill: el.style.getPropertyValue('--vmk-fill'),
     hovered: el.matches(':hover'),
@@ -518,6 +543,33 @@ async function hoverAnyRow(/** @type {import('@playwright/test').Page} */ page, 
   return false;
 }
 
+/** 真手势 Ctrl+click 任意次级行(选中/反选; 与 ctrlClickRow 同落点纪律)。 */
+async function ctrlClickAnyRow(/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ selector, /** @type {string} */ attr, /** @type {string} */ val) {
+  await page.evaluate(([sel, a, v]) => {
+    const els = Array.from(document.querySelectorAll(sel));
+    const el = a ? els.find((x) => x.getAttribute(a) === v) : els[0];
+    if (el) el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+  }, /** @type {[string, string, string]} */ ([selector, attr, val]));
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))));
+  const b = await page.evaluate(([sel, a, v]) => {
+    const els = Array.from(document.querySelectorAll(sel));
+    const el = a ? els.find((x) => x.getAttribute(a) === v) : els[0];
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  }, /** @type {[string, string, string]} */ ([selector, attr, val]));
+  if (!b || b.w <= 0 || b.h <= 0) throw new Error(`次级行 ${selector}[${attr}=${val}] 不可见(无法 Ctrl+click)`);
+  const x = Math.min(b.x + Math.min(b.w / 2, 400), 1300);
+  const y = Math.min(Math.max(b.y + b.h / 2, 8), 880);
+  await page.mouse.move(5, 5);
+  await page.keyboard.down('Control');
+  try {
+    await page.mouse.click(x, y);
+  } finally {
+    await page.keyboard.up('Control');
+  }
+}
+
 /** 按 hash 给成员对象注入 tags/category + 80ms 心跳重注(同步 groups/singles/torrents 三份, 覆盖 memberByHash 取值顺序)。 */
 async function injectRolesByHash(/** @type {import('@playwright/test').Page} */ page, /** @type {Record<string, { tags: string[], category: string }>} */ roles, /** @type {string | null} */ unrecHash = null) {
   await withVm(page, `
@@ -656,9 +708,10 @@ for (const skin of SKINS_ALL) {
   });
 
   /* ========================================================================
-   * §2. 叠加态(D4 层序): flat hover/选中压过 tint; wave 斑马让位 + 悬停保 tint
+   * §2. 叠加态(D16 层序): --vmk-fill 常驻底, hover/选中以半透明层叠加而非替换;
+   *     wave 斑马让位 + ::after 扫光照旧; 左条 --rl-bar-on 保选中辨识
    * ======================================================================== */
-  test(`[${skin}] 叠加态: flat hover/选中压过标识 tint; wave 斑马让位且悬停保 tint`, async ({ page }) => {
+  test(`[${skin}] 叠加态: hover/选中半透明叠加后标识底色通道仍在, 叠加态可辨`, async ({ page }) => {
     collectRuntimeErrors(page);
     if (skin === 'prism') await presetLocal(page, 'autoqb.ui.theme', 'ocean');
     await stubMarkers(page, MARKERS);
@@ -668,11 +721,16 @@ for (const skin of SKINS_ALL) {
     await expect.poll(async () => (await pollRow(page, hHit))?.cls.includes('vmk-on'), { timeout: 15_000 }).toBe(true);
 
     const tint2 = (await probeBg(page, TINT_EXPR('2'))).bg;   // hHit = 单命中槽 2
-    let st = await awaitRowStable(page, hHit);
+    const baseRgb2 = parseRgba((await probeBg(page, 'var(--bg)')).bg);
+    const barOn = (await probeBg(page, 'var(--rl-bar-on, var(--accent))')).bg;
+    const st = await awaitRowStable(page, hHit);
     expect(st.bg, '静止态: 标识 tint 应在行底栈底').toBe(tint2);
     expect(st.firstBg).toBe(tint2);
+    expect(st.img, '静止态无状态叠层').toBe('none');
 
-    // ---- flat hover: 对照行(零命中 hCtrl)现量 hover 底; 命中行 hover 底必须与对照逐字相等(状态压 tint)
+    // ---- flat hover: 半透明叠加层覆盖常驻 --vmk-fill(行板与吸左首格同构)
+    const hoverOverlay = await probeBg(page, 'var(--rl-hover-overlay)');
+    const selOverlay = await probeBg(page, 'var(--rl-sel-overlay)');
     expect(await hoverRow(page, hCtrl), '指针未能落在对照行内').toBe(true);
     await expect.poll(async () => (await pollRow(page, hCtrl))?.hovered, { timeout: 5_000 }).toBe(true);
     const ctrlHover = await awaitRowStable(page, hCtrl);
@@ -681,41 +739,51 @@ for (const skin of SKINS_ALL) {
     expect(await hoverRow(page, hHit), '指针未能落在命中行内').toBe(true);
     await expect.poll(async () => (await pollRow(page, hHit))?.hovered, { timeout: 5_000 }).toBe(true);
     const hitHover = await awaitRowStable(page, hHit);
-    expect(hitHover.bg, 'flat hover 底应与零命中对照行逐字相等(hover 必须压过标识 tint)').toBe(ctrlHover.bg);
-    expect(hitHover.firstBg, 'flat hover 首格同样让位(hover 底)').toBe(ctrlHover.firstBg);
-    expect(hitHover.bg, '标识 tint 不得叠到 hover 底上').not.toBe(tint2);
+    expect(hitHover.bg, 'hover 后 --vmk-fill 底色通道仍常驻(不得整属性替换)').toBe(tint2);
+    expect(hitHover.firstBg, 'hover 后吸左首格底色通道仍常驻').toBe(tint2);
+    expect(hitHover.img, 'hover 应为半透明叠层').toContain(hoverOverlay.bg);
+    expect(hitHover.firstImg, 'hover 首格应与行板同款叠加层').toBe(hitHover.img);
+    expect(maxChannelDiff(rowBgRgb(hitHover), rowBgRgb(st)), 'hover 叠加后应与静止态可辨').toBeGreaterThanOrEqual(4);
+    expect(maxChannelDiff(rowBgRgb(hitHover), rowBgRgb(ctrlHover)), 'hover 叠加后标识通道仍在(与零命中对照合成色可辨)')
+      .toBeGreaterThanOrEqual(10);
     await page.mouse.move(5, 5);
 
-    // ---- 选中: 对照行 Ctrl+click 现量选中底; 命中行选中底必须与对照逐字相等(含首格同底)
+    // ---- 选中: 对照行 Ctrl+click 现量选中底; 命中行保留 --vmk-fill + accent 半透明叠加 + 左条辨识
     await ctrlClickRow(page, hCtrl);
     await expect.poll(async () => (await pollRow(page, hCtrl))?.selected, { message: 'Ctrl+click 未能选中对照行', timeout: 5_000 }).toBe(true);
     await page.mouse.move(5, 5);
     await expect.poll(async () => (await pollRow(page, hCtrl))?.hovered, { timeout: 5_000 }).toBe(false);
     const ctrlSel = await awaitRowStable(page, hCtrl);
 
-    // S4 四皮肤统一六槽通道守阵(不只槽 2): 六枚 tint 两两/对底色/对实际 hover 与选中合成底逐一断言
+    // S4 四皮肤统一六槽通道守阵: 六枚 tint 逐枚在 hover/选中叠加后仍可辨
     const skinTints = await collectTintRgbs(page);
-    const skinBaseRgb2 = parseRgba((await probeBg(page, 'var(--bg)')).bg);
-    assertTintPaletteSeparation(skinTints, skinBaseRgb2, `[${skin}]`);
-    assertTintStateSeparation(skinTints, rowBgRgb(ctrlHover), rowBgRgb(ctrlSel), `[${skin}]`);
+    assertTintPaletteSeparation(skinTints, baseRgb2, `[${skin}]`);
+    assertTintStateSeparation(skinTints, baseRgb2, parseRgba(hoverOverlay.bg), parseRgba(selOverlay.bg), `[${skin}]`);
 
     await ctrlClickRow(page, hHit);
     await expect.poll(async () => (await pollRow(page, hHit))?.selected, { message: 'Ctrl+click 未能选中命中行', timeout: 5_000 }).toBe(true);
     await page.mouse.move(5, 5);
     await expect.poll(async () => (await pollRow(page, hHit))?.hovered, { timeout: 5_000 }).toBe(false);
     const hitSel = await awaitRowStable(page, hHit);
-    expect(hitSel.bg, '选中态行板 backgroundColor 应与零命中对照行逐字相等(选中压 tint)').toBe(ctrlSel.bg);
-    expect(hitSel.img, '选中态行板 backgroundImage 应与对照行逐字相等').toBe(ctrlSel.img);
-    expect(hitSel.firstBg, '选中态首格 backgroundColor 应与对照行逐字相等(吸左同底)').toBe(ctrlSel.firstBg);
-    expect(hitSel.firstImg, '选中态首格 backgroundImage 应与对照行逐字相等').toBe(ctrlSel.firstImg);
-    expect(hitSel.bg === tint2 && hitSel.firstBg === tint2, '选中态下标识 tint 仍外露(状态未压过 tint)').toBe(false);
+    expect(hitSel.bg, '选中态 --vmk-fill 底色通道仍常驻').toBe(tint2);
+    expect(hitSel.firstBg, '选中态首格 --vmk-fill 底色通道仍常驻').toBe(tint2);
+    expect(hitSel.img, '选中态应为 accent 半透明叠层(区别于 hover 叠层)').toContain(selOverlay.bg);
+    expect(hitSel.firstImg, '选中态首格应与行板同款叠层').toBe(hitSel.img);
+    expect(maxChannelDiff(rowBgRgb(hitSel), rowBgRgb(st)), '选中叠加后应与静止态可辨').toBeGreaterThanOrEqual(4);
+    expect(maxChannelDiff(rowBgRgb(hitSel), rowBgRgb(ctrlSel)), '选中叠加后标识通道仍在(与零命中对照合成色可辨)')
+      .toBeGreaterThanOrEqual(10);
+    expect(hitSel.barOpacity, '选中辨识: 左条 --rl-bar-on 应在场').toBe('1');
+    expect(ctrlSel.barOpacity, '零命中对照行选中左条也应在场').toBe('1');
+    expect(hitSel.barBg, '左条应取 --rl-bar-on(accent)').toBe(barOn);
+    expect(maxChannelDiff(rowBgRgb(hitSel), rowBgRgb(hitHover)), '选中叠加与 hover 叠加应可辨').toBeGreaterThanOrEqual(4);
 
-    // 反选复位: 选中撤销后 tint 回归
+    // 反选复位: 选中撤销后回到纯 tint
     await ctrlClickRow(page, hCtrl);
     await expect.poll(async () => (await pollRow(page, hCtrl))?.selected, { timeout: 5_000 }).toBe(false);
     await ctrlClickRow(page, hHit);
     await expect.poll(async () => (await pollRow(page, hHit))?.selected, { timeout: 5_000 }).toBe(false);
     await page.mouse.move(5, 5);
+    await expect.poll(async () => (await pollRow(page, hHit))?.img, { message: '反选后叠层未撤', timeout: 5_000 }).toBe('none');
     await expect.poll(async () => (await pollRow(page, hHit))?.bg, { message: '反选后 tint 未回归', timeout: 5_000 }).toBe(tint2);
 
     // ---- wave 行语言: 奇数序号行打 .rl-zebra(h1=三命中/奇数, h5=零命中/奇数; h0 偶数)
@@ -751,9 +819,19 @@ for (const skin of SKINS_ALL) {
     expect(waveHover.firstBg).toBe(tint2);
     await page.mouse.move(5, 5);
 
-    /* ---- prism 亮主题(frost/golden)独立层序分支: 亮主题行底由 prism/css/views.css 承担, 让位链
-     * 走 shared/visual_markers.css 第三条规则(与深色 flat 不是同一段规则) —— 两亮主题逐一复验
-     * 静止态接管 + hover/选中让位(底色与权重全现读现算, 零写死色值)。 */
+    // wave 选中: accent 叠加在常驻 tint 之上, 左条辨识照旧
+    await ctrlClickRow(page, hMulti);
+    await expect.poll(async () => (await pollRow(page, hMulti))?.selected, { message: 'wave 选中未生效', timeout: 5_000 }).toBe(true);
+    await page.mouse.move(5, 5);
+    await expect.poll(async () => (await pollRow(page, hMulti))?.hovered, { timeout: 5_000 }).toBe(false);
+    const waveSel = await awaitRowStable(page, hMulti);
+    expect(waveSel.bg, 'wave 选中后 --vmk-fill 仍常驻底').toBe(tint2);
+    expect(waveSel.img, 'wave 选中应为半透明 accent 叠加').toContain(selOverlay.bg);
+    expect(waveSel.barOpacity, 'wave 选中左条应在场').toBe('1');
+    await ctrlClickRow(page, hMulti);
+    await expect.poll(async () => (await pollRow(page, hMulti))?.selected, { timeout: 5_000 }).toBe(false);
+
+    /* ---- prism 亮主题(frost/golden): 同一套 shared 叠加规则, 两亮主题逐主题现读令牌真值 ---- */
     if (skin === 'prism') {
       await page.evaluate(() => /** @type {any} */ (window).AutoQbRowLang.set('flat'));
       await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-rowlang')), { timeout: 5_000 }).toBe('flat');
@@ -765,25 +843,28 @@ for (const skin of SKINS_ALL) {
         }).toBe(theme);
 
         const lightTint = (await probeBg(page, TINT_EXPR('2'))).bg;
-        const lightBase = (await probeBg(page, 'var(--bg)')).bg;
-        expect(lightTint, `[${theme}] 亮主题 tint 应区别于 --bg 底色`).not.toBe(lightBase);
+        const lightHover = await probeBg(page, 'var(--rl-hover-overlay)');
+        const lightSel = await probeBg(page, 'var(--rl-sel-overlay)');
+        expect(lightTint, `[${theme}] 亮主题 tint 应区别于 --bg 底色`).not.toBe((await probeBg(page, 'var(--bg)')).bg);
         const stLight = await awaitRowStable(page, hHit);
         expect(stLight.bg, `[${theme}] 亮主题静止态: 标识 tint 应接管行底`).toBe(lightTint);
         expect(stLight.firstBg, `[${theme}] 亮主题静止态: 首格应与行板同 tint`).toBe(lightTint);
 
-        // hover 让位(亮主题分支): 零命中对照行现量 -> 命中行逐字相等
+        // hover 叠加(亮主题分支): 标识通道仍在 + 叠加态可辨
         expect(await hoverRow(page, hCtrl), `[${theme}] 指针未能落在对照行内`).toBe(true);
         await expect.poll(async () => (await pollRow(page, hCtrl))?.hovered, { timeout: 5_000 }).toBe(true);
         const lcHover = await awaitRowStable(page, hCtrl);
         expect(await hoverRow(page, hHit), `[${theme}] 指针未能落在命中行内`).toBe(true);
         await expect.poll(async () => (await pollRow(page, hHit))?.hovered, { timeout: 5_000 }).toBe(true);
         const lhHover = await awaitRowStable(page, hHit);
-        expect(lhHover.bg, `[${theme}] 亮主题 hover 底应与零命中对照行逐字相等(hover 压过 tint)`).toBe(lcHover.bg);
-        expect(lhHover.firstBg, `[${theme}] 亮主题 hover 首格同样让位`).toBe(lcHover.firstBg);
-        expect(lhHover.bg, `[${theme}] 亮主题标识 tint 不得叠到 hover 底上`).not.toBe(lightTint);
+        expect(lhHover.bg, `[${theme}] hover 后 --vmk-fill 常驻`).toBe(lightTint);
+        expect(lhHover.firstBg, `[${theme}] hover 后首格 --vmk-fill 常驻`).toBe(lightTint);
+        expect(lhHover.img, `[${theme}] hover 半透明叠加`).toContain(lightHover.bg);
+        expect(maxChannelDiff(rowBgRgb(lhHover), rowBgRgb(stLight)), `[${theme}] hover 叠加可辨`).toBeGreaterThanOrEqual(4);
+        expect(maxChannelDiff(rowBgRgb(lhHover), rowBgRgb(lcHover)), `[${theme}] hover 叠加后标识通道仍在`).toBeGreaterThanOrEqual(10);
         await page.mouse.move(5, 5);
 
-        // 选中让位(亮主题分支)
+        // 选中叠加(亮主题分支)
         await ctrlClickRow(page, hCtrl);
         await expect.poll(async () => (await pollRow(page, hCtrl))?.selected, { message: `[${theme}] Ctrl+click 未能选中对照行`, timeout: 5_000 }).toBe(true);
         await page.mouse.move(5, 5);
@@ -794,11 +875,12 @@ for (const skin of SKINS_ALL) {
         await page.mouse.move(5, 5);
         await expect.poll(async () => (await pollRow(page, hHit))?.hovered, { timeout: 5_000 }).toBe(false);
         const lhSel = await awaitRowStable(page, hHit);
-        expect(lhSel.bg, `[${theme}] 亮主题选中态 backgroundColor 应与对照行逐字相等`).toBe(lcSel.bg);
-        expect(lhSel.img, `[${theme}] 亮主题选中态 backgroundImage 应与对照行逐字相等`).toBe(lcSel.img);
-        expect(lhSel.firstBg, `[${theme}] 亮主题选中态首格 backgroundColor 应与对照行逐字相等`).toBe(lcSel.firstBg);
-        expect(lhSel.firstImg, `[${theme}] 亮主题选中态首格 backgroundImage 应与对照行逐字相等`).toBe(lcSel.firstImg);
-        expect(lhSel.bg === lightTint && lhSel.firstBg === lightTint, `[${theme}] 亮主题选中态下 tint 仍外露(状态未压过 tint)`).toBe(false);
+        expect(lhSel.bg, `[${theme}] 选中态 --vmk-fill 常驻`).toBe(lightTint);
+        expect(lhSel.firstBg, `[${theme}] 选中态首格 --vmk-fill 常驻`).toBe(lightTint);
+        expect(lhSel.img, `[${theme}] 选中半透明叠加`).toContain(lightSel.bg);
+        expect(maxChannelDiff(rowBgRgb(lhSel), rowBgRgb(stLight)), `[${theme}] 选中叠加可辨`).toBeGreaterThanOrEqual(4);
+        expect(maxChannelDiff(rowBgRgb(lhSel), rowBgRgb(lcSel)), `[${theme}] 选中叠加后标识通道仍在`).toBeGreaterThanOrEqual(10);
+        expect(lhSel.barOpacity, `[${theme}] 选中左条应在场`).toBe('1');
 
         // 反选复位: 亮主题 tint 回归
         await ctrlClickRow(page, hCtrl);
@@ -806,6 +888,7 @@ for (const skin of SKINS_ALL) {
         await ctrlClickRow(page, hHit);
         await expect.poll(async () => (await pollRow(page, hHit))?.selected, { timeout: 5_000 }).toBe(false);
         await page.mouse.move(5, 5);
+        await expect.poll(async () => (await pollRow(page, hHit))?.img, { message: `[${theme}] 反选后叠层未撤`, timeout: 5_000 }).toBe('none');
         await expect.poll(async () => (await pollRow(page, hHit))?.bg, { message: `[${theme}] 反选后亮主题 tint 未回归`, timeout: 5_000 }).toBe(lightTint);
       }
     }
@@ -915,7 +998,7 @@ for (const skin of SKINS_ALL) {
    * §4b. 组页组行(主表先行的另一半): 成员聚合 -> 部分命中弱化 / 全命中满强度 /「(部分成员)」浮层
    *      + hover/选中让位(组行同口径)
    * ======================================================================== */
-  test(`[${skin}] 组页组行: 成员聚合(部分命中弱化/全命中)底色 + 「(部分成员)」浮层 + hover/选中让位`, async ({ page }) => {
+  test(`[${skin}] 组页组行: 成员聚合(部分命中弱化/全命中)底色 + 「(部分成员)」浮层 + hover/选中半透明叠加`, async ({ page }) => {
     collectRuntimeErrors(page);
     if (skin === 'prism') await presetLocal(page, 'autoqb.ui.theme', 'ocean');
     await stubMarkers(page, MARKERS);
@@ -966,16 +1049,22 @@ for (const skin of SKINS_ALL) {
     expect(rZero.tip).toBeNull();
     expect(rZero.bg).toBe(base);
 
-    // ---- 叠加态让位(组行同口径): hover / 选中压过部分命中 tint(零命中组现量对照底)
+    // ---- D16 叠加态(组行同口径): --vmk-fill 常驻, hover / 选中以半透明层叠加而非替换
+    const hoverOverlay = await probeBg(page, 'var(--rl-hover-overlay)');
+    const selOverlay = await probeBg(page, 'var(--rl-sel-overlay)');
     expect(await hoverGroupRow(page, kZero), '指针未能落在零命中对照组行内').toBe(true);
     await expect.poll(async () => (await readGroupRow(page, kZero))?.hovered, { timeout: 5_000 }).toBe(true);
     const ctrlHover = await awaitGroupRowStable(page, kZero);
     expect(await hoverGroupRow(page, kPart), '指针未能落在部分命中组行内').toBe(true);
     await expect.poll(async () => (await readGroupRow(page, kPart))?.hovered, { timeout: 5_000 }).toBe(true);
     const hitHover = await awaitGroupRowStable(page, kPart);
-    expect(hitHover.bg, '组行 hover 底应与零命中对照组逐字相等(hover 压过标识 tint)').toBe(ctrlHover.bg);
-    expect(hitHover.firstBg, '组行 hover 首格同样让位').toBe(ctrlHover.firstBg);
-    expect(hitHover.bg, '组行标识 tint 不得叠到 hover 底上').not.toBe(tint2Part);
+    expect(hitHover.bg, '组行 hover 后部分命中 --vmk-fill 仍常驻').toBe(tint2Part);
+    expect(hitHover.firstBg, '组行 hover 首格部分命中 --vmk-fill 仍常驻').toBe(tint2Part);
+    expect(hitHover.img, '组行 hover 应为半透明叠加层').toContain(hoverOverlay.bg);
+    expect(hitHover.firstImg, '组行 hover 首格应与行板同款叠加').toBe(hitHover.img);
+    expect(maxChannelDiff(rowBgRgb(hitHover), rowBgRgb(rPart)), '组行 hover 叠加后应与静止态可辨').toBeGreaterThanOrEqual(4);
+    expect(maxChannelDiff(rowBgRgb(hitHover), rowBgRgb(ctrlHover)), '组行 hover 叠加后标识通道仍在(与零命中对照可辨)')
+      .toBeGreaterThanOrEqual(10);
     await page.mouse.move(5, 5);
 
     await ctrlClickGroupRow(page, kZero);
@@ -988,11 +1077,50 @@ for (const skin of SKINS_ALL) {
     await page.mouse.move(5, 5);
     await expect.poll(async () => (await readGroupRow(page, kPart))?.hovered, { timeout: 5_000 }).toBe(false);
     const hitSel = await awaitGroupRowStable(page, kPart);
-    expect(hitSel.bg, '组行选中态 backgroundColor 应与零命中对照组逐字相等(选中压 tint)').toBe(ctrlSel.bg);
-    expect(hitSel.img, '组行选中态 backgroundImage 应与对照组逐字相等').toBe(ctrlSel.img);
-    expect(hitSel.firstBg, '组行选中态首格 backgroundColor 应与对照组逐字相等').toBe(ctrlSel.firstBg);
-    expect(hitSel.firstImg, '组行选中态首格 backgroundImage 应与对照组逐字相等').toBe(ctrlSel.firstImg);
-    expect(hitSel.bg === tint2Part && hitSel.firstBg === tint2Part, '组行选中态下部分命中 tint 仍外露(状态未压过 tint)').toBe(false);
+    expect(hitSel.bg, '组行选中态 --vmk-fill 仍常驻底').toBe(tint2Part);
+    expect(hitSel.firstBg, '组行选中态首格 --vmk-fill 仍常驻底').toBe(tint2Part);
+    expect(hitSel.img, '组行选中态应为半透明 accent 叠加(区别于 hover 叠层)').toContain(selOverlay.bg);
+    expect(hitSel.firstImg, '组行选中态首格应与行板同款叠加').toBe(hitSel.img);
+    expect(maxChannelDiff(rowBgRgb(hitSel), rowBgRgb(rPart)), '组行选中叠加后应与静止态可辨').toBeGreaterThanOrEqual(4);
+    expect(maxChannelDiff(rowBgRgb(hitSel), rowBgRgb(ctrlSel)), '组行选中叠加后标识通道仍在(与零命中对照可辨)')
+      .toBeGreaterThanOrEqual(10);
+    expect(hitSel.barOpacity, '组行选中辨识: 左条 --rl-bar-on 应在场').toBe('1');
+
+    // ---- D16 展开/搜索命中叠加(含吸左首格同构): --vmk-fill 常驻, 渐层叠在上 ----
+    const expOverlay = await probeBg(page, 'var(--bg-sunken)');
+    await page.locator(`.group-row[data-table="group"][data-key="${kFull}"] .g-name`).click({ force: true });
+    await expect.poll(async () => (await readGroupRow(page, kFull))?.cls.includes('expanded'), { timeout: 5_000 }).toBe(true);
+    const hitExp = await awaitGroupRowStable(page, kFull);
+    expect(hitExp.bg, '组行展开态 --vmk-fill 仍常驻底').toBe(tint2Full);
+    expect(hitExp.img, '组行展开态应为 --bg-sunken 半透明叠加').toContain(expOverlay.bg);
+    expect(hitExp.firstBg, '组行展开态首格 --vmk-fill 仍常驻').toBe(tint2Full);
+    expect(hitExp.firstImg, '组行展开态首格应与行板同款叠加').toBe(hitExp.img);
+    await page.locator(`.group-row[data-table="group"][data-key="${kFull}"] .g-name`).click({ force: true });
+    await expect.poll(async () => !(await readGroupRow(page, kFull))?.cls.includes('expanded'), { timeout: 5_000 }).toBe(true);
+
+    const searchOverlay = await probeBg(page, 'var(--accent-soft)');
+    // 组行不由 filters.js 绑 search-hit(仅成员行/show 行绑), 故在真实 .group-row.vmk-on 上现加类
+    // 验 CSS 层序: 同步读计算样式, 避免 Vue 重绘复原竞窗。
+    const hitSearch = await page.evaluate((k) => {
+      const el = Array.from(document.querySelectorAll('.group-row[data-table="group"]'))
+        .find((x) => x.getAttribute('data-key') === k);
+      if (!el) return null;
+      el.classList.add('search-hit');
+      const cs = getComputedStyle(el);
+      const first = el.firstElementChild;
+      const fcs = first ? getComputedStyle(first) : null;
+      return { bg: cs.backgroundColor, img: cs.backgroundImage, firstBg: fcs ? fcs.backgroundColor : null, firstImg: fcs ? fcs.backgroundImage : null };
+    }, kFull);
+    expect(hitSearch, '搜索命中层序探针未找到组行').toBeTruthy();
+    expect(hitSearch.bg, '组行 search-hit 态 --vmk-fill 仍常驻底').toBe(tint2Full);
+    expect(hitSearch.img, '组行 search-hit 态应为 --accent-soft 渐层叠加').toContain(searchOverlay.bg);
+    expect(hitSearch.firstBg, '组行 search-hit 态首格 --vmk-fill 仍常驻').toBe(tint2Full);
+    expect(hitSearch.firstImg, '组行 search-hit 态首格应与行板同款叠加').toBe(hitSearch.img);
+    await page.evaluate((k) => {
+      const el = Array.from(document.querySelectorAll('.group-row[data-table="group"]'))
+        .find((x) => x.getAttribute('data-key') === k);
+      if (el) el.classList.remove('search-hit');
+    }, kFull);
   });
 }
 
@@ -1031,7 +1159,52 @@ test('[prism] 次级行面 · 辅种明细成员行: .member-row.vmk-on 底色/�
   // 悬浮浮层(ui_feedback 既有 [data-aq-tip] 委托): 悬停命中成员行 -> .aq-tip 带文案
   expect(await hoverAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit)), '指针未能落在命中成员行内').toBe(true);
   await expect(page.locator('.aq-tip'), '辅种明细成员行悬浮浮层未带标识文案').toContainText('视觉标识: 特殊', { timeout: 5_000 });
+
+  // D16 叠加态: 成员行 hover 保留 --vmk-fill, 半透明叠加层在上, 移开后恢复 none
+  const hoverOverlay = await probeBg(page, 'var(--rl-hover-overlay)');
+  await expect.poll(async () => (await readAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit)))?.hovered, { timeout: 5_000 }).toBe(true);
+  const hitHover = await readAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit));
+  expect(hitHover.bg, '成员行 hover 后 --vmk-fill 仍常驻底').toBe(tint2);
+  expect(hitHover.img, '成员行 hover 应为半透明叠加层').toContain(hoverOverlay.bg);
   await page.mouse.move(5, 5);
+  await expectSubRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit), {
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: '视觉标识: 特殊',
+  });
+
+  // D16 选中/半选叠加: 成员行 Ctrl+click 选中后 --vmk-fill 常驻, --rl-sel-overlay 叠层在上; 反选恢复 none
+  const selOverlay = await probeBg(page, 'var(--rl-sel-overlay)');
+  await ctrlClickAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit));
+  await expect.poll(async () => (await readAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit)))?.selected, { timeout: 5_000 }).toBe(true);
+  await page.mouse.move(5, 5);
+  const hitSel = await readAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit));
+  expect(hitSel.bg, '成员行选中后 --vmk-fill 仍常驻底').toBe(tint2);
+  expect(hitSel.img, '成员行选中应为 --rl-sel-overlay 半透明叠加').toContain(selOverlay.bg);
+  await ctrlClickAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit));
+  await expect.poll(async () => (await readAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit)))?.selected, { timeout: 5_000 }).toBe(false);
+  await page.mouse.move(5, 5);
+  await expectSubRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit), {
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: '视觉标识: 特殊',
+  });
+
+  // D16 search-hit 叠加: --accent-soft 渐层叠在 --vmk-fill 之上, 移除类后恢复 none
+  const searchOverlay = await probeBg(page, 'var(--accent-soft)');
+  const hitSearch = await page.evaluate((h) => {
+    const el = Array.from(document.querySelectorAll('.detail .member-row')).find((x) => x.getAttribute('data-hash') === h);
+    if (!el) return null;
+    el.classList.add('search-hit');
+    const cs = getComputedStyle(el);
+    return { bg: cs.backgroundColor, img: cs.backgroundImage };
+  }, /** @type {string} */ (hHit));
+  expect(hitSearch, '成员行 search-hit 层序探针未找到行').toBeTruthy();
+  expect(hitSearch.bg, '成员行 search-hit 态 --vmk-fill 仍常驻底').toBe(tint2);
+  expect(hitSearch.img, '成员行 search-hit 态应为 --accent-soft 渐层叠加').toContain(searchOverlay.bg);
+  await page.evaluate((h) => {
+    const el = Array.from(document.querySelectorAll('.detail .member-row')).find((x) => x.getAttribute('data-hash') === h);
+    if (el) el.classList.remove('search-hit');
+  }, /** @type {string} */ (hHit));
+  await expectSubRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit), {
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: '视觉标识: 特殊',
+  });
 });
 
 test('[prism] 次级行面 · 追剧剧行/集行部分命中弱化 + 集明细/未识别成员行', async ({ page }) => {
@@ -1176,12 +1349,17 @@ test.describe('prism 五主题逐主题取色通道', () => {
       /* S4 通道比对(现读该主题真值, 零写死色值):
        * - 六枚 tint 两两最大单通道差 >= 10(六色两两可辨; 亮/暗同口径)
        * - tint 对 --bg >= 20(静止态标识本色可辨)
-       * - tint 对**实际渲染** hover / 选中底 >= 10(状态叠加切换可辨; 零命中对照行现量) */
+       * - D16 叠加: 六枚 tint 逐枚经 hover / 选中半透明叠加后仍与叠加后 --bg 差 >= 10,
+       *   且叠加态与静止态可辨 >= 4, hover / 选中叠加彼此可辨 >= 4;
+       *   零命中对照行现量证明叠加层在该主题真生效。 */
       const tints = await collectTintRgbs(page);
       const baseRgb = parseRgba((await probeBg(page, 'var(--bg)')).bg);
+      const hoverOverlay = parseRgba((await probeBg(page, 'var(--rl-hover-overlay)')).bg);
+      const selOverlay = parseRgba((await probeBg(page, 'var(--rl-sel-overlay)')).bg);
       expect(await hoverRow(page, hZero2), `[${theme}] 指针未能落在零命中对照行内`).toBe(true);
       await expect.poll(async () => (await pollRow(page, hZero2))?.hovered, { timeout: 5_000 }).toBe(true);
       const hoverRgb = rowBgRgb(await awaitRowStable(page, hZero2));
+      expect(maxChannelDiff(hoverRgb, baseRgb), `[${theme}] 零命中对照行 hover 叠层未生效`).toBeGreaterThanOrEqual(4);
       await page.mouse.move(5, 5);
       await ctrlClickRow(page, hZero2);
       await expect.poll(async () => (await pollRow(page, hZero2))?.selected, { message: `[${theme}] Ctrl+click 未能选中对照行`, timeout: 5_000 }).toBe(true);
@@ -1192,11 +1370,12 @@ test.describe('prism 五主题逐主题取色通道', () => {
         expect(selRow.img, `[${theme}] 亮主题选中底应带 sel-bg 渐变叠层(通道合成必须吃 img 而非只看 backgroundColor)`).toContain('linear-gradient');
       }
       const selRgb = rowBgRgb(selRow);
+      expect(maxChannelDiff(selRgb, baseRgb), `[${theme}] 零命中对照行选中叠层未生效`).toBeGreaterThanOrEqual(4);
       await ctrlClickRow(page, hZero2);
       await expect.poll(async () => (await pollRow(page, hZero2))?.selected, { message: `[${theme}] Ctrl+click 未能取消对照行选中`, timeout: 5_000 }).toBe(false);
       await page.mouse.move(5, 5);
       const minPairDiff = assertTintPaletteSeparation(tints, baseRgb, `[${theme}]`);
-      assertTintStateSeparation(tints, hoverRgb, selRgb, `[${theme}]`);
+      assertTintStateSeparation(tints, baseRgb, hoverOverlay, selOverlay, `[${theme}]`);
       channelMins.push(minPairDiff);
 
       // 行底色 = 该主题现算 color-mix (槽 2, 现读权重, 现读 --bg)

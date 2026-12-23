@@ -1097,7 +1097,8 @@ def _scan_frontend_assets():
 
     23. 恒渲染固定预留键位列(见 _scan_ctx_kbd_slot, 26-11-14 计划 26-11-14-0041 S3/W4):
        四皮肤 components.css 的 `.ctx-item .ctx-kbd-slot` min-width/margin-left 与 `.ctx-item` gap
-       各四值互证 + 钉值, 共享 console_hub_panels.css 只留 flex:none/text-align:right 结构单点 ——
+       (D17 走共享 --ctx-item-gap: 6px)各四值互证 + 钉值, 共享 console_hub_panels.css 留
+       flex:none/text-align:right 结构单点与 --ctx-item-gap 间距单点 ——
        外观数字只在皮肤专属层, 单皮肤回退会让该皮肤各行 label 右缘不对齐(显影零跳动 I3 破口);
        前后端正则一致: 守阵解析四皮肤 CSS 与共享 CSS 用同一条行首规则正则, 改写法即红不漏检。
 

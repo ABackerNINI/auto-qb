@@ -746,13 +746,15 @@ for (const skin of SKINS) {
         const blankSlotRight = await limits.locator('.ctx-kbd-slot').evaluate((el) => Math.round(el.getBoundingClientRect().right));
         const boundSlotRight = await ctxItemById(page, 'resume').locator('.ctx-kbd-slot').evaluate((el) => Math.round(el.getBoundingClientRect().right));
         expect(Math.abs(boundSlotRight - blankSlotRight), '恒渲染键位槽逐行右缘对齐(无键位项留白对齐)').toBeLessThanOrEqual(1);
-        // 键帽右对齐: 键帽右缘 == 项右缘 - 水平 padding 11px(±1px, 与留白项共同守住右缘对齐)
+        // 键帽右对齐: 键帽右缘 == 项右缘 - 项现算水平 padding(D17 收紧到 8px, ±1px, 与留白项共同守住右缘对齐)
         const align = await ctxItemById(page, 'resume').evaluate((el) => {
           const i = el.getBoundingClientRect();
           const k = el.querySelector('.aq-kbd').getBoundingClientRect();
-          return Math.round(i.right - 11 - k.right);
+          const st = getComputedStyle(el);
+          return { delta: Math.round(i.right - parseFloat(st.paddingRight) - k.right), padRight: st.paddingRight };
         });
-        expect(Math.abs(align), `键帽右缘偏差 ${align}px 应等于项右 padding`).toBeLessThanOrEqual(1);
+        expect(align.padRight, 'D17 四皮肤 .ctx-item 水平 padding 收紧到 8px').toBe('8px');
+        expect(Math.abs(align.delta), `键帽右缘偏差 ${align.delta}px 应等于项右 padding`).toBeLessThanOrEqual(1);
         // 置灰行键帽随行(dyn gate, S2 增量): 桩 _STATES 轮转窗口内必有暂停行(delta-sync/optimistic
         // 挑行同款), 单目标全非活跃 -> reannounceMenuGate 拦 -> reannounce 项 is-gated(各皮肤
         // components.css 置灰链 label 走 --fg-dim)。S2 后 .aq-kbd 基形已弱化到 --fg-dim 且默认

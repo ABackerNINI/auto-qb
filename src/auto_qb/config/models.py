@@ -334,13 +334,15 @@ class VisualMarker:
 
     source: 匹配源(枚举 tag|category, D6); value: 匹配值(种子 tag 或分类名);
     name: 显示名; color: 色号槽位(1~6, D11 固定色板); effect: 效果枚举(v1 仅 background=底色,
-    缺字段回落 background, D9)。优先级 = markers 列表顺序(D12), 条目不带优先级字段。
+    缺字段回落 background, D9); icon: 可选图标(schema.fields.VISUAL_MARKER_ICONS 白名单,
+    留空按色号槽位自动分配内置图标, D20)。优先级 = markers 列表顺序(D12), 条目不带优先级字段。
     """
     source: str = "tag"
     value: str = ""
     name: str = ""
     color: str = "1"
     effect: str = "background"
+    icon: str = ""
 
 
 def default_visual_markers() -> Tuple[VisualMarker, ...]:

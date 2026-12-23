@@ -185,7 +185,8 @@ def _load_visual_markers(spec: Any) -> VisualMarkersConfig:
     """解析 web.visual_markers 段(计划 26-12-16-0230 §03①): markers 列表逐项转换; 空/缺省 = 预置
 
     缺省(整段缺失 / 无 markers 键) = 6 项系统预置(预置为缺省生成, D7);
-    显式 markers: [] = 空表(清空, 零视觉变化); effect 缺键回落 background(旧配置自动适配, D9)。
+    显式 markers: [] = 空表(清空, 零视觉变化); effect 缺键回落 background(旧配置自动适配, D9);
+    icon 可选(缺键/留空 = 读侧按色号槽位自动回落内置图标, D20)。
     仅转换, 合法性由 validate_config 保证。
     """
     if not isinstance(spec, dict):
@@ -200,6 +201,7 @@ def _load_visual_markers(spec: Any) -> VisualMarkersConfig:
             name=str(item.get("name", "") or "").strip(),
             color=str(item.get("color", "") or "").strip(),
             effect=str(item.get("effect", "") or "background").strip() or "background",
+            icon=str(item.get("icon", "") or "").strip(),
         ) for item in raw if isinstance(item, dict)
     )
     return VisualMarkersConfig(markers=markers)

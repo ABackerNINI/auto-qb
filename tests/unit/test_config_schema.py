@@ -654,7 +654,7 @@ def test_schema_payload_constants_keys_exact():
     payload = schema.schema_payload()
     # stop_if 已随 stop_following_rules_if 退役移出 constants(plan 26-11-01-0106 W1); W2 起加
     # on_error_policies/on_error_defaults(plan 26-11-01-0106 W2), 共 13 项; 26-12-16-0230 S1 加
-    # visual_marker_sources/effects/color_slots/presets 4 项(视觉标识编辑器值域 + 预置映射), 共 17 项逐位钉死
+    # visual_marker_sources/effects/color_slots/presets + D20 icons/slot_icons 6 项, 共 19 项逐位钉死
     assert set(payload["constants"]) == {
         "log_levels",
         "notify_levels",
@@ -672,6 +672,8 @@ def test_schema_payload_constants_keys_exact():
         "visual_marker_sources",
         "visual_marker_effects",
         "visual_marker_color_slots",
+        "visual_marker_icons",
+        "visual_marker_slot_icons",
         "visual_marker_presets",
     }
 
@@ -696,6 +698,8 @@ def test_schema_payload_constants_values():
     assert payload["visual_marker_sources"] == list(schema.VISUAL_MARKER_SOURCES)
     assert payload["visual_marker_effects"] == list(schema.VISUAL_MARKER_EFFECTS)
     assert payload["visual_marker_color_slots"] == list(schema.VISUAL_MARKER_COLOR_SLOTS)
+    assert payload["visual_marker_icons"] == list(schema.VISUAL_MARKER_ICONS)
+    assert payload["visual_marker_slot_icons"] == list(schema.VISUAL_MARKER_SLOT_ICONS)
     assert payload["visual_marker_presets"] == [dict(p) for p in schema.VISUAL_MARKER_PRESETS]
 
 

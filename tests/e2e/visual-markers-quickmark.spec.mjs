@@ -1,6 +1,6 @@
 // @ts-check
 import { expect, test } from '@playwright/test';
-import { SKINS } from './harness.mjs';
+import { SKINS, SKINS_ALL } from './harness.mjs';
 import { installRuntimeErrorGuard } from './lib/errors.mjs';
 import { bulkTap, clickRow, openApp, tab } from './lib/gestures.mjs';
 import { installRouteCleanup } from './lib/route-cleanup.mjs';
@@ -44,13 +44,13 @@ const MARKERS = [
 const WANT_LABELS = ['特殊', '待删', '在追'];
 
 /** 拦截 GET /api/config 打补丁: 注回 web.visual_markers(必需) + web.ctx_menu(可选, 由 getLayout 读)。 */
-async function stubConfig(page, getLayout = () => null) {
+async function stubConfig(page, getLayout = () => null, markers = MARKERS) {
   await page.route('**/api/config', async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     const res = await route.fetch();
     const json = await res.json();
     if (json && json.tree && json.tree.config) {
-      const web = Object.assign({}, json.tree.config.web, { visual_markers: { markers: MARKERS } });
+      const web = Object.assign({}, json.tree.config.web, { visual_markers: { markers: markers } });
       const layout = getLayout();
       if (layout) web.ctx_menu = layout;
       json.tree.config.web = web;
@@ -158,6 +158,43 @@ function categoryCreateTap(page) {
   page.on('request', onReq);
   return { hits, off: () => page.off('request', onReq) };
 }
+
+/** 读标识子项 DOM 顺序、几何、图标、色样与三态(纯 DOM 读数; D18/D19/D20 共用)。 */
+const readMarkItems = (sub) => sub.locator('.ctx-item.vmk-mark-item').evaluateAll((els) =>
+  /** @type {any[]} */ (els).map((el) => {
+    const kids = Array.from(el.children).map((c) => String(c.getAttribute('class') || ''));
+    const text = el.querySelector('.ctx-text');
+    const tail = el.querySelector('.ctx-vmk-tail');
+    const sw = el.querySelector('.vmk-swatch');
+    const tick = el.querySelector('.ctx-tick');
+    const iconUse = el.querySelector('svg.ico use');
+    const rect = (/** @type {Element | null} */ x) => (x ? x.getBoundingClientRect() : null);
+    const tr = rect(text);
+    const tailR = rect(tail);
+    const tickR = rect(tick);
+    return {
+      id: el.getAttribute('data-item'),
+      cls: String(el.className),
+      kids,
+      itemOpacity: getComputedStyle(el).opacity,
+      textColor: text ? getComputedStyle(text).color : null,
+      textRight: tr ? tr.right : null,
+      tailLeft: tailR ? tailR.left : null,
+      tailRight: tailR ? tailR.right : null,
+      itemRight: el.getBoundingClientRect().right,
+      iconUse: iconUse ? iconUse.getAttribute('href') : null,
+      swatchBg: sw ? getComputedStyle(sw).backgroundColor : null,
+      swatchFill: sw ? sw.style.getPropertyValue('--vmk-fill') : '',
+      swatchW: sw ? parseFloat(getComputedStyle(sw).width) : null,
+      swatchH: sw ? parseFloat(getComputedStyle(sw).height) : null,
+      tickOpacity: tick ? getComputedStyle(tick).opacity : null,
+      tickLeft: tickR ? tickR.left : null,
+      kbdSlots: el.querySelectorAll('.ctx-kbd-slot').length,
+      textOverflow: text ? getComputedStyle(text).textOverflow : null,
+      whiteSpace: text ? getComputedStyle(text).whiteSpace : null,
+      subWidth: el.closest('.ctx-sub') ? el.closest('.ctx-sub').getBoundingClientRect().width : null,
+    };
+  }));
 
 test.describe('行右键「标识」子菜单(S3 quickmark)', () => {
   installRuntimeErrorGuard(test);
@@ -645,6 +682,277 @@ test.describe('行右键「标识」子菜单(S3 quickmark)', () => {
       await expect(page.locator('.torrent-row').first()).toBeVisible({ timeout: 15_000 });
       ({ sub } = await openQuickmark(page, row));
       expect(await subLabels(sub), '恢复默认后子面板照旧按映射序列出两类源标识').toEqual(WANT_LABELS);
+      await page.keyboard.press('Escape');
+    });
+  }
+});
+
+/* ============================================================================
+ * D18/D19 精修验收: 色样同管线、项内顺序右对齐、三态实勾/半透明勾/留空、
+ * 打开现算 + 回执刷新、在途 ctxMarkBusy 灰态、极长标识名自然撑开不截断。
+ * ========================================================================== */
+test.describe('行右键「标识」子菜单 · 色样与三态(D18/D19)', () => {
+  installRuntimeErrorGuard(test);
+
+  for (const skin of QM_SKINS) {
+    test(`[${skin}] D18 色样取 --vmk-fill 同管线 · 图标→名称→色样+勾右对齐 · 不占快捷键槽`, async ({ page }) => {
+      await stubConfig(page);
+      await openApp(page, skin);
+      const hs = await rowHashes(page);
+      await installTags(page, { [hs[0]]: { tags: ['hr-e2e'], category: '' }, [hs[1]]: {}, [hs[2]]: {} });
+      await expect.poll(() => readTags(page, hs[0])).toEqual(['hr-e2e']);
+      const row0 = page.locator(`.torrent-row[data-hash="${hs[0]}"]`);
+      await expect(row0).toHaveClass(/vmk-on/);
+
+      const { sub } = await openQuickmark(page, row0);
+      await expect(sub.locator('.ctx-kbd-slot'), 'D17 标识子菜单不占 88px 快捷键槽').toHaveCount(0);
+      const items = await readMarkItems(sub);
+      expect(items.map((i) => i.id)).toEqual(['vmk-tag:HHan', 'vmk-cat:Movies', 'vmk-tag:hr-e2e']);
+      for (const it of items) {
+        expect(it.kbdSlots, `${it.id} 不得含快捷键槽`).toBe(0);
+        expect(it.kids.length, `${it.id} 顺序: 图标→名称→色样+勾尾`).toBe(3);
+        expect(it.kids[0]).toContain('ico');
+        expect(it.kids[1]).toBe('ctx-text');
+        expect(it.kids[2]).toBe('ctx-vmk-tail');
+        expect(Math.abs(it.tailRight - it.itemRight), `${it.id} 色样尾应右侧对齐`).toBeLessThanOrEqual(10);
+        expect(it.textRight, `${it.id} 名称在色样尾之前`).toBeLessThanOrEqual(it.tailLeft);
+        expect(it.swatchH, `${it.id} 迷你色块高 12px`).toBe(12);
+        expect(it.swatchW, `${it.id} 迷你色块宽 28px`).toBe(28);
+      }
+      expect(items.map((i) => i.swatchFill), '色样表达式逐槽取自 vmkFillExpr').toEqual([
+        'color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w), var(--bg))',
+        'color-mix(in srgb, var(--vmk-slot-1) var(--vmk-tint-w), var(--bg))',
+        'color-mix(in srgb, var(--vmk-slot-3) var(--vmk-tint-w), var(--bg))',
+      ]);
+      /* 与打标行底色同管线: 行 --vmk-fill 与「在追」色样逐字相等, 且 CSS 现算色一致 */
+      const rowFill = await row0.evaluate((el) => el.style.getPropertyValue('--vmk-fill'));
+      expect(items[2].swatchFill, '色样与打标行底色同表达式').toBe(rowFill);
+      const resolved = await page.evaluate((expr) => {
+        const probe = document.createElement('span');
+        probe.style.cssText = 'position:fixed;left:-9999px;top:0;width:4px;height:4px;background:' + expr;
+        document.body.appendChild(probe);
+        const bg = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return bg;
+      }, rowFill);
+      expect(items[2].swatchBg, '色样现算色须等于 --vmk-fill 解析色(不被设置页 .vmk-swatch 形覆盖)').toBe(resolved);
+      expect(items[2].swatchBg, '色样须真实着色(不得透明)').not.toBe('rgba(0, 0, 0, 0)');
+      await page.keyboard.press('Escape');
+    });
+  }
+
+  for (const skin of QM_SKINS) {
+    test(`[${skin}] D19 三态实勾/半透明勾/留空 · 仅降状态槽亮度 · 回执后现算刷新`, async ({ page }) => {
+      await stubConfig(page);
+      await openApp(page, skin);
+      const hs = await rowHashes(page);
+      /* 两行选中集合: 行0 全带三标识, 行1 仅带「在追」 -> 特殊/待删 = partial, 在追 = all */
+      const spec = {
+        [hs[0]]: { tags: ['HHan', 'hr-e2e'], category: 'Movies' },
+        [hs[1]]: { tags: ['hr-e2e'], category: '' },
+        [hs[2]]: { tags: [], category: '' },
+      };
+      await installTags(page, spec);
+      await expect.poll(() => readTags(page, hs[0])).toEqual(['HHan', 'hr-e2e']);
+      await expect.poll(() => readTags(page, hs[1])).toEqual(['hr-e2e']);
+      const row0 = page.locator(`.torrent-row[data-hash="${hs[0]}"]`);
+      const row2 = page.locator(`.torrent-row[data-hash="${hs[2]}"]`);
+      const row1 = page.locator(`.torrent-row[data-hash="${hs[1]}"]`);
+      await clickRow(page, row0, { modifiers: ['Control'] });
+      await clickRow(page, row1, { modifiers: ['Control'] });
+      expect(await readInst(page, 'vm.selMembers.slice()')).toHaveLength(2);
+
+      let { sub } = await openQuickmark(page, row0);
+      const partialAll = await readMarkItems(sub);
+      expect(partialAll.map((i) => i.cls.includes('vmk-mark-part'))).toEqual([true, true, false]);
+      expect(partialAll.map((i) => i.cls.includes('vmk-mark-all'))).toEqual([false, false, true]);
+      expect(partialAll.map((i) => i.tickOpacity)).toEqual(['0.45', '0.45', '1']);
+      expect(partialAll.every((i) => i.itemOpacity === '1'), '部分态不得整项降亮').toBe(true);
+      expect(new Set(partialAll.map((i) => i.textColor)).size, '三态文字颜色一致(不降亮)').toBe(1);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.ctx-menu')).toHaveCount(0);
+
+      /* 零命中单行: 三枚均留空(无勾), 文字颜色/项透明度仍不变 */
+      await clickRow(page, row2);
+      ({ sub } = await openQuickmark(page, row2));
+      const noneItems = await readMarkItems(sub);
+      expect(noneItems.map((i) => i.tickOpacity)).toEqual([null, null, null]);
+      expect(noneItems.every((i) => i.itemOpacity === '1'), '未带态不得整项置灰').toBe(true);
+      expect(noneItems[0].textColor, '未带态文字亮度与已带态一致').toBe(partialAll[0].textColor);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.ctx-menu')).toHaveCount(0);
+
+      /* 命令回执后刷新: 单行带「特殊」 -> 点「特殊」摘走 -> 菜单重开应变为留空 */
+      spec[hs[2]] = { tags: ['HHan'], category: '' };
+      await setTags(page, spec);
+      await expect.poll(() => readTags(page, hs[2])).toEqual(['HHan']);
+      ({ sub } = await openQuickmark(page, row2));
+      expect((await readMarkItems(sub))[0].tickOpacity, '回执前「特殊」实勾').toBe('1');
+      await sub.locator('.ctx-item[data-item="vmk-tag:HHan"]').click();
+      await expect(page.locator('.ctx-menu')).toHaveCount(0);
+      await expect.poll(() => readInst(page, 'vm.ctxMarkBusy')).toBe(false);
+      spec[hs[2]] = { tags: [], category: '' };
+      await setTags(page, spec);
+      ({ sub } = await openQuickmark(page, row2));
+      expect((await readMarkItems(sub))[0].tickOpacity, '命令回执刷新后「特殊」应留空').toBe(null);
+      await page.keyboard.press('Escape');
+    });
+  }
+
+  test('[prism] D19 在途 ctxMarkBusy 灰态: 仅命令在途期间 is-gated', async ({ page }) => {
+    await stubConfig(page);
+    await openApp(page, 'prism');
+    const hs = await rowHashes(page);
+    await installTags(page, { [hs[0]]: { tags: ['HHan'], category: '' }, [hs[1]]: {}, [hs[2]]: {} });
+    await expect.poll(() => readTags(page, hs[0])).toEqual(['HHan']);
+    const row0 = page.locator(`.torrent-row[data-hash="${hs[0]}"]`);
+    /** @type {() => void} */
+    let releaseBulk = () => {};
+    const gate = new Promise((/** @type {(v?: any) => void} */ r) => { releaseBulk = () => r(null); });
+    await page.route('**/api/torrents/bulk', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await gate;
+      return route.continue();
+    });
+    const { sub } = await openQuickmark(page, row0);
+    const target = sub.locator('.ctx-item[data-item="vmk-tag:HHan"]');
+    await expect(target).not.toHaveClass(/is-gated/);
+    const normalColor = await target.evaluate((el) => getComputedStyle(el).color);
+    await target.click();
+    await expect.poll(() => readInst(page, 'vm.ctxMarkBusy'), { message: 'bulk 挂起期间 busy 应在途' }).toBe(true);
+    await expect(page.locator('.ctx-menu')).toHaveCount(0);
+    /* 在途期间另开「标识」子菜单: 沿用 ctxMarkBusy 灰态(既有 is-gated 置灰 + 禁点) */
+    const row1 = page.locator(`.torrent-row[data-hash="${hs[1]}"]`);
+    const busySub = (await openQuickmark(page, row1)).sub;
+    const busyItems = busySub.locator('.ctx-item.vmk-mark-item');
+    await expect(busyItems).toHaveCount(3);
+    await expect(busyItems.first()).toHaveClass(/is-gated/);
+    const gated = await busyItems.first().evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { color: cs.color, pointerEvents: cs.pointerEvents };
+    });
+    expect(gated.color, '在途灰态应走既有 is-gated 置灰').not.toBe(normalColor);
+    expect(gated.pointerEvents, '在途灰态应禁重复点击').toBe('none');
+    releaseBulk();
+    await expect.poll(() => readInst(page, 'vm.ctxMarkBusy')).toBe(false);
+    await page.keyboard.press('Escape');
+  });
+
+  test('[prism] D17/D18 极长标识名自然撑开: 不省略号、不换行、子面板收进视口', async ({ page }) => {
+    const LONG = '极长视觉标识名称用于验证子菜单自然撑开不截断不换行ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    await stubConfig(page, () => null, [{ source: 'tag', value: 'long-e2e', name: LONG, color: '4', effect: 'background' }]);
+    await openApp(page, 'prism');
+    const hs = await rowHashes(page);
+    const row0 = page.locator(`.torrent-row[data-hash="${hs[0]}"]`);
+    const { sub } = await openQuickmark(page, row0);
+    const items = await readMarkItems(sub);
+    expect(items).toHaveLength(1);
+    const it = items[0];
+    expect(it.textOverflow, '长标识名不得省略号').not.toBe('ellipsis');
+    expect(it.whiteSpace, '长标识名不得换行').toBe('nowrap');
+    expect(it.subWidth, '子面板应被长名自然撑开(高于 196px 下限)').toBeGreaterThan(196);
+    const fit = await sub.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, vw: window.innerWidth, flip: el.classList.contains('flip-x') };
+    });
+    expect(fit.left, '子面板左缘须在视口内').toBeGreaterThanOrEqual(0);
+    expect(fit.right, '子面板右缘须在视口内(钳位或 flip-x)').toBeLessThanOrEqual(fit.vw + 1);
+    expect(fit.flip || fit.right <= fit.vw, '视口溢出须经 flip-x 或钳位复核').toBe(true);
+    await page.keyboard.press('Escape');
+  });
+});
+
+/* ==========================================================================
+ * D20 独立图标与配置: 6 预置每项专属图标且四皮肤逐项一致、未配 icon 按槽位回落、
+ * 预览色样与三态在场、长名不截断不换行(叠加态通道在 visual-markers.spec.mjs
+ * SKINS_ALL 常驻守阵覆盖)。
+ * ========================================================================== */
+test.describe('行右键「标识」子菜单 · 独立图标与配置(D20)', () => {
+  installRuntimeErrorGuard(test);
+
+  /** D20 六项预置专属图标(与 schema constants.visual_marker_presets 同源, 由 e2e 反查对账)。 */
+  const PRESETS = [
+    { source: 'tag', value: '待删', name: '待删', color: '1', effect: 'background', icon: 'i-trash' },
+    { source: 'tag', value: '特殊', name: '特殊', color: '2', effect: 'background', icon: 'i-spark' },
+    { source: 'tag', value: '在追', name: '在追', color: '3', effect: 'background', icon: 'i-play' },
+    { source: 'tag', value: '珍藏', name: '珍藏', color: '4', effect: 'background', icon: 'i-shield' },
+    { source: 'tag', value: '暂缓', name: '暂缓', color: '5', effect: 'background', icon: 'i-hourglass' },
+    { source: 'tag', value: '看过', name: '看过', color: '6', effect: 'background', icon: 'i-check' },
+  ];
+
+  for (const skin of SKINS_ALL) {
+    test(`[${skin}] D20 六预置每项专属图标互异且同源 + 预览色样与三态在场`, async ({ page }) => {
+      await stubConfig(page, () => null, PRESETS);
+      await openApp(page, skin);
+      /* 反查后端 schema constants: 预置图标与槽位回落图标逐位同源, 禁另立第二份 */
+      const schemaConst = await page.evaluate(() =>
+        fetch('/api/config/schema').then((r) => r.json()).then((j) => j.constants));
+      expect(schemaConst.visual_marker_presets, '后端预置与 D20 拍板图标不一致').toEqual(PRESETS);
+      expect(schemaConst.visual_marker_icons.length, '白名单应复用四皮肤既有 SVG symbol').toBe(67);
+      expect(new Set(schemaConst.visual_marker_presets.map((p) => p.icon)).size, '预置图标须逐项互异').toBe(6);
+
+      /* 首行两枚全带、次行仅带首枚 -> 首项 all / 次项 partial / 其余 none */
+      const hs = await rowHashes(page);
+      const spec = {
+        [hs[0]]: { tags: ['待删', '特殊'], category: '' },
+        [hs[1]]: { tags: ['待删'], category: '' },
+        [hs[2]]: {},
+      };
+      await installTags(page, spec);
+      await expect.poll(() => readTags(page, hs[0])).toEqual(['待删', '特殊']);
+      await expect.poll(() => readTags(page, hs[1])).toEqual(['待删']);
+      const row0 = page.locator(`.torrent-row[data-hash="${hs[0]}"]`);
+      const row1 = page.locator(`.torrent-row[data-hash="${hs[1]}"]`);
+      await clickRow(page, row0, { modifiers: ['Control'] });
+      await clickRow(page, row1, { modifiers: ['Control'] });
+      const { sub } = await openQuickmark(page, row0);
+      const items = await readMarkItems(sub);
+      expect(items.map((i) => i.id)).toEqual(PRESETS.map((p) => 'vmk-tag:' + p.value));
+      expect(items.map((i) => i.iconUse), '六预置图标应逐项取自专属 symbol')
+        .toEqual(PRESETS.map((p) => '#' + p.icon));
+      expect(new Set(items.map((i) => i.iconUse)).size, '每项图标互异').toBe(6);
+
+      /* 色样预览同源 + 三态(实勾/半透明勾/留空), 文字与项不降亮 */
+      expect(items[0].swatchFill).toBe(await row0.evaluate((el) => el.style.getPropertyValue('--vmk-fill')));
+      expect(items.map((i) => i.tickOpacity)).toEqual(['1', '0.45', null, null, null, null]);
+      expect(items.map((i) => i.cls.includes('vmk-mark-all'))).toEqual([true, false, false, false, false, false]);
+      expect(items.map((i) => i.cls.includes('vmk-mark-part'))).toEqual([false, true, false, false, false, false]);
+      expect(items.every((i) => i.itemOpacity === '1'), '三态不得整项降亮').toBe(true);
+      expect(items.every((i) => i.swatchW === 28 && i.swatchH === 12), '每项预览色样在场').toBe(true);
+      await page.keyboard.press('Escape');
+    });
+  }
+
+  for (const skin of SKINS_ALL) {
+    test(`[${skin}] D20 旧配置未配 icon 按槽位回落互异 + 长名不截断`, async ({ page }) => {
+      const LONG = '极长视觉标识名称用于验证槽位回落图标与子菜单自然撑开不截断ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      /* 旧配置形态: 六条均不带 icon 字段, 色号 1..6, 末条用极长名 */
+      const custom = ['1', '2', '3', '4', '5', '6'].map((c, idx) => ({
+        source: 'tag', value: 'old-' + c, name: idx === 5 ? LONG : '旧标识' + c, color: c, effect: 'background',
+      }));
+      expect(custom.every((m) => !('icon' in m)), '构造的旧配置不得含 icon 键').toBe(true);
+      await stubConfig(page, () => null, custom);
+      await openApp(page, skin);
+      const schemaConst = await page.evaluate(() =>
+        fetch('/api/config/schema').then((r) => r.json()).then((j) => j.constants));
+      const hs = await rowHashes(page);
+      const row0 = page.locator(`.torrent-row[data-hash="${hs[0]}"]`);
+      const { sub } = await openQuickmark(page, row0);
+      const items = await readMarkItems(sub);
+      expect(items.map((i) => i.iconUse), '未配 icon 应按槽位自动分配内置图标')
+        .toEqual(schemaConst.visual_marker_slot_icons.map((s) => '#' + s));
+      expect(new Set(items.map((i) => i.iconUse)).size, '逐槽图标互异、各项可区分').toBe(6);
+      const last = items[items.length - 1];
+      expect(last.textOverflow, '长标识名不得省略号').not.toBe('ellipsis');
+      expect(last.whiteSpace, '长标识名不得换行').toBe('nowrap');
+      expect(last.subWidth, '子面板应被长名自然撑开').toBeGreaterThan(196);
+      const fit = await sub.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, vw: window.innerWidth, flip: el.classList.contains('flip-x') };
+      });
+      expect(fit.left, '子面板左缘须在视口内').toBeGreaterThanOrEqual(0);
+      expect(fit.right, '子面板右缘须在视口内').toBeLessThanOrEqual(fit.vw + 1);
+      expect(fit.flip || fit.right <= fit.vw, '视口溢出须经 flip-x 或钳位复核').toBe(true);
       await page.keyboard.press('Escape');
     });
   }
