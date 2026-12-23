@@ -172,11 +172,14 @@ memory-bank/testing/guards.md:14: ## 知识库结构(`tests/unit/test_memory_ban
   <ul>
     <li>2026-12-23 08:00 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-24 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-24 — 状态 In Progress → Done（kb.step）</li>
+    <li>2026-12-24 — 状态 Done → Open（kb.status）</li>
+    <li>2026-12-24 — 状态 Open → In Progress（kb.state --hold）</li>
 </ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-24 03:20 仍复现（部分收敛）——一期已把 4 可移植测试迁入 memory-bank skill 独立入口、12 真仓守阵迁 <code>tests/kb/</code>、3 项目接线迁 <code>tests/project/</code>；但 <code>tests/unit/test_kb_pit_guard.py</code> 与 <code>tests/unit/test_memory_bank_task_yaml.py</code>（B10/B11 共 60 例知识库测试）仍留 <code>tests/unit</code>，<code>tests/unit</code> 尚未严格只测 src，故保持 In Progress 继续跟踪。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：按计划 <code>26-12-24-0053-plan-test-separation-refactor.html</code> 两期落地（21 文件四分法分流、conftest D8/D9 守阵拆分随迁、最小接线），见提交 <code>d10752e4</code> / <code>2f0d0057</code> / <code>d7798a41</code> / <code>ce6e5d4b</code>。验证数字：默认面 8083（8073 passed + 10 skipped）+ skill 独立入口 126 = 8209 例，与迁移前基线对账零丢失；<code>test.full</code> 全绿、覆盖率 99.5837%（missed 89）硬闸通过；Linux 容器复核 8053 passed + 30 skipped、cov 99.15% 全绿；<code>test.perf</code> 6 绿；真仓 <code>pitfalls/_data/</code> 零改动。遗留：B10/B11 两文件 60 例仍在 <code>tests/unit</code> 待迁出，二期报告建议删除的 27 例（D-01～D-27）另案逐项确认，本 issue 继续跟踪。</p>
 </section>
 
 <footer>
