@@ -120,5 +120,10 @@ events:
   step: ''
   from: ''
   to: '验收整改批评审 r1->r2 对照表: F1(minor, triggers.js:357 引文PASS, why 注释只写 tag 链路)补 category 先建后设与全员同分类清除说明; F2(minor, ctx_menu.js:86 引文PASS, 三处 quickmark 注释仍写 tag 源)统一改为 tag/category 两类源及切换口径; F3(minor, 计划 html:137 引文PASS, S4/风险2 仍要求人工核色与 D15 矛盾)改为以 e2e 逐主题通道比对与令牌真值断言为准(D15 暂不人工核色); F4(minor, _tmp_bootstrap.py:96 引文PASS, 测试计划清单只写 tag 源)同步 category 范围与口径; F5(minor, visual-markers-quickmark.spec.mjs:251 引文PASS, category 浏览器侧仅单行)补 category 多选批量与在途重复点 no-op e2e(prism/atlas/flux 三皮肤, 合计 18 passed) 无弱断言; r2 复评 0 新增闭合; 另按用户验收裁决落 D13(抽屉不接入)/D14(category 源进标识子菜单)/D15(人工核色暂不执行), SVG 图标替换 #i-drag/#i-arrow-up/#i-arrow-down, S3 e2e 加 flux; 计数 修 5/入池 0/检 5/5/轮 2/基 440bcbeb7e9c/复评后修 127 行; 定向守阵 36 passed, quickmark e2e 18 passed'
+- time: 2026-12-23 18:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '推送后全量 3 条 test_kb_pit 失败修复: memory-bank/pitfalls/_data/web-ui/gated-vs-muted-clickability.yaml 删除闭集词表外 tag ctx-menu(保留 webui)，test_kb_pit_* 52 passed; 漏闸根因: 020738486 命中 test.full 命令层缓存(CACHE_SURFACE 不含 memory-bank/**)未真跑全量 + 提交闸门/kb.check 未纳入 kb.pit check; 评审 4b4633139ac2 r1 收 2 条(minor guards.md 行号 16->14、nit 补失败用例名与报错原文)，自查 10 行闭合; trailer 基 b94a73731a7d'
 hold: ''
-checksum: b5c982a806ff94367c508dc1ffe4e6d9a69624e11a82ba3bc3a4e17f182987c7
+checksum: c55630d85a69aff157f966d8da127033dbdd41db054b05c3d9842b97048cff7f

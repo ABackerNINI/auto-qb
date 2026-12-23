@@ -1,0 +1,15 @@
+key: test-separation-unit-src-only
+topic: test-separation-unit-src-only
+plan: ''
+issues:
+- memory-bank/issues/26-12-23-0800-refactor-test-separation-unit-src-only.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-23 08:00
+events: []
+hold: ''
+checksum: 8a2ac3482dd62c59f457b5a9dde1c5a5ab7450486ae59fb30e5f5baea79979da
