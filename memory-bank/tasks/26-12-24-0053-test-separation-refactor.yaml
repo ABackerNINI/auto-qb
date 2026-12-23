@@ -24,9 +24,10 @@ steps:
     host_install/config/visual_markers 文件, 本步零新增违例'
   updated: 2026-12-24 02:44
 - id: verify-phase1
-  state: open
-  evidence: ''
-  updated: 2026-12-24 00:53
+  state: done
+  evidence: '三账实测全平(附环境备注): 账1 默认 pytest tests 实收8083(8073 passed+10 skipped; 原始收集8230含147 real_machine deselect), test.workscenarios 126 passed(含新迁4文件104例, 逐文件23/17/33/31), 合计8209>=最新基线切片(02:40 auto-d10752e4, 已迁出后)8073+104=8177, 亦高于迁出前历史口径8167; 21文件无遗漏: tests/kb 12件291例, tests/project 3件96例, skill 4件104例, tests/unit 留2件60例(kb_pit_guard 23+task_yaml 37), unit 无12+3残留、三反向错配件按计划保留。账2 test.full 强制真跑8073 passed+10 skipped, coverage 99.5837%(last.json记99.58, 基线切片记99.59), statements 33473不变, missed 89(基线88, +1行非显著), Windows覆盖率硬闸自动通过。账3 tests/kb 12件+tests/project 3件全部纳入默认收集面并在test.full跑绿(junit实测387例含真库_data校验), memory-bank/pitfalls/_data 零git改动。test.perf 6 passed(含tests/kb索引2s真判据)。Linux面已执行: 本机npipe不可达, test.linux-env按脚本内建回落远程DOCKER_HOST=tcp://192.168.1.122:2375成功(未启动本机Docker Desktop), test.linux 容器auto-qb-testbed实测8053 passed+30 skipped(合计8083同收集面, +20为Linux平台skip), 覆盖率99.15%>=Linux阈99.0。备注: test.workscenarios 首轮裸跑因共享系统Temp的pytest-current ACL WinError5收尾rc1(126点全过), 次轮误把basetemp放仓库内触发package.json
+    commonjs致1条Node探针语法错, 最终用仓库外独立basetemp复跑126 passed全绿。'
+  updated: 2026-12-24 03:06
 - id: legacy-assess
   state: open
   evidence: ''
@@ -103,5 +104,15 @@ events:
   step: ''
   from: ''
   to: 'wiring-docs 步完成: 6 份活跃文档 7 处已迁测试路径精确改指 tests/kb(含 AGENTS.md 净减 2 字符至 4988)，历史件与裸文件名引用未动；kb.check/kb.docmap/doc.drift/doc.caps 全绿、相关守阵 180 passed；test.ascii 12 项为分支前存量非本步新增'
+- time: 2026-12-24 03:06
+  command: kb.step
+  step: verify-phase1
+  from: open
+  to: done
+- time: 2026-12-24 03:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'verify-phase1 三账验收完成: 默认8083+workscenarios126=8209零丢失(21文件逐件齐), coverage 99.5837%/missed 89硬闸绿, 12+3真仓守阵387例全入默认面且_data零改动, test.perf 6绿, Linux容器复核8053p+30s/cov99.15%绿'
 hold: ''
-checksum: 7a46f426ace0fe07a3a4d3e48b0ba393e5855ac06d6685e3d1a0de3326c14b06
+checksum: 8fd405553650b5875d6ec44e167b2d7a07dd14eca8052307118afc746c0774bc
