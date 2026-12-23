@@ -155,5 +155,15 @@ events:
   step: tests
   from: open
   to: done
+- time: 2026-12-23 22:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'verify 真机自检 blocker 修复: host_protocol.pipe_server_identity 两处真 Windows Win32 契约错误——GetSidSubAuthorityCount 返回 PUCHAR 指针而非字节值(误声明 c_ubyte 致指针截断为 count 越界读 GetSidSubAuthority 触发 access violation), 且 GetProcessTimes 四个 out 参数传 NULL 在真 Windows 触发 access violation writing 0x0; 修正 restype 为 POINTER(c_ubyte) 并判空指针后取 count_ptr[0], GetProcessTimes 补全四个可写 FILETIME 缓冲区; test_host_protocol.py::_sid_count mock 改返回指向 count 字节的 POINTER(c_ubyte) 并记录生产 restype 与 _times 四个 out 参数断言, 消除假绿; 真机非 mock 命名管道实测 pipe_server_identity 返回 pid/creation_time/integrity_level=0x2000(本诊断进程 Medium IL, 与当前进程 token 实测一致, 提权 daemon 应为 0x3000), 无访问违规; 实测 test.one test_host_protocol.py 16 passed/1 skipped/6 subtests, host 包 497 passed/9 skipped/119 subtests, 头部清单 17/17 与 223/223 零漂移, kb.state --check OK, 未提交'
+- time: 2026-12-23 22:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r2 F2 minor 修复: host_protocol.pipe_server_identity 对 GetSidSubAuthority 返回的 POINTER(wintypes.DWORD) 补空指针守卫, 命中即抛 ProtocolError(pipe_peer_check_failed), 与 GetSidSubAuthorityCount 守卫对齐; test_host_protocol.py::_sid_sub 增 fail==sub 返回 None 分支并加入失败循环, 头部测试计划清单不变; 实测 test.one test_host_protocol.py 16 passed/1 skipped/7 subtests, host 包 497 passed/9 skipped/120 subtests, kb.state --check OK, 未提交'
 hold: ''
-checksum: c14bf5cde84550bb55ff602f60f855866dc816c258779c168a12acb9b045ec1c
+checksum: a6f0dfa48db3ace26968de2f7421ac220bb8dc197bf4909419ccc1a760cb30f0

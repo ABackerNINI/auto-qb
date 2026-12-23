@@ -262,7 +262,8 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "unsupported_os")
 
     def test_pipe_server_identity_win32_mocked(self):
-        """F33: 以假 WinDLL/conn 走 pipe_server_identity 真函数体, 覆盖 IL RID/创建时间/失败归一/非 Windows。"""
+        """F33/真实 Windows 修复: 以假 WinDLL/conn 走 pipe_server_identity 真函数体,
+        覆盖 GetSidSubAuthorityCount 的 PUCHAR 指针契约、IL RID/创建时间/失败归一/非 Windows。"""
         import ctypes
         from ctypes import wintypes
 
@@ -283,14 +284,39 @@ class RequestTest(unittest.TestCase):
                 def _times(handle, created, *rest):
                     if state["fail"] == "times":
                         return 0
+                    # 真 Windows 上 3 个可选 out 参数传 NULL 会 access violation, 须全给可写缓冲区
+                    state["times_out_params"] = rest
                     created._obj.dwHighDateTime, created._obj.dwLowDateTime = state["creation"]
                     return 1
 
                 self.GetProcessTimes = _times
                 self.CloseHandle = lambda handle: 1
 
+        class _SidCount:
+            """模拟 Win32 GetSidSubAuthorityCount 的 PUCHAR 契约: 返回指向 count 字节的指针。
+
+            同时记录生产代码声明的 restype, 以便 restype 退化成 c_ubyte 时被断言捕获。
+            """
+
+            def __init__(self):
+                self.argtypes = None
+                self.restype = None
+                self.returns = []
+
+            def __call__(self, sid_ptr):
+                state["count_restype"] = self.restype
+                if state["fail"] == "count":
+                    ptr = None
+                else:
+                    sid_buf[1] = state["count"]
+                    ptr = ctypes.cast(ctypes.byref(sid_buf, 1), ctypes.POINTER(ctypes.c_ubyte))
+                self.returns.append(ptr)
+                return ptr
+
         class _FakeAdv:
             def __init__(self, *a, **k):
+                state["adv"] = self
+
                 def _token(handle, access, out):
                     if state["fail"] == "token":
                         return 0
@@ -307,20 +333,16 @@ class RequestTest(unittest.TestCase):
                                    ctypes.sizeof(ctypes.c_void_p))
                     return 1
 
-                def _sid_count(sid_ptr):
-                    if state["fail"] == "count":
-                        return 0
-                    sid_buf[1] = state["count"]
-                    return ctypes.c_ubyte.from_address(sid_ptr + 1).value
-
                 def _sid_sub(sid_ptr, index):
+                    if state["fail"] == "sub":
+                        return None
                     addr = sid_ptr + 8 + 4 * index
                     ctypes.memmove(addr, ctypes.byref(ctypes.c_uint32(state["rid"])), 4)
                     return ctypes.cast(addr, ctypes.POINTER(wintypes.DWORD))
 
                 self.OpenProcessToken = _token
                 self.GetTokenInformation = _tok_info
-                self.GetSidSubAuthorityCount = _sid_count
+                self.GetSidSubAuthorityCount = _SidCount()
                 self.GetSidSubAuthority = _sid_sub
 
         def _fake_windll(name, *a, **k):
@@ -336,9 +358,16 @@ class RequestTest(unittest.TestCase):
             self.assertEqual(ident["pid"], 4242)
             self.assertEqual(ident["creation_time"], (0x01D00000 << 32) | 0x12345678)
             self.assertEqual(ident["integrity_level"], 0x3000)  # High IL
+            # PUCHAR 契约: 生产必须把 restype 声明为指针, 且 mock 返回的是指针而非字节值
+            self.assertEqual(state["count_restype"], ctypes.POINTER(ctypes.c_ubyte))
+            self.assertIsInstance(state["adv"].GetSidSubAuthorityCount.returns[0],
+                                  ctypes.POINTER(ctypes.c_ubyte))
+            # GetProcessTimes 须提供全部 4 个可写 FILETIME 缓冲区(真 Windows 传 NULL 会访问违规)
+            self.assertEqual(len(state["times_out_params"]), 3)
+            self.assertTrue(all(p is not None for p in state["times_out_params"]))
             state["rid"] = 0x2000  # Medium IL
             self.assertEqual(proto.pipe_server_identity(_Conn())["integrity_level"], 0x2000)
-            for fail in ("pipeid", "openproc", "times", "token", "tokinfo", "count"):
+            for fail in ("pipeid", "openproc", "times", "token", "tokinfo", "count", "sub"):
                 with self.subTest(fail=fail):
                     state["fail"] = fail
                     with self.assertRaises(proto.ProtocolError) as ctx:

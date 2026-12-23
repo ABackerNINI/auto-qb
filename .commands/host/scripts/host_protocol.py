@@ -596,7 +596,9 @@ def pipe_server_identity(conn) -> dict:
     ]
     adv.GetTokenInformation.restype = wintypes.BOOL
     adv.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
-    adv.GetSidSubAuthorityCount.restype = ctypes.c_ubyte
+    # Win32 GetSidSubAuthorityCount 返回 PUCHAR(指向count字节的指针), 不是字节值本身;
+    # 误声明为 c_ubyte 会把指针低字节当成 count 导致 GetSidSubAuthority 越界访问违规。
+    adv.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
     adv.GetSidSubAuthority.argtypes = [ctypes.c_void_p, wintypes.DWORD]
     adv.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
 
@@ -609,7 +611,13 @@ def pipe_server_identity(conn) -> dict:
         raise ProtocolError("pipe_peer_check_failed", f"OpenProcess 失败: {ctypes.get_last_error()}")
     try:
         created = wintypes.FILETIME()
-        if not k32.GetProcessTimes(h_proc, ctypes.byref(created), None, None, None):
+        # GetProcessTimes 的 4 个 out 参数须全部提供可写缓冲区: 真 Windows 上给 NULL 会触发
+        # access violation writing 0x0(即便文档标为 optional), 不能用 None 省略。
+        exit_time, kernel_time, user_time = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
+        if not k32.GetProcessTimes(
+            h_proc, ctypes.byref(created), ctypes.byref(exit_time),
+            ctypes.byref(kernel_time), ctypes.byref(user_time),
+        ):
             raise ProtocolError("pipe_peer_check_failed", f"GetProcessTimes 失败: {ctypes.get_last_error()}")
         creation_time = (created.dwHighDateTime << 32) | created.dwLowDateTime
         h_token = wintypes.HANDLE()
@@ -622,10 +630,16 @@ def pipe_server_identity(conn) -> dict:
             if not adv.GetTokenInformation(h_token, 25, buf, size, ctypes.byref(size)):
                 raise ProtocolError("pipe_peer_check_failed", f"GetTokenInformation 失败: {ctypes.get_last_error()}")
             sid_ptr = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
-            count = adv.GetSidSubAuthorityCount(sid_ptr)
+            count_ptr = adv.GetSidSubAuthorityCount(sid_ptr)
+            if not count_ptr:
+                raise ProtocolError("pipe_peer_check_failed", "GetSidSubAuthorityCount 返回空指针")
+            count = int(count_ptr[0])
             if count < 1:
                 raise ProtocolError("pipe_peer_check_failed", "完整性级别 SID 缺少子权威")
-            integrity_level = int(adv.GetSidSubAuthority(sid_ptr, count - 1)[0])
+            sub_ptr = adv.GetSidSubAuthority(sid_ptr, count - 1)
+            if not sub_ptr:
+                raise ProtocolError("pipe_peer_check_failed", "GetSidSubAuthority 返回空指针")
+            integrity_level = int(sub_ptr[0])
         finally:
             k32.CloseHandle(h_token)
     finally:
