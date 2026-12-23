@@ -4,13 +4,13 @@ plan: memory-bank/plans/26-12-24-0123-plan-host-bundled-python-runtime.html
 issues:
 - memory-bank/issues/26-12-21-0449-bug-host-daemon-elevated-writable-interpreter.html
 - memory-bank/issues/26-12-23-1809-bug-host-root-acl-delete-child.html
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: runtime-copy
-  state: open
-  evidence: ''
-  updated: 2026-12-24 01:23
+  state: done
+  evidence: 实现自带 Python 运行时采集/递归清单/冷启动自检/事务落盘与 D7 幂等并接入 apply 链路：_collect_python_runtime(:1779)、_runtime_tree_manifest(:1870)、_self_check_bundled_python(:1929)、_apply_bundle_python_tx(:2121)、_deploy_bundled_runtime(:2323)；单测 test_host_install.py 282 passed/2 skipped/131 subtests、test_host_cli.py 24 passed、test.commands host 包并集 520 passed/8 skipped；Linux Docker 常驻容器真实 uv CPython 3.13.18 POSIX bin/python3 无 LD_LIBRARY_PATH 冷启动通过(sys.prefix 指向自带 python/、零符号链接、695 文件、二次幂等 reused=true)。
+  updated: 2026-12-24 02:50
 - id: task-interpreter
   state: open
   evidence: ''
@@ -53,5 +53,15 @@ events:
   step: ''
   from: ''
   to: 评审 r1 修复闭合：检 4/4 引文 PASS(blocker 0/major 2/minor 1/nit 1)。发现×修复对照：F1(major, line163 _file_manifest 误复用, 引文PASS)→新增 _runtime_tree_manifest 递归全文件清单(相对POSIX路径→{sha256,size})并在 §03/§04 统一弃用 _file_manifest 校验 python/，测试行为=文档方案修正无代码执行；F2(major, line204 先注册任务后验ACL与判据矛盾, 引文PASS)→C④改为先 ACL 固化+双验证通过再注册任务/切 current，d/e 后段失败给任务与 current 回滚，与 §04/§07 对齐，测试行为=静态一致性核对；F3(minor, line184/288 libpython 命名冲突, 引文PASS)→统一目标实名去重落盘+别名内部硬链接(失败回退复制)+最终零符号链接+静态构建无 so 例外，测试行为=静态一致性核对；F4(nit, line191 bundled_task_python 重复笔误, 引文PASS)→删重复项(nit 顺手修不计修数)。计划 kb.bump R2。
+- time: 2026-12-24 02:50
+  command: kb.step
+  step: runtime-copy
+  from: open
+  to: done
+- time: 2026-12-24 03:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: runtime-copy 步骤实施与评审闭环：实现自带 Python 运行时采集/递归清单/冷启动自检/事务落盘与 D7 幂等并接入 apply 链路，双平台单测与 Docker uv CPython 真跑通过；评审 r1 收 10 条(major 2/minor 8)引文 10/10 PASS、r2 复评收 3 条 minor 引文 3/3 PASS，共修 13/入池 0/blocker 0。发现×修复对照：F1(major,先上ACL前路径链接/越界校验)→新增 _protect_acl 自证落在安装根内；F2(minor,自检结果文件防护)→O_EXCL|O_NOFOLLOW 独占创建+lstat 复核；F3(major,use_acl 显式分支)→改 bool(apply_acl)；F4(minor,POSIX .so 执行位)→.so/.so.* 置 0755；F5–F10(minor 测试缺口)→补 IS_WINDOWS patch、回滚失败、非法版本、重建触发、双平台路径、Popen 异常、源缺失与 unsafe_path 用例；F11–F13(r2 minor 测试缺口)→补真子进程结果文件守卫、部署链接拒绝与 ACL 调用、os.open 异常用例；测试行为=295 passed/2 skipped/150 subtests、test.commands 533 passed、Docker POSIX 真跑 OK。
 hold: ''
-checksum: 684bc71b5abad4895a655d6ca4d7c7d37d2c7aaecb2be2885a5149955b10cfe7
+checksum: 1fff5fce74f4a85dfd28dbd20cf14fdcdde14c5b59b7d663ff8529659bb4bc36

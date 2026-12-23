@@ -7,9 +7,9 @@
 <title>宿主 daemon 自带 Python 运行时与安装根 ACL 加固</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="host-bundled-python-runtime">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-24-0123">
-<meta name="doc-updated" content="26-12-24-0201">
+<meta name="doc-updated" content="26-12-24-0250">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-24-0123-host-bundled-python-runtime.yaml, memory-bank/issues/26-12-21-0449-bug-host-daemon-elevated-writable-interpreter.html, memory-bank/issues/26-12-23-1809-bug-host-root-acl-delete-child.html">
 <meta name="doc-see" content="memory-bank/plans/26-12-20-2132-plan-host-daemon-self-contained.html, memory-bank/plans/26-12-17-0842-plan-host-forward-daemon.html, memory-bank/tasks/26-12-20-2132-host-daemon-self-contained.yaml">
 <style>
@@ -76,7 +76,7 @@
 <h1>宿主 daemon 自带 Python 运行时与安装根 ACL 加固</h1>
 <p class="lede">本篇只回答: 如何在不要求用户改装受保护 Python、不做 Authenticode 验签、保留 HighestAvailable 与作业回 clone venv 的前提下, 在 Windows 与 POSIX 同步部署安装时自带的 Python 运行时, 并在 Windows 用 ACL 写保护固化解释器且收紧 <code>&lt;root&gt;</code> 父目录 ACL, 真正消除两段解释器告警及其背后的 uv 清理失效与本地提权面。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-24-0123 · <b>doc-updated</b> 26-12-24-0201 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-24-0123 · <b>doc-updated</b> 26-12-24-0250 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-24 会话用户指令（「要求用户安装受保护 Python 本身是不可取的」→「先出计划」）；收编 Open 问题 <code>26-12-21-0449-bug-host-daemon-elevated-writable-interpreter</code> 与 <code>26-12-23-1809-bug-host-root-acl-delete-child</code>
 </div>
 

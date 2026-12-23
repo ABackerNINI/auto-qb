@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/plans/26-12-24-0123-plan-host-bundled-python-runtime.html, memory-bank/tasks/26-12-24-0123-host-bundled-python-runtime.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="In Progress">
 <meta name="issue-title" content="安装根父目录未加固致同用户绕过 current/versions 保护性 ACL">
 <meta name="issue-summary" content="current/versions 已上保护性 DACL，但父目录安装根仍为当前用户 FA（含 FILE_DELETE_CHILD），同用户非提权进程可重命名/重建 current 与 versions 绕过保护，借 HighestAvailable 计划任务提权；此为安装根既有 ACL 口径问题，非版本目录改造引入。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-23-1809-bug-host-root-acl-delete-child</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-23 18:09</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">host</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -156,7 +156,8 @@ F11: 安装根父目录未加固致同用户绕过 current/versions 保护性 AC
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-23 18:09 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-24 — 状态 Open → In Progress（kb.step）</li>
+</ul>
   <h3>复验</h3>
   <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
   <h3>修复后补充</h3>

@@ -229,6 +229,38 @@
 - test_discard_committed_path_physical_path_escape_blocked    退役物节点物理路径越界时记 residual 不删树外 victim(F22)
 - test_dangling_junction_rejected_on_both_uninstall_sides     悬空 junction 父子两侧均报 unsafe_path 且不停 daemon(F23/F24)
 - test_install_tx_rejects_current_and_versions_links          _install_tx_locked 拒 current/versions 链接 corrupt_install 零部署副作用(F33)
+- test_collect_windows_runtime_files_and_filters               Windows 采集 pythonw/python3*.dll/vcruntime140*/DLLs/Lib 且排除 site-packages/test/__pycache__/*.pyc/pyvenv.cfg
+- test_collect_posix_runtime_layout_links_and_lib64            POSIX 采集 bin/python3 唯一二进制、libpython 实名去重+链接别名 link、lib64 归一 lib/、.so 0755 与 .py 0644 权限位
+- test_collect_posix_python3_versioned_fallback                源 bin/python3 不存在时回退版本化 bin/python3.X 落到目标 bin/python3
+- test_collect_python3_independent_real_file                   libpython3.so 为独立真实文件(非链接)时作为独立实名落盘而非别名
+- test_collect_symlink_escape_rejected                         源文件/目录符号链接越出 base_prefix 抛 bundled_python_symlink_escape(含 bin/python3 越界)
+- test_runtime_tree_manifest_recursive_and_rejects_links       递归全量清单含子目录与二进制 sha256/size 正确, 拒文件/目录符号链接与链接根
+- test_posix_bundle_tx_materializes_hardlinks_and_modes        合成 POSIX 树事务落盘 bin/python3 普通文件 0755、libpython 硬链接别名+零符号链接+python.json 在外
+- test_self_check_strips_env_and_uses_result_file              冷启动自检剔除 LD_LIBRARY_PATH/PYTHONPATH/PYTHONHOME, -I 经暂存外结果文件回读而非 stdout
+- test_self_check_timeout_kills_child                          自检超时杀子进程句柄并报 bundled_python_self_check_timeout
+- test_self_check_failure_and_rpath_codes                      缺模块/sys.prefix 串回/坏结果文件报 self_check_failed, POSIX 缺 libpython 报 bundled_python_rpath_missing
+- test_self_check_result_file_exclusive_and_no_follow          结果文件 O_CREAT|O_EXCL|O_NOFOLLOW 独占创建且 lstat 拒链接, os.open 失败报 typed error 不下发 Popen
+- test_self_check_script_result_file_guard_real_subprocess     sys.executable 实跑自检脚本: symlink/硬链接/目录结果文件非零码拒绝, 安全普通文件覆写合法 JSON
+- test_self_check_popen_and_communicate_errors_and_bad_result_shape Popen OSError/communicate 异常/结果顶层非 dict 各报 typed error 且杀子进程
+- test_tx_self_check_failures_keep_old_python_and_json         自检失败/rpath_missing/超时/prefix 串回/manifest 变化均保留旧 python/ 与 python.json 并清暂存
+- test_tx_switch_failure_rolls_back_old_runtime                新旧切换 rename 失败回滚恢复旧 python/ 与旧 python.json
+- test_tx_old_python_rename_failure_keeps_old_runtime          旧 python/ 改名备份失败(daemon 占用)报 replace_failed 且旧运行时原样保留
+- test_tx_backup_state_json_rename_failure_rolls_back_old_python 旧 python/ 已备份而 python.json 改名失败时回滚恢复旧 python/ 与 python.json
+- test_tx_rollback_incomplete_reports_rollback_failed          恢复旧 python/ 亦失败时聚合报 bundled_python_rollback_failed 并保留备份
+- test_tx_bad_python_version_rejected                          非法 python_version 报 bundled_python_bad_version 且零副作用
+- test_tx_idempotency_and_rebuild_triggers                     D7 同版本同清单幂等复用零自检, 文件损坏/缺失/manifest 损坏/python.json 丢失/schema=2/platform 对侧/仅改 digest/版本变化触发重建
+- test_tx_windows_stage_acl_before_first_byte                  patch IS_WINDOWS 触发 Windows 提权暂存目录先 _apply_protected_acl 上 _RUNTIME_ACL_SDDL 再写第一字节
+- test_tx_explicit_apply_acl_branch_triggers_on_posix          显式 apply_acl=True 不被宿主 IS_WINDOWS 抵消, POSIX 上确定触发保护 ACL 分支
+- test_tx_protect_acl_rejects_link_and_escape                  上保护 ACL 前自证暂存路径非链接且 realpath 在 root_path 内, 越界报 unsafe_path
+- test_bundled_task_python_both_platforms                      bundled_task_python 双平台路径: Windows python/pythonw.exe 与 POSIX python/bin/python3
+- test_collect_source_missing_and_no_python3                   源 base_prefix 不存在/缺 pythonw.exe/无 python3 候选均报 bundled_python_source_missing
+- test_ensure_stage_subdir_rejects_dotdot_and_link             暂存子目录 .. 越界与链接子目录/根均报 unsafe_path
+- test_bundle_payload_python_base_prefix_validation            提权载荷缺 python_base_prefix/非字符串/空串/相对路径/不存在目录一律 bad_payload 且零副作用
+- test_install_wiring_bundle_order_and_failure_rollback        自带运行时部署在停旧 daemon 后、注册与健康检查前; 失败传播并保留旧指针/旧 marker
+- test_install_wiring_repairs_missing_bundle_without_task_change 宿主脚本未变但自带运行时缺失时仍触发 apply 修复; 修复后幂等零 apply
+- test_posix_inprocess_deploys_bundle_skips_acl_and_task       POSIX _apply_inprocess 同路径部署自带运行时, 跳过 ACL 与计划任务注册
+- test_deploy_bundled_runtime_rejects_links_and_applies_acl    _deploy_bundled_runtime 接缝: 落盘后 python/ 或 python.json 为链接报 unsafe_path, 正常路径各上一次 _RUNTIME_ACL_SDDL
+- test_real_uv_python_runtime_deploy_smoke                     真 sys.base_prefix 复制自检一次: 结果文件 sys.prefix 正确、必需扩展齐全、零链接且二次幂等零重建
 """
 from __future__ import annotations
 
@@ -239,6 +271,7 @@ import json
 import math
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -415,6 +448,8 @@ class _FailingLock:
 class InstallFlowBase(unittest.TestCase):
     # 旧流程用例共用默认健康桩; 自带健康判据打桩/真实函数捕获的子类置 False
     STUB_HEALTH = True
+    # 默认打桩自带运行时部署接缝避免每个 install 单测真复制 40MB 并起解释器; 专项用例可置 False
+    STUB_BUNDLED_RUNTIME = True
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -474,6 +509,36 @@ class InstallFlowBase(unittest.TestCase):
         self.stack.enter_context(mock.patch.object(hi, "_stop_task", side_effect=self._fake_stop))
         self.stack.enter_context(mock.patch.object(hi, "_terminate_daemon_process", side_effect=self._fake_terminate))
         self.stack.enter_context(mock.patch.object(hi, "_run_elevated", side_effect=self._fake_run_elevated))
+        self.bundle_calls: list[dict] = []
+        self.bundle_error: Exception | None = None
+        if self.STUB_BUNDLED_RUNTIME:
+            self.stack.enter_context(
+                mock.patch.object(hi, "_deploy_bundled_runtime", side_effect=self._fake_deploy_bundled_runtime)
+            )
+
+    def _fake_deploy_bundled_runtime(self, root, base_prefix, **kwargs):
+        """默认自带运行时桩: 写最小可复用 python/ + 自洽 python.json, 记录调用与失败注入, 不污染 self.order。"""
+        self.bundle_calls.append({"root": Path(root), "base_prefix": str(base_prefix), "kwargs": kwargs})
+        if self.bundle_error is not None:
+            raise self.bundle_error
+        py_dir = hi.bundled_python_dir(root)
+        manifest_path = hi.bundled_python_manifest_path(root)
+        if hi._bundled_python_reusable(root):
+            return {"reused": True, "python_dir": str(py_dir)}
+        py_dir.mkdir(parents=True, exist_ok=True)
+        (py_dir / "fake_python_marker.txt").write_text("fake-bundled-python\n", encoding="utf-8")
+        files = hi._runtime_tree_manifest(py_dir)
+        version = hi._current_python_version()
+        manifest = {
+            "schema": hi.BUNDLED_PYTHON_SCHEMA,
+            "platform": "win32" if hi.IS_WINDOWS else "linux",
+            "python_version": version,
+            "base_prefix": str(base_prefix),
+            "files": files,
+            "digest": hi._bundled_python_digest(version, files),
+        }
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        return {"reused": False, "python_dir": str(py_dir)}
 
     # ---------------------------------------------------------- 打桩实现
 
@@ -2399,6 +2464,7 @@ class PayloadAndApplyTest(InstallFlowBase):
             "previous_name": "",
             "xml": "",
             "error_path": str(error_path),
+            "python_base_prefix": str(Path(sys.base_prefix).resolve()),
         }
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -3332,13 +3398,18 @@ class MigrationTests(InstallFlowBase):
         key_steps = [x for x in self.order
                      if x in ("invoke", "stop", "rename", "verify_self", "launcher", "pointer", "deploy")]
         self.assertEqual(key_steps[:7], ["stop", "invoke", "rename", "rename", "verify_self", "launcher", "pointer"])
-        self.assertEqual(set(key_steps[7:]), {"verify_self"})
+        # runtime-copy: 旧扁平布局收养后自带运行时缺口由第二次 apply 补齐(files 为空, 只部署 python/)
+        self.assertEqual(set(key_steps[7:]), {"verify_self", "invoke"})
+        self.assertEqual(len(self.invoke_payloads), 2)
         self.assertTrue(self.running)
         self.assertGreaterEqual(self.harden_calls, 1)
         # F1: ACL 加固/rename/部署/写指针全部在 invoke 之后(提权载荷内), 且载荷声明 adopt + stop_daemon
         self.assertLess(self.order.index("invoke"), self.order.index("acl"))
         self.assertEqual(self.invoke_payloads[0]["layout"], "adopt")
         self.assertTrue(self.invoke_payloads[0]["stop_daemon"])
+        self.assertEqual(self.invoke_payloads[1]["layout"], "versioned")
+        self.assertEqual(self.invoke_payloads[1]["files"], {})
+        self.assertTrue(self.invoke_payloads[1]["python_base_prefix"])
         # 迁移后幂等重装: 无任何改名/部署/提权/停启(仅版本目录自校验复用)
         self.order.clear()
         self.elevated_calls = 0
@@ -4499,6 +4570,7 @@ class InstallTxTests(InstallFlowBase):
             "data_dir": str(self.data),
             "stop_daemon": True,
             "task_exists": True,
+            "python_base_prefix": str(Path(sys.base_prefix).resolve()),
         }
 
     def _setup_baseline(self, version="1.0.0"):
@@ -6088,6 +6160,1289 @@ class ContractCleanupTests(InstallTxTests):
                 with self.assertRaises(hi.InstallError) as ctx:
                     self.install(source_dir=str(self.src))
                 self.assertEqual(ctx.exception.code, "corrupt_install")
+
+
+# ------------------------------------------------------------------ 自带 Python 运行时(runtime-copy)
+
+
+class _FakeSelfCheckPopen:
+    """_self_check_bundled_python 子进程桩: 按剧本写结果文件/返回非零码/抛超时, 记录 env 与 kill。"""
+
+    def __init__(self, *, rc=0, stderr=b"", result_mode="ok", result_payload=None, timeout=False,
+                 popen_error=None, communicate_error=None):
+        self.returncode = rc
+        self._stderr = stderr
+        self.result_mode = result_mode
+        self.result_payload = result_payload
+        self.raise_timeout = timeout
+        self.popen_error = popen_error
+        self.communicate_error = communicate_error
+        self._timed_out_once = False
+        self.killed = False
+        self.cmd = None
+        self.kwargs = None
+
+    def __call__(self, cmd, **kwargs):
+        self.cmd = list(cmd)
+        self.kwargs = kwargs
+        if self.popen_error is not None:
+            raise self.popen_error
+        return self
+
+    def _write_result(self):
+        result_file = Path(self.cmd[self.cmd.index("-c") + 2])
+        self.result_dir = result_file.parent
+        if self.result_mode == "missing":
+            return
+        if self.result_mode == "bad_json":
+            result_file.write_text("{broken json", encoding="utf-8")
+            return
+        if self.result_mode == "json_array":
+            result_file.write_text("[]", encoding="utf-8")
+            return
+        payload = self.result_payload
+        if payload is None:
+            payload = {
+                "sys_prefix": self.cmd[-1],
+                "base_prefix": self.cmd[-1],
+                "modules": list(hi._BUNDLED_SELF_CHECK_REQUIRED_MODULES),
+            }
+        if payload.get("sys_prefix") == "AUTO":
+            payload = dict(payload, sys_prefix=self.cmd[-1])
+        result_file.write_text(json.dumps(payload), encoding="utf-8")
+
+    def communicate(self, timeout=None):
+        if self.raise_timeout and not self._timed_out_once:
+            self._timed_out_once = True
+            raise subprocess.TimeoutExpired(self.cmd, timeout)
+        if self.communicate_error is not None:
+            raise self.communicate_error
+        if self.returncode == 0:
+            self._write_result()
+        return b"", self._stderr
+
+    def kill(self):
+        self.killed = True
+
+
+def _make_win_base(root: Path) -> Path:
+    base = root / "win-base"
+    (base / "DLLs").mkdir(parents=True)
+    (base / "Lib" / "encodings").mkdir(parents=True)
+    (base / "Lib" / "site-packages" / "pkg").mkdir(parents=True)
+    (base / "Lib" / "test").mkdir(parents=True)
+    (base / "Lib" / "sub" / "__pycache__").mkdir(parents=True)
+    for name in ("pythonw.exe", "python3.dll", "python313.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+        (base / name).write_bytes(f"bin-{name}".encode("ascii"))
+    (base / "DLLs" / "_ctypes.pyd").write_bytes(b"pyd-ctypes")
+    (base / "DLLs" / "libfoo.dll").write_bytes(b"dll-foo")
+    (base / "Lib" / "os.py").write_text("# os\n", encoding="utf-8")
+    (base / "Lib" / "encodings" / "utf_8.py").write_text("# utf8\n", encoding="utf-8")
+    (base / "Lib" / "site-packages" / "pkg" / "__init__.py").write_text("# ext\n", encoding="utf-8")
+    (base / "Lib" / "test" / "test_os.py").write_text("# test\n", encoding="utf-8")
+    (base / "Lib" / "sub" / "__pycache__" / "m.cpython-313.pyc").write_bytes(b"pyc")
+    (base / "Lib" / "stale.pyc").write_bytes(b"pyc")
+    (base / "pyvenv.cfg").write_text("home = /elsewhere\n", encoding="utf-8")
+    (base / "Lib" / "pyvenv.cfg").write_text("home = /elsewhere\n", encoding="utf-8")
+    return base
+
+
+def _make_posix_base(root: Path, *, link_libpython3=False) -> Path:
+    base = root / "posix-base"
+    (base / "bin").mkdir(parents=True)
+    (base / "lib" / "python3.13" / "lib-dynload").mkdir(parents=True)
+    (base / "lib" / "python3.13" / "site-packages").mkdir(parents=True)
+    (base / "lib" / "python3.13" / "test").mkdir(parents=True)
+    (base / "lib" / "python3.13" / "__pycache__").mkdir(parents=True)
+    (base / "lib64").mkdir(parents=True)
+    (base / "bin" / "python3.13").write_bytes(b"ELF-python3.13-binary")
+    os.chmod(base / "bin" / "python3.13", 0o755)
+    (base / "bin" / "python3-config").write_text("#!/bin/sh\n", encoding="utf-8")
+    (base / "bin" / "pip3").write_text("#!/usr/bin/python3\n", encoding="utf-8")
+    (base / "lib" / "libpython3.13.so.1.0").write_bytes(b"ELF-shared-libpython-content")
+    if link_libpython3:
+        (base / "lib" / "libpython3.so").symlink_to("libpython3.13.so.1.0")
+    else:
+        # uv Python 实测 libpython3.so 是独立真实 ELF 而非链接
+        (base / "lib" / "libpython3.so").write_bytes(b"independent-libpython3-so-elf")
+    (base / "lib" / "python3.13" / "os.py").write_text("# os\n", encoding="utf-8")
+    (base / "lib" / "python3.13" / "lib-dynload" / "_z.cpython-313-x86_64-linux-gnu.so").write_bytes(b"so-ext")
+    (base / "lib" / "python3.13" / "site-packages" / "third.py").write_text("# third\n", encoding="utf-8")
+    (base / "lib" / "python3.13" / "test" / "test_os.py").write_text("# test\n", encoding="utf-8")
+    (base / "lib" / "python3.13" / "__pycache__" / "os.cpython-313.pyc").write_bytes(b"pyc")
+    (base / "pyvenv.cfg").write_text("home = /uv\n", encoding="utf-8")
+    return base
+
+
+class BundledPythonCollectTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+
+    def _symlink(self, target, link, directory=False):
+        try:
+            os.symlink(str(target), str(link), target_is_directory=directory)
+        except OSError as exc:
+            self.skipTest(f"当前环境不允许创建符号链接: {exc}")
+
+    def test_collect_windows_runtime_files_and_filters(self):
+        base = _make_win_base(self.base)
+        snapshot = {str(p) for p in base.rglob("*")}
+        entries = hi._collect_python_runtime(base, True)
+        self.assertEqual({str(p) for p in base.rglob("*")}, snapshot, "纯采集函数不得改写源目录")
+        by_target = {e["target"]: e for e in entries}
+        expected = {
+            "pythonw.exe", "python3.dll", "python313.dll",
+            "vcruntime140.dll", "vcruntime140_1.dll",
+            "DLLs/_ctypes.pyd", "DLLs/libfoo.dll",
+            "Lib/os.py", "Lib/encodings/utf_8.py",
+        }
+        self.assertEqual(set(by_target), expected)
+        self.assertFalse(any("site-packages" in k or "test/" in k or "__pycache__" in k or k.endswith(".pyc")
+                             or k.endswith("pyvenv.cfg") for k in by_target))
+        for target, entry in by_target.items():
+            self.assertEqual(Path(entry["source"]), (base / target).resolve())
+            self.assertTrue(Path(entry["source"]).is_absolute())
+            self.assertEqual(entry["mode"], 0o755 if target.endswith(".exe") else 0o644)
+            self.assertNotIn("link", entry)
+
+    def test_collect_posix_runtime_layout_links_and_lib64(self):
+        base = self.base / "posix-src"
+        (base / "bin").mkdir(parents=True)
+        (base / "lib" / "python3.13").mkdir(parents=True)
+        (base / "lib64" / "python3.13").mkdir(parents=True)
+        (base / "bin" / "python3.13").write_bytes(b"bin-real")
+        os.chmod(base / "bin" / "python3.13", 0o755)
+        self._symlink("python3.13", base / "bin" / "python3")
+        # libpython: .so -> .so.1.0 别名链, .so.1.0 实名只落一次
+        (base / "lib" / "libpython3.13.so.1.0").write_bytes(b"lib-real-1.0")
+        self._symlink("libpython3.13.so.1.0", base / "lib" / "libpython3.13.so")
+        self._symlink("libpython3.13.so", base / "lib" / "libpython3.so")
+        # lib64 独有 .so 归一到 lib/, 两个链接指向同一实名也不冲突
+        (base / "lib64" / "libpython3-helper.so.2").write_bytes(b"helper-2")
+        self._symlink("libpython3-helper.so.2", base / "lib64" / "libpython3-helper.so")
+        # 标准库放 lib64 的版本目录, 目标应归一到 lib/python3.13
+        (base / "lib64" / "python3.13" / "os.py").write_text("# lib64 os\n", encoding="utf-8")
+        (base / "lib" / "python3.13" / "code.py").write_text("# lib code\n", encoding="utf-8")
+        (base / "lib" / "python3.13" / "pyvenv.cfg").write_text("x", encoding="utf-8")
+        (base / "pyvenv.cfg").write_text("home=x\n", encoding="utf-8")
+
+        entries = hi._collect_python_runtime(base, False)
+        by_target = {e["target"]: e for e in entries}
+        self.assertEqual(len(by_target), len(entries), "目标路径必须去重无同名二次写")
+        self.assertIn("bin/python3", by_target)
+        self.assertNotIn("bin/python3.13", by_target)
+        self.assertNotIn("bin/python3-config", by_target)
+        self.assertEqual(by_target["bin/python3"]["source"], str((base / "bin" / "python3.13").resolve()))
+        self.assertEqual(by_target["bin/python3"]["mode"], 0o755)
+
+        self.assertEqual(by_target["lib/libpython3.13.so.1.0"]["source"],
+                         str((base / "lib" / "libpython3.13.so.1.0").resolve()))
+        self.assertNotIn("link", by_target["lib/libpython3.13.so.1.0"])
+        self.assertEqual(by_target["lib/libpython3.13.so"]["link"], "lib/libpython3.13.so.1.0")
+        self.assertEqual(by_target["lib/libpython3.so"]["link"], "lib/libpython3.13.so.1.0")
+        self.assertEqual(by_target["lib/libpython3-helper.so"]["link"], "lib/libpython3-helper.so.2")
+        self.assertNotIn("lib64/libpython3-helper.so", by_target)
+        for so_name in ("lib/libpython3.13.so.1.0", "lib/libpython3.13.so", "lib/libpython3.so"):
+            self.assertEqual(by_target[so_name]["mode"], 0o755)
+        self.assertIn("lib/python3.13/os.py", by_target)
+        self.assertIn("lib/python3.13/code.py", by_target)
+        self.assertNotIn("lib64/python3.13/os.py", by_target)
+        self.assertFalse(any("pyvenv.cfg" in k for k in by_target))
+        # POSIX 标准库 .so / .so.<ver> 动态库须 0755, 普通 .py 仍 0644
+        self.assertEqual(by_target["lib/libpython3-helper.so.2"]["mode"], 0o755)
+        self.assertEqual(by_target["lib/python3.13/os.py"]["mode"], 0o644)
+
+        # 无链接环境覆盖: 最终落盘树零符号链接 + 硬链接别名 + 0755 权限(完整 tx 流程)
+        with mock.patch.object(hi, "_self_check_bundled_python", return_value={"ok": True}):
+            root = self.base / "deploy-root"
+            rep = hi._apply_bundle_python_tx(
+                root, base, is_windows=False, python_version="3.13.0", apply_acl=False,
+            )
+        self.assertFalse(rep["reused"])
+        py_dir = hi.bundled_python_dir(root)
+        self.assertFalse([p for p in py_dir.rglob("*") if p.is_symlink()], "落盘树必须零符号链接")
+        bin_file = py_dir / "bin" / "python3"
+        self.assertTrue(bin_file.is_file() and not bin_file.is_symlink())
+        if os.name == "posix":
+            self.assertEqual(stat.S_IMODE(bin_file.stat().st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE((py_dir / "lib" / "libpython3.so").stat().st_mode), 0o755)
+            self.assertEqual(
+                stat.S_IMODE((py_dir / "lib" / "python3.13" / "lib-dynload"
+                              / "_z.cpython-313-x86_64-linux-gnu.so").stat().st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE((py_dir / "lib" / "python3.13" / "os.py").stat().st_mode), 0o644)
+        self.assertEqual(os.stat(py_dir / "lib" / "libpython3.so").st_ino,
+                         os.stat(py_dir / "lib" / "libpython3.13.so.1.0").st_ino)
+        self.assertEqual((py_dir / "lib" / "libpython3.so").read_bytes(), b"lib-real-1.0")
+        self.assertTrue((root / "python.json").is_file())
+        self.assertFalse((py_dir / "python.json").exists(), "python.json 必须在 python/ 外")
+
+    def test_collect_posix_python3_versioned_fallback(self):
+        base = self.base / "posix-nosymlink-bin"
+        (base / "bin").mkdir(parents=True)
+        (base / "lib" / "python3.12").mkdir(parents=True)
+        (base / "lib64" / "python3.12").mkdir(parents=True)
+        (base / "bin" / "python3.12").write_bytes(b"py312")
+        (base / "bin" / "python3.9").write_bytes(b"py39")
+        (base / "lib64" / "python3.12" / "os.py").write_text("# lib64 os\n", encoding="utf-8")
+        entries = hi._collect_python_runtime(base, False)
+        by_target = {e["target"]: e for e in entries}
+        self.assertIn("bin/python3", by_target)
+        self.assertEqual(by_target["bin/python3"]["source"], str((base / "bin" / "python3.12").resolve()))
+        self.assertIn("lib/python3.12/os.py", by_target)
+        self.assertNotIn("lib64/python3.12/os.py", by_target)
+
+    def test_collect_python3_independent_real_file(self):
+        base = self._make_posix_real_so_base()
+        entries = hi._collect_python_runtime(base, False)
+        by_target = {e["target"]: e for e in entries}
+        self.assertIn("lib/libpython3.so", by_target)
+        self.assertNotIn("link", by_target["lib/libpython3.so"], "独立真实 libpython3.so 不是别名")
+        self.assertEqual(by_target["lib/libpython3.so"]["source"], str((base / "lib" / "libpython3.so").resolve()))
+        with mock.patch.object(hi, "_self_check_bundled_python", return_value={"ok": True}):
+            root = self.base / "real-so-root"
+            hi._apply_bundle_python_tx(root, base, is_windows=False, apply_acl=False)
+        py_dir = hi.bundled_python_dir(root)
+        self.assertEqual((py_dir / "lib" / "libpython3.so").read_bytes(), b"independent-libpython3-so-elf")
+        self.assertNotEqual(os.stat(py_dir / "lib" / "libpython3.so").st_ino,
+                            os.stat(py_dir / "lib" / "libpython3.13.so.1.0").st_ino)
+
+    def _make_posix_real_so_base(self) -> Path:
+        base = self.base / "posix-indep"
+        (base / "bin").mkdir(parents=True)
+        (base / "lib" / "python3.13").mkdir(parents=True)
+        (base / "bin" / "python3").write_bytes(b"bin-real")
+        (base / "lib" / "libpython3.13.so.1.0").write_bytes(b"so-real")
+        (base / "lib" / "libpython3.so").write_bytes(b"independent-libpython3-so-elf")
+        (base / "lib" / "python3.13" / "os.py").write_text("# os\n", encoding="utf-8")
+        return base
+
+    def test_collect_symlink_escape_rejected(self):
+        outside = self.base / "outside"
+        outside.mkdir()
+        (outside / "secret.py").write_text("# outside\n", encoding="utf-8")
+        (outside / "python3-out").write_bytes(b"outside-bin")
+
+        win_base = _make_win_base(self.base)
+        self._symlink(outside / "secret.py", win_base / "Lib" / "escape_link.py")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._collect_python_runtime(win_base, True)
+        self.assertEqual(ctx.exception.code, "bundled_python_symlink_escape")
+
+        win_dir_base = _make_win_base(self.base / "case2")
+        self._symlink(outside, win_dir_base / "Lib" / "escape_dir", directory=True)
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._collect_python_runtime(win_dir_base, True)
+        self.assertEqual(ctx.exception.code, "bundled_python_symlink_escape")
+
+        posix_base = self.base / "posix-escape" / "base"
+        (posix_base / "bin").mkdir(parents=True)
+        self._symlink(outside / "python3-out", posix_base / "bin" / "python3")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._collect_python_runtime(posix_base, False)
+        self.assertEqual(ctx.exception.code, "bundled_python_symlink_escape")
+
+    def test_runtime_tree_manifest_recursive_and_rejects_links(self):
+        tree = self.base / "tree"
+        (tree / "Lib" / "deep").mkdir(parents=True)
+        (tree / "DLLs").mkdir()
+        (tree / "pythonw.exe").write_bytes(b"\x00\x01exe")
+        (tree / "Lib" / "os.py").write_text("os-source", encoding="utf-8")
+        (tree / "Lib" / "deep" / "mod.py").write_text("mod-source", encoding="utf-8")
+        (tree / "DLLs" / "ext.pyd").write_bytes(b"\x02\x03\x04")
+        manifest = hi._runtime_tree_manifest(tree)
+        self.assertEqual(set(manifest), {"pythonw.exe", "Lib/os.py", "Lib/deep/mod.py", "DLLs/ext.pyd"})
+        for rel, meta in manifest.items():
+            raw = (tree / rel).read_bytes()
+            self.assertEqual(meta["size"], len(raw))
+            self.assertEqual(meta["sha256"], hashlib.sha256(raw).hexdigest())
+        # 与 _file_manifest 口径区分: 递归含子目录与二进制
+        self.assertNotEqual(manifest, hi._file_manifest(tree))
+
+        outside_file = self.base / "victim.txt"
+        outside_file.write_text("victim", encoding="utf-8")
+        link_path = tree / "DLLs" / "link.dll"
+        self._symlink(outside_file, link_path)
+        with self.assertRaises(hi.InstallError):
+            hi._runtime_tree_manifest(tree)
+        link_path.unlink()
+
+        dir_link = tree / "Lib" / "dirlink"
+        self._symlink(outside_file, dir_link)
+        try:
+            with self.assertRaises(hi.InstallError):
+                hi._runtime_tree_manifest(tree)
+        finally:
+            dir_link.unlink()
+
+        root_link = self.base / "tree-link"
+        self._symlink(tree, root_link, directory=True)
+        with self.assertRaises(hi.InstallError):
+            hi._runtime_tree_manifest(root_link)
+
+    def test_bundled_task_python_both_platforms(self):
+        root = self.base / "install-root"
+        for is_win, expected_rel in (
+            (True, "python/pythonw.exe"),
+            (False, "python/bin/python3"),
+        ):
+            with self.subTest(is_windows=is_win):
+                with mock.patch.object(hi, "IS_WINDOWS", is_win):
+                    self.assertEqual(hi.bundled_task_python(root), str(root / expected_rel))
+
+    def test_collect_source_missing_and_no_python3(self):
+        # base_prefix 目录不存在
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._collect_python_runtime(self.base / "no-such-prefix", False)
+        self.assertEqual(ctx.exception.code, "bundled_python_source_missing")
+
+        # Windows 源缺 pythonw.exe
+        win_base = self.base / "win-missing-pythonw"
+        win_base.mkdir()
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._collect_python_runtime(win_base, True)
+        self.assertEqual(ctx.exception.code, "bundled_python_source_missing")
+
+        # POSIX 源 bin/ 下既无 python3 也无版本化 python3.X
+        posix_base = self.base / "posix-missing-bin"
+        (posix_base / "bin").mkdir(parents=True)
+        (posix_base / "bin" / "python3-config").write_text("#!/bin/sh\n", encoding="utf-8")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._collect_python_runtime(posix_base, False)
+        self.assertEqual(ctx.exception.code, "bundled_python_source_missing")
+
+    def test_ensure_stage_subdir_rejects_dotdot_and_link(self):
+        stage = self.base / "stage"
+        stage.mkdir()
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._ensure_stage_subdir(stage, "../escape")
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+
+        victim = self.base / "victim"
+        victim.mkdir()
+        (victim / "secret.txt").write_text("victim", encoding="utf-8")
+        try:
+            os.symlink(str(victim), str(stage / "linked"))
+        except OSError as exc:
+            self.skipTest(f"当前环境不允许创建符号链接: {exc}")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._ensure_stage_subdir(stage, "linked/child")
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._ensure_stage_subdir(stage / "linked", "child")
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertFalse((victim / "secret.txt").is_symlink())
+
+
+class BundledPythonSelfCheckTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        self.stage = self.base / "stage-python"
+        (self.stage / "bin").mkdir(parents=True)
+        (self.stage / "pythonw.exe").write_bytes(b"exe")
+        (self.stage / "bin" / "python3").write_bytes(b"bin")
+        self.scripts = self.base / "scripts"
+        self.scripts.mkdir()
+
+    def test_self_check_strips_env_and_uses_result_file(self):
+        dirty = {"LD_LIBRARY_PATH": "/evil/lib", "PYTHONPATH": "/evil/py", "PYTHONHOME": "/evil/home"}
+        with mock.patch.dict(os.environ, dirty, clear=False):
+            for is_win, expected_rel in ((True, "pythonw.exe"), (False, "bin/python3")):
+                fake = _FakeSelfCheckPopen()
+                with mock.patch.object(hi.subprocess, "Popen", fake):
+                    data = hi._self_check_bundled_python(
+                        self.stage, self.scripts, is_windows=is_win,
+                    )
+                self.assertEqual(fake.cmd[0], str((self.stage / expected_rel).resolve()))
+                self.assertIn("-I", fake.cmd)
+                self.assertNotIn("LD_LIBRARY_PATH", fake.kwargs["env"])
+                self.assertNotIn("PYTHONPATH", fake.kwargs["env"])
+                self.assertNotIn("PYTHONHOME", fake.kwargs["env"])
+                self.assertTrue(data["sys_prefix"])
+                # 结果文件在暂存目录外的独立临时目录
+                result_dir = Path(fake.cmd[fake.cmd.index("-c") + 2]).parent
+                self.assertFalse(hi.host_state.is_within_root(str(self.stage), str(result_dir)))
+
+    def test_self_check_timeout_kills_child(self):
+        fake = _FakeSelfCheckPopen(timeout=True)
+        with mock.patch.object(hi.subprocess, "Popen", fake):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._self_check_bundled_python(self.stage, self.scripts, is_windows=True, timeout=0.05)
+        self.assertEqual(ctx.exception.code, "bundled_python_self_check_timeout")
+        self.assertTrue(fake.killed, "超时必须杀自检子进程句柄")
+
+    def test_self_check_failure_and_rpath_codes(self):
+        cases = [
+            (True, _FakeSelfCheckPopen(rc=1, stderr=b"ModuleNotFoundError: No module named 'zlib'"),
+             "bundled_python_self_check_failed"),
+            (False, _FakeSelfCheckPopen(
+                rc=127,
+                stderr=b"/python3: error while loading shared libraries: libpython3.13.so.1.0: cannot open shared object file",
+            ), "bundled_python_rpath_missing"),
+            (False, _FakeSelfCheckPopen(rc=1, stderr=b"ModuleNotFoundError: No module named '_ctypes'"),
+             "bundled_python_self_check_failed"),
+            (False, _FakeSelfCheckPopen(rc=1, stderr=b"RuntimeError: bundled python sys.prefix mismatch: /src"),
+             "bundled_python_self_check_failed"),
+            (True, _FakeSelfCheckPopen(result_mode="missing"), "bundled_python_self_check_failed"),
+            (True, _FakeSelfCheckPopen(result_mode="bad_json"), "bundled_python_self_check_failed"),
+            (True, _FakeSelfCheckPopen(result_payload={"sys_prefix": "/other/source", "modules": list(hi._BUNDLED_SELF_CHECK_REQUIRED_MODULES)}),
+             "bundled_python_self_check_failed"),
+            (True, _FakeSelfCheckPopen(result_payload={"sys_prefix": "STAGE", "modules": ["zlib"]}),
+             "bundled_python_self_check_failed"),
+        ]
+        for is_win, fake, expected_code in cases:
+            with self.subTest(expected_code=expected_code, rc=fake.returncode, mode=fake.result_mode):
+                if fake.result_payload and fake.result_payload["sys_prefix"] == "STAGE":
+                    fake.result_payload["sys_prefix"] = str(self.stage.resolve())
+                with mock.patch.object(hi.subprocess, "Popen", fake):
+                    with self.assertRaises(hi.InstallError) as ctx:
+                        hi._self_check_bundled_python(self.stage, self.scripts, is_windows=is_win)
+                self.assertEqual(ctx.exception.code, expected_code)
+
+    def test_self_check_result_file_exclusive_and_no_follow(self):
+        # 子进程脚本用 O_CREAT|O_EXCL|O_NOFOLLOW 独占写结果, 父进程预建并 lstat 校验非链接
+        self.assertIn("O_EXCL", hi._BUNDLED_SELF_CHECK_SCRIPT)
+        self.assertIn("O_NOFOLLOW", hi._BUNDLED_SELF_CHECK_SCRIPT)
+        observed = {}
+
+        def _capture(cmd, **kwargs):
+            result_file = Path(cmd[cmd.index("-c") + 2])
+            st = os.lstat(result_file)
+            observed["mode"] = stat.S_IMODE(st.st_mode)
+            observed["nlink"] = st.st_nlink
+            observed["is_link"] = stat.S_ISLNK(st.st_mode)
+            return _FakeSelfCheckPopen()(cmd, **kwargs)
+
+        with mock.patch.object(hi.subprocess, "Popen", side_effect=_capture):
+            data = hi._self_check_bundled_python(self.stage, self.scripts, is_windows=True)
+        self.assertTrue(data["sys_prefix"])
+        self.assertEqual(observed["nlink"], 1)
+        self.assertFalse(observed["is_link"])
+        if os.name == "posix":
+            self.assertEqual(observed["mode"], 0o600)
+
+        real_lstat = os.lstat
+
+        def _fake_lstat(p, *a, **k):
+            st = real_lstat(p, *a, **k)
+            if Path(p).name == "selfcheck.json":
+                return mock.Mock(st_mode=stat.S_IFLNK, st_file_attributes=0, st_nlink=1)
+            return st
+
+        with mock.patch.object(hi.os, "lstat", side_effect=_fake_lstat):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._self_check_bundled_python(self.stage, self.scripts, is_windows=True)
+        self.assertEqual(ctx.exception.code, "bundled_python_self_check_failed")
+
+        # 独占创建结果文件 os.open 抛 OSError/PermissionError -> typed error 且不下发 Popen
+        real_open = os.open
+        for exc in (OSError("exclusive collision"), PermissionError("permission denied")):
+            with self.subTest(open_error=type(exc).__name__):
+                def _failing_open(p, *a, **k):
+                    if Path(p).name == "selfcheck.json":
+                        raise exc
+                    return real_open(p, *a, **k)
+
+                with mock.patch.object(hi.os, "open", side_effect=_failing_open), \
+                        mock.patch.object(hi.subprocess, "Popen") as popen:
+                    with self.assertRaises(hi.InstallError) as ctx:
+                        hi._self_check_bundled_python(self.stage, self.scripts, is_windows=True)
+                self.assertEqual(ctx.exception.code, "bundled_python_self_check_failed")
+                self.assertIn("独占创建自检结果文件失败", str(ctx.exception))
+                popen.assert_not_called()
+
+    def test_self_check_script_result_file_guard_real_subprocess(self):
+        """用 sys.executable 实跑 _BUNDLED_SELF_CHECK_SCRIPT, 行为验证结果文件安全分支。"""
+        isolated = subprocess.run(
+            [sys.executable, "-I", "-B", "-c", "import sys; print(sys.prefix)"],
+            capture_output=True, text=True, timeout=60, check=True,
+        )
+        expected_prefix = isolated.stdout.strip()
+        result_dir = Path(tempfile.mkdtemp(prefix="selfcheck-script-guard-"))
+        self.addCleanup(shutil.rmtree, result_dir, ignore_errors=True)
+        result_file = result_dir / "selfcheck.json"
+        victim = result_dir / "victim.txt"
+        victim.write_text("do-not-touch", encoding="utf-8")
+        cmd = [
+            sys.executable, "-I", "-B", "-c", hi._BUNDLED_SELF_CHECK_SCRIPT,
+            str(result_file), str(self.scripts), expected_prefix,
+        ]
+
+        def _run():
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+
+        # symlink / 硬链接 / 目录结果文件均须非零码拒绝且不触碰 victim
+        def _assert_rejected(label):
+            with self.subTest(case=label):
+                p = _run()
+                self.assertNotEqual(p.returncode, 0, p.stderr)
+                # Windows 上 os.open 目录/链接常直接抛 PermissionError, POSIX 走 FileExistsError+lstat 拒绝
+                self.assertTrue(
+                    any(tok in p.stderr for tok in (
+                        "not a safe regular file", "PermissionError",
+                        "IsADirectoryError", "FileExistsError",
+                    )),
+                    p.stderr,
+                )
+                self.assertEqual(victim.read_text(encoding="utf-8"), "do-not-touch")
+
+        def _reset():
+            if result_file.is_dir():
+                result_file.rmdir()
+            else:
+                result_file.unlink(missing_ok=True)
+
+        try:
+            os.symlink(str(victim), str(result_file))
+        except OSError as exc:
+            self.skipTest(f"当前环境不允许创建符号链接: {exc}")
+        _assert_rejected("symlink")
+        _reset()
+
+        try:
+            os.link(str(victim), str(result_file))
+        except OSError as exc:
+            self.skipTest(f"当前环境不允许创建硬链接: {exc}")
+        _assert_rejected("hardlink")
+        _reset()
+
+        result_file.mkdir()
+        _assert_rejected("directory")
+        _reset()
+
+        # 普通安全文件: O_TRUNC|O_NOFOLLOW 覆写回合法 JSON
+        result_file.write_text("stale placeholder content", encoding="utf-8")
+        p = _run()
+        self.assertEqual(p.returncode, 0, p.stderr)
+        data = json.loads(result_file.read_text(encoding="utf-8"))
+        self.assertEqual(os.path.normcase(os.path.normpath(data["sys_prefix"])),
+                         os.path.normcase(os.path.normpath(expected_prefix)))
+        for mod in hi._BUNDLED_SELF_CHECK_REQUIRED_MODULES:
+            self.assertIn(mod, data["modules"])
+
+    def test_self_check_popen_and_communicate_errors_and_bad_result_shape(self):
+        cases = [
+            (False, _FakeSelfCheckPopen(popen_error=OSError("no exec")), "bundled_python_rpath_missing"),
+            (True, _FakeSelfCheckPopen(popen_error=OSError("no exec")), "bundled_python_self_check_failed"),
+            (True, _FakeSelfCheckPopen(communicate_error=RuntimeError("pipe broken")),
+             "bundled_python_self_check_failed"),
+            (True, _FakeSelfCheckPopen(result_mode="json_array"), "bundled_python_self_check_failed"),
+        ]
+        for is_win, fake, expected_code in cases:
+            with self.subTest(is_windows=is_win, expected_code=expected_code):
+                with mock.patch.object(hi.subprocess, "Popen", fake):
+                    with self.assertRaises(hi.InstallError) as ctx:
+                        hi._self_check_bundled_python(self.stage, self.scripts, is_windows=is_win)
+                self.assertEqual(ctx.exception.code, expected_code)
+                if fake.communicate_error is not None:
+                    self.assertTrue(fake.killed, "communicate 异常须杀子进程句柄")
+
+
+class BundledPythonTxTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        self.root = self.base / "install-root"
+        self.root.mkdir()
+
+    def _snapshot(self, root: Path) -> dict[str, bytes]:
+        snap = {}
+        py_dir = hi.bundled_python_dir(root)
+        if py_dir.is_dir():
+            for p in sorted(py_dir.rglob("*")):
+                if p.is_file():
+                    snap["python/" + p.relative_to(py_dir).as_posix()] = p.read_bytes()
+        mp = hi.bundled_python_manifest_path(root)
+        if mp.is_file():
+            snap["python.json"] = mp.read_bytes()
+        return snap
+
+    def _assert_no_stage_left(self, root: Path):
+        leftovers = [p.name for p in root.iterdir() if p.name.startswith((".stage.python",))]
+        self.assertEqual(leftovers, [], f"不应残留暂存/备份目录: {leftovers}")
+
+    def test_posix_bundle_tx_materializes_hardlinks_and_modes(self):
+        base = _make_posix_base(self.base)
+        try:
+            os.symlink("python3.13", base / "bin" / "python3")
+            os.symlink("libpython3.13.so.1.0", base / "lib" / "libpython3.13.so")
+        except OSError as exc:
+            self.skipTest(f"无法建符号链接: {exc}")
+        with mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "ok"}) as sc:
+            rep = hi._apply_bundle_python_tx(
+                self.root, base, is_windows=False, scripts_dir=SCRIPTS_DIR, apply_acl=False,
+            )
+        self.assertFalse(rep["reused"])
+        sc.assert_called_once()
+        py_dir = hi.bundled_python_dir(self.root)
+        self.assertFalse([p for p in py_dir.rglob("*") if p.is_symlink()])
+        self.assertTrue((py_dir / "bin" / "python3").is_file())
+        # 真实 uv CPython 的 libpython3.so 是独立 ELF, 落成普通文件;
+        # libpython3.13.so 是 .so.1.0 的硬链接别名(内容/ino 一致)
+        self.assertEqual((py_dir / "lib" / "libpython3.so").read_bytes(), b"independent-libpython3-so-elf")
+        self.assertEqual((py_dir / "lib" / "libpython3.13.so").read_bytes(),
+                         (py_dir / "lib" / "libpython3.13.so.1.0").read_bytes())
+        if os.name == "posix":
+            self.assertEqual(os.stat(py_dir / "lib" / "libpython3.13.so").st_ino,
+                             os.stat(py_dir / "lib" / "libpython3.13.so.1.0").st_ino)
+            self.assertEqual(stat.S_IMODE((py_dir / "bin" / "python3").stat().st_mode), 0o755)
+            for so_name in ("libpython3.so", "libpython3.13.so", "libpython3.13.so.1.0"):
+                self.assertEqual(stat.S_IMODE((py_dir / "lib" / so_name).stat().st_mode), 0o755)
+            self.assertEqual(stat.S_IMODE((py_dir / "lib" / "python3.13" / "os.py").stat().st_mode), 0o644)
+        meta = json.loads((self.root / "python.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["schema"], 1)
+        self.assertEqual(meta["platform"], "linux")
+        self.assertEqual(meta["files"], hi._runtime_tree_manifest(py_dir))
+        # F4: POSIX 标准库 .so 动态库采集与落盘均 0755
+        so_entry = next(e for e in hi._collect_python_runtime(base, False)
+                        if e["target"].endswith(".so") and "lib-dynload" in e["target"])
+        self.assertEqual(so_entry["mode"], 0o755)
+        self.assertEqual(meta["digest"], hi._bundled_python_digest(meta["python_version"], meta["files"]))
+
+    def test_tx_self_check_failures_keep_old_python_and_json(self):
+        good_modules = list(hi._BUNDLED_SELF_CHECK_REQUIRED_MODULES)
+        for is_win, make_base, extra_cases in (
+            (True, _make_win_base, [
+                ("prefix_escape", _FakeSelfCheckPopen(
+                    result_payload={"sys_prefix": "BASE_PREFIX", "modules": good_modules},
+                ), "bundled_python_self_check_failed"),
+            ]),
+            (False, _make_posix_base, [
+                ("rpath_ld_library_path_missing", _FakeSelfCheckPopen(
+                    rc=127,
+                    stderr=b"error while loading shared libraries: libpython3.13.so.1.0: cannot open shared object file",
+                ), "bundled_python_rpath_missing"),
+            ]),
+        ):
+            base = make_base(self.base / ("win" if is_win else "posix"))
+            if not is_win:
+                (base / "bin" / "python3").write_bytes((base / "bin" / "python3.13").read_bytes())
+            old_root = self.root / ("win-old" if is_win else "posix-old")
+            with mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "old"}):
+                hi._apply_bundle_python_tx(
+                    old_root, base, is_windows=is_win, apply_acl=False, python_version="3.13.0",
+                )
+            before = self._snapshot(old_root)
+            self.assertTrue(before)
+
+            for _, fp, _ in extra_cases:
+                if fp.result_payload and fp.result_payload.get("sys_prefix") == "BASE_PREFIX":
+                    fp.result_payload["sys_prefix"] = str(base.resolve())
+            cases = extra_cases + [
+                ("missing_module", _FakeSelfCheckPopen(
+                    result_payload={"sys_prefix": "AUTO", "modules": ["zlib"]},
+                ), "bundled_python_self_check_failed"),
+                ("timeout", _FakeSelfCheckPopen(timeout=True), "bundled_python_self_check_timeout"),
+            ]
+            for label, fake, expected_code in cases:
+                with self.subTest(case=f"{is_win}-{label}"):
+                    with mock.patch.object(hi.subprocess, "Popen", fake):
+                        with self.assertRaises(hi.InstallError) as ctx:
+                            hi._apply_bundle_python_tx(
+                                old_root, base, is_windows=is_win, apply_acl=False,
+                                python_version="3.13.99",
+                            )
+                    self.assertEqual(ctx.exception.code, expected_code)
+                    self.assertEqual(self._snapshot(old_root), before, f"{label} 失败后旧运行时/marker 必须原样保留")
+                    self._assert_no_stage_left(old_root)
+
+            # 自检子进程在暂存树里写入额外文件导致 manifest 前后不符
+            def _mutating_check(stage_dir, *args, **kwargs):
+                (Path(stage_dir) / "injected.txt").write_text("unexpected", encoding="utf-8")
+                return {"sys_prefix": str(Path(stage_dir).resolve())}
+
+            with mock.patch.object(hi, "_self_check_bundled_python", side_effect=_mutating_check):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._apply_bundle_python_tx(
+                        old_root, base, is_windows=is_win, apply_acl=False, python_version="3.13.99",
+                    )
+            self.assertEqual(ctx.exception.code, "bundled_python_manifest_mismatch")
+            self.assertEqual(self._snapshot(old_root), before)
+            self._assert_no_stage_left(old_root)
+
+    def test_tx_switch_failure_rolls_back_old_runtime(self):
+        base = _make_win_base(self.base)
+        with mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "old"}):
+            hi._apply_bundle_python_tx(self.root, base, is_windows=True, apply_acl=False)
+        before = self._snapshot(self.root)
+        real_rename = os.rename
+        injected = {"done": False}
+
+        def _flaky_rename(src, dst):
+            s = str(src)
+            # 只在 stage_json -> manifest_path 这一步注入失败, 迫使新 python/ 回滚并恢复旧目录
+            if not injected["done"] and Path(src).name.startswith(hi.BUNDLED_PYTHON_JSON_STAGE_PREFIX) \
+                    and Path(dst).name == "python.json":
+                injected["done"] = True
+                raise OSError("模拟新 python.json 切换失败")
+            return real_rename(src, dst)
+
+        with mock.patch.object(hi.os, "rename", side_effect=_flaky_rename):
+            with mock.patch.object(hi, "_current_python_version", return_value="3.13.99"):
+                with mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "new"}):
+                    with self.assertRaises(hi.InstallError) as ctx:
+                        hi._apply_bundle_python_tx(self.root, base, is_windows=True, apply_acl=False)
+        self.assertTrue(injected["done"])
+        self.assertEqual(ctx.exception.code, "bundled_python_replace_failed")
+        self.assertEqual(self._snapshot(self.root), before)
+        self._assert_no_stage_left(self.root)
+
+    def test_tx_idempotency_and_rebuild_triggers(self):
+        base = _make_win_base(self.base)
+        sc_return = {"sys_prefix": "ok"}
+        with mock.patch.object(hi, "_self_check_bundled_python", return_value=sc_return) as sc:
+            first = hi._apply_bundle_python_tx(
+                self.root, base, is_windows=True, apply_acl=False, python_version="3.13.1",
+            )
+            self.assertFalse(first["reused"])
+            self.assertEqual(sc.call_count, 1)
+            mp = hi.bundled_python_manifest_path(self.root)
+            mtime_before = mp.stat().st_mtime_ns
+
+            # 同版本同 digest 幂等: 不重采集/不建暂存/不跑自检, python.json mtime 不变
+            with mock.patch.object(hi, "_collect_python_runtime", wraps=hi._collect_python_runtime) as coll:
+                second = hi._apply_bundle_python_tx(
+                    self.root, base, is_windows=True, apply_acl=False, python_version="3.13.1",
+                )
+                coll.assert_not_called()
+            self.assertTrue(second["reused"])
+            self.assertEqual(sc.call_count, 1)
+            self.assertEqual(mp.stat().st_mtime_ns, mtime_before)
+
+            # 文件内容损坏 -> 重建恢复且自检重跑
+            (hi.bundled_python_dir(self.root) / "Lib" / "os.py").write_text("# corrupted\n", encoding="utf-8")
+            rep_corrupt = hi._apply_bundle_python_tx(
+                self.root, base, is_windows=True, apply_acl=False, python_version="3.13.1",
+            )
+            self.assertFalse(rep_corrupt["reused"])
+            self.assertEqual(sc.call_count, 2)
+            self.assertEqual((hi.bundled_python_dir(self.root) / "Lib" / "os.py").read_text(encoding="utf-8"), "# os\n")
+
+            # python.json 损坏 JSON -> 重建
+            mp.write_text("{not json", encoding="utf-8")
+            self.assertFalse(hi._apply_bundle_python_tx(
+                self.root, base, is_windows=True, apply_acl=False, python_version="3.13.1",
+            )["reused"])
+            self.assertEqual(sc.call_count, 3)
+
+            # 多出未登记文件 -> 清单键集合不符触发重建
+            (hi.bundled_python_dir(self.root) / "stray.dll").write_bytes(b"stray")
+            self.assertFalse(hi._apply_bundle_python_tx(
+                self.root, base, is_windows=True, apply_acl=False, python_version="3.13.1",
+            )["reused"])
+            self.assertFalse((hi.bundled_python_dir(self.root) / "stray.dll").exists())
+            self.assertEqual(sc.call_count, 4)
+
+            # python.json 被删 -> 重建
+            mp.unlink()
+            self.assertFalse(hi._apply_bundle_python_tx(
+                self.root, base, is_windows=True, apply_acl=False, python_version="3.13.1",
+            )["reused"])
+            self.assertEqual(sc.call_count, 5)
+
+            # schema=2 / platform 对侧 / 仅篡改 digest 三组均触发重建, 新 manifest 自洽
+            for label, mutate in (
+                ("schema_2", lambda m: m.update(schema=2)),
+                ("platform_opposite", lambda m: m.update(platform="linux")),
+                ("digest_only", lambda m: m.update(digest="0" * 64)),
+            ):
+                with self.subTest(case=label):
+                    m = json.loads(mp.read_text(encoding="utf-8"))
+                    mutate(m)
+                    mp.write_text(json.dumps(m), encoding="utf-8")
+                    rep = hi._apply_bundle_python_tx(
+                        self.root, base, is_windows=True, apply_acl=False, python_version="3.13.1",
+                    )
+                    self.assertFalse(rep["reused"])
+                    new_meta = json.loads(mp.read_text(encoding="utf-8"))
+                    self.assertEqual(new_meta["schema"], 1)
+                    self.assertEqual(new_meta["platform"], "win32")
+                    self.assertEqual(new_meta["files"], hi._runtime_tree_manifest(hi.bundled_python_dir(self.root)))
+                    self.assertEqual(new_meta["digest"], hi._bundled_python_digest(new_meta["python_version"], new_meta["files"]))
+            self.assertEqual(sc.call_count, 8)
+
+            # major.minor.micro 版本变化 -> 重建且 python.json 版本更新
+            rep_ver = hi._apply_bundle_python_tx(
+                self.root, base, is_windows=True, apply_acl=False, python_version="3.13.2",
+            )
+            self.assertFalse(rep_ver["reused"])
+            self.assertEqual(sc.call_count, 9)
+            meta = json.loads(mp.read_text(encoding="utf-8"))
+            self.assertEqual(meta["python_version"], "3.13.2")
+            self._assert_no_stage_left(self.root)
+
+    def test_tx_windows_stage_acl_before_first_byte(self):
+        base = _make_win_base(self.base)
+        events: list[tuple[str, str]] = []
+        real_write = hi._write_file_exclusive
+
+        def _acl(path, sddl):
+            self.assertEqual(sddl, hi._RUNTIME_ACL_SDDL)
+            events.append(("acl", Path(path).name))
+
+        def _write(path, data):
+            events.append(("write", Path(path).name))
+            return real_write(path, data)
+
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_apply_protected_acl", side_effect=_acl), \
+                mock.patch.object(hi, "_write_file_exclusive", side_effect=_write), \
+                mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "ok"}):
+            hi._apply_bundle_python_tx(
+                self.root, base, is_windows=True, apply_acl=True, python_version="3.13.1",
+            )
+        stage_acls = [i for i, (kind, name) in enumerate(events)
+                      if kind == "acl" and name.startswith(hi.BUNDLED_PYTHON_STAGE_PREFIX)]
+        first_write = next(i for i, (kind, _) in enumerate(events) if kind == "write")
+        self.assertTrue(stage_acls and stage_acls[0] < first_write,
+                        f"Windows 必须先给暂存目录上保护 ACL 再写第一字节: {events[:5]}")
+        tail_acls = [name for kind, name in events if kind == "acl"]
+        self.assertIn("python", tail_acls)
+        self.assertIn("python.json", tail_acls)
+
+    def test_tx_explicit_apply_acl_branch_triggers_on_posix(self):
+        base = _make_posix_base(self.base)
+        acl_paths: list[str] = []
+        with mock.patch.object(hi, "IS_WINDOWS", False), \
+                mock.patch.object(hi, "_apply_protected_acl",
+                                  side_effect=lambda p, s: acl_paths.append(Path(p).name)), \
+                mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "ok"}):
+            hi._apply_bundle_python_tx(self.root, base, is_windows=False, apply_acl=True)
+        self.assertTrue(acl_paths, "显式 apply_acl=True 不应被宿主 IS_WINDOWS 抵消")
+        self.assertTrue(any(n.startswith(hi.BUNDLED_PYTHON_STAGE_PREFIX) for n in acl_paths))
+
+    def test_tx_protect_acl_rejects_link_and_escape(self):
+        base = _make_win_base(self.base)
+        real_is_link = hi._is_link_or_junction
+        real_within = hi.host_state.is_within_root
+
+        # 分支 1: 上保护 ACL 前暂存目录被换成链接/联接 -> 拒绝
+        stage_checked = {"done": False}
+
+        def _link_once(path):
+            p = Path(path)
+            if (not stage_checked["done"] and p.parent == self.root
+                    and p.name.startswith(hi.BUNDLED_PYTHON_STAGE_PREFIX)):
+                stage_checked["done"] = True
+                return True
+            return real_is_link(path)
+
+        acl_calls: list[str] = []
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_is_link_or_junction", side_effect=_link_once), \
+                mock.patch.object(hi, "_apply_protected_acl",
+                                  side_effect=lambda p, s: acl_calls.append(str(p))):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_bundle_python_tx(self.root, base, is_windows=True, apply_acl=True)
+        self.assertTrue(stage_checked["done"])
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertIn("保护 ACL", str(ctx.exception))
+        self.assertEqual(acl_calls, [])
+        self._assert_no_stage_left(self.root)
+
+        # 分支 2: 待加固路径 realpath 越出 root_path -> 拒绝
+        def _deny_stage_within(root, path):
+            if Path(path).name.startswith(hi.BUNDLED_PYTHON_STAGE_PREFIX):
+                return False
+            return real_within(root, path)
+
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi.host_state, "is_within_root", side_effect=_deny_stage_within), \
+                mock.patch.object(hi, "_apply_protected_acl",
+                                  side_effect=lambda p, s: acl_calls.append(str(p))):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_bundle_python_tx(self.root, base, is_windows=True, apply_acl=True)
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertIn("越出安装根", str(ctx.exception))
+        self.assertEqual(acl_calls, [])
+        self._assert_no_stage_left(self.root)
+
+    def test_tx_old_python_rename_failure_keeps_old_runtime(self):
+        base = _make_win_base(self.base)
+        with mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "old"}):
+            hi._apply_bundle_python_tx(self.root, base, is_windows=True, apply_acl=False)
+        before = self._snapshot(self.root)
+        real_rename = os.rename
+        injected = {"done": False}
+
+        def _flaky_rename(src, dst):
+            if not injected["done"] and Path(src).name == "python" \
+                    and Path(dst).name.startswith(hi.BUNDLED_PYTHON_OLD_PREFIX):
+                injected["done"] = True
+                raise OSError("模拟旧 python/ 被 daemon 占用")
+            return real_rename(src, dst)
+
+        with mock.patch.object(hi.os, "rename", side_effect=_flaky_rename), \
+                mock.patch.object(hi, "_current_python_version", return_value="3.13.99"), \
+                mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "new"}):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_bundle_python_tx(self.root, base, is_windows=True, apply_acl=False)
+        self.assertTrue(injected["done"])
+        self.assertEqual(ctx.exception.code, "bundled_python_replace_failed")
+        self.assertEqual(self._snapshot(self.root), before)
+        self._assert_no_stage_left(self.root)
+
+    def test_tx_backup_state_json_rename_failure_rolls_back_old_python(self):
+        base = _make_win_base(self.base)
+        with mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "old"}):
+            hi._apply_bundle_python_tx(self.root, base, is_windows=True, apply_acl=False)
+        before = self._snapshot(self.root)
+        real_rename = os.rename
+        injected = {"done": False}
+
+        def _flaky_rename(src, dst):
+            # 旧 python/ 已改名备份, 再令 python.json 改名失败, 迫使回滚恢复旧 python/
+            if not injected["done"] and Path(src).name == "python.json" \
+                    and Path(dst).name.startswith(hi.BUNDLED_PYTHON_OLD_JSON_PREFIX):
+                injected["done"] = True
+                raise OSError("模拟备份态 python.json 改名失败")
+            return real_rename(src, dst)
+
+        with mock.patch.object(hi.os, "rename", side_effect=_flaky_rename), \
+                mock.patch.object(hi, "_current_python_version", return_value="3.13.99"), \
+                mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "new"}):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_bundle_python_tx(self.root, base, is_windows=True, apply_acl=False)
+        self.assertTrue(injected["done"])
+        self.assertEqual(ctx.exception.code, "bundled_python_replace_failed")
+        self.assertEqual(self._snapshot(self.root), before)
+        self._assert_no_stage_left(self.root)
+
+    def test_tx_rollback_incomplete_reports_rollback_failed(self):
+        base = _make_win_base(self.base)
+        with mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "old"}):
+            hi._apply_bundle_python_tx(self.root, base, is_windows=True, apply_acl=False)
+        before = self._snapshot(self.root)
+        real_rename = os.rename
+        injected = {"json": False, "restore": False}
+
+        def _flaky_rename(src, dst):
+            s = str(src)
+            if not injected["json"] and Path(src).name == "python.json" \
+                    and Path(dst).name.startswith(hi.BUNDLED_PYTHON_OLD_JSON_PREFIX):
+                injected["json"] = True
+                raise OSError("模拟 python.json 改名失败")
+            if not injected["restore"] and Path(src).name.startswith(hi.BUNDLED_PYTHON_OLD_PREFIX) \
+                    and Path(dst).name == "python":
+                injected["restore"] = True
+                raise OSError("模拟恢复旧 python/ 失败")
+            return real_rename(src, dst)
+
+        try:
+            with mock.patch.object(hi.os, "rename", side_effect=_flaky_rename), \
+                    mock.patch.object(hi, "_current_python_version", return_value="3.13.99"), \
+                    mock.patch.object(hi, "_self_check_bundled_python", return_value={"sys_prefix": "new"}):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._apply_bundle_python_tx(self.root, base, is_windows=True, apply_acl=False)
+            self.assertTrue(injected["json"] and injected["restore"])
+            self.assertEqual(ctx.exception.code, "bundled_python_rollback_failed")
+            self.assertEqual(ctx.exception.__cause__.code, "bundled_python_replace_failed")
+            self.assertEqual(hi.bundled_python_manifest_path(self.root).read_bytes(), before["python.json"])
+            backups = [p for p in self.root.iterdir() if p.name.startswith(hi.BUNDLED_PYTHON_OLD_PREFIX)]
+            self.assertEqual(len(backups), 1, "回滚不完整时保留旧 python/ 备份供人工恢复")
+        finally:
+            for p in self.root.iterdir():
+                if p.name.startswith(hi.BUNDLED_PYTHON_OLD_PREFIX):
+                    hi._remove_stage_item(p)
+
+    def test_tx_bad_python_version_rejected(self):
+        base = _make_win_base(self.base)
+        for bad in ("3.13", "3.13.1.2", "abc", "3.13.1-rc1", "3.13.1/evil"):
+            with self.subTest(version=bad):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._apply_bundle_python_tx(
+                        self.root, base, is_windows=True, apply_acl=False, python_version=bad,
+                    )
+                self.assertEqual(ctx.exception.code, "bundled_python_bad_version")
+        self.assertEqual(list(self.root.iterdir()), [])
+
+
+class BundledPythonWiringTest(InstallFlowBase):
+    """默认使用 InstallFlowBase 的 _deploy_bundled_runtime 桩验证载荷与安装接线。"""
+
+    def _tx_payload_min(self) -> dict:
+        return {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "install",
+            "layout": "versioned",
+            "root": str(self.root),
+            "files": {},
+            "staged_dir": "",
+            "version_name": hi.version_dir_name(hi.RUNTIME_VERSION, hi.build_source_manifest(str(self.src))["digest"]),
+            "previous_name": "",
+            "xml": "",
+            "task_signature": "",
+            "data_dir": str(self.data),
+            "stop_daemon": False,
+            "task_exists": False,
+        }
+
+    def test_bundle_payload_python_base_prefix_validation(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        good_base = str(Path(sys.base_prefix).resolve())
+        base_payload = self._tx_payload_min()
+        base_payload["python_base_prefix"] = good_base
+
+        bad_values = [None, 123, True, "", "   ", "relative\\py", "relative/posix", good_base + "\x00"]
+        for bad in bad_values:
+            with self.subTest(bad=repr(bad)):
+                payload = dict(base_payload, python_base_prefix=bad)
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi.apply_payload(payload)
+                self.assertEqual(ctx.exception.code, "bad_payload")
+        # 缺字段
+        missing = dict(base_payload)
+        missing.pop("python_base_prefix")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.apply_payload(missing)
+        self.assertEqual(ctx.exception.code, "bad_payload")
+        # 不存在的目录 / 文件路径冒充目录
+        file_as_dir = self.base / "not-a-dir.txt"
+        file_as_dir.write_text("x", encoding="utf-8")
+        for bad_path in (str(self.base / "no-such-prefix"), str(file_as_dir)):
+            with self.subTest(bad_path=bad_path):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi.apply_payload(dict(base_payload, python_base_prefix=bad_path))
+                self.assertEqual(ctx.exception.code, "bad_payload")
+        # 所有非法载荷均未落地任何运行时目录或文件
+        self.assertEqual(list(self.root.iterdir()), [])
+
+        # 合法载荷走到部署接缝
+        result = hi.apply_payload(base_payload)
+        self.assertIn("version_changed", result)
+        self.assertEqual(len(self.bundle_calls), 1)
+        self.assertEqual(self.bundle_calls[0]["base_prefix"], good_base)
+
+    def test_install_wiring_bundle_order_and_failure_rollback(self):
+        order = []
+        with mock.patch.object(hi, "_deploy_bundled_runtime") as dep, \
+                mock.patch.object(hi, "_await_health") as health:
+            def _dep(root, base_prefix, **kwargs):
+                order.append("bundle")
+                self.order.append("bundle")
+                return self._fake_deploy_bundled_runtime(root, base_prefix, **kwargs)
+
+            def _health(*a, **k):
+                order.append("health")
+                self.order.append("health")
+                return self.health_resp
+
+            dep.side_effect = _dep
+            health.side_effect = _health
+            # 模拟带在线旧 daemon 的升级场景, 才能验证「停旧 daemon 先于 bundle」的顺序铁律
+            self.running = True
+            self.task_state = "present"
+            self.install()
+        self.assertIn("bundle", order)
+        self.assertIn("stop", self.order)
+        self.assertIn("register", self.order)
+        self.assertLess(max(i for i, x in enumerate(self.order) if x == "stop"),
+                        self.order.index("bundle"))
+        self.assertLess(self.order.index("bundle"), self.order.index("register"))
+        self.assertLess(self.order.index("bundle"), self.order.index("health"))
+        self.assertEqual(len(self.bundle_calls), 1)
+
+        # 升级时自带运行时部署失败: 挂进现有事务回滚, current/旧 marker/python.json 不损坏, 未注册新任务
+        baseline_name = hi.read_current(self.root)
+        old_marker_bytes = (self.active_dir() / hi.VERSION_FILENAME).read_bytes()
+        old_bundle_json = hi.bundled_python_manifest_path(self.root).read_bytes()
+        self.bump_source("host_daemon.py", "print('daemon v2')\n")
+        self.bundle_error = hi.InstallError("bundled_python_self_check_failed", "注入自带运行时自检失败")
+        self.xmls.clear()
+        with self.assertRaises(hi.InstallError) as ctx:
+            self.install()
+        self.assertEqual(ctx.exception.code, "bundled_python_self_check_failed")
+        self.assertEqual(hi.read_current(self.root), baseline_name)
+        self.assertEqual((self.active_dir() / hi.VERSION_FILENAME).read_bytes(), old_marker_bytes)
+        self.assertEqual(hi.bundled_python_manifest_path(self.root).read_bytes(), old_bundle_json)
+        self.assertEqual(self.xmls, [], "自带运行时失败时不得注册新任务")
+
+        # 全新安装失败: 不留 current/启动器半安装态
+        self.bundle_error = hi.InstallError("bundled_python_rpath_missing", "注入 rpath 失败")
+        second = self.base / "second-fresh"
+        with self.assertRaises(hi.InstallError) as ctx2:
+            hi.install(str(second), source_dir=str(self.src), environ=self.env)
+        self.assertEqual(ctx2.exception.code, "bundled_python_rpath_missing")
+        self.assertFalse(hi.current_path(second).exists())
+        self.assertFalse(hi.bundled_python_manifest_path(second).exists())
+        self.assertEqual(self.xmls, [])
+
+    def test_install_wiring_repairs_missing_bundle_without_task_change(self):
+        apply_calls = []
+        real_invoke_apply = hi._invoke_apply
+
+        def _spy_invoke_apply(payload):
+            apply_calls.append(payload)
+            return real_invoke_apply(payload)
+
+        with mock.patch.object(hi, "_invoke_apply", side_effect=_spy_invoke_apply):
+            first = self.install()
+            self.assertTrue(first["runtime_changed"])
+            self.assertEqual(len(self.bundle_calls), 1)
+            self.assertTrue(hi.bundled_python_manifest_path(self.root).is_file())
+
+            # 同版本同清单幂等: 不重复 apply
+            second = self.install()
+            self.assertFalse(second["runtime_changed"])
+            self.assertFalse(second["task_changed"])
+            self.assertEqual(len(self.bundle_calls), 1)
+            # 桩环境 self.elevated=True, _invoke_apply 直走 _apply_inprocess 而非 _run_elevated,
+            # 因此以 _invoke_apply 调用次数而非假 UAC 次数核对「恰好一次 apply」。
+            self.assertEqual(len(apply_calls), 1)
+            self.assertEqual(self.elevated_calls, 0)
+
+            # 自带运行时文件损坏 -> 即使宿主运行时/任务签名未变也触发 apply 修复
+            (hi.bundled_python_dir(self.root) / "fake_python_marker.txt").write_text("tampered", encoding="utf-8")
+            repaired = self.install()
+            self.assertFalse(repaired["runtime_changed"])
+            self.assertFalse(repaired["task_changed"])
+            self.assertEqual(len(self.bundle_calls), 2)
+            self.assertEqual(len(apply_calls), 2)
+            self.assertTrue(hi._bundled_python_reusable(self.root))
+            self.assertEqual((hi.bundled_python_dir(self.root) / "fake_python_marker.txt").read_text(encoding="utf-8"),
+                             "fake-bundled-python\n")
+
+
+class BundledPythonPosixApplyTest(unittest.TestCase):
+    def test_posix_inprocess_deploys_bundle_skips_acl_and_task(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "posix-install"
+            root.mkdir()
+            payload = {
+                "schema": hi.PAYLOAD_SCHEMA,
+                "action": "install",
+                "layout": "versioned",
+                "root": str(root),
+                "files": {},
+                "staged_dir": "",
+                "version_name": "1.0.0-00000000",
+                "previous_name": "",
+                "xml": "",
+                "task_signature": "",
+                "data_dir": str(root),
+                "stop_daemon": False,
+                "python_base_prefix": str(root),  # 由 _deploy_bundled_runtime 接缝消费, 传合法已存在目录
+            }
+            with mock.patch.object(hi, "IS_WINDOWS", False), \
+                    mock.patch.object(hi, "_windows_security_api", wraps=hi._windows_security_api) as wsa, \
+                    mock.patch.object(hi, "_register_task_xml") as reg, \
+                    mock.patch.object(hi, "_start_task") as start, \
+                    mock.patch.object(hi, "_deploy_bundled_runtime", return_value={"reused": False}) as dep:
+                hi._apply_inprocess(payload)
+            dep.assert_called_once()
+            self.assertEqual(Path(dep.call_args.args[0]), root)
+            self.assertFalse(dep.call_args.kwargs["is_windows"])
+            wsa.assert_not_called()
+            reg.assert_not_called()
+            start.assert_not_called()
+
+    def test_deploy_bundled_runtime_rejects_links_and_applies_acl(self):
+        """不 patch 接缝: 落盘后 python/ 或 python.json 为链接报 unsafe_path, 正常路径各上一次保护 ACL。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            victim_dir = root / "victim-dir"
+            victim_dir.mkdir()
+            victim_file = root / "victim.txt"
+            victim_file.write_text("do-not-touch", encoding="utf-8")
+            with mock.patch.object(hi, "_apply_bundle_python_tx", return_value={"reused": False}) as tx, \
+                    mock.patch.object(hi, "_apply_protected_acl") as acl:
+                (root / "python").mkdir()
+                (root / "python.json").write_text("{}", encoding="utf-8")
+                hi._deploy_bundled_runtime(root, root)
+                tx.assert_called_once()
+                self.assertEqual(acl.call_args_list, [
+                    mock.call(root / "python", hi._RUNTIME_ACL_SDDL),
+                    mock.call(root / "python.json", hi._RUNTIME_ACL_SDDL),
+                ])
+
+                acl.reset_mock()
+                (root / "python").rmdir()
+                try:
+                    os.symlink(str(victim_dir), str(root / "python"), target_is_directory=True)
+                except OSError as exc:
+                    self.skipTest(f"当前环境不允许创建符号链接: {exc}")
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._deploy_bundled_runtime(root, root)
+                self.assertEqual(ctx.exception.code, "unsafe_path")
+                acl.assert_not_called()
+                (root / "python").unlink()
+
+                (root / "python").mkdir()
+                (root / "python.json").unlink()
+                os.symlink(str(victim_file), str(root / "python.json"))
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._deploy_bundled_runtime(root, root)
+                self.assertEqual(ctx.exception.code, "unsafe_path")
+                acl.assert_not_called()
+                (root / "python.json").unlink()
+                self.assertEqual(victim_file.read_text(encoding="utf-8"), "do-not-touch")
+
+
+class BundledPythonRealSmokeTest(unittest.TestCase):
+    """真实 sys.base_prefix 复制 + 自检只跑一次(类级共享); 幂等第二次断言零重建。"""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._tmp = tempfile.TemporaryDirectory(prefix="bundled-real-smoke-")
+        cls.root = Path(cls._tmp.name) / "install-root"
+        cls.root.mkdir(parents=True)
+        cls.is_win = hi.IS_WINDOWS
+        cls.first_report = hi._apply_bundle_python_tx(
+            cls.root, sys.base_prefix, is_windows=cls.is_win,
+            scripts_dir=SCRIPTS_DIR, apply_acl=False,
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+        super().tearDownClass()
+
+    def test_real_uv_python_runtime_deploy_smoke(self):
+        py_dir = hi.bundled_python_dir(self.root)
+        manifest_path = hi.bundled_python_manifest_path(self.root)
+        self.assertFalse(self.first_report["reused"])
+        expected_exe = py_dir / ("pythonw.exe" if self.is_win else "bin/python3")
+        self.assertTrue(expected_exe.is_file(), f"自带解释器不存在: {expected_exe}")
+
+        sc = self.first_report["self_check"]
+        # 计划 A-2: 自检在暂存目标解释器目录内跑, sys.prefix 必等于该暂存目录且绝不串回源 base_prefix
+        sc_prefix = os.path.normcase(os.path.normpath(sc["sys_prefix"]))
+        sc_base = os.path.normcase(os.path.normpath(sc["base_prefix"]))
+        src_base = os.path.normcase(os.path.normpath(str(Path(sys.base_prefix).resolve())))
+        stage_prefix = os.path.normcase(os.path.normpath(str(self.root / hi.BUNDLED_PYTHON_STAGE_PREFIX)))
+        self.assertTrue(sc_prefix.startswith(stage_prefix), f"自检未在自带暂存目录运行: {sc_prefix}")
+        self.assertEqual(sc_prefix, sc_base, "自检 sys.base_prefix 不应串回源或其它路径")
+        self.assertNotEqual(sc_prefix, src_base, "自检 sys.prefix 不得串回源 base_prefix")
+        self.assertNotEqual(sc_base, src_base, "自检 sys.base_prefix 不得串回源 base_prefix")
+        self.assertTrue(os.path.normcase(os.path.normpath(sc["executable"])).startswith(sc_prefix + os.sep),
+                        f"自检解释器不在暂存目录内: {sc['executable']}")
+        for mod in ("zlib", "ssl", "_ssl", "_ctypes", "ctypes"):
+            self.assertIn(mod, sc["modules"], f"自检未确认导入 {mod}")
+
+        meta = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(meta["schema"], 1)
+        self.assertEqual(meta["python_version"], f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}")
+        self.assertEqual(meta["files"], hi._runtime_tree_manifest(py_dir))
+        self.assertEqual(meta["digest"], hi._bundled_python_digest(meta["python_version"], meta["files"]))
+        self.assertFalse([p for p in py_dir.rglob("*") if p.is_symlink()])
+
+        # 第二次同参幂等: 不重采集、不跑自检、不重写 python.json
+        mtime_before = manifest_path.stat().st_mtime_ns
+        with mock.patch.object(hi, "_self_check_bundled_python", wraps=hi._self_check_bundled_python) as sc_spy, \
+                mock.patch.object(hi, "_collect_python_runtime", wraps=hi._collect_python_runtime) as coll_spy:
+            second = hi._apply_bundle_python_tx(
+                self.root, sys.base_prefix, is_windows=self.is_win,
+                scripts_dir=SCRIPTS_DIR, apply_acl=False,
+            )
+        self.assertTrue(second["reused"])
+        sc_spy.assert_not_called()
+        coll_spy.assert_not_called()
+        self.assertEqual(manifest_path.stat().st_mtime_ns, mtime_before)
 
 
 if __name__ == "__main__":

@@ -103,6 +103,29 @@ CURRENT_FILENAME = "current"
 LAUNCHER_FILENAME = "host_daemon.py"
 LOCK_FILENAME = ".install.lock"
 STAGE_PREFIX = ".stage."
+BUNDLED_PYTHON_SUBDIR = "python"
+BUNDLED_PYTHON_MANIFEST_FILENAME = "python.json"
+BUNDLED_PYTHON_SCHEMA = 1
+BUNDLED_PYTHON_STAGE_PREFIX = ".stage.python."
+BUNDLED_PYTHON_JSON_STAGE_PREFIX = ".stage.python-json."
+BUNDLED_PYTHON_OLD_PREFIX = ".stage.python-old."
+BUNDLED_PYTHON_OLD_JSON_PREFIX = ".stage.python-json-old."
+BUNDLED_SELF_CHECK_TIMEOUT_SECONDS = 60.0
+# daemon 运行所需的纯 stdlib + 同目录模块(host_daemon 顶层只声明 ctypes 签名, 无互斥体/管道副作用)
+_DAEMON_RUNTIME_MODULES = (
+    "host_client",
+    "host_daemon",
+    "host_executor",
+    "host_ids",
+    "host_protocol",
+    "host_queue",
+    "host_service",
+    "host_session",
+    "host_state",
+)
+_BUNDLED_SELF_CHECK_REQUIRED_MODULES = (
+    "zlib", "ssl", "_ssl", "_ctypes", "ctypes", "subprocess", "multiprocessing",
+)
 # 版本 schema 单一权威: 由 host_protocol.HostVersion 契约派生, 不再独立硬编码(取值语义仍 =1)
 MANIFEST_SCHEMA = host_protocol.HOST_VERSION.manifest_schema
 PAYLOAD_SCHEMA = host_protocol.HOST_VERSION.payload_schema
@@ -347,6 +370,21 @@ def effective_data_dir(install_root, environ=None) -> Path:
 
 def runtime_dir(install_root) -> Path:
     return Path(install_root) / RUNTIME_SUBDIR
+
+
+def bundled_python_dir(install_root) -> Path:
+    return Path(install_root) / BUNDLED_PYTHON_SUBDIR
+
+
+def bundled_python_manifest_path(install_root) -> Path:
+    return Path(install_root) / BUNDLED_PYTHON_MANIFEST_FILENAME
+
+
+def bundled_task_python(install_root) -> str:
+    """自带解释器路径(仅路径计算; 任务 command 切换在 task-interpreter 步骤接线)。"""
+    if IS_WINDOWS:
+        return str(bundled_python_dir(install_root) / "pythonw.exe")
+    return str(bundled_python_dir(install_root) / "bin" / "python3")
 
 
 def version_path(install_root) -> Path:
@@ -1644,6 +1682,717 @@ def _remove_tree_under(base: Path, target: Path) -> None:
         raise InstallError("remove_failed", f"删除失败 {target_path}: {exc}") from exc
 
 
+# ------------------------------------------------------------------ 自带 Python 运行时(runtime-copy)
+
+
+def _resolve_runtime_source(path: Path, base_real: Path) -> Path:
+    """解析源符号链接并校验落在 base_real 实路径之内, 越界即拒(bundled_python_symlink_escape)。"""
+    try:
+        resolved = path.resolve()
+    except OSError as exc:
+        raise InstallError("bundled_python_source_missing", f"无法解析源路径 {path}: {exc}") from exc
+    if not host_state.is_within_root(str(base_real), str(resolved)):
+        raise InstallError(
+            "bundled_python_symlink_escape",
+            f"源符号链接越出 base_prefix: {path} -> {resolved}",
+        )
+    return resolved
+
+
+def _runtime_copy_excluded(rel_parts: tuple[str, ...], *, is_dir: bool, is_windows: bool) -> bool:
+    """目录/模式级排除: site-packages/__pycache__ 任意深度, 顶层 test(含 Lib/test 与 lib/pythonX.Y/test), *.pyc/pyvenv.cfg。"""
+    if not rel_parts:
+        return False
+    name = rel_parts[-1]
+    if is_dir:
+        if name in ("site-packages", "__pycache__"):
+            return True
+        if name == "test":
+            if len(rel_parts) == 1 or (is_windows and rel_parts[:2] == ("Lib", "test")):
+                return True
+            if (not is_windows and len(rel_parts) == 3
+                    and rel_parts[0] in ("lib", "lib64")
+                    and re.fullmatch(r"python\d+\.\d+", rel_parts[1] or "") is not None):
+                return True
+        return False
+    return name == "pyvenv.cfg" or name.endswith(".pyc")
+
+
+def _collect_tree_entries(
+    src_root: Path,
+    target_prefix: str,
+    base_real: Path,
+    *,
+    is_windows: bool,
+    entries: dict[str, dict],
+) -> None:
+    """递归收集目录内普通文件到目标映射(键=目标相对 POSIX 路径, 值=条目), 全程解引用且不越界。"""
+    stack: list[tuple[Path, tuple[str, ...]]] = [(src_root, ())]
+    seen_real_dirs: set[str] = set()
+    while stack:
+        current, rel_parts = stack.pop()
+        try:
+            real_key = os.path.normcase(os.path.realpath(os.fspath(current)))
+        except OSError as exc:
+            raise InstallError("bundled_python_source_missing", f"解析源目录失败 {current}: {exc}") from exc
+        if real_key in seen_real_dirs:
+            continue
+        seen_real_dirs.add(real_key)
+        try:
+            children = sorted(current.iterdir(), key=lambda p: p.name)
+        except OSError as exc:
+            raise InstallError("bundled_python_source_missing", f"读取源目录失败 {current}: {exc}") from exc
+        for child in children:
+            name = child.name
+            child_rel = rel_parts + (name,)
+            is_link = _is_link_or_junction(child)
+            try:
+                is_dir = child.is_dir()
+            except OSError:
+                is_dir = False
+            if is_dir:
+                if _runtime_copy_excluded(child_rel, is_dir=True, is_windows=is_windows):
+                    continue
+                # 符号链接目录同样先解析校验在 base_prefix 内, 防止借目录链接越界
+                _resolve_runtime_source(child, base_real)
+                stack.append((child, child_rel))
+                continue
+            if _runtime_copy_excluded(child_rel, is_dir=False, is_windows=is_windows):
+                continue
+            if not is_link and not child.is_file():
+                continue
+            resolved = _resolve_runtime_source(child, base_real)
+            if not resolved.is_file():
+                continue
+            rel_target = "/".join(
+                (target_prefix.rstrip("/").split("/") if target_prefix else []) + list(child_rel)
+            )
+            if rel_target not in entries:
+                # POSIX 标准库动态库(.so / .so.<ver>)需执行位, 与 libpython*.so* 一致; 普通 .py 仍 0644
+                is_exec = (
+                    (is_windows and name.lower().endswith(".exe"))
+                    or (not is_windows and re.search(r"\.so(?:\.\d+)*$", name) is not None)
+                )
+                mode = 0o755 if is_exec else 0o644
+                entries[rel_target] = {
+                    "target": rel_target,
+                    "source": str(resolved),
+                    "mode": mode,
+                }
+
+
+def _collect_python_runtime(base_prefix, is_windows: bool) -> list[dict]:
+    """纯函数采集自带运行时条目: 返回按 target 排序的条目列表, 每项含 target/source/mode(链接别名含 link)。
+
+    target 为落盘到 python/ 下的相对 POSIX 路径; source 为解引用后的绝对源文件路径;
+    mode 为落盘权限(二进制与 .so* 0755, 普通文件 0644)。POSIX libpython 按 realpath 目标实名去重,
+    链接别名以 link 指向目标树内实名路径, 最终树零符号链接。
+    """
+    base_real = Path(base_prefix).resolve()
+    if not base_real.is_dir():
+        raise InstallError("bundled_python_source_missing", f"源 base_prefix 目录不存在: {base_prefix}")
+    is_win = bool(is_windows)
+    entries: dict[str, dict] = {}
+    if is_win:
+        pythonw = base_real / "pythonw.exe"
+        if not pythonw.is_file():
+            raise InstallError("bundled_python_source_missing", f"源缺少 pythonw.exe: {pythonw}")
+        win_top: dict[str, dict] = {}
+        names = sorted({p.name for p in base_real.glob("python3*.dll")} | {"pythonw.exe"})
+        for name in names + sorted(p.name for p in base_real.glob("vcruntime140*.dll")):
+            src = base_real / name
+            if not src.is_file():
+                continue
+            resolved = _resolve_runtime_source(src, base_real)
+            mode = 0o755 if name.lower().endswith(".exe") else 0o644
+            win_top[name] = {"target": name, "source": str(resolved), "mode": mode}
+        entries.update(win_top)
+        for subdir in ("DLLs", "Lib"):
+            sub = base_real / subdir
+            if sub.is_dir():
+                _collect_tree_entries(sub, subdir, base_real, is_windows=True, entries=entries)
+        return [entries[k] for k in sorted(entries)]
+
+    # POSIX: bin/python3 唯一二进制(不存在 bin/python3 时找版本化 bin/python3.X)
+    bindir = base_real / "bin"
+    bin_src = bindir / "python3"
+    if not os.path.lexists(bin_src):
+        candidates = [
+            p for p in bindir.glob("python3.*")
+            if re.fullmatch(r"python3\.\d+", p.name) is not None
+        ] if bindir.is_dir() else []
+        candidates.sort(key=lambda p: int(p.name.split(".")[-1]))
+        if not candidates:
+            raise InstallError("bundled_python_source_missing", f"源 bin/ 下找不到 python3 二进制: {bindir}")
+        bin_src = candidates[-1]
+    bin_resolved = _resolve_runtime_source(bin_src, base_real)
+    if not bin_resolved.is_file():
+        raise InstallError("bundled_python_source_missing", f"源 python3 不是普通文件: {bin_src}")
+    entries["bin/python3"] = {
+        "target": "bin/python3", "source": str(bin_resolved), "mode": 0o755,
+    }
+
+    # libpython*.so*: 目标统一归一到 lib/, 每个 realpath 实名落盘一次普通文件, 链接别名指向实名做硬链接
+    so_candidates: list[Path] = []
+    for lib_name in ("lib", "lib64"):
+        libdir = base_real / lib_name
+        if libdir.is_dir():
+            so_candidates.extend(
+                p for p in sorted(libdir.glob("libpython3*.so*"), key=lambda p: p.name)
+                if not p.is_dir()
+            )
+    pending_aliases: list[tuple[str, str, str]] = []
+    for src in so_candidates:
+        resolved = _resolve_runtime_source(src, base_real)
+        if not resolved.is_file():
+            continue
+        real_rel = f"lib/{resolved.name}"
+        alias_rel = f"lib/{src.name}"
+        if real_rel not in entries:
+            entries[real_rel] = {"target": real_rel, "source": str(resolved), "mode": 0o755}
+        if alias_rel != real_rel and alias_rel not in entries:
+            pending_aliases.append((alias_rel, real_rel, str(resolved)))
+    for alias_rel, real_rel, src_str in pending_aliases:
+        if alias_rel not in entries:
+            entries[alias_rel] = {
+                "target": alias_rel, "source": src_str, "mode": 0o755, "link": real_rel,
+            }
+
+    # 标准库 lib/pythonX.Y 与 lib64/pythonX.Y -> 统一 lib/pythonX.Y(含 lib-dynload)
+    for lib_name in ("lib", "lib64"):
+        libdir = base_real / lib_name
+        if not libdir.is_dir():
+            continue
+        for std_dir in sorted(libdir.iterdir(), key=lambda p: p.name):
+            if re.fullmatch(r"python\d+\.\d+", std_dir.name) is None or not std_dir.is_dir():
+                continue
+            _collect_tree_entries(
+                std_dir, f"lib/{std_dir.name}", base_real, is_windows=False, entries=entries,
+            )
+    return [entries[k] for k in sorted(entries)]
+
+
+def _runtime_tree_manifest(directory) -> dict:
+    """递归全量普通文件清单: 相对 POSIX 路径 -> {"sha256", "size"}; 符号链接/重解析点直接拒绝。"""
+    root = Path(directory)
+    if _is_link_or_junction(root) or not root.is_dir():
+        raise InstallError("bundled_python_manifest_unsafe", f"清单根不存在或为链接/重解析点: {root}")
+    files: dict[str, dict] = {}
+    stack: list[Path] = [root]
+    while stack:
+        node = stack.pop()
+        try:
+            entries = list(node.iterdir())
+        except OSError as exc:
+            raise InstallError("bundled_python_manifest_failed", f"枚举运行时目录失败 {node}: {exc}") from exc
+        for entry in entries:
+            if _is_link_or_junction(entry):
+                raise InstallError("bundled_python_manifest_unsafe", f"运行时含符号链接/重解析点: {entry}")
+            try:
+                st = entry.lstat()
+            except OSError as exc:
+                raise InstallError("bundled_python_manifest_failed", f"lstat 失败 {entry}: {exc}") from exc
+            attrs = getattr(st, "st_file_attributes", 0) or 0
+            if attrs & 0x00000400:  # FILE_ATTRIBUTE_REPARSE_POINT
+                raise InstallError("bundled_python_manifest_unsafe", f"运行时含重解析点: {entry}")
+            if stat.S_ISDIR(st.st_mode):
+                stack.append(entry)
+            elif stat.S_ISREG(st.st_mode):
+                rel = entry.relative_to(root).as_posix()
+                try:
+                    digest = _sha256_file(entry)
+                except OSError as exc:
+                    raise InstallError("bundled_python_manifest_failed", f"计算 sha256 失败 {entry}: {exc}") from exc
+                files[rel] = {"sha256": digest, "size": st.st_size}
+            else:
+                raise InstallError("bundled_python_manifest_unsafe", f"运行时含非普通文件: {entry}")
+    return files
+
+
+_BUNDLED_SELF_CHECK_SCRIPT = (
+    "import importlib, json, os, stat, sys, zlib, ssl, _ssl, _ctypes, ctypes, subprocess, multiprocessing\n"
+    "from pathlib import Path\n"
+    "result_path = Path(sys.argv[1])\n"
+    "scripts_dir = Path(sys.argv[2])\n"
+    "expected_prefix = Path(sys.argv[3])\n"
+    "sys.path.insert(0, str(scripts_dir))\n"
+    "host_names = [n for n in " + repr(_DAEMON_RUNTIME_MODULES) + " if (scripts_dir / (n + '.py')).is_file()]\n"
+    "for mod in host_names:\n"
+    "    importlib.import_module(mod)\n"
+    "if Path(sys.prefix).resolve() != expected_prefix.resolve():\n"
+    "    raise RuntimeError('bundled python sys.prefix mismatch: ' + sys.prefix)\n"
+    "payload = {\n"
+    "    'sys_prefix': str(Path(sys.prefix).resolve()),\n"
+    "    'base_prefix': str(Path(sys.base_prefix).resolve()),\n"
+    "    'executable': sys.executable,\n"
+    "    'modules': sorted(m for m in sys.modules if m in (" + repr(_BUNDLED_SELF_CHECK_REQUIRED_MODULES) + ") or m.startswith('host_')),\n"
+    "}\n"
+    "flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0)\n"
+    "try:\n"
+    "    fd = os.open(str(result_path), flags, 0o600)\n"
+    "except FileExistsError:\n"
+    "    st = os.lstat(result_path)\n"
+    "    if (stat.S_ISLNK(st.st_mode) or (getattr(st, 'st_file_attributes', 0) or 0) & 0x400\n"
+    "            or not stat.S_ISREG(st.st_mode) or st.st_nlink != 1):\n"
+    "        raise RuntimeError('bundled python selfcheck result path is not a safe regular file')\n"
+    "    fd = os.open(str(result_path), os.O_WRONLY | os.O_TRUNC | getattr(os, 'O_NOFOLLOW', 0), 0o600)\n"
+    "with os.fdopen(fd, 'w', encoding='utf-8') as fh:\n"
+    "    fh.write(json.dumps(payload, ensure_ascii=True, sort_keys=True))\n"
+)
+
+
+def _self_check_bundled_python(
+    stage_dir,
+    scripts_dir=None,
+    *,
+    is_windows: bool | None = None,
+    timeout: float = BUNDLED_SELF_CHECK_TIMEOUT_SECONDS,
+) -> dict:
+    """用暂存解释器 -I 冷启动自检(剥离 LD_LIBRARY_PATH/PYTHONPATH/PYTHONHOME), 经独立结果文件回读校验。
+
+    Windows pythonw.exe 是 GUI 子进程(sys.stdout 常不可写), 因此不读 stdout, 只读子进程写到暂存
+    目录外独立临时目录的结果 JSON; 超时杀该子进程句柄并报错。失败抛 typed InstallError, 不动旧 python/。
+    """
+    is_win = IS_WINDOWS if is_windows is None else bool(is_windows)
+    stage = Path(stage_dir).resolve()
+    exe = stage / "pythonw.exe" if is_win else stage / "bin" / "python3"
+    if not exe.is_file() or _is_link_or_junction(exe):
+        raise InstallError("bundled_python_self_check_failed", f"暂存解释器缺失或为链接: {exe}")
+    scripts = Path(scripts_dir).resolve() if scripts_dir is not None else Path(__file__).resolve().parent
+    env = dict(os.environ)
+    for key in ("LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONHOME"):
+        env.pop(key, None)
+    expected_prefix = str(stage)
+    with tempfile.TemporaryDirectory(prefix="commands-host-selfcheck-") as tmp_dir:
+        result_file = Path(tmp_dir) / "selfcheck.json"
+        # 独占创建结果文件并 lstat 复核非链接, 杜绝同用户抢占 %TEMP% 可预测路径
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(str(result_file), flags, 0o600)
+            os.close(fd)
+            st = os.lstat(result_file)
+            if (stat.S_ISLNK(st.st_mode)
+                    or (getattr(st, "st_file_attributes", 0) or 0) & 0x00000400
+                    or not stat.S_ISREG(st.st_mode) or st.st_nlink != 1):
+                raise InstallError("bundled_python_self_check_failed", "自检结果文件非普通文件或为链接")
+        except OSError as exc:
+            raise InstallError(
+                "bundled_python_self_check_failed", f"独占创建自检结果文件失败: {exc}",
+            ) from exc
+        cmd = [
+            str(exe), "-I", "-B", "-c",
+            _BUNDLED_SELF_CHECK_SCRIPT, str(result_file), str(scripts), expected_prefix,
+        ]
+        try:
+            proc = subprocess.Popen(
+                cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+        except OSError as exc:
+            code = "bundled_python_rpath_missing" if not is_win else "bundled_python_self_check_failed"
+            raise InstallError(code, f"启动暂存解释器失败 {exe}: {exc}") from exc
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                proc.communicate(timeout=10)
+            except Exception:  # noqa: BLE001
+                pass
+            raise InstallError(
+                "bundled_python_self_check_timeout",
+                f"自带运行时自检超时({timeout:.0f}s), 已结束子进程 {exe}",
+            ) from exc
+        except Exception as exc:  # noqa: BLE001
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+            raise InstallError("bundled_python_self_check_failed", f"等待自检子进程异常: {exc}") from exc
+        err_text = (err or b"").decode("utf-8", errors="replace")
+        out_text = (out or b"").decode("utf-8", errors="replace")
+        if proc.returncode != 0:
+            lowered = err_text.lower()
+            rpath_missing = (
+                not is_win
+                and ("libpython" in lowered or "shared librar" in lowered or proc.returncode in (126, 127))
+            )
+            if rpath_missing:
+                raise InstallError(
+                    "bundled_python_rpath_missing",
+                    f"自带 bin/python3 缺少指向 ../lib 的相对 RPATH(无 LD_LIBRARY_PATH 冷启动失败, "
+                    f"rc={proc.returncode}): {err_text[-400:].strip()}",
+                )
+            detail = (err_text or out_text).strip()[-400:]
+            raise InstallError(
+                "bundled_python_self_check_failed",
+                f"自带运行时冷启动自检失败(rc={proc.returncode}): {detail}",
+            )
+        try:
+            data = json.loads(result_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, UnicodeDecodeError) as exc:
+            raise InstallError("bundled_python_self_check_failed", f"自检结果文件缺失或损坏: {exc}") from exc
+    if not isinstance(data, dict):
+        raise InstallError("bundled_python_self_check_failed", "自检结果顶层不是对象")
+    got_prefix = str(data.get("sys_prefix") or "")
+    norm_got = os.path.normcase(os.path.normpath(got_prefix)) if got_prefix else ""
+    norm_exp = os.path.normcase(os.path.normpath(expected_prefix))
+    if not norm_got or norm_got != norm_exp:
+        raise InstallError(
+            "bundled_python_self_check_failed",
+            f"自检 sys.prefix 串回其它路径: 期望 {expected_prefix}, 实际 {got_prefix!r}",
+        )
+    modules = data.get("modules")
+    missing = [m for m in _BUNDLED_SELF_CHECK_REQUIRED_MODULES if not isinstance(modules, list) or m not in modules]
+    if missing:
+        raise InstallError(
+            "bundled_python_self_check_failed",
+            "自检结果缺少必要扩展模块: " + ", ".join(missing),
+        )
+    return data
+
+
+def _bundled_python_digest(python_version: str, files: dict) -> str:
+    canonical = json.dumps(
+        {"python_version": python_version, "files": files},
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _current_python_version() -> str:
+    vi = sys.version_info
+    return f"{vi.major}.{vi.minor}.{vi.micro}"
+
+
+def _bundled_python_reusable(
+    root,
+    *,
+    python_version: str | None = None,
+    is_windows: bool | None = None,
+) -> bool:
+    """Q2=A / D7 幂等复用判据: schema/platform/python_version 一致且 python/ 全树 manifest 与 python.json 全等。"""
+    is_win = IS_WINDOWS if is_windows is None else bool(is_windows)
+    expected_platform = "win32" if is_win else "linux"
+    expected_ver = python_version or _current_python_version()
+    py_dir = bundled_python_dir(root)
+    manifest_path = bundled_python_manifest_path(root)
+    if _is_link_or_junction(py_dir) or _is_link_or_junction(manifest_path):
+        return False
+    if not py_dir.is_dir() or not manifest_path.is_file():
+        return False
+    try:
+        meta = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return False
+    if not isinstance(meta, dict):
+        return False
+    schema = meta.get("schema")
+    if isinstance(schema, bool) or schema != BUNDLED_PYTHON_SCHEMA:
+        return False
+    if meta.get("platform") != expected_platform or meta.get("python_version") != expected_ver:
+        return False
+    files = meta.get("files")
+    if not isinstance(files, dict) or not files:
+        return False
+    try:
+        if _bundled_python_digest(str(meta["python_version"]), files) != meta.get("digest"):
+            return False
+        actual = _runtime_tree_manifest(py_dir)
+    except (InstallError, OSError, KeyError):
+        return False
+    if set(actual) != set(files):
+        return False
+    return all(
+        isinstance(files[k], dict)
+        and actual[k]["sha256"] == files[k].get("sha256")
+        and actual[k]["size"] == files[k].get("size")
+        for k in files
+    )
+
+
+def _ensure_stage_subdir(stage: Path, rel_dir: str) -> Path:
+    """在 stage 内逐级建目录并拒符号链接/联接, 返回目标目录路径。"""
+    cur = stage
+    if _is_link_or_junction(cur):
+        raise InstallError("unsafe_path", f"暂存根为链接: {cur}")
+    for part in rel_dir.replace("\\", "/").split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            raise InstallError("unsafe_path", f"非法目标相对目录: {rel_dir}")
+        cur = cur / part
+        if _is_link_or_junction(cur):
+            raise InstallError("unsafe_path", f"暂存子目录为链接: {cur}")
+        try:
+            cur.mkdir(exist_ok=True)
+            os.chmod(cur, 0o755)
+        except OSError as exc:
+            raise InstallError("bundled_python_write_failed", f"创建暂存子目录失败 {cur}: {exc}") from exc
+    return cur
+
+
+def _remove_stage_item(path: Path) -> None:
+    """清理本事务暂存/备份路径(仅限非链接普通目录或文件)。"""
+    try:
+        if _is_link_or_junction(path):
+            return
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+        elif path.exists():
+            path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _apply_bundle_python_tx(
+    root,
+    base_prefix,
+    *,
+    is_windows: bool | None = None,
+    scripts_dir=None,
+    timeout: float = BUNDLED_SELF_CHECK_TIMEOUT_SECONDS,
+    python_version: str | None = None,
+    apply_acl: bool | None = None,
+) -> dict:
+    """在 <root>/.stage.python.<pid>.<ns> 构建自带运行时并事务替换 <root>/python 与 <root>/python.json。
+
+    - 幂等(D7): schema/platform/python_version 一致且重算 manifest 与 python.json 的 sha256/size 全等则直接复用;
+    - 重建: 先上保护 ACL(Windows 提权侧)再独占写第一字节 -> 写 python.json -> 冷启动自检 -> 重算清单全等
+      -> 旧 python/ 改名备份后切新 -> 成功后清理备份; 任一步失败回滚恢复旧 python/ 与旧 python.json 并删半成品。
+    """
+    is_win = IS_WINDOWS if is_windows is None else bool(is_windows)
+    expected_platform = "win32" if is_win else "linux"
+    expected_ver = python_version or _current_python_version()
+    if not isinstance(expected_ver, str) or _VERSION_RE.fullmatch(expected_ver) is None:
+        raise InstallError("bundled_python_bad_version", f"自带运行时 python_version 非法: {expected_ver!r}")
+    use_acl = bool(IS_WINDOWS and _is_elevated()) if apply_acl is None else bool(apply_acl)
+    root_path = Path(root)
+    if _is_link_or_junction(root_path):
+        raise InstallError("unsafe_path", f"安装根为符号链接/联接: {root_path}")
+    root_path.mkdir(parents=True, exist_ok=True)
+    root_real = root_path.resolve()
+    py_dir = bundled_python_dir(root_path)
+    manifest_path = bundled_python_manifest_path(root_path)
+    for path in (py_dir, manifest_path):
+        if _is_link_or_junction(path):
+            raise InstallError("unsafe_path", f"自带运行时目标为符号链接/联接: {path}")
+
+    def _protect_acl(path: Path) -> None:
+        """提权侧上保护 DACL 前自证路径非链接/联接且解析后仍在 root_path 内, 防写树外。"""
+        if _is_link_or_junction(path):
+            raise InstallError("unsafe_path", f"拒绝为链接/重解析点上保护 ACL: {path}")
+        try:
+            resolved = path.resolve()
+        except OSError as exc:
+            raise InstallError("unsafe_path", f"解析待加固路径失败 {path}: {exc}") from exc
+        if not host_state.is_within_root(str(root_real), str(resolved)):
+            raise InstallError("unsafe_path", f"待加固路径越出安装根 {root_real}: {path} -> {resolved}")
+        _apply_protected_acl(path, _RUNTIME_ACL_SDDL)
+    if _bundled_python_reusable(
+        root_path, python_version=expected_ver, is_windows=is_win,
+    ):
+        return {"reused": True, "python_dir": str(py_dir), "python_version": expected_ver, "digest": None}
+
+    base_resolved = Path(base_prefix).resolve()
+    if not base_resolved.is_dir():
+        raise InstallError("bundled_python_source_missing", f"源 base_prefix 不存在: {base_prefix}")
+    if host_state.is_within_root(str(py_dir), str(base_resolved)):
+        raise InstallError("unsafe_path", f"源 base_prefix 不能位于待替换 python/ 内: {base_resolved}")
+
+    entries = _collect_python_runtime(base_resolved, is_win)
+    suffix = f"{os.getpid()}.{time.time_ns()}"
+    stage = root_path / f"{BUNDLED_PYTHON_STAGE_PREFIX}{suffix}"
+    stage_json = root_path / f"{BUNDLED_PYTHON_JSON_STAGE_PREFIX}{suffix}"
+    backup_py = root_path / f"{BUNDLED_PYTHON_OLD_PREFIX}{suffix}"
+    backup_json = root_path / f"{BUNDLED_PYTHON_OLD_JSON_PREFIX}{suffix}"
+
+    old_py_moved = False
+    old_json_moved = False
+    new_py_placed = False
+    new_json_placed = False
+    committed = False
+    try:
+        try:
+            stage.mkdir(mode=0o755, exist_ok=False)
+        except OSError as exc:
+            raise InstallError("bundled_python_write_failed", f"创建暂存目录失败 {stage}: {exc}") from exc
+        if use_acl:
+            # Windows 提权侧铁律: 暂存目录建出立刻自证路径安全并上保护 DACL 再写第一字节
+            _protect_acl(stage)
+
+        plain_entries = [e for e in entries if not e.get("link")]
+        link_entries = [e for e in entries if e.get("link")]
+        for entry in plain_entries:
+            rel = entry["target"]
+            pure_parts = Path(rel).parts
+            if Path(rel).is_absolute() or ".." in pure_parts:
+                raise InstallError("unsafe_path", f"非法运行时目标路径: {rel}")
+            target = _ensure_stage_subdir(stage, "/".join(pure_parts[:-1])) / pure_parts[-1]
+            if _is_link_or_junction(target):
+                raise InstallError("unsafe_path", f"暂存文件为链接/重解析点: {target}")
+            src = Path(entry["source"])
+            if _is_link_or_junction(src) or not src.is_file():
+                raise InstallError("bundled_python_source_missing", f"源文件不可用或为链接: {src}")
+            try:
+                data = src.read_bytes()
+            except OSError as exc:
+                raise InstallError("bundled_python_read_failed", f"读取源文件失败 {src}: {exc}") from exc
+            _write_file_exclusive(target, data)
+            os.chmod(target, int(entry["mode"]))
+        for entry in link_entries:
+            rel = entry["target"]
+            link_rel = str(entry["link"])
+            if Path(rel).is_absolute() or ".." in Path(rel).parts or ".." in Path(link_rel).parts:
+                raise InstallError("unsafe_path", f"非法硬链接路径: {rel} -> {link_rel}")
+            target = _ensure_stage_subdir(stage, "/".join(Path(rel).parts[:-1])) / Path(rel).name
+            src_file = _ensure_stage_subdir(stage, "/".join(Path(link_rel).parts[:-1])) / Path(link_rel).name
+            if not src_file.is_file() or _is_link_or_junction(src_file):
+                raise InstallError("bundled_python_link_failed", f"硬链接目标缺失: {src_file}")
+            # 已存在同名目标(实名或先落别名)绝不二次覆盖
+            if os.path.lexists(target):
+                continue
+            try:
+                os.link(src_file, target)
+            except OSError:
+                try:
+                    _write_file_exclusive(target, src_file.read_bytes())
+                except OSError as exc:
+                    raise InstallError("bundled_python_link_failed", f"硬链接/回退复制失败 {target}: {exc}") from exc
+            os.chmod(target, int(entry["mode"]))
+
+        files = _runtime_tree_manifest(stage)
+        if not files:
+            raise InstallError("bundled_python_self_check_failed", "自带运行时采集结果为空")
+        manifest = {
+            "schema": BUNDLED_PYTHON_SCHEMA,
+            "platform": expected_platform,
+            "python_version": expected_ver,
+            "base_prefix": str(base_resolved),
+            "files": files,
+            "digest": _bundled_python_digest(expected_ver, files),
+        }
+        raw_manifest = json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8")
+        _write_file_exclusive(stage_json, raw_manifest)
+        os.chmod(stage_json, 0o644)
+        if use_acl:
+            _protect_acl(stage_json)
+
+        self_check = _self_check_bundled_python(
+            stage, scripts_dir, is_windows=is_win, timeout=timeout,
+        )
+        files_after = _runtime_tree_manifest(stage)
+        if files_after != files:
+            raise InstallError("bundled_python_manifest_mismatch", "冷启动自检后运行时文件清单发生变化")
+
+        # 切换: 旧 python/ 与 python.json 改名同级备份 -> 新目录与清单就位; 失败立即恢复旧目录
+        if py_dir.exists():
+            try:
+                os.rename(py_dir, backup_py)
+            except OSError as exc:
+                raise InstallError(
+                    "bundled_python_replace_failed",
+                    f"旧 python/ 重命名到备份失败(旧目录保留, 可能被 daemon 占用): {py_dir}: {exc}",
+                ) from exc
+            old_py_moved = True
+        if manifest_path.exists():
+            try:
+                os.rename(manifest_path, backup_json)
+            except OSError as exc:
+                raise InstallError("bundled_python_replace_failed", f"旧 python.json 改名备份失败: {exc}") from exc
+            old_json_moved = True
+        try:
+            os.rename(stage, py_dir)
+            new_py_placed = True
+            os.rename(stage_json, manifest_path)
+            new_json_placed = True
+        except OSError as exc:
+            raise InstallError("bundled_python_replace_failed", f"新自带运行时就位失败: {exc}") from exc
+        if use_acl:
+            _protect_acl(py_dir)
+            _protect_acl(manifest_path)
+        committed = True
+        return {
+            "reused": False,
+            "python_dir": str(py_dir),
+            "python_version": expected_ver,
+            "digest": manifest["digest"],
+            "self_check": self_check,
+        }
+    except BaseException as original_exc:  # noqa: BLE001
+        rollback_errors: list[str] = []
+        if new_py_placed and py_dir.exists() and not _is_link_or_junction(py_dir):
+            try:
+                _remove_tree_under(root_path, py_dir)
+            except (InstallError, OSError) as exc:
+                rollback_errors.append(f"清理新 python/ 失败: {exc}")
+        if new_json_placed and manifest_path.exists():
+            try:
+                manifest_path.unlink()
+            except OSError as exc:
+                rollback_errors.append(f"清理新 python.json 失败: {exc}")
+        if old_py_moved and not py_dir.exists():
+            try:
+                os.rename(backup_py, py_dir)
+            except OSError as exc:
+                rollback_errors.append(f"恢复旧 python/ 失败(备份在 {backup_py}): {exc}")
+        if old_json_moved and not manifest_path.exists():
+            try:
+                os.rename(backup_json, manifest_path)
+            except OSError as exc:
+                rollback_errors.append(f"恢复旧 python.json 失败: {exc}")
+        _remove_stage_item(stage)
+        _remove_stage_item(stage_json)
+        if rollback_errors:
+            raise InstallError(
+                "bundled_python_rollback_failed",
+                f"自带运行时部署失败且回滚不完整: {'; '.join(rollback_errors)}",
+            ) from original_exc
+        if isinstance(original_exc, InstallError):
+            raise
+        raise InstallError("bundled_python_deploy_failed", f"自带运行时部署失败: {original_exc}") from original_exc
+    finally:
+        # 仅提交成功后才删旧备份; 回滚路径旧备份已由 rename 归位, 若回滚失败则保留备份供人工恢复
+        if committed:
+            _remove_stage_item(backup_py)
+            _remove_stage_item(backup_json)
+        _remove_stage_item(stage)
+        _remove_stage_item(stage_json)
+
+
+def _deploy_bundled_runtime(root, base_prefix, *, scripts_dir=None, is_windows=None) -> dict:
+    """安装 apply 接缝: 事务部署自带运行时并对 python/ 与 python.json 落 _RUNTIME_ACL_SDDL(POSIX 自动跳过 ACL)。"""
+    report = _apply_bundle_python_tx(
+        root, base_prefix, scripts_dir=scripts_dir, is_windows=is_windows,
+    )
+    py_dir = bundled_python_dir(root)
+    manifest_path = bundled_python_manifest_path(root)
+    if _is_link_or_junction(py_dir) or _is_link_or_junction(manifest_path):
+        raise InstallError("unsafe_path", f"自带运行时落盘后为链接: {py_dir}")
+    _apply_protected_acl(py_dir, _RUNTIME_ACL_SDDL)
+    _apply_protected_acl(manifest_path, _RUNTIME_ACL_SDDL)
+    return report
+
+
+def _payload_python_base_prefix(payload: dict) -> Path:
+    """校验提权载荷 python_base_prefix: 必填字符串绝对路径且目录存在, 否则 bad_payload(不动磁盘)。"""
+    raw = payload.get("python_base_prefix")
+    if not isinstance(raw, str) or not raw.strip() or "\x00" in raw:
+        raise InstallError("bad_payload", f"提权载荷 python_base_prefix 非法: {raw!r}")
+    text = raw.strip()
+    if not os.path.isabs(text):
+        raise InstallError("bad_payload", f"提权载荷 python_base_prefix 不是绝对路径: {text!r}")
+    try:
+        path = Path(text).resolve()
+    except (OSError, ValueError) as exc:
+        raise InstallError("bad_payload", f"提权载荷 python_base_prefix 解析失败: {text!r}") from exc
+    if not path.is_dir():
+        raise InstallError("bad_payload", f"提权载荷 python_base_prefix 目录不存在: {path}")
+    return path
+
+
 def _rename_with_retry(src: Path, dst: Path, *, task_exists: bool = False, timeout: float | None = None) -> None:
     """原子 rename; 撞占用类 WinError(5/32/33)时短暂重试, 期间若 daemon 被拉起则再停一次。"""
     limit = STOP_WAIT_SECONDS if timeout is None else max(0.0, timeout)
@@ -2927,6 +3676,7 @@ def _apply_install_tx(payload: dict) -> dict:
     """
     root = _payload_root(payload)
     files = _payload_files(payload)
+    python_base_prefix = _payload_python_base_prefix(payload)
     staged = _payload_stage_dir(root, payload) if files else None
     # F1: 仅任务变更(runtime_changed=False)时 payload.files 为空, 不部署、不切指针、不做版本健康握手
     runtime_changed = bool(files)
@@ -2975,6 +3725,17 @@ def _apply_install_tx(payload: dict) -> dict:
             _ensure_daemon_stopped(live_task_exists)
             if _daemon_running():
                 raise InstallError("daemon_running", "停旧 daemon 后仍有守护进程残留, 拒绝进入启新任务")
+        # runtime-copy: 版本目录部署后、停旧 daemon 后、注册任务/健康检查前部署自带运行时;
+        # 自检脚本目录优先用已部署受保护版本目录的 host_*.py, 不取用户可写 work/ 下的代码。
+        bundle_scripts_dir = Path(__file__).resolve().parent
+        active_for_bundle = new_name if runtime_changed else old_name
+        if active_for_bundle:
+            candidate_dir = version_dir(root, active_for_bundle)
+            if candidate_dir.is_dir() and not _is_link_or_junction(candidate_dir):
+                bundle_scripts_dir = candidate_dir
+        _deploy_bundled_runtime(
+            root, python_base_prefix, scripts_dir=bundle_scripts_dir, is_windows=IS_WINDOWS,
+        )
         if xml_text.strip() and not task_skipped:
             _register_task_xml(xml_text)
             state = _task_state()
@@ -3096,13 +3857,17 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
     # ① 部署新版本目录不触碰旧版本目录/固定启动器/current, 故旧 daemon 全程可继续运行;
     # 停旧 daemon 排在 ② 切指针之后, 由提权侧事务体(_apply_install_tx)按 §03 时序执行。
     daemon_was_running = _daemon_running()
+    # 自带运行时缺失/损坏/版本不一致时即便宿主脚本未变也需走 apply 事务补齐(D7)
+    bundle_needs_deploy = not _bundled_python_reusable(root)
     # F35: 提权侧在 runtime_changed 或 task_changed 时都会先停旧再启新; 父侧口径对齐,
     # 避免仅任务变更时结果摘要误报 daemon_stopped/start_attempted/started=False。
-    stop_for_change = bool(not task_skipped and (runtime_changed or task_changed))
+    stop_for_change = bool(
+        not task_skipped and (runtime_changed or task_changed or bundle_needs_deploy)
+    )
     stopped = bool(stop_for_change and daemon_was_running)
     residuals: list[str] = []
 
-    if runtime_changed or task_changed:
+    if runtime_changed or task_changed or bundle_needs_deploy:
         stage = _stage_runtime_files(root, source_manifest) if runtime_changed else None
         error_path = _error_path(root)
         warning_path = _warning_path(root)
@@ -3135,6 +3900,8 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
             },
             "installed_at": old_marker.get("installed_at") or _now_iso(),
             "data_dir": str(data_dir),
+            # 自带运行时只读源 = 本次安装进程的 sys.base_prefix 实路径(Windows 提权侧直读, 不经 work/)
+            "python_base_prefix": str(Path(sys.base_prefix).resolve()),
             "stop_daemon": stop_for_change,
             "task_exists": task_exists,
         }
