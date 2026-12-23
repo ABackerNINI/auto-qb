@@ -19,9 +19,9 @@ steps:
   evidence: 'B1 可逆 rename 收养旧扁平安装落地: _adopt_flat_layout_locked 校验旧 marker/文件清单/digest 与降级守卫后停旧 daemon, 原子 rename runtime 到 versions 基线版本目录并搬迁根 version.json, 部署固定启动器+写 current, 任一步失败逆序回滚并重启 daemon, 零委托; install() 单一安装锁内旧扁平→收养→新事务, 新鲜安装直接走事务并补部署启动器; 退役 8 个委托符号及生产调用; 新增 MigrationTests 13 例; test_host_install 177 passed+1 skipped+71 subtests, host 包 415 passed/7 skipped/93 subtests, 头部清单 178/178 零漂移'
   updated: 2026-12-23 19:37
 - id: contract-cleanup
-  state: open
-  evidence: ''
-  updated: 2026-12-23 07:33
+  state: done
+  evidence: '对外契约兼容: inspect_install/status/uninstall 旧字段照旧(runtime_dir=活动版本目录)并增量补 active_version/versions_kept/layout, 新布局全走 resolver 不读根 version.json; host.uninstall 规范路径全集(runtime/current/versions/任务)由 _apply_uninstall 提权事务统一删除复核清空, purge_data 只清数据子目录; 兼容旧扁平 status/uninstall; 新增 ContractCleanupTests 13 例, 头部清单 203/203 零漂移'
+  updated: 2026-12-23 20:53
 - id: tests
   state: open
   evidence: ''
@@ -117,5 +117,33 @@ events:
   from: ''
   to: 'r2 复评 8 条(修8/入池0/blocker0)发现×修复对照: F13(minor _apply_adopt 回滚复核 _file_manifest 未捕获异常会冲出 except BaseException 掩盖 original_exc)→把 restored_marker 与 _file_manifest(runtime) 同包 try/except (InstallError, OSError) 收集进 rollback_errors, 保证 daemon 恢复/告警/adopt_rollback_failed 不被掩盖; F14(minor _apply_adopt 缺 versions 目录身份钉扎)→复用 _pinned_versions_guard(versions) 得 check_versions, 在每次提权写/ACL/rename/部署/写指针及回滚删除前 check_versions(), 与 _deploy_version_dir 一致; F15(minor 父侧丢弃 _apply_adopt 返回 daemon 事实)→_write_warning_file 支持仅 extra 落盘, 提权侧回传 adopt_daemon_was_running/adopt_daemon_stopped, _adopt_flat_layout_locked 读回并纳入 install() 摘要合并; F16(minor 孤儿 daemon 回滚与 _start_task 抛错收集零测)→补 task_state=absent 告警「无计划任务托管, 需人工重启」且 start_calls==0 与 _start_task 抛错收集进 rollback_errors 两例; F17(minor 缺根 marker 仅余固定启动器 no-op 与 _sha256_file OSError 子分支零测)→补有效启动器零 adopt 载荷交事务重部署、篡改拒收与 OSError 拒收; F18(minor 回滚不完整断言不充分)→补 _write_error_file 落地及「请手工核查」文案、__cause__.code==acl_failed; F19(minor UAC 窗口 daemon 拉起场景零测)→补父进程 running=False
     提权侧转 True 触发 _ensure_daemon_stopped(True)、摘要如实回报与失败回滚重启两例; F20(nit 提权载荷前置守卫零直接测试)→补直接 apply_payload 注入 adopted_name 不符/target 已存在/路径链接三例断言 corrupt_install 且磁盘零改动; 实测 test_host_install 189 passed/1 skipped/76 subtests, host 包 427 passed/7 skipped/98 subtests, 头部清单 190/190 零漂移, kb.state --check OK; 无需拍板项, 未提交'
+- time: 2026-12-23 20:53
+  command: kb.step
+  step: contract-cleanup
+  from: open
+  to: done
+- time: 2026-12-23 20:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'contract-cleanup 闭合 resolver 契约接缝并收敛卸载规范路径全集: inspect_install/status/uninstall 旧字段兼容+增量 active_version/versions_kept/layout, host.uninstall 删固定启动器目录+current+versions+任务并复核清空, purge_data 仅清数据子目录, 兼容旧扁平布局; 实测 test_host_install 235 passed/3 skipped(+6 基线非提权 ACL 错), host 包 479 passed/9 skipped(+同 6 错), 头部清单 203/203 零漂移'
+- time: 2026-12-23 20:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '更正上条实测数字: test_host_install 241 ran/232 passed/3 skipped/6 errors(基线非提权 ACL WinError 1307 同集合), host 包 485 ran/470 passed/9 skipped/同 6 errors; 新增 ContractCleanupTests 13 例全绿(51 ran/1 skipped 继承用例), 头部清单 203/203 零漂移, 未提交'
+- time: 2026-12-23 21:20
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r1 复评 21 条(修19/nit2/入池0/blocker0)发现×修复对照: F1/F5(major _discard_committed_path topdown=False 改 dirnames 无效且 junction 越界删除)→改显式不跟随递归, 入口与子项先判 _is_link_or_junction 命中即按链接本身删除剪枝绝不 descend; F2(major 新增 .current/.versions.uninstalling. 前缀后未判链接)→_sweep_stale_uninstall_trash 先判 _is_link_or_junction, 命中只经 _dispose_path 删链接本身不交递归清理; F3(major 提权侧链接拒绝与 rename 间无身份钉扎)→_pinned_versions_guard 钉住 versions 身份, 每次提权操作/rename 前 _check_canonical_safe 并递归预检 versions/runtime 树内链接, rename 后复核 trash 非链接; F4/F7(major 提交点后复核仍在回滚 try 内)→_verify_canonical_cleared 移出回滚 try 到提交点之后, 失败登记延迟删除/告警并抛 remove_failed, 不逆序回滚不重启 daemon; F6(minor junction 用 os.remove 被迫延迟删除)→_dispose_path/_link_is_dir 按链接类型用 os.rmdir 即时删除 junction、os.remove 删符号链接; F8(minor 复核仅看初始 remove_flags 快照)→_verify_canonical_cleared 无条件复核规范路径全集覆盖窗口内重建路径; F9(minor versions.iterdir 未包 OSError)→_assert_tree_entries_safe 父子两侧归一 OSError 为 unsafe_path; F10(minor corrupt current 隐藏增量行)→_print_install_info 在 active_version/versions_kept/layout 任一存在时打印并含 layout
+    与降级提示; F11(minor 悬空 current 判非版本化读根 marker)→_is_versioned_layout 计入 is_symlink/is_junction, _install_tx_locked 拒 corrupt_install; F12(minor 规范路径复核失败零测)→补提权侧提交后不回滚与父侧重建 runtime 两例 remove_failed; F13(minor versions 树内链接守卫零测)→补指向树外 victim 目录链接父子两侧 unsafe_path 与 victim 完好; F14(minor 退役物子项 junction/symlink 剪枝零测)→补树内链接按链接删除、victim 完好与 _dispose_path rmdir/remove 分支; F15(minor 新前缀清扫零测)→扩充陈旧退役物用例覆盖全部 4 前缀; F16(minor CLI 输出分支覆盖不全)→补 versions_kept 空兜底/active_version 缺省/layout 降级提示与 current/versions 三种组合; F17(minor _versions_kept 负例与 inspect missing 默认零测)→补非法名/文件/链接/OSError 兜底与 missing 默认值断言; F18/F21(nit _uninstall_without_root 四契约字段与 launcher_error 防覆盖守卫零测)→补四字段默认值与 CLI 抑制 current=/versions= 行、启动器损坏叠加指针与 marker 故障仍报固定启动器; F19(minor LayoutPointerTests 未打桩 ACL 致非提权 6 errors)→setUp 统一 mock _apply_protected_acl no-op, 真 ACL 留 RealAclTest; F20(minor 延迟删除用例绕过真实链路)→改 patch os.rmdir 对 .versions.uninstalling. 抛 WinError 32 走真实 _discard_committed_path 与 _schedule_delete_on_reboot 并断言 deferred/warnings 落盘;
+    实测 test_host_install.py 247 passed/3 skipped/91 subtests, host 包 485 passed/9 skipped/113 subtests, 头部清单 212/212 零漂移, 非提权 6 errors 已消除, 无需拍板项, 未提交'
+- time: 2026-12-23 21:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r2 复评 12 条(修12/入池0/blocker0)发现×修复对照: F22(major _delete_tree 先判链接再 iterdir 属 check-then-use TOCTOU 且缺 _physical_path_under 物理路径固定)→新增 _physical_path_under 以 FinalPath/realpath 固定物理路径, _delete_tree 每次 descend/dispose 前复核节点在 trash 根内且 enumerate 前后以 _win_open_dir_identity 复核目录身份未变, _assert_tree_entries_safe 提权侧递归下探前后钉住身份并核实物理路径; F23(minor 提权侧链接拒绝守卫被 remove_flags 门控且存在性用 exists or is_symlink 漏悬空 junction)→新增 _path_exists_or_link 统一存在性, remove_flags/复核残留与链接拒绝守卫无条件对 _is_link_or_junction 生效; F24(minor 父侧链接守卫/remove_flags/_verify_canonical_cleared 同样漏悬空 junction)→父侧链接守卫无条件、remove_flags 与 _is_flat_layout/_verify_canonical_cleared 统一 _path_exists_or_link; F25(minor 提交点后复核失败写 warning_path 但父侧 finally 删除不回读致告警丢失)→_uninstall_locked except InstallError 先 _read_cleanup_lists 回读并把 cleanup_deferred/cleanup_residual 合并进异常文案与 [WARN] 后再删临时文件; F26(minor _assert_tree_entries_safe base 为链接时静默 return)→base 命中 _is_link_or_junction 即抛 unsafe_path; F27(minor F3 TOCTOU 钉扎零失败路径测试)→补 sweep 期替换 versions 与 rename
+    后 trash 为链接两例 assert unsafe_path 零改名/逆序回滚; F28(minor 递归预检无下探负例)→补 versions 深层与 runtime 内链接及链接根三例; F29(minor _link_is_dir True 分支无真用例)→patch Path.is_junction 命中并按 os.rmdir 即时删链接; F30(minor F15 用例用实现自身 _uninstall_trash_prefixes 作 oracle)→改硬编码 4 类前缀字面量; F31(minor 提交点后复核失败 residual 分支无用例)→补 _schedule_delete_on_reboot False 断言 cleanup_residual 与未能删除告警; F32(nit _delete_tree iterdir OSError fallback 无用例)→直接调用 _discard_committed_path 注入 iterdir OSError 断言登记; F33(minor _install_tx_locked 拒 current/versions 链接守卫无用例)→补 symlink 与 junction 模拟断言 corrupt_install 零部署副作用; 实测 test_host_install.py 257 passed/3 skipped/97 subtests(unittest 260 OK), host 包 495 passed/9 skipped/119 subtests, 头部清单 222/222 零漂移, kb.state --check OK, 无需拍板项, 未提交'
 hold: ''
-checksum: e05a4351e4e84527c8726e88bad3a8cd4ae5493fc827e29ec5a1f9932c062bd6
+checksum: 7e942b03ee622ee97d564e27e320ef50b4f59d737f067c13bc8b58b624c5eddb

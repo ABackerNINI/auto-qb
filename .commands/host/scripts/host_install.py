@@ -1032,8 +1032,8 @@ def _pinned_versions_guard(versions: Path):
     return check
 
 
-def _physical_path_under_versions(base: Path, target: Path) -> str:
-    """把 target 解析为固定物理路径(Windows FinalPath / POSIX realpath)并核实仍在 base 固定身份内(F28)。"""
+def _physical_path_under(base: Path, target: Path, *, allow_equal: bool = True) -> str:
+    """把 target 解析为固定物理路径(Windows FinalPath / POSIX realpath)并核实仍在 base 固定身份内(F22/F28)。"""
     if IS_WINDOWS:
         base_identity = _win_open_dir_identity(base)
         target_identity = _win_open_dir_identity(target)
@@ -1041,9 +1041,20 @@ def _physical_path_under_versions(base: Path, target: Path) -> str:
     else:
         base_physical = os.path.normcase(os.path.realpath(os.fspath(base)))
         physical = os.path.normcase(os.path.realpath(os.fspath(target)))
-    if not physical.startswith(base_physical + os.sep):
-        raise InstallError("unsafe_path", f"目标物理路径越出版本目录根: {physical}")
+    inside = (physical == base_physical) if allow_equal else False
+    if not inside and not physical.startswith(base_physical + os.sep):
+        raise InstallError("unsafe_path", f"目标物理路径越出允许目录根: {physical}")
     return physical
+
+
+def _physical_path_under_versions(base: Path, target: Path) -> str:
+    """把 target 解析为固定物理路径并核实仍在 versions 目录根内(F28)。"""
+    return _physical_path_under(base, target, allow_equal=False)
+
+
+def _path_exists_or_link(path: Path) -> bool:
+    """存在性判定统一纳入符号链接/联接: 悬空 junction 的 exists()/is_symlink() 均为 False(F23/F24)。"""
+    return path.exists() or _is_link_or_junction(path)
 
 
 def _harden_tree_acl(path, sddl: str) -> None:
@@ -1728,57 +1739,168 @@ def _schedule_delete_on_reboot(path) -> bool:
         return False
 
 
+def _dispose_path(item: Path, *, is_dir: bool) -> tuple[list[str], list[str]]:
+    """删除单个文件/目录/链接本身; 失败登记重启删除或记 residual。"""
+    deferred: list[str] = []
+    residual: list[str] = []
+    try:
+        if is_dir:
+            os.rmdir(item)
+        else:
+            os.remove(item)
+    except OSError:
+        if _schedule_delete_on_reboot(item):
+            deferred.append(str(item))
+        else:
+            residual.append(str(item))
+    return deferred, residual
+
+
+def _link_is_dir(item: Path) -> bool:
+    """目录联接用 RemoveDirectoryW(os.rmdir), 符号链接用 DeleteFileW(os.remove)(F6)。"""
+    return hasattr(item, "is_junction") and item.is_junction()
+
+
 def _discard_committed_path(path: Path) -> tuple[list[str], list[str]]:
     """清理已移出规范路径的退役物: 能删就删, 被占用的登记重启删除; 返回 (deferred, residual)。
 
     卸载提交点(删任务)之后调用: 这里的结果只影响残留报告, 不再影响卸载是否成立。
+    显式不跟随递归: 先判链接/联接, 命中即按链接本身删除, 绝不 descend 到树外(F1/F5/F6)。
+    每次 descend/dispose 前以 _physical_path_under 固定物理路径并在 enumerate 前后复核目录身份,
+    防止真实节点被换成树外 junction 后 iterdir 越界(F22)。
     """
     deferred: list[str] = []
     residual: list[str] = []
     target = Path(path)
-    if not (target.exists() or target.is_symlink()):
+    if not _path_exists_or_link(target):
+        return deferred, residual
+    if _is_link_or_junction(target):
+        d, r = _dispose_path(target, is_dir=_link_is_dir(target))
+        deferred.extend(d)
+        residual.extend(r)
         return deferred, residual
 
-    def _dispose(item: Path, *, is_dir: bool) -> None:
+    def _delete_tree(node: Path) -> None:
+        if _is_link_or_junction(node):
+            # 链接/联接: 只核实父目录仍在 trash 根内, 按链接本身删除, 绝不跟随目标(F1/F2/F5/F6/F22)
+            try:
+                _physical_path_under(target, node.parent)
+            except InstallError:
+                residual.append(str(node))
+                return
+            d, r = _dispose_path(node, is_dir=_link_is_dir(node))
+            deferred.extend(d)
+            residual.extend(r)
+            return
         try:
-            if is_dir:
-                os.rmdir(item)
-            else:
-                os.remove(item)
+            _physical_path_under(target, node)
+        except InstallError:
+            residual.append(str(node))
+            return
+        identity = _win_open_dir_identity(node) if IS_WINDOWS else None
+        if not node.is_dir():
+            d, r = _dispose_path(node, is_dir=False)
+            deferred.extend(d)
+            residual.extend(r)
+            return
+        try:
+            children = list(node.iterdir())
         except OSError:
-            if _schedule_delete_on_reboot(item):
-                deferred.append(str(item))
-            else:
-                residual.append(str(item))
+            d, r = _dispose_path(node, is_dir=True)
+            deferred.extend(d)
+            residual.extend(r)
+            return
+        if identity is not None:
+            try:
+                if _win_open_dir_identity(node) != identity:
+                    residual.append(str(node))
+                    return
+            except InstallError:
+                residual.append(str(node))
+                return
+        for child in children:
+            _delete_tree(child)
+        try:
+            _physical_path_under(target, node)
+        except InstallError:
+            residual.append(str(node))
+            return
+        d, r = _dispose_path(node, is_dir=True)
+        deferred.extend(d)
+        residual.extend(r)
 
-    if target.is_dir() and not target.is_symlink():
-        for dirpath, dirnames, filenames in os.walk(target, topdown=False):
-            for name in filenames:
-                _dispose(Path(dirpath) / name, is_dir=False)
-            for name in dirnames:
-                child = Path(dirpath) / name
-                _dispose(child, is_dir=not child.is_symlink())
-        _dispose(target, is_dir=True)
-    else:
-        _dispose(target, is_dir=False)
+    _delete_tree(target)
     return deferred, residual
+
+
+def _uninstall_trash_prefixes() -> tuple[str, ...]:
+    """卸载退役物命名前缀: 覆盖规范路径全集(runtime/current/versions/version.json)。"""
+    return (
+        f".{RUNTIME_SUBDIR}.uninstalling.",
+        f".{CURRENT_FILENAME}.uninstalling.",
+        f".{VERSIONS_SUBDIR}.uninstalling.",
+        f".{VERSION_FILENAME}.uninstalling.",
+    )
 
 
 def _sweep_stale_uninstall_trash(root: Path) -> tuple[list[str], list[str]]:
     """清理上次卸载中断遗留的退役物(隐藏前缀), 只清本模块自己的 uninstalling 命名。"""
     deferred: list[str] = []
     residual: list[str] = []
-    prefixes = (f".{RUNTIME_SUBDIR}.uninstalling.", f".{VERSION_FILENAME}.uninstalling.")
+    prefixes = _uninstall_trash_prefixes()
     try:
         entries = list(root.iterdir())
     except OSError:
         return deferred, residual
     for entry in entries:
         if entry.name.startswith(prefixes):
+            # 提权事务开头即清扫: 同名 junction/符号链接绝不交递归清理, 只按链接本身删除(F2)
+            if _is_link_or_junction(entry):
+                d, r = _dispose_path(entry, is_dir=_link_is_dir(entry))
+                deferred.extend(d)
+                residual.extend(r)
+                continue
             d, r = _discard_committed_path(entry)
             deferred.extend(d)
             residual.extend(r)
     return deferred, residual
+
+
+def _assert_tree_entries_safe(base: Path, *, recursive: bool = False) -> None:
+    """预检目录树内无符号链接/联接, 不跟随重解析点; base 自身为链接即拒(F26)。
+
+    提权侧递归下探前后钉住目录身份(FinalPath/卷号+文件索引)并核实物理路径仍在 base 内,
+    闭合同一 TOCTOU 窗口(F22); OSError 归一为 unsafe_path(F3/F9/F13)。
+    """
+    if _is_link_or_junction(base):
+        raise InstallError("unsafe_path", f"拒绝预检符号链接/联接根: {base}")
+    if not base.is_dir():
+        return
+    pinned = IS_WINDOWS and _is_elevated()
+    stack = [base]
+    while stack:
+        node = stack.pop()
+        if node is not base:
+            if _is_link_or_junction(node):
+                raise InstallError("unsafe_path", f"拒绝删除目录树内的符号链接/联接: {node}")
+            if pinned:
+                _physical_path_under(base, node)
+        identity = _win_open_dir_identity(node) if pinned else None
+        try:
+            children = list(node.iterdir())
+        except OSError as exc:
+            raise InstallError("unsafe_path", f"无法预检目录条目 {node}: {exc}") from exc
+        if identity is not None:
+            try:
+                if _win_open_dir_identity(node) != identity:
+                    raise InstallError("unsafe_path", f"目录在预检期间被替换: {node}")
+            except InstallError as exc:
+                raise InstallError("unsafe_path", f"目录在预检期间被替换: {node}") from exc
+        for child in children:
+            if _is_link_or_junction(child):
+                raise InstallError("unsafe_path", f"拒绝删除目录树内的符号链接/联接: {child}")
+            if recursive and child.is_dir():
+                stack.append(child)
 
 
 def _apply_adopt(payload: dict) -> dict:
@@ -1976,23 +2098,60 @@ def _validate_purge_payload(payload: dict) -> tuple[Path | None, list[str]]:
     return _abspath(data_dir), checked
 
 
+_CANONICAL_UNINSTALL_KEYS = ("runtime", "current", "versions", "marker")
+
+
+def _canonical_uninstall_paths(root: Path) -> dict[str, Path]:
+    """卸载规范路径全集: 固定启动器目录 + current 指针 + versions 树 + 旧扁平根 version.json。"""
+    return {
+        "runtime": runtime_dir(root),
+        "current": current_path(root),
+        "versions": versions_dir(root),
+        "marker": version_path(root),
+    }
+
+
+def _verify_canonical_cleared(root: Path, removed: dict[str, bool] | None = None) -> None:
+    """无条件复核规范路径全集全部清空(F8), 杜绝残留 <root>/runtime 触发下次 install 误判旧扁平布局走 B1。
+
+    规范路径全集不属于 purge_data 的数据子目录范围, 因此不依赖初始 remove_* 快照:
+    UAC/提权事务窗口内被重建的规范路径(如 runtime)同样必须被检出。
+    """
+    for key, path in _canonical_uninstall_paths(root).items():
+        if _path_exists_or_link(path):
+            raise InstallError("remove_failed", f"规范路径删除后仍存在({key}): {path}")
+
+
 def _apply_uninstall(payload: dict) -> dict:
-    """提权侧卸载: 停 daemon -> 退役 rename 运行时/版本标识 -> 删任务(提交点) -> 清理退役物。
+    """提权侧卸载: 停 daemon -> 退役 rename 规范路径全集 -> 删任务(提交点) -> 清理退役物。
+
+    规范路径全集(D11/§04 contract-cleanup): 固定启动器目录 <root>/runtime、指针 <root>/current、
+    版本目录树 <root>/versions、旧扁平根 <root>/version.json 与计划任务统一在同一提权事务内删除并复核清空。
+    删除版本目录属卸载常规动作, 不受 purge_data 控制; purge_data 仍只清 sessions/jobs/logs 数据子目录。
 
     事务语义(参照 Windows 安装器的回滚 + 延迟删除):
-    - 提交点(删任务)之前任一步失败都回滚 rename 并恢复任务运行态, 已安装状态保持完整;
-    - 提交点之后规范路径(task/runtime/version.json)已全部移除, 退役物清理失败只登记
-      MOVEFILE_DELAY_UNTIL_REBOOT 重启后删除并显式回传, 绝不留下 task=absent + runtime 存在的半卸载态。
+    - 提交点(删任务)之前任一步失败都逆序回滚全部 rename 并恢复任务运行态, 已安装状态保持完整;
+    - 提交点之后规范路径已全部移除, 退役物清理失败只登记 MOVEFILE_DELAY_UNTIL_REBOOT 重启后删除并显式回传,
+      绝不留下 task=absent + 规范路径残留的半卸载态。
     """
     root = _payload_root(payload)
     purge_base, purge_names = _validate_purge_payload(payload)
-    runtime = runtime_dir(root)
-    marker = version_path(root)
-    remove_runtime = bool(payload.get("remove_runtime") and (runtime.exists() or runtime.is_symlink()))
-    remove_marker = bool(payload.get("remove_marker") and (marker.exists() or marker.is_symlink()))
+    canonical = _canonical_uninstall_paths(root)
+    remove_flags = {
+        key: bool(payload.get(f"remove_{key}") and _path_exists_or_link(canonical[key]))
+        for key in _CANONICAL_UNINSTALL_KEYS
+    }
     delete_task = bool(payload.get("delete_task"))
-    if remove_runtime and (runtime.is_symlink() or getattr(runtime, "is_junction", lambda: False)()):
-        raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {runtime}")
+    # 符号链接/联接拒绝必须先于停 daemon 且无条件生效: 悬空 junction 的 exists()/is_symlink() 均为 False(F12/F23)
+    for key in _CANONICAL_UNINSTALL_KEYS:
+        path = canonical[key]
+        if _is_link_or_junction(path):
+            raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {path}")
+    # versions/runtime 树内链接条目递归预检, 拒绝跟随删除提权范围外目标; OSError 归一为 unsafe_path(F3/F9/F13)
+    if remove_flags["versions"]:
+        _assert_tree_entries_safe(canonical["versions"], recursive=True)
+    if remove_flags["runtime"]:
+        _assert_tree_entries_safe(canonical["runtime"], recursive=True)
     stopped_daemon = False
     if payload.get("stop_daemon") and IS_WINDOWS:
         if _daemon_running():
@@ -2000,26 +2159,48 @@ def _apply_uninstall(payload: dict) -> dict:
             stopped_daemon = True
 
     suffix = f"{os.getpid()}.{time.time_ns()}"
-    runtime_trash = root / f".{RUNTIME_SUBDIR}.uninstalling.{suffix}"
-    marker_trash = root / f".{VERSION_FILENAME}.uninstalling.{suffix}"
-    moved_runtime = False
-    moved_marker = False
+    trash = {
+        "runtime": root / f".{RUNTIME_SUBDIR}.uninstalling.{suffix}",
+        "current": root / f".{CURRENT_FILENAME}.uninstalling.{suffix}",
+        "versions": root / f".{VERSIONS_SUBDIR}.uninstalling.{suffix}",
+        "marker": root / f".{VERSION_FILENAME}.uninstalling.{suffix}",
+    }
+    moved: dict[str, bool] = {key: False for key in _CANONICAL_UNINSTALL_KEYS}
     task_removed = False
+    # F3: 钉住 versions 目录身份; 与 _sweep_stale_uninstall_trash / _rename_with_retry 占用重试之间的
+    # 窗口内每次提权操作/rename 前复核, rename 后复核 trash 非链接
+    versions = canonical["versions"]
+    check_versions = (
+        _pinned_versions_guard(versions)
+        if remove_flags["versions"] and versions.is_dir() and not _is_link_or_junction(versions)
+        else None
+    )
+
+    def _check_canonical_safe() -> None:
+        if check_versions is not None and not moved["versions"]:
+            check_versions()
+        for key in _CANONICAL_UNINSTALL_KEYS:
+            if not moved[key] and _is_link_or_junction(canonical[key]):
+                raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {canonical[key]}")
+
+    _check_canonical_safe()
     # 先清上次中断遗留的退役物再生成本次后缀名, 避免把自己刚 rename 出的退役物当成陈旧残留重复清理
     stale_deferred, stale_residual = _sweep_stale_uninstall_trash(root)
     try:
-        if remove_runtime:
+        for key in _CANONICAL_UNINSTALL_KEYS:
+            if not remove_flags[key]:
+                continue
+            path = canonical[key]
+            _check_canonical_safe()
+            if key in ("versions", "runtime") and path.is_dir():
+                _assert_tree_entries_safe(path, recursive=True)
             try:
-                _rename_with_retry(runtime, runtime_trash, task_exists=delete_task)
+                _rename_with_retry(path, trash[key], task_exists=delete_task)
             except OSError as exc:
-                raise InstallError("remove_failed", f"删除失败 {runtime}: {exc}") from exc
-            moved_runtime = True
-        if remove_marker:
-            try:
-                os.rename(marker, marker_trash)
-            except OSError as exc:
-                raise InstallError("remove_failed", f"删除失败 {marker}: {exc}") from exc
-            moved_marker = True
+                raise InstallError("remove_failed", f"删除失败 {path}: {exc}") from exc
+            if _is_link_or_junction(trash[key]):
+                raise InstallError("unsafe_path", f"退役物为符号链接/联接: {trash[key]}")
+            moved[key] = True
         if delete_task:
             delete_exc: BaseException | None = None
             try:
@@ -2046,18 +2227,14 @@ def _apply_uninstall(payload: dict) -> dict:
                 )
             task_removed = True
     except BaseException:
-        # 提交点之前失败: 回滚 rename 并恢复任务运行态, 保持「已安装」完整
+        # 提交点之前失败: 逆序回滚全部 rename 并恢复任务运行态, 保持「已安装」完整
         rollback_errors: list[str] = []
-        if moved_marker:
-            try:
-                os.rename(marker_trash, marker)
-            except OSError as exc:
-                rollback_errors.append(f"{marker_trash} -> {marker}: {exc}")
-        if moved_runtime:
-            try:
-                _rename_with_retry(runtime_trash, runtime, task_exists=False)
-            except OSError as exc:
-                rollback_errors.append(f"{runtime_trash} -> {runtime}: {exc}")
+        for key in reversed(_CANONICAL_UNINSTALL_KEYS):
+            if moved[key]:
+                try:
+                    _rename_with_retry(trash[key], canonical[key], task_exists=False)
+                except OSError as exc:
+                    rollback_errors.append(f"{trash[key]} -> {canonical[key]}: {exc}")
         # F14: 提权侧在 UAC 窗口停掉的 daemon 也必须在回滚时恢复运行态, 不只看父进程快照
         if not task_removed and (payload.get("daemon_was_running") or stopped_daemon) and IS_WINDOWS:
             try:
@@ -2071,14 +2248,32 @@ def _apply_uninstall(payload: dict) -> dict:
     # 已提交: 规范路径已全部移除, 下面只是退役物清理与可选数据清理
     deferred: list[str] = list(stale_deferred)
     residual: list[str] = list(stale_residual)
-    if moved_runtime:
-        d, r = _discard_committed_path(runtime_trash)
-        deferred.extend(d)
-        residual.extend(r)
-    if moved_marker:
-        d, r = _discard_committed_path(marker_trash)
-        deferred.extend(d)
-        residual.extend(r)
+    for key in _CANONICAL_UNINSTALL_KEYS:
+        if moved[key]:
+            d, r = _discard_committed_path(trash[key])
+            deferred.extend(d)
+            residual.extend(r)
+    # F4/F7/F8: 提交点之后的规范路径复核不再处于回滚 try 内: 复核失败绝不逆序回滚回已安装态,
+    # 只按延迟删除/告警处理并保持卸载方向(task=absent + 不重启 daemon)
+    try:
+        _verify_canonical_cleared(root, remove_flags)
+    except InstallError as exc:
+        for path in _canonical_uninstall_paths(root).values():
+            if _path_exists_or_link(path):
+                if _schedule_delete_on_reboot(str(path)):
+                    deferred.append(str(path))
+                else:
+                    residual.append(str(path))
+        residue_warnings = [f"重启后删除: {p}" for p in deferred] + [f"未能删除: {p}" for p in residual]
+        if residue_warnings:
+            _write_warning_file(payload, residue_warnings, extra={
+                "cleanup_deferred": deferred, "cleanup_residual": residual,
+            })
+            print(f"[WARN] 卸载后规范路径残留: {'; '.join(residue_warnings)}", file=sys.stderr)
+        raise InstallError(
+            "remove_failed",
+            f"{exc}; 计划任务已删除, 规范路径残留已登记延迟删除/告警, 需人工核查",
+        ) from exc
     warnings = [f"重启后删除: {p}" for p in deferred] + [f"未能删除: {p}" for p in residual]
     if warnings:
         _write_warning_file(payload, warnings, extra={
@@ -2098,8 +2293,11 @@ def _apply_uninstall(payload: dict) -> dict:
                 purged.append(str(target))
     return {
         "task_removed": task_removed,
-        "runtime_removed": moved_runtime,
-        "marker_removed": moved_marker,
+        "runtime_removed": moved["runtime"],
+        "current_removed": moved["current"],
+        "versions_removed": moved["versions"],
+        # 新布局版本标识随版本目录内删除, 旧字段 marker_removed 语义保持「活动版本标识已移除」
+        "marker_removed": moved["marker"] or moved["versions"],
         "purged_dirs": purged,
         "cleanup_deferred": deferred,
         "cleanup_residual": residual,
@@ -2259,18 +2457,37 @@ def _downgrade_error(previous_version: str) -> InstallError:
 
 
 def _is_versioned_layout(root: Path) -> bool:
-    """新布局判据: 存在 current 指针或 versions/ 目录(含 B1 收养后形态)。"""
-    return current_path(root).exists() or versions_dir(root).exists()
+    """新布局判据: 存在 current 指针或 versions/ 目录(含 B1 收养后形态与悬空重解析点)。
+
+    悬空 current 符号链接 .exists() 为 False, 必须一并计入, 否则 inspect_install 会落入
+    扁平分支读根 version.json, 掩盖损坏指针(F11)。
+    """
+    return any(
+        p.exists() or _is_link_or_junction(p)
+        for p in (current_path(root), versions_dir(root))
+    )
 
 
 def _is_flat_layout(root: Path) -> bool:
     """旧扁平布局判据: 无 current/versions 新布局, 且存在 runtime 目录或根 version.json。"""
     if _is_versioned_layout(root):
         return False
-    return any(
-        p.exists() or p.is_symlink()
-        for p in (runtime_dir(root), version_path(root))
-    )
+    return any(_path_exists_or_link(p) for p in (runtime_dir(root), version_path(root)))
+
+
+def _versions_kept(root: Path) -> list[str]:
+    """列出 versions/ 下格式合法且为真实目录的版本名(供 status/uninstall 增量契约字段)。"""
+    versions = versions_dir(root)
+    if _is_link_or_junction(versions) or not versions.is_dir():
+        return []
+    try:
+        return sorted(
+            entry.name for entry in versions.iterdir()
+            if _VERSION_DIR_RE.fullmatch(entry.name) is not None
+            and entry.is_dir() and not _is_link_or_junction(entry)
+        )
+    except OSError:
+        return []
 
 
 def _adopt_flat_layout_locked(root: Path, source_version: tuple, *, force: bool) -> dict | None:
@@ -2995,7 +3212,14 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
                        *, environ=None, force: bool) -> dict:
     """新布局下的安装/升级/幂等重装编排(§03 时序); 无 current 指针时按全新安装处理。"""
     env = os.environ if environ is None else environ
-    if current_path(root).exists():
+    # F11: 悬空 current/versions 重解析点 .exists() 为 False, 不能当全新安装覆盖; 先拒 corrupt_install
+    cur = current_path(root)
+    vers = versions_dir(root)
+    if _is_link_or_junction(cur):
+        raise InstallError("corrupt_install", f"活动版本指针为符号链接或联接: {cur}")
+    if _is_link_or_junction(vers):
+        raise InstallError("corrupt_install", f"版本目录根为符号链接或联接: {vers}")
+    if cur.exists():
         verify_launcher(root)
         active = resolve_active_version(root)
         old_name = active["name"]
@@ -3127,10 +3351,11 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
 
 
 def uninstall(install_root=None, *, environ=None, purge_data: bool = False) -> dict:
-    """移除计划任务与运行时; 默认保留数据目录, purge_data=True 才清理已知数据子目录。
+    """移除计划任务与规范路径全集(固定启动器目录/指针/全部版本目录/根标识); 默认保留数据目录,
+    purge_data=True 才清理已知数据子目录(sessions/jobs/logs)。
 
     委托卸载路径已随 migration 退役, 统一在单一安装锁内走 _uninstall_locked; 根缺失走 F18 兜底。
-    新布局规范路径全集(runtime/current/versions)的卸载收口留待 contract-cleanup 步完成。
+    删除版本目录属卸载常规动作, 不受 purge_data 控制。
     """
     env = os.environ if environ is None else environ
     root = _resolve_root(install_root, env)
@@ -3165,7 +3390,11 @@ def _uninstall_without_root(root: Path, env, *, purge_data: bool) -> dict:
         "runtime_dir": str(runtime_dir(root)),
         "data_dir": str(data_dir),
         "runtime_removed": False,
+        "current_removed": False,
+        "versions_removed": False,
         "marker_removed": False,
+        "active_version": None,
+        "versions_kept": [],
         "task_name": TASK_NAME,
         "task_state": "unsupported" if not IS_WINDOWS else "unknown",
         "task_removed": False,
@@ -3192,12 +3421,33 @@ def _uninstall_without_root(root: Path, env, *, purge_data: bool) -> dict:
 
 
 def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
+    """父进程侧卸载编排: 新布局走 resolver 读活动版本 marker, 旧扁平布局兼容读根 version.json。
+
+    统一构造规范路径全集载荷交提权侧 _apply_uninstall 事务删除并复核清空, 不依赖 purge_data 删版本目录。
+    """
+    canonical = _canonical_uninstall_paths(root)
+    runtime, cur, versions, marker_path = (
+        canonical["runtime"], canonical["current"], canonical["versions"], canonical["marker"]
+    )
+    versioned = _is_versioned_layout(root)
     marker = None
     marker_error = None
-    try:
-        marker = read_version_marker(root)
-    except InstallError as exc:
-        marker_error = str(exc)
+    active_version = None
+    kept: list[str] = []
+    if versioned:
+        try:
+            active = resolve_active_version(root)
+            marker = active["marker"]
+            active_version = active["name"]
+        except InstallError as exc:
+            marker_error = str(exc)
+        kept = _versions_kept(root)
+    elif _is_flat_layout(root):
+        # 旧扁平安装尚未收养: 诚实读取根 version.json, 走正常卸载而非误判 corrupt
+        try:
+            marker = read_version_marker(root)
+        except InstallError as exc:
+            marker_error = str(exc)
 
     data_dir = effective_data_dir(root, env)
     if marker is not None:
@@ -3210,13 +3460,12 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
             f"缺少有效版本标识, 无法确认数据目录归属, 拒绝清理根外数据目录: {data_dir}",
         )
 
-    runtime = runtime_dir(root)
-    marker_path = version_path(root)
-    # 符号链接/联接拒绝必须先于停 daemon: 否则会先把 daemon 停掉再在提权侧报 unsafe_path(F12)
-    if (runtime.exists() or runtime.is_symlink()) and (
-        runtime.is_symlink() or getattr(runtime, "is_junction", lambda: False)()
-    ):
-        raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {runtime}")
+    # 符号链接/联接拒绝必须先于停 daemon 且无条件生效: 悬空 junction 的 exists()/is_symlink() 均为 False(F12/F24)
+    for path in (runtime, cur, versions, marker_path):
+        if _is_link_or_junction(path):
+            raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {path}")
+    # versions 目录内链接条目预检; iterdir 的 OSError 归一为 unsafe_path(F9/F13/F26)
+    _assert_tree_entries_safe(versions, recursive=False)
 
     task_skipped = not IS_WINDOWS
     task_state = "unsupported" if task_skipped else _require_task_state("卸载")
@@ -3227,8 +3476,10 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
             # 非提权父进程对 High IL daemon 往往无权结束: 尽力预停, 停不掉交由提权载荷内再停
             _try_stop_daemon_for_change(task_state == "present")
 
-    remove_runtime = bool(runtime.exists() or runtime.is_symlink())
-    remove_marker = bool(marker_path.exists() or marker_path.is_symlink())
+    remove_flags = {
+        key: _path_exists_or_link(path)
+        for key, path in canonical.items()
+    }
     delete_task = (not task_skipped) and task_state == "present"
     purge_targets = []
     if purge_data:
@@ -3238,7 +3489,7 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
 
     cleanup_deferred: list[str] = []
     cleanup_residual: list[str] = []
-    if delete_task or remove_runtime or remove_marker or purge_targets:
+    if delete_task or any(remove_flags.values()) or purge_targets:
         error_path = _error_path(root)
         warning_path = _warning_path(root)
         payload = {
@@ -3248,8 +3499,10 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
             "error_path": str(error_path),
             "warning_path": str(warning_path),
             "delete_task": delete_task,
-            "remove_runtime": remove_runtime,
-            "remove_marker": remove_marker,
+            "remove_runtime": remove_flags["runtime"],
+            "remove_current": remove_flags["current"],
+            "remove_versions": remove_flags["versions"],
+            "remove_marker": remove_flags["marker"],
             "purge": bool(purge_targets),
             "data_dir": str(data_dir),
             "purge_targets": purge_targets,
@@ -3264,6 +3517,19 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
                 print(f"[WARN] 卸载退役物已登记重启后删除: {', '.join(cleanup_deferred)}")
             if cleanup_residual:
                 print(f"[WARN] 卸载残留未能删除, 需手工清理: {', '.join(cleanup_residual)}")
+        except InstallError as exc:
+            # F25: 提交点后复核失败等异常路径上提权侧已写 warning_path, 父侧在 finally 删除前回读并合并
+            cleanup_deferred, cleanup_residual = _read_cleanup_lists(payload)
+            detail = []
+            if cleanup_deferred:
+                detail.append(f"重启后删除: {', '.join(cleanup_deferred)}")
+            if cleanup_residual:
+                detail.append(f"未能删除: {', '.join(cleanup_residual)}")
+            if detail:
+                note = "; ".join(detail)
+                print(f"[WARN] 卸载残留明细: {note}")
+                raise InstallError(exc.code, f"{exc} ({note})") from exc
+            raise
         finally:
             for temp_path in (error_path, warning_path):
                 try:
@@ -3274,12 +3540,7 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
     state_after = "unsupported" if task_skipped else _task_state()
     if delete_task and state_after == "present":
         raise InstallError("task_delete_failed", f"计划任务 {TASK_NAME} 删除后复核仍存在, 卸载未完成")
-    if remove_runtime and (runtime.exists() or runtime.is_symlink()):
-        raise InstallError("remove_failed", f"运行时目录删除后仍存在: {runtime}")
-    if remove_marker and (marker_path.exists() or marker_path.is_symlink()):
-        raise InstallError("remove_failed", f"版本标识删除后仍存在: {marker_path}")
-    runtime_removed = remove_runtime
-    marker_removed = remove_marker
+    _verify_canonical_cleared(root, remove_flags)
     purged_dirs = [str(data_dir / name) for name in purge_targets if not (data_dir / name).exists()]
     if purge_data and purge_targets and len(purged_dirs) != len(purge_targets):
         raise InstallError("remove_failed", f"数据子目录清理不完整: {data_dir}")
@@ -3288,8 +3549,12 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
         "install_root": str(root),
         "runtime_dir": str(runtime),
         "data_dir": str(data_dir),
-        "runtime_removed": runtime_removed,
-        "marker_removed": marker_removed,
+        "runtime_removed": remove_flags["runtime"],
+        "current_removed": remove_flags["current"],
+        "versions_removed": remove_flags["versions"],
+        "marker_removed": remove_flags["marker"] or remove_flags["versions"],
+        "active_version": active_version,
+        "versions_kept": kept,
         "task_name": TASK_NAME,
         "task_state": state_after,
         "task_removed": bool(delete_task and state_after == "absent"),
@@ -3305,10 +3570,18 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
 
 
 def inspect_install(install_root=None, *, environ=None, check_task: bool = True) -> dict:
-    """只读检查安装状态: 运行时/版本标识/是否与当前源一致/计划任务状态与解释器。"""
+    """只读检查安装状态: 运行时/版本标识/是否与当前源一致/计划任务状态与解释器。
+
+    对外契约向后兼容(D11): 旧字段照旧输出, 其中 runtime_dir 解释为「当前活动版本目录的 runtime」;
+    新布局经统一 resolver 读活动版本 marker, 并增量补 active_version/versions_kept/layout 可选字段;
+    旧扁平安装(尚未 B1 收养)兼容读根 version.json 给出诚实状态, 不误判 corrupt。
+    """
     env = os.environ if environ is None else environ
     root = _resolve_root(install_root, env)
     data_dir = effective_data_dir(root, env)
+    versioned = _is_versioned_layout(root)
+    flat = _is_flat_layout(root)
+    layout = "versioned" if versioned else ("flat" if flat else "missing")
     runtime = runtime_dir(root)
     result = {
         "install_root": str(root),
@@ -3331,6 +3604,10 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
         "task_python_exists": None,
         "task_python_matches": None,
         "task_signature_matches": False,
+        # 增量可选字段(D11): 新布局给活动版本与保留版本目录清单, 旧扁平/缺失为 None/[]
+        "active_version": None,
+        "versions_kept": [],
+        "layout": layout,
     }
     source_manifest = None
     try:
@@ -3340,19 +3617,34 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
         result["error"] = str(exc)
 
     # 新布局固定薄启动器完整性纳入 status 校验(§03 固定薄启动器段); 旧扁平布局不触发。
-    if current_path(root).exists():
+    launcher_error = None
+    if versioned and current_path(root).exists():
         try:
             verify_launcher(root)
         except InstallError as exc:
+            launcher_error = str(exc)
             result["runtime_state"] = "corrupt"
-            result["error"] = str(exc)
+            result["error"] = launcher_error
 
     marker = None
-    try:
-        marker = read_version_marker(root)
-    except InstallError as exc:
-        result["runtime_state"] = "corrupt"
-        result["error"] = str(exc)
+    if versioned:
+        result["versions_kept"] = _versions_kept(root)
+        try:
+            active = resolve_active_version(root)
+            marker = active["marker"]
+            runtime = active["version_dir"]
+            result["active_version"] = active["name"]
+            result["runtime_dir"] = str(runtime)
+        except InstallError as exc:
+            result["runtime_state"] = "corrupt"
+            if not result["error"]:
+                result["error"] = str(exc)
+    elif flat:
+        try:
+            marker = read_version_marker(root)
+        except InstallError as exc:
+            result["runtime_state"] = "corrupt"
+            result["error"] = str(exc)
 
     if marker is not None:
         result["version"] = marker["runtime_version"]
@@ -3387,6 +3679,10 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
     elif runtime.exists() and result["runtime_state"] == "missing":
         result["runtime_state"] = "corrupt"
         result["error"] = "运行时目录存在但缺少版本标识"
+    if launcher_error is not None:
+        # 启动器损坏即判 corrupt_install, 不被后续 marker 状态覆盖
+        result["runtime_state"] = "corrupt"
+        result["error"] = launcher_error
 
     if check_task:
         if not IS_WINDOWS:

@@ -141,6 +141,18 @@ def _print_install_info(info: dict) -> None:
         f"installed={'yes' if info.get('installed') else 'no'} version={version} "
         f"source_version={source_version} runtime={state} task={task_state}"
     )
+    # 增量行在 active_version / versions_kept / layout 任一存在时都打印, 含 layout 与降级提示(F10)
+    if info.get("active_version") or info.get("versions_kept") or info.get("layout"):
+        parts = []
+        if info.get("active_version"):
+            parts.append(f"active_version={info['active_version']}")
+        kept = info.get("versions_kept") or []
+        parts.append(f"versions_kept={','.join(str(x) for x in kept) or '-'}")
+        if info.get("layout"):
+            parts.append(f"layout={info['layout']}")
+        print(" ".join(parts))
+    if info.get("layout") == "versioned" and not info.get("active_version"):
+        print("install_note=活动版本指针不可用, 已降级显示保留版本目录; 请核查 current 或重跑 `commands run host.install`")
     if info.get("installed") and info.get("task_state") == "present":
         # 兼容旧任务裸命令名(pythonw.exe/python3)靠 PATH 解析, 跳过存在性判断; 新任务为绝对路径。
         # 只报 task_current=False 无从下手, 先说明最可能的两个真实原因并给重装指引
@@ -266,6 +278,12 @@ def cmd_uninstall(install_dir=None, *, purge_data: bool = False) -> int:
         f"task={host_install.TASK_NAME} {task_text} "
         f"data={result.get('data_state', 'preserved')} data_dir={result.get('data_dir', '-')}"
     )
+    # 增量字段: 规范路径全集删除结果(旧字段与语义完全保留)
+    if result.get("current_removed") or result.get("versions_removed"):
+        print(
+            f"current={'removed' if result.get('current_removed') else 'absent'} "
+            f"versions={'removed' if result.get('versions_removed') else 'absent'}"
+        )
     if result.get("purged_dirs"):
         print("purged=" + ",".join(str(p) for p in result["purged_dirs"]))
     if result.get("root_missing"):

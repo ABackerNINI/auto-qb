@@ -195,6 +195,38 @@
 - test_migration_noop_when_root_marker_missing_and_only_launcher   F17: 缺根 marker 且 runtime 仅余有效固定启动器 no-op 交事务; 篡改/_sha256_file OSError 拒收(r2)
 - test_migration_uac_window_daemon_promoted_to_running             F19/F15: UAC 窗口内 daemon 被任务拉起时提权侧停掉并如实回报摘要, 失败回滚重启(r2)
 - test_migration_apply_adopt_payload_guards                        F20: 提权载荷前置守卫直接命中(adopted_name 不符/target 已存在/路径链接), 磁盘零改动(r2)
+- test_inspect_versioned_keeps_legacy_fields_and_adds_new          契约兼容: 新布局旧字段照旧(runtime_dir=活动版本目录), 增量补 active_version/versions_kept/layout(contract-cleanup)
+- test_inspect_versioned_ignores_corrupt_root_version_json         接缝闭合: 新布局 status 全走 resolver, 不读根 version.json(contract-cleanup)
+- test_inspect_flat_layout_honest_contract                         旧扁平安装未收养: status/uninstall 诚实兼容不误判 corrupt(contract-cleanup)
+- test_uninstall_versioned_clears_canonical_path_set               卸载规范路径全集(runtime/current/versions/任务)全清空, 复核 marker_removed 旧字段语义(contract-cleanup)
+- test_uninstall_versioned_clears_canonical_and_reinstall_fresh    卸载后无 <root>/runtime 残留, 下次 install 走版本事务不误触 B1 收养(contract-cleanup)
+- test_uninstall_versioned_purge_data_boundary                     purge_data 只清数据子目录, 版本目录删除不受其控制且数据边界守恒(contract-cleanup)
+- test_uninstall_versioned_without_purge_keeps_data                默认卸载仍删规范路径全集并保留数据(contract-cleanup)
+- test_uninstall_versioned_task_delete_failure_rolls_back_full_set 提权事务删任务失败逆序回滚规范路径全集并恢复 daemon(contract-cleanup)
+- test_uninstall_versioned_deferred_delete_reports_and_clears_canonical 退役物占用登记 MoveFileExW 延迟删除, 规范路径仍全清空(contract-cleanup)
+- test_uninstall_versioned_rejects_links_before_stopping_daemon    current/versions 符号链接先拒 unsafe_path 且不停 daemon(contract-cleanup)
+- test_uninstall_versioned_corrupt_pointer_still_cleans_canonical 损坏指针诚实状态且正常卸载清空规范路径全集(contract-cleanup)
+- test_apply_uninstall_payload_rejects_invalid_purge_before_renames 非法 purge 载荷先报 bad_payload, 规范路径与任务零改动(contract-cleanup)
+- test_cli_status_and_uninstall_versioned_contract                 host.status/host.uninstall 输出旧字段兼容且增量补 active_version/versions_kept/current/versions(contract-cleanup)
+- test_apply_uninstall_verification_failure_after_commit_no_rollback 提权侧提交点后复核失败抛 remove_failed, 登记延迟删除/告警且不回滚(F4/F7/F12)
+- test_uninstall_parent_verification_failure_covers_recreated_canonical 父侧复核覆盖窗口内重建的规范路径 runtime, 抛 remove_failed(F8/F12)
+- test_uninstall_versioned_rejects_links_inside_versions_tree       versions 树内链接条目父子两侧均拒 unsafe_path, 不先停 daemon 且 victim 完好(F3/F13)
+- test_uninstall_versions_iterdir_oserror_maps_unsafe_path         versions.iterdir 的 OSError 归一为 unsafe_path(F9)
+- test_discard_committed_path_deletes_child_links_without_following 退役物树内子项链接按链接本身删并剪枝, junction 用 os.rmdir(F1/F5/F6/F14)
+- test_sweep_stale_uninstall_trash_does_not_follow_links           陈旧退役物同名链接只删链接本身不跟随(F2)
+- test_cli_status_and_uninstall_incremental_branches               versions_kept 空兜底/active_version 缺省/layout 降级提示与 current/versions 组合(F10/F16)
+- test_versions_kept_filters_invalid_names_links_and_oserror       _versions_kept 排除非法名/文件/链接与 OSError 兜底, inspect missing 默认值(F17)
+- test_inspect_launcher_error_survives_combined_marker_and_pointer_faults 启动器损坏叠加指针与 marker 故障时 error 仍含「固定启动器」(F21)
+- test_apply_uninstall_pinning_failure_on_versions_replacement 提权卸载 versions 在钉扎与 rename 间被换链接时 unsafe_path 零改名(F27/F3)
+- test_apply_uninstall_post_rename_trash_link_rolls_back       rename 后 trash 为链接时 unsafe_path 并逆序回滚不删任务(F27)
+- test_assert_tree_entries_safe_rejects_nested_links_and_link_base 递归预检拒树深层链接与链接根(F26/F28)
+- test_link_is_dir_true_branch_disposes_via_rmdir             _link_is_dir junction 分支经 os.rmdir 即时删链接(F29/F6)
+- test_apply_uninstall_verification_failure_residual_branch   提交点后复核失败且延迟删除不可用时落 cleanup_residual 与「未能删除」告警(F31)
+- test_uninstall_warning_readback_on_postcommit_failure       提交点后失败父侧回读 warning_path 合并残留明细(F25)
+- test_discard_committed_path_iterdir_oserror_fallback        _delete_tree iterdir OSError 走 _dispose_path 登记不裸抛(F32)
+- test_discard_committed_path_physical_path_escape_blocked    退役物节点物理路径越界时记 residual 不删树外 victim(F22)
+- test_dangling_junction_rejected_on_both_uninstall_sides     悬空 junction 父子两侧均报 unsafe_path 且不停 daemon(F23/F24)
+- test_install_tx_rejects_current_and_versions_links          _install_tx_locked 拒 current/versions 链接 corrupt_install 零部署副作用(F33)
 """
 from __future__ import annotations
 
@@ -1370,13 +1402,23 @@ class UninstallFlowTest(InstallFlowBase):
         self.assertFalse(hi.version_path(self.root).exists())
 
     def test_uninstall_sweeps_stale_uninstalling_trash(self):
+        """F15: 全部 4 类 uninstalling 前缀(含 .current./.versions.)的陈旧退役物均被清扫无残留。"""
         self.install()
-        stale = self.root / ".runtime.uninstalling.old.1"
-        stale.mkdir()
-        (stale / "leftover.py").write_text("old\n", encoding="utf-8")
+        # F30: 硬编码四类前缀字面量, 不依赖实现自身 _uninstall_trash_prefixes() 作 oracle
+        stales = []
+        for name in (
+            ".runtime.uninstalling.old.1", ".current.uninstalling.old.1",
+            ".versions.uninstalling.old.1", ".version.json.uninstalling.old.1",
+        ):
+            stale = self.root / name
+            stale.mkdir()
+            (stale / "leftover.py").write_text("old\n", encoding="utf-8")
+            stales.append(stale)
         result = self.uninstall()
         self.assertTrue(result["runtime_removed"])
-        self.assertFalse(stale.exists())
+        for stale in stales:
+            self.assertFalse(stale.exists(), f"陈旧退役物残留: {stale}")
+        self.assertEqual([p.name for p in self.root.iterdir() if ".uninstalling." in p.name], [])
 
     def test_uninstall_apply_stops_daemon_restarted_during_uac(self):
         """UAC 等待窗口内任务被重新拉起: 提权侧改文件前再停一次(含 /End 失效回退定点结束)。"""
@@ -1656,6 +1698,15 @@ class UninstallWithoutRootTest(InstallFlowBase):
         self.assertEqual(self.delete_calls, 1)
         self.assertFalse(result["runtime_removed"])
         self.assertFalse(result["marker_removed"])
+        # F18/F21: 增量契约四字段在「安装根缺失」分支的默认值固定, CLI 抑制 current/versions 增量行
+        self.assertFalse(result["current_removed"])
+        self.assertFalse(result["versions_removed"])
+        self.assertIsNone(result["active_version"])
+        self.assertEqual(result["versions_kept"], [])
+        rc, out = _run_cli_uninstall(self.root, self.data)
+        self.assertEqual(rc, 0)
+        self.assertNotIn("current=", out)
+        self.assertNotIn("versions=", out)
 
     def test_uninstall_without_root_marks_unknown_instead_of_absent(self):
         self.task_state = "unknown"
@@ -3688,6 +3739,11 @@ class LayoutPointerTests(unittest.TestCase):
         self.root = self.base / "install"
         self.data = self.base / "data"
         self.root.mkdir()
+        # 临时目录不做真实 WinACL 加固(与 InstallTxTests.setUp 一致, 真 ACL 仅留给 RealAclTest),
+        # 避免非提权会话调用 SetNamedSecurityInfoW 报 WinError 1307(F19)
+        self.stack = contextlib.ExitStack()
+        self.addCleanup(self.stack.close)
+        self.stack.enter_context(mock.patch.object(hi, "_apply_protected_acl", return_value=None))
 
     def _setup_version_layout(self, version: str = "1.0.1", daemon_source: str | None = None):
         """建一份自洽的新布局: versions/<ver>-<digest8>/ 含 runtime .py + version.json, current 指向它。"""
@@ -5021,6 +5077,823 @@ class InstallTxTests(InstallFlowBase):
         self.assertEqual(ctx.exception.code, "version_deploy_failed")
         self.assertEqual(len(backups), 1)
         self.assertIn(backups[0], str(ctx.exception))
+
+
+class ContractCleanupTests(InstallTxTests):
+    """contract-cleanup: 对外契约兼容(resolver 接缝闭合) + 卸载规范路径全集 + 旧扁平兼容。"""
+
+    def run_capture(self, func, *args, **kwargs):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = func(*args, **kwargs)
+        return rc, out.getvalue()
+
+    def _assert_canonical_cleared(self):
+        for path in (hi.runtime_dir(self.root), hi.current_path(self.root),
+                     hi.versions_dir(self.root), hi.version_path(self.root)):
+            self.assertFalse(path.exists() or path.is_symlink(), f"规范路径残留: {path}")
+        leftovers = [p.name for p in self.root.iterdir() if ".uninstalling." in p.name]
+        self.assertEqual(leftovers, [], f"退役物残留: {leftovers}")
+
+    def test_inspect_versioned_keeps_legacy_fields_and_adds_new(self):
+        """新布局旧字段照旧(runtime_dir=活动版本目录的 runtime), 增量补 active_version/versions_kept/layout。"""
+        info = self.inspect()
+        for key in ("install_root", "runtime_dir", "data_dir", "version", "installed",
+                    "runtime_state", "runtime_current", "task_state", "task_signature_matches",
+                    "task_current", "task_command", "error"):
+            self.assertIn(key, info)
+        self.assertEqual(info["install_root"], str(self.root))
+        self.assertEqual(info["runtime_dir"], str(hi.version_dir(self.root, self.baseline_name)))
+        self.assertEqual(info["data_dir"], str(self.data))
+        self.assertEqual(info["version"], hi.RUNTIME_VERSION)
+        self.assertTrue(info["installed"])
+        self.assertEqual(info["runtime_state"], "current")
+        self.assertTrue(info["runtime_current"])
+        self.assertEqual(info["task_state"], "present")
+        self.assertTrue(info["task_signature_matches"])
+        self.assertTrue(info["task_current"])
+        self.assertIsNone(info["error"])
+        self.assertEqual(info["active_version"], self.baseline_name)
+        self.assertEqual(info["versions_kept"], [self.baseline_name])
+        self.assertEqual(info["layout"], "versioned")
+
+        older = self._add_older_version_dir().name
+        info2 = self.inspect()
+        self.assertEqual(info2["active_version"], self.baseline_name)
+        self.assertEqual(info2["versions_kept"], sorted([self.baseline_name, older]))
+        self.assertEqual(info2["runtime_dir"], str(hi.version_dir(self.root, self.baseline_name)))
+
+    def test_inspect_versioned_ignores_corrupt_root_version_json(self):
+        """migration 声明的接缝: 新布局 status/uninstall 全走 resolver, 不读根 version.json。"""
+        (self.root / "version.json").write_text("{corrupt", encoding="utf-8")
+        with mock.patch.object(hi, "read_version_marker", side_effect=AssertionError("新布局不应读根 version.json")):
+            info = self.inspect()
+        self.assertEqual(info["runtime_state"], "current")
+        self.assertTrue(info["installed"])
+        self.assertEqual(info["active_version"], self.baseline_name)
+        self.assertIsNone(info["error"])
+        with mock.patch.object(hi, "read_version_marker", side_effect=AssertionError("新布局不应读根 version.json")):
+            result = self.uninstall()
+        self.assertIsNone(result["marker_error"])
+        self.assertTrue(result["versions_removed"])
+        self.assertFalse((self.root / "version.json").exists())
+        self._assert_canonical_cleared()
+
+    def test_inspect_flat_layout_honest_contract(self):
+        """旧扁平安装(尚未 B1 收养): status 诚实兼容、uninstall 正常卸载, 不误判 corrupt。"""
+        self.uninstall()  # 清掉 setUp 的新布局基线, 还原为纯旧扁平安装
+        self.install_legacy(environ=self.env)
+        info = self.inspect()
+        self.assertEqual(info["layout"], "flat")
+        self.assertIsNone(info["active_version"])
+        self.assertEqual(info["versions_kept"], [])
+        self.assertEqual(info["runtime_dir"], str(hi.runtime_dir(self.root)))
+        self.assertEqual(info["version"], hi.RUNTIME_VERSION)
+        self.assertTrue(info["installed"])
+        self.assertEqual(info["runtime_state"], "current")
+        self.assertTrue(info["task_signature_matches"])
+        self.assertIsNone(info["error"])
+
+        self.place_data()
+        result = self.uninstall()
+        self.assertTrue(result["runtime_removed"])
+        self.assertTrue(result["marker_removed"])
+        self.assertTrue(result["task_removed"])
+        self.assertFalse(result["current_removed"])
+        self.assertFalse(result["versions_removed"])
+        self.assertFalse(hi.runtime_dir(self.root).exists())
+        self.assertFalse(hi.version_path(self.root).exists())
+        self.assertTrue((self.data / "sessions" / "sessions.txt").is_file())
+
+    def test_uninstall_versioned_clears_canonical_path_set(self):
+        """规范路径全集(runtime/current/versions/任务)由提权事务统一删除并复核清空。"""
+        self.place_data()
+        result = self.uninstall()
+        self.assertTrue(result["runtime_removed"])
+        self.assertTrue(result["current_removed"])
+        self.assertTrue(result["versions_removed"])
+        self.assertTrue(result["marker_removed"])
+        self.assertTrue(result["task_removed"])
+        self.assertEqual(result["task_state"], "absent")
+        self.assertEqual(result["active_version"], self.baseline_name)
+        self.assertEqual(result["versions_kept"], [self.baseline_name])
+        self.assertEqual(result["data_state"], "preserved")
+        self._assert_canonical_cleared()
+        self.assertTrue((self.data / "sessions" / "sessions.txt").is_file())
+
+    def test_uninstall_versioned_clears_canonical_and_reinstall_fresh(self):
+        """卸载无 <root>/runtime 残留, 下次 install 走版本事务而非 B1 误判旧扁平布局。"""
+        self.uninstall()
+        self._assert_canonical_cleared()
+        result = self.install()
+        expected = hi.version_dir_name(hi.RUNTIME_VERSION, hi.build_source_manifest(str(self.src))["digest"])
+        self.assertNotIn("adopted_name", result)
+        self.assertEqual(hi.resolve_active_version(self.root)["name"], expected)
+        self.assertTrue(hi.launcher_path(self.root).is_file())
+        self.assertEqual(hi.read_current(self.root), expected)
+
+    def test_uninstall_versioned_purge_data_boundary(self):
+        """purge_data 仍只清 sessions/jobs/logs; 版本目录删除属常规动作不受其控制, 数据边界守恒。"""
+        self.place_data()
+        result = self.uninstall(purge_data=True)
+        self.assertEqual(result["data_state"], "purged")
+        self.assertEqual(len(result["purged_dirs"]), 3)
+        for name in ("sessions", "jobs", "logs"):
+            self.assertFalse((self.data / name).exists(), name)
+        self.assertTrue((self.data / "other.txt").is_file())
+        self.assertTrue(result["versions_removed"])
+        self.assertTrue(result["current_removed"])
+        self._assert_canonical_cleared()
+
+    def test_uninstall_versioned_without_purge_keeps_data(self):
+        """默认卸载不 purge 也删规范路径全集, 数据原样保留。"""
+        self.place_data()
+        result = self.uninstall(purge_data=False)
+        self.assertEqual(result["data_state"], "preserved")
+        self.assertEqual(result["purged_dirs"], [])
+        self.assertTrue(result["versions_removed"])
+        self._assert_canonical_cleared()
+        for name in ("sessions", "jobs", "logs"):
+            self.assertTrue((self.data / name / f"{name}.txt").is_file(), name)
+
+    def test_uninstall_versioned_task_delete_failure_rolls_back_full_set(self):
+        """提交点前失败: 规范路径全集逆序回滚 + 恢复 daemon, 不留半卸载态。"""
+        self.running = True
+        self.task_state = "present"
+        launcher_before = hi.launcher_path(self.root).read_bytes()
+        current_before = hi.read_current(self.root)
+        probe_states = iter(["present", "unknown", "present"])
+
+        def _delete_noop():
+            self.delete_calls += 1
+
+        with mock.patch.object(hi, "_task_state", side_effect=lambda: next(probe_states, "present")), \
+                mock.patch.object(hi, "_delete_task", side_effect=_delete_noop):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "task_query_failed")
+        self.assertEqual(hi.read_current(self.root), current_before)
+        self.assertEqual(hi.launcher_path(self.root).read_bytes(), launcher_before)
+        self.assertTrue(hi.version_dir(self.root, self.baseline_name).is_dir())
+        self.assertEqual(hi.resolve_active_version(self.root)["name"], self.baseline_name)
+        self.assertEqual(self.task_state, "present")
+        leftovers = [p.name for p in self.root.iterdir() if ".uninstalling." in p.name]
+        self.assertEqual(leftovers, [])
+
+    def test_uninstall_versioned_deferred_delete_reports_and_clears_canonical(self):
+        """F20: 占用 -> os.rmdir WinError 32 -> 真实 _discard_committed_path -> _schedule_delete_on_reboot
+        -> deferred/warnings 落盘的真实集成链路, 规范路径全清空。"""
+        self.schedule_delete = True
+        real_rmdir = hi.os.rmdir
+        real_write_warning = hi._write_warning_file
+        warning_payloads: list[dict] = []
+
+        def _rmdir(path):
+            if ".versions.uninstalling." in str(path):
+                raise _winerror_oserror(32, "目录仍被占用")
+            return real_rmdir(path)
+
+        def _spy_write_warning(payload, warnings, extra=None):
+            real_write_warning(payload, warnings, extra=extra)
+            warning_payloads.append(hi._read_warning_payload(payload))
+
+        with mock.patch.object(hi.os, "rmdir", side_effect=_rmdir), \
+                mock.patch.object(hi, "_write_warning_file", side_effect=_spy_write_warning):
+            result = self.uninstall()
+        self.assertTrue(result["versions_removed"])
+        self.assertTrue(result["task_removed"])
+        self.assertTrue(self.deferred_paths)
+        self.assertTrue(any(".versions.uninstalling." in p for p in result["cleanup_deferred"]))
+        self.assertEqual(result["cleanup_residual"], [])
+        self.assertTrue(warning_payloads)
+        self.assertTrue(any("重启后删除" in w for w in warning_payloads[0].get("warnings", [])))
+        self.assertTrue(any(".versions.uninstalling." in p
+                            for p in warning_payloads[0].get("cleanup_deferred", [])))
+        self.assertEqual(self.task_state, "absent")
+        for path in (hi.runtime_dir(self.root), hi.current_path(self.root),
+                     hi.versions_dir(self.root), hi.version_path(self.root)):
+            self.assertFalse(path.exists() or path.is_symlink(), f"规范路径残留: {path}")
+
+    def test_uninstall_versioned_rejects_links_before_stopping_daemon(self):
+        """current/versions 为符号链接时先拒 unsafe_path, 不先停 daemon。"""
+        self.running = True
+        outside = self.base / "outside"
+        outside.mkdir()
+        for target in (hi.current_path(self.root), hi.versions_dir(self.root)):
+            with self.subTest(target=target.name):
+                backup = self.base / f"backup-{target.name}"
+                target.rename(backup)
+                target.symlink_to(outside, target_is_directory=True)
+                self.running = True
+                self.stop_calls = 0
+                try:
+                    with self.assertRaises(hi.InstallError) as ctx:
+                        self.uninstall()
+                    self.assertEqual(ctx.exception.code, "unsafe_path")
+                    self.assertEqual(self.stop_calls, 0)
+                    self.assertTrue(self.running)
+                finally:
+                    target.unlink()
+                    backup.rename(target)
+
+    def test_uninstall_versioned_corrupt_pointer_still_cleans_canonical(self):
+        """指针损坏时 status 诚实报 corrupt, 卸载仍清空规范路径全集。"""
+        hi.current_path(self.root).write_text("bad-name\n", encoding="utf-8")
+        info = self.inspect()
+        self.assertEqual(info["runtime_state"], "corrupt")
+        self.assertEqual(info["layout"], "versioned")
+        self.assertIsNone(info["active_version"])
+        self.assertEqual(info["versions_kept"], [self.baseline_name])
+        self.assertIn("活动版本指针格式非法", info["error"] or "")
+        result = self.uninstall()
+        self.assertIsNotNone(result["marker_error"])
+        self.assertTrue(result["runtime_removed"])
+        self.assertTrue(result["current_removed"])
+        self.assertTrue(result["versions_removed"])
+        self._assert_canonical_cleared()
+        # 损坏布局下 purge 根外数据目录仍须明确拒绝
+        self._setup_baseline()
+        hi.current_path(self.root).write_text("bad-name\n", encoding="utf-8")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.uninstall(str(self.root), environ={"COMMANDS_HOST_DATA_DIR": str(self.base / "outside-data")},
+                         purge_data=True)
+        self.assertEqual(ctx.exception.code, "purge_refused")
+
+    def test_apply_uninstall_payload_rejects_invalid_purge_before_renames(self):
+        """非法 purge 载荷在任何规范路径/任务改动之前报 bad_payload。"""
+        payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "uninstall",
+            "root": str(self.root),
+            "delete_task": True,
+            "remove_runtime": True,
+            "remove_current": True,
+            "remove_versions": True,
+            "purge": True,
+            "data_dir": str(self.data),
+            "purge_targets": ["../escape"],
+        }
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi.apply_payload(payload)
+        self.assertEqual(ctx.exception.code, "bad_payload")
+        self.assertTrue(hi.runtime_dir(self.root).is_dir())
+        self.assertTrue(hi.current_path(self.root).is_file())
+        self.assertTrue(hi.versions_dir(self.root).is_dir())
+        self.assertEqual(self.task_state, "present")
+        self.assertEqual(self.delete_calls, 0)
+
+    def test_cli_status_and_uninstall_versioned_contract(self):
+        """host.status/host.uninstall 输出旧字段兼容 + 增量补 active_version/versions_kept/current/versions。"""
+        status_resp = {
+            "ok": True, "code": "ok", "runtime_version": hi.RUNTIME_VERSION, "daemon_pid": 88,
+            "queue": {"running": [], "queued": []}, "active_jobs": [],
+        }
+        real_manifest = hi.build_source_manifest
+        with mock.patch.object(hi, "build_source_manifest", side_effect=lambda *a, **k: real_manifest(str(self.src))), \
+                mock.patch.object(cli, "_require_current_token", return_value="tok"), \
+                mock.patch.object(cli, "_control", return_value=status_resp):
+            rc, out = self.run_capture(cli.cmd_status, str(self.root))
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"install_root={self.root}", out)
+        self.assertIn(f"installed=yes version={hi.RUNTIME_VERSION}", out)
+        self.assertIn("runtime=current", out)
+        self.assertIn("task=present", out)
+        self.assertIn(f"active_version={self.baseline_name}", out)
+        self.assertIn(f"versions_kept={self.baseline_name}", out)
+
+        rc, out = self.run_capture(cli.cmd_uninstall, str(self.root))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("runtime=removed", out)
+        self.assertIn("marker=removed", out)
+        self.assertIn(f"task={hi.TASK_NAME} removed", out)
+        self.assertIn("data=preserved", out)
+        self.assertIn("current=removed versions=removed", out)
+        self._assert_canonical_cleared()
+
+    def _elevated_uninstall_payload(self, **overrides):
+        payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "uninstall",
+            "root": str(self.root),
+            "error_path": str(self.root / ".test-error.json"),
+            "warning_path": str(self.root / ".test-warning.json"),
+            "delete_task": True,
+            "remove_runtime": True,
+            "remove_current": True,
+            "remove_versions": True,
+            "remove_marker": True,
+            "stop_daemon": False,
+            "purge": False,
+            "data_dir": str(self.data),
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_apply_uninstall_verification_failure_after_commit_no_rollback(self):
+        """F12/F4/F7: 提权侧提交点后规范路径复核失败抛 remove_failed, 登记延迟删除/告警且不回滚。"""
+        self.running = True
+        self.task_state = "present"
+        payload = self._elevated_uninstall_payload()
+        rename_calls = []
+        real_rename_with_retry = hi._rename_with_retry
+        deferred: list[str] = []
+
+        def _spy_rename_with_retry(src, dst, **kwargs):
+            rename_calls.append((str(src), str(dst)))
+            return real_rename_with_retry(src, dst, **kwargs)
+
+        with mock.patch.object(hi.os, "rename", return_value=None), \
+                mock.patch.object(hi, "_rename_with_retry", side_effect=_spy_rename_with_retry), \
+                mock.patch.object(hi, "_schedule_delete_on_reboot",
+                                  side_effect=lambda p: (deferred.append(str(p)), True)[1]):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.apply_payload(payload)
+        self.assertEqual(ctx.exception.code, "remove_failed")
+        self.assertIn("规范路径删除后仍存在", str(ctx.exception))
+        self.assertEqual(len(rename_calls), 3, "提交后复核失败不得逆序回滚 rename")
+        self.assertEqual(self.task_state, "absent")
+        self.assertEqual(self.start_calls, 0, "提交后失败不得重启 daemon")
+        self.assertEqual(len(deferred), 3, "规范路径全集的残留均应登记延迟删除")
+        warning = hi._read_warning_payload(payload)
+        self.assertEqual(len(warning.get("cleanup_deferred", [])), 3)
+
+    def test_uninstall_parent_verification_failure_covers_recreated_canonical(self):
+        """F12/F8: 父侧复核覆盖窗口内重建的规范路径(如 runtime), 抛 remove_failed 且不吞。"""
+        self.running = True
+        self.task_state = "present"
+
+        def _fake_apply(_payload):
+            for path in hi._canonical_uninstall_paths(self.root).values():
+                if path.is_dir():
+                    hi.shutil.rmtree(path)
+                elif path.exists() or path.is_symlink():
+                    path.unlink()
+            hi.runtime_dir(self.root).mkdir()
+            self.task_state = "absent"
+            return {"task_removed": True}
+
+        with mock.patch.object(hi, "_invoke_apply", side_effect=_fake_apply):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "remove_failed")
+        self.assertIn("规范路径删除后仍存在(runtime)", str(ctx.exception))
+        self.assertEqual(self.task_state, "absent")
+        self.assertEqual(self.start_calls, 0)
+
+    def test_uninstall_versioned_rejects_links_inside_versions_tree(self):
+        """F13/F3: versions 树内链接条目在父子两侧均报 unsafe_path, 不先停 daemon 且 victim 完好。"""
+        outside = self.base / "outside-victim"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        link = hi.versions_dir(self.root) / "escape"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("当前环境无创建符号链接权限")
+        try:
+            self.running = True
+            self.stop_calls = 0
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+            self.assertEqual(ctx.exception.code, "unsafe_path")
+            self.assertEqual(self.stop_calls, 0)
+            self.assertEqual(self.task_state, "present")
+            self.assertTrue((outside / "keep.txt").is_file())
+            with self.assertRaises(hi.InstallError) as ctx2:
+                hi.apply_payload(self._elevated_uninstall_payload())
+            self.assertEqual(ctx2.exception.code, "unsafe_path")
+            self.assertEqual(self.task_state, "present")
+            self.assertTrue((outside / "keep.txt").is_file())
+        finally:
+            link.unlink()
+
+    def test_uninstall_versions_iterdir_oserror_maps_unsafe_path(self):
+        """F9: versions.iterdir() 的 OSError 在父子两侧归一为 unsafe_path, 不裸抛 OSError。"""
+        with mock.patch.object(hi.Path, "iterdir", side_effect=OSError("denied")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        with mock.patch.object(hi.Path, "iterdir", side_effect=OSError("denied")):
+            with self.assertRaises(hi.InstallError) as ctx2:
+                hi.apply_payload(self._elevated_uninstall_payload())
+        self.assertEqual(ctx2.exception.code, "unsafe_path")
+
+    def test_discard_committed_path_deletes_child_links_without_following(self):
+        """F14/F1/F5/F6: 退役物树内子项链接按链接本身删除并剪枝, victim 完好; junction 用 os.rmdir。"""
+        outside = self.base / "victim-outside"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        trash = self.root / f".versions.uninstalling.test-{os.getpid()}"
+        trash.mkdir()
+        (trash / "real.txt").write_text("del", encoding="utf-8")
+        sub = trash / "sub"
+        sub.mkdir()
+        (sub / "deep.txt").write_text("del", encoding="utf-8")
+        symlink = trash / "escape"
+        nested_link = sub / "nested-escape"
+        try:
+            symlink.symlink_to(outside, target_is_directory=True)
+            nested_link.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("当前环境无创建符号链接权限")
+        deferred, residual = hi._discard_committed_path(trash)
+        self.assertEqual(deferred, [])
+        self.assertEqual(residual, [])
+        self.assertFalse(trash.exists())
+        self.assertTrue((outside / "keep.txt").is_file())
+        calls = {"rmdir": [], "remove": []}
+        with mock.patch.object(hi.os, "rmdir", side_effect=lambda p: calls["rmdir"].append(str(p))), \
+                mock.patch.object(hi.os, "remove", side_effect=lambda p: calls["remove"].append(str(p))):
+            hi._dispose_path(Path("any-junction"), is_dir=True)
+            hi._dispose_path(Path("any-symlink"), is_dir=False)
+        self.assertEqual(calls["rmdir"], ["any-junction"])
+        self.assertEqual(calls["remove"], ["any-symlink"])
+
+    def test_sweep_stale_uninstall_trash_does_not_follow_links(self):
+        """F2: 提权事务开头清扫同名 junction/符号链接只删链接本身, 不跟随到树外。"""
+        outside = self.base / "outside-sweep"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        link = self.root / f".versions.uninstalling.planted-{os.getpid()}"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("当前环境无创建符号链接权限")
+        deferred, residual = hi._sweep_stale_uninstall_trash(self.root)
+        self.assertEqual(deferred, [])
+        self.assertEqual(residual, [])
+        self.assertFalse(link.exists() or link.is_symlink())
+        self.assertTrue((outside / "keep.txt").is_file())
+
+    def test_cli_status_and_uninstall_incremental_branches(self):
+        """F16/F10: versions_kept 空兜底、active_version 缺省、layout 降级提示与 current/versions 组合。"""
+        status_resp = {
+            "ok": True, "code": "ok", "runtime_version": hi.RUNTIME_VERSION, "daemon_pid": 88,
+            "queue": {"running": [], "queued": []}, "active_jobs": [],
+        }
+        cases = [
+            ({"active_version": None, "versions_kept": [], "layout": "versioned"},
+             "versions_kept=- layout=versioned", "install_note=活动版本指针不可用"),
+            ({"active_version": None, "versions_kept": ["v1"], "layout": "versioned"},
+             "versions_kept=v1 layout=versioned", "install_note=活动版本指针不可用"),
+            ({"active_version": "v1", "versions_kept": [], "layout": "versioned"},
+             "active_version=v1 versions_kept=- layout=versioned", None),
+            ({"active_version": None, "versions_kept": [], "layout": "missing"},
+             "versions_kept=- layout=missing", None),
+        ]
+        with mock.patch.object(cli, "_require_current_token", return_value="tok"), \
+                mock.patch.object(cli, "_control", return_value=status_resp):
+            for info, expected, note in cases:
+                with self.subTest(info=info):
+                    with mock.patch.object(cli, "_install_info", return_value=info):
+                        rc, out = self.run_capture(cli.cmd_status, str(self.root))
+                    self.assertEqual(rc, 0, out)
+                    self.assertIn(expected, out)
+                    if note:
+                        self.assertIn(note, out)
+                    else:
+                        self.assertNotIn("install_note=活动版本指针不可用", out)
+                    if not info["active_version"]:
+                        self.assertNotIn("active_version=", out)
+        for cur, vers in ((True, False), (False, True), (False, False)):
+            with self.subTest(current_removed=cur, versions_removed=vers):
+                result = {
+                    "install_root": str(self.root), "runtime_removed": False,
+                    "marker_removed": False, "task_state": "absent", "task_removed": False,
+                    "data_state": "preserved", "data_dir": str(self.data),
+                    "current_removed": cur, "versions_removed": vers,
+                }
+                with mock.patch.object(hi, "uninstall", return_value=result):
+                    rc, out = self.run_capture(cli.cmd_uninstall, str(self.root))
+                self.assertEqual(rc, 0, out)
+                if cur or vers:
+                    self.assertIn(f"current={'removed' if cur else 'absent'} "
+                                  f"versions={'removed' if vers else 'absent'}", out)
+                else:
+                    self.assertNotIn("current=", out)
+                    self.assertNotIn("versions=", out)
+
+    def test_versions_kept_filters_invalid_names_links_and_oserror(self):
+        """F17: _versions_kept 排除非法命名/文件/链接, OSError 兜底 [] 且 inspect missing 默认值固定。"""
+        versions = hi.versions_dir(self.root)
+        (versions / "not-a-version").mkdir()
+        (versions / "1.0.1-aaaaaaaa").write_text("file", encoding="utf-8")
+        outside = self.base / "versions-outside"
+        outside.mkdir()
+        try:
+            (versions / "2.0.0-bbbbbbbb").symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("当前环境无创建符号链接权限")
+        self.assertEqual(hi._versions_kept(self.root), [self.baseline_name])
+        self.assertEqual(self.inspect()["versions_kept"], [self.baseline_name])
+        with mock.patch.object(hi.Path, "iterdir", side_effect=OSError("denied")):
+            self.assertEqual(hi._versions_kept(self.root), [])
+        info = hi.inspect_install(str(self.base / "missing-root"), environ=self.env, check_task=False)
+        self.assertEqual(info["layout"], "missing")
+        self.assertIsNone(info["active_version"])
+        self.assertEqual(info["versions_kept"], [])
+
+    def test_inspect_launcher_error_survives_combined_marker_and_pointer_faults(self):
+        """F21: 启动器损坏叠加 current 指针损坏与活动版本 marker 篡改时 error 仍含「固定启动器」。"""
+        hi.launcher_path(self.root).write_text("# tampered\n", encoding="utf-8")
+        hi.current_path(self.root).write_text("bad-name\n", encoding="utf-8")
+        (hi.version_dir(self.root, self.baseline_name) / hi.VERSION_FILENAME).write_text(
+            "{corrupt", encoding="utf-8"
+        )
+        info = self.inspect()
+        self.assertEqual(info["runtime_state"], "corrupt")
+        self.assertIn("固定启动器", info["error"] or "")
+
+    def test_apply_uninstall_pinning_failure_on_versions_replacement(self):
+        """F27: versions 在 _pinned_versions_guard 与 rename 之间被换成树外链接, check 抛 unsafe_path 零改名。"""
+        outside = self.base / "outside-pin"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        versions = hi.versions_dir(self.root)
+        backup = self.base / "versions-backup"
+        rename_calls = []
+
+        def _plant_junction_on_sweep(root):
+            versions.rename(backup)
+            versions.symlink_to(outside, target_is_directory=True)
+            return [], []
+
+        real_rename = hi.os.rename
+
+        def _spy_rename(src, dst, **kwargs):
+            rename_calls.append((str(src), str(dst)))
+            return real_rename(src, dst)
+
+        try:
+            with mock.patch.object(hi, "_sweep_stale_uninstall_trash", side_effect=_plant_junction_on_sweep), \
+                    mock.patch.object(hi.os, "rename", side_effect=_spy_rename):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi.apply_payload(self._elevated_uninstall_payload())
+            self.assertEqual(ctx.exception.code, "unsafe_path")
+            trash_renames = [call for call in rename_calls if ".uninstalling." in call[1]]
+            self.assertEqual(trash_renames, [], "钉扎失败应零退役物 rename")
+            self.assertEqual(self.delete_calls, 0)
+            self.assertEqual(self.task_state, "present")
+            self.assertTrue((outside / "keep.txt").is_file())
+        finally:
+            if versions.is_symlink():
+                versions.unlink()
+            if backup.exists():
+                backup.rename(versions)
+
+    def test_apply_uninstall_post_rename_trash_link_rolls_back(self):
+        """F27: rename 后 trash[key] 为链接时复核抛 unsafe_path 并逆序回滚, 不删任务。"""
+        outside = self.base / "outside-trash-link"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        real_rename = hi.os.rename
+        planted = []
+
+        def _rename_plant_link(src, dst):
+            real_rename(src, dst)
+            if "versions.uninstalling." in str(dst):
+                hidden = self.base / "hidden-versions"
+                real_rename(dst, hidden)
+                os.symlink(outside, dst, target_is_directory=True)
+                planted.append((Path(dst), hidden))
+
+        try:
+            with mock.patch.object(hi.os, "rename", side_effect=_rename_plant_link):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi.apply_payload(self._elevated_uninstall_payload())
+            self.assertEqual(ctx.exception.code, "unsafe_path")
+            self.assertEqual(self.delete_calls, 0)
+            self.assertEqual(self.task_state, "present")
+            self.assertTrue((outside / "keep.txt").is_file())
+        finally:
+            for link, hidden in planted:
+                if link.is_symlink():
+                    link.unlink()
+                if hidden.exists():
+                    real_rename(hidden, link)
+            # 回滚可能把 planted 符号链接 rename 回 versions, 复位为真实目录
+            versions = hi.versions_dir(self.root)
+            if versions.is_symlink():
+                versions.unlink()
+            backup = self.base / "versions-final-backup"
+            if backup.exists():
+                backup.rename(versions)
+
+    def test_assert_tree_entries_safe_rejects_nested_links_and_link_base(self):
+        """F28/F26: recursive=True 拒 versions/runtime 深层链接; base 本身为链接报 unsafe_path。"""
+        outside = self.base / "outside-nested"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        self.running = True
+        self.stop_calls = 0
+        for label, link_path, payload in (
+            ("versions-nested", hi.version_dir(self.root, self.baseline_name) / "sub" / "escape",
+             self._elevated_uninstall_payload(stop_daemon=True, remove_runtime=False, remove_current=False,
+                                              remove_marker=False, delete_task=False)),
+            ("runtime", hi.runtime_dir(self.root) / "escape",
+             self._elevated_uninstall_payload(stop_daemon=True, remove_versions=False, remove_current=False,
+                                              remove_marker=False, delete_task=False)),
+        ):
+            with self.subTest(label=label):
+                link_path.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    link_path.symlink_to(outside, target_is_directory=True)
+                except (OSError, NotImplementedError):
+                    self.skipTest("当前环境无创建符号链接权限")
+                try:
+                    with self.assertRaises(hi.InstallError) as ctx:
+                        hi.apply_payload(payload)
+                    self.assertEqual(ctx.exception.code, "unsafe_path")
+                    self.assertEqual(self.stop_calls, 0)
+                    self.assertEqual(self.task_state, "present")
+                    self.assertTrue((outside / "keep.txt").is_file())
+                finally:
+                    link_path.unlink()
+        with self.subTest(label="link-base"):
+            link = self.root / "link-base"
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("当前环境无创建符号链接权限")
+            try:
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._assert_tree_entries_safe(link, recursive=True)
+                self.assertEqual(ctx.exception.code, "unsafe_path")
+            finally:
+                link.unlink()
+
+    def test_link_is_dir_true_branch_disposes_via_rmdir(self):
+        """F29: _link_is_dir 命中 junction(True) 时 _delete_tree 走 os.rmdir 即时删链接本身。"""
+        outside = self.base / "outside-junction"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        trash = self.root / f".versions.uninstalling.junction-{os.getpid()}"
+        trash.mkdir()
+        junction = trash / "planted"
+        try:
+            junction.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("当前环境无创建符号链接权限")
+        rmdir_calls = []
+        real_rmdir = hi.os.rmdir
+
+        def _spy_rmdir(p):
+            rmdir_calls.append(str(p))
+            return real_rmdir(p)
+
+        try:
+            with mock.patch.object(hi.Path, "is_junction", autospec=True,
+                                   side_effect=lambda self: self == junction), \
+                    mock.patch.object(hi.os, "rmdir", side_effect=_spy_rmdir):
+                self.assertTrue(hi._link_is_dir(junction))
+                deferred, residual = hi._discard_committed_path(trash)
+            self.assertEqual(deferred, [])
+            self.assertEqual(residual, [])
+            self.assertIn(str(junction), rmdir_calls)
+            self.assertFalse(trash.exists())
+            self.assertTrue((outside / "keep.txt").is_file())
+        finally:
+            if junction.is_symlink():
+                junction.unlink()
+
+    def test_apply_uninstall_verification_failure_residual_branch(self):
+        """F31: 提交点后复核失败且延迟删除不可用时并入 cleanup_residual 与「未能删除」告警, 不回滚。"""
+        self.running = True
+        self.task_state = "present"
+        payload = self._elevated_uninstall_payload()
+        rename_calls = []
+        real_rename_with_retry = hi._rename_with_retry
+
+        def _spy_rename_with_retry(src, dst, **kwargs):
+            rename_calls.append((str(src), str(dst)))
+            return real_rename_with_retry(src, dst, **kwargs)
+
+        with mock.patch.object(hi.os, "rename", return_value=None), \
+                mock.patch.object(hi, "_rename_with_retry", side_effect=_spy_rename_with_retry), \
+                mock.patch.object(hi, "_schedule_delete_on_reboot", return_value=False):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.apply_payload(payload)
+        self.assertEqual(ctx.exception.code, "remove_failed")
+        self.assertEqual(len(rename_calls), 3)
+        self.assertEqual(self.task_state, "absent")
+        self.assertEqual(self.start_calls, 0)
+        warning = hi._read_warning_payload(payload)
+        self.assertEqual(len(warning.get("cleanup_residual", [])), 3)
+        self.assertTrue(any("未能删除" in w for w in warning.get("warnings", [])))
+
+    def test_uninstall_warning_readback_on_postcommit_failure(self):
+        """F25: 提交点后复核失败时父侧回读 warning_path 并把残留明细并入异常与告警。"""
+        out = io.StringIO()
+        with mock.patch.object(hi.os, "rename", return_value=None), \
+                mock.patch.object(hi, "_schedule_delete_on_reboot", return_value=True), \
+                contextlib.redirect_stdout(out):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.uninstall()
+        self.assertEqual(ctx.exception.code, "remove_failed")
+        self.assertIn("重启后删除", str(ctx.exception))
+        self.assertIn("卸载残留明细", out.getvalue())
+
+    def test_discard_committed_path_iterdir_oserror_fallback(self):
+        """F32: _delete_tree 的 iterdir OSError fallback 走 _dispose_path 登记而不裸抛。"""
+        trash = self.root / f".versions.uninstalling.iterdir-{os.getpid()}"
+        trash.mkdir()
+        sub = trash / "sub"
+        sub.mkdir()
+        (sub / "f.txt").write_text("x", encoding="utf-8")
+        real_iterdir = hi.Path.iterdir
+        deferred: list[str] = []
+
+        def _iterdir(self):
+            if Path(self) == sub:
+                raise OSError("access denied")
+            return real_iterdir(self)
+
+        with mock.patch.object(hi.Path, "iterdir", autospec=True, side_effect=_iterdir), \
+                mock.patch.object(hi, "_schedule_delete_on_reboot",
+                                  side_effect=lambda p: (deferred.append(str(p)), True)[1]):
+            d, r = hi._discard_committed_path(trash)
+        self.assertEqual(r, [])
+        self.assertTrue(any(str(sub) == p or sub.name in p for p in deferred + d))
+
+    def test_discard_committed_path_physical_path_escape_blocked(self):
+        """F22: 退役物树内节点物理路径越界时记 residual 且绝不删除树外 victim。"""
+        outside = self.base / "outside-physical"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        trash = self.root / f".versions.uninstalling.phys-{os.getpid()}"
+        trash.mkdir()
+        real_under = hi._physical_path_under
+        with mock.patch.object(hi, "_physical_path_under",
+                               side_effect=lambda base, node, **k: real_under(base, node, **k)
+                               if Path(node) != trash else (_ for _ in ()).throw(
+                                   hi.InstallError("unsafe_path", "假越界"))):
+            d, r = hi._discard_committed_path(trash)
+        self.assertEqual(d, [])
+        self.assertIn(str(trash), r)
+        self.assertTrue((outside / "keep.txt").is_file())
+
+    def test_dangling_junction_rejected_on_both_uninstall_sides(self):
+        """F23/F24: 悬空 junction(exists/is_symlink 均 False) 在父子两侧均报 unsafe_path 且不停 daemon。"""
+        outside = self.base / "nonexistent-dangling"
+        cur = hi.current_path(self.root)
+        cur.unlink()
+        cur.symlink_to(outside, target_is_directory=True)
+        self.running = True
+        self.stop_calls = 0
+        real_is_symlink = hi.Path.is_symlink
+        real_is_junction = hi.Path.is_junction
+        try:
+            with mock.patch.object(hi.Path, "is_symlink", autospec=True,
+                                   side_effect=lambda self: False if self == cur else real_is_symlink(self)), \
+                    mock.patch.object(hi.Path, "is_junction", autospec=True,
+                                      side_effect=lambda self: True if self == cur else real_is_junction(self)):
+                self.assertFalse(cur.exists())
+                with self.assertRaises(hi.InstallError) as ctx:
+                    self.uninstall()
+                self.assertEqual(ctx.exception.code, "unsafe_path")
+                self.assertEqual(self.stop_calls, 0)
+                self.assertEqual(self.task_state, "present")
+            with mock.patch.object(hi.Path, "is_symlink", autospec=True,
+                                   side_effect=lambda self: False if self == cur else real_is_symlink(self)), \
+                    mock.patch.object(hi.Path, "is_junction", autospec=True,
+                                      side_effect=lambda self: True if self == cur else real_is_junction(self)):
+                with self.assertRaises(hi.InstallError) as ctx2:
+                    hi.apply_payload(self._elevated_uninstall_payload())
+                self.assertEqual(ctx2.exception.code, "unsafe_path")
+                self.assertEqual(self.task_state, "present")
+        finally:
+            cur.unlink()
+
+    def test_install_tx_rejects_current_and_versions_links(self):
+        """F33: _install_tx_locked 拒 current/versions 符号链接与联接, corrupt_install 且零部署副作用。"""
+        outside = self.base / "outside-install-tx"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        for target in (hi.current_path(self.root), hi.versions_dir(self.root)):
+            with self.subTest(target=target.name):
+                backup = self.base / f"backup-tx-{target.name}"
+                target.rename(backup)
+                try:
+                    target.symlink_to(outside, target_is_directory=True)
+                    self.order.clear()
+                    self.xmls.clear()
+                    with self.assertRaises(hi.InstallError) as ctx:
+                        self.install(source_dir=str(self.src))
+                    self.assertEqual(ctx.exception.code, "corrupt_install")
+                    self.assertEqual(self.order, [])
+                    self.assertEqual(self.xmls, [])
+                    self.assertTrue((outside / "keep.txt").is_file())
+                finally:
+                    target.unlink()
+                    backup.rename(target)
+        # Windows junction 模拟: _is_link_or_junction 命中即拒
+        with self.subTest(label="junction"):
+            cur = hi.current_path(self.root)
+            with mock.patch.object(hi, "_is_link_or_junction",
+                                   side_effect=lambda p: Path(p) == cur):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    self.install(source_dir=str(self.src))
+                self.assertEqual(ctx.exception.code, "corrupt_install")
 
 
 if __name__ == "__main__":
