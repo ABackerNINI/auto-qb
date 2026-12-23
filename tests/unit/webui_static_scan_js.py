@@ -1129,7 +1129,7 @@ def _scan_frontend_assets():
        frost/golden 的 --accent-hi / --fg-dim 对 --bg-card 与 --bg-row 逐一 >= 4.5:1
        (取最不利背景, 不钉具体色值); 解析不到主题块/令牌或值不是十六进制一律红(反空转)。
        大字 3:1 档本批无明确令牌对, 不为凑数引入本就不过的断言。公式复用
-       tests/unit/test_kb_nav_shell.py:137-149 的 _rel_lum/_contrast 口径(等价纯函数, 不 import 测试模块)。
+       .agents/skills/memory-bank/tests/test_kb_nav_shell.py:142-154 的 _rel_lum/_contrast 口径(等价纯函数, 不 import 测试模块)。
 
     28. 禁英文 token 直出(见 _scan_wording_no_bare_token, 26-12-04 方案 §04 S4):
        qB 内部 state token(missingFiles/metaDL/stalledUP/...)只允许出现在界面文案以外的

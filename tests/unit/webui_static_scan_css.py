@@ -1184,7 +1184,7 @@ def _scan_status_strip_height_lock(problems):
 
 
 # WCAG 静态守阵 #27(26-12-04, 方案 §04 S3a): 亮色主题小字令牌对比度。
-# 相对亮度/对比度公式来源锚点 = tests/unit/test_kb_nav_shell.py:137-149 的 _rel_lum/_contrast
+# 相对亮度/对比度公式来源锚点 = .agents/skills/memory-bank/tests/test_kb_nav_shell.py:142-154 的 _rel_lum/_contrast
 # (WCAG 2.x: 逐通道线性化 -> 0.2126R+0.7152G+0.0722B -> (L亮+0.05)/(L暗+0.05))。
 # 这里实现等价纯函数而非 import 测试模块(扫描模块不许反向依赖 tests)。
 _LIGHT_WCAG_MIN_SMALL = 4.5

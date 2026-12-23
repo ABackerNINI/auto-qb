@@ -81,7 +81,7 @@ D12 统一落点 + D13 宽容回落 —— 校验类缺失跳过对应校验并*
 P0 机器区 task YAML (计划 26-12-01-2202): `kb.new task` 新建默认落 `.yaml`, 仅
 `test_new_doc_task_legacy_md_template_compat` 用 `--legacy-md` 做模板兼容回归, 其余 md 冻结/突变/
 认领链用例为测试侧直写 md 夹具; YAML schema、
-步骤合并、`--no-task` 豁免与 issue 伴随件由 `tests/unit/test_memory_bank_task_yaml.py`
+步骤合并、`--no-task` 豁免与 issue 伴随件由 `.agents/skills/memory-bank/tests/test_memory_bank_task_yaml.py`
 专项覆盖 (两份夹具互不替代: 旧格式回归 + 新格式机检)。
 - test_new_doc_plan_requires_steps_zero_writes: plan 建 task 缺 --steps → rc=1 且指路 --steps id1,id2, 目标目录零新增 (计划 26-12-12-1538 步1 fail-fast)
 - test_new_doc_plan_with_steps_creates_matching_task: 带 --steps id1,id2 正常建档, 伴随 task steps 与传入 id 一一对应 (步2/D8)
