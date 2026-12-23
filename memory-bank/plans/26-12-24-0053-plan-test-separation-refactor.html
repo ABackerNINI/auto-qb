@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试分离改造：tests/unit 只测 src，知识库测试四分法分流</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-separation-refactor">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-24-0053">
+<meta name="doc-updated" content="26-12-24-0053">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-24-0053-test-separation-refactor.yaml, memory-bank/issues/26-12-23-0800-refactor-test-separation-unit-src-only.html">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-separation-refactor</div>
+<h1>测试分离改造：tests/unit 只测 src，知识库测试四分法分流</h1>
+<p class="lede">本篇只回答: 怎么把 <code>tests/unit</code> 收窄为「只测 <code>src/</code>」，并把混放的知识库/守阵测试按「可移植迁 skill · 真仓守阵留本仓 · 项目接线留本仓 · 历史包袱另案评估」四分法分流，而不破坏提交闸门与真仓守阵。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-24-0053 · <b>doc-updated</b> 26-12-24-0053 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 3 轮（Q1–Q8 全拍板，见 §06）+ 只读分类盘点（21 个知识库测试逐文件证据 + 90 个非 import 测试粗分）+ issue 26-12-23-0800
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>2026-12-23 推视觉标识后 <code>test.full</code> 3 条失败全落在 <code>tests/unit/test_kb_pit_*.py</code>（坑档 YAML 词表校验，与 <code>src/</code> 无关），暴露 <code>tests/unit</code> 成了「快测/守卫/知识库测试」的默认桶。用户拍板方向：<strong><code>tests/unit</code> 只测 <code>src/</code>，知识库测试迁入 memory-bank 技能</strong>。本计划把它落成可执行、可验证的分流改造。</p>
+<p>设计底线与不变量（D1–D8 见 §06）：</p>
+<ul>
+  <li><strong>「测 src」按被测对象判据</strong>（D5）：被测对象在 <code>src/</code>（含 <code>src/auto_qb/webui/</code> 静态资源、经 support 模块间接测的 src 逻辑）即算 src 测试，留 <code>tests/unit</code>；不按「是否 <code>import auto_qb</code>」机械切分，避免误伤 40+ 个间接测 src 的契约/静态用例。</li>
+  <li><strong>真仓守阵不脱离提交闸门</strong>（D2）：真 <code>_data</code> 校验、tag 词表、结构双射这类守阵正是这次失败的来源，迁出后仍随 <code>test.full</code>/CI 自动运行。</li>
+  <li><strong>可移植性与项目专属分离</strong>：以 <code>.agents/skills/memory-bank/references/PORTING.md</code> L116-141 为权威口径——项目专属断言（AGENTS.md 8000 上限、<code>.commands</code> 接线、真仓数据）留项目侧；skill 只收自足、不读宿主 <code>.commands/</code> 与 <code>config/project.toml</code> 的测试。</li>
+  <li><strong>零回归三账对账</strong>（D7）：迁移前后用例数零丢失、覆盖率不降、真仓守阵条数不减；覆盖率基线数字只引 <code>kb.baseline</code>，不手抄进正文。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>取证基准 HEAD <code>b757157a</code>：<code>tests/unit</code> 共 387 个 <code>test_*.py</code>。知识库/文档类 21 个（544 个用例、16913 行），全部 import <code>.agents/skills/memory-bank/scripts</code> 或项目脚本，<strong>无一 import <code>src/</code></strong>；「名字像 KB 实测 src」为 0。按「本 clone 特有 / 历史包袱」逐文件分类：</p>
+<table>
+  <tr><th>归属</th><th>数量</th><th>文件（省略 <code>test_</code> 前缀）</th><th>判据与证据</th></tr>
+  <tr><td>可移植 → 迁 skill</td><td>4</td><td><code>kb_docrefs_tools</code> · <code>kb_nav_data</code> · <code>kb_nav_interaction</code> · <code>kb_nav_server</code></td><td>仅 <code>tmp_path</code> + 桩 memory-bank/git，不读真库（如 <code>kb_nav_data</code>:39,86-93）</td></tr>
+  <tr><td>可移植带旧形态包袱</td><td>2</td><td><code>kb_pit_guard</code> · <code>memory_bank_task_yaml</code></td><td><code>tmp</code>+fake git；L3 守旧 md/attachments、<code>--legacy-md</code> 冻结 md 兼容（<code>kb_pit_guard</code>:19-22,438-463；<code>memory_bank_task_yaml</code>:5-6,437-463）</td></tr>
+  <tr><td>真仓守阵（本 clone 特有）</td><td>3</td><td><code>kb_nav_shell</code> · <code>kb_pit_find</code> · <code>kb_pit_index</code></td><td>真 <code>_data</code> 直读、10 条真实现象句→真 id、扫真仓计划固定件（<code>kb_pit_find</code>:12,71-115,577-599；<code>kb_pit_index</code>:3,65,424-496）</td></tr>
+  <tr><td>真仓守阵 + 历史包袱</td><td>9</td><td><code>kb_pit_import</code> · <code>kb_pit_migrate</code> · <code>kb_pit_tags</code> · <code>kb_writeform</code> · <code>docs_forms</code> · <code>memory_bank_cli</code> · <code>memory_bank_docs</code> · <code>memory_bank_naming</code> · <code>memory_bank_structure</code></td><td>真 <code>_data</code> L1/L2 全量、真决策表 26-12-04-1420、真 164/49 行 JSONL、扫真库 md；叠加一次性 importer/migrate、TASKnnn 兼容、已空 waivers/例外表（如 <code>kb_pit_tags</code>:7-11,96；<code>docs_forms</code>:48-52,487-495）</td></tr>
+  <tr><td>项目接线（本 clone 特有）</td><td>3</td><td><code>kb_pit_cmd</code> · <code>memory_bank_commit_gate</code> · <code>memory_bank_task_state</code></td><td>主体 <code>tmp</code>，但钉本仓 <code>.commands/kb</code>、<code>AGENTS.md</code>/<code>README</code> 路由与真配置接线（<code>kb_pit_cmd</code>:45-47,319-340；<code>memory_bank_commit_gate</code>:224-227）</td></tr>
+</table>
+<p>反向错配（名字不像知识库却强依赖技能/真仓规范，须留 <code>tests/unit</code>）：<code>test_workscenarios_entry.py</code>（钉 skill tests 入口与 <code>.commands/test/config.toml</code>）、<code>test_ascii_symbol_guard.py</code>（读真仓 <code>conventions/code-style.md</code>）、<code>test_check_html_rename_skip.py</code>（读 skill scripts）。</p>
+<p>严格 src-only 全集粗分：不直接 <code>import auto_qb</code> 的 90 个文件 = 21 KB + 26 基础设施/命令引擎/工具链 + 28 webui 静态/契约 + 15 其他（多为经 support 模块间接测 src）。故必须先钉 D5 判据，否则改动面从 21 膨胀到近 90。</p>
+<div class="aside">核心阻碍：<code>tests/unit/kb_test_support.py</code>:13-21 把 <code>ROOT/MB/TASKS/SKILL_SCRIPTS</code> 锚定 <code>parents[2]</code>（本仓根），:41 定 <code>PITFALL_DATA=MB/"pitfalls"/"_data"</code>；<code>tests/unit/conftest.py</code>:454-542 装 D8/D9 真仓只读守阵（写入口绊线 :478-510 + 会话级快照 :513-530 + 函数级清 env :533-542）。真仓耦合测试同时绑死本仓物理路径、真语料与该 conftest，离开本仓即失效。</div>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>四分法分流 + 两期落地（D1/D8）：</p>
+<table>
+  <tr><th>类别</th><th>数量</th><th>落点</th><th>随提交自动跑</th></tr>
+  <tr><td>可移植知识库测试</td><td>4（+2 带包袱待评估）</td><td><code>.agents/skills/memory-bank/tests/</code>，沿用 <code>test.workscenarios</code> 独立入口</td><td>否（独立命令，与 skill 自包含口径一致）</td></tr>
+  <tr><td>真仓守阵</td><td>12</td><td><code>tests/kb/</code>（<code>tests/</code> 下新桶）</td><td>是（<code>testpaths=tests</code> 自动收录）</td></tr>
+  <tr><td>项目接线</td><td>3</td><td><code>tests/project/</code>（<code>tests/</code> 下新桶）</td><td>是（同上）</td></tr>
+  <tr><td>历史包袱</td><td>11（与上重叠）</td><td>原地保留；二期逐案评估，删除另案</td><td>维持现状</td></tr>
+</table>
+<p>接线最小化（D6/D7）：新桶都在 <code>tests/</code> 下，<code>pyproject.toml</code> 的 <code>testpaths=tests</code>、CI <code>uv run pytest tests -q</code>、覆盖率分母 <code>--cov=src</code> 全部不动；D8/D9 守阵 conftest 与 <code>kb_test_support.py</code> 随真仓守阵桶迁出，不再污染 <code>tests/unit/conftest.py</code>。仅收口文档路径引用、<code>check_ascii.py</code> 扫描根与选择映射的 conftest 识别谓词（<code>scripts/test_selection.py</code>:175-177 已按 <code>tests/</code> 下任意 conftest 识别，无需改）。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>伴随 task <code>test-separation-refactor</code> 的 6 个 step；一期 = 前 5 步，二期 = 第 6 步。</p>
+<table>
+  <tr><th>step</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><code>inventory</code></td><td>按 §02 逐文件复核 21 个分类，并用 D5 判据复核 90 个非 import 测试，定稿迁移清单与历史包袱标记表</td><td>21 文件逐一归档、无一遗漏；90 个非 import 测试有 src/非 src 判定；清单与 <code>memory-bank/testing/test-selection-map.json</code> 对账</td></tr>
+  <tr><td><code>portable-migrate</code>（一期）</td><td>4 个可移植测试迁入 <code>.agents/skills/memory-bank/tests/</code>，改 import 为 skill 内相对路径，不读真仓</td><td>独立命令（<code>test.workscenarios</code> 同款 <code>-o addopts=</code>）跑绿；不依赖宿主 <code>.commands/</code> 与真 <code>memory-bank/</code></td></tr>
+  <tr><td><code>repo-buckets</code>（一期）</td><td>真仓守阵 12 个迁 <code>tests/kb/</code>、项目接线 3 个迁 <code>tests/project/</code>；D8/D9 conftest 与 <code>kb_test_support</code> 随迁并校 <code>ROOT</code> 锚点</td><td><code>pytest tests</code> 默认收集面命中新桶；真仓守阵条数不减；<code>tests/unit/conftest.py</code> 不再含知识库守阵</td></tr>
+  <tr><td><code>wiring-docs</code>（一期）</td><td>更新 <code>AGENTS.md</code>、<code>memory-bank/testing/*</code>、<code>conventions/*</code> 路径引用与 <code>check_ascii.py</code> 扫描根；历史件冻结不改</td><td><code>doc.drift</code> / <code>kb.check</code> / <code>kb.docmap</code> 全绿；无新增单向链</td></tr>
+  <tr><td><code>verify-phase1</code>（一期）</td><td>三账对账（用例数零丢失、覆盖率不降、真仓守阵条数不减）+ <code>test.full</code> + Linux CI 复核</td><td>三账全平；全绿（见 <code>kb.baseline</code>）；Linux CI 复现一致</td></tr>
+  <tr><td><code>legacy-assess</code>（二期）</td><td>对 11 个历史包袱逐案区分「仍守现行行为的有效断言」与「一次性迁移/已废弃兼容」，产出可删建议表</td><td>建议表落盘、逐条举证；删除动作另案、逐项经用户确认，不在本计划执行</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>本轮 grilling 3 轮已把全部 8 个决策点拍板，无悬而未决项；结论见 §06。二期涉及删除测试的动作须逐项显式确认（D4），不在本计划内自动执行。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>决策点</th><th>结论</th><th>日期</th></tr>
+  <tr><td>D1</td><td>边界怎么划（Q1）</td><td><strong>A 严格 src-only</strong>：<code>tests/unit</code> 只留被测对象在 <code>src/</code> 的测试，其余按归属分流</td><td>2026-12-24</td></tr>
+  <tr><td>D2</td><td>迁移后是否仍随提交自动跑（Q2）</td><td><strong>C 分流</strong>：真仓守阵留主仓默认收集面继续守；可移植的随 skill 走独立入口</td><td>2026-12-24</td></tr>
+  <tr><td>D3</td><td>交付物形式（Q3）</td><td><strong>A 正式计划</strong>：<code>kb.new</code> 建单文件 HTML 计划放 <code>memory-bank/plans/</code></td><td>2026-12-24</td></tr>
+  <tr><td>D4</td><td>历史包袱处置（Q4）</td><td><strong>B 逐案评估</strong>：区分有效断言与一次性/废弃兼容，计划给可删建议，删除另案逐项确认</td><td>2026-12-24</td></tr>
+  <tr><td>D5</td><td>「测 src」判据（Q5）</td><td><strong>A 按被测对象</strong>：被测对象在 <code>src/</code> 即算 src 测试，不按 import 机械切分</td><td>2026-12-24</td></tr>
+  <tr><td>D6</td><td>真仓守阵/项目接线落点（Q6）</td><td><strong>A <code>tests/</code> 下新桶</strong>：<code>tests/kb/</code> 与 <code>tests/project/</code>，<code>testpaths=tests</code> 不变；D8/D9 conftest 随迁</td><td>2026-12-24</td></tr>
+  <tr><td>D7</td><td>命令接线与对账口径（Q7）</td><td><strong>A 最小接线 + 三账对账</strong>：不动 testpaths/CI/覆盖率分母，仅收口文档与扫描根；用例数+覆盖率+真仓守阵条数锁零回归</td><td>2026-12-24</td></tr>
+  <tr><td>D8</td><td>分期与节奏（Q8）</td><td><strong>A 两期</strong>：一期可移植迁移+新桶+收口，二期历史包袱逐案评估（删除另案）</td><td>2026-12-24</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>触发条件</th><th>风险</th><th>对策</th></tr>
+  <tr><td>D8/D9 conftest 迁移时 <code>ROOT</code> 锚点未随迁或路径算错</td><td>真仓写穿绊线失效，或误拦合法写点</td><td>随真仓守阵桶整迁 conftest 与 <code>kb_test_support</code>，核对 <code>ROOT</code> 相对层级；<code>repo-buckets</code> 步验证绊线在真仓 <code>_data</code> 路径上仍生效</td></tr>
+  <tr><td>误按 import 判据切分（违背 D5）</td><td>40+ 个间接测 src 的 webui 静态/契约用例被误迁，覆盖率下滑</td><td><code>inventory</code> 步按被测对象逐一复核 90 个非 import 测试，三账对账中覆盖率不降为硬闸</td></tr>
+  <tr><td>真仓守阵迁出默认收集面</td><td>这次 3 条失败同类的坑档词表污染复发无人拦截</td><td>D2/D6 钉死新桶在 <code>tests/</code> 下，<code>verify-phase1</code> 核对真仓守阵条数不减</td></tr>
+  <tr><td>全局替换文档中的 <code>tests/unit/test_*</code> 路径</td><td>命中 383 行 / 258 个历史件（issues/plans/pitfalls <code>_data</code> 中含 <code>tests/unit/test_</code> 字面串，<code>git grep -c -F</code> 实算），历史件按规范冻结不改却被引爆</td><td>只改活跃文档（<code>AGENTS.md</code>、<code>testing/*</code>、<code>conventions/*</code>），历史件零触碰；<code>doc.drift</code> 复核</td></tr>
+  <tr><td>可移植测试仍读真仓或宿主 <code>.commands/</code></td><td>破坏 skill 自包含，搬到别的项目即失效</td><td>以 PORTING.md L116-141 为准，<code>portable-migrate</code> 步在隔离环境跑独立入口验证零真仓依赖</td></tr>
+  <tr><td>二期顺手删除「一次性迁移」测试</td><td>删掉仍守现行行为的断言，或未经确认的高风险删除</td><td>D4(B) 逐案评估 + D8(A) 两期明确删除另案、逐项举证并经用户显式确认，本计划只产出建议表</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-24-0053</span> 来源：会话 grilling 3 轮（Q1–Q8 全拍板）+ 21 个知识库测试逐文件分类盘点与 90 个非 import 测试粗分 + issue 26-12-23-0800 收编。要点：严格 src-only 按被测对象判据、四分法分流（4 迁 skill / 12 真仓守阵 / 3 项目接线 / 11 历史包袱重叠）、真仓守阵留 <code>tests/</code> 新桶随提交自动跑、最小接线 + 三账对账、两期落地（删除另案）；6 步骤挂伴随 task <code>test-separation-refactor</code>。</li>
+</ul>
+
+</div>
+</body>
+</html>

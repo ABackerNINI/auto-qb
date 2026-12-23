@@ -1,0 +1,50 @@
+key: test-separation-refactor
+topic: test-separation-refactor
+plan: memory-bank/plans/26-12-24-0053-plan-test-separation-refactor.html
+issues:
+- memory-bank/issues/26-12-23-0800-refactor-test-separation-unit-src-only.html
+status: Open
+steps_provisional: false
+steps:
+- id: inventory
+  state: open
+  evidence: ''
+  updated: 2026-12-24 00:53
+- id: portable-migrate
+  state: open
+  evidence: ''
+  updated: 2026-12-24 00:53
+- id: repo-buckets
+  state: open
+  evidence: ''
+  updated: 2026-12-24 00:53
+- id: wiring-docs
+  state: open
+  evidence: ''
+  updated: 2026-12-24 00:53
+- id: verify-phase1
+  state: open
+  evidence: ''
+  updated: 2026-12-24 00:53
+- id: legacy-assess
+  state: open
+  evidence: ''
+  updated: 2026-12-24 00:53
+events:
+- time: 2026-12-24 00:53
+  command: kb.status
+  step: ''
+  from: test-separation-unit-src-only
+  to: adopted issue test-separation-unit-src-only by test-separation-refactor (memory-bank/plans/26-12-24-0053-plan-test-separation-refactor.html)
+- time: 2026-12-24 00:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 3 轮(Q1-Q8 全拍板)收敛并落正式计划 26-12-24-0053-plan-test-separation-refactor.html, 收编 issue 26-12-23-0800 占位 task; 严格 src-only 按被测对象判据, 21 个知识库测试四分法分流(4 迁 skill / 12 真仓守阵→tests/kb / 3 项目接线→tests/project / 11 历史包袱重叠另案评估), 最小接线+三账对账, 两期落地; kb.check/docmap/caps/doc.drift 全绿
+- time: 2026-12-24 01:08
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r1 评审 4 条发现×修复对照(修4/入池0/blocker0): F1(major 非 import 测试数 100→90, 分项 21+26+28+15=90 与实测一致, 5 处统一)→引文PASS·5处改90·口径自洽; F2(minor test_selection_map.json 文件名错)→改 memory-bank/testing/test-selection-map.json·引文PASS; F3(minor 历史件命中 220 处无从复现)→改 git grep -c -F tests/unit/test_ 实算 383 行/258 文件·引文PASS; F4(minor D4/Q8 A 决策引用歧义)→改 D4(B) 逐案评估 + D8(A) 两期明确删除另案·引文PASS; kb.check/kb.docmap 全绿'
+hold: ''
+checksum: 5e26fb5c9af6cca7148a84e858ac69b27905400e91c0f5408ebcc205e8f36443
