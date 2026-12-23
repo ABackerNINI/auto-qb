@@ -50,7 +50,7 @@ commands run kb.new issue <slug> --type docs --title "中文标题" --summary "�
 - `<slug>`: 小写英文短横线, 建议 `<领域>-<专题>`(分类已交给 type); 兼作 `doc-topic` 默认主键。
 - `--type` / `--summary`: **必填**, type 不在 8 类枚举里直接报错; summary 进封面摘要 meta。
 - `--tier`: 默认由类型推导(见类型表"默认档位"列), 可显式覆盖。
-- `--topic`: `doc-topic` 跨形态视图键(默认 = slug)。**多条 issue 属于同一专题时显式指定同一个值**, `commands run kb.nav` 台账的专题视图才把它们串成一条线; 缺了该 meta 会静默漏掉(守卫 `tests/unit/test_docs_forms.py::test_issue_topics_present` 判红)。
+- `--topic`: `doc-topic` 跨形态视图键(默认 = slug)。**多条 issue 属于同一专题时显式指定同一个值**, `commands run kb.nav` 台账的专题视图才把它们串成一条线; 缺了该 meta 会静默漏掉(守卫 `tests/kb/test_docs_forms.py::test_issue_topics_present` 判红)。
 - 模板带空的 `doc-refs` meta(认领链声明位): 与既有计划/档案相关时创建即填(`--refs`); 被 tasks 档案认领时**必须填**, 见「状态与修一条 issue 时」第 3 步。
 - 时间戳 / 命名 / 头部 / 徽标由命令派生, 不手写。产出 `memory-bank/issues/<时间戳>-<类型>-<slug>.html`, 目标已存在即 rc=1 不覆盖; 查重靠时间戳 slug 与 `grep -rn "<词>" memory-bank/issues/`, 人找走 `commands run kb.nav`(台账现算)。
 

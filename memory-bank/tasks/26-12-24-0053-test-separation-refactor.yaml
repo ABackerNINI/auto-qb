@@ -19,9 +19,10 @@ steps:
   evidence: 12 真仓守阵迁 tests/kb、3 项目接线迁 tests/project；kb_test_support 随迁 tests/kb、kb_nav_support 本仓副本留双份、D8/D9 守阵 :454-542 拆至 tests/kb/conftest.py（tests/unit/conftest.py 公共 fixture 全留）；tests/conftest.py 单点注入 tests/kb 解跨桶解析；修 test_kb_pit_find baseid 与 test_kb_pit_migrate 自引用路径并按源码树再生 data-pitfall-unresolved-refs.jsonl；pytest --collect-only 8230 例零丢失（tests/kb 291 + tests/project 96），pytest tests/kb tests/project 387 passed，tests/unit -k kb_pit_guard or task_yaml 60 passed，D8/D9 绊线真仓 _data 双写口实测拦截；kb.check/kb.docmap/doc.drift 全绿
   updated: 2026-12-24 02:01
 - id: wiring-docs
-  state: open
-  evidence: ''
-  updated: 2026-12-24 00:53
+  state: done
+  evidence: 'AGENTS.md(4990->4988 字符) 四分守卫指针改 tests/kb/test_memory_bank_*.py(实况 tests/kb 恰 4 个 test_memory_bank_*, unit 仅剩带包袱 task_yaml)；guards.md:14/16 改 tests/kb、:27 改 tests/kb/test_kb_nav_shell.py:141-153 并同步实测行号；file-conventions.md:113 标题改 tests/kb；flaky-ledger.md:30 改 tests/kb/test_kb_pit_index.py(字符 12729->12727 不增)；create-issue/SKILL.md:53 与 create-issue/references/PORTING.md:18 的 test_docs_forms 守卫改 tests/kb(注:用户提示的 memory-bank/references/PORTING.md:18 无此引用, grep 定位真身在 create-issue/references/PORTING.md:18)；不改项: doc-forms.md:71 仅裸模块名无路径, 两 doc-forms 附件均为无 tests/unit 前缀的裸文件名引用, memory-bank/references/PORTING.md 的 tests/test_memory_bank_* 是目标项目通用薄壳模板说明, gitmoji/SKILL.md:71 与 check_context_caps.py:33 属历史/注释旧名不涉已迁路径; check_ascii SCAN_ROOTS 已含 tests/.agents 无需改; 验证 kb.check/kb.docmap/doc.drift/doc.caps 全绿(cap 债务仍既有 4 项未新增), 相关 pytest 179 passed + test_test_selection_map_guard 1 passed, test_workscenarios_entry 全绿, is_shared_test_infra 识别 tests/kb/conftest.py=True; test.ascii 报 12 项均在分支前提交(6b2d60387/949855751)的
+    host_install/config/visual_markers 文件, 本步零新增违例'
+  updated: 2026-12-24 02:44
 - id: verify-phase1
   state: open
   evidence: ''
@@ -92,5 +93,15 @@ events:
   from: ''
   to: 'repo-buckets 批评审 7 条发现×修复对照(修7/入池0/blocker0, 引文 7/7 PASS): F1(major .commands/test/config.toml:38 test.perf 指向旧路径)→改 tests/kb/test_kb_pit_index.py::test_full_rebuild_under_two_seconds·目标收集 1 test PASS; F2/F6(major pitfall_cmd.py:34 REF_PATHS 排除旧路径、test_kb_pit_guard.py:441,462 假 git 用旧路径)→REF_PATHS 增 tests/kb 排除并保留旧路径兼容历史、假 git 两处改 tests/kb 新路径; F3(minor tests/unit/kb_nav_support.py 冗余双副本)→确认 unit 内零引用后删除, 仅留 tests/kb 与 skill/tests 两副本; F4(major 5 个公共 autouse 夹具按目录脱管新桶)→上提 sidefx_recorder/_no_real_system_notification/_no_real_aumid_registry_write/_isolated_hr_registry/gtm_spike_isolation 至 tests/conftest.py(台账钩子随迁, unit/conftest 不再重复定义, 原语单点抽至 tests/_guard_support.py 保 test_notify monkeypatch 兼容), 修 tests/kb/conftest.py:4 注释; F5(minor collection 日志禁令只扫 unit)→上提 tests/conftest.py, 扫描面改 tests 全桶, 白名单改 unit/test_logging.py::test_capture_logs_survives_qbmanager_setup_logging; F7(nit unit/conftest.py:6 docstring 漂移)→更新注明真仓 _data 守阵与 D9 env 清理已拆 tests/kb/conftest.py; 验证: collect-only 8230
     例不减、tests/kb+project 387 passed(副作用台账 0 越界)、unit -k kb_pit_guard or task_yaml or logging or covgate_boot 101 passed、test.perf 目标收集 1 例 PASS、kb.check/kb.docmap/doc.drift 全绿'
+- time: 2026-12-24 02:44
+  command: kb.step
+  step: wiring-docs
+  from: open
+  to: done
+- time: 2026-12-24 02:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'wiring-docs 步完成: 6 份活跃文档 7 处已迁测试路径精确改指 tests/kb(含 AGENTS.md 净减 2 字符至 4988)，历史件与裸文件名引用未动；kb.check/kb.docmap/doc.drift/doc.caps 全绿、相关守阵 180 passed；test.ascii 12 项为分支前存量非本步新增'
 hold: ''
-checksum: 4995db3b84be8799b3c16eeda575ea21b3773e669e9a31a9ba51e51cffd1227c
+checksum: 7a46f426ace0fe07a3a4d3e48b0ba393e5855ac06d6685e3d1a0de3326c14b06

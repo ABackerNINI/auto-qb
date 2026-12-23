@@ -17,7 +17,7 @@
 
 ## 会话协议
 
-完整规程(会话开始/收尾DoD/立档阈值4条/任务档案模板)见memory-bank skill(`.agents/skills/memory-bank/SKILL.md`);机械守卫`tests/unit/test_memory_bank_*.py`(四分)。
+完整规程(会话开始/收尾DoD/立档阈值4条/任务档案模板)见memory-bank skill(`.agents/skills/memory-bank/SKILL.md`);机械守卫`tests/kb/test_memory_bank_*.py`(四分)。
 
 - 开始:①同步每会话一次(硬性,首轮必跑)——`my-commit-flow.sync`,结果行贴进回复即标记,后续跳过;判据见 memory-bank skill「会话开始」①。只读评审子代理豁免,可写子代理不豁免。②`kb.active`看滚动状态。
 - 建件与改版:一律命令化(`kb.new`/`kb.status`/`kb.bump`/`kb.wrap`),派生面零手写;族清单见`memory-bank/conventions/doc-forms.md`「创建/更新方式」。
