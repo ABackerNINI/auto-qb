@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>多 clone 并行减盘与自动机械维护方案</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="multi-clone-disk-dedup">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-23-2004">
+<meta name="doc-updated" content="26-12-23-2125">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-23-2004-multi-clone-disk-dedup.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+
+  .fig { border: 1px solid var(--hair); border-radius: 8px; padding: 14px 16px 10px; margin: 18px 0 24px; background: #0d1217; overflow-x: auto; }
+  .fig figcaption { font-family: var(--mono); font-size: 11.5px; color: var(--faint); margin-bottom: 10px; }
+  .fig svg { display: block; width: 100%; min-width: 760px; height: auto; }
+  .fn { font: 12px var(--mono); fill: var(--faint); }
+  .ft { font: 13px var(--sans); font-weight: 600; fill: var(--ink); }
+  .fs { font: 11.5px var(--sans); fill: var(--dim); }
+  .fb { fill: #151d25; stroke: #33424e; stroke-width: 0.8; }
+  .fb-ok { fill: #14221b; stroke: #3d6b4b; stroke-width: 0.8; }
+  .fb-warn { fill: #241d15; stroke: #7a5733; stroke-width: 0.8; }
+  .fb-no { fill: #241719; stroke: #7a3d42; stroke-width: 0.8; }
+  .fa { stroke: var(--accent); stroke-width: 1.4; fill: none; }
+  .fa-ok { stroke: var(--ok); stroke-width: 1.4; fill: none; }
+  .fa-no { stroke: var(--no); stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; }
+  .fa-dim { stroke: var(--faint); stroke-width: 1.1; fill: none; stroke-dasharray: 3 3; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: multi-clone-disk-dedup</div>
+<h1>多 clone 并行减盘与自动机械维护方案</h1>
+<p class="lede">本篇只回答：禁用 worktree 的多 clone 并行开发下，如何在仅保留「每卷一次 bank-init（单卷机器即每机一次）、每 clone 配 backup.bankPath」两项人工配置的前提下，用中立对象库 + 生成物机械回收把本机 13 份克隆的总占用压下来，并让迁移、并入、维护、去重全部自动、幂等、可迁移到其它机器。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-23-2004 · <b>doc-updated</b> 26-12-23-2125 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-23 会话 grilling 3 轮共 D1–D15 + R1 人工收敛 D16 + R2 落地机制 D17–D22 + 本机只读实测与 Git/NTFS 文档取证
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>目标：C: 盘（NTFS，99 GiB，可用约 16.7 GiB）上的 13 份 auto-qb 完整克隆从实测约 <b>5.87 GB</b> 压到波次 1 后 ≤ 4.3 GB、波次 2 后 ≤ 3.4 GB（不含 NTFS 压缩），且新 clone 并入、后续维护全部机械可执行。</p>
+<p>设计底线（不变量，来自 D1–D22）：</p>
+<ul>
+  <li><span class="good">人工仅 2 项（D16）</span>：每卷一次 <code>bank-init</code>（单卷机器即每机一次）、每 clone 一次 <code>git config --local backup.bankPath</code>；其余动作一律由 clone-local 自动维护档完成，无逐仓手动命令、无手动 <code>--apply</code>、无手动 <code>--reclaim</code>。</li>
+  <li><span class="good">禁用 worktree</span>：每份 clone 保留完全独立的 <code>.git</code>（refs、分支、index、config、hooks、工作树）；只共享只读 git 对象字节（<code>objects/info/alternates</code>）。</li>
+  <li><span class="good">作用域 = 不触碰其它 clone</span>：禁止遍历其它 clone 跑任何 git 命令或写其工作树/对象库；不写全局 <code>~/.gitconfig</code>、不建机器级 Git Maintenance 计划任务（D3/D7′）。自动档允许三个受守卫约束的 cwd 外中立写面：① 本机 <code>objects-bank</code>（只增 fetch）、② 中立工具硬链缓存、③ 本机 <code>backup-bank</code>（静默备份与周期 <code>--reclaim</code>）；三者路径均须落在中立目录内，不得指向任何 clone 工作树。</li>
+  <li><span class="good">保守默认</span>：对象库永不 prune（<code>gc.pruneExpire=never</code>）；自动回收仍受白名单、排除集、活跃进程避让与 <code>state_file</code> 节流约束（D2/D9/D16）；备份回收仅作用于隔离的 backup-bank（D15）。</li>
+  <li><span class="good">两库分离</span>：主线共享对象库 <code>objects-bank</code> 与 <code>git.backup</code> 的 <code>backup-bank</code> 物理分离，生命周期互不干扰（D15）。</li>
+  <li><span class="good">生产红线</span>：<code>config.yml</code>、<code>auto-qb-data/</code>、<code>.venv</code> 一律不清理、不删、不去重；<code>env.heal</code> 修复 venv 路径是既有 <code>my-commit-flow.sync</code> 的独立白名单例外，不改包内容，守卫把该例外与清理排除集分开表述；禁止一切 <code>taskkill</code>（D9）。</li>
+  <li><span class="good">幂等与可逃生</span>：<code>state_file</code> 按轻量/中量/重型分档独立节流（D21），某档命中即跳过该档动作；bank 不可达分两态处理——迁移前跳过写 alternates 并保留本地完整对象，迁移后停止自动维护并告警（需从备份恢复 bank 或显式脱钩重建，不得假定本地对象完整）；单 clone 需要脱钩时可用 <code>git clone --dissociate</code> / <code>git repack -a</code>（D2/D16）。</li>
+  <li><span class="good">位置与状态单点（D17/D18，R3 修订）</span>：每卷一份 <code>bank-init</code> 建的中立根 <code>&lt;VOL&gt;:\...\.shared\</code>，内含主线裸库 <code>auto-qb.git</code>、同级 <code>tool-cache/</code> 与禁删说明 <code>DO-NOT-DELETE.md</code>；<b>位置靠固定约定直接发现裸库本身，无指针文件、无环境变量、无全局配置</b>；维护节流状态写在各 clone 自身的 <code>.git/auto-qb-maintenance-state.json</code>，无跨 clone 状态写点，未发现共享的 clone 完全独立工作。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+  <tr><th>实测项</th><th>2026-12-23 现场</th><th>处置口径</th></tr>
+  <tr><td>clone 数量与总量</td><td>13 份（<code>C:\Projects\*\auto-qb-*</code>），<code>du</code> 合计约 6007 MiB ≈ 5.87 GB</td><td>每份独立 <code>.git</code>，同源同 Gitee 主线</td></tr>
+  <tr><td><code>.git</code> 占用</td><td>合计约 1230 MiB；单份 65–97 MiB，wb-c2 因 3 个 pack + MIDX 达 167 MiB</td><td>波次 2 用 alternates 去重</td></tr>
+  <tr><td>生成物与缓存</td><td>指定目录合计 1666 MiB：<code>__pycache__</code> 为大头（wb-c2 95 MiB，其中 578 个 <code>.pyc.&lt;pid&gt;</code> 孤儿占 53 MiB，时间停在 11-30～12-16）</td><td>孤儿永久清；正常 pyc 周期性回收后自动重建（D6）</td></tr>
+  <tr><td>未去重工具文件</td><td><code>.tools/vnu.jar</code> 31 MiB × 13 = 403 MiB；<code>node_modules</code> 22 MiB × 13 = 286 MiB，link count 均为 1</td><td>同卷硬链指向中立只读缓存（D4）</td></tr>
+  <tr><td><code>.venv</code></td><td>单份 106 MiB，但 site-packages 3848/4780 文件已有 11 个硬链接指向 uv 全局缓存（137 MiB）</td><td>uv 已天然跨 clone 去重，不重复投入，不清理</td></tr>
+  <tr><td>提交链消费点</td><td><code>ship.commit</code> 读 <code>.test-reports/last.json</code> 自动生成基线切片，缺失即报「闸门报告缺失或不可读」</td><td><code>last.json</code> 列入清理排除清单（D9）</td></tr>
+  <tr><td>后台维护现状</td><td>全局 <code>~/.gitconfig</code> 无 <code>maintenance.repo</code>，系统无 Git Maintenance 计划任务</td><td>不引入全局注册（D7′）</td></tr>
+  <tr><td><code>git.backup</code> 现状</td><td>本 clone 未配置 <code>backup.bankPath</code>；<code>sync.py</code> 已有 <code>_silent_backup()</code>，已配置即静默自动备份，未配置 fail-fast；配置后首次备份自动 <code>git init --bare</code></td><td>保留「每 clone 配一次 <code>backup.bankPath</code>」为人工项，其余全自动（D15/D16）</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>三波次推进：波次 1 <b>零风险回收</b>（生成物清理 + 不可变工具硬链，约 1.6 GB）→ 波次 2 <b>结构去重</b>（中立对象库 + alternates 就地迁移，再约 0.9 GB）→ 波次 3 <b>NTFS 压缩</b>（用户暂缓，不在本期范围，D5）。全部维护入口clone-local，挂 <code>my-commit-flow.sync</code>，不进提交关键路径。</p>
+<p class="aside">人工动作只有两项：<b>① 每卷一次 <code>bank-init</code></b>（单卷机器即每机一次；建中立根、设 <code>gc.pruneExpire=never</code> 与裸库身份标记、纳入备份），<b>② 每 clone 一次 <code>backup.bankPath</code></b>。之后每份 clone 在自己的开工同步里自动接管：备份保底、写 alternates、去重重组、清理、硬链、备份轮转、验活与自检，全部无需人手触发。</p>
+
+<figure class="fig">
+<figcaption>图 1 · 总体架构：主线对象库与各 clone 独立 .git 的只读借用关系，以及与 backup-bank 的物理隔离</figcaption>
+<svg viewBox="0 0 1100 340" role="img" aria-label="总体架构图">
+  <title>总体架构</title>
+  <desc>Gitee develop 分别同步 objects-bank 与各 clone；clone 通过 alternates 只读借用 objects-bank，并把本地独有价值静默推送到独立的 backup-bank。</desc>
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--accent)" stroke-width="1.5"/></marker></defs>
+  <rect class="fb" x="30" y="120" width="170" height="78" rx="10"/>
+  <text class="ft" x="115" y="148" text-anchor="middle">Gitee develop</text>
+  <text class="fs" x="115" y="172" text-anchor="middle">唯一远端主线</text>
+
+  <rect class="fb-ok" x="280" y="40" width="270" height="88" rx="10"/>
+  <text class="ft" x="415" y="68" text-anchor="middle">objects-bank（本机裸库镜像）</text>
+  <text class="fs" x="415" y="92" text-anchor="middle">只读共享池 · gc.pruneExpire=never</text>
+  <text class="fn" x="415" y="113" text-anchor="middle">同卷中立目录 · 每卷人工建一次（单卷即每机一次）</text>
+
+  <rect class="fb" x="280" y="192" width="270" height="118" rx="10"/>
+  <text class="ft" x="415" y="220" text-anchor="middle">13 份独立 clone（c1…c13）</text>
+  <text class="fs" x="415" y="244" text-anchor="middle">独立 .git / refs / index / config / 工作树</text>
+  <text class="fs" x="415" y="268" text-anchor="middle">本地独有对象 + alternates 指针</text>
+  <text class="fn" x="415" y="291" text-anchor="middle">首次 sync 自动并入 · 非 worktree</text>
+
+  <rect class="fb-warn" x="680" y="192" width="260" height="118" rx="10"/>
+  <text class="ft" x="810" y="220" text-anchor="middle">backup-bank（git.backup）</text>
+  <text class="fs" x="810" y="244" text-anchor="middle">refs/backup/&lt;clone-id&gt;/…</text>
+  <text class="fs" x="810" y="268" text-anchor="middle">每 clone 最近 3 份快照</text>
+  <text class="fn" x="810" y="291" text-anchor="middle">静默备份 · 周期 --reclaim 仅清本库</text>
+
+  <rect class="fb-no" x="680" y="40" width="260" height="88" rx="10"/>
+  <text class="ft" x="810" y="68" text-anchor="middle">禁止混用（D15）</text>
+  <text class="fs" x="810" y="92" text-anchor="middle">backup 轮转与 --reclaim</text>
+  <text class="fs" x="810" y="113" text-anchor="middle">会删掉 alternates 依赖对象</text>
+
+  <line class="fa" x1="200" y1="140" x2="280" y2="100" marker-end="url(#ah)"/>
+  <text class="fn" x="200" y="108">--mirror fetch</text>
+  <line class="fa" x1="200" y1="178" x2="280" y2="240" marker-end="url(#ah)"/>
+  <text class="fn" x="180" y="212">sync / ship</text>
+  <line class="fa-ok" x1="415" y1="128" x2="415" y2="192" marker-end="url(#ah)"/>
+  <text class="fn" x="425" y="163">objects/info/alternates（只读借用）</text>
+  <line class="fa" x1="550" y1="252" x2="680" y2="252" marker-end="url(#ah)"/>
+  <text class="fn" x="572" y="242">静默备份推送</text>
+  <line class="fa-no" x1="810" y1="128" x2="810" y2="192" marker-end="url(#ah)"/>
+</svg>
+</figure>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>配套任务档案 <code>memory-bank/tasks/26-12-23-2004-multi-clone-disk-dedup.yaml</code> 的 6 个步骤与各小节一一对应；每步完成以「验收判据」为准，并用 <code>kb.step</code> 推进。</p>
+
+<h3>步骤 1 · <code>bank-init</code>：人工 ① —— 每卷建一次中立根</h3>
+<p>在每个需要共享的卷上选一个不在任何 clone 工作目录内的目录作为中立根，固定约定其下就是 <code>auto-qb.git</code>、<code>tool-cache/</code> 与禁删说明文档 <code>DO-NOT-DELETE.md</code>（本机 C: 推荐 <code>C:\Projects\.shared</code>），由用户显式执行一次；<b>每卷一份中立根，同卷 clone 共用，跨卷各自建</b>，不跨机共享文件系统。不写任何指针文件、不设环境变量——裸库自身的 git config 加禁删说明文档就是唯一可信源。</p>
+<pre><code>git clone --mirror https://gitee.com/ABacker/auto-qb.git C:\Projects\.shared\auto-qb.git
+git --git-dir=C:\Projects\.shared\auto-qb.git config gc.pruneExpire never
+git --git-dir=C:\Projects\.shared\auto-qb.git config autobq.bank true
+git --git-dir=C:\Projects\.shared\auto-qb.git config autobq.bankId "$(powershell -NoProfile -Command '[guid]::NewGuid().ToString()')"  # 不可变 UUID 身份，与 HEAD 推进无关
+git --git-dir=C:\Projects\.shared\auto-qb.git maintenance run --auto  # 只合并 pack，不删可达对象
+mkdir C:\Projects\.shared\tool-cache  # 同级固定名，供自动档硬链去重
+# 同一次人工动作在 C:\Projects\.shared\DO-NOT-DELETE.md 写入下方禁删说明</code></pre>
+<p>禁删说明文档模板（<code>.shared/DO-NOT-DELETE.md</code>，由 <code>bank-init</code> 生成，既警示人，也纳入身份守卫：缺失或标记不符即告警、不写 alternates）：</p>
+<pre><code># 禁止删除 / 移动 / 清理本目录
+
+路径：&lt;VOL&gt;:\...\.shared（每卷一份）
+本目录是同卷所有 auto-qb clone 的 objects/info/alternates 信任根，
+内含 auto-qb.git（主线镜像裸库）与 tool-cache/（同卷只读硬链缓存）。
+
+【严禁】删除、移动、重命名、整体清理、磁盘清理工具扫描删除；
+【严禁】对本目录内裸库执行 git gc --prune / git repack -ad / git prune。
+裸库已设 gc.pruneExpire=never，只增 fetch，永不 prune。
+
+【后果】已并入 clone 的本地重复对象已被 repack -a -d -l 清除。
+本目录一旦丢失，全部借用 clone 立即对象缺失、仓库损坏，
+sync / ship.commit / 测试全部失效。
+
+【要释放空间怎么办】不要删本目录。先备份整个 .shared/，
+再对单个 clone 执行 git repack -a 或 git clone --dissociate 脱钩。
+
+【迁移 / 恢复】整个 .shared/ 作为一个备份单元，
+必须恢复到原绝对路径并复核 autobq.bankId，否则所有借用 clone 断链。
+
+【维护口径】由 bank-init（人工①）一次生成；日常由各 clone 的
+my-commit-flow.sync 只读校验与只增 fetch，绝不自动删除本目录。</code></pre>
+<p class="aside">验收：裸库 <code>git fsck --connectivity-only</code> 全绿；含 Gitee develop 全部历史；<code>gc.pruneExpire=never</code>、<code>autobq.bank=true</code>、<code>autobq.bankId</code>（不可变 UUID，只校验非空与 UUID 格式、<b>不与 HEAD 比对</b>，因此 D19 只增 fetch 推进 HEAD 不会使守卫失配）已落盘；<code>DO-NOT-DELETE.md</code> 已写入；<b>备份单元 = 整个 <code>.shared/</code> 目录</b>（裸库 + tool-cache + 禁删说明一起备份），恢复时保持原约定路径，否则所有借用 clone 立即断链；对该库无任何 prune / <code>repack -ad</code> 定时任务。之后 bank 的只增同步由各 clone 的自动维护顺带完成，无需人工；多 clone 并行开工时对同一裸 bank 的 fetch 与 backup-bank 的 <code>--reclaim</code> 加同机文件互斥锁或锁冲突退避重试，失败即告警且不推进 <code>state_file</code>。</p>
+
+<h3>步骤 2 · <code>hygiene-tool</code>：人工 ② + 自动回收器与硬链缓存</h3>
+<p>人工 ②：每份 clone 一次 <code>git config --local backup.bankPath "&lt;本机中立备份裸库路径&gt;"</code>。未配置时 <code>git.backup</code> fail-fast 并给落点推荐；配置后首次静默备份自动建裸库。</p>
+<p>自动档（挂 <code>my-commit-flow.sync</code>；作用域按 §01 不变量，仅写当前 clone 与三个受守卫的中立写面）。<b>按 D21 分三档独立节流</b>，<code>state_file</code> 按档位分别记状态，某档命中节流仅跳过该档动作、不阻塞其它档：<b>轻量档</b>（白名单清理、硬链哈希检查、状态读写、<code>maintenance run --auto</code>）按天节流，默认 24h，秒级；<b>中量档</b>（bank 只增 fetch、静默 <code>git.backup</code>）随每次 sync 执行，靠 <code>ls-remote</code> 与备份指纹 no-op 去重；<b>重型档</b>（<code>repack -a -d -l</code>、<code>fsck --connectivity-only</code>、backup-bank <code>--reclaim</code>）默认按周（7 天）或重复对象体积阈值（本地 <code>.git/objects</code> 与 bank 可重合对象折算 ≥ 64 MiB）先到者触发，带同机互斥锁，单步超时即跳过并告警、不推进对应档位状态（D21）。<code>state_file</code> 固定在本 clone 的 <code>.git/auto-qb-maintenance-state.json</code>（git 内部元数据、天然 gitignored、随 clone 独立、不污染工作树与 <code>git status</code>、不碰 <code>auto-qb-data/</code> 红线），键至少含 <code>light.last_run</code>、<code>medium.last_fingerprint</code>、<code>heavy.last_run</code>、<code>heavy.dup_bytes_snapshot</code>、<code>alternates.onboarded</code>、<code>alerts.count</code>；以临时文件 + 原子替换写入，锁冲突或失败不推进对应档位状态，文件损坏按「未命中」重算（幂等，D18）：</p>
+<table>
+  <tr><th>动作</th><th>目标</th><th>保护</th></tr>
+  <tr><td>自动清理（白名单，已默认执行）</td><td><code>**/__pycache__</code>（含孤儿 <code>.pyc.&lt;pid&gt;</code>）、<code>.pytest_cache</code>、<code>playwright-report</code>、<code>test-results</code>、<code>htmlcov</code>、<code>.review-cache</code>、<code>.test-reports/</code> 中除 <code>last.json</code> 外超过 7 天的旧报告</td><td>白名单 + 排除集；活跃 pytest/e2e 进程避让；不 <code>taskkill</code>；<code>--dry-run</code> 降级为手动排查档，不再是必做步骤</td></tr>
+  <tr><td>自动硬链去重</td><td><code>.tools/vnu.jar</code>、<code>node_modules</code> → 命中裸库的同级固定目录 <code>.shared/tool-cache/</code>（同卷中立只读缓存）；首个执行的 clone 将现有文件提升为缓存，其余 clone 哈希校验后建 NTFS 硬链接</td><td>缓存路径由命中裸库位置直接推导，不新增人工项；无裸库时本档跳过硬链、不硬编码路径；缓存只读；升级走「更新缓存 → 重建链接 → 校验哈希」全自动；首次提升与升级同样纳入同机文件互斥锁/退避重试，冲突即告警且不推进 <code>state_file</code>；不碰 <code>.venv</code></td></tr>
+  <tr><td>绝不删</td><td><code>.test-reports/last.json</code>、<code>.mypy_cache</code>、<code>.venv</code>、<code>.tools</code>、<code>node_modules</code>、<code>auto-qb-data/</code>、<code>config.yml</code>、<code>.git/</code></td><td>白名单之外的路径一律不可达</td></tr>
+</table>
+<p class="aside">验收：<code>test.full</code> 与 <code>ship.commit</code> 各跑一次无回归；重复执行零副作用（state_file 命中即 no-op）；活跃测试进程存在时跳过目录并告警，不报错中断开工同步。</p>
+
+<figure class="fig">
+<figcaption>图 2 · 人工两项与自动接管：首次建库 + 各 clone 首次 sync 自动迁移（绝不跨 clone 跑 git）</figcaption>
+<svg viewBox="0 0 1100 340" role="img" aria-label="人工两项与自动迁移流程">
+  <title>人工两项与自动迁移</title>
+  <desc>上泳道是每卷一次的人工建中立根与每 clone 一次的人工配置 backup.bankPath；下泳道是各 clone 首次开工同步自动完成的备份保底、写 alternates、repack -a -d -l 与验活。</desc>
+  <defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--accent)" stroke-width="1.5"/></marker></defs>
+  <text class="fn" x="30" y="30">人工（仅 2 项 · 每卷 / 每 clone 各一次）</text>
+  <rect class="fb-warn" x="30" y="44" width="230" height="62" rx="8"/>
+  <text class="ft" x="145" y="70" text-anchor="middle">① 每卷建 objects-bank</text>
+  <text class="fs" x="145" y="92" text-anchor="middle">中立同卷路径 · pruneExpire=never</text>
+  <line class="fa" x1="260" y1="75" x2="315" y2="75" marker-end="url(#ah2)"/>
+  <rect class="fb-warn" x="315" y="44" width="250" height="62" rx="8"/>
+  <text class="ft" x="440" y="70" text-anchor="middle">② 每 clone 配 backup.bankPath</text>
+  <text class="fs" x="440" y="92" text-anchor="middle">一次局部配置 · 裸库自动建</text>
+  <line class="fa" x1="565" y1="75" x2="620" y2="75" marker-end="url(#ah2)"/>
+  <rect class="fb-ok" x="620" y="44" width="450" height="62" rx="8"/>
+  <text class="ft" x="845" y="70" text-anchor="middle">其余全部移交自动维护档</text>
+  <text class="fs" x="845" y="92" text-anchor="middle">首次 my-commit-flow.sync 自动接管 · state_file 节流 · 幂等</text>
+
+  <text class="fn" x="30" y="150">自动（每份 clone 在自身 cwd 首次 sync 触发 A–D，13 份各自进行，绝不由中心脚本遍历）</text>
+  <rect class="fb" x="30" y="166" width="230" height="66" rx="8"/>
+  <text class="ft" x="145" y="192" text-anchor="middle">A 静默 git.backup 保底</text>
+  <text class="fs" x="145" y="214" text-anchor="middle">捕获本地独有状态</text>
+  <line class="fa" x1="260" y1="199" x2="315" y2="199" marker-end="url(#ah2)"/>
+  <rect class="fb" x="315" y="166" width="240" height="66" rx="8"/>
+  <text class="ft" x="435" y="192" text-anchor="middle">B 写 alternates</text>
+  <text class="fs" x="435" y="214" text-anchor="middle">相对路径指向本机 objects-bank</text>
+  <line class="fa" x1="555" y1="199" x2="610" y2="199" marker-end="url(#ah2)"/>
+  <rect class="fb" x="610" y="166" width="230" height="66" rx="8"/>
+  <text class="ft" x="725" y="192" text-anchor="middle">C repack -a -d -l</text>
+  <text class="fs" x="725" y="214" text-anchor="middle">丢掉本地重复对象</text>
+  <line class="fa" x1="840" y1="199" x2="895" y2="199" marker-end="url(#ah2)"/>
+  <rect class="fb" x="895" y="166" width="175" height="66" rx="8"/>
+  <text class="ft" x="982" y="192" text-anchor="middle">D 验活</text>
+  <text class="fs" x="982" y="214" text-anchor="middle">fsck / log / 体积</text>
+  <line class="fa-dim" x1="845" y1="106" x2="435" y2="166" marker-end="url(#ah2)"/>
+  <text class="fn" x="640" y="142">bank 就绪且 backup.bankPath 已配</text>
+  <text class="fn" x="30" y="290">未配置 backup.bankPath → fail-fast 提示补配置；迁移前 bank 不可达 → 跳过写 alternates、保留本地完整对象并告警。</text>
+  <text class="fn" x="30" y="314">逃生：删除本 clone 的 alternates 并 git repack -a 即可脱钩；工作树、分支与未提交改动全程不动（D10/D15/D16）。</text>
+</svg>
+</figure>
+
+<h3>步骤 3 · <code>migrate-existing</code>：13 份存量 clone 自动就地并入</h3>
+<p>每份存量 clone 在其下一次 <code>my-commit-flow.sync</code> 中自动执行图 2 下泳道 A–D，无需人手逐仓运行命令。alternates 写相对路径（相对于 <code>.git/objects</code>），避免盘符/移动失效；<code>repack -a -d -l</code> 的 <code>-l</code> 保证借用对象不被拷回本地；保底、重组、验活一次串成幂等事务，<code>state_file</code> 标记并入完成，重复执行 no-op。</p>
+<p class="aside">验收：每仓 <code>git count-objects -vH</code> 的 size-pack 明显下降、<code>git fsck --connectivity-only</code> 全绿、<code>git status</code> 与迁移前一致、<code>my-commit-flow.sync</code> 可正常同步。</p>
+
+<h3>步骤 4 · <code>onboard-new</code>：新 clone 自动并入</h3>
+<p>同机新 clone 无需人指定 <code>--reference</code>：用任意常规方式创建后，首次 <code>my-commit-flow.sync</code> 从当前 clone 目录逐级向上到本卷卷根，直接检查固定约定位置 <code>&lt;dir&gt;/.shared/auto-qb.git</code>，只接受首个通过全部身份守卫的裸库；若 <code>objects/info/alternates</code> 未指向它则自动执行图 2 的 A–D；随后在同一自动档里完成回收、硬链缓存（命中裸库的同级 <code>tool-cache/</code>）、<code>env.sync</code>（含 <code>env.heal</code> 修复 venv 路径）与同步验证。唯一需要人的仍是人工 ②：配置一次 <code>backup.bankPath</code>。</p>
+<p class="aside"><b>发现前提的明确边界</b>：自动并入要求 clone 位于本卷中立根 <code>.shared/</code> 的某个祖先目录之下（本机 13 份全在 <code>C:\Projects\&lt;tool&gt;\auto-qb-*</code>，中立根在 <code>C:\Projects</code> 下，成立；同机多卷则各卷独立满足）。树外 clone 不会自动并入，按 D20 独立工作；不使用环境变量或额外配置文件作为覆盖通道。</p>
+<p class="aside"><b>不配置共享也能工作（D20）</b>：本卷找不到约定裸库、裸库未通过身份守卫或 bank 不可达时，自动档跳过写 alternates、<code>repack -l</code> 与硬链缓存，仅执行 clone-local 的清理/备份；该 clone 仍是完整独立仓库，git 操作、<code>sync</code>、<code>ship.commit</code>、测试全部照常，日后 bank 可用时下一次 sync 自动并入，无需重克隆。注意：已并入并丢掉本地重复对象的 clone 依赖 bank 存在，bank 丢失后必须从备份恢复或显式脱钩重建（见 §07）。</p>
+<p class="aside">若在创建时就借用对象，也可显式 <code>git clone --reference "C:\Projects\.shared\auto-qb.git" &lt;Gitee url&gt; &lt;new-dir&gt;</code>，但这是可选加速，不是必做步骤。</p>
+
+<figure class="fig">
+<figcaption>图 3 · 新 clone 与跨机器沿用：每卷仅人工建一次 bank、每 clone 配一次 backup.bankPath，其余自动</figcaption>
+<svg viewBox="0 0 1100 300" role="img" aria-label="新 clone 与多机沿用流程">
+  <title>新 clone 并入与多机沿用</title>
+  <desc>同机新 clone 首次开工同步自动写 alternates 并 onboarding；其它机器各自只做一次人工 bank-init 与 backup.bankPath 配置，机制随 Gitee develop 分发，不共享盘。</desc>
+  <defs><marker id="ah3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--accent)" stroke-width="1.5"/></marker></defs>
+  <text class="fn" x="30" y="32">同机新 clone（零手动迁移）</text>
+  <rect class="fb" x="30" y="46" width="220" height="60" rx="8"/>
+  <text class="ft" x="140" y="72" text-anchor="middle">常规创建 clone</text>
+  <text class="fs" x="140" y="94" text-anchor="middle">无需 --reference</text>
+  <line class="fa" x1="250" y1="76" x2="305" y2="76" marker-end="url(#ah3)"/>
+  <rect class="fb-ok" x="305" y="46" width="260" height="60" rx="8"/>
+  <text class="ft" x="435" y="72" text-anchor="middle">首次 sync 自动接管</text>
+  <text class="fs" x="435" y="94" text-anchor="middle">备份保底 → alternates → repack -l</text>
+  <line class="fa" x1="565" y1="76" x2="620" y2="76" marker-end="url(#ah3)"/>
+  <rect class="fb-ok" x="620" y="46" width="450" height="60" rx="8"/>
+  <text class="ft" x="845" y="72" text-anchor="middle">自动 onboarding 收尾</text>
+  <text class="fs" x="845" y="94" text-anchor="middle">清理 · 硬链缓存 · env.sync · 同步验证（人工②配 backup.bankPath 后）</text>
+
+  <text class="fn" x="30" y="150">其它机器（宿主机 / 其它客户机）</text>
+  <rect class="fb" x="30" y="164" width="240" height="66" rx="8"/>
+  <text class="ft" x="150" y="190" text-anchor="middle">Gitee develop 分发</text>
+  <text class="fs" x="150" y="212" text-anchor="middle">维护脚本与规程入库</text>
+  <line class="fa" x1="270" y1="197" x2="325" y2="197" marker-end="url(#ah3)"/>
+  <rect class="fb-warn" x="325" y="164" width="260" height="66" rx="8"/>
+  <text class="ft" x="455" y="190" text-anchor="middle">人工① 本机建 objects-bank</text>
+  <text class="fs" x="455" y="212" text-anchor="middle">--mirror · pruneExpire=never</text>
+  <line class="fa" x1="585" y1="197" x2="640" y2="197" marker-end="url(#ah3)"/>
+  <rect class="fb-ok" x="640" y="164" width="430" height="66" rx="8"/>
+  <text class="ft" x="855" y="190" text-anchor="middle">人工② 每 clone 配 backup.bankPath 后全自动</text>
+  <text class="fs" x="855" y="212" text-anchor="middle">相对 alternates · 本机自维护 · 与本机 bank 隔离</text>
+  <text class="fn" x="30" y="268">不跨机共享对象库 / 文件盘；每机独立 bank 与独立 backup.bankPath，仅靠 Gitee develop 保持机制一致（D13/D16）。</text>
+</svg>
+</figure>
+
+<h3>步骤 5 · <code>multi-machine</code>：跨机器沿用口径</h3>
+<p>项目既有拓扑中宿主机 <code>192.168.1.122</code> 是唯一 Docker 引擎面，客户机只装 Docker CLI，所有机器都以 Gitee <code>develop</code> 为同步主线。机制分发的是<b>脚本与规程</b>（随仓库入库），不是 bank 本身、不是绝对路径配置、不是共享盘：</p>
+<ul>
+  <li>每个有 clone 的卷只做一次人工 ①：确认本卷中立同卷路径并执行 <code>bank-init</code>；路径决策交人，不自动猜。</li>
+  <li>每台机器的各 clone 只做一次人工 ②：<code>git config --local backup.bankPath</code> 指向该机 backup 裸库，沿用 <code>git.backup</code> 既有 fail-fast 与落点枚举。</li>
+  <li>其余全部同本机：首次开工同步自动并入本机 bank、自动清理/硬链/备份/回收，跨机对象去重率与本机相同（同源 Gitee 主线），无需跨机文件共享或网络盘。</li>
+</ul>
+
+<h3>落地机制六问（R2 · D17–D22）</h3>
+<p>以下六项是「人工仅 2 项 + 其余全自动」能够真正落地的机制约定，逐条对应实现口径：</p>
+<table>
+  <tr><th>问题</th><th>结论与实现口径</th></tr>
+  <tr><td>新 clone 如何发现共享库位置（D17，R3 修订）</td><td><code>bank-init</code> 每卷一次在中立根 <code>.shared/</code> 下按固定约定建 <code>auto-qb.git</code>、<code>tool-cache/</code> 与禁删说明 <code>DO-NOT-DELETE.md</code>，<b>无指针文件、无环境变量</b>。自动档从当前 clone 向上逐级至本卷卷根，直接查 <code>&lt;dir&gt;/.shared/auto-qb.git</code>，只接受首个通过身份守卫的裸库；找不到或不合法 → 独立工作并告警。硬链缓存由命中裸库的同级固定目录推导；alternates 写相对路径（相对 <code>.git/objects</code>）并回算校验。整个 <code>.shared/</code> 为一个备份/恢复单元，不写全局 <code>~/.gitconfig</code>。详见下方「发现协议与身份守卫」。</td></tr>
+  <tr><td><code>state_file</code> 写在哪（D18）</td><td>每 clone 一份 <code>.git/auto-qb-maintenance-state.json</code>，git 内部元数据、天然 gitignored、随 clone 独立、不污染工作树与 <code>git status</code>、不碰 <code>auto-qb-data/</code>；原子替换写入，记录节流时间、体积快照、alternates 并入完成标记、告警计数；锁冲突或失败不推进状态。无全局状态、无跨 clone 共享状态写点。</td></tr>
+  <tr><td>共享库何时更新（D19）</td><td>在每次 clone 自动维护档（挂 <code>my-commit-flow.sync</code>，中量档随每次 sync 执行、<b>不适用时间节流</b>）对 bank 做<b>只增 fetch</b>：<code>git --git-dir=&lt;bank&gt; fetch origin +refs/heads/*:refs/heads/*</code>，先 <code>ls-remote</code> 比对、落后才 fetch；同机文件互斥锁 + 退避重试；永不 prune、永不 <code>repack -ad</code>。顺序固定为「<b>bank 只增 fetch → 本地 bank 预取 → clone 从 Gitee sync → 本 clone repack -a -d -l</b>」，网络传输只由 bank 承担一次，13 份 clone 共用。</td></tr>
+  <tr><td>新 clone 能否不配置共享继续工作（D20）</td><td><b>能</b>。本卷无约定裸库 / 身份守卫未通过 / bank 不可达时跳过 alternates、<code>repack -l</code> 与硬链缓存，仅跑 clone-local 清理/备份；它是完整独立仓库，所有 git 操作、<code>sync</code>、<code>ship.commit</code>、测试不受影响，日后 bank 可用时下一次 sync 自动并入。已并入并丢掉本地重复对象的 clone 则依赖 bank 存在，丢失后需恢复或脱钩重建（见 §07）。</td></tr>
+  <tr><td>有无重型命令拖慢开发（D21）</td><td><b>有，故分档独立节流，绝不每次 sync 全跑</b>：轻量档（白名单清理、硬链哈希检查、状态读写、<code>maintenance run --auto</code>）按 24h 节流，秒级；中量档（bank 只增 fetch、静默 <code>git.backup</code>）随 sync 与 <code>ls-remote</code>/指纹 no-op；重型档（<code>repack -a -d -l</code>、<code>fsck --connectivity-only</code>、backup-bank <code>--reclaim</code>）按 7 天或重复对象 ≥ 64 MiB 先到者触发，同机互斥锁防 13 份并行打满磁盘，失败告警不推进对应档位 <code>state_file</code>；不进 <code>ship.commit</code> 关键路径。首次并入与偶发重阈值触发会有一次数十秒级停顿，日常开工保持轻量。</td></tr>
+  <tr><td>落后 clone 的 pull 能否借共享不走网络（D22）</td><td><b>仅靠 alternates 不能</b>：<code>git-fetch-pack</code> 的 have 列表来自扫描本地 <code>refs/</code> 层次，不是 alternates 对象池；落后 clone 的 refs 停在旧提交，不会把 bank 中的新对象报给 Gitee。<b>但配合本地 bank 预取可以几乎零网络</b>：自动档在 sync 前执行 <code>git fetch &lt;bank&gt; +refs/heads/develop:refs/remotes/objects-bank/develop</code>（本地磁盘、零网络），随后 <code>sync.py</code> 的 <code>git fetch main branch</code> 遍历所有本地 refs 作为 have，Gitee 只发 bank 之后真正新增的极小增量（通常为空）。已核实 <code>sync.py</code> 判落后只用 <code>ls-remote</code> 现查远端真值对比 HEAD、不读 <code>refs/remotes/*</code>，故该专用 ref 不干扰同步；只取主线单分支以免 have 集合膨胀；bank 不可达时自动跳过并退回普通网络 fetch。</td></tr>
+</table>
+
+<h3>发现协议与身份守卫（R3 · D17 修订）</h3>
+<p>固定约定位置 + 裸库自身身份守卫，构成零额外配置文件的机器协议；不引入指针文件、环境变量或全局配置，消除配置漂移与陈库劫持：</p>
+<ol>
+  <li><b>发现规则（无指针、无环境变量）</b>：从当前 clone 目录起逐级向上至本卷卷根，直接检查固定约定位置 <code>&lt;dir&gt;/.shared/auto-qb.git</code>，<b>只接受第一个通过全部身份守卫的裸库</b>，未通过则继续向上；全部失败 → 按 D20 独立工作并告警，不写 alternates。裸库位置即唯一可信源，不再有「指针与裸库不同步」的失效面。</li>
+  <li><b>身份守卫（缺一不可，全部可本地验证）</b>：命中路径严格符合固定约定 <code>&lt;dir&gt;/.shared/auto-qb.git</code>（同卷其它 clone 由固定约定天然排除，无需全局 clone 视图）、不在当前 clone 工作树内且不与 <code>backup.bankPath</code> 重合；<code>git --git-dir=&lt;bank&gt; rev-parse --is-bare-repository</code> 为真；<code>gc.pruneExpire=never</code>、<code>autobq.bank=true</code> 均已落盘；<code>remote.origin.url</code> 指向 Gitee 主线且 <code>autobq.bankId</code> 为非空 UUID（<b>不与 HEAD 比对</b>，D19 只增 fetch 推进 HEAD 不影响身份）；同级 <code>DO-NOT-DELETE.md</code> 存在且含禁删标记（防误把说明文档当垃圾清掉或误连无说明的裸库）。</li>
+  <li><b>相对路径换算校验</b>：alternates 由 <code>&lt;bank&gt;/objects</code> 相对本 clone <code>.git/objects</code> 换算，规范化大小写与斜杠，回算解析后的绝对路径必须等于 <code>&lt;bank&gt;/objects</code>；不匹配即拒绝写入并告警。不走跨卷绝对路径。</li>
+  <li><b>每卷一份与树外边界</b>：向上查找天然止于本卷卷根，因此同机多卷可各建一份中立根（每卷一个 bank），互不串卷；自动并入的前提是 clone 位于本卷中立根 <code>.shared/</code> 的某个祖先目录之下，树外 clone 按 D20 独立工作，不提供环境变量或额外配置文件覆盖通道。</li>
+  <li><b>备份恢复闭环</b>：整个 <code>.shared/</code> 目录（裸库 + <code>tool-cache/</code> + <code>DO-NOT-DELETE.md</code>）作为单一备份单元；恢复必须回到原约定路径并复核 <code>autobq.bankId</code> 与禁删说明，否则所有借用 clone 立即断链，此时按 §07 显式脱钩重建。</li>
+</ol>
+
+<h3>步骤 6 · <code>guards-acceptance</code>：后续维护闭环、回收边界与守卫</h3>
+<p>维护入口绑定每次会话开工的 <code>my-commit-flow.sync</code>（每会话一次，state_file 节流），<b>不挂 <code>ship.commit</code></b>，不写全局 config，不建计划任务（D7′）。禁用 worktree 与「不触碰其它 clone」两条红线在全自动档下同样成立：不存在中心守护进程，也不存在跨 clone 执行面（D3/D17/D18）。命令按轻量/中量/重型分层节流，重型动作不进提交关键路径；同步前先本地 bank 预取主线 ref，使落后 clone 的 pull 尽量不走网络（D21/D22）。</p>
+
+<figure class="fig">
+<figcaption>图 4 · 后续全自动维护闭环（当前 cwd + §01 三个受守卫的中立写面，轻量/中量/重型分档独立节流，人工两项只在入口配置一次）</figcaption>
+<svg viewBox="0 0 1100 350" role="img" aria-label="后续全自动维护闭环">
+  <title>后续全自动维护闭环</title>
+  <desc>会话开工同步触发当前 clone 的 state_file 分档节流判断，轻量按天、中量随 sync 指纹去重、重型按周或体积阈值各自独立判定，分别执行生成物回收、工具硬链、bank 只增同步与 repack -l、静默备份与备份库回收、alternates 与 fsck 自检并落盘对应档位状态；某档命中仅跳过该档动作。</desc>
+  <defs><marker id="ah4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--accent)" stroke-width="1.5"/></marker></defs>
+  <rect class="fb-warn" x="30" y="30" width="180" height="50" rx="8"/>
+  <text class="ft" x="120" y="56" text-anchor="middle">人工① 建 bank</text>
+  <line class="fa-dim" x1="120" y1="80" x2="120" y2="104" marker-end="url(#ah4)"/>
+  <rect class="fb-warn" x="30" y="104" width="180" height="50" rx="8"/>
+  <text class="ft" x="120" y="130" text-anchor="middle">人工② 配 bankPath</text>
+  <line class="fa-dim" x1="210" y1="129" x2="260" y2="129" marker-end="url(#ah4)"/>
+
+  <rect class="fb" x="260" y="104" width="185" height="60" rx="8"/>
+  <text class="ft" x="352" y="130" text-anchor="middle">my-commit-flow.sync</text>
+  <text class="fs" x="352" y="152" text-anchor="middle">每会话开工 · 当前 cwd</text>
+  <line class="fa" x1="445" y1="134" x2="495" y2="134" marker-end="url(#ah4)"/>
+  <rect class="fb-warn" x="495" y="104" width="175" height="60" rx="8"/>
+  <text class="ft" x="582" y="130" text-anchor="middle">state_file 分档节流</text>
+  <text class="fs" x="582" y="152" text-anchor="middle">24h / 指纹 / 7d·64MiB</text>
+  <line class="fa" x1="670" y1="134" x2="715" y2="134" marker-end="url(#ah4)"/>
+  <text class="fn" x="665" y="120" text-anchor="end">各档未命中 / 过期</text>
+
+  <rect class="fb-ok" x="715" y="20" width="355" height="44" rx="8"/>
+  <text class="ft" x="892" y="42" text-anchor="middle">A 轻量：生成物白名单自动回收（含 --apply）</text>
+  <rect class="fb-ok" x="715" y="72" width="355" height="44" rx="8"/>
+  <text class="ft" x="892" y="94" text-anchor="middle">B 轻量：工具文件自动硬链缓存与哈希校验</text>
+  <rect class="fb-ok" x="715" y="124" width="355" height="44" rx="8"/>
+  <text class="ft" x="892" y="146" text-anchor="middle">C 中量：bank fetch（Gitee）+ 本地预取（零网络）</text>
+  <rect class="fb-ok" x="715" y="176" width="355" height="44" rx="8"/>
+  <text class="ft" x="892" y="198" text-anchor="middle">D 中/重型：静默 git.backup + 周期 --reclaim</text>
+  <rect class="fb-ok" x="715" y="228" width="355" height="44" rx="8"/>
+  <text class="ft" x="892" y="250" text-anchor="middle">E 重型/首次：alternates / repack -a -d -l / fsck</text>
+  <line class="fa" x1="670" y1="145" x2="715" y2="42" marker-end="url(#ah4)"/>
+  <line class="fa" x1="670" y1="145" x2="715" y2="94" marker-end="url(#ah4)"/>
+  <line class="fa" x1="670" y1="145" x2="715" y2="146" marker-end="url(#ah4)"/>
+  <line class="fa" x1="670" y1="145" x2="715" y2="198" marker-end="url(#ah4)"/>
+  <line class="fa" x1="670" y1="145" x2="715" y2="250" marker-end="url(#ah4)"/>
+
+  <line class="fa-dim" x1="582" y1="164" x2="582" y2="272" marker-end="url(#ah4)"/>
+  <text class="fn" x="120" y="266">某档命中节流 → 仅跳过该档动作，其余档照常</text>
+  <line class="fa" x1="892" y1="272" x2="892" y2="284" marker-end="url(#ah4)"/>
+  <rect class="fb" x="30" y="272" width="650" height="58" rx="8"/>
+  <text class="ft" x="355" y="296" text-anchor="middle">自动降级与异常口径（D16）</text>
+  <text class="fs" x="355" y="318" text-anchor="middle">bank 不可达：迁移前跳过借用保留本地对象；迁移后停维护、从备份恢复或显式脱钩</text>
+  <rect class="fb" x="715" y="284" width="355" height="46" rx="8"/>
+  <text class="ft" x="892" y="307" text-anchor="middle">落盘 state_file · 静默成功 · 无重复副作用</text>
+</svg>
+</figure>
+
+<h4>「所有 git 重复对象能否自动回收」的边界（D14）</h4>
+<table>
+  <tr><th>对象类别</th><th>自动回收？</th><th>理由与处置</th></tr>
+  <tr><td>与主线 bank 重合的历史对象</td><td class="good">是</td><td>首次迁移 alternates + <code>repack -a -d -l</code> 去重；后续各 clone 合并新对象推入 Gitee 后，自动档的 bank 只增 fetch + <code>repack -a -d -l</code> 周期性丢掉本地重合副本</td></tr>
+  <tr><td>本地独有提交 / 分支 / stash / reflog / <code>refs/backup/*</code></td><td class="wr">否（保守保留在本地）</td><td>属于各 AI 实例的独有价值；静默 <code>git.backup</code> 自动推入隔离的 backup-bank 做内容寻址去重（同 SHA 只存一份），本地副本是否清理交用户决定</td></tr>
+  <tr><td>共享 bank 中的对象</td><td class="bad">禁止自动 prune</td><td><code>gc.pruneExpire=never</code>；联合 <code>git prune $(cd ../borrower &amp;&amp; git rev-parse --all)</code> 需在其它 clone 跑 git 命令，违反红线，故不采用</td></tr>
+  <tr><td>backup-bank 中的旧快照与不可达对象</td><td class="good">是（仅限本库）</td><td><code>git.backup</code> 自动保留每 clone 最近 3 份快照，周期 <code>--reclaim</code> 对本库跑 <code>git gc --prune=7.days</code>；与 alternates 物理隔离，绝不波及借用 clone</td></tr>
+</table>
+
+<h4>机械守卫与验收口径（R3 补齐）</h4>
+<ul>
+  <li>守阵测试钉住（D17–D22 逐项）：① 清理白名单与排除集合（<code>.test-reports/last.json</code>、<code>auto-qb-data/</code>、<code>config.yml</code>、<code>.venv</code>）；② 固定约定 <code>&lt;dir&gt;/.shared/auto-qb.git</code> 逐级发现与身份守卫（同卷裸库、不在当前 clone 工作树内、非 backup-bank、<code>gc.pruneExpire=never</code>、<code>autobq.bank=true</code>、<code>autobq.bankId</code> 为非空 UUID 且不与 HEAD 比对、<code>remote.origin.url</code> 为 Gitee 主线、<code>DO-NOT-DELETE.md</code> 存在且含禁删标记）；③ alternates 相对路径换算与大小写/斜杠规范化回算校验；④ <code>.shared/tool-cache/</code> 同级推导、哈希校验与缓存只读；⑤ <code>state_file</code> 分档键、临时文件 + 原子替换、锁冲突/失败不推进对应档位、损坏按未命中幂等重算，以及轻量 24h / 中量指纹 / 重型 7d 或 64 MiB 阈值；⑥ D19 只增 fetch 顺序与本地预取专用 ref 命名空间 <code>refs/remotes/objects-bank/develop</code>；⑦ backup-bank 与 objects-bank 物理隔离、<code>_silent_backup()</code> 与 <code>--reclaim</code> 边界；⑧ 禁 worktree、禁环境变量/指针/全局 config、自动档不含中心遍历其它 clone 的代码。</li>
+  <li>负向验收（每项断言「告警 + 不写 alternates + clone 完整独立可用」）：在临时夹具中逐一施加——移除或篡改 <code>DO-NOT-DELETE.md</code>、篡改 <code>autobq.bankId</code> / <code>gc.pruneExpire</code> / <code>remote.origin.url</code>、把 bank 放到跨卷或 <code>backup.bankPath</code> 路径、构造相对路径回算不等（大小写/斜杠/跨卷）、制造 <code>state_file</code> 锁冲突与文件损坏、制造工具缓存哈希不符与缓存只读冲突、把 clone 建在 <code>.shared/</code> 祖先目录之外（D20），均不得写 alternates、不得损坏本地对象。</li>
+  <li>验收差分：13 份 clone 合计体积、C: 可用空间、各仓 <code>git count-objects -vH</code>、<code>git fsck --connectivity-only</code>、<code>test.full</code> 全绿、<code>my-commit-flow.sync</code> 与 <code>ship.commit</code> 各跑一次无回归；阶段预算波次 1 后 ≤ 4.3 GB、波次 2 后 ≤ 3.4 GB（实测为准，不达标在 §10 记账）。</li>
+</ul>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p class="good">grilling 3 轮已把 frontier 走空，R1/R2 追问已收敛，D1–D22 全部拍板，无遗留待拍板项。</p>
+<p class="aside">未来可选项（不在本期）：D5 的 NTFS 压缩（<code>compact /c /s</code> 仅文本目录、排除 <code>.git/objects/pack</code> 与 <code>auto-qb-data/</code>）由用户暂缓；若日后启用，另起计划并补守卫。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>主题</th><th>结论</th><th>来源</th></tr>
+  <tr><td>D1</td><td>波次策略</td><td>波次 1 零风险清理与工具去重 → 波次 2 对象库共享 → 波次 3 压缩（暂缓）</td><td>第 1 轮 Q1 + Q6</td></tr>
+  <tr><td>D2</td><td>对象共享信任模型</td><td>中立裸对象库作只读 alternates；<code>gc.pruneExpire=never</code>、禁自动 prune、纳入备份、可 <code>--dissociate</code> 逃生</td><td>第 1 轮 Q2</td></tr>
+  <tr><td>D3</td><td>维护作用域</td><td>每份 clone 只维护当前 cwd；无中心守护进程；中心面最多只读报表</td><td>第 1 轮 Q3</td></tr>
+  <tr><td>D4</td><td>工具缓存去重</td><td><code>.tools/vnu.jar</code> 与 <code>node_modules</code> 用同卷硬链指向中立只读缓存</td><td>第 1 轮 Q4</td></tr>
+  <tr><td>D5</td><td>NTFS 压缩</td><td>暂不做，留作未来可选项</td><td>第 1 轮 Q5</td></tr>
+  <tr><td>D6</td><td>清理再生性</td><td>周期性机械回收：孤儿 <code>.pyc.&lt;pid&gt;</code> 永久清；正常 pyc 与缓存按需重建</td><td>第 2 轮 Q1 追答 / Q6</td></tr>
+  <tr><td>D7′</td><td>后台调度撤回</td><td>撤回 <code>git maintenance start --scheduler=schtasks</code>；仅 clone-local 触发，不写全局 <code>~/.gitconfig</code>、不建计划任务</td><td>第 3 轮 Q7′ 追问</td></tr>
+  <tr><td>D8</td><td>对象库位置</td><td>同卷中立目录（<code>C:\Projects\.shared\auto-qb.git</code>），只镜像 Gitee 主线、不收本地独有对象</td><td>第 2 轮 Q8</td></tr>
+  <tr><td>D9</td><td>清理白黑名单（R1 修订）</td><td>白名单自动执行（取消手动 <code>--apply</code> 必做）；排除集、活跃进程避让、state_file 节流不变；<code>--dry-run</code> 降为手动排查档</td><td>第 3 轮 Q9 + R1</td></tr>
+  <tr><td>D10</td><td>存量迁移（R1 修订）</td><td>就地迁移（backup → alternates → <code>repack -a -d -l</code> → 验活），改为各 clone 首次 sync 自动执行，不重克隆、不动工作树</td><td>第 3 轮 Q10 + R1</td></tr>
+  <tr><td>D11</td><td>验收与预算</td><td>实测差分验收；波次 1 后 ≤ 4.3 GB、波次 2 后 ≤ 3.4 GB（不含压缩）</td><td>第 3 轮 Q11</td></tr>
+  <tr><td>D12</td><td>新 clone 并入（R1 修订）</td><td>常规创建后首次 sync 自动写 alternates 并 onboarding；<code>--reference</code> 降为可选加速</td><td>追加关注点 + R1</td></tr>
+  <tr><td>D13</td><td>其它机器沿用（R1 修订）</td><td>每个有 clone 的卷只做一次人工 ① <code>bank-init</code>（单卷机器即每机一次），每 clone 做人工 ② <code>backup.bankPath</code>；脚本与规程随 Gitee develop 分发，不共享盘、不跨机共享对象库</td><td>追加关注点 + R1 + R3 粒度澄清</td></tr>
+  <tr><td>D14</td><td>对象回收边界</td><td>自动回收主线重复对象（含合并后经主线收敛的新对象）；本地独有价值保守留在本地并静默备份；共享 bank 永不 prune</td><td>追加关注点</td></tr>
+  <tr><td>D15</td><td>与 git.backup 关系（R1 修订）</td><td>对象层无冲突，生命周期必须分离：<code>objects-bank</code> 与 <code>backup-bank</code> 物理独立；<code>backup.bankPath</code> 配一次后由 <code>_silent_backup()</code> 自动调用，<code>--reclaim</code> 周期自动但只作用于 backup-bank</td><td>追加关注点 + R1</td></tr>
+  <tr><td>D16</td><td>人工动作收敛（R1）</td><td>仅保留「每卷建 bank（单卷即每机一次）」「每 clone 配 backup.bankPath」两项人工；迁移、清理、硬链、备份、回收、去重、验活、降级全部自动且幂等</td><td>R1 用户指令 + R3 粒度澄清</td></tr>
+  <tr><td>D17</td><td>共享库位置发现（R2 / R3 修订）</td><td>每卷一份 <code>bank-init</code> 按固定约定建 <code>.shared/auto-qb.git</code>、同级 <code>tool-cache/</code> 与禁删说明 <code>DO-NOT-DELETE.md</code>（纳入身份守卫）；无指针文件、无环境变量；向上逐级找首个通过身份守卫的裸库，否则独立；备份恢复以整个中立根为单元</td><td>R2 追加问题 1 + R3 发现机制复核</td></tr>
+  <tr><td>D18</td><td>state_file 位置（R2）</td><td>每 clone 一份 <code>.git/auto-qb-maintenance-state.json</code>，原子替换写入，随 clone 独立、无全局状态写点</td><td>R2 追加问题 2</td></tr>
+  <tr><td>D19</td><td>共享库更新时机（R2 / R3 修订）</td><td>中量档随每次 sync 执行（不适用时间节流）、靠 <code>ls-remote</code> 比对后只增 fetch bank（同机互斥锁、永不 prune）；顺序「bank fetch → 本地预取 → clone sync → 本 clone repack -l」</td><td>R2 追加问题 3 + R3</td></tr>
+  <tr><td>D20</td><td>不配置共享可独立工作（R2 / R3 修订）</td><td>无约定裸库 / 身份守卫未通过 / bank 不可达时跳过借用，clone 完整独立照常工作，日后可用时自动并入；已并入者依赖 bank 存在</td><td>R2 追加问题 4 + R3</td></tr>
+  <tr><td>D21</td><td>重型命令分档独立节流（R2 / R3 量化）</td><td>轻量 24h、中量随 sync 指纹去重、重型（repack -l / fsck / --reclaim）7 天或重复对象 ≥ 64 MiB + 同机互斥锁；<code>state_file</code> 分档记状态；不进 <code>ship.commit</code></td><td>R2 追加问题 5 + R3</td></tr>
+  <tr><td>D22</td><td>落后 clone pull 加速（R2）</td><td>仅靠 alternates 不能省网络；sync 前本地 bank 预取 <code>refs/remotes/objects-bank/develop</code> 作 have，使 Gitee 只发极小增量，不干扰 sync 判定</td><td>R2 追加问题 6</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>触发条件</th><th>风险</th><th>对策</th></tr>
+  <tr><td>对象库被删/盘损/误 prune</td><td>已迁移 clone 的本地重复对象已被 <code>repack -a -d -l</code> 删除，bank 丢失即对象缺失、仓库损坏</td><td><code>gc.pruneExpire=never</code> + 禁自动 prune + 定期备份 + <code>.shared/DO-NOT-DELETE.md</code> 禁删说明且纳入身份守卫；迁移前不可达则跳过写 alternates 并保留本地完整对象，迁移后不可达即停自动维护并告警，需从备份恢复 bank 或显式 <code>git clone --dissociate</code> / <code>git repack -a</code> 脱钩重建（D2/D15/D16/D17）</td></tr>
+  <tr><td>把 <code>backup.bankPath</code> 同时当 alternates 源</td><td>backup 3 份快照轮转或 <code>--reclaim</code> 删掉借用对象</td><td>两库物理分离为硬不变量，守卫检查 alternates 目标不在 backup-bank 内（D15）</td></tr>
+  <tr><td>迁移时误跑 <code>git repack -a -d</code>（缺 <code>-l</code>）</td><td>借用对象被拷回本地，白省空间</td><td>迁移与周期去重命令单点封装并钉 <code>-l</code>；验收比对 <code>size-pack</code>（D10）</td></tr>
+  <tr><td>自动清理命中 <code>.test-reports/last.json</code> 或生产数据</td><td>提交链自动基线切片失败 / 触碰生产红线</td><td>显式排除集 + 白名单只认 gitignored 可再生目录 + 守阵测试；取消手动闸门后保护面必须更严（D9/D16）</td></tr>
+  <tr><td>硬链工具文件被就地升级改写</td><td>修改传播到其它 clone 的中立缓存</td><td>缓存只读 + 自动升级走「更新缓存→重建链接→哈希校验」（D4/D16）</td></tr>
+  <tr><td>自动清理命中正在跑的 pytest / e2e</td><td>文件锁报错或测试缓存被并发删</td><td>运行前检测活跃进程避让，失败跳过该目录并记一次告警，不 <code>taskkill</code>，不阻断开工同步（D9）</td></tr>
+  <tr><td>迁移时 <code>git.backup</code> 未配置落点</td><td>本地独有状态无保底</td><td>人工 ② 是保留项；未配置即 fail-fast 提示补配置，不静默跳过保底、不静默建库（D15/D16）</td></tr>
+  <tr><td>自动 <code>--reclaim</code> 误伤其它 clone 的备份快照</td><td>独有状态丢失</td><td><code>prune_old_snapshots</code> 只删本 clone 命名空间且留最近 3 份；<code>--reclaim</code> 带 7 天宽限且只作用于隔离的 backup-bank，与 alternates 零交集（D15）</td></tr>
+  <tr><td>树外 clone / 陈库或跨卷裸库误连</td><td>新 clone 发现不到 bank，或误连到遗留裸库、backup-bank、其它 clone、跨卷 bank</td><td>固定约定位置逐级发现 + 全部身份守卫（同卷裸库、中立非 backup-bank、<code>gc.pruneExpire=never</code>、<code>autobq.bank=true</code>、<code>remote.origin.url</code> 与 <code>autobq.bankId</code> 非空 UUID、<code>DO-NOT-DELETE.md</code> 存在且含禁删标记）+ alternates 相对路径回算校验；不合法即按 D20 退回独立工作并告警，不写 alternates；树外 clone 保持独立、不引入环境变量覆盖；整个中立根为备份恢复单元（D17）</td></tr>
+  <tr><td>重型命令在开工同步阻塞过久</td><td>拖慢开发流程</td><td>D21 分层节流 + 体积阈值 + 同机互斥锁；单步超时即跳过并告警、不推进 <code>state_file</code>；不进 <code>ship.commit</code></td></tr>
+  <tr><td>本地预取的额外 ref 干扰同步判定</td><td><code>sync</code> 误判分支状态</td><td>已核实 <code>sync.py</code> 判落后只用 <code>ls-remote</code> 真值对比 HEAD、不读 <code>refs/remotes/*</code>；仅预取 <code>refs/remotes/objects-bank/develop</code> 单分支，守阵钉住该命名空间（D22）</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-23-2004</span> 来源：会话 grilling 3 轮（D1–D15 全拍板）+ 本机只读实测（13 份 clone / 5.87 GB / 生成物 1666 MiB / uv 硬链已存在 / <code>last.json</code> 消费点）+ Git alternates 与 NTFS compact 文档取证。要点：三波次零风险回收 → 中立对象库共享 → NTFS 压缩暂缓；维护严格 clone-local、撤回全局后台调度；两库物理分离与对象回收三层边界；四张流程图覆盖总体架构、首建与存量迁移、新 clone 与跨机沿用、后续维护闭环；6 步骤挂伴随 task <code>multi-clone-disk-dedup</code>。</li>
+  <li><span class="tag">R1 · 26-12-23-2021</span> R1 人工动作收敛为每机建 bank 与每 clone 配 backup.bankPath 两项, 其余迁移/清理/硬链/备份/回收/去重/验活全部自动, 同步修订 D9/D10/D12/D13/D15 并新增 D16 与同步修订四张流程图</li>
+  <li><span class="tag">R2 · 26-12-23-2030</span> 补齐落地机制六问：共享库位置发现（D17）、state_file 位置（D18）、bank 只增同步时机（D19）、不配置共享独立工作（D20）、重型命令分层节流（D21）、落后 clone pull 借本地 bank 预取加速（D22），同步修订图 4 与风险表</li>
+  <li><span class="tag">R3 · 26-12-23-2040</span> 复核发现机制并修订 D17/D20/D21：禁用环境变量与指针文件，改为每卷一份固定约定中立根 <code>&lt;VOL&gt;:\...\.shared\</code>（<code>auto-qb.git</code> + 同级 <code>tool-cache/</code> + <code>DO-NOT-DELETE.md</code> 禁删说明，纳入身份守卫与备份单元），向上逐级直接发现裸库本身，身份守卫读裸库自身 git config（<code>autobq.bankId</code> 为不可变 UUID、不与 HEAD 比对）、<code>rev-parse</code> 与同级禁删说明，补 alternates 相对路径回算校验、state_file 分档独立节流与量化阈值、树外边界、负向验收与备份恢复闭环，D16 人工①粒度澄清为每卷一次（单卷即每机一次）</li>
+  <li><span class="tag">R4 · 26-12-23-2125</span> R4 收尾评审 r4-r7 闭合: 修 autobq.bankId 改不可变 UUID 不与 HEAD 比对、state_file 与图 4 改分档独立节流并量化 24h/7d/64MiB、D19 随每次 sync 不适用时间节流、每机每卷口径统一、身份守卫补 DO-NOT-DELETE.md 与可本地验证判定、补齐 D17-D22 守阵测试与负向验收</li>
+</ul>
+
+</div>
+</body>
+</html>

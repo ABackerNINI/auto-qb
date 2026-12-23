@@ -1,0 +1,49 @@
+key: multi-clone-disk-dedup
+topic: multi-clone-disk-dedup
+plan: memory-bank/plans/26-12-23-2004-plan-multi-clone-disk-dedup.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: bank-init
+  state: open
+  evidence: ''
+  updated: 2026-12-23 20:04
+- id: hygiene-tool
+  state: open
+  evidence: ''
+  updated: 2026-12-23 20:04
+- id: migrate-existing
+  state: open
+  evidence: ''
+  updated: 2026-12-23 20:04
+- id: onboard-new
+  state: open
+  evidence: ''
+  updated: 2026-12-23 20:04
+- id: multi-machine
+  state: open
+  evidence: ''
+  updated: 2026-12-23 20:04
+- id: guards-acceptance
+  state: open
+  evidence: ''
+  updated: 2026-12-23 20:04
+events:
+- time: 2026-12-23 20:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 3 轮 D1-D15 全拍板, 落盘多 clone 减盘计划(含 4 张内嵌流程图)与伴随 task, kb.check/doc.caps 通过
+- time: 2026-12-23 20:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: R1 按用户指令把人工动作收敛为每机建 bank 与每 clone 配 backup.bankPath 两项, 其余迁移/清理/硬链/备份/回收/去重/验活全部自动, 修订 D9/D10/D12/D13/D15 新增 D16 与四张流程图, kb.bump/check 与评审 r3 闭合
+- time: 2026-12-23 21:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R2/R3/R4 落地机制与发现机制收敛: D17-D22 六问、.shared 每卷一份固定约定中立根+DO-NOT-DELETE.md 禁删说明、禁环境变量与指针文件、autobq.bankId 不可变 UUID、state_file 分档独立节流与量化阈值、守阵测试与负向验收; 收尾评审 r4-r7 闭合'
+hold: ''
+checksum: 0649f4ec02f936178c62641f56765fe6c63f9afaedd14873f7575280ac072f04
