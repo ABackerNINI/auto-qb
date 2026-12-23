@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试分离改造·迁移清单与历史包袱标记表</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="test-separation-inventory">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-24-0126">
+<meta name="doc-updated" content="26-12-24-0126">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="memory-bank/plans/26-12-24-0053-plan-test-separation-refactor.html, memory-bank/tasks/26-12-24-0053-test-separation-refactor.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: test-separation-inventory</div>
+<h1>测试分离改造·迁移清单与历史包袱标记表</h1>
+<p class="lede">本篇只回答: 截至 2026-12-24，21 个知识库/文档测试按四分法的逐文件迁移清单、11 个历史包袱标记，以及 90 个非 <code>import auto_qb</code> 测试按 D5 判据的 src/非 src 复核结论，作为后续 <code>portable-migrate</code> / <code>repo-buckets</code> / <code>wiring-docs</code> 三阶段的权威输入。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-24-0126 · <b>doc-updated</b> 26-12-24-0126 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 执行计划 <code>memory-bank/plans/26-12-24-0053-plan-test-separation-refactor.html</code> §02/§04/§06 的 <code>inventory</code> 步；伴随 task <code>memory-bank/tasks/26-12-24-0053-test-separation-refactor.yaml</code>；取证 HEAD <code>5b47966f9</code>（分支 <code>impl/test-separation-refactor</code>）；<code>tests/unit</code> 共 387 个 <code>test_*.py</code>。三账基线引 <code>kb.baseline</code>（最新切片 <code>auto-0f52f566</code>），本报告不手抄基线数字。
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+<ul>
+  <li><strong>D5 全量复核无实质冲突，不扩大迁移范围</strong>：90 个非 import 测试 = 21 知识库/文档（非 src，四分法对象）+ 26 基础设施/命令引擎/工具链 + 28 webui 静态/契约 + 15 其他。69 个非 KB 全部维持 <code>tests/unit</code> 现状不迁：28 个 webui 静态/契约与 15 其他中的多数据 support 模块间接测 <code>src/</code>，26 个基础设施/命令引擎/工具链守本仓工程基础设施（非知识库/文档测试，不属四分法迁移面）。Phase 0 粗分与实际逐文件复核一致。</li>
+  <li><strong>21 文件四分法定稿</strong>：4 可移植 → <code>.agents/skills/memory-bank/tests/</code>；12 真仓守阵 → <code>tests/kb/</code>；3 项目接线 → <code>tests/project/</code>；2 可移植带包袱（<code>kb_pit_guard</code>、<code>memory_bank_task_yaml</code>）留 <code>tests/unit</code> 待二期评估。见 §02.2 逐文件清单（含精确改点）。</li>
+  <li><strong>11 个历史包袱逐条举证、只标记不删除</strong>：2 可移植带包袱 + 9 真仓守阵叠加包袱；删除动作按 D4(B)/D8(A) 另案逐项经用户确认，本报告不动一字测试代码。</li>
+  <li><strong>映射对账一致、零映射 churn</strong>：<code>memory-bank/testing/test-selection-map.json</code> 仅收录 274 个有 <code>src/</code> footprint 的测试，21 个 KB 文件 <span class="good">0/21 在册</span>（无 src footprint，符合严格 src-only 口径），迁移无需增删映射条目；<code>scripts/test_selection.py:175-177</code> 已按 <code>tests/</code> 下任意 <code>conftest.py</code> 识别共享基建，谓词无需改。</li>
+  <li><strong>两处跨阶段接缝</strong>：① <code>kb_nav_support.py</code> 被 3 可移植 + 1 真仓守阵（<code>kb_nav_shell</code>）共用，两落点须各自持有自足副本（skill 侧 <code>ROOT=parents[1]</code>，本仓侧 <code>ROOT=parents[2]</code>）；② <code>kb_test_support.py</code> 与 <code>conftest.py</code> 的 D8/D9 真仓只读守阵随真仓守阵桶迁 <code>tests/kb/</code>，两者 <code>parents[2]</code> 均仍指向本仓根，无需重算。</li>
+</ul>
+
+<h2><span class="no">§02</span>证据快照</h2>
+
+<h3>§02.1 90 个非 import 测试的 D5 判定总览</h3>
+<p>判据（D5）：<strong>被测对象在 <code>src/</code>（含 <code>src/auto_qb/webui/</code> 静态资源、经 support 模块间接测的 src 逻辑与 src 结构守阵）即算 src 测试</strong>，不按「是否 <code>import auto_qb</code>」机械切分。判定口径：`^\s*(from|import)\s+auto_qb` 行首正则命中 297 个，未命中 90 个（与计划一致）。</p>
+<table>
+  <tr><th>粗分组</th><th>数量</th><th>D5 判定</th><th>维持 <code>tests/unit</code> 的理由</th></tr>
+  <tr><td>知识库/文档（下 §02.2 定稿）</td><td>21</td><td class="bad">非 src</td><td>全部不 import <code>src/</code>，被测为 skill 脚本 / <code>.agents/</code> / 真 <code>memory-bank/</code> / <code>.commands/</code>；按四分法分流，不在此处维持现状</td></tr>
+  <tr><td>基础设施/命令引擎/工具链</td><td>26</td><td class="wr">多为非 src（工程守阵），少数 src 结构守阵</td><td>守本仓工程基础设施（<code>.commands/</code>、<code>scripts/</code>、<code>pyproject.toml</code>、测试基建、外部 skill 脚本输出契约），非知识库/文档类，不在四分法迁移面</td></tr>
+  <tr><td>webui 静态/契约</td><td>28</td><td class="good">src</td><td>经 <code>webui_helpers.STATIC_ROOT</code>（<code>tests/unit/webui_helpers.py:195</code> → <code>src/auto_qb/webui/static</code>）或 <code>node</code> 电池直测静态 JS/CSS/HTML 与前端行为契约</td></tr>
+  <tr><td>其他（support 间接 / src 结构守阵）</td><td>15</td><td class="good">多数 src；少数测试基建守阵</td><td>经 <code>helpers</code>/<code>hr_runtime_support</code>/<code>speed_curve_support</code> 等间接测 <code>src/auto_qb</code>，或 AST 扫 <code>src/</code>；其余为测试侧夹具/自举/接线守阵，均维持现状</td></tr>
+</table>
+
+<h4>26 个基础设施/命令引擎/工具链（逐一 D5 判定，全部维持 <code>tests/unit</code>）</h4>
+<table>
+  <tr><th>文件（省略 <code>test_</code>）</th><th>D5</th><th>被测对象与维持理由</th></tr>
+  <tr><td><code>ascii_symbol_guard</code></td><td class="wr">非 src</td><td>读真仓 <code>conventions/code-style.md</code>，守非 ASCII 图形符号规则表一致性；计划 §02 反向错配点</td></tr>
+  <tr><td><code>check_html_rename_skip</code></td><td class="wr">非 src</td><td>纯函数测 skill <code>scripts/check_html.py</code> 的 R100 重命名跳过解析；计划 §02 反向错配点</td></tr>
+  <tr><td><code>clone_kill_script</code></td><td class="wr">非 src</td><td>守 <code>scripts/clone_kill.py</code> 定点清理工具链</td></tr>
+  <tr><td><code>command_cache</code></td><td class="wr">非 src</td><td>守 <code>scripts/command_cache.py</code> 凭据缓存</td></tr>
+  <tr><td><code>command_drift</code></td><td class="wr">非 src</td><td>守 <code>check_command_drift</code> 按改动收窄机制</td></tr>
+  <tr><td><code>commands_engine</code></td><td class="wr">非 src</td><td>守 <code>.agents/skills/commands/scripts/</code> 引擎输出契约与 task id 解析</td></tr>
+  <tr><td><code>covgate_boot</code></td><td class="wr">非 src</td><td>守覆盖率闸启动期生效与 <code>pyproject.toml</code> addopts</td></tr>
+  <tr><td><code>deps_upgrade_check_updates</code></td><td class="wr">非 src</td><td>守 deps-upgrade 巡检脚本</td></tr>
+  <tr><td><code>deps_upgrade_user_agent</code></td><td class="wr">非 src</td><td>守 deps-upgrade skill User-Agent 外置配置</td></tr>
+  <tr><td><code>free_port</code></td><td class="wr">非 src</td><td>守 <code>tests/_test_ports.py</code> 端口单点</td></tr>
+  <tr><td><code>gate_timeouts</code></td><td class="wr">非 src</td><td>守 <code>.commands/</code> 各包 <code>config.toml</code> 的 timeout 值级</td></tr>
+  <tr><td><code>hatch_build</code></td><td class="wr">非 src</td><td>守 wheel BUILD_ID 侧车钩子</td></tr>
+  <tr><td><code>mypy_allowlist_guard</code></td><td class="wr">非 src</td><td>守 <code>pyproject [tool.mypy]</code> 三张清单对账</td></tr>
+  <tr><td><code>platform_tolerance_guards</code></td><td class="wr">非 src</td><td>守测试侧 skipif 理由与容差常量自洽</td></tr>
+  <tr><td><code>port_zero_guards</code></td><td class="wr">非 src</td><td>守测试侧端口改 0 纪律</td></tr>
+  <tr><td><code>pytest_addopts_guard</code></td><td class="wr">非 src</td><td>守 <code>pyproject.toml</code> 默认 addopts 保留 xdist worksteal 调度</td></tr>
+  <tr><td><code>real_machine_safety</code></td><td class="wr">非 src</td><td>守真机轨安全边界</td></tr>
+  <tr><td><code>release_pipeline</code></td><td class="wr">非 src</td><td>守 release 管线脚本</td></tr>
+  <tr><td><code>release_suggest_bump</code></td><td class="wr">非 src</td><td>守 gitmoji bump 决策器</td></tr>
+  <tr><td><code>relocate_interface_guard</code></td><td class="good">src</td><td>AST 守 <code>src/auto_qb</code> relocate 接口面（<code>SCAN_ROOT = REPO_ROOT / "src" / "auto_qb"</code>）与豁免分支；属 src 结构守阵</td></tr>
+  <tr><td><code>review_finalize</code></td><td class="wr">非 src</td><td>守收轮命令 finalize 的编排链</td></tr>
+  <tr><td><code>sync_agent_skills_config</code></td><td class="wr">非 src</td><td>守 sync 脚本配置化（本仓工程接线）</td></tr>
+  <tr><td><code>test_plan_docstring_guard</code></td><td class="wr">非 src</td><td>守 tests 全量「测试计划」docstring 清单与实际 <code>def test_*</code> 逐文件对账</td></tr>
+  <tr><td><code>test_selection_map_guard</code></td><td class="wr">非 src</td><td>守 <code>test-selection-map.json</code> 结构完整性</td></tr>
+  <tr><td><code>ui_design_list</code></td><td class="wr">非 src</td><td>进程内测 <code>.agents/skills/ui-design/scripts/list_ui_skills.py</code> 输出契约</td></tr>
+  <tr><td><code>ui_harness_receipt_modes</code></td><td class="wr">非 src</td><td>守 <code>scripts/</code> 侧 e2e 对话框回执桩模式形状与白名单</td></tr>
+</table>
+
+<h4>28 个 webui 静态/契约（逐一 D5 判定 = src，全部维持 <code>tests/unit</code>）</h4>
+<p>共同锚点：<code>tests/unit/webui_helpers.py:195</code> <code>STATIC_ROOT = .../src/auto_qb/webui/static</code>；<code>test_webui_error_history.py</code> 与 <code>test_webui_trigger_registry.py</code> 另自锚 <code>src/auto_qb/webui/static</code>。</p>
+<table>
+  <tr><th>文件（省略前缀）</th><th>D5</th><th>被测对象</th></tr>
+  <tr><td><code>test_webui_boot_first_publish</code></td><td class="good">src</td><td>经 <code>helpers</code> 间接测 webui 启动首轮提前发布</td></tr>
+  <tr><td><code>test_webui_config_normalize_parity</code></td><td class="good">src</td><td><code>src/auto_qb/webui/static</code> <code>cfgNormalize*</code> 与后端 compat 跨语言对拍</td></tr>
+  <tr><td><code>test_webui_drawer_fileprio_optimistic</code></td><td class="good">src</td><td>抽屉文件优先级乐观写补丁静态资源 + node 电池</td></tr>
+  <tr><td><code>test_webui_error_history</code></td><td class="good">src</td><td>自锚 <code>ROOT/"src"/"auto_qb"/"webui"/"static"</code> 错误历史前端静态守阵</td></tr>
+  <tr><td><code>test_webui_kbd_keycap</code></td><td class="good">src</td><td>WebUI 键帽取数单点 + 共享键帽类静态守阵</td></tr>
+  <tr><td><code>test_webui_notify_ratchet</code></td><td class="good">src</td><td>AST 棘轮守 <code>src/auto_qb</code>（<code>SRC=ROOT/"src"/"auto_qb"</code>）未走 <code>notify()</code> 的 logger WARNING 直呼</td></tr>
+  <tr><td><code>test_webui_open_path_three_state</code></td><td class="good">src</td><td>前端三态打开目标文件夹静态行为契约</td></tr>
+  <tr><td><code>test_webui_optimistic_rename_alt</code></td><td class="good">src</td><td>乐观 UI 重命名补丁 + 主备速度切预翻转静态资源</td></tr>
+  <tr><td><code>test_webui_p1_fix_behavior_tests</code></td><td class="good">src</td><td>经 <code>webui_helpers</code> 测 WEB UI P1 改案前端行为</td></tr>
+  <tr><td><code>test_webui_s3_client_seam</code></td><td class="good">src</td><td>S3 前端合并缝静态契约 + node 电池</td></tr>
+  <tr><td><code>test_webui_seedview_partial_group_fallback</code></td><td class="good">src</td><td>种子页 groups 缺席时删除框部分组回退静态行为</td></tr>
+  <tr><td><code>test_webui_skip_check_event_payload</code></td><td class="good">src</td><td>skip_check SSE 事件载荷层级静态契约</td></tr>
+  <tr><td><code>test_webui_static_dom_panel_gtm_alert</code></td><td class="good">src</td><td>GTM 当日总量虚高告警常驻横幅静态守阵</td></tr>
+  <tr><td><code>test_webui_static_dom_panel_traffic_beat_gate</code></td><td class="good">src</td><td>详情面板 / 弹窗 / 浮层 DOM 静态守阵</td></tr>
+  <tr><td><code>test_webui_static_r4_addtorrent</code></td><td class="good">src</td><td><code>add_torrent.js</code> 域静态守阵</td></tr>
+  <tr><td><code>test_webui_static_r4_config_editor</code></td><td class="good">src</td><td><code>config_editor*</code> 域静态守阵</td></tr>
+  <tr><td><code>test_webui_static_r4_config_hub</code></td><td class="good">src</td><td><code>config_hub*</code>（tracker/hr/tm）域静态守阵</td></tr>
+  <tr><td><code>test_webui_static_r4_dialogs</code></td><td class="good">src</td><td><code>dialogs.js</code> / <code>dialogs_meta.js</code> / dialogs_history 域静态守阵</td></tr>
+  <tr><td><code>test_webui_static_r4_drawer</code></td><td class="good">src</td><td>抽屉交互域 + 共享行为电池静态守阵</td></tr>
+  <tr><td><code>test_webui_static_r4_node_batteries</code></td><td class="good">src</td><td>行为修复回归 + 纯逻辑 node 电池</td></tr>
+  <tr><td><code>test_webui_static_r4_poll_auth_lifecycle</code></td><td class="good">src</td><td>轮询/鉴权/生命周期/视图域 node 电池</td></tr>
+  <tr><td><code>test_webui_static_r4_static_batteries</code></td><td class="good">src</td><td>commands/hr/scope_audit/ui_feedback 四域 node 电池</td></tr>
+  <tr><td><code>test_webui_static_skins_table</code></td><td class="good">src</td><td>皮肤清单 / CSS / 挂件类名静态守阵</td></tr>
+  <tr><td><code>test_webui_static_ui_prefs</code></td><td class="good">src</td><td><code>ui_prefs</code> 双清单登记闸静态守阵</td></tr>
+  <tr><td><code>test_webui_structured_dialog_battery</code></td><td class="good">src</td><td>直读 <code>src/auto_qb/webui/static/shared/drawer.js</code> 结构化弹窗纯 Python 对账</td></tr>
+  <tr><td><code>test_webui_trigger_registry</code></td><td class="good">src</td><td>自锚 <code>parents[2] / "src" / "auto_qb" / "webui" / "static"</code> 触发点登记表守阵</td></tr>
+  <tr><td><code>test_traffic_store_contract</code></td><td class="good">src</td><td>node 真跑 <code>qb_traffic_store.js</code> store API 契约（create/commit/reconcileGet/ingestFrame）</td></tr>
+  <tr><td><code>test_rm07_visible_beat_judges</code></td><td class="good">src</td><td>经 <code>tests/real/lib/rm07_judges.py</code> 对拍 webui 可见拍/glow/回场判据纯函数</td></tr>
+</table>
+
+<h4>15 个其他（逐一 D5 判定与维持理由）</h4>
+<table>
+  <tr><th>文件（省略 <code>test_</code>）</th><th>D5</th><th>被测对象与维持理由</th></tr>
+  <tr><td><code>grouping_conflict</code></td><td class="good">src</td><td>经 <code>helpers.py:20</code>（import <code>auto_qb.config</code>）间接测 src 分组冲突逻辑</td></tr>
+  <tr><td><code>hr</code></td><td class="good">src</td><td>经 <code>helpers</code> 间接测 src HR 规则</td></tr>
+  <tr><td><code>hr_runtime</code></td><td class="good">src</td><td>兼容再导出（无用例），<code>hr_runtime_support.py:13-27</code> 直连 <code>auto_qb.hr.*</code></td></tr>
+  <tr><td><code>speed_curve</code></td><td class="good">src</td><td>兼容再导出（无用例），<code>speed_curve_support</code> 经 src 构造曲线</td></tr>
+  <tr><td><code>qbmanager_alias_freeze</code></td><td class="good">src</td><td>钉 <code>src/auto_qb/core/qbmanager.py</code> 旧名兼容层退役</td></tr>
+  <tr><td><code>no_ghost_pkg_dirs</code></td><td class="good">src</td><td>扫 <code>src/</code> 幽灵包目录（src 结构守阵）</td></tr>
+  <tr><td><code>no_o_trunc_write</code></td><td class="good">src</td><td>扫 <code>src/</code> <code>.py</code> 零 O_TRUNC 直写（src 写入纪律守阵）</td></tr>
+  <tr><td><code>legacy_review4_scripts</code></td><td class="wr">非 src 为主</td><td>守 R4 存量评审 <code>scripts/</code> 主题修复批次（含 <code>src/auto_qb/cli.py</code> 文本夹具）；工程守阵，维持现状</td></tr>
+  <tr><td><code>manager_single_point</code></td><td class="wr">非 src</td><td>AST 守 <code>tests/</code> 下受守类构造单点不被内联旁路（测试基建守阵）</td></tr>
+  <tr><td><code>no_duplicate_test_names</code></td><td class="wr">非 src</td><td>AST 守同文件顶层 <code>test_</code> 函数不重名（测试基建守阵）</td></tr>
+  <tr><td><code>qb_capture</code></td><td class="wr">非 src（src 语义对拍）</td><td>测 <code>tools/sim/qb_capture.py</code> 脱敏与等价类守恒，对照 src store 语义</td></tr>
+  <tr><td><code>sim_corpus</code></td><td class="wr">非 src（src 语义对拍）</td><td>测 <code>tools/sim/sim_fsmock.py</code> / <code>sim_qb.py</code> 语料回放，与 src 路径/删除语义对拍</td></tr>
+  <tr><td><code>state_delivery_fixture</code></td><td class="wr">非 src</td><td><code>state_delivery_fixture_lib.py</code> 确定性生产形状夹具与载荷量具（明示不 import src）</td></tr>
+  <tr><td><code>tmp_bootstrap</code></td><td class="wr">非 src</td><td>守 <code>tests/unit/_tmp_bootstrap.py</code> TMPDIR 自举（测试基建守阵）</td></tr>
+  <tr><td><code>workscenarios_entry</code></td><td class="wr">非 src</td><td>钉 skill tests 入口与 <code>.commands/test/config.toml</code>；计划 §02 反向错配点，维持现状</td></tr>
+</table>
+
+<h3>§02.2 21 文件迁移清单（权威输入）</h3>
+<p>所有行均基于 <code>tests/unit/&lt;文件&gt;</code>；迁入目标路径为仓库根相对路径。<code>parents[2]</code> 从 <code>tests/unit/</code> 迁到 <code>tests/kb/</code> 或 <code>tests/project/</code> 仍指向本仓根，故清单中标注「不变」的锚点无需重算；迁到 <code>.agents/skills/memory-bank/tests/</code> 的文件锚点须改为 skill 内相对路径。</p>
+<table>
+  <tr><th>文件（<code>tests/unit/</code> 下）</th><th>归属类别</th><th>迁入目标路径</th><th>关键 import/锚点改点</th><th>包袱</th></tr>
+  <tr><td><code>test_kb_docrefs_tools.py</code></td><td>可移植（4）</td><td><code>.agents/skills/memory-bank/tests/test_kb_docrefs_tools.py</code></td><td>:48 <code>ROOT=parents[2]</code> → skill 根（<code>parents[1]</code>）；:49 <code>SKILL_SCRIPTS=ROOT/".agents"/"skills"/"memory-bank"/"scripts"</code> → <code>ROOT/"scripts"</code>；:50 sys.path；:52-54 <code>_common</code>/<code>gen_doc_map</code>/<code>set_doc_refs</code> 保持</td><td class="good">—</td></tr>
+  <tr><td><code>test_kb_nav_data.py</code></td><td>可移植（4）</td><td><code>.agents/skills/memory-bank/tests/test_kb_nav_data.py</code></td><td>:86 <code>from kb_nav_support import ...</code> 改 skill/tests 同目录导入；配套 <code>kb_nav_support.py:16-18</code> <code>ROOT=parents[1]</code>、<code>SKILL_SCRIPTS=ROOT/"scripts"</code>、<code>SHELL=SKILL_SCRIPTS/"nav_page.html"</code>；:95 <code>import task_yaml</code> 随 support 注入保持</td><td class="good">—</td></tr>
+  <tr><td><code>test_kb_nav_interaction.py</code></td><td>可移植（4）</td><td><code>.agents/skills/memory-bank/tests/test_kb_nav_interaction.py</code></td><td>:95 <code>from kb_nav_support import ...</code>（同上改同目录）；:1211 <code>'const MB = "/memory-bank/"'</code> 为壳内字面量，不改</td><td class="good">—</td></tr>
+  <tr><td><code>test_kb_nav_server.py</code></td><td>可移植（4）</td><td><code>.agents/skills/memory-bank/tests/test_kb_nav_server.py</code></td><td>:98 <code>from kb_nav_support import ...</code>（同上改同目录）</td><td class="good">—</td></tr>
+  <tr><td><code>test_kb_nav_shell.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_kb_nav_shell.py</code></td><td>:99 <code>from kb_nav_support import ...</code> 指向 <code>tests/kb/kb_nav_support.py</code>（本仓副本，<code>ROOT=parents[2]</code> 不变）；壳 <code>SHELL</code> 仍读 skill <code>nav_page.html</code></td><td class="good">—</td></tr>
+  <tr><td><code>test_kb_pit_find.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_kb_pit_find.py</code></td><td>:53 <code>ROOT=TESTS_DIR.parent.parent</code> 不变；:61 <code>from kb_test_support import ...</code> → <code>tests/kb/kb_test_support.py</code> 同目录；:64/:577/:582 <code>PITFALL_DATA</code> 真仓只读不变</td><td class="good">—</td></tr>
+  <tr><td><code>test_kb_pit_index.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_kb_pit_index.py</code></td><td>:50 <code>ROOT=TESTS_DIR.parent.parent</code> 不变；:51 <code>SKILL_SCRIPTS</code>、:52-53 sys.path 注入不变（仍 <code>parents[2]</code>）；:544 真仓 <code>_index.db</code> 路径依赖 D8/D9 conftest 随迁</td><td class="good">—</td></tr>
+  <tr><td><code>test_kb_pit_import.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_kb_pit_import.py</code></td><td>:37 <code>_SCRIPT_DIR=parents[2]/".agents"/...</code> 与 :394 <code>root=parents[2]</code> 均不变</td><td class="wr">B1 importer 一次性</td></tr>
+  <tr><td><code>test_kb_pit_migrate.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_kb_pit_migrate.py</code></td><td>:26 <code>ROOT=TESTS_DIR.parent.parent</code>、:27-29 <code>SKILL_SCRIPTS</code> 不变；:117 自引用 <code>"tests/unit/test_kb_pit_migrate.py"</code> 须随迁改路径</td><td class="wr">B2 migrate 一次性</td></tr>
+  <tr><td><code>test_kb_pit_tags.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_kb_pit_tags.py</code></td><td>:32 <code>ROOT=TESTS_DIR.parent.parent</code>、:33-35 <code>SKILL_SCRIPTS</code> 不变；:45 <code>PLAN_PATH=ROOT/"memory-bank"/"reports"/"26-12-04-1420-data-pitfall-tags-plan.json"</code> 与 :46 <code>REAL_DATA</code> 保持真仓锚</td><td class="wr">B3 真决策表</td></tr>
+  <tr><td><code>test_kb_writeform.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_kb_writeform.py</code></td><td>:30 <code>ROOT=parents[2]</code>、:31 <code>MB=ROOT/"memory-bank"</code> 不变；:40 <code>FROZEN_WAIVERS</code> 已空</td><td class="wr">B4 空豁免表</td></tr>
+  <tr><td><code>test_docs_forms.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_docs_forms.py</code></td><td>:47 <code>ROOT=parents[2]</code>、:48 <code>MB</code>、:52/:55-56 <code>SKILL_SCRIPTS</code> 不变；:187-188 重复 sys.path 插入保持</td><td class="wr">B5 doc-see 首例回填</td></tr>
+  <tr><td><code>memory_bank_cli.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_memory_bank_cli.py</code></td><td>:211 <code>from kb_test_support import ...</code> 改 <code>tests/kb</code> 同目录；:1025-1026 <code>SKILL_SCRIPTS</code> 注入不变；:2291 真仓 846 条迁移条目断言</td><td class="wr">B6 TASKnnn + --legacy-md + 冻结线</td></tr>
+  <tr><td><code>memory_bank_docs.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_memory_bank_docs.py</code></td><td>:146 <code>from kb_test_support import ...</code> 改同目录；:300-301/:860-861/:886-887 <code>SKILL_SCRIPTS</code> 注入不变</td><td class="wr">B7 冻结常数 + 兼容别名</td></tr>
+  <tr><td><code>memory_bank_naming.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_memory_bank_naming.py</code></td><td>:68 <code>from kb_test_support import ...</code>、:74 <code>SKILL_SCRIPTS</code> 改 <code>tests/kb</code> 同目录导入</td><td class="wr">B8 TASKnnn 兼容</td></tr>
+  <tr><td><code>memory_bank_structure.py</code></td><td>真仓守阵（12）</td><td><code>tests/kb/test_memory_bank_structure.py</code></td><td>:82 <code>from kb_test_support import ...</code>、:87/:92/:390 <code>SKILL_SCRIPTS</code> 改 <code>tests/kb</code> 同目录导入</td><td class="wr">B9 TASKnnn 兼容 + attachments 死段</td></tr>
+  <tr><td><code>kb_pit_cmd.py</code></td><td>项目接线（3）</td><td><code>tests/project/test_kb_pit_cmd.py</code></td><td>:33 <code>TESTS_DIR</code>、:34 <code>ROOT=TESTS_DIR.parent.parent</code>、:35-37 <code>SKILL_SCRIPTS</code> 在 <code>tests/project/</code> 下均不变；:46-47 <code>AGENTS.md</code>/<code>memory-bank/README.md</code> 接线钉死</td><td class="good">—</td></tr>
+  <tr><td><code>memory_bank_commit_gate.py</code></td><td>项目接线（3）</td><td><code>tests/project/test_memory_bank_commit_gate.py</code></td><td>:52 <code>from kb_test_support import ROOT, SKILL_SCRIPTS, _p2_fixture, _timekit</code> → <code>tests/kb/kb_test_support</code>（跨桶导入或 sys.path 补 <code>tests/kb</code>）；:55-56、:224/:227 <code>.commands/</code> 锚不变</td><td class="good">—</td></tr>
+  <tr><td><code>memory_bank_task_state.py</code></td><td>项目接线（3）</td><td><code>tests/project/test_memory_bank_task_state.py</code></td><td>:102 <code>from kb_test_support import ...</code> 同 <code>commit_gate</code> 跨桶解析；:113-114、:453 <code>parents[2]/".commands"/"kb"/"config.toml"</code> 不变</td><td class="good">—</td></tr>
+  <tr><td><code>kb_pit_guard.py</code></td><td>可移植带包袱（留 <code>tests/unit</code> 待二期）</td><td>不迁（二期评估）</td><td>:44-48 <code>ROOT/SKILL_SCRIPTS</code> 保持不动；本步只标包袱</td><td class="wr">B10 旧 md/attachments + migrate 隔离</td></tr>
+  <tr><td><code>memory_bank_task_yaml.py</code></td><td>可移植带包袱（留 <code>tests/unit</code> 待二期）</td><td>不迁（二期评估）</td><td>:96 <code>from kb_test_support import ...</code>、:98-99 注入保持不动；本步只标包袱</td><td class="wr">B11 --legacy-md 冻结兼容</td></tr>
+</table>
+<div class="aside">随迁支撑件（非 <code>test_*.py</code>）：<code>tests/unit/kb_test_support.py</code>:13 <code>ROOT=parents[2]</code>、:15 <code>MB</code>、:19 <code>SKILL_SCRIPTS</code>、:41 <code>PITFALL_DATA</code> → <code>tests/kb/kb_test_support.py</code>（层级不变）；<code>tests/unit/conftest.py</code>:454-542 D8/D9 真仓只读守阵（写入口绊线 :478-510 + 会话级快照 :513-530 + 函数级清 env :533-542，含 :464 <code>_MB_SKILL_SCRIPTS=parents[2]/...</code>）→ <code>tests/kb/conftest.py</code>（层级不变）；<code>tests/unit/kb_nav_support.py</code>（3 可移植 + 1 真仓守阵共用）→ skill/tests 与本仓 <code>tests/kb/</code> 各留一份自足副本。<code>tests/project/</code> 两文件不写真仓 <code>_data</code>，无需 D8/D9 绊线。</div>
+
+<h3>§02.3 11 个历史包袱标记表（逐条举证，只标记不删除）</h3>
+<table>
+  <tr><th>编号</th><th>文件</th><th>包袱形态与举证（行号）</th><th>处置</th></tr>
+  <tr><td>B1</td><td><code>test_kb_pit_import.py</code></td><td>一次性 markdown→yaml importer（计划 26-12-04-0912 importer row，:1 "markdown-to-yaml pitfall importer"、:3 "real legacy shapes"）</td><td class="wr">只标记</td></tr>
+  <tr><td>B2</td><td><code>test_kb_pit_migrate.py</code></td><td>一次性 U7 migrate+refs 内部脚本（:1、:5 复算 importer 映射、:31 <code>import pitfall_migrate</code>、:156-172 冻结面提示文案、:117 自引用旧路径）</td><td class="wr">只标记</td></tr>
+  <tr><td>B3</td><td><code>test_kb_pit_tags.py</code></td><td>真决策表 <code>26-12-04-1420-data-pitfall-tags-plan.json</code>（:45 <code>PLAN_PATH</code>、:96 <code>_real_plan()</code>）与 847+ 条真仓 YAML 重尾缓存（:102-104）；属 U6 tags 步一次性决策表</td><td class="wr">只标记</td></tr>
+  <tr><td>B4</td><td><code>test_kb_writeform.py</code></td><td>已空 <code>FROZEN_WAIVERS: dict[str,str] = {}</code>（:37、:40、:98-100 <code>test_frozen_waivers_are_live</code> 恒空）与 :13 CRLF 一次性暂缓范围</td><td class="wr">只标记</td></tr>
+  <tr><td>B5</td><td><code>test_docs_forms.py</code></td><td>真库 <code>doc-see</code> 首例回填钉死（:487-495 <code>test_doc_see_real_mb_backfills_clean</code> 点名两条历史 issue/plan 路径）</td><td class="wr">只标记</td></tr>
+  <tr><td>B6</td><td><code>test_memory_bank_cli.py</code></td><td>TASK010 沿革 + <code>TASKnnn</code>/日期双命名兼容期（:1、:8）、<code>--legacy-md</code> 冻结 .md 兼容（:78、:288、:491、:546、:756、:803、:914、:1480、:1685、:1918）、冻结线豁免（:69-70、:940-983）、U3 importer 真仓 846 条（:2291）</td><td class="wr">只标记</td></tr>
+  <tr><td>B7</td><td><code>test_memory_bank_docs.py</code></td><td>TASK010 沿革 + 双命名兼容（:1、:9）、<code>--quiet</code> 兼容空操作（:41、:781-787）、冻结常数/基线零命中（:84-85、:121、:1482-1507、:1623-1628、:1782）</td><td class="wr">只标记</td></tr>
+  <tr><td>B8</td><td><code>test_memory_bank_naming.py</code></td><td>TASK010 沿革 + <code>TASKnnn-&lt;slug&gt;.md</code> 旧命名兼容（:1、:9、:20、:83 TASK014/TASK015 重复立档史实）</td><td class="wr">只标记</td></tr>
+  <tr><td>B9</td><td><code>test_memory_bank_structure.py</code></td><td>TASK010 沿革 + <code>TASKnnn</code> 兼容（:1、:9）、<code>attachments/</code> 外迁死段（:363-367、:403）</td><td class="wr">只标记</td></tr>
+  <tr><td>B10</td><td><code>test_kb_pit_guard.py</code></td><td>可移植带旧形态包袱：L3 守旧 <code>md</code>/<code>attachments/</code>（:20 <code>test_l3_12_attachments_red</code>、:22 <code>test_l3_14_attachment_pointer_red</code>、:279 <code>legacy_md</code>、:284-300）、:30/:438-463 隔离 <code>test_kb_pit_migrate.py</code> 合成字面量</td><td class="wr">只标记</td></tr>
+  <tr><td>B11</td><td><code>test_memory_bank_task_yaml.py</code></td><td>可移植带旧形态包袱：L3 旧 <code>.md</code> 冻结兼容（:3、:5-6）、<code>--legacy-md</code> 冻结 md 模板（:30-31、:50、:59、:66、:72、:437-463 <code>test_new_doc_task_defaults_to_yaml_and_legacy_md_flag</code>、:543-558、:1262-1291、:1365-1386）、<code>doc-task-waiver</code>（:25-26、:371-387）</td><td class="wr">只标记</td></tr>
+</table>
+
+<h3>§02.4 与 <code>test-selection-map.json</code> 对账</h3>
+<ul>
+  <li>映射文件 <code>memory-bank/testing/test-selection-map.json</code>（schema_version 1）收录 274 条，每条含 <code>base_commit</code> / <code>platform_footprints</code> / <code>platform_ts</code> / <code>test_file_hash</code>，仅登记 footprint 命中 <code>src/</code> 的测试；guidance 明示由 <code>test.full</code> 自动刷新、禁止手改。</li>
+  <li>21 个 KB 文件在映射中 <span class="good">0/21 命中</span>：与「无一 import <code>src/</code>、零 src footprint」一致，也印证计划 §02 的严格 src-only 口径。故 <code>portable-migrate</code> / <code>repo-buckets</code> 迁出这 21 个文件后，映射条目集合不变，无增删 churn（<code>test.full</code> 刷新时 <code>base_commit</code>/时间戳随 HEAD 自然前进属正常 D9 漂移）。</li>
+  <li>对照组：28 webui 静态/契约中 2 个、26 基础设施中 1 个、15 其他中 4 个在映射中（合计 7/69 为有 src footprint 的间接/结构守阵），其余 62/69 亦无映射条目，与本轮「69 维持现状」不冲突。</li>
+  <li>共享基建识别：<code>scripts/test_selection.py:175-177</code> <code>is_shared_test_infra</code> 已按「<code>tests/</code> 下任意 <code>conftest.py</code>」判共享，故 <code>tests/kb/conftest.py</code> 自动同权，无需改谓词（与计划 §03 一致）。</li>
+</ul>
+
+<h3>§02.5 用例数与三账快照</h3>
+<p>21 个 KB 文件按 AST <code>def test_*</code> 计 547 例、合计 17002 行（计划 §02 取证 <code>b757157a</code> 记 544 例、16913 行；HEAD <code>5b47966f9</code> 因 <code>test_kb_docrefs_tools.py</code> 从 19 增至 22 个 <code>def test_*</code> 而 +3 为 547 例）。<code>pytest --collect-only -o addopts=</code> 实收 <span class="good">551 例</span>，其中 4 个可移植 HEAD AST 103 例、参数化展开 +1（<code>test_set_doc_refs_refuses_frozen_targets</code> 2 参数）→ 实收 104 例（计划 §02 取证 <code>b757157a</code> 为 100 AST 例，其后 <code>test_kb_docrefs_tools.py</code> 新增 3 例）。迁移验收以 <code>pytest</code> 收集数零丢失为准。三账基线权威在 <code>kb.baseline</code> 最新切片 <code>auto-0f52f566</code>，本文只引不抄；<code>verify-phase1</code> 以「用例数零丢失、覆盖率不降、真仓守阵条数不减」锁零回归。</p>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+<ul>
+  <li><strong>口径差异如实记录</strong>：按 AST 静态解析，92 个文件无真实 <code>import auto_qb</code> 语句；其中 <code>test_flaky_timing_guards.py</code> 与 <code>test_infra_import_discipline.py</code> 的 <code>from auto_qb...</code> 仅出现在字符串夹具里，按行首正则 <code>^\s*(from|import)\s+auto_qb</code> 计入 297 个「直接 import」侧。两者均属本仓工程/依赖纪律守阵，维持 <code>tests/unit</code> 现状，对 90 清单与四分法结论零影响。</li>
+  <li><strong>判据是 D5 而非 import</strong>：26 个基础设施类中有 1 个（<code>relocate_interface_guard</code>）、15 个其他类中有 7 个按 D5 判为「src」或「src 语义对拍」，但因守本仓工程/测试基建、且非知识库/文档测试，维持现状；这与计划 §02/§03「只迁 21、不动 69」的边界一致，未扩大迁移范围。</li>
+  <li><strong>只读边界</strong>：本步未读 <code>.agents/skills/</code> 下代码（<code>SKILL.md</code> 与 <code>references/PORTING.md</code> 除外），未改测试代码/生产代码、未改 <code>config.yml</code> 与 <code>auto-qb-data/</code>、未触碰历史件（<code>memory-bank/issues/*</code>、<code>plans/*</code>、<code>pitfalls/_data/*</code>）。</li>
+  <li><strong>留待写阶段拍板的接缝</strong>：<code>kb_nav_support.py</code> 双副本（skill 侧 vs 本仓侧）与 <code>tests/project/</code> 两文件跨桶引用 <code>tests/kb/kb_test_support.py</code> 的解析方式（<code>conftest</code> 补 <code>sys.path</code> 或公用顶层 support），由 <code>portable-migrate</code> / <code>repo-buckets</code> 落地时确定；本报告只锁清单与改点，不改代码。</li>
+</ul>
+
+</div>
+</body>
+</html>
