@@ -33,7 +33,7 @@
 - test_doc_see_out_of_mb_target_flagged: doc-see 指向 memory-bank 外的件判红 (与「目标范围」一致)
 - test_doc_see_missing_pitfall_flagged: 指向不存在的坑档判红 (pitfalls/ 是活目标族, 不按死亡根豁免)
 - test_doc_see_duplicate_meta_flagged: 多行 doc-see meta 判红 (与多行 doc-refs 同口径)
-- test_doc_see_real_mb_backfills_clean: 真实 memory-bank 的 check_see_links 全绿, 两对首例回填在册 (纳入回归)
+- test_doc_see_real_mb_backfills_clean: 真实 memory-bank 的 check_see_links 全绿 (纳入回归)
 
 (2026-11-08 重构 W3: 原 CLOSED_KEEP 出口 2 条守阵与 plans/reports 索引退役同批删除 —— 无生成物可守。)
 """
@@ -485,18 +485,14 @@ def test_doc_see_duplicate_meta_flagged(tmp_path: Path) -> None:
 
 
 def test_doc_see_real_mb_backfills_clean() -> None:
-    """真实 memory-bank 的 doc-see 纳入回归: check_see_links 对全库必须空, 且两对首例仍在册。
+    """真实 memory-bank 的 doc-see 纳入回归: check_see_links 对全库必须空, 且库内确有 doc-see 声明。
 
-    与认领链的 test_claim_chain_is_bidirectional 同口径 —— 首例回填若写错路径/与目标重叠,
-    全库 check_see_links 即红; 若 doc-see 行被整条删除, 下方在册断言即红 (空声明会假绿)。
+    与认领链的 test_claim_chain_is_bidirectional 同口径 —— 真实库的 doc-see 若写错路径/与目标重叠,
+    全库 check_see_links 即红; 非空不变量防空声明被整条清空时断言恒绿 (正/反向闭包渲染由合成测试覆盖)。
     """
     gen = _load_generator("gen_doc_map")
     problems = gen.check_see_links(gen.collect(MB), ROOT, MB)
     assert not problems, "真实库相关引用不闭环:\n  " + "\n  ".join(problems)
     see_map = gen.collect_see(MB)
-    assert "memory-bank/issues/26-12-12-1456-refactor-webui-receipt-text-branch.html" in see_map.get(
-        "plans/26-12-12-1431-plan-webui-delete-dialog-rework.html", []
-    )
-    assert "memory-bank/issues/26-12-13-1836-docs-kb-see-backfill.html" in see_map.get(
-        "plans/26-12-13-1836-plan-kb-see-form.html", []
-    )
+    assert see_map, "真实库 doc-see 声明为空 —— 全库声明被清空时零问题断言会恒绿"
+    assert sum(len(targets) for targets in see_map.values()) > 0

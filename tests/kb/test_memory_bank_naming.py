@@ -6,7 +6,7 @@
 用测试守住成本极低。
 
 2026-09-18 起档案命名由 `TASKnnn-<slug>.md` 改为 `YY-MM-DD-<slug>.md`(全局序号在 9 个并行
-worktree 下必然撞号)。本文件在兼容期内同时接受两种命名, 主键一律取"去掉编号 / 日期前缀后的 slug"。
+worktree 下必然撞号); 旧 `TASKnnn-` 前缀存量已清零, 现行只接受日期前缀, 主键取去掉日期前缀后的 slug。
 
 2026-09-30 **cap 债务制**改造 (计划 `memory-bank/plans/26-09-30-2112-plan-memory-bank-cap-debt.html`):
 尺寸类 cap 从"提交前置条件"降级为**债务**(超限只是读起来更贵, 事实源完好) —— 除 `AGENTS.md`
@@ -16,8 +16,8 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 
 ## 测试计划
 
-- test_slug_is_unique_ignoring_date_prefix: 去掉日期 / 编号前缀后 slug 唯一 + 索引同键只登记一次 (防并行分支同专题两份档案)
-- test_task_file_naming_and_sections: 文件名符合 `YY-MM-DD-<slug>.md`(兼容旧 `TASKnnn-<slug>.md`), 且五个必备章节齐全
+- test_slug_is_unique_ignoring_date_prefix: 去掉日期前缀后 slug 唯一 + 索引同键只登记一次 (防并行分支同专题两份档案)
+- test_task_file_naming_and_sections: 文件名符合 `YY-MM-DD-<slug>.md`, 且五个必备章节齐全
 
 知识库目录化守卫 (检查器在 memory-bank skill 的 `scripts/check_kb_structure.py`, 进程内 import):
 

@@ -31,9 +31,7 @@ EXTRA_GENERATED = ()
 
 DATE_PREFIX_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-")
 
-LEGACY_PREFIX_RE = re.compile(r"^TASK\d{3}-")
-
-FILE_RE = re.compile(r"^(?:TASK\d{3}-|\d{2}-\d{2}-\d{2}-)[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+FILE_RE = re.compile(r"^\d{2}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 
 STATUS_RE = re.compile(r"\*\*Status:\*\* (In Progress|Open|Done|Dropped)")
 
@@ -136,9 +134,8 @@ def _task_files() -> list[Path]:
 
 
 def _slug_of(path: Path) -> str:
-    """去掉编号前缀 (`TASKnnn-`) 或日期前缀 (`YY-MM-DD-`) 后的专题 slug。"""
+    """去掉日期前缀 (`YY-MM-DD-`) 后的专题 slug。"""
     stem = path.stem
-    stem = LEGACY_PREFIX_RE.sub("", stem)
     return DATE_PREFIX_RE.sub("", stem)
 
 

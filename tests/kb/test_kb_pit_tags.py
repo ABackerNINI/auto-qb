@@ -4,23 +4,21 @@
 
 - test_audit_three_metrics: tmp 树上造 tbd/孤儿 tag/同类撞词各一, 断言 untagged/orphan_tags/collisions/out_of_vocab 四指标精确
 - test_apply_is_idempotent: 同一 plan 连跑两次, 第二次 changed_files=0 且 YAML 字节不变; 全库已无的 drop 词按幂等 no-op
-- test_apply_drops_real_plan_words_on_synthetic_corpus: F5/F10 真决策表 trigger_drops 的词落在代码构造的合成小语料上(D8: 0 复制), apply 必摘词/重放零写入/种回后仍只摘词; 真仓只读断言这些词在真实持有者上已不存在
-- test_apply_keeps_real_holder_bytes_outside_arrays: D8 的补面: 决策表点名的 17 条持有者按真实字节全量复制到 tmp(引号风格与多行引号标量里的 # 正文行), 种回 drop 词再摘除后逐文件回到真仓原字节, 重放零写入
-- test_apply_rejects_wrong_holder_drop: F5 红例: 单持有词与两个 id 从真仓只读取, 落盘是合成两条; drop 挂非持有者 -> ValueError(守卫判据是持有者身份, 不是语料规模)
-- test_promoted_tags_carry_axis_and_desc: F8 读真实决策表 53 个 tag 与真实 _tags.yaml 全量逐条校验 name/axis/desc, 保留合成词表边界
+- test_apply_drops_synthetic_words_on_synthetic_corpus: 代码内固定 3 组合成 drop 词落在合成小语料上, apply 必摘词/重放零写入/种回后仍只摘词(不读真决策表与真库)
+- test_apply_keeps_synthetic_holder_bytes_outside_arrays: 合成 YAML(单/双引号、块/折叠标量内含 # 文本、注释与键序)种回合成 drop 词再摘除后, 数组外文本逐字节复原, 重放零写入
+- test_apply_rejects_wrong_holder_drop: F5 红例: 固定合成 holder-a/holder-b 与词, drop 挂非持有者 -> ValueError(守卫判据是持有者身份, 不是语料规模)
+- test_promoted_tags_carry_axis_and_desc: parse_tag_vocab 红绿双验: 合法 axis+desc 通过; 非法 axis(不在 TAG_AXES)与空 desc 报 problems
 - test_specify_removes_intra_class_collision: F6 两条同持 shared 先检出 1 撞词, 具体化其中一条后撞词清零且两词不相等
 - test_discard_preserves_trigger_prose: 丢弃只删 triggers 词, trigger/diagnose/fix 正文逐字不变
 - test_audit_flags_out_of_vocab_tag: F9 apply 不校验词表(设计如此), 词表校验归 audit; 本用例验证 audit 检出词表外 tag
 - test_apply_only_touches_tag_and_trigger_arrays: F7 除 tags/triggers 块外逐字不变(注释/键序/缩进), 抓 SafeDumper 丢注释回归
 
-全程 tmp_path(apply 写用例落代码构造的合成小语料, 或决策表点名持有者的字节副本), 无 git 子进程, 真仓 _data
-只读; tests/kb/conftest.py 的两道守阵钉死「本进程不得写真仓 _data」: 写入口绊线 + 会话级快照比对
+全程 tmp_path(apply 写用例落代码构造的合成小语料), 无 git 子进程, 不读真仓决策表/真库 _data;
+tests/kb/conftest.py 的两道守阵钉死「本进程不得写真仓 _data」: 写入口绊线 + 会话级快照比对
 `_real_pitfall_data_guard`(计划 26-12-19-0719 D8/D9)。
 """
 from __future__ import annotations
 
-import functools
-import json
 import sys
 from pathlib import Path
 
@@ -41,8 +39,6 @@ VOCAB_TEXT = (
     "  - name: config\n    axis: 工具\n    desc: config related\n"
     "  - name: orphan-tag\n    axis: 现象\n    desc: unused tag\n"
 )
-PLAN_PATH = ROOT / "memory-bank" / "reports" / "26-12-04-1420-data-pitfall-tags-plan.json"
-REAL_DATA = ROOT / "memory-bank" / "pitfalls" / "_data"
 
 
 def _entry(entry_id: str, class_name: str, triggers: list[str], tags: list[str]) -> dict:
@@ -91,18 +87,6 @@ def _outside_array_lines(text: str) -> list[str]:
     return kept
 
 
-def _real_plan() -> dict:
-    return json.loads(PLAN_PATH.read_text(encoding="utf-8"))
-
-
-@functools.lru_cache(maxsize=1)
-def _real_entries() -> dict:
-    """真仓 _data 全量只读加载, 模块内缓存一份(issue 26-12-21-0425 重尾): 4 条用例各自
-    pt._load_entries(REAL_DATA) 一次, ruamel 往返解析 847+ 条 yaml 每次 ~2s; 真仓只读守阵
-    (conftest 绊线 + 会话快照)保证测试期内容不变, 缓存返回的 (path, data) 只读消费不修改。"""
-    return pt._load_entries(REAL_DATA)
-
-
 def test_audit_three_metrics(tmp_path):
     entries = {
         "a-one": _entry("a-one", "testing", ["shared-key", "x", "y"], ["tbd"]),
@@ -140,15 +124,17 @@ def test_apply_is_idempotent(tmp_path):
     assert b"\r\n" not in snapshot
 
 
-def test_apply_drops_real_plan_words_on_synthetic_corpus(tmp_path):
-    """F5/F10: 真决策表的 drop 词落在合成小语料上 (D8: 条目在代码里构造, 不从真仓复制字节)。
+def test_apply_drops_synthetic_words_on_synthetic_corpus(tmp_path):
+    """F5/F10: 代码内固定 3 组合成 drop 词落在合成小语料上 (D8: 条目在代码里构造, 不读真仓)。
 
     判据: (a) 合成持有者上的 drop 词被 apply 物理摘除; (b) 重放零写入且字节不变;
-    (c) 把词种回持有者再跑仍只摘词; (d) 真仓只读不变量 —— 真决策表点名的词在真实持有者上
-    确实已不存在。
+    (c) 把词种回持有者再跑仍只摘词 -> 回到摘除态字节。
     """
-    plan = _real_plan()
-    picked = dict(list(plan["trigger_drops"].items())[:3])
+    picked = {
+        "kb-drop-a": ["legacy-drop-alpha", "legacy-drop-beta"],
+        "kb-drop-b": ["legacy-drop-gamma"],
+        "kb-drop-c": ["legacy-drop-delta", "legacy-drop-epsilon"],
+    }
     entries = {
         entry_id: _entry(entry_id, "kb",
                          list(words) + ["keep-one", "keep-two"], ["config"])
@@ -173,54 +159,61 @@ def test_apply_drops_real_plan_words_on_synthetic_corpus(tmp_path):
         path.write_text(pt._dump(data), encoding="utf-8", newline="\n")
     assert pt.apply_plan(data_dir, {"trigger_drops": picked})["changed_files"] == len(picked)
     assert {path: path.read_bytes() for path in data_dir.rglob("*.yaml")} == dropped
-    # 真仓只读不变量(只读读不算写): 真决策表点名的词在真实持有者上已不存在。
-    real_loaded = _real_entries()
-    for entry_id, words in plan["trigger_drops"].items():
-        assert entry_id in real_loaded, entry_id
-        assert not (set(words) & set(real_loaded[entry_id][1].get("triggers") or ())), entry_id
 
 
-def test_apply_keeps_real_holder_bytes_outside_arrays(tmp_path):
-    """D8 的补面: 合成语料是无注释的 safe_dump 产物, 这里让真仓持有者的真实字节走一遍 apply。
+def test_apply_keeps_synthetic_holder_bytes_outside_arrays(tmp_path):
+    """数组外字节保真: 合成 YAML 走一遍 apply, 除 tags/triggers 外逐字节不变。
 
-    决策表点名的 17 条持有者全量按字节复制到 tmp(不截前 3 条); 把各自的 drop 词种回去再 apply 摘除后,
-    每个文件必须回到真仓原字节(引号风格、多行引号标量里以 # 开头的正文行等都在 tags/triggers 块之外,
-    一个都不能变), 重放零写入。这 17 条没有行首列 0 的真 YAML 注释, 所以本用例钉的是「非数组面字节
-    保真」, 不是注释保真。真仓只读: 只读它的字节, 不回写。
+    夹具显式覆盖单/双引号、块标量(``|``)与折叠标量(``>``)内含行内 ``#`` 文本、行首注释与键序;
+    种回合成 drop 词再 apply 摘除后, 每个文件必须回到原字节(注释/引号风格/标量块/键序都不能变),
+    重放零写入。防 SafeDumper/格式化回归。
     """
-    plan = _real_plan()
-    drops = plan["trigger_drops"]
-    assert len(drops) == 17, len(drops)
-    real_loaded = _real_entries()  # 只读
+    drops = {"holder-a": ["legacy-drop-one", "legacy-drop-two"]}
     data_dir = tmp_path / "memory-bank" / "pitfalls" / "_data"
-    data_dir.mkdir(parents=True)
-    (data_dir / "_tags.yaml").write_bytes((REAL_DATA / "_tags.yaml").read_bytes())
-    original: dict[Path, bytes] = {}
-    hash_lines = 0
-    for entry_id, (source, data) in real_loaded.items():
-        if entry_id not in drops:
-            continue
-        raw = source.read_bytes()
-        text_lines = raw.decode("utf-8").splitlines()
-        assert not any(line.startswith("#") for line in text_lines), f"{entry_id}: 真仓出现行首注释, 本断言口径需重写"
-        hash_lines += any(line.lstrip().startswith("#") for line in text_lines)
-        class_dir = data_dir / str(data.get("class", ""))
-        class_dir.mkdir(parents=True, exist_ok=True)
-        target = class_dir / f"{entry_id}.yaml"
-        target.write_bytes(raw)
-        original[target] = raw
-    assert len(original) == 17 and hash_lines >= 1, "复制的必须含 # 正文行(引号标量内)的真实字节, 否则本用例退化成合成语料"
-    # 真计划在这 17 条上重放 -> 零写入(真仓里这些词早已摘除)
+    class_dir = data_dir / "kb"
+    class_dir.mkdir(parents=True)
+    (data_dir / "_tags.yaml").write_text(VOCAB_TEXT, encoding="utf-8")
+    original_text = (
+        "# header comment: keep me\n"
+        "id: holder-a\n"
+        "class: kb\n"
+        "# title comment\n"
+        "title: 'single quoted: # not a comment'\n"
+        "tags:\n"
+        "  - config\n"
+        "triggers:\n"
+        "  - keep-one\n"
+        "  - keep-two\n"
+        "trigger: \"double quoted # hash\"\n"
+        "diagnose: |\n"
+        "  block line with # hash inside\n"
+        "  second block line\n"
+        "fix: >\n"
+        "  folded line with # hash inside\n"
+        "  next folded line\n"
+        "# notes comment\n"
+        "notes: 'it''s # fine'\n"
+        "guard: null\n"
+        "no_guard_reason: test\n"
+        "recurrence_log: []\n"
+        "status: open\n"
+    )
+    for token in ("'single quoted", '"double quoted', "|\n", ">\n", "# header comment", "# hash inside"):
+        assert token in original_text, token
+    path = class_dir / "holder-a.yaml"
+    path.write_bytes(original_text.encode("utf-8"))
+    # 原计划重放 -> 零写入(词本就不在)
     assert pt.apply_plan(data_dir, {"trigger_drops": drops})["changed_files"] == 0
-    # 种回 drop 词(经脚本自己的 ruamel 往返 dump), 再 apply 摘除 -> 逐文件回到真仓原字节
+    assert path.read_bytes() == original_text.encode("utf-8")
+    # 种回 drop 词(经脚本自己的 ruamel 往返 dump), 再 apply 摘除 -> 逐字节回到原字节
     seeded = pt._load_entries(data_dir)
     for entry_id, words in drops.items():
-        path, data = seeded[entry_id]
+        target, data = seeded[entry_id]
         data["triggers"] = list(data.get("triggers") or ()) + list(words)
-        path.write_text(pt._dump(data), encoding="utf-8", newline="\n")
+        target.write_text(pt._dump(data), encoding="utf-8", newline="\n")
     result = pt.apply_plan(data_dir, {"trigger_drops": drops})
     assert result["changed_files"] == len(drops), result
-    assert {path: path.read_bytes() for path in original} == original
+    assert path.read_bytes() == original_text.encode("utf-8")
     after = pt._load_entries(data_dir)
     for entry_id, words in drops.items():
         assert not (set(words) & set(after[entry_id][1].get("triggers") or ())), entry_id
@@ -230,48 +223,27 @@ def test_apply_keeps_real_holder_bytes_outside_arrays(tmp_path):
 def test_apply_rejects_wrong_holder_drop(tmp_path):
     """F5 red case: drop 吊在非持有者上必须 raise, not 幂等 no-op。
 
-    持有者身份与词从真仓只读取(不让合成词遮住真实形态), 但落盘语料是代码构造的最少两条
-    (D8: 不复制真仓条目) —— 守卫判据是持有者身份, 不依赖语料规模。
+    用固定合成 id 与词构造两条语料(D8: 不读真仓) —— 守卫判据是持有者身份, 不依赖语料规模。
     """
-    real_loaded = _real_entries()  # 只读
-    counts: dict[str, set[str]] = {}
-    for entry_id, (_path, data) in real_loaded.items():
-        for word in (data.get("triggers") or ()):
-            counts.setdefault(word, set()).add(entry_id)
-    live_word, holders = next((word, ids) for word, ids in counts.items() if len(ids) == 1)
-    true_holder = next(iter(holders))
-    wrong_holder = next(
-        entry_id for entry_id, (_path, data) in real_loaded.items() if live_word not in (data.get("triggers") or ())
-    )
+    live_word = "unique-word"
     entries = {
-        true_holder: _entry(true_holder, "kb", [live_word, "p", "q"], ["config"]),
-        wrong_holder: _entry(wrong_holder, "kb", ["r", "s", "t"], ["config"]),
+        "holder-a": _entry("holder-a", "kb", [live_word, "p", "q"], ["config"]),
+        "holder-b": _entry("holder-b", "kb", ["r", "s", "t"], ["config"]),
     }
     data_dir = _write_tree(tmp_path, entries)
     loaded = pt._load_entries(data_dir)
-    assert loaded[true_holder][1]["triggers"][0] == live_word
-    assert live_word not in (loaded[wrong_holder][1].get("triggers") or ())
+    assert loaded["holder-a"][1]["triggers"][0] == live_word
+    assert live_word not in (loaded["holder-b"][1].get("triggers") or ())
     with pytest.raises(ValueError, match="hung on wrong holder"):
-        pt.apply_plan(data_dir, {"trigger_drops": {wrong_holder: [live_word]}})
+        pt.apply_plan(data_dir, {"trigger_drops": {"holder-b": [live_word]}})
 
 
-def test_promoted_tags_carry_axis_and_desc(tmp_path):
-    """F8: every promoted tag in the real plan must match the real vocabulary entry."""
-    plan = _real_plan()
-    real_vocab, problems = ps.parse_tag_vocab((REAL_DATA / "_tags.yaml").read_text(encoding="utf-8"))
-    assert not problems
-    tags = plan["tags"]
-    names = [item["name"] for item in tags]
-    assert len(tags) == len(set(names)) == 53
-    assert plan["meta"]["counts"]["promoted_tags"] == len(tags) == len(real_vocab)
-    for item in tags:
-        assert item["axis"] in ps.TAG_AXES, item
-        assert isinstance(item["desc"], str) and item["desc"].strip(), item
-        assert item["name"] in real_vocab, item
-        assert real_vocab[item["name"]]["axis"] == item["axis"], item["name"]
-        assert real_vocab[item["name"]]["desc"] == item["desc"], item["name"]
+def test_promoted_tags_carry_axis_and_desc():
+    """词表 axis/desc 契约红绿双验 (不读真决策表与真库)。
 
-    # 合成边界: 闭集 axis + 非空 desc 的词表可通过 parse_tag_vocab。
+    绿: 闭集 axis + 非空 desc 的词表通过 parse_tag_vocab。
+    红: 非法 axis (不在 ps.TAG_AXES) 报 problems; 空 desc 报 problems 且该 tag 不入词表。
+    """
     spec = [
         {
             "name": "line-ending",
@@ -292,6 +264,17 @@ def test_promoted_tags_carry_axis_and_desc(tmp_path):
     )
     vocab, problems = ps.parse_tag_vocab(vocab_text)
     assert not problems and set(vocab) == {"line-ending", "playwright"}
+
+    # 红验 1: axis 不在 TAG_AXES -> 必须报 problems。
+    bad_axis_text = "tags:\n  - name: ghost-tag\n    axis: 非法轴\n    desc: bad axis\n"
+    _bad_vocab, bad_axis_problems = ps.parse_tag_vocab(bad_axis_text)
+    assert any("axis" in p for p in bad_axis_problems), bad_axis_problems
+
+    # 红验 2: 空 desc -> 必须报 problems 且该 tag 不入词表。
+    empty_desc_text = "tags:\n  - name: hollow-tag\n    axis: 现象\n    desc: '  '\n"
+    empty_vocab, empty_desc_problems = ps.parse_tag_vocab(empty_desc_text)
+    assert any("desc" in p for p in empty_desc_problems), empty_desc_problems
+    assert "hollow-tag" not in empty_vocab
 
 
 def test_specify_removes_intra_class_collision(tmp_path):

@@ -20,7 +20,7 @@
 - test_md_no_bare_cr: memory-bank 全部 md 无裸 CR(\\r 不接 \\n)
 - test_md_no_mixed_line_endings: 同一文件内不混排 CRLF 与 LF
 - test_md_no_char_per_line_form: 无「行数>=300 且 bytes-per-line<8」的逐字符一行形态
-- test_frozen_waivers_are_live: 冻结豁免清单里的文件必须仍存在(防空挂豁免)
+- test_frozen_waivers_are_live: 冻结豁免清单里的文件必须仍存在(防空挂豁免); 合成豁免表验证死链被报、活体不报
 """
 
 from __future__ import annotations
@@ -95,6 +95,17 @@ def test_md_no_char_per_line_form() -> None:
     )
 
 
-def test_frozen_waivers_are_live() -> None:
-    missing = [rel for rel in FROZEN_WAIVERS if not (ROOT / rel).is_file()]
-    assert not missing, ("冻结豁免清单里有文件已不存在 —— 豁免是给存量坏形态的活体样本挂的, 文件删了就该清条目: " + ", ".join(missing))
+def _missing_waivers(root: Path, waivers: dict[str, str]) -> list[str]:
+    """豁免表里指向不存在文件的条目(死链豁免)。"""
+    return [rel for rel in waivers if not (root / rel).is_file()]
+
+
+def test_frozen_waivers_are_live(tmp_path: Path) -> None:
+    # 合成豁免表: 活体不报, 死链必须被报出(防恒真空守卫)。
+    (tmp_path / "live.md").write_text("ok\n", encoding="utf-8")
+    waivers = {"live.md": "活体豁免", "gone/missing.md": "死链豁免"}
+    missing = _missing_waivers(tmp_path, waivers)
+    assert missing == ["gone/missing.md"], missing
+    # 真实豁免表: 每条仍必须是活体文件。
+    real_missing = _missing_waivers(ROOT, FROZEN_WAIVERS)
+    assert not real_missing, ("冻结豁免清单里有文件已不存在 —— 豁免是给存量坏形态的活体样本挂的, 文件删了就该清条目: " + ", ".join(real_missing))

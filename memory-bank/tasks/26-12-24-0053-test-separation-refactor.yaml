@@ -153,5 +153,15 @@ events:
   step: ''
   from: ''
   to: 'r1 评审 F1/F2 修复: 删 data-pitfall-unresolved-refs.jsonl(随脚本退役失同步入口+12 行坏路径) + 改写 HANDOFF:99 维护指引为退役说明; F3(--quiet 旗标缺测试) 裁决入池另案(待用户决定旗标去留); 验证 tests/kb/test_docs_forms+test_memory_bank_docs+test_kb_pit_tags 107 passed, kb.check/kb.docmap/doc.drift 全绿, 活跃件无残余可执行指引'
+- time: 2026-12-24 05:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段2A R改造(R-03~R-08,R-17,R-18): R-03/R-05 改固定合成词与合成持有者并删真库/真决策表依赖, R-04 改合成 YAML 字节保真夹具, R-06 改 parse_tag_vocab 红绿双验, R-07 抽 _missing_waivers 并加合成豁免红验, R-08 删两对具名历史回填断言, R-17 改普通嵌套目录并更名, R-18 FILE_RE 收窄日期前缀并清 LEGACY_PREFIX_RE; 验证: 目标5文件115 passed, tests/kb+tests/project 360 passed, kb.check/kb.docmap/doc.drift 全绿'
+- time: 2026-12-24 05:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r1 评审 5 条×修复: F1 补真实库 doc-see 非空不变量 / F2 删恒真空表断言 / F3+F4 docstring 同步去 TASKnnn 旧注 / F5 两测试改名去 real_* 并同步清单; 验证: 目标5文件 115 passed, kb.check/kb.docmap/doc.drift 全绿'
 hold: 严格 src-only 未达成：B10/B11 共 60 例知识库测试仍留 tests/unit，27 例建议删除未另案确认（task 已 Done 终态拒绝 kb.step --define 登记 unit-tail-followup，改用官方 hold 回 In Progress 保持机器级联自洽）
-checksum: e72ad140518c7879a7df4284c719e1e446b1152552275f68964c84e2446e7847
+checksum: 55ae246f745236c5527accf1ed236d17f65e91e767169837afc7922f9b9978a9

@@ -6,7 +6,7 @@
 用测试守住成本极低。
 
 2026-09-18 起档案命名由 `TASKnnn-<slug>.md` 改为 `YY-MM-DD-<slug>.md`(全局序号在 9 个并行
-worktree 下必然撞号)。本文件在兼容期内同时接受两种命名, 主键一律取"去掉编号 / 日期前缀后的 slug"。
+worktree 下必然撞号); 旧 `TASKnnn-` 前缀存量已清零, 现行只接受日期前缀, 主键取去掉日期前缀后的 slug。
 
 2026-09-30 **cap 债务制**改造 (计划 `memory-bank/plans/26-09-30-2112-plan-memory-bank-cap-debt.html`):
 尺寸类 cap 从"提交前置条件"降级为**债务**(超限只是读起来更贵, 事实源完好) —— 除 `AGENTS.md`
@@ -68,7 +68,7 @@ memory-bank skill 的 `scripts/flip_status.py` / `bump_doc.py`, **进程内 impo
 - test_timekit_flags_date_only_filename: date-only 旧名显式判红, HHMM 合法名与无前缀件不误报
 - test_cap_task_freeze_boundary_by_minute: cap 冻结边界按完整时间戳(11-04-2359 豁免, 11-05-0000/0001 参与)
 - test_timekit_flags_illegal_hhmm_value: 非法时分/月日的 HHMM 名仍判红, 合法名绿
-- test_timekit_full_scan_descends_into_pitfalls_attachments: 全量递归扫 attachments 子目录, 下划线目录剪枝
+- test_timekit_full_scan_descends_into_nested_dir: 全量递归扫普通嵌套子目录, 下划线目录剪枝
 - test_timekit_body_ignores_code_and_paths: 正文层跳过代码上下文与路径标识符 (不误报)
 - test_timekit_check_is_green_on_current_kb: 存量 KB 零违规 (清洗完成后)
 - test_timekit_check_without_files_scans_full_kb: 无参 `--check` 仍全量扫(深层子目未来日期必逮住; 误退化成空清单增量即红)
@@ -1132,19 +1132,19 @@ def test_timekit_flags_illegal_hhmm_value(tmp_path: Path) -> None:
     assert joined.count("文件名时间戳不是合法时间") == 3, joined
 
 
-def test_timekit_full_scan_descends_into_pitfalls_attachments(tmp_path: Path) -> None:
-    """全量 rglob 递归覆盖 pitfalls/<类>/attachments/, 但下划线目录剪枝。"""
+def test_timekit_full_scan_descends_into_nested_dir(tmp_path: Path) -> None:
+    """全量 rglob 递归覆盖普通嵌套子目录 (非下划线), 但下划线目录剪枝。"""
     timekit = _timekit()
     mb = tmp_path / "memory-bank"
-    att = mb / "pitfalls" / "kb" / "attachments"
+    nested = mb / "pitfalls" / "kb" / "nested-notes"
     draft = mb / "pitfalls" / "kb" / "_draft"
-    att.mkdir(parents=True)
+    nested.mkdir(parents=True)
     draft.mkdir(parents=True)
-    (att / "26-10-05-old.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
+    (nested / "26-10-05-old.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
     (draft / "26-10-05-old.md").write_text("# t\n> 摘要: x\n> 触发: y\n", encoding="utf-8")
 
     joined = "\n".join(timekit.collect_violations(tmp_path, mb))
-    assert "attachments/26-10-05-old.md" in joined and "现为 date-only" in joined, joined
+    assert "nested-notes/26-10-05-old.md" in joined and "现为 date-only" in joined, joined
     assert "_draft/26-10-05-old.md" not in joined, joined
 
 
