@@ -71,7 +71,6 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 - test_pin_and_working_zones_independent: pin 与 working 两份状态独立 (同件可同时在两区, 取消一处不影响另一处; node 回放真实 JS)
 - test_hidden_items_excluded_from_working_zone: 隐藏件被 workingZoneItems() 与主表 wip 标识双重挡掉 (隐藏 = 从所有内容视图退场)
 - test_working_text_color_whole_row: 主表 wip 行走文字色通道 (整行文字 --amber), 不占 sel/msel 的左条 + 底色通道, 选中后工作态仍可见; 语义 chip / 图钉按钮不染; 无 --warn
-- test_plan_template_hooks_present: §08 三向模板静态钩子在位 (data-tpl a/b/c 页签 + tplDrawer 容器 + data-ctx 当前件 + data-act/data-ev 点击钩子), 模板改断先红 (计划 26-12-18-2043)
 - test_merged_relation_and_steps_single_point: 单点口径守阵 —— renderDrawer/refLines 都调 relModel, stepsDrawerHTML/stepsConsoleHTML 都调 stepsBlock (评审 F2/F4)
 - test_rel_toggle_delegation_wires_both_views_with_scroll_keep: #dBody/#sbody 各挂一 relToggleClick 委托, 顺序 先读 scrollTop → 重渲染 → 回填 (评审 F3)
 """
@@ -96,10 +95,12 @@ from pathlib import Path
 
 import pytest
 
-from kb_nav_support import (
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from kb_nav_support import (  # noqa: E402  (skill/tests 同目录自足副本)
     ISSUE_HTML,
     PLAN_HTML,
-    ROOT,
     SHELL,
     TASK_MD,
     _get,
@@ -900,21 +901,6 @@ def test_working_text_color_whole_row() -> None:
     assert "box-shadow: inset 2px 0 0 var(--msel-bar)" in css, "msel 左条保留"
     assert not re.search(r"#v-ledger tbody tr\.wip[^{]*\.(?:chip|fbadge|pinbtn)[^{]*\{",
                          css), ("语义 chip 与图钉按钮不染 amber (状态列整列靠色相区分)")
-
-
-def test_plan_template_hooks_present() -> None:
-    """§08 内嵌三向模板的静态钩子 (计划 26-12-18-2043 s3-guards / 评审 F5): 三页签、当前件切换、
-    抽屉容器与 data-act / data-ev 钩子在位 —— 改模板断掉钩子时这里先红 (check_html / vnu 只验结构,
-    看不出交互钩子失灵)。只读文本, 不起浏览器。"""
-    plans = sorted((ROOT / "memory-bank" / "plans").glob("*-plan-nav-task-archive-fusion.html"))
-    assert len(plans) == 1, f"计划 26-12-18-2043 不见了或撞名: {plans}"
-    text = plans[0].read_text(encoding="utf-8")
-    for hook in ('data-tpl="a"', 'data-tpl="b"', 'data-tpl="c"'):
-        assert hook in text, f"模板页签钩子缺 {hook}"
-    assert 'id="tplDrawer"' in text and 'id="tplSide"' in text, "模板抽屉 / 侧栏容器缺失"
-    assert 'data-ctx="plan"' in text and 'data-ctx="task"' in text, "当前件切换钩子缺失"
-    assert 'data-act="inline"' in text and 'data-act="sel"' in text, "模板行内 / 高亮点击钩子缺失"
-    assert 'data-ev="1"' in text, "模板步骤证据展开钩子缺失"
 
 
 def _click_listener_body(text: str, anchor: str, needle: str) -> str:

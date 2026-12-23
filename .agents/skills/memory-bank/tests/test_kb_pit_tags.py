@@ -13,9 +13,8 @@
 - test_audit_flags_out_of_vocab_tag: F9 apply 不校验词表(设计如此), 词表校验归 audit; 本用例验证 audit 检出词表外 tag
 - test_apply_only_touches_tag_and_trigger_arrays: F7 除 tags/triggers 块外逐字不变(注释/键序/缩进), 抓 SafeDumper 丢注释回归
 
-全程 tmp_path(apply 写用例落代码构造的合成小语料), 无 git 子进程, 不读真仓决策表/真库 _data;
-tests/kb/conftest.py 的两道守阵钉死「本进程不得写真仓 _data」: 写入口绊线 + 会话级快照比对
-`_real_pitfall_data_guard`(计划 26-12-19-0719 D8/D9)。
+全程 tmp_path(apply 写用例落代码构造的合成小语料), 无 git 子进程, 不读真仓决策表/真库 _data
+(skill/tests 自足: 不依赖宿主 tests/kb/conftest.py 的 D8/D9 真仓只读守阵)。
 """
 from __future__ import annotations
 
@@ -25,9 +24,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-TESTS_DIR = Path(__file__).resolve().parent
-ROOT = TESTS_DIR.parent.parent
-SKILL_SCRIPTS = ROOT / ".agents" / "skills" / "memory-bank" / "scripts"
+SKILL_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
 

@@ -27,14 +27,10 @@ import pitfall_store as ps
 TZ_OFFSET = timedelta(hours=8)
 REF_RE = re.compile(r"kb\.pit\s+show\s+([a-z0-9][a-z0-9-]*)")
 REF_GREP_RE = r"kb\.pit[[:space:]]+show[[:space:]]+[a-z0-9][a-z0-9-]*"
-# Two guard-test sources assert on synthetic `kb.pit show <id>` literals;
-# neither carries real pointers. Other test sources stay in scope for (13).
-REF_PATHS = (
-    ".",
-    ":(exclude)tests/kb/test_kb_pit_migrate.py",
-    ":(exclude)tests/unit/test_kb_pit_migrate.py",  # 旧路径兼容历史
-    ":(exclude)tests/unit/test_kb_pit_guard.py",
-)
+# Guard-test sources build synthetic `kb.pit show <id>` examples by string concatenation,
+# so the source text never matches REF_RE and no path needs an explicit exemption.
+# Keep the tuple shape for future explicit expansion.
+REF_PATHS = (".",)
 ENTRY_TAIL_RE = re.compile(r"([^/]+)/([^/]+)\.yaml$")
 
 

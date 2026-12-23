@@ -18,8 +18,8 @@ test.full = L1+L2+L3 全量。必测用例 R1-R7 与判据号分开编号。git 
 - test_l2_10_duplicate_id_red: (10) id 全库撞号 -> check_cross 红
 - test_l3_11_obsolete_md_red: (11) 残留 pitfalls/**/*.md -> check_tree 红
 - test_l3_12_attachments_red: (12) 残留 attachments/ -> check_tree 红
-- test_l3_13_reference_red: (13) 悬空 kb.pit show id -> check_tree 红
-- test_l3_14_attachment_pointer_red: (14) 条目正文残留 attachments/*.md 死链指针 -> check_tree 红, 合法 kb.pit show 指针绿
+- test_l3_13_reference_red: (13) 悬空 kb.pit show <id> 引用 -> check_tree 红
+- test_l3_14_attachment_pointer_red: (14) 条目正文残留 attachments/*.md 死链指针 -> check_tree 红, 合法 kb.pit show <id> 指针绿
 - test_r1_delete_reference_red_by_gate_and_full: R1 删除仍被引用条目, 闸门与 test.full 两处 (13) 各红一次
 - test_r2_rename_old_id_reference_red: R2 伪造 R 状态改 id, 旧 id 引用仍悬空 -> 闸门 (13) 红
 - test_r3_tag_only_change_red: R3 只改 _tags.yaml 删掉仍被引用 tag -> L2 (9) 红并指出引用条目
@@ -27,8 +27,8 @@ test.full = L1+L2+L3 全量。必测用例 R1-R7 与判据号分开编号。git 
 - test_r5_keys_come_from_staged_tree: R5 键读暂存树: 暂存 T1/工作树 T2, 新条目用 T1 红、用 T2 绿
 - test_r6_counter_boundaries_add_and_delete_batches: R6 新增/删除一批都断言键读取 == N, 删除批校验次数 == 0
 - test_r7_staged_worktree_pollution: R7 暂存干净工作树冲突绿, 暂存冲突工作树修好红
-- test_reference_scan_ignores_migrate_fixture_but_keeps_test_pointers: 两份守阵测试源码的合成字面量不算引用, 其它测试 .py 与 .md 真实悬空 id 仍红
-- test_reference_scan_staged_ignores_fixture_literals: staged=True 分支同样排除两份守阵测试源码, D 批正对照 docs 悬空仍红
+- test_reference_scan_keeps_test_pointers_and_pins_ref_paths: 其它测试 .py 与 .md 真实悬空 id 仍红, REF_PATHS 钉精确集合 (".",), 本测试源码不含可匹配 REF_RE 的字面量
+- test_reference_scan_staged_ignores_fixture_literals: staged=True 分支以本文件自身源码为暂存夹具不产生引用, D 批删条目 rc=0; 普通 docs 悬空仍红
 """
 from __future__ import annotations
 
@@ -41,15 +41,16 @@ from pathlib import Path
 
 import yaml
 
-TESTS_DIR = Path(__file__).resolve().parent
-ROOT = TESTS_DIR.parent.parent
-SKILL_SCRIPTS = ROOT / ".agents" / "skills" / "memory-bank" / "scripts"
+SKILL_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
 
 import pitfall_cmd as pc  # noqa: E402
 import pitfall_store as ps  # noqa: E402
 
+# Synthetic `kb.pit show <id>` examples are built by concatenation so this source file
+# itself never matches pc.REF_RE (the precondition for REF_PATHS == (".",)).
+_REF = "kb.pit " + "show "
 GUARD = "tests/unit/test_x.py::test_y"
 TAG_TEXT = (
     "tags:\n"
@@ -288,7 +289,7 @@ def test_l3_12_attachments_red() -> None:
 
 def test_l3_13_reference_red() -> None:
     problems = ps.check_tree([], [], [("docs/ref.md", "gone-id")], ["alive-id"])
-    assert any("kb.pit show gone-id cannot resolve" in p for p in problems), problems
+    assert any(f"{_REF}gone-id cannot resolve" in p for p in problems), problems
 
 
 def test_l3_14_attachment_pointer_red() -> None:
@@ -298,7 +299,7 @@ def test_l3_14_attachment_pointer_red() -> None:
     assert entry is not None and not problems, problems
     red = ps.check_tree([], [], [], [], [entry])
     assert any("obsolete attachments pointer 'attachments/old-details.md'" in p for p in red), red
-    data["fix"] = "同源条目见 `kb.pit show alive-id`"
+    data["fix"] = f"同源条目见 `{_REF}alive-id`"
     clean, problems = ps.parse_entry_text(yaml.safe_dump(data, allow_unicode=True), path=_entry_path("pointer"))
     assert clean is not None and not problems, problems
     assert ps.check_tree([], [], [], ["pointer", "alive-id"], [clean]) == []
@@ -309,14 +310,14 @@ def test_l3_14_attachment_pointer_red() -> None:
 
 def test_r1_delete_reference_red_by_gate_and_full(tmp_path: Path, monkeypatch) -> None:
     victim = _entry_text("victim")
-    refs = "see kb.pit show victim\n"
+    refs = f"see {_REF}victim\n"
     fake = _fake_repo(monkeypatch, entries={_entry_path("victim"): victim}, refs=refs)
 
     # Gate: D in the staged batch triggers (13) and catches the dangling reference.
     del fake.staged[_entry_path("victim")]
     fake.worktree = dict(fake.staged)
     rc, out, err = _call("--root", str(tmp_path), "check", "--staged")
-    assert rc != 0 and "kb.pit show victim cannot resolve" in err, f"闸门 D 批必须红: {err}"
+    assert rc != 0 and f"{_REF}victim cannot resolve" in err, f"闸门 D 批必须红: {err}"
 
     # test.full: full L1+L2+L3 runs (13) against the working tree after deletion.
     mb = _mb(tmp_path)
@@ -326,7 +327,7 @@ def test_r1_delete_reference_red_by_gate_and_full(tmp_path: Path, monkeypatch) -
     (tmp_path / "docs" / "ref.md").write_text(refs, encoding="utf-8")
     fake.worktree = {"docs/ref.md": refs}
     rc, out, err = _call("--root", str(tmp_path), "check", "--all")
-    assert rc != 0 and "kb.pit show victim cannot resolve" in err, f"test.full 全量 (13) 必须红: {err}"
+    assert rc != 0 and f"{_REF}victim cannot resolve" in err, f"test.full 全量 (13) 必须红: {err}"
 
 
 def test_r2_rename_old_id_reference_red(tmp_path: Path, monkeypatch) -> None:
@@ -334,7 +335,7 @@ def test_r2_rename_old_id_reference_red(tmp_path: Path, monkeypatch) -> None:
     fake = _fake_repo(
         monkeypatch,
         entries={old_path: _entry_text("old-id")},
-        refs="mechanism: kb.pit show old-id\n",
+        refs=f"mechanism: {_REF}old-id\n",
     )
     del fake.staged[old_path]
     fake.staged[new_path] = _entry_text("new-id", "git")
@@ -342,7 +343,7 @@ def test_r2_rename_old_id_reference_red(tmp_path: Path, monkeypatch) -> None:
     fake.worktree = dict(fake.staged)
 
     rc, out, err = _call("--root", str(tmp_path), "check", "--staged")
-    assert rc != 0 and "kb.pit show old-id cannot resolve" in err, f"R 状态必须触发 (13): {err}"
+    assert rc != 0 and f"{_REF}old-id cannot resolve" in err, f"R 状态必须触发 (13): {err}"
 
 
 def test_r3_tag_only_change_red(tmp_path: Path, monkeypatch) -> None:
@@ -435,39 +436,41 @@ def test_r7_staged_worktree_pollution(tmp_path: Path, monkeypatch) -> None:
 # --------------------------------------------------------------------------- reference scope
 
 
-def test_reference_scan_ignores_migrate_fixture_but_keeps_test_pointers(tmp_path: Path, monkeypatch) -> None:
+def test_reference_scan_keeps_test_pointers_and_pins_ref_paths(tmp_path: Path, monkeypatch) -> None:
+    assert pc.REF_PATHS == (".",), f"REF_PATHS 应收敛到全仓 (无路径豁免), 实得 {pc.REF_PATHS}"
+    assert pc.REF_RE.search(Path(__file__).read_text(encoding="utf-8")) is None, (
+        "本测试源码不得含可匹配 REF_RE 的连续字面量 —— 这是 REF_PATHS 收敛到 (\".\",) 的前提"
+    )
     fake = _FakeGit()
     fake.worktree = {
-        "tests/kb/test_kb_pit_migrate.py": 'assert "kb.pit show sample-single" in out\n',
-        "tests/unit/test_kb_pit_guard.py": 'assert "kb.pit show victim" in out\n',
-        "tests/unit/test_fake.py": '#: kb.pit show never-exists\n',
+        "tests/unit/test_fake.py": f"#: {_REF}never-exists\n",
     }
     fake.install(monkeypatch)
 
     refs = pc._references(tmp_path, staged=False)
     assert refs == [("tests/unit/test_fake.py:1", "never-exists")], f"真实测试源码引用不得被排除: {refs}"
     problems = ps.check_tree([], [], refs, ["alive-id"])
-    assert any("kb.pit show never-exists cannot resolve" in p for p in problems), problems
-    assert not any("test_kb_pit_migrate.py" in p for p in problems), problems
-    assert not any("test_kb_pit_guard.py" in p for p in problems), problems
+    assert any(f"{_REF}never-exists cannot resolve" in p for p in problems), problems
 
-    fake.worktree["docs/ref.md"] = "kb.pit show ghost-doc\n"
+    fake.worktree["docs/ref.md"] = f"{_REF}ghost-doc\n"
     refs = pc._references(tmp_path, staged=False)
     assert refs == [("docs/ref.md:1", "ghost-doc"), ("tests/unit/test_fake.py:1", "never-exists")], refs
+    problems = ps.check_tree([], [], refs, ["alive-id"])
+    assert any(f"{_REF}ghost-doc cannot resolve" in p for p in problems), problems
 
 
 def test_reference_scan_staged_ignores_fixture_literals(tmp_path: Path, monkeypatch) -> None:
     victim = _entry_path("victim")
     fake = _fake_repo(monkeypatch, entries={victim: _entry_text("victim")})
-    fake.staged["tests/kb/test_kb_pit_migrate.py"] = 'assert "kb.pit show sample-single" in out\n'
-    fake.staged["tests/unit/test_kb_pit_guard.py"] = 'assert "kb.pit show victim" in out\n'
+    own_source = Path(__file__).read_text(encoding="utf-8")
+    fake.staged["skill/tests/" + Path(__file__).name] = own_source
     fake.worktree = dict(fake.staged)
     del fake.staged[victim]
 
-    assert pc._references(tmp_path, staged=True) == [], "暂存测试字面量不得当引用"
+    assert pc._references(tmp_path, staged=True) == [], "本文件自身源码不产生悬空引用"
     rc, out, err = _call("--root", str(tmp_path), "check", "--staged")
-    assert rc == 0, f"D 批仅测试字面量悬空不得拦: {err}"
+    assert rc == 0, f"D 批仅测试源码不得拦: {err}"
 
-    fake.staged["docs/ref.md"] = "kb.pit show victim\n"
+    fake.staged["docs/ref.md"] = f"{_REF}victim\n"
     rc, out, err = _call("--root", str(tmp_path), "check", "--staged")
-    assert rc != 0 and "kb.pit show victim cannot resolve" in err, err
+    assert rc != 0 and f"{_REF}victim cannot resolve" in err, err

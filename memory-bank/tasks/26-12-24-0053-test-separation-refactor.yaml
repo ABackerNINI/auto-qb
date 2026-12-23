@@ -173,5 +173,10 @@ events:
   step: ''
   from: ''
   to: 'r1 评审 F1 修复: cli docstring P0 段同步为仅 legacy 兼容专项带 --legacy-md, 其余直写 md 夹具; cli 48 passed'
+- time: 2026-12-24 05:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段3 测试迁移与 R-19~R-24 改造: B10(test_kb_pit_guard 23 例)/B11(test_memory_bank_task_yaml 36 例)/nav_shell 36 例/pit_tags 10 例迁入 .agents/skills/memory-bank/tests/; test_plan_template_hooks_present 拆留 tests/kb/test_plan_template_hooks.py, 删 tests/kb/kb_nav_support.py; pitfall_cmd.REF_PATHS 收敛为 (''.'',) 并把测试源码合成字面量拼接化; R-19/R-20 钉 REF_PATHS 精确集合与自源 RE 不变量, R-21~R-24 改直写 md 夹具并记 --refs 文案已知问题; 验证 test.workscenarios 231 passed/默认面 328 passed/kb.pit check --staged+--all OK/kb.check+kb.docmap+doc.drift 全绿; 评审 2 条 minor 发现×处置对照(引文 2/2 PASS): F1(--legacy-md 兼容路径覆盖)→入池另案(与用户拍板 R-21~R-24 去 --legacy-md 造件冲突且旗标去留另案, 宿主已有兼容专项); F2(全仓合成字面量守阵)→入池另案(kb.pit check 全仓扫描已守且报错带文件:行号, skill/tests 自足套件核对真库 id 破坏可移植性); 修 0/入池 2/自查 0 行'
 hold: 严格 src-only 未达成：B10/B11 共 60 例知识库测试仍留 tests/unit，27 例建议删除未另案确认（task 已 Done 终态拒绝 kb.step --define 登记 unit-tail-followup，改用官方 hold 回 In Progress 保持机器级联自洽）
-checksum: e86ddc6e2b133c7c0d867455b2d4aa869e66daca4ded4d3da07751cf34dde3b1
+checksum: fabd834dad652bdd67dbe3c9d48f8a4f97639c184dd465277d0d39a79b0ba16c

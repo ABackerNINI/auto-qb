@@ -25,9 +25,8 @@ schema / 步骤合并 / checksum 的单点在 memory-bank skill 的 `scripts/tas
 - test_new_doc_issue_creates_companion_task_and_bidirectional_refs: issue 出生即建 task
   (单个 verify 占位, steps_provisional true), issue 正向 doc-refs 指向 task, task 的
   issues 字段反向声明 issue; 删掉反向声明认领链判红、还原复绿
-- test_new_doc_task_defaults_to_yaml_and_legacy_md_flag: `kb.new task` 默认新建 .yaml
-  零 SLOT + 「机械 0」; `--legacy-md` 仍走冻结的 .md 模板; 双格式按 topic 查重,
-  旧 .md 存在时不得再建同 slug .yaml
+- test_new_doc_task_defaults_to_yaml_and_refuses_existing_md_topic: `kb.new task` 默认新建 .yaml
+  零 SLOT + 「机械 0」; 直写最小存量 .md 夹具, 双格式按 topic 查重, 旧 .md 存在时不得再建同 slug .yaml
 - test_gen_doc_map_reads_task_yaml_dual_format: 同一专题的存量 .md 与新 .yaml 双格式
   同时出现在 collect(); 双向认领链读入 task YAML 的 plan/issues 字段
 - test_new_doc_issue_after_plan_keeps_own_task: 先 plan 真步骤后同题 issue, issue 自建 key=slug
@@ -91,13 +90,39 @@ from contextlib import redirect_stderr, redirect_stdout
 from datetime import timedelta
 from pathlib import Path
 
-from kb_test_support import SKILL_SCRIPTS, _gen_doc_map, _new_doc, _p2_fixture, _task_state
-
+SKILL_SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 if str(SKILL_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SKILL_SCRIPTS))
 
 import task_yaml  # noqa: E402
 from _common import TASK_STATUSES, html_set_refs  # noqa: E402
+
+
+def _new_doc():
+    import new_doc
+
+    return new_doc
+
+
+def _gen_doc_map():
+    import gen_doc_map
+
+    return gen_doc_map
+
+
+def _task_state():
+    """P1 的 kb.step / kb.state 实现模块 (进程内 import, 不起子进程)。"""
+    import task_state
+
+    return task_state
+
+
+def _p2_fixture(tmp_path: Path) -> Path:
+    """P2 夹具: 最小可跑的 memory-bank (plans / tasks / active-context / issues)。"""
+    mb = tmp_path / "memory-bank"
+    for sub in ("plans", "tasks", "active-context", "issues"):
+        (mb / sub).mkdir(parents=True)
+    return mb
 
 
 def _run(mod, root: Path, mb: Path, argv: list[str]) -> tuple[int, str, str]:
@@ -416,8 +441,8 @@ def test_new_doc_issue_creates_companion_task_and_bidirectional_refs(tmp_path: P
     assert docmap.check_claim_chain(docmap.collect(mb), tmp_path, mb) == [], "还原后必须复绿"
 
 
-def test_new_doc_task_defaults_to_yaml_and_legacy_md_flag(tmp_path: Path) -> None:
-    """新档案默认 YAML (零 SLOT); --legacy-md 走冻结模板; 双格式按 topic 查重。"""
+def test_new_doc_task_defaults_to_yaml_and_refuses_existing_md_topic(tmp_path: Path) -> None:
+    """新档案默认 YAML (零 SLOT); 同 topic 已有冻结 .md 时拒绝再建 .yaml (防双机器源)。"""
     new_doc = _new_doc()
     mb = _p2_fixture(tmp_path)
     rc, out, err = _run(new_doc, tmp_path, mb, ["task", "--title", "新机器档案", "--topic", "docs-yaml-default"])
@@ -429,10 +454,9 @@ def test_new_doc_task_defaults_to_yaml_and_legacy_md_flag(tmp_path: Path) -> Non
     assert data["steps"] == [] and data["events"] == []
     assert task_yaml.verify_checksum(data)
 
-    rc, _, err = _run(new_doc, tmp_path, mb, ["task", "--legacy-md", "--title", "存量格式", "--topic", "docs-legacy-md"])
-    assert rc == 0, err
-    legacy = next((mb / "tasks").glob("*-docs-legacy-md.md"))
-    assert "**Status:**" in legacy.read_text(encoding="utf-8"), "旧模板冻结可读"
+    # 直写最小合法存量 .md 夹具 (不再经 --legacy-md 造件); 下方跨格式查重断言即其守阵。
+    legacy = mb / "tasks" / "26-12-01-0000-docs-legacy-md.md"
+    legacy.write_text("# 存量格式\n\n**Status:** Open\n", encoding="utf-8", newline="\n")
 
     rc, _, err = _run(new_doc, tmp_path, mb, ["task", "--title", "撞名", "--topic", "docs-legacy-md"])
     assert rc == 1 and "同专题档案已存在" in err, "旧 .md 存在时不得再建同 slug .yaml"
@@ -442,7 +466,11 @@ def test_gen_doc_map_reads_task_yaml_dual_format(tmp_path: Path) -> None:
     """存量 .md 与机器区 .yaml 同时可扫; YAML 的 plan/issues 字段进认领链读面。"""
     new_doc, docmap = _new_doc(), _gen_doc_map()
     mb = _p2_fixture(tmp_path)
-    assert _run(new_doc, tmp_path, mb, ["task", "--legacy-md", "--title", "旧档案", "--topic", "docs-dual-md"])[0] == 0
+    # 直写最小合法存量 .md (gen_doc_map 读 task .md 要求 **Topics:** + **Status:** 行)。
+    legacy_md = mb / "tasks" / "26-12-01-0000-docs-dual-md.md"
+    legacy_md.write_text(
+        "# 旧档案\n\n**Status:** Open\n**Topics:** docs-dual-md\n", encoding="utf-8", newline="\n"
+    )
     assert _run(new_doc, tmp_path, mb,
                 ["plan", "--title", "双格式计划", "--topic", "docs-dual-yaml", "--steps", "verify"])[0] == 0
     # B5b: 同题 issue 自带 key=slug 的独立 task, docmap 段要显 key 与绑定 slug。
@@ -526,7 +554,8 @@ def test_new_doc_companion_refuses_legacy_md_topic(tmp_path: Path) -> None:
     """F3: 同 topic 已有冻结 .md 档案时, 建 plan 不得再造第二个机器源。"""
     new_doc = _new_doc()
     mb = _p2_fixture(tmp_path)
-    assert _run(new_doc, tmp_path, mb, ["task", "--legacy-md", "--title", "冻结档案", "--topic", "docs-frozen-md"])[0] == 0
+    frozen = mb / "tasks" / "26-12-01-0000-docs-frozen-md.md"
+    frozen.write_text("# 冻结档案\n\n**Status:** Open\n", encoding="utf-8", newline="\n")
     rc, _, err = _run(
         new_doc,
         tmp_path,
@@ -676,9 +705,10 @@ def test_new_doc_family_flag_guards_fail_fast(tmp_path: Path) -> None:
         rc, _, err = _run(new_doc, tmp_path, mb, argv)
         assert rc == 1 and expected in err, f"{argv}: {err}"
 
-    rc, _, err = _run(new_doc, tmp_path, mb, ["task", "--legacy-md", "--title", "链靶", "--topic", "docs-ref-target"])
-    assert rc == 0, err
-    target = next((mb / "tasks").glob("*-docs-ref-target.md"))
+    # 靶文件直写, 不经 kb.new。已知文案问题: 实际触发的是 task 族本身禁 --refs, 与靶后缀无关
+    # (报错却写「不适用于 .yaml task 档案」), 另案处理, 本测试不改生产文案。
+    target = mb / "tasks" / "26-12-01-0000-docs-ref-target.md"
+    target.write_text("# 链靶\n\n**Status:** Open\n", encoding="utf-8", newline="\n")
     rc, _, err = _run(
         new_doc,
         tmp_path,

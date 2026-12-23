@@ -36,7 +36,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "unit"))
-# 真仓守阵桶 tests/kb 的支撑件(kb_test_support / kb_nav_support)跨桶共享:
+# 真仓守阵桶 tests/kb 的支撑件 kb_test_support 跨桶共享:
 # 注入 tests/kb 并置顶, 让 tests/kb、tests/project、tests/unit 的 `from kb_test_support import ...`
 # 一致解析到 tests/kb 的副本(ROOT=parents[2] 仍指向本仓根, D8/D9 守阵不失效)。
 sys.path.insert(0, str(Path(__file__).resolve().parent / "kb"))
