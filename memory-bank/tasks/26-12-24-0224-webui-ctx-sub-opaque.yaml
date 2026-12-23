@@ -1,0 +1,15 @@
+key: webui-ctx-sub-opaque
+topic: webui-ctx-sub-opaque
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-24 02:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复 flux .ctx-sub 嵌套 backdrop root 致 blur 失效、半透明透出正文: 回落不透明 --bg-pop 并摘 blur, 预算 16→15, 守阵补 4b 反向钉, 文档回写完成'
+hold: ''
+checksum: 135a54ffc0cf554143633e1b0990c5597394ec20f8954881573a8cc3ebe25cc8

@@ -1091,8 +1091,9 @@ def _scan_frontend_assets():
     22. flux 弹窗毛玻璃与浮层底对照(见 _scan_flux_modal_frost, 2026-11-03 / 2026-11-04 反转): `.modal`
        必须同时保留无前缀与 `-webkit-` blur, 且底走 `--msg-base: var(--bg-card)` 半透明角色面 ——
        26-11-02 消息面统一把弹窗底换成 `--bg-elev`(92%)后 blur 仅剩 8% 透视, 肉眼读成"毛玻璃被
-       上一次透明修复弄丢"。2026-11-04 全浮层玻璃化: 菜单/浮层族 = 半透明 --bg-card + blur,
-       `--bg-pop`(不透明)消费面收窄到 .col-ghost, 另钉 `.modal-mask` 遮罩 alpha ≤ .6(玻璃可见度
+       上一次透明修复弄丢"。2026-11-04 全浮层玻璃化: 菜单/浮层族 = 半透明 --bg-card + blur;
+       2026-12-24 `.ctx-sub` 摘出(嵌套 backdrop root 让子级 blur 失效)→ 不透明 --bg-pop 且无 blur,
+       `--bg-pop`(不透明)消费面 = .col-ghost + .ctx-sub, 另钉 `.modal-mask` 遮罩 alpha ≤ .6(玻璃可见度
        = 弹窗底 alpha × 遮罩 alpha, 11-03 轮的 .72 遮罩把实际透视压到 ~5%)。
 
     23. 恒渲染固定预留键位列(见 _scan_ctx_kbd_slot, 26-11-14 计划 26-11-14-0041 S3/W4):

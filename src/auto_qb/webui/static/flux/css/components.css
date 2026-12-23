@@ -425,7 +425,7 @@
   background: repeating-linear-gradient(90deg, var(--cs-fill, var(--st, var(--green))) 0 5px, transparent 5px 8px); }
 .m-progress .val { flex: 0 0 auto; min-width: 4em; text-align: right; font: 500 var(--old-fs-115)/1 var(--font-mono); color: var(--fg-muted); }
 
-/* ---------------- 右键菜单(2026-11-04 玻璃化: 半透明底+blur, 替代无 blur 时代的不透明 --bg-pop) ---------------- */
+/* ---------------- 右键菜单(2026-11-04 玻璃化: 一级半透明底+blur; 2026-12-24 次级 .ctx-sub 回落不透明 --bg-pop —— 嵌套其内 blur 失效) ---------------- */
 .ctx-menu { position: fixed; z-index: 100; min-width: 196px; padding: var(--sp-8);
   background: var(--bg-card); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--border-strong); box-shadow: var(--shadow-3);
   animation: drop-in .12s var(--ease); }
@@ -462,10 +462,10 @@
 .ctx-item.has-sub.open .ctx-caret { opacity: 1; transform: none; color: var(--accent-hi); }
 .ctx-item.has-sub.open { background: var(--bg-hover); }
 /* top 的内联覆盖见 menu.js _subFitViewport: 父项靠视口下部时子面板实测上移收进视口, 内联 top 恒 -6px(改默认值两处同步);
- * min-width 196(D17 只收紧不截断, 与 .ctx-menu 同下限; 长名自然撑开不换行), menu.js 208=196+12 估宽, 实测 _subFitViewport/Refit 兜底 */
+* min-width 196(D17 只收紧不截断, 与 .ctx-menu 同下限; 长名自然撑开不换行), menu.js 208=196+12 估宽, 实测 _subFitViewport/Refit 兜底; flux 底走不透明 --bg-pop 且不挂 blur: 嵌在挂 backdrop-filter 的 .ctx-menu 内, 父级 backdrop root 让子级 blur 失效(2026-12-24 报障) */
 .ctx-sub { position: absolute; left: calc(100% + 4px); top: -6px; z-index: 1;
   min-width: 196px; padding: var(--sp-8);
-  background: var(--bg-card); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--border-strong); box-shadow: var(--shadow-3);
+  background: var(--bg-pop); border: 1px solid var(--border-strong); box-shadow: var(--shadow-3);
   animation: drop-in .12s var(--ease); }
 .ctx-sub.flip-x { left: auto; right: calc(100% + 4px); }
 .ctx-item.danger { color: var(--error); }

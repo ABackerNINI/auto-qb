@@ -169,9 +169,12 @@ _PERF_BACKDROP_BANNED = ("modal-mask", "topbar", "status-strip", "statusbar", "c
 # 悬停卡(.ce-chart-tip/.hist-tip)/HR 全屏面板(.hr-full-modal)/拖放落点(.add-drop-box)/
 # 限速浮层(.speed-pop)/HR 悬停弹窗(.hr-pop/.hp-arrow)/共用层覆盖(.hb-pop 与 :is 组含 .relc-pop)。
 # 26-11-02「透正文」的根因是半透明底**无 blur**; 挂上 blur 后半透明即毛玻璃, 不再透可读正文。
-# 唯一保留不透明 --bg-pop 的浮层 = .col-ghost(列头拖动虚影, 每帧移动的 fixed 元素挂 blur = 逐帧
-# 回读采样, 不玻璃化)。遮罩级全屏 blur 仍任何皮肤不回来。
-_FLUX_BACKDROP_BUDGET = 16
+# 保留不透明 --bg-pop 的浮层 = .col-ghost(列头拖动虚影, 每帧移动的 fixed 元素挂 blur = 逐帧
+# 回读采样, 不玻璃化) + .ctx-sub(2026-12-24 用户报「右键子菜单毛玻璃不对, 透明度太高看到下方文字」:
+# 子面板是 .ctx-menu 的 DOM 后代, 父级 backdrop-filter 建立 backdrop root ⇒ 子级 blur 采不到页面正文、
+# 实际失效, 半透明 --bg-card 直接透出正文; 回落不透明 --bg-pop、摘掉 blur, 预算 16 → 15)。
+# 遮罩级全屏 blur 仍任何皮肤不回来。
+_FLUX_BACKDROP_BUDGET = 15
 
 
 def _extract_column_keys(app_js: str, const_name: str):

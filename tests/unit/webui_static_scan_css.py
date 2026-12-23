@@ -167,7 +167,7 @@ def _scan_backdrop_filter(problems):
     if counts["flux"] != _FLUX_BACKDROP_BUDGET:
         problems.append(
             f"flux 的 backdrop-filter 逻辑处数 = {counts['flux']}(显式档恰 {_FLUX_BACKDROP_BUDGET} 处: "
-            f"顶栏/状态栏/详情面板/弹窗面板 + 2026-11-04 全浮层玻璃化的 12 处菜单/浮层族) —— "
+            f"顶栏/状态栏/详情面板/弹窗面板 + 2026-11-04 全浮层玻璃化的 11 处菜单/浮层族) —— "
             f"flux 加/摘毛玻璃必须显式改本预算并红绿双验, 防『顺手再挂一块』重演嵌套模糊"
             f"(遮罩级全屏 blur 任何皮肤不回来, 见 PERF-01)"
         )
@@ -509,7 +509,10 @@ def _scan_flux_modal_frost(problems):
        「八类无 blur 浮层一律 --bg-pop」的口径已被 2026-11-04「全浮层玻璃化」取代(用户报「添加
        种子/右键菜单等弹窗毛玻璃近乎没有」): 26-11-02 透正文的根因是半透明底**无 blur**, 挂上
        blur 后半透明即毛玻璃。现钉菜单/浮层族 = 半透明 --bg-card + blur(见 4); --bg-pop 消费面
-       收窄到 .col-ghost(拖动虚影不玻璃化);
+       收窄到 .col-ghost(拖动虚影不玻璃化) + .ctx-sub(2026-12-24 用户报「右键子菜单毛玻璃不对,
+       透明度太高看到下方文字」: 子面板是 .ctx-menu 的 DOM 后代, 父级 backdrop-filter 建立
+       backdrop root ⇒ 子级 blur 采不到页面正文、实际失效 —— 钉死 .ctx-sub 走不透明 --bg-pop 且
+       不带 backdrop-filter, 见 4b);
     3. 提示条不得被 `--msg-base` 波及: `--msg-base` 只许在 `.modal-mask` 作用域声明(挂 :root
        会让无 blur 的 `.toast` 一起变透明, 即透明修复倒退), 且 --bg-card 的 alpha 必须低于
        --bg-elev, 保证 blur 有可见透视;
@@ -602,7 +605,6 @@ def _scan_flux_modal_frost(problems):
         ".col-menu",
         ".pop-menu",
         ".ctx-menu",
-        ".ctx-sub",
         ".ce-chart-tip",
         ".hist-tip",
         ".hr-full-modal",
@@ -628,6 +630,25 @@ def _scan_flux_modal_frost(problems):
                 problems.append(f"flux `{sel}` 缺 -webkit-backdrop-filter —— Safari < 18 的前缀别名缺失")
             if "var(--bg-card" not in body:
                 problems.append(f"flux `{sel}` 底未走半透明 --bg-card —— 不透明底吃掉 blur, 毛玻璃形同虚设")
+    # 4b. .ctx-sub 例外(2026-12-24 用户报「右键子菜单毛玻璃不对, 透明度太高看到下方文字」):
+    #   子面板是挂 backdrop-filter 的 .ctx-menu 的 DOM 后代, 父级建立 backdrop root ⇒ 子级 blur
+    #   只能采样父级 root 内部、采不到页面正文(实际失效); 半透明底只剩 18% 透底 = 正文直接透出来。
+    #   钉死: 走不透明 --bg-pop + 不带 backdrop-filter(反向钉, 防「全浮层玻璃化」把它挂回去)。
+    sub_bodies = rules.get(".ctx-sub", [])
+    if not sub_bodies:
+        problems.append("flux 缺 `.ctx-sub` 规则 —— 右键子面板不透明底守阵无处落")
+    else:
+        sub_body = "\n".join(b for _r, b in sub_bodies)
+        if "var(--bg-pop" not in sub_body:
+            problems.append(
+                "flux `.ctx-sub` 未消费不透明 --bg-pop —— 嵌套在挂 blur 的 .ctx-menu 内, 子面板 blur 实际失效,"
+                "半透明底会把下方正文透出来(2026-12-24 用户报障原症状)"
+            )
+        if "backdrop-filter" in sub_body:
+            problems.append(
+                "flux `.ctx-sub` 又挂了 backdrop-filter —— 嵌套在挂 backdrop-filter 的 .ctx-menu 内不会生效,"
+                "只会让人误以为可以配半透明底(2026-12-24 报障根因)"
+            )
     dialogs_path = os.path.join(flux_dir, "css", "dialogs.css")
     dialogs_text = re.sub(r"/\*.*?\*/", "", open(dialogs_path, encoding="utf-8").read(),
                           flags=re.S) if os.path.isfile(dialogs_path) else ""
