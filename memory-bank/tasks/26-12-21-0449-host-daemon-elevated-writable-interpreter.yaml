@@ -1,9 +1,8 @@
 key: host-daemon-elevated-writable-interpreter
 topic: host-daemon-elevated-writable-interpreter
 plan: ''
-issues:
-- memory-bank/issues/26-12-21-0449-bug-host-daemon-elevated-writable-interpreter.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
@@ -16,5 +15,10 @@ events:
   step: ''
   from: ''
   to: '新 issue 保持独立 Open: 仅按 topic 与 D13 专题关联, 不纳入该计划的机器认领链'
+- time: 2026-12-24 01:23
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped; adopted by host-bundled-python-runtime (memory-bank/tasks/26-12-24-0123-host-bundled-python-runtime.yaml)
 hold: ''
-checksum: cd85de846afeca5db4deed0749171b21b70ba29ec201cf41d49f97afa2a3c293
+checksum: eae6b63a70dffb80e082c6ffcfcd7014f9e563731508ad1b92c015c520799a0a

@@ -1,0 +1,57 @@
+key: host-bundled-python-runtime
+topic: host-bundled-python-runtime
+plan: memory-bank/plans/26-12-24-0123-plan-host-bundled-python-runtime.html
+issues:
+- memory-bank/issues/26-12-21-0449-bug-host-daemon-elevated-writable-interpreter.html
+- memory-bank/issues/26-12-23-1809-bug-host-root-acl-delete-child.html
+status: Open
+steps_provisional: false
+steps:
+- id: runtime-copy
+  state: open
+  evidence: ''
+  updated: 2026-12-24 01:23
+- id: task-interpreter
+  state: open
+  evidence: ''
+  updated: 2026-12-24 01:23
+- id: root-acl
+  state: open
+  evidence: ''
+  updated: 2026-12-24 01:23
+- id: legacy-migrate
+  state: open
+  evidence: ''
+  updated: 2026-12-24 01:23
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-24 01:23
+events:
+- time: 2026-12-24 01:23
+  command: kb.status
+  step: ''
+  from: host-daemon-elevated-writable-interpreter
+  to: adopted issue host-daemon-elevated-writable-interpreter by host-bundled-python-runtime (memory-bank/plans/26-12-24-0123-plan-host-bundled-python-runtime.html)
+- time: 2026-12-24 01:23
+  command: kb.status
+  step: ''
+  from: host-root-acl-delete-child
+  to: adopted issue host-root-acl-delete-child by host-bundled-python-runtime (memory-bank/plans/26-12-24-0123-plan-host-bundled-python-runtime.html)
+- time: 2026-12-24 01:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 产出计划初版 R0：自带 Python 运行时(复制 sys.base_prefix + 提权侧受保护暂存与 -I 冷启动自检 + python.json 清单) 替代 uv base_prefix 解释器；收紧安装根父目录保护 DACL 并迁移非提权锁/暂存/探针到 work 与数据子目录；interpreter_warning 增加 acl_verified 按实测 ACL 免报；保留 HighestAvailable、作业回 clone venv，不做 Authenticode；收编 issue 26-12-21-0449 与 26-12-23-1809。未改生产代码，留 Q1/Q2 待拍板。
+- time: 2026-12-24 01:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 计划改版 R1：用户拍板 Q1=POSIX同步做(D6)、Q2=按推荐A版本变化才事务重建(D7)；补 POSIX 自带 bin/python3 + libpython/lib-dynload 复制、符号链接 base_prefix 内解引用禁外链、无 LD_LIBRARY_PATH 干净环境 RPATH 自检(fail-fast 报 bundled_python_rpath_missing 防污染子作业)、POSIX 边界仍 task_skipped/无ACL加固/acl_verified=False；§05 待拍板清空，5 个 task 步骤保持 open 未开工，未改生产代码。
+- time: 2026-12-24 02:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 评审 r1 修复闭合：检 4/4 引文 PASS(blocker 0/major 2/minor 1/nit 1)。发现×修复对照：F1(major, line163 _file_manifest 误复用, 引文PASS)→新增 _runtime_tree_manifest 递归全文件清单(相对POSIX路径→{sha256,size})并在 §03/§04 统一弃用 _file_manifest 校验 python/，测试行为=文档方案修正无代码执行；F2(major, line204 先注册任务后验ACL与判据矛盾, 引文PASS)→C④改为先 ACL 固化+双验证通过再注册任务/切 current，d/e 后段失败给任务与 current 回滚，与 §04/§07 对齐，测试行为=静态一致性核对；F3(minor, line184/288 libpython 命名冲突, 引文PASS)→统一目标实名去重落盘+别名内部硬链接(失败回退复制)+最终零符号链接+静态构建无 so 例外，测试行为=静态一致性核对；F4(nit, line191 bundled_task_python 重复笔误, 引文PASS)→删重复项(nit 顺手修不计修数)。计划 kb.bump R2。
+hold: ''
+checksum: 684bc71b5abad4895a655d6ca4d7c7d37d2c7aaecb2be2885a5149955b10cfe7

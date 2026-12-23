@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>宿主 daemon 自带 Python 运行时与安装根 ACL 加固</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="host-bundled-python-runtime">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-24-0123">
+<meta name="doc-updated" content="26-12-24-0201">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-24-0123-host-bundled-python-runtime.yaml, memory-bank/issues/26-12-21-0449-bug-host-daemon-elevated-writable-interpreter.html, memory-bank/issues/26-12-23-1809-bug-host-root-acl-delete-child.html">
+<meta name="doc-see" content="memory-bank/plans/26-12-20-2132-plan-host-daemon-self-contained.html, memory-bank/plans/26-12-17-0842-plan-host-forward-daemon.html, memory-bank/tasks/26-12-20-2132-host-daemon-self-contained.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: host-bundled-python-runtime</div>
+<h1>宿主 daemon 自带 Python 运行时与安装根 ACL 加固</h1>
+<p class="lede">本篇只回答: 如何在不要求用户改装受保护 Python、不做 Authenticode 验签、保留 HighestAvailable 与作业回 clone venv 的前提下, 在 Windows 与 POSIX 同步部署安装时自带的 Python 运行时, 并在 Windows 用 ACL 写保护固化解释器且收紧 <code>&lt;root&gt;</code> 父目录 ACL, 真正消除两段解释器告警及其背后的 uv 清理失效与本地提权面。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-24-0123 · <b>doc-updated</b> 26-12-24-0201 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-24 会话用户指令（「要求用户安装受保护 Python 本身是不可取的」→「先出计划」）；收编 Open 问题 <code>26-12-21-0449-bug-host-daemon-elevated-writable-interpreter</code> 与 <code>26-12-23-1809-bug-host-root-acl-delete-child</code>
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景。</b>D13 为消除 PATH 无 Python 导致的任务启动失败，把计划任务解释器固化到 <code>sys.base_prefix/pythonw.exe</code>；在 uv venv 下该目录位于 <code>%APPDATA%\uv\python</code>，既可能被 uv 清理导致任务静默失败，又与 <code>HighestAvailable</code> 组合形成同用户替换解释器的提权面。前序只加了安装期 <code>[WARN]</code>（只告警不阻断），风险本体仍挂在两个 Open issue 上。</p>
+<p><b>做到什么程度算成（验收目标）：</b></p>
+<ul>
+  <li>用户继续用自己现有的 uv / 每用户 Python 环境执行 <code>commands run host.install</code>（Windows 与 POSIX 皆然），<strong>无需安装任何额外 Python</strong>；装后 Windows 计划任务 <code>&lt;Command&gt;</code> 与 marker 记录的解释器为 <code>&lt;root&gt;\python\pythonw.exe</code>，POSIX marker 记录的解释器（<code>spec["command"]</code>）为 <code>&lt;root&gt;/python/bin/python3</code>，均不再指向 uv 目录或每用户 Python 安装目录。</li>
+  <li>模拟 uv 清理/卸载底层 Python（Windows 真机将源目录临时改名后测完恢复）以及重建 clone <code>.venv</code> 后，Windows 计划任务仍能拉起在线 daemon；<code>host=true</code> 作业照常回对应 clone 的 venv 执行。POSIX 自带解释器可脱离源 <code>base_prefix</code> 独立完成冷启动自检。</li>
+  <li>Windows 下同用户非提权（Medium IL）进程无法改写、重命名或删除 <code>&lt;root&gt;</code> 下的 <code>python/</code>、<code>runtime/</code>、<code>versions/</code>、<code>current</code>，也无法借 <code>&lt;root&gt;</code> 父目录的 <code>FILE_DELETE_CHILD</code> 绕过子项保护 ACL。</li>
+  <li>Windows 自带解释器路径的安装期输出中<strong>两段解释器告警均不出现</strong>（<code>interpreter_warning</code> 返回空串）；POSIX 下自带的 <code>python/bin/python3</code> 路径也不出现易变路径告警（POSIX 本无第二段 HighestAvailable 告警，<code>elevated_task=False</code> 不变）。Windows 免报依据是「自带运行时 + ACL 实测写保护通过」，不是删除告警逻辑；非自带或未通过 ACL 复核的解释器仍按原规则完整告警。</li>
+  <li>两个收编的 Open issue 在实现验收与真机自检通过后按规程关闭；<code>test.full</code>、code-review 与真机自检全部达标。</li>
+</ul>
+<p><b>设计底线（不变量，不可被本方案突破）：</b></p>
+<ul>
+  <li><span class="good">守住</span> <strong><code>HighestAvailable</code> 不降权</strong>：原计划 <code>26-12-17-0842</code>（D1/D3）确立 daemon 的核心用途是让 <code>host=true</code> 重命令脱离豆包工作沙箱、获得 High IL 令牌与 <code>SeCreateSymbolicLinkPrivilege</code>（避免 junction 重定向拖慢 pytest、符号链接创建失败）。降权会直接损害这一核心能力。</li>
+  <li><span class="good">守住</span> <strong>作业执行层不变</strong>：自带 Python 只用于运行 <code>host_daemon.py</code> 自身；作业仍切回 job 的 <code>cwd</code> 走 <code>commands.cmd → run.py → uv/clone .venv</code>，各 clone 依赖环境不混进 daemon 自带运行时。</li>
+  <li><span class="good">守住</span> <strong>不做 Authenticode / 签名白名单 / 公共目录扫描</strong>：继承前序用户拍板与 issue 已排除项；信任边界仍是安装那一次用户确认的 UAC 弹窗，以及 UAC 之后落盘的受 ACL 保护文件。</li>
+  <li><span class="good">守住</span> 不新增应用配置键、不改协议帧格式与队列语义、不改任务触发器/崩溃重启/多实例策略。<strong>POSIX 同步做自带运行时的边界精确界定</strong>：POSIX 现行 <code>task_skipped = not IS_WINDOWS</code>（不注册计划任务）、ACL 加固跳过、<code>elevated_task=False</code>、提权载荷本进程执行等事实<strong>全部不变</strong>；POSIX 变的是安装落盘的自带解释器目录（<code>&lt;root&gt;/python/bin/python3</code>）及其写进 marker 的 <code>spec["command"]</code>，不借机新增 POSIX 常驻服务或改动 POSIX daemon 运行模型。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+  <tr><th>接缝 / 锚点</th><th>现状证据（2026-12-24 只读取证）</th><th>后果 / 设计约束</th></tr>
+  <tr>
+    <td>任务解释器与 uv 耦合<br><code>host_install.py:705 _task_python</code></td>
+    <td>取 <code>Path(sys.base_prefix) / "pythonw.exe"</code>。在 uv 创建的 venv 中运行时，<code>sys.executable</code> 虽在 clone <code>.venv</code>，<code>sys.base_prefix</code> 仍解析回 <code>%APPDATA%\uv\python\cpython-3.13-...</code>。</td>
+    <td>路径命中 <code>_UNSTABLE_INTERPRETER_MARKERS</code> 的 <code>\uv\python\</code>，触发第一段「易被重建/清理」告警（<code>:778-782</code>）；uv 清理该 Python 后任务失效。</td>
+  </tr>
+  <tr>
+    <td>用户可写解释器 + HighestAvailable<br><code>build_task_xml</code> · <code>interpreter_warning</code></td>
+    <td>任务 XML 含 <code>&lt;RunLevel&gt;HighestAvailable&lt;/RunLevel&gt;</code>；<code>%APPDATA%</code> 在 <code>_USER_WRITABLE_ENV</code> 内。同类样例已记录在 issue <code>26-12-21-0449</code>（Open）。</td>
+    <td>daemon 脚本与启动器虽已加固 ACL，但解释器本体在保护圈外，同用户普通进程可替换 <code>pythonw.exe</code> 借下次任务运行提权。</td>
+  </tr>
+  <tr>
+    <td>告警判定是纯路径前缀启发式<br><code>interpreter_warning</code>（:761-790）· <code>_in_current_user_writable_dir</code></td>
+    <td>第二段告警只做字符串前缀比对（<code>LOCALAPPDATA</code>/<code>APPDATA</code>/<code>USERPROFILE</code>/<code>HOME</code>），<strong>不检查真实 ACL</strong>；默认安装根 <code>&lt;root&gt;</code> 本身就在 <code>%LOCALAPPDATA%\commands-host</code> 下。</td>
+    <td>若只把 Python 复制到 <code>&lt;root&gt;\python\pythonw.exe</code> 而不改判定接口，第二段提权告警<strong>照样误报</strong>。必须为已核实 ACL 写保护的路径提供显式可信参数。</td>
+  </tr>
+  <tr>
+    <td><code>&lt;root&gt;</code> 父目录未加固<br><code>harden_layout_acl</code>（:642）· <code>root.mkdir</code></td>
+    <td><code>harden_layout_acl</code> 只处理 <code>current</code> 与 <code>versions</code> 树；<code>runtime</code> 启动器单独上 ACL。安装根 <code>&lt;root&gt;</code> 由当前用户 <code>mkdir</code> 创建，为当前用户完全控制（含 <code>FILE_DELETE_CHILD</code>）。issue <code>26-12-23-1809</code>（Open）已实证可 rename/recreate 子项绕过 DACL。</td>
+    <td>只给 <code>&lt;root&gt;\python</code> 上保护性 DACL 不足以消提权面；必须连 <code>&lt;root&gt;</code> 父目录的写/删除子项权限一起收紧。</td>
+  </tr>
+  <tr>
+    <td><code>&lt;root&gt;</code> 上的非提权写盘点</td>
+    <td>① 安装/卸载非提权侧在 <code>FileLock(root / ".install.lock")</code> 加锁；<code>host_state.FileLock.acquire</code> 用 <code>os.open(..., O_CREAT | O_RDWR)</code> 并在文件为空时写字节（<code>host_state.py:234</code> 类、<code>:243</code> 起 <code>acquire</code>）。② 非提权暂存 <code>_stage_runtime_files</code> 在 <code>root / ".stage.&lt;pid&gt;.&lt;ns&gt;"</code> 建目录（新版本目录 stage 在 <code>versions/.stage.*</code> 由提权侧建）。③ 健康探针假根 <code>_probe_session_root</code> 在 <code>data_dir/.install-health-probe</code> 执行 <code>mkdir</code>（默认 <code>data_dir == root</code>），并读写 <code>SessionStore(data_dir)</code>（<code>sessions/</code>）。</td>
+    <td>直接把 <code>&lt;root&gt;</code> 收成普通用户只读会让锁文件创建、非提权暂存或探针报 <code>PermissionError</code>。这三处必须迁到显式授权当前用户可写的子目录，不能硬压 DACL。</td>
+  </tr>
+  <tr>
+    <td>客户端 IPC 与 daemon 导入面</td>
+    <td>客户端只经命名管道与 daemon 通信（<code>host_protocol.pipe_roundtrip</code>，校验管道属主 SID == 当前用户 SID；<code>user_only_sddl</code> 已显式写 <code>O:&lt;sid&gt;</code>），客户端不直接写 <code>jobs/sessions</code>。daemon 运行模块（<code>host_daemon/host_executor/host_queue/host_state/host_protocol/host_session/host_client/host_ids</code>）全部只用标准库 + 同目录模块；daemon 内无 <code>sys.executable</code> 起子进程。</td>
+    <td>数据子目录保持属主/写权限可达即可；自带运行时只需带标准库与 daemon 脚本，不需要 pip / site-packages / venv。</td>
+  </tr>
+  <tr>
+    <td>提权引导自举<br><code>_run_elevated_apply</code></td>
+    <td>当前提权子进程命令为 <code>[_task_python(), Path(__file__).resolve(), "--elevated-apply", token]</code>（执行的是当前 clone 的 installer）。</td>
+    <td>首装时 <code>&lt;root&gt;\python\pythonw.exe</code> 尚未落地，不能直接拿它跑第一次 UAC apply → 必须把「UAC 引导解释器」与「计划任务解释器」拆开。</td>
+  </tr>
+  <tr>
+    <td>前序 D11 自带运行时回退教训<br>task <code>26-12-20-2132</code> 事件流</td>
+    <td>2026-12-20 23:37 曾拍板复制最小 CPython 子集（约 43 MB）；2026-12-21 00:27 因捆绑 Authenticode（1 major + 7 minor、939 行改动、未签名阻止弹窗、收窄到仅签名 Python）被判绕远路整体回退，随后才走 D12 裸 PATH → D13 base_prefix。</td>
+    <td>本方案只保留「复制运行时 + ACL 加固」，彻底剔除 Authenticode；自带运行时放独立 <code>&lt;root&gt;/python/</code>，<strong>绝不放进 <code>versions/&lt;name&gt;/</code></strong>，避免污染 <code>version.json</code> 的 <code>_file_manifest</code> 精确文件清单比对。</td>
+  </tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>核心思路：</b>安装时由当前环境提供一次 <code>sys.base_prefix</code> 运行时来源，把自包含 CPython 子集落到 <code>&lt;root&gt;/python/</code>（Windows 为 <code>pythonw.exe</code> 根布局，POSIX 为 <code>bin/python3</code> + <code>lib/</code> 布局），做完隔离冷启动自检与清单校验。Windows 全程在提权侧受保护暂存构建并做 ACL 实测，计划任务永久指向自带 <code>pythonw.exe</code>，同时收紧 <code>&lt;root&gt;</code> 父目录 DACL、迁移非提权写盘点；POSIX 在本进程原子事务内落盘，marker 的解释器字段指向自带 <code>bin/python3</code>，不新增计划任务或 ACL 提权边界。</p>
+
+<h3>目录布局与权限矩阵</h3>
+<p><b>Windows</b> 按下表执行（<code>work/</code>、数据子目录专用 DACL 与 <code>&lt;root&gt;</code> 收紧仅在 Windows 生效）；<b>POSIX</b> 的目录骨架相同（<code>&lt;root&gt;/python/</code>、<code>&lt;root&gt;/python.json</code>、<code>runtime/</code>、<code>versions/</code>、<code>current</code>），但权限沿用当前用户默认（安装根本来就在用户自己的 <code>~/.local/share/commands-host</code>），<code>work/</code> 仍可用于统一锁文件路径但不做专用 DACL，锁文件在 POSIX 上放 <code>work/</code> 同样兼容（用户对自己目录有写权限）。</p>
+<table>
+  <tr><th>路径</th><th>属主与 DACL（保护位 <code>D:P</code>，不继承父目录宽松 ACE）</th><th>非提权当前用户可做什么</th><th>用途与约束</th></tr>
+  <tr>
+    <td><code>&lt;root&gt;/</code></td>
+    <td><code>O:BA G:SY</code>；<code>SY</code>/<code>BA</code> = <code>FA</code>，<code>BU</code> = <code>GRGX</code>（SDDL 形如现有 <code>_RUNTIME_ACL_SDDL</code>）</td>
+    <td><strong>只读+执行</strong>；不能新建/删除/重命名直接子项（无写、无 <code>FILE_DELETE_CHILD</code>）</td>
+    <td>安装根本身。<strong>属主严禁写当前用户</strong>：Windows 所有者隐式拥有 <code>WRITE_DAC</code>，若属主留当前用户，普通进程可自行重设 DACL 拿回权限。改属主只能在提权侧做。</td>
+  </tr>
+  <tr>
+    <td><code>&lt;root&gt;/python/</code> 与 <code>&lt;root&gt;/python.json</code></td>
+    <td>同上（<code>_RUNTIME_ACL_SDDL</code>）</td>
+    <td>只读+执行，不可改文件、不可改 DACL、不可替换目录</td>
+    <td><code>python/</code> 存自带解释器与标准库（构建完成后目录内零符号链接）；<code>python.json</code> 放 <code>python/</code> <strong>外面</strong>，记录 schema / 平台 / Python 版本 / 源 <code>base_prefix</code> / <code>files</code>（相对 POSIX 路径 → <code>{"sha256", "size"}</code>）/ 整体 digest。生成与比对统一走新增的递归全文件函数 <code>_runtime_tree_manifest(py_dir)</code>，<strong>不复用现有 <code>_file_manifest</code></strong>（<code>host_install.py:412-431</code> 的它只收顶层非 <code>test_</code> 的 <code>.py</code> 并按 basename 建表，用于 <code>python/</code> 会返回空表）。</td>
+  </tr>
+  <tr>
+    <td><code>&lt;root&gt;/runtime/</code> · <code>versions/</code> · <code>current</code></td>
+    <td>维持现有保护性 DACL（<code>_RUNTIME_ACL_SDDL</code>）</td>
+    <td>只读+执行（父目录 <code>&lt;root&gt;</code> 收紧后也无法 rename 绕过）</td>
+    <td>现有固定启动器与不可变版本目录机制不动。</td>
+  </tr>
+  <tr>
+    <td><code>&lt;root&gt;/work/</code>（新增）</td>
+    <td>专用 DACL <code>D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;M;;;&lt;当前用户SID&gt;)</code>，<code>O:BA</code></td>
+    <td><strong>可读写</strong>（仅限该子树内部）</td>
+    <td>专门承接非提权侧的 <code>.install.lock</code>、非提权源 <code>.py</code> 暂存（若 <code>_stage_runtime_files</code> 仍被调用）与健康探针工作文件。<strong>严禁在此目录存放供提权侧执行的解释器</strong>。</td>
+  </tr>
+  <tr>
+    <td><code>sessions/</code> · <code>jobs/</code> · <code>logs/</code>（当 <code>data_dir == &lt;root&gt;</code> 时）</td>
+    <td>同 <code>work/</code> 的专用 DACL（<code>SY</code>/<code>BA</code> FA + 当前用户 SID <code>M</code>）</td>
+    <td>可读写数据子树</td>
+    <td>daemon（High IL）与非提权健康探针读写会话状态不受影响。当 <code>data_dir</code> 被显式覆盖到 <code>&lt;root&gt;</code> 之外时，保持外部 <code>data_dir</code> 既有 ACL 不动。</td>
+  </tr>
+</table>
+<p class="aside"><b>Windows 复制集</b>（源 = <code>sys.base_prefix</code>）：<code>pythonw.exe</code>、<code>python3.dll</code>、<code>python3xx.dll</code>、根目录 <code>vcruntime140*.dll</code>、<code>DLLs/</code>、<code>Lib/</code>。<br><b>POSIX 复制集</b>（源 = <code>sys.base_prefix</code>，布局 <code>python/</code> 下自带 <code>bin/</code> 与 <code>lib/</code>）：① <code>bin/python3</code> —— 从源 <code>bin/python3</code>（若不存在则 <code>bin/python3.X</code>）解析符号链接到真实二进制后<strong>落成普通文件</strong>，权限置 <code>0755</code>，<strong>只放这一个二进制</strong>，不复制 <code>pip</code> / <code>python-config</code> 等带绝对 shebang 的 <code>bin/</code> 脚本；② <code>lib/libpython3*.so*</code>（若源只提供 <code>lib64/</code> 则同步落为 <code>lib/</code> 并在自检覆盖；静态链接构建源目录无 <code>libpython*.so</code> 时允许为空，由冷启动自检裁决）—— 每个不同的源真实目标文件<strong>只按 realpath 的目标实名去重落盘一次普通文件</strong>（如 <code>libpython3.13.so.1.0</code>，与 ELF SONAME 一致），源中的链接别名（如 <code>libpython3.so</code>）以<strong>内部硬链接</strong>（<code>os.link</code>，不支持时回退字节复制）落成同名普通文件，使目标实名与链接别名都可被 loader 命中，且无同名重复写冲突；③ 标准库目录 <code>lib/python{major}.{minor}/</code>（含内部 <code>lib-dynload/</code> 扩展模块）整体复制。<br><b>两平台共同过滤与链接纪律</b>：标准库只按目录排除 <code>site-packages/</code>、顶层 <code>test/</code>、<code>__pycache__/</code>、<code>*.pyc</code> 以及任何位置的 <code>pyvenv.cfg</code>（不手工挑模块名）。源符号链接一律先 <code>resolve()</code>，<strong>解析结果必须仍在 <code>sys.base_prefix</code> 实路径之内</strong>，越界即报 <code>bundled_python_symlink_escape</code> 拒绝复制；落盘在 <code>python/</code> 内<strong>全部为普通文件（最终零符号链接）</strong>。预期落盘约 35–45 MB，全安装根共享一份，不随版本目录重复。</p>
+
+<h3>四条主线与关键机制</h3>
+<table>
+  <tr><th>主线</th><th>落点</th><th>核心机制</th><th>拍板</th></tr>
+  <tr>
+    <td><strong>A 自带运行时构建与自检</strong><br><code>runtime-copy</code></td>
+    <td><code>host_install.py</code>：新增 <code>bundled_python_dir()</code> / <code>bundled_python_manifest_path()</code> / <code>bundled_task_python(root)</code> / <code>_collect_python_runtime(base_prefix, is_windows)</code> / <code>_runtime_tree_manifest(directory)</code> / <code>_apply_bundle_python_tx()</code></td>
+    <td>① 构建位置按平台分流：Windows 在<strong>提权侧</strong>受保护临时目录构建（<code>&lt;root&gt;/.stage.python.&lt;pid&gt;.&lt;ns&gt;</code>），先上保护 ACL 再写第一字节，逐文件独占创建、拒重解析点；POSIX 在本进程事务内的同根暂存目录 <code>&lt;root&gt;/.stage.python.&lt;pid&gt;.&lt;ns&gt;</code> 构建（POSIX 无 UAC 提权侧，沿用现有 <code>_apply_inprocess</code>），文件 chmod 落执行位（<code>bin/python3</code> 0755、动态库可读写执行，普通 <code>.py</code> 0644）。<br>② 冷启动自检（两平台统一）：用暂存目标解释器 <code>-I -c "..."</code> 启动（Windows 为 <code>pythonw.exe</code>，POSIX 为 <code>bin/python3</code>），<strong>子进程 env 显式剔除 <code>LD_LIBRARY_PATH</code> 与 <code>PYTHONPATH</code></strong>（POSIX 同时确保不靠外部库路径掩盖缺失 RPATH），显式 <code>sys.path.insert(0, 已部署runtime目录)</code> 后导入全部 daemon 运行模块与动态扩展模块（<code>zlib</code>、<code>_ctypes</code>、<code>_ssl</code>、<code>ssl</code>），并断言 <code>Path(sys.prefix).resolve() == 暂存python目录.resolve()</code> 且返回真实回读确认。POSIX 若因源二进制 <code>DT_RUNPATH/DT_RPATH</code> 不含 <code>$ORIGIN/../lib</code> 导致 loader 找不到自带 <code>libpython*.so</code>，自检非 0 直接报 typed <code>InstallError("bundled_python_rpath_missing", ...)</code> 中止，<strong>绝不靠给 daemon 进程设 <code>LD_LIBRARY_PATH</code> 蒙混过关</strong>（否则 daemon 派生的 <code>uv run/pytest</code> 子作业会继承该环境变量而错链库）。<br>③ 用新增递归全文件函数 <code>_runtime_tree_manifest</code>（递归枚举普通文件、拒符号链接/重解析点，键为相对 POSIX 路径、值为 <code>{"sha256", "size"}</code>）生成 <code>python.json</code> 的 <code>files</code> 与整体 digest；切正式目录前重算 <code>_runtime_tree_manifest</code> 并逐键全等比对。<br>④ 幂等与替换（Q2=A / D7）：<code>python/</code> 缺失、manifest 损坏/文件哈希不符，或源 Python 版本（<code>major.minor.micro</code>）变化时才在新事务内建新目录 → 自检过 → 原子替换 <code>python/</code>（旧目录改名备份，自检/健康检查过后删除，失败回滚旧目录）；同版本同 digest 幂等复用。Windows 上已装 daemon 占用 <code>pythonw.exe</code> 前必须先停旧 daemon。</td>
+    <td>D1 · D4<br>D7</td>
+  </tr>
+  <tr>
+    <td><strong>B 任务解释器切换与告警纠偏</strong><br><code>task-interpreter</code></td>
+    <td><code>_task_definition()</code>、<code>_run_elevated_apply()</code>、<code>interpreter_warning()</code>、<code>inspect_install()</code></td>
+    <td>① <code>bundled_task_python(root)</code> 按平台取值：Windows 返回 <code>&lt;root&gt;/python/pythonw.exe</code>，POSIX 返回 <code>&lt;root&gt;/python/bin/python3</code>。<code>_task_definition</code> 的 <code>command</code> 固定用它，写进 marker 的 <code>task.command</code> 并纳入 <code>task_signature</code>；Windows 计划任务 XML <code>&lt;Command&gt;</code> 随之指向自带路径。POSIX 仍按现行逻辑跳过任务注册（<code>task_skipped=True</code>），只把自带解释器记录进 marker 的 task spec 供状态展示与告警判定使用。<br>② 拆出 <code>elevated_bootstrap_python(root)</code>（仅 Windows UAC 路径调用；POSIX 无提权子进程，<code>_run_elevated_apply</code> 维持 <code>_apply_inprocess</code>）：自带运行时已在盘且完整可用时优先用它跑后续 UAC apply；<strong>首装尚未落地时回退当前 <code>sys.executable</code> 绝对路径</strong>（由用户本次 UAC 弹窗确认）。<br>③ <code>interpreter_warning</code> 新增关键字参数 <code>acl_verified: bool = False</code>：为 <code>True</code> 时只跳过「用户可写目录 + HighestAvailable」这一段（真实 ACL 已核实写保护），易变路径标记检查照常跑。Windows 安装流程在 ACL 回读 + 非提权写实测都通过后才传 <code>True</code>；<code>inspect_install</code> 对 Windows 记录的自带解释器走只读 DACL 校验决定是否传 <code>True</code>。<strong>POSIX 恒传 <code>acl_verified=False</code> 且沿用 <code>elevated_task=not task_skipped</code>（即 <code>False</code>）</strong>：此时第二段本就不输出，而自带路径 <code>&lt;root&gt;/python/bin/python3</code> 不含 <code>/uv/python/</code> 等易变标记，第一段也自然为空；若用户把 POSIX 安装根人为塞进 <code>uv/python</code> 目录名里导致第一段命中，保留提示也不阻断。未传 <code>True</code> 的旧任务/外部路径行为 100% 不变。<br>④ Windows 任务启动参数保持 <code>[script, "--data-dir", data_dir]</code> 不变（不盲目加 <code>-I</code>：Python <code>-I</code> 自 3.11 起连带 <code>-P</code> 会把脚本所在目录移出 <code>sys.path</code>，导致 <code>host_daemon.py</code> 找不到同目录 <code>host_protocol</code>）。</td>
+    <td>D3 · D4 · D6</td>
+  </tr>
+  <tr>
+    <td><strong>C <code>&lt;root&gt;</code> ACL 加固与工作区迁移</strong><br><code>root-acl</code></td>
+    <td><code>harden_layout_acl()</code> 扩展为布局级加固；新增单点路径函数 <code>install_lock_path(root)</code> / <code>work_dir(root)</code>；<code>install()</code>、<code>uninstall()</code>、<code>_uninstall_locked()</code>、<code>_probe_session_root()</code> 统一改走单点函数</td>
+    <td>① 安装锁统一从 <code>&lt;root&gt;/.install.lock</code> 迁到 <code>install_lock_path(root) = &lt;root&gt;/work/.install.lock</code>（两平台共用单点函数，POSIX 上 <code>work/</code> 为普通用户目录天然可写）；Windows 首次升级时旧 <code>&lt;root&gt;/.install.lock</code> 由提权侧在事务内清理。<br>② <code>_stage_runtime_files</code> 的非提权暂存根改到 <code>&lt;root&gt;/work/</code> 下；提权侧（Windows）读其中源文件沿用逐文件 sha256 校验后才落盘。<br>③ 健康探针假根从 <code>data_dir/.install-health-probe</code> 迁到 <code>data_dir/sessions/.install-health-probe</code>（<code>sessions/</code> 本来就是可写数据子目录且归 <code>SessionStore</code> 管理，POSIX 同样适用且不触碰根目录）。<br>④ <strong>先验 ACL 再注册/切换任务的顺序铁律（与 §04/§07「ACL 失败不注册任务」严格一致）</strong>：Windows 提权事务内顺序固定为：<strong>a</strong> 停旧 daemon → 部署新版本目录与自带 <code>python/</code> 并就位保护 ACL → <strong>b</strong> 固化 <code>work/</code> 与数据子目录专用 DACL、再固化 <code>&lt;root&gt;</code> 与 <code>python/</code> 保护 DACL → <strong>c</strong> 立即做 ACL 回读校验 + 非提权写/改名实测双验证（失败即中止事务并显式报错，<strong>此时尚未注册/重注册新 HighestAvailable 任务</strong>，不触碰既有旧任务定义）→ <strong>d</strong> 双验证通过后才注册/确认计划任务并切 <code>current</code>、启动新 daemon 并做 High IL 健康检查 → <strong>e</strong> 全部通过后原子落新 marker 与 <code>task_signature</code>。若 d/e 在任务已重注册后失败，回滚分支负责恢复原 marker 对应的任务定义（或注销本次新注册任务）并恢复旧 <code>current</code>/拉起旧 daemon（<code>&lt;root&gt;</code> 受保护 DACL 不回退成用户可写），返回显式失败，<strong>绝不输出「装好了但告警免报」的假成功</strong>。POSIX 跳过全部 ACL 写入与双验证 c 步并维持现有 <code>task_skipped=True</code> 跳过标志，不为 POSIX 伪造 ACL 成功。<br>⑤ 卸载自包含：非提权侧在 <code>work/</code> 内加锁；Windows 整树删除与受保护 <code>versions/python</code> 清理由提权侧执行（必要时先收回子树 DACL 再删）；POSIX 用户本就拥有 <code>&lt;root&gt;</code>，继续在本进程清理 <code>python/</code> 与版本目录。</td>
+    <td>D3 · D5 · D6</td>
+  </tr>
+  <tr>
+    <td><strong>D 旧装迁移与双 issue 收口</strong><br><code>legacy-migrate</code> · <code>verify</code></td>
+    <td><code>install()</code> 编排、<code>host_cli.py</code>（展示侧确认零改动或最小适配）、issue 状态回写</td>
+    <td>D13 已装 marker（<code>task.command</code> 为 uv base_prefix 绝对路径）或更早裸名记录，执行新版 <code>host.install</code> 时因 <code>task.command != bundled_task_python(root)</code> 或缺少自带运行时，自动走升级事务部署 <code>python/</code>、更新 marker 中的 task spec 与 <code>task_signature</code>；Windows 同时重注册计划任务。同版本幂等重装发现解释器非自带或自带运行时缺失/损坏时同样触发纠偏。验收全绿后按 issue 规程补「复验 / 修复后补充」并翻终态。</td>
+    <td>D5 · D6</td>
+  </tr>
+</table>
+<p><b>分期：</b>期一 = 主线 A + B（Windows 与 POSIX 自带解释器同步落地、解释器字段切换、告警按平台与 ACL 纠偏）；期二 = 主线 C（Windows <code>&lt;root&gt;</code> 父目录 ACL 收紧、非提权工作区两平台统一闭环、自包含卸载适配）；期三 = 主线 D（D13 旧装原地升级迁移、Windows 真机 + Linux Docker 容器 POSIX 真运行验收、双 issue 关单与全量闸门）。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>下列 5 个 step id 与伴随 task <code>memory-bank/tasks/26-12-24-0123-host-bundled-python-runtime.yaml</code> 机器步骤一一对应，用 <code>kb.step</code> 推进；新增测试必须同步对应测试文件头部 docstring 的「测试计划」清单。</p>
+<table>
+  <tr><th>step id</th><th>内容（主要改动文件）</th><th>验收判据（含测试锚点）</th></tr>
+  <tr>
+    <td><code>runtime-copy</code></td>
+    <td>实现两平台自带运行时采集（纯函数 <code>_collect_python_runtime(base_prefix, is_windows)</code>：Windows 收集 exe/dll/DLLs/Lib；POSIX 收集解引用后的 <code>bin/python3</code>、<code>lib/libpython3*.so*</code>、<code>lib/python3.X</code> 含 <code>lib-dynload</code>；共同排除 <code>pyvenv.cfg</code>/<code>site-packages</code>/<code>test</code>/<code>__pycache__</code>，源符号链接越出 <code>base_prefix</code> 拒绝）；Windows 提权侧保护暂存 + POSIX 本进程原子暂存；冷启动 <code>-I</code>（干净 env、POSIX 无 <code>LD_LIBRARY_PATH</code>）导入与 <code>sys.prefix</code> 断言；POSIX 0755 权限落盘；<code>python.json</code> 清单与幂等/版本变化事务替换回滚。<br>文件：<code>.commands/host/scripts/host_install.py</code>、<code>test_host_install.py</code>。</td>
+    <td>跨平台单测（用合成 <code>base_prefix</code> 目录夹具在 Windows 上同样覆盖 POSIX 分支）：两平台文件集排除规则与相对落点路径正确；POSIX <code>bin/python3</code> 落普通文件、<code>libpython*.so</code> 按目标实名去重落盘且链接别名经硬链接/复制落盘后无同名冲突、最终树零符号链接（<code>_runtime_tree_manifest</code> 全量递归含子目录与二进制且与 <code>_file_manifest</code> 无关）；越界符号链接抛 <code>bundled_python_symlink_escape</code>；自检失败（缺模块、<code>sys.prefix</code> 串回源路径或模拟 <code>LD_LIBRARY_PATH</code> 被依赖）时保留旧 <code>python/</code> 并返回 typed InstallError（RPATH 缺失报 <code>bundled_python_rpath_missing</code>）；Q2=A 幂等复用/版本变化重建断言。真机本机 uv Python 实跑 Windows 复制自检；POSIX 在 Linux Docker 容器内对容器 <code>sys.base_prefix</code> 实跑一次真复制 + 自带 <code>bin/python3 -I</code> 自检通过。</td>
+  </tr>
+  <tr>
+    <td><code>task-interpreter</code></td>
+    <td><code>bundled_task_python(root)</code> 按平台返回 <code>pythonw.exe</code> / <code>bin/python3</code> 并接入 <code>_task_definition</code>；<code>_run_elevated_apply</code> 在 Windows 改用 <code>elevated_bootstrap_python(root)</code>（首装回退 <code>sys.executable</code>，已装优先自带解释器，POSIX 维持 <code>_apply_inprocess</code>）；<code>interpreter_warning</code> 增加 <code>acl_verified</code> 并接进 <code>install()</code> 与 <code>inspect_install()</code>。<br>文件：<code>host_install.py</code>、<code>test_host_install.py</code>。</td>
+    <td>单测覆盖：Windows <code>command</code> 与 XML <code>&lt;Command&gt;</code> 等于 <code>&lt;root&gt;/python/pythonw.exe</code>，POSIX（patch <code>IS_WINDOWS=False</code>）<code>command</code> 等于 <code>&lt;root&gt;/python/bin/python3</code> 且 <code>task_skipped=True</code>、<code>elevated_task=False</code> 语义不变；两平台路径均不含 <code>.venv</code>/<code>uv/python</code> 标记；POSIX 下 <code>interpreter_warning(自带bin路径, elevated_task=False)</code> 返回空且对 HOME/pyenv 下非自带路径不误报提权告警（既有 F6 用例全绿）；Windows <code>acl_verified=True</code> 返回空、<code>False</code> 时原用例全过；<code>task_signature</code> 与 marker 一致。</td>
+  </tr>
+  <tr>
+    <td><code>root-acl</code></td>
+    <td>Windows 扩展 <code>harden_layout_acl</code> 覆盖 <code>&lt;root&gt;</code>、<code>python/</code>、<code>work/</code> 与数据子目录专用 DACL（属主 <code>BA</code>、<code>D:P</code>、当前用户 SID 只在 <code>work/</code> 和数据子目录拿 <code>M</code>）；两平台锁/非提权暂存/探针假根统一迁到单点路径函数（POSIX 权限行为不变）；自包含卸载与回滚路径适配；Windows ACL 回读 + 非提权写探测双验证。<br>文件：<code>host_install.py</code>、<code>test_host_install.py</code>、核对 <code>test_host_naming_guard.py</code>。</td>
+    <td>单测覆盖：Windows SDDL 中 <code>&lt;root&gt;</code> 与 <code>python/</code> 无当前用户/BU 写 ACE 且属主非当前用户；<code>work/</code> 与数据子目录含当前用户 SID 的 <code>M</code> ACE；两平台锁、暂存、探针路径均不再直接落在 <code>&lt;root&gt;</code> 或 <code>data_dir</code> 根创建项；Windows ACL 失败/写探测意外成功中止安装不注册新任务；POSIX（patch）不写 ACL、不加提权、锁与卸载路径行为不回归。Windows 真机非提权 shell 实测对保护目录写/改名/改 DACL 全被拒，随后 <code>host.uninstall</code> 能彻底卸载并重装。</td>
+  </tr>
+  <tr>
+    <td><code>legacy-migrate</code></td>
+    <td>D13 旧 marker 解释器（uv base_prefix 路径）与幂等重装纠偏：识别 <code>task.command != bundled_task_python(root)</code> 或自带运行时缺失 → 走升级事务部署自带运行时、更新 marker 与 <code>task_signature</code>（Windows 同步重注册任务）；旧根 <code>.install.lock</code> 残留清理。<br>文件：<code>host_install.py</code>、<code>test_host_install.py</code>。</td>
+    <td>单测模拟 D13 marker（<code>command</code> 指向模拟 uv 路径）→ Windows 与 POSIX 分支调 <code>install()</code> 后 marker <code>task.command</code> 均切到对应自带路径、签名一致、幂等第二次调用不重复重建运行时（Q2=A）；POSIX 断言 <code>task_skipped=True</code> 不被改成 False；降级守卫与 <code>force</code> 语义不回归（<code>test_host_version_guard</code>、<code>test_host_install</code> 全绿）。</td>
+  </tr>
+  <tr>
+    <td><code>verify</code></td>
+    <td>Windows 真机 + Linux Docker 容器 POSIX 真运行验收 + 双 issue 修复后回写与关单 + 全量闸门与 code-review。<br>文件：两个 issue HTML（状态与 §07 修复记录）、<code>memory-bank/</code> 对应主题/README 事实回写、task YAML。</td>
+    <td><b>Windows 真机</b>（按 <code>memory-bank/testing/real-machine.md</code>）：① uv venv 下 <code>host.install</code> 无解释器 <code>[WARN]</code>，任务 XML <code>&lt;Command&gt;</code> 为 <code>&lt;root&gt;\python\pythonw.exe</code> 且 <code>RunLevel=HighestAvailable</code>；② 临时改名 uv 源 Python 目录（测完恢复）后计划任务仍能拉起 daemon，<code>host.status</code> online，<code>host=true</code> 作业回目标 clone <code>.venv</code>；③ 非提权写保护目录被拒后，卸载与重装闭环成功无权限残留。<br><b>POSIX 真运行</b>：在 Linux Docker 常驻容器 <code>auto-qb-testbed</code> 内（容器不在跑先用 <code>test.linux-env</code> 起，按项目规程走 Linux 测试面执行 <code>test_host_install</code> 的 POSIX 集成用例）用容器真实 Python（uv Python 优先）实跑：复制生成自带 <code>bin/python3</code> → 在无 <code>LD_LIBRARY_PATH</code> 环境下 <code>-I</code> 冷启动自检通过、<code>sys.prefix</code> 指向自带目录、<code>zlib/_ssl/_ctypes</code> 可导入 → 源路径模拟不可见/改名后自带二进制仍能启动 → 若换无相对 RPATH 的 Python 构建则断言明确报 <code>bundled_python_rpath_missing</code> 而非静默借用外部库。<br><b>收口</b>：④ <code>commands run test.full</code> 全绿（引用 kb.baseline，不手抄数字）、code-review blocker 清零；⑤ 用 <code>kb.status</code> 关闭 issue <code>26-12-21-0449</code> 与 <code>26-12-23-1809</code> 并推进 task 至 Done。</td>
+  </tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p class="good">无遗留待拍板项。Q1（平台范围）与 Q2（自带 Python 版本跟进策略）已于 2026-12-24 由用户拍板：Q1 选 <strong>POSIX 同步做</strong>（B），Q2 选 <strong>按推荐 A</strong>；结论已迁入 §06 D6/D7 并同步更新 §01–§04 与 §07。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>依据与日期</th></tr>
+  <tr><td>D1</td><td>不要求用户安装受保护/机器级 Python，不把解释器安装位置当作 <code>host.install</code> 的前置条件。</td><td>用户明确判断「要求用户安装受保护python本身是不可取的」（2026-12-24）</td></tr>
+  <tr><td>D2</td><td>先出单文件 HTML 计划再实施；计划产出/改版阶段不改生产代码、不启动 task 步骤。</td><td>用户指令「先出计划」（2026-12-24）</td></tr>
+  <tr><td>D3</td><td>Windows 保留计划任务 <code>HighestAvailable</code>，不以降权运行来消提权告警；同步加固 <code>&lt;root&gt;</code> 与自带解释器真实 ACL。</td><td>继承 <code>26-12-17-0842</code> D1/D3 沙箱外执行与 <code>SeCreateSymbolicLinkPrivilege</code> 目标（2026-12-24 复核确认）</td></tr>
+  <tr><td>D4</td><td>自带运行时只做本机文件复制 + 目录级过滤 + 隔离自检 + （Windows）ACL 保护；不做 Authenticode 验签、不限已签名 Python、不扫描公共目录。</td><td>继承 <code>26-12-20-2132</code> D12 回退教训与 issue <code>26-12-21-0449</code> 已拍板排除项（2026-12-24）</td></tr>
+  <tr><td>D5</td><td><code>host-daemon-elevated-writable-interpreter</code> 与 <code>host-root-acl-delete-child</code> 两个 Open 问题由同一计划与伴随 task <code>host-bundled-python-runtime</code> 收编闭环；原占位 task 退休，两个 issue 在实现验收前保持 Open。</td><td><code>kb.new plan --issues</code> 机器派生 + 认领口径「issue 保持 Open 不动，首步启动才机器派生 In Progress」（2026-12-24）</td></tr>
+  <tr><td>D6</td><td><b>Q1 拍板 = POSIX 同步做</b>：Windows 与 POSIX 同步部署自带 Python 运行时（POSIX 为 <code>&lt;root&gt;/python/bin/python3</code> + <code>lib/</code> 布局）并把自带解释器写进 marker 的 task spec、消除易变路径依赖；<strong>POSIX 边界不变</strong>：仍 <code>task_skipped=True</code>（不注册计划任务）、无 <code>HighestAvailable</code>、不做 Windows ACL 加固与 UAC 提权（<code>acl_verified=False</code>、<code>elevated_task=False</code>），自带解释器必须自带 <code>$ORIGIN/../lib</code> 相对 RPATH 可用性（自检无 <code>LD_LIBRARY_PATH</code> 验证，缺失即 fail-fast 报错）。</td><td>用户指令「Q1 POSIX同步做」（2026-12-24）</td></tr>
+  <tr><td>D7</td><td><b>Q2 拍板 = 按推荐 A</b>：自带运行时在同一 Python 版本（<code>major.minor.micro</code>）且 <code>python.json</code> 清单与文件 digest 完整一致时幂等复用；首次安装、文件缺失/损坏或源 Python 版本变化时才在事务内重建（先停占用进程/自检后原子替换、失败回滚旧运行时），跨 Windows 与 POSIX 一致执行。</td><td>用户指令「Q2 按推荐」（2026-12-24）</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+  <tr><th>风险 / 触发条件</th><th>后果</th><th>对策</th></tr>
+  <tr>
+    <td>非提权可写的 <code>work/</code> 被误用作自带解释器的暂存源（Windows）</td>
+    <td>同用户普通进程可在提权侧复制/执行前替换 <code>pythonw.exe</code> 或标准库文件，直接形成提权链。</td>
+    <td>Windows 自带解释器的复制、哈希、自检、ACL 加固<strong>全部在提权侧受保护临时目录内完成</strong>；POSIX 在本进程原子事务暂存目录完成（无跨权限边界）。两平台 <code>work/</code> 都只放非提权源 <code>.py</code> 暂存和锁文件，绝不作为解释器执行根或提权构建暂存地。</td>
+  </tr>
+  <tr>
+    <td><code>&lt;root&gt;</code> 属主留当前用户、未置 <code>D:P</code> 保护位或子目录继承写权限（Windows）</td>
+    <td>属主隐式 <code>WRITE_DAC</code> 或继承的写权限让普通用户重新拿回目录控制权，ACL 加固形同虚设。</td>
+    <td>统一 <code>O:BA G:SY D:P</code> 模板；<code>python/</code>、<code>versions/</code>、<code>runtime/</code> 各自上保护性 DACL 阻断用户写 ACE 继承；安装收尾做<strong>双验证</strong>：回读 DACL 断言无用户写权限 + 非提权父进程实际尝试建子文件/重命名/改 DACL 必须全部被拒（意外成功立即自清理并报 <code>acl_harden_failed</code> 中止，不注册最高权限任务）。</td>
+  </tr>
+  <tr>
+    <td>复制时带入 <code>pyvenv.cfg</code> 或自检环境继承 <code>PYTHONPATH</code></td>
+    <td>自带解释器的 <code>sys.prefix</code> 指回 uv 源目录，或运行时 <code>import</code> 到外部未保护路径下的模块。</td>
+    <td>复制规则显式剔除 <code>pyvenv.cfg</code>；冷启动自检使用 <code>-I</code> 并在干净子进程 env（剔除 <code>PYTHONPATH</code>）下运行，断言 <code>Path(sys.prefix).resolve()</code> 等于暂存 <code>python/</code> 目录；Windows 任务启动参数维持现有绝对 script 路径（不加 <code>-I</code>，避免 <code>-P</code> 移除脚本目录导致同目录 <code>host_*</code> 导入失败）。</td>
+  </tr>
+  <tr>
+    <td>POSIX 二进制缺相对 RPATH 或试图用 <code>LD_LIBRARY_PATH</code> 兜底</td>
+    <td>若用 <code>LD_LIBRARY_PATH</code> 给 daemon 兜底动态库路径，daemon 派生的 <code>uv run</code> / pytest / 其它原生程序子作业会继承该变量并错误加载自带目录的 <code>libpython</code>，引发子作业段错误或加载错 Python 库；若不检查 RPATH 直接上线则换环境后 daemon 解释器起不来。</td>
+    <td>自检子进程显式移除 <code>LD_LIBRARY_PATH</code> 运行自带 <code>bin/python3 -I</code>，证明二进制的 <code>DT_RUNPATH/DT_RPATH</code> 含 <code>$ORIGIN/../lib</code> 能独立找到自带 <code>libpython</code>；不满足则直接报 <code>bundled_python_rpath_missing</code> 中止安装/升级，不修改 daemon 或任务的全局库路径环境。</td>
+  </tr>
+  <tr>
+    <td>POSIX 源 <code>bin/python3</code> 或 <code>libpython*.so</code> 是指向 <code>base_prefix</code> 外的符号链接</td>
+    <td>复制后仍通过链接依赖源 uv/系统目录，源清理后自带运行时失效；或复制到外部任意文件破坏边界。</td>
+    <td>所有源链接先 <code>resolve()</code> 并强制校验 realpath 在源 <code>base_prefix</code> 实路径之内（越界报 <code>bundled_python_symlink_escape</code>），在目标 <code>python/</code> 中按目标实名去重落成普通文件、链接别名以内部硬链接（失败回退复制）落盘并去重防同名冲突，最终目录树零符号链接；<code>bin/</code> 只产 <code>python3</code> 一个二进制不复制带 shebang 的脚本。</td>
+  </tr>
+  <tr>
+    <td>Windows 下旧 daemon 占用 <code>python/</code> 内 DLL/EXE 导致替换失败，或 <code>&lt;root&gt;</code> 收紧后卸载清理不净</td>
+    <td>升级中断残留半新不旧的运行时，或卸载留下删不掉的目录与文件锁。</td>
+    <td>替换 <code>python/</code> 排在停旧 daemon 之后（POSIX 无 daemon 占用问题也走同一事务接口），采用「旧目录改名备份 → 新目录切名 → 自检/健康检查 → 删备份」事务，失败恢复原目录；Windows 自包含卸载整树删除统一由提权侧在回收子目录 DACL 后执行，卸载结果按实测复核字段汇报，不静默吞错。</td>
+  </tr>
+  <tr>
+    <td><code>acl_verified</code> 参数被未来调用方当作「路径在自带目录下就传 True」的语法糖</td>
+    <td>把没做 ACL 加固的目录误判为已保护，重新掩盖提权告警。</td>
+    <td>文档字符串明确 <code>acl_verified</code> 仅表示「Windows ACL 写保护已核验通过」的结果，POSIX 恒 False；Windows <code>install()</code> 仅在双验证通过后传 True，<code>inspect_install()</code> 用独立只读函数 <code>_bundled_acl_is_protected(root)</code> 实时判 DACL，绝不只凭路径相等判 True；补单测钉住「路径在 <code>&lt;root&gt;\python</code> 但 <code>acl_verified=False</code> 时第二段告警仍在」。</td>
+  </tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-24-0123</span> 初版：由 <code>kb.new plan</code> 建件并收编 Open 问题 <code>host-daemon-elevated-writable-interpreter</code> 与 <code>host-root-acl-delete-child</code>；记录用户 D1/D2 拍板与继承的 D3–D5，给出自带运行时 + <code>&lt;root&gt;</code> ACL 加固 + 非提权工作区迁移 + 告警 ACL 核验纠偏方案，留 Q1（平台范围）、Q2（Python 版本跟进策略）两项待拍板。</li>
+  <li><span class="tag">R1 · 26-12-24-0152</span> R1: 用户拍板 Q1=POSIX同步做(推翻原推荐A, 改为Windows与POSIX同步部署自带Python运行时; POSIX布局为 python/bin/python3 + lib 含 libpython与lib-dynload, 解引用符号链接且禁越界, 靠自带相对RPATH在无LD_LIBRARY_PATH干净环境下自检, 缺失报 bundled_python_rpath_missing, 严禁给daemon设LD_LIBRARY_PATH污染子作业; POSIX仍 task_skipped=True 不注册计划任务/无ACL加固/acl_verified=False, 仅消除uv易变路径依赖与告警), Q2=按推荐A(同版本同digest幂等复用, 版本变化或缺失损坏才事务重建回滚, 写入D7); Q1/Q2结论迁入D6/D7, §05清空待拍板, §01-§04与§07同步补跨平台验收与Docker Linux真运行自检, 待用户下达开工指令后再启动task步骤。</li>
+  <li><span class="tag">R2 · 26-12-24-0201</span> R2: 评审 r1 四项引文全过的修复落盘——F1(major): 明确新增递归全文件清单函数 _runtime_tree_manifest(相对 POSIX 路径→{sha256,size}, 拒符号链接), 不再复用只扫顶层 .py 的 _file_manifest 校验 python/; F2(major): 统一先固化 ACL 并做回读+非提权写实测双验证、通过后再注册 HighestAvailable 任务/切 current/健康检查/落 marker, 消除与验收判据的顺序矛盾并补注册后失败回滚口径; F3(minor): libpython 命名统一为目标实名去重落盘+链接别名内部硬链接(失败回退复制)无同名冲突且最终零符号链接, 静态构建允许无 so; F4(nit 顺手修不计修数): 去掉重复的 bundled_task_python() 函数名笔误。</li>
+</ul>
+
+</div>
+</body>
+</html>
