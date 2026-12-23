@@ -23,9 +23,9 @@ steps:
   evidence: '对外契约兼容: inspect_install/status/uninstall 旧字段照旧(runtime_dir=活动版本目录)并增量补 active_version/versions_kept/layout, 新布局全走 resolver 不读根 version.json; host.uninstall 规范路径全集(runtime/current/versions/任务)由 _apply_uninstall 提权事务统一删除复核清空, purge_data 只清数据子目录; 兼容旧扁平 status/uninstall; 新增 ContractCleanupTests 13 例, 头部清单 203/203 零漂移'
   updated: 2026-12-23 20:53
 - id: tests
-  state: open
-  evidence: ''
-  updated: 2026-12-23 07:33
+  state: done
+  evidence: '补 issue 26-12-21-0108 级回归 test_issue_26_12_21_0108_deploy_failure_keeps_old_and_recovers: 经公共 install() 触发真实 sha256 copy_verify_failed, 断言旧 current 指针/旧版本目录与 version.json/固定启动器/任务 XML 签名/daemon 运行态逐字节完好, 修源重试干净升级且旧版本保留供回退; 头部测试计划清单 223/223 零漂移, 未新建测试文件故 _tmp_bootstrap.py 登记无需变更; 实测 test.one test_host_install.py 260 passed/2 skipped/97 subtests, host 包 497 passed/9 skipped/119 subtests, kb.state --check OK, r1 评审 0 发现'
+  updated: 2026-12-23 21:47
 - id: verify
   state: open
   evidence: ''
@@ -145,5 +145,15 @@ events:
   from: ''
   to: 'r2 复评 12 条(修12/入池0/blocker0)发现×修复对照: F22(major _delete_tree 先判链接再 iterdir 属 check-then-use TOCTOU 且缺 _physical_path_under 物理路径固定)→新增 _physical_path_under 以 FinalPath/realpath 固定物理路径, _delete_tree 每次 descend/dispose 前复核节点在 trash 根内且 enumerate 前后以 _win_open_dir_identity 复核目录身份未变, _assert_tree_entries_safe 提权侧递归下探前后钉住身份并核实物理路径; F23(minor 提权侧链接拒绝守卫被 remove_flags 门控且存在性用 exists or is_symlink 漏悬空 junction)→新增 _path_exists_or_link 统一存在性, remove_flags/复核残留与链接拒绝守卫无条件对 _is_link_or_junction 生效; F24(minor 父侧链接守卫/remove_flags/_verify_canonical_cleared 同样漏悬空 junction)→父侧链接守卫无条件、remove_flags 与 _is_flat_layout/_verify_canonical_cleared 统一 _path_exists_or_link; F25(minor 提交点后复核失败写 warning_path 但父侧 finally 删除不回读致告警丢失)→_uninstall_locked except InstallError 先 _read_cleanup_lists 回读并把 cleanup_deferred/cleanup_residual 合并进异常文案与 [WARN] 后再删临时文件; F26(minor _assert_tree_entries_safe base 为链接时静默 return)→base 命中 _is_link_or_junction 即抛 unsafe_path; F27(minor F3 TOCTOU 钉扎零失败路径测试)→补 sweep 期替换 versions 与 rename
     后 trash 为链接两例 assert unsafe_path 零改名/逆序回滚; F28(minor 递归预检无下探负例)→补 versions 深层与 runtime 内链接及链接根三例; F29(minor _link_is_dir True 分支无真用例)→patch Path.is_junction 命中并按 os.rmdir 即时删链接; F30(minor F15 用例用实现自身 _uninstall_trash_prefixes 作 oracle)→改硬编码 4 类前缀字面量; F31(minor 提交点后复核失败 residual 分支无用例)→补 _schedule_delete_on_reboot False 断言 cleanup_residual 与未能删除告警; F32(nit _delete_tree iterdir OSError fallback 无用例)→直接调用 _discard_committed_path 注入 iterdir OSError 断言登记; F33(minor _install_tx_locked 拒 current/versions 链接守卫无用例)→补 symlink 与 junction 模拟断言 corrupt_install 零部署副作用; 实测 test_host_install.py 257 passed/3 skipped/97 subtests(unittest 260 OK), host 包 495 passed/9 skipped/119 subtests, 头部清单 222/222 零漂移, kb.state --check OK, 无需拍板项, 未提交'
+- time: 2026-12-23 21:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'tests 步(step 5/6)补 issue 26-12-21-0108 级回归: 新增 test_issue_26_12_21_0108_deploy_failure_keeps_old_and_recovers, 经公共 install() 篡改暂存文件触发真实 sha256 copy_verify_failed, 断言旧 current 指针/旧版本目录及 version.json/固定启动器/任务 XML 与签名/daemon 运行态全部逐字节完好、resolve_active_version 仍指旧版本、versions 仅含旧版本、零 pointer/cleanup/停启; 再修好源重试 install() 干净升到新版本且旧版本目录保留供回退, 闭合原 issue 旧已卸新未装不可回退空档; 头部测试计划清单 223/223 零漂移(同步 1 行), 未新建测试文件故 _tmp_bootstrap.py 新增测试文件登记无需变更; 实测 test.one test_host_install.py 260 passed/2 skipped/97 subtests(串行 pytest 259 passed/3 skipped/97 subtests, 差异为环境符号链接权限 skip), host 包 497 passed/9 skipped/119 subtests, kb.state --check OK, 未提交'
+- time: 2026-12-23 21:47
+  command: kb.step
+  step: tests
+  from: open
+  to: done
 hold: ''
-checksum: 7e942b03ee622ee97d564e27e320ef50b4f59d737f067c13bc8b58b624c5eddb
+checksum: c14bf5cde84550bb55ff602f60f855866dc816c258779c168a12acb9b045ec1c

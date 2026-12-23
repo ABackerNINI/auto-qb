@@ -147,6 +147,7 @@
 - test_install_posix_home_python_no_elevation_warning            回归用例
 - test_install_register_failure_propagates_and_marker_unwritten  回归用例
 - test_internal_deploy_failure_keeps_baseline_intact             F20: 部署内部真实 sha256 校验失败时旧版本目录/指针/内容逐字节不变(issue 26-12-21-0108)。
+- test_issue_26_12_21_0108_deploy_failure_keeps_old_and_recovers  issue 26-12-21-0108 回归: 公共 install() 升级真实 sha256 失败全不变量+修源重试可恢复闭环(tests)
 - test_main_reports_usage_and_errors                             回归用例
 - test_main_writes_error_file                                    回归用例
 - test_pinned_versions_guard_rejects_replaced_versions           F12/F14: versions 被替换为联接/符号链接时固定句柄复核抛 unsafe_path。
@@ -4675,6 +4676,78 @@ class InstallTxTests(InstallFlowBase):
         self.assertEqual({p.name: p.read_bytes() for p in self.baseline_dir.glob("*.py")}, before)
         self.assertNotIn("pointer", self.order)
         self.assertEqual(self.start_calls, 0)
+
+    def test_issue_26_12_21_0108_deploy_failure_keeps_old_and_recovers(self):
+        """issue 26-12-21-0108 回归: 经公共 install() 升级时真实 sha256 部署失败不删旧安装,
+        旧指针/旧版本目录/任务/daemon 全完好可回退; 修好源后重试可干净升到新版本(可恢复闭环)。"""
+        cur = hi.current_path(self.root)
+        cur_before = cur.read_bytes()
+        old_ver_dir = self.baseline_dir
+        old_files_before = {p.name: p.read_bytes() for p in old_ver_dir.iterdir() if p.is_file()}
+        old_marker_before = (old_ver_dir / hi.VERSION_FILENAME).read_bytes()
+        old_manifest_before = hi.build_source_manifest(str(old_ver_dir))
+        spec = hi._task_definition(self.root, self.data)
+        sig_before = spec["signature"]
+        launcher_before = hi.launcher_path(self.root).read_bytes()
+        self.assertEqual(self.xmls, [])
+        self.assertTrue(self.running)
+        self.task_state = "present"
+
+        variant = self._make_variant("issue-0108-variant")
+        real_stage = hi._stage_runtime_files
+        tampered = {"count": 0}
+
+        def _tamper_once(root, source_manifest):
+            staged = real_stage(root, source_manifest)
+            if tampered["count"] == 0:
+                # 真实篡改暂存文件 -> 提权侧 _deploy_version_dir 的 sha256 校验失败(copy_verify_failed)
+                (staged / "host_daemon.py").write_text("# staged tamper\n", encoding="utf-8")
+                tampered["count"] += 1
+            return staged
+
+        with mock.patch.object(hi, "_stage_runtime_files", side_effect=_tamper_once):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install(source_dir=str(variant))
+        self.assertEqual(ctx.exception.code, "copy_verify_failed")
+        self.assertEqual(tampered["count"], 1)
+
+        # 全不变量: 旧安装毫发无损, 无「旧已卸、新未装」空档、无半安装态
+        self.assertEqual(cur.read_bytes(), cur_before, "旧 current 指针逐字节不变")
+        self.assertEqual(hi.read_current(self.root), self.baseline_name)
+        active = hi.resolve_active_version(self.root)
+        self.assertEqual(active["name"], self.baseline_name)
+        self.assertEqual(active["version_dir"], old_ver_dir)
+        self.assertEqual(active["marker"]["task_signature"], sig_before)
+        self.assertEqual({p.name: p.read_bytes() for p in old_ver_dir.iterdir() if p.is_file()},
+                         old_files_before, "旧版本目录逐文件不变")
+        self.assertEqual((old_ver_dir / hi.VERSION_FILENAME).read_bytes(), old_marker_before)
+        self.assertEqual(hi.build_source_manifest(str(old_ver_dir))["files"], old_manifest_before["files"])
+        self.assertEqual(hi.build_source_manifest(str(old_ver_dir))["digest"], old_manifest_before["digest"])
+        self.assertEqual(hi.launcher_path(self.root).read_bytes(), launcher_before)
+        self.assertEqual(self.task_state, "present")
+        self.assertEqual(self.xmls, [], "未重注册任务, task_signature 稳定")
+        self.assertTrue(self.running, "daemon 运行态保持")
+        self.assertEqual(self.start_calls, 0)
+        self.assertEqual(self.stop_calls, 0)
+        self.assertNotIn("pointer", self.order)
+        self.assertNotIn("cleanup", self.order)
+        # 新版本目录未落地/未提升为活动, versions/ 仍只含旧版本目录
+        self.assertEqual(sorted(p.name for p in hi.versions_dir(self.root).iterdir()), [self.baseline_name])
+
+        # 可恢复闭环: 修好源后重试 install() 走正常版本事务升到新版本, 旧版本目录保留供回退
+        result = self.install(source_dir=str(variant))
+        new_name = hi.version_dir_name(hi.RUNTIME_VERSION, hi.build_source_manifest(str(variant))["digest"])
+        self.assertNotEqual(new_name, self.baseline_name)
+        self.assertTrue(result["runtime_changed"])
+        self.assertEqual(hi.read_current(self.root), new_name)
+        self.assertEqual(hi.resolve_active_version(self.root)["name"], new_name)
+        self.assertTrue(hi.version_dir(self.root, new_name).is_dir())
+        self.assertTrue(old_ver_dir.is_dir(), "旧版本目录保留, 回退路径可用")
+        self.assertEqual(hi.build_source_manifest(str(hi.version_dir(self.root, new_name)))["files"],
+                         hi.build_source_manifest(str(variant))["files"])
+        self.assertEqual(self.task_state, "present")
+        self.assertTrue(self.running)
+        self.assertIn("health", self.order)
 
     def test_fresh_install_failure_removes_current_pointer(self):
         """F21/F6: 全新安装(old_name 空)提交点前失败回退删除 current 与本次部署的启动器目录, 不留半安装态。"""
