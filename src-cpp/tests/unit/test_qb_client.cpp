@@ -8,6 +8,7 @@
 #include <thread>
 #include <vector>
 
+#include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 #include "auto_qb/write_actions/write_actions.hpp"
@@ -32,6 +33,22 @@ int main() {
     std::atomic<bool> force_upload_limit_500{false};
     std::atomic<bool> force_download_limit_500{false};
     std::atomic<bool> force_torrent_limit_500{false};
+    std::atomic<int> export_calls{0};
+    std::atomic<int> multipart_add_calls{0};
+    std::atomic<int> super_seeding_calls{0};
+    std::atomic<bool> force_export_500{false};
+    std::atomic<bool> force_multipart_add_500{false};
+    std::atomic<bool> force_multipart_fails_body{false};
+    std::atomic<int> multipart_add_reject_status{0};
+    std::atomic<bool> force_super_seeding_500{false};
+    std::string captured_export_hash;
+    std::string captured_multipart_file;
+    std::string captured_multipart_save_path;
+    std::string captured_multipart_category;
+    std::string captured_multipart_ratio;
+    std::string captured_multipart_skip;
+    std::string captured_super_hash;
+    std::string captured_super_value;
     std::string captured_upload_limit;
     std::string captured_download_limit;
     std::string captured_torrent_limit;
@@ -104,6 +121,50 @@ int main() {
         captured_delete_files = req.get_param_value("deleteFiles");
         res.set_content("", "text/plain");
     });
+    server.Get("/api/v2/torrents/export", [&](const httplib::Request& req, httplib::Response& res) {
+        ++export_calls;
+        captured_export_hash = req.get_param_value("hashes");
+        if (force_export_500.load()) {
+            res.status = 500;
+            res.set_content("export failed", "text/plain");
+            return;
+        }
+        res.set_content("TORRENT-BYTES", "application/x-bittorrent");
+    });
+    server.Post("/api/v2/torrents/add", [&](const httplib::Request& req, httplib::Response& res) {
+        ++multipart_add_calls;
+        const int reject_status = multipart_add_reject_status.exchange(0);
+        if (reject_status != 0) {
+            res.status = reject_status;
+            res.set_content("authentication required", "text/plain");
+            return;
+        }
+        if (force_multipart_add_500.load()) {
+            res.status = 500;
+            res.set_content("add failed", "text/plain");
+            return;
+        }
+        if (force_multipart_fails_body.load()) {
+            res.set_content("Fails.", "text/plain");
+            return;
+        }
+        captured_multipart_file = req.form.get_file("torrents").content;
+        captured_multipart_save_path = req.form.get_field("save_path");
+        captured_multipart_category = req.form.get_field("category");
+        captured_multipart_ratio = req.form.get_field("ratio_limit");
+        captured_multipart_skip = req.form.get_field("is_skip_checking");
+        res.set_content("Ok.", "text/plain");
+    });
+    server.Post("/api/v2/torrents/setSuperSeeding",
+                [&](const httplib::Request& req, httplib::Response& res) {
+                    ++super_seeding_calls;
+                    captured_super_hash = req.get_param_value("hashes");
+                    captured_super_value = req.get_param_value("value");
+                    if (force_super_seeding_500.load()) {
+                        res.status = 500;
+                        res.set_content("super seeding failed", "text/plain");
+                    }
+                });
     server.Get("/api/v2/transfer/info", [&](const httplib::Request&, httplib::Response& res) {
         switch (transfer_info_mode.load()) {
             case 1:
@@ -157,6 +218,16 @@ int main() {
                 break;
             case 4:
                 res.set_content(R"([{"hash":"aaa","dlspeed":777}])", "application/json");
+                break;
+            case 5:
+                res.set_content(
+                    R"([{"hash":"aaa","ratio_limit":2.5,"seeding_time_limit":120}])",
+                    "application/json");
+                break;
+            case 6:
+                res.set_content(
+                    R"([{"hash":"aaa","seeding_time_limit":456}])",
+                    "application/json");
                 break;
             default:
                 res.set_content("[]", "application/json");
@@ -227,6 +298,100 @@ int main() {
     CHECK_EQ(captured_delete_hashes, std::string("aaa|bbb"));
     CHECK_EQ(captured_delete_files, std::string("True"));
     CHECK_EQ(delete_calls.load(), 1);
+
+    client.delete_torrents({"aaa"}, false);
+    CHECK_EQ(captured_delete_hashes, std::string("aaa"));
+    CHECK_EQ(captured_delete_files, std::string("False"));
+    CHECK_EQ(delete_calls.load(), 2);
+
+    // Export is a GET byte response; non-2xx retains its HTTP status.
+    const auto exported = client.export_torrent("aaa");
+    CHECK_EQ(exported.size(), static_cast<std::size_t>(13));
+    CHECK(std::string(reinterpret_cast<const char*>(exported.data()), exported.size()) ==
+          "TORRENT-BYTES");
+    CHECK_EQ(captured_export_hash, std::string("aaa"));
+    CHECK_EQ(export_calls.load(), 1);
+
+    force_export_500 = true;
+    bool export_status_thrown = false;
+    try {
+        (void)client.export_torrent("aaa");
+    } catch (const auto_qb::contracts::HttpStatusError& error) {
+        export_status_thrown = true;
+        CHECK_EQ(error.http_status(), 500);
+    }
+    CHECK(export_status_thrown);
+    force_export_500 = false;
+
+    // Multipart torrent upload preserves binary bytes, form fields, and skip flag.
+    const std::vector<std::uint8_t> torrent_bytes{0x01, 0x02, 0x03};
+    std::map<std::string, std::string> add_fields{
+        {"save_path", "/mnt/data"},
+        {"category", "movies"},
+        {"ratio_limit", "2.5"}};
+    client.add_torrent_file(torrent_bytes, add_fields, true);
+    CHECK_EQ(multipart_add_calls.load(), 1);
+    CHECK_EQ(captured_multipart_file, std::string("\x01\x02\x03", 3));
+    CHECK_EQ(captured_multipart_save_path, std::string("/mnt/data"));
+    CHECK_EQ(captured_multipart_category, std::string("movies"));
+    CHECK_EQ(captured_multipart_ratio, std::string("2.5"));
+    CHECK_EQ(captured_multipart_skip, std::string("true"));
+
+    force_multipart_add_500 = true;
+    bool add_status_thrown = false;
+    try {
+        client.add_torrent_file(torrent_bytes, add_fields, false);
+    } catch (const auto_qb::contracts::HttpStatusError& error) {
+        add_status_thrown = true;
+        CHECK_EQ(error.http_status(), 500);
+    }
+    CHECK(add_status_thrown);
+    force_multipart_add_500 = false;
+
+    // Multipart uploads use the same 401/403 invalidate-and-relogin retry path.
+    const int login_calls_before_auth_retry = login_calls.load();
+    multipart_add_reject_status = 401;
+    client.add_torrent_file(torrent_bytes, add_fields, true);
+    CHECK_EQ(multipart_add_calls.load(), 4);
+    CHECK(login_calls.load() > login_calls_before_auth_retry);
+    CHECK_EQ(captured_multipart_file, std::string("\x01\x02\x03", 3));
+    CHECK_EQ(captured_multipart_skip, std::string("true"));
+
+    const int login_calls_before_forbidden = login_calls.load();
+    multipart_add_reject_status = 403;
+    client.add_torrent_file(torrent_bytes, add_fields, false);
+    CHECK_EQ(multipart_add_calls.load(), 6);
+    CHECK(login_calls.load() > login_calls_before_forbidden);
+    CHECK_EQ(captured_multipart_skip, std::string("false"));
+
+    // qB can return HTTP 200 with a textual rejection.
+    force_multipart_fails_body = true;
+    bool fails_body_thrown = false;
+    try {
+        client.add_torrent_file(torrent_bytes, add_fields, true);
+    } catch (const std::runtime_error& error) {
+        fails_body_thrown = true;
+        CHECK(std::string(error.what()).find("Fails.") != std::string::npos);
+    }
+    CHECK(fails_body_thrown);
+    force_multipart_fails_body = false;
+
+    // Super seeding is a structured POST write and HTTP failures retain status.
+    client.set_super_seeding({"aaa", "bbb"}, true);
+    CHECK_EQ(super_seeding_calls.load(), 1);
+    CHECK_EQ(captured_super_hash, std::string("aaa|bbb"));
+    CHECK_EQ(captured_super_value, std::string("true"));
+
+    force_super_seeding_500 = true;
+    bool super_status_thrown = false;
+    try {
+        client.set_super_seeding({"aaa"}, false);
+    } catch (const auto_qb::contracts::HttpStatusError& error) {
+        super_status_thrown = true;
+        CHECK_EQ(error.http_status(), 500);
+    }
+    CHECK(super_status_thrown);
+    force_super_seeding_500 = false;
 
     // HTTP 500 -> exception and WriteActions error receipt without mutating the store.
     force_add_500 = true;
@@ -435,6 +600,41 @@ int main() {
     CHECK_EQ(store.snapshot()->at("aaa").download_speed, static_cast<std::int64_t>(0));
     apply_speed_delta(789, true, false);
     CHECK_EQ(store.snapshot()->at("aaa").download_speed, static_cast<std::int64_t>(789));
+
+    // Numeric transfer limits parse from qB JSON and are merged only when present;
+    // a later payload omitting ratio_limit must not overwrite the earlier value.
+    torrents_info_mode = 5;
+    const auto limited_torrents = client.torrents_info();
+    CHECK_EQ(limited_torrents.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(limited_torrents.front().ratio_limit, 2.5);
+    CHECK_EQ(limited_torrents.front().seeding_time_limit, static_cast<std::int64_t>(120));
+    CHECK(limited_torrents.front().present_fields.contains("ratio_limit"));
+    CHECK(limited_torrents.front().present_fields.contains("seeding_time_limit"));
+    {
+        auto_qb::contracts::SyncResult delta;
+        delta.full_update = false;
+        delta.torrents["aaa"] = limited_torrents.front();
+        store.apply_sync(delta);
+    }
+    const auto& limited_store_torrent = store.snapshot()->at("aaa");
+    CHECK_EQ(limited_store_torrent.ratio_limit, 2.5);
+    CHECK_EQ(limited_store_torrent.seeding_time_limit, static_cast<std::int64_t>(120));
+
+    torrents_info_mode = 6;
+    const auto seeding_only = client.torrents_info();
+    CHECK_EQ(seeding_only.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(seeding_only.front().seeding_time_limit, static_cast<std::int64_t>(456));
+    CHECK(!seeding_only.front().present_fields.contains("ratio_limit"));
+    {
+        auto_qb::contracts::SyncResult delta;
+        delta.full_update = false;
+        delta.torrents["aaa"] = seeding_only.front();
+        store.apply_sync(delta);
+    }
+    const auto& merged_limits = store.snapshot()->at("aaa");
+    CHECK_EQ(merged_limits.ratio_limit, 2.5);
+    CHECK_EQ(merged_limits.seeding_time_limit, static_cast<std::int64_t>(456));
+    torrents_info_mode = 0;
 
     // Network failure (connection refused) must throw.
     auto_qb::contracts::QbConfigView dead;

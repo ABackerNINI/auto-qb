@@ -17,6 +17,9 @@ struct ConfigLoadResult {
 
 using platform::Json;
 
+// Parses config.web.transfer; mirrors the Python transfer loader's scalar normalization.
+contracts::TransferConfigView parse_transfer_config(const Json& transfer);
+
 // Mirrors auto_qb.config.validation.validate_config: aggregate all errors, fail-fast.
 std::vector<std::string> validate_config(const Json& root);
 

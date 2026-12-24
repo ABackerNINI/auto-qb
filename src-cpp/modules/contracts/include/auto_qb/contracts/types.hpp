@@ -40,6 +40,8 @@ struct Torrent {
     std::int64_t eta = 0;
     double progress = 0.0;
     double ratio = 0.0;
+    double ratio_limit = -1.0;
+    std::int64_t seeding_time_limit = -1;
     double availability = 0.0;
     int priority = 0;
     int num_seeds = 0;

@@ -449,5 +449,287 @@
     "errors": [
       "config.download_fuse.confirm_ticks: 须在 1-20 范围内: 21"
     ]
+  },
+  {
+    "name": "transfer_valid_qb_and_tr",
+    "input": {
+      "config": {
+        "web": {
+          "enabled": true,
+          "transfer": {
+            "targets": [
+              {
+                "name": "qb-dst",
+                "type": "qb",
+                "base_url": "http://127.0.0.1:8081",
+                "enabled": true,
+                "after_state": "paused",
+                "skip_check": false,
+                "fields": {
+                  "save_path": true,
+                  "tags": true,
+                  "super_seeding": false
+                },
+                "path_map": [
+                  {"from": "C:\\data", "to": "/data"}
+                ]
+              },
+              {
+                "name": "tr-dst",
+                "type": "tr",
+                "base_url": "http://127.0.0.1:9091",
+                "enabled": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "name": "transfer_not_dict",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": "x"
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer: 必须是字典"
+    ]
+  },
+  {
+    "name": "transfer_targets_not_list",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": {}
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets: 必须是列表"
+    ]
+  },
+  {
+    "name": "transfer_target_name_empty",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {"name": "  "}
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].name: 不能为空"
+    ]
+  },
+  {
+    "name": "transfer_target_name_duplicate",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {"name": "dst"},
+              {"name": "dst"}
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[1].name: 与 targets[0] 重名: dst"
+    ]
+  },
+  {
+    "name": "transfer_invalid_type",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {"name": "dst", "type": "deluge"}
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].type: 取值非法: 'deluge', 可选: qb/tr"
+    ]
+  },
+  {
+    "name": "transfer_nonstring_type_uses_python_str_enum_diagnostic",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {"name": "dst", "type": 123}
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].type: 取值非法: '123', 可选: qb/tr"
+    ]
+  },
+  {
+    "name": "transfer_nonstring_after_state_uses_python_str_enum_diagnostic",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {"name": "dst", "after_state": true}
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].after_state: 取值非法: 'True', 可选: keep/paused"
+    ]
+  },
+  {
+    "name": "transfer_enabled_requires_url",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {"name": "dst", "enabled": true}
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].base_url: 目标启用时必须配置(须为 http(s) URL)"
+    ]
+  },
+  {
+    "name": "transfer_invalid_url_scheme",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {"name": "dst", "base_url": "ftp://127.0.0.1:8080"}
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].base_url: 须为 http(s) URL(如 http://127.0.0.1:8080): ftp://127.0.0.1:8080"
+    ]
+  },
+  {
+    "name": "transfer_invalid_after_state",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {"name": "dst", "after_state": "delete"}
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].after_state: 取值非法: 'delete', 可选: keep/paused"
+    ]
+  },
+  {
+    "name": "transfer_unknown_field",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {
+                "name": "dst",
+                "fields": {"bogus": true}
+              }
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].fields: 未知键 ['bogus'], 可用键: ['category', 'down_limit', 'save_path', 'seeding_time_limit', 'share_ratio_limit', 'super_seeding', 'tags', 'up_limit']"
+    ]
+  },
+  {
+    "name": "transfer_save_path_disabled",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {
+                "name": "dst",
+                "fields": {"save_path": false}
+              }
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].fields.save_path: 保存路径锁死必开(同机硬约束: 关掉 = 目标侧数据不可达, 违反转移底线)"
+    ]
+  },
+  {
+    "name": "transfer_path_map_missing_to",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {
+                "name": "dst",
+                "path_map": [{"from": "C:\\data"}]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].path_map[0].to: 不能为空"
+    ]
+  },
+  {
+    "name": "transfer_path_map_bad_type",
+    "input": {
+      "config": {
+        "web": {
+          "transfer": {
+            "targets": [
+              {
+                "name": "dst",
+                "path_map": [{"from": 1, "to": "/x"}]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "errors": [
+      "config.web.transfer.targets[0].path_map[0].from: 必须是字符串(当前为 int)"
+    ]
   }
 ]

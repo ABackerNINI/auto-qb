@@ -100,6 +100,10 @@ std::string py_list(const std::set<std::string>& items) {
     return out;
 }
 
+std::string py_list(const std::vector<std::string>& items) {
+    return py_list(std::set<std::string>(items.begin(), items.end()));
+}
+
 std::string fmt_num(double value) {
     if (std::floor(value) == value) return std::to_string(static_cast<std::int64_t>(value));
     std::ostringstream os;
@@ -475,6 +479,255 @@ void validate_grouping(const Json& spec, std::vector<std::string>& errors) {
     }
 }
 
+const std::set<std::string> kKnownTransferKeys = {"targets"};
+const std::set<std::string> kKnownTransferTargetKeys = {
+    "name", "type", "base_url", "username", "password", "api_key", "enabled", "fields",
+    "after_state", "skip_check", "path_map"};
+const std::set<std::string> kKnownTransferPathMapKeys = {"from", "to"};
+
+// Match Python str() for the scalar values used in transfer enum diagnostics.
+// Numeric/bool/null values are invalid enum values, not type errors.
+std::string transfer_enum_display(const Json& value) {
+    if (value.is_string()) return value.get<std::string>();
+    if (value.is_boolean()) return value.get<bool>() ? "True" : "False";
+    if (value.is_null()) return "None";
+    return value.dump();
+}
+
+bool is_http_url_shape(const std::string& value) {
+    const std::string trimmed = rp::trim_copy(value);
+    const auto scheme_pos = trimmed.find("://");
+    if (scheme_pos == std::string::npos || scheme_pos == 0) return false;
+    std::string scheme = trimmed.substr(0, scheme_pos);
+    std::transform(scheme.begin(), scheme.end(), scheme.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (scheme != "http" && scheme != "https") return false;
+    const std::string rest = trimmed.substr(scheme_pos + 3);
+    if (rest.empty() || rest.front() == '/' || rest.front() == '?' || rest.front() == '#') {
+        return false;
+    }
+    return true;
+}
+
+contracts::TransferConfigView parse_transfer_config_impl(const Json& spec) {
+    contracts::TransferConfigView out;
+    if (!spec.is_object() || !spec.contains("targets") || !spec.at("targets").is_array()) {
+        return out;
+    }
+    for (const auto& item : spec.at("targets")) {
+        if (!item.is_object()) continue;
+        contracts::TransferTargetView target;
+        target.name = item.contains("name")
+                          ? rp::trim_copy(py_str(item.at("name")))
+                          : "";
+        target.type = item.contains("type") && item.at("type").is_string()
+                          ? item.at("type").get<std::string>()
+                          : "qb";
+        target.base_url = item.contains("base_url")
+                              ? rp::trim_copy(py_str(item.at("base_url")))
+                              : "";
+        target.username = item.contains("username") ? py_str(item.at("username")) : "";
+        target.password = item.contains("password") ? py_str(item.at("password")) : "";
+        target.api_key = item.contains("api_key") ? py_str(item.at("api_key")) : "";
+        if (item.contains("enabled")) parse_bool(item.at("enabled"), target.enabled);
+        if (item.contains("skip_check")) parse_bool(item.at("skip_check"), target.skip_check);
+        if (item.contains("after_state") && item.at("after_state").is_string()) {
+            target.after_state = item.at("after_state").get<std::string>();
+        }
+        target.fields = contracts::default_transfer_fields();
+        if (item.contains("fields") && item.at("fields").is_object()) {
+            for (auto it = item.at("fields").begin(); it != item.at("fields").end(); ++it) {
+                if (target.fields.find(it.key()) == target.fields.end()) continue;
+                bool value = target.fields.at(it.key());
+                if (parse_bool(it.value(), value)) target.fields[it.key()] = value;
+            }
+        }
+        if (item.contains("path_map") && item.at("path_map").is_array()) {
+            for (const auto& entry : item.at("path_map")) {
+                if (!entry.is_object()) continue;
+                contracts::TransferPathMapView mapping;
+                mapping.from = entry.contains("from")
+                                   ? rp::trim_copy(py_str(entry.at("from")))
+                                   : "";
+                mapping.to = entry.contains("to")
+                                 ? rp::trim_copy(py_str(entry.at("to")))
+                                 : "";
+                target.path_map.push_back(std::move(mapping));
+            }
+        }
+        out.targets.push_back(std::move(target));
+    }
+    return out;
+}
+
+contracts::WebConfigView parse_web_config(const Json& spec) {
+    contracts::WebConfigView out;
+    if (!spec.is_object()) return out;
+    if (spec.contains("enabled")) parse_bool(spec.at("enabled"), out.enabled);
+    if (spec.contains("host") && spec.at("host").is_string()) {
+        out.host = spec.at("host").get<std::string>();
+    }
+    if (spec.contains("port") && spec.at("port").is_number_integer()) {
+        out.port = static_cast<int>(spec.at("port").get<std::int64_t>());
+    }
+    if (spec.contains("token") && spec.at("token").is_string()) {
+        out.token = spec.at("token").get<std::string>();
+    }
+    if (spec.contains("skip_local_verify")) {
+        parse_bool(spec.at("skip_local_verify"), out.skip_local_verify);
+    }
+    if (spec.contains("skip_check_menu")) {
+        parse_bool(spec.at("skip_check_menu"), out.skip_check_menu);
+    }
+    if (spec.contains("transfer")) {
+        out.transfer = parse_transfer_config_impl(spec.at("transfer"));
+    }
+    return out;
+}
+
+void validate_transfer_fields(const Json& spec, const std::string& where,
+                              std::vector<std::string>& errors) {
+    if (!spec.is_object()) {
+        add_error(errors, where,
+                  "必须是字典(键: " + py_list(contracts::transfer_field_keys()) + ")");
+        return;
+    }
+    check_unknown_keys(spec, std::set<std::string>(contracts::transfer_field_keys().begin(),
+                                                  contracts::transfer_field_keys().end()),
+                       where, errors);
+    for (const auto& key : contracts::transfer_field_keys()) {
+        if (!spec.contains(key)) continue;
+        const Json& value = spec.at(key);
+        if (!value.is_boolean()) {
+            add_error(errors, where + "." + key,
+                      "必须是布尔值(当前为 " + python_type_name(value) + ")");
+            continue;
+        }
+        const bool parsed = value.get<bool>();
+        if (key == "save_path" && !parsed) {
+            add_error(errors, where + ".save_path",
+                      "保存路径锁死必开(同机硬约束: 关掉 = 目标侧数据不可达, 违反转移底线)");
+        }
+    }
+}
+
+void validate_transfer_path_map(const Json& spec, const std::string& where,
+                                std::vector<std::string>& errors) {
+    if (!spec.is_array()) {
+        add_error(errors, where, "必须是列表");
+        return;
+    }
+    for (std::size_t i = 0; i < spec.size(); ++i) {
+        const std::string entry_where = where + "[" + std::to_string(i) + "]";
+        const auto& item = spec.at(i);
+        if (!item.is_object()) {
+            add_error(errors, entry_where, "必须是字典 {from, to}");
+            continue;
+        }
+        check_unknown_keys(item, kKnownTransferPathMapKeys, entry_where, errors);
+        for (const char* side : {"from", "to"}) {
+            const std::string field_where = entry_where + "." + side;
+            if (!item.contains(side) || item.at(side).is_null()) {
+                add_error(errors, field_where, "不能为空");
+            } else if (!item.at(side).is_string()) {
+                add_error(errors, field_where,
+                          "必须是字符串(当前为 " + python_type_name(item.at(side)) + ")");
+            } else if (rp::trim_copy(item.at(side).get<std::string>()).empty()) {
+                add_error(errors, field_where, "不能为空");
+            }
+        }
+    }
+}
+
+void validate_transfer(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.web.transfer", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownTransferKeys, "config.web.transfer", errors);
+    if (!spec.contains("targets") || spec.at("targets").is_null()) return;
+    const auto& raw = spec.at("targets");
+    const std::string where = "config.web.transfer.targets";
+    if (!raw.is_array()) {
+        add_error(errors, where, "必须是列表");
+        return;
+    }
+
+    std::map<std::string, std::size_t> seen_names;
+    for (std::size_t i = 0; i < raw.size(); ++i) {
+        const std::string item_where = where + "[" + std::to_string(i) + "]";
+        const auto& item = raw.at(i);
+        if (!item.is_object()) {
+            add_error(errors, item_where, "必须是字典");
+            continue;
+        }
+        check_unknown_keys(item, kKnownTransferTargetKeys, item_where, errors);
+
+        const std::string name =
+            item.contains("name") && item.at("name").is_string()
+                ? rp::trim_copy(item.at("name").get<std::string>())
+                : "";
+        if (name.empty()) {
+            add_error(errors, item_where + ".name", "不能为空");
+        } else if (seen_names.count(name)) {
+            add_error(errors, item_where + ".name",
+                      "与 targets[" + std::to_string(seen_names.at(name)) + "] 重名: " + name);
+        } else {
+            seen_names[name] = i;
+        }
+
+        if (item.contains("type")) {
+            const std::string type = transfer_enum_display(item.at("type"));
+            if (type != "qb" && type != "tr") {
+                add_error(errors, item_where + ".type",
+                          "取值非法: '" + type + "', 可选: qb/tr");
+            }
+        }
+
+        const std::string base_url =
+            item.contains("base_url") ? rp::trim_copy(py_str(item.at("base_url"))) : "";
+        if (!base_url.empty() && !is_http_url_shape(base_url)) {
+            add_error(errors, item_where + ".base_url",
+                      "须为 http(s) URL(如 http://127.0.0.1:8080): " +
+                          redact_url_userinfo(base_url));
+        }
+
+        bool enabled = false;
+        if (item.contains("enabled")) {
+            if (parse_bool(item.at("enabled"), enabled)) {
+                // try_bool records the same parse failure as Python's _try.
+            } else {
+                try_bool(item.at("enabled"), item_where + ".enabled", errors);
+            }
+        }
+        if (enabled && base_url.empty()) {
+            add_error(errors, item_where + ".base_url",
+                      "目标启用时必须配置(须为 http(s) URL)");
+        }
+
+        if (item.contains("after_state")) {
+            const std::string after_state = transfer_enum_display(item.at("after_state"));
+            if (after_state != "keep" && after_state != "paused") {
+                add_error(errors, item_where + ".after_state",
+                          "取值非法: '" + after_state + "', 可选: keep/paused");
+            }
+        }
+        if (item.contains("skip_check")) {
+            bool parsed = false;
+            if (!parse_bool(item.at("skip_check"), parsed)) {
+                try_bool(item.at("skip_check"), item_where + ".skip_check", errors);
+            }
+        }
+        if (item.contains("fields")) {
+            validate_transfer_fields(item.at("fields"), item_where + ".fields", errors);
+        }
+        if (item.contains("path_map")) {
+            validate_transfer_path_map(item.at("path_map"), item_where + ".path_map", errors);
+        }
+    }
+}
+
 void validate_web(const Json& spec, std::vector<std::string>& errors) {
     if (spec.is_null()) return;
     if (!spec.is_object()) {
@@ -505,6 +758,9 @@ void validate_web(const Json& spec, std::vector<std::string>& errors) {
     }
     for (const auto& key : {"skip_local_verify", "skip_check_menu"}) {
         if (spec.contains(key)) try_bool(spec.at(key), std::string("config.web.") + key, errors);
+    }
+    if (spec.contains("transfer")) {
+        validate_transfer(spec.at("transfer"), errors);
     }
 }
 
@@ -1961,6 +2217,10 @@ Json strip_none(const Json& value, std::vector<std::string> path) {
     return strip_none_impl(value, std::move(path));
 }
 
+contracts::TransferConfigView parse_transfer_config(const Json& spec) {
+    return parse_transfer_config_impl(spec);
+}
+
 std::vector<std::string> validate_config(const Json& root) {
     std::vector<std::string> errors;
     if (!root.is_object()) {
@@ -2473,6 +2733,10 @@ ConfigLoadResult load_config_file(const std::string& path) {
 
     if (cfg.contains("download_fuse")) {
         config->download_fuse = parse_download_fuse(cfg.at("download_fuse"));
+    }
+
+    if (cfg.contains("web") && cfg.at("web").is_object()) {
+        config->web = parse_web_config(cfg.at("web"));
     }
 
     if (cfg.contains("hr_check") && cfg.at("hr_check").is_object()) {

@@ -27,6 +27,15 @@ std::string trim_quotes(std::string value) {
     return value;
 }
 
+contracts::HttpStatusError http_request_error(const platform::HttpResponse& response,
+                                             const std::string& label) {
+    const std::string detail = response.error.empty()
+        ? label + " failed: HTTP " + std::to_string(response.status) +
+              (response.body.empty() ? "" : " " + response.body)
+        : label + " failed: " + response.error;
+    return contracts::HttpStatusError(response.status, detail);
+}
+
 // RFC 3986 percent-encoding for query values coming from external qB responses.
 std::string url_query_encode(const std::string& value) {
     static const char* kHex = "0123456789ABCDEF";
@@ -129,7 +138,8 @@ contracts::Torrent parse_torrent(const std::string& id, const Json& value) {
     for (const char* key : {"name", "hash", "infohash_v1", "infohash_v2", "save_path", "content_path", "root_path",
                             "category", "comment", "created_by", "tags", "state", "tracker", "size", "total_size",
                             "total_wasted", "amount_left", "downloaded", "uploaded", "dlspeed", "dl_limit", "up_limit",
-                            "added_on", "completion_on", "seeding_time", "eta", "progress", "ratio", "availability",
+                            "added_on", "completion_on", "seeding_time", "seeding_time_limit", "eta", "progress",
+                            "ratio", "ratio_limit", "availability",
                             "priority", "num_seeds", "num_complete", "connections_count", "connections_limit",
                             "pieces_have", "pieces_num", "piece_size", "trackers_count", "auto_tmm", "seq_dl",
                             "super_seeding", "force_start", "private", "has_metadata", "has_tracker_error",
@@ -160,9 +170,11 @@ contracts::Torrent parse_torrent(const std::string& id, const Json& value) {
     torrent.added_on = json_i64(value, "added_on");
     torrent.completion_on = json_i64(value, "completion_on");
     torrent.seeding_time = json_i64(value, "seeding_time");
+    torrent.seeding_time_limit = json_i64(value, "seeding_time_limit", -1);
     torrent.eta = json_i64(value, "eta");
     torrent.progress = json_double(value, "progress");
     torrent.ratio = json_double(value, "ratio");
+    torrent.ratio_limit = json_double(value, "ratio_limit", -1.0);
     torrent.availability = json_double(value, "availability");
     torrent.priority = static_cast<int>(json_i64(value, "priority"));
     torrent.num_seeds = static_cast<int>(json_i64(value, "num_seeds"));
@@ -309,10 +321,7 @@ void QbClient::post_write(const std::string& path, const std::map<std::string, s
         response = request_post(path, form);
         ++request_count_;
     }
-    if (!response.ok()) {
-        throw std::runtime_error(response.error.empty() ? label + " failed: HTTP " + std::to_string(response.status)
-                                                       : label + " failed: " + response.error);
-    }
+    if (!response.ok()) throw http_request_error(response, label);
 }
 
 std::string QbClient::join_hashes(const std::vector<std::string>& hashes) {
@@ -485,6 +494,49 @@ std::vector<contracts::Torrent> QbClient::torrents_info() {
         out.push_back(parse_torrent(id, item));
     }
     return out;
+}
+
+std::vector<std::uint8_t> QbClient::export_torrent(const contracts::TorrentId& id) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    const std::string path = "/api/v2/torrents/export?hashes=" + url_query_encode(id);
+    auto response = get_with_reauth(path);
+    if (!response.ok()) throw http_request_error(response, "qB export torrent");
+
+    return {response.body.begin(), response.body.end()};
+}
+
+void QbClient::add_torrent_file(const std::vector<std::uint8_t>& torrent_bytes,
+                               const std::map<std::string, std::string>& fields,
+                               bool skip_check) {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    ensure_authenticated();
+    std::map<std::string, std::string> form = fields;
+    form["is_skip_checking"] = skip_check ? "true" : "false";
+    const std::string file_name = "source.torrent";
+    auto response = http_.post_multipart("/api/v2/torrents/add", form, "torrents", file_name,
+                                         "application/x-bittorrent", torrent_bytes,
+                                         auth_headers());
+    ++request_count_;
+    if (response.status == 401 || response.status == 403) {
+        invalidate_version_cache();
+        authenticate();
+        response = http_.post_multipart("/api/v2/torrents/add", form, "torrents", file_name,
+                                        "application/x-bittorrent", torrent_bytes,
+                                        auth_headers());
+        ++request_count_;
+    }
+    if (!response.ok()) throw http_request_error(response, "qB add torrent");
+
+    // qB returns HTTP 200 with "Fails." when the torrent bytes are rejected.
+    if (response.body.find("Fails.") != std::string::npos) {
+        throw std::runtime_error("qB add torrent rejected: " + response.body);
+    }
+}
+
+void QbClient::set_super_seeding(const std::vector<std::string>& hashes, bool enabled) {
+    post_write("/api/v2/torrents/setSuperSeeding",
+               {{"hashes", join_hashes(hashes)}, {"value", enabled ? "true" : "false"}},
+               "setSuperSeeding");
 }
 
 void QbClient::prefetch_details(const std::vector<contracts::TorrentId>& ids) {

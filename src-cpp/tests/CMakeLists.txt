@@ -57,10 +57,15 @@ auto_qb_add_test(test_fuse unit/test_fuse.cpp)
 target_link_libraries(test_fuse PRIVATE auto_qb_app)
 add_test(NAME fuse COMMAND test_fuse)
 
+auto_qb_add_test(test_transfer unit/test_transfer.cpp)
+target_link_libraries(test_transfer PRIVATE auto_qb_app)
+add_test(NAME transfer COMMAND test_transfer)
+
 auto_qb_add_test(test_runtime unit/test_runtime.cpp)
 add_test(NAME runtime COMMAND test_runtime)
 
 auto_qb_add_test(test_assembly unit/test_assembly.cpp)
+target_link_libraries(test_assembly PRIVATE auto_qb_app)
 add_test(NAME assembly COMMAND test_assembly)
 
 auto_qb_add_test(test_tick_drift unit/test_tick_drift.cpp)

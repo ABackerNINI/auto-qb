@@ -34,9 +34,11 @@ void merge_torrent(contracts::Torrent& target, const contracts::Torrent& patch) 
     if (has(patch, "added_on")) target.added_on = patch.added_on;
     if (has(patch, "completion_on")) target.completion_on = patch.completion_on;
     if (has(patch, "seeding_time")) target.seeding_time = patch.seeding_time;
+    if (has(patch, "seeding_time_limit")) target.seeding_time_limit = patch.seeding_time_limit;
     if (has(patch, "eta")) target.eta = patch.eta;
     if (has(patch, "progress")) target.progress = patch.progress;
     if (has(patch, "ratio")) target.ratio = patch.ratio;
+    if (has(patch, "ratio_limit")) target.ratio_limit = patch.ratio_limit;
     if (has(patch, "availability")) target.availability = patch.availability;
     if (has(patch, "priority")) target.priority = patch.priority;
     if (has(patch, "num_seeds")) target.num_seeds = patch.num_seeds;

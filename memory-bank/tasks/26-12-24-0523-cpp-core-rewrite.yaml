@@ -314,5 +314,20 @@ events:
   step: ''
   from: ''
   to: 'engine-core fuse 模块完整化评审闭合: r1 收 6 条(0 blocker、major F5、minor 5; 正确性 0 + 测试缺口 6), 修 6; 复评 r2 收 0 条(新增 0/残留 0); 终态 修 6/入池 0/检 6/6/轮 2, 基 0e70654cd98c, 复评后修 310 行; VM build+ctest 22/22 全绿; trailer: Review: 代码配置 · 2522 行 · blocker 0 · 修 6 · 入池 0 · 检 6/6 · 基 0e70654cd98c · 派发 2 · 轮 2 · 复评后修 310 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 热更新后实际 tick/release 验证新配置与非法回滚→PASS+测试; F2 状态 reason roundtrip/缺省空串→PASS+测试; F3 LedgerFuseStateSlice 保存失败回滚注入→PASS+测试; F4 手动释放分段写失败与重试副作用断言→PASS+测试; F5 WriteActions/QbClient/TorrentStore 单种限速真实 HTTP 集成矩阵→PASS+测试; F6 dlspeed 解析/合并/负数归一化→PASS+测试'
+- time: 2026-12-25 05:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 完成 src-cpp transfer 后端领域闭环：配置校验、候选/路径/字段映射、状态门与跳检、目标适配器工厂、转移相位、验证/暂停/删源保护、失败分类/显式重试/幂等/dry-run/状态回滚/兼容 JSON 均已落地，新增 test_transfer 并接入 CTest；联调中修复 shared_ptr 目标工厂生命周期、record 级 verified/dry_run 持久化、retry_failed 仅重试 failed 且无失败时不再回退发现、中文来源哈希映射、字段数值格式化与严格布尔校验等问题；VM 完整 cmake --build build 退出 0（50.84s，31 个构建目标），ctest 退出 0（23/23 通过，真实耗时 8.34s），未 commit/push 或跑 review/ship。
+- time: 2026-12-25 05:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: transfer 批 r1 评审修复完成（未 commit/push，未跑 review/ship；HEAD 仍为 6abfbada0）。
+- time: 2026-12-25 05:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'engine-core transfer 模块完整化评审闭合: r1 收 11 条(0 blocker、major F2/F6、minor 9; 安全/正确性/测试缺口), 修 11; r2 复评收 7 条新增/未闭合(F12 major/F16 major、minor 5), 修 7; 终态 修 18/入池 0/检 18/18/轮 2, 基 a5b2f421460a, 复评后修 851 行; VM build+ctest 23/23 全绿; trailer: Review: 代码配置 · 3812 行 · blocker 0 · 修 18 · 入池 0 · 19/19? 检 18/18 · 基 a5b2f421460a · 派发 3 · 轮 2 · 复评后修 851 行 · 落后 0; 对照表: F1 URL凭据脱敏→PASS+测试; F2/F12/F16 409重复种子探针与真实适配器用例→PASS+测试; F3/F13 name trim与持久化/重试过滤→PASS+测试; F4/F14 base_url trim与真实请求→PASS+测试; F5/F15 path_map trim与实际映射→PASS+测试; F6/F17 qB HTTP导出/multipart/401-403重试/Fails/deleteFiles编码→PASS+测试; F7 LedgerTransferStateSlice保存失败回滚→PASS+测试; F8 type/after_state非字符串枚举矩阵→PASS+测试; F9 路径前缀映射边界对齐Python并加断言→PASS+测试; F10/F18 retry_failed跨目标与显式hash过滤→PASS+测试; F11 全布尔/updated_at roundtrip与遗留delete_source_files=true禁删→PASS+测试'
 hold: ''
-checksum: e07fb234781db9a39b84a61c06ee20123037c5a07b96f50bb93852e3a7620e2c
+checksum: 2f9984059eaa3418b09a7f55e46a3d11ddcf5ff4551c014d2d846835f7caf099

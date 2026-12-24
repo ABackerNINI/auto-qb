@@ -15,6 +15,7 @@
 #include "auto_qb/runtime/runtime.hpp"
 #include "auto_qb/speed_policy/module.hpp"
 #include "auto_qb/state_ledger/state.hpp"
+#include "auto_qb/transfer/module.hpp"
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 #include "auto_qb/traffic_monitor/module.hpp"
@@ -126,6 +127,236 @@ private:
     state_ledger::StateLedger& ledger_;
 };
 
+class LedgerTransferStateSlice final : public transfer::TransferStateSlice {
+public:
+    explicit LedgerTransferStateSlice(state_ledger::StateLedger& ledger) : ledger_(ledger) {}
+
+    transfer::TransferState get() const override {
+        const auto& data = ledger_.data();
+        if (!data.contains(transfer::kStateKey) || !data.at(transfer::kStateKey).is_object()) {
+            return {};
+        }
+        return transfer::parse_transfer_state(data.at(transfer::kStateKey).dump());
+    }
+
+    void set(transfer::TransferState value) override {
+        ledger_.data()[transfer::kStateKey] =
+            nlohmann::ordered_json::parse(transfer::serialize_transfer_state(value));
+    }
+
+    bool save(const transfer::TransferState& value, std::string* error) override {
+        const bool had_previous = ledger_.data().contains(transfer::kStateKey);
+        nlohmann::ordered_json previous;
+        if (had_previous) previous = ledger_.data().at(transfer::kStateKey);
+        try {
+            set(value);
+            ledger_.save();
+            if (error) error->clear();
+            return true;
+        } catch (const std::exception& e) {
+            if (had_previous) {
+                ledger_.data()[transfer::kStateKey] = std::move(previous);
+            } else {
+                ledger_.data().erase(transfer::kStateKey);
+            }
+            if (error) *error = e.what();
+            return false;
+        }
+    }
+
+private:
+    state_ledger::StateLedger& ledger_;
+};
+
+class UnsupportedTransferTargetAdapter final : public transfer::TransferDownloaderPort {
+public:
+    explicit UnsupportedTransferTargetAdapter(std::string type) : type_(std::move(type)) {}
+
+    std::string type() const override { return type_; }
+    std::vector<std::string> capabilities() const override { return {}; }
+    std::string test_connection() override {
+        throw transfer::TransferAdapterError(
+            "该下载器类型的传输适配器尚未实现: " + type_);
+    }
+    transfer::TransferAddResult add_torrent(
+        const transfer::TransferAddRequest&) override {
+        return transfer::TransferAddResult::failed(
+            "该下载器类型的传输适配器尚未实现: " + type_);
+    }
+    std::optional<transfer::TransferTargetTorrent> find_torrent(
+        const std::string&) override {
+        return std::nullopt;
+    }
+    bool pause_torrent(const std::string&) override { return false; }
+
+private:
+    std::string type_;
+};
+
+class QbTransferTargetAdapter final : public transfer::TransferDownloaderPort {
+public:
+    explicit QbTransferTargetAdapter(contracts::TransferTargetView config)
+        : config_(std::move(config)), client_(make_qb_config(config_)) {}
+
+    std::string type() const override { return "qb"; }
+
+    std::vector<std::string> capabilities() const override {
+        return transfer::field_keys();
+    }
+
+    std::string test_connection() override {
+        client_.authenticate();
+        return client_.webapi_version();
+    }
+
+    transfer::TransferAddResult add_torrent(const transfer::TransferAddRequest& request) override {
+        transfer::TransferAddResult result;
+        if (request.torrent_bytes.empty()) {
+            result.status = transfer::TransferAddStatus::Failed;
+            result.reason = "种子导出内容为空";
+            return result;
+        }
+
+        std::map<std::string, std::string> wire_fields;
+        std::vector<std::string> ignored;
+        const auto supported = capabilities();
+        for (const auto& [key, value] : request.fields) {
+            if (std::find(supported.begin(), supported.end(), key) == supported.end()) {
+                ignored.push_back(key);
+                continue;
+            }
+            std::string wire_key = key;
+            if (key == "share_ratio_limit") wire_key = "ratio_limit";
+            if (key == "up_limit") wire_key = "upload_limit";
+            if (key == "down_limit") wire_key = "download_limit";
+            if (key == "seeding_time_limit") wire_key = "seeding_time";
+            if (key != "super_seeding") wire_fields[wire_key] = value;
+        }
+        result.ignored_fields = std::move(ignored);
+
+        try {
+            client_.add_torrent_file(request.torrent_bytes, wire_fields, request.skip_check);
+            result.status = transfer::TransferAddStatus::Added;
+            result.reason = "目标 qB 已受理添加请求";
+            result.infohash = request.probe_hash;
+            if (request.fields.count("super_seeding") &&
+                request.fields.at("super_seeding") == "true" && !request.probe_hash.empty()) {
+                try {
+                    client_.set_super_seeding({request.probe_hash}, true);
+                } catch (const std::exception& e) {
+                    result.reason += std::string("; 超级做种设置失败: ") + e.what();
+                }
+            }
+            return result;
+        } catch (const contracts::HttpStatusError& e) {
+            result.http_status = e.http_status();
+            if (is_duplicate_error(e.what()) && !request.probe_hash.empty()) {
+                auto existing = find_torrent(request.probe_hash);
+                if (existing) {
+                    result.status = transfer::TransferAddStatus::Skipped;
+                    result.reason =
+                        std::string("目标已存在相同 hash 的种子: ") + e.what();
+                    result.infohash = existing->hash;
+                    return result;
+                }
+            }
+            result.status = transfer::TransferAddStatus::Failed;
+            result.reason = e.what();
+            return result;
+        } catch (const std::exception& e) {
+            const std::string message = e.what();
+            if (is_duplicate_error(message) && !request.probe_hash.empty()) {
+                auto existing = find_torrent(request.probe_hash);
+                if (existing) {
+                    result.status = transfer::TransferAddStatus::Skipped;
+                    result.reason = "目标已存在相同 hash 的种子: " + message;
+                    result.infohash = existing->hash;
+                    return result;
+                }
+            }
+            result.status = transfer::TransferAddStatus::Failed;
+            result.reason = message;
+            return result;
+        }
+    }
+
+    std::optional<transfer::TransferTargetTorrent> find_torrent(const std::string& hash) override {
+        try {
+            const auto torrents = client_.torrents_info();
+            const std::string wanted = to_lower(hash);
+            for (const auto& torrent : torrents) {
+                const std::string hash =
+                    torrent.hash_v1.empty() ? torrent.id : torrent.hash_v1;
+                if (to_lower(hash) == wanted ||
+                    to_lower(torrent.hash_v2) == wanted) {
+                    transfer::TransferTargetTorrent item;
+                    item.hash = hash;
+                    item.state = torrent.state;
+                    return item;
+                }
+            }
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+        return std::nullopt;
+    }
+
+    bool pause_torrent(const std::string& hash) override {
+        try {
+            client_.pause_torrents({hash});
+            return true;
+        } catch (const std::exception&) {
+            return false;
+        }
+    }
+
+private:
+    static contracts::QbConfigView make_qb_config(const contracts::TransferTargetView& target) {
+        contracts::QbConfigView config;
+        config.base_url = target.base_url;
+        config.username = target.username;
+        config.password = target.password;
+        config.api_key = target.api_key;
+        const auto scheme = target.base_url.find("://");
+        if (scheme != std::string::npos) {
+            const auto authority_start = scheme + 3;
+            const auto slash = target.base_url.find('/', authority_start);
+            const auto authority = slash == std::string::npos
+                                       ? target.base_url.substr(authority_start)
+                                       : target.base_url.substr(authority_start, slash - authority_start);
+            const auto colon = authority.find(':');
+            config.host = colon == std::string::npos ? authority : authority.substr(0, colon);
+            if (colon != std::string::npos) {
+                try {
+                    config.port = std::stoi(authority.substr(colon + 1));
+                } catch (...) {
+                    // Default port remains valid for scheme-only URLs.
+                }
+            }
+        }
+        return config;
+    }
+
+    static std::string to_lower(std::string value) {
+        std::transform(value.begin(), value.end(), value.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return value;
+    }
+
+    static bool is_duplicate_error(const std::string& message) {
+        const std::string lowered = to_lower(message);
+        return lowered.find("duplicate") != std::string::npos ||
+               lowered.find("already exists") != std::string::npos ||
+               lowered.find("conflict") != std::string::npos ||
+               lowered.find("409") != std::string::npos ||
+               message.find("已存在") != std::string::npos ||
+               message.find("重复") != std::string::npos;
+    }
+
+    contracts::TransferTargetView config_;
+    qb_client::QbClient client_;
+};
+
 int report_config_error(const config_runtime::ConfigLoadResult& result) {
     if (result.errors.size() == 1 && result.errors.front().rfind("配置", 0) == std::string::npos &&
         (result.errors.front().find("读取") != std::string::npos || result.errors.front().find("YAML") != std::string::npos ||
@@ -142,6 +373,11 @@ int report_config_error(const config_runtime::ConfigLoadResult& result) {
 
 }  // namespace
 
+std::shared_ptr<transfer::TransferDownloaderPort> make_qb_transfer_target_adapter(
+    const contracts::TransferTargetView& target) {
+    return std::make_shared<QbTransferTargetAdapter>(target);
+}
+
 std::unique_ptr<speed_policy::SpeedCurveStateSlice> make_speed_curve_slice(
     state_ledger::StateLedger& ledger) {
     return std::make_unique<LedgerSpeedCurveSlice>(ledger);
@@ -150,6 +386,11 @@ std::unique_ptr<speed_policy::SpeedCurveStateSlice> make_speed_curve_slice(
 std::unique_ptr<fuse::FuseStateSlice> make_fuse_state_slice(
     state_ledger::StateLedger& ledger) {
     return std::make_unique<LedgerFuseStateSlice>(ledger);
+}
+
+std::unique_ptr<transfer::TransferStateSlice> make_transfer_state_slice(
+    state_ledger::StateLedger& ledger) {
+    return std::make_unique<LedgerTransferStateSlice>(ledger);
 }
 
 int run_app(int argc, char** argv) {
@@ -214,6 +455,19 @@ int run_app(int argc, char** argv) {
         fuse.set_dry_run(dry_run);
         fuse.start();
         board.subscribe(fuse);
+
+        LedgerTransferStateSlice transfer_state(state);
+        transfer::TransferModule transfer(
+            loaded.config, store, qb, writes,
+            [](const contracts::TransferTargetView& target)
+                -> std::shared_ptr<transfer::TransferDownloaderPort> {
+                if (target.type == "tr") {
+                    return std::make_shared<UnsupportedTransferTargetAdapter>("tr");
+                }
+                return std::make_shared<QbTransferTargetAdapter>(target);
+            });
+        transfer.set_state_slice(transfer_state);
+        transfer.set_dry_run(dry_run);
 
         runtime::Runtime runtime(loaded.config, sync, state);
         runtime.hooks().task_line = [&speed_policy, dry_run]() {

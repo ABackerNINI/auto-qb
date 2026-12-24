@@ -1,13 +1,17 @@
 #include "test_framework.hpp"
 
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "app.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/stages.hpp"
+#include "auto_qb/state_ledger/state.hpp"
 #include "auto_qb/fuse/module.hpp"
 #include "auto_qb/grouping/module.hpp"
 #include "auto_qb/hr/module.hpp"
@@ -149,5 +153,91 @@ int main() {
                                                "NewTorrentsObserved", "EventsAdded", "TorrentAdded",
                                                "RemovedScan",     "Post"};
     CHECK(recorder.stages == expected);
+
+    // LedgerTransferStateSlice rollback: first save has no old key, and a later
+    // failed atomic write restores the previous transfer projection while other
+    // ledger keys remain untouched.
+    {
+        namespace fs = std::filesystem;
+        const fs::path root =
+            fs::temp_directory_path() / "auto-qb-transfer-ledger-rollback";
+        std::error_code ec;
+        fs::remove_all(root, ec);
+        fs::create_directories(root, ec);
+
+        {
+            const fs::path blocker = root / "state-file-is-not-dir";
+            std::ofstream out(blocker, std::ios::binary);
+            out << "blocker";
+            out.close();
+
+            auto ledger = std::make_unique<auto_qb::state_ledger::StateLedger>(
+                blocker / "state.json");
+            auto slice = auto_qb::app::make_transfer_state_slice(*ledger);
+            auto_qb::transfer::TransferState state;
+            state.updated_at = 1.0;
+            auto_qb::transfer::TransferRecord record;
+            record.hash = "first";
+            record.status = "success";
+            state.results["first"] = record;
+
+            std::string error;
+            CHECK(!slice->save(state, &error));
+            CHECK(!error.empty());
+            CHECK(!ledger->data().contains(auto_qb::transfer::kStateKey));
+            CHECK(slice->get().results.empty());
+        }
+
+        {
+            const fs::path state_path = root / "good" / "state.json";
+            fs::create_directories(state_path.parent_path(), ec);
+            auto ledger = std::make_unique<auto_qb::state_ledger::StateLedger>(state_path);
+            CHECK(ledger->load());
+
+            auto slice = auto_qb::app::make_transfer_state_slice(*ledger);
+            auto_qb::transfer::TransferState old_state;
+            old_state.updated_at = 11.0;
+            auto_qb::transfer::TransferRecord old_record;
+            old_record.hash = "old-hash";
+            old_record.status = "success";
+            old_state.results["old-hash"] = old_record;
+            std::string error;
+            CHECK(slice->save(old_state, &error));
+            CHECK(error.empty());
+
+            ledger->data()["other"] = auto_qb::state_ledger::Json{{"enabled", true}};
+
+            // Turn the existing misc shard into a directory so atomic replacement
+            // fails after the in-memory transfer projection was overwritten.
+            const fs::path misc_shard = ledger->shard_dir() / "misc.v2.json";
+            fs::remove(misc_shard, ec);
+            fs::create_directories(misc_shard, ec);
+            CHECK(fs::is_directory(misc_shard));
+
+            auto_qb::transfer::TransferState new_state;
+            new_state.updated_at = 22.0;
+            auto_qb::transfer::TransferRecord new_record;
+            new_record.hash = "new-hash";
+            new_record.status = "failed";
+            new_state.results["new-hash"] = new_record;
+
+            CHECK(!slice->save(new_state, &error));
+            CHECK(!error.empty());
+            CHECK(ledger->data().contains(auto_qb::transfer::kStateKey));
+
+            const auto rolled_back = slice->get();
+            CHECK_EQ(rolled_back.updated_at, 11.0);
+            CHECK_EQ(rolled_back.results.size(), 1U);
+            CHECK_EQ(rolled_back.results.at("old-hash").hash,
+                     std::string("old-hash"));
+            CHECK(rolled_back.results.find("new-hash") ==
+                  rolled_back.results.end());
+            CHECK(ledger->data().contains("other"));
+            CHECK(ledger->data()["other"]["enabled"].get<bool>());
+        }
+
+        fs::remove_all(root, ec);
+    }
+
     return auto_qb::test::finish("assembly");
 }

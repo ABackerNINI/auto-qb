@@ -6,12 +6,24 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "auto_qb/contracts/types.hpp"
 
 namespace auto_qb::contracts {
+
+class HttpStatusError final : public std::runtime_error {
+public:
+    HttpStatusError(int status, const std::string& message)
+        : std::runtime_error(message), status_(status) {}
+
+    [[nodiscard]] int http_status() const noexcept { return status_; }
+
+private:
+    int status_;
+};
 
 class TorrentReadModel {
 public:
@@ -52,6 +64,12 @@ public:
     virtual std::vector<TorrentFile> torrents_files(const TorrentId& id) = 0;
     virtual std::vector<TrackerEntry> torrents_trackers(const TorrentId& id) = 0;
     virtual std::vector<Torrent> torrents_info() = 0;
+    // Read-only .torrent export. Transport/auth failures are reported by
+    // throwing; transfer classifies them as export_failed.
+    virtual std::vector<std::uint8_t> export_torrent(const TorrentId& id) {
+        (void)id;
+        throw std::runtime_error("qb export_torrent is not implemented");
+    }
     // W5 governance: warm files/trackers caches concurrently for a batch of torrents.
     virtual void prefetch_details(const std::vector<TorrentId>& ids) {
         for (const auto& id : ids) {

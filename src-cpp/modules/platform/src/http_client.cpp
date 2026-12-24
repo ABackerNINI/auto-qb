@@ -4,8 +4,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace auto_qb::platform {
 
@@ -58,6 +61,44 @@ HttpResponse HttpClient::post_form(const std::string& path, const std::map<std::
     httplib::Params params;
     for (const auto& [k, v] : form) params.emplace(k, v);
     auto result = client->Post(path, hdrs, params);
+    if (!result) {
+        return HttpResponse{0, {}, httplib::to_string(result.error()), {}};
+    }
+    std::map<std::string, std::string> response_headers;
+    for (const auto& [k, v] : result->headers) {
+        std::string lower = k;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lower == "set-cookie") {
+            auto& current = response_headers[lower];
+            if (!current.empty()) current += "; ";
+            current += v;
+        }
+    }
+    return HttpResponse{result->status, result->body, {}, std::move(response_headers)};
+}
+
+HttpResponse HttpClient::post_multipart(
+    const std::string& path,
+    const std::map<std::string, std::string>& fields,
+    const std::string& file_field,
+    const std::string& file_name,
+    const std::string& file_content_type,
+    const std::vector<std::uint8_t>& file_bytes,
+    const std::map<std::string, std::string>& headers) {
+    auto client = make_client(base_url_);
+    httplib::Headers hdrs;
+    for (const auto& [k, v] : headers) hdrs.emplace(k, v);
+
+    httplib::UploadFormDataItems items;
+    items.reserve(fields.size() + 1);
+    for (const auto& [name, value] : fields) {
+        items.push_back({name, value, "", ""});
+    }
+    std::string bytes(reinterpret_cast<const char*>(file_bytes.data()), file_bytes.size());
+    items.push_back({file_field, bytes, file_name, file_content_type});
+
+    auto result = client->Post(path, hdrs, items);
     if (!result) {
         return HttpResponse{0, {}, httplib::to_string(result.error()), {}};
     }

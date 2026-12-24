@@ -196,6 +196,54 @@ struct HrCheckConfigView {
     std::map<std::string, HrSiteCheckConfigView> sites;
 };
 
+struct TransferPathMapView {
+    std::string from;
+    std::string to;
+};
+
+struct TransferTargetView {
+    std::string name;
+    std::string type = "qb";
+    std::string base_url;
+    std::string username;
+    std::string password;
+    std::string api_key;
+    bool enabled = false;
+    bool skip_check = true;
+    std::string after_state = "keep";
+    // Missing keys are materialized with the Python defaults: all fields on
+    // except super_seeding. save_path is always forced true by validation.
+    std::map<std::string, bool> fields;
+    std::vector<TransferPathMapView> path_map;
+};
+
+struct TransferConfigView {
+    std::vector<TransferTargetView> targets;
+};
+
+inline const std::vector<std::string>& transfer_field_keys() {
+    static const std::vector<std::string> keys = {
+        "save_path", "category", "tags", "share_ratio_limit", "seeding_time_limit",
+        "up_limit", "down_limit", "super_seeding"};
+    return keys;
+}
+
+inline std::map<std::string, bool> default_transfer_fields() {
+    std::map<std::string, bool> fields;
+    for (const auto& key : transfer_field_keys()) fields[key] = (key != "super_seeding");
+    return fields;
+}
+
+struct WebConfigView {
+    bool enabled = false;
+    std::string host = "127.0.0.1";
+    int port = 8080;
+    std::string token;
+    bool skip_local_verify = false;
+    bool skip_check_menu = false;
+    TransferConfigView transfer;
+};
+
 struct ConfigView {
     std::shared_ptr<const QbConfigView> qb;
     std::shared_ptr<const RuntimeConfigView> runtime;
@@ -219,6 +267,9 @@ struct ConfigView {
     // download_fuse is always materialized; its Python default is disabled.
     DownloadFuseConfigView download_fuse;
     HrCheckConfigView hr_check;
+    // web is materialized with conservative defaults even when the YAML section
+    // is absent; transfer targets are an empty vector by default.
+    WebConfigView web;
 };
 
 }  // namespace auto_qb::contracts

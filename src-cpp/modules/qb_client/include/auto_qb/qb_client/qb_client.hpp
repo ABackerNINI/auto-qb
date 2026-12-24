@@ -23,6 +23,10 @@ public:
     std::vector<contracts::TorrentFile> torrents_files(const contracts::TorrentId& id) override;
     std::vector<contracts::TrackerEntry> torrents_trackers(const contracts::TorrentId& id) override;
     std::vector<contracts::Torrent> torrents_info() override;
+    std::vector<std::uint8_t> export_torrent(const contracts::TorrentId& id) override;
+    void add_torrent_file(const std::vector<std::uint8_t>& torrent_bytes,
+                          const std::map<std::string, std::string>& fields,
+                          bool skip_check);
     void prefetch_details(const std::vector<contracts::TorrentId>& ids) override;
     void invalidate_version_cache();
     void invalidate_torrent_cache(const contracts::TorrentId& id);
@@ -37,6 +41,7 @@ public:
     void set_location(const std::vector<std::string>& hashes, const std::string& location);
     void delete_torrents(const std::vector<std::string>& hashes, bool delete_files);
     void set_download_limit(const std::vector<std::string>& hashes, std::int64_t bytes_per_second);
+    void set_super_seeding(const std::vector<std::string>& hashes, bool enabled);
     std::optional<contracts::GlobalSpeedLimits> global_speed_limits() override;
     void set_global_speed_limits(std::optional<int> upload_kib_per_second,
                                   std::optional<int> download_kib_per_second);
