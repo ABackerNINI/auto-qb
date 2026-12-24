@@ -43,11 +43,14 @@
    错误), 后者一律报 task_query_failed, 不静默当 absent, 免得卸载留下孤儿任务、安装反复重注册。
  - 提权等待超时(F3): 超时即 TerminateProcess 结束提权子进程, 且注册后一律用 _task_state()
    复核真实结果, 版本标识只在复核通过后写 task_signature。
- - 解释器固化面(D13): 计划任务使用 base_prefix 下系统 Python 的绝对路径(Windows pythonw.exe,
-   回退 python.exe; POSIX base_prefix/bin/python3 含版本化候选, 找不到时才回退 sys.executable),
-   不依赖 PATH、不指向 clone venv(Windows/POSIX 一致); interpreter_warning 对旧任务 .venv/
-   uv/python/uv/cache 绝对路径及当前用户可写解释器分别告警(二者可叠加, 互不吞); 用户可写告警
-   仅提示不阻断安装(HighestAvailable 任务仍保留); status 展示侧对旧任务裸命令名跳过存在性判断。
+ - 解释器固化面(D13 / task-interpreter): 计划任务改用自带解释器 bundled_task_python(root)
+   (Windows <root>/python/pythonw.exe, POSIX <root>/python/bin/python3), 写进 marker 的 task.command
+   并纳入 task_signature, 不再依赖 base_prefix/PATH 或 clone venv; Windows UAC 提权子进程用
+   elevated_bootstrap_python(root)(自带运行时可用时优先它, 首装回退 sys.executable 绝对路径);
+   interpreter_warning 对旧任务 .venv/uv/python/uv/cache 绝对路径及当前用户可写解释器分别告警
+   (二者可叠加, 互不吞), 新增 acl_verified 仅表示 Windows ACL 写保护已核验通过(POSIX 恒 False,
+   install/inspect 均走只读 _bundled_acl_is_protected 判据); 用户可写告警仅提示不阻断安装
+   (HighestAvailable 任务仍保留); status 展示侧对旧任务裸命令名跳过存在性判断。
  - 非 Windows: 仍可复制运行时与写版本标识, 计划任务/进程检查/ACL 加固降级跳过并在结果中标明。
  - 卸载自包含(期二 D6/D7/D8): 安装根自带 host_cli.py + host_install.py 且结构可识别时, 卸载优先
    委托「该安装目录那份代码」清理它自己的任务/运行时/数据 —— 子进程执行 runtime/host_cli.py
@@ -381,7 +384,7 @@ def bundled_python_manifest_path(install_root) -> Path:
 
 
 def bundled_task_python(install_root) -> str:
-    """自带解释器路径(仅路径计算; 任务 command 切换在 task-interpreter 步骤接线)。"""
+    """自带解释器路径: Windows <root>/python/pythonw.exe, POSIX <root>/python/bin/python3(§03 B1)。"""
     if IS_WINDOWS:
         return str(bundled_python_dir(install_root) / "pythonw.exe")
     return str(bundled_python_dir(install_root) / "bin" / "python3")
@@ -796,8 +799,10 @@ def _in_current_user_writable_dir(text: str, environ) -> bool:
     return False
 
 
-def interpreter_warning(python_exe, environ=None, *, elevated_task=IS_WINDOWS) -> str:
-    """旧任务 + D13 新任务共用的安装期告警(只告警、不阻断安装)。
+def interpreter_warning(
+    python_exe, environ=None, *, elevated_task=IS_WINDOWS, acl_verified: bool = False
+) -> str:
+    """旧任务 + D13/自带解释器新任务共用的安装期告警(只告警、不阻断安装)。
 
     两类告警彼此叠加、互不吞掉:
      - 易变路径(.venv / uv/python / uv/cache): 重建或升级清理后任务静默失败(F3);
@@ -806,6 +811,10 @@ def interpreter_warning(python_exe, environ=None, *, elevated_task=IS_WINDOWS) -
     elevated_task 表示是否真的存在 HighestAvailable 提权任务面(F6): 缺省按平台 IS_WINDOWS;
     POSIX 或计划任务被跳过(task_skipped)时由 install() 显式传 False, 此时只保留易变路径告警,
     绝不输出提权告警, 避免 HOME/pyenv 下的解释器被误报为提权风险。
+    acl_verified 语义(§07 风险表) = 「Windows ACL 写保护已核验通过的结果」: 仅当 Windows 安装
+    完成 ACL 回读 + 非提权写实测双验证后(inspect 侧由独立只读函数 _bundled_acl_is_protected
+    实时判 DACL)才传 True; POSIX 恒 False。为 True 时只跳过上面第二段「当前用户可写目录 +
+    HighestAvailable」告警, 易变路径标记检查照常运行; 未传 True 的旧任务/外部路径行为 100% 不变。
     """
     text = str(python_exe or "")
     if not text:
@@ -820,7 +829,8 @@ def interpreter_warning(python_exe, environ=None, *, elevated_task=IS_WINDOWS) -
             break
     # F6: 只有真的存在 HighestAvailable 提权任务面时才输出该告警; POSIX/task_skipped 时
     # elevated_task=False, 仅保留上面的易变路径告警, 不误报提权风险。
-    if elevated_task and _in_current_user_writable_dir(text, env):
+    # acl_verified=True 仅代表 Windows ACL 写保护已实测通过, 只消这一段, 不碰易变路径检查。
+    if elevated_task and not acl_verified and _in_current_user_writable_dir(text, env):
         parts.append(
             f"解释器位于当前用户可写目录且计划任务以 HighestAvailable 运行，"
             f"同用户替换解释器可获得提权执行；建议改装受保护 Python 或降低任务权限: {text}"
@@ -831,12 +841,16 @@ def interpreter_warning(python_exe, environ=None, *, elevated_task=IS_WINDOWS) -
 def _task_definition(root: Path, data_dir: Path, *, python_exe: str | None = None) -> dict:
     """按当前安装参数生成任务定义与签名; python_exe 仅复核侧传入安装期记录的解释器。
 
-    安装路径缺省走 _task_python(); inspect_install 复核签名时必须传入 marker 记录的 task.command,
-    否则期望签名会随运行 status 的进程解释器变化(base_prefix 不同即误报)。
+    task-interpreter(§03 B1): 安装路径固定用 bundled_task_python(root) —— Windows
+    <root>/python/pythonw.exe、POSIX <root>/python/bin/python3, 不再依赖 base_prefix 或 PATH;
+    Windows 任务 XML <Command> 随之指向自带解释器, POSIX 仅把自带解释器写进 marker 的 task spec
+    供状态展示与告警判定(仍 task_skipped=True), 任务启动参数保持 [script, "--data-dir", data_dir]
+    不加 -I(避免 -P 把脚本目录移出 sys.path 导致 host_daemon.py 找不到同目录 host_protocol)。
+    inspect_install 复核签名时必须传入 marker 记录的 task.command, 否则旧任务/外部解释器会被误判。
     """
     runtime = runtime_dir(root)
     if not python_exe:
-        python_exe = _task_python()
+        python_exe = bundled_task_python(root)
     script = str(runtime / "host_daemon.py")
     user = _current_user()
     arguments = subprocess.list2cmdline([script, "--data-dir", str(data_dir)])
@@ -973,6 +987,190 @@ def _apply_protected_acl(path, sddl: str) -> None:
             raise InstallError("acl_failed", f"设置保护性 ACL 失败 {path}: WinError {result}")
     finally:
         local_free(p_sd)
+
+
+_WIN_SE_DACL_PROTECTED = 0x1000
+_WIN_SE_FILE_OBJECT = 1
+_WIN_OWNER_DACL_SECURITY_INFORMATION = 0x00000001 | 0x00000004
+_WIN_ACCESS_ALLOWED_ACE_TYPE = 0x00
+_WIN_INHERITED_ACE = 0x10  # WinNT.h INHERITED_ACE(0x10); 0x01 是 OBJECT_INHERIT_ACE, 0x02 是 CONTAINER_INHERIT_ACE
+# DELETE | FILE_DELETE_CHILD | FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA |
+# FILE_WRITE_ATTRIBUTES | WRITE_DAC | WRITE_OWNER | GENERIC_WRITE | GENERIC_ALL
+_WIN_ACL_WRITE_MASK = (
+    0x00010000 | 0x00000040 | 0x00000002 | 0x00000004 | 0x00000010
+    | 0x00000100 | 0x00040000 | 0x00080000 | 0x40000000 | 0x10000000
+)
+
+
+def _current_user_sid_string() -> str:
+    """只读当前进程令牌的用户 SID 字符串; 失败抛 OSError。"""
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.GetTokenInformation.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    token = wintypes.HANDLE()
+    if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
+        raise OSError(ctypes.get_last_error(), "OpenProcessToken 失败")
+    try:
+        buf = ctypes.create_string_buffer(128)
+        need = wintypes.DWORD(0)
+        if not advapi32.GetTokenInformation(token, 1, buf, len(buf), ctypes.byref(need)):
+            raise OSError(ctypes.get_last_error(), "GetTokenInformation 失败")
+        out = ctypes.c_wchar_p()
+        if not advapi32.ConvertSidToStringSidW(ctypes.c_void_p.from_buffer(buf).value, ctypes.byref(out)):
+            raise OSError(ctypes.get_last_error(), "ConvertSidToStringSidW 失败")
+        try:
+            return str(out.value or "")
+        finally:
+            kernel32.LocalFree(ctypes.cast(out, ctypes.c_void_p))
+    finally:
+        kernel32.CloseHandle(token)
+
+
+def _win_dacl_readback(path) -> tuple[str, int, list[tuple[int, int, int, str]]]:
+    """只读 WinAPI 读回 (owner SID, SD control, [(ace_type, ace_flags, access_mask, sid)])。"""
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class _AclSizeInformation(ctypes.Structure):
+        _fields_ = [("AceCount", wintypes.DWORD), ("AclBytesInUse", wintypes.DWORD), ("AclBytesFree", wintypes.DWORD)]
+
+    class _AceHeader(ctypes.Structure):
+        _fields_ = [("AceType", ctypes.c_ubyte), ("AceFlags", ctypes.c_ubyte), ("AceSize", wintypes.USHORT)]
+
+    class _AccessAllowedAce(ctypes.Structure):
+        _fields_ = [("Header", _AceHeader), ("Mask", wintypes.DWORD), ("SidStart", wintypes.DWORD)]
+
+    advapi32.GetNamedSecurityInfoW.argtypes = [
+        wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    advapi32.GetSecurityDescriptorControl.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(wintypes.WORD), ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi32.GetSecurityDescriptorControl.restype = wintypes.BOOL
+    advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)]
+    advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL
+    advapi32.GetAclInformation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_int]
+    advapi32.GetAclInformation.restype = wintypes.BOOL
+    advapi32.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.GetAce.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    sd = ctypes.c_void_p()
+    owner = ctypes.c_void_p()
+    dacl = ctypes.c_void_p()
+    rc = advapi32.GetNamedSecurityInfoW(
+        os.fspath(path), _WIN_SE_FILE_OBJECT, _WIN_OWNER_DACL_SECURITY_INFORMATION,
+        ctypes.byref(owner), None, ctypes.byref(dacl), None, ctypes.byref(sd),
+    )
+    if rc != 0:
+        raise OSError(rc, f"GetNamedSecurityInfoW 失败: {path}")
+    try:
+        control = wintypes.WORD()
+        revision = wintypes.DWORD()
+        if not advapi32.GetSecurityDescriptorControl(sd, ctypes.byref(control), ctypes.byref(revision)):
+            raise OSError(ctypes.get_last_error(), "GetSecurityDescriptorControl 失败")
+        owner_sid = ""
+        if owner.value:
+            out = ctypes.c_wchar_p()
+            if advapi32.ConvertSidToStringSidW(owner, ctypes.byref(out)):
+                try:
+                    owner_sid = str(out.value or "")
+                finally:
+                    kernel32.LocalFree(ctypes.cast(out, ctypes.c_void_p))
+        aces: list[tuple[int, int, int, str]] = []
+        if dacl.value:
+            info = _AclSizeInformation()
+            if not advapi32.GetAclInformation(dacl, ctypes.byref(info), ctypes.sizeof(info), 2):
+                raise OSError(ctypes.get_last_error(), "GetAclInformation 失败")
+            for idx in range(info.AceCount):
+                ace_ptr = ctypes.c_void_p()
+                if not advapi32.GetAce(dacl, idx, ctypes.byref(ace_ptr)):
+                    raise OSError(ctypes.get_last_error(), "GetAce 失败")
+                header = _AceHeader.from_address(ace_ptr.value)
+                mask = 0
+                sid_str = ""
+                if header.AceType == _WIN_ACCESS_ALLOWED_ACE_TYPE and header.AceSize >= ctypes.sizeof(_AccessAllowedAce):
+                    ace = _AccessAllowedAce.from_address(ace_ptr.value)
+                    mask = ace.Mask
+                    out = ctypes.c_wchar_p()
+                    sid_ptr = ctypes.c_void_p(ace_ptr.value + ctypes.sizeof(_AceHeader) + 4)
+                    if advapi32.ConvertSidToStringSidW(sid_ptr, ctypes.byref(out)):
+                        try:
+                            sid_str = str(out.value or "")
+                        finally:
+                            kernel32.LocalFree(ctypes.cast(out, ctypes.c_void_p))
+                aces.append((header.AceType, header.AceFlags, mask, sid_str))
+        return owner_sid, int(control.value), aces
+    finally:
+        kernel32.LocalFree(sd)
+
+
+def _bundled_acl_is_protected(root) -> bool:
+    """只读校验 <root>、<root>/python 与自带解释器文件的 Windows ACL 写保护(§03 B3 / §07)。
+
+    语义 = 「Windows ACL 写保护已核验通过的结果」: 属主非当前用户、DACL 受保护(SE_DACL_PROTECTED,
+    禁继承)、且无当前用户/BU/Everyone 的写 ACE; 自带解释器文件另核验其属主受保护且无上述写 ACE。
+    目录要求 D:P 禁继承(无 INHERITED_ACE); 解释器文件由 _RUNTIME_ACL_SDDL 的 OICI 继承而来,
+    允许继承 ACE, 只核验「属主受保护 + 无 blocked_sids 写 ACE」, 不套用禁继承条件。
+    绝不写 ACL、绝不只凭路径相等判 True; POSIX 恒 False, 任何读回异常一律 False(不制造假成功)。
+    root-acl 步骤补齐 <root> 父目录 DACL 加固与非提权写实测双验证后, 本函数随之对真实受保护布局返回 True。
+    """
+    if not IS_WINDOWS:
+        return False
+    py_dir = bundled_python_dir(root)
+    exe = bundled_task_python(root)
+    if (_is_link_or_junction(root) or _is_link_or_junction(py_dir)
+            or _is_link_or_junction(exe) or not py_dir.is_dir() or not Path(exe).is_file()):
+        return False
+    try:
+        current_sid = _current_user_sid_string()
+        blocked_sids = {current_sid, "S-1-5-32-545", "S-1-1-0"}
+        for path in (Path(root), py_dir):
+            owner, control, aces = _win_dacl_readback(path)
+            if not owner or owner == current_sid or not (control & _WIN_SE_DACL_PROTECTED):
+                return False
+            for ace_type, ace_flags, mask, sid in aces:
+                if ace_flags & _WIN_INHERITED_ACE:
+                    return False
+                if (ace_type == _WIN_ACCESS_ALLOWED_ACE_TYPE
+                        and sid in blocked_sids and (mask & _WIN_ACL_WRITE_MASK)):
+                    return False
+        # 解释器文件: OICI 继承 ACE 属正常, 只核验属主受保护 + 无当前用户/BU/Everyone 写 ACE
+        owner, _control, aces = _win_dacl_readback(exe)
+        if not owner or owner in blocked_sids:
+            return False
+        for ace_type, _ace_flags, mask, sid in aces:
+            if (ace_type == _WIN_ACCESS_ALLOWED_ACE_TYPE
+                    and sid in blocked_sids and (mask & _WIN_ACL_WRITE_MASK)):
+                return False
+    except (OSError, ValueError, AttributeError):
+        return False
+    return True
+
+
+def _bundled_interpreter_acl_verified(root, command) -> bool:
+    """install()/inspect_install() 共用的 acl_verified 判据: 仅 Windows 自带解释器且实时 DACL 核验通过才为 True。
+
+    路径相等只是「可否适用 ACL 免报」的前置条件, 绝非充分条件; POSIX 恒 False。
+    """
+    if IS_WINDOWS and isinstance(command, str) and command \
+            and os.path.normcase(command) == os.path.normcase(bundled_task_python(root)):
+        return _bundled_acl_is_protected(root)
+    return False
 
 
 def _is_link_or_junction(path) -> bool:
@@ -3028,12 +3226,31 @@ def _apply_inprocess(payload: dict) -> dict:
         raise InstallError("os_error", f"{type(exc).__name__}: {exc}") from exc
 
 
+def elevated_bootstrap_python(root) -> str:
+    """Windows UAC 提权子进程解释器(§03 B2): 自带运行时可复用且 ACL 写保护已核验时才用它, 否则回退 sys.executable。
+
+    仅在 _run_elevated_apply 的 Windows 分支调用; POSIX 无提权子进程, _run_elevated_apply 维持
+    _apply_inprocess 不变。自带运行时已在盘、python.json 清单可核验(_bundled_python_reusable)且
+    _bundled_acl_is_protected(root) 实测写保护通过时, 才用它跑后续 UAC apply; 否则一律回退当前
+    sys.executable 绝对路径(由用户本次 UAC 弹窗确认), 行为等同 D13, 不把提权执行切到同样用户可写的
+    自带解释器。root-acl 落地并通过双验证后自动切到自带解释器, 符合计划 §03 B2 最终目标。
+    """
+    if _bundled_python_reusable(root):
+        try:
+            if _bundled_acl_is_protected(root):
+                return bundled_task_python(root)
+        except (OSError, ValueError, AttributeError):
+            pass
+    return str(Path(os.path.abspath(os.fspath(sys.executable))))
+
+
 def _run_elevated_apply(payload: dict) -> dict:
     """未提权: 起一次提权子进程执行同一 payload(唯一一次 UAC); 按 rc + 错误文件判定结果。"""
     if not IS_WINDOWS:
         return _apply_inprocess(payload)
     token = encode_payload(payload)
-    args = [_task_python(), str(Path(__file__).resolve()), ELEVATED_APPLY_FLAG, token]
+    root = payload.get("root") or str(_resolve_root(None, os.environ))
+    args = [elevated_bootstrap_python(root), str(Path(__file__).resolve()), ELEVATED_APPLY_FLAG, token]
     rc, out = _run_elevated(args)
     if rc == _ERROR_CANCELLED:
         raise InstallError("uac_declined", "UAC 提权被取消, 未做任何改动; 可重新执行 `commands run host.install`")
@@ -3963,7 +4180,9 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
         "daemon_started": started,
         "daemon_running": running,
         "interpreter_warning": interpreter_warning(
-            spec["command"], env, elevated_task=not task_skipped
+            spec["command"], env,
+            elevated_task=not task_skipped,
+            acl_verified=_bundled_interpreter_acl_verified(root, spec["command"]),
         ),
         "source_digest": source_manifest["digest"],
         "runtime_backup_residual": residuals,
@@ -4227,6 +4446,7 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
         "task_python_exists": None,
         "task_python_matches": None,
         "task_signature_matches": False,
+        "interpreter_warning": "",
         # 增量可选字段(D11): 新布局给活动版本与保留版本目录清单, 旧扁平/缺失为 None/[]
         "active_version": None,
         "versions_kept": [],
@@ -4310,6 +4530,17 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
     if check_task:
         if not IS_WINDOWS:
             result["task_state"] = "unsupported"
+            # task-interpreter(§03 B1/D6): POSIX 仍不注册计划任务, 但把 marker 记录的自带解释器
+            # 如实展示并纳入告警判定(elevated_task=False, 只可能命中易变路径第一段, 不阻断)。
+            if marker is not None:
+                task_info = marker.get("task") if isinstance(marker.get("task"), dict) else {}
+                command = task_info.get("command")
+                if isinstance(command, str) and command:
+                    result["task_command"] = command
+                    result["task_python_exists"] = Path(command).is_file()
+                    result["task_python_matches"] = (
+                        os.path.normcase(command) == os.path.normcase(bundled_task_python(root))
+                    )
         else:
             try:
                 state = _task_state()
@@ -4324,12 +4555,15 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
                     result["task_python_exists"] = Path(command).is_file()
                     # F4: 裸命令名(旧任务靠 PATH)与 base_prefix 绝对路径(D13 新任务)分开求值,
                     # 任一侧命中即为匹配; _task_python() 抛 InstallError 时旧裸名仍须判 True。
+                    # task-interpreter(§03 B1): 自带解释器路径(<root>/python/...)为当前新任务口径,
+                    # 与旧裸名/base_prefix 口径并列, 不削弱对旧任务的兼容。
                     bare_match = os.path.normcase(command) == os.path.normcase(_resolve_python())
                     try:
                         absolute_match = os.path.normcase(command) == os.path.normcase(_task_python())
                     except (OSError, InstallError):
                         absolute_match = False
-                    result["task_python_matches"] = bool(bare_match or absolute_match)
+                    bundled_match = os.path.normcase(command) == os.path.normcase(bundled_task_python(root))
+                    result["task_python_matches"] = bool(bare_match or absolute_match or bundled_match)
                 # 复核签名的解释器口径固定为安装期 marker 记录的 command, 不随当前进程解释器变化:
                 # 系统 python 与 uv python 并存时运行 status 不应误报任务签名不一致。
                 recorded_command = command if isinstance(command, str) and command else None
@@ -4341,6 +4575,13 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
                     bool(expected) and str(marker.get("task_signature") or "") == expected
                 )
                 result["task_current"] = bool(state == "present" and result["task_signature_matches"])
+    # task-interpreter(§03 B3): 状态展示/告警判定的只读口径 —— 对 Windows 记录的自带解释器
+    # 走同一个 _bundled_acl_is_protected 实时判 DACL, 绝不只凭路径相等判 True; POSIX 恒 False。
+    result["interpreter_warning"] = interpreter_warning(
+        result["task_command"] or "", env,
+        elevated_task=IS_WINDOWS,
+        acl_verified=_bundled_interpreter_acl_verified(root, result["task_command"]),
+    )
     return result
 
 

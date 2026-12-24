@@ -12,7 +12,16 @@
 - test_interpreter_warning_flags_user_writable         当前用户可写目录下的解释器告警, 与易变路径告警叠加互不吞(F1)
 - test_task_python_returns_absolute_path               _task_python 返回 base_prefix 绝对路径(Windows pythonw/python.exe 回退, POSIX base_prefix/bin/python3 含版本化候选)
 - test_task_python_posix_prefers_base_prefix_bin        POSIX 优先 base_prefix/bin/python3(含版本化候选), 找不到才回退 sys.executable, 不取 clone venv(F2)
-- test_task_definition_command_is_absolute_base_prefix  _task_definition command 为 base_prefix 绝对路径, 不含 .venv/clone, XML <Command> 一致
+- test_task_definition_command_is_bundled_python        _task_definition command 为 <root>/python/pythonw.exe(自带), 不含 .venv/uv/python, XML <Command> 一致, 启动参数不加 -I(计划 §03 B)
+- test_task_definition_bundled_command_both_platforms   两平台 command/XML <Command> 与签名一致(Windows pythonw.exe / POSIX bin/python3), 启动参数不变(计划 §03 B)
+- test_posix_install_records_bundled_command_and_skips_task  POSIX 自带解释器写进 marker、task_skipped=True、无提权(计划 §03 B/D6)
+- test_interpreter_warning_acl_verified_semantics       acl_verified=True 只跳第二段、易变路径检查照常; 路径在 <root>\\python 但未核验仍告警; POSIX 自带路径不误报(计划 §03 B/§07)
+- test_install_and_inspect_acl_verified_wiring          install/inspect 走同一个 _bundled_acl_is_protected, 未核验不免报, POSIX 独立干净安装验证 marker 自带 bin/python3 与恒 False(计划 §03 B/§07)
+- test_elevated_bootstrap_python_bundled_and_fallback   elevated_bootstrap_python 自带可复用且 ACL 核验通过才用自带, 否则(含核验抛 OSError)回退 sys.executable 绝对路径(计划 §03 B/F2/F14)
+- test_bundled_acl_is_protected_readonly_branches       _bundled_acl_is_protected 目录/解释器文件只读 DACL 判据各分支, INHERITED_ACE=0x10, py_dir 存在但解释器文件缺失早拒, 读回失败不制造假成功(计划 §03 B/§07/F3/F6/F10/F15)
+- test_bundled_interpreter_acl_verified_direct          _bundled_interpreter_acl_verified 仅自带路径且 Windows ACL 核验通过才 True, 非自带路径不查 ACL(F11)
+- test_win_dacl_readback_winapi_stub                    ctypes.WinDLL 打桩直测 _win_dacl_readback/_current_user_sid_string: 签名/ACE/SID 解析、WinAPI 失败分支与 LocalFree(F5/F7/F8/F9/F16)
+- test_run_elevated_apply_windows_bundled_bootstrap     Windows _run_elevated_apply 无 root 走环境变量回退, ACL 核验通过用自带解释器否则回退 sys.executable(F12)
 - test_task_python_windows_prefers_pythonw_not_venv_executable  _task_python Windows 取 base_prefix/pythonw.exe(回退 python.exe), 不等于 venv 的 sys.executable
 - test_payload_roundtrip_and_rejects_garbage           提权载荷 base64+JSON 往返; 非法/超长/未知 schema/action 全拒(F1/F2)
 - test_apply_install_validates_payload_paths           提权侧 apply 校验安装根/暂存目录/文件名, 越界一律 bad_payload
@@ -29,7 +38,7 @@
 - test_install_daemon_running_guard_stops_or_blocks    旧进程守卫: 有任务时先停止再升级; 停不掉则拒绝且不覆盖运行时
 - test_install_blocks_foreign_daemon_without_task      无任务承载的旧进程: 新装直接拒绝且不创建运行时
 - test_install_uac_declined_keeps_nothing_for_retry    UAC 取消: 不改动运行时, 重试可继续
-- test_install_elevated_uses_absolute_python_command   提权子进程 args[0] 为 base_prefix 绝对路径, 不含 .venv/clone
+- test_install_elevated_uses_bootstrap_python_fallback 首装提权子进程 args[0] 回退 sys.executable 绝对路径, 不猜 base_prefix(计划 §03 B)
 - test_install_elevated_timeout_reports_and_not_registered  提权等待超时(124): 明确报错且不写 task_signature(F3)
 - test_install_task_query_failure_stops_install        计划任务查询失败: 报 task_query_failed 而不是当未注册(F6)
 - test_install_task_absent_after_register_raises       注册后复核仍缺失: 抛 task_register_failed 且标记签名留空(F3)
@@ -43,7 +52,7 @@
 - test_uninstall_daemon_guard_stops_or_blocks          卸载旧进程守卫: 有任务先停止再删; 停不掉/无任务在跑均拒绝且保留运行时
 - test_uninstall_task_query_failure_stops_uninstall    计划任务查询失败: 报错而不是跳过删任务留孤儿(F6)
 - test_uninstall_non_windows_skips_task                非 Windows 卸载: 跳过计划任务, 仍移除运行时
-- test_inspect_install_states                          inspect: 缺失/当前/过期/损坏/任务 present/unknown 与解释器字段
+- test_inspect_install_states                          inspect: 缺失/当前/过期/损坏/任务 present/unknown 与自带解释器字段(计划 §03 B)
 - test_inspect_signature_pinned_to_recorded_task_interpreter  inspect: 签名复核按 marker 记录的安装期解释器口径, 换解释器运行 status 不误报
 - test_inspect_signature_still_flags_non_interpreter_drift  inspect: data_dir 等非解释器字段漂移仍判签名不一致
 - test_inspect_bare_command_matches_when_task_python_raises  inspect: 旧裸命令名在 _task_python 抛 InstallError 时仍判 matches=True(F4)
@@ -114,7 +123,7 @@
 - test_launcher_verify_marker_full_branches                  启动器独立复核 schema/protocol_version 与 source_digest↔files 自洽及各类损坏分支(F14/F16)
 - test_harden_tree_acl_rejects_links                         _harden_tree_acl 拒绝符号链接/联接不跟随到树外(F12)
 - test_harden_layout_acl_links_and_failure_rollback          harden_layout_acl 拒绝 current/versions 符号链接且布局加固失败保留旧启动器无半加固态(F17/F18)
-- test_task_definition_script_and_signature_zero_drift        任务 XML script 路径仍指向固定启动器且 task_signature 对旧值零变化(layout-pointer)
+- test_task_definition_script_and_signature_zero_drift        任务 XML script 路径仍指向固定启动器; 签名因 command 切到自带解释器按计划 §03 B 更新并钉住(layout-pointer)
 - test_upgrade_commit_and_cleanup_keeps_current_plus_one      升级事务 ①~⑤ 通过=提交点, 清理更早版本目录保留当前+前1版, 顺序严格遵循 §03(install-tx)
 - test_deploy_failure_keeps_old_pointer_dir_task_daemon_intact ① 部署失败旧指针/旧版本目录/任务/daemon 全完好(26-12-21-0108 核心不变量, install-tx)
 - test_pointer_switch_failure_leaves_old_daemon_untouched     ② 切指针失败旧 daemon 毫发无损不触发停/启(install-tx)
@@ -142,7 +151,7 @@
 - test_inspect_corrupt_runtime                                   回归用例
 - test_inspect_flags_missing_task_interpreter                    回归用例
 - test_install_payload_carries_hashes_and_xml_to_child           回归用例
-- test_install_posix_home_python_no_elevation_warning            回归用例
+- test_install_posix_home_python_no_elevation_warning            POSIX elevated_task=False 下 HOME/pyenv 非自带路径不误报提权(计划 §03 B/D6)
 - test_install_register_failure_propagates_and_marker_unwritten  回归用例
 - test_internal_deploy_failure_keeps_baseline_intact             F20: 部署内部真实 sha256 校验失败时旧版本目录/指针/内容逐字节不变(issue 26-12-21-0108)。
 - test_issue_26_12_21_0108_deploy_failure_keeps_old_and_recovers  issue 26-12-21-0108 回归: 公共 install() 升级真实 sha256 失败全不变量+修源重试可恢复闭环(tests)
@@ -314,13 +323,23 @@ class _FakeFunc:
 
 
 def _assert_absolute_base_prefix_python(testcase, command):
-    """D13: 任务用解释器必须是 base_prefix 下的绝对路径、真实存在、不指向 clone venv。"""
+    """D13: base_prefix 系统解释器路径(旧任务/提权首装回退口径)必须是绝对路径、真实存在、不指向 clone venv。"""
     command = str(command)
     testcase.assertTrue(os.path.isabs(command), command)
     testcase.assertTrue(Path(command).is_relative_to(Path(sys.base_prefix)), command)
     testcase.assertTrue(os.path.isfile(command), command)
     testcase.assertNotIn(".venv", command)
     testcase.assertNotIn(str(SCRIPTS_DIR), command)
+
+
+def _assert_bundled_task_python(testcase, root, command):
+    """task-interpreter(§03 B1): 任务解释器必须是 <root>/python 下自带路径, 不含 .venv/uv/python 易变标记。"""
+    command = str(command)
+    testcase.assertEqual(command, hi.bundled_task_python(root))
+    testcase.assertTrue(os.path.isabs(command), command)
+    testcase.assertTrue(Path(command).is_relative_to(Path(root)), command)
+    testcase.assertNotIn(".venv", command)
+    testcase.assertNotIn("uv/python", command.lower().replace("\\", "/"))
 
 
 def _run_cli_uninstall(root, data_dir):
@@ -527,6 +546,10 @@ class InstallFlowBase(unittest.TestCase):
             return {"reused": True, "python_dir": str(py_dir)}
         py_dir.mkdir(parents=True, exist_ok=True)
         (py_dir / "fake_python_marker.txt").write_text("fake-bundled-python\n", encoding="utf-8")
+        # 自带解释器桩也落一个真实 exe, 让 task_python_exists 与 elevated_bootstrap_python 走真实路径
+        bundled_exe = py_dir / "pythonw.exe" if hi.IS_WINDOWS else py_dir / "bin" / "python3"
+        bundled_exe.parent.mkdir(parents=True, exist_ok=True)
+        bundled_exe.write_bytes(b"")
         files = hi._runtime_tree_manifest(py_dir)
         version = hi._current_python_version()
         manifest = {
@@ -753,7 +776,7 @@ class DefaultsAndManifestTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with mock.patch.object(hi, "_task_python", return_value=r"C:\Python\pythonw.exe"):
+            with mock.patch.object(hi, "bundled_task_python", return_value=r"C:\Python\pythonw.exe"):
                 spec_a = hi._task_definition(root, root / "data")
                 spec_b = hi._task_definition(root, root / "other-data")
             self.assertNotEqual(spec_a["signature"], spec_b["signature"])
@@ -873,14 +896,21 @@ class DefaultsAndManifestTest(unittest.TestCase):
                     hi._task_python()
             self.assertEqual(ctx.exception.code, "interpreter_missing")
 
-    def test_task_definition_command_is_absolute_base_prefix(self):
+    def test_task_definition_command_is_bundled_python(self):
+        # 计划 §03 B1: command 从 base_prefix 切到自带 python/pythonw.exe, 并随 build_task_xml 落到 <Command>
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with mock.patch.object(hi, "IS_WINDOWS", True):
                 spec = hi._task_definition(root, root / "data")
             command = str(spec["command"])
-            _assert_absolute_base_prefix_python(self, command)
+            _assert_bundled_task_python(self, root, command)
+            self.assertEqual(command, str(root / "python" / "pythonw.exe"))
             self.assertEqual(spec["working_dir"], str(hi.runtime_dir(root)))
+            # 任务启动参数保持 [script, "--data-dir", data_dir], 不加 -I(§03 B4)
+            self.assertEqual(
+                spec["arguments"],
+                hi.subprocess.list2cmdline([str(hi.runtime_dir(root) / "host_daemon.py"), "--data-dir", str(root / "data")]),
+            )
             xml = hi.build_task_xml(spec)
             expected_command_xml = hi.xml_escape(hi.subprocess.list2cmdline([command]))
             self.assertIn(f"<Command>{expected_command_xml}</Command>", xml)
@@ -1013,9 +1043,10 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(self.marker()["runtime_version"], hi.RUNTIME_VERSION)
 
     def test_install_task_signature_change_reregisters(self):
+        # 计划 §03 B1: command 纳入 task_signature, 命令变化触发重注册并回写 marker
         self.install()
         self.xmls.clear()
-        with mock.patch.object(hi, "_task_python", return_value=r"C:\other\pythonw.exe"):
+        with mock.patch.object(hi, "bundled_task_python", return_value=r"C:\other\pythonw.exe"):
             result = self.install()
         self.assertFalse(result["runtime_changed"])
         self.assertTrue(result["task_changed"])
@@ -1197,7 +1228,8 @@ class InstallFlowTest(InstallFlowBase):
         self.assertTrue(seen[0]["stop_daemon"])
         self.assertTrue(seen[0]["task_exists"])
 
-    def test_install_elevated_uses_absolute_python_command(self):
+    def test_install_elevated_uses_bootstrap_python_fallback(self):
+        # 计划 §03 B2: 首装自带运行时尚未落地, 提权子进程回退当前 sys.executable 绝对路径(不再猜 base_prefix)
         self.elevated = False
         seen: list[list[str]] = []
         real_main = hi.main
@@ -1211,7 +1243,8 @@ class InstallFlowTest(InstallFlowBase):
         with mock.patch.object(hi, "_run_elevated", side_effect=_spy):
             self.install()
         self.assertEqual(len(seen), 1)
-        _assert_absolute_base_prefix_python(self, seen[0][0])
+        self.assertEqual(os.path.normcase(seen[0][0]), os.path.normcase(os.path.abspath(sys.executable)))
+        self.assertTrue(os.path.isabs(seen[0][0]))
 
     def test_install_elevated_timeout_reports_and_not_registered(self):
         self.elevated = False
@@ -1278,7 +1311,7 @@ class InstallFlowTest(InstallFlowBase):
         old_marker = self.marker()
         self.start_calls = 0
         self.bump_source()
-        with mock.patch.object(hi, "_task_python", return_value=r"C:\other\pythonw.exe"):
+        with mock.patch.object(hi, "bundled_task_python", return_value=r"C:\other\pythonw.exe"):
             with mock.patch.object(
                 hi, "_update_version_marker_task",
                 side_effect=hi.InstallError("marker_write_failed", "假回写失败"),
@@ -1389,17 +1422,21 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(self.marker()["task_signature"], "")
 
     def test_install_posix_home_python_no_elevation_warning(self):
-        # F6: POSIX 计划任务被跳过(task_skipped), HOME/pyenv 下解释器不得误报 HighestAvailable 提权;
-        # 只有易变路径告警可保留, 且 env 必须真正传入才能参与用户可写判定。
+        # F6 + 计划 §03 B3: POSIX 计划任务被跳过(task_skipped), elevated_task=False;
+        # 自带 bin/python3 落在 HOME 下也不得误报 HighestAvailable 提权; 非自带 HOME/pyenv 路径
+        # 在 elevated_task=False 下同样不误报, 但 elevated_task=True 时门禁仍正常告警。
         with mock.patch.object(hi, "IS_WINDOWS", False), \
-                mock.patch.object(hi, "_task_python", return_value="/home/u/.local/bin/python3"), \
-                mock.patch.dict(self.env, {"HOME": "/home/u"}):
+                mock.patch.dict(self.env, {"HOME": str(self.base)}):
             result = self.install()
         self.assertTrue(result["task_skipped"])
         warning = result["interpreter_warning"]
         self.assertNotIn("HighestAvailable", warning)
         self.assertNotIn("提权执行", warning)
         self.assertNotIn("当前用户可写", warning)
+        self.assertEqual(warning, "")
+        self.assertNotIn("HighestAvailable", hi.interpreter_warning(
+            "/home/u/.local/bin/python3", {"HOME": "/home/u"}, elevated_task=False
+        ))
         # 同一路径在真实提权任务面(elevated_task=True)下仍会告警, 证明门禁而非判定逻辑被关掉
         self.assertIn("当前用户可写", hi.interpreter_warning(
             "/home/u/.local/bin/python3", {"HOME": "/home/u"}, elevated_task=True
@@ -2007,8 +2044,9 @@ class InspectTest(InstallFlowBase):
         self.assertEqual(current["version"], hi.RUNTIME_VERSION)
         self.assertEqual(current["task_state"], "present")
         self.assertTrue(current["task_current"])
-        self.assertEqual(current["task_command"], hi._task_python())
-        _assert_absolute_base_prefix_python(self, current["task_command"])
+        # 计划 §03 B1: 新任务 marker 记录自带解释器路径, status 展示与任务匹配口径同步切换
+        self.assertEqual(current["task_command"], hi.bundled_task_python(self.root))
+        _assert_bundled_task_python(self, self.root, current["task_command"])
         self.assertTrue(current["task_python_exists"])
         self.assertTrue(current["task_python_matches"])
 
@@ -2029,10 +2067,11 @@ class InspectTest(InstallFlowBase):
         for exe in (installed_python, other_python):
             exe.parent.mkdir(parents=True, exist_ok=True)
             exe.write_text("stub\n", encoding="utf-8")
-        with mock.patch.object(hi, "_task_python", return_value=str(installed_python)):
+        # 计划 §03 B1: 命令口径改为 bundled_task_python(root); 签名复核仍固定按 marker 记录的 command
+        with mock.patch.object(hi, "bundled_task_python", return_value=str(installed_python)):
             self.install()
             same = self.inspect()
-        with mock.patch.object(hi, "_task_python", return_value=str(other_python)):
+        with mock.patch.object(hi, "bundled_task_python", return_value=str(other_python)):
             other = self.inspect()
         self.assertEqual(same["task_command"], str(installed_python))
         self.assertTrue(same["task_signature_matches"])
@@ -2990,9 +3029,9 @@ class CliTest(InstallFlowBase):
 
     def test_cli_install_start_failure_warn(self):
         self.start_result = False
-        # 本用例只验「启动失败」错误口径; 把解释器钉到受保护路径, 避免本机 base_prefix 落在
-        # uv/python + 用户可写根时 F1/F3 产生与启动失败无关的 [WARN](见独立告警用例)。
-        with mock.patch.object(hi, "_task_python", return_value=r"C:\Program Files\Python313\pythonw.exe"):
+        # 本用例只验「启动失败」错误口径; 计划 §03 B3 下把自带解释器 ACL 核验钉为通过,
+        # 避免用户可写根产生与启动失败无关的 [WARN](见独立告警用例)。
+        with mock.patch.object(hi, "_bundled_acl_is_protected", return_value=True):
             rc, out = self.run_capture(cli.cmd_install, str(self.root))
         # 版本目录事务把启新失败视为提交点前失败: 回切指针并报 daemon_start_failed
         self.assertEqual(rc, 1, out)
@@ -3002,7 +3041,7 @@ class CliTest(InstallFlowBase):
         self.assertNotIn("当前用户可写", out)
 
         # 无变更且未尝试启动时不得谎报「启动失败」(非 Windows 降级即无启动尝试)
-        with mock.patch.object(hi, "_task_python", return_value=r"C:\Program Files\Python313\pythonw.exe"), \
+        with mock.patch.object(hi, "_bundled_acl_is_protected", return_value=True), \
                 mock.patch.object(hi, "IS_WINDOWS", False):
             rc, out = self.run_capture(cli.cmd_install, str(self.root))
         self.assertEqual(rc, 0, out)
@@ -3011,19 +3050,18 @@ class CliTest(InstallFlowBase):
         self.assertIn("本次未尝试启动", out)
 
     def test_cli_install_user_writable_interpreter_warn(self):
-        # F9: 正向集成 —— 用户可写/uv 解释器从 install() 的 interpreter_warning 一路输出到 CLI [WARN]
-        local = r"C:\Users\u\AppData\Local"
-        writable_python = local + r"\uv\python\cpython-3.13\pythonw.exe"
-        # install() 侧: env 注入 LOCALAPPDATA, 断言结果中告警非空且含「当前用户可写」
-        with mock.patch.object(hi, "_task_python", return_value=writable_python), \
-                mock.patch.dict(self.env, {"LOCALAPPDATA": local}):
+        # F9 + 计划 §03 B3: 自带解释器路径落在用户可写根且 ACL 未核验通过时,
+        # 告警从 install() 的 interpreter_warning 一路输出到 CLI [WARN], 不制造假成功
+        local = str(self.base)
+        with mock.patch.dict(self.env, {"LOCALAPPDATA": local}), \
+                mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False):
             result = self.install()
         self.assertIn("当前用户可写", result["interpreter_warning"])
         self.assertIn("HighestAvailable", result["interpreter_warning"])
-        self.assertIn("易被重建", result["interpreter_warning"])
-        # cmd_install 侧: os.environ 注入 HOME/LOCALAPPDATA, stdout 必须含 [WARN] 与「当前用户可写」
-        with mock.patch.object(hi, "_task_python", return_value=writable_python), \
-                mock.patch.dict(os.environ, {"LOCALAPPDATA": local}, clear=False):
+        self.assertNotIn("易被重建", result["interpreter_warning"])
+        # cmd_install 侧: os.environ 注入 LOCALAPPDATA, stdout 必须含 [WARN] 与「当前用户可写」
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": local}, clear=False), \
+                mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False):
             rc, out = self.run_capture(cli.cmd_install, str(self.root))
         self.assertEqual(rc, 0, out)
         self.assertIn("[WARN]", out)
@@ -4433,18 +4471,18 @@ class LayoutPointerTests(unittest.TestCase):
             verdir_renamed.rename(verdir)
 
     def test_task_definition_script_and_signature_zero_drift(self):
-        """任务 XML script 路径仍指向固定启动器且 task_signature 对旧值零变化。"""
-        python_exe = r"C:\Users\movef\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\pythonw.exe"
+        """任务 XML script 路径仍指向固定启动器; 签名按计划 §03 B1 因 command 切到自带解释器而更新并在此钉住。"""
         demo_root = Path("C:/tmp/demo-root")
         with mock.patch.object(hi, "_current_user", return_value=r"WIN11ATE\movef"), \
-                mock.patch.object(hi, "_task_python", return_value=python_exe):
+                mock.patch.object(hi, "IS_WINDOWS", True):
             spec = hi._task_definition(demo_root, demo_root)
+        self.assertEqual(spec["command"], str(demo_root / "python" / "pythonw.exe"))
         self.assertEqual(spec["script"], str(demo_root / "runtime" / "host_daemon.py"))
         self.assertEqual(hi.launcher_path(demo_root), Path(spec["script"]))
         self.assertIn(str(demo_root / "runtime" / "host_daemon.py"), spec["arguments"])
         self.assertEqual(
             spec["signature"],
-            "0aa6bf2eb45db982674336c940c78c65b75f64f204495af1ee26d9fe31682659",
+            "e671913edfb15a61ca680de47a5c8ebd40abd93cb129c9e4be149e4521864970",
         )
 
 
@@ -7443,6 +7481,475 @@ class BundledPythonRealSmokeTest(unittest.TestCase):
         sc_spy.assert_not_called()
         coll_spy.assert_not_called()
         self.assertEqual(manifest_path.stat().st_mtime_ns, mtime_before)
+
+
+class TaskInterpreterTests(InstallFlowBase):
+    """task-interpreter(计划 §03 主线 B): 任务解释器切换、提权自举与 acl_verified 告警纠偏。"""
+
+    def test_task_definition_bundled_command_both_platforms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_dir = root / "data"
+            for is_win, expected_rel in ((True, "python/pythonw.exe"), (False, "python/bin/python3")):
+                with mock.patch.object(hi, "IS_WINDOWS", is_win):
+                    spec = hi._task_definition(root, data_dir)
+                    command = str(spec["command"])
+                    self.assertEqual(command, str(root / Path(expected_rel)))
+                    _assert_bundled_task_python(self, root, command)
+                    # 计划 §03 B4: 启动参数保持 [script, "--data-dir", data_dir], 不加 -I
+                    self.assertEqual(
+                        spec["arguments"],
+                        hi.subprocess.list2cmdline([
+                            str(hi.runtime_dir(root) / "host_daemon.py"), "--data-dir", str(data_dir),
+                        ]),
+                    )
+                    expected_xml_command = hi.xml_escape(hi.subprocess.list2cmdline([command]))
+                    self.assertIn(f"<Command>{expected_xml_command}</Command>", hi.build_task_xml(spec))
+                    bare = {k: v for k, v in spec.items() if k != "signature"}
+                    self.assertEqual(spec["signature"], hi.host_protocol.HOST_VERSION.task_signature(bare))
+
+    def test_posix_install_records_bundled_command_and_skips_task(self):
+        """计划 §03 B1/D6: POSIX 仍 task_skipped=True, 仅把自带解释器写进 marker 供展示与告警判定。"""
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            result = self.install()
+        self.assertTrue(result["task_skipped"])
+        self.assertEqual(result["task_state"], "unsupported")
+        self.assertEqual(result["interpreter_warning"], "")
+        self.assertEqual(self.elevated_calls, 0)
+        marker = self.marker()
+        expected = str(self.root / "python" / "bin" / "python3")
+        self.assertEqual(marker["task"]["command"], expected)
+        self.assertTrue(Path(expected).is_file())
+        self.assertEqual(marker["task_signature"], "")  # 跳过任务注册时签名保持空(D13 现行语义)
+        self.assertEqual(hi.interpreter_warning(expected, {"HOME": str(self.base)}, elevated_task=False), "")
+
+    def test_elevated_bootstrap_python_bundled_and_fallback(self):
+        """计划 §03 B2 / F2: 自带可复用且 ACL 写保护核验通过才用自带路径, 否则回退 sys.executable。"""
+        with mock.patch.object(hi, "IS_WINDOWS", True):
+            self._fake_deploy_bundled_runtime(self.root, sys.base_prefix)
+            bundled = hi.bundled_task_python(self.root)
+            self.assertTrue(Path(bundled).is_file())
+            # ACL 未核验通过 -> 不把提权执行切到自带解释器, 回退 sys.executable 绝对路径
+            with mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False) as acl:
+                self.assertEqual(
+                    os.path.normcase(hi.elevated_bootstrap_python(self.root)),
+                    os.path.normcase(os.path.abspath(sys.executable)),
+                )
+                acl.assert_called_once_with(self.root)
+            # ACL 写保护实测通过 -> 切到自带 pythonw.exe
+            with mock.patch.object(hi, "_bundled_acl_is_protected", return_value=True) as acl:
+                self.assertEqual(hi.elevated_bootstrap_python(self.root), bundled)
+                acl.assert_called_once_with(self.root)
+            # F14: ACL 核验抛 OSError -> 兜底回退 sys.executable 绝对路径
+            with mock.patch.object(hi, "_bundled_acl_is_protected", side_effect=OSError("denied")) as acl:
+                self.assertEqual(
+                    os.path.normcase(hi.elevated_bootstrap_python(self.root)),
+                    os.path.normcase(os.path.abspath(sys.executable)),
+                )
+                acl.assert_called_once_with(self.root)
+            # 清单缺失 -> 回退当前 sys.executable 绝对路径(且不查 ACL)
+            hi.bundled_python_manifest_path(self.root).unlink()
+            with mock.patch.object(hi, "_bundled_acl_is_protected", side_effect=AssertionError("不应查 ACL")):
+                self.assertEqual(
+                    os.path.normcase(hi.elevated_bootstrap_python(self.root)),
+                    os.path.normcase(os.path.abspath(sys.executable)),
+                )
+            # 清单损坏(文件内容被改) -> 同样回退
+            self._fake_deploy_bundled_runtime(self.root, sys.base_prefix)
+            (hi.bundled_python_dir(self.root) / "fake_python_marker.txt").write_text("tampered", encoding="utf-8")
+            with mock.patch.object(hi, "_bundled_acl_is_protected", side_effect=AssertionError("不应查 ACL")):
+                self.assertEqual(
+                    os.path.normcase(hi.elevated_bootstrap_python(self.root)),
+                    os.path.normcase(os.path.abspath(sys.executable)),
+                )
+            # sys.executable 即便给相对形态也归一成绝对路径
+            with mock.patch.object(hi.sys, "executable", "relative/python.exe"):
+                self.assertTrue(os.path.isabs(hi.elevated_bootstrap_python(self.root)))
+
+        # POSIX 无提权子进程: _run_elevated_apply 维持 _apply_inprocess, 不触发 bootstrap/提权
+        sentinel = {"inprocess": True}
+        with mock.patch.object(hi, "IS_WINDOWS", False), \
+                mock.patch.object(hi, "_apply_inprocess", return_value=sentinel) as inproc, \
+                mock.patch.object(hi, "elevated_bootstrap_python", side_effect=AssertionError("POSIX 不应调用")), \
+                mock.patch.object(hi, "_run_elevated", side_effect=AssertionError("POSIX 不应提权")):
+            self.assertIs(hi._run_elevated_apply({"root": str(self.root)}), sentinel)
+        inproc.assert_called_once_with({"root": str(self.root)})
+
+    def test_interpreter_warning_acl_verified_semantics(self):
+        """计划 §03 B3 / §07: acl_verified=True 只跳过第二段, 易变路径检查照常; 路径在 <root>\\python 但未核验仍告警。"""
+        env = {"LOCALAPPDATA": r"C:\Users\u\AppData\Local", "APPDATA": r"C:\Users\u\AppData\Roaming"}
+        bundled_like = r"C:\Users\u\AppData\Local\commands-host\python\pythonw.exe"
+        # 路径在 <root>\python 下但 acl_verified=False: 第二段告警必须在, 不凭路径免报
+        unverified = hi.interpreter_warning(bundled_like, env, elevated_task=True, acl_verified=False)
+        self.assertIn("当前用户可写", unverified)
+        self.assertIn("HighestAvailable", unverified)
+        # ACL 已核验通过: 第二段消失, 返回空
+        self.assertEqual(hi.interpreter_warning(bundled_like, env, elevated_task=True, acl_verified=True), "")
+        # 易变路径检查照常跑: 即使 acl_verified=True 也不吞第一段
+        unstable = r"C:\Users\u\AppData\Roaming\uv\python\cpython-3.13\pythonw.exe"
+        self.assertIn(
+            "易被重建",
+            hi.interpreter_warning(unstable, env, elevated_task=True, acl_verified=True),
+        )
+        # 未传 True 的既有全部用例口径不变
+        self.assertIn("当前用户可写", hi.interpreter_warning(unstable, env))
+        self.assertIn("易被重建", hi.interpreter_warning(unstable, env))
+        # POSIX: 自带 bin/python3 返回空; HOME/pyenv 非自带路径不误报提权告警
+        posix_env = {"HOME": "/home/u"}
+        self.assertEqual(
+            hi.interpreter_warning("/home/u/commands-host/python/bin/python3", posix_env,
+                                   elevated_task=False, acl_verified=False),
+            "",
+        )
+        self.assertEqual(
+            hi.interpreter_warning("/home/u/.pyenv/versions/3.13/bin/python3", posix_env,
+                                   elevated_task=False, acl_verified=False),
+            "",
+        )
+
+    def test_install_and_inspect_acl_verified_wiring(self):
+        """计划 §03 B3 / §07: install/inspect 走同一个 _bundled_acl_is_protected, 未核验不免报, POSIX 恒 False。"""
+        env = {"LOCALAPPDATA": str(self.base)}
+        with mock.patch.dict(self.env, env), \
+                mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False) as acl:
+            result = self.install()
+            self.assertIn("当前用户可写", result["interpreter_warning"])
+            self.assertIn("HighestAvailable", result["interpreter_warning"])
+            info = self.inspect()
+            self.assertIn("当前用户可写", info["interpreter_warning"])
+            self.assertIn("HighestAvailable", info["interpreter_warning"])
+            self.assertEqual(info["task_command"], hi.bundled_task_python(self.root))
+        self.assertGreaterEqual(acl.call_count, 2)
+        acl.assert_any_call(self.root)
+        # ACL 核验通过时两段告警均不出现(自带路径无易变标记)
+        with mock.patch.dict(self.env, env), \
+                mock.patch.object(hi, "_bundled_acl_is_protected", return_value=True):
+            verified = self.install()
+            self.assertEqual(verified["interpreter_warning"], "")
+            self.assertEqual(self.inspect()["interpreter_warning"], "")
+        # 绝不只凭路径相等判 True: 自带路径 + 只读 DACL 核验 False 时告警仍在
+        with mock.patch.dict(self.env, env), \
+                mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False):
+            self.assertEqual(self.inspect()["task_command"], hi.bundled_task_python(self.root))
+            self.assertIn("当前用户可写", self.inspect()["interpreter_warning"])
+        # POSIX 恒 False: 用独立干净 root/env 从零安装到 marker, 不与前面 Windows marker 混用
+        # (同 root 下 Windows marker 幂等复用会让 inspect 读回 pythonw.exe, 应属 legacy-migrate 纠偏范围)
+        posix_root = self.base / "posix-install"
+        posix_env = {
+            "COMMANDS_HOST_INSTALL_DIR": str(posix_root),
+            "COMMANDS_HOST_DATA_DIR": str(self.base / "posix-data"),
+            "HOME": str(self.base),
+        }
+        real_manifest = hi.build_source_manifest
+
+        def _posix_inspect():
+            with mock.patch.object(hi, "build_source_manifest",
+                                   side_effect=lambda *a, **k: real_manifest(str(self.src))):
+                return hi.inspect_install(str(posix_root), environ=posix_env)
+
+        with mock.patch.object(hi, "IS_WINDOWS", False), \
+                mock.patch.object(hi, "_bundled_acl_is_protected", side_effect=AssertionError("POSIX 恒 False")):
+            posix_result = hi.install(str(posix_root), source_dir=str(self.src), environ=posix_env)
+            posix_info = _posix_inspect()
+        self.assertTrue(posix_result["task_skipped"])
+        self.assertEqual(posix_result["task_state"], "unsupported")
+        self.assertEqual(posix_result["interpreter_warning"], "")
+        self.assertEqual(posix_info["interpreter_warning"], "")
+        expected_posix_cmd = str(posix_root / "python" / "bin" / "python3")
+        self.assertEqual(posix_info["task_command"], expected_posix_cmd)
+        posix_marker = hi.resolve_active_version(posix_root)["marker"]
+        self.assertEqual(posix_marker["task"]["command"], expected_posix_cmd)
+        self.assertTrue(Path(expected_posix_cmd).is_file())
+
+    def test_bundled_acl_is_protected_readonly_branches(self):
+        """_bundled_acl_is_protected 只读 DACL 判据各分支; 任何未核验通过情形一律 False。"""
+        self.assertEqual(hi._WIN_INHERITED_ACE, 0x10, "INHERITED_ACE 必须是 WinNT.h 的 0x10")
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            self.assertFalse(hi._bundled_acl_is_protected(self.root))
+        exe_path = hi.bundled_python_dir(self.root) / "pythonw.exe"
+        exe_path.parent.mkdir(parents=True, exist_ok=True)
+        exe_path.write_bytes(b"")
+        user_sid = "S-1-5-21-USER"
+        protected = ("S-1-5-32-544", hi._WIN_SE_DACL_PROTECTED, [
+            (0, 0, 0x00120089, "S-1-5-18"),   # SY read
+            (0, 0, 0x001F01FF, "S-1-5-32-544"),  # BA full
+            (0, 0, 0x00120089, "S-1-5-32-545"),  # BU read+execute(GRGX)
+        ])
+        # 解释器文件由 _RUNTIME_ACL_SDDL 的 OICI 继承 ACE 而来, 属主 BA 且无 blocked 写 ACE 即通过
+        protected_exe = ("S-1-5-32-544", 0, [
+            (0, 0x10, 0x00120089, "S-1-5-32-545"),  # 继承的 BU GRGX
+            (0, 0x10, 0x001F01FF, "S-1-5-32-544"),  # 继承的 BA full
+        ])
+
+        def _win_readback(readback, *, exe_override=None):
+            def _dispatch(p):
+                if Path(p) == exe_path:
+                    return exe_override if exe_override is not None else protected_exe
+                return readback
+            return _dispatch
+
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_current_user_sid_string", return_value=user_sid), \
+                mock.patch.object(hi, "_win_dacl_readback", side_effect=_win_readback(protected)):
+            self.assertTrue(hi._bundled_acl_is_protected(self.root))
+
+        # 守卫: root / py_dir / exe 任一为链接或 py_dir 缺失 -> False, 不读 DACL
+        for label, target in (("root", self.root), ("py_dir", exe_path.parent), ("exe", exe_path)):
+            with self.subTest(link_guard=label), \
+                    mock.patch.object(hi, "IS_WINDOWS", True), \
+                    mock.patch.object(hi, "_is_link_or_junction",
+                                      side_effect=lambda p: Path(p) == target), \
+                    mock.patch.object(hi, "_win_dacl_readback",
+                                      side_effect=AssertionError("链接守卫应先拒绝")):
+                self.assertFalse(hi._bundled_acl_is_protected(self.root))
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "bundled_python_dir", return_value=self.base / "no-such-py"), \
+                mock.patch.object(hi, "_win_dacl_readback",
+                                  side_effect=AssertionError("缺失 py_dir 应先拒绝")):
+            self.assertFalse(hi._bundled_acl_is_protected(self.root))
+        # F15: py_dir 存在但自带解释器文件缺失 -> False 且不读 DACL
+        exe_path.unlink()
+        try:
+            with mock.patch.object(hi, "IS_WINDOWS", True), \
+                    mock.patch.object(hi, "_win_dacl_readback",
+                                      side_effect=AssertionError("缺失解释器文件应先拒绝")):
+                self.assertFalse(hi._bundled_acl_is_protected(self.root))
+        finally:
+            exe_path.write_bytes(b"")
+
+        bad_dir_results = [
+            ((user_sid, hi._WIN_SE_DACL_PROTECTED, []), "属主为当前用户"),
+            (("", hi._WIN_SE_DACL_PROTECTED, []), "空 owner"),
+            (("S-1-5-32-544", 0, []), "DACL 未受保护"),
+            (("S-1-5-32-544", hi._WIN_SE_DACL_PROTECTED, [(0, 0, 0x001F01FF, user_sid)]), "当前用户写 ACE"),
+            (("S-1-5-32-544", hi._WIN_SE_DACL_PROTECTED, [(0, 0, 0x001F01FF, "S-1-5-32-545")]), "BU 写 ACE"),
+            (("S-1-5-32-544", hi._WIN_SE_DACL_PROTECTED, [(0, 0, 0x001F01FF, "S-1-1-0")]), "Everyone 写 ACE"),
+            (("S-1-5-32-544", hi._WIN_SE_DACL_PROTECTED, [(0, 0x10, 0x00120089, "S-1-5-32-545")]), "目录含继承 ACE"),
+        ]
+        for bad, label in bad_dir_results:
+            with self.subTest(dir_case=label):
+                with mock.patch.object(hi, "IS_WINDOWS", True), \
+                        mock.patch.object(hi, "_current_user_sid_string", return_value=user_sid), \
+                        mock.patch.object(hi, "_win_dacl_readback", side_effect=_win_readback(bad)):
+                    self.assertFalse(hi._bundled_acl_is_protected(self.root), label)
+
+        # root 与 py_dir 分别受保护/非受保护 -> 任一不合规即 False
+        for label, root_res, py_res in (
+            ("root_ok_py_bad", protected, ("S-1-5-32-544", 0, [])),
+            ("root_bad_py_ok", ("S-1-5-32-544", 0, []), protected),
+        ):
+            with self.subTest(mismatch=label):
+                def _mismatch(p, root_res=root_res, py_res=py_res):
+                    if Path(p) == self.root:
+                        return root_res
+                    if Path(p) == exe_path.parent:
+                        return py_res
+                    return protected_exe
+                with mock.patch.object(hi, "IS_WINDOWS", True), \
+                        mock.patch.object(hi, "_current_user_sid_string", return_value=user_sid), \
+                        mock.patch.object(hi, "_win_dacl_readback", side_effect=_mismatch):
+                    self.assertFalse(hi._bundled_acl_is_protected(self.root))
+
+        # F3: 解释器文件自身属主/写 ACE 核验(允许继承 ACE, 但不许 blocked 写 ACE 或属主失守)
+        bad_exe_results = [
+            (("", 0, []), "exe 空 owner"),
+            ((user_sid, 0, []), "exe 属主为当前用户"),
+            (("S-1-1-0", 0, []), "exe 属主为 Everyone"),
+            (("S-1-5-32-544", 0, [(0, 0x10, 0x001F01FF, user_sid)]), "exe 继承当前用户写 ACE"),
+            (("S-1-5-32-544", 0, [(0, 0x10, 0x001F01FF, "S-1-5-32-545")]), "exe 继承 BU 写 ACE"),
+            (("S-1-5-32-544", 0, [(0, 0x10, 0x001F01FF, "S-1-1-0")]), "exe 继承 Everyone 写 ACE"),
+        ]
+        for bad_exe, label in bad_exe_results:
+            with self.subTest(exe_case=label):
+                with mock.patch.object(hi, "IS_WINDOWS", True), \
+                        mock.patch.object(hi, "_current_user_sid_string", return_value=user_sid), \
+                        mock.patch.object(hi, "_win_dacl_readback",
+                                          side_effect=_win_readback(protected, exe_override=bad_exe)):
+                    self.assertFalse(hi._bundled_acl_is_protected(self.root), label)
+
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_current_user_sid_string", return_value=user_sid), \
+                mock.patch.object(hi, "_win_dacl_readback", side_effect=OSError("denied")):
+            self.assertFalse(hi._bundled_acl_is_protected(self.root))  # 读回失败不制造假成功
+
+    def test_bundled_interpreter_acl_verified_direct(self):
+        """F11: _bundled_interpreter_acl_verified 仅自带解释器路径且 Windows ACL 核验通过才为 True。"""
+        bundled = hi.bundled_task_python(self.root)
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_bundled_acl_is_protected", return_value=True) as acl:
+            self.assertTrue(hi._bundled_interpreter_acl_verified(self.root, bundled))
+            acl.assert_called_once_with(self.root)
+            for other in (str(self.root / "other" / "pythonw.exe"), "", None, 123, []):
+                with self.subTest(command=repr(other)):
+                    acl.reset_mock()
+                    self.assertFalse(hi._bundled_interpreter_acl_verified(self.root, other))
+                    acl.assert_not_called()
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False):
+            self.assertFalse(hi._bundled_interpreter_acl_verified(self.root, bundled))
+        with mock.patch.object(hi, "IS_WINDOWS", False), \
+                mock.patch.object(hi, "_bundled_acl_is_protected",
+                                  side_effect=AssertionError("POSIX 恒 False")):
+            self.assertFalse(hi._bundled_interpreter_acl_verified(self.root, hi.bundled_task_python(self.root)))
+
+    def test_win_dacl_readback_winapi_stub(self):
+        """F9: 直接打桩 ctypes.WinDLL, 覆盖正常 SID/ACE 解析、GetSecurityDescriptorControl 签名、各失败分支与 LocalFree。"""
+        import ctypes
+        from ctypes import wintypes
+
+        class _FakeAce(ctypes.Structure):
+            _fields_ = [
+                ("AceType", ctypes.c_ubyte), ("AceFlags", ctypes.c_ubyte),
+                ("AceSize", wintypes.USHORT), ("Mask", wintypes.DWORD), ("SidStart", wintypes.DWORD),
+            ]
+
+        class _FakeDll:
+            def __init__(self, free_calls):
+                self.free_calls = free_calls
+                self.gnsi_rc = 0
+                self.control_ok = True
+                self.control_value = hi._WIN_SE_DACL_PROTECTED
+                self.get_acl_ok = True
+                self.get_ace_ok = True
+                self.convert_ok = True
+                self.open_token_ok = True
+                self.get_token_ok = True
+                self.ace_count = 1
+                self.sid_text = "S-1-5-21-USER"
+                self.control_sig = None
+                self.ace_buf = _FakeAce(0, 0, ctypes.sizeof(_FakeAce), 0x00120089, 1)
+                self.ace_addr = ctypes.addressof(self.ace_buf)
+
+            def __getattr__(self, item):
+                fn = lambda *a, **k: self._call(item, a)
+                setattr(self, item, fn)
+                return fn
+
+            def _call(self, name, args):
+                if name == "GetNamedSecurityInfoW":
+                    if self.gnsi_rc:
+                        return self.gnsi_rc
+                    args[3]._obj.value = 0x1000
+                    args[5]._obj.value = 0x2000
+                    args[7]._obj.value = 0x3000
+                    return 0
+                if name == "GetSecurityDescriptorControl":
+                    self.control_sig = list(self.GetSecurityDescriptorControl.argtypes)
+                    if not self.control_ok:
+                        return 0
+                    args[1]._obj.value = self.control_value
+                    return 1
+                if name == "ConvertSidToStringSidW":
+                    if not self.convert_ok:
+                        return 0
+                    args[1]._obj.value = self.sid_text
+                    return 1
+                if name == "GetAclInformation":
+                    if not self.get_acl_ok:
+                        return 0
+                    args[1]._obj.AceCount = self.ace_count
+                    return 1
+                if name == "GetAce":
+                    if not self.get_ace_ok:
+                        return 0
+                    args[2]._obj.value = self.ace_addr
+                    return 1
+                if name == "LocalFree":
+                    self.free_calls.append(args[0])
+                    return None
+                if name == "GetCurrentProcess":
+                    return 0x42
+                if name == "OpenProcessToken":
+                    return 1 if self.open_token_ok else 0
+                if name == "GetTokenInformation":
+                    return 1 if self.get_token_ok else 0
+                if name == "CloseHandle":
+                    return 1
+                return 1
+
+        free_calls: list = []
+        adv = _FakeDll(free_calls)
+        kern = _FakeDll(free_calls)
+        dlls = {"advapi32": adv, "kernel32": kern}
+
+        with mock.patch.object(hi.ctypes, "WinDLL", side_effect=lambda name, **k: dlls[name]):
+            owner, control, aces = hi._win_dacl_readback(r"C:\fake\root")
+            self.assertEqual(adv.control_sig, [
+                ctypes.c_void_p, ctypes.POINTER(wintypes.WORD), ctypes.POINTER(wintypes.DWORD),
+            ])
+            self.assertEqual(owner, "S-1-5-21-USER")
+            self.assertEqual(control, hi._WIN_SE_DACL_PROTECTED)
+            self.assertEqual(aces, [(0, 0, 0x00120089, "S-1-5-21-USER")])
+            # owner SID + ACE SID + SD 共 3 次 LocalFree
+            self.assertEqual(len(free_calls), 3)
+
+            # 各 WinAPI 失败分支 -> OSError, 且 sd 仍被 LocalFree 释放
+            for label, attr, value, expect, freed in (
+                ("GetNamedSecurityInfoW", "gnsi_rc", 5, "GetNamedSecurityInfoW 失败", 0),
+                ("GetSecurityDescriptorControl", "control_ok", False, "GetSecurityDescriptorControl 失败", 1),
+                ("GetAclInformation", "get_acl_ok", False, "GetAclInformation 失败", 2),
+                ("GetAce", "get_ace_ok", False, "GetAce 失败", 2),
+            ):
+                with self.subTest(fail=label):
+                    before = len(free_calls)
+                    setattr(adv, attr, value)
+                    try:
+                        with self.assertRaises(OSError) as ctx:
+                            hi._win_dacl_readback(r"C:\fake\root")
+                        self.assertIn(expect, str(ctx.exception))
+                        self.assertEqual(len(free_calls), before + freed)
+                    finally:
+                        setattr(adv, attr, 0 if attr == "gnsi_rc" else True)
+
+            # ConvertSidToStringSidW 转换失败 -> owner/ACE sid 为空串但不抛
+            adv.convert_ok = False
+            owner, _control, aces = hi._win_dacl_readback(r"C:\fake\root")
+            self.assertEqual(owner, "")
+            self.assertEqual(aces[0][3], "")
+            adv.convert_ok = True
+
+            # _current_user_sid_string 正常与失败分支 + LocalFree
+            before = len(free_calls)
+            self.assertEqual(hi._current_user_sid_string(), "S-1-5-21-USER")
+            self.assertEqual(len(free_calls), before + 1, "SID 字符串缓冲区必须 LocalFree 释放一次")
+            for label, attr in (("OpenProcessToken", "open_token_ok"), ("GetTokenInformation", "get_token_ok")):
+                with self.subTest(token_fail=label):
+                    before = len(free_calls)
+                    setattr(adv, attr, False)
+                    with self.assertRaises(OSError):
+                        hi._current_user_sid_string()
+                    self.assertEqual(len(free_calls), before)
+                    setattr(adv, attr, True)
+            adv.convert_ok = False
+            with self.assertRaises(OSError):
+                hi._current_user_sid_string()
+            adv.convert_ok = True
+
+    def test_run_elevated_apply_windows_bundled_bootstrap(self):
+        """F12: Windows 提权分支无 root payload 走环境变量回退; ACL 核验通过才用自带解释器, 否则回退 sys.executable。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._fake_deploy_bundled_runtime(root, sys.base_prefix)
+            with mock.patch.object(hi, "IS_WINDOWS", True), \
+                    mock.patch.dict(os.environ, {"COMMANDS_HOST_INSTALL_DIR": str(root)}, clear=False), \
+                    mock.patch.object(hi, "_run_elevated", return_value=(0, "")) as run:
+                # 无 root payload -> _resolve_root(None, os.environ) 回退到环境变量指定的 root
+                with mock.patch.object(hi, "_bundled_python_reusable",
+                                       wraps=hi._bundled_python_reusable) as reusable:
+                    hi._run_elevated_apply({"schema": hi.PAYLOAD_SCHEMA})
+                reusable.assert_called_once_with(str(root))
+                self.assertEqual(run.call_args.args[0][1], str(Path(hi.__file__).resolve()))
+                # ACL 未通过 -> 回退 sys.executable
+                with mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False):
+                    hi._run_elevated_apply({"root": str(root)})
+                self.assertEqual(
+                    os.path.normcase(run.call_args.args[0][0]),
+                    os.path.normcase(os.path.abspath(sys.executable)),
+                )
+                # ACL 通过 -> args[0] 等于 bundled_task_python(root)
+                with mock.patch.object(hi, "_bundled_acl_is_protected", return_value=True):
+                    hi._run_elevated_apply({"root": str(root)})
+                self.assertEqual(run.call_args.args[0][0], hi.bundled_task_python(root))
 
 
 if __name__ == "__main__":

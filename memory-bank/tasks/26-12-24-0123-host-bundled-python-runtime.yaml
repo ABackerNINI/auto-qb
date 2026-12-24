@@ -12,9 +12,9 @@ steps:
   evidence: 实现自带 Python 运行时采集/递归清单/冷启动自检/事务落盘与 D7 幂等并接入 apply 链路：_collect_python_runtime(:1779)、_runtime_tree_manifest(:1870)、_self_check_bundled_python(:1929)、_apply_bundle_python_tx(:2121)、_deploy_bundled_runtime(:2323)；单测 test_host_install.py 282 passed/2 skipped/131 subtests、test_host_cli.py 24 passed、test.commands host 包并集 520 passed/8 skipped；Linux Docker 常驻容器真实 uv CPython 3.13.18 POSIX bin/python3 无 LD_LIBRARY_PATH 冷启动通过(sys.prefix 指向自带 python/、零符号链接、695 文件、二次幂等 reused=true)。
   updated: 2026-12-24 02:50
 - id: task-interpreter
-  state: open
-  evidence: ''
-  updated: 2026-12-24 01:23
+  state: done
+  evidence: 实现任务解释器切换与告警纠偏：_task_definition 固定用 bundled_task_python(root) 并纳入 task_signature、Windows XML Command 指向自带 pythonw.exe；新增 elevated_bootstrap_python(root) 供 Windows UAC 提权子进程(自带完整可用优先, 首装回退 sys.executable 绝对路径, POSIX 维持 _apply_inprocess)；interpreter_warning 新增 acl_verified 并接进 install/inspect, 配只读 _bundled_acl_is_protected/_bundled_interpreter_acl_verified(POSIX 恒 False, 不凭路径相等免报)；POSIX 仍 task_skipped/elevated_task=False 且 marker 记录自带 bin/python3。单测 test_host_install.py 301 passed/2 skipped/150 subtests、test_host_cli.py 24 passed、test.commands host 包并集 539 passed。
+  updated: 2026-12-24 03:34
 - id: root-acl
   state: open
   evidence: ''
@@ -63,5 +63,16 @@ events:
   step: ''
   from: ''
   to: runtime-copy 步骤实施与评审闭环：实现自带 Python 运行时采集/递归清单/冷启动自检/事务落盘与 D7 幂等并接入 apply 链路，双平台单测与 Docker uv CPython 真跑通过；评审 r1 收 10 条(major 2/minor 8)引文 10/10 PASS、r2 复评收 3 条 minor 引文 3/3 PASS，共修 13/入池 0/blocker 0。发现×修复对照：F1(major,先上ACL前路径链接/越界校验)→新增 _protect_acl 自证落在安装根内；F2(minor,自检结果文件防护)→O_EXCL|O_NOFOLLOW 独占创建+lstat 复核；F3(major,use_acl 显式分支)→改 bool(apply_acl)；F4(minor,POSIX .so 执行位)→.so/.so.* 置 0755；F5–F10(minor 测试缺口)→补 IS_WINDOWS patch、回滚失败、非法版本、重建触发、双平台路径、Popen 异常、源缺失与 unsafe_path 用例；F11–F13(r2 minor 测试缺口)→补真子进程结果文件守卫、部署链接拒绝与 ACL 调用、os.open 异常用例；测试行为=295 passed/2 skipped/150 subtests、test.commands 533 passed、Docker POSIX 真跑 OK。
+- time: 2026-12-24 03:34
+  command: kb.step
+  step: task-interpreter
+  from: open
+  to: done
+- time: 2026-12-24 10:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: task-interpreter 步骤实施与评审闭环：_task_definition 固定用 bundled_task_python(root) 并纳入 task_signature、Windows XML Command 指向自带 pythonw.exe、任务参数保持 [--data-dir] 不加 -I；新增 elevated_bootstrap_python(root) 供 Windows UAC 提权子进程(自带运行时可复用且 ACL 写保护核验通过才切自带解释器, 否则回退 sys.executable 绝对路径; POSIX 维持 _apply_inprocess)；interpreter_warning 新增 acl_verified 接进 install/inspect, 配只读 _bundled_acl_is_protected/_bundled_interpreter_acl_verified(POSIX 恒 False, 不凭路径相等免报)；POSIX marker 记录自带 bin/python3 且 task_skipped/elevated_task=False。评审 r1 收 13 条(唯一12/合并1)、主会话裁决 F1/F4 入池归已收编 issue 26-12-23-1809(由 root-acl 顺序铁律闭合)、其余 10 条修；r2 复评收 4 条(minor3/nit1)全修。共修 13/入池 2/blocker 0/检16:16。发现×修复对照：F2(major,提权切自带解释器需ACL门槛)→elevated_bootstrap_python 加 _bundled_acl_is_protected 门槛；F3(minor,自带解释器文件纳入写保护核验)→文件侧判无 blocked_sids 写 ACE+属主受保护, 不套用目录 D:P 禁继承; F5(major,GetSecurityDescriptorControl revision 参数)→改 DWORD*; F6(major,INHERITED_ACE 常量)→_WIN_INHERITED_ACE 改 0x10 并钉测; F7/F8(minor,LocalFree 泄漏)→两处 ConvertSidToStringSidW 后立即 LocalFree 并钉测;
+    F9–F12(minor 测试缺口)→补 WinAPI 打桩/只读分支/acl_verified 接线/UAC 回退用例; F13(nit,注释笔误)→改 0x01 OBJECT_INHERIT_ACE/0x02 CONTAINER_INHERIT_ACE; F14–F16(minor 测试缺口)→补 ACL 异常回退/缺 pythonw.exe/SID LocalFree 调用计数用例；测试行为=304 passed/2 skipped/179 subtests、test.commands 542 passed、test.ascii 零新增禁用符号。
 hold: ''
-checksum: 1fff5fce74f4a85dfd28dbd20cf14fdcdde14c5b59b7d663ff8529659bb4bc36
+checksum: 16552aa2c05781afc66df925f2e0e39fbf1a31f7f18b10cb96ffa7ac2abe04b0
