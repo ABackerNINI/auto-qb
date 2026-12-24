@@ -30,9 +30,9 @@ steps:
   evidence: ''
   updated: 2026-12-24 05:23
 - id: module-design
-  state: blocked
-  evidence: D1 出口已交付并落盘 memory-bank/reports/26-12-24-0749-report-cpp-core-rewrite-module-design.html：原设计意图、现有代码结构、11 透镜覆盖表、三份参照设计（1 读码+2 盲版自报未读代码）、盲版交叉校验、三方差异表、病灶 P1-P4（依赖袋/隐式事件钩子契约/内核业务残留/边界无守卫+分散接入点）+存疑 S1（状态键所有权）。按技能与用户指令停在病灶清单等用户确认，确认前不进入 D2/D3、不写 src-cpp/ARCHITECTURE.md
-  updated: 2026-12-24 07:52
+  state: done
+  evidence: 'D2–D3 交付: 设计报告 memory-bank/reports/26-12-24-0909-report-cpp-core-rewrite-module-design.html + 实施基准 src-cpp/ARCHITECTURE.md; 2 个边界切法不同备选(推荐A 领域所有权+显式端口+静态组合根; 备选B 自治actor+强类型消息邮箱), 病灶P1-P4/S1与差异表条目全部关闭/明确不做, 调用方负担净减少, D3 11透镜回检通过+6条待验证假设; kb.check/kb.docmap 通过; Python 源码与前端未改, 未 commit/push'
+  updated: 2026-12-24 09:15
 events:
 - time: 2026-12-24 05:25
   command: kb.wrap
@@ -80,5 +80,30 @@ events:
   from: ''
   to: '评审闭合: 批 8e6ee8af5c25 r1 收 27 条(正确性13/安全4/测试缺口10; 0 blocker, major 4: F5 proxy resp 未初始化/F6 c0 未赋值/F7 purge-root 越界删除/F25 wait_until 异常当真值; minor 21, nit 2 F15/F16 留痕), 引文 27/27 过, 修 25; 修复后复评 r3 收 F28(minor: URL query 凭据参数需复用 _is_credential_key), 再修 normalize.py 并补测; 终态 counts: 修26/入池0/检28/28/轮3, 基 da9cdae71b8e, 复评后修 1617 行; 收尾新增 .gitignore 忽略 src-cpp/results/ 避免红线与生成物入库, README/BASELINE-5000.md 同步标注; 单测 51 passed/1 skipped, verify_golden [OK] files=33 hashed=30 exempt=3; 对照表(发现→修法→引文→验证): F1/F28 normalize.py 凭据键+URL query 解码递归掩码→PASS+单测; F2/F19 IPv6 zone-id 正则→PASS+夹具重采; F3 verify_golden 拒绝绝对/越界 manifest 路径→PASS+单测; F4/F7 qbctl purge-root 限定受管父目录→PASS+单测; F5 proxy 预初始化 resp 599→PASS+单测; F6/F26 baseline c0 改已有 count+分支表驱动测试→PASS+单测; F8 qbctl online 成功后再置 True→PASS+单测; F9 product 启动前清 stop.flag→PASS+单测; F10 product.wait_web 改用 self.proc.wait_web→PASS+单测; F11 baseline finally 不 return 吞异常→PASS+单测; F12 golden_diff 跳过 README.md→PASS+单测; F13 qbt_instance docstring 参数顺序→PASS+文档; F14/F27
     golden README 1472B/33文件30哈希3豁免口径→PASS+文档; F17 报告逐文件行数按 ea170b53 回填合计18053→PASS+文档; F18 tracker endpoints[].msg 掩码→PASS+夹具重采+单测; F20 根级 traffic 计数清洗+null 口径→PASS+夹具重采+单测; F21 write_sequence 强结构断言→PASS+单测; F22 coverage schema/glob/present/selection 断言→PASS+单测; F23 golden_capture 非 ok 回执硬失败+verify 终态校验→PASS+单测; F24 verify 必备六代 state 快照+演进断言→PASS+单测; F25 qbctl wait_until 异常重试/超时→PASS+三类假时钟单测; F15/F16 nit 留痕不改'
+- time: 2026-12-24 09:15
+  command: kb.step
+  step: module-design
+  from: blocked
+  to: open
+- time: 2026-12-24 09:15
+  command: kb.step
+  step: module-design
+  from: open
+  to: done
+- time: 2026-12-24 09:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'module-design D2–D3 完成: 落盘设计报告 memory-bank/reports/26-12-24-0909-report-cpp-core-rewrite-module-design.html 与 src-cpp/ARCHITECTURE.md; 两方案对比(推荐A 领域所有权+构造注入窄端口+强类型阶段/静态组合根; 备选B actor消息邮箱, 因调用方负担与行为不变风险落选), 病灶P1-P4/S1与差异表全部有去处, 状态所有权按域切片+state_ledger机制, 兼容矩阵与禁止照抄清单, D3 11透镜回检通过含6条待验证假设; kb.check/kb.docmap 通过, 未触及Python源码/前端, 未提交'
+- time: 2026-12-24 09:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: module-design 评审 r1 修复 8 条 fix（F1/F2/F3/F7/F8/F9/F10/F11）：ARCHITECTURE.md 与设计报告同步端口依赖/时间线/命令端口与验收及故障用例矩阵；nit F4/F5/F6 留痕
+- time: 2026-12-24 09:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'module-design D2-D3 评审闭合: 批 0b7487cde582 r1 收 11 条(正确性7/测试缺口4; 0 blocker, major 2 F1/F8, minor 6, nit 3 F4/F5/F6 留痕), 引文 11/11 过, 修 8, 增量 75 行≤100 自查闭合, trailer: Review: 代码配置 · 744 行 · blocker 0 · 修 8 · 入池 0 · 检 11/11 · 基 eca89edf4abb · 派发 2 · 轮 1 · 自查 75 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 ARCHITECTURE 依赖表 tracker/maintenance/ops/relocate 补 WriteActionsPort、grouping 补 MaintenancePort/GroupingPort 与 §4.4 闭合→PASS→kb.check/docmap/state 通过; F2 报告方案A模块表同步补端口→PASS→HTML 解析通过; F3 时间线统一 command/sync/task/micro 四条→PASS→文档一致; F7 RelocatePort 扩执行/取消/清史命令、HrReadPort 改 HrPort 含 confirm-empty/refresh→PASS→文档; F8 冻结吞吐验收口径(基准配置/预热窗口/统计对象/qB请求/写批次/标签差/200 tasks/s 所需调度或批量变更前提)→PASS→文档; F9 验证矩阵新增部分组闸门、未确认拒收、显式确认放行、deleteFiles/setLocation 分支及无写请求/无状态变更断言→PASS→文档; F10 新增 qB 故障注入矩阵(超时/5xx/非2xx/业务错误/批量部分失败/重试限流/版本缓存)及无副作用断言→PASS→文档; F11 §9 补回 traffic_monitor 独立注册与 speed_policy 停止/曲线缺失回归矩阵→PASS→文档; F4/F5/F6 nit 留痕不改'
 hold: ''
-checksum: 4a9951f6cc2f33418bf6466b2735cad5b0b317bd37d9a0cbcc1026d7c0a9ffaa
+checksum: 9075cd29c0c52bcf2b78f3933d050b9fb12afed795cdd786c990f75604abc8d2

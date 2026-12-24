@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>cpp-core-rewrite module-design D2–D3 设计: C++ 后端模块边界、接口契约与推荐方案</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="cpp-core-rewrite-module-design">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-24-0909">
+<meta name="doc-updated" content="26-12-24-0909">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html, memory-bank/reports/26-12-24-0749-report-cpp-core-rewrite-module-design.html, memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: cpp-core-rewrite-module-design</div>
+<h1>cpp-core-rewrite module-design D2–D3 设计: C++ 后端模块边界、接口契约与推荐方案</h1>
+<p class="lede">本篇只回答: 在 P1–P4 病灶已确认之后，C++ 后端的模块边界、依赖方向、接口契约与状态所有权应当怎么切，两个边界切法不同的备选方案如何取舍，以及推荐方案经 D3 自查是否站得住。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-24-0909 · <b>doc-updated</b> 26-12-24-0909 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> cpp-core-rewrite 计划 §03/§06 <code>module-design</code> 切片 D2–D3；D1 病灶 P1–P4 经用户确认；用户指令「继续 D2–D3，给 ≥2 个边界切法真正不同的备选方案、病灶→对策映射表、推荐方案与理由，完成 D3 自查，落盘设计报告与 <code>src-cpp/ARCHITECTURE.md</code>」。<br>
+  <b>配套实施基准</b> <code>src-cpp/ARCHITECTURE.md</code>（同一推荐方案的落地口径：模块清单、依赖方向、接口契约、状态所有权、兼容与禁止照抄清单）。
+</div>
+
+<h2><span class="no">§01</span>一页看懂</h2>
+<p><b>这个系统干什么:</b> 这不是某个单点模块，而是 C++ 重写后的整个后端模块边界——同步 qB、维护种子标签与规则、辅种分组、HR 与迁移、流量限速、Web/CLI 与状态持久化。</p>
+<p><b>为什么现在有问题:</b> Python 版把依赖藏在可变的上下文袋里、把模块协作写成约定字符串和裸字典、让内核保留了业务决策，并且模块间越界和装配顺序只靠文档与注释；不改边界就把这些耦合原样搬进 C++。</p>
+<p><b>建议怎么改:</b> 每个领域模块独占自己的状态与判断秘密，构造时只拿自己需要的窄接口；跨模块只走强类型阶段事件与端口；只有组合根知道具体实现和顺序，内核只负责时间、生命周期和失败上抛。</p>
+<p><b>改完长什么样:</b> 读一个模块的构造参数就知道它依赖谁；加一个阶段或模块只改契约与一份装配表；状态键有唯一所有者；外部配置、状态文件、HTTP 路由、CLI 与静态前端行为保持不变，由黄金夹具和差分测试兜底。</p>
+
+<div class="aside"><span class="tag">D2–D3 出口状态</span> 本件给出两个边界切法不同的备选方案（方案 A＝领域所有权 + 显式端口 + 静态组合根，推荐；方案 B＝自治模块 + 强类型消息邮箱）、病灶→对策映射表、选型理由、明确不做与 D3 自查结论。配套 <code>src-cpp/ARCHITECTURE.md</code> 已按推荐方案落盘。按计划验收门，最终边界方案在进入 <code>skeleton</code> 切片前由用户确认；本件不改 Python 源码、不写实施步骤、不 commit/push。</div>
+
+<h2><span class="no">§02</span>输入：已确认病灶、参照设计与硬约束</h2>
+<p>D1 诊断（<code>memory-bank/reports/26-12-24-0749-report-cpp-core-rewrite-module-design.html</code>）的病灶清单已由用户确认。下文先复述其内容，保证本件自解释；详细证据见 D1 报告。</p>
+
+<h3>2.1 已确认病灶（P1–P4）与存疑（S1）</h3>
+<table>
+<tr><th>编号</th><th>直白判断</th><th>透镜 / 依据</th><th>若带入 C++ 的后果</th></tr>
+<tr><td><b>P1</b></td><td>一个模块需要什么能力，不看实现读不出来：构造时只拿一个万能上下文，运行时摸服务或兄弟模块；还有三个模块直接拿整个主管理器。</td><td>信息隐藏（Parnas 1972）+ Connascence of name/meaning（Page-Jones）+ 未知的未知（Ousterhout）</td><td>缺依赖变静默降级；改模块对外面不会在依赖方编译失败；测试被迫拖带整个管理器形状。</td></tr>
+<tr><td><b>P2</b></td><td>模块靠「发一个叫某某名字的事件、里面塞固定键的字典」协作，名字和键在各处写死；同类接缝已出三次事故。</td><td>未知的未知 + 变更放大（Ousterhout）+ Connascence of name/meaning</td><td>漏改一处就是静默不执行或运行时炸；类型系统帮不上忙。</td></tr>
+<tr><td><b>P3</b></td><td>内核虽不 import 业务包，却仍知道 WEB 搜索按哪些字段变脏、知道 tracker 怎么匹配并告警、知道什么时候刷回执，还按名字拿规则模块。</td><td>信息泄漏（Ousterhout 第 5 章）+ 热点（Tornhill）+ 变更放大</td><td>内核成为谁都顺手改的热点；任何新业务都往主循环里加分支。</td></tr>
+<tr><td><b>P4</b></td><td>文档写着「模块互不导入」「装配顺序即依赖顺序」，但前者已有 4 组越界导入且没有守卫，后者只靠注释和列表顺序；模块接入点散布 4 处中央清单。</td><td>信息隐藏 + 未知的未知 + Connascence of position（Page-Jones）</td><td>边界漂移没有机检；新增模块要改 10–12 个文件，漏一处到运行时才暴露。</td></tr>
+<tr><td><b>S1</b></td><td>状态键所有权没有明确归属：一个可变字典，多个模块直接读写同一批顶层键。</td><td>存疑（D1 未判病灶，留 D2 决策）</td><td>跨模块共享可变数据，改键语义时无法知道谁受影响。</td></tr>
+</table>
+
+<h3>2.2 三份参照设计与读代码版点出的真实约束</h3>
+<table>
+<tr><th>参照</th><th>结构要点</th><th>本设计必须回应的内容</th></tr>
+<tr><td><b>读代码版</b>（知情对照）</td><td>约 20 模块；显式端口（如 <code>RulesDependencies</code>）；强类型事件；按域状态仓库；保留单进程/单写线程/固定时间线/相位顺序/异常不隔离/外部契约。</td><td>真实约束：装配尾部顺序（rules 之后还有 traffic_sample/relocate/fuse；fuse 在 grouping 的 post 之后）；<code>QbApi</code> 反向依赖 relocate 活动作业；<code>RuleContext</code> 仍持整个 manager；<code>WebUIRuntime</code> 混合命令回执/真值/视图版本/搜索索引/流量视图；<code>state.py</code> 门面藏着分片/迁移/执行历史/字段基线多个秘密；<code>config</code> 派生视图不能只按本模块段短路；约 279 处测试构造 <code>QbManager</code> 属性。</td></tr>
+<tr><td><b>盲版 A</b>（未读代码）</td><td>薄编排内核 + qB 网关 + 读模型 + 领域模块；<code>action.executor</code> 唯一写收口 + <code>safety.gate</code> 高危策略；命令幂等键；事件强类型 variant；组合根构造注入，不做服务定位。</td><td>写收口与高危策略分层；组合根注入；命令/查询/事件三分；不把 logging 当业务相位。</td></tr>
+<tr><td><b>盲版 B</b>（未读代码）</td><td><code>runtime-kernel</code> + 配置/状态/qB 读/写分离 + 领域模块；构造注入窄端口；<code>Phase</code> 枚举 + 强类型载荷；可选钩子用能力接口；只读快照用原子共享指针；不做逐订阅者异常隔离。</td><td>强类型阶段 + 能力接口；不可变快照发布；<code>qb-action-adapter</code> 与 <code>command-policy</code> 分层；traffic 两边界需黄金测试判断；web 拆分与否是问题域多解。</td></tr>
+</table>
+<p>两版盲设计的稳健共识（7 项）：内核只做时间/顺序/生命周期/失败上抛；模块间不依赖具体实现、组合根构造注入、不做运行时服务定位；命令/查询/事件三分；事件与命令强类型化；单一写线程 + 不可变快照；显式有序装配表且订阅者异常不隔离；配置段归属 + 无条件 apply + 整段短路 + 未认领兜底。单版选择（4 项：qB 写收口形态、traffic 两模块分合、logging 归属、web 拆分）不作为病灶，在 D2 中按边界理由取舍。</p>
+
+<h3>2.3 计划硬约束（必须继承 / 禁止照抄 / 外部契约）</h3>
+<ul>
+<li><b>必须继承：</b>2 秒 tick 与四条时间线语义、<code>rid</code> 增量同步；单一写线程；fail-fast 全量配置校验；幂等、保守默认、状态持久化、<code>dry_run</code> 零写；刷新相位顺序与订阅者异常不隔离；外部契约全兼容（<code>config.yml</code> / <code>state.json</code> / <code>auto-qb-data</code> / HTTP API + SSE + 静态前端 / CLI / qB API）。</li>
+<li><b>禁止照抄（Q17）：</b>不 1:1 复制 Python 文件树（<code>relocate_*.py</code> 15 文件、<code>traffic_sample_*.py</code> 5 文件、<code>webui/runtime_*.py</code> 等）；不复制 <code>AppContext</code> 服务定位器、字符串相位 <code>EventBus</code>、<code>Module</code> 协议与运行时动态注册；不把万能组合根照搬成 C++ 上帝对象。</li>
+<li><b>C++ 表达偏好：</b>编译期装配的组合根、强类型接口与值语义、按「隐藏的最可能变的决策」立模块、依赖方向单向且可用头文件包含图机械检查。</li>
+<li><b>设计单位：</b>本轮是模块边界设计，不改 Python 源码、不写实施步骤/提交拆分；验证面只说明「怎么证明行为不变」。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案 A（推荐）：领域所有权 + 显式端口 + 静态组合根</h2>
+
+<h3>3.1 职责、隐藏的秘密与依赖方向</h3>
+<p>把「最可能变的决策」各自关进一个模块：qB 线协议、状态落盘格式、配置 schema、刷新轮与阶段顺序、种子模型、写入语义、每个业务领域的判定规则各有一个所有者。支撑层（契约/平台）在下方，领域模块在上方；领域模块之间没有 include 边。</p>
+<table>
+<tr><th>模块</th><th>一句话职责</th><th>隐藏的秘密</th><th>依赖</th></tr>
+<tr><td><code>contracts</code></td><td>阶段事件、端口、快照、命令回执、配置视图的单一类型定义</td><td>跨模块数据形状、失败语义、顺序约束</td><td>无（仅标准库）</td></tr>
+<tr><td><code>platform</code></td><td>事件循环/IO 线程池、时钟、文件系统、HTTP 客户端/服务端、YAML/JSON、日志、锁、系统通知/托盘适配</td><td>OS 与库细节、资源生命周期、编码</td><td><code>contracts</code></td></tr>
+<tr><td><code>runtime</code></td><td>主循环、时间线触发、生命周期启停、命令投递、主循环异常兜底</td><td>节拍、等待超时、启停顺序、失败处理</td><td><code>contracts</code>、<code>platform</code></td></tr>
+<tr><td><code>config_runtime</code></td><td>解析 + 全量聚合校验 + 不可变快照 + 段变化判定 + 热重载广播 + 未认领兜底</td><td>配置 schema、派生视图、错误聚合、段认领表</td><td><code>contracts</code>、<code>platform</code></td></tr>
+<tr><td><code>state_ledger</code></td><td><code>state.json</code> schema5 分片/清单/迁移/原子写/脏跟踪/周期落盘 + 类型化切片登记</td><td>落盘格式、分片、原子替换、迁移、未知键保留</td><td><code>contracts</code>、<code>platform</code></td></tr>
+<tr><td><code>task_scheduler</code></td><td>周期/一次性任务、到期排序、每 tick 预算、让位、队列重建代次</td><td>调度算法、请求预算、优先级</td><td><code>contracts</code>、<code>platform</code></td></tr>
+<tr><td><code>qb_client</code></td><td>qB WebUI 协议：登录、版本缓存、sync/files/trackers 读、写请求、批量、重试/超时</td><td>线上协议、认证/session、版本兼容、缓存失效</td><td><code>contracts</code>、<code>platform</code></td></tr>
+<tr><td><code>write_actions</code></td><td>qB 写操作唯一收口：dry-run、限速、批量、写后快照一致性、删除锚点扩展、回执</td><td>逻辑写语义、期望效果、保护组合、失败分类</td><td><code>contracts</code>、<code>qb_client</code>；端口 <code>TorrentMutations</code>、<code>RelocateDeleteGuard</code></td></tr>
+<tr><td><code>torrent_store</code></td><td>种子权威只读模型：sync 合并、<code>rid</code>、索引、字段基线/差分、不可变快照、写后期望应用</td><td>快照结构、索引、合并语义、发布方式</td><td><code>contracts</code>、<code>platform</code></td></tr>
+<tr><td><code>sync_pipeline</code></td><td>一次刷新轮：rid 同步 → 校验/fs 自检 → 固定顺序类型化阶段；抑制窗与重放请求</td><td>阶段顺序、何时算一轮、抑制协议</td><td><code>contracts</code>、<code>qb_client</code>、<code>torrent_store</code>、<code>task_scheduler</code></td></tr>
+<tr><td><code>tracker</code></td><td>tracker 配置匹配、新增/全量轮重匹配、<code>tracker_conf</code> 注解、每 tracker 限速</td><td>域名匹配、告警/限速策略</td><td><code>contracts</code>；端口 <code>WriteActionsPort</code></td></tr>
+<tr><td><code>maintenance</code></td><td>标签/分类/集数标签/维护任务与 <code>auto_categories</code> 清理</td><td>标签规则、维护节奏、集数判定</td><td><code>contracts</code>；端口 <code>WriteActionsPort</code></td></tr>
+<tr><td><code>ops</code></td><td>危险操作层：recheck、跳检相位机、filelist 校验、保护策略/冷却；微步线认领者</td><td>高危门禁、提交点检查、冷却/去重</td><td><code>contracts</code>；端口 <code>WriteActionsPort</code></td></tr>
+<tr><td><code>grouping</code></td><td>辅种分组、缺文件扫描、下载冲突闸门、组空解散、过渡态容忍计数</td><td>分组键、归组/裂组、缺文件与冲突判定</td><td><code>contracts</code>；端口 <code>WriteActionsPort</code>、<code>MaintenancePort</code></td></tr>
+<tr><td><code>rules</code></td><td>规则引擎：事件分派、触发/条件/动作、去重冷却、执行历史、L2/全量重建</td><td>规则语义、动作装配、执行历史/冷却</td><td><code>contracts</code>；端口 <code>OpsPort</code>、<code>MaintenancePort</code>、<code>GroupingPort</code>、<code>RelocatePort</code>、<code>TransferPort</code>、<code>WriteActionsPort</code></td></tr>
+<tr><td><code>hr</code></td><td>HR 在线核实：站点适配、bencode/解析、波次队列、状态/报告</td><td>站点协议差异、波次状态机、限速/线程生命周期</td><td><code>contracts</code>、<code>platform</code></td></tr>
+<tr><td><code>relocate</code></td><td>整组迁移：别名单元、只读预检、作业账本、相位机执行、mover/anchor 语义</td><td>路径/别名几何、作业状态机、删除锚点扩展</td><td><code>contracts</code>、<code>platform</code>；端口 <code>WriteActionsPort</code>、<code>GroupingPort</code></td></tr>
+<tr><td><code>traffic_monitor</code></td><td>流量传感器与历史：v4 <code>.dat</code> 块采样、序列/聚合、来源快照所有者</td><td>采样格式、块基线/回合、来源/周期/历史视图</td><td><code>contracts</code>、<code>platform</code></td></tr>
+<tr><td><code>speed_policy</code></td><td>全局限速曲线策略：由曲线与流量快照算限速并经 <code>write_actions</code> 写 qB</td><td>曲线分档/最严规则、手动保护、节流</td><td><code>contracts</code>；<code>TrafficSnapshotPort</code>、<code>WriteActionsPort</code></td></tr>
+<tr><td><code>fuse</code></td><td>已完成种子下载保险丝状态机（armed/triggered/released）与标签</td><td>熔断阈值、确认拍数、放行语义、自愈</td><td><code>contracts</code>；<code>WriteActionsPort</code></td></tr>
+<tr><td><code>transfer</code></td><td>种子转移编排（导出 → 映射 → 添加 → 验证 → 删源）与下载器适配器</td><td>适配器协议差异、状态门/失败分类、不删数据底线</td><td><code>contracts</code>、<code>platform</code>；<code>WriteActionsPort</code></td></tr>
+<tr><td><code>webui</code></td><td>HTTP 适配与表现：96 路由、SSE、静态前端、命令入队/回执/真值、视图投影、搜索索引</td><td>HTTP/JSON/SSE 契约、视图形状、搜索字段/脏标记、命令真值</td><td><code>contracts</code>；各领域只读/命令端口</td></tr>
+<tr><td><code>notify</code></td><td>通知通道与配置：系统通知挂载/热重载、托盘会话开关</td><td>OS 通知方式、通道细节</td><td><code>contracts</code>、<code>platform</code></td></tr>
+<tr><td><code>app</code>（组合根）</td><td>CLI/信号/锁/托盘入口；创建对象、按唯一装配表接线、启动与停止</td><td>具体实现与装配顺序；唯一依赖全部模块的目标</td><td>所有模块</td></tr>
+</table>
+<p>说明：<code>logging</code> 不设独立领域模块——日志初始化与热重载是基础设施，藏在 <code>platform</code> 的日志子件里，配置段 <code>logging</code> 由它认领；删除它不会让业务模块变简单，只会让各处重造日志重挂逻辑。<code>notify</code> 保留为小适配器模块，因为它有独立的 OS 通道、配置段与托盘会话开关。traffic 相关拆为 <code>traffic_monitor</code>（采样/历史/快照来源）与 <code>speed_policy</code>（限速策略）两个边界，因为「采样格式」与「曲线策略」是两个独立变化的秘密；快照只有 <code>traffic_monitor</code> 拥有，<code>speed_policy</code> 只能写 <code>limit</code> 段。webui 保持一个模块（内部再分传输/路由/命令/视图组件），因为 HTTP 契约、返回形状与视图投影总是一起变；不把组件拆成跨模块边。</p>
+
+<h3>3.2 方案结构（改前 / 改后）</h3>
+<pre><code>改前（Python @ ea170b53 摘要）
+QbManager（内核 + 组合根 + 主循环 + 业务残留）
+ ├─ AppContext（13 个可变 Optional：服务 + 8 个兄弟模块句柄）
+ ├─ EventBus（字符串相位 → handler 列表；payload 裸 dict）
+ ├─ ModuleHost（getattr 探测 hooks；模块名单）
+ └─ 14 模块（webui/hr/rules 持整个 QbManager；4 组跨模块 import 无守卫）
+        └─ 运行时经 ctx.* / getattr(ctx, "...", None) 取依赖
+状态：StateService 单一可变 dict，键语义散落使用方
+
+改后（方案 A）
+app（唯一静态组合根：CLI/锁/托盘/装配表/端口接线）
+ ├─ runtime（主循环/时间线/生命周期/命令投递）── platform ── contracts
+ ├─ config_runtime（快照/校验/段归属/热重载广播）
+ ├─ state_ledger（state.json 分片/迁移/原子写；登记领域切片）
+ ├─ task_scheduler（任务队列）
+ ├─ qb_client（qB 线协议/缓存/批量）── platform
+ ├─ write_actions（唯一写收口；经端口更新 store / 查询 relocate 锚点）
+ ├─ torrent_store（同步快照/索引/差分/不可变视图）
+ ├─ sync_pipeline（同步轮 + 固定顺序类型化阶段板 + 抑制窗）
+ └─ 领域模块（只依赖 contracts 端口，彼此不 include）:
+      tracker | maintenance | ops | grouping | rules | hr | relocate |
+      traffic_monitor | speed_policy | fuse | transfer | webui | notify
+</code></pre>
+<p>一次 tick 的数据流：<code>runtime</code> 定时触发 → <code>sync_pipeline.run_round()</code> → <code>qb_client</code> 拉 <code>sync/maindata</code> → <code>torrent_store.apply_sync</code> → 校验/fs 自检 → 按固定顺序发阶段：<code>FullRound</code>（tracker 重匹配、rules 补任务）→ <code>Transitions</code>（grouping 观测）→ <code>EventsRemoved</code>（rules）→ <code>NewTorrentsObserved</code>（tracker 注解 <code>tracker_conf</code>）→ <code>EventsAdded</code>（rules 分派）→ <code>TorrentAdded</code>（逐 hash：maintenance/tracker/rules/grouping）→ <code>RemovedScan</code>（grouping/maintenance）→ <code>Post</code>（grouping/fuse）→ <code>Synced</code>（webui 自己判断搜索脏标记）→ 任务线 <code>task_scheduler.run_due()</code> → <code>webui</code> 等 <code>LoopTailParticipant</code> 收尾 → <code>state_ledger.maybe_flush()</code>。</p>
+<p>一次 HTTP 删除命令：HTTP 线程解码/鉴权 → 命令投递到 <code>runtime</code> 命令线 → <code>webui</code> 调用 <code>write_actions.delete(hashes, delete_files)</code> → 检查 <code>dry_run</code>/限流 → 经 <code>RelocateDeleteGuard</code> 追加活跃迁移 mover hash → 调 <code>qb_client</code> 写 qB → 成功后经 <code>TorrentMutations</code> 应用期望到 <code>torrent_store</code> → 返回类型化回执 → HTTP 线程编码响应。整个路径没有任何模块去拿万能上下文或别的模块实现。</p>
+
+<h3>3.3 接口契约（不变式、错误模式、顺序约束）</h3>
+<h4>阶段事件（替代字符串 EventBus + 裸 dict）</h4>
+<pre><code>struct FullRound { bool dry_run; };
+struct Transitions { bool dry_run; };
+struct EventsRemoved { RemovedBatch batch; bool dry_run; };
+struct NewTorrentsObserved { std::span&lt;const TorrentId&gt; added; bool dry_run; };
+struct EventsAdded { AddedBatch batch; bool dry_run; };
+struct TorrentAdded { TorrentId id; bool dry_run; };
+struct RemovedScan { std::span&lt;const TorrentId&gt; hashes; bool dry_run; };
+struct Post { bool dry_run; };
+// 非刷新阶段: QueueRebuilt / RuntimeRebuilt / Synced</code></pre>
+<p>阶段类型与值对象在 <code>contracts</code> 单点定义；阶段顺序与阶段板只在 <code>sync_pipeline</code> 一处；订阅者在装配时注册强类型回调，同阶段按装配序同步调用。抑制窗语义原样保留：<code>request_suppression()</code> 只挂请求位，<code>take_suppression()</code> 在 <code>EventsRemoved</code> 前读走并开启 live 旗标，<code>EventsAdded</code> 后关闭；失败轮不消费请求位，抑制跨失败轮存活；被抑制的 <code>EventsRemoved</code>/<code>EventsAdded</code> 不调用订阅者。回调抛异常中断同阶段剩余回调并原样上抛主循环，不做逐订阅者隔离。</p>
+<h4>生命周期与配置</h4>
+<ul>
+<li>启动按唯一装配表正序、停止逆序；<code>start</code>/<code>stop</code> 幂等，<code>stop</code> 先叫停后 join。</li>
+<li><code>Configurable::apply_config(old, next)</code> 每次热重载无条件调用，模块只比较自己认领的段，整段相等短路；禁止重建中央 L0/L1/L2 分派表；未认领段变化 WARN 并触发 <code>RuntimeRebuilt</code> 一次。</li>
+<li>配置是不可变 <code>std::shared_ptr&lt;const ConfigSnapshot&gt;</code>，模块每轮现读当前快照，不跨轮缓存旧配置对象。</li>
+</ul>
+<h4>能力接口（替代 getattr loop hooks）</h4>
+<p><code>contracts/capabilities.h</code> 显式定义 <code>CommandLineParticipant</code>、<code>SyncLineParticipant</code>、<code>TaskLineParticipant</code>、<code>MicroLineParticipant</code>、<code>LoopTailParticipant</code>；<code>app</code> 在装配时把实现了接口的模块指针交给 <code>runtime</code>，无字符串探测、无 <code>hasattr/getattr</code> 等价物。回调异常口径与阶段板一致；<code>command_line</code> 不短路（所有参与者都执行）。</p>
+<h4>端口与写操作</h4>
+<p>端口定义在 <code>contracts</code>，由 <code>app</code> 注入实现；没有万能上下文。关键端口：<code>TorrentReadModel</code> / <code>TorrentMutations</code>（<code>torrent_store</code>）、<code>QbReadPort</code>（<code>qb_client</code>）、<code>WriteActionsPort</code>（<code>write_actions</code>：全部 qB 写意图，含标签/分类、暂停/恢复/删除、单种与全局限速、添加/跳检/汇报等）、<code>RelocateDeleteGuard</code> / <code>RelocatePort</code>（<code>relocate</code>：预检/能力视图/作业历史查询，以及执行、取消、清史与立即收尾确认命令）、<code>OpsPort</code>（<code>ops</code>）、<code>MaintenancePort</code>（<code>maintenance</code>）、<code>GroupingPort</code>（<code>grouping</code>）、<code>HrPort</code>（<code>hr</code>：状态/站点条目/历史查询，以及 confirm-empty 与 refresh 命令）、<code>TrafficSnapshotPort</code>（<code>traffic_monitor</code>）、<code>TaskQueuePort</code>（<code>task_scheduler</code>）、<code>StateSlice&lt;T&gt;</code>（<code>state_ledger</code>）。</p>
+<p><code>write_actions</code> 契约：输入是领域值（hash 集合、标签/分类/路径/枚举、<code>dry_run</code> 显式）；<code>dry_run=true</code> 绝不发 qB 写、不改快照期望、不落状态；顺序固定为「检查策略与 dry_run → 规范化/批量/锚点扩展 → <code>qb_client</code> 写 → 成功后经 <code>TorrentMutations</code> 应用期望 → 返回 <code>WriteReceipt{status, action, detail}</code>」；失败不应用期望、不伪造成功，多批请求中仅成功批保留期望、失败批不落成功回执；断连/超时（连接 3s、读取 10s）/5xx/429/API 错误为类型化错误，传输层无隐式重试，重试只由上层显式策略决定。领域模块不得直接调用 <code>qb_client</code> 的写方法。</p>
+<h4>错误模式与顺序约束</h4>
+<table>
+<tr><th>场景</th><th>行为（必须与 Python 版等价）</th></tr>
+<tr><td>启动配置非法</td><td><code>config_runtime</code> 聚合全部错误，记录并拒绝启动，错误条目逐条一致</td></tr>
+<tr><td>已有实例持锁</td><td>启动失败并报告锁持有者</td></tr>
+<tr><td>回调/订阅者异常</td><td>中断当前阶段剩余回调并原样上抛；主循环记录「主循环异常」，跳过本轮剩余收尾，下一轮恢复</td></tr>
+<tr><td>qB 断连/超时/5xx</td><td>类型化错误返回调用方；模块按自身策略跳过/重试；不缓存过期 client；<code>online</code> 仅在版本与读检查成功后才置真</td></tr>
+<tr><td>写操作失败</td><td>返回失败回执，不改快照期望，不落状态</td></tr>
+<tr><td>state 缺失/损坏/旧版</td><td>沿用三态处理（缺失按首启、损坏告警、按 schema 迁移）；未知键保留</td></tr>
+<tr><td><code>dry_run</code></td><td>全路径零 qB 写、零状态落盘；日志与分支和实际一致</td></tr>
+</table>
+<p>顺序约束：启动/停止按装配表；配置 apply 按装配表；阶段顺序由 <code>sync_pipeline</code> 固定；同阶段回调顺序 = 装配表顺序；<code>EventsRemoved</code>/<code>EventsAdded</code> 是抑制窗仅有的两个受控阶段；状态写入只在主循环线程；HTTP/SSE 只读不可变快照；qB 写只在主循环线程发起并经 <code>write_actions</code>。</p>
+
+<h3>3.4 状态所有权</h3>
+<p><code>state_ledger</code> 只拥有持久化机制（schema5、5 分片 <code>rules</code>/<code>relocate</code>/<code>torrents</code>/<code>curve</code>/<code>misc</code>、<code>manifest.json</code>、迁移、原子写、脏跟踪、周期/退出落盘、未知键保留）；业务键的语义由唯一领域所有者拥有，其他模块只能经该领域端口读取或请求修改。</p>
+<table>
+<tr><th>状态键 / 数据</th><th>唯一所有者</th><th>访问方式</th></tr>
+<tr><td><code>exec_history</code>、<code>rule_traces</code>、<code>reannounce_ts</code></td><td><code>rules</code></td><td><code>StateSlice&lt;RuleState&gt;</code>；其他模块经 rules 端口查询</td></tr>
+<tr><td><code>skip_check_day</code>、<code>skip_check_backup</code>、<code>recheck_fails</code>、<code>recheck_cooldowns</code></td><td><code>ops</code></td><td><code>StateSlice&lt;OpsState&gt;</code>；rules/web 经 <code>OpsPort</code>（不再直读 key）</td></tr>
+<tr><td><code>transitional_missing_skips</code></td><td><code>grouping</code></td><td><code>StateSlice&lt;GroupingState&gt;</code>（缺文件扫描内聚在 grouping）</td></tr>
+<tr><td><code>auto_categories</code></td><td><code>maintenance</code></td><td><code>StateSlice&lt;MaintenanceState&gt;</code></td></tr>
+<tr><td><code>download_fuse</code></td><td><code>fuse</code></td><td><code>StateSlice&lt;FuseState&gt;</code></td></tr>
+<tr><td><code>relocate</code> 作业账本</td><td><code>relocate</code></td><td><code>StateSlice&lt;RelocateState&gt;</code></td></tr>
+<tr><td><code>speed_limit_curve</code></td><td><code>speed_policy</code></td><td><code>StateSlice&lt;SpeedCurveState&gt;</code></td></tr>
+<tr><td><code>field_snapshots</code></td><td><code>torrent_store</code></td><td><code>StateSlice&lt;TorrentBaseline&gt;</code>，由同步/写期望更新</td></tr>
+<tr><td><code>qb-traffic-v4/</code> 数据文件、流量快照</td><td><code>traffic_monitor</code></td><td>自有存储 + <code>TrafficSnapshotPort</code> 不可变快照</td></tr>
+<tr><td>HR 运行/持久数据</td><td><code>hr</code></td><td>自有存储（兼容现有目录布局）；经 <code>HrPort</code> 暴露只读查询及 confirm-empty/refresh 命令</td></tr>
+<tr><td>未登记/未知顶层键</td><td><code>state_ledger</code> 保留（<code>misc</code> 分片透传）</td><td>不丢弃、不改写、不擅自解释；未来由模块注册后再接管</td></tr>
+</table>
+<p>该表关闭了 D1 的 S1（状态键所有权）决策：分片布局/文件名保持与 Python 版一致（外部契约），但键的语义读取不再跨模块共享可变 dict。</p>
+
+<h3>3.5 接缝位置、删除测试、验证面</h3>
+<ul>
+<li><b>接缝位置（seam，Feathers：不改调用方代码就能替换行为的位置）：</b>端口接口与阶段板是接缝；测试注入假端口/假阶段回调/假 qB 客户端，生产注入真实实现。平台层把 HTTP 客户端、文件系统、时钟作为可替换适配器，使黄金夹具回放与假时钟可控。</li>
+<li><b>删除测试（删掉一个模块，复杂度会搬回调用方而不是消失）：</b>删 <code>runtime</code> → 节拍/生命周期/异常兜底搬回每个模块或组合根；删 <code>config_runtime</code> → schema 校验、段归属、热重载广播散回各模块和组合根；删 <code>state_ledger</code> → 每个领域各自实现分片/迁移/原子写；删 <code>sync_pipeline</code> → 每个调用方都要知道阶段顺序与抑制协议；删 <code>qb_client</code> → 各模块直写 HTTP 协议/登录/版本缓存；删 <code>write_actions</code> → 每个调用方自己处理 dry-run/限流/批量/快照一致性/锚点扩展，复杂度爆炸；删 <code>torrent_store</code> → 各模块各自维护快照/索引/差分；删任一领域模块（grouping/rules/ops/maintenance/tracker/hr/relocate/traffic_monitor/speed_policy/fuse/transfer）→ 该领域的判定与状态机回到 rules/webui/调用方，组合根重新知道它的语义；删 <code>webui</code> → 96 路由/SSE/视图投影/搜索索引搬给 <code>app</code> 或散落各领域；删 <code>notify</code> → 每个触发点各自处理 OS 通知通道与配置重挂；删 <code>platform</code> → OS/库细节散落所有模块。</li>
+<li><b>怎么证明行为不变（验证面）：</b>① <code>src-cpp/tests/golden/</code> 33 文件/30 哈希夹具回放：sync 全量/增量、files/trackers、5 个写动作按序且字段一致（tags/category/pause/resume/delete、<code>deleteFiles=True</code>）、回执 ok、<code>state_01..06</code> 代次演进；离线校验器延续 <code>verify_golden.py</code> 语义；② 阶段板单测锁定阶段顺序、抑制窗两字段语义、异常不隔离；③ 配置语料差分覆盖全部校验错误与热重载短路/未认领兜底；④ Python state.json 分片夹具 roundtrip、未知键保留；⑤ HTTP 96 路由响应/SSE/静态资源差分；⑥ 5000 种子基线指标（内存/延迟/吞吐）按 <code>ARCHITECTURE.md</code> §6.1 冻结口径：默认配置（2s tick、20/ tick、5000 metadata-only 种子、tracker 补全 + 20 标签预热后测 35s 或新增 200 标签）下同机对比 Python 实际标签完成速率，标称上限 10 tasks/s，不把 200 tasks/s 当默认配置门（保留该值需另行批准解耦调度与批量写的变更）；⑦ 部分组删除/迁移闸门表驱动用例覆盖子集判定、带文件删除硬拒、迁移关 location 无 confirm 拒单/确认放行、整组迁移显式确认，断言拒绝零 qB 写/零快照与状态变化、放行参数与回执文案同 Python；⑧ qB 故障注入（连接拒绝/超时/5xx/429/API 错误/多批部分失败/版本缓存失效，假 qB 与假时钟）断言失败不应用期望、不写 state、不落成功回执，重试次数与退避同 Python；⑨ <code>traffic_monitor</code> 独立注册采样任务，<code>speed_policy</code> 未启用/停止及曲线缺失/热更新时采样与历史仍运行。</li>
+</ul>
+
+<h3>3.6 调用方负担前后对比（深模块判据）</h3>
+<table>
+<tr><th>调用方 / 场景</th><th>旧设计必须记住什么</th><th>新设计必须记住什么</th><th>结论</th></tr>
+<tr><td>模块作者写构造/启动</td><td><code>ctx</code> 上 13 个可选字段、<code>getattr(ctx,"ops",None)</code>、TYPE_CHECKING 反向 import、运行时可能为 None、自己判断兄弟模块是否存在</td><td>构造函数声明它在 <code>contracts</code> 需要的端口类型；端口引用必填；缺依赖编译失败；无 <code>None</code> 分支</td><td class="good">明显减少</td></tr>
+<tr><td>模块订阅刷新</td><td>字符串阶段名、裸 dict 的键形状（<code>payload["hash"]</code> 等）、<code>subscribe(phases)</code> 注册时机、在文档/守阵里同步字面量</td><td>强类型阶段结构体成员、回调签名、阶段类型定义单点；注册在装配表，顺序固定</td><td class="good">减少，且漏改编译失败</td></tr>
+<tr><td>可选能力（命令线/任务线/微步线）</td><td><code>getattr</code> 名字探测、基类刻意不定义、隐式参数（如 <code>site_provisional</code> 只靠注释）</td><td>显式能力接口签名；<code>app</code> 装配时只接已实现者；参数是具名类型</td><td class="good">减少</td></tr>
+<tr><td>读/写状态</td><td>记住顶层字符串键、跨模块共享可变 dict、在合适位置标脏</td><td>经所有者 <code>StateSlice&lt;T&gt;</code> 或领域端口的具名操作；不能跨模块取裸引用</td><td class="good">减少，且键归属可机检</td></tr>
+<tr><td>改配置</td><td><code>sections()</code> 元组 + <code>getattr(old, section)</code> + 段相等短路；易忘登记</td><td>声明认领段；<code>apply_config(old,next)</code> 比较自己段；认领完备在启动/CI 校验</td><td class="good">持平偏少，遗漏提前暴露</td></tr>
+<tr><td>新增一个模块/阶段</td><td>旧：10–12 文件，含 <code>module.py</code> TYPE_CHECKING、<code>__init__.py</code>、<code>qbmanager.py</code> 列表、<code>AppContext</code> 字段、约定文档、若干守阵</td><td>新：模块目标 +（若有新端口/阶段）<code>contracts</code> 头 + <code>app</code> 装配表一行 + 配置段/状态键登记；其余由编译与架构守卫检查</td><td class="good">从 10+ 文件降到 2–4 个单点</td></tr>
+<tr><td>测试替身</td><td>279 处构造 <code>QbManager</code> 属性；万能有状态对象</td><td>实现对应端口/阶段回调的假对象；每个模块可独立构造；qB 用夹具回放</td><td class="good">减少</td></tr>
+<tr><td>新增成本（诚实列出）</td><td>—</td><td>组合根需要显式创建与接线；新端口要在 <code>contracts</code> 写接口；模块间不能「顺手」调兄弟模块，需要走端口定义</td><td class="wr">前期接口成本增加，但可机检、无运行时隐式依赖</td></tr>
+</table>
+
+<h3>3.7 变化清单（模块粒度）</h3>
+<table>
+<tr><th>模块 / 目标</th><th>变化</th><th>来自 Python（非 1:1）</th><th>不动什么</th></tr>
+<tr><td><code>contracts</code></td><td class="good">新增</td><td><code>core/module.py</code> 的事件/协议抽象面重写为强类型值类型与端口</td><td>阶段语义/外部契约定义不变</td></tr>
+<tr><td><code>platform</code></td><td class="good">新增</td><td><code>infra/*</code>、<code>webui/server</code> 传输层、日志/锁/通知/托盘适配</td><td>OS 交互语义、通知通道不变</td></tr>
+<tr><td><code>runtime</code></td><td>职责变化（拆出业务）</td><td><code>core/qbmanager.py</code> 的主循环外壳 + <code>core/module.py</code> 的 <code>ModuleHost</code> 编排面</td><td>节拍/时间线/启停顺序不变</td></tr>
+<tr><td><code>config_runtime</code></td><td>职责变化/集中</td><td><code>config/*</code> + <code>qbmanager.apply_new_config</code> + <code>config/impact.py</code></td><td>schema/默认值/错误聚合/热重载结果不变</td></tr>
+<tr><td><code>state_ledger</code></td><td>职责变化/拆出类型仓库</td><td><code>core/state.py</code> + <code>core/state_store.py</code> + <code>infra/versioning.py</code></td><td>state.json 分片/manifest/迁移/输出格式不变</td></tr>
+<tr><td><code>task_scheduler</code></td><td>职责不变/接口显式</td><td><code>core/taskqueue.py</code></td><td>队列调度/预算语义不变</td></tr>
+<tr><td><code>qb_client</code> + <code>write_actions</code></td><td>拆分（线协议 vs 逻辑写/快照一致）</td><td><code>core/qbapi.py</code> 读写两侧 + <code>anchor_mover_hashes</code></td><td>qB 调用语义/写后一致性/批量限速不变</td></tr>
+<tr><td><code>torrent_store</code></td><td>职责变化</td><td><code>torrents/store.py</code>、<code>record.py</code>、<code>view.py</code></td><td>同步合并/索引/差分语义不变</td></tr>
+<tr><td><code>sync_pipeline</code></td><td>新增（替换 EventBus 与内核刷新管线）</td><td><code>qbmanager._refresh_torrents</code> + <code>core/module.py EventBus</code></td><td>相位顺序/抑制/异常上抛语义不变</td></tr>
+<tr><td><code>tracker</code> / <code>maintenance</code> / <code>ops</code> / <code>grouping</code> / <code>rules</code> / <code>hr</code> / <code>relocate</code> / <code>fuse</code> / <code>notify</code></td><td>边界不变/接口显式（领域内部组件保持私有）</td><td>对应 <code>*_mod.py</code> 与各业务包；relocate 内部组件按既有专项诊断</td><td>业务算法与判定语义不变</td></tr>
+<tr><td><code>traffic_monitor</code> + <code>speed_policy</code></td><td>合并/改名（Python 三件 → 两个边界）</td><td><code>traffic_sample_*</code> + <code>traffic_snapshot_mod</code> → traffic_monitor；<code>speed_curve_mod</code> → speed_policy</td><td>采样格式/历史/曲线/限速语义不变</td></tr>
+<tr><td><code>transfer</code></td><td>独立成模块</td><td><code>transfer/*</code> + 规则动作调用面</td><td>转移状态机与不删数据底线不变</td></tr>
+<tr><td><code>webui</code></td><td>边界不变（合并内部组件）</td><td><code>webui/*</code> 的 module/routes/views/commands/runtime 合并为一个模块目标</td><td>96 路由、SSE、静态前端、视图字段不变</td></tr>
+<tr><td><code>app</code></td><td class="good">新增（组合根）</td><td><code>cli.py</code> / <code>tray</code> / 启动锁 / <code>main</code></td><td>CLI/启动/退出行为不变</td></tr>
+</table>
+<p>Python 源码与前端在本设计阶段完全不动；上述「不动」指 C++ 实现与行为验收约束，不是本轮改 Python。</p>
+
+<h3>3.8 与各参照设计的关系（方案 A）</h3>
+<table>
+<tr><th>参照</th><th>采纳</th><th>改造</th><th>拒绝 / 理由</th></tr>
+<tr><td><b>读代码版</b>（知情）</td><td>显式端口与依赖结构体思想；强类型事件；按域状态仓库 + 保留分片兼容；保留单写线程/相位顺序/异常不隔离/外部契约；保留装配尾部顺序与 fuse 在 grouping post 之后；<code>QbApi</code> 反向依赖 relocate 改为端口；<code>RuleContext</code> 改窄端口；<code>WebUIRuntime</code> 混合秘密拆成 webui 内部组件 + 领域端口；<code>state.py</code> 多秘密拆为 ledger/领域切片；279 处测试构造改为端口测试面。</td><td>约 20 模块名称按病灶秘密收敛为 23 个逻辑模块 + app 组合根（共 24 个目标边界）；<code>qb_gateway</code>（读写一体）拆为 <code>qb_client</code>（线协议）+ <code>write_actions</code>（写语义/快照一致）；<code>web_adapter/presentation</code> 合为 <code>webui</code> 单边界；<code>logging_bootstrap</code> 收进 <code>platform</code> 而不是独立模块。</td><td>不采纳「把每个 Python 模块名/组件名升为 C++ 顶层模块」：组件留在模块内部头文件，边界只按秘密切。</td></tr>
+<tr><td><b>盲版 A</b></td><td>命令/查询/事件三分；<code>action.executor</code> 唯一写收口（<code>write_actions</code>）；组合根构造注入、禁服务定位；强类型事件；不把 logging 当业务相位（收进 platform）；按域类型化状态仓库。</td><td><code>safety.gate</code> 不单独成模块：高危策略拆归 <code>ops</code>（动作保护）与 <code>config_runtime</code>（校验/保守默认）；<code>traffic.ingest/series</code> 合成 <code>traffic_monitor</code> 的内部组件，并与 <code>speed_policy</code> 分边界；<code>desktop.adapter</code> 归 <code>app</code>/<code>platform</code> 托盘适配，不占领域模块。</td><td>拒绝通用 <code>std::variant</code> 事件总线：阶段是有限固定序列，用强类型阶段回调更省运行时分支、顺序也更可静态检查。</td></tr>
+<tr><td><b>盲版 B</b></td><td>薄 runtime-kernel；构造注入窄端口；强类型阶段载荷；能力接口替代运行时名字查找；<code>atomic&lt;shared_ptr&gt;</code> 只读快照；<code>qb-action-adapter</code> 与策略分层（<code>write_actions</code> + <code>ops</code>）；traffic snapshot/sampler 保守保留为一条数据边界。</td><td><code>Phase</code> 枚举 + 强类型 payload 改为每个阶段一个具名结构体；可选钩子不用运行期 <code>dynamic_cast</code>，改装配期把实现接口的指针交给 runtime；web-http/web-sse 不升为两个顶层模块（合在 <code>webui</code> 内部组件），因为 HTTP 契约与视图投影总是一起变。</td><td>拒绝为 <code>web-http</code>/<code>web-sse</code> 造两个模块边界：它们没有独立变化的秘密，只会增加跨模块接口。</td></tr>
+</table>
+
+<h2><span class="no">§04</span>方案 B（备选）：自治模块 + 强类型消息邮箱（Actor/单线程路由）</h2>
+<p>这是一个与方案 A <b>边界切法不同</b> 的方案，并直接挑战 A 的前提「模块间用同步窄端口直接调用就够了」。它保留单进程/单写线程/外部契约，只改变模块之间的边界与交互拓扑。</p>
+
+<h3>4.1 职责、隐藏的秘密、依赖方向</h3>
+<p>每个自治模块（actor）独占自己的状态与邮箱；模块之间不共享对象、不注入兄弟端口，只能发送强类型消息（命令/查询/通知/回执）。跨模块交互全部经过路由表；共享资源也必须是 actor：<code>torrent_registry</code>、<code>state_keeper</code>、<code>qb_io</code>、<code>config_keeper</code>、<code>scheduler</code> 等。依赖方向由消息路由表显式列出（谁允许给谁发消息），没有 C++ 引用图上的领域间调用。</p>
+<p>模块集：<code>kernel</code>（事件循环 + 定时器 + 邮箱路由）、<code>contracts</code>（消息类型）、actors：<code>qb_io</code>、<code>registry</code>、<code>state_keeper</code>、<code>config_keeper</code>、<code>scheduler</code>、<code>sync_driver</code>、<code>write_executor</code>、领域 actors（tracker/maintenance/ops/grouping/rules/hr/relocate/traffic_monitor/speed_policy/fuse/transfer/web_transport/notify）、<code>app</code>（构建 actor 表与路由）。</p>
+
+<h3>4.2 方案结构（改前 / 改后）</h3>
+<pre><code>改前：同 §3.2 的 Python 结构。
+
+改后（方案 B）
+app（构建 actor 表 + 路由表 + 启动）
+ └─ kernel（单线程事件循环 / 定时器 / 邮箱路由 / 失败上抛）
+      ├─ sync_driver actor ──(FetchSync 消息)──> qb_io actor ──> HTTP 完成消息
+      │       └─(ApplySync)──> registry actor ──(DeltaReady)──> sync_driver
+      │       └─(按阶段逐条发 Stage 消息并等待 StageDone/StageFailed)
+      ├─ config_keeper actor、state_keeper actor、scheduler actor
+      ├─ write_executor actor ──(ExpandDelete 查询/回执)──> relocate actor
+      │       └─(Write 消息)──> qb_io actor；成功后 ──(ApplyExpected)──> registry actor
+      ├─ 领域 actors（各自邮箱 + 私有状态）
+      └─ web_transport actor（命令/查询消息，回复经 correlation id 返回）</code></pre>
+<p>数据流示例：tick → scheduler 发 <code>TimerFired</code> → sync_driver 发 <code>FetchSync</code> 给 qb_io → qb_io 在 IO 线程完成后投回 <code>SyncFetched</code> → sync_driver 发 <code>ApplySync</code> 给 registry，等 <code>SyncApplied</code> → 再按阶段顺序逐个发阶段消息，每发一个给该阶段订阅者并等其 <code>StageDone</code>/<code>StageFailed</code> 后才发下一个，以屏障方式模拟同步顺序。HTTP 删除：web_transport 发 <code>Command(Delete)</code> → write_executor 向 relocate 发 <code>ExpandDelete</code> 并等待回执 → 向 qb_io 发写消息 → 成功后向 registry 发 <code>ApplyExpected</code> → 回 <code>CommandResult</code> 给 web_transport。所有跨模块调用变成显式消息往返。</p>
+
+<h3>4.3 接口、接缝、错误模式、顺序约束</h3>
+<ul>
+<li><b>接口：</b><code>contracts</code> 定义消息结构（<code>FetchSync</code>、<code>SyncFetched</code>、<code>StageMsg&lt;S&gt;</code>、<code>StageDone</code>、<code>StageFailed</code>、<code>ApplyExpected</code>、<code>Command&lt;T&gt;</code>、<code>Query&lt;T&gt;</code>、<code>Reply&lt;T&gt;</code> 等）与每个 actor 的邮箱接口；actor 无公开 C++ 方法，只有 <code>receive(Message&&)</code>。</li>
+<li><b>接缝：</b>actor 邮箱本身即测试面；测试向邮箱投消息并检查发出的消息/私有状态快照；fake <code>qb_io</code> actor 替换网络，其余 actor 不变。</li>
+<li><b>错误模式：</b>每个 <code>StageMsg</code> 期待 <code>StageDone</code> 或 <code>StageFailed</code>；<code>StageFailed</code> 携带异常/错误并在屏障处中断同阶段后续消息、按主循环失败语义上抛；请求超时/断连用 <code>Reply::Error</code>；<code>state_keeper</code> 隔离损坏/迁移错误。</li>
+<li><b>顺序约束：</b>单线程非重入派发（actor 处理消息期间新消息排队）；跨 actor 顺序由 <code>sync_driver</code> 的逐条屏障保证；任务/命令/微步线由 <code>scheduler</code> 依次投递；状态写只在 <code>state_keeper</code>/领域 actor 自身邮箱处理内发生。</li>
+</ul>
+
+<h3>4.4 删除测试、验证面、调用方负担</h3>
+<ul>
+<li><b>删除测试：</b>删任一 actor，其专属状态与消息协议搬到路由表/其他 actor；例如删 <code>registry</code> → torrent 快照与索引进入各消费者；删 <code>state_keeper</code> → 每个 actor 自己实现分片/原子写；删 <code>write_executor</code> → 每个调用方自己实现写消息编排/期望回执；删 <code>sync_driver</code> → 阶段屏障和重试协议散到调度器/各 actor。复杂度确实搬回调用方，边界成立。</li>
+<li><b>验证面：</b>除黄金夹具与外部契约差分外，还需要消息轨迹 golden（确定性单线程下检查消息类型序列/顺序）和每个 actor 的消息协议单测；由于异步屏障，阶段失败/中断/抑制窗需要更复杂的「阶段进行中」状态注入测试。</li>
+<li><b>调用方负担前后对比：</b>旧设计调用方记住 <code>ctx</code> 字段与字符串事件；方案 B 调用方记住消息类型 + correlation/等待语义 + 可能的中间 <code>Pending</code> 状态 + 失败回执路由。相比方案 A（直接端口调用 + 编译期接口），调用方需要多记一套消息时序协议；新增查询/写路径要先设计消息往返，负担<b>增加</b>。</li>
+</ul>
+
+<h3>4.5 变化清单（方案 B）</h3>
+<table>
+<tr><th>模块</th><th>变化</th><th>说明</th></tr>
+<tr><td><code>kernel</code>（新增）</td><td>事件循环 + 定时器 + 邮箱路由</td><td>取代 <code>runtime</code> + <code>sync_pipeline</code> 的部分编排；所有跨模块调用变消息派发</td></tr>
+<tr><td><code>contracts</code></td><td>消息类型集合扩大</td><td>每个查询/命令/通知/回执都是具名消息；比 A 的端口表多出请求/应答配对类型</td></tr>
+<tr><td><code>registry</code>、<code>state_keeper</code>、<code>config_keeper</code>、<code>qb_io</code>、<code>scheduler</code>、<code>sync_driver</code>、<code>write_executor</code></td><td>从服务对象改为 actor</td><td>内部实现可复用 A 的算法，但对外只暴露邮箱消息</td></tr>
+<tr><td>领域 actors</td><td>边界私有化</td><td>状态完全私有；跨域读/写都要消息，不再有端口引用</td></tr>
+<tr><td><code>web_transport</code></td><td>消息化</td><td>命令和视图查询都走消息 + correlation；SSE 需另行订阅快照消息</td></tr>
+<tr><td><code>app</code></td><td>装配表改为路由表</td><td>显式列出允许的消息边；启动/停止由 kernel 统一调度</td></tr>
+</table>
+
+<h3>4.6 与各参照设计的关系（方案 B）</h3>
+<ul>
+<li><b>读代码版：</b>采纳显式依赖声明、强类型事件、单写线程与外部契约；拒绝其「同步端口/结构体直接注入」作为边界——认为直接调用仍耦合时间与调用栈，改为消息。读代码版点出的 <code>QbApi→relocate</code> 反向依赖在本方案变成 <code>write_executor</code> → relocate 查询消息，方向问题解决但多一次异步往返；<code>WebUIRuntime</code> 混合秘密仍合在 <code>web_transport</code> 内部。</li>
+<li><b>盲版 A：</b>采纳命令/查询/事件三分、action.executor、组合根不做服务定位；改造为「所有交互都走消息」并把 kernel 作为路由器；拒绝其同步窄端口调用（B 认为消息隔离更彻底）。</li>
+<li><b>盲版 B：</b>采纳强类型事件/命令、单写线程、原子快照、能力接口思想；改造为邮箱与路由表；拒绝其「构造注入端口」——B 认为端口仍是直接引用，改为消息后调用方无法直接触碰提供方状态。</li>
+</ul>
+
+<h2><span class="no">§05</span>方案对比、选型理由与明确不做</h2>
+<table>
+<tr><th>维度</th><th>方案 A（推荐）</th><th>方案 B（备选）</th></tr>
+<tr><td>边界切法</td><td>按领域秘密切模块；跨模块调用经构造注入的窄端口；服务对象共享但接口窄</td><td>按「状态 + 邮箱」切 actor；跨模块只发强类型消息；无共享服务对象</td></tr>
+<tr><td>同步/时序</td><td>主循环内同步调用，阶段顺序单点；错误原样上抛</td><td>邮箱非重入派发 + 屏障消息；顺序由协议保证</td></tr>
+<tr><td>调用方负担</td><td>少：构造参数即依赖；测试替身实现端口</td><td>多：消息类型 + correlation + 等待/中间状态 + 回执错误路由</td></tr>
+<tr><td>行为不变风险</td><td>低：相位顺序/异常不隔离/同步写后一致可逐行对齐</td><td class="wr">中高：异步化后 <code>EventsAdded</code> 中断语义、写后一致性、HTTP 命令同步回执需额外状态机，易偏离黄金夹具</td></tr>
+<tr><td>改动/实现成本</td><td>中：端口/阶段表 + 组合根，模块内部可直接复用单线程模型</td><td>高：所有跨模块读写都改消息；查询/命令往返协议多</td></tr>
+<tr><td>可机检性</td><td>编译期接口 + include 图 + 单装配表 + 阶段表单点</td><td>路由表 + 消息类型可机检，但消息时序/屏障正确性主要靠测试</td></tr>
+<tr><td>删除测试</td><td>通过（见 §3.5）</td><td>通过（见 §4.4）</td></tr>
+<tr><td>与各参照关系</td><td>读代码版约束落地 + 盲版共识的同步端口版；对读代码约束逐条回应</td><td>把盲版命令/消息总线推到 actor 极致；拒绝读代码版同步端口约束</td></tr>
+</table>
+<p><b>选型：方案 A。</b>理由：① C++ 单线程事件循环已经消除了并发竞态，A 的同步窄端口在编译期就能锁定依赖与接口，不需要用异步消息屏障换取隔离；② Python 明确锁定的行为契约（阶段内异常不隔离、同步相位顺序、写后快照一致性、HTTP 命令同步回执）在 A 中可直接逐行对齐，B 需要额外状态机且失败/中断路径更难保持与黄金夹具一致；③ A 直接关闭 P1–P4 且调用方负担显著减少，B 把负担转成消息协议与中间状态；④ A 保留 <code>read model</code> 不可变快照，跨线程读仍然安全，不依赖邮箱抄送。方案 B 不选，但记录它为「隔离更彻底但成本/风险更高」的边界备选。</p>
+
+<h3>5.1 病灶回检（新设计是否加重已有病灶）</h3>
+<ul>
+<li>端口/阶段表是否把映射或路径几何推回调用方？没有：路径几何仍在 <code>relocate</code>；状态键语义仍在各领域所有者；配置派生/段短路仍在 <code>config_runtime</code>；写后一致/锚点扩展仍在 <code>write_actions</code>，调用方只传业务值。</li>
+<li>是否重新引入服务定位器？没有：<code>AppContext</code> 不存在；<code>app</code> 只在构造期注入端口；模块无法按名字取兄弟。</li>
+<li>是否新增时间分解？没有：领域模块按秘密（分组/规则/迁移/流量/限速/HR/维护/危险操作）切，不按刷新阶段切；<code>sync_pipeline</code> 只是阶段顺序的所有者，不承载业务判断。</li>
+<li>是否新增浅模块？<code>notify</code> 较小但拥有 OS 通道/配置段/托盘开关；logging 已收进 platform；其余模块均为秘密所有者。删除测试通过。</li>
+<li>是否新增 Connascence of position（模块顺序即依赖）？依赖改由构造端口/编译期接口表达；只有行为顺序（同阶段回调、启动/停止）仍由唯一装配表定义并在单点，不再散落 4 处。</li>
+</ul>
+
+<h3>5.2 明确不做什么</h3>
+<ul>
+<li>不改变外部契约：<code>config.yml</code> 字段/默认值/错误聚合、<code>state.json</code> schema5 分片与键名、<code>auto-qb-data</code> 布局、96 个 HTTP 路由/SSE/静态资源、CLI、qB API 语义。</li>
+<li>不改变行为不变量：阶段顺序、订阅者异常不隔离、单写线程、2 秒 tick、四条时间线、热重载整段短路与未认领兜底、<code>dry_run</code>/幂等/保守默认/周期落盘。</li>
+<li>不把 Python 文件树、<code>AppContext</code>、字符串 <code>EventBus</code>、<code>Module</code> 协议或运行期动态注册带入 C++；不把 UI 静态前端重写；不重做 relocate/HR/traffic 的内部算法。</li>
+<li>不引入通用插件系统、消息总线中间件或第二套模块清单；不为假想第二实现造新间接层。</li>
+<li>不写实施步骤/提交拆分/排期；不修改 Python 源码、不 commit/push、不跑 review/ship（按任务边界）。</li>
+</ul>
+
+<h2><span class="no">§06</span>病灶→对策映射表（D1 全部病灶与差异表条目）</h2>
+<table>
+<tr><th>来源</th><th>病灶 / 差异</th><th>处置</th><th>由哪个设计动作处理</th></tr>
+<tr><td>P1</td><td>依赖藏在可变的 <code>AppContext</code> 与整个 <code>QbManager</code> 里，读代码看不出谁依赖谁</td><td class="good">关闭</td><td>方案 A：删除 <code>AppContext</code>/整管理器构造；<code>contracts</code> 定义窄端口；构造函数注入必填端口；<code>app</code> 唯一装配；include 图 CI 守卫</td></tr>
+<tr><td>P2</td><td>字符串相位事件 + 裸 dict payload + getattr hooks；三次同源事故</td><td class="good">关闭</td><td>强类型阶段结构体 + 固定阶段表单点；显式能力接口替代 getattr；抑制窗两字段语义在有类型阶段板上单点实现并测试</td></tr>
+<tr><td>P3</td><td>内核保留业务决策（搜索脏标记、tracker 匹配、webui 回执、按名取 rules/logging）</td><td class="good">关闭</td><td>搜索字段/脏标记/truth/搜索收尾归 <code>webui</code>（订阅 <code>Synced</code>/实现 <code>LoopTailParticipant</code>）；tracker 匹配归 <code>tracker</code>（<code>NewTorrentsObserved</code>/<code>FullRound</code>）；rules/logging 通过生命周期/端口；<code>runtime</code> 只碰时间/顺序/生命周期/失败</td></tr>
+<tr><td>P4</td><td>模块互 import 4 组无守卫；装配序靠注释；4 处中央清单</td><td class="good">关闭</td><td>领域模块互不 include（CI 包含图检查）；唯一 <code>app</code> 装配表；阶段顺序单点；配置段/状态键/端口登记集中；4 组跨模块依赖改为端口（maintenance→hr、ops→rules、webui→hr、webui→rules 全部经端口/读模型）</td></tr>
+<tr><td>S1（存疑）</td><td>状态键所有权无明确归属</td><td class="good">关闭（决策落定）</td><td>每条业务键有唯一所有者 <code>StateSlice&lt;T&gt;</code>；<code>state_ledger</code> 只管机制并保留未知键；跨域经端口</td></tr>
+<tr><td>差异表：依赖声明方式</td><td>构成病灶 P1</td><td class="good">关闭</td><td>同 P1</td></tr>
+<tr><td>差异表：事件/钩子契约</td><td>构成病灶 P2</td><td class="good">关闭</td><td>同 P2</td></tr>
+<tr><td>差异表：内核行为边界</td><td>构成病灶 P3</td><td class="good">关闭</td><td>同 P3</td></tr>
+<tr><td>差异表：模块依赖方向治理</td><td>构成病灶 P4</td><td class="good">关闭</td><td>同 P4</td></tr>
+<tr><td>差异表：模块接入中央清单</td><td>构成病灶 P4</td><td class="good">关闭</td><td>单装配表 + contracts + 配置/状态注册；不再有 4 处清单</td></tr>
+<tr><td>差异表：状态所有权</td><td>待定（转 D2）</td><td class="good">关闭</td><td>§3.4 所有权表 + <code>StateSlice&lt;T&gt;</code></td></tr>
+<tr><td>差异表：模块划分粒度</td><td>待定（多解，D2 选边界）</td><td class="good">关闭</td><td>§3.1 模块表：23 个逻辑模块 + app 组合根；traffic 两边界、webui 单模块、logging 归 platform、notify 保留小适配器</td></tr>
+<tr><td>差异表：qB 写收口</td><td>不构成病灶（现状有单点 QbApi；分层留 D2）</td><td class="good">关闭（设计落定）</td><td>拆 <code>qb_client</code> + <code>write_actions</code>；删除锚点经 <code>RelocateDeleteGuard</code> 端口；高危策略仍归 <code>ops</code></td></tr>
+<tr><td>差异表：logging 归属</td><td>盲版单版选择</td><td class="good">关闭</td><td>收进 <code>platform</code>，不占业务相位；<code>logging</code> 段归 platform 认领</td></tr>
+<tr><td>差异表：web 是否拆 http/sse</td><td>盲版单版选择</td><td class="good">关闭（明确不做）</td><td>保持 <code>webui</code> 单一边界，内部组件拆；不升 http/sse 为顶层模块</td></tr>
+<tr><td>差异表：traffic sample/snapshot</td><td>盲版单版选择（多解）</td><td class="good">关闭</td><td>采样+快照来源合为 <code>traffic_monitor</code>；限速策略独立 <code>speed_policy</code>；快照段隔离经端口</td></tr>
+<tr><td>差异表：相位顺序 / 异常契约 / 热重载 / 单写线程 / 外部契约</td><td>不构成（约束使然）</td><td class="good">保持（明确不做变更）</td><td>方案 A 作为硬不变量继承；§4/§5 明确不做什么</td></tr>
+</table>
+<p>没有病灶被悄悄丢弃：全部为「关闭」或「明确不做变更」；未关闭项不存在的结论见 §7.2。仍存疑的假设单列在 §7.6，属于实现前需夹具验证的假设，不是未处置病灶。</p>
+
+<h2><span class="no">§07</span>D3 自查</h2>
+
+<h3>7.1 拿 11 个透镜回检新设计</h3>
+<table>
+<tr><th>#</th><th>透镜（出处）</th><th>回检结论</th><th>依据</th></tr>
+<tr><td>1</td><td>变更放大（Ousterhout 第 2 章）</td><td class="good">通过（改善）</td><td>改搜索字段只动 <code>webui</code>（不再动 runtime）；改 tracker 匹配只动 <code>tracker</code>；改写策略只动 <code>write_actions</code>；新增模块从 10–12 文件降到 2–4 个单点（契约/装配表/注册）。</td></tr>
+<tr><td>2</td><td>认知负担（Ousterhout 第 2 章）</td><td class="good">通过（改善）</td><td>读构造参数即知依赖；读一个阶段结构体即知 payload；不再需要知道 <code>ctx</code> 字段、字符串键和 getattr 约定。</td></tr>
+<tr><td>3</td><td>未知的未知（Ousterhout 第 2 章）</td><td class="good">通过</td><td>阶段/端口/状态切片/能力接口全部具名类型；缺实现/缺端口/键重复在编译或 CI 阶段失败，不再等运行时静默跳过。</td></tr>
+<tr><td>4</td><td>时间分解（Ousterhout 第 5 章）</td><td class="good">通过（阴性）</td><td>模块按秘密切：grouping/rules/ops/maintenance/tracker/hr/relocate/traffic_monitor/speed_policy/fuse/transfer；<code>sync_pipeline</code> 只拥有刷新轮与阶段顺序，不拥有业务判定；没有「同步阶段模块/动作阶段模块」这种按流程阶段的边界。</td></tr>
+<tr><td>5</td><td>信息泄漏（Ousterhout 第 5 章）</td><td class="good">通过</td><td>payload 结构是具名阶段类型；状态键各归其主；路径几何在 relocate；快照格式在 traffic_monitor；搜索字段在 webui；没有模块需要知道别人内部结构。</td></tr>
+<tr><td>6</td><td>浅模块/穿透（Ousterhout 第 4、7 章）</td><td class="good">通过（含说明）</td><td><code>notify</code> 较小但拥有 OS 通道、配置段和托盘会话开关；logging 收进 platform 避免浅模块；其余均持秘密。删除测试均通过（§3.5）。</td></tr>
+<tr><td>7</td><td>信息隐藏（Parnas 1972）</td><td class="good">通过</td><td><code>AppContext</code> 消失；兄弟模块句柄消失；领域模块只依赖 contracts；<code>app</code> 独占具体实现与顺序。</td></tr>
+<tr><td>8</td><td>Connascence + 耦合三维（Page-Jones；Khononov）</td><td class="good">通过（降级）</td><td>名称/形状耦合变编译期类型；位置耦合（模块注册/阶段顺序）收进单点并由测试锁定；跨模块距离保持模块但依赖方向单向；易变模块基础设施的变更不再要求同时改内核/文档/守阵。</td></tr>
+<tr><td>9</td><td>Seam / 接口即测试面（Feathers；mattpocock/codebase-design）</td><td class="good">通过</td><td>端口、阶段板、平台适配器均为接缝；每个模块可独立构造并用假端口/假时钟/假 qB 测试；黄金夹具回放经平台适配器接入；不再需要构造整个 QbManager。</td></tr>
+<tr><td>10</td><td>删除测试（mattpocock/codebase-design）</td><td class="good">通过</td><td>§3.5 逐模块列出复杂度去向；没有任何模块删除后复杂度凭空消失。</td></tr>
+<tr><td>11</td><td>热点 / 变更耦合（Tornhill）</td><td class="good">通过（改善）</td><td>原热点 <code>qbmanager.py</code> 的职责被分到 <code>runtime</code>/<code>sync_pipeline</code>/<code>config_runtime</code>/<code>webui</code>/<code>tracker</code>；模块核心文件不再因别的领域新增功能而膨胀；配置/状态/写路径各自单所有者。</td></tr>
+</table>
+
+<h3>7.2 病灶→对策映射表核对</h3>
+<ul>
+<li>P1、P2、P3、P4、S1 与差异表中所有「构成病灶」行均标 <span class="good">关闭</span>，并有对应设计动作（§06）。</li>
+<li>未关闭/明确不做项：相位顺序、异常不隔离、配置热重载短路/兜底、单写线程、外部契约、web 不拆顶层模块、traffic 边界形态等属于「明确不做变更」或已设计定案，均在 §5.2/§06 写明，不留在映射表外。</li>
+<li>无病灶无去处；无「待定」条目遗留（D1 两个待定：状态所有权、模块粒度均在本轮关闭）。</li>
+</ul>
+
+<h3>7.3 调用方负担对比核对</h3>
+<p>§3.6 逐项对比：模块作者、订阅者、能力提供者、状态读写者、配置消费者、新增模块/阶段、测试替身七项均较旧设计减少；新增成本只有「组合根显式接线 + 新端口写契约 + 不允许顺手调兄弟模块」，这是可机检的前期成本，不构成深模块判据失败。结论：<span class="good">通过</span>。</p>
+
+<h3>7.4 出处与自研假设</h3>
+<p><b>成熟概念出处：</b>信息隐藏（Parnas 1972）、深模块/信息泄漏/时间分解/变更放大/认知负担/未知的未知（Ousterhout《A Philosophy of Software Design》第 2、4、5、7、8、11 章）、接缝（Feathers《Working Effectively with Legacy Code》）、Connascence 与耦合（Page-Jones《What Every Programmer Should Know About Object-Oriented Design》；Khononov《Balancing Coupling in Software Design》）、删除测试/接口即测试面（mattpocock/codebase-design）、热点（Tornhill《Your Code as a Crime Scene》）、端口与适配器/依赖倒置（Cockburn 六边形架构、Fowler IoC/DI 文章）、单写线程与不可变快照发布（并发设计常规；盲版 B 的 <code>std::atomic&lt;std::shared_ptr&lt;T&gt;&gt;</code>）。</p>
+<p><b>自研假设（单列，均需在 skeleton/engine-core 验证）：</b></p>
+<ol>
+<li>类型化 <code>StateSlice&lt;T&gt;</code> 能覆盖全部现有键且不改变 <code>state.json</code> 分片布局与键形状（需 Python state 夹具 roundtrip 证明）。</li>
+<li><code>webui</code> 单模块内部组件化能保持 96 路由/SSE/静态前端逐字节兼容（需 HTTP 差分与前端联调证明）。</li>
+<li>同步窄端口调用（规则动作、删除锚点、写后一致）在当前单线程事件循环中无重入环；如出现，用队列化命令而非改边界（需实现期静态调用图/运行时测试验证）。</li>
+<li><code>Synced</code> 阶段驱动搜索脏标记与 Python 现有置脏时序等价（需搜索/SSE 测试锁定）。</li>
+<li>「同阶段回调顺序 = 装配表顺序」在合并成 C++ 模块表后仍能复现 Python 现有模块注册序对业务的影响（需逐阶段顺序测试 + 黄金夹具证明）。</li>
+<li>traffic_monitor 内部采样/快照共享同一模块状态不会重新引入 Python 最初的「曲线没配导致历史为空」死角（需保留 <code>traffic_monitor</code> 自注册任务且不依赖 <code>speed_policy</code> 的启停测试）。</li>
+</ol>
+
+<h3>7.5 接口检查项逐项过（design.md 方法 7）</h3>
+<table>
+<tr><th>检查项</th><th>结果</th><th>依据</th></tr>
+<tr><td>类型签名之外，不变式/顺序约束/错误模式/必要配置/性能特征写清</td><td class="good">通过</td><td>§3.3 与 <code>ARCHITECTURE.md</code> §4：阶段/端口/写动作/配置/错误模式/线程与快照规则；性能约束按计划（热路径 simdjson、不可变快照零拷贝、批量写/版本缓存）</td></tr>
+<tr><td>接口即测试面</td><td class="good">通过</td><td>端口假实现/假阶段回调/假 qB 即可驱动模块；黄金夹具回放经平台适配器</td></tr>
+<tr><td>调用方要记住的事是否比旧设计少</td><td class="good">通过</td><td>§3.6 七项减少，新增仅显式接线/端口定义成本</td></tr>
+<tr><td>删掉模块复杂度搬回调用方而非消失</td><td class="good">通过</td><td>§3.5 逐模块删除测试</td></tr>
+<tr><td>接口不比旧设计更宽（无万能入参对象）</td><td class="good">通过</td><td>每端口只含该能力；无 <code>AppContext</code>/散装字段袋；阶段结构体为具名业务值</td></tr>
+</table>
+
+<h3>7.6 参照回应与差异表去处</h3>
+<p>方案 A §3.8 逐条回应读代码版、盲版 A、盲版 B（采纳/改造/拒绝 + 理由），重点回应了读代码版的 7 项真实约束（装配尾部与 fuse post、QbApi 反向 relocate 改端口、RuleContext 改窄端口、WebUIRuntime 混合秘密、state.py 多秘密、config 派生视图、279 处测试构造）与两版盲版 7 项共识；盲版分歧（写收口形态、traffic 分合、logging 归属、web 拆分）均在本报告给出取舍且不当作病灶。方案 B §4.6 也逐条回应三份参照。D1 差异表中判为「构成病灶」的 5 行均已映射到 P1–P4 并在 §06 关闭；两行「待定」已关闭；不构成行保持约束。</p>
+
+<h3>7.7 可读性自检</h3>
+<ul>
+<li>只看 §01 与 §3.2 结构图，未读代码的读者能讲清：现在什么样（万能管理器 + 可变上下文 + 字符串事件 + 共享 dict）→ 哪里坏（依赖不可见、事件契约隐式、内核业务残留、边界无守卫）→ 改成什么样（领域模块各自持有秘密，经强类型端口/阶段协作，组合根静态接线，状态有主，外部契约不变）。</li>
+<li>每条结论先给直白判断再给透镜与证据；术语首次出现带解释（接缝、删除测试、信息泄漏、时间分解、Connascence 等）。</li>
+<li>缩写/标识均给上下文：<code>rid</code>、<code>dry_run</code>、<code>SSE</code>、<code>qB</code> 等在正文都有解释；没有只有行号与缩写、没有谓语的句子。</li>
+</ul>
+
+<h3>7.8 D3 结论：通过（含仍存疑清单）</h3>
+<p>自查结论：<span class="good">通过</span>。11 透镜回检无新增时间分解/信息泄漏/浅模块；映射表全部有去处；调用方负担净减少；接口检查项逐项通过；参照回应完整；可读性通过。仍存疑（§7.4 六条自研假设）不是未处置病灶，而是进入实现前需用黄金夹具/差分测试验证的假设；若验证失败，将回到本边界方案修正对应接口，不改变已关闭病灶的归属。另：D2 无「必须由用户先拍板才能继续」的分叉——本报告已按工程判据给出推荐方案 A 与落选理由；按计划验收门，最终边界方案仍需在进入 <code>skeleton</code> 前由用户确认（当前产出可直接呈交确认）。</p>
+
+<h2><span class="no">§08</span>方法与边界（本件性质）</h2>
+<ul>
+<li><b>方法：</b>基于 D1 已确认病灶（P1–P4/S1）、D1 三份参照设计与计划硬约束，使用 module-design-diagnosis 技能 design.md 的方法库（信息隐藏、深模块、Design It Twice、接缝、Connascence 降级、渐进替换、接口检查项）做两方案对比与回检；场景化走查一次 tick 与一次 HTTP 删除；与 Python 代码事实逐项对照（模块 sections、状态键、事件与清理路径）。</li>
+<li><b>未覆盖：</b>不写实施步骤/提交切分/排期；不修改 Python 源码与前端；不改配置 schema/状态格式；relocate 与 HR 内部边界沿用各自既有专项结论，不重新诊断；性能数字以 <code>src-cpp/BASELINE-5000.md</code> 与计划为准。</li>
+<li><b>配套文件：</b><code>src-cpp/ARCHITECTURE.md</code> 已按推荐方案 A 落盘（模块清单/依赖方向/阶段与端口契约/状态所有权/兼容矩阵/禁止照抄清单/变更检查清单）。本件是设计报告（D2–D3 出口快照），按 kb 规范建成报告工位；后续如需改版走 <code>kb.bump</code>。</li>
+<li><b>非实施声明：</b>本件不 commit/push、不跑 review/ship；最终边界方案与 <code>ARCHITECTURE.md</code> 经用户确认后才进入 <code>skeleton</code>。</li>
+</ul>
+
+</div>
+</body>
+</html>
