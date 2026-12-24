@@ -18,6 +18,8 @@ public:
     void apply_sync(const contracts::SyncResult& result) override;
     void apply_add_tags(const std::vector<contracts::TorrentId>& ids,
                         const std::vector<std::string>& tags) override;
+    void apply_set_category(const std::vector<contracts::TorrentId>& ids, const std::string& category) override;
+    void apply_remove(const std::vector<contracts::TorrentId>& ids) override;
     void clear();
 
 private:

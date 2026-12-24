@@ -14,9 +14,9 @@ steps:
   evidence: 'src-cpp 骨架落盘: CMake>=3.25 + vcpkg manifest(baseline 989f0631) + Ninja presets; 模块静态库目标 auto_qb_mod、auto_qb_core 聚合、apps/auto_qb 组合根、12 模块空骨架与依赖方向守卫; contracts/platform/config_runtime/state_ledger/qb_client/write_actions/torrent_store/sync_pipeline/rules/runtime 及最小打标闭环; 测试 9 个(配置校验/平台/状态/qB/管线/漂移/RSS/CLI假qB/依赖方向)。VM(Ubuntu 22.04, g++ 11.4.0 C++20, cmake 3.31.10, ninja 1.13.2, vcpkg) configure/build 成功, CTest 9/9 通过: config_validation 12用例35错误与 Python 逐条一致, tick_drift 5000种子3tick max_drift 1.83ms, idle_rss maxrss 388KiB, cli_smoke 假qB 最小闭环通过; auto-qb --version 输出 auto-qb 0.2.0。CI 增 cpp-skeleton job(ubuntu-24.04 g++-13 / windows-2022 MSVC2022, 未实跑)。缺口: 真实测试 qB 最小闭环未跑(VM 不可达), MSVC 2022 与 GCC 13 未实编译(当前 VM 为 GCC 11.4)。'
   updated: 2026-12-24 10:21
 - id: engine-core
-  state: open
-  evidence: ''
-  updated: 2026-12-24 05:23
+  state: blocked
+  evidence: 非外部阻塞：engine-core 第二小片已完成并验绿（maintenance 集数标签纯函数+SxxExx/EPxx/Exx 优先级/区间展开/模板格式化与 on_torrent_added 启用才拉取/已有tag幂等/dry-run透传/关闭零拉取零写；tracker host 归一化与 exact-or-dot-boundary 域名匹配；config add_episode_tags 解析；MaintenanceModule 支持默认构造，assembly 修复；新增 maintenance/tracker 两个 CTest）。VM g++11.4 configure/build 通过，CTest 15/15 全绿。剩余：maintenance 其余标签/分类/维护任务、ops 跳检与保护策略、hr、grouping/partial-group 后端闸门、relocate、traffic_monitor/speed_policy、fuse、transfer、webui/notify、product state//api/state 缓存与增量、W4 完整 Golden 差分与覆盖率门，待后续续作。
+  updated: 2026-12-24 12:46
 - id: webui-parity
   state: open
   evidence: ''
@@ -131,5 +131,45 @@ events:
   from: ''
   to: 'skeleton 片评审闭合: 批 cded971de895 r1 收 21 条(0 blocker, major 4 F5/F6/F7/F8, minor 17), 修 21; 复评 r3 收 4 条(major F22, minor F23/F24/F25), 修 4; 终态 counts 修25/入池0/检25/25/轮3, 基 83fa4746d7c6, 复评后修 2340 行; VM 重新 configure/build 通过, ctest 12/12; trailer: Review: 代码配置 · 6218 行 · blocker 0 · 修 25 · 入池 0 · 检 25/25 · 基 83fa4746d7c6 · 派发 3 · 轮 3 · 复评后修 2340 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 配置支持 HTTPS scheme/非回环明文告警→PASS+测试; F2 fs POSIX 0600/0700 原子写与 Windows 安全→PASS+测试; F3 ci.yml 顶层 permissions contents:read→PASS+CI; F4 第三方 Action 全固定 SHA→PASS+CI; F5 cpp-skeleton job 切 src-cpp 工作目录→PASS+CI; F6 补 _strip_none 语义空段/空串回落默认→PASS+测试; F7 Windows 原子写改宽路径 fs::path→PASS+测试; F8 sync_pipeline 按 apply 前快照计算新增/移除与 events_removed→PASS+测试; F9 on_torrent_added 触发过滤改对+用例→PASS+测试; F10 event_loop stop 不再忙等→PASS+测试; F11 runtime 固定节拍按 last_due 排程+跳帧→PASS+测试; F12 已登记配置段补最小结构校验→PASS+测试; F13 logging 初始化幂等→PASS+测试; F14 CI 增加 tools pytest 与 verify_golden→PASS+CI; F15 新增 runtime 单测(time 注入/周期/state保存/stop)→PASS+12 CTest; F16
     qb_client/write_actions 失败分支与分批测试→PASS+测试; F17 state 分片路由/迁移/损坏/缺失/幂等测试→PASS+测试; F18 配置边界用例与进程级失败/退出码断言→PASS+测试; F19 规则匹配表驱动与失败不计数测试→PASS+测试; F20 平台队列满/关闭/异常/原子写清理/YAML 错误测试→PASS+测试; F21 组合根装配与阶段广播测试(按冒烟口径修正)→PASS+测试; F22 ensure_directory 仅对新建目录收紧权限不改既有父目录→PASS+测试; F23 strip_none 保留 trackers.*.hr tri_state 空串语义→PASS+测试; F24 test_rules 去除 || true 并补 < !=/dry-run 真实 WriteActions 断言→PASS+测试; F25 StageBoard 记录型 visitor 验证订阅顺序与禁用模块无写请求→PASS+测试'
+- time: 2026-12-24 12:34
+  command: kb.step
+  step: engine-core
+  from: open
+  to: blocked
+- time: 2026-12-24 12:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: engine-core 首小片：完成同步/写入协议层与 golden_replay 回放（全字段 torrent 解析+增量 partial 合并、files/trackers 懒缓存与非阻塞并发预取、qB 写动作含 stop/start/setCategory/setLocation/delete 与 Python 一致表单、WriteActions 回执/store 同步）；新增 1 个 CTest 共 13 项，VM configure/build 通过且 CTest 13/13 全绿；README 记录进度与剩余项，未 commit/push
+- time: 2026-12-24 12:45
+  command: kb.step
+  step: engine-core
+  from: blocked
+  to: open
+- time: 2026-12-24 12:46
+  command: kb.step
+  step: engine-core
+  from: open
+  to: blocked
+- time: 2026-12-24 12:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: engine-core 第二小片：实现 maintenance 集数标签纯函数与 on_torrent_added（启用才拉 files/已有 tag 幂等/dry-run 透传/关闭零拉取零写）、tracker host 归一化与 exact-or-dot-boundary 匹配、config add_episode_tags 解析；MaintenanceModule 支持默认构造修复 assembly；新增 maintenance/tracker 测试，VM configure/build 通过，CTest 15/15 全绿；step 仍 blocked，剩余模块待续
+- time: 2026-12-24 17:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: engine-core 评审 r1 修复单 F1-F12 全部 12 条（0 仍存/0 新增）：query 编码 torrent id、非法 scheme 错误 host userinfo 脱敏、add_episode_tags 改用 parse_bool 并补 YAML 加载/校验用例、maintenance files 异常隔离 + StageBoard 订阅者级隔离、IPv6 host 去方括号对齐 Python、移除无条件详情预取改按需懒拉取、API key/登录失败/401-403 与 setLocation 成功失败回放/CLI --dry-run 零写与 pipeline 详情失败隔离回归用例、README 口径同步；VM 重新 build 通过，CTest 15/15 全绿；未 commit/push、未跑 review/ship
+- time: 2026-12-24 18:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: engine-core 复评 r3 残留 F13 闭合：在 test_config_validation.cpp 内联矩阵补齐 add_tag_single/add_tag_multi 为非字符串（数字/数组/对象）与纯空白模板共 8 条直接校验用例，精确断言错误路径与 必须是非空字符串；仅改用例文件，VM 重新 build 通过，CTest 15/15 全绿；未 commit/push、未跑 review/ship
+- time: 2026-12-24 18:16
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'engine-core 批评审闭合: r1 收 12 条(0 blocker、major F3、minor F1/F2/F4-F10/F11/F12), 修 12; 复评 r3 收 1 条 minor F13, 修 1; 终态 修 13/入池 0/检 13/13/轮 3, 基 1a7c0bfffa5a, 复评后修 505 行; VM 重新 build 通过、CTest 15/15; trailer: Review: 代码配置 · 2187 行 · blocker 0 · 修 13 · 入池 0 · 检 13/13 · 基 1a7c0bfffa5a · 派发 3 · 轮 3 · 复评后修 505 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 torrent id 查询串百分号编码→PASS+测试; F2 非法 scheme 错误 host 去 userinfo 脱敏→PASS+测试; F3 add_episode_tags.enabled Unicode/字符串 true 改 parse_bool 并补 YAML 加载用例→PASS+测试; F4 maintenance files 异常捕获 + StageBoard 订阅者级隔离→PASS+测试; F5/F8 IPv6 host 去方括号对齐 Python 并改期望→PASS+测试; F6 详情预取改按需触发/懒拉取→PASS+测试; F7/YAML 配置字段矩阵测试→PASS+测试; F9 API Key 请求级测试(Bearer/零登录/401-403)→PASS+测试; F10 set_location 成功/失败回放与空 location→PASS+测试; F11 pipeline 预取集合断言与详情失败隔离→PASS+测试; F12 CLI --dry-run --once 零写冒烟→PASS+测试; F13 add_tag_single/add_tag_multi 非字符串与纯空白 8 条校验用例→PASS+测试'
 hold: ''
-checksum: df5c7787763f554ef3a7d75ad46a88506471cf5a27d5e9fd4e9db90507a4f82e
+checksum: 3f0a1503f5b4d4759ab7387019774f47fac167efb892fe5ce9be2f594da6e999

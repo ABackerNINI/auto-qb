@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <mutex>
@@ -19,28 +20,45 @@ public:
     void authenticate();
     contracts::SyncResult sync_maindata(std::int64_t rid, bool full_update) override;
     std::string webapi_version() override;
+    std::vector<contracts::TorrentFile> torrents_files(const contracts::TorrentId& id) override;
+    std::vector<contracts::TrackerEntry> torrents_trackers(const contracts::TorrentId& id) override;
+    std::vector<contracts::Torrent> torrents_info() override;
+    void prefetch_details(const std::vector<contracts::TorrentId>& ids) override;
     void invalidate_version_cache();
+    void invalidate_torrent_cache(const contracts::TorrentId& id);
 
     void add_tags(const std::vector<std::string>& hashes, const std::vector<std::string>& tags);
+    void set_category(const std::vector<std::string>& hashes, const std::string& category);
+    void pause_torrents(const std::vector<std::string>& hashes);
+    void resume_torrents(const std::vector<std::string>& hashes);
+    void set_location(const std::vector<std::string>& hashes, const std::string& location);
     void delete_torrents(const std::vector<std::string>& hashes, bool delete_files);
 
-    [[nodiscard]] int request_count() const { return request_count_; }
-    [[nodiscard]] int version_request_count() const { return version_request_count_; }
+    [[nodiscard]] int request_count() const { return request_count_.load(); }
+    [[nodiscard]] int version_request_count() const { return version_request_count_.load(); }
 
 private:
     std::map<std::string, std::string> auth_headers() const;
     platform::HttpResponse request_get(const std::string& path);
     platform::HttpResponse request_post(const std::string& path, const std::map<std::string, std::string>& form);
+    platform::HttpResponse get_with_reauth(const std::string& path);
+    void post_write(const std::string& path, const std::map<std::string, std::string>& form,
+                    const std::string& label);
+    void ensure_authenticated();
     static std::string extract_cookie(const std::map<std::string, std::string>& headers);
+    static std::string join_hashes(const std::vector<std::string>& hashes);
 
     contracts::QbConfigView config_;
     platform::HttpClient http_;
-    mutable std::mutex mutex_;
+    mutable std::recursive_mutex mutex_;
     std::string cookie_;
     std::string cached_version_;
     bool authenticated_ = false;
-    int request_count_ = 0;
-    int version_request_count_ = 0;
+    std::atomic<int> request_count_{0};
+    std::atomic<int> version_request_count_{0};
+    mutable std::mutex cache_mutex_;
+    std::map<std::string, std::vector<contracts::TorrentFile>> files_cache_;
+    std::map<std::string, std::vector<contracts::TrackerEntry>> trackers_cache_;
 };
 
 }  // namespace auto_qb::qb_client

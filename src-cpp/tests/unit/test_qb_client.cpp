@@ -16,9 +16,12 @@ int main() {
     httplib::Server server;
     std::atomic<int> version_calls{0};
     std::atomic<int> login_calls{0};
+    std::atomic<int> sync_calls{0};
     std::atomic<int> add_calls{0};
     std::atomic<int> delete_calls{0};
     std::atomic<bool> force_401_once{false};
+    std::atomic<bool> force_sync_403_once{false};
+    std::atomic<bool> missing_sid{false};
     std::atomic<bool> force_add_500{false};
     std::atomic<bool> malformed_sync{false};
     std::string captured_hashes;
@@ -27,11 +30,14 @@ int main() {
     std::string captured_delete_files;
     std::string last_add_hashes;
     std::string last_add_tags;
+    std::string captured_auth;
+    std::string captured_files_hash;
+    std::string captured_trackers_hash;
 
     server.Post("/api/v2/auth/login", [&](const httplib::Request& req, httplib::Response& res) {
         ++login_calls;
-        res.set_header("Set-Cookie", "SID=testcookie; path=/");
         if (req.get_param_value("username") == "u" && req.get_param_value("password") == "p") {
+            if (!missing_sid.load()) res.set_header("Set-Cookie", "SID=testcookie; path=/");
             res.set_content("Ok.", "text/plain");
         } else {
             res.status = 403;
@@ -41,7 +47,13 @@ int main() {
         ++version_calls;
         res.set_content("\"2.11.4\"", "application/json");
     });
-    server.Get("/api/v2/sync/maindata", [&](const httplib::Request&, httplib::Response& res) {
+    server.Post("/api/v2/sync/maindata", [&](const httplib::Request& req, httplib::Response& res) {
+        ++sync_calls;
+        captured_auth = req.get_header_value("Authorization");
+        if (force_sync_403_once.exchange(false)) {
+            res.status = 403;
+            return;
+        }
         if (malformed_sync.load()) {
             res.set_content("{not-json", "application/json");
             return;
@@ -49,6 +61,14 @@ int main() {
         res.set_content(
             R"({"rid":7,"full_update":true,"torrents":{"aaa":{"name":"A","hash":"aaa","size":2048,"tags":"old","save_path":"/downloads","category":"","state":"uploading","tracker":"http://t"}}})",
             "application/json");
+    });
+    server.Get("/api/v2/torrents/files", [&](const httplib::Request& req, httplib::Response& res) {
+        captured_files_hash = req.get_param_value("hash");
+        res.set_content("[]", "application/json");
+    });
+    server.Get("/api/v2/torrents/trackers", [&](const httplib::Request& req, httplib::Response& res) {
+        captured_trackers_hash = req.get_param_value("hash");
+        res.set_content("[]", "application/json");
     });
     server.Post("/api/v2/torrents/addTags", [&](const httplib::Request& req, httplib::Response& res) {
         ++add_calls;
@@ -93,6 +113,13 @@ int main() {
     CHECK_EQ(sync.torrents.at("aaa").size, static_cast<std::int64_t>(2048));
     CHECK(sync.torrents.at("aaa").tags.contains("old"));
 
+    // F1 regression: torrent id in query is percent-encoded; separators cannot alter parameters.
+    const std::string special_id = "a&b=c/d e";
+    (void)client.torrents_files(special_id);
+    CHECK_EQ(captured_files_hash, special_id);
+    (void)client.torrents_trackers(special_id);
+    CHECK_EQ(captured_trackers_hash, special_id);
+
     // Empty hash/tag inputs are skipped without issuing a request.
     client.add_tags({}, {"tag"});
     client.add_tags({"aaa"}, {});
@@ -127,7 +154,7 @@ int main() {
     // deleteFiles form encoding.
     client.delete_torrents({"aaa", "bbb"}, true);
     CHECK_EQ(captured_delete_hashes, std::string("aaa|bbb"));
-    CHECK_EQ(captured_delete_files, std::string("true"));
+    CHECK_EQ(captured_delete_files, std::string("True"));
     CHECK_EQ(delete_calls.load(), 1);
 
     // HTTP 500 -> exception and WriteActions error receipt without mutating the store.
@@ -159,6 +186,46 @@ int main() {
     const auto ok = actions.add_tags({"aaa"}, {"applied"}, false);
     CHECK(ok.ok());
     CHECK(store.snapshot()->at("aaa").tags.contains("applied"));
+
+    // API key auth: no login call, Authorization: Bearer header, 403 retry without SID login.
+    auto key_cfg = config;
+    key_cfg.api_key = "sekret-key";
+    key_cfg.username.clear();
+    key_cfg.password.clear();
+    const int logins_before_key = login_calls.load();
+    auto_qb::qb_client::QbClient key_client(key_cfg);
+    key_client.authenticate();
+    CHECK_EQ(login_calls.load(), logins_before_key);
+    const int syncs_before_key = sync_calls.load();
+    force_sync_403_once = true;
+    const auto key_sync = key_client.sync_maindata(0, true);
+    CHECK_EQ(key_sync.rid, static_cast<std::int64_t>(7));
+    CHECK_EQ(login_calls.load(), logins_before_key);
+    CHECK_EQ(sync_calls.load(), syncs_before_key + 2);
+    CHECK_EQ(captured_auth, std::string("Bearer sekret-key"));
+
+    // Wrong credentials (HTTP 403 from login) and successful login body without SID are errors.
+    auto bad_cfg = config;
+    bad_cfg.username = "u";
+    bad_cfg.password = "wrong";
+    auto_qb::qb_client::QbClient bad_client(bad_cfg);
+    bool bad_login_threw = false;
+    try {
+        bad_client.authenticate();
+    } catch (const std::exception&) {
+        bad_login_threw = true;
+    }
+    CHECK(bad_login_threw);
+    missing_sid = true;
+    auto_qb::qb_client::QbClient missing_sid_client(config);
+    bool missing_sid_threw = false;
+    try {
+        missing_sid_client.authenticate();
+    } catch (const std::exception&) {
+        missing_sid_threw = true;
+    }
+    missing_sid = false;
+    CHECK(missing_sid_threw);
 
     // Malformed sync JSON must throw, not silently return empty.
     malformed_sync = true;

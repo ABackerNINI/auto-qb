@@ -4,40 +4,55 @@
 
 namespace auto_qb::sync_pipeline {
 
+namespace {
+
+template <typename Notify>
+void notify_each(const std::vector<contracts::StageVisitor*>& visitors, Notify&& notify) {
+    for (auto* visitor : visitors) {
+        try {
+            notify(*visitor);
+        } catch (...) {
+            // Subscriber isolation: one module failure must not swallow later subscribers or rid advance.
+        }
+    }
+}
+
+}  // namespace
+
 void StageBoard::subscribe(contracts::StageVisitor& visitor) {
     if (std::find(visitors_.begin(), visitors_.end(), &visitor) == visitors_.end()) visitors_.push_back(&visitor);
 }
 
 void StageBoard::emit_full_round(bool dry_run) {
-    for (auto* visitor : visitors_) visitor->on_full_round({dry_run});
+    notify_each(visitors_, [&](auto& v) { v.on_full_round({dry_run}); });
 }
 
 void StageBoard::emit_transitions(const std::vector<std::string>& ids) {
-    for (auto* visitor : visitors_) visitor->on_transitions({ids});
+    notify_each(visitors_, [&](auto& v) { v.on_transitions({ids}); });
 }
 
 void StageBoard::emit_events_removed(const std::vector<std::string>& names) {
-    for (auto* visitor : visitors_) visitor->on_events_removed({names});
+    notify_each(visitors_, [&](auto& v) { v.on_events_removed({names}); });
 }
 
 void StageBoard::emit_new_torrents_observed(const std::vector<std::string>& ids) {
-    for (auto* visitor : visitors_) visitor->on_new_torrents_observed({ids});
+    notify_each(visitors_, [&](auto& v) { v.on_new_torrents_observed({ids}); });
 }
 
 void StageBoard::emit_events_added(const std::vector<std::string>& names) {
-    for (auto* visitor : visitors_) visitor->on_events_added({names});
+    notify_each(visitors_, [&](auto& v) { v.on_events_added({names}); });
 }
 
 void StageBoard::emit_torrent_added(const std::string& id, bool dry_run) {
-    for (auto* visitor : visitors_) visitor->on_torrent_added({id, dry_run});
+    notify_each(visitors_, [&](auto& v) { v.on_torrent_added({id, dry_run}); });
 }
 
 void StageBoard::emit_removed_scan(const std::vector<std::string>& ids) {
-    for (auto* visitor : visitors_) visitor->on_removed_scan({ids});
+    notify_each(visitors_, [&](auto& v) { v.on_removed_scan({ids}); });
 }
 
 void StageBoard::emit_post() {
-    for (auto* visitor : visitors_) visitor->on_post({});
+    notify_each(visitors_, [&](auto& v) { v.on_post({}); });
 }
 
 SyncPipeline::SyncPipeline(contracts::QbReadPort& qb, contracts::TorrentMutations& store, StageBoard& board)
@@ -55,6 +70,9 @@ contracts::SyncResult SyncPipeline::run_once(bool dry_run) {
     std::sort(added.begin(), added.end());
     store_.apply_sync(result);
 
+    // Details are fetched on demand by consumers (e.g. maintenance episode tags only when
+    // add_episode_tags.enabled) through the QbReadPort cache; no unconditional prefetch here.
+    // This avoids blocking the main tick and amplifying qB requests when no consumer needs them.
     board_.emit_transitions(added);
     board_.emit_events_removed(result.removed);
     board_.emit_new_torrents_observed(added);

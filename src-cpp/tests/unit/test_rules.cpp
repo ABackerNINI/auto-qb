@@ -25,6 +25,22 @@ public:
         if (!dry_run) store_.apply_add_tags(hashes, tags);
         return auto_qb::contracts::WriteReceipt{"ok", "add_tags", ""};
     }
+    auto_qb::contracts::WriteReceipt set_category(const std::vector<auto_qb::contracts::TorrentId>&, const std::string&,
+                                                  bool dry_run) override {
+        return auto_qb::contracts::WriteReceipt{"ok", "set_category", dry_run ? "dry_run" : ""};
+    }
+    auto_qb::contracts::WriteReceipt pause_torrents(const std::vector<auto_qb::contracts::TorrentId>&,
+                                                    bool dry_run) override {
+        return auto_qb::contracts::WriteReceipt{"ok", "pause", dry_run ? "dry_run" : ""};
+    }
+    auto_qb::contracts::WriteReceipt resume_torrents(const std::vector<auto_qb::contracts::TorrentId>&,
+                                                     bool dry_run) override {
+        return auto_qb::contracts::WriteReceipt{"ok", "resume", dry_run ? "dry_run" : ""};
+    }
+    auto_qb::contracts::WriteReceipt set_location(const std::vector<auto_qb::contracts::TorrentId>&, const std::string&,
+                                                  bool dry_run) override {
+        return auto_qb::contracts::WriteReceipt{"ok", "set_location", dry_run ? "dry_run" : ""};
+    }
     auto_qb::contracts::WriteReceipt delete_torrents(const std::vector<auto_qb::contracts::TorrentId>&,
                                                     bool, bool) override {
         return auto_qb::contracts::WriteReceipt{"ok", "delete", ""};

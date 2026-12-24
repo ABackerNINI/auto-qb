@@ -344,6 +344,20 @@ void validate_log(const Json& spec, std::vector<std::string>& errors) {
     }
 }
 
+// Remove URL userinfo from a host value before placing it in an error message.
+// e.g. ftp://user:secret@qb.example.com:21 -> ftp://qb.example.com:21
+std::string redact_url_userinfo(const std::string& url) {
+    const auto scheme_pos = url.find("://");
+    if (scheme_pos == std::string::npos) return url;
+    const auto authority_start = scheme_pos + 3;
+    auto authority_end = url.find_first_of("/?#", authority_start);
+    if (authority_end == std::string::npos) authority_end = url.size();
+    if (authority_end <= authority_start) return url;
+    const auto at = url.rfind('@', authority_end - 1);
+    if (at == std::string::npos || at < authority_start) return url;
+    return url.substr(0, authority_start) + url.substr(at + 1);
+}
+
 void validate_qbittorrent(const Json& spec, std::vector<std::string>& errors) {
     if (spec.is_null()) return;
     if (!spec.is_object()) {
@@ -366,7 +380,8 @@ void validate_qbittorrent(const Json& spec, std::vector<std::string>& errors) {
                            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             if (scheme != "http" && scheme != "https") {
                 add_error(errors, "config.qbittorrent.host",
-                          "仅支持 http:// 或 https:// scheme，且 https 启用证书校验: " + host);
+                          "仅支持 http:// 或 https:// scheme，且 https 启用证书校验: " +
+                              redact_url_userinfo(host));
             }
         }
     }
@@ -1245,6 +1260,20 @@ ConfigLoadResult load_config_file(const std::string& path) {
             tracker.upload_speed_limit = read_speed("upload_speed_limit");
             tracker.download_speed_limit = read_speed("download_speed_limit");
             config->trackers.push_back(std::move(tracker));
+        }
+    }
+
+    if (cfg.contains("add_episode_tags") && cfg.at("add_episode_tags").is_object()) {
+        const auto& episode = cfg.at("add_episode_tags");
+        if (episode.contains("enabled")) {
+            bool enabled = false;
+            if (parse_bool(episode.at("enabled"), enabled)) config->add_episode_tags.enabled = enabled;
+        }
+        if (episode.contains("add_tag_single") && episode.at("add_tag_single").is_string()) {
+            config->add_episode_tags.add_tag_single = py_str(episode.at("add_tag_single"));
+        }
+        if (episode.contains("add_tag_multi") && episode.at("add_tag_multi").is_string()) {
+            config->add_episode_tags.add_tag_multi = py_str(episode.at("add_tag_multi"));
         }
     }
 

@@ -83,10 +83,15 @@ ctest --test-dir build --output-on-failure
 
 测试说明：
 
-- `config_validation`：与 Python 校验器逐条对齐的 12 个 fixture 用例（35 条错误），另含数值/曲线/HR 等边界矩阵、坏 YAML、空段清洗与 HTTPS 配置加载。
+- `config_validation`：与 Python 校验器逐条对齐的 12 个 fixture 用例（35 条错误），另含数值/曲线/HR 等边界矩阵、坏 YAML、空段清洗、HTTPS 配置加载与 `add_episode_tags` YAML 加载/校验。
+- `golden_replay`：用本地假 qB HTTP 服务回放 `tests/golden/qB/` 的 `sync_full`、五份增量、files/trackers/info 与 `write_sequence`，校验真实 QbClient 解析、增量字段合并、detail 懒缓存/失效、无消费方时不做急切预取、WriteActions 写请求序列与 dry-run 零写语义。
 - `platform` / `state_ledger` / `qb_client` / `pipeline`：事件循环停止清队列与定时顺序、有界线程池拒绝/异常隔离、POSIX 0600/0700 原子写与失败清理、五片 state 的读写/manifest 一致性/迁移/坏文件拒绝、假 qB HTTP 失败与分批重试、增量同步新增/移除集合。
-- `rules` / `runtime` / `assembly`：规则条件解析与去重/冷却/写失败短路、真实 WriteActions dry-run 语义、固定节拍与可注入时钟的主循环边界；`assembly` 仅验证 12 个桩模块的构造、去重订阅、StageBoard 广播顺序与不崩溃（桩模块尚无业务回调，不代表事件接收或写副作用行为验收）。
+- `rules` / `runtime` / `assembly`：规则条件解析与去重/冷却/写失败短路、真实 WriteActions dry-run 语义、固定节拍与可注入时钟的主循环边界；`assembly` 仅验证各模块可默认构造、去重订阅、StageBoard 广播顺序与不崩溃（不代表事件接收或写副作用行为验收）。
 - `tick_drift`：5000 种子内存回放 3 个 tick，断言最大漂移 <= 1000ms。
 - `idle_rss`：Linux 上用 `getrusage` 断言空闲 RSS <= 15 MiB。
-- `cli_smoke`：启动内置假 qB HTTP 服务并跑完整组合根最小闭环，覆盖禁用规则零写请求和各类启动失败的非 0 退出码。
+- `cli_smoke`：启动内置假 qB HTTP 服务并跑完整组合根最小闭环，覆盖 `--dry-run --once` 只同步不写、禁用规则零写请求和各类启动失败的非 0 退出码。
 - `module_dependency_check`：调用 `cmake/check_dependencies.py` 检查 `#include "auto_qb/<module>/..."` 方向符合 `ARCHITECTURE.md`。
+
+### engine-core 进展（进行中）
+
+已完成同步/写入协议首小片：`contracts` 扩全 torrent/file/tracker 视图与写动作端口；`qb_client` 对齐 qB 5.x 请求形状（sync 使用 POST form `rid`、`deleteFiles` 使用 `True/False`）、增量 partial 字段合并、files/trackers 懒缓存+失效与 query 编码、`torrents_info`，以及 addTags/setCategory/stop/start/delete/setLocation 写入；`write_actions` 覆盖上述写动作与 dry-run/失败回执；`sync_pipeline` 不再无条件预取 detail，改由消费方按需拉取（QbClient 保留 `prefetch_details` 并发预热能力供显式调用）。`golden_replay` 已覆盖 qB 读/写夹具。随后补齐第二小片：`maintenance` 实现集数标签纯函数（视频扩展名过滤、目录剥离、第x集/SxxExx/EPxx/Exx 模式优先级、区间展开与上限 9999、非连续放弃、模板格式化）及新增种子回调（启用时才拉 files、已有 tag 幂等跳过、dry-run 透传、关闭时零拉取零写、详情失败隔离）；`tracker` 实现 tracker URL host 归一化（scheme/userinfo/端口/路径、IPv6 去方括号）与 exact-or-dot-boundary 域名匹配；`config_runtime` 新增 `add_episode_tags` 配置视图与解析（兼容 YAML 字符串布尔），并新增 `maintenance`、`tracker` 两个 CTest（Linux VM 共 15 项通过）。但完整 engine-core 尚未完成：maintenance 其余标签/分类/维护任务、ops 跳检与保护策略、hr、grouping/partial-group 后端闸门、relocate、traffic_monitor/speed_policy、fuse、transfer、webui/notify、product state/`/api/state` 缓存与增量、W4 完整 Golden 差分仍未从桩模块替换为生产实现。

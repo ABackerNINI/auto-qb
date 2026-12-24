@@ -1,9 +1,12 @@
 #include "auto_qb/qb_client/qb_client.hpp"
 
 #include <algorithm>
+#include <condition_variable>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <utility>
+
+#include "auto_qb/platform/io_pool.hpp"
 
 namespace auto_qb::qb_client {
 
@@ -11,54 +14,215 @@ using Json = nlohmann::ordered_json;
 
 namespace {
 
+std::string trim(std::string value) {
+    auto is_space = [](unsigned char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (!value.empty() && is_space(static_cast<unsigned char>(value.front()))) value.erase(value.begin());
+    while (!value.empty() && is_space(static_cast<unsigned char>(value.back()))) value.pop_back();
+    return value;
+}
+
 std::string trim_quotes(std::string value) {
-    while (!value.empty() && (value.front() == ' ' || value.front() == '\r' || value.front() == '\n')) value.erase(value.begin());
-    while (!value.empty() && (value.back() == ' ' || value.back() == '\r' || value.back() == '\n')) value.pop_back();
+    value = trim(std::move(value));
     if (value.size() >= 2 && value.front() == '"' && value.back() == '"') value = value.substr(1, value.size() - 2);
     return value;
 }
 
+// RFC 3986 percent-encoding for query values coming from external qB responses.
+std::string url_query_encode(const std::string& value) {
+    static const char* kHex = "0123456789ABCDEF";
+    std::string out;
+    out.reserve(value.size());
+    for (unsigned char c : value) {
+        const bool unreserved = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                                c == '-' || c == '_' || c == '.' || c == '~';
+        if (unreserved) {
+            out.push_back(static_cast<char>(c));
+        } else {
+            out.push_back('%');
+            out.push_back(kHex[(c >> 4) & 0x0F]);
+            out.push_back(kHex[c & 0x0F]);
+        }
+    }
+    return out;
+}
+
 std::set<std::string> parse_tags(const Json& value) {
     std::set<std::string> out;
+    auto add = [&](const std::string& raw) {
+        const std::string tag = trim(raw);
+        if (!tag.empty()) out.insert(tag);
+    };
     if (value.is_string()) {
         const std::string raw = value.get<std::string>();
         std::string current;
         for (char c : raw) {
             if (c == ',') {
-                if (!current.empty()) out.insert(current);
+                add(current);
                 current.clear();
             } else {
                 current.push_back(c);
             }
         }
-        if (!current.empty()) out.insert(current);
+        add(current);
     } else if (value.is_array()) {
         for (const auto& tag : value) {
-            if (tag.is_string()) out.insert(tag.get<std::string>());
+            if (tag.is_string()) add(tag.get<std::string>());
         }
     }
     return out;
+}
+
+std::string json_str(const Json& value, const char* key, const std::string& fallback = "") {
+    if (value.contains(key) && value.at(key).is_string()) return value.at(key).get<std::string>();
+    return fallback;
+}
+
+std::int64_t json_i64(const Json& value, const char* key, std::int64_t fallback = 0) {
+    if (!value.contains(key)) return fallback;
+    const auto& v = value.at(key);
+    if (v.is_number_integer()) return v.get<std::int64_t>();
+    if (v.is_number_unsigned()) return static_cast<std::int64_t>(v.get<std::uint64_t>());
+    if (v.is_number_float()) return static_cast<std::int64_t>(v.get<double>());
+    if (v.is_string()) {
+        try {
+            return std::stoll(v.get<std::string>());
+        } catch (...) {
+            return fallback;
+        }
+    }
+    return fallback;
+}
+
+double json_double(const Json& value, const char* key, double fallback = 0.0) {
+    if (!value.contains(key)) return fallback;
+    const auto& v = value.at(key);
+    if (v.is_number()) return v.get<double>();
+    if (v.is_string()) {
+        try {
+            return std::stod(v.get<std::string>());
+        } catch (...) {
+            return fallback;
+        }
+    }
+    return fallback;
+}
+
+bool json_bool(const Json& value, const char* key, bool fallback = false) {
+    if (!value.contains(key)) return fallback;
+    const auto& v = value.at(key);
+    if (v.is_boolean()) return v.get<bool>();
+    if (v.is_number_integer()) return v.get<std::int64_t>() != 0;
+    if (v.is_string()) {
+        const std::string s = v.get<std::string>();
+        return s == "true" || s == "True" || s == "1";
+    }
+    return fallback;
 }
 
 contracts::Torrent parse_torrent(const std::string& id, const Json& value) {
     contracts::Torrent torrent;
     torrent.id = id;
     if (!value.is_object()) return torrent;
-    auto str = [&](const char* key, const std::string& fallback = "") {
-        if (value.contains(key) && value.at(key).is_string()) return value.at(key).get<std::string>();
-        return fallback;
+    auto mark = [&](const char* key) {
+        if (value.contains(key)) torrent.present_fields.insert(key);
     };
-    torrent.name = str("name");
-    torrent.hash_v1 = str("hash", id);
-    torrent.save_path = str("save_path");
-    torrent.category = str("category");
-    torrent.state = str("state");
-    torrent.tracker = str("tracker");
+    for (const char* key : {"name", "hash", "infohash_v1", "infohash_v2", "save_path", "content_path", "root_path",
+                            "category", "comment", "created_by", "tags", "state", "tracker", "size", "total_size",
+                            "total_wasted", "amount_left", "downloaded", "uploaded", "dl_limit", "up_limit",
+                            "added_on", "completion_on", "seeding_time", "eta", "progress", "ratio", "availability",
+                            "priority", "num_seeds", "num_complete", "connections_count", "connections_limit",
+                            "pieces_have", "pieces_num", "piece_size", "trackers_count", "auto_tmm", "seq_dl",
+                            "super_seeding", "force_start", "private", "has_metadata", "has_tracker_error",
+                            "has_tracker_warning"}) {
+        mark(key);
+    }
+    torrent.name = json_str(value, "name");
+    torrent.hash_v1 = json_str(value, "hash", json_str(value, "infohash_v1", id));
+    torrent.hash_v2 = json_str(value, "infohash_v2");
+    torrent.save_path = json_str(value, "save_path");
+    torrent.content_path = json_str(value, "content_path");
+    torrent.root_path = json_str(value, "root_path");
+    torrent.category = json_str(value, "category");
+    torrent.comment = json_str(value, "comment");
+    torrent.created_by = json_str(value, "created_by");
     if (value.contains("tags")) torrent.tags = parse_tags(value.at("tags"));
-    if (value.contains("size") && value.at("size").is_number_integer()) torrent.size = value.at("size").get<std::int64_t>();
-    if (value.contains("size") && value.at("size").is_number_unsigned()) torrent.size = static_cast<std::int64_t>(value.at("size").get<std::uint64_t>());
-    if (value.contains("progress") && value.at("progress").is_number()) torrent.progress = value.at("progress").get<double>();
+    torrent.state = json_str(value, "state");
+    torrent.tracker = json_str(value, "tracker");
+    torrent.size = json_i64(value, "size");
+    torrent.total_size = json_i64(value, "total_size");
+    torrent.total_wasted = json_i64(value, "total_wasted");
+    torrent.amount_left = json_i64(value, "amount_left");
+    torrent.downloaded = json_i64(value, "downloaded");
+    torrent.uploaded = json_i64(value, "uploaded");
+    torrent.dl_limit = json_i64(value, "dl_limit");
+    torrent.up_limit = json_i64(value, "up_limit");
+    torrent.added_on = json_i64(value, "added_on");
+    torrent.completion_on = json_i64(value, "completion_on");
+    torrent.seeding_time = json_i64(value, "seeding_time");
+    torrent.eta = json_i64(value, "eta");
+    torrent.progress = json_double(value, "progress");
+    torrent.ratio = json_double(value, "ratio");
+    torrent.availability = json_double(value, "availability");
+    torrent.priority = static_cast<int>(json_i64(value, "priority"));
+    torrent.num_seeds = static_cast<int>(json_i64(value, "num_seeds"));
+    torrent.num_complete = static_cast<int>(json_i64(value, "num_complete"));
+    torrent.connections_count = static_cast<int>(json_i64(value, "connections_count"));
+    torrent.connections_limit = static_cast<int>(json_i64(value, "connections_limit"));
+    torrent.pieces_have = static_cast<int>(json_i64(value, "pieces_have"));
+    torrent.pieces_num = static_cast<int>(json_i64(value, "pieces_num"));
+    torrent.piece_size = static_cast<int>(json_i64(value, "piece_size"));
+    torrent.trackers_count = static_cast<int>(json_i64(value, "trackers_count"));
+    torrent.auto_tmm = json_bool(value, "auto_tmm");
+    torrent.seq_dl = json_bool(value, "seq_dl");
+    torrent.super_seeding = json_bool(value, "super_seeding");
+    torrent.force_start = json_bool(value, "force_start");
+    torrent.is_private = json_bool(value, "private");
+    torrent.has_metadata = json_bool(value, "has_metadata");
+    torrent.has_tracker_error = json_bool(value, "has_tracker_error");
+    torrent.has_tracker_warning = json_bool(value, "has_tracker_warning");
     return torrent;
+}
+
+contracts::TorrentFile parse_file(const Json& value) {
+    contracts::TorrentFile file;
+    if (!value.is_object()) return file;
+    file.index = static_cast<int>(json_i64(value, "index"));
+    file.name = json_str(value, "name");
+    file.size = json_i64(value, "size");
+    file.progress = json_double(value, "progress");
+    file.priority = static_cast<int>(json_i64(value, "priority"));
+    file.is_seed = json_bool(value, "is_seed");
+    return file;
+}
+
+contracts::TrackerEntry parse_tracker(const Json& value) {
+    contracts::TrackerEntry entry;
+    if (!value.is_object()) return entry;
+    entry.url = json_str(value, "url");
+    entry.msg = json_str(value, "msg");
+    entry.tier = static_cast<int>(json_i64(value, "tier"));
+    entry.status = static_cast<int>(json_i64(value, "status"));
+    entry.num_downloaded = static_cast<int>(json_i64(value, "num_downloaded", -1));
+    entry.num_leeches = static_cast<int>(json_i64(value, "num_leeches", -1));
+    if (value.contains("updating")) {
+        entry.has_updating = true;
+        entry.updating = json_bool(value, "updating");
+    }
+    if (value.contains("endpoints") && value.at("endpoints").is_array()) {
+        for (const auto& ep : value.at("endpoints")) {
+            if (!ep.is_object()) continue;
+            contracts::TrackerEndpoint endpoint;
+            endpoint.name = json_str(ep, "name");
+            endpoint.status = static_cast<int>(json_i64(ep, "status"));
+            endpoint.bt_version = static_cast<int>(json_i64(ep, "bt_version"));
+            endpoint.num_downloaded = static_cast<int>(json_i64(ep, "num_downloaded", -1));
+            endpoint.num_leeches = static_cast<int>(json_i64(ep, "num_leeches", -1));
+            endpoint.msg = json_str(ep, "msg");
+            endpoint.updating = json_bool(ep, "updating");
+            entry.endpoints.push_back(std::move(endpoint));
+        }
+    }
+    return entry;
 }
 
 }  // namespace
@@ -77,12 +241,14 @@ std::string QbClient::extract_cookie(const std::map<std::string, std::string>& h
 }
 
 std::map<std::string, std::string> QbClient::auth_headers() const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!config_.api_key.empty()) return {{"Authorization", "Bearer " + config_.api_key}};
     if (!cookie_.empty()) return {{"Cookie", cookie_}};
     return {};
 }
 
 void QbClient::authenticate() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!config_.api_key.empty()) {
         authenticated_ = true;
         return;
@@ -105,6 +271,11 @@ void QbClient::authenticate() {
     authenticated_ = true;
 }
 
+void QbClient::ensure_authenticated() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    if (!authenticated_ && config_.api_key.empty()) authenticate();
+}
+
 platform::HttpResponse QbClient::request_get(const std::string& path) {
     return http_.get(path, auth_headers());
 }
@@ -113,13 +284,63 @@ platform::HttpResponse QbClient::request_post(const std::string& path, const std
     return http_.post_form(path, form, auth_headers());
 }
 
+platform::HttpResponse QbClient::get_with_reauth(const std::string& path) {
+    ensure_authenticated();
+    auto response = request_get(path);
+    ++request_count_;
+    if (response.status == 401 || response.status == 403) {
+        invalidate_version_cache();
+        authenticate();
+        response = request_get(path);
+        ++request_count_;
+    }
+    return response;
+}
+
+void QbClient::post_write(const std::string& path, const std::map<std::string, std::string>& form,
+                          const std::string& label) {
+    ensure_authenticated();
+    auto response = request_post(path, form);
+    ++request_count_;
+    if (response.status == 401 || response.status == 403) {
+        invalidate_version_cache();
+        authenticate();
+        response = request_post(path, form);
+        ++request_count_;
+    }
+    if (!response.ok()) {
+        throw std::runtime_error(response.error.empty() ? label + " failed: HTTP " + std::to_string(response.status)
+                                                       : label + " failed: " + response.error);
+    }
+}
+
+std::string QbClient::join_hashes(const std::vector<std::string>& hashes) {
+    std::vector<std::string> clean;
+    for (const auto& h : hashes) {
+        if (!h.empty()) clean.push_back(h);
+    }
+    std::string joined;
+    for (std::size_t i = 0; i < clean.size(); ++i) {
+        if (i) joined += "|";
+        joined += clean[i];
+    }
+    return joined;
+}
+
 std::string QbClient::webapi_version() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     if (!cached_version_.empty()) return cached_version_;
-    if (!authenticated_ && config_.api_key.empty()) authenticate();
+    ensure_authenticated();
     auto response = request_get("/api/v2/app/webapiVersion");
     ++request_count_;
     ++version_request_count_;
+    if (response.status == 401 || response.status == 403) {
+        invalidate_version_cache();
+        authenticate();
+        response = request_get("/api/v2/app/webapiVersion");
+        ++request_count_;
+        ++version_request_count_;
+    }
     if (!response.ok()) {
         throw std::runtime_error(response.error.empty() ? "qB version failed: HTTP " + std::to_string(response.status)
                                                        : "qB version failed: " + response.error);
@@ -129,22 +350,28 @@ std::string QbClient::webapi_version() {
 }
 
 void QbClient::invalidate_version_cache() {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
     cached_version_.clear();
     authenticated_ = false;
     cookie_.clear();
 }
 
+void QbClient::invalidate_torrent_cache(const contracts::TorrentId& id) {
+    std::lock_guard<std::mutex> lock(cache_mutex_);
+    files_cache_.erase(id);
+    trackers_cache_.erase(id);
+}
+
 contracts::SyncResult QbClient::sync_maindata(std::int64_t rid, bool full_update) {
-    if (!authenticated_ && config_.api_key.empty()) authenticate();
-    const std::string path = "/api/v2/sync/maindata?rid=" + std::to_string(rid) + "&full_update=" +
-                             (full_update ? "true" : "false");
-    auto response = request_get(path);
+    ensure_authenticated();
+    // Golden request shape: POST /api/v2/sync/maindata form rid=N (qB returns full when rid=0).
+    std::map<std::string, std::string> form{{"rid", std::to_string(rid)}};
+    auto response = request_post("/api/v2/sync/maindata", form);
     ++request_count_;
     if (response.status == 401 || response.status == 403) {
         invalidate_version_cache();
         authenticate();
-        response = request_get(path);
+        response = request_post("/api/v2/sync/maindata", form);
         ++request_count_;
     }
     if (!response.ok()) {
@@ -154,8 +381,12 @@ contracts::SyncResult QbClient::sync_maindata(std::int64_t rid, bool full_update
     const Json payload = Json::parse(response.body);
     if (!payload.is_object()) throw std::runtime_error("qB sync invalid payload");
     contracts::SyncResult result;
-    if (payload.contains("rid") && payload.at("rid").is_number_integer()) result.rid = payload.at("rid").get<std::int64_t>();
-    result.full_update = payload.value("full_update", full_update);
+    if (payload.contains("rid") && payload.at("rid").is_number_integer()) {
+        result.rid = payload.at("rid").get<std::int64_t>();
+    } else if (payload.contains("rid")) {
+        result.rid = json_i64(payload, "rid");
+    }
+    result.full_update = json_bool(payload, "full_update", full_update);
     if (payload.contains("torrents") && payload.at("torrents").is_object()) {
         for (auto it = payload.at("torrents").begin(); it != payload.at("torrents").end(); ++it) {
             result.torrents[it.key()] = parse_torrent(it.key(), it.value());
@@ -166,7 +397,132 @@ contracts::SyncResult QbClient::sync_maindata(std::int64_t rid, bool full_update
             if (id.is_string()) result.removed.push_back(id.get<std::string>());
         }
     }
+    if (payload.contains("trackers") && payload.at("trackers").is_object()) {
+        for (auto it = payload.at("trackers").begin(); it != payload.at("trackers").end(); ++it) {
+            if (!it.value().is_array()) continue;
+            auto& ids = result.tracker_map[it.key()];
+            for (const auto& id : it.value()) {
+                if (id.is_string()) ids.push_back(id.get<std::string>());
+            }
+        }
+    }
+    if (payload.contains("categories") && payload.at("categories").is_object()) {
+        for (auto it = payload.at("categories").begin(); it != payload.at("categories").end(); ++it) {
+            if (!it.value().is_object()) continue;
+            result.categories[it.key()] = json_str(it.value(), "savePath", json_str(it.value(), "save_path"));
+        }
+    }
+    if (payload.contains("tags") && payload.at("tags").is_array()) {
+        for (const auto& tag : payload.at("tags")) {
+            if (tag.is_string()) result.tags.push_back(tag.get<std::string>());
+        }
+    }
     return result;
+}
+
+std::vector<contracts::TorrentFile> QbClient::torrents_files(const contracts::TorrentId& id) {
+    if (id.empty()) return {};
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex_);
+        const auto it = files_cache_.find(id);
+        if (it != files_cache_.end()) return it->second;
+    }
+    auto response = get_with_reauth("/api/v2/torrents/files?hash=" + url_query_encode(id));
+    if (!response.ok()) {
+        throw std::runtime_error(response.error.empty() ? "qB files failed: HTTP " + std::to_string(response.status)
+                                                       : "qB files failed: " + response.error);
+    }
+    const Json payload = Json::parse(response.body);
+    if (!payload.is_array()) throw std::runtime_error("qB files invalid payload");
+    std::vector<contracts::TorrentFile> files;
+    files.reserve(payload.size());
+    for (const auto& item : payload) files.push_back(parse_file(item));
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex_);
+        files_cache_[id] = files;
+    }
+    return files;
+}
+
+std::vector<contracts::TrackerEntry> QbClient::torrents_trackers(const contracts::TorrentId& id) {
+    if (id.empty()) return {};
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex_);
+        const auto it = trackers_cache_.find(id);
+        if (it != trackers_cache_.end()) return it->second;
+    }
+    auto response = get_with_reauth("/api/v2/torrents/trackers?hash=" + url_query_encode(id));
+    if (!response.ok()) {
+        throw std::runtime_error(response.error.empty() ? "qB trackers failed: HTTP " + std::to_string(response.status)
+                                                       : "qB trackers failed: " + response.error);
+    }
+    const Json payload = Json::parse(response.body);
+    if (!payload.is_array()) throw std::runtime_error("qB trackers invalid payload");
+    std::vector<contracts::TrackerEntry> entries;
+    entries.reserve(payload.size());
+    for (const auto& item : payload) entries.push_back(parse_tracker(item));
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex_);
+        trackers_cache_[id] = entries;
+    }
+    return entries;
+}
+
+std::vector<contracts::Torrent> QbClient::torrents_info() {
+    auto response = get_with_reauth("/api/v2/torrents/info");
+    if (!response.ok()) {
+        throw std::runtime_error(response.error.empty() ? "qB torrents_info failed: HTTP " + std::to_string(response.status)
+                                                       : "qB torrents_info failed: " + response.error);
+    }
+    const Json payload = Json::parse(response.body);
+    if (!payload.is_array()) throw std::runtime_error("qB torrents_info invalid payload");
+    std::vector<contracts::Torrent> out;
+    out.reserve(payload.size());
+    for (const auto& item : payload) {
+        if (!item.is_object()) continue;
+        std::string id = json_str(item, "hash", json_str(item, "infohash_v1"));
+        out.push_back(parse_torrent(id, item));
+    }
+    return out;
+}
+
+void QbClient::prefetch_details(const std::vector<contracts::TorrentId>& ids) {
+    if (ids.empty()) return;
+    const std::size_t task_count = ids.size() * 2;
+    platform::IoPool pool(std::min<std::size_t>(2, task_count), task_count);
+    std::mutex done_mutex;
+    std::condition_variable done_cv;
+    std::size_t remaining = task_count;
+    auto finish = [&] {
+        std::lock_guard<std::mutex> lock(done_mutex);
+        --remaining;
+        done_cv.notify_all();
+    };
+    for (const auto& id : ids) {
+        if (!pool.submit([this, id, &finish] {
+                try {
+                    (void)torrents_files(id);
+                } catch (...) {
+                }
+                finish();
+            })) {
+            finish();
+        }
+        if (!pool.submit([this, id, &finish] {
+                try {
+                    (void)torrents_trackers(id);
+                } catch (...) {
+                }
+                finish();
+            })) {
+            finish();
+        }
+    }
+    {
+        std::unique_lock<std::mutex> lock(done_mutex);
+        done_cv.wait(lock, [&] { return remaining == 0; });
+    }
+    pool.shutdown();
 }
 
 void QbClient::add_tags(const std::vector<std::string>& hashes, const std::vector<std::string>& tags) {
@@ -180,8 +536,12 @@ void QbClient::add_tags(const std::vector<std::string>& hashes, const std::vecto
         if (!trimmed.empty()) clean_tags.push_back(trimmed);
     }
     if (clean_hashes.empty() || clean_tags.empty()) return;
-    if (!authenticated_ && config_.api_key.empty()) authenticate();
-    // First batch is 200 hashes per request as required by W5/ARCH §4.2.
+    std::string tag_join;
+    for (std::size_t i = 0; i < clean_tags.size(); ++i) {
+        if (i) tag_join += ",";
+        tag_join += clean_tags[i];
+    }
+    // qB addTags batches at 200 hashes per request (ARCHITECTURE W5).
     for (std::size_t start = 0; start < clean_hashes.size(); start += 200) {
         std::string batch;
         const auto end = std::min(clean_hashes.size(), start + 200);
@@ -189,27 +549,33 @@ void QbClient::add_tags(const std::vector<std::string>& hashes, const std::vecto
             if (!batch.empty()) batch += "|";
             batch += clean_hashes[i];
         }
-        std::map<std::string, std::string> form;
-        form["hashes"] = batch;
-        std::string tag_join;
-        for (std::size_t i = 0; i < clean_tags.size(); ++i) {
-            if (i) tag_join += ",";
-            tag_join += clean_tags[i];
-        }
-        form["tags"] = tag_join;
-        auto response = request_post("/api/v2/torrents/addTags", form);
-        ++request_count_;
-        if (response.status == 401 || response.status == 403) {
-            invalidate_version_cache();
-            authenticate();
-            response = request_post("/api/v2/torrents/addTags", form);
-            ++request_count_;
-        }
-        if (!response.ok()) {
-            throw std::runtime_error(response.error.empty() ? "qB addTags failed: HTTP " + std::to_string(response.status)
-                                                           : "qB addTags failed: " + response.error);
-        }
+        post_write("/api/v2/torrents/addTags", {{"hashes", batch}, {"tags", tag_join}}, "qB addTags");
     }
+}
+
+void QbClient::set_category(const std::vector<std::string>& hashes, const std::string& category) {
+    const std::string joined = join_hashes(hashes);
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/setCategory", {{"hashes", joined}, {"category", category}}, "qB setCategory");
+}
+
+void QbClient::pause_torrents(const std::vector<std::string>& hashes) {
+    const std::string joined = join_hashes(hashes);
+    if (joined.empty()) return;
+    // qB 5.x Web API endpoint for pausing is /torrents/stop (golden write_sequence confirms).
+    post_write("/api/v2/torrents/stop", {{"hashes", joined}}, "qB stop");
+}
+
+void QbClient::resume_torrents(const std::vector<std::string>& hashes) {
+    const std::string joined = join_hashes(hashes);
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/start", {{"hashes", joined}}, "qB start");
+}
+
+void QbClient::set_location(const std::vector<std::string>& hashes, const std::string& location) {
+    const std::string joined = join_hashes(hashes);
+    if (joined.empty() || location.empty()) return;
+    post_write("/api/v2/torrents/setLocation", {{"hashes", joined}, {"location", location}}, "qB setLocation");
 }
 
 void QbClient::delete_torrents(const std::vector<std::string>& hashes, bool delete_files) {
@@ -218,25 +584,11 @@ void QbClient::delete_torrents(const std::vector<std::string>& hashes, bool dele
         if (!h.empty()) clean_hashes.push_back(h);
     }
     if (clean_hashes.empty()) return;
-    if (!authenticated_ && config_.api_key.empty()) authenticate();
-    std::string joined;
-    for (std::size_t i = 0; i < clean_hashes.size(); ++i) {
-        if (i) joined += "|";
-        joined += clean_hashes[i];
-    }
-    std::map<std::string, std::string> form{{"hashes", joined}, {"deleteFiles", delete_files ? "true" : "false"}};
-    auto response = request_post("/api/v2/torrents/delete", form);
-    ++request_count_;
-    if (response.status == 401 || response.status == 403) {
-        invalidate_version_cache();
-        authenticate();
-        response = request_post("/api/v2/torrents/delete", form);
-        ++request_count_;
-    }
-    if (!response.ok()) {
-        throw std::runtime_error(response.error.empty() ? "qB delete failed: HTTP " + std::to_string(response.status)
-                                                       : "qB delete failed: " + response.error);
-    }
+    const std::string joined = join_hashes(clean_hashes);
+    // Python/golden form encoding uses capitalized booleans ("True"/"False").
+    post_write("/api/v2/torrents/delete",
+               {{"hashes", joined}, {"deleteFiles", delete_files ? "True" : "False"}}, "qB delete");
+    for (const auto& h : clean_hashes) invalidate_torrent_cache(h);
 }
 
 }  // namespace auto_qb::qb_client

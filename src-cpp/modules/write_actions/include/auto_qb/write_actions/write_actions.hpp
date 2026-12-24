@@ -10,7 +10,13 @@ public:
     WriteActions(qb_client::QbClient& qb, contracts::TorrentMutations& store);
 
     contracts::WriteReceipt add_tags(const std::vector<contracts::TorrentId>& hashes,
-                                    const std::vector<std::string>& tags, bool dry_run) override;
+                                     const std::vector<std::string>& tags, bool dry_run) override;
+    contracts::WriteReceipt set_category(const std::vector<contracts::TorrentId>& hashes,
+                                         const std::string& category, bool dry_run) override;
+    contracts::WriteReceipt pause_torrents(const std::vector<contracts::TorrentId>& hashes, bool dry_run) override;
+    contracts::WriteReceipt resume_torrents(const std::vector<contracts::TorrentId>& hashes, bool dry_run) override;
+    contracts::WriteReceipt set_location(const std::vector<contracts::TorrentId>& hashes,
+                                         const std::string& location, bool dry_run) override;
     contracts::WriteReceipt delete_torrents(const std::vector<contracts::TorrentId>& hashes, bool delete_files,
                                             bool dry_run) override;
 

@@ -1,8 +1,21 @@
 #include "auto_qb/write_actions/write_actions.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace auto_qb::write_actions {
+
+namespace {
+
+std::vector<std::string> clean_hashes(const std::vector<contracts::TorrentId>& hashes) {
+    std::vector<std::string> out;
+    for (const auto& h : hashes) {
+        if (!h.empty()) out.push_back(h);
+    }
+    return out;
+}
+
+}  // namespace
 
 WriteActions::WriteActions(qb_client::QbClient& qb, contracts::TorrentMutations& store)
     : qb_(qb), store_(store) {}
@@ -11,7 +24,8 @@ contracts::WriteReceipt WriteActions::add_tags(const std::vector<contracts::Torr
                                                const std::vector<std::string>& tags, bool dry_run) {
     contracts::WriteReceipt receipt;
     receipt.action = "add_tags";
-    if (hashes.empty() || tags.empty()) {
+    const auto clean = clean_hashes(hashes);
+    if (clean.empty() || tags.empty()) {
         receipt.status = "ok";
         receipt.detail = "noop";
         return receipt;
@@ -22,8 +36,113 @@ contracts::WriteReceipt WriteActions::add_tags(const std::vector<contracts::Torr
         return receipt;
     }
     try {
-        qb_.add_tags(hashes, tags);
-        store_.apply_add_tags(hashes, tags);
+        qb_.add_tags(clean, tags);
+        store_.apply_add_tags(clean, tags);
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
+contracts::WriteReceipt WriteActions::set_category(const std::vector<contracts::TorrentId>& hashes,
+                                                   const std::string& category, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "set_category";
+    const auto clean = clean_hashes(hashes);
+    if (clean.empty()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    try {
+        qb_.set_category(clean, category);
+        store_.apply_set_category(clean, category);
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
+contracts::WriteReceipt WriteActions::pause_torrents(const std::vector<contracts::TorrentId>& hashes, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "pause";
+    const auto clean = clean_hashes(hashes);
+    if (clean.empty()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    try {
+        qb_.pause_torrents(clean);
+        // Pause/resume are pure qB writes: snapshot state is driven by the next real sync.
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
+contracts::WriteReceipt WriteActions::resume_torrents(const std::vector<contracts::TorrentId>& hashes, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "resume";
+    const auto clean = clean_hashes(hashes);
+    if (clean.empty()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    try {
+        qb_.resume_torrents(clean);
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
+contracts::WriteReceipt WriteActions::set_location(const std::vector<contracts::TorrentId>& hashes,
+                                                   const std::string& location, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "set_location";
+    const auto clean = clean_hashes(hashes);
+    if (clean.empty() || location.empty()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    try {
+        qb_.set_location(clean, location);
+        // save_path is updated by the next real sync (it is also a grouping key input).
         receipt.status = "ok";
         return receipt;
     } catch (const std::exception& e) {
@@ -37,7 +156,8 @@ contracts::WriteReceipt WriteActions::delete_torrents(const std::vector<contract
                                                       bool delete_files, bool dry_run) {
     contracts::WriteReceipt receipt;
     receipt.action = "delete";
-    if (hashes.empty()) {
+    const auto clean = clean_hashes(hashes);
+    if (clean.empty()) {
         receipt.status = "ok";
         receipt.detail = "noop";
         return receipt;
@@ -48,7 +168,8 @@ contracts::WriteReceipt WriteActions::delete_torrents(const std::vector<contract
         return receipt;
     }
     try {
-        qb_.delete_torrents(hashes, delete_files);
+        qb_.delete_torrents(clean, delete_files);
+        store_.apply_remove(clean);
         receipt.status = "ok";
         return receipt;
     } catch (const std::exception& e) {

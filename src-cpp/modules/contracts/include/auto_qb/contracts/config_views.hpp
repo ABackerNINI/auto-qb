@@ -41,6 +41,12 @@ struct RuleActionView {
     std::vector<std::string> tags;
 };
 
+struct EpisodeTagsConfigView {
+    bool enabled = false;
+    std::string add_tag_single = "zE${episode_first}";
+    std::string add_tag_multi = "zE${episode_first}-${episode_last}";
+};
+
 struct RuleView {
     std::string group;
     std::string name;
@@ -57,6 +63,7 @@ struct ConfigView {
     std::shared_ptr<const RuntimeConfigView> runtime;
     std::vector<TrackerConfigView> trackers;
     std::vector<RuleView> rules;
+    EpisodeTagsConfigView add_episode_tags;
     bool dry_run_configured = false;
 };
 

@@ -19,11 +19,21 @@ add_test(NAME state_ledger COMMAND test_state_ledger "${CMAKE_SOURCE_DIR}/tests/
 auto_qb_add_test(test_qb_client unit/test_qb_client.cpp)
 add_test(NAME qb_client COMMAND test_qb_client)
 
+auto_qb_add_test(test_golden_replay unit/test_golden_replay.cpp)
+add_test(NAME golden_replay COMMAND test_golden_replay "${CMAKE_SOURCE_DIR}/tests/golden")
+set_tests_properties(golden_replay PROPERTIES TIMEOUT 30)
+
 auto_qb_add_test(test_pipeline unit/test_pipeline.cpp)
 add_test(NAME pipeline COMMAND test_pipeline "${AUTO_QB_TEST_FIXTURES}/minimal.yml")
 
 auto_qb_add_test(test_rules unit/test_rules.cpp)
 add_test(NAME rules COMMAND test_rules)
+
+auto_qb_add_test(test_maintenance unit/test_maintenance.cpp)
+add_test(NAME maintenance COMMAND test_maintenance)
+
+auto_qb_add_test(test_tracker unit/test_tracker.cpp)
+add_test(NAME tracker COMMAND test_tracker)
 
 auto_qb_add_test(test_runtime unit/test_runtime.cpp)
 add_test(NAME runtime COMMAND test_runtime)

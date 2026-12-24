@@ -26,6 +26,14 @@ public:
         return result;
     }
     std::string webapi_version() override { return "2.11.4"; }
+    std::vector<auto_qb::contracts::TorrentFile> torrents_files(const auto_qb::contracts::TorrentId&) override {
+        return {};
+    }
+    std::vector<auto_qb::contracts::TrackerEntry> torrents_trackers(
+        const auto_qb::contracts::TorrentId&) override {
+        return {};
+    }
+    std::vector<auto_qb::contracts::Torrent> torrents_info() override { return {}; }
     int calls = 0;
 };
 

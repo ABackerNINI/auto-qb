@@ -58,6 +58,12 @@ int main(int argc, char** argv) {
     CHECK(validate_text(R"({"config":{"qbittorrent":{"host":"https://qb.example.com"}}})").empty());
     CHECK(has_error(validate_text(R"({"config":{"qbittorrent":{"host":"ftp://qb.example.com"}}})"), "scheme"));
 
+    // Invalid scheme error must redact host userinfo (no password leak in diagnostics).
+    const auto userinfo_errors =
+        validate_text(R"({"config":{"qbittorrent":{"host":"ftp://user:secret@qb.example.com:21"}}})");
+    CHECK(has_error(userinfo_errors, "ftp://qb.example.com:21"));
+    for (const auto& e : userinfo_errors) CHECK(e.find("secret") == std::string::npos);
+
     // strip_none keeps empty tri_state HR fields on site entries, strips everywhere else.
     const Json tri_raw = Json::parse(R"({
       "config": {
@@ -136,6 +142,113 @@ int main(int argc, char** argv) {
     auto invalid = auto_qb::config_runtime::load_config_file(bad_cfg.string());
     CHECK(invalid.config == nullptr);
     CHECK(invalid.errors.size() >= 2);
+
+    // add_episode_tags: YAML scalars arrive as JSON strings, so enabled: true must parse via parse_bool.
+    const auto episode_valid = base / "episode.yml";
+    {
+        std::ofstream out(episode_valid, std::ios::binary);
+        out << "config:\n"
+            << "  add_episode_tags:\n"
+            << "    enabled: true\n"
+            << "    add_tag_single: \"EP-${episode_first}\"\n"
+            << "    add_tag_multi: \"EP-${episode_first}-${episode_last}\"\n";
+    }
+    auto episode_loaded = auto_qb::config_runtime::load_config_file(episode_valid.string());
+    CHECK(episode_loaded.config != nullptr);
+    if (episode_loaded.config) {
+        CHECK(episode_loaded.config->add_episode_tags.enabled);
+        CHECK_EQ(episode_loaded.config->add_episode_tags.add_tag_single, std::string("EP-${episode_first}"));
+        CHECK_EQ(episode_loaded.config->add_episode_tags.add_tag_multi,
+                 std::string("EP-${episode_first}-${episode_last}"));
+    }
+
+    const auto episode_defaults = base / "episode_defaults.yml";
+    {
+        std::ofstream out(episode_defaults, std::ios::binary);
+        out << "config:\n"
+            << "  add_episode_tags: {}\n";
+    }
+    auto episode_default_loaded = auto_qb::config_runtime::load_config_file(episode_defaults.string());
+    CHECK(episode_default_loaded.config != nullptr);
+    if (episode_default_loaded.config) {
+        CHECK(!episode_default_loaded.config->add_episode_tags.enabled);
+        CHECK_EQ(episode_default_loaded.config->add_episode_tags.add_tag_single, std::string("zE${episode_first}"));
+        CHECK_EQ(episode_default_loaded.config->add_episode_tags.add_tag_multi,
+                 std::string("zE${episode_first}-${episode_last}"));
+    }
+
+    const auto episode_false = base / "episode_false.yml";
+    {
+        std::ofstream out(episode_false, std::ios::binary);
+        out << "config:\n"
+            << "  add_episode_tags:\n"
+            << "    enabled: \"false\"\n";
+    }
+    auto episode_false_loaded = auto_qb::config_runtime::load_config_file(episode_false.string());
+    CHECK(episode_false_loaded.config != nullptr);
+    if (episode_false_loaded.config) CHECK(!episode_false_loaded.config->add_episode_tags.enabled);
+
+    const auto episode_bad_bool = base / "episode_bad_bool.yml";
+    {
+        std::ofstream out(episode_bad_bool, std::ios::binary);
+        out << "config:\n"
+            << "  add_episode_tags:\n"
+            << "    enabled: maybe\n";
+    }
+    auto episode_bad_bool_loaded = auto_qb::config_runtime::load_config_file(episode_bad_bool.string());
+    CHECK(episode_bad_bool_loaded.config == nullptr);
+    CHECK(has_error(episode_bad_bool_loaded.errors, "config.add_episode_tags.enabled"));
+
+    const auto episode_empty_template = base / "episode_empty_template.yml";
+    {
+        std::ofstream out(episode_empty_template, std::ios::binary);
+        out << "config:\n"
+            << "  add_episode_tags:\n"
+            << "    add_tag_single: \"\"\n";
+    }
+    // Raw validate rejects empty template; load strips empty strings (strip_none), so the default remains.
+    CHECK(has_error(validate_text(R"({"config":{"add_episode_tags":{"add_tag_single":""}}})"),
+                    "config.add_episode_tags.add_tag_single"));
+    auto episode_empty_loaded = auto_qb::config_runtime::load_config_file(episode_empty_template.string());
+    CHECK(episode_empty_loaded.config != nullptr);
+    if (episode_empty_loaded.config) {
+        CHECK_EQ(episode_empty_loaded.config->add_episode_tags.add_tag_single, std::string("zE${episode_first}"));
+    }
+
+    const auto episode_bad_type = base / "episode_bad_type.yml";
+    {
+        std::ofstream out(episode_bad_type, std::ios::binary);
+        out << "config:\n"
+            << "  add_episode_tags: []\n";
+    }
+    auto episode_bad_type_loaded = auto_qb::config_runtime::load_config_file(episode_bad_type.string());
+    CHECK(episode_bad_type_loaded.config == nullptr);
+    CHECK(has_error(episode_bad_type_loaded.errors, "config.add_episode_tags"));
+
+    // F13: add_tag_single/add_tag_multi non-string (number/array/object) and whitespace-only paths
+    // must all report exact error path and "必须是非空字符串".
+    struct BadTemplateCase {
+        const char* json;
+        const char* where;
+    };
+    const BadTemplateCase bad_templates[] = {
+        {R"({"config":{"add_episode_tags":{"add_tag_single":123}}})", "config.add_episode_tags.add_tag_single"},
+        {R"({"config":{"add_episode_tags":{"add_tag_multi":456}}})", "config.add_episode_tags.add_tag_multi"},
+        {R"({"config":{"add_episode_tags":{"add_tag_single":["x"]}}})", "config.add_episode_tags.add_tag_single"},
+        {R"({"config":{"add_episode_tags":{"add_tag_multi":["x"]}}})", "config.add_episode_tags.add_tag_multi"},
+        {R"({"config":{"add_episode_tags":{"add_tag_single":{"x":1}}}})", "config.add_episode_tags.add_tag_single"},
+        {R"({"config":{"add_episode_tags":{"add_tag_multi":{"x":1}}}})", "config.add_episode_tags.add_tag_multi"},
+        {R"({"config":{"add_episode_tags":{"add_tag_single":"  \t "}}})", "config.add_episode_tags.add_tag_single"},
+        {R"({"config":{"add_episode_tags":{"add_tag_multi":"   "}}})", "config.add_episode_tags.add_tag_multi"},
+    };
+    for (const auto& c : bad_templates) {
+        const auto errors = validate_text(c.json);
+        CHECK_EQ(errors.size(), static_cast<std::size_t>(1));
+        if (!errors.empty()) {
+            CHECK_EQ(errors[0], std::string(c.where) + ": 必须是非空字符串");
+        }
+    }
+
     std::filesystem::remove_all(base, ec);
     return auto_qb::test::finish("config_validation");
 }
