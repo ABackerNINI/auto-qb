@@ -272,5 +272,31 @@ events:
   step: ''
   from: ''
   to: 'engine-core traffic_monitor 模块完整化评审闭合: r1 收 6 条(0 blocker、major F2、minor 5), 修 6; 复评 r2 收 0 条(新增 0/残留 0); 终态 修 6/入池 0/检 6/6/轮 2, 基 21b9f08206b8, 复评后修 290 行; VM configure/build+ctest 20/20 全绿; trailer: Review: 代码配置 · 2935 行 · blocker 0 · 修 6 · 入池 0 · 检 6/6 · 基 21b9f08206b8 · 派发 2 · 轮 2 · 复评后修 290 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 day/month 不规则桶真实右边界及 all 窗口末端边界修正→PASS+测试; F2 window=all 模块与分组视图跨月/月末样本统计断言→PASS+测试; F3 flush_interval 自动持久化成功路径与 execution_history 断言→PASS+测试; F4 NaN/Inf/负采样时间失败路径零推进断言→PASS+测试; F5 qb_traffic 数值边界参数化矩阵→PASS+测试; F6 tool_dir/tool_exe 类型校验与 YAML 加载映射断言→PASS+测试'
+- time: 2026-12-25 03:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: speed_policy 完整化：曲线/周期/分档/最严合并、手动奇数 KiB 保护与节流、流量快照时钟聚合、经 WriteActionsPort 写 qB、dry-run 零 qB 写且零状态写、热配置原子替换/写失败与状态失败回滚/幂等、speed_limit_curve 状态切片、global_speed_limit_curve 与 traffic_source 校验解析；traffic_monitor 采样在停用/缺失/热更新期间继续，app 经 task_line 装配；新增 speed_policy CTest 并同步配置矩阵与 assembly 边界测试，VM configure/build 通过且全量 CTest 全绿；仅改 src-cpp 与本任务记账，未改 Python/config.yml/auto-qb-data，未 commit/push，未跑 review/ship。
+- time: 2026-12-25 03:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: speed_policy r1 评审 12 条修复全部完成（0 残留）：F1 源关闭闸门前移到 speed 缺失/disabled 发布分支之前，源关闭仅更新调度状态、不发布竞争 speed 段；F2 移除 enabled=false 对结构校验的短路，停用仍校验 curves/period/方向点/阈值/速度/interval，运行时评估仍按 enabled 短路；F3 qB transfer/info 的 up_rate_limit/dl_rate_limit 缺失、非 number 或类型错误改为抛异常，负值仍按 0 处理，speed tick 写前 catch 实现零写零状态；F4 混合手动用例断言奇数 KiB 上传方向不进入请求且下载方向写入，上传当前值不变；F5 零目标正 KiB 首 tick 写 0、写标记和状态，归零后第二 tick 幂等零写但状态仍保存；F6 写前异常/空 optional 均零写零保存并发 error，写后回读异常保留已写方向与 state_saved 并产生 read_failed；F7 热更新改为实际改变速度目标并断言新写请求，同时断言非法更新保留 interval/curves/provider/dat_path 且后续仍按旧目标执行；F8 新增生产 StateLedger 适配器测试，覆盖 speed_limit_curve 键、序列化字段、显式 save 落盘、重载、顶层错误类型、非法日期对象/整数字段容忍与损坏 JSON 错误；F9 本地 HTTP 覆盖 setUpload/setDownload 端点、KiB->字节、0/负值归零、单方向省略、HTTP500/非法 JSON/缺字段/错误类型；F10 先发布 speed 再发布 source/legacy limit，断言 speed_curve 保留、limit_state/顶层 state/history/day 与 execution_history 行为；F11 六种非法 apply_config（重复 period、双向点缺失、空 points、负速度、refresh 越下界/上界）均原子拒绝且旧配置继续生效；F12 覆盖 source off/stale/聚合 stale 的日期回退、diagnostic、reason code、零读零写，以及 speed
+    disabled+source off 时不发布竞争状态。新增/扩充 test_speed_policy.cpp、test_cli_smoke.cpp、test_qb_client.cpp、test_traffic_monitor.cpp 和 config_validation_cases.json；未改 CMake 目标，未新增测试二进制。VM /home/user/work/auto-qb-cpp 同步后 configure 成功（CMake 输出 Configuring done/Generating done，vcpkg 依赖已就绪），cmake --build 成功；首次全量 ctest 仅 F11 测试把“一次组合 WriteActions 调用”误断言为两个方向两次调用（实际写请求同时含 upload/download），修正为 1 次调用且两个字段分别为 1024/2048 后，最终 CTest 21/21 通过、0 failed，Total Test time 8.13s；speed_policy 为第16项 Passed，config_validation 第2项、qb_client 第5项、traffic_monitor 第15项、cli_smoke 第21项均 Passed。构建日志仅剩既有 test_framework.hpp 末尾反斜杠换行 warning，非本轮生产代码告警。仅改 src-cpp/ 与 memory-bank/；未改 src/、config.yml、auto-qb-data/，未 commit/push，未跑 review/ship；engine-core 等 step 状态未改。
+- time: 2026-12-25 03:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: speed_policy r3 复评 2 条全部修复（0 残留）：F13 在写后回读前用写前 current 初始化 result.upload_actual_kib/download_actual_kib 及各方向 actual_kib；成功回读后仍由真实回读值覆盖，回读抛异常时保留写前值并继续记录 read_failed，与 Python 发布语义一致；F6 写后异常用例补充断言顶层 actual 为 512/1024 KiB、方向 actual 同为写前值。F14 删除 test_cli_smoke.cpp main 中重复的 httplib::Server 声明；test_speed_curve_ledger_adapter 仍在 main 首个执行，覆盖 LedgerSpeedCurveSlice 键/序列化/落盘/重载/非法字段，既有 CLI --dry-run 零写断言也在同一测试二进制中。VM /home/user/work/auto-qb-cpp 已同步本轮 3 个文件并先完整执行 cmake --build build -j2：build_exit=0，编译/链接 25 个目标，其中 test_speed_policy 与 test_cli_smoke 均重新编译链接；日志仅剩既有 tests/test_framework.hpp 末尾反斜杠换行 warning。随后完整 ctest：21/21 通过、0 failed，Total Test time 8.37s；speed_policy 第16项、cli_smoke 第21项均 Passed。仅改 src-cpp/modules/speed_policy/src/module.cpp、src-cpp/tests/unit/test_speed_policy.cpp、src-cpp/tests/unit/test_cli_smoke.cpp 与本任务记账；未改 src/、config.yml、auto-qb-data/，未 commit/push，未跑 review/ship；engine-core 等 step 状态未改。
+- time: 2026-12-25 03:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: speed_policy r4 复评 F15 修复完成（1/1，0 残留）：在写后回读异常用例追加流量发布副作用断言，校验 speed_publish_count=1、published_speed.back() 的 actual_upload_kib=512/actual_download_kib=1024、wrote=true、state_saved=true，且发布 reasons 含 code=read_failed；同时保留模块返回值、方向 actual、写入与状态保存断言。仅改 src-cpp/tests/unit/test_speed_policy.cpp 与任务记账。VM /home/user/work/auto-qb-cpp 已同步并先执行 cmake --build build -j2：build_exit=0，重新编译链接 test_speed_policy（仅剩既有 test_framework.hpp 末尾反斜杠换行 warning）；随后全量 ctest 21/21 通过、0 failed，Total Test time 8.11s，speed_policy 为第16项 Passed。未改 src/、config.yml、auto-qb-data/，未 commit/push，未跑 review/ship；step 状态未改。
+- time: 2026-12-25 03:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'engine-core speed_policy 模块完整化评审闭合: r1 收 12 条(0 blocker、major F4/F5/F7/F9、minor 8), 修 12; r3 复评收 F13(minor)+F14(blocker test_cli_smoke 重复声明编译阻断), 修 2; r4 再核收 F15(minor 回读失败发布副作用断言), 修 1; 终态 修 15/入池 0/检 15/15/轮 4, 基 c0edcb0ee758, 复评后修 624 行; VM build+ctest 21/21 全绿; trailer: Review: 代码配置 · 2793 行 · blocker 1 · 修 15 · 入池 0 · 检 15/15 · 基 c0edcb0ee758 · 派发 2 · 轮 4 · 复评后修 624 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 源关闭闸门提前→PASS+测试; F2 停用仍校验曲线结构→PASS+测试; F3 up/dl 限速缺失或类型错抛错→PASS+测试; F4 混合方向手动保护断言→PASS+测试; F5 目标0写入与幂等断言→PASS+测试; F6 写前读/空optional/写后回读异常断言→PASS+测试; F7 热更新改目标并保留非法配置回滚断言→PASS+测试; F8 LedgerSpeedCurveSlice 真实 StateLedger 往返→PASS+测试; F9 qB全局限速HTTP端点/换算/错误矩阵→PASS+测试; F10 traffic 段隔离与状态合并断言→PASS+测试; F11 apply_config 六类非法配置矩阵→PASS+测试; F12 source off/stale 零读零写与发布矩阵→PASS+测试; F13 回读失败顶层 actual 回填→PASS+测试; F14 删除重复 Server 声明恢复编译与覆盖→PASS+build+ctest; F15 补发布副作用断言→PASS+ctest'
 hold: ''
-checksum: 805d563625c74e69bee78b2618f044c42e1d8dd0cdefd38429ca5a6eaa55c05c
+checksum: edca24d1853c5a58f54396d6eb70e76a286c402fee70310653fb321f233ad902

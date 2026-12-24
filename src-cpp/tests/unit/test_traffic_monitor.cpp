@@ -543,6 +543,57 @@ void test_snapshot_views_and_config() {
     CHECK_EQ(module.snapshot()->state, std::string("dry_run"));
     CHECK_EQ(module.snapshot()->history.size(), snap.history.size());
 
+    // F10: speed-curve segment, source refresh and legacy limit segment are isolated.
+    auto_qb::contracts::SpeedCurveLimitView speed_view;
+    speed_view.ts = now + 1.0;
+    speed_view.date = "2026-01-01";
+    speed_view.state = "ok";
+    speed_view.upload_kib = 123;
+    speed_view.download_kib = 456;
+    speed_view.actual_upload_kib = 120;
+    speed_view.actual_download_kib = 450;
+    speed_view.wrote = true;
+    speed_view.state_saved = true;
+    speed_view.error.clear();
+    module.publish_speed_curve(speed_view);
+    const auto with_speed = module.snapshot();
+    CHECK(with_speed.has_value());
+    CHECK_EQ(with_speed->speed_curve.upload_kib, std::optional<int>(123));
+    CHECK_EQ(with_speed->speed_curve.download_kib, std::optional<int>(456));
+    CHECK(with_speed->speed_curve.wrote);
+    CHECK(with_speed->speed_curve.state_saved);
+    CHECK_EQ(with_speed->limit_state, std::string("ok"));
+    CHECK_EQ(with_speed->state, std::string("ok"));
+    CHECK_EQ(module.execution_history().back().action, std::string("publish_speed_curve"));
+    CHECK_EQ(module.execution_history().back().status, std::string("ok"));
+    CHECK(module.execution_history().back().persisted);
+    CHECK_EQ(module.execution_history().back().added_samples, static_cast<std::size_t>(1));
+
+    module.publish_source(snap);
+    const auto after_source = module.snapshot();
+    CHECK_EQ(after_source->speed_curve.upload_kib, std::optional<int>(123));
+    CHECK_EQ(after_source->speed_curve.download_kib, std::optional<int>(456));
+    CHECK_EQ(after_source->history.size(), snap.history.size());
+    CHECK_EQ(after_source->day_up, snap.day_up);
+    CHECK_EQ(after_source->limit_state, std::string("ok"));
+    CHECK_EQ(after_source->state, std::string("ok"));
+
+    module.publish_limit({TrafficLimitSegmentView{now + 2.0, 777, 888}}, "dry_run");
+    const auto after_legacy_limit = module.snapshot();
+    CHECK_EQ(after_legacy_limit->speed_curve.upload_kib, std::optional<int>(123));
+    CHECK_EQ(after_legacy_limit->speed_curve.download_kib, std::optional<int>(456));
+    CHECK_EQ(after_legacy_limit->limits.size(), std::size_t(1));
+    CHECK_EQ(after_legacy_limit->limit_state, std::string("dry_run"));
+    CHECK_EQ(after_legacy_limit->state, std::string("dry_run"));
+    CHECK_EQ(module.execution_history().back().action, std::string("publish_limit"));
+    CHECK_EQ(module.execution_history().back().status, std::string("dry_run"));
+
+    const auto rebuilt = module.build_snapshot(now + 3.0);
+    CHECK_EQ(rebuilt.speed_curve.upload_kib, std::optional<int>(123));
+    CHECK_EQ(rebuilt.speed_curve.download_kib, std::optional<int>(456));
+    CHECK_EQ(rebuilt.limit_state, std::string("dry_run"));
+    CHECK_EQ(rebuilt.history.size(), snap.history.size());
+
     // Read-only window view: raw has sample points, hour aggregates buckets, zero writes.
     const auto writes_before = module.write_count();
     const auto raw_view = module.view("1m", now + 10.0);

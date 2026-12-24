@@ -24,6 +24,13 @@ int main() {
     std::atomic<bool> missing_sid{false};
     std::atomic<bool> force_add_500{false};
     std::atomic<bool> malformed_sync{false};
+    std::atomic<int> transfer_info_mode{0};
+    std::atomic<int> upload_limit_calls{0};
+    std::atomic<int> download_limit_calls{0};
+    std::atomic<bool> force_upload_limit_500{false};
+    std::atomic<bool> force_download_limit_500{false};
+    std::string captured_upload_limit;
+    std::string captured_download_limit;
     std::string captured_hashes;
     std::string captured_tags;
     std::string captured_delete_hashes;
@@ -92,6 +99,39 @@ int main() {
         captured_delete_files = req.get_param_value("deleteFiles");
         res.set_content("", "text/plain");
     });
+    server.Get("/api/v2/transfer/info", [&](const httplib::Request&, httplib::Response& res) {
+        switch (transfer_info_mode.load()) {
+            case 1:
+                res.status = 500;
+                return;
+            case 2:
+                res.set_content("{not-json", "application/json");
+                return;
+            case 3:
+                res.set_content(R"({"dl_rate_limit":2048})", "application/json");
+                return;
+            case 4:
+                res.set_content(R"({"up_rate_limit":"1024","dl_rate_limit":2048})",
+                                "application/json");
+                return;
+            default:
+                res.set_content(R"({"up_rate_limit":1024,"dl_rate_limit":2048})",
+                                "application/json");
+                return;
+        }
+    });
+    server.Post("/api/v2/transfer/setUploadLimit",
+                [&](const httplib::Request& req, httplib::Response& res) {
+                    ++upload_limit_calls;
+                    captured_upload_limit = req.get_param_value("limit");
+                    if (force_upload_limit_500.load()) res.status = 500;
+                });
+    server.Post("/api/v2/transfer/setDownloadLimit",
+                [&](const httplib::Request& req, httplib::Response& res) {
+                    ++download_limit_calls;
+                    captured_download_limit = req.get_param_value("limit");
+                    if (force_download_limit_500.load()) res.status = 500;
+                });
     const int port = server.bind_to_any_port("127.0.0.1");
     CHECK(port > 0);
     std::thread thread([&] { server.listen_after_bind(); });
@@ -237,6 +277,55 @@ int main() {
     }
     CHECK(malformed_threw);
     malformed_sync = false;
+
+    // Global speed limits: byte conversion, zero/negative clamping, omitted direction,
+    // required numeric response fields and HTTP/JSON failures.
+    const auto limits = client.global_speed_limits();
+    CHECK(limits.has_value());
+    CHECK_EQ(limits->upload_bytes_per_second, std::int64_t(1024));
+    CHECK_EQ(limits->download_bytes_per_second, std::int64_t(2048));
+
+    client.set_global_speed_limits(1, std::nullopt);
+    CHECK_EQ(upload_limit_calls.load(), 1);
+    CHECK_EQ(download_limit_calls.load(), 0);
+    CHECK_EQ(captured_upload_limit, std::string("1024"));
+
+    upload_limit_calls = 0;
+    download_limit_calls = 0;
+    client.set_global_speed_limits(0, -5);
+    CHECK_EQ(upload_limit_calls.load(), 1);
+    CHECK_EQ(download_limit_calls.load(), 1);
+    CHECK_EQ(captured_upload_limit, std::string("0"));
+    CHECK_EQ(captured_download_limit, std::string("0"));
+
+    upload_limit_calls = 0;
+    download_limit_calls = 0;
+    client.set_global_speed_limits(std::nullopt, 3);
+    CHECK_EQ(upload_limit_calls.load(), 0);
+    CHECK_EQ(download_limit_calls.load(), 1);
+    CHECK_EQ(captured_download_limit, std::string("3072"));
+
+    for (const int mode : {1, 2, 3, 4}) {
+        transfer_info_mode = mode;
+        bool info_threw = false;
+        try {
+            (void)client.global_speed_limits();
+        } catch (const std::exception&) {
+            info_threw = true;
+        }
+        CHECK(info_threw);
+    }
+    transfer_info_mode = 0;
+
+    force_upload_limit_500 = true;
+    bool write_threw = false;
+    try {
+        client.set_global_speed_limits(2, std::nullopt);
+    } catch (const std::exception&) {
+        write_threw = true;
+    }
+    CHECK(write_threw);
+    force_upload_limit_500 = false;
 
     // Network failure (connection refused) must throw.
     auto_qb::contracts::QbConfigView dead;

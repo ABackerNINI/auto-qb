@@ -301,6 +301,7 @@ public:
     std::optional<contracts::TrafficSnapshotView> snapshot() const override;
     void publish_limit(const std::vector<contracts::TrafficLimitSegmentView>& limits,
                        const std::string& state) override;
+    void publish_speed_curve(const contracts::SpeedCurveLimitView& view) override;
 
     // Read-only views (const, zero writes).
     TrafficWindowView view(const std::string& window, double now) const;
@@ -343,6 +344,7 @@ private:
     std::vector<TrafficExecutionRecord> execution_history_;
     SpeedLimitRecorder limit_recorder_;
     std::string limit_state_ = "disabled";
+    contracts::SpeedCurveLimitView speed_curve_;
 };
 
 }  // namespace auto_qb::traffic_monitor

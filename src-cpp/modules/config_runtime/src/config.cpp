@@ -622,6 +622,68 @@ void validate_global_speed_limit_curve(const Json& spec, std::vector<std::string
     }
 }
 
+contracts::SpeedPolicyConfigView parse_speed_policy(const Json& spec) {
+    contracts::SpeedPolicyConfigView out;
+    if (!spec.is_object()) return out;
+
+    if (spec.contains("enabled")) {
+        bool enabled = true;
+        if (parse_bool(spec.at("enabled"), enabled)) out.enabled = enabled;
+    }
+    if (spec.contains("interval")) {
+        double interval = 0.0;
+        if (parse_time_value(py_str(spec.at("interval")), interval) && interval > 0.0) {
+            out.interval_seconds = interval;
+        }
+    }
+    if (!spec.contains("curves") || !spec.at("curves").is_array()) return out;
+
+    auto parse_points = [&](const Json& raw, const char* direction) {
+        std::optional<std::vector<contracts::SpeedCurvePointView>> points;
+        if (!raw.is_array()) return points;
+        std::vector<contracts::SpeedCurvePointView> parsed;
+        for (const auto& entry : raw) {
+            if (!entry.is_object() || entry.empty()) continue;
+            const auto threshold_key = entry.begin().key();
+            const auto& speed_spec = entry.begin().value();
+            double threshold = 0.0;
+            double speed = 0.0;
+            if (!parse_fsize(threshold_key, threshold) || threshold <= 0.0) continue;
+            if (!speed_spec.is_object() || !speed_spec.contains(direction)) continue;
+            if (!parse_speed(py_str(speed_spec.at(direction)), speed) || speed < 0.0) continue;
+            contracts::SpeedCurvePointView point;
+            point.threshold_bytes = static_cast<std::int64_t>(threshold);
+            point.speed_bytes_per_second = static_cast<std::int64_t>(speed);
+            parsed.push_back(point);
+        }
+        if (!parsed.empty()) points = std::move(parsed);
+        return points;
+    };
+
+    for (const auto& item : spec.at("curves")) {
+        if (!item.is_object() || !item.contains("curve") || !item.at("curve").is_object()) continue;
+        const auto& curve_json = item.at("curve");
+        contracts::SpeedPeriodCurveView curve;
+        std::string period;
+        if (curve_json.contains("period") &&
+            normalize_period(curve_json.at("period"), period)) {
+            curve.period = period;
+        }
+        if (curve_json.contains("upload_curve")) {
+            curve.upload_points = parse_points(curve_json.at("upload_curve"), "upload_speed_limit");
+        }
+        if (curve_json.contains("download_curve")) {
+            curve.download_points =
+                parse_points(curve_json.at("download_curve"), "download_speed_limit");
+        }
+        if (!curve.period.empty() &&
+            (curve.upload_points.has_value() || curve.download_points.has_value())) {
+            out.curves.push_back(std::move(curve));
+        }
+    }
+    return out;
+}
+
 void check_str_list(const Json& value, const std::string& where, std::vector<std::string>& errors);
 
 void validate_hr(const Json& spec, std::vector<std::string>& errors) {
@@ -2331,6 +2393,11 @@ ConfigLoadResult load_config_file(const std::string& path) {
             }
         }
         config->traffic_source = out;
+    }
+
+    if (cfg.contains("global_speed_limit_curve") &&
+        cfg.at("global_speed_limit_curve").is_object()) {
+        config->speed_policy = parse_speed_policy(cfg.at("global_speed_limit_curve"));
     }
 
     if (cfg.contains("hr_check") && cfg.at("hr_check").is_object()) {

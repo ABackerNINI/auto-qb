@@ -14,8 +14,99 @@
 
 #include "app.hpp"
 #include "auto_qb/platform/fs.hpp"
+#include "auto_qb/speed_policy/module.hpp"
+#include "auto_qb/state_ledger/state.hpp"
+
+namespace {
+
+void test_speed_curve_ledger_adapter() {
+    const auto root =
+        std::filesystem::temp_directory_path() / "auto_qb_speed_curve_ledger_smoke";
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(root);
+    const auto state_file = root / "speed-state.json";
+    const auto curve_file = state_file.string() + ".d/curve.v2.json";
+
+    {
+        auto ledger = std::make_unique<auto_qb::state_ledger::StateLedger>(state_file);
+        std::string load_error;
+        CHECK(ledger->load(&load_error));
+        auto slice = auto_qb::app::make_speed_curve_slice(*ledger);
+
+        auto_qb::speed_policy::SpeedCurveState state;
+        state.days["2026-01-01"] = {123, 456, true};
+        std::string save_error;
+        CHECK(slice->save(state, &save_error));
+        CHECK(save_error.empty());
+        ledger->save();
+
+        CHECK(std::filesystem::exists(curve_file));
+        std::ifstream disk(curve_file, std::ios::binary);
+        const std::string disk_json((std::istreambuf_iterator<char>(disk)),
+                                    std::istreambuf_iterator<char>());
+        CHECK(disk_json.find("\"upload_kib\": 123") != std::string::npos);
+        CHECK(disk_json.find("\"download_kib\": 456") != std::string::npos);
+        CHECK(disk_json.find("\"dry_run\": true") != std::string::npos);
+
+        const auto& persisted = ledger->data();
+        CHECK(persisted.contains("speed_limit_curve"));
+        CHECK(persisted.at("speed_limit_curve").contains("2026-01-01"));
+        CHECK_EQ(persisted.at("speed_limit_curve").at("2026-01-01").at("upload_kib").get<int>(),
+                 123);
+
+        // Wrong top-level shape is an empty state, not an exception.
+        ledger->data()["speed_limit_curve"] = "not-an-object";
+        CHECK(slice->get().days.empty());
+
+        // A non-object date entry is skipped, while a bad integer only nulls that field.
+        auto& curve = ledger->data()["speed_limit_curve"];
+        curve = nlohmann::ordered_json::object();
+        curve["2026-01-01"] = nlohmann::ordered_json::object();
+        curve["2026-01-01"]["upload_kib"] = 123;
+        curve["2026-01-01"]["download_kib"] = 456;
+        curve["2026-01-02"] = nlohmann::ordered_json::object();
+        curve["2026-01-02"]["upload_kib"] = "invalid";
+        curve["2026-01-02"]["download_kib"] = 789;
+        curve["2026-01-03"] = "not-an-object";
+
+        const auto tolerant = slice->get();
+        CHECK_EQ(tolerant.days.size(), std::size_t(2));
+        CHECK(tolerant.days.at("2026-01-01").upload_kib.has_value());
+        CHECK_EQ(tolerant.days.at("2026-01-01").upload_kib.value(), 123);
+        CHECK(!tolerant.days.at("2026-01-02").upload_kib.has_value());
+        CHECK_EQ(tolerant.days.at("2026-01-02").download_kib.value(), 789);
+        CHECK(tolerant.days.find("2026-01-03") == tolerant.days.end());
+    }
+
+    {
+        auto reloaded = std::make_unique<auto_qb::state_ledger::StateLedger>(state_file);
+        std::string error;
+        CHECK(reloaded->load(&error));
+        auto slice = auto_qb::app::make_speed_curve_slice(*reloaded);
+        const auto restored = slice->get();
+        CHECK_EQ(restored.days.size(), std::size_t(1));
+        CHECK_EQ(restored.days.at("2026-01-01").upload_kib.value(), 123);
+        CHECK_EQ(restored.days.at("2026-01-01").download_kib.value(), 456);
+        CHECK(restored.days.at("2026-01-01").dry_run);
+    }
+
+    {
+        std::vector<std::string> errors;
+        const auto malformed =
+            auto_qb::speed_policy::parse_speed_curve_state("{broken", &errors);
+        CHECK(!errors.empty());
+        CHECK(malformed.days.empty());
+    }
+
+    std::filesystem::remove_all(root, ec);
+}
+
+}  // namespace
 
 int main() {
+    test_speed_curve_ledger_adapter();
+
     httplib::Server server;
     std::atomic<int> add_tag_calls{0};
     std::atomic<int> delete_calls{0};

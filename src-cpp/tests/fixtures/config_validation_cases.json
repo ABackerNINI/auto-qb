@@ -264,5 +264,87 @@
       }
     },
     "errors": []
+  },
+  {
+    "name": "speed_curve_missing_curves",
+    "input": {
+      "config": {
+        "global_speed_limit_curve": {
+          "enabled": true
+        }
+      }
+    },
+    "errors": [
+      "config.global_speed_limit_curve.curves: 必须是非空列表"
+    ]
+  },
+  {
+    "name": "speed_curve_disabled_still_validates_curves",
+    "input": {
+      "config": {
+        "global_speed_limit_curve": {
+          "enabled": false
+        }
+      }
+    },
+    "errors": [
+      "config.global_speed_limit_curve.curves: 必须是非空列表"
+    ]
+  },
+  {
+    "name": "speed_curve_invalid_period",
+    "input": {
+      "config": {
+        "global_speed_limit_curve": {
+          "curves": [
+            {
+              "curve": {
+                "period": "week",
+                "upload_curve": [
+                  {
+                    "1KiB": {
+                      "upload_speed_limit": "1MiB/s"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "errors": [
+      "config.global_speed_limit_curve.curves[0].curve.period: 无效 period(支持: day/1D, month, ND 如 7D): week"
+    ]
+  },
+  {
+    "name": "traffic_source_invalid_provider",
+    "input": {
+      "config": {
+        "traffic_source": {
+          "enabled": true,
+          "provider": "nope",
+          "refresh_interval": "60s"
+        }
+      }
+    },
+    "errors": [
+      "config.traffic_source.provider: 取值非法: 'nope', 可选: traffic_monitor/global_traffic_monitor"
+    ]
+  },
+  {
+    "name": "traffic_source_missing_dat_path",
+    "input": {
+      "config": {
+        "traffic_source": {
+          "enabled": true,
+          "provider": "traffic_monitor",
+          "refresh_interval": "60s"
+        }
+      }
+    },
+    "errors": [
+      "config.traffic_source.traffic_monitor.dat_path: provider=traffic_monitor 时必须配置非空的 dat 文件路径"
+    ]
   }
 ]

@@ -635,4 +635,53 @@ void QbClient::delete_torrents(const std::vector<std::string>& hashes, bool dele
     for (const auto& h : clean_hashes) invalidate_torrent_cache(h);
 }
 
+std::optional<contracts::GlobalSpeedLimits> QbClient::global_speed_limits() {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    auto response = get_with_reauth("/api/v2/transfer/info");
+    ++request_count_;
+    if (!response.ok()) {
+        throw std::runtime_error(response.error.empty()
+                                     ? "qB transfer info failed: HTTP " +
+                                           std::to_string(response.status)
+                                     : "qB transfer info failed: " + response.error);
+    }
+
+    Json info;
+    try {
+        info = Json::parse(response.body);
+    } catch (const std::exception& e) {
+        throw std::runtime_error(std::string("qB transfer info JSON parse failed: ") + e.what());
+    }
+
+    contracts::GlobalSpeedLimits limits;
+    auto read_required_bytes = [&](const char* key) -> std::int64_t {
+        if (!info.contains(key) || !info.at(key).is_number()) {
+            throw std::runtime_error(std::string("qB transfer info missing numeric field: ") + key);
+        }
+        const double value = info.at(key).get<double>();
+        return static_cast<std::int64_t>(value < 0.0 ? 0.0 : value);
+    };
+    limits.upload_bytes_per_second = read_required_bytes("up_rate_limit");
+    limits.download_bytes_per_second = read_required_bytes("dl_rate_limit");
+    return limits;
+}
+
+void QbClient::set_global_speed_limits(std::optional<int> upload_kib_per_second,
+                                       std::optional<int> download_kib_per_second) {
+    if (upload_kib_per_second.has_value()) {
+        const std::int64_t bytes = *upload_kib_per_second <= 0
+                                       ? 0
+                                       : static_cast<std::int64_t>(*upload_kib_per_second) * 1024;
+        post_write("/api/v2/transfer/setUploadLimit", {{"limit", std::to_string(bytes)}},
+                   "qB setUploadLimit");
+    }
+    if (download_kib_per_second.has_value()) {
+        const std::int64_t bytes = *download_kib_per_second <= 0
+                                       ? 0
+                                       : static_cast<std::int64_t>(*download_kib_per_second) * 1024;
+        post_write("/api/v2/transfer/setDownloadLimit", {{"limit", std::to_string(bytes)}},
+                   "qB setDownloadLimit");
+    }
+}
+
 }  // namespace auto_qb::qb_client

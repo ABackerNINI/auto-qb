@@ -55,6 +55,24 @@ struct TrafficSourceConfigView {
     GlobalTrafficMonitorSourceConfigView global_traffic_monitor;
 };
 
+struct SpeedCurvePointView {
+    std::int64_t threshold_bytes = 0;
+    std::int64_t speed_bytes_per_second = 0;
+};
+
+struct SpeedPeriodCurveView {
+    std::string period;
+    std::optional<std::vector<SpeedCurvePointView>> upload_points;
+    std::optional<std::vector<SpeedCurvePointView>> download_points;
+};
+
+struct SpeedPolicyConfigView {
+    std::vector<SpeedPeriodCurveView> curves;
+    // 0 means "use runtime.interval" (Python Optional[float] semantic).
+    double interval_seconds = 0.0;
+    bool enabled = true;
+};
+
 struct TrackerConfigView {
     std::string name;
     std::vector<std::string> domains;
@@ -189,6 +207,8 @@ struct ConfigView {
     std::optional<QbTrafficConfigView> qb_traffic;
     // Absent traffic_source section keeps the Python defaults.
     TrafficSourceConfigView traffic_source;
+    // Absent global_speed_limit_curve means the speed policy is not configured.
+    std::optional<SpeedPolicyConfigView> speed_policy;
     HrCheckConfigView hr_check;
 };
 

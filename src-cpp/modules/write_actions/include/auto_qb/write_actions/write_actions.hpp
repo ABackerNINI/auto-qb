@@ -23,6 +23,11 @@ public:
                                          const std::string& location, bool dry_run) override;
     contracts::WriteReceipt delete_torrents(const std::vector<contracts::TorrentId>& hashes, bool delete_files,
                                             bool dry_run) override;
+    contracts::WriteReceipt set_global_speed_limits(
+        const contracts::GlobalSpeedWriteRequest& request, bool dry_run) override;
+    contracts::WriteReceipt set_global_speed_limits(std::optional<int> upload_kib_per_second,
+                                                    std::optional<int> download_kib_per_second,
+                                                    bool dry_run = false);
 
 private:
     qb_client::QbClient& qb_;

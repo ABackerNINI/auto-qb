@@ -61,6 +61,26 @@ public:
     }
 };
 
+struct GlobalSpeedLimits {
+    // qB transfer endpoint values are bytes/s; -1/negative is normalized to 0.
+    std::optional<std::int64_t> upload_bytes_per_second;
+    std::optional<std::int64_t> download_bytes_per_second;
+};
+
+// Narrow read port used by the global curve policy. The full torrent read port
+// is intentionally not required by speed_policy.
+class SpeedLimitReadPort {
+public:
+    virtual ~SpeedLimitReadPort() = default;
+    virtual std::optional<GlobalSpeedLimits> global_speed_limits() = 0;
+};
+
+struct GlobalSpeedWriteRequest {
+    // KiB/s; nullopt means "do not manage this direction"; 0 means unlimited.
+    std::optional<int> upload_kib_per_second;
+    std::optional<int> download_kib_per_second;
+};
+
 enum class RuleActionStatus { Ok, Skipped, Failed, Pending, Unsupported };
 
 struct RuleActionOutcome {
@@ -112,6 +132,12 @@ public:
         (void)bytes_per_second;
         (void)dry_run;
         return WriteReceipt{"unsupported", "set_download_limit", "port method not implemented"};
+    }
+    // Global qB transfer limits. Only explicitly present directions are written.
+    virtual WriteReceipt set_global_speed_limits(const GlobalSpeedWriteRequest& request, bool dry_run) {
+        (void)request;
+        (void)dry_run;
+        return WriteReceipt{"unsupported", "set_global_speed_limits", "port method not implemented"};
     }
 };
 
@@ -251,6 +277,28 @@ struct TrafficLimitSegmentView {
     std::optional<std::int64_t> down;
 };
 
+struct SpeedLimitReasonView {
+    std::string direction;  // upload/download/global
+    std::string code;
+    std::string message;
+};
+
+struct SpeedCurveLimitView {
+    double ts = 0.0;
+    std::string date;
+    // ok/dry_run/disabled/stopped/stale/source_disabled/error
+    std::string state = "disabled";
+    std::optional<int> upload_kib;
+    std::optional<int> download_kib;
+    std::optional<int> actual_upload_kib;
+    std::optional<int> actual_download_kib;
+    bool wrote = false;
+    bool dry_run = false;
+    bool state_saved = false;
+    std::string error;
+    std::vector<SpeedLimitReasonView> reasons;
+};
+
 struct TrafficSnapshotView {
     double ts = 0.0;
     std::string date;
@@ -267,6 +315,7 @@ struct TrafficSnapshotView {
     std::string diagnostic;
     std::vector<TrafficHistoryRowView> history;
     std::vector<TrafficLimitSegmentView> limits;
+    SpeedCurveLimitView speed_curve;
 };
 
 class TrafficSnapshotPort {
@@ -276,10 +325,15 @@ public:
     virtual void publish_source(const TrafficSnapshotView& view) { (void)view; }
     // Read-only immutable snapshot; nullopt when nothing has been published yet.
     virtual std::optional<TrafficSnapshotView> snapshot() const { return std::nullopt; }
-    // Segment-scoped limit publisher: writes only the limit section (never source history).
+    // Segment-scoped qB historical limit publisher: writes only the limit section.
     virtual void publish_limit(const std::vector<TrafficLimitSegmentView>& limits, const std::string& state) {
         (void)limits;
         (void)state;
+    }
+    // Current global speed-curve conclusion. Speed policy owns this nested
+    // segment; traffic_monitor must not derive or overwrite its targets.
+    virtual void publish_speed_curve(const SpeedCurveLimitView& view) {
+        (void)view;
     }
 };
 

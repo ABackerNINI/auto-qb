@@ -12,9 +12,11 @@
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/rules/rule_engine.hpp"
 #include "auto_qb/runtime/runtime.hpp"
+#include "auto_qb/speed_policy/module.hpp"
 #include "auto_qb/state_ledger/state.hpp"
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
+#include "auto_qb/traffic_monitor/module.hpp"
 #include "auto_qb/version.hpp"
 #include "auto_qb/write_actions/write_actions.hpp"
 
@@ -49,6 +51,39 @@ void warn_insecure_remote_http(const contracts::QbConfigView& qb) {
                        "https://<host> 启用 HTTPS 与证书校验，或仅连接本机/受信内网");
 }
 
+class LedgerSpeedCurveSlice final : public speed_policy::SpeedCurveStateSlice {
+public:
+    explicit LedgerSpeedCurveSlice(state_ledger::StateLedger& ledger) : ledger_(ledger) {}
+
+    speed_policy::SpeedCurveState get() const override {
+        const auto& data = ledger_.data();
+        if (!data.contains("speed_limit_curve") || !data.at("speed_limit_curve").is_object()) {
+            return {};
+        }
+        return speed_policy::parse_speed_curve_state(
+            data.at("speed_limit_curve").dump());
+    }
+
+    void set(speed_policy::SpeedCurveState value) override {
+        ledger_.data()["speed_limit_curve"] =
+            nlohmann::ordered_json::parse(speed_policy::serialize_speed_curve_state(value));
+    }
+
+    bool save(const speed_policy::SpeedCurveState& value, std::string* error) override {
+        try {
+            set(value);
+            if (error) error->clear();
+            return true;
+        } catch (const std::exception& e) {
+            if (error) *error = e.what();
+            return false;
+        }
+    }
+
+private:
+    state_ledger::StateLedger& ledger_;
+};
+
 int report_config_error(const config_runtime::ConfigLoadResult& result) {
     if (result.errors.size() == 1 && result.errors.front().rfind("配置", 0) == std::string::npos &&
         (result.errors.front().find("读取") != std::string::npos || result.errors.front().find("YAML") != std::string::npos ||
@@ -64,6 +99,11 @@ int report_config_error(const config_runtime::ConfigLoadResult& result) {
 }
 
 }  // namespace
+
+std::unique_ptr<speed_policy::SpeedCurveStateSlice> make_speed_curve_slice(
+    state_ledger::StateLedger& ledger) {
+    return std::make_unique<LedgerSpeedCurveSlice>(ledger);
+}
 
 int run_app(int argc, char** argv) {
     if (has_version_flag(argc, argv)) {
@@ -111,7 +151,20 @@ int run_app(int argc, char** argv) {
         write_actions::WriteActions writes(qb, store);
         rules::RuleEngine rule_engine(loaded.config, store, writes);
         board.subscribe(rule_engine);
+
+        traffic_monitor::TrafficMonitorModule traffic(
+            loaded.config, loaded.config->runtime->data_dir);
+        LedgerSpeedCurveSlice speed_state(state);
+        speed_policy::SpeedPolicyModule speed_policy(
+            loaded.config, traffic, writes, &qb);
+        speed_policy.set_state_slice(speed_state);
+        speed_policy.set_dry_run(dry_run);
+        speed_policy.start();
+
         runtime::Runtime runtime(loaded.config, sync, state);
+        runtime.hooks().task_line = [&speed_policy, dry_run]() {
+            speed_policy.run(0.0, dry_run);
+        };
         runtime.run(once ? 1 : -1, dry_run);
         state.data()["last_rid"] = sync.rid();
         state.data()["skeleton_ticks"] = runtime.ticks();

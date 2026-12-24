@@ -13,7 +13,7 @@
 
 namespace auto_qb::qb_client {
 
-class QbClient : public contracts::QbReadPort {
+class QbClient : public contracts::QbReadPort, public contracts::SpeedLimitReadPort {
 public:
     explicit QbClient(contracts::QbConfigView config);
 
@@ -36,6 +36,9 @@ public:
     void resume_torrents(const std::vector<std::string>& hashes);
     void set_location(const std::vector<std::string>& hashes, const std::string& location);
     void delete_torrents(const std::vector<std::string>& hashes, bool delete_files);
+    std::optional<contracts::GlobalSpeedLimits> global_speed_limits() override;
+    void set_global_speed_limits(std::optional<int> upload_kib_per_second,
+                                  std::optional<int> download_kib_per_second);
 
     [[nodiscard]] int request_count() const { return request_count_.load(); }
     [[nodiscard]] int version_request_count() const { return version_request_count_.load(); }

@@ -229,6 +229,42 @@ contracts::WriteReceipt WriteActions::set_location(const std::vector<contracts::
     }
 }
 
+contracts::WriteReceipt WriteActions::set_global_speed_limits(
+    const contracts::GlobalSpeedWriteRequest& request, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "set_global_speed_limits";
+    if (!request.upload_kib_per_second.has_value() &&
+        !request.download_kib_per_second.has_value()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    try {
+        qb_.set_global_speed_limits(request.upload_kib_per_second,
+                                    request.download_kib_per_second);
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
+contracts::WriteReceipt WriteActions::set_global_speed_limits(
+    std::optional<int> upload_kib_per_second, std::optional<int> download_kib_per_second,
+    bool dry_run) {
+    contracts::GlobalSpeedWriteRequest request;
+    request.upload_kib_per_second = upload_kib_per_second;
+    request.download_kib_per_second = download_kib_per_second;
+    return set_global_speed_limits(request, dry_run);
+}
+
 contracts::WriteReceipt WriteActions::delete_torrents(const std::vector<contracts::TorrentId>& hashes,
                                                       bool delete_files, bool dry_run) {
     contracts::WriteReceipt receipt;

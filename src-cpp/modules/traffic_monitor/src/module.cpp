@@ -52,6 +52,8 @@ void TrafficMonitorModule::configure(std::shared_ptr<const contracts::ConfigView
         set_data_dir(config_->runtime->data_dir);
     }
     snapshot_.reset();
+    speed_curve_ = contracts::SpeedCurveLimitView{};
+    limit_state_ = "disabled";
     next_due_.reset();
     last_flush_ts_ = 0.0;
     has_flushed_ = false;
@@ -353,8 +355,11 @@ bool TrafficMonitorModule::observe_limit(const TrafficServerState& server_state,
 
 std::string TrafficMonitorModule::derive_state(const std::string& source_state, const std::string& limit_state) {
     if (source_state == "off") return "off";
-    if (source_state == "stale" || limit_state == "stale") return "stale";
-    if (limit_state == "disabled") return "disabled";
+    if (source_state == "stale" || limit_state == "stale" || limit_state == "error") return "stale";
+    if (limit_state == "disabled" || limit_state == "stopped" ||
+        limit_state == "source_disabled") {
+        return "disabled";
+    }
     if (limit_state == "dry_run") return "dry_run";
     return "ok";
 }
@@ -386,6 +391,7 @@ contracts::TrafficSnapshotView TrafficMonitorModule::build_snapshot(double now) 
     else if (state_.samples.empty()) view.source_state = "stale";
     else view.source_state = "ok";
     view.limit_state = limit_state_;
+    view.speed_curve = speed_curve_;
     if (snapshot_.has_value()) view.limits = snapshot_->limits;
     view.state = derive_state(view.source_state, view.limit_state);
     view.sample_count = state_.samples.size();
@@ -398,6 +404,7 @@ void TrafficMonitorModule::publish_source(const contracts::TrafficSnapshotView& 
     contracts::TrafficSnapshotView merged = view;
     // Segment isolation: limit state/limits are owned by publish_limit, never by source publishes.
     merged.limit_state = limit_state_;
+    merged.speed_curve = speed_curve_;
     if (snapshot_.has_value()) merged.limits = snapshot_->limits;
     merged.state = derive_state(merged.source_state, limit_state_);
     snapshot_ = std::move(merged);
@@ -417,8 +424,25 @@ void TrafficMonitorModule::publish_limit(const std::vector<contracts::TrafficLim
     snapshot_->limits = limits;
     snapshot_->limit_state = state;
     limit_state_ = state;
+    snapshot_->speed_curve = speed_curve_;
     snapshot_->state = derive_state(snapshot_->source_state, limit_state_);
     record({snapshot_->ts, "publish_limit", limit_state_, false, false, 0, ""});
+}
+
+void TrafficMonitorModule::publish_speed_curve(const contracts::SpeedCurveLimitView& view) {
+    if (!snapshot_.has_value()) {
+        contracts::TrafficSnapshotView initial;
+        initial.source_state = enabled_ ? "ok" : "off";
+        initial.date = "";
+        snapshot_ = std::move(initial);
+    }
+    speed_curve_ = view;
+    limit_state_ = view.state;
+    snapshot_->speed_curve = view;
+    snapshot_->limit_state = view.state;
+    snapshot_->state = derive_state(snapshot_->source_state, limit_state_);
+    record({snapshot_->ts, "publish_speed_curve", view.state, view.dry_run, view.wrote,
+            static_cast<std::size_t>(view.state_saved ? 1 : 0), view.error});
 }
 
 TrafficWindowView TrafficMonitorModule::view(const std::string& window, double now) const {

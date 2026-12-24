@@ -12,7 +12,6 @@
 #include "auto_qb/notify/module.hpp"
 #include "auto_qb/ops/module.hpp"
 #include "auto_qb/relocate/module.hpp"
-#include "auto_qb/speed_policy/module.hpp"
 #include "auto_qb/tracker/module.hpp"
 #include "auto_qb/traffic_monitor/module.hpp"
 #include "auto_qb/transfer/module.hpp"
@@ -22,8 +21,10 @@
 namespace {
 
 // Recording visitor verifies StageBoard broadcast order and subscriber de-duplication.
-// The 12 skeleton module stubs expose no business callbacks yet; this test is a
+// The 11 sync-pipeline domain modules expose optional stage hooks; this test is a
 // construction/subscription/broadcast smoke test, not a behavioral acceptance test.
+// speed_policy is a periodic task-line module with required traffic/write ports and
+// is covered directly by test_speed_policy rather than by a dependency-free constructor.
 class RecordingVisitor : public auto_qb::contracts::StageVisitor {
 public:
     void on_full_round(const auto_qb::contracts::FullRound&) override { stages.push_back("FullRound"); }
@@ -49,7 +50,6 @@ int main() {
     auto_qb::hr::HrModule hr;
     auto_qb::relocate::RelocateModule relocate;
     auto_qb::traffic_monitor::TrafficMonitorModule traffic_monitor;
-    auto_qb::speed_policy::SpeedPolicyModule speed_policy;
     auto_qb::fuse::FuseModule fuse;
     auto_qb::transfer::TransferModule transfer;
     auto_qb::webui::WebuiModule webui;
@@ -57,13 +57,13 @@ int main() {
 
     const std::set<std::string> names = {
         tracker.module_name(),     maintenance.module_name(), ops.module_name(),       grouping.module_name(),
-        hr.module_name(),          relocate.module_name(),    traffic_monitor.module_name(), speed_policy.module_name(),
+        hr.module_name(),          relocate.module_name(),    traffic_monitor.module_name(),
         fuse.module_name(),        transfer.module_name(),    webui.module_name(),    notify.module_name(),
     };
-    CHECK_EQ(names.size(), static_cast<std::size_t>(12));
+    CHECK_EQ(names.size(), static_cast<std::size_t>(11));
 
-    // Construction and subscription smoke: all 12 stubs construct, have unique names, and can be
-    // wired onto the same stage board without interference.
+    // Construction and subscription smoke: all sync-stage modules construct, have unique names,
+    // and can be wired onto the same stage board without interference.
     auto_qb::sync_pipeline::StageBoard board;
     RecordingVisitor recorder;
     board.subscribe(recorder);
@@ -75,7 +75,6 @@ int main() {
     board.subscribe(hr);
     board.subscribe(relocate);
     board.subscribe(traffic_monitor);
-    board.subscribe(speed_policy);
     board.subscribe(fuse);
     board.subscribe(transfer);
     board.subscribe(webui);
