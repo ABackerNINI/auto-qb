@@ -257,5 +257,20 @@ events:
   step: ''
   from: ''
   to: 'engine-core relocate 模块完整化评审闭合: r1 收 11 条(0 blocker、major F1、minor F2-F11), 修 11; 复评 r3 收 1 条 minor F12, 修 1; 终态 修 12/入池 0/检 12/12/轮 3, 基 cd127e163749, 复评后修 746 行; VM configure/build+ctest 19/19 全绿; trailer: Review: 代码配置 · 3233 行 · blocker 0 · 修 12 · 入池 0 · 检 12/12 · 基 cd127e163749 · 派发 2 · 轮 3 · 复评后修 746 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 overwrite 场景 precheck 硬拦截 target_conflict, 不承诺未实现覆盖搬运→PASS+测试; F2 files/file_sizes 缺失回退 qB 文件元数据且未知大小跨盘保守拒绝→PASS+测试; F3 别名阈值与 hard_max_links 形态分流断言 DirAlias/Reject→PASS+测试; F4 源目标同路径幂等 already_at_target 零副作用→PASS+测试; F5 qB files 异常/空列表 files_unknown 零副作用→PASS+测试; F6 moving/AutoTMM/未完成/缺失 hash/多成员 save_path 不一致阻断矩阵→PASS+测试; F7 清理端口 Failed 与 Unsupported 回退 FakeFs::remove_empty_dirs→PASS+测试; F8 regroup Failed/Unsupported 不误标 regrouped 且主流程完成→PASS+测试; F9 run_action confirm/relocate_armed OR 授权映射与参数透传/缺 hash→PASS+测试; F10 retry/cancel 状态守卫与持久化恢复分支→PASS+测试; F11 move_warn_after 零/负/非法时长配置校验→PASS+测试; F12 files 为空仅 file_sizes 归一键及持久化 Failed 作业 retry 恢复→PASS+测试'
+- time: 2026-12-25 02:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: traffic_monitor 完整化：补齐采样上下界/去重乱序、时间桶与分组聚合、滑动窗口与限速统计、JSON 兼容状态与原子持久化、只读视图与配置校验、禁用/dry-run 零写、状态切片与执行历史；CTest 增至 20/20，VM configure/build+ctest 全绿。
+- time: 2026-12-25 02:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: traffic_monitor r1 评审 6 条全修（F1 不规则 day/month 真实右边界与 all 整月边界、F2 all/view_group 集成回归、F3 自动 flush 持久化、F4 非法采样时间、F5 qb_traffic 数值边界矩阵、F6 tool_dir/tool_exe 校验与加载映射），VM configure/build+ctest 20/20 全绿。
+- time: 2026-12-25 02:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'engine-core traffic_monitor 模块完整化评审闭合: r1 收 6 条(0 blocker、major F2、minor 5), 修 6; 复评 r2 收 0 条(新增 0/残留 0); 终态 修 6/入池 0/检 6/6/轮 2, 基 21b9f08206b8, 复评后修 290 行; VM configure/build+ctest 20/20 全绿; trailer: Review: 代码配置 · 2935 行 · blocker 0 · 修 6 · 入池 0 · 检 6/6 · 基 21b9f08206b8 · 派发 2 · 轮 2 · 复评后修 290 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 day/month 不规则桶真实右边界及 all 窗口末端边界修正→PASS+测试; F2 window=all 模块与分组视图跨月/月末样本统计断言→PASS+测试; F3 flush_interval 自动持久化成功路径与 execution_history 断言→PASS+测试; F4 NaN/Inf/负采样时间失败路径零推进断言→PASS+测试; F5 qb_traffic 数值边界参数化矩阵→PASS+测试; F6 tool_dir/tool_exe 类型校验与 YAML 加载映射断言→PASS+测试'
 hold: ''
-checksum: 300d54fa239bd458eb7aff4c26cc80d71f21f97da9946804b40470370f8f5279
+checksum: 805d563625c74e69bee78b2618f044c42e1d8dd0cdefd38429ca5a6eaa55c05c

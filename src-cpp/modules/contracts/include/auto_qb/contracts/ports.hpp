@@ -239,9 +239,48 @@ public:
     virtual std::string readonly_reason() const { return {}; }
 };
 
+struct TrafficHistoryRowView {
+    std::string date;
+    std::int64_t up = 0;
+    std::int64_t down = 0;
+};
+
+struct TrafficLimitSegmentView {
+    double ts = 0.0;
+    std::optional<std::int64_t> up;
+    std::optional<std::int64_t> down;
+};
+
+struct TrafficSnapshotView {
+    double ts = 0.0;
+    std::string date;
+    // Derived state: off > stale > disabled > dry_run > ok (mirrors Python derive_state).
+    std::string state = "off";
+    std::string source_state = "off";  // ok/stale/off
+    std::string limit_state = "disabled";  // ok/dry_run/disabled/stale
+    std::int64_t day_up = 0;
+    std::int64_t day_down = 0;
+    std::int64_t month_up = 0;
+    std::int64_t month_down = 0;
+    std::size_t sample_count = 0;
+    std::size_t persisted_sample_count = 0;
+    std::string diagnostic;
+    std::vector<TrafficHistoryRowView> history;
+    std::vector<TrafficLimitSegmentView> limits;
+};
+
 class TrafficSnapshotPort {
 public:
     virtual ~TrafficSnapshotPort() = default;
+    // Source publisher owns ts/date/source/periods/history; zero filesystem reads.
+    virtual void publish_source(const TrafficSnapshotView& view) { (void)view; }
+    // Read-only immutable snapshot; nullopt when nothing has been published yet.
+    virtual std::optional<TrafficSnapshotView> snapshot() const { return std::nullopt; }
+    // Segment-scoped limit publisher: writes only the limit section (never source history).
+    virtual void publish_limit(const std::vector<TrafficLimitSegmentView>& limits, const std::string& state) {
+        (void)limits;
+        (void)state;
+    }
 };
 
 class TaskQueuePort {

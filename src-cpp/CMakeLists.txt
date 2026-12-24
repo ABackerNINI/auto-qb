@@ -97,6 +97,7 @@ auto_qb_module(hr
 target_link_libraries(auto_qb_hr PUBLIC auto_qb_contracts auto_qb_platform)
 target_link_libraries(auto_qb_relocate PUBLIC auto_qb_platform)
 target_link_libraries(auto_qb_traffic_monitor PUBLIC auto_qb_platform)
+target_sources(auto_qb_traffic_monitor PRIVATE modules/traffic_monitor/src/traffic_core.cpp)
 target_link_libraries(auto_qb_transfer PUBLIC auto_qb_platform)
 target_link_libraries(auto_qb_notify PUBLIC auto_qb_platform)
 

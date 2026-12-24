@@ -53,6 +53,8 @@ const std::set<std::string> kKnownQbTrafficKeys = {"enabled", "flush_interval", 
                                                    "sample_interval_multiplier"};
 const std::set<std::string> kKnownTrafficSourceKeys = {"enabled", "global_traffic_monitor", "provider",
                                                        "refresh_interval", "traffic_monitor"};
+const std::set<std::string> kKnownTrafficSourceTmKeys = {"dat_path"};
+const std::set<std::string> kKnownTrafficSourceToolKeys = {"notify_cooldown_s", "tool_dir", "tool_exe"};
 const std::set<std::string> kKnownHrCheckKeys = {"allow_window", "channel", "enabled", "max_pages_per_wave",
                                                  "max_requests_per_day", "min_interval", "reuse_window",
                                                  "shared_dir", "sites"};
@@ -843,7 +845,8 @@ void validate_notify_details(const Json& spec, std::vector<std::string>& errors)
     }
 }
 
-void validate_qb_traffic(const Json& spec, std::vector<std::string>& errors) {
+void validate_qb_traffic(const Json& spec, std::vector<std::string>& errors,
+                         std::optional<double> main_tick = std::nullopt) {
     if (spec.is_null()) return;
     if (!spec.is_object()) {
         add_error(errors, "config.qb_traffic", "必须是字典");
@@ -852,23 +855,136 @@ void validate_qb_traffic(const Json& spec, std::vector<std::string>& errors) {
     check_unknown_keys(spec, kKnownQbTrafficKeys, "config.qb_traffic", errors);
     if (spec.contains("enabled")) try_bool(spec.at("enabled"), "config.qb_traffic.enabled", errors);
     if (spec.contains("sample_interval_multiplier")) {
+        const auto& raw = spec.at("sample_interval_multiplier");
+        const std::string where = "config.qb_traffic.sample_interval_multiplier";
         std::int64_t n = 0;
-        if (!parse_int(spec.at("sample_interval_multiplier"), n)) {
-            add_error(errors, "config.qb_traffic.sample_interval_multiplier",
-                      "须为整数倍数(int >= 1): " + py_str(spec.at("sample_interval_multiplier")));
+        bool mult_ok = false;
+        if (raw.is_boolean()) {
+            add_error(errors, where, "须为整数倍数(int >= 1), 不接受布尔值: " + py_str(raw));
+        } else if (raw.is_number_float()) {
+            add_error(errors, where, "须为整数倍数(int >= 1), 不接受浮点值(写 1 而非 1.0): " + py_str(raw));
+        } else if (!parse_int(raw, n)) {
+            add_error(errors, where,
+                      "须为整数倍数(int >= 1): " + py_str(raw) + "(旧秒值写法已退役, 如 main_tick=2s 时 30s 写 15)");
         } else if (n < 1) {
-            add_error(errors, "config.qb_traffic.sample_interval_multiplier",
-                      "须 >= 1(1 = 1 倍 main_tick): " + py_str(spec.at("sample_interval_multiplier")));
+            add_error(errors, where, "须 >= 1(1 = 1 倍 main_tick): " + py_str(raw));
+        } else {
+            mult_ok = true;
+        }
+        if (mult_ok && main_tick.has_value() && std::isfinite(*main_tick) && *main_tick > 0.0) {
+            const double effective = static_cast<double>(n) * *main_tick;
+            constexpr double kSampleIntervalMaxS = 600.0;
+            if (effective > kSampleIntervalMaxS) {
+                add_error(errors, where,
+                          "有效采样间隔 " + std::to_string(n) + " x main_tick(" + fmt_num(*main_tick) + "s) = " +
+                              fmt_num(effective) + "s 超过上限 " + fmt_num(kSampleIntervalMaxS) + "s");
+            }
         }
     }
     if (spec.contains("flush_interval")) {
-        try_time(spec.at("flush_interval"), "config.qb_traffic.flush_interval", errors, false, 60.0, 3600.0);
+        const auto& raw_value = spec.at("flush_interval");
+        const std::string raw = py_str(raw_value);
+        double seconds = 0.0;
+        if (!parse_time_value(raw, seconds)) {
+            add_error(errors, "config.qb_traffic.flush_interval", "无效时间格式: " + raw);
+        } else if (seconds < 60.0) {
+            add_error(errors, "config.qb_traffic.flush_interval", "须 >= 60s");
+        } else if (seconds > 3600.0) {
+            add_error(errors, "config.qb_traffic.flush_interval", "须 <= 3600s");
+        } else if (seconds != std::floor(seconds)) {
+            add_error(errors, "config.qb_traffic.flush_interval", "须为整数秒: " + raw);
+        }
     }
     if (spec.contains("raw_window")) {
         try_time(spec.at("raw_window"), "config.qb_traffic.raw_window", errors, true, 3600.0, 90.0 * 86400.0);
     }
     if (spec.contains("rollup_window")) {
         try_time(spec.at("rollup_window"), "config.qb_traffic.rollup_window", errors, true, 7.0 * 86400.0);
+    }
+}
+
+void validate_traffic_source(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.traffic_source", "必须是字典");
+        return;
+    }
+    const std::string where = "config.traffic_source";
+    check_unknown_keys(spec, kKnownTrafficSourceKeys, where, errors);
+    std::optional<bool> enabled_parsed;
+    if (spec.contains("enabled")) {
+        bool parsed = false;
+        if (parse_bool(spec.at("enabled"), parsed)) enabled_parsed = parsed;
+        try_bool(spec.at("enabled"), where + ".enabled", errors);
+    }
+    if (spec.contains("refresh_interval")) {
+        try_time(spec.at("refresh_interval"), where + ".refresh_interval", errors, false, 10.0, 3600.0);
+    }
+    std::string provider = "traffic_monitor";
+    if (spec.contains("provider") && !spec.at("provider").is_null()) {
+        const auto& node = spec.at("provider");
+        const bool falsey = (node.is_boolean() && !node.get<bool>()) ||
+                            (node.is_number() && !node.is_boolean() && node.get<double>() == 0.0);
+        if (!falsey) {
+            std::string raw = py_str(node);
+            while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.front()))) raw.erase(raw.begin());
+            while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.back()))) raw.pop_back();
+            if (!raw.empty()) provider = raw;
+        }
+    }
+    if (provider != "traffic_monitor" && provider != "global_traffic_monitor") {
+        add_error(errors, where + ".provider",
+                  "取值非法: '" + (spec.contains("provider") ? py_str(spec.at("provider")) : std::string()) +
+                      "', 可选: traffic_monitor/global_traffic_monitor");
+    }
+    const Json& tm = spec.contains("traffic_monitor") ? spec.at("traffic_monitor") : Json(nullptr);
+    if (!tm.is_null()) {
+        if (!tm.is_object()) {
+            add_error(errors, where + ".traffic_monitor", "必须是字典");
+        } else {
+            check_unknown_keys(tm, kKnownTrafficSourceTmKeys, where + ".traffic_monitor", errors);
+            if (tm.contains("dat_path") && !tm.at("dat_path").is_string()) {
+                add_error(errors, where + ".traffic_monitor.dat_path", "必须是字符串(路径)");
+            }
+        }
+    }
+    const Json& tool = spec.contains("global_traffic_monitor") ? spec.at("global_traffic_monitor") : Json(nullptr);
+    if (!tool.is_null()) {
+        if (!tool.is_object()) {
+            add_error(errors, where + ".global_traffic_monitor", "必须是字典");
+        } else {
+            check_unknown_keys(tool, kKnownTrafficSourceToolKeys, where + ".global_traffic_monitor", errors);
+            for (const auto* key : {"tool_dir", "tool_exe"}) {
+                if (tool.contains(key) && !tool.at(key).is_string()) {
+                    add_error(errors, where + ".global_traffic_monitor." + key, "必须是字符串(路径)");
+                }
+            }
+            if (tool.contains("notify_cooldown_s")) {
+                const auto& value = tool.at("notify_cooldown_s");
+                const std::string raw = py_str(value);
+                bool bare_zero = (value.is_number() && !value.is_boolean() && value.get<double>() == 0.0) ||
+                                 (value.is_string() && raw.find_first_not_of(" \t\r\n") != std::string::npos &&
+                                  raw.substr(raw.find_first_not_of(" \t\r\n"),
+                                             raw.find_last_not_of(" \t\r\n") -
+                                                 raw.find_first_not_of(" \t\r\n") + 1) == "0");
+                if (!bare_zero) {
+                    try_time(value, where + ".global_traffic_monitor.notify_cooldown_s", errors, false, 0.0,
+                             86400.0);
+                }
+            }
+        }
+    }
+    const bool source_off = enabled_parsed.has_value() && !*enabled_parsed;
+    if (provider == "traffic_monitor" && !source_off) {
+        bool has_dat = false;
+        if (tm.is_object() && tm.contains("dat_path") && tm.at("dat_path").is_string()) {
+            const std::string dat = py_str(tm.at("dat_path"));
+            has_dat = dat.find_first_not_of(" \t\r\n") != std::string::npos;
+        }
+        if (!has_dat) {
+            add_error(errors, where + ".traffic_monitor.dat_path",
+                      "provider=traffic_monitor 时必须配置非空的 dat 文件路径");
+        }
     }
 }
 
@@ -1727,6 +1843,12 @@ std::vector<std::string> validate_config(const Json& root) {
     }
     check_unknown_keys(cfg, kKnownConfigKeys, "config", errors);
     if (cfg.contains("main_tick")) try_time(cfg.at("main_tick"), "config.main_tick", errors, true, 0.5, 3600.0);
+    std::optional<double> validation_main_tick = 2.0;
+    if (cfg.contains("main_tick")) {
+        double parsed_tick = 0.0;
+        if (parse_time_value(py_str(cfg.at("main_tick")), parsed_tick)) validation_main_tick = parsed_tick;
+        else validation_main_tick.reset();
+    }
     if (cfg.contains("sync_interval")) try_time(cfg.at("sync_interval"), "config.sync_interval", errors, true, 1.0, 600.0);
     if (cfg.contains("state_save_interval")) {
         const auto& v = cfg.at("state_save_interval");
@@ -1802,30 +1924,9 @@ std::vector<std::string> validate_config(const Json& root) {
     validate_notify(cfg.contains("notify") ? cfg.at("notify") : Json(nullptr), errors);
     if (cfg.contains("notify")) validate_notify_details(cfg.at("notify"), errors);
     validate_web(cfg.contains("web") ? cfg.at("web") : Json(nullptr), errors);
-    validate_qb_traffic(cfg.contains("qb_traffic") ? cfg.at("qb_traffic") : Json(nullptr), errors);
-    if (cfg.contains("traffic_source")) {
-        const auto& spec = cfg.at("traffic_source");
-        if (!spec.is_object()) add_error(errors, "config.traffic_source", "必须是字典");
-        else {
-            check_unknown_keys(spec, kKnownTrafficSourceKeys, "config.traffic_source", errors);
-            if (spec.contains("enabled")) try_bool(spec.at("enabled"), "config.traffic_source.enabled", errors);
-            if (spec.contains("refresh_interval")) {
-                try_time(spec.at("refresh_interval"), "config.traffic_source.refresh_interval", errors, false, 10.0, 3600.0);
-            }
-            if (spec.contains("provider")) {
-                const std::string provider = py_str(spec.at("provider"));
-                if (provider != "traffic_monitor" && provider != "global_traffic_monitor") {
-                    add_error(errors, "config.traffic_source.provider",
-                              "取值非法: '" + provider + "', 可选: traffic_monitor/global_traffic_monitor");
-                }
-            }
-            for (const auto& key : {"traffic_monitor", "global_traffic_monitor"}) {
-                if (spec.contains(key) && !spec.at(key).is_null() && !spec.at(key).is_object()) {
-                    add_error(errors, std::string("config.traffic_source.") + key, "必须是字典");
-                }
-            }
-        }
-    }
+    validate_qb_traffic(cfg.contains("qb_traffic") ? cfg.at("qb_traffic") : Json(nullptr), errors,
+                        validation_main_tick);
+    if (cfg.contains("traffic_source")) validate_traffic_source(cfg.at("traffic_source"), errors);
     if (cfg.contains("global_speed_limit_curve")) {
         validate_global_speed_limit_curve(cfg.at("global_speed_limit_curve"), errors);
     }
@@ -2166,6 +2267,70 @@ ConfigLoadResult load_config_file(const std::string& path) {
         if (episode.contains("add_tag_multi") && episode.at("add_tag_multi").is_string()) {
             config->add_episode_tags.add_tag_multi = py_str(episode.at("add_tag_multi"));
         }
+    }
+
+    if (cfg.contains("qb_traffic") && cfg.at("qb_traffic").is_object()) {
+        const auto& spec = cfg.at("qb_traffic");
+        contracts::QbTrafficConfigView out;
+        bool b = false;
+        if (spec.contains("enabled") && parse_bool(spec.at("enabled"), b)) out.enabled = b;
+        std::int64_t n = 0;
+        if (spec.contains("sample_interval_multiplier") && parse_int(spec.at("sample_interval_multiplier"), n) &&
+            n >= 1) {
+            out.sample_interval_multiplier = static_cast<int>(n);
+        }
+        double seconds = 0.0;
+        if (spec.contains("flush_interval") && parse_time_value(py_str(spec.at("flush_interval")), seconds) &&
+            seconds > 0.0) {
+            out.flush_interval = seconds;
+        }
+        if (spec.contains("raw_window") && parse_time_value(py_str(spec.at("raw_window")), seconds) &&
+            seconds > 0.0) {
+            out.raw_window = seconds;
+        }
+        if (spec.contains("rollup_window") && parse_time_value(py_str(spec.at("rollup_window")), seconds) &&
+            seconds > 0.0) {
+            out.rollup_window = seconds;
+        }
+        config->qb_traffic = out;
+    }
+    if (cfg.contains("traffic_source") && cfg.at("traffic_source").is_object()) {
+        const auto& spec = cfg.at("traffic_source");
+        contracts::TrafficSourceConfigView out;
+        bool b = false;
+        if (spec.contains("enabled") && parse_bool(spec.at("enabled"), b)) out.enabled = b;
+        if (spec.contains("provider") && spec.at("provider").is_string()) {
+            std::string provider = py_str(spec.at("provider"));
+            while (!provider.empty() && std::isspace(static_cast<unsigned char>(provider.front())))
+                provider.erase(provider.begin());
+            while (!provider.empty() && std::isspace(static_cast<unsigned char>(provider.back()))) provider.pop_back();
+            if (!provider.empty()) out.provider = provider;
+        }
+        double seconds = 0.0;
+        if (spec.contains("refresh_interval") && parse_time_value(py_str(spec.at("refresh_interval")), seconds) &&
+            seconds > 0.0) {
+            out.refresh_interval = seconds;
+        }
+        if (spec.contains("traffic_monitor") && spec.at("traffic_monitor").is_object()) {
+            const auto& tm = spec.at("traffic_monitor");
+            if (tm.contains("dat_path") && tm.at("dat_path").is_string()) {
+                out.traffic_monitor.dat_path = py_str(tm.at("dat_path"));
+            }
+        }
+        if (spec.contains("global_traffic_monitor") && spec.at("global_traffic_monitor").is_object()) {
+            const auto& tool = spec.at("global_traffic_monitor");
+            if (tool.contains("tool_dir") && tool.at("tool_dir").is_string()) {
+                out.global_traffic_monitor.tool_dir = py_str(tool.at("tool_dir"));
+            }
+            if (tool.contains("tool_exe") && tool.at("tool_exe").is_string()) {
+                out.global_traffic_monitor.tool_exe = py_str(tool.at("tool_exe"));
+            }
+            if (tool.contains("notify_cooldown_s") &&
+                parse_time_value(py_str(tool.at("notify_cooldown_s")), seconds) && seconds >= 0.0) {
+                out.global_traffic_monitor.notify_cooldown_s = seconds;
+            }
+        }
+        config->traffic_source = out;
     }
 
     if (cfg.contains("hr_check") && cfg.at("hr_check").is_object()) {

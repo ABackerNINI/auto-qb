@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +27,32 @@ struct RuntimeConfigView {
     double interval = 60.0;
     std::string data_dir = "auto-qb-data";
     std::string state_file = "auto-qb-data/state.json";
+};
+
+struct QbTrafficConfigView {
+    bool enabled = false;
+    int sample_interval_multiplier = 1;
+    double flush_interval = 600.0;
+    double raw_window = 86400.0;
+    double rollup_window = 2592000.0;
+};
+
+struct TrafficMonitorSourceConfigView {
+    std::string dat_path;
+};
+
+struct GlobalTrafficMonitorSourceConfigView {
+    std::string tool_dir;
+    std::string tool_exe;
+    double notify_cooldown_s = 600.0;
+};
+
+struct TrafficSourceConfigView {
+    bool enabled = true;
+    std::string provider = "traffic_monitor";
+    double refresh_interval = 600.0;
+    TrafficMonitorSourceConfigView traffic_monitor;
+    GlobalTrafficMonitorSourceConfigView global_traffic_monitor;
 };
 
 struct TrackerConfigView {
@@ -158,6 +185,10 @@ struct ConfigView {
     std::vector<std::string> delete_tags_if_has_no_torrents;
     std::string skip_checking_tag = "zSkipChecked";
     bool dry_run_configured = false;
+    // Absent qb_traffic section means disabled (Python Config.qb_traffic is Optional).
+    std::optional<QbTrafficConfigView> qb_traffic;
+    // Absent traffic_source section keeps the Python defaults.
+    TrafficSourceConfigView traffic_source;
     HrCheckConfigView hr_check;
 };
 

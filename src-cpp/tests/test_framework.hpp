@@ -1,9 +1,16 @@
 #pragma once
 
 #include <iostream>
+#include <optional>
 #include <string>
 
 namespace auto_qb::test {
+
+template <typename T>
+inline std::ostream& operator<<(std::ostream& os, const std::optional<T>& value) {
+    if (value.has_value()) return os << *value;
+    return os << "nullopt";
+}
 
 inline int& failures() {
     static int count = 0;
