@@ -20,6 +20,12 @@ using platform::Json;
 // Parses config.web.transfer; mirrors the Python transfer loader's scalar normalization.
 contracts::TransferConfigView parse_transfer_config(const Json& transfer);
 
+// Parses config.web; mirrors the Python web loader defaults and normalization.
+contracts::WebConfigView parse_web_config(const Json& web);
+
+// Parses config.notify; mirrors the Python notify loader defaults and scalar normalization.
+contracts::NotifyConfigView parse_notify_config(const Json& notify);
+
 // Mirrors auto_qb.config.validation.validate_config: aggregate all errors, fail-fast.
 std::vector<std::string> validate_config(const Json& root);
 

@@ -34,6 +34,26 @@ const std::set<std::string> kKnownWebKeys = {"ctx_menu", "enabled", "host", "por
                                              "skip_local_verify", "token", "transfer", "visual_markers"};
 const std::set<std::string> kKnownNotifyKeys = {"channels", "dedup_window", "enabled", "max_per_hour", "min_level",
                                                 "quiet_hours"};
+const std::set<std::string> kNotifyLevels = {"INFO", "WARNING", "ERROR"};
+const std::set<std::string> kNotifyChannelTypes = {"platform"};
+const std::set<std::string> kKnownCtxMenuLayerKeys = {"order", "hidden"};
+const std::set<std::string> kKnownCtxMenuBranchKeys = {"order", "hidden", "sub"};
+const std::set<std::string> kKnownVisualMarkerKeys = {"markers"};
+const std::set<std::string> kKnownVisualMarkerEntryKeys = {"source", "value", "name", "color", "effect", "icon"};
+const std::set<std::string> kVisualMarkerSources = {"tag", "category"};
+const std::set<std::string> kVisualMarkerEffects = {"background"};
+const std::set<std::string> kVisualMarkerColors = {"1", "2", "3", "4", "5", "6"};
+const std::set<std::string> kVisualMarkerIcons = {
+    "i-arrow-down", "i-arrow-up", "i-bell", "i-bolt", "i-calendar", "i-cards", "i-caret",
+    "i-chart", "i-check", "i-check-circle", "i-chevron", "i-chevron-up", "i-clock",
+    "i-close", "i-columns", "i-copy", "i-download", "i-drag", "i-ellipsis", "i-external",
+    "i-eye", "i-eye-off", "i-filter", "i-folder", "i-folder-open", "i-gauge", "i-globe",
+    "i-hash", "i-hdd", "i-history", "i-hourglass", "i-hr", "i-inbox", "i-info", "i-layers",
+    "i-link", "i-list", "i-lock", "i-monitor", "i-orbit", "i-panel", "i-pause", "i-pencil",
+    "i-percent", "i-play", "i-plus", "i-prism", "i-pulse", "i-refresh", "i-search",
+    "i-select-all", "i-settings", "i-shield", "i-sliders", "i-sort", "i-spark", "i-tag",
+    "i-timer", "i-traffic", "i-trash", "i-trash-x", "i-turtle", "i-tv", "i-undo", "i-upload",
+    "i-warn", "i-x-circle"};
 const std::set<std::string> kKnownTrackerKeys = {"domains", "download_speed_limit", "groups", "hr", "hr_check",
                                                  "remove_similar_tags", "remove_tags", "rules", "tags",
                                                  "upload_speed_limit"};
@@ -103,6 +123,8 @@ std::string py_list(const std::set<std::string>& items) {
 std::string py_list(const std::vector<std::string>& items) {
     return py_list(std::set<std::string>(items.begin(), items.end()));
 }
+
+std::string python_type_name(const Json& value);
 
 std::string fmt_num(double value) {
     if (std::floor(value) == value) return std::to_string(static_cast<std::int64_t>(value));
@@ -322,6 +344,206 @@ void try_hr_time(const Json& value, const std::string& where, std::vector<std::s
 void try_bool(const Json& value, const std::string& where, std::vector<std::string>& errors) {
     bool parsed = false;
     if (!parse_bool(value, parsed)) add_error(errors, where, "无效布尔值: " + py_str(value));
+}
+
+bool is_bare_zero_duration(const Json& value) {
+    if (value.is_boolean()) return false;
+    if (value.is_number()) return value.get<double>() == 0.0;
+    if (!value.is_string()) return false;
+    std::string text = value.get<std::string>();
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.erase(text.begin());
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.pop_back();
+    return text == "0";
+}
+
+bool parse_hhmm_window_bound(const std::string& text, int& minute) {
+    static const std::regex kHhmm(R"(^([01]\d|2[0-3]):([0-5]\d)$)");
+    std::smatch match;
+    if (!std::regex_match(text, match, kHhmm)) return false;
+    minute = std::stoi(match[1]) * 60 + std::stoi(match[2]);
+    return true;
+}
+
+void validate_time_window(const Json& value, const std::string& where,
+                          std::vector<std::string>& errors) {
+    if (value.is_null()) return;
+    if (!value.is_string()) {
+        add_error(errors, where, "须为 'HH:MM-HH:MM'(可跨午夜)");
+        return;
+    }
+    std::string text = rp::trim_copy(value.get<std::string>());
+    if (text.empty()) return;
+    const auto dash = text.find('-');
+    if (dash == std::string::npos || dash == 0 || dash + 1 >= text.size()) {
+        add_error(errors, where, "须为 'HH:MM-HH:MM'(可跨午夜): " + text);
+        return;
+    }
+    int start = 0;
+    int end = 0;
+    if (!parse_hhmm_window_bound(text.substr(0, dash), start) ||
+        !parse_hhmm_window_bound(text.substr(dash + 1), end)) {
+        add_error(errors, where, "须为 'HH:MM-HH:MM'(可跨午夜): " + text);
+    }
+}
+
+void validate_ctx_layer(const Json& layer, const std::string& where,
+                        const std::set<std::string>& allowed_keys,
+                        std::vector<std::string>& errors) {
+    if (!layer.is_object()) {
+        add_error(errors, where, "必须是字典");
+        return;
+    }
+    check_unknown_keys(layer, allowed_keys, where, errors);
+    for (const char* key : {"order", "hidden"}) {
+        if (!layer.contains(key)) continue;
+        const Json& value = layer.at(key);
+        if (!value.is_array()) {
+            add_error(errors, where + "." + key, "必须是字符串数组");
+            continue;
+        }
+        for (std::size_t i = 0; i < value.size(); ++i) {
+            const Json& item = value[i];
+            if (!item.is_string() || item.get<std::string>().empty()) {
+                add_error(errors, where + "." + key + "[" + std::to_string(i) + "]",
+                          "必须是非空字符串");
+                continue;
+            }
+            const std::string token = item.get<std::string>();
+            if (std::string(key) == "order" && token.find(':') != std::string::npos &&
+                token.rfind("sep:", 0) != 0) {
+                add_error(errors, where + ".order[" + std::to_string(i) + "]",
+                          "分隔线 token 须以 'sep:' 开头: '" + token + "'");
+            }
+        }
+    }
+}
+
+void validate_ctx_menu(const Json& spec, const std::string& where,
+                       std::vector<std::string>& errors) {
+    if (!spec.is_object()) {
+        add_error(errors, where, "必须是字典");
+        return;
+    }
+    for (auto it = spec.begin(); it != spec.end(); ++it) {
+        const std::string branch_where = where + "." + it.key();
+        if (!it.value().is_object()) {
+            add_error(errors, branch_where, "必须是字典");
+            continue;
+        }
+        validate_ctx_layer(it.value(), branch_where, kKnownCtxMenuBranchKeys, errors);
+        if (it.value().contains("sub")) {
+            validate_ctx_layer(it.value().at("sub"), branch_where + ".sub",
+                               kKnownCtxMenuLayerKeys, errors);
+        }
+    }
+}
+
+void validate_visual_markers(const Json& spec, const std::string& where,
+                             std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, where, "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownVisualMarkerKeys, where, errors);
+    if (!spec.contains("markers") || spec.at("markers").is_null()) return;
+    const Json& markers = spec.at("markers");
+    if (!markers.is_array()) {
+        add_error(errors, where + ".markers", "必须是列表");
+        return;
+    }
+
+    std::set<std::pair<std::string, std::string>> seen;
+    for (std::size_t i = 0; i < markers.size(); ++i) {
+        const std::string item_where = where + ".markers[" + std::to_string(i) + "]";
+        const Json& item = markers[i];
+        if (!item.is_object()) {
+            add_error(errors, item_where, "必须是字典");
+            continue;
+        }
+        check_unknown_keys(item, kKnownVisualMarkerEntryKeys, item_where, errors);
+
+        bool source_ok = false;
+        if (!item.contains("source") || item.at("source").is_null() ||
+            (item.at("source").is_string() &&
+             rp::trim_copy(item.at("source").get<std::string>()).empty())) {
+            add_error(errors, item_where + ".source",
+                      "不能为空, 可选: " + py_list(kVisualMarkerSources));
+        } else if (!item.at("source").is_string() ||
+                   !kVisualMarkerSources.count(item.at("source").get<std::string>())) {
+            add_error(errors, item_where + ".source",
+                      "取值非法: '" + py_str(item.at("source")) + "', 可选: " +
+                          py_list(kVisualMarkerSources));
+        } else {
+            source_ok = true;
+        }
+
+        for (const char* key : {"value", "name"}) {
+            if (!item.contains(key) || item.at(key).is_null()) {
+                add_error(errors, item_where + "." + key,
+                          std::string("不能为空(") +
+                              (std::string(key) == "value" ? "匹配值" : "显示名") + ")");
+            } else if (!item.at(key).is_string()) {
+                add_error(errors, item_where + "." + key,
+                          "必须是字符串(当前为 " + python_type_name(item.at(key)) + ")");
+            } else if (rp::trim_copy(item.at(key).get<std::string>()).empty()) {
+                add_error(errors, item_where + "." + key, "不能为空");
+            }
+        }
+
+        if (!item.contains("color") || item.at("color").is_null() ||
+            (item.at("color").is_string() &&
+             rp::trim_copy(item.at("color").get<std::string>()).empty())) {
+            add_error(errors, item_where + ".color",
+                      "不能为空, 可选色号: " + py_list(kVisualMarkerColors));
+        } else if (item.at("color").is_boolean() || !item.at("color").is_string() ||
+                   !kVisualMarkerColors.count(
+                       rp::trim_copy(item.at("color").get<std::string>()))) {
+            add_error(errors, item_where + ".color",
+                      "色号非法: '" + py_str(item.at("color")) + "', 可选色号: " +
+                          py_list(kVisualMarkerColors));
+        }
+
+        if (item.contains("effect") && !item.at("effect").is_null()) {
+            const Json& effect = item.at("effect");
+            if (effect.is_string() && rp::trim_copy(effect.get<std::string>()).empty()) {
+                // Empty/whitespace falls back to background.
+            } else if (!effect.is_string() ||
+                       !kVisualMarkerEffects.count(
+                           rp::trim_copy(effect.get<std::string>()))) {
+                add_error(errors, item_where + ".effect",
+                          "取值非法: '" + py_str(effect) + "', 可选: " +
+                              py_list(kVisualMarkerEffects));
+            }
+        }
+
+        if (item.contains("icon") && !item.at("icon").is_null()) {
+            const Json& icon = item.at("icon");
+            if (icon.is_string() && rp::trim_copy(icon.get<std::string>()).empty()) {
+                // Empty icon falls back to the slot icon.
+            } else if (!icon.is_string() ||
+                       !kVisualMarkerIcons.count(rp::trim_copy(icon.get<std::string>()))) {
+                add_error(errors, item_where + ".icon",
+                          "图标非法: '" + py_str(icon) + "', 可选 symbol: " +
+                              py_list(kVisualMarkerIcons));
+            }
+        }
+
+        if (source_ok && item.contains("value") && item.at("value").is_string()) {
+            const std::string source = item.at("source").get<std::string>();
+            const std::string value =
+                rp::trim_copy(item.at("value").get<std::string>());
+            if (!value.empty()) {
+                const auto identity = std::make_pair(source, value);
+                if (seen.count(identity)) {
+                    add_error(errors, item_where,
+                              "重复(同一 源+值 只允许出现一次): " + source + "/" + value);
+                } else {
+                    seen.insert(identity);
+                }
+            }
+        }
+    }
 }
 
 void try_port(const Json& value, const std::string& where, std::vector<std::string>& errors) {
@@ -560,12 +782,12 @@ contracts::TransferConfigView parse_transfer_config_impl(const Json& spec) {
     return out;
 }
 
-contracts::WebConfigView parse_web_config(const Json& spec) {
+contracts::WebConfigView parse_web_config_impl(const Json& spec) {
     contracts::WebConfigView out;
     if (!spec.is_object()) return out;
     if (spec.contains("enabled")) parse_bool(spec.at("enabled"), out.enabled);
     if (spec.contains("host") && spec.at("host").is_string()) {
-        out.host = spec.at("host").get<std::string>();
+        out.host = rp::trim_copy(py_str(spec.at("host")));
     }
     if (spec.contains("port") && spec.at("port").is_number_integer()) {
         out.port = static_cast<int>(spec.at("port").get<std::int64_t>());
@@ -579,8 +801,78 @@ contracts::WebConfigView parse_web_config(const Json& spec) {
     if (spec.contains("skip_check_menu")) {
         parse_bool(spec.at("skip_check_menu"), out.skip_check_menu);
     }
+    if (spec.contains("ctx_menu") && !spec.at("ctx_menu").is_null()) {
+        out.ctx_menu_json = spec.at("ctx_menu").dump();
+    }
     if (spec.contains("transfer")) {
         out.transfer = parse_transfer_config_impl(spec.at("transfer"));
+    }
+    return out;
+}
+
+contracts::NotifyConfigView parse_notify_config_impl(const Json& spec) {
+    contracts::NotifyConfigView out;
+    if (!spec.is_object()) return out;
+    if (spec.contains("enabled")) parse_bool(spec.at("enabled"), out.enabled);
+    if (spec.contains("min_level") && spec.at("min_level").is_string()) {
+        out.min_level = rp::trim_copy(py_str(spec.at("min_level")));
+        std::transform(out.min_level.begin(), out.min_level.end(),
+                       out.min_level.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    }
+    if (spec.contains("quiet_hours") && spec.at("quiet_hours").is_string()) {
+        out.quiet_hours = rp::trim_copy(py_str(spec.at("quiet_hours")));
+    }
+    if (spec.contains("max_per_hour") && spec.at("max_per_hour").is_number_integer()) {
+        out.max_per_hour = static_cast<int>(spec.at("max_per_hour").get<std::int64_t>());
+    }
+    if (spec.contains("dedup_window")) {
+        const Json& dedup = spec.at("dedup_window");
+        double seconds = 0.0;
+        if (is_bare_zero_duration(dedup)) {
+            out.dedup_window_seconds = 0.0;
+        } else if (parse_time_value(py_str(dedup), seconds)) {
+            out.dedup_window_seconds = seconds;
+        } else if (dedup.is_number()) {
+            out.dedup_window_seconds = dedup.get<double>();
+        }
+    }
+    if (spec.contains("channels") && spec.at("channels").is_array()) {
+        out.channels.clear();
+        for (const Json& item : spec.at("channels")) {
+            if (!item.is_object()) continue;
+            contracts::NotifyChannelView channel;
+            bool valid = false;
+            if (item.contains("type") && item.at("type").is_string()) {
+                const std::string type = item.at("type").get<std::string>();
+                const bool options_ok =
+                    !item.contains("options") || item.at("options").is_object();
+                if (kNotifyChannelTypes.count(type) && options_ok) {
+                    valid = true;
+                    channel.type = type;
+                    if (item.contains("options")) {
+                        for (auto opt = item.at("options").begin();
+                             opt != item.at("options").end(); ++opt) {
+                            channel.options[opt.key()] =
+                                opt.value().is_string() ? opt.value().get<std::string>()
+                                                        : opt.value().dump();
+                        }
+                    }
+                }
+            } else if (!item.contains("type") && item.size() == 1) {
+                auto it = item.begin();
+                if (kNotifyChannelTypes.count(it.key()) && it.value().is_object()) {
+                    valid = true;
+                    channel.type = it.key();
+                    for (auto opt = it.value().begin(); opt != it.value().end(); ++opt) {
+                        channel.options[opt.key()] =
+                            opt.value().is_string() ? opt.value().get<std::string>()
+                                                    : opt.value().dump();
+                    }
+                }
+            }
+            if (valid) out.channels.push_back(std::move(channel));
+        }
     }
     return out;
 }
@@ -758,6 +1050,13 @@ void validate_web(const Json& spec, std::vector<std::string>& errors) {
     }
     for (const auto& key : {"skip_local_verify", "skip_check_menu"}) {
         if (spec.contains(key)) try_bool(spec.at(key), std::string("config.web.") + key, errors);
+    }
+    if (spec.contains("ctx_menu")) {
+        validate_ctx_menu(spec.at("ctx_menu"), "config.web.ctx_menu", errors);
+    }
+    if (spec.contains("visual_markers")) {
+        validate_visual_markers(spec.at("visual_markers"),
+                                "config.web.visual_markers", errors);
     }
     if (spec.contains("transfer")) {
         validate_transfer(spec.at("transfer"), errors);
@@ -1200,13 +1499,17 @@ void validate_relocate(const Json& spec, std::vector<std::string>& errors) {
 void validate_notify_details(const Json& spec, std::vector<std::string>& errors) {
     if (spec.is_null() || !spec.is_object()) return;
     if (spec.contains("min_level")) {
-        std::string level = py_str(spec.at("min_level"));
+        const Json& raw_level = spec.at("min_level");
+        std::string level = py_str(raw_level);
         std::transform(level.begin(), level.end(), level.begin(),
                        [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-        if (level != "DEBUG" && level != "INFO" && level != "WARNING" && level != "ERROR" && level != "CRITICAL") {
-            add_error(errors, "config.notify.min_level", "须为 DEBUG/INFO/WARNING/ERROR/CRITICAL 之一: '" +
-                                                              py_str(spec.at("min_level")) + "'");
+        if (!raw_level.is_string() || !kNotifyLevels.count(level)) {
+            add_error(errors, "config.notify.min_level",
+                      "须为 INFO/WARNING/ERROR 之一: '" + py_str(raw_level) + "'");
         }
+    }
+    if (spec.contains("quiet_hours")) {
+        validate_time_window(spec.at("quiet_hours"), "config.notify.quiet_hours", errors);
     }
     if (spec.contains("max_per_hour")) {
         std::int64_t n = 0;
@@ -1218,17 +1521,52 @@ void validate_notify_details(const Json& spec, std::vector<std::string>& errors)
             add_error(errors, "config.notify.max_per_hour", "须 <= 100");
         }
     }
-    if (spec.contains("dedup_window")) try_time(spec.at("dedup_window"), "config.notify.dedup_window", errors, false, -1.0, 86400.0);
+    if (spec.contains("dedup_window")) {
+        const Json& dedup = spec.at("dedup_window");
+        if (!is_bare_zero_duration(dedup)) {
+            try_time(dedup, "config.notify.dedup_window", errors, false, -1.0, 86400.0);
+        }
+    }
     if (spec.contains("channels")) {
-        const auto& ch = spec.at("channels");
+        const Json& ch = spec.at("channels");
         if (!ch.is_array() || ch.empty()) {
             add_error(errors, "config.notify.channels", "必须是非空列表");
-        } else {
-            for (std::size_t i = 0; i < ch.size(); ++i) {
-                if (!ch[i].is_object() || ch[i].size() != 1) {
-                    add_error(errors, "config.notify.channels[" + std::to_string(i) + "]",
-                              "必须是单键映射(如 - platform: {})");
+            return;
+        }
+        for (std::size_t i = 0; i < ch.size(); ++i) {
+            const std::string where = "config.notify.channels[" + std::to_string(i) + "]";
+            const Json& item = ch[i];
+            if (!item.is_object()) {
+                add_error(errors, where, "必须是字典");
+                continue;
+            }
+
+            const bool type_shape = item.contains("type");
+            const bool legacy_map_shape = item.size() == 1 && !type_shape;
+            if (type_shape) {
+                static const std::set<std::string> kTypeOptionKeys = {"type", "options"};
+                check_unknown_keys(item, kTypeOptionKeys, where, errors);
+                if (!item.at("type").is_string() ||
+                    !kNotifyChannelTypes.count(item.at("type").get<std::string>())) {
+                    add_error(errors, where + ".type",
+                              "未知渠道类型, 可用: " + py_list(kNotifyChannelTypes));
                 }
+                if (item.contains("options") && !item.at("options").is_object()) {
+                    add_error(errors, where + ".options", "必须是字典");
+                }
+            } else if (legacy_map_shape) {
+                auto it = item.begin();
+                if (!kNotifyChannelTypes.count(it.key())) {
+                    add_error(errors, where,
+                              "未知渠道 '" + it.key() + "', 可用: " +
+                                  py_list(kNotifyChannelTypes));
+                }
+                if (!it.value().is_object()) {
+                    add_error(errors, where + "." + it.key(), "必须是字典");
+                }
+            } else {
+                add_error(errors, where,
+                          "必须是单键渠道映射(如 - platform: {})或 {type: platform, options: {}}");
             }
         }
     }
@@ -2217,6 +2555,14 @@ Json strip_none(const Json& value, std::vector<std::string> path) {
     return strip_none_impl(value, std::move(path));
 }
 
+contracts::WebConfigView parse_web_config(const Json& spec) {
+    return parse_web_config_impl(spec);
+}
+
+contracts::NotifyConfigView parse_notify_config(const Json& spec) {
+    return parse_notify_config_impl(spec);
+}
+
 contracts::TransferConfigView parse_transfer_config(const Json& spec) {
     return parse_transfer_config_impl(spec);
 }
@@ -2737,6 +3083,10 @@ ConfigLoadResult load_config_file(const std::string& path) {
 
     if (cfg.contains("web") && cfg.at("web").is_object()) {
         config->web = parse_web_config(cfg.at("web"));
+    }
+
+    if (cfg.contains("notify") && cfg.at("notify").is_object()) {
+        config->notify = parse_notify_config(cfg.at("notify"));
     }
 
     if (cfg.contains("hr_check") && cfg.at("hr_check").is_object()) {

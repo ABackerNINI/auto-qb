@@ -46,6 +46,7 @@ auto_qb_module(platform
     modules/platform/src/event_loop.cpp
     modules/platform/src/io_pool.cpp
     modules/platform/src/http_client.cpp
+    modules/platform/src/http_server.cpp
     modules/platform/src/yaml.cpp
     modules/platform/src/fs.cpp
     modules/platform/src/logging.cpp)

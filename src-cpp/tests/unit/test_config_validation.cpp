@@ -599,6 +599,137 @@ int main(int argc, char** argv) {
         }
     }
 
+    // r1 F2-F6: notify time/level/channel contracts and web layout contracts.
+    {
+        const auto parse_notify = [](const std::string& json) {
+            return auto_qb::config_runtime::parse_notify_config(Json::parse(json));
+        };
+        CHECK_EQ(parse_notify(R"({"dedup_window":0})").dedup_window_seconds, 0.0);
+        CHECK_EQ(parse_notify(R"({"dedup_window":0.0})").dedup_window_seconds, 0.0);
+        CHECK_EQ(parse_notify(R"({"dedup_window":" 0 "})").dedup_window_seconds, 0.0);
+        CHECK_EQ(parse_notify(R"({"dedup_window":"0S"})").dedup_window_seconds, 0.0);
+
+        CHECK(validate_text(R"({"config":{"notify":{"dedup_window":0}}})").empty());
+        CHECK(validate_text(R"({"config":{"notify":{"dedup_window":"0"}}})").empty());
+        CHECK(validate_text(R"({"config":{"notify":{"dedup_window":"0S"}}})").empty());
+        CHECK(has_error(
+            validate_text(R"({"config":{"notify":{"dedup_window":"zero"}}})"),
+            "config.notify.dedup_window"));
+
+        CHECK(validate_text(R"({"config":{"notify":{"quiet_hours":""}}})").empty());
+        CHECK(validate_text(R"({"config":{"notify":{"quiet_hours":" 22:00-08:00 "}}})")
+                  .empty());
+        CHECK(has_error(
+            validate_text(R"({"config":{"notify":{"quiet_hours":"24:00-08:00"}}})"),
+            "config.notify.quiet_hours"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"notify":{"quiet_hours":"2200-0800"}}})"),
+            "config.notify.quiet_hours"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"notify":{"quiet_hours":2200}}})"),
+            "config.notify.quiet_hours"));
+
+        for (const char* level : {"DEBUG", "CRITICAL"}) {
+            Json document;
+            document["config"]["notify"]["min_level"] = level;
+            const auto errors =
+                auto_qb::config_runtime::validate_config(document);
+            CHECK(!errors.empty());
+            CHECK(has_error(errors, "INFO/WARNING/ERROR"));
+        }
+        CHECK(validate_text(
+            R"({"config":{"notify":{"min_level":"WARNING"}}})").empty());
+
+        const auto valid_channels = validate_text(R"({
+          "config":{"notify":{"channels":[
+            {"platform":{"sound":"default"}},
+            {"type":"platform","options":{"sound":"default"}}
+          ]}}})");
+        CHECK(valid_channels.empty());
+
+        CHECK(has_error(
+            validate_text(R"({"config":{"notify":{"channels":["platform"]}}})"),
+            "config.notify.channels[0]"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"notify":{"channels":[{"discord":{}}]}}})"),
+            "未知渠道 'discord'"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"notify":{"channels":[{"platform":{},"extra":{}}]}}})"),
+            "必须是单键渠道映射"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"notify":{"channels":[{"type":"discord"}]}}})"),
+            "未知渠道类型"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"notify":{"channels":[{"type":"platform","options":"x"}]}}})"),
+            ".options"));
+
+        const auto legacy_unknown = parse_notify(R"({"channels":[{"discord":{}}]})");
+        CHECK(legacy_unknown.channels.empty());
+        const auto type_unknown =
+            parse_notify(R"({"channels":[{"type":"discord","options":{}}]})");
+        CHECK(type_unknown.channels.empty());
+
+        const auto valid_ctx = validate_text(R"({
+          "config":{"web":{"ctx_menu":{
+            "main":{
+              "order":["torrents","sep:---"],
+              "hidden":[]
+            },
+            "submenu":{
+              "order":["a"],
+              "hidden":["b"],
+              "sub":{"order":["c"]}
+            }
+          }}}})");
+        CHECK(valid_ctx.empty());
+
+        CHECK(has_error(
+            validate_text(R"({"config":{"web":{"ctx_menu":{"main":"x"}}}})"),
+            "config.web.ctx_menu.main"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"web":{"ctx_menu":{"main":{"order":"a"}}}}})"),
+            ".order"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"web":{"ctx_menu":{"main":{"order":["a:b"]}}}}})"),
+            "sep:"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"web":{"ctx_menu":{"main":{"sub":{"hidden":[],"bogus":1}}}}}})"),
+            "config.web.ctx_menu.main.sub"));
+
+        const auto valid_markers = validate_text(R"({
+          "config":{"web":{"visual_markers":{"markers":[{
+            "source":"tag",
+            "value":"movie",
+            "name":"Movie",
+            "color":"1",
+            "effect":"background",
+            "icon":"i-tag"
+          }]}}}})");
+        CHECK(valid_markers.empty());
+
+        CHECK(has_error(
+            validate_text(R"({"config":{"web":{"visual_markers":{"markers":[{"source":"bad","value":"x","name":"X","color":"1"}]}}}})"),
+            "source"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"web":{"visual_markers":{"markers":[{"source":"tag","value":"x","name":"X","color":"9"}]}}}})"),
+            "色号非法"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"web":{"visual_markers":{"markers":[{"source":"tag","value":"x","name":"X","color":"1","effect":"border"}]}}}})"),
+            "effect"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"web":{"visual_markers":{"markers":[{"source":"tag","value":"x","name":"X","color":"1","icon":"not-an-icon"}]}}}})"),
+            "图标非法"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"web":{"visual_markers":{"markers":[
+              {"source":"tag","value":"x","name":"X","color":"1"},
+              {"source":"tag","value":"x","name":"Y","color":"2"}
+            ]}}}})"),
+            "重复"));
+        CHECK(has_error(
+            validate_text(R"({"config":{"web":{"visual_markers":{"markers":[{"source":"tag","value":"x","name":"X","color":"1","bogus":1}]}}}})"),
+            "未知键"));
+    }
+
     std::filesystem::remove_all(base, ec);
     return auto_qb::test::finish("config_validation");
 }

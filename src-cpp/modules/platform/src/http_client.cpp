@@ -37,7 +37,7 @@ HttpResponse HttpClient::get(const std::string& path, const std::map<std::string
     for (const auto& [k, v] : headers) hdrs.emplace(k, v);
     auto result = client->Get(path, hdrs);
     if (!result) {
-        return HttpResponse{0, {}, httplib::to_string(result.error()), {}};
+        return HttpResponse{0, {}, httplib::to_string(result.error()), {}, {}};
     }
     std::map<std::string, std::string> response_headers;
     for (const auto& [k, v] : result->headers) {
@@ -50,7 +50,7 @@ HttpResponse HttpClient::get(const std::string& path, const std::map<std::string
             current += v;
         }
     }
-    return HttpResponse{result->status, result->body, {}, std::move(response_headers)};
+    return HttpResponse{result->status, result->body, {}, {}, std::move(response_headers)};
 }
 
 HttpResponse HttpClient::post_form(const std::string& path, const std::map<std::string, std::string>& form,
@@ -62,7 +62,7 @@ HttpResponse HttpClient::post_form(const std::string& path, const std::map<std::
     for (const auto& [k, v] : form) params.emplace(k, v);
     auto result = client->Post(path, hdrs, params);
     if (!result) {
-        return HttpResponse{0, {}, httplib::to_string(result.error()), {}};
+        return HttpResponse{0, {}, httplib::to_string(result.error()), {}, {}};
     }
     std::map<std::string, std::string> response_headers;
     for (const auto& [k, v] : result->headers) {
@@ -75,7 +75,7 @@ HttpResponse HttpClient::post_form(const std::string& path, const std::map<std::
             current += v;
         }
     }
-    return HttpResponse{result->status, result->body, {}, std::move(response_headers)};
+    return HttpResponse{result->status, result->body, {}, {}, std::move(response_headers)};
 }
 
 HttpResponse HttpClient::post_multipart(
@@ -100,7 +100,7 @@ HttpResponse HttpClient::post_multipart(
 
     auto result = client->Post(path, hdrs, items);
     if (!result) {
-        return HttpResponse{0, {}, httplib::to_string(result.error()), {}};
+        return HttpResponse{0, {}, httplib::to_string(result.error()), {}, {}};
     }
     std::map<std::string, std::string> response_headers;
     for (const auto& [k, v] : result->headers) {
@@ -113,7 +113,7 @@ HttpResponse HttpClient::post_multipart(
             current += v;
         }
     }
-    return HttpResponse{result->status, result->body, {}, std::move(response_headers)};
+    return HttpResponse{result->status, result->body, {}, {}, std::move(response_headers)};
 }
 
 }  // namespace auto_qb::platform

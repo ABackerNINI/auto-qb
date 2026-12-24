@@ -329,5 +329,31 @@ events:
   step: ''
   from: ''
   to: 'engine-core transfer 模块完整化评审闭合: r1 收 11 条(0 blocker、major F2/F6、minor 9; 安全/正确性/测试缺口), 修 11; r2 复评收 7 条新增/未闭合(F12 major/F16 major、minor 5), 修 7; 终态 修 18/入池 0/检 18/18/轮 2, 基 a5b2f421460a, 复评后修 851 行; VM build+ctest 23/23 全绿; trailer: Review: 代码配置 · 3812 行 · blocker 0 · 修 18 · 入池 0 · 19/19? 检 18/18 · 基 a5b2f421460a · 派发 3 · 轮 2 · 复评后修 851 行 · 落后 0; 对照表: F1 URL凭据脱敏→PASS+测试; F2/F12/F16 409重复种子探针与真实适配器用例→PASS+测试; F3/F13 name trim与持久化/重试过滤→PASS+测试; F4/F14 base_url trim与真实请求→PASS+测试; F5/F15 path_map trim与实际映射→PASS+测试; F6/F17 qB HTTP导出/multipart/401-403重试/Fails/deleteFiles编码→PASS+测试; F7 LedgerTransferStateSlice保存失败回滚→PASS+测试; F8 type/after_state非字符串枚举矩阵→PASS+测试; F9 路径前缀映射边界对齐Python并加断言→PASS+测试; F10/F18 retry_failed跨目标与显式hash过滤→PASS+测试; F11 全布尔/updated_at roundtrip与遗留delete_source_files=true禁删→PASS+测试'
+- time: 2026-12-25 06:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 完成 notify/webui 底座、app 装配与单元测试：VM /home/user/work/auto-qb-cpp 执行 cmake --build build -j2 退出码 0；ctest --test-dir build --output-on-failure 为 25/25 通过（100% tests passed, 0 tests failed out of 25，Total Test time real 8.95 sec；既有23项+新增notify/webui），覆盖配置解析校验、挂载/热重载/托盘/quiet hours/节流队列、HTTP启动绑定、鉴权、状态/配置/命令/SSE/错误输入。未 commit/push，未 review/ship；后续仍留96路由parity、真实YAML持久化与reload、日志/schema/preview、静态前端、state增量缓存及全领域热重载。
+- time: 2026-12-25 06:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 最终干净重建复核：VM /home/user/work/auto-qb-cpp 执行 cmake -S . -B build 成功（Configuring done/Generating done），cmake --build build --clean-first -j2 成功至 [109/109]（仅有既有 test_framework.hpp 末尾反斜杠警告），ctest --test-dir build --output-on-failure 退出码0且 25/25 通过、100% tests passed, 0 tests failed out of 25、Total Test time real 9.18 sec。
+- time: 2026-12-25 07:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: notify/webui r1 修复轮 F1-F13 全部闭合（评审 0 blocker，major F8；F1 URL userinfo 与嵌套敏感键递归脱敏，F2 裸 0/0.0/空白字符串 0 与 0S 去重窗口，F3 严格 HH:MM-HH:MM、跨午夜及左闭右开边界，F4 单键与 type/options 双 channel schema 校验并过滤非法形态，F5 仅 INFO/WARNING/ERROR 且运行时未知旧级回落 ERROR，F6 ctx_menu/visual_markers 结构、重复键值与 icon symbol 白名单，F7 真实 TorrentStore/SyncPipeline 只读模型、缺失字段与损坏 YAML 转 500，F8 抽出 WebCommandProcessor/drain_web_commands 支持完整 config 根和直接 settings，命令失败写 failed/error，F9 token/ctx 热更新免重启、host/port/enabled 重启及绑定失败保留 stopped，F10 注入时钟覆盖小时滚动、去重过期与静默时间窗，F11 关闭前排空、关闭后丢弃及发送/渠道异常计入 failed，F12 Linux/macOS/Windows 转义、urgent、控制字符与 UTF-8 多字节截断，F13 多 SSE 广播、200 队列丢弃、30 秒 ticket/64 上限/一次性/过期回退、断开清理）；新增或扩展 test_app_web、test_notify、test_webui、test_config_validation 与 config_validation_cases fixture；VM /home/user/work/auto-qb-cpp 执行 cmake --build build -j2 退出码 0，共 26 个构建步骤，仅有既有 tests/test_framework.hpp 末尾反斜杠换行 warning；ctest --test-dir build --output-on-failure 退出码 0，26/26 通过、0 failed、Total Test time 9.86 sec；代码已同步 Windows src-cpp，未改 src/config.yml/auto-qb-data，未
+    commit/push，未跑 review/ship。
+- time: 2026-12-25 07:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: notify/webui r1 F8 边界补测与最终复核：test_app_web 增加 save_config/reload_config 均接受完整 {config:{...}} 文档根，以及直接 settings 对象三类成功路径；VM /home/user/work/auto-qb-cpp 最终 cmake --build build -j2 退出码 0（2 个目标重编链接，仅既有 test_framework.hpp 末尾反斜杠 warning），ctest --test-dir build --output-on-failure 退出码 0，26/26 通过、0 failed、Total Test time 9.61 sec。明确残留：C++ 尚未实现 YAML 配置原子写盘、备份、脱敏凭据/URL userinfo 的旧值回填以及从磁盘 reload；当前 save_config/reload_config 命令完成校验和内存热应用，结果 persisted=false，不能视为已持久化。未 commit/push、未跑 review/ship。
+- time: 2026-12-25 07:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: notify + webui 后端底座/只读状态/SSE/通知切片闭合：r1 三面评审收 13 条（0 blocker、1 major F8，全部 fix），修复后 r2 三面复评：安全 F1 闭合/新增 0，测试缺口 0，正确性 5 条 4 闭合+1 条引文不实被 REFUTE；r2 汇总收件 1 / 通过 0 / 弃 1，台账终态 修 13、入池 0、检 13/14、轮 2；Review trailer 基 beef7f9c47a6。实现内容：notify 配置解析校验、挂载/卸载/热重载短路、托盘会话开关、quiet hours/去重/限流/队列派发/关闭；platform cpp-httplib 回环 HTTP server 封装与 SSE；webui 生命周期、路由注册、命令队列/回执、只读状态快照投影与敏感掩码、鉴权（loopback/Bearer/Host/Origin/SSE ticket）、/api/state /api/status /api/system /api/version /api/health /api/config(public/GET/PUT) /api/webui/flags /api/commands /api/cmd/{id} /api/events；app.cpp 装配与主循环命令处理，F8 修复补齐命令错误回执与 web 热重启边界。验证：VM 干净构建退出码 0，ctest 26/26 通过，9.61s。残留：真实 YAML 落盘/备份/凭据回填/磁盘 reload 尚未实现（save_config 仅校验+内存热应用，persisted=false）；96 路由全量 parity、/api/state 缓存/增量/gzip、日志与 schema 路由、静态前端挂载及真实托盘留待后续切片。
 hold: ''
-checksum: 2f9984059eaa3418b09a7f55e46a3d11ddcf5ff4551c014d2d846835f7caf099
+checksum: 57582b2dd071dc7e194dc274be81a5fa449cd3a6078d48c8661dcfa6a334f170

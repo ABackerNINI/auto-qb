@@ -234,6 +234,20 @@ inline std::map<std::string, bool> default_transfer_fields() {
     return fields;
 }
 
+struct NotifyChannelView {
+    std::string type = "platform";
+    std::map<std::string, std::string> options;
+};
+
+struct NotifyConfigView {
+    bool enabled = false;
+    std::string min_level = "ERROR";
+    std::string quiet_hours;
+    int max_per_hour = 20;
+    double dedup_window_seconds = 600.0;
+    std::vector<NotifyChannelView> channels{{"platform", {}}};
+};
+
 struct WebConfigView {
     bool enabled = false;
     std::string host = "127.0.0.1";
@@ -241,6 +255,7 @@ struct WebConfigView {
     std::string token;
     bool skip_local_verify = false;
     bool skip_check_menu = false;
+    std::string ctx_menu_json;
     TransferConfigView transfer;
 };
 
@@ -270,6 +285,7 @@ struct ConfigView {
     // web is materialized with conservative defaults even when the YAML section
     // is absent; transfer targets are an empty vector by default.
     WebConfigView web;
+    NotifyConfigView notify;
 };
 
 }  // namespace auto_qb::contracts

@@ -124,6 +124,26 @@
     ]
   },
   {
+    "name": "notify_invalid",
+    "input": {
+      "config": {
+        "notify": {
+          "enabled": true,
+          "min_level": "BOGUS",
+          "max_per_hour": 0,
+          "dedup_window": "not-a-duration",
+          "channels": []
+        }
+      }
+    },
+    "errors": [
+      "config.notify.min_level: 须为 INFO/WARNING/ERROR 之一: 'BOGUS'",
+      "config.notify.max_per_hour: 必须为正整数",
+      "config.notify.dedup_window: 无效时间格式: not-a-duration",
+      "config.notify.channels: 必须是非空列表"
+    ]
+  },
+  {
     "name": "tracker_invalid",
     "input": {
       "config": {

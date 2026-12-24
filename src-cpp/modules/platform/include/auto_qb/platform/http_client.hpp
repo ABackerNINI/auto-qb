@@ -4,16 +4,11 @@
 #include <map>
 #include <string>
 
+#include "auto_qb/contracts/http_types.hpp"
+
 namespace auto_qb::platform {
 
-struct HttpResponse {
-    int status = 0;
-    std::string body;
-    std::string error;
-    std::map<std::string, std::string> headers;
-
-    [[nodiscard]] bool ok() const { return error.empty() && status >= 200 && status < 300; }
-};
+using HttpResponse = contracts::HttpResponse;
 
 class HttpClient {
 public:

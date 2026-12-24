@@ -61,6 +61,16 @@ auto_qb_add_test(test_transfer unit/test_transfer.cpp)
 target_link_libraries(test_transfer PRIVATE auto_qb_app)
 add_test(NAME transfer COMMAND test_transfer)
 
+auto_qb_add_test(test_notify unit/test_notify.cpp)
+add_test(NAME notify COMMAND test_notify)
+
+auto_qb_add_test(test_webui unit/test_webui.cpp)
+add_test(NAME webui COMMAND test_webui)
+
+auto_qb_add_test(test_app_web unit/test_app_web.cpp)
+target_link_libraries(test_app_web PRIVATE auto_qb_app)
+add_test(NAME app_web COMMAND test_app_web)
+
 auto_qb_add_test(test_runtime unit/test_runtime.cpp)
 add_test(NAME runtime COMMAND test_runtime)
 
