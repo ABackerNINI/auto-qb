@@ -437,6 +437,12 @@ void validate_grouping(const Json& spec, std::vector<std::string>& errors) {
     for (const auto& key : {"enabled", "check_missing_files", "cross_group_conflict_check"}) {
         if (spec.contains(key)) try_bool(spec.at(key), std::string("config.grouping.") + key, errors);
     }
+    if (spec.contains("missing_tag")) {
+        if (!spec.at("missing_tag").is_string() ||
+            rp::trim_copy(spec.at("missing_tag").get<std::string>()).empty()) {
+            add_error(errors, "config.grouping.missing_tag", "必须是非空字符串");
+        }
+    }
 }
 
 void validate_web(const Json& spec, std::vector<std::string>& errors) {
@@ -2013,6 +2019,19 @@ ConfigLoadResult load_config_file(const std::string& path) {
     read_string_list("delete_tags_if_has_no_torrents", config->delete_tags_if_has_no_torrents);
     if (cfg.contains("skip_checking_tag") && cfg.at("skip_checking_tag").is_string()) {
         config->skip_checking_tag = py_str(cfg.at("skip_checking_tag"));
+    }
+    if (cfg.contains("grouping") && cfg.at("grouping").is_object()) {
+        const auto& g = cfg.at("grouping");
+        bool b = false;
+        if (g.contains("enabled") && parse_bool(g.at("enabled"), b)) config->grouping.enabled = b;
+        if (g.contains("check_missing_files") && parse_bool(g.at("check_missing_files"), b))
+            config->grouping.check_missing_files = b;
+        if (g.contains("cross_group_conflict_check") && parse_bool(g.at("cross_group_conflict_check"), b))
+            config->grouping.cross_group_conflict_check = b;
+        if (g.contains("missing_tag") && g.at("missing_tag").is_string()) {
+            const std::string tag = py_str(g.at("missing_tag"));
+            if (!rp::trim_copy(tag).empty()) config->grouping.missing_tag = tag;
+        }
     }
 
     if (cfg.contains("trackers") && cfg.at("trackers").is_object()) {

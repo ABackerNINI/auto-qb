@@ -217,5 +217,25 @@ events:
   from: ''
   to: 'engine-core 规则引擎完整化评审闭合: r1 收 13 条(0 blocker、major F3 add_category 缺省 overwrite 覆盖人工分类、minor 12), 修 13; 复评 r2 收 5 条 minor F14-F18, 修 5; 终态 修 18/入池 0/检 18/18/轮 2, 基 bc77e8101472, 复评后修 1749 行; 主会话 VM 复跑 ctest 17/17 全绿(8.13s); trailer: Review: 代码配置 · 4503 行 · blocker 0 · 修 18 · 入池 0 · 检 18/18 · 基 bc77e8101472 · 派发 3 · 轮 2 · 复评后修 1749 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 state 空段/未知 is_* 加载拒绝+运行时不匹配→PASS+测试; F2 regex 加载预编译缓存与外部字段长度上限→PASS+测试; F3 add_category 缺省 overwrite=false 且 parse_bool 与 Python 对齐→PASS+测试; F4 evaluation 枚举对齐 all/first_match→PASS+测试; F5 比较表达式缺省==/单=对齐→PASS+测试; F6 validate_rules 补齐插件级深度校验→PASS+测试; F7 add_category 人工分类保护矩阵与 dry-run 用例→PASS+测试; F8 date_time 错误与跨午夜/单点用例→PASS+测试; F9 freespace 错误矩阵与边界用例→PASS+测试; F10 hr 非法 mode/未匹配/无配置分支断言→PASS+测试; F11 checking 动作 OpsPort 缺失/不支持/失败/成功分支→PASS+测试; F12 date_time/freespace 嵌套字段加载映射断言→PASS+测试; F13 on_error 解析与容错默认用例→PASS+测试; F14 expr 条件加载期明确拒绝并报错→PASS+测试; F15 Python re 兼容翻译层(?i/命名组/命名反向引用/\\A\\Z)与不兼容告警→PASS+测试; F16 add_category false/0/no
     假值矩阵断言→PASS+测试; F17 date_time 23:59 合法/23:60 非法/00:00 边界→PASS+测试; F18 on_error 缺省 policy/retries/backoff 加载断言→PASS+测试'
+- time: 2026-12-25 00:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grouping 模块完整化切片：分组归属/显式分组与移出/展开与部分组及缺文件保守闸门/WriteActions 批量分派与 dry-run 零写/状态切片与去重/config 校验与视图落地，test_grouping 与 config_validation 新增用例，VM configure+build+ctest 18/18 全绿；仅改 src-cpp/ 未 commit
+- time: 2026-12-25 00:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grouping r1 评审 F1-F7 修复：显式分组拉取真实大小并规范化去重、missing_tag 与 MaintenancePort 语义、批量失败回执透传、relocate_armed 闸门、enabled 全局短路、显式请求校验与测试补齐；VM 重新 configure/build+ctest 18/18 全绿，未 commit/push
+- time: 2026-12-25 00:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'engine-core grouping 模块完整化评审闭合: r1 收 7 条(0 blocker、minor 7), 修 7; 复评 r3 收 0 条(新增 0/残留 0); 终态 修 7/入池 0/检 7/7/轮 2, 基 f078d3ce3944, 复评后修 425 行; VM configure/build+ctest 18/18 全绿(8.x由日志确认); trailer: Review: 代码配置 · 2612 行 · blocker 0 · 修 7 · 入池 0 · 检 7/7 · 基 f078d3ce3944 · 派发 2 · 轮 2 · 复评后修 425 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 显式 group 动作期望大小不再硬编码 0, 改为 qb_->torrents_files(hash) 拉真实大小按请求文件过滤→PASS+测试; F2 显式分组文件名统一 path_normalize 并 map 去重后生成 GroupKey→PASS+测试; F3 missing_tag 非默认 LOST 端到端扫描断言 pause/add_tags/store 标签, 覆盖 maintenance 支持成功/不支持/失败分支→PASS+测试; F4 批量写动作注入 qB 失败回执, 断言 ok=false/status=error/code/message/error history/不计数/不更新 store→PASS+测试; F5 增加 partial group 下 relocate_armed=true+confirm=false 放行用例→PASS+测试; F6 grouping.enabled=false 且 check_missing_files=true 时缺失/新增/迁移/后置/冲突/动作全部短路无写→PASS+测试; F7 显式分组缺 save_path/空 list/空 hash 请求校验与统计不变用例→PASS+测试'
+- time: 2026-12-25 00:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'grouping 切片复评后收批基哈希重算: review.dispatch 去向=复评后收批(未再修 blocker), 终态 修 7/入池 0/检 7/7/轮 2, 基 d63ec7ade21d, 评审规模 2613 行, 复评后修 426 行; trailer: Review: 代码配置 · 2613 行 · blocker 0 · 修 7 · 入池 0 · 检 7/7 · 基 d63ec7ade21d · 派发 2 · 轮 2 · 复评后修 426 行 · 落后 0'
 hold: ''
-checksum: e2093c9f742bcf1f140f78701aa0c0b41b2c2247106b928a5d704b0def503706
+checksum: 2a3d1ab8046d53bd409fbae60e1c7c8b17c8e728a022f7c9aba14c03e5f1b0ad

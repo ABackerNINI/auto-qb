@@ -69,6 +69,13 @@ struct EpisodeTagsConfigView {
     std::string add_tag_multi = "zE${episode_first}-${episode_last}";
 };
 
+struct GroupingConfigView {
+    bool enabled = true;
+    bool check_missing_files = true;
+    std::string missing_tag = "MISSING";
+    bool cross_group_conflict_check = false;
+};
+
 struct RuleView {
     std::string group;
     std::string name;
@@ -127,6 +134,7 @@ struct ConfigView {
     std::vector<TrackerConfigView> trackers;
     std::vector<RuleView> rules;
     EpisodeTagsConfigView add_episode_tags;
+    GroupingConfigView grouping;
     bool remove_similar_tags = false;
     std::string maintenance_tag_mode = "interval";
     std::vector<std::string> delete_tags;

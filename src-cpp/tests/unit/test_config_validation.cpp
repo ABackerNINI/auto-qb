@@ -406,6 +406,52 @@ int main(int argc, char** argv) {
         }
     }
 
+    // Grouping config validation + defaults/override parsing.
+    CHECK(has_error(validate_text(R"({"config":{"grouping":{"enabled":"maybe"}}})"), "config.grouping.enabled"));
+    CHECK(has_error(validate_text(R"({"config":{"grouping":{"check_missing_files":"maybe"}}})"),
+                    "config.grouping.check_missing_files"));
+    CHECK(has_error(validate_text(R"({"config":{"grouping":{"cross_group_conflict_check":"maybe"}}})"),
+                    "config.grouping.cross_group_conflict_check"));
+    CHECK(has_error(validate_text(R"({"config":{"grouping":{"missing_tag":""}}})"), "config.grouping.missing_tag"));
+    CHECK(has_error(validate_text(R"({"config":{"grouping":{"missing_tag":5}}})"), "config.grouping.missing_tag"));
+    CHECK(validate_text(R"({"config":{"grouping":{"enabled":"false","check_missing_files":false,"missing_tag":"LOST","cross_group_conflict_check":"true"}}})")
+              .empty());
+    {
+        const auto grouping_yaml = base / "grouping_defaults.yml";
+        std::ofstream out(grouping_yaml, std::ios::binary);
+        out << "config:\n"
+            << "  grouping: {}\n";
+        out.close();
+        auto loaded = auto_qb::config_runtime::load_config_file(grouping_yaml.string());
+        CHECK(loaded.errors.empty());
+        CHECK(loaded.config != nullptr);
+        if (loaded.config) {
+            CHECK(loaded.config->grouping.enabled);
+            CHECK(loaded.config->grouping.check_missing_files);
+            CHECK_EQ(loaded.config->grouping.missing_tag, std::string("MISSING"));
+            CHECK(!loaded.config->grouping.cross_group_conflict_check);
+        }
+
+        const auto grouping_override_yaml = base / "grouping_override.yml";
+        std::ofstream out2(grouping_override_yaml, std::ios::binary);
+        out2 << "config:\n"
+             << "  grouping:\n"
+             << "    enabled: false\n"
+             << "    check_missing_files: false\n"
+             << "    missing_tag: LOST\n"
+             << "    cross_group_conflict_check: true\n";
+        out2.close();
+        auto loaded2 = auto_qb::config_runtime::load_config_file(grouping_override_yaml.string());
+        CHECK(loaded2.errors.empty());
+        CHECK(loaded2.config != nullptr);
+        if (loaded2.config) {
+            CHECK(!loaded2.config->grouping.enabled);
+            CHECK(!loaded2.config->grouping.check_missing_files);
+            CHECK_EQ(loaded2.config->grouping.missing_tag, std::string("LOST"));
+            CHECK(loaded2.config->grouping.cross_group_conflict_check);
+        }
+    }
+
     // F18: on_error 省略或只给部分字段时，加载层缺省策略/重试/退避必须精确锁定。
     const auto on_error_yaml = base / "rules_on_error_defaults.yml";
     {
