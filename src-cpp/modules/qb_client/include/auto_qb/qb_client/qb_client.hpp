@@ -28,6 +28,9 @@ public:
     void invalidate_torrent_cache(const contracts::TorrentId& id);
 
     void add_tags(const std::vector<std::string>& hashes, const std::vector<std::string>& tags);
+    void remove_tags(const std::vector<std::string>& hashes, const std::vector<std::string>& tags);
+    void delete_tags(const std::vector<std::string>& tags);
+    void create_category(const std::string& category);
     void set_category(const std::vector<std::string>& hashes, const std::string& category);
     void pause_torrents(const std::vector<std::string>& hashes);
     void resume_torrents(const std::vector<std::string>& hashes);

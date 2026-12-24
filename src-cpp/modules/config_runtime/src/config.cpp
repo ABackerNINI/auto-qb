@@ -50,6 +50,24 @@ const std::set<std::string> kKnownQbTrafficKeys = {"enabled", "flush_interval", 
                                                    "sample_interval_multiplier"};
 const std::set<std::string> kKnownTrafficSourceKeys = {"enabled", "global_traffic_monitor", "provider",
                                                        "refresh_interval", "traffic_monitor"};
+const std::set<std::string> kKnownHrCheckKeys = {"allow_window", "channel", "enabled", "max_pages_per_wave",
+                                                 "max_requests_per_day", "min_interval", "reuse_window",
+                                                 "shared_dir", "sites"};
+const std::set<std::string> kKnownHrChannelKeys = {"discovery_port", "enabled", "extension_id", "host", "name",
+                                                   "pairing", "port", "request_timeout", "token"};
+const std::set<std::string> kKnownHrSiteCheckKeys = {
+    "adapter", "download_path", "enabled", "hr_page_url", "idle_refresh_interval", "listing", "page_param",
+    "refresh_interval", "required_seeding_time", "tracker"};
+
+bool is_valid_hr_site_id(const std::string& site) {
+    if (site.empty() || site.size() > 64 || site == "." || site == "..") return false;
+    for (char ch : site) {
+        const bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') ||
+                        ch == '_' || ch == '-';
+        if (!ok) return false;
+    }
+    return true;
+}
 
 std::string py_str(const Json& value) {
     if (value.is_string()) return value.get<std::string>();
@@ -243,6 +261,36 @@ void try_time(const Json& value, const std::string& where, std::vector<std::stri
     if (positive && seconds <= 0.0) add_error(errors, where, "必须为正时间: " + py_str(value));
     if (min_s >= 0.0 && seconds < min_s) add_error(errors, where, "须 >= " + fmt_num(min_s) + "s");
     if (max_s >= 0.0 && seconds > max_s) add_error(errors, where, "须 <= " + fmt_num(max_s) + "s");
+}
+
+bool parse_hr_time(const Json& value, double& out) {
+    if (value.is_number()) {
+        out = value.get<double>();
+        return true;
+    }
+    if (!value.is_string()) return false;
+    std::string s = value.get<std::string>();
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+    if (s.empty()) return false;
+    try {
+        std::size_t idx = 0;
+        double v = std::stod(s, &idx);
+        if (idx == s.size()) { out = v; return true; }
+    } catch (...) {
+    }
+    return parse_time_value(s, out);
+}
+
+void try_hr_time(const Json& value, const std::string& where, std::vector<std::string>& errors, bool positive = false,
+                 double min_s = -1.0) {
+    double seconds = 0.0;
+    if (!parse_hr_time(value, seconds)) {
+        add_error(errors, where, "无效时间格式: " + py_str(value));
+        return;
+    }
+    if (positive && seconds <= 0.0) add_error(errors, where, "必须为正时间: " + py_str(value));
+    if (min_s >= 0.0 && seconds < min_s) add_error(errors, where, "须 >= " + fmt_num(min_s) + "s");
 }
 
 void try_bool(const Json& value, const std::string& where, std::vector<std::string>& errors) {
@@ -1120,6 +1168,104 @@ std::vector<std::string> validate_config(const Json& root) {
     if (cfg.contains("global_speed_limit_curve")) {
         validate_global_speed_limit_curve(cfg.at("global_speed_limit_curve"), errors);
     }
+    if (cfg.contains("hr_check")) {
+        const auto& hr = cfg.at("hr_check");
+        if (!hr.is_object()) {
+            add_error(errors, "config.hr_check", "必须是字典");
+        } else {
+            check_unknown_keys(hr, kKnownHrCheckKeys, "config.hr_check", errors);
+            if (hr.contains("enabled")) try_bool(hr.at("enabled"), "config.hr_check.enabled", errors);
+            if (hr.contains("min_interval")) try_hr_time(hr.at("min_interval"), "config.hr_check.min_interval", errors, true);
+            if (hr.contains("max_requests_per_day")) {
+                std::int64_t n = 0;
+                if (!parse_int(hr.at("max_requests_per_day"), n)) add_error(errors, "config.hr_check.max_requests_per_day", "必须是整数");
+                else if (n < 1) add_error(errors, "config.hr_check.max_requests_per_day", "须 >= 1");
+            }
+            if (hr.contains("max_pages_per_wave")) {
+                std::int64_t n = 0;
+                if (!parse_int(hr.at("max_pages_per_wave"), n)) add_error(errors, "config.hr_check.max_pages_per_wave", "必须是整数");
+                else if (n < 1) add_error(errors, "config.hr_check.max_pages_per_wave", "须 >= 1");
+            }
+            if (hr.contains("reuse_window")) try_hr_time(hr.at("reuse_window"), "config.hr_check.reuse_window", errors, false, 0.0);
+            if (hr.contains("shared_dir") && !hr.at("shared_dir").is_string()) {
+                add_error(errors, "config.hr_check.shared_dir", "必须是字符串");
+            }
+            if (hr.contains("allow_window") && !hr.at("allow_window").is_null()) {
+                const std::string aw = py_str(hr.at("allow_window"));
+                if (!aw.empty()) {
+                    static const std::regex window_re(R"(^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$)");
+                    if (!std::regex_match(aw, window_re)) {
+                        add_error(errors, "config.hr_check.allow_window", "须为 HH:MM-HH:MM: " + aw);
+                    }
+                }
+            }
+            if (hr.contains("channel")) {
+                const auto& ch = hr.at("channel");
+                if (!ch.is_object()) {
+                    add_error(errors, "config.hr_check.channel", "必须是字典");
+                } else {
+                    check_unknown_keys(ch, kKnownHrChannelKeys, "config.hr_check.channel", errors);
+                    if (ch.contains("enabled")) try_bool(ch.at("enabled"), "config.hr_check.channel.enabled", errors);
+                    if (ch.contains("request_timeout")) {
+                        try_hr_time(ch.at("request_timeout"), "config.hr_check.channel.request_timeout", errors, true);
+                    }
+                    if (ch.contains("port")) {
+                        std::int64_t port = 0;
+                        if (!parse_int(ch.at("port"), port)) add_error(errors, "config.hr_check.channel.port", "必须是整数");
+                        else if (port < 0 || port > 65535) add_error(errors, "config.hr_check.channel.port", "超出范围 0-65535");
+                    }
+                    if (ch.contains("discovery_port")) {
+                        std::int64_t port = 0;
+                        if (!parse_int(ch.at("discovery_port"), port)) add_error(errors, "config.hr_check.channel.discovery_port", "必须是整数");
+                        else if (port < 1 || port > 65535) add_error(errors, "config.hr_check.channel.discovery_port", "超出范围 1-65535");
+                    }
+                }
+            }
+            if (hr.contains("sites")) {
+                const auto& sites = hr.at("sites");
+                if (!sites.is_object()) {
+                    add_error(errors, "config.hr_check.sites", "必须是字典");
+                } else {
+                    for (auto it = sites.begin(); it != sites.end(); ++it) {
+                        const std::string where = "config.hr_check.sites." + it.key();
+                        if (!is_valid_hr_site_id(it.key())) {
+                            add_error(errors, where, "站点 ID 非法: 仅允许 [A-Za-z0-9_-]{1,64}");
+                            continue;
+                        }
+                        if (!it.value().is_object()) {
+                            add_error(errors, where, "必须是字典");
+                            continue;
+                        }
+                        const auto& sc = it.value();
+                        check_unknown_keys(sc, kKnownHrSiteCheckKeys, where, errors);
+                        if (sc.contains("enabled")) try_bool(sc.at("enabled"), where + ".enabled", errors);
+                        for (const char* key : {"tracker", "adapter", "hr_page_url", "download_path", "page_param", "listing"}) {
+                            if (sc.contains(key) && !sc.at(key).is_null() && !sc.at(key).is_string()) {
+                                add_error(errors, where + "." + key, "必须是字符串");
+                            }
+                        }
+                        double refresh = 43200.0, idle = 86400.0;
+                        if (sc.contains("refresh_interval")) {
+                            try_hr_time(sc.at("refresh_interval"), where + ".refresh_interval", errors, true);
+                            double v = 0.0;
+                            if (parse_hr_time(sc.at("refresh_interval"), v)) refresh = v;
+                        }
+                        if (sc.contains("idle_refresh_interval")) {
+                            try_hr_time(sc.at("idle_refresh_interval"), where + ".idle_refresh_interval", errors, true);
+                            double v = 0.0;
+                            if (parse_hr_time(sc.at("idle_refresh_interval"), v)) idle = v;
+                        }
+                        if (idle < refresh) {
+                            add_error(errors, where + ".idle_refresh_interval", "须 >= refresh_interval");
+                        }
+                        if (sc.contains("required_seeding_time")) {
+                            try_hr_time(sc.at("required_seeding_time"), where + ".required_seeding_time", errors, false, 0.0);
+                        }
+                    }
+                }
+            }
+        }
+    }
     validate_tags_lists(cfg, errors);
     const Json rules_config = find_rules_config(cfg);
     validate_trackers(cfg.contains("trackers") ? cfg.at("trackers") : Json(nullptr), rules_config, errors);
@@ -1234,11 +1380,32 @@ ConfigLoadResult load_config_file(const std::string& path) {
     }
     qb->base_url = scheme + "://" + host + ":" + std::to_string(qb->port);
 
+    if (cfg.contains("remove_similar_tags")) {
+        bool value = false;
+        if (parse_bool(cfg.at("remove_similar_tags"), value)) config->remove_similar_tags = value;
+    }
+    if (cfg.contains("maintenance_tag_mode") && cfg.at("maintenance_tag_mode").is_string()) {
+        const std::string mode = py_str(cfg.at("maintenance_tag_mode"));
+        if (mode == "interval" || mode == "on_change") config->maintenance_tag_mode = mode;
+    }
+    auto read_string_list = [&](const char* key, std::vector<std::string>& out) {
+        if (!cfg.contains(key) || !cfg.at(key).is_array()) return;
+        for (const auto& item : cfg.at(key)) {
+            if (item.is_string()) out.push_back(py_str(item));
+        }
+    };
+    read_string_list("delete_tags", config->delete_tags);
+    read_string_list("delete_tags_if_has_no_torrents", config->delete_tags_if_has_no_torrents);
+    if (cfg.contains("skip_checking_tag") && cfg.at("skip_checking_tag").is_string()) {
+        config->skip_checking_tag = py_str(cfg.at("skip_checking_tag"));
+    }
+
     if (cfg.contains("trackers") && cfg.at("trackers").is_object()) {
         for (auto it = cfg.at("trackers").begin(); it != cfg.at("trackers").end(); ++it) {
             if (!it.value().is_object()) continue;
             contracts::TrackerConfigView tracker;
             tracker.name = it.key();
+            tracker.remove_similar_tags = config->remove_similar_tags;
             const auto& t = it.value();
             auto read_list = [&](const char* key, std::vector<std::string>& out) {
                 if (!t.contains(key) || !t.at(key).is_array()) return;
@@ -1249,6 +1416,10 @@ ConfigLoadResult load_config_file(const std::string& path) {
             read_list("domains", tracker.domains);
             read_list("tags", tracker.tags);
             read_list("remove_tags", tracker.remove_tags);
+            if (t.contains("remove_similar_tags")) {
+                bool value = false;
+                if (parse_bool(t.at("remove_similar_tags"), value)) tracker.remove_similar_tags = value;
+            }
             read_list("groups", tracker.groups);
             read_list("rules", tracker.rules);
             auto read_speed = [&](const char* key) {
@@ -1274,6 +1445,62 @@ ConfigLoadResult load_config_file(const std::string& path) {
         }
         if (episode.contains("add_tag_multi") && episode.at("add_tag_multi").is_string()) {
             config->add_episode_tags.add_tag_multi = py_str(episode.at("add_tag_multi"));
+        }
+    }
+
+    if (cfg.contains("hr_check") && cfg.at("hr_check").is_object()) {
+        const auto& hr = cfg.at("hr_check");
+        auto& out = config->hr_check;
+        if (hr.contains("enabled")) { bool b = false; if (parse_bool(hr.at("enabled"), b)) out.enabled = b; }
+        auto read_time = [&](const Json& node, const char* key, double& target) {
+            if (!node.contains(key)) return;
+            double v = 0.0;
+            if (parse_hr_time(node.at(key), v)) target = v;
+        };
+        auto read_int = [&](const Json& node, const char* key, int& target) {
+            if (!node.contains(key)) return;
+            std::int64_t n = 0;
+            if (parse_int(node.at(key), n)) target = static_cast<int>(n);
+        };
+        read_time(hr, "min_interval", out.min_interval);
+        read_int(hr, "max_requests_per_day", out.max_requests_per_day);
+        read_int(hr, "max_pages_per_wave", out.max_pages_per_wave);
+        read_time(hr, "reuse_window", out.reuse_window);
+        if (hr.contains("allow_window") && hr.at("allow_window").is_string()) out.allow_window = py_str(hr.at("allow_window"));
+        if (hr.contains("shared_dir") && hr.at("shared_dir").is_string()) out.shared_dir = py_str(hr.at("shared_dir"));
+        if (hr.contains("channel") && hr.at("channel").is_object()) {
+            const auto& ch = hr.at("channel");
+            auto& c = out.channel;
+            if (ch.contains("enabled")) { bool b = false; if (parse_bool(ch.at("enabled"), b)) c.enabled = b; }
+            if (ch.contains("name") && ch.at("name").is_string()) c.name = py_str(ch.at("name"));
+            if (ch.contains("host") && ch.at("host").is_string()) c.host = py_str(ch.at("host"));
+            if (ch.contains("pairing") && ch.at("pairing").is_string()) c.pairing = py_str(ch.at("pairing"));
+            read_int(ch, "port", c.port);
+            read_int(ch, "discovery_port", c.discovery_port);
+            read_time(ch, "request_timeout", c.request_timeout);
+        }
+        if (hr.contains("sites") && hr.at("sites").is_object()) {
+            for (auto it = hr.at("sites").begin(); it != hr.at("sites").end(); ++it) {
+                if (!it.value().is_object() || !is_valid_hr_site_id(it.key())) continue;
+                const auto& sc = it.value();
+                contracts::HrSiteCheckConfigView site;
+                if (sc.contains("enabled")) { bool b = false; if (parse_bool(sc.at("enabled"), b)) site.enabled = b; }
+                for (const char* key : {"tracker", "adapter", "hr_page_url", "download_path", "page_param", "listing"}) {
+                    if (sc.contains(key) && sc.at(key).is_string()) {
+                        const std::string v = py_str(sc.at(key));
+                        if (std::string(key) == "tracker") site.tracker = v;
+                        else if (std::string(key) == "adapter") site.adapter = v;
+                        else if (std::string(key) == "hr_page_url") site.hr_page_url = v;
+                        else if (std::string(key) == "download_path") site.download_path = v;
+                        else if (std::string(key) == "page_param") site.page_param = v;
+                        else if (std::string(key) == "listing") site.listing = v;
+                    }
+                }
+                read_time(sc, "refresh_interval", site.refresh_interval);
+                read_time(sc, "idle_refresh_interval", site.idle_refresh_interval);
+                read_time(sc, "required_seeding_time", site.required_seeding_time);
+                out.sites[it.key()] = std::move(site);
+            }
         }
     }
 

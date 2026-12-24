@@ -32,6 +32,12 @@ add_test(NAME rules COMMAND test_rules)
 auto_qb_add_test(test_maintenance unit/test_maintenance.cpp)
 add_test(NAME maintenance COMMAND test_maintenance)
 
+auto_qb_add_test(test_ops unit/test_ops.cpp)
+add_test(NAME ops COMMAND test_ops)
+
+auto_qb_add_test(test_hr unit/test_hr.cpp)
+add_test(NAME hr COMMAND test_hr)
+
 auto_qb_add_test(test_tracker unit/test_tracker.cpp)
 add_test(NAME tracker COMMAND test_tracker)
 

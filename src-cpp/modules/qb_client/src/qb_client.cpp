@@ -553,6 +553,50 @@ void QbClient::add_tags(const std::vector<std::string>& hashes, const std::vecto
     }
 }
 
+void QbClient::remove_tags(const std::vector<std::string>& hashes, const std::vector<std::string>& tags) {
+    std::vector<std::string> clean_hashes;
+    for (const auto& h : hashes) {
+        if (!h.empty()) clean_hashes.push_back(h);
+    }
+    std::vector<std::string> clean_tags;
+    for (const auto& t : tags) {
+        const std::string trimmed = trim_quotes(t);
+        if (!trimmed.empty()) clean_tags.push_back(trimmed);
+    }
+    if (clean_hashes.empty() || clean_tags.empty()) return;
+    std::string tag_join;
+    for (std::size_t i = 0; i < clean_tags.size(); ++i) {
+        if (i) tag_join += ",";
+        tag_join += clean_tags[i];
+    }
+    for (std::size_t start = 0; start < clean_hashes.size(); start += 200) {
+        std::string batch;
+        const auto end = std::min(clean_hashes.size(), start + 200);
+        for (std::size_t i = start; i < end; ++i) {
+            if (!batch.empty()) batch += "|";
+            batch += clean_hashes[i];
+        }
+        post_write("/api/v2/torrents/removeTags", {{"hashes", batch}, {"tags", tag_join}}, "qB removeTags");
+    }
+}
+
+void QbClient::delete_tags(const std::vector<std::string>& tags) {
+    std::string tag_join;
+    for (const auto& t : tags) {
+        const std::string trimmed = trim_quotes(t);
+        if (trimmed.empty()) continue;
+        if (!tag_join.empty()) tag_join += ",";
+        tag_join += trimmed;
+    }
+    if (tag_join.empty()) return;
+    post_write("/api/v2/torrents/deleteTags", {{"tags", tag_join}}, "qB deleteTags");
+}
+
+void QbClient::create_category(const std::string& category) {
+    if (category.empty()) return;
+    post_write("/api/v2/torrents/createCategory", {{"category", category}}, "qB createCategory");
+}
+
 void QbClient::set_category(const std::vector<std::string>& hashes, const std::string& category) {
     const std::string joined = join_hashes(hashes);
     if (joined.empty()) return;

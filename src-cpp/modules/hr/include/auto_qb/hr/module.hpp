@@ -1,14 +1,62 @@
 #pragma once
 
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
+#include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
+#include "auto_qb/hr/model.hpp"
 
 namespace auto_qb::hr {
 
-class HrModule : public contracts::StageVisitor {
+class HrModule : public contracts::StageVisitor, public contracts::HrPort {
 public:
+    using Clock = std::function<double()>;
+    using ConfigProvider = std::function<std::shared_ptr<const contracts::ConfigView>()>;
+
+    HrModule() = default;
+    HrModule(ConfigProvider config, std::string data_dir = "", Clock clock = {});
+
     static const char* module_name();
+
+    // 兼容现有 auto-qb-data 布局：shared_dir 非空优先，否则 data_dir + /hr
+    std::filesystem::path hr_data_dir() const;
+
+    // HrPort 实现
+    bool confirm_empty(const std::string& site) override;
+    bool refresh(const std::vector<std::string>& sites) override;
+    std::vector<contracts::HrSiteStatusView> site_statuses() const override;
+    std::optional<contracts::HrSiteStatusView> site_status(const std::string& site) const override;
+    std::vector<contracts::HrHistoryEventView> history(const std::string& site, std::size_t limit) const override;
+    // 最近一次写盘只读退化原因（取不到锁/陈旧锁回收失败/revision 冲突等）；正常写入后清空。
+    std::string readonly_reason() const override { return readonly_reason_; }
+
+    // 运行态：refresh 只置 force 旗标，不直接写站点文件/不抓取。
+    [[nodiscard]] bool force_requested(const std::string& site) const;
+    [[nodiscard]] std::size_t pending_refresh_count() const { return force_requests_.size(); }
+    void clear_force_requests() { force_requests_.clear(); }
+
+    // 构造只读视图（不写盘）
+    contracts::HrSiteStatusView build_view(const std::string& site,
+                                           const contracts::HrSiteCheckConfigView& site_conf,
+                                           const HrSiteData& data, bool enabled, double now) const;
+
+private:
+    std::shared_ptr<const contracts::HrCheckConfigView> hr_config() const;
+    std::string base_dir() const;
+    double now() const;
+
+    ConfigProvider config_;
+    std::string data_dir_;
+    Clock clock_;
+    std::map<std::string, double> force_requests_;
+    std::string readonly_reason_;
 };
 
 }  // namespace auto_qb::hr

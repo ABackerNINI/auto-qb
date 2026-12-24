@@ -72,6 +72,22 @@ std::optional<contracts::Torrent> TorrentStore::find(const contracts::TorrentId&
     return it->second;
 }
 
+std::set<std::string> TorrentStore::all_categories() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::set<std::string> out = categories_;
+    for (const auto& [id, torrent] : *snapshot_) {
+        if (!torrent.category.empty()) out.insert(torrent.category);
+    }
+    return out;
+}
+
+std::set<std::string> TorrentStore::all_tags() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::set<std::string> out = tags_;
+    for (const auto& [id, torrent] : *snapshot_) out.insert(torrent.tags.begin(), torrent.tags.end());
+    return out;
+}
+
 void TorrentStore::apply_sync(const contracts::SyncResult& result) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto next = std::make_shared<contracts::Snapshot>(result.full_update ? contracts::Snapshot{} : *snapshot_);
@@ -88,6 +104,17 @@ void TorrentStore::apply_sync(const contracts::SyncResult& result) {
             merge_torrent(it->second, torrent);
         }
     }
+    if (result.full_update) {
+        categories_.clear();
+        tags_.clear();
+    }
+    for (const auto& [name, path] : result.categories) {
+        (void)path;
+        if (!name.empty()) categories_.insert(name);
+    }
+    for (const auto& tag : result.tags) {
+        if (!tag.empty()) tags_.insert(tag);
+    }
     snapshot_ = std::move(next);
 }
 
@@ -98,7 +125,23 @@ void TorrentStore::apply_add_tags(const std::vector<contracts::TorrentId>& ids,
     for (const auto& id : ids) {
         auto it = next->find(id);
         if (it == next->end()) continue;
-        for (const auto& tag : tags) it->second.tags.insert(tag);
+        for (const auto& tag : tags) {
+            if (tag.empty()) continue;
+            it->second.tags.insert(tag);
+            tags_.insert(tag);
+        }
+    }
+    snapshot_ = std::move(next);
+}
+
+void TorrentStore::apply_remove_tags(const std::vector<contracts::TorrentId>& ids,
+                                     const std::vector<std::string>& tags) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto next = std::make_shared<contracts::Snapshot>(*snapshot_);
+    for (const auto& id : ids) {
+        auto it = next->find(id);
+        if (it == next->end()) continue;
+        for (const auto& tag : tags) it->second.tags.erase(tag);
     }
     snapshot_ = std::move(next);
 }
@@ -109,6 +152,28 @@ void TorrentStore::apply_set_category(const std::vector<contracts::TorrentId>& i
     for (const auto& id : ids) {
         auto it = next->find(id);
         if (it != next->end()) it->second.category = category;
+    }
+    if (!category.empty()) categories_.insert(category);
+    snapshot_ = std::move(next);
+}
+
+void TorrentStore::apply_add_category(const std::string& category) {
+    if (category.empty()) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    categories_.insert(category);
+}
+
+void TorrentStore::apply_delete_tags(const std::vector<std::string>& tags) {
+    if (tags.empty()) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto next = std::make_shared<contracts::Snapshot>(*snapshot_);
+    for (const auto& tag : tags) {
+        if (tag.empty()) continue;
+        tags_.erase(tag);
+        for (auto& [id, torrent] : *next) {
+            (void)id;
+            torrent.tags.erase(tag);
+        }
     }
     snapshot_ = std::move(next);
 }
@@ -123,6 +188,8 @@ void TorrentStore::apply_remove(const std::vector<contracts::TorrentId>& ids) {
 void TorrentStore::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     snapshot_ = std::make_shared<contracts::Snapshot>();
+    categories_.clear();
+    tags_.clear();
 }
 
 }  // namespace auto_qb::torrent_store

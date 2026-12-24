@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 
 #include "auto_qb/contracts/ports.hpp"
@@ -14,17 +15,25 @@ public:
 
     std::shared_ptr<const contracts::Snapshot> snapshot() const override;
     std::optional<contracts::Torrent> find(const contracts::TorrentId& id) const override;
+    std::set<std::string> all_categories() const override;
+    std::set<std::string> all_tags() const override;
 
     void apply_sync(const contracts::SyncResult& result) override;
     void apply_add_tags(const std::vector<contracts::TorrentId>& ids,
                         const std::vector<std::string>& tags) override;
+    void apply_remove_tags(const std::vector<contracts::TorrentId>& ids,
+                           const std::vector<std::string>& tags) override;
     void apply_set_category(const std::vector<contracts::TorrentId>& ids, const std::string& category) override;
+    void apply_add_category(const std::string& category) override;
+    void apply_delete_tags(const std::vector<std::string>& tags) override;
     void apply_remove(const std::vector<contracts::TorrentId>& ids) override;
     void clear();
 
 private:
     mutable std::mutex mutex_;
     std::shared_ptr<contracts::Snapshot> snapshot_;
+    std::set<std::string> categories_;
+    std::set<std::string> tags_;
 };
 
 }  // namespace auto_qb::torrent_store

@@ -47,6 +47,83 @@ contracts::WriteReceipt WriteActions::add_tags(const std::vector<contracts::Torr
     }
 }
 
+contracts::WriteReceipt WriteActions::remove_tags(const std::vector<contracts::TorrentId>& hashes,
+                                                  const std::vector<std::string>& tags, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "remove_tags";
+    const auto clean = clean_hashes(hashes);
+    if (clean.empty() || tags.empty()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    try {
+        qb_.remove_tags(clean, tags);
+        store_.apply_remove_tags(clean, tags);
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
+contracts::WriteReceipt WriteActions::delete_tags(const std::vector<std::string>& tags, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "delete_tags";
+    if (tags.empty()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    try {
+        qb_.delete_tags(tags);
+        store_.apply_delete_tags(tags);
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
+contracts::WriteReceipt WriteActions::create_category(const std::string& category, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "create_category";
+    if (category.empty()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    try {
+        qb_.create_category(category);
+        store_.apply_add_category(category);
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
 contracts::WriteReceipt WriteActions::set_category(const std::vector<contracts::TorrentId>& hashes,
                                                    const std::string& category, bool dry_run) {
     contracts::WriteReceipt receipt;

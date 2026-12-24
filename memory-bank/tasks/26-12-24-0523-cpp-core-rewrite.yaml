@@ -171,5 +171,30 @@ events:
   step: ''
   from: ''
   to: 'engine-core 批评审闭合: r1 收 12 条(0 blocker、major F3、minor F1/F2/F4-F10/F11/F12), 修 12; 复评 r3 收 1 条 minor F13, 修 1; 终态 修 13/入池 0/检 13/13/轮 3, 基 1a7c0bfffa5a, 复评后修 505 行; VM 重新 build 通过、CTest 15/15; trailer: Review: 代码配置 · 2187 行 · blocker 0 · 修 13 · 入池 0 · 检 13/13 · 基 1a7c0bfffa5a · 派发 3 · 轮 3 · 复评后修 505 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 torrent id 查询串百分号编码→PASS+测试; F2 非法 scheme 错误 host 去 userinfo 脱敏→PASS+测试; F3 add_episode_tags.enabled Unicode/字符串 true 改 parse_bool 并补 YAML 加载用例→PASS+测试; F4 maintenance files 异常捕获 + StageBoard 订阅者级隔离→PASS+测试; F5/F8 IPv6 host 去方括号对齐 Python 并改期望→PASS+测试; F6 详情预取改按需触发/懒拉取→PASS+测试; F7/YAML 配置字段矩阵测试→PASS+测试; F9 API Key 请求级测试(Bearer/零登录/401-403)→PASS+测试; F10 set_location 成功/失败回放与空 location→PASS+测试; F11 pipeline 预取集合断言与详情失败隔离→PASS+测试; F12 CLI --dry-run --once 零写冒烟→PASS+测试; F13 add_tag_single/add_tag_multi 非字符串与纯空白 8 条校验用例→PASS+测试'
+- time: 2026-12-24 18:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'engine-core maintenance/ops slice: maintenance tag/category pipeline (match_tag_patterns, add/remove/remove_similar tags, set_category + auto_categories state cleanup, delete_tags/delete_tags_if_has_no_torrents, maintenance_tag_mode on_change, config parsing), qB removeTags/deleteTags/createCategory + WriteActions/TorrentStore mutation support; ops skip-check gates/precheck/phase machine (preparing->deleting->gone->adding->appeared->finishing), skip_check_day/skip_check_backup state, dry-run/default zero-write, backup safety and retry backoff; recheck_fails/recheck_cooldowns protection policy. Added test_ops and extended test_maintenance; VM build+ctest 16/16 pass. Not committed/pushed; no review/ship.'
+- time: 2026-12-24 19:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: engine-core：HR（在线核实）首个可测闭环落 C++（仅 src-cpp/ 与任务记账）：新增 hr 模块 bencode/infohash（自实现 SHA1/SHA256，原始 info 切片钉死向量）、数值/HTML 表格/分页/排序纯函数、NexusPhp/Btschool/CarPT 适配器与页头计数；新增波次状态机 HrWaveRunner（A/B/C 轮转、max_pages 截断、表头/字段/排序失效截断、末页/到期段全深度、计数对平、zero_rows 确认与 releases 门控、Retry-After waiting、history）、HrSiteData schema v2 模型与 HrSiteStore（auto-qb-data/hr 布局、原子写、.bak 回退、版本不匹配拒绝覆盖、只读零写）；扩展 contracts::HrPort 与 HrModule（confirm_empty 幂等、refresh 仅置 force 旗标、site_status/site_statuses/history 只读）；config.cpp 增加 hr_check 视图解析与校验（数值秒/allow_window/idle>=refresh/channel/sites 类型）。新增 tests/unit/test_hr.cpp（CTest hr）：bencode 钉死向量与畸形/深度边界、数值与表格解析边界、适配器/计数、store roundtrip/损坏回退/版本拒绝、默认 disabled 零写与 confirm 幂等、配置校验、波次成功/预算截断/表头缺失/排序违反/页面失败/零行确认/计数对平/Retry-After 及幂等重跑。VM configure/build+ctest 17/17 全绿（含 hr 与 module_dependency_check）。遗留：真实站点网络抓取/浏览器通道与 .torrent 下载回填、报告/status 详细视图、终态冻结与放行签发、完整频控 _Budget/allow_window 执行、字段缺失率与计数等其余 Python 细节对齐、v1->v2 迁移；未 commit/push、未跑 review/ship。
+- time: 2026-12-24 20:29
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复评审 r1 F1-F16 共16条：HR站点ID白名单与路径校验、delete_tags后TorrentStore同步、.bak写前备份、波次seen/未见退役与verified放行、站点文件锁与乐观并发、ops重复提交清旧结果，并补齐HR/ops/maintenance回归测试；VM build+ctest 17/17全绿（8.40s）；未commit/push。
+- time: 2026-12-24 20:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复复评 r2 F17/F18 共2条：verified_source_for_lane 对齐 Python（B=satisfied/D=absent/其余not-listed）并补C/D终态断言；站点锁目录写owner.json(pid/实例/时间戳)、超时陈旧锁回收与占用诊断、HrSiteStore/HModule暴露只读退化原因，补陈旧锁回收与只读退化单测；VM build+ctest 17/17全绿（8.60s）；未commit/push。
+- time: 2026-12-24 20:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'engine-core 第三片(maintenance/ops+HR)评审闭合: r1 收 16 条(0 blocker、major F2/F3、minor 14), 修 16; 复评 r2 收 2 条 minor F17/F18, 修 2; 终态 修 18/入池 0/检 18/18/轮 2, 基 df2ddc0850fd, 复评后修 1202 行; VM 重新 build 通过、CTest 17/17; trailer: Review: 代码配置 · 6698 行 · blocker 0 · 修 18 · 入池 0 · 检 18/18 · 基 df2ddc0850fd · 派发 3 · 轮 2 · 复评后修 1202 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 HR 站点 ID 白名单与路径越界防护→PASS+测试; F2 delete_tags 成功后 TorrentStore 标签定义同步回收→PASS+测试; F3 HR .bak 仅写前备份语义→PASS+测试; F4 HR 波次 seen 集合生成 prev_a_tids→PASS+测试; F5 HR 未见条目终态冻结/A 档 missing_streak 退役与放行→PASS+测试; F6 HR 站点锁与版本冲突保护→PASS+测试; F7 ops 重复提交清旧结果→PASS+测试; F8 HR 配置字段逐项断言→PASS+测试; F9 HR 渠道不可用/停止中止用例→PASS+测试; F10 HR 登录/挑战/高缺失率提前终止用例→PASS+测试; F11 HR refresh 默认启用站点展开用例→PASS+测试; F12 HR 损坏状态只读视图映射用例→PASS+测试; F13 ops 标签写入失败分支用例→PASS+测试; F14 ops 自动开始失败终态用例→PASS+测试; F15 ops 存在性查询异常重试用例→PASS+测试; F16 maintenance 建分类/设分类失败分支用例→PASS+测试; F17 verified.source 档位映射 B/D/其余对齐→PASS+测试; F18 站点锁 pid/实例/时间戳与陈旧锁回收/诊断→PASS+测试'
 hold: ''
-checksum: 3f0a1503f5b4d4759ab7387019774f47fac167efb892fe5ce9be2f594da6e999
+checksum: 80fad1e60963d667ce60a76567f8f0f7914108e16f6d1e54948dd9ec5af8b3da

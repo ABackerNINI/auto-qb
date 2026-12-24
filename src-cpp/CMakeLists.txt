@@ -84,11 +84,17 @@ target_link_libraries(auto_qb_sync_pipeline PUBLIC auto_qb_contracts auto_qb_qb_
 auto_qb_module(rules modules/rules/src/rule_engine.cpp)
 target_link_libraries(auto_qb_rules PUBLIC auto_qb_contracts)
 
-foreach(mod IN ITEMS tracker maintenance ops grouping hr relocate traffic_monitor speed_policy fuse transfer webui notify)
+foreach(mod IN ITEMS tracker maintenance ops grouping relocate traffic_monitor speed_policy fuse transfer webui notify)
     auto_qb_module(${mod} modules/${mod}/src/module.cpp)
     target_link_libraries(auto_qb_${mod} PUBLIC auto_qb_contracts)
 endforeach()
-target_link_libraries(auto_qb_hr PUBLIC auto_qb_platform)
+auto_qb_module(hr
+    modules/hr/src/parse_core.cpp
+    modules/hr/src/model.cpp
+    modules/hr/src/adapters.cpp
+    modules/hr/src/wave.cpp
+    modules/hr/src/module.cpp)
+target_link_libraries(auto_qb_hr PUBLIC auto_qb_contracts auto_qb_platform)
 target_link_libraries(auto_qb_relocate PUBLIC auto_qb_platform)
 target_link_libraries(auto_qb_traffic_monitor PUBLIC auto_qb_platform)
 target_link_libraries(auto_qb_transfer PUBLIC auto_qb_platform)

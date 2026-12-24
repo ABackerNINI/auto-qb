@@ -11,6 +11,10 @@ public:
 
     contracts::WriteReceipt add_tags(const std::vector<contracts::TorrentId>& hashes,
                                      const std::vector<std::string>& tags, bool dry_run) override;
+    contracts::WriteReceipt remove_tags(const std::vector<contracts::TorrentId>& hashes,
+                                        const std::vector<std::string>& tags, bool dry_run) override;
+    contracts::WriteReceipt delete_tags(const std::vector<std::string>& tags, bool dry_run) override;
+    contracts::WriteReceipt create_category(const std::string& category, bool dry_run) override;
     contracts::WriteReceipt set_category(const std::vector<contracts::TorrentId>& hashes,
                                          const std::string& category, bool dry_run) override;
     contracts::WriteReceipt pause_torrents(const std::vector<contracts::TorrentId>& hashes, bool dry_run) override;

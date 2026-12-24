@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <exception>
+#include <optional>
 #include <regex>
 #include <set>
 
@@ -23,6 +24,48 @@ std::string lower_ascii(std::string value) {
     std::transform(value.begin(), value.end(), value.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return value;
+}
+
+std::string lower_trim(std::string value) {
+    auto is_space = [](unsigned char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (!value.empty() && is_space(static_cast<unsigned char>(value.front()))) value.erase(value.begin());
+    while (!value.empty() && is_space(static_cast<unsigned char>(value.back()))) value.pop_back();
+    return lower_ascii(std::move(value));
+}
+
+std::string host_of(const std::string& raw_url) {
+    std::string url = lower_trim(raw_url);
+    if (url.empty()) return {};
+    const auto scheme = url.find("://");
+    if (scheme != std::string::npos) url = url.substr(scheme + 3);
+    const auto slash = url.find('/');
+    if (slash != std::string::npos) url = url.substr(0, slash);
+    const auto at = url.rfind('@');
+    if (at != std::string::npos) url = url.substr(at + 1);
+    if (url.empty()) return {};
+    if (url.front() == '[') {
+        const auto close = url.find(']');
+        return close == std::string::npos ? url.substr(1) : url.substr(1, close - 1);
+    }
+    const auto colon = url.find(':');
+    if (colon != std::string::npos) url = url.substr(0, colon);
+    return url;
+}
+
+std::optional<contracts::TrackerConfigView> match_tracker(const contracts::ConfigView& cfg,
+                                                          const std::string& tracker_url) {
+    const std::string host = host_of(tracker_url);
+    if (host.empty()) return std::nullopt;
+    for (const auto& conf : cfg.trackers) {
+        for (const auto& raw_domain : conf.domains) {
+            std::string domain = lower_trim(raw_domain);
+            if (domain.size() >= 2 && domain.front() == '[' && domain.back() == ']') {
+                domain = domain.substr(1, domain.size() - 2);
+            }
+            if (!domain.empty() && (host == domain || host.ends_with("." + domain))) return conf;
+        }
+    }
+    return std::nullopt;
 }
 
 std::vector<int> expand_range(int start, int end) {
@@ -108,6 +151,28 @@ std::string format_episode_tag(const std::vector<int>& episodes, const std::stri
     return replace_all(replace_all(tmpl, "${episode_first}", first), "${episode_last}", last);
 }
 
+bool match_tag_patterns(const std::string& tag, const std::vector<std::string>& patterns) {
+    for (const auto& raw : patterns) {
+        if (raw.empty()) continue;
+        bool ignore_case = raw.size() >= 12 && raw.compare(raw.size() - 12, 12, ":ignore_case") == 0;
+        std::string body = ignore_case ? raw.substr(0, raw.size() - 12) : raw;
+        const bool is_regex = body.rfind("regex:", 0) == 0;
+        const std::string core = is_regex ? body.substr(6) : body;
+        try {
+            if (is_regex) {
+                auto flags = std::regex::ECMAScript;
+                if (ignore_case) flags |= std::regex::icase;
+                if (std::regex_search(tag, std::regex(core, flags))) return true;
+            } else if (ignore_case ? lower_ascii(tag) == lower_ascii(core) : tag == core) {
+                return true;
+            }
+        } catch (const std::regex_error&) {
+            continue;  // invalid regex is silently skipped, matching Python match_value
+        }
+    }
+    return false;
+}
+
 MaintenanceModule::MaintenanceModule(std::function<std::shared_ptr<const contracts::ConfigView>()> config,
                                      contracts::QbReadPort& qb, contracts::TorrentReadModel& torrents,
                                      contracts::WriteActionsPort& writes)
@@ -115,10 +180,174 @@ MaintenanceModule::MaintenanceModule(std::function<std::shared_ptr<const contrac
 
 const char* MaintenanceModule::module_name() { return "maintenance"; }
 
-void MaintenanceModule::on_torrent_added(const contracts::TorrentAdded& event) {
-    if (!config_ || qb_ == nullptr || torrents_ == nullptr || writes_ == nullptr) return;
+bool MaintenanceModule::add_tags(const contracts::Torrent& torrent, const std::vector<std::string>& tags,
+                                 bool dry_run) {
+    if (writes_ == nullptr) return false;
+    std::set<std::string> seen;
+    std::vector<std::string> missing;
+    for (const auto& raw : tags) {
+        if (raw.empty() || torrent.tags.contains(raw) || !seen.insert(raw).second) continue;
+        missing.push_back(raw);
+    }
+    if (missing.empty()) return false;
+    const auto receipt = writes_->add_tags({torrent.id}, missing, dry_run);
+    return receipt.ok();
+}
+
+bool MaintenanceModule::remove_tags(const contracts::Torrent& torrent, const std::vector<std::string>& patterns,
+                                    bool dry_run) {
+    if (writes_ == nullptr) return false;
+    std::vector<std::string> matched;
+    for (const auto& tag : torrent.tags) {
+        if (match_tag_patterns(tag, patterns)) matched.push_back(tag);
+    }
+    if (matched.empty()) return false;
+    const auto receipt = writes_->remove_tags({torrent.id}, matched, dry_run);
+    return receipt.ok();
+}
+
+bool MaintenanceModule::remove_similar_tags(const contracts::Torrent& torrent,
+                                            const std::vector<std::string>& tags, bool dry_run) {
+    if (writes_ == nullptr) return false;
+    std::set<std::string> wanted;
+    std::set<std::string> wanted_lower;
+    for (const auto& tag : tags) {
+        if (tag.empty()) continue;
+        wanted.insert(tag);
+        wanted_lower.insert(lower_ascii(tag));
+    }
+    std::vector<std::string> similar;
+    for (const auto& tag : torrent.tags) {
+        if (!wanted.contains(tag) && wanted_lower.contains(lower_ascii(tag))) similar.push_back(tag);
+    }
+    if (similar.empty()) return false;
+    const auto receipt = writes_->remove_tags({torrent.id}, similar, dry_run);
+    return receipt.ok();
+}
+
+bool MaintenanceModule::set_category(const contracts::TorrentId& id, const std::string& category, bool overwrite,
+                                     bool dry_run) {
+    if (torrents_ == nullptr || writes_ == nullptr) return false;
+    const auto torrent = torrents_->find(id);
+    if (!torrent.has_value()) return false;
+    const std::string old_category = torrent->category;
+    if (old_category == category) return false;
+    bool can_update_previous = false;
+    const auto auto_it = state_.auto_categories.find(id);
+    if (auto_it != state_.auto_categories.end() && old_category == auto_it->second) can_update_previous = true;
+    if (old_category.empty() || overwrite || can_update_previous) {
+        bool exists = false;
+        try {
+            exists = torrents_->all_categories().contains(category);
+        } catch (...) {
+            exists = false;
+        }
+        if (!exists && !category.empty()) {
+            const auto create_receipt = writes_->create_category(category, dry_run);
+            if (!create_receipt.ok()) return false;
+        }
+        const auto set_receipt = writes_->set_category({id}, category, dry_run);
+        if (!dry_run && set_receipt.ok()) state_.auto_categories[id] = category;
+        return set_receipt.ok();
+    }
+    // Existing category not owned by this program and overwrite is disabled: no write.
+    return true;
+}
+
+bool MaintenanceModule::handle_maintenance(const contracts::TorrentId& id, bool dry_run, bool force_tags) {
+    if (!config_ || torrents_ == nullptr || writes_ == nullptr) return false;
     const auto cfg = config_();
-    if (!cfg || !cfg->add_episode_tags.enabled) return;
+    if (!cfg) return false;
+    const auto torrent = torrents_->find(id);
+    if (!torrent.has_value()) return false;
+    const auto tracker_conf = match_tracker(*cfg, torrent->tracker);
+    if (!tracker_conf.has_value()) return false;
+    bool acted = false;
+    const bool on_change = cfg->maintenance_tag_mode == "on_change";
+    const bool recheck_tags = force_tags || !on_change || external_tag_changes_.contains(id);
+    if (recheck_tags && on_change) external_tag_changes_.erase(id);
+    if (recheck_tags) {
+        // Re-read before each phase so prior local store mutations are reflected.
+        if (const auto fresh = torrents_->find(id); fresh.has_value()) {
+            acted |= add_tags(*fresh, tracker_conf->tags, dry_run);
+        }
+        if (const auto fresh = torrents_->find(id); fresh.has_value()) {
+            acted |= remove_tags(*fresh, tracker_conf->remove_tags, dry_run);
+        }
+        if (tracker_conf->remove_similar_tags) {
+            if (const auto fresh = torrents_->find(id); fresh.has_value()) {
+                acted |= remove_similar_tags(*fresh, tracker_conf->tags, dry_run);
+            }
+        }
+    }
+    return acted;
+}
+
+std::size_t MaintenanceModule::handle_delete_tags(bool dry_run) {
+    if (writes_ == nullptr || torrents_ == nullptr || !config_) return 0;
+    const auto cfg = config_();
+    if (!cfg || cfg->delete_tags.empty()) return 0;
+    std::set<std::string> matched;
+    try {
+        for (const auto& tag : torrents_->all_tags()) {
+            if (match_tag_patterns(tag, cfg->delete_tags)) matched.insert(tag);
+        }
+    } catch (...) {
+        return 0;  // tag list failure is isolated to this round
+    }
+    if (matched.empty()) return 0;
+    const std::vector<std::string> tags(matched.begin(), matched.end());
+    const auto receipt = writes_->delete_tags(tags, dry_run);
+    return receipt.ok() ? tags.size() : 0;
+}
+
+std::size_t MaintenanceModule::handle_delete_tags_if_has_no_torrents(bool dry_run) {
+    if (writes_ == nullptr || torrents_ == nullptr || !config_) return 0;
+    const auto cfg = config_();
+    if (!cfg || cfg->delete_tags_if_has_no_torrents.empty()) return 0;
+    std::map<std::string, std::size_t> usage;
+    std::set<std::string> all;
+    try {
+        const auto snap = torrents_->snapshot();
+        if (snap) {
+            for (const auto& [id, torrent] : *snap) {
+                for (const auto& tag : torrent.tags) {
+                    ++usage[tag];
+                    all.insert(tag);
+                }
+            }
+        }
+        const auto known = torrents_->all_tags();
+        all.insert(known.begin(), known.end());
+    } catch (...) {
+        return 0;
+    }
+    std::set<std::string> matched;
+    for (const auto& tag : all) {
+        if (usage[tag] == 0 && match_tag_patterns(tag, cfg->delete_tags_if_has_no_torrents)) matched.insert(tag);
+    }
+    if (matched.empty()) return 0;
+    const std::vector<std::string> tags(matched.begin(), matched.end());
+    const auto receipt = writes_->delete_tags(tags, dry_run);
+    return receipt.ok() ? tags.size() : 0;
+}
+
+std::size_t MaintenanceModule::on_removed_scan(const std::vector<contracts::TorrentId>& removed) {
+    std::size_t pruned = 0;
+    for (const auto& id : removed) {
+        if (state_.auto_categories.erase(id) > 0) ++pruned;
+    }
+    return pruned;
+}
+
+void MaintenanceModule::on_torrent_added(const contracts::TorrentAdded& event) {
+    if (!config_ || torrents_ == nullptr || writes_ == nullptr) return;
+    const auto cfg = config_();
+    if (!cfg) return;
+    // New torrents always force a site tag refresh regardless of maintenance_tag_mode.
+    (void)handle_maintenance(event.id, event.dry_run, true);
+    if (!cfg->add_episode_tags.enabled) return;
+    if (qb_ == nullptr) return;
     const auto torrent = torrents_->find(event.id);
     if (!torrent.has_value()) return;
     std::vector<contracts::TorrentFile> files;

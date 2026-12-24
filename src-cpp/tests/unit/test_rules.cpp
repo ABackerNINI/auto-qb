@@ -25,6 +25,16 @@ public:
         if (!dry_run) store_.apply_add_tags(hashes, tags);
         return auto_qb::contracts::WriteReceipt{"ok", "add_tags", ""};
     }
+    auto_qb::contracts::WriteReceipt remove_tags(const std::vector<auto_qb::contracts::TorrentId>&,
+                                                const std::vector<std::string>&, bool dry_run) override {
+        return auto_qb::contracts::WriteReceipt{"ok", "remove_tags", dry_run ? "dry_run" : ""};
+    }
+    auto_qb::contracts::WriteReceipt delete_tags(const std::vector<std::string>&, bool dry_run) override {
+        return auto_qb::contracts::WriteReceipt{"ok", "delete_tags", dry_run ? "dry_run" : ""};
+    }
+    auto_qb::contracts::WriteReceipt create_category(const std::string&, bool dry_run) override {
+        return auto_qb::contracts::WriteReceipt{"ok", "create_category", dry_run ? "dry_run" : ""};
+    }
     auto_qb::contracts::WriteReceipt set_category(const std::vector<auto_qb::contracts::TorrentId>&, const std::string&,
                                                   bool dry_run) override {
         return auto_qb::contracts::WriteReceipt{"ok", "set_category", dry_run ? "dry_run" : ""};
