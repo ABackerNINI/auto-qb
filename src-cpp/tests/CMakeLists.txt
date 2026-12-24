@@ -44,6 +44,9 @@ add_test(NAME tracker COMMAND test_tracker)
 auto_qb_add_test(test_grouping unit/test_grouping.cpp)
 add_test(NAME grouping COMMAND test_grouping)
 
+auto_qb_add_test(test_relocate unit/test_relocate.cpp)
+add_test(NAME relocate COMMAND test_relocate)
+
 auto_qb_add_test(test_runtime unit/test_runtime.cpp)
 add_test(NAME runtime COMMAND test_runtime)
 

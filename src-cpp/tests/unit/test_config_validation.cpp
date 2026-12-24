@@ -452,6 +452,108 @@ int main(int argc, char** argv) {
         }
     }
 
+    // Relocate config validation + defaults/override parsing.
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"enabled":"maybe"}}})"), "config.relocate.enabled"));
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"alias_file_threshold":0}}})"),
+                    "config.relocate.alias_file_threshold"));
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"alias_file_threshold":20,"hard_max_links":10}}})"),
+                    "config.relocate"));
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"verify":"bad"}}})"), "config.relocate.verify"));
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"verify":5}}})"), "config.relocate.verify"));
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"move_stall_timeout":0}}})"),
+                    "config.relocate.move_stall_timeout"));
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"move_warn_after":"0S"}}})"),
+                    "config.relocate.move_warn_after"));
+    {
+        const auto warn_zero = validate_text(R"({"config":{"relocate":{"move_warn_after":"0S"}}})");
+        CHECK(has_error(warn_zero, "config.relocate.move_warn_after"));
+        CHECK(has_error(warn_zero, "必须为正时间"));
+    }
+    {
+        const auto warn_negative = validate_text(R"({"config":{"relocate":{"move_warn_after":"-5S"}}})");
+        CHECK(has_error(warn_negative, "config.relocate.move_warn_after"));
+        CHECK(has_error(warn_negative, "无效时间格式"));
+    }
+    {
+        const auto warn_bad = validate_text(R"({"config":{"relocate":{"move_warn_after":"bad"}}})");
+        CHECK(has_error(warn_bad, "config.relocate.move_warn_after"));
+        CHECK(has_error(warn_bad, "无效时间格式"));
+    }
+    CHECK(validate_text(R"({"config":{"relocate":{"move_warn_after":"90S"}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"low_space_warn":"bad"}}})"),
+                    "config.relocate.low_space_warn"));
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"pending_tag":"not-reserved"}}})"),
+                    "config.relocate.pending_tag"));
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"pending_tag":"zRelocate,A"}}})"),
+                    "config.relocate.pending_tag"));
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"pending_tag":5}}})"),
+                    "config.relocate.pending_tag"));
+    CHECK(has_error(validate_text(R"({"config":{"relocate":{"bt_backup":5}}})"),
+                    "config.relocate.bt_backup"));
+    CHECK(validate_text(R"({"config":{"relocate":{"enabled":"true","alias_file_threshold":4,"hard_max_links":10,"verify":" sample ","allow_uac":false,"move_stall_timeout":"5m","move_warn_after":"1h","low_space_warn":"2GiB","assume_shared":true,"pending_tag":"zRelocatePending","bt_backup":"/data/BT_backup","foreign_torrent":false}}})")
+              .empty());
+    {
+        const auto relocate_defaults_yaml = base / "relocate_defaults.yml";
+        std::ofstream out(relocate_defaults_yaml, std::ios::binary);
+        out << "config:\n"
+            << "  relocate: {}\n";
+        out.close();
+        auto loaded = auto_qb::config_runtime::load_config_file(relocate_defaults_yaml.string());
+        CHECK(loaded.errors.empty());
+        CHECK(loaded.config != nullptr);
+        if (loaded.config) {
+            const auto& r = loaded.config->relocate;
+            CHECK(!r.enabled);
+            CHECK_EQ(r.alias_file_threshold, 8);
+            CHECK_EQ(r.hard_max_links, 2000);
+            CHECK_EQ(r.verify, std::string("size"));
+            CHECK(r.allow_uac);
+            CHECK_EQ(r.move_stall_timeout, 600.0);
+            CHECK_EQ(r.move_warn_after, 7200.0);
+            CHECK_EQ(r.low_space_warn, static_cast<std::int64_t>(10LL * 1024 * 1024 * 1024));
+            CHECK(!r.assume_shared);
+            CHECK_EQ(r.pending_tag, std::string(""));
+            CHECK_EQ(r.bt_backup, std::string(""));
+            CHECK(r.foreign_torrent);
+        }
+
+        const auto relocate_override_yaml = base / "relocate_override.yml";
+        std::ofstream out2(relocate_override_yaml, std::ios::binary);
+        out2 << "config:\n"
+             << "  relocate:\n"
+             << "    enabled: true\n"
+             << "    alias_file_threshold: 4\n"
+             << "    hard_max_links: 10\n"
+             << "    verify: SAMPLE\n"
+             << "    allow_uac: false\n"
+             << "    move_stall_timeout: 5m\n"
+             << "    move_warn_after: 1h\n"
+             << "    low_space_warn: 2GiB\n"
+             << "    assume_shared: true\n"
+             << "    pending_tag: zRelocatePending\n"
+             << "    bt_backup: /data/BT_backup\n"
+             << "    foreign_torrent: false\n";
+        out2.close();
+        auto loaded2 = auto_qb::config_runtime::load_config_file(relocate_override_yaml.string());
+        CHECK(loaded2.errors.empty());
+        CHECK(loaded2.config != nullptr);
+        if (loaded2.config) {
+            const auto& r = loaded2.config->relocate;
+            CHECK(r.enabled);
+            CHECK_EQ(r.alias_file_threshold, 4);
+            CHECK_EQ(r.hard_max_links, 10);
+            CHECK_EQ(r.verify, std::string("sample"));
+            CHECK(!r.allow_uac);
+            CHECK_EQ(r.move_stall_timeout, 300.0);
+            CHECK_EQ(r.move_warn_after, 3600.0);
+            CHECK_EQ(r.low_space_warn, static_cast<std::int64_t>(2LL * 1024 * 1024 * 1024));
+            CHECK(r.assume_shared);
+            CHECK_EQ(r.pending_tag, std::string("zRelocatePending"));
+            CHECK_EQ(r.bt_backup, std::string("/data/BT_backup"));
+            CHECK(!r.foreign_torrent);
+        }
+    }
+
     // F18: on_error 省略或只给部分字段时，加载层缺省策略/重试/退避必须精确锁定。
     const auto on_error_yaml = base / "rules_on_error_defaults.yml";
     {

@@ -728,14 +728,30 @@ void validate_relocate(const Json& spec, std::vector<std::string>& errors) {
     for (const auto& key : {"enabled", "allow_uac", "assume_shared", "foreign_torrent"}) {
         if (spec.contains(key)) try_bool(spec.at(key), "config.relocate." + std::string(key), errors);
     }
+    std::map<std::string, std::int64_t> parsed_ints;
     for (const auto& key : {"alias_file_threshold", "hard_max_links"}) {
         if (!spec.contains(key)) continue;
         std::int64_t n = 0;
         if (!parse_int(spec.at(key), n)) {
             add_error(errors, "config.relocate." + std::string(key) + "(须为整数)",
                       "invalid literal for int() with base 10: '" + py_str(spec.at(key)) + "'");
-        } else if (n < 1) {
-            add_error(errors, "config.relocate." + std::string(key), "须 >= 1: " + py_str(spec.at(key)));
+        } else {
+            if (n < 1) add_error(errors, "config.relocate." + std::string(key), "须 >= 1: " + py_str(spec.at(key)));
+            parsed_ints[key] = n;
+        }
+    }
+    if (!parsed_ints.empty()) {
+        const std::int64_t threshold = parsed_ints.count("alias_file_threshold")
+                                           ? parsed_ints["alias_file_threshold"]
+                                           : static_cast<std::int64_t>(contracts::RelocateConfigView{}.alias_file_threshold);
+        const std::int64_t hard_max = parsed_ints.count("hard_max_links")
+                                          ? parsed_ints["hard_max_links"]
+                                          : static_cast<std::int64_t>(contracts::RelocateConfigView{}.hard_max_links);
+        if (threshold > hard_max) {
+            add_error(errors, "config.relocate",
+                      "alias_file_threshold(" + std::to_string(threshold) + ") 不得大于 hard_max_links(" +
+                          std::to_string(hard_max) +
+                          "): 文件数 < 阈值的组走逐文件链接时不再受硬上限约束(链接爆炸防护失效)");
         }
     }
     for (const auto& key : {"move_stall_timeout", "move_warn_after"}) {
@@ -745,12 +761,47 @@ void validate_relocate(const Json& spec, std::vector<std::string>& errors) {
         double bytes = 0.0;
         if (!parse_fsize(py_str(spec.at("low_space_warn")), bytes)) {
             add_error(errors, "config.relocate.low_space_warn", "无效大小格式: " + py_str(spec.at("low_space_warn")));
+        } else if (bytes < 0.0) {
+            add_error(errors, "config.relocate.low_space_warn", "不能为负数: " + py_str(spec.at("low_space_warn")));
         }
     }
-    if (spec.contains("verify") && !spec.at("verify").is_string()) {
-        add_error(errors, "config.relocate.verify", "必须是字符串");
+    if (spec.contains("verify")) {
+        if (!spec.at("verify").is_string()) {
+            add_error(errors, "config.relocate.verify", "必须是字符串");
+        } else {
+            std::string mode = py_str(spec.at("verify"));
+            mode.erase(0, mode.find_first_not_of(" \t\r\n"));
+            if (!mode.empty()) mode.erase(mode.find_last_not_of(" \t\r\n") + 1);
+            std::transform(mode.begin(), mode.end(), mode.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (mode != "size" && mode != "sample") {
+                add_error(errors, "config.relocate.verify",
+                          "取值非法: '" + py_str(spec.at("verify")) + "', 可选: size/sample");
+            }
+        }
     }
-    if (spec.contains("bt_backup") && !spec.at("bt_backup").is_string()) {
+    if (spec.contains("pending_tag")) {
+        const auto& raw = spec.at("pending_tag");
+        if (!raw.is_null() && !raw.is_string()) {
+            add_error(errors, "config.relocate.pending_tag", "须为字符串(留空 = 不打标签)");
+        } else if (raw.is_string()) {
+            const std::string tag = py_str(raw);
+            std::string trimmed = tag;
+            trimmed.erase(0, trimmed.find_first_not_of(" \t\r\n"));
+            if (!trimmed.empty()) trimmed.erase(trimmed.find_last_not_of(" \t\r\n") + 1);
+            if (!trimmed.empty()) {
+                if (trimmed.rfind("zRelocate", 0) != 0) {
+                    add_error(errors, "config.relocate.pending_tag",
+                              "必须落在保留命名空间(以 zRelocate 开头): '" + tag + "'");
+                }
+                if (trimmed.find(',') != std::string::npos) {
+                    add_error(errors, "config.relocate.pending_tag",
+                              "不能含逗号(qB 标签分隔符): '" + tag + "'");
+                }
+            }
+        }
+    }
+    if (spec.contains("bt_backup") && !spec.at("bt_backup").is_null() && !spec.at("bt_backup").is_string()) {
         add_error(errors, "config.relocate.bt_backup", "必须是字符串");
     }
 }
@@ -2032,6 +2083,41 @@ ConfigLoadResult load_config_file(const std::string& path) {
             const std::string tag = py_str(g.at("missing_tag"));
             if (!rp::trim_copy(tag).empty()) config->grouping.missing_tag = tag;
         }
+    }
+    if (cfg.contains("relocate") && cfg.at("relocate").is_object()) {
+        const auto& r = cfg.at("relocate");
+        auto& out = config->relocate;
+        bool b = false;
+        for (const char* key : {"enabled", "allow_uac", "assume_shared", "foreign_torrent"}) {
+            if (!r.contains(key) || !parse_bool(r.at(key), b)) continue;
+            if (std::string(key) == "enabled") out.enabled = b;
+            if (std::string(key) == "allow_uac") out.allow_uac = b;
+            if (std::string(key) == "assume_shared") out.assume_shared = b;
+            if (std::string(key) == "foreign_torrent") out.foreign_torrent = b;
+        }
+        std::int64_t n = 0;
+        if (r.contains("alias_file_threshold") && parse_int(r.at("alias_file_threshold"), n))
+            out.alias_file_threshold = static_cast<int>(n);
+        if (r.contains("hard_max_links") && parse_int(r.at("hard_max_links"), n))
+            out.hard_max_links = static_cast<int>(n);
+        if (r.contains("verify") && r.at("verify").is_string()) {
+            std::string mode = rp::trim_copy(py_str(r.at("verify")));
+            std::transform(mode.begin(), mode.end(), mode.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (!mode.empty()) out.verify = mode;
+        }
+        double seconds = 0.0;
+        if (r.contains("move_stall_timeout") && parse_time_value(py_str(r.at("move_stall_timeout")), seconds))
+            out.move_stall_timeout = seconds;
+        if (r.contains("move_warn_after") && parse_time_value(py_str(r.at("move_warn_after")), seconds))
+            out.move_warn_after = seconds;
+        double fsize = 0.0;
+        if (r.contains("low_space_warn") && parse_fsize(py_str(r.at("low_space_warn")), fsize))
+            out.low_space_warn = static_cast<std::int64_t>(fsize);
+        if (r.contains("pending_tag") && r.at("pending_tag").is_string())
+            out.pending_tag = rp::trim_copy(py_str(r.at("pending_tag")));
+        if (r.contains("bt_backup") && r.at("bt_backup").is_string())
+            out.bt_backup = rp::trim_copy(py_str(r.at("bt_backup")));
     }
 
     if (cfg.contains("trackers") && cfg.at("trackers").is_object()) {

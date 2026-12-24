@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -76,6 +77,21 @@ struct GroupingConfigView {
     bool cross_group_conflict_check = false;
 };
 
+struct RelocateConfigView {
+    bool enabled = false;
+    int alias_file_threshold = 8;
+    int hard_max_links = 2000;
+    std::string verify = "size";
+    bool allow_uac = true;
+    double move_stall_timeout = 600.0;
+    double move_warn_after = 7200.0;
+    std::int64_t low_space_warn = 10LL * 1024 * 1024 * 1024;
+    bool assume_shared = false;
+    std::string pending_tag;
+    std::string bt_backup;
+    bool foreign_torrent = true;
+};
+
 struct RuleView {
     std::string group;
     std::string name;
@@ -135,6 +151,7 @@ struct ConfigView {
     std::vector<RuleView> rules;
     EpisodeTagsConfigView add_episode_tags;
     GroupingConfigView grouping;
+    RelocateConfigView relocate;
     bool remove_similar_tags = false;
     std::string maintenance_tag_mode = "interval";
     std::vector<std::string> delete_tags;

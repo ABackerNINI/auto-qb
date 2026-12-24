@@ -1,7 +1,1338 @@
 #include "auto_qb/relocate/module.hpp"
 
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <filesystem>
+#include <iomanip>
+#include <sstream>
+#include <stdexcept>
+#include <system_error>
+
 namespace auto_qb::relocate {
 
+namespace {
+
+constexpr std::size_t kHistoryLimit = 100;
+
+std::string ascii_lower(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return value;
+}
+
+std::string trim_copy(std::string value) {
+    value.erase(0, value.find_first_not_of(" \t\r\n"));
+    if (!value.empty()) value.erase(value.find_last_not_of(" \t\r\n") + 1);
+    return value;
+}
+
+bool parse_flag(const std::string& raw) {
+    const std::string v = ascii_lower(trim_copy(raw));
+    return v == "1" || v == "true" || v == "yes" || v == "on";
+}
+
+std::string normalize_relative(std::string raw) {
+    std::replace(raw.begin(), raw.end(), '\\', '/');
+    while (!raw.empty() && raw.front() == '/') raw.erase(raw.begin());
+    std::string norm = trim_copy(raw);
+    // Collapse duplicate slashes and dot segments without resolving above the relative root.
+    const std::string marker = "/__rel__/";
+    std::string full = RelocateModule::normalize_path("/__rel__/" + norm, false);
+    if (full.rfind(marker, 0) == 0) return full.substr(marker.size());
+    if (full == "/__rel__") return "";
+    return norm;
+}
+
+std::string join_path(const std::string& base, const std::string& rel) {
+    const std::string b = RelocateModule::normalize_path(base, false);
+    const std::string r = normalize_relative(rel);
+    if (r.empty()) return b;
+    if (b.empty() || b == "/") return b + r;
+    return b + "/" + r;
+}
+
+std::string fnv1a_hex(const std::string& raw) {
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (unsigned char c : raw) {
+        hash ^= c;
+        hash *= 1099511628211ULL;
+    }
+    std::ostringstream out;
+    out << std::hex << std::setfill('0') << std::setw(16) << hash;
+    return out.str().substr(0, 12);
+}
+
+std::string first_3_join(const std::vector<std::string>& items) {
+    std::string out;
+    for (std::size_t i = 0; i < items.size() && i < 3; ++i) {
+        if (!out.empty()) out += ", ";
+        out += items[i];
+    }
+    if (items.size() > 3) out += " 等共 " + std::to_string(items.size()) + " 个";
+    return out;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- path helpers
+
+std::string RelocateModule::normalize_path(const std::string& path, bool fold_case) {
+    if (path.empty()) return "";
+    std::string s = path;
+    std::replace(s.begin(), s.end(), '\\', '/');
+    const bool unc = s.size() >= 2 && s[0] == '/' && s[1] == '/';
+    const bool absolute = !s.empty() && s[0] == '/';
+    std::vector<std::string> segments;
+    std::size_t i = 0;
+    while (i < s.size()) {
+        while (i < s.size() && s[i] == '/') ++i;
+        const std::size_t start = i;
+        while (i < s.size() && s[i] != '/') ++i;
+        if (start == i) break;
+        std::string seg = s.substr(start, i - start);
+        if (seg == ".") continue;
+        if (seg == "..") {
+            const std::size_t floor = unc ? 2 : 0;
+            if (segments.size() > floor && segments.back() != "..") {
+                segments.pop_back();
+            } else if (!absolute) {
+                segments.push_back(seg);
+            }
+            continue;
+        }
+        segments.push_back(std::move(seg));
+    }
+    if (!segments.empty() && segments.front().size() == 2 && segments.front()[1] == ':' &&
+        std::isalpha(static_cast<unsigned char>(segments.front()[0]))) {
+        segments.front()[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(segments.front()[0])));
+    }
+    std::string out;
+    if (unc) {
+        out = "//";
+        for (std::size_t k = 0; k < segments.size(); ++k) {
+            if (k) out += "/";
+            out += segments[k];
+        }
+        if (segments.empty()) out = "//";
+    } else {
+        if (absolute) out = "/";
+        for (std::size_t k = 0; k < segments.size(); ++k) {
+            if (k) out += "/";
+            out += segments[k];
+        }
+        if (out.empty()) out = absolute ? "/" : ".";
+    }
+    if (fold_case) out = ascii_lower(out);
+    return out;
+}
+
+bool RelocateModule::is_windows_style(const std::string& normalized) {
+    if (normalized.size() >= 2 && normalized[0] == '/' && normalized[1] == '/') return true;
+    return normalized.size() >= 2 && normalized[1] == ':' &&
+           std::isalpha(static_cast<unsigned char>(normalized[0]));
+}
+
+bool RelocateModule::is_unc_path(const std::string& normalized) {
+    return normalized.size() > 2 && normalized[0] == '/' && normalized[1] == '/';
+}
+
+std::string RelocateModule::normalize_for_compare(const std::string& path) {
+    const std::string raw_norm = normalize_path(path, false);
+#if defined(_WIN32)
+    const bool fold = true;
+#else
+    const bool fold = is_windows_style(raw_norm);
+#endif
+    return normalize_path(path, fold);
+}
+
+bool RelocateModule::paths_equal(const std::string& a, const std::string& b) {
+    return normalize_for_compare(a) == normalize_for_compare(b);
+}
+
+std::string RelocateModule::volume_of(const std::string& path) {
+    std::string norm = normalize_path(path, false);
+    if (norm.size() >= 2 && norm[1] == ':' && std::isalpha(static_cast<unsigned char>(norm[0]))) {
+        return ascii_lower(norm.substr(0, 2));
+    }
+    if (norm.size() >= 2 && norm[0] == '/' && norm[1] == '/') {
+        const std::size_t first = 2;
+        const std::size_t second_slash = norm.find('/', first);
+        if (second_slash == std::string::npos) return ascii_lower(norm);
+        const std::size_t third_slash = norm.find('/', second_slash + 1);
+        return ascii_lower(norm.substr(0, third_slash == std::string::npos ? norm.size() : third_slash));
+    }
+    if (!norm.empty() && norm[0] == '/') return "/";
+    return "";
+}
+
+bool RelocateModule::same_volume(const std::string& a, const std::string& b) {
+    const std::string va = volume_of(a);
+    const std::string vb = volume_of(b);
+    if (va.empty() && vb.empty()) return true;
+    return ascii_lower(va) == ascii_lower(vb);
+}
+
+bool RelocateModule::within(const std::string& scope, const std::string& path) {
+    const std::string s = normalize_for_compare(scope);
+    const std::string p = normalize_for_compare(path);
+    if (s.empty() || s == ".") return false;
+    if (p == s) return true;
+    if (s == "/") return !p.empty() && p[0] == '/';
+    return p.rfind(s + "/", 0) == 0;
+}
+
+std::string RelocateModule::content_root_rel(const std::vector<std::string>& files) {
+    std::vector<std::string> rels;
+    for (const auto& f : files) {
+        const std::string r = normalize_relative(f);
+        if (!r.empty()) rels.push_back(r);
+    }
+    if (rels.empty()) return "";
+    bool all_flat = true;
+    for (const auto& r : rels) {
+        if (r.find('/') != std::string::npos) {
+            all_flat = false;
+            break;
+        }
+    }
+    if (all_flat) return "";
+    std::set<std::string> firsts;
+    for (const auto& r : rels) firsts.insert(r.substr(0, r.find('/')));
+    if (firsts.size() == 1) return *firsts.begin();
+    return "";
+}
+
+std::string RelocateModule::job_id_for(const std::string& mover, const std::string& source, const std::string& target) {
+    return "jr-" + fnv1a_hex(mover + "|" + normalize_for_compare(source) + "|" + normalize_for_compare(target));
+}
+
+std::string RelocateModule::phase_name(RelocateJobPhase phase) {
+    switch (phase) {
+        case RelocateJobPhase::Pending: return "pending";
+        case RelocateJobPhase::Moving: return "moving";
+        case RelocateJobPhase::Completed: return "completed";
+        case RelocateJobPhase::Failed: return "failed";
+        case RelocateJobPhase::Cancelled: return "cancelled";
+    }
+    return "unknown";
+}
+
+std::string RelocateModule::form_name(RelocateForm form) {
+    switch (form) {
+        case RelocateForm::Direct: return "direct";
+        case RelocateForm::FileLinks: return "file_links";
+        case RelocateForm::DirAlias: return "dir_alias";
+        case RelocateForm::Reject: return "reject";
+    }
+    return "unknown";
+}
+
+std::string RelocateModule::verdict_name(RelocateVerdict verdict) {
+    switch (verdict) {
+        case RelocateVerdict::Ok: return "ok";
+        case RelocateVerdict::Confirm: return "confirm";
+        case RelocateVerdict::Blocked: return "blocked";
+    }
+    return "unknown";
+}
+
+// ---------------------------------------------------------------- local filesystem port
+
+PathKind LocalRelocateFs::probe(const std::string& path) {
+    if (path.empty()) return PathKind::Unknown;
+    std::error_code ec;
+    const auto st = std::filesystem::symlink_status(path, ec);
+    if (ec) {
+        if (ec == std::errc::no_such_file_or_directory || ec == std::errc::not_a_directory) return PathKind::Missing;
+        return PathKind::Unknown;
+    }
+    if (st.type() == std::filesystem::file_type::not_found) return PathKind::Missing;
+    if (st.type() == std::filesystem::file_type::directory) return PathKind::Directory;
+    return PathKind::File;
+}
+
+std::vector<DirEntry> LocalRelocateFs::list(const std::string& path) {
+    std::vector<DirEntry> out;
+    std::error_code ec;
+    std::filesystem::directory_iterator it(path, std::filesystem::directory_options::skip_permission_denied, ec);
+    if (ec) return out;
+    for (const auto& entry : it) {
+        DirEntry d;
+        d.name = entry.path().filename().string();
+        std::error_code stat_ec;
+        const auto st = entry.symlink_status(stat_ec);
+        if (!stat_ec) {
+            d.is_symlink = std::filesystem::is_symlink(st);
+            d.is_dir = std::filesystem::is_directory(st);
+            if (!d.is_dir && !d.is_symlink) {
+                std::error_code size_ec;
+                const auto sz = entry.file_size(size_ec);
+                if (!size_ec) d.size = static_cast<std::int64_t>(sz);
+            }
+        }
+        out.push_back(std::move(d));
+    }
+    return out;
+}
+
+std::optional<std::int64_t> LocalRelocateFs::free_space(const std::string& path) {
+    if (path.empty()) return std::nullopt;
+    std::filesystem::path current(path);
+    std::error_code ec;
+    while (!current.empty()) {
+        const auto st = std::filesystem::symlink_status(current, ec);
+        if (!ec && st.type() != std::filesystem::file_type::not_found) break;
+        const auto parent = current.parent_path();
+        if (parent == current) break;
+        current = parent;
+    }
+    if (current.empty()) return std::nullopt;
+    const auto info = std::filesystem::space(current, ec);
+    if (ec) return std::nullopt;
+    return static_cast<std::int64_t>(info.available);
+}
+
+bool LocalRelocateFs::move_tree(const std::string& source, const std::string& target, std::string& error) {
+    const std::filesystem::path src(source);
+    const std::filesystem::path dst(target);
+    std::error_code ec;
+    if (!std::filesystem::exists(src, ec)) {
+        error = "源路径不存在: " + source;
+        return false;
+    }
+    if (std::filesystem::exists(dst, ec)) {
+        error = "目标路径已存在: " + target;
+        return false;
+    }
+    if (src == dst) {
+        error = "源与目标相同: " + source;
+        return false;
+    }
+    std::filesystem::create_directories(dst.parent_path(), ec);
+    if (ec) {
+        error = "创建目标父目录失败: " + ec.message();
+        return false;
+    }
+    std::filesystem::rename(src, dst, ec);
+    if (!ec) return true;
+    ec.clear();
+    const bool copy_ok = std::filesystem::is_directory(src, ec)
+                             ? (std::filesystem::copy(src, dst,
+                                                      std::filesystem::copy_options::recursive |
+                                                          std::filesystem::copy_options::copy_symlinks,
+                                                      ec),
+                                !ec)
+                             : (std::filesystem::copy_file(src, dst, std::filesystem::copy_options::none, ec), !ec);
+    if (!copy_ok) {
+        std::error_code cleanup_ec;
+        std::filesystem::remove_all(dst, cleanup_ec);
+        error = "跨盘复制失败: " + ec.message();
+        return false;
+    }
+    std::error_code remove_ec;
+    std::filesystem::remove_all(src, remove_ec);
+    if (remove_ec) {
+        std::error_code cleanup_ec;
+        std::filesystem::remove_all(dst, cleanup_ec);
+        error = "移除源路径失败: " + remove_ec.message();
+        return false;
+    }
+    return true;
+}
+
+bool LocalRelocateFs::remove_empty_dirs(const std::string& root) {
+    std::error_code ec;
+    const std::filesystem::path root_path(root);
+    if (!std::filesystem::is_directory(root_path, ec)) return true;
+    std::vector<std::filesystem::path> dirs;
+    for (std::filesystem::recursive_directory_iterator it(
+             root_path, std::filesystem::directory_options::skip_permission_denied, ec),
+         end;
+         !ec && it != end; it.increment(ec)) {
+        std::error_code st_ec;
+        if (it->is_directory(st_ec) && !it->is_symlink(st_ec)) dirs.push_back(it->path());
+    }
+    std::sort(dirs.begin(), dirs.end(), [](const auto& a, const auto& b) {
+        return a.string().size() > b.string().size();
+    });
+    bool ok = true;
+    for (const auto& dir : dirs) {
+        std::error_code dir_ec;
+        if (std::filesystem::is_empty(dir, dir_ec) && !dir_ec) {
+            std::error_code rem_ec;
+            std::filesystem::remove(dir, rem_ec);
+            if (rem_ec) ok = false;
+        }
+    }
+    return ok;
+}
+
+// ---------------------------------------------------------------- module wiring
+
+RelocateModule::RelocateModule() {
+    owned_fs_ = std::make_unique<LocalRelocateFs>();
+    fs_ = owned_fs_.get();
+}
+
+RelocateModule::RelocateModule(std::shared_ptr<const contracts::ConfigView> config,
+                               contracts::TorrentReadModel& torrents,
+                               contracts::WriteActionsPort& writes,
+                               contracts::QbReadPort* qb,
+                               RelocateFsPort* fs,
+                               contracts::TransferPort* transfer,
+                               contracts::OpsPort* ops,
+                               contracts::GroupingPort* grouping)
+    : config_(std::move(config)),
+      torrents_(&torrents),
+      writes_(&writes),
+      qb_(qb),
+      fs_(fs),
+      transfer_(transfer),
+      ops_(ops),
+      grouping_(grouping) {
+    if (!fs_) {
+        owned_fs_ = std::make_unique<LocalRelocateFs>();
+        fs_ = owned_fs_.get();
+    }
+}
+
 const char* RelocateModule::module_name() { return "relocate"; }
+
+const contracts::RelocateConfigView& RelocateModule::config() const {
+    static const contracts::RelocateConfigView kDefault;
+    return config_ ? config_->relocate : kDefault;
+}
+
+double RelocateModule::now() const {
+    if (clock_) return clock_();
+    return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+void RelocateModule::set_clock(std::function<double()> clock) { clock_ = std::move(clock); }
+
+void RelocateModule::set_state_slice(RelocateStatePort& slice) {
+    slice_ = &slice;
+    apply_state(slice.get());
+}
+
+void RelocateModule::set_group_members_provider(GroupMembersProvider provider) {
+    group_members_ = std::move(provider);
+}
+
+void RelocateModule::apply_state(const RelocateState& state) { state_ = state; }
+
+void RelocateModule::commit_state() {
+    if (slice_) slice_->set(state_);
+}
+
+PathKind RelocateModule::probe_kind(const std::string& path) const {
+    if (!fs_) return PathKind::Unknown;
+    return fs_->probe(path);
+}
+
+std::vector<DirEntry> RelocateModule::list_dir(const std::string& path) const {
+    if (!fs_) return {};
+    return fs_->list(path);
+}
+
+std::optional<std::int64_t> RelocateModule::free_space_of(const std::string& path) const {
+    if (!fs_) return std::nullopt;
+    return fs_->free_space(path);
+}
+
+// ---------------------------------------------------------------- precheck / plan
+
+bool RelocateModule::source_files(const RelocateRequest& request, const contracts::Torrent& rep,
+                                  std::vector<std::string>& files,
+                                  std::map<std::string, std::int64_t>& sizes,
+                                  std::vector<std::string>& unknown_sizes) const {
+    files.clear();
+    sizes.clear();
+    unknown_sizes.clear();
+    auto load_remote = [&](std::map<std::string, std::int64_t>& out) {
+        if (!qb_) return false;
+        try {
+            const auto remote = qb_->torrents_files(rep.id);
+            for (const auto& f : remote) {
+                const std::string rel = normalize_relative(f.name);
+                if (rel.empty()) continue;
+                out[rel] = f.size;
+            }
+        } catch (...) {
+            return false;
+        }
+        return true;
+    };
+    if (!request.files.empty() || !request.file_sizes.empty()) {
+        // Normalize caller-supplied size keys (backslashes/trailing slashes collapse to the same key).
+        std::map<std::string, std::int64_t> supplied;
+        for (const auto& [raw, size] : request.file_sizes) {
+            const std::string rel = normalize_relative(raw);
+            if (!rel.empty()) supplied[rel] = size;
+        }
+        std::vector<std::string> requested = request.files;
+        if (requested.empty()) {
+            for (const auto& [rel, _size] : supplied) requested.push_back(rel);
+        }
+        std::set<std::string> requested_norm;
+        for (const auto& raw : requested) {
+            const std::string rel = normalize_relative(raw);
+            if (!rel.empty()) requested_norm.insert(rel);
+        }
+        // A partial/mismatched size map must not silently pass as complete metadata.
+        if (!request.files.empty() && !supplied.empty()) {
+            for (const auto& [rel, _size] : supplied) {
+                if (!requested_norm.contains(rel)) return false;
+            }
+        }
+        std::set<std::string> seen;
+        bool need_remote = false;
+        for (const auto& raw : requested) {
+            const std::string rel = normalize_relative(raw);
+            if (rel.empty() || !seen.insert(rel).second) continue;
+            files.push_back(rel);
+            if (auto it = supplied.find(rel); it != supplied.end()) {
+                sizes[rel] = it->second;
+            } else {
+                sizes[rel] = 0;
+                need_remote = true;
+            }
+        }
+        if (files.empty()) return false;
+        if (need_remote) {
+            std::map<std::string, std::int64_t> remote_sizes;
+            load_remote(remote_sizes);
+            for (const auto& rel : files) {
+                if (supplied.contains(rel)) continue;
+                auto it = remote_sizes.find(rel);
+                if (it != remote_sizes.end()) {
+                    sizes[rel] = it->second;
+                } else {
+                    unknown_sizes.push_back(rel);
+                }
+            }
+        }
+        std::sort(files.begin(), files.end());
+        return true;
+    }
+    if (!qb_) return false;
+    std::vector<contracts::TorrentFile> remote;
+    try {
+        remote = qb_->torrents_files(rep.id);
+    } catch (...) {
+        return false;
+    }
+    std::set<std::string> seen;
+    for (const auto& f : remote) {
+        const std::string rel = normalize_relative(f.name);
+        if (rel.empty() || !seen.insert(rel).second) continue;
+        files.push_back(rel);
+        sizes[rel] = f.size;
+    }
+    std::sort(files.begin(), files.end());
+    return !files.empty();
+}
+
+bool RelocateModule::active_job_conflict(const RelocatePlan& plan) const {
+    for (const auto& [job_id, job] : state_.jobs) {
+        if (job.phase != RelocateJobPhase::Pending && job.phase != RelocateJobPhase::Moving) continue;
+        for (const auto& h : plan.hashes) {
+            if (std::find(job.hashes.begin(), job.hashes.end(), h) != job.hashes.end()) return true;
+        }
+        for (const auto& a : {job.source, job.target}) {
+            for (const auto& b : {plan.source, plan.target}) {
+                if (a.empty() || b.empty()) continue;
+                if (paths_equal(a, b) || within(a, b) || within(b, a)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+RelocatePlan RelocateModule::build_plan(const RelocateRequest& request, bool& files_ok) const {
+    files_ok = false;
+    RelocatePlan plan;
+    plan.target = request.target.empty() ? "" : normalize_path(request.target, false);
+    for (const auto& h : request.hashes) {
+        if (h.empty()) continue;
+        if (std::find(plan.hashes.begin(), plan.hashes.end(), h) == plan.hashes.end()) plan.hashes.push_back(h);
+    }
+    plan.member_count = plan.hashes.size();
+    auto add_reason = [&](const std::string& gate, RelocateVerdict cls, const std::string& text) {
+        plan.reasons.push_back(RelocateReason{gate, cls, text});
+        if (cls == RelocateVerdict::Confirm) plan.needs_confirm = true;
+    };
+
+    if (!config().enabled) {
+        add_reason("disabled", RelocateVerdict::Blocked, "整组迁移未启用(config.relocate.enabled=false)");
+        plan.verdict = RelocateVerdict::Blocked;
+        return plan;
+    }
+    if (plan.hashes.empty()) {
+        add_reason("empty_hashes", RelocateVerdict::Blocked, "迁移请求未指定任何种子");
+        plan.verdict = RelocateVerdict::Blocked;
+        return plan;
+    }
+    if (plan.target.empty()) {
+        add_reason("invalid_target", RelocateVerdict::Blocked, "目标路径为空");
+        plan.verdict = RelocateVerdict::Blocked;
+        return plan;
+    }
+    if (!torrents_) {
+        add_reason("gone", RelocateVerdict::Blocked, "TorrentReadModel 未接入");
+        plan.verdict = RelocateVerdict::Blocked;
+        return plan;
+    }
+    contracts::Torrent rep;
+    bool have_rep = false;
+    for (const auto& h : plan.hashes) {
+        auto found = torrents_->find(h);
+        if (!found) {
+            add_reason("gone", RelocateVerdict::Blocked, "种子已不在客户端: " + h);
+            plan.verdict = RelocateVerdict::Blocked;
+            return plan;
+        }
+        if (!have_rep) {
+            rep = *found;
+            have_rep = true;
+        }
+        const std::string state = ascii_lower(found->state);
+        if (state.find("moving") != std::string::npos) {
+            add_reason("moving", RelocateVerdict::Blocked, "成员正处于 qB 搬迁态: " + h);
+        }
+        if (found->auto_tmm) {
+            add_reason("auto_tmm", RelocateVerdict::Blocked, "成员由 qB 自动管理(AutoTMM): " + h);
+        }
+        if (found->progress < 1.0) {
+            add_reason("incomplete", RelocateVerdict::Blocked, "成员尚未完成(progress<1): " + h);
+        }
+    }
+    plan.mover = plan.hashes.front();
+    std::string source_raw = request.save_path.empty() ? rep.save_path : request.save_path;
+    plan.source = normalize_path(source_raw, false);
+    if (plan.source.empty()) {
+        add_reason("source_unknown", RelocateVerdict::Blocked, "源保存路径为空");
+    }
+    for (const auto& h : plan.hashes) {
+        auto found = torrents_->find(h);
+        if (found && !paths_equal(found->save_path, source_raw)) {
+            add_reason("source_mismatch", RelocateVerdict::Blocked,
+                       "所选成员保存路径不一致, 不能作为同一迁移组: " + h);
+            break;
+        }
+    }
+
+    if (active_job_conflict(plan)) {
+        add_reason("unfinished", RelocateVerdict::Blocked, "该组或路径存在未收尾迁移作业, 请等待或先取消");
+    }
+
+    // Partial-group detection via the grouping read provider.
+    plan.group_members = plan.hashes;
+    if (group_members_) {
+        std::set<std::string> all;
+        for (const auto& h : plan.hashes) {
+            auto members = group_members_(h);
+            for (const auto& m : members) {
+                if (!m.empty()) all.insert(m);
+            }
+            all.insert(h);
+        }
+        plan.group_members.assign(all.begin(), all.end());
+        std::set<std::string> selected(plan.hashes.begin(), plan.hashes.end());
+        for (const auto& m : plan.group_members) {
+            if (!selected.contains(m)) plan.partial_missing_hashes.push_back(m);
+        }
+        if (!plan.partial_missing_hashes.empty()) {
+            plan.partial_group = true;
+            add_reason("partial_group", RelocateVerdict::Confirm,
+                       "仅选择了组内 " + std::to_string(plan.hashes.size()) + "/" +
+                           std::to_string(plan.group_members.size()) + " 个成员, 缺失: " +
+                           first_3_join(plan.partial_missing_hashes) + " —— 部分组迁移需显式确认");
+            plan.notes.push_back("部分组迁移不会移动未选成员, 可能造成同组路径分裂");
+        }
+    }
+
+    // Idempotent branch: already at target.
+    if (!plan.source.empty() && paths_equal(plan.source, plan.target)) {
+        plan.already_at_target = true;
+        plan.notes.push_back("所有成员已在目标位置(幂等): 无需迁移");
+        plan.verdict = plan.needs_confirm ? RelocateVerdict::Confirm : RelocateVerdict::Ok;
+        return plan;
+    }
+    if (!plan.source.empty() &&
+        (within(plan.source, plan.target) || within(plan.target, plan.source))) {
+        add_reason("target_nested", RelocateVerdict::Blocked,
+                   "目标与源路径互相嵌套(含父子目录), 迁移会造成路径递归或数据覆盖");
+    }
+
+    plan.overwrite_requested = request.overwrite;
+    std::vector<std::string> files;
+    std::map<std::string, std::int64_t> sizes;
+    std::vector<std::string> unknown_sizes;
+    if (!source_files(request, rep, files, sizes, unknown_sizes)) {
+        add_reason("files_unknown", RelocateVerdict::Blocked, "无法读取文件列表或文件/大小映射不一致, 不能判定迁移内容");
+        plan.verdict = RelocateVerdict::Blocked;
+        return plan;
+    }
+    files_ok = true;
+    plan.files = std::move(files);
+    plan.file_sizes = std::move(sizes);
+    plan.unknown_size_files = std::move(unknown_sizes);
+    plan.size_unknown = !plan.unknown_size_files.empty();
+    plan.file_count = plan.files.size();
+    for (const auto& [name, size] : plan.file_sizes) {
+        if (size > 0) plan.total_bytes += size;
+    }
+    plan.needed_bytes = plan.total_bytes;
+    plan.content_rel = content_root_rel(plan.files);
+    plan.content_source = plan.content_rel.empty() ? plan.source : join_path(plan.source, plan.content_rel);
+    plan.content_target = plan.content_rel.empty() ? plan.target : join_path(plan.target, plan.content_rel);
+
+    // Source side three states: declared file or .!qB twin.
+    const PathKind source_root_kind = probe_kind(plan.content_source);
+    if (source_root_kind == PathKind::Unknown) {
+        plan.source_unknown = true;
+        add_reason("source_unknown", RelocateVerdict::Blocked, "源路径存在性不可判定: " + plan.content_source);
+    } else if (source_root_kind == PathKind::File && !plan.content_rel.empty()) {
+        add_reason("source_type", RelocateVerdict::Blocked, "源内容根应为目录但实际是文件: " + plan.content_source);
+    }
+    for (const auto& file : plan.files) {
+        const std::string full = join_path(plan.source, file);
+        const PathKind kind = probe_kind(full);
+        if (kind == PathKind::Missing) {
+            const PathKind twin = probe_kind(full + ".!qB");
+            if (twin == PathKind::File || twin == PathKind::Directory) {
+                plan.qb_temp = true;
+                plan.notes.push_back("文件处于 .!qB 未落定态: " + file);
+            } else if (twin == PathKind::Unknown) {
+                plan.source_unknown = true;
+                plan.unknown_files.push_back(file);
+            } else {
+                plan.source_missing = true;
+                plan.missing_files.push_back(file);
+            }
+        } else if (kind == PathKind::Unknown) {
+            plan.source_unknown = true;
+            plan.unknown_files.push_back(file);
+        }
+    }
+    if (plan.qb_temp) {
+        add_reason("qb_temp", RelocateVerdict::Blocked, "存在 .!qB 未落定文件, 数据尚未落定不能迁移");
+    }
+    if (!plan.unknown_files.empty()) {
+        add_reason("source_unknown", RelocateVerdict::Blocked,
+                   "源文件存在性不可判定: " + first_3_join(plan.unknown_files));
+    }
+    if (!plan.missing_files.empty()) {
+        add_reason("source_missing", RelocateVerdict::Blocked,
+                   "源文件缺失(原名与 .!qB 孪生均不存在): " + first_3_join(plan.missing_files) +
+                       " —— qB 对读不到的源文件会忽略并算成功, 保守拒绝零搬移假成功");
+    }
+
+    // Target side: type, existence, conflict, overwrite protection.
+    const PathKind target_kind = probe_kind(plan.target);
+    if (target_kind == PathKind::Unknown) {
+        add_reason("target_unknown", RelocateVerdict::Blocked, "目标路径存在性不可判定: " + plan.target);
+    } else if (target_kind == PathKind::File) {
+        add_reason("target_type", RelocateVerdict::Blocked, "目标路径已存在但不是目录: " + plan.target);
+    } else if (target_kind == PathKind::Directory) {
+        plan.target_exists = true;
+        const auto entries = list_dir(plan.target);
+        if (!entries.empty()) plan.target_conflict = true;
+        for (const auto& file : plan.files) {
+            const PathKind child = probe_kind(join_path(plan.target, file));
+            if (child != PathKind::Missing) {
+                plan.target_conflict = true;
+                break;
+            }
+        }
+        if (plan.target_conflict) {
+            // Python semantics: target_conflict is always a hard block. Overwrite is not
+            // executable through the filesystem/transfer contract (move_tree never overwrites),
+            // so accepting overwrite+confirm here would fail mid-move; keep it blocked.
+            add_reason("target_conflict", RelocateVerdict::Blocked,
+                       "目标已存在同名内容或非空目录, 覆盖保护默认拒绝: " + plan.target);
+        } else if (!entries.empty() || plan.target_exists) {
+            plan.notes.push_back("目标目录已存在但为空, 可继续迁移");
+        }
+    }
+
+    // Volume/space protection.
+    plan.cross_drive = !same_volume(plan.source, plan.target);
+    plan.target_free = free_space_of(plan.target);
+    if (plan.cross_drive) {
+        if (plan.size_unknown) {
+            plan.space_ok = false;
+            add_reason("space", RelocateVerdict::Blocked,
+                       "跨盘迁移存在无法确认大小的文件(保守拒绝, 不按 0 字节放行): " +
+                           first_3_join(plan.unknown_size_files));
+        } else if (!plan.target_free.has_value()) {
+            plan.space_ok = false;
+            add_reason("space", RelocateVerdict::Blocked, "跨盘迁移目标卷剩余空间不可判定");
+        } else if (*plan.target_free < plan.total_bytes) {
+            plan.space_ok = false;
+            add_reason("space", RelocateVerdict::Blocked,
+                       "目标卷剩余 " + std::to_string(*plan.target_free) + " 字节 < 本组数据 " +
+                           std::to_string(plan.total_bytes) + " 字节, 空间不足");
+        } else {
+            plan.notes.push_back("源与目标跨盘: 走复制并校验目标卷剩余空间");
+        }
+    } else {
+        plan.notes.push_back("源与目标同卷: rename 不占额外空间, 空间预检不适用");
+    }
+
+    // Form planning (threshold/hard_max). Alias link building itself is a later slice.
+    const bool multi = plan.hashes.size() > 1;
+    const std::size_t threshold = static_cast<std::size_t>(std::max(1, config().alias_file_threshold));
+    const std::size_t hard_max = static_cast<std::size_t>(std::max(1, config().hard_max_links));
+    const bool exclusive = !plan.content_rel.empty();
+    if (!multi) {
+        plan.form = RelocateForm::Direct;
+        plan.notes.push_back("单成员组: 直接迁移, 不需要别名");
+    } else if (plan.file_count >= threshold && exclusive) {
+        plan.form = RelocateForm::DirAlias;
+        add_reason("form_confirm", RelocateVerdict::Confirm,
+                   "文件数 " + std::to_string(plan.file_count) + " >= 阈值 " + std::to_string(threshold) +
+                       " 且内容根目录专属: 目录别名形态需确认");
+        plan.notes.push_back("alias link build/finalize is deferred to a later slice; core move uses direct transfer");
+    } else if (plan.file_count > hard_max) {
+        plan.form = RelocateForm::Reject;
+        add_reason("form_limit", RelocateVerdict::Blocked,
+                   "文件数 " + std::to_string(plan.file_count) + " 超过逐文件链接硬上限 " +
+                       std::to_string(hard_max));
+    } else {
+        plan.form = RelocateForm::FileLinks;
+        plan.notes.push_back("多成员组: 逐文件链接形态规划(别名本体留待后续切片), 核心执行直接搬移内容根");
+    }
+
+    plan.verdict = RelocateVerdict::Ok;
+    for (const auto& r : plan.reasons) {
+        if (r.cls == RelocateVerdict::Blocked) {
+            plan.verdict = RelocateVerdict::Blocked;
+            break;
+        }
+        if (r.cls == RelocateVerdict::Confirm) plan.verdict = RelocateVerdict::Confirm;
+    }
+    if (plan.verdict == RelocateVerdict::Confirm) plan.needs_confirm = true;
+    return plan;
+}
+
+RelocatePlan RelocateModule::precheck(const RelocateRequest& request) const {
+    bool files_ok = false;
+    return build_plan(request, files_ok);
+}
+
+// ---------------------------------------------------------------- execution ports
+
+bool RelocateModule::transfer_move(const RelocatePlan& plan, const std::string& job_id, bool rollback,
+                                   bool dry_run, std::string& error) const {
+    if (dry_run) return true;
+    if (transfer_) {
+        contracts::RuleActionRequest req;
+        req.action = rollback ? "relocate_rollback" : "relocate_move";
+        req.hash = plan.mover;
+        req.scalar = plan.target;
+        req.params["src"] = plan.content_source;
+        req.params["dst"] = plan.content_target;
+        req.params["save_path"] = plan.source;
+        req.params["target"] = plan.target;
+        req.params["job_id"] = job_id;
+        req.list = plan.files;
+        req.dry_run = false;
+        const auto outcome = transfer_->run_action(req);
+        if (outcome.supported()) {
+            if (outcome.ok()) return true;
+            error = outcome.message.empty() ? "TransferPort 返回未成功" : outcome.message;
+            return false;
+        }
+    }
+    if (!fs_) {
+        error = "RelocateFsPort 未接入";
+        return false;
+    }
+    if (rollback) {
+        if (!plan.content_rel.empty()) {
+            return fs_->move_tree(plan.content_target, plan.content_source, error);
+        }
+        bool ok = true;
+        for (const auto& file : plan.files) {
+            const std::string from = join_path(plan.target, file);
+            const std::string to = join_path(plan.source, file);
+            if (fs_->probe(from) == PathKind::Missing) continue;
+            std::string one_error;
+            if (!fs_->move_tree(from, to, one_error)) {
+                ok = false;
+                error = one_error;
+            }
+        }
+        return ok;
+    }
+    if (!plan.content_rel.empty()) {
+        return fs_->move_tree(plan.content_source, plan.content_target, error);
+    }
+    bool ok = true;
+    for (const auto& file : plan.files) {
+        const std::string from = join_path(plan.source, file);
+        const std::string to = join_path(plan.target, file);
+        std::string one_error;
+        if (!fs_->move_tree(from, to, one_error)) {
+            ok = false;
+            error = one_error;
+            break;
+        }
+    }
+    return ok;
+}
+
+bool RelocateModule::cleanup_empty_dirs(const RelocatePlan& plan) {
+    if (ops_) {
+        contracts::RuleActionRequest req;
+        req.action = "relocate_cleanup_empty_dirs";
+        req.scalar = plan.source;
+        req.params["path"] = plan.source;
+        req.dry_run = false;
+        const auto outcome = ops_->run_action(req);
+        if (outcome.supported()) return outcome.ok();
+    }
+    if (!fs_) return false;
+    return fs_->remove_empty_dirs(plan.source);
+}
+
+std::size_t RelocateModule::regroup_members(const std::vector<std::string>& hashes) {
+    if (!grouping_) return 0;
+    std::size_t count = 0;
+    for (const auto& h : hashes) {
+        contracts::RuleActionRequest req;
+        req.action = "regroup";
+        req.hash = h;
+        const auto outcome = grouping_->run_action(req);
+        if (outcome.supported() && outcome.ok()) ++count;
+    }
+    return count;
+}
+
+void RelocateModule::append_history(RelocateHistoryEntry entry) {
+    state_.history.push_back(std::move(entry));
+    if (state_.history.size() > kHistoryLimit) {
+        state_.history.erase(state_.history.begin(), state_.history.begin() +
+                                                           static_cast<std::ptrdiff_t>(state_.history.size() - kHistoryLimit));
+    }
+}
+
+RelocateOutcome RelocateModule::execute(const RelocateRequest& request) {
+    RelocateOutcome out;
+    if (!config().enabled) {
+        out.ok = false;
+        out.status = "error";
+        out.code = "relocate_disabled";
+        out.message = "整组迁移未启用(config.relocate.enabled=false)";
+        return out;
+    }
+    bool files_ok = false;
+    RelocatePlan plan = build_plan(request, files_ok);
+    out.plan = plan;
+    out.needs_confirm = plan.needs_confirm;
+    if (plan.already_at_target) {
+        out.ok = true;
+        out.status = "skipped";
+        out.code = "already_at_target";
+        out.message = "所有成员已在目标位置(幂等)";
+        return out;
+    }
+    if (plan.verdict == RelocateVerdict::Blocked) {
+        out.ok = false;
+        out.status = "error";
+        for (const auto& r : plan.reasons) {
+            if (r.cls == RelocateVerdict::Blocked) {
+                out.code = r.gate;
+                out.message = r.text;
+                break;
+            }
+        }
+        return out;
+    }
+    const std::string job_id = job_id_for(plan.mover, plan.source, plan.target);
+    out.job_id = job_id;
+    if (plan.partial_group || plan.needs_confirm) out.needs_confirm = true;
+
+    if (request.dry_run) {
+        out.ok = true;
+        out.status = "dry_run";
+        out.code = "dry_run";
+        out.message = "dry_run: 零写入; verdict=" + verdict_name(plan.verdict) +
+                      " form=" + form_name(plan.form) + "; target=" + plan.target +
+                      " source=" + plan.source + " overwrite=" + (plan.overwrite_requested ? "1" : "0");
+        return out;
+    }
+    if (plan.needs_confirm && !request.confirm) {
+        out.ok = false;
+        out.status = "error";
+        if (plan.partial_group) {
+            out.code = "partial_group";
+        } else if (plan.overwrite_requires_confirm) {
+            out.code = "overwrite";
+        } else {
+            out.code = "needs_confirm";
+        }
+        for (const auto& r : plan.reasons) {
+            if (r.cls == RelocateVerdict::Confirm) {
+                out.message = r.text;
+                break;
+            }
+        }
+        if (out.message.empty()) out.message = "迁移需要显式确认";
+        return out;
+    }
+    if (!writes_) {
+        out.ok = false;
+        out.status = "error";
+        out.code = "port_missing";
+        out.message = "WriteActionsPort 未接入";
+        return out;
+    }
+
+    auto existing = state_.jobs.find(job_id);
+    if (existing != state_.jobs.end() && existing->second.phase == RelocateJobPhase::Completed &&
+        !request.force_rerun) {
+        out.ok = true;
+        out.status = "skipped";
+        out.code = "already_completed";
+        out.message = "同一迁移已完成(幂等去重): " + job_id;
+        return out;
+    }
+
+    const double started = now();
+    RelocateJob job;
+    if (existing != state_.jobs.end()) job = existing->second;
+    job.job_id = job_id;
+    job.hashes = plan.hashes;
+    job.mover = plan.mover;
+    job.source = plan.source;
+    job.target = plan.target;
+    job.content_source = plan.content_source;
+    job.content_target = plan.content_target;
+    job.form = form_name(plan.form);
+    job.files = plan.files;
+    job.file_sizes = plan.file_sizes;
+    job.overwrite = request.overwrite;
+    job.attempts = (existing != state_.jobs.end() ? existing->second.attempts : 0) + 1;
+    job.phase = RelocateJobPhase::Pending;
+    job.rolled_back = false;
+    job.save_path_updated = false;
+    job.cleanup_done = false;
+    job.regrouped = false;
+    job.last_error.clear();
+    job.created_at = existing != state_.jobs.end() && existing->second.created_at > 0 ? existing->second.created_at : started;
+    job.updated_at = started;
+    state_.jobs[job_id] = job;
+    commit_state();
+
+    const int attempt = job.attempts;
+    std::string move_error;
+    if (!transfer_move(plan, job_id, false, false, move_error)) {
+        std::string rollback_error;
+        const bool rolled_back = transfer_move(plan, job_id, true, false, rollback_error);
+        job.phase = RelocateJobPhase::Failed;
+        job.rolled_back = rolled_back;
+        job.last_error = "移动失败: " + move_error;
+        if (!rolled_back && !rollback_error.empty()) job.last_error += "; 回滚失败: " + rollback_error;
+        job.updated_at = now();
+        state_.jobs[job_id] = job;
+        RelocateHistoryEntry hist;
+        hist.job_id = job_id;
+        hist.hashes = plan.hashes;
+        hist.source = plan.source;
+        hist.target = plan.target;
+        hist.form = job.form;
+        hist.attempt = attempt;
+        hist.status = rolled_back ? "rolled_back" : "failed";
+        hist.rolled_back = rolled_back;
+        hist.error = job.last_error;
+        hist.created_at = started;
+        hist.finished_at = job.updated_at;
+        append_history(std::move(hist));
+        commit_state();
+        out.ok = false;
+        out.status = "error";
+        out.code = "move_failed";
+        out.message = job.last_error;
+        out.rolled_back = rolled_back;
+        return out;
+    }
+
+    job.phase = RelocateJobPhase::Moving;
+    job.updated_at = now();
+    state_.jobs[job_id] = job;
+    commit_state();
+
+    const auto receipt = writes_->set_location(plan.hashes, plan.target, false);
+    if (!receipt.ok()) {
+        std::string rollback_error;
+        const bool rolled_back = transfer_move(plan, job_id, true, false, rollback_error);
+        job.phase = RelocateJobPhase::Failed;
+        job.rolled_back = rolled_back;
+        job.last_error = "更新保存路径失败: " + receipt.detail;
+        if (receipt.status.empty()) job.last_error = "更新保存路径失败";
+        if (!rolled_back && !rollback_error.empty()) job.last_error += "; 回滚失败: " + rollback_error;
+        job.updated_at = now();
+        state_.jobs[job_id] = job;
+        RelocateHistoryEntry hist;
+        hist.job_id = job_id;
+        hist.hashes = plan.hashes;
+        hist.source = plan.source;
+        hist.target = plan.target;
+        hist.form = job.form;
+        hist.attempt = attempt;
+        hist.status = rolled_back ? "rolled_back" : "failed";
+        hist.rolled_back = rolled_back;
+        hist.error = job.last_error;
+        hist.created_at = started;
+        hist.finished_at = job.updated_at;
+        append_history(std::move(hist));
+        commit_state();
+        out.ok = false;
+        out.status = "error";
+        out.code = "set_location_failed";
+        out.message = job.last_error;
+        out.rolled_back = rolled_back;
+        return out;
+    }
+    job.save_path_updated = true;
+
+    const bool cleanup_ok = cleanup_empty_dirs(plan);
+    job.cleanup_done = cleanup_ok;
+    const std::size_t regrouped = regroup_members(plan.hashes);
+    job.regrouped = regrouped > 0;
+    job.phase = RelocateJobPhase::Completed;
+    job.updated_at = now();
+    state_.jobs[job_id] = job;
+
+    RelocateHistoryEntry hist;
+    hist.job_id = job_id;
+    hist.hashes = plan.hashes;
+    hist.source = plan.source;
+    hist.target = plan.target;
+    hist.form = job.form;
+    hist.attempt = attempt;
+    hist.status = "completed";
+    hist.rolled_back = false;
+    hist.save_path_updated = true;
+    hist.cleanup_done = cleanup_ok;
+    hist.created_at = started;
+    hist.finished_at = job.updated_at;
+    append_history(std::move(hist));
+    commit_state();
+
+    out.ok = true;
+    out.status = "ok";
+    out.code = "ok";
+    out.job_id = job_id;
+    out.cleanup_done = cleanup_ok;
+    out.regrouped = regrouped > 0;
+    out.regrouped_count = regrouped;
+    out.message = cleanup_ok ? "" : "迁移完成但存在未清理的空目录";
+    if (!cleanup_ok) out.plan.notes.push_back(out.message);
+    return out;
+}
+
+RelocateOutcome RelocateModule::retry_job(const std::string& job_id, bool confirm) {
+    RelocateOutcome out;
+    auto it = state_.jobs.find(job_id);
+    if (it == state_.jobs.end()) {
+        out.ok = false;
+        out.status = "error";
+        out.code = "job_not_found";
+        out.message = "未找到迁移作业: " + job_id;
+        return out;
+    }
+    const RelocateJob& job = it->second;
+    if (job.phase == RelocateJobPhase::Completed) {
+        out.ok = false;
+        out.status = "error";
+        out.code = "job_not_retryable";
+        out.message = "迁移作业已完成, 不可重试";
+        return out;
+    }
+    if (job.phase == RelocateJobPhase::Pending || job.phase == RelocateJobPhase::Moving) {
+        out.ok = false;
+        out.status = "error";
+        out.code = "job_active";
+        out.message = "迁移作业正在执行中";
+        return out;
+    }
+    RelocateRequest req;
+    req.hashes = job.hashes;
+    req.target = job.target;
+    req.save_path = job.source;
+    req.files = job.files;
+    req.file_sizes = job.file_sizes;
+    req.overwrite = job.overwrite;
+    req.confirm = confirm;
+    return execute(req);
+}
+
+RelocateOutcome RelocateModule::cancel_job(const std::string& job_id, bool confirm) {
+    RelocateOutcome out;
+    if (!confirm) {
+        out.ok = false;
+        out.status = "error";
+        out.code = "needs_confirm";
+        out.message = "取消迁移作业需要显式确认";
+        return out;
+    }
+    auto it = state_.jobs.find(job_id);
+    if (it == state_.jobs.end()) {
+        out.ok = false;
+        out.status = "error";
+        out.code = "job_not_found";
+        out.message = "未找到迁移作业: " + job_id;
+        return out;
+    }
+    RelocateJob& job = it->second;
+    if (job.phase == RelocateJobPhase::Completed) {
+        out.ok = false;
+        out.status = "error";
+        out.code = "job_not_retryable";
+        out.message = "迁移作业已完成, 不可取消";
+        return out;
+    }
+    if (job.phase == RelocateJobPhase::Cancelled) {
+        out.ok = true;
+        out.status = "skipped";
+        out.code = "already_cancelled";
+        out.message = "迁移作业已取消";
+        return out;
+    }
+    const double ts = now();
+    job.phase = RelocateJobPhase::Cancelled;
+    job.last_error = "cancelled";
+    job.updated_at = ts;
+    RelocateHistoryEntry hist;
+    hist.job_id = job.job_id;
+    hist.hashes = job.hashes;
+    hist.source = job.source;
+    hist.target = job.target;
+    hist.form = job.form;
+    hist.attempt = job.attempts;
+    hist.status = "cancelled";
+    hist.rolled_back = job.rolled_back;
+    hist.save_path_updated = job.save_path_updated;
+    hist.cleanup_done = job.cleanup_done;
+    hist.error = "cancelled";
+    hist.created_at = job.created_at;
+    hist.finished_at = ts;
+    append_history(std::move(hist));
+    commit_state();
+    out.ok = true;
+    out.status = "ok";
+    out.code = "cancelled";
+    out.job_id = job_id;
+    out.message = "迁移作业已取消";
+    return out;
+}
+
+void RelocateModule::clear_history() {
+    state_.history.clear();
+    commit_state();
+}
+
+std::vector<RelocateHistoryEntry> RelocateModule::history(std::size_t limit) const {
+    if (limit == 0 || state_.history.size() <= limit) return state_.history;
+    return std::vector<RelocateHistoryEntry>(state_.history.end() - static_cast<std::ptrdiff_t>(limit),
+                                             state_.history.end());
+}
+
+std::vector<RelocateJob> RelocateModule::active_jobs() const {
+    std::vector<RelocateJob> out;
+    for (const auto& [id, job] : state_.jobs) {
+        if (job.phase == RelocateJobPhase::Pending || job.phase == RelocateJobPhase::Moving) {
+            out.push_back(job);
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> RelocateModule::expand_delete_hashes(const std::vector<std::string>& requested) {
+    std::vector<std::string> out;
+    std::set<std::string> seen;
+    for (const auto& h : requested) {
+        if (!h.empty() && seen.insert(h).second) out.push_back(h);
+    }
+    for (const auto& [id, job] : state_.jobs) {
+        if (job.phase != RelocateJobPhase::Pending && job.phase != RelocateJobPhase::Moving) continue;
+        bool touches = false;
+        for (const auto& h : out) {
+            if (std::find(job.hashes.begin(), job.hashes.end(), h) != job.hashes.end()) {
+                touches = true;
+                break;
+            }
+        }
+        if (!touches) continue;
+        for (const auto& h : job.hashes) {
+            if (!h.empty() && seen.insert(h).second) out.push_back(h);
+        }
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------- RelocatePort
+
+contracts::RuleActionOutcome RelocateModule::run_action(const contracts::RuleActionRequest& request) {
+    contracts::RuleActionOutcome out;
+    if (request.action == "relocate_clear_history") {
+        if (!config().enabled) return out;
+        clear_history();
+        out.status = contracts::RuleActionStatus::Ok;
+        out.message = "迁移历史已清空";
+        return out;
+    }
+    if (request.action == "relocate_cancel") {
+        if (!config().enabled) return out;
+        std::string job_id = request.params.contains("job_id") ? request.params.at("job_id") : request.scalar;
+        bool confirm = false;
+        if (request.params.contains("confirm")) confirm = parse_flag(request.params.at("confirm"));
+        const auto result = cancel_job(job_id, confirm);
+        out.status = result.ok ? contracts::RuleActionStatus::Ok : contracts::RuleActionStatus::Failed;
+        out.message = result.message;
+        return out;
+    }
+    if (request.action != "move_to" && request.action != "relocate_execute") return out;
+    if (!config().enabled) return out;  // Unsupported -> rules keeps legacy WriteActions fallback
+    if (request.hash.empty()) {
+        out.status = contracts::RuleActionStatus::Failed;
+        out.message = "move_to 缺少种子 hash";
+        return out;
+    }
+    RelocateRequest req;
+    req.hashes = {request.hash};
+    req.target = request.scalar;
+    req.dry_run = request.dry_run;
+    if (request.params.contains("target")) req.target = request.params.at("target");
+    if (request.params.contains("save_path")) req.save_path = request.params.at("save_path");
+    bool confirm = false;
+    bool armed = false;
+    if (request.params.contains("confirm")) confirm = parse_flag(request.params.at("confirm"));
+    if (request.params.contains("relocate_armed")) armed = parse_flag(request.params.at("relocate_armed"));
+    // Both keys are authorization aliases; OR keeps an earlier grant from being revoked by
+    // a later false alias (confirm=true + relocate_armed=false still counts as confirmed).
+    req.confirm = confirm || armed;
+    if (request.params.contains("overwrite")) req.overwrite = parse_flag(request.params.at("overwrite"));
+    const auto result = execute(req);
+    if (result.ok) {
+        out.status = contracts::RuleActionStatus::Ok;
+        out.message = result.message;
+        return out;
+    }
+    if (result.status == "skipped") {
+        out.status = contracts::RuleActionStatus::Skipped;
+        out.message = result.message;
+        return out;
+    }
+    out.status = contracts::RuleActionStatus::Failed;
+    out.message = result.message.empty() ? result.code : result.message;
+    return out;
+}
 
 }  // namespace auto_qb::relocate

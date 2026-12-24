@@ -1,14 +1,291 @@
 #pragma once
 
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
 #include <string>
+#include <vector>
 
+#include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
+#include "auto_qb/contracts/types.hpp"
 
 namespace auto_qb::relocate {
 
-class RelocateModule : public contracts::StageVisitor {
+enum class PathKind { Missing, File, Directory, Unknown };
+
+struct DirEntry {
+    std::string name;
+    bool is_dir = false;
+    bool is_symlink = false;
+    std::int64_t size = 0;
+};
+
+// Narrow filesystem facts/operations used by relocate. Implementations own real-IO
+// concerns; tests inject a fake to model local/UNC/case/cross-drive paths and failures.
+class RelocateFsPort {
 public:
+    virtual ~RelocateFsPort() = default;
+    virtual PathKind probe(const std::string& path) = 0;
+    virtual std::vector<DirEntry> list(const std::string& path) = 0;
+    virtual std::optional<std::int64_t> free_space(const std::string& path) = 0;
+    // Move a file or directory tree. Must not silently overwrite an existing destination.
+    virtual bool move_tree(const std::string& source, const std::string& target, std::string& error) = 0;
+    // Remove empty directories strictly below root; root itself is preserved.
+    virtual bool remove_empty_dirs(const std::string& root) = 0;
+};
+
+// Local std::filesystem implementation. Suitable for same-host local/UNC paths.
+class LocalRelocateFs : public RelocateFsPort {
+public:
+    PathKind probe(const std::string& path) override;
+    std::vector<DirEntry> list(const std::string& path) override;
+    std::optional<std::int64_t> free_space(const std::string& path) override;
+    bool move_tree(const std::string& source, const std::string& target, std::string& error) override;
+    bool remove_empty_dirs(const std::string& root) override;
+};
+
+enum class RelocateForm { Direct, FileLinks, DirAlias, Reject };
+enum class RelocateVerdict { Ok, Confirm, Blocked };
+
+struct RelocateReason {
+    std::string gate;
+    RelocateVerdict cls = RelocateVerdict::Blocked;
+    std::string text;
+};
+
+// Read-only precheck input. `files`/`file_sizes` may be omitted: the module then asks
+// QbReadPort for the representative member's file table and sizes.
+struct RelocateRequest {
+    std::vector<std::string> hashes;
+    std::string target;
+    std::string save_path;  // optional override; otherwise taken from the representative torrent
+    std::vector<std::string> files;
+    std::map<std::string, std::int64_t> file_sizes;
+    bool confirm = false;
+    bool overwrite = false;
+    bool force_rerun = false;
+    bool dry_run = false;
+};
+
+struct RelocatePlan {
+    std::vector<std::string> hashes;
+    std::vector<std::string> group_members;
+    std::string mover;
+    std::string source;
+    std::string target;
+    std::string content_source;
+    std::string content_target;
+    std::string content_rel;
+    std::vector<std::string> files;
+    std::map<std::string, std::int64_t> file_sizes;
+    std::int64_t total_bytes = 0;
+    std::size_t member_count = 0;
+    std::size_t file_count = 0;
+    RelocateForm form = RelocateForm::Direct;
+    RelocateVerdict verdict = RelocateVerdict::Ok;
+    bool needs_confirm = false;
+    bool partial_group = false;
+    bool target_exists = false;
+    bool target_conflict = false;
+    bool source_missing = false;
+    bool source_unknown = false;
+    bool qb_temp = false;
+    bool cross_drive = false;
+    bool space_ok = true;
+    bool already_at_target = false;
+    bool overwrite_requested = false;
+    bool overwrite_requires_confirm = false;
+    bool size_unknown = false;
+    std::int64_t needed_bytes = 0;
+    std::optional<std::int64_t> target_free;
+    std::vector<std::string> missing_files;
+    std::vector<std::string> unknown_files;
+    std::vector<std::string> unknown_size_files;
+    std::vector<std::string> partial_missing_hashes;
+    std::vector<RelocateReason> reasons;
+    std::vector<std::string> notes;
+};
+
+enum class RelocateJobPhase { Pending, Moving, Completed, Failed, Cancelled };
+
+struct RelocateJob {
+    std::string job_id;
+    std::vector<std::string> hashes;
+    std::string mover;
+    std::string source;
+    std::string target;
+    std::string content_source;
+    std::string content_target;
+    std::string form;
+    std::vector<std::string> files;
+    std::map<std::string, std::int64_t> file_sizes;
+    bool overwrite = false;
+    RelocateJobPhase phase = RelocateJobPhase::Pending;
+    int attempts = 0;
+    bool rolled_back = false;
+    bool save_path_updated = false;
+    bool cleanup_done = false;
+    bool regrouped = false;
+    std::string last_error;
+    double created_at = 0.0;
+    double updated_at = 0.0;
+};
+
+struct RelocateHistoryEntry {
+    std::string job_id;
+    std::vector<std::string> hashes;
+    std::string source;
+    std::string target;
+    std::string form;
+    int attempt = 0;
+    std::string status;  // completed / rolled_back / failed / cancelled
+    bool rolled_back = false;
+    bool save_path_updated = false;
+    bool cleanup_done = false;
+    std::string error;
+    double created_at = 0.0;
+    double finished_at = 0.0;
+};
+
+struct RelocateState {
+    std::map<std::string, RelocateJob> jobs;
+    std::vector<RelocateHistoryEntry> history;
+};
+
+class RelocateStatePort {
+public:
+    virtual ~RelocateStatePort() = default;
+    virtual RelocateState get() const = 0;
+    virtual void set(const RelocateState& state) = 0;
+};
+
+class MemoryRelocateStateSlice : public RelocateStatePort {
+public:
+    RelocateState get() const override { return state_; }
+    void set(const RelocateState& state) override { state_ = state; }
+    RelocateState state_;
+
+private:
+    // Public `state_` is intentionally readable for assertions; `get/set` carry the port contract.
+};
+
+struct RelocateOutcome {
+    bool ok = false;
+    std::string status = "error";  // ok / dry_run / skipped / error
+    std::string code;
+    std::string message;
+    std::string job_id;
+    bool needs_confirm = false;
+    bool rolled_back = false;
+    bool cleanup_done = false;
+    bool regrouped = false;
+    std::size_t regrouped_count = 0;
+    RelocatePlan plan;
+};
+
+using GroupMembersProvider = std::function<std::vector<std::string>(const std::string& hash)>;
+
+// C++ relocate boundary: precheck/build-plan and execute/cancel/history go through narrow
+// ports. Physical moves prefer TransferPort (`relocate_move` / `relocate_rollback`) and fall
+// back to RelocateFsPort; qB save-path updates go through WriteActionsPort::set_location;
+// empty-dir cleanup prefers OpsPort (`relocate_cleanup_empty_dirs`) then RelocateFsPort;
+// post-move regrouping goes through GroupingPort (`regroup`).
+//
+// Legacy/not in this slice: alias link building/retargeting, fastresume rewriting,
+// foreign old-path torrent detection, and qB move stall watcher/finalize phases.
+class RelocateModule : public contracts::StageVisitor,
+                       public contracts::RelocatePort,
+                       public contracts::RelocateDeleteGuard {
+public:
+    RelocateModule();
+    RelocateModule(std::shared_ptr<const contracts::ConfigView> config,
+                   contracts::TorrentReadModel& torrents,
+                   contracts::WriteActionsPort& writes,
+                   contracts::QbReadPort* qb = nullptr,
+                   RelocateFsPort* fs = nullptr,
+                   contracts::TransferPort* transfer = nullptr,
+                   contracts::OpsPort* ops = nullptr,
+                   contracts::GroupingPort* grouping = nullptr);
+
     static const char* module_name();
+
+    // ---- Pure path helpers (single normalization policy) ----
+    static std::string normalize_path(const std::string& path, bool fold_case = false);
+    static std::string normalize_for_compare(const std::string& path);
+    static bool is_windows_style(const std::string& normalized);
+    static bool is_unc_path(const std::string& normalized);
+    static std::string volume_of(const std::string& path);
+    static bool same_volume(const std::string& a, const std::string& b);
+    static bool paths_equal(const std::string& a, const std::string& b);
+    static bool within(const std::string& scope, const std::string& path);
+    static std::string content_root_rel(const std::vector<std::string>& files);
+    static std::string job_id_for(const std::string& mover, const std::string& source, const std::string& target);
+
+    // ---- Wiring / state slice ----
+    void set_clock(std::function<double()> clock);
+    void set_state_slice(RelocateStatePort& slice);
+    void set_group_members_provider(GroupMembersProvider provider);
+    const RelocateState& state() const { return state_; }
+    void apply_state(const RelocateState& state);
+
+    // ---- Read-only precheck + execution ----
+    RelocatePlan precheck(const RelocateRequest& request) const;
+    RelocateOutcome execute(const RelocateRequest& request);
+    RelocateOutcome retry_job(const std::string& job_id, bool confirm = false);
+    RelocateOutcome cancel_job(const std::string& job_id, bool confirm = false);
+    void clear_history();
+    std::vector<RelocateHistoryEntry> history(std::size_t limit = 0) const;
+    std::vector<RelocateJob> active_jobs() const;
+
+    // RelocatePort: rules `move_to` dispatch (Unsupported when relocate is disabled so
+    // the rule engine retains its legacy WriteActions fallback).
+    contracts::RuleActionOutcome run_action(const contracts::RuleActionRequest& request) override;
+
+    // RelocateDeleteGuard: deleting a member of an active relocation job expands to the
+    // whole mover set so the in-flight move never loses half its group.
+    std::vector<std::string> expand_delete_hashes(const std::vector<std::string>& requested) override;
+
+private:
+    const contracts::RelocateConfigView& config() const;
+    double now() const;
+    void commit_state();
+    RelocatePlan build_plan(const RelocateRequest& request, bool& files_ok) const;
+    bool source_files(const RelocateRequest& request, const contracts::Torrent& rep,
+                      std::vector<std::string>& files, std::map<std::string, std::int64_t>& sizes,
+                      std::vector<std::string>& unknown_sizes) const;
+    bool probe_path(const std::string& path) const { return probe_kind(path) != PathKind::Missing; }
+    PathKind probe_kind(const std::string& path) const;
+    std::vector<DirEntry> list_dir(const std::string& path) const;
+    std::optional<std::int64_t> free_space_of(const std::string& path) const;
+    bool transfer_move(const RelocatePlan& plan, const std::string& job_id, bool rollback,
+                       bool dry_run, std::string& error) const;
+    bool cleanup_empty_dirs(const RelocatePlan& plan);
+    std::size_t regroup_members(const std::vector<std::string>& hashes);
+    bool active_job_conflict(const RelocatePlan& plan) const;
+    static std::string phase_name(RelocateJobPhase phase);
+    static std::string form_name(RelocateForm form);
+    static std::string verdict_name(RelocateVerdict verdict);
+    void append_history(RelocateHistoryEntry entry);
+
+    std::shared_ptr<const contracts::ConfigView> config_;
+    contracts::TorrentReadModel* torrents_ = nullptr;
+    contracts::WriteActionsPort* writes_ = nullptr;
+    contracts::QbReadPort* qb_ = nullptr;
+    RelocateFsPort* fs_ = nullptr;
+    contracts::TransferPort* transfer_ = nullptr;
+    contracts::OpsPort* ops_ = nullptr;
+    contracts::GroupingPort* grouping_ = nullptr;
+    std::unique_ptr<LocalRelocateFs> owned_fs_;
+    RelocateStatePort* slice_ = nullptr;
+    std::function<double()> clock_;
+    GroupMembersProvider group_members_;
+
+    RelocateState state_;
 };
 
 }  // namespace auto_qb::relocate

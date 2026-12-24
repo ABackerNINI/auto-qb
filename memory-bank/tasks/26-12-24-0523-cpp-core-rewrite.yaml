@@ -237,5 +237,25 @@ events:
   step: ''
   from: ''
   to: 'grouping 切片复评后收批基哈希重算: review.dispatch 去向=复评后收批(未再修 blocker), 终态 修 7/入池 0/检 7/7/轮 2, 基 d63ec7ade21d, 评审规模 2613 行, 复评后修 426 行; trailer: Review: 代码配置 · 2613 行 · blocker 0 · 修 7 · 入池 0 · 检 7/7 · 基 d63ec7ade21d · 派发 2 · 轮 2 · 复评后修 426 行 · 落后 0'
+- time: 2026-12-25 01:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: relocate 模块完整化切片落地：新增 RelocateConfigView 与 relocate 配置校验/解析、路径规范化与探测、目标冲突/覆盖保护、部分组/缺文件保守闸门、经 Transfer/WriteActions/Ops/Grouping 窄端口执行移动/保存路径/清理/重分组、dry-run 零写、状态切片/去重、回滚/重试/历史/delete guard；新增 CTest relocate 与配置用例，VM build+ctest 19/19 全绿；未 commit/push
+- time: 2026-12-25 01:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: relocate 批 r1 评审 F1-F11 全修：覆盖场景改为硬拦截 target_conflict、文件/大小映射回退 qB 且未知大小跨盘保守拒绝、别名阈值/硬上限与幂等/异常/成员资格/清理与 regroup 失败路径/run_action 参数 OR 授权映射/重试取消守卫/配置时长校验回归测试；VM configure+build+ctest 19/19 全绿；未 commit/push
+- time: 2026-12-25 01:40
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: relocate r3 F12 测试缺口修复：补 files 为空仅 file_sizes 非空（反斜杠/末尾分隔符键归一化）的 plan 与成功搬移用例，以及持久化 Failed 作业空 files/非空 file_sizes 经 retry_job 恢复并完成的用例；VM configure+build+ctest 19/19 全绿；未 commit/push
+- time: 2026-12-25 01:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'engine-core relocate 模块完整化评审闭合: r1 收 11 条(0 blocker、major F1、minor F2-F11), 修 11; 复评 r3 收 1 条 minor F12, 修 1; 终态 修 12/入池 0/检 12/12/轮 3, 基 cd127e163749, 复评后修 746 行; VM configure/build+ctest 19/19 全绿; trailer: Review: 代码配置 · 3233 行 · blocker 0 · 修 12 · 入池 0 · 检 12/12 · 基 cd127e163749 · 派发 2 · 轮 3 · 复评后修 746 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 overwrite 场景 precheck 硬拦截 target_conflict, 不承诺未实现覆盖搬运→PASS+测试; F2 files/file_sizes 缺失回退 qB 文件元数据且未知大小跨盘保守拒绝→PASS+测试; F3 别名阈值与 hard_max_links 形态分流断言 DirAlias/Reject→PASS+测试; F4 源目标同路径幂等 already_at_target 零副作用→PASS+测试; F5 qB files 异常/空列表 files_unknown 零副作用→PASS+测试; F6 moving/AutoTMM/未完成/缺失 hash/多成员 save_path 不一致阻断矩阵→PASS+测试; F7 清理端口 Failed 与 Unsupported 回退 FakeFs::remove_empty_dirs→PASS+测试; F8 regroup Failed/Unsupported 不误标 regrouped 且主流程完成→PASS+测试; F9 run_action confirm/relocate_armed OR 授权映射与参数透传/缺 hash→PASS+测试; F10 retry/cancel 状态守卫与持久化恢复分支→PASS+测试; F11 move_warn_after 零/负/非法时长配置校验→PASS+测试; F12 files 为空仅 file_sizes 归一键及持久化 Failed 作业 retry 恢复→PASS+测试'
 hold: ''
-checksum: 2a3d1ab8046d53bd409fbae60e1c7c8b17c8e728a022f7c9aba14c03e5f1b0ad
+checksum: 300d54fa239bd458eb7aff4c26cc80d71f21f97da9946804b40470370f8f5279
