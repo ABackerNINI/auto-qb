@@ -61,6 +61,24 @@ public:
     }
 };
 
+enum class RuleActionStatus { Ok, Skipped, Failed, Pending, Unsupported };
+
+struct RuleActionOutcome {
+    RuleActionStatus status = RuleActionStatus::Unsupported;
+    std::string message;
+    bool ok() const { return status == RuleActionStatus::Ok; }
+    bool supported() const { return status != RuleActionStatus::Unsupported; }
+};
+
+struct RuleActionRequest {
+    std::string action;
+    TorrentId hash;
+    std::map<std::string, std::string> params;
+    std::vector<std::string> list;
+    std::string scalar;
+    bool dry_run = false;
+};
+
 class WriteActionsPort {
 public:
     virtual ~WriteActionsPort() = default;
@@ -77,6 +95,24 @@ public:
     virtual WriteReceipt set_location(const std::vector<TorrentId>& hashes, const std::string& location,
                                       bool dry_run) = 0;
     virtual WriteReceipt delete_torrents(const std::vector<TorrentId>& hashes, bool delete_files, bool dry_run) = 0;
+    // 规则动作扩展：默认不支持（保持既有实现零改动）；具体写入实现可按需覆盖。
+    virtual WriteReceipt reannounce_torrents(const std::vector<TorrentId>& hashes, bool dry_run) {
+        (void)hashes;
+        (void)dry_run;
+        return WriteReceipt{"unsupported", "reannounce", "port method not implemented"};
+    }
+    virtual WriteReceipt set_upload_limit(const std::vector<TorrentId>& hashes, int bytes_per_second, bool dry_run) {
+        (void)hashes;
+        (void)bytes_per_second;
+        (void)dry_run;
+        return WriteReceipt{"unsupported", "set_upload_limit", "port method not implemented"};
+    }
+    virtual WriteReceipt set_download_limit(const std::vector<TorrentId>& hashes, int bytes_per_second, bool dry_run) {
+        (void)hashes;
+        (void)bytes_per_second;
+        (void)dry_run;
+        return WriteReceipt{"unsupported", "set_download_limit", "port method not implemented"};
+    }
 };
 
 class RelocateDeleteGuard {
@@ -88,21 +124,49 @@ public:
 class OpsPort {
 public:
     virtual ~OpsPort() = default;
+    // 规则 checking 等动作分派入口；默认不支持，具体实现只需覆盖所需动作。
+    virtual RuleActionOutcome run_action(const RuleActionRequest& request) {
+        (void)request;
+        return RuleActionOutcome{};
+    }
 };
 
 class MaintenancePort {
 public:
     virtual ~MaintenancePort() = default;
+    // 规则标签/分类等维护动作分派入口。
+    virtual RuleActionOutcome run_action(const RuleActionRequest& request) {
+        (void)request;
+        return RuleActionOutcome{};
+    }
 };
 
 class GroupingPort {
 public:
     virtual ~GroupingPort() = default;
+    virtual RuleActionOutcome run_action(const RuleActionRequest& request) {
+        (void)request;
+        return RuleActionOutcome{};
+    }
 };
 
 class RelocatePort {
 public:
     virtual ~RelocatePort() = default;
+    // 规则 move_to 动作分派入口；返回 Unsupported 时规则引擎回退到 WriteActionsPort。
+    virtual RuleActionOutcome run_action(const RuleActionRequest& request) {
+        (void)request;
+        return RuleActionOutcome{};
+    }
+};
+
+class TransferPort {
+public:
+    virtual ~TransferPort() = default;
+    virtual RuleActionOutcome run_action(const RuleActionRequest& request) {
+        (void)request;
+        return RuleActionOutcome{};
+    }
 };
 
 struct HrLaneStatusView {

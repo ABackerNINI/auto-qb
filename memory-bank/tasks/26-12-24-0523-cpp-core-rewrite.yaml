@@ -196,5 +196,26 @@ events:
   step: ''
   from: ''
   to: 'engine-core 第三片(maintenance/ops+HR)评审闭合: r1 收 16 条(0 blocker、major F2/F3、minor 14), 修 16; 复评 r2 收 2 条 minor F17/F18, 修 2; 终态 修 18/入池 0/检 18/18/轮 2, 基 df2ddc0850fd, 复评后修 1202 行; VM 重新 build 通过、CTest 17/17; trailer: Review: 代码配置 · 6698 行 · blocker 0 · 修 18 · 入池 0 · 检 18/18 · 基 df2ddc0850fd · 派发 3 · 轮 2 · 复评后修 1202 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 HR 站点 ID 白名单与路径越界防护→PASS+测试; F2 delete_tags 成功后 TorrentStore 标签定义同步回收→PASS+测试; F3 HR .bak 仅写前备份语义→PASS+测试; F4 HR 波次 seen 集合生成 prev_a_tids→PASS+测试; F5 HR 未见条目终态冻结/A 档 missing_streak 退役与放行→PASS+测试; F6 HR 站点锁与版本冲突保护→PASS+测试; F7 ops 重复提交清旧结果→PASS+测试; F8 HR 配置字段逐项断言→PASS+测试; F9 HR 渠道不可用/停止中止用例→PASS+测试; F10 HR 登录/挑战/高缺失率提前终止用例→PASS+测试; F11 HR refresh 默认启用站点展开用例→PASS+测试; F12 HR 损坏状态只读视图映射用例→PASS+测试; F13 ops 标签写入失败分支用例→PASS+测试; F14 ops 自动开始失败终态用例→PASS+测试; F15 ops 存在性查询异常重试用例→PASS+测试; F16 maintenance 建分类/设分类失败分支用例→PASS+测试; F17 verified.source 档位映射 B/D/其余对齐→PASS+测试; F18 站点锁 pid/实例/时间戳与陈旧锁回收/诊断→PASS+测试'
+- time: 2026-12-24 21:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: engine-core rules 规则引擎完整化：补齐触发事件(interval/新增移除/状态/字段变化)、递归条件树解析与匹配矩阵、动作分派(WriteActions/Ops/Maintenance/Grouping/Relocate/Transfer 端口,不直写 qb)、去重冷却(once/per_state/daily/hourly+cooldown)、重试退避与执行历史/rule_traces/reannounce_ts 状态及 L1/L2/全量重建；扩展 config 校验与状态切片。重写 test_rules.cpp 与追加 config_validation 规则校验用例；VM 重新 configure+build，ctest 17/17 通过(8.39s)。仅改 src-cpp/。未 commit/push。
+- time: 2026-12-24 23:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '规则引擎批次首轮评审 r1 13 条全部已修复(0 条遗留): 新增共享 rule_parsing.hpp 统一解析/状态白名单/正则预编译与缓存；size 缺省==与单=、state 空段/未知属性、regex 缓存与长度上限、add_category overwrite 默认 false 与解析一致；date_time/freespace/expr 校验与 runtime 错误矩阵、hr mode、checking known keys 与 OpsPort 分支；evaluation all/first_match、watch_fields 与 on_torrent_deleted 动作约束；on_error 深校验与回退锁定；配置加载嵌套字段/布尔数字字符串/on_error 解析测试。新增/扩充 test_rules.cpp 与 test_config_validation.cpp；VM 重新 configure+build+ctest 17/17 通过(8.10s)。仅改 src-cpp/；未 commit/push。'
+- time: 2026-12-24 23:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: r2 复评修复 F14-F18 五条 minor：expr 加载期明确拒绝并报错；规则正则新增 Python re 兼容翻译层（(?i)、命名组/命名反向引用、\A/\Z）且不支持语法给出明确不兼容告警；补齐 add_category false/0/no 假值矩阵、date_time 23:59/23:60/00:00 分钟边界、on_error 缺省 policy/retries/backoff 加载层断言；VM build+ctest 17/17 通过（8.31s）；未 commit/push。
+- time: 2026-12-24 23:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'engine-core 规则引擎完整化评审闭合: r1 收 13 条(0 blocker、major F3 add_category 缺省 overwrite 覆盖人工分类、minor 12), 修 13; 复评 r2 收 5 条 minor F14-F18, 修 5; 终态 修 18/入池 0/检 18/18/轮 2, 基 bc77e8101472, 复评后修 1749 行; 主会话 VM 复跑 ctest 17/17 全绿(8.13s); trailer: Review: 代码配置 · 4503 行 · blocker 0 · 修 18 · 入池 0 · 检 18/18 · 基 bc77e8101472 · 派发 3 · 轮 2 · 复评后修 1749 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 state 空段/未知 is_* 加载拒绝+运行时不匹配→PASS+测试; F2 regex 加载预编译缓存与外部字段长度上限→PASS+测试; F3 add_category 缺省 overwrite=false 且 parse_bool 与 Python 对齐→PASS+测试; F4 evaluation 枚举对齐 all/first_match→PASS+测试; F5 比较表达式缺省==/单=对齐→PASS+测试; F6 validate_rules 补齐插件级深度校验→PASS+测试; F7 add_category 人工分类保护矩阵与 dry-run 用例→PASS+测试; F8 date_time 错误与跨午夜/单点用例→PASS+测试; F9 freespace 错误矩阵与边界用例→PASS+测试; F10 hr 非法 mode/未匹配/无配置分支断言→PASS+测试; F11 checking 动作 OpsPort 缺失/不支持/失败/成功分支→PASS+测试; F12 date_time/freespace 嵌套字段加载映射断言→PASS+测试; F13 on_error 解析与容错默认用例→PASS+测试; F14 expr 条件加载期明确拒绝并报错→PASS+测试; F15 Python re 兼容翻译层(?i/命名组/命名反向引用/\\A\\Z)与不兼容告警→PASS+测试; F16 add_category false/0/no
+    假值矩阵断言→PASS+测试; F17 date_time 23:59 合法/23:60 非法/00:00 边界→PASS+测试; F18 on_error 缺省 policy/retries/backoff 加载断言→PASS+测试'
 hold: ''
-checksum: 80fad1e60963d667ce60a76567f8f0f7914108e16f6d1e54948dd9ec5af8b3da
+checksum: e2093c9f742bcf1f140f78701aa0c0b41b2c2247106b928a5d704b0def503706

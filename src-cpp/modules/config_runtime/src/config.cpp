@@ -6,17 +6,20 @@
 #include <regex>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <iomanip>
 #include <limits>
 #include <set>
 #include <sstream>
 
+#include "auto_qb/contracts/rule_parsing.hpp"
 #include "auto_qb/platform/fs.hpp"
 
 namespace auto_qb::config_runtime {
 
 using platform::Json;
 namespace {
+namespace rp = contracts::rule_parsing;
 
 const std::set<std::string> kKnownConfigKeys = {
     "add_episode_tags", "data_dir", "delete_tags", "delete_tags_if_has_no_torrents", "download_fuse", "fs",
@@ -108,18 +111,7 @@ bool parse_bool(const Json& value, bool& out) {
         return true;
     }
     std::string s = py_str(value);
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
-    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
-    if (s == "true" || s == "1" || s == "yes" || s == "on") {
-        out = true;
-        return true;
-    }
-    if (s == "false" || s == "0" || s == "no" || s == "off") {
-        out = false;
-        return true;
-    }
-    return false;
+    return rp::parse_bool_text(s, out);
 }
 
 bool parse_int(const Json& value, std::int64_t& out) {
@@ -950,34 +942,444 @@ void validate_trackers(const Json& spec, const Json& rules_config, std::vector<s
     }
 }
 
+const std::set<std::string>& known_rule_action_names() {
+    static const std::set<std::string> kActions = {
+        "add_tags", "remove_tags", "add_category", "remove_category", "start", "stop",
+        "move_to", "reannounce", "checking", "print_torrent_details",
+        "upload_speed_limit", "download_speed_limit",
+    };
+    return kActions;
+}
+
+std::string rule_action_name_of(const Json& entry) {
+    if (!entry.is_object()) return {};
+    if (entry.contains("type")) return py_str(entry.at("type"));
+    std::string name;
+    for (auto it = entry.begin(); it != entry.end(); ++it) {
+        if (it.key() == "on_error") continue;
+        if (!name.empty()) return {};
+        name = it.key();
+    }
+    return name;
+}
+
+bool parse_backoff_value(const Json& value, double& out) {
+    if (value.is_number()) {
+        out = value.get<double>();
+        return std::isfinite(out);
+    }
+    if (!value.is_string()) return false;
+    const std::string raw = rp::trim_copy(value.get<std::string>());
+    if (raw.empty()) return false;
+    try {
+        std::size_t idx = 0;
+        const double number = std::stod(raw, &idx);
+        if (idx == raw.size() && std::isfinite(number)) {
+            out = number;
+            return true;
+        }
+    } catch (...) {
+    }
+    const double seconds = rp::parse_time_seconds(raw);
+    if (seconds >= 0.0) {
+        out = seconds;
+        return true;
+    }
+    return false;
+}
+
+void validate_reg_pattern(const std::string& pattern, const std::string& where, std::vector<std::string>& errors) {
+    std::string error;
+    if (!rp::validate_regex_pattern(pattern, &error)) {
+        if (error.rfind("C++ 正则引擎不支持", 0) == 0) {
+            add_error(errors, where, "正则语法与 Python re 不兼容（加载期拒绝）: " + pattern + " (" + error + ")");
+        } else {
+            add_error(errors, where, "非法正则: " + pattern + " (" + error + ")");
+        }
+    }
+}
+
+void validate_reg_pattern_json(const Json& value, const std::string& where, std::vector<std::string>& errors) {
+    if (value.is_string()) {
+        validate_reg_pattern(value.get<std::string>(), where, errors);
+    } else if (value.is_array()) {
+        for (std::size_t i = 0; i < value.size(); ++i) {
+            if (value[i].is_string()) {
+                validate_reg_pattern(value[i].get<std::string>(), where + "[" + std::to_string(i) + "]", errors);
+            }
+        }
+    }
+}
+
+void validate_tags_condition(const Json& value, const std::string& where, std::vector<std::string>& errors) {
+    const std::vector<Json> groups = value.is_array() ? std::vector<Json>(value.begin(), value.end())
+                                                      : std::vector<Json>{value};
+    for (std::size_t gi = 0; gi < groups.size(); ++gi) {
+        if (!groups[gi].is_string()) continue;
+        const std::string group = groups[gi].get<std::string>();
+        std::stringstream ss(group);
+        std::string pattern;
+        while (std::getline(ss, pattern, ',')) {
+            validate_reg_pattern(rp::trim_copy(pattern), where, errors);
+        }
+    }
+}
+
+void validate_state_condition(const Json& value, const std::string& where, std::vector<std::string>& errors) {
+    std::vector<std::string> groups;
+    if (value.is_string()) {
+        groups.push_back(value.get<std::string>());
+    } else if (value.is_array()) {
+        for (const auto& item : value) groups.push_back(py_str(item));
+    }
+    std::string bad_token;
+    if (!rp::validate_state_groups(groups, bad_token)) {
+        add_error(errors, where, "非法状态属性或空状态段: '" + bad_token + "', 可选: [" +
+                                     [&] {
+                                         std::string opts;
+                                         for (std::size_t i = 0; i < rp::state_attrs().size(); ++i) {
+                                             if (i) opts += ", ";
+                                             opts += "'" + rp::state_attrs()[i] + "'";
+                                         }
+                                         return opts;
+                                     }() +
+                                     "]");
+    }
+}
+
+void validate_time_spec(const std::string& raw, const std::string& where, std::vector<std::string>& errors) {
+    const std::string spec = rp::trim_copy(raw);
+    if (spec.empty()) return;
+    const auto dash = spec.find('-');
+    int start = 0, end = 0;
+    if (dash == std::string::npos) {
+        if (!rp::parse_clock_minutes(spec, start)) add_error(errors, where, "time 时段串非法: " + spec);
+        return;
+    }
+    if (!rp::parse_clock_minutes(spec.substr(0, dash), start) ||
+        !rp::parse_clock_minutes(spec.substr(dash + 1), end)) {
+        add_error(errors, where, "time 时段串非法: " + spec);
+    }
+}
+
+void validate_date_time_condition(const Json& value, const std::string& where, std::vector<std::string>& errors) {
+    if (!value.is_object()) {
+        add_error(errors, where, "必须是字典");
+        return;
+    }
+    for (const auto& key : {"day_of_month", "day_of_week", "time"}) {
+        if (!value.contains(key)) continue;
+        const auto& field = value.at(key);
+        if (field.is_null()) continue;
+        if (std::string(key) == "time") {
+            if (!field.is_string() && !field.is_number()) {
+                add_error(errors, where + ".time", "必须是字符串");
+            } else {
+                validate_time_spec(py_str(field), where + ".time", errors);
+            }
+            continue;
+        }
+        if (!field.is_string() && !field.is_number()) {
+            add_error(errors, where + "." + key, "必须是字符串或数字");
+            continue;
+        }
+        const std::string raw = rp::trim_copy(py_str(field));
+        if (raw.empty() || raw == "*") continue;
+        int lo = 0, hi = 0;
+        const int min_value = std::string(key) == "day_of_month" ? 1 : 1;
+        const int max_value = std::string(key) == "day_of_month" ? 31 : 7;
+        if (!rp::parse_int_range(raw, min_value, max_value, lo, hi)) {
+            add_error(errors, where + "." + key, "区间非法: " + raw);
+        }
+    }
+}
+
+void validate_compare_condition(const std::string& key, const Json& value, const std::string& where,
+                                std::vector<std::string>& errors) {
+    if (!value.is_string() && !value.is_number()) {
+        add_error(errors, where, "必须是字符串");
+        return;
+    }
+    const std::string expr = py_str(value);
+    rp::ValueKind kind = rp::ValueKind::Plain;
+    if (key == "size") kind = rp::ValueKind::Size;
+    else if (key == "seedtime") kind = rp::ValueKind::Time;
+    std::string op, rhs;
+    double parsed = 0.0;
+    if (!rp::parse_compare_expr(expr, op, rhs) || !rp::parse_rhs_value(rhs, kind, parsed)) {
+        add_error(errors, where, "表达式或单位非法: " + expr);
+    }
+}
+
+void validate_freespace_condition(const Json& value, const std::string& where, std::vector<std::string>& errors) {
+    if (!value.is_object()) {
+        add_error(errors, where, "必须是字典");
+        return;
+    }
+    if (!value.contains("path") || !value.at("path").is_string() ||
+        rp::trim_copy(value.at("path").get<std::string>()).empty()) {
+        add_error(errors, where + ".path", "必须是非空字符串");
+    }
+    if (!value.contains("amount") || (!value.at("amount").is_string() && !value.at("amount").is_number())) {
+        add_error(errors, where + ".amount", "必须是大小比较表达式");
+    } else {
+        const std::string expr = py_str(value.at("amount"));
+        std::string op, rhs;
+        double parsed = 0.0;
+        if (!rp::parse_compare_expr(expr, op, rhs) || !rp::parse_rhs_value(rhs, rp::ValueKind::Size, parsed)) {
+            add_error(errors, where + ".amount", "表达式或单位非法: " + expr);
+        }
+    }
+}
+
+void validate_remove_tags_patterns(const Json& params, const std::string& where, std::vector<std::string>& errors) {
+    if (params.is_string() || params.is_array()) {
+        validate_reg_pattern_json(params, where, errors);
+    } else if (params.is_object()) {
+        for (const auto& key : {"tags", "patterns"}) {
+            if (params.contains(key)) validate_reg_pattern_json(params.at(key), where + "." + key, errors);
+        }
+    }
+}
+
+void validate_checking_action_spec(const Json& params, const std::string& where, std::vector<std::string>& errors) {
+    if (!params.is_object()) {
+        add_error(errors, where, "checking 动作只接受 dict 配置");
+        return;
+    }
+    static const std::set<std::string> kKnown = {"basic_check", "custom_basic_check_program_path",
+                                                 "custom_basic_check_timeout", "recheck_fail_cooldown",
+                                                 "with_reference", "without_reference"};
+    check_unknown_keys(params, kKnown, where, errors);
+    if (!params.contains("basic_check")) {
+        add_error(errors, where, "必须配置 basic_check");
+    } else {
+        const std::string basic = py_str(params.at("basic_check"));
+        if (basic != "filelist" && basic != "piecehashes" && basic != "custom") {
+            add_error(errors, where, "basic_check 取值非法: '" + basic + "', 可选: filelist/piecehashes/custom");
+        } else if (basic == "custom") {
+            const std::string program = params.contains("custom_basic_check_program_path")
+                                            ? rp::trim_copy(py_str(params.at("custom_basic_check_program_path")))
+                                            : std::string();
+            if (program.empty()) {
+                add_error(errors, where, "basic_check=custom 时必须配置 custom_basic_check_program_path");
+            }
+        }
+    }
+    for (const auto& key : {"custom_basic_check_timeout", "recheck_fail_cooldown"}) {
+        if (!params.contains(key)) continue;
+        double seconds = 0.0;
+        if (!parse_time_value(py_str(params.at(key)), seconds)) {
+            add_error(errors, where + "." + key, "无效时间格式: " + py_str(params.at(key)));
+        } else if (seconds <= 0.0) {
+            add_error(errors, where + "." + key, "必须为正时间: " + py_str(params.at(key)));
+        }
+    }
+    for (const auto& seg : {"with_reference", "without_reference"}) {
+        if (!params.contains(seg)) continue;
+        const auto& sub = params.at(seg);
+        const std::string seg_where = where + "." + seg;
+        if (!sub.is_object()) {
+            add_error(errors, seg_where, "必须是字典");
+            continue;
+        }
+        check_unknown_keys(sub, {"enabled", "mode", "auto_start"}, seg_where, errors);
+        if (sub.contains("enabled")) try_bool(sub.at("enabled"), seg_where + ".enabled", errors);
+        if (sub.contains("auto_start")) try_bool(sub.at("auto_start"), seg_where + ".auto_start", errors);
+        if (sub.contains("mode")) {
+            const std::string mode = py_str(sub.at("mode"));
+            if (mode != "skip-checking" && mode != "full-checking") {
+                add_error(errors, seg_where + ".mode", "取值非法: '" + mode + "', 可选: skip-checking/full-checking");
+            }
+        }
+    }
+}
+
+void validate_on_error(const Json& oe, const std::string& where, std::vector<std::string>& errors) {
+    if (!oe.is_object()) {
+        add_error(errors, where, "必须是字典");
+        return;
+    }
+    check_unknown_keys(oe, {"policy", "retries", "backoff"}, where, errors);
+    if (oe.contains("policy")) {
+        const std::string policy = py_str(oe.at("policy"));
+        if (policy != "stop" && policy != "continue" && policy != "retry") {
+            add_error(errors, where, "policy 取值非法: '" + policy + "'");
+        }
+    }
+    if (oe.contains("retries")) {
+        std::int64_t retries = 0;
+        if (!parse_int(oe.at("retries"), retries)) {
+            add_error(errors, where + ".retries", "retries 必须是整数: " + py_str(oe.at("retries")));
+        } else if (retries < 0) {
+            add_error(errors, where + ".retries", "retries 必须 >= 0: " + std::to_string(retries));
+        }
+    }
+    if (oe.contains("backoff")) {
+        double backoff = 0.0;
+        if (!parse_backoff_value(oe.at("backoff"), backoff)) {
+            add_error(errors, where + ".backoff", "backoff 必须是数字(秒): " + py_str(oe.at("backoff")));
+        } else if (backoff <= 0.0) {
+            add_error(errors, where + ".backoff", "backoff 必须 > 0(秒): " + py_str(oe.at("backoff")));
+        }
+    }
+}
+
+void validate_rule_action_entry(const Json& entry, const std::string& item_where, std::vector<std::string>& errors) {
+    if (!entry.is_object()) {
+        add_error(errors, item_where, "必须是字典");
+        return;
+    }
+    if (entry.contains("type")) {
+        check_unknown_keys(entry, {"type", "params", "on_error"}, item_where, errors);
+    }
+    std::string name;
+    Json params;
+    if (entry.contains("type")) {
+        name = py_str(entry.at("type"));
+        if (entry.contains("params")) params = entry.at("params");
+    } else {
+        for (auto it = entry.begin(); it != entry.end(); ++it) {
+            if (it.key() == "on_error") continue;
+            if (!name.empty()) {
+                name.clear();
+                break;
+            }
+            name = it.key();
+            params = it.value();
+        }
+    }
+    if (name.empty()) {
+        add_error(errors, item_where, "缺少 type");
+        return;
+    }
+    if (!known_rule_action_names().contains(name)) {
+        add_error(errors, item_where, "未知动作: '" + name + "'");
+        return;
+    }
+    if (entry.contains("on_error")) validate_on_error(entry.at("on_error"), item_where + ".on_error", errors);
+    if (name == "add_tags") {
+        if (params.is_array()) return;
+        if (params.is_object() && params.contains("tags") && params.at("tags").is_array()) return;
+        add_error(errors, item_where + ".add_tags", "params.tags 必须是列表");
+    } else if (name == "remove_tags") {
+        if (!params.is_array() && !params.is_string() && !params.is_object()) {
+            add_error(errors, item_where + ".remove_tags", "必须是列表或字符串");
+        } else {
+            validate_remove_tags_patterns(params, item_where + ".remove_tags", errors);
+        }
+    } else if (name == "add_category") {
+        if (!params.is_object() && !params.is_string()) {
+            add_error(errors, item_where + ".add_category", "必须是字典或字符串");
+        } else if (params.is_object()) {
+            if (params.contains("format") && !params.at("format").is_string()) {
+                add_error(errors, item_where + ".add_category.format", "必须是字符串");
+            }
+            if (params.contains("overwrite")) try_bool(params.at("overwrite"), item_where + ".add_category.overwrite", errors);
+        }
+    } else if (name == "move_to") {
+        if (params.is_object() && params.contains("path") && !params.at("path").is_string()) {
+            add_error(errors, item_where + ".move_to.path", "必须是字符串");
+        } else if (!params.is_object() && !params.is_string()) {
+            add_error(errors, item_where + ".move_to", "必须是字典或字符串");
+        }
+    } else if (name == "upload_speed_limit" || name == "download_speed_limit") {
+        if (!params.is_string() && !params.is_number()) {
+            add_error(errors, item_where + "." + name, "必须是速度字符串");
+        } else if (rp::parse_speed_bytes(py_str(params)) < 0.0) {
+            add_error(errors, item_where + "." + name, "速度格式非法: " + py_str(params));
+        }
+    } else if (name == "checking") {
+        validate_checking_action_spec(params, item_where + ".checking", errors);
+    }
+}
+
 void validate_rule_actions(const Json& actions, const std::string& where, std::vector<std::string>& errors) {
     if (!actions.is_array()) {
         add_error(errors, where, "必须是列表");
         return;
     }
     for (std::size_t i = 0; i < actions.size(); ++i) {
-        const auto& entry = actions[i];
-        const std::string item_where = where + "[" + std::to_string(i) + "]";
-        if (!entry.is_object()) {
-            add_error(errors, item_where, "必须是字典");
-            continue;
+        validate_rule_action_entry(actions[i], where + "[" + std::to_string(i) + "]", errors);
+    }
+}
+
+constexpr int kRuleConditionMaxDepth = 16;
+
+void validate_rule_condition_node(const Json& node, const std::string& where, std::vector<std::string>& errors,
+                                  int depth = 1) {
+    if (depth > kRuleConditionMaxDepth) {
+        add_error(errors, where, "组合树嵌套超过上限 " + std::to_string(kRuleConditionMaxDepth) + " 层");
+        return;
+    }
+    if (!node.is_object() || node.empty()) {
+        add_error(errors, where, "条件节点必须是非空字典");
+        return;
+    }
+    if (node.size() > 1) {
+        add_error(errors, where, "条件节点必须是单键字典");
+        return;
+    }
+    const std::string key = node.begin().key();
+    const auto& value = node.begin().value();
+    if (key == "all" || key == "any") {
+        if (!value.is_array()) {
+            add_error(errors, where + "." + key, "必须是列表");
+            return;
         }
-        if (entry.size() == 1 && entry.contains("add_tags")) {
-            const auto& tags = entry.at("add_tags");
-            if (!tags.is_array()) add_error(errors, item_where + ".add_tags", "必须是列表");
-            continue;
+        for (std::size_t i = 0; i < value.size(); ++i) {
+            validate_rule_condition_node(value[i], where + "." + key + "[" + std::to_string(i) + "]", errors, depth + 1);
         }
-        if (!entry.contains("type")) {
-            add_error(errors, item_where, "缺少 type");
-            continue;
+        return;
+    }
+    if (key == "not") {
+        validate_rule_condition_node(value, where + ".not", errors, depth + 1);
+        return;
+    }
+    static const std::set<std::string> kStringConds = {"size", "seedtime", "upload_ratio", "hr", "expr"};
+    static const std::set<std::string> kListOrStringConds = {"path", "tags", "category", "trackers", "tracker_group",
+                                                             "state"};
+    static const std::set<std::string> kObjectConds = {"date_time", "freespace"};
+    const std::string leaf_where = where + "." + key;
+    if (key == "size" || key == "seedtime" || key == "upload_ratio") {
+        validate_compare_condition(key, value, leaf_where, errors);
+    } else if (key == "expr") {
+        if (!value.is_string()) {
+            add_error(errors, leaf_where, "expr 条件必须是字符串");
+        } else if (rp::trim_copy(value.get<std::string>()).empty()) {
+            add_error(errors, leaf_where, "expr 条件需要一个非空字符串表达式");
+        } else {
+            add_error(errors, leaf_where,
+                      "expr 条件尚未在 C++ 规则引擎实现，当前版本拒绝加载，请改用内置条件组合");
         }
-        const std::string type = py_str(entry.at("type"));
-        if (type == "add_tags") {
-            if (!entry.contains("params") || !entry.at("params").is_object() ||
-                !entry.at("params").contains("tags") || !entry.at("params").at("tags").is_array()) {
-                add_error(errors, item_where + ".add_tags", "params.tags 必须是列表");
+    } else if (key == "hr") {
+        if (!value.is_string() && !value.is_number()) {
+            add_error(errors, leaf_where, "必须是字符串");
+        } else {
+            const std::string mode = rp::trim_copy(py_str(value));
+            if (mode != "condition-met" && mode != "condition-not-met" && mode != "satisfied") {
+                add_error(errors, leaf_where, "hr 条件 mode 非法: '" + mode + "'");
             }
         }
+    } else if (key == "tags") {
+        if (!value.is_string() && !value.is_array()) add_error(errors, leaf_where, "必须是列表或字符串");
+        else validate_tags_condition(value, leaf_where, errors);
+    } else if (key == "path") {
+        if (!value.is_string() && !value.is_array()) add_error(errors, leaf_where, "必须是列表或字符串");
+        else validate_reg_pattern_json(value, leaf_where, errors);
+    } else if (key == "category" || key == "trackers" || key == "tracker_group") {
+        if (!value.is_string() && !value.is_array()) add_error(errors, leaf_where, "必须是列表或字符串");
+        else validate_reg_pattern_json(value, leaf_where, errors);
+    } else if (key == "state") {
+        if (!value.is_string() && !value.is_array()) add_error(errors, leaf_where, "必须是列表或字符串");
+        else validate_state_condition(value, leaf_where, errors);
+    } else if (key == "date_time") {
+        if (!value.is_object()) add_error(errors, leaf_where, "必须是字典");
+        else validate_date_time_condition(value, leaf_where, errors);
+    } else if (key == "freespace") {
+        validate_freespace_condition(value, leaf_where, errors);
+    } else if (!kStringConds.contains(key) && !kListOrStringConds.contains(key) && !kObjectConds.contains(key)) {
+        add_error(errors, leaf_where, "未知条件: '" + key + "'");
     }
 }
 
@@ -1009,8 +1411,40 @@ void validate_rules(const Json& root, std::vector<std::string>& errors) {
             }
             if (spec.contains("execute_once")) {
                 const std::string v = py_str(spec.at("execute_once"));
-                if (v != "once" && v != "per_state") {
-                    add_error(errors, where, "execute_once 取值非法: '" + v + "', 可选: once/per_state");
+                if (v != "never" && v != "once" && v != "daily" && v != "hourly" && v != "per_state") {
+                    add_error(errors, where, "execute_once 取值非法: '" + v + "', 可选: never/once/daily/hourly/per_state");
+                }
+            }
+            if (spec.contains("evaluation")) {
+                const std::string v = py_str(spec.at("evaluation"));
+                if (v != "all" && v != "first_match") {
+                    add_error(errors, where + ".evaluation", "取值非法: '" + v + "', 可选: all/first_match");
+                }
+            }
+            if (spec.contains("watch_fields")) {
+                const std::string trigger = spec.contains("trigger") ? py_str(spec.at("trigger")) : "interval";
+                if (trigger != "on_torrent_field_changed") {
+                    add_error(errors, where,
+                              "watch_fields 仅在 trigger: on_torrent_field_changed 下允许配置(当前 trigger: '" +
+                                  trigger + "')");
+                }
+                const auto& wf = spec.at("watch_fields");
+                bool ok = wf.is_array() && !wf.empty();
+                if (ok) {
+                    for (const auto& item : wf) {
+                        if (!item.is_string()) {
+                            ok = false;
+                            break;
+                        }
+                        const std::string field = rp::trim_copy(item.get<std::string>());
+                        if (field != "tags" && field != "category") {
+                            ok = false;
+                            break;
+                        }
+                    }
+                }
+                if (!ok) {
+                    add_error(errors, where + ".watch_fields", "watch_fields 必须是非空列表, 取值限: tags/category");
                 }
             }
             if (spec.contains("trigger")) {
@@ -1028,11 +1462,181 @@ void validate_rules(const Json& root, std::vector<std::string>& errors) {
             }
             if (spec.contains("conditions")) {
                 const auto& conds = spec.at("conditions");
-                if (!conds.is_object()) add_error(errors, where + ".conditions", "必须是字典(组合键 all/any/not 或单键条件)");
+                if (!conds.is_object()) {
+                    add_error(errors, where + ".conditions", "必须是字典(组合键 all/any/not 或单键条件)");
+                } else {
+                    validate_rule_condition_node(conds, where + ".conditions", errors);
+                }
             }
             if (spec.contains("actions")) validate_rule_actions(spec.at("actions"), where + ".actions", errors);
+            const std::string trigger = spec.contains("trigger") ? py_str(spec.at("trigger")) : "interval";
+            if (trigger == "on_torrent_deleted" && spec.contains("actions") && spec.at("actions").is_array()) {
+                const auto& acts = spec.at("actions");
+                for (std::size_t i = 0; i < acts.size(); ++i) {
+                    const std::string name = rule_action_name_of(acts[i]);
+                    if (!name.empty() && name != "print_torrent_details") {
+                        add_error(errors, where + ".actions[" + std::to_string(i) + "]",
+                                  "动作 '" + name + "' 不适用于 trigger 'on_torrent_deleted'(删除后种子无活现场), 允许: "
+                                  "['print_torrent_details']");
+                    }
+                }
+            }
         }
     }
+}
+
+void flatten_rule_params(const Json& value, const std::string& prefix,
+                         std::map<std::string, std::string>& out) {
+    if (value.is_object()) {
+        for (auto it = value.begin(); it != value.end(); ++it) {
+            const std::string key = prefix.empty() ? it.key() : prefix + "." + it.key();
+            flatten_rule_params(it.value(), key, out);
+        }
+        return;
+    }
+    if (value.is_array()) {
+        std::string joined;
+        for (const auto& item : value) {
+            std::string part;
+            if (item.is_string() || item.is_boolean() || item.is_number()) {
+                part = py_str(item);
+            } else if (!item.is_null()) {
+                part = item.dump();
+            }
+            if (!joined.empty()) joined += ",";
+            joined += part;
+        }
+        if (!prefix.empty()) out[prefix] = joined;
+        return;
+    }
+    if (!prefix.empty() && !value.is_null()) out[prefix] = py_str(value);
+}
+
+contracts::RuleConditionView parse_rule_condition_node(const Json& node) {
+    contracts::RuleConditionView view;
+    if (!node.is_object()) return view;
+    if (node.contains("all") && node.at("all").is_array()) {
+        view.kind = "all";
+        for (const auto& child : node.at("all")) view.children.push_back(parse_rule_condition_node(child));
+        return view;
+    }
+    if (node.contains("any") && node.at("any").is_array()) {
+        view.kind = "any";
+        for (const auto& child : node.at("any")) view.children.push_back(parse_rule_condition_node(child));
+        return view;
+    }
+    if (node.contains("not") && node.at("not").is_object()) {
+        view.kind = "not";
+        view.children.push_back(parse_rule_condition_node(node.at("not")));
+        return view;
+    }
+    if (node.empty()) return view;
+    const auto it = node.begin();
+    view.kind = it.key();
+    const Json& value = it.value();
+    if (value.is_array()) {
+        for (const auto& item : value) view.list.push_back(py_str(item));
+    } else if (value.is_object()) {
+        for (auto field = value.begin(); field != value.end(); ++field) {
+            if (field.value().is_string() || field.value().is_boolean() || field.value().is_number()) {
+                view.fields[field.key()] = py_str(field.value());
+            } else {
+                flatten_rule_params(field.value(), field.key(), view.fields);
+            }
+        }
+    } else if (!value.is_null()) {
+        view.scalar = py_str(value);
+    }
+    return view;
+}
+
+contracts::RuleActionView parse_rule_action_view(const Json& action) {
+    contracts::RuleActionView view;
+    if (!action.is_object()) return view;
+    std::string name;
+    Json raw;
+    const Json* on_error = nullptr;
+    if (action.contains("type")) {
+        name = py_str(action.at("type"));
+        if (action.contains("params")) raw = action.at("params");
+        if (action.contains("on_error") && action.at("on_error").is_object()) on_error = &action.at("on_error");
+    } else {
+        for (auto it = action.begin(); it != action.end(); ++it) {
+            if (it.key() == "on_error") {
+                if (it.value().is_object()) on_error = &it.value();
+                continue;
+            }
+            if (!name.empty()) {
+                name.clear();
+                break;
+            }
+            name = it.key();
+            raw = it.value();
+        }
+    }
+    view.type = name;
+    if (on_error) {
+        if (on_error->contains("policy")) view.policy = py_str(on_error->at("policy"));
+        if (on_error->contains("retries")) {
+            std::int64_t retries = 0;
+            if (parse_int(on_error->at("retries"), retries) && retries >= 0) {
+                view.retries = static_cast<int>(retries);
+            } else {
+                view.retries = 3;
+            }
+        }
+        if (on_error->contains("backoff")) {
+            double backoff = 0.0;
+            if (parse_backoff_value(on_error->at("backoff"), backoff) && backoff > 0.0) {
+                view.backoff = backoff;
+            } else {
+                view.backoff = 60.0;
+            }
+        }
+    }
+    if (name == "add_tags") {
+        if (raw.is_array()) {
+            for (const auto& tag : raw) view.tags.push_back(py_str(tag));
+        } else if (raw.is_object() && raw.contains("tags") && raw.at("tags").is_array()) {
+            for (const auto& tag : raw.at("tags")) view.tags.push_back(py_str(tag));
+        } else if (raw.is_string()) {
+            view.tags.push_back(py_str(raw));
+        }
+    } else if (name == "remove_tags") {
+        if (raw.is_array()) {
+            for (const auto& item : raw) view.patterns.push_back(py_str(item));
+        } else if (raw.is_object() && raw.contains("tags") && raw.at("tags").is_array()) {
+            for (const auto& item : raw.at("tags")) view.patterns.push_back(py_str(item));
+        } else if (raw.is_object() && raw.contains("patterns") && raw.at("patterns").is_array()) {
+            for (const auto& item : raw.at("patterns")) view.patterns.push_back(py_str(item));
+        } else if (raw.is_string()) {
+            view.patterns.push_back(py_str(raw));
+        }
+    } else if (name == "add_category") {
+        if (raw.is_object()) {
+            if (raw.contains("format") && !raw.at("format").is_null()) view.scalar = py_str(raw.at("format"));
+            if (raw.contains("category") && !raw.at("category").is_null()) view.scalar = py_str(raw.at("category"));
+            if (raw.contains("overwrite")) view.params["overwrite"] = py_str(raw.at("overwrite"));
+        } else if (raw.is_string()) {
+            view.scalar = py_str(raw);
+        }
+    } else if (name == "move_to") {
+        if (raw.is_object() && raw.contains("path") && !raw.at("path").is_null()) {
+            view.scalar = py_str(raw.at("path"));
+            for (auto it = raw.begin(); it != raw.end(); ++it) {
+                if (it.key() != "path") view.params[it.key()] = py_str(it.value());
+            }
+        } else if (raw.is_string()) {
+            view.scalar = py_str(raw);
+        }
+    } else if (name == "upload_speed_limit" || name == "download_speed_limit") {
+        view.scalar = py_str(raw);
+    } else if (raw.is_object()) {
+        flatten_rule_params(raw, "", view.params);
+    } else if (raw.is_string() || raw.is_number() || raw.is_boolean()) {
+        view.scalar = py_str(raw);
+    }
+    return view;
 }
 
 Json find_rules_config(const Json& cfg) {
@@ -1288,10 +1892,21 @@ Json normalize_rules_config(const Json& root) {
             if (spec.contains("actions") && spec.at("actions").is_array()) {
                 Json normalized = Json::array();
                 for (const auto& entry : spec.at("actions")) {
-                    if (entry.is_object() && entry.size() == 1) {
-                        if (entry.contains("add_tags")) {
-                            normalized.push_back(Json{{"type", "add_tags"},
-                                                      {"params", Json{{"tags", entry.at("add_tags")}}}});
+                    if (entry.is_object() && !entry.contains("type")) {
+                        std::vector<std::string> keys;
+                        for (auto k = entry.begin(); k != entry.end(); ++k) {
+                            if (k.key() != "on_error") keys.push_back(k.key());
+                        }
+                        if (keys.size() == 1) {
+                            const std::string& name = keys[0];
+                            Json normalized_entry = Json{{"type", name}};
+                            if (name == "add_tags") {
+                                normalized_entry["params"] = Json{{"tags", entry.at(name)}};
+                            } else {
+                                normalized_entry["params"] = entry.at(name);
+                            }
+                            if (entry.contains("on_error")) normalized_entry["on_error"] = entry.at("on_error");
+                            normalized.push_back(std::move(normalized_entry));
                             continue;
                         }
                     }
@@ -1519,42 +2134,45 @@ ConfigLoadResult load_config_file(const std::string& path) {
             rule.group = group_it.key();
             rule.name = rule_it.key();
             if (spec.contains("trigger")) rule.trigger = py_str(spec.at("trigger"));
+            if (spec.contains("interval")) {
+                double interval = 0.0;
+                if (spec.at("interval").is_number()) {
+                    interval = spec.at("interval").get<double>();
+                } else {
+                    (void)parse_time_value(py_str(spec.at("interval")), interval);
+                }
+                if (interval >= 0.0) rule.interval = interval;
+            }
             if (spec.contains("cooldown")) {
                 double cd = 0.0;
                 if (parse_time_value(py_str(spec.at("cooldown")), cd)) rule.cooldown = cd;
             }
             if (spec.contains("execute_once")) rule.execute_once = py_str(spec.at("execute_once"));
+            if (spec.contains("evaluation")) rule.evaluation = py_str(spec.at("evaluation"));
+            if (spec.contains("watch_fields") && spec.at("watch_fields").is_array()) {
+                for (const auto& field : spec.at("watch_fields")) rule.watch_fields.push_back(py_str(field));
+            }
             if (spec.contains("enabled")) {
                 bool enabled = true;
                 if (parse_bool(spec.at("enabled"), enabled)) rule.enabled = enabled;
             }
             if (spec.contains("conditions") && spec.at("conditions").is_object()) {
                 const auto& conds = spec.at("conditions");
-                auto collect_conditions = [&](auto&& self, const Json& node) -> void {
-                    if (!node.is_object()) return;
-                    if (node.contains("size") && node.at("size").is_string() && rule.size_condition.empty()) {
-                        rule.size_condition = py_str(node.at("size"));
-                    }
-                    if (node.contains("all") && node.at("all").is_array()) {
-                        for (const auto& child : node.at("all")) self(self, child);
-                    }
-                };
-                collect_conditions(collect_conditions, conds);
+                if (!conds.empty()) {
+                    rule.conditions = parse_rule_condition_node(conds);
+                    rule.has_conditions = !rule.conditions.kind.empty();
+                    // 兼容消费方：保留首个 size 叶子的文本镜像。
+                    std::function<void(const contracts::RuleConditionView&)> collect_size =
+                        [&](const contracts::RuleConditionView& node) {
+                            if (node.kind == "size" && rule.size_condition.empty()) rule.size_condition = node.scalar;
+                            for (const auto& child : node.children) collect_size(child);
+                        };
+                    collect_size(rule.conditions);
+                }
             }
             if (spec.contains("actions") && spec.at("actions").is_array()) {
                 for (const auto& action : spec.at("actions")) {
-                    if (!action.is_object()) continue;
-                    contracts::RuleActionView view;
-                    if (action.contains("type")) {
-                        view.type = py_str(action.at("type"));
-                        if (action.contains("params") && action.at("params").is_object() &&
-                            action.at("params").contains("tags") && action.at("params").at("tags").is_array()) {
-                            for (const auto& tag : action.at("params").at("tags")) view.tags.push_back(py_str(tag));
-                        }
-                    } else if (action.contains("add_tags") && action.at("add_tags").is_array()) {
-                        view.type = "add_tags";
-                        for (const auto& tag : action.at("add_tags")) view.tags.push_back(py_str(tag));
-                    }
+                    auto view = parse_rule_action_view(action);
                     if (!view.type.empty()) rule.actions.push_back(std::move(view));
                 }
             }

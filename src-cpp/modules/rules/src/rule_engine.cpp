@@ -1,14 +1,24 @@
 #include "auto_qb/rules/rule_engine.hpp"
 
+#include "auto_qb/contracts/rule_parsing.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstdlib>
+#include <cstddef>
+#include <cstdint>
+#include <ctime>
+#include <filesystem>
+#include <regex>
+#include <sstream>
 #include <stdexcept>
 
 namespace auto_qb::rules {
 
 namespace {
+
+constexpr double kMinReannounceSeconds = 600.0;
+constexpr std::size_t kTraceKeepPerDim = 5;
 
 std::string trim(const std::string& input) {
     std::size_t begin = 0;
@@ -18,112 +28,1296 @@ std::string trim(const std::string& input) {
     return input.substr(begin, end - begin);
 }
 
+std::string lower_ascii(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return value;
+}
+
+std::string upper_ascii(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return value;
+}
+
+bool starts_with(const std::string& value, const std::string& prefix) {
+    return value.rfind(prefix, 0) == 0;
+}
+
+bool ends_with(const std::string& value, const std::string& suffix) {
+    return value.size() >= suffix.size() && value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+std::tm local_tm(double epoch) {
+    const std::time_t seconds = static_cast<std::time_t>(epoch);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &seconds);
+#else
+    localtime_r(&seconds, &tm);
+#endif
+    return tm;
+}
+
+std::string local_date(double epoch) {
+    const std::tm tm = local_tm(epoch);
+    char buffer[32] = {0};
+    std::strftime(buffer, sizeof(buffer), "%Y-%m-%d", &tm);
+    return buffer;
+}
+
+int local_hour(double epoch) { return local_tm(epoch).tm_hour; }
+
+namespace rp = contracts::rule_parsing;
+using ValueKind = rp::ValueKind;
+using rp::compare_values;
+using rp::eval_compare_expr;
+using rp::parse_clock_minutes;
+using rp::parse_compare_expr;
+using rp::parse_int_range;
+using rp::parse_number_unit;
+using rp::parse_rhs_value;
+
+bool state_flag(const std::string& state, const std::string& flag) {
+    static const std::set<std::string> kDownloading = {
+        "downloading", "metaDL", "forcedMetaDL", "stalledDL", "checkingDL",
+        "pausedDL", "stoppedDL", "queuedDL", "forcedDL",
+    };
+    static const std::set<std::string> kUploading = {"uploading", "stalledUP", "checkingUP", "queuedUP",
+                                                     "forcedUP"};
+    static const std::set<std::string> kComplete = {"uploading", "stalledUP", "checkingUP", "pausedUP",
+                                                    "stoppedUP", "queuedUP",   "forcedUP"};
+    static const std::set<std::string> kChecking = {"checkingUP", "checkingDL", "checkingResumeData"};
+    static const std::set<std::string> kErrored = {"missingFiles", "error"};
+    static const std::set<std::string> kStopped = {"pausedUP", "stoppedUP", "pausedDL", "stoppedDL"};
+    if (flag == "is_downloading") return kDownloading.contains(state);
+    if (flag == "is_uploading") return kUploading.contains(state);
+    if (flag == "is_complete") return kComplete.contains(state);
+    if (flag == "is_checking") return kChecking.contains(state);
+    if (flag == "is_errored") return kErrored.contains(state);
+    if (flag == "is_stopped" || flag == "is_paused") return kStopped.contains(state);
+    return false;
+}
+
+bool is_stopped_state(const std::string& state) { return state_flag(state, "is_stopped"); }
+
+std::string host_of(const std::string& raw_url) {
+    std::string url = lower_ascii(trim(raw_url));
+    if (url.empty()) return {};
+    const auto scheme = url.find("://");
+    if (scheme != std::string::npos) url = url.substr(scheme + 3);
+    const auto slash = url.find('/');
+    if (slash != std::string::npos) url = url.substr(0, slash);
+    const auto at = url.rfind('@');
+    if (at != std::string::npos) url = url.substr(at + 1);
+    if (url.empty()) return {};
+    if (url.front() == '[') {
+        const auto close = url.find(']');
+        return close == std::string::npos ? url.substr(1) : url.substr(1, close - 1);
+    }
+    const auto colon = url.find(':');
+    if (colon != std::string::npos) url = url.substr(0, colon);
+    return url;
+}
+
+std::vector<std::string> as_list(const contracts::RuleConditionView& node) {
+    if (!node.list.empty()) return node.list;
+    if (!node.scalar.empty()) return {node.scalar};
+    return {};
+}
+
+std::string rule_key_of(const contracts::RuleView& rule) { return rule.group + "." + rule.name; }
+
+bool condition_equal(const contracts::RuleConditionView& a, const contracts::RuleConditionView& b) {
+    if (a.kind != b.kind || a.scalar != b.scalar || a.list != b.list || a.fields != b.fields ||
+        a.children.size() != b.children.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.children.size(); ++i) {
+        if (!condition_equal(a.children[i], b.children[i])) return false;
+    }
+    return true;
+}
+
+bool action_equal(const contracts::RuleActionView& a, const contracts::RuleActionView& b) {
+    return a.type == b.type && a.tags == b.tags && a.patterns == b.patterns && a.scalar == b.scalar &&
+           a.params == b.params && a.policy == b.policy && a.retries == b.retries && a.backoff == b.backoff;
+}
+
+bool rule_equal(const contracts::RuleView& a, const contracts::RuleView& b) {
+    if (a.group != b.group || a.name != b.name || a.trigger != b.trigger || a.enabled != b.enabled ||
+        a.size_condition != b.size_condition || a.cooldown != b.cooldown || a.execute_once != b.execute_once ||
+        a.interval != b.interval || a.evaluation != b.evaluation || a.watch_fields != b.watch_fields ||
+        a.has_conditions != b.has_conditions || a.actions.size() != b.actions.size()) {
+        return false;
+    }
+    if (a.has_conditions && !condition_equal(a.conditions, b.conditions)) return false;
+    for (std::size_t i = 0; i < a.actions.size(); ++i) {
+        if (!action_equal(a.actions[i], b.actions[i])) return false;
+    }
+    return true;
+}
+
+bool tracker_binding_equal(const contracts::TrackerConfigView& a, const contracts::TrackerConfigView& b) {
+    return a.name == b.name && a.domains == b.domains && a.groups == b.groups && a.rules == b.rules;
+}
+
+contracts::RuleActionOutcome outcome_from_receipt(const contracts::WriteReceipt& receipt, const std::string& action) {
+    if (receipt.ok()) return {contracts::RuleActionStatus::Ok, receipt.detail};
+    if (receipt.status == "skipped") return {contracts::RuleActionStatus::Skipped, receipt.detail};
+    std::string message = receipt.detail.empty() ? receipt.status : receipt.detail;
+    if (message.empty()) message = action + " failed";
+    return {contracts::RuleActionStatus::Failed, message};
+}
+
+
+const char* status_name(contracts::RuleActionStatus status) {
+    switch (status) {
+        case contracts::RuleActionStatus::Ok: return "ok";
+        case contracts::RuleActionStatus::Skipped: return "skipped";
+        case contracts::RuleActionStatus::Pending: return "pending";
+        case contracts::RuleActionStatus::Failed: return "failed";
+        case contracts::RuleActionStatus::Unsupported: return "failed";
+    }
+    return "failed";
+}
+
 }  // namespace
 
 RuleEngine::RuleEngine(std::shared_ptr<const contracts::ConfigView> config, contracts::TorrentReadModel& store,
                        contracts::WriteActionsPort& writes)
     : config_(std::move(config)), store_(store), writes_(writes) {}
 
+void RuleEngine::set_state_slice(contracts::StateSlice<RuleState>& slice) {
+    state_slice_ = &slice;
+    state_ = slice.get();
+}
+
+void RuleEngine::commit_state() {
+    if (state_slice_) state_slice_->set(state_);
+}
+
+void RuleEngine::set_clock(std::function<Clock::time_point()> clock) {
+    compat_clock_ = std::move(clock);
+    wall_clock_ = nullptr;
+}
+
+void RuleEngine::set_wall_clock(std::function<double()> clock) { wall_clock_ = std::move(clock); }
+
+double RuleEngine::now_seconds() const {
+    if (wall_clock_) return wall_clock_();
+    if (compat_clock_) return std::chrono::duration<double>(compat_clock_().time_since_epoch()).count();
+    return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+std::string RuleEngine::path_normalize(const std::string& path) {
+    if (path.empty()) return path;
+    std::string p = path;
+    std::replace(p.begin(), p.end(), '\\', '/');
+    const bool unc = p.size() >= 2 && p[0] == '/' && p[1] == '/';
+    std::string out = unc ? "//" : "";
+    for (std::size_t i = unc ? 2 : 0; i < p.size(); ++i) {
+        if (p[i] == '/' && !out.empty() && out.back() == '/') continue;
+        out.push_back(p[i]);
+    }
+    return out;
+}
+
+bool RuleEngine::match_pattern(const std::string& value, const std::string& raw_pattern, bool path_mode) {
+    if (raw_pattern.empty()) return false;
+    std::string core;
+    bool ignore_case = false;
+    bool is_regex = false;
+    rp::split_pattern(raw_pattern, core, ignore_case, is_regex);
+    std::string target = path_mode ? path_normalize(value) : value;
+    if (is_regex) return rp::regex_search_cached(core, ignore_case, target);
+    std::string normalized_core = path_mode ? path_normalize(core) : core;
+    if (ignore_case) return lower_ascii(target) == lower_ascii(normalized_core);
+    return target == normalized_core;
+}
+
+bool RuleEngine::match_patterns(const std::string& value, const std::vector<std::string>& patterns,
+                                bool path_mode) {
+    for (const auto& pattern : patterns) {
+        if (pattern.empty()) continue;
+        if (match_pattern(value, pattern, path_mode)) return true;
+    }
+    return false;
+}
+
+double RuleEngine::parse_time_seconds(const std::string& raw) {
+    double value = 0.0;
+    if (!parse_rhs_value(raw, ValueKind::Time, value)) return -1.0;
+    return value;
+}
+
+double RuleEngine::parse_size_bytes(const std::string& raw) {
+    double value = 0.0;
+    if (!parse_number_unit(raw, false, value)) return -1.0;
+    return value;
+}
+
+double RuleEngine::parse_speed_bytes(const std::string& raw) {
+    double value = 0.0;
+    if (!parse_number_unit(raw, true, value)) return -1.0;
+    return value;
+}
+
+bool RuleEngine::is_manual_speed_limit(int value_bytes) {
+    return value_bytes > 0 && (value_bytes / 1024) % 2 == 1;
+}
+
+bool RuleEngine::matches_state(const std::string& state, const std::vector<std::string>& groups) {
+    std::string bad_token;
+    if (!rp::validate_state_groups(groups, bad_token)) return false;
+    for (const auto& group : groups) {
+        std::stringstream ss(group);
+        std::string token;
+        bool ok = true;
+        while (std::getline(ss, token, '&')) {
+            token = trim(token);
+            if (token.empty() || !state_flag(state, token)) {
+                ok = false;
+                break;
+            }
+        }
+        if (ok) return true;
+    }
+    return false;
+}
+
 bool RuleEngine::matches_size(const std::string& condition, std::int64_t size) {
     const std::string s = trim(condition);
     if (s.empty()) return true;
-    std::size_t op_len = 0;
-    for (const auto* op : {">=", "<=", "==", "!=", ">", "<"}) {
-        const std::string candidate(op);
-        if (s.rfind(candidate, 0) == 0) {
-            op_len = candidate.size();
-            break;
-        }
-    }
-    if (op_len == 0) return false;
-    const std::string op = s.substr(0, op_len);
-    const std::string number = trim(s.substr(op_len));
-    if (number.empty()) return false;
-
-    std::size_t idx = 0;
-    double number_value = 0.0;
-    try {
-        number_value = std::stod(number, &idx);
-    } catch (...) {
-        return false;
-    }
-    if (idx == 0) return false;
-    const std::string suffix = trim(number.substr(idx));
-    double multiplier = 1.0;
-    if (suffix.empty()) {
-        multiplier = 1.0;
-    } else {
-        std::string up = suffix;
-        std::transform(up.begin(), up.end(), up.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-        if (up == "KIB") multiplier = 1024.0;
-        else if (up == "MIB") multiplier = std::pow(1024.0, 2);
-        else if (up == "GIB") multiplier = std::pow(1024.0, 3);
-        else if (up == "TIB") multiplier = std::pow(1024.0, 4);
-        else return false;
-    }
-    const double value = number_value * multiplier;
-    if (!std::isfinite(value)) return false;
-    if (op == ">=") return static_cast<double>(size) >= value;
-    if (op == "<=") return static_cast<double>(size) <= value;
-    if (op == ">") return static_cast<double>(size) > value;
-    if (op == "<") return static_cast<double>(size) < value;
-    if (op == "==") return static_cast<double>(size) == value;
-    return static_cast<double>(size) != value;
+    bool valid = false;
+    const bool matched = eval_compare_expr(s, static_cast<double>(size), ValueKind::Size, valid);
+    return valid && matched;
 }
 
 bool RuleEngine::matches_assignment(const std::string& expression, std::int64_t size) {
     return matches_size(expression, size);
 }
 
-void RuleEngine::on_torrent_added(const contracts::TorrentAdded& stage) {
-    auto torrent = store_.find(stage.id);
-    if (!torrent) return;
-    const auto now = now_fn_ ? now_fn_() : Clock::now();
-    for (const auto& rule : config_->rules) {
-        // Stage-driven engine: only on_torrent_added rules run per added torrent.
-        if (!rule.enabled || rule.trigger != "on_torrent_added") continue;
-        if (!rule.size_condition.empty() && !matches_assignment(rule.size_condition, torrent->size)) continue;
-
-        const std::string rule_key = rule.group + "." + rule.name;
-        const bool per_state = rule.execute_once == "per_state";
-        const bool once = rule.execute_once == "once";
-        const std::string state_key = per_state ? rule_key + "|" + stage.id : rule_key;
-        if ((once || per_state) && executed_.contains(state_key)) continue;
-        if (rule.cooldown > 0.0) {
-            const auto last = last_run_.find(state_key);
-            if (last != last_run_.end() &&
-                std::chrono::duration<double>(now - last->second).count() < rule.cooldown) {
-                continue;
+std::optional<contracts::TrackerConfigView> RuleEngine::match_tracker(const std::string& tracker_url) const {
+    if (!config_) return std::nullopt;
+    const std::string host = host_of(tracker_url);
+    if (host.empty()) return std::nullopt;
+    for (const auto& conf : config_->trackers) {
+        for (const auto& raw_domain : conf.domains) {
+            std::string domain = lower_ascii(trim(raw_domain));
+            if (domain.size() >= 2 && domain.front() == '[' && domain.back() == ']') {
+                domain = domain.substr(1, domain.size() - 2);
             }
-        }
-
-        bool changed = false;
-        bool failed = false;
-        for (const auto& action : rule.actions) {
-            if (action.type != "add_tags" || action.tags.empty()) continue;
-            bool missing = false;
-            for (const auto& tag : action.tags) {
-                if (!torrent->tags.contains(tag)) missing = true;
-            }
-            if (!missing) continue;
-            const auto receipt = writes_.add_tags({stage.id}, action.tags, stage.dry_run);
-            if (!receipt.ok()) {
-                // Failed write must not count, update memory tags, or run follow-up actions.
-                failed = true;
-                break;
-            }
-            if (!stage.dry_run) {
-                ++applied_actions_;
-                changed = true;
-                for (const auto& tag : action.tags) torrent->tags.insert(tag);
-            }
-        }
-        if (changed && !failed) {
-            executed_.insert(state_key);
-            last_run_[state_key] = now;
+            if (!domain.empty() && (host == domain || ends_with(host, "." + domain))) return conf;
         }
     }
+    return std::nullopt;
+}
+
+std::vector<std::string> RuleEngine::candidate_rules_for(const contracts::Torrent& torrent) const {
+    std::vector<std::string> out;
+    if (!config_) return out;
+    bool any_binding = false;
+    for (const auto& tracker : config_->trackers) {
+        if (!tracker.rules.empty()) {
+            any_binding = true;
+            break;
+        }
+    }
+    if (!any_binding) {
+        for (const auto& rule : config_->rules) out.push_back(rule_key_of(rule));
+        return out;
+    }
+    const auto conf = match_tracker(torrent.tracker);
+    if (!conf) {
+        // 过渡阶段：未匹配站点时按全局规则执行（与旧 C++ baseline 行为一致）。
+        for (const auto& rule : config_->rules) out.push_back(rule_key_of(rule));
+        return out;
+    }
+    if (conf->rules.empty()) return out;
+    auto add_rule = [&](const std::string& key) {
+        if (std::find(out.begin(), out.end(), key) == out.end()) out.push_back(key);
+    };
+    for (const auto& raw_ref : conf->rules) {
+        if (raw_ref.size() < 2 || raw_ref.front() != '@') continue;
+        const std::string ref = raw_ref.substr(1);
+        auto resolve_group = [&](const std::string& base) {
+            for (const auto& rule : config_->rules) {
+                if (rule.group == base) return base;
+            }
+            return base + "_rules";
+        };
+        const auto dot = ref.find('.');
+        if (dot != std::string::npos) {
+            const std::string group = resolve_group(ref.substr(0, dot));
+            const std::string rule_name = ref.substr(dot + 1);
+            for (const auto& rule : config_->rules) {
+                if (rule.group == group && rule.name == rule_name) add_rule(rule_key_of(rule));
+            }
+            continue;
+        }
+        const std::string group = resolve_group(ref);
+        for (const auto& rule : config_->rules) {
+            if (rule.group == group) add_rule(rule_key_of(rule));
+        }
+    }
+    return out;
+}
+
+bool RuleEngine::rule_applicable(const contracts::RuleView& rule, const contracts::Torrent& /*torrent*/) const {
+    return rule.enabled;
+}
+
+bool RuleEngine::date_time_match(const contracts::RuleConditionView& node, double now, std::string& error) const {
+    const std::tm tm = local_tm(now);
+    auto it_dom = node.fields.find("day_of_month");
+    if (it_dom != node.fields.end()) {
+        int lo = 1, hi = 31;
+        if (!parse_int_range(it_dom->second, 1, 31, lo, hi)) {
+            error = "date_time.day_of_month 区间非法: " + it_dom->second;
+            return false;
+        }
+        if (tm.tm_mday < lo || tm.tm_mday > hi) return false;
+    }
+    auto it_dow = node.fields.find("day_of_week");
+    if (it_dow != node.fields.end()) {
+        int lo = 1, hi = 7;
+        if (!parse_int_range(it_dow->second, 1, 7, lo, hi)) {
+            error = "date_time.day_of_week 区间非法: " + it_dow->second;
+            return false;
+        }
+        const int isoweekday = tm.tm_wday == 0 ? 7 : tm.tm_wday;
+        if (isoweekday < lo || isoweekday > hi) return false;
+    }
+    auto it_time = node.fields.find("time");
+    if (it_time != node.fields.end()) {
+        const std::string spec = trim(it_time->second);
+        if (!spec.empty()) {
+            const int current = tm.tm_hour * 60 + tm.tm_min;
+            const auto dash = spec.find('-');
+            if (dash == std::string::npos) {
+                int point = 0;
+                if (!parse_clock_minutes(spec, point)) {
+                    error = "date_time.time 非法: " + spec;
+                    return false;
+                }
+                if (current != point) return false;
+            } else {
+                int start = 0, end = 0;
+                if (!parse_clock_minutes(spec.substr(0, dash), start) ||
+                    !parse_clock_minutes(spec.substr(dash + 1), end)) {
+                    error = "date_time.time 区间非法: " + spec;
+                    return false;
+                }
+                if (start <= end) {
+                    if (current < start || current > end) return false;
+                } else {
+                    if (!(current >= start || current <= end)) return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+bool RuleEngine::condition_matches(const contracts::RuleConditionView& node, const contracts::Torrent& torrent,
+                                   RuleTrace* trace) const {
+    auto record = [&](const std::string& name, bool matched, bool error, const std::string& message) {
+        if (trace) trace->conditions.push_back({name, matched, error, message});
+    };
+    if (node.kind == "all" || node.kind == "any" || node.kind == "not") {
+        if (node.kind == "not") {
+            const bool child = node.children.empty() ? true : condition_matches(node.children.front(), torrent, trace);
+            return !child;
+        }
+        const bool want_all = node.kind == "all";
+        if (node.children.empty()) return want_all;
+        for (const auto& child : node.children) {
+            const bool matched = condition_matches(child, torrent, trace);
+            if (want_all && !matched) return false;
+            if (!want_all && matched) return true;
+        }
+        return want_all;
+    }
+
+    const std::string& kind = node.kind;
+    try {
+        if (kind == "size") {
+            bool valid = false;
+            const bool matched = eval_compare_expr(node.scalar, static_cast<double>(torrent.size), ValueKind::Size, valid);
+            record("size", matched, !valid, valid ? node.scalar : "size 表达式非法: " + node.scalar);
+            return valid && matched;
+        }
+        if (kind == "path") {
+            const auto patterns = as_list(node);
+            const bool matched = match_patterns(torrent.save_path, patterns, true) ||
+                                 match_patterns(torrent.content_path, patterns, true);
+            record("path", matched, false, {});
+            return matched;
+        }
+        if (kind == "tags") {
+            const auto groups = as_list(node);
+            for (const auto& group : groups) {
+                std::stringstream ss(group);
+                std::string pattern;
+                bool ok = true;
+                while (std::getline(ss, pattern, ',')) {
+                    pattern = trim(pattern);
+                    if (pattern.empty()) continue;
+                    bool found = false;
+                    for (const auto& tag : torrent.tags) {
+                        if (match_pattern(tag, pattern, false)) {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) {
+                    record("tags", true, false, group);
+                    return true;
+                }
+            }
+            record("tags", false, false, {});
+            return false;
+        }
+        if (kind == "category") {
+            const std::string category = trim(torrent.category);
+            const bool matched = match_patterns(category, as_list(node), false);
+            record("category", matched, false, category);
+            return matched;
+        }
+        if (kind == "trackers") {
+            const auto conf = match_tracker(torrent.tracker);
+            if (!conf) {
+                record("trackers", false, false, "未匹配站点配置");
+                return false;
+            }
+            const bool matched = match_patterns(conf->name, as_list(node), false);
+            record("trackers", matched, false, conf->name);
+            return matched;
+        }
+        if (kind == "tracker_group") {
+            const auto conf = match_tracker(torrent.tracker);
+            if (!conf) {
+                record("tracker_group", false, false, "未匹配站点配置");
+                return false;
+            }
+            for (const auto& group : conf->groups) {
+                if (match_patterns(group, as_list(node), false)) {
+                    record("tracker_group", true, false, group);
+                    return true;
+                }
+            }
+            record("tracker_group", false, false, {});
+            return false;
+        }
+        if (kind == "state") {
+            const auto groups = as_list(node);
+            std::string bad_token;
+            if (!rp::validate_state_groups(groups, bad_token)) {
+                record("state", false, true, "state 条件含空段或非法状态属性: '" + bad_token + "'");
+                return false;
+            }
+            const bool matched = matches_state(torrent.state, groups);
+            record("state", matched, false, torrent.state);
+            return matched;
+        }
+        if (kind == "hr") {
+            const std::string mode = trim(node.scalar);
+            if (mode != "condition-met" && mode != "condition-not-met" && mode != "satisfied") {
+                record("hr", false, true, "hr 条件 mode 非法: " + mode);
+                return false;
+            }
+            const auto conf = match_tracker(torrent.tracker);
+            if (!conf) {
+                const bool matched = mode == "condition-not-met";
+                record("hr", matched, false, "未匹配站点配置");
+                return matched;
+            }
+            // C++ TrackerConfigView 尚未携带站点 HR 配置：站点已匹配但无 HR 要求 => 未管束且已满足。
+            const bool matched = mode != "condition-met";
+            record("hr", matched, false, "站点未配置 HR");
+            return matched;
+        }
+        if (kind == "date_time") {
+            std::string error;
+            const bool matched = date_time_match(node, now_seconds(), error);
+            record("date_time", matched, !error.empty(), error);
+            return error.empty() && matched;
+        }
+        if (kind == "seedtime") {
+            bool valid = false;
+            const bool matched = eval_compare_expr(node.scalar, static_cast<double>(torrent.seeding_time),
+                                                   ValueKind::Time, valid);
+            record("seedtime", matched, !valid, valid ? node.scalar : "seedtime 表达式非法: " + node.scalar);
+            return valid && matched;
+        }
+        if (kind == "upload_ratio") {
+            bool valid = false;
+            const bool matched = eval_compare_expr(node.scalar, torrent.ratio, ValueKind::Plain, valid);
+            record("upload_ratio", matched, !valid, valid ? node.scalar : "upload_ratio 表达式非法: " + node.scalar);
+            return valid && matched;
+        }
+        if (kind == "freespace") {
+            const auto it_path = node.fields.find("path");
+            const auto it_amount = node.fields.find("amount");
+            if (it_path == node.fields.end() || trim(it_path->second).empty() || it_amount == node.fields.end()) {
+                record("freespace", false, true, "freespace 缺少 path/amount");
+                return false;
+            }
+            std::error_code ec;
+            const auto space = std::filesystem::space(it_path->second, ec);
+            if (ec) {
+                record("freespace", false, true, "freespace 不可读: " + ec.message());
+                return false;
+            }
+            bool valid = false;
+            const bool matched = eval_compare_expr(it_amount->second, static_cast<double>(space.available),
+                                                   ValueKind::Size, valid);
+            record("freespace", matched, !valid,
+                   valid ? it_path->second : "freespace.amount 非法: " + it_amount->second);
+            return valid && matched;
+        }
+        if (kind == "expr") {
+            record("expr", false, true, "expr 条件尚未在 C++ 规则引擎实现");
+            return false;
+        }
+        record(kind, false, true, "未知条件: " + kind);
+        return false;
+    } catch (const std::exception& e) {
+        record(kind, false, true, e.what());
+        return false;
+    }
+}
+
+bool RuleEngine::conditions_match(const contracts::RuleView& rule, const contracts::Torrent& torrent,
+                                  RuleTrace* trace) const {
+    if (!rule.has_conditions) {
+        if (rule.size_condition.empty()) return true;
+        bool valid = false;
+        const bool matched = eval_compare_expr(rule.size_condition, static_cast<double>(torrent.size),
+                                               ValueKind::Size, valid);
+        if (trace) {
+            trace->conditions.push_back(
+                {"size", matched, !valid, valid ? rule.size_condition : "size 表达式非法: " + rule.size_condition});
+        }
+        return valid && matched;
+    }
+    return condition_matches(rule.conditions, torrent, trace);
+}
+
+bool RuleEngine::dedup_blocked(const contracts::RuleView& rule, const std::string& hash, double now,
+                               RuleTrace* trace) const {
+    const std::string key = rule_key_of(rule) + ":" + hash;
+    const auto it = state_.exec_history.find(key);
+    if (it == state_.exec_history.end()) return false;
+    const auto& rec = it->second;
+    if (rule.cooldown > 0.0 && now - rec.ts < rule.cooldown) {
+        if (trace) trace->error = "cooldown 未到期";
+        return true;
+    }
+    const std::string execute_once = rule.execute_once.empty() ? "never" : rule.execute_once;
+    const std::string today = local_date(now);
+    if (execute_once == "once" || execute_once == "per_state") {
+        if (trace) trace->error = "execute_once=" + execute_once;
+        return true;
+    }
+    if (execute_once == "daily" && rec.date == today) {
+        if (trace) trace->error = "execute_once=daily";
+        return true;
+    }
+    if (execute_once == "hourly" && rec.date == today && rec.hour == local_hour(now)) {
+        if (trace) trace->error = "execute_once=hourly";
+        return true;
+    }
+    return false;
+}
+
+void RuleEngine::record_execution(const contracts::RuleView& rule, const std::string& hash, double now) {
+    RuleExecRecord rec;
+    rec.ts = now;
+    rec.date = local_date(now);
+    rec.hour = local_hour(now);
+    state_.exec_history[rule_key_of(rule) + ":" + hash] = rec;
+}
+
+void RuleEngine::push_trace(const std::string& rule_key, const std::string& hash, RuleTrace trace) {
+    trace.rule = rule_key;
+    trace.hash = hash;
+    if (trace.date.empty()) trace.date = local_date(trace.ts);
+    auto& dim = state_.rule_traces[rule_key + ":" + hash];
+    dim.push_back(std::move(trace));
+    if (dim.size() > kTraceKeepPerDim) {
+        dim.erase(dim.begin(), dim.end() - static_cast<std::ptrdiff_t>(kTraceKeepPerDim));
+    }
+}
+
+void RuleEngine::baseline_torrent(const std::string& hash, const contracts::Torrent& torrent) {
+    known_torrents_[hash] = torrent;
+    baseline_state_[hash] = torrent.state;
+    baseline_tags_[hash] = torrent.tags;
+    baseline_category_[hash] = torrent.category;
+}
+
+void RuleEngine::cleanup_hash(const std::string& hash) {
+    known_torrents_.erase(hash);
+    baseline_state_.erase(hash);
+    baseline_tags_.erase(hash);
+    baseline_category_.erase(hash);
+    const std::string suffix = "|" + hash;
+    for (auto it = interval_due_.begin(); it != interval_due_.end();) {
+        if (ends_with(it->first, suffix)) it = interval_due_.erase(it);
+        else ++it;
+    }
+    for (auto it = retries_.begin(); it != retries_.end();) {
+        if (ends_with(it->first, suffix)) it = retries_.erase(it);
+        else ++it;
+    }
+}
+
+void RuleEngine::schedule_interval(const std::string& rule_key, const std::string& hash, double due) {
+    interval_due_[rule_key + "|" + hash] = due;
+}
+
+bool RuleEngine::interval_due_for(const contracts::RuleView& rule, const std::string& hash, double now) const {
+    const auto it = interval_due_.find(rule_key_of(rule) + "|" + hash);
+    return it == interval_due_.end() || now >= it->second;
+}
+
+contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleView& /*rule*/,
+                                                        const contracts::RuleActionView& action,
+                                                        contracts::Torrent& torrent, const std::string& hash,
+                                                        bool dry_run, double now) {
+    const std::string& type = action.type;
+    auto mark_applied = [&]() {
+        if (!dry_run) ++applied_actions_;
+    };
+    auto call_write = [&](contracts::WriteReceipt receipt) {
+        return outcome_from_receipt(receipt, type);
+    };
+    auto port_request = [&](const std::string& port_action) {
+        contracts::RuleActionRequest req;
+        req.action = port_action;
+        req.hash = hash;
+        req.params = action.params;
+        req.list = action.tags.empty() ? action.patterns : action.tags;
+        req.scalar = action.scalar;
+        req.dry_run = dry_run;
+        return req;
+    };
+    auto handle_port = [&](const contracts::RuleActionOutcome& outcome, bool mutating) -> contracts::RuleActionOutcome {
+        if (!outcome.supported()) return outcome;
+        if (outcome.status == contracts::RuleActionStatus::Ok && mutating) mark_applied();
+        return outcome;
+    };
+
+    if (type == "add_tags") {
+        if (action.tags.empty()) return {contracts::RuleActionStatus::Skipped, "add_tags 标签列表为空"};
+        std::vector<std::string> missing;
+        for (const auto& tag : action.tags) {
+            if (!tag.empty() && !torrent.tags.contains(tag)) missing.push_back(tag);
+        }
+        if (missing.empty()) return {contracts::RuleActionStatus::Skipped, "标签已全部存在"};
+        if (ports_.maintenance) {
+            auto req = port_request("add_tags");
+            req.list = missing;
+            const auto outcome = ports_.maintenance->run_action(req);
+            if (outcome.supported()) {
+                const auto handled = handle_port(outcome, true);
+                if (handled.status == contracts::RuleActionStatus::Ok && !dry_run) {
+                    for (const auto& tag : missing) torrent.tags.insert(tag);
+                }
+                return handled;
+            }
+        }
+        const auto result = call_write(writes_.add_tags({hash}, missing, dry_run));
+        if (result.status == contracts::RuleActionStatus::Ok) {
+            mark_applied();
+            if (!dry_run) {
+                for (const auto& tag : missing) torrent.tags.insert(tag);
+            }
+        }
+        return result;
+    }
+    if (type == "remove_tags") {
+        if (action.patterns.empty()) return {contracts::RuleActionStatus::Skipped, "remove_tags 模式为空"};
+        std::vector<std::string> matched;
+        for (const auto& tag : torrent.tags) {
+            if (match_patterns(tag, action.patterns, false)) matched.push_back(tag);
+        }
+        if (matched.empty()) return {contracts::RuleActionStatus::Skipped, "没有匹配标签可移除"};
+        if (ports_.maintenance) {
+            auto req = port_request("remove_tags");
+            req.list = matched;
+            const auto outcome = ports_.maintenance->run_action(req);
+            if (outcome.supported()) {
+                const auto handled = handle_port(outcome, true);
+                if (handled.status == contracts::RuleActionStatus::Ok && !dry_run) {
+                    for (const auto& tag : matched) torrent.tags.erase(tag);
+                }
+                return handled;
+            }
+        }
+        const auto result = call_write(writes_.remove_tags({hash}, matched, dry_run));
+        if (result.status == contracts::RuleActionStatus::Ok) {
+            mark_applied();
+            if (!dry_run) {
+                for (const auto& tag : matched) torrent.tags.erase(tag);
+            }
+        }
+        return result;
+    }
+    if (type == "add_category") {
+        const std::string target = trim(action.scalar);
+        if (target.empty()) return {contracts::RuleActionStatus::Skipped, "add_category 缺少分类格式"};
+        if (torrent.category == target) return {contracts::RuleActionStatus::Skipped, "分类已是目标值"};
+        // Python schema: add_category.overwrite default="false"; only explicit truthy values overwrite.
+        bool overwrite = false;
+        const auto overwrite_it = action.params.find("overwrite");
+        if (overwrite_it != action.params.end()) {
+            bool parsed = false;
+            if (rp::parse_bool_text(overwrite_it->second, parsed)) overwrite = parsed;
+        }
+        if (!overwrite && !torrent.category.empty()) {
+            const auto auto_it = state_.auto_categories.find(hash);
+            if (auto_it == state_.auto_categories.end() || auto_it->second != torrent.category) {
+                return {contracts::RuleActionStatus::Skipped, "已有非自动分类且 overwrite=false"};
+            }
+        }
+        if (ports_.maintenance) {
+            auto req = port_request("add_category");
+            req.scalar = target;
+            req.params["overwrite"] = overwrite ? "true" : "false";
+            const auto outcome = ports_.maintenance->run_action(req);
+            if (outcome.supported()) {
+                const auto handled = handle_port(outcome, true);
+                if (handled.status == contracts::RuleActionStatus::Ok && !dry_run) {
+                    torrent.category = target;
+                    state_.auto_categories[hash] = target;
+                }
+                return handled;
+            }
+        }
+        if (!store_.all_categories().contains(target)) {
+            const auto create_result = call_write(writes_.create_category(target, dry_run));
+            if (create_result.status == contracts::RuleActionStatus::Failed) return create_result;
+        }
+        const auto result = call_write(writes_.set_category({hash}, target, dry_run));
+        if (result.status == contracts::RuleActionStatus::Ok) {
+            mark_applied();
+            if (!dry_run) {
+                torrent.category = target;
+                state_.auto_categories[hash] = target;
+            }
+        }
+        return result;
+    }
+    if (type == "remove_category") {
+        if (torrent.category.empty()) return {contracts::RuleActionStatus::Skipped, "当前无分类"};
+        if (ports_.maintenance) {
+            const auto req = port_request("remove_category");
+            const auto outcome = ports_.maintenance->run_action(req);
+            if (outcome.supported()) {
+                const auto handled = handle_port(outcome, true);
+                if (handled.status == contracts::RuleActionStatus::Ok && !dry_run) {
+                    torrent.category.clear();
+                    state_.auto_categories.erase(hash);
+                }
+                return handled;
+            }
+        }
+        const auto result = call_write(writes_.set_category({hash}, "", dry_run));
+        if (result.status == contracts::RuleActionStatus::Ok) {
+            mark_applied();
+            if (!dry_run) {
+                torrent.category.clear();
+                state_.auto_categories.erase(hash);
+            }
+        }
+        return result;
+    }
+    if (type == "start") {
+        if (!is_stopped_state(torrent.state)) return {contracts::RuleActionStatus::Skipped, "种子已在运行"};
+        const auto result = call_write(writes_.resume_torrents({hash}, dry_run));
+        if (result.status == contracts::RuleActionStatus::Ok) {
+            mark_applied();
+            if (!dry_run) torrent.state = "uploading";
+        }
+        return result;
+    }
+    if (type == "stop") {
+        if (is_stopped_state(torrent.state)) return {contracts::RuleActionStatus::Skipped, "种子已停止"};
+        const auto result = call_write(writes_.pause_torrents({hash}, dry_run));
+        if (result.status == contracts::RuleActionStatus::Ok) {
+            mark_applied();
+            if (!dry_run) torrent.state = "stoppedUP";
+        }
+        return result;
+    }
+    if (type == "print_torrent_details") {
+        std::string detail = "name=" + torrent.name + " size=" + std::to_string(torrent.size) +
+                             " state=" + torrent.state;
+        return {contracts::RuleActionStatus::Ok, detail};
+    }
+    if (type == "move_to") {
+        const std::string path = trim(action.scalar);
+        if (path.empty()) return {contracts::RuleActionStatus::Failed, "move_to 缺少路径"};
+        if (torrent.save_path == path) return {contracts::RuleActionStatus::Skipped, "保存路径未变化"};
+        if (ports_.relocate) {
+            auto req = port_request("move_to");
+            req.scalar = path;
+            const auto outcome = ports_.relocate->run_action(req);
+            if (outcome.supported()) {
+                const auto handled = handle_port(outcome, true);
+                if (handled.status == contracts::RuleActionStatus::Ok && !dry_run) torrent.save_path = path;
+                return handled;
+            }
+        }
+        const auto result = call_write(writes_.set_location({hash}, path, dry_run));
+        if (result.status == contracts::RuleActionStatus::Ok) {
+            mark_applied();
+            if (!dry_run) torrent.save_path = path;
+        }
+        return result;
+    }
+    if (type == "reannounce") {
+        if (is_stopped_state(torrent.state)) return {contracts::RuleActionStatus::Skipped, "停止状态不重新汇报"};
+        const auto last = state_.reannounce_ts.find(hash);
+        if (last != state_.reannounce_ts.end() && now - last->second < kMinReannounceSeconds) {
+            return {contracts::RuleActionStatus::Skipped, "reannounce 冷却中"};
+        }
+        const auto result = call_write(writes_.reannounce_torrents({hash}, dry_run));
+        if (result.status == contracts::RuleActionStatus::Ok) {
+            mark_applied();
+            if (!dry_run) state_.reannounce_ts[hash] = now;
+        }
+        return result;
+    }
+    if (type == "upload_speed_limit" || type == "download_speed_limit") {
+        const bool upload = type == "upload_speed_limit";
+        const double parsed = parse_speed_bytes(action.scalar);
+        if (parsed < 0.0) return {contracts::RuleActionStatus::Failed, "限速值非法: " + action.scalar};
+        const int desired = static_cast<int>(parsed);
+        const int current = static_cast<int>(upload ? torrent.up_limit : torrent.dl_limit);
+        if (current == desired && (desired != 0 || current == 0)) {
+            return {contracts::RuleActionStatus::Skipped, "限速值未变化"};
+        }
+        if (current > 0 && is_manual_speed_limit(current) && current != desired) {
+            return {contracts::RuleActionStatus::Skipped, "当前为手动限速(奇数 KiB/s)，不覆盖"};
+        }
+        const auto result = call_write(upload ? writes_.set_upload_limit({hash}, desired, dry_run)
+                                              : writes_.set_download_limit({hash}, desired, dry_run));
+        if (result.status == contracts::RuleActionStatus::Ok) {
+            mark_applied();
+            if (!dry_run) {
+                if (upload) torrent.up_limit = desired;
+                else torrent.dl_limit = desired;
+            }
+        }
+        return result;
+    }
+    if (type == "checking") {
+        if (!ports_.ops) return {contracts::RuleActionStatus::Failed, "OpsPort 未接入，无法执行 checking"};
+        const auto req = port_request("checking");
+        auto outcome = ports_.ops->run_action(req);
+        if (!outcome.supported()) return {contracts::RuleActionStatus::Failed, "OpsPort 不支持 checking"};
+        if (outcome.status == contracts::RuleActionStatus::Ok) mark_applied();
+        return outcome;
+    }
+
+    // 其余动作按接口归属分派（Grouping/Transfer/Relocate/Maintenance/Ops 的通用动作面）。
+    for (contracts::GroupingPort* port : {ports_.grouping}) {
+        if (!port) continue;
+        const auto outcome = port->run_action(port_request(type));
+        if (outcome.supported()) return handle_port(outcome, true);
+    }
+    for (contracts::TransferPort* port : {ports_.transfer}) {
+        if (!port) continue;
+        const auto outcome = port->run_action(port_request(type));
+        if (outcome.supported()) return handle_port(outcome, true);
+    }
+    for (contracts::RelocatePort* port : {ports_.relocate}) {
+        if (!port) continue;
+        const auto outcome = port->run_action(port_request(type));
+        if (outcome.supported()) return handle_port(outcome, true);
+    }
+    for (contracts::MaintenancePort* port : {ports_.maintenance}) {
+        if (!port) continue;
+        const auto outcome = port->run_action(port_request(type));
+        if (outcome.supported()) return handle_port(outcome, true);
+    }
+    return {contracts::RuleActionStatus::Failed, "未知动作或端口未实现: " + type};
+}
+
+bool RuleEngine::run_action_chain(const contracts::RuleView& rule, contracts::Torrent torrent, const std::string& hash,
+                                  bool dry_run, double now, int start_step, int attempt, bool resumed,
+                                  RuleTrace& trace) {
+    bool ok_action = resumed;
+    const std::string key = rule_key_of(rule) + "|" + hash;
+    for (int i = std::max(0, start_step); i < static_cast<int>(rule.actions.size()); ++i) {
+        const auto& action = rule.actions[static_cast<std::size_t>(i)];
+        auto outcome = execute_action(rule, action, torrent, hash, dry_run, now);
+        RuleTraceAction trace_action;
+        trace_action.step = i;
+        trace_action.action = action.type;
+        trace_action.status = status_name(outcome.status);
+        trace_action.message = outcome.message;
+        if (outcome.status == contracts::RuleActionStatus::Unsupported) {
+            outcome.status = contracts::RuleActionStatus::Failed;
+            outcome.message = outcome.message.empty() ? "action unsupported" : outcome.message;
+        }
+        if (outcome.status == contracts::RuleActionStatus::Ok ||
+            outcome.status == contracts::RuleActionStatus::Pending) {
+            ok_action = true;
+            trace_action.disposition = "none";
+            trace_action.status = status_name(outcome.status);
+            trace.actions.push_back(std::move(trace_action));
+            continue;
+        }
+        if (outcome.status == contracts::RuleActionStatus::Skipped) {
+            trace_action.disposition = "none";
+            trace.actions.push_back(std::move(trace_action));
+            continue;
+        }
+        // Failed
+        const std::string policy = action.policy.empty() ? "stop" : action.policy;
+        if (policy == "retry" && !dry_run && attempt < action.retries) {
+            PendingRetry retry;
+            retry.next_step = i;
+            retry.attempt = attempt + 1;
+            retry.due = now + std::max(0.0, action.backoff);
+            retry.prior_ok = ok_action;
+            retries_[key] = retry;
+            trace.verdict = kKRetry;
+            trace.retry = true;
+            trace.retry_attempt = retry.attempt;
+            trace.retry_delay = action.backoff;
+            trace_action.disposition = "retry";
+            trace.actions.push_back(std::move(trace_action));
+            return ok_action;
+        }
+        trace_action.disposition = policy;
+        trace.actions.push_back(std::move(trace_action));
+        if (policy == "continue") continue;
+        trace.error = "动作失败[" + std::to_string(i) + "] " + action.type + ": " + outcome.message;
+        trace.verdict = kKError;
+        return ok_action;
+    }
+    return ok_action;
+}
+
+void RuleEngine::process_rule(const contracts::RuleView& rule, const std::string& hash,
+                              const contracts::Torrent& torrent, bool dry_run) {
+    if (!rule.enabled) return;
+    contracts::Torrent live = torrent;
+    if (const auto latest = store_.find(hash)) live = *latest;
+    const std::string key = rule_key_of(rule);
+    const std::string retry_key = key + "|" + hash;
+    const double now = now_seconds();
+    RuleTrace trace;
+    trace.ts = now;
+    trace.date = local_date(now);
+    trace.rule = key;
+    trace.hash = hash;
+    trace.dry_run = dry_run;
+
+    bool prior_ok = false;
+    int start_step = 0;
+    int attempt = 0;
+    auto retry_it = retries_.find(retry_key);
+    if (retry_it != retries_.end()) {
+        if (now < retry_it->second.due) {
+            // 退避期内：不运行、不记 trace（下一个 tick 再看）。
+            return;
+        }
+        start_step = retry_it->second.next_step;
+        prior_ok = retry_it->second.prior_ok;
+        attempt = retry_it->second.attempt;
+        trace.retry = true;
+        trace.retry_attempt = attempt;
+    } else {
+        if (rule.has_conditions || !rule.size_condition.empty()) {
+            const bool matched = conditions_match(rule, live, &trace);
+            bool condition_error = false;
+            std::string error_message;
+            for (const auto& cond : trace.conditions) {
+                if (cond.error) {
+                    condition_error = true;
+                    error_message = cond.condition + ": " + cond.message;
+                    break;
+                }
+            }
+            if (condition_error) {
+                trace.verdict = kKError;
+                trace.error = error_message;
+                push_trace(key, hash, std::move(trace));
+                commit_state();
+                return;
+            }
+            if (!matched) {
+                trace.verdict = kKNoMatch;
+                push_trace(key, hash, std::move(trace));
+                commit_state();
+                return;
+            }
+        }
+        if (dedup_blocked(rule, hash, now, &trace)) {
+            trace.verdict = kKDeduped;
+            push_trace(key, hash, std::move(trace));
+            commit_state();
+            return;
+        }
+    }
+
+    const bool ok_action = run_action_chain(rule, live, hash, dry_run, now, start_step, attempt, prior_ok, trace);
+    if (trace.verdict == kKRetry) {
+        if (retry_it == retries_.end()) {
+            // run_action_chain 已写入 retries_
+        }
+        push_trace(key, hash, std::move(trace));
+        commit_state();
+        return;
+    }
+    retries_.erase(retry_key);
+    if (!dry_run && ok_action) record_execution(rule, hash, now);
+    if (trace.verdict.empty()) {
+        trace.verdict = ok_action ? kKExecuted : kKNoOp;
+    } else if (trace.verdict == kKError && ok_action) {
+        // 前序动作已成功但后续失败：Python 口径仍记录 execution；verdict 保留 error 供诊断。
+    }
+    push_trace(key, hash, std::move(trace));
+    commit_state();
+}
+
+int RuleEngine::process_torrent(const std::string& hash, const std::string& trigger, bool dry_run) {
+    if (!config_) return 0;
+    const auto found = store_.find(hash);
+    if (!found) return 0;
+    contracts::Torrent torrent = *found;
+    known_torrents_[hash] = torrent;
+    const auto keys = candidate_rules_for(torrent);
+    std::set<std::string> changed_fields;
+    if (trigger == "on_torrent_field_changed") {
+        const auto tags_it = baseline_tags_.find(hash);
+        if (tags_it != baseline_tags_.end() && tags_it->second != torrent.tags) changed_fields.insert("tags");
+        const auto cat_it = baseline_category_.find(hash);
+        if (cat_it != baseline_category_.end() && cat_it->second != torrent.category) changed_fields.insert("category");
+        if (changed_fields.empty()) return 0;
+    }
+    int executed_rules = 0;
+    for (const auto& key : keys) {
+        const contracts::RuleView* target = nullptr;
+        for (const auto& rule : config_->rules) {
+            if (rule_key_of(rule) == key) {
+                target = &rule;
+                break;
+            }
+        }
+        if (!target) continue;
+        if (!target->enabled || target->trigger != trigger) continue;
+        if (trigger == "on_torrent_field_changed" && !target->watch_fields.empty()) {
+            bool watched = false;
+            for (const auto& field : target->watch_fields) {
+                if (changed_fields.contains(field)) {
+                    watched = true;
+                    break;
+                }
+            }
+            if (!watched) continue;
+        }
+        bool rule_dry = dry_run;
+        process_rule(*target, hash, torrent, rule_dry);
+        ++executed_rules;
+    }
+    if (const auto refreshed = store_.find(hash)) known_torrents_[hash] = *refreshed;
+    commit_state();
+    return executed_rules;
+}
+
+bool RuleEngine::rebuild_needed(const contracts::ConfigView& old_cfg, const contracts::ConfigView& new_cfg) {
+    if (old_cfg.rules.size() != new_cfg.rules.size()) return true;
+    for (std::size_t i = 0; i < old_cfg.rules.size(); ++i) {
+        if (!rule_equal(old_cfg.rules[i], new_cfg.rules[i])) return true;
+    }
+    if (old_cfg.trackers.size() != new_cfg.trackers.size()) return true;
+    for (std::size_t i = 0; i < old_cfg.trackers.size(); ++i) {
+        if (!tracker_binding_equal(old_cfg.trackers[i], new_cfg.trackers[i])) return true;
+    }
+    return false;
+}
+
+bool RuleEngine::apply_config(std::shared_ptr<const contracts::ConfigView> new_config) {
+    if (!config_ || !new_config) {
+        config_ = std::move(new_config);
+        rebuild_runtime();
+        return true;
+    }
+    const bool rebuild = rebuild_needed(*config_, *new_config);
+    config_ = std::move(new_config);
+    if (rebuild) rebuild_runtime();
+    return rebuild;
+}
+
+void RuleEngine::rebuild_runtime() {
+    // L2 结构重建：运行态内存对象保留（exec_history/traces/reannounce_ts），
+    // 仅丢弃任务/间隔调度与重试挂起；下一次 full_round/post 按当前配置立即补建。
+    interval_due_.clear();
+    retries_.clear();
+    rebuild_pending_ = true;
+    bootstrap_pending_ = true;
+}
+
+void RuleEngine::on_full_round(const contracts::FullRound& /*stage*/) {
+    if (rebuild_pending_ || bootstrap_pending_) {
+        interval_due_.clear();
+        rebuild_pending_ = false;
+        bootstrap_pending_ = false;
+    }
+}
+
+void RuleEngine::on_transitions(const contracts::Transitions& stage) {
+    if (!config_) return;
+    for (const auto& id : stage.ids) {
+        const auto found = store_.find(id);
+        if (!found) continue;
+        const auto known_it = known_torrents_.find(id);
+        if (known_it == known_torrents_.end()) continue;  // 新增种子走 TorrentAdded 事件
+        const auto base_it = baseline_state_.find(id);
+        if (base_it == baseline_state_.end() || base_it->second == found->state) continue;
+        process_torrent(id, "on_torrent_state_enum_changed", false);
+        baseline_state_[id] = found->state;
+        baseline_tags_[id] = found->tags;
+        baseline_category_[id] = found->category;
+        known_torrents_[id] = *found;
+    }
+    commit_state();
+}
+
+void RuleEngine::on_events_removed(const contracts::EventsRemoved& stage) {
+    if (!config_) return;
+    for (const auto& name : stage.names) {
+        contracts::Torrent snapshot;
+        bool have_snapshot = false;
+        const auto cached = known_torrents_.find(name);
+        if (cached != known_torrents_.end()) {
+            snapshot = cached->second;
+            have_snapshot = true;
+        }
+        if (have_snapshot) {
+            const auto keys = candidate_rules_for(snapshot);
+            for (const auto& key : keys) {
+                for (const auto& rule : config_->rules) {
+                    if (rule_key_of(rule) != key) continue;
+                    if (!rule.enabled || rule.trigger != "on_torrent_deleted") continue;
+                    process_rule(rule, name, snapshot, false);
+                    break;
+                }
+            }
+        }
+        cleanup_hash(name);
+    }
+    commit_state();
+}
+
+void RuleEngine::on_new_torrents_observed(const contracts::NewTorrentsObserved& stage) {
+    for (const auto& id : stage.ids) {
+        if (known_torrents_.contains(id)) continue;
+        if (const auto found = store_.find(id)) baseline_torrent(id, *found);
+    }
+}
+
+void RuleEngine::on_events_added(const contracts::EventsAdded& /*stage*/) {
+    // 同步管线的 events_added 与逐种子 torrent_added 同轮成对广播；规则只在
+    // on_torrent_added 单点触发，避免重复动作。
+}
+
+void RuleEngine::on_torrent_added(const contracts::TorrentAdded& stage) {
+    if (!config_) return;
+    if (!known_torrents_.contains(stage.id)) {
+        if (const auto found = store_.find(stage.id)) known_torrents_[stage.id] = *found;
+    }
+    process_torrent(stage.id, "on_torrent_added", stage.dry_run);
+    if (const auto refreshed = store_.find(stage.id)) {
+        baseline_torrent(stage.id, *refreshed);
+    }
+    commit_state();
+}
+
+void RuleEngine::on_removed_scan(const contracts::RemovedScan& stage) {
+    for (const auto& id : stage.ids) cleanup_hash(id);
+}
+
+void RuleEngine::on_post(const contracts::Post& /*stage*/) {
+    if (!config_) return;
+    if (rebuild_pending_) {
+        interval_due_.clear();
+        rebuild_pending_ = false;
+        bootstrap_pending_ = true;
+    }
+    const auto snapshot = store_.snapshot();
+    if (!snapshot) return;
+    const double now = now_seconds();
+    bool dry_run = config_->dry_run_configured;
+    for (const auto& [hash, torrent] : *snapshot) {
+        bool is_new = !known_torrents_.contains(hash);
+        if (is_new) {
+            baseline_torrent(hash, torrent);
+        } else {
+            if (baseline_state_[hash] != torrent.state) {
+                process_torrent(hash, "on_torrent_state_enum_changed", dry_run);
+                if (const auto refreshed = store_.find(hash)) {
+                    baseline_state_[hash] = refreshed->state;
+                    baseline_tags_[hash] = refreshed->tags;
+                    baseline_category_[hash] = refreshed->category;
+                    known_torrents_[hash] = *refreshed;
+                }
+            }
+            const bool fields_changed = baseline_tags_[hash] != torrent.tags || baseline_category_[hash] != torrent.category;
+            if (fields_changed) {
+                const auto before = torrent;
+                process_torrent(hash, "on_torrent_field_changed", dry_run);
+                // 若规则动作本身改了字段，则基线以动作后为准（自写不触发下一轮变化事件）。
+                if (const auto refreshed = store_.find(hash)) {
+                    baseline_tags_[hash] = refreshed->tags;
+                    baseline_category_[hash] = refreshed->category;
+                    baseline_state_[hash] = refreshed->state;
+                    known_torrents_[hash] = *refreshed;
+                } else {
+                    baseline_torrent(hash, before);
+                }
+            }
+        }
+        // interval 规则：调度表缺项（新种子/L2 重建后/full_round 后）立即到期。
+        const auto current_opt = store_.find(hash);
+        const contracts::Torrent& current = current_opt ? *current_opt : torrent;
+        const auto keys = candidate_rules_for(current);
+        for (const auto& key : keys) {
+            const contracts::RuleView* target = nullptr;
+            for (const auto& rule : config_->rules) {
+                if (rule_key_of(rule) == key) {
+                    target = &rule;
+                    break;
+                }
+            }
+            if (!target || !target->enabled || target->trigger != "interval") continue;
+            const std::string sched_key = key + "|" + hash;
+            auto due_it = interval_due_.find(sched_key);
+            if (due_it == interval_due_.end()) {
+                interval_due_[sched_key] = now;
+                due_it = interval_due_.find(sched_key);
+            }
+            if (now < due_it->second) continue;
+            process_rule(*target, hash, current, dry_run);
+            interval_due_[sched_key] = now + std::max(0.0, target->interval);
+        }
+        if (const auto refreshed = store_.find(hash)) known_torrents_[hash] = *refreshed;
+    }
+    bootstrap_pending_ = false;
+    commit_state();
 }
 
 }  // namespace auto_qb::rules

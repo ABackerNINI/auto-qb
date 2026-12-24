@@ -1,5 +1,6 @@
 #include "test_framework.hpp"
 
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -246,6 +247,207 @@ int main(int argc, char** argv) {
         CHECK_EQ(errors.size(), static_cast<std::size_t>(1));
         if (!errors.empty()) {
             CHECK_EQ(errors[0], std::string(c.where) + ": 必须是非空字符串");
+        }
+    }
+
+    // Rules engine slice: nested condition tree/action validation and execute_once/evaluation enums.
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"trigger":"on_torrent_field_changed","conditions":{"all":[{"size":">=1KiB"},{"any":[{"tags":["a","b"]},{"not":{"path":["regex:tmp"]}}]}]},"actions":[{"type":"add_tags","params":{"tags":["x"]},"on_error":{"policy":"retry","retries":2,"backoff":"5S"}},{"checking":{"basic_check":"filelist"},"on_error":{"policy":"continue"}}],"execute_once":"per_state","evaluation":"first_match","watch_fields":["tags"]}}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"all":[{"bogus":"x"}]}}}}})"), "未知条件"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"not":{"size":["x"]}}}}}})"), "必须是字符串"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"type":"add_tags","tags":["x"],"on_error":{"policy":"explode"}}]}}}})"), "policy 取值非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"type":"teleport"}]}}}})"), "未知动作"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"execute_once":"yearly"}}}})"), "execute_once 取值非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"evaluation":"some"}}}})"), "evaluation"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"watch_fields":"tags"}}}})"), "watch_fields"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"evaluation":"any"}}}})"), "evaluation"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"trigger":"on_torrent_added","watch_fields":["tags"]}}}})"), "watch_fields 仅在"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"trigger":"on_torrent_field_changed","watch_fields":["bogus"]}}}})"), "取值限"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"size":{"a":1}}}}}})"), "必须是字符串"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"all":[{"size":">="}]}}}}})"), "表达式或单位非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"size":"> 10XB"}}}}})"), "表达式或单位非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"seedtime":"> 5Q"}}}}})"), "表达式或单位非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"upload_ratio":">=abc"}}}}})"), "表达式或单位非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"state":["is_downloading&"]}}}}})"), "非法状态属性或空状态段"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"state":["is_foo"]}}}}})"), "非法状态属性或空状态段"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"state":["is_downloading&is_uploading"]}}}}})"), "") == false);
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"date_time":{"day_of_month":"1-40"}}}}}})"), "区间非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"date_time":{"day_of_week":"0-7"}}}}}})"), "区间非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"date_time":{"time":"25:00"}}}}}})"), "时段串非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"date_time":{"time":"23:00-24:00"}}}}}})"), "时段串非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"date_time":{"time":"23:60"}}}}}})"), "时段串非法"));
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"date_time":{"time":"23:59"}}}}}})").empty());
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"date_time":{"time":"00:00"}}}}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"freespace":{"path":"/tmp"}}}}}})"), "amount"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"freespace":{"path":"","amount":">=1GiB"}}}}}})"), "path"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"freespace":{"path":"/tmp","amount":"oops"}}}}}})"), "表达式或单位非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"hr":"bogus"}}}}})"), "hr 条件 mode 非法"));
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"hr":"condition-not-met"}}}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"tags":["regex:["]}}}}})"), "非法正则"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"category":["regex:("]}}}}})"), "非法正则"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"trackers":["regex:*"]}}}}})"), "非法正则"));
+    // Python re 常见写法兼容；C++ 引擎确实不支持的语法给出明确不兼容提示。
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"tags":["regex:(?i)abc"]}}}}})").empty());
+    CHECK(validate_text(R"J({"config":{"r_rules":{"r":{"conditions":{"tags":["regex:(?P<w>ab)-(?P=w)"]}}}}})J").empty());
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"tags":["regex:\\Aabc\\Z"]}}}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"tags":["regex:(?<=a)b"]}}}}})"),
+                    "Python re 不兼容"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"expr":"   "}}}}})"), "expr"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"expr":"saved > 1"}}}}})"),
+                    "尚未在 C++ 规则引擎实现"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"size":">=1KiB","tags":["a"]}}}}})"), "单键"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"remove_tags":["regex:["]}]}}}})"), "非法正则"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":true}]}}}})"), "只接受 dict"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":{"basic_check":"filelist","bogus":1}}]}}}})"), "未知键"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":{}}]}}}})"), "必须配置 basic_check"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":{"basic_check":"wat"}}]}}}})"), "basic_check 取值非法"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":{"basic_check":"custom"}}]}}}})"), "custom_basic_check_program_path"));
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":{"basic_check":"custom","custom_basic_check_program_path":"/bin/check"}}]}}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":{"basic_check":"filelist","custom_basic_check_timeout":"oops"}}]}}}})"), "无效时间格式"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":{"basic_check":"filelist","recheck_fail_cooldown":"0S"}}]}}}})"), "必须为正时间"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":{"basic_check":"filelist","without_reference":{"enabled":true,"mode":"bogus"}}}]}}}})"), "取值非法"));
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":{"basic_check":"filelist","with_reference":{"enabled":true,"mode":"full-checking","auto_start":false}}}]}}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"type":"add_tags","params":{"tags":["x"]},"on_error":{"policy":"retry","bogus":1}}]}}}})"), "未知键"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"type":"add_tags","params":{"tags":["x"]},"on_error":{"policy":"retry","retries":"abc"}}]}}}})"), "retries 必须是整数"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"type":"add_tags","params":{"tags":["x"]},"on_error":{"policy":"retry","retries":-1}}]}}}})"), "retries 必须 >= 0"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"type":"add_tags","params":{"tags":["x"]},"on_error":{"policy":"retry","backoff":"abc"}}]}}}})"), "backoff 必须是数字"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"type":"add_tags","params":{"tags":["x"]},"on_error":{"policy":"retry","backoff":-1}}]}}}})"), "backoff 必须 > 0"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"type":"add_tags","params":{"tags":["x"]},"on_error":{"policy":"retry","backoff":0}}]}}}})"), "backoff 必须 > 0"));
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"type":"add_tags","params":{"tags":["x"]},"on_error":{"policy":"retry","retries":0,"backoff":1.5}}]}}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"trigger":"on_torrent_deleted","actions":[{"add_tags":["x"]}]}}}})"), "不适用于 trigger"));
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"trigger":"on_torrent_deleted","actions":[{"print_torrent_details":{}}]}}}})").empty());
+
+    // F12/F13: YAML load preserves nested date_time/freespace fields, bool/number strings,
+    // size mirror, legacy/type action params and on_error parsing.
+    const auto rules_yaml = base / "rules_load.yml";
+    {
+        std::ofstream out(rules_yaml, std::ios::binary);
+        out << "config:\n"
+            << "  my_rules:\n"
+            << "    r_nested:\n"
+            << "      trigger: on_torrent_added\n"
+            << "      evaluation: all\n"
+            << "      conditions:\n"
+            << "        all:\n"
+            << "          - date_time:\n"
+            << "              day_of_month: \"1-31\"\n"
+            << "              day_of_week: \"1-7\"\n"
+            << "              time: \"23:00-01:00\"\n"
+            << "              enabled: false\n"
+            << "          - freespace:\n"
+            << "              path: /tmp\n"
+            << "              amount: \">=1GiB\"\n"
+            << "              nested:\n"
+            << "                arr: [a, b]\n"
+            << "                obj:\n"
+            << "                  num: 12\n"
+            << "          - size: \">=1KiB\"\n"
+            << "      actions:\n"
+            << "        - type: add_category\n"
+            << "          params:\n"
+            << "            format: \"动画/{category}\"\n"
+            << "            overwrite: false\n"
+            << "        - checking:\n"
+            << "            basic_check: filelist\n"
+            << "            with_reference:\n"
+            << "              enabled: true\n"
+            << "              mode: full-checking\n"
+            << "        - type: add_tags\n"
+            << "          params:\n"
+            << "            tags: [x]\n"
+            << "          on_error:\n"
+            << "            policy: retry\n"
+            << "            retries: 2\n"
+            << "            backoff: 5S\n";
+    }
+    auto rules_loaded = auto_qb::config_runtime::load_config_file(rules_yaml.string());
+    if (!rules_loaded.errors.empty()) {
+        for (const auto& err : rules_loaded.errors) std::fprintf(stderr, "rules load error: %s\n", err.c_str());
+    }
+    CHECK_EQ(rules_loaded.errors.size(), static_cast<std::size_t>(0));
+    CHECK(rules_loaded.config != nullptr);
+    if (rules_loaded.config) {
+        const auto& rules = rules_loaded.config->rules;
+        CHECK_EQ(rules.size(), static_cast<std::size_t>(1));
+        if (!rules.empty()) {
+            const auto& rule = rules[0];
+            CHECK_EQ(rule.group, std::string("my_rules"));
+            CHECK_EQ(rule.name, std::string("r_nested"));
+            CHECK_EQ(rule.size_condition, std::string(">=1KiB"));
+            CHECK_EQ(rule.conditions.kind, std::string("all"));
+            CHECK_EQ(rule.conditions.children.size(), static_cast<std::size_t>(3));
+            if (rule.conditions.children.size() >= 3) {
+                const auto& dt = rule.conditions.children[0];
+                CHECK_EQ(dt.kind, std::string("date_time"));
+                CHECK_EQ(dt.fields.at("day_of_month"), std::string("1-31"));
+                CHECK_EQ(dt.fields.at("day_of_week"), std::string("1-7"));
+                CHECK_EQ(dt.fields.at("time"), std::string("23:00-01:00"));
+                CHECK_EQ(dt.fields.at("enabled"), std::string("false"));
+                const auto& fs = rule.conditions.children[1];
+                CHECK_EQ(fs.kind, std::string("freespace"));
+                CHECK_EQ(fs.fields.at("path"), std::string("/tmp"));
+                CHECK_EQ(fs.fields.at("amount"), std::string(">=1GiB"));
+                CHECK_EQ(fs.fields.at("nested.arr"), std::string("a,b"));
+                CHECK_EQ(fs.fields.at("nested.obj.num"), std::string("12"));
+            }
+            CHECK_EQ(rule.actions.size(), static_cast<std::size_t>(3));
+            if (rule.actions.size() >= 3) {
+                CHECK_EQ(rule.actions[0].type, std::string("add_category"));
+                CHECK_EQ(rule.actions[0].scalar, std::string("动画/{category}"));
+                CHECK_EQ(rule.actions[0].params.at("overwrite"), std::string("false"));
+                CHECK_EQ(rule.actions[1].type, std::string("checking"));
+                CHECK_EQ(rule.actions[1].params.at("basic_check"), std::string("filelist"));
+                CHECK_EQ(rule.actions[1].params.at("with_reference.enabled"), std::string("true"));
+                CHECK_EQ(rule.actions[1].params.at("with_reference.mode"), std::string("full-checking"));
+                CHECK_EQ(rule.actions[2].type, std::string("add_tags"));
+                CHECK_EQ(rule.actions[2].policy, std::string("retry"));
+                CHECK_EQ(rule.actions[2].retries, 2);
+                CHECK_EQ(rule.actions[2].backoff, 5.0);
+            }
+        }
+    }
+
+    // F18: on_error 省略或只给部分字段时，加载层缺省策略/重试/退避必须精确锁定。
+    const auto on_error_yaml = base / "rules_on_error_defaults.yml";
+    {
+        std::ofstream out(on_error_yaml, std::ios::binary);
+        out << "config:\n"
+            << "  my_rules:\n"
+            << "    r_on_error_defaults:\n"
+            << "      trigger: on_torrent_added\n"
+            << "      actions:\n"
+            << "        - type: add_tags\n"
+            << "          params:\n"
+            << "            tags: [a]\n"
+            << "        - type: add_tags\n"
+            << "          params:\n"
+            << "            tags: [b]\n"
+            << "          on_error:\n"
+            << "            policy: continue\n"
+            << "        - type: add_tags\n"
+            << "          params:\n"
+            << "            tags: [c]\n"
+            << "          on_error:\n"
+            << "            retries: 5\n";
+    }
+    auto on_error_loaded = auto_qb::config_runtime::load_config_file(on_error_yaml.string());
+    if (!on_error_loaded.errors.empty()) {
+        for (const auto& err : on_error_loaded.errors) std::fprintf(stderr, "on_error load error: %s\n", err.c_str());
+    }
+    CHECK_EQ(on_error_loaded.errors.size(), static_cast<std::size_t>(0));
+    CHECK(on_error_loaded.config != nullptr);
+    if (on_error_loaded.config && !on_error_loaded.config->rules.empty()) {
+        const auto& actions = on_error_loaded.config->rules[0].actions;
+        CHECK_EQ(actions.size(), static_cast<std::size_t>(3));
+        if (actions.size() >= 3) {
+            CHECK_EQ(actions[0].policy, std::string("stop"));
+            CHECK_EQ(actions[0].retries, 3);
+            CHECK_EQ(actions[0].backoff, 60.0);
+            CHECK_EQ(actions[1].policy, std::string("continue"));
+            CHECK_EQ(actions[1].retries, 3);
+            CHECK_EQ(actions[1].backoff, 60.0);
+            CHECK_EQ(actions[2].policy, std::string("stop"));
+            CHECK_EQ(actions[2].retries, 5);
+            CHECK_EQ(actions[2].backoff, 60.0);
         }
     }
 

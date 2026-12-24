@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace auto_qb::contracts {
@@ -38,9 +39,28 @@ struct TrackerConfigView {
     int download_speed_limit = 0;
 };
 
+struct RuleConditionView {
+    // 组合节点: "all" / "any" / "not"；叶子节点: 条件名（size/tags/path/...）。
+    std::string kind;
+    std::string scalar;                     // 单值条件（size/seedtime/upload_ratio/hr/expr）
+    std::vector<std::string> list;          // 列表条件（path/category/tags/state/...）
+    std::map<std::string, std::string> fields;  // 对象条件（date_time/freespace）
+    std::vector<RuleConditionView> children;
+};
+
 struct RuleActionView {
     std::string type;
-    std::vector<std::string> tags;
+    std::vector<std::string> tags;          // add_tags（兼容旧构造形态）
+    std::vector<std::string> patterns;      // remove_tags
+    std::string scalar;                     // add_category.format / move_to.path / 限速值
+    std::map<std::string, std::string> params;  // overwrite 等扁平参数
+    std::string policy = "stop";            // stop / continue / retry
+    int retries = 3;
+    double backoff = 60.0;
+    // 旧扁平构造 `{ "add_tags", tags }` 只填 type/tags；其余字段保持默认。
+    RuleActionView() = default;
+    RuleActionView(std::string action_type, std::vector<std::string> action_tags)
+        : type(std::move(action_type)), tags(std::move(action_tags)) {}
 };
 
 struct EpisodeTagsConfigView {
@@ -52,11 +72,16 @@ struct EpisodeTagsConfigView {
 struct RuleView {
     std::string group;
     std::string name;
-    std::string trigger = "interval";
+    std::string trigger = "interval";  // interval/on_torrent_added/on_torrent_deleted/on_torrent_state_enum_changed/on_torrent_field_changed
     bool enabled = true;
-    std::string size_condition;  // minimal skeleton: optional `size` comparator
+    std::string size_condition;  // 兼容旧构造：等价于 conditions 中单个 size 叶子
     double cooldown = 0.0;
-    std::string execute_once;    // "once" / "per_state" / empty
+    std::string execute_once;    // "never"/"once"/"daily"/"hourly"（兼容旧 "per_state"）
+    double interval = 0.0;       // interval 触发器的周期间隔（秒）；0 表示每个 tick
+    std::string evaluation = "all";
+    std::vector<std::string> watch_fields;
+    bool has_conditions = false;
+    RuleConditionView conditions;  // 条件树（组合/叶子）
     std::vector<RuleActionView> actions;
 };
 
