@@ -229,6 +229,34 @@ contracts::WriteReceipt WriteActions::set_location(const std::vector<contracts::
     }
 }
 
+contracts::WriteReceipt WriteActions::set_download_limit(
+    const std::vector<contracts::TorrentId>& hashes, int bytes_per_second, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "set_download_limit";
+    const auto clean = clean_hashes(hashes);
+    if (clean.empty()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    const std::int64_t limit = bytes_per_second < 0 ? 0 : bytes_per_second;
+    try {
+        qb_.set_download_limit(clean, limit);
+        store_.apply_set_download_limit(clean, limit);
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
 contracts::WriteReceipt WriteActions::set_global_speed_limits(
     const contracts::GlobalSpeedWriteRequest& request, bool dry_run) {
     contracts::WriteReceipt receipt;

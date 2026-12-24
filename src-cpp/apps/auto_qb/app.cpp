@@ -8,6 +8,7 @@
 #include <string>
 
 #include "auto_qb/config_runtime/config.hpp"
+#include "auto_qb/fuse/module.hpp"
 #include "auto_qb/platform/logging.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/rules/rule_engine.hpp"
@@ -84,6 +85,47 @@ private:
     state_ledger::StateLedger& ledger_;
 };
 
+class LedgerFuseStateSlice final : public fuse::FuseStateSlice {
+public:
+    explicit LedgerFuseStateSlice(state_ledger::StateLedger& ledger) : ledger_(ledger) {}
+
+    fuse::FuseState get() const override {
+        const auto& data = ledger_.data();
+        if (!data.contains(fuse::kStateKey) || !data.at(fuse::kStateKey).is_object()) {
+            return {};
+        }
+        return fuse::parse_fuse_state(data.at(fuse::kStateKey).dump());
+    }
+
+    void set(fuse::FuseState value) override {
+        ledger_.data()[fuse::kStateKey] =
+            nlohmann::ordered_json::parse(fuse::serialize_fuse_state(value));
+    }
+
+    bool save(const fuse::FuseState& value, std::string* error) override {
+        const bool had_previous = ledger_.data().contains(fuse::kStateKey);
+        nlohmann::ordered_json previous;
+        if (had_previous) previous = ledger_.data().at(fuse::kStateKey);
+        try {
+            set(value);
+            ledger_.save();
+            if (error) error->clear();
+            return true;
+        } catch (const std::exception& e) {
+            if (had_previous) {
+                ledger_.data()[fuse::kStateKey] = std::move(previous);
+            } else {
+                ledger_.data().erase(fuse::kStateKey);
+            }
+            if (error) *error = e.what();
+            return false;
+        }
+    }
+
+private:
+    state_ledger::StateLedger& ledger_;
+};
+
 int report_config_error(const config_runtime::ConfigLoadResult& result) {
     if (result.errors.size() == 1 && result.errors.front().rfind("配置", 0) == std::string::npos &&
         (result.errors.front().find("读取") != std::string::npos || result.errors.front().find("YAML") != std::string::npos ||
@@ -103,6 +145,11 @@ int report_config_error(const config_runtime::ConfigLoadResult& result) {
 std::unique_ptr<speed_policy::SpeedCurveStateSlice> make_speed_curve_slice(
     state_ledger::StateLedger& ledger) {
     return std::make_unique<LedgerSpeedCurveSlice>(ledger);
+}
+
+std::unique_ptr<fuse::FuseStateSlice> make_fuse_state_slice(
+    state_ledger::StateLedger& ledger) {
+    return std::make_unique<LedgerFuseStateSlice>(ledger);
 }
 
 int run_app(int argc, char** argv) {
@@ -160,6 +207,13 @@ int run_app(int argc, char** argv) {
         speed_policy.set_state_slice(speed_state);
         speed_policy.set_dry_run(dry_run);
         speed_policy.start();
+
+        LedgerFuseStateSlice fuse_state(state);
+        fuse::FuseModule fuse(loaded.config, store, writes);
+        fuse.set_state_slice(fuse_state);
+        fuse.set_dry_run(dry_run);
+        fuse.start();
+        board.subscribe(fuse);
 
         runtime::Runtime runtime(loaded.config, sync, state);
         runtime.hooks().task_line = [&speed_policy, dry_run]() {

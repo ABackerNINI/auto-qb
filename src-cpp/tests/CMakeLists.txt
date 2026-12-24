@@ -53,6 +53,10 @@ add_test(NAME traffic_monitor COMMAND test_traffic_monitor)
 auto_qb_add_test(test_speed_policy unit/test_speed_policy.cpp)
 add_test(NAME speed_policy COMMAND test_speed_policy)
 
+auto_qb_add_test(test_fuse unit/test_fuse.cpp)
+target_link_libraries(test_fuse PRIVATE auto_qb_app)
+add_test(NAME fuse COMMAND test_fuse)
+
 auto_qb_add_test(test_runtime unit/test_runtime.cpp)
 add_test(NAME runtime COMMAND test_runtime)
 

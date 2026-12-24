@@ -27,10 +27,15 @@ int main() {
     std::atomic<int> transfer_info_mode{0};
     std::atomic<int> upload_limit_calls{0};
     std::atomic<int> download_limit_calls{0};
+    std::atomic<int> torrent_limit_calls{0};
+    std::atomic<int> torrents_info_mode{0};
     std::atomic<bool> force_upload_limit_500{false};
     std::atomic<bool> force_download_limit_500{false};
+    std::atomic<bool> force_torrent_limit_500{false};
     std::string captured_upload_limit;
     std::string captured_download_limit;
+    std::string captured_torrent_limit;
+    std::string captured_torrent_hashes;
     std::string captured_hashes;
     std::string captured_tags;
     std::string captured_delete_hashes;
@@ -132,6 +137,32 @@ int main() {
                     captured_download_limit = req.get_param_value("limit");
                     if (force_download_limit_500.load()) res.status = 500;
                 });
+    server.Post("/api/v2/torrents/setDownloadLimit",
+                [&](const httplib::Request& req, httplib::Response& res) {
+                    ++torrent_limit_calls;
+                    captured_torrent_hashes = req.get_param_value("hashes");
+                    captured_torrent_limit = req.get_param_value("limit");
+                    if (force_torrent_limit_500.load()) res.status = 500;
+                });
+    server.Get("/api/v2/torrents/info", [&](const httplib::Request&, httplib::Response& res) {
+        switch (torrents_info_mode.load()) {
+            case 1:
+                res.set_content(R"([{"hash":"aaa","dlspeed":-5}])", "application/json");
+                break;
+            case 2:
+                res.set_content(R"([{"hash":"aaa","dlspeed":"fast"}])", "application/json");
+                break;
+            case 3:
+                res.set_content(R"([{"hash":"aaa"}])", "application/json");
+                break;
+            case 4:
+                res.set_content(R"([{"hash":"aaa","dlspeed":777}])", "application/json");
+                break;
+            default:
+                res.set_content("[]", "application/json");
+                break;
+        }
+    });
     const int port = server.bind_to_any_port("127.0.0.1");
     CHECK(port > 0);
     std::thread thread([&] { server.listen_after_bind(); });
@@ -326,6 +357,84 @@ int main() {
     }
     CHECK(write_threw);
     force_upload_limit_500 = false;
+
+    // Per-torrent limits go through the torrent endpoint, clamp negatives,
+    // avoid writes on empty/dry-run calls, and do not mutate the local store
+    // when qB rejects the request.
+    torrent_limit_calls = 0;
+    captured_torrent_hashes.clear();
+    captured_torrent_limit.clear();
+    const auto dry_torrent_limit = actions.set_download_limit({"aaa"}, 13312, true);
+    CHECK(dry_torrent_limit.ok());
+    CHECK_EQ(dry_torrent_limit.detail, std::string("dry_run"));
+    CHECK_EQ(torrent_limit_calls.load(), 0);
+    CHECK_EQ(store.snapshot()->at("aaa").dl_limit, static_cast<std::int64_t>(0));
+
+    const auto negative_limit = actions.set_download_limit({"aaa"}, -5, false);
+    CHECK(negative_limit.ok());
+    CHECK_EQ(captured_torrent_hashes, std::string("aaa"));
+    CHECK_EQ(captured_torrent_limit, std::string("0"));
+    CHECK_EQ(store.snapshot()->at("aaa").dl_limit, static_cast<std::int64_t>(0));
+    CHECK_EQ(torrent_limit_calls.load(), 1);
+
+    force_torrent_limit_500 = true;
+    const auto failed_torrent_limit = actions.set_download_limit({"aaa"}, 9999, false);
+    CHECK(!failed_torrent_limit.ok());
+    CHECK(!failed_torrent_limit.detail.empty());
+    CHECK_EQ(store.snapshot()->at("aaa").dl_limit, static_cast<std::int64_t>(0));
+    CHECK_EQ(torrent_limit_calls.load(), 2);
+    force_torrent_limit_500 = false;
+
+    const auto applied_torrent_limit = actions.set_download_limit({"aaa"}, 13312, false);
+    CHECK(applied_torrent_limit.ok());
+    CHECK_EQ(captured_torrent_limit, std::string("13312"));
+    CHECK_EQ(store.snapshot()->at("aaa").dl_limit, static_cast<std::int64_t>(13312));
+    CHECK_EQ(torrent_limit_calls.load(), 3);
+
+    const auto empty_torrent_limit = actions.set_download_limit({}, 1, false);
+    CHECK(empty_torrent_limit.ok());
+    CHECK_EQ(empty_torrent_limit.detail, std::string("noop"));
+    CHECK_EQ(torrent_limit_calls.load(), 3);
+
+    // dlspeed normalization and incremental snapshot merge semantics:
+    // negative/non-numeric values become 0, an omitted key preserves baseline,
+    // and an explicit zero/positive value overwrites it.
+    const auto check_parsed_speed = [&](int mode, std::int64_t expected, bool present) {
+        torrents_info_mode = mode;
+        const auto parsed = client.torrents_info();
+        CHECK_EQ(parsed.size(), static_cast<std::size_t>(1));
+        CHECK_EQ(parsed.front().download_speed, expected);
+        CHECK_EQ(parsed.front().present_fields.contains("dlspeed"), present);
+    };
+    check_parsed_speed(1, 0, true);
+    check_parsed_speed(2, 0, true);
+    check_parsed_speed(3, 0, false);
+    check_parsed_speed(4, 777, true);
+    torrents_info_mode = 0;
+
+    auto apply_speed_delta = [&](std::int64_t speed, bool include_speed, bool include_state) {
+        auto_qb::contracts::SyncResult delta;
+        delta.full_update = false;
+        auto_qb::contracts::Torrent patch;
+        patch.id = "aaa";
+        patch.hash_v1 = "aaa";
+        patch.download_speed = speed;
+        if (include_speed) patch.present_fields.insert("dlspeed");
+        if (include_state) {
+            patch.state = "uploading";
+            patch.present_fields.insert("state");
+        }
+        delta.torrents["aaa"] = std::move(patch);
+        store.apply_sync(delta);
+    };
+    apply_speed_delta(456, true, false);
+    CHECK_EQ(store.snapshot()->at("aaa").download_speed, static_cast<std::int64_t>(456));
+    apply_speed_delta(0, false, true);
+    CHECK_EQ(store.snapshot()->at("aaa").download_speed, static_cast<std::int64_t>(456));
+    apply_speed_delta(0, true, false);
+    CHECK_EQ(store.snapshot()->at("aaa").download_speed, static_cast<std::int64_t>(0));
+    apply_speed_delta(789, true, false);
+    CHECK_EQ(store.snapshot()->at("aaa").download_speed, static_cast<std::int64_t>(789));
 
     // Network failure (connection refused) must throw.
     auto_qb::contracts::QbConfigView dead;

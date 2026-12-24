@@ -1,9 +1,12 @@
 #include "test_framework.hpp"
 
+#include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/stages.hpp"
 #include "auto_qb/fuse/module.hpp"
 #include "auto_qb/grouping/module.hpp"
@@ -40,6 +43,58 @@ public:
     std::vector<std::string> stages;
 };
 
+class FuseAssemblyTorrents final : public auto_qb::contracts::TorrentReadModel {
+public:
+    std::shared_ptr<const auto_qb::contracts::Snapshot> snapshot() const override {
+        return std::make_shared<const auto_qb::contracts::Snapshot>();
+    }
+
+    std::optional<auto_qb::contracts::Torrent> find(
+        const auto_qb::contracts::TorrentId&) const override {
+        return std::nullopt;
+    }
+};
+
+class FuseAssemblyWrites final : public auto_qb::contracts::WriteActionsPort {
+public:
+    auto_qb::contracts::WriteReceipt ok() {
+        auto_qb::contracts::WriteReceipt receipt;
+        receipt.status = "ok";
+        return receipt;
+    }
+
+    auto_qb::contracts::WriteReceipt add_tags(
+        const std::vector<auto_qb::contracts::TorrentId>&,
+        const std::vector<std::string>&, bool) override { return ok(); }
+    auto_qb::contracts::WriteReceipt remove_tags(
+        const std::vector<auto_qb::contracts::TorrentId>&,
+        const std::vector<std::string>&, bool) override { return ok(); }
+    auto_qb::contracts::WriteReceipt delete_tags(const std::vector<std::string>&, bool) override {
+        return ok();
+    }
+    auto_qb::contracts::WriteReceipt create_category(const std::string&, bool) override {
+        return ok();
+    }
+    auto_qb::contracts::WriteReceipt set_category(
+        const std::vector<auto_qb::contracts::TorrentId>&, const std::string&, bool) override {
+        return ok();
+    }
+    auto_qb::contracts::WriteReceipt pause_torrents(
+        const std::vector<auto_qb::contracts::TorrentId>&, bool) override { return ok(); }
+    auto_qb::contracts::WriteReceipt resume_torrents(
+        const std::vector<auto_qb::contracts::TorrentId>&, bool) override { return ok(); }
+    auto_qb::contracts::WriteReceipt set_location(
+        const std::vector<auto_qb::contracts::TorrentId>&, const std::string&, bool) override {
+        return ok();
+    }
+    auto_qb::contracts::WriteReceipt delete_torrents(
+        const std::vector<auto_qb::contracts::TorrentId>&, bool, bool) override { return ok(); }
+    auto_qb::contracts::WriteReceipt set_download_limit(
+        const std::vector<auto_qb::contracts::TorrentId>&, int, bool) override { return ok(); }
+    auto_qb::contracts::WriteReceipt set_global_speed_limits(
+        const auto_qb::contracts::GlobalSpeedWriteRequest&, bool) override { return ok(); }
+};
+
 }  // namespace
 
 int main() {
@@ -50,7 +105,10 @@ int main() {
     auto_qb::hr::HrModule hr;
     auto_qb::relocate::RelocateModule relocate;
     auto_qb::traffic_monitor::TrafficMonitorModule traffic_monitor;
-    auto_qb::fuse::FuseModule fuse;
+    auto fuse_config = std::make_shared<auto_qb::contracts::ConfigView>();
+    FuseAssemblyTorrents fuse_torrents;
+    FuseAssemblyWrites fuse_writes;
+    auto_qb::fuse::FuseModule fuse(fuse_config, fuse_torrents, fuse_writes);
     auto_qb::transfer::TransferModule transfer;
     auto_qb::webui::WebuiModule webui;
     auto_qb::notify::NotifyModule notify;

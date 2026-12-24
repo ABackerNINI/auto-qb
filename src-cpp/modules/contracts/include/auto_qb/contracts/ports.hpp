@@ -36,6 +36,12 @@ public:
         (void)tags;
     }
     virtual void apply_remove(const std::vector<TorrentId>& ids) = 0;
+    // Successful per-torrent limit writes update the expected snapshot immediately.
+    virtual void apply_set_download_limit(const std::vector<TorrentId>& ids,
+                                          std::int64_t bytes_per_second) {
+        (void)ids;
+        (void)bytes_per_second;
+    }
 };
 
 class QbReadPort {

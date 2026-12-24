@@ -31,6 +31,7 @@ struct Torrent {
     std::int64_t amount_left = 0;
     std::int64_t downloaded = 0;
     std::int64_t uploaded = 0;
+    std::int64_t download_speed = 0;
     std::int64_t dl_limit = 0;
     std::int64_t up_limit = 0;
     std::int64_t added_on = 0;

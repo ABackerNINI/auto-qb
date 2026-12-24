@@ -24,6 +24,8 @@ public:
     void apply_remove_tags(const std::vector<contracts::TorrentId>& ids,
                            const std::vector<std::string>& tags) override;
     void apply_set_category(const std::vector<contracts::TorrentId>& ids, const std::string& category) override;
+    void apply_set_download_limit(const std::vector<contracts::TorrentId>& ids,
+                                  std::int64_t bytes_per_second) override;
     void apply_add_category(const std::string& category) override;
     void apply_delete_tags(const std::vector<std::string>& tags) override;
     void apply_remove(const std::vector<contracts::TorrentId>& ids) override;

@@ -21,6 +21,8 @@ public:
     contracts::WriteReceipt resume_torrents(const std::vector<contracts::TorrentId>& hashes, bool dry_run) override;
     contracts::WriteReceipt set_location(const std::vector<contracts::TorrentId>& hashes,
                                          const std::string& location, bool dry_run) override;
+    contracts::WriteReceipt set_download_limit(const std::vector<contracts::TorrentId>& hashes,
+                                               int bytes_per_second, bool dry_run) override;
     contracts::WriteReceipt delete_torrents(const std::vector<contracts::TorrentId>& hashes, bool delete_files,
                                             bool dry_run) override;
     contracts::WriteReceipt set_global_speed_limits(

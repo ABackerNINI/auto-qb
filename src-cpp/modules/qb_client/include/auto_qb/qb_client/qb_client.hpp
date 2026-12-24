@@ -36,6 +36,7 @@ public:
     void resume_torrents(const std::vector<std::string>& hashes);
     void set_location(const std::vector<std::string>& hashes, const std::string& location);
     void delete_torrents(const std::vector<std::string>& hashes, bool delete_files);
+    void set_download_limit(const std::vector<std::string>& hashes, std::int64_t bytes_per_second);
     std::optional<contracts::GlobalSpeedLimits> global_speed_limits() override;
     void set_global_speed_limits(std::optional<int> upload_kib_per_second,
                                   std::optional<int> download_kib_per_second);

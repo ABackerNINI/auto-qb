@@ -298,5 +298,21 @@ events:
   step: ''
   from: ''
   to: 'engine-core speed_policy 模块完整化评审闭合: r1 收 12 条(0 blocker、major F4/F5/F7/F9、minor 8), 修 12; r3 复评收 F13(minor)+F14(blocker test_cli_smoke 重复声明编译阻断), 修 2; r4 再核收 F15(minor 回读失败发布副作用断言), 修 1; 终态 修 15/入池 0/检 15/15/轮 4, 基 c0edcb0ee758, 复评后修 624 行; VM build+ctest 21/21 全绿; trailer: Review: 代码配置 · 2793 行 · blocker 1 · 修 15 · 入池 0 · 检 15/15 · 基 c0edcb0ee758 · 派发 2 · 轮 4 · 复评后修 624 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 源关闭闸门提前→PASS+测试; F2 停用仍校验曲线结构→PASS+测试; F3 up/dl 限速缺失或类型错抛错→PASS+测试; F4 混合方向手动保护断言→PASS+测试; F5 目标0写入与幂等断言→PASS+测试; F6 写前读/空optional/写后回读异常断言→PASS+测试; F7 热更新改目标并保留非法配置回滚断言→PASS+测试; F8 LedgerSpeedCurveSlice 真实 StateLedger 往返→PASS+测试; F9 qB全局限速HTTP端点/换算/错误矩阵→PASS+测试; F10 traffic 段隔离与状态合并断言→PASS+测试; F11 apply_config 六类非法配置矩阵→PASS+测试; F12 source off/stale 零读零写与发布矩阵→PASS+测试; F13 回读失败顶层 actual 回填→PASS+测试; F14 删除重复 Server 声明恢复编译与覆盖→PASS+build+ctest; F15 补发布副作用断言→PASS+ctest'
+- time: 2026-12-25 04:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: fuse 模块完整化完成（未 commit/push；仅改 src-cpp/，未改 src/、config.yml、auto-qb-data/）：
+- time: 2026-12-25 04:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: fuse r1 评审修复完成：6/6 条均已真实修复并补副作用断言（F5 为 major，F1-F4/F6 为 minor；0 残留）。发现×修法×验证：F1 热更新测试从仅断言字段改为接受新配置后实际 tick/release，覆盖新 fence=15KiB、confirm=1、tag=zNew、暂停/打标/恢复写，且非法配置拒绝后旧运行时字段与新种子行为仍生效；test_fuse 通过。F2 状态往返断言 reason 保留，并新增旧 JSON 缺省 reason 解析为空串；test_fuse 通过。F3 为真实 StateLedger 保存异常注入：阻塞 misc.v2.json 原子替换，验证 save=false、错误非空、已有 download_fuse 键在内存回滚且备份分片恢复后可重载，新增键失败时从内存删除；test_fuse 通过。F4 手动 release 分段失败分别覆盖限速成功后 remove_tags 失败、限速写直接失败，断言 writes 明细/回执、failed=1、状态回滚、保存次数、已成功外部写保留及清障后重试成功；test_fuse 通过。F5 新增真实 QbClient+WriteActions+TorrentStore 本地 HTTP 集成：per-torrent setDownloadLimit 的 hashes/limit、空 hash noop、负数归零、dry-run 零请求零 store 变更、HTTP500 不更新本地 dl_limit、成功后立即落库；test_qb_client 通过。F6 dlspeed 解析对负数归一化为 0（非数字/缺省同样为 0），并覆盖缺字段不进入 present_fields、后续增量快照覆盖与省略 dlspeed 时保留旧速度；test_qb_client 通过。本轮仅改 src-cpp/tests/unit/test_fuse.cpp、src-cpp/tests/unit/test_qb_client.cpp、src-cpp/modules/qb_client/src/qb_client.cpp；任务档案由 kb.wrap 追加，未改 engine-core 等 step 状态。VM /home/user/work/auto-qb-cpp 已同步 src-cpp：configure_exit=0；首次完整
+    build 发现测试中一处 slice.save 应为 slice->save，修正后重新执行 cmake --build build -j2，build_exit=0，23/23 目标完成，仅剩既有 tests/test_framework.hpp 末尾反斜杠换行 warning；随后 ctest --test-dir build --output-on-failure：ctest_exit=0，100% tests passed，0 tests failed out of 22，Total Test time=8.41 sec，其中 qb_client 为第 5 项 Passed 0.03 sec、fuse 为第 17 项 Passed 0.05 sec。未改 src/、config.yml、auto-qb-data/，未 commit/push，未跑 review/ship。
+- time: 2026-12-25 04:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'engine-core fuse 模块完整化评审闭合: r1 收 6 条(0 blocker、major F5、minor 5; 正确性 0 + 测试缺口 6), 修 6; 复评 r2 收 0 条(新增 0/残留 0); 终态 修 6/入池 0/检 6/6/轮 2, 基 0e70654cd98c, 复评后修 310 行; VM build+ctest 22/22 全绿; trailer: Review: 代码配置 · 2522 行 · blocker 0 · 修 6 · 入池 0 · 检 6/6 · 基 0e70654cd98c · 派发 2 · 轮 2 · 复评后修 310 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 热更新后实际 tick/release 验证新配置与非法回滚→PASS+测试; F2 状态 reason roundtrip/缺省空串→PASS+测试; F3 LedgerFuseStateSlice 保存失败回滚注入→PASS+测试; F4 手动释放分段写失败与重试副作用断言→PASS+测试; F5 WriteActions/QbClient/TorrentStore 单种限速真实 HTTP 集成矩阵→PASS+测试; F6 dlspeed 解析/合并/负数归一化→PASS+测试'
 hold: ''
-checksum: edca24d1853c5a58f54396d6eb70e76a286c402fee70310653fb321f233ad902
+checksum: e07fb234781db9a39b84a61c06ee20123037c5a07b96f50bb93852e3a7620e2c

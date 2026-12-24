@@ -128,7 +128,7 @@ contracts::Torrent parse_torrent(const std::string& id, const Json& value) {
     };
     for (const char* key : {"name", "hash", "infohash_v1", "infohash_v2", "save_path", "content_path", "root_path",
                             "category", "comment", "created_by", "tags", "state", "tracker", "size", "total_size",
-                            "total_wasted", "amount_left", "downloaded", "uploaded", "dl_limit", "up_limit",
+                            "total_wasted", "amount_left", "downloaded", "uploaded", "dlspeed", "dl_limit", "up_limit",
                             "added_on", "completion_on", "seeding_time", "eta", "progress", "ratio", "availability",
                             "priority", "num_seeds", "num_complete", "connections_count", "connections_limit",
                             "pieces_have", "pieces_num", "piece_size", "trackers_count", "auto_tmm", "seq_dl",
@@ -154,6 +154,7 @@ contracts::Torrent parse_torrent(const std::string& id, const Json& value) {
     torrent.amount_left = json_i64(value, "amount_left");
     torrent.downloaded = json_i64(value, "downloaded");
     torrent.uploaded = json_i64(value, "uploaded");
+    torrent.download_speed = std::max<std::int64_t>(0, json_i64(value, "dlspeed"));
     torrent.dl_limit = json_i64(value, "dl_limit");
     torrent.up_limit = json_i64(value, "up_limit");
     torrent.added_on = json_i64(value, "added_on");
@@ -632,6 +633,21 @@ void QbClient::delete_torrents(const std::vector<std::string>& hashes, bool dele
     // Python/golden form encoding uses capitalized booleans ("True"/"False").
     post_write("/api/v2/torrents/delete",
                {{"hashes", joined}, {"deleteFiles", delete_files ? "True" : "False"}}, "qB delete");
+    for (const auto& h : clean_hashes) invalidate_torrent_cache(h);
+}
+
+void QbClient::set_download_limit(const std::vector<std::string>& hashes,
+                                 std::int64_t bytes_per_second) {
+    std::vector<std::string> clean_hashes;
+    for (const auto& h : hashes) {
+        if (!h.empty()) clean_hashes.push_back(h);
+    }
+    if (clean_hashes.empty()) return;
+    const std::string joined = join_hashes(clean_hashes);
+    const std::int64_t limit = bytes_per_second < 0 ? 0 : bytes_per_second;
+    post_write("/api/v2/torrents/setDownloadLimit",
+               {{"hashes", joined}, {"limit", std::to_string(limit)}},
+               "qB set torrent download limit");
     for (const auto& h : clean_hashes) invalidate_torrent_cache(h);
 }
 

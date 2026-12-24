@@ -346,5 +346,108 @@
     "errors": [
       "config.traffic_source.traffic_monitor.dat_path: provider=traffic_monitor 时必须配置非空的 dat 文件路径"
     ]
+  },
+  {
+    "name": "download_fuse_valid_defaults_and_explicit_values",
+    "input": {
+      "config": {
+        "download_fuse": {
+          "enabled": true,
+          "download_limit": "13KiB/s",
+          "confirm_ticks": 5,
+          "fuse_tag": "zFusePaused"
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "name": "download_fuse_disabled_still_validates_values",
+    "input": {
+      "config": {
+        "download_fuse": {
+          "enabled": false,
+          "download_limit": "14KiB/s",
+          "confirm_ticks": 0,
+          "fuse_tag": "bad,tag"
+        }
+      }
+    },
+    "errors": [
+      "config.download_fuse.download_limit: KiB 数须为奇数: 14",
+      "config.download_fuse.confirm_ticks: 须在 1-20 范围内: 0",
+      "config.download_fuse.fuse_tag: 不得包含逗号(qB 标签分隔符): bad,tag"
+    ]
+  },
+  {
+    "name": "download_fuse_invalid_speed_shape_and_non_integer_kib",
+    "input": {
+      "config": {
+        "download_fuse": {
+          "download_limit": "abc",
+          "confirm_ticks": 3
+        }
+      }
+    },
+    "errors": [
+      "config.download_fuse.download_limit: 无效速度格式: abc"
+    ]
+  },
+  {
+    "name": "download_fuse_zero_and_excess_limit",
+    "input": {
+      "config": {
+        "download_fuse": {
+          "download_limit": "0KiB/s",
+          "confirm_ticks": 3
+        }
+      }
+    },
+    "errors": [
+      "config.download_fuse.download_limit: 必须 > 0(qB 语义 0 = 不限速)"
+    ]
+  },
+  {
+    "name": "download_fuse_odd_over_limit",
+    "input": {
+      "config": {
+        "download_fuse": {
+          "download_limit": "1025KiB/s",
+          "confirm_ticks": 3
+        }
+      }
+    },
+    "errors": [
+      "config.download_fuse.download_limit: 须 <= 1024KiB: 1025"
+    ]
+  },
+  {
+    "name": "download_fuse_tag_whitespace",
+    "input": {
+      "config": {
+        "download_fuse": {
+          "download_limit": "13KiB/s",
+          "confirm_ticks": 3,
+          "fuse_tag": " zFusePaused "
+        }
+      }
+    },
+    "errors": [
+      "config.download_fuse.fuse_tag: 首尾不得含空白(qB 会裁剪):  zFusePaused "
+    ]
+  },
+  {
+    "name": "download_fuse_confirm_out_of_upper_range",
+    "input": {
+      "config": {
+        "download_fuse": {
+          "download_limit": "13KiB/s",
+          "confirm_ticks": 21
+        }
+      }
+    },
+    "errors": [
+      "config.download_fuse.confirm_ticks: 须在 1-20 范围内: 21"
+    ]
   }
 ]

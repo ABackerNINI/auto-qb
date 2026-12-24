@@ -215,6 +215,34 @@ bool parse_fsize(const std::string& raw, double& out) {
     return ok && known;
 }
 
+bool parse_speed(const std::string& raw, double& out);
+
+contracts::DownloadFuseConfigView parse_download_fuse(const Json& spec) {
+    contracts::DownloadFuseConfigView out;
+    if (!spec.is_object()) return out;
+
+    if (spec.contains("enabled")) {
+        bool enabled = out.enabled;
+        if (parse_bool(spec.at("enabled"), enabled)) out.enabled = enabled;
+    }
+    if (spec.contains("download_limit")) {
+        double speed = 0.0;
+        if (parse_speed(py_str(spec.at("download_limit")), speed)) {
+            out.download_limit_bytes_per_second = static_cast<std::int64_t>(speed);
+        }
+    }
+    if (spec.contains("confirm_ticks")) {
+        std::int64_t ticks = out.confirm_ticks;
+        if (parse_int(spec.at("confirm_ticks"), ticks)) {
+            out.confirm_ticks = static_cast<int>(ticks);
+        }
+    }
+    if (spec.contains("fuse_tag") && spec.at("fuse_tag").is_string()) {
+        out.fuse_tag = spec.at("fuse_tag").get<std::string>();
+    }
+    return out;
+}
+
 bool parse_speed(const std::string& raw, double& out) {
     bool known = false;
     const std::vector<std::string> units = {"GIB/S", "MIB/S", "KIB/S", "B/S"};
@@ -734,7 +762,41 @@ void validate_download_fuse(const Json& spec, std::vector<std::string>& errors) 
     }
     check_unknown_keys(spec, kKnownDownloadFuseKeys, "config.download_fuse", errors);
     if (spec.contains("enabled")) try_bool(spec.at("enabled"), "config.download_fuse.enabled", errors);
-    if (spec.contains("download_limit")) try_speed(spec.at("download_limit"), "config.download_fuse.download_limit", errors);
+    if (spec.contains("download_limit")) {
+        const auto& raw = spec.at("download_limit");
+        double speed = 0.0;
+        const std::string raw_text = py_str(raw);
+        if (!parse_speed(raw_text, speed)) {
+            std::string up = raw_text;
+            std::transform(up.begin(), up.end(), up.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+            if (up.find("B/S") != std::string::npos) {
+                add_error(errors, "config.download_fuse.download_limit",
+                          "无效速度格式(需使用iB单位, 如 10MiB/s): " + raw_text);
+            } else {
+                add_error(errors, "config.download_fuse.download_limit",
+                          "无效速度格式: " + raw_text);
+            }
+        } else {
+            const auto bytes = static_cast<std::int64_t>(speed);
+            if (bytes <= 0) {
+                add_error(errors, "config.download_fuse.download_limit",
+                          "必须 > 0(qB 语义 0 = 不限速)");
+            } else if (bytes % 1024 != 0) {
+                add_error(errors, "config.download_fuse.download_limit",
+                          "须为整数 KiB: " + raw_text);
+            } else {
+                const std::int64_t kib = bytes / 1024;
+                if (kib % 2 == 0) {
+                    add_error(errors, "config.download_fuse.download_limit",
+                              "KiB 数须为奇数: " + std::to_string(kib));
+                } else if (kib > 1024) {
+                    add_error(errors, "config.download_fuse.download_limit",
+                              "须 <= 1024KiB: " + std::to_string(kib));
+                }
+            }
+        }
+    }
     if (spec.contains("confirm_ticks")) {
         std::int64_t n = 0;
         if (!parse_int(spec.at("confirm_ticks"), n)) {
@@ -744,9 +806,18 @@ void validate_download_fuse(const Json& spec, std::vector<std::string>& errors) 
         }
     }
     if (spec.contains("fuse_tag")) {
-        const auto& tag = spec.at("fuse_tag");
-        if (!tag.is_string() || py_str(tag).find_first_not_of(" \t\r\n") == std::string::npos) {
+        const auto& tag_value = spec.at("fuse_tag");
+        if (!tag_value.is_string() || rp::trim_copy(tag_value.get<std::string>()).empty()) {
             add_error(errors, "config.download_fuse.fuse_tag", "必须是非空字符串");
+        } else {
+            const std::string tag = tag_value.get<std::string>();
+            if (tag.find(',') != std::string::npos) {
+                add_error(errors, "config.download_fuse.fuse_tag",
+                          "不得包含逗号(qB 标签分隔符): " + tag);
+            } else if (tag != rp::trim_copy(tag)) {
+                add_error(errors, "config.download_fuse.fuse_tag",
+                          "首尾不得含空白(qB 会裁剪): " + tag);
+            }
         }
     }
 }
@@ -2398,6 +2469,10 @@ ConfigLoadResult load_config_file(const std::string& path) {
     if (cfg.contains("global_speed_limit_curve") &&
         cfg.at("global_speed_limit_curve").is_object()) {
         config->speed_policy = parse_speed_policy(cfg.at("global_speed_limit_curve"));
+    }
+
+    if (cfg.contains("download_fuse")) {
+        config->download_fuse = parse_download_fuse(cfg.at("download_fuse"));
     }
 
     if (cfg.contains("hr_check") && cfg.at("hr_check").is_object()) {

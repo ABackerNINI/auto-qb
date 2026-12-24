@@ -73,6 +73,13 @@ struct SpeedPolicyConfigView {
     bool enabled = true;
 };
 
+struct DownloadFuseConfigView {
+    bool enabled = false;
+    std::int64_t download_limit_bytes_per_second = 13LL * 1024;
+    int confirm_ticks = 3;
+    std::string fuse_tag = "zFusePaused";
+};
+
 struct TrackerConfigView {
     std::string name;
     std::vector<std::string> domains;
@@ -209,6 +216,8 @@ struct ConfigView {
     TrafficSourceConfigView traffic_source;
     // Absent global_speed_limit_curve means the speed policy is not configured.
     std::optional<SpeedPolicyConfigView> speed_policy;
+    // download_fuse is always materialized; its Python default is disabled.
+    DownloadFuseConfigView download_fuse;
     HrCheckConfigView hr_check;
 };
 

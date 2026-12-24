@@ -28,6 +28,7 @@ void merge_torrent(contracts::Torrent& target, const contracts::Torrent& patch) 
     if (has(patch, "amount_left")) target.amount_left = patch.amount_left;
     if (has(patch, "downloaded")) target.downloaded = patch.downloaded;
     if (has(patch, "uploaded")) target.uploaded = patch.uploaded;
+    if (has(patch, "dlspeed")) target.download_speed = patch.download_speed;
     if (has(patch, "dl_limit")) target.dl_limit = patch.dl_limit;
     if (has(patch, "up_limit")) target.up_limit = patch.up_limit;
     if (has(patch, "added_on")) target.added_on = patch.added_on;
@@ -154,6 +155,18 @@ void TorrentStore::apply_set_category(const std::vector<contracts::TorrentId>& i
         if (it != next->end()) it->second.category = category;
     }
     if (!category.empty()) categories_.insert(category);
+    snapshot_ = std::move(next);
+}
+
+void TorrentStore::apply_set_download_limit(const std::vector<contracts::TorrentId>& ids,
+                                             std::int64_t bytes_per_second) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto next = std::make_shared<contracts::Snapshot>(*snapshot_);
+    const std::int64_t limit = bytes_per_second < 0 ? 0 : bytes_per_second;
+    for (const auto& id : ids) {
+        auto it = next->find(id);
+        if (it != next->end()) it->second.dl_limit = limit;
+    }
     snapshot_ = std::move(next);
 }
 
