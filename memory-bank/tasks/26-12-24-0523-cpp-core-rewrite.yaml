@@ -2,13 +2,13 @@ key: cpp-core-rewrite
 topic: cpp-core-rewrite
 plan: memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: baseline
-  state: open
-  evidence: ''
-  updated: 2026-12-24 05:23
+  state: done
+  evidence: 测试qB起停/重置脚本 src-cpp/tools/qbt_instance.py; 黄金夹具 src-cpp/tests/golden/ 33文件、双跑逐字节一致(golden_diff IDENTICAL)、离线 verify_golden 30哈希+五写动作通过, 覆盖全量/增量sync、files、trackers、addTags/setCategory/pause/resume/delete、state落盘、/api/state; Python 5000合成种子基线见 src-cpp/BASELINE-5000.md (RSS空闲73.1MiB/满载166.5MiB, 首次/api/state 2.1s, 满载p95 125.3ms, 规则完成3.58 tasks/s); 未提交
+  updated: 2026-12-24 07:31
 - id: skeleton
   state: open
   evidence: ''
@@ -30,9 +30,9 @@ steps:
   evidence: ''
   updated: 2026-12-24 05:23
 - id: module-design
-  state: open
-  evidence: ''
-  updated: 2026-12-24 05:51
+  state: blocked
+  evidence: D1 出口已交付并落盘 memory-bank/reports/26-12-24-0749-report-cpp-core-rewrite-module-design.html：原设计意图、现有代码结构、11 透镜覆盖表、三份参照设计（1 读码+2 盲版自报未读代码）、盲版交叉校验、三方差异表、病灶 P1-P4（依赖袋/隐式事件钩子契约/内核业务残留/边界无守卫+分散接入点）+存疑 S1（状态键所有权）。按技能与用户指令停在病灶清单等用户确认，确认前不进入 D2/D3、不写 src-cpp/ARCHITECTURE.md
+  updated: 2026-12-24 07:52
 events:
 - time: 2026-12-24 05:25
   command: kb.wrap
@@ -54,5 +54,31 @@ events:
   step: ''
   from: ''
   to: 'review: r1 正确性面 3 发现(2 minor+1 nit)引文全过, 修 2 入池 0 检 3/3 轮 1, 基 af3d730ad86f, 自查闭合 10 行; 发现×修复对照表: F1(minor §04 cpp-httplib v0.72.0 与 §05 PoC v0.18.3 矛盾)→§04 标注 release feed 快照 v0.72.0 且 PoC 实测用 v0.18.3·引文PASS; F2(minor traffic_sample_* 8 文件)→实测 5 文件, §03/§10 两处改 5·引文PASS; F3(nit 来源 Q1–Q16)→改 Q1–Q17(R1 增补 Q17)·留痕; trailer: Review: 代码配置 · 321 行 · blocker 0 · 修 2 · 入池 0 · 检 3/3 · 基 af3d730ad86f · 派发 1 · 轮 1 · 自查 10 行 · 落后 不可核实'
+- time: 2026-12-24 07:31
+  command: kb.step
+  step: baseline
+  from: open
+  to: done
+- time: 2026-12-24 07:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'baseline 片完成: 新增 src-cpp/tools(测试qB起停重置 qbt_instance.py、golden_capture.py、verify_golden.py、golden_diff.py、baseline_5000.py 与 cpplib), 黄金夹具 src-cpp/tests/golden/ 33文件两遍采集逐字节一致且离线校验通过(全量/增量sync、files、trackers、五写动作、state落盘、/api/state), 5000合成种子真机基线报告 src-cpp/BASELINE-5000.md(空闲RSS 73.1MiB/满载166.5MiB, 启动2.1s, /api/state p95 125.3ms, 规则完成3.58 tasks/s); 未触碰 src//tests/real/生产配置, 未提交'
+- time: 2026-12-24 07:52
+  command: kb.step
+  step: module-design
+  from: open
+  to: blocked
+- time: 2026-12-24 07:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'module-design D0-D1 诊断完成: 落盘报告 memory-bank/reports/26-12-24-0749-report-cpp-core-rewrite-module-design.html (热点/原设计意图/现有结构/11透镜/3参照设计+盲版交叉校验+三方差异表/病灶P1-P4+存疑S1); 按技能停在病灶清单等用户确认, 未进D2/D3、未写 src-cpp/ARCHITECTURE.md'
+- time: 2026-12-24 09:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审闭合: 批 8e6ee8af5c25 r1 收 27 条(正确性13/安全4/测试缺口10; 0 blocker, major 4: F5 proxy resp 未初始化/F6 c0 未赋值/F7 purge-root 越界删除/F25 wait_until 异常当真值; minor 21, nit 2 F15/F16 留痕), 引文 27/27 过, 修 25; 修复后复评 r3 收 F28(minor: URL query 凭据参数需复用 _is_credential_key), 再修 normalize.py 并补测; 终态 counts: 修26/入池0/检28/28/轮3, 基 da9cdae71b8e, 复评后修 1617 行; 收尾新增 .gitignore 忽略 src-cpp/results/ 避免红线与生成物入库, README/BASELINE-5000.md 同步标注; 单测 51 passed/1 skipped, verify_golden [OK] files=33 hashed=30 exempt=3; 对照表(发现→修法→引文→验证): F1/F28 normalize.py 凭据键+URL query 解码递归掩码→PASS+单测; F2/F19 IPv6 zone-id 正则→PASS+夹具重采; F3 verify_golden 拒绝绝对/越界 manifest 路径→PASS+单测; F4/F7 qbctl purge-root 限定受管父目录→PASS+单测; F5 proxy 预初始化 resp 599→PASS+单测; F6/F26 baseline c0 改已有 count+分支表驱动测试→PASS+单测; F8 qbctl online 成功后再置 True→PASS+单测; F9 product 启动前清 stop.flag→PASS+单测; F10 product.wait_web 改用 self.proc.wait_web→PASS+单测; F11 baseline finally 不 return 吞异常→PASS+单测; F12 golden_diff 跳过 README.md→PASS+单测; F13 qbt_instance docstring 参数顺序→PASS+文档; F14/F27
+    golden README 1472B/33文件30哈希3豁免口径→PASS+文档; F17 报告逐文件行数按 ea170b53 回填合计18053→PASS+文档; F18 tracker endpoints[].msg 掩码→PASS+夹具重采+单测; F20 根级 traffic 计数清洗+null 口径→PASS+夹具重采+单测; F21 write_sequence 强结构断言→PASS+单测; F22 coverage schema/glob/present/selection 断言→PASS+单测; F23 golden_capture 非 ok 回执硬失败+verify 终态校验→PASS+单测; F24 verify 必备六代 state 快照+演进断言→PASS+单测; F25 qbctl wait_until 异常重试/超时→PASS+三类假时钟单测; F15/F16 nit 留痕不改'
 hold: ''
-checksum: 52d1bb9a5d786046cad61dad845258b557fa0a92cd749208a675fd32a7379ca5
+checksum: 4a9951f6cc2f33418bf6466b2735cad5b0b317bd37d9a0cbcc1026d7c0a9ffaa

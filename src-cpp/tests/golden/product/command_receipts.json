@@ -1,0 +1,79 @@
+[
+  {
+    "action": "add_tags",
+    "enqueue": {
+      "queued": true
+    },
+    "http_path": "/api/torrents/bulk",
+    "receipt": {
+      "error": "",
+      "status": "ok"
+    },
+    "request": {
+      "action": "add_tags",
+      "hashes": [
+        "824d4fa372456f7612990ece9a1dd7366eaf6795"
+      ],
+      "tags": [
+        "golden-action"
+      ]
+    }
+  },
+  {
+    "action": "set_category",
+    "enqueue": {
+      "queued": true
+    },
+    "http_path": "/api/torrents/bulk",
+    "receipt": {
+      "error": "",
+      "status": "ok"
+    },
+    "request": {
+      "action": "set_category",
+      "category": "cpp-golden",
+      "hashes": [
+        "0c2e7949e11b85bcafed1632a3600ceace31dbc3"
+      ]
+    }
+  },
+  {
+    "action": "pause",
+    "enqueue": {
+      "queued": true
+    },
+    "http_path": "/api/torrents/824d4fa372456f7612990ece9a1dd7366eaf6795/pause",
+    "receipt": {
+      "error": "",
+      "status": "ok"
+    },
+    "request": {}
+  },
+  {
+    "action": "resume",
+    "enqueue": {
+      "queued": true
+    },
+    "http_path": "/api/torrents/824d4fa372456f7612990ece9a1dd7366eaf6795/resume",
+    "receipt": {
+      "error": "",
+      "status": "ok"
+    },
+    "request": {}
+  },
+  {
+    "action": "delete",
+    "enqueue": {
+      "delete_files": true,
+      "queued": true
+    },
+    "http_path": "/api/torrents/a39a2e6e637adc2becf1df11249c278736ec2ed8/delete",
+    "receipt": {
+      "error": "",
+      "status": "ok"
+    },
+    "request": {
+      "delete_files": true
+    }
+  }
+]

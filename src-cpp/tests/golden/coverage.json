@@ -1,0 +1,141 @@
+[
+  {
+    "files": [
+      "qB/sync_full.json"
+    ],
+    "item": "full sync /sync/maindata",
+    "method": "GET",
+    "qb_path": "/sync/maindata?rid=0"
+  },
+  {
+    "files": [
+      "qB/sync_incremental_add_tags.json"
+    ],
+    "item": "incremental sync with rid (addTags)"
+  },
+  {
+    "files": [
+      "qB/sync_incremental_set_category.json"
+    ],
+    "item": "incremental sync (setCategory)"
+  },
+  {
+    "files": [
+      "qB/sync_incremental_pause.json"
+    ],
+    "item": "incremental sync (pause)"
+  },
+  {
+    "files": [
+      "qB/sync_incremental_resume.json"
+    ],
+    "item": "incremental sync (resume)"
+  },
+  {
+    "files": [
+      "qB/sync_incremental_delete.json"
+    ],
+    "item": "incremental sync (delete + torrents_removed)"
+  },
+  {
+    "files": [
+      "qB/files_alpha.json",
+      "qB/files_beta.json"
+    ],
+    "item": "torrents/files (single + multi-file)",
+    "qb_path": "/torrents/files"
+  },
+  {
+    "files": [
+      "qB/trackers_alpha.json",
+      "qB/trackers_beta.json"
+    ],
+    "item": "torrents/trackers",
+    "qb_path": "/torrents/trackers"
+  },
+  {
+    "files": [
+      "qB/torrents_info.json"
+    ],
+    "item": "torrents/info",
+    "qb_path": "/torrents/info"
+  },
+  {
+    "files": [
+      "qB/write_sequence.json"
+    ],
+    "item": "write sequence addTags",
+    "present": true,
+    "qb_path": "/torrents/addTags"
+  },
+  {
+    "files": [
+      "qB/write_sequence.json"
+    ],
+    "item": "write sequence setCategory",
+    "present": true,
+    "qb_path": "/torrents/setCategory"
+  },
+  {
+    "files": [
+      "qB/write_sequence.json"
+    ],
+    "item": "write sequence pause (qB 5.2 /torrents/stop)",
+    "present": true,
+    "qb_path": "/torrents/stop"
+  },
+  {
+    "files": [
+      "qB/write_sequence.json"
+    ],
+    "item": "write sequence resume (qB 5.2 /torrents/start)",
+    "present": true,
+    "qb_path": "/torrents/start"
+  },
+  {
+    "files": [
+      "qB/write_sequence.json"
+    ],
+    "item": "write sequence delete",
+    "present": true,
+    "qb_path": "/torrents/delete"
+  },
+  {
+    "files": [
+      "product/state_01_*.json",
+      "product/state_02_*.json",
+      "product/state_03_*.json",
+      "product/state_04_*.json",
+      "product/state_05_*.json",
+      "product/state_06_*.json"
+    ],
+    "item": "product /api/state full generations"
+  },
+  {
+    "files": [
+      "product/api_status.json",
+      "product/api_groups.json",
+      "product/api_state_default.json"
+    ],
+    "item": "product read-only APIs"
+  },
+  {
+    "files": [
+      "product/command_receipts.json"
+    ],
+    "item": "product command receipts (queue + terminal)"
+  },
+  {
+    "files": [
+      "state/files/state.json.d/curve.v2.json",
+      "state/files/state.json.d/manifest.json",
+      "state/files/state.json.d/misc.v2.json",
+      "state/files/state.json.d/relocate.v2.json",
+      "state/files/state.json.d/rules.v2.json",
+      "state/files/state.json.d/torrents.v2.json",
+      "state/merged_state.json"
+    ],
+    "item": "persisted state (shards/manifest)",
+    "note": "state.json sharded layout after kernel refactor; legacy state.json is captured if present"
+  }
+]

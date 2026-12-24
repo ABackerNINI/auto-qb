@@ -1,0 +1,20 @@
+{
+  "schema_version": 5,
+  "shards": {
+    "curve": {
+      "file": "curve.v2.json"
+    },
+    "misc": {
+      "file": "misc.v2.json"
+    },
+    "relocate": {
+      "file": "relocate.v2.json"
+    },
+    "rules": {
+      "file": "rules.v2.json"
+    },
+    "torrents": {
+      "file": "torrents.v2.json"
+    }
+  }
+}

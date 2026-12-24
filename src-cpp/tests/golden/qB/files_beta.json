@@ -1,0 +1,25 @@
+[
+  {
+    "index": 0,
+    "is_seed": true,
+    "name": "cpp-golden-beta/data/payload.bin",
+    "piece_range": [
+      0,
+      0
+    ],
+    "priority": 1,
+    "progress": 1,
+    "size": 8192
+  },
+  {
+    "index": 1,
+    "name": "cpp-golden-beta/readme.txt",
+    "piece_range": [
+      0,
+      0
+    ],
+    "priority": 1,
+    "progress": 1,
+    "size": 1472
+  }
+]

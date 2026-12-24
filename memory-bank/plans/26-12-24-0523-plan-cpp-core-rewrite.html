@@ -7,9 +7,9 @@
 <title>核心引擎 C++ 重写：可行性、选型与分片实施计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="cpp-core-rewrite">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-24-0523">
-<meta name="doc-updated" content="26-12-24-0551">
+<meta name="doc-updated" content="26-12-24-0731">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml">
 <meta name="doc-see" content="">
 <style>
@@ -76,7 +76,7 @@
 <h1>核心引擎 C++ 重写：可行性、选型与分片实施计划</h1>
 <p class="lede">本篇只回答：在「低配机器流畅运行 + 降低内存占用」的目标下，把 auto-qb 后端整体重写为 C++ 原生可执行是否可行、用什么依赖、怎么分片实施、每片怎么验收；Web 前端静态资源一行不改，外部契约（config.yml / state.json / auto-qb-data 布局 / HTTP API / CLI 参数）全部兼容。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-24-0523 · <b>doc-updated</b> 26-12-24-0551 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-24-0523 · <b>doc-updated</b> 26-12-24-0731 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling 3 轮（Q1–Q17 全拍板，R1 增补 Q17，见 §09）+ 依赖调研（GitHub API/Release 快照 2026-12-24 + 官方文档/论文）+ 初步验证（Linux VM C++ PoC 与 Windows 本机 Python 内存实测，见 §05）
 </div>
 

@@ -1,0 +1,156 @@
+{
+  "file_count": 30,
+  "files": [
+    {
+      "path": "coverage.json",
+      "sha256": "ca0e248a0fd3e36833e360df69ac5d651938130bff87d64e0c9b75cf073713c7",
+      "size_bytes": 3124
+    },
+    {
+      "path": "meta.json",
+      "sha256": "fcc2d05b91d32df9659f3cc2148759fe5c1437a9b1f152858c47634867c950de",
+      "size_bytes": 1643
+    },
+    {
+      "path": "product/api_groups.json",
+      "sha256": "7594624f63f92aba9d066bd44194a208ef1b0c58d26e9a63c8ab813bbb215ae0",
+      "size_bytes": 59
+    },
+    {
+      "path": "product/api_state_default.json",
+      "sha256": "b2fab2aef150d947f0558c88c8abaa4b5e89b5dd9138f02c87a36c74e65ffb0d",
+      "size_bytes": 5910
+    },
+    {
+      "path": "product/api_status.json",
+      "sha256": "81601d91e7d186b0d14d222fed0022f68fdfa73003a0b9f1ef32fe4177e269d1",
+      "size_bytes": 759
+    },
+    {
+      "path": "product/command_receipts.json",
+      "sha256": "cb449e4636abdb5c914542f1fe8368d1330fc43aaf056177ee0f1c02e3dece46",
+      "size_bytes": 1498
+    },
+    {
+      "path": "product/state_01_initial.json",
+      "sha256": "cb1670a86ee80db3293f720931edfb25e4aff60903c81a6b414c7f8c39ccaaa0",
+      "size_bytes": 7499
+    },
+    {
+      "path": "product/state_02_tagged.json",
+      "sha256": "3a9404f1b36f740237132a83465303a1ca1d42146bcf78261ccb1360f5bfd1e2",
+      "size_bytes": 7524
+    },
+    {
+      "path": "product/state_03_categorized.json",
+      "sha256": "e9576e7ed867f3767e0c7b36b52f70c04171356215d4095b479c4c0fbdad65eb",
+      "size_bytes": 7534
+    },
+    {
+      "path": "product/state_04_paused.json",
+      "sha256": "24e7f33b912cc835b4693553f881681d8d6e591b63b391dbb53f8d0878c36e99",
+      "size_bytes": 7533
+    },
+    {
+      "path": "product/state_05_resumed.json",
+      "sha256": "e9576e7ed867f3767e0c7b36b52f70c04171356215d4095b479c4c0fbdad65eb",
+      "size_bytes": 7534
+    },
+    {
+      "path": "product/state_06_deleted.json",
+      "sha256": "33fb563f63649d18621a25f614299b15179e1934932f1e1f8ba218bedad76379",
+      "size_bytes": 5456
+    },
+    {
+      "path": "qB/files_alpha.json",
+      "sha256": "f3f06d0c893949c92d2e7ddba862912e8203be37783fbbb63d6728afcbc689c1",
+      "size_bytes": 185
+    },
+    {
+      "path": "qB/files_beta.json",
+      "sha256": "fb05276bd5df35296d4c66d703522720396b75f21f433530705673678220d042",
+      "size_bytes": 364
+    },
+    {
+      "path": "qB/sync_full.json",
+      "sha256": "768893ffab91664a17fd4ec1bd2f9021e333196f946880bc7a0070607a15255b",
+      "size_bytes": 5375
+    },
+    {
+      "path": "qB/sync_incremental_add_tags.json",
+      "sha256": "466470cd2aca0319feca352adc78679292ea5f974f52434ebe559cf9263df951",
+      "size_bytes": 333
+    },
+    {
+      "path": "qB/sync_incremental_delete.json",
+      "sha256": "4ef205e3bc0f9836cc15549f44db5051608a9a26f9820e528310c4aa398d8408",
+      "size_bytes": 462
+    },
+    {
+      "path": "qB/sync_incremental_pause.json",
+      "sha256": "b3c05218d04354e3447f6b4fb30776d3dc46e1f4e26f12481068d0dc8c3140f7",
+      "size_bytes": 319
+    },
+    {
+      "path": "qB/sync_incremental_resume.json",
+      "sha256": "658e37552f49763487a7ab75792264ac36b4508e20c6b32ab96f237a8ea4c88f",
+      "size_bytes": 319
+    },
+    {
+      "path": "qB/sync_incremental_set_category.json",
+      "sha256": "7647df776039fef2d519afa81094b3c73f35deb9e2925c75a2b7c7caec80bd17",
+      "size_bytes": 323
+    },
+    {
+      "path": "qB/torrents_info.json",
+      "sha256": "71845be373186e96e35c854c339a1fbf0dca4e9a4a3558949a5f83c8cc16b958",
+      "size_bytes": 3878
+    },
+    {
+      "path": "qB/trackers_alpha.json",
+      "sha256": "b37bc9c651d7c3a4e8960bdc704e7690c700f821122c1c9c66bd791c8bf15f7a",
+      "size_bytes": 1520
+    },
+    {
+      "path": "qB/trackers_beta.json",
+      "sha256": "b37bc9c651d7c3a4e8960bdc704e7690c700f821122c1c9c66bd791c8bf15f7a",
+      "size_bytes": 1520
+    },
+    {
+      "path": "qB/write_sequence.json",
+      "sha256": "f168895c3d4a9e73868ee04e17462252530fc74ad759b438640fd3b077c52cc2",
+      "size_bytes": 1053
+    },
+    {
+      "path": "state/files/state.json.d/curve.v2.json",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "size_bytes": 3
+    },
+    {
+      "path": "state/files/state.json.d/misc.v2.json",
+      "sha256": "5a57b1b929d31b2d8b9a05912a3e55f72a15b44ab61f49e0596d4abacf6fc86e",
+      "size_bytes": 39
+    },
+    {
+      "path": "state/files/state.json.d/relocate.v2.json",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "size_bytes": 3
+    },
+    {
+      "path": "state/files/state.json.d/rules.v2.json",
+      "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "size_bytes": 3
+    },
+    {
+      "path": "state/files/state.json.d/torrents.v2.json",
+      "sha256": "99f63b6c09f9c6ea467d8e11e9af7ad6f9d3fe46529c579080f388c05aa764d8",
+      "size_bytes": 28
+    },
+    {
+      "path": "state/merged_state.json",
+      "sha256": "ddbe98788614fad392b8d81d4dcbee3554d1ecf60bfd4385340ed5411f621e5f",
+      "size_bytes": 87
+    }
+  ],
+  "normalization_version": "2"
+}

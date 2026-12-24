@@ -122,3 +122,6 @@ memory-bank/pitfalls/_data/_index.db
 
 # 宿主转发守护进程: 无会话标识 harness 的兜底 token 文件(各 clone 不同, 原子写, 不进仓库)
 /.commands/host/session.token
+
+# C++ 重写 baseline 真机运行产物(派生配置/日志/代理序列/state 快照, 可复跑重生成; 含机器相关路径与测试凭据模式, 不入库)
+/src-cpp/results/

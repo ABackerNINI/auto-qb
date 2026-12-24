@@ -1,0 +1,58 @@
+{
+  "action_tag": "golden-action",
+  "announce": "http://127.0.0.1:1/announce",
+  "category": "cpp-golden",
+  "generated_by": "src-cpp/tools/golden_capture.py",
+  "git_head": "8e6ee8af5c257cc2003ae3a0b77416b8adadf2bb",
+  "normalization_version": "2",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "product": {
+    "version": "0.2.0",
+    "web_ready": true
+  },
+  "proxy_port": "<QB_PROXY_PORT>",
+  "python": "3.13.18",
+  "qb": {
+    "connection": "firewalled",
+    "exe": "<QB_INSTALL_DIR>\\qbittorrent.exe",
+    "port": 56590,
+    "version": "v5.2.3",
+    "webapi_version": null
+  },
+  "seeds": [
+    {
+      "announce": "http://127.0.0.1:1/announce",
+      "hash": "824d4fa372456f7612990ece9a1dd7366eaf6795",
+      "key": "alpha",
+      "name": "cpp-golden-alpha.bin",
+      "save_path": "<QB_DATA>",
+      "size": 4096
+    },
+    {
+      "announce": "http://127.0.0.1:1/announce",
+      "hash": "0c2e7949e11b85bcafed1632a3600ceace31dbc3",
+      "key": "beta",
+      "name": "cpp-golden-beta",
+      "save_path": "<QB_DATA>",
+      "size": null
+    },
+    {
+      "announce": "http://127.0.0.1:1/announce",
+      "hash": "a39a2e6e637adc2becf1df11249c278736ec2ed8",
+      "key": "gamma",
+      "name": "cpp-golden-gamma.bin",
+      "save_path": "<QB_DATA>",
+      "size": 8192
+    }
+  ],
+  "state_files": [
+    "state/files/state.json.d/curve.v2.json",
+    "state/files/state.json.d/manifest.json",
+    "state/files/state.json.d/misc.v2.json",
+    "state/files/state.json.d/relocate.v2.json",
+    "state/files/state.json.d/rules.v2.json",
+    "state/files/state.json.d/torrents.v2.json"
+  ],
+  "tag": "real-fake",
+  "web_port": "<WEB_PORT>"
+}

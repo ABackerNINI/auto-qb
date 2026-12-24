@@ -1,0 +1,14 @@
+[
+  {
+    "index": 0,
+    "is_seed": true,
+    "name": "cpp-golden-alpha.bin",
+    "piece_range": [
+      0,
+      0
+    ],
+    "priority": 1,
+    "progress": 1,
+    "size": 4096
+  }
+]

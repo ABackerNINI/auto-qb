@@ -1,0 +1,19 @@
+{
+  "request": {
+    "form": {
+      "rid": "1"
+    },
+    "method": "POST",
+    "path": "/api/v2/sync/maindata",
+    "query": ""
+  },
+  "response": {
+    "rid": 2,
+    "torrents": {
+      "0c2e7949e11b85bcafed1632a3600ceace31dbc3": {
+        "category": "cpp-golden"
+      }
+    }
+  },
+  "selection": "action-predicate"
+}

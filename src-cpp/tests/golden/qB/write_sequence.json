@@ -1,0 +1,50 @@
+[
+  {
+    "form": {
+      "hashes": "824d4fa372456f7612990ece9a1dd7366eaf6795",
+      "tags": "golden-action"
+    },
+    "method": "POST",
+    "path": "/api/v2/torrents/addTags",
+    "query": "",
+    "response_text": ""
+  },
+  {
+    "form": {
+      "category": "cpp-golden",
+      "hashes": "0c2e7949e11b85bcafed1632a3600ceace31dbc3"
+    },
+    "method": "POST",
+    "path": "/api/v2/torrents/setCategory",
+    "query": "",
+    "response_text": ""
+  },
+  {
+    "form": {
+      "hashes": "824d4fa372456f7612990ece9a1dd7366eaf6795"
+    },
+    "method": "POST",
+    "path": "/api/v2/torrents/stop",
+    "query": "",
+    "response_text": ""
+  },
+  {
+    "form": {
+      "hashes": "824d4fa372456f7612990ece9a1dd7366eaf6795"
+    },
+    "method": "POST",
+    "path": "/api/v2/torrents/start",
+    "query": "",
+    "response_text": ""
+  },
+  {
+    "form": {
+      "deleteFiles": "True",
+      "hashes": "a39a2e6e637adc2becf1df11249c278736ec2ed8"
+    },
+    "method": "POST",
+    "path": "/api/v2/torrents/delete",
+    "query": "",
+    "response_text": ""
+  }
+]

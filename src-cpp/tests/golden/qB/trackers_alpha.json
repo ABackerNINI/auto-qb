@@ -1,0 +1,73 @@
+[
+  {
+    "msg": "<tracker-message>",
+    "num_downloaded": 0,
+    "num_leeches": 0,
+    "status": 0,
+    "tier": -1,
+    "url": "** [DHT] **"
+  },
+  {
+    "msg": "<tracker-message>",
+    "num_downloaded": 0,
+    "num_leeches": 0,
+    "status": 0,
+    "tier": -1,
+    "url": "** [PeX] **"
+  },
+  {
+    "msg": "<tracker-message>",
+    "num_downloaded": 0,
+    "num_leeches": 0,
+    "status": 0,
+    "tier": -1,
+    "url": "** [LSD] **"
+  },
+  {
+    "endpoints": [
+      {
+        "bt_version": 1,
+        "msg": "<tracker-message>",
+        "name": "<peer-endpoint>",
+        "num_downloaded": -1,
+        "num_leeches": -1,
+        "status": 6,
+        "updating": false
+      },
+      {
+        "bt_version": 1,
+        "msg": "<tracker-message>",
+        "name": "<peer-endpoint>",
+        "num_downloaded": -1,
+        "num_leeches": -1,
+        "status": 6,
+        "updating": false
+      },
+      {
+        "bt_version": 1,
+        "msg": "<tracker-message>",
+        "name": "<peer-endpoint>",
+        "num_downloaded": -1,
+        "num_leeches": -1,
+        "status": 4,
+        "updating": false
+      },
+      {
+        "bt_version": 1,
+        "msg": "<tracker-message>",
+        "name": "<peer-endpoint>",
+        "num_downloaded": -1,
+        "num_leeches": -1,
+        "status": 4,
+        "updating": false
+      }
+    ],
+    "msg": "<tracker-message>",
+    "num_downloaded": -1,
+    "num_leeches": -1,
+    "status": 4,
+    "tier": 0,
+    "updating": false,
+    "url": "http://127.0.0.1:1/announce"
+  }
+]

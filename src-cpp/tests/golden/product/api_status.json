@@ -1,0 +1,39 @@
+{
+  "body": {
+    "connected": true,
+    "groups": 0,
+    "paused": false,
+    "torrents": 2,
+    "traffic": {
+      "limit": {
+        "actual": {},
+        "reasons": [],
+        "state": "disabled",
+        "target": {}
+      },
+      "periods": [
+        {
+          "label": "今日",
+          "period": "day"
+        },
+        {
+          "label": "本月",
+          "period": "month"
+        }
+      ],
+      "source": {
+        "reasons": [
+          {
+            "code": "source_missing",
+            "dir": "",
+            "text": "数据源未配置: 需要 config.traffic_source.traffic_monitor.dat_path"
+          }
+        ],
+        "state": "stale"
+      },
+      "state": "stale"
+    },
+    "version": "0.2.0"
+  },
+  "http_status": 200
+}

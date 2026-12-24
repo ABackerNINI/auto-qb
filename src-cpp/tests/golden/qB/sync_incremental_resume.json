@@ -1,0 +1,19 @@
+{
+  "request": {
+    "form": {
+      "rid": "1"
+    },
+    "method": "POST",
+    "path": "/api/v2/sync/maindata",
+    "query": ""
+  },
+  "response": {
+    "rid": 2,
+    "torrents": {
+      "824d4fa372456f7612990ece9a1dd7366eaf6795": {
+        "state": "stalledUP"
+      }
+    }
+  },
+  "selection": "action-predicate"
+}

@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>cpp-core-rewrite module-design D1 诊断: Python 后端模块设计病灶清单与参照设计对照</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="cpp-core-rewrite-module-design">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-24-0749">
+<meta name="doc-updated" content="26-12-24-0749">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: cpp-core-rewrite-module-design</div>
+<h1>cpp-core-rewrite module-design D1 诊断: Python 后端模块设计病灶清单与参照设计对照</h1>
+<p class="lede">本篇只回答: C++ 重写动工前，Python 版「微内核 + 模块 + 相位总线」这套后端模块设计按 module-design-diagnosis 技能 D0–D1 诊断出哪些病灶、三份独立参照设计怎么看、哪些差异只是约束不是病。本件是 D1 出口快照：病灶清单待用户确认，确认前不进入 D2/D3，不写 <code>src-cpp/ARCHITECTURE.md</code>。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-24-0749 · <b>doc-updated</b> 26-12-24-0749 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> cpp-core-rewrite 计划 §06 第 2 步 <code>module-design</code>（D1 出口）；用户指令「继续，推进 module-design，D0–D1 诊断后停在病灶清单等确认」。基线 HEAD <code>ea170b53</code>（develop），工作树除本件外零改动。
+</div>
+
+<h2><span class="no">§01</span>一页看懂</h2>
+<p><b>这个模块是什么:</b> 2026-09-30 的微内核重构把原来的巨型 <code>QbManager</code> 拆成一个调度内核（只负责节拍、接线、生命周期）+ 一张能力服务表（store / api / state / queue / web）+ 14 个功能模块（logging、notify、webui、hr、tracker、traffic_snapshot、speed_curve、maintenance、grouping、ops、rules、traffic_sample、relocate、fuse），模块通过上下文对象拿服务、通过字符串相位事件串接刷新管线。</p>
+<p><b>为什么现在有问题:</b> 这次重构把「一个类」拆成了「很多类」，但模块之间的<b>依赖关系和协作契约仍然没有在代码里立住</b>——依赖塞在可变的上下文袋里、事件和钩子靠约定字符串与裸字典、三条边界约束（模块互不 import、内核零业务、装配序即依赖序）只剩文档和守阵，边界之外继续长出业务。结果是每次在接缝上加东西都要横跨内核、多个模块、约定文档与守阵，并且已经出现三次同源事故。</p>
+<p><b>建议怎么改（D2 才定方案，此处只给方向）:</b> 在 C++ 边界设计里把依赖变成构造期显式的窄接口，把事件和命令变成强类型契约，把内核里残留的业务决策还给它唯一的模块，并让「模块接入点」只有装配清单一处。</p>
+<p><b>改完长什么样:</b> 读一个模块的构造签名就知道它依赖谁；加一个相位/钩子/模块时只改一份契约定义；内核只碰时钟、命令、相位与配置提交，不再知道搜索字段、tracker 匹配或某个模块的名字。</p>
+
+<div class="aside"><span class="tag">D1 出口状态</span> 本节是 D1 诊断出口。§06 的 4 条病灶（P1–P4）与 §07.5 差异表中判为「构成病灶」的行，需要用户逐条确认；确认前不进入 D2（≥2 个边界方案）与 D3 自查，也不生成 <code>src-cpp/ARCHITECTURE.md</code>。</div>
+
+<h2><span class="no">§02</span>D0 定范围</h2>
+<p><b>目标模块/文件集:</b> <code>src/auto_qb/core/module.py</code>（契约与编排）、<code>core/qbmanager.py</code>（调度内核与组合根）、<code>core/modules/*</code> 与 <code>webui/module.py</code>、<code>hr/module.py</code>（14 个模块实现），以及它们直接消费的服务面 <code>core/state.py</code>、<code>core/qbapi.py</code>、<code>core/taskqueue.py</code>。<b>不在范围:</b> 前端静态资源（一行不改）、配置 schema 字段语义、relocate 家族内部边界（已有两轮单独诊断与施工）、各业务域算法正确性。</p>
+<p><b>兑现代码改动（劝退门回答）:</b> 计划 <code>26-12-24-0523-plan-cpp-core-rewrite.html</code> §03 的 Q17 拍板——C++ 重写要在动工前先把 Python 版模块边界诊断清楚，再定 C++ 模块清单与禁止照抄清单；这次诊断直接兑现为 <code>src-cpp/ARCHITECTURE.md</code> 的边界方案（D2/D3 之后）。重构不是纯支出。</p>
+
+<h3>2.1 变更热点排序（git 仓库事实）</h3>
+<p>命令: <code>git log --oneline -- &lt;file&gt; | Measure-Object -Line</code>；统计窗口为全历史（首提交 2026-08-24，215 个 Python 文件、67,684 行）。</p>
+<table>
+<tr><th>区域 / 文件</th><th>提交数</th><th>行数</th><th>说明</th></tr>
+<tr><td><code>core/qbmanager.py</code></td><td>72</td><td>1,024</td><td>内核 + 组合根；2026-10-01 后仍被改 48 次</td></tr>
+<tr><td><code>core/module.py</code></td><td>20</td><td>360</td><td>契约/总线/宿主；全部 20 次发生在 2026-09-25 之后</td></tr>
+<tr><td><code>core/modules/*</code>（35 文件，14 模块）</td><td>220</td><td>18,053</td><td>relocate 264 / traffic_sample 62 / ops 48 历史提交（relocate 已单独诊断）</td></tr>
+<tr><td><code>core/modules/relocate_exec.py</code></td><td>66</td><td>3,053</td><td>单文件最大；归属 relocate 已诊断域，本轮不重判</td></tr>
+<tr><td><code>config/models.py</code></td><td>73</td><td>573</td><td>配置域热点（段认领/热重载关联，但不属本诊断目标模块）</td></tr>
+<tr><td><code>webui/views.py</code> / <code>runtime.py</code> / <code>commands.py</code></td><td>51 / 50 / 46</td><td>473 / 297 / 290</td><td>表现层（webui 模块的视图/命令/回执知识，非本次边界重构主体）</td></tr>
+<tr><td><code>core/modules/traffic_sample_mod.py</code></td><td>33</td><td>778</td><td>采样域热点</td></tr>
+<tr><td><code>core/modules/ops_mod.py</code> / <code>grouping_mod.py</code> / <code>rules_mod.py</code></td><td>30 / ~19 / 14</td><td>383 / 755 / 554</td><td>中坚模块</td></tr>
+</table>
+<p>模块契约基础设施（<code>core/module.py</code> + <code>core/modules</code>）在 2026-10-01 之后合计 215 次提交，<code>core/qbmanager.py</code> 同期 48 次——契约与内核都在持续变形，不是稳定代码，符合本次诊断前提。</p>
+
+<h2><span class="no">§03</span>原设计意图（判断「设计坏了」还是「被后来需求撑坏了」的基准）</h2>
+<p>出处: <code>memory-bank/plans/26-09-30-1819-plan-kernel-module-refactor.html</code>、<code>src/auto_qb/core/module.py:1-18,45-71,119-133,153-175,244-260,324-333</code>、<code>core/modules/__init__.py:1-11</code>、<code>memory-bank/conventions/modules.md:6-44</code>、审计报告 <code>memory-bank/reports/26-10-01-0918-report-kernel-module-refactor-audit.html</code>。</p>
+
+<h3>3.1 当初要解决的问题</h3>
+<ul>
+<li>「一个类九个 mixin」：<code>QbManager</code> 本体约 958 行 + mixin 约 3,300 行，共享同一个 <code>self</code> 命名空间；主循环、连接、状态持久化、热重载分派、规则引擎、表现层构建器、命令表全住在一个类。</li>
+<li>主循环 <code>_refresh_torrents</code> 硬编码五家业务步骤的调用次序；热重载按 L0/L1/L2/R 级别分派，消费知识散落各处；托盘/Web 启动绕边界直接改内核私有字段。</li>
+<li>要解决的具体故障：热重载后取数线程不启动（<code>5215b74f5</code>，2026-09-29）；「改无关配置把在用日志 handler 清掉」一类过度重启；外围越过边界。</li>
+</ul>
+
+<h3>3.2 三层结构与关键不变量（有意设计，不得当作病灶）</h3>
+<table>
+<tr><th>层</th><th>归属</th><th>不变量（设计承诺）</th></tr>
+<tr><td>内核</td><td><code>core/qbmanager.py</code> + <code>core/module.py</code></td><td>只知「何时」不知「何事」：节拍/相位/生命周期/连接；<b>零业务 import</b>（AST 守阵 <code>tests/unit/test_modules_p5.py:87</code>）；唯一知道模块名字的地方是装配清单（<code>qbmanager.py:193-300</code>）。</td></tr>
+<tr><td>能力服务</td><td><code>store</code> / <code>api</code> / <code>state</code> / <code>task_queue</code> / <code>web</code></td><td>无生命周期、无启用开关，挂 <code>AppContext</code>；内核与模块共同消费；<code>ctx</code> 是单一真相，<code>manager</code> 同名属性是委托（守阵 <code>tests/unit/test_module_host.py:63</code>）。</td></tr>
+<tr><td>功能模块</td><td>14 个（见 §04）</td><td>统一契约 <code>name / sections() / start / stop / apply / subscribe</code>；可选 loop hooks（<code>on_command_line</code> 等）用 <code>getattr</code>「有则调、无则跳过」（<code>module.py:129-133</code> 刻意如此）；<b>模块之间不互相 import</b>（<code>module.py:122</code>）；需别人能力经 <code>ctx</code> 句柄或相位事件。</td></tr>
+<tr><td>装配 / 顺序</td><td>组合根 <code>qbmanager.__init__</code></td><td>注册顺序 = 相位内消费序 = 生命周期序（<code>traffic_snapshot</code> 先于 <code>speed_curve</code>；<code>rules</code> 在其依赖的服务之后；<code>fuse</code> 在 <code>grouping</code> 的 post 之后）。启动正序、停止逆序。</td></tr>
+<tr><td>刷新相位</td><td><code>EventBus</code></td><td><code>full_round → transitions → events_removed → events_added → torrents_added → removed_scan → post</code> 是历史调用顺序的忠实编码，改顺序即行为变更（守阵 <code>test_modules_p5.py:130</code>）；另有 <code>queue_rebuilt</code>、<code>rebuild_runtime</code>。<b>订阅者异常不隔离</b>（<code>conventions/modules.md:37-41</code> 明文契约，有意保留）。</td></tr>
+<tr><td>热重载</td><td>内核 + 各模块 <code>apply</code></td><td>统一挂载口：每模块无条件 <code>apply</code>，相关配置段整段相等才短路；未认领段 WARN + 全量重建兜底；配置段认领完备由守阵锁定（<code>test_modules_p6.py:34</code>）。</td></tr>
+<tr><td>并发</td><td>全局</td><td>单一写线程：主循环线程独占任务队列、状态落盘、分组索引，全程无锁（黄金法则 5）；模块线程只投递意图。</td></tr>
+</table>
+
+<h3>3.3 现状是「设计坏了」还是「被后来需求撑坏了」</h3>
+<p>两者都有，且能分开：<b>设计坏了</b>的是「依赖关系由运行时可变的上下文袋承载」「事件/钩子契约是约定字符串与裸字典」「模块接入点分散在 4 处中央清单」——这三条是 2026-09-30 微内核设计自带的实现选择，不是后来加需求造成的；<b>被需求撑坏</b>的是内核边界：计划写「内核只知何时」，但后续 11 月的 WEB 搜索脏标记、启动首轮提前发布、命令真值回执、tracker 匹配都为了时序正确地直接留在了 qbmanager 里（审计报告 §05 偏差 3 已记录 <code>synced</code> 相位未落成事件）。</p>
+
+<h2><span class="no">§04</span>现有代码结构（快照 @ ea170b53）</h2>
+
+<h3>4.1 文件地图（角色 / 行数 / 入口）</h3>
+<table>
+<tr><th>文件 / 目录</th><th>角色</th><th>行数</th><th>入口 / 说明</th></tr>
+<tr><td><code>core/module.py</code></td><td>契约与编排单点：<code>AppContext</code>、<code>Module</code>/<code>BaseModule</code>、<code>EventBus</code>、<code>ModuleHost</code>、<code>PhaseEvent</code>/<code>PhaseRegistry</code></td><td>360</td><td>被 <code>qbmanager</code>、各模块、测试引用；<b>不是</b>纯函数（含总线抑制状态机与宿主表）</td></tr>
+<tr><td><code>core/qbmanager.py</code></td><td>内核 + 组合根 + 主循环 + 刷新管线 + 热重载 + 连接管理 + 与服务委托属性</td><td>1,024</td><td><code>QbManager.run()</code>（:494）、<code>_refresh_torrents()</code>（:958）、<code>apply_new_config()</code>（:784）；14 个模块在这里 <code>register</code>（:197-300）</td></tr>
+<tr><td><code>core/state.py</code></td><td><code>StateService</code>：state.json 读写/迁移/分片/脏跟踪/执行历史/周期落盘</td><td>476</td><td>服务，经 <code>ctx.state</code>；底层 <code>core/state_store.py</code>（schema5 分片）</td></tr>
+<tr><td><code>core/qbapi.py</code></td><td><code>QbApi</code> 门面：qB 读/写调用统一入口 + 写后快照一致性</td><td>447</td><td>服务，经 <code>ctx.api</code>；写调用（addTags/setCategory/pause/resume/delete 等）全部经它</td></tr>
+<tr><td><code>core/taskqueue.py</code></td><td><code>TaskQueue</code>：任务堆、周期/一次性、在途校验、到期与预算</td><td>283</td><td>服务，经 <code>ctx.task_queue</code>；L2 重建由 <code>rules_mod.rebuild_runtime</code> 换新队列</td></tr>
+<tr><td><code>core/modules/</code>（35 文件）</td><td>12 个 <code>core/modules</code> 模块 + 拆分 helper</td><td>18,053</td><td>见 4.2 模块表；其中 12 个模块实现文件合计 5,101 行，<code>__init__.py</code> 35 行，22 个拆分 helper 12,917 行</td></tr>
+<tr><td><code>webui/module.py</code></td><td><code>WebUIModule</code>：HTTP 启停/热重载/三个 loop hooks（命令线/同步线/任务线）</td><td>203</td><td>构造参数是整个 <code>QbManager</code>（<code>qbmanager.py:253</code>）</td></tr>
+<tr><td><code>hr/module.py</code></td><td><code>HrModule</code>：HR 门面透传（start/stop/apply），认领 <code>hr_check</code>/<code>trackers</code></td><td>30</td><td>构造参数是整个 <code>QbManager</code>（<code>qbmanager.py:258</code>）</td></tr>
+<tr><td>测试面</td><td><code>test_module_host.py</code>(30例) / <code>test_core_modules.py</code>(8) / <code>test_facade_modules.py</code>(10) / <code>test_modules_p3.py</code>(19) / <code>p4</code>(10) / <code>p5</code>(27) / <code>p6</code>(6) / <code>test_fuse_mod.py</code>(48)</td><td>3,398</td><td>守阵锁：装配序 / 相位订阅表 / 相位顺序 / 段认领完备 / 内核零业务 import / 订阅者异常契约</td></tr>
+</table>
+
+<h3>4.2 模块表（14 个）</h3>
+<table>
+<tr><th>装配序</th><th>模块</th><th>实现文件（行数）</th><th>认领段</th><th>订阅相位 / loop hooks</th></tr>
+<tr><td>1</td><td>logging</td><td><code>core/modules/logging_mod.py</code>(35)</td><td>logging</td><td>—</td></tr>
+<tr><td>2</td><td>notify</td><td><code>core/modules/notify_mod.py</code>(65)</td><td>notify</td><td>—（托盘调 <code>ctx.notify.set_enabled</code>）</td></tr>
+<tr><td>3</td><td>webui</td><td><code>webui/module.py</code>(203)</td><td>web</td><td>on_command_line / on_sync_line / on_task_line</td></tr>
+<tr><td>4</td><td>hr</td><td><code>hr/module.py</code>(30)</td><td>hr_check, trackers</td><td>—</td></tr>
+<tr><td>5</td><td>tracker</td><td><code>core/modules/tracker_mod.py</code>(98)</td><td>trackers</td><td>full_round, torrents_added</td></tr>
+<tr><td>6</td><td>traffic_snapshot</td><td><code>core/modules/traffic_snapshot_mod.py</code>(377)</td><td>traffic_source</td><td>queue_rebuilt</td></tr>
+<tr><td>7</td><td>speed_curve</td><td><code>core/modules/speed_curve_mod.py</code>(303)</td><td>global_speed_limit_curve, traffic_source</td><td>queue_rebuilt</td></tr>
+<tr><td>8</td><td>maintenance</td><td><code>core/modules/maintenance_mod.py</code>(336)</td><td>delete_tags, delete_tags_if_has_no_torrents, add_episode_tags, maintenance_tag_mode, remove_similar_tags, hr</td><td>queue_rebuilt, torrents_added, removed_scan</td></tr>
+<tr><td>9</td><td>grouping</td><td><code>core/modules/grouping_mod.py</code>(755)</td><td>grouping</td><td>transitions, torrents_added, removed_scan, post</td></tr>
+<tr><td>10</td><td>ops</td><td><code>core/modules/ops_mod.py</code>(383) + ops_skip / ops_verdict / ops_jobs / ops_common</td><td>skip_checking_tag</td><td>（微步线 hook 在 OpsModule 上）</td></tr>
+<tr><td>11</td><td>rules</td><td><code>core/modules/rules_mod.py</code>(554) + <code>rules/</code> 包</td><td>rules_config, interval</td><td>full_round, events_removed, events_added, torrents_added, rebuild_runtime</td></tr>
+<tr><td>12</td><td>traffic_sample</td><td><code>core/modules/traffic_sample_mod.py</code>(778) + agg/blocks/events/common 拆分件</td><td>qb_traffic</td><td>on_task_line</td></tr>
+<tr><td>13</td><td>relocate</td><td><code>core/modules/relocate_mod.py</code>(1,012) + 14 个 relocate_* 文件（已单独诊断）</td><td>relocate</td><td>（相位机在内部）</td></tr>
+<tr><td>14</td><td>fuse</td><td><code>core/modules/fuse_mod.py</code>(405)</td><td>download_fuse</td><td>post</td></tr>
+</table>
+<p>行数合计（按 <code>git show ea170b53:&lt;file&gt; | Measure-Object -Line</code>）：12 个 <code>core/modules</code> 模块实现文件 5,101 行 + <code>__init__.py</code> 35 行 + 22 个拆分 helper 12,917 行 = <code>core/modules/</code> 35 文件共 18,053 行，与 §4.1 一致；14 个模块装配表另含 <code>webui/module.py</code>(203) 与 <code>hr/module.py</code>(30)，合计 5,334 行。</p>
+
+<h3>4.3 依赖方向（现状实测）</h3>
+<pre><code>组合根 / 内核  core/qbmanager.py
+  ├─ import 全部 14 个模块类（core/modules/__init__ + webui/module.py + hr/module.py）   ← 计划允许（装配清单）
+  ├─ AppContext（13 个可变属性：config 属性 + store/api/state/web/task_queue + 8 个模块句柄）
+  ├─ EventBus（字符串相位 → handler 列表；emit 同步按注册序）
+  └─ ModuleHost（register/start/stop/apply_all + 4 个 getattr 探测的 loop hook）
+
+模块 → 内核/服务（运行时经 ctx）:
+  modules ──> ctx.store / ctx.api / ctx.state / ctx.task_queue / ctx.web / ctx.config(属性)
+  modules ──> ctx 上的兄弟模块句柄（实测引用: ctx.ops 13 处/5 文件、ctx.relocate 8/2、
+              ctx.config 29/13、ctx.api 27/7、ctx.state 22/6、ctx.store 6/3、ctx.notify 5/2、
+              ctx.trackers 3/1、ctx.task_queue 3/2、ctx.traffic_snapshot 2、ctx.maintenance 2、
+              ctx.grouping 2、ctx.web 2）
+
+模块 → 模块的直接 import（实测 AST，共 4 组边；契约说「模块之间不互相 import」）:
+  maintenance -> hr        2 处  (maintenance_mod.py:21-22 HrIdentity, SEED_EXEMPT_RATIO)
+  ops         -> rules     5 处  (ops_mod.py:43-44, ops_skip.py:11, ops_verdict.py:...; 头注:27-30 声明为唯一允许方向)
+  webui       -> hr        4 处  (webui/server/routes/hr.py:17-19 ...)
+  webui       -> rules     5 处  (webui/server/routes/config.py:107-109 ...)
+  （无任何守阵检查「模块互不 import」；只有内核零 rules import 的 AST 守阵）</code></pre>
+
+<h3>4.4 数据与状态在哪</h3>
+<ul>
+<li><b>种子真相:</b> qB（<code>TorrentStore</code> 只持同步快照与索引；<code>ctx.store</code>）。</li>
+<li><b>本地持久状态:</b> <code>StateService</code>（<code>ctx.state</code>）持一个大 dict，schema5 分片落盘；键面由 <code>state_store.py:68-72</code> 的分片映射集中登记，但键的<b>语义与结构</b>由使用方各自持有：<code>skip_check_day</code>（state/state_store/ops_mod/ops_skip/ops_verdict/rules_mod 6 文件）、<code>skip_check_backup</code>（4 文件）、<code>recheck_fails</code>（state_store/ops_mod/ops_verdict/rules/checking_meta 5 文件）、<code>auto_categories</code>（maintenance_mod）、fuse 的 <code>STATE_KEY</code>（fuse_mod:30）。</li>
+<li><b>运行态:</b> 任务队列（<code>ctx.task_queue</code>）、分组索引（<code>TorrentStore</code>）、web 视图/回执/搜索索引（<code>WebUIRuntime</code>）、HR 只读视图（<code>HrRuntime</code>）、relocate 作业账本（内存 + state）。</li>
+</ul>
+
+<h3>4.5 一条典型 tick 的完整路径（病灶落点标在路径上）</h3>
+<pre><code>QbManager.run()  (:494 主循环)
+  └─ _wake_event.clear(); host.run_command_line()          (:596-601)  ← getattr 探测 on_command_line；命令线≠tick
+       └─ WebUIModule.on_command_line (webui/module.py)  → ctx.web 命令编排 → 写命令入 ctx.state / ctx.api
+  └─ host.run_micro_line(dry_run)                          (:612)     ← getattr 探测 on_micro_line
+  └─ 到期判定: sync_due / tick_due                          (:617-619)
+       ├─ _tick() → _sync_line() → _refresh_torrents()      (:870, :958)
+       │    ├─ store.apply_sync(api)                        (:984)     rid 增量/全量合并
+       │    ├─ need_validate → 校验 + fs 自检 + emit("full_round")   (:1004-1014)
+       │    ├─ web.mark_search_index_dirty() / note_search_data_changed()  (:1019, :1027)  ← 内核直调 webui
+       │    ├─ emit("transitions", {dry_run})               (:1039)   → grouping
+       │    ├─ take_suppressed() → emit("events_removed", {removed, snapshots, dry_run})  (:1048-1058) → rules
+       │    ├─ 逐 added: ctx.trackers.match(torrent) … 日志    (:1064-1078)  ← 内核内的 tracker 业务
+       │    ├─ emit("events_added", {added, dry_run})        (:1081)   → rules
+       │    ├─ 逐 hash: emit("torrents_added", {hash, dry_run})  (:1092) → maintenance / tracker / rules / grouping
+       │    ├─ emit("removed_scan", {hashes, dry_run})        (:1099)  → grouping / maintenance
+       │    ├─ emit("post", {dry_run})                        (:1103)  → grouping / fuse
+       │    └─ store.update_state_snapshot() / update_field_snapshots()  (:1107-1109)
+       └─ _task_line() → task_queue.run_due() → host.run_task_line(force)   (:874-893)
+            └─ WebUIModule.on_task_line: 错误原因预取 / 视图发布 / 搜索索引
+  └─ web.flush_truths() / resync_elapsed_ms()               (:682, :685, :748)  ← 内核直调 webui
+  └─ ctx.state.maybe_flush()                                (:691)
+  └─ wait_for = min(next_sync_at, next_tick_at, next_micro_run_at)  (:751-756)
+</code></pre>
+<p>理解「新增种子会发生什么」必须同时读：<code>qbmanager.py</code>（发射点）+ 4 个订阅 <code>torrents_added</code> 的模块文件（<code>tracker_mod.py:76</code>、<code>maintenance_mod.py:94</code>、<code>grouping_mod.py:120</code>、<code>rules_mod.py:239</code>）+ <code>module.py</code>（契约）——6 个文件起步，且各模块再经 <code>ctx.*</code> 句柄跳到别的模块。</p>
+
+<h2><span class="no">§05</span>11 透镜覆盖表（逐条 命中/阴性/不适用 + 证据）</h2>
+<table>
+<tr><th>#</th><th>透镜（出处）</th><th>判定</th><th>一句证据</th></tr>
+<tr><td>1</td><td>变更放大 change amplification（Ousterhout《A Philosophy of Software Design》第 2 章）</td><td class="bad">命中</td><td>加一个模块要动 10 文件（fuse <code>96da0bb3e</code>）；加微步线 hook 动 12 文件（<code>44a199323</code>）：契约/内核/多个模块/守阵一起改。</td></tr>
+<tr><td>2</td><td>认知负担 cognitive load（同上 第 2 章）</td><td class="bad">命中</td><td>「新增种子」路径横跨 qbmanager + 4 个订阅模块 + module.py 共 6 文件；<code>torrents_added</code> 有 4 家订阅者，<code>post</code> 2 家。</td></tr>
+<tr><td>3</td><td>未知的未知 unknown unknowns（同上 第 2 章）</td><td class="bad">命中</td><td>相位名 9 个发射字面量 / 19 处订阅字面量，payload 键靠 <code>event.payload["hash"]</code> 等 4 处硬索引；loop hooks 靠 getattr；ctx 句柄 <code>getattr</code> 74 处。</td></tr>
+<tr><td>4</td><td>时间分解 temporal decomposition（同上 第 5 章）</td><td class="good">阴性</td><td>14 个模块按领域秘密拆（grouping / ops / rules / relocate…），不是按流程阶段；<code>traffic_sample_*</code> 是「R5 move-only 文件拆分」（<code>traffic_sample_agg.py:1</code> 头注，计划 26-11-02-2342 §07），不是模块边界。relocate_* 已另有诊断，不重判。</td></tr>
+<tr><td>5</td><td>信息泄漏 information leakage（同上 第 5 章）</td><td class="bad">命中</td><td>同一份相位 payload 结构由发射方 <code>qbmanager.py:1051-1058</code> 与 4 个订阅方各自写死（<code>event.payload["hash"]</code>：grouping_mod:120 / maintenance_mod:94 / rules_mod:239 / tracker_mod:76）；maintenance 还直接 import hr 的两个符号（<code>maintenance_mod.py:21-22</code>）。</td></tr>
+<tr><td>6</td><td>浅模块 / 穿透 shallow module / pass-through（同上 第 4、7 章）</td><td class="good">阴性（存疑 1 项入 §08）</td><td>logging(35 行)/notify(65)/hr(30) 薄，但各自拥有配置段认领、生命周期与热重载短路，删除测试下复杂度回到内核/组合根；未见只转发不决策的契约方法。</td></tr>
+<tr><td>7</td><td>信息隐藏 information hiding（Parnas 1972《On the Criteria To Be Used in Decomposing Systems into Modules》）</td><td class="bad">命中</td><td><code>AppContext</code>（<code>module.py:72-90</code>）把 13 个可变属性（含 8 个模块句柄）当公共面暴露；<code>ctx.ops</code> 13 处/5 文件、<code>ctx.relocate</code> 8 处/2 文件直接调兄弟模块。</td></tr>
+<tr><td>8</td><td>Connascence + 耦合三维（Page-Jones《What Every Programmer Should Know About Object-Oriented Design》；Khononov《Balancing Coupling in Software Design》）</td><td class="bad">命中</td><td>相位名/payload 键/ctx 句柄名/hook 名是 name+meaning connascence，距离=模块边界，易变度=模块基础设施 10-01 后 215 次提交 + 内核 48 次；三轴同时成立，值得拆。</td></tr>
+<tr><td>9</td><td>Seam / 接口即测试面（Feathers《Working Effectively with Legacy Code》；mattpocock/codebase-design）</td><td class="wr">命中（弱，并入 P1）</td><td>多数模块可用假 ctx 独立构造并有 158 例模块守阵；但 <code>WebUIModule</code>/<code>HrModule</code>/<code>RulesModule</code> 以整个 <code>QbManager</code> 为构造参数（<code>qbmanager.py:253,258,285</code>），接缝宽于其余模块。</td></tr>
+<tr><td>10</td><td>删除测试 deletion test（mattpocock/codebase-design）</td><td class="good">阴性</td><td>逐模块假设删除：grouping/tracker/rules/ops/relocate 等复杂度明显回到内核；logging/notify/hr 薄但仍是段认领与生命周期所有者（删除后内核要知道 hr/logging 语义）。</td></tr>
+<tr><td>11</td><td>热点 hotspot / 变更耦合（Tornhill《Your Code as a Crime Scene》）</td><td class="bad">命中</td><td><code>qbmanager.py</code> 72 提交/1,024 行；模块基础设施 215 提交；接缝事故 3 起（<code>13e2646f1</code>、<code>18c2c40cc</code>、<code>27a6e11af</code>，见 §06）。</td></tr>
+</table>
+
+<h2><span class="no">§06</span>病灶清单（D1 出口，待用户确认）</h2>
+<p>规则: 每条先给不带行号的直白判断，再给透镜 + 证据 + 后果；每条至少两条同源症状；代码注释/提交正文写明「有意如此」的（订阅者异常不隔离、相位顺序忠实编码、装配序即消费序、<code>ctx</code> 服务/句柄区分）不列为病灶，只在 §08 或正文说明。</p>
+
+<h3>P1 · 模块依赖没有单一所有者：它藏在运行时可变的上下文袋里，读代码看不出谁依赖谁</h3>
+<p><b>直白判断:</b> 一个模块需要什么能力，不看实现就读不出来——它构造时只拿一个万能上下文，运行时从里面摸出服务或别的模块；还有一半模块直接拿整个主管理器。于是依赖关系只剩运行时才有，改一个模块的对外面不会在依赖方编译失败或测试报红，只能靠人记。</p>
+<ul>
+<li><b>透镜:</b> 信息隐藏（Parnas 1972）+ Connascence of name/meaning（Page-Jones）+ 未知的未知（Ousterhout）。</li>
+<li><b>证据 1：上下文是 13 个可选属性的可变袋</b> — <code>core/module.py:72-90</code> 同时装 <code>store/api/state/web/task_queue</code> 与 8 个模块句柄（<code>notify/trackers/maintenance/ops/traffic_snapshot/relocate/grouping/fuse</code>），全是 <code>Optional</code>，类型由 <code>TYPE_CHECKING</code> 反向 import 全部业务模块（<code>module.py:25-38</code>）。</li>
+<li><b>证据 2：兄弟模块调用直接从 ctx 摸</b> — AST 统计 <code>ctx.ops</code> 13 处/5 文件、<code>ctx.relocate</code> 8 处/2 文件、<code>ctx.trackers</code> 3 处、<code>ctx.web</code> 2 处；另有全库 74 处 <code>getattr(&lt;ctx&gt;, "xxx", None)</code> 防御式取句柄（46 处在 relocate_* 家族，28 处跨 13 个文件；如 <code>qbapi.py:263</code>、<code>fuse_mod.py:132</code>、<code>grouping_mod.py:176,222</code>、<code>ops_skip.py:131,238</code>、<code>webui/commands_torrents.py:518</code>、<code>rules/actions/transfer.py:31</code>）。</li>
+<li><b>证据 3：三个模块绕过 ctx 直接拿整个 QbManager</b> — <code>qbmanager.py:253</code> <code>WebUIModule(self)</code>、<code>:258</code> <code>HrModule(self)</code>、<code>:285</code> <code>RulesModule(self)</code>；引用计数 <code>self._manager.</code>/<code>self._host.</code>：rules_mod 6、webui/module 8、hr/module 3。同一契约下出现两套注入面（ctx vs 整个内核），依赖边界无法机检。</li>
+<li><b>代码自己的理由（已读）</b>: <code>module.py:48-70</code> 说明「模块之间不互相 import，经 ctx 取服务或事件协作」是为解耦；本条不反对该目标，反驳的是<b>载体</b>：可变、可选、无类型的袋把「不 import 具体类」换成了「运行时才知道依赖」，而两者并不等价（构造期窄接口同样能做到不 import 实现）。</li>
+<li><b>后果:</b> 改一个模块对外面（如 <code>ctx.ops</code> 方法签名、<code>ctx.relocate</code> 是否有值）不会在依赖方产生编译/导入错误；<code>getattr(..., None)</code> 把「缺失依赖」从 fail-fast 变成静默降级（<code>ops_skip.py:238</code>、<code>grouping_mod.py:176</code> 找不到 relocate 就静默跳过）；实现与测试必须拖带整个 QbManager 形状（<code>RuleContext</code> 仍持 manager，<code>rules/base.py</code>）。</li>
+</ul>
+
+<h3>P2 · 模块间协作契约是一组约定字符串和裸字典，没有单点定义也没有静态约束</h3>
+<p><b>直白判断:</b> 模块靠「发一个叫某某名字的事件、里面塞几个固定键的字典」协作，名字和键在每个发射方、订阅方、文档和守阵里各写一遍；谁漏改一处，要么静默不执行，要么运行时才炸——而且同样的接缝已经出过三次事故。</p>
+<ul>
+<li><b>透镜:</b> 未知的未知 + 变更放大（Ousterhout）；Connascence of name/meaning（Page-Jones）。</li>
+<li><b>证据 1：相位名是裸字符串，发射/订阅各写各的</b> — <code>core/module.py:229-240</code>（<code>PhaseEvent.phase: str</code>、<code>payload: dict</code>、<code>on(phase: str, ...)</code>）；发射字面量 9 处（qbmanager.py:824,933,1014,1039,1051,1081,1092,1099,1103；<code>rules_mod.py:295</code> 另发 <code>queue_rebuilt</code>），订阅 <code>phases.on("...")</code> 19 处跨 8 个文件（grouping 4、maintenance 3、rules 5、tracker 2、fuse 1、speed_curve 1、traffic_snapshot 1、webui module hooks 另计）；无枚举/常量表，契约只活在 <code>conventions/modules.md:33-35</code> 与守阵 <code>test_modules_p5.py:107,130</code>。</li>
+<li><b>证据 2：payload 键由发射方与各订阅方各自硬编码</b> — <code>qbmanager.py:1051-1058</code> 产出 <code>{removed, snapshots, dry_run}</code>、<code>:1092</code> 产出 <code>{hash, dry_run}</code>；订阅方直接 <code>event.payload["hash"]</code> 或 <code>.get("dry_run")</code>：<code>grouping_mod.py:115,120,125,130</code>、<code>maintenance_mod.py:94,97,118</code>、<code>rules_mod.py:239</code>、<code>tracker_mod.py:76,79</code>、<code>fuse_mod.py:107</code>；键名或形状改动没有任何静态检查能拦住。</li>
+<li><b>证据 3：loop hook 靠 getattr 名字探测</b> — <code>module.py:390-439</code>（<code>_iter_hooks</code> 用 <code>getattr(m, hook_name, None)</code>；<code>next_micro_run_at</code> 用 <code>hasattr</code>）；<code>Module</code> 协议刻意不含这些方法（<code>module.py:129-132</code>；理由：允许按需实现、减少样板）。实测仅 webui（3 个钩子）+ traffic_sample（1 个）提供，<code>run_sync_line</code> 的额外参数 <code>site_provisional</code> 只靠注释传递（<code>module.py:409-416</code>）。</li>
+<li><b>证据 4：三次同源接缝事故（提交正文已读）</b> —
+  <code>18c2c40cc</code>（2026-10-01）「修 EventBus suppress 一符两义(issue 0750): 抑制窗内二次重建吞 queue_rebuilt 致全局任务丢失」：抑制旗标同时表达「请求位」与「live 旗标」，窗口内第二次重建的 <code>queue_rebuilt</code> 被吞，全局任务静默缺失；根因是总线上的隐式协议无单点定义。<br>
+  <code>13e2646f1</code>（2026-10-04）「修热重载 L2 重建后种子级任务丢失: rules 订阅 full_round 补建」：<code>torrents_added</code> 只对新增 hash 触发，存量记录在 L2 后拿不到任务；模块生命周期知识靠某一条相位事件碰巧覆盖，漏了就要等重启。<br>
+  <code>27a6e11af</code>（2026-11-18）「run() 启动序列 reload 挪到 start_all 之前: 启动期 state 写点不再被丢弃」：内核 reload 与模块 <code>start_all</code> 的先后关系只靠返回值/注释，模块启动期写点被 <code>reload</code> 整体覆盖。</li>
+<li><b>代码自己的理由（已读）</b>: 相位顺序「忠实编码历史调用顺序」与「订阅者异常不隔离」是有意契约（<code>conventions/modules.md:35,37-41</code>），本条不判它们为病灶；病灶是<b>契约载体</b>（字符串+dict+getattr）没有单点类型，导致顺序/抑制/失败语义的修改只能靠守阵与经验。</li>
+<li><b>后果:</b> 新增/改名一个相位或 payload 键要同步发射方、N 个订阅方、约定文档、守阵四处；漏改是静默不执行（如上面的全局任务丢失、种子级任务丢失）。</li>
+</ul>
+
+<h3>P3 · 内核「只知何时」只对 import 成立，行为上仍握着业务决策</h3>
+<p><b>直白判断:</b> 内核文件里虽然不 import 业务包，但它仍然知道 WEB 搜索按哪些字段变脏、知道 tracker 配置怎么匹配并打告警、知道 WEB 回执要什么时候刷、还按名字去拿规则模块调它；所谓「内核只知何时不知何事」在行为层面没有兑现。</p>
+<ul>
+<li><b>透镜:</b> 信息泄漏（Ousterhout 第 5 章）+ 热点（Tornhill）+ 变更放大。</li>
+<li><b>证据 1：内核知道 WEB 搜索语义</b> — <code>qbmanager.py:88</code> <code>_SEARCH_TRIGGER_FIELDS = {"name","category","save_path","tags"}</code>；<code>:1022-1027</code> 用 <code>store.delta_fields</code> 对照这些字段决定 <code>self.web.note_search_data_changed()</code>，<code>:1019</code> 调 <code>self.web.mark_search_index_dirty()</code>。字段表与 WEB 视图契约的注释在 <code>:85-88</code>，明明属于 webui 模块。</li>
+<li><b>证据 2：内核知道 tracker 匹配与告警</b> — <code>:1063-1078</code> 在新增种子循环里 <code>torrent.tracker_conf = self.ctx.trackers.match(torrent)</code>、<code>torrent.trackers_info(self.client)</code> 提取域名、打印「未匹配 tracker 配置」并 <code>continue</code>；这段本应是 tracker 模块的 <code>torrents_added</code> 责任。</li>
+<li><b>证据 3：内核直调 webui 回执与按名取模块</b> — <code>:682/:685/:748</code> <code>self.web.flush_truths()</code> / <code>resync_elapsed_ms()</code>；<code>:571</code> <code>self.host.get("rules").load_rules()</code>；<code>:206</code> <code>host.get("logging").start(...)</code>；装配清单外另有 <code>webui/commands_config.py:78</code> <code>host.get("traffic_snapshot")</code>。</li>
+<li><b>证据 4：规模与改动热度</b> — qbmanager.py 1,024 行（计划约 450 的「纯调度内核」；审计 §05 偏差 1 已记录行数未达），全历史 72 提交、2026-10-01 后 48 提交；审计报告 §05 偏差 3 明记 <code>synced</code> 相位未实现为事件、内核保留直调 <code>self.web.mark_search_index_dirty()</code>。</li>
+<li><b>代码自己的理由（已读）</b>: 启动首轮提前发布、真值回执、搜索脏标记的注释都给了「为什么放在这里」的时序理由（<code>:974-1027</code>）；这不是乱写，而是<b>需求后来长在接缝上、没有归属模块</b>：WEB 语义应回到 WebUIModule/WebUIRuntime，tracker 匹配应回 tracker 订阅 <code>torrents_added</code>（现在 tracker_mod 已在 <code>torrents_added</code> 里做限速，却让内核先匹配 conf）。</li>
+<li><b>后果:</b> 改搜索字段或 tracker 匹配策略要改内核 + 对应模块；内核成为「谁都顺手改」的热点，任何新功能都会增加 <code>qbmanager.py</code> 行数与分支。</li>
+</ul>
+
+<h3>P4 · 模块边界的「两大约束」只有文档与守阵，实际已被击穿且没有守卫</h3>
+<p><b>直白判断:</b> 文档写着「模块之间不互相 import」「装配顺序就是依赖顺序」，但前者已经出现 4 组越界导入、没有一条测试管它；后者只靠注释和注册列表的顺序，谁调换两行就能让启动期语义悄悄变（已有一次由启动顺序导致的丢写事故）。</p>
+<ul>
+<li><b>透镜:</b> 信息隐藏（Parnas）+ 未知的未知（Ousterhout）+ Connascence of position（顺序耦合，Page-Jones）。</li>
+<li><b>证据 1：4 组跨模块 import 边（AST 实测）</b> — <code>maintenance_mod.py:21-22</code> → <code>hr.resolve.HrIdentity</code>、<code>hr.service.SEED_EXEMPT_RATIO</code>（未在头注声明）；<code>ops_mod.py:43-44</code> / <code>ops_skip.py:11</code> / <code>ops_verdict.py</code> → <code>rules.base</code> / <code>rules.checking_meta</code>（头注 <code>ops_mod.py:27-30</code> 声明为唯一允许方向）；<code>webui/server/routes/hr.py:17-19</code> → hr；<code>webui/server/routes/config.py:107-109</code> → rules。</li>
+<li><b>证据 2：契约文字与守阵缺口</b> — 契约在 <code>core/module.py:122</code> 与 <code>core/modules/__init__.py:3</code>；全库守阵只检查内核零 <code>rules</code> import（<code>test_modules_p5.py:87-104</code>），没有「模块互不 import」的 AST 守阵（检索 <code>tests/unit/test_*.py</code> 模块/import 相关用例后确认）。</li>
+<li><b>证据 3：顺序即依赖只靠注释与列表</b> — <code>qbmanager.py:259-268</code> 注释「traffic_snapshot 必须先于 speed_curve」、<code>:296-298</code>「fuse 末尾使其在 grouping 的 post 之后」；装配顺序本身是 14 行 <code>host.register</code>，依赖不是类型或构造参数（<code>speed_curve_mod.py</code> 在 <code>start()</code> 里才摸 <code>ctx.traffic_snapshot</code> 并靠缺项 fail-fast）。</li>
+<li><b>证据 4：跨模块加东西要改的中央清单</b> — 新增 fuse 模块的提交 <code>96da0bb3e</code>（2026-11-03）改 10 文件：<code>cli.py</code>、<code>config/impact.py</code>、<code>core/module.py</code>、<code>core/modules/__init__.py</code>、<code>fuse_mod.py</code>、<code>core/qbmanager.py</code>、<code>tests/helpers.py</code>、<code>tests/test_fuse_mod.py</code>、<code>tests/test_module_host.py</code>、<code>tests/test_modules_p4.py</code>；加微步线 hook 的 <code>44a199323</code> 改 12 文件（module.py / ops_mod / qbmanager / queue store / webui commands / 5 个测试/helpers / docs）。装配清单分散在 4 个中央位置：<code>module.py:25-38</code>（TYPE_CHECKING 导入）、<code>modules/__init__.py:12-38</code>、<code>qbmanager.py:51-64,197-300</code>、<code>AppContext</code> 字段（<code>module.py:72-90</code>），外加 <code>conventions/modules.md:14</code> 的顺序文字。</li>
+<li><b>后果:</b> 边界漂移不会被任何机检拦住；新增/拆分一个模块的成本落在多处中央清单，漏一处（忘在 <code>AppContext</code> 挂句柄、忘在守阵登记订阅者）要到运行时或某个调用才暴露；顺序约束一改就要重新论证行为。</li>
+</ul>
+
+<h3>S1 · 存疑：状态键所有权没有明确归属（不计病灶）</h3>
+<p>见 §08 存疑 1：<code>StateService</code> 是单一可变 dict，键名由使用方各自持有（<code>skip_check_day</code> 6 文件、<code>recheck_fails</code> 5 文件等）；三份参照设计都主张按域拥有类型化状态仓库，但现状有 <code>state_store.py:68-72</code> 的分片映射与 <code>StateService</code> 有意设计为共享服务（<code>state.py:1-10</code>），且没有同源事故，按规则降级为存疑、转 D2 决策。</p>
+
+<h2><span class="no">§07</span>业界参照设计（D1 并行轨：读代码版 + 盲 A + 盲 B）与三方对照</h2>
+<p>三份参照设计由三个只读子智能体并行产出（同一份原设计意图与问题域输入；读代码版额外可读现有代码，盲版硬禁读代码并自报）。三份都不是 D2 候选方案，只用于对照回填诊断与 D2 参考。</p>
+
+<h3>7.1 读代码版（知情对照组）</h3>
+<p><b>自报:</b> 只读；覆盖 <code>core/module.py</code>、<code>core/qbmanager.py</code>、<code>core/modules/</code>、<code>webui/module.py</code>、<code>hr/module.py</code>、<code>qbtapi/taskqueue/state</code> 摘要、<code>config/impact.py</code>、<code>conventions/modules.md</code>、<code>architecture/overview.md</code>、kernel-module-refactor 计划；<code>state.py</code>/<code>qbapi.py</code>/<code>taskqueue.py</code>/<code>rules_mod.py</code> 读了前半与关键类，未逐行读尾部。</p>
+<p><b>来源:</b> Microsoft Learn《Architectural principles》· ROS 2《Interfaces》(topics/services/actions)· Martin Fowler《Monolith First》；本地代码与文档如上；无直接同构开源实现（声明「无直接参照」）。检索 3 次，深读 3 个。</p>
+<p><b>结构要点:</b> 保留单进程/单写线程/固定时间线/相位顺序/外部契约；把可变 ctx、字符串事件、共享 state dict 升级为<b>显式端口、强类型事件、按域状态仓库</b>。模块表（约 20 个）：<code>bootstrap</code>、<code>kernel_loop</code>、<code>scheduler</code>、<code>config_runtime</code>、<code>qb_gateway</code>、<code>torrent_read_model</code>、<code>state_journal</code>、<code>command_plane</code>、<code>web_adapter</code>、<code>presentation</code>、<code>tracker_catalog</code>、<code>metadata_library</code>、<code>grouping</code>、<code>migration</code>、<code>operations</code>、<code>safety_fuse</code>、<code>rules_engine</code>、<code>traffic_context</code>、<code>verification_hr</code>、<code>notifications</code>、<code>logging_bootstrap</code>；内部再拆组件（rules / migration / traffic / operations / web / metadata）。依赖规则：调用方拥有端口（<code>RulesDependencies</code> 结构体显式列端口）、组合根唯一构造、不要原样搬 <code>AppContext</code> 成 ServiceLocator。</p>
+<p><b>点出的现状约束（重点回应）:</b> 实际装配序在 rules 之后还有 traffic_sample/relocate/fuse（“rules 最后”仅指决策核心）；fuse 必须在 grouping post 之后；<code>QbApi</code> 为删种锚点反向依赖 relocate 活动作业；<code>RuleContext</code> 仍持整个 manager；<code>WebUIRuntime</code> 同时持命令回执/真值/视图版本/搜索索引/流量视图；<code>state.py</code> 统一 JSON 门面藏着分片/迁移/执行历史/trace/字段基线多个秘密；<code>config</code> 派生视图不能只按本模块段短路（WebUI 任意配置差异都可能置脏；rules.apply 必须保留内存执行历史）；约 279 处测试构造 QbManager 属性的兼容面。</p>
+
+<h3>7.2 盲版 A（未读目标实现）</h3>
+<p><b>自报:</b> 「未读目标实现」。<b>来源:</b> qBittorrent 官方 WebUI API Wiki · autobrr/go-qbittorrent 文档 · Microsoft Learn《Dependency injection guidelines》· Cornell CS4410 Actors 讲义 · cppreference C++20 Modules（cppreference 抓取被拦截，仅用可核验摘要）；检索 4 次，深读 2 个。</p>
+<p><b>结构要点:</b> 薄编排内核（<code>scheduler</code> / <code>command_bus</code> / <code>event_bus</code> / <code>config.runtime</code> / <code>state.repository</code>）+ <code>qb.gateway</code> + <code>torrent.read_model</code> + 领域模块（<code>rules.engine</code>、<code>action.executor</code>、<code>grouping.domain</code>、<code>migration.workflow</code>、<code>file.integrity</code>、<code>tracker.catalog</code>、<code>health.verifier</code>、<code>traffic.ingest</code>、<code>traffic.series</code>、<code>speed.policy</code>、<code>notification.service</code>、<code>safety.gate</code>、<code>web.http_adapter</code>、<code>desktop.adapter</code>、<code>observability</code>）。核心取舍：<code>action.executor</code> 是所有 qB 写的唯一收口；<code>safety.gate</code> 统一高危策略；<code>logging</code> 降为基础设施适配器；<code>traffic_sample</code>+<code>traffic_snapshot</code> 拆成 ingest/series 两个秘密；组合根构造注入，不做运行时服务定位；命令带幂等键；事件强类型 variant。</p>
+
+<h3>7.3 盲版 B（未读目标实现）</h3>
+<p><b>自报:</b> 「未读目标实现」。<b>来源:</b> qBittorrent 官方 WebUI API Wiki Get main data · qbittorrent-api Sync 文档 · ROS 2 Executors/Callback Groups · Martin Fowler《Inversion of Control Containers and the Dependency Injection pattern》/《Refactoring Module Dependencies》· cppreference <code>std::atomic&lt;std::shared_ptr&lt;T&gt;&gt;</code>；检索 4 次+1 次深读。</p>
+<p><b>结构要点:</b> <code>runtime-kernel</code>（2s 节拍/四时间线/相位/生命周期）+ <code>configuration</code> + <code>state-ledger</code> + <code>qb-sync-adapter</code> 与 <code>qb-action-adapter</code> 分离 + <code>torrent-read-model</code> + 领域模块（<code>grouping</code>、<code>rule-engine</code>、<code>command-policy</code>、<code>safety-fuse</code>、<code>operations</code>、<code>maintenance</code>、<code>relocation</code>、<code>traffic-snapshot</code> 与 <code>traffic-sampler</code> 保守保留两边界、<code>speed-curve</code>、<code>tracker-health</code>、<code>hr-verification</code>、<code>notifications</code>、<code>web-http</code> + <code>web-sse</code>、<code>observability</code>）；<code>decision-ledger</code> 可并入 state-ledger。核心取舍：构造函数注入窄端口（引用 Fowler 区分 DI 与服务定位器）；<code>Phase</code> 枚举 + 强类型 payload；可选钩子用装配期 <code>dynamic_cast</code> 到能力接口（不用运行时字符串查找）；只读快照用 <code>std::atomic&lt;std::shared_ptr&lt;T&gt;&gt;</code> 发布；命令策略与 qB 动作适配器分层；不做逐订阅者异常隔离。</p>
+
+<h3>7.4 盲版交叉校验</h3>
+<table>
+<tr><th>维度</th><th>盲 A</th><th>盲 B</th><th>判定</th></tr>
+<tr><td>内核只做时间/顺序/生命周期/失败上抛</td><td>kernel.scheduler/command_bus/event_bus</td><td>runtime-kernel</td><td class="good">稳健共识</td></tr>
+<tr><td>模块间不互相依赖具体实现、不做运行时服务定位、组合根构造注入窄端口</td><td>构造注入，禁 <code>ctx-&gt;get&lt;T&gt;()</code></td><td>构造注入窄端口，避免万能 Context</td><td class="good">稳健共识</td></tr>
+<tr><td>命令 / 查询 / 事件 三分（写意图-只读快照-按序同步事件）</td><td>CommandEnvelope / IQuery / Event variant</td><td>Command / IQueryHandler / Phase 事件</td><td class="good">稳健共识</td></tr>
+<tr><td>事件与命令强类型化，字符串+dict 退为兼容边界</td><td>std::variant 载荷</td><td>enum Phase + 强类型 payload</td><td class="good">稳健共识</td></tr>
+<tr><td>单一写线程 + 发布不可变快照给读侧</td><td>主循环独占，读侧原子共享指针</td><td>主循环独占，<code>atomic&lt;shared_ptr&gt;</code></td><td class="good">稳健共识</td></tr>
+<tr><td>显式有序装配表；顺序=行为契约；订阅者异常不隔离</td><td>组合根显式顺序，无自动拓扑排序</td><td>组合根单一有序表，不做逐订阅者 catch</td><td class="good">稳健共识</td></tr>
+<tr><td>配置段归属 + 无条件 apply + 整段短路 + 未认领兜底</td><td>ConfigDiff/changed_sections + skipped_unchanged</td><td>ConfigView 段哈希 + force_rebuild + WARN</td><td class="good">稳健共识</td></tr>
+<tr><td>qB 写操作收口与高危策略</td><td><code>action.executor</code> 唯一收口 + <code>safety.gate</code></td><td><code>qb-action-adapter</code> 机制 + <code>command-policy</code> 策略分层</td><td class="wr">单版选择（多解）</td></tr>
+<tr><td>traffic sample/snapshot 合并与否</td><td>拆成 ingest/series 两个秘密</td><td>保守保留为两边界，待黄金测试证明</td><td class="wr">单版选择（多解）</td></tr>
+<tr><td>logging 归属</td><td>降为基础设施适配器，不占业务相位</td><td>保留 <code>observability</code> 模块</td><td class="wr">单版选择（多解）</td></tr>
+<tr><td>web 是否拆 http / sse / presentation</td><td><code>web.http_adapter</code> + <code>desktop.adapter</code></td><td><code>web-http</code> + <code>web-sse</code></td><td class="wr">单版选择（多解）</td></tr>
+</table>
+<p>结论：两版盲设计在 7 项结构性方向完全一致（稳健参照）；4 项分歧属于问题域多解，不进入病灶判断。</p>
+
+<h3>7.5 三方对照差异表（读代码版 / 盲 A / 盲 B / 现状）</h3>
+<table>
+<tr><th>维度</th><th>读代码版</th><th>盲 A</th><th>盲 B</th><th>现状</th><th>判断</th></tr>
+<tr><td>依赖声明方式</td><td>显式端口 + 各模块 Dependencies 结构体（如 RulesDependencies）；「不要原样搬 AppContext 成 ServiceLocator」</td><td>组合根构造注入窄端口；禁服务定位器</td><td>构造注入窄端口；Context 字段集合＝弱化服务定位器</td><td>AppContext 13 个可变 Optional 属性 + 3 个模块持整个 QbManager</td><td class="bad">构成病灶（P1）</td></tr>
+<tr><td>事件 / 钩子契约</td><td>强类型 variant 事件 + 显式接口；保留相位顺序与异常不隔离</td><td>Command/Query/Event 强类型</td><td>Phase 枚举 + 强类型 payload + 能力接口</td><td>字符串相位 + 裸 dict + getattr 钩子</td><td class="bad">构成病灶（P2）</td></tr>
+<tr><td>内核行为边界</td><td>kernel_loop 只做节拍/命令/相位/生命周期/配置提交</td><td>kernel.scheduler 不知业务语义</td><td>runtime-kernel 不认识种子字段/规则/HTTP 路由</td><td>内核直调 web 搜索脏标记/回执、做 tracker 匹配、host.get("rules")</td><td class="bad">构成病灶（P3）</td></tr>
+<tr><td>模块依赖方向治理</td><td>调用方拥有端口；跨域查询走命名端口；禁止双向模块依赖</td><td>功能模块只依赖自己的窄端口；依赖规则显式</td><td>模块不 include 具体实现；共享 core/契约模块；导出可见性</td><td>契约禁止互 import，但 4 组跨模块 import 边无守卫；装配序靠注释</td><td class="bad">构成病灶（P4）</td></tr>
+<tr><td>模块接入中央清单</td><td>组合根唯一知道具体实现与顺序；内部组件不升顶层模块</td><td>组合根 + 接口单元</td><td>组合根单一有序表</td><td>4 处中央清单（TYPE_CHECKING / __init__ / qbmanager / AppContext）+ 约定文档 + 守阵</td><td class="bad">构成病灶（P4）</td></tr>
+<tr><td>状态所有权</td><td>state_journal + 按域 <code>IStateRepository&lt;T&gt;</code>；保留分片兼容层</td><td>state.repository 按域类型化</td><td>state-ledger + IStateRepository&lt;T&gt;</td><td>StateService 单 dict + 分片映射（state_store.py:68-72）；模块直接读写字符串键</td><td class="wr">待定/存疑（转 D2）</td></tr>
+<tr><td>qB 写收口</td><td>qb_gateway（读写）+ operations 危险动作</td><td>action.executor 唯一收口 + safety.gate</td><td>qb-action-adapter + command-policy 分层</td><td>QbApi 门面统一读写；危险动作经 OpsModule；写调用点分散但都经 ctx.api</td><td class="good">不构成病灶（现状有单点 QbApi；分层差异留 D2）</td></tr>
+<tr><td>模块划分粒度</td><td>约 20 模块，web 拆 adapter/presentation，rules/traffic 内部再拆组件</td><td>约 22 模块，含 action.executor/safety.gate/desktop.adapter</td><td>约 20 模块，web-http/web-sse 拆分，traffic 两边界保留</td><td>14 模块 + helpers，webui 路由/视图/命令仍在一个包</td><td class="wr">待定（多解，D2 选边界）</td></tr>
+<tr><td>相位顺序 / 异常契约</td><td>保留顺序、不逐订阅者隔离</td><td>显式有序注册，不做自动排序</td><td>显式有序表，不做逐订阅者 catch</td><td>与参照一致（守阵锁定）</td><td class="good">不构成（约束使然）</td></tr>
+<tr><td>热重载 / 配置归属</td><td>无条件 apply + 整段短路 + 未认领兜底</td><td>无条件 apply + 段哈希 + 未认领 WARN</td><td>无条件 apply + ConfigView 哈希 + 兜底</td><td>与参照一致（守阵锁定）</td><td class="good">不构成（约束使然）</td></tr>
+<tr><td>单写线程 / 外部契约</td><td>保留主循环独占与黄金夹具/279 处测试构造点</td><td>主循环独占 + 读侧不可变快照</td><td>主循环独占 + 原子快照；协议边界兼容</td><td>与参照一致（单一写线程 + 前端不改）</td><td class="good">不构成（约束使然）</td></tr>
+</table>
+<p>判为「构成病灶」的 5 行对应 §06 的 P1–P4（其中 P4 覆盖「依赖方向治理」与「模块接入中央清单」两行）；「待定」行转 D2 输入（状态所有权、模块划分粒度），不计入本轮病灶。</p>
+
+<h2><span class="no">§08</span>存疑 / 降级清单</h2>
+<ol>
+<li><b>状态键所有权（存疑，转 D2）:</b> <code>StateService</code> 的 dict 被多模块直接读写同一批键（<code>skip_check_day</code> 6 文件、<code>skip_check_backup</code> 4 文件、<code>recheck_fails</code> 5 文件、<code>auto_categories</code> 在 maintenance、fuse <code>STATE_KEY</code>）。<code>state.py:1-10</code> 明确其为内核与模块共同消费的服务，<code>state_store.py:68-72</code> 有分片键的唯一映射；暂不按「信息泄漏」判病灶，但三份参照设计一致主张按域拥有状态仓库，留给 D2 决定。</li>
+<li><b>logging / notify / hr 薄适配器（存疑）:</b> 行数 35 / 65 / 30，方法体多为透传；删除测试下复杂度回到内核/组合根，且它们承担段认领与热重载短路，故不判浅模块。D2 若要合并为基础设施适配器（读码版/盲 A 方向），需先解决「谁认领 logging/notify/hr_check 段」。</li>
+<li><b>loop hooks 用 getattr（已明示有意）:</b> <code>module.py:129-133,153-158</code> 写明「基类刻意不定义，有则调无则跳过」；按规则不单独判浅/未知，只作为 P2 的「隐式发现」症状之一。D2 若改显式能力接口，这是行为等价改动（<code>test_module_host.py:408</code> 锁定缺失即跳过）。</li>
+<li><b>相位顺序忠实编码 / 订阅者异常不隔离 / 装配序=消费序=生命周期序（有意设计）:</b> <code>conventions/modules.md:33-41</code>、<code>test_modules_p5.py:130</code>、<code>test_module_host.py:468,492</code> 锁定；三份参照均保留，不判病灶。</li>
+<li><b><code>synced</code> 相位未落成事件（审计 §05 偏差 3）:</b> 已并入 P3 证据，不单列；代码注释给的理由（启动首轮提前发布、真值回执、搜索脏标记）是需求长在接缝上的结果，不是随手写。</li>
+<li><b>traffic_sample_* 五文件拆分（move-only）与 relocate_* 家族:</b> 前者是 <code>R5 move-only</code> 文件拆分（<code>traffic_sample_agg.py:1</code>、<code>blocks.py:1</code>、<code>common.py:1</code>），不是模块边界；后者已有报告 <code>memory-bank/reports/26-12-14-2303-report-relocate-module-design-diagnosis.html</code> 与 <code>26-12-15-0353-report-relocate-module-design-diagnosis.html</code>，本报告不重复诊断、不与其结论冲突。</li>
+<li><b>未覆盖:</b> 配置 schema 字段语义、数据层/规则引擎内部算法、webui 表现层内部（视图几何/SSE 帧形状）、前端静态资源。</li>
+</ol>
+
+<h2><span class="no">§09</span>方法与复现（D1 证据快照）</h2>
+<p><b>方法:</b> D0 用 <code>git log --oneline -- &lt;path&gt;</code> 统计热点；D1 用源码直读 + Python AST 脚本做引用/导入边统计 + <code>Select-String</code> 证据定位；三份参照设计由独立上下文的只读子智能体并行产出（1 读代码 + 2 盲版，盲版硬禁读仓库实现并自报）。所有行号对应 HEAD <code>ea170b53</code>。</p>
+<pre><code># 热点（文件提交数）
+git log --oneline -- src/auto_qb/core/qbmanager.py | Measure-Object -Line
+git log --oneline -- src/auto_qb/core/module.py | Measure-Object -Line
+
+# 相位发射/订阅字面量
+Select-String -Path src/auto_qb/core/*.py,src/auto_qb/core/modules/*.py -Pattern '\.emit\("[a-z_]+"'
+Select-String -Path src/auto_qb/core/modules/*.py,src/auto_qb/webui/module.py,src/auto_qb/hr/module.py -Pattern 'phases\.on\('
+
+# ctx 句柄 getattr 防御（含 relocate 家族）
+Select-String -Path src/auto_qb/core/*.py,src/auto_qb/core/modules/*.py,src/auto_qb/webui/*.py,src/auto_qb/webui/server/routes/*.py,src/auto_qb/rules/*.py,src/auto_qb/rules/actions/*.py -Pattern 'getattr\((self\.)?_?ctx\b'
+
+# 跨模块 import 边（AST 解析相对导入，按模块家族归并）
+# 输出: maintenance-&gt;hr 2; ops-&gt;rules 5; webui-&gt;hr 4; webui-&gt;rules 5
+
+# payload 键硬索引
+Select-String -Path src/auto_qb/core/modules/*.py,src/auto_qb/core/module.py -Pattern 'payload\[|payload\.get\('
+
+# 三次接缝事故正文
+git show -s --format='%B' 18c2c40cc 13e2646f1 27a6e11af</code></pre>
+<p><b>局限:</b> (1) 参照设计子智能体的外部检索受各自环境限制（读码版/盲 A 均有「无直接参照」声明）；(2) 行号/提交数为 ea170b53 时点快照，后续提交会漂移；(3) 本轮只做 D0–D1，未做 D2 备选方案/删除测试/调用方负担对比，未生成 <code>src-cpp/ARCHITECTURE.md</code>；(4) relocate 家族与前端未纳入本诊断。</p>
+
+<div class="aside"><span class="tag">D1 确认门</span> 请用户确认：① §06 的 P1–P4（依赖袋 P1、隐式事件/钩子契约 P2、内核业务残留 P3、边界约束无守卫+分接入点 P4）是否全部认领；② §07.5 差异表中判为「构成病灶」的 5 行与「待定」2 行（状态所有权、模块划分粒度）是否同意；③ 是否把「logging/notify/hr 薄适配器」与「loop hooks getattr」维持为存疑。确认后才进入 D2（≥2 个边界切法不同的备选方案 + 病灶→对策映射表），再经 D3 自查才写 <code>src-cpp/ARCHITECTURE.md</code>。</div>
+
+</div>
+</body>
+</html>
