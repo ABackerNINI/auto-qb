@@ -1,0 +1,181 @@
+#include "test_framework.hpp"
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+#include "auto_qb/config_runtime/config.hpp"
+#include "auto_qb/platform/fs.hpp"
+#include "auto_qb/runtime/runtime.hpp"
+#include "auto_qb/state_ledger/state.hpp"
+#include "auto_qb/sync_pipeline/sync_pipeline.hpp"
+#include "auto_qb/torrent_store/torrent_store.hpp"
+
+namespace {
+
+class FakeQb : public auto_qb::contracts::QbReadPort {
+public:
+    auto_qb::contracts::SyncResult sync_maindata(std::int64_t rid, bool full_update) override {
+        ++calls;
+        auto_qb::contracts::SyncResult result;
+        result.rid = rid + 1;
+        result.full_update = full_update || calls == 1;
+        return result;
+    }
+    std::string webapi_version() override { return "2.11.4"; }
+    int calls = 0;
+};
+
+std::shared_ptr<auto_qb::contracts::ConfigView> make_config(double sync_interval = 1.5,
+                                                            double state_interval = 120.0,
+                                                            double main_tick = 2.0) {
+    auto config = std::make_shared<auto_qb::contracts::ConfigView>();
+    auto runtime = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+    runtime->sync_interval = sync_interval;
+    runtime->state_save_interval = state_interval;
+    runtime->main_tick = main_tick;
+    config->runtime = runtime;
+    return config;
+}
+
+}  // namespace
+
+int main() {
+    using Clock = std::chrono::steady_clock;
+    const auto base = std::filesystem::temp_directory_path() / "auto_qb_test_runtime";
+    std::error_code ec;
+    std::filesystem::remove_all(base, ec);
+    std::filesystem::create_directories(base);
+
+    // Injectable clock: first tick saves + syncs; periods gate subsequent sync/state work.
+    {
+        auto config = make_config();
+        FakeQb qb;
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::sync_pipeline::StageBoard board;
+        auto_qb::sync_pipeline::SyncPipeline pipeline(qb, store, board);
+        const auto state_file = base / "clock" / "state.json";
+        auto_qb::state_ledger::StateLedger state(state_file);
+        auto_qb::runtime::Runtime runtime(config, pipeline, state);
+        Clock::time_point now = Clock::time_point{} + std::chrono::seconds(1000);
+        runtime.set_clock([&] { return now; });
+        state.data()["marker"] = "v1";
+        runtime.run_once(false);
+        CHECK_EQ(qb.calls, 1);
+        CHECK(auto_qb::platform::file_exists(state_file.string() + ".d/manifest.json"));
+        auto persisted = auto_qb::platform::read_text_file(state_file.string() + ".d/misc.v2.json");
+        CHECK(persisted.find("v1") != std::string::npos);
+
+        // Not due yet: no sync and no state save.
+        state.data()["marker"] = "v2";
+        now += std::chrono::milliseconds(500);
+        runtime.run_once(false);
+        CHECK_EQ(qb.calls, 1);
+        CHECK(auto_qb::platform::read_text_file(state_file.string() + ".d/misc.v2.json").find("v1") !=
+              std::string::npos);
+
+        // sync_interval reached, state interval not reached yet.
+        now += std::chrono::seconds(1);
+        runtime.run_once(false);
+        CHECK_EQ(qb.calls, 2);
+        CHECK(auto_qb::platform::read_text_file(state_file.string() + ".d/misc.v2.json").find("v1") !=
+              std::string::npos);
+
+        // state_save_interval reached -> v2 persisted.
+        now += std::chrono::seconds(120);
+        runtime.run_once(false);
+        CHECK_EQ(qb.calls, 3);
+        CHECK(auto_qb::platform::read_text_file(state_file.string() + ".d/misc.v2.json").find("v2") !=
+              std::string::npos);
+
+        runtime.stop();
+        const int calls_at_stop = qb.calls;
+        now += std::chrono::seconds(1000);
+        runtime.run_once(false);
+        CHECK_EQ(qb.calls, calls_at_stop);
+    }
+
+    // state_save_interval == 0 disables periodic saves (config semantics "0 = off").
+    {
+        auto config = make_config(1.0, 0.0);
+        FakeQb qb;
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::sync_pipeline::StageBoard board;
+        auto_qb::sync_pipeline::SyncPipeline pipeline(qb, store, board);
+        const auto state_file = base / "disabled" / "state.json";
+        auto_qb::state_ledger::StateLedger state(state_file);
+        auto_qb::runtime::Runtime runtime(config, pipeline, state);
+        Clock::time_point now = Clock::time_point{} + std::chrono::seconds(1000);
+        runtime.set_clock([&] { return now; });
+        state.data()["marker"] = "off";
+        runtime.run_once(false);
+        CHECK_EQ(qb.calls, 1);
+        CHECK(!auto_qb::platform::file_exists(state_file.string() + ".d/manifest.json"));
+    }
+
+    // Exception after sync still persists due state, then propagates.
+    {
+        auto config = make_config(1.0, 120.0);
+        FakeQb qb;
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::sync_pipeline::StageBoard board;
+        auto_qb::sync_pipeline::SyncPipeline pipeline(qb, store, board);
+        const auto state_file = base / "exception" / "state.json";
+        auto_qb::state_ledger::StateLedger state(state_file);
+        auto_qb::runtime::Runtime runtime(config, pipeline, state);
+        Clock::time_point now = Clock::time_point{} + std::chrono::seconds(1000);
+        runtime.set_clock([&] { return now; });
+        state.data()["marker"] = "before-crash";
+        runtime.hooks().task_line = [] { throw std::runtime_error("task boom"); };
+        bool threw = false;
+        try {
+            runtime.run_once(false);
+        } catch (const std::exception&) {
+            threw = true;
+        }
+        CHECK(threw);
+        CHECK_EQ(qb.calls, 1);
+        CHECK(auto_qb::platform::file_exists(state_file.string() + ".d/manifest.json"));
+        CHECK(auto_qb::platform::read_text_file(state_file.string() + ".d/misc.v2.json").find("before-crash") !=
+              std::string::npos);
+    }
+
+    // Fixed cadence helper skips missed frames across the period boundary.
+    const Clock::time_point t0{};
+    CHECK(auto_qb::runtime::Runtime::next_tick_due(t0, std::chrono::milliseconds(100),
+                                                   t0 + std::chrono::milliseconds(50)) ==
+          t0 + std::chrono::milliseconds(100));
+    CHECK(auto_qb::runtime::Runtime::next_tick_due(t0, std::chrono::milliseconds(100),
+                                                   t0 + std::chrono::milliseconds(100)) ==
+          t0 + std::chrono::milliseconds(200));
+    CHECK(auto_qb::runtime::Runtime::next_tick_due(t0, std::chrono::milliseconds(100),
+                                                   t0 + std::chrono::milliseconds(250)) ==
+          t0 + std::chrono::milliseconds(300));
+
+    // max_ticks == 1 executes exactly one tick; run(3) drives real EventLoop and stops.
+    {
+        auto config = make_config(0.001, 0.0, 0.02);
+        FakeQb qb;
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::sync_pipeline::StageBoard board;
+        auto_qb::sync_pipeline::SyncPipeline pipeline(qb, store, board);
+        const auto state_file = base / "loop" / "state.json";
+        auto_qb::state_ledger::StateLedger state(state_file);
+        auto_qb::runtime::Runtime runtime(config, pipeline, state);
+        runtime.run(1, false);
+        CHECK_EQ(runtime.ticks(), 1);
+        CHECK_EQ(qb.calls, 1);
+        const auto started = std::chrono::steady_clock::now();
+        runtime.run(6, false);
+        const auto elapsed = std::chrono::steady_clock::now() - started;
+        CHECK_EQ(runtime.ticks(), 6);  // max_ticks is absolute across calls
+        CHECK(elapsed >= std::chrono::milliseconds(60));
+        CHECK(elapsed < std::chrono::seconds(2));
+    }
+
+    std::filesystem::remove_all(base, ec);
+    return auto_qb::test::finish("runtime");
+}

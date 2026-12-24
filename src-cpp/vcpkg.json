@@ -1,0 +1,20 @@
+{
+  "name": "auto-qb-cpp",
+  "version-string": "0.2.0",
+  "builtin-baseline": "989f06315183e19eab89fec6727d81442cc5a413",
+  "dependencies": [
+    "spdlog",
+    "cli11",
+    "ryml",
+    "cpp-httplib",
+    { "name": "openssl", "platform": "windows" },
+    "nlohmann-json"
+  ],
+  "overrides": [
+    { "name": "spdlog", "version-semver": "1.17.0" },
+    { "name": "cli11", "version": "2.7.2" },
+    { "name": "ryml", "version": "0.16.0" },
+    { "name": "cpp-httplib", "version": "0.72.0" },
+    { "name": "nlohmann-json", "version-semver": "3.12.0" }
+  ]
+}

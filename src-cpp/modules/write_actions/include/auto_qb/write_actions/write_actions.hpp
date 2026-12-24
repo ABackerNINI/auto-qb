@@ -1,0 +1,22 @@
+#pragma once
+
+#include "auto_qb/contracts/ports.hpp"
+#include "auto_qb/qb_client/qb_client.hpp"
+
+namespace auto_qb::write_actions {
+
+class WriteActions : public contracts::WriteActionsPort {
+public:
+    WriteActions(qb_client::QbClient& qb, contracts::TorrentMutations& store);
+
+    contracts::WriteReceipt add_tags(const std::vector<contracts::TorrentId>& hashes,
+                                    const std::vector<std::string>& tags, bool dry_run) override;
+    contracts::WriteReceipt delete_torrents(const std::vector<contracts::TorrentId>& hashes, bool delete_files,
+                                            bool dry_run) override;
+
+private:
+    qb_client::QbClient& qb_;
+    contracts::TorrentMutations& store_;
+};
+
+}  // namespace auto_qb::write_actions

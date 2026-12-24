@@ -1,0 +1,31 @@
+#pragma once
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/platform/yaml.hpp"
+
+namespace auto_qb::config_runtime {
+
+struct ConfigLoadResult {
+    std::string path;
+    std::shared_ptr<const contracts::ConfigView> config;
+    std::vector<std::string> errors;
+};
+
+using platform::Json;
+
+// Mirrors auto_qb.config.validation.validate_config: aggregate all errors, fail-fast.
+std::vector<std::string> validate_config(const Json& root);
+
+// Mirrors config.validation.core._strip_none, including tri_state site HR exceptions.
+Json strip_none(const Json& value, std::vector<std::string> path = {});
+
+// Mirrors config.compat.normalize_legacy_rules for flat conditions/actions at load time.
+Json normalize_rules_config(const Json& root);
+
+ConfigLoadResult load_config_file(const std::string& path);
+
+}  // namespace auto_qb::config_runtime

@@ -1,0 +1,29 @@
+config:
+  main_tick: 2S
+  sync_interval: 2S
+  state_save_interval: 30S
+  max_tasks_per_tick: 20
+  data_dir: auto-qb-data
+  log:
+    level: INFO
+  qbittorrent:
+    host: 127.0.0.1
+    port: 56590
+    username: ""
+    password: ""
+  trackers:
+    baseline:
+      domains:
+        - 127.0.0.1
+      rules:
+        - "@baseline_rules"
+      tags:
+        - cpp-skeleton
+  baseline_rules:
+    baseline_all:
+      trigger: on_torrent_added
+      conditions:
+        - size: ">=1KiB"
+      actions:
+        - add_tags:
+            - cpp-baseline-rule

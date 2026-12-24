@@ -1,0 +1,5 @@
+#pragma once
+
+namespace auto_qb {
+inline constexpr const char* kVersion = "@AUTO_QB_VERSION@";
+}  // namespace auto_qb

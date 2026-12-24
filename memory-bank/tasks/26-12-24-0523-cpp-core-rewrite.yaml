@@ -10,9 +10,9 @@ steps:
   evidence: 测试qB起停/重置脚本 src-cpp/tools/qbt_instance.py; 黄金夹具 src-cpp/tests/golden/ 33文件、双跑逐字节一致(golden_diff IDENTICAL)、离线 verify_golden 30哈希+五写动作通过, 覆盖全量/增量sync、files、trackers、addTags/setCategory/pause/resume/delete、state落盘、/api/state; Python 5000合成种子基线见 src-cpp/BASELINE-5000.md (RSS空闲73.1MiB/满载166.5MiB, 首次/api/state 2.1s, 满载p95 125.3ms, 规则完成3.58 tasks/s); 未提交
   updated: 2026-12-24 07:31
 - id: skeleton
-  state: open
-  evidence: ''
-  updated: 2026-12-24 05:23
+  state: done
+  evidence: 'src-cpp 骨架落盘: CMake>=3.25 + vcpkg manifest(baseline 989f0631) + Ninja presets; 模块静态库目标 auto_qb_mod、auto_qb_core 聚合、apps/auto_qb 组合根、12 模块空骨架与依赖方向守卫; contracts/platform/config_runtime/state_ledger/qb_client/write_actions/torrent_store/sync_pipeline/rules/runtime 及最小打标闭环; 测试 9 个(配置校验/平台/状态/qB/管线/漂移/RSS/CLI假qB/依赖方向)。VM(Ubuntu 22.04, g++ 11.4.0 C++20, cmake 3.31.10, ninja 1.13.2, vcpkg) configure/build 成功, CTest 9/9 通过: config_validation 12用例35错误与 Python 逐条一致, tick_drift 5000种子3tick max_drift 1.83ms, idle_rss maxrss 388KiB, cli_smoke 假qB 最小闭环通过; auto-qb --version 输出 auto-qb 0.2.0。CI 增 cpp-skeleton job(ubuntu-24.04 g++-13 / windows-2022 MSVC2022, 未实跑)。缺口: 真实测试 qB 最小闭环未跑(VM 不可达), MSVC 2022 与 GCC 13 未实编译(当前 VM 为 GCC 11.4)。'
+  updated: 2026-12-24 10:21
 - id: engine-core
   state: open
   evidence: ''
@@ -105,5 +105,31 @@ events:
   step: ''
   from: ''
   to: 'module-design D2-D3 评审闭合: 批 0b7487cde582 r1 收 11 条(正确性7/测试缺口4; 0 blocker, major 2 F1/F8, minor 6, nit 3 F4/F5/F6 留痕), 引文 11/11 过, 修 8, 增量 75 行≤100 自查闭合, trailer: Review: 代码配置 · 744 行 · blocker 0 · 修 8 · 入池 0 · 检 11/11 · 基 eca89edf4abb · 派发 2 · 轮 1 · 自查 75 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 ARCHITECTURE 依赖表 tracker/maintenance/ops/relocate 补 WriteActionsPort、grouping 补 MaintenancePort/GroupingPort 与 §4.4 闭合→PASS→kb.check/docmap/state 通过; F2 报告方案A模块表同步补端口→PASS→HTML 解析通过; F3 时间线统一 command/sync/task/micro 四条→PASS→文档一致; F7 RelocatePort 扩执行/取消/清史命令、HrReadPort 改 HrPort 含 confirm-empty/refresh→PASS→文档; F8 冻结吞吐验收口径(基准配置/预热窗口/统计对象/qB请求/写批次/标签差/200 tasks/s 所需调度或批量变更前提)→PASS→文档; F9 验证矩阵新增部分组闸门、未确认拒收、显式确认放行、deleteFiles/setLocation 分支及无写请求/无状态变更断言→PASS→文档; F10 新增 qB 故障注入矩阵(超时/5xx/非2xx/业务错误/批量部分失败/重试限流/版本缓存)及无副作用断言→PASS→文档; F11 §9 补回 traffic_monitor 独立注册与 speed_policy 停止/曲线缺失回归矩阵→PASS→文档; F4/F5/F6 nit 留痕不改'
+- time: 2026-12-24 10:21
+  command: kb.step
+  step: skeleton
+  from: open
+  to: done
+- time: 2026-12-24 10:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'skeleton 片完成: src-cpp 建成 CMake/vcpkg/Ninja 骨架与模块目标、contracts/platform/config_runtime/state_ledger/qb_client/write_actions/torrent_store/sync_pipeline/rules/runtime 与组合根最小闭环, 新增 9 个 C++ 测试与 CI cpp-skeleton job; VM Ubuntu22.04 g++11.4 上 configure/build 成功且 CTest 9/9 全绿(配置校验 12 用例 35 错误逐条对齐 Python、5000 种子 tick 漂移 1.83ms、idle RSS 388KiB、假 qB CLI 闭环), --version 输出 auto-qb 0.2.0; 未验证真实测试 qB 与 MSVC/GCC13 双端编译'
+- time: 2026-12-24 11:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 按 r1 评审修复单修复 F1-F21 全部 21 条（0 仍存/0 新增），补齐 HTTPS 证书校验、Windows 宽路径与 POSIX 0600/0700 原子写、CI 权限/SHA/工作目录、_strip_none、增量同步事件集合、规则引擎/运行时/状态/平台测试；VM 重新 configure/build 通过，ctest 12/12 全绿
+- time: 2026-12-24 11:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 按 r3 复评修复单修复 F22-F25 全部 4 条（0 仍存/0 新增）：ensure_directory 仅收紧本次新建目录、strip_none 增加 tri_state 站点路径豁免、test_rules 去恒真并补 < != 边界与真实 WriteActions dry-run 零写断言、assembly 加记录型 visitor 并收紧 README 口径；VM 重新 build 通过，ctest 12/12 全绿
+- time: 2026-12-24 11:56
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'skeleton 片评审闭合: 批 cded971de895 r1 收 21 条(0 blocker, major 4 F5/F6/F7/F8, minor 17), 修 21; 复评 r3 收 4 条(major F22, minor F23/F24/F25), 修 4; 终态 counts 修25/入池0/检25/25/轮3, 基 83fa4746d7c6, 复评后修 2340 行; VM 重新 configure/build 通过, ctest 12/12; trailer: Review: 代码配置 · 6218 行 · blocker 0 · 修 25 · 入池 0 · 检 25/25 · 基 83fa4746d7c6 · 派发 3 · 轮 3 · 复评后修 2340 行 · 落后 0; 对照表(发现→修法→引文→验证): F1 配置支持 HTTPS scheme/非回环明文告警→PASS+测试; F2 fs POSIX 0600/0700 原子写与 Windows 安全→PASS+测试; F3 ci.yml 顶层 permissions contents:read→PASS+CI; F4 第三方 Action 全固定 SHA→PASS+CI; F5 cpp-skeleton job 切 src-cpp 工作目录→PASS+CI; F6 补 _strip_none 语义空段/空串回落默认→PASS+测试; F7 Windows 原子写改宽路径 fs::path→PASS+测试; F8 sync_pipeline 按 apply 前快照计算新增/移除与 events_removed→PASS+测试; F9 on_torrent_added 触发过滤改对+用例→PASS+测试; F10 event_loop stop 不再忙等→PASS+测试; F11 runtime 固定节拍按 last_due 排程+跳帧→PASS+测试; F12 已登记配置段补最小结构校验→PASS+测试; F13 logging 初始化幂等→PASS+测试; F14 CI 增加 tools pytest 与 verify_golden→PASS+CI; F15 新增 runtime 单测(time 注入/周期/state保存/stop)→PASS+12 CTest; F16
+    qb_client/write_actions 失败分支与分批测试→PASS+测试; F17 state 分片路由/迁移/损坏/缺失/幂等测试→PASS+测试; F18 配置边界用例与进程级失败/退出码断言→PASS+测试; F19 规则匹配表驱动与失败不计数测试→PASS+测试; F20 平台队列满/关闭/异常/原子写清理/YAML 错误测试→PASS+测试; F21 组合根装配与阶段广播测试(按冒烟口径修正)→PASS+测试; F22 ensure_directory 仅对新建目录收紧权限不改既有父目录→PASS+测试; F23 strip_none 保留 trackers.*.hr tri_state 空串语义→PASS+测试; F24 test_rules 去除 || true 并补 < !=/dry-run 真实 WriteActions 断言→PASS+测试; F25 StageBoard 记录型 visitor 验证订阅顺序与禁用模块无写请求→PASS+测试'
 hold: ''
-checksum: 9075cd29c0c52bcf2b78f3933d050b9fb12afed795cdd786c990f75604abc8d2
+checksum: df5c7787763f554ef3a7d75ad46a88506471cf5a27d5e9fd4e9db90507a4f82e

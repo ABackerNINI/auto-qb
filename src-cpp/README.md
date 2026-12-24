@@ -53,3 +53,40 @@
 ## CI 回放边界
 
 `tests/golden/` 是静态文件，后续 C++ 回放和 CI 只读取夹具，不启动 qB、不访问真实 tracker、不依赖 `R:` 或 `%TEMP%`。本基线片尚未新增 C++ 回放可执行程序或 CI workflow；那是后续实现/接入工作，不属于本次采集脚本与夹具交付。
+
+## C++ 骨架（skeleton 片）
+
+目录边界见 `ARCHITECTURE.md`：`modules/<module>/{include,src}` 每模块一个静态库目标 `auto_qb_<module>`，`auto_qb_core` 为聚合接口库，组合根在 `apps/auto_qb`，测试在 `tests/`。
+
+依赖用 vcpkg manifest（`vcpkg.json`）锁定 baseline 与 `spdlog` / `CLI11` / `ryml` / `cpp-httplib` / `nlohmann-json`；Windows 额外声明 `openssl`，Linux 使用系统 OpenSSL 开发包（Ubuntu 安装 `libssl-dev`）。CMake 在找到 OpenSSL 时定义 `CPPHTTPLIB_OPENSSL_SUPPORT`，qB 地址可用显式 `https://` 且默认校验服务器证书；非回环主机使用明文 `http://` 时启动会输出安全警告。CMake 版本从 `../src/auto_qb/__init__.py` 的 `__version__` 生成 `build/generated/auto_qb/version.hpp`，因此 configure 需要仓库完整布局。
+
+在 Linux（CMake >=3.25、Ninja、vcpkg）上：
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=/path/to/vcpkg/scripts/buildsystems/vcpkg.cmake \
+  -DVCPKG_TARGET_TRIPLET=x64-linux
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+./build/auto-qb --version
+```
+
+也可用预设：`cmake --preset linux-release`、`cmake --build --preset linux-release`、`ctest --preset linux-release`（Windows 用 `windows-msvc`，需先进入 MSVC 开发者环境并设置 `VCPKG_ROOT`）。
+
+最小运行：
+
+```bash
+./build/auto-qb tests/fixtures/minimal.yml --dry-run --once
+```
+
+`--once` 仅用于骨架冒烟：完成一次配置加载、qB 同步、规则打标和 state 落盘后退出。`--dry-run` 仍会读取 qB 但不会发送写请求。
+
+测试说明：
+
+- `config_validation`：与 Python 校验器逐条对齐的 12 个 fixture 用例（35 条错误），另含数值/曲线/HR 等边界矩阵、坏 YAML、空段清洗与 HTTPS 配置加载。
+- `platform` / `state_ledger` / `qb_client` / `pipeline`：事件循环停止清队列与定时顺序、有界线程池拒绝/异常隔离、POSIX 0600/0700 原子写与失败清理、五片 state 的读写/manifest 一致性/迁移/坏文件拒绝、假 qB HTTP 失败与分批重试、增量同步新增/移除集合。
+- `rules` / `runtime` / `assembly`：规则条件解析与去重/冷却/写失败短路、真实 WriteActions dry-run 语义、固定节拍与可注入时钟的主循环边界；`assembly` 仅验证 12 个桩模块的构造、去重订阅、StageBoard 广播顺序与不崩溃（桩模块尚无业务回调，不代表事件接收或写副作用行为验收）。
+- `tick_drift`：5000 种子内存回放 3 个 tick，断言最大漂移 <= 1000ms。
+- `idle_rss`：Linux 上用 `getrusage` 断言空闲 RSS <= 15 MiB。
+- `cli_smoke`：启动内置假 qB HTTP 服务并跑完整组合根最小闭环，覆盖禁用规则零写请求和各类启动失败的非 0 退出码。
+- `module_dependency_check`：调用 `cmake/check_dependencies.py` 检查 `#include "auto_qb/<module>/..."` 方向符合 `ARCHITECTURE.md`。

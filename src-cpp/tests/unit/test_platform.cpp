@@ -1,0 +1,195 @@
+#include "test_framework.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <filesystem>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "auto_qb/platform/event_loop.hpp"
+#include "auto_qb/platform/fs.hpp"
+#include "auto_qb/platform/io_pool.hpp"
+#include "auto_qb/platform/logging.hpp"
+#include "auto_qb/platform/yaml.hpp"
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
+
+int main() {
+    using namespace std::chrono_literals;
+    {
+        auto_qb::platform::EventLoop loop;
+        std::vector<int> order;
+        loop.post([&] { order.push_back(1); });
+        loop.schedule_after(10ms, [&] { order.push_back(3); });
+        loop.schedule_after(5ms, [&] { order.push_back(2); });
+        loop.schedule_after(20ms, [&] { loop.stop(); });
+        loop.run();
+        CHECK_EQ(order.size(), static_cast<std::size_t>(3));
+        if (order.size() == 3) {
+            CHECK_EQ(order[0], 1);
+            CHECK_EQ(order[1], 2);
+            CHECK_EQ(order[2], 3);
+        }
+    }
+    {
+        // stop() discards queued future tasks; they must not run afterwards.
+        auto_qb::platform::EventLoop loop;
+        std::atomic<int> ran{0};
+        loop.schedule_after(120ms, [&] { ++ran; });
+        loop.schedule_after(10ms, [&] { loop.stop(); });
+        loop.run();
+        std::this_thread::sleep_for(180ms);
+        CHECK_EQ(ran.load(), 0);
+    }
+    {
+        // Multi-thread post + explicit schedule_at ordering.
+        auto_qb::platform::EventLoop loop;
+        std::mutex mu;
+        std::vector<int> order;
+        auto worker = [&](int base) {
+            for (int i = 0; i < 20; ++i) {
+                loop.post([&, base, i] {
+                    std::lock_guard<std::mutex> lock(mu);
+                    order.push_back(base + i);
+                });
+            }
+        };
+        std::thread t1(worker, 0);
+        std::thread t2(worker, 100);
+        t1.join();
+        t2.join();
+        loop.schedule_at(std::chrono::steady_clock::now() + 30ms, [&] { loop.stop(); });
+        loop.run();
+        CHECK_EQ(order.size(), static_cast<std::size_t>(40));
+    }
+
+    {
+        auto_qb::platform::IoPool pool(2, 4);
+        CHECK_EQ(pool.thread_count(), static_cast<std::size_t>(2));
+        std::atomic<int> running{0};
+        std::atomic<int> max_running{0};
+        std::atomic<int> completed{0};
+        for (int i = 0; i < 4; ++i) {
+            const bool accepted = pool.submit([&] {
+                const int now = ++running;
+                int expected = max_running.load();
+                while (now > expected && !max_running.compare_exchange_weak(expected, now)) {}
+                std::this_thread::sleep_for(5ms);
+                --running;
+                ++completed;
+            });
+            CHECK(accepted);
+        }
+        pool.shutdown();
+        CHECK_EQ(completed.load(), 4);
+        CHECK(max_running.load() <= 2);
+        CHECK(!pool.submit([] {}));
+    }
+    {
+        // Bounded queue rejection and exception isolation.
+        auto_qb::platform::IoPool pool(1, 1);
+        std::mutex mu;
+        std::condition_variable cv;
+        bool started = false;
+        bool release = false;
+        CHECK(pool.submit([&] {
+            std::unique_lock<std::mutex> lock(mu);
+            started = true;
+            cv.notify_all();
+            cv.wait(lock, [&] { return release; });
+        }));
+        {
+            std::unique_lock<std::mutex> lock(mu);
+            cv.wait(lock, [&] { return started; });
+        }
+        CHECK(pool.submit([] {}));
+        CHECK(!pool.submit([] {}));
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            release = true;
+            cv.notify_all();
+        }
+        pool.shutdown();
+        CHECK(!pool.submit([] {}));
+
+        auto_qb::platform::IoPool exceptions(1, 4);
+        std::atomic<int> after_throw{0};
+        CHECK(exceptions.submit([] { throw std::runtime_error("boom"); }));
+        CHECK(exceptions.submit([&] { ++after_throw; }));
+        exceptions.shutdown();
+        CHECK_EQ(after_throw.load(), 1);
+    }
+
+    const auto base = std::filesystem::temp_directory_path() / "auto_qb_test_platform";
+    std::error_code ec;
+    std::filesystem::remove_all(base, ec);
+    const auto path = base / "atomic.txt";
+    auto_qb::platform::atomic_write_file(path, "hello-atomic");
+    CHECK_EQ(auto_qb::platform::read_text_file(path), std::string("hello-atomic"));
+    auto_qb::platform::atomic_write_file(path, "second");
+    CHECK_EQ(auto_qb::platform::read_text_file(path), std::string("second"));
+#ifndef _WIN32
+    struct stat st {};
+    CHECK_EQ(::stat(path.c_str(), &st), 0);
+    CHECK_EQ(static_cast<int>(st.st_mode & 0777), 0600);
+    CHECK_EQ(::stat(base.c_str(), &st), 0);
+    CHECK_EQ(static_cast<int>(st.st_mode & 0777), 0700);
+
+    // F22: existing directories passed by atomic_write_file must not be chmod-ed.
+    const auto existing = base / "pre-existing-dir";
+    std::filesystem::create_directories(existing);
+    ::chmod(existing.c_str(), 0755);
+    auto_qb::platform::ensure_directory(existing);
+    CHECK_EQ(::stat(existing.c_str(), &st), 0);
+    CHECK_EQ(static_cast<int>(st.st_mode & 0777), 0755);
+    auto_qb::platform::atomic_write_file(existing / "nested.txt", "keep-parent-mode");
+    CHECK_EQ(::stat(existing.c_str(), &st), 0);
+    CHECK_EQ(static_cast<int>(st.st_mode & 0777), 0755);
+    CHECK_EQ(auto_qb::platform::read_text_file(existing / "nested.txt"), std::string("keep-parent-mode"));
+
+    // Failure path (target is a directory) must throw and not leave temp files behind.
+    const auto target_dir = base / "target-dir";
+    auto_qb::platform::ensure_directory(target_dir);
+    bool threw = false;
+    try {
+        auto_qb::platform::atomic_write_file(target_dir, "no");
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CHECK(threw);
+    std::size_t leftovers = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(base)) {
+        if (entry.path().filename().string().find(".tmp.") != std::string::npos) ++leftovers;
+    }
+    CHECK_EQ(leftovers, static_cast<std::size_t>(0));
+#endif
+
+    CHECK_EQ(auto_qb::platform::parse_yaml_string("a: 1\nb:\n  - x\n  - y\n").at("b").size(),
+             static_cast<std::size_t>(2));
+    auto_qb::platform::parse_yaml_string("\n# comment only\n");
+    bool bad_yaml = false;
+    try {
+        auto_qb::platform::parse_yaml_string("a: [unterminated\n");
+    } catch (const std::exception&) {
+        bad_yaml = true;
+    }
+    CHECK(bad_yaml);
+    bool missing_yaml = false;
+    try {
+        auto_qb::platform::parse_yaml_file(base / "missing.yml");
+    } catch (const std::exception&) {
+        missing_yaml = true;
+    }
+    CHECK(missing_yaml);
+
+    auto_qb::platform::init_logging("info");
+    auto_qb::platform::init_logging("info");
+    std::filesystem::remove_all(base, ec);
+    return auto_qb::test::finish("platform");
+}

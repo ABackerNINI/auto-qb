@@ -1,0 +1,1312 @@
+#include "auto_qb/config_runtime/config.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <regex>
+#include <cstdint>
+#include <cstdlib>
+#include <iomanip>
+#include <limits>
+#include <set>
+#include <sstream>
+
+#include "auto_qb/platform/fs.hpp"
+
+namespace auto_qb::config_runtime {
+
+using platform::Json;
+namespace {
+
+const std::set<std::string> kKnownConfigKeys = {
+    "add_episode_tags", "data_dir", "delete_tags", "delete_tags_if_has_no_torrents", "download_fuse", "fs",
+    "global_speed_limit_curve", "grouping", "hr", "hr_check", "interval", "log", "main_tick", "maintenance_tag_mode",
+    "max_tasks_per_tick", "notify", "qb_traffic", "qbittorrent", "relocate", "remove_similar_tags", "schema_version",
+    "skip_checking_tag", "state_file", "state_save_interval", "sync_interval", "trackers", "traffic_source", "web"};
+const std::set<std::string> kKnownLogKeys = {"file", "format", "level", "max_bytes"};
+const std::set<std::string> kKnownQbKeys = {"api_key", "host", "password", "port", "username"};
+const std::set<std::string> kKnownGroupingKeys = {"check_missing_files", "cross_group_conflict_check", "enabled",
+                                                  "missing_tag"};
+const std::set<std::string> kKnownWebKeys = {"ctx_menu", "enabled", "host", "port", "skip_check_menu",
+                                             "skip_local_verify", "token", "transfer", "visual_markers"};
+const std::set<std::string> kKnownNotifyKeys = {"channels", "dedup_window", "enabled", "max_per_hour", "min_level",
+                                                "quiet_hours"};
+const std::set<std::string> kKnownTrackerKeys = {"domains", "download_speed_limit", "groups", "hr", "hr_check",
+                                                 "remove_similar_tags", "remove_tags", "rules", "tags",
+                                                 "upload_speed_limit"};
+const std::set<std::string> kKnownRuleKeys = {"actions", "conditions", "cooldown", "enabled", "evaluation",
+                                              "execute_once", "interval", "stop_following_rules_if", "trigger",
+                                              "watch_fields"};
+const std::set<std::string> kKnownHrKeys = {"add_category", "add_category_for_satisfied", "add_tag",
+                                            "add_tag_for_satisfied", "exclude_categories", "exclude_tags",
+                                            "overwrite_category", "overwrite_category_for_satisfied"};
+const std::set<std::string> kKnownAddEpisodeKeys = {"enabled", "add_tag_single", "add_tag_multi"};
+const std::set<std::string> kKnownFsKeys = {"path_map"};
+const std::set<std::string> kKnownDownloadFuseKeys = {"confirm_ticks", "download_limit", "enabled", "fuse_tag"};
+const std::set<std::string> kKnownRelocateKeys = {
+    "alias_file_threshold", "allow_uac", "assume_shared", "bt_backup", "enabled", "foreign_torrent", "hard_max_links",
+    "low_space_warn", "move_stall_timeout", "move_warn_after", "pending_tag", "verify"};
+const std::set<std::string> kKnownQbTrafficKeys = {"enabled", "flush_interval", "raw_window", "rollup_window",
+                                                   "sample_interval_multiplier"};
+const std::set<std::string> kKnownTrafficSourceKeys = {"enabled", "global_traffic_monitor", "provider",
+                                                       "refresh_interval", "traffic_monitor"};
+
+std::string py_str(const Json& value) {
+    if (value.is_string()) return value.get<std::string>();
+    if (value.is_boolean()) return value.get<bool>() ? "True" : "False";
+    if (value.is_null()) return "None";
+    if (value.is_number_integer()) return std::to_string(value.get<std::int64_t>());
+    if (value.is_number_unsigned()) return std::to_string(value.get<std::uint64_t>());
+    if (value.is_number_float()) {
+        std::ostringstream os;
+        os << value.get<double>();
+        return os.str();
+    }
+    return value.dump();
+}
+
+std::string py_list(const std::set<std::string>& items) {
+    std::string out = "[";
+    bool first = true;
+    for (const auto& item : items) {
+        if (!first) out += ", ";
+        first = false;
+        out += "'" + item + "'";
+    }
+    out += "]";
+    return out;
+}
+
+std::string fmt_num(double value) {
+    if (std::floor(value) == value) return std::to_string(static_cast<std::int64_t>(value));
+    std::ostringstream os;
+    os << std::setprecision(6) << value;
+    return os.str();
+}
+
+bool parse_bool(const Json& value, bool& out) {
+    if (value.is_boolean()) {
+        out = value.get<bool>();
+        return true;
+    }
+    std::string s = py_str(value);
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+    if (s == "true" || s == "1" || s == "yes" || s == "on") {
+        out = true;
+        return true;
+    }
+    if (s == "false" || s == "0" || s == "no" || s == "off") {
+        out = false;
+        return true;
+    }
+    return false;
+}
+
+bool parse_int(const Json& value, std::int64_t& out) {
+    if (value.is_number_integer()) {
+        out = value.get<std::int64_t>();
+        return true;
+    }
+    const std::string s = py_str(value);
+    if (s.empty()) return false;
+    std::size_t idx = 0;
+    try {
+        const auto parsed = std::stoll(s, &idx, 10);
+        while (idx < s.size() && std::isspace(static_cast<unsigned char>(s[idx]))) ++idx;
+        if (idx != s.size()) return false;
+        out = parsed;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool parse_time_value(const std::string& raw, double& out) {
+    std::string s = raw;
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+    if (s.empty()) {
+        out = 0.0;
+        return true;
+    }
+    std::string up = s;
+    std::transform(up.begin(), up.end(), up.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    if (up.size() < 2) return false;
+    const char unit = up.back();
+    double multiplier = 0.0;
+    if (unit == 'S') multiplier = 1.0;
+    else if (unit == 'M') multiplier = 60.0;
+    else if (unit == 'H') multiplier = 3600.0;
+    else if (unit == 'D') multiplier = 86400.0;
+    else return false;
+    std::string number = up.substr(0, up.size() - 1);
+    while (!number.empty() && std::isspace(static_cast<unsigned char>(number.back()))) number.pop_back();
+    if (number.empty()) return false;
+    for (char c : number) {
+        if (!(std::isdigit(static_cast<unsigned char>(c)) || c == '.')) return false;
+    }
+    try {
+        std::size_t idx = 0;
+        const double value = std::stod(number, &idx);
+        if (idx != number.size()) return false;
+        out = value * multiplier;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool parse_quantity(const std::string& raw, const std::vector<std::string>& units,
+                    const std::vector<double>& multipliers, bool empty_zero, double& out, bool& known_unit) {
+    known_unit = false;
+    std::string s = raw;
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+    if (s.empty() && empty_zero) {
+        out = 0.0;
+        known_unit = true;
+        return true;
+    }
+    std::string up = s;
+    std::transform(up.begin(), up.end(), up.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    for (std::size_t i = 0; i < units.size(); ++i) {
+        if (up.size() >= units[i].size() && up.compare(up.size() - units[i].size(), units[i].size(), units[i]) == 0) {
+            known_unit = true;
+            std::string number = up.substr(0, up.size() - units[i].size());
+            while (!number.empty() && std::isspace(static_cast<unsigned char>(number.back()))) number.pop_back();
+            if (number.empty()) return false;
+            for (char c : number) {
+                if (!(std::isdigit(static_cast<unsigned char>(c)) || c == '.')) return false;
+            }
+            try {
+                std::size_t idx = 0;
+                const double value = std::stod(number, &idx);
+                if (idx != number.size()) return false;
+                out = value * multipliers[i];
+                return true;
+            } catch (...) {
+                return false;
+            }
+        }
+    }
+    return false;
+}
+
+bool parse_fsize(const std::string& raw, double& out) {
+    bool known = false;
+    const std::vector<std::string> units = {"PIB", "TIB", "GIB", "MIB", "KIB", "B"};
+    const std::vector<double> mult = {std::pow(1024.0, 5), std::pow(1024.0, 4), std::pow(1024.0, 3),
+                                      std::pow(1024.0, 2), 1024.0, 1.0};
+    const bool ok = parse_quantity(raw, units, mult, false, out, known);
+    return ok && known;
+}
+
+bool parse_speed(const std::string& raw, double& out) {
+    bool known = false;
+    const std::vector<std::string> units = {"GIB/S", "MIB/S", "KIB/S", "B/S"};
+    const std::vector<double> mult = {std::pow(1024.0, 3), std::pow(1024.0, 2), 1024.0, 1.0};
+    const bool ok = parse_quantity(raw, units, mult, true, out, known);
+    return ok && known;
+}
+
+void add_error(std::vector<std::string>& errors, const std::string& where, const std::string& message) {
+    errors.push_back(where + ": " + message);
+}
+
+void check_unknown_keys(const Json& spec, const std::set<std::string>& known, const std::string& where,
+                        std::vector<std::string>& errors) {
+    if (!spec.is_object()) return;
+    std::set<std::string> unknown;
+    std::set<std::string> allowed = known;
+    for (auto it = spec.begin(); it != spec.end(); ++it) {
+        if (it.key().size() >= 6 && it.key().compare(it.key().size() - 6, 6, "_rules") == 0 &&
+            where == "config") {
+            allowed.insert(it.key());
+        } else if (allowed.find(it.key()) == allowed.end()) {
+            unknown.insert(it.key());
+        }
+    }
+    if (!unknown.empty()) {
+        add_error(errors, where, "未知键 " + py_list(unknown) + ", 可用键: " + py_list(allowed));
+    }
+}
+
+void try_time(const Json& value, const std::string& where, std::vector<std::string>& errors, bool positive = false,
+              double min_s = -1.0, double max_s = -1.0) {
+    double seconds = 0.0;
+    if (!parse_time_value(py_str(value), seconds)) {
+        add_error(errors, where, "无效时间格式: " + py_str(value));
+        return;
+    }
+    if (positive && seconds <= 0.0) add_error(errors, where, "必须为正时间: " + py_str(value));
+    if (min_s >= 0.0 && seconds < min_s) add_error(errors, where, "须 >= " + fmt_num(min_s) + "s");
+    if (max_s >= 0.0 && seconds > max_s) add_error(errors, where, "须 <= " + fmt_num(max_s) + "s");
+}
+
+void try_bool(const Json& value, const std::string& where, std::vector<std::string>& errors) {
+    bool parsed = false;
+    if (!parse_bool(value, parsed)) add_error(errors, where, "无效布尔值: " + py_str(value));
+}
+
+void try_port(const Json& value, const std::string& where, std::vector<std::string>& errors) {
+    std::int64_t port = 0;
+    if (!parse_int(value, port)) {
+        add_error(errors, where, "必须是整数: " + py_str(value));
+        return;
+    }
+    if (port < 1 || port > 65535) add_error(errors, where, "超出范围 1-65535: " + std::to_string(port));
+}
+
+std::string python_type_name(const Json& value) {
+    if (value.is_string()) return "str";
+    if (value.is_number_integer() || value.is_number_unsigned() || value.is_number_float()) return "int";
+    if (value.is_boolean()) return "bool";
+    if (value.is_array()) return "list";
+    if (value.is_object()) return "dict";
+    return "NoneType";
+}
+
+void try_speed(const Json& value, const std::string& where, std::vector<std::string>& errors) {
+    double speed = 0.0;
+    const std::string raw = py_str(value);
+    if (!parse_speed(raw, speed)) {
+        // Distinguish malformed unit from malformed shape like Python parse_speed.
+        std::string up = raw;
+        std::transform(up.begin(), up.end(), up.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        if (up.find("B/S") != std::string::npos) {
+            add_error(errors, where, "无效速度格式(需使用iB单位, 如 10MiB/s): " + raw);
+        } else {
+            add_error(errors, where, "无效速度格式: " + raw);
+        }
+    }
+}
+
+Json strip_none_impl(const Json& value, std::vector<std::string> path) {
+    // Mirrors Python config.validation.core._strip_none: null/empty strings mean unset,
+    // except tri_state HR fields at config.trackers.<name>.hr.<key> ("" = override to empty).
+    static const std::set<std::string> kTriStateSiteKeys = {"add_category", "add_category_for_satisfied",
+                                                             "add_tag", "add_tag_for_satisfied"};
+    auto is_tri_state_site_leaf = [&](const std::string& key, const Json& v) {
+        if (!(v.is_string() && v.get<std::string>().empty())) return false;
+        return path.size() == 4 && path[0] == "config" && path[1] == "trackers" && path[3] == "hr" &&
+               kTriStateSiteKeys.contains(key);
+    };
+    if (value.is_object()) {
+        Json out = Json::object();
+        for (auto it = value.begin(); it != value.end(); ++it) {
+            if (it.value().is_null()) continue;
+            if (it.value().is_string() && it.value().get<std::string>().empty() &&
+                !is_tri_state_site_leaf(it.key(), it.value())) {
+                continue;
+            }
+            auto next_path = path;
+            next_path.push_back(it.key());
+            out[it.key()] = strip_none_impl(it.value(), std::move(next_path));
+        }
+        return out;
+    }
+    if (value.is_array()) {
+        Json out = Json::array();
+        for (const auto& item : value) {
+            if (item.is_null()) continue;
+            if (item.is_string() && item.get<std::string>().empty()) continue;
+            out.push_back(strip_none_impl(item, path));
+        }
+        return out;
+    }
+    return value;
+}
+
+void validate_log(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.log", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownLogKeys, "config.log", errors);
+    if (spec.contains("level")) {
+        std::string level = py_str(spec.at("level"));
+        std::transform(level.begin(), level.end(), level.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        if (level != "DEBUG" && level != "INFO" && level != "WARNING" && level != "ERROR" && level != "CRITICAL") {
+            add_error(errors, "config.log.level",
+                      "非法日志等级 '" + py_str(spec.at("level")) + "', 可选: DEBUG/INFO/WARNING/ERROR/CRITICAL");
+        }
+    }
+    if (spec.contains("max_bytes")) {
+        double bytes = 0.0;
+        if (!parse_fsize(py_str(spec.at("max_bytes")), bytes)) {
+            add_error(errors, "config.log.max_bytes", "无效大小格式: " + py_str(spec.at("max_bytes")));
+        } else if (bytes < 1024.0 * 1024.0 || bytes > 1024.0 * 1024.0 * 1024.0) {
+            add_error(errors, "config.log.max_bytes", "须在 1MiB-1GiB 范围内: " + py_str(spec.at("max_bytes")));
+        }
+    }
+}
+
+void validate_qbittorrent(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.qbittorrent", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownQbKeys, "config.qbittorrent", errors);
+    if (spec.contains("port")) try_port(spec.at("port"), "config.qbittorrent.port", errors);
+    for (const auto& key : {"username", "password", "api_key"}) {
+        if (spec.contains(key) && !spec.at(key).is_string()) {
+            add_error(errors, std::string("config.qbittorrent.") + key, "必须是字符串");
+        }
+    }
+    if (spec.contains("host") && spec.at("host").is_string()) {
+        const std::string host = py_str(spec.at("host"));
+        const auto pos = host.find("://");
+        if (pos != std::string::npos) {
+            std::string scheme = host.substr(0, pos);
+            std::transform(scheme.begin(), scheme.end(), scheme.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (scheme != "http" && scheme != "https") {
+                add_error(errors, "config.qbittorrent.host",
+                          "仅支持 http:// 或 https:// scheme，且 https 启用证书校验: " + host);
+            }
+        }
+    }
+}
+
+void validate_grouping(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.grouping", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownGroupingKeys, "config.grouping", errors);
+    for (const auto& key : {"enabled", "check_missing_files", "cross_group_conflict_check"}) {
+        if (spec.contains(key)) try_bool(spec.at(key), std::string("config.grouping.") + key, errors);
+    }
+}
+
+void validate_web(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.web", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownWebKeys, "config.web", errors);
+    if (spec.contains("enabled")) try_bool(spec.at("enabled"), "config.web.enabled", errors);
+    if (spec.contains("host")) {
+        if (!spec.at("host").is_string() || py_str(spec.at("host")).find_first_not_of(" \t\r\n") == std::string::npos) {
+            add_error(errors, "config.web.host", "必须是非空字符串");
+        }
+    }
+    if (spec.contains("port")) try_port(spec.at("port"), "config.web.port", errors);
+    if (spec.contains("token")) {
+        if (!spec.at("token").is_string()) {
+            add_error(errors, "config.web.token", "必须是字符串");
+        } else {
+            bool ascii = true;
+            for (unsigned char c : py_str(spec.at("token"))) {
+                if (c > 0x7f) ascii = false;
+            }
+            if (!ascii) {
+                add_error(errors, "config.web.token",
+                          "含非 ASCII 字符 —— 请改用纯 ASCII 字符(字母/数字/符号; 留空 = 首次启动随机生成)");
+            }
+        }
+    }
+    for (const auto& key : {"skip_local_verify", "skip_check_menu"}) {
+        if (spec.contains(key)) try_bool(spec.at(key), std::string("config.web.") + key, errors);
+    }
+}
+
+bool normalize_period(const Json& value, std::string& out) {
+    std::string s = py_str(value);
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    if (s == "DAY" || s == "D" || s == "1D") {
+        out = "day";
+        return true;
+    }
+    if (s == "MONTH") {
+        out = "month";
+        return true;
+    }
+    if (s.size() >= 2 && s.back() == 'D') {
+        const std::string digits = s.substr(0, s.size() - 1);
+        bool all_digits = !digits.empty();
+        for (char c : digits) {
+            if (!std::isdigit(static_cast<unsigned char>(c))) all_digits = false;
+        }
+        if (all_digits) {
+            try {
+                const auto n = std::stoll(digits);
+                if (n >= 1) {
+                    out = std::to_string(n) + "D";
+                    return true;
+                }
+            } catch (...) {
+            }
+        }
+    }
+    return false;
+}
+
+void validate_curve_points(const Json& raw_list, const std::string& where, const std::string& direction_key,
+                           std::vector<std::string>& errors) {
+    if (!raw_list.is_array() || raw_list.empty()) {
+        add_error(errors, where, "必须是非空列表");
+        return;
+    }
+    double prev_threshold = 0.0;
+    for (std::size_t j = 0; j < raw_list.size(); ++j) {
+        const std::string pos = where + "[" + std::to_string(j) + "]";
+        const auto& entry = raw_list[j];
+        if (!entry.is_object() || entry.size() != 1) {
+            add_error(errors, pos, "必须为单项映射: 阈值: {" + direction_key + ": 速度}");
+            continue;
+        }
+        const auto threshold_key = entry.begin().key();
+        const auto& speed_spec = entry.begin().value();
+        double threshold = 0.0;
+        if (!parse_fsize(threshold_key, threshold)) {
+            add_error(errors, pos, "无效大小格式: " + threshold_key);
+            continue;
+        }
+        if (threshold <= 0.0) {
+            add_error(errors, pos, "阈值必须大于 0: " + threshold_key);
+        } else if (threshold <= prev_threshold) {
+            add_error(errors, pos, "阈值必须严格递增: " + threshold_key);
+        } else {
+            prev_threshold = threshold;
+        }
+        if (!speed_spec.is_object()) {
+            add_error(errors, pos, "速度配置必须是字典");
+        } else if (speed_spec.size() != 1) {
+            std::set<std::string> extra;
+            for (auto it = speed_spec.begin(); it != speed_spec.end(); ++it) {
+                if (it.key() != direction_key) extra.insert(it.key());
+            }
+            add_error(errors, pos, "未知键: " + py_list(extra));
+        } else if (!speed_spec.contains(direction_key)) {
+            add_error(errors, pos, "缺少 " + direction_key);
+        } else {
+            double speed = 0.0;
+            if (!parse_speed(py_str(speed_spec.at(direction_key)), speed)) {
+                add_error(errors, pos, "无效速度格式: " + py_str(speed_spec.at(direction_key)));
+            }
+        }
+    }
+}
+
+void validate_global_speed_limit_curve(const Json& spec, std::vector<std::string>& errors) {
+    const std::string where = "config.global_speed_limit_curve";
+    if (!spec.is_object()) {
+        add_error(errors, where, "必须是字典");
+        return;
+    }
+    std::set<std::string> unknown;
+    for (auto it = spec.begin(); it != spec.end(); ++it) {
+        if (it.key() != "curves" && it.key() != "interval" && it.key() != "enabled") unknown.insert(it.key());
+    }
+    if (!unknown.empty()) add_error(errors, where, "未知键: " + py_list(unknown));
+    if (spec.contains("interval")) try_time(spec.at("interval"), where + ".interval", errors, true);
+    if (spec.contains("enabled")) try_bool(spec.at("enabled"), where + ".enabled", errors);
+    if (!spec.contains("curves") || !spec.at("curves").is_array() || spec.at("curves").empty()) {
+        add_error(errors, where + ".curves", "必须是非空列表");
+        return;
+    }
+    std::set<std::string> seen_periods;
+    const auto& curves = spec.at("curves");
+    for (std::size_t i = 0; i < curves.size(); ++i) {
+        std::string cwhere = where + ".curves[" + std::to_string(i) + "]";
+        const auto& item = curves[i];
+        if (!item.is_object() || item.size() != 1 || !item.contains("curve")) {
+            add_error(errors, cwhere, "必须为单项映射: curve: {period/upload_curve/download_curve}");
+            continue;
+        }
+        const auto& curve_spec = item.at("curve");
+        if (!curve_spec.is_object()) {
+            add_error(errors, cwhere, "curve 必须是字典");
+            continue;
+        }
+        cwhere += ".curve";
+        std::set<std::string> curve_unknown;
+        for (auto it = curve_spec.begin(); it != curve_spec.end(); ++it) {
+            if (it.key() != "period" && it.key() != "upload_curve" && it.key() != "download_curve") {
+                curve_unknown.insert(it.key());
+            }
+        }
+        if (!curve_unknown.empty()) add_error(errors, cwhere, "未知键: " + py_list(curve_unknown));
+        if (!curve_spec.contains("period")) {
+            add_error(errors, cwhere, "缺少 period");
+        } else {
+            std::string period;
+            if (!normalize_period(curve_spec.at("period"), period)) {
+                add_error(errors, cwhere + ".period",
+                          "无效 period(支持: day/1D, month, ND 如 7D): " + py_str(curve_spec.at("period")));
+            } else if (!seen_periods.insert(period).second) {
+                add_error(errors, cwhere, "重复 period: " + py_str(curve_spec.at("period")));
+            }
+        }
+        if (!curve_spec.contains("upload_curve") && !curve_spec.contains("download_curve")) {
+            add_error(errors, cwhere, "需配置 upload_curve 和/或 download_curve");
+        }
+        if (curve_spec.contains("upload_curve")) {
+            validate_curve_points(curve_spec.at("upload_curve"), cwhere + ".upload_curve", "upload_speed_limit", errors);
+        }
+        if (curve_spec.contains("download_curve")) {
+            validate_curve_points(curve_spec.at("download_curve"), cwhere + ".download_curve", "download_speed_limit", errors);
+        }
+    }
+}
+
+void check_str_list(const Json& value, const std::string& where, std::vector<std::string>& errors);
+
+void validate_hr(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.hr", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownHrKeys, "config.hr", errors);
+    for (const auto& key : {"overwrite_category", "overwrite_category_for_satisfied"}) {
+        if (spec.contains(key)) try_bool(spec.at(key), "config.hr." + std::string(key), errors);
+    }
+    for (const auto& key : {"exclude_tags", "exclude_categories"}) {
+        if (!spec.contains(key)) continue;
+        check_str_list(spec.at(key), "config.hr." + std::string(key), errors);
+        const auto& list = spec.at(key);
+        if (list.is_array()) {
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                const std::string pat = py_str(list[i]);
+                if (pat.rfind("regex:", 0) != 0) continue;
+                try {
+                    std::string body = pat.substr(6);
+                    bool ignore_case = false;
+                    if (body.rfind("(?i)", 0) == 0) {
+                        ignore_case = true;
+                        body = body.substr(4);
+                    }
+                    (void)std::regex(body, ignore_case ? std::regex::icase : std::regex::ECMAScript);
+                } catch (const std::regex_error& e) {
+                    add_error(errors, "config.hr." + std::string(key) + "[" + std::to_string(i) + "]",
+                              std::string("非法正则: ") + e.what());
+                }
+            }
+        }
+    }
+    for (const auto& key : {"add_tag", "add_category", "add_tag_for_satisfied", "add_category_for_satisfied"}) {
+        if (spec.contains(key) && !spec.at(key).is_string()) {
+            add_error(errors, "config.hr." + std::string(key), "必须是字符串");
+        }
+    }
+}
+
+void validate_download_fuse(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.download_fuse", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownDownloadFuseKeys, "config.download_fuse", errors);
+    if (spec.contains("enabled")) try_bool(spec.at("enabled"), "config.download_fuse.enabled", errors);
+    if (spec.contains("download_limit")) try_speed(spec.at("download_limit"), "config.download_fuse.download_limit", errors);
+    if (spec.contains("confirm_ticks")) {
+        std::int64_t n = 0;
+        if (!parse_int(spec.at("confirm_ticks"), n)) {
+            add_error(errors, "config.download_fuse.confirm_ticks", "必须是整数: " + py_str(spec.at("confirm_ticks")));
+        } else if (n < 1 || n > 20) {
+            add_error(errors, "config.download_fuse.confirm_ticks", "须在 1-20 范围内: " + std::to_string(n));
+        }
+    }
+    if (spec.contains("fuse_tag")) {
+        const auto& tag = spec.at("fuse_tag");
+        if (!tag.is_string() || py_str(tag).find_first_not_of(" \t\r\n") == std::string::npos) {
+            add_error(errors, "config.download_fuse.fuse_tag", "必须是非空字符串");
+        }
+    }
+}
+
+void validate_fs(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.fs", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownFsKeys, "config.fs", errors);
+    if (!spec.contains("path_map") || spec.at("path_map").is_null()) return;
+    const auto& raw = spec.at("path_map");
+    const std::string where = "config.fs.path_map";
+    if (!raw.is_array()) {
+        add_error(errors, where, "必须是列表");
+        return;
+    }
+    for (std::size_t i = 0; i < raw.size(); ++i) {
+        const std::string w = where + "[" + std::to_string(i) + "]";
+        const auto& item = raw[i];
+        if (!item.is_object()) {
+            add_error(errors, w, "必须是字典 {from, to}");
+            continue;
+        }
+        for (const auto& key : {"from", "to"}) {
+            if (!item.contains(key) || !item.at(key).is_string() || py_str(item.at(key)).empty()) {
+                add_error(errors, w + "." + key, "不能为空");
+            } else if (std::string(key) == "to" && py_str(item.at(key)).front() != '/') {
+                add_error(errors, w + ".to", "必须是以 / 开头的容器挂载点(如 /mnt/downloads): " + py_str(item.at(key)));
+            }
+        }
+    }
+}
+
+void validate_relocate(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.relocate", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownRelocateKeys, "config.relocate", errors);
+    for (const auto& key : {"enabled", "allow_uac", "assume_shared", "foreign_torrent"}) {
+        if (spec.contains(key)) try_bool(spec.at(key), "config.relocate." + std::string(key), errors);
+    }
+    for (const auto& key : {"alias_file_threshold", "hard_max_links"}) {
+        if (!spec.contains(key)) continue;
+        std::int64_t n = 0;
+        if (!parse_int(spec.at(key), n)) {
+            add_error(errors, "config.relocate." + std::string(key) + "(须为整数)",
+                      "invalid literal for int() with base 10: '" + py_str(spec.at(key)) + "'");
+        } else if (n < 1) {
+            add_error(errors, "config.relocate." + std::string(key), "须 >= 1: " + py_str(spec.at(key)));
+        }
+    }
+    for (const auto& key : {"move_stall_timeout", "move_warn_after"}) {
+        if (spec.contains(key)) try_time(spec.at(key), "config.relocate." + std::string(key), errors, true);
+    }
+    if (spec.contains("low_space_warn")) {
+        double bytes = 0.0;
+        if (!parse_fsize(py_str(spec.at("low_space_warn")), bytes)) {
+            add_error(errors, "config.relocate.low_space_warn", "无效大小格式: " + py_str(spec.at("low_space_warn")));
+        }
+    }
+    if (spec.contains("verify") && !spec.at("verify").is_string()) {
+        add_error(errors, "config.relocate.verify", "必须是字符串");
+    }
+    if (spec.contains("bt_backup") && !spec.at("bt_backup").is_string()) {
+        add_error(errors, "config.relocate.bt_backup", "必须是字符串");
+    }
+}
+
+void validate_notify_details(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null() || !spec.is_object()) return;
+    if (spec.contains("min_level")) {
+        std::string level = py_str(spec.at("min_level"));
+        std::transform(level.begin(), level.end(), level.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        if (level != "DEBUG" && level != "INFO" && level != "WARNING" && level != "ERROR" && level != "CRITICAL") {
+            add_error(errors, "config.notify.min_level", "须为 DEBUG/INFO/WARNING/ERROR/CRITICAL 之一: '" +
+                                                              py_str(spec.at("min_level")) + "'");
+        }
+    }
+    if (spec.contains("max_per_hour")) {
+        std::int64_t n = 0;
+        if (!parse_int(spec.at("max_per_hour"), n)) {
+            add_error(errors, "config.notify.max_per_hour", "必须为整数: " + py_str(spec.at("max_per_hour")));
+        } else if (n <= 0) {
+            add_error(errors, "config.notify.max_per_hour", "必须为正整数");
+        } else if (n > 100) {
+            add_error(errors, "config.notify.max_per_hour", "须 <= 100");
+        }
+    }
+    if (spec.contains("dedup_window")) try_time(spec.at("dedup_window"), "config.notify.dedup_window", errors, false, -1.0, 86400.0);
+    if (spec.contains("channels")) {
+        const auto& ch = spec.at("channels");
+        if (!ch.is_array() || ch.empty()) {
+            add_error(errors, "config.notify.channels", "必须是非空列表");
+        } else {
+            for (std::size_t i = 0; i < ch.size(); ++i) {
+                if (!ch[i].is_object() || ch[i].size() != 1) {
+                    add_error(errors, "config.notify.channels[" + std::to_string(i) + "]",
+                              "必须是单键映射(如 - platform: {})");
+                }
+            }
+        }
+    }
+}
+
+void validate_qb_traffic(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.qb_traffic", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownQbTrafficKeys, "config.qb_traffic", errors);
+    if (spec.contains("enabled")) try_bool(spec.at("enabled"), "config.qb_traffic.enabled", errors);
+    if (spec.contains("sample_interval_multiplier")) {
+        std::int64_t n = 0;
+        if (!parse_int(spec.at("sample_interval_multiplier"), n)) {
+            add_error(errors, "config.qb_traffic.sample_interval_multiplier",
+                      "须为整数倍数(int >= 1): " + py_str(spec.at("sample_interval_multiplier")));
+        } else if (n < 1) {
+            add_error(errors, "config.qb_traffic.sample_interval_multiplier",
+                      "须 >= 1(1 = 1 倍 main_tick): " + py_str(spec.at("sample_interval_multiplier")));
+        }
+    }
+    if (spec.contains("flush_interval")) {
+        try_time(spec.at("flush_interval"), "config.qb_traffic.flush_interval", errors, false, 60.0, 3600.0);
+    }
+    if (spec.contains("raw_window")) {
+        try_time(spec.at("raw_window"), "config.qb_traffic.raw_window", errors, true, 3600.0, 90.0 * 86400.0);
+    }
+    if (spec.contains("rollup_window")) {
+        try_time(spec.at("rollup_window"), "config.qb_traffic.rollup_window", errors, true, 7.0 * 86400.0);
+    }
+}
+
+void validate_notify(const Json& spec, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.notify", "必须是字典");
+        return;
+    }
+    check_unknown_keys(spec, kKnownNotifyKeys, "config.notify", errors);
+    if (spec.contains("enabled")) try_bool(spec.at("enabled"), "config.notify.enabled", errors);
+}
+
+void validate_tags_lists(const Json& cfg, std::vector<std::string>& errors) {
+    for (const auto& key : {"delete_tags", "delete_tags_if_has_no_torrents"}) {
+        if (!cfg.contains(key)) continue;
+        const auto& value = cfg.at(key);
+        if (!value.is_array()) {
+            add_error(errors, std::string("config.") + key, "必须是列表");
+            continue;
+        }
+        for (std::size_t i = 0; i < value.size(); ++i) {
+            if (!value[i].is_string() || py_str(value[i]).find_first_not_of(" \t\r\n") == std::string::npos) {
+                add_error(errors, std::string("config.") + key + "[" + std::to_string(i) + "]", "必须是非空字符串");
+            }
+        }
+    }
+}
+
+void check_rule_refs(const Json& refs, const Json& rules_config, const std::string& where,
+                     std::vector<std::string>& errors) {
+    if (!refs.is_array()) return;
+    std::map<std::string, int> seen;
+    for (std::size_t i = 0; i < refs.size(); ++i) {
+        const std::string raw = py_str(refs[i]);
+        std::string trimmed = raw;
+        while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front()))) trimmed.erase(trimmed.begin());
+        while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back()))) trimmed.pop_back();
+        if (trimmed.empty() || trimmed[0] != '@' || trimmed.substr(1).find_first_not_of(" \t\r\n") == std::string::npos) {
+            add_error(errors, where, "规则引用必须以 @ 开头: '" + raw + "' (如 '@规则集' 或 '@规则集.规则名')");
+            continue;
+        }
+        const std::string target = trimmed.substr(1);
+        if (target.find('.') != std::string::npos) {
+            const auto dot = target.find('.');
+            const std::string group = target.substr(0, dot);
+            const std::string rule = target.substr(dot + 1);
+            if (!rules_config.contains(group) || !rules_config.at(group).is_object() ||
+                !rules_config.at(group).contains(rule)) {
+                add_error(errors, where, "引用的规则不存在: @" + target);
+            }
+        } else if (!rules_config.contains(target)) {
+            add_error(errors, where, "引用的规则集不存在: @" + target);
+        }
+        if (seen.contains(trimmed)) {
+            add_error(errors, where + "[" + std::to_string(i) + "]",
+                      "规则引用重复(与第 " + std::to_string(seen[trimmed]) + " 条相同): " + trimmed);
+        } else {
+            seen[trimmed] = static_cast<int>(i);
+        }
+    }
+}
+
+void check_str_list(const Json& value, const std::string& where, std::vector<std::string>& errors) {
+    if (!value.is_array()) {
+        add_error(errors, where, "必须是列表");
+        return;
+    }
+    std::vector<std::size_t> bad;
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (!value[i].is_string() || py_str(value[i]).find_first_not_of(" \t\r\n") == std::string::npos) bad.push_back(i);
+    }
+    if (!bad.empty()) {
+        std::string list = "[";
+        for (std::size_t i = 0; i < bad.size(); ++i) {
+            if (i) list += ", ";
+            list += std::to_string(bad[i]);
+        }
+        list += "]";
+        add_error(errors, where, "第 " + list + " 项必须是非空字符串");
+    }
+}
+
+void validate_trackers(const Json& spec, const Json& rules_config, std::vector<std::string>& errors) {
+    if (spec.is_null()) return;
+    if (!spec.is_object()) {
+        add_error(errors, "config.trackers", "必须是字典(留空表示未配置任何站点)");
+        return;
+    }
+    for (auto it = spec.begin(); it != spec.end(); ++it) {
+        const std::string where = "config.trackers." + it.key();
+        const auto& tdata = it.value();
+        if (!tdata.is_object()) {
+            add_error(errors, where, "必须是字典");
+            continue;
+        }
+        check_unknown_keys(tdata, kKnownTrackerKeys, where, errors);
+        if (!tdata.contains("domains")) {
+            add_error(errors, where, "缺少必填键 domains(站点域名列表)");
+        } else {
+            const auto& domains = tdata.at("domains");
+            bool ok = domains.is_array() && !domains.empty();
+            if (ok) {
+                for (const auto& d : domains) {
+                    if (!d.is_string() || py_str(d).find_first_not_of(" \t\r\n") == std::string::npos) ok = false;
+                }
+            }
+            if (!ok) add_error(errors, where + ".domains", "必须是非空字符串列表");
+        }
+        for (const auto& key : {"tags", "remove_tags", "groups"}) {
+            if (tdata.contains(key)) check_str_list(tdata.at(key), where + "." + key, errors);
+        }
+        for (const auto& key : {"upload_speed_limit", "download_speed_limit"}) {
+            if (tdata.contains(key)) try_speed(tdata.at(key), where + "." + key, errors);
+        }
+        if (tdata.contains("remove_similar_tags")) {
+            try_bool(tdata.at("remove_similar_tags"), where + ".remove_similar_tags", errors);
+        }
+        if (tdata.contains("rules")) {
+            check_str_list(tdata.at("rules"), where + ".rules", errors);
+            check_rule_refs(tdata.at("rules"), rules_config, where + ".rules", errors);
+        }
+        if (tdata.contains("hr_check")) {
+            add_error(errors, where + ".hr_check",
+                      "该键已于 schema v2 废除 —— 存量配置应由迁移链自动改写; 出现本错误说明文件被手改过版本号或迁移无法定位档案, "
+                      "请在 config.hr_check.sites.<档案 id> 重新配置");
+        }
+    }
+}
+
+void validate_rule_actions(const Json& actions, const std::string& where, std::vector<std::string>& errors) {
+    if (!actions.is_array()) {
+        add_error(errors, where, "必须是列表");
+        return;
+    }
+    for (std::size_t i = 0; i < actions.size(); ++i) {
+        const auto& entry = actions[i];
+        const std::string item_where = where + "[" + std::to_string(i) + "]";
+        if (!entry.is_object()) {
+            add_error(errors, item_where, "必须是字典");
+            continue;
+        }
+        if (entry.size() == 1 && entry.contains("add_tags")) {
+            const auto& tags = entry.at("add_tags");
+            if (!tags.is_array()) add_error(errors, item_where + ".add_tags", "必须是列表");
+            continue;
+        }
+        if (!entry.contains("type")) {
+            add_error(errors, item_where, "缺少 type");
+            continue;
+        }
+        const std::string type = py_str(entry.at("type"));
+        if (type == "add_tags") {
+            if (!entry.contains("params") || !entry.at("params").is_object() ||
+                !entry.at("params").contains("tags") || !entry.at("params").at("tags").is_array()) {
+                add_error(errors, item_where + ".add_tags", "params.tags 必须是列表");
+            }
+        }
+    }
+}
+
+void validate_rules(const Json& root, std::vector<std::string>& errors) {
+    const auto& cfg = root.at("config");
+    for (auto group_it = cfg.begin(); group_it != cfg.end(); ++group_it) {
+        if (group_it.key().size() < 6 || group_it.key().compare(group_it.key().size() - 6, 6, "_rules") != 0) continue;
+        const std::string gwhere = "config." + group_it.key();
+        if (!group_it.value().is_object()) {
+            add_error(errors, gwhere, "必须是字典(规则名 -> 规则spec)");
+            continue;
+        }
+        for (auto rule_it = group_it.value().begin(); rule_it != group_it.value().end(); ++rule_it) {
+            const std::string where = gwhere + "." + rule_it.key();
+            const auto& spec = rule_it.value();
+            if (!spec.is_object()) {
+                add_error(errors, where, "必须是字典");
+                continue;
+            }
+            check_unknown_keys(spec, kKnownRuleKeys, where, errors);
+            if (spec.contains("enabled")) try_bool(spec.at("enabled"), where + ".enabled", errors);
+            if (spec.contains("interval")) try_time(spec.at("interval"), where + ".interval", errors, true);
+            if (spec.contains("cooldown")) {
+                const std::string raw = py_str(spec.at("cooldown"));
+                const bool bare_zero = (spec.at("cooldown").is_number() && spec.at("cooldown").get<double>() == 0.0) ||
+                                       (spec.at("cooldown").is_string() && raw.find_first_not_of(" \t\r\n") != std::string::npos &&
+                                        raw.substr(raw.find_first_not_of(" \t\r\n"), raw.find_last_not_of(" \t\r\n") - raw.find_first_not_of(" \t\r\n") + 1) == "0");
+                if (!bare_zero) try_time(spec.at("cooldown"), where + ".cooldown", errors);
+            }
+            if (spec.contains("execute_once")) {
+                const std::string v = py_str(spec.at("execute_once"));
+                if (v != "once" && v != "per_state") {
+                    add_error(errors, where, "execute_once 取值非法: '" + v + "', 可选: once/per_state");
+                }
+            }
+            if (spec.contains("trigger")) {
+                const std::string v = py_str(spec.at("trigger"));
+                static const std::vector<std::string> triggers = {"interval", "on_torrent_added", "on_torrent_deleted",
+                                                                  "on_torrent_state_enum_changed", "on_torrent_field_changed"};
+                if (std::find(triggers.begin(), triggers.end(), v) == triggers.end()) {
+                    std::string opts;
+                    for (std::size_t i = 0; i < triggers.size(); ++i) {
+                        if (i) opts += "/";
+                        opts += triggers[i];
+                    }
+                    add_error(errors, where, "trigger 取值非法: '" + v + "', 可选: " + opts);
+                }
+            }
+            if (spec.contains("conditions")) {
+                const auto& conds = spec.at("conditions");
+                if (!conds.is_object()) add_error(errors, where + ".conditions", "必须是字典(组合键 all/any/not 或单键条件)");
+            }
+            if (spec.contains("actions")) validate_rule_actions(spec.at("actions"), where + ".actions", errors);
+        }
+    }
+}
+
+Json find_rules_config(const Json& cfg) {
+    Json rules = Json::object();
+    for (auto it = cfg.begin(); it != cfg.end(); ++it) {
+        if (it.key().size() >= 6 && it.key().compare(it.key().size() - 6, 6, "_rules") == 0) {
+            rules[it.key()] = it.value();
+        }
+    }
+    return rules;
+}
+
+}  // namespace
+
+Json strip_none(const Json& value, std::vector<std::string> path) {
+    return strip_none_impl(value, std::move(path));
+}
+
+std::vector<std::string> validate_config(const Json& root) {
+    std::vector<std::string> errors;
+    if (!root.is_object()) {
+        errors.push_back("配置文件为空或根节点不是字典");
+        return errors;
+    }
+    check_unknown_keys(root, {"config"}, "根节点", errors);
+    if (!root.contains("config") || root.at("config").is_null()) return errors;
+    const auto& cfg = root.at("config");
+    if (!cfg.is_object()) {
+        errors.push_back("config: 必须是字典");
+        return errors;
+    }
+    check_unknown_keys(cfg, kKnownConfigKeys, "config", errors);
+    if (cfg.contains("main_tick")) try_time(cfg.at("main_tick"), "config.main_tick", errors, true, 0.5, 3600.0);
+    if (cfg.contains("sync_interval")) try_time(cfg.at("sync_interval"), "config.sync_interval", errors, true, 1.0, 600.0);
+    if (cfg.contains("state_save_interval")) {
+        const auto& v = cfg.at("state_save_interval");
+        const std::string raw = py_str(v);
+        bool bare_zero = (v.is_number() && v.get<double>() == 0.0) ||
+                         (v.is_string() && raw.find_first_not_of(" \t\r\n") != std::string::npos &&
+                          raw.substr(raw.find_first_not_of(" \t\r\n"),
+                                     raw.find_last_not_of(" \t\r\n") - raw.find_first_not_of(" \t\r\n") + 1) == "0");
+        if (!bare_zero) {
+            double seconds = 0.0;
+            if (!parse_time_value(raw, seconds)) {
+                add_error(errors, "config.state_save_interval", "无效时间格式: " + raw);
+            } else if (seconds != 0.0 && seconds < 30.0) {
+                add_error(errors, "config.state_save_interval",
+                          "须为 0(关闭)或 >= 30S(防误配置写放大): " + raw);
+            }
+        }
+    }
+    if (cfg.contains("max_tasks_per_tick")) {
+        std::int64_t n = 0;
+        if (!parse_int(cfg.at("max_tasks_per_tick"), n)) {
+            add_error(errors, "config.max_tasks_per_tick(须为整数)", "invalid literal for int() with base 10: '" +
+                                                                        py_str(cfg.at("max_tasks_per_tick")) + "'");
+        } else if (n < 1) {
+            errors.push_back("config.max_tasks_per_tick: 须 >= 1");
+        } else if (n > 500) {
+            errors.push_back("config.max_tasks_per_tick: 须 <= 500");
+        }
+    }
+    if (cfg.contains("interval")) try_time(cfg.at("interval"), "config.interval", errors, false, 1.0, 86400.0);
+    if (cfg.contains("state_file") && py_str(cfg.at("state_file")).find_first_not_of(" \t\r\n") == std::string::npos) {
+        errors.push_back("config.state_file: 不能为空");
+    }
+    if (cfg.contains("schema_version")) {
+        std::int64_t version = 0;
+        if (!parse_int(cfg.at("schema_version"), version)) {
+            add_error(errors, "config.schema_version(须为整数)",
+                      "invalid literal for int() with base 10: '" + py_str(cfg.at("schema_version")) + "'");
+        } else if (version < 1) {
+            errors.push_back("config.schema_version: 须 >= 1");
+        }
+    }
+    if (cfg.contains("remove_similar_tags")) try_bool(cfg.at("remove_similar_tags"), "config.remove_similar_tags", errors);
+    if (cfg.contains("maintenance_tag_mode")) {
+        std::string mode = py_str(cfg.at("maintenance_tag_mode"));
+        std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (mode != "interval" && mode != "on_change") {
+            add_error(errors, "config.maintenance_tag_mode",
+                      "取值非法: '" + py_str(cfg.at("maintenance_tag_mode")) + "', 可选: interval/on_change");
+        }
+    }
+    if (cfg.contains("add_episode_tags")) {
+        const auto& spec = cfg.at("add_episode_tags");
+        if (!spec.is_object()) {
+            add_error(errors, "config.add_episode_tags", "必须是字典");
+        } else {
+            check_unknown_keys(spec, kKnownAddEpisodeKeys, "config.add_episode_tags", errors);
+            if (spec.contains("enabled")) try_bool(spec.at("enabled"), "config.add_episode_tags.enabled", errors);
+            for (const auto& key : {"add_tag_single", "add_tag_multi"}) {
+                if (spec.contains(key) && (!spec.at(key).is_string() || py_str(spec.at(key)).find_first_not_of(" \t\r\n") == std::string::npos)) {
+                    add_error(errors, std::string("config.add_episode_tags.") + key, "必须是非空字符串");
+                }
+            }
+        }
+    }
+    validate_log(cfg.contains("log") ? cfg.at("log") : Json(nullptr), errors);
+    validate_qbittorrent(cfg.contains("qbittorrent") ? cfg.at("qbittorrent") : Json(nullptr), errors);
+    validate_hr(cfg.contains("hr") ? cfg.at("hr") : Json(nullptr), errors);
+    validate_grouping(cfg.contains("grouping") ? cfg.at("grouping") : Json(nullptr), errors);
+    validate_download_fuse(cfg.contains("download_fuse") ? cfg.at("download_fuse") : Json(nullptr), errors);
+    validate_fs(cfg.contains("fs") ? cfg.at("fs") : Json(nullptr), errors);
+    validate_relocate(cfg.contains("relocate") ? cfg.at("relocate") : Json(nullptr), errors);
+    validate_notify(cfg.contains("notify") ? cfg.at("notify") : Json(nullptr), errors);
+    if (cfg.contains("notify")) validate_notify_details(cfg.at("notify"), errors);
+    validate_web(cfg.contains("web") ? cfg.at("web") : Json(nullptr), errors);
+    validate_qb_traffic(cfg.contains("qb_traffic") ? cfg.at("qb_traffic") : Json(nullptr), errors);
+    if (cfg.contains("traffic_source")) {
+        const auto& spec = cfg.at("traffic_source");
+        if (!spec.is_object()) add_error(errors, "config.traffic_source", "必须是字典");
+        else {
+            check_unknown_keys(spec, kKnownTrafficSourceKeys, "config.traffic_source", errors);
+            if (spec.contains("enabled")) try_bool(spec.at("enabled"), "config.traffic_source.enabled", errors);
+            if (spec.contains("refresh_interval")) {
+                try_time(spec.at("refresh_interval"), "config.traffic_source.refresh_interval", errors, false, 10.0, 3600.0);
+            }
+            if (spec.contains("provider")) {
+                const std::string provider = py_str(spec.at("provider"));
+                if (provider != "traffic_monitor" && provider != "global_traffic_monitor") {
+                    add_error(errors, "config.traffic_source.provider",
+                              "取值非法: '" + provider + "', 可选: traffic_monitor/global_traffic_monitor");
+                }
+            }
+            for (const auto& key : {"traffic_monitor", "global_traffic_monitor"}) {
+                if (spec.contains(key) && !spec.at(key).is_null() && !spec.at(key).is_object()) {
+                    add_error(errors, std::string("config.traffic_source.") + key, "必须是字典");
+                }
+            }
+        }
+    }
+    if (cfg.contains("global_speed_limit_curve")) {
+        validate_global_speed_limit_curve(cfg.at("global_speed_limit_curve"), errors);
+    }
+    validate_tags_lists(cfg, errors);
+    const Json rules_config = find_rules_config(cfg);
+    validate_trackers(cfg.contains("trackers") ? cfg.at("trackers") : Json(nullptr), rules_config, errors);
+    validate_rules(root, errors);
+    return errors;
+}
+
+Json normalize_rules_config(const Json& root) {
+    if (!root.is_object() || !root.contains("config") || !root.at("config").is_object()) return root;
+    Json out = root;
+    Json& cfg = out["config"];
+    for (auto it = cfg.begin(); it != cfg.end(); ++it) {
+        if (it.key().size() < 6 || it.key().compare(it.key().size() - 6, 6, "_rules") != 0 || !it.value().is_object()) continue;
+        for (auto rule = it.value().begin(); rule != it.value().end(); ++rule) {
+            if (!rule.value().is_object()) continue;
+            auto& spec = rule.value();
+            if (spec.contains("conditions") && spec.at("conditions").is_array()) {
+                spec["conditions"] = Json{{"all", spec.at("conditions")}};
+            }
+            if (spec.contains("actions") && spec.at("actions").is_array()) {
+                Json normalized = Json::array();
+                for (const auto& entry : spec.at("actions")) {
+                    if (entry.is_object() && entry.size() == 1) {
+                        if (entry.contains("add_tags")) {
+                            normalized.push_back(Json{{"type", "add_tags"},
+                                                      {"params", Json{{"tags", entry.at("add_tags")}}}});
+                            continue;
+                        }
+                    }
+                    normalized.push_back(entry);
+                }
+                spec["actions"] = normalized;
+            }
+        }
+    }
+    return out;
+}
+
+ConfigLoadResult load_config_file(const std::string& path) {
+    ConfigLoadResult result;
+    result.path = path;
+    Json root;
+    try {
+        root = platform::parse_yaml_file(path);
+    } catch (const std::exception& e) {
+        result.errors.push_back(e.what());
+        return result;
+    }
+    root = strip_none(root);
+    root = normalize_rules_config(root);
+    result.errors = validate_config(root);
+    if (!result.errors.empty()) return result;
+
+    const Json cfg = (root.is_object() && root.contains("config") && root.at("config").is_object())
+                         ? root.at("config")
+                         : Json::object();
+    auto runtime = std::make_shared<contracts::RuntimeConfigView>();
+    auto qb = std::make_shared<contracts::QbConfigView>();
+    auto config = std::make_shared<contracts::ConfigView>();
+    config->runtime = runtime;
+    config->qb = qb;
+
+    auto parse_time_or = [&](const char* key, double fallback) {
+        if (!cfg.contains(key)) return fallback;
+        double value = 0.0;
+        if (!parse_time_value(py_str(cfg.at(key)), value)) return fallback;
+        return value;
+    };
+    runtime->main_tick = parse_time_or("main_tick", 2.0);
+    runtime->sync_interval = parse_time_or("sync_interval", 1.5);
+    runtime->state_save_interval = parse_time_or("state_save_interval", 120.0);
+    runtime->interval = parse_time_or("interval", 60.0);
+    if (cfg.contains("max_tasks_per_tick")) {
+        std::int64_t n = 20;
+        if (parse_int(cfg.at("max_tasks_per_tick"), n)) runtime->max_tasks_per_tick = static_cast<int>(n);
+    }
+    if (cfg.contains("data_dir") && cfg.at("data_dir").is_string() && !py_str(cfg.at("data_dir")).empty()) {
+        runtime->data_dir = py_str(cfg.at("data_dir"));
+    }
+    if (cfg.contains("state_file") && cfg.at("state_file").is_string() && !py_str(cfg.at("state_file")).empty()) {
+        runtime->state_file = py_str(cfg.at("state_file"));
+    } else {
+        std::string dir = runtime->data_dir;
+        while (!dir.empty() && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();
+        runtime->state_file = dir + "/state.json";
+    }
+
+    if (cfg.contains("qbittorrent") && cfg.at("qbittorrent").is_object()) {
+        const auto& spec = cfg.at("qbittorrent");
+        if (spec.contains("host") && spec.at("host").is_string() && !py_str(spec.at("host")).empty()) qb->host = py_str(spec.at("host"));
+        if (spec.contains("port")) {
+            std::int64_t port = 8080;
+            if (parse_int(spec.at("port"), port)) qb->port = static_cast<int>(port);
+        }
+        for (const auto* key : {"username", "password", "api_key"}) {
+            if (spec.contains(key) && spec.at(key).is_string()) {
+                if (std::string(key) == "username") qb->username = py_str(spec.at(key));
+                if (std::string(key) == "password") qb->password = py_str(spec.at(key));
+                if (std::string(key) == "api_key") qb->api_key = py_str(spec.at(key));
+            }
+        }
+    }
+    std::string scheme = "http";
+    std::string host = qb->host;
+    const auto scheme_pos = host.find("://");
+    if (scheme_pos != std::string::npos) {
+        scheme = host.substr(0, scheme_pos);
+        std::transform(scheme.begin(), scheme.end(), scheme.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        host = host.substr(scheme_pos + 3);
+        if (scheme != "http" && scheme != "https") scheme = "http";
+    }
+    qb->base_url = scheme + "://" + host + ":" + std::to_string(qb->port);
+
+    if (cfg.contains("trackers") && cfg.at("trackers").is_object()) {
+        for (auto it = cfg.at("trackers").begin(); it != cfg.at("trackers").end(); ++it) {
+            if (!it.value().is_object()) continue;
+            contracts::TrackerConfigView tracker;
+            tracker.name = it.key();
+            const auto& t = it.value();
+            auto read_list = [&](const char* key, std::vector<std::string>& out) {
+                if (!t.contains(key) || !t.at(key).is_array()) return;
+                for (const auto& item : t.at(key)) {
+                    if (item.is_string()) out.push_back(py_str(item));
+                }
+            };
+            read_list("domains", tracker.domains);
+            read_list("tags", tracker.tags);
+            read_list("remove_tags", tracker.remove_tags);
+            read_list("groups", tracker.groups);
+            read_list("rules", tracker.rules);
+            auto read_speed = [&](const char* key) {
+                if (!t.contains(key)) return 0;
+                double value = 0.0;
+                if (parse_speed(py_str(t.at(key)), value)) return static_cast<int>(value);
+                return 0;
+            };
+            tracker.upload_speed_limit = read_speed("upload_speed_limit");
+            tracker.download_speed_limit = read_speed("download_speed_limit");
+            config->trackers.push_back(std::move(tracker));
+        }
+    }
+
+    if (cfg.contains("rules_config") && cfg.at("rules_config").is_object()) {
+        // Future schema key: not part of Python config today; ignored intentionally.
+    }
+    for (auto group_it = cfg.begin(); group_it != cfg.end(); ++group_it) {
+        if (group_it.key().size() < 6 || group_it.key().compare(group_it.key().size() - 6, 6, "_rules") != 0 ||
+            !group_it.value().is_object()) {
+            continue;
+        }
+        for (auto rule_it = group_it.value().begin(); rule_it != group_it.value().end(); ++rule_it) {
+            if (!rule_it.value().is_object()) continue;
+            const auto& spec = rule_it.value();
+            contracts::RuleView rule;
+            rule.group = group_it.key();
+            rule.name = rule_it.key();
+            if (spec.contains("trigger")) rule.trigger = py_str(spec.at("trigger"));
+            if (spec.contains("cooldown")) {
+                double cd = 0.0;
+                if (parse_time_value(py_str(spec.at("cooldown")), cd)) rule.cooldown = cd;
+            }
+            if (spec.contains("execute_once")) rule.execute_once = py_str(spec.at("execute_once"));
+            if (spec.contains("enabled")) {
+                bool enabled = true;
+                if (parse_bool(spec.at("enabled"), enabled)) rule.enabled = enabled;
+            }
+            if (spec.contains("conditions") && spec.at("conditions").is_object()) {
+                const auto& conds = spec.at("conditions");
+                auto collect_conditions = [&](auto&& self, const Json& node) -> void {
+                    if (!node.is_object()) return;
+                    if (node.contains("size") && node.at("size").is_string() && rule.size_condition.empty()) {
+                        rule.size_condition = py_str(node.at("size"));
+                    }
+                    if (node.contains("all") && node.at("all").is_array()) {
+                        for (const auto& child : node.at("all")) self(self, child);
+                    }
+                };
+                collect_conditions(collect_conditions, conds);
+            }
+            if (spec.contains("actions") && spec.at("actions").is_array()) {
+                for (const auto& action : spec.at("actions")) {
+                    if (!action.is_object()) continue;
+                    contracts::RuleActionView view;
+                    if (action.contains("type")) {
+                        view.type = py_str(action.at("type"));
+                        if (action.contains("params") && action.at("params").is_object() &&
+                            action.at("params").contains("tags") && action.at("params").at("tags").is_array()) {
+                            for (const auto& tag : action.at("params").at("tags")) view.tags.push_back(py_str(tag));
+                        }
+                    } else if (action.contains("add_tags") && action.at("add_tags").is_array()) {
+                        view.type = "add_tags";
+                        for (const auto& tag : action.at("add_tags")) view.tags.push_back(py_str(tag));
+                    }
+                    if (!view.type.empty()) rule.actions.push_back(std::move(view));
+                }
+            }
+            config->rules.push_back(std::move(rule));
+        }
+    }
+    result.config = config;
+    return result;
+}
+
+}  // namespace auto_qb::config_runtime

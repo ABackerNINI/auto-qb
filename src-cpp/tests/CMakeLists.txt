@@ -1,0 +1,44 @@
+set(AUTO_QB_TEST_FIXTURES "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+
+function(auto_qb_add_test name source)
+    add_executable(${name} ${source})
+    target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(${name} PRIVATE auto_qb_core)
+    target_link_libraries(${name} PRIVATE auto_qb_compile_options)
+endfunction()
+
+auto_qb_add_test(test_config_validation unit/test_config_validation.cpp)
+add_test(NAME config_validation COMMAND test_config_validation "${AUTO_QB_TEST_FIXTURES}/config_validation_cases.json")
+
+auto_qb_add_test(test_platform unit/test_platform.cpp)
+add_test(NAME platform COMMAND test_platform)
+
+auto_qb_add_test(test_state_ledger unit/test_state_ledger.cpp)
+add_test(NAME state_ledger COMMAND test_state_ledger "${CMAKE_SOURCE_DIR}/tests/golden/state/files/state.json")
+
+auto_qb_add_test(test_qb_client unit/test_qb_client.cpp)
+add_test(NAME qb_client COMMAND test_qb_client)
+
+auto_qb_add_test(test_pipeline unit/test_pipeline.cpp)
+add_test(NAME pipeline COMMAND test_pipeline "${AUTO_QB_TEST_FIXTURES}/minimal.yml")
+
+auto_qb_add_test(test_rules unit/test_rules.cpp)
+add_test(NAME rules COMMAND test_rules)
+
+auto_qb_add_test(test_runtime unit/test_runtime.cpp)
+add_test(NAME runtime COMMAND test_runtime)
+
+auto_qb_add_test(test_assembly unit/test_assembly.cpp)
+add_test(NAME assembly COMMAND test_assembly)
+
+auto_qb_add_test(test_tick_drift unit/test_tick_drift.cpp)
+add_test(NAME tick_drift COMMAND test_tick_drift)
+set_tests_properties(tick_drift PROPERTIES TIMEOUT 30)
+
+auto_qb_add_test(test_idle_rss unit/test_idle_rss.cpp)
+add_test(NAME idle_rss COMMAND test_idle_rss)
+
+add_executable(test_cli_smoke unit/test_cli_smoke.cpp)
+target_include_directories(test_cli_smoke PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(test_cli_smoke PRIVATE auto_qb_app auto_qb_compile_options)
+add_test(NAME cli_smoke COMMAND test_cli_smoke)

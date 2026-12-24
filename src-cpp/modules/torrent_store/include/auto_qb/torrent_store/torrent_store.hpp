@@ -1,0 +1,28 @@
+#pragma once
+
+#include <memory>
+#include <mutex>
+#include <string>
+
+#include "auto_qb/contracts/ports.hpp"
+
+namespace auto_qb::torrent_store {
+
+class TorrentStore : public contracts::TorrentReadModel, public contracts::TorrentMutations {
+public:
+    TorrentStore();
+
+    std::shared_ptr<const contracts::Snapshot> snapshot() const override;
+    std::optional<contracts::Torrent> find(const contracts::TorrentId& id) const override;
+
+    void apply_sync(const contracts::SyncResult& result) override;
+    void apply_add_tags(const std::vector<contracts::TorrentId>& ids,
+                        const std::vector<std::string>& tags) override;
+    void clear();
+
+private:
+    mutable std::mutex mutex_;
+    std::shared_ptr<contracts::Snapshot> snapshot_;
+};
+
+}  // namespace auto_qb::torrent_store

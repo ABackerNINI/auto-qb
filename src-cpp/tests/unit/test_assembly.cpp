@@ -1,0 +1,96 @@
+#include "test_framework.hpp"
+
+#include <set>
+#include <string>
+#include <vector>
+
+#include "auto_qb/contracts/stages.hpp"
+#include "auto_qb/fuse/module.hpp"
+#include "auto_qb/grouping/module.hpp"
+#include "auto_qb/hr/module.hpp"
+#include "auto_qb/maintenance/module.hpp"
+#include "auto_qb/notify/module.hpp"
+#include "auto_qb/ops/module.hpp"
+#include "auto_qb/relocate/module.hpp"
+#include "auto_qb/speed_policy/module.hpp"
+#include "auto_qb/tracker/module.hpp"
+#include "auto_qb/traffic_monitor/module.hpp"
+#include "auto_qb/transfer/module.hpp"
+#include "auto_qb/webui/module.hpp"
+#include "auto_qb/sync_pipeline/sync_pipeline.hpp"
+
+namespace {
+
+// Recording visitor verifies StageBoard broadcast order and subscriber de-duplication.
+// The 12 skeleton module stubs expose no business callbacks yet; this test is a
+// construction/subscription/broadcast smoke test, not a behavioral acceptance test.
+class RecordingVisitor : public auto_qb::contracts::StageVisitor {
+public:
+    void on_full_round(const auto_qb::contracts::FullRound&) override { stages.push_back("FullRound"); }
+    void on_transitions(const auto_qb::contracts::Transitions&) override { stages.push_back("Transitions"); }
+    void on_events_removed(const auto_qb::contracts::EventsRemoved&) override { stages.push_back("EventsRemoved"); }
+    void on_new_torrents_observed(const auto_qb::contracts::NewTorrentsObserved&) override {
+        stages.push_back("NewTorrentsObserved");
+    }
+    void on_events_added(const auto_qb::contracts::EventsAdded&) override { stages.push_back("EventsAdded"); }
+    void on_torrent_added(const auto_qb::contracts::TorrentAdded&) override { stages.push_back("TorrentAdded"); }
+    void on_removed_scan(const auto_qb::contracts::RemovedScan&) override { stages.push_back("RemovedScan"); }
+    void on_post(const auto_qb::contracts::Post&) override { stages.push_back("Post"); }
+    std::vector<std::string> stages;
+};
+
+}  // namespace
+
+int main() {
+    auto_qb::tracker::TrackerModule tracker;
+    auto_qb::maintenance::MaintenanceModule maintenance;
+    auto_qb::ops::OpsModule ops;
+    auto_qb::grouping::GroupingModule grouping;
+    auto_qb::hr::HrModule hr;
+    auto_qb::relocate::RelocateModule relocate;
+    auto_qb::traffic_monitor::TrafficMonitorModule traffic_monitor;
+    auto_qb::speed_policy::SpeedPolicyModule speed_policy;
+    auto_qb::fuse::FuseModule fuse;
+    auto_qb::transfer::TransferModule transfer;
+    auto_qb::webui::WebuiModule webui;
+    auto_qb::notify::NotifyModule notify;
+
+    const std::set<std::string> names = {
+        tracker.module_name(),     maintenance.module_name(), ops.module_name(),       grouping.module_name(),
+        hr.module_name(),          relocate.module_name(),    traffic_monitor.module_name(), speed_policy.module_name(),
+        fuse.module_name(),        transfer.module_name(),    webui.module_name(),    notify.module_name(),
+    };
+    CHECK_EQ(names.size(), static_cast<std::size_t>(12));
+
+    // Construction and subscription smoke: all 12 stubs construct, have unique names, and can be
+    // wired onto the same stage board without interference.
+    auto_qb::sync_pipeline::StageBoard board;
+    RecordingVisitor recorder;
+    board.subscribe(recorder);
+    board.subscribe(recorder);  // duplicate subscription must be ignored
+    board.subscribe(tracker);
+    board.subscribe(maintenance);
+    board.subscribe(ops);
+    board.subscribe(grouping);
+    board.subscribe(hr);
+    board.subscribe(relocate);
+    board.subscribe(traffic_monitor);
+    board.subscribe(speed_policy);
+    board.subscribe(fuse);
+    board.subscribe(transfer);
+    board.subscribe(webui);
+    board.subscribe(notify);
+    board.emit_full_round(false);
+    board.emit_transitions({"a"});
+    board.emit_events_removed({"r"});
+    board.emit_new_torrents_observed({"a"});
+    board.emit_events_added({"r"});
+    board.emit_torrent_added("a", false);
+    board.emit_removed_scan({"r"});
+    board.emit_post();
+    const std::vector<std::string> expected = {"FullRound",       "Transitions",    "EventsRemoved",
+                                               "NewTorrentsObserved", "EventsAdded", "TorrentAdded",
+                                               "RemovedScan",     "Post"};
+    CHECK(recorder.stages == expected);
+    return auto_qb::test::finish("assembly");
+}
