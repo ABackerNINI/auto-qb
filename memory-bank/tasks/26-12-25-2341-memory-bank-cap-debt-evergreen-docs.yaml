@@ -2,14 +2,28 @@ key: memory-bank-cap-debt-evergreen-docs
 topic: memory-bank-cap-debt-evergreen-docs
 plan: ''
 issues: []
-status: Open
+status: Done
 steps_provisional: false
-steps: []
+steps:
+- id: cap-debt-clear
+  state: done
+  evidence: doc.caps --strict 零债务; kb 守阵全绿 + test.full 全绿(见 kb.baseline); 评审自查闭合, 提交推送 b5ee50e7
+  updated: 2026-12-26 00:16
 events:
 - time: 2026-12-26 00:02
   command: kb.wrap
   step: ''
   from: ''
   to: '清理 doc.caps 四项 cap 债务: webui「视觉标识」整节逐字外迁 attachments/webui-visual-markers-details.md 原位留指针; doc-forms 删旧路径已废历史行与两处重复括注; flaky-ledger 10 条 Done 行外迁案例存档新批次段(链接上移一层, Open 行留主档); run.md 删判定表重复 bash 块与 TMPDIR 历史 bullet(坑档单点承载); 四份 9926/8077/12727/8758 → 7184/7859/7542/7766, doc.caps --strict 零债务, kb.check/doc.links/doc.drift 绿, kb 守阵 219 passed, test.full 全绿(见 kb.baseline); 评审 r1 唯一加固发现(两处既有基线切片死链)已修, 自查闭合 4 行'
+- time: 2026-12-26 00:16
+  command: kb.step
+  step: cap-debt-clear
+  from: open
+  to: done
+- time: 2026-12-26 00:16
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '档案翻 Done: 用户指出收尾后保持 Open 错误; kb.status 手翻被 poka-yoke 拦下, 按 26-12-12-0713 口径用 kb.step --define 登记收口步 cap-debt-clear(证据: doc.caps --strict 零债务/test.full 全绿/提交推送 b5ee50e7)级联 Done; 翻转件随本专题入库'
 hold: ''
-checksum: e82e0a9bc89d7531f157e88be5fe6de8105271ed660d8330de07bebaf9deb689
+checksum: 986f04a62fddb126856ec78360257b9e76a59de4f1f7614903679d6b9b279459
