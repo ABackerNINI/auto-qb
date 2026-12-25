@@ -8,6 +8,7 @@ from __future__ import annotations
 import ast
 import http.client
 import json
+import os
 import shutil
 import socket
 import sys
@@ -173,7 +174,10 @@ def test_committed_golden_is_clean():
 
 @pytest.mark.parametrize("bad", [
     "../outside.json", "product/../../outside.json",
-    "/etc/passwd", "C:/Windows/win.ini", "product/state_01_initial.json/../../x",
+    "/etc/passwd",
+    pytest.param("C:/Windows/win.ini", marks=pytest.mark.skipif(
+        os.name != "nt", reason="Windows drive prefix only escapes on Windows")),
+    "product/state_01_initial.json/../../x",
 ])
 def test_safe_fixture_path_rejects_escapes(tmp_path, bad):
     with pytest.raises(ValueError):
@@ -495,7 +499,23 @@ def test_golden_diff_ignores_readme(tmp_path):
     assert golden_diff.main(["golden_diff.py", str(a), str(b)]) == 1
 
 
-def test_qbt_instance_docstring_uses_top_level_port():
+def test_qbt_instance_docstring_uses_top_level_port(monkeypatch):
+    # 解析器只依赖白名单端口，不要求物理 qB EXE 在盘上（CI/Linux 无真机环境）。
+    # guard.__getattr__ 会把派生常量回填进模块 globals，须一并交给 monkeypatch 还原。
+    fake_env = {
+        "primary": 56589, "secondary": 56590,
+        "image_prefix": "C:\\Programs\\qBittorrent-testing", "exe": {}, "bt_listen": {},
+    }
+    guard = qbt_instance.guard
+    monkeypatch.setattr(guard, "_ENV_CACHE", {"env": fake_env})
+    for attr, value in (
+        ("_ENV", fake_env),
+        ("WHITELIST_PORTS", (56589, 56590)),
+        ("IMAGE_PREFIXES", (fake_env["image_prefix"],)),
+        ("EXE", {}),
+        ("BT_LISTEN_PORTS", frozenset()),
+    ):
+        monkeypatch.setattr(guard, attr, value, raising=False)
     doc = qbt_instance.__doc__ or ""
     assert "--port 56590 up" in doc
     assert "up --port" not in doc

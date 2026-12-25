@@ -317,6 +317,22 @@ def test_acceptance_context_report_dir_boundary(tmp_path, monkeypatch):
     }
     (tmp_path / "bin").mkdir()
     (tmp_path / "auto-qb.exe").touch()
+    # 白名单端口校验由 guard 从物理 qB 环境派生；CI 无真机 EXE，给测试注入假环境。
+    # guard.__getattr__ 会把派生常量回填进模块 globals，须一并交给 monkeypatch 还原。
+    fake_env = {
+        "primary": 56589, "secondary": 56590,
+        "image_prefix": "C:\\Programs\\qBittorrent-testing", "exe": {}, "bt_listen": {},
+    }
+    guard = run_acceptance.guard
+    monkeypatch.setattr(guard, "_ENV_CACHE", {"env": fake_env})
+    for attr, value in (
+        ("_ENV", fake_env),
+        ("WHITELIST_PORTS", (56589, 56590)),
+        ("IMAGE_PREFIXES", (fake_env["image_prefix"],)),
+        ("EXE", {}),
+        ("BT_LISTEN_PORTS", frozenset()),
+    ):
+        monkeypatch.setattr(guard, attr, value, raising=False)
     with pytest.raises(ValueError, match="report_dir must stay under"):
         run_acceptance.Context.from_env(env, report_dir=tmp_path)
     ctx = run_acceptance.Context.from_env(env)
@@ -463,6 +479,19 @@ def test_doctor_build_env_creates_binary_cache_online(tmp_path, monkeypatch):
     binary_cache = Path(env["binary_cache"])
     assert binary_cache.is_dir()
     assert binary_cache == cache / "vcpkg-binary-cache"
+
+
+def test_capture_dev_env_normalizes_mixed_case_path(tmp_path, monkeypatch):
+    vs = tmp_path / "VS"
+    (vs / "Common7" / "Tools").mkdir(parents=True)
+    (vs / "Common7" / "Tools" / "VsDevCmd.bat").touch()
+    # GitHub Windows runner 的 `set` 输出用 Path（本机为 PATH），键名必须归一为大写。
+    raw = "=C:=C:\\\r\nPath=C:\\VS\\VC\\Tools\\MSVC\\bin\\Hostx64\\x64;C:\\Windows\r\nVSCMD_ARG_TGT_ARCH=x64\r\n"
+    monkeypatch.setattr(doctor, "run_text", lambda *a, **kw: (0, raw))
+    dev_env = doctor.capture_dev_env(vs)
+    assert dev_env["PATH"] == "C:\\VS\\VC\\Tools\\MSVC\\bin\\Hostx64\\x64;C:\\Windows"
+    assert "Path" not in dev_env
+    assert dev_env["VSCMD_ARG_TGT_ARCH"] == "x64"
 
 
 def test_configure_online_clears_stale_offline_manifest_mode(tmp_path, monkeypatch):

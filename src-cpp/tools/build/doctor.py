@@ -190,6 +190,9 @@ def capture_dev_env(vs_install: Path) -> dict[str, str]:
         if not line or line.startswith("=") or "=" not in line:
             continue
         key, value = line.split("=", 1)
+        # Windows `set` 输出的键大小写随环境而异（本机 PATH，GitHub runner Path）；
+        # 统一大写后再存，避免 "PATH" in delta 与 find_cl 因大小写失配误判。
+        key = key.strip().upper()
         if _DEV_ENV_KEYS.match(key):
             delta[key] = value
     if "PATH" not in delta:

@@ -102,12 +102,14 @@ class Context:
     @classmethod
     def from_env(cls, env: dict, port: int = DEFAULT_PORT,
                  report_dir: str | Path | None = None) -> "Context":
-        if port not in guard.WHITELIST_PORTS:
-            raise ValueError(f"port {port} outside real.guard whitelist {guard.WHITELIST_PORTS}")
+        # 路径边界先于 guard.WHITELIST_PORTS 校验：纯路径约束不需要物理 qB 环境，
+        # 否则 CI 上没有真实 qB EXE 时 env_registry.active() 会先抛 RuntimeError。
         out_dir = Path(report_dir).resolve() if report_dir else DEFAULT_REPORT_DIR
         default_root = DEFAULT_REPORT_DIR.resolve()
         if default_root not in out_dir.parents and out_dir != default_root:
             raise ValueError(f"report_dir must stay under {default_root}: {out_dir}")
+        if port not in guard.WHITELIST_PORTS:
+            raise ValueError(f"port {port} outside real.guard whitelist {guard.WHITELIST_PORTS}")
         exe = Path(env["exe"]).resolve()
         dll_dir = Path(env["installed_bin"]).resolve()
         if not exe.is_file():
