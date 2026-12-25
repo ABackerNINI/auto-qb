@@ -1,0 +1,15 @@
+key: docs-pitfall-index-pointer-cleanup
+topic: docs-pitfall-index-pointer-cleanup
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-26 00:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '坑档索引退役指针清尾随本专题入库: SKILL/instructions/attachment/doc-forms 四载体换 kb.find 口径并补必选类参数形态, PORTING.md 移植段重写为 pitfalls/_data yaml 口径, 守阵负钉退役指针回潮; 评审轮 1 两条 major(kb.find 形态缺类参数/PORTING 漏网)修复后自查闭合(24 行, 低于 100 上限), 全库退役名 grep 验收活载体零残留, kb.check/doc.links/cap 全绿, 全量闸门绿(见 kb.baseline); 坑档 drift-grep-md 复发+1(26-12-04 U8 清理波漏规则载体与守阵正向钉为根因)'
+hold: ''
+checksum: baacacec73a2b8dd38447e2a1ddbb11f73b3d0c1f9a00d8e54dd5bc24d3b27c1

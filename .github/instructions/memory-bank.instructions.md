@@ -10,14 +10,14 @@ applyTo: 'memory-bank/**'
 > 完整规程(会话两端 / 立档阈值 / cap 分级 / 三行头规格)在 [memory-bank skill](../../.agents/skills/memory-bank/SKILL.md)。
 > 本文件只做路由与结构一览, 不复述任何细则。
 
-## 检索纪律(三步, 2026-11-08 起)
+## 检索纪律(三步, 2026-12-04 换轨 kb.find)
 
 1. `commands run kb.active` —— 最近会话滚动状态
-2. [memory-bank/README.md](../../memory-bank/README.md) 细路由 —— 按任务选目录/文档
-3. `grep -rn "<词>" memory-bank/` —— 兜底(不确定关键词时); **禁止整读**
+2. `commands run kb.find <类> "<现象句>"` —— 坑档现象句单跳检索(类必选; 条目 yaml 是唯一权威; `--classes` 看七类)
+3. [memory-bank/README.md](../../memory-bank/README.md) 细路由 —— 按任务选目录/文档; 不确定关键词时 `grep -rn "<词>" memory-bank/` 兜底, **禁止整读**
 
 ❌「read ALL memory bank files at the start of every task」是旧版口径, **已废弃**(记录层四工位零索引, 检索只走上面三步)。
-动代码前先扫 `pitfalls/_index.md` —— 全库唯一幸存的生成索引(改码前扫陷阱, grep 替代不了)。
+动代码前先 `kb.find <类> "<现象句>"` 扫坑档(改码前扫陷阱; 坑档索引已退役: 原 `_index.md` 生成物已删, 条目 yaml 是唯一权威)。
 
 ## 当前结构(2026-11-08 重构后)
 
@@ -27,7 +27,7 @@ memory-bank/
   active-context/                  # 会话切片 YY-MM-DD-HHMM-<slug>.md (kb.active 读)
   architecture/                    # 架构六包 (入口 overview.md)
   conventions/                     # 协议单点 (doc-forms / webui / code-style / collaboration…)
-  pitfalls/                        # 坑档 <类>/<主题>.md; _index.md 是生成物 (kb.index 重建, 勿手改)
+  pitfalls/                        # 坑档 _data/ (yaml 条目唯一权威; FTS5 检索库读时重建, 检索走 kb.find)
   projectbrief.md                  # 项目定位 / 范围 / 领域
   issues/ plans/ reports/ tasks/   # 记录层四工位 (历史件冻结; 检索 = grep + kb.nav(人))
   testing/                         # baseline.md · real-machine.md · baselines/ (冻结快照)

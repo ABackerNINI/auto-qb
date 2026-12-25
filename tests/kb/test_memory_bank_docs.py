@@ -811,6 +811,9 @@ def test_memory_bank_instructions_match_current_structure() -> None:
     根 AGENTS.md + memory-bank/README.md, 本文件只留检索纪律三步 + 目录一览 + 机检两行;
     针列表同步换掉 `先索引`(→ `kb.active` 三步) / `CAP_POLICY` / `activeContext.md` / `gen_active_recent.py`,
     并加**负钉**: 旧口径「先索引」与旧目录名 `activeContext` 不得回潮。
+    2026-12-26: 坑档索引退役(2026-12-04, 计划 26-12-04-0912)清尾 —— 检索纪律三步对齐
+    AGENTS.md/README 现行口径(`kb.active` → `kb.find` → README 细路由); 正钉
+    `pitfalls/_index.md`(全库唯一幸存生成索引) 换 `kb.find`, 负钉退役索引指针不得回潮。
     WARN: 仍是**自动注入的规则载体**, 不是纯指针 —— 检索纪律这条最贵的失败模式必须在手边。
     """
     path = ROOT / ".github" / "instructions" / "memory-bank.instructions.md"
@@ -820,20 +823,22 @@ def test_memory_bank_instructions_match_current_structure() -> None:
     # 不能直接查 "read ALL memory bank files": 本文件**引用了这句当反例**并标注废弃,
     # 子串必然存在 —— 第一版守卫就是这么自己把自己判红的(与「os.path.normcase 写在
     # docstring 里当反例」是同一类坑)。改查旧版**祈使句的独有尾巴**。
-    assert "this is not optional" not in text, ("旧版反模式的祈使句回潮了: 检索纪律已换轨为 kb.active → README → grep")
+    assert "this is not optional" not in text, ("旧版反模式的祈使句回潮了: 检索纪律已换轨为 kb.active → kb.find → README 细路由")
     assert "已废弃" in text, "引用旧反模式时必须同时标注它已废弃"
     for needle in (
         "applyTo: 'memory-bank/**'",  # 仍是规则载体(机制本身, 不能外迁)
         "kb.active",  # 检索纪律第一步(D13 换轨): 最贵的失败模式, 必须在手边
         "memory-bank/README.md",  # 口径单点之一(库内细路由)
         ".agents/skills/memory-bank/SKILL.md",  # 指向完整规程
-        "pitfalls/_index.md",  # 全库唯一幸存生成索引
+        "kb.find",  # 坑档现象句检索单点(2026-12-26 索引退役清尾换轨)
         "active-context/",  # 当前目录名(2026-11-08 更名)
     ):
         assert needle in text, f"memory-bank.instructions.md 缺少 `{needle}`"
     # 负钉: 旧检索口径与旧目录名不得回潮(2026-11-08 D13)。
-    assert "先索引" not in text, "旧检索口径「先索引」回潮了 —— 换轨后应为 kb.active → README → grep 兜底"
+    assert "先索引" not in text, "旧检索口径「先索引」回潮了 —— 换轨后应为 kb.active → kb.find → README 细路由(grep 兜底)"
     assert "activeContext" not in text, "旧目录名 activeContext 回潮了 —— 已更名 active-context/"
+    # 负钉: 退役坑档索引指针不得回潮(2026-12-04 退役, 2026-12-26 清尾)。
+    assert "pitfalls/_index.md" not in text, "退役坑档索引指针回潮了 —— _index.md 生成物已删, 坑档检索走 kb.find(条目 yaml 是唯一权威)"
 
 
 def test_skill_cap_table_matches_cap_policy() -> None:

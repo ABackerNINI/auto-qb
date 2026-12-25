@@ -10,8 +10,8 @@
 本 skill 是**自足**的: 一切脚本在 `scripts/`, 常量单点 `_common.py`, 不出现项目名、不假定安装深度
 (仓库根靠 `.git` 向上探测)。场景测试在 `tests/`(2026-12-07 起): kb 包配置与项目绑定配置由
 `tests/fixtures/` 自带, 不读宿主项目的 `.commands/` 或 `config/project.toml`, 所以拷过去就能跑 ——
-只要求 commands 引擎同轨安装。2026-11-08 重构后生成器只剩 `gen_kb_index.py`(仅 pitfalls 一族有生成索引,
-其余族的 `_index` 已退役) —— 生成物集合不再有 skill 外部依赖。
+只要求 commands 引擎同轨安装。生成索引已全部退役(2026-11-08 四工位 `_index`、2026-12-04 坑档
+`_index.md`), `kb.index` 收缩为兼容空跑入口(gen_all 生成集合为空) —— 生成物集合不再有 skill 外部依赖。
 
 时间戳一律 **UTC+8 naive 墙钟**(`scripts/timekit.py` 单点), 与机器时区无关。
 
@@ -21,12 +21,12 @@
    `~/.workbuddy-ai/skills/memory-bank/`。`scripts/` 整目录带走即可 —— `check_kb_structure.py` /
    `check_doc_links.py` / `timekit.py` / `gen_*.py` / `nav_*.py` 全在里面。
 2. **建 KB 骨架**: 建 `memory-bank/` 与各目录 —— `tasks/` `plans/` `reports/`
-   `issues/` `pitfalls/<类>/` `testing/baselines/` 等 (`active-context/` 只放冻结存量切片供读, 新机制零写入、
-   不建新切片); 索引目录(现仅 pitfalls)放一份 `_about.md`(三行头) ——
-   **空库阶段 `_about.md` 里不要预挂类级 `_index.md` 链接**(空类目录不生成类级索引, 挂了 `doc.links` 必红;
-   写入第一份坑档并重跑 `kb.index` 后再挂);
+   `issues/` `pitfalls/_data/<类>/` `testing/baselines/` 等 (`active-context/` 只放冻结存量切片供读, 新机制零写入、
+   不建新切片); 坑档条目 yaml 落 `pitfalls/_data/<类>/`(类枚举单点 `PITFALL_CLASSES`, 条目 yaml 是唯一权威,
+   没有 `_index.md`/`_about.md` 生成物 —— 2026-12-04 起坑档索引整体退役);
    手写 `memory-bank/README.md` 细路由(它不被生成, 是路由单点)。
-3. **首次生成**: 跑 `commands run kb.index` 重建 pitfalls 的 `_index.md`(全库唯一生成索引)。
+3. **无需生成步骤**: 生成索引已全部退役, 坑档检索走 `commands run kb.find <类> "<现象句>"`(FTS5 检索库
+   读时重建, 不入库); 旧口径「跑 `kb.index` 重建 `_index.md`」已失效。
 
 > 上面只是最小内核。**全量轨道**照「移植单位清单表」逐行走; 配置填空照「模板清单」复制改名;
 > 按项目现状选路径走「双场景指导」。skill 拷过去但 `config/project.toml` 不建也能跑 ——
@@ -40,7 +40,7 @@
 
 | # | 移植单位 | 拷什么 | 改什么配置 | 建什么数据件 | 跑什么验收 |
 |---|---|---|---|---|---|
-| 1 | memory-bank skill 目录 | `.agents/skills/memory-bank/` 整目录(`scripts/` 全带走)→ 目标项目同名路径或用户级 skills 目录 | 建并填 `<skill>/config/project.toml`(`[domains]` / `[siblings]`; 填法见「双场景指导·领域枚举对齐」) | `memory-bank/` 目录骨架(`tasks/` `plans/` `reports/` `issues/` `pitfalls/<类>/` `testing/baselines/` 等; `active-context/` 仅冻结存量切片可读、不建新切片; 类枚举单点 `PITFALL_CLASSES`, 索引目录放 `_about.md` 三行头) + 手写 `memory-bank/README.md` 细路由 | `kb.time` 三行正常(UTC+8); `kb.check` 空库绿; `kb.new task` 建档成功(领域枚举/查重生效); `pytest <skill>/tests` 绿(场景套件自包含, 只要求 commands 引擎同轨) |
+| 1 | memory-bank skill 目录 | `.agents/skills/memory-bank/` 整目录(`scripts/` 全带走)→ 目标项目同名路径或用户级 skills 目录 | 建并填 `<skill>/config/project.toml`(`[domains]` / `[siblings]`; 填法见「双场景指导·领域枚举对齐」) | `memory-bank/` 目录骨架(`tasks/` `plans/` `reports/` `issues/` `pitfalls/_data/<类>/` `testing/baselines/` 等; `active-context/` 仅冻结存量切片可读、不建新切片; 类枚举单点 `PITFALL_CLASSES`, 坑档条目 yaml 落 `pitfalls/_data/<类>/`) + 手写 `memory-bank/README.md` 细路由 | `kb.time` 三行正常(UTC+8); `kb.check` 空库绿; `kb.new task` 建档成功(领域枚举/查重生效); `pytest <skill>/tests` 绿(场景套件自包含, 只要求 commands 引擎同轨) |
 | 2 | commands 引擎 | `.agents/skills/commands/` 整目录 | 无引擎级配置; 各包配置见下行 | 无 | `commands list` 列得出包; `commands run kb.check` 经引擎跑通(`<skill-dir:NAME>` 占位符解析, 项目级 `.agents/skills/` 优先、用户级兜底) |
 | 3 | `.commands/` 包 | 按需拷 `my-commit-flow/` `test/` `kb/` `review/` 各包(`scripts/` 与模板一并); **test 包例外: 只取它的 `config.minimal.toml` 起步, 原包脚本深度项目绑定不移植**(见「双场景指导·与既有测试套共存」) | 每包照「模板清单」的 `config.minimal.toml` 复制 → 改名(`config.toml`; my-commit-flow 改名 `.my-commit-flow.toml`)→ 逐节填空 | review 包另建 `lane.toml`(只做存量评审才建, 见「双场景指导·存量评审 lane」) | 各包脚本 `--help`; 预检 `--dry-run`; 起步闸门手工跑一遍绿 |
 | 4 | sync 脚本 | 项目根 `scripts/sync_agent_skills.py` | 排除表与链接目标改成本项目值(本项目实例: `.agents/skills/.config/sync.toml` 的 `[exclude] names` / `[link_targets] paths`, 2026-11-17 S9 已落地; 口径见「配置落点与命名口径」) | 链接目标目录(本项目实例: `.codebuddy/skills/`) | 跑一遍后 `ls` 链接目标可见各 skill 链接 |
@@ -203,7 +203,7 @@ git 保证仓库相对)。
 ## 移植后自查
 
 - `commands run kb.time` 三行输出正常(UTC+8, 与机器时区无关)。
-- `commands run kb.check` 绿: 索引 == 生成结果 + 日期守卫无违规 + 切片结构 OK。(空库骨架首跑
+- `commands run kb.check` 绿: 日期守卫无违规 + 切片结构 OK(生成索引已全部退役, 无生成面可比对; 空库骨架首跑
   恒绿; fail-closed 守卫都已摘出默认链, 见上「项目可选守卫勿默认移植」。)
 - `commands run doc.links` 绿: 无坏链。
 - my-commit-flow 体检(`python3 <my-commit-flow 包>/scripts/_pipeline.py --show-config`, 不走 commands
