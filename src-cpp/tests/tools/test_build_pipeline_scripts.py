@@ -481,6 +481,19 @@ def test_doctor_build_env_creates_binary_cache_online(tmp_path, monkeypatch):
     assert binary_cache == cache / "vcpkg-binary-cache"
 
 
+def test_configure_stdio_reconfigures_for_cp1252(monkeypatch):
+    calls = []
+
+    class FakeStream:
+        def reconfigure(self, **kw):
+            calls.append(kw)
+
+    monkeypatch.setattr(doctor.sys, "stdout", FakeStream())
+    monkeypatch.setattr(doctor.sys, "stderr", FakeStream())
+    doctor.configure_stdio()
+    assert calls == [{"encoding": "utf-8", "errors": "replace"}] * 2
+
+
 def test_capture_dev_env_normalizes_mixed_case_path(tmp_path, monkeypatch):
     vs = tmp_path / "VS"
     (vs / "Common7" / "Tools").mkdir(parents=True)
@@ -511,3 +524,4 @@ def test_configure_online_clears_stale_offline_manifest_mode(tmp_path, monkeypat
     assert "-U" in seen["cmd"] and "VCPKG_MANIFEST_MODE" in seen["cmd"]
     assert "-U" in seen["cmd"] and "CMAKE_PREFIX_PATH" in seen["cmd"]
     assert "-DVCPKG_MANIFEST_MODE=OFF" not in seen["cmd"]
+    assert seen["env"]["PYTHONIOENCODING"] == "utf-8"

@@ -55,6 +55,16 @@ class DoctorError(RuntimeError):
     """Actionable failure; printed as [FAIL] and exits non-zero."""
 
 
+def configure_stdio() -> None:
+    """Avoid UnicodeEncodeError on Windows CI consoles defaulting to cp1252."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def run_text(cmd: list[str] | str, *, shell: bool = False, env: dict[str, str] | None = None,
              timeout: int = 60, encoding: str | None = None) -> tuple[int, str]:
     enc = encoding or ("mbcs" if os.name == "nt" else "utf-8")
@@ -678,6 +688,7 @@ def check_env(preset: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preset", default=default_preset(), help="CMake preset name (default: OS-specific)")
     parser.add_argument("--triplet", default="", help="vcpkg triplet (default: x64-windows / x64-linux)")

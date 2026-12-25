@@ -49,6 +49,8 @@ def injected_env(env: dict[str, object]) -> dict[str, str]:
     child["VCPKG_ROOT"] = str(env["vcpkg_root"])
     child["VCPKG_MANIFEST_DIR"] = str(env["manifest_dir"])
     child["VCPKG_DEFAULT_BINARY_CACHE"] = str(env["binary_cache"])
+    # 子进程 Python 脚本同样可能打印中文路径/异常；避免继承宿主 cp1252 控制台编码。
+    child["PYTHONIOENCODING"] = "utf-8"
     # 离线分支禁止 vcpkg 再去 GitHub 下载 cmake/7z 等工具：直接使用 doctor
     # 探测到的 VS CMake 4.3.1 + Ninja。在线分支(CI)仍由 vcpkg 自行管理工具。
     if env["dependency_source"] == "offline":
@@ -111,6 +113,7 @@ def cmake_configure(env: dict[str, object], extra: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    doctor.configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preset", default=doctor.default_preset())
     parser.add_argument("--offline", action="store_true")

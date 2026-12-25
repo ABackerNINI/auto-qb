@@ -11,5 +11,10 @@ events:
   step: ''
   from: ''
   to: '真实 GitHub Actions 暴露的两处 runner 适配缺陷: doctor.capture_dev_env 对 set 输出键名大小写敏感(GitHub runner 输出 Path，本机 PATH)致 MSVC 2022 cpp.doctor 失败；pytest src-cpp/tests/tools 在 Linux CI 上 3 例因 Windows 盘符参数与物理 qB 环境白名单假设失败。修复后本地 78 passed、Linux 容器 76 passed/1 skipped、Windows cpp.verify 33/33'
+- time: 2026-12-26 04:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: de918efd 实跑后 MSVC doctor 通过但 cp1252 控制台打印中文环境指纹触发 UnicodeEncodeError；新增 doctor.configure_stdio() 并在 5 个 build 入口统一 UTF-8 重配，补回归单测；PYTHONIOENCODING=cp1252 实测通过，工具链单测 79 passed
 hold: ''
-checksum: 16e5a4d2cb65c36e776c50425ed3122659008009ca008ae2b5a324476d45e799
+checksum: 964d2e0fac6cc40f3b60de7e37c571c5da62324dab0449f08e2f51207f7927d6

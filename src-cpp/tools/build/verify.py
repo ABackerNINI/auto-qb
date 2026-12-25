@@ -36,6 +36,7 @@ def run_step(label: str, cmd: list[str], *, cwd: Path, env: dict[str, str] | Non
 
 
 def main(argv: list[str] | None = None) -> int:
+    doctor.configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preset", default=doctor.default_preset())
     parser.add_argument("--offline", action="store_true")

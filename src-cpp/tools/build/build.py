@@ -17,6 +17,7 @@ CPP_DIR = doctor.CPP_DIR
 
 
 def main(argv: list[str] | None = None) -> int:
+    doctor.configure_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preset", default=doctor.default_preset())
     parser.add_argument("--parallel", type=int, default=2)
