@@ -5,6 +5,9 @@ function(auto_qb_add_test name source)
     target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(${name} PRIVATE auto_qb_core)
     target_link_libraries(${name} PRIVATE auto_qb_compile_options)
+    if(WIN32 AND COMMAND auto_qb_copy_runtime_dlls)
+        auto_qb_copy_runtime_dlls(${name})
+    endif()
 endfunction()
 
 auto_qb_add_test(test_config_validation unit/test_config_validation.cpp)
@@ -32,6 +35,7 @@ auto_qb_add_test(test_qb_client unit/test_qb_client.cpp)
 add_test(NAME qb_client COMMAND test_qb_client)
 
 auto_qb_add_test(test_golden_replay unit/test_golden_replay.cpp)
+target_link_libraries(test_golden_replay PRIVATE auto_qb_hr)
 add_test(NAME golden_replay COMMAND test_golden_replay "${CMAKE_SOURCE_DIR}/tests/golden")
 set_tests_properties(golden_replay PROPERTIES TIMEOUT 30)
 
@@ -106,6 +110,9 @@ add_test(NAME idle_rss COMMAND test_idle_rss)
 add_executable(test_cli_smoke unit/test_cli_smoke.cpp)
 target_include_directories(test_cli_smoke PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(test_cli_smoke PRIVATE auto_qb_app auto_qb_compile_options)
+if(WIN32 AND COMMAND auto_qb_copy_runtime_dlls)
+    auto_qb_copy_runtime_dlls(test_cli_smoke)
+endif()
 add_test(NAME cli_smoke COMMAND test_cli_smoke)
 
 add_test(

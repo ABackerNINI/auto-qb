@@ -1,0 +1,15 @@
+key: cpp-win-config-persistence-crash
+topic: cpp-win-config-persistence-crash
+plan: ''
+issues:
+- memory-bank/issues/26-12-26-0000-test-cpp-win-config-persistence-crash.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-26 00:00
+events: []
+hold: ''
+checksum: 335cbd5a9981f4db6b2b45291085732ffdb30c1e6ffeb089c24916f903724ac7

@@ -64,9 +64,16 @@ auto_qb_module(platform
 target_link_libraries(auto_qb_platform PUBLIC auto_qb_contracts spdlog::spdlog httplib::httplib ryml::ryml)
 find_package(OpenSSL QUIET)
 if(OpenSSL_FOUND)
+    set(AUTO_QB_HTTPS_ENABLED ON CACHE INTERNAL "HTTPS support compiled into auto_qb_platform")
     # HTTPS support for cpp-httplib (certificate + hostname verification enabled in http_client.cpp).
     target_compile_definitions(auto_qb_platform PUBLIC CPPHTTPLIB_OPENSSL_SUPPORT)
     target_link_libraries(auto_qb_platform PUBLIC OpenSSL::SSL OpenSSL::Crypto)
+else()
+    set(AUTO_QB_HTTPS_ENABLED OFF CACHE INTERNAL "HTTPS support compiled into auto_qb_platform")
+    message(STATUS "OpenSSL not found: HTTPS support is OFF (HTTP-only build). "
+                   "To enable HTTPS, install OpenSSL and configure with "
+                   "-DVCPKG_MANIFEST_FEATURES=https (online OpenSSL port required); "
+                   "packaging an HTTP-only online build requires --allow-insecure-http.")
 endif()
 if(WIN32)
     target_sources(auto_qb_platform PRIVATE
@@ -149,8 +156,38 @@ add_library(auto_qb_app STATIC apps/auto_qb/app.cpp apps/auto_qb/app.hpp)
 target_include_directories(auto_qb_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/apps/auto_qb" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(auto_qb_app PUBLIC auto_qb_core CLI11::CLI11)
 
+# Windows 运行期 DLL 就近拷贝: 主程序与测试可执行文件不依赖手工 PATH 即可启动,
+# 消除 "找不到 spdlog.dll / brotlidec.dll" 系统弹窗。DLL 来源由 doctor/configure 注入
+# AUTO_QB_RUNTIME_DLL_DIR; 在线 vcpkg 路径回落 VCPKG_INSTALLED_DIR/<triplet>/bin。
+if(WIN32)
+    if(DEFINED AUTO_QB_RUNTIME_DLL_DIR AND AUTO_QB_RUNTIME_DLL_DIR)
+        set(_aqb_dll_dir "${AUTO_QB_RUNTIME_DLL_DIR}")
+    elseif(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
+        set(_aqb_dll_dir "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin")
+    else()
+        set(_aqb_dll_dir "")
+    endif()
+    function(auto_qb_copy_runtime_dlls target)
+        if(NOT _aqb_dll_dir)
+            return()
+        endif()
+        file(GLOB _aqb_runtime_dlls "${_aqb_dll_dir}/*.dll")
+        if(NOT _aqb_runtime_dlls)
+            return()
+        endif()
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    ${_aqb_runtime_dlls} $<TARGET_FILE_DIR:${target}>
+            COMMENT "Copy runtime DLLs next to ${target}"
+            VERBATIM)
+    endfunction()
+endif()
+
 add_executable(auto-qb apps/auto_qb/main.cpp)
 target_link_libraries(auto-qb PRIVATE auto_qb_app)
+if(WIN32)
+    auto_qb_copy_runtime_dlls(auto-qb)
+endif()
 
 enable_testing()
 add_subdirectory(tests)

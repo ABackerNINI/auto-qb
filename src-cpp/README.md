@@ -58,7 +58,15 @@
 
 目录边界见 `ARCHITECTURE.md`：`modules/<module>/{include,src}` 每模块一个静态库目标 `auto_qb_<module>`，`auto_qb_core` 为聚合接口库，组合根在 `apps/auto_qb`，测试在 `tests/`。
 
-依赖用 vcpkg manifest（`vcpkg.json`）锁定 baseline 与 `spdlog` / `CLI11` / `ryml` / `cpp-httplib` / `nlohmann-json`；Windows 额外声明 `openssl`，Linux 使用系统 OpenSSL 开发包（Ubuntu 安装 `libssl-dev`）。CMake 在找到 OpenSSL 时定义 `CPPHTTPLIB_OPENSSL_SUPPORT`，qB 地址可用显式 `https://` 且默认校验服务器证书；非回环主机使用明文 `http://` 时启动会输出安全警告。CMake 版本从 `../src/auto_qb/__init__.py` 的 `__version__` 生成 `build/generated/auto_qb/version.hpp`，因此 configure 需要仓库完整布局。
+### 依赖与离线回退（单一 manifest）
+
+依赖版本只认 `src-cpp/vcpkg.json`：`builtin-baseline` 固定为 `989f06315183e19eab89fec6727d81442cc5a413` + 5 条 `overrides`，默认依赖 `spdlog` / `CLI11` / `ryml` / `cpp-httplib` / `nlohmann-json`，不再存在第二份 manifest。Windows 的 `openssl` 已移入可选 `https` feature，默认离线路径不拉 OpenSSL；`test_golden_replay` 复用 `auto_qb_hr` 的可移植 `sha256_hex`，因此全量 CTest 不依赖 OpenSSL。
+
+- **在线优先**：使用同一 baseline 的 GitHub builtin registry + binary cache；`cpp.doctor` 把 `vcpkg.json` 原样复制到 `%LOCALAPPDATA%/auto-qb-cpp/cache/manifest-online` 作为 `VCPKG_MANIFEST_DIR`，避免仓库内出现离线 registry 配置。
+- **离线回退**：仓库内只存归档 `vendor/vcpkg-offline/registry-989f0631.tar.gz`（同一 baseline `989f0631…` 的 `ports/`+`versions/`）、9 个 `overlay-ports/`、`downloads/` 源码归档，以及 Windows x64 Release 预编译依赖树归档 `installed-x64-windows-release.tar.gz`（本机无法获取 vcpkg 构建期工具归档时使用）。`cpp.doctor` 校验快照后按需解压 registry 与预编译树到机器共享缓存 `%LOCALAPPDATA%/auto-qb-cpp/cache/`，并从 `vendor/vcpkg-offline/vcpkg-configuration.template.json` 渲染生成 `manifest-offline/vcpkg-configuration.json`（`default-registry` 指向本地 filesystem 快照）。在线/离线两路均从**同一 baseline commit** 解析依赖版本。
+- **完整性校验**：`vendor/vcpkg-offline/SHA256SUMS` 逐项覆盖全部离线文件；`cpp.doctor --check` 重验清单与全部快照文件，哈希不符或预编译树不完整即 fail-fast，不静默降级到未钉版本。许可清单见 `vendor/vcpkg-offline/THIRD-PARTY-NOTICES.md`（msys2 等构建期工具不入发行包）。
+
+CMake 在找到 OpenSSL 时定义 `CPPHTTPLIB_OPENSSL_SUPPORT` 并链接 `OpenSSL::SSL` / `OpenSSL::Crypto`（qB 地址可用显式 `https://` 且默认校验服务器证书；非回环主机使用明文 `http://` 时启动会输出安全警告）；未找到时输出显式 STATUS 提示 HTTPS 关闭及启用方式。需要 HTTPS 时在线解析 OpenSSL 并配置 `-DVCPKG_MANIFEST_FEATURES=https`（Linux 可用系统 `libssl-dev`）。CMake 版本从 `../src/auto_qb/__init__.py` 的 `__version__` 生成 `build/generated/auto_qb/version.hpp`，因此 configure 需要仓库完整布局。
 
 在 Linux（CMake >=3.25、Ninja、vcpkg）上：
 
@@ -71,7 +79,7 @@ ctest --test-dir build --output-on-failure
 ./build/auto-qb --version
 ```
 
-也可用预设：`cmake --preset linux-release`、`cmake --build --preset linux-release`、`ctest --preset linux-release`（Windows 用 `windows-msvc`，需先进入 MSVC 开发者环境并设置 `VCPKG_ROOT`）。
+也可用预设：`cmake --preset linux-release`、`cmake --build --preset linux-release`、`ctest --preset linux-release`（Windows 用 `windows-msvc`，需先进入 MSVC 开发者环境并设置 `VCPKG_ROOT`；离线构建额外设置 `VCPKG_DOWNLOADS=%CD%\src-cpp\vendor\vcpkg-offline\downloads`）。
 
 ### 覆盖率采集与门禁
 

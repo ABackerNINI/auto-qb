@@ -8,17 +8,16 @@
 #include <filesystem>
 #include <fstream>
 #include <httplib.h>
-#include <iomanip>
 #include <map>
 #include <mutex>
 #include <nlohmann/json.hpp>
-#include <openssl/evp.h>
 #include <set>
 #include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "auto_qb/hr/bencode.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
@@ -56,34 +55,7 @@ std::string fixture_response(const std::filesystem::path& golden, const std::str
 }
 
 std::string sha256_file(const std::filesystem::path& path) {
-    std::ifstream input(path, std::ios::binary);
-    if (!input) throw std::runtime_error("cannot hash " + path.string());
-    EVP_MD_CTX* context = EVP_MD_CTX_new();
-    if (!context) throw std::runtime_error("cannot create SHA-256 context");
-    try {
-        if (EVP_DigestInit_ex(context, EVP_sha256(), nullptr) != 1)
-            throw std::runtime_error("SHA-256 init failed");
-        char buffer[4096];
-        while (input) {
-            input.read(buffer, sizeof(buffer));
-            const auto count = static_cast<std::size_t>(input.gcount());
-            if (count && EVP_DigestUpdate(context, buffer, count) != 1)
-                throw std::runtime_error("SHA-256 update failed");
-        }
-        unsigned char digest[EVP_MAX_MD_SIZE]{};
-        unsigned int length = 0;
-        if (EVP_DigestFinal_ex(context, digest, &length) != 1)
-            throw std::runtime_error("SHA-256 final failed");
-        std::ostringstream out;
-        out << std::hex << std::setfill('0');
-        for (unsigned int i = 0; i < length; ++i)
-            out << std::setw(2) << static_cast<unsigned>(digest[i]);
-        EVP_MD_CTX_free(context);
-        return out.str();
-    } catch (...) {
-        EVP_MD_CTX_free(context);
-        throw;
-    }
+    return auto_qb::hr::sha256_hex(read_file(path));
 }
 
 bool is_safe_manifest_path(const std::string& value) {

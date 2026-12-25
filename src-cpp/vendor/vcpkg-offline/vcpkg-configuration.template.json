@@ -1,0 +1,10 @@
+{
+  "default-registry": {
+    "kind": "filesystem",
+    "baseline": "989f06315183e19eab89fec6727d81442cc5a413",
+    "path": "<REGISTRY_CACHE>"
+  },
+  "overlay-ports": [
+    "<OVERLAY_PORTS>"
+  ]
+}

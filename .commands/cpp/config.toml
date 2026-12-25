@@ -1,0 +1,47 @@
+[pack]
+tier = 2
+name      = "cpp"
+when      = "C++ 工具链探测、构建、测试、打包与真机验收"
+confirmed = true
+
+[tasks."cpp.doctor"]
+script  = "cpp_doctor.py"
+timeout = 300
+when    = "自动探测 VS/CMake/Ninja/vcpkg 并生成 env.json 环境指纹"
+note    = "零手配 VCPKG_ROOT/PATH；--offline/--online 显式覆盖依赖来源，--check 只校验已有指纹；同一脚本供 CI 双端调用"
+
+[tasks."cpp.configure"]
+script  = "cpp_configure.py"
+timeout = 3600
+when    = "先 doctor 再 cmake --preset，注入探测到的工具链与 vcpkg manifest"
+note    = "通过 Python 包装脚本注入 VsDevCmd/VCPKG_ROOT/VCPKG_MANIFEST_DIR，避开 cmd.exe 长命令与引号陷阱；在线解析失败且有受控离线快照时自动回退同一 baseline"
+
+[tasks."cpp.build"]
+script  = "cpp_build.py"
+timeout = 3600
+when    = "用 env.json 注入的环境构建 C++ preset"
+note    = "默认 --parallel 2，可 -- --target <name> 透传 cmake --build 参数"
+
+[tasks."cpp.test"]
+script  = "cpp_test.py"
+timeout = 900
+when    = "运行全量 CTest 并输出失败详情"
+note    = "自动把 installed_bin 注入 PATH，避免 Windows 下 brotli/fmt/spdlog DLL 找不到"
+
+[tasks."cpp.verify"]
+script  = "cpp_verify.py"
+timeout = 3600
+when    = "默认门：doctor+configure+build+ctest+Golden+依赖方向守卫+--version 冒烟"
+note    = "不含真机性能判定，不淡化 5000 种子/webui 501 阻塞；与 CI cpp-skeleton 同源"
+
+[tasks."cpp.package"]
+script  = "cpp_package.py"
+timeout = 900
+when    = "产出自包含部署 zip（exe + 运行期 DLL + 静态前端 + 第三方许可）"
+note    = "调用 src-cpp/tools/package.py --env <env.json>；不触发 Release 或 Python 退场"
+
+[tasks."cpp.accept"]
+script  = "cpp_accept.py"
+timeout = 3600
+when    = "显式真机验收配方（不进默认门，结束后清理种子与实例）"
+note    = "调用 src-cpp/tools/acceptance/run.py --env <env.json>；沿用 qbt_instance.py 与 real.guard 白名单"

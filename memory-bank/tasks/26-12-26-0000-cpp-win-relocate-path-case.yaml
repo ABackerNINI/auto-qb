@@ -1,0 +1,15 @@
+key: cpp-win-relocate-path-case
+topic: cpp-win-relocate-path-case
+plan: ''
+issues:
+- memory-bank/issues/26-12-26-0000-test-cpp-win-relocate-path-case.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-26 00:00
+events: []
+hold: ''
+checksum: 03925d41c3a794ad6ab63ba3c904aa369089a9fb8b2174f336593b30b00eb3fa

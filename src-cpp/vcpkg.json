@@ -7,9 +7,16 @@
     "cli11",
     "ryml",
     "cpp-httplib",
-    { "name": "openssl", "platform": "windows" },
     "nlohmann-json"
   ],
+  "features": {
+    "https": {
+      "description": "Optional HTTPS support via OpenSSL (not part of the offline snapshot)",
+      "dependencies": [
+        { "name": "openssl", "platform": "windows" }
+      ]
+    }
+  },
   "overrides": [
     { "name": "spdlog", "version-semver": "1.17.0" },
     { "name": "cli11", "version": "2.7.2" },

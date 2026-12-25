@@ -181,7 +181,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, label: GCC 13, preset: linux-release, cc: gcc-13, cxx: g++-13 }
+          - { os: ubuntu-24.04, label: GCC 13, preset: linux-release }
           - { os: windows-2022, label: MSVC 2022, preset: windows-msvc }
 
     env:
@@ -200,21 +200,6 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build g++-13 gcc-13 libssl-dev
 
-      - name: Enable MSVC developer environment
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $install = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (-not $install) { throw "Visual Studio C++ toolchain not found" }
-          $devcmd = Join-Path $install "Common7\Tools\VsDevCmd.bat"
-          $lines = cmd /c "`"$devcmd`" -arch=x64 -host_arch=x64 -no_logo && set"
-          foreach ($line in $lines) {
-            if ($line -match '^([^=]+)=(.*)$') {
-              Add-Content -Path $env:GITHUB_ENV -Value ($Matches[1] + "=" + $Matches[2])
-            }
-          }
-
       - name: Bootstrap vcpkg at manifest baseline
         shell: bash
         run: |
@@ -228,18 +213,18 @@ jobs:
           fi
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
 
-      - name: Configure
-        shell: bash
-        env:
-          CC: ${{ matrix.cc }}
-          CXX: ${{ matrix.cxx }}
-        run: cmake --preset "${{ matrix.preset }}" -DCMAKE_BUILD_TYPE=Release
+      # 本地 cpp.verify 与 CI 双端调用同一份 tools/build 脚本；doctor 自动加载 VsDevCmd
+      # 与 vcpkg toolchain，CI 显式 --online 走固定 baseline 的 GitHub registry。
+      - name: Verify (doctor + configure + build + ctest + golden + dep guard + smoke)
+        run: python tools/build/verify.py --preset "${{ matrix.preset }}" --online --parallel 2
 
-      - name: Build
-        run: cmake --build --preset "${{ matrix.preset }}" --parallel 2
-
-      - name: Test
-        run: ctest --preset "${{ matrix.preset }}"
+      - name: Upload env.json fingerprint
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: cpp-env-${{ matrix.label }}
+          path: src-cpp/build/${{ matrix.preset }}/env.json
+          if-no-files-found: warn
 
   # W4 覆盖率门: 仅 Linux GCC/gcov 采集。核心 90%、外围 80%; 新领域模块必须显式分类。
   # 阈值按未舍入比率判定; gcov 采集失败或缺少 gcda 默认阻断, 不允许只写 warnings 后假绿。
@@ -275,29 +260,34 @@ jobs:
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
 
-      - name: Configure coverage build
-        shell: bash
-        env:
-          CC: gcc-13
-          CXX: g++-13
+      # 与本地 cpp.configure / cpp.build / cpp.test 同源；覆盖率阈值门保持不变。
+      - name: Doctor + configure coverage build
         run: |
-          cmake --preset linux-release \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DAUTO_QB_ENABLE_COVERAGE=ON
+          python tools/build/doctor.py --preset linux-release --online
+          python tools/build/configure.py --preset linux-release --online -- \
+            -DCMAKE_BUILD_TYPE=Debug -DAUTO_QB_ENABLE_COVERAGE=ON
 
       - name: Build coverage tests
-        run: cmake --build --preset linux-release --parallel 2
+        run: python tools/build/build.py --preset linux-release --parallel 2
 
       - name: Run coverage tests
-        run: ctest --preset linux-release --output-on-failure
+        run: python tools/build/test.py --preset linux-release
 
       - name: Enforce module coverage thresholds
-        run: cmake --build build --target coverage-gate
+        run: cmake --build build/linux-release --target coverage-gate
+
+      - name: Upload env.json fingerprint
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: cpp-env-coverage
+          path: src-cpp/build/linux-release/env.json
+          if-no-files-found: warn
 
       - name: Upload coverage reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cpp-coverage-report
-          path: src-cpp/build/coverage/
+          path: src-cpp/build/linux-release/coverage/
           if-no-files-found: warn
