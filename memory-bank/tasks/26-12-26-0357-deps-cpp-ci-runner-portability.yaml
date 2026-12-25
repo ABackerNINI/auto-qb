@@ -16,5 +16,10 @@ events:
   step: ''
   from: ''
   to: de918efd 实跑后 MSVC doctor 通过但 cp1252 控制台打印中文环境指纹触发 UnicodeEncodeError；新增 doctor.configure_stdio() 并在 5 个 build 入口统一 UTF-8 重配，补回归单测；PYTHONIOENCODING=cp1252 实测通过，工具链单测 79 passed
+- time: 2026-12-26 04:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 真实 GitHub Actions run 51842035144(47938fb7) 全量 10 job 全绿：cpp-skeleton GCC 13/MSVC 2022、cpp-coverage gate、Python 3.12/3.13 双端；三份 env.json artifact(cpp-env-GCC 13/cpp-env-MSVC 2022/cpp-env-coverage) 均 online/github、baseline 989f0631、vcpkg 2026-11-30；14 个干净 develop 克隆统一快进到 47938fb7 且 cpp.doctor 全绿，2 个非 develop/脏克隆跳过
 hold: ''
-checksum: 964d2e0fac6cc40f3b60de7e37c571c5da62324dab0449f08e2f51207f7927d6
+checksum: 3403e8a84a7d091e515188b4a6f5289cff78818ceea40b25c4a4010019270399
