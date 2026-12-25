@@ -518,5 +518,10 @@ events:
   step: ''
   from: ''
   to: 用 VS 自带 CMake/MSVC/vcpkg + 项目内离线 overlay ports 产出 Windows 原生 auto-qb.exe 并修复 5 处 MSVC/Windows/qB 204 登录兼容问题（未提交）；在测试 qB 56590 真机实测 10/5000 种子：10 种子 RSS 14.77MiB/峰值 17.39MiB、启动 1.175s、/api/state p95 16.73ms、CPU 0.47% 达标；5000 种子 RSS 中位 84.74MiB/峰值 209.45MiB（轮询后 175.34MiB）、启动 0.564s、p95 455.28ms、稳态 CPU 4.28% 未达标；提高规则预算至 tick=1s/max_tasks=500 后 60.87s 仅完成 887 标签约 14.8 tasks/s，未达 200/s；Windows 完整 CTest 因缺 OpenSSL 未编译、tests/real 冒烟未跑；已据实回写 src-cpp/ACCEPTANCE.md §2/§4、README 状态与 task acceptance blocked 证据；测试种子已 reset_fakes 清理
+- time: 2026-12-25 22:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 新增交接报告 memory-bank/reports/26-12-25-2140-report-cpp-core-rewrite-handoff.html，汇总提交基线、步骤状态、真机验收失败项、工具链与接手顺序；按文档评审修正4条发现并同步校正 src-cpp/ACCEPTANCE.md 的构建范围/提交状态与路由计数；kb.check 与文档评审自查闭合
 hold: ''
-checksum: 758e461320e9766b8b02ee8d1fd55657072cf38c1db88f7e53e703e2bd9c333c
+checksum: 395b2304487f1c2b950133bc8234989fa6a355b7c0971d62ba0f60fdbbe2997c

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>auto-qb 原生 C++ 重写交接报告</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="cpp-core-rewrite-handoff">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-25-2140">
+<meta name="doc-updated" content="26-12-25-2140">
+<meta name="doc-refs" content="">
+<meta name="doc-see" content="memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml, memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: cpp-core-rewrite-handoff</div>
+<h1>auto-qb 原生 C++ 重写交接报告</h1>
+<p class="lede">截至 2026-12-25 晚，auto-qb 原生 C++ 后端已经在 <code>develop</code> 落地可编译、可运行的主干；Windows 原生 <code>auto-qb.exe</code> 已产出并完成一轮真机验收。但 5000 种子性能指标与规则吞吐未达原计划门槛，<code>acceptance</code> 仍为 blocked，<code>rollout</code> 尚未启动。本报告是下一位接手者的现场快照。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-25-2140 · <b>doc-updated</b> 26-12-25-2140 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 本轮交接整理；基于任务档案 <code>cpp-core-rewrite</code>、计划 <code>26-12-24-0523</code>、<code>src-cpp/ARCHITECTURE.md</code>、<code>src-cpp/ACCEPTANCE.md</code> 与提交 <code>a019c279e</code> 后的真机实测结果。<br>
+  <b>现场基线</b> <code>develop</code> · <code>a019c279e</code>（已推送 gitee；工作树除本报告外干净）· 计划 In Progress
+</div>
+
+<h2><span class="no">§01</span>结论先行</h2>
+<ul>
+  <li><b class="good">主干已成型</b>：<code>src-cpp/</code> 已实现配置、qB 客户端、同步管线、状态存储、规则、维护/跳检、HR、分组、迁移、流量监控、限速策略、fuse、transfer、通知、WebUI 只读子集与最简 Win32 托盘；Linux VM 上累计 33/33 CTest 通过，覆盖率门禁 core 90.30% / peripheral 88.08%，静态 Golden 33 文件校验通过。</li>
+  <li><b class="wr">Windows 原生链路已打通一次实测</b>：用 Visual Studio 自带 CMake 4.3.1-msvc1、MSVC 19.52、vcpkg（离线 overlay ports）构建出 HTTP-only <code>auto-qb.exe</code>，在测试 qB 56590（v5.2.3）上跑过 10/5000 种子。</li>
+  <li><b class="good">10 种子空闲指标达标</b>：RSS 中位 14.77 MiB、峰值 17.39 MiB、启动 1.175 s、<code>/api/state</code> p95 16.73 ms、空闲 CPU 0.47%。</li>
+  <li><b class="bad">5000 种子与规则吞吐未达标</b>：RSS 中位 84.74 MiB（门槛 ≤50 MiB）、<code>/api/state</code> p95 455.28 ms（门槛 ≤200 ms）、稳态 CPU 4.28%（门槛 ≤1%）、规则吞吐约 14.8 tasks/s（目标 200 tasks/s；提高预算后仍只有 887/5000 标签/60.87 s）。</li>
+  <li><b>当前状态</b>：任务档案 <code>cpp-core-rewrite</code> 为 In Progress；<code>baseline</code>/<code>module-design</code>/<code>skeleton</code>/<code>engine-core</code> 为 done，<code>webui-parity</code>/<code>acceptance</code>/<code>rollout</code> 为 blocked。不要将 501 写路由桩计为 webui 完成，不要将未测项写成通过。</li>
+</ul>
+
+<h2><span class="no">§02</span>仓库与任务基线</h2>
+<table>
+  <thead><tr><th>项目</th><th>现场值</th></tr></thead>
+  <tbody>
+    <tr><td>仓库</td><td><code>C:\Projects\doubao\auto-qb-doubao-c1</code>（Windows 本机工作区）</td></tr>
+    <tr><td>分支/远端</td><td><code>develop</code>，已推送 <code>origin/develop</code>（Gitee 为准；GitHub 仅镜像）</td></tr>
+    <tr><td>最新提交</td><td><code>a019c279e</code> 🔧 打通 Windows 原生构建并回填真机验收结果</td></tr>
+    <tr><td>近期提交链</td><td><code>a019c279e</code> ← <code>4bbb7e18c</code> 记录 acceptance 实测与阻塞并更新任务状态 ← <code>cb3607829</code> 闭合 traffic/transfer 5 条 minor ← <code>76d51a184</code> traffic/transfer 路由与 errlog 生产事件源 ← <code>a04e4c855</code> webui 只读高价值路由与托盘应用层 ← <code>f3905b5e2</code> W4 Golden 差分与覆盖率门</td></tr>
+    <tr><td>任务档案</td><td><code>memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml</code>（key <code>cpp-core-rewrite</code>，status In Progress）</td></tr>
+    <tr><td>主计划</td><td><code>memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html</code></td></tr>
+    <tr><td>架构基准</td><td><code>src-cpp/ARCHITECTURE.md</code>（含 §6.1 冻结的吞吐验收口径）</td></tr>
+    <tr><td>验收报告</td><td><code>src-cpp/ACCEPTANCE.md</code>（2026-12-25 实测版，含失败项）</td></tr>
+    <tr><td>README/边界</td><td><code>src-cpp/README.md</code>；只允许改 <code>src-cpp/</code>、<code>memory-bank/</code>、允许的 CI/工程文档；绝不改 <code>src/</code> 既有 Python、<code>config.yml</code>、<code>auto-qb-data/</code></td></tr>
+  </tbody>
+</table>
+
+<h3>步骤状态</h3>
+<table>
+  <thead><tr><th>step</th><th>状态</th><th>交接摘要</th></tr></thead>
+  <tbody>
+    <tr><td><code>baseline</code></td><td class="good">done</td><td>静态 Golden 33 文件、30 哈希、5 写动作序列、状态分片重建；Python 5000 种子基线已记录于 <code>src-cpp/BASELINE-5000.md</code></td></tr>
+    <tr><td><code>module-design</code></td><td class="good">done</td><td>设计报告与 <code>src-cpp/ARCHITECTURE.md</code> 已落地并评审</td></tr>
+    <tr><td><code>skeleton</code></td><td class="good">done</td><td>CMake/vcpkg/Ninja 骨架、模块目标与 CI 基础</td></tr>
+    <tr><td><code>engine-core</code></td><td class="good">done</td><td>核心 C++ 模块实现与 VM 验证完成；VM CTest 33/33；覆盖率 core 90.30% / peripheral 88.08%</td></tr>
+    <tr><td><code>webui-parity</code></td><td class="bad">blocked</td><td>只读/配置/状态/errlog/traffic/transfer 只读子集已实现；大量写路由仍为显式 501 或未实现（见 §05）</td></tr>
+    <tr><td><code>acceptance</code></td><td class="bad">blocked</td><td>Windows 真机测了 10/5000 种子，但 5000 性能与规则吞吐未达标；Windows 完整 CTest、<code>tests/real</code>、真机 Golden 差分未完成</td></tr>
+    <tr><td><code>rollout</code></td><td class="bad">blocked</td><td>依赖 acceptance 通过与 webui 收口；Release 双包、第三方许可、Python 退场窗口尚未执行</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§03</span>已完成能力与代码面</h2>
+<h3>3.1 核心能力</h3>
+<ul>
+  <li><b>事件与运行时</b>：主循环固定节拍、四条时间线、单写线程、状态分片持久化、命令处理与异常兜底。</li>
+  <li><b>qB 与同步</b>：qB WebUI API 登录/会话、<code>sync/maindata</code> 全量与增量、files/trackers 懒缓存、写动作（addTags/setCategory/stop/start/setLocation/delete 等）与写后 store/state 一致；qB 本机免鉴权登录已适配 204 空响应 + Set-Cookie。</li>
+  <li><b>规则与业务模块</b>：规则条件/动作/去重/冷却/重试/执行历史；maintenance 标签与分类；ops 跳检状态机；HR 站点波次与状态存储；grouping 分组闸门；relocate 迁移作业；traffic_monitor 采样与历史；speed_policy 曲线/合并/限速；fuse 限速与释放；transfer 批量转移。</li>
+  <li><b>通知、WebUI 与托盘</b>：notify 渠道/静默/节流；WebUI 配置持久化、<code>/api/state</code> 缓存/增量/ETag/gzip、日志/错误环/schema/preview/静态资源与 SPA 回退；最简 Win32 托盘（通知开关/退出）。</li>
+  <li><b>Windows 兼容修复（a019c279e）</b>：<code>tray_win32.cpp</code> 头文件顺序与 <code>IDI_APPLICATION</code> 宽字符宏；<code>CMakeLists.txt</code> MSVC <code>NOMINMAX</code>；<code>hr/parse_core.cpp</code> 的 <code>&lt;functional&gt;</code> 与递归 lambda 赋值顺序；<code>test_platform.cpp</code> 路径字符串参数；<code>qb_client.cpp</code> 匿名登录只在凭据均为空且响应 <code>204 + 空 body</code> 时放行。</li>
+</ul>
+<h3>3.2 测试与证据</h3>
+<ul>
+  <li>VM Ubuntu 22.04 / g++ 11.4 / cmake 3.31.10 / Ninja：历史完整 CTest <b>33/33 passed，0 failed，11.10 s</b>；覆盖率门禁 <b>core 90.30%（6839/7574）、peripheral 88.08%（6446/7318）、overall 89.21%，退出码 0</b>。</li>
+  <li>静态 Golden 校验：<code>verify_golden.py</code> 33 文件、30 哈希、3 豁免通过；5 写动作序列、状态分片重建通过。</li>
+  <li>Windows 本轮构建验证：<code>auto-qb</code> 目标与 <code>test_qb_client</code> 目标在 MSVC 下构建成功；<code>test_qb_client.exe</code> 输出 <code>[PASS] qb_client</code>。</li>
+  <li>最新提交评审：2 面（正确性/安全）评审，1 条 minor（匿名登录放行过宽）已修复并复评闭合；Review trailer 为 <code>代码配置 · 111 行 · blocker 0 · 修 1 · 入池 0 · 检 1/1 · 基 55710672d832 · 派发 2 · 轮 2 · 复评后修 770798 行 · 落后 0</code>。</li>
+</ul>
+
+<h2><span class="no">§04</span>Windows 真机验收快照</h2>
+<div class="aside">环境：Windows 本机，测试 qB 56590（v5.2.3，firewalled）；5000 个 256 KiB metadata-only 合成种子；<code>grouping.enabled=false</code>、<code>notify.enabled=false</code>；10 种子与 5000 种子阶段默认使用 <code>main_tick=2S</code>/<code>sync_interval=2S</code>。RSS/CPU 在无并发压测窗口采集，p95 在采样后串行请求 30 次 <code>/api/state?rid=-1</code>。脚本在 <code>.vcpkg-work/</code>（本地未跟踪）。</div>
+<table>
+  <thead><tr><th>指标</th><th>门槛</th><th>实测</th><th>判定</th></tr></thead>
+  <tbody>
+    <tr><td>10 种子空闲 RSS</td><td>≤15 MiB</td><td>中位 14.77 MiB，峰值 17.39 MiB</td><td class="good">PASS</td></tr>
+    <tr><td>10 种子启动到 Web 可交互</td><td>≤3 s</td><td>1.175 s</td><td class="good">PASS</td></tr>
+    <tr><td>10 种子 <code>/api/state</code> p95</td><td>≤200 ms</td><td>16.73 ms（p50 15.96 ms）</td><td class="good">PASS</td></tr>
+    <tr><td>10 种子稳态空闲 CPU</td><td>≤1%</td><td>0.47%（单核百分比）</td><td class="good">PASS</td></tr>
+    <tr><td>5000 种子内存 RSS</td><td>≤50 MiB，且 ≤Python 同机实测 40%</td><td>稳态中位 84.74 MiB，峰值 209.45 MiB；30 次 state 请求后 175.34 MiB</td><td class="bad">FAIL</td></tr>
+    <tr><td>5000 种子启动到 Web 可交互</td><td>≤3 s</td><td>0.564 s（首次响应），同步完成约 0.674 s</td><td class="good">PASS</td></tr>
+    <tr><td>5000 种子 <code>/api/state</code> p95</td><td>≤200 ms</td><td>455.28 ms（p50 67.87 ms）</td><td class="bad">FAIL</td></tr>
+    <tr><td>5000 种子稳态 CPU</td><td>≤1%</td><td>4.28%（<code>main_tick=2S</code>/<code>sync_interval=2S</code>）</td><td class="bad">FAIL</td></tr>
+    <tr><td>规则吞吐</td><td>≥200 tasks/s</td><td>提高为 <code>main_tick=1S</code>、<code>sync_interval=1S</code>、<code>max_tasks_per_tick=500</code> 后，启动后总时长 60.87 s 完成 887 个标签：按总时长约 14.57 tasks/s，按首个至最后标签的活跃窗口 59.93 s 约 14.8 tasks/s；60 s 窗口内未完成 5000</td><td class="bad">FAIL</td></tr>
+    <tr><td>稳态 tick 漂移</td><td>≤1 s</td><td>仅 VM <code>tick_drift</code> 内存回放 3 tick 通过；Windows 真机专项未测</td><td class="wr">部分验证</td></tr>
+    <tr><td><code>tests/real</code> 真机冒烟</td><td>对 C++ 二进制跑一轮</td><td>未跑（本轮用自定义验收脚本直连真机 qB）</td><td class="wr">未完成</td></tr>
+    <tr><td>黄金夹具真机差分</td><td>全量差分</td><td>静态校验 + 假 qB <code>golden_replay</code> 通过；真机产品差分未跑</td><td class="wr">部分验证</td></tr>
+  </tbody>
+</table>
+<p><b>口径提醒</b>：<code>ARCHITECTURE.md</code> §6.1 明确，默认配置为 2 s tick、<code>max_tasks_per_tick=20</code>，标称上限仅 10 tasks/s；200 tasks/s 与默认调度冲突。若要改调度/批量写行为，必须先得到用户显式批准并重跑阶段顺序、Golden、幂等与写批次验证。默认配置下的同机 Python 对比值本轮也未复跑，因此“≤Python 40%”没有形成可比较结论；但硬门槛 50 MiB 已单独失败。</p>
+
+<h2><span class="no">§05</span>未完成项、阻塞与已知缺口</h2>
+<h3>5.1 性能与验收阻塞</h3>
+<ol>
+  <li><b>5000 种子 RSS</b>：中位 84.74 MiB，高于 50 MiB；<code>/api/state</code> 响应约 5.94 MB 时轮询后工作集升至 175.34 MiB。需要查清 5000 个 torrent/full 视图与 JSON 序列化的内存布局/分配器保留。</li>
+  <li><b><code>/api/state</code> p95</b>：455.28 ms &gt; 200 ms；p50 67.87 ms，存在明显长尾。需排查大 JSON 序列化、锁持有、同步线程竞争及输出分配复用。</li>
+  <li><b>5000 种子稳态 CPU</b>：4.28% &gt; 1%（2 s tick/sync 下）。需区分全量同步抓取/解析、状态更新、规则空闲扫描的成本。</li>
+  <li><b>规则吞吐</b>：即使把预算提高到 500/tick、tick=1 s，只跑出约 14.57 tasks/s（按启动后总时长）或 14.8 tasks/s（按活跃打标窗口），属于提高预算后的诊断性测量，不是 <code>ARCHITECTURE.md</code> §6.1 的默认冻结窗口；需定位是否逐种子 qB 写请求、串行 HTTP 往返、规则泵调度或 qB 标签写入瓶颈。注意 200/s 目标与默认调度语义冲突，修复前先确认是否获准变更行为。</li>
+  <li><b>Windows 完整 CTest 未编译</b>：<code>test_golden_replay.cpp</code> 依赖 <code>openssl/evp.h</code>，当前离线依赖集未安装 OpenSSL，只构建了 <code>auto-qb</code> 与 <code>test_qb_client</code>。Windows 应用当前是 HTTP-only，未定义 <code>CPPHTTPLIB_OPENSSL_SUPPORT</code>。</li>
+  <li><b>真机覆盖未完成</b>：<code>tests/real</code> 冒烟、真机 Golden 全量差分、Windows tick 漂移均未完成。测试 qB 56589 本轮始终未启动；交接时 56590 也已停止（DOWN）。</li>
+</ol>
+<h3>5.2 webui-parity 剩余范围</h3>
+<p>以下 Python 路由仍未原生实现（括号内多为该文件未实现路由总数；已接的写路由返回显式 501 <code>write_route_not_implemented</code>，不得伪造成功）：</p>
+<ul>
+  <li><code>backup.py</code>（2）、<code>fs.py</code>（4 条路由，其中写 2）、groups 写（4）及完整聚合/指纹、<code>hr.py</code>（5）、<code>keys.py</code>（2）、<code>relocate_chain.py</code>（3）、<code>sites.py</code>（1 条，GET）、<code>torrent_cmds.py</code>（25）、<code>torrent_detail.py</code>（17 条路由，其中写 8）。</li>
+  <li><code>traffic_monitor</code> 写路由 6 个（另有 GET status 1 个，共 7 条路由）与 SSE（1）；transfer <code>run/test</code> 写（校验后 501）。</li>
+  <li>数据缺口：搜索生产文件索引、qB server_state/实时上传速度、备用限速 alt 字段、分类实时拉取、HR 自动标签配置字段等。</li>
+</ul>
+<h3>5.3 rollout 与待补测试</h3>
+<ul>
+  <li>rollout 尚未开始：GitHub Release 双包（Python 包 + C++ zip）、第三方许可清单、Python 退场窗口。</li>
+  <li>上批评审入池 4 条 minor：错误环完整 Unicode White_Space（U+001C–1F/U+0085/U+1680）、畸形 UTF-8 表驱动、transfer/traffic 异常降级 HTTP 测试、transfer 持久化 state 合并测试。</li>
+  <li>接缝终审入池 1 条 minor：应用层流量历史/transfer 异常先写错误环，WebUI 5xx 包装器再写一次，真实组合根可能双写。</li>
+</ul>
+
+<h2><span class="no">§06</span>Windows 构建与验收工具链</h2>
+<h3>6.1 当前实际使用的工具链（VS 自带）</h3>
+<table>
+  <thead><tr><th>组件</th><th>路径 / 版本</th></tr></thead>
+  <tbody>
+    <tr><td>VS CMake</td><td><code>C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe</code>（4.3.1-msvc1）</td></tr>
+    <tr><td>Ninja</td><td><code>C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja</code></td></tr>
+    <tr><td>VS vcpkg</td><td><code>C:\Program Files\Microsoft Visual Studio\18\Community\VC\vcpkg\vcpkg.exe</code>（2026-09-26，manifest-only）</td></tr>
+    <tr><td>MSVC</td><td>Visual Studio 18 Community，MSVC 19.52 / 14.52.37025</td></tr>
+    <tr><td>开发者环境</td><td><code>C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat -arch=x64 -host_arch=x64</code></td></tr>
+  </tbody>
+</table>
+<div class="aside"><b>vcpkg 误装说明</b>：此前没有先检查 VS 自带组件，额外在 <code>C:\tmp\vcpkg</code> 克隆并 bootstrap 了一套 vcpkg，工作区还有一份 <code>vcpkg-native</code> 副本。当前构建不再使用这两份独立安装；VS vcpkg 的 manifest 安装因访问 GitHub registry / 下载工具失败，所以把 ports 复制到项目内 <code>.vcpkg-work\overlay-ports</code> 做离线 overlay 安装。仓库外的两份副本未擅自删除，后续可在用户确认后清理。</div>
+<h3>6.2 <code>.vcpkg-work/</code> 本地工作目录</h3>
+<ul>
+  <li>已被 <code>.gitignore</code> 忽略（提交 <code>a019c279e</code> 加入 <code>/.vcpkg-work/</code>），不入库。包含：<code>overlay-ports</code>、<code>manifest</code>、<code>installed\x64-windows</code>、<code>cpp-build</code>、<code>bin\7z.exe</code>、验收脚本与日志。</li>
+  <li>构建脚本：<code>.vcpkg-work\build-app.cmd</code>（已包含 VsDevCmd 与 PATH 设置），只构建目标 <code>auto-qb</code>；产物 <code>.vcpkg-work\cpp-build\auto-qb.exe</code>，<code>--version</code> 输出 <code>auto-qb 0.2.0</code>。</li>
+  <li>运行必须把 <code>.vcpkg-work\installed\x64-windows\bin</code> 加入 <code>PATH</code>（brotli/fmt/spdlog 等 DLL），例如在 PowerShell 中设置后启动 exe。</li>
+  <li>当前未安装 OpenSSL，因此 Windows 只有 HTTP-only 应用；完整测试目标会因 <code>openssl/evp.h</code> 编译失败。补装 OpenSSL 后应重新 configure 并跑全量 CTest。</li>
+</ul>
+<h3>6.3 验收脚本与原始证据</h3>
+<table>
+  <thead><tr><th>路径</th><th>用途</th></tr></thead>
+  <tbody>
+    <tr><td><code>.vcpkg-work/run_acceptance.py</code></td><td>清理 fake、造 10/5000 种子、启动产品、采样、结果写 <code>acceptance/report.json</code>（原脚本的 full 计数和 tag 解码有假设偏差，后续用下面两个补测脚本修正）</td></tr>
+    <tr><td><code>.vcpkg-work/measure_phases.py</code></td><td>在已有 5000 种子上重测 full 稳态指标：<code>/api/status</code> 等同步完成，先采 RSS/CPU，再串行测 state p95；结果 <code>report_phases.json</code></td></tr>
+    <tr><td><code>.vcpkg-work/measure_rules.py</code></td><td>清除旧 tag/数据目录后以 <code>tick=1s/max_tasks=500</code> 测规则吞吐；结果 <code>report_rules.json</code>，其中记有每 0.2s 标签时间线</td></tr>
+    <tr><td><code>.vcpkg-work/acceptance/report_rules.json</code>、<code>.vcpkg-work/measure_phases.log</code>、<code>.vcpkg-work/acceptance.log</code></td><td>本轮原始输出：5000 稳态指标以 <code>measure_phases.log</code> 的 <code>FULL</code> 行为准（<code>report_phases.json</code> 当时未落盘，脚本在打印 FULL 后中断）；规则吞吐见 <code>acceptance/report_rules.json</code>；10 种子 idle 见 <code>acceptance.log</code>。注意 <code>acceptance/report.json</code> 现存内容是最早一次 qB 登录失败（rc=1）的失败记录，不是最终指标。</td></tr>
+  </tbody>
+</table>
+<p>测试种子保存根为 <code>C:\Users\movef\AppData\Local\Temp\cpp-acceptance-seeds</code>（<code>qbctl.reset_fakes</code> 的 purge 白名单只允许 Temp 与 qbt-fake 根）。测试结束后已执行 <code>reset_fakes</code> 清理 qB 56590。交接时复查：56590 与 56589 均为 DOWN；需要复测先用 <code>.venv\Scripts\python.exe src-cpp\tools\qbt_instance.py --port 56590 up</code>。</p>
+
+<h2><span class="no">§07</span>操作约束与踩坑提醒</h2>
+<ul>
+  <li><b>只改允许范围</b>：<code>src-cpp/</code>、<code>memory-bank/</code>、允许的 CI/工程文档/README；不改 <code>src/</code> 既有 Python、<code>config.yml</code>、<code>auto-qb-data/</code>；静态前端资产不改。</li>
+  <li><b>进程安全</b>：禁止 shell 直接 <code>taskkill</code>；测试实例停止优先走 <code>qbt_instance.py</code>/<code>qb.shutdown</code>，验收子进程用脚本内 <code>proc.terminate()</code>。本轮曾为清理遗留验收进程按已核对 PID 定向终止本构建的 <code>auto-qb.exe</code>，不要扩散为按映像名清理。</li>
+  <li><b>命令入口</b>：PowerShell 里如果 <code>commands</code> 不在 PATH，直接用仓库根 <code>.\commands.cmd run &lt;task&gt;</code>；项目命令须在仓库根运行；设置 <code>UV_CACHE_DIR=C:\Projects\doubao\auto-qb-doubao-c1\.uv-cache</code>。提交推送用 <code>ship.commit</code>，在沙箱模式下需 <code>require_escalated</code>。</li>
+  <li><b>评审纪律</b>：每批有修改（包括文档/记账）必须走 <code>review.dispatch</code> → 子代理只读评审 → <code>review.finalize</code> → 修/入池；最新批已评审并推送，缓存目录 <code>.review-cache/findings/4bbb7e18c93a/</code>。任务收口时如批数 ≥2 还需接缝终审。</li>
+  <li><b>qB 登录语义</b>：测试 qB 56590 本机免鉴权登录返回 HTTP 204 空 body + <code>Set-Cookie: QBT_SID_56590=...</code>；当前 <code>qb_client.cpp</code> 对显式 <code>Fails./fail</code> 失败，无 cookie 时仅凭据均为空且 <code>204 + 空 body</code> 才放行，其他情况抛 <code>missing SID cookie</code>。</li>
+  <li><b>本地工作区</b>：<code>.vcpkg-work/</code> 已在 gitignore 中，但不要依赖它做可复现交付；构建配置与验收脚本仅作本机证据，正式复现应补 OpenSSL 依赖并使用受控 CMake/vcpkg manifest 流程。</li>
+</ul>
+
+<h2><span class="no">§08</span>接手后的建议顺序</h2>
+<ol>
+  <li><b>先同步状态</b>：在仓库根跑 <code>.\commands.cmd run my-commit-flow.sync</code>，读 <code>kb.active</code> 与任务 YAML，确认没有新提交/新入池项覆盖本快照。</li>
+  <li><b>处理验收性能阻塞</b>：先复现 <code>measure_phases.py</code> 的 5000 种子 RSS/p95/CPU，再按对象拆分成本（torrent store 结构、<code>/api/state</code> JSON 序列化、sync 解析/分配、HTTP 长尾）；规则吞吐另查 qB addTags 是否逐种子或批次写。若需要改动 2 s tick/<code>max_tasks_per_tick</code> 调度语义或批量写协议，先向用户申请显式批准，再按 <code>ARCHITECTURE.md</code> §6.1 重跑全套回归。</li>
+  <li><b>补齐 Windows 完整验证</b>：在 <code>.vcpkg-work</code> manifest/overlay 中加入 OpenSSL（或提供 VS 可用 OpenSSL 路径），重新 configure，编译并跑完整 CTest；再跑 <code>tests/real</code> 真机冒烟与 Golden 真机差分。</li>
+  <li><b>复测真机</b>：启动 qB 56590（必要时再启动 56589），用 <code>qbctl.reset_fakes</code> 清场后重跑 10/5000 种子；记录是否达到 50 MiB / 200 ms / 1% / 200 tasks/s 或按批准后的新口径更新 <code>ACCEPTANCE.md</code>。</li>
+  <li><b>继续 webui-parity</b>：按 §5.2 清单逐批补写路由、补齐数据缺口与测试；每批遵守 code-review 与 501 不伪造成功。</li>
+  <li><b>最后 rollout</b>：只有 acceptance 通过且 webui 收口后，才制作 C++ release zip/第三方许可清单、更新 Release 说明并启动 Python 退场窗口。</li>
+</ol>
+
+<h2><span class="no">§09</span>关键文件索引</h2>
+<table>
+  <thead><tr><th>文件/目录</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td><code>src-cpp/ACCEPTANCE.md</code></td><td>验收状态权威：实测表、失败项、剩余项；已记录 <code>test_qb_client</code> Windows 构建并 PASS，5 处兼容修复已随 <code>a019c279e</code> 评审提交</td></tr>
+    <tr><td><code>src-cpp/README.md</code></td><td>构建、测试入口与验收状态摘要</td></tr>
+    <tr><td><code>src-cpp/ARCHITECTURE.md</code></td><td>模块边界、冻结吞吐口径与行为矩阵</td></tr>
+    <tr><td><code>memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml</code></td><td>滚动任务档案：steps/events/checksum</td></tr>
+    <tr><td><code>memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html</code></td><td>主计划（拍板后冻结）</td></tr>
+    <tr><td><code>.review-cache/findings/4bbb7e18c93a/</code></td><td>最新批评审台账与评审发现</td></tr>
+    <tr><td><code>.vcpkg-work/</code></td><td>本地构建、依赖与验收脚本（未跟踪/已忽略）</td></tr>
+  </tbody>
+</table>
+<p class="aside">本报告为交接快照，不替代任务档案的滚动状态；后续进展请更新任务档案与 <code>src-cpp/ACCEPTANCE.md</code>，不要回写本报告中的历史数字。</p>
+
+</div>
+</body>
+</html>
