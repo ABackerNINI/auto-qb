@@ -23,8 +23,8 @@ steps:
   updated: 2026-12-25 18:45
 - id: acceptance
   state: blocked
-  evidence: Windows 原生 auto-qb.exe 已用 VS 自带 CMake/MSVC/vcpkg 产出并在 qB 56590 实测：10 种子 RSS 14.77MiB/启动 1.175s/p95 16.73ms/CPU 0.47% 达标；5000 种子 RSS 84.74MiB、/api/state p95 455.28ms、稳态 CPU 4.28%、规则吞吐约 14.8 tasks/s 均未达门槛；Windows 完整 CTest（缺 OpenSSL）与 tests/real 冒烟未完成；见 src-cpp/ACCEPTANCE.md §2
-  updated: 2026-12-25 19:37
+  evidence: '构建/CI 摩擦已闭合(2026-12-26): Windows MSVC 2022 与 Linux GCC 13 在线 CTest 33/33、GitHub Actions run 51842035144/51843729725 全量 10 job success、coverage-gate PASS(core 90.16%/peripheral 88.19%)、三份 env.json artifact 均 online/github baseline 989f0631、14 个 develop 克隆 cpp.doctor 全绿、DLL 弹窗消除；仍未过门(旧构建 cb360782 真机实测, 新流程二进制未复测): 5000 种子 RSS 84.74MiB 超过 50MiB、/api/state p95 455.28ms 超过 200ms、稳态 CPU 4.28% 超过 1%、规则吞吐 14.8 tasks/s 低于 200; tests/real C++ 冒烟与真机 Golden 全量差分未完成, webui 写路由/data 缺口未闭合; 已回写 src-cpp/ACCEPTANCE.md 与 src-cpp/README.md'
+  updated: 2026-12-26 04:47
 - id: rollout
   state: blocked
   evidence: 依赖 acceptance 真机验收通过与 webui 剩余路由收口；README/ACCEPTANCE/CI 文档已更新，GitHub Release 双包、第三方许可清单与 Python 退场窗口尚未执行
@@ -523,5 +523,25 @@ events:
   step: ''
   from: ''
   to: 新增交接报告 memory-bank/reports/26-12-25-2140-report-cpp-core-rewrite-handoff.html，汇总提交基线、步骤状态、真机验收失败项、工具链与接手顺序；按文档评审修正4条发现并同步校正 src-cpp/ACCEPTANCE.md 的构建范围/提交状态与路由计数；kb.check 与文档评审自查闭合
+- time: 2026-12-26 04:47
+  command: kb.step
+  step: acceptance
+  from: blocked
+  to: open
+- time: 2026-12-26 04:47
+  command: kb.step
+  step: acceptance
+  from: open
+  to: blocked
+- time: 2026-12-26 04:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '回写验收口径: src-cpp/ACCEPTANCE.md 与 src-cpp/README.md 分离已闭合的构建/CI 摩擦(Windows 与 Linux CTest 33/33、GitHub Actions 双端与覆盖率门全绿、三份 env.json artifact、DLL 弹窗消除)与仍未过门的 5000 种子性能硬指标(旧构建 cb360782 实测, 新流程二进制未复测), 主计划任务档案 acceptance 证据同步刷新并保持 blocked'
+- time: 2026-12-26 04:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '发现×修复对照表: F1 src-cpp/ACCEPTANCE.md:43 [minor] 把 CMake 目标名 auto_qb_hr 误写为 C++ 限定名 auto_qb_hr::sha256_hex，与 test_golden_replay.cpp:58 实际调用 auto_qb::hr::sha256_hex 不符; 引文逐字校验通过; 修法改为「复用 auto_qb_hr 目标的 auto_qb::hr::sha256_hex」; 测试行为不变(doc.caps/kb.check/kb.docmap/doc.links/ship.gate/test.full 全绿, CTest 33/33 与覆盖率门数字未改)'
 hold: ''
-checksum: 395b2304487f1c2b950133bc8234989fa6a355b7c0971d62ba0f60fdbbe2997c
+checksum: 810a14e24efb32a01b560266c0fb51fce0a84552c2adffa3cd254f3755d22cfe

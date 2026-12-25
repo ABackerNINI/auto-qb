@@ -52,7 +52,7 @@
 
 ## CI 回放边界
 
-`tests/golden/` 是静态文件，后续 C++ 回放和 CI 只读取夹具，不启动 qB、不访问真实 tracker、不依赖 `R:` 或 `%TEMP%`。本基线片尚未新增 C++ 回放可执行程序或 CI workflow；那是后续实现/接入工作，不属于本次采集脚本与夹具交付。
+`tests/golden/` 是静态文件，C++ 回放和 CI 只读取夹具，不启动 qB、不访问真实 tracker、不依赖 `R:` 或 `%TEMP%`。C++ 回放已由 `golden_replay` 测试接入，并由 `cpp.verify` 与 GitHub Actions `cpp-skeleton` 双端执行；真机产品对静态夹具的全量差分仍未跑，见 [ACCEPTANCE.md](ACCEPTANCE.md)。
 
 ## C++ 骨架（skeleton 片）
 
@@ -121,10 +121,10 @@ cmake --build build-cov --target coverage-gate
 - `cli_smoke`：启动内置假 qB HTTP 服务并跑完整组合根最小闭环，覆盖 `--dry-run --once` 只同步不写、禁用规则零写请求和各类启动失败的非 0 退出码。
 - `module_dependency_check`：调用 `cmake/check_dependencies.py` 检查 `#include "auto_qb/<module>/..."` 方向符合 `ARCHITECTURE.md`。
 
-### engine-core 进展（进行中）
+### engine-core 实现与覆盖
 
 已完成同步/写入协议首小片：`contracts` 扩全 torrent/file/tracker 视图与写动作端口；`qb_client` 对齐 qB 5.x 请求形状（sync 使用 POST form `rid`、`deleteFiles` 使用 `True/False`）、增量 partial 字段合并、files/trackers 懒缓存+失效与 query 编码、`torrents_info`，以及 addTags/setCategory/stop/start/delete/setLocation 写入；`write_actions` 覆盖上述写动作与 dry-run/失败回执；`sync_pipeline` 不再无条件预取 detail，改由消费方按需拉取（QbClient 保留 `prefetch_details` 并发预热能力供显式调用）。`golden_replay` 已覆盖 qB 读/写夹具。随后补齐第二小片：`maintenance` 实现集数标签纯函数（视频扩展名过滤、目录剥离、第x集/SxxExx/EPxx/Exx 模式优先级、区间展开与上限 9999、非连续放弃、模板格式化）及新增种子回调（启用时才拉 files、已有 tag 幂等跳过、dry-run 透传、关闭时零拉取零写、详情失败隔离）；`tracker` 实现 tracker URL host 归一化（scheme/userinfo/端口/路径、IPv6 去方括号）与 exact-or-dot-boundary 域名匹配；`config_runtime` 新增 `add_episode_tags` 配置视图与解析（兼容 YAML 字符串布尔），并新增 `maintenance`、`tracker` 两个 CTest（Linux VM 共 15 项通过）。W4 已增强 C++ Golden 离线校验：manifest 哈希/大小、安全路径、JSON 可解析性、18 行 coverage 矩阵、5 个严格写请求、schema5 状态分片清单、分片重建与 `merged_state.json` 的逐项 JSON 差异；通用 JSON 比较支持键顺序无关、数组顺序敏感、浮点容差和显式精确路径归一化白名单，测试不会回写黄金文件。新增跨切面不变量用例覆盖保守默认、状态幂等/损坏不覆盖、分片路径逃逸、运行时异常与保存失败的 tick 语义、限速最严合并，以及空输入 no-op 与状态非法契约。覆盖率工具和 CTest 自测已接入。W4 收尾通过真实离线断言把核心覆盖率提升到 90.30%（6839/7574），外围为 88.08%（6446/7318），默认与覆盖率构建的 33 个 CTest 均通过，`coverage-gate` 退出码为 0；未通过降低阈值、挪动模块或伪造报告转绿。剩余覆盖缺口主要是异常系统调用、外部 HTTP/网络错误的部分深层路径、历史兼容分支和 Golden 尚未逐路由固化的产品输出字段对；`webui` 单测连续重复 30 次均通过，未复现此前偶发段错误，因此没有修改产品源码。
 
 ## 验收与发布状态
 
-验收实测、阻塞与后续项见 [ACCEPTANCE.md](ACCEPTANCE.md)。当前静态黄金夹具校验与 Linux VM 33/33 CTest 通过，覆盖率门禁通过；Windows 原生 `auto-qb.exe` 已用 VS 自带 CMake/MSVC/vcpkg 产出并在测试 qB 56590 上实测 10/5000 种子：10 种子空闲 RSS 14.77MiB、启动 1.175s、`/api/state` p95 16.73ms、CPU 0.47% 达标；5000 种子 RSS 84.74MiB、`/api/state` p95 455.28ms、稳态 CPU 4.28%、规则吞吐约 14.8 tasks/s 未达门槛；Windows 完整 CTest（缺 OpenSSL）与 `tests/real` 冒烟未完成，webui 写路由/data 缺口与 rollout 仍未完成。
+验收实测、阻塞与后续项见 [ACCEPTANCE.md](ACCEPTANCE.md)。构建与 CI 摩擦已闭合：Windows MSVC 2022 与 Linux GCC 13 的 CTest 33/33、覆盖率门禁（core 90.16% / peripheral 88.19%）、GitHub Actions `cpp-skeleton` 与 `cpp-coverage` 双端全绿，三份 `env.json` artifact 均为 `online / github`、baseline `989f0631`；Windows 运行期 DLL 就近拷贝消除了 `spdlog.dll`/`brotlidec.dll` 弹窗。真机性能实测仍来自 `cb360782` 时代的 Windows 构建，尚未在新流程二进制上复测：在测试 qB 56590 上 10 种子空闲 RSS 14.77MiB、启动 1.175s、`/api/state` p95 16.73ms、CPU 0.47% 达标；5000 种子 RSS 84.74MiB、`/api/state` p95 455.28ms、稳态 CPU 4.28%、规则吞吐约 14.8 tasks/s 未达门槛。`tests/real` C++ 冒烟、真机 Golden 全量差分、webui 写路由/data 缺口与 rollout 仍未完成，因此 `acceptance` 与 `rollout` 保持 blocked。
