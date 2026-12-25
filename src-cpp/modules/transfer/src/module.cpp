@@ -275,6 +275,7 @@ void TransferModule::configure(std::shared_ptr<const contracts::ConfigView> conf
 
 TransferConfigApplyResult TransferModule::apply_config(
     std::shared_ptr<const contracts::ConfigView> config) {
+    std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     TransferConfigApplyResult result;
     if (!config) {
         result.ok = false;
@@ -333,6 +334,7 @@ const TransferConfigView& TransferModule::config() const {
 }
 
 void TransferModule::set_state_slice(TransferStateSlice& slice) {
+    std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     state_slice_ = &slice;
     state_loaded_ = false;
 }
@@ -365,6 +367,7 @@ void TransferModule::ensure_state_loaded() const {
 
 std::optional<TransferTargetView> TransferModule::resolve_target(
     const std::string& name, bool require_enabled, std::string* error) const {
+    std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     const std::string wanted = trim(name);
     for (const auto& target : config().targets) {
         if (trim(target.name) != wanted) continue;
@@ -922,6 +925,7 @@ TransferBatchResult TransferModule::run_batch(const std::string& target_name,
                                               bool keep_source,
                                               bool dry_run,
                                               double now) {
+    std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     TransferBatchResult batch;
     batch.target_name = target_name;
     batch.dry_run = dry_run || dry_run_;
@@ -986,6 +990,7 @@ TransferBatchResult TransferModule::retry_failed(const std::string& target_name,
                                                   bool keep_source,
                                                   bool dry_run,
                                                   double now) {
+    std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     ensure_state_loaded();
     std::set<std::string> seen;
     std::vector<std::string> retry_hashes;
@@ -1024,6 +1029,8 @@ TransferBatchResult TransferModule::retry_failed(const std::string& target_name,
 }
 
 TransferState TransferModule::state() const {
+    std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+    ensure_state_loaded();
     return state_;
 }
 

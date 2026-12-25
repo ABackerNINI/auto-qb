@@ -16,6 +16,7 @@
 #include <sstream>
 #include <utility>
 
+#include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/version.hpp"
 
 namespace auto_qb::webui {
@@ -936,7 +937,30 @@ void WebuiModule::add_api_route(const std::string& method,
     if (pattern != R"((.*))") {
         api_route_methods_[pattern].push_back(method);
     }
-    server_->add_route(method, pattern, std::move(handler), regex);
+    contracts::WebHttpHandler wrapped =
+        [this, handler = std::move(handler)](
+            const contracts::HttpRequest& request) mutable {
+            try {
+                contracts::HttpResponse response = handler(request);
+                record_http_failure(request, response);
+                return response;
+            } catch (const std::exception& error) {
+                contracts::HttpResponse response = json_response(
+                    500,
+                    error_body(std::string("internal server error: ") +
+                                  error.what(),
+                              "internal_error"));
+                record_http_failure(request, response);
+                return response;
+            } catch (...) {
+                contracts::HttpResponse response = json_response(
+                    500,
+                    error_body("internal server error", "internal_error"));
+                record_http_failure(request, response);
+                return response;
+            }
+        };
+    server_->add_route(method, pattern, std::move(wrapped), regex);
 }
 
 std::optional<std::vector<std::string>>
@@ -964,6 +988,7 @@ WebuiModule::allowed_api_methods(const std::string& path) const {
 }
 
 void WebuiModule::register_routes() {
+    using Json = contracts::WebJson;
     add_api_route("GET", "/healthz",
                        [this](const contracts::HttpRequest&) { return handle_version(); });
     add_api_route("GET", "/api/health",
@@ -1090,6 +1115,202 @@ void WebuiModule::register_routes() {
                        [this](const contracts::HttpRequest& request) {
                            return handle_errlog(request);
                        });
+
+    add_api_route("GET", "/api/traffic/monitor/status",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_traffic_status(request);
+                       });
+    add_api_route("GET", "/api/traffic/history",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_traffic_history(request);
+                       });
+    add_api_route("GET", "/api/traffic/qb/global",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_traffic_qb(request);
+                       });
+    add_api_route("GET", R"(/api/traffic/qb/torrent/([^/]+))",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_traffic_qb(request);
+                       },
+                       true);
+    add_api_route("GET", R"(/api/traffic/qb/group/([^/]+))",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_traffic_qb(request);
+                       },
+                       true);
+    add_api_route("GET", "/api/traffic/qb/stream",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_traffic_stream(request);
+                       });
+
+    add_api_route("PUT", "/api/traffic/monitor/config",
+                       [this](const contracts::HttpRequest& request) {
+                           if (!request.body.empty()) {
+                               try {
+                                   const auto body = Json::parse(request.body);
+                                   if (!body.is_object() ||
+                                       !body.contains("config") ||
+                                       !body.at("config").is_object()) {
+                                       return json_response(
+                                           400,
+                                           error_body(
+                                               "config 必须是对象(工具配置全量载荷)",
+                                               "invalid_traffic_config"));
+                                   }
+                               } catch (...) {
+                                   return json_response(
+                                       400,
+                                       error_body("请求体必须是合法 JSON 对象",
+                                                  "invalid_json"));
+                               }
+                           }
+                           return write_route_not_implemented(
+                               "traffic_monitor_config",
+                               "global_traffic_monitor 工具控制面未接入 C++ 构建，"
+                               "未转发配置写请求");
+                       });
+    add_api_route("POST", "/api/traffic/monitor/autostart",
+                       [this](const contracts::HttpRequest& request) {
+                           Json body;
+                           try {
+                               body = Json::parse(request.body.empty() ? "{}"
+                                                                       : request.body);
+                           } catch (...) {
+                               return json_response(
+                                   400, error_body("请求体必须是合法 JSON 对象",
+                                                   "invalid_json"));
+                           }
+                           if (!body.is_object() ||
+                               (body.value("action", "") != "install" &&
+                                body.value("action", "") != "uninstall")) {
+                               return json_response(
+                                   400,
+                                   error_body("action 必须是 install 或 uninstall",
+                                              "invalid_traffic_action"));
+                           }
+                           return write_route_not_implemented(
+                               "traffic_monitor_autostart",
+                               "global_traffic_monitor 开机自启控制未接入，未执行写操作");
+                       });
+    for (const char* path : {
+             "/api/traffic/monitor/relaunch",
+             "/api/traffic/monitor/shutdown",
+             "/api/traffic/monitor/claim"}) {
+        add_api_route("POST", path,
+                       [this, path](const contracts::HttpRequest&) {
+                           return write_route_not_implemented(
+                               std::string("traffic_monitor_") +
+                                   (std::string(path).find("relaunch") !=
+                                            std::string::npos
+                                        ? "relaunch"
+                                    : std::string(path).find("shutdown") !=
+                                              std::string::npos
+                                          ? "shutdown"
+                                          : "claim"),
+                               "global_traffic_monitor 进程/安装控制未接入，未执行写操作");
+                       });
+    }
+    add_api_route("POST", "/api/traffic/monitor/notify",
+                       [this](const contracts::HttpRequest& request) {
+                           Json event;
+                           try {
+                               event = Json::parse(request.body);
+                           } catch (...) {
+                               return json_response(
+                                   400, error_body("事件体必须是 JSON 对象",
+                                                   "invalid_json"));
+                           }
+                           if (!event.is_object()) {
+                               return json_response(
+                                   400, error_body("事件体必须是 JSON 对象",
+                                                   "invalid_traffic_event"));
+                           }
+                           std::vector<std::string> errors;
+                           const auto nonnegative_int =
+                               [&](const char* key, bool require_positive) {
+                                   if (!event.contains(key) ||
+                                       event.at(key).is_boolean() ||
+                                       !event.at(key).is_number_integer()) {
+                                       errors.push_back(
+                                           std::string(key) + ": 期望整数");
+                                       return;
+                                   }
+                                   const long long value =
+                                       event.at(key).get<long long>();
+                                   if (value < 0 ||
+                                       (require_positive && value == 0)) {
+                                       errors.push_back(
+                                           std::string(key) + ": 期望" +
+                                           (require_positive ? "正数" : "非负整数"));
+                                   }
+                               };
+                           nonnegative_int("event_id", false);
+                           if (!event.contains("day") ||
+                               !event.at("day").is_string() ||
+                               event.at("day").get<std::string>().empty()) {
+                               errors.push_back("day: 期望非空字符串");
+                           }
+                           for (const char* key :
+                                {"up_bytes", "down_bytes", "total_bytes"}) {
+                               if (!event.contains(key) ||
+                                   event.at(key).is_boolean() ||
+                                   !event.at(key).is_number()) {
+                                   errors.push_back(
+                                       std::string(key) + ": 期望非负数字");
+                                   continue;
+                               }
+                               const double value =
+                                   event.at(key).get<double>();
+                               if (!std::isfinite(value) || value < 0) {
+                                   errors.push_back(
+                                       std::string(key) + ": 期望非负有限数字");
+                               }
+                           }
+                           if (!event.contains("ts") ||
+                               event.at("ts").is_boolean() ||
+                               !event.at("ts").is_number() ||
+                               !std::isfinite(event.at("ts").get<double>()) ||
+                               event.at("ts").get<double>() <= 0) {
+                               errors.push_back("ts: 期望正数(epoch 秒)");
+                           }
+                           if (!errors.empty()) {
+                               Json detail = Json::array();
+                               for (const auto& message : errors) {
+                                   detail.push_back(message);
+                               }
+                               Json response = error_body(
+                                   "流量阈值事件字段非法",
+                                   "invalid_traffic_event");
+                               response["detail"] = std::move(detail);
+                               return json_response(400, response);
+                           }
+                           return write_route_not_implemented(
+                               "refresh_traffic",
+                               "流量阈值事件的主循环命令映射未接入；事件未入队，"
+                               "也未修改流量快照");
+                       });
+
+    add_api_route("GET", "/api/transfer/targets",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_transfer_targets(request);
+                       });
+    add_api_route("GET", "/api/transfer/state",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_transfer_state(request);
+                       });
+    add_api_route("GET", "/api/transfer/batches",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_transfer_batches(request);
+                       });
+    add_api_route("POST", "/api/transfer/run",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_transfer_write(request, true);
+                       });
+    add_api_route("POST", "/api/transfer/test",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_transfer_write(request, false);
+                       });
+
     add_api_route("POST", "/api/commands",
                        [this](const contracts::HttpRequest& request) {
                            return handle_commands_post(request);
@@ -2334,12 +2555,7 @@ contracts::HttpResponse WebuiModule::handle_speed_mode(
 contracts::HttpResponse WebuiModule::handle_unsupported_write(
     const contracts::HttpRequest&,
     const std::string& command) const {
-    Json body = error_body(
-        "this write route is not implemented by the C++ build yet",
-        "write_route_not_implemented");
-    body["supported"] = false;
-    body["command"] = command;
-    return json_response(501, body);
+    return write_route_not_implemented(command, {});
 }
 
 contracts::HttpResponse WebuiModule::handle_config_public(
@@ -2766,14 +2982,88 @@ contracts::HttpResponse WebuiModule::handle_log(
     return json_response(200, response);
 }
 
+namespace {
+
+bool is_unsigned_seq(const std::string& value, std::uint64_t& parsed) {
+    if (value.empty()) return false;
+    try {
+        std::size_t used = 0;
+        const long long signed_value = std::stoll(value, &used, 10);
+        if (used != value.size()) return false;
+        // Historical /api/errlog behavior treats a negative cursor as the
+        // beginning of the ring; non-numeric and out-of-range values remain
+        // invalid.
+        parsed = signed_value < 0
+                     ? 0
+                     : static_cast<std::uint64_t>(signed_value);
+    } catch (...) {
+        return false;
+    }
+    return true;
+}
+
+bool is_hex_chars(const std::string& value, std::size_t length) {
+    if (value.size() != length) return false;
+    return std::all_of(value.begin(), value.end(), [](char ch) {
+        return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f');
+    });
+}
+
+bool is_valid_traffic_window(const std::string& window) {
+    static const std::set<std::string> kWindows = {
+        "1m", "5m", "30m", "3h", "6h", "12h", "24h",
+        "3d", "7d", "30d", "6mo", "1y", "all"};
+    return kWindows.count(window) != 0;
+}
+
+std::string traffic_path_suffix(const contracts::HttpRequest& request,
+                                const std::string& prefix) {
+    if (!request.path_params.empty()) return request.path_params.front();
+    if (request.path.rfind(prefix, 0) != 0) return {};
+    return request.path.substr(prefix.size());
+}
+
+contracts::WebJson empty_qb_series(const std::string& window) {
+    contracts::WebJson body;
+    body["points"] = contracts::WebJson::array();
+    body["totals"] = contracts::WebJson::array();
+    body["limits"] = contracts::WebJson::array();
+    body["meta"] = {
+        {"window", window},
+        {"interval_s", nullptr},
+        {"span_s", nullptr},
+        {"sample_interval_s", nullptr},
+        {"source", "qb"},
+        {"stale", true},
+        {"server_started_at", nullptr},
+        {"available", false},
+        {"data_source", "qb_traffic_v4_unavailable"},
+        {"error_code", "qb_traffic_series_unavailable"},
+        {"error",
+         "C++ 构建未接入 qB 流量 v4 磁盘序列/活尾数据；未伪造时序点。"}};
+    return body;
+}
+
+}  // namespace
+
 contracts::HttpResponse WebuiModule::handle_errlog(
     const contracts::HttpRequest& request) {
+    std::uint64_t cursor = 0;
+    std::string cursor_code = "invalid_after";
     if (request.query.count("after")) {
-        const auto after = parse_integer(request.query.at("after"));
-        if (!after) {
+        cursor_code = "invalid_after";
+        if (!is_unsigned_seq(request.query.at("after"), cursor)) {
             return json_response(400,
-                                 error_body("after 必须是整数",
+                                 error_body("after 必须是非负整数序号",
                                             "invalid_after"));
+        }
+    } else if (request.query.count("last")) {
+        // `last` 是增量游标的别名（响应中的 last 字段同语义）。
+        cursor_code = "invalid_last";
+        if (!is_unsigned_seq(request.query.at("last"), cursor)) {
+            return json_response(400,
+                                 error_body("last 必须是非负整数序号",
+                                            "invalid_last"));
         }
     }
 
@@ -2782,7 +3072,322 @@ contracts::HttpResponse WebuiModule::handle_errlog(
     contracts::WebJson response;
     response["items"] = contracts::WebJson::array();
     response["last"] = 0;
+
+    if (options_.error_events) {
+        auto [events, last] = options_.error_events->since(cursor);
+        for (const auto& event : events) {
+            contracts::WebJson item;
+            item["seq"] = event.seq;
+            item["ts"] = event.ts;
+            item["level"] = event.level;
+            item["title"] = event.title;
+            item["detail"] = event.detail;
+            item["src"] = event.src;
+            response["items"].push_back(std::move(item));
+        }
+        response["last"] = last;
+    }
     return json_response(200, response);
+}
+
+contracts::HttpResponse WebuiModule::handle_traffic_status(
+    const contracts::HttpRequest&) {
+    const bool global_provider =
+        options_.traffic_source_provider == "global_traffic_monitor";
+    const bool enabled = options_.traffic_source_enabled && global_provider;
+
+    contracts::WebJson body;
+    body["enabled"] = enabled;
+    body["state"] = enabled ? "not_running" : "not_installed";
+    body["reachable"] = false;
+    body["tool_url"] = "";
+    body["token_path"] = "";
+    body["version"] = nullptr;
+    body["pid"] = nullptr;
+    body["data_dir"] = "";
+    body["autostart_registered"] = false;
+    body["autostart_error"] =
+        "global_traffic_monitor 安装/自启控制面未接入 C++ 构建";
+    body["error"] = enabled
+        ? "global_traffic_monitor agent 控制面未接入；当前仅暴露已有流量快照"
+        : "traffic source disabled or provider is not global_traffic_monitor";
+    body["retry_s"] = nullptr;
+    body["claim_note"] = nullptr;
+    body["status"] = nullptr;
+    body["data_source"] =
+        global_provider ? "agent_control_plane_unavailable"
+                        : "traffic_source_provider_not_global";
+    return json_response(200, body);
+}
+
+contracts::HttpResponse WebuiModule::handle_traffic_history(
+    const contracts::HttpRequest&) {
+    if (options_.traffic_history_handler) {
+        return options_.traffic_history_handler({});
+    }
+
+    contracts::WebJson body;
+    body["state"] = options_.traffic_source_enabled ? "stale" : "off";
+    body["history"] = contracts::WebJson::array();
+    body["data_source"] = "traffic_history_unavailable";
+    body["error"] = "C++ 构建未接入 traffic_monitor 逐日历史发布口";
+    return json_response(200, body);
+}
+
+contracts::HttpResponse WebuiModule::handle_traffic_qb(
+    const contracts::HttpRequest& request) {
+    const std::string window =
+        request.query.count("window") ? request.query.at("window") : "24h";
+    if (!is_valid_traffic_window(window)) {
+        return json_response(
+            400,
+            error_body("window 须为 1m|5m|30m|3h|6h|12h|24h|3d|7d|30d|"
+                       "6mo|1y|all",
+                       "invalid_window"));
+    }
+
+    const bool torrent = request.path.find("/qb/torrent/") !=
+                         std::string::npos;
+    const bool group =
+        !torrent && request.path.find("/qb/group/") != std::string::npos;
+
+    if (torrent) {
+        const std::string hash =
+            traffic_path_suffix(request, "/api/traffic/qb/torrent/");
+        if (!is_hex_chars(hash, 40)) {
+            return json_response(400,
+                                 error_body("种子哈希非法",
+                                            "invalid_infohash"));
+        }
+    } else if (group) {
+        const std::string key =
+            traffic_path_suffix(request, "/api/traffic/qb/group/");
+        if (!is_hex_chars(key, 32)) {
+            return json_response(400,
+                                 error_body("分组标识无效",
+                                            "invalid_group_key"));
+        }
+        if (!options_.traffic_qb_handler) {
+            // Python resolves a short key through the live group registry.
+            // Without that registry, a syntactically valid key cannot be
+            // proven absent or present; do not fabricate a group series.
+            return json_response(
+                404,
+                error_body("分组已变更或分组流量数据源未接入，请刷新页面",
+                           "group_not_found"));
+        }
+    }
+
+    if (options_.traffic_qb_handler) {
+        return options_.traffic_qb_handler(request);
+    }
+    return json_response(200, empty_qb_series(window));
+}
+
+contracts::HttpResponse WebuiModule::handle_traffic_stream(
+    const contracts::HttpRequest&) {
+    contracts::WebJson body = error_body(
+        "C++ 构建尚未接入按 scope 的 qB 流量 SSE 事件总线；"
+        "现有流量快照仍可通过历史/序列轮询读取",
+        "traffic_stream_not_implemented");
+    body["supported"] = false;
+    body["command"] = "traffic_qb_stream";
+    body["enqueued"] = false;
+    return json_response(501, body);
+}
+
+contracts::HttpResponse WebuiModule::handle_transfer_targets(
+    const contracts::HttpRequest&) {
+    if (options_.transfer_targets_handler) {
+        return options_.transfer_targets_handler({});
+    }
+
+    contracts::WebJson targets = contracts::WebJson::array();
+    if (read_model_) {
+        contracts::WebJson tree = read_model_->config_tree();
+        if (tree.is_object()) {
+            mask_sensitive_config(tree);
+            const auto& transfer = tree["web"]["transfer"];
+            if (transfer.is_object() && transfer.contains("targets") &&
+                transfer.at("targets").is_array()) {
+                targets = transfer.at("targets");
+            }
+        }
+    }
+
+    contracts::WebJson body;
+    body["targets"] = std::move(targets);
+    body["source"] = "masked_config_tree";
+    body["masked"] = true;
+    return json_response(200, body);
+}
+
+contracts::HttpResponse WebuiModule::handle_transfer_state(
+    const contracts::HttpRequest& request) {
+    if (options_.transfer_state_handler) {
+        return options_.transfer_state_handler(request);
+    }
+
+    contracts::WebJson body;
+    body["state"] = "idle";
+    body["results"] = contracts::WebJson::object();
+    body["updated_at"] = 0.0;
+    body["last_batch"] = nullptr;
+    body["progress"] = nullptr;
+    body["batches"] = contracts::WebJson::array();
+    body["available"] = false;
+    body["data_source"] = "transfer_state_unavailable";
+    body["error"] = "C++ 构建未接入 transfer 状态切片/批次快照";
+    return json_response(200, body);
+}
+
+contracts::HttpResponse WebuiModule::handle_transfer_batches(
+    const contracts::HttpRequest& request) {
+    if (options_.transfer_batches_handler) {
+        return options_.transfer_batches_handler(request);
+    }
+
+    contracts::WebJson body;
+    body["batches"] = contracts::WebJson::array();
+    body["last_batch"] = nullptr;
+    body["progress"] = nullptr;
+    body["available"] = false;
+    body["data_source"] = "transfer_batch_history_unavailable";
+    body["error"] =
+        "C++ 传输模块仅保留最近批次；未暴露历史批次列表或进度事件流";
+    return json_response(200, body);
+}
+
+namespace {
+
+std::string json_scalar_text(const contracts::WebJson& value) {
+    if (value.is_string()) return value.get<std::string>();
+    if (value.is_boolean()) return value.get<bool>() ? "true" : "false";
+    if (value.is_number_integer()) return std::to_string(value.get<long long>());
+    if (value.is_number_float()) return std::to_string(value.get<double>());
+    return {};
+}
+
+}  // namespace
+
+contracts::HttpResponse WebuiModule::handle_transfer_write(
+    const contracts::HttpRequest& request, bool run_batch) {
+    contracts::WebJson body;
+    try {
+        body = contracts::WebJson::parse(
+            request.body.empty() ? "{}" : request.body);
+    } catch (...) {
+        return json_response(400,
+                             error_body("请求体必须是合法 JSON 对象",
+                                        "invalid_json"));
+    }
+    if (!body.is_object()) {
+        return json_response(400,
+                             error_body("请求体必须是 JSON 对象",
+                                        "invalid_transfer_request"));
+    }
+
+    const std::string target_id =
+        body.contains("target_id") ? json_scalar_text(body.at("target_id"))
+                                    : "";
+    if (target_id.empty()) {
+        return json_response(400,
+                             error_body("target_id 不能为空",
+                                        "invalid_transfer_target"));
+    }
+
+    bool target_enabled = false;
+    if (full_config_) {
+        for (const auto& target : full_config_->web.transfer.targets) {
+            if (target.name == target_id) {
+                target_enabled = target.enabled;
+                break;
+            }
+        }
+    }
+    if (!target_enabled) {
+        return json_response(400,
+                             error_body("转移目标不存在或未启用: " + target_id,
+                                        "transfer_target_unavailable"));
+    }
+
+    if (run_batch) {
+        if (!body.contains("hashes") || !body.at("hashes").is_array()) {
+            return json_response(400,
+                                 error_body("hashes 必须是字符串数组",
+                                            "invalid_transfer_hashes"));
+        }
+        std::set<std::string> seen;
+        std::vector<std::string> hashes;
+        for (const auto& item : body.at("hashes")) {
+            if (!item.is_string()) {
+                return json_response(
+                    400,
+                    error_body("hashes 中每个元素必须是种子哈希字符串",
+                                "invalid_transfer_hashes"));
+            }
+            std::string hash = item.get<std::string>();
+            while (!hash.empty() &&
+                   std::isspace(static_cast<unsigned char>(hash.front()))) {
+                hash.erase(hash.begin());
+            }
+            while (!hash.empty() &&
+                   std::isspace(static_cast<unsigned char>(hash.back()))) {
+                hash.pop_back();
+            }
+            if (!hash.empty() && seen.insert(hash).second) {
+                hashes.push_back(hash);
+            }
+        }
+        if (hashes.empty()) {
+            return json_response(400,
+                                 error_body("hashes 不能为空",
+                                            "invalid_transfer_hashes"));
+        }
+    }
+
+    const std::string command =
+        run_batch ? "transfer_run" : "transfer_test";
+    return write_route_not_implemented(
+        command,
+        "转移执行/测试命令尚未接入主循环命令映射；HTTP 线程未直接修改传输状态，"
+        "也未将该请求加入命令队列");
+}
+
+void WebuiModule::record_http_failure(
+    const contracts::HttpRequest& request,
+    const contracts::HttpResponse& response) const {
+    if (!options_.error_events || response.status < 500) return;
+
+    std::string query;
+    for (const auto& [key, value] : request.query) {
+        if (!query.empty()) query.push_back('&');
+        query += key;
+        query.push_back('=');
+        query += value;
+    }
+    std::string detail = request.method + " " + request.path;
+    if (!query.empty()) detail += "?" + query;
+    if (!response.body.empty()) {
+        detail += " -> " + response.body;
+    }
+    options_.error_events->append(
+        "ERROR", "HTTP " + std::to_string(response.status), detail, "webui");
+}
+
+contracts::HttpResponse WebuiModule::write_route_not_implemented(
+    const std::string& command,
+    const std::string& detail) const {
+    contracts::WebJson body = error_body(
+        detail.empty()
+            ? "this write route is not implemented by the C++ build yet"
+            : detail,
+        "write_route_not_implemented");
+    body["supported"] = false;
+    body["enqueued"] = false;
+    body["command_id"] = nullptr;
+    body["command"] = command;
+    return json_response(501, body);
 }
 
 contracts::HttpResponse WebuiModule::handle_static(

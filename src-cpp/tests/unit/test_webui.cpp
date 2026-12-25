@@ -31,6 +31,7 @@
 #include "auto_qb/config_runtime/config.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
+#include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/webui/module.hpp"
 
@@ -86,7 +87,8 @@ std::unique_ptr<WebuiModule> make_module(
     const std::string& token = "secret-token",
     bool skip_local = true,
     std::shared_ptr<auto_qb::contracts::WebReadModelPort> model = nullptr,
-    WebRuntimeOptions options = {}) {
+    WebRuntimeOptions options = {},
+    std::shared_ptr<auto_qb::contracts::WebCommandPort> commands = nullptr) {
     auto_qb::contracts::WebConfigView config;
     config.enabled = true;
     config.host = "127.0.0.1";
@@ -108,7 +110,7 @@ std::unique_ptr<WebuiModule> make_module(
     auto module = std::make_unique<WebuiModule>(
         config,
         std::move(model),
-        nullptr,
+        std::move(commands),
         std::move(options),
         [](const std::string& host, int bound_port) {
             return std::make_unique<HttpServer>(host, bound_port);
@@ -2000,6 +2002,287 @@ void test_registered_route_matrix() {
     CHECK_EQ(unknown_post.status, 404);
 }
 
+struct CountingCommandPort final : auto_qb::contracts::WebCommandPort {
+    int submissions = 0;
+
+    std::string submit(const std::string&,
+                       const auto_qb::contracts::WebJson&,
+                       double = 0.0) override {
+        ++submissions;
+        return "cmd-counted";
+    }
+
+    std::optional<auto_qb::contracts::WebCommand> take_pending() override {
+        return std::nullopt;
+    }
+
+    void complete(const std::string&,
+                  const auto_qb::contracts::WebJson&,
+                  const std::string& = {},
+                  double = 0.0) override {}
+
+    auto_qb::contracts::WebCommandResult result_for(
+        const std::string&) const override {
+        return {};
+    }
+};
+
+void test_traffic_transfer_errlog_routes() {
+    auto ring =
+        std::make_shared<auto_qb::contracts::ErrorEventRing>(200);
+    auto commands = std::make_shared<CountingCommandPort>();
+
+    auto model = std::make_shared<StaticWebReadModel>(state_fixture());
+    WebJson transfer_tree;
+    WebJson path_map = WebJson::array();
+    path_map.push_back(
+        {{"from", "/downloads"}, {"to", "/data"}});
+    WebJson target_json;
+    target_json["name"] = "dst";
+    target_json["type"] = "qb";
+    target_json["enabled"] = true;
+    target_json["base_url"] = "http://127.0.0.1:8080";
+    target_json["username"] = "u";
+    target_json["password"] = "target-secret";
+    target_json["api_key"] = "target-api-secret";
+    target_json["path_map"] = std::move(path_map);
+    transfer_tree["web"]["transfer"]["targets"] = WebJson::array();
+    transfer_tree["web"]["transfer"]["targets"].push_back(
+        std::move(target_json));
+    model->set_config_tree(transfer_tree);
+
+    WebRuntimeOptions options;
+    options.error_events = ring;
+    options.traffic_source_enabled = true;
+    options.traffic_source_provider = "global_traffic_monitor";
+
+    auto web = make_module(0, "secret-token", true, model, options, commands);
+    const auto auth = bearer("secret-token");
+
+    auto empty_errlog = request(*web, "GET", "/api/errlog", "", auth);
+    CHECK_EQ(empty_errlog.status, 200);
+    CHECK(empty_errlog.json["items"].is_array());
+    CHECK_EQ(empty_errlog.json["items"].size(), 0U);
+    CHECK_EQ(empty_errlog.json["last"].get<std::uint64_t>(), 0U);
+
+    ring->append("ERROR", "HTTP 500",
+                 "login password=errlog-secret token=errlog-token", "webui");
+    auto first_page = request(*web, "GET", "/api/errlog?after=0", "", auth);
+    CHECK_EQ(first_page.status, 200);
+    CHECK_EQ(first_page.json["items"].size(), 1U);
+    CHECK_EQ(first_page.json["items"][0]["seq"].get<std::uint64_t>(), 1U);
+    CHECK(first_page.json["items"][0]["detail"].get<std::string>().find(
+               "errlog-secret") == std::string::npos);
+    CHECK(first_page.json["items"][0]["detail"].get<std::string>().find(
+               "errlog-token") == std::string::npos);
+    CHECK(first_page.json["items"][0]["detail"].get<std::string>().find(
+               "***") != std::string::npos);
+    const std::uint64_t last_seq =
+        first_page.json["last"].get<std::uint64_t>();
+
+    ring->append("WARNING", "second", "detail", "src");
+    auto cursor = request(
+        *web, "GET", "/api/errlog?after=" + std::to_string(last_seq), "", auth);
+    CHECK_EQ(cursor.status, 200);
+    CHECK_EQ(cursor.json["items"].size(), 1U);
+    CHECK_EQ(cursor.json["items"][0]["seq"].get<std::uint64_t>(), 2U);
+
+    auto last_alias =
+        request(*web, "GET", "/api/errlog?last=1", "", auth);
+    CHECK_EQ(last_alias.status, 200);
+    CHECK_EQ(last_alias.json["items"].size(), 1U);
+    CHECK_EQ(last_alias.json["items"][0]["seq"].get<std::uint64_t>(), 2U);
+
+    auto negative_cursor =
+        request(*web, "GET", "/api/errlog?after=-1", "", auth);
+    CHECK_EQ(negative_cursor.status, 200);
+    CHECK_EQ(negative_cursor.json["items"].size(), 2U);
+    CHECK_EQ(negative_cursor.json["last"].get<std::uint64_t>(), 2U);
+
+    auto bad_cursor =
+        request(*web, "GET", "/api/errlog?after=abc", "", auth);
+    CHECK_EQ(bad_cursor.status, 400);
+    CHECK_EQ(bad_cursor.json["code"].get<std::string>(), "invalid_after");
+    auto bad_last =
+        request(*web, "GET", "/api/errlog?last=abc", "", auth);
+    CHECK_EQ(bad_last.status, 400);
+    CHECK_EQ(bad_last.json["code"].get<std::string>(), "invalid_last");
+
+    auto unauth = make_module(0, "secret-token", false);
+    auto unauthorized = request(*unauth, "GET", "/api/errlog");
+    CHECK_EQ(unauthorized.status, 401);
+
+    auto status = request(*web, "GET", "/api/traffic/monitor/status", "", auth);
+    CHECK_EQ(status.status, 200);
+    CHECK_EQ(status.json["enabled"].get<bool>(), true);
+    CHECK_EQ(status.json["state"].get<std::string>(), "not_running");
+    CHECK(status.json.contains("data_source"));
+    CHECK(status.json["status"].is_null());
+
+    auto history = request(*web, "GET", "/api/traffic/history", "", auth);
+    CHECK_EQ(history.status, 200);
+    CHECK_EQ(history.json["state"].get<std::string>(), "stale");
+    CHECK(history.json["history"].is_array());
+
+    auto global_series =
+        request(*web, "GET", "/api/traffic/qb/global?window=24h", "", auth);
+    CHECK_EQ(global_series.status, 200);
+    CHECK(global_series.json["points"].is_array());
+    CHECK(global_series.json["totals"].is_array());
+    CHECK(global_series.json["limits"].is_array());
+    CHECK_EQ(global_series.json["meta"]["window"].get<std::string>(), "24h");
+    CHECK_EQ(global_series.json["meta"]["source"].get<std::string>(), "qb");
+
+    auto bad_window =
+        request(*web, "GET", "/api/traffic/qb/global?window=90d", "", auth);
+    CHECK_EQ(bad_window.status, 400);
+    CHECK_EQ(bad_window.json["code"].get<std::string>(), "invalid_window");
+
+    auto bad_torrent = request(
+        *web, "GET", "/api/traffic/qb/torrent/not-a-hash?window=3h", "", auth);
+    CHECK_EQ(bad_torrent.status, 400);
+    CHECK_EQ(bad_torrent.json["code"].get<std::string>(),
+             "invalid_infohash");
+
+    const std::string hash40(40, 'a');
+    auto torrent = request(
+        *web, "GET", "/api/traffic/qb/torrent/" + hash40 + "?window=3h",
+        "", auth);
+    CHECK_EQ(torrent.status, 200);
+    CHECK(torrent.json["points"].is_array());
+    CHECK_EQ(torrent.json["meta"]["available"].get<bool>(), false);
+
+    auto bad_group = request(
+        *web, "GET", "/api/traffic/qb/group/short?window=3h", "", auth);
+    CHECK_EQ(bad_group.status, 400);
+    CHECK_EQ(bad_group.json["code"].get<std::string>(),
+             "invalid_group_key");
+
+    const std::string group32(32, 'b');
+    auto unknown_group = request(
+        *web, "GET", "/api/traffic/qb/group/" + group32 + "?window=3h",
+        "", auth);
+    CHECK_EQ(unknown_group.status, 404);
+    CHECK_EQ(unknown_group.json["code"].get<std::string>(),
+             "group_not_found");
+
+    auto stream =
+        request(*web, "GET", "/api/traffic/qb/stream?scope=global", "", auth);
+    CHECK_EQ(stream.status, 501);
+    CHECK_EQ(stream.json["code"].get<std::string>(),
+             "traffic_stream_not_implemented");
+
+    auto traffic_bad_json = request(
+        *web, "PUT", "/api/traffic/monitor/config", "{not-json", auth);
+    CHECK_EQ(traffic_bad_json.status, 400);
+    auto traffic_write = request(
+        *web, "PUT", "/api/traffic/monitor/config",
+        R"({"config": {"enabled": true}})", auth);
+    CHECK_EQ(traffic_write.status, 501);
+    CHECK_EQ(traffic_write.json["code"].get<std::string>(),
+             "write_route_not_implemented");
+    CHECK_EQ(traffic_write.json["enqueued"].get<bool>(), false);
+    CHECK(traffic_write.json["command_id"].is_null());
+
+    auto bad_action = request(
+        *web, "POST", "/api/traffic/monitor/autostart",
+        R"({"action":"start"})", auth);
+    CHECK_EQ(bad_action.status, 400);
+    auto autostart = request(
+        *web, "POST", "/api/traffic/monitor/autostart",
+        R"({"action":"install"})", auth);
+    CHECK_EQ(autostart.status, 501);
+    CHECK_EQ(autostart.json["command"].get<std::string>(),
+             "traffic_monitor_autostart");
+
+    auto bad_notify = request(
+        *web, "POST", "/api/traffic/monitor/notify",
+        R"({"event_id":"x","day":"","up_bytes":-1})", auth);
+    CHECK_EQ(bad_notify.status, 400);
+    CHECK(bad_notify.json["detail"].is_array());
+    auto notify = request(
+        *web, "POST", "/api/traffic/monitor/notify",
+        R"({"event_id":1,"day":"2026-12-25","up_bytes":1,"down_bytes":2,
+            "total_bytes":3,"ts":1766600000})",
+        auth);
+    CHECK_EQ(notify.status, 501);
+    CHECK_EQ(notify.json["command"].get<std::string>(), "refresh_traffic");
+    CHECK_EQ(commands->submissions, 0);
+
+    auto targets = request(*web, "GET", "/api/transfer/targets", "", auth);
+    CHECK_EQ(targets.status, 200);
+    CHECK_EQ(targets.json["targets"].size(), 1U);
+    CHECK_EQ(targets.json["targets"][0]["password"].get<std::string>(),
+             "********");
+    CHECK_EQ(targets.json["targets"][0]["api_key"].get<std::string>(),
+             "********");
+    CHECK(targets.json["targets"][0]["path_map"][0]["from"].is_string());
+
+    auto transfer_state =
+        request(*web, "GET", "/api/transfer/state", "", auth);
+    CHECK_EQ(transfer_state.status, 200);
+    CHECK(transfer_state.json["results"].is_object());
+    CHECK(transfer_state.json["last_batch"].is_null());
+    CHECK(transfer_state.json["progress"].is_null());
+
+    auto batches =
+        request(*web, "GET", "/api/transfer/batches", "", auth);
+    CHECK_EQ(batches.status, 200);
+    CHECK(batches.json["batches"].is_array());
+    CHECK_EQ(batches.json["batches"].size(), 0U);
+
+    auto run_bad_json =
+        request(*web, "POST", "/api/transfer/run", "{", auth);
+    CHECK_EQ(run_bad_json.status, 400);
+    auto run_missing_hashes = request(
+        *web, "POST", "/api/transfer/run",
+        R"({"target_id":"dst"})", auth);
+    CHECK_EQ(run_missing_hashes.status, 400);
+    auto run_empty_hashes = request(
+        *web, "POST", "/api/transfer/run",
+        R"({"target_id":"dst","hashes":["  "]})", auth);
+    CHECK_EQ(run_empty_hashes.status, 400);
+    auto run_unknown_target = request(
+        *web, "POST", "/api/transfer/run",
+        R"({"target_id":"missing","hashes":["abc"]})", auth);
+    CHECK_EQ(run_unknown_target.status, 400);
+
+    auto config_view = std::make_shared<auto_qb::contracts::ConfigView>();
+    config_view->web.token = "secret-token";
+    auto_qb::contracts::TransferTargetView target;
+    target.name = "dst";
+    target.enabled = true;
+    config_view->web.transfer.targets.push_back(std::move(target));
+    web->set_config_view(config_view);
+
+    const std::string state_before =
+        request(*web, "GET", "/api/transfer/state", "", auth).body;
+    auto run_valid = request(
+        *web, "POST", "/api/transfer/run",
+        R"({"target_id":"dst","hashes":["abc"," abc "],"keep_source":false})",
+        auth);
+    CHECK_EQ(run_valid.status, 501);
+    CHECK_EQ(run_valid.json["code"].get<std::string>(),
+             "write_route_not_implemented");
+    CHECK_EQ(run_valid.json["command"].get<std::string>(),
+             "transfer_run");
+    CHECK_EQ(run_valid.json["enqueued"].get<bool>(), false);
+    CHECK(run_valid.json["command_id"].is_null());
+    CHECK_EQ(commands->submissions, 0);
+
+    auto test_valid = request(
+        *web, "POST", "/api/transfer/test",
+        R"({"target_id":"dst"})", auth);
+    CHECK_EQ(test_valid.status, 501);
+    CHECK_EQ(test_valid.json["command"].get<std::string>(),
+             "transfer_test");
+    CHECK_EQ(commands->submissions, 0);
+
+    const std::string state_after =
+        request(*web, "GET", "/api/transfer/state", "", auth).body;
+    CHECK_EQ(state_before, state_after);
+}
+
 }  // namespace
 
 int main() {
@@ -2016,5 +2299,6 @@ int main() {
     test_readonly_parity_routes();
     test_registered_route_matrix();
     test_log_err_schema_preview_and_static_files();
+    test_traffic_transfer_errlog_routes();
     return auto_qb::test::finish("webui");
 }

@@ -10,6 +10,7 @@
 #include <thread>
 #include <vector>
 
+#include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/platform/event_loop.hpp"
 #include "auto_qb/platform/fs.hpp"
 #include "auto_qb/platform/io_pool.hpp"
@@ -200,6 +201,65 @@ int main() {
         missing_yaml = true;
     }
     CHECK(missing_yaml);
+
+    {
+        auto_qb::contracts::ErrorEventRing ring(3, [] { return 12.5; });
+        for (int i = 1; i <= 5; ++i) {
+            ring.append("ERROR", "title", "detail " + std::to_string(i), "src");
+        }
+        CHECK_EQ(ring.size(), static_cast<std::size_t>(3));
+        CHECK_EQ(ring.last_seq(), static_cast<std::uint64_t>(5));
+        auto [all, last] = ring.since(0);
+        CHECK_EQ(all.size(), static_cast<std::size_t>(3));
+        CHECK_EQ(last, static_cast<std::uint64_t>(5));
+        CHECK_EQ(all.front().seq, static_cast<std::uint64_t>(3));
+        CHECK_EQ(all.back().seq, static_cast<std::uint64_t>(5));
+        auto [incremental, incremental_last] = ring.since(4);
+        CHECK_EQ(incremental.size(), static_cast<std::size_t>(1));
+        CHECK_EQ(incremental.front().seq, static_cast<std::uint64_t>(5));
+        CHECK_EQ(incremental_last, static_cast<std::uint64_t>(5));
+        CHECK(ring.latest(2).front().seq == 4);
+
+        const std::string sanitized =
+            auto_qb::contracts::ErrorEventRing::sanitize(
+                "login https://u:p@host/p?token=secret123 "
+                "password=hunter2 Authorization: Bearer abc.def");
+        CHECK(sanitized.find("secret123") == std::string::npos);
+        CHECK(sanitized.find("hunter2") == std::string::npos);
+        CHECK(sanitized.find("abc.def") == std::string::npos);
+        CHECK(sanitized.find("u:p@") == std::string::npos);
+        CHECK(sanitized.find("***") != std::string::npos);
+
+        auto_qb::contracts::ErrorEventRing concurrent(50);
+        std::vector<std::thread> workers;
+        for (int t = 0; t < 8; ++t) {
+            workers.emplace_back([&concurrent] {
+                for (int i = 0; i < 100; ++i) {
+                    concurrent.append("ERROR", "t", "d", "src");
+                }
+            });
+        }
+        for (auto& thread : workers) thread.join();
+        CHECK_EQ(concurrent.last_seq(), static_cast<std::uint64_t>(800));
+        CHECK_EQ(concurrent.size(), static_cast<std::size_t>(50));
+        auto [races, race_last] = concurrent.since(0);
+        CHECK_EQ(races.size(), static_cast<std::size_t>(50));
+        CHECK_EQ(race_last, static_cast<std::uint64_t>(800));
+    }
+
+    {
+        auto ring = std::make_shared<auto_qb::contracts::ErrorEventRing>(10);
+        auto_qb::platform::init_logging("warn", ring);
+        auto_qb::platform::log_error(
+            "web failure password=log-secret-456 token=tok_abc");
+        CHECK_EQ(ring->size(), static_cast<std::size_t>(1));
+        const auto events = ring->latest(1);
+        CHECK(events.front().detail.find("log-secret-456") ==
+              std::string::npos);
+        CHECK(events.front().detail.find("tok_abc") == std::string::npos);
+        CHECK(events.front().detail.find("***") != std::string::npos);
+        auto_qb::platform::init_logging("info", nullptr);
+    }
 
     auto_qb::platform::init_logging("info");
     auto_qb::platform::init_logging("info");

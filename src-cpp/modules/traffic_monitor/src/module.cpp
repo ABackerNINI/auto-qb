@@ -401,6 +401,7 @@ contracts::TrafficSnapshotView TrafficMonitorModule::build_snapshot(double now) 
 }
 
 void TrafficMonitorModule::publish_source(const contracts::TrafficSnapshotView& view) {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
     contracts::TrafficSnapshotView merged = view;
     // Segment isolation: limit state/limits are owned by publish_limit, never by source publishes.
     merged.limit_state = limit_state_;
@@ -411,10 +412,14 @@ void TrafficMonitorModule::publish_source(const contracts::TrafficSnapshotView& 
     record({snapshot_->ts, "publish_source", snapshot_->state, false, false, 0, ""});
 }
 
-std::optional<contracts::TrafficSnapshotView> TrafficMonitorModule::snapshot() const { return snapshot_; }
+std::optional<contracts::TrafficSnapshotView> TrafficMonitorModule::snapshot() const {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    return snapshot_;
+}
 
 void TrafficMonitorModule::publish_limit(const std::vector<contracts::TrafficLimitSegmentView>& limits,
                                          const std::string& state) {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
     if (!snapshot_.has_value()) {
         contracts::TrafficSnapshotView initial;
         initial.source_state = enabled_ ? "ok" : "off";
@@ -430,6 +435,7 @@ void TrafficMonitorModule::publish_limit(const std::vector<contracts::TrafficLim
 }
 
 void TrafficMonitorModule::publish_speed_curve(const contracts::SpeedCurveLimitView& view) {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
     if (!snapshot_.has_value()) {
         contracts::TrafficSnapshotView initial;
         initial.source_state = enabled_ ? "ok" : "off";

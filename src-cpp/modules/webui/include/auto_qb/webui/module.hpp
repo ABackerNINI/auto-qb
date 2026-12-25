@@ -22,7 +22,14 @@
 #include "auto_qb/contracts/web_ports.hpp"
 #include "auto_qb/webui/state_protocol.hpp"
 
+namespace auto_qb::contracts {
+class ErrorEventRing;
+}
+
 namespace auto_qb::webui {
+
+using JsonHttpRequestHandler =
+    std::function<contracts::HttpResponse(const contracts::HttpRequest&)>;
 
 struct WebRuntimeOptions {
     double event_keepalive_seconds = 5.0;
@@ -45,6 +52,16 @@ struct WebRuntimeOptions {
         log_handler;
     std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
         errlog_handler;
+    std::shared_ptr<contracts::ErrorEventRing> error_events;
+    bool traffic_source_enabled = false;
+    std::string traffic_source_provider = "traffic_monitor";
+    JsonHttpRequestHandler traffic_status_handler;
+    JsonHttpRequestHandler traffic_history_handler;
+    JsonHttpRequestHandler traffic_qb_handler;
+    JsonHttpRequestHandler traffic_stream_handler;
+    JsonHttpRequestHandler transfer_targets_handler;
+    JsonHttpRequestHandler transfer_state_handler;
+    JsonHttpRequestHandler transfer_batches_handler;
     std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
         config_schema_handler;
     std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
@@ -231,6 +248,22 @@ private:
     contracts::HttpResponse handle_command_result(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_log(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_errlog(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_traffic_status(
+        const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_traffic_history(
+        const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_traffic_qb(
+        const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_traffic_stream(
+        const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_transfer_targets(
+        const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_transfer_state(
+        const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_transfer_batches(
+        const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_transfer_write(
+        const contracts::HttpRequest& request, bool run_batch);
     contracts::HttpResponse handle_static(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_system(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_version() const;
@@ -245,6 +278,11 @@ private:
     static contracts::WebJson error_body(const std::string& error,
                                          const std::string& code);
     contracts::WebJson build_config_schema() const;
+    void record_http_failure(const contracts::HttpRequest& request,
+                             const contracts::HttpResponse& response) const;
+    contracts::HttpResponse write_route_not_implemented(
+        const std::string& command,
+        const std::string& detail) const;
 
     contracts::WebConfigView config_;
     std::shared_ptr<const contracts::ConfigView> full_config_;

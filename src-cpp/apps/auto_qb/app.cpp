@@ -20,6 +20,7 @@
 #include "auto_qb/config_runtime/config_persistence.hpp"
 #include "auto_qb/fuse/module.hpp"
 #include "auto_qb/notify/module.hpp"
+#include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/platform/logging.hpp"
 #include "auto_qb/platform/tray.hpp"
@@ -67,6 +68,59 @@ void warn_insecure_remote_http(const contracts::QbConfigView& qb) {
     platform::log_warn("安全警告: qBittorrent 配置为非回环明文 HTTP(" + qb.base_url +
                        ")，登录凭据/Cookie 与种子元数据可能被嗅探或篡改；请将 qbittorrent.host 写为 "
                        "https://<host> 启用 HTTPS 与证书校验，或仅连接本机/受信内网");
+}
+
+contracts::WebJson transfer_batch_json(
+    const transfer::TransferBatchResult& batch) {
+    contracts::WebJson json;
+    json["status"] = batch.status;
+    json["error"] = batch.error;
+    json["target_name"] = batch.target_name;
+    json["dry_run"] = batch.dry_run;
+    json["state_saved"] = batch.state_saved;
+    json["summary"] = {
+        {"total", batch.summary.total},
+        {"success", batch.summary.success},
+        {"skipped", batch.summary.skipped},
+        {"failed", batch.summary.failed},
+        {"dry_run", batch.summary.dry_run},
+        {"source_deleted", batch.summary.source_deleted},
+        {"source_delete_failed", batch.summary.source_delete_failed}};
+
+    contracts::WebJson results = contracts::WebJson::array();
+    for (const auto& result : batch.results) {
+        results.push_back({
+            {"hash", result.hash},
+            {"source_hash", result.source_hash},
+            {"target", result.target_name},
+            {"status", result.status},
+            {"code", result.code},
+            {"reason", result.reason},
+            {"phase", result.phase},
+            {"verified", result.verified},
+            {"target_paused", result.target_paused},
+            {"source_deleted", result.source_deleted},
+            {"dry_run", result.dry_run},
+            {"attempts", result.attempts}});
+    }
+    json["results"] = std::move(results);
+    return json;
+}
+
+contracts::WebJson transfer_progress_json(
+    const transfer::TransferBatchResult& batch) {
+    contracts::WebJson progress;
+    progress["status"] = batch.status;
+    progress["target_name"] = batch.target_name;
+    progress["total"] = batch.summary.total;
+    progress["success"] = batch.summary.success;
+    progress["failed"] = batch.summary.failed;
+    progress["skipped"] = batch.summary.skipped;
+    progress["dry_run"] = batch.summary.dry_run;
+    progress["processed"] = batch.summary.success + batch.summary.failed +
+                            batch.summary.skipped + batch.summary.dry_run;
+    progress["state_saved"] = batch.state_saved;
+    return progress;
 }
 
 std::string redact_url_credentials(const std::string& value) {
@@ -1440,17 +1494,27 @@ int run_app(int argc, char** argv) {
         return cli.exit(e);
     }
 
+    auto error_ring =
+        std::make_shared<contracts::ErrorEventRing>(200);
+    platform::init_logging("info", error_ring);
+
     auto loaded = config_runtime::load_config_file(config_path);
     if (!loaded.config) {
+        for (const auto& error : loaded.errors) {
+            platform::log_error("配置加载失败: " + error);
+        }
+        if (loaded.errors.empty()) {
+            platform::log_error("配置加载失败: 未知配置加载错误");
+        }
         if (!loaded.errors.empty()) return report_config_error(loaded);
         std::cerr << "配置错误: 未知配置加载失败\n";
         return 1;
     }
-    platform::init_logging("info");
 
     state_ledger::StateLedger state(loaded.config->runtime->state_file);
     std::string state_error;
     if (!state.load(&state_error)) {
+        platform::log_error("状态文件读取失败: " + state_error);
         std::cerr << "配置错误: 状态文件读取失败: " << state_error << "\n";
         return 1;
     }
@@ -1549,10 +1613,108 @@ int run_app(int argc, char** argv) {
         auto web_read_model = create_app_web_read_model(
             config_path, loaded.config, store, sync, std::move(speed_mode));
         webui::WebRuntimeOptions web_options;
+        web_options.error_events = error_ring;
         web_options.qb_traffic_enabled =
             loaded.config->qb_traffic.has_value() &&
             loaded.config->qb_traffic->enabled;
+        web_options.traffic_source_enabled =
+            loaded.config->traffic_source.enabled;
+        web_options.traffic_source_provider =
+            loaded.config->traffic_source.provider;
         web_options.relocate_enabled = loaded.config->relocate.enabled;
+
+        auto json_http_response =
+            [](int status, contracts::WebJson body) {
+                contracts::HttpResponse response;
+                response.status = status;
+                response.content_type = "application/json; charset=utf-8";
+                response.body = body.dump();
+                return response;
+            };
+
+        web_options.traffic_history_handler =
+            [&traffic, json_http_response](
+                const contracts::HttpRequest&) -> contracts::HttpResponse {
+                try {
+                    contracts::WebJson body;
+                    const auto snapshot = traffic.snapshot();
+                    body["state"] = snapshot ? snapshot->state : "off";
+                    body["history"] = contracts::WebJson::array();
+                    if (snapshot) {
+                        for (const auto& row : snapshot->history) {
+                            body["history"].push_back({
+                                {"date", row.date},
+                                {"up", row.up},
+                                {"down", row.down}});
+                        }
+                    }
+                    body["data_source"] = "traffic_monitor_snapshot";
+                    return json_http_response(200, std::move(body));
+                } catch (const std::exception& error) {
+                    contracts::WebJson body;
+                    body["ok"] = false;
+                    body["error"] = error.what();
+                    body["code"] = "traffic_history_read_failed";
+                    return json_http_response(500, std::move(body));
+                }
+            };
+
+        web_options.transfer_state_handler =
+            [&transfer, json_http_response](
+                const contracts::HttpRequest&) -> contracts::HttpResponse {
+                try {
+                    const auto state = transfer.state();
+                    contracts::WebJson body =
+                        contracts::WebJson::parse(
+                            transfer::serialize_transfer_state(state));
+                    const auto batch = transfer.last_result();
+                    const bool has_batch =
+                        batch.status != "idle" || !batch.results.empty();
+                    body["last_batch"] =
+                        has_batch ? transfer_batch_json(batch) : nullptr;
+                    body["progress"] =
+                        has_batch ? transfer_progress_json(batch) : nullptr;
+                    body["batches"] = contracts::WebJson::array();
+                    if (has_batch) {
+                        body["batches"].push_back(transfer_batch_json(batch));
+                    }
+                    body["data_source"] = "transfer_domain_snapshot";
+                    return json_http_response(200, std::move(body));
+                } catch (const std::exception& error) {
+                    contracts::WebJson body;
+                    body["ok"] = false;
+                    body["error"] = error.what();
+                    body["code"] = "transfer_state_read_failed";
+                    return json_http_response(500, std::move(body));
+                }
+            };
+
+        web_options.transfer_batches_handler =
+            [&transfer, json_http_response](
+                const contracts::HttpRequest&) -> contracts::HttpResponse {
+                try {
+                    const auto batch = transfer.last_result();
+                    const bool has_batch =
+                        batch.status != "idle" || !batch.results.empty();
+                    contracts::WebJson body;
+                    body["batches"] = contracts::WebJson::array();
+                    body["last_batch"] =
+                        has_batch ? transfer_batch_json(batch) : nullptr;
+                    body["progress"] =
+                        has_batch ? transfer_progress_json(batch) : nullptr;
+                    if (has_batch) {
+                        body["batches"].push_back(transfer_batch_json(batch));
+                    }
+                    body["data_source"] = "transfer_last_batch_only";
+                    return json_http_response(200, std::move(body));
+                } catch (const std::exception& error) {
+                    contracts::WebJson body;
+                    body["ok"] = false;
+                    body["error"] = error.what();
+                    body["code"] = "transfer_batch_read_failed";
+                    return json_http_response(500, std::move(body));
+                }
+            };
         if (const char* static_dir = std::getenv("AQB_WEB_STATIC_DIR")) {
             web_options.static_dir = static_dir;
         }
@@ -1598,6 +1760,7 @@ int run_app(int argc, char** argv) {
 
         const webui::WebStartResult web_start = web->start(dry_run);
         if (!web_start.ok) {
+            platform::log_error("WebUI 启动失败: " + web_start.error);
             std::cerr << "WebUI 启动失败: " << web_start.error << "\n";
             return 1;
         }
@@ -1731,6 +1894,7 @@ int run_app(int argc, char** argv) {
         if (tray) tray->stop();
         if (web) web->stop();
         if (notify) notify->stop();
+        platform::log_error(std::string("运行失败: ") + e.what());
         std::cerr << "运行失败: " << e.what() << "\n";
         return 1;
     }

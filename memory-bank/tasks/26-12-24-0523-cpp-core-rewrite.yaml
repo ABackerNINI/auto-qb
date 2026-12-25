@@ -463,5 +463,15 @@ events:
   from: ''
   to: webui 只读高价值路由 + 托盘应用层测试缺口切片闭合：r1 三面评审收 7 条（major F2 搜索逐词/文件命中排序、安全 F1 tracker/URL 脱敏与查询凭据掩码、F3 Unicode 分词/CJK 归一化、F4 文件路径投影、F5 limit 严格解析、F6 空分类路径与缺失 null 区分、F7 权威状态读取抛异常回退 wanted），全部 fix；r2 三面复评 0 新增、F1–F7 闭合；终态修 7、入池 0、检 7/7、轮 2，Review trailer 基 7f4b4ba6870a。实现：GET /api/groups（只读 category 派生 key/name/category/count/members，保留 torrents 数量别名）；GET /api/search（q 引号短语/空格 AND/-负词、逐词即时或文件命中、by=file 兜底、hash/路径扩展、limit 严格整数、tracker/URL userinfo 与 passkey/token 等查询值递归脱敏、Unicode 空白与 CJK/全角归一、文件路径字符串或 path/name/file_name）；GET /api/stats（保留 server 并扩展总数/状态/分类标签/累计流量/速度限速）；GET /api/categories（严格 save_path，保留空串并区分缺失 null）；GET /api/tags（exclude_auto 布尔解析，合并顶层/子标签及自动 tracker/episode 规则）；GET /api/speed/mode（curve 五字段、禁用曲线 curve_target=null）；写路由 categories/tags/speed/group 动作统一 501 write_route_not_implemented，不伪造成功；托盘应用层新增 handle_tray_event/tray_should_start，失败保持旧勾选/tooltip 与权威状态，成功后才更新，Exit 调 runtime.stop，--tray 仅非 --once 启动，启动失败降级仍可安全 drain。VM 构建退出码 0，ctest 33/33 通过，11.18s。残留：分组完整指纹/成员/聚合/HR/迁移缺数据源；搜索文件索引管线未接；统计缺实时上传速度与
     qB server_state；备用限速 alt_on/alt_current 为 null；HR add_tag 自动标签缺配置字段；分类首次实时拉取未做；limit 为 C++ 扩展、scope 未实现；写路由均 501；F3 下划线口径与 Python 正则可能需复评确认。
+- time: 2026-12-25 17:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: traffic/transfer 前端依赖路由 + errlog 生产事件源实现：contracts 新增线程安全有界错误环（默认 200 条、seq 原子单调、溢出丢最旧、游标 after/last），platform logging 安装 warn+ spdlog sink 并脱敏 password/token/secret/Authorization/Cookie/session/URL userinfo；WebUI /api/errlog 接生产环；traffic 只读 status/history/qb global/torrent/group 投影与窗口/hash/key 校验，缺数据源如实空态；traffic SSE 与 monitor config/autostart/relaunch/shutdown/claim/notify 写路由显式 501；transfer 附加只读 targets/state/batches（脱敏/空态），POST run/test 校验后显式 501 且不提交命令、不产生副作用；VM 构建退出码 0，ctest 33/33 10.37s。未提交；待评审。
+- time: 2026-12-25 17:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: traffic/transfer 路由 + errlog 生产事件源 r1 三面评审：安全面 0 发现，正确性 2 minor，测试缺口 3 minor，共 5 条 minor、0 blocker/0 major；因预算临近上限、均为非阻断 minor，裁量全部入池并在下轮补测/修正，Review trailer 记 修 0 入池 5 检 5/5 基 b079fdb05e8b。功能与 VM 验证见上一事件。
 hold: ''
-checksum: ea3ba4c5d7ddd68376a2932648184ff5adf35262297d44f43b7cabef26da9f09
+checksum: 34a2e4b9a3a7b109aafe1457a4105f422aee2d86a6c31672ef8b04a27ce0437e

@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -340,6 +341,7 @@ private:
     std::size_t write_count_ = 0;
     std::size_t persisted_samples_ = 0;
     std::string diagnostic_;
+    mutable std::mutex snapshot_mutex_;
     std::optional<contracts::TrafficSnapshotView> snapshot_;
     std::vector<TrafficExecutionRecord> execution_history_;
     SpeedLimitRecorder limit_recorder_;

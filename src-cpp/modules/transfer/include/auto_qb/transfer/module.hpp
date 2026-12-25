@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -306,7 +307,10 @@ public:
                                      double now = 0.0);
 
     TransferState state() const;
-    TransferBatchResult last_result() const { return last_result_; }
+    TransferBatchResult last_result() const {
+        std::lock_guard<std::recursive_mutex> lock(state_mutex_);
+        return last_result_;
+    }
     std::optional<TransferTargetView> resolve_target(const std::string& name,
                                                      bool require_enabled,
                                                      std::string* error = nullptr) const;
@@ -363,6 +367,7 @@ private:
                         const WriteReceipt& receipt);
 
     std::shared_ptr<const contracts::ConfigView> config_;
+    mutable std::recursive_mutex state_mutex_;
     TorrentReadModel* torrents_ = nullptr;
     QbReadPort* source_qb_ = nullptr;
     WriteActionsPort* writes_ = nullptr;
