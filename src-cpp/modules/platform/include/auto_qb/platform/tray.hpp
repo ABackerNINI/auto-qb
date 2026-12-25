@@ -75,6 +75,7 @@ public:
     bool running() const { return running_.load(); }
 
     void set_tooltip(std::string tooltip);
+    std::string tooltip() const;
     void set_notifications_enabled(bool enabled);
     bool notifications_enabled() const;
 

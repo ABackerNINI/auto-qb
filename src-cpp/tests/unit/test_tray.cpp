@@ -5,6 +5,7 @@
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/notify/module.hpp"
 #include "auto_qb/platform/tray.hpp"
+#include "auto_qb/platform/tray_app_controller.hpp"
 #include "test_framework.hpp"
 
 using auto_qb::platform::TrayEvent;
@@ -12,6 +13,7 @@ using auto_qb::platform::TrayMenuItem;
 using auto_qb::platform::TrayService;
 using auto_qb::platform::TrayState;
 using auto_qb::platform::TrayBackend;
+using namespace auto_qb;
 
 namespace {
 
@@ -180,6 +182,159 @@ void test_notify_session_toggle_is_main_thread_only() {
     notify.stop();
 }
 
+void test_application_controller_keeps_menu_state_on_failure() {
+    auto* backend = new FakeTrayBackend(false);
+    TrayState initial;
+    initial.tooltip = "auto-qb 1.0 · 通知已开启";
+    initial.notifications_enabled = true;
+    TrayService tray(initial, std::unique_ptr<TrayBackend>(backend));
+    CHECK(!tray.start());
+
+    bool stop_called = false;
+    int switch_calls = 0;
+    platform::TrayEventActions actions;
+    actions.set_notifications_enabled = [&](bool wanted) {
+        ++switch_calls;
+        platform::TrayNotificationSwitchResult result;
+        result.ok = false;
+        result.enabled = wanted;
+        result.error = "notify backend unavailable";
+        return result;
+    };
+    actions.request_exit = [&] { stop_called = true; };
+
+    tray.activate(TrayService::kToggleNotificationsId);
+    const std::size_t drained = tray.drain([&](TrayEvent event) {
+        CHECK(platform::handle_tray_event(
+                  tray, event, actions, "auto-qb 1.0") == false);
+    });
+
+    CHECK_EQ(drained, 1U);
+    CHECK_EQ(switch_calls, 1);
+    CHECK(tray.notifications_enabled());
+    CHECK(tray.menu()[0].checked);
+    CHECK_EQ(tray.menu()[0].label, std::string("关闭通知"));
+    CHECK_EQ(tray.tooltip(), std::string("auto-qb 1.0 · 通知已开启"));
+    CHECK_EQ(backend->tooltip_updates, 0);
+
+    tray.activate(TrayService::kExitId);
+    tray.drain([&](TrayEvent event) {
+        CHECK(platform::handle_tray_event(
+                  tray, event, actions, "auto-qb 1.0"));
+    });
+    CHECK(stop_called);
+}
+
+void test_application_controller_success_and_cli_predicate() {
+    TrayState initial;
+    initial.tooltip = "auto-qb 1.0";
+    TrayService tray(initial, std::make_unique<FakeTrayBackend>());
+    CHECK(tray.start());
+
+    int stop_called = 0;
+    bool authoritative_enabled = false;
+    platform::TrayEventActions actions;
+    actions.set_notifications_enabled = [&](bool wanted) {
+        authoritative_enabled = wanted;
+        platform::TrayNotificationSwitchResult result;
+        result.ok = true;
+        result.enabled = wanted;
+        return result;
+    };
+    actions.current_notifications_enabled = [&] {
+        return authoritative_enabled;
+    };
+    actions.request_exit = [&] { ++stop_called; };
+
+    tray.activate(TrayService::kToggleNotificationsId);
+    tray.drain([&](TrayEvent event) {
+        CHECK(platform::handle_tray_event(
+                  tray, event, actions, "auto-qb 1.0"));
+    });
+
+    CHECK(tray.notifications_enabled());
+    CHECK(tray.menu()[0].checked);
+    CHECK_EQ(tray.tooltip(), std::string("auto-qb 1.0 · 通知已开启"));
+
+    tray.activate(TrayService::kToggleNotificationsId);
+    tray.drain([&](TrayEvent event) {
+        CHECK(platform::handle_tray_event(
+                  tray, event, actions, "auto-qb 1.0"));
+    });
+    CHECK(!tray.notifications_enabled());
+    CHECK_EQ(tray.tooltip(), std::string("auto-qb 1.0 · 通知已关闭"));
+
+    tray.activate(TrayService::kExitId);
+    tray.drain([&](TrayEvent event) {
+        CHECK(platform::handle_tray_event(
+                  tray, event, actions, "auto-qb 1.0"));
+    });
+    CHECK_EQ(stop_called, 1);
+
+    CHECK(platform::tray_should_start(true, false));
+    CHECK(!platform::tray_should_start(false, false));
+    CHECK(!platform::tray_should_start(true, true));
+    CHECK(!platform::tray_should_start(false, true));
+}
+
+void test_application_controller_uses_wanted_when_state_reader_throws() {
+    TrayState initial;
+    initial.tooltip = "auto-qb 1.0";
+    TrayService tray(initial, std::make_unique<FakeTrayBackend>());
+    CHECK(tray.start());
+    tray.set_notifications_enabled(false);
+
+    int state_reads = 0;
+    platform::TrayEventActions actions;
+    actions.set_notifications_enabled = [](bool wanted) {
+        platform::TrayNotificationSwitchResult result;
+        result.ok = true;
+        result.enabled = wanted;
+        return result;
+    };
+    actions.current_notifications_enabled = [&]() -> bool {
+        ++state_reads;
+        throw std::runtime_error("authoritative state unavailable");
+    };
+
+    CHECK(platform::handle_tray_event(
+        tray, TrayEvent::ToggleNotifications, actions, "auto-qb 1.0"));
+    CHECK_EQ(state_reads, 1);
+    CHECK(tray.notifications_enabled());
+    CHECK(tray.menu()[0].checked);
+    CHECK_EQ(tray.menu()[0].label, std::string("关闭通知"));
+    CHECK_EQ(tray.tooltip(),
+             std::string("auto-qb 1.0 · 通知已开启"));
+
+    CHECK(platform::handle_tray_event(
+        tray, TrayEvent::ToggleNotifications, actions, "auto-qb 1.0"));
+    CHECK_EQ(state_reads, 2);
+    CHECK(!tray.notifications_enabled());
+    CHECK(!tray.menu()[0].checked);
+    CHECK_EQ(tray.menu()[0].label, std::string("开启通知"));
+    CHECK_EQ(tray.tooltip(),
+             std::string("auto-qb 1.0 · 通知已关闭"));
+}
+
+void test_application_controller_swallows_throwing_dependencies() {
+    TrayService tray(TrayState{}, std::make_unique<FakeTrayBackend>());
+    tray.set_notifications_enabled(false);
+
+    platform::TrayEventActions actions;
+    actions.set_notifications_enabled = [](bool) -> platform::TrayNotificationSwitchResult {
+        throw std::runtime_error("boom");
+    };
+    actions.request_exit = [] { throw std::runtime_error("stop failed"); };
+
+    CHECK(!platform::handle_tray_event(
+        tray, TrayEvent::ToggleNotifications, actions, "base"));
+    CHECK(!tray.notifications_enabled());
+    CHECK_EQ(tray.tooltip(), std::string(""));
+
+    CHECK(!platform::handle_tray_event(
+        tray, TrayEvent::Exit, actions, "base"));
+}
+
 void test_disabled_and_platform_backend() {
     TrayService disabled(TrayState{}, nullptr);
     CHECK(!disabled.start());
@@ -211,6 +366,10 @@ int main() {
     test_failed_start_is_cleaned_up();
     test_menu_state_and_actions_only_enqueue_events();
     test_notify_session_toggle_is_main_thread_only();
+    test_application_controller_keeps_menu_state_on_failure();
+    test_application_controller_success_and_cli_predicate();
+    test_application_controller_uses_wanted_when_state_reader_throws();
+    test_application_controller_swallows_throwing_dependencies();
     test_disabled_and_platform_backend();
     return 0;
 }

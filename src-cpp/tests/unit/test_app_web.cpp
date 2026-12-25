@@ -26,6 +26,16 @@ namespace {
 
 namespace fs = std::filesystem;
 
+bool json_array_contains(const auto_qb::contracts::WebJson& values,
+                         const std::string& wanted) {
+    return values.is_array() &&
+           std::any_of(values.begin(), values.end(),
+                       [&](const auto_qb::contracts::WebJson& value) {
+                           return value.is_string() &&
+                                  value.get<std::string>() == wanted;
+                       });
+}
+
 using auto_qb::app::WebCommandProcessor;
 using auto_qb::app::create_app_web_read_model;
 using auto_qb::contracts::ConfigView;
@@ -69,13 +79,31 @@ public:
         result.rid = next_rid;
         Torrent torrent;
         torrent.id = "hash-a";
+        torrent.hash_v1 = "hash-a";
+        torrent.name = "Alpha Movie";
         torrent.category = "Movies";
+        torrent.save_path = "/data/movies/alpha";
+        torrent.state = "downloading";
+        torrent.tags.insert("movies");
+        torrent.tags.insert("site-x");
         result.torrents["hash-a"] = torrent;
 
         Torrent second;
         second.id = "hash-b";
+        second.hash_v1 = "hash-b";
+        second.name = "Beta TV Show";
         second.category = "TV";
+        second.save_path = "/data/tv/beta";
+        second.state = "pausedDL";
+        second.tags.insert("tv");
+        second.tags.insert("zE01");
         result.torrents["hash-b"] = second;
+
+        result.categories["Movies"] = "/movies";
+        result.categories["TV"] = "/tv";
+        // F6: qB explicitly reports this category with an empty save path.
+        result.categories["EmptyPath"] = "";
+        result.tags = {"movies", "site-x", "tv", "zE01"};
         return result;
     }
 
@@ -135,6 +163,20 @@ WebJson get_config_via_http(WebuiModule& web) {
     return WebJson::parse(result->body);
 }
 
+WebJson get_json_via_http(WebuiModule& web, const std::string& path) {
+    httplib::Client client("127.0.0.1", web.port());
+    client.set_connection_timeout(1, 0);
+    client.set_read_timeout(3, 0);
+    auto result = client.Get(path);
+    if (!result) throw std::runtime_error("HTTP request failed: " + path);
+    if (result->status != 200) {
+        throw std::runtime_error("unexpected status " +
+                                 std::to_string(result->status) + " for " + path +
+                                 ": " + result->body);
+    }
+    return WebJson::parse(result->body);
+}
+
 void test_real_read_model_snapshot_masking_and_bad_yaml() {
     TorrentStore store;
     FakeQbReadPort qb;
@@ -161,6 +203,7 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
     config->web.host = "127.0.0.1";
     config->web.port = 0;
     config->web.skip_local_verify = true;
+    config->add_episode_tags.enabled = true;
     auto model = create_app_web_read_model(path, config, store, sync);
     const WebJson state = model->state_snapshot();
 
@@ -178,11 +221,38 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
     bool saw_tv = false;
     for (const auto& group : state["groups"]) {
         const std::string name = field_str(group, "name");
-        saw_movies |= name == "Movies" && field_int(group, "count") == 1;
-        saw_tv |= name == "TV" && field_int(group, "torrents") == 1;
+        if (name == "Movies") {
+            saw_movies = field_int(group, "count") == 1 &&
+                         field_str(group, "key") == "Movies" &&
+                         json_array_contains(group["members"], "hash-a");
+        }
+        if (name == "TV") {
+            saw_tv = field_int(group, "count") == 1 &&
+                     field_int(group, "torrents") == 1 &&
+                     json_array_contains(group["members"], "hash-b");
+        }
     }
     CHECK(saw_movies);
     CHECK(saw_tv);
+    CHECK_EQ(state["categories"]["Movies"]["save_path"],
+             std::string("/movies"));
+    CHECK_EQ(state["categories"]["TV"]["save_path"], std::string("/tv"));
+    // F6: the store retains an explicit empty path, and the read model emits
+    // it as a JSON string rather than collapsing it to null.
+    const auto category_paths = store.category_paths();
+    CHECK(category_paths.count("EmptyPath") == 1U);
+    CHECK_EQ(category_paths.at("EmptyPath"), std::string(""));
+    CHECK(state["categories"]["EmptyPath"]["save_path"].is_string());
+    CHECK_EQ(state["categories"]["EmptyPath"]["save_path"],
+             std::string(""));
+    CHECK_EQ(state["tags"].size(), 4U);
+    CHECK_EQ(state["torrents"][0]["name"], std::string("Alpha Movie"));
+    CHECK_EQ(state["torrents"][0]["hash"], std::string("hash-a"));
+    CHECK_EQ(state["torrents"][0]["save_path"],
+             std::string("/data/movies/alpha"));
+    CHECK(json_array_contains(state["torrents"][0]["tags"], "movies"));
+    CHECK(json_array_contains(state["torrents"][0]["tags"], "site-x"));
+    CHECK_EQ(state["status"]["paused"], 1LL);
 
     const WebJson tree = model->config_tree();
     const WebJson& config_tree = tree.at("config");
@@ -207,6 +277,7 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
                     [](const std::string& host, int port) {
                         return std::make_unique<HttpServer>(host, port);
                     });
+    web.set_config_view(config);
     const auto started = web.start(false);
     CHECK(started.ok);
     const WebJson http_body = get_config_via_http(web);
@@ -214,6 +285,67 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
     const WebJson& http_config = http_body["tree"].at("config");
     CHECK(field_str(http_config.at("qbittorrent"), "host")
               .find("super-secret") == std::string::npos);
+
+    const WebJson search = get_json_via_http(web, "/api/search?q=alpha");
+    CHECK_EQ(search["results"].size(), 1U);
+    CHECK_EQ(search["results"][0]["hash"], std::string("hash-a"));
+    CHECK_EQ(search["results"][0]["by"], std::string("name"));
+
+    const WebJson categories = get_json_via_http(web, "/api/categories");
+    CHECK_EQ(categories["categories"]["Movies"]["save_path"],
+             std::string("/movies"));
+    CHECK_EQ(categories["categories"]["TV"]["save_path"], std::string("/tv"));
+    CHECK(categories["categories"]["EmptyPath"]["save_path"].is_string());
+    CHECK_EQ(categories["categories"]["EmptyPath"]["save_path"],
+             std::string(""));
+
+    const WebJson tags = get_json_via_http(web, "/api/tags");
+    CHECK_EQ(tags["tags"].size(), 4U);
+    CHECK_EQ(tags["tags"][0], std::string("movies"));
+
+    const WebJson manual_tags =
+        get_json_via_http(web, "/api/tags?exclude_auto=true");
+    CHECK_EQ(manual_tags["tags"].size(), 3U);
+    CHECK(json_array_contains(manual_tags["tags"], "movies"));
+    CHECK(json_array_contains(manual_tags["tags"], "site-x"));
+    CHECK(json_array_contains(manual_tags["tags"], "tv"));
+    CHECK(!json_array_contains(manual_tags["tags"], "zE01"));
+
+    const WebJson stats = get_json_via_http(web, "/api/stats");
+    CHECK_EQ(stats["torrents"], 2LL);
+    CHECK_EQ(stats["paused"], 1LL);
+    CHECK_EQ(stats["category_counts"]["Movies"], 1LL);
+    CHECK_EQ(stats["tag_counts"]["site-x"], 1LL);
+    CHECK(stats["traffic"]["upload_speed"].is_null());
+
+    const WebJson speed = get_json_via_http(web, "/api/speed/mode");
+    CHECK_EQ(speed.size(), 5U);
+    CHECK_EQ(speed["curve_enabled"].get<bool>(), false);
+    CHECK(speed["alt_on"].is_null());
+    CHECK(speed["alt_current"].is_null());
+
+    // A category appearing only on a torrent and absent from qB's category
+    // path map has an unknown/null path.  This is distinct from EmptyPath's
+    // explicit "" and must not be serialized as an empty string.
+    SyncResult missing_path_sync;
+    missing_path_sync.full_update = false;
+    Torrent orphan;
+    orphan.id = "hash-orphan";
+    orphan.hash_v1 = "hash-orphan";
+    orphan.name = "Orphan Category";
+    orphan.category = "Orphan";
+    orphan.state = "pausedDL";
+    missing_path_sync.torrents["hash-orphan"] = orphan;
+    store.apply_sync(missing_path_sync);
+    const WebJson missing_categories =
+        get_json_via_http(web, "/api/categories");
+    CHECK(missing_categories["categories"]["Orphan"]["save_path"].is_null());
+    CHECK(missing_categories["categories"]["EmptyPath"]["save_path"]
+              .is_string());
+    CHECK_EQ(
+        missing_categories["categories"]["EmptyPath"]["save_path"],
+        std::string(""));
+
     web.stop();
 
     const std::string bad_path =

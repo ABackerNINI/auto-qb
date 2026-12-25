@@ -52,13 +52,18 @@ struct AppWebReadModelDeps {
     std::function<std::int64_t()> search_revision;
     std::function<std::int64_t()> state_revision;
     std::function<contracts::WebJson()> groups;
+    std::function<contracts::WebJson()> torrents;
+    std::function<contracts::WebJson()> category_definitions;
+    std::function<contracts::WebJson()> tag_definitions;
+    std::function<contracts::WebJson()> speed_mode;
 };
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
     std::string config_path,
     std::shared_ptr<const contracts::ConfigView> config,
     torrent_store::TorrentStore& store,
-    sync_pipeline::SyncPipeline& sync);
+    sync_pipeline::SyncPipeline& sync,
+    std::function<contracts::WebJson()> speed_mode = {});
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
     std::string config_path,

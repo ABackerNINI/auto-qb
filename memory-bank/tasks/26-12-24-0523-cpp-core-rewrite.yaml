@@ -437,5 +437,31 @@ events:
   from: ''
   to: W4 完整 Golden 差分与覆盖率门切片闭合：r1 三面评审收 4 条（major F1 覆盖率采集失败假绿、minor F2 舍入阈值、F3 JSON 差异类别、F4 Golden 负向变异），全部 fix；r2 三面复评 0 新增、F1–F4 闭合；终态修 4、入池 0、检 4/4、轮 2，Review trailer 基 b32e765fb4da。Golden：manifest 30 个哈希文件+3 豁免+18 行覆盖矩阵、SHA-256/大小/重复路径/目录穿越/缺失多余文件校验；全部 JSON 可解析、meta 归一化版本/历史 SHA/状态文件与种子键哈希校验；5 个严格顺序 POST 写序列与 deleteFiles=True 断言；state schema 5 五片重建与 merged_state 递归差分；JSON 比较键序无关、数组有序、整数精确、浮点 1e-9 容差、归一化仅精确 JSON 路径白名单（/ts 不吞 /ts/child）；临时夹具 8 类负向变异不污染正式 Golden；禁止自动回写。不变量 CTest 7 项：保守默认、写账幂等/损坏保留、分片路径安全、tick 异常/状态保留、9 类状态契约、空输入 no-op 不写 store、限速最严合并正有限值。覆盖率：AUTO_QB_ENABLE_COVERAGE=ON 可选构建；coverage_gate.py 支持 gcov 解析、核心 11 模块/外围 13 模块、逐模块行覆盖与未覆盖文件/行摘要、JSON/Markdown 报告、未分类模块失败、--gcov-failure-policy fail 默认阻断假绿、未舍入比率阈值；CI 增 cpp-coverage job（Ubuntu/GCC13，门禁失败不隐藏并上传报告）。为达核心 90% 新增 config_error_matrix/config_persistence/config_views/contracts_coverage 并扩展 qb_client/relocate/rules 测试。VM 默认构建 rc=0、ctest 33/33 10.51s；覆盖率构建 rc=0、ctest 33/33 13.47s、coverage-gate rc=0：core 90.30%(6839/7574)≥90%，peripheral
     88.08%(6446/7318)≥80%，overall 89.21%。webui 偶发段错误复跑 30/30 未复现，未改产品代码。残留：并非每个 HTTP 路由有独立 C++ 输出 vs 静态期望 JSON 字段级 pair；核心 contracts 84.81/qb_client 86.09/relocate 87.72/rules 87.95 仍有局部未覆盖系统失败/网络错误/防御分支；无独立多线程竞争测试与种子数量守恒专项；CI 未远程实跑；test.full/基线未跑。
+- time: 2026-12-25 16:08
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补齐 webui groups/search/stats/categories/tags/speed 只读投影、写路由明确未实现回执与托盘应用层接线回归测试，完成 VM 同步构建和全量 CTest 验证。
+- time: 2026-12-25 16:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补充分组只读视图的 key 与 members hash 数组投影及真实 store 断言；最终 VM 增量构建和全量 CTest 均通过。
+- time: 2026-12-25 16:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 分组写路由按 pause/resume/reannounce/delete 等 Python 命令名分别返回 501，补齐命令归属断言；最终 VM 增量构建与 33 项 CTest 全绿。
+- time: 2026-12-25 16:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 闭合 webui 高价值只读路由与托盘应用层 r1 的 F1-F7：搜索输出凭据脱敏、逐词跨即时/文件字段 AND、UTF-8 与 Unicode 空白分词、文件形态与空路径测试、limit 表驱动 400、显式空分类路径与 null 区分、托盘权威状态读取异常回退；VM 完整构建和 CTest 均通过。
+- time: 2026-12-25 16:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: webui 只读高价值路由 + 托盘应用层测试缺口切片闭合：r1 三面评审收 7 条（major F2 搜索逐词/文件命中排序、安全 F1 tracker/URL 脱敏与查询凭据掩码、F3 Unicode 分词/CJK 归一化、F4 文件路径投影、F5 limit 严格解析、F6 空分类路径与缺失 null 区分、F7 权威状态读取抛异常回退 wanted），全部 fix；r2 三面复评 0 新增、F1–F7 闭合；终态修 7、入池 0、检 7/7、轮 2，Review trailer 基 7f4b4ba6870a。实现：GET /api/groups（只读 category 派生 key/name/category/count/members，保留 torrents 数量别名）；GET /api/search（q 引号短语/空格 AND/-负词、逐词即时或文件命中、by=file 兜底、hash/路径扩展、limit 严格整数、tracker/URL userinfo 与 passkey/token 等查询值递归脱敏、Unicode 空白与 CJK/全角归一、文件路径字符串或 path/name/file_name）；GET /api/stats（保留 server 并扩展总数/状态/分类标签/累计流量/速度限速）；GET /api/categories（严格 save_path，保留空串并区分缺失 null）；GET /api/tags（exclude_auto 布尔解析，合并顶层/子标签及自动 tracker/episode 规则）；GET /api/speed/mode（curve 五字段、禁用曲线 curve_target=null）；写路由 categories/tags/speed/group 动作统一 501 write_route_not_implemented，不伪造成功；托盘应用层新增 handle_tray_event/tray_should_start，失败保持旧勾选/tooltip 与权威状态，成功后才更新，Exit 调 runtime.stop，--tray 仅非 --once 启动，启动失败降级仍可安全 drain。VM 构建退出码 0，ctest 33/33 通过，11.18s。残留：分组完整指纹/成员/聚合/HR/迁移缺数据源；搜索文件索引管线未接；统计缺实时上传速度与
+    qB server_state；备用限速 alt_on/alt_current 为 null；HR add_tag 自动标签缺配置字段；分类首次实时拉取未做；limit 为 C++ 扩展、scope 未实现；写路由均 501；F3 下划线口径与 Python 正则可能需复评确认。
 hold: ''
-checksum: 3191f4bfdd2b06c83c3993bacfa6ac8242a14dbe1a8804573c1e81cd3d1ff07e
+checksum: ea3ba4c5d7ddd68376a2932648184ff5adf35262297d44f43b7cabef26da9f09

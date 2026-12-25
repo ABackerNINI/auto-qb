@@ -1594,6 +1594,339 @@ void test_log_err_schema_preview_and_static_files() {
     fs::remove_all(temp_root, remove_error);
 }
 
+void test_readonly_parity_routes() {
+    auto model = std::make_shared<StaticWebReadModel>(
+        WebJson::parse(R"JSON({
+            "search_rev": 42,
+            "server": {"connection_status": "connected", "dl_info_speed": 100},
+            "groups": [{"name": "Movies", "count": 2, "torrents": 2}],
+            "category_paths": {
+                "Movies": "/movies",
+                "TV": "/tv",
+                "Unknown": "/unknown",
+                "EmptyPath": ""
+            },
+            "categories": {
+                "Movies": {"save_path": "/movies"},
+                "TV": {"save_path": "/tv"},
+                "EmptyPath": {"save_path": ""},
+                "MissingPath": {}
+            },
+            "tags": ["movies", "site-x", "tv", "zE01", "zE01-02"],
+            "auto_managed_tags": {
+                "exact": ["site-x"],
+                "patterns": ["zE\\d+(?:-\\d+)?"]
+            },
+            "speed": {
+                "curve_enabled": true,
+                "curve_target": {"upload_kib": 10, "download_kib": 20},
+                "current": {"upload_limit": 11, "download_limit": 22},
+                "alt_on": null,
+                "alt_current": null
+            },
+            "torrents": [
+                {
+                    "hash": "hash-alpha",
+                    "name": "Alpha Movie",
+                    "category": "Movies",
+                    "tags": ["movies", "site-x"],
+                    "save_path": "/data/alpha",
+                    "tracker": "https://tracker-user:tracker-pass@tracker.example/announce?passkey=alpha-passkey&token=alpha-token&authkey=alpha-auth",
+                    "magnet_uri": "magnet:?xt=urn:btih:alpha-hash&tr=https%3A%2F%2Ftracker.example%2Fannounce%3Fpasskey%3Dencoded-passkey",
+                    "state": "downloading",
+                    "downloaded": 100,
+                    "uploaded": 10,
+                    "download_speed": 5,
+                    "upload_speed": 1,
+                    "dl_limit": 0,
+                    "up_limit": 0
+                },
+                {
+                    "hash": "hash-beta",
+                    "name": "Beta Show",
+                    "category": "TV",
+                    "tags": ["tv", "zE01"],
+                    "save_path": "/data/beta",
+                    "state": "pausedDL",
+                    "downloaded": 200,
+                    "uploaded": 20,
+                    "download_speed": 0,
+                    "upload_speed": 0
+                },
+                {
+                    "hash": "hash-gamma",
+                    "name": "Gamma.Delta 中文测试",
+                    "category": "Movies",
+                    "tags": ["movies", "zE01-02"],
+                    "save_path": "/data/gamma",
+                    "files": [
+                        "/data/gamma/Season 01/Episode.03.mkv",
+                        {"path": "/data/gamma/path-object/Part.04.mkv"},
+                        {"name": "NameOnly.05.mkv"},
+                        {"file_name": "FileNameOnly.06.mkv"},
+                        {"path": "", "name": "", "file_name": ""},
+                        ""
+                    ],
+                    "state": "uploading",
+                    "downloaded": 300,
+                    "uploaded": 30,
+                    "download_speed": 0,
+                    "upload_speed": 7
+                },
+                {
+                    "hash": "hash-unknown",
+                    "name": "Unknown Category",
+                    "category": "Unknown",
+                    "tags": [],
+                    "save_path": "/data/unknown",
+                    "state": "error"
+                }
+            ]
+        })JSON"));
+    auto web = make_module(0, "secret-token", true, model, {});
+
+    const auto groups = request(*web, "GET", "/api/groups");
+    CHECK_EQ(groups.status, 200);
+    CHECK(groups.json.contains("groups"));
+    CHECK_EQ(groups.json["groups"].size(), 1U);
+    CHECK_EQ(groups.json["groups"][0]["name"], std::string("Movies"));
+
+    const auto empty_search = request(*web, "GET", "/api/search");
+    CHECK_EQ(empty_search.status, 200);
+    CHECK_EQ(empty_search.json["results"].size(), 0U);
+    CHECK_EQ(empty_search.json["building"].get<bool>(), false);
+    CHECK_EQ(empty_search.json["negative_only"].get<bool>(), false);
+    CHECK_EQ(empty_search.json["rev"].get<long long>(), 42LL);
+
+    const auto negative_only =
+        request(*web, "GET", "/api/search?q=%2Doops");
+    CHECK_EQ(negative_only.status, 200);
+    CHECK_EQ(negative_only.json["results"].size(), 0U);
+    CHECK_EQ(negative_only.json["negative_only"].get<bool>(), true);
+
+    const auto alpha = request(*web, "GET", "/api/search?q=alpha");
+    CHECK_EQ(alpha.status, 200);
+    CHECK_EQ(alpha.json["results"].size(), 1U);
+    CHECK_EQ(alpha.json["results"][0]["hash"], std::string("hash-alpha"));
+    CHECK_EQ(alpha.json["results"][0]["by"], std::string("name"));
+    CHECK_EQ(alpha.json["results"][0]["tracker"],
+             std::string("https://***@tracker.example/announce"
+                          "?passkey=***&token=***&authkey=***"));
+    CHECK(alpha.body.find("tracker-pass") == std::string::npos);
+    CHECK(alpha.body.find("alpha-passkey") == std::string::npos);
+    CHECK(alpha.body.find("alpha-token") == std::string::npos);
+    CHECK(alpha.body.find("alpha-auth") == std::string::npos);
+    CHECK(alpha.body.find("encoded-passkey") == std::string::npos);
+    CHECK(alpha.json["results"][0]["magnet_uri"].is_string());
+    CHECK(alpha.json["results"][0]["magnet_uri"].get<std::string>()
+              .find("passkey") == std::string::npos);
+
+    const auto cross_field =
+        request(*web, "GET", "/api/search?q=alpha%20movies");
+    CHECK_EQ(cross_field.status, 200);
+    CHECK_EQ(cross_field.json["results"].size(), 1U);
+
+    // F2: one positive term is satisfied by the name and another by a file
+    // path, without requiring both terms to hit the same candidate family.
+    const auto mixed_name_file =
+        request(*web, "GET", "/api/search?q=delta%2003");
+    CHECK_EQ(mixed_name_file.status, 200);
+    CHECK_EQ(mixed_name_file.json["results"].size(), 1U);
+    CHECK_EQ(mixed_name_file.json["results"][0]["hash"],
+             std::string("hash-gamma"));
+    CHECK_EQ(mixed_name_file.json["results"][0]["by"], std::string("file"));
+
+    // F4: strings, path/name/file_name objects and empty paths all follow
+    // the file projection contract.  Empty candidates must not crash or
+    // shadow name-based search.
+    for (const char* query : {"04", "05", "06"}) {
+        const auto file_form = request(
+            *web, "GET", std::string("/api/search?q=") + query);
+        CHECK_EQ(file_form.status, 200);
+        CHECK_EQ(file_form.json["results"].size(), 1U);
+        CHECK_EQ(file_form.json["results"][0]["hash"],
+                 std::string("hash-gamma"));
+        CHECK_EQ(file_form.json["results"][0]["by"], std::string("file"));
+    }
+    const auto name_after_empty_files =
+        request(*web, "GET", "/api/search?q=gamma");
+    CHECK_EQ(name_after_empty_files.status, 200);
+    CHECK_EQ(name_after_empty_files.json["results"].size(), 1U);
+    CHECK_EQ(name_after_empty_files.json["results"][0]["by"],
+             std::string("name"));
+
+    // F3: U+3000 is a query separator and fullwidth punctuation is folded
+    // into a normalized term separator.
+    const auto unicode_separated = request(
+        *web, "GET",
+        "/api/search?q=%E4%B8%AD%E6%96%87%E3%80%80%E6%B5%8B%E8%AF%95");
+    CHECK_EQ(unicode_separated.status, 200);
+    CHECK_EQ(unicode_separated.json["results"].size(), 1U);
+    CHECK_EQ(unicode_separated.json["results"][0]["hash"],
+             std::string("hash-gamma"));
+    const auto unicode_punctuation = request(
+        *web, "GET", "/api/search?q=%EF%BC%88delta");
+    CHECK_EQ(unicode_punctuation.status, 200);
+    CHECK_EQ(unicode_punctuation.json["results"].size(), 1U);
+    CHECK_EQ(unicode_punctuation.json["results"][0]["hash"],
+             std::string("hash-gamma"));
+
+    const auto phrase =
+        request(*web, "GET", "/api/search?q=%22alpha%20movie%22");
+    CHECK_EQ(phrase.status, 200);
+    CHECK_EQ(phrase.json["results"].size(), 1U);
+
+    const auto negative_query =
+        request(*web, "GET", "/api/search?q=movies%20-alpha");
+    CHECK_EQ(negative_query.status, 200);
+    CHECK_EQ(negative_query.json["results"].size(), 1U);
+    CHECK_EQ(negative_query.json["results"][0]["hash"],
+             std::string("hash-gamma"));
+
+    const auto hash_search =
+        request(*web, "GET", "/api/search?q=hash-beta");
+    CHECK_EQ(hash_search.status, 200);
+    CHECK_EQ(hash_search.json["results"].size(), 1U);
+
+    const auto limited =
+        request(*web, "GET", "/api/search?q=movie&limit=1");
+    CHECK_EQ(limited.status, 200);
+    CHECK_EQ(limited.json["results"].size(), 1U);
+
+    const auto zero_limit =
+        request(*web, "GET", "/api/search?q=movie&limit=0");
+    CHECK_EQ(zero_limit.status, 200);
+    CHECK_EQ(zero_limit.json["results"].size(), 0U);
+
+    // F5: non-numeric values, negative values and integer overflow all use
+    // the same FastAPI-like 400 validation contract and must not truncate
+    // the parsed integer.
+    for (const char* raw_limit :
+         {"abc", "-1", "9223372036854775808", "18446744073709551616"}) {
+        const auto bad_limit = request(
+            *web, "GET",
+            std::string("/api/search?q=movie&limit=") + raw_limit);
+        CHECK_EQ(bad_limit.status, 400);
+        CHECK_EQ(bad_limit.json["code"], std::string("invalid_limit"));
+        CHECK(bad_limit.json.contains("detail"));
+        CHECK(bad_limit.json["detail"].is_array());
+        CHECK_EQ(bad_limit.json["detail"].size(), 1U);
+        const auto& error_detail = bad_limit.json["detail"][0];
+        CHECK_EQ(error_detail["type"], std::string("int_parsing"));
+        CHECK(error_detail["loc"].is_array());
+        CHECK_EQ(error_detail["loc"].size(), 2U);
+        CHECK_EQ(error_detail["loc"][0], std::string("query"));
+        CHECK_EQ(error_detail["loc"][1], std::string("limit"));
+    }
+
+    const auto max_limit = request(
+        *web, "GET",
+        "/api/search?q=movie&limit=9223372036854775807");
+    CHECK_EQ(max_limit.status, 200);
+    CHECK(max_limit.json["results"].size() >= 1U);
+
+    const auto stats = request(*web, "GET", "/api/stats");
+    CHECK_EQ(stats.status, 200);
+    CHECK_EQ(stats.json["torrents"].get<long long>(), 4LL);
+    CHECK_EQ(stats.json["paused"].get<long long>(), 1LL);
+    CHECK_EQ(stats.json["active"].get<long long>(), 3LL);
+    CHECK_EQ(stats.json["downloading"].get<long long>(), 1LL);
+    // A torrent whose qB state is "downloading" remains in the download state
+    // bucket even when it is also uploading; upload byte counters are summed
+    // separately below.
+    CHECK_EQ(stats.json["uploading"].get<long long>(), 1LL);
+    CHECK_EQ(stats.json["errors"].get<long long>(), 1LL);
+    CHECK_EQ(stats.json["category_counts"]["Movies"].get<long long>(), 2LL);
+    CHECK_EQ(stats.json["category_counts"]["TV"].get<long long>(), 1LL);
+    CHECK_EQ(stats.json["category_counts"]["Unknown"].get<long long>(), 1LL);
+    CHECK_EQ(stats.json["tag_counts"]["movies"].get<long long>(), 2LL);
+    CHECK_EQ(stats.json["tag_counts"]["zE01"].get<long long>(), 1LL);
+    CHECK_EQ(stats.json["traffic"]["download_speed"].get<long long>(), 5LL);
+    CHECK_EQ(stats.json["traffic"]["upload_speed"].get<long long>(), 8LL);
+    CHECK(stats.json["server"].is_object());
+    CHECK_EQ(stats.json["server"]["connection_status"],
+             std::string("connected"));
+
+    const auto categories = request(*web, "GET", "/api/categories");
+    CHECK_EQ(categories.status, 200);
+    CHECK(categories.json.contains("categories"));
+    CHECK_EQ(categories.json["categories"]["Movies"]["save_path"],
+             std::string("/movies"));
+    CHECK_EQ(categories.json["categories"]["TV"]["save_path"],
+             std::string("/tv"));
+    CHECK_EQ(categories.json["categories"]["Unknown"]["save_path"],
+             std::string("/unknown"));
+    // F6: an explicitly reported empty qB path serializes as "".  A category
+    // without a path field remains null; the two states are not conflated.
+    CHECK(categories.json["categories"]["EmptyPath"]["save_path"].is_string());
+    CHECK_EQ(categories.json["categories"]["EmptyPath"]["save_path"],
+             std::string(""));
+    CHECK(categories.json["categories"]["MissingPath"]["save_path"].is_null());
+    CHECK_EQ(categories.json["categories"].size(), 5U);
+
+    const auto tags = request(*web, "GET", "/api/tags");
+    CHECK_EQ(tags.status, 200);
+    CHECK_EQ(tags.json["tags"].size(), 5U);
+    CHECK_EQ(tags.json["tags"][0], std::string("movies"));
+
+    const auto manual_tags =
+        request(*web, "GET", "/api/tags?exclude_auto=true");
+    CHECK_EQ(manual_tags.status, 200);
+    CHECK_EQ(manual_tags.json["tags"].size(), 2U);
+    CHECK_EQ(manual_tags.json["tags"][0], std::string("movies"));
+    CHECK_EQ(manual_tags.json["tags"][1], std::string("tv"));
+
+    const auto bad_bool =
+        request(*web, "GET", "/api/tags?exclude_auto=maybe");
+    CHECK_EQ(bad_bool.status, 422);
+    CHECK_EQ(bad_bool.json["code"], std::string("bool_parsing"));
+    CHECK(bad_bool.json["detail"].is_array());
+
+    const auto speed = request(*web, "GET", "/api/speed/mode");
+    CHECK_EQ(speed.status, 200);
+    CHECK_EQ(speed.json.size(), 5U);
+    CHECK_EQ(speed.json["curve_enabled"].get<bool>(), true);
+    CHECK_EQ(speed.json["curve_target"]["upload_kib"].get<long long>(), 10LL);
+    CHECK_EQ(speed.json["curve_target"]["download_kib"].get<long long>(), 20LL);
+    CHECK_EQ(speed.json["current"]["upload_limit"].get<long long>(), 11LL);
+    CHECK_EQ(speed.json["current"]["download_limit"].get<long long>(), 22LL);
+    CHECK(speed.json["alt_on"].is_null());
+    CHECK(speed.json["alt_current"].is_null());
+
+    const std::vector<std::pair<std::string, std::string>> unsupported_writes = {
+        {"/api/categories", "create_category"},
+        {"/api/categories/edit", "edit_category"},
+        {"/api/categories/remove", "remove_categories"},
+        {"/api/tags", "create_tags"},
+        {"/api/tags/remove", "delete_tags"},
+        {"/api/speed/override", "speed_override"},
+        {"/api/speed/alt", "speed_alt_set"},
+        {"/api/speed/alt/toggle", "speed_alt_toggle"},
+        {"/api/groups/movies/pause", "pause_group"},
+        {"/api/groups/movies/resume", "resume_group"},
+        {"/api/groups/movies/reannounce", "reannounce_group"},
+        {"/api/groups/movies/delete", "delete_group"},
+    };
+    for (const auto& [path, command] : unsupported_writes) {
+        const auto response = request(*web, "POST", path, "{}");
+        CHECK_EQ(response.status, 501);
+        CHECK_EQ(response.json["code"],
+                 std::string("write_route_not_implemented"));
+        CHECK_EQ(response.json["supported"].get<bool>(), false);
+        CHECK_EQ(response.json["command"], command);
+    }
+
+    auto auth_web = make_module(0, "secret-token", false, model, {});
+    const std::vector<std::string> protected_gets = {
+        "/api/groups", "/api/search?q=a", "/api/stats",
+        "/api/categories", "/api/tags", "/api/speed/mode"};
+    for (const std::string& path : protected_gets) {
+        CHECK_EQ(request(*auth_web, "GET", path).status, 401);
+        CHECK_EQ(request(*auth_web, "GET", path, "",
+                         bearer("secret-token")).status, 200);
+    }
+}
+
 void test_registered_route_matrix() {
     auto web = make_module(0, "secret-token", true, nullptr, {});
 
@@ -1603,6 +1936,12 @@ void test_registered_route_matrix() {
         "/api/version",
         "/api/status",
         "/api/state",
+        "/api/groups",
+        "/api/search?q=test",
+        "/api/stats",
+        "/api/categories",
+        "/api/tags",
+        "/api/speed/mode",
         "/api/system",
         "/api/config/public",
         "/api/webui/flags",
@@ -1630,6 +1969,10 @@ void test_registered_route_matrix() {
         {"PUT", "/api/config", "{not json", 400},
         {"POST", "/api/config/reload", "{not json", 400},
         {"POST", "/api/config/preview", "{not json", 501},
+        {"POST", "/api/categories", "{}", 501},
+        {"POST", "/api/tags/remove", "{}", 501},
+        {"POST", "/api/speed/alt/toggle", "{}", 501},
+        {"POST", "/api/groups/g1/pause", "{}", 501},
         {"POST", "/api/events/ticket", "{}", 200},
     };
     for (const auto& item : write_cases) {
@@ -1670,6 +2013,7 @@ int main() {
     test_event_bus_backpressure_and_subscriber_cleanup();
     test_ticket_ttl_quota_and_credential_fallback();
     test_state_rid_view_delta_cache_gzip_and_validation();
+    test_readonly_parity_routes();
     test_registered_route_matrix();
     test_log_err_schema_preview_and_static_files();
     return auto_qb::test::finish("webui");

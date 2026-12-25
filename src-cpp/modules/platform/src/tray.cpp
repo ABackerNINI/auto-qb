@@ -44,6 +44,11 @@ void TrayService::set_tooltip(std::string tooltip) {
     if (backend_) backend_->update_tooltip(tooltip);
 }
 
+std::string TrayService::tooltip() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return state_.tooltip;
+}
+
 void TrayService::set_notifications_enabled(bool enabled) {
     std::lock_guard<std::mutex> lock(state_mutex_);
     state_.notifications_enabled = enabled;

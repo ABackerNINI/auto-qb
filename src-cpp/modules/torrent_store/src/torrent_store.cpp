@@ -91,6 +91,11 @@ std::set<std::string> TorrentStore::all_tags() const {
     return out;
 }
 
+std::map<std::string, std::string> TorrentStore::category_paths() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return category_paths_;
+}
+
 void TorrentStore::apply_sync(const contracts::SyncResult& result) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto next = std::make_shared<contracts::Snapshot>(result.full_update ? contracts::Snapshot{} : *snapshot_);
@@ -109,11 +114,15 @@ void TorrentStore::apply_sync(const contracts::SyncResult& result) {
     }
     if (result.full_update) {
         categories_.clear();
+        category_paths_.clear();
         tags_.clear();
     }
     for (const auto& [name, path] : result.categories) {
-        (void)path;
-        if (!name.empty()) categories_.insert(name);
+        if (name.empty()) continue;
+        categories_.insert(name);
+        // An explicit empty qB save path is distinct from an unknown path
+        // and must remain an empty string in the category projection.
+        category_paths_[name] = path;
     }
     for (const auto& tag : result.tags) {
         if (!tag.empty()) tags_.insert(tag);
@@ -204,6 +213,7 @@ void TorrentStore::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     snapshot_ = std::make_shared<contracts::Snapshot>();
     categories_.clear();
+    category_paths_.clear();
     tags_.clear();
 }
 

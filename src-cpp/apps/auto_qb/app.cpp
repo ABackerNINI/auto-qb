@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -22,6 +23,7 @@
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/platform/logging.hpp"
 #include "auto_qb/platform/tray.hpp"
+#include "auto_qb/platform/tray_app_controller.hpp"
 #include "auto_qb/platform/yaml.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/rules/rule_engine.hpp"
@@ -490,9 +492,26 @@ public:
             deps_.groups ? deps_.groups() : contracts::WebJson::array();
         if (!groups.is_array()) groups = contracts::WebJson::array();
 
+        contracts::WebJson torrents =
+            deps_.torrents ? deps_.torrents() : contracts::WebJson::array();
+        if (!torrents.is_array()) torrents = contracts::WebJson::array();
+        long long paused_count = 0;
+        for (const contracts::WebJson& torrent : torrents) {
+            if (!torrent.is_object()) continue;
+            const auto state_it = torrent.find("state");
+            if (state_it != torrent.end() && state_it->is_string()) {
+                std::string state = state_it->get<std::string>();
+                std::transform(state.begin(), state.end(), state.begin(),
+                              [](unsigned char ch) {
+                                  return static_cast<char>(std::tolower(ch));
+                              });
+                if (state.find("pause") != std::string::npos) ++paused_count;
+            }
+        }
+
         contracts::WebJson status;
         status["connected"] = true;
-        status["paused"] = false;
+        status["paused"] = paused_count;
         status["torrents"] = static_cast<int>(torrent_count);
         status["groups"] = static_cast<int>(groups.size());
         status["version"] = kVersion;
@@ -502,6 +521,16 @@ public:
         contracts::WebJson response;
         response["status"] = std::move(status);
         response["groups"] = std::move(groups);
+        response["torrents"] = std::move(torrents);
+        response["categories"] =
+            deps_.category_definitions
+                ? deps_.category_definitions()
+                : contracts::WebJson::object();
+        response["tags"] =
+            deps_.tag_definitions ? deps_.tag_definitions()
+                                  : contracts::WebJson::array();
+        response["speed"] =
+            deps_.speed_mode ? deps_.speed_mode() : nullptr;
         response["server"] = nullptr;
         response["totals"] = contracts::WebJson::object();
         response["rid"] = static_cast<long long>(search_rev);
@@ -552,6 +581,63 @@ private:
     }
 };
 
+contracts::WebJson torrent_to_web_json(const contracts::Torrent& torrent) {
+    contracts::WebJson item;
+    item["id"] = torrent.id;
+    item["hash"] = torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
+    item["hash_v1"] = torrent.hash_v1;
+    item["hash_v2"] = torrent.hash_v2;
+    item["name"] = torrent.name;
+    item["save_path"] = torrent.save_path;
+    item["content_path"] = torrent.content_path;
+    item["root_path"] = torrent.root_path;
+    item["category"] = torrent.category;
+    item["comment"] = torrent.comment;
+    item["created_by"] = torrent.created_by;
+    item["state"] = torrent.state;
+    item["tracker"] = torrent.tracker;
+    item["size"] = torrent.size;
+    item["total_size"] = torrent.total_size;
+    item["total_wasted"] = torrent.total_wasted;
+    item["amount_left"] = torrent.amount_left;
+    item["downloaded"] = torrent.downloaded;
+    item["uploaded"] = torrent.uploaded;
+    item["download_speed"] = torrent.download_speed;
+    item["dl_limit"] = torrent.dl_limit;
+    item["up_limit"] = torrent.up_limit;
+    item["added_on"] = torrent.added_on;
+    item["completion_on"] = torrent.completion_on;
+    item["seeding_time"] = torrent.seeding_time;
+    item["eta"] = torrent.eta;
+    item["progress"] = torrent.progress;
+    item["ratio"] = torrent.ratio;
+    item["ratio_limit"] = torrent.ratio_limit;
+    item["seeding_time_limit"] = torrent.seeding_time_limit;
+    item["availability"] = torrent.availability;
+    item["priority"] = torrent.priority;
+    item["num_seeds"] = torrent.num_seeds;
+    item["num_complete"] = torrent.num_complete;
+    item["connections_count"] = torrent.connections_count;
+    item["connections_limit"] = torrent.connections_limit;
+    item["pieces_have"] = torrent.pieces_have;
+    item["pieces_num"] = torrent.pieces_num;
+    item["piece_size"] = torrent.piece_size;
+    item["trackers_count"] = torrent.trackers_count;
+    item["auto_tmm"] = torrent.auto_tmm;
+    item["seq_dl"] = torrent.seq_dl;
+    item["super_seeding"] = torrent.super_seeding;
+    item["force_start"] = torrent.force_start;
+    item["private"] = torrent.is_private;
+    item["has_metadata"] = torrent.has_metadata;
+    item["has_tracker_error"] = torrent.has_tracker_error;
+    item["has_tracker_warning"] = torrent.has_tracker_warning;
+
+    contracts::WebJson tags = contracts::WebJson::array();
+    for (const std::string& tag : torrent.tags) tags.push_back(tag);
+    item["tags"] = std::move(tags);
+    return item;
+}
+
 AppWebReadModelDeps make_store_deps(
     torrent_store::TorrentStore& store,
     sync_pipeline::SyncPipeline& sync) {
@@ -562,24 +648,63 @@ AppWebReadModelDeps make_store_deps(
     deps.search_revision = [&sync] { return sync.rid(); };
     deps.groups = [&store]() -> contracts::WebJson {
         std::map<std::string, std::size_t> counts;
+        std::map<std::string, std::vector<std::string>> member_hashes;
         if (const auto records = store.snapshot()) {
             for (const auto& [hash, torrent] : *records) {
-                (void)hash;
                 if (!torrent.category.empty()) {
                     ++counts[torrent.category];
+                    member_hashes[torrent.category].push_back(hash);
                 }
             }
         }
         contracts::WebJson groups = contracts::WebJson::array();
         for (const auto& [name, count] : counts) {
+            contracts::WebJson members = contracts::WebJson::array();
+            for (const std::string& hash : member_hashes[name]) {
+                members.push_back(hash);
+            }
+
             contracts::WebJson item;
+            // C++ currently groups by qB category.  key is therefore the
+            // category fallback, not Python's normalized group fingerprint.
+            item["key"] = name;
             item["name"] = name;
             item["category"] = name;
             item["count"] = static_cast<int>(count);
+            item["members"] = std::move(members);
+            // Retained as the C++ count alias; Python's hash list is members.
             item["torrents"] = static_cast<int>(count);
             groups.push_back(std::move(item));
         }
         return groups;
+    };
+    deps.torrents = [&store]() -> contracts::WebJson {
+        contracts::WebJson rows = contracts::WebJson::array();
+        if (const auto records = store.snapshot()) {
+            for (const auto& [hash, torrent] : *records) {
+                (void)hash;
+                rows.push_back(torrent_to_web_json(torrent));
+            }
+        }
+        return rows;
+    };
+    deps.category_definitions = [&store]() -> contracts::WebJson {
+        contracts::WebJson categories = contracts::WebJson::object();
+        const std::map<std::string, std::string> paths =
+            store.category_paths();
+        for (const std::string& name : store.all_categories()) {
+            const auto path = paths.find(name);
+            categories[name] = {
+                {"save_path",
+                 path == paths.end() ? contracts::WebJson(nullptr)
+                                     : contracts::WebJson(path->second)}};
+        }
+        return categories;
+    };
+    deps.tag_definitions = [&store]() -> contracts::WebJson {
+        contracts::WebJson tags = contracts::WebJson::array();
+        for (const std::string& tag : store.all_tags()) tags.push_back(tag);
+        return tags;
     };
     return deps;
 }
@@ -721,10 +846,12 @@ std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
     std::string config_path,
     std::shared_ptr<const contracts::ConfigView> config,
     torrent_store::TorrentStore& store,
-    sync_pipeline::SyncPipeline& sync) {
+    sync_pipeline::SyncPipeline& sync,
+    std::function<contracts::WebJson()> speed_mode) {
+    AppWebReadModelDeps deps = make_store_deps(store, sync);
+    deps.speed_mode = std::move(speed_mode);
     return std::make_shared<AppWebReadModel>(
-        std::move(config_path), std::move(config),
-        make_store_deps(store, sync));
+        std::move(config_path), std::move(config), std::move(deps));
 }
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
@@ -1373,8 +1500,54 @@ int run_app(int argc, char** argv) {
         transfer.set_state_slice(transfer_state);
         transfer.set_dry_run(dry_run);
 
+        auto speed_mode = [&speed_policy, &loaded]() -> contracts::WebJson {
+            const auto& result = speed_policy.last_result();
+            bool curve_enabled =
+                speed_policy.enabled() &&
+                loaded.config->traffic_source.enabled &&
+                result.status != "disabled" &&
+                result.status != "stopped" &&
+                result.status != "source_disabled";
+
+            contracts::WebJson speed;
+            speed["curve_enabled"] = curve_enabled;
+
+            contracts::WebJson target;
+            target["upload_kib"] =
+                result.upload_target_kib.has_value()
+                    ? contracts::WebJson(*result.upload_target_kib)
+                    : nullptr;
+            target["download_kib"] =
+                result.download_target_kib.has_value()
+                    ? contracts::WebJson(*result.download_target_kib)
+                    : nullptr;
+            speed["curve_target"] = std::move(target);
+
+            contracts::WebJson current;
+            bool have_upload = false;
+            bool have_download = false;
+            for (const auto& direction : result.directions) {
+                if (!direction.current_kib.has_value()) continue;
+                if (direction.direction == "upload") {
+                    current["upload_limit"] = *direction.current_kib;
+                    have_upload = true;
+                } else if (direction.direction == "download") {
+                    current["download_limit"] = *direction.current_kib;
+                    have_download = true;
+                }
+            }
+            speed["current"] =
+                have_upload && have_download ? std::move(current) : nullptr;
+
+            // The C++ qB read port does not yet expose alternative limits or
+            // the active alt-speed mode.  Do not fabricate those qB fields.
+            speed["alt_on"] = nullptr;
+            speed["alt_current"] = nullptr;
+            return speed;
+        };
+
         auto web_read_model = create_app_web_read_model(
-            config_path, loaded.config, store, sync);
+            config_path, loaded.config, store, sync, std::move(speed_mode));
         webui::WebRuntimeOptions web_options;
         web_options.qb_traffic_enabled =
             loaded.config->qb_traffic.has_value() &&
@@ -1413,6 +1586,7 @@ int run_app(int argc, char** argv) {
             [](const std::string& host, int port) {
                 return std::make_unique<platform::HttpServer>(host, port);
             });
+        web->set_config_view(loaded.config);
 
         notify = std::make_unique<notify::NotifyModule>(loaded.config->notify);
         try {
@@ -1433,7 +1607,7 @@ int run_app(int argc, char** argv) {
                                 std::to_string(web_start.port));
         }
 
-        if (tray_enabled && !once) {
+        if (platform::tray_should_start(tray_enabled, once)) {
             platform::TrayState tray_state;
             tray_state.tooltip = std::string("auto-qb ") + kVersion;
             tray_state.icon_path =
@@ -1505,24 +1679,41 @@ int run_app(int argc, char** argv) {
         runtime.hooks().command_line = [&]() {
             drain_web_commands(*web, command_processor);
             if (!tray) return;
-            tray->drain([&](platform::TrayEvent event) {
-                if (event == platform::TrayEvent::ToggleNotifications) {
-                    const bool wanted = !tray->notifications_enabled();
-                    const notify::NotifyApplyResult result =
-                        notify->try_set_enabled(wanted);
-                    if (result.ok) {
-                        const bool enabled =
+            platform::TrayEventActions actions;
+            actions.set_notifications_enabled =
+                [notify = notify.get()](bool wanted) {
+                    platform::TrayNotificationSwitchResult mapped;
+                    try {
+                        const notify::NotifyApplyResult result =
+                            notify->try_set_enabled(wanted);
+                        mapped.ok = result.ok;
+                        mapped.error = result.error;
+                        mapped.enabled =
                             notify->enabled_state().value_or(wanted);
-                        tray->set_notifications_enabled(enabled);
-                        tray->set_tooltip(
-                            std::string("auto-qb ") + kVersion +
-                            (enabled ? " · 通知已开启" : " · 通知已关闭"));
-                    } else {
-                        platform::log_warn(
-                            "通知开关切换失败: " + result.error);
+                    } catch (const std::exception& error) {
+                        mapped.ok = false;
+                        mapped.error = error.what();
+                    } catch (...) {
+                        mapped.ok = false;
+                        mapped.error = "通知开关切换失败";
                     }
-                } else if (event == platform::TrayEvent::Exit) {
-                    runtime.stop();
+                    if (!mapped.ok) {
+                        platform::log_warn("通知开关切换失败: " +
+                                           mapped.error);
+                    }
+                    return mapped;
+                };
+            actions.current_notifications_enabled = [notify = notify.get()] {
+                return notify->enabled_state().value_or(false);
+            };
+            actions.request_exit = [&runtime] { runtime.stop(); };
+            tray->drain([&](platform::TrayEvent event) {
+                const bool handled = platform::handle_tray_event(
+                    *tray, event, actions,
+                    std::string("auto-qb ") + kVersion);
+                if (event == platform::TrayEvent::ToggleNotifications &&
+                    !handled) {
+                    platform::log_warn("通知开关切换失败");
                 }
             });
         };

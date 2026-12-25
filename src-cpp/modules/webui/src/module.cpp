@@ -1,6 +1,7 @@
 #include "auto_qb/webui/module.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cctype>
 #include <cstdint>
@@ -8,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <map>
 #include <random>
 #include <regex>
 #include <set>
@@ -30,6 +32,148 @@ std::string lower_ascii(std::string value) {
     std::transform(value.begin(), value.end(), value.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
     return value;
+}
+
+bool query_key_is_credential(const std::string& key) {
+    static constexpr const char* fragments[] = {
+        "passkey", "authkey", "token", "secret", "password", "passwd",
+        "apikey", "api_key", "access_key", "secret_key", "credential",
+        "session", "cookie", "uid", "sid", "key",
+    };
+    const std::string lower = lower_ascii(key);
+    for (const char* fragment : fragments) {
+        if (lower.find(fragment) != std::string::npos) return true;
+    }
+    return false;
+}
+
+bool search_value_looks_like_url(const std::string& value) {
+    return value.find("://") != std::string::npos ||
+           value.rfind("magnet:", 0) == 0;
+}
+
+std::string mask_search_url(const std::string& raw, bool tracker_field) {
+    if (raw.empty() || !search_value_looks_like_url(raw)) return raw;
+
+    std::string value = raw;
+    const std::size_t fragment = value.find('#');
+    if (fragment != std::string::npos) value.resize(fragment);
+
+    const std::size_t scheme_end = value.find("://");
+    if (scheme_end != std::string::npos) {
+        const std::size_t authority_end =
+            value.find_first_of("/?", scheme_end + 3);
+        const std::size_t authority =
+            authority_end == std::string::npos ? value.size() : authority_end;
+        const std::size_t at = value.find('@', scheme_end + 3);
+        if (at != std::string::npos && at < authority) {
+            value.replace(scheme_end + 3, at - scheme_end - 3, "***");
+        }
+    }
+
+    const std::size_t query_start = value.find('?');
+    if (query_start == std::string::npos) return value;
+
+    const std::string prefix = value.substr(0, query_start + 1);
+    const std::string query = value.substr(query_start + 1);
+    std::string masked_query;
+    std::size_t segment_start = 0;
+    while (segment_start <= query.size()) {
+        const std::size_t ampersand = query.find('&', segment_start);
+        const std::size_t segment_end =
+            ampersand == std::string::npos ? query.size() : ampersand;
+        const std::string segment =
+            query.substr(segment_start, segment_end - segment_start);
+
+        if (!segment.empty()) {
+            if (!masked_query.empty()) masked_query.push_back('&');
+            const std::size_t equals = segment.find('=');
+            if (equals == std::string::npos) {
+                masked_query += segment;
+            } else {
+                const std::string key = segment.substr(0, equals);
+                const bool mask_value =
+                    tracker_field || query_key_is_credential(key);
+                masked_query += key;
+                masked_query.push_back('=');
+                masked_query += mask_value ? "***"
+                                            : segment.substr(equals + 1);
+            }
+        }
+
+        if (ampersand == std::string::npos) break;
+        segment_start = ampersand + 1;
+    }
+    return prefix + masked_query;
+}
+
+bool search_url_needs_masking(const std::string& raw, bool tracker_field) {
+    if (raw.empty() || !search_value_looks_like_url(raw)) return false;
+
+    const std::size_t scheme_end = raw.find("://");
+    if (scheme_end != std::string::npos) {
+        const std::size_t authority_end =
+            raw.find_first_of("/?#", scheme_end + 3);
+        const std::size_t authority =
+            authority_end == std::string::npos ? raw.size() : authority_end;
+        const std::size_t at = raw.find('@', scheme_end + 3);
+        if (at != std::string::npos && at < authority) {
+            return true;
+        }
+    }
+
+    const std::size_t query_start = raw.find('?');
+    if (query_start == std::string::npos) return false;
+    const std::size_t query_end = raw.find('#', query_start);
+    const std::string query = raw.substr(
+        query_start + 1,
+        query_end == std::string::npos ? std::string::npos
+                                       : query_end - query_start - 1);
+    if (tracker_field && !query.empty()) return true;
+
+    std::size_t segment_start = 0;
+    while (segment_start < query.size()) {
+        const std::size_t ampersand = query.find('&', segment_start);
+        const std::size_t segment_end =
+            ampersand == std::string::npos ? query.size() : ampersand;
+        const std::string segment =
+            query.substr(segment_start, segment_end - segment_start);
+        const std::size_t equals = segment.find('=');
+        if (equals != std::string::npos &&
+            query_key_is_credential(segment.substr(0, equals))) {
+            return true;
+        }
+        if (ampersand == std::string::npos) break;
+        segment_start = ampersand + 1;
+    }
+    return false;
+}
+
+void mask_search_credentials(contracts::WebJson& value,
+                            const std::string& key = "") {
+    if (value.is_object()) {
+        for (auto& [child_key, child] : value.items()) {
+            mask_search_credentials(child, child_key);
+        }
+        return;
+    }
+    if (value.is_array()) {
+        for (contracts::WebJson& child : value) {
+            mask_search_credentials(child, key);
+        }
+        return;
+    }
+    if (!value.is_string()) return;
+
+    const std::string lower_key = lower_ascii(key);
+    const bool tracker_field =
+        lower_key.find("tracker") != std::string::npos ||
+        lower_key.find("announce") != std::string::npos ||
+        lower_key == "magnet_uri" || lower_key.find("magnet") != std::string::npos;
+    const std::string raw = value.get<std::string>();
+    if (search_url_needs_masking(raw, tracker_field)) {
+        value = mask_search_url(raw, tracker_field);
+    }
 }
 
 std::string host_part(const std::string& host_header) {
@@ -672,6 +816,7 @@ WebConfigApplyResult WebuiModule::apply_config(
 void WebuiModule::set_config_view(
     const std::shared_ptr<const contracts::ConfigView>& config) {
     if (!config) return;
+    full_config_ = config;
     config_ = config->web;
     if (read_model_) read_model_->set_config(config);
     try {
@@ -833,6 +978,62 @@ void WebuiModule::register_routes() {
                        [this](const contracts::HttpRequest& request) {
                            return handle_state(request);
                        });
+    add_api_route("GET", "/api/groups",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_groups(request);
+                       });
+    add_api_route("GET", "/api/search",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_search(request);
+                       });
+    add_api_route("GET", "/api/stats",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_stats(request);
+                       });
+    add_api_route("GET", "/api/categories",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_categories(request);
+                       });
+    add_api_route("GET", "/api/tags",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_tags(request);
+                       });
+    add_api_route("GET", "/api/speed/mode",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_speed_mode(request);
+                       });
+
+    // The following Python write endpoints are not backed by a direct C++
+    // command adapter yet.  Do not enqueue them or report success: an explicit
+    // 501 keeps the HTTP contract honest until command mapping exists.
+    for (const auto& [path, command] : std::vector<std::pair<std::string, std::string>>{
+             {"/api/categories", "create_category"},
+             {"/api/categories/edit", "edit_category"},
+             {"/api/categories/remove", "remove_categories"},
+             {"/api/tags", "create_tags"},
+             {"/api/tags/remove", "delete_tags"},
+             {"/api/speed/override", "speed_override"},
+             {"/api/speed/alt", "speed_alt_set"},
+             {"/api/speed/alt/toggle", "speed_alt_toggle"}}) {
+        add_api_route("POST", path,
+                      [this, command](const contracts::HttpRequest& request) {
+                          return handle_unsupported_write(request, command);
+                      });
+    }
+    for (const auto& [action, command] :
+         std::vector<std::pair<std::string, std::string>>{
+             {"pause", "pause_group"},
+             {"resume", "resume_group"},
+             {"reannounce", "reannounce_group"},
+             {"delete", "delete_group"}}) {
+        const std::string pattern =
+            std::string(R"(/api/groups/[^/]+/)") + action;
+        add_api_route("POST", pattern,
+                      [this, command](const contracts::HttpRequest& request) {
+                          return handle_unsupported_write(request, command);
+                      },
+                      true);
+    }
     add_api_route("GET", "/api/system",
                        [this](const contracts::HttpRequest&) {
                            return json_response(200, read_model_->system_info());
@@ -1010,6 +1211,438 @@ std::int64_t state_revision_from_snapshot(const contracts::WebJson& snapshot) {
     return 0;
 }
 
+using Json = contracts::WebJson;
+
+const Json* json_object_field(const Json& value, const char* key) {
+    if (value.is_object() && value.contains(key) && value.at(key).is_object()) {
+        return &value.at(key);
+    }
+    return nullptr;
+}
+
+const Json* json_array_field(const Json& value, const char* key) {
+    if (value.is_object() && value.contains(key) && value.at(key).is_array()) {
+        return &value.at(key);
+    }
+    return nullptr;
+}
+
+std::string json_string_field(const Json& value, const char* key) {
+    if (value.is_object() && value.contains(key) &&
+        value.at(key).is_string()) {
+        return value.at(key).get<std::string>();
+    }
+    return {};
+}
+
+long long json_integer_field(const Json& value,
+                             const char* key,
+                             long long fallback = 0) {
+    if (!value.is_object() || !value.contains(key)) return fallback;
+    const Json& field = value.at(key);
+    if (field.is_number_integer()) return field.get<long long>();
+    if (field.is_number_float()) {
+        return static_cast<long long>(field.get<double>());
+    }
+    return fallback;
+}
+
+struct Utf8Codepoint {
+    uint32_t value = 0xFFFD;
+    std::size_t width = 1;
+};
+
+Utf8Codepoint decode_utf8_codepoint(const std::string& input,
+                                    std::size_t offset) {
+    if (offset >= input.size()) return {};
+    const auto first = static_cast<unsigned char>(input[offset]);
+    if (first < 0x80) return {first, 1};
+
+    std::size_t width = 0;
+    uint32_t value = 0;
+    if ((first & 0xE0) == 0xC0) {
+        width = 2;
+        value = first & 0x1F;
+    } else if ((first & 0xF0) == 0xE0) {
+        width = 3;
+        value = first & 0x0F;
+    } else if ((first & 0xF8) == 0xF0) {
+        width = 4;
+        value = first & 0x07;
+    } else {
+        return {0xFFFD, 1};
+    }
+
+    if (offset + width > input.size()) return {0xFFFD, input.size() - offset};
+    for (std::size_t i = 1; i < width; ++i) {
+        const auto continuation =
+            static_cast<unsigned char>(input[offset + i]);
+        if ((continuation & 0xC0) != 0x80) return {0xFFFD, width};
+        value = (value << 6) | (continuation & 0x3F);
+    }
+    return {value, width};
+}
+
+void append_utf8_codepoint(std::string& output, uint32_t value) {
+    if (value < 0x80) {
+        output.push_back(static_cast<char>(value));
+    } else if (value < 0x800) {
+        output.push_back(static_cast<char>(0xC0 | (value >> 6)));
+        output.push_back(static_cast<char>(0x80 | (value & 0x3F)));
+    } else if (value < 0x10000) {
+        output.push_back(static_cast<char>(0xE0 | (value >> 12)));
+        output.push_back(static_cast<char>(0x80 | ((value >> 6) & 0x3F)));
+        output.push_back(static_cast<char>(0x80 | (value & 0x3F)));
+    } else {
+        output.push_back(static_cast<char>(0xF0 | (value >> 18)));
+        output.push_back(static_cast<char>(0x80 | ((value >> 12) & 0x3F)));
+        output.push_back(static_cast<char>(0x80 | ((value >> 6) & 0x3F)));
+        output.push_back(static_cast<char>(0x80 | (value & 0x3F)));
+    }
+}
+
+bool is_unicode_whitespace(uint32_t value) {
+    static constexpr uint32_t spaces[] = {
+        0x0009, 0x000A, 0x000B, 0x000C, 0x000D, 0x0020,
+        0x0085, 0x00A0, 0x1680, 0x2028, 0x2029, 0x202F,
+        0x205F, 0x3000,
+    };
+    for (const uint32_t space : spaces) {
+        if (value == space) return true;
+    }
+    return value >= 0x2000 && value <= 0x200A;
+}
+
+bool is_unicode_word(uint32_t value) {
+    if (value < 0x80) {
+        return std::isalnum(static_cast<unsigned char>(value)) != 0 ||
+               value == '_';
+    }
+
+    // Common Unicode letter/decimal-digit ranges used by torrent names and
+    // CJK search queries.  CJK punctuation (including U+3000/U+3001/U+3002)
+    // intentionally falls through to the separator branch.
+    static constexpr std::pair<uint32_t, uint32_t> ranges[] = {
+        {0x00C0, 0x024F},  {0x0370, 0x03FF},  {0x0400, 0x04FF},
+        {0x0530, 0x058F},  {0x0590, 0x05FF},  {0x0600, 0x06FF},
+        {0x0700, 0x074F},  {0x0900, 0x097F},  {0x0E00, 0x0E7F},
+        {0x1100, 0x11FF},  {0x3040, 0x30FF},  {0x3400, 0x4DBF},
+        {0x4E00, 0x9FFF},  {0xAC00, 0xD7A3}, {0xD7B0, 0xD7C6},
+        {0xF900, 0xFAFF},  {0xFF10, 0xFF19}, {0xFF21, 0xFF3A},
+        {0xFF41, 0xFF5A},
+    };
+    for (const auto& [begin, end] : ranges) {
+        if (value >= begin && value <= end) return true;
+    }
+    return false;
+}
+
+uint32_t lower_unicode_word(uint32_t value) {
+    if (value >= 0x41 && value <= 0x5A) return value + 0x20;
+    if (value >= 0xFF21 && value <= 0xFF3A) return value - 0x20;
+    return value;
+}
+
+std::string normalize_search_text(const std::string& input) {
+    std::string out;
+    bool previous_space = false;
+    for (std::size_t i = 0; i < input.size();) {
+        const Utf8Codepoint codepoint = decode_utf8_codepoint(input, i);
+        if (is_unicode_word(codepoint.value)) {
+            append_utf8_codepoint(out, lower_unicode_word(codepoint.value));
+            previous_space = false;
+        } else if (!previous_space && !out.empty()) {
+            out.push_back(' ');
+            previous_space = true;
+        }
+        i += codepoint.width;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    return out;
+}
+
+std::pair<std::vector<std::string>, std::vector<std::string>>
+parse_search_query(const std::string& query) {
+    std::vector<std::string> positive;
+    std::vector<std::string> negative;
+    std::size_t i = 0;
+    while (i < query.size()) {
+        Utf8Codepoint current = decode_utf8_codepoint(query, i);
+        while (i < query.size() && is_unicode_whitespace(current.value)) {
+            i += current.width;
+            current = decode_utf8_codepoint(query, i);
+        }
+        if (i >= query.size()) break;
+
+        bool is_negative = false;
+        if (query[i] == '-') {
+            const Utf8Codepoint next =
+                decode_utf8_codepoint(query, i + 1);
+            is_negative = i + 1 < query.size() &&
+                          !is_unicode_whitespace(next.value);
+        }
+        if (is_negative) ++i;
+
+        std::string raw;
+        if (i < query.size() && query[i] == '"') {
+            ++i;
+            const std::size_t end = query.find('"', i);
+            if (end == std::string::npos) {
+                raw = query.substr(i);
+                i = query.size();
+            } else {
+                raw = query.substr(i, end - i);
+                i = end + 1;
+            }
+        } else {
+            const std::size_t start = i;
+            Utf8Codepoint current = decode_utf8_codepoint(query, i);
+            while (i < query.size() &&
+                   !is_unicode_whitespace(current.value)) {
+                i += current.width;
+                current = decode_utf8_codepoint(query, i);
+            }
+            raw = query.substr(start, i - start);
+        }
+
+        const std::string term = normalize_search_text(raw);
+        if (!term.empty()) {
+            (is_negative ? negative : positive).push_back(term);
+        }
+    }
+    return {std::move(positive), std::move(negative)};
+}
+
+bool term_matches_any(const std::string& term,
+                      const std::vector<std::pair<std::string, std::string>>& rows) {
+    for (const auto& [label, normalized] : rows) {
+        (void)label;
+        if (normalized.find(term) != std::string::npos) return true;
+    }
+    return false;
+}
+
+bool term_matches_files(const std::string& term,
+                       const std::vector<std::string>& files) {
+    for (const auto& file : files) {
+        if (file.find(term) != std::string::npos) return true;
+    }
+    return false;
+}
+
+std::string first_instant_match(
+    const std::vector<std::string>& positive,
+    const std::vector<std::pair<std::string, std::string>>& rows) {
+    for (const auto& [label, normalized] : rows) {
+        for (const auto& term : positive) {
+            if (normalized.find(term) != std::string::npos) return label;
+        }
+    }
+    return {};
+}
+
+std::vector<std::pair<std::string, std::string>>
+torrent_instant_rows(const Json& torrent) {
+    std::vector<std::pair<std::string, std::string>> rows;
+    auto add = [&](const char* label, const char* key) {
+        const std::string raw = json_string_field(torrent, key);
+        if (!raw.empty()) {
+            rows.emplace_back(label, normalize_search_text(raw));
+        }
+    };
+
+    add("name", "name");
+    add("site", "tracker_name");
+    add("tracker", "tracker");
+    add("category", "category");
+    add("path", "save_path");
+    add("path", "content_path");
+    add("hash", "hash");
+    add("hash", "hash_v1");
+    add("hash", "infohash_v1");
+    add("hash", "infohash_v2");
+
+    if (const Json* tags = json_array_field(torrent, "tags")) {
+        for (const Json& tag : *tags) {
+            if (tag.is_string()) {
+                const std::string value = tag.get<std::string>();
+                if (!value.empty()) {
+                    rows.emplace_back("tag", normalize_search_text(value));
+                }
+            }
+        }
+    }
+
+    return rows;
+}
+
+std::vector<std::string> torrent_file_rows(const Json& torrent) {
+    std::vector<std::string> files;
+    const Json* raw_files = json_array_field(torrent, "files");
+    if (!raw_files) return files;
+
+    for (const Json& file : *raw_files) {
+        std::string path;
+        if (file.is_string()) {
+            path = file.get<std::string>();
+        } else if (file.is_object()) {
+            path = json_string_field(file, "path");
+            if (path.empty()) path = json_string_field(file, "name");
+            if (path.empty()) path = json_string_field(file, "file_name");
+        }
+        if (!path.empty()) files.push_back(normalize_search_text(path));
+    }
+    return files;
+}
+
+bool parse_bool_query(const std::string& value, bool& result) {
+    static const std::map<std::string, bool> accepted = {
+        {"true", true}, {"1", true}, {"yes", true}, {"on", true},
+        {"false", false}, {"0", false}, {"no", false}, {"off", false},
+    };
+    const auto it = accepted.find(lower_ascii(value));
+    if (it == accepted.end()) return false;
+    result = it->second;
+    return true;
+}
+
+std::string regex_escape_literal(const std::string& input) {
+    static const std::string special = R"(\^$.|?*+()[]{}\ )";
+    std::string out;
+    out.reserve(input.size() * 2);
+    for (char ch : input) {
+        if (ch == '\\' || special.find(ch) != std::string::npos) {
+            out.push_back('\\');
+        }
+        out.push_back(ch);
+    }
+    return out;
+}
+
+std::string episode_tag_pattern(const std::string& template_value) {
+    static const std::array<std::string, 2> placeholders = {
+        "${episode_first}", "${episode_last}"};
+
+    std::string pattern;
+    std::size_t cursor = 0;
+    while (cursor < template_value.size()) {
+        std::size_t nearest = std::string::npos;
+        std::size_t token_size = 0;
+        for (const std::string& token : placeholders) {
+            const std::size_t pos = template_value.find(token, cursor);
+            if (pos != std::string::npos && pos < nearest) {
+                nearest = pos;
+                token_size = token.size();
+            }
+        }
+
+        if (nearest == std::string::npos) {
+            pattern += regex_escape_literal(
+                template_value.substr(cursor));
+            break;
+        }
+
+        pattern += regex_escape_literal(
+            template_value.substr(cursor, nearest - cursor));
+        pattern += R"(\d+)";
+        cursor = nearest + token_size;
+    }
+    return pattern;
+}
+
+struct AutoTagRules {
+    std::set<std::string> exact;
+    std::vector<std::regex> patterns;
+};
+
+AutoTagRules build_auto_tag_rules(
+    const contracts::ConfigView* config) {
+    AutoTagRules rules;
+    if (!config) return rules;
+
+    for (const auto& tracker : config->trackers) {
+        for (const std::string& tag : tracker.tags) {
+            if (!tag.empty()) rules.exact.insert(tag);
+        }
+    }
+
+    if (config->add_episode_tags.enabled) {
+        for (const std::string& template_value : {
+                 config->add_episode_tags.add_tag_single,
+                 config->add_episode_tags.add_tag_multi}) {
+            if (template_value.empty()) continue;
+            const std::string pattern =
+                episode_tag_pattern(template_value);
+            try {
+                rules.patterns.emplace_back(pattern);
+            } catch (const std::regex_error&) {
+                // A malformed configured template must not make tag listing
+                // fail for every request.  Exact tags remain effective.
+            }
+        }
+    }
+    return rules;
+}
+
+bool tag_is_auto_managed(const std::string& tag,
+                         const AutoTagRules& rules,
+                         std::string& error) {
+    if (rules.exact.count(tag) != 0) return true;
+    for (const std::regex& pattern : rules.patterns) {
+        try {
+            if (std::regex_match(tag, pattern)) return true;
+        } catch (const std::regex_error& e) {
+            error = e.what();
+            return false;
+        }
+    }
+    return false;
+}
+
+Json speed_limit_object(const Json& parent, const char* key) {
+    const Json* object = json_object_field(parent, key);
+    if (!object) return nullptr;
+
+    // Python's qB adapter normalizes current/alternative limits to KiB/s
+    // using qB's upload_limit/download_limit names.
+    const char* upload_key = "upload_limit";
+    const char* download_key = "download_limit";
+    if (!object->contains(upload_key) ||
+        !object->contains(download_key) ||
+        !object->at(upload_key).is_number() ||
+        !object->at(download_key).is_number()) {
+        // Keep tolerant of C++ snapshot variants while preserving the Python
+        // response field names below.
+        upload_key = "upload_kib";
+        download_key = "download_kib";
+        if (!object->contains(upload_key) ||
+            !object->contains(download_key) ||
+            !object->at(upload_key).is_number() ||
+            !object->at(download_key).is_number()) {
+            return nullptr;
+        }
+    }
+
+    Json out;
+    out["upload_limit"] = json_integer_field(*object, upload_key);
+    out["download_limit"] = json_integer_field(*object, download_key);
+    return out;
+}
+
+Json curve_target_object(const Json& parent) {
+    Json out;
+    const Json* source = json_object_field(parent, "curve_target");
+    for (const char* direction : {"upload_kib", "download_kib"}) {
+        if (source && source->contains(direction) &&
+            source->at(direction).is_number()) {
+            out[direction] = json_integer_field(*source, direction);
+        } else {
+            out[direction] = nullptr;
+        }
+    }
+    return out;
+}
+
 std::string request_header_ci(const contracts::HttpRequest& request,
                               const std::string& name) {
     const std::string lower_name = lower_ascii(name);
@@ -1171,6 +1804,542 @@ contracts::HttpResponse WebuiModule::handle_state(
             std::to_string(gzip_body.size());
     }
     return response;
+}
+
+contracts::HttpResponse WebuiModule::handle_groups(
+    const contracts::HttpRequest&) {
+    if (!read_model_) {
+        return json_response(500, error_body("read model unavailable",
+                                             "read_model_unavailable"));
+    }
+
+    Json snapshot = read_model_->state_snapshot();
+    if (!snapshot.is_object()) snapshot = Json::object();
+
+    Json groups = Json::array();
+    if (const Json* raw = json_array_field(snapshot, "groups")) {
+        groups = *raw;
+    }
+    return json_response(200, {{"groups", std::move(groups)}});
+}
+
+contracts::HttpResponse WebuiModule::handle_search(
+    const contracts::HttpRequest& request) {
+    if (!read_model_) {
+        return json_response(500, error_body("read model unavailable",
+                                             "read_model_unavailable"));
+    }
+
+    const std::string query =
+        request.query.count("q") ? request.query.at("q") : "";
+    const auto [positive, negative] = parse_search_query(query);
+    const bool negative_only = positive.empty() && !negative.empty();
+
+    Json snapshot = read_model_->state_snapshot();
+    if (!snapshot.is_object()) snapshot = Json::object();
+
+    long long revision = 0;
+    if (snapshot.contains("search_rev") &&
+        snapshot.at("search_rev").is_number()) {
+        revision = snapshot.at("search_rev").get<long long>();
+    } else if (const Json* status = json_object_field(snapshot, "status");
+               status && status->contains("search_rev") &&
+               status->at("search_rev").is_number()) {
+        revision = status->at("search_rev").get<long long>();
+    } else if (snapshot.contains("state_version") &&
+               snapshot.at("state_version").is_number()) {
+        revision = snapshot.at("state_version").get<long long>();
+    }
+
+    if (positive.empty()) {
+        Json response;
+        response["results"] = Json::array();
+        response["building"] = false;
+        response["negative_only"] = negative_only;
+        response["rev"] = revision;
+        return json_response(200, response);
+    }
+
+    std::optional<long long> limit;
+    if (request.query.count("limit")) {
+        const std::string raw_limit = request.query.at("limit");
+        try {
+            std::size_t consumed = 0;
+            const long long parsed = std::stoll(raw_limit, &consumed);
+            if (consumed != raw_limit.size() || parsed < 0) throw std::exception();
+            limit = parsed;
+        } catch (...) {
+            Json error = error_body(
+                "limit must be a non-negative integer", "invalid_limit");
+            error["detail"] = Json::array({{
+                {"loc", Json::array({"query", "limit"})},
+                {"msg", "limit must be a non-negative integer"},
+                {"type", "int_parsing"},
+            }});
+            return json_response(400, error);
+        }
+    }
+
+    struct MatchedTorrent {
+        Json row;
+        int rank = 0;
+        std::string by;
+        std::string name;
+        std::string hash;
+    };
+    std::vector<MatchedTorrent> matched;
+    const Json* torrents = json_array_field(snapshot, "torrents");
+    if (torrents) {
+        for (const Json& torrent : *torrents) {
+            if (!torrent.is_object()) continue;
+
+            const auto instant = torrent_instant_rows(torrent);
+            const auto files = torrent_file_rows(torrent);
+
+            bool excluded = false;
+            for (const std::string& term : negative) {
+                if (term_matches_any(term, instant) ||
+                    term_matches_files(term, files)) {
+                    excluded = true;
+                    break;
+                }
+            }
+            if (excluded) continue;
+
+            // Python search semantics are per positive term.  Each term may
+            // be satisfied by either an immediate torrent field or a file
+            // path; it is incorrect to require every term to match the same
+            // candidate family.  A term found only in files still makes the
+            // result a file-index fallback.
+            bool all_terms_match = true;
+            bool all_terms_instant = true;
+            for (const std::string& term : positive) {
+                const bool in_instant = term_matches_any(term, instant);
+                const bool in_files = term_matches_files(term, files);
+                if (!in_instant && !in_files) {
+                    all_terms_match = false;
+                    break;
+                }
+                if (!in_instant) all_terms_instant = false;
+            }
+            if (!all_terms_match) continue;
+
+            std::string by;
+            int rank = 0;
+            if (all_terms_instant) {
+                by = first_instant_match(positive, instant);
+            } else {
+                by = "file";
+                rank = 1;
+            }
+
+            MatchedTorrent item;
+            item.row = torrent;
+            item.row["by"] = by;
+            // Matching above deliberately uses the raw tracker/URL values.
+            // Credential-bearing URLs are masked only in HTTP output.
+            mask_search_credentials(item.row);
+            item.rank = rank;
+            item.by = by;
+            item.name = json_string_field(torrent, "name");
+            item.hash = json_string_field(torrent, "hash");
+            if (item.hash.empty()) {
+                item.hash = json_string_field(torrent, "hash_v1");
+            }
+            matched.push_back(std::move(item));
+        }
+    }
+
+    std::sort(matched.begin(), matched.end(),
+              [](const MatchedTorrent& lhs, const MatchedTorrent& rhs) {
+                  if (lhs.rank != rhs.rank) return lhs.rank < rhs.rank;
+                  if (lhs.name != rhs.name) return lhs.name < rhs.name;
+                  return lhs.hash < rhs.hash;
+              });
+
+    Json results = Json::array();
+    for (std::size_t i = 0; i < matched.size(); ++i) {
+        if (limit.has_value() && *limit == 0) break;
+        if (limit.has_value() &&
+            i >= static_cast<std::size_t>(*limit)) {
+            break;
+        }
+        results.push_back(std::move(matched[i].row));
+    }
+
+    Json response;
+    response["results"] = std::move(results);
+    response["building"] = false;
+    response["negative_only"] = false;
+    response["rev"] = revision;
+    return json_response(200, response);
+}
+
+contracts::HttpResponse WebuiModule::handle_stats(
+    const contracts::HttpRequest&) {
+    if (!read_model_) {
+        return json_response(500, error_body("read model unavailable",
+                                             "read_model_unavailable"));
+    }
+
+    Json snapshot = read_model_->state_snapshot();
+    if (!snapshot.is_object()) snapshot = Json::object();
+
+    Json category_counts = Json::object();
+    Json tag_counts = Json::object();
+
+    if (const Json* categories = json_object_field(snapshot, "categories")) {
+        for (auto it = categories->begin(); it != categories->end(); ++it) {
+            category_counts[it.key()] = 0;
+        }
+    }
+    if (const Json* tags = json_array_field(snapshot, "tags")) {
+        for (const Json& tag : *tags) {
+            if (tag.is_string()) tag_counts[tag.get<std::string>()] = 0;
+        }
+    }
+
+    long long total = 0;
+    long long paused = 0;
+    long long downloading = 0;
+    long long uploading = 0;
+    long long errors = 0;
+    long long downloaded = 0;
+    long long uploaded = 0;
+    long long download_speed = 0;
+    long long upload_speed = 0;
+    long long download_limit = 0;
+    long long upload_limit = 0;
+    bool has_download_speed = false;
+    bool has_upload_speed = false;
+    bool has_downloaded = false;
+    bool has_uploaded = false;
+    bool has_download_limit = false;
+    bool has_upload_limit = false;
+
+    const Json* torrents = json_array_field(snapshot, "torrents");
+    if (torrents) {
+        for (const Json& torrent : *torrents) {
+            if (!torrent.is_object()) continue;
+            ++total;
+
+            const std::string state =
+                lower_ascii(json_string_field(torrent, "state"));
+            const bool is_paused = state.find("pause") != std::string::npos;
+            if (is_paused) ++paused;
+            if (state.find("download") != std::string::npos) ++downloading;
+            if (state.find("upload") != std::string::npos ||
+                state.find("seeding") != std::string::npos) {
+                ++uploading;
+            }
+            if (state.find("error") != std::string::npos ||
+                state.find("missing") != std::string::npos) {
+                ++errors;
+            }
+
+            const std::string category =
+                json_string_field(torrent, "category");
+            if (!category.empty()) {
+                if (!category_counts.contains(category)) {
+                    category_counts[category] = 0;
+                }
+                category_counts[category] =
+                    category_counts[category].get<long long>() + 1;
+            }
+
+            if (const Json* tags = json_array_field(torrent, "tags")) {
+                for (const Json& tag : *tags) {
+                    if (!tag.is_string()) continue;
+                    const std::string name = tag.get<std::string>();
+                    if (name.empty()) continue;
+                    if (!tag_counts.contains(name)) tag_counts[name] = 0;
+                    tag_counts[name] =
+                        tag_counts[name].get<long long>() + 1;
+                }
+            }
+
+            if (torrent.contains("downloaded") &&
+                torrent.at("downloaded").is_number()) {
+                downloaded += json_integer_field(torrent, "downloaded");
+                has_downloaded = true;
+            }
+            if (torrent.contains("uploaded") &&
+                torrent.at("uploaded").is_number()) {
+                uploaded += json_integer_field(torrent, "uploaded");
+                has_uploaded = true;
+            }
+            if (torrent.contains("download_speed") &&
+                torrent.at("download_speed").is_number()) {
+                download_speed +=
+                    json_integer_field(torrent, "download_speed");
+                has_download_speed = true;
+            }
+            if (torrent.contains("upload_speed") &&
+                torrent.at("upload_speed").is_number()) {
+                upload_speed +=
+                    json_integer_field(torrent, "upload_speed");
+                has_upload_speed = true;
+            }
+            if (torrent.contains("dl_limit") &&
+                torrent.at("dl_limit").is_number()) {
+                download_limit += json_integer_field(torrent, "dl_limit");
+                has_download_limit = true;
+            }
+            if (torrent.contains("up_limit") &&
+                torrent.at("up_limit").is_number()) {
+                upload_limit += json_integer_field(torrent, "up_limit");
+                has_upload_limit = true;
+            }
+        }
+    }
+
+    Json traffic;
+    traffic["download_speed"] =
+        has_download_speed ? Json(download_speed) : nullptr;
+    traffic["upload_speed"] =
+        has_upload_speed ? Json(upload_speed) : nullptr;
+    traffic["downloaded"] =
+        has_downloaded ? Json(downloaded) : nullptr;
+    traffic["uploaded"] =
+        has_uploaded ? Json(uploaded) : nullptr;
+    traffic["download_limit"] =
+        has_download_limit ? Json(download_limit) : nullptr;
+    traffic["upload_limit"] =
+        has_upload_limit ? Json(upload_limit) : nullptr;
+
+    Json response;
+    response["server"] =
+        snapshot.contains("server") && snapshot.at("server").is_object()
+            ? snapshot.at("server")
+            : nullptr;
+    response["torrents"] = total;
+    response["active"] = total - paused;
+    response["paused"] = paused;
+    response["downloading"] = downloading;
+    response["uploading"] = uploading;
+    response["errors"] = errors;
+    response["category_counts"] = std::move(category_counts);
+    response["tag_counts"] = std::move(tag_counts);
+    response["traffic"] = std::move(traffic);
+    return json_response(200, response);
+}
+
+contracts::HttpResponse WebuiModule::handle_categories(
+    const contracts::HttpRequest&) {
+    if (!read_model_) {
+        return json_response(500, error_body("read model unavailable",
+                                             "read_model_unavailable"));
+    }
+
+    Json snapshot = read_model_->state_snapshot();
+    if (!snapshot.is_object()) snapshot = Json::object();
+
+    Json categories = Json::object();
+    if (const Json* raw = json_object_field(snapshot, "categories")) {
+        for (auto it = raw->begin(); it != raw->end(); ++it) {
+            Json path = nullptr;
+            if ((*it).is_object() &&
+                (*it).contains("save_path") &&
+                (*it).at("save_path").is_string()) {
+                path = (*it).at("save_path");
+            } else if ((*it).is_string()) {
+                path = (*it);
+            }
+            // Python's category response is exactly
+            // {name: {"save_path": path}}; extra qB fields are not exposed.
+            categories[it.key()] = Json{{"save_path", std::move(path)}};
+        }
+    } else if (const Json* raw = json_array_field(snapshot, "categories")) {
+        for (const Json& name : *raw) {
+            if (name.is_string()) {
+                categories[name.get<std::string>()] =
+                    Json{{"save_path", nullptr}};
+            }
+        }
+    }
+
+    {
+        const Json* paths = json_object_field(snapshot, "category_paths");
+        const Json* torrents = json_array_field(snapshot, "torrents");
+        if (torrents) {
+            for (const Json& torrent : *torrents) {
+                if (!torrent.is_object()) continue;
+                const std::string category =
+                    json_string_field(torrent, "category");
+                if (category.empty() || categories.contains(category)) continue;
+
+                Json path = nullptr;
+                if (paths && paths->contains(category) &&
+                    paths->at(category).is_string()) {
+                    path = paths->at(category).get<std::string>();
+                }
+                categories[category] = Json{{"save_path", std::move(path)}};
+            }
+        }
+
+        if (const Json* names = json_array_field(snapshot, "all_categories")) {
+            for (const Json& name : *names) {
+                if (!name.is_string()) continue;
+                const std::string category = name.get<std::string>();
+                if (category.empty() || categories.contains(category)) continue;
+                Json path = nullptr;
+                if (paths && paths->contains(category) &&
+                    paths->at(category).is_string()) {
+                    path = paths->at(category).get<std::string>();
+                }
+                categories[category] = Json{{"save_path", std::move(path)}};
+            }
+        }
+    }
+
+    return json_response(200, {{"categories", std::move(categories)}});
+}
+
+contracts::HttpResponse WebuiModule::handle_tags(
+    const contracts::HttpRequest& request) {
+    if (!read_model_) {
+        return json_response(500, error_body("read model unavailable",
+                                             "read_model_unavailable"));
+    }
+
+    bool exclude_auto = false;
+    if (request.query.count("exclude_auto")) {
+        if (!parse_bool_query(request.query.at("exclude_auto"),
+                              exclude_auto)) {
+            Json error = error_body(
+                "Input should be a valid boolean, unable to interpret input",
+                "bool_parsing");
+            error["detail"] = Json::array({{
+                {"loc", Json::array({"query", "exclude_auto"})},
+                {"msg",
+                 "Input should be a valid boolean, unable to interpret input"},
+                {"type", "bool_parsing"},
+            }});
+            return json_response(422, error);
+        }
+    }
+
+    Json snapshot = read_model_->state_snapshot();
+    if (!snapshot.is_object()) snapshot = Json::object();
+
+    std::set<std::string> tags;
+    if (const Json* raw = json_array_field(snapshot, "tags")) {
+        for (const Json& tag : *raw) {
+            if (tag.is_string() && !tag.get<std::string>().empty()) {
+                tags.insert(tag.get<std::string>());
+            }
+        }
+    }
+
+    const Json* torrents = json_array_field(snapshot, "torrents");
+    if (torrents) {
+        for (const Json& torrent : *torrents) {
+            if (!torrent.is_object()) continue;
+            if (const Json* torrent_tags =
+                    json_array_field(torrent, "tags")) {
+                for (const Json& tag : *torrent_tags) {
+                    if (tag.is_string() && !tag.get<std::string>().empty()) {
+                        tags.insert(tag.get<std::string>());
+                    }
+                }
+            }
+        }
+    }
+
+    AutoTagRules rules;
+    if (const Json* managed =
+            json_object_field(snapshot, "auto_managed_tags")) {
+        if (const Json* exact = json_array_field(*managed, "exact")) {
+            for (const Json& tag : *exact) {
+                if (tag.is_string()) rules.exact.insert(tag.get<std::string>());
+            }
+        } else if (const Json* exact = json_array_field(*managed, "tags")) {
+            for (const Json& tag : *exact) {
+                if (tag.is_string()) rules.exact.insert(tag.get<std::string>());
+            }
+        }
+        const Json* patterns = json_array_field(*managed, "patterns");
+        if (!patterns) patterns = json_array_field(*managed, "regex");
+        if (patterns) {
+            for (const Json& pattern : *patterns) {
+                if (!pattern.is_string()) continue;
+                try {
+                    rules.patterns.emplace_back(pattern.get<std::string>());
+                } catch (const std::regex_error&) {
+                    return json_response(
+                        500,
+                        error_body("invalid auto-managed tag pattern",
+                                   "invalid_tag_pattern"));
+                }
+            }
+        }
+    } else {
+        rules = build_auto_tag_rules(full_config_.get());
+    }
+
+    Json result = Json::array();
+    for (const std::string& tag : tags) {
+        if (exclude_auto) {
+            std::string regex_error;
+            if (tag_is_auto_managed(tag, rules, regex_error)) continue;
+            if (!regex_error.empty()) {
+                return json_response(
+                    500,
+                    error_body("invalid auto-managed tag pattern: " +
+                                   regex_error,
+                               "invalid_tag_pattern"));
+            }
+        }
+        result.push_back(tag);
+    }
+
+    return json_response(200, {{"tags", std::move(result)}});
+}
+
+contracts::HttpResponse WebuiModule::handle_speed_mode(
+    const contracts::HttpRequest&) {
+    if (!read_model_) {
+        return json_response(500, error_body("read model unavailable",
+                                             "read_model_unavailable"));
+    }
+
+    Json snapshot = read_model_->state_snapshot();
+    if (!snapshot.is_object()) snapshot = Json::object();
+    const Json* speed = json_object_field(snapshot, "speed");
+
+    Json response;
+    const bool curve_enabled =
+        speed && speed->contains("curve_enabled") &&
+                speed->at("curve_enabled").is_boolean()
+            ? speed->at("curve_enabled").get<bool>()
+            : false;
+    response["curve_enabled"] = curve_enabled;
+    response["curve_target"] =
+        curve_enabled && speed ? curve_target_object(*speed) : nullptr;
+    response["current"] =
+        speed ? speed_limit_object(*speed, "current") : nullptr;
+
+    if (speed && speed->contains("alt_on") &&
+        speed->at("alt_on").is_boolean()) {
+        response["alt_on"] = speed->at("alt_on").get<bool>();
+    } else {
+        response["alt_on"] = nullptr;
+    }
+    response["alt_current"] =
+        speed ? speed_limit_object(*speed, "alt_current") : nullptr;
+
+    return json_response(200, response);
+}
+
+contracts::HttpResponse WebuiModule::handle_unsupported_write(
+    const contracts::HttpRequest&,
+    const std::string& command) const {
+    Json body = error_body(
+        "this write route is not implemented by the C++ build yet",
+        "write_route_not_implemented");
+    body["supported"] = false;
+    body["command"] = command;
+    return json_response(501, body);
 }
 
 contracts::HttpResponse WebuiModule::handle_config_public(

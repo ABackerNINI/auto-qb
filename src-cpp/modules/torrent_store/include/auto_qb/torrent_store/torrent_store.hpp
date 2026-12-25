@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -17,6 +18,7 @@ public:
     std::optional<contracts::Torrent> find(const contracts::TorrentId& id) const override;
     std::set<std::string> all_categories() const override;
     std::set<std::string> all_tags() const override;
+    std::map<std::string, std::string> category_paths() const;
 
     void apply_sync(const contracts::SyncResult& result) override;
     void apply_add_tags(const std::vector<contracts::TorrentId>& ids,
@@ -35,6 +37,7 @@ private:
     mutable std::mutex mutex_;
     std::shared_ptr<contracts::Snapshot> snapshot_;
     std::set<std::string> categories_;
+    std::map<std::string, std::string> category_paths_;
     std::set<std::string> tags_;
 };
 

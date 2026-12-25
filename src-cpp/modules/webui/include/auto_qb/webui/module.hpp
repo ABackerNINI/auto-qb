@@ -210,6 +210,15 @@ private:
         const std::string& path) const;
     contracts::HttpResponse handle_status(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_state(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_groups(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_search(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_stats(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_categories(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_tags(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_speed_mode(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_unsupported_write(
+        const contracts::HttpRequest& request,
+        const std::string& command) const;
     contracts::HttpResponse handle_config_public(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_config_get(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_config_put(const contracts::HttpRequest& request);
@@ -238,6 +247,7 @@ private:
     contracts::WebJson build_config_schema() const;
 
     contracts::WebConfigView config_;
+    std::shared_ptr<const contracts::ConfigView> full_config_;
     WebRuntimeOptions options_;
     std::function<double()> monotonic_now_;
     std::shared_ptr<contracts::WebReadModelPort> read_model_;
