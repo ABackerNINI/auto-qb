@@ -561,6 +561,61 @@ int main() {
     CHECK_EQ(empty_torrent_limit.detail, std::string("noop"));
     CHECK_EQ(torrent_limit_calls.load(), 3);
 
+    // Every write action has an explicit dry-run receipt and must not reach qB.
+    const auto before_dry_tags = store.snapshot()->at("aaa").tags;
+    const std::vector<std::string> one_hash{"aaa"};
+    const std::vector<std::string> one_tag{"dry-tag"};
+    struct DryCase {
+        const char* action;
+        auto_qb::contracts::WriteReceipt receipt;
+    };
+    std::vector<DryCase> dry_cases;
+    dry_cases.push_back({"remove_tags", actions.remove_tags(one_hash, one_tag, true)});
+    dry_cases.push_back({"delete_tags", actions.delete_tags(one_tag, true)});
+    dry_cases.push_back({"create_category", actions.create_category("dry-cat", true)});
+    dry_cases.push_back({"set_category", actions.set_category(one_hash, "dry-cat", true)});
+    dry_cases.push_back({"pause", actions.pause_torrents(one_hash, true)});
+    dry_cases.push_back({"resume", actions.resume_torrents(one_hash, true)});
+    dry_cases.push_back({"set_location", actions.set_location(one_hash, "/dry/path", true)});
+    dry_cases.push_back({"delete", actions.delete_torrents(one_hash, true, true)});
+    auto_qb::contracts::GlobalSpeedWriteRequest speed_request;
+    speed_request.upload_kib_per_second = 128;
+    speed_request.download_kib_per_second = 256;
+    dry_cases.push_back({"set_global_speed_limits",
+                         actions.set_global_speed_limits(speed_request, true)});
+    for (const auto& item : dry_cases) {
+        CHECK(item.receipt.ok());
+        CHECK_EQ(item.receipt.status, std::string("ok"));
+        CHECK_EQ(item.receipt.detail, std::string("dry_run"));
+        CHECK_EQ(item.receipt.action, std::string(item.action));
+    }
+    CHECK(store.snapshot()->at("aaa").tags == before_dry_tags);
+
+    // qB HTTP failures are converted to error receipts; local mutation hooks do
+    // not run after a failed remote write.
+    const auto failed_remove = actions.remove_tags(one_hash, {"remote-failed"}, false);
+    CHECK(!failed_remove.ok());
+    CHECK_EQ(failed_remove.status, std::string("error"));
+    CHECK(!failed_remove.detail.empty());
+    CHECK(store.snapshot()->at("aaa").tags == before_dry_tags);
+
+    const auto failed_category = actions.create_category("remote-failed-cat", false);
+    CHECK(!failed_category.ok());
+    CHECK(!failed_category.detail.empty());
+    const auto failed_pause = actions.pause_torrents(one_hash, false);
+    CHECK(!failed_pause.ok());
+    CHECK(!failed_pause.detail.empty());
+    const auto failed_location =
+        actions.set_location(one_hash, "/remote-failed/path", false);
+    CHECK(!failed_location.ok());
+    CHECK(!failed_location.detail.empty());
+    force_upload_limit_500 = true;
+    const auto failed_global = actions.set_global_speed_limits(
+        std::optional<int>{1}, std::nullopt, false);
+    force_upload_limit_500 = false;
+    CHECK(!failed_global.ok());
+    CHECK(!failed_global.detail.empty());
+
     // dlspeed normalization and incremental snapshot merge semantics:
     // negative/non-numeric values become 0, an omitted key preserves baseline,
     // and an explicit zero/positive value overwrites it.

@@ -240,3 +240,64 @@ jobs:
 
       - name: Test
         run: ctest --preset "${{ matrix.preset }}"
+
+  # W4 覆盖率门: 仅 Linux GCC/gcov 采集。核心 90%、外围 80%; 新领域模块必须显式分类。
+  # 阈值按未舍入比率判定; gcov 采集失败或缺少 gcda 默认阻断, 不允许只写 warnings 后假绿。
+  # 报告始终作为 artifact 上传。
+  cpp-coverage:
+    name: C++ coverage gate (GCC)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src-cpp
+    env:
+      VCPKG_BASELINE: 989f06315183e19eab89fec6727d81442cc5a413
+      GCOV_FAILURE_POLICY: fail
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Linux toolchain
+        run: sudo apt-get update && sudo apt-get install -y ninja-build g++-13 gcc-13 libssl-dev
+
+      - name: Bootstrap vcpkg at manifest baseline
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" fetch --unshallow
+          git -C "$RUNNER_TEMP/vcpkg" checkout "$VCPKG_BASELINE"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+
+      - name: Configure coverage build
+        shell: bash
+        env:
+          CC: gcc-13
+          CXX: g++-13
+        run: |
+          cmake --preset linux-release \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DAUTO_QB_ENABLE_COVERAGE=ON
+
+      - name: Build coverage tests
+        run: cmake --build --preset linux-release --parallel 2
+
+      - name: Run coverage tests
+        run: ctest --preset linux-release --output-on-failure
+
+      - name: Enforce module coverage thresholds
+        run: cmake --build build --target coverage-gate
+
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: cpp-coverage-report
+          path: src-cpp/build/coverage/
+          if-no-files-found: warn

@@ -340,9 +340,42 @@ IDENTICAL: all normalized fixtures and manifests match byte-for-byte
 
 CI/C++ 测试策略：
 
-- 夹具是静态 JSON，回放测试不得调用 `golden_capture.py`、不得监听端口或启动 qB；
-  采集器只在需要更新夹具的人工/维护任务中运行。
+- 夹具是静态 JSON；回放测试不得调用 `golden_capture.py`、不得连接真实 qB 或外网。
+  C++ 回放可在临时回环端口启动进程内假 qB 服务，仅用于验证客户端协议；采集器只在
+  需要更新夹具的人工/维护任务中运行。测试不得写回 `tests/golden/`，运行时状态只写
+  系统临时目录或 CMake 构建目录。
 - 若 qB 版本、产品 schema 或归一化规则改变，应重新执行两遍采集、更新本 README 与
   `coverage.json`，并在 `golden_capture.py` 提升 `NORMALIZATION_VERSION`。
 - 5000 个合成种子的规模/性能基线不放入本目录（避免约 10 MB 级全量载荷）；由
   `src-cpp/tools/baseline_5000.py` 单独采集，报告位于 `src-cpp/results/`。
+
+## 9. C++ 离线契约与字段差分
+
+`test_golden_replay` 中的 `verify_static_golden_contract` 直接读取本目录，不依赖采集器或
+真实 qB，覆盖：
+
+- `manifest.json` 的文件数、SHA-256、大小、路径逃逸、重复/多余/缺失文件；
+- 所有 `.json` 夹具的语法可解析性；
+- `meta.json` 的归一化版本、录制源码 SHA-1、6 个状态文件路径和 3 个种子的键/哈希元数据；
+  其中 `git_head` 只校验格式与历史录制上下文，不与当前工作树 HEAD 比较；
+- `coverage.json` 的 18 行矩阵及被引用夹具存在；
+- `qB/write_sequence.json` 恰好 5 个严格顺序请求、HTTP 方法、端点、删除表单
+  `deleteFiles=True`；
+- schema 5 状态 manifest、5 个分片文件名、分片 JSON 对象、不安全路径和缺失分片；
+- 按 manifest 重建五个分片的键值，并与 `state/merged_state.json` 做递归 JSON 比较；
+  顶层 `schema_version` 不参与数据合并比较，因为它是分片清单/状态版本而不是分片业务键。
+
+通用递归比较由 `collect_json_diffs` 实现：对象键顺序不影响结果，数组顺序敏感；整数按整数
+比较，浮点使用绝对容差 `1e-9` 与相对容差 `1e-9`；每个差异输出 fixture、JSON Path、
+expected/actual 摘要。归一化只能通过 `JsonDiffOptions.normalize_exact_paths` 显式传入
+**精确 JSON 路径**集合；不支持通配符、键名后缀或“所有时间字段”的隐式吞错。当前 C++
+自测只把合成输入中的 `/ts` 作为显式易变路径，并同时断言真实字段差异、数组乱序不会被
+归一化吞掉。Python 采集器的时间戳、端口、凭据、`rid` 等归一化规则仍是黄金文件生成口径，
+C++ 测试不会自动重新生成或改写这些文件。
+
+需要区分：manifest 哈希保证入库夹具字节未变，递归比较保证有明确 expected/actual 对的
+状态与协议字段一致；但本目录的 qB 响应主要是录制输入，产品 `state_01..06.json` 等是
+历史捕获输出。现有 C++ 回放通过进程内假 qB、写序列、状态分片和领域单测覆盖关键行为，
+尚不是所有 HTTP 路由都有独立的“当前产品输出 vs 静态期望”字段级 golden pair。新增静态
+期望夹具时，应同时更新本 README、`coverage.json` 与 `manifest.json`；禁止测试自动覆盖
+黄金文件。

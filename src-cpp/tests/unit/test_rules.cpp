@@ -1331,5 +1331,41 @@ int main() {
         }
     }
 
+    // Direct parser/helper branches and L2 tracker-binding comparison.
+    CHECK(RuleEngine::matches_assignment(">=1GiB", 2LL * 1024 * 1024 * 1024));
+    CHECK(!RuleEngine::matches_assignment(">=1GiB", 1024LL * 1024 * 1024 - 1));
+    CHECK(RuleEngine::match_patterns("/Show/ep.mkv", {"/Show/ep.mkv"}, true));
+    CHECK(!RuleEngine::match_patterns("/Show/ep.mkv", {"", "/Other/ep.mkv"}, true));
+    CHECK(RuleEngine::is_manual_speed_limit(1024));
+    CHECK(!RuleEngine::is_manual_speed_limit(2048));
+    CHECK(!RuleEngine::is_manual_speed_limit(0));
+    CHECK(RuleEngine::matches_state("downloading", {"is_downloading"}));
+    CHECK(!RuleEngine::matches_state("downloading", {"is_paused"}));
+
+    {
+        auto old_tracker_config = std::make_shared<ConfigView>();
+        TrackerConfigView old_tracker;
+        old_tracker.name = "site";
+        old_tracker.domains = {"old.example"};
+        old_tracker.groups = {"g1"};
+        old_tracker.rules = {"@g.r"};
+        old_tracker_config->trackers.push_back(old_tracker);
+
+        auto same_tracker_config = std::make_shared<ConfigView>(*old_tracker_config);
+        CHECK(!RuleEngine::rebuild_needed(*old_tracker_config, *same_tracker_config));
+
+        auto changed_domain = std::make_shared<ConfigView>(*old_tracker_config);
+        changed_domain->trackers.front().domains = {"new.example"};
+        CHECK(RuleEngine::rebuild_needed(*old_tracker_config, *changed_domain));
+
+        auto changed_groups = std::make_shared<ConfigView>(*old_tracker_config);
+        changed_groups->trackers.front().groups = {"g2"};
+        CHECK(RuleEngine::rebuild_needed(*old_tracker_config, *changed_groups));
+
+        auto changed_rules = std::make_shared<ConfigView>(*old_tracker_config);
+        changed_rules->trackers.front().rules = {"@g.other"};
+        CHECK(RuleEngine::rebuild_needed(*old_tracker_config, *changed_rules));
+    }
+
     return auto_qb::test::finish("rules");
 }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <optional>
@@ -25,6 +26,7 @@ using auto_qb::contracts::TorrentFile;
 using auto_qb::contracts::TorrentId;
 using auto_qb::contracts::WriteReceipt;
 using auto_qb::relocate::DirEntry;
+using auto_qb::relocate::LocalRelocateFs;
 using auto_qb::relocate::MemoryRelocateStateSlice;
 using auto_qb::relocate::PathKind;
 using auto_qb::relocate::RelocateForm;
@@ -1381,10 +1383,125 @@ void test_retry_cancel_guards() {
     CHECK_EQ(fslice.get().history.size(), static_cast<std::size_t>(1));
 }
 
+void test_local_fs_names_and_early_guards() {
+    const auto base = std::filesystem::temp_directory_path() / "auto_qb_relocate_fs_coverage";
+    std::error_code ec;
+    std::filesystem::remove_all(base, ec);
+    std::filesystem::create_directories(base);
+
+    auto path = [&](const std::string& name) {
+        return (base / name).string();
+    };
+
+    LocalRelocateFs fs;
+    CHECK(fs.probe("") == PathKind::Unknown);
+    CHECK(fs.probe(path("missing")) == PathKind::Missing);
+
+    std::filesystem::create_directories(base / "dir", ec);
+    std::ofstream file(base / "dir" / "ep.mkv", std::ios::binary);
+    file << "abc";
+    file.close();
+    CHECK(fs.probe(path("dir")) == PathKind::Directory);
+    CHECK(fs.probe(path("dir/ep.mkv")) == PathKind::File);
+
+    std::error_code link_ec;
+    std::filesystem::create_symlink(base / "dir" / "ep.mkv", base / "link.mkv", link_ec);
+    if (!link_ec) {
+        CHECK(fs.probe(path("link.mkv")) == PathKind::File);
+        const auto entries = fs.list(path("dir"));
+        bool found_file = false;
+        for (const auto& entry : entries) {
+            if (entry.name == "ep.mkv") {
+                found_file = true;
+                CHECK(!entry.is_dir);
+                CHECK(!entry.is_symlink);
+                CHECK_EQ(entry.size, static_cast<std::int64_t>(3));
+            }
+        }
+        CHECK(found_file);
+
+        const auto link_entries = fs.list(path("."));
+        bool found_link = false;
+        for (const auto& entry : link_entries) {
+            if (entry.name == "link.mkv") {
+                found_link = true;
+                CHECK(entry.is_symlink);
+            }
+        }
+        CHECK(found_link);
+    }
+
+    CHECK(!fs.free_space("").has_value());
+    CHECK(fs.free_space(path("dir")).has_value());
+
+    std::string error;
+    CHECK(!fs.move_tree(path("missing-source"), path("moved-missing"), error));
+    CHECK(error.find("源路径不存在") != std::string::npos);
+
+    std::filesystem::create_directories(base / "existing-source", ec);
+    std::filesystem::create_directories(base / "existing-target", ec);
+    CHECK(!fs.move_tree(path("existing-source"), path("existing-target"), error));
+    CHECK(error.find("目标路径已存在") != std::string::npos);
+
+    std::ofstream blocker(base / "blocker", std::ios::binary);
+    blocker << "x";
+    blocker.close();
+    CHECK(!fs.move_tree(path("existing-source"), path("blocker" "/child" "/moved"), error));
+    CHECK(error.find("创建目标父目录失败") != std::string::npos);
+
+    std::filesystem::create_directories(base / "move-source" / "show", ec);
+    std::ofstream moved_file(base / "move-source" / "show" / "a.txt");
+    moved_file << "data";
+    moved_file.close();
+    CHECK(fs.move_tree(path("move-source"), path("moved-tree"), error));
+    CHECK(std::filesystem::exists(base / "moved-tree" / "show" / "a.txt"));
+
+    std::filesystem::create_directories(base / "cleanup" / "empty-child", ec);
+    std::ofstream keep(base / "cleanup" / "keep.txt");
+    keep << "x";
+    keep.close();
+    CHECK(fs.remove_empty_dirs(path("cleanup")));
+    CHECK(!std::filesystem::exists(base / "cleanup" / "empty-child"));
+    CHECK(std::filesystem::exists(base / "cleanup" / "keep.txt"));
+    CHECK(fs.remove_empty_dirs(path("cleanup/keep.txt")));
+
+    CHECK_EQ(RelocateModule::normalize_path("../relative/../child"), std::string("../child"));
+    CHECK_EQ(RelocateModule::volume_of("/mnt/downloads"), std::string("/"));
+
+    {
+        Harness disabled(RelocateConfigView{});
+        auto module = disabled.make_module();
+        RelocateRequest request;
+        const auto plan = module.precheck(request);
+        CHECK(plan.verdict == RelocateVerdict::Blocked);
+        CHECK(!plan.reasons.empty());
+        const auto outcome = module.execute(request);
+        CHECK(!outcome.ok);
+        CHECK_EQ(outcome.code, std::string("relocate_disabled"));
+    }
+
+    {
+        Harness h;
+        auto module = h.make_module();
+        RelocateRequest empty_hashes;
+        empty_hashes.target = "C:/dst";
+        const auto empty_plan = module.precheck(empty_hashes);
+        CHECK(empty_plan.verdict == RelocateVerdict::Blocked);
+        CHECK_EQ(empty_plan.reasons.front().gate, std::string("empty_hashes"));
+
+        RelocateRequest empty_target;
+        empty_target.hashes = {"T1"};
+        const auto target_plan = module.precheck(empty_target);
+        CHECK(target_plan.verdict == RelocateVerdict::Blocked);
+        CHECK_EQ(target_plan.reasons.front().gate, std::string("invalid_target"));
+    }
+}
+
 }  // namespace
 
 int main() {
     test_path_helpers();
+    test_local_fs_names_and_early_guards();
     test_normal_execute_and_idempotent();
     test_target_protection();
     test_partial_group_and_missing();

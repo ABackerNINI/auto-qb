@@ -73,6 +73,22 @@ ctest --test-dir build --output-on-failure
 
 也可用预设：`cmake --preset linux-release`、`cmake --build --preset linux-release`、`ctest --preset linux-release`（Windows 用 `windows-msvc`，需先进入 MSVC 开发者环境并设置 `VCPKG_ROOT`）。
 
+### 覆盖率采集与门禁
+
+覆盖率只在显式开启的 GCC/Clang Debug 构建中启用，默认构建不插桩：
+
+```bash
+cmake -S . -B build-cov -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  -DAUTO_QB_ENABLE_COVERAGE=ON \
+  -DCMAKE_TOOLCHAIN_FILE=/path/to/vcpkg/scripts/buildsystems/vcpkg.cmake \
+  -DVCPKG_TARGET_TRIPLET=x64-linux
+cmake --build build-cov --parallel 2
+ctest --test-dir build-cov --output-on-failure
+cmake --build build-cov --target coverage-gate
+```
+
+门禁脚本为 `tests/tools/coverage_gate.py`，报告写入 `build-cov/coverage/coverage.json` 与 `coverage.md`，不入库。核心模块阈值 90%，外围模块阈值 80%；`apps` 归外围，未登记的新模块会判为 `unclassified` 并使门禁失败。阈值按未舍入的 `covered/total` 比率判定，报告中的两位小数仅用于展示；例如 89.995% 即使四舍五入显示为 90.00%，仍会失败。gcov 子进程失败、报告读取失败或没有任何 `.gcda` 默认属于采集失败，门禁非零退出；只有显式 `--gcov-failure-policy warn`（或 `GCOV_FAILURE_POLICY=warn`）才保留旧的警告降级行为，且 JSON/Markdown 仍记录 `collection_failures`。W4 补测后的最终实测：总体 89.21%（13285/14892），核心 90.30%（6839/7574）、外围 88.08%（6446/7318）均通过，`coverage-gate` 退出码为 0。`contracts`、`qb_client`、`relocate`、`rules` 等模块仍有未覆盖的错误/边界分支，但聚合门禁已按原阈值通过；没有下调阈值、挪动模块分类或伪造报告。
+
 最小运行：
 
 ```bash
@@ -84,9 +100,14 @@ ctest --test-dir build --output-on-failure
 测试说明：
 
 - `config_validation`：与 Python 校验器逐条对齐的 12 个 fixture 用例（35 条错误），另含数值/曲线/HR 等边界矩阵、坏 YAML、空段清洗、HTTPS 配置加载与 `add_episode_tags` YAML 加载/校验。
-- `golden_replay`：用本地假 qB HTTP 服务回放 `tests/golden/qB/` 的 `sync_full`、五份增量、files/trackers/info 与 `write_sequence`，校验真实 QbClient 解析、增量字段合并、detail 懒缓存/失效、无消费方时不做急切预取、WriteActions 写请求序列与 dry-run 零写语义。
+- `config_error_matrix`：以聚合错误断言覆盖顶层/标量、qB、分组、HR、fuse、文件映射、relocate、通知、Web transfer、流量曲线、HR 检查、tracker/tag 引用、规则条件/动作/触发器等非法配置分支。
+- `config_persistence`：覆盖深度合并、凭据与 URL userinfo 掩码恢复、旧值身份校验、备份、非法配置不覆盖旧文件、空路径/目录写入失败和原子写路径。
+- `config_views`：覆盖 transfer/web/notify 等视图的默认值、类型转换、时长/整数解析、未知字段、路径映射、channel 兼容键和非法值。
+- `contracts_coverage`：覆盖端口默认实现、HTTP/规则动作错误类型、时间/尺寸/速度/整数区间/时钟区间和状态属性解析原语。
+- `golden_replay`：用本地假 qB HTTP 服务回放 `tests/golden/qB/` 的 `sync_full`、五份增量、files/trackers/info 与 `write_sequence`，校验真实 QbClient 解析、增量字段合并、detail 懒缓存/失效、无消费方时不做急切预取、WriteActions 写请求序列与 dry-run 零写语义；Golden JSON 解析返回值已显式处理，消除 `warn_unused_result`。
 - `platform` / `state_ledger` / `qb_client` / `pipeline`：事件循环停止清队列与定时顺序、有界线程池拒绝/异常隔离、POSIX 0600/0700 原子写与失败清理、五片 state 的读写/manifest 一致性/迁移/坏文件拒绝、假 qB HTTP 失败与分批重试、增量同步新增/移除集合。
-- `rules` / `runtime` / `assembly`：规则条件解析与去重/冷却/写失败短路、真实 WriteActions dry-run 语义、固定节拍与可注入时钟的主循环边界；`assembly` 仅验证各模块可默认构造、去重订阅、StageBoard 广播顺序与不崩溃（不代表事件接收或写副作用行为验收）。
+- `rules` / `runtime` / `assembly`：规则条件解析与去重/冷却/写失败短路、真实 WriteActions dry-run 语义、固定节拍与可注入时钟的主循环边界；另覆盖赋值比较、路径模式、手动限速判断、状态分组和 tracker 绑定变化触发的配置重建判断。`assembly` 仅验证各模块可默认构造、去重订阅、StageBoard 广播顺序与不崩溃（不代表事件接收或写副作用行为验收）。
+- `relocate`：除真实迁移、回滚、清理、分组和幂等测试外，覆盖本地文件系统的目录/文件/符号链接探测、列表与空间查询、缺失源/目标已存在/父目录不可创建/空目录清理，以及禁用、空哈希、空目标等前置拦截。
 - `tick_drift`：5000 种子内存回放 3 个 tick，断言最大漂移 <= 1000ms。
 - `idle_rss`：Linux 上用 `getrusage` 断言空闲 RSS <= 15 MiB。
 - `cli_smoke`：启动内置假 qB HTTP 服务并跑完整组合根最小闭环，覆盖 `--dry-run --once` 只同步不写、禁用规则零写请求和各类启动失败的非 0 退出码。
@@ -94,4 +115,4 @@ ctest --test-dir build --output-on-failure
 
 ### engine-core 进展（进行中）
 
-已完成同步/写入协议首小片：`contracts` 扩全 torrent/file/tracker 视图与写动作端口；`qb_client` 对齐 qB 5.x 请求形状（sync 使用 POST form `rid`、`deleteFiles` 使用 `True/False`）、增量 partial 字段合并、files/trackers 懒缓存+失效与 query 编码、`torrents_info`，以及 addTags/setCategory/stop/start/delete/setLocation 写入；`write_actions` 覆盖上述写动作与 dry-run/失败回执；`sync_pipeline` 不再无条件预取 detail，改由消费方按需拉取（QbClient 保留 `prefetch_details` 并发预热能力供显式调用）。`golden_replay` 已覆盖 qB 读/写夹具。随后补齐第二小片：`maintenance` 实现集数标签纯函数（视频扩展名过滤、目录剥离、第x集/SxxExx/EPxx/Exx 模式优先级、区间展开与上限 9999、非连续放弃、模板格式化）及新增种子回调（启用时才拉 files、已有 tag 幂等跳过、dry-run 透传、关闭时零拉取零写、详情失败隔离）；`tracker` 实现 tracker URL host 归一化（scheme/userinfo/端口/路径、IPv6 去方括号）与 exact-or-dot-boundary 域名匹配；`config_runtime` 新增 `add_episode_tags` 配置视图与解析（兼容 YAML 字符串布尔），并新增 `maintenance`、`tracker` 两个 CTest（Linux VM 共 15 项通过）。但完整 engine-core 尚未完成：maintenance 其余标签/分类/维护任务、ops 跳检与保护策略、hr、grouping/partial-group 后端闸门、relocate、traffic_monitor/speed_policy、fuse、transfer、webui/notify、product state/`/api/state` 缓存与增量、W4 完整 Golden 差分仍未从桩模块替换为生产实现。
+已完成同步/写入协议首小片：`contracts` 扩全 torrent/file/tracker 视图与写动作端口；`qb_client` 对齐 qB 5.x 请求形状（sync 使用 POST form `rid`、`deleteFiles` 使用 `True/False`）、增量 partial 字段合并、files/trackers 懒缓存+失效与 query 编码、`torrents_info`，以及 addTags/setCategory/stop/start/delete/setLocation 写入；`write_actions` 覆盖上述写动作与 dry-run/失败回执；`sync_pipeline` 不再无条件预取 detail，改由消费方按需拉取（QbClient 保留 `prefetch_details` 并发预热能力供显式调用）。`golden_replay` 已覆盖 qB 读/写夹具。随后补齐第二小片：`maintenance` 实现集数标签纯函数（视频扩展名过滤、目录剥离、第x集/SxxExx/EPxx/Exx 模式优先级、区间展开与上限 9999、非连续放弃、模板格式化）及新增种子回调（启用时才拉 files、已有 tag 幂等跳过、dry-run 透传、关闭时零拉取零写、详情失败隔离）；`tracker` 实现 tracker URL host 归一化（scheme/userinfo/端口/路径、IPv6 去方括号）与 exact-or-dot-boundary 域名匹配；`config_runtime` 新增 `add_episode_tags` 配置视图与解析（兼容 YAML 字符串布尔），并新增 `maintenance`、`tracker` 两个 CTest（Linux VM 共 15 项通过）。W4 已增强 C++ Golden 离线校验：manifest 哈希/大小、安全路径、JSON 可解析性、18 行 coverage 矩阵、5 个严格写请求、schema5 状态分片清单、分片重建与 `merged_state.json` 的逐项 JSON 差异；通用 JSON 比较支持键顺序无关、数组顺序敏感、浮点容差和显式精确路径归一化白名单，测试不会回写黄金文件。新增跨切面不变量用例覆盖保守默认、状态幂等/损坏不覆盖、分片路径逃逸、运行时异常与保存失败的 tick 语义、限速最严合并，以及空输入 no-op 与状态非法契约。覆盖率工具和 CTest 自测已接入。W4 收尾通过真实离线断言把核心覆盖率提升到 90.30%（6839/7574），外围为 88.08%（6446/7318），默认与覆盖率构建的 33 个 CTest 均通过，`coverage-gate` 退出码为 0；未通过降低阈值、挪动模块或伪造报告转绿。剩余覆盖缺口主要是异常系统调用、外部 HTTP/网络错误的部分深层路径、历史兼容分支和 Golden 尚未逐路由固化的产品输出字段对；`webui` 单测连续重复 30 次均通过，未复现此前偶发段错误，因此没有修改产品源码。

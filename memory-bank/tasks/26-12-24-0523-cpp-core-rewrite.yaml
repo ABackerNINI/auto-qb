@@ -411,5 +411,31 @@ events:
   step: ''
   from: ''
   to: 最简 Win32 托盘切片闭合：r1 双面评审（正确性+测试缺口）收 1 条 minor F1（app.cpp 托盘应用层接线缺 try_set_enabled 失败保持旧状态、Exit 调 runtime.stop、--tray/--once 启动条件回归），裁量入池不阻断本片；正确性面零发现。实现：platform tray 头/核心/Win32 适配（tray.hpp 97 行、tray.cpp 109 行、tray_win32.cpp 248 行，均≤300；测试 test_tray.cpp 216 行不计）；Win32 HWND_MESSAGE message-only 窗口 + Shell_NotifyIconW + TrackPopupMenu，右键菜单含通知开关/退出，左键与双击事件入队；托盘线程只入队，主循环 drain 后经 NotifyModule try_set_enabled 切换并回写菜单/tooltip，Exit 调 runtime.stop；--tray 默认关闭且仅非 --once 启用，图标 AQB_TRAY_ICON→仓库 icon.ico→IDI_APPLICATION 降级，启动失败告警后无托盘运行；Linux NullTrayBackend 不阻塞；start CAS 幂等 + Win32 Local\\AutoQbTray 命名互斥。VM 构建退出码 0，ctest 27/27 通过（tray 0.01s），10.01s。残留：Win32 真实交互/MSVC 未验证；left/double click 仅投递事件未接业务动作；无主窗口/IPC 唤起；F1 应用层托盘接线测试入池待补。
+- time: 2026-12-25 12:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: W4 增强 Golden 哈希/JSON/写序列/状态分片重建校验、关键不变量 CTest、gcov 核心外围覆盖率门禁及 Linux CI 报告；默认 CTest 全绿，覆盖率门禁因核心组未达固定阈值失败，未调低阈值或移动模块分类，剩余测试缺口与精确覆盖率见本轮验证输出。
+- time: 2026-12-25 12:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补充 manifest 重复路径与 meta 期望元数据断言；VM 复跑默认构建/CTest 与覆盖率构建/CTest/门禁，核心阈值仍未达标，未调阈值或改变分类，偶发 webui 段错误在隔离及完整复跑中未再现。
+- time: 2026-12-25 13:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: W4覆盖率收口：新增config_error_matrix、config_persistence、config_views、contracts_coverage并扩展qb_client、relocate、rules真实分支断言，显式处理golden JSON解析返回值；VM默认与覆盖率构建均退出0，33/33 CTest通过，core 90.30%(6839/7574)、peripheral 88.08%(6446/7318)，coverage-gate退出0；webui连续重复30次通过，未复现偶发段错误。改动已同步Windows的src-cpp；未commit/push，未跑review/ship。
+- time: 2026-12-25 13:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: W4 r1 评审 F1-F4 已闭合：覆盖率采集失败默认阻断且阈值按未舍入比率判定，Golden JSON 差异表与临时夹具负向变异覆盖补齐；VM 默认/覆盖率双构建、CTest 与 coverage-gate 均通过，证据在 /tmp/aqb-r1-*.log 与 build-cov/coverage/coverage.json，未提交。
+- time: 2026-12-25 13:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: W4 完整 Golden 差分与覆盖率门切片闭合：r1 三面评审收 4 条（major F1 覆盖率采集失败假绿、minor F2 舍入阈值、F3 JSON 差异类别、F4 Golden 负向变异），全部 fix；r2 三面复评 0 新增、F1–F4 闭合；终态修 4、入池 0、检 4/4、轮 2，Review trailer 基 b32e765fb4da。Golden：manifest 30 个哈希文件+3 豁免+18 行覆盖矩阵、SHA-256/大小/重复路径/目录穿越/缺失多余文件校验；全部 JSON 可解析、meta 归一化版本/历史 SHA/状态文件与种子键哈希校验；5 个严格顺序 POST 写序列与 deleteFiles=True 断言；state schema 5 五片重建与 merged_state 递归差分；JSON 比较键序无关、数组有序、整数精确、浮点 1e-9 容差、归一化仅精确 JSON 路径白名单（/ts 不吞 /ts/child）；临时夹具 8 类负向变异不污染正式 Golden；禁止自动回写。不变量 CTest 7 项：保守默认、写账幂等/损坏保留、分片路径安全、tick 异常/状态保留、9 类状态契约、空输入 no-op 不写 store、限速最严合并正有限值。覆盖率：AUTO_QB_ENABLE_COVERAGE=ON 可选构建；coverage_gate.py 支持 gcov 解析、核心 11 模块/外围 13 模块、逐模块行覆盖与未覆盖文件/行摘要、JSON/Markdown 报告、未分类模块失败、--gcov-failure-policy fail 默认阻断假绿、未舍入比率阈值；CI 增 cpp-coverage job（Ubuntu/GCC13，门禁失败不隐藏并上传报告）。为达核心 90% 新增 config_error_matrix/config_persistence/config_views/contracts_coverage 并扩展 qb_client/relocate/rules 测试。VM 默认构建 rc=0、ctest 33/33 10.51s；覆盖率构建 rc=0、ctest 33/33 13.47s、coverage-gate rc=0：core 90.30%(6839/7574)≥90%，peripheral
+    88.08%(6446/7318)≥80%，overall 89.21%。webui 偶发段错误复跑 30/30 未复现，未改产品代码。残留：并非每个 HTTP 路由有独立 C++ 输出 vs 静态期望 JSON 字段级 pair；核心 contracts 84.81/qb_client 86.09/relocate 87.72/rules 87.95 仍有局部未覆盖系统失败/网络错误/防御分支；无独立多线程竞争测试与种子数量守恒专项；CI 未远程实跑；test.full/基线未跑。
 hold: ''
-checksum: 4e52102856993453e01d65a117e5d2ea6856e3089fab759643950a8fb90c001e
+checksum: 3191f4bfdd2b06c83c3993bacfa6ac8242a14dbe1a8804573c1e81cd3d1ff07e

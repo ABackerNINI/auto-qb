@@ -10,11 +10,23 @@ endfunction()
 auto_qb_add_test(test_config_validation unit/test_config_validation.cpp)
 add_test(NAME config_validation COMMAND test_config_validation "${AUTO_QB_TEST_FIXTURES}/config_validation_cases.json")
 
+auto_qb_add_test(test_config_error_matrix unit/test_config_error_matrix.cpp)
+add_test(NAME config_error_matrix COMMAND test_config_error_matrix)
+
+auto_qb_add_test(test_config_persistence unit/test_config_persistence.cpp)
+add_test(NAME config_persistence COMMAND test_config_persistence)
+
+auto_qb_add_test(test_config_views unit/test_config_views.cpp)
+add_test(NAME config_views COMMAND test_config_views)
+
 auto_qb_add_test(test_platform unit/test_platform.cpp)
 add_test(NAME platform COMMAND test_platform)
 
 auto_qb_add_test(test_state_ledger unit/test_state_ledger.cpp)
 add_test(NAME state_ledger COMMAND test_state_ledger "${CMAKE_SOURCE_DIR}/tests/golden/state/files/state.json")
+
+auto_qb_add_test(test_contracts_coverage unit/test_contracts_coverage.cpp)
+add_test(NAME contracts_coverage COMMAND test_contracts_coverage)
 
 auto_qb_add_test(test_qb_client unit/test_qb_client.cpp)
 add_test(NAME qb_client COMMAND test_qb_client)
@@ -77,6 +89,9 @@ add_test(NAME app_web COMMAND test_app_web)
 auto_qb_add_test(test_runtime unit/test_runtime.cpp)
 add_test(NAME runtime COMMAND test_runtime)
 
+auto_qb_add_test(test_invariants unit/test_invariants.cpp)
+add_test(NAME invariants COMMAND test_invariants)
+
 auto_qb_add_test(test_assembly unit/test_assembly.cpp)
 target_link_libraries(test_assembly PRIVATE auto_qb_app)
 add_test(NAME assembly COMMAND test_assembly)
@@ -92,3 +107,21 @@ add_executable(test_cli_smoke unit/test_cli_smoke.cpp)
 target_include_directories(test_cli_smoke PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(test_cli_smoke PRIVATE auto_qb_app auto_qb_compile_options)
 add_test(NAME cli_smoke COMMAND test_cli_smoke)
+
+add_test(
+    NAME coverage_gate_selftest
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/coverage_gate.py" --self-test
+)
+
+add_custom_target(coverage-gate
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/coverage_gate.py"
+            --build-dir "${CMAKE_BINARY_DIR}"
+            --source-root "${CMAKE_SOURCE_DIR}"
+            --report-dir "${CMAKE_BINARY_DIR}/coverage"
+            --gcov-failure-policy fail
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}"
+    VERBATIM
+    COMMENT "Collect gcov data and enforce core/peripheral coverage thresholds"
+)

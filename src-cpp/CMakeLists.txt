@@ -32,6 +32,13 @@ target_compile_options(auto_qb_compile_options INTERFACE
 target_include_directories(auto_qb_compile_options INTERFACE
     "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
+option(AUTO_QB_ENABLE_COVERAGE "Build with GCC/Clang gcov instrumentation for the W4 coverage gate" OFF)
+if(AUTO_QB_ENABLE_COVERAGE AND NOT MSVC)
+    target_compile_options(auto_qb_compile_options INTERFACE
+        -O0 -g --coverage -fprofile-arcs -ftest-coverage)
+    target_link_options(auto_qb_compile_options INTERFACE --coverage)
+endif()
+
 function(auto_qb_module name)
     add_library(auto_qb_${name} STATIC ${ARGN})
     add_library(auto_qb::${name} ALIAS auto_qb_${name})
