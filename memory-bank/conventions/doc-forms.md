@@ -13,7 +13,6 @@
 | task | 实际怎么修、做到哪了 | `memory-bank/tasks/` | Markdown(存量 .md 冻结) / YAML(新件) | **唯一滚动更新** | 机器区步骤/事件 |
 
 > 每条事实**只在一个工位有权威** —— 同一件事的其余件只引用、不重写 (重写必然漂移)。
-> 旧路径已废: `docs/plans/` → `memory-bank/plans/` · `docs/*.html`(报告) → `memory-bank/reports/` (2026-09-23 迁入)。
 > 渲染边界(2026-11-14): 四工位视觉规格单点在 memory-bank skill `templates/`; 制品不走 `delivery-artifact` skill, 它只管四工位外的可视化交付物(原型/Stage/PPT/演示页)。
 
 ## 决策树: 要记一件事 → 放哪儿
@@ -102,7 +101,7 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 - **专题主键两形态全族等价** (issue 26-11-08-1131): 表内 `--topic` 与位置参数等价 (issue 族位置=slug, 其余=专题主键); 非 issue 族同给异值即拒, issue 缺位置时 `--topic` 兼作 slug, 给足时仍覆盖 doc-topic (默认=slug)。
 - 命令建后留 `<!-- SLOT: -->` 填空标记 (判断面), **头部区零 SLOT**; 新增面守卫判红残留 (坑档/进展件无时间戳, 不在扫描面, 由既有守卫兜底)。
 - `--refs` 走 D4 双向补链: 目标件自动反向声明, 幂等 (见上「认领链」)。
-- **存量切片冻结只读** (kb.new 不建); issues 已入列 (2026-11-07 D2): 入池 `kb.new issue` / 终态 `kb.status`, 流程语义见 create-issue skill。
-- **伞形档案与派生计划各持不同 key 时用档案锚点**: `kb.wrap -- --topic <slug> --archive <档案 Topics 键>` 中 `--archive` 仅兜底地址 (地址亦可用 --key/--issue/--plan 显式给出; topic 仅唯一命中兼容; 多份 rc=1 列候选; 不猜 key); **不要改档案 Topics** —— 档案键是件自身身份, 不随计划变。
+- **存量切片冻结只读**; 入池 `kb.new issue` / 终态 `kb.status`, 流程语义见 create-issue skill。
+- **伞形档案与派生计划各持不同 key 时用档案锚点**: `kb.wrap -- --topic <slug> --archive <档案 Topics 键>` 中 `--archive` 仅兜底地址; **不要改档案 Topics** —— 档案键是件自身身份, 不随计划变。
 
 > 已外迁: task 寻址 (解析顺序 / 显式绑定) → [attachments/doc-forms-task-addressing.md](attachments/doc-forms-task-addressing.md)(2026-12-13 cap 清零)

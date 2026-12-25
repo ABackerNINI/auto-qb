@@ -40,18 +40,6 @@
 - 不要手建基线切片或手抄测试数字 (提交链自动生成)
 - 不要手工编辑/回退自动采集的 `test-selection-map.json` (随正常提交入库)
 
-```bash
-commands run env.sync                              # 依赖统一 uv 管理 (pyproject.toml + uv.lock); 首次 / 依赖变更后
-commands run test.full                             # 提交闸门 / 收尾默认: 两态化自动采集, 无 --reason 必填
-commands run test.full -- --select                 # 选择化子集跑或自动采集全量
-commands run test.full -- --no-select              # 显式全量, 纯全量不采集
-commands run test.full -- --force                  # 强制全量, 落切片+自动采集
-commands run test.full -- --no-gate-reuse          # 跳过凭据复用, 强制真跑(仍写新凭据)
-commands run test.fix -- <上次失败用例>             # 迭代失败回路: 改完先重跑失败用例, 绿了再提交
-commands run test.one -- tests/unit/xxx.py          # 单文件 / -k 排查: 内置 --no-cov
-commands run test.one -- -k <kw>                    # 同上, 按关键词
-commands run test.perf                             # 性能基准: 无插桩环境跑 A4 + kb 索引 2s
-```
 
 - **当前基线数字** → [baseline.md](baseline.md)(口径段; 看数字 `commands run kb.baseline`); **逐次增量流水** → `testing/baselines/` 切片。
 - `pyproject [tool.pytest.ini_options]`: `pythonpath = src`(env.sync 也会把项目 editable 装入 venv, 双保险), `testpaths = tests`, addopts 含覆盖率。
@@ -71,9 +59,6 @@ commands run test.perf                             # 性能基准: 无插桩环�
 
 ## ⚠️ `TMPDIR` 由 pytest 进程内自举探测 —— 不要再手工加前缀
 
-- **历史**: 工具 shell 的 `TMPDIR` 曾默认指向 `H:\Temp`, pytest 会在**会话结束的清理阶段**抛
-  `PermissionError`(**测试本身是过的**)⇒ **退出码非 0**、提交闸门误判红; 改 H 盘权限 / 只改 `TMP` / `TEMP` /
-  只加 `--basetemp` 均**无效**(Python 的 `tempfile` **先读 `TMPDIR`**)。
 - **现在**: 前缀写法**已废止**(2026-11-02, 计划 26-11-02-0657) —— `TMPDIR` 不再由命令前缀设置, 改由
   `tests/unit/_tmp_bootstrap.py` 在 pytest 进程内自举探测(单一配置点 `TMP_ROOT_CANDIDATES`, R→H→系统 temp,
   实例根固定为 `<base>/<hash8>/`); 外部 TMPDIR 不含自举标记 → `[WARN]` 响亮警告后忽略其值、由自举接管

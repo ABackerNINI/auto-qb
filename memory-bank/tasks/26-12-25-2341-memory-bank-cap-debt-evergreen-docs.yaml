@@ -1,0 +1,15 @@
+key: memory-bank-cap-debt-evergreen-docs
+topic: memory-bank-cap-debt-evergreen-docs
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-26 00:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '清理 doc.caps 四项 cap 债务: webui「视觉标识」整节逐字外迁 attachments/webui-visual-markers-details.md 原位留指针; doc-forms 删旧路径已废历史行与两处重复括注; flaky-ledger 10 条 Done 行外迁案例存档新批次段(链接上移一层, Open 行留主档); run.md 删判定表重复 bash 块与 TMPDIR 历史 bullet(坑档单点承载); 四份 9926/8077/12727/8758 → 7184/7859/7542/7766, doc.caps --strict 零债务, kb.check/doc.links/doc.drift 绿, kb 守阵 219 passed, test.full 全绿(见 kb.baseline); 评审 r1 唯一加固发现(两处既有基线切片死链)已修, 自查闭合 4 行'
+hold: ''
+checksum: e82e0a9bc89d7531f157e88be5fe6de8105271ed660d8330de07bebaf9deb689

@@ -54,9 +54,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "05b37723d87b8be93078fdac3ec5419bad45a1b1b2bdfa1db73e80ce2385a312"
     },
     "tests/unit/test_actions_skip.py": {
@@ -123,9 +123,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "fa80c4853bc9b6ee102c9cbdcec737379f225dab42a957f82cfb28a017eae00f"
     },
     "tests/unit/test_actions_state.py": {
@@ -187,9 +187,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e6f2d29f394bece15f7ad34fe9e6948a458deeefcbbe47538e2f327ab12e7a93"
     },
     "tests/unit/test_actions_tags.py": {
@@ -246,9 +246,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "076c90ebe45818816468d701e8dc8c526a49d5914bfeb651d5ce60311080de03"
     },
     "tests/unit/test_alias_fs.py": {
@@ -260,9 +260,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "a5f857d1a3c0f15bb3d564b3bff6b27847f63e670dbd81f058b2a66a581d42bc"
     },
     "tests/unit/test_bt_backup_probe.py": {
@@ -272,9 +272,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e2ab7f82c4a09ecccb5b48d6859a29f09282e4221607c76052265061c5ffe9dc"
     },
     "tests/unit/test_checking_full.py": {
@@ -341,9 +341,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "f971d8964c5ddb98aab69ff57e957219b51f4f1f3338455295807cc853244b45"
     },
     "tests/unit/test_checking_group.py": {
@@ -413,9 +413,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "069c1c3107ac00556dcbb8cbf06687ef9be67902269658b07ca62d098bb5bc01"
     },
     "tests/unit/test_checking_single.py": {
@@ -482,9 +482,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0bece1a392840cd6f7c226c9bc0ac7535dcd514b886f9577f47b6068b54c721a"
     },
     "tests/unit/test_checking_skip.py": {
@@ -551,9 +551,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4607f0e292fc244b8525927f76a53e90b1380c97cef8b38681cbe7edb3557895"
     },
     "tests/unit/test_cli.py": {
@@ -567,9 +567,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8b4737ab61098e116f4f3598f5443b83d275c7f3ac606570216ac0a1e0cb0fbd"
     },
     "tests/unit/test_clock.py": {
@@ -580,9 +580,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "5bcc497424f3e0bfcdb4ad4b44d9f73538617f746e977f027124100c3d0ae408"
     },
     "tests/unit/test_conditions.py": {
@@ -643,9 +643,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8866562b8706153920603c40ac93b0dc44681f932606b583ccf24284e90a7b0c"
     },
     "tests/unit/test_config_key_surface.py": {
@@ -667,9 +667,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "7fb5e3c10348cea1b0c183ccd8e9f30a59fcc918f0a576a9b5670a93e829d6ce"
     },
     "tests/unit/test_config_load.py": {
@@ -691,9 +691,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "fb040bd5a832c3992c31771c15ddf822cca6e5c7d5d9f0a25cbe00233e15a7a4"
     },
     "tests/unit/test_config_misc.py": {
@@ -720,9 +720,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "7bfcc5132c2ad05ab1176dffb37d9673f5e800c62a4987edc187386481786ae5"
     },
     "tests/unit/test_config_rules.py": {
@@ -742,9 +742,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "75a6bbd7c75ac20dd55eaad53c9dd9a99010da3894e5c8f06fae715ea15d7bb9"
     },
     "tests/unit/test_config_schema.py": {
@@ -761,9 +761,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "fef70efe170432769099cc7bdc9bb7d6f90fd10e7c03417689de208ea6ebd23b"
     },
     "tests/unit/test_config_traffic_monitor.py": {
@@ -784,9 +784,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c4e82790be7cd73c21bc383663276217a61d18ada148c579c7ecfb7c55598354"
     },
     "tests/unit/test_config_writer_helpers.py": {
@@ -807,9 +807,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "67d11ea691aedd5ce0ee342d4c5a061f28828da23243e0b610bb5a1c13c3c8c1"
     },
     "tests/unit/test_config_writer_mask.py": {
@@ -830,9 +830,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "360a1843768e7cd327822f6e5b7916d6a0f0ae4dbddf8f86ba7b9e67f2849a9a"
     },
     "tests/unit/test_config_writer_migrate.py": {
@@ -845,6 +845,7 @@
           "src/auto_qb/config/schema/__init__.py",
           "src/auto_qb/config/site_presets.py",
           "src/auto_qb/config/validation/core.py",
+          "src/auto_qb/config/validation/curves.py",
           "src/auto_qb/config/validation/rules.py",
           "src/auto_qb/config/validation/sections.py",
           "src/auto_qb/config/writer.py",
@@ -854,9 +855,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "254cf69b7d66a46d042f6b3229c5bdcb19b33d2db196c4b041ead7c5683301b2"
     },
     "tests/unit/test_config_writer_write.py": {
@@ -879,9 +880,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "a85bd20eb156dee0fbcc37c3bc992564a7b668d5f3bdc7ff65571df172f7727a"
     },
     "tests/unit/test_core_fastresume.py": {
@@ -892,9 +893,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "f7e01ece65c2c8ab7a168ce8f72b8abf9119539dcc01e83be85f1c90157cc3a5"
     },
     "tests/unit/test_core_modules.py": {
@@ -955,9 +956,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c513d3038368a0f1d5955ed8d9c64bdd62047dad3a4e87398ebb1ec54ca166d6"
     },
     "tests/unit/test_delete_tags.py": {
@@ -1005,9 +1006,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "6bf7f4cd1895a6ae098442a9b91168546e5ef58dd6b346019c37a65107acb7ed"
     },
     "tests/unit/test_dev_run_injection.py": {
@@ -1060,9 +1061,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "26931b207b945d97af49421f288a88a2b8cb02f06c784792de3b357abcafbcab"
     },
     "tests/unit/test_episodes.py": {
@@ -1117,9 +1118,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "cca16ea40b490dc1f33031d484911bb2eda68c00f9cea1b54355bcf177578634"
     },
     "tests/unit/test_exporter.py": {
@@ -1137,9 +1138,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "9d9de947077a641bdbdc185b7d21debb8fdf0d226a927c2f89b3e66f9b92c9f7"
     },
     "tests/unit/test_expr_eval.py": {
@@ -1206,9 +1207,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "fbb1469165a5e5793d4da46ba94feba1cce3aa9d554eace02a99bd7f5940559a"
     },
     "tests/unit/test_expr_parse.py": {
@@ -1222,9 +1223,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8a374709a1e9f493c82e89fae741f88bde4aba91ad13542e6ce0ddb199bf7314"
     },
     "tests/unit/test_extension_proxy_manifest.py": {
@@ -1235,9 +1236,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ec3af5eea9f80041691ee37c845ce076a935e2f7e753cfcf9cb20cb7cd136d1c"
     },
     "tests/unit/test_facade_modules.py": {
@@ -1297,9 +1298,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "6bdbfc52b9f1d04c900bc8d30774106b6a441907cce459154b0f8d65af860776"
     },
     "tests/unit/test_fastresume_defensive.py": {
@@ -1309,9 +1310,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4ebcf8244906dc082d2b3f666f97ad888e6131ced0d2a22c908eee4b3eb58789"
     },
     "tests/unit/test_file_access.py": {
@@ -1340,9 +1341,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4c18c4bc46dd43e3b157a659405e6255421e18595a7c6ce7b51f93424c02b014"
     },
     "tests/unit/test_fuse_mod.py": {
@@ -1393,9 +1394,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "9c4b14432d2088a2e68b19dfa466dfdf6985459613dcb66c1194c3f5ea56c304"
     },
     "tests/unit/test_grouping_conflict.py": {
@@ -1453,9 +1454,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "03c87d23e71c1a53470e6bc7caf593d767345894e26f7bcb40ff6256aaa97a55"
     },
     "tests/unit/test_grouping_misc.py": {
@@ -1513,9 +1514,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "a1201e01ae360e7ed06e1d553a032d3d1c831da42d3379af4bbdb7ec1473bd09"
     },
     "tests/unit/test_grouping_relocate.py": {
@@ -1579,9 +1580,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "833ae29d7aff3f8d3c73a1fbea0692b1dd77d1c87d021b600671bcce86ccfa5d"
     },
     "tests/unit/test_grouping_scan.py": {
@@ -1639,9 +1640,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d06b4e9df4d08a912b7bbe71cc7b10989d44c728c76f55e4a90b4171b8ecf555"
     },
     "tests/unit/test_grouping_state.py": {
@@ -1700,9 +1701,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ac424ac8729938811bc7bc4bf98fb784ce4faa7e8c270120f0e1ad25ebec476d"
     },
     "tests/unit/test_hr.py": {
@@ -1760,9 +1761,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "01e6e1c4da9cd6564342b386873b1ff8b5847a6c698b8a45a4f2fce1a92b88e1"
     },
     "tests/unit/test_hr_bencode.py": {
@@ -1772,9 +1773,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0331ae6286c81a5866e8434751e43ab8144222c6a5d54dc9488bbb3c67fb94dd"
     },
     "tests/unit/test_hr_channel.py": {
@@ -1789,9 +1790,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0bfabaf095e3163e13fcced462a0f6b4a9d1336c8ffa468ecf6f523ab7592f57"
     },
     "tests/unit/test_hr_config_bindings.py": {
@@ -1814,9 +1815,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "2f993cf1e30538eba8ba25b8c399eb8359bb97bc93112cd4d65ea815ee869da3"
     },
     "tests/unit/test_hr_config_defaults.py": {
@@ -1839,9 +1840,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "3052d19adf70e0b93b846769835618395878943adba6ae90ae375df5f578abfd"
     },
     "tests/unit/test_hr_config_migrate.py": {
@@ -1863,9 +1864,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0c32671d7c686cd5f2032e37a3fb21fff9135beb136049ac264eee8cb8c344f1"
     },
     "tests/unit/test_hr_config_misc.py": {
@@ -1881,9 +1882,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b4434436933526e8d5665f74b44594fd41c5ba38721221644cdea3a3a3ab7b3f"
     },
     "tests/unit/test_hr_discovery.py": {
@@ -1920,9 +1921,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d71438e988f24d3d76a47acac085f49ddbfdbbd55a8a196584eca6bcea54086f"
     },
     "tests/unit/test_hr_events.py": {
@@ -1933,9 +1934,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8834b04944860979c10f0cbbff71084e38bac9f6e35ac2a889eaac21582901ad"
     },
     "tests/unit/test_hr_fetcher_channel.py": {
@@ -1948,9 +1949,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "033c0559a64f2c822c46ae4e7857be36f0e3f24f8ba898fba22b41de3ae67037"
     },
     "tests/unit/test_hr_multisite.py": {
@@ -1984,9 +1985,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4742bdac0ed97657327ef7797b7da8d6d3462fad84b297bdcc5ff4f5c899d21a"
     },
     "tests/unit/test_hr_parse.py": {
@@ -2002,9 +2003,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "3983ac5b41d4d15461008c70b5963f82f61c4f5f5870b0305a86ebadda36d39e"
     },
     "tests/unit/test_hr_queue.py": {
@@ -2019,9 +2020,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "a2cc6610938a92e387e5d0ecf2a12e1d364002bdc21b9de08f75eef50b5f615a"
     },
     "tests/unit/test_hr_ratelimit.py": {
@@ -2034,9 +2035,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "431fda1f381ce9c40984ae4f8cf960b870f28d8946a7d3a134754d716fde9097"
     },
     "tests/unit/test_hr_report_once.py": {
@@ -2071,9 +2072,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "28ce2f0bd846cbf664d664788c51336179b370cab77433a2c1327912eddefaf3"
     },
     "tests/unit/test_hr_report_status.py": {
@@ -2109,9 +2110,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b0d938dac0b7cdfca15f3d3d6be0999b7cca28006da307a66f00e423860d9e0b"
     },
     "tests/unit/test_hr_resolve.py": {
@@ -2122,9 +2123,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ec605a0717027e54c977bb1ce447d06d2883ecc2d81d19a2861457a46c8af7b9"
     },
     "tests/unit/test_hr_runtime_apply.py": {
@@ -2160,9 +2161,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "aa93f827daac6e9af3a7a9dce0b7822d1710381e3694366cc061145ca9db3734"
     },
     "tests/unit/test_hr_runtime_feeder.py": {
@@ -2199,9 +2200,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "718dc81d875bd458bcfe8e405565f9c680d622a2a0091ca36f4a196ab6eef5b3"
     },
     "tests/unit/test_hr_runtime_lifecycle.py": {
@@ -2236,9 +2237,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "bd4dfb6ead44b40dcc3509bdc3c9fe11b398ef57b301670ee21fcbfb9f2d3107"
     },
     "tests/unit/test_hr_server.py": {
@@ -2257,9 +2258,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "94d290a575d2747f3f31b3b31834cbbec4bf8dbe914cd9e95b44217947b3ffad"
     },
     "tests/unit/test_hr_service_misc.py": {
@@ -2294,9 +2295,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "402a8cbcc3b9108e7bd92371391cb1b0ef7f4a86a36c7696ca3868907e5d8955"
     },
     "tests/unit/test_hr_service_rows.py": {
@@ -2329,9 +2330,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4adb6897ff0d8484eb60c420c3c32b068c7ccc4fe6935b55a62d04965e8712b9"
     },
     "tests/unit/test_hr_service_store.py": {
@@ -2364,9 +2365,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "44b8af09e299eec82a353d2614b17276da0cbcf9ff024581fb96e4165208d900"
     },
     "tests/unit/test_hr_service_wave.py": {
@@ -2398,9 +2399,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "55bed87ebe937b21f2792bfcca4ce956e09cae24e9cc6afbe41d1f2ab7ec2f2c"
     },
     "tests/unit/test_hr_status_entry.py": {
@@ -2414,9 +2415,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "50b1b1323d7109d1fdee49c3358b27299f3e4c7c2d2551a8b939fe289ef29395"
     },
     "tests/unit/test_hr_status_status.py": {
@@ -2430,9 +2431,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "7574db670a3e4ce3c98a938ce29bcd04ce71eaab4d45f715eb9d5b5f147d321e"
     },
     "tests/unit/test_hr_store.py": {
@@ -2451,9 +2452,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "27e63ca23ea6545d2dd95c9fc0618dd4aa3009cb2a2f2ff90486ea929c90bb45"
     },
     "tests/unit/test_hr_worker_lifecycle.py": {
@@ -2486,9 +2487,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d0fe2d60f56d15d102163811a1432dd782d801299e3284b4adb7db93f98b1de2"
     },
     "tests/unit/test_hr_worker_notes.py": {
@@ -2518,9 +2519,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4b9027bb82a138e15b9fd49b72d6c9813968ed9a46e9d7a98196ffcd2f3ad8bd"
     },
     "tests/unit/test_impact.py": {
@@ -2531,9 +2532,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "87590e071a9bfe4431a7beb2a4ca92f15a93e10a9948b2b31ab5723e074da5dd"
     },
     "tests/unit/test_import_all.py": {
@@ -2545,9 +2546,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "38f1f1e8aa38f97407734e8bebfa2ae7fc9e653d406ab3212c295e049ffee337"
     },
     "tests/unit/test_legacy_review4_scripts.py": {
@@ -2557,9 +2558,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "18c4fd79d784e5421c928c728e15797f9231e0b64d076547b68ca75a2da99876"
     },
     "tests/unit/test_local_qb_service.py": {
@@ -2632,9 +2633,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "dfba8a09e7cd0825facdea74e13f9b95ada816700c10db37983acb94f5589c16"
     },
     "tests/unit/test_locking.py": {
@@ -2682,9 +2683,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c5b6b224ca94b0a2b2b90b6ed6c6d691c456eb7df4509906287d5e1710c43677"
     },
     "tests/unit/test_logging.py": {
@@ -2740,9 +2741,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "2f13243b4c7a5c16093e701c084b0212c258512cf1f79ae07a1ba725b5347a6e"
     },
     "tests/unit/test_mixins_tags.py": {
@@ -2802,9 +2803,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e6e3880437e68c7604a5c56115d02b04d655471ea88d8a018b31d616c1fa4ba7"
     },
     "tests/unit/test_module_host.py": {
@@ -2862,9 +2863,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "69704d506ca34620057ef0aea758b84d37e516cd605348d339ee0e72bad8a0fd"
     },
     "tests/unit/test_modules_p3.py": {
@@ -2925,9 +2926,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e34c4556aef97d9dcbd9196b3bc63095e0db94ea850458b74e4f3dce0306cefe"
     },
     "tests/unit/test_modules_p4.py": {
@@ -2981,9 +2982,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "66817c0e4af7eee6c7ad5517d51c7206949b4a0f8f61066c87d17a4eb26a4bbb"
     },
     "tests/unit/test_modules_p5.py": {
@@ -3055,9 +3056,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "441fb320e2d762d4e7ab8f350eaf9873b773b6c8e4d0d032b80e3f8918e17c4f"
     },
     "tests/unit/test_modules_p6.py": {
@@ -3117,9 +3118,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "068e878175b7b697b20a1f36f5bfb0aa909cb3d6e617b481774f76993dbb8dca"
     },
     "tests/unit/test_modules_w9b_s5.py": {
@@ -3187,9 +3188,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c91b6d45788ecac431c4eddd2c6c5c7fed57959c21dccc9a5414c36630f1e5bc"
     },
     "tests/unit/test_notify.py": {
@@ -3205,9 +3206,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d4e07ff88ce5df98322df58cbf85c4f1ccc121cffc2bc71059324b453efcd00a"
     },
     "tests/unit/test_ops_guard.py": {
@@ -3263,9 +3264,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "913296f721cce02080b542e8825af3dd096f13c43507d2c0b77cfd3414379388"
     },
     "tests/unit/test_ops_misc.py": {
@@ -3321,9 +3322,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "9492ec636e89e5db62ed76c5c7716b90650119d84b913c3bb993baec32ebb0c0"
     },
     "tests/unit/test_ops_recheck.py": {
@@ -3378,9 +3379,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4c504c7331c2b7edd8b22dbc7b21ce98b3b4643b4fcdb0be61b1c313d89c4e9f"
     },
     "tests/unit/test_ops_skip.py": {
@@ -3437,9 +3438,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ac754fe39ffc24a5d637544a063d9af2d5c97e15df4b61395914d1e8f3674f13"
     },
     "tests/unit/test_port_owner.py": {
@@ -3452,9 +3453,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "bec7eda58b13cca92a0d9bf8d7d986c29e101e4df8dafe5dcbbedf0834e1c137"
     },
     "tests/unit/test_qb_capture.py": {
@@ -3465,9 +3466,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "42486a11d406f63eba37f7a8ae093ca6b6678e64d9c438f8175ea5dcd0077eb6"
     },
     "tests/unit/test_qbapi_wire.py": {
@@ -3477,9 +3478,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "79b4ea2dcdfa00b05c6bdfac46ef065ffbbb3c37365328e075a4261594feb653"
     },
     "tests/unit/test_qbmanager_connect.py": {
@@ -3544,9 +3545,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "a9a98f2401061bb154a57caca321425b02d99293ada7fb5515fd73feb16d59c5"
     },
     "tests/unit/test_qbmanager_loop.py": {
@@ -3615,9 +3616,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b5ea233a3619d26e9e334d712219691156842a7fa2acc24d7876f2c5eeacd300"
     },
     "tests/unit/test_qbmanager_query.py": {
@@ -3698,9 +3699,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "70df9f927b5e755fd2f7e316f066a4ee9231095b5be087c823734484c0ea116f"
     },
     "tests/unit/test_qbmanager_tasks.py": {
@@ -3767,9 +3768,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "3ca602e9cc212f0d654c9f71269a371bb7bedadc6d74111640cf580adb89049e"
     },
     "tests/unit/test_qbmanager_w6.py": {
@@ -3838,9 +3839,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "13a8fe8b7370e1a411f0f5f781aabf2a53c22d0005077a1d0474ad503ba73e68"
     },
     "tests/unit/test_recycle_daemon.py": {
@@ -3858,9 +3859,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8c0869f18ee37d31e5941457d601c5963894888ef97690137164791d1084b1b5"
     },
     "tests/unit/test_registry.py": {
@@ -3874,9 +3875,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8fb7b12293d3ad24b21961278dd36d768930a18ff0ba1a42df9756eb16541a5c"
     },
     "tests/unit/test_registry_derived.py": {
@@ -3894,9 +3895,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e9664e2cb788611967fb63670b37316d6550f7b2d1ddac304a6add3cd80550a9"
     },
     "tests/unit/test_relocate_alias_dependency.py": {
@@ -3908,9 +3909,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8eea62d422d6997281c0d9b76f5635f5f3b126753ea2fe848cca49f1b6386cd9"
     },
     "tests/unit/test_relocate_chain_purge.py": {
@@ -3933,9 +3934,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8b96ea8171a8d7c4756c6aeda5139b0e428325d073b6f61cae01030977a72c4a"
     },
     "tests/unit/test_relocate_config.py": {
@@ -4003,9 +4004,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c7f1ab6da6a2221866e430b11e57c5dd06bed614d95cfb1cb8c92492f26ff410"
     },
     "tests/unit/test_relocate_defensive_guards.py": {
@@ -4018,9 +4019,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "458a4f591e832903ceb930161f6efe441e7f70e0d4c0a73b0604a2a01f6d5cd8"
     },
     "tests/unit/test_relocate_exec_jobs.py": {
@@ -4093,9 +4094,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "5092eaa498a8c27988d6dc032bcee08446570cef96671345bc70f3a3d9aa5c8c"
     },
     "tests/unit/test_relocate_exec_misc.py": {
@@ -4170,9 +4171,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c7fe0d5f6a4e2bf213e8cd439d0f25439ca8e1157b229e0d4c8f8875fb78684a"
     },
     "tests/unit/test_relocate_exec_probe_gate.py": {
@@ -4200,9 +4201,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "769255405c293466277b48eeff077ad1166ff88fdc2f591a48165b927a570715"
     },
     "tests/unit/test_relocate_exec_reconcile.py": {
@@ -4274,9 +4275,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8c71074df2a666295f2db8d158e6e3ed976896bcd4294ca4c1226f8235ac37ec"
     },
     "tests/unit/test_relocate_exec_run.py": {
@@ -4346,9 +4347,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "660ed70d754252869425eb12d9425b93e8a05920ff42d6a7bb6808954f7b6685"
     },
     "tests/unit/test_relocate_exec_verify.py": {
@@ -4419,9 +4420,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e7202db0b8dc7d9107b1c3f0ef1c173261348e9d2ebabeb039bb4b4b36bd77b2"
     },
     "tests/unit/test_relocate_facts.py": {
@@ -4435,9 +4436,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4179a9f555c714d52fc5474ee32aeff88f61a812efc548aa6acd473a17a48a8b"
     },
     "tests/unit/test_relocate_fastresume_gates.py": {
@@ -4507,9 +4508,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "fb7c1c5330d3bb2587f6da03b2f141f4bb1e77445e9834d49d17d0aedeb02e10"
     },
     "tests/unit/test_relocate_flow.py": {
@@ -4522,9 +4523,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d0df100bfbda1be5d766568d5778d64677cc1c2719c218ae1abf66f779e1ce82"
     },
     "tests/unit/test_relocate_foreign.py": {
@@ -4560,9 +4561,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d98bb31a694b132a816f8e1f4a7f55e31550a103e2bf2422d393aff4df9d28ef"
     },
     "tests/unit/test_relocate_forward.py": {
@@ -4576,9 +4577,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c7f63d4b804058056ac43cd705c2b347bbdf2dc02bedcdeed9f32a2cee464926"
     },
     "tests/unit/test_relocate_history.py": {
@@ -4633,9 +4634,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d726c480374f053467b49f945a39d9c3b899fdb557d488375685d1988a8088ad"
     },
     "tests/unit/test_relocate_journal_merge.py": {
@@ -4647,9 +4648,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "2f9d6ac6bc1c4fa3b2156a3bab4fcd7ca221c43fe8f73db18bb6cdf179aded22"
     },
     "tests/unit/test_relocate_judgement_faces.py": {
@@ -4666,9 +4667,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b0f5f3a16628a6d6c4b6721617a86f77a1460262bc134c3e234ef8281e4accdc"
     },
     "tests/unit/test_relocate_judgement_gate.py": {
@@ -4685,9 +4686,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "7b6c2322d2ee1d8cd4ab051f990ba0237928d7c3133ceeafdfcf60ada333463f"
     },
     "tests/unit/test_relocate_judgement_text.py": {
@@ -4699,9 +4700,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d8e7c7b0c17938d8a24cc9ca8f2d97f4553a094d859f2203429d055d9f19f938"
     },
     "tests/unit/test_relocate_migration.py": {
@@ -4732,9 +4733,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0eee50443bc34cf91525bb027de3127e5951ae24f7cfd25c8bef252ff8042e05"
     },
     "tests/unit/test_relocate_mod_flow_wiring.py": {
@@ -4746,9 +4747,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ba6a28200c4017ce4bf33f8377bbc1fd7b40779187e797071a71ea082c1fb478"
     },
     "tests/unit/test_relocate_never_started.py": {
@@ -4823,9 +4824,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e47f8ccf56cddf50b75c7211af931fdc761e45a96fa5803d5205316c7b036c59"
     },
     "tests/unit/test_relocate_parallel_gold.py": {
@@ -4842,9 +4843,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "7be13e3e46cdc045d5b930d498274659283e91c72eebad2b39ff3b94e8c15fda"
     },
     "tests/unit/test_relocate_paths.py": {
@@ -4914,9 +4915,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "43c7904fb518b71021603e53fabc728726211b0f816c0bf317280fa6b784e05c"
     },
     "tests/unit/test_relocate_probe.py": {
@@ -4974,9 +4975,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "1ca8a48dadd9e233614d8ccf7bf71f950698672da1ee8481a9148a3cc14814da"
     },
     "tests/unit/test_relocate_probe_async.py": {
@@ -4999,9 +5000,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ef04d1b3d01b8e25f52fb42e1a94a1fe9ca559056842be1a90486e3be34d2bf0"
     },
     "tests/unit/test_relocate_probe_cache.py": {
@@ -5016,9 +5017,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "05f856cc6901fe421617627e9bae623de0e9f34700e0f394d7eec0ff534a5d23"
     },
     "tests/unit/test_relocate_probe_consume.py": {
@@ -5085,9 +5086,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e479c2e407412e14a3e278f544656e828f5d650c46312e809c1e1628e52d7b9a"
     },
     "tests/unit/test_relocate_probe_gate_async.py": {
@@ -5115,9 +5116,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e3f48bb8bd3426831dfe050bebf706d0630f801766c35e9d8e27115fcd8d6d48"
     },
     "tests/unit/test_relocate_proof.py": {
@@ -5129,9 +5130,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "1470bbdcb4960dee6342218ea4e03195f7be31a9003d96060c3b88651d36710b"
     },
     "tests/unit/test_relocate_resume_confirm.py": {
@@ -5200,9 +5201,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "a8956b4b6faeb497b3cd570f94be36123738474844e71883889d3140ed02affa"
     },
     "tests/unit/test_relocate_reverse.py": {
@@ -5217,9 +5218,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "db8459ae6058529c7380fe33ce5889bce2e81153267149a9c277d7e69803b11d"
     },
     "tests/unit/test_relocate_scope_membership.py": {
@@ -5289,9 +5290,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "48b2eacf8dcce2045dcf243fb299fb9539b2f36b58f3d26aa01b08193ac6a5ac"
     },
     "tests/unit/test_relocate_startup_reconcile.py": {
@@ -5359,9 +5360,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "696373e3a5a122871ac66cc17a4eb07164bfdd577ec26085f5373ccf36302111"
     },
     "tests/unit/test_relocate_supersede.py": {
@@ -5431,9 +5432,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "6e809a75408c1f25ff33119315091160c3e2e5404498169fef8afc7af113c2de"
     },
     "tests/unit/test_relocate_tag_mirror.py": {
@@ -5502,9 +5503,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4b8c7b096c85af20792ae1a0dbaec56afdf97454a952c9ca71b96e22d428128f"
     },
     "tests/unit/test_relocate_units.py": {
@@ -5517,9 +5518,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "7eae42fbdfe5ceeba653f0a320b5b0d39d51bb75ef3eb6d27d7ed30a26b3b961"
     },
     "tests/unit/test_rule_base_action.py": {
@@ -5529,9 +5530,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "68ab3e85e423eeded8dff227723ea05b8e63c2bb40372e631ac904f67f9ec2a4"
     },
     "tests/unit/test_rule_base_context.py": {
@@ -5588,9 +5589,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "14b80d099b9d24adf31befeba7be077106b97a54b307e02a729305922202e1fc"
     },
     "tests/unit/test_rule_base_rule.py": {
@@ -5653,9 +5654,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "5ac263f0acb95febadcfedcd4d5a37ae558260c9671d8ac52c372648b37e14f1"
     },
     "tests/unit/test_rule_compat_choose.py": {
@@ -5718,9 +5719,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c6f5a8a90856743100a3a8a09acd78e66e2e3a0b2cdc82510f44bac2146b0608"
     },
     "tests/unit/test_rule_compat_engine.py": {
@@ -5778,9 +5779,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "320032e23e86b8e38b4264822832d8aafb2f8353a2ece5a958e986a22e084e8f"
     },
     "tests/unit/test_rule_compat_mapping.py": {
@@ -5847,9 +5848,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "1ba1661f83a0226f49bd873e68d01243411a775bf0de46f06de0f9fc487bdae9"
     },
     "tests/unit/test_rule_compat_misc.py": {
@@ -5910,9 +5911,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b6b25b2e0db27d26cfe2ca3bdd16d0e1292adc3316598744d49a10d178dbb221"
     },
     "tests/unit/test_rule_engine.py": {
@@ -5972,9 +5973,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "dc5ba5dc4c8bec540ddd1d99d3cb8ee6af304202031dde33292693de373d31a4"
     },
     "tests/unit/test_rule_trace.py": {
@@ -6033,9 +6034,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "10275efa6fcce4a2c375ba0ab34a4ea045bc0fda36c97a6a07ee6684262a7197"
     },
     "tests/unit/test_rules_core.py": {
@@ -6094,9 +6095,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "756888178d414b539cd0ad1ec3962d72bb9c6c4bbf8491c393d15897bb28f20e"
     },
     "tests/unit/test_snapshot_sync.py": {
@@ -6153,9 +6154,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ab3b6035a4790e1fa0462486888e65a292b86aa6741999ba19ecfb5890d8a854"
     },
     "tests/unit/test_speed_curve_config.py": {
@@ -6219,9 +6220,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "5bfb9dc14061468387499bb2e22342c3efe6b1a64e63a3b012a5c4c0686a2c6d"
     },
     "tests/unit/test_speed_curve_curve.py": {
@@ -6281,9 +6282,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "1aab2469cee3c1f601181357ef447d1ca8e57fa4e069aef34d3e6bc43e638da8"
     },
     "tests/unit/test_speed_curve_dispatch.py": {
@@ -6343,9 +6344,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "f1d89b5f4c9474654e7a061812c951f9a6200cfcc2a721810dcf9cffbbbf9bf5"
     },
     "tests/unit/test_speed_curve_traffic.py": {
@@ -6405,9 +6406,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "da96005ccb3601a8a5f040fbf3f942f1f3b55c8c8fd93e1478a9a94cc6db77df"
     },
     "tests/unit/test_state_api_behavior.py": {
@@ -6424,9 +6425,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ec43d3a1fbc3192a02f847588eda7387b53ae21e614ed140f56594c7071e08b0"
     },
     "tests/unit/test_state_flush_semantics.py": {
@@ -6492,9 +6493,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "71180da2d835f7001da06f074742c9b314f23a019ae2ff8fab9a0cd14df13b32"
     },
     "tests/unit/test_state_matrix.py": {
@@ -6544,9 +6545,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c1aa0c789a7820ed98675dbb7a4ed481281b57b0e63a9067c039abb203d963e8"
     },
     "tests/unit/test_state_store.py": {
@@ -6563,9 +6564,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0271e8b620ace78a13144c3114398bb4742f1c18540789379751eb99d6c5e9bc"
     },
     "tests/unit/test_store_expect.py": {
@@ -6577,9 +6578,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "25aed595ca0acaf93a3dc1ff64f368692d9ec84d7dd8a5bf231475145ad96269"
     },
     "tests/unit/test_store_recovery.py": {
@@ -6590,9 +6591,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c81ecdd7b79c677415746d82b9d2c6e00d0060c9e4accbd49ff1e7b5c9149343"
     },
     "tests/unit/test_sync.py": {
@@ -6659,9 +6660,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "2726342beb82d129ed58044a55ffc35317a6a24978d4effe6d7f77141c5a67af"
     },
     "tests/unit/test_taskqueue.py": {
@@ -6674,9 +6675,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b6b86a95bf2fa8aea3bd4ed601177cb7de42d0353490059b94fb26f67bf5ec12"
     },
     "tests/unit/test_tool_client.py": {
@@ -6686,9 +6687,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "9b05d2ce83ca297e9b266a9f76826b5fbed42fc33b7c14b64d1644d38d14b3f5"
     },
     "tests/unit/test_torrents_model.py": {
@@ -6703,9 +6704,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "f8ccb0d0fe04f255356534cc12bddbb94de525739c39ba921288dae3774846e7"
     },
     "tests/unit/test_torrents_store.py": {
@@ -6720,9 +6721,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c9545d05a8cc0112b5b57b2330e7203c06d5670e889e79daf42ba0b95306d291"
     },
     "tests/unit/test_torrents_view.py": {
@@ -6732,9 +6733,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "2225c8985b9847d465c257a612656f5d481bf7c5c5e0a84dad3d1e212101557c"
     },
     "tests/unit/test_tracker.py": {
@@ -6792,9 +6793,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "5d876033c153c4be30513b7c094ca17b1853f3ee492a92e0f5adeec8389c6bd2"
     },
     "tests/unit/test_traffic_acc_ledger.py": {
@@ -6810,9 +6811,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "40c32be627bc567c7e19ca6ab63472b5f704eda13715f6f3928229cd9a2b9d26"
     },
     "tests/unit/test_traffic_acc_wiring.py": {
@@ -6836,9 +6837,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "6eb027f4c0dfe806ccdb211f3d927f23cca27a6013f0d9a50dd7676439a7aac0"
     },
     "tests/unit/test_traffic_grid_agg.py": {
@@ -6853,9 +6854,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "2d7645f2e234e091cea896fe50ca3021fe5f95ec9a0830862f00f533af219dbc"
     },
     "tests/unit/test_traffic_grid_f2_battery.py": {
@@ -6868,9 +6869,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0cc9c28c99e395d7f8d9783b543185b6eb61acf3f989e22d843b22c5bd8e8b93"
     },
     "tests/unit/test_traffic_grid_grid.py": {
@@ -6884,9 +6885,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "a2325d8be6242b2b40be482067b953f441ade2b497653a43412ec4fb9b3f0b1b"
     },
     "tests/unit/test_traffic_grid_group.py": {
@@ -6896,9 +6897,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ed216eef1584c3f1384198b4686703ba2f3017f1ef78193cc3010f1c5d9de910"
     },
     "tests/unit/test_traffic_grid_s1b_battery.py": {
@@ -6910,9 +6911,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "9cc49c9855b0842f259aa4895342f660c2f416902a3e3a96c94ffaa57cbed1a5"
     },
     "tests/unit/test_traffic_grid_seam.py": {
@@ -6924,9 +6925,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0c39db43e8b569321eaee07ee679f39caa0cfbdbedde5363113714d050466827"
     },
     "tests/unit/test_traffic_group_assembly.py": {
@@ -6938,9 +6939,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "12943d10679de797a2e049b2b89afceb9adbd13b6edac2484a1f28cf953ac9a1"
     },
     "tests/unit/test_traffic_group_cache.py": {
@@ -6956,10 +6957,10 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
-      "test_file_hash": "7b91e67c14aa4b7aa27c93f16a92689657e256d6f06443fec9a91088068c74d8"
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
+      "test_file_hash": "f1ddd9c38fb11089e6bf0a784e1d04a87b1f0ca9ef7c5ab8e66d62bd703f0242"
     },
     "tests/unit/test_traffic_limits.py": {
       "platform_footprints": {
@@ -7010,9 +7011,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "46cd7fdd859997400a559fdede1100fb9f4a9160afe7682ae0c14c21f03b20b6"
     },
     "tests/unit/test_traffic_monitor_client.py": {
@@ -7105,9 +7106,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "597f8ba97ca246c5df4040ce0dbc92f23ac596a358a7f12496a7c54f7ae1656e"
     },
     "tests/unit/test_traffic_monitor_dat.py": {
@@ -7166,9 +7167,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4b6df113514d68b6a546a04cb18e6261fe59d24ad4f176933f32a5bd65af86a2"
     },
     "tests/unit/test_traffic_raw_prune.py": {
@@ -7191,9 +7192,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "2b2b4debf4de9397e7c5ffd51434174b3d3f1b6ccf7cdb2272ddc26f09db3415"
     },
     "tests/unit/test_traffic_recovery_equivalence.py": {
@@ -7256,10 +7257,10 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
-      "test_file_hash": "02a4cf3494267bfbe38f33b6ed6277f30d2e1eb60fb0dbee746539c0314b31f6"
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
+      "test_file_hash": "06d48a1be0bbcc538a40b5ec8bce0ca5bb4680775a439be8926f4273fe86c6b2"
     },
     "tests/unit/test_traffic_sample_config.py": {
       "platform_footprints": {
@@ -7279,9 +7280,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d0b513e13987f3db900a8768ccd8cd90647a26558e577dbcb52830971bdd3e52"
     },
     "tests/unit/test_traffic_sample_core.py": {
@@ -7351,9 +7352,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4d1da754bbeea87cc39deaacf54191d485e5e06a76a935dc59e66695d7081ad0"
     },
     "tests/unit/test_traffic_sample_events_defensive.py": {
@@ -7364,9 +7365,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d3b3179fb61c54767bddaac78f2b34da498654d8623e02a36dc227002e6ab980"
     },
     "tests/unit/test_traffic_sample_interval_point.py": {
@@ -7426,9 +7427,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4bd62779190d874a75a81a7b806d02b2ae88b8ec5b1df7a1fd3a37f6a311674a"
     },
     "tests/unit/test_traffic_sample_misc.py": {
@@ -7487,9 +7488,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "87440f2d82917df876a4de51a4ef6053a4cc0fb19104b1f9f86c1a20d18c74e0"
     },
     "tests/unit/test_traffic_sample_store.py": {
@@ -7584,9 +7585,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b06a889523435e2dbdf779d6edfdd036c9948ace929bcdc77bc36b59dad21f02"
     },
     "tests/unit/test_traffic_seam_s1b_battery.py": {
@@ -7597,9 +7598,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "218f4bf69744ae6ceda2ded39e1c6af864343ce1820acb3344f49f9fbef2d69a"
     },
     "tests/unit/test_traffic_seam_s2_fold_parity.py": {
@@ -7611,9 +7612,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "9de3d8d8d9d6ed13d8ebdf3617a369f0fd0af79aab4609dc2c8782f82a1b93ba"
     },
     "tests/unit/test_traffic_snapshot.py": {
@@ -7700,9 +7701,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "cb9c29ff0bac43d1eb927748819a5ac67ba9fda6bbd02fa49a408db63664a7b5"
     },
     "tests/unit/test_traffic_source_agent_probe.py": {
@@ -7718,9 +7719,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "9250be71d00db8b629cbd6dc2fbd8c3aed0401cd22a960ee798cda4728fde19e"
     },
     "tests/unit/test_traffic_source_agent_spawn.py": {
@@ -7736,9 +7737,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "1b37d78d408f1e25ebf4706671a234d6a28ec7fdd2298e67a98f255865a507dd"
     },
     "tests/unit/test_traffic_source_agent_state.py": {
@@ -7754,9 +7755,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0cae6857e4bcb5720aca058f849e058012430cddecd022d321ea82e38589b2ea"
     },
     "tests/unit/test_traffic_source_paths.py": {
@@ -7767,9 +7768,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d9e02b5440b0bbe0f3ff9cfdcd9397ce03e55ab5340b640df4f0b5678b35a5d6"
     },
     "tests/unit/test_traffic_source_reader.py": {
@@ -7780,9 +7781,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "48633944381553138506897ca30b140fb2e2364b8bd143dadc26a44b3c031481"
     },
     "tests/unit/test_traffic_store_agg.py": {
@@ -7797,9 +7798,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b15044a6d7f8d1220d20b5809a05d247a9beffcf440a2eb4cffea22d90a1dbdf"
     },
     "tests/unit/test_traffic_store_codec.py": {
@@ -7866,9 +7867,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "70758ce4c3538e088877150626c6f6988b24a0369078d887e89d32a9f24eb22e"
     },
     "tests/unit/test_traffic_store_incremental.py": {
@@ -7885,9 +7886,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "9e6d50e13a8adc9731c0eb128b5135929c2b8b0fd1e8c25395e86b4bdb83afa1"
     },
     "tests/unit/test_traffic_store_paths.py": {
@@ -7952,9 +7953,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0f0e2f61ed915dcc8fb26ef2456b15cf02742a83092f715825e2a484803a7eea"
     },
     "tests/unit/test_traffic_store_slots.py": {
@@ -7964,9 +7965,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e22c96077bd3aad313ec5c1516bbce7e93fefb0a1457a6c8b8d1b2d4090d6db6"
     },
     "tests/unit/test_traffic_store_store.py": {
@@ -8032,9 +8033,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8cc83ea14ecef81bba6f2fea84b607f1ab43755f4782ea0ec76f0779a9beaaae"
     },
     "tests/unit/test_transfer_adapters.py": {
@@ -8051,9 +8052,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8951703c4684f5b086cd482a437723bdfb3bf84688d48ce95ea2866604840a40"
     },
     "tests/unit/test_transfer_config.py": {
@@ -8074,9 +8075,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "6db7fdcd8aa518a41219786cb78ae99daad2654967a19696ae844f765586dc90"
     },
     "tests/unit/test_transfer_flow_confirm.py": {
@@ -8086,9 +8087,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "27c0de6af5bba57cdefeee1d611675244e3d26f60d098f499779aee8154afdff"
     },
     "tests/unit/test_transfer_orchestrator.py": {
@@ -8104,9 +8105,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "53cd2e3bbb29cd12d4a8b02a90ddac91182c44a47cc309c5c386e0dbaf834eca"
     },
     "tests/unit/test_transfer_routes.py": {
@@ -8197,9 +8198,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d4cb8770053c84b5d436f8ca2a21a786daba5c7c3510831ecf5b7677240cec63"
     },
     "tests/unit/test_transfer_targets_editor.py": {
@@ -8215,9 +8216,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "04966a95afbb6342d8190907ce7945f44a9a37e7a3fe30e9e849a6c804bc0ec5"
     },
     "tests/unit/test_transfer_verify_center.py": {
@@ -8237,9 +8238,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "cee308b23eda54cef2409733d58937032d46e712b682d2b3859b57f2ab8df4d2"
     },
     "tests/unit/test_tray.py": {
@@ -8297,9 +8298,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "efa16b9433b8bfcfe64b6c3eed651fc8296d5c7599a3af0ebc3ccb150a94896b"
     },
     "tests/unit/test_trigger_events.py": {
@@ -8372,9 +8373,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0d758bffd6a74e2c64b8919c1ad235cb22801e605d5c540b8bae07069e4e6f41"
     },
     "tests/unit/test_tvshows.py": {
@@ -8386,9 +8387,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d41c85692b817f2ac7096c14db701c49c894a67f9920b9ac754ebe990d81a2b0"
     },
     "tests/unit/test_ui.py": {
@@ -8461,9 +8462,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b27944dbd23ab6c73e64ffa36443b2eefe88c31706f7fac24f807e5736a53c8b"
     },
     "tests/unit/test_ui_harness_gtm_sandbox.py": {
@@ -8475,9 +8476,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4f2411e01dec88e0b7c4d9d6f453e0467a97471c29a390e7ce12eb839c72180f"
     },
     "tests/unit/test_ui_harness_receipt_modes.py": {
@@ -8538,9 +8539,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "7d2af90a582567077607e739b71f696f09d8c2af9770ab01eeffb7c8900f39c3"
     },
     "tests/unit/test_utils_open_path_isolated.py": {
@@ -8554,9 +8555,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "81abca84cc3de5333d10851db9d7aee16cf968e21bd5b34926a9971bd5c19374"
     },
     "tests/unit/test_utils_parse.py": {
@@ -8573,9 +8574,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "5b28b752623865bb4c2dd1e040322aee94a3dbd7bd6c8ff75aee08afb8dec991"
     },
     "tests/unit/test_utils_path.py": {
@@ -8592,9 +8593,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e7f4c6e302b5fd203a0f4dd4dc1827e930b237582f3a091df3099eeeedbce494"
     },
     "tests/unit/test_utils_windows.py": {
@@ -8612,9 +8613,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "38c74477b98fec5100ddd6e93d34a1472763c059c0af8b2ba810d7aa36573ce9"
     },
     "tests/unit/test_version_guard.py": {
@@ -8626,9 +8627,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "469e24926d93b11243be7d9241ef73a4f21e5039a8c35dbda8405aa66bfb82b8"
     },
     "tests/unit/test_versioning.py": {
@@ -8638,9 +8639,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "891b6ed766d49cb2c66954c2e0d144cf109d1ddf5ae6f8cffc71400ea3dde56a"
     },
     "tests/unit/test_visual_markers_config.py": {
@@ -8662,9 +8663,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "334ad27cb9b1dfb1f0549977e03630bb1804cfe1fc455ad8c2fc0ca327d32603"
     },
     "tests/unit/test_visual_markers_editor.py": {
@@ -8680,9 +8681,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "06c80ecaf37f7e60088818599be937875e6e201f989a65d4bc7889c1c5020c5d"
     },
     "tests/unit/test_visual_markers_menu.py": {
@@ -8693,9 +8694,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "45b2d7f51faa2e11bf56a8b865458aec5004ef284a79b6d4226952d8add3cb5a"
     },
     "tests/unit/test_visual_markers_render.py": {
@@ -8706,9 +8707,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "f8b3954929ce70b2971a082b26cfa9fccc3d1585cf58430e4d20791cbcbb8249"
     },
     "tests/unit/test_web_admin.py": {
@@ -8802,9 +8803,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "02952bfe8b69e683ea20944ec8c4514cc54d8c6812db0b36515c6fac8ec0e6b8"
     },
     "tests/unit/test_web_api_core.py": {
@@ -8859,9 +8860,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "a5d86ebe79604e454edbf670eafb06513aeaf3d059a1183ab55a3c533606e331"
     },
     "tests/unit/test_web_auth.py": {
@@ -8914,9 +8915,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "34239da4713d953017c9762fd786701ef7fc95cad62bf43bb63706a691a60912"
     },
     "tests/unit/test_web_backend_misc_config.py": {
@@ -8975,9 +8976,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "886df0ca0fa89a6ae6d43ba0f71a27056bf13d831da77c0e12b473d10f08afb5"
     },
     "tests/unit/test_web_backend_misc_sites.py": {
@@ -9023,9 +9024,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4a480f524a404613eeb01029c56dd69ae055408d31950d5cf1ea21ed8c1124db"
     },
     "tests/unit/test_web_backend_misc_token.py": {
@@ -9045,9 +9046,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ad5a45182f0b9238b86ccf1e599835216c8a7e60298e5b1a3da669e7e658422c"
     },
     "tests/unit/test_web_backend_misc_views.py": {
@@ -9110,9 +9111,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "8fcf872aa5f6e55efd477d7e81e9add92c3f3e031a1ece9846429bcc944522d3"
     },
     "tests/unit/test_web_backup.py": {
@@ -9173,9 +9174,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b771bdb265094302fc58828dd8ef178f6e604f70053649c5dfd8cd712bd11a07"
     },
     "tests/unit/test_web_commands_bulk.py": {
@@ -9240,9 +9241,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e8b655504de5136e15525bd1428ef22bb394f22a355304de94cc43cf55ac964c"
     },
     "tests/unit/test_web_commands_commands.py": {
@@ -9333,9 +9334,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "324d658dfd65f41da3a6a18f215d69ac41471856712ad17a01b86284b0a0d2cf"
     },
     "tests/unit/test_web_commands_dispatch.py": {
@@ -9431,9 +9432,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "41032cfde38d15953c7c73b2ad2c160f37deeea08997853875f428ff1137c4c3"
     },
     "tests/unit/test_web_commands_reannounce.py": {
@@ -9497,9 +9498,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "9f2a16a156efef6c1967760790d4ad8bdd927b2229dc6250376b4f3654094e0f"
     },
     "tests/unit/test_web_group_short_key.py": {
@@ -9579,9 +9580,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0c78810f0e03558d8daf981d5b9457740045483ab54079a36b0d09525a90cc7c"
     },
     "tests/unit/test_web_hr_endpoints.py": {
@@ -9644,9 +9645,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "d5d9c809e9e37d87fe3906929aed34873aa66f7978cbca66e716f69c297e9361"
     },
     "tests/unit/test_web_hr_fs.py": {
@@ -9695,9 +9696,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "78263bed79b530c1d0a13e18b62ec6e4f66853a9d0f3e2391f69ea9be08e2f23"
     },
     "tests/unit/test_web_hr_search.py": {
@@ -9790,9 +9791,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "170bcd9e7629a8821f5a2c20317698a0ce3057c9a0ba1ea231160d44f2e48829"
     },
     "tests/unit/test_web_hr_views.py": {
@@ -9861,9 +9862,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "6b31145f2d8ebe4364fd3a095ccc9d1364c448413135c55aef215babd7811ce4"
     },
     "tests/unit/test_web_keys.py": {
@@ -9958,9 +9959,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "640115b4207ac119fb356c9f8a048e635c2af3da3a73a07c1f41333b4a5a049d"
     },
     "tests/unit/test_web_longtail_commands.py": {
@@ -10027,9 +10028,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "1b5c0c28a3bf28606511f2cb3292d774bdf9efb9179b7b9a0c8d4552bb73196b"
     },
     "tests/unit/test_web_longtail_frontend.py": {
@@ -10039,9 +10040,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "15c4aae13f2ce7199e4c5bcf37927bd4602fb4a142cb6759017ee7b2f600de95"
     },
     "tests/unit/test_web_longtail_routes.py": {
@@ -10106,9 +10107,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ab12d44c627a098899a8b4ba7ac2b618eb0fb86ccc4592ac1f1f1fd890040e5e"
     },
     "tests/unit/test_web_longtail_runtime.py": {
@@ -10126,9 +10127,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "0d7df76ab069569860bfaaa9eace9914fa3c0cee486eef07492423ad6ead52cf"
     },
     "tests/unit/test_web_longtail_traffic.py": {
@@ -10179,9 +10180,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ace3657a2687e6dd297100fce66594739e313d168856cfd9c4dd8dddb618bafd"
     },
     "tests/unit/test_web_open_path_hang_s0.py": {
@@ -10232,9 +10233,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "ea2b492f4428b8300170943f4eef5558b9a2b43435ae0bb177ec8152df0c8c80"
     },
     "tests/unit/test_web_relocate.py": {
@@ -10335,9 +10336,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "7dba75b49ce9e5b63f1b5f39883192dc76dc45f29676d645f043389806ae077a"
     },
     "tests/unit/test_web_route_manifest.py": {
@@ -10381,9 +10382,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e22fd8a33e17022b5393e2a9cc6f36f445ac478f4a71686e8c623fa2820f438b"
     },
     "tests/unit/test_web_seed_center.py": {
@@ -10485,9 +10486,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "26cdbf8e8c1edc95a8d73c373e37eb395e23cc584b05fbf5f0c578c9a6c72b54"
     },
     "tests/unit/test_web_skip_check.py": {
@@ -10581,9 +10582,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "7c05c292a2d5fd06545e6a016a81ce700320adb86ad2c75dbcba00b5f0d36044"
     },
     "tests/unit/test_web_state_gzip.py": {
@@ -10628,9 +10629,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "58e11a23b749258cb3516034772c497231c4195c9aea980a8bba70b32714870f"
     },
     "tests/unit/test_web_traffic_monitor.py": {
@@ -10682,9 +10683,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "e9bbcc6aec213acb07324f56273fbfb6566b014482116b3466cf8526339366db"
     },
     "tests/unit/test_web_traffic_monitor_notify.py": {
@@ -10773,9 +10774,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "18349fd2216fb4db0687315de5e75ac4fdaf2da7b6ecd5ede117d72d97f8bc35"
     },
     "tests/unit/test_web_traffic_qb.py": {
@@ -10871,9 +10872,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "9ae273ac3f6857c3d9c657497f9690375691d6a1b8365c32bb70577996cd1a26"
     },
     "tests/unit/test_web_traffic_stream.py": {
@@ -10961,9 +10962,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "2116a07e3de9c4163cfabcff153d3d244f9ece3b6c1665cce9449ac3cba9042e"
     },
     "tests/unit/test_web_views_reload.py": {
@@ -11072,9 +11073,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "3f4cdd983cfccf9c971bdbee645270f03029c07a1f0d1e2cf665dbb88bdc3579"
     },
     "tests/unit/test_webui_backend_errlog.py": {
@@ -11116,9 +11117,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "a3a7560e13654d5b362f6ade04b6c4d30b113605eb389875149c38b08eb3722a"
     },
     "tests/unit/test_webui_beat_signal.py": {
@@ -11137,9 +11138,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "4423e4e23182c3fb7eafc3e188feed0b045fb5b90a371bd86146eb02f11d500d"
     },
     "tests/unit/test_webui_boot_first_publish.py": {
@@ -11206,9 +11207,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "2ee2bdc61b01a6dfb5703974abd3c21b48b8d06d4d709d76615a702f1c5d379d"
     },
     "tests/unit/test_webui_config_normalize_parity.py": {
@@ -11218,9 +11219,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "b1a1ac7bbc111d70fad5cc8d3389e9701b012b6a12db1c281e78153595153b69"
     },
     "tests/unit/test_webui_ctx_menu_registry.py": {
@@ -11234,9 +11235,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "174e03fa331ac99444179f5df70b0df78602207e234287c249e88c3b6c320721"
     },
     "tests/unit/test_webui_delta_delta.py": {
@@ -11265,9 +11266,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "c6ba33ef7bc0b942a0bfe051e6c98d52d3c6ee2f97177fb7b6cef372de0bcef7"
     },
     "tests/unit/test_webui_delta_merge.py": {
@@ -11300,9 +11301,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "81a1e01704292389d745a4fe6124f4fb1ef2f36afb0b731ff130cef14efded95"
     },
     "tests/unit/test_webui_delta_mirror.py": {
@@ -11332,9 +11333,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "1e1b0f8544f6cf39d855e008071840d22cbb9e60d88dd2464ddddd319b274687"
     },
     "tests/unit/test_webui_notice_contract.py": {
@@ -11376,9 +11377,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "15bdfcb0d48640db11da2ef537ab8561586277c4410ed5da2e72950fa331507c"
     },
     "tests/unit/test_webui_relocate_chain.py": {
@@ -11429,9 +11430,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "6b8ac88d3fa08710031a350bd01e5f0d5c1e9df5ce1e0bd3ac5800276eff5570"
     },
     "tests/unit/test_webui_relocate_visibility.py": {
@@ -11526,9 +11527,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "53dabf6f8bbe74827ef2fde631653725b970b471acdc359ccd932425de9898d3"
     },
     "tests/unit/test_webui_static_dom_page_hr.py": {
@@ -11538,9 +11539,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "fd79e7998f342a5d5223e33e2ec49b939a17f994845fa3f44115500d2d0ccccf"
     },
     "tests/unit/test_webui_static_dom_page_layout.py": {
@@ -11587,9 +11588,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "27420ad4674d0f0ea81a70fb450dd9efb46e51afc2f9b528c58dc6f243f59159"
     },
     "tests/unit/test_webui_static_dom_page_store.py": {
@@ -11658,9 +11659,9 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "a98f38ab46a053f006faf7c3b076b3fca4564e7fcaf081f8a90d782f751129c6"
     },
     "tests/unit/test_webui_static_skins_widget.py": {
@@ -11671,10 +11672,11 @@
         ]
       },
       "platform_ts": {
-        "win32": "2026-12-23T19:46:40Z"
+        "win32": "2026-12-25T15:50:50Z"
       },
-      "base_commit": "b757157aa6ca15d2dce7b5e7f1ba99b78dc50449",
+      "base_commit": "3d7d929e11e1a4238a296aa68b0bc8830f9e2e43",
       "test_file_hash": "efae33c9e5b0e1bbdc23565fbec646cae034b89a9ebcb694051164ec5f6748c0"
     }
-  }
+  },
+  "_guidance": "Auto-generated by test.full (full ⊇ collect, plan 26-12-22-0138). Do not hand-edit or revert; this file is refreshed on full rounds and lands with the next normal commit. Footprints are per-platform; base_commit is advanced to the collecting HEAD."
 }
