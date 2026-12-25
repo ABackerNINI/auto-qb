@@ -21,6 +21,7 @@
 #include "auto_qb/notify/module.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/platform/logging.hpp"
+#include "auto_qb/platform/tray.hpp"
 #include "auto_qb/platform/yaml.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/rules/rule_engine.hpp"
@@ -1299,9 +1300,12 @@ int run_app(int argc, char** argv) {
     std::string config_path = "config.yml";
     bool dry_run = false;
     bool once = false;
+    bool tray_enabled = false;
     cli.add_option("config", config_path, "Path to configuration YAML file");
     cli.add_flag("--dry-run,-n", dry_run, "Dry run");
     cli.add_flag("--once", once, "Run one main tick and exit (skeleton smoke only)");
+    cli.add_flag("--tray", tray_enabled,
+                 "Enable the minimal system tray (Windows; degrades without a desktop)");
     cli.set_version_flag("--version", std::string("auto-qb ") + kVersion);
     try {
         CLI11_PARSE(cli, argc, argv);
@@ -1326,6 +1330,7 @@ int run_app(int argc, char** argv) {
 
     std::unique_ptr<notify::NotifyModule> notify;
     std::unique_ptr<webui::WebuiModule> web;
+    std::unique_ptr<platform::TrayService> tray;
 
     try {
         warn_insecure_remote_http(*loaded.config->qb);
@@ -1428,6 +1433,28 @@ int run_app(int argc, char** argv) {
                                 std::to_string(web_start.port));
         }
 
+        if (tray_enabled && !once) {
+            platform::TrayState tray_state;
+            tray_state.tooltip = std::string("auto-qb ") + kVersion;
+            tray_state.icon_path =
+#ifdef AQB_TRAY_ICON
+                AQB_TRAY_ICON;
+#else
+                "";
+#endif
+            if (const char* icon_path = std::getenv("AQB_TRAY_ICON")) {
+                tray_state.icon_path = icon_path;
+            }
+            tray_state.notifications_enabled =
+                notify->enabled_state().value_or(false);
+            tray = std::make_unique<platform::TrayService>(
+                std::move(tray_state), platform::make_tray_backend());
+            if (!tray->start()) {
+                platform::log_warn(
+                    "系统托盘不可用或已有实例运行，已降级为无托盘常驻模式");
+            }
+        }
+
         runtime::Runtime runtime(loaded.config, sync, state);
         runtime.hooks().task_line = [&speed_policy, dry_run]() {
             speed_policy.run(0.0, dry_run);
@@ -1477,9 +1504,31 @@ int run_app(int argc, char** argv) {
             });
         runtime.hooks().command_line = [&]() {
             drain_web_commands(*web, command_processor);
+            if (!tray) return;
+            tray->drain([&](platform::TrayEvent event) {
+                if (event == platform::TrayEvent::ToggleNotifications) {
+                    const bool wanted = !tray->notifications_enabled();
+                    const notify::NotifyApplyResult result =
+                        notify->try_set_enabled(wanted);
+                    if (result.ok) {
+                        const bool enabled =
+                            notify->enabled_state().value_or(wanted);
+                        tray->set_notifications_enabled(enabled);
+                        tray->set_tooltip(
+                            std::string("auto-qb ") + kVersion +
+                            (enabled ? " · 通知已开启" : " · 通知已关闭"));
+                    } else {
+                        platform::log_warn(
+                            "通知开关切换失败: " + result.error);
+                    }
+                } else if (event == platform::TrayEvent::Exit) {
+                    runtime.stop();
+                }
+            });
         };
 
         runtime.run(once ? 1 : -1, dry_run);
+        if (tray) tray->stop();
         web->stop();
         notify->stop();
         state.data()["last_rid"] = sync.rid();
@@ -1488,6 +1537,7 @@ int run_app(int argc, char** argv) {
         platform::log_info("auto-qb skeleton tick complete, rid=" + std::to_string(sync.rid()) +
                            " torrents=" + std::to_string(store.snapshot()->size()));
     } catch (const std::exception& e) {
+        if (tray) tray->stop();
         if (web) web->stop();
         if (notify) notify->stop();
         std::cerr << "运行失败: " << e.what() << "\n";

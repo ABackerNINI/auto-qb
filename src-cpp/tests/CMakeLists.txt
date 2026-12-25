@@ -64,6 +64,9 @@ add_test(NAME transfer COMMAND test_transfer)
 auto_qb_add_test(test_notify unit/test_notify.cpp)
 add_test(NAME notify COMMAND test_notify)
 
+auto_qb_add_test(test_tray unit/test_tray.cpp)
+add_test(NAME tray COMMAND test_tray)
+
 auto_qb_add_test(test_webui unit/test_webui.cpp)
 add_test(NAME webui COMMAND test_webui)
 

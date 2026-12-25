@@ -49,7 +49,8 @@ auto_qb_module(platform
     modules/platform/src/http_server.cpp
     modules/platform/src/yaml.cpp
     modules/platform/src/fs.cpp
-    modules/platform/src/logging.cpp)
+    modules/platform/src/logging.cpp
+    modules/platform/src/tray.cpp)
 target_link_libraries(auto_qb_platform PUBLIC auto_qb_contracts spdlog::spdlog httplib::httplib ryml::ryml)
 find_package(OpenSSL QUIET)
 if(OpenSSL_FOUND)
@@ -58,7 +59,16 @@ if(OpenSSL_FOUND)
     target_link_libraries(auto_qb_platform PUBLIC OpenSSL::SSL OpenSSL::Crypto)
 endif()
 if(WIN32)
-    target_link_libraries(auto_qb_platform PRIVATE advapi32)
+    target_sources(auto_qb_platform PRIVATE
+        modules/platform/src/tray_win32.cpp)
+    target_link_libraries(auto_qb_platform PRIVATE
+        advapi32 shell32 user32 gdi32)
+endif()
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/../src/auto_qb/assets/icon.ico")
+    target_compile_definitions(
+        auto_qb_platform PUBLIC
+        AQB_TRAY_ICON="${CMAKE_SOURCE_DIR}/../src/auto_qb/assets/icon.ico")
 endif()
 
 auto_qb_module(config_runtime

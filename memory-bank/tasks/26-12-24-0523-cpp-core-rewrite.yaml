@@ -401,5 +401,15 @@ events:
   from: ''
   to: webui-parity 关键缺口 + 路由清单核对切片闭合：AST 枚举 Python 93 装饰器 + static_ui 3 显式入口 = 96；C++ 已对齐 13 条业务路径并明确列出剩余缺口。r1 三面评审收 11 条（0 blocker、major F1，其余 minor），全部 fix；修复后 r2 复评：正确性 F1–F6 闭合/新增 0、安全 F7–F11 闭合/新增 0、测试缺口新增 F12/F13 minor；修完 F12/F13 后 review.dispatch 判复评后收批，终态修 13、入池 0、检 13/13、轮 2，Review trailer 基 28cdb0b691f0。实现：/api/log 读日志尾部 256KiB、lines 钳制 10–2000、按 logging.format levelname 正则过滤、续行继承过滤状态、空/缺文件返回 note；/api/errlog 内存错误环 seq/last 游标增量；/api/config/schema 递归 groups+扁平 fields、类型/默认/枚举/敏感/只读/嵌套投影；POST /api/config/preview 复用持久化合并/校验/掩码还原、changes/restart_required、preview=true/persisted=false 且不写盘不改内存；静态前端目录挂载、路径穿越/点文件/符号链接逃逸拦截、GET/HEAD、Content-Type/ETag/Last-Modified、FNV-1a 指纹替换 __AQB_V__ 与 immutable/no-cache、SPA 最近祖先 index.html 回退、静态免 token 但 Host/写 Origin 防护保留、非 /api 与 /api 未知路径区分；已知路径错误方法 405+Allow；修复覆盖 URL userinfo/敏感字段预览脱敏、日志级别与通知级别拆分、未知通知渠道报错、整数参数解析、schema_version=8 盖章与 changes 过滤、state_file null/空串/空白语义、掩码还原失败不改盘、对象数组 schema 路径、HTML 版本替换。VM 构建退出码 0，ctest 26/26 通过，10.05s。残留：/api/errlog
     生产 sink 未接；schema 非 Python 完整表单投影；preview YAML 为 JSON 兼容序列化不保留注释/风格；静态指纹 FNV-1a 非 Python SHA-256 且无运行期文件监听；配置 schema 迁移链未移植；备份/文件浏览/种子分组/HR/relocate/traffic_monitor/transfer 等大量 Python 路由未暴露 HTTP，命令队列仅支持 ping/save_config/reload_config，未实现写命令返回 unsupported_command 不伪造成功。
+- time: 2026-12-25 11:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 新增最简 Win32 托盘切片：tray.hpp 97 行、tray.cpp 109 行、tray_win32.cpp 248 行（test_tray.cpp 216 行不计入）；--tray 默认关闭且仅长驻模式启用，托盘线程只投递事件，主线程排空后经 NotifyModule 会话级 set_enabled/enabled_state 切换通知，退出调用 runtime.stop；包含右键菜单、左键/双击、tooltip 更新、图标缺失降级、命名互斥与 Linux 空后端。VM 同步至 3a7b58d2 工作树后 cmake --build build -j2 为 31/31 成功（仅 test_framework.hpp 末尾反斜杠既有警告），ctest --test-dir build --output-on-failure 为 27/27 passed、0 failed、Total Test time 10.01 sec。
+- time: 2026-12-25 11:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 最简 Win32 托盘切片闭合：r1 双面评审（正确性+测试缺口）收 1 条 minor F1（app.cpp 托盘应用层接线缺 try_set_enabled 失败保持旧状态、Exit 调 runtime.stop、--tray/--once 启动条件回归），裁量入池不阻断本片；正确性面零发现。实现：platform tray 头/核心/Win32 适配（tray.hpp 97 行、tray.cpp 109 行、tray_win32.cpp 248 行，均≤300；测试 test_tray.cpp 216 行不计）；Win32 HWND_MESSAGE message-only 窗口 + Shell_NotifyIconW + TrackPopupMenu，右键菜单含通知开关/退出，左键与双击事件入队；托盘线程只入队，主循环 drain 后经 NotifyModule try_set_enabled 切换并回写菜单/tooltip，Exit 调 runtime.stop；--tray 默认关闭且仅非 --once 启用，图标 AQB_TRAY_ICON→仓库 icon.ico→IDI_APPLICATION 降级，启动失败告警后无托盘运行；Linux NullTrayBackend 不阻塞；start CAS 幂等 + Win32 Local\\AutoQbTray 命名互斥。VM 构建退出码 0，ctest 27/27 通过（tray 0.01s），10.01s。残留：Win32 真实交互/MSVC 未验证；left/double click 仅投递事件未接业务动作；无主窗口/IPC 唤起；F1 应用层托盘接线测试入池待补。
 hold: ''
-checksum: 11b00478dd69b22c54df5f2f6d21af56fc9c184b3606495629f48d96a7125368
+checksum: 4e52102856993453e01d65a117e5d2ea6856e3089fab759643950a8fb90c001e
