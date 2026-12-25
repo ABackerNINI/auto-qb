@@ -3,9 +3,11 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/contracts/http_types.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
 
 namespace auto_qb::state_ledger {
@@ -23,10 +25,12 @@ class FuseStateSlice;
 namespace auto_qb::transfer {
 class TransferDownloaderPort;
 class TransferStateSlice;
+struct TransferBatchResult;
 }  // namespace auto_qb::transfer
 
 namespace auto_qb::contracts {
 struct TransferTargetView;
+struct TrafficSnapshotView;
 }
 
 namespace auto_qb::torrent_store {
@@ -135,6 +139,24 @@ private:
 
 void drain_web_commands(webui::WebuiModule& web,
                          WebCommandProcessor& processor);
+
+contracts::HttpResponse make_json_http_response(
+    int status, contracts::WebJson body);
+
+contracts::WebJson transfer_batch_json(
+    const transfer::TransferBatchResult& batch);
+contracts::WebJson transfer_progress_json(
+    const transfer::TransferBatchResult& batch);
+contracts::WebJson transfer_state_body(
+    contracts::WebJson state,
+    const transfer::TransferBatchResult& batch);
+contracts::WebJson transfer_batches_body(
+    const transfer::TransferBatchResult& batch);
+
+contracts::WebJson traffic_history_json(
+    const contracts::TrafficSnapshotView* snapshot);
+contracts::HttpResponse traffic_history_response(
+    std::function<std::optional<contracts::TrafficSnapshotView>()> read);
 
 int run_app(int argc, char** argv);
 

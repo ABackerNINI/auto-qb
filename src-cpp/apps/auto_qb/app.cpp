@@ -70,6 +70,34 @@ void warn_insecure_remote_http(const contracts::QbConfigView& qb) {
                        "https://<host> 启用 HTTPS 与证书校验，或仅连接本机/受信内网");
 }
 
+contracts::WebJson transfer_summary_json(
+    const transfer::TransferBatchSummary& summary) {
+    return {
+        {"total", summary.total},
+        {"success", summary.success},
+        {"skipped", summary.skipped},
+        {"failed", summary.failed},
+        {"dry_run", summary.dry_run},
+        {"source_deleted", summary.source_deleted},
+        {"source_delete_failed", summary.source_delete_failed}};
+}
+
+}  // namespace
+
+contracts::HttpResponse make_json_http_response(
+    int status, contracts::WebJson body) {
+    contracts::HttpResponse response;
+    response.status = status;
+    response.content_type = "application/json; charset=utf-8";
+    response.body = std::move(body).dump();
+    return response;
+}
+
+bool transfer_batch_has_data(
+    const transfer::TransferBatchResult& batch) {
+    return batch.status != "idle" || !batch.results.empty();
+}
+
 contracts::WebJson transfer_batch_json(
     const transfer::TransferBatchResult& batch) {
     contracts::WebJson json;
@@ -78,14 +106,7 @@ contracts::WebJson transfer_batch_json(
     json["target_name"] = batch.target_name;
     json["dry_run"] = batch.dry_run;
     json["state_saved"] = batch.state_saved;
-    json["summary"] = {
-        {"total", batch.summary.total},
-        {"success", batch.summary.success},
-        {"skipped", batch.summary.skipped},
-        {"failed", batch.summary.failed},
-        {"dry_run", batch.summary.dry_run},
-        {"source_deleted", batch.summary.source_deleted},
-        {"source_delete_failed", batch.summary.source_delete_failed}};
+    json["summary"] = transfer_summary_json(batch.summary);
 
     contracts::WebJson results = contracts::WebJson::array();
     for (const auto& result : batch.results) {
@@ -122,6 +143,82 @@ contracts::WebJson transfer_progress_json(
     progress["state_saved"] = batch.state_saved;
     return progress;
 }
+
+contracts::WebJson transfer_state_body(
+    contracts::WebJson state,
+    const transfer::TransferBatchResult& batch) {
+    const bool has_batch = transfer_batch_has_data(batch);
+    state["status"] = has_batch ? batch.status : "idle";
+    state["last_batch"] =
+        has_batch ? transfer_batch_json(batch) : nullptr;
+    state["progress"] =
+        has_batch ? transfer_progress_json(batch) : nullptr;
+    state["summary"] = transfer_summary_json(batch.summary);
+    state["batches"] = contracts::WebJson::array();
+    if (has_batch) {
+        state["batches"].push_back(transfer_batch_json(batch));
+    }
+    state["data_source"] = "transfer_domain_snapshot";
+    return state;
+}
+
+contracts::WebJson transfer_batches_body(
+    const transfer::TransferBatchResult& batch) {
+    const bool has_batch = transfer_batch_has_data(batch);
+    contracts::WebJson body;
+    body["status"] = has_batch ? batch.status : "idle";
+    body["batches"] = contracts::WebJson::array();
+    body["last_batch"] =
+        has_batch ? transfer_batch_json(batch) : nullptr;
+    body["progress"] =
+        has_batch ? transfer_progress_json(batch) : nullptr;
+    body["summary"] = transfer_summary_json(batch.summary);
+    if (has_batch) {
+        body["batches"].push_back(transfer_batch_json(batch));
+    }
+    body["data_source"] = "transfer_last_batch_only";
+    return body;
+}
+
+contracts::WebJson traffic_history_json(
+    const contracts::TrafficSnapshotView* snapshot) {
+    contracts::WebJson body;
+    body["state"] = snapshot ? snapshot->state : "off";
+    body["date"] = snapshot ? snapshot->date : "";
+    body["history"] = contracts::WebJson::array();
+    if (snapshot) {
+        for (const auto& row : snapshot->history) {
+            body["history"].push_back({
+                {"date", row.date},
+                {"up", row.up},
+                {"down", row.down}});
+        }
+        body["data_source"] = "traffic_monitor_snapshot";
+    } else {
+        body["data_source"] = "traffic_history_unavailable";
+    }
+    return body;
+}
+
+contracts::HttpResponse traffic_history_response(
+    std::function<std::optional<contracts::TrafficSnapshotView>()> read) {
+    try {
+        const auto snapshot = read ? read() : std::nullopt;
+        return make_json_http_response(
+            200, traffic_history_json(snapshot ? &*snapshot : nullptr));
+    } catch (const std::exception& error) {
+        platform::log_error(
+            std::string("traffic history snapshot read failed: ") +
+            contracts::ErrorEventRing::sanitize(error.what()));
+        contracts::WebJson body;
+        body["ok"] = false;
+        body["error"] = "traffic history snapshot is temporarily unavailable";
+        body["code"] = "traffic_history_read_failed";
+        return make_json_http_response(500, std::move(body));
+    }
+}
+
+namespace {
 
 std::string redact_url_credentials(const std::string& value) {
     const auto scheme = value.find("://");
@@ -1623,96 +1720,55 @@ int run_app(int argc, char** argv) {
             loaded.config->traffic_source.provider;
         web_options.relocate_enabled = loaded.config->relocate.enabled;
 
-        auto json_http_response =
-            [](int status, contracts::WebJson body) {
-                contracts::HttpResponse response;
-                response.status = status;
-                response.content_type = "application/json; charset=utf-8";
-                response.body = body.dump();
-                return response;
-            };
-
         web_options.traffic_history_handler =
-            [&traffic, json_http_response](
-                const contracts::HttpRequest&) -> contracts::HttpResponse {
-                try {
-                    contracts::WebJson body;
-                    const auto snapshot = traffic.snapshot();
-                    body["state"] = snapshot ? snapshot->state : "off";
-                    body["history"] = contracts::WebJson::array();
-                    if (snapshot) {
-                        for (const auto& row : snapshot->history) {
-                            body["history"].push_back({
-                                {"date", row.date},
-                                {"up", row.up},
-                                {"down", row.down}});
-                        }
-                    }
-                    body["data_source"] = "traffic_monitor_snapshot";
-                    return json_http_response(200, std::move(body));
-                } catch (const std::exception& error) {
-                    contracts::WebJson body;
-                    body["ok"] = false;
-                    body["error"] = error.what();
-                    body["code"] = "traffic_history_read_failed";
-                    return json_http_response(500, std::move(body));
-                }
+            [&traffic](const contracts::HttpRequest&)
+                -> contracts::HttpResponse {
+                return traffic_history_response(
+                    [&traffic] { return traffic.snapshot(); });
             };
 
         web_options.transfer_state_handler =
-            [&transfer, json_http_response](
-                const contracts::HttpRequest&) -> contracts::HttpResponse {
+            [&transfer](const contracts::HttpRequest&)
+                -> contracts::HttpResponse {
                 try {
                     const auto state = transfer.state();
                     contracts::WebJson body =
                         contracts::WebJson::parse(
                             transfer::serialize_transfer_state(state));
                     const auto batch = transfer.last_result();
-                    const bool has_batch =
-                        batch.status != "idle" || !batch.results.empty();
-                    body["last_batch"] =
-                        has_batch ? transfer_batch_json(batch) : nullptr;
-                    body["progress"] =
-                        has_batch ? transfer_progress_json(batch) : nullptr;
-                    body["batches"] = contracts::WebJson::array();
-                    if (has_batch) {
-                        body["batches"].push_back(transfer_batch_json(batch));
-                    }
-                    body["data_source"] = "transfer_domain_snapshot";
-                    return json_http_response(200, std::move(body));
+                    return make_json_http_response(
+                        200,
+                        transfer_state_body(std::move(body), batch));
                 } catch (const std::exception& error) {
+                    platform::log_error(
+                        std::string("transfer state read failed: ") +
+                        contracts::ErrorEventRing::sanitize(error.what()));
                     contracts::WebJson body;
                     body["ok"] = false;
-                    body["error"] = error.what();
+                    body["error"] =
+                        "transfer state is temporarily unavailable";
                     body["code"] = "transfer_state_read_failed";
-                    return json_http_response(500, std::move(body));
+                    return make_json_http_response(500, std::move(body));
                 }
             };
 
         web_options.transfer_batches_handler =
-            [&transfer, json_http_response](
-                const contracts::HttpRequest&) -> contracts::HttpResponse {
+            [&transfer](const contracts::HttpRequest&)
+                -> contracts::HttpResponse {
                 try {
                     const auto batch = transfer.last_result();
-                    const bool has_batch =
-                        batch.status != "idle" || !batch.results.empty();
-                    contracts::WebJson body;
-                    body["batches"] = contracts::WebJson::array();
-                    body["last_batch"] =
-                        has_batch ? transfer_batch_json(batch) : nullptr;
-                    body["progress"] =
-                        has_batch ? transfer_progress_json(batch) : nullptr;
-                    if (has_batch) {
-                        body["batches"].push_back(transfer_batch_json(batch));
-                    }
-                    body["data_source"] = "transfer_last_batch_only";
-                    return json_http_response(200, std::move(body));
+                    return make_json_http_response(
+                        200, transfer_batches_body(batch));
                 } catch (const std::exception& error) {
+                    platform::log_error(
+                        std::string("transfer batches read failed: ") +
+                        contracts::ErrorEventRing::sanitize(error.what()));
                     contracts::WebJson body;
                     body["ok"] = false;
-                    body["error"] = error.what();
+                    body["error"] =
+                        "transfer batches are temporarily unavailable";
                     body["code"] = "transfer_batch_read_failed";
-                    return json_http_response(500, std::move(body));
+                    return make_json_http_response(500, std::move(body));
                 }
             };
         if (const char* static_dir = std::getenv("AQB_WEB_STATIC_DIR")) {

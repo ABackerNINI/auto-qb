@@ -945,11 +945,12 @@ void WebuiModule::add_api_route(const std::string& method,
                 record_http_failure(request, response);
                 return response;
             } catch (const std::exception& error) {
+                const std::string safe_detail =
+                    contracts::ErrorEventRing::sanitize(
+                        std::string("internal server error: ") +
+                        error.what());
                 contracts::HttpResponse response = json_response(
-                    500,
-                    error_body(std::string("internal server error: ") +
-                                  error.what(),
-                              "internal_error"));
+                    500, error_body(safe_detail, "internal_error"));
                 record_http_failure(request, response);
                 return response;
             } catch (...) {

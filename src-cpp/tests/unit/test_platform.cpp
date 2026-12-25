@@ -230,6 +230,19 @@ int main() {
         CHECK(sanitized.find("u:p@") == std::string::npos);
         CHECK(sanitized.find("***") != std::string::npos);
 
+        CHECK_EQ(
+            auto_qb::contracts::ErrorEventRing::compact("中文　测试", 10),
+            std::string("中文 测试"));
+        CHECK_EQ(
+            auto_qb::contracts::ErrorEventRing::compact("中文测试", 2),
+            std::string("中文"));
+        CHECK_EQ(
+            auto_qb::contracts::ErrorEventRing::compact("😀x", 1),
+            std::string("😀"));
+        CHECK_EQ(
+            auto_qb::contracts::ErrorEventRing::compact("a  b\nc", 10),
+            std::string("a b c"));
+
         auto_qb::contracts::ErrorEventRing concurrent(50);
         std::vector<std::thread> workers;
         for (int t = 0; t < 8; ++t) {
@@ -254,6 +267,9 @@ int main() {
             "web failure password=log-secret-456 token=tok_abc");
         CHECK_EQ(ring->size(), static_cast<std::size_t>(1));
         const auto events = ring->latest(1);
+        CHECK_EQ(events.front().title, std::string("auto_qb"));
+        CHECK(events.front().detail.find("web failure") !=
+              std::string::npos);
         CHECK(events.front().detail.find("log-secret-456") ==
               std::string::npos);
         CHECK(events.front().detail.find("tok_abc") == std::string::npos);

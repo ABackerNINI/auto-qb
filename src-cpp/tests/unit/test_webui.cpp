@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
@@ -2111,6 +2112,67 @@ void test_traffic_transfer_errlog_routes() {
     auto unauth = make_module(0, "secret-token", false);
     auto unauthorized = request(*unauth, "GET", "/api/errlog");
     CHECK_EQ(unauthorized.status, 401);
+
+    {
+        auto failure_ring =
+            std::make_shared<auto_qb::contracts::ErrorEventRing>(200);
+        WebRuntimeOptions failure_options;
+        failure_options.error_events = failure_ring;
+        failure_options.traffic_history_handler =
+            [](const contracts::HttpRequest&) -> HttpResponse {
+                throw std::runtime_error(
+                    "traffic read password=history-secret "
+                    "token=history-token");
+            };
+        auto failure_web = make_module(
+            0, "secret-token", true, nullptr, failure_options);
+        const auto failure_auth = bearer("secret-token");
+
+        const auto failure_response = request(
+            *failure_web,
+            "GET",
+            "/api/traffic/history?debug=1&token=query-token",
+            "",
+            failure_auth);
+        CHECK_EQ(failure_response.status, 500);
+        CHECK_EQ(failure_response.json.value("code", std::string()),
+                 std::string("internal_error"));
+        CHECK(failure_response.body.find("history-secret") ==
+              std::string::npos);
+        CHECK(failure_response.body.find("history-token") ==
+              std::string::npos);
+        CHECK(failure_response.body.find("query-token") ==
+              std::string::npos);
+
+        CHECK_EQ(failure_ring->size(), static_cast<std::size_t>(1));
+        const auto failure_event = failure_ring->latest(1).front();
+        CHECK_EQ(failure_event.level, std::string("ERROR"));
+        CHECK_EQ(failure_event.title, std::string("HTTP 500"));
+        CHECK_EQ(failure_event.src, std::string("webui"));
+        CHECK(failure_event.detail.find("GET /api/traffic/history") !=
+              std::string::npos);
+        CHECK(failure_event.detail.find("debug=1") !=
+              std::string::npos);
+        CHECK(failure_event.detail.find("token=***") !=
+              std::string::npos);
+        CHECK(failure_event.detail.find("history-secret") ==
+              std::string::npos);
+        CHECK(failure_event.detail.find("history-token") ==
+              std::string::npos);
+        CHECK(failure_event.detail.find("query-token") ==
+              std::string::npos);
+        CHECK(failure_event.detail.find("internal_error") !=
+              std::string::npos);
+
+        const auto client_error = request(
+            *failure_web,
+            "POST",
+            "/api/transfer/run",
+            "{not-json",
+            failure_auth);
+        CHECK_EQ(client_error.status, 400);
+        CHECK_EQ(failure_ring->size(), static_cast<std::size_t>(1));
+    }
 
     auto status = request(*web, "GET", "/api/traffic/monitor/status", "", auth);
     CHECK_EQ(status.status, 200);

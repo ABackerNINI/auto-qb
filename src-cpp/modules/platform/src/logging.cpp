@@ -28,9 +28,10 @@ protected:
         const std::string message(msg.payload.data(), msg.payload.size());
         const std::string source(msg.logger_name.data(),
                                  msg.logger_name.size());
-        std::string title = message;
-        const auto line_end = message.find_first_of("\r\n");
-        if (line_end != std::string::npos) title.resize(line_end);
+        // spdlog records do not carry a structured title.  Keep the full
+        // message as detail and use the logger/source as the compact title;
+        // the ring applies its own fallback when source is empty.
+        const std::string title = source;
 
         ring_->append(spdlog::level::to_string_view(msg.level).data(),
                       title, message, source);

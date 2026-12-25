@@ -14,11 +14,14 @@
 #include "app.hpp"
 #include "auto_qb/config_runtime/config_persistence.hpp"
 #include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/contracts/http_types.hpp"
+#include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
 #include "auto_qb/notify/module.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
+#include "auto_qb/transfer/module.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 #include "auto_qb/webui/module.hpp"
 
@@ -36,10 +39,57 @@ bool json_array_contains(const auto_qb::contracts::WebJson& values,
                        });
 }
 
+struct HttpJsonResponse {
+    int status = 0;
+    std::string body;
+    auto_qb::contracts::WebJson json =
+        auto_qb::contracts::WebJson::object();
+};
+
+HttpJsonResponse http_get_json(
+    auto_qb::webui::WebuiModule& web,
+    const std::string& path,
+    const std::string& token = {}) {
+    httplib::Client client("127.0.0.1", web.port());
+    client.set_connection_timeout(1, 0);
+    client.set_read_timeout(3, 0);
+    httplib::Headers headers;
+    if (!token.empty()) {
+        headers.emplace("Authorization", "Bearer " + token);
+    }
+
+    HttpJsonResponse result;
+    const auto response = client.Get(path.c_str(), headers);
+    if (!response) {
+        result.status = 0;
+        result.body = response.error() == httplib::Error::Success
+                          ? "connection failed"
+                          : httplib::to_string(response.error());
+        return result;
+    }
+
+    result.status = response->status;
+    result.body = response->body;
+    try {
+        result.json = auto_qb::contracts::WebJson::parse(response->body);
+    } catch (const std::exception&) {
+        result.json = auto_qb::contracts::WebJson::object();
+    }
+    return result;
+}
+
+using auto_qb::app::make_json_http_response;
+using auto_qb::app::traffic_history_json;
+using auto_qb::app::traffic_history_response;
+using auto_qb::app::transfer_batch_json;
+using auto_qb::app::transfer_batches_body;
+using auto_qb::app::transfer_progress_json;
+using auto_qb::app::transfer_state_body;
 using auto_qb::app::WebCommandProcessor;
 using auto_qb::app::create_app_web_read_model;
 using auto_qb::contracts::ConfigView;
 using auto_qb::contracts::HttpResponse;
+using auto_qb::contracts::WebConfigView;
 using auto_qb::contracts::HttpRequest;
 using auto_qb::contracts::SyncResult;
 using auto_qb::contracts::Torrent;
@@ -1684,6 +1734,310 @@ void test_transfer_target_rename_identity_matching() {
               ["password"].get<std::string>() == "********");
 }
 
+void test_transfer_traffic_serialization_and_http() {
+    using namespace auto_qb::transfer;
+    using auto_qb::contracts::TrafficHistoryRowView;
+    using auto_qb::contracts::TrafficSnapshotView;
+
+    auto make_result = [](std::string hash, std::string status,
+                          std::string code, std::string phase,
+                          int attempts) {
+        TransferResult result;
+        result.hash = std::move(hash);
+        result.source_hash = "source-" + result.hash;
+        result.target_name = "target-a";
+        result.status = std::move(status);
+        result.code = std::move(code);
+        result.phase = std::move(phase);
+        result.attempts = attempts;
+        result.verified = status == "success";
+        result.source_deleted =
+            status == "success" && code != kCodeSourceDeleteFailed;
+        return result;
+    };
+
+    auto check_batch = [](const TransferBatchResult& batch,
+                          int total,
+                          int success,
+                          int failed,
+                          int skipped,
+                          int dry_run,
+                          int source_deleted,
+                          int source_delete_failed,
+                          bool has_batch) {
+        const WebJson item = transfer_batch_json(batch);
+        CHECK_EQ(item["status"].get<std::string>(), batch.status);
+        CHECK_EQ(item["target_name"].get<std::string>(),
+                 batch.target_name);
+        CHECK_EQ(item["dry_run"].get<bool>(), batch.dry_run);
+        CHECK_EQ(item["state_saved"].get<bool>(), batch.state_saved);
+        CHECK_EQ(item["summary"]["total"].get<int>(), total);
+        CHECK_EQ(item["summary"]["success"].get<int>(), success);
+        CHECK_EQ(item["summary"]["failed"].get<int>(), failed);
+        CHECK_EQ(item["summary"]["skipped"].get<int>(), skipped);
+        CHECK_EQ(item["summary"]["dry_run"].get<int>(), dry_run);
+        CHECK_EQ(item["summary"]["source_deleted"].get<int>(),
+                 source_deleted);
+        CHECK_EQ(item["summary"]["source_delete_failed"].get<int>(),
+                 source_delete_failed);
+        CHECK_EQ(item["results"].size(), batch.results.size());
+
+        const WebJson progress = transfer_progress_json(batch);
+        CHECK_EQ(progress["status"].get<std::string>(), batch.status);
+        CHECK_EQ(progress["processed"].get<int>(),
+                 success + failed + skipped + dry_run);
+        CHECK_EQ(progress["state_saved"].get<bool>(),
+                 batch.state_saved);
+
+        const WebJson state =
+            transfer_state_body(WebJson::object(), batch);
+        CHECK_EQ(state["status"].get<std::string>(), batch.status);
+        CHECK_EQ(state["summary"]["total"].get<int>(), total);
+        CHECK_EQ(state["summary"]["success"].get<int>(), success);
+        CHECK_EQ(state["summary"]["failed"].get<int>(), failed);
+        CHECK_EQ(state["summary"]["skipped"].get<int>(), skipped);
+        CHECK_EQ(state["summary"]["dry_run"].get<int>(), dry_run);
+        CHECK_EQ(state["summary"]["source_deleted"].get<int>(),
+                 source_deleted);
+        CHECK_EQ(state["summary"]["source_delete_failed"].get<int>(),
+                 source_delete_failed);
+        CHECK_EQ(state["batches"].size(), has_batch ? 1U : 0U);
+
+        const WebJson batches = transfer_batches_body(batch);
+        CHECK_EQ(batches["status"].get<std::string>(), batch.status);
+        CHECK_EQ(batches["summary"]["total"].get<int>(), total);
+        CHECK_EQ(batches["batches"].size(), has_batch ? 1U : 0U);
+
+        if (!has_batch) {
+            CHECK(state["last_batch"].is_null());
+            CHECK(state["progress"].is_null());
+            CHECK(batches["last_batch"].is_null());
+            CHECK(batches["progress"].is_null());
+        } else {
+            CHECK(!state["last_batch"].is_null());
+            CHECK(!state["progress"].is_null());
+            CHECK(!batches["last_batch"].is_null());
+            CHECK(!batches["progress"].is_null());
+            CHECK_EQ(state["last_batch"]["summary"]["failed"].get<int>(),
+                     failed);
+            CHECK_EQ(batches["last_batch"]["summary"]["failed"].get<int>(),
+                     failed);
+        }
+    };
+
+    TransferBatchResult success;
+    success.status = "ok";
+    success.target_name = "target-a";
+    success.state_saved = true;
+    success.summary = {1, 1, 0, 0, 0, 1, 0};
+    success.results.push_back(
+        make_result("h-success", "success", "", "completed", 2));
+    check_batch(success, 1, 1, 0, 0, 0, 1, 0, true);
+    CHECK_EQ(success.results[0].attempts, 2);
+
+    TransferBatchResult partial;
+    partial.status = "error";
+    partial.target_name = "target-a";
+    partial.error = "one torrent failed";
+    partial.state_saved = true;
+    partial.summary = {2, 1, 0, 1, 0, 1, 0};
+    partial.results.push_back(
+        make_result("h-ok", "success", "", "completed", 1));
+    TransferResult failed_result =
+        make_result("h-fail", "failed", kCodeAddFailed, "add", 3);
+    failed_result.reason = "qBittorrent rejected torrent";
+    partial.results.push_back(std::move(failed_result));
+    check_batch(partial, 2, 1, 1, 0, 0, 1, 0, true);
+    CHECK_EQ(partial.results[1].code, kCodeAddFailed);
+    CHECK_EQ(partial.results[1].phase, "add");
+    CHECK(partial.results[1].reason.find("rejected") !=
+          std::string::npos);
+
+    TransferBatchResult source_delete_failure;
+    source_delete_failure.status = "ok";
+    source_delete_failure.target_name = "target-a";
+    source_delete_failure.state_saved = true;
+    source_delete_failure.summary = {1, 1, 0, 0, 0, 0, 1};
+    TransferResult delete_failed = make_result(
+        "h-delete", "success", kCodeSourceDeleteFailed,
+        "source_delete_failed", 1);
+    delete_failed.source_deleted = false;
+    delete_failed.reason = "source delete receipt failed";
+    source_delete_failure.results.push_back(std::move(delete_failed));
+    check_batch(source_delete_failure, 1, 1, 0, 0, 0, 0, 1, true);
+    CHECK_EQ(source_delete_failure.results[0].source_deleted, false);
+    CHECK_EQ(source_delete_failure.results[0].code,
+             kCodeSourceDeleteFailed);
+
+    TransferBatchResult state_save_failure;
+    state_save_failure.status = "error";
+    state_save_failure.target_name = "target-a";
+    state_save_failure.error = "failed to persist transfer state";
+    state_save_failure.state_saved = false;
+    state_save_failure.summary = {1, 1, 0, 0, 0, 1, 0};
+    state_save_failure.results.push_back(
+        make_result("h-saved", "success", "", "completed", 1));
+    check_batch(state_save_failure, 1, 1, 0, 0, 0, 1, 0, true);
+    CHECK_EQ(state_save_failure.state_saved, false);
+    CHECK_EQ(state_save_failure.status, std::string("error"));
+
+    TransferBatchResult dry_run;
+    dry_run.status = "dry_run";
+    dry_run.target_name = "target-a";
+    dry_run.dry_run = true;
+    dry_run.state_saved = true;
+    dry_run.summary = {1, 0, 0, 0, 1, 0, 0};
+    dry_run.results.push_back(
+        make_result("h-dry", kStatusDryRun, kCodeDryRun,
+                    "dry_run", 1));
+    dry_run.results[0].dry_run = true;
+    check_batch(dry_run, 1, 0, 0, 0, 1, 0, 0, true);
+    CHECK_EQ(dry_run.dry_run, true);
+    CHECK_EQ(dry_run.results[0].dry_run, true);
+
+    TransferBatchResult explicit_empty;
+    explicit_empty.status = "ok";
+    explicit_empty.state_saved = true;
+    check_batch(explicit_empty, 0, 0, 0, 0, 0, 0, 0, true);
+    CHECK_EQ(explicit_empty.results.size(), 0U);
+
+    TransferBatchResult idle_empty;
+    idle_empty.status = "idle";
+    idle_empty.state_saved = true;
+    check_batch(idle_empty, 0, 0, 0, 0, 0, 0, 0, false);
+
+    WebRuntimeOptions options;
+    options.transfer_state_handler =
+        [&partial](const HttpRequest&) -> HttpResponse {
+            return make_json_http_response(
+                200, transfer_state_body(WebJson::object(), partial));
+        };
+    options.transfer_batches_handler =
+        [&partial](const HttpRequest&) -> HttpResponse {
+            return make_json_http_response(
+                200, transfer_batches_body(partial));
+        };
+
+    TrafficSnapshotView snapshot;
+    snapshot.state = "ok";
+    snapshot.date = "2026-12-25";
+    snapshot.history.push_back({"2026-12-24", 11, 22});
+    options.traffic_history_handler =
+        [&snapshot](const HttpRequest&) -> HttpResponse {
+            return traffic_history_response(
+                [&snapshot] { return snapshot; });
+        };
+
+    WebConfigView web_config;
+    web_config.enabled = true;
+    web_config.host = "127.0.0.1";
+    web_config.port = 0;
+    web_config.token = "app-test-token";
+    web_config.skip_local_verify = true;
+    auto web = std::make_unique<WebuiModule>(
+        web_config,
+        nullptr,
+        nullptr,
+        options,
+        [](const std::string& host, int port) {
+            return std::make_unique<HttpServer>(host, port);
+        });
+    const auto started = web->start(false);
+    CHECK(started.ok);
+    if (!started.ok) {
+        std::cerr << "WEB_START_ERROR=" << started.error << '\n';
+        return;
+    }
+
+    const auto state_response = http_get_json(
+        *web, "/api/transfer/state", "app-test-token");
+    CHECK_EQ(state_response.status, 200);
+    CHECK_EQ(state_response.json["last_batch"]["summary"]["failed"]
+                 .get<int>(),
+             1);
+    CHECK_EQ(state_response.json["batches"][0]["results"][1]["phase"]
+                 .get<std::string>(),
+             "add");
+    CHECK_EQ(state_response.json["progress"]["processed"].get<int>(), 2);
+    CHECK_EQ(state_response.json["summary"]["total"].get<int>(), 2);
+
+    const auto batches_response = http_get_json(
+        *web, "/api/transfer/batches", "app-test-token");
+    CHECK_EQ(batches_response.status, 200);
+    CHECK_EQ(batches_response.json["last_batch"]["summary"]["success"]
+                 .get<int>(),
+             1);
+    CHECK_EQ(batches_response.json["batches"][0]["results"].size(), 2U);
+    CHECK_EQ(batches_response.json["progress"]["processed"].get<int>(), 2);
+    CHECK_EQ(batches_response.json["summary"]["source_deleted"].get<int>(),
+             1);
+
+    const auto traffic_response = http_get_json(
+        *web, "/api/traffic/history", "app-test-token");
+    CHECK_EQ(traffic_response.status, 200);
+    CHECK_EQ(traffic_response.json["state"].get<std::string>(), "ok");
+    CHECK_EQ(traffic_response.json["date"].get<std::string>(),
+             "2026-12-25");
+    CHECK_EQ(traffic_response.json["history"][0]["date"]
+                 .get<std::string>(),
+             "2026-12-24");
+    CHECK_EQ(traffic_response.json["history"][0]["up"].get<int64_t>(),
+             int64_t{11});
+    CHECK_EQ(traffic_response.json["history"][0]["down"].get<int64_t>(),
+             int64_t{22});
+    CHECK_EQ(traffic_response.json["data_source"].get<std::string>(),
+             "traffic_monitor_snapshot");
+    web->stop();
+
+    const WebJson empty_history = traffic_history_json(nullptr);
+    CHECK_EQ(empty_history["state"].get<std::string>(), "off");
+    CHECK(empty_history["date"].get<std::string>().empty());
+    CHECK_EQ(empty_history["history"].size(), 0U);
+    CHECK_EQ(empty_history["data_source"].get<std::string>(),
+             "traffic_history_unavailable");
+
+    auto error_ring =
+        std::make_shared<auto_qb::contracts::ErrorEventRing>(200);
+    WebRuntimeOptions error_options;
+    error_options.error_events = error_ring;
+    error_options.traffic_history_handler =
+        [](const HttpRequest&) -> HttpResponse {
+            return traffic_history_response([]()
+                -> std::optional<TrafficSnapshotView> {
+                throw std::runtime_error(
+                    "snapshot password=traffic-secret "
+                    "token=traffic-token https://u:p@host/path");
+            });
+        };
+    WebuiModule error_web(
+        web_config,
+        nullptr,
+        nullptr,
+        error_options,
+        [](const std::string& host, int port) {
+            return std::make_unique<HttpServer>(host, port);
+        });
+    CHECK(error_web.start(false).ok);
+    const auto error_response = http_get_json(
+        error_web, "/api/traffic/history", "app-test-token");
+    CHECK_EQ(error_response.status, 500);
+    CHECK_EQ(error_response.json.value("code", std::string()),
+             std::string("traffic_history_read_failed"));
+    CHECK(error_response.body.find("traffic-secret") ==
+          std::string::npos);
+    CHECK(error_response.body.find("traffic-token") ==
+          std::string::npos);
+    CHECK(error_response.body.find("u:p@") == std::string::npos);
+    CHECK_EQ(error_ring->size(), static_cast<std::size_t>(1));
+    const auto error_event = error_ring->latest(1).front();
+    CHECK(error_event.detail.find("traffic-secret") ==
+          std::string::npos);
+    CHECK(error_event.detail.find("traffic-token") ==
+          std::string::npos);
+    CHECK(error_event.detail.find("u:p@") == std::string::npos);
+    error_web.stop();
+}
+
 }  // namespace
 
 int main() {
@@ -1696,5 +2050,6 @@ int main() {
     test_preview_state_file_derivation_for_blank_old_values();
     test_whitespace_state_file_is_invalid_before_derivation_or_write();
     test_transfer_target_rename_identity_matching();
+    test_transfer_traffic_serialization_and_http();
     return auto_qb::test::finish("app-web");
 }

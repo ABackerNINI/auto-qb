@@ -473,5 +473,10 @@ events:
   step: ''
   from: ''
   to: traffic/transfer 路由 + errlog 生产事件源 r1 三面评审：安全面 0 发现，正确性 2 minor，测试缺口 3 minor，共 5 条 minor、0 blocker/0 major；因预算临近上限、均为非阻断 minor，裁量全部入池并在下轮补测/修正，Review trailer 记 修 0 入池 5 检 5/5 基 b079fdb05e8b。功能与 VM 验证见上一事件。
+- time: 2026-12-25 18:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: traffic/transfer 入池 5 条 minor 已闭合：日志标题回退模块名且 detail 保留原文；错误环按 Unicode 码点与完整边界截断；HTTP 5xx/异常端到端覆盖并脱敏凭据；transfer 序列化和 HTTP 字段补齐表驱动测试；traffic 历史快照映射、空态、读取异常稳定错误码与凭据脱敏补齐。VM 源码校验和一致，完整构建与全量 CTest 通过；未 commit/push，未跑 review/ship。
 hold: ''
-checksum: 34a2e4b9a3a7b109aafe1457a4105f422aee2d86a6c31672ef8b04a27ce0437e
+checksum: c481b0469c0acc95b90e6eddadf7079ee8e1b41ae920e8573149e231cbbe835c

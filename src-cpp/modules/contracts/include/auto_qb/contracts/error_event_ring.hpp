@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <chrono>
@@ -109,19 +108,31 @@ public:
 
     static std::string compact(std::string text, std::size_t max_chars) {
         std::string out;
-        out.reserve(std::min(text.size(), max_chars));
+        out.reserve(std::min(text.size(), max_chars * 4));
         bool previous_space = false;
-        for (char raw : text) {
-            const unsigned char ch = static_cast<unsigned char>(raw);
-            if (std::isspace(ch)) {
-                if (!previous_space && !out.empty()) out.push_back(' ');
-                previous_space = true;
+        std::size_t codepoint_count = 0;
+
+        std::size_t index = 0;
+        while (index < text.size() && codepoint_count < max_chars) {
+            bool valid = true;
+            const std::uint32_t codepoint =
+                decode_utf8_codepoint(text, index, valid);
+            const bool is_space =
+                valid && is_unicode_whitespace(codepoint);
+
+            if (is_space) {
+                if (!previous_space && !out.empty()) {
+                    out.push_back(' ');
+                    ++codepoint_count;
+                    previous_space = true;
+                }
             } else {
-                out.push_back(raw);
+                append_utf8_codepoint(out, codepoint);
+                ++codepoint_count;
                 previous_space = false;
             }
-            if (out.size() >= max_chars) break;
         }
+
         while (!out.empty() && out.back() == ' ') out.pop_back();
         return out;
     }
@@ -140,6 +151,97 @@ public:
     }
 
 private:
+    static bool is_unicode_whitespace(std::uint32_t codepoint) {
+        if (codepoint == 0x0020 || (codepoint >= 0x0009 && codepoint <= 0x000D)) {
+            return true;
+        }
+        return (codepoint >= 0x2000 && codepoint <= 0x200A) ||
+               codepoint == 0x2028 || codepoint == 0x2029 ||
+               codepoint == 0x202F || codepoint == 0x205F ||
+               codepoint == 0x3000;
+    }
+
+    static std::uint32_t decode_utf8_codepoint(
+        const std::string& text, std::size_t& index, bool& valid) {
+        valid = true;
+        const auto first = static_cast<unsigned char>(text[index]);
+        std::size_t length = 1;
+        std::uint32_t codepoint = first;
+
+        if (first < 0x80) {
+            index += 1;
+            return codepoint;
+        }
+        if ((first & 0xE0) == 0xC0) {
+            length = 2;
+            codepoint = first & 0x1F;
+        } else if ((first & 0xF0) == 0xE0) {
+            length = 3;
+            codepoint = first & 0x0F;
+        } else if ((first & 0xF8) == 0xF0) {
+            length = 4;
+            codepoint = first & 0x07;
+        } else {
+            valid = false;
+            index += 1;
+            return 0xFFFD;
+        }
+
+        if (index + length > text.size()) {
+            valid = false;
+            index = text.size();
+            return 0xFFFD;
+        }
+
+        for (std::size_t offset = 1; offset < length; ++offset) {
+            const auto continuation =
+                static_cast<unsigned char>(text[index + offset]);
+            if ((continuation & 0xC0) != 0x80) {
+                valid = false;
+                index += 1;
+                return 0xFFFD;
+            }
+            codepoint = (codepoint << 6) | (continuation & 0x3F);
+        }
+
+        const std::uint32_t minimum =
+            length == 2 ? 0x80U : length == 3 ? 0x800U : 0x10000U;
+        if (codepoint < minimum || codepoint > 0x10FFFFU ||
+            (codepoint >= 0xD800U && codepoint <= 0xDFFFU)) {
+            valid = false;
+            index += 1;
+            return 0xFFFD;
+        }
+
+        index += length;
+        return codepoint;
+    }
+
+    static void append_utf8_codepoint(
+        std::string& output, std::uint32_t codepoint) {
+        if (codepoint < 0x80) {
+            output.push_back(static_cast<char>(codepoint));
+        } else if (codepoint < 0x800) {
+            output.push_back(static_cast<char>(0xC0 | (codepoint >> 6)));
+            output.push_back(
+                static_cast<char>(0x80 | (codepoint & 0x3F)));
+        } else if (codepoint < 0x10000) {
+            output.push_back(static_cast<char>(0xE0 | (codepoint >> 12)));
+            output.push_back(
+                static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
+            output.push_back(
+                static_cast<char>(0x80 | (codepoint & 0x3F)));
+        } else {
+            output.push_back(static_cast<char>(0xF0 | (codepoint >> 18)));
+            output.push_back(
+                static_cast<char>(0x80 | ((codepoint >> 12) & 0x3F)));
+            output.push_back(
+                static_cast<char>(0x80 | ((codepoint >> 6) & 0x3F)));
+            output.push_back(
+                static_cast<char>(0x80 | (codepoint & 0x3F)));
+        }
+    }
+
     static double default_clock() {
         return std::chrono::duration<double>(
                    std::chrono::system_clock::now().time_since_epoch())
