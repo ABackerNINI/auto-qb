@@ -2,7 +2,7 @@ key: cpp-build-pipeline
 topic: cpp-build-pipeline
 plan: memory-bank/plans/26-12-25-2319-plan-cpp-build-pipeline.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: toolchain-doctor
@@ -26,9 +26,9 @@ steps:
   evidence: cpp.package 产出自包含 zip（含 DLL/静态资源/许可/版本/README，解压版 --version 与 CRC 冒烟通过）；验收脚本 5000 种子门槛保持 blocked 不假绿
   updated: 2026-12-26 01:00
 - id: clean-clone-verify
-  state: blocked
-  evidence: 跨 clone 写操作绝对禁止，且在线 CI 双端实跑依赖当前不可达的 GitHub；本机已在当前 clone 完成零手工环境变量全链路验证，干净 clone 与在线双端待有授权/网络时补验
-  updated: 2026-12-26 01:00
+  state: done
+  evidence: 'C: 原生干净克隆离线全链路 + wb-c1 Windows 在线全链路 CTest 33/33 + 远程 Docker auto-qb-cpp-linux-verify Linux CI 同款在线 CTest 33/33 与 coverage-gate PASS(core 90.16%/peripheral 88.19%); 4 项计划外 C++ 缺陷已修复并双端验证; 容器口径已落盘'
+  updated: 2026-12-26 03:29
 events:
 - time: 2026-12-25 23:24
   command: kb.wrap
@@ -75,5 +75,35 @@ events:
   step: ''
   from: ''
   to: 修复跨克隆离线快照 EOL 失配（nlohmann-json/usage 规范 LF 并重算 SHA256SUMS）+ doctor 在线探针改 baseline README.md，新增 git blob 规范 LF 与探针守阵单测
+- time: 2026-12-26 02:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '跨 clone 授权后统一 11 个 develop 克隆并完成 cpp.doctor，wb-c2 试验通过；Z:\R 干净克隆受 VMware UNC 限制无法 MSVC 编译，C: 原生干净克隆隔离缓存完成离线全链路；在线全链路实跑修复 doctor 在线 binary cache 目录缺失与 configure 离线→在线 toolchain/manifest 缓存残留，补 2 条回归单测；在线 registry+源码构建与离线路径均通过，仅 3 项已入池 Windows 既有 CTest 失败'
+- time: 2026-12-26 02:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '本批分批评审 1 轮 2 条发现（major: 单测跨平台 detect_linux 未 mock；minor: 离线→在线 CMAKE_PREFIX_PATH 缓存残留）均已修复并自查闭合，工具链单测与全量闸门绿；在线全链路实测通过，零发现阻塞'
+- time: 2026-12-26 02:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 用户确认 Z:\R 挂载方式不可改，正式以 C:/Projects/workbuddy/auto-qb-clean-clone-verify（422876626 + 隔离缓存 + 零手配环境变量）作为 clean-clone-verify 落点，Z:\R 仅保留 UNC/慢速小文件取证；clean-clone-verify 剩余阻塞收敛为 CI 双端同脚本实跑全绿（含 Windows 3 项已入池 CTest 失败是否复现）
+- time: 2026-12-26 03:04
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 利用远程 Docker 独立容器 auto-qb-cpp-linux-verify（Ubuntu 24.04 + GCC 13 + baseline vcpkg，直连 GitHub）实跑 CI Linux 端同款 cpp.verify 与覆盖率门：在线 10 包解析与构建、doctor/configure/build 全通；暴露两处计划外既有 C++ 缺陷（http_client.hpp 缺 cstdint 头文件致 GCC 13 编译失败；app_web 持久化 dump 断言失败），按范围守恒未改主仓，待用户裁定入池/修复
+- time: 2026-12-26 03:29
+  command: kb.step
+  step: clean-clone-verify
+  from: blocked
+  to: done
+- time: 2026-12-26 03:29
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复 4 项 C++ 双端缺陷（cstdint 头文件、relocate POSIX 路径大小写折叠、config_persistence Windows YAML 反斜杠转义崩溃、app_web JSON 路径断言与特权权限探针），Windows 在线与 Docker Linux CI 同款全链路 CTest 33/33、coverage-gate PASS，clean-clone-verify 收口 Done；验证容器口径落盘 run-remote-docker-testbed.md；评审 r2 零发现闭合
 hold: ''
-checksum: 5c9e43f91468f0cbf351e5d617e3369d7d4f2357c447a4a72437326dfaa10822
+checksum: 454c1c3f9a22b0de6e3629219fed0547a1725e6c8d0242e5159319cabbea7903

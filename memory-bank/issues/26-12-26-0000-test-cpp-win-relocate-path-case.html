@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-26-0000-cpp-win-relocate-path-case.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="Windows CTest relocate 路径大小写敏感断言失败">
 <meta name="issue-summary" content="test_relocate.cpp:285 在 Windows 上断言 /Data/Show 与 /data/show 不等，与构建流程改造无关">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-26-0000-test-cpp-win-relocate-path-case</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-26 00:00</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -146,11 +146,13 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-26 00:00 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-26 — 状态 Open → Done（kb.status）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-26 03:22 消失（Windows 与 Docker Linux 两端 CTest 均 33/33 全绿）。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><b>实际修法</b>：<code>src-cpp/modules/relocate/src/module.cpp</code> 的 <code>RelocateModule::normalize_for_compare()</code> 去掉 <code>#if defined(_WIN32)</code> 下无条件 <code>fold=true</code>，统一按 <code>is_windows_style(raw_norm)</code> 决定是否大小写折叠：Windows 风格与 UNC 路径仍折叠，POSIX 路径双端大小写敏感。<code>src-cpp/tests/unit/test_relocate.cpp</code> 补 UNC 判等断言锁定语义。</p>
+  <p><b>验证方式</b>：Windows 在线全链路 <code>commands run cpp.verify -- --online</code> 与 Docker Linux CI 同款 <code>tools/build/verify.py --preset linux-release --online --parallel 2</code>，CTest 均 33/33 通过。</p>
 </section>
 
 <footer>

@@ -28,3 +28,41 @@
   产品卷语义/搬迁闸门片假红 + junction 不可建, 已从候选撤回并留守卫(Z: 永不入列)——
   实例根回落本地 %TEMP% 即正确; 内存盘共享只喂纯写面(real.seed 大种子 / sim root /
   真机搬迁 junction 探针)。
+
+## C++ Linux CI 复验容器 `auto-qb-cpp-linux-verify` (2026-12-26)
+
+> 用途: 在本机复现 `.github/workflows/ci.yml` 的 `cpp-skeleton`(ubuntu-24.04 / GCC 13)与
+> `cpp-coverage` 两 job, 用与本地 `cpp.verify` 同一份 `tools/build/` 脚本跑 Linux 端;
+> 与 Python 测试三面专用的 `auto-qb-testbed` 容器分开, 互不污染。
+> 触发: C++ Linux CI, GCC 13, cpp.verify, vcpkg, VCPKG_ROOT, auto-qb-cpp-linux-verify
+
+- **容器**: 独立常驻容器 `auto-qb-cpp-linux-verify`, 基底 `auto-qb-testbed:48e6fda6`
+  (Ubuntu 24.04.5, 与 CI `ubuntu-24.04` 对齐); 启动 `docker run -d --name
+  auto-qb-cpp-linux-verify auto-qb-testbed:48e6fda6 sleep infinity`。容器直连 GitHub,
+  无需代理(与本机 Windows 需付费代理形成对照)。
+- **一次性工具链**(对齐 CI: apt 装 ninja/g++-13/gcc-13/libssl-dev, runner 预装 cmake/pkg-config):
+  `DEBIAN_FRONTEND=noninteractive apt-get install -y ninja-build g++-13 gcc-13 libssl-dev
+  cmake pkg-config curl zip unzip tar` (缺 `zip/unzip` 时 `bootstrap-vcpkg.sh` 直接报
+  `Could not find zip`)。
+- **vcpkg baseline**: `git clone -q https://github.com/microsoft/vcpkg.git /tmp/vcpkg &&
+  git -C /tmp/vcpkg checkout 989f06315183e19eab89fec6727d81442cc5a413 &&
+  /tmp/vcpkg/bootstrap-vcpkg.sh -disableMetrics` (与 `src-cpp/vcpkg.json` 的
+  `builtin-baseline` 同源; 实测 tool 版本 2026-11-30-43a535d19973ad34883828ded8ccac274e6905ed)。
+- **代码面**: tar 流推送运行方工作树(含未提交 WIP)到 `/root/auto-qb-cpp-verify`, 排除
+  `src-cpp/build`、`src-cpp/vcpkg_installed`、`src-cpp/vendor`、`__pycache__`:
+  `tar -cf - --exclude=... src-cpp src pyproject.toml | docker exec -i
+  auto-qb-cpp-linux-verify bash -lc 'mkdir -p /root/auto-qb-cpp-verify && tar -xf - -C
+  /root/auto-qb-cpp-verify'`。容器零 bind mount, 与 `test.linux` 同口径。
+- ⚠ **VCPKG_ROOT 注入坑**: Docker Desktop 会向 `docker exec` 自动注入宿主
+  `VCPKG_ROOT=C:/Users/movef/AppData/Local/Temp/vcpkg`, 且 `docker exec -e
+  VCPKG_ROOT=/tmp/vcpkg` **不生效**(doctor 报「找不到 vcpkg」)。必须用命令内行内赋值:
+  `VCPKG_ROOT=/tmp/vcpkg python3 tools/build/verify.py --preset linux-release --online
+  --parallel 2`。
+- **CI 同款命令**: `cpp-skeleton` 即上述 `verify.py --preset linux-release --online
+  --parallel 2`(7 步: doctor/configure/build/ctest/verify_golden/dependency_guard/version_smoke);
+  `cpp-coverage` 为 `doctor.py --preset linux-release --online` →
+  `configure.py --preset linux-release --online -- -DCMAKE_BUILD_TYPE=Debug
+  -DAUTO_QB_ENABLE_COVERAGE=ON` → `build.py` → `test.py` →
+  `cmake --build build/linux-release --target coverage-gate`。
+- **口径与边界**: 容器内改动只用于探明问题, **交付修复必须落主仓**; 该容器可在提交前
+  预验 Linux 端, 但不替代 GitHub Actions 上传的 `env.json` artifact 对账与真实 CI 放行。

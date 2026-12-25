@@ -432,3 +432,53 @@ def test_verify_runs_all_seven_steps(tmp_path, monkeypatch):
     assert verify.main(["--preset", "windows-msvc"]) == 0
     assert calls == ["doctor", "configure", "build", "ctest", "verify_golden",
                      "dependency_guard", "version_smoke"]
+
+
+def test_doctor_build_env_creates_binary_cache_online(tmp_path, monkeypatch):
+    cache = tmp_path / "cache"
+    cpp_dir = tmp_path / "src-cpp"
+    (cpp_dir / "build" / "windows-msvc").mkdir(parents=True)
+    vcpkg = tmp_path / "vcpkg"
+    (vcpkg / "scripts" / "buildsystems" / "vcpkg.cmake").parent.mkdir(parents=True)
+    (vcpkg / "scripts" / "buildsystems" / "vcpkg.cmake").touch()
+    manifest = cpp_dir / "vcpkg.json"
+    manifest.write_bytes(b'{"name":"auto-qb"}')
+    (cpp_dir / "CMakePresets.json").write_text(
+        json.dumps({"configurePresets": [{"name": "windows-msvc"}]}), encoding="utf-8")
+    detected = {
+        "cmake": tmp_path / "cmake.exe", "ninja": tmp_path / "ninja.exe",
+        "compiler": tmp_path / "cl.exe", "vcpkg_root": vcpkg, "dev_env": {},
+    }
+    monkeypatch.setattr(doctor, "CPP_DIR", cpp_dir)
+    monkeypatch.setattr(doctor, "VCPKG_JSON", manifest)
+    monkeypatch.setattr(doctor, "shared_cache_root", lambda: cache)
+    monkeypatch.setattr(doctor, "read_baseline", lambda: doctor.EXPECTED_BASELINE)
+    monkeypatch.setattr(doctor, "detect_windows", lambda: detected)
+    monkeypatch.setattr(doctor, "detect_linux", lambda: detected)
+    monkeypatch.setattr(doctor, "vcpkg_version", lambda _root: "2026-09-26")
+    monkeypatch.setattr(doctor, "network_available", lambda: True)
+    env = doctor.build_env(types.SimpleNamespace(preset="windows-msvc", triplet="",
+                                                  online=False, offline=False))
+    assert env["dependency_source"] == "online"
+    binary_cache = Path(env["binary_cache"])
+    assert binary_cache.is_dir()
+    assert binary_cache == cache / "vcpkg-binary-cache"
+
+
+def test_configure_online_clears_stale_offline_manifest_mode(tmp_path, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(configure.subprocess, "run",
+                        lambda cmd, **kw: seen.update(cmd=cmd, env=kw["env"]) or
+                        types.SimpleNamespace(returncode=0))
+    env = {
+        "os": "windows", "preset": "windows-msvc", "cmake": str(tmp_path / "cmake.exe"),
+        "ninja": str(tmp_path / "ninja.exe"), "installed_bin": str(tmp_path / "bin"),
+        "toolchain_file": str(tmp_path / "vcpkg.cmake"), "vcpkg_root": str(tmp_path / "vcpkg"),
+        "manifest_dir": str(tmp_path / "manifest"), "binary_cache": str(tmp_path / "cache"),
+        "dependency_source": "online", "registry_source": "github", "dev_env": {},
+    }
+    assert configure.cmake_configure(env, []) == 0
+    assert f"-DCMAKE_TOOLCHAIN_FILE={env['toolchain_file']}" in seen["cmd"]
+    assert "-U" in seen["cmd"] and "VCPKG_MANIFEST_MODE" in seen["cmd"]
+    assert "-U" in seen["cmd"] and "CMAKE_PREFIX_PATH" in seen["cmd"]
+    assert "-DVCPKG_MANIFEST_MODE=OFF" not in seen["cmd"]

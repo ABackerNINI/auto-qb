@@ -532,6 +532,10 @@ def build_env(args: argparse.Namespace) -> dict[str, object]:
             raise DoctorError("GitHub baseline 不可达且受控离线快照缺失/未就绪 —— 无法继续")
 
     cache = shared_cache_root()
+    # vcpkg 要求 VCPKG_DEFAULT_BINARY_CACHE 指向已存在的目录，在线 manifest install
+    # 首次在干净机器上运行时不会有任何离线解压步骤替我们建好它。
+    binary_cache = cache / "vcpkg-binary-cache"
+    binary_cache.mkdir(parents=True, exist_ok=True)
     build_root = (CPP_DIR / "build").resolve()
     build_dir = (build_root / preset).resolve()
     if build_root not in build_dir.parents:
@@ -586,7 +590,7 @@ def build_env(args: argparse.Namespace) -> dict[str, object]:
         "manifest_dir": str(manifest_dir),
         "vcpkg_configuration": str(vcpkg_configuration) if vcpkg_configuration else "",
         "downloads_dir": str(downloads_dir) if downloads_dir and downloads_dir.is_dir() else "",
-        "binary_cache": str(cache / "vcpkg-binary-cache"),
+        "binary_cache": str(binary_cache),
         "config_file": str(env_path),
         "dev_env": detected["dev_env"],
     }

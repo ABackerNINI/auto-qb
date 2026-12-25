@@ -623,6 +623,13 @@ std::string read_persistence_file(const fs::path& path) {
     return buffer.str();
 }
 
+// Persisted/preview YAML is emitted via nlohmann::json::dump(), which escapes
+// backslashes in Windows paths. Match the serialized string literal so path
+// assertions are equivalent on POSIX and Windows and do not silently pass.
+std::string json_quoted(const std::string& value) {
+    return WebJson(value).dump();
+}
+
 WebJson persistence_initial_tree() {
     return WebJson::parse(R"JSON({
       "config": {
@@ -852,11 +859,15 @@ void test_config_persistence_save_backup_restore_and_http() {
     CHECK(saved_text.find("old-web-token") != std::string::npos);
     CHECK(saved_text.find("new-user") != std::string::npos);
     CHECK(saved_text.find("old-user") == std::string::npos);
-    CHECK(saved_text.find(new_data_dir.string()) == std::string::npos);
-    CHECK(saved_text.find(new_state_file.string()) == std::string::npos);
+    CHECK(saved_text.find(json_quoted(new_data_dir.string())) ==
+          std::string::npos);
+    CHECK(saved_text.find(json_quoted(new_state_file.string())) ==
+          std::string::npos);
     CHECK(saved_text.find("/container-downloads") == std::string::npos);
-    CHECK(saved_text.find(old_data_dir.string()) != std::string::npos);
-    CHECK(saved_text.find(old_state_file.string()) != std::string::npos);
+    CHECK(saved_text.find(json_quoted(old_data_dir.string())) !=
+          std::string::npos);
+    CHECK(saved_text.find(json_quoted(old_state_file.string())) !=
+          std::string::npos);
     CHECK(saved_text.find("\"path_map\": []") != std::string::npos);
 
     CHECK(harness.processor->full_config() != nullptr);
@@ -1154,6 +1165,26 @@ void test_config_persistence_invalid_mask_write_failure_and_reload() {
                         fs::perms::owner_read | fs::perms::owner_exec,
                         permission_error);
 
+        // Linux root and Windows elevated Administrator bypass read-only
+        // directory permissions. Probe whether the restriction actually
+        // blocks temp-file creation; if not, reserve the validation temp name
+        // with a directory so write_text_file() fails with EISDIR /
+        // ACCESS_DENIED regardless of privileges. All assertions below stay
+        // intact: the write must fail and leave the original file untouched.
+        const fs::path probe = path.parent_path() / ".permission-probe.tmp";
+        {
+            std::ofstream probe_out(probe, std::ios::binary | std::ios::trunc);
+        }
+        if (fs::exists(probe)) {
+            std::error_code remove_error;
+            fs::remove(probe, remove_error);
+            const fs::path validate_blocker =
+                path.parent_path() / (".config.yml.validate.tmp");
+            std::error_code blocker_error;
+            fs::create_directory(validate_blocker, blocker_error);
+            CHECK(!blocker_error);
+        }
+
         CommandHarness harness(
             nullptr, nullptr, false, path.string(), data.string());
         const std::string id = harness.submit(
@@ -1161,13 +1192,19 @@ void test_config_persistence_invalid_mask_write_failure_and_reload() {
         harness.process_and_complete(id);
         const auto result = harness.web->command_result(id);
         if (result.status != "failed" ||
-            result.result.value("http_status", 0) < 500) {
+            result.result.value("http_status", 0) < 500 ||
+            result.result.value("error_code", std::string()) !=
+                "config_write_failed" ||
+            result.result.value("persisted", true)) {
             std::cerr << "DEBUG_WRITE_FAIL status=" << result.status
                       << " error=" << result.error
                       << " result=" << result.result.dump() << "\n";
         }
         CHECK_EQ(result.status, std::string("failed"));
         CHECK(result.result.value("http_status", 0) >= 500);
+        CHECK_EQ(result.result.value("error_code", std::string()),
+                 std::string("config_write_failed"));
+        CHECK_EQ(result.result.value("persisted", true), false);
         for (const auto& entry :
              std::filesystem::recursive_directory_iterator(dir)) {
             if (entry.is_regular_file()) {
@@ -1372,8 +1409,8 @@ void test_config_preview_is_read_only_and_uses_save_semantics() {
     CHECK(yaml.find("\"schema_version\": 8") != std::string::npos);
     // R-level fields are restored in the preview text, while the diff still
     // reports the requested path and its restart impact.
-    CHECK(yaml.find(old_data.string()) != std::string::npos);
-    CHECK(yaml.find(new_data.string()) == std::string::npos);
+    CHECK(yaml.find(json_quoted(old_data.string())) != std::string::npos);
+    CHECK(yaml.find(json_quoted(new_data.string())) == std::string::npos);
     CHECK(preview["changes"].is_array());
     bool saw_data_change = false;
     for (const auto& change : preview["changes"]) {
@@ -1397,7 +1434,8 @@ void test_config_preview_is_read_only_and_uses_save_semantics() {
         std::istreambuf_iterator<char>());
     CHECK(disk_text.find("8080") != std::string::npos);
     CHECK(disk_text.find("8081") == std::string::npos);
-    CHECK(disk_text.find(new_data.string()) == std::string::npos);
+    CHECK(disk_text.find(json_quoted(new_data.string())) ==
+          std::string::npos);
     CHECK_EQ(harness.processor->full_config()->web.port,
              memory_port_before);
 

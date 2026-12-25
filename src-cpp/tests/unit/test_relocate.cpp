@@ -282,6 +282,7 @@ void test_path_helpers() {
     CHECK(!RelocateModule::same_volume("C:/a", "D:/b"));
     CHECK(!RelocateModule::same_volume("//s1/share/a", "//s2/share/a"));
     CHECK(RelocateModule::paths_equal(R"(C:\Shows\Foo)", "c:/shows/foo"));
+    CHECK(RelocateModule::paths_equal(R"(\\Server\Share\Shows)", "//server/share/shows"));
     CHECK(!RelocateModule::paths_equal("/Data/Show", "/data/show"));
     CHECK(RelocateModule::within("C:/Shows", "C:/Shows/2024/ep.mkv"));
     CHECK(!RelocateModule::within("C:/Shows", "C:/ShowsArchive/ep.mkv"));

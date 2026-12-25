@@ -119,10 +119,12 @@ int main() {
     const auto data_dir = base / "data";
     std::filesystem::create_directories(data_dir);
     const auto config_path = base / "config.yml";
+    // Double-quoted YAML treats backslashes as escape sequences (e.g. \U in
+    // C:\Users\...), so embed generic paths with forward slashes instead.
     const std::string valid_yaml =
         "config:\n"
-        "  data_dir: \"" + data_dir.string() + "\"\n"
-        "  state_file: \"" + (data_dir / "state.json").string() + "\"\n"
+        "  data_dir: \"" + data_dir.generic_string() + "\"\n"
+        "  state_file: \"" + (data_dir / "state.json").generic_string() + "\"\n"
         "  qbittorrent:\n"
         "    host: 127.0.0.1\n"
         "    port: 8080\n";

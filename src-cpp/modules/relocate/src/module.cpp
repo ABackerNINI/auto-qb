@@ -138,12 +138,10 @@ bool RelocateModule::is_unc_path(const std::string& normalized) {
 }
 
 std::string RelocateModule::normalize_for_compare(const std::string& path) {
+    // Case folding applies to Windows-style paths (drive letter or UNC) on
+    // every platform; POSIX-style paths remain case-sensitive everywhere.
     const std::string raw_norm = normalize_path(path, false);
-#if defined(_WIN32)
-    const bool fold = true;
-#else
     const bool fold = is_windows_style(raw_norm);
-#endif
     return normalize_path(path, fold);
 }
 

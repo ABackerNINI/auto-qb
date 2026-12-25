@@ -3,13 +3,23 @@ topic: cpp-win-app-web-assertions
 plan: ''
 issues:
 - memory-bank/issues/26-12-26-0001-test-cpp-win-app-web-assertions.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-26 00:01
-events: []
+  state: done
+  evidence: test_app_web.cpp json_quoted 匹配 JSON 转义路径 + 特权权限探针与 .validate.tmp 目录占位 + config_write_failed/persisted=false 断言；Windows 在线 CTest 33/33 + Docker Linux CTest 33/33 + coverage-gate PASS
+  updated: 2026-12-26 03:30
+events:
+- time: 2026-12-26 03:30
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-26 03:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: json_quoted 路径断言、特权权限探针与 .validate.tmp 占位、config_write_failed/persisted=false 断言，双端 CTest 33/33 与 coverage-gate PASS，issue Done
 hold: ''
-checksum: 3cbde8b4bb57e991b40d83d6dbbba5e3fdf07fcb859670dd1c3f5dd92935f8ef
+checksum: 361241f26465b0604c0f97440d8665c39ef600f6b31ea35b17803807f7289f5d

@@ -3,13 +3,23 @@ topic: cpp-win-config-persistence-crash
 plan: ''
 issues:
 - memory-bank/issues/26-12-26-0000-test-cpp-win-config-persistence-crash.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-26 00:00
-events: []
+  state: done
+  evidence: test_config_persistence.cpp 改用 generic_string() 规避 YAML 双引号 \U 转义崩溃；Windows 在线 CTest 33/33 + Docker Linux CTest 33/33 全绿
+  updated: 2026-12-26 03:30
+events:
+- time: 2026-12-26 03:30
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-26 03:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: test_config_persistence.cpp 使用 generic_string() 修复 Windows YAML \U 转义 abort(0xc0000409)，双端 CTest 33/33 全绿，issue Done
 hold: ''
-checksum: 335cbd5a9981f4db6b2b45291085732ffdb30c1e6ffeb089c24916f903724ac7
+checksum: 818b55681327aaf76490895ff978bd2760f9d5e55130c271f8d2a8e9e3b95343

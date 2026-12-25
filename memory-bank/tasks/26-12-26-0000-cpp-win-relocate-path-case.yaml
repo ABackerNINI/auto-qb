@@ -3,13 +3,23 @@ topic: cpp-win-relocate-path-case
 plan: ''
 issues:
 - memory-bank/issues/26-12-26-0000-test-cpp-win-relocate-path-case.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-26 00:00
-events: []
+  state: done
+  evidence: normalize_for_compare 按 is_windows_style 决定是否大小写折叠，POSIX 路径双端大小写敏感；Windows 在线 CTest 33/33 + Docker Linux CTest 33/33 全绿
+  updated: 2026-12-26 03:30
+events:
+- time: 2026-12-26 03:30
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-26 03:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: normalize_for_compare 按路径风格决定是否大小写折叠，POSIX 路径双端大小写敏感，补 UNC 断言，双端 CTest 33/33 全绿，issue Done
 hold: ''
-checksum: 03925d41c3a794ad6ab63ba3c904aa369089a9fb8b2174f336593b30b00eb3fa
+checksum: 88306303f9a3a59088d04b631dad027109aed89f1e334d61bb3e7d5d18f5d5c6

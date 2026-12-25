@@ -7,9 +7,9 @@
 <title>auto-qb C++ 多机固定构建与部署流程改造计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="cpp-build-pipeline">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-25-2319">
-<meta name="doc-updated" content="26-12-26-0100">
+<meta name="doc-updated" content="26-12-26-0329">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-25-2319-cpp-build-pipeline.yaml">
 <meta name="doc-see" content="memory-bank/reports/26-12-25-2140-report-cpp-core-rewrite-handoff.html, memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html, memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml">
 <style>
@@ -73,7 +73,7 @@
 <h1>auto-qb C++ 多机固定构建与部署流程改造计划</h1>
 <p class="lede">本篇只回答：在多台机器并行开发下，如何把 <code>src-cpp/</code> 的「机器初始化 → 依赖 → 构建 → 验证 → 打包部署」从手工拼装改造成单一 manifest、自动探测、离线可回退、本地与 CI 同源的固定流程；不改性能与 webui 阻塞，不动 Python 与红线文件。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-25-2319 · <b>doc-updated</b> 26-12-26-0100 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-25-2319 · <b>doc-updated</b> 26-12-26-0329 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling 3 轮（Q1–Q12 全拍板，见 §06）；交接报告 <code>26-12-25-2140</code>、主计划 <code>26-12-24-0523</code>、任务档案 <code>cpp-core-rewrite</code>；本机 VS 18 与交接克隆 <code>.vcpkg-work/</code> 只读取证。
 </div>
 

@@ -95,6 +95,11 @@ def cmake_configure(env: dict[str, object], extra: list[str]) -> int:
         if cache.is_file() and "Z_VCPKG_CHECK_MANIFEST_MODE:INTERNAL=ON" in cache.read_text(
                 encoding="utf-8", errors="replace"):
             cmd += ["-U", "Z_VCPKG_CHECK_MANIFEST_MODE"]
+    else:
+        # 从离线预编译切回在线时，清掉缓存里的 VCPKG_MANIFEST_MODE=OFF，并显式
+        # 给定 FILEPATH 类型的 toolchain（preset 的 UNINITIALIZED 缓存项不会被 CMake 重新加载）。
+        cmd += [f"-DCMAKE_TOOLCHAIN_FILE={env['toolchain_file']}",
+                "-U", "VCPKG_MANIFEST_MODE", "-U", "CMAKE_PREFIX_PATH"]
     cmd += extra
     print(f"[cpp.configure] $ {' '.join(cmd)}", flush=True)
     print(f"[cpp.configure] VCPKG_ROOT={env['vcpkg_root']} manifest_dir={env['manifest_dir']}", flush=True)
