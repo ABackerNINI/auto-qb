@@ -86,6 +86,12 @@ public:
 
     WebCommandProcessResult process(const contracts::WebCommand& command);
 
+    // Read-only configuration preview.  It reuses merge/mask/validation/diff
+    // logic but never writes disk, backs up, reloads, or mutates in-memory
+    // processor state.
+    WebCommandProcessResult preview_config(
+        const contracts::WebJson& request_body);
+
     void set_persistence_paths(std::string config_path,
                                std::string backup_dir) {
         config_path_ = std::move(config_path);

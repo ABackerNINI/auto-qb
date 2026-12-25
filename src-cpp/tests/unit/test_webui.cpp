@@ -4,6 +4,10 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iomanip>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -135,6 +139,8 @@ ApiResponse request(WebuiModule& module,
         result = client.Post(path, headers, body, "application/json");
     } else if (method == "PUT") {
         result = client.Put(path, headers, body, "application/json");
+    } else if (method == "HEAD") {
+        result = client.Head(path, headers);
     } else if (method == "DELETE") {
         result = client.Delete(path, headers);
     }
@@ -1010,6 +1016,647 @@ void test_state_rid_view_delta_cache_gzip_and_validation() {
     CHECK(small_gzip.headers.count("Content-Encoding") == 0);
 }
 
+void test_log_err_schema_preview_and_static_files() {
+    namespace fs = std::filesystem;
+
+    const fs::path temp_root =
+        fs::temp_directory_path() /
+        ("auto-qb-webui-parity-" +
+         std::to_string(
+             std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(temp_root);
+    const fs::path log_path = temp_root / "auto-qb.log";
+    {
+        std::ofstream out(log_path, std::ios::binary | std::ios::trunc);
+        out << "2026-12-25 10:00:00 [INFO] auto_qb: start\n"
+               "2026-12-25 10:00:01 [ERROR] auto_qb: something failed\n"
+               "Traceback (most recent call last):\n"
+               "  File x.py line 1\n"
+               "2026-12-25 10:00:02 [WARNING] auto_qb: later\n";
+    }
+
+    WebRuntimeOptions options;
+    options.log_file_path = log_path.string();
+    options.log_format =
+        "%(asctime)s [%(levelname)s] %(name)s: %(message)s";
+    options.errlog_handler =
+        [](const contracts::HttpRequest& request) -> HttpResponse {
+            int after = 0;
+            if (request.query.count("after")) {
+                after = std::stoi(request.query.at("after"));
+            }
+            WebJson items = WebJson::array();
+            for (int seq = 1; seq <= 2; ++seq) {
+                if (seq > after) {
+                    items.push_back({
+                        {"seq", seq},
+                        {"ts", "2026-12-25T10:00:0" + std::to_string(seq)},
+                        {"level", seq == 1 ? "ERROR" : "WARNING"},
+                        {"title", "title-" + std::to_string(seq)},
+                        {"detail", "detail-" + std::to_string(seq)},
+                        {"src", "test"},
+                    });
+                }
+            }
+            WebJson body;
+            body["items"] = std::move(items);
+            body["last"] = 2;
+            HttpResponse response;
+            response.status = 200;
+            response.content_type = "application/json; charset=utf-8";
+            response.body = body.dump();
+            return response;
+        };
+
+    auto web = make_module(0, "secret-token", true, nullptr, options);
+
+    const auto log_all = request(*web, "GET", "/api/log");
+    CHECK_EQ(log_all.status, 200);
+    CHECK(log_all.json["lines"].is_array());
+    // Python filters blank lines; the exception's physical continuation
+    // lines remain separate entries and follow the matching ERROR record.
+    CHECK_EQ(log_all.json["lines"].size(), 5U);
+    CHECK_EQ(log_all.json.value("file", std::string()), log_path.string());
+
+    const auto log_error =
+        request(*web, "GET", "/api/log?level=ERROR&lines=200");
+    CHECK_EQ(log_error.status, 200);
+    CHECK_EQ(log_error.json["lines"].size(), 3U);
+    const auto log_line = [&](std::size_t index) -> std::string {
+        const auto& lines = log_error.json["lines"];
+        if (index >= lines.size()) return "<missing>";
+        const auto& value = lines[index];
+        return value.is_string() ? value.get<std::string>()
+                                 : "<non-string>";
+    };
+    CHECK(log_line(0).find("ERROR") != std::string::npos);
+    CHECK(log_line(1).find("Traceback") != std::string::npos);
+    CHECK(log_line(2).find("File x.py") != std::string::npos);
+
+    const auto zero_lines = request(*web, "GET", "/api/log?lines=0");
+    CHECK_EQ(zero_lines.status, 200);
+    CHECK_EQ(zero_lines.json["lines"].size(), 5U);
+
+    const auto negative_lines =
+        request(*web, "GET", "/api/log?lines=-10");
+    CHECK_EQ(negative_lines.status, 200);
+    CHECK_EQ(negative_lines.json["lines"].size(), 5U);
+
+    const auto bad_lines = request(*web, "GET", "/api/log?lines=abc");
+    CHECK_EQ(bad_lines.status, 400);
+    CHECK_EQ(bad_lines.json.value("code", std::string()),
+             std::string("invalid_lines"));
+
+    const fs::path boundary_log = temp_root / "log-boundary.log";
+    {
+        std::ofstream out(boundary_log,
+                          std::ios::binary | std::ios::trunc);
+        for (int i = 1; i <= 2005; ++i) {
+            out << "2026-12-25 10:00:" << std::setw(2) << std::setfill('0')
+                << (i % 60) << " [INFO] app: boundary-" << i << '\n';
+        }
+    }
+    web->set_log_sources(
+        boundary_log.string(),
+        "%(asctime)s [%(levelname)s] %(name)s: %(message)s");
+
+    const auto min_lines = request(*web, "GET", "/api/log?lines=10");
+    CHECK_EQ(min_lines.status, 200);
+    CHECK_EQ(min_lines.json["lines"].size(), 10U);
+
+    const auto max_lines =
+        request(*web, "GET", "/api/log?lines=2000");
+    CHECK_EQ(max_lines.status, 200);
+    CHECK_EQ(max_lines.json["lines"].size(), 2000U);
+    CHECK(max_lines.json["lines"].front().get<std::string>()
+              .find("boundary-6") != std::string::npos);
+    CHECK(max_lines.json["lines"].back().get<std::string>()
+              .find("boundary-2005") != std::string::npos);
+
+    const auto huge_lines =
+        request(*web, "GET", "/api/log?lines=999999999");
+    CHECK_EQ(huge_lines.status, 200);
+    CHECK_EQ(huge_lines.json["lines"].size(), 2000U);
+
+    web->set_log_sources(
+        boundary_log.string(),
+        "%(asctime)s %(name)s: %(message)s");
+    const auto missing_level_format = request(
+        *web, "GET", "/api/log?level=INFO&lines=2000");
+    CHECK_EQ(missing_level_format.status, 200);
+    CHECK_EQ(missing_level_format.json["lines"].size(), 2000U);
+    CHECK(!missing_level_format.json.value("note", std::string()).empty());
+
+    web->set_log_sources(boundary_log.string(), "[");
+    const auto invalid_regex_format = request(
+        *web, "GET", "/api/log?level=INFO&lines=2000");
+    CHECK_EQ(invalid_regex_format.status, 200);
+    CHECK_EQ(invalid_regex_format.json["lines"].size(), 2000U);
+    CHECK(!invalid_regex_format.json.value("note", std::string()).empty());
+
+    web->set_log_sources(
+        log_path.string(),
+        "%(asctime)s [%(levelname)s] %(name)s: %(message)s");
+
+    const auto err_all = request(*web, "GET", "/api/errlog");
+    CHECK_EQ(err_all.status, 200);
+    CHECK_EQ(err_all.json["items"].size(), 2U);
+    CHECK_EQ(err_all.json.value("last", 0), 2);
+
+    const auto err_after = request(*web, "GET", "/api/errlog?after=1");
+    CHECK_EQ(err_after.status, 200);
+    CHECK_EQ(err_after.json["items"].size(), 1U);
+    CHECK_EQ(err_after.json["items"][0].value("seq", 0), 2);
+
+    const auto negative_after =
+        request(*web, "GET", "/api/errlog?after=-1");
+    CHECK_EQ(negative_after.status, 200);
+    CHECK_EQ(negative_after.json["items"].size(), 2U);
+
+    const auto bad_after = request(*web, "GET", "/api/errlog?after=abc");
+    CHECK_EQ(bad_after.status, 400);
+    CHECK_EQ(bad_after.json.value("code", std::string()),
+             std::string("invalid_after"));
+
+    const auto preview_unavailable = request(
+        *web, "POST", "/api/config/preview",
+        R"({"tree":{"config":{"web":{"port":8081}}}})");
+    CHECK_EQ(preview_unavailable.status, 501);
+    CHECK_EQ(preview_unavailable.json.value("code", std::string()),
+             std::string("config_preview_unavailable"));
+
+    // Schema projection.
+    auto schema_model = std::make_shared<StaticWebReadModel>();
+    WebJson schema_tree = WebJson::parse(R"({
+      "schema_version": 8,
+      "data_dir": "/var/lib/auto-qb",
+      "logging": {"level": "INFO"},
+      "notify": {
+        "min_level": "INFO",
+        "channels": [{"type": "platform", "enabled": true}]
+      },
+      "web": {
+        "host": "127.0.0.1",
+        "token": "plain-secret-token",
+        "transfer": {"targets": [{
+          "name": "qbit",
+          "password": "target-password",
+          "api_key": "target-api-key",
+          "path_map": [{"from": "/downloads", "to": "/data/downloads"}]
+        }]}
+      },
+      "add_episode_tags": ["episode", "shorts"]
+    })");
+    schema_model->set_config_tree(schema_tree);
+
+    WebRuntimeOptions schema_options;
+    schema_options.claimed_config_sections = {
+        {"webui", WebJson::array({"webui"})}};
+    auto schema_web =
+        make_module(0, "secret-token", true, schema_model, schema_options);
+    const auto schema = request(*schema_web, "GET", "/api/config/schema");
+    CHECK_EQ(schema.status, 200);
+    CHECK(schema.json["groups"].is_array());
+    CHECK(schema.json["levels"]["claimed_sections"].contains("webui"));
+    CHECK(schema.body.find("plain-secret-token") == std::string::npos);
+
+    auto json_string = [](const WebJson& object, const char* key) {
+        if (!object.contains(key) || !object.at(key).is_string()) {
+            return std::string();
+        }
+        return object.at(key).get<std::string>();
+    };
+    const WebJson* web_group = nullptr;
+    for (const auto& group : schema.json["groups"]) {
+        if (json_string(group, "key") == "web") web_group = &group;
+    }
+    CHECK(web_group != nullptr);
+    const WebJson* token_field = nullptr;
+    const WebJson* host_field = nullptr;
+    std::function<void(const WebJson&)> find_schema_fields =
+        [&](const WebJson& fields) {
+            if (!fields.is_array()) return;
+            for (const auto& field : fields) {
+                const std::string path = json_string(field, "path");
+                if (path == "web.token") token_field = &field;
+                if (path == "web.host") host_field = &field;
+                if (field.contains("fields")) find_schema_fields(field["fields"]);
+            }
+        };
+    if (web_group) find_schema_fields((*web_group)["fields"]);
+    CHECK(token_field != nullptr);
+    CHECK(host_field != nullptr);
+    if (token_field) {
+        CHECK(token_field->value("sensitive", false));
+        CHECK_EQ(json_string(*token_field, "default"),
+                 std::string(""));
+    }
+    if (host_field) {
+        CHECK_EQ(json_string(*host_field, "type"),
+                 std::string("string"));
+        CHECK_EQ(json_string(*host_field, "default"),
+                 std::string("127.0.0.1"));
+    }
+
+    std::vector<const WebJson*> grouped_fields;
+    std::function<void(const WebJson&)> collect_group_fields =
+        [&](const WebJson& fields) {
+            if (!fields.is_array()) return;
+            for (const auto& field : fields) {
+                grouped_fields.push_back(&field);
+                if (field.contains("fields")) {
+                    collect_group_fields(field["fields"]);
+                }
+            }
+        };
+    collect_group_fields(schema.json["groups"]);
+
+    auto find_group_field = [&](const std::string& wanted) -> const WebJson* {
+        for (const WebJson* field : grouped_fields) {
+            if (json_string(*field, "path") == wanted) return field;
+        }
+        return nullptr;
+    };
+    auto find_flat_field = [&](const std::string& wanted) -> const WebJson* {
+        if (!schema.json["fields"].is_array()) return nullptr;
+        for (const auto& field : schema.json["fields"]) {
+            if (json_string(field, "path") == wanted) return &field;
+        }
+        return nullptr;
+    };
+    auto enum_contains = [](const WebJson& field,
+                           const std::string& value) {
+        if (!field.contains("enum") || !field["enum"].is_array()) return false;
+        for (const auto& item : field["enum"]) {
+            if (item.is_string() && item.get<std::string>() == value) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    CHECK(find_group_field("data_dir") != nullptr);
+    CHECK(find_group_field("data_dir")->value("readonly", false));
+    CHECK(find_group_field("schema_version") != nullptr);
+    CHECK(find_group_field("schema_version")->value("readonly", false));
+
+    const WebJson* log_level = find_group_field("logging.level");
+    CHECK(log_level != nullptr);
+    CHECK(log_level->contains("enum"));
+    CHECK_EQ(log_level->at("enum").size(), 5U);
+    CHECK(enum_contains(*log_level, "DEBUG"));
+    CHECK(enum_contains(*log_level, "CRITICAL"));
+
+    const WebJson* notify_level =
+        find_group_field("notify.min_level");
+    CHECK(notify_level != nullptr);
+    CHECK_EQ(notify_level->at("enum").size(), 3U);
+    CHECK(enum_contains(*notify_level, "INFO"));
+    CHECK(enum_contains(*notify_level, "WARNING"));
+    CHECK(enum_contains(*notify_level, "ERROR"));
+    CHECK(!enum_contains(*notify_level, "DEBUG"));
+    CHECK(!enum_contains(*notify_level, "CRITICAL"));
+
+    CHECK(schema.json["constants"]["notify_levels"].is_array());
+    CHECK_EQ(schema.json["constants"]["notify_levels"].size(), 3U);
+    CHECK_EQ(
+        schema.json["constants"]["notify_levels"][0].get<std::string>(),
+        std::string("INFO"));
+    CHECK(schema.json["constants"]["notify_channels"].is_array());
+    CHECK_EQ(schema.json["constants"]["notify_channels"].size(), 1U);
+    CHECK_EQ(
+        schema.json["constants"]["notify_channels"][0].get<std::string>(),
+        std::string("platform"));
+
+    const WebJson* channels = find_group_field("notify.channels");
+    CHECK(channels != nullptr);
+    CHECK_EQ(json_string(*channels, "type"), std::string("array"));
+    CHECK_EQ(json_string(*channels, "items_type"),
+             std::string("object"));
+    const WebJson* channel_type =
+        find_group_field("notify.channels[].type");
+    CHECK(channel_type != nullptr);
+    CHECK_EQ(channel_type->at("enum").size(), 1U);
+    CHECK(enum_contains(*channel_type, "platform"));
+
+    const WebJson* targets =
+        find_group_field("web.transfer.targets");
+    CHECK(targets != nullptr);
+    CHECK_EQ(json_string(*targets, "type"), std::string("array"));
+    CHECK_EQ(json_string(*targets, "items_type"),
+             std::string("object"));
+
+    const WebJson* target_name =
+        find_group_field("web.transfer.targets[].name");
+    CHECK(target_name != nullptr);
+    const WebJson* target_password =
+        find_group_field("web.transfer.targets[].password");
+    CHECK(target_password != nullptr);
+    CHECK(target_password->value("sensitive", false));
+    const WebJson* target_api_key =
+        find_group_field("web.transfer.targets[].api_key");
+    CHECK(target_api_key != nullptr);
+    CHECK(target_api_key->value("sensitive", false));
+
+    const WebJson* path_map =
+        find_group_field("web.transfer.targets[].path_map");
+    CHECK(path_map != nullptr);
+    CHECK_EQ(json_string(*path_map, "type"), std::string("array"));
+    CHECK_EQ(json_string(*path_map, "items_type"),
+             std::string("object"));
+    const WebJson* path_from =
+        find_group_field("web.transfer.targets[].path_map[].from");
+    CHECK(path_from != nullptr);
+    const WebJson* path_to =
+        find_group_field("web.transfer.targets[].path_map[].to");
+    CHECK(path_to != nullptr);
+
+    const WebJson* tags = find_group_field("add_episode_tags");
+    CHECK(tags != nullptr);
+    CHECK_EQ(json_string(*tags, "items_type"), std::string("string"));
+
+    for (const std::string path : {
+             "web.transfer.targets[].password",
+             "web.transfer.targets[].api_key",
+             "web.transfer.targets[].path_map[].from",
+             "notify.channels[].type",
+             "notify.min_level",
+             "schema_version"}) {
+        const WebJson* flat = find_flat_field(path);
+        CHECK(flat != nullptr);
+        if (!flat) continue;
+        CHECK(flat->contains("path"));
+        CHECK_EQ(json_string(*flat, "path"), path);
+    }
+    const WebJson* flat_password =
+        find_flat_field("web.transfer.targets[].password");
+    CHECK(flat_password != nullptr);
+    CHECK(flat_password->value("sensitive", false));
+    const WebJson* flat_channel_type =
+        find_flat_field("notify.channels[].type");
+    CHECK(flat_channel_type != nullptr);
+    CHECK(flat_channel_type->contains("enum"));
+    CHECK_EQ(flat_channel_type->at("enum").size(), 1U);
+    const WebJson* flat_path_map =
+        find_flat_field("web.transfer.targets[].path_map");
+    CHECK(flat_path_map != nullptr);
+    CHECK_EQ(json_string(*flat_path_map, "items_type"),
+             std::string("object"));
+
+    // Static files, SPA fallback, traversal and HEAD.
+    const fs::path static_root = temp_root / "static";
+    const fs::path atlas = static_root / "atlas";
+    fs::create_directories(atlas / "assets");
+    {
+        std::ofstream out(static_root / "index.html",
+                         std::ios::binary | std::ios::trunc);
+        out << "<html>root spa</html>";
+    }
+    {
+        std::ofstream out(atlas / "index.html",
+                         std::ios::binary | std::ios::trunc);
+        out << "<html>atlas __AQB_V__</html>";
+    }
+    {
+        std::ofstream out(atlas / "assets" / "app.js",
+                         std::ios::binary | std::ios::trunc);
+        out << "console.log('atlas');";
+    }
+    {
+        std::ofstream out(static_root / ".hidden",
+                         std::ios::binary | std::ios::trunc);
+        out << "hidden";
+    }
+    const fs::path outside_file = temp_root / "outside.txt";
+    {
+        std::ofstream out(outside_file,
+                         std::ios::binary | std::ios::trunc);
+        out << "outside secret";
+    }
+
+    WebRuntimeOptions static_options;
+    static_options.static_dir = static_root.string();
+    auto static_web =
+        make_module(0, "secret-token", true, nullptr, static_options);
+
+    const auto root_redirect = request(*static_web, "GET", "/");
+    CHECK_EQ(root_redirect.status, 307);
+    CHECK_EQ(response_header(root_redirect.headers, "Location"),
+             std::string("/atlas/"));
+
+    const std::string static_version =
+        static_web->static_fingerprint();
+    CHECK(!static_version.empty());
+
+    const auto atlas_index = request(*static_web, "GET", "/atlas/");
+    CHECK_EQ(atlas_index.status, 200);
+    CHECK(atlas_index.body.find("atlas") != std::string::npos);
+    CHECK(atlas_index.body.find("__AQB_V__") == std::string::npos);
+    CHECK(atlas_index.body.find(static_version) != std::string::npos);
+    CHECK_EQ(response_header(atlas_index.headers, "Cache-Control"),
+             std::string("no-cache"));
+
+    const auto atlas_nested_route =
+        request(*static_web, "GET", "/atlas/client/route");
+    CHECK_EQ(atlas_nested_route.status, 200);
+    CHECK(atlas_nested_route.body.find("atlas") != std::string::npos);
+    CHECK(atlas_nested_route.body.find("root spa") ==
+          std::string::npos);
+
+    const fs::path app_asset_path = atlas / "assets" / "app.js";
+    const auto asset =
+        request(*static_web, "GET",
+                "/atlas/assets/app.js?v=" + static_version);
+    CHECK_EQ(asset.status, 200);
+    CHECK(asset.body.find("atlas") != std::string::npos);
+    CHECK(response_header(asset.headers, "Content-Type")
+              .find("javascript") != std::string::npos);
+    CHECK(!response_header(asset.headers, "ETag").empty());
+    CHECK_EQ(response_header(asset.headers, "Cache-Control"),
+             std::string("public, max-age=31536000, immutable"));
+    const std::string original_asset_body = asset.body;
+
+    const auto stale_version_asset =
+        request(*static_web, "GET", "/atlas/assets/app.js?v=stale");
+    CHECK_EQ(stale_version_asset.status, 200);
+    CHECK_EQ(response_header(stale_version_asset.headers,
+                             "Cache-Control"),
+             std::string("no-cache"));
+
+    const std::string asset_etag =
+        response_header(asset.headers, "ETag");
+    const auto conditional_asset = request(
+        *static_web, "GET",
+        "/atlas/assets/app.js?v=" + static_version, "",
+        {{"If-None-Match", asset_etag}});
+    CHECK_EQ(conditional_asset.status, 304);
+    CHECK(conditional_asset.body.empty());
+
+    const auto head_asset =
+        request(*static_web, "HEAD", "/atlas/assets/app.js");
+    CHECK_EQ(head_asset.status, 200);
+    CHECK(head_asset.body.empty());
+    CHECK_EQ(response_header(head_asset.headers, "Content-Length"),
+             std::to_string(asset.body.size()));
+    CHECK_EQ(response_header(head_asset.headers, "ETag"), asset_etag);
+    CHECK(!response_header(head_asset.headers, "Last-Modified").empty());
+
+    // F13: changing the contents of an existing hashed asset must change
+    // the fingerprint; a constant/name-only version would fail the new
+    // immutable URL and HTML substitution assertions.  The production
+    // mount computes once, so the test explicitly exercises rescan/reload.
+    {
+        std::ofstream changed(app_asset_path,
+                              std::ios::binary | std::ios::trunc);
+        changed << "console.log('content-changed-after-r2');";
+    }
+    static_web->set_static_dir(static_root.string());
+    const std::string changed_version =
+        static_web->static_fingerprint();
+    CHECK(!changed_version.empty());
+    CHECK(changed_version != static_version);
+
+    const auto changed_asset = request(
+        *static_web, "GET",
+        "/atlas/assets/app.js?v=" + changed_version);
+    CHECK_EQ(changed_asset.status, 200);
+    CHECK(changed_asset.body != original_asset_body);
+    CHECK(changed_asset.body.find("content-changed-after-r2") !=
+          std::string::npos);
+    CHECK_EQ(response_header(changed_asset.headers, "Cache-Control"),
+             std::string("public, max-age=31536000, immutable"));
+
+    const auto previous_version_asset = request(
+        *static_web, "GET",
+        "/atlas/assets/app.js?v=" + static_version);
+    CHECK_EQ(previous_version_asset.status, 200);
+    CHECK(previous_version_asset.body.find(
+              "content-changed-after-r2") != std::string::npos);
+    CHECK_EQ(response_header(previous_version_asset.headers,
+                             "Cache-Control"),
+             std::string("no-cache"));
+
+    const auto changed_index = request(*static_web, "GET", "/atlas/");
+    CHECK_EQ(changed_index.status, 200);
+    CHECK(changed_index.body.find("__AQB_V__") ==
+          std::string::npos);
+    CHECK(changed_index.body.find(changed_version) !=
+          std::string::npos);
+    CHECK(changed_index.body.find(static_version) ==
+          std::string::npos);
+
+    const auto spa = request(*static_web, "GET", "/some/client/route");
+    CHECK_EQ(spa.status, 200);
+    CHECK(spa.body.find("root spa") != std::string::npos);
+    CHECK(spa.body.find("atlas __AQB_V__") == std::string::npos);
+
+    const auto encoded_traversal =
+        request(*static_web, "GET", "/%2e%2e/outside.txt");
+    CHECK(encoded_traversal.status == 403 ||
+          encoded_traversal.status == 404);
+
+    const auto dotfile = request(*static_web, "GET", "/.hidden");
+    CHECK(dotfile.status == 403 || dotfile.status == 404);
+
+    const auto unknown_api = request(*static_web, "GET", "/api/does-not-exist");
+    CHECK_EQ(unknown_api.status, 404);
+    CHECK_EQ(unknown_api.json.value("code", std::string()),
+             std::string("not_found"));
+
+    const auto unknown_api_post = request(
+        *static_web, "POST", "/api/does-not-exist", "{}");
+    CHECK_EQ(unknown_api_post.status, 404);
+    CHECK_EQ(unknown_api_post.json.value("code", std::string()),
+             std::string("not_found"));
+
+    const auto static_post =
+        request(*static_web, "POST", "/atlas/assets/app.js", "{}");
+    CHECK_EQ(static_post.status, 405);
+
+    std::error_code symlink_error;
+    fs::create_symlink(outside_file, static_root / "escape-link",
+                       symlink_error);
+    if (!symlink_error) {
+        const auto symlink_escape =
+            request(*static_web, "GET", "/escape-link");
+        CHECK(symlink_escape.status == 403 ||
+              symlink_escape.status == 404);
+    }
+
+    WebRuntimeOptions missing_options;
+    missing_options.static_dir = (temp_root / "missing-frontend").string();
+    auto missing_web =
+        make_module(0, "secret-token", true, nullptr, missing_options);
+    const auto missing_static = request(*missing_web, "GET", "/anything");
+    CHECK_EQ(missing_static.status, 404);
+
+    std::error_code remove_error;
+    fs::remove_all(temp_root, remove_error);
+}
+
+void test_registered_route_matrix() {
+    auto web = make_module(0, "secret-token", true, nullptr, {});
+
+    const std::vector<std::string> get_routes = {
+        "/healthz",
+        "/api/health",
+        "/api/version",
+        "/api/status",
+        "/api/state",
+        "/api/system",
+        "/api/config/public",
+        "/api/webui/flags",
+        "/api/config",
+        "/api/config/schema",
+        "/api/log",
+        "/api/errlog",
+        "/api/cmd/missing-command",
+    };
+    for (const std::string& path : get_routes) {
+        const auto response = request(*web, "GET", path);
+        CHECK(response.status != 0);
+        CHECK(response.status != 404);
+    }
+
+    // Registered write routes reject malformed input through their own
+    // contract; they must not fall through to the unknown-API 404 handler.
+    const struct WriteCase {
+        const char* method;
+        const char* path;
+        const char* body;
+        int expected_status;
+    } write_cases[] = {
+        {"POST", "/api/commands", "{not json", 400},
+        {"PUT", "/api/config", "{not json", 400},
+        {"POST", "/api/config/reload", "{not json", 400},
+        {"POST", "/api/config/preview", "{not json", 501},
+        {"POST", "/api/events/ticket", "{}", 200},
+    };
+    for (const auto& item : write_cases) {
+        const auto response =
+            request(*web, item.method, item.path, item.body);
+        CHECK_EQ(response.status, item.expected_status);
+    }
+
+    const auto wrong_method_post =
+        request(*web, "POST", "/api/config", "{}");
+    CHECK_EQ(wrong_method_post.status, 405);
+    const auto allow_header = wrong_method_post.headers.find("allow");
+    CHECK(allow_header != wrong_method_post.headers.end());
+    CHECK(allow_header->second.find("PUT") != std::string::npos);
+
+    const auto wrong_method_get =
+        request(*web, "GET", "/api/config/preview");
+    CHECK_EQ(wrong_method_get.status, 405);
+
+    const auto unknown_get =
+        request(*web, "GET", "/api/route-does-not-exist");
+    CHECK_EQ(unknown_get.status, 404);
+    const auto unknown_post =
+        request(*web, "POST", "/api/route-does-not-exist", "{}");
+    CHECK_EQ(unknown_post.status, 404);
+}
+
 }  // namespace
 
 int main() {
@@ -1023,5 +1670,7 @@ int main() {
     test_event_bus_backpressure_and_subscriber_cleanup();
     test_ticket_ttl_quota_and_credential_fallback();
     test_state_rid_view_delta_cache_gzip_and_validation();
+    test_registered_route_matrix();
+    test_log_err_schema_preview_and_static_files();
     return auto_qb::test::finish("webui");
 }

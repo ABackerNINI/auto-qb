@@ -1552,7 +1552,8 @@ void validate_notify_details(const Json& spec, std::vector<std::string>& errors)
                 if (!item.at("type").is_string() ||
                     !kNotifyChannelTypes.count(item.at("type").get<std::string>())) {
                     add_error(errors, where + ".type",
-                              "未知渠道类型, 可用: " + py_list(kNotifyChannelTypes));
+                              "未知渠道类型: '" + py_str(item.at("type")) +
+                                  "', 可用: " + py_list(kNotifyChannelTypes));
                 }
                 if (item.contains("options") && !item.at("options").is_object()) {
                     add_error(errors, where + ".options", "必须是字典");

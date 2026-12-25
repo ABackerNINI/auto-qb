@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -63,6 +64,82 @@ void warn_insecure_remote_http(const contracts::QbConfigView& qb) {
     platform::log_warn("安全警告: qBittorrent 配置为非回环明文 HTTP(" + qb.base_url +
                        ")，登录凭据/Cookie 与种子元数据可能被嗅探或篡改；请将 qbittorrent.host 写为 "
                        "https://<host> 启用 HTTPS 与证书校验，或仅连接本机/受信内网");
+}
+
+std::string redact_url_credentials(const std::string& value) {
+    const auto scheme = value.find("://");
+    if (scheme == std::string::npos) return value;
+    const auto authority_start = scheme + 3;
+    const auto authority_end = value.find_first_of("/?#", authority_start);
+    const std::size_t end =
+        authority_end == std::string::npos ? value.size() : authority_end;
+    const auto at = value.rfind('@', end);
+    if (at == std::string::npos || at <= authority_start) return value;
+
+    const std::string host_and_rest = value.substr(at + 1);
+    return value.substr(0, scheme + 3) + "***@" + host_and_rest;
+}
+
+bool is_sensitive_config_key(const std::string& lower_key) {
+    return lower_key.find("password") != std::string::npos ||
+           lower_key.find("passwd") != std::string::npos ||
+           lower_key.find("passkey") != std::string::npos ||
+           lower_key.find("secret") != std::string::npos ||
+           lower_key.find("token") != std::string::npos ||
+           lower_key.find("api_key") != std::string::npos ||
+           lower_key.find("authorization") != std::string::npos ||
+           lower_key.find("cookie") != std::string::npos;
+}
+
+void mask_sensitive_config(contracts::WebJson& node) {
+    if (node.is_object()) {
+        for (auto it = node.begin(); it != node.end(); ++it) {
+            std::string key = it.key();
+            std::transform(key.begin(), key.end(), key.begin(),
+                           [](unsigned char ch) {
+                               return static_cast<char>(std::tolower(ch));
+                           });
+            if (it->is_string()) {
+                const std::string value = it->get<std::string>();
+                if (!value.empty() && is_sensitive_config_key(key)) {
+                    *it = "********";
+                } else if (value.find("://") != std::string::npos &&
+                           value.find('@') != std::string::npos) {
+                    *it = redact_url_credentials(value);
+                } else {
+                    mask_sensitive_config(*it);
+                }
+            } else {
+                mask_sensitive_config(*it);
+            }
+        }
+    } else if (node.is_array()) {
+        for (auto& item : node) mask_sensitive_config(item);
+    }
+}
+
+bool is_non_empty_string(const contracts::WebJson& value) {
+    if (!value.is_string()) return false;
+    const std::string text = value.get<std::string>();
+    return text.find_first_not_of(" \t\r\n") != std::string::npos;
+}
+
+// state_file derivation is reached only after validation.  A whitespace-only
+// value is therefore an explicit invalid path and has already failed before
+// this trimmed "has a usable path" predicate can suppress derivation.
+
+bool has_explicit_state_file(const contracts::WebJson& config) {
+    return config.is_object() && config.contains("state_file") &&
+           is_non_empty_string(config.at("state_file"));
+}
+
+constexpr int kConfigSchemaVersion = 8;
+
+void stamp_config_schema_version(contracts::WebJson& document) {
+    if (document.is_object() && document.contains("config") &&
+        document.at("config").is_object()) {
+        document["config"]["schema_version"] = kConfigSchemaVersion;
+    }
 }
 
 class LedgerSpeedCurveSlice final : public speed_policy::SpeedCurveStateSlice {
@@ -442,7 +519,7 @@ public:
     contracts::WebJson config_tree() override {
         try {
             contracts::WebJson tree = platform::parse_yaml_file(config_path_);
-            mask_sensitive(tree);
+            mask_sensitive_config(tree);
             return tree;
         } catch (const std::exception& error) {
             contracts::WebJson response;
@@ -463,56 +540,6 @@ public:
 
 private:
     std::atomic<std::int64_t> local_invalidation_{0};
-
-    static std::string redact_url_credentials(const std::string& value) {
-        const auto scheme = value.find("://");
-        if (scheme == std::string::npos) return value;
-        const auto authority_start = scheme + 3;
-        const auto authority_end = value.find_first_of("/?#", authority_start);
-        const std::size_t end =
-            authority_end == std::string::npos ? value.size() : authority_end;
-        const auto at = value.rfind('@', end);
-        if (at == std::string::npos || at <= authority_start) return value;
-
-        const std::string host_and_rest = value.substr(at + 1);
-        return value.substr(0, scheme + 3) + "***@" + host_and_rest;
-    }
-
-    static bool is_sensitive_key(const std::string& lower_key) {
-        return lower_key.find("password") != std::string::npos ||
-               lower_key.find("passwd") != std::string::npos ||
-               lower_key.find("passkey") != std::string::npos ||
-               lower_key.find("secret") != std::string::npos ||
-               lower_key.find("token") != std::string::npos ||
-               lower_key.find("api_key") != std::string::npos ||
-               lower_key.find("authorization") != std::string::npos ||
-               lower_key.find("cookie") != std::string::npos;
-    }
-
-    static void mask_sensitive(contracts::WebJson& node) {
-        if (node.is_object()) {
-            for (auto it = node.begin(); it != node.end(); ++it) {
-                std::string key = it.key();
-                std::transform(key.begin(), key.end(), key.begin(),
-                               [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-                if (it->is_string()) {
-                    const std::string value = it->get<std::string>();
-                    if (!value.empty() && is_sensitive_key(key)) {
-                        *it = "********";
-                    } else if (value.find("://") != std::string::npos &&
-                               value.find('@') != std::string::npos) {
-                        *it = redact_url_credentials(value);
-                    } else {
-                        mask_sensitive(*it);
-                    }
-                } else {
-                    mask_sensitive(*it);
-                }
-            }
-        } else if (node.is_array()) {
-            for (auto& item : node) mask_sensitive(item);
-        }
-    }
 
     std::string config_path_;
     std::shared_ptr<const contracts::ConfigView> config_;
@@ -640,6 +667,9 @@ std::vector<std::string> changed_top_level_sections(
 
     std::vector<std::string> changes;
     for (const std::string& key : keys) {
+        // schema_version is a document stamp, not a runtime config section.
+        // Python's parsed-config impact diff does not report it.
+        if (key == "schema_version") continue;
         const bool old_present =
             old_config.is_object() && old_config.contains(key);
         const bool new_present =
@@ -759,6 +789,153 @@ WebCommandProcessResult WebCommandProcessor::process(
     }
 }
 
+WebCommandProcessResult WebCommandProcessor::preview_config(
+    const contracts::WebJson& request_body) {
+    WebCommandProcessResult outcome;
+    outcome.result["changes"] = contracts::WebJson::array();
+    outcome.result["restart_required"] = contracts::WebJson::array();
+
+    try {
+        if (!request_body.is_object() ||
+            !request_body.contains("tree") ||
+            !request_body.at("tree").is_object()) {
+            throw ConfigCommandError(
+                "tree 必须是对象", 400, "invalid_config_tree");
+        }
+
+        if (config_path_.empty()) {
+            throw ConfigCommandError(
+                "未配置固定配置文件路径，不能预览配置", 500,
+                "config_path_missing");
+        }
+
+        contracts::WebJson disk_tree = contracts::WebJson::object();
+        try {
+            disk_tree = platform::parse_yaml_file(config_path_);
+        } catch (const std::exception&) {
+            std::ifstream probe(config_path_);
+            if (!probe.good()) {
+                throw ConfigCommandError(
+                    "无法读取磁盘配置: " + config_path_, 500,
+                    "config_read_failed");
+            }
+            throw ConfigCommandError(
+                "磁盘配置不是合法的 YAML/JSON: " + config_path_, 400,
+                "config_validation_failed");
+        }
+
+        contracts::WebJson incoming_document = request_body.at("tree");
+        if (!incoming_document.contains("config") ||
+            !incoming_document.at("config").is_object()) {
+            incoming_document =
+                contracts::WebJson::object({{"config", incoming_document}});
+        }
+
+        contracts::WebJson merged =
+            config_runtime::merge_config_documents(disk_tree,
+                                                   incoming_document);
+        const auto masked =
+            config_runtime::restore_masked_values(merged, disk_tree);
+        if (!masked.ok) {
+            std::string joined;
+            for (const auto& path : masked.missing) {
+                if (!joined.empty()) joined += "; ";
+                joined += path;
+            }
+            throw ConfigCommandError(
+                "存在无法从磁盘还原的敏感字段: " + joined, 400,
+                "mask_restore_failed");
+        }
+
+        // Mirrors load_config: null and exact empty strings are unset and
+        // removed before validation and parsed-config diffing.  Whitespace
+        // is not trimmed by strip_none; validation rejects an explicit
+        // whitespace-only state_file before derivation or restore runs.
+        // The site-level HR tri-state exception is handled by strip_none.
+        merged = config_runtime::strip_none(merged);
+
+        const auto validation = config_runtime::validate_config(merged);
+        if (!validation.empty()) {
+            std::string joined;
+            for (const auto& item : validation) {
+                if (!joined.empty()) joined += "; ";
+                joined += item;
+            }
+            throw ConfigCommandError(joined, 400,
+                                     "config_validation_failed");
+        }
+
+        std::vector<std::string> requested_changes =
+            changed_top_level_sections(disk_tree, merged);
+
+        const contracts::WebJson& old_config_section =
+            config_section(disk_tree);
+        const contracts::WebJson& new_config_section =
+            config_section(merged);
+        const bool data_dir_changed =
+            std::find(requested_changes.begin(), requested_changes.end(),
+                      "data_dir") != requested_changes.end();
+        const bool state_file_explicitly_present =
+            has_explicit_state_file(old_config_section) ||
+            has_explicit_state_file(new_config_section);
+        if (data_dir_changed && !state_file_explicitly_present &&
+            std::find(requested_changes.begin(), requested_changes.end(),
+                      "state_file") == requested_changes.end()) {
+            requested_changes.push_back("state_file");
+            std::sort(requested_changes.begin(),
+                      requested_changes.end());
+        }
+
+        std::vector<std::string> restart_paths;
+        for (const std::string& path : requested_changes) {
+            if (restart_managed_sections().count(path)) {
+                restart_paths.push_back(path);
+            }
+        }
+        restore_restart_sections(merged, disk_tree, requested_changes);
+        stamp_config_schema_version(merged);
+
+        contracts::WebJson changes_json = contracts::WebJson::array();
+        for (const std::string& path : requested_changes) {
+            changes_json.push_back(path);
+        }
+        contracts::WebJson restart_json = contracts::WebJson::array();
+        for (const std::string& path : restart_paths) {
+            restart_json.push_back(path);
+        }
+
+        // Validation, diffing, restart restoration and version stamping all
+        // operate on the plaintext merge.  The HTTP preview must never emit
+        // restored secrets or URL userinfo.
+        contracts::WebJson masked_preview = merged;
+        mask_sensitive_config(masked_preview);
+        outcome.result["yaml"] = masked_preview.dump(2, ' ', false);
+        outcome.result["format"] = "json-compatible-yaml";
+        outcome.result["changes"] = std::move(changes_json);
+        outcome.result["restart_required"] = std::move(restart_json);
+        outcome.result["persisted"] = false;
+        outcome.result["preview"] = true;
+        outcome.http_status = 200;
+        return outcome;
+    } catch (const ConfigCommandError& error) {
+        outcome.error = error.what();
+        outcome.http_status = error.http_status;
+        outcome.error_code = error.error_code;
+        outcome.result["error"] = error.what();
+        outcome.result["error_code"] = error.error_code;
+        outcome.result["persisted"] = false;
+        return outcome;
+    } catch (const std::exception& error) {
+        outcome.error = error.what();
+        outcome.http_status = 500;
+        outcome.error_code = "config_preview_failed";
+        outcome.result["error"] = error.what();
+        outcome.result["error_code"] = "config_preview_failed";
+        outcome.result["persisted"] = false;
+        return outcome;
+    }
+}
+
 WebCommandProcessResult WebCommandProcessor::process_config_command(
     const contracts::WebCommand& command,
     const std::string& command_type) {
@@ -861,6 +1038,13 @@ WebCommandProcessResult WebCommandProcessor::process_config_command(
                     "mask_restore_failed");
             }
 
+            // Mirror load_config's null/exact-empty normalization before
+            // validation and diffing.  Whitespace-only state_file remains
+            // an invalid explicit value and fails before diff, derivation,
+            // R-level restore, backup or write.  The HR tri-state exception
+            // is handled inside strip_none.
+            merged = config_runtime::strip_none(merged);
+
             const auto validation =
                 config_runtime::validate_config(merged);
             if (!validation.empty()) {
@@ -892,8 +1076,8 @@ WebCommandProcessResult WebCommandProcessor::process_config_command(
                           requested_changes.end(), "data_dir") !=
                 requested_changes.end();
             const bool state_file_explicitly_present =
-                old_config_section.contains("state_file") ||
-                new_config_section.contains("state_file");
+                has_explicit_state_file(old_config_section) ||
+                has_explicit_state_file(new_config_section);
             if (data_dir_changed && !state_file_explicitly_present &&
                 std::find(requested_changes.begin(),
                           requested_changes.end(), "state_file") ==
@@ -910,6 +1094,7 @@ WebCommandProcessResult WebCommandProcessor::process_config_command(
             }
             restore_restart_sections(merged, disk_tree,
                                      requested_changes);
+            stamp_config_schema_version(merged);
 
             const auto write_result =
                 config_runtime::write_config_document(
@@ -1190,6 +1375,31 @@ int run_app(int argc, char** argv) {
             loaded.config->qb_traffic.has_value() &&
             loaded.config->qb_traffic->enabled;
         web_options.relocate_enabled = loaded.config->relocate.enabled;
+        if (const char* static_dir = std::getenv("AQB_WEB_STATIC_DIR")) {
+            web_options.static_dir = static_dir;
+        }
+#ifdef AQB_WEB_STATIC_DIR
+        else {
+            web_options.static_dir = AQB_WEB_STATIC_DIR;
+        }
+#endif
+        const contracts::WebJson& loaded_config_section =
+            config_section(loaded.document);
+        if (loaded_config_section.contains("logging") &&
+            loaded_config_section.at("logging").is_object()) {
+            const auto& logging =
+                loaded_config_section.at("logging");
+            if (logging.contains("file") &&
+                logging.at("file").is_string()) {
+                web_options.log_file_path =
+                    logging.at("file").get<std::string>();
+            }
+            if (logging.contains("format") &&
+                logging.at("format").is_string()) {
+                web_options.log_format =
+                    logging.at("format").get<std::string>();
+            }
+        }
         web = std::make_unique<webui::WebuiModule>(
             loaded.config->web,
             web_read_model,
@@ -1235,6 +1445,35 @@ int run_app(int argc, char** argv) {
                     web->invalidate_read_model();
                 }
                 if (web_read_model) web_read_model->invalidate_state();
+            });
+        web->set_config_preview_handler(
+            [&command_processor](
+                const contracts::HttpRequest& request) {
+                contracts::WebJson request_body;
+                try {
+                    request_body =
+                        contracts::WebJson::parse(request.body);
+                } catch (const std::exception&) {
+                    contracts::WebJson error;
+                    error["ok"] = false;
+                    error["error"] = "请求体必须是合法 JSON 对象";
+                    error["code"] = "invalid_json";
+                    contracts::HttpResponse response;
+                    response.status = 400;
+                    response.content_type =
+                        "application/json; charset=utf-8";
+                    response.body = error.dump();
+                    return response;
+                }
+
+                const auto result =
+                    command_processor.preview_config(request_body);
+                contracts::HttpResponse response;
+                response.status = result.http_status;
+                response.content_type =
+                    "application/json; charset=utf-8";
+                response.body = result.result.dump();
+                return response;
             });
         runtime.hooks().command_line = [&]() {
             drain_web_commands(*web, command_processor);

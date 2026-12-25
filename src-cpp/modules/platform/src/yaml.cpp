@@ -34,6 +34,9 @@ Json node_to_json(ryml::ConstNodeRef node) {
         for (auto child : node.children()) out.push_back(node_to_json(child));
         return out;
     }
+    // Unquoted YAML null/empty values are Python None, not the string "null"
+    // or "".  val_is_null() excludes quoted scalars.
+    if (node.has_val() && node.val_is_null()) return Json(nullptr);
     const auto value = node.has_val() ? std::string(node.val().data(), node.val().size()) : std::string();
     return Json(value);
 }

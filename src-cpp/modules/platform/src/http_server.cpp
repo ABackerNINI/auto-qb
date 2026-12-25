@@ -183,6 +183,36 @@ bool HttpServer::start(std::string& error) {
         impl_->server->set_mount_point(prefix.c_str(), directory.c_str());
     }
 
+    // SSE handlers are registered after ordinary routes in WebuiModule, but
+    // cpp-httplib matches registered handlers in insertion order.  Build SSE
+    // routes first so a terminal wildcard fallback cannot shadow /api/events.
+    for (const SseRoute& route : impl_->sse_routes) {
+        impl_->server->Get(route.pattern,
+            [auth = route.auth, handler = route.handler](
+                const httplib::Request& req, httplib::Response& res) {
+                const HttpRequest request = make_request(req);
+                if (const auto denied = auth(request); denied.has_value()) {
+                    apply_response(res, *denied);
+                    return;
+                }
+                res.status = 200;
+                res.set_header("Cache-Control", "no-cache");
+                res.set_header("Connection", "keep-alive");
+                res.set_header("X-Accel-Buffering", "no");
+                res.set_chunked_content_provider(
+                    "text/event-stream; charset=utf-8",
+                    [request, handler](std::size_t, httplib::DataSink& sink) {
+                        SseConnectionImpl connection(
+                            [&request, &handler](SseConnection& conn) {
+                                handler(request, conn);
+                            });
+                        connection.run(sink);
+                        return false;
+                    },
+                    [](bool) {});
+            });
+    }
+
     for (const Route& route : impl_->routes) {
         auto handle = [handler = route.handler, auth_guard = impl_->auth_guard](
                           const httplib::Request& req, httplib::Response& res) {
@@ -210,33 +240,6 @@ bool HttpServer::start(std::string& error) {
         } else if (route.method == "DELETE") {
             impl_->server->Delete(pattern, handle);
         }
-    }
-
-    for (const SseRoute& route : impl_->sse_routes) {
-        impl_->server->Get(route.pattern,
-            [auth = route.auth, handler = route.handler](
-                const httplib::Request& req, httplib::Response& res) {
-                const HttpRequest request = make_request(req);
-                if (const auto denied = auth(request); denied.has_value()) {
-                    apply_response(res, *denied);
-                    return;
-                }
-                res.status = 200;
-                res.set_header("Cache-Control", "no-cache");
-                res.set_header("Connection", "keep-alive");
-                res.set_header("X-Accel-Buffering", "no");
-                res.set_chunked_content_provider(
-                    "text/event-stream; charset=utf-8",
-                    [request, handler](std::size_t, httplib::DataSink& sink) {
-                        SseConnectionImpl connection(
-                            [&request, &handler](SseConnection& conn) {
-                                handler(request, conn);
-                            });
-                        connection.run(sink);
-                        return false;
-                    },
-                    [](bool) {});
-            });
     }
 
     int bound = -1;

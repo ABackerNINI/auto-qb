@@ -36,6 +36,24 @@ struct WebRuntimeOptions {
     bool relocate_enabled = false;
     contracts::WebJson ctx_menu;
     std::function<double()> monotonic_clock;
+
+    // Diagnostics and read-only configuration endpoints.  Production may
+    // inject file/error sources; tests inject deterministic fixtures.
+    std::string log_file_path;
+    std::string log_format;
+    std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
+        log_handler;
+    std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
+        errlog_handler;
+    std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
+        config_schema_handler;
+    std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
+        config_preview_handler;
+    contracts::WebJson claimed_config_sections;
+
+    // Static UI root.  Empty means the built-in frontend is unavailable and
+    // non-API GETs receive a small 404 rather than crashing startup.
+    std::string static_dir;
 };
 
 struct WebStartResult {
@@ -155,6 +173,12 @@ public:
                            bool relocate_enabled,
                            const contracts::WebJson& ctx_menu);
     void set_monotonic_clock(std::function<double()> now);
+    void set_config_preview_handler(
+        std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
+            handler);
+    void set_log_sources(std::string file_path, std::string format);
+    void set_static_dir(std::string directory);
+    std::string static_fingerprint() const { return static_version_; }
     void invalidate_read_model();
     const contracts::WebConfigView& config() const { return config_; }
     const contracts::WebJson& ctx_menu() const { return options_.ctx_menu; }
@@ -178,14 +202,27 @@ public:
 
 private:
     void register_routes();
+    void add_api_route(const std::string& method,
+                       const std::string& pattern,
+                       contracts::WebHttpHandler handler,
+                       bool regex = false);
+    std::optional<std::vector<std::string>> allowed_api_methods(
+        const std::string& path) const;
     contracts::HttpResponse handle_status(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_state(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_config_public(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_config_get(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_config_put(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_config_preview(
+        const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_config_schema(
+        const contracts::HttpRequest& request);
     contracts::HttpResponse handle_config_reload(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_commands_post(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_command_result(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_log(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_errlog(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_static(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_system(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_version() const;
     std::optional<contracts::HttpResponse> authorize(
@@ -198,6 +235,7 @@ private:
         int status, const contracts::WebJson& body);
     static contracts::WebJson error_body(const std::string& error,
                                          const std::string& code);
+    contracts::WebJson build_config_schema() const;
 
     contracts::WebConfigView config_;
     WebRuntimeOptions options_;
@@ -209,9 +247,11 @@ private:
     std::unique_ptr<contracts::WebHttpServer> server_;
     EventBus events_;
     std::mutex ticket_mutex_;
+    std::map<std::string, std::vector<std::string>> api_route_methods_;
     std::map<std::string, double> tickets_;
     std::atomic<bool> stopping_{false};
     std::string version_;
+    std::string static_version_;
 
     struct StateCacheKey {
         std::int64_t revision = 0;

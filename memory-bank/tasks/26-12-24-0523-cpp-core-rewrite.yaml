@@ -375,5 +375,31 @@ events:
   step: ''
   from: ''
   to: 配置持久化闭环 + /api/state 缓存与增量切片闭合：r1 三面评审收 6 条，通过 5（blocker F2、major F1/F3、minor F4/F6，全部 fix；F5 引文不实 REFUTE）；修复后 r2 三面复评 0 新增，F1/F3 闭合，正确性/安全/测试缺口均零 actionable；终态修 5、入池 0、检 5/6、轮 2，Review trailer 基 f142f06aae6b。实现：PUT /api/config 与 /api/config/reload 命令受理；请求树校验合并、递归还原掩码敏感字段与 URL userinfo、transfer targets 按 Python 两轮 name/位置配对、固定配置路径、同目录临时文件+fsync+rename 原子写盘、.bak 备份、写后解析校验失败恢复备份、reload 更新内存配置与 notify/web 热应用，失败回滚内存并返回明确错误；R 级 data_dir/fs/state_file 回退与 changes/restart_required 字符串数组；持久化成功回执 persisted/reloaded/backup_created=true。state_protocol：rid 版本/时间线、view=group|torrent|show 字段裁剪、delta/removed/to 增量、跨代删除折叠、敏感字段递归脱敏、线程安全 LRU 缓存（容量 16，按 revision/view/rid）、revision 变化清空缓存与时间线、gzip stored-block 压缩、Vary、弱 ETag/If-None-Match 304、非法 view/delta 校验。VM 建构退出码 0，ctest 26/26 通过，9.69s。残留：配置 schema 迁移/只读字段/版本化备份/完整 diff 未移植；gzip 为 stored-block 无真实压缩率；SSE rid 失效事件未接；热应用失败时磁盘新配置已写且内存回滚，外部副作用不可完全撤销；未知 view/畸形 delta 比 Python 更严格。
+- time: 2026-12-25 10:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补齐 webui 日志/错误环/schema/preview/静态安全与 SPA 回退、路由矩阵及未知写方法 JSON404；VM 全量 26 项通过（10.60s）
+- time: 2026-12-25 10:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 路由矩阵补充已知路径方法不允许（405+Allow）与未知 API 写方法 JSON404；VM 最终构建退出0、ctest 26/26 通过（10.68s）
+- time: 2026-12-25 11:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: webui-parity r1 F1-F11 修复并补强测试；VM 同步 src-cpp 后完整 cmake 构建与 CTest 均通过，构建仅余既有 test_framework 末尾反斜杠警告。
+- time: 2026-12-25 11:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity r2 F12/F13 闭合：F12 明确纯空白 state_file 是显式非法路径而非未配置——strip_none 保留空白，validate_config 报 config.state_file: 不能为空；预览和保存均在 state_file 派生、R 级回退、备份和写盘前返回 400，磁盘原文、备份缺席和内存旧 data_dir 均不变。test_config_validation 覆盖空格/Tab/换行/混合空白及 strip_none 保留语义，test_app_web 新增预览+保存参数化集成。F13 覆盖同名 app.js 内容变化后经 set_static_dir 重算指纹：新版本 query 返回新响应体且 immutable，旧版本 query 为 no-cache，HTML 标记替换为新指纹；原有 ETag/HEAD/SPA/路径安全断言保持。首轮 VM 构建暴露 CHECK_NE 未定义与 runtime const 赋值两个测试编译问题，修正后重新同步。VM /home/user/work/auto-qb-cpp 执行 cmake --build build -j2 退出 0，日志 18 行、10 个构建步骤，仅余既有 tests/test_framework.hpp:49 末尾反斜杠换行 warning；ctest --test-dir build --output-on-failure 退出 0，26/26 passed、0 failed、Total Test time 10.05 sec，其中 config_validation 0.02s、webui 1.37s、app_web 0.08s。本轮仅改 src-cpp/apps/auto_qb/app.cpp、src-cpp/tests/unit/test_app_web.cpp、src-cpp/tests/unit/test_config_validation.cpp、src-cpp/tests/unit/test_webui.cpp 和本任务档案；未改 src/、config.yml、auto-qb-data/，未 commit/push，未跑 review/ship。'
+- time: 2026-12-25 11:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: webui-parity 关键缺口 + 路由清单核对切片闭合：AST 枚举 Python 93 装饰器 + static_ui 3 显式入口 = 96；C++ 已对齐 13 条业务路径并明确列出剩余缺口。r1 三面评审收 11 条（0 blocker、major F1，其余 minor），全部 fix；修复后 r2 复评：正确性 F1–F6 闭合/新增 0、安全 F7–F11 闭合/新增 0、测试缺口新增 F12/F13 minor；修完 F12/F13 后 review.dispatch 判复评后收批，终态修 13、入池 0、检 13/13、轮 2，Review trailer 基 28cdb0b691f0。实现：/api/log 读日志尾部 256KiB、lines 钳制 10–2000、按 logging.format levelname 正则过滤、续行继承过滤状态、空/缺文件返回 note；/api/errlog 内存错误环 seq/last 游标增量；/api/config/schema 递归 groups+扁平 fields、类型/默认/枚举/敏感/只读/嵌套投影；POST /api/config/preview 复用持久化合并/校验/掩码还原、changes/restart_required、preview=true/persisted=false 且不写盘不改内存；静态前端目录挂载、路径穿越/点文件/符号链接逃逸拦截、GET/HEAD、Content-Type/ETag/Last-Modified、FNV-1a 指纹替换 __AQB_V__ 与 immutable/no-cache、SPA 最近祖先 index.html 回退、静态免 token 但 Host/写 Origin 防护保留、非 /api 与 /api 未知路径区分；已知路径错误方法 405+Allow；修复覆盖 URL userinfo/敏感字段预览脱敏、日志级别与通知级别拆分、未知通知渠道报错、整数参数解析、schema_version=8 盖章与 changes 过滤、state_file null/空串/空白语义、掩码还原失败不改盘、对象数组 schema 路径、HTML 版本替换。VM 构建退出码 0，ctest 26/26 通过，10.05s。残留：/api/errlog
+    生产 sink 未接；schema 非 Python 完整表单投影；preview YAML 为 JSON 兼容序列化不保留注释/风格；静态指纹 FNV-1a 非 Python SHA-256 且无运行期文件监听；配置 schema 迁移链未移植；备份/文件浏览/种子分组/HR/relocate/traffic_monitor/transfer 等大量 Python 路由未暴露 HTTP，命令队列仅支持 ping/save_config/reload_config，未实现写命令返回 unsupported_command 不伪造成功。
 hold: ''
-checksum: 0c1ad98de11e2013421b646a69bdf41d8ae3d70209a91718a6e3e5d90dadd675
+checksum: 11b00478dd69b22c54df5f2f6d21af56fc9c184b3606495629f48d96a7125368

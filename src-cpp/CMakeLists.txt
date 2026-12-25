@@ -93,6 +93,11 @@ foreach(mod IN ITEMS tracker maintenance ops grouping relocate traffic_monitor s
 endforeach()
 target_sources(auto_qb_webui PRIVATE
     modules/webui/src/state_protocol.cpp)
+if(EXISTS "${CMAKE_SOURCE_DIR}/../src/auto_qb/webui/static")
+    target_compile_definitions(
+        auto_qb_webui PUBLIC
+        AQB_WEB_STATIC_DIR="${CMAKE_SOURCE_DIR}/../src/auto_qb/webui/static")
+endif()
 auto_qb_module(hr
     modules/hr/src/parse_core.cpp
     modules/hr/src/model.cpp

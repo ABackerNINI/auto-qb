@@ -30,6 +30,7 @@ using auto_qb::app::WebCommandProcessor;
 using auto_qb::app::create_app_web_read_model;
 using auto_qb::contracts::ConfigView;
 using auto_qb::contracts::HttpResponse;
+using auto_qb::contracts::HttpRequest;
 using auto_qb::contracts::SyncResult;
 using auto_qb::contracts::Torrent;
 using auto_qb::contracts::WebJson;
@@ -315,6 +316,21 @@ void test_command_processor_success_validation_and_unknown() {
     }
 
     {
+        // F3: the schema enum is only one half of the contract; an
+        // unimplemented channel must also be rejected by runtime validation.
+        CommandHarness harness;
+        WebJson payload = valid_save_tree();
+        payload["config"]["notify"]["channels"] =
+            WebJson::array({WebJson::object({{"type", "email"}})});
+        const std::string id = harness.submit({{"tree", payload}});
+        harness.process_and_complete(id);
+        const auto result = harness.web->command_result(id);
+        CHECK_EQ(result.status, std::string("failed"));
+        CHECK(result.error.find("未知渠道类型") != std::string::npos);
+        CHECK(result.error.find("email") != std::string::npos);
+    }
+
+    {
         // Older direct command payloads contain the settings object itself,
         // rather than a full YAML document root with a top-level "config".
         CommandHarness harness;
@@ -497,6 +513,7 @@ void test_config_persistence_save_backup_restore_and_http() {
     const fs::path old_state_file = dir / "old-state.json";
     const fs::path new_state_file = dir / "new-state.json";
     WebJson initial_tree = persistence_initial_tree();
+    initial_tree["config"]["schema_version"] = 7;
     initial_tree["config"]["web"]["port"] = test_port;
     initial_tree["config"]["notify"] = {
         {"enabled", false}, {"min_level", "ERROR"}};
@@ -544,6 +561,7 @@ void test_config_persistence_save_backup_restore_and_http() {
 
     WebJson save_tree = persistence_masked_save_tree();
     WebJson& save_config = save_tree["config"];
+    save_config["schema_version"] = 999;
     save_config["data_dir"] = new_data_dir.string();
     save_config["state_file"] = new_state_file.string();
     save_config["fs"] = {
@@ -635,8 +653,14 @@ void test_config_persistence_save_backup_restore_and_http() {
     for (std::size_t i = 0; i < expected_restart.size(); ++i) {
         CHECK_EQ(save_restart[i].get<std::string>(), expected_restart[i]);
     }
+    for (const auto& change : save_changes) {
+        CHECK(change.get<std::string>() != "schema_version");
+    }
 
     const std::string saved_text = read_persistence_file(config_path);
+    CHECK(saved_text.find("\"schema_version\": 8") != std::string::npos);
+    CHECK(saved_text.find("\"schema_version\": 999") ==
+          std::string::npos);
     CHECK(saved_text.find("old-qb-password") != std::string::npos);
     CHECK(saved_text.find("********") == std::string::npos);
     CHECK(saved_text.find("url-password@127.0.0.1:9091") !=
@@ -1047,6 +1071,430 @@ void test_config_persistence_invalid_mask_write_failure_and_reload() {
     }
 }
 
+void test_config_preview_is_read_only_and_uses_save_semantics() {
+    const fs::path dir = persistence_test_dir();
+    const fs::path old_data = dir / "old-data";
+    const fs::path new_data = dir / "new-data";
+    fs::create_directories(old_data);
+    fs::create_directories(new_data);
+
+    const fs::path config_path = dir / "preview-config.yml";
+    write_persistence_file(
+        config_path,
+        "config:\n"
+        "  schema_version: 7\n"
+        "  data_dir: " + old_data.string() + "\n"
+        "  qbittorrent:\n"
+        "    host: http://qb-user:url-secret@qb.example:8080\n"
+        "    username: qb-user\n"
+        "    password: qb-password-secret\n"
+        "  web:\n"
+        "    enabled: true\n"
+        "    host: 127.0.0.1\n"
+        "    port: 8080\n"
+        "    token: preview-secret\n");
+
+    auto loaded = auto_qb::config_runtime::load_config_file(
+        config_path.string());
+    CHECK(loaded.config != nullptr);
+    auto initial_config =
+        std::make_shared<ConfigView>(*loaded.config);
+    initial_config->web.port = persistence_test_port();
+
+    CommandHarness harness(
+        nullptr,
+        [](const std::string& host, int port) {
+            return std::make_unique<HttpServer>(host, port);
+        },
+        true, config_path.string(), dir.string(),
+        initial_config, nullptr, true);
+    harness.web->set_config_preview_handler(
+        [&harness](const HttpRequest& request) -> HttpResponse {
+            WebJson request_body;
+            try {
+                request_body = WebJson::parse(request.body);
+            } catch (const std::exception&) {
+                HttpResponse response;
+                response.status = 400;
+                response.content_type = "application/json; charset=utf-8";
+                response.body =
+                    R"({"error":"invalid json","error_code":"invalid_json"})";
+                return response;
+            }
+
+            const auto outcome =
+                harness.processor->preview_config(request_body);
+            HttpResponse response;
+            response.status = outcome.http_status;
+            response.content_type = "application/json; charset=utf-8";
+            response.body = outcome.result.dump();
+            return response;
+        });
+    const auto started = harness.web->start(false);
+    if (!started.ok) {
+        std::cerr << "PREVIEW_WEB_START_ERROR=" << started.error << "\n";
+    }
+    CHECK(started.ok);
+    const int memory_port_before =
+        harness.processor->full_config()->web.port;
+
+    const WebJson preview_request = WebJson::parse(R"JSON({
+      "tree": {
+        "config": {
+          "schema_version": 999,
+          "data_dir": "PLACEHOLDER_NEW_DATA",
+          "web": {
+            "enabled": true,
+            "host": "127.0.0.1",
+            "port": 8081,
+            "token": "********"
+          }
+        }
+      }
+    })JSON");
+    WebJson mutable_request = preview_request;
+    mutable_request["tree"]["config"]["data_dir"] = new_data.string();
+
+    httplib::Client client("127.0.0.1", harness.web->port());
+    client.set_connection_timeout(1, 0);
+    client.set_read_timeout(3, 0);
+    const httplib::Headers auth_headers{
+        {"Authorization", "Bearer preview-secret"}};
+
+    const auto unauthorized = client.Post(
+        "/api/config/preview", mutable_request.dump(),
+        "application/json");
+    CHECK(unauthorized != nullptr);
+    CHECK_EQ(unauthorized->status, 401);
+
+    const auto response = client.Post(
+        "/api/config/preview", auth_headers, mutable_request.dump(),
+        "application/json");
+    CHECK(response != nullptr);
+    CHECK_EQ(response->status, 200);
+
+    const WebJson preview = WebJson::parse(response->body);
+    CHECK(preview.value("persisted", true) == false);
+    CHECK(preview.value("preview", false));
+    CHECK(preview.contains("yaml"));
+    const std::string yaml =
+        preview.contains("yaml") && preview["yaml"].is_string()
+            ? preview["yaml"].get<std::string>()
+            : "";
+    CHECK(yaml.find("8081") != std::string::npos);
+    CHECK(yaml.find("preview-secret") == std::string::npos);
+    CHECK(yaml.find("qb-password-secret") == std::string::npos);
+    CHECK(yaml.find("url-secret") == std::string::npos);
+    CHECK(yaml.find("qb-user:url-secret@") == std::string::npos);
+    CHECK(yaml.find("********") != std::string::npos);
+    CHECK(yaml.find("\"schema_version\": 8") != std::string::npos);
+    // R-level fields are restored in the preview text, while the diff still
+    // reports the requested path and its restart impact.
+    CHECK(yaml.find(old_data.string()) != std::string::npos);
+    CHECK(yaml.find(new_data.string()) == std::string::npos);
+    CHECK(preview["changes"].is_array());
+    bool saw_data_change = false;
+    for (const auto& change : preview["changes"]) {
+        if (change.is_string() && change.get<std::string>() == "data_dir") {
+            saw_data_change = true;
+        }
+    }
+    CHECK(saw_data_change);
+    CHECK(preview["restart_required"].is_array());
+    bool saw_restart = false;
+    for (const auto& path : preview["restart_required"]) {
+        if (path.is_string() && path.get<std::string>() == "data_dir") {
+            saw_restart = true;
+        }
+    }
+    CHECK(saw_restart);
+
+    std::ifstream disk(config_path, std::ios::binary);
+    const std::string disk_text(
+        (std::istreambuf_iterator<char>(disk)),
+        std::istreambuf_iterator<char>());
+    CHECK(disk_text.find("8080") != std::string::npos);
+    CHECK(disk_text.find("8081") == std::string::npos);
+    CHECK(disk_text.find(new_data.string()) == std::string::npos);
+    CHECK_EQ(harness.processor->full_config()->web.port,
+             memory_port_before);
+
+    WebJson invalid_request = mutable_request;
+    invalid_request["tree"]["config"]["notify"] = {
+        {"enabled", true}, {"min_level", "BOGUS"}};
+    const auto invalid_response = client.Post(
+        "/api/config/preview", auth_headers, invalid_request.dump(),
+        "application/json");
+    CHECK(invalid_response != nullptr);
+    CHECK_EQ(invalid_response->status, 400);
+    const WebJson invalid_body = WebJson::parse(invalid_response->body);
+    CHECK_EQ(invalid_body.value("error_code", std::string()),
+             std::string("config_validation_failed"));
+
+    const auto bad_tree = client.Post(
+        "/api/config/preview", auth_headers, R"({"tree":[]})",
+        "application/json");
+    CHECK(bad_tree != nullptr);
+    CHECK_EQ(bad_tree->status, 400);
+
+    // F8: masked credentials that cannot be matched must fail before
+    // validation/persistence, and preview must not create backups or mutate
+    // the in-memory running configuration.
+    auto directory_names = [](const fs::path& directory) {
+        std::vector<std::string> names;
+        std::error_code ec;
+        if (!fs::exists(directory, ec)) return names;
+        for (const auto& entry : fs::directory_iterator(directory, ec)) {
+            names.push_back(entry.path().filename().string());
+        }
+        std::sort(names.begin(), names.end());
+        return names;
+    };
+    const std::vector<std::string> entries_before_mask_failures =
+        directory_names(dir);
+    const std::string disk_before_mask_failures = disk_text;
+
+    auto expect_mask_restore_failure = [&](const WebJson& payload,
+                                           const std::string& fragment) {
+        const auto response = client.Post(
+            "/api/config/preview", auth_headers, payload.dump(),
+            "application/json");
+        CHECK(response != nullptr);
+        if (!response) return;
+        CHECK_EQ(response->status, 400);
+        WebJson body;
+        try {
+            body = WebJson::parse(response->body);
+        } catch (const std::exception&) {
+            CHECK(false);
+            return;
+        }
+        CHECK_EQ(body.value("error_code", std::string()),
+                 std::string("mask_restore_failed"));
+        CHECK(body.value("error", std::string()).find(fragment) !=
+              std::string::npos);
+    };
+
+    WebJson mismatched_url = mutable_request;
+    mismatched_url["tree"]["config"]["qbittorrent"]["host"] =
+        "http://***@wrong-qb.example:8080";
+    expect_mask_restore_failure(mismatched_url, "qbittorrent.host");
+    expect_mask_restore_failure(mismatched_url, "userinfo");
+
+    WebJson missing_target = mutable_request;
+    missing_target["tree"]["config"]["web"]["transfer"]["targets"] =
+        WebJson::array({WebJson::object({
+            {"name", "brand-new-target"},
+            {"type", "tr"},
+            {"enabled", true},
+            {"base_url", "http://new-target.example:9091"},
+            {"username", "new-user"},
+            {"password", "********"}})});
+    expect_mask_restore_failure(missing_target, "targets");
+    expect_mask_restore_failure(missing_target, "password");
+
+    WebJson missing_api_key = mutable_request;
+    missing_api_key["tree"]["config"]["web"]["api_key"] = "********";
+    expect_mask_restore_failure(missing_api_key, "web.api_key");
+
+    std::ifstream disk_after_failures(config_path, std::ios::binary);
+    const std::string disk_after_text(
+        (std::istreambuf_iterator<char>(disk_after_failures)),
+        std::istreambuf_iterator<char>());
+    CHECK_EQ(disk_after_text, disk_before_mask_failures);
+    CHECK(directory_names(dir) == entries_before_mask_failures);
+    CHECK_EQ(harness.processor->full_config()->web.port,
+             memory_port_before);
+
+    harness.web->stop();
+}
+
+void test_preview_state_file_derivation_for_blank_old_values() {
+    struct Case {
+        const char* name;
+        const char* old_state_yaml;
+        bool expect_derived_state_change;
+    };
+
+    const Case cases[] = {
+        {"absent", nullptr, true},
+        {"null", "state_file: null\n", true},
+        {"blank", "state_file: \"\"\n", true},
+        {"explicit", "state_file: /old/explicit-state.json\n", false},
+    };
+
+    for (const Case& item : cases) {
+        const fs::path dir = persistence_test_dir();
+        const fs::path old_data = dir / (std::string("old-") + item.name);
+        const fs::path new_data = dir / (std::string("new-") + item.name);
+        fs::create_directories(old_data);
+        fs::create_directories(new_data);
+        const fs::path config_path =
+            dir / (std::string("config-") + item.name + ".yml");
+
+        std::string yaml =
+            "config:\n"
+            "  schema_version: 8\n"
+            "  data_dir: " + old_data.string() + "\n"
+            "  web:\n"
+            "    enabled: false\n"
+            "    host: 127.0.0.1\n"
+            "    port: 18080\n";
+        if (item.old_state_yaml) {
+            yaml += "  " + std::string(item.old_state_yaml);
+        }
+        write_persistence_file(config_path, yaml);
+
+        auto loaded = auto_qb::config_runtime::load_config_file(
+            config_path.string());
+        CHECK(loaded.config != nullptr);
+        auto initial_config =
+            std::make_shared<ConfigView>(*loaded.config);
+
+        CommandHarness harness(
+            nullptr, nullptr, false, config_path.string(),
+            dir.string(), initial_config, nullptr, false);
+
+        WebJson request = WebJson::parse(R"JSON({
+          "tree": {"config": {
+            "schema_version": 8,
+            "data_dir": "PLACEHOLDER"
+          }}
+        })JSON");
+        request["tree"]["config"]["data_dir"] = new_data.string();
+
+        const auto outcome = harness.processor->preview_config(request);
+        if (outcome.http_status != 200) {
+            std::cerr << "STATE_DERIVATION_FAILURE " << item.name
+                      << " status=" << outcome.http_status
+                      << " error=" << outcome.error << "\n";
+        }
+        CHECK_EQ(outcome.http_status, 200);
+
+        std::size_t data_changes = 0;
+        std::size_t state_changes = 0;
+        std::size_t state_restarts = 0;
+        for (const auto& change : outcome.result.value("changes",
+                                                       WebJson::array())) {
+            if (!change.is_string()) continue;
+            const std::string path = change.get<std::string>();
+            data_changes += path == "data_dir";
+            state_changes += path == "state_file";
+        }
+        for (const auto& path : outcome.result.value("restart_required",
+                                                     WebJson::array())) {
+            if (path.is_string() &&
+                path.get<std::string>() == "state_file") {
+                ++state_restarts;
+            }
+        }
+
+        CHECK_EQ(data_changes, 1U);
+        CHECK_EQ(state_changes,
+                 item.expect_derived_state_change ? 1U : 0U);
+        CHECK_EQ(state_restarts,
+                 item.expect_derived_state_change ? 1U : 0U);
+    }
+}
+
+void test_whitespace_state_file_is_invalid_before_derivation_or_write() {
+    struct WhitespaceCase {
+        const char* name;
+        const char* yaml_escaped_value;
+    };
+
+    const WhitespaceCase cases[] = {
+        {"spaces", "   "},
+        {"tabs", "\\t\\t"},
+        {"line_breaks", "\\n\\n"},
+        {"mixed", " \\t\\n "},
+    };
+
+    for (const WhitespaceCase& item : cases) {
+        const fs::path dir = persistence_test_dir();
+        const fs::path old_data = dir / "old-data";
+        const fs::path new_data = dir / "new-data";
+        fs::create_directories(old_data);
+        fs::create_directories(new_data);
+        const fs::path config_path =
+            dir / (std::string("whitespace-state-") + item.name + ".yml");
+
+        const std::string original_yaml =
+            "config:\n"
+            "  schema_version: 8\n"
+            "  data_dir: " + old_data.string() + "\n"
+            "  state_file: \"" +
+            std::string(item.yaml_escaped_value) + "\"\n"
+            "  web:\n"
+            "    enabled: false\n"
+            "    host: 127.0.0.1\n"
+            "    port: 18080\n";
+        write_persistence_file(config_path, original_yaml);
+
+        auto initial_config = std::make_shared<ConfigView>();
+        auto runtime_config =
+            std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+        runtime_config->data_dir = old_data.string();
+        runtime_config->state_file = " ";
+        initial_config->runtime = runtime_config;
+
+        CommandHarness harness(
+            nullptr, nullptr, false, config_path.string(),
+            dir.string(), initial_config, nullptr, false);
+
+        WebJson request = WebJson::parse(R"JSON({
+          "tree": {"config": {
+            "schema_version": 8,
+            "data_dir": "PLACEHOLDER"
+          }}
+        })JSON");
+        request["tree"]["config"]["data_dir"] = new_data.string();
+
+        const auto preview = harness.processor->preview_config(request);
+        CHECK_EQ(preview.http_status, 400);
+        CHECK_EQ(preview.error_code,
+                 std::string("config_validation_failed"));
+        CHECK(preview.error.find("config.state_file: 不能为空") !=
+              std::string::npos);
+        CHECK(preview.result.value("persisted", true) == false);
+        CHECK(preview.result.value("changes", WebJson::array()).empty());
+        CHECK(preview.result.value("restart_required",
+                                  WebJson::array()).empty());
+
+        const std::string save_id =
+            harness.submit(request, "save_config");
+        auto command = harness.web->drain_command();
+        CHECK(command.has_value());
+        if (command) {
+            CHECK_EQ(command->id, save_id);
+            const auto save = harness.processor->process(*command);
+            harness.web->complete_command(
+                save_id, save.result, save.error);
+
+            CHECK_EQ(save.http_status, 400);
+            CHECK_EQ(save.error_code,
+                     std::string("config_validation_failed"));
+            CHECK(save.error.find("config.state_file: 不能为空") !=
+                  std::string::npos);
+            CHECK(save.result.value("persisted", true) == false);
+            CHECK(save.result.value("changes", WebJson::array()).empty());
+            CHECK(save.result.value("restart_required",
+                                    WebJson::array()).empty());
+        }
+
+        // Validation happens before diff derivation, restart fallback,
+        // backup creation and the atomic write.
+        CHECK_EQ(read_persistence_file(config_path), original_yaml);
+        CHECK(!fs::exists(config_path.parent_path() / "config.yml.bak"));
+        if (harness.processor->full_config() &&
+            harness.processor->full_config()->runtime) {
+            CHECK_EQ(
+                harness.processor->full_config()->runtime->data_dir,
+                old_data.string());
+        }
+    }
+}
+
 void test_transfer_target_rename_identity_matching() {
     using auto_qb::config_runtime::restore_masked_values;
     using auto_qb::platform::Json;
@@ -1112,6 +1560,9 @@ int main() {
     test_command_processor_apply_failures();
     test_config_persistence_save_backup_restore_and_http();
     test_config_persistence_invalid_mask_write_failure_and_reload();
+    test_config_preview_is_read_only_and_uses_save_semantics();
+    test_preview_state_file_derivation_for_blank_old_values();
+    test_whitespace_state_file_is_invalid_before_derivation_or_write();
     test_transfer_target_rename_identity_matching();
     return auto_qb::test::finish("app-web");
 }

@@ -172,6 +172,19 @@ int main() {
 
     CHECK_EQ(auto_qb::platform::parse_yaml_string("a: 1\nb:\n  - x\n  - y\n").at("b").size(),
              static_cast<std::size_t>(2));
+    {
+        const auto null_yaml = auto_qb::platform::parse_yaml_string(
+            "null_value: null\n"
+            "tilde_value: ~\n"
+            "empty_value:\n"
+            "quoted_null: \"null\"\n");
+        CHECK(null_yaml.at("null_value").is_null());
+        CHECK(null_yaml.at("tilde_value").is_null());
+        CHECK(null_yaml.at("empty_value").is_null());
+        CHECK(null_yaml.at("quoted_null").is_string());
+        CHECK_EQ(null_yaml.at("quoted_null").get<std::string>(),
+                 std::string("null"));
+    }
     auto_qb::platform::parse_yaml_string("\n# comment only\n");
     bool bad_yaml = false;
     try {

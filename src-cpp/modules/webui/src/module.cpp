@@ -3,13 +3,21 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <cstdint>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <random>
+#include <regex>
 #include <set>
+#include <sstream>
 #include <utility>
 
 #include "auto_qb/version.hpp"
 
 namespace auto_qb::webui {
+namespace fs = std::filesystem;
 namespace {
 
 double monotonic_now() {
@@ -55,6 +63,278 @@ bool origin_host_matches(const std::string& origin, const std::string& host) {
     const auto slash = rest.find('/');
     if (slash != std::string::npos) rest = rest.substr(0, slash);
     return lower_ascii(rest) == lower_ascii(host);
+}
+
+std::string percent_decode(const std::string& value) {
+    std::string out;
+    out.reserve(value.size());
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (value[i] == '%' && i + 2 < value.size() &&
+            std::isxdigit(static_cast<unsigned char>(value[i + 1])) &&
+            std::isxdigit(static_cast<unsigned char>(value[i + 2]))) {
+            const auto hex = [](char ch) -> int {
+                if (ch >= '0' && ch <= '9') return ch - '0';
+                if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+                return ch - 'A' + 10;
+            };
+            out.push_back(static_cast<char>(
+                hex(value[i + 1]) * 16 + hex(value[i + 2])));
+            i += 2;
+        } else {
+            out.push_back(value[i]);
+        }
+    }
+    return out;
+}
+
+std::optional<int> parse_integer(const std::string& text) {
+    if (text.empty()) return std::nullopt;
+    std::size_t used = 0;
+    int value = 0;
+    try {
+        value = std::stoi(text, &used, 10);
+    } catch (...) {
+        return std::nullopt;
+    }
+    if (used != text.size()) return std::nullopt;
+    return value;
+}
+
+std::string regex_escape(const std::string& value) {
+    static const std::set<char> kSpecial = {
+        '.', '\\', '*', '+', '?', '(', ')', '[', ']', '{', '}',
+        '^', '$', '|', '/'};
+    std::string escaped;
+    escaped.reserve(value.size() * 2);
+    for (const char ch : value) {
+        if (kSpecial.count(ch)) escaped.push_back('\\');
+        escaped.push_back(ch);
+    }
+    return escaped;
+}
+
+std::vector<std::string> read_log_tail(const std::string& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return {};
+    input.seekg(0, std::ios::end);
+    const std::streamoff size =
+        static_cast<std::streamoff>(input.tellg());
+    if (size < 0) return {};
+    const std::streamoff offset =
+        std::max<std::streamoff>(0, size - 256 * 1024);
+    input.clear();
+    input.seekg(offset, std::ios::beg);
+    std::string content((std::istreambuf_iterator<char>(input)),
+                        std::istreambuf_iterator<char>());
+
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start <= content.size()) {
+        const std::size_t end = content.find('\n', start);
+        std::string line = content.substr(
+            start, end == std::string::npos ? std::string::npos : end - start);
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.find_first_not_of(" \t\r\n") != std::string::npos) {
+            lines.push_back(std::move(line));
+        }
+        if (end == std::string::npos) break;
+        start = end + 1;
+    }
+    return lines;
+}
+
+std::regex log_level_regex(const std::string& format) {
+    static const std::regex field(
+        R"(%\((\w+)\)([-+#0 ]*\d*(?:\.\d+)?)?([diouxXeEfFgGcrsa]))");
+    std::string pattern = "^";
+    std::size_t pos = 0;
+    bool saw_level = false;
+    for (std::sregex_iterator it(format.begin(), format.end(), field), end;
+         it != end; ++it) {
+        const std::smatch& match = *it;
+        std::string literal = format.substr(pos, match.position() - pos);
+        std::string unescaped;
+        for (std::size_t i = 0; i < literal.size(); ++i) {
+            if (literal[i] == '%' && i + 1 < literal.size() &&
+                literal[i + 1] == '%') {
+                unescaped.push_back('%');
+                ++i;
+            } else {
+                unescaped.push_back(literal[i]);
+            }
+        }
+        pattern += regex_escape(unescaped);
+        const std::string name = match[1].str();
+        const std::string conversion = match[3].str();
+        if (name == "levelname") {
+            saw_level = true;
+            pattern += R"(([A-Za-z]+) *)";
+        } else if (name == "message") {
+            pattern += ".*";
+        } else if (conversion == "d" || conversion == "i" ||
+                   conversion == "o" || conversion == "u" ||
+                   conversion == "x" || conversion == "X") {
+            pattern += R"(\d+)";
+        } else {
+            pattern += ".*?";
+        }
+        pos = static_cast<std::size_t>(match.position()) + match.length();
+    }
+    std::string suffix = format.substr(pos);
+    std::string unescaped;
+    for (std::size_t i = 0; i < suffix.size(); ++i) {
+        if (suffix[i] == '%' && i + 1 < suffix.size() &&
+            suffix[i + 1] == '%') {
+            unescaped.push_back('%');
+            ++i;
+        } else {
+            unescaped.push_back(suffix[i]);
+        }
+    }
+    pattern += regex_escape(unescaped) + "$";
+    if (!saw_level) return std::regex();
+    return std::regex(pattern);
+}
+
+std::pair<std::vector<std::string>, std::string> filter_log_lines(
+    const std::string& format,
+    const std::vector<std::string>& lines,
+    const std::string& requested_level) {
+    const std::string level = lower_ascii(requested_level);
+    if (level.empty()) return {lines, {}};
+
+    std::regex rx;
+    try {
+        rx = log_level_regex(format);
+    } catch (const std::regex_error&) {
+        return {lines,
+                "当前日志格式无法解析, 无法按等级过滤(已显示全部级别)"};
+    }
+    if (rx.mark_count() == 0) {
+        return {lines,
+                "当前日志格式未含 %(levelname)s, 无法按等级过滤(已显示全部级别)"};
+    }
+
+    std::vector<std::string> kept;
+    bool matched_any = false;
+    bool keep = false;
+    for (const std::string& line : lines) {
+        std::smatch match;
+        if (std::regex_match(line, match, rx)) {
+            matched_any = true;
+            keep = lower_ascii(match[1].str()) == level;  // NOLINT
+        }
+        if (keep) kept.push_back(line);
+    }
+    if (!matched_any && !lines.empty()) {
+        return {lines,
+                "已存的日志行与当前日志格式不符, 无法按等级过滤(已显示全部级别)"};
+    }
+    return {kept, {}};
+}
+
+std::string content_type_for(const std::string& path) {
+    const auto dot = path.find_last_of('.');
+    if (dot == std::string::npos) return "application/octet-stream";
+    const std::string ext = lower_ascii(path.substr(dot));
+    if (ext == ".html" || ext == ".htm") return "text/html; charset=utf-8";
+    if (ext == ".js" || ext == ".mjs") return "text/javascript; charset=utf-8";
+    if (ext == ".css") return "text/css; charset=utf-8";
+    if (ext == ".json" || ext == ".map")
+        return "application/json; charset=utf-8";
+    if (ext == ".svg") return "image/svg+xml";
+    if (ext == ".png") return "image/png";
+    if (ext == ".jpg" || ext == ".jpeg") return "image/jpeg";
+    if (ext == ".gif") return "image/gif";
+    if (ext == ".webp") return "image/webp";
+    if (ext == ".ico") return "image/x-icon";
+    if (ext == ".woff") return "font/woff";
+    if (ext == ".woff2") return "font/woff2";
+    if (ext == ".ttf") return "font/ttf";
+    if (ext == ".txt" || ext == ".md") return "text/plain; charset=utf-8";
+    return "application/octet-stream";
+}
+
+std::string http_last_modified(const std::filesystem::file_time_type& time) {
+    const auto system_time =
+        std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+            time - std::filesystem::file_time_type::clock::now() +
+            std::chrono::system_clock::now());
+    std::time_t raw = std::chrono::system_clock::to_time_t(system_time);
+    std::tm broken{};
+#if defined(_WIN32)
+    gmtime_s(&broken, &raw);
+#else
+    gmtime_r(&raw, &broken);
+#endif
+    char buffer[64]{};
+    std::strftime(buffer, sizeof(buffer), "%a, %d %b %Y %H:%M:%S GMT",
+                  &broken);
+    return buffer;
+}
+
+bool is_static_version_asset(const fs::path& path) {
+    const std::string extension = lower_ascii(path.extension().string());
+    return extension == ".js" || extension == ".html" ||
+           extension == ".css" || extension == ".png";
+}
+
+std::string compute_static_fingerprint(const fs::path& base) {
+    std::error_code ec;
+    if (!fs::is_directory(base, ec)) return {};
+
+    std::vector<std::pair<std::string, std::string>> entries;
+    fs::recursive_directory_iterator iterator(
+        base, fs::directory_options::skip_permission_denied, ec);
+    const fs::recursive_directory_iterator end;
+    if (ec) return {};
+
+    for (const auto& entry : iterator) {
+        if (!entry.is_regular_file(ec) || !is_static_version_asset(entry.path())) {
+            continue;
+        }
+        std::ifstream input(entry.path(), std::ios::binary);
+        if (!input) continue;
+        std::string content((std::istreambuf_iterator<char>(input)),
+                            std::istreambuf_iterator<char>());
+        const fs::path relative = fs::relative(entry.path(), base, ec);
+        if (ec || relative.empty()) continue;
+        entries.emplace_back(relative.generic_string(), std::move(content));
+    }
+
+    std::sort(entries.begin(), entries.end(),
+              [](const auto& left, const auto& right) {
+                  return left.first < right.first;
+              });
+
+    // Deterministic 64-bit FNV-1a content fingerprint.  The length-prefixed
+    // path/content framing avoids ambiguous concatenations; the exact hash
+    // algorithm need not match Python's SHA-256 as long as content changes
+    // change the version and identical trees produce the same token.
+    std::uint64_t hash = 1469598103934665603ULL;
+    auto update_byte = [&](unsigned char byte) {
+        hash ^= static_cast<std::uint64_t>(byte);
+        hash *= 1099511628211ULL;
+    };
+    auto update_bytes = [&](const std::string& value) {
+        for (const unsigned char byte : value) update_byte(byte);
+    };
+    auto update_length = [&](std::uint64_t length) {
+        for (int shift = 56; shift >= 0; shift -= 8) {
+            update_byte(static_cast<unsigned char>(length >> shift));
+        }
+    };
+
+    for (const auto& [relative_path, content] : entries) {
+        update_length(relative_path.size());
+        update_bytes(relative_path);
+        update_length(content.size());
+        update_bytes(content);
+    }
+
+    std::ostringstream hex;
+    hex << std::hex << std::setw(16) << std::setfill('0') << hash;
+    return hex.str();
 }
 
 }  // namespace
@@ -303,6 +583,9 @@ WebuiModule::WebuiModule(contracts::WebConfigView config,
         owned_commands_ = std::make_shared<CommandQueue>();
         commands_ = owned_commands_;
     }
+    if (!options_.static_dir.empty()) {
+        static_version_ = compute_static_fingerprint(options_.static_dir);
+    }
 }
 
 WebuiModule::~WebuiModule() { stop(); }
@@ -422,6 +705,23 @@ void WebuiModule::set_monotonic_clock(std::function<double()> now) {
     if (now) monotonic_now_ = std::move(now);
 }
 
+void WebuiModule::set_config_preview_handler(
+    std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
+        handler) {
+    options_.config_preview_handler = std::move(handler);
+}
+
+void WebuiModule::set_log_sources(std::string file_path,
+                                  std::string format) {
+    options_.log_file_path = std::move(file_path);
+    options_.log_format = std::move(format);
+}
+
+void WebuiModule::set_static_dir(std::string directory) {
+    options_.static_dir = std::move(directory);
+    static_version_ = compute_static_fingerprint(options_.static_dir);
+}
+
 void WebuiModule::publish_event(const std::string& type,
                                 const contracts::WebJson& payload) {
     events_.publish(type, payload);
@@ -482,30 +782,66 @@ contracts::WebCommandResult WebuiModule::command_result(
     return commands_->result_for(id);
 }
 
+void WebuiModule::add_api_route(const std::string& method,
+                                const std::string& pattern,
+                                contracts::WebHttpHandler handler,
+                                bool regex) {
+    // The terminal static catch-all is not an API route and must not make
+    // every unknown API path look like a known method mismatch.
+    if (pattern != R"((.*))") {
+        api_route_methods_[pattern].push_back(method);
+    }
+    server_->add_route(method, pattern, std::move(handler), regex);
+}
+
+std::optional<std::vector<std::string>>
+WebuiModule::allowed_api_methods(const std::string& path) const {
+    for (const auto& [pattern, methods] : api_route_methods_) {
+        bool matches = false;
+        if (pattern.find('(') == std::string::npos) {
+            matches = path == pattern;
+        } else {
+            try {
+                matches = std::regex_match(path, std::regex(pattern));
+            } catch (const std::regex_error&) {
+                matches = false;
+            }
+        }
+        if (matches) {
+            std::vector<std::string> result = methods;
+            std::sort(result.begin(), result.end());
+            result.erase(std::unique(result.begin(), result.end()),
+                         result.end());
+            return result;
+        }
+    }
+    return std::nullopt;
+}
+
 void WebuiModule::register_routes() {
-    server_->add_route("GET", "/healthz",
+    add_api_route("GET", "/healthz",
                        [this](const contracts::HttpRequest&) { return handle_version(); });
-    server_->add_route("GET", "/api/health",
+    add_api_route("GET", "/api/health",
                        [this](const contracts::HttpRequest&) { return handle_version(); });
-    server_->add_route("GET", "/api/version",
+    add_api_route("GET", "/api/version",
                        [this](const contracts::HttpRequest&) { return handle_version(); });
-    server_->add_route("GET", "/api/status",
+    add_api_route("GET", "/api/status",
                        [this](const contracts::HttpRequest& request) {
                            return handle_status(request);
                        });
-    server_->add_route("GET", "/api/state",
+    add_api_route("GET", "/api/state",
                        [this](const contracts::HttpRequest& request) {
                            return handle_state(request);
                        });
-    server_->add_route("GET", "/api/system",
+    add_api_route("GET", "/api/system",
                        [this](const contracts::HttpRequest&) {
                            return json_response(200, read_model_->system_info());
                        });
-    server_->add_route("GET", "/api/config/public",
+    add_api_route("GET", "/api/config/public",
                        [this](const contracts::HttpRequest& request) {
                            return handle_config_public(request);
                        });
-    server_->add_route("GET", "/api/webui/flags",
+    add_api_route("GET", "/api/webui/flags",
                        [this](const contracts::HttpRequest&) {
                            contracts::WebJson flags;
                            flags["skip_check_menu"] = config_.skip_check_menu;
@@ -525,28 +861,44 @@ void WebuiModule::register_routes() {
                            }
                            return json_response(200, flags);
                        });
-    server_->add_route("GET", "/api/config",
+    add_api_route("GET", "/api/config",
                        [this](const contracts::HttpRequest&) {
                            return handle_config_get({});
                        });
-    server_->add_route("PUT", "/api/config",
+    add_api_route("PUT", "/api/config",
                        [this](const contracts::HttpRequest& request) {
                            return handle_config_put(request);
                        });
-    server_->add_route("POST", "/api/config/reload",
+    add_api_route("POST", "/api/config/reload",
                        [this](const contracts::HttpRequest& request) {
                            return handle_config_reload(request);
                        });
-    server_->add_route("POST", "/api/commands",
+    add_api_route("GET", "/api/config/schema",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_config_schema(request);
+                       });
+    add_api_route("POST", "/api/config/preview",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_config_preview(request);
+                       });
+    add_api_route("GET", "/api/log",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_log(request);
+                       });
+    add_api_route("GET", "/api/errlog",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_errlog(request);
+                       });
+    add_api_route("POST", "/api/commands",
                        [this](const contracts::HttpRequest& request) {
                            return handle_commands_post(request);
                        });
-    server_->add_route("GET", R"(/api/cmd/([^/]+))",
+    add_api_route("GET", R"(/api/cmd/([^/]+))",
                        [this](const contracts::HttpRequest& request) {
                            return handle_command_result(request);
                        },
                        true);
-    server_->add_route("POST", "/api/events/ticket",
+    add_api_route("POST", "/api/events/ticket",
                        [this](const contracts::HttpRequest&) {
                            const std::string ticket = issue_event_ticket();
                            if (ticket.empty()) {
@@ -561,6 +913,7 @@ void WebuiModule::register_routes() {
                            return json_response(200, body);
                        });
 
+    api_route_methods_["/api/events"].push_back("GET");
     server_->add_sse_route(
         "/api/events",
         [this](const contracts::HttpRequest& request) -> std::optional<contracts::HttpResponse> {
@@ -605,6 +958,31 @@ void WebuiModule::register_routes() {
             }
             events_.unsubscribe(subscription);
         });
+
+    // The static mount is the final catch-all.  API paths that have no exact
+    // route still receive JSON 404 from handle_static(); non-API unknown paths
+    // use the UI's SPA index when a frontend is installed.
+    add_api_route("GET", R"((.*))",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_static(request);
+                       },
+                       true);
+    add_api_route("HEAD", R"((.*))",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_static(request);
+                       },
+                       true);
+
+    // Unknown /api write methods must also receive the JSON 404 contract.
+    // Exact write routes above are registered first and therefore win.
+    for (const char* method : {"POST", "PUT", "DELETE", "PATCH"}) {
+        add_api_route(
+            method, R"((.*))",
+            [this](const contracts::HttpRequest& request) {
+                return handle_static(request);
+            },
+            true);
+    }
 }
 
 namespace {
@@ -911,6 +1289,562 @@ contracts::HttpResponse WebuiModule::handle_config_reload(
     return json_response(202, response);
 }
 
+contracts::WebJson WebuiModule::build_config_schema() const {
+    contracts::WebJson tree = read_model_->config_tree();
+    if (!tree.is_object()) tree = contracts::WebJson::object();
+    contracts::WebJson config =
+        tree.contains("config") && tree.at("config").is_object()
+            ? tree.at("config")
+            : tree;
+
+    static const std::set<std::string> kSensitiveParts = {
+        "password", "passwd", "passkey", "secret", "token", "api_key"};
+    static const std::set<std::string> kReadonlyPaths = {
+        "data_dir", "state_file", "schema_version", "fs", "fs.path_map"};
+    static const std::vector<std::string> kLogLevels = {
+        "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"};
+    static const std::vector<std::string> kNotifyLevels = {
+        "INFO", "WARNING", "ERROR"};
+    // The remaining notification channels are not implemented by the
+    // runtime/parser yet.  Keep this enum aligned with NOTIFY_CHANNELS.
+    static const std::vector<std::string> kNotifyChannels = {"platform"};
+
+    contracts::WebJson defaults = contracts::WebJson::object();
+    contracts::WebJson default_values = contracts::WebJson::object();
+    defaults["web"] = {
+        {"enabled", false},
+        {"host", "127.0.0.1"},
+        {"port", 8080},
+        {"token", ""},
+        {"skip_local_verify", false},
+        {"skip_check_menu", false},
+        {"ctx_menu_json", ""},
+    };
+    defaults["notify"] = {
+        {"enabled", false},
+        {"min_level", "ERROR"},
+        {"quiet_hours", ""},
+    };
+    std::function<void(const contracts::WebJson&, const std::string&)>
+        flatten_defaults = [&](const contracts::WebJson& value,
+                              const std::string& prefix) {
+            if (!value.is_object()) {
+                default_values[prefix] = value;
+                return;
+            }
+            for (auto it = value.begin(); it != value.end(); ++it) {
+                const std::string path =
+                    prefix.empty() ? it.key() : prefix + "." + it.key();
+                flatten_defaults(it.value(), path);
+            }
+        };
+    flatten_defaults(defaults, "");
+
+    auto type_name = [](const contracts::WebJson& value) -> std::string {
+        if (value.is_null()) return "null";
+        if (value.is_boolean()) return "boolean";
+        if (value.is_number_integer()) return "integer";
+        if (value.is_number_float()) return "number";
+        if (value.is_string()) return "string";
+        if (value.is_array()) return "array";
+        if (value.is_object()) return "object";
+        return "unknown";
+    };
+
+    std::function<contracts::WebJson(const std::string&,
+                                     const std::string&,
+                                     const contracts::WebJson&)>
+        build_field = [&](const std::string& key,
+                          const std::string& path,
+                          const contracts::WebJson& value) {
+            contracts::WebJson field;
+            field["key"] = key;
+            field["path"] = path;
+            field["type"] = type_name(value);
+
+            bool sensitive = false;
+            for (const std::string& part : kSensitiveParts) {
+                if (key == part || path.find(part) != std::string::npos) {
+                    sensitive = true;
+                    break;
+                }
+            }
+            if (sensitive) {
+                field["sensitive"] = true;
+                field["default"] = "";
+            } else if (default_values.contains(path)) {
+                field["default"] = default_values.at(path);
+            } else if (value.is_object()) {
+                field["default"] = contracts::WebJson::object();
+            } else if (value.is_array()) {
+                field["default"] = contracts::WebJson::array();
+            } else if (value.is_boolean()) {
+                field["default"] = false;
+            } else if (value.is_number_integer()) {
+                field["default"] = 0;
+            } else if (value.is_number_float()) {
+                field["default"] = 0.0;
+            } else if (value.is_string()) {
+                field["default"] = "";
+            } else {
+                field["default"] = nullptr;
+            }
+
+            if (kReadonlyPaths.count(path)) field["readonly"] = true;
+
+            if (path == "logging.level") {
+                field["enum"] = contracts::WebJson::array();
+                for (const auto& level : kLogLevels) {
+                    field["enum"].push_back(level);
+                }
+            } else if (path == "notify.min_level") {
+                field["enum"] = contracts::WebJson::array();
+                for (const auto& level : kNotifyLevels) {
+                    field["enum"].push_back(level);
+                }
+            }
+            if (key == "type" && path.find("channels") != std::string::npos) {
+                field["enum"] = contracts::WebJson::array();
+                for (const auto& channel : kNotifyChannels) {
+                    field["enum"].push_back(channel);
+                }
+            }
+
+            if (value.is_object()) {
+                field["fields"] = contracts::WebJson::array();
+                for (auto it = value.begin(); it != value.end(); ++it) {
+                    const std::string child_path =
+                        path.empty() ? it.key() : path + "." + it.key();
+                    field["fields"].push_back(
+                        build_field(it.key(), child_path, it.value()));
+                }
+            } else if (value.is_array()) {
+                if (!value.empty()) {
+                    field["items_type"] = type_name(value.front());
+                    if (value.front().is_object()) {
+                        field["fields"] = contracts::WebJson::array();
+                        for (auto it = value.front().begin();
+                             it != value.front().end(); ++it) {
+                            field["fields"].push_back(
+                                build_field(it.key(),
+                                             path + "[]." + it.key(),
+                                             it.value()));
+                        }
+                    }
+                } else {
+                    field["items_type"] = "unknown";
+                }
+            }
+            return field;
+        };
+
+    contracts::WebJson groups = contracts::WebJson::array();
+    contracts::WebJson flat_fields = contracts::WebJson::array();
+
+    // build_field() recursively emits nested fields for each object.  The
+    // flat list is a second read-only walk so array item schemas are covered
+    // without mutating the grouped tree twice.
+    auto append_flat_field = [&](const contracts::WebJson& value,
+                                 const std::string& key,
+                                 const std::string& path) {
+        const contracts::WebJson field = build_field(key, path, value);
+        contracts::WebJson flat_field = {
+            {"key", key},
+            {"path", path},
+            {"type", field["type"]},
+            {"sensitive", field.value("sensitive", false)},
+            {"readonly", field.value("readonly", false)},
+        };
+        for (const char* optional_key :
+             {"enum", "items_type", "default"}) {
+            if (field.contains(optional_key)) {
+                flat_field[optional_key] = field.at(optional_key);
+            }
+        }
+        flat_fields.push_back(std::move(flat_field));
+    };
+
+    std::function<void(const contracts::WebJson&, const std::string&)>
+        collect_flat = [&](const contracts::WebJson& value,
+                          const std::string& path) {
+            if (value.is_object()) {
+                for (auto it = value.begin(); it != value.end(); ++it) {
+                    const std::string child_path =
+                        path.empty() ? it.key() : path + "." + it.key();
+                    append_flat_field(it.value(), it.key(), child_path);
+                    collect_flat(it.value(), child_path);
+                }
+            } else if (value.is_array() && !value.empty() &&
+                       value.front().is_object()) {
+                collect_flat(value.front(), path + "[]");
+            }
+        };
+
+    for (auto it = config.begin(); it != config.end(); ++it) {
+        contracts::WebJson group;
+        group["key"] = it.key();
+        group["label"] = it.key();
+        group["fields"] = contracts::WebJson::array();
+        if (it.value().is_object()) {
+            for (auto child = it.value().begin();
+                 child != it.value().end(); ++child) {
+                const std::string child_path =
+                    it.key() + "." + child.key();
+                group["fields"].push_back(
+                    build_field(child.key(), child_path, child.value()));
+            }
+        } else {
+            group["fields"].push_back(
+                build_field(it.key(), it.key(), it.value()));
+        }
+        groups.push_back(std::move(group));
+        if (!it.value().is_object()) {
+            append_flat_field(it.value(), it.key(), it.key());
+        }
+        collect_flat(it.value(), it.key());
+    }
+
+    contracts::WebJson payload;
+    payload["schema_version"] = 1;
+    payload["groups"] = std::move(groups);
+    payload["fields"] = std::move(flat_fields);
+    contracts::WebJson log_levels_json = contracts::WebJson::array();
+    for (const auto& level : kLogLevels) log_levels_json.push_back(level);
+    contracts::WebJson notify_levels_json = contracts::WebJson::array();
+    for (const auto& level : kNotifyLevels) {
+        notify_levels_json.push_back(level);
+    }
+    contracts::WebJson notify_channels_json = contracts::WebJson::array();
+    for (const auto& channel : kNotifyChannels) {
+        notify_channels_json.push_back(channel);
+    }
+    payload["constants"] = {
+        {"log_levels", std::move(log_levels_json)},
+        {"notify_levels", std::move(notify_levels_json)},
+        {"notify_channels", std::move(notify_channels_json)},
+    };
+    payload["levels"] = {
+        {"claimed_sections",
+         options_.claimed_config_sections.is_object()
+             ? options_.claimed_config_sections
+             : contracts::WebJson::object()}};
+    return payload;
+}
+
+contracts::HttpResponse WebuiModule::handle_config_schema(
+    const contracts::HttpRequest&) {
+    if (options_.config_schema_handler) {
+        return options_.config_schema_handler({});
+    }
+    return json_response(200, build_config_schema());
+}
+
+contracts::HttpResponse WebuiModule::handle_config_preview(
+    const contracts::HttpRequest& request) {
+    if (!options_.config_preview_handler) {
+        return json_response(
+            501,
+            error_body("配置预览尚未接入持久化服务",
+                       "config_preview_unavailable"));
+    }
+    return options_.config_preview_handler(request);
+}
+
+contracts::HttpResponse WebuiModule::handle_log(
+    const contracts::HttpRequest& request) {
+    int lines = 200;
+    if (request.query.count("lines")) {
+        const auto parsed = parse_integer(request.query.at("lines"));
+        if (!parsed) {
+            return json_response(400,
+                                 error_body("lines 必须是整数",
+                                            "invalid_lines"));
+        }
+        lines = *parsed;
+    }
+    lines = std::max(10, std::min(lines, 2000));
+
+    if (options_.log_handler) return options_.log_handler(request);
+
+    const std::string level =
+        request.query.count("level") ? request.query.at("level") : "";
+    contracts::WebJson response;
+    response["file"] = options_.log_file_path;
+    response["note"] = "";
+
+    if (!options_.log_file_path.empty()) {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(options_.log_file_path, error)) {
+            std::vector<std::string> all =
+                read_log_tail(options_.log_file_path);
+            auto [filtered, note] =
+                filter_log_lines(options_.log_format, all, level);
+            if (static_cast<int>(filtered.size()) > lines) {
+                filtered.erase(filtered.begin(),
+                               filtered.end() - lines);
+            }
+            response["lines"] = contracts::WebJson::array();
+            for (const std::string& line : filtered) {
+                response["lines"].push_back(line);
+            }
+            response["note"] = note;
+        } else {
+            response["lines"] = contracts::WebJson::array();
+        }
+    } else {
+        response["lines"] = contracts::WebJson::array();
+    }
+    return json_response(200, response);
+}
+
+contracts::HttpResponse WebuiModule::handle_errlog(
+    const contracts::HttpRequest& request) {
+    if (request.query.count("after")) {
+        const auto after = parse_integer(request.query.at("after"));
+        if (!after) {
+            return json_response(400,
+                                 error_body("after 必须是整数",
+                                            "invalid_after"));
+        }
+    }
+
+    if (options_.errlog_handler) return options_.errlog_handler(request);
+
+    contracts::WebJson response;
+    response["items"] = contracts::WebJson::array();
+    response["last"] = 0;
+    return json_response(200, response);
+}
+
+contracts::HttpResponse WebuiModule::handle_static(
+    const contracts::HttpRequest& request) {
+    if (request.path.rfind("/api/", 0) == 0 || request.path == "/api") {
+        return json_response(404, error_body("接口不存在", "not_found"));
+    }
+
+    if (request.method != "GET" && request.method != "HEAD") {
+        return json_response(405, error_body("静态资源仅支持 GET/HEAD",
+                                           "method_not_allowed"));
+    }
+
+    const std::string decoded_path = percent_decode(request.path);
+    if (decoded_path.find('\0') != std::string::npos ||
+        decoded_path.find('\\') != std::string::npos) {
+        return json_response(400, error_body("非法静态路径", "invalid_path"));
+    }
+
+    const std::string cookie_header =
+        request.headers.count("cookie") ? request.headers.at("cookie") : "";
+    auto cookie_value = [&](const std::string& name) -> std::string {
+        std::size_t pos = 0;
+        while (pos < cookie_header.size()) {
+            const std::size_t semi = cookie_header.find(';', pos);
+            std::string item = cookie_header.substr(
+                pos, semi == std::string::npos ? std::string::npos
+                                               : semi - pos);
+            const std::size_t eq = item.find('=');
+            if (eq != std::string::npos) {
+                std::string key = item.substr(0, eq);
+                while (!key.empty() && key.front() == ' ') key.erase(0, 1);
+                if (key == name) {
+                    std::string value = item.substr(eq + 1);
+                    while (!value.empty() && value.back() == ' ')
+                        value.pop_back();
+                    return value;
+                }
+            }
+            if (semi == std::string::npos) break;
+            pos = semi + 1;
+        }
+        return {};
+    };
+
+    const std::string ui = cookie_value("autoqb_ui");
+    const bool valid_ui =
+        !ui.empty() && ui.size() <= 32 &&
+        std::isalpha(static_cast<unsigned char>(ui.front())) &&
+        std::all_of(ui.begin(), ui.end(), [](unsigned char ch) {
+            return std::isalnum(ch) || ch == '_' || ch == '-';
+        });
+
+    std::error_code ec;
+    const fs::path base =
+        options_.static_dir.empty() ? fs::path()
+                                    : fs::weakly_canonical(
+                                          options_.static_dir, ec);
+    if (ec || options_.static_dir.empty() ||
+        !fs::is_directory(base, ec)) {
+        contracts::HttpResponse response;
+        response.status = 404;
+        response.content_type = "text/plain; charset=utf-8";
+        response.body = "frontend unavailable";
+        return response;
+    }
+    if (static_version_.empty()) {
+        static_version_ = compute_static_fingerprint(base);
+    }
+
+    auto redirect = [](const std::string& location) {
+        contracts::HttpResponse response;
+        response.status = 307;
+        response.headers["Location"] = location;
+        response.content_type = "text/plain; charset=utf-8";
+        response.body = "";
+        return response;
+    };
+
+    if ((request.method == "GET" || request.method == "HEAD") &&
+        request.path == "/") {
+        if (valid_ui) {
+            const fs::path remembered = base / ui / "index.html";
+            if (fs::is_regular_file(remembered, ec)) {
+                return redirect("/" + ui + "/");
+            }
+        }
+        const fs::path default_ui = base / "atlas" / "index.html";
+        if (fs::is_regular_file(default_ui, ec)) return redirect("/atlas/");
+    }
+
+    if ((request.method == "GET" || request.method == "HEAD") &&
+        (request.path == "/newui" || request.path.rfind("/newui/", 0) == 0)) {
+        const std::string suffix =
+            request.path.size() > 6 ? request.path.substr(6) : "/";
+        return redirect("/prism" + (suffix == "/" ? "/" : suffix));
+    }
+
+    std::vector<std::string> segments;
+    std::size_t start = 0;
+    while (start < decoded_path.size()) {
+        const std::size_t slash = decoded_path.find('/', start);
+        std::string segment = decoded_path.substr(
+            start, slash == std::string::npos ? std::string::npos
+                                              : slash - start);
+        if (!segment.empty()) {
+            if (segment == "." || segment == ".." ||
+                segment.front() == '.') {
+                contracts::HttpResponse response;
+                response.status = 403;
+                response.content_type = "text/plain; charset=utf-8";
+                response.body = "forbidden";
+                return response;
+            }
+            segments.push_back(segment);
+        }
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+
+    fs::path target = base;
+    for (const std::string& segment : segments) target /= segment;
+    const fs::path canonical_target = fs::weakly_canonical(target, ec);
+    if (ec) {
+        contracts::HttpResponse response;
+        response.status = 404;
+        response.content_type = "text/plain; charset=utf-8";
+        response.body = "not found";
+        return response;
+    }
+
+    const fs::path relative = fs::relative(canonical_target, base, ec);
+    if (ec || relative.empty() || relative.begin()->string() == "..") {
+        contracts::HttpResponse response;
+        response.status = 403;
+        response.content_type = "text/plain; charset=utf-8";
+        response.body = "forbidden";
+        return response;
+    }
+
+    fs::path file = canonical_target;
+    if (fs::is_directory(file, ec)) file /= "index.html";
+
+    if (!fs::is_regular_file(file, ec)) {
+        // SPA fallback: try an index.html in the nearest existing ancestor
+        // directory (e.g. /atlas/client-side-route -> /atlas/index.html).
+        fs::path cursor = canonical_target;
+        fs::path fallback;
+        while (true) {
+            const fs::path candidate = cursor / "index.html";
+            if (fs::is_regular_file(candidate, ec)) {
+                fallback = candidate;
+                break;
+            }
+            if (cursor == base || cursor.parent_path() == cursor) break;
+            cursor = cursor.parent_path();
+        }
+        if (!fallback.empty()) file = fallback;
+    }
+
+    if (!fs::is_regular_file(file, ec)) {
+        contracts::HttpResponse response;
+        response.status = 404;
+        response.content_type = "text/plain; charset=utf-8";
+        response.body = "not found";
+        response.headers["Cache-Control"] = "no-cache";
+        return response;
+    }
+
+    std::ifstream input(file, std::ios::binary);
+    if (!input) {
+        contracts::HttpResponse response;
+        response.status = 500;
+        response.content_type = "text/plain; charset=utf-8";
+        response.body = "read failed";
+        return response;
+    }
+    std::string body((std::istreambuf_iterator<char>(input)),
+                     std::istreambuf_iterator<char>());
+    const std::string content_type = content_type_for(file.string());
+    const bool is_html =
+        content_type.find("text/html") != std::string::npos;
+    if (is_html && !static_version_.empty()) {
+        std::size_t marker = body.find("__AQB_V__");
+        while (marker != std::string::npos) {
+            body.replace(marker, std::string("__AQB_V__").size(),
+                        static_version_);
+            marker = body.find("__AQB_V__", marker + static_version_.size());
+        }
+    }
+
+    const auto mtime = fs::last_write_time(file, ec);
+    const std::size_t size = body.size();
+    const std::string etag =
+        "\"" + std::to_string(size) + "-" +
+        std::to_string(mtime.time_since_epoch().count()) + "\"";
+
+    const std::string if_none_match =
+        request.headers.count("if-none-match")
+            ? request.headers.at("if-none-match")
+            : "";
+    if (etag_matches(if_none_match, etag)) {
+        contracts::HttpResponse response;
+        response.status = 304;
+        response.content_type = content_type;
+        response.headers["ETag"] = etag;
+        response.headers["Cache-Control"] = "no-cache";
+        response.headers["Last-Modified"] = http_last_modified(mtime);
+        return response;
+    }
+
+    const std::string version_query =
+        request.query.count("v") ? request.query.at("v") : "";
+    const bool matching_static_version =
+        !static_version_.empty() && version_query == static_version_;
+
+    contracts::HttpResponse response;
+    response.status = 200;
+    response.content_type = content_type;
+    response.body = request.method == "HEAD" ? std::string() : std::move(body);
+    response.headers["ETag"] = etag;
+    response.headers["Last-Modified"] = http_last_modified(mtime);
+    response.headers["Content-Length"] = std::to_string(size);
+    response.headers["X-Content-Type-Options"] = "nosniff";
+    response.headers["Cache-Control"] =
+        (!is_html && matching_static_version)
+            ? "public, max-age=31536000, immutable"
+            : "no-cache";
+    return response;
+}
+
 contracts::HttpResponse WebuiModule::handle_commands_post(
     const contracts::HttpRequest& request) {
     contracts::WebJson body;
@@ -1001,6 +1935,27 @@ std::optional<contracts::HttpResponse> WebuiModule::authorize(
 
     const bool is_api = request.path.rfind("/api/", 0) == 0 || request.path == "/api";
     if (!is_api) return std::nullopt;
+
+    if (request.method != "HEAD") {
+        const auto allowed = allowed_api_methods(request.path);
+        if (allowed) {
+            const bool method_allowed =
+                std::find(allowed->begin(), allowed->end(),
+                          request.method) != allowed->end();
+            if (!method_allowed) {
+                std::string allow_header;
+                for (std::size_t i = 0; i < allowed->size(); ++i) {
+                    if (i) allow_header += ", ";
+                    allow_header += (*allowed)[i];
+                }
+                contracts::HttpResponse response = json_response(
+                    405, error_body("method not allowed",
+                                    "method_not_allowed"));
+                response.headers["Allow"] = allow_header;
+                return response;
+            }
+        }
+    }
 
     // Liveness/version probes are intentionally unauthenticated so process
     // supervisors and read-only browser bootstraps can inspect readiness.

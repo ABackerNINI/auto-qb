@@ -65,6 +65,25 @@ int main(int argc, char** argv) {
     CHECK(has_error(userinfo_errors, "ftp://qb.example.com:21"));
     for (const auto& e : userinfo_errors) CHECK(e.find("secret") == std::string::npos);
 
+    // F12: whitespace-only state_file is an explicit invalid path, not an
+    // unset value.  Exact "" and null are removed by strip_none before the
+    // validator; spaces, tabs and line breaks must reach validation and fail.
+    for (const char* whitespace : {" ", "\t", "\n", " \t\n "}) {
+        Json whitespace_state;
+        whitespace_state["config"]["state_file"] = whitespace;
+        const auto errors =
+            auto_qb::config_runtime::validate_config(whitespace_state);
+        CHECK(has_error(errors, "config.state_file: 不能为空"));
+
+        // Exact ""/null are the only unset forms stripped here; whitespace is
+        // preserved so validation can report it as an invalid explicit path.
+        const Json stripped =
+            auto_qb::config_runtime::strip_none(whitespace_state);
+        CHECK(stripped.at("config").contains("state_file"));
+        CHECK_EQ(stripped.at("config").at("state_file").get<std::string>(),
+                 std::string(whitespace));
+    }
+
     // strip_none keeps empty tri_state HR fields on site entries, strips everywhere else.
     const Json tri_raw = Json::parse(R"({
       "config": {
