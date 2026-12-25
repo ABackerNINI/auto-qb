@@ -3,16 +3,19 @@
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <fstream>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "auto_qb/config_runtime/config.hpp"
+#include "auto_qb/config_runtime/config_persistence.hpp"
 #include "auto_qb/fuse/module.hpp"
 #include "auto_qb/notify/module.hpp"
 #include "auto_qb/platform/http_server.hpp"
@@ -389,11 +392,22 @@ public:
           config_(std::move(config)),
           deps_(std::move(deps)) {}
 
+    std::int64_t state_revision() override {
+        const std::int64_t base =
+            deps_.state_revision
+                ? deps_.state_revision()
+                : (deps_.search_revision ? deps_.search_revision() : 0);
+        return base + local_invalidation_.load(std::memory_order_relaxed);
+    }
+
+    void invalidate_state() override {
+        local_invalidation_.fetch_add(1, std::memory_order_relaxed);
+    }
+
     contracts::WebJson state_snapshot() override {
         const std::size_t torrent_count =
             deps_.torrent_count ? deps_.torrent_count() : 0;
-        const std::int64_t search_rev =
-            deps_.search_revision ? deps_.search_revision() : 0;
+        const std::int64_t search_rev = state_revision();
         contracts::WebJson groups =
             deps_.groups ? deps_.groups() : contracts::WebJson::array();
         if (!groups.is_array()) groups = contracts::WebJson::array();
@@ -412,7 +426,9 @@ public:
         response["groups"] = std::move(groups);
         response["server"] = nullptr;
         response["totals"] = contracts::WebJson::object();
-        response["state_version"] = 1;
+        response["rid"] = static_cast<long long>(search_rev);
+        response["state_version"] =
+            static_cast<long long>(search_rev);
         return response;
     }
 
@@ -446,6 +462,8 @@ public:
     }
 
 private:
+    std::atomic<std::int64_t> local_invalidation_{0};
+
     static std::string redact_url_credentials(const std::string& value) {
         const auto scheme = value.find("://");
         if (scheme == std::string::npos) return value;
@@ -499,6 +517,11 @@ private:
     std::string config_path_;
     std::shared_ptr<const contracts::ConfigView> config_;
     AppWebReadModelDeps deps_;
+
+    void set_config(
+        std::shared_ptr<const contracts::ConfigView> config) override {
+        config_ = std::move(config);
+    }
 };
 
 AppWebReadModelDeps make_store_deps(
@@ -533,6 +556,134 @@ AppWebReadModelDeps make_store_deps(
     return deps;
 }
 
+struct ConfigCommandError : public std::runtime_error {
+    int http_status;
+    std::string error_code;
+
+    ConfigCommandError(std::string message, int status, std::string code)
+        : std::runtime_error(std::move(message)),
+          http_status(status),
+          error_code(std::move(code)) {}
+};
+
+const std::set<std::string>& restart_managed_sections() {
+    // Python impact.RESTART_SECTIONS: these are process identity/path and
+    // filesystem-singleton fields.  A saved value is not hot-applied; the
+    // writer restores the on-disk value and reports the changed paths.
+    static const std::set<std::string> sections = {
+        "data_dir", "fs", "state_file"};
+    return sections;
+}
+
+const contracts::WebJson& config_section(
+    const contracts::WebJson& document) {
+    static const contracts::WebJson empty =
+        contracts::WebJson::object();
+    if (document.is_object() && document.contains("config") &&
+        document.at("config").is_object()) {
+        return document.at("config");
+    }
+    return document.is_object() ? document : empty;
+}
+
+contracts::WebJson canonical_yaml_scalars(
+    const contracts::WebJson& value) {
+    if (value.is_array()) {
+        contracts::WebJson result = contracts::WebJson::array();
+        for (const auto& item : value) {
+            result.push_back(canonical_yaml_scalars(item));
+        }
+        return result;
+    }
+    if (value.is_object()) {
+        contracts::WebJson result = contracts::WebJson::object();
+        for (auto it = value.begin(); it != value.end(); ++it) {
+            result[it.key()] = canonical_yaml_scalars(it.value());
+        }
+        return result;
+    }
+    if (value.is_boolean()) {
+        return value.get<bool>() ? "true" : "false";
+    }
+    if (value.is_number_integer()) {
+        return std::to_string(value.get<long long>());
+    }
+    if (value.is_number_unsigned()) {
+        return std::to_string(value.get<unsigned long long>());
+    }
+    if (value.is_number_float()) {
+        return value.dump();
+    }
+    // Strings and explicit null retain their YAML/JSON semantics.
+    return value;
+}
+
+std::vector<std::string> changed_top_level_sections(
+    const contracts::WebJson& old_document,
+    const contracts::WebJson& new_document) {
+    const contracts::WebJson old_config =
+        canonical_yaml_scalars(config_section(old_document));
+    const contracts::WebJson new_config =
+        canonical_yaml_scalars(config_section(new_document));
+
+    std::set<std::string> keys;
+    if (old_config.is_object()) {
+        for (auto it = old_config.begin(); it != old_config.end(); ++it) {
+            keys.insert(it.key());
+        }
+    }
+    if (new_config.is_object()) {
+        for (auto it = new_config.begin(); it != new_config.end(); ++it) {
+            keys.insert(it.key());
+        }
+    }
+
+    std::vector<std::string> changes;
+    for (const std::string& key : keys) {
+        const bool old_present =
+            old_config.is_object() && old_config.contains(key);
+        const bool new_present =
+            new_config.is_object() && new_config.contains(key);
+        const contracts::WebJson old_value =
+            old_present ? old_config.at(key)
+                        : contracts::WebJson(nullptr);
+        const contracts::WebJson new_value =
+            new_present ? new_config.at(key)
+                        : contracts::WebJson(nullptr);
+        // Explicit null and a missing key have the same default semantics in
+        // Python's parsed Config diff.
+        if (old_value != new_value) changes.push_back(key);
+    }
+    return changes;
+}
+
+void restore_restart_sections(
+    contracts::WebJson& merged_document,
+    const contracts::WebJson& old_document,
+    const std::vector<std::string>& changed_paths) {
+    if (!merged_document.is_object() ||
+        !merged_document.contains("config") ||
+        !merged_document.at("config").is_object()) {
+        return;
+    }
+
+    contracts::WebJson& new_config =
+        merged_document.at("config");
+    const contracts::WebJson& old_config = config_section(old_document);
+
+    for (const std::string& path : changed_paths) {
+        if (!restart_managed_sections().count(path)) continue;
+        if (old_config.is_object() && old_config.contains(path) &&
+            !old_config.at(path).is_null()) {
+            new_config[path] = old_config.at(path);
+        } else {
+            // Missing or null old value means the field should be deleted,
+            // allowing the parser/runtime default to take effect.
+            new_config.erase(path);
+        }
+    }
+}
+
 }  // namespace
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
@@ -556,10 +707,15 @@ std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
 WebCommandProcessor::WebCommandProcessor(
     std::shared_ptr<const contracts::ConfigView> initial_config,
     notify::NotifyModule* notify,
-    webui::WebuiModule* web)
+    webui::WebuiModule* web,
+    std::string config_path,
+    std::string backup_dir)
     : initial_config_(std::move(initial_config)),
+      current_full_config_(initial_config_),
       notify_(notify),
       web_(web),
+      config_path_(std::move(config_path)),
+      backup_dir_(std::move(backup_dir)),
       current_notify_(initial_config_ ? initial_config_->notify
                                       : contracts::NotifyConfigView{}),
       current_web_(initial_config_ ? initial_config_->web
@@ -577,12 +733,28 @@ WebCommandProcessResult WebCommandProcessor::process(
             command.type == "reload_config") {
             return process_config_command(command, command.type);
         }
-        throw std::runtime_error("暂不支持的 Web 命令类型: " + command.type);
-    } catch (const std::exception& error) {
+        throw ConfigCommandError(
+            "暂不支持的 Web 命令类型: " + command.type, 400,
+            "unsupported_command");
+    } catch (const ConfigCommandError& error) {
         outcome.error = error.what();
+        outcome.http_status = error.http_status;
+        outcome.error_code = error.error_code;
         outcome.result["accepted"] = false;
         outcome.result["applied_in_memory"] = false;
         outcome.result["persisted"] = false;
+        outcome.result["http_status"] = error.http_status;
+        outcome.result["error_code"] = error.error_code;
+        return outcome;
+    } catch (const std::exception& error) {
+        outcome.error = error.what();
+        outcome.http_status = 500;
+        outcome.error_code = "command_failed";
+        outcome.result["accepted"] = false;
+        outcome.result["applied_in_memory"] = false;
+        outcome.result["persisted"] = false;
+        outcome.result["http_status"] = 500;
+        outcome.result["error_code"] = "command_failed";
         return outcome;
     }
 }
@@ -602,59 +774,236 @@ WebCommandProcessResult WebCommandProcessor::process_config_command(
         root = &payload;
     }
     if (!root) {
-        throw std::runtime_error("配置命令缺少 tree/config 对象");
+        throw ConfigCommandError("配置命令缺少 tree/config 对象", 400,
+                                  "invalid_config_tree");
     }
 
-    // The read model returns the full YAML document, whose settings live under
-    // "config".  Older direct command payloads may already be that settings
-    // object; wrap them for the validator while preserving error paths.
-    contracts::WebJson validation_document = *root;
-    const contracts::WebJson* settings = root;
-    if (root->contains("config") && root->at("config").is_object()) {
-        settings = &root->at("config");
-    } else {
-        validation_document =
-            contracts::WebJson::object({{"config", *root}});
-        settings = &validation_document.at("config");
-    }
+    outcome.result["changes"] = contracts::WebJson::array();
+    outcome.result["restart_required"] =
+        contracts::WebJson::array();
 
-    const std::vector<std::string> validation_errors =
-        config_runtime::validate_config(validation_document);
-    if (!validation_errors.empty()) {
-        std::string joined;
-        for (const auto& item : validation_errors) {
-            if (!joined.empty()) joined += "; ";
-            joined += item;
-        }
-        throw std::runtime_error(joined);
-    }
-
+    const bool is_save = command_type == "save_config";
+    contracts::WebJson disk_tree = contracts::WebJson::object();
+    contracts::WebJson settings = contracts::WebJson::object();
+    std::vector<std::string> requested_changes;
+    std::vector<std::string> restart_paths;
+    bool disk_available = false;
+    std::shared_ptr<const contracts::ConfigView> next_full =
+        current_full_config_;
     contracts::NotifyConfigView next_notify = current_notify_;
     contracts::WebConfigView next_web = current_web_;
-    if (settings->contains("notify")) {
-        next_notify =
-            config_runtime::parse_notify_config(settings->at("notify"));
+
+    if (!config_path_.empty()) {
+        try {
+            disk_tree = platform::parse_yaml_file(config_path_);
+            disk_available = true;
+        } catch (const std::exception&) {
+            if (is_save) {
+                disk_tree = contracts::WebJson::object();
+            } else {
+                std::ifstream probe(config_path_);
+                if (!probe.good()) {
+                    throw ConfigCommandError(
+                        "无法读取磁盘配置: " + config_path_, 500,
+                        "config_read_failed");
+                }
+                throw ConfigCommandError(
+                    "磁盘配置不是合法的 YAML/JSON: " + config_path_, 400,
+                    "config_validation_failed");
+            }
+        }
+
+        if (!is_save) {
+            const auto loaded =
+                config_runtime::load_config_file(config_path_);
+            if (!loaded.config || !loaded.errors.empty()) {
+                std::string joined;
+                for (const auto& item : loaded.errors) {
+                    if (!joined.empty()) joined += "; ";
+                    joined += item;
+                }
+                throw ConfigCommandError(
+                    joined.empty() ? "磁盘配置校验失败" : joined, 400,
+                    "config_validation_failed");
+            }
+            next_full = loaded.config;
+            settings = loaded.document.contains("config") &&
+                               loaded.document.at("config").is_object()
+                           ? loaded.document.at("config")
+                           : contracts::WebJson::object();
+            outcome.result["persisted"] = false;
+            outcome.result["reloaded"] = true;
+            outcome.result["config_path"] = config_path_;
+            outcome.result["changes"] = contracts::WebJson::array();
+            outcome.result["restart_required"] =
+                contracts::WebJson::array();
+        } else {
+            contracts::WebJson incoming_document = *root;
+            if (!incoming_document.contains("config") ||
+                !incoming_document.at("config").is_object()) {
+                incoming_document =
+                    contracts::WebJson::object({{"config", *root}});
+            }
+
+            contracts::WebJson merged =
+                config_runtime::merge_config_documents(disk_tree,
+                                                       incoming_document);
+            const auto masked =
+                config_runtime::restore_masked_values(merged, disk_tree);
+            if (!masked.ok) {
+                std::string joined;
+                for (const auto& path : masked.missing) {
+                    if (!joined.empty()) joined += "; ";
+                    joined += path;
+                }
+                throw ConfigCommandError(
+                    "存在无法从磁盘还原的敏感字段: " + joined, 400,
+                    "mask_restore_failed");
+            }
+
+            const auto validation =
+                config_runtime::validate_config(merged);
+            if (!validation.empty()) {
+                std::string joined;
+                for (const auto& item : validation) {
+                    if (!joined.empty()) joined += "; ";
+                    joined += item;
+                }
+                throw ConfigCommandError(joined, 400,
+                                         "config_validation_failed");
+            }
+
+            // Python computes the requested diff and R-level paths before
+            // restoring process-managed fields.  Validation therefore sees
+            // the submitted value, while the persisted and reloaded tree uses
+            // the previous values (or deletes missing old values).
+            requested_changes =
+                changed_top_level_sections(disk_tree, merged);
+
+            // state_file is derived from data_dir when no explicit value is
+            // present.  The raw YAML diff therefore needs the parsed-config
+            // relationship for this R-level field.
+            const contracts::WebJson& old_config_section =
+                config_section(disk_tree);
+            const contracts::WebJson& new_config_section =
+                config_section(merged);
+            const bool data_dir_changed =
+                std::find(requested_changes.begin(),
+                          requested_changes.end(), "data_dir") !=
+                requested_changes.end();
+            const bool state_file_explicitly_present =
+                old_config_section.contains("state_file") ||
+                new_config_section.contains("state_file");
+            if (data_dir_changed && !state_file_explicitly_present &&
+                std::find(requested_changes.begin(),
+                          requested_changes.end(), "state_file") ==
+                    requested_changes.end()) {
+                requested_changes.push_back("state_file");
+                std::sort(requested_changes.begin(),
+                          requested_changes.end());
+            }
+
+            for (const std::string& path : requested_changes) {
+                if (restart_managed_sections().count(path)) {
+                    restart_paths.push_back(path);
+                }
+            }
+            restore_restart_sections(merged, disk_tree,
+                                     requested_changes);
+
+            const auto write_result =
+                config_runtime::write_config_document(
+                    config_path_, backup_dir_, merged);
+            if (!write_result.ok) {
+                throw ConfigCommandError(write_result.error,
+                                         write_result.http_status,
+                                         write_result.error_code);
+            }
+            if (!write_result.reloaded.config) {
+                throw ConfigCommandError(
+                    write_result.error.empty()
+                        ? "写盘后重新加载配置失败"
+                        : write_result.error,
+                    write_result.http_status,
+                    write_result.error_code);
+            }
+            next_full = write_result.reloaded.config;
+            settings =
+                write_result.reloaded.document.contains("config") &&
+                        write_result.reloaded.document.at("config").is_object()
+                    ? write_result.reloaded.document.at("config")
+                    : contracts::WebJson::object();
+
+            outcome.result["persisted"] = true;
+            outcome.result["backup_created"] = write_result.backup_created;
+            outcome.result["backup_path"] =
+                write_result.backup_path.string();
+            outcome.result["config_path"] = config_path_;
+            outcome.result["reloaded"] = true;
+
+            contracts::WebJson changes_json =
+                contracts::WebJson::array();
+            for (const std::string& path : requested_changes) {
+                changes_json.push_back(path);
+            }
+            outcome.result["changes"] = std::move(changes_json);
+
+            contracts::WebJson restart_json =
+                contracts::WebJson::array();
+            for (const std::string& path : restart_paths) {
+                restart_json.push_back(path);
+            }
+            outcome.result["restart_required"] =
+                std::move(restart_json);
+        }
+    } else {
+        // Legacy in-memory path for embeddings/tests without a fixed config
+        // path.  Production run_app always supplies the CLI config path.
+        contracts::WebJson validation_document = *root;
+        if (root->contains("config") && root->at("config").is_object()) {
+            settings = root->at("config");
+        } else {
+            validation_document =
+                contracts::WebJson::object({{"config", *root}});
+            settings = validation_document.at("config");
+        }
+        const auto validation =
+            config_runtime::validate_config(validation_document);
+        if (!validation.empty()) {
+            std::string joined;
+            for (const auto& item : validation) {
+                if (!joined.empty()) joined += "; ";
+                joined += item;
+            }
+            throw ConfigCommandError(joined, 400,
+                                     "config_validation_failed");
+        }
+        outcome.result["persisted"] = false;
+        outcome.result["disk_enabled"] = false;
+        outcome.result["reloaded"] = false;
     }
-    if (settings->contains("web")) {
-        next_web = config_runtime::parse_web_config(settings->at("web"));
+
+    if (settings.contains("notify")) {
+        next_notify =
+            config_runtime::parse_notify_config(settings.at("notify"));
+    }
+    if (settings.contains("web")) {
+        next_web =
+            config_runtime::parse_web_config(settings.at("web"));
     }
 
     const auto notify_result =
-        notify_ ? notify_->apply_config(current_notify_, next_notify)
+        notify_ ? notify_->apply_config(
+                      current_full_config_ ? current_full_config_->notify
+                                           : contracts::NotifyConfigView{},
+                      next_notify)
                 : notify::NotifyApplyResult{false, false, true, ""};
     const auto web_result =
         web_ ? web_->apply_config(next_web)
              : webui::WebConfigApplyResult{false, false, ""};
 
-    current_notify_ = next_notify;
-    current_web_ = next_web;
-
     outcome.result["accepted"] = true;
-    outcome.result["persisted"] = false;
     outcome.result["applied_in_memory"] = true;
-    outcome.result["restart_required"] =
-        web_result.restart_required ||
-        (!notify_result.ok && notify_result.changed);
     outcome.result["command"] = command_type;
     outcome.result["notify"] = {
         {"changed", notify_result.changed},
@@ -666,12 +1015,58 @@ WebCommandProcessResult WebCommandProcessor::process_config_command(
         {"restart_required", web_result.restart_required},
         {"error", web_result.error}};
 
-    if (!notify_result.ok) {
-        outcome.error = notify_result.error;
+    if (!notify_result.ok || !web_result.error.empty()) {
+        const bool notify_failure = !notify_result.ok;
+        outcome.error = notify_failure ? notify_result.error
+                                       : web_result.error;
+        outcome.http_status = 502;
+        outcome.error_code = notify_failure
+                                 ? "notify_apply_failed"
+                                 : "web_apply_failed";
+
+        std::string rollback_error;
+        bool rollback_ok = true;
+        if (notify_) {
+            // The failed apply already replaced the module's internal config
+            // with next_notify.  Pass that attempted value as the diff base so
+            // restoring current_notify_ is recognized as a real remount.
+            const auto notify_rollback = notify_->apply_config(
+                next_notify, current_notify_);
+            if (!notify_rollback.ok) {
+                rollback_ok = false;
+                if (!rollback_error.empty()) rollback_error += "; ";
+                rollback_error += notify_rollback.error;
+            }
+        }
+        if (web_) {
+            const auto web_rollback = web_->apply_config(current_web_);
+            if (!web_rollback.error.empty()) {
+                rollback_ok = false;
+                if (!rollback_error.empty()) rollback_error += "; ";
+                rollback_error += web_rollback.error;
+            }
+        }
+
         outcome.result["accepted"] = false;
-    } else if (!web_result.error.empty()) {
-        outcome.error = web_result.error;
-        outcome.result["accepted"] = false;
+        outcome.result["applied_in_memory"] = false;
+        outcome.result["http_status"] = 502;
+        outcome.result["error_code"] = outcome.error_code;
+        outcome.result["rollback"] = {
+            {"attempted", true},
+            {"ok", rollback_ok},
+            {"error", rollback_error}};
+        if (!rollback_ok) {
+            outcome.result["rollback_error"] = rollback_error;
+        }
+        return outcome;
+    }
+
+    current_full_config_ = std::move(next_full);
+    current_notify_ = std::move(next_notify);
+    current_web_ = std::move(next_web);
+
+    if (config_updated_ && current_full_config_) {
+        config_updated_(current_full_config_);
     }
     return outcome;
 }
@@ -680,7 +1075,12 @@ void drain_web_commands(webui::WebuiModule& web,
                          WebCommandProcessor& processor) {
     while (auto command = web.drain_command()) {
         const auto outcome = processor.process(*command);
-        web.complete_command(command->id, outcome.result, outcome.error);
+        contracts::WebJson result = outcome.result;
+        if (!outcome.error.empty()) {
+            result["http_status"] = outcome.http_status;
+            result["error_code"] = outcome.error_code;
+        }
+        web.complete_command(command->id, result, outcome.error);
     }
 }
 
@@ -824,7 +1224,18 @@ int run_app(int argc, char** argv) {
         };
 
         WebCommandProcessor command_processor(
-            loaded.config, notify.get(), web.get());
+            loaded.config, notify.get(), web.get(),
+            config_path, loaded.config->runtime->data_dir);
+        command_processor.set_config_updated_callback(
+            [&web, &loaded, &web_read_model](
+                const std::shared_ptr<const contracts::ConfigView>& updated) {
+                loaded.config = updated;
+                if (web) {
+                    web->set_config_view(updated);
+                    web->invalidate_read_model();
+                }
+                if (web_read_model) web_read_model->invalidate_state();
+            });
         runtime.hooks().command_line = [&]() {
             drain_web_commands(*web, command_processor);
         };

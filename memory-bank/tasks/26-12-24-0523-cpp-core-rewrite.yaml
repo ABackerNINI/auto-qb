@@ -355,5 +355,25 @@ events:
   step: ''
   from: ''
   to: notify + webui 后端底座/只读状态/SSE/通知切片闭合：r1 三面评审收 13 条（0 blocker、1 major F8，全部 fix），修复后 r2 三面复评：安全 F1 闭合/新增 0，测试缺口 0，正确性 5 条 4 闭合+1 条引文不实被 REFUTE；r2 汇总收件 1 / 通过 0 / 弃 1，台账终态 修 13、入池 0、检 13/14、轮 2；Review trailer 基 beef7f9c47a6。实现内容：notify 配置解析校验、挂载/卸载/热重载短路、托盘会话开关、quiet hours/去重/限流/队列派发/关闭；platform cpp-httplib 回环 HTTP server 封装与 SSE；webui 生命周期、路由注册、命令队列/回执、只读状态快照投影与敏感掩码、鉴权（loopback/Bearer/Host/Origin/SSE ticket）、/api/state /api/status /api/system /api/version /api/health /api/config(public/GET/PUT) /api/webui/flags /api/commands /api/cmd/{id} /api/events；app.cpp 装配与主循环命令处理，F8 修复补齐命令错误回执与 web 热重启边界。验证：VM 干净构建退出码 0，ctest 26/26 通过，9.61s。残留：真实 YAML 落盘/备份/凭据回填/磁盘 reload 尚未实现（save_config 仅校验+内存热应用，persisted=false）；96 路由全量 parity、/api/state 缓存/增量/gzip、日志与 schema 路由、静态前端挂载及真实托盘留待后续切片。
+- time: 2026-12-25 08:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 配置持久化与 state 缓存增量片完成：固定配置路径原子写、fsync、写前备份与写后重载校验，递归还原掩码敏感字段、URL userinfo 和 transfer target 身份配对；保存、备份、解析、重载、权限/写盘失败均有明确错误且失败不提交新内存视图；state 补齐版本、view 裁剪、delta/removed、线程安全 LRU、ETag/304、gzip 与敏感字段脱敏，并修复自定义 YAML 标量字符串导致 web 端口未解析的问题；VM 全量构建与 CTest 全绿，精确数与耗时见最终回报；仅改 src-cpp 与 memory-bank，未 commit/push、未跑 review/ship，任务 step 未改。
+- time: 2026-12-25 08:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 配置持久化片补正 transfer targets 改名位置配对：仅在名称未命中、剩余旧条目数量相等且 type/base_url 身份不冲突时按序回退，URL userinfo 按 host/path 归一识别；无法安全还原的掩码显式记为失败，新增改名、URL 凭据与身份冲突回归。VM 全量构建及 CTest 全绿，Windows 已同步；仅改 src-cpp 与 memory-bank，未 commit/push、未跑 review/ship。
+- time: 2026-12-25 09:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: r1 F1-F4/F6 修复闭合：R级字段写盘前回退并返回changes/restart_required，补齐缺失state_file派生处理；F2改为显式成功布尔断言；F3验证旧启用notify渠道重建及回滚失败分支；F4覆盖合并边界与HTTP仅提交web子树；F6覆盖未变字段、null清空、嵌套对象和标量数组整体替换。VM完整构建与CTest全绿。
+- time: 2026-12-25 09:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 配置持久化闭环 + /api/state 缓存与增量切片闭合：r1 三面评审收 6 条，通过 5（blocker F2、major F1/F3、minor F4/F6，全部 fix；F5 引文不实 REFUTE）；修复后 r2 三面复评 0 新增，F1/F3 闭合，正确性/安全/测试缺口均零 actionable；终态修 5、入池 0、检 5/6、轮 2，Review trailer 基 f142f06aae6b。实现：PUT /api/config 与 /api/config/reload 命令受理；请求树校验合并、递归还原掩码敏感字段与 URL userinfo、transfer targets 按 Python 两轮 name/位置配对、固定配置路径、同目录临时文件+fsync+rename 原子写盘、.bak 备份、写后解析校验失败恢复备份、reload 更新内存配置与 notify/web 热应用，失败回滚内存并返回明确错误；R 级 data_dir/fs/state_file 回退与 changes/restart_required 字符串数组；持久化成功回执 persisted/reloaded/backup_created=true。state_protocol：rid 版本/时间线、view=group|torrent|show 字段裁剪、delta/removed/to 增量、跨代删除折叠、敏感字段递归脱敏、线程安全 LRU 缓存（容量 16，按 revision/view/rid）、revision 变化清空缓存与时间线、gzip stored-block 压缩、Vary、弱 ETag/If-None-Match 304、非法 view/delta 校验。VM 建构退出码 0，ctest 26/26 通过，9.69s。残留：配置 schema 迁移/只读字段/版本化备份/完整 diff 未移植；gzip 为 stored-block 无真实压缩率；SSE rid 失效事件未接；热应用失败时磁盘新配置已写且内存回滚，外部副作用不可完全撤销；未知 view/畸形 delta 比 Python 更严格。
 hold: ''
-checksum: 57582b2dd071dc7e194dc274be81a5fa449cd3a6078d48c8661dcfa6a334f170
+checksum: 0c1ad98de11e2013421b646a69bdf41d8ae3d70209a91718a6e3e5d90dadd675

@@ -227,6 +227,26 @@ StaticWebReadModel::StaticWebReadModel(contracts::WebJson state,
       system_(std::move(system)) {}
 
 contracts::WebJson StaticWebReadModel::state_snapshot() { return state_; }
+std::int64_t StaticWebReadModel::state_revision() {
+    if (revision_explicit_) return revision_;
+    if (state_.contains("rid") && state_.at("rid").is_number_integer()) {
+        return state_.at("rid").get<std::int64_t>();
+    }
+    if (state_.contains("status") && state_.at("status").is_object() &&
+        state_.at("status").contains("search_rev") &&
+        state_.at("status").at("search_rev").is_number_integer()) {
+        return state_.at("status").at("search_rev").get<std::int64_t>();
+    }
+    if (state_.contains("state_version") &&
+        state_.at("state_version").is_number_integer()) {
+        return state_.at("state_version").get<std::int64_t>();
+    }
+    return revision_;
+}
+void StaticWebReadModel::invalidate_state() {
+    revision_explicit_ = false;
+    ++revision_;
+}
 contracts::WebJson StaticWebReadModel::public_config() {
     contracts::WebJson response;
     response["web"]["skip_local_verify"] = false;
@@ -235,7 +255,14 @@ contracts::WebJson StaticWebReadModel::public_config() {
 contracts::WebJson StaticWebReadModel::config_tree() { return config_tree_; }
 contracts::WebJson StaticWebReadModel::system_info() { return system_; }
 
-void StaticWebReadModel::set_state(contracts::WebJson state) { state_ = std::move(state); }
+void StaticWebReadModel::set_state(contracts::WebJson state) {
+    state_ = std::move(state);
+    if (!revision_explicit_) ++revision_;
+}
+void StaticWebReadModel::set_state_revision(std::int64_t revision) {
+    revision_ = revision;
+    revision_explicit_ = true;
+}
 void StaticWebReadModel::set_config_tree(contracts::WebJson tree) {
     config_tree_ = std::move(tree);
 }
@@ -254,7 +281,8 @@ WebuiModule::WebuiModule(contracts::WebConfigView config,
       commands_(std::move(commands)),
       http_factory_(std::move(http_factory)),
       events_(options_.event_queue_max),
-      version_(auto_qb::kVersion) {
+      version_(auto_qb::kVersion),
+      state_tracker_(std::make_unique<StateDeltaTracker>()) {
     monotonic_now_ = options_.monotonic_clock
                          ? std::move(options_.monotonic_clock)
                          : [] { return monotonic_now(); };
@@ -356,6 +384,30 @@ WebConfigApplyResult WebuiModule::apply_config(
         }
     }
     return result;
+}
+
+void WebuiModule::set_config_view(
+    const std::shared_ptr<const contracts::ConfigView>& config) {
+    if (!config) return;
+    config_ = config->web;
+    if (read_model_) read_model_->set_config(config);
+    try {
+        options_.ctx_menu =
+            contracts::WebJson::parse(config_.ctx_menu_json.empty()
+                                          ? "null"
+                                          : config_.ctx_menu_json);
+    } catch (const std::exception&) {
+        options_.ctx_menu = nullptr;
+    }
+}
+
+void WebuiModule::invalidate_read_model() {
+    if (read_model_) read_model_->invalidate_state();
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    state_cache_.clear();
+    state_lru_.clear();
+    cached_state_revision_ = -1;
+    if (state_tracker_) state_tracker_->reset(-1, contracts::WebJson::object());
 }
 
 void WebuiModule::set_runtime_flags(bool qb_traffic_enabled,
@@ -481,6 +533,10 @@ void WebuiModule::register_routes() {
                        [this](const contracts::HttpRequest& request) {
                            return handle_config_put(request);
                        });
+    server_->add_route("POST", "/api/config/reload",
+                       [this](const contracts::HttpRequest& request) {
+                           return handle_config_reload(request);
+                       });
     server_->add_route("POST", "/api/commands",
                        [this](const contracts::HttpRequest& request) {
                            return handle_commands_post(request);
@@ -551,71 +607,192 @@ void WebuiModule::register_routes() {
         });
 }
 
+namespace {
+
+std::int64_t state_revision_from_snapshot(const contracts::WebJson& snapshot) {
+    if (snapshot.contains("rid") && snapshot.at("rid").is_number_integer()) {
+        return snapshot.at("rid").get<std::int64_t>();
+    }
+    if (snapshot.contains("status") &&
+        snapshot.at("status").is_object() &&
+        snapshot.at("status").contains("rid") &&
+        snapshot.at("status").at("rid").is_number_integer()) {
+        return snapshot.at("status").at("rid").get<std::int64_t>();
+    }
+    if (snapshot.contains("status") &&
+        snapshot.at("status").is_object() &&
+        snapshot.at("status").contains("search_rev") &&
+        snapshot.at("status").at("search_rev").is_number_integer()) {
+        return snapshot.at("status").at("search_rev").get<std::int64_t>();
+    }
+    if (snapshot.contains("state_version") &&
+        snapshot.at("state_version").is_number_integer()) {
+        return snapshot.at("state_version").get<std::int64_t>();
+    }
+    return 0;
+}
+
+std::string request_header_ci(const contracts::HttpRequest& request,
+                              const std::string& name) {
+    const std::string lower_name = lower_ascii(name);
+    for (const auto& [key, value] : request.headers) {
+        if (lower_ascii(key) == lower_name) return value;
+    }
+    return {};
+}
+
+bool etag_matches(const std::string& if_none_match,
+                  const std::string& etag) {
+    if (if_none_match.empty()) return false;
+    std::size_t start = 0;
+    while (start <= if_none_match.size()) {
+        const std::size_t comma = if_none_match.find(',', start);
+        std::string token = if_none_match.substr(
+            start, comma == std::string::npos ? std::string::npos
+                                              : comma - start);
+        const auto first = token.find_first_not_of(" \t");
+        const auto last = token.find_last_not_of(" \t");
+        if (first != std::string::npos) {
+            token = token.substr(first, last - first + 1);
+        }
+        if (token == "*" || token == etag) return true;
+        if (token.size() >= 2 && token[0] == 'W' && token[1] == '/') {
+            const std::string weak = token.substr(2);
+            if (weak == etag) return true;
+        }
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return false;
+}
+
+}  // namespace
+
 contracts::HttpResponse WebuiModule::handle_status(
     const contracts::HttpRequest&) {
     contracts::WebJson snapshot = read_model_->state_snapshot();
     if (!snapshot.is_object()) snapshot = contracts::WebJson::object();
-
-    contracts::WebJson status;
-    if (snapshot.contains("status") && snapshot.at("status").is_object()) {
-        status = snapshot.at("status");
-    } else {
-        status = snapshot;
-    }
-
-    if (!status.contains("connected")) status["connected"] = false;
-    if (!status.contains("paused")) status["paused"] = false;
-    if (!status.contains("torrents")) status["torrents"] = 0;
-    if (!status.contains("version")) status["version"] = version_;
-    if (!status.contains("traffic") || !status.at("traffic").is_object()) {
-        status["traffic"] = contracts::WebJson::object();
-    }
-    if (!status.contains("search_rev")) status["search_rev"] = 0;
-
-    if (!status.contains("groups") || !status.at("groups").is_number()) {
-        if (snapshot.contains("groups") && snapshot.at("groups").is_array()) {
-            status["groups"] = static_cast<int>(snapshot.at("groups").size());
-        } else if (status.contains("groups") && status.at("groups").is_array()) {
-            status["groups"] = static_cast<int>(status.at("groups").size());
-        } else {
-            status["groups"] = 0;
-        }
-    }
-
-    return json_response(200, status);
+    return json_response(
+        200, build_state_status(snapshot, version_));
 }
 
 contracts::HttpResponse WebuiModule::handle_state(
     const contracts::HttpRequest& request) {
-    contracts::WebJson snapshot = read_model_->state_snapshot();
-    if (!snapshot.is_object()) snapshot = contracts::WebJson::object();
-
-    const std::string status_body = handle_status(request).body;
-    contracts::WebJson status;
-    try {
-        status = contracts::WebJson::parse(status_body);
-    } catch (...) {
-        status = contracts::WebJson::object();
+    const StateQuery query = parse_state_query(request.query);
+    if (!query.valid) {
+        contracts::WebJson error =
+            error_body(query.error_message, query.error_code);
+        error["detail"] = contracts::WebJson::array({
+            {{"loc", contracts::WebJson::array({"query", query.error_code})},
+             {"msg", query.error_message},
+             {"type", query.error_code}}});
+        return json_response(query.http_status, error);
     }
 
-    if (snapshot.contains("server") && snapshot.at("server").is_object()) {
-        status["server"] = snapshot.at("server");
-    } else if (!status.contains("server")) {
-        status["server"] = nullptr;
-    }
-    if (snapshot.contains("totals") && snapshot.at("totals").is_object()) {
-        status["totals"] = snapshot.at("totals");
-    } else if (!status.contains("totals") || !status.at("totals").is_object()) {
-        status["totals"] = contracts::WebJson::object();
+    const std::string accept_encoding =
+        request_header_ci(request, "Accept-Encoding");
+    const bool wants_gzip = accepts_gzip(accept_encoding);
+    const std::string if_none_match =
+        request_header_ci(request, "If-None-Match");
+
+    StateCacheKey cache_key;
+    cache_key.view = query.view;
+    cache_key.rid = query.rid;
+    std::string raw_body;
+    std::string gzip_body;
+    std::string etag;
+    int status_code = 200;
+
+    {
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        cache_key.revision = read_model_->state_revision();
+        auto cached = state_cache_.find(cache_key);
+        if (cached != state_cache_.end()) {
+            etag = cached->second.etag;
+            if (etag_matches(if_none_match, etag)) {
+                status_code = 304;
+            } else {
+                raw_body = cached->second.raw;
+                gzip_body = cached->second.gzip;
+            }
+        } else {
+            contracts::WebJson snapshot = read_model_->state_snapshot();
+            if (!snapshot.is_object()) {
+                snapshot = contracts::WebJson::object();
+            }
+
+            const std::int64_t actual_revision =
+                state_revision_from_snapshot(snapshot);
+            if (actual_revision != cache_key.revision) {
+                cache_key.revision = actual_revision;
+            }
+            if (cached_state_revision_ != cache_key.revision) {
+                state_cache_.clear();
+                state_lru_.clear();
+                cached_state_revision_ = cache_key.revision;
+            }
+
+            const contracts::WebJson group_state = state_tracker_->apply(
+                cache_key.revision, snapshot, query.view, query.rid);
+            contracts::WebJson status =
+                build_state_status(snapshot, version_);
+
+            contracts::WebJson response = snapshot;
+            response["status"] = std::move(status);
+            for (const char* domain_key :
+                 {"groups", "torrents", "singles", "shows"}) {
+                response.erase(domain_key);
+            }
+            for (auto it = group_state.begin(); it != group_state.end(); ++it) {
+                response[it.key()] = it.value();
+            }
+            redact_state_secrets(response);
+
+            raw_body = json_dump(response);
+            etag = "W/\"" + fnv1a_64_hex(raw_body) + "\"";
+            if (raw_body.size() >= 1024) {
+                gzip_body = gzip_store(raw_body);
+            }
+
+            StateCacheEntry entry;
+            entry.raw = raw_body;
+            entry.gzip = gzip_body;
+            entry.etag = etag;
+            state_cache_[cache_key] = std::move(entry);
+            state_lru_.push_front(cache_key);
+            while (state_lru_.size() > kStateCacheMaxEntries) {
+                const StateCacheKey oldest = state_lru_.back();
+                state_lru_.pop_back();
+                state_cache_.erase(oldest);
+            }
+        }
     }
 
-    // /api/state keeps group/view arrays at the top level and nests the shared
-    // scalar status under "status". Version/ridge fields are reserved for
-    // the next incremental-state slice.
-    contracts::WebJson response = snapshot;
-    response["status"] = std::move(status);
-    if (!response.contains("state_version")) response["state_version"] = 1;
-    return json_response(200, response);
+    if (status_code == 304) {
+        contracts::HttpResponse response;
+        response.status = 304;
+        response.body.clear();
+        response.content_type = "";
+        response.headers["ETag"] = etag;
+        response.headers["Vary"] = "Accept-Encoding";
+        if (wants_gzip && !gzip_body.empty()) {
+            response.headers["Content-Encoding"] = "gzip";
+        }
+        return response;
+    }
+
+    contracts::HttpResponse response;
+    response.status = 200;
+    response.content_type = "application/json; charset=utf-8";
+    response.body = (wants_gzip && !gzip_body.empty()) ? gzip_body : raw_body;
+    response.headers["ETag"] = etag;
+    response.headers["Vary"] = "Accept-Encoding";
+    if (wants_gzip && !gzip_body.empty()) {
+        response.headers["Content-Encoding"] = "gzip";
+        response.headers["Content-Length"] =
+            std::to_string(gzip_body.size());
+    }
+    return response;
 }
 
 contracts::HttpResponse WebuiModule::handle_config_public(
@@ -691,6 +868,44 @@ contracts::HttpResponse WebuiModule::handle_config_put(
     response["queued"] = true;
     response["command_id"] = command_id;
     response["status"] = "queued";
+    response["accepted"] = true;
+    response["applied"] = false;
+    response["persisted"] = nullptr;
+    response["reloaded"] = nullptr;
+    response["changes"] = contracts::WebJson::array();
+    response["restart_required"] = contracts::WebJson::array();
+    return json_response(202, response);
+}
+
+contracts::HttpResponse WebuiModule::handle_config_reload(
+    const contracts::HttpRequest& request) {
+    contracts::WebJson body;
+    if (!request.body.empty()) {
+        try {
+            body = contracts::WebJson::parse(request.body);
+        } catch (const std::exception&) {
+            return json_response(
+                400,
+                error_body("请求体必须是合法 JSON 对象", "invalid_json"));
+        }
+        if (!body.is_object()) {
+            return json_response(
+                400,
+                error_body("请求体必须是 JSON 对象", "invalid_config_tree"));
+        }
+    } else {
+        body = contracts::WebJson::object();
+    }
+
+    const std::string command_id = commands_->submit(
+        "reload_config", body, monotonic_now());
+    contracts::WebJson response;
+    response["command_id"] = command_id;
+    response["status"] = "queued";
+    response["accepted"] = true;
+    response["applied"] = false;
+    response["persisted"] = nullptr;
+    response["reloaded"] = nullptr;
     response["changes"] = contracts::WebJson::array();
     response["restart_required"] = contracts::WebJson::array();
     return json_response(202, response);
@@ -732,7 +947,16 @@ contracts::HttpResponse WebuiModule::handle_command_result(
     body["status"] = result.status;
     if (!result.result.is_null()) body["result"] = result.result;
     if (!result.error.empty()) body["error"] = result.error;
-    return json_response(200, body);
+
+    int http_status = 200;
+    if (result.status == "failed") {
+        http_status = result.result.value("http_status", 500);
+        if (!result.result.contains("error_code") &&
+            !result.error.empty()) {
+            body["error_code"] = "command_failed";
+        }
+    }
+    return json_response(http_status, body);
 }
 
 contracts::HttpResponse WebuiModule::handle_system(

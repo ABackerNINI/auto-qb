@@ -50,6 +50,7 @@ namespace auto_qb::app {
 struct AppWebReadModelDeps {
     std::function<std::size_t()> torrent_count;
     std::function<std::int64_t()> search_revision;
+    std::function<std::int64_t()> state_revision;
     std::function<contracts::WebJson()> groups;
 };
 
@@ -67,22 +68,42 @@ std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
 struct WebCommandProcessResult {
     contracts::WebJson result;
     std::string error;
+    int http_status = 200;
+    std::string error_code;
 };
+
+using ConfigUpdatedCallback =
+    std::function<void(const std::shared_ptr<const contracts::ConfigView>&)>;
 
 class WebCommandProcessor {
 public:
     WebCommandProcessor(
         std::shared_ptr<const contracts::ConfigView> initial_config,
         notify::NotifyModule* notify,
-        webui::WebuiModule* web);
+        webui::WebuiModule* web,
+        std::string config_path = {},
+        std::string backup_dir = {});
 
     WebCommandProcessResult process(const contracts::WebCommand& command);
+
+    void set_persistence_paths(std::string config_path,
+                               std::string backup_dir) {
+        config_path_ = std::move(config_path);
+        backup_dir_ = std::move(backup_dir);
+    }
+
+    void set_config_updated_callback(ConfigUpdatedCallback callback) {
+        config_updated_ = std::move(callback);
+    }
 
     const contracts::NotifyConfigView& notify_config() const {
         return current_notify_;
     }
     const contracts::WebConfigView& web_config() const {
         return current_web_;
+    }
+    const std::shared_ptr<const contracts::ConfigView>& full_config() const {
+        return current_full_config_;
     }
 
 private:
@@ -91,8 +112,12 @@ private:
         const std::string& command_type);
 
     std::shared_ptr<const contracts::ConfigView> initial_config_;
+    std::shared_ptr<const contracts::ConfigView> current_full_config_;
     notify::NotifyModule* notify_;
     webui::WebuiModule* web_;
+    std::string config_path_;
+    std::string backup_dir_;
+    ConfigUpdatedCallback config_updated_;
     contracts::NotifyConfigView current_notify_;
     contracts::WebConfigView current_web_;
 };

@@ -61,7 +61,9 @@ if(WIN32)
     target_link_libraries(auto_qb_platform PRIVATE advapi32)
 endif()
 
-auto_qb_module(config_runtime modules/config_runtime/src/config.cpp)
+auto_qb_module(config_runtime
+    modules/config_runtime/src/config.cpp
+    modules/config_runtime/src/config_persistence.cpp)
 target_link_libraries(auto_qb_config_runtime PUBLIC auto_qb_contracts auto_qb_platform)
 
 auto_qb_module(state_ledger modules/state_ledger/src/state.cpp)
@@ -89,6 +91,8 @@ foreach(mod IN ITEMS tracker maintenance ops grouping relocate traffic_monitor s
     auto_qb_module(${mod} modules/${mod}/src/module.cpp)
     target_link_libraries(auto_qb_${mod} PUBLIC auto_qb_contracts)
 endforeach()
+target_sources(auto_qb_webui PRIVATE
+    modules/webui/src/state_protocol.cpp)
 auto_qb_module(hr
     modules/hr/src/parse_core.cpp
     modules/hr/src/model.cpp

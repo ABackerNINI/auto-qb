@@ -1,0 +1,111 @@
+#pragma once
+
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "auto_qb/contracts/web_ports.hpp"
+
+namespace auto_qb::webui {
+
+struct StateQuery {
+    std::int64_t rid = -1;
+    std::string view;
+    bool valid = true;
+    int http_status = 422;
+    std::string error_code;
+    std::string error_message;
+};
+
+struct StateDeltaResult {
+    contracts::WebJson body;
+};
+
+// Parses the C++ state query contract.  Empty view means all arrays.  Unknown
+// views are rejected by the current C++ API; Python instead conservatively
+// returns all arrays.  This intentional difference is recorded in the task
+// report.
+StateQuery parse_state_query(const std::map<std::string, std::string>& query);
+
+bool accepts_gzip(const std::string& accept_encoding);
+
+// Valid gzip stream using the stored (uncompressed) DEFLATE block format.  It
+// is intentionally dependency-free and preserves byte-for-byte JSON output,
+// but does not provide DEFLATE compression ratio.
+std::string gzip_store(const std::string& input);
+
+std::string fnv1a_64_hex(const std::string& input);
+
+contracts::WebJson build_state_status(
+    const contracts::WebJson& snapshot,
+    const std::string& application_version);
+
+// Recursively removes credentials from state payloads.  Domain rows normally
+// do not carry secrets, but generic snapshot publishers can embed tracker URLs
+// or user-configured auth fields.
+void redact_state_secrets(contracts::WebJson& node);
+
+// Maintains the bounded per-generation field/key timeline used by delta
+// responses.  Values are read from the latest published row index, matching
+// Python's "keys and changed field names only" timeline.
+class StateDeltaTracker {
+public:
+    explicit StateDeltaTracker(std::size_t max_generations = 300);
+
+    void reset(std::int64_t revision,
+               const contracts::WebJson& snapshot);
+
+    // Returns the Python-compatible group-state fragment:
+    // rid/updated/full plus selected full arrays or delta/removed objects.
+    contracts::WebJson apply(std::int64_t revision,
+                             const contracts::WebJson& snapshot,
+                             const std::string& view,
+                             std::int64_t requested_rid);
+
+    std::int64_t current_revision() const { return current_revision_; }
+
+private:
+    struct Generation {
+        std::int64_t revision = 0;
+        std::map<std::string, std::map<std::string, std::set<std::string>>>
+            changed_fields;
+        std::map<std::string, std::set<std::string>> removed;
+        bool unrecognized_changed = false;
+    };
+
+    using RowMap = std::map<std::string, contracts::WebJson>;
+
+    static std::string row_identity(const contracts::WebJson& row,
+                                    const std::string& bucket);
+    static std::vector<std::string> selected_keys(const std::string& view);
+    static contracts::WebJson normalize_singles(
+        const contracts::WebJson& value);
+    static const contracts::WebJson& shows_list(
+        const contracts::WebJson& snapshot);
+    static contracts::WebJson changed_fields_of(
+        const contracts::WebJson& old_row,
+        const contracts::WebJson& new_row);
+    static void diff_bucket(
+        const std::string& bucket,
+        const contracts::WebJson& new_array,
+        RowMap& old_rows,
+        Generation& generation);
+    static contracts::WebJson patch_row(
+        const std::string& bucket,
+        const std::string& key,
+        const std::set<std::string>& fields,
+        const RowMap& rows);
+
+    std::size_t max_generations_;
+    std::int64_t current_revision_ = -1;
+    std::deque<Generation> timeline_;
+    std::map<std::string, RowMap> current_rows_;
+    bool unrecognized_changed_ = false;
+    contracts::WebJson current_shows_;
+};
+
+}  // namespace auto_qb::webui

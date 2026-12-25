@@ -9,13 +9,14 @@
 
 namespace auto_qb::config_runtime {
 
+using platform::Json;
+
 struct ConfigLoadResult {
     std::string path;
+    Json document;
     std::shared_ptr<const contracts::ConfigView> config;
     std::vector<std::string> errors;
 };
-
-using platform::Json;
 
 // Parses config.web.transfer; mirrors the Python transfer loader's scalar normalization.
 contracts::TransferConfigView parse_transfer_config(const Json& transfer);

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <list>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -19,6 +20,7 @@
 #include "auto_qb/contracts/stages.hpp"
 #include "auto_qb/contracts/web_http_port.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
+#include "auto_qb/webui/state_protocol.hpp"
 
 namespace auto_qb::webui {
 
@@ -105,7 +107,7 @@ private:
     double fallback_now_;
 };
 
-class StaticWebReadModel final : public contracts::WebReadModelPort {
+class StaticWebReadModel : public contracts::WebReadModelPort {
 public:
     explicit StaticWebReadModel(contracts::WebJson state = {},
                                 contracts::WebJson config_tree = {},
@@ -115,8 +117,11 @@ public:
     contracts::WebJson public_config() override;
     contracts::WebJson config_tree() override;
     contracts::WebJson system_info() override;
+    std::int64_t state_revision() override;
+    void invalidate_state() override;
 
     void set_state(contracts::WebJson state);
+    void set_state_revision(std::int64_t revision);
     void set_config_tree(contracts::WebJson tree);
     void set_system_info(contracts::WebJson system);
 
@@ -124,6 +129,8 @@ private:
     contracts::WebJson state_;
     contracts::WebJson config_tree_;
     contracts::WebJson system_;
+    std::int64_t revision_ = 0;
+    bool revision_explicit_ = false;
 };
 
 class WebuiModule final : public contracts::StageVisitor {
@@ -142,10 +149,13 @@ public:
     bool running() const;
     int port() const;
     WebConfigApplyResult apply_config(const contracts::WebConfigView& next);
+    void set_config_view(
+        const std::shared_ptr<const contracts::ConfigView>& config);
     void set_runtime_flags(bool qb_traffic_enabled,
                            bool relocate_enabled,
                            const contracts::WebJson& ctx_menu);
     void set_monotonic_clock(std::function<double()> now);
+    void invalidate_read_model();
     const contracts::WebConfigView& config() const { return config_; }
     const contracts::WebJson& ctx_menu() const { return options_.ctx_menu; }
     std::size_t event_subscriber_count() const {
@@ -173,6 +183,7 @@ private:
     contracts::HttpResponse handle_config_public(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_config_get(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_config_put(const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_config_reload(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_commands_post(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_command_result(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_system(const contracts::HttpRequest& request);
@@ -201,6 +212,31 @@ private:
     std::map<std::string, double> tickets_;
     std::atomic<bool> stopping_{false};
     std::string version_;
+
+    struct StateCacheKey {
+        std::int64_t revision = 0;
+        std::string view;
+        std::int64_t rid = -1;
+
+        bool operator<(const StateCacheKey& other) const {
+            if (revision != other.revision) return revision < other.revision;
+            if (view != other.view) return view < other.view;
+            return rid < other.rid;
+        }
+    };
+
+    struct StateCacheEntry {
+        std::string raw;
+        std::string gzip;
+        std::string etag;
+    };
+
+    std::mutex state_mutex_;
+    std::map<StateCacheKey, StateCacheEntry> state_cache_;
+    std::list<StateCacheKey> state_lru_;
+    std::unique_ptr<StateDeltaTracker> state_tracker_;
+    std::int64_t cached_state_revision_ = -1;
+    static constexpr std::size_t kStateCacheMaxEntries = 16;
 };
 
 }  // namespace auto_qb::webui

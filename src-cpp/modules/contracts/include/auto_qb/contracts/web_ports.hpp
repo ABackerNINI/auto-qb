@@ -2,10 +2,13 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 
 #include <nlohmann/json.hpp>
+
+#include "auto_qb/contracts/config_views.hpp"
 
 namespace auto_qb::contracts {
 
@@ -35,6 +38,19 @@ public:
     virtual WebJson public_config() = 0;
     virtual WebJson config_tree() = 0;
     virtual WebJson system_info() = 0;
+
+    // Monotonic group/state revision used by HTTP caching and delta windows.
+    // Implementations without a domain revision can return 0; the WebUI then
+    // derives a revision from the published JSON when possible.
+    virtual std::int64_t state_revision() { return 0; }
+
+    // Explicitly invalidates a cached revision after a local command mutates
+    // domain state without a qB sync revision increment.
+    virtual void invalidate_state() {}
+
+    // Hot-reloaded configuration can update read models without reconstructing
+    // the torrent/sync dependencies.
+    virtual void set_config(std::shared_ptr<const ConfigView>) {}
 };
 
 // Commands are encoded on HTTP threads and consumed by the main loop.

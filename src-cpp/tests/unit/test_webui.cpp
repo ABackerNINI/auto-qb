@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -48,6 +49,7 @@ struct ApiResponse {
     std::string body;
     WebJson json;
     bool parsed = false;
+    httplib::Headers headers;
 };
 
 struct SseCapture {
@@ -118,10 +120,13 @@ ApiResponse request(WebuiModule& module,
                     const std::string& method,
                     const std::string& path,
                     const std::string& body = "",
-                    const httplib::Headers& headers = {}) {
+                    const httplib::Headers& headers = {},
+                    bool decompress = true) {
     httplib::Client client("127.0.0.1", module.port());
     client.set_connection_timeout(1, 0);
     client.set_read_timeout(3, 0);
+    client.set_compress(false);
+    client.set_decompress(decompress);
 
     httplib::Result result;
     if (method == "GET") {
@@ -142,6 +147,7 @@ ApiResponse request(WebuiModule& module,
     }
     response.status = result->status;
     response.body = result->body;
+    response.headers = result->headers;
     try {
         response.json = WebJson::parse(result->body);
         response.parsed = true;
@@ -666,6 +672,344 @@ void test_ticket_ttl_quota_and_credential_fallback() {
     CHECK(quota_web->issue_event_ticket(30.0).empty());
 }
 
+class CountingStateModel final : public StaticWebReadModel {
+public:
+    WebJson state_snapshot() override {
+        snapshots.fetch_add(1, std::memory_order_relaxed);
+        return StaticWebReadModel::state_snapshot();
+    }
+
+    std::atomic<int> snapshots{0};
+};
+
+std::string gzip_decompress(const std::string& input) {
+    // The production encoder uses valid gzip stored blocks (BTYPE=00).
+    // Keeping this decoder test-only avoids an extra zlib build dependency.
+    if (input.size() < 18 ||
+        static_cast<unsigned char>(input[0]) != 0x1F ||
+        static_cast<unsigned char>(input[1]) != 0x8B ||
+        static_cast<unsigned char>(input[2]) != 8) {
+        throw std::runtime_error("invalid gzip header");
+    }
+
+    std::size_t pos = 10;
+    const unsigned char flags =
+        static_cast<unsigned char>(input[3]);
+    if (flags & 0x04) {
+        const std::uint16_t extra_len =
+            static_cast<std::uint16_t>(
+                static_cast<unsigned char>(input[pos]) |
+                (static_cast<unsigned char>(input[pos + 1]) << 8));
+        pos += 2 + extra_len;
+    }
+    if (flags & 0x08) {
+        while (pos < input.size() && input[pos] != '\0') ++pos;
+        ++pos;
+    }
+    if (flags & 0x10) {
+        while (pos < input.size() && input[pos] != '\0') ++pos;
+        ++pos;
+    }
+    if (flags & 0x02) pos += 2;
+
+    std::string output;
+    bool final_block = false;
+    while (!final_block) {
+        if (pos + 4 > input.size()) {
+            throw std::runtime_error("truncated gzip block header");
+        }
+        const unsigned char header =
+            static_cast<unsigned char>(input[pos++]);
+        final_block = (header & 0x01) != 0;
+        if ((header >> 1) & 0x03) {
+            throw std::runtime_error("expected stored gzip block");
+        }
+        const std::uint16_t length =
+            static_cast<std::uint16_t>(
+                static_cast<unsigned char>(input[pos]) |
+                (static_cast<unsigned char>(input[pos + 1]) << 8));
+        pos += 2;
+        const std::uint16_t inverse =
+            static_cast<std::uint16_t>(
+                static_cast<unsigned char>(input[pos]) |
+                (static_cast<unsigned char>(input[pos + 1]) << 8));
+        pos += 2;
+        if (static_cast<std::uint16_t>(~length) != inverse ||
+            pos + length > input.size()) {
+            throw std::runtime_error("invalid gzip block length");
+        }
+        output.append(input.data() + pos, length);
+        pos += length;
+    }
+    return output;
+}
+
+std::string response_header(const httplib::Headers& headers,
+                            const std::string& name) {
+    const auto it = headers.find(name);
+    return it == headers.end() ? std::string() : it->second;
+}
+
+const WebJson* find_json_row(const WebJson& rows,
+                             const std::string& key,
+                             const std::string& value) {
+    if (!rows.is_array()) return nullptr;
+    for (const auto& row : rows) {
+        if (row.is_object() && row.contains(key) &&
+            row.at(key).is_string() &&
+            row.at(key).get<std::string>() == value) {
+            return &row;
+        }
+    }
+    return nullptr;
+}
+
+void test_state_rid_view_delta_cache_gzip_and_validation() {
+    auto model = std::make_shared<CountingStateModel>();
+    WebJson initial;
+    initial["rid"] = 10;
+    initial["status"] = {
+        {"connected", true}, {"search_rev", 10}, {"groups", 1}};
+    initial["groups"] = WebJson::array({WebJson::object(
+        {{"key", "g1"}, {"name", "Group One"}, {"count", 1}})});
+    initial["torrents"] = WebJson::array({WebJson::object(
+        {{"hash", "h1"}, {"name", "old-name"}, {"size", 1},
+         {"category", "movie"},
+         {"metadata", WebJson::object({{"a", 1}, {"b", 2}})},
+         {"tags", WebJson::array({"a", "b"})},
+         {"cleared", "old-value"}})});
+    initial["singles"] = WebJson::array({"h1"});
+    initial["shows"] = {
+        {"list", WebJson::array({WebJson::object(
+             {{"key", "s1"}, {"title", "Show One"}})})},
+        {"unrecognized", WebJson::array()}};
+    initial["server"] = {{"connection_status", "connected"}};
+    initial["totals"] = {{"dl_speed", 123}};
+    initial["password"] = "plain-secret";
+    initial["tracker_url"] = "http://user:plain-url-secret@tracker.example/x";
+    model->set_state(initial);
+    model->set_state_revision(10);
+
+    auto web = make_module(0, "", true, model);
+
+    const auto full = request(
+        *web, "GET", "/api/state?view=group");
+    CHECK_EQ(full.status, 200);
+    CHECK(full.json.value("full", false));
+    CHECK_EQ(full.json.value("rid", -1LL), 10LL);
+    CHECK(full.json.contains("groups"));
+    CHECK(full.json.contains("torrents"));
+    CHECK(full.json.contains("singles"));
+    CHECK(!full.json.contains("shows"));
+    CHECK(full.json.contains("status"));
+    CHECK_EQ(full.json["status"].value("torrents", -1), 1);
+    CHECK(full.body.find("plain-secret") == std::string::npos);
+    CHECK(full.body.find("plain-url-secret") == std::string::npos);
+    CHECK(full.body.find("********") != std::string::npos);
+
+    const auto current = request(
+        *web, "GET", "/api/state?rid=10&view=group");
+    CHECK_EQ(current.status, 200);
+    CHECK_EQ(current.json.value("updated", true), false);
+    CHECK_EQ(current.json.value("full", true), false);
+    CHECK(!current.json.contains("groups"));
+    CHECK(!current.json.contains("delta"));
+    CHECK(!current.json.contains("removed"));
+
+    WebJson revised;
+    revised["rid"] = 11;
+    revised["status"] = {
+        {"connected", true}, {"search_rev", 11}, {"groups", 1}};
+    revised["groups"] = initial["groups"];
+    revised["torrents"] = WebJson::array({
+        WebJson::object({
+            {"hash", "h1"}, {"name", "new-name"}, {"size", 2},
+            {"category", "movie"},
+            {"metadata", WebJson::object({{"a", 1}, {"b", 3}})},
+            {"tags", WebJson::array({"a", "c"})},
+            {"cleared", nullptr}}),
+        WebJson::object({{"hash", "h2"}, {"name", "added"}, {"size", 3}})});
+    revised["singles"] = WebJson::array({"h1", "h2"});
+    revised["shows"] = initial["shows"];
+    revised["server"] = initial["server"];
+    revised["totals"] = initial["totals"];
+    model->set_state(revised);
+    model->set_state_revision(11);
+
+    const auto delta = request(
+        *web, "GET", "/api/state?rid=10&view=torrent");
+    CHECK_EQ(delta.status, 200);
+    CHECK_EQ(delta.json.value("full", true), false);
+    CHECK(delta.json.contains("delta"));
+    CHECK(delta.json["delta"].contains("torrents"));
+    CHECK(delta.json["delta"].contains("singles"));
+    CHECK(!delta.json["delta"].contains("groups"));
+    const WebJson* h1 = find_json_row(
+        delta.json["delta"]["torrents"], "hash", "h1");
+    CHECK(h1 != nullptr);
+    if (h1) {
+        CHECK_EQ(h1->value("name", std::string()), std::string("new-name"));
+        CHECK_EQ(h1->value("size", -1), 2);
+        // Unchanged mutable fields must not be emitted as patch fields.
+        CHECK(!h1->contains("category"));
+        // Nested objects and scalar arrays are replaced as whole top-level
+        // values; explicit JSON null clears a field.
+        CHECK(h1->contains("metadata"));
+        CHECK_EQ(h1->at("metadata").at("b").get<int>(), 3);
+        CHECK(h1->contains("tags"));
+        CHECK_EQ(h1->at("tags").size(), 2U);
+        CHECK_EQ(h1->at("tags")[1].get<std::string>(), std::string("c"));
+        CHECK(h1->contains("cleared"));
+        CHECK(h1->at("cleared").is_null());
+    }
+    const WebJson* h2 = find_json_row(
+        delta.json["delta"]["torrents"], "hash", "h2");
+    CHECK(h2 != nullptr);
+    CHECK(delta.json["delta"]["singles"].is_array());
+    bool saw_h2_single = false;
+    for (const auto& value : delta.json["delta"]["singles"]) {
+        saw_h2_single |= value.is_string() && value.get<std::string>() == "h2";
+    }
+    CHECK(saw_h2_single);
+
+    WebJson removed_state;
+    removed_state["rid"] = 12;
+    removed_state["status"] = revised["status"];
+    removed_state["groups"] = revised["groups"];
+    removed_state["torrents"] = WebJson::array({
+        WebJson::object({{"hash", "h2"}, {"name", "added"}, {"size", 3}})});
+    removed_state["singles"] = WebJson::array({"h2"});
+    removed_state["shows"] = revised["shows"];
+    removed_state["server"] = revised["server"];
+    removed_state["totals"] = revised["totals"];
+    model->set_state(removed_state);
+    model->set_state_revision(12);
+
+    const auto removed_delta = request(
+        *web, "GET", "/api/state?rid=10&view=torrent");
+    CHECK_EQ(removed_delta.status, 200);
+    CHECK(removed_delta.json.contains("removed"));
+    bool removed_h1_torrent = false;
+    bool removed_h1_single = false;
+    for (const auto& value : removed_delta.json["removed"]["torrents"]) {
+        removed_h1_torrent |= value.is_string() &&
+                             value.get<std::string>() == "h1";
+    }
+    for (const auto& value : removed_delta.json["removed"]["singles"]) {
+        removed_h1_single |= value.is_string() &&
+                             value.get<std::string>() == "h1";
+    }
+    CHECK(removed_h1_torrent);
+    CHECK(removed_h1_single);
+    CHECK(find_json_row(removed_delta.json["delta"]["torrents"],
+                        "hash", "h2") != nullptr);
+
+    const auto show_full = request(
+        *web, "GET", "/api/state?rid=0&view=show");
+    CHECK_EQ(show_full.status, 200);
+    CHECK(show_full.json.value("full", false));
+    CHECK(show_full.json.contains("shows"));
+    CHECK(show_full.json.contains("groups"));
+    CHECK(show_full.json.contains("singles"));
+    CHECK(show_full.json.contains("torrents"));
+
+    const auto future = request(
+        *web, "GET", "/api/state?rid=999&view=group");
+    CHECK_EQ(future.status, 200);
+    CHECK(future.json.value("full", false));
+
+    const int snapshots_before = model->snapshots.load();
+    const auto cache1 = request(
+        *web, "GET", "/api/state?rid=12&view=group");
+    const auto cache2 = request(
+        *web, "GET", "/api/state?rid=12&view=group");
+    CHECK_EQ(cache1.status, 200);
+    CHECK_EQ(cache2.status, 200);
+    CHECK_EQ(cache1.body, cache2.body);
+    CHECK_EQ(model->snapshots.load(), snapshots_before + 1);
+
+    const std::string etag = response_header(cache1.headers, "ETag");
+    CHECK(!etag.empty());
+    const auto not_modified = request(
+        *web, "GET", "/api/state?rid=12&view=group", "",
+        {{"If-None-Match", etag}});
+    CHECK_EQ(not_modified.status, 304);
+    CHECK(not_modified.body.empty());
+
+    const auto invalid_rid = request(*web, "GET", "/api/state?rid=abc");
+    CHECK_EQ(invalid_rid.status, 422);
+    CHECK_EQ(invalid_rid.json.value("code", std::string()),
+             std::string("invalid_rid"));
+    const auto invalid_view = request(*web, "GET", "/api/state?view=bogus");
+    CHECK_EQ(invalid_view.status, 400);
+    CHECK_EQ(invalid_view.json.value("code", std::string()),
+             std::string("invalid_state_view"));
+    const auto invalid_delta =
+        request(*web, "GET", "/api/state?delta=maybe");
+    CHECK_EQ(invalid_delta.status, 422);
+    const auto huge_rid = request(
+        *web, "GET",
+        "/api/state?rid=999999999999999999999999");
+    CHECK_EQ(huge_rid.status, 422);
+
+    std::atomic<int> concurrency_failures{0};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 16; ++i) {
+        threads.emplace_back([&] {
+            for (int j = 0; j < 20; ++j) {
+                const auto response = request(
+                    *web, "GET",
+                    "/api/state?rid=12&view=group");
+                if (response.status != 200 ||
+                    !response.json.contains("status")) {
+                    concurrency_failures.fetch_add(1);
+                }
+            }
+        });
+    }
+    for (auto& thread : threads) thread.join();
+    CHECK_EQ(concurrency_failures.load(), 0);
+
+    auto gzip_model = std::make_shared<StaticWebReadModel>();
+    WebJson large;
+    large["rid"] = 1;
+    large["status"] = {{"groups", 200}};
+    large["groups"] = WebJson::array();
+    for (int i = 0; i < 200; ++i) {
+        large["groups"].push_back(WebJson::object(
+            {{"key", "group-" + std::to_string(i)},
+             {"name", std::string(120, 'x')}}));
+    }
+    gzip_model->set_state(large);
+    gzip_model->set_state_revision(1);
+    auto gzip_web = make_module(0, "", true, gzip_model);
+
+    const auto plain = request(
+        *gzip_web, "GET", "/api/state?rid=0", "",
+        {{"Accept-Encoding", "identity"}});
+    CHECK_EQ(plain.status, 200);
+    CHECK(plain.headers.count("Content-Encoding") == 0);
+    const auto compressed = request(
+        *gzip_web, "GET", "/api/state?rid=0", "",
+        {{"Accept-Encoding", "gzip"}}, false);
+    CHECK_EQ(compressed.status, 200);
+    CHECK_EQ(response_header(compressed.headers, "Content-Encoding"),
+             std::string("gzip"));
+    CHECK_EQ(response_header(compressed.headers, "Vary"),
+             std::string("Accept-Encoding"));
+    CHECK(compressed.body.size() >= 10);
+    CHECK_EQ(static_cast<unsigned char>(compressed.body[0]), 0x1F);
+    CHECK_EQ(static_cast<unsigned char>(compressed.body[1]), 0x8B);
+    const std::string decompressed = gzip_decompress(compressed.body);
+    CHECK_EQ(decompressed, plain.body);
+
+    const auto small_gzip = request(
+        *web, "GET", "/api/state?rid=12&view=group", "",
+        {{"Accept-Encoding", "gzip"}});
+    CHECK_EQ(small_gzip.status, 200);
+    CHECK(small_gzip.headers.count("Content-Encoding") == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -678,5 +1022,6 @@ int main() {
     test_apply_config_hot_reload_and_bind_failure();
     test_event_bus_backpressure_and_subscriber_cleanup();
     test_ticket_ttl_quota_and_credential_fallback();
+    test_state_rid_view_delta_cache_gzip_and_validation();
     return auto_qb::test::finish("webui");
 }

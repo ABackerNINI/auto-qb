@@ -789,8 +789,11 @@ contracts::WebConfigView parse_web_config_impl(const Json& spec) {
     if (spec.contains("host") && spec.at("host").is_string()) {
         out.host = rp::trim_copy(py_str(spec.at("host")));
     }
-    if (spec.contains("port") && spec.at("port").is_number_integer()) {
-        out.port = static_cast<int>(spec.at("port").get<std::int64_t>());
+    if (spec.contains("port")) {
+        std::int64_t port = out.port;
+        if (parse_int(spec.at("port"), port)) {
+            out.port = static_cast<int>(port);
+        }
     }
     if (spec.contains("token") && spec.at("token").is_string()) {
         out.token = spec.at("token").get<std::string>();
@@ -2828,6 +2831,7 @@ ConfigLoadResult load_config_file(const std::string& path) {
     }
     root = strip_none(root);
     root = normalize_rules_config(root);
+    result.document = root;
     result.errors = validate_config(root);
     if (!result.errors.empty()) return result;
 
