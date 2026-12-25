@@ -23,6 +23,7 @@ int main() {
     std::atomic<bool> force_401_once{false};
     std::atomic<bool> force_sync_403_once{false};
     std::atomic<bool> missing_sid{false};
+    std::atomic<int> login_bypass_mode{0};
     std::atomic<bool> force_add_500{false};
     std::atomic<bool> malformed_sync{false};
     std::atomic<int> transfer_info_mode{0};
@@ -65,6 +66,14 @@ int main() {
 
     server.Post("/api/v2/auth/login", [&](const httplib::Request& req, httplib::Response& res) {
         ++login_calls;
+        if (login_bypass_mode.load() == 1) {
+            res.status = 204;
+            return;
+        }
+        if (login_bypass_mode.load() == 2) {
+            res.set_content("Ok.", "text/plain");
+            return;
+        }
         if (req.get_param_value("username") == "u" && req.get_param_value("password") == "p") {
             if (!missing_sid.load()) res.set_header("Set-Cookie", "SID=testcookie; path=/");
             res.set_content("Ok.", "text/plain");
@@ -462,6 +471,24 @@ int main() {
     }
     missing_sid = false;
     CHECK(missing_sid_threw);
+
+    // Empty credentials only pass for qB's exact 204 empty local-bypass response.
+    auto anon_cfg = config;
+    anon_cfg.username.clear();
+    anon_cfg.password.clear();
+    login_bypass_mode = 1;
+    auto_qb::qb_client::QbClient anon_client(anon_cfg);
+    anon_client.authenticate();
+    login_bypass_mode = 2;
+    auto_qb::qb_client::QbClient anon_no_cookie_client(anon_cfg);
+    bool anon_no_cookie_threw = false;
+    try {
+        anon_no_cookie_client.authenticate();
+    } catch (const std::exception&) {
+        anon_no_cookie_threw = true;
+    }
+    login_bypass_mode = 0;
+    CHECK(anon_no_cookie_threw);
 
     // Malformed sync JSON must throw, not silently return empty.
     malformed_sync = true;

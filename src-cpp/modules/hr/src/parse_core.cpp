@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <iomanip>
 #include <regex>
 #include <sstream>
@@ -543,7 +544,8 @@ std::string cell_text(const Cell& cell) {
 
 std::vector<Row> flat_rows(const std::vector<Row>& rows) {
     std::vector<Row> out;
-    std::function<void(const std::vector<Row>&)> walk = [&](const std::vector<Row>& list) {
+    std::function<void(const std::vector<Row>&)> walk;
+    walk = [&](const std::vector<Row>& list) {
         for (const auto& row : list) {
             bool leaf = true;
             for (const auto& c : row.cells) if (!c.rows.empty()) { leaf = false; break; }

@@ -119,4 +119,4 @@ cmake --build build-cov --target coverage-gate
 
 ## 验收与发布状态
 
-验收实测、阻塞与后续项见 [ACCEPTANCE.md](ACCEPTANCE.md)。当前静态黄金夹具校验与 Linux VM 33/33 CTest 通过，覆盖率门禁通过；Windows 原生二进制因 vcpkg/CMake 下载阻塞尚未产出，真实测试 qB 5000 种子验收矩阵未测，webui 写路由/data 缺口与 rollout 仍未完成。
+验收实测、阻塞与后续项见 [ACCEPTANCE.md](ACCEPTANCE.md)。当前静态黄金夹具校验与 Linux VM 33/33 CTest 通过，覆盖率门禁通过；Windows 原生 `auto-qb.exe` 已用 VS 自带 CMake/MSVC/vcpkg 产出并在测试 qB 56590 上实测 10/5000 种子：10 种子空闲 RSS 14.77MiB、启动 1.175s、`/api/state` p95 16.73ms、CPU 0.47% 达标；5000 种子 RSS 84.74MiB、`/api/state` p95 455.28ms、稳态 CPU 4.28%、规则吞吐约 14.8 tasks/s 未达门槛；Windows 完整 CTest（缺 OpenSSL）与 `tests/real` 冒烟未完成，webui 写路由/data 缺口与 rollout 仍未完成。

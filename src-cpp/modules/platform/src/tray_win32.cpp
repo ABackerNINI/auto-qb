@@ -6,8 +6,8 @@
 #include <thread>
 #include <vector>
 
-#include <shellapi.h>
 #include <windows.h>
+#include <shellapi.h>
 
 namespace auto_qb::platform {
 namespace {
@@ -179,7 +179,7 @@ private:
                 nullptr, path.c_str(), IMAGE_ICON, 0, 0,
                 LR_LOADFROMFILE | LR_DEFAULTSIZE));
         }
-        return icon ? icon : LoadIconW(nullptr, IDI_APPLICATION);
+        return icon ? icon : LoadIconW(nullptr, MAKEINTRESOURCEW(32512));
     }
 
     NOTIFYICONDATAW notify_data(UINT flags) {

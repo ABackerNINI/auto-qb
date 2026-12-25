@@ -26,6 +26,9 @@ find_package(nlohmann_json CONFIG REQUIRED)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 add_library(auto_qb_compile_options INTERFACE)
+if(MSVC)
+    target_compile_definitions(auto_qb_compile_options INTERFACE NOMINMAX)
+endif()
 target_compile_options(auto_qb_compile_options INTERFACE
     $<$<CXX_COMPILER_ID:MSVC>:/W4 /permissive- /utf-8>
     $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>)

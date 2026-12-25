@@ -196,7 +196,7 @@ int main() {
     CHECK(bad_yaml);
     bool missing_yaml = false;
     try {
-        auto_qb::platform::parse_yaml_file(base / "missing.yml");
+        auto_qb::platform::parse_yaml_file((base / "missing.yml").string());
     } catch (const std::exception&) {
         missing_yaml = true;
     }

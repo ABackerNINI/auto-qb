@@ -275,11 +275,23 @@ void QbClient::authenticate() {
         throw std::runtime_error(response.error.empty() ? "qB login failed: HTTP " + std::to_string(response.status)
                                                        : "qB login failed: " + response.error);
     }
-    if (response.body.find("Ok.") == std::string::npos && response.body.find("ok") == std::string::npos) {
+    const auto cookie = extract_cookie(response.headers);
+    const bool explicit_failure =
+        response.body.find("Fails.") != std::string::npos ||
+        response.body.find("fail") != std::string::npos;
+    if (explicit_failure) {
         throw std::runtime_error("qB login failed: " + response.body);
     }
-    const auto cookie = extract_cookie(response.headers);
-    if (cookie.empty()) throw std::runtime_error("qB login failed: missing SID cookie");
+    if (cookie.empty()) {
+        // qB 5.x with local auth bypass returns exactly 204 with an empty body:
+        // only that response is accepted when both credentials are omitted.
+        if (response.status == 204 && response.body.empty() && config_.username.empty() &&
+            config_.password.empty()) {
+            authenticated_ = true;
+            return;
+        }
+        throw std::runtime_error("qB login failed: missing SID cookie");
+    }
     cookie_ = cookie;
     authenticated_ = true;
 }

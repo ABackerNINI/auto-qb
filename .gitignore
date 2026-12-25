@@ -125,3 +125,6 @@ memory-bank/pitfalls/_data/_index.db
 
 # C++ 重写 baseline 真机运行产物(派生配置/日志/代理序列/state 快照, 可复跑重生成; 含机器相关路径与测试凭据模式, 不入库)
 /src-cpp/results/
+
+# Windows 本地 C++ 构建与验收临时工作目录(依赖缓存/产物/脚本, 不入库)
+/.vcpkg-work/
