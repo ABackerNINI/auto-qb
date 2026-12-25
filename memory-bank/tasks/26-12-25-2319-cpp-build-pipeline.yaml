@@ -1,0 +1,39 @@
+key: cpp-build-pipeline
+topic: cpp-build-pipeline
+plan: memory-bank/plans/26-12-25-2319-plan-cpp-build-pipeline.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: toolchain-doctor
+  state: open
+  evidence: ''
+  updated: 2026-12-25 23:19
+- id: offline-snapshot
+  state: open
+  evidence: ''
+  updated: 2026-12-25 23:19
+- id: openssl-decouple
+  state: open
+  evidence: ''
+  updated: 2026-12-25 23:19
+- id: commands-ci
+  state: open
+  evidence: ''
+  updated: 2026-12-25 23:19
+- id: package-accept
+  state: open
+  evidence: ''
+  updated: 2026-12-25 23:19
+- id: clean-clone-verify
+  state: open
+  evidence: ''
+  updated: 2026-12-25 23:19
+events:
+- time: 2026-12-25 23:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 3 轮 Q1-Q12 全拍板，命令化新建计划与伴随 task YAML；评审 1 轮修 1 条 major（离线 baseline registry 与 openssl feature 口径），自查 12 行闭合；未实施任何步骤
+hold: ''
+checksum: e3f256fd33c753032946e56a66434a10dd243a34dc56ed455bf2dd992edb553b

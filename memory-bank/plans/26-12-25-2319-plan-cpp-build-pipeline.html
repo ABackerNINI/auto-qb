@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>auto-qb C++ 多机固定构建与部署流程改造计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="cpp-build-pipeline">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-25-2319">
+<meta name="doc-updated" content="26-12-25-2319">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-25-2319-cpp-build-pipeline.yaml">
+<meta name="doc-see" content="memory-bank/reports/26-12-25-2140-report-cpp-core-rewrite-handoff.html, memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html, memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: cpp-build-pipeline</div>
+<h1>auto-qb C++ 多机固定构建与部署流程改造计划</h1>
+<p class="lede">本篇只回答：在多台机器并行开发下，如何把 <code>src-cpp/</code> 的「机器初始化 → 依赖 → 构建 → 验证 → 打包部署」从手工拼装改造成单一 manifest、自动探测、离线可回退、本地与 CI 同源的固定流程；不改性能与 webui 阻塞，不动 Python 与红线文件。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-25-2319 · <b>doc-updated</b> 26-12-25-2319 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话 grilling 3 轮（Q1–Q12 全拍板，见 §06）；交接报告 <code>26-12-25-2140</code>、主计划 <code>26-12-24-0523</code>、任务档案 <code>cpp-core-rewrite</code>；本机 VS 18 与交接克隆 <code>.vcpkg-work/</code> 只读取证。
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>目标</b>：任意一台未配置过 C++ 环境的开发机，从 Gitee <code>develop</code> 干净 clone 后，只跑统一命令入口即可完成工具链探测、依赖安装、全量构建、全量 CTest、离线 Golden 校验与自包含部署包产出；CI 双端与本地调用同一脚本，多机环境差异机器可读、可比对。</p>
+<ul>
+  <li><b>单一权威</b>：依赖版本只认 <code>src-cpp/vcpkg.json</code>（baseline <code>989f0631…</code> + 5 条 overrides）；构建配置只认 <code>CMakePresets.json</code>；命令入口只认 <code>commands run &lt;task&gt;</code>。</li>
+  <li><b>幂等与隔离</b>：重复执行 doctor / configure / build 无副作用；产物按 clone 隔离于 <code>src-cpp/build/&lt;preset&gt;</code>，依赖与 binary cache 按机器集中共享，不随 clone 复制。</li>
+  <li><b>范围守恒</b>：只改 <code>src-cpp/</code>、<code>.commands/</code>、CI 与工程文档；不改 <code>src/</code> 既有 Python、<code>config.yml</code>、<code>auto-qb-data/</code>、静态前端；主计划 <code>26-12-24-0523</code> 冻结不翻版；5000 种子性能门槛与 webui 501 路由保持原阻塞状态。</li>
+  <li><b>保守默认</b>：在线优先、离线回退均须校验版本与哈希，不静默降级到未钉版本；不安排任何旧产物自动删除。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<table>
+  <thead><tr><th>摩擦点</th><th>取证事实</th></tr></thead>
+  <tbody>
+    <tr><td>工具链靠手工拼</td><td>本机 VS 18 Community 自带 CMake 4.3.1-msvc1、Ninja、vcpkg 2026-09-26-51bf87ca；但 <code>VCPKG_ROOT</code> 为空、<code>cl</code> 不在 PATH。<code>CMakePresets.json</code> 的 base 预设只认 <code>$env{VCPKG_ROOT}</code>，无自动发现。交接构建靠 <code>.vcpkg-work/build-app.cmd</code> 硬编码 VS 18 绝对路径与手工 PATH；<code>.vcpkg-work/</code> 已 gitignore，当前克隆没有。</td></tr>
+    <tr><td>依赖漂移（根因）</td><td>VS vcpkg 的 manifest 安装因访问 GitHub registry 失败，交接改用离线 overlay；该离线构建实际使用 <code>.vcpkg-work/manifest/vcpkg.json</code>（name <code>auto-qb-cpp-native-build</code>，无 baseline / overrides / openssl），与仓库权威 <code>src-cpp/vcpkg.json</code> 不是同一份 manifest。权威 manifest 的 <code>builtin-baseline</code> 需要 vcpkg git registry 解析版本，且 Windows 平台依赖含无 override 的 <code>openssl</code>（离线快照无此 port）；仅加 overlay 仍无法离线解析同一 baseline。离线 portfiles 9 个共 162 KiB、<code>downloads/</code> 源码归档约 27 MiB，版本恰好与 overrides 对齐，但未入库、无哈希校验。</td></tr>
+    <tr><td>Windows 全量 CTest 断裂</td><td><code>test_golden_replay.cpp:15</code> 无条件 <code>#include &lt;openssl/evp.h&gt;</code>，用 <code>EVP_*</code> 算 SHA256；离线 overlay 无 openssl port，故 Windows 只编出 <code>auto-qb</code> 与 <code>test_qb_client</code>。生产 C++ 代码零 OpenSSL 调用，<code>hr/src/parse_core.cpp:69,381</code> 已有可移植 <code>sha256_hex</code>；<code>find_package(OpenSSL QUIET)</code> 只决定 HTTPS 可选增强。</td></tr>
+    <tr><td>命令入口与 CI 不同源</td><td><code>commands</code> 体系没有 C++ task id；CI <code>cpp-skeleton</code>/<code>cpp-coverage</code> 走在线 bootstrap vcpkg，与本机离线 overlay 不是同一套流程，且交接注明 CI 未实跑核验。</td></tr>
+    <tr><td>运行与验收未固化</td><td>运行需手工把 <code>installed\x64-windows\bin</code> 加入 PATH（brotli/fmt/spdlog 等 DLL）；<code>run_acceptance.py</code> / <code>measure_phases.py</code> / <code>measure_rules.py</code> 与原始日志仅存于未跟踪的 <code>.vcpkg-work/</code>，脚本自身有计数/解码偏差。</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>四层固定化，全部围绕「单源 + 可复现 + 本地/CI 同脚本」：</p>
+<ol>
+  <li><b>工具链与缓存层（D2/D3/D4/D11）</b>：新增跨平台 bootstrap（Windows 用 <code>vswhere</code> 定位 VS 安装、加载 <code>VsDevCmd.bat -arch=x64 -host_arch=x64</code>，再定位其自带 CMake/Ninja/vcpkg；Linux 探测固定 GCC/Clang/Ninja），统一注入 presets 所需环境；产物按 clone 隔离、依赖与 binary cache 每机共享；<code>cpp.doctor</code> 输出 <code>env.json</code> 环境指纹。</li>
+  <li><b>依赖层（D2/D9）</b>：在线优先（固定 baseline 的 GitHub registry + binary cache），失败自动回退到仓库内受控离线快照 <code>src-cpp/vendor/vcpkg-offline/</code>（baseline <code>989f0631…</code> 的本地 registry 快照/git bundle + 9 个 overlay portfiles + 27 MiB 源码归档 + SHA256 清单 + 许可说明），离线时通过 <code>vcpkg-configuration.json</code> 把 default registry 指向本地快照，使两路从**同一 baseline commit** 解析版本；两条路径共用同一份 <code>src-cpp/vcpkg.json</code>，差异只在版本解析来源（在线 registry / 本地 registry）与 binary cache 开关，不在 manifest 本体。</li>
+  <li><b>编译与测试层（D6/D10）</b>：<code>test_golden_replay.cpp</code> 复用 <code>hr</code> 可移植 SHA256 解耦 OpenSSL 硬依赖；把 <code>vcpkg.json</code> 的 Windows <code>openssl</code> 从默认依赖移入显式 <code>https</code> feature（<code>VCPKG_MANIFEST_FEATURES=https</code> 且本地有 OpenSSL 时启用），默认离线路径不拉 openssl；<code>find_package(OpenSSL QUIET)</code> 对 HTTPS 启用/降级显式输出状态；默认门 <code>cpp.verify</code> = configure + build + 全量 CTest + <code>verify_golden.py</code> + 模块依赖方向守卫 + <code>--version</code> 冒烟。</li>
+  <li><b>验收与交付层（D7/D8/D10）</b>：真机脚本迁入 <code>src-cpp/tools/acceptance/</code>，由 <code>cpp.accept</code> 显式调用、不进默认门；<code>cpp.package</code> 一键产出自包含 zip（exe + 运行期 DLL + 静态前端 + <code>THIRD-PARTY-NOTICES</code> + 版本自检），不碰 GitHub Release、许可审批与 Python 退场窗口。</li>
+</ol>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <thead><tr><th>task step</th><th>内容</th><th>验收判据</th></tr></thead>
+  <tbody>
+    <tr><td><code>toolchain-doctor</code></td><td>实现跨平台 bootstrap 与 <code>cpp.doctor</code>，Windows 自动探测 VS/CMake/Ninja/vcpkg，输出 <code>env.json</code> 指纹（编译器/CMake/Ninja/vcpkg 版本、baseline、依赖版本、快照哈希）。</td><td>未设 <code>VCPKG_ROOT</code>、<code>cl</code> 不在 PATH 的本机可单次探测成功；指纹可机器解析。</td></tr>
+    <tr><td><code>offline-snapshot</code></td><td>将 baseline <code>989f0631…</code> 的本地 registry 快照、9 个 overlay portfiles 与对应源码归档入库 <code>src-cpp/vendor/vcpkg-offline/</code>，附 SHA256 清单与许可说明；提供离线 <code>vcpkg-configuration.json</code> 指向本地 registry，删除「第二份 manifest」依赖，在线/离线均走 <code>src-cpp/vcpkg.json</code>。</td><td>断网状态下仅用离线快照可完成 baseline 版本解析与 configure + build；哈希不符即 fail-fast；在线与离线解析出的依赖版本一致。</td></tr>
+    <tr><td><code>openssl-decouple</code></td><td><code>test_golden_replay.cpp</code> 改用可移植 SHA256；<code>openssl</code> 移入 <code>https</code> feature；CMake 对 OpenSSL 缺失显式输出状态提示，不静默降级。</td><td>Windows 默认路径无 OpenSSL 时全量 CTest 33/33 通过；显式开启 <code>https</code> feature 且本地有 OpenSSL 时 <code>CPPHTTPLIB_OPENSSL_SUPPORT</code> 启用并仍全绿。</td></tr>
+    <tr><td><code>commands-ci</code></td><td>新增 <code>cpp</code> 命令包（doctor/configure/build/test/verify/package/accept），CI <code>cpp-skeleton</code>/<code>cpp-coverage</code> 改调同一脚本，实跑 CI 双端。</td><td>本地 <code>commands run cpp.verify</code> 与 CI 双端（MSVC + GCC 13）全绿；<code>env.json</code> 作为 CI artifact 可比对。</td></tr>
+    <tr><td><code>package-accept</code></td><td>实现 <code>cpp.package</code> 自包含 zip；真机验收脚本从 <code>.vcpkg-work/</code> 迁入 <code>src-cpp/tools/acceptance/</code> 并挂 <code>cpp.accept</code>，沿用 <code>qbt_instance.py</code> 与 <code>real.guard</code> 白名单。</td><td>zip 解压到干净目录、加入 bin 到 PATH 后 <code>auto-qb --version</code> 输出 <code>auto-qb 0.2.0</code>；<code>cpp.accept</code> 可复跑且结束后清理种子与实例。</td></tr>
+    <tr><td><code>clean-clone-verify</code></td><td>从 Gitee <code>develop</code> 全新 clone 一台未配置 C++ 环境的机器，只跑统一入口完成全链路；逐条销项交接报告 §6–§7 摩擦点；输出旧产物迁移建议（不自动删除）。</td><td>零手配环境变量全绿；CI 双端同脚本全绿；<code>ACCEPTANCE.md</code> 的 5000 种子/吞吐 FAIL 保持原状，未被流程改造假绿。</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。Q1–Q12 已在 grilling 3 轮全部拍板（见 §06）；实施中若出现新分支，按范围守恒入池，不擅自扩面。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <thead><tr><th>编号</th><th>结论（26-12-25 拍板）</th></tr></thead>
+  <tbody>
+    <tr><td>D1 / Q1</td><td>独立新计划，覆盖初始化→依赖→构建→单测/Golden→打包部署全链路；只改 <code>src-cpp/</code>、命令包、CI/工程文档；不改性能与 webui 阻塞，主计划冻结。</td></tr>
+    <tr><td>D2 / Q2</td><td>双轨同源：在线优先（固定 baseline + overrides），离线快照自动回退；禁止第二份 manifest。</td></tr>
+    <tr><td>D3 / Q3</td><td>自动探测 VS 自带工具链（vswhere + VsDevCmd），CMakePresets 单源，机器零手工环境变量。</td></tr>
+    <tr><td>D4 / Q4</td><td>产物按 clone 隔离于 <code>build/&lt;preset&gt;</code>，vcpkg 依赖与 binary cache 每机集中共享。</td></tr>
+    <tr><td>D5 / Q5</td><td>新增 <code>cpp</code> 命令包，本地与 CI 共用同一脚本入口。</td></tr>
+    <tr><td>D6 / Q6</td><td>测试去 OpenSSL 硬依赖（复用可移植 SHA256），HTTPS 保持可选并显式报状态。</td></tr>
+    <tr><td>D7 / Q7</td><td>一键自包含 zip；正式 Release 与 Python 退场不在本次范围。</td></tr>
+    <tr><td>D8 / Q8</td><td>干净 clone + 零手配环境变量 + 双端 CI 全绿作为改造验收门。</td></tr>
+    <tr><td>D9 / Q9</td><td>portfiles + 源码归档入库为受控离线快照，单一 manifest + SHA256 校验。</td></tr>
+    <tr><td>D10 / Q10</td><td>轻量默认门 <code>cpp.verify</code> + 显式真机配方 <code>cpp.accept</code>，性能阻塞不淡化。</td></tr>
+    <tr><td>D11 / Q11</td><td><code>cpp.doctor</code> 输出机器可读环境指纹 <code>env.json</code>，CI 上传 artifact 对账。</td></tr>
+    <tr><td>D12 / Q12</td><td>只写旧产物迁移建议，不自动删除任何旧副本或仓库外目录。</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ul>
+  <li><b>离线快照体积与许可</b>：27 MiB 源码归档含构建期 msys2 工具包，不能按运行期库口径混入发行包。→ 入库前逐项核对许可，只将宽松许可运行期库写入 <code>THIRD-PARTY-NOTICES</code>，构建期工具不入 zip。</li>
+  <li><b>在线/离线版本漂移</b>：两路 registry 来源不同易出现「本机绿、CI 红」。→ 单一 manifest + 同一 baseline commit 的在线/本地 registry 快照 + SHA256 清单 + <code>env.json</code> 指纹中的版本解析来源对账，哈希不符 fail-fast，不静默回退。</li>
+  <li><b>多 clone 缓存串目录</b>：共享 binary cache 若与 clone 路径耦合，会出现串写。→ 产物固定在 clone 内、cache 固定在每机共享目录，bootstrap 校验路径归属。</li>
+  <li><b>双端工具链版本差</b>：本机 VS 18（MSVC 19.52）与 CI windows-2022 可能不同。→ 固定最低版本与 preset，首次实施实跑 CI 双端并 diff <code>env.json</code>。</li>
+  <li><b>旧产物残留</b>：<code>.vcpkg-work/</code>、<code>C:\tmp\vcpkg</code> 等仍在。→ 计划不安排自动删除；新流程验收通过后由用户逐项确认自行清理。</li>
+  <li><b>性能阻塞被假绿</b>：流程改造容易顺手放宽验收。→ <code>cpp.verify</code> 不含真机性能判定，<code>ACCEPTANCE.md</code> 现有 FAIL 项原样保留。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-25-2319</span> 初版：grilling 3 轮（Q1–Q12 全拍板，D1–D12）+ 交接报告与本机只读取证，给出多机固定构建与部署流程的六步改造路线。</li>
+</ul>
+
+</div>
+</body>
+</html>
