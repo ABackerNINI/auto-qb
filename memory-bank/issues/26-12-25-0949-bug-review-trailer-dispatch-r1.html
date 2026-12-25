@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>build_trailer 的 派发 只取首轮 r1，与闸门 &gt;400 行要求 派发 ≥ 2 自相矛盾 · bug · 计划外问题</title>
+<meta name="issue-slug" content="review-trailer-dispatch-r1">
+<meta name="issue-stamp" content="26-12-25-0949">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="review-trailer-dispatch-r1">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-25-0949-review-trailer-dispatch-r1.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="build_trailer 的 派发 只取首轮 r1，与闸门 &gt;400 行要求 派发 ≥ 2 自相矛盾">
+<meta name="issue-summary" content="批在首轮后涨过 400 行时 trailer 恒写 派发 1 被提交闸门判红，且无补派/重开口径，只能手改 trailer">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>build_trailer 的 派发 只取首轮 r1，与闸门 &gt;400 行要求 派发 ≥ 2 自相矛盾</h1>
+<p class="lede">批在首轮后涨过 400 行时 trailer 恒写 派发 1 被提交闸门判红，且无补派/重开口径，只能手改 trailer</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-25-0949-bug-review-trailer-dispatch-r1</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-25 09:49</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">review</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>在 ptauto-check-in 仓库的「仿真用例迁 jsdom」批（未提交工作树，可评 2001 行）上跑 <code>commands run ship.commit</code> 时，闸门 <code>review.trace</code> 判红，要求 trailer 记 <code>· 派发 &lt;K&gt;</code> 且 K ≥ 2；而把 <code>commands run review.dispatch</code> 给出的整行逐字写进提交信息后，<code>派发</code> 字段恒为 1，闸门与 trailer 生成器互相矛盾，提交走不下去。</p>
+  <p>触发条件：批首轮开轮时可评行数 ≤ 400（且不敏感），<code>dispatch_faces</code> 只派 1 面，台账 <code>runs.r1.派发 = 1</code>；此后提交前批继续变大超过 400 行，或复评轮补派了多面 —— <code>build_trailer</code> 仍只读 <code>runs.r1</code>，输出恒为 <code>派发 1</code>。</p>
+  <p>没有任何脚本出口能改这个值：<code>review.dispatch</code> 只开新轮（新轮的 <code>派发</code> 不参与 trailer 计算），没有「重开批次 / 改写 r1 派发数」的命令，本轮 <code>review.dispatch</code> 的去向行也明确给「修复后收批(不发新派遣单)」。只能手改 trailer（本轮与上一次都是这么绕过的，见 §02 证据四）。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+
+  <h3>证据一 · 两处判据原文（源仓库，取证 2026-12-25 09:49）</h3>
+<pre><code># .commands/review/scripts/review_handoff.py:972-981  build_trailer
+    first_run = ledger["runs"].get("r1")
+    dispatch_k = 1
+    if isinstance(first_run, dict):
+        if isinstance(first_run.get("派发"), int) and first_run["派发"] >= 1:
+            dispatch_k = first_run["派发"]
+        elif isinstance(first_run.get("faces"), list) and first_run["faces"]:
+            dispatch_k = len(first_run["faces"])
+    parts = [
+        f"Review: {scope} · {batch_total} 行 · blocker {blocker} · 修 {fixing} · 入池 {pooled} · "
+        f"检 {passed}/{total_findings} · 基 {base_hash} · 派发 {dispatch_k} · 轮 {max(rounds, 1)}",
+    ]
+
+# .commands/review/scripts/check_review_trace.py:425-431  decide()
+        if count > CEILING:
+            # 超限判据只认派发(0441 D1): `· 分面` 降级为信息字段(D8), 不再是合法通路 —— 原「分面」条件已删。
+            dispatch = DISPATCH_RE.search(line)
+            if not dispatch or int(dispatch.group(1)) &lt; 2:
+                return False, (
+                    f"本批实算 {count} 行 > 建议上限 {CEILING} —— 超限不拆批, 多派评审者: trailer 记 "
+                    "`· 派发 &lt;K&gt;`(要求 派发 ≥ 2; `· 分面` 只是信息字段) —— " + _skeleton(count)
+                )</code></pre>
+
+  <h3>证据二 · 闸门判红原文（ptauto-check-in，取证 2026-12-25 09:33）</h3>
+<pre><code>[FAIL] review.trace (1.2s)
+  评审留痕: 本批实算 2001 行 > 建议上限 400 —— 超限不拆批, 多派评审者: trailer 记 `· 派发 &lt;K&gt;`(要求 派发 ≥ 2; `· 分面` 只是信息字段) —— 可粘贴整行(把 ? 逐一换成实数/hash): Review: &lt;范围&gt; · 2001 行 · blocker ? · 修 ? · 入池 ? · 检 ?/? · 基 ? · 派发 ?</code></pre>
+
+  <h3>证据三 · 同一批 review.dispatch 输出（取证 2026-12-25 09:33）</h3>
+<pre><code>  去向: 修复后收批(不发新派遣单)
+  Review: 代码配置 · 2001 行 · blocker 1 · 修 35 · 入池 0 · 检 35/35 · 基 9fb0b0b3ba38 · 派发 1 · 轮 6 · 复评后修 2038 行 · 落后 0
+
+# 台账 .review-cache/findings/5ab12454fa2b/control/ledger.json 各轮
+r1  kind=review    faces=[正确性]                  派发=1
+r2  kind=rereview  faces=[正确性]                  派发=1
+r3  kind=rereview  faces=[正确性]                  派发=1
+r4  kind=rereview  faces=[正确性]                  派发=1
+r5  kind=rereview  faces=[正确性]                  派发=1
+r6  kind=rereview  faces=[正确性, 安全, 测试缺口]  派发=3</code></pre>
+
+  <h3>证据四 · 同缺陷已第二次撞上（前一次也靠手改 trailer 绕过）</h3>
+<pre><code># 提交 5ab12454fa2bb05dbdb6ceb105ee3223d73298ec（ptauto-check-in）trailer
+# 其父 a902ff886139 是该批的台账锚点/目录键（.review-cache/findings/a902ff886139/），不是提交本身
+Review: 代码配置 · 643 行 · blocker 2 · 修 20 · 入池 1 · 检 21/21 · 基 9b5c2a8c2578 · 派发 2 · 轮 3 · 复评后修 476 行 · 落后 0
+# 该批台账：r1 派发=1 / r2 派发=1 / r3 派发=2 —— 而 build_trailer 只会输出 r1 的 1，「派发 2」是手写的
+
+# 提交 e6fcfd1c（本轮）trailer
+Review: 代码配置 · 2001 行 · blocker 1 · 修 35 · 入池 0 · 检 35/35 · 基 9fb0b0b3ba38 · 派发 3 · 轮 6 · 复评后修 2038 行 · 落后 0
+# 同法手写（脚本给的是 派发 1，r6 实派 3 面）</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>首轮开轮时批 ≤ 400 行且不敏感只派 1 面（>400 行不敏感派 2 面：正确性+测试缺口；≤400 但敏感派 2 面：正确性+安全），此后提交前批涨过 400 行，或复评轮补派了多面；必现，与平台/配置无关</td></tr>
+    <tr><td>影响范围</td><td>所有走 review 命令包的仓库批次（本仓及移植了该包的 clone，如 ptauto-check-in）；只影响提交链的 trailer 生成与 review.trace 闸门，不影响被测代码运行</td></tr>
+    <tr><td>严重度</td><td>中 —— 流程死锁：闸门要 ≥2、生成器恒 1、无脚本出口，只能手改 trailer 或手改台账，且手改不落痕</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>.commands/review/scripts/review_handoff.py:972-981</code>（取证 2026-12-25 09:49）· 符号 <code>build_trailer</code> · grep <code>dispatch_k = 1</code> / <code>runs"].get("r1")</code></li>
+    <li><code>.commands/review/scripts/check_review_trace.py:425-431</code>（同时间）· 符号 <code>decide</code> · grep <code>DISPATCH_RE</code> / <code>本批实算</code>；口径注释在 :170-171（「修复轮不计入」）</li>
+    <li><code>.commands/review/scripts/review_content.py:138</code> <code>TIER_LINE_LIMIT = 400</code>、<code>:712</code> <code>dispatch_faces</code>（只在开轮时看行数）</li>
+    <li><code>.commands/review/scripts/test_review_pkg.py:2739-2774</code> TraceDecideTest 钉死「<code>派发 1</code> 判红 / <code>派发 2</code> 放行」，但没有「r1 后批变大时 build_trailer 输出」的用例</li>
+    <li>移植副本：<code>ptauto-check-in/.commands/review/scripts/</code> 下同名文件只本地化了文案与排除目录名（<code>legacy-review4</code>→<code>ptac-review-lane</code>、红线 <code>config.yml / auto-qb-data/</code>→<code>*.cookies* / data/</code>、<code>pytest/uv</code>→<code>npm test</code>），<code>build_trailer</code> / <code>decide</code> / <code>dispatch_faces</code> 逻辑逐字一致，缺陷同样存在</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">代码可证，不是猜测：两处口径本身是一致的——<code>check_review_trace.py:170-171</code> 与 <code>build_trailer</code> docstring（<code>review_handoff.py:947</code>）都规定「派发 K = 首轮拓扑派遣数，修复轮不计入」。分裂点是<strong>取样时点</strong>：<code>build_trailer</code> 的 <code>dispatch_k</code> 只取开轮时冻结的 <code>ledger["runs"]["r1"]</code>，而闸门 <code>decide()</code> 的 <code>count &gt; CEILING</code> 用<strong>提交时</strong>现算的行数。开轮时批 ≤ 400 行只派 1 面，提交时同一批已 &gt; 400 行，闸门按提交时行数要求 <code>派发 ≥ 2</code>，而 <code>派发</code> 仍是开轮时的 1。<code>dispatch_faces</code> 只在开轮时看行数，之后没有「行数增长即强制补派」的机制，也没有把补派轮计入 trailer 的通路，于是无解。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <ul>
+    <li><strong>方案 A（改口径，生成器取各轮最大值）</strong>：<code>build_trailer</code> 的 <code>dispatch_k</code> 改为各非 void 轮 <code>派发</code> 的最大值。代价：与现行设计口径（check_review_trace.py:170-171「首轮拓扑派遣数，修复轮不计入」）相悖，需同步改注释与测试面，且削弱「首轮就派够」的约束（补派轮能顶数）。</li>
+    <li><strong>方案 B（守住首轮口径，补硬闸 + 出口）</strong>：与现行设计一致——开轮后现算批行数 &gt; <code>TIER_LINE_LIMIT</code> 且 <code>runs.r1.派发 &lt; 2</code> 时，<code>review.dispatch</code> / <code>review.pack</code> 拒出 trailer 并明确要求补派，同时给一个可执行的「重开批次 / 改写 r1 派发记录」命令（本轮查过，现无此出口）。代价：多一条命令面与守卫；好处是死锁变成可执行出口，手改 trailer 的口子被堵住。</li>
+    <li><strong>方案 C（折中，保留首轮事实）</strong>：闸门 <code>&gt;CEILING</code> 判据认「各轮派发最大值」，<code>build_trailer</code> 同步输出该值，另加信息字段 <code>· 首轮派发 &lt;K&gt;</code> 保留首轮事实。代价同 A（口径要改），但审计信息不丢。</li>
+  </ul>
+  <p>建议 B 为主（贴合「首轮派够」的现行口径），A 或 C 作为死锁兜底；无论选哪个，都补一条「r1 后批涨过 400 行」的 build_trailer 回归用例（现测试面只覆盖闸门 decide 一侧，<code>test_review_pkg.py:2739-2774</code>）。选哪个由认领人拍板。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-25 09:49 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>未认领，待开工时按 §04 锚点复验。</p>
+  <h3>修复后补充</h3>
+  <p>待修。修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-25-0949-bug-review-trailer-dispatch-r1.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

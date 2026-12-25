@@ -1,0 +1,20 @@
+key: review-trailer-dispatch-r1
+topic: review-trailer-dispatch-r1
+plan: ''
+issues:
+- memory-bank/issues/26-12-25-0949-bug-review-trailer-dispatch-r1.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-25 09:49
+events:
+- time: 2026-12-25 09:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池 issue 26-12-25-0949-bug-review-trailer-dispatch-r1(源仓库 review 包缺陷: build_trailer 的 派发 只取首轮 r1, 与闸门 >400 行要求 派发 ≥2 冲突, 首轮后批长大即死锁; 已在 ptauto-check-in 两次实测撞上 a902ff886139/5ab12454 与 5abfb 本轮 e6fcfd1c); 评审 r1 自查闭合对照表: F1(minor, :152 引文校验PASS, 证据四把 643 行 trailer 误挂提交 a902ff886139, 已改为提交 5ab12454 并注明 a902 是台账锚点/目录键)/F2(minor, :165 引文PASS, 触发条件「≤400 行（或不敏感）」写反, 已改为「≤400 行且不敏感」并补另两种分档)/F3(minor, :186 引文PASS, §05 把闸门口径说错, 已改为「口径一致、分裂点在取样时点: 开轮冻结 r1 vs 提交时实算行数」并同步 §06 方案口径)/F4(nit, :179 引文PASS, 已改为列出三处本地化差异); 修 3 / 入池 0 / 检 4/4 / 轮 1 / 基 5580c121a73d / 自查 17 行; ship.gate 全绿(命中 7 条/执行 14 条/12.0s)'
+hold: ''
+checksum: 03d55b29aaf51060625cbab4e95a91189d95b5d8990eef44b37ffd10a75e222d
