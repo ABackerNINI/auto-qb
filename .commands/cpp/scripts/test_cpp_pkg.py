@@ -5,8 +5,10 @@
 本文件只静态核 config.toml、包装脚本与同源 src-cpp/tools 落点, 不跑任何 doctor/cmake/vcpkg 动作。
 
 ## 测试计划
-- ConfigTomlTest   config.toml 可解析 + [pack].name == "cpp" + 七条任务必备键(timeout/when + script 二选一) + 无 run/script 双写
-- ScriptRefTest    script 指向存在的 .py + 包装脚本确实调用 src-cpp/tools 同源脚本(防空转假绿) + _common.py 注入 build 工具目录
+- test_pack_name: config.toml 可解析且 [pack].name == "cpp"
+- test_tasks_have_required_keys: 七条任务必备键(timeout/when + script 二选一)且无 run/script 双写
+- test_scripts_exist_and_delegate_to_cpp_tools: script 指向存在的 .py 且调用 src-cpp/tools 同源脚本
+- test_common_loads_build_tools: _common.py 注入 build 工具目录且同源脚本存在
 """
 
 from __future__ import annotations

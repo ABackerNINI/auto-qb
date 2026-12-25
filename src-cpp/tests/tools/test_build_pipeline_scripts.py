@@ -150,6 +150,27 @@ def test_doctor_rejects_preset_traversal(tmp_path, monkeypatch):
     assert doctor.validate_preset("linux-release") == "linux-release"
 
 
+def test_doctor_online_probe_targets_existing_baseline_file():
+    assert doctor.BASELINE_URL.endswith(f"/{doctor.EXPECTED_BASELINE}/README.md")
+    assert not doctor.BASELINE_URL.endswith("/vcpkg.json")
+
+
+def test_offline_snapshot_hashes_match_canonical_git_blobs():
+    """Cross-clone guard: .gitattributes enforces LF, CRLF in a working tree breaks SHA256SUMS."""
+    import subprocess
+    for line in doctor.SNAPSHOT_MANIFEST.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        expected, rel = line.split("  ", 1)
+        if Path(rel).suffix.lower() in (".gz", ".zip", ".zst"):
+            continue
+        blob = subprocess.run(
+            ["git", "-C", str(doctor.ROOT), "show", f"HEAD:src-cpp/vendor/vcpkg-offline/{rel}"],
+            capture_output=True, check=True,
+        ).stdout
+        assert _sha256(blob) == expected, f"{rel} 与规范 LF blob 不符(CRLF 漂移)"
+
+
 def test_doctor_verified_extract_detects_cache_tamper(tmp_path):
     archive = tmp_path / "bundle.tar.gz"
     with tarfile.open(archive, "w:gz") as tf:

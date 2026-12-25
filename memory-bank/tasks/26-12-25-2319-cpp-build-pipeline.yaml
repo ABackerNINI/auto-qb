@@ -70,5 +70,10 @@ events:
   step: ''
   from: ''
   to: 实施完成工具链自动发现、离线归档快照、OpenSSL 解耦、cpp 命令包与打包/验收脚本；5 步 done，clean-clone-verify 因跨 clone 禁令与 GitHub 不可达 blocked；3 项 Windows CTest 既有失败按范围守恒入池；评审 2 轮修 16 条闭合，DLL 就近拷贝消除系统弹窗
+- time: 2026-12-26 01:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复跨克隆离线快照 EOL 失配（nlohmann-json/usage 规范 LF 并重算 SHA256SUMS）+ doctor 在线探针改 baseline README.md，新增 git blob 规范 LF 与探针守阵单测
 hold: ''
-checksum: ba69d965a63ccb0fe41721fb2cc0e9e8ef0715e13779a1e70346f43a42eabb4c
+checksum: 5c9e43f91468f0cbf351e5d617e3369d7d4f2357c447a4a72437326dfaa10822

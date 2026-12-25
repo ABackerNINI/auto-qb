@@ -33,7 +33,9 @@ REGISTRY_ARCHIVE = OFFLINE_DIR / "registry-989f0631.tar.gz"
 PREBUILT_ARCHIVE = OFFLINE_DIR / "installed-x64-windows-release.tar.gz"
 SNAPSHOT_MANIFEST = OFFLINE_DIR / "SHA256SUMS"
 EXPECTED_BASELINE = "989f06315183e19eab89fec6727d81442cc5a413"
-BASELINE_URL = f"https://raw.githubusercontent.com/microsoft/vcpkg/{EXPECTED_BASELINE}/vcpkg.json"
+# vcpkg 仓库根没有 vcpkg.json；用同 baseline commit 的 README.md 做连通性探针，
+# 否则 404 会让在线优先误判为不可达并静默降级离线。
+BASELINE_URL = f"https://raw.githubusercontent.com/microsoft/vcpkg/{EXPECTED_BASELINE}/README.md"
 
 REQUIRED_KEYS = (
     "os", "preset", "cmake", "ninja", "vcpkg_root", "toolchain_file",
