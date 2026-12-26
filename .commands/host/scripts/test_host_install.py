@@ -319,6 +319,14 @@
 - test_uninstall_sweep_physical_guard_unsafe_path_writes_warning_without_failing r2-F22: 清扫期 _physical_path_under 抛 unsafe_path 不推翻卸载结果, 条目保留且写入 warning 与 cleanup_residual
 - test_b_step_legacy_root_lock_link_rejected_before_acl_register_and_pointer r2-F23: b 步旧 .install.lock 为链接报 unsafe_path, 不进含 root 硬加固/注册/启动, 链接与外部文件完好
 - test_b_step_legacy_root_lock_unlink_oserror_degrades_to_warning_and_succeeds r2-F23: b 步旧锁 unlink 抛 OSError 降级为 warning, 安装成功返回且 warning 文件 warnings 含旧安装锁清理未完成提示
+- test_migrate_d13_uv_marker_windows_reregisters_bundled_task_and_display legacy-migrate(§03 D/§04): Windows D13 uv base_prefix 旧 marker 同版本幂等重装纠偏, XML 重注册自带命令、marker task/签名对齐、本次事务 c 先于 d、host_cli 展示与告警正确
+- test_migrate_d13_uv_marker_posix_keeps_task_skipped legacy-migrate(§03 D/D6/§04): POSIX D13 uv bin/python3 旧 marker 纠偏为自带路径与目标签名, task_skipped=True/不注册/不提权
+- test_migrate_bare_command_names_both_platforms legacy-migrate(§03 D/§04): Windows pythonw 与 POSIX python 裸名及空签名旧记录同样触发纠偏
+- test_migrate_bundled_runtime_damage_rebuilds_and_fixes_task legacy-migrate(§03 D/D7/§06 D7/§04): python/ 或 python.json 缺失、文件/清单 digest 不符、版本变化在幂等重装时事务重建运行时并纠偏任务/marker
+- test_migrate_q2a_idempotent_second_call_zero_rebuild_zero_reregister legacy-migrate(§06 D7 Q2=A/§04): 同版本同 digest 完整时第二次调用零重建/零重复迁移与重注册/零 marker 重写(Windows 与 POSIX)
+- test_migrate_cleans_legacy_root_install_lock legacy-migrate(§03 C1/§04): 迁移路径 b 步清理旧根 .install.lock 残留, 新锁留在 work/
+- test_migrate_downgrade_guard_and_force_semantics legacy-migrate(§04): 迁移路径降级守卫拒绝未经 force 的降级, force 允许纠偏且不动无关任务定义
+- test_install_non_windows_skips_task / test_posix_install_records_bundled_command_and_skips_task 旧断言 marker task_signature=="" 改为 POSIX 目标 spec 签名(在 IS_WINDOWS=False 下取 _task_definition), 依据计划 §03 B1/D6: POSIX 跳过任务注册但 marker 落自带 task spec 与一致签名
 """
 from __future__ import annotations
 
@@ -1495,7 +1503,10 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(self.xmls, [])
         self.assertEqual(self.start_calls, 0)
         self.assertTrue(hi.runtime_dir(self.root).is_dir())
-        self.assertEqual(self.marker()["task_signature"], "")
+        # 计划 §03 D / legacy-migrate: POSIX 虽不注册任务(task_changed=False), marker 仍落目标 spec 的 task_signature
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            expected_sig = hi._task_definition(self.root, self.data)["signature"]
+        self.assertEqual(self.marker()["task_signature"], expected_sig)
 
     def test_install_posix_home_python_no_elevation_warning(self):
         # F6 + 计划 §03 B3: POSIX 计划任务被跳过(task_skipped), elevated_task=False;
@@ -7636,7 +7647,10 @@ class TaskInterpreterTests(InstallFlowBase):
         expected = str(self.root / "python" / "bin" / "python3")
         self.assertEqual(marker["task"]["command"], expected)
         self.assertTrue(Path(expected).is_file())
-        self.assertEqual(marker["task_signature"], "")  # 跳过任务注册时签名保持空(D13 现行语义)
+        # 计划 §03 D / legacy-migrate: POSIX 跳过任务注册但 marker task_signature 与目标 spec 签名一致
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            expected_sig = hi._task_definition(self.root, self.data)["signature"]
+        self.assertEqual(marker["task_signature"], expected_sig)
         self.assertEqual(hi.interpreter_warning(expected, {"HOME": str(self.base)}, elevated_task=False), "")
 
     def test_elevated_bootstrap_python_bundled_and_fallback(self):
@@ -10339,6 +10353,274 @@ class RootAclReviewFixesR2(InstallFlowBase):
             any("旧安装锁" in w and "清理未完成" in w and str(legacy_lock) in w for w in wdata["warnings"]),
             f"warning 文件须含旧安装锁清理未完成提示: {wdata}",
         )
+
+
+class LegacyMigrateTests(InstallFlowBase):
+    """legacy-migrate(计划 §03 主线 D / §04 legacy-migrate): D13 旧 marker 纠偏与幂等重装判据。"""
+
+    def _new_case(self, tag: str, *, posix: bool = False):
+        """复用同一组打桩, 为子场景独立起 root/data 并清空过程记录。"""
+        self.root = self.base / f"mig-{tag}"
+        self.data = self.base / f"data-{tag}"
+        self.env = {"COMMANDS_HOST_DATA_DIR": str(self.data)}
+        self.task_state = "absent"
+        self.running = False
+        self.xmls.clear()
+        self.order.clear()
+        self.bundle_calls.clear()
+        self.elevated_calls = 0
+        self.start_calls = 0
+        with mock.patch.object(hi, "IS_WINDOWS", not posix):
+            first = self.install()
+        self.task_state = "present" if not posix else "absent"
+        if posix:
+            self.running = False
+        self.xmls.clear()
+        self.order.clear()
+        self.bundle_calls.clear()
+        self.elevated_calls = 0
+        self.start_calls = 0
+        return first
+
+    def _rewrite_marker(self, command: str, *, signature: str | None = None, posix: bool = False):
+        """把活动版本 marker 改写成旧装口径(command/签名为 uv 绝对路径或裸名)。"""
+        name = hi.resolve_active_version(self.root)["name"]
+        marker = hi.read_active_version_marker(self.root)
+        task = dict(marker["task"])
+        task["command"] = command
+        with mock.patch.object(hi, "IS_WINDOWS", not posix):
+            sig = (hi._task_definition(self.root, self.data, python_exe=command)["signature"]
+                   if signature is None else signature)
+        hi._update_version_marker_task(self.root, name, task, sig)
+        return sig
+
+    def _claim_legacy_task_registered(self, command: str):
+        """让 _query_task_xml/回滚快照认为当前计划任务仍是旧解释器注册的定义。"""
+        spec = hi._task_definition(self.root, self.data, python_exe=command)
+        self.xmls.append(hi.build_task_xml(spec))
+        self.previous_task_xml = self.xmls[-1]
+
+    def _expect_bundled_task(self, *, posix: bool = False):
+        with mock.patch.object(hi, "IS_WINDOWS", not posix):
+            spec = hi._task_definition(self.root, self.data)
+        marker = self.marker()
+        self.assertEqual(marker["task"], hi._marker_task_fields(spec))
+        self.assertEqual(marker["task_signature"], spec["signature"])
+        return spec
+
+    def _cli_display(self):
+        """走 host_cli 展示面(_install_info/_print_install_info)与 cmd_install 输出。"""
+        real_manifest = hi.build_source_manifest
+        with mock.patch.dict(os.environ, self.env), \
+                mock.patch.object(hi, "build_source_manifest",
+                                  side_effect=lambda *a, **k: real_manifest(str(self.src))):
+            info = hi.inspect_install(str(self.root), environ=self.env)
+            status_out = io.StringIO()
+            with contextlib.redirect_stdout(status_out):
+                cli._print_install_info(cli._install_info(str(self.root)))
+            install_out = io.StringIO()
+            with contextlib.redirect_stdout(install_out):
+                rc = cli.cmd_install(str(self.root))
+        return info, status_out.getvalue(), rc, install_out.getvalue()
+
+    def test_migrate_d13_uv_marker_windows_reregisters_bundled_task_and_display(self):
+        """计划 §03 D: Windows D13 uv base_prefix 旧 marker 同版本幂等重装纠偏 + 展示侧。"""
+        self._new_case("d13-win")
+        uv_pythonw = self.base / "uv" / "python" / "cpython-3.12.0" / "pythonw.exe"
+        uv_pythonw.parent.mkdir(parents=True, exist_ok=True)
+        uv_pythonw.write_bytes(b"")
+        uv_cmd = str(uv_pythonw)
+        self._rewrite_marker(uv_cmd)
+        self._claim_legacy_task_registered(uv_cmd)
+        self.xmls.clear()
+        # F1: 排除准备阶段 _rewrite_marker -> _update_version_marker_task 的 ACL 标记, 只断言本次事务顺序
+        self.order.clear()
+        before_bytes = self.marker_path().read_bytes()
+
+        result = self.install()
+
+        bundled = hi.bundled_task_python(self.root)
+        self.assertFalse(result["runtime_changed"])
+        self.assertTrue(result["task_changed"])
+        self.assertTrue(result["task_registered"])
+        self.assertFalse(result["task_skipped"])
+        self.assertEqual(result["interpreter_warning"], "")
+        self._expect_bundled_task()
+        self.assertEqual(len(self.xmls), 1, "计划任务 XML 重注册为自带命令")
+        self.assertIn(
+            f"<Command>{hi.xml_escape(hi.subprocess.list2cmdline([bundled]))}</Command>", self.xmls[0]
+        )
+        self.assertNotIn(uv_cmd, self.xmls[0])
+        self.assertNotEqual(self.marker_path().read_bytes(), before_bytes)
+        self.assertEqual(self.order.count("register"), 1, "本次事务仅应注册一次任务")
+        self.assertIn("acl", self.order, "本次事务须有 ACL 加固/验证标记")
+        self.assertLess(self.order.index("acl"), self.order.index("register"), "顺序铁律 c 双验证先于 d 注册")
+        info, status_out, rc, install_out = self._cli_display()
+        self.assertEqual(info["task_command"], bundled)
+        self.assertTrue(info["task_python_matches"])
+        self.assertTrue(info["task_signature_matches"])
+        self.assertTrue(info["task_current"])
+        self.assertTrue(info["acl_verified"])
+        self.assertEqual(info["interpreter_warning"], "")
+        self.assertNotIn("task_note=", status_out)
+        self.assertNotIn("[WARN]", status_out)
+        self.assertEqual(rc, 0)
+        self.assertNotIn("[WARN]", install_out)
+        self.assertIn(f"task={hi.TASK_NAME} unchanged", install_out)
+        self.assertEqual(len(self.xmls), 1, "迁移后 CLI 展示/幂等重装不再重复注册")
+
+    def test_migrate_d13_uv_marker_posix_keeps_task_skipped(self):
+        """计划 §03 D/D6: POSIX 旧 marker 纠偏但 task_skipped=True 与不注册任务不变。"""
+        self._new_case("d13-posix", posix=True)
+        uv_python3 = self.base / "uv" / "python" / "cpython-3.12.0" / "bin" / "python3"
+        uv_python3.parent.mkdir(parents=True, exist_ok=True)
+        uv_python3.write_bytes(b"")
+        uv_cmd = str(uv_python3)
+        self._rewrite_marker(uv_cmd, posix=True)
+
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            result = self.install()
+            spec = hi._task_definition(self.root, self.data)
+
+        self.assertTrue(result["task_skipped"])
+        self.assertEqual(result["task_skip_reason"], "unsupported_os")
+        self.assertEqual(result["task_state"], "unsupported")
+        self.assertFalse(result["task_changed"])
+        self.assertFalse(result["task_registered"])
+        self.assertFalse(result["runtime_changed"])
+        self.assertEqual(self.xmls, [])
+        self.assertEqual(self.elevated_calls, 0)
+        self.assertEqual(self.start_calls, 0)
+        expected = str(self.root / "python" / "bin" / "python3")
+        marker = self.marker()
+        self.assertEqual(marker["task"], hi._marker_task_fields(spec))
+        self.assertEqual(marker["task"]["command"], expected)
+        self.assertEqual(marker["task_signature"], spec["signature"])
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            info, status_out, _, _ = self._cli_display()
+        self.assertEqual(info["task_state"], "unsupported")
+        self.assertEqual(info["task_command"], expected)
+        self.assertTrue(info["task_python_matches"])
+        self.assertEqual(info["interpreter_warning"], "")
+        self.assertFalse(info["acl_verified"])
+        self.assertNotIn("task_note=", status_out)
+        self.assertNotIn("[WARN]", status_out)
+
+    def test_migrate_bare_command_names_both_platforms(self):
+        """计划 §03 D: 更早裸名命令记录(pythonw/python)与空签名同样触发纠偏。"""
+        for posix, bare in ((False, "pythonw"), (True, "python")):
+            tag = "posix" if posix else "win"
+            with self.subTest(platform=tag, bare=bare):
+                self._new_case(f"bare-{tag}", posix=posix)
+                for sig in (None, ""):
+                    self._rewrite_marker(bare, signature=sig, posix=posix)
+                    self.xmls.clear()
+                    with mock.patch.object(hi, "IS_WINDOWS", not posix):
+                        result = self.install()
+                    self.assertFalse(result["runtime_changed"])
+                    self.assertEqual(result["task_skipped"], posix)
+                    self.assertEqual(result["task_changed"], not posix)
+                    self.assertEqual(result["task_registered"], not posix)
+                    self.assertEqual(len(self.xmls), 0 if posix else 1)
+                    self._expect_bundled_task(posix=posix)
+
+    def test_migrate_bundled_runtime_damage_rebuilds_and_fixes_task(self):
+        """计划 §03 D/D7: 自带运行时缺失/digest 不符/版本变化在幂等重装时事务重建并纠偏。"""
+        for tag in ("missing_python_dir", "missing_manifest", "tampered_file",
+                    "tampered_digest", "version_change"):
+            with self.subTest(case=tag):
+                self._new_case(f"damage-{tag}")
+                uv_cmd = str(self.base / "uv-legacy" / "pythonw.exe")
+                self._rewrite_marker(uv_cmd)
+                self._claim_legacy_task_registered(uv_cmd)
+                self.xmls.clear()
+                py_dir = hi.bundled_python_dir(self.root)
+                manifest_path = hi.bundled_python_manifest_path(self.root)
+                if tag == "missing_python_dir":
+                    shutil.rmtree(py_dir)
+                elif tag == "missing_manifest":
+                    manifest_path.unlink()
+                elif tag == "tampered_file":
+                    (py_dir / "fake_python_marker.txt").write_text("tampered\n", encoding="utf-8")
+                else:
+                    meta = json.loads(manifest_path.read_text(encoding="utf-8"))
+                    if tag == "tampered_digest":
+                        meta["digest"] = "0" * 64
+                    else:
+                        meta["python_version"] = "0.0.1"
+                    manifest_path.write_text(json.dumps(meta), encoding="utf-8")
+                self.assertFalse(hi._bundled_python_reusable(self.root))
+                self.bundle_calls.clear()
+
+                result = self.install()
+
+                self.assertFalse(result["runtime_changed"], "宿主脚本未变, 仅自带运行时重建")
+                self.assertEqual(len(self.bundle_calls), 1, "触发一次事务重建自带运行时")
+                self.assertTrue(result["task_changed"])
+                self.assertTrue(result["task_registered"])
+                self.assertEqual(len(self.xmls), 1)
+                self.assertIn(
+                    f"<Command>{hi.xml_escape(hi.subprocess.list2cmdline([hi.bundled_task_python(self.root)]))}</Command>",
+                    self.xmls[0],
+                )
+                self._expect_bundled_task()
+                self.assertTrue(hi._bundled_python_reusable(self.root), "重建后自带运行时完整可复用")
+
+    def test_migrate_q2a_idempotent_second_call_zero_rebuild_zero_reregister(self):
+        """计划 §06 D7(Q2=A): 同版本同 digest 完整时幂等第二次调用零重建/零重复迁移与重注册。"""
+        for posix in (False, True):
+            tag = "posix" if posix else "win"
+            with self.subTest(platform=tag):
+                self._new_case(f"q2a-{tag}", posix=posix)
+                with mock.patch.object(hi, "IS_WINDOWS", not posix):
+                    self.assertTrue(hi._bundled_python_reusable(self.root))
+                marker_bytes = self.marker_path().read_bytes()
+                xml_before = len(self.xmls)
+                elevated_before = self.elevated_calls
+                start_before = self.start_calls
+                self.bundle_calls.clear()
+
+                with mock.patch.object(hi, "IS_WINDOWS", not posix):
+                    result = self.install()
+
+                self.assertFalse(result["runtime_changed"])
+                self.assertFalse(result["task_changed"])
+                self.assertFalse(result["task_registered"])
+                self.assertEqual(result["task_skipped"], posix)
+                self.assertEqual(len(self.bundle_calls), 0, "Q2=A: 零重建")
+                self.assertEqual(len(self.xmls), xml_before, "零重复迁移/重注册")
+                self.assertEqual(self.elevated_calls, elevated_before, "零重复提权")
+                self.assertEqual(self.start_calls, start_before, "零重复启停")
+                self.assertEqual(self.marker_path().read_bytes(), marker_bytes, "零重复 marker 写入")
+                self._expect_bundled_task(posix=posix)
+
+    def test_migrate_cleans_legacy_root_install_lock(self):
+        """计划 §03 C1 / §04 legacy-migrate: 迁移路径 b 步清理旧根 .install.lock 残留。"""
+        self._new_case("legacy-lock")
+        self._rewrite_marker(str(self.base / "uv-legacy" / "pythonw.exe"))
+        legacy_lock = self.root / hi.LOCK_FILENAME
+        legacy_lock.write_bytes(b"stale-legacy-lock")
+
+        result = self.install()
+
+        self.assertTrue(result["task_changed"])
+        self.assertFalse(legacy_lock.exists(), "旧根 .install.lock 残留已清理")
+        self.assertTrue(hi.install_lock_path(self.root).is_file(), "新锁留在 work/ 内")
+        self._expect_bundled_task()
+
+    def test_migrate_downgrade_guard_and_force_semantics(self):
+        """计划 §04 legacy-migrate: 迁移路径上降级守卫与 force 覆盖语义不回归。"""
+        self._new_case("downgrade")
+        self._rewrite_marker(str(self.base / "uv-legacy" / "pythonw.exe"))
+        with mock.patch.object(hi, "RUNTIME_VERSION", "0.0.1"):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install()
+            self.assertEqual(ctx.exception.code, "downgrade_refused")
+            self.assertEqual(self.xmls, [], "降级拒绝不触碰任务定义")
+            self.assertNotEqual(self.marker()["task"]["command"], hi.bundled_task_python(self.root))
+            result = self.install(force=True)
+        self.assertTrue(result["task_changed"])
+        self._expect_bundled_task()
 
 
 if __name__ == "__main__":

@@ -20,9 +20,9 @@ steps:
   evidence: 实现安装根 ACL 加固与工作区迁移：单点 work_dir/install_lock_path(安装根/work/.install.lock)、暂存与探针假根迁入 work/ 与 sessions/；harden_layout_acl 扩展 include_root 覆盖安装根(O:BA D:P _RUNTIME_ACL_SDDL) 与 work/数据子目录(_WORK_ACL_SDDL 当前用户 SID M, data_dir 外部不动)；顺序铁律 a-e 在 _apply_install_tx(:4401) 落地(c 双验证 _verify_acl_protection 含 Medium IL 降权令牌写实测与回读，失败在注册任务前 fail-closed 报 acl_harden_failed，d/e 失败回滚任务/current/marker/守护进程但保护 DACL 不回退)；POSIX 跳过 ACL 保持 task_skipped=True；卸载 _apply_uninstall 提权侧回收 _DELETABLE_ACL_SDDL 清理受保护树并保留 work/ 锁骨架如实报 root_removed=False；本步内修复 _acl_probe_operations DACL 拒绝判定反向 bug。单测 test_host_install.py 326 passed/181 subtests、test_host_cli.py 24 passed、test.commands host 并集 564 passed/6 skipped、naming_guard 5 passed、两文件 ASCII 新增禁用符号 0。真机 UAC 实测留 verify 步骤。
   updated: 2026-12-24 12:31
 - id: legacy-migrate
-  state: open
-  evidence: ''
-  updated: 2026-12-24 01:23
+  state: done
+  evidence: 实现 D13 旧装与幂等纠偏：_install_tx_locked 新增 marker_needs_sync(_marker_task_fields 与目标 spec 比对 + task_signature 比对)纳入 task_changed/need_apply, _apply_install_tx e 步按 state_ok/needs_marker_sync 回写 marker(含 POSIX state=unsupported), 载荷 task_signature 统一落 spec 签名；Windows 重注册任务 XML 指向 bundled_task_python, POSIX 保持 task_skipped=True 仅同步 marker task 与签名；同版本同 digest 完整时零重建零重注册(Q2=A)；host_cli 展示侧零改动。新增 LegacyMigrateTests 覆盖 D13 uv marker/裸名命令/自带运行时缺失损坏/版本变化/Q2A 幂等/旧安装锁清理/降级守卫与 force；单测 test_host_install.py 362 passed/255 subtests、test_host_cli.py 24 passed、test_host_version_guard.py 4 passed、test.commands host 并集 600 passed/6 skipped、ASCII 零新增禁用符号。真机 UAC 实测留 verify 步骤。
+  updated: 2026-12-26 21:19
 - id: verify
   state: open
   evidence: ''
@@ -85,5 +85,15 @@ events:
   from: ''
   to: root-acl 步骤评审与修复闭环：r1 收件16/唯一15引文15/15 PASS、r2 复评收8引文8/8 PASS，共修23/入池0/blocker1(已修)/检23:23，脚本判修复后收批。发现×修复对照：F1(blocker,SDDL M非合法简称经WinAPI实测解析失败)→_WORK_ACL_SDDL_TEMPLATE 改 0x1301bf 并补不经 mock 的真实 ConvertStringSecurityDescriptorToSecurityDescriptorW 解析测试；F2(major,work 目录 ACL 路径 TOCTOU)→句柄固定身份(CreateFileW OPEN_REPARSE_POINT+GetFinalPathNameByHandleW 包含校验+SetSecurityInfo 句柄写)；F3(major,DACL 探针带 owner 变更)→仅回写原 DACL(DACL_SECURITY_INFORMATION)且只认 WinError 5 为拒绝通过；F4(major,卸载全量清扫根目录)→收敛为规范退役路径+明确宿主前缀，保留用户自建目录并如实报 root_kept_entries；F5(major,schtasks XML 编码)→_query_task_xml 按原始 bytes 解码兼容 UTF-16LE BOM 与 UTF-8 无 BOM 并补两种样本回滚测试；F6(minor,旧任务 XML 快照为空仍覆盖)→注册前 fail-closed task_register_failed；F7(minor,探针改名归位失败未记)→记 restore_rename_failed 并在提权非模拟令牌下尽力恢复；F8–F15(r1 测试缺口)→补 acl_needs_harden、data_dir==root purge 契约、prepare_work 非法载荷、python/python.json 链接拒绝、harden_layout_acl 链接守卫、Medium IL 令牌 WinAPI 失败计数、no_rename_target/dacl_oserror、卸载残留 post-commit 分支测试；F16(major,had_task_before 未区分 unknown)→改 _require_task_state
     口径 unknown 即中止；F17/F18(minor,回滚 _start_task 返回值与 prepare_work error_path 清理)→检查返回记入 rollback_errors、error_path 进载荷并 finally 清理、按 action 区分文案；F19–F23(r2 测试缺口)→补 _set_handle_security_info 真机句柄回读、目录身份 TOCTOU、reuse 后 marker 签名对齐、卸载清扫链接/root 身份变化守卫、legacy_lock 链接与 OSError 分支测试；测试行为=test_host_install.py 355 passed/246 subtests、test.commands 593 passed、ASCII 新增禁用符号 0。真机 UAC 实测留 verify 步骤。
+- time: 2026-12-26 21:19
+  command: kb.step
+  step: legacy-migrate
+  from: open
+  to: done
+- time: 2026-12-26 21:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: legacy-migrate 步骤实施与评审闭环：_install_tx_locked 新增 marker_needs_sync(_marker_task_fields 与目标 spec 比对 + task_signature 比对)纳入 task_changed/need_apply, _apply_install_tx e 步按 state_ok/needs_marker_sync 回写 marker(含 POSIX state=unsupported), 载荷 task_signature 统一落 spec 签名；Windows 重注册任务 XML 指向自带解释器, POSIX 保持 task_skipped=True 仅同步 marker task 与签名, 同版本同 digest 完整时零重建零重注册(Q2=A)；host_cli 展示侧零改动。新增 LegacyMigrateTests 覆盖 D13 uv marker/裸名命令/自带运行时缺失损坏/版本变化/Q2A 幂等/旧安装锁清理/降级守卫与 force。code-review r1 收 1 条 minor 引文 1/1 PASS 自查闭合：F1(test_host_install.py:10453 顺序断言混入准备阶段 acl 标记)→install 前清空 self.order 并钉住 register 计数为 1。测试行为=test_host_install.py 362 passed/255 subtests、test_host_cli.py 24 passed、test_host_version_guard.py 4 passed、test.commands 600 passed、ASCII 零新增禁用符号。真机 UAC 实测留 verify 步骤。
 hold: ''
-checksum: 212981ba8201ca43bf0d409675dd61c3e73935ae547328a10f827f85cdca0f80
+checksum: 13ef123b91e4dc56fc3a3f3761650d90c7bc1676a3a6fd6176e694aa23e9450b

@@ -4799,17 +4799,32 @@ def _apply_install_tx(payload: dict) -> dict:
                 )
 
         # ---------------- e: 全过后原子落 marker 与 task_signature ----------------
-        if xml_text.strip() and not task_skipped and task_spec is not None and task_signature \
-                and state in ("present", "unknown"):
+        # legacy-migrate(§03 D): Windows 注册确认后回写; 此外 marker task/签名尚未对齐目标 spec 时
+        # (含 POSIX task_skipped=True 只回写 marker 不注册任务、仅 bundle 修复顺带纠偏)也回写;
+        # 已对齐时零写入, 保持幂等不刷 marker mtime/字节。
+        if task_spec is not None and task_signature:
             active_name = new_name if runtime_changed else old_name
             if active_name:
-                marker_snapshot_path = version_dir(root, active_name) / VERSION_FILENAME
-                if marker_snapshot_path.is_file():
-                    try:
-                        marker_bytes_before = marker_snapshot_path.read_bytes()
-                    except OSError:
-                        marker_bytes_before = None
-                _update_version_marker_task(root, active_name, task_spec, task_signature)
+                state_ok = (state == "unsupported") if task_skipped else (state in ("present", "unknown"))
+                marker_written_for_registration = bool(xml_text.strip() and not task_skipped)
+                if state_ok:
+                    candidate_marker_path = version_dir(root, active_name) / VERSION_FILENAME
+                    current_marker = (
+                        _parse_version_marker(candidate_marker_path)
+                        if candidate_marker_path.is_file() else None
+                    )
+                    needs_marker_sync = current_marker is not None and (
+                        _marker_task_fields(current_marker["task"]) != _marker_task_fields(task_spec)
+                        or str(current_marker.get("task_signature") or "") != task_signature
+                    )
+                    if marker_written_for_registration or needs_marker_sync:
+                        marker_snapshot_path = candidate_marker_path
+                        if marker_snapshot_path.is_file():
+                            try:
+                                marker_bytes_before = marker_snapshot_path.read_bytes()
+                            except OSError:
+                                marker_bytes_before = None
+                        _update_version_marker_task(root, active_name, task_spec, task_signature)
     except BaseException:  # noqa: BLE001
         rollback_errors: list[str] = []
         # 1) 恢复原任务定义或注销本次新注册任务(仅本次确实注册成功才动; a/b/c 失败绝不碰任务定义)
@@ -4937,8 +4952,17 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
     task_state = "unsupported" if task_skipped else _require_task_state("安装")
     task_exists = task_state == "present"
     marker_sig = str(old_marker.get("task_signature") or "")
+    # legacy-migrate(§03 D): 以 marker task spec 与目标 spec(含 bundled_task_python)及 task_signature
+    # 双重比对识别旧装(uv base_prefix 绝对路径或裸命令名)与「command 非自带但签名恰好等于目标签名」的
+    # 部分重合态; 同版本幂等路径同样触发纠偏。POSIX 不发 XML(task_changed 仍 False), 仅靠
+    # marker_needs_sync 进入 apply 回写 marker task 与 task_signature, task_skipped 保持 True。
+    marker_task_raw = old_marker.get("task") if isinstance(old_marker.get("task"), dict) else {}
+    desired_task = _marker_task_fields(spec)
+    marker_needs_sync = (
+        _marker_task_fields(marker_task_raw) != desired_task or marker_sig != spec["signature"]
+    )
     # F4: 非 Windows/task_skipped 时照搬旧扁平路径置 task_changed=False, 不发 XML
-    task_changed = False if task_skipped else ((not task_exists) or marker_sig != spec["signature"])
+    task_changed = False if task_skipped else ((not task_exists) or marker_needs_sync)
     runtime_changed = not (
         old_name == new_name
         and previous_version == RUNTIME_VERSION
@@ -4955,7 +4979,7 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
     # 顺序铁律 c: 升级侧若发现 <root>/python DACL 尚未达到 _bundled_acl_is_protected 口径,
     # 即便版本与任务未变也需走一次提权事务完成 b/c 双验证(POSIX 短路不调 _bundled_acl_is_protected)。
     acl_needs_harden = bool(IS_WINDOWS and not _bundled_acl_is_protected(root))
-    need_apply = bool(runtime_changed or task_changed or bundle_needs_deploy or acl_needs_harden)
+    need_apply = bool(runtime_changed or task_changed or marker_needs_sync or bundle_needs_deploy or acl_needs_harden)
     # F35: 提权侧在 runtime_changed / task_changed / bundle / ACL 变更时都会先停旧再启新; 父侧口径对齐。
     stop_for_change = bool(not task_skipped and need_apply)
     stopped = bool(stop_for_change and daemon_was_running)
@@ -4982,8 +5006,9 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
             # F2: 始终携带当前活动版本; 仅任务变更时回退不得误删 current 指针
             "previous_name": old_name,
             "xml": build_task_xml(spec) if task_changed else "",
-            # 任务签名待注册确认后由提权侧回写 marker; 非 Windows 跳任务时保持空签名
-            "task_signature": "" if task_skipped else spec["signature"],
+            # Windows 任务签名待注册确认后由提权侧回写 marker; POSIX 跳过任务注册不写 XML,
+            # 但 marker 同样落目标 task spec 的 task_signature 供状态/签名一致口径使用(§03 D legacy-migrate)
+            "task_signature": spec["signature"],
             "task": {
                 "name": spec["name"],
                 "user": spec["user"],
