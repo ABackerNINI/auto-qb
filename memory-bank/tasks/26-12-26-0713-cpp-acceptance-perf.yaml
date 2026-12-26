@@ -1,0 +1,59 @@
+key: cpp-acceptance-perf
+topic: cpp-acceptance-perf
+plan: memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: rebaseline
+  state: open
+  evidence: ''
+  updated: 2026-12-26 07:13
+- id: store
+  state: open
+  evidence: ''
+  updated: 2026-12-26 07:13
+- id: state-body
+  state: open
+  evidence: ''
+  updated: 2026-12-26 07:13
+- id: rule-queue
+  state: open
+  evidence: ''
+  updated: 2026-12-26 07:13
+- id: batch-write
+  state: open
+  evidence: ''
+  updated: 2026-12-26 07:13
+- id: state-slim
+  state: open
+  evidence: ''
+  updated: 2026-12-26 07:13
+- id: simdjson
+  state: open
+  evidence: ''
+  updated: 2026-12-26 07:13
+- id: acceptance
+  state: open
+  evidence: ''
+  updated: 2026-12-26 07:13
+events:
+- time: 2026-12-26 07:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '性能攻坚计划落稿: 诊断五条根因(记录过重 / 整份深拷贝 / api-state 未命中路径全 DOM / 规则泵无预算无批量 / 同步载荷 DOM 解析)并以同机微基准量化; 三轮 grilling Q1-Q22 拍板 D1-D21 与默认项 1-12; 八批次 rebaseline-store-state-body-rule-queue-batch-write-state-slim-simdjson-acceptance, simdjson 依赖随批次 2 引入, p95 在批次 5 闭环; 随本专题入库'
+- time: 2026-12-26 07:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '坑档复发闭环: host-forward-daemon 撞 bad_token 形态(收尾 test.full 首跑被宿主转发拒绝), 已 kb.pit recur 记复发并把报错码补进检索词与诊断处置; 补条目时曾因无引号字段含「冒号加空格」致条目解析失败并掉出检索索引, 已修复并全量复核(全部坑档条目可解析, kb.pit check --all 通过); 收尾闸门 test.full 全绿(见 kb.baseline)'
+- time: 2026-12-26 08:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审闭合: 批 393de671 r1 收 31 条(正确性 14 + 测试缺口 17; blocker 0 / major 5 / minor 16 / nit 10), 修后增 139 行超自查阈值, r2 复评(安全+正确性+测试缺口)收 11 条(major 1 / minor 6 / nit 4), 全部过引文校验; 修后去向=复评后收批(未再修 blocker); 终态取自 review.findings.counts: 修 28 / 入池 0 / 检 42/42 / 轮 2; trailer: Review: 代码配置 · 695 行 · blocker 0 · 修 28 · 入池 0 · 检 42/42 · 基 a44b9d9c4726 · 派发 2 · 轮 2 · 复评后修 149 行 · 落后 0. 对照行(发现→修法→引文过检→验证): F1 F25 state 探针口径矛盾→限定为正文序列化一步, 另设未命中路径端到端探针(批次 5 收紧); F2 全量同步探针期望无出处→改标注估算; F3 手写序列化两处数字不一→统一 11.79 ms; F4 内存 40% 子句的 Python 基线被换→写明两份基线、按更严的做目标、§05 立 P1 待裁决、批次 7 回写含它; F5 D10 reannounce 在 C++ 侧无写入实现→C2 与 D10 注明、实际五个动作、后续项列出; F6 F30 订阅者隔离有意为之且有用例锁定→缺陷 issue 改为需裁决(候选 A/B, 用例反转为预期信号); F7 行号范围→锚点 10-18 证据 7-20; F8 口径 a 无法回溯→改指计划 §06 D15; F9 hr 无 serialize_*_state→单列 grep to_json 与 dump(2); F10 F35 find 次数与行号→稳态两次最多四次、行号 :1295/:1317; F11 小载荷倍数→6 到 36 倍; F12 漏 C2 依赖 C1→补; F13 无依据的候选原因→删; F14 坑档标题三类→几类; F15 C++ 批次无测试门→收尾门改 test.full 加 cpp.verify 并保 CI 覆盖率门槛; F16 批次 5 引用不存在的 Python 增量 Golden→改镜像不变量用例与对齐 test_webui_delta_delta.py;
+    F17 批次 6 容错无参照→加差分夹具; F18 去掉脱敏遍历无等价用例→批次 2 加脱敏等价与风险行; F19 A2 旧快照不变性无断言→批次 1 加存储不变量与跨线程用例; F20 入库清空无断言→三条入库路径写明并加断言; F21 B2 无回归面→加 ETag 值、缓存淘汰、304 头三条用例; F22 逐字节一致只靠测试内参照→批次 0 落冻结夹具、批次 2 双重相等; F23 B4 无等价判据→批次 5 对冻结夹具; F24 探针盖不住内存与 A3/A4→加两条探针; F26 批次 3 判据不可判定→移植 test_taskqueue 三条用例加轮转用例、验收脚本加默认配置吞吐档; F27 批次 4 Golden 回放不变是空判据→改假 qB 请求序列等可断言项; F28 批次 0 两项交付无消费方→批次 7 加 tick 漂移、批次 0 加 Server-Timing 用例; F29 坑档 guard 为空→新增用例 test_host_forward_daemon_findable_by_error_code 并设 guard(不动断言 ==10 的清单), 另一半(报错行提示 host.session -- ensure)未做并在 notes 写明原因; F31 互读只有单向守卫→便签加前置守阵建议; F32 F34 F41 脱敏规则写大且样本两断言矛盾→三处口径改为与实现一致(数组元素今天不打码)、样本拆全量与 delta 两段; F33 delta 补丁行脱敏无验收→批次 2 加 delta 段、批次 5 复用样本、风险行补触发条件; F36 F42 体积探针不满足倍数规则→规则限定计时探针、体积探针另定; F37 notes 把可检的另一半说成不可检→写明未设守阵原因; F38 探针收紧无验收消费方→批次 1/4/5 验收列挂探针; F39 路由范围未定→写明 8 个调用 state_snapshot() 的路由; F40 冻结夹具含版本号→status.version 归一. 验证: 新增用例所在文件与 tests/kb 目录全绿(test.one), 最终树全量 test.full 全绿(见 kb.baseline); 三份 HTML 结构与表格列数自检通过; kb.check、kb.pit check --all、doc.caps
+    通过'
+hold: ''
+checksum: 9236146a6fe8df6bce4c878b16fe1dc4a2b8e39b2416e7b858f90b3e8b4f58f5

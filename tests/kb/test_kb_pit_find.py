@@ -14,6 +14,7 @@ test_kb_pit_index 的 perf 用例)。所有写操作一律落 tmp; 不起 git �
 ## 测试计划(每个测试函数一条)
 
 - test_ten_real_phenomena_hit_expected_entries: 真仓直读 10 条真实现象句逐条命中正确条目, 覆盖 7 类且每条命中数 <= 5
+- test_host_forward_daemon_findable_by_error_code: 报错码可检索 (host-forward-daemon 两次复发的共同原因之一是触发词不含报错码): 「宿主转发被拒 bad_token token 未登记」与「bad_cwd 守护进程」两句在 ops 类首位命中 host-forward-daemon
 - test_two_char_words_hit: 二字词「卡片」「空隙」真仓命中且 classic-row-fit-content-grid 进 top-N
 - test_ascii_typo_tmpdri_hits: ASCII 错拼 tmpdri 命中与正确拼写同一批条目
 - test_wrong_class_falls_back_with_hint: 错类查询回退全库且输出含显式提示行, 回退有命中不写 misses (落点外置 tmp)
@@ -177,6 +178,16 @@ def test_ten_real_phenomena_hit_expected_entries(real_corpus):
             covered.add(class_name)
     assert len(REAL_PHENOMENA) == 10
     assert covered == set(ps.CLASSES), covered
+
+
+def test_host_forward_daemon_findable_by_error_code(real_corpus):
+    # 报错码必须能检索到条目: host-forward-daemon 在 2026-12-26 两次复发, 共同原因之一是触发词不含报错码。
+    root = real_corpus.root
+    with _open_real_index(real_corpus) as conn:
+        for sentence in ("宿主转发被拒 bad_token token 未登记", "bad_cwd 守护进程"):
+            result = pf.execute_find(root, sentence, class_name="ops", conn=conn)
+            assert result.hits, (sentence, "zero hits")
+            assert result.hits[0].id == "host-forward-daemon", (sentence, [(h.id, h.score) for h in result.hits[:3]])
 
 
 def test_two_char_words_hit(real_corpus):

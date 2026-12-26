@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ 验收性能攻坚：四项未达标指标的根因、方案评估与分批实施计划</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="cpp-acceptance-perf">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-26-0713">
+<meta name="doc-updated" content="26-12-26-0713">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-26-0713-cpp-acceptance-perf.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html, memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml, memory-bank/plans/26-12-25-2319-plan-cpp-build-pipeline.html, memory-bank/reports/26-12-25-2140-report-cpp-core-rewrite-handoff.html, memory-bank/issues/26-12-26-0715-bug-cpp-sync-subscriber-exception-isolation.html, memory-bank/issues/26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: cpp-acceptance-perf</div>
+<h1>C++ 验收性能攻坚：四项未达标指标的根因、方案评估与分批实施计划</h1>
+<p class="lede">本篇只回答: C++ 版在 5000 种子档的四项硬指标（常驻内存、<code>/api/state</code> p95、稳态 CPU、规则吞吐）为什么不达标，以及按什么顺序、把哪些实现改成什么样。每个候选方案都按性能复杂度、代价、代码复杂度、可维护性四项评估，采纳与否决都留痕。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-26-0713 · <b>doc-updated</b> 26-12-26-0713 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令（2026-12-26）：对主计划 acceptance 做性能攻坚，先诊断、再经 grilling 出修改计划 · 诊断 = 代码走查（提交 <code>393de671</code>）+ 仓库外微基准（同一台开发机，MSVC /O2）· 三轮 grilling（Q1–Q22），结论见 §06
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<h3>要达成什么</h3>
+<p>四项未达标硬指标全部达标，以批次 7 的真机全量复测为准。门槛沿用主计划 §01，其中吞吐与参考机两处按 §06 的 D1、D2 修订了口径。还有一处写计划时才发现没有拍过板：内存 40% 子句的 Python 基线有两份数字，主计划写的是满载 108.0 MB（40% 即 43.2 MB，比 50 MB 更紧），<code>src-cpp/BASELINE-5000.md</code> 的同机实测是满载 166.5 MiB（40% 即 66.6 MiB）。本计划按更严的那份做目标，裁决项见 §05 的 P1。口径修订随批次 7 回写主计划与 <code>src-cpp/ARCHITECTURE.md</code> §6.1。</p>
+<table>
+<tr><th>指标</th><th>门槛</th><th>测量口径</th></tr>
+<tr><td>5000 种子常驻内存</td><td>RSS ≤ 50 MiB，且 ≤ 同机 Python 实测的 40%</td><td>稳态中位判定，峰值与 30 次 <code>/api/state</code> 轮询后的数值一并记录。40% 子句按两份 Python 基线里更严的那份算：中位 ≤ 43.2 MB（主计划的 108.0 MB 的 40%）；用 <code>src-cpp/BASELINE-5000.md</code> 的 166.5 MiB 算是 66.6 MiB，不起约束。哪份为准待裁决（§05 的 P1）</td></tr>
+<tr><td><code>/api/state</code> p95</td><td>≤ 200 ms</td><td>端到端：验收脚本串行请求 30 次 <code>?rid=-1</code>，取排序后第 29 个（30 个里第二大的值），含客户端解析。另加 <code>Server-Timing</code> 响应头，只作诊断，不参与判定</td></tr>
+<tr><td>5000 种子稳态 CPU</td><td>≤ 1%（单核算）</td><td>默认配置（<code>main_tick=2S</code>、<code>sync_interval=2S</code>），采样窗口内不并发轮询</td></tr>
+<tr><td>规则吞吐</td><td>双口径（D1）</td><td>默认配置（2 s tick、每 tick 20 个任务）下 ≥ 同机 Python 同配置实测的 3.58 任务/s，且不高于标称上限 10 任务/s；包络配置（<code>main_tick=1S</code>、<code>sync_interval=1S</code>、<code>max_tasks_per_tick=500</code>）下 ≥ 200 任务/s</td></tr>
+</table>
+
+<h3>设计底线（优化不得破坏）</h3>
+<ul>
+<li><strong>对外行为不变</strong>：<code>/api/state</code> 响应体与改前逐字节一致（字段集合、键序、数字格式化、转义），ETag 算法（对原始正文做 FNV-1a 64 位）不变；qB 响应的解析结果与现有 nlohmann 实现一致，包括缺字段、类型不符、畸形输入时的容错行为。脱敏规则改成直接序列化之后必须原样保留：对象成员里的字符串值按任意深度打码（9 个敏感键子串命中即换成 ********，含 :// 与 @ 的字符串做 userinfo 掩码）；字符串数组元素（如种子的 tags）今天不打码，这是既有行为，本计划不改。</li>
+<li><strong>单一写线程不变</strong>：快照仍只在主循环线程发布；读侧只拿不可变的共享指针，不引入需要加锁的可变共享状态。</li>
+<li><strong>向 Python 对齐，不另起语义</strong>：补齐 interval 任务队列与每 tick 预算，是把 C++ 拉回 Python <code>TaskQueue.run_due(max_tasks=max_tasks_per_tick)</code> 的既有行为；事件规则照旧即时分发。</li>
+<li><strong>范围守恒</strong>：诊断中撞见的计划外缺陷只入池，不顺手修（见 §07 后续项）。</li>
+<li><strong>每批独立可回滚</strong>：一个批次一笔提交，批次内 <code>test.full</code> 与 <code>cpp.verify</code> 都全绿才收尾。前者是 Python 全量，不跑任何 C++ 用例；批次 1 到 6 改的是 <code>src-cpp/</code>，Golden 回放、不变量用例与性能探针只在 CTest 里跑。每批同时保住 CI <code>cpp-coverage</code> 的门槛：core 行覆盖率 ≥ 90%，peripheral ≥ 80%。core 的余量很小（现值见 <code>src-cpp/ACCEPTANCE.md</code> §1），新增的核心代码用例随批补齐，不欠到后面。</li>
+</ul>
+
+<h3>非目标</h3>
+<ul>
+<li>webui 写路由与数据缺口、<code>tests/real</code> 的 C++ 二进制接线、真机 Golden 全量差分：属主计划的 webui-parity 与 acceptance 步骤。</li>
+<li>移除 nlohmann 依赖、其余 nlohmann 用点迁移：已入池 <code>memory-bank/issues/26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson.html</code>。</li>
+<li>C++26 静态反射序列化：需要更换工具链，只作观察项。</li>
+<li>低配机（4 核 / 8 GB）验收作为门槛：只作确认项（D4）。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<h3>实测结果</h3>
+<p>数字出自 <code>src-cpp/ACCEPTANCE.md</code> §2，来自提交 <code>cb360782</code> 时代的 Windows 原生二进制在测试 qB 56590 上的 5000 个合成种子实测。截至本计划落笔（2026-12-26），新构建流程产出的二进制还没有复测过，批次 0 的第一件事就是复测。10 种子档四项与 5000 种子启动时间（0.564 s）已达标，下表只列未达标的四项。</p>
+<table>
+<tr><th>指标</th><th>门槛</th><th>实测</th><th>差距</th></tr>
+<tr><td>5000 种子 RSS</td><td>≤ 50 MiB</td><td>稳态中位 84.74 MiB；峰值 209.45 MiB；轮询后 175.34 MiB</td><td class="bad">中位超 35 MiB，峰值接近门槛 4 倍</td></tr>
+<tr><td><code>/api/state</code> p95</td><td>≤ 200 ms</td><td>455.28 ms（p50 67.87 ms）</td><td class="bad">2.3 倍。p50 与 p95 相差近 7 倍：慢的是缓存未命中那一次重算</td></tr>
+<tr><td>5000 种子稳态 CPU</td><td>≤ 1%</td><td>4.28%</td><td class="bad">4 倍</td></tr>
+<tr><td>规则吞吐</td><td>≥ 200 任务/s</td><td>14.8 任务/s（已经是包络配置）</td><td class="bad">差 13.5 倍</td></tr>
+</table>
+
+<h3>根因</h3>
+<p>四项指标背后是同一个结构问题的几种表现：<strong>单条种子记录太重，而实现到处整份深拷贝</strong>；此外 <code>/api/state</code> 与规则泵两条路径各有自己的固定开销。位置列的路径相对 <code>src-cpp/</code>，行号取证于提交 <code>393de671</code>（2026-12-26）。微基准数字取自仓库外的同机基准程序（合成 5000 种子载荷，MSVC /O2），只用来比较各方案的相对大小，不是验收数字。</p>
+<table>
+<tr><th>#</th><th>根因</th><th>位置</th><th>量化（5000 种子）</th><th>压住的指标</th></tr>
+<tr><td>R1</td><td>记录过重。<code>Torrent</code> 带一个 48 键的 <code>present_fields</code>（<code>std::set&lt;std::string&gt;</code>）。它的读者只有 <code>torrent_store</code> 的补丁合并，读的都是传入补丁上的那一份；入库后记录里的那份没有任何读者，却在每次拷贝时被完整复制。</td><td><code>modules/contracts/include/auto_qb/contracts/types.hpp:66</code>（字段）<br><code>modules/qb_client/src/qb_client.cpp:135-148</code>（每条都构建）<br><code>modules/torrent_store/src/torrent_store.cpp:9</code>、<code>:107</code>（仅有的两处读取）</td><td>每种子堆内存 4080 B、66 次分配；集合为空时 848 B、13 次分配。一份快照 28.03 MiB，去掉集合后 8.41 MiB</td><td>内存、CPU、p95</td></tr>
+<tr><td>R2</td><td>到处整份深拷贝。<code>Snapshot</code> 是 <code>std::map&lt;hash, Torrent&gt;</code> 的值语义容器：每次同步整份拷贝，六个写入口各再拷一份；<code>find()</code> 按值返回整条记录；规则引擎另存一份全量 <code>known_torrents_</code>。</td><td><code>modules/torrent_store/src/torrent_store.cpp:101</code>（同步）与 <code>:136</code>、<code>:152</code>、<code>:163</code>、<code>:175</code>、<code>:193</code>、<code>:207</code>（写入口）<br><code>modules/contracts/include/auto_qb/contracts/ports.hpp:32</code>（<code>find</code>）<br><code>modules/rules/src/rule_engine.cpp:1295</code>、<code>:1317</code>（稳态下每种子每轮两次按值取；种子有变化时 <code>:1272</code>、<code>:1284</code> 再各取一次，最多四次）<br><code>modules/rules/include/auto_qb/rules/rule_engine.hpp:191</code></td><td>一次整份深拷贝 52.55 ms，集合清空后 12.04 ms。稳态（种子无变化）下一轮里 5000 个种子各两次按值 <code>find</code> 共 59.60 ms，清空后 7.25 ms。只改一条记录接近 0</td><td>CPU、内存、吞吐</td></tr>
+<tr><td>R3</td><td><code>/api/state</code> 缓存未命中时全程 DOM 操作：先为每个种子构建 49 字段的 DOM 行，增量跟踪器把所有行再拷一份并逐字段比较，之后还有三次整份 DOM 拷贝、递归脱敏、dump、无条件 gzip、写缓存时的拷贝。命中路径也要拷四次正文。</td><td><code>modules/webui/src/module.cpp:1912-2029</code>（<code>handle_state</code>）<br><code>apps/auto_qb/app.cpp:638-691</code>、<code>:837</code>（构建行）<br><code>modules/webui/src/state_protocol.cpp:456-513</code>、<code>:589-619</code>（增量跟踪器）<br><code>modules/platform/src/http_server.cpp:55</code>（出口再拷一次）<br><code>modules/webui/include/auto_qb/webui/module.hpp:327</code>（缓存按 16 条封顶）</td><td>分段模型合计 272.72 ms（分项各自舍入，直接相加差 0.02）：构建行 68.68、跟踪器拷贝 30.30、差分 50.71、三次 DOM 拷贝 61.78、脱敏 15.33、dump 31.48、ETag 哈希 5.29、gzip 4.68、缓存拷贝 4.49。同一批行直接序列化只要 11.79 ms（手写）或 6.45 ms（<code>string_builder</code>）</td><td>p95、内存峰值</td></tr>
+<tr><td>R4</td><td>规则泵没有预算、没有批量、每次请求新建连接。<code>max_tasks_per_tick</code> 校验之后没有任何模块消费它；interval 规则在 <code>on_post</code> 循环里内联处理，不经过任务队列；每个动作对每个种子单独发一次 qB 请求；写完再做一次 R2 的整份拷贝。</td><td><code>modules/config_runtime/src/config.cpp:2613-2621</code>（校验）<br><code>modules/rules/src/rule_engine.cpp:1294-1316</code>（内联处理）、<code>:737</code>（逐种子 <code>add_tags({hash})</code>）<br><code>modules/platform/src/http_client.cpp:35</code>、<code>:58</code>、<code>:89</code>（每请求新建客户端）</td><td>按实测 14.8 任务/s 折算，单个任务约 67 ms，其中约 52.6 ms 是写后的整份拷贝；其余约 14 ms 没有拆分（候选：每任务一次 qB 请求往返、状态提交）</td><td>吞吐、CPU</td></tr>
+<tr><td>R5</td><td>同步载荷用 DOM 解析，先建整棵树再逐字段取值。</td><td><code>modules/qb_client/src/qb_client.cpp:13</code>（<code>using Json = nlohmann::ordered_json</code>）、<code>:131-197</code>（<code>parse_torrent</code>）</td><td>全量 6.96 MiB 载荷解析 235.85 ms、DOM 额外占 31.82 MiB，解析加抽取 323.02 ms；5000 条 <code>torrents/info</code> 解析加抽取 106.0 ms，simdjson on-demand 为 22.7 ms</td><td>启动与全量同步时的 CPU 和内存峰值；稳态贡献小</td></tr>
+</table>
+
+<div class="aside">诊断方法：先走查代码定位，再用仓库外的独立基准程序复现量级（存储与 <code>/api/state</code> 分段、小载荷解析、序列化三组）。稳态 CPU 的模型值 5.6% 对实测 4.28%；<code>/api/state</code> 分段模型 272.72 ms 对实测 p95 455.28 ms。后者的差额没有逐项归因，候选是内存分配器状态、与主循环争用，以及基准程序与产品代码路径的差异；批次 0 复测后按新数字校正。</div>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线一句话：<strong>记录瘦身加逐记录写时复制，消掉深拷贝；<code>/api/state</code> 改直接序列化加共享正文，消掉中间 DOM；规则泵补任务队列、预算、批量写和长连接，消掉每任务的固定开销；同步解析换单遍流式。</strong>四组改动跨组只有两处依赖：增量跟踪器去 DOM 要靠逐记录写时复制带来的指针来判断行是否变化；simdjson 依赖必须先于第一个用到它的批次引入。组内还有一处：批量写（C2）依赖任务队列（C1），因为批量只在 interval 泵内生效。</p>
+
+<h3>预期结果（估算，以各批复测为准）</h3>
+<table>
+<tr><th>指标</th><th>实测</th><th>优化后</th><th>何时到位</th><th>估算依据</th></tr>
+<tr><td>5000 种子 RSS</td><td>中位 84.74 MiB</td><td>中位约 30 到 35 MiB，两份 Python 基线下的 40% 子句都满足</td><td>批次 1 之后；轮询后的峰值要到批次 5 之后才明显下降</td><td>一份快照 28.03 → 8.41 MiB，规则引擎的第二份全量变成指针数组；二进制与库本身约 14 MiB（取自 10 种子档实测 14.77 MiB）</td></tr>
+<tr><td>稳态 CPU</td><td>4.28%</td><td>低于 0.5%</td><td>批次 1 之后</td><td>每轮 52.55 ms 的整份拷贝降到约 0.05 ms 的指针数组复制；每轮 59.60 ms 的按值 <code>find</code> 归零</td></tr>
+<tr><td><code>/api/state</code> p95</td><td>455.28 ms</td><td>批次 2 后约 210 到 230 ms，可能仍略超门槛；批次 5 后端到端约 100 ms</td><td>批次 5</td><td>批次 2 去掉拷贝、DOM 递归脱敏这一步（规则搬进写出器）、dump 与无条件 gzip，服务端重算 272.72 → 约 160 到 175 ms。但增量跟踪器算增量仍要整份行 DOM（构建行、拷贝、差分共约 150 ms），到批次 5 才去掉。其余是客户端解析约 6 MB 正文与传输；现 p50 67.87 ms 就是命中路径，以客户端为主。分段模型比实测偏低（见 §02），批次 2 后的实测可能更高</td></tr>
+<tr><td>规则吞吐</td><td>14.8 任务/s</td><td>默认配置落入 D1 的区间；包络配置 ≥ 200 任务/s，留数倍余量</td><td>默认配置批次 3 之后；包络配置批次 4 之后</td><td>去掉整份拷贝后单任务还剩约 14 ms 未拆分的成本；批量写把每任务一次请求变成每批一次，请求往返最多摊薄到两百分之一</td></tr>
+</table>
+
+<h3>方案评估</h3>
+<p>每个候选方案按四项评估。「性能复杂度」写改前到改后的复杂度变化；「实测收益」只写基准程序量到的数字，量不到的写预期。</p>
+
+<h4>A 组：记录与存储</h4>
+<table>
+<tr><th>方案</th><th>性能复杂度</th><th>实测收益</th><th>代价</th><th>代码复杂度</th><th>可维护性</th></tr>
+<tr><td><span class="good">采纳</span> A1 记录瘦身（D6）<br>全量同步不构建 <code>present_fields</code>，入库时清空；类型不变</td><td>复杂度类别不变（拷贝仍是 O(记录数)），常数降约 4 倍</td><td>每种子堆内存 4080 → 848 B，分配 66 → 13 次；整份深拷贝 52.55 → 12.04 ms；每轮两次按值 <code>find</code> 59.60 → 7.25 ms；一份快照 28.03 → 8.41 MiB</td><td>小。改三处：<code>parse_torrent</code> 加「是否构建集合」的开关；<code>apply_sync</code> 的三条入库路径（新增、整条替换、合并）入库后都清空，其中新增路径（<code>torrent_store.cpp:106</code>）最容易漏，经增量同步新入库的记录正是带着补丁的集合进来的；<code>src-cpp/tests/unit/test_golden_replay.cpp:817</code> 那条「集合非空」的断言改为断言为空。增量解析照旧构建，补丁合并语义不变。「入库后清空」本身要有断言，见 §04 批次 1</td><td>低，以删代码为主</td><td>中。类型里留着一个恒为空的字段，是明摆着的债；换来的是不动 <code>contracts</code> 公共类型</td></tr>
+<tr><td><span class="bad">否决</span> A1′ 用位掩码替代集合</td><td>比 A1 再省约 5%</td><td>快照 8.41 → 8.00 MiB，<code>find</code> 7.25 → 6.06 ms</td><td>要改 <code>contracts</code> 公共类型，所有构造和读取补丁的模块跟着改</td><td>中高。48 个键到位序的映射要有一处单点定义，外加守卫测试防止键表与位序漂移</td><td>比 A1 差：多一层手工映射，收益只有 5%</td></tr>
+<tr><td><span class="good">采纳</span> A2 逐记录写时复制（D7）<br>快照壳是按 hash 排序的共享指针数组</td><td>每次同步与每次写的整份拷贝 O(记录数 × 记录大小)，变成只替换有变化记录的指针，外加一次 O(记录数 × 8 B) 的指针数组复制</td><td>整份深拷贝 52.55 ms（A1 后 12.04 ms）→ 约 0.05 ms；改一条记录接近 0</td><td>中。<code>TorrentStore</code> 全部入口重写，<code>Snapshot</code> 类型变更波及所有持有快照的模块；读侧拿到的记录由共享指针保活</td><td>中。核心是一个「拷单条、换指针」的原语，其余入口复用</td><td>好。不可变快照加单一写线程的模型原样保留，没有锁，也没有两套读接口</td></tr>
+<tr><td><span class="bad">否决</span> A2′ 惰性发布、原地修改</td><td>最快，写操作零拷贝</td><td>预期略优于 A2</td><td>同一份快照在一个 tick 内可变，「不可变快照」的前提不成立</td><td>高。读侧要按线程区分两套读接口：主循环线程读可变版，其他线程读已发布版</td><td>差。线程归属成了隐含约定，维护时容易踩破</td></tr>
+<tr><td><span class="bad">否决</span> A2″ 读写锁保护的可变存储</td><td>写操作 O(被改记录数)</td><td>预期与 A2 同量级</td><td>引入读写锁；规则引擎持有读锁时触发写会递归加锁，<code>shared_mutex</code> 递归加锁是未定义行为</td><td>中</td><td>差。写者被读者拖住，锁边界是长期风险</td></tr>
+<tr><td><span class="good">采纳</span> A3 <code>find()</code> 返回共享只读指针（默认项 1）</td><td>按值返回一次 O(记录大小) 的拷贝，变成一次引用计数</td><td>每轮两次按值 <code>find</code>：59.60 → 7.25 ms（A1），A2 之后接近 0</td><td>小。接口签名与调用点</td><td>低</td><td>好。调用方拿只读指针，不用各存一份</td></tr>
+<tr><td><span class="good">采纳</span> A4 规则引擎不存第二份全量（默认项 2）</td><td>规则泵每轮每种子拷一条记录，变成共享指针</td><td>第二份全量 28.03 MiB → 指针数组</td><td>小到中。<code>known_torrents_</code> 的类型与读写点</td><td>低</td><td>好</td></tr>
+</table>
+
+<h4>B 组：<code>/api/state</code> 与状态输出</h4>
+<table>
+<tr><th>方案</th><th>性能复杂度</th><th>实测收益</th><th>代价</th><th>代码复杂度</th><th>可维护性</th></tr>
+<tr><td><span class="good">采纳</span> B1 <code>string_builder</code> 直接序列化（D8）</td><td>先建 DOM 再 dump，两遍都是 O(字段数) 且每个节点一次堆分配；变成单遍 O(字段数)，没有中间 DOM</td><td>5000 行 × 49 字段、6.85 MB 正文：91.28 ms、920,080 次分配 → 6.45 ms、1 次分配；输出与 nlohmann 逐字节一致；50 行时 0.690 → 0.026 ms</td><td>中。引入 simdjson 依赖（钉 5.5.0），同一笔重做离线快照</td><td>中。49 个字段手写，转义与数字格式化交给库</td><td>中。结构体与写出器两处要同步，靠逐字节等价测试兜底</td></tr>
+<tr><td><span class="bad">否决</span> B1′ 手写直接序列化</td><td>同为单遍 O(字段数)</td><td>实测 11.79 ms，慢于 <code>string_builder</code></td><td>不引入新依赖</td><td>高。JSON 转义与浮点格式化要自己实现，还得与 nlohmann 对齐</td><td>差。格式化的出错面大。留作 simdjson 引入受阻时的退路</td></tr>
+<tr><td><span class="bad">否决</span> B1″ 保留 DOM，只删拷贝</td><td>不变</td><td>分段模型 272.72 → 约 206 ms，贴着 200 ms 门槛，还没算客户端</td><td>小</td><td>低</td><td>好，但解决不了问题</td></tr>
+<tr><td><span class="bad">否决</span> B1‴ C++26 反射 <code>to_json</code></td><td>与 B1 同类</td><td>未测</td><td>要换工具链（GCC 16 等 C++26 编译器）</td><td>低，全自动映射</td><td>好。本期用不了，列为观察项</td></tr>
+<tr><td><span class="good">采纳</span> B2 共享不可变正文、按需 gzip、按字节封顶缓存（D8）</td><td>命中路径四次正文拷贝变成零次；gzip 从每次未命中必做，变成只在客户端接受压缩时做一次</td><td>命中路径少拷约 12 MB（raw 与 gzip 两份）；未命中路径省掉缓存拷贝 4.49 ms，客户端不接受压缩时再省 gzip 4.68 ms</td><td>小</td><td>低</td><td>好。缓存上限从「16 条」改成「约 32 MiB」，含义直观</td></tr>
+<tr><td><span class="good">采纳</span> B3 增量跟踪器去 DOM（D8 第二步，批次 5）</td><td>每次未命中都把全部行再拷一份并逐字段比较，O(行数 × 字段数) 的 DOM 操作；变成先比上一快照的记录指针，指针相同即整行未变，只对指针不同的行做结构体逐字段比较</td><td>分段模型里跟踪器拷贝 30.30 与差分 50.71 ms 两项基本消失；配合 B1，构建行 DOM（68.68 ms）在这条路径上也不再需要</td><td>中。跟踪器的行表从 DOM 改成「指针加字段集」</td><td>中</td><td>中。跟踪器不再依赖 DOM 形态是好事；增量协议的输出必须与 Python 版等价，但仓库里没有增量 delta 的黄金夹具，靠镜像不变量用例与 Python 用例规则来保证（见 §04 批次 5）</td></tr>
+<tr><td><span class="bad">否决</span> B3′ 每字段哈希矩阵</td><td>同为 O(变化行数 × 字段数)</td><td>未测</td><td>额外一遍计算与存储</td><td>中高</td><td>比 B3 差：不如指针不等判定直接</td></tr>
+<tr><td><span class="good">采纳</span> B4 其他路由不再构建整行 DOM（D8）</td><td>以 <code>/api/status</code> 为例：先为每个种子构建 49 字段的 DOM 行再取聚合，变成直接聚合</td><td>未单独量；与 R3 的「构建行」同源</td><td>小</td><td>低</td><td>好</td></tr>
+</table>
+
+<h4>C 组：规则泵</h4>
+<table>
+<tr><th>方案</th><th>性能复杂度</th><th>实测收益</th><th>代价</th><th>代码复杂度</th><th>可维护性</th></tr>
+<tr><td><span class="good">采纳</span> C1 interval 任务队列加预算（D13）</td><td>每个 tick 处理全部到期任务 O(到期数)，变成每个 tick 最多处理预算个 O(预算)</td><td>默认配置下每 tick 从 5000 个到期任务降到 20 个；<code>max_tasks_per_tick</code> 从无人消费的死配置变成生效配置</td><td>中。四件语义：按到期时间排序、每 tick 预算、interval 重新入队、重试退避恢复</td><td>中</td><td>好。与 Python <code>TaskQueue.run_due(max_tasks=…)</code> 对齐。自己写后让路的 defer gate 只留钩子不接线，记为对齐缺口</td></tr>
+<tr><td><span class="good">采纳</span> C2 跨种子批量写（D10 到 D12）</td><td>每任务一次 qB 请求往返，变成每批一次，一批最多 200 个种子</td><td>请求次数最多降到两百分之一；qB 的 addTags、removeTags、setCategory、stop、start 接口本身就接受多个 hash。reannounce 除外：C++ 侧目前没有它的 qB 写入（<code>ports.hpp:143</code> 的默认实现返回 unsupported，规则动作 <code>rule_engine.cpp:887-898</code> 不发请求），实际批量范围是前五个动作</td><td>中。只在 interval 泵内生效，事件规则与其他调用方不变</td><td>中。要保证同种子内动作顺序、在冲突动作前冲刷、切片结束冲刷、dry_run 时 trace 形状一致</td><td>中。多了「延迟冲刷」这个时序概念；批次失败按规则各自的 on_error 处理</td></tr>
+<tr><td><span class="good">采纳</span> C3 <code>HttpClient</code> 长连接（D9）</td><td>每次请求一次 TCP 建连，变成复用连接</td><td>本机单次建连在亚毫秒级，单项小；规则期请求数以千计，预期累积可观（未单独量）</td><td>小。线程局部的客户端，保留 401/403 重登录</td><td>低</td><td>好</td></tr>
+<tr><td><span class="good">采纳</span> C4 <code>commit_state</code> 传引用、每个泵切片一次（默认项 5）</td><td>状态提交从每个动作一次，降到每个切片一次</td><td>未单独量</td><td>小</td><td>低</td><td>好</td></tr>
+</table>
+
+<h4>E 组：解析</h4>
+<table>
+<tr><th>方案</th><th>性能复杂度</th><th>实测收益</th><th>代价</th><th>代码复杂度</th><th>可维护性</th></tr>
+<tr><td><span class="good">采纳</span> E1 <code>qb_client</code> 全部 qB 响应改 simdjson on-demand 解析（D15）</td><td>先建完整 DOM（O(载荷) 且每个节点一次堆分配）再逐字段取值；变成单遍流式，边读边抽取，不建树</td><td><code>torrents/info</code> 5000 条 106.0 → 22.7 ms，500 条 8.84 → 1.40 ms，10 条 161.7 → 24.6 µs；<code>files</code> 1000 个 1.41 ms → 0.10 ms；<code>trackers</code> 10 个 149.8 → 19.6 µs；<code>transfer/info</code> 3.60 → 0.10 µs</td><td>依赖已随批次 2 引入。on-demand 有四条使用约束：只能向前读、值对象不能带 const、解析器是线程局部的、字符串视图指向解析缓冲必须拷出</td><td>中高。5 个端点 7 个解析函数重写，缺字段与类型不符的容错要逐项对齐现有实现</td><td>中。约束多，模块内要写一份使用约定</td></tr>
+<tr><td><span class="bad">否决</span> E1′ 小载荷保留 nlohmann</td><td>不变</td><td>实测小载荷上 simdjson 同样快约 6 到 36 倍</td><td>无</td><td>低</td><td>差。没有保留理由，两套解析并存反而多一种写法</td></tr>
+<tr><td><span class="bad">否决</span> E2 输出侧全部改 <code>string_builder</code></td><td>小响应 2 µs → 约 0.5 µs</td><td>96 条路由约 3800 行改动，每次小响应只省约 1.5 µs，用户感知不到</td><td>大</td><td>中，改动面大</td><td>收益配不上改动面。已入池为依赖精简 issue</td></tr>
+<tr><td><span class="good">按需</span> E3 <code>to_json_string</code> 局部原样转写</td><td>未改动的子树原样写出，零额外分配</td><td>未单独量</td><td>无</td><td>低</td><td>好。只在遇到「原样转出子树」的用点时使用，不单独排期</td></tr>
+</table>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>八个批次对应任务档案的八个步骤，按顺序做（D20）。每批收尾走代码评审与 <code>kb.wrap</code> 记账，收尾门是 <code>test.full</code> 加 <code>cpp.verify</code>（见 §01 设计底线），提交由用户逐批发「提交」。验收判据只写能判定的东西：有对应用例、探针或冻结夹具的才写，量不出来的写明挪到哪次真机复测。</p>
+<table>
+<tr><th>批</th><th>步骤</th><th>内容</th><th>验收判据</th><th>真机复测</th></tr>
+<tr><td>0</td><td><code>rebaseline</code></td><td>① 用新构建流程的二进制复测四项指标并归档（提交号、构建类型、确认 Release）；② 加七条仓库内性能探针，进默认 CTest 与双端 CI（见下方探针表）；③ 用这份改前二进制对固定合成数据集把 <code>/api/state</code> 各 view 的正文与 ETag、以及所有调用 <code>state_snapshot()</code> 的 8 个 GET 路由（/api/status、/api/state、/api/groups、/api/search、/api/stats、/api/categories、/api/tags、/api/speed/mode）的正文落成冻结夹具，带查询参数的路由（如 /api/search 的 q）各定一组固定样本，夹具生成与比对时把 <code>status.version</code> 归一成占位符（它取自构建时的 Python 包版本，中间发一次版就会让逐字节比对假红），ETag 按归一后的正文重算；④ 验收脚本加真机 tick 漂移测量，加默认配置吞吐档与 D1 的双阈值；⑤ <code>/api/state</code> 加 <code>Server-Timing</code> 头</td><td>复测表落 <code>src-cpp/ACCEPTANCE.md</code>；冻结夹具落盘；探针在当前代码上通过（按起步预算）；<code>Server-Timing</code> 头用例通过：未命中时的值是本次生成耗时，命中时的取值写明，格式可解析</td><td>基线复测</td></tr>
+<tr><td>1</td><td><code>store</code></td><td>A1 记录瘦身、A2 逐记录写时复制、A3 <code>find</code> 返回共享指针、A4 规则引擎去第二份、C4 <code>commit_state</code></td><td>存储不变量用例：持有旧快照句柄后依次走增量同步与各写入口，旧快照各记录的字段不变；新快照里只有被改记录的指针不同，其余指针逐一相同。跨线程用例：读线程遍历旧快照时主线程写，不崩不出脏数据。入库断言：全量同步与增量新增种子入库后，<code>find(id)</code> 拿到的记录 <code>present_fields</code> 为空；随后喂一份只带部分字段的增量补丁，基线字段没有丢（仍走合并而不是整条替换）。探针「快照发布」「规则泵空转一轮」「规则单任务的本地开销」收紧，「记录与快照体积」在预算内。Golden 回放与不变量用例全过</td><td>无</td></tr>
+<tr><td>2</td><td><code>state-body</code></td><td>引入 simdjson 5.5.0（manifest 与离线快照重做，脚本化）；B1 <code>string_builder</code> 序列化；B2 共享正文、按需 gzip、按字节封顶缓存；脱敏规则从 DOM 递归搬进写出器，全量与 delta 两条路都走</td><td><code>/api/state</code> 的正文与 ETag 同时等于两样东西：批次 0 的冻结夹具，和测试内的 nlohmann 参照实现。脱敏等价用例分两段。全量：经真实 read model 的样本里，每个种子行的字符串字段与 tags 元素都带 userinfo URL；断言正文与改前逐字节相同，且对象成员的字符串值里不含 userinfo 明文（tags 元素今天不打码，只断言改前改后逐字节一致）。delta：rid 推进后带上一轮 rid 再请求，样本含有字段变化的行和新增种子的整行补丁；断言补丁行里字符串字段的掩码与全量快照同一行一致，正文与改前逐字节相同。键名规则（敏感键子串）在真实正文的键名上没有可命中的键，由 <code>test_webui.cpp</code> 里合成模型的既有守卫继续钉住（它只钉了顶层的 password 与 tracker_url 两个键）；合成 read model 只在测试里用，它走的那条路径在批次 2 保持原样。B2 三条用例：固定正文的 ETag 等于对原始正文做 FNV-1a 的预期十六进制值；灌入超过字节上限的多个 (view, rid) 键后旧条目被淘汰，重算结果与未缓存时一致；If-None-Match 加 Accept-Encoding: gzip 时 304 的响应头与改前一致。探针「正文序列化」收紧；干净克隆的离线构建验证通过</td><td>复测一</td></tr>
+<tr><td>3</td><td><code>rule-queue</code></td><td>C1 interval 任务队列与预算；C3 长连接</td><td>三类用例逐条移植 <code>tests/unit/test_taskqueue.py</code> 的 test_run_due_max_tasks_one_budget、test_run_due_requeues_on_true、test_run_due_requeue_resets；外加一条轮转用例：到期任务数远超预算时，连续多个 tick 内全部任务至少执行一次。默认配置吞吐在这里判不了（假 qB 量不出请求往返），挪到复测二</td><td>无</td></tr>
+<tr><td>4</td><td><code>batch-write</code></td><td>C2 跨种子批量写（add_tags、remove_tags、set_category、pause、resume 五个动作）</td><td>用假 qB 记录到的请求序列断言：条数、hashes 的拼接顺序与不超过 200 的上限、同种子内动作顺序、冲突动作前与切片结束时冲刷。批次失败时逐 hash 的 trace 与 on_error 结果；exec_history 与本地预期状态不变；dry_run 零请求，trace 形状与非 dry_run 一致。不写「Golden 回放不变」：黄金写序列是 5 条单 hash 请求，回放也不经过规则泵，对批量写是空判据。复核「规则单任务的本地开销」探针的预算</td><td>复测二（含默认配置吞吐）</td></tr>
+<tr><td>5</td><td><code>state-slim</code></td><td>B3 增量跟踪器去 DOM；B4 其他路由不再构建整行 DOM</td><td>① 镜像不变量用例，经真实 read model 与真 TorrentStore：从 rid=0 逐轮吞 delta，合并结果逐行逐字段等于当轮全量快照；覆盖种子改分类或标签后 torrent 行与受影响 group 行（count、members）都进 delta、种子删除进 removed。② 增量响应外壳（updated、full、delta、removed；rid 大于当前或 rid=0 时回退 full）逐条对齐 <code>tests/unit/test_webui_delta_delta.py</code> 的规则。③ 经真实 read model 请求批次 0 冻结的那 8 个路由，正文与冻结夹具逐字节相同（样本含空库、state 含 pause 的各种大小写、种子数与分组数不一致）。① 的样本复用批次 2 那份带 userinfo 的数据，补丁行的掩码一并比对。探针「未命中路径端到端」收紧到 ≤ 300 ms。仓库里没有 Python 的增量 delta 黄金夹具（product/ 下 7 份全是全量快照），所以用 ① ② 代替「与 Python Golden 等价」</td><td>无（p95 在这一批闭环，由终测确认）</td></tr>
+<tr><td>6</td><td><code>simdjson</code></td><td>E1 <code>qb_client</code> on-demand 解析（5 个端点、7 个解析函数）</td><td>差分夹具：动手改之前，先用现有 nlohmann 实现把 7 个解析函数在语料上的输出（全部字段、<code>present_fields</code>、抛不抛与异常类型）固化成夹具；语料含 49 个字段逐个缺失与类型不符的样本，以及截断、畸形、非 UTF-8 输入。simdjson 实现逐条比对这批夹具。Golden 回放一致。探针「全量同步的解析加抽取」收紧</td><td>无</td></tr>
+<tr><td>7</td><td><code>acceptance</code></td><td>全量真机复测；回写主计划 §01、§06 与 <code>ARCHITECTURE.md</code> §6.1（D1、D2，以及 P1 裁决后的内存 40% 子句基线数字）；更新 <code>ACCEPTANCE.md</code> 与 <code>README</code></td><td>§01 判据表全部达标；真机 tick 漂移 ≤ 1 s 的结果写进 <code>ACCEPTANCE.md</code> 对应行（主计划里这一项只是部分验证）</td><td>终测</td></tr>
+</table>
+
+<h3>为什么是这个顺序</h3>
+<ul>
+<li>批次 1 排第一：CPU、内存、吞吐三项都靠它，而且不引入任何依赖，风险最低。</li>
+<li>simdjson 依赖放批次 2 而不是批次 6：B1 用的 <code>string_builder</code> 是 simdjson 的一部分。依赖引入与离线快照重做是一次性的风险项，放在第一个用到它的批次，出问题时只拖住一个批次。</li>
+<li>规则泵的批次 3、4 排在后面：批量写依赖队列（只在 interval 泵内批量）。</li>
+<li>批次 5 的 B3 依赖批次 1 的共享指针。</li>
+<li>p95 到批次 5 才闭环。增量跟踪器算增量要用上一轮的全部行，在去 DOM 之前它仍要整份行 DOM；批次 2 能去掉的是拷贝、DOM 递归脱敏这一步（规则搬进写出器）、dump 与无条件 gzip。按 D20 把它排在规则泵之后；它只依赖批次 1，依赖上允许提前。</li>
+<li>批次 6 排最后：它的收益集中在启动与全量同步，不影响稳态的三项指标。</li>
+</ul>
+
+<h3>性能探针与预算（D18）</h3>
+<p>七条探针，分计时与体积两类，预算规则不同。计时探针：批次 0 只加探针，起步预算取当前实测值的 3 倍以上，保证默认 CTest 是绿的；每个优化批次落地时才收紧自己那几条，收紧后的预算不低于期望值的 10 倍；只在 Release 预设注册。体积探针按分配计数，不受机器快慢影响，预算另定：现值与期望值各上浮约两成。前四条盖住 R1 与 R2（内存和拷贝），后三条盖住 R3 与 R5。R4 的吞吐靠真机复测，不设仓内探针（假 qB 量不出请求往返）。</p>
+<table>
+<tr><th>探针</th><th>当前实测</th><th>起步预算（批次 0）</th><th>收紧后预算</th><th>优化后期望</th><th>何时收紧</th></tr>
+<tr><td>快照发布（增量同步应用一次，加每个写入口各一次；5000 种子）</td><td>52.55 ms（整份深拷贝）</td><td>≤ 200 ms</td><td>≤ 5 ms</td><td>约 0.05 ms</td><td>批次 1</td></tr>
+<tr><td>规则泵空转一轮（5000 种子、假 qB、无到期任务）</td><td>约 59.60 ms（按值 <code>find</code>）</td><td>≤ 200 ms</td><td>批次 1 实测后按期望值的 10 倍定：余量过大下调、不足上调；期望值填上之前不预设数值</td><td>批次 1 实测后填</td><td>批次 1</td></tr>
+<tr><td>规则单任务的本地开销（假 qB）</td><td>约 52.6 ms（写后的整份拷贝）</td><td>≤ 200 ms</td><td>≤ 10 ms</td><td>约 0.1 ms</td><td>批次 1；批次 4 复核</td></tr>
+<tr><td>记录与快照体积（apply_sync 5000 条后的堆分配计数）</td><td>每种子 66 次、4080 B</td><td>≤ 80 次、≤ 5000 B</td><td>≤ 16 次、≤ 1020 B</td><td>13 次、848 B</td><td>批次 1</td></tr>
+<tr><td><code>/api/state</code> 正文序列化（从快照到正文一步，不含增量跟踪器；5000 行）</td><td>91.28 ms（构建行加 dump）</td><td>≤ 400 ms</td><td>≤ 65 ms</td><td>约 6.5 ms</td><td>批次 2</td></tr>
+<tr><td><code>/api/state</code> 未命中路径端到端（含增量跟踪器；服务端耗时）</td><td>模型 272.72 ms；实测约 387 ms（p95 减去命中路径的 p50）</td><td>≤ 1500 ms</td><td>≤ 300 ms</td><td>约 30 ms</td><td>批次 5</td></tr>
+<tr><td>全量同步的解析加抽取（5000 种子，6.96 MiB 载荷）</td><td>323.02 ms</td><td>≤ 1500 ms</td><td>≤ 700 ms</td><td>约 70 ms（估算：按 torrents/info 实测的 4.7 倍外推；批次 6 落地后用实测替换）</td><td>批次 6</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>Q1 到 Q22 已在 2026-12-26 的三轮 grilling 中全部拍板，结论见 §06。写计划时另发现一项没有拍过板：</p>
+<table>
+<tr><th>编号</th><th>问题</th><th>默认</th><th>备选</th></tr>
+<tr><td>P1</td><td>内存 40% 子句用哪份 Python 基线。主计划 §01 写的是满载 108.0 MB，<code>src-cpp/BASELINE-5000.md</code> 的同机实测是满载 166.5 MiB。</td><td>按更严的主计划数字做目标（40% 即 43.2 MB），两份都满足；批次 7 回写时把主计划的基线数字订正为同机实测值，并注明两份的来历</td><td>改用 <code>BASELINE-5000.md</code>（40% 即 66.6 MiB），50 MiB 成为唯一约束；批次 7 只回写这一处</td></tr>
+</table>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<p>拍板日期 2026-12-26，三轮 grilling，共 22 问。括号里是对应的问号。</p>
+<table>
+<tr><th>编号</th><th>结论</th></tr>
+<tr><td>D1（Q1-A）</td><td>吞吐双口径。默认配置（2 s tick、每 tick 20）下不低于同机 Python 同配置实测，且不高于标称上限 10 任务/s；包络配置下 ≥ 200 任务/s。批准补齐 interval 任务队列与预算（这是对齐 Python 的修复），以及包络配置下的跨种子批量写。</td></tr>
+<tr><td>D2（Q2）</td><td>参考机就是采集 Python 基线的那台开发机。</td></tr>
+<tr><td>D3（Q3）</td><td>保留端到端 p95 判据。<code>/api/state</code> 加 <code>Server-Timing</code> 头，只作诊断。</td></tr>
+<tr><td>D4（Q18）</td><td>低配机（4 核 / 8 GB）只作确认项：没有机器就记「未做」，不作门槛。</td></tr>
+<tr><td>D5（Q20）</td><td>批次 0 在验收脚本里加真机 tick 漂移测量。</td></tr>
+<tr><td>D6（Q4-a）</td><td>记录瘦身：全量同步不构建 <code>present_fields</code>，入库时清空；类型不变。</td></tr>
+<tr><td>D7（Q5-b）</td><td>逐记录写时复制。快照壳是按 hash 排序的共享指针数组。</td></tr>
+<tr><td>D8（Q6-A）</td><td><code>/api/state</code>：<code>string_builder</code> 直接序列化、共享不可变正文、按需 gzip、按字节封顶缓存（约 32 MiB）。第二步：增量跟踪器去 DOM（指针不等加结构体逐字段比较），其他路由不再构建整行 DOM。</td></tr>
+<tr><td>D9（Q7）</td><td><code>HttpClient</code> 改线程局部的长连接客户端；保留 401/403 重登录。</td></tr>
+<tr><td>D10（Q12）</td><td>批量只限 add_tags、remove_tags、set_category、pause、resume、reannounce，且只在 interval 任务泵内；事件规则与其他调用方仍逐种子。写计划时核实：reannounce 在 C++ 侧没有 qB 写入实现（见 §03 的 C2 行），实际批量范围是前五个动作。</td></tr>
+<tr><td>D11（Q13）</td><td>整批视为失败。每个 hash 按其所属规则的 on_error 处理；不写 exec_history；不在本地套用预期状态；trace 记「批次失败 + 原因」。</td></tr>
+<tr><td>D12（Q14）</td><td>同种子内动作顺序保持，跨种子可以交错。满 200 个 hash、遇到冲突动作（触及有待处理批次的种子）、切片结束时冲刷。dry_run 不发请求，trace 形状相同。</td></tr>
+<tr><td>D13（Q15-a）</td><td>队列：按到期时间排序、每 tick 预算、interval 重新入队、重试退避恢复。自己写后让路的 defer gate 留钩子不接线，记为对齐缺口。</td></tr>
+<tr><td>D14（Q8）</td><td>引入 simdjson，钉 5.5.0。</td></tr>
+<tr><td>D15（Q16、Q21、Q22-a）</td><td>解析：<code>qb_client</code> 的全部 qB 响应用 simdjson on-demand（5 个端点、7 个解析函数），删除该模块的 nlohmann 解析。输出侧：大正文与批量正文用 <code>string_builder</code>，局部原样转写用 <code>to_json_string</code>；nlohmann 留给小响应与需要随机访问或双树合并的地方。移除 nlohmann 不是目标；C++26 反射只作观察项。</td></tr>
+<tr><td>D16（Q8 附带）</td><td>离线快照（预构建树归档、源码归档、SHA256SUMS、许可声明）在同一笔改动里重做并脚本化；要不要登记 task id，到实施时按 commands 协议定。</td></tr>
+<tr><td>D17（Q9）</td><td>批次 0 用新构建流程的二进制复测并归档：提交号、构建类型、确认 Release。</td></tr>
+<tr><td>D18（Q10、Q17）</td><td>仓库内性能探针 CTest 进默认 CTest 与双端 CI，预算不低于期望值的 10 倍。这一条说的是计时探针的收紧后预算；起步预算与体积探针的口径见 §04。</td></tr>
+<tr><td>D19（Q11）</td><td>订阅者异常隔离的偏差入池，不在本计划修。</td></tr>
+<tr><td>D20（Q19）</td><td>批次顺序 0 到 7。真机复测三次：批次 2 后、批次 4 后、批次 7 终测。</td></tr>
+<tr><td>D21（Q22）</td><td>其余 nlohmann 用点的迁移入池，不在本计划做。</td></tr>
+</table>
+
+<h3>默认项（未经逐条 grilling，用户对清单无异议）</h3>
+<table>
+<tr><th>#</th><th>内容</th></tr>
+<tr><td>1</td><td><code>find()</code> 返回 <code>shared_ptr&lt;const Torrent&gt;</code>，不再按值返回。</td></tr>
+<tr><td>2</td><td>规则引擎的 <code>known_torrents_</code> 改持共享指针，不存第二份全量。</td></tr>
+<tr><td>3</td><td>增量跟踪器用「与上一快照比指针」判断行是否变化。</td></tr>
+<tr><td>4</td><td>正文缓存按字节封顶（约 32 MiB）；gzip 只在客户端接受时生成；存储块格式与 ETag 算法不变。</td></tr>
+<tr><td>5</td><td><code>commit_state</code> 改传引用，每个泵切片提交一次。</td></tr>
+<tr><td>6</td><td>simdjson 离线快照重做走脚本。</td></tr>
+<tr><td>7</td><td>包络配置沿用验收脚本现有的写法。</td></tr>
+<tr><td>8</td><td><code>Server-Timing</code> 头只作诊断。</td></tr>
+<tr><td>9</td><td>每批一笔可独立回滚的提交；每批由用户发「提交」；每批走代码评审。</td></tr>
+<tr><td>10</td><td>本计划只管四项性能指标。webui 写路由缺口、<code>tests/real</code> 接线、真机 Golden 全量差分不在内。</td></tr>
+<tr><td>11</td><td>立档方式：独立计划加独立任务 <code>cpp-acceptance-perf</code>（8 个步骤），与 build-pipeline 计划同一挂法；父任务的 acceptance 步骤保持 blocked，指向子任务。</td></tr>
+<tr><td>12</td><td><code>/api/state</code> 输出判据从「解析后等价」升级为「逐字节一致」。</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>复测数字与旧结果对不上</td><td>批次 0 的四项指标与 §02 的实测明显不同</td><td>以复测为新基线，校正 §02 的量化列。方案不变，除非某项指标的方向性结论被推翻（例如稳态 CPU 主要来自别处）。</td></tr>
+<tr><td><code>/api/state</code> 逐字节等价被破坏</td><td>浮点格式、转义或键序与 nlohmann 的输出不一致</td><td>等价性要同时过两道：等于批次 0 用改前二进制落下的冻结夹具（正文与 ETag），等于测试内的 nlohmann 参照实现。只靠参照实现不够：它搬进测试时若被顺手简化，两边一致也可能都已不是改前输出。语料除边界浮点与特殊字符外，必须含下一行的脱敏样本。</td></tr>
+<tr><td>脱敏漏了字段，凭据外泄</td><td>批次 2 改成从结构体直接写出后，某个字符串字段没走脱敏；或者批次 5 跟踪器去 DOM 之后，delta 补丁行漏掉掩码</td><td>规则是：对象成员里的字符串值按任意深度打码——9 个敏感键子串命中即换成 ********，含 :// 与 @ 的字符串做 userinfo 掩码（<code>state_protocol.cpp:84-115</code>）；字符串数组元素今天不打码。今天种子的 tracker、comment、name、save_path、content_path 都受它保护，而现有用例只钉了合成模型顶层的 password 与 tracker_url 两个键。全量正文靠批次 2 脱敏等价用例的全量段；delta 补丁行靠其中带上一轮 rid 的那段——前端轮询走的正是这条路，新增种子的补丁带全部字段。批次 5 的镜像不变量用例复用同一份带 userinfo 的样本。</td></tr>
+<tr><td>复测一的 p95 仍高于门槛</td><td>批次 2 之后端到端 p95 没有降到 200 ms 以内</td><td>预期之内：批次 5 之前增量跟踪器仍要整份行 DOM（见 §03 预期结果）。不算方案失败，以批次 7 终测为准。依赖上允许把批次 5 提到批次 3 之前，要提前闭环就调顺序。</td></tr>
+<tr><td>simdjson 引入受阻</td><td>离线环境、三平台构建或许可清单出问题</td><td>钉在 baseline 注册表内的 5.5.0；离线快照重做脚本化，并在干净克隆上验证；许可为 Apache-2.0 或 MIT，加 BSL-1.0 与 BSD-3-Clause，随批次 2 进第三方许可清单。确实受阻时 B1 退到手写直接序列化（11.79 ms，同样远低于门槛），B2 不受影响。</td></tr>
+<tr><td>on-demand 解析出现悬垂视图</td><td>字符串视图指向的解析缓冲已被复用</td><td>模块约定：解析函数只返回自己持有内存的 contracts 类型，不向外传字符串视图；解析器不跨线程共享。畸形输入与缺字段的容错用例逐项对齐现有实现。</td></tr>
+<tr><td>解析容错行为悄悄变了</td><td>删掉 nlohmann 解析之后，缺字段、类型不符、畸形输入的处理与改前不同</td><td>差分夹具（见 §04 批次 6）：改之前先用 nlohmann 实现固化 7 个解析函数的输出与异常形态，simdjson 实现逐条比对。Golden 夹具只有 3 个格式良好的种子，比对还忽略键序与浮点尾差，单靠它钉不住容错行为。</td></tr>
+<tr><td>批量写改变了可见时序</td><td>trace 形状或错误语义与逐种子写不同</td><td>只在 interval 泵内启用；按 §04 批次 4 列出的可断言项逐条验收（假 qB 记录的请求序列、逐 hash 的 trace 与 on_error、exec_history 与本地预期状态不变、dry_run 的 trace 形状）。</td></tr>
+<tr><td>性能探针误报</td><td>CI 机器抖动，或探针跑在非 Release 构建上</td><td>计时探针的收紧后预算取期望值的 10 倍以上，且只在 Release 预设注册；体积探针按分配计数，不受机器快慢影响；失败时打印实测值与预算。</td></tr>
+<tr><td>探针预算先于优化收紧</td><td>默认 CTest 在优化落地前变红</td><td>批次 0 的预算按当前实测值的 3 倍以上起步，各优化批次落地时才收紧自己那几条（见 §04）。</td></tr>
+<tr><td>C++ 侧改动没有测试门</td><td>批次收尾只跑了 <code>test.full</code>，它不跑任何 C++ 用例</td><td>收尾门是 <code>test.full</code> 加 <code>cpp.verify</code>；core 覆盖率门槛的余量很小，新增核心代码的用例随批补齐（见 §01 设计底线）。</td></tr>
+<tr><td>旧快照被长期持有</td><td>读侧一直拿着旧记录指针，内存降不下来</td><td>引用计数自动回收。跟踪器与规则引擎只保留上一份快照的指针，上限是两份瘦身后的快照（约 17 MiB）；批次 2 的复测盯轮询后的 RSS。</td></tr>
+<tr><td>低配验收机不可得</td><td>找不到 4 核 / 8 GB 的机器</td><td>按 D4 记「未做」，不阻塞验收。</td></tr>
+<tr><td>Windows 工作集波动</td><td>轮询把工作集推高，RSS 数字不稳</td><td>沿用现有口径：稳态中位判定，峰值与轮询后数值一并记录；缓存按字节封顶，保证轮询后不失控。</td></tr>
+</table>
+
+<h3>后续项</h3>
+<table>
+<tr><th>事项</th><th>去向</th></tr>
+<tr><td>订阅者异常被逐个吞掉，与架构不变量相反</td><td><code>memory-bank/issues/26-12-26-0715-bug-cpp-sync-subscriber-exception-isolation.html</code>（Open）</td></tr>
+<tr><td>其余 nlohmann 用点迁移（依赖精简）</td><td><code>memory-bank/issues/26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson.html</code>（Open）</td></tr>
+<tr><td>defer gate 没有接线</td><td>与 Python 的对齐缺口。批次 3 收尾时写进 <code>ARCHITECTURE.md</code>，要不要补另议。</td></tr>
+<tr><td>C++26 反射 <code>to_json</code></td><td>观察项。工具链支持后可以替换 B1 的手写字段写出。</td></tr>
+<tr><td>规则动作 reannounce 在 C++ 侧没有 qB 写入实现（返回 unsupported）</td><td>属主任务 webui-parity 的写路由缺口，不在本计划。要不要单独立 issue 待定。</td></tr>
+<tr><td>主计划 §01、§06 与 <code>ARCHITECTURE.md</code> §6.1 的口径修订</td><td>批次 7 回写，含 P1 裁决后的内存 40% 子句基线数字。</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-26-0713</span> 初版。来源：用户指令，对主计划 acceptance 做性能攻坚。要点：五条根因定到文件与行号并量化；四组方案的采纳与否决逐项评估；八个批次与七条探针预算；三轮 grilling 的 D1 到 D21 与默认项 1 到 12。</li>
+</ul>
+
+</div>
+</body>
+</html>

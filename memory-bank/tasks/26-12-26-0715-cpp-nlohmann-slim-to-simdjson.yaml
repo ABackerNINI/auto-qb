@@ -1,0 +1,20 @@
+key: cpp-nlohmann-slim-to-simdjson
+topic: cpp-nlohmann-slim-to-simdjson
+plan: ''
+issues:
+- memory-bank/issues/26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-26 07:15
+events:
+- time: 2026-12-26 07:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池(计划外, 未排期): 性能攻坚按口径 a 只迁 qb_client 解析与大正文输出, 其余可迁的 nlohmann 用点留作依赖精简; 位置清单、分类方向与已测依据见 issue §02 与 §03'
+hold: ''
+checksum: cb54d53ae77dcf623de384c5f5cd69462158d6f7360d595d9b9c7b3b2a131c41

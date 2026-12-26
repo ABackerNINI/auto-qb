@@ -543,5 +543,10 @@ events:
   step: ''
   from: ''
   to: '发现×修复对照表: F1 src-cpp/ACCEPTANCE.md:43 [minor] 把 CMake 目标名 auto_qb_hr 误写为 C++ 限定名 auto_qb_hr::sha256_hex，与 test_golden_replay.cpp:58 实际调用 auto_qb::hr::sha256_hex 不符; 引文逐字校验通过; 修法改为「复用 auto_qb_hr 目标的 auto_qb::hr::sha256_hex」; 测试行为不变(doc.caps/kb.check/kb.docmap/doc.links/ship.gate/test.full 全绿, CTest 33/33 与覆盖率门数字未改)'
+- time: 2026-12-26 07:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'acceptance 性能攻坚立独立子专题 cpp-acceptance-perf(计划 memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html, 八步骤): 四项未达标硬指标(RSS / api-state p95 / 稳态 CPU / 规则吞吐)的根因诊断、方案评估与批次计划见该计划; acceptance 步骤保持 blocked, 性能部分由子任务推进; 诊断中入池两条计划外问题(订阅者异常隔离偏差、nlohmann 依赖精简)'
 hold: ''
-checksum: 810a14e24efb32a01b560266c0fb51fce0a84552c2adffa3cd254f3755d22cfe
+checksum: 8779cded53f7bd465a72d3edd825203e3081e4701f1f9cf65aeed63d701d3cf3

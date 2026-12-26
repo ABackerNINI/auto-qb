@@ -1,0 +1,20 @@
+key: cpp-sync-subscriber-exception-isolation
+topic: cpp-sync-subscriber-exception-isolation
+plan: ''
+issues:
+- memory-bank/issues/26-12-26-0715-bug-cpp-sync-subscriber-exception-isolation.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-26 07:15
+events:
+- time: 2026-12-26 07:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池(计划外, 未修): sync_pipeline 的 notify_each 逐订阅者吞异常, 与 ARCHITECTURE §1 不变量 3 相反; 来源 = 性能攻坚诊断走查(计划 memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html); 根因待查, 建议修法与验证方向见 issue §06'
+hold: ''
+checksum: 6b40d35661d8d24216f3a54bd6e26611b32d7f4fbf7d1bf3f1126caadb92b855

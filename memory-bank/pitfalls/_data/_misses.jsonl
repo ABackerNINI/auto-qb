@@ -95,3 +95,8 @@
 {"query": "vcpkg", "class": "backend", "time": "2026-12-25T23:07:13+08:00"}
 {"query": "vcpkg", "class": "testing", "time": "2026-12-25T23:07:14+08:00"}
 {"query": "宿主转发 被拒 token 未登记", "class": "kb", "time": "2026-12-26T00:01:24+08:00"}
+{"query": "test.full 报 bad_token token 未登记 宿主转发被拒", "class": "ops", "time": "2026-12-26T07:39:51+08:00"}
+{"query": "bad_token", "class": "ops", "time": "2026-12-26T07:40:28+08:00"}
+{"query": "pipe_owner_mismatch", "class": "ops", "time": "2026-12-26T07:40:40+08:00"}
+{"query": "管道属主", "class": "ops", "time": "2026-12-26T07:40:41+08:00"}
+{"query": "编辑坑档 yaml 后条目解析失败, 建索引时被跳过, kb.find 检索不到", "class": "kb", "time": "2026-12-26T07:42:28+08:00"}

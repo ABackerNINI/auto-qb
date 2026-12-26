@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ 端把可迁的 nlohmann 用点迁到 simdjson，压缩到只剩随机访问合并 · refactor · 计划外问题（便签）</title>
+<meta name="issue-slug" content="cpp-nlohmann-slim-to-simdjson">
+<meta name="issue-stamp" content="26-12-26-0715">
+<meta name="issue-type" content="refactor">
+<meta name="doc-topic" content="cpp-nlohmann-slim-to-simdjson">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-26-0715-cpp-nlohmann-slim-to-simdjson.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html">
+<meta name="issue-tier" content="light">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ 端把可迁的 nlohmann 用点迁到 simdjson，压缩到只剩随机访问合并">
+<meta name="issue-summary" content="性能攻坚按其计划 §06 D15 的拆分口径只迁 qb_client 解析与大正文输出；其余「可迁但无性能回报」的 nlohmann 用点（小响应、流式变换类输出、状态分片读写）留作后续依赖精简，属重构而非提速。">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（便签）· refactor</div>
+<h1>C++ 端把可迁的 nlohmann 用点迁到 simdjson，压缩到只剩随机访问合并</h1>
+<p class="lede">性能攻坚按其计划 §06 D15 的拆分口径只迁 qb_client 解析与大正文输出；其余「可迁但无性能回报」的 nlohmann 用点（小响应、流式变换类输出、状态分片读写）留作后续依赖精简，属重构而非提速。</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-26 07:15</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">refactor</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象</h2>
+  <p>nlohmann 在 C++ 端同时承担解析、可变 DOM 与写入。simdjson 5.5.0 具备三层构建能力（<code>string_builder</code> 流式写出、<code>to_json_string</code> 局部原样转写、C++26 反射 <code>to_json</code>），因此除「需要随机访问或双树合并」的用点外，其余 nlohmann 用点在技术上都可迁。性能攻坚按其计划 §06 D15 的拆分口径只迁 <code>qb_client</code> 解析与大正文输出；剩下的迁移属依赖精简，没有性能回报，未排期。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>位置</h2>
+  <p class="hint">文件 + grep 关键词（比行号稳）；行号要标取证时间。</p>
+  <ul class="todo">
+    <li><code>src-cpp/modules/webui/src/module.cpp</code>（取证 2026-12-26 07:15）· grep <code>json_response(</code> 与 <code>WebJson</code>：各路由响应构建。小响应，迁了不可观测（实测每次差约 1.5 µs）。</li>
+    <li><code>src-cpp/apps/auto_qb/app.cpp</code>（同一时点）· grep <code>config_tree()</code>、<code>canonical_yaml_scalars</code>：配置树脱敏与投影，流式变换类，可迁。</li>
+    <li><code>src-cpp/apps/auto_qb/app.cpp</code>（同一时点）· grep <code>nlohmann::ordered_json::parse(</code>：状态切片适配里「序列化成文本再 parse 回 DOM」的往返。</li>
+    <li><code>src-cpp/modules/state_ledger/src/state.cpp</code>（同一时点）· grep <code>dump(2)</code> 与 <code>parse_json_file</code>：状态分片读写，启动与每 30 s 一次。</li>
+    <li><code>src-cpp/modules/hr/src/model.cpp</code>（同一时点）· grep <code>to_json()</code> 与 <code>dump(2)</code>：HR 数据各结构的序列化与落盘。</li>
+    <li><code>src-cpp/modules/speed_policy</code>、<code>transfer</code>、<code>traffic_monitor</code>、<code>fuse</code> 的状态序列化函数（同一时点）· grep <code>serialize_.*_state</code>。</li>
+    <li><strong>不可迁</strong>：<code>src-cpp/modules/config_runtime/src/config_persistence.cpp</code> 的深合并与凭据回填，需要随机访问与双树对照，必须留一棵可变的树。</li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
+  <p>方向：分三类迁，独立立项评估，不并入性能攻坚。</p>
+  <ul>
+    <li>小响应用 <code>string_builder</code>；流式变换类输出用 <code>to_json_string</code> 原样转写未改动的子树、<code>string_builder</code> 重写改动的部分。</li>
+    <li>状态分片改为加载时 on-demand、保存时一遍流式重写，未知键原样转写；注意现状是 <code>dump(2)</code> 的两空格缩进格式，需与 Python 版互读。</li>
+    <li>动手前先补一条前置守阵：StateLedger 读入 <code>src-cpp/tests/golden/state/files/state.json.d</code> 后保存到临时目录，逐分片与黄金文件比对字节（键序若确有差异就写明归一规则）。据 2026-12-26 的评审走查，现有的只是单向守卫：读入 Python 产出的分片，以及 C++ 自己两次写出字节相同；C++ 写出的分片与 Python 写出的黄金分片是否字节相同，没有用例。</li>
+    <li>只留随机访问 / 双树合并用 nlohmann。C++26 反射 <code>to_json</code> 需更换工具链（GCC 16、C++26），不在其列。</li>
+  </ul>
+  <p>已测依据（2026-12-26，仓库外微基准，simdjson 5.5.0 对 nlohmann 3.12.0，同为 MSVC /O）：<code>string_builder</code> 输出与 nlohmann <code>dump()</code> 逐字节一致（5000 种子 × 49 字段，6.85 MB）；大正文 6.45 ms 对 91.28 ms；<code>/api/status</code> 级小对象约 0.5 µs 对 2 µs。</p>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-26 07:15 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+</section>
+
+<footer>
+  26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson.html · 便签档（light）· 由 create-issue skill 入池；入池不等于已修，改动状态在上面的「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
