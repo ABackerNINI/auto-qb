@@ -95,5 +95,11 @@ events:
   step: ''
   from: ''
   to: legacy-migrate 步骤实施与评审闭环：_install_tx_locked 新增 marker_needs_sync(_marker_task_fields 与目标 spec 比对 + task_signature 比对)纳入 task_changed/need_apply, _apply_install_tx e 步按 state_ok/needs_marker_sync 回写 marker(含 POSIX state=unsupported), 载荷 task_signature 统一落 spec 签名；Windows 重注册任务 XML 指向自带解释器, POSIX 保持 task_skipped=True 仅同步 marker task 与签名, 同版本同 digest 完整时零重建零重注册(Q2=A)；host_cli 展示侧零改动。新增 LegacyMigrateTests 覆盖 D13 uv marker/裸名命令/自带运行时缺失损坏/版本变化/Q2A 幂等/旧安装锁清理/降级守卫与 force。code-review r1 收 1 条 minor 引文 1/1 PASS 自查闭合：F1(test_host_install.py:10453 顺序断言混入准备阶段 acl 标记)→install 前清空 self.order 并钉住 register 计数为 1。测试行为=test_host_install.py 362 passed/255 subtests、test_host_cli.py 24 passed、test_host_version_guard.py 4 passed、test.commands 600 passed、ASCII 零新增禁用符号。真机 UAC 实测留 verify 步骤。
+- time: 2026-12-26 22:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: verify 阶段 wave1 POSIX 真运行与两个阻塞修复：Linux Docker 常驻容器 auto-qb-testbed 内用真实 uv CPython 3.13.18 端到端验证 install→自带 bin/python3 无 LD_LIBRARY_PATH 冷启动→源 base_prefix 改名后仍可启动→Q2A 幂等→uninstall 闭环，POSIX 集成用例 27 passed/31 subtests；发现并修复两个阻塞交付的本次改动回归：F-a _runtime_tree_manifest 把自带解释器运行生成的 __pycache__/*.pyc 算进清单导致 python.json 漂移、Q2A 幂等失效(改为仍对 __pycache__ 内链接/重解析点零容忍但排除普通 pyc 文件，新增 pyc 幂等真跑用例与清单链接守卫用例)；F-b test_collect_posix_runtime_layout_links_and_lib64 合成 fixture 缺 _z.cpython-313-x86_64-linux-gnu.so 导致 Linux 下 FileNotFoundError(补建该 .so 及别名，保留全部断言)。修复后 Windows 侧 test_host_install.py 364 passed/255 subtests、test.commands 602 passed、Docker POSIX 27 passed 且端到端 35 个 pyc 后 reusable=true/bundle_tx_calls_count=0。Windows 真机 UAC 实测判据①②通过(安装无两段解释器 WARN、XML Command 为安装根/python/pythonw.exe+HighestAvailable、acl_verified=true、uv 源目录改名期间 daemon 由自带解释器拉起且 host=true 作业回 clone venv、非提权写/改名/DACL 全拒且 work 可写)，判据③卸载重装闭环因 host.uninstall UAC 连续 3 次未获批准(uac_declined)待补，本机状态健康 daemon online。mode_il 令牌不可用回退回读等价判据已由非提权独立进程补证
+    denied_all。
 hold: ''
-checksum: 13ef123b91e4dc56fc3a3f3761650d90c7bc1676a3a6fd6176e694aa23e9450b
+checksum: f2142713f63d58af6c45039195cb6cf5e4eb57ee7898336178ae82e8e77cbec8

@@ -239,11 +239,12 @@
 - test_dangling_junction_rejected_on_both_uninstall_sides     悬空 junction 父子两侧均报 unsafe_path 且不停 daemon(F23/F24)
 - test_install_tx_rejects_current_and_versions_links          _install_tx_locked 拒 current/versions 链接 corrupt_install 零部署副作用(F33)
 - test_collect_windows_runtime_files_and_filters               Windows 采集 pythonw/python3*.dll/vcruntime140*/DLLs/Lib 且排除 site-packages/test/__pycache__/*.pyc/pyvenv.cfg
-- test_collect_posix_runtime_layout_links_and_lib64            POSIX 采集 bin/python3 唯一二进制、libpython 实名去重+链接别名 link、lib64 归一 lib/、.so 0755 与 .py 0644 权限位
+- test_collect_posix_runtime_layout_links_and_lib64            POSIX 采集 bin/python3 唯一二进制、libpython 实名去重+链接别名 link、lib64 归一 lib/、.so 0755 与 .py 0644 权限位; 补建 lib-dynload .so 实名与链接别名使 Linux 断言可落地(wave1 缺陷2)
 - test_collect_posix_python3_versioned_fallback                源 bin/python3 不存在时回退版本化 bin/python3.X 落到目标 bin/python3
 - test_collect_python3_independent_real_file                   libpython3.so 为独立真实文件(非链接)时作为独立实名落盘而非别名
 - test_collect_symlink_escape_rejected                         源文件/目录符号链接越出 base_prefix 抛 bundled_python_symlink_escape(含 bin/python3 越界)
 - test_runtime_tree_manifest_recursive_and_rejects_links       递归全量清单含子目录与二进制 sha256/size 正确, 拒文件/目录符号链接与链接根
+- test_runtime_tree_manifest_ignores_pyc_but_rejects_cache_links D7/Q2=A: __pycache__/*.pyc 普通文件不进清单, 但 __pycache__ 目录与 .pyc 的符号链接/重解析点仍报 bundled_python_manifest_unsafe(wave1 缺陷1)
 - test_posix_bundle_tx_materializes_hardlinks_and_modes        合成 POSIX 树事务落盘 bin/python3 普通文件 0755、libpython 硬链接别名+零符号链接+python.json 在外
 - test_self_check_strips_env_and_uses_result_file              冷启动自检剔除 LD_LIBRARY_PATH/PYTHONPATH/PYTHONHOME, -I 经暂存外结果文件回读而非 stdout
 - test_self_check_timeout_kills_child                          自检超时杀子进程句柄并报 bundled_python_self_check_timeout
@@ -270,6 +271,7 @@
 - test_posix_inprocess_deploys_bundle_skips_acl_and_task       POSIX _apply_inprocess 同路径部署自带运行时, 跳过 ACL 与计划任务注册
 - test_deploy_bundled_runtime_rejects_links_and_applies_acl    _deploy_bundled_runtime 接缝: 落盘后 python/ 或 python.json 为链接报 unsafe_path, 正常路径各上一次 _RUNTIME_ACL_SDDL
 - test_real_uv_python_runtime_deploy_smoke                     真 sys.base_prefix 复制自检一次: 结果文件 sys.prefix 正确、必需扩展齐全、零链接且二次幂等零重建
+- test_real_uv_python_runtime_deploy_pyc_idempotence           D7/Q2=A: 自带解释器真实运行写 __pycache__/*.pyc 后清单不漂移、reusable=True、再次事务零重建(wave1 缺陷1)
 - test_single_point_lock_stage_error_warning_and_probe_paths     C1: install_lock_path/work_dir 两平台单点, install/uninstall 锁均走 work/.install.lock, 暂存/error/warning 落 work/, 探针落 sessions/.install-health-probe
 - test_windows_sddl_strings_matrix_and_owner_invariants         C2: _RUNTIME/_WORK/_DELETABLE SDDL 属主 BA、D:P、无用户/BU 写 ACE; work 模板含用户 SID 0x1301bf(Modify) 且无非法 M 缩写; BU 仅 GRGX
 - test_windows_layout_acl_internal_data_dir_preexisting_hardening C2: 加固前已存在 work/ 与 data_dir==root 四数据子目录均经句柄钉扎授用户 SID 0x1301bf DACL 且不改用户文件 DACL, work DACL 先于 <root> 保护 DACL
@@ -6490,6 +6492,11 @@ class BundledPythonCollectTest(unittest.TestCase):
         # 标准库放 lib64 的版本目录, 目标应归一到 lib/python3.13
         (base / "lib64" / "python3.13" / "os.py").write_text("# lib64 os\n", encoding="utf-8")
         (base / "lib" / "python3.13" / "code.py").write_text("# lib code\n", encoding="utf-8")
+        # lib-dynload 标准库扩展 .so 实名 + 别名链(与下方 POSIX 落盘 0755/零链接断言对齐)
+        dynload = base / "lib" / "python3.13" / "lib-dynload"
+        dynload.mkdir(parents=True)
+        (dynload / "_z.cpython-313-x86_64-linux-gnu.so").write_bytes(b"so-ext")
+        self._symlink("_z.cpython-313-x86_64-linux-gnu.so", dynload / "_z.so")
         (base / "lib" / "python3.13" / "pyvenv.cfg").write_text("x", encoding="utf-8")
         (base / "pyvenv.cfg").write_text("home=x\n", encoding="utf-8")
 
@@ -6645,6 +6652,67 @@ class BundledPythonCollectTest(unittest.TestCase):
         self._symlink(tree, root_link, directory=True)
         with self.assertRaises(hi.InstallError):
             hi._runtime_tree_manifest(root_link)
+
+    def test_runtime_tree_manifest_ignores_pyc_but_rejects_cache_links(self):
+        """D7/Q2=A: __pycache__/*.pyc 普通文件不进清单, 但 __pycache__ 目录与 .pyc 链接/重解析点仍拒。"""
+        tree = self.base / "pyc-tree"
+        (tree / "bin").mkdir(parents=True)
+        cache = tree / "lib" / "python3.13" / "__pycache__"
+        cache.mkdir(parents=True)
+        (tree / "bin" / "python3").write_bytes(b"bin")
+        (tree / "lib" / "python3.13" / "os.py").write_text("os", encoding="utf-8")
+        baseline = hi._runtime_tree_manifest(tree)
+        self.assertEqual(set(baseline), {"bin/python3", "lib/python3.13/os.py"})
+        # 自带解释器运行写 pyc: 清单与采集规则一致, 不因 pyc 漂移破坏 Q2=A 幂等
+        (cache / "os.cpython-313.pyc").write_bytes(b"\x00" * 16)
+        (tree / "lib" / "python3.13" / "stray.pyc").write_bytes(b"\x00" * 8)
+        self.assertEqual(hi._runtime_tree_manifest(tree), baseline)
+
+        outside = self.base / "victim.txt"
+        outside.write_text("victim", encoding="utf-8")
+        pyc_link = cache / "evil.pyc"
+        self._symlink(outside, pyc_link)
+        try:
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._runtime_tree_manifest(tree)
+            self.assertEqual(ctx.exception.code, "bundled_python_manifest_unsafe")
+        finally:
+            pyc_link.unlink()
+
+        # __pycache__ 目录本身为链接: 必须拒绝, 防止导入外部 pyc
+        outside_cache = self.base / "outside-cache"
+        outside_cache.mkdir()
+        (outside_cache / "evil.pyc").write_bytes(b"evil")
+        pyc_bytes = (cache / "os.cpython-313.pyc").read_bytes()
+        (cache / "os.cpython-313.pyc").unlink()
+        cache.rmdir()
+        self._symlink(outside_cache, cache, directory=True)
+        try:
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._runtime_tree_manifest(tree)
+            self.assertEqual(ctx.exception.code, "bundled_python_manifest_unsafe")
+        finally:
+            cache.unlink()
+            cache.mkdir()
+            (cache / "os.cpython-313.pyc").write_bytes(pyc_bytes)
+
+        # FILE_ATTRIBUTE_REPARSE_POINT 在 __pycache__ 目录上同样先于跳过规则拒绝
+        class _ReparseStat:
+            st_mode = stat.S_IFDIR | 0o755
+            st_size = 0
+            st_file_attributes = 0x00000400
+
+        real_lstat = Path.lstat
+
+        def _fake_lstat(path):
+            st = real_lstat(path)
+            return _ReparseStat() if Path(path) == cache else st
+
+        with mock.patch.object(hi, "_is_link_or_junction", return_value=False), \
+                mock.patch.object(Path, "lstat", _fake_lstat):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._runtime_tree_manifest(tree)
+        self.assertEqual(ctx.exception.code, "bundled_python_manifest_unsafe")
 
     def test_bundled_task_python_both_platforms(self):
         root = self.base / "install-root"
@@ -7605,6 +7673,40 @@ class BundledPythonRealSmokeTest(unittest.TestCase):
                 scripts_dir=SCRIPTS_DIR, apply_acl=False,
             )
         self.assertTrue(second["reused"])
+        sc_spy.assert_not_called()
+        coll_spy.assert_not_called()
+        self.assertEqual(manifest_path.stat().st_mtime_ns, mtime_before)
+
+    def test_real_uv_python_runtime_deploy_pyc_idempotence(self):
+        """D7/Q2=A: 自带解释器真实运行写 __pycache__/*.pyc 后清单不漂移, 幂等重装零重建。"""
+        py_dir = hi.bundled_python_dir(self.root)
+        manifest_path = hi.bundled_python_manifest_path(self.root)
+        meta = json.loads(manifest_path.read_text(encoding="utf-8"))
+        exe = py_dir / "python.exe" if self.is_win and (py_dir / "python.exe").is_file() else (
+            py_dir / "pythonw.exe" if self.is_win else py_dir / "bin" / "python3"
+        )
+        clean_env = {k: v for k, v in os.environ.items()
+                     if k not in ("LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONHOME")}
+        proc = subprocess.run(
+            [str(exe), "-I", "-c", "import zlib, ssl, _ssl, _ctypes, ctypes, multiprocessing"],
+            env=clean_env, capture_output=True, timeout=60,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-400:])
+        pycs = list(py_dir.rglob("*.pyc"))
+        self.assertTrue(pycs, "自带解释器运行应生成 __pycache__/*.pyc(未加 -B)")
+        self.assertTrue(any("__pycache__" in p.parts for p in pycs))
+        self.assertEqual(hi._runtime_tree_manifest(py_dir), meta["files"], "pyc 不得引起清单漂移")
+        self.assertTrue(hi._bundled_python_reusable(
+            self.root, python_version=meta["python_version"], is_windows=self.is_win,
+        ))
+        mtime_before = manifest_path.stat().st_mtime_ns
+        with mock.patch.object(hi, "_self_check_bundled_python", wraps=hi._self_check_bundled_python) as sc_spy, \
+                mock.patch.object(hi, "_collect_python_runtime", wraps=hi._collect_python_runtime) as coll_spy:
+            third = hi._apply_bundle_python_tx(
+                self.root, sys.base_prefix, is_windows=self.is_win,
+                scripts_dir=SCRIPTS_DIR, apply_acl=False,
+            )
+        self.assertTrue(third["reused"])
         sc_spy.assert_not_called()
         coll_spy.assert_not_called()
         self.assertEqual(manifest_path.stat().st_mtime_ns, mtime_before)

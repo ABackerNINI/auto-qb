@@ -2633,14 +2633,20 @@ def _collect_python_runtime(base_prefix, is_windows: bool) -> list[dict]:
 
 
 def _runtime_tree_manifest(directory) -> dict:
-    """递归全量普通文件清单: 相对 POSIX 路径 -> {"sha256", "size"}; 符号链接/重解析点直接拒绝。"""
+    """递归普通文件清单: 相对 POSIX 路径 -> {"sha256", "size"}; 符号链接/重解析点直接拒绝。
+
+    D7/Q2=A: 自带解释器运行会在 <root>/python/lib/pythonX.Y/__pycache__/ 生成 .pyc,
+    而采集规则(_runtime_copy_excluded)本就不收 __pycache__/*.pyc; 清单口径对齐采集规则,
+    对 __pycache__ 目录与 .pyc 普通文件不纳入 files, 但仍递归遍历 __pycache__ 并对每个条目
+    先做链接/重解析点与非普通文件守卫, 防止 __pycache__ 塞外部链接导致导入外部 pyc。
+    """
     root = Path(directory)
     if _is_link_or_junction(root) or not root.is_dir():
         raise InstallError("bundled_python_manifest_unsafe", f"清单根不存在或为链接/重解析点: {root}")
     files: dict[str, dict] = {}
-    stack: list[Path] = [root]
+    stack: list[tuple[Path, bool]] = [(root, False)]
     while stack:
-        node = stack.pop()
+        node, under_pycache = stack.pop()
         try:
             entries = list(node.iterdir())
         except OSError as exc:
@@ -2656,8 +2662,10 @@ def _runtime_tree_manifest(directory) -> dict:
             if attrs & 0x00000400:  # FILE_ATTRIBUTE_REPARSE_POINT
                 raise InstallError("bundled_python_manifest_unsafe", f"运行时含重解析点: {entry}")
             if stat.S_ISDIR(st.st_mode):
-                stack.append(entry)
+                stack.append((entry, under_pycache or entry.name == "__pycache__"))
             elif stat.S_ISREG(st.st_mode):
+                if under_pycache or entry.name.endswith(".pyc"):
+                    continue
                 rel = entry.relative_to(root).as_posix()
                 try:
                     digest = _sha256_file(entry)
