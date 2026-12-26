@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/plans/26-12-24-0123-plan-host-bundled-python-runtime.html, memory-bank/tasks/26-12-24-0123-host-bundled-python-runtime.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="宿主 daemon 最高权限任务使用用户可写解释器残余提权面">
 <meta name="issue-summary" content="D13 保留 base_prefix 绝对路径与 HighestAvailable；base_prefix 位于用户可写目录时，同用户进程替换解释器可在下次登录获得提权执行。安装期已加告警，残余风险待排期。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-21-0449-bug-host-daemon-elevated-writable-interpreter</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-21 04:49</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -171,11 +171,14 @@ venv  python : base_prefix = C:\Users\11059\AppData\Roaming\uv\python\cpython-3.
   <ul>
     <li>2026-12-21 04:49 — 入池，状态 <strong>Open</strong>（计划外，未修；残余风险待排期）</li>
     <li>2026-12-24 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-26 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-26 在旧装现场复核，任务 XML <code>&lt;Command&gt;</code> 仍为 <code>...\uv\python\cpython-3.13-windows-x86_64-none\pythonw.exe</code>、<code>&lt;RunLevel&gt;HighestAvailable&lt;/RunLevel&gt;</code>，<code>interpreter_warning()</code> 两段告警均复现，与入池记录一致。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><b>实际修法</b>（计划 <code>26-12-24-0123-plan-host-bundled-python-runtime.html</code>，伴随 task <code>26-12-24-0123-host-bundled-python-runtime.yaml</code>）：不要求用户改装 Python，安装期由提权侧把 <code>sys.base_prefix</code> 的 CPython 子集复制到受保护自带目录 <code>&lt;root&gt;/python/</code>（Windows 为 <code>pythonw.exe</code> 根布局，POSIX 为 <code>bin/python3</code> + <code>lib/</code>），经 <code>-I</code> 隔离冷启动自检与 <code>python.json</code> 全文件清单校验后，计划任务永久指向自带解释器；同步收紧 <code>&lt;root&gt;</code> 父目录 DACL（<code>O:BA</code> + <code>D:P</code> + 非提权写实测双验证，见 issue <code>26-12-23-1809</code>），并让 <code>interpreter_warning(acl_verified)</code> 仅在真实 ACL 核验后免报提权段。旧装 D13 与裸名命令在幂等重装时自动纠偏，同版本同 digest 完整时幂等复用。</p>
+  <p><b>与建议修法不同的改道原因</b>：§06 方案 A（要求用户装机器级受保护 Python）被用户明确否决（D1「要求用户安装受保护python本身是不可取的」）；方案 C（Authenticode 验签）在前序 D12 因弹窗与改动膨胀被回退（D4）；方案 B（降权）会破坏 <code>HighestAvailable</code> 沙箱外执行能力（D3）。故走「自带运行时 + ACL 写保护 + 按实测免报」第四条路，两段告警与背后风险同时消除。</p>
+  <p><b>验证方式与结果</b>：Windows 真机 UAC 安装/卸载/重装闭环通过，任务 XML <code>&lt;Command&gt;</code> 为 <code>&lt;安装根&gt;\python\pythonw.exe</code>、<code>&lt;RunLevel&gt;HighestAvailable&lt;/RunLevel&gt;</code>、<code>acl_verified=true</code>、两段解释器 <code>[WARN]</code> 均消失；临时改名 uv 源 Python 目录后计划任务仍由自带解释器拉起 daemon，<code>host=true</code> 作业回 clone <code>.venv</code>；非提权写/改名/改 DACL 全部拒绝且 <code>work/</code> 可写；Linux Docker 常驻容器真实 uv CPython 端到端验证自带 <code>bin/python3</code> 无 <code>LD_LIBRARY_PATH</code> 冷启动、源目录改名独立性与 Q2=A 幂等；<code>test.full</code> 全绿（见 kb.baseline），host 包定向测试与 <code>test.ascii</code> 全绿。残余环境降级：提权侧 Medium IL 令牌不可用时回退 DACL 回读等价判据，已由非提权独立进程补证 <code>denied_all</code>；建议的 <code>.pyc</code> 源校验额外加固归本件后续跟踪。</p>
 </section>
 
 <footer>

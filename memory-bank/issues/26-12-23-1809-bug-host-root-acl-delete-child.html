@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/plans/26-12-24-0123-plan-host-bundled-python-runtime.html, memory-bank/tasks/26-12-24-0123-host-bundled-python-runtime.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="安装根父目录未加固致同用户绕过 current/versions 保护性 ACL">
 <meta name="issue-summary" content="current/versions 已上保护性 DACL，但父目录安装根仍为当前用户 FA（含 FILE_DELETE_CHILD），同用户非提权进程可重命名/重建 current 与 versions 绕过保护，借 HighestAvailable 计划任务提权；此为安装根既有 ACL 口径问题，非版本目录改造引入。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-23-1809-bug-host-root-acl-delete-child</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-23 18:09</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">host</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -157,11 +157,13 @@ F11: 安装根父目录未加固致同用户绕过 current/versions 保护性 AC
   <ul>
     <li>2026-12-23 18:09 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-24 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-26 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-26 核对旧装现场与 §04 锚点，安装根 <code>&lt;root&gt;</code> 由当前用户创建且保留 <code>FILE_DELETE_CHILD</code>，<code>harden_layout_acl</code> 仅覆盖 <code>current</code> 与 <code>versions</code>，父目录改名绕过面仍成立，与入池实证一致。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><b>实际修法</b>（计划 <code>26-12-24-0123-plan-host-bundled-python-runtime.html</code>，伴随 task <code>26-12-24-0123-host-bundled-python-runtime.yaml</code>）：与 §06 保守方向一致并补齐配套闭环。Windows 提权事务内把 <code>&lt;root&gt;</code> 属主设为 <code>O:BA</code>（严禁留当前用户，避免隐式 <code>WRITE_DAC</code>）、<code>D:P</code> 禁继承、<code>SY/BA=FA</code>、<code>BU=GRGX</code>（无写、无 <code>FILE_DELETE_CHILD</code>）；内置 <code>work/</code> 与数据子目录授当前用户专用 DACL <code>0x1301bf</code>（Modify，不含 <code>WRITE_DAC</code>/<code>WRITE_OWNER</code>），安装锁、非提权暂存与探针假根统一迁到 <code>work/</code> 与 <code>sessions/</code>；写 ACL 采用句柄固定身份（<code>CreateFileW</code> + <code>GetFinalPathNameByHandleW</code> 包含校验 + <code>SetSecurityInfo</code>）防 TOCTOU。顺序铁律固定为「停旧 daemon 部署 → 固化各层 DACL → ACL 回读 + 非提权写/改名/DACL 回写双验证 → 通过后才注册任务、切 <code>current</code>、健康检查 → 落 marker」，双验证失败在注册前 fail-closed（<code>acl_harden_failed</code>）；卸载整树清理由提权侧先回收可删 DACL 执行，未知用户目录不盲删并如实汇报。</p>
+  <p><b>验证方式与结果</b>：Windows 真机非提权独立进程实测 <code>production_probe=denied_all</code>，对 <code>&lt;安装根&gt;</code> 建子文件 error 13、重命名 <code>current</code> error 5、改写 <code>pythonw.exe</code> error 13、改 <code>&lt;安装根&gt;</code> 与 <code>python/</code> DACL 均 <code>set_rc=5</code>，<code>work/</code> 仍可写；<code>host.uninstall</code> → <code>host.install</code> UAC 闭环通过且重装后写拒绝仍成立、无权限残留；提权侧 Medium IL 令牌不可用时回退 DACL 回读等价判据（如实标记 <code>medium_il_token_unavailable_readback_equivalent</code>，非提权独立进程已补证写实测）；单测覆盖 SDDL 真实 WinAPI 解析、句柄固定身份、顺序铁律、回滚、卸载守卫与 POSIX 不回归，<code>test.full</code> 全绿（见 kb.baseline）。</p>
 </section>
 
 <footer>
