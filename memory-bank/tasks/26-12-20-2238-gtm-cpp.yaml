@@ -82,5 +82,16 @@ events:
   from: ''
   to: 'review(skeleton 批a): 三面 r1(正确性/安全/测试缺口, 派发 3), 发现 11 条(minor 6/nit 5), 引文 11/11 通过, 全部相关并当场修, 增量 253 行超自查阈值开复评 r2; r2 新增 11 条(minor 8/nit 3), 引文 11/11 通过, 全部相关并修完, 复评后未再修 blocker 直接收批; 修 20/入池 0/检 22/22/轮 2, 复评后修复 362 行; 三面独立核对供应链: 42/42 文件 blob 与 sha256 同登记表一致, 并与 GitHub 上游钉住的提交逐一相同, 无本地改动, 四份 MIT 许可完整; 对照表(位置/修法/引文通过/测试行为): F1 vendor/README 核对流程无自动守卫→新增离线 pytest 守卫; F2 .gitattributes 字节同一性只靠上游恰为 LF→补 vendor/** -text; F3/F8 只对 krabsetw 断言提交号→四个组件都断言且 tag 组件不按提交号回取; F4 升级第 4 步漏 cpp.doctor→补 cpp.doctor --offline 再 --check; F5 升级第 5 步引用尚不存在的 exe 与 manifest→注明自构建件入库后适用; F6 目录级 eol=lf 盖掉根的 .cmd/.bat CRLF 规则→补两条规则并入守卫; F7 核对段退出码只等于最后一次→累计失败 exit 非零并在仓库外篡改副本上实测判红; F9 文件清单表无人读→守卫逐行核 blob 与 sha256 并核暂存区与 HEAD; F10 登记新节无人管→守卫断言组件/版本/目录/许可与 README 一致; F11 SHA256SUMS 行提交前无法由既有守卫验证(读 HEAD blob)→不改代码, 提交后复核转绿; F12/F20 守卫不读暂存区与 HEAD、符号链接不红→补 ls-files/ls-tree 比对与符号链接检查; F13/F19 守卫只在 CI 判红而 GitHub 是允许滞后的镜像→新 task id test.cpp-vendor 接进提交闸门并补 Windows CI 步骤; F14 tag 与提交号对应未断言→仅 master 可按提交号回取; F15 vendor/**
     -text 连带豁免第一方 README→补 vendor/README.md text eol=lf; F16 不带参数的 cpp.doctor 联网时会切在线模式→改 --offline; F17 目录级 text=auto 压掉根的四条 binary 规则→照抄四条并入守卫; F18 登记行只读反引号里的钉→补裸版本号与许可类型断言; F21 表格非键列无人读→补行数/文件数/合计/重复行断言; F22 同 F11→不改代码, 提交后复核; 测试行为: 守卫模块、src-cpp/tests/tools 全目录(仅 HEAD 比对用例在本笔提交落地前为红)、test.commands(受影响包)、ship.gate 与 test.full 全绿(见 kb.baseline); 真机自检: 本批纯库源码入库无可运行功能, 以仓库外编译探针代验(四库各自与合并一个翻译单元均编译运行通过); 流程留痕: 写手排障时 grep 了 commands 引擎 run.py 的两个状态字符串(只读未改, 未经显式授权读 skill 代码), 另发现 Git Bash 的 timeout 包装 commands run 约 5 秒即误报 interrupted, 两点均留到批b处置'
+- time: 2026-12-27 06:32
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'skeleton 批b(CMake 骨架与入库二进制): tools/global-traffic-monitor-cpp/ 建为 CMake 工程(C++20, MSVC x64, Ninja, 静态运行库, /W4 /permissive- /utf-8, UNICODE/_UNICODE/NOMINMAX, 第三方头按外部头处理), 目标 gtm_common 静态库 + 编排层 exe + 采集服务 exe + doctest 测试(进 CTest); 源码指纹单点定义在 scripts/build_info.py(src、vendor 除 README、cmake、CMakeLists、构建脚本、version.txt, 换行归一 LF), 构建期生成 build_info 头并在源码变动时重生成重链接, 两个 exe 的 --build-info 输出版本 0.1.0 与指纹; 两个 exe 以 /Brepro 构建并入库 bin/win-x64/ 带 manifest.json(逐 exe 的 sha256/大小/版本/指纹/工具链), 只依赖 KERNEL32.dll; scripts/check_binaries.py 核对入库 exe 的指纹与清单(支持 --source-root/--bin-dir/--static-only), 在仓库外副本上实测改一行源码不重编、改清单 sha256 或大小均判红; 新命令包 .commands/gtm-cpp/(build/test/package/check); CI 新增 Windows job gtm-cpp(choco 补装 OpenCppCoverage 0.9.9.0, 离线构建, CTest, 行覆盖率, 指纹核对), 覆盖率门槛按 P1 留 pending 只测不拦, 待有实质纯逻辑后实测再定; 工具级与根 .gitattributes 标 *.exe binary; 新增脚本单测 src-cpp/tests/tools/test_gtm_cpp_build_scripts.py; 新坑档两条(git-bash-timeout-wraps-commands-run-false-interrupted, cmake4-vs2022-first-configure-msb6006);
+    CI 与真实 OpenCppCoverage 报告的解析只能推送后核实'
+- time: 2026-12-27 06:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '会话余额中断收尾交接(用户 2026-12-27 指令: 快速收尾+详细交接文档+推送到非 develop 分支): 批 b 的 31 个新文件与 6 个修改随原始 git 提交入库(用户显式授权跳过 code review, 以提交信息注明), 交接文档 tools/global-traffic-monitor-cpp/HANDOVER-2026-12-27.md 与普查快照 HANDOVER-survey-2026-12-27.md 同笔入库; 当前状态: skeleton 两步实现完成, 批 a 已经两轮评审(22 条全闭合), 批 b 待补评, gtm-cpp.check 的本地闸门行未加, CI job 未真跑, 覆盖率门槛 pending, 首日验证第 1/4 项待真机 UAC, 两份计划互注与长测按裁定留后; 分支推 gitee 与 github 后由接手 agent 按交接文档继续'
 hold: ''
-checksum: 4e7893b8ac11a9aa00b465f5d3105cd3cedce527fb448c00b4523e1e5d5fcc9a
+checksum: 1c4c8f7b08c0448a6e9ab6e371d3ae9542a8db63c2a50c299eeb15a5c03ccfbc
