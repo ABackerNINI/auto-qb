@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>宿主转发被拒（bad_token）时报错行不提示 host.session -- ensure，照着指引修不好 · bug · 计划外问题</title>
+<meta name="issue-slug" content="host-bad-token-hint-missing-session-ensure">
+<meta name="issue-stamp" content="26-12-26-0904">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="host-bad-token-hint-missing-session-ensure">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-26-0904-host-bad-token-hint-missing-session-ensure.yaml">
+<meta name="doc-see" content="memory-bank/pitfalls/_data/ops/host-forward-daemon.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="宿主转发被拒（bad_token）时报错行不提示 host.session -- ensure，照着指引修不好">
+<meta name="issue-summary" content="守护进程在线时，新 clone 或新会话首次跑 host 标记命令被拒 bad_token；报错行只指引 host.install 与 host.status，不提对症的 host.session -- ensure，排障因此绕路，同日已复发两次。">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>宿主转发被拒（bad_token）时报错行不提示 host.session -- ensure，照着指引修不好</h1>
+<p class="lede">守护进程在线时，新 clone 或新会话首次跑 host 标记命令被拒 bad_token；报错行只指引 host.install 与 host.status，不提对症的 host.session -- ensure，排障因此绕路，同日已复发两次。</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-26-0904-bug-host-bad-token-hint-missing-session-ensure</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-26 09:04</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">commands-host</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>做 C++ 验收性能攻坚计划的收尾（任务 <code>cpp-acceptance-perf</code>）时跑 <code>commands run test.full</code>，被宿主转发守护进程拒绝，拒绝码 <code>bad_token</code>。按报错行的指引去看 <code>host.status</code>，守护进程是在线的；真正对症的是 <code>commands run host.session -- ensure</code>（给本 clone 登记 token 会话），登记后重跑同一条命令即通。与平台相关（Windows 宿主转发守护进程），与数据量无关。触发条件是新 clone、或换了 harness 会话标识之后，第一次跑带 host 标记的命令。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code>// 2026-12-26，commands run test.full 的全部输出（rc=1；输出本身没有时间戳）
+[STOP] test.full: 宿主转发被拒(bad_token): token 未登记
+  安装/检查: commands run host.install / host.status; 日志: %LOCALAPPDATA%\commands-host\logs
+
+// 紧接着 commands run host.status（节选）：守护进程是在线的
+pipe=\\.\pipe\commands-host-movef state=online
+daemon=online protocol=1 runtime_version=1.0.0 pid=11080
+
+// commands run host.session -- ensure（token 值已略去），之后重跑 test.full 正常
+[ok] host.session (0.4s)
+  session=token:&lt;已略&gt;
+  root=C:\Projects\zcode\auto-qb-zc-c1</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>新 clone、或换了 harness 会话标识之后，第一次跑任何带 host 标记的命令（测试、e2e、提交都在内）。</td></tr>
+    <tr><td>影响范围</td><td>登记之前，所有宿主转发的命令一律被拒。报错行把人引向装机与查状态，而守护进程本来就在线，排障因此绕路。坑档 <code>host-forward-daemon</code> 的复发日志里，同一天记了两条 bad_token 形态的复发，第二条点名了报错行不提这条命令。</td></tr>
+    <tr><td>严重度</td><td>中：不丢数据，也不会静默出错，但指引方向是错的，而触发路径（新 clone 首跑）是必经之路。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul class="todo">
+    <li><code>.commands/host/scripts/host_state.py:520</code>、<code>:649</code>、<code>:655</code>（取证 2026-12-26 09:04，提交 <code>8e1f818e</code>）· <code>raise IdentifierError("unregistered", "token 未登记")</code> · grep 关键词 <code>token 未登记</code></li>
+    <li><code>.commands/host/scripts/host_ids.py:116</code>（同一时点）· <code>IdentifierError("unregistered", f"token 未登记: {display}")</code></li>
+    <li>报错行与指引的拼装点（按字面检索，取证 2026-12-26 09:04）：<code>宿主转发被拒</code> 只出现在引擎侧，<code>.agents/skills/commands/scripts/run.py</code> 与同目录的 <code>test_engine.py</code>；<code>安装/检查</code> 命中三处——<code>run.py:1019</code>、<code>run.py:1187</code>，以及 <code>.commands/host/scripts/host_cli.py:84</code>。两串同时命中的只有 <code>run.py</code>。引擎侧是技能代码，未读，只定位到文件。</li>
+    <li>仓内可读的参照：<code>.commands/host/scripts/host_cli.py:73-85</code>（同一时点）的 <code>_print_control_error</code> 已经按拒绝码分流提示，<code>unsupported_os</code> 与 <code>pipe_unavailable</code> 各给一句 NEXT，<code>bad_token</code> 没有分支。</li>
+    <li>既有用例：<code>.commands/host/scripts/test_host_service.py:318-330</code>（<code>test_bad_token_rejected_and_redacted</code>）、<code>.commands/host/scripts/test_host_cli.py:548-559</code>，只断言 code 与 message 不含 token 原值。</li>
+    <li>对症命令已存在：<code>commands run host.session -- ensure</code>（<code>host_cli.py session</code>）。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">报错行的指引是通用的装机提示，没有按拒绝码分流：bad_token 的成因是会话没登记，指引却指向 host.install 与 host.status。已排除：守护进程未装或离线（host.status 显示 online）；token 格式非法（同一个 token 经 host.session -- ensure 登记后即被接受）。拼装点的代码没有读（技能代码），「没有按拒绝码分流」是从报错行与两个 host 脚本的检索结果推出来的，没有逐行核对。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>方向：让报错行自己说出对症的命令。</p>
+  <ul>
+    <li>候选（推荐）：bad_token 分支的报错行追加一句「会话登记: commands run host.session -- ensure」。仓内已有按拒绝码分流的写法可以照搬：<code>.commands/host/scripts/host_cli.py</code> 的 <code>_print_control_error</code>。<code>.commands/host/scripts/test_host_service.py</code> 与 <code>test_host_cli.py</code> 的 bad_token 用例补一条断言——报错行含这句提示。</li>
+    <li>代价：很小。拼装点在引擎 <code>run.py</code>（两处），属技能代码；若它在已安装的宿主运行时里，改完要重跑 <code>commands run host.install</code> 才生效。</li>
+    <li>关联：坑档 <code>host-forward-daemon</code> 的 notes 已写明「报错行提示 host.session -- ensure」这一面尚未设守阵；修完后把那条坑的 guard 补上这一面。</li>
+  </ul>
+  <p>不在本报告里实施。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-26 09:04 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-26-0904-bug-host-bad-token-hint-missing-session-ensure.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

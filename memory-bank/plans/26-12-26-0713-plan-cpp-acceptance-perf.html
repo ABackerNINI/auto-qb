@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="cpp-acceptance-perf">
 <meta name="doc-status" content="Open">
 <meta name="doc-added" content="26-12-26-0713">
-<meta name="doc-updated" content="26-12-26-0713">
+<meta name="doc-updated" content="26-12-26-0907">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-26-0713-cpp-acceptance-perf.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html, memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml, memory-bank/plans/26-12-25-2319-plan-cpp-build-pipeline.html, memory-bank/reports/26-12-25-2140-report-cpp-core-rewrite-handoff.html, memory-bank/issues/26-12-26-0715-bug-cpp-sync-subscriber-exception-isolation.html, memory-bank/issues/26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson.html">
 <style>
@@ -76,16 +76,16 @@
 <h1>C++ 验收性能攻坚：四项未达标指标的根因、方案评估与分批实施计划</h1>
 <p class="lede">本篇只回答: C++ 版在 5000 种子档的四项硬指标（常驻内存、<code>/api/state</code> p95、稳态 CPU、规则吞吐）为什么不达标，以及按什么顺序、把哪些实现改成什么样。每个候选方案都按性能复杂度、代价、代码复杂度、可维护性四项评估，采纳与否决都留痕。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-26-0713 · <b>doc-updated</b> 26-12-26-0713 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-26-0713 · <b>doc-updated</b> 26-12-26-0907 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令（2026-12-26）：对主计划 acceptance 做性能攻坚，先诊断、再经 grilling 出修改计划 · 诊断 = 代码走查（提交 <code>393de671</code>）+ 仓库外微基准（同一台开发机，MSVC /O2）· 三轮 grilling（Q1–Q22），结论见 §06
 </div>
 
 <h2><span class="no">§01</span>目标与设计原则</h2>
 <h3>要达成什么</h3>
-<p>四项未达标硬指标全部达标，以批次 7 的真机全量复测为准。门槛沿用主计划 §01，其中吞吐与参考机两处按 §06 的 D1、D2 修订了口径。还有一处写计划时才发现没有拍过板：内存 40% 子句的 Python 基线有两份数字，主计划写的是满载 108.0 MB（40% 即 43.2 MB，比 50 MB 更紧），<code>src-cpp/BASELINE-5000.md</code> 的同机实测是满载 166.5 MiB（40% 即 66.6 MiB）。本计划按更严的那份做目标，裁决项见 §05 的 P1。口径修订随批次 7 回写主计划与 <code>src-cpp/ARCHITECTURE.md</code> §6.1。</p>
+<p>四项未达标硬指标全部达标，以批次 7 的真机全量复测为准。门槛沿用主计划 §01，其中吞吐、参考机、内存三处按 §06 的 D1、D2、D22 修订了口径。内存这一处是：40% 子句的 Python 基线有两份数字，主计划写的是满载 108.0 MB（40% 即 43.2 MB，比 50 MB 更紧），<code>src-cpp/BASELINE-5000.md</code> 的同机实测是满载 166.5 MiB（40% 即 66.6 MiB）。按 D22，以主计划的数字定标，两份都满足。口径修订随批次 7 回写主计划与 <code>src-cpp/ARCHITECTURE.md</code> §6.1。</p>
 <table>
 <tr><th>指标</th><th>门槛</th><th>测量口径</th></tr>
-<tr><td>5000 种子常驻内存</td><td>RSS ≤ 50 MiB，且 ≤ 同机 Python 实测的 40%</td><td>稳态中位判定，峰值与 30 次 <code>/api/state</code> 轮询后的数值一并记录。40% 子句按两份 Python 基线里更严的那份算：中位 ≤ 43.2 MB（主计划的 108.0 MB 的 40%）；用 <code>src-cpp/BASELINE-5000.md</code> 的 166.5 MiB 算是 66.6 MiB，不起约束。哪份为准待裁决（§05 的 P1）</td></tr>
+<tr><td>5000 种子常驻内存</td><td>RSS ≤ 50 MiB，且 ≤ 同机 Python 实测的 40%</td><td>稳态中位判定，峰值与 30 次 <code>/api/state</code> 轮询后的数值一并记录。40% 子句按两份 Python 基线里更严的那份算：中位 ≤ 43.2 MB（主计划的 108.0 MB 的 40%）；用 <code>src-cpp/BASELINE-5000.md</code> 的 166.5 MiB 算是 66.6 MiB，不起约束。以主计划的数字为准（D22）</td></tr>
 <tr><td><code>/api/state</code> p95</td><td>≤ 200 ms</td><td>端到端：验收脚本串行请求 30 次 <code>?rid=-1</code>，取排序后第 29 个（30 个里第二大的值），含客户端解析。另加 <code>Server-Timing</code> 响应头，只作诊断，不参与判定</td></tr>
 <tr><td>5000 种子稳态 CPU</td><td>≤ 1%（单核算）</td><td>默认配置（<code>main_tick=2S</code>、<code>sync_interval=2S</code>），采样窗口内不并发轮询</td></tr>
 <tr><td>规则吞吐</td><td>双口径（D1）</td><td>默认配置（2 s tick、每 tick 20 个任务）下 ≥ 同机 Python 同配置实测的 3.58 任务/s，且不高于标称上限 10 任务/s；包络配置（<code>main_tick=1S</code>、<code>sync_interval=1S</code>、<code>max_tasks_per_tick=500</code>）下 ≥ 200 任务/s</td></tr>
@@ -201,7 +201,7 @@
 <tr><td>4</td><td><code>batch-write</code></td><td>C2 跨种子批量写（add_tags、remove_tags、set_category、pause、resume 五个动作）</td><td>用假 qB 记录到的请求序列断言：条数、hashes 的拼接顺序与不超过 200 的上限、同种子内动作顺序、冲突动作前与切片结束时冲刷。批次失败时逐 hash 的 trace 与 on_error 结果；exec_history 与本地预期状态不变；dry_run 零请求，trace 形状与非 dry_run 一致。不写「Golden 回放不变」：黄金写序列是 5 条单 hash 请求，回放也不经过规则泵，对批量写是空判据。复核「规则单任务的本地开销」探针的预算</td><td>复测二（含默认配置吞吐）</td></tr>
 <tr><td>5</td><td><code>state-slim</code></td><td>B3 增量跟踪器去 DOM；B4 其他路由不再构建整行 DOM</td><td>① 镜像不变量用例，经真实 read model 与真 TorrentStore：从 rid=0 逐轮吞 delta，合并结果逐行逐字段等于当轮全量快照；覆盖种子改分类或标签后 torrent 行与受影响 group 行（count、members）都进 delta、种子删除进 removed。② 增量响应外壳（updated、full、delta、removed；rid 大于当前或 rid=0 时回退 full）逐条对齐 <code>tests/unit/test_webui_delta_delta.py</code> 的规则。③ 经真实 read model 请求批次 0 冻结的那 8 个路由，正文与冻结夹具逐字节相同（样本含空库、state 含 pause 的各种大小写、种子数与分组数不一致）。① 的样本复用批次 2 那份带 userinfo 的数据，补丁行的掩码一并比对。探针「未命中路径端到端」收紧到 ≤ 300 ms。仓库里没有 Python 的增量 delta 黄金夹具（product/ 下 7 份全是全量快照），所以用 ① ② 代替「与 Python Golden 等价」</td><td>无（p95 在这一批闭环，由终测确认）</td></tr>
 <tr><td>6</td><td><code>simdjson</code></td><td>E1 <code>qb_client</code> on-demand 解析（5 个端点、7 个解析函数）</td><td>差分夹具：动手改之前，先用现有 nlohmann 实现把 7 个解析函数在语料上的输出（全部字段、<code>present_fields</code>、抛不抛与异常类型）固化成夹具；语料含 49 个字段逐个缺失与类型不符的样本，以及截断、畸形、非 UTF-8 输入。simdjson 实现逐条比对这批夹具。Golden 回放一致。探针「全量同步的解析加抽取」收紧</td><td>无</td></tr>
-<tr><td>7</td><td><code>acceptance</code></td><td>全量真机复测；回写主计划 §01、§06 与 <code>ARCHITECTURE.md</code> §6.1（D1、D2，以及 P1 裁决后的内存 40% 子句基线数字）；更新 <code>ACCEPTANCE.md</code> 与 <code>README</code></td><td>§01 判据表全部达标；真机 tick 漂移 ≤ 1 s 的结果写进 <code>ACCEPTANCE.md</code> 对应行（主计划里这一项只是部分验证）</td><td>终测</td></tr>
+<tr><td>7</td><td><code>acceptance</code></td><td>全量真机复测；回写主计划 §01、§06 与 <code>ARCHITECTURE.md</code> §6.1（D1、D2、D22）；更新 <code>ACCEPTANCE.md</code> 与 <code>README</code></td><td>§01 判据表全部达标；真机 tick 漂移 ≤ 1 s 的结果写进 <code>ACCEPTANCE.md</code> 对应行（主计划里这一项只是部分验证）</td><td>终测</td></tr>
 </table>
 
 <h3>为什么是这个顺序</h3>
@@ -228,14 +228,10 @@
 </table>
 
 <h2><span class="no">§05</span>待拍板清单</h2>
-<p>Q1 到 Q22 已在 2026-12-26 的三轮 grilling 中全部拍板，结论见 §06。写计划时另发现一项没有拍过板：</p>
-<table>
-<tr><th>编号</th><th>问题</th><th>默认</th><th>备选</th></tr>
-<tr><td>P1</td><td>内存 40% 子句用哪份 Python 基线。主计划 §01 写的是满载 108.0 MB，<code>src-cpp/BASELINE-5000.md</code> 的同机实测是满载 166.5 MiB。</td><td>按更严的主计划数字做目标（40% 即 43.2 MB），两份都满足；批次 7 回写时把主计划的基线数字订正为同机实测值，并注明两份的来历</td><td>改用 <code>BASELINE-5000.md</code>（40% 即 66.6 MiB），50 MiB 成为唯一约束；批次 7 只回写这一处</td></tr>
-</table>
+<p>无。Q1 到 Q22 已在 2026-12-26 的三轮 grilling 中全部拍板，结论见 §06。写计划时列过的 P1（内存 40% 子句用哪份 Python 基线）已由用户在同日拍板，记为 §06 的 D22。</p>
 
 <h2><span class="no">§06</span>拍板记录</h2>
-<p>拍板日期 2026-12-26，三轮 grilling，共 22 问。括号里是对应的问号。</p>
+<p>拍板日期 2026-12-26，三轮 grilling，共 22 问。括号里是对应的问号。D22 是写完计划之后由用户追加拍板的一项。</p>
 <table>
 <tr><th>编号</th><th>结论</th></tr>
 <tr><td>D1（Q1-A）</td><td>吞吐双口径。默认配置（2 s tick、每 tick 20）下不低于同机 Python 同配置实测，且不高于标称上限 10 任务/s；包络配置下 ≥ 200 任务/s。批准补齐 interval 任务队列与预算（这是对齐 Python 的修复），以及包络配置下的跨种子批量写。</td></tr>
@@ -257,8 +253,9 @@
 <tr><td>D17（Q9）</td><td>批次 0 用新构建流程的二进制复测并归档：提交号、构建类型、确认 Release。</td></tr>
 <tr><td>D18（Q10、Q17）</td><td>仓库内性能探针 CTest 进默认 CTest 与双端 CI，预算不低于期望值的 10 倍。这一条说的是计时探针的收紧后预算；起步预算与体积探针的口径见 §04。</td></tr>
 <tr><td>D19（Q11）</td><td>订阅者异常隔离的偏差入池，不在本计划修。</td></tr>
-<tr><td>D20（Q19）</td><td>批次顺序 0 到 7。真机复测三次：批次 2 后、批次 4 后、批次 7 终测。</td></tr>
+<tr><td>D20（Q19）</td><td>批次顺序 0 到 7。真机复测三次：批次 2 后、批次 4 后、批次 7 终测。写完计划后用户确认过：p95 到批次 5 才闭环，顺序不调。</td></tr>
 <tr><td>D21（Q22）</td><td>其余 nlohmann 用点的迁移入池，不在本计划做。</td></tr>
+<tr><td>D22（计划初版的待裁决项 P1，2026-12-26 追加）</td><td>内存 40% 子句的 Python 基线：以主计划的数字定标（满载 108.0 MB，40% 即 43.2 MB），两份基线都满足。批次 7 回写时把主计划的基线数字订正为同机实测值（<code>src-cpp/BASELINE-5000.md</code>：空闲 73.1 MiB、满载 166.5 MiB），并注明两份数字的来历。</td></tr>
 </table>
 
 <h3>默认项（未经逐条 grilling，用户对清单无异议）</h3>
@@ -284,7 +281,7 @@
 <tr><td>复测数字与旧结果对不上</td><td>批次 0 的四项指标与 §02 的实测明显不同</td><td>以复测为新基线，校正 §02 的量化列。方案不变，除非某项指标的方向性结论被推翻（例如稳态 CPU 主要来自别处）。</td></tr>
 <tr><td><code>/api/state</code> 逐字节等价被破坏</td><td>浮点格式、转义或键序与 nlohmann 的输出不一致</td><td>等价性要同时过两道：等于批次 0 用改前二进制落下的冻结夹具（正文与 ETag），等于测试内的 nlohmann 参照实现。只靠参照实现不够：它搬进测试时若被顺手简化，两边一致也可能都已不是改前输出。语料除边界浮点与特殊字符外，必须含下一行的脱敏样本。</td></tr>
 <tr><td>脱敏漏了字段，凭据外泄</td><td>批次 2 改成从结构体直接写出后，某个字符串字段没走脱敏；或者批次 5 跟踪器去 DOM 之后，delta 补丁行漏掉掩码</td><td>规则是：对象成员里的字符串值按任意深度打码——9 个敏感键子串命中即换成 ********，含 :// 与 @ 的字符串做 userinfo 掩码（<code>state_protocol.cpp:84-115</code>）；字符串数组元素今天不打码。今天种子的 tracker、comment、name、save_path、content_path 都受它保护，而现有用例只钉了合成模型顶层的 password 与 tracker_url 两个键。全量正文靠批次 2 脱敏等价用例的全量段；delta 补丁行靠其中带上一轮 rid 的那段——前端轮询走的正是这条路，新增种子的补丁带全部字段。批次 5 的镜像不变量用例复用同一份带 userinfo 的样本。</td></tr>
-<tr><td>复测一的 p95 仍高于门槛</td><td>批次 2 之后端到端 p95 没有降到 200 ms 以内</td><td>预期之内：批次 5 之前增量跟踪器仍要整份行 DOM（见 §03 预期结果）。不算方案失败，以批次 7 终测为准。依赖上允许把批次 5 提到批次 3 之前，要提前闭环就调顺序。</td></tr>
+<tr><td>复测一的 p95 仍高于门槛</td><td>批次 2 之后端到端 p95 没有降到 200 ms 以内</td><td>预期之内：批次 5 之前增量跟踪器仍要整份行 DOM（见 §03 预期结果）。不算方案失败，以批次 7 终测为准。依赖上虽然允许把批次 5 提到批次 3 之前，但顺序按 D20 不调。</td></tr>
 <tr><td>simdjson 引入受阻</td><td>离线环境、三平台构建或许可清单出问题</td><td>钉在 baseline 注册表内的 5.5.0；离线快照重做脚本化，并在干净克隆上验证；许可为 Apache-2.0 或 MIT，加 BSL-1.0 与 BSD-3-Clause，随批次 2 进第三方许可清单。确实受阻时 B1 退到手写直接序列化（11.79 ms，同样远低于门槛），B2 不受影响。</td></tr>
 <tr><td>on-demand 解析出现悬垂视图</td><td>字符串视图指向的解析缓冲已被复用</td><td>模块约定：解析函数只返回自己持有内存的 contracts 类型，不向外传字符串视图；解析器不跨线程共享。畸形输入与缺字段的容错用例逐项对齐现有实现。</td></tr>
 <tr><td>解析容错行为悄悄变了</td><td>删掉 nlohmann 解析之后，缺字段、类型不符、畸形输入的处理与改前不同</td><td>差分夹具（见 §04 批次 6）：改之前先用 nlohmann 实现固化 7 个解析函数的输出与异常形态，simdjson 实现逐条比对。Golden 夹具只有 3 个格式良好的种子，比对还忽略键序与浮点尾差，单靠它钉不住容错行为。</td></tr>
@@ -304,13 +301,14 @@
 <tr><td>其余 nlohmann 用点迁移（依赖精简）</td><td><code>memory-bank/issues/26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson.html</code>（Open）</td></tr>
 <tr><td>defer gate 没有接线</td><td>与 Python 的对齐缺口。批次 3 收尾时写进 <code>ARCHITECTURE.md</code>，要不要补另议。</td></tr>
 <tr><td>C++26 反射 <code>to_json</code></td><td>观察项。工具链支持后可以替换 B1 的手写字段写出。</td></tr>
-<tr><td>规则动作 reannounce 在 C++ 侧没有 qB 写入实现（返回 unsupported）</td><td>属主任务 webui-parity 的写路由缺口，不在本计划。要不要单独立 issue 待定。</td></tr>
-<tr><td>主计划 §01、§06 与 <code>ARCHITECTURE.md</code> §6.1 的口径修订</td><td>批次 7 回写，含 P1 裁决后的内存 40% 子句基线数字。</td></tr>
+<tr><td>规则动作 reannounce 在 C++ 侧没有 qB 写入实现（<code>ports.hpp:143</code> 的默认实现返回 unsupported，规则动作等于空转）</td><td>不在本计划。注意它不在 webui-parity 的范围里：WebUI 上的重新汇报命令属于那一步，规则动作走的是 WriteActionsPort，而含 rules 的 engine-core 步骤已标完成，验收文档与 issue 池都没有记这一条。要不要单独立 issue，待用户定。</td></tr>
+<tr><td>主计划 §01、§06 与 <code>ARCHITECTURE.md</code> §6.1 的口径修订</td><td>批次 7 回写，含 D22 的内存 40% 子句基线订正。</td></tr>
 </table>
 
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
   <li><span class="tag">R0 · 26-12-26-0713</span> 初版。来源：用户指令，对主计划 acceptance 做性能攻坚。要点：五条根因定到文件与行号并量化；四组方案的采纳与否决逐项评估；八个批次与七条探针预算；三轮 grilling 的 D1 到 D21 与默认项 1 到 12。</li>
+  <li><span class="tag">R1 · 26-12-26-0907</span> D22: 内存 40% 子句以主计划的 Python 基线定标(用户 2026-12-26 拍板), 初版待裁决项 P1 结转; D20 注明批次顺序不调; 订正 reannounce 缺口的归属(规则动作对齐缺口, 不在 webui-parity 范围)</li>
 </ul>
 
 </div>

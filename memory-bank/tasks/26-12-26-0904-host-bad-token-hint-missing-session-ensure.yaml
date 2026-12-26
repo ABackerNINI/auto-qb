@@ -1,0 +1,20 @@
+key: host-bad-token-hint-missing-session-ensure
+topic: host-bad-token-hint-missing-session-ensure
+plan: ''
+issues:
+- memory-bank/issues/26-12-26-0904-bug-host-bad-token-hint-missing-session-ensure.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-26 09:04
+events:
+- time: 2026-12-26 09:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池(计划外, 未修): 宿主转发被拒(bad_token)时报错行只指引 host.install 与 host.status, 不提对症的 host.session -- ensure; 来源 = 性能攻坚收尾跑 test.full 被拒, 也是坑档 host-forward-daemon 同日两次复发的点名原因; 根因与建议修法见 issue §05 与 §06'
+hold: ''
+checksum: b9bc5c29a868b4c55fcbe2cd4bf9f86ca8fb542dea5e9c72497e4152b3862f6e
