@@ -422,6 +422,84 @@ def test_acceptance_call_sites_pass_phase_token():
         assert all(any(kw.arg == "token" for kw in c.keywords) for c in calls)
 
 
+def test_acceptance_measure_tick_drift_uses_status_search_rev(monkeypatch):
+    now = {"t": 0.0}
+    seen = []
+    seq = [{"search_rev": 1}, {"search_rev": 1}, {"search_rev": 2},
+           {"search_rev": 2}, {"search_rev": 3}, {"search_rev": 3}]
+
+    def fake_perf():
+        return now["t"]
+
+    def fake_sleep(seconds):
+        now["t"] += seconds
+
+    def fake_http_json(url, timeout=10.0, token=""):
+        seen.append((url, token))
+        return seq[min(len(seen) - 1, len(seq) - 1)]
+
+    monkeypatch.setattr(run_acceptance.time, "perf_counter", fake_perf)
+    monkeypatch.setattr(run_acceptance.time, "sleep", fake_sleep)
+    monkeypatch.setattr(run_acceptance, "http_json", fake_http_json)
+    drift = run_acceptance.measure_tick_drift(
+        "http://127.0.0.1:1", "tok", period_s=2.0, duration_s=0.3, poll_interval=0.05)
+    # Polling uses /api/status (not the full /api/state body); the caller runs
+    # this window after the throughput sample so polling cannot pollute it.
+    assert seen and all(url.endswith("/api/status") for url, _ in seen)
+    assert all(token == "tok" for _, token in seen)
+    assert drift["intervals"] == 2
+    assert drift["intervals"] == 2 and drift["max_drift_ms"] == 1900.0
+    assert drift["tail_intervals_ms"] == [100.0, 100.0]
+
+    # No search_rev transitions -> intervals 0 and max_drift_ms None (NOT_MEASURED).
+    now["t"] = 0.0
+    seen.clear()
+    monkeypatch.setattr(run_acceptance, "http_json",
+                        lambda url, timeout=10.0, token="": {"search_rev": 1})
+    quiet = run_acceptance.measure_tick_drift(
+        "http://127.0.0.1:1", "tok", period_s=2.0, duration_s=0.2, poll_interval=0.05)
+    assert quiet["intervals"] == 0
+    assert quiet["max_drift_ms"] is None
+
+
+def test_acceptance_write_cfg_default_rules_tier(tmp_path):
+    ctx = types.SimpleNamespace(port=56590)
+    cfg = run_acceptance.write_cfg(ctx, tmp_path, 18082, rules=False,
+                                   token="tok-default", default_rules=True)
+    text = cfg.read_text(encoding="utf-8")
+    assert "main_tick: 2S" in text
+    assert "sync_interval: 2S" in text
+    assert "max_tasks_per_tick: 20" in text
+    envelope = run_acceptance.write_cfg(ctx, tmp_path, 18083, rules=True,
+                                        token="tok-envelope")
+    env_text = envelope.read_text(encoding="utf-8")
+    assert "main_tick: 1S" in env_text
+    assert "max_tasks_per_tick: 500" in env_text
+
+
+def test_acceptance_run_thresholds_list_rows_and_not_measured(tmp_path):
+    if str(ACCEPTANCE_DIR) not in sys.path:
+        sys.path.insert(0, str(ACCEPTANCE_DIR))
+    run_mod = _load("aqb_acceptance_run", ACCEPTANCE_DIR / "run.py")
+    # List-form limits (D1 dual thresholds): same metric, min floor + max ceiling.
+    ok = run_mod.compare("rules_default_5000", {"tags_per_s_default": 5.0},
+                         run_mod.a.DEFAULT_RULES_THRESHOLDS)
+    assert [(row["status"]) for row in ok] == ["PASS", "PASS"]
+    too_high = run_mod.compare("rules_default_5000", {"tags_per_s_default": 14.43},
+                               run_mod.a.DEFAULT_RULES_THRESHOLDS)
+    assert [row["status"] for row in too_high] == ["PASS", "FAIL"]
+    # Missing / empty stats are reported as NOT_MEASURED, including tick drift.
+    empty = run_mod.compare("tick_drift", {}, run_mod.a.TICK_DRIFT_THRESHOLDS)
+    assert [row["status"] for row in empty] == ["NOT_MEASURED"]
+    report = {"phases": {"idle_10": {}, "full_5000": {}, "rules_5000": {},
+                         "rules_default_5000": {"tick_drift": {"max_drift_ms": 5.0}}}}
+    rows = run_mod.build_thresholds(report, 5000)
+    metrics = {(row["phase"], row["metric"]) for row in rows}
+    assert ("rules_default_5000", "tags_per_s_default") in metrics
+    assert ("tick_drift", "max_drift_ms") in metrics
+    assert all(row["phase"] != "rules_default_5000" for row in run_mod.build_thresholds(report, 10))
+
+
 def test_verify_runs_all_seven_steps(tmp_path, monkeypatch):
     verify = _load("aqb_build_verify", BUILD_DIR / "verify.py")
     build_dir = tmp_path / "build" / "windows-msvc"

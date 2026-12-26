@@ -248,7 +248,7 @@ struct Harness {
     void add_torrent(const Torrent& t) {
         auto_qb::contracts::SyncResult result;
         result.full_update = false;
-        result.torrents[t.id] = t;
+        result.torrents[t.id] = t.clone();
         store.apply_sync(result);
     }
 
@@ -1088,7 +1088,7 @@ void test_source_metadata_forms_idempotent_and_files_unknown() {
 
 // ---------- J. membership/source-consistency gates ----------
 void test_membership_gates() {
-    auto expect_gate = [](Torrent torrent, const std::string& gate) {
+    auto expect_gate = [](const Torrent& torrent, const std::string& gate) {
         Harness h;
         h.add_torrent(torrent);
         h.qb.files[torrent.id] = files({{"Show/ep1.mkv", 100}});

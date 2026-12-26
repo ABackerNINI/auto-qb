@@ -944,6 +944,32 @@ void test_state_rid_view_delta_cache_gzip_and_validation() {
         {{"If-None-Match", etag}});
     CHECK_EQ(not_modified.status, 304);
     CHECK(not_modified.body.empty());
+    // Server-Timing diagnostic: miss reports generation time, hit/304 report 0.000.
+    const std::string miss_timing =
+        response_header(cache1.headers, "Server-Timing");
+    CHECK(miss_timing.rfind("state;dur=", 0) == 0);
+    const double miss_dur_ms =
+        std::stod(miss_timing.substr(std::string("state;dur=").size()));
+    CHECK(miss_dur_ms >= 0.0);
+    // Format is pinned to three decimals: state;dur=<digits>.<3 digits>.
+    {
+        const std::string dur =
+            miss_timing.substr(std::string("state;dur=").size());
+        const auto dot = dur.find('.');
+        bool format_ok = dot != std::string::npos && dot > 0 &&
+                         dot + 4 == dur.size();
+        if (format_ok) {
+            for (std::size_t i = 0; i < dur.size(); ++i) {
+                if (i == dot) continue;
+                if (dur[i] < '0' || dur[i] > '9') format_ok = false;
+            }
+        }
+        CHECK(format_ok);
+    }
+    CHECK_EQ(response_header(cache2.headers, "Server-Timing"),
+             std::string("state;dur=0.000"));
+    CHECK_EQ(response_header(not_modified.headers, "Server-Timing"),
+             std::string("state;dur=0.000"));
 
     const auto invalid_rid = request(*web, "GET", "/api/state?rid=abc");
     CHECK_EQ(invalid_rid.status, 422);

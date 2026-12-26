@@ -112,7 +112,7 @@ struct TransferState {
 class TransferStateSlice : public contracts::StateSlice<TransferState> {
 public:
     TransferState get() const override = 0;
-    void set(TransferState value) override = 0;
+    void set(const TransferState& value) override = 0;
 
     virtual bool save(const TransferState& value, std::string* error = nullptr) {
         set(value);
@@ -124,7 +124,7 @@ public:
 class MemoryTransferStateSlice final : public TransferStateSlice {
 public:
     TransferState get() const override { return state_; }
-    void set(TransferState value) override { state_ = std::move(value); }
+    void set(const TransferState& value) override { state_ = value; }
     bool save(const TransferState& value, std::string* error = nullptr) override {
         state_ = value;
         if (error) error->clear();

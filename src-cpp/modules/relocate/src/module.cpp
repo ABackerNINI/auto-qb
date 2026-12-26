@@ -583,8 +583,7 @@ RelocatePlan RelocateModule::build_plan(const RelocateRequest& request, bool& fi
         plan.verdict = RelocateVerdict::Blocked;
         return plan;
     }
-    contracts::Torrent rep;
-    bool have_rep = false;
+    contracts::TorrentRef rep;
     for (const auto& h : plan.hashes) {
         auto found = torrents_->find(h);
         if (!found) {
@@ -592,10 +591,7 @@ RelocatePlan RelocateModule::build_plan(const RelocateRequest& request, bool& fi
             plan.verdict = RelocateVerdict::Blocked;
             return plan;
         }
-        if (!have_rep) {
-            rep = *found;
-            have_rep = true;
-        }
+        if (!rep) rep = found;
         const std::string state = ascii_lower(found->state);
         if (state.find("moving") != std::string::npos) {
             add_reason("moving", RelocateVerdict::Blocked, "成员正处于 qB 搬迁态: " + h);
@@ -608,7 +604,7 @@ RelocatePlan RelocateModule::build_plan(const RelocateRequest& request, bool& fi
         }
     }
     plan.mover = plan.hashes.front();
-    std::string source_raw = request.save_path.empty() ? rep.save_path : request.save_path;
+    std::string source_raw = request.save_path.empty() ? rep->save_path : request.save_path;
     plan.source = normalize_path(source_raw, false);
     if (plan.source.empty()) {
         add_reason("source_unknown", RelocateVerdict::Blocked, "源保存路径为空");
@@ -669,7 +665,7 @@ RelocatePlan RelocateModule::build_plan(const RelocateRequest& request, bool& fi
     std::vector<std::string> files;
     std::map<std::string, std::int64_t> sizes;
     std::vector<std::string> unknown_sizes;
-    if (!source_files(request, rep, files, sizes, unknown_sizes)) {
+    if (!source_files(request, *rep, files, sizes, unknown_sizes)) {
         add_reason("files_unknown", RelocateVerdict::Blocked, "无法读取文件列表或文件/大小映射不一致, 不能判定迁移内容");
         plan.verdict = RelocateVerdict::Blocked;
         return plan;

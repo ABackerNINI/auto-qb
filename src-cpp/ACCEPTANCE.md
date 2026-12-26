@@ -1,7 +1,7 @@
 # cpp-core-rewrite 验收与发布状态
 
-日期：2026-12-26（CST）
-基线提交：`afd6e702`（`develop`）；真机性能实测数据仍来自 `cb360782` 时代的 Windows 构建，尚未在新流程二进制上复测
+日期：2026-12-27（CST）
+基线提交：`98a3a8d22`（`develop`，工作树含批次 0 改动）；真机性能基线已于 2026-12-27 用新构建流程二进制复测（`windows-msvc` 预设，`CMAKE_BUILD_TYPE=Release`，`src-cpp/build/windows-msvc/auto-qb.exe`，`--version` 输出 `auto-qb 0.2.0`）
 验收口径：计划 `memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html` §06（测试 qB 56589/56590 + 静态黄金夹具，不使用失修仿真端）；构建与运行环境口径见 `memory-bank/plans/26-12-25-2319-plan-cpp-build-pipeline.html`（单一 manifest、在线优先/同 baseline 离线回退、CMake 运行期 DLL 就近拷贝、本地与 CI 同源）。
 
 ## 1. 已实测项
@@ -17,34 +17,40 @@
 | 测试 qB 可用性 | Windows `qbt_instance.py --port 56590 status` | v5.2.3，PID 15948，`C:\Programs\qBittorrent-testing2\qbittorrent.exe`，0 种子，firewalled | 可连接 |
 | 测试 qB 56589 | Windows `qbt_instance.py --port 56589 status` | 未监听（DOWN） | 本次未启动 |
 
-## 2. 真实 qB 验收矩阵（已实测，多项未达门槛）
+## 2. 真实 qB 验收矩阵（批次 0 rebaseline 复测，多项未达门槛）
 
-下表性能数字来自 `cb360782` 时代 Windows 原生 `auto-qb.exe` 在测试 qB 56590（v5.2.3）上用 5000 个 metadata-only 合成种子的实测；脚本与原始日志位于本地未跟踪目录 `.vcpkg-work/`。此后构建流程已按 `cpp-build-pipeline` 改造（单一 manifest、在线优先/同 baseline 离线回退、OpenSSL 解耦、CMake 运行期 DLL 就近拷贝、本地与 CI 同源），**尚未在新流程二进制上复测 5000 种子性能**。因此下表继续作为 §01 硬指标的门槛对照，不能当作新流程已重测的结论。
+下表性能数字为 **批次 0 rebaseline 复测**（2026-12-27）：`src-cpp/tools/acceptance/run.py --env src-cpp/build/windows-msvc/env.json --seeds 5000 --port 56590`，Windows 原生 `auto-qb.exe`（`windows-msvc` 预设 **Release**，基线提交 `98a3a8d22` + 工作树批次 0 改动）在测试 qB 56590（v5.2.3）上用 5000 个 metadata-only 合成种子实测；原始报告 `src-cpp/results/acceptance/report_5000.json`（gitignored）。旧表（`cb360782` 时代）的 455.28 ms p95 等数字已被本轮复测取代。
 
-| 指标 | 计划门槛 | 本轮结果 | 状态 |
+| 指标 | 计划门槛 | 本轮结果（批次 0 复测） | 状态 |
 |---|---|---|---|
-| 10 种子空闲 RSS | ≤15MB | 中位 14.77MiB，峰值 17.39MiB | PASS |
-| 10 种子启动到 Web 可交互 | ≤3s | 1.175s | PASS |
-| 10 种子 `/api/state` p95 | ≤200ms | 16.73ms（p50 15.96ms） | PASS |
+| 10 种子空闲 RSS | ≤15MB | 中位 12.70MiB，峰值 15.93MiB；20 次 `/api/state` 轮询后 12.96MiB | PASS |
+| 10 种子启动到 Web 可交互 | ≤3s | 0.526s（10 种子同步 0.016s） | PASS |
+| 10 种子 `/api/state` p95 | ≤200ms | 16.29ms（p50 15.54ms，20 次轮询；RSS 50 次采样） | PASS |
 | 10 种子稳态空闲 CPU | ≤1% | 0.47%（单核百分比） | PASS |
-| 5000 种子内存 RSS | ≤50MB，且 ≤Python 实测 40% | 稳态中位 84.74MiB，峰值 209.45MiB；30 次 `/api/state` 请求后 175.34MiB | FAIL |
-| 5000 种子启动到 Web 可交互 | ≤3s | 0.564s（首次响应）；同步完成于启动后约 0.674s | PASS |
-| 5000 种子 `/api/state` p95 | ≤200ms | 455.28ms（p50 67.87ms，30 次串行请求） | FAIL |
-| 5000 种子稳态 CPU | ≤1% | 4.28%（`main_tick=2S`/`sync_interval=2S`，采样前不并发压测） | FAIL |
-| 规则吞吐 | ≥200 任务/s | 提高为 `main_tick=1S`、`sync_interval=1S`、`max_tasks_per_tick=500` 后，启动后 60.87s 总时长完成 887 个新标签：按总时长约 14.57 任务/s、按首个至最后标签活跃窗口 59.93s 约 14.8 任务/s；60s 窗口内未完成 5000 | FAIL |
-| 稳态 tick 漂移 | ≤1s | CTest `tick_drift` 5000 种子内存回放 3 tick 在 Windows/Linux 双端通过（max_drift 1.83ms）；未做真机专门测量 | 部分验证 |
+| 5000 种子内存 RSS | ≤50MB，且 ≤Python 实测 40% | 稳态中位 80.39MiB，峰值 205.57MiB；30 次 `/api/state` 请求后 172.18MiB | FAIL |
+| 5000 种子启动到 Web 可交互 | ≤3s | 0.654s（首次响应）；同步完成于启动后 0.651s | PASS |
+| 5000 种子 `/api/state` p95 | ≤200ms | 92.36ms（p50 66.30ms，30 次串行请求） | PASS |
+| 5000 种子稳态 CPU | ≤1% | 3.76%（`main_tick=2S`/`sync_interval=2S`，采样窗口内不并发轮询） | FAIL |
+| 规则吞吐（包络配置） | ≥200 任务/s | `main_tick=1S`、`sync_interval=1S`、`max_tasks_per_tick=500`：60.97s 完成 874 个新标签，按总时长 14.33 任务/s、活跃窗口 60.10s 约 14.54 任务/s；60s 窗口内未完成 5000 | FAIL |
+| 规则吞吐（默认配置，D1 双阈值） | ≥3.58 且 ≤10 任务/s | `main_tick=2S`、`sync_interval=2S`、`max_tasks_per_tick=20`：60.93s 完成 879 个新标签，按总时长 14.43 任务/s、活跃窗口 14.64 任务/s（下界 PASS、上界 FAIL：预算未被消费，超出标称上限 10） | FAIL |
+| 稳态 tick 漂移 | ≤1s | 验收脚本已接入真机测量：本轮 `report_5000.json` 的 intervals=0 由批次 0 当时的 `/api/state?rid=-1` rid 轮询测得（评审 r2 后改为「吞吐窗口之后 20s、轮询 `/api/status` 的 `search_rev`」，尚未真机复测）；max_drift_ms=null → **NOT_MEASURED**。`search_rev`=sync.rid 是「主 tick 采到 qB 数据变化」的代理指标，不是主循环 tick 计数；归因「规则泵内联处理占满主循环、窗口内 rid 未前进」为推断，待 C1 后验证。CTest `tick_drift` 5000 种子内存回放 3 tick 通过（max_drift 1.83ms，旧记录）。待批次 3（C1）后复测 | 未测到（部分验证） |
 | `tests/real` 真机冒烟 | 对 C++ 二进制跑一轮 | 未跑；`tests/real/` 尚无 C++ 二进制接线，本轮为自定义验收脚本直连真机 qB | 未完成 |
 | 黄金夹具全量差分（C++ 产品对静态夹具） | 全量差分 | 静态校验通过 + `golden_replay` 假 qB 回放通过；未跑真机产品差分 | 部分验证 |
 
 口径说明：
 
-- 10 种子与 5000 种子阶段使用 `grouping.enabled=false`、`notify.enabled=false`、`sync_interval=2S`、`main_tick=2S`；RSS/CPU 在无并发 `/api/state` 轮询的窗口内采样，p95 在采样结束后串行请求 30 次。`/api/state?rid=-1` 在 5000 种子时响应约 5.94MB，轮询会推高 Windows 工作集，故同时记录了轮询后 RSS。
-- 规则吞吐配置高于 `ARCHITECTURE.md` 冻结口径的默认预算（2s tick、`max_tasks_per_tick=20`，标称上限 10 任务/s）。默认配置在架构上无法达到 200/s；本次提高预算后仍只观测到约 14.57–14.8 标签/s（按总时长/活跃窗口两种口径），说明写路径/规则泵未达到目标，未将 200/s 记为通过。
-- 构建流程摩擦已闭合（2026-12-26）：`openssl` 移入可选 `https` feature，`test_golden_replay.cpp` 复用 `auto_qb_hr` 目标的 `auto_qb::hr::sha256_hex`，不再依赖 `openssl/evp.h`；CMake `POST_BUILD` 就近拷贝运行期 DLL。Windows MSVC 2022 与 Linux GCC 13 的 CTest 33/33、覆盖率门与 GitHub Actions 双端已全绿。在线 HTTP-only 构建打包需显式 `--allow-insecure-http` 或启用 `https` feature。以上只消除编译/运行/CI 摩擦，未改动规则调度、内存与序列化实现，故上表 5000 种子性能数字仍需在新流程二进制上复测确认。
+- 10 种子与 5000 种子阶段使用 `grouping.enabled=false`、`notify.enabled=false`、`sync_interval=2S`、`main_tick=2S`；RSS/CPU 在无并发 `/api/state` 轮询的窗口内采样，p95 在采样结束后串行请求 30 次。`/api/state?rid=-1` 在 5000 种子时响应约 6MB，轮询会推高 Windows 工作集，故同时记录了轮询后 RSS。
+- 与旧表相比：新的构建流程二进制上 `/api/state` p95 由 455.28ms 复测为 92.36ms（已低于 200ms 门槛；本批未改性能实现，只加了 `Server-Timing` 诊断头），p50 66.30ms；RSS（80.39MiB）、稳态 CPU（3.76%）与规则吞吐（包络 14.33 任务/s；默认配置 14.43 任务/s 超出标称上限 10）仍未达门槛。
+- 规则吞吐双口径（D1）：包络配置沿用旧表写法（`main_tick=1S`、`sync_interval=1S`、`max_tasks_per_tick=500`，门槛 ≥200 任务/s）；默认配置档（`main_tick=2S`、`max_tasks_per_tick=20`）门槛为同机 Python 基线 3.58 任务/s 至标称上限 10 任务/s。当前实现未消费 `max_tasks_per_tick`，默认配置实测 14.43 任务/s 超过上限，故上界 FAIL。
+- `Server-Timing`（D3，仅诊断）：`/api/state` 未命中时返回本次生成耗时 `state;dur=<毫秒三位小数>`，命中缓存与 304 返回 `state;dur=0.000`（`test_webui` 有用例）。
+- tick 漂移真机测量：批 0 已把测量接入验收脚本（`measure_tick_drift`，D5），但本轮 `sync.rid()` 在 20s 窗口内未变化（规则泵内联循环占满主循环，qB sync 不再推进），得到 intervals=0 → NOT_MEASURED，如实记录为缺口，待 C1 队列落地后随批次 7 复测。
+- 批次 0 ② 七条仓库内性能探针已落地：`src-cpp/tests/unit/test_perf_probes.cpp`（`snapshot_publish` / `rule_pump_idle` / `rule_single_task` / `record_snapshot_size` / `state_body_serialize` / `state_miss_e2e` / `full_sync_parse_extract`，`--probe <name>`，只在 Release 预设且非覆盖构建注册进默认 CTest，失败打印实测值与预算）。起步预算按探针表，其中 `state_body_serialize` 本机实测约 226ms（构建行 142 + 组装/脱敏/dump 84），按「起步预算 ≥ 当前实测 3 倍」取 700ms（探针表原写的 400ms 对应 91.28ms 微基准）。③ 冻结夹具已落地：`src-cpp/tools/webui_snapshot_fixtures.py`（`--mode capture|check`）+ `src-cpp/tests/fixtures/webui_snapshots/`（empty / mixed 两场景，共 32 条：`/api/state` 全量与 group/torrent/show 视图、rid=1 未变化形状、8 个 `state_snapshot()` GET 路由及 `q`/`limit`/`exclude_auto` 查询样本；`status.version` 归一为 `<VERSION>`、ETag 按归一正文 FNV-1a 重算），CTest `webui_snapshot_fixtures` 做逐字节比对（cpp.verify 41/41 绿）。
+- 诊断中撞见的计划外缺陷（未修，范围守恒）：`state_protocol.cpp` 的 `parse_int64` 跳过符号位（`first = text.data() + begin`），`rid=-1` 被解析为 `1`——当 revision 恰为 1 时 `/api/state?rid=-1` 返回 `updated:false, full:false` 的 482 字节响应而非全量；rev>1 时因空 view 不能走 delta 才碰巧得到全量。夹具的全量样本因此用既有的 `rid=0` 约定；是否入池/修复待用户决定。
+- 构建流程摩擦已闭合（2026-12-26）：`openssl` 移入可选 `https` feature，`test_golden_replay.cpp` 复用 `auto_qb_hr` 目标的 `auto_qb::hr::sha256_hex`，不再依赖 `openssl/evp.h`；CMake `POST_BUILD` 就近拷贝运行期 DLL。Windows MSVC 2022 与 Linux GCC 13 的 CTest 33/33、覆盖率门与 GitHub Actions 双端已全绿。
 
 本轮为产出 Windows 二进制修复了 5 处 MSVC/Windows/qB 兼容问题并已在提交 `a019c279e` 评审提交：`tray_win32.cpp` 头文件顺序与 `IDI_APPLICATION` 宽字符宏、`CMakeLists.txt` 的 `NOMINMAX`、`parse_core.cpp` 的 `<functional>` 与递归 lambda 赋值顺序、`test_platform.cpp` 的路径字符串参数、`qb_client.cpp` 对 qB 本机免鉴权登录（仅凭据均为空且 204 空 body）的适配与边界单测。
 
-阻塞/未通过结论：5000 种子 RSS、`/api/state` p95、5000 种子稳态 CPU、规则吞吐未达门槛；`tests/real` 冒烟与真机产品 Golden 全量差分未完成；webui 写路由与数据缺口未闭合。构建/CI 摩擦（Windows 完整 CTest、双端 CI、覆盖率门、DLL 弹窗）已闭合，不再构成 `acceptance` 阻塞。因此 `acceptance` 仍为 blocked，`rollout` 不能启动。
+阻塞/未通过结论：5000 种子 RSS、5000 种子稳态 CPU、规则吞吐未达门槛（`/api/state` p95 本轮复测已达标：92.36ms）；批次 0 已收口（复测表 + 探针 + 冻结夹具 + 验收脚本增强 + Server-Timing），性能攻坚计划 `26-12-26-0713` 的批次 1-7（store / state-body / rule-queue / batch-write / state-slim / simdjson / acceptance）未开工；`tests/real` 冒烟与真机产品 Golden 全量差分未完成；webui 写路由与数据缺口未闭合。因此 `acceptance` 仍为 blocked，`rollout` 不能启动。
 
 ## 3. webui-parity 未完成范围
 
@@ -58,8 +64,12 @@
 
 ## 4. 后续项
 
-1. 在新流程二进制（`afd6e702` 及后续）上复测 5000 种子真机指标，并处理 Windows 真机验收未达项：RSS（84.74MiB > 50MiB）、`/api/state` p95（455.28ms > 200ms）、稳态 CPU（4.28% > 1%）与规则吞吐（14.8 tasks/s < 200）的根因与优化；决定是否按 `ARCHITECTURE.md` §6.1 申请调度/批量写语义变更，或按默认配置口径复测并如实降级验收结论。
-2. 补跑 `tests/real` 真机冒烟（需先补 C++ 二进制接线）、黄金夹具真机全量差分与真机稳态 tick 漂移专门测量；56589 仍未启动。在线 HTTP-only 构建打包需显式 `--allow-insecure-http` 或启用 `https` feature 提供 HTTPS。
+1. 性能攻坚计划 `memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html`（任务档案 `cpp-acceptance-perf`）：
+   - 批次 0 已收口：① 新流程 Release 二进制复测表（本节 §2）、② 七条仓库内性能探针、③ 32 条冻结夹具与逐字节比对、④ 验收脚本真机 tick 漂移测量 + 默认配置吞吐档 + D1 双阈值、⑤ `/api/state` `Server-Timing` 诊断头与用例；
+   - 批次 1-7（A1-A5 store 结构共享与类型级免拷贝、B1-B2 直接序列化与按需 gzip/字节封顶缓存、C1/C3 任务队列与长连接、C2 跨种子批量写、B3/B4 增量跟踪器去 DOM 与其他路由去整行 DOM、E1 qb_client simdjson、终测与主计划/ARCHITECTURE 回写）未开工；
+   - 未达标根因按计划 §02：5000 种子 RSS（80.39MiB > 50MiB）、稳态 CPU（3.76% > 1%）、规则吞吐（包络 14.33 < 200 任务/s；默认 14.43 > 10 上限）。
+   - 计划外缺陷待裁决：`state_protocol.cpp` 的 `parse_int64` 丢符号位导致 `rid=-1` 被当作 `rid=1`（revision==1 时返回 `updated:false` 小响应）；未修，是否入池/修复待用户决定。
+2. 补跑 `tests/real` 真机冒烟（需先补 C++ 二进制接线）、黄金夹具真机全量差分；真机稳态 tick 漂移待批次 3 后复测；56589 仍未启动。在线 HTTP-only 构建打包需显式 `--allow-insecure-http` 或启用 `https` feature 提供 HTTPS。
 3. 按可测闭环继续补齐 webui 写路由与数据缺口，逐批评审；不得将 501 桩计为完成。
 4. 真实 qB 验收通过后再制作 C++ release zip、更新 Release 说明并启动 Python 退场周期。
 5. 上批评审新入池 4 条 minor（错误环 Unicode 空白集合、畸形 UTF-8 边界测试、transfer/traffic 异常降级测试、transfer 持久化 state 合并测试）待后续补齐；接缝终审 1 条重复错误环写入也待补。

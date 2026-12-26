@@ -101,3 +101,10 @@
 {"query": "管道属主", "class": "ops", "time": "2026-12-26T07:40:41+08:00"}
 {"query": "编辑坑档 yaml 后条目解析失败, 建索引时被跳过, kb.find 检索不到", "class": "kb", "time": "2026-12-26T07:42:28+08:00"}
 {"query": "改完坑档后 kb.check 全绿但新触发词检索不到", "class": "kb", "time": "2026-12-26T09:06:14+08:00"}
+{"query": "C++ 构建 验收 性能 cpp.verify 失败", "class": "backend", "time": "2026-12-27T01:38:17+08:00"}
+{"query": "C++ 测试 ctest 探针 预算 超时", "class": "testing", "time": "2026-12-27T01:38:17+08:00"}
+{"query": "cpp.verify", "class": "testing", "time": "2026-12-27T01:38:22+08:00"}
+{"query": "cpp.doctor", "class": "testing", "time": "2026-12-27T01:38:22+08:00"}
+{"query": "vcpkg", "class": "testing", "time": "2026-12-27T01:38:23+08:00"}
+{"query": "cpp-coverage", "class": "testing", "time": "2026-12-27T01:38:24+08:00"}
+{"query": "state 脱敏 userinfo passkey", "class": "web-ui", "time": "2026-12-27T03:05:46+08:00"}

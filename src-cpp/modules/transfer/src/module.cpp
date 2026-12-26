@@ -390,7 +390,7 @@ std::vector<TransferCandidate> TransferModule::discover_candidates(
     if (requested_hashes.empty()) {
         const auto snapshot = torrents_->snapshot();
         ids.reserve(snapshot->size());
-        for (const auto& [id, torrent] : *snapshot) ids.push_back(id);
+        for (const auto& torrent : *snapshot) ids.push_back(torrent.id);
         std::sort(ids.begin(), ids.end());
     } else {
         std::set<std::string> unique;
@@ -674,9 +674,9 @@ TransferResult TransferModule::process_one(const TransferTargetView& target,
     result.dry_run = dry_run;
     record.dry_run = dry_run;
 
-    std::optional<Torrent> torrent_opt;
-    if (torrents_) torrent_opt = torrents_->find(requested_hash);
-    const Torrent* torrent = torrent_opt ? &*torrent_opt : nullptr;
+    contracts::TorrentRef torrent_ref;
+    if (torrents_) torrent_ref = torrents_->find(requested_hash);
+    const Torrent* torrent = torrent_ref ? torrent_ref.get() : nullptr;
     if (!torrent) {
         result = handle_source_failure(std::move(result), kCodeSourceReadFailed,
                                        "源种子不存在或尚未同步: " + requested_hash,

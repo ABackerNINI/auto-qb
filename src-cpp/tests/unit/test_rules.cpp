@@ -240,10 +240,11 @@ const auto_qb::rules::RuleTrace* last_trace(const auto_qb::rules::RuleEngine& en
     return &it->second.back();
 }
 
-void sync_store(auto_qb::torrent_store::TorrentStore& store, const std::map<std::string, Torrent>& torrents) {
+void sync_store(auto_qb::torrent_store::TorrentStore& store,
+                std::initializer_list<std::pair<std::string, Torrent>> torrents) {
     auto_qb::contracts::SyncResult result;
     result.full_update = true;
-    result.torrents = torrents;
+    for (const auto& entry : torrents) result.torrents[entry.first] = entry.second.clone();
     store.apply_sync(result);
 }
 
@@ -332,7 +333,7 @@ int main() {
         double wall = 1700000000.0;
         engine.set_wall_clock([&] { return wall; });
         engine.on_torrent_added({"aaa", false});
-        const auto tags = store.snapshot()->at("aaa").tags;
+        const auto tags = store.snapshot()->at("aaa")->tags;
         for (const auto& expected : {"c-path", "c-path-ic", "c-size", "c-tags", "c-cat", "c-state", "c-seedtime",
                                      "c-ratio", "c-datetime", "c-any", "c-not", "c-all"}) {
             CHECK(tags.contains(expected));
@@ -374,18 +375,18 @@ int main() {
         auto site = make_torrent("site");
         auto other = make_torrent("other");
         other.tracker = "https://other.example/announce";
-        sync_store(store, {{"site", site}, {"other", other}});
+        sync_store(store, {{"site", site.clone()}, {"other", other.clone()}});
         FakeWrites writes(store);
         RuleEngine engine(cfg, store, writes);
         engine.set_wall_clock([] { return 1000.0; });
         engine.on_torrent_added({"site", false});
-        CHECK(store.snapshot()->at("site").tags.contains("siteA-tag"));
-        CHECK(store.snapshot()->at("site").tags.contains("grp-tag"));
+        CHECK(store.snapshot()->at("site")->tags.contains("siteA-tag"));
+        CHECK(store.snapshot()->at("site")->tags.contains("grp-tag"));
         const int calls_after_site = writes.count("add_tags");
         engine.on_torrent_added({"other", false});
         CHECK_EQ(writes.count("add_tags"), calls_after_site);
-        CHECK(!store.snapshot()->at("other").tags.contains("siteA-tag"));
-        CHECK(!store.snapshot()->at("other").tags.contains("grp-tag"));
+        CHECK(!store.snapshot()->at("other")->tags.contains("siteA-tag"));
+        CHECK(!store.snapshot()->at("other")->tags.contains("grp-tag"));
     }
 
     // ---------- D. Action matrix via WriteActions/Ops/Maintenance/Relocate/Transfer ports ----------
@@ -505,7 +506,7 @@ int main() {
         }
         CHECK_EQ(writes.count("create_category"), 1);
         CHECK_EQ(writes.count("set_category"), 2);  // add_category + remove_category
-        CHECK_EQ(store.snapshot()->at("aaa").category, std::string(""));
+        CHECK_EQ(store.snapshot()->at("aaa")->category, std::string(""));
         CHECK(!engine.state().auto_categories.contains("aaa"));
         CHECK_EQ(writes.count("set_location"), 0);
         CHECK_EQ(relocate.requests.size(), static_cast<std::size_t>(1));
@@ -576,7 +577,7 @@ int main() {
         auto stopped = make_torrent("bbb");
         stopped.state = "pausedUP";
         stopped.up_limit = 3 * 1024;  // 奇数 KiB/s 手动限速
-        sync_store(store, {{"bbb", stopped}});
+        sync_store(store, {{"bbb", stopped.clone()}});
         FakeWrites writes(store);
         RuleEngine engine(cfg, store, writes);
         engine.set_wall_clock([] { return 1000.0; });
@@ -603,7 +604,7 @@ int main() {
         engine.set_wall_clock([] { return 1000.0; });
         engine.on_torrent_added({"aaa", true});
         CHECK_EQ(engine.applied_actions(), 0);
-        CHECK(!store.snapshot()->at("aaa").tags.contains("dry-tag"));
+        CHECK(!store.snapshot()->at("aaa")->tags.contains("dry-tag"));
         CHECK(engine.state().exec_history.empty());
         CHECK_EQ(writes.count("add_tags"), 1);
         if (const auto* call = writes.last("add_tags")) CHECK(call->dry_run);
@@ -628,7 +629,7 @@ int main() {
         dry_engine.on_torrent_added({"aaa", true});
         CHECK_EQ(dry_engine.applied_actions(), 0);
         CHECK_EQ(counting_qb.request_count(), 0);
-        CHECK(!dry_store.snapshot()->at("aaa").tags.contains("dry-tag"));
+        CHECK(!dry_store.snapshot()->at("aaa")->tags.contains("dry-tag"));
     }
 
     // ---------- F. Dedup / cooldown / execute_once / state slice ----------
@@ -698,7 +699,7 @@ int main() {
         if (daily_next) CHECK(daily_next->verdict != std::string("deduped"));
         // once 按 rule:hash 维度：新种子 bbb 可再执行一次。
         engine.on_torrent_added({"bbb", false});
-        CHECK(store.snapshot()->at("bbb").tags.contains("once-tag"));
+        CHECK(store.snapshot()->at("bbb")->tags.contains("once-tag"));
         CHECK(engine.state().exec_history.contains("g.once_rule:bbb"));
     }
     {
@@ -754,8 +755,8 @@ int main() {
         double wall = 1000.0;
         engine.set_wall_clock([&] { return wall; });
         engine.on_torrent_added({"aaa", false});
-        CHECK(store.snapshot()->at("aaa").tags.contains("A"));
-        CHECK(!store.snapshot()->at("aaa").tags.contains("B"));
+        CHECK(store.snapshot()->at("aaa")->tags.contains("A"));
+        CHECK(!store.snapshot()->at("aaa")->tags.contains("B"));
         CHECK_EQ(writes.count("add_tags"), 2);
         CHECK_EQ(engine.applied_actions(), 1);
         CHECK_EQ(engine.retry_count(), static_cast<std::size_t>(1));
@@ -777,7 +778,7 @@ int main() {
         writes.fail_tags.clear();
         wall = 1030.0;
         engine.on_torrent_added({"aaa", false});
-        CHECK(store.snapshot()->at("aaa").tags.contains("B"));
+        CHECK(store.snapshot()->at("aaa")->tags.contains("B"));
         CHECK_EQ(writes.count("add_tags"), 3);
         CHECK_EQ(engine.applied_actions(), 2);
         CHECK_EQ(engine.retry_count(), static_cast<std::size_t>(0));
@@ -842,7 +843,7 @@ int main() {
         RuleEngine engine(cfg, store, writes);
         engine.set_wall_clock([] { return 3000.0; });
         engine.on_torrent_added({"aaa", false});
-        CHECK(store.snapshot()->at("aaa").tags.contains("C"));
+        CHECK(store.snapshot()->at("aaa")->tags.contains("C"));
         CHECK_EQ(writes.count("add_tags"), 2);
         CHECK_EQ(engine.applied_actions(), 1);
         const auto* trace = last_trace(engine, "g.cont", "aaa");
@@ -876,7 +877,7 @@ int main() {
         engine.on_torrent_added({"aaa", false});
         CHECK_EQ(writes.count("add_tags"), 1);
         CHECK_EQ(engine.applied_actions(), 0);
-        CHECK(!store.snapshot()->at("aaa").tags.contains("D"));
+        CHECK(!store.snapshot()->at("aaa")->tags.contains("D"));
         const auto* trace = last_trace(engine, "g.stop_first", "aaa");
         CHECK(trace != nullptr);
         if (trace) {
@@ -908,11 +909,11 @@ int main() {
         double wall = 5000.0;
         engine.set_wall_clock([&] { return wall; });
         engine.on_torrent_added({"aaa", false});
-        CHECK(store.snapshot()->at("aaa").tags.contains("added"));
+        CHECK(store.snapshot()->at("aaa")->tags.contains("added"));
         CHECK_EQ(writes.count("add_tags"), 1);
         // 第一轮 post：interval 立即到期；无状态/字段变化。
         engine.on_post({});
-        CHECK(store.snapshot()->at("aaa").tags.contains("tick"));
+        CHECK(store.snapshot()->at("aaa")->tags.contains("tick"));
         CHECK_EQ(writes.count("add_tags"), 2);
         const auto& interval_traces = engine.state().rule_traces["g.t_interval:aaa"];
         CHECK_EQ(interval_traces.size(), static_cast<std::size_t>(1));
@@ -921,23 +922,23 @@ int main() {
         CHECK_EQ(engine.state().rule_traces["g.t_interval:aaa"].size(), static_cast<std::size_t>(1));
 
         // 状态变化 -> on_transitions 触发 state_enum_changed。
-        auto current = *store.find("aaa");
+        auto_qb::contracts::Torrent current = store.find("aaa")->clone();
         current.state = "pausedUP";
-        sync_store(store, {{"aaa", current}});
+        sync_store(store, {{"aaa", current.clone()}});
         auto_qb::contracts::Transitions state_changed;
         state_changed.ids = {"aaa"};
         engine.on_transitions(state_changed);
-        CHECK(store.snapshot()->at("aaa").tags.contains("stopped"));
+        CHECK(store.snapshot()->at("aaa")->tags.contains("stopped"));
         CHECK_EQ(writes.count("add_tags"), 3);
         engine.on_transitions(state_changed);
         CHECK_EQ(writes.count("add_tags"), 3);
 
         // 字段变化（category）-> on_post 触发 field_changed（watch_fields 命中）。
-        current = *store.find("aaa");
+        current = store.find("aaa")->clone();
         current.category = "动画";
-        sync_store(store, {{"aaa", current}});
+        sync_store(store, {{"aaa", current.clone()}});
         engine.on_post({});
-        CHECK(store.snapshot()->at("aaa").tags.contains("cat-changed"));
+        CHECK(store.snapshot()->at("aaa")->tags.contains("cat-changed"));
         CHECK_EQ(writes.count("add_tags"), 4);
         // 自写标签（cat-changed）不应触发下一轮字段变化。
         engine.on_post({});
@@ -967,6 +968,57 @@ int main() {
         const auto* del_trace = last_trace(engine, "g.t_del", "aaa");
         CHECK(del_trace != nullptr);
         if (del_trace) CHECK_EQ(del_trace->verdict, std::string("executed"));
+    }
+    {
+        // known_torrents_ holds the shared handle refreshed by on_post: the
+        // on_torrent_deleted condition sees the latest category, and once the
+        // store is cleared process_rule falls back to that cached record.
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView gone_movie = rule_with_tag("gone_movie", "on_torrent_deleted", "deleted-movie");
+        gone_movie.conditions = leaf("category", "", {"电影"});
+        gone_movie.has_conditions = true;
+        cfg->rules.push_back(gone_movie);
+        RuleView gone_anime = rule_with_tag("gone_anime", "on_torrent_deleted", "deleted-anime");
+        gone_anime.conditions = leaf("category", "", {"动画"});
+        gone_anime.has_conditions = true;
+        cfg->rules.push_back(gone_anime);
+
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"aaa", make_torrent("aaa")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 7000.0; });
+        engine.on_post({});  // baseline: cached handle carries category 电影
+
+        // Refresh through on_post: category becomes 动画 and the cached shared
+        // handle is replaced with the refreshed record.
+        auto_qb::contracts::Torrent current = store.find("aaa")->clone();
+        current.category = "动画";
+        sync_store(store, {{"aaa", current.clone()}});
+        engine.on_post({});
+
+        // Store cleared first: inside process_rule store_.find("aaa") is null,
+        // so on_events_removed must evaluate against the cached shared record.
+        auto_qb::contracts::SyncResult cleared;
+        cleared.full_update = true;
+        store.apply_sync(cleared);
+        CHECK(store.find("aaa") == nullptr);
+        auto_qb::contracts::EventsRemoved removed;
+        removed.names = {"aaa"};
+        engine.on_events_removed(removed);
+
+        // Only the rule matching the refreshed category fires: a stale cached
+        // copy (电影) would have fired gone_movie instead.
+        CHECK_EQ(writes.count("add_tags"), 1);
+        if (const auto* call = writes.last("add_tags")) {
+            CHECK(call->args == std::vector<std::string>({"deleted-anime"}));
+        }
+        const auto* anime_trace = last_trace(engine, "g.gone_anime", "aaa");
+        CHECK(anime_trace != nullptr);
+        if (anime_trace) CHECK_EQ(anime_trace->verdict, std::string("executed"));
+        const auto* movie_trace = last_trace(engine, "g.gone_movie", "aaa");
+        CHECK(movie_trace != nullptr);
+        if (movie_trace) CHECK_EQ(movie_trace->verdict, std::string("no_match"));
     }
     {
         // L1/L2：非结构变更不重建；规则变化触发 L2 重建（清调度/重试，保留状态），下一全量轮补建。
@@ -1095,7 +1147,7 @@ int main() {
         engine.set_wall_clock([] { return 1000.0; });
         engine.on_torrent_added({"aaa", false});
         // off/n/f/缺省均不覆盖手动分类；显式 TRUE 覆盖；随后自动分类可被后续规则改到新分类。
-        CHECK_EQ(store.snapshot()->at("aaa").category, std::string("电视剧"));
+        CHECK_EQ(store.snapshot()->at("aaa")->category, std::string("电视剧"));
         CHECK_EQ(writes.count("set_category"), 2);
         CHECK_EQ(writes.count("create_category"), 2);
         CHECK(engine.state().auto_categories.contains("aaa"));
@@ -1119,7 +1171,7 @@ int main() {
         RuleEngine dry_engine(dry_cfg, dry_store, dry_writes);
         dry_engine.set_wall_clock([] { return 1000.0; });
         dry_engine.on_torrent_added({"aaa", true});
-        CHECK_EQ(dry_store.snapshot()->at("aaa").category, std::string("电影"));
+        CHECK_EQ(dry_store.snapshot()->at("aaa")->category, std::string("电影"));
         CHECK(!dry_engine.state().auto_categories.contains("aaa"));
         CHECK(dry_writes.last("set_category") != nullptr && dry_writes.last("set_category")->dry_run);
     }
@@ -1160,7 +1212,7 @@ int main() {
         RuleEngine engine(cfg, store, writes);
         engine.set_wall_clock([&] { return wall; });
         engine.on_torrent_added({"aaa", false});
-        const auto& tags = store.snapshot()->at("aaa").tags;
+        const auto& tags = store.snapshot()->at("aaa")->tags;
         for (const auto& hit : {"dt_point-hit", "dt_cross-hit", "dt_empty_time-hit", "dt_dom-hit"}) CHECK(tags.contains(hit));
         for (const auto& miss : {"dt_point_miss-hit", "dt_out-hit", "dt_dom_miss-hit", "dt_bad_dom-hit", "dt_bad_dow-hit",
                                  "dt_bad_time-hit", "dt_bad_minute-hit"})
@@ -1194,7 +1246,7 @@ int main() {
         RuleEngine zero_engine(zero_cfg, zero_store, zero_writes);
         zero_engine.set_wall_clock([&] { return wall_zero; });
         zero_engine.on_torrent_added({"aaa", false});
-        CHECK(zero_store.snapshot()->at("aaa").tags.contains("dt_zero-hit"));
+        CHECK(zero_store.snapshot()->at("aaa")->tags.contains("dt_zero-hit"));
         CHECK_EQ(zero_writes.count("add_tags"), 1);
     }
 
@@ -1222,10 +1274,10 @@ int main() {
         RuleEngine engine(cfg, store, writes);
         engine.set_wall_clock([] { return 1000.0; });
         engine.on_torrent_added({"aaa", false});
-        CHECK(store.snapshot()->at("aaa").tags.contains("fs_ge-hit"));
-        CHECK(!store.snapshot()->at("aaa").tags.contains("fs_gt-hit"));
-        CHECK(!store.snapshot()->at("aaa").tags.contains("fs_missing-hit"));
-        CHECK(!store.snapshot()->at("aaa").tags.contains("fs_bad_amount-hit"));
+        CHECK(store.snapshot()->at("aaa")->tags.contains("fs_ge-hit"));
+        CHECK(!store.snapshot()->at("aaa")->tags.contains("fs_gt-hit"));
+        CHECK(!store.snapshot()->at("aaa")->tags.contains("fs_missing-hit"));
+        CHECK(!store.snapshot()->at("aaa")->tags.contains("fs_bad_amount-hit"));
         CHECK_EQ(writes.count("add_tags"), 1);
         for (const auto& bad : {"g.fs_missing", "g.fs_bad_amount"}) {
             const auto* tr = last_trace(engine, bad, "aaa");
@@ -1262,18 +1314,18 @@ int main() {
         auto unknown = make_torrent("unknown");
         unknown.tracker = "https://unknown.example/announce";
         auto_qb::torrent_store::TorrentStore store;
-        sync_store(store, {{"site", site}, {"unknown", unknown}});
+        sync_store(store, {{"site", site.clone()}, {"unknown", unknown.clone()}});
         FakeWrites writes(store);
         RuleEngine engine(cfg, store, writes);
         engine.set_wall_clock([] { return 1000.0; });
         engine.on_torrent_added({"site", false});
         engine.on_torrent_added({"unknown", false});
-        const auto& site_tags = store.snapshot()->at("site").tags;
+        const auto& site_tags = store.snapshot()->at("site")->tags;
         CHECK(!site_tags.contains("hr_met-hit"));
         CHECK(site_tags.contains("hr_not-hit"));
         CHECK(site_tags.contains("hr_sat-hit"));
         CHECK(!site_tags.contains("hr_bad-hit"));
-        const auto& unk_tags = store.snapshot()->at("unknown").tags;
+        const auto& unk_tags = store.snapshot()->at("unknown")->tags;
         CHECK(!unk_tags.contains("hr_met-hit"));
         CHECK(unk_tags.contains("hr_not-hit"));
         CHECK(!unk_tags.contains("hr_sat-hit"));

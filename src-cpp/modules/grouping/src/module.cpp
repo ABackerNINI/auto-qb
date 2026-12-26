@@ -194,7 +194,7 @@ namespace {
 class NullTorrentReadModel : public contracts::TorrentReadModel {
 public:
     std::shared_ptr<const contracts::Snapshot> snapshot() const override { return nullptr; }
-    std::optional<contracts::Torrent> find(const contracts::TorrentId&) const override { return std::nullopt; }
+    contracts::TorrentRef find(const contracts::TorrentId&) const override { return nullptr; }
 };
 
 class NullWriteActions : public contracts::WriteActionsPort {
@@ -327,15 +327,14 @@ bool GroupingModule::has_missing_tag(const contracts::Torrent& t) const {
     return t.tags.contains(config().missing_tag);
 }
 
-std::vector<contracts::Torrent> GroupingModule::members_of(const GroupKey& key) const {
-    std::vector<contracts::Torrent> out;
+std::vector<contracts::TorrentRef> GroupingModule::members_of(const GroupKey& key) const {
+    std::vector<contracts::TorrentRef> out;
     auto it = groups_.find(key);
     if (it == groups_.end()) return out;
     auto snap = torrents_.snapshot();
     if (!snap) return out;
     for (const auto& h : it->second) {
-        auto found = snap->find(h);
-        if (found != snap->end()) out.push_back(found->second);
+        if (auto found = snap->find(h)) out.push_back(std::move(found));
     }
     return out;
 }
@@ -559,8 +558,7 @@ std::vector<PartialGroupInfo> GroupingModule::partial_groups_of(
         info.gap = gap;
         info.name = key.save_path;
         if (snap) {
-            auto first = snap->find(active.front());
-            if (first != snap->end() && !first->second.name.empty()) info.name = first->second.name;
+            if (auto first = snap->find(active.front()); first && !first->name.empty()) info.name = first->name;
         }
         out.push_back(std::move(info));
     }
@@ -682,8 +680,8 @@ MissingScanResult GroupingModule::scan_group_missing(const GroupKey& key, bool d
     const contracts::Torrent* rep = nullptr;
     for (const auto& h : group_it->second) {
         auto it = snap->find(h);
-        if (it != snap->end() && valid_for_representative(it->second)) {
-            rep = &it->second;
+        if (it && valid_for_representative(*it)) {
+            rep = it.get();
             break;
         }
     }
@@ -896,17 +894,17 @@ void GroupingModule::handle_save_path_changes(bool dry_run) {
     for (const auto& [hash, old_path] : last_save_path_) {
         auto member_it = member_to_key_.find(hash);
         auto found = snap->find(hash);
-        if (member_it == member_to_key_.end() || found == snap->end()) continue;
+        if (member_it == member_to_key_.end() || !found) continue;
         if (explicit_members_.contains(hash)) {
-            last_save_path_[hash] = found->second.save_path;
+            last_save_path_[hash] = found->save_path;
             continue;  // explicit membership is only changed by explicit_leave
         }
-        if (path_normalize(found->second.save_path) == path_normalize(old_path)) continue;
+        if (path_normalize(found->save_path) == path_normalize(old_path)) continue;
         const GroupKey old_key = member_it->second;
         const auto data_it = member_data_.find(hash);
         const auto old_map = data_it != member_data_.end() ? data_it->second.file_map : std::map<std::string, std::int64_t>{};
         if (old_map.empty()) continue;
-        last_save_path_[hash] = found->second.save_path;
+        last_save_path_[hash] = found->save_path;
         auto group_it = groups_.find(old_key);
         if (group_it != groups_.end()) {
             auto& vec = group_it->second;
@@ -974,8 +972,8 @@ void GroupingModule::check_cross_group_conflicts(bool dry_run) {
         bool has_missing = false;
         for (const auto& h : members) {
             auto t_it = snap->find(h);
-            if (t_it == snap->end()) continue;
-            const auto& t = t_it->second;
+            if (!t_it) continue;
+            const auto& t = *t_it;
             if (t.tags.contains(missing_tag)) has_missing = true;
             if (is_active_download(t)) dl.push_back(h);
             const auto data_it = member_data_.find(h);
@@ -1032,9 +1030,9 @@ void GroupingModule::update_state_snapshot() {
     state_snapshot_.clear();
     last_save_path_.clear();
     if (!snap) return;
-    for (const auto& [h, t] : *snap) {
-        state_snapshot_[h] = t.state;
-        if (member_to_key_.contains(h)) last_save_path_[h] = t.save_path;
+    for (const auto& t : *snap) {
+        state_snapshot_[t.id] = t.state;
+        if (member_to_key_.contains(t.id)) last_save_path_[t.id] = t.save_path;
     }
 }
 
@@ -1136,9 +1134,9 @@ GroupingView GroupingModule::view() const {
             if (!explicit_members_.contains(h)) gv.explicit_only = false;
             if (snap) {
                 auto it = snap->find(h);
-                if (it != snap->end()) {
-                    if (gv.name == key.save_path && !it->second.name.empty()) gv.name = it->second.name;
-                    if (it->second.tags.contains(config().missing_tag)) gv.has_missing_tag = true;
+                if (it) {
+                    if (gv.name == key.save_path && !it->name.empty()) gv.name = it->name;
+                    if (it->tags.contains(config().missing_tag)) gv.has_missing_tag = true;
                 }
             }
         }

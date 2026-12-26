@@ -18,7 +18,7 @@ int main() {
         t.id = "seed-" + std::to_string(i);
         t.name = t.id;
         t.size = 4096;
-        full.torrents[t.id] = t;
+        full.torrents[t.id] = t.clone();
     }
     auto_qb::torrent_store::TorrentStore store;
     auto_qb::platform::EventLoop loop;

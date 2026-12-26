@@ -50,16 +50,18 @@ using auto_qb::transfer::TransferTargetView;
 using namespace auto_qb::transfer;
 
 struct FakeTorrentStore final : TorrentReadModel {
-    Snapshot values;
+    std::map<TorrentId, auto_qb::contracts::TorrentRef> values;
 
     std::shared_ptr<const Snapshot> snapshot() const override {
-        return std::make_shared<Snapshot>(values);
+        std::vector<auto_qb::contracts::TorrentRef> rows;
+        rows.reserve(values.size());
+        for (const auto& [id, ref] : values) rows.push_back(ref);
+        return std::make_shared<Snapshot>(std::move(rows));
     }
 
-    std::optional<Torrent> find(const TorrentId& id) const override {
+    auto_qb::contracts::TorrentRef find(const TorrentId& id) const override {
         const auto it = values.find(id);
-        if (it == values.end()) return std::nullopt;
-        return it->second;
+        return it == values.end() ? nullptr : it->second;
     }
 };
 
@@ -175,7 +177,7 @@ struct FakeStateSlice final : TransferStateSlice {
         ++get_calls;
         return initial;
     }
-    void set(TransferState value) override {
+    void set(const TransferState& value) override {
         ++set_calls;
         last_set = value;
     }
@@ -312,7 +314,8 @@ struct Harness {
     }
 
     void put(Torrent torrent) {
-        torrents->values[torrent.id] = std::move(torrent);
+        const TorrentId id = torrent.id;
+        torrents->values[id] = std::make_shared<const Torrent>(std::move(torrent));
     }
 
     TransferBatchResult run(const std::vector<std::string>& hashes = {"h"},

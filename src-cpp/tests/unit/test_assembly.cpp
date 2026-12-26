@@ -53,9 +53,9 @@ public:
         return std::make_shared<const auto_qb::contracts::Snapshot>();
     }
 
-    std::optional<auto_qb::contracts::Torrent> find(
+    auto_qb::contracts::TorrentRef find(
         const auto_qb::contracts::TorrentId&) const override {
-        return std::nullopt;
+        return nullptr;
     }
 };
 

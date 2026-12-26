@@ -656,11 +656,12 @@ void RuleEngine::push_trace(const std::string& rule_key, const std::string& hash
     }
 }
 
-void RuleEngine::baseline_torrent(const std::string& hash, const contracts::Torrent& torrent) {
-    known_torrents_[hash] = torrent;
-    baseline_state_[hash] = torrent.state;
-    baseline_tags_[hash] = torrent.tags;
-    baseline_category_[hash] = torrent.category;
+void RuleEngine::baseline_torrent(const std::string& hash, contracts::TorrentRef torrent) {
+    if (!torrent) return;
+    baseline_state_[hash] = torrent->state;
+    baseline_tags_[hash] = torrent->tags;
+    baseline_category_[hash] = torrent->category;
+    known_torrents_[hash] = std::move(torrent);
 }
 
 void RuleEngine::cleanup_hash(const std::string& hash) {
@@ -1013,8 +1014,9 @@ bool RuleEngine::run_action_chain(const contracts::RuleView& rule, contracts::To
 void RuleEngine::process_rule(const contracts::RuleView& rule, const std::string& hash,
                               const contracts::Torrent& torrent, bool dry_run) {
     if (!rule.enabled) return;
-    contracts::Torrent live = torrent;
-    if (const auto latest = store_.find(hash)) live = *latest;
+    // Explicit clone: the action chain mutates a private working copy.
+    contracts::Torrent live = torrent.clone();
+    if (const auto latest = store_.find(hash)) live = latest->clone();
     const std::string key = rule_key_of(rule);
     const std::string retry_key = key + "|" + hash;
     const double now = now_seconds();
@@ -1073,7 +1075,8 @@ void RuleEngine::process_rule(const contracts::RuleView& rule, const std::string
         }
     }
 
-    const bool ok_action = run_action_chain(rule, live, hash, dry_run, now, start_step, attempt, prior_ok, trace);
+    const bool ok_action =
+        run_action_chain(rule, std::move(live), hash, dry_run, now, start_step, attempt, prior_ok, trace);
     if (trace.verdict == kKRetry) {
         if (retry_it == retries_.end()) {
             // run_action_chain 已写入 retries_
@@ -1097,8 +1100,8 @@ int RuleEngine::process_torrent(const std::string& hash, const std::string& trig
     if (!config_) return 0;
     const auto found = store_.find(hash);
     if (!found) return 0;
-    contracts::Torrent torrent = *found;
-    known_torrents_[hash] = torrent;
+    known_torrents_[hash] = found;
+    const contracts::Torrent& torrent = *found;
     const auto keys = candidate_rules_for(torrent);
     std::set<std::string> changed_fields;
     if (trigger == "on_torrent_field_changed") {
@@ -1133,7 +1136,7 @@ int RuleEngine::process_torrent(const std::string& hash, const std::string& trig
         process_rule(*target, hash, torrent, rule_dry);
         ++executed_rules;
     }
-    if (const auto refreshed = store_.find(hash)) known_torrents_[hash] = *refreshed;
+    if (const auto refreshed = store_.find(hash)) known_torrents_[hash] = refreshed;
     commit_state();
     return executed_rules;
 }
@@ -1192,7 +1195,7 @@ void RuleEngine::on_transitions(const contracts::Transitions& stage) {
         baseline_state_[id] = found->state;
         baseline_tags_[id] = found->tags;
         baseline_category_[id] = found->category;
-        known_torrents_[id] = *found;
+        known_torrents_[id] = found;
     }
     commit_state();
 }
@@ -1200,20 +1203,16 @@ void RuleEngine::on_transitions(const contracts::Transitions& stage) {
 void RuleEngine::on_events_removed(const contracts::EventsRemoved& stage) {
     if (!config_) return;
     for (const auto& name : stage.names) {
-        contracts::Torrent snapshot;
-        bool have_snapshot = false;
+        contracts::TorrentRef snapshot;
         const auto cached = known_torrents_.find(name);
-        if (cached != known_torrents_.end()) {
-            snapshot = cached->second;
-            have_snapshot = true;
-        }
-        if (have_snapshot) {
-            const auto keys = candidate_rules_for(snapshot);
+        if (cached != known_torrents_.end()) snapshot = cached->second;
+        if (snapshot) {
+            const auto keys = candidate_rules_for(*snapshot);
             for (const auto& key : keys) {
                 for (const auto& rule : config_->rules) {
                     if (rule_key_of(rule) != key) continue;
                     if (!rule.enabled || rule.trigger != "on_torrent_deleted") continue;
-                    process_rule(rule, name, snapshot, false);
+                    process_rule(rule, name, *snapshot, false);
                     break;
                 }
             }
@@ -1226,7 +1225,7 @@ void RuleEngine::on_events_removed(const contracts::EventsRemoved& stage) {
 void RuleEngine::on_new_torrents_observed(const contracts::NewTorrentsObserved& stage) {
     for (const auto& id : stage.ids) {
         if (known_torrents_.contains(id)) continue;
-        if (const auto found = store_.find(id)) baseline_torrent(id, *found);
+        if (const auto found = store_.find(id)) baseline_torrent(id, found);
     }
 }
 
@@ -1238,11 +1237,11 @@ void RuleEngine::on_events_added(const contracts::EventsAdded& /*stage*/) {
 void RuleEngine::on_torrent_added(const contracts::TorrentAdded& stage) {
     if (!config_) return;
     if (!known_torrents_.contains(stage.id)) {
-        if (const auto found = store_.find(stage.id)) known_torrents_[stage.id] = *found;
+        if (const auto found = store_.find(stage.id)) known_torrents_[stage.id] = found;
     }
     process_torrent(stage.id, "on_torrent_added", stage.dry_run);
     if (const auto refreshed = store_.find(stage.id)) {
-        baseline_torrent(stage.id, *refreshed);
+        baseline_torrent(stage.id, refreshed);
     }
     commit_state();
 }
@@ -1262,10 +1261,12 @@ void RuleEngine::on_post(const contracts::Post& /*stage*/) {
     if (!snapshot) return;
     const double now = now_seconds();
     bool dry_run = config_->dry_run_configured;
-    for (const auto& [hash, torrent] : *snapshot) {
+    for (auto it = snapshot->begin(); it != snapshot->end(); ++it) {
+        const contracts::Torrent& torrent = *it;
+        const std::string& hash = torrent.id;
         bool is_new = !known_torrents_.contains(hash);
         if (is_new) {
-            baseline_torrent(hash, torrent);
+            baseline_torrent(hash, it.ref());
         } else {
             if (baseline_state_[hash] != torrent.state) {
                 process_torrent(hash, "on_torrent_state_enum_changed", dry_run);
@@ -1273,27 +1274,27 @@ void RuleEngine::on_post(const contracts::Post& /*stage*/) {
                     baseline_state_[hash] = refreshed->state;
                     baseline_tags_[hash] = refreshed->tags;
                     baseline_category_[hash] = refreshed->category;
-                    known_torrents_[hash] = *refreshed;
+                    known_torrents_[hash] = refreshed;
                 }
             }
             const bool fields_changed = baseline_tags_[hash] != torrent.tags || baseline_category_[hash] != torrent.category;
             if (fields_changed) {
-                const auto before = torrent;
+                const contracts::TorrentRef before = it.ref();
                 process_torrent(hash, "on_torrent_field_changed", dry_run);
                 // 若规则动作本身改了字段，则基线以动作后为准（自写不触发下一轮变化事件）。
                 if (const auto refreshed = store_.find(hash)) {
                     baseline_tags_[hash] = refreshed->tags;
                     baseline_category_[hash] = refreshed->category;
                     baseline_state_[hash] = refreshed->state;
-                    known_torrents_[hash] = *refreshed;
+                    known_torrents_[hash] = refreshed;
                 } else {
                     baseline_torrent(hash, before);
                 }
             }
         }
         // interval 规则：调度表缺项（新种子/L2 重建后/full_round 后）立即到期。
-        const auto current_opt = store_.find(hash);
-        const contracts::Torrent& current = current_opt ? *current_opt : torrent;
+        const auto current_ref = store_.find(hash);
+        const contracts::Torrent& current = current_ref ? *current_ref : torrent;
         const auto keys = candidate_rules_for(current);
         for (const auto& key : keys) {
             const contracts::RuleView* target = nullptr;
@@ -1314,7 +1315,7 @@ void RuleEngine::on_post(const contracts::Post& /*stage*/) {
             process_rule(*target, hash, current, dry_run);
             interval_due_[sched_key] = now + std::max(0.0, target->interval);
         }
-        if (const auto refreshed = store_.find(hash)) known_torrents_[hash] = *refreshed;
+        if (const auto refreshed = store_.find(hash)) known_torrents_[hash] = refreshed;
     }
     bootstrap_pending_ = false;
     commit_state();

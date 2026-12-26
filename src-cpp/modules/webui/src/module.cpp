@@ -1899,6 +1899,16 @@ bool etag_matches(const std::string& if_none_match,
     return false;
 }
 
+// Server-Timing (D3, diagnostic only): milliseconds spent generating (or
+// serializing) this response body. Cache hits and 304 responses report 0.000.
+std::string state_server_timing(double elapsed_ms) {
+    const double clamped = elapsed_ms < 0.0 ? 0.0 : elapsed_ms;
+    const long long micros = static_cast<long long>(clamped * 1000.0 + 0.5);
+    std::string frac = std::to_string(micros % 1000);
+    while (frac.size() < 3) frac.insert(frac.begin(), '0');
+    return "state;dur=" + std::to_string(micros / 1000) + "." + frac;
+}
+
 }  // namespace
 
 contracts::HttpResponse WebuiModule::handle_status(
@@ -1935,6 +1945,7 @@ contracts::HttpResponse WebuiModule::handle_state(
     std::string gzip_body;
     std::string etag;
     int status_code = 200;
+    double server_ms = 0.0;
 
     {
         std::lock_guard<std::mutex> lock(state_mutex_);
@@ -1949,6 +1960,7 @@ contracts::HttpResponse WebuiModule::handle_state(
                 gzip_body = cached->second.gzip;
             }
         } else {
+            const auto generate_start = std::chrono::steady_clock::now();
             contracts::WebJson snapshot = read_model_->state_snapshot();
             if (!snapshot.is_object()) {
                 snapshot = contracts::WebJson::object();
@@ -1998,6 +2010,9 @@ contracts::HttpResponse WebuiModule::handle_state(
                 state_lru_.pop_back();
                 state_cache_.erase(oldest);
             }
+            server_ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - generate_start)
+                            .count();
         }
     }
 
@@ -2008,6 +2023,7 @@ contracts::HttpResponse WebuiModule::handle_state(
         response.content_type = "";
         response.headers["ETag"] = etag;
         response.headers["Vary"] = "Accept-Encoding";
+        response.headers["Server-Timing"] = state_server_timing(server_ms);
         if (wants_gzip && !gzip_body.empty()) {
             response.headers["Content-Encoding"] = "gzip";
         }
@@ -2020,6 +2036,7 @@ contracts::HttpResponse WebuiModule::handle_state(
     response.body = (wants_gzip && !gzip_body.empty()) ? gzip_body : raw_body;
     response.headers["ETag"] = etag;
     response.headers["Vary"] = "Accept-Encoding";
+    response.headers["Server-Timing"] = state_server_timing(server_ms);
     if (wants_gzip && !gzip_body.empty()) {
         response.headers["Content-Encoding"] = "gzip";
         response.headers["Content-Length"] =

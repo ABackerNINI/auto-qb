@@ -1,6 +1,8 @@
 #include "auto_qb/torrent_store/torrent_store.hpp"
 
 #include <algorithm>
+#include <memory>
+#include <utility>
 
 namespace auto_qb::torrent_store {
 
@@ -59,6 +61,28 @@ void merge_torrent(contracts::Torrent& target, const contracts::Torrent& patch) 
     if (has(patch, "has_tracker_warning")) target.has_tracker_warning = patch.has_tracker_warning;
 }
 
+using RowVec = std::vector<contracts::TorrentRef>;
+
+RowVec::iterator row_lower_bound(RowVec& rows, const contracts::TorrentId& id) {
+    return std::lower_bound(rows.begin(), rows.end(), id,
+                            [](const contracts::TorrentRef& ref, const contracts::TorrentId& key) {
+                                return ref->id < key;
+                            });
+}
+
+// Incremental qB deltas only carry changed keys; merge into a private copy
+// so the published record stays immutable.
+contracts::Torrent merged_record(const contracts::Torrent& base, const contracts::Torrent& patch) {
+    contracts::Torrent record = base.clone();
+    merge_torrent(record, patch);
+    return record;
+}
+
+// Shared records are born const (D23/A5).
+contracts::TorrentRef make_record(contracts::Torrent&& record) {
+    return std::make_shared<const contracts::Torrent>(std::move(record));
+}
+
 }  // namespace
 
 TorrentStore::TorrentStore() : snapshot_(std::make_shared<contracts::Snapshot>()) {}
@@ -68,17 +92,15 @@ std::shared_ptr<const contracts::Snapshot> TorrentStore::snapshot() const {
     return snapshot_;
 }
 
-std::optional<contracts::Torrent> TorrentStore::find(const contracts::TorrentId& id) const {
+contracts::TorrentRef TorrentStore::find(const contracts::TorrentId& id) const {
     std::lock_guard<std::mutex> lock(mutex_);
-    const auto it = snapshot_->find(id);
-    if (it == snapshot_->end()) return std::nullopt;
-    return it->second;
+    return snapshot_->find(id);
 }
 
 std::set<std::string> TorrentStore::all_categories() const {
     std::lock_guard<std::mutex> lock(mutex_);
     std::set<std::string> out = categories_;
-    for (const auto& [id, torrent] : *snapshot_) {
+    for (const auto& torrent : *snapshot_) {
         if (!torrent.category.empty()) out.insert(torrent.category);
     }
     return out;
@@ -87,7 +109,7 @@ std::set<std::string> TorrentStore::all_categories() const {
 std::set<std::string> TorrentStore::all_tags() const {
     std::lock_guard<std::mutex> lock(mutex_);
     std::set<std::string> out = tags_;
-    for (const auto& [id, torrent] : *snapshot_) out.insert(torrent.tags.begin(), torrent.tags.end());
+    for (const auto& torrent : *snapshot_) out.insert(torrent.tags.begin(), torrent.tags.end());
     return out;
 }
 
@@ -98,87 +120,190 @@ std::map<std::string, std::string> TorrentStore::category_paths() const {
 
 void TorrentStore::apply_sync(const contracts::SyncResult& result) {
     std::lock_guard<std::mutex> lock(mutex_);
-    auto next = std::make_shared<contracts::Snapshot>(result.full_update ? contracts::Snapshot{} : *snapshot_);
-    for (const auto& id : result.removed) next->erase(id);
-    for (const auto& [id, torrent] : result.torrents) {
-        auto it = next->find(id);
-        if (it == next->end()) {
-            (*next)[id] = torrent;
-        } else if (result.full_update || torrent.present_fields.empty()) {
-            // Complete-object convention (fakes/full snapshots replace the record).
-            it->second = torrent;
-        } else {
-            // Incremental qB deltas only carry changed keys; merge without losing the baseline.
-            merge_torrent(it->second, torrent);
+    RowVec rows;
+    if (result.full_update) {
+        rows.reserve(result.torrents.size());
+    } else {
+        // Pointer-array copy; unchanged records keep their shared handle.
+        rows = snapshot_->rows();
+        rows.reserve(rows.size() + result.torrents.size());
+    }
+    bool rows_changed = result.full_update;
+    for (const auto& id : result.removed) {
+        auto it = row_lower_bound(rows, id);
+        if (it != rows.end() && (*it)->id == id) {
+            rows.erase(it);
+            rows_changed = true;
         }
     }
+    for (const auto& [id, torrent] : result.torrents) {
+        auto it = row_lower_bound(rows, id);
+        const bool exists = it != rows.end() && (*it)->id == id;
+        // Single clone, constructed in place: default-construct + move-assign
+        // would add two more std::set head allocations per record on MSVC.
+        contracts::Torrent record = (!exists || result.full_update || torrent.present_fields.empty())
+                                        ? torrent.clone()
+                                        : merged_record(**it, torrent);
+        // A1: the stored record never carries the patch key set, whichever
+        // ingest path built it.
+        record.present_fields.clear();
+        record.id = id;
+        contracts::TorrentRef next = make_record(std::move(record));
+        if (exists) {
+            *it = std::move(next);
+        } else {
+            rows.insert(it, std::move(next));
+        }
+        rows_changed = true;
+    }
+
+    // Everything that can allocate or throw is built into locals first; the
+    // projections and the snapshot are swapped in only after all of it
+    // succeeded, so a throw can never leave the store half-updated.
+    std::shared_ptr<const contracts::Snapshot> next_snapshot;
+    if (rows_changed) next_snapshot = contracts::Snapshot::from_sorted(std::move(rows));
+
+    std::set<std::string> next_categories;
+    std::map<std::string, std::string> next_category_paths;
+    std::set<std::string> next_tags;
+    bool side_changed = result.full_update;
     if (result.full_update) {
-        categories_.clear();
-        category_paths_.clear();
-        tags_.clear();
+        for (const auto& [name, path] : result.categories) {
+            if (name.empty()) continue;
+            next_categories.insert(name);
+            // An explicit empty qB save path is distinct from an unknown path
+            // and must remain an empty string in the category projection.
+            next_category_paths[name] = path;
+        }
+        for (const auto& tag : result.tags) {
+            if (!tag.empty()) next_tags.insert(tag);
+        }
+    } else if (!result.categories.empty() || !result.tags.empty()) {
+        next_categories = categories_;
+        next_category_paths = category_paths_;
+        next_tags = tags_;
+        for (const auto& [name, path] : result.categories) {
+            if (name.empty()) continue;
+            next_categories.insert(name);
+            next_category_paths[name] = path;
+        }
+        for (const auto& tag : result.tags) {
+            if (!tag.empty()) next_tags.insert(tag);
+        }
+        side_changed = true;
     }
-    for (const auto& [name, path] : result.categories) {
-        if (name.empty()) continue;
-        categories_.insert(name);
-        // An explicit empty qB save path is distinct from an unknown path
-        // and must remain an empty string in the category projection.
-        category_paths_[name] = path;
+
+    // A delta that carries nothing new is a no-op: the published snapshot
+    // pointer stays as is, matching the other apply_* writers.
+    if (!rows_changed && !side_changed) return;
+    if (rows_changed) snapshot_ = std::move(next_snapshot);
+    if (side_changed) {
+        categories_ = std::move(next_categories);
+        category_paths_ = std::move(next_category_paths);
+        tags_ = std::move(next_tags);
     }
-    for (const auto& tag : result.tags) {
-        if (!tag.empty()) tags_.insert(tag);
-    }
-    snapshot_ = std::move(next);
 }
 
 void TorrentStore::apply_add_tags(const std::vector<contracts::TorrentId>& ids,
                                   const std::vector<std::string>& tags) {
     std::lock_guard<std::mutex> lock(mutex_);
-    auto next = std::make_shared<contracts::Snapshot>(*snapshot_);
+    RowVec rows = snapshot_->rows();
+    bool changed = false;
+    std::set<std::string> added_tags;
     for (const auto& id : ids) {
-        auto it = next->find(id);
-        if (it == next->end()) continue;
+        auto it = row_lower_bound(rows, id);
+        if (it == rows.end() || (*it)->id != id) continue;
+        bool touched = false;
         for (const auto& tag : tags) {
             if (tag.empty()) continue;
-            it->second.tags.insert(tag);
-            tags_.insert(tag);
+            added_tags.insert(tag);
+            if (!(*it)->tags.contains(tag)) touched = true;
         }
+        if (!touched) continue;
+        contracts::Torrent copy = (*it)->clone();
+        for (const auto& tag : tags) {
+            if (!tag.empty()) copy.tags.insert(tag);
+        }
+        *it = make_record(std::move(copy));
+        changed = true;
     }
-    snapshot_ = std::move(next);
+    // Snapshot and tag projection are prepared locally, then committed
+    // together so a failed allocation cannot split them.
+    std::shared_ptr<const contracts::Snapshot> next_snapshot;
+    if (changed) next_snapshot = contracts::Snapshot::from_sorted(std::move(rows));
+    std::set<std::string> next_tags;
+    if (!added_tags.empty()) {
+        next_tags = tags_;
+        next_tags.insert(added_tags.begin(), added_tags.end());
+    }
+    if (changed) snapshot_ = std::move(next_snapshot);
+    if (!added_tags.empty()) tags_ = std::move(next_tags);
 }
 
 void TorrentStore::apply_remove_tags(const std::vector<contracts::TorrentId>& ids,
                                      const std::vector<std::string>& tags) {
     std::lock_guard<std::mutex> lock(mutex_);
-    auto next = std::make_shared<contracts::Snapshot>(*snapshot_);
+    RowVec rows = snapshot_->rows();
+    bool changed = false;
     for (const auto& id : ids) {
-        auto it = next->find(id);
-        if (it == next->end()) continue;
-        for (const auto& tag : tags) it->second.tags.erase(tag);
+        auto it = row_lower_bound(rows, id);
+        if (it == rows.end() || (*it)->id != id) continue;
+        bool touched = false;
+        for (const auto& tag : tags) {
+            if ((*it)->tags.contains(tag)) touched = true;
+        }
+        if (!touched) continue;
+        contracts::Torrent copy = (*it)->clone();
+        for (const auto& tag : tags) copy.tags.erase(tag);
+        *it = make_record(std::move(copy));
+        changed = true;
     }
-    snapshot_ = std::move(next);
+    if (changed) snapshot_ = contracts::Snapshot::from_sorted(std::move(rows));
 }
 
 void TorrentStore::apply_set_category(const std::vector<contracts::TorrentId>& ids, const std::string& category) {
     std::lock_guard<std::mutex> lock(mutex_);
-    auto next = std::make_shared<contracts::Snapshot>(*snapshot_);
+    RowVec rows = snapshot_->rows();
+    bool changed = false;
     for (const auto& id : ids) {
-        auto it = next->find(id);
-        if (it != next->end()) it->second.category = category;
+        auto it = row_lower_bound(rows, id);
+        if (it == rows.end() || (*it)->id != id) continue;
+        if ((*it)->category == category) continue;
+        contracts::Torrent copy = (*it)->clone();
+        copy.category = category;
+        *it = make_record(std::move(copy));
+        changed = true;
     }
-    if (!category.empty()) categories_.insert(category);
-    snapshot_ = std::move(next);
+    // Prepare snapshot and category projection locally before committing
+    // either one (strong exception safety).
+    std::shared_ptr<const contracts::Snapshot> next_snapshot;
+    if (changed) next_snapshot = contracts::Snapshot::from_sorted(std::move(rows));
+    std::set<std::string> next_categories;
+    const bool add_category = !category.empty() && !categories_.contains(category);
+    if (add_category) {
+        next_categories = categories_;
+        next_categories.insert(category);
+    }
+    if (changed) snapshot_ = std::move(next_snapshot);
+    if (add_category) categories_ = std::move(next_categories);
 }
 
 void TorrentStore::apply_set_download_limit(const std::vector<contracts::TorrentId>& ids,
                                              std::int64_t bytes_per_second) {
     std::lock_guard<std::mutex> lock(mutex_);
-    auto next = std::make_shared<contracts::Snapshot>(*snapshot_);
+    RowVec rows = snapshot_->rows();
     const std::int64_t limit = bytes_per_second < 0 ? 0 : bytes_per_second;
+    bool changed = false;
     for (const auto& id : ids) {
-        auto it = next->find(id);
-        if (it != next->end()) it->second.dl_limit = limit;
+        auto it = row_lower_bound(rows, id);
+        if (it == rows.end() || (*it)->id != id) continue;
+        if ((*it)->dl_limit == limit) continue;
+        contracts::Torrent copy = (*it)->clone();
+        copy.dl_limit = limit;
+        *it = make_record(std::move(copy));
+        changed = true;
     }
-    snapshot_ = std::move(next);
+    if (changed) snapshot_ = contracts::Snapshot::from_sorted(std::move(rows));
 }
 
 void TorrentStore::apply_add_category(const std::string& category) {
@@ -190,23 +315,59 @@ void TorrentStore::apply_add_category(const std::string& category) {
 void TorrentStore::apply_delete_tags(const std::vector<std::string>& tags) {
     if (tags.empty()) return;
     std::lock_guard<std::mutex> lock(mutex_);
-    auto next = std::make_shared<contracts::Snapshot>(*snapshot_);
+    std::set<std::string> erased;
     for (const auto& tag : tags) {
-        if (tag.empty()) continue;
-        tags_.erase(tag);
-        for (auto& [id, torrent] : *next) {
-            (void)id;
-            torrent.tags.erase(tag);
+        if (!tag.empty()) erased.insert(tag);
+    }
+    if (erased.empty()) return;
+    RowVec rows = snapshot_->rows();
+    bool changed = false;
+    for (auto& ref : rows) {
+        bool hit = false;
+        for (const auto& tag : erased) {
+            if (ref->tags.contains(tag)) {
+                hit = true;
+                break;
+            }
+        }
+        if (!hit) continue;
+        contracts::Torrent copy = ref->clone();
+        for (const auto& tag : erased) copy.tags.erase(tag);
+        ref = make_record(std::move(copy));
+        changed = true;
+    }
+    // Rows and the tag projection are prepared locally, then committed
+    // together; a call that hits no record publishes nothing.
+    std::shared_ptr<const contracts::Snapshot> next_snapshot;
+    if (changed) next_snapshot = contracts::Snapshot::from_sorted(std::move(rows));
+    bool tags_changed = false;
+    for (const auto& tag : erased) {
+        if (tags_.contains(tag)) {
+            tags_changed = true;
+            break;
         }
     }
-    snapshot_ = std::move(next);
+    std::set<std::string> next_tags;
+    if (tags_changed) {
+        next_tags = tags_;
+        for (const auto& tag : erased) next_tags.erase(tag);
+    }
+    if (changed) snapshot_ = std::move(next_snapshot);
+    if (tags_changed) tags_ = std::move(next_tags);
 }
 
 void TorrentStore::apply_remove(const std::vector<contracts::TorrentId>& ids) {
     std::lock_guard<std::mutex> lock(mutex_);
-    auto next = std::make_shared<contracts::Snapshot>(*snapshot_);
-    for (const auto& id : ids) next->erase(id);
-    snapshot_ = std::move(next);
+    RowVec rows = snapshot_->rows();
+    bool changed = false;
+    for (const auto& id : ids) {
+        auto it = row_lower_bound(rows, id);
+        if (it != rows.end() && (*it)->id == id) {
+            rows.erase(it);
+            changed = true;
+        }
+    }
+    if (changed) snapshot_ = contracts::Snapshot::from_sorted(std::move(rows));
 }
 
 void TorrentStore::clear() {

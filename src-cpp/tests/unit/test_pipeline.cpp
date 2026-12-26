@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
     CHECK_EQ(writes.last_hashes.size(), static_cast<std::size_t>(1));
     if (!writes.last_tags.empty()) CHECK_EQ(writes.last_tags[0], std::string("cpp-baseline-rule"));
     const auto snap = store.snapshot();
-    CHECK(snap->at("aaa").tags.contains("cpp-baseline-rule"));
+    CHECK(snap->at("aaa")->tags.contains("cpp-baseline-rule"));
 
     // Incremental update: unchanged existing torrent (aaa) is not "added"; bbb is new; ccc removed.
     qb.mode = 1;
@@ -187,8 +187,8 @@ int main(int argc, char** argv) {
     CHECK(order.added == std::vector<std::string>{"bbb"});
     CHECK(order.removed == std::vector<std::string>{"ccc"});
     CHECK_EQ(writes.calls, calls_before + 1);
-    CHECK_EQ(store.snapshot()->at("bbb").tags.contains("cpp-baseline-rule"), true);
-    CHECK_EQ(store.snapshot()->find("ccc") == store.snapshot()->end(), true);
+    CHECK_EQ(store.snapshot()->at("bbb")->tags.contains("cpp-baseline-rule"), true);
+    CHECK(!store.snapshot()->find("ccc"));
 
     // Full update snapshot: every torrent in the snapshot is processed as (re)discovered.
     qb.mode = 2;
@@ -199,8 +199,8 @@ int main(int argc, char** argv) {
     CHECK(qb.files_requested.empty());
     CHECK(qb.trackers_requested.empty());
     CHECK(order.added == (std::vector<std::string>{"aaa", "ddd"}));
-    CHECK_EQ(store.snapshot()->find("bbb") == store.snapshot()->end(), true);
-    CHECK_EQ(store.snapshot()->at("ddd").tags.contains("cpp-baseline-rule"), true);
+    CHECK(!store.snapshot()->find("bbb"));
+    CHECK_EQ(store.snapshot()->at("ddd")->tags.contains("cpp-baseline-rule"), true);
 
     // On-demand detail consumer: enabled maintenance requests files only for new torrents;
     // detail failure is swallowed by maintenance, a throwing subscriber is isolated by StageBoard,
@@ -238,6 +238,6 @@ int main(int argc, char** argv) {
     auto_qb::sync_pipeline::SyncPipeline dry_pipeline(qb, dry_store, dry_board);
     dry_pipeline.run_once(true);
     CHECK_EQ(dry_writes.calls, 0);
-    CHECK(dry_store.snapshot()->at("aaa").tags.empty());
+    CHECK(dry_store.snapshot()->at("aaa")->tags.empty());
     return auto_qb::test::finish("pipeline");
 }

@@ -65,7 +65,7 @@ contracts::SyncResult SyncPipeline::run_once(bool dry_run) {
     const auto before = store_.snapshot();
     std::vector<std::string> added;
     for (const auto& [id, torrent] : result.torrents) {
-        if (result.full_update || before->find(id) == before->end()) added.push_back(id);
+        if (result.full_update || !before->find(id)) added.push_back(id);
     }
     std::sort(added.begin(), added.end());
     store_.apply_sync(result);

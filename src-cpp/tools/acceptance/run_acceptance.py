@@ -65,9 +65,20 @@ FULL_THRESHOLDS = {
     "state_p95_ms": ("<=200 ms", 200, "max"),
     "cpu_percent_one_core": ("<=1%", 1, "max"),
 }
-RULES_THRESHOLDS = {
-    "tags_per_s_conservative": (">=200 tasks/s", 200, "min"),
-}
+# D1 dual thresholds: default config (2 s tick, 20 tasks/tick) must stay between
+# the same-machine Python baseline (3.58 tasks/s) and the nominal 10 tasks/s
+# ceiling; the envelope config (1 s tick, max_tasks_per_tick=500) needs >= 200.
+RULES_THRESHOLDS = [
+    ("tags_per_s_conservative", ">=200 tasks/s (envelope)", 200, "min"),
+]
+ENVELOPE_RULES_THRESHOLDS = RULES_THRESHOLDS
+DEFAULT_RULES_THRESHOLDS = [
+    ("tags_per_s_default", ">=3.58 tasks/s (D1 default floor)", 3.58, "min"),
+    ("tags_per_s_default", "<=10 tasks/s (D1 nominal ceiling)", 10, "max"),
+]
+TICK_DRIFT_THRESHOLDS = [
+    ("max_drift_ms", "<=1000 ms (real-machine tick drift)", 1000, "max"),
+]
 ACCEPTANCE_GATE_NOTE = (
     "Native C++ acceptance remains BLOCKED. 5000-seed RSS, /api/state p95, "
     "steady CPU and rule throughput thresholds are recorded for comparison only "
@@ -246,9 +257,15 @@ def cpu_seconds(pid: int) -> float:
 
 
 def write_cfg(ctx: Context, case: Path, web_port: int, *, rules: bool,
-              token: str = "") -> Path:
+              token: str = "", default_rules: bool = False) -> Path:
     data = (case / "data").as_posix()
-    extra = b.rule_yaml(500) if rules else ""
+    if default_rules:
+        extra = b.rule_yaml(20)
+    else:
+        extra = b.rule_yaml(500) if rules else ""
+    # D1: envelope rules run at 1 s tick; the default-config tier keeps the
+    # frozen default 2 s tick / 2 s sync interval.
+    use_rules_tick = rules
     auth_yaml = (f"        token: \"{token}\"\n        skip_local_verify: false"
                  if token else "        skip_local_verify: true")
     text = f'''config:
@@ -259,8 +276,8 @@ def write_cfg(ctx: Context, case: Path, web_port: int, *, rules: bool,
         username: ""
         password: ""
     data_dir: "{data}"
-    main_tick: {('1S' if rules else '2S')}
-    sync_interval: {('1S' if rules else '2S')}
+    main_tick: {('1S' if use_rules_tick else '2S')}
+    sync_interval: {('1S' if use_rules_tick else '2S')}
     state_save_interval: 30S
     interval: 60S
     log:
@@ -280,11 +297,13 @@ def write_cfg(ctx: Context, case: Path, web_port: int, *, rules: bool,
     return cfg
 
 
-def start(ctx: Context, phase: str, web_port: int, *, rules: bool = False):
+def start(ctx: Context, phase: str, web_port: int, *, rules: bool = False,
+          default_rules: bool = False):
     case = ctx.work_dir / phase
     case.mkdir(parents=True, exist_ok=True)
     ctx.web_token = secrets.token_urlsafe(24)
-    cfg = write_cfg(ctx, case, web_port, rules=rules, token=ctx.web_token)
+    cfg = write_cfg(ctx, case, web_port, rules=rules, token=ctx.web_token,
+                    default_rules=default_rules)
     log = (case / "product.log").open("w+b")
     env = os.environ.copy()
     if os.name == "nt":
@@ -460,7 +479,54 @@ def phase_full(ctx: Context) -> dict:
     return stats
 
 
-def phase_rules(ctx: Context) -> dict:
+def measure_tick_drift(base: str, token: str, *, period_s: float, duration_s: float,
+                       poll_interval: float = 0.25) -> dict:
+    """Real-machine tick drift: poll /api/status search_rev transitions against main_tick.
+
+    Polls /api/status (not the full /api/state body), and the caller runs this
+    window after the throughput measurement so polling CPU cost cannot pollute
+    tags_per_s_*.  Note: before batch 5 (B4) /api/status still calls
+    state_snapshot() and builds the full row DOM per call (~tens of ms at 5000
+    seeds), hence the 0.25 s poll interval.
+
+    search_rev is state_revision() = qB sync rid: it advances when a main tick
+    picks up changed qB data.  After C1 consumes the per-tick task budget, the
+    default-config rules phase changes qB data on every tick, so the rid
+    transition interval tracks the main tick period; before C1 the rules pump
+    runs inline and search_rev does not advance (intervals=0 -> NOT_MEASURED,
+    recorded as-is).  A proxy metric, not a direct tick counter.
+    """
+    changes: list[float] = []
+    last_rid = None
+    last_change = None
+    t_end = time.perf_counter() + duration_s
+    while time.perf_counter() < t_end:
+        try:
+            j = http_json(base + "/api/status", timeout=5, token=token)
+            rid = j.get("search_rev") if isinstance(j, dict) else None
+        except Exception:  # noqa: BLE001 - transient poll failure, retry
+            rid = None
+        now = time.perf_counter()
+        if rid is not None and rid != last_rid:
+            if last_change is not None:
+                changes.append(now - last_change)
+            last_rid = rid
+            last_change = now
+        time.sleep(poll_interval)
+    intervals_ms = [round(c * 1000.0, 2) for c in changes]
+    expected_ms = period_s * 1000.0
+    drifts = [abs(i - expected_ms) for i in intervals_ms]
+    return {
+        "period_ms": expected_ms,
+        "intervals": len(intervals_ms),
+        "max_drift_ms": round(max(drifts), 2) if drifts else None,
+        "median_drift_ms": round(sorted(drifts)[len(drifts) // 2], 2) if drifts else None,
+        "tail_intervals_ms": intervals_ms[-10:],
+    }
+
+
+def _measure_rules_phase(ctx: Context, phase: str, *, default_rules: bool,
+                         drift_seconds: float = 0.0) -> dict:
     """Rule throughput on the existing 5000 seeds, with clean rule tag/data."""
     try:
         ctx.qb._call(
@@ -472,8 +538,11 @@ def phase_rules(ctx: Context) -> dict:
         print(f"[..] removeTags skipped: {exc}", file=sys.stderr)
     time.sleep(1)
     proc = log = None
+    drift: dict = {}
     try:
-        proc, log, startup, base = start(ctx, "rules", app.free_port(), rules=True)
+        proc, log, startup, base = start(ctx, phase, app.free_port(),
+                                         rules=not default_rules,
+                                         default_rules=default_rules)
         t_start = time.perf_counter()
         sync_count, sync_elapsed = wait_status_count(base, 5000, 180, token=ctx.web_token)
         timeline: list[list[float]] = []
@@ -510,12 +579,38 @@ def phase_rules(ctx: Context) -> dict:
             "first_tag_s": round(first_nonzero - t_start, 3) if first_nonzero else None,
             "last_tag_s": round(last_t - t_start, 3) if last_t else None,
             "timeline_tail": timeline[-10:],
+            "profile": "default" if default_rules else "envelope",
         }
+        if default_rules:
+            stats["tags_per_s_default"] = stats["tags_per_s_conservative"]
+        if drift_seconds > 0:
+            # Measured after the throughput window: polling /api/status still
+            # builds the full state snapshot before B4 lands, so any polling
+            # CPU cost must not pollute tags_per_s_*.
+            drift = measure_tick_drift(
+                base, ctx.web_token,
+                period_s=(2.0 if default_rules else 1.0),
+                duration_s=drift_seconds,
+            )
     finally:
         if proc is not None:
             stop_proc(proc, log)
-    print("RULES", json.dumps(stats, ensure_ascii=False), flush=True)
+    if drift:
+        stats["tick_drift"] = drift
+    print("RULES" if not default_rules else "RULES_DEFAULT",
+          json.dumps(stats, ensure_ascii=False), flush=True)
     return stats
+
+
+def phase_rules(ctx: Context) -> dict:
+    """Envelope-config rule throughput (1 s tick, max_tasks_per_tick=500)."""
+    return _measure_rules_phase(ctx, "rules", default_rules=False)
+
+
+def phase_rules_default(ctx: Context) -> dict:
+    """D1 default-config rule throughput (2 s tick, 20 tasks/tick) + tick drift."""
+    return _measure_rules_phase(ctx, "rules_default", default_rules=True,
+                                drift_seconds=20.0)
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -74,7 +74,7 @@ struct RuleState {
 class MemoryRuleStateSlice : public contracts::StateSlice<RuleState> {
 public:
     RuleState get() const override { return state_; }
-    void set(RuleState value) override { state_ = std::move(value); }
+    void set(const RuleState& value) override { state_ = value; }
     const RuleState& peek() const { return state_; }
 
 private:
@@ -172,7 +172,7 @@ private:
                                                               const contracts::RuleActionView& action,
                                                               contracts::Torrent& torrent, const std::string& hash,
                                                               bool dry_run, double now);
-    void baseline_torrent(const std::string& hash, const contracts::Torrent& torrent);
+    void baseline_torrent(const std::string& hash, contracts::TorrentRef torrent);
     void cleanup_hash(const std::string& hash);
     [[nodiscard]] bool interval_due_for(const contracts::RuleView& rule, const std::string& hash, double now) const;
     void schedule_interval(const std::string& rule_key, const std::string& hash, double due);
@@ -188,7 +188,9 @@ private:
     std::function<Clock::time_point()> compat_clock_;
     std::function<double()> wall_clock_;
 
-    std::map<std::string, contracts::Torrent> known_torrents_;
+    // A4: the rule pump keeps shared handles into the published snapshot
+    // instead of a second private copy of every record.
+    std::map<std::string, contracts::TorrentRef> known_torrents_;
     std::map<std::string, std::string> baseline_state_;
     std::map<std::string, std::set<std::string>> baseline_tags_;
     std::map<std::string, std::string> baseline_category_;

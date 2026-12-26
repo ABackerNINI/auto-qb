@@ -185,7 +185,7 @@ public:
     SpeedCurveState state;
 
     SpeedCurveState get() const override { return state; }
-    void set(SpeedCurveState value) override { state = std::move(value); }
+    void set(const SpeedCurveState& value) override { state = value; }
     bool save(const SpeedCurveState& value, std::string* error) override {
         ++save_count;
         if (fail_save) {

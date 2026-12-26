@@ -136,7 +136,7 @@ public:
         torrent.state = "downloading";
         torrent.tags.insert("movies");
         torrent.tags.insert("site-x");
-        result.torrents["hash-a"] = torrent;
+        result.torrents["hash-a"] = std::move(torrent);
 
         Torrent second;
         second.id = "hash-b";
@@ -147,7 +147,7 @@ public:
         second.state = "pausedDL";
         second.tags.insert("tv");
         second.tags.insert("zE01");
-        result.torrents["hash-b"] = second;
+        result.torrents["hash-b"] = std::move(second);
 
         result.categories["Movies"] = "/movies";
         result.categories["TV"] = "/tv";
@@ -385,7 +385,7 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
     orphan.name = "Orphan Category";
     orphan.category = "Orphan";
     orphan.state = "pausedDL";
-    missing_path_sync.torrents["hash-orphan"] = orphan;
+    missing_path_sync.torrents["hash-orphan"] = std::move(orphan);
     store.apply_sync(missing_path_sync);
     const WebJson missing_categories =
         get_json_via_http(web, "/api/categories");

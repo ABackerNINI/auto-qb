@@ -242,7 +242,7 @@ private:
     bool is_active_download(const contracts::Torrent& torrent) const;
     bool valid_for_representative(const contracts::Torrent& torrent) const;
     bool has_missing_tag(const contracts::Torrent& torrent) const;
-    std::vector<contracts::Torrent> members_of(const GroupKey& key) const;
+    std::vector<contracts::TorrentRef> members_of(const GroupKey& key) const;
     bool size_mismatch(const GroupKey& key) const;
     void mark_dirty(const GroupKey& key);
     void record_stats_for_assignment(const GroupKey& key, bool was_auto, bool dry_run);

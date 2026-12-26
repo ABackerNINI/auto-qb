@@ -309,7 +309,7 @@ public:
             data.at("speed_limit_curve").dump());
     }
 
-    void set(speed_policy::SpeedCurveState value) override {
+    void set(const speed_policy::SpeedCurveState& value) override {
         ledger_.data()["speed_limit_curve"] =
             nlohmann::ordered_json::parse(speed_policy::serialize_speed_curve_state(value));
     }
@@ -341,7 +341,7 @@ public:
         return fuse::parse_fuse_state(data.at(fuse::kStateKey).dump());
     }
 
-    void set(fuse::FuseState value) override {
+    void set(const fuse::FuseState& value) override {
         ledger_.data()[fuse::kStateKey] =
             nlohmann::ordered_json::parse(fuse::serialize_fuse_state(value));
     }
@@ -382,7 +382,7 @@ public:
         return transfer::parse_transfer_state(data.at(transfer::kStateKey).dump());
     }
 
-    void set(transfer::TransferState value) override {
+    void set(const transfer::TransferState& value) override {
         ledger_.data()[transfer::kStateKey] =
             nlohmann::ordered_json::parse(transfer::serialize_transfer_state(value));
     }
@@ -801,10 +801,10 @@ AppWebReadModelDeps make_store_deps(
         std::map<std::string, std::size_t> counts;
         std::map<std::string, std::vector<std::string>> member_hashes;
         if (const auto records = store.snapshot()) {
-            for (const auto& [hash, torrent] : *records) {
+            for (const auto& torrent : *records) {
                 if (!torrent.category.empty()) {
                     ++counts[torrent.category];
-                    member_hashes[torrent.category].push_back(hash);
+                    member_hashes[torrent.category].push_back(torrent.id);
                 }
             }
         }
@@ -832,8 +832,7 @@ AppWebReadModelDeps make_store_deps(
     deps.torrents = [&store]() -> contracts::WebJson {
         contracts::WebJson rows = contracts::WebJson::array();
         if (const auto records = store.snapshot()) {
-            for (const auto& [hash, torrent] : *records) {
-                (void)hash;
+            for (const auto& torrent : *records) {
                 rows.push_back(torrent_to_web_json(torrent));
             }
         }

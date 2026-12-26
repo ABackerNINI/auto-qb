@@ -7,9 +7,9 @@
 <title>C++ 验收性能攻坚：四项未达标指标的根因、方案评估与分批实施计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="cpp-acceptance-perf">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-26-0713">
-<meta name="doc-updated" content="26-12-26-2344">
+<meta name="doc-updated" content="26-12-27-0359">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-26-0713-cpp-acceptance-perf.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html, memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml, memory-bank/plans/26-12-25-2319-plan-cpp-build-pipeline.html, memory-bank/reports/26-12-25-2140-report-cpp-core-rewrite-handoff.html, memory-bank/issues/26-12-26-0715-bug-cpp-sync-subscriber-exception-isolation.html, memory-bank/issues/26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson.html">
 <style>
@@ -76,7 +76,7 @@
 <h1>C++ 验收性能攻坚：四项未达标指标的根因、方案评估与分批实施计划</h1>
 <p class="lede">本篇只回答: C++ 版在 5000 种子档的四项硬指标（常驻内存、<code>/api/state</code> p95、稳态 CPU、规则吞吐）为什么不达标，以及按什么顺序、把哪些实现改成什么样。每个候选方案都按性能复杂度、代价、代码复杂度、可维护性四项评估，采纳与否决都留痕。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-26-0713 · <b>doc-updated</b> 26-12-26-2344 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-26-0713 · <b>doc-updated</b> 26-12-27-0359 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令（2026-12-26）：对主计划 acceptance 做性能攻坚，先诊断、再经 grilling 出修改计划 · 诊断 = 代码走查（提交 <code>393de671</code>）+ 仓库外微基准（同一台开发机，MSVC /O2）· 三轮 grilling（Q1–Q22），结论见 §06
 </div>
 
@@ -222,10 +222,10 @@
 <table>
 <tr><th>探针</th><th>当前实测</th><th>起步预算（批次 0）</th><th>收紧后预算</th><th>优化后期望</th><th>何时收紧</th></tr>
 <tr><td>快照发布（增量同步应用一次，加每个写入口各一次；5000 种子）</td><td>52.55 ms（整份深拷贝）</td><td>≤ 200 ms</td><td>≤ 5 ms</td><td>约 0.05 ms</td><td>批次 1</td></tr>
-<tr><td>规则泵空转一轮（5000 种子、假 qB、无到期任务）</td><td>约 59.60 ms（按值 <code>find</code>）</td><td>≤ 200 ms</td><td>批次 1 实测后按期望值的 10 倍定：余量过大下调、不足上调；期望值填上之前不预设数值</td><td>批次 1 实测后填</td><td>批次 1</td></tr>
+<tr><td>规则泵空转一轮（5000 种子、假 qB、无到期任务）</td><td>约 59.60 ms（按值 <code>find</code>）</td><td>≤ 200 ms</td><td>≤ 50 ms（10 × 期望 4.5 ms）</td><td>约 4.5 ms</td><td>批次 1</td></tr>
 <tr><td>规则单任务的本地开销（假 qB）</td><td>约 52.6 ms（写后的整份拷贝）</td><td>≤ 200 ms</td><td>≤ 10 ms</td><td>约 0.1 ms</td><td>批次 1；批次 4 复核</td></tr>
-<tr><td>记录与快照体积（apply_sync 5000 条后的堆分配计数）</td><td>每种子 66 次、4080 B</td><td>≤ 80 次、≤ 5000 B</td><td>≤ 16 次、≤ 1020 B</td><td>13 次、848 B</td><td>批次 1</td></tr>
-<tr><td><code>/api/state</code> 正文序列化（从快照到正文一步，不含增量跟踪器；5000 行）</td><td>91.28 ms（构建行加 dump）</td><td>≤ 400 ms</td><td>≤ 65 ms</td><td>约 6.5 ms</td><td>批次 2</td></tr>
+<tr><td>记录与快照体积（apply_sync 5000 条后的堆分配计数）</td><td>每种子 66 次、4080 B</td><td>≤ 80 次、≤ 5000 B</td><td>≤ 16 次、≤ 1360 B</td><td>11 次、1136 B</td><td>批次 1</td></tr>
+<tr><td><code>/api/state</code> 正文序列化（从快照到正文一步，不含增量跟踪器；5000 行）</td><td>91.28 ms（构建行加 dump）</td><td>≤ 700 ms（按本机实测 226ms 的 ≥3 倍起步规则；400ms 对应 91.28ms 微基准）</td><td>≤ 65 ms</td><td>约 6.5 ms</td><td>批次 2</td></tr>
 <tr><td><code>/api/state</code> 未命中路径端到端（含增量跟踪器；服务端耗时）</td><td>模型 272.72 ms；实测约 387 ms（p95 减去命中路径的 p50）</td><td>≤ 1500 ms</td><td>≤ 300 ms</td><td>约 30 ms</td><td>批次 5</td></tr>
 <tr><td>全量同步的解析加抽取（5000 种子，6.96 MiB 载荷）</td><td>323.02 ms</td><td>≤ 1500 ms</td><td>≤ 700 ms</td><td>约 70 ms（估算：按 torrents/info 实测加速比约 4.7 倍（106.0 → 22.7 ms）折算：323.02 / 4.7 ≈ 69 ms；批次 6 落地后用实测替换）</td><td>批次 6</td></tr>
 </table>
@@ -315,6 +315,8 @@
   <li><span class="tag">R0 · 26-12-26-0713</span> 初版。来源：用户指令，对主计划 acceptance 做性能攻坚。要点：五条根因定到文件与行号并量化；四组方案的采纳与否决逐项评估；八个批次与七条探针预算；三轮 grilling 的 D1 到 D21 与默认项 1 到 12。</li>
   <li><span class="tag">R1 · 26-12-26-0907</span> D22: 内存 40% 子句以主计划的 Python 基线定标(用户 2026-12-26 拍板), 初版待裁决项 P1 结转; D20 注明批次顺序不调; 订正 reannounce 缺口的归属(规则动作对齐缺口, 不在 webui-parity 范围)</li>
   <li><span class="tag">R2 · 26-12-26-2344</span> 结构共享与类型级免拷贝落计划: D23 读接口 TorrentRef / Torrent 删拷贝只留 clone() / make_shared&lt;const Torrent&gt; 出生即 const / static_assert 守卫; D24 结构共享路线与 immer 否决理由(§03 A2‴); §01 设计底线加类型级免拷贝; §03 A2 壳改 TorrentRef 数组(1 元素 16 B), 新增 A5; §04 批次 1 补内容与编译期验收</li>
+  <li><span class="tag">R3 · 26-12-27-0302</span> 探针表 state_body_serialize 起步预算按本机实测 226ms 的 3 倍规则改 700ms (原 400ms 对应 91.28ms 微基准)</li>
+  <li><span class="tag">R4 · 26-12-27-0359</span> 批次 1 探针预算按本机实测落表: rule_pump_idle 期望约 4.5 ms 预算 50 ms (10x 期望); record_snapshot_size 期望 11 次 1136 B 预算 16 次 1360 B (原期望 13 次 848 B 预算 1020 B 是估算, 未计 MSVC std::set 头节点 2x64 B 每次 Torrent 构造/移动)</li>
 </ul>
 
 </div>

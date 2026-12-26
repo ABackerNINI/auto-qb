@@ -182,7 +182,7 @@ int main() {
         t.hash_v1 = id;
         t.name = id;
         if (id == "H4") t.tags.insert("zE1");
-        initial.torrents[id] = t;
+        initial.torrents[id] = std::move(t);
     }
     store.apply_sync(initial);
     qb.files["H1"] = {file("Show.S01E01.mkv")};
@@ -229,7 +229,7 @@ int main() {
         auto_qb::contracts::Torrent t;
         t.id = id;
         t.hash_v1 = id;
-        failing_initial.torrents[id] = t;
+        failing_initial.torrents[id] = std::move(t);
     }
     failing_store.apply_sync(failing_initial);
     FakeWrites failing_writes;
@@ -266,12 +266,12 @@ int main() {
     tag_torrent.hash_v1 = "T";
     tag_torrent.tracker = "https://tracker.example.com/announce";
     tag_torrent.tags = {"old-1", "sitetag"};
-    tag_sync.torrents["T"] = tag_torrent;
+    tag_sync.torrents["T"] = std::move(tag_torrent);
     auto_qb::contracts::Torrent tag_torrent2;
     tag_torrent2.id = "T2";
     tag_torrent2.hash_v1 = "T2";
     tag_torrent2.tracker = "https://tracker.example.com/announce";
-    tag_sync.torrents["T2"] = tag_torrent2;
+    tag_sync.torrents["T2"] = std::move(tag_torrent2);
     tag_store.apply_sync(tag_sync);
     FakeQb tag_qb;
     FakeWrites tag_writes(&tag_store);
@@ -321,7 +321,7 @@ int main() {
     auto_qb::contracts::Torrent cat_torrent;
     cat_torrent.id = "C";
     cat_torrent.hash_v1 = "C";
-    cat_sync.torrents["C"] = cat_torrent;
+    cat_sync.torrents["C"] = std::move(cat_torrent);
     cat_store.apply_sync(cat_sync);
     FakeWrites cat_writes(&cat_store);
     auto cat_config = std::make_shared<auto_qb::contracts::ConfigView>();
@@ -364,7 +364,7 @@ int main() {
         auto_qb::contracts::Torrent f16_torrent;
         f16_torrent.id = "N1";
         f16_torrent.hash_v1 = "N1";
-        f16_sync.torrents["N1"] = f16_torrent;
+        f16_sync.torrents["N1"] = std::move(f16_torrent);
         f16_store.apply_sync(f16_sync);
         FakeWrites f16_writes(&f16_store);
         auto f16_config = std::make_shared<auto_qb::contracts::ConfigView>();
@@ -411,7 +411,7 @@ int main() {
     global_torrent.id = "G";
     global_torrent.hash_v1 = "G";
     global_torrent.tags = {"zDrop", "zKeep", "usedOld"};
-    global_sync.torrents["G"] = global_torrent;
+    global_sync.torrents["G"] = std::move(global_torrent);
     global_sync.tags = {"zDrop", "zKeep", "orphanOld", "unusedOld"};
     global_store.apply_sync(global_sync);
     FakeWrites global_writes(&global_store);

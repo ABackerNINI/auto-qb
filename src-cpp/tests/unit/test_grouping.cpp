@@ -165,10 +165,10 @@ Torrent make_torrent(const std::string& id, const std::string& save_path, const 
     return t;
 }
 
-void sync_torrents(auto_qb::torrent_store::TorrentStore& store, const std::vector<Torrent>& torrents) {
+void sync_torrents(auto_qb::torrent_store::TorrentStore& store, std::initializer_list<Torrent> torrents) {
     auto_qb::contracts::SyncResult result;
     result.full_update = true;
-    for (const auto& t : torrents) result.torrents[t.id] = t;
+    for (const auto& t : torrents) result.torrents[t.id] = t.clone();
     store.apply_sync(result);
 }
 
@@ -415,8 +415,8 @@ int main() {
 
         // dry-run: port receives dry_run=true and performs zero actual writes.
         const auto writes_before = writes.actual_writes();
-        const auto tags_before = store.snapshot()->at("A1").tags;
-        const auto category_before = store.snapshot()->at("A1").category;
+        const auto tags_before = store.snapshot()->at("A1")->tags;
+        const auto category_before = store.snapshot()->at("A1")->category;
         BulkGroupRequest dry_req;
         dry_req.action = BulkGroupRequest::Action::Resume;
         dry_req.group_keys = {key_a};
@@ -425,8 +425,8 @@ int main() {
         CHECK(dry_result.ok);
         CHECK_EQ(writes.actual_writes(), writes_before);
         CHECK(!writes.records.empty() && writes.records.back().dry_run);
-        CHECK(store.snapshot()->at("A1").tags == tags_before);
-        CHECK_EQ(store.snapshot()->at("A1").category, category_before);
+        CHECK(store.snapshot()->at("A1")->tags == tags_before);
+        CHECK_EQ(store.snapshot()->at("A1")->category, category_before);
         CHECK_EQ(mod.view().stats.bulk_dry_runs, static_cast<std::size_t>(1));
         CHECK_EQ(mod.view().recent_actions.size(), static_cast<std::size_t>(9));
     }
@@ -475,14 +475,14 @@ int main() {
         CHECK_EQ(writes.count("pause", true), static_cast<std::size_t>(1));
         CHECK_EQ(writes.count("add_tags", true), static_cast<std::size_t>(1));
         CHECK(writes.records.back().tags == std::vector<std::string>({"MISSING"}));
-        CHECK(store.snapshot()->at("M1").tags.contains("MISSING"));
+        CHECK(store.snapshot()->at("M1")->tags.contains("MISSING"));
         CHECK_EQ(mod.view().stats.missing_pauses, static_cast<std::size_t>(1));
 
         mod.begin_round();
         const auto mismatch = mod.scan_group_missing(mismatch_key, false);
         CHECK(mismatch.status == MissingScanStatus::MissingActioned);
         CHECK(mismatch.size_mismatch);
-        CHECK_EQ(store.snapshot()->at("S1").tags.contains("MISSING"), true);
+        CHECK_EQ(store.snapshot()->at("S1")->tags.contains("MISSING"), true);
 
         // Undetermined probe -> conservative skip: no pause/tag, no transitional state.
         mod.begin_round();
@@ -669,7 +669,7 @@ int main() {
         mod.on_transitions(transition);
         CHECK_EQ(writes.count("pause", true), static_cast<std::size_t>(1));
         CHECK_EQ(writes.count("add_tags", true), static_cast<std::size_t>(1));
-        CHECK(store.snapshot()->at("U1").tags.contains("MISSING"));
+        CHECK(store.snapshot()->at("U1")->tags.contains("MISSING"));
 
         // Downloading -> missingFiles transition also triggers; persistent errored does not retrigger.
         auto_qb::torrent_store::TorrentStore store2;
@@ -900,15 +900,15 @@ int main() {
         CHECK_EQ(writes.count("pause", true), static_cast<std::size_t>(1));
         CHECK_EQ(writes.count("add_tags", true), static_cast<std::size_t>(1));
         CHECK(writes.records.back().tags == std::vector<std::string>({"LOST"}));
-        CHECK(store.snapshot()->at("L1").tags.contains("LOST"));
-        CHECK(!store.snapshot()->at("L1").tags.contains("MISSING"));
+        CHECK(store.snapshot()->at("L1")->tags.contains("LOST"));
+        CHECK(!store.snapshot()->at("L1")->tags.contains("MISSING"));
 
         // Conflict exclusion uses configured missing_tag (LOST), not hard-coded MISSING.
         auto_qb::torrent_store::TorrentStore conflict_store;
         FakeWrites conflict_writes;
         auto complete_tagged = make_torrent("C1", "C:/c", "stalledUP", 0);
         complete_tagged.tags.insert("LOST");
-        sync_torrents(conflict_store, {complete_tagged, make_torrent("C2", "C:/c", "downloading", 100)});
+        sync_torrents(conflict_store, {complete_tagged.clone(), make_torrent("C2", "C:/c", "downloading", 100)});
         GroupingModule conflict_mod(cfg_lost, conflict_store, conflict_writes, &qb);
         const GroupKey conflict_key = GroupingModule::group_key_of("C:/c", files_map({{"video.mkv", 10}}));
         conflict_mod.explicit_group("C1", conflict_key, files_map({{"video.mkv", 10}}));
@@ -945,7 +945,7 @@ int main() {
             }
             CHECK_EQ(w.count("pause", true), static_cast<std::size_t>(1));
             CHECK_EQ(w.count("add_tags", true), direct_tags);
-            CHECK_EQ(s.snapshot()->at("M1").tags.contains("LOST"), expect_store_tag);
+            CHECK_EQ(s.snapshot()->at("M1")->tags.contains("LOST"), expect_store_tag);
         };
         // Supported + Ok: maintenance owns tagging, no direct duplicate write.
         run_maint_case(auto_qb::contracts::RuleActionStatus::Ok, 0, true);
@@ -989,7 +989,7 @@ int main() {
         CHECK_EQ(recent.code, std::string("failed"));
         CHECK_EQ(recent.message, std::string("qb timeout"));
         CHECK_EQ(recent.expanded_count, static_cast<std::size_t>(2));
-        CHECK(!store.snapshot()->at("F1").tags.contains("bulk"));
+        CHECK(!store.snapshot()->at("F1")->tags.contains("bulk"));
         CHECK_EQ(writes.count("add_tags", true), static_cast<std::size_t>(1));
     }
 

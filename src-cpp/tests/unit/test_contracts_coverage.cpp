@@ -1,8 +1,11 @@
 #include "test_framework.hpp"
 
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "auto_qb/contracts/ports.hpp"
@@ -14,10 +17,64 @@ namespace {
 using namespace auto_qb::contracts;
 namespace rp = auto_qb::contracts::rule_parsing;
 
+// ---- Batch 1 (A3/A5/D23) compile-time guards -------------------------------------
+// Torrent is shared as immutable TorrentRef; implicit copies are deleted and
+// clone() is the only explicit copy entry.
+static_assert(!std::is_copy_constructible_v<Torrent>);
+static_assert(!std::is_copy_assignable_v<Torrent>);
+static_assert(std::is_move_constructible_v<Torrent>);
+static_assert(std::is_move_assignable_v<Torrent>);
+static_assert(std::is_same_v<TorrentRef, std::shared_ptr<const Torrent>>);
+
+// Public read-interface signatures, pinned item by item: returning Torrent by
+// value would turn one of these red at compile time.
+static_assert(std::is_same_v<decltype(std::declval<const TorrentReadModel&>().snapshot()),
+                             std::shared_ptr<const Snapshot>>);
+static_assert(std::is_same_v<decltype(std::declval<const TorrentReadModel&>().find(std::declval<const TorrentId&>())),
+                             TorrentRef>);
+static_assert(std::is_same_v<decltype(std::declval<const TorrentReadModel&>().all_categories()), std::set<std::string>>);
+static_assert(std::is_same_v<decltype(std::declval<const TorrentReadModel&>().all_tags()), std::set<std::string>>);
+static_assert(std::is_same_v<decltype(std::declval<const TorrentMutations&>().snapshot()),
+                             std::shared_ptr<const Snapshot>>);
+static_assert(std::is_same_v<decltype(std::declval<const Snapshot&>().find(std::declval<const TorrentId&>())),
+                             TorrentRef>);
+static_assert(std::is_same_v<decltype(std::declval<const Snapshot&>().at(std::declval<const TorrentId&>())),
+                             TorrentRef>);
+static_assert(std::is_same_v<decltype(std::declval<const Snapshot&>().contains(std::declval<const TorrentId&>())),
+                             bool>);
+static_assert(std::is_same_v<decltype(std::declval<const Snapshot&>().size()), std::size_t>);
+static_assert(std::is_same_v<decltype(std::declval<const Snapshot&>().empty()), bool>);
+static_assert(std::is_same_v<decltype(std::declval<const Snapshot&>().rows()), const std::vector<TorrentRef>&>);
+using SnapshotIter = Snapshot::const_iterator;
+static_assert(std::is_same_v<decltype(std::declval<const Snapshot&>().begin()), SnapshotIter>);
+static_assert(std::is_same_v<decltype(std::declval<const Snapshot&>().end()), SnapshotIter>);
+static_assert(std::is_same_v<decltype(*std::declval<const Snapshot&>().begin()), const Torrent&>);
+static_assert(std::is_same_v<decltype(std::declval<const SnapshotIter&>().operator->()), const Torrent*>);
+static_assert(std::is_same_v<decltype(std::declval<const SnapshotIter&>().ref()), const TorrentRef&>);
+
+// C4: state slices accept the committed state by const reference.
+template <typename T>
+constexpr bool state_slice_set_takes_const_ref() {
+    return std::is_same_v<decltype(&StateSlice<T>::set), void (StateSlice<T>::*)(const T&)>;
+}
+static_assert(state_slice_set_takes_const_ref<int>());
+static_assert(state_slice_set_takes_const_ref<std::string>());
+
+// D23: clone() is the only copy entry for a mutable working copy.
+static_assert(std::is_same_v<decltype(std::declval<const Torrent&>().clone()), Torrent>);
+static_assert(std::is_same_v<decltype(&Torrent::clone), Torrent (Torrent::*)() const>);
+
+// Snapshot factories hand out immutable snapshots; from_sorted validates the
+// already-sorted precondition at runtime.
+static_assert(std::is_same_v<decltype(Snapshot::from_sorted(std::declval<std::vector<TorrentRef>>())),
+                             std::shared_ptr<const Snapshot>>);
+static_assert(!std::is_copy_constructible_v<Snapshot>);
+static_assert(!std::is_copy_assignable_v<Snapshot>);
+
 class EmptyTorrentReadModel final : public TorrentReadModel {
 public:
     std::shared_ptr<const Snapshot> snapshot() const override { return nullptr; }
-    std::optional<Torrent> find(const TorrentId&) const override { return std::nullopt; }
+    TorrentRef find(const TorrentId&) const override { return nullptr; }
 };
 
 class EmptyTorrentMutations final : public TorrentMutations {
@@ -218,10 +275,105 @@ void test_rule_parsing_primitives() {
     CHECK_EQ(attrs.front(), std::string("is_downloading"));
 }
 
+TorrentRef make_snapshot_row(const std::string& id) {
+    Torrent t;
+    t.id = id;
+    t.name = "name-" + id;
+    return std::make_shared<const Torrent>(std::move(t));
+}
+
+void test_snapshot_shared_view_contract() {
+    Snapshot empty;
+    CHECK(empty.empty());
+    CHECK_EQ(empty.size(), 0U);
+    CHECK(empty.find("missing") == nullptr);
+    CHECK(!empty.contains("missing"));
+    CHECK(empty.begin() == empty.end());
+    bool threw = false;
+    try {
+        (void)empty.at("missing");
+    } catch (const std::out_of_range&) {
+        threw = true;
+    }
+    CHECK(threw);
+
+    // Rows are ordered by record id regardless of insertion order.
+    Snapshot snap(std::vector<TorrentRef>{make_snapshot_row("b"), make_snapshot_row("a"), make_snapshot_row("c")});
+    CHECK_EQ(snap.size(), static_cast<std::size_t>(3));
+    std::vector<std::string> ids;
+    for (const Torrent& t : snap) ids.push_back(t.id);
+    CHECK(ids == std::vector<std::string>({"a", "b", "c"}));
+    CHECK_EQ(snap.find("b")->name, std::string("name-b"));
+    CHECK(snap.contains("c"));
+    CHECK(!snap.contains("d"));
+    CHECK_EQ(snap.at("a")->name, std::string("name-a"));
+    // Iteration and lookups hand out the shared record itself, not a copy.
+    CHECK(snap.at("a") == snap.find("a"));
+    CHECK(snap.at("a").get() == &*snap.begin());
+
+    bool duplicate_rejected = false;
+    try {
+        Snapshot bad(std::vector<TorrentRef>{make_snapshot_row("x"), make_snapshot_row("x")});
+        (void)bad;
+    } catch (const std::invalid_argument&) {
+        duplicate_rejected = true;
+    }
+    CHECK(duplicate_rejected);
+
+    bool null_rejected = false;
+    try {
+        Snapshot bad(std::vector<TorrentRef>{make_snapshot_row("y"), nullptr});
+        (void)bad;
+    } catch (const std::invalid_argument&) {
+        null_rejected = true;
+    }
+    CHECK(null_rejected);
+}
+
+void test_snapshot_from_sorted_contract() {
+    auto none = Snapshot::from_sorted({});
+    CHECK(none != nullptr);
+    CHECK(none->empty());
+    CHECK_EQ(none->size(), 0U);
+    CHECK(none->begin() == none->end());
+    CHECK(none->find("a") == nullptr);
+
+    auto from_sorted = Snapshot::from_sorted(
+        std::vector<TorrentRef>{make_snapshot_row("a"), make_snapshot_row("b"), make_snapshot_row("c")});
+    CHECK_EQ(from_sorted->size(), 3U);
+    std::vector<std::string> ids;
+    for (const Torrent& t : *from_sorted) ids.push_back(t.id);
+    CHECK(ids == std::vector<std::string>({"a", "b", "c"}));
+    CHECK_EQ(from_sorted->find("b")->name, std::string("name-b"));
+    CHECK_EQ(from_sorted->at("c")->name, std::string("name-c"));
+    CHECK(from_sorted->at("a").get() == &*from_sorted->begin());
+
+    // Equivalence with the sorting constructor on already-sorted input.
+    Snapshot sorted_ctor(
+        std::vector<TorrentRef>{make_snapshot_row("a"), make_snapshot_row("b"), make_snapshot_row("c")});
+    CHECK_EQ(sorted_ctor.size(), from_sorted->size());
+    CHECK_EQ(sorted_ctor.find("b")->name, from_sorted->find("b")->name);
+
+    auto rejects = [](std::vector<TorrentRef> rows) {
+        try {
+            (void)Snapshot::from_sorted(std::move(rows));
+            return false;
+        } catch (const std::invalid_argument&) {
+            return true;
+        }
+    };
+    // The no-sort factory checks its precondition at runtime, Release included.
+    CHECK(rejects(std::vector<TorrentRef>{make_snapshot_row("b"), make_snapshot_row("a")}));
+    CHECK(rejects(std::vector<TorrentRef>{make_snapshot_row("a"), make_snapshot_row("a")}));
+    CHECK(rejects(std::vector<TorrentRef>{make_snapshot_row("a"), nullptr}));
+}
+
 }  // namespace
 
 int main() {
     test_contract_defaults_and_errors();
     test_rule_parsing_primitives();
+    test_snapshot_shared_view_contract();
+    test_snapshot_from_sorted_contract();
     return auto_qb::test::failures() == 0 ? 0 : 1;
 }

@@ -35,16 +35,18 @@ using auto_qb::fuse::kStatusReleased;
 using auto_qb::fuse::kStatusTriggered;
 
 struct FakeTorrents final : TorrentReadModel {
-    Snapshot values;
+    std::map<TorrentId, auto_qb::contracts::TorrentRef> values;
 
     std::shared_ptr<const Snapshot> snapshot() const override {
-        return std::make_shared<Snapshot>(values);
+        std::vector<auto_qb::contracts::TorrentRef> rows;
+        rows.reserve(values.size());
+        for (const auto& [id, ref] : values) rows.push_back(ref);
+        return std::make_shared<Snapshot>(std::move(rows));
     }
 
-    std::optional<Torrent> find(const TorrentId& id) const override {
-        auto it = values.find(id);
-        if (it == values.end()) return std::nullopt;
-        return it->second;
+    auto_qb::contracts::TorrentRef find(const TorrentId& id) const override {
+        const auto it = values.find(id);
+        return it == values.end() ? nullptr : it->second;
     }
 };
 
@@ -142,7 +144,7 @@ struct CountingSlice final : FuseStateSlice {
         return initial;
     }
 
-    void set(FuseState value) override { saved = std::move(value); }
+    void set(const FuseState& value) override { saved = value; }
 
     bool save(const FuseState& value, std::string* out_error = nullptr) override {
         ++save_calls;
@@ -212,7 +214,8 @@ struct Harness {
     }
 
     void put(Torrent torrent) {
-        torrents->values[torrent.id] = std::move(torrent);
+        const TorrentId id = torrent.id;
+        torrents->values[id] = std::make_shared<const Torrent>(std::move(torrent));
     }
 
     void remove(const std::string& hash) { torrents->values.erase(hash); }

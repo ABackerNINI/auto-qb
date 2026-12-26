@@ -229,7 +229,7 @@ bool MaintenanceModule::set_category(const contracts::TorrentId& id, const std::
                                      bool dry_run) {
     if (torrents_ == nullptr || writes_ == nullptr) return false;
     const auto torrent = torrents_->find(id);
-    if (!torrent.has_value()) return false;
+    if (!torrent) return false;
     const std::string old_category = torrent->category;
     if (old_category == category) return false;
     bool can_update_previous = false;
@@ -259,7 +259,7 @@ bool MaintenanceModule::handle_maintenance(const contracts::TorrentId& id, bool 
     const auto cfg = config_();
     if (!cfg) return false;
     const auto torrent = torrents_->find(id);
-    if (!torrent.has_value()) return false;
+    if (!torrent) return false;
     const auto tracker_conf = match_tracker(*cfg, torrent->tracker);
     if (!tracker_conf.has_value()) return false;
     bool acted = false;
@@ -268,14 +268,14 @@ bool MaintenanceModule::handle_maintenance(const contracts::TorrentId& id, bool 
     if (recheck_tags && on_change) external_tag_changes_.erase(id);
     if (recheck_tags) {
         // Re-read before each phase so prior local store mutations are reflected.
-        if (const auto fresh = torrents_->find(id); fresh.has_value()) {
+        if (const auto fresh = torrents_->find(id)) {
             acted |= add_tags(*fresh, tracker_conf->tags, dry_run);
         }
-        if (const auto fresh = torrents_->find(id); fresh.has_value()) {
+        if (const auto fresh = torrents_->find(id)) {
             acted |= remove_tags(*fresh, tracker_conf->remove_tags, dry_run);
         }
         if (tracker_conf->remove_similar_tags) {
-            if (const auto fresh = torrents_->find(id); fresh.has_value()) {
+            if (const auto fresh = torrents_->find(id)) {
                 acted |= remove_similar_tags(*fresh, tracker_conf->tags, dry_run);
             }
         }
@@ -310,7 +310,7 @@ std::size_t MaintenanceModule::handle_delete_tags_if_has_no_torrents(bool dry_ru
     try {
         const auto snap = torrents_->snapshot();
         if (snap) {
-            for (const auto& [id, torrent] : *snap) {
+            for (const auto& torrent : *snap) {
                 for (const auto& tag : torrent.tags) {
                     ++usage[tag];
                     all.insert(tag);
@@ -349,7 +349,7 @@ void MaintenanceModule::on_torrent_added(const contracts::TorrentAdded& event) {
     if (!cfg->add_episode_tags.enabled) return;
     if (qb_ == nullptr) return;
     const auto torrent = torrents_->find(event.id);
-    if (!torrent.has_value()) return;
+    if (!torrent) return;
     std::vector<contracts::TorrentFile> files;
     try {
         files = qb_->torrents_files(event.id);

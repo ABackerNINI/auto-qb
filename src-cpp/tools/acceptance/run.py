@@ -50,9 +50,15 @@ def version_preflight(ctx: a.Context) -> str:
     return "auto-qb 0.2.0"
 
 
-def compare(phase: str, stats: dict | None, limits: dict) -> list[dict]:
+def _limit_rows(limits) -> list[tuple[str, str, float, str]]:
+    if isinstance(limits, dict):
+        return [(metric, spec[0], spec[1], spec[2]) for metric, spec in limits.items()]
+    return list(limits)
+
+
+def compare(phase: str, stats: dict | None, limits) -> list[dict]:
     rows = []
-    for metric, (label, bound, direction) in limits.items():
+    for metric, label, bound, direction in _limit_rows(limits):
         value = stats.get(metric) if isinstance(stats, dict) else None
         if value is None:
             status = "NOT_MEASURED"
@@ -75,7 +81,13 @@ def build_thresholds(report: dict, seeds: int) -> list[dict]:
     rows = compare("idle_10", phases.get("idle_10"), a.IDLE_THRESHOLDS)
     if seeds == 5000:
         rows += compare("full_5000", phases.get("full_5000"), a.FULL_THRESHOLDS)
-        rows += compare("rules_5000", phases.get("rules_5000"), a.RULES_THRESHOLDS)
+        rows += compare("rules_5000", phases.get("rules_5000"),
+                        a.ENVELOPE_RULES_THRESHOLDS)
+        default_phase = phases.get("rules_default_5000") or {}
+        rows += compare("rules_default_5000", default_phase,
+                        a.DEFAULT_RULES_THRESHOLDS)
+        rows += compare("tick_drift", default_phase.get("tick_drift"),
+                        a.TICK_DRIFT_THRESHOLDS)
     return rows
 
 
@@ -126,6 +138,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.seeds == 5000:
             report["phases"]["full_5000"] = a.phase_full(ctx)
             report["phases"]["rules_5000"] = a.phase_rules(ctx)
+            report["phases"]["rules_default_5000"] = a.phase_rules_default(ctx)
+        report["tick_drift"] = (
+            report["phases"].get("rules_default_5000", {}).get("tick_drift", {})
+        )
     except Exception as exc:  # noqa: BLE001 - CLI boundary
         report["errors"].append(repr(exc))
         print("ERROR", repr(exc), flush=True)

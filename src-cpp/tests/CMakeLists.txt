@@ -107,6 +107,20 @@ set_tests_properties(tick_drift PROPERTIES TIMEOUT 30)
 auto_qb_add_test(test_idle_rss unit/test_idle_rss.cpp)
 add_test(NAME idle_rss COMMAND test_idle_rss)
 
+# Performance probes (plan cpp-acceptance-perf): timing probes are meaningful
+# only in Release builds and would distort coverage numbers, so they are
+# registered only for Release presets without coverage instrumentation.
+if(CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT AUTO_QB_ENABLE_COVERAGE)
+    auto_qb_add_test(test_perf_probes unit/test_perf_probes.cpp)
+    foreach(_perf_probe snapshot_publish rule_pump_idle rule_single_task
+            record_snapshot_size state_body_serialize state_miss_e2e
+            full_sync_parse_extract)
+        add_test(NAME perf_${_perf_probe}
+                 COMMAND test_perf_probes --probe ${_perf_probe})
+        set_tests_properties(perf_${_perf_probe} PROPERTIES TIMEOUT 120)
+    endforeach()
+endif()
+
 add_executable(test_cli_smoke unit/test_cli_smoke.cpp)
 target_include_directories(test_cli_smoke PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(test_cli_smoke PRIVATE auto_qb_app auto_qb_compile_options)
@@ -120,6 +134,17 @@ add_test(
     COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/coverage_gate.py" --self-test
 )
+
+# Frozen WebUI snapshot fixtures (plan cpp-acceptance-perf batch 0): the real
+# binary against a deterministic fake qB, byte-compared with the frozen bodies
+# of /api/state views and the 8 state_snapshot() GET routes.
+add_test(
+    NAME webui_snapshot_fixtures
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/tools/webui_snapshot_fixtures.py"
+            --mode check --exe "$<TARGET_FILE:auto-qb>"
+)
+set_tests_properties(webui_snapshot_fixtures PROPERTIES TIMEOUT 180)
 
 add_custom_target(coverage-gate
     COMMAND "${Python3_EXECUTABLE}"

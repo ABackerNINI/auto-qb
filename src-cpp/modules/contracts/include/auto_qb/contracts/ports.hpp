@@ -29,7 +29,8 @@ class TorrentReadModel {
 public:
     virtual ~TorrentReadModel() = default;
     [[nodiscard]] virtual std::shared_ptr<const Snapshot> snapshot() const = 0;
-    [[nodiscard]] virtual std::optional<Torrent> find(const TorrentId& id) const = 0;
+    // A3: read lookups hand out the shared read-only record (nullptr = absent).
+    [[nodiscard]] virtual TorrentRef find(const TorrentId& id) const = 0;
     // Definition lists observed from qB sync; fakes may omit them (conservative empty set).
     [[nodiscard]] virtual std::set<std::string> all_categories() const { return {}; }
     [[nodiscard]] virtual std::set<std::string> all_tags() const { return {}; }
@@ -371,7 +372,9 @@ class StateSlice {
 public:
     virtual ~StateSlice() = default;
     virtual T get() const = 0;
-    virtual void set(T value) = 0;
+    // C4: commit_state passes the state by reference; slices copy only if
+    // they keep it.
+    virtual void set(const T& value) = 0;
 };
 
 }  // namespace auto_qb::contracts

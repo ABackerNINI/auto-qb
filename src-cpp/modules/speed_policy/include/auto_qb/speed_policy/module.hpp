@@ -42,7 +42,7 @@ struct SpeedCurveState {
 class SpeedCurveStateSlice : public contracts::StateSlice<SpeedCurveState> {
 public:
     SpeedCurveState get() const override = 0;
-    void set(SpeedCurveState value) override = 0;
+    void set(const SpeedCurveState& value) override = 0;
 
     // State ledgers and tests can override save to surface persistence errors.
     // The default implementation preserves StateSlice's void write contract.
@@ -56,7 +56,7 @@ public:
 class MemorySpeedCurveStateSlice final : public SpeedCurveStateSlice {
 public:
     SpeedCurveState get() const override { return state_; }
-    void set(SpeedCurveState value) override { state_ = std::move(value); }
+    void set(const SpeedCurveState& value) override { state_ = value; }
     bool save(const SpeedCurveState& value, std::string* error = nullptr) override {
         state_ = value;
         if (error) error->clear();

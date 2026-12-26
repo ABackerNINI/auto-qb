@@ -417,20 +417,20 @@ int main() {
     auto_qb::contracts::Torrent t;
     t.id = "aaa";
     t.hash_v1 = "aaa";
-    initial.torrents["aaa"] = t;
+    initial.torrents["aaa"] = std::move(t);
     auto_qb::contracts::Torrent t2;
     t2.id = "bbb";
     t2.hash_v1 = "bbb";
-    initial.torrents["bbb"] = t2;
+    initial.torrents["bbb"] = std::move(t2);
     store.apply_sync(initial);
     auto_qb::write_actions::WriteActions actions(client, store);
     const auto failed = actions.add_tags({"aaa"}, {"should-not-apply"}, false);
     CHECK(!failed.ok());
-    CHECK(store.snapshot()->at("aaa").tags.empty());
+    CHECK(store.snapshot()->at("aaa")->tags.empty());
     force_add_500 = false;
     const auto ok = actions.add_tags({"aaa"}, {"applied"}, false);
     CHECK(ok.ok());
-    CHECK(store.snapshot()->at("aaa").tags.contains("applied"));
+    CHECK(store.snapshot()->at("aaa")->tags.contains("applied"));
 
     // API key auth: no login call, Authorization: Bearer header, 403 retry without SID login.
     auto key_cfg = config;
@@ -560,27 +560,27 @@ int main() {
     CHECK(dry_torrent_limit.ok());
     CHECK_EQ(dry_torrent_limit.detail, std::string("dry_run"));
     CHECK_EQ(torrent_limit_calls.load(), 0);
-    CHECK_EQ(store.snapshot()->at("aaa").dl_limit, static_cast<std::int64_t>(0));
+    CHECK_EQ(store.snapshot()->at("aaa")->dl_limit, static_cast<std::int64_t>(0));
 
     const auto negative_limit = actions.set_download_limit({"aaa"}, -5, false);
     CHECK(negative_limit.ok());
     CHECK_EQ(captured_torrent_hashes, std::string("aaa"));
     CHECK_EQ(captured_torrent_limit, std::string("0"));
-    CHECK_EQ(store.snapshot()->at("aaa").dl_limit, static_cast<std::int64_t>(0));
+    CHECK_EQ(store.snapshot()->at("aaa")->dl_limit, static_cast<std::int64_t>(0));
     CHECK_EQ(torrent_limit_calls.load(), 1);
 
     force_torrent_limit_500 = true;
     const auto failed_torrent_limit = actions.set_download_limit({"aaa"}, 9999, false);
     CHECK(!failed_torrent_limit.ok());
     CHECK(!failed_torrent_limit.detail.empty());
-    CHECK_EQ(store.snapshot()->at("aaa").dl_limit, static_cast<std::int64_t>(0));
+    CHECK_EQ(store.snapshot()->at("aaa")->dl_limit, static_cast<std::int64_t>(0));
     CHECK_EQ(torrent_limit_calls.load(), 2);
     force_torrent_limit_500 = false;
 
     const auto applied_torrent_limit = actions.set_download_limit({"aaa"}, 13312, false);
     CHECK(applied_torrent_limit.ok());
     CHECK_EQ(captured_torrent_limit, std::string("13312"));
-    CHECK_EQ(store.snapshot()->at("aaa").dl_limit, static_cast<std::int64_t>(13312));
+    CHECK_EQ(store.snapshot()->at("aaa")->dl_limit, static_cast<std::int64_t>(13312));
     CHECK_EQ(torrent_limit_calls.load(), 3);
 
     const auto empty_torrent_limit = actions.set_download_limit({}, 1, false);
@@ -589,7 +589,7 @@ int main() {
     CHECK_EQ(torrent_limit_calls.load(), 3);
 
     // Every write action has an explicit dry-run receipt and must not reach qB.
-    const auto before_dry_tags = store.snapshot()->at("aaa").tags;
+    const auto before_dry_tags = store.snapshot()->at("aaa")->tags;
     const std::vector<std::string> one_hash{"aaa"};
     const std::vector<std::string> one_tag{"dry-tag"};
     struct DryCase {
@@ -616,7 +616,7 @@ int main() {
         CHECK_EQ(item.receipt.detail, std::string("dry_run"));
         CHECK_EQ(item.receipt.action, std::string(item.action));
     }
-    CHECK(store.snapshot()->at("aaa").tags == before_dry_tags);
+    CHECK(store.snapshot()->at("aaa")->tags == before_dry_tags);
 
     // qB HTTP failures are converted to error receipts; local mutation hooks do
     // not run after a failed remote write.
@@ -624,7 +624,7 @@ int main() {
     CHECK(!failed_remove.ok());
     CHECK_EQ(failed_remove.status, std::string("error"));
     CHECK(!failed_remove.detail.empty());
-    CHECK(store.snapshot()->at("aaa").tags == before_dry_tags);
+    CHECK(store.snapshot()->at("aaa")->tags == before_dry_tags);
 
     const auto failed_category = actions.create_category("remote-failed-cat", false);
     CHECK(!failed_category.ok());
@@ -675,13 +675,13 @@ int main() {
         store.apply_sync(delta);
     };
     apply_speed_delta(456, true, false);
-    CHECK_EQ(store.snapshot()->at("aaa").download_speed, static_cast<std::int64_t>(456));
+    CHECK_EQ(store.snapshot()->at("aaa")->download_speed, static_cast<std::int64_t>(456));
     apply_speed_delta(0, false, true);
-    CHECK_EQ(store.snapshot()->at("aaa").download_speed, static_cast<std::int64_t>(456));
+    CHECK_EQ(store.snapshot()->at("aaa")->download_speed, static_cast<std::int64_t>(456));
     apply_speed_delta(0, true, false);
-    CHECK_EQ(store.snapshot()->at("aaa").download_speed, static_cast<std::int64_t>(0));
+    CHECK_EQ(store.snapshot()->at("aaa")->download_speed, static_cast<std::int64_t>(0));
     apply_speed_delta(789, true, false);
-    CHECK_EQ(store.snapshot()->at("aaa").download_speed, static_cast<std::int64_t>(789));
+    CHECK_EQ(store.snapshot()->at("aaa")->download_speed, static_cast<std::int64_t>(789));
 
     // Numeric transfer limits parse from qB JSON and are merged only when present;
     // a later payload omitting ratio_limit must not overwrite the earlier value.
@@ -695,12 +695,13 @@ int main() {
     {
         auto_qb::contracts::SyncResult delta;
         delta.full_update = false;
-        delta.torrents["aaa"] = limited_torrents.front();
+        delta.torrents["aaa"] = limited_torrents.front().clone();
         store.apply_sync(delta);
     }
-    const auto& limited_store_torrent = store.snapshot()->at("aaa");
-    CHECK_EQ(limited_store_torrent.ratio_limit, 2.5);
-    CHECK_EQ(limited_store_torrent.seeding_time_limit, static_cast<std::int64_t>(120));
+    const auto limited_store_torrent = store.snapshot()->at("aaa");
+    CHECK(limited_store_torrent != nullptr);
+    CHECK_EQ(limited_store_torrent->ratio_limit, 2.5);
+    CHECK_EQ(limited_store_torrent->seeding_time_limit, static_cast<std::int64_t>(120));
 
     torrents_info_mode = 6;
     const auto seeding_only = client.torrents_info();
@@ -710,12 +711,13 @@ int main() {
     {
         auto_qb::contracts::SyncResult delta;
         delta.full_update = false;
-        delta.torrents["aaa"] = seeding_only.front();
+        delta.torrents["aaa"] = seeding_only.front().clone();
         store.apply_sync(delta);
     }
-    const auto& merged_limits = store.snapshot()->at("aaa");
-    CHECK_EQ(merged_limits.ratio_limit, 2.5);
-    CHECK_EQ(merged_limits.seeding_time_limit, static_cast<std::int64_t>(456));
+    const auto merged_limits = store.snapshot()->at("aaa");
+    CHECK(merged_limits != nullptr);
+    CHECK_EQ(merged_limits->ratio_limit, 2.5);
+    CHECK_EQ(merged_limits->seeding_time_limit, static_cast<std::int64_t>(456));
     torrents_info_mode = 0;
 
     // Network failure (connection refused) must throw.

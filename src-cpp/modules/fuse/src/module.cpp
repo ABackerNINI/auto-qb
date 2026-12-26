@@ -655,8 +655,8 @@ FuseResult FuseModule::run(double now, bool dry_run_override) {
     counters.scanned = static_cast<int>(torrents_.snapshot()->size());
 
     const auto snapshot = torrents_.snapshot();
-    for (const auto& [raw_hash, torrent] : *snapshot) {
-        const std::string hash = normalize_hash(raw_hash);
+    for (const auto& torrent : *snapshot) {
+        const std::string hash = normalize_hash(torrent.id);
         const std::int64_t dl_limit = std::max<std::int64_t>(0, torrent.dl_limit);
         const std::int64_t download_speed = std::max<std::int64_t>(0, torrent.download_speed);
 
@@ -808,8 +808,7 @@ FuseResult FuseModule::release(const std::vector<std::string>& hashes,
 
         const contracts::Torrent* current = nullptr;
         if (snapshot) {
-            auto torrent_it = snapshot->find(hash);
-            if (torrent_it != snapshot->end()) current = &torrent_it->second;
+            if (auto torrent_it = snapshot->find(hash)) current = torrent_it.get();
         }
 
         const std::int64_t fence = std::max<std::int64_t>(0, entry.fence_bytes);

@@ -814,7 +814,7 @@ int main(int argc, char** argv) {
         CHECK_EQ(a.state, std::string("stalledUP"));
         CHECK_EQ(a.tracker, std::string("http://127.0.0.1:1/announce"));
         CHECK(a.tags.contains("real-fake"));
-        CHECK(!a.present_fields.empty());
+        CHECK(a.present_fields.empty());
 
         // files/trackers lazy cache + invalidation.
         const auto files = qb.torrents_files(alpha);
@@ -877,7 +877,7 @@ int main(int argc, char** argv) {
             store.apply_sync(full);
             store.apply_sync(delta);
             const auto merged = store.find(expectation.changed);
-            CHECK(merged.has_value());
+            CHECK(merged != nullptr);
             CHECK_EQ(merged->name, expectation.expected_name);
             CHECK_EQ(merged->size, expectation.expected_size);
             if (expectation.field == "tags") {
@@ -900,8 +900,8 @@ int main(int argc, char** argv) {
         auto_qb::torrent_store::TorrentStore delete_store;
         delete_store.apply_sync(full);
         delete_store.apply_sync(deleted);
-        CHECK(!delete_store.find(gamma).has_value());
-        CHECK(delete_store.find(alpha).has_value());
+        CHECK(delete_store.find(gamma) == nullptr);
+        CHECK(delete_store.find(alpha) != nullptr);
         CHECK_EQ(delete_store.find(alpha)->name, std::string("cpp-golden-alpha.bin"));
     }
 
@@ -922,7 +922,7 @@ int main(int argc, char** argv) {
         }
         pipeline.run_once(false);  // full_update=true; details are fetched on demand, not eagerly
         CHECK_EQ(store.snapshot()->size(), static_cast<std::size_t>(3));
-        CHECK_EQ(store.snapshot()->at(alpha).name, std::string("cpp-golden-alpha.bin"));
+        CHECK_EQ(store.snapshot()->at(alpha)->name, std::string("cpp-golden-alpha.bin"));
         CHECK_EQ(files_calls[alpha], 2);
         CHECK_EQ(files_calls[beta], 1);
         CHECK_EQ(trackers_calls[alpha], 1);
@@ -952,10 +952,10 @@ int main(int argc, char** argv) {
             }
             CHECK(observed[i].form == expected_form);
         }
-        CHECK_EQ(store.snapshot()->at(alpha).tags.contains("golden-action"), true);
-        CHECK_EQ(store.snapshot()->at(beta).category, std::string("cpp-golden"));
-        CHECK_EQ(store.snapshot()->at(alpha).name, std::string("cpp-golden-alpha.bin"));
-        CHECK_EQ(store.snapshot()->at(alpha).state, std::string("stalledUP"));
+        CHECK_EQ(store.snapshot()->at(alpha)->tags.contains("golden-action"), true);
+        CHECK_EQ(store.snapshot()->at(beta)->category, std::string("cpp-golden"));
+        CHECK_EQ(store.snapshot()->at(alpha)->name, std::string("cpp-golden-alpha.bin"));
+        CHECK_EQ(store.snapshot()->at(alpha)->state, std::string("stalledUP"));
         CHECK(!store.snapshot()->contains(gamma));
 
         // Dry-run must not issue HTTP writes or mutate the store.
@@ -972,14 +972,14 @@ int main(int argc, char** argv) {
             std::lock_guard<std::mutex> lock(state_mutex);
             CHECK_EQ(recorded.size(), recorded_before);
         }
-        CHECK(!store.snapshot()->at(alpha).tags.contains("dry-only"));
-        CHECK_EQ(store.snapshot()->at(beta).category, std::string("cpp-golden"));
+        CHECK(!store.snapshot()->at(alpha)->tags.contains("dry-only"));
+        CHECK_EQ(store.snapshot()->at(beta)->category, std::string("cpp-golden"));
         CHECK(store.snapshot()->contains(alpha));
 
         // set_location non-dry-run: POST path/form, empty location short-circuit, failure receipt
         // without local state mutation.
-        const std::string original_save_path = store.snapshot()->at(alpha).save_path;
-        const std::string original_beta_save_path = store.snapshot()->at(beta).save_path;
+        const std::string original_save_path = store.snapshot()->at(alpha)->save_path;
+        const std::string original_beta_save_path = store.snapshot()->at(beta)->save_path;
         {
             std::lock_guard<std::mutex> lock(state_mutex);
             recorded.clear();
@@ -1007,8 +1007,8 @@ int main(int argc, char** argv) {
         CHECK_EQ(loc_observed[0].path, std::string("/api/v2/torrents/setLocation"));
         CHECK_EQ(loc_observed[0].form.at("hashes"), alpha + "|" + beta);
         CHECK_EQ(loc_observed[0].form.at("location"), std::string("/new path/子"));
-        CHECK_EQ(store.snapshot()->at(alpha).save_path, original_save_path);
-        CHECK_EQ(store.snapshot()->at(beta).save_path, original_beta_save_path);
+        CHECK_EQ(store.snapshot()->at(alpha)->save_path, original_save_path);
+        CHECK_EQ(store.snapshot()->at(beta)->save_path, original_beta_save_path);
 
         set_location_status = 500;
         const auto failed_loc = actions.set_location({alpha}, "/fail", false);
@@ -1022,7 +1022,7 @@ int main(int argc, char** argv) {
             CHECK_EQ(recorded.size(), static_cast<std::size_t>(1));
             recorded.clear();
         }
-        CHECK_EQ(store.snapshot()->at(alpha).save_path, original_save_path);
+        CHECK_EQ(store.snapshot()->at(alpha)->save_path, original_save_path);
         CHECK(store.snapshot()->contains(alpha));
         CHECK_EQ(store.snapshot()->size(), static_cast<std::size_t>(2));
     }

@@ -48,7 +48,7 @@ struct FuseState {
 class FuseStateSlice : public contracts::StateSlice<FuseState> {
 public:
     FuseState get() const override = 0;
-    void set(FuseState value) override = 0;
+    void set(const FuseState& value) override = 0;
 
     // Ledger-backed slices can override this to surface atomic persistence errors.
     virtual bool save(const FuseState& value, std::string* error = nullptr) {
@@ -61,7 +61,7 @@ public:
 class MemoryFuseStateSlice final : public FuseStateSlice {
 public:
     FuseState get() const override { return state_; }
-    void set(FuseState value) override { state_ = std::move(value); }
+    void set(const FuseState& value) override { state_ = value; }
     bool save(const FuseState& value, std::string* error = nullptr) override {
         state_ = value;
         if (error) error->clear();

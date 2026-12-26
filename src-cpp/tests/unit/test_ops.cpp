@@ -115,7 +115,7 @@ void add_torrent(auto_qb::torrent_store::TorrentStore& store, const std::string&
     t.progress = progress;
     t.tags = std::move(tags);
     t.category = std::move(category);
-    result.torrents[id] = t;
+    result.torrents[id] = t.clone();
     store.apply_sync(result);
 }
 

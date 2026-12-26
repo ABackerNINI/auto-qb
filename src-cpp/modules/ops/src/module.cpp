@@ -163,7 +163,7 @@ std::vector<GateVerdict> OpsModule::skip_gates_detail(const std::string& hash,
         if (other == hash) continue;
         if (same_mapping_ && !same_mapping_(hash, other)) continue;
         const auto rec = torrents_->find(other);
-        if (rec.has_value() && is_piece_checking(rec->state)) {
+        if (rec && is_piece_checking(rec->state)) {
             verdicts.push_back({"G7", kGateForce,
                                 "同组种子 " + other.substr(0, std::min<std::size_t>(8, other.size())) +
                                     "正在全量校验(state=" + rec->state +
@@ -175,7 +175,7 @@ std::vector<GateVerdict> OpsModule::skip_gates_detail(const std::string& hash,
     for (const auto& other : members) {
         if (other == hash || recheck_fail_count(other) <= 0) continue;
         const auto rec = torrents_->find(other);
-        if (!rec.has_value() || rec->progress >= 1.0) continue;  // read-only self-heal: no pop
+        if (!rec || rec->progress >= 1.0) continue;  // read-only self-heal: no pop
         if (same_mapping_ && !same_mapping_(hash, other)) continue;
         verdicts.push_back({"G8", kGateBlocked,
                             "同组种子 " + other.substr(0, std::min<std::size_t>(8, other.size())) +
@@ -225,7 +225,7 @@ SkipPrecheck OpsModule::skip_check_precheck(const std::string& hash) {
         return result;
     }
     const auto torrent = torrents_->find(hash);
-    if (!torrent.has_value()) {
+    if (!torrent) {
         result.cls = kGateBlocked;
         result.reasons.push_back({"gone", kGateBlocked, "已不在客户端(可能已被删除), 无法跳检"});
         return result;
@@ -543,7 +543,7 @@ SkipOutcome OpsModule::skip_check(const std::string& hash, const SkipCheckReques
         return outcome;
     }
     const auto torrent = torrents_->find(hash);
-    if (!torrent.has_value()) {
+    if (!torrent) {
         SkipOutcome outcome;
         outcome.skipped = true;
         outcome.phase = "failed";
@@ -644,7 +644,7 @@ SkipOutcome OpsModule::submit_skip(const std::string& hash, const SkipCheckReque
         return outcome;
     }
     const auto torrent = torrents_->find(hash);
-    if (!torrent.has_value()) {
+    if (!torrent) {
         SkipOutcome outcome;
         outcome.skipped = true;
         outcome.phase = "failed";

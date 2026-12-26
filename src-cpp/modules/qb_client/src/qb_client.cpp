@@ -128,12 +128,14 @@ bool json_bool(const Json& value, const char* key, bool fallback = false) {
     return fallback;
 }
 
-contracts::Torrent parse_torrent(const std::string& id, const Json& value) {
+// A1: full-sync payloads never go through merge, so they skip building the
+// patch key set; incremental deltas still build it for present_fields merges.
+contracts::Torrent parse_torrent(const std::string& id, const Json& value, bool build_present_fields = true) {
     contracts::Torrent torrent;
     torrent.id = id;
     if (!value.is_object()) return torrent;
     auto mark = [&](const char* key) {
-        if (value.contains(key)) torrent.present_fields.insert(key);
+        if (build_present_fields && value.contains(key)) torrent.present_fields.insert(key);
     };
     for (const char* key : {"name", "hash", "infohash_v1", "infohash_v2", "save_path", "content_path", "root_path",
                             "category", "comment", "created_by", "tags", "state", "tracker", "size", "total_size",
@@ -411,7 +413,7 @@ contracts::SyncResult QbClient::sync_maindata(std::int64_t rid, bool full_update
     result.full_update = json_bool(payload, "full_update", full_update);
     if (payload.contains("torrents") && payload.at("torrents").is_object()) {
         for (auto it = payload.at("torrents").begin(); it != payload.at("torrents").end(); ++it) {
-            result.torrents[it.key()] = parse_torrent(it.key(), it.value());
+            result.torrents[it.key()] = parse_torrent(it.key(), it.value(), !result.full_update);
         }
     }
     if (payload.contains("torrents_removed") && payload.at("torrents_removed").is_array()) {
