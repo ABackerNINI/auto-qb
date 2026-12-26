@@ -166,3 +166,15 @@ script  = "random_order.py"
 timeout = 1800
 when    = "pytest-randomly 随机序周巡检(顺序依赖采样): 红先固定 seed 复现归因再走 flaky 台账; 主套件默认顺序不受本任务影响"
 note    = "缺省 1 轮随机 seed; `-- --samples 3` 多轮统计采样, `-- --seed 42` 固定 seed 复现红灯, `--` 后其余参数透传 pytest。每轮头部打印 `--randomly-seed=<N>`(可复现); 任一轮红退出非零并打印复现命令 —— **不用 rerun 插件**(D9: reruns 不是修复), 红灯归因走 memory-bank/testing/flaky-ledger.md「巡检约定」节。实现: [tool.pytest.ini_options] addopts 被 -o addopts=-n 8 -m 'not real_machine' 整体替换(去掉 -p no:randomly 与覆盖率旗标, 插件才加载; R8: 同串拼入 marker 过滤, 防真机用例在巡检轮被收集执行); 脚本纯函数有单测(test_random_order.py, 随 test.pkg 跑)"
+
+# 入库第三方源码守卫(批 bf2a7d8825f4, 计划 26-12-20-2238 skeleton 步骤): tools/global-traffic-monitor-cpp/vendor
+# 的 42 个文件必须与 vendor/README.md 的清单逐字节相同。守卫模块不在 pyproject 的 testpaths(tests/) 里,
+# test.full 跑不到; GitHub 在本项目只是允许滞后的镜像 —— 本地托底靠提交闸门里 match
+# tools/global-traffic-monitor-cpp/* 等前缀的那条调本 task(.my-commit-flow.toml), 平时手动跑。
+[tasks."test.cpp-vendor"]
+run     = ["uv run pytest src-cpp/tests/tools/test_gtm_cpp_vendor_integrity.py -q -o addopts="]
+when    = "改了 tools/global-traffic-monitor-cpp/、src-cpp/vendor/ 或 src-cpp/tests/ 后跑: 入库第三方源码的完整性守卫(README 两张表对文件字节、行尾属性、暂存区与 HEAD、许可登记)"
+note    = "只跑守卫模块本身, 不跑整个 src-cpp/tests/tools: 同目录的 test_offline_snapshot_hashes_match_canonical_git_blobs 拿 HEAD blob 对 SHA256SUMS, 登记文件改过之后到提交之前是红的, 整目录挂进提交闸门会拦住修登记的那笔提交。'-o addopts=' 清掉 pyproject 的 -n 8 与 --cov=src(与 CI 的 src-cpp/tests/tools 步骤同形; 该目录不在 testpaths, test.full 跑不到)。结论 + pytest 类: silent_success 成功只出结论行"
+timeout = 300
+tier    = 2
+silent_success = true

@@ -37,3 +37,14 @@
 - `cmake-2db93235c6c3e53aac09a99e106f0a26ba4ef007.zip`、`debugbreak-328e4abca3384cbd0a69e70f263cc7b2794bff09.zip`、`fast_float-34164f547b7df3f5d794ff67e9f885c36819ebfc.zip`：vcpkg 构建期工具/辅助源码，不入发行包。
 
 `https` feature 依赖的 OpenSSL（Apache-2.0）不在离线快照中；显式启用该 feature 时需自行提供在线/本地 OpenSSL 端口与其许可声明。
+
+## 以源码入库的依赖（`tools/global-traffic-monitor-cpp/vendor/`）
+
+以下组件由 gtm-c++ 工具（`tools/global-traffic-monitor-cpp/`）以源码形式入库，供其离线构建使用。它们不属于 vcpkg 离线快照，不进 `auto-qb-cpp` 发行包，也不在本目录的 `SHA256SUMS` 内（该清单只覆盖本目录）。入库文件与上游发布版逐字节相同，逐文件的 blob id 与 sha256 见 `tools/global-traffic-monitor-cpp/vendor/README.md`。
+
+| 组件 | 版本 | 许可 | 源码位置 |
+| --- | --- | --- | --- |
+| krabsetw | master `d71d74e12ae7`（上游无 tag、无 release） | MIT | `tools/global-traffic-monitor-cpp/vendor/krabsetw/`（许可全文 `LICENSE`） |
+| cpp-httplib | 0.72.0（`v0.72.0`） | MIT | `tools/global-traffic-monitor-cpp/vendor/cpp-httplib/`（许可全文 `LICENSE`） |
+| nlohmann-json | 3.12.0（`v3.12.0`） | MIT | `tools/global-traffic-monitor-cpp/vendor/nlohmann-json/`（许可全文 `LICENSE.MIT`） |
+| doctest | 2.5.3（`v2.5.3`） | MIT | `tools/global-traffic-monitor-cpp/vendor/doctest/`（许可全文 `LICENSE.txt`） |

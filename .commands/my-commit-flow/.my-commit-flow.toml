@@ -182,6 +182,19 @@ timeout = 1800
 note  = "包与引擎的脚本测试, 单条闸门按改动类型分发(计划 26-12-22-0428): 引擎改动→引擎测试; 包改动→受影响包并集(排序去重); 根级全局文件→全部包; 两者都改合并跑 —— fail-closed 不放宽(pytest rc 原样透传, 收集空 rc=5 必须 FAIL, issue 26-11-01-0921)。timeout 1800(2026-12-17 用户授权; 2026-12-23 独占复测整跑 89s, 余量约 20x, 维持不下调)"
 
 [[gates]]
+# 入库第三方源码守卫(批 bf2a7d8825f4, 计划 26-12-20-2238 skeleton): tools/global-traffic-monitor-cpp/vendor 的
+#   文件必须与 vendor/README.md 的清单逐字节相同, 登记行(src-cpp/vendor/vcpkg-offline/THIRD-PARTY-NOTICES.md)
+#   与行尾属性同步核对。守卫模块不在 pyproject 的 testpaths(tests/) 里, test.full 跑不到; GitHub 在本项目只是
+#   允许滞后的镜像 —— 不挂这条, 本地改一个字节零检查入库。
+# ! 不抄命令 —— 走 commands 引擎的 test.cpp-vendor(单点定义在 .commands/test/); 它只跑守卫模块本身, 不跑整个
+#   src-cpp/tests/tools: 那里的 HEAD 比对用例在首笔提交落地前是红的, 整目录会把这笔提交自己拦住。
+match = ["tools/global-traffic-monitor-cpp/*", "src-cpp/vendor/*", "src-cpp/tests/*"]
+run   = ["python <skill-dir:commands>/scripts/run.py run test.cpp-vendor"]
+auto  = true
+timeout = 300
+note  = "入库第三方源码守卫: 改了 tools/global-traffic-monitor-cpp/、src-cpp/vendor/ 或 src-cpp/tests/ → 跑 test.cpp-vendor(README 两张表对工作区字节、行尾属性、暂存区与 HEAD 的 blob、许可登记行); 红了即 STOP"
+
+[[gates]]
 match = ["memory-bank/*"]
 # 2026-10-11 补两条 (静默红根因, issue 26-10-11-1630): 原清单只有索引生成器 + timekit, 漏了
 #   `gen_baseline_recent --check` 与 `check_wording --check` —— 二者都在 `kb.check` 的 run 列表里
