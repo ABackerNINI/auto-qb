@@ -252,28 +252,30 @@ jobs:
           python-version: "3.12"
 
       - name: Install OpenCppCoverage
+        # sha256 取自 Chocolatey V2 API 的 PackageHash(sha512 base64 与下载到的 nupkg 实测一致), 钉源 + 钉哈希。
         run: |
-          choco install opencppcoverage --version=0.9.9.0 --yes --no-progress
+          choco install opencppcoverage --version=0.9.9.0 --yes --no-progress --source=https://community.chocolatey.org/api/v2/ --checksum=882ef262705e08abfe4bb700c649fd0868fc9af75969a64f4816a5d6ddd6ec9d --checksum-type=sha256
           echo "C:\Program Files\OpenCppCoverage" >> $env:GITHUB_PATH
 
+      # RelWithDebInfo: CMake/MSVC 默认 /Zi + /DEBUG 产出 PDB, 且 CMAKE_MSVC_RUNTIME_LIBRARY 仍为 /MT; Release 入库配置不动。
       - name: Configure, build and test
-        run: python scripts/build.py --parallel 2 --test
+        run: python scripts/build.py --config relwithdebinfo --parallel 2 --test
 
       - name: Measure src/common line coverage
         run: |
           $root = $PWD.Path
-          OpenCppCoverage --sources "$root\src\common" --modules "$root\build\release\bin" "--export_type=cobertura:$root\build\release\coverage.xml" '--' build/release/bin/gtm_cpp_tests.exe
-          python scripts/coverage_gate.py --report build/release/coverage.xml
+          OpenCppCoverage --sources "$root\src\common" --modules "$root\build\relwithdebinfo\bin" "--export_type=cobertura:$root\build\relwithdebinfo\coverage.xml" '--' build/relwithdebinfo/bin/gtm_cpp_tests.exe
+          python scripts/coverage_gate.py --report build/relwithdebinfo/coverage.xml
 
       - name: Check committed binaries against source
-        run: python scripts/check_binaries.py
+        run: python scripts/check_binaries.py --static-only
 
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: gtm-cpp-coverage
-          path: tools/global-traffic-monitor-cpp/build/release/coverage.xml
+          path: tools/global-traffic-monitor-cpp/build/relwithdebinfo/coverage.xml
           if-no-files-found: ignore
 
   # W4 覆盖率门: 仅 Linux GCC/gcov 采集。核心 90%、外围 80%; 新领域模块必须显式分类。

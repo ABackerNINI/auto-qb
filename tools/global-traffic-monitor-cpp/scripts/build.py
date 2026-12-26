@@ -8,6 +8,7 @@
 用法:
   python scripts/build.py                 # 配置 + 构建(release), 产物在 build/release/bin/
   python scripts/build.py --test          # 构建后再跑 CTest
+  python scripts/build.py --config relwithdebinfo  # /Zi + /DEBUG(静态 CRT 仍为 /MT), 供 OpenCppCoverage 采集
   python scripts/build.py --config debug  # 调试构建, 产物在 build/debug/bin/
   python scripts/build.py --clean         # 先删掉该配置的构建目录(必须是 CMake 构建目录)
 
@@ -29,7 +30,7 @@ DEFAULT_ROOT = Path(__file__).resolve().parents[1]
 MIN_CMAKE_VERSION = (3, 27)
 VS_BUNDLED = Path("Common7/IDE/CommonExtensions/Microsoft/CMake")
 VCVARS64 = Path("VC/Auxiliary/Build/vcvars64.bat")
-BUILD_TYPES = {"release": "Release", "debug": "Debug"}
+BUILD_TYPES = {"release": "Release", "relwithdebinfo": "RelWithDebInfo", "debug": "Debug"}
 CLEAN_ATTEMPTS = 3
 
 

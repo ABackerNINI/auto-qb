@@ -10,14 +10,15 @@ Run from the repository root with:
 ## 测试计划
 - Fingerprint: 确定性(两次计算、不同绝对路径、CRLF/LF)、包含与排除规则、list 排序与 POSIX 路径、header 只在变化时落盘
 - check_binaries: 注入假 runner 的绿 / 红(源码变了、manifest 被改、exe 自报不符、多余或缺文件)、清单读不了退出 2、
-  刚写出的 exe 被短暂占用时有限次重试
-- package: copy_if_changed 幂等、manifest 文本稳定、collect_manifest 汇总两个 exe 的自报
-- coverage_gate: pending 只报不拦、enforced 过 / 不过、缺 .cpp 与坏阈值文件 fail-closed
-- build: 构建目录落点守卫、--clean 只删 CMake 构建目录并对短暂占用有限次重试
+  拒绝符号链接、刚写出的 exe 被短暂占用时有限次重试
+- package: copy_if_changed 幂等、manifest 文本稳定、collect_manifest 汇总两个 exe 的自报、main 离线全流程与符号链接拒绝
+- coverage_gate: pending 只报不拦、enforced 过 / 不过、缺 .cpp / 坏阈值 / 畸形 hits / 重复 class 都 fail-closed
+- build: 构建目录落点守卫、--clean 只删 CMake 构建目录并对短暂占用有限次重试、capture_dev_env / find_tools / build 调用序列替身测试
 - 入库件: 真实 bin/win-x64 对真实源码的静态核对(任何平台); win32 上再真跑两个 exe
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -162,6 +163,19 @@ def test_fingerprint_inclusion_rules(tmp_path, change, changes_fingerprint):
     assert (before != after) is changes_fingerprint, change[0]
 
 
+def test_fingerprint_rejects_symlink_directory(tmp_path):
+    root = make_tree(tmp_path)
+    target = make_tree(tmp_path, "outside")
+    _write(target, "src/common/hidden.cpp", "int hidden() { return 9; }\n")
+    link = root / "src" / "common" / "linkdir"
+    try:
+        link.symlink_to(target / "src" / "common", target_is_directory=True)
+    except OSError:
+        pytest.skip("当前环境不允许创建目录符号链接")
+    with pytest.raises(build_info.FingerprintError, match="符号链接目录"):
+        build_info.iter_inputs(root)
+
+
 def test_fingerprint_rejects_missing_root_and_bad_version(tmp_path):
     with pytest.raises(build_info.FingerprintError):
         build_info.fingerprint(tmp_path / "nope")
@@ -303,6 +317,34 @@ def test_check_exits_2_when_manifest_is_unreadable(tmp_path, capsys, break_manif
     assert check_binaries.main(["--source-root", str(root), "--bin-dir", str(tmp_path / "missing")]) == 2
 
 
+def test_check_rejects_symlink_bin_dir_and_entries(tmp_path, capsys):
+    root = make_tree(tmp_path)
+    bin_dir, reports = make_bin(root, build_info.fingerprint(root))
+    exe = bin_dir / "global-traffic-monitor-cpp.exe"
+    outside = _write(tmp_path, "outside.exe", "MZ-evil")
+    real_bytes = exe.read_bytes()
+    exe.unlink()
+    try:
+        exe.symlink_to(outside)
+    except OSError:
+        pytest.skip("当前环境不允许创建符号链接")
+    problems = check_binaries.check(root, bin_dir, fake_runner(reports))
+    assert any("符号链接不允许" in p for p in problems)
+    assert check_binaries.main(["--source-root", str(root), "--bin-dir", str(bin_dir)],
+                               runner=fake_runner(reports)) == 1
+    capsys.readouterr()
+    exe.unlink()
+    exe.write_bytes(real_bytes)
+    link = tmp_path / "bin-link"
+    try:
+        link.symlink_to(bin_dir, target_is_directory=True)
+    except OSError:
+        pytest.skip("当前环境不允许创建目录符号链接")
+    assert check_binaries.main(["--source-root", str(root), "--bin-dir", str(link)],
+                               runner=fake_runner(reports)) == 2
+    assert "符号链接" in capsys.readouterr().err
+
+
 def test_run_exe_retries_transient_file_locks(monkeypatch):
     """刚写出 / 刚拷贝的 exe 会被杀毒或索引器短暂占用(WinError 32): 有限次重试, 一直被占就照常报错。"""
     calls = []
@@ -331,6 +373,33 @@ def test_committed_binaries_match_the_source_tree_statically(capsys):
     """真实入库件对真实源码: 任何平台都跑得了(exe 不执行)。"""
     assert check_binaries.main(["--static-only"]) == 0
     assert "[ok] win-x64: 2 个 exe" in capsys.readouterr().out
+
+
+def test_static_only_never_executes_exe_and_still_detects_tampering(tmp_path, monkeypatch):
+    """--static-only 是提交闸门/CI 的「不执行入库 exe」防线: 绿态与红态都不得调 run_exe。"""
+    calls = []
+
+    def forbid_exe(path):
+        calls.append(path)
+        raise AssertionError(f"--static-only 不得执行 exe: {path}")
+
+    monkeypatch.setattr(check_binaries, "run_exe", forbid_exe)
+    root = make_tree(tmp_path)
+    bin_dir, _ = make_bin(root, build_info.fingerprint(root))
+    argv = ["--static-only", "--source-root", str(root), "--bin-dir", str(bin_dir)]
+    assert check_binaries.main(argv) == 0
+    assert calls == []
+
+    _write(root, "src/common/a.cpp", "int a() { return 42; }\n")
+    assert check_binaries.main(argv) == 1
+    assert calls == []
+
+    _write(root, "src/common/a.cpp", "int a() { return 1; }\n")
+    manifest = read_manifest(bin_dir)
+    manifest["files"][0]["sha256"] = "f" * 64
+    write_manifest(bin_dir, manifest)
+    assert check_binaries.main(argv) == 1
+    assert calls == []
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="exe 只能在 Windows 上运行")
@@ -397,6 +466,75 @@ def test_collect_manifest_aggregates_both_exe_reports(tmp_path, monkeypatch):
     reports[exe] = build_info_text(name="global-traffic-monitor-cpp", fingerprint=current)
     reports[other] = build_info_text(name="global-traffic-monitor-cpp-collector", fingerprint=current)
     assert package.collect_manifest(root, bin_dir)["fingerprint"] == current
+
+
+def test_package_main_offline_forwards_args_copies_and_is_idempotent(tmp_path, monkeypatch, capsys):
+    root = make_tree(tmp_path)
+    current = build_info.fingerprint(root)
+    build_dir = tmp_path / "build" / "release"
+    (build_dir / "bin").mkdir(parents=True)
+    for exe, product in check_binaries.PRODUCTS.items():
+        (build_dir / "bin" / exe).write_bytes(b"MZ-built-" + exe.encode())
+    bin_dir = tmp_path / "staged" / "win-x64"
+    reports = {bin_dir / exe: build_info_text(name=product, fingerprint=current)
+               for exe, product in check_binaries.PRODUCTS.items()}
+    seen: list[argparse.Namespace] = []
+
+    def fake_build(args):
+        seen.append(args)
+        return build_dir
+
+    monkeypatch.setattr(build, "build", fake_build)
+    monkeypatch.setattr(check_binaries, "run_exe", fake_runner(reports))
+    argv = ["--source-root", str(root), "--build-dir", str(build_dir), "--bin-dir", str(bin_dir), "--clean"]
+    assert package.main(argv) == 0
+    assert "copied 2 exe, manifest written" in capsys.readouterr().out
+    assert len(seen) == 1
+    assert seen[0].config == "release" and seen[0].clean is True
+    assert seen[0].source_root == root.resolve() and seen[0].build_dir == build_dir
+    for exe in check_binaries.PRODUCTS:
+        assert (bin_dir / exe).read_bytes() == (build_dir / "bin" / exe).read_bytes()
+    manifest = read_manifest(bin_dir)
+    assert manifest["fingerprint"] == current and manifest["toolchain"] == TOOLCHAIN
+    # 重复执行: 字节与 mtime 不变
+    manifest_path = bin_dir / check_binaries.MANIFEST_NAME
+    stamp = manifest_path.stat().st_mtime_ns - 10**9
+    os.utime(manifest_path, ns=(stamp, stamp))
+    assert package.main(argv) == 0
+    assert "copied 0 exe, manifest unchanged" in capsys.readouterr().out
+    assert manifest_path.stat().st_mtime_ns == stamp and read_manifest(bin_dir) == manifest
+    # 核对失败: 原样透传 check_binaries.main 的非零退出码与参数
+    checked: list[list[str]] = []
+
+    def failing_check(extra=None):
+        checked.append(list(extra or []))
+        return 7
+
+    monkeypatch.setattr(check_binaries, "main", failing_check)
+    assert package.main(argv) == 7
+    assert checked == [["--source-root", str(root), "--bin-dir", str(bin_dir)]]
+
+
+def test_package_refuses_symlink_destination(tmp_path, monkeypatch):
+    root = make_tree(tmp_path)
+    current = build_info.fingerprint(root)
+    build_dir = tmp_path / "build" / "release"
+    (build_dir / "bin").mkdir(parents=True)
+    for exe, product in check_binaries.PRODUCTS.items():
+        (build_dir / "bin" / exe).write_bytes(b"MZ-built-" + exe.encode())
+    bin_dir = tmp_path / "staged" / "win-x64"
+    bin_dir.mkdir(parents=True)
+    outside = _write(tmp_path, "outside.exe", "MZ-evil")
+    try:
+        (bin_dir / "global-traffic-monitor-cpp.exe").symlink_to(outside)
+    except OSError:
+        pytest.skip("当前环境不允许创建符号链接")
+    monkeypatch.setattr(build, "build", lambda args: build_dir)
+    monkeypatch.setattr(check_binaries, "run_exe",
+                        fake_runner({bin_dir / exe: build_info_text(name=product, fingerprint=current)
+                                     for exe, product in check_binaries.PRODUCTS.items()}))
+    assert package.main(["--source-root", str(root), "--build-dir", str(build_dir), "--bin-dir", str(bin_dir)]) == 1
+    assert outside.read_bytes() == b"MZ-evil"
 
 
 # ---------------------------------------------------------------- coverage_gate
@@ -495,6 +633,25 @@ def test_coverage_gate_exits_2_on_bad_threshold_or_report(tmp_path, capsys, fiel
                                "--source-root", str(root), "--threshold", str(tmp_path / "no-threshold.json")]) == 2
 
 
+def test_coverage_gate_exits_2_on_malformed_hits_and_duplicate_class(tmp_path, capsys):
+    root = make_gate_tree(tmp_path)
+    write_threshold(root, status="pending", line_percent=None)
+    bad_hits = ('<coverage><packages><package>'
+                '<class name="a" filename="repo/tools/global-traffic-monitor-cpp/src/common/a.cpp">'
+                '<line number="1" hits="abc"/></class>'
+                '</package></packages></coverage>')
+    report = _write(root, "coverage.xml", bad_hits)
+    assert coverage_gate.main(["--report", str(report), "--source-root", str(root)]) == 2
+    assert "非法 hits" in capsys.readouterr().err
+    dup_class = cobertura_xml({"src/common/a.cpp": [(1, 1)]}).replace(
+        "</package></packages>",
+        '<class name="a2" filename="repo/tools/global-traffic-monitor-cpp/src/common/a.cpp">'
+        '<line number="2" hits="1"/></class></package></packages>')
+    assert coverage_gate.main(["--report", str(_write(root, "coverage.xml", dup_class)),
+                               "--source-root", str(root)]) == 2
+    assert "出现多次" in capsys.readouterr().err
+
+
 def test_committed_threshold_file_is_the_pending_sentinel():
     threshold = coverage_gate.load_threshold(TOOL / "coverage-threshold.json")
     assert threshold["status"] == "pending" and threshold["line_percent"] is None
@@ -539,6 +696,88 @@ def test_clean_retries_transient_file_locks(tmp_path, monkeypatch):
     assert not cmake_dir.exists() and len(attempts) == 2
 
 
+def test_capture_dev_env_parses_implicit_vars_and_detects_failure(monkeypatch):
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append((cmd, kwargs))
+        return SimpleNamespace(stdout=b"=C:=C:\\dir\r\nVCINSTALLDIR=C:\\VS\\VC\\\r\nPATH=C:\\bin\r\n", stderr=b"")
+
+    monkeypatch.setattr(build, "subprocess", SimpleNamespace(run=fake_run))
+    env = build.capture_dev_env(Path("C:\\VS\\VC\\Auxiliary\\Build\\vcvars64.bat"))
+    assert "=C:" not in env and env["VCINSTALLDIR"] == "C:\\VS\\VC\\" and env["PATH"] == "C:\\bin"
+    assert len(calls) == 1 and "vcvars64.bat" in calls[0][0] and calls[0][1]["shell"] is True
+
+    def failing(cmd, **kwargs):
+        return SimpleNamespace(stdout=b"PATH=C:\\bin\r\n", stderr=b"bad vcvars")
+
+    monkeypatch.setattr(build, "subprocess", SimpleNamespace(run=failing))
+    with pytest.raises(build.BuildError, match="vcvars64 初始化失败"):
+        build.capture_dev_env(Path("vcvars64.bat"))
+
+
+def test_find_tools_rejects_old_cmake(tmp_path, monkeypatch):
+    toolbin = tmp_path / "toolbin"
+    toolbin.mkdir()
+    cmake = _write(toolbin, "cmake.exe", "fake")
+    ninja = _write(toolbin, "ninja.exe", "fake")
+    env = {"PATH": str(toolbin)}
+
+    def fake_run(cmd, **kwargs):
+        assert cmd[0].lower() == str(cmake).lower() and cmd[1:] == ["--version"]
+        return SimpleNamespace(stdout="cmake version 3.26.4\n", returncode=0)
+
+    monkeypatch.setattr(build, "subprocess", SimpleNamespace(run=fake_run))
+    with pytest.raises(build.BuildError, match="CMake 太旧"):
+        build.find_tools(None, env)
+
+    monkeypatch.setattr(build, "subprocess",
+                        SimpleNamespace(run=lambda cmd, **kw: SimpleNamespace(stdout="cmake version 3.27.9\n")))
+    assert build.find_tools(None, env) == (cmake, ninja)
+
+
+def test_build_configure_build_ctest_sequence(tmp_path, monkeypatch):
+    root = make_tree(tmp_path)
+    toolbin = tmp_path / "toolbin"
+    toolbin.mkdir()
+    cmake = _write(toolbin, "cmake.exe", "fake")
+    _write(toolbin, "ninja.exe", "fake")
+    ctest = _write(toolbin, "ctest.exe", "fake")
+    env = {"PATH": str(toolbin)}
+    calls: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(list(cmd))
+        assert kwargs["env"] == env
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(build, "find_vs", lambda: None)
+    monkeypatch.setattr(build, "build_environment", lambda vs: env)
+    monkeypatch.setattr(build, "find_tools", lambda vs, e: (cmake, toolbin / "ninja.exe"))
+    monkeypatch.setattr(build, "subprocess", SimpleNamespace(run=fake_run))
+    out_dir = tmp_path / "out"
+    build.build(build.parser().parse_args(["--source-root", str(root), "--build-dir", str(out_dir),
+                                           "--config", "relwithdebinfo", "--parallel", "2", "--test"]))
+    assert len(calls) == 3
+    configure, compile_cmd, test_cmd = calls
+    assert configure[:2] == [str(cmake), "-S"] and str(root) in configure and str(out_dir) in configure
+    assert "-G" in configure and "Ninja" in configure
+    assert f"-DCMAKE_MAKE_PROGRAM={toolbin / 'ninja.exe'}" in configure
+    assert "-DCMAKE_BUILD_TYPE=RelWithDebInfo" in configure
+    assert f"-DPython3_EXECUTABLE={sys.executable}" in configure
+    assert compile_cmd == [str(cmake), "--build", str(out_dir), "--parallel", "2"]
+    assert test_cmd == [str(ctest), "--test-dir", str(out_dir), "--output-on-failure"]
+
+    calls.clear()
+    build.build(build.parser().parse_args(["--source-root", str(root), "--build-dir", str(out_dir)]))
+    assert len(calls) == 2 and "-DCMAKE_BUILD_TYPE=Release" in calls[0]
+
+    monkeypatch.setattr(build, "subprocess",
+                        SimpleNamespace(run=lambda cmd, **kw: SimpleNamespace(returncode=1)))
+    with pytest.raises(build.BuildError, match="configure 失败"):
+        build.build(build.parser().parse_args(["--source-root", str(root), "--build-dir", str(out_dir)]))
+
+
 # ---------------------------------------------------------------- drift guards
 
 def test_cmake_and_ci_reference_the_scripts_and_products():
@@ -555,6 +794,11 @@ def test_cmake_and_ci_reference_the_scripts_and_products():
     assert set(check_binaries.PRODUCTS.values()) == {"global-traffic-monitor-cpp", "global-traffic-monitor-cpp-collector"}
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     job = ci.split("  gtm-cpp:", 1)[1]
-    for needle in ("opencppcoverage --version=0.9.9.0", "scripts/build.py --parallel 2 --test",
-                   "scripts/coverage_gate.py --report", "scripts/check_binaries.py"):
+    for needle in ("opencppcoverage --version=0.9.9.0", "--source=https://community.chocolatey.org/api/v2/",
+                   "--checksum=882ef262705e08abfe4bb700c649fd0868fc9af75969a64f4816a5d6ddd6ec9d",
+                   "--checksum-type=sha256",
+                   "scripts/build.py --config relwithdebinfo --parallel 2 --test",
+                   "scripts/coverage_gate.py --report build/relwithdebinfo/coverage.xml",
+                   "scripts/check_binaries.py --static-only"):
         assert needle in job, needle
+    assert "relwithdebinfo" in build.BUILD_TYPES and build.BUILD_TYPES["relwithdebinfo"] == "RelWithDebInfo"

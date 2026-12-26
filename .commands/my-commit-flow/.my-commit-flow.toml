@@ -195,6 +195,30 @@ timeout = 300
 note  = "入库第三方源码守卫: 改了 tools/global-traffic-monitor-cpp/、src-cpp/vendor/ 或 src-cpp/tests/ → 跑 test.cpp-vendor(README 两张表对工作区字节、行尾属性、暂存区与 HEAD 的 blob、许可登记行); 红了即 STOP"
 
 [[gates]]
+# 入库二进制与源码指纹核对(交接 §5.1.4 批 b 缺口): 源码指纹范围见
+#   tools/global-traffic-monitor-cpp/scripts/build_info.py; 命中即核对 bin/win-x64 两个 exe 与
+#   manifest.json 的 sha256 / 大小 / 自报指纹是否对得上当前源码, 红了先跑 gtm-cpp.package。
+# ! 不抄命令 —— 走 commands 引擎的 gtm-cpp.check(单点定义在 .commands/gtm-cpp/config.toml)。
+#   默认 -- --static-only 只核对清单 sha256 / 大小与源码指纹, 不执行仓库入库 exe(避免同一提交自证
+#   exe + manifest 可替换执行任意代码); 需要验 exe 自报指纹时显式手工跑 `commands run gtm-cpp.check`。
+#   GitHub 只是滞后镜像, D15 要求二进制与源码同笔提交 —— 缺这条, 改 C++ 源码入库零检查。
+match = ["tools/global-traffic-monitor-cpp/src/*",
+         "tools/global-traffic-monitor-cpp/vendor/*",
+         "tools/global-traffic-monitor-cpp/cmake/*",
+         "tools/global-traffic-monitor-cpp/CMakeLists.txt",
+         "tools/global-traffic-monitor-cpp/CMakePresets.json",
+         "tools/global-traffic-monitor-cpp/scripts/build.py",
+         "tools/global-traffic-monitor-cpp/scripts/build_info.py",
+         "tools/global-traffic-monitor-cpp/scripts/check_binaries.py",
+         "tools/global-traffic-monitor-cpp/version.txt",
+         "tools/global-traffic-monitor-cpp/bin/*",
+         "tools/global-traffic-monitor-cpp/manifest.json"]
+run   = ["python <skill-dir:commands>/scripts/run.py run gtm-cpp.check -- --static-only"]
+auto  = true
+timeout = 300
+note  = "入库二进制核对: 改了 gtm-cpp 的源码 / 构建脚本 / 核对器 / 版本 / bin 清单 → 跑 gtm-cpp.check -- --static-only(manifest sha256 / 大小 vs 当前源码指纹, 不执行入库 exe); 红了即 STOP, 先跑 gtm-cpp.package 刷新入库二进制(与源码同笔提交, D15); 动态核对 exe 自报指纹为显式 opt-in"
+
+[[gates]]
 match = ["memory-bank/*"]
 # 2026-10-11 补两条 (静默红根因, issue 26-10-11-1630): 原清单只有索引生成器 + timekit, 漏了
 #   `gen_baseline_recent --check` 与 `check_wording --check` —— 二者都在 `kb.check` 的 run 列表里

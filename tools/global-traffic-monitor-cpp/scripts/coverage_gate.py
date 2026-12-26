@@ -60,8 +60,13 @@ def parse_report(xml_text: str) -> dict[str, tuple[int, int]]:
             number = line_el.get("number")
             if number is None:
                 continue
+            raw_hits = line_el.get("hits", "0") or 0
+            try:
+                hits = int(raw_hits)
+            except ValueError as exc:
+                raise GateError(f"{filename}: 非法 hits={raw_hits!r}") from exc
             valid += 1
-            covered += int(line_el.get("hits", "0") or 0) > 0
+            covered += hits > 0
         key = normalise(filename)
         if key in files:
             raise GateError(f"报告里同一个文件出现多次: {filename}")

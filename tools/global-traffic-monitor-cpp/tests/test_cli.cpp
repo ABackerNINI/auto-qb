@@ -100,6 +100,14 @@ TEST_CASE("unknown option names the option and exits 2") {
     CHECK(captured.err.find("usage: ") != std::string::npos);
 }
 
+TEST_CASE("empty argument is an unknown option and exits 2") {
+    const Captured captured = run_cli({L"--build-info", L""});
+    CHECK(captured.exit_code == gtm::cli::kExitUsage);
+    CHECK(captured.out.empty());
+    CHECK(captured.err.find("error: unknown option: ") != std::string::npos);
+    CHECK(captured.err.find("usage: ") != std::string::npos);
+}
+
 TEST_CASE("options cannot be combined or repeated") {
     CHECK(run_cli({L"--build-info", L"--help"}).exit_code == gtm::cli::kExitUsage);
     CHECK(run_cli({L"--build-info", L"--build-info"}).exit_code == gtm::cli::kExitUsage);

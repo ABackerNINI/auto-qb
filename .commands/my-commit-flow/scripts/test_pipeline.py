@@ -60,6 +60,7 @@ from __future__ import annotations
 import ast
 import builtins
 import contextlib
+import importlib.util
 import io
 import os
 import subprocess
@@ -637,6 +638,34 @@ class GateScopingConfigTest(unittest.TestCase):
         self.assertIn('"--files"', drift)
         self.assertIn('"--full"', drift)
         self.assertIn('"--files"', caps)
+
+    def test_gtm_cpp_check_gate_covers_fingerprint_inputs_and_static_only(self) -> None:
+        """F1/F14: 入库二进制核对闸门与 gtm-cpp 命令单点、build_info.INCLUDE 同钉 ——
+        闸门被删 / auto 关掉 / 去掉 --static-only / 指纹清单扩大都必须红, 不能静默漏检入库 exe。"""
+        gates = tomllib.loads(self.text)["gates"]
+        found = [g for g in gates if any("gtm-cpp.check" in r for r in g.get("run", []))]
+        self.assertEqual(len(found), 1, "gtm-cpp.check 提交闸门应恰有一条")
+        gate = found[0]
+        self.assertIs(gate.get("auto"), True, "入库二进制核对闸门必须自动执行")
+
+        pkg_cfg = tomllib.loads((self.ROOT / ".commands" / "gtm-cpp" / "config.toml").read_text(encoding="utf-8"))
+        self.assertIn("gtm-cpp.check", pkg_cfg["tasks"], "run 指向的任务必须在 gtm-cpp 配置里已声明")
+        run = gate["run"][0]
+        self.assertIn("<skill-dir:commands>/scripts/run.py run gtm-cpp.check", run)
+        self.assertIn("--static-only", run, "提交闸门不得执行仓库入库 exe")
+
+        # 指纹输入清单取权威定义 build_info.INCLUDE, 不抄常量; 用真实 hit 语义逐项验覆盖率
+        spec = importlib.util.spec_from_file_location(
+            "_gtm_build_info",
+            self.ROOT / "tools" / "global-traffic-monitor-cpp" / "scripts" / "build_info.py",
+        )
+        assert spec is not None and spec.loader is not None
+        build_info = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build_info)
+        prefix = "tools/global-traffic-monitor-cpp/"
+        for inc in build_info.INCLUDE:
+            probe = prefix + (inc[:-3] + "/a/b.cpp" if inc.endswith("/**") else inc)
+            self.assertEqual(_pipeline.hit([probe], gate["match"]), [probe], f"闸门 match 漏了指纹输入 {inc}")
 
 
 class GitRetryTest(unittest.TestCase):

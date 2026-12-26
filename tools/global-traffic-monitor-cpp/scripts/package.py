@@ -32,9 +32,12 @@ class PackageError(Exception):
 
 
 def copy_if_changed(src: Path, dst: Path) -> bool:
-    """字节相同就不动(保住 mtime)。返回是否真的拷了。"""
-    data = Path(src).read_bytes()
+    """字节相同就不动(保住 mtime)。返回是否真的拷了。拒绝符号链接, 不跟随写穿。"""
+    src = Path(src)
     dst = Path(dst)
+    if src.is_symlink() or dst.is_symlink():
+        raise PackageError(f"拒绝符号链接: {src} -> {dst}")
+    data = src.read_bytes()
     try:
         if dst.read_bytes() == data:
             return False
@@ -53,6 +56,8 @@ def collect_manifest(source_root: Path, bin_dir: Path) -> dict:
     files = []
     for exe in check_binaries.PRODUCTS:  # 已按路径排好序
         path = bin_dir / exe
+        if path.is_symlink():
+            raise PackageError(f"构建产物不允许符号链接: {path}")
         if not path.is_file():
             raise PackageError(f"构建产物不存在: {path}")
         code, output = check_binaries.run_exe(path)
@@ -95,6 +100,11 @@ def main(argv: list[str] | None = None) -> int:
     bin_dir = args.bin_dir if args.bin_dir is not None else source_root / "bin" / check_binaries.PLATFORM
 
     try:
+        if bin_dir.is_symlink():
+            raise PackageError(f"入库目录不允许符号链接: {bin_dir}")
+        manifest_path = bin_dir / check_binaries.MANIFEST_NAME
+        if manifest_path.is_symlink():
+            raise PackageError(f"清单不允许符号链接: {manifest_path}")
         build_args = ["--config", "release", "--source-root", str(source_root)]
         if args.build_dir is not None:
             build_args += ["--build-dir", str(args.build_dir)]
@@ -109,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
                                                       collect_manifest(source_root, bin_dir)).encode("utf-8"))
         print(f"package: copied {copied} exe, manifest {'written' if written else 'unchanged'} -> {bin_dir}",
               flush=True)
-    except (build.BuildError, PackageError, build_info.FingerprintError, OSError, subprocess.SubprocessError) as exc:
+    except (build.BuildError, PackageError, check_binaries.CheckError,
+            build_info.FingerprintError, OSError, subprocess.SubprocessError) as exc:
         print(f"[error] package: {exc}", file=sys.stderr, flush=True)
         return 1
     return check_binaries.main(["--source-root", str(source_root), "--bin-dir", str(bin_dir)])

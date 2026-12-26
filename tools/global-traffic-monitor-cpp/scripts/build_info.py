@@ -79,8 +79,14 @@ def iter_inputs(root: Path) -> list[str]:
     found: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root):
         here = Path(dirpath)
-        dirnames[:] = sorted(d for d in dirnames
-                             if d not in SKIP_DIRS and not (here == root and d in SKIP_TOP_DIRS))
+        kept = []
+        for d in sorted(dirnames):
+            if d in SKIP_DIRS or (here == root and d in SKIP_TOP_DIRS):
+                continue
+            if (here / d).is_symlink():
+                raise FingerprintError(f"指纹输入里出现符号链接目录: {here / d}")
+            kept.append(d)
+        dirnames[:] = kept
         for name in sorted(filenames):
             full = here / name
             rel = full.relative_to(root).as_posix()

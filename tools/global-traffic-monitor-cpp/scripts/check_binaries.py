@@ -89,12 +89,15 @@ def manifest_text(manifest: dict) -> str:
 
 
 def write_if_changed(path: Path, data: bytes) -> bool:
+    path = Path(path)
+    if path.is_symlink():
+        raise CheckError(f"拒绝写入符号链接: {path}")
     try:
-        if Path(path).read_bytes() == data:
+        if path.read_bytes() == data:
             return False
     except OSError:
         pass
-    Path(path).write_bytes(data)
+    path.write_bytes(data)
     return True
 
 
@@ -128,6 +131,12 @@ def check(source_root: Path, bin_dir: Path, runner: Runner | None = None) -> lis
     source_root = Path(source_root)
     bin_dir = Path(bin_dir)
     problems: list[str] = []
+    if bin_dir.is_symlink():
+        return [f"二进制目录不允许符号链接: {bin_dir}"]
+    entries = sorted(bin_dir.iterdir()) if bin_dir.is_dir() else []
+    for item in entries:
+        if item.is_symlink():
+            problems.append(f"符号链接不允许: {item}")
     manifest = load_manifest(bin_dir)
     current = build_info.fingerprint(source_root)
     version = build_info.read_version(source_root)
@@ -145,6 +154,9 @@ def check(source_root: Path, bin_dir: Path, runner: Runner | None = None) -> lis
 
     for entry in manifest["files"]:
         path = bin_dir / entry["path"]
+        if path.is_symlink():
+            problems.append(f"符号链接不允许: {path}")
+            continue
         if not path.is_file():
             problems.append(f"缺文件: {path}")
             continue
@@ -172,7 +184,7 @@ def check(source_root: Path, bin_dir: Path, runner: Runner | None = None) -> lis
             if info[key] != manifest[key]:
                 problems.append(f"{entry['path']}: 自报 {key}={info[key]} != manifest {manifest[key]}")
 
-    present = sorted(p.name for p in bin_dir.iterdir()) if bin_dir.is_dir() else []
+    present = sorted(p.name for p in entries)
     if present != sorted(expected + [MANIFEST_NAME]):
         problems.append(f"目录内容 {present} != 应有的 {sorted(expected + [MANIFEST_NAME])}(有多余或缺失的文件)")
     return problems
@@ -187,6 +199,8 @@ def main(argv: list[str] | None = None, *, runner: Runner | None = None) -> int:
     bin_dir = args.bin_dir if args.bin_dir is not None else args.source_root / "bin" / PLATFORM
 
     try:
+        if bin_dir.is_symlink():
+            raise CheckError(f"二进制目录不允许符号链接: {bin_dir}")
         if not bin_dir.is_dir():
             raise CheckError(f"二进制目录不存在: {bin_dir}")
         # runner 只给测试注入用: 传了就无视 --static-only。

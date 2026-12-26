@@ -1,0 +1,15 @@
+key: gtm-cpp-ci-coverage-fixture
+topic: gtm-cpp-ci-coverage-fixture
+plan: ''
+issues:
+- memory-bank/issues/26-12-27-0705-test-gtm-cpp-ci-coverage-fixture.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-27 07:05
+events: []
+hold: ''
+checksum: d558782d45ce32326b5acf324611cc4441038bde5a3ce69574f533056a82b0b1

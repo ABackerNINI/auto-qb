@@ -93,5 +93,15 @@ events:
   step: ''
   from: ''
   to: '会话余额中断收尾交接(用户 2026-12-27 指令: 快速收尾+详细交接文档+推送到非 develop 分支): 批 b 的 31 个新文件与 6 个修改随原始 git 提交入库(用户显式授权跳过 code review, 以提交信息注明), 交接文档 tools/global-traffic-monitor-cpp/HANDOVER-2026-12-27.md 与普查快照 HANDOVER-survey-2026-12-27.md 同笔入库; 当前状态: skeleton 两步实现完成, 批 a 已经两轮评审(22 条全闭合), 批 b 待补评, gtm-cpp.check 的本地闸门行未加, CI job 未真跑, 覆盖率门槛 pending, 首日验证第 1/4 项待真机 UAC, 两份计划互注与长测按裁定留后; 分支推 gitee 与 github 后由接手 agent 按交接文档继续'
+- time: 2026-12-27 07:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批b补评+补 gtm-cpp.check 本地闸门: 补 .commands/my-commit-flow/.my-commit-flow.toml 闸门行, 保持源码与入库二进制同笔'
+- time: 2026-12-27 07:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 批b补评+补 gtm-cpp.check 本地闸门, r1/r2 两面共 15 条过检(修 12/入池 1/nit 2, blocker 0, 复评后修 534 行); 对照表(位置/修法/引文/测试): F1 闸门+ci.yml 默认 --static-only 不执行入库 exe/通过/新增闸门漂移守卫 test_pipeline.py 与静态模式不执行 exe 守卫; F2 check_binaries.py+package.py bin_dir 与条目及写盘拒绝符号链接/通过/离线用例覆盖; F3 ci.yml choco 钉 --source 与实测 sha256/通过/CI 首跑核实; F4 build.py 增 relwithdebinfo 供 OpenCppCoverage 采 PDB/通过/build 替身用例; F5 build_info.py 符号链接目录抛 FingerprintError/通过/离线用例; F6 cli.cpp 用 has_unknown 判空参数并补 doctest/通过/gtm-cpp.test 全绿; F7 闸门 match 补 check_binaries.py/通过/F14 守卫覆盖指纹输入; F8 coverage_gate.py int 转 GateError 补畸形报告用例/通过/pytest 74→75 passed; F9 package.main 离线用例/通过/pytest 全绿; F10 build.py capture_dev_env/find_tools/build 替身用例/通过/pytest 全绿; F11 CI 真实覆盖率 fixture 与门槛强制入池 26-12-27-0705-test-gtm-cpp-ci-coverage-fixture(本轮禁 push、CI 首跑后方可产出)/通过/入池; F12/F13 nit 留痕; 另修本批两条坑档封闭词表 tag 与重复 trigger 使 test.full 全绿(见 kb.baseline); 入库两 exe 与 manifest 因 F6 同笔刷新为本机 MSVC 19.52.37032, 指纹 7d74bce2812da5ce72c6f621eb557769ea582db2b2094eaeb008f562e835055c'
 hold: ''
-checksum: 1c4c8f7b08c0448a6e9ab6e371d3ae9542a8db63c2a50c299eeb15a5c03ccfbc
+checksum: da8f5f1925922f1c315ed4f4af87cd9312962ddca1548d8b40e723e9e3b3b6a3

@@ -6,12 +6,13 @@ triggers:
   - "commands run"
   - "interrupted"
   - "宿主作业"
-  - "Git Bash"
+  - "Git Bash 用 timeout 包 commands run"
   - "test.commands"
   - "假红"
 tags:
-  - commands-engine
+  - shell
   - git-bash
+  - false-signal
 trigger: >-
   想给一条 commands run 任务加硬性时间护栏, 在 Git Bash 里写成 `timeout 300 commands run test.commands -- <文件>`;
   任务本身是宿主转发型(config 里 host = true, test.commands 是典型), 实际由宿主转发守护进程执行。

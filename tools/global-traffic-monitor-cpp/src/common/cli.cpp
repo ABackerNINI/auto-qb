@@ -39,6 +39,7 @@ std::string to_utf8(const std::wstring_view text) noexcept {
 struct Request {
     int build_info = 0;
     int help = 0;
+    bool has_unknown = false;
     std::wstring_view first_unknown{};
 };
 
@@ -50,7 +51,8 @@ Request parse(const int argc, wchar_t* argv[]) noexcept {
             ++request.build_info;
         } else if (arg == kHelpLong || arg == kHelpShort) {
             ++request.help;
-        } else if (request.first_unknown.empty()) {
+        } else if (!request.has_unknown) {
+            request.has_unknown = true;
             request.first_unknown = arg;
         }
     }
@@ -88,7 +90,7 @@ void print_build_info(std::FILE* out, const BuildInfo& info, const char* product
 
 int run(const int argc, wchar_t* argv[], const char* product, std::FILE* out, std::FILE* err) noexcept {
     const Request request = parse(argc, argv);
-    if (!request.first_unknown.empty()) {
+    if (request.has_unknown) {
         return usage_error(err, product, "unknown option: " + to_utf8(request.first_unknown));
     }
     if (request.build_info + request.help > 1) {
