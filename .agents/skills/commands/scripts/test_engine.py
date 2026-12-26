@@ -68,6 +68,7 @@ test.commands 收集面 = .commands + .agents/skills/commands, 改引擎必被�
 - test_host_cli_flags_via_main_forwarded         经 main 解析 task 前/后的 --detach / --host-wait 并透传进提交接缝
 - test_host_submit_fallback_pipe_unavailable     不替换 _host_submit_request: 真实兜底接线指向不存在管道 -> STOP + pipe_unavailable
 - test_host_forward_outer_failures_skip_usage    外层转发抛错/被拒 STOP 同样零 usage 流水
+- test_host_bad_token_hint_points_to_session_ensure  bad_token 拒绝行提示会话登记 host.session -- ensure, 其它拒绝码不误报
 - test_host_render_malformed_responses_stop      畸形响应 fail-closed: 拒绝/缺 ok/rc 非整数 -> STOP; status=done 缺 rc 仍成功
 - test_host_session_ensure_failure_stops_no_token_file  ensure_token 返回空串/抛异常 -> STOP 且不生成 session.token
 - test_host_wait_missing_value_stops             裸 --host-wait 缺秒数: _host_cli_flags 抛 ConfigError, 经 main 也 STOP 且含「缺少秒数」
@@ -81,6 +82,7 @@ import argparse
 import io
 import json
 import os
+import pytest
 import subprocess
 import sys
 import unicodedata
@@ -90,6 +92,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _config as C  # noqa: E402
 import run as engine  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _isolate_host_module_loading():
+    """隔离 _host_load_module 对 sys.modules/sys.path 的全局写入: 同进程再跑 .commands/host 测试时
+    不留下同名模块(否则 host_client._sibling_module 会拿到本文件加载的那份, 异常类身份对不上)。"""
+    saved_modules = dict(sys.modules)
+    saved_path = list(sys.path)
+    yield
+    engine._HOST_MODULE_CACHE.clear()
+    for name in list(sys.modules):
+        if name not in saved_modules:
+            sys.modules.pop(name, None)
+    sys.modules.update(saved_modules)
+    sys.path[:] = saved_path
 
 
 def _shell_returning(ok: bool, out: str):
@@ -1523,6 +1540,7 @@ def test_host_forward_outer_failures_skip_usage(monkeypatch, capsys, tmp_path):
     assert engine.main(["run", "doc.links"]) == engine.STOP
     out = capsys.readouterr().out
     assert "宿主转发不可用(pipe_unavailable)" in out
+    assert "会话登记:" not in out
 
     monkeypatch.setattr(engine, "_host_submit_request", lambda root, request, **kw: {
         "v": 1, "ok": False, "code": "bad_token", "message": "token 未登记",
@@ -1530,7 +1548,24 @@ def test_host_forward_outer_failures_skip_usage(monkeypatch, capsys, tmp_path):
     assert engine.main(["run", "doc.links"]) == engine.STOP
     out = capsys.readouterr().out
     assert "宿主转发被拒(bad_token)" in out
+    assert "会话登记: commands run host.session -- ensure" in out
     assert list(usage.glob("**/*.jsonl")) == []
+
+
+def test_host_bad_token_hint_points_to_session_ensure(capsys):
+    """bad_token 拒绝行补对症指引(会话登记 host.session -- ensure); 其它拒绝码不误报这条提示。"""
+    task = C.load_tree().tasks["doc.links"]
+    rc = engine._host_render_response(task, {"v": 1, "ok": False, "code": "bad_token", "message": "token 未登记"})
+    out = capsys.readouterr().out
+    assert rc == engine.STOP
+    assert "宿主转发被拒(bad_token): token 未登记" in out
+    assert "会话登记: commands run host.session -- ensure" in out
+    assert "安装/检查: commands run host.install / host.status" in out
+
+    rc = engine._host_render_response(task, {"v": 1, "ok": False, "code": "recursion_blocked", "message": "递归/自锁"})
+    out = capsys.readouterr().out
+    assert rc == engine.STOP
+    assert "host.session -- ensure" not in out
 
 
 def test_host_render_malformed_responses_stop(capsys):

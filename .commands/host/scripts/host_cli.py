@@ -32,9 +32,18 @@ from host_state import SessionStore, StateError  # noqa: E402
 OK = 0
 FAILED = 1
 HOST_INSTALL_HINT = "commands run host.install"
+HOST_SESSION_HINT = "commands run host.session -- ensure"
 HOST_LOG_HINT = r"%LOCALAPPDATA%\commands-host\logs"
 MAX_CANDIDATES = host_ids.MAX_CANDIDATES
 PIPE_FALLBACK_CODES = frozenset({"pipe_unavailable", "unsupported_os"})
+# 客户端/传输层失败码(管道不可达或协议坏帧): 只有这些才算守护进程离线;
+# 其余 ok!=True 是守护进程已应答的拒绝(如 bad_token), 谎报 offline 会把排障带偏
+HOST_TRANSPORT_CODES = frozenset({
+    "pipe_unavailable", "unsupported_os", "pipe_owner_mismatch", "pipe_owner_check_failed",
+    "pipe_peer_check_failed", "io_error", "bad_response", "bad_request",
+    "bad_json", "truncated_frame", "frame_too_large", "write_failed", "empty_response",
+    "unsupported_version",
+})
 
 
 def _utf8_stdio() -> None:
@@ -82,6 +91,8 @@ def _print_control_error(command: str, resp: dict) -> int:
         print("  NEXT: 宿主守护进程管道仅支持 Windows; 其它平台会话登记在本地数据目录")
     elif code == "pipe_unavailable":
         print(f"  NEXT: 安装/检查 `{HOST_INSTALL_HINT}` / `commands run host.status`; 日志: {HOST_LOG_HINT}")
+    elif code == "bad_token":
+        print(f"  NEXT: 会话登记 `{HOST_SESSION_HINT}`")
     return FAILED
 
 
@@ -179,7 +190,8 @@ def cmd_status(install_dir=None) -> int:
         return FAILED
     resp = _control("status", token=token)
     if resp.get("ok") is not True:
-        print(f"pipe={pipe_name} state=offline")
+        code = str(resp.get("code") or "")
+        print(f"pipe={pipe_name} " + ("state=offline" if code in HOST_TRANSPORT_CODES else "state=online token=rejected"))
         return _print_control_error("host.status", resp)
     print(f"pipe={pipe_name} state=online")
     queue = resp.get("queue") if isinstance(resp.get("queue"), dict) else {}

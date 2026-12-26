@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-26-0904-host-bad-token-hint-missing-session-ensure.yaml">
 <meta name="doc-see" content="memory-bank/pitfalls/_data/ops/host-forward-daemon.yaml">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="宿主转发被拒（bad_token）时报错行不提示 host.session -- ensure，照着指引修不好">
 <meta name="issue-summary" content="守护进程在线时，新 clone 或新会话首次跑 host 标记命令被拒 bad_token；报错行只指引 host.install 与 host.status，不提对症的 host.session -- ensure，排障因此绕路，同日已复发两次。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-26-0904-bug-host-bad-token-hint-missing-session-ensure</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-26 09:04</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">commands-host</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -164,11 +164,12 @@ daemon=online protocol=1 runtime_version=1.0.0 pid=11080
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-26 09:04 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-27 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-27 00:06 仍复现（取证 <code>be316298</code>）。直调 <code>run._host_render_response</code> 喂入 <code>{"ok": false, "code": "bad_token", "message": "token 未登记"}</code>，输出与 §02 证据一致：<code>[STOP] test.full: 宿主转发被拒(bad_token): token 未登记</code> 与 <code>安装/检查: commands run host.install / host.status; 日志: ...</code>，无会话登记指引。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法（与建议一致，另补 host CLI 同源分流）：引擎 <code>.agents/skills/commands/scripts/run.py</code> 抽出 <code>_host_print_hints(code)</code>，<code>bad_token</code> 拒绝行与 <code>_host_forward</code> 异常出口均先打印 <code>会话登记: commands run host.session -- ensure</code> 再打原安装/检查行；<code>.commands/host/scripts/host_cli.py</code> 的 <code>_print_control_error</code> 补 <code>bad_token</code> 分支（NEXT: 会话登记）；同时 <code>cmd_status</code> 只在传输层失败码时报 <code>state=offline</code>，守护进程已应答的拒绝改报 <code>state=online token=rejected</code>，不再把 bad_token 误写成离线。测试：<code>test_engine.py::test_host_bad_token_hint_points_to_session_ensure</code> 与 <code>test_host_cli.py::CliTest::test_cli_bad_token_error_hints_session_ensure</code> 钉住提示存在且其它拒绝码不误报；坑档 <code>host-forward-daemon</code> 的 guard 与 notes 已补这一面。验证方式：定向分别跑 <code>test_engine.py</code> 65 passed、<code>test_host_cli.py</code> 25 passed，批次闸门 <code>test.commands</code> 668 passed / 6 skipped / 278 subtests（含同进程引擎+host 包测试：<code>test_engine.py</code> 补 autouse 夹具隔离 <code>_host_load_module</code> 对 <code>sys.modules/sys.path</code> 的污染）；全量 <code>test.full</code> 7942 passed / 10 skipped / 覆盖率 99%。</p>
 </section>
 
 <footer>

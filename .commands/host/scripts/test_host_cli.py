@@ -10,6 +10,7 @@
 - test_service_job_cancel_running_contract       running 强杀同步确认: cancelled/error/timed_out=False/槽释放/重复幂等
 - test_service_job_cancel_running_error_paths    running 强杀抛错与同步等待超时 -> cancel_failed/cancel_timeout 不谎报成功
 - test_cli_job_cancel_error_paths                host.job cancel 超时/强杀失败/跨会话拒绝走 _print_control_error 返回 rc=1
+- test_cli_bad_token_error_hints_session_ensure  _print_control_error 按拒绝码分流: bad_token 给会话登记 NEXT 指引, 其它码不误报
 - test_service_session_control_ops               session.ensure/list/end 控制面; F2 token/归属校验/mismatch; end 后 token 失效
 - test_service_session_end_accepts_alias         F20 daemon session.end 按 aliases 解析主会话, 别名不算 session_mismatch
 - test_service_read_control_does_not_touch_session F8 只读控制操作不 touch 会话 last_used_at
@@ -852,6 +853,7 @@ class CliTest(unittest.TestCase):
             rc, out = self.run_cli(cli.cmd_status)
         self.assertEqual(rc, 1)
         self.assertIn("[STOP] host.status", out)
+        self.assertIn("state=offline", out)
         self.assertIn("host.install", out)
         self.assertIn("commands-host", out)
 
@@ -951,6 +953,31 @@ class CliTest(unittest.TestCase):
             self.assertIn(message, out)
             self.assertIn(f"({code})", out)
             self.assertNotIn("cancelled job=", out)
+
+    def test_cli_bad_token_error_hints_session_ensure(self):
+        with mock.patch.object(cli, "_find_root", return_value=self.repo), \
+                mock.patch.object(cli, "_install_info", return_value={"installed": False}), \
+                mock.patch.object(cli, "_current_token", return_value="tok"), \
+                mock.patch.object(cli, "_control", return_value={
+                    "ok": False, "code": "bad_token", "message": "token 未登记",
+                }):
+            rc, out = self.run_cli(cli.cmd_status)
+        self.assertEqual(rc, 1)
+        self.assertIn("[STOP] host.status", out)
+        self.assertIn("token 未登记 (bad_token)", out)
+        self.assertIn("state=online token=rejected", out)
+        self.assertNotIn("state=offline", out)
+        self.assertIn("会话登记 `commands run host.session -- ensure`", out)
+
+        with mock.patch.object(cli, "_find_root", return_value=self.repo), \
+                mock.patch.object(cli, "_install_info", return_value={"installed": False}), \
+                mock.patch.object(cli, "_current_token", return_value="tok"), \
+                mock.patch.object(cli, "_control", return_value={
+                    "ok": False, "code": "job_not_found", "message": "作业不存在",
+                }):
+            rc, out = self.run_cli(cli.cmd_status)
+        self.assertEqual(rc, 1)
+        self.assertNotIn("host.session -- ensure", out)
 
     def test_current_session_id_multi_harness(self):
         import host_session as hsess

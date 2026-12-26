@@ -645,6 +645,7 @@ HOST_WAIT_DEFAULT = 240.0
 HOST_FOLLOW_POLL_SECONDS = 0.5
 HOST_FAIL_TAIL_LINES = 40
 HOST_LOG_HINT = r"%LOCALAPPDATA%\commands-host\logs"
+HOST_SESSION_HINT = "commands run host.session -- ensure"
 _HOST_SCRIPTS_REL = Path(".commands") / "host" / "scripts"
 _HOST_TOKEN_REL = Path(".commands") / "host" / "session.token"
 _HOST_MODULE_CACHE: dict[str, object] = {}
@@ -997,6 +998,13 @@ def _host_render_failure(task: C.Task, resp: dict, label: str) -> int:
     return FAILED
 
 
+def _host_print_hints(code: str) -> None:
+    """按拒绝码打印下一跳指引: bad_token 的成因是会话未登记, 不是没装机(指引方向错了会绕路)。"""
+    if code == "bad_token":
+        print(f"  会话登记: {HOST_SESSION_HINT}")
+    print(f"  安装/检查: commands run host.install / host.status; 日志: {HOST_LOG_HINT}")
+
+
 def _host_render_response(task: C.Task, resp: dict) -> int:
     """按响应渲染: 完成 -> 与原命令一致的输出; 未完 -> 单行 running job=…; 失败 -> 附日志尾部。"""
     if not isinstance(resp, dict):
@@ -1016,7 +1024,7 @@ def _host_render_response(task: C.Task, resp: dict) -> int:
             return _host_render_failure(task, resp, status or code or "failed")
         msg = str(resp.get("message") or "守护进程拒绝请求")
         print(f"[STOP] {task.id}: 宿主转发被拒({code or 'error'}): {msg}")
-        print(f"  安装/检查: commands run host.install / host.status; 日志: {HOST_LOG_HINT}")
+        _host_print_hints(code)
         return STOP
     if ok is not True:
         print(f"[STOP] {task.id}: 宿主转发响应缺少 ok 字段")
@@ -1184,7 +1192,7 @@ def _host_forward(task: C.Task, root: Path, extra: list[str], *, wait_override=N
     except Exception as exc:  # ProtocolError/HostForwardError/OSError/ImportError 等统一出口
         code = getattr(exc, "code", type(exc).__name__)
         print(f"[STOP] {task.id}: 宿主转发不可用({code}): {exc}")
-        print(f"  安装/检查: commands run host.install / host.status; 日志: {HOST_LOG_HINT}")
+        _host_print_hints(code)
         return STOP
     return _host_render_response(task, resp)
 

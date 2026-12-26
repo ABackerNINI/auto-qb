@@ -3,18 +3,28 @@ topic: host-bad-token-hint-missing-session-ensure
 plan: ''
 issues:
 - memory-bank/issues/26-12-26-0904-bug-host-bad-token-hint-missing-session-ensure.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-26 09:04
+  state: done
+  evidence: '复验 2026-12-27 00:06 仍复现(run._host_render_response 喂 bad_token 输出与 issue §02 一致); 修复: run.py 抽出 _host_print_hints 给 bad_token 拒绝行与异常出口加 会话登记: commands run host.session -- ensure; host_cli.py _print_control_error 补 bad_token NEXT, cmd_status 对守护进程已应答拒绝改报 state=online token=rejected(仅传输层失败报 offline); 测试: test_engine.py::test_host_bad_token_hint_points_to_session_ensure + test_host_cli.py::CliTest::test_cli_bad_token_error_hints_session_ensure, 另补 test_engine autouse 夹具隔离 _host_load_module 的 sys.modules/sys.path 污染; 坑档 host-forward-daemon guard/notes 补这一面; test.commands 全绿(668 passed/6 skipped/278 subtests), test.full 7942 passed/10 skipped/覆盖率 99%; issue §07 复验与修复后补充已写'
+  updated: 2026-12-27 00:15
 events:
 - time: 2026-12-26 09:07
   command: kb.wrap
   step: ''
   from: ''
   to: '入池(计划外, 未修): 宿主转发被拒(bad_token)时报错行只指引 host.install 与 host.status, 不提对症的 host.session -- ensure; 来源 = 性能攻坚收尾跑 test.full 被拒, 也是坑档 host-forward-daemon 同日两次复发的点名原因; 根因与建议修法见 issue §05 与 §06'
+- time: 2026-12-27 00:15
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-27 00:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'issue 26-12-26-0904 修复收尾: 引擎 run.py 按拒绝码给 bad_token 报错行补 会话登记: commands run host.session -- ensure; host_cli.py 同源补 NEXT 并把 cmd_status 已应答拒绝改报 state=online token=rejected; 评审 r1(正确性+安全) F1(minor, cmd_status 谎报 offline, 引文PASS, 已修)/F2(nit, 坑档日期, 引文PASS, 已修)/安全 0 发现; 修 1/入池 0/检 2/2/轮 1; 阻塞修复 test_engine autouse 夹具隔离 _host_load_module 对 sys.modules/sys.path 的污染(同进程引擎+host 包测试 2 例假红转绿); test.commands 全绿, test.full 全绿(见 kb.baseline); trailer: Review: 代码配置 · 102 行 · blocker 0 · 修 1 · 入池 0 · 检 2/2 · 基 91dbfc1c7d48 · 派发 2 · 轮 1 · 自查 34 行 · 落后 不可核实'
 hold: ''
-checksum: b9bc5c29a868b4c55fcbe2cd4bf9f86ca8fb542dea5e9c72497e4152b3862f6e
+checksum: 7c58af54ee7ce44def3afa627d746ef1e040bd89d38fd263de4b81991a381842
