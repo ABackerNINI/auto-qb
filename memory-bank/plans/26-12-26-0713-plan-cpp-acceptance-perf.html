@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="cpp-acceptance-perf">
 <meta name="doc-status" content="Open">
 <meta name="doc-added" content="26-12-26-0713">
-<meta name="doc-updated" content="26-12-26-0907">
+<meta name="doc-updated" content="26-12-26-2344">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-26-0713-cpp-acceptance-perf.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html, memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml, memory-bank/plans/26-12-25-2319-plan-cpp-build-pipeline.html, memory-bank/reports/26-12-25-2140-report-cpp-core-rewrite-handoff.html, memory-bank/issues/26-12-26-0715-bug-cpp-sync-subscriber-exception-isolation.html, memory-bank/issues/26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson.html">
 <style>
@@ -76,7 +76,7 @@
 <h1>C++ 验收性能攻坚：四项未达标指标的根因、方案评估与分批实施计划</h1>
 <p class="lede">本篇只回答: C++ 版在 5000 种子档的四项硬指标（常驻内存、<code>/api/state</code> p95、稳态 CPU、规则吞吐）为什么不达标，以及按什么顺序、把哪些实现改成什么样。每个候选方案都按性能复杂度、代价、代码复杂度、可维护性四项评估，采纳与否决都留痕。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-26-0713 · <b>doc-updated</b> 26-12-26-0907 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-26-0713 · <b>doc-updated</b> 26-12-26-2344 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令（2026-12-26）：对主计划 acceptance 做性能攻坚，先诊断、再经 grilling 出修改计划 · 诊断 = 代码走查（提交 <code>393de671</code>）+ 仓库外微基准（同一台开发机，MSVC /O2）· 三轮 grilling（Q1–Q22），结论见 §06
 </div>
 
@@ -95,6 +95,7 @@
 <ul>
 <li><strong>对外行为不变</strong>：<code>/api/state</code> 响应体与改前逐字节一致（字段集合、键序、数字格式化、转义），ETag 算法（对原始正文做 FNV-1a 64 位）不变；qB 响应的解析结果与现有 nlohmann 实现一致，包括缺字段、类型不符、畸形输入时的容错行为。脱敏规则改成直接序列化之后必须原样保留：对象成员里的字符串值按任意深度打码（9 个敏感键子串命中即换成 ********，含 :// 与 @ 的字符串做 userinfo 掩码）；字符串数组元素（如种子的 tags）今天不打码，这是既有行为，本计划不改。</li>
 <li><strong>单一写线程不变</strong>：快照仍只在主循环线程发布；读侧只拿不可变的共享指针，不引入需要加锁的可变共享状态。</li>
+<li><strong>类型级免拷贝（D23）</strong>：读接口的货币是 <code>TorrentRef</code>（<code>std::shared_ptr&lt;const Torrent&gt;</code>）或 <code>const Torrent&amp;</code>，存储读接口不按值返回 <code>Torrent</code>（接口签名逐项列清单守卫）；<code>Torrent</code> 删除拷贝构造与拷贝赋值（移动显式 default），只留显式 <code>clone()</code>；共享记录以 <code>std::make_shared&lt;const Torrent&gt;</code> 构造，出生即 const。访问自动落到免拷贝，不靠使用方记 const 纪律；左值/const 拷贝编译期即红。</li>
 <li><strong>向 Python 对齐，不另起语义</strong>：补齐 interval 任务队列与每 tick 预算，是把 C++ 拉回 Python <code>TaskQueue.run_due(max_tasks=max_tasks_per_tick)</code> 的既有行为；事件规则照旧即时分发。</li>
 <li><strong>范围守恒</strong>：诊断中撞见的计划外缺陷只入池，不顺手修（见 §07 后续项）。</li>
 <li><strong>每批独立可回滚</strong>：一个批次一笔提交，批次内 <code>test.full</code> 与 <code>cpp.verify</code> 都全绿才收尾。前者是 Python 全量，不跑任何 C++ 用例；批次 1 到 6 改的是 <code>src-cpp/</code>，Golden 回放、不变量用例与性能探针只在 CTest 里跑。每批同时保住 CI <code>cpp-coverage</code> 的门槛：core 行覆盖率 ≥ 90%，peripheral ≥ 80%。core 的余量很小（现值见 <code>src-cpp/ACCEPTANCE.md</code> §1），新增的核心代码用例随批补齐，不欠到后面。</li>
@@ -150,13 +151,15 @@
 <h4>A 组：记录与存储</h4>
 <table>
 <tr><th>方案</th><th>性能复杂度</th><th>实测收益</th><th>代价</th><th>代码复杂度</th><th>可维护性</th></tr>
-<tr><td><span class="good">采纳</span> A1 记录瘦身（D6）<br>全量同步不构建 <code>present_fields</code>，入库时清空；类型不变</td><td>复杂度类别不变（拷贝仍是 O(记录数)），常数降约 4 倍</td><td>每种子堆内存 4080 → 848 B，分配 66 → 13 次；整份深拷贝 52.55 → 12.04 ms；每轮两次按值 <code>find</code> 59.60 → 7.25 ms；一份快照 28.03 → 8.41 MiB</td><td>小。改三处：<code>parse_torrent</code> 加「是否构建集合」的开关；<code>apply_sync</code> 的三条入库路径（新增、整条替换、合并）入库后都清空，其中新增路径（<code>torrent_store.cpp:106</code>）最容易漏，经增量同步新入库的记录正是带着补丁的集合进来的；<code>src-cpp/tests/unit/test_golden_replay.cpp:817</code> 那条「集合非空」的断言改为断言为空。增量解析照旧构建，补丁合并语义不变。「入库后清空」本身要有断言，见 §04 批次 1</td><td>低，以删代码为主</td><td>中。类型里留着一个恒为空的字段，是明摆着的债；换来的是不动 <code>contracts</code> 公共类型</td></tr>
+<tr><td><span class="good">采纳</span> A1 记录瘦身（D6）<br>全量同步不构建 <code>present_fields</code>，构造共享记录前清空；类型不变</td><td>复杂度类别不变（拷贝仍是 O(记录数)），常数降约 4 倍</td><td>每种子堆内存 4080 → 848 B，分配 66 → 13 次；整份深拷贝 52.55 → 12.04 ms；每轮两次按值 <code>find</code> 59.60 → 7.25 ms；一份快照 28.03 → 8.41 MiB</td><td>小。改三处：<code>parse_torrent</code> 加「是否构建集合」的开关；<code>apply_sync</code> 的三条入库路径（新增、整条替换、合并）在构造共享记录（<code>make_shared&lt;const Torrent&gt;</code> 或 <code>clone</code>）之前清空，其中新增路径（<code>torrent_store.cpp:106</code>）最容易漏，经增量同步新入库的记录正是带着补丁的集合进来的；<code>src-cpp/tests/unit/test_golden_replay.cpp:817</code> 那条「集合非空」的断言改为断言为空。增量解析照旧构建，补丁合并语义不变。「入库前清空」本身要有断言，见 §04 批次 1</td><td>低，以删代码为主</td><td>中。类型里留着一个恒为空的字段，是明摆着的债；换来的是不动 <code>contracts</code> 公共类型</td></tr>
 <tr><td><span class="bad">否决</span> A1′ 用位掩码替代集合</td><td>比 A1 再省约 5%</td><td>快照 8.41 → 8.00 MiB，<code>find</code> 7.25 → 6.06 ms</td><td>要改 <code>contracts</code> 公共类型，所有构造和读取补丁的模块跟着改</td><td>中高。48 个键到位序的映射要有一处单点定义，外加守卫测试防止键表与位序漂移</td><td>比 A1 差：多一层手工映射，收益只有 5%</td></tr>
-<tr><td><span class="good">采纳</span> A2 逐记录写时复制（D7）<br>快照壳是按 hash 排序的共享指针数组</td><td>每次同步与每次写的整份拷贝 O(记录数 × 记录大小)，变成只替换有变化记录的指针，外加一次 O(记录数 × 8 B) 的指针数组复制</td><td>整份深拷贝 52.55 ms（A1 后 12.04 ms）→ 约 0.05 ms；改一条记录接近 0</td><td>中。<code>TorrentStore</code> 全部入口重写，<code>Snapshot</code> 类型变更波及所有持有快照的模块；读侧拿到的记录由共享指针保活</td><td>中。核心是一个「拷单条、换指针」的原语，其余入口复用</td><td>好。不可变快照加单一写线程的模型原样保留，没有锁，也没有两套读接口</td></tr>
+<tr><td><span class="good">采纳</span> A2 逐记录写时复制（D7）<br>快照壳是按 hash 排序的 <code>TorrentRef</code> 数组（结构共享）</td><td>每次同步与每次写的整份拷贝 O(记录数 × 记录大小)，变成只替换有变化记录的指针，外加一次 O(记录数 × 16 B) 的指针数组复制</td><td>整份深拷贝 52.55 ms（A1 后 12.04 ms）→ 约 0.05 ms；改一条记录接近 0</td><td>中。<code>TorrentStore</code> 全部入口重写，<code>Snapshot</code> 类型变更波及所有持有快照的模块；读侧拿到的记录由共享指针保活</td><td>中。核心是一个「拷单条、换指针」的原语，其余入口复用</td><td>好。不可变快照加单一写线程的模型原样保留，没有锁，也没有两套读接口</td></tr>
 <tr><td><span class="bad">否决</span> A2′ 惰性发布、原地修改</td><td>最快，写操作零拷贝</td><td>预期略优于 A2</td><td>同一份快照在一个 tick 内可变，「不可变快照」的前提不成立</td><td>高。读侧要按线程区分两套读接口：主循环线程读可变版，其他线程读已发布版</td><td>差。线程归属成了隐含约定，维护时容易踩破</td></tr>
 <tr><td><span class="bad">否决</span> A2″ 读写锁保护的可变存储</td><td>写操作 O(被改记录数)</td><td>预期与 A2 同量级</td><td>引入读写锁；规则引擎持有读锁时触发写会递归加锁，<code>shared_mutex</code> 递归加锁是未定义行为</td><td>中</td><td>差。写者被读者拖住，锁边界是长期风险</td></tr>
-<tr><td><span class="good">采纳</span> A3 <code>find()</code> 返回共享只读指针（默认项 1）</td><td>按值返回一次 O(记录大小) 的拷贝，变成一次引用计数</td><td>每轮两次按值 <code>find</code>：59.60 → 7.25 ms（A1），A2 之后接近 0</td><td>小。接口签名与调用点</td><td>低</td><td>好。调用方拿只读指针，不用各存一份</td></tr>
+<tr><td><span class="bad">否决</span> A2‴ 持久化容器库（immer 等）<br>快照壳改用结构共享容器</td><td>壳复制从 O(记录数) 降到 O(1)，逐记录共享不变</td><td>最多再省 A2 的壳复制约 0.05 ms/次（5000 × 16 B ≈ 80 KB）；记录级拷贝的消除与 A2 相同</td><td>新依赖：离线 registry 有 immer 0.9.1（BSL-1.0），但要走 manifest、离线快照重做与许可声明（同 simdjson 流程）；<code>immer::map</code> 是无序 HAMT，与 <code>/api/state</code> 逐字节一致的 hash 键序冲突，<code>immer::vector</code> 壳的有序与二分仍要自己写</td><td>中</td><td>差。批次 1 的定位是零新依赖、风险最低；收益不到收紧预算（5 ms）的百分之一。已调研，不入批次</td></tr>
+<tr><td><span class="good">采纳</span> A3 <code>find()</code> 返回共享只读指针 <code>TorrentRef</code>（默认项 1）</td><td>按值返回一次 O(记录大小) 的拷贝，变成一次引用计数</td><td>每轮两次按值 <code>find</code>：59.60 → 7.25 ms（A1），A2 之后接近 0</td><td>小。接口签名与调用点</td><td>低</td><td>好。调用方拿只读指针，不用各存一份</td></tr>
 <tr><td><span class="good">采纳</span> A4 规则引擎不存第二份全量（默认项 2）</td><td>规则泵每轮每种子拷一条记录，变成共享指针</td><td>第二份全量 28.03 MiB → 指针数组</td><td>小到中。<code>known_torrents_</code> 的类型与读写点</td><td>低</td><td>好</td></tr>
+<tr><td><span class="good">采纳</span> A5 类型级免拷贝（D23）<br><code>TorrentRef = std::shared_ptr&lt;const Torrent&gt;</code>；<code>Torrent</code> 删拷贝、只留 <code>clone()</code>；记录以 <code>make_shared&lt;const Torrent&gt;</code> 出生即 const</td><td>访问只走引用/句柄，无按值拷贝；删拷贝拦左值/const 拷贝（按值返回仍可靠移动/复制消除编过），公开读接口签名另由清单守卫钉住</td><td>同 A2 与 A3（52.55 ms 与 59.60 ms 的来源消除）；不新增可量化收益</td><td>小到中。<code>Torrent</code> 删拷贝构造与拷贝赋值（移动显式 default）；非测试按值点十来处（<code>rule_engine.cpp</code>、<code>relocate/module.cpp</code>）改 <code>clone()</code> 或改持 <code>TorrentRef</code>；<code>SyncResult::torrents</code> 与 <code>QbReadPort::torrents_info()</code> 的 <code>vector&lt;Torrent&gt;</code> 是 qB 载荷边界，保留按值/move，不属读接口</td><td>低。唯一拷贝入口是 <code>clone()</code>；<code>static_assert</code> 守卫钉住</td><td>好。访问自动落到免拷贝，不靠人记 const 纪律</td></tr>
 </table>
 
 <h4>B 组：<code>/api/state</code> 与状态输出</h4>
@@ -195,7 +198,7 @@
 <table>
 <tr><th>批</th><th>步骤</th><th>内容</th><th>验收判据</th><th>真机复测</th></tr>
 <tr><td>0</td><td><code>rebaseline</code></td><td>① 用新构建流程的二进制复测四项指标并归档（提交号、构建类型、确认 Release）；② 加七条仓库内性能探针，进默认 CTest 与双端 CI（见下方探针表）；③ 用这份改前二进制对固定合成数据集把 <code>/api/state</code> 各 view 的正文与 ETag、以及所有调用 <code>state_snapshot()</code> 的 8 个 GET 路由（/api/status、/api/state、/api/groups、/api/search、/api/stats、/api/categories、/api/tags、/api/speed/mode）的正文落成冻结夹具，带查询参数的路由（如 /api/search 的 q）各定一组固定样本，夹具生成与比对时把 <code>status.version</code> 归一成占位符（它取自构建时的 Python 包版本，中间发一次版就会让逐字节比对假红），ETag 按归一后的正文重算；④ 验收脚本加真机 tick 漂移测量，加默认配置吞吐档与 D1 的双阈值；⑤ <code>/api/state</code> 加 <code>Server-Timing</code> 头</td><td>复测表落 <code>src-cpp/ACCEPTANCE.md</code>；冻结夹具落盘；探针在当前代码上通过（按起步预算）；<code>Server-Timing</code> 头用例通过：未命中时的值是本次生成耗时，命中时的取值写明，格式可解析</td><td>基线复测</td></tr>
-<tr><td>1</td><td><code>store</code></td><td>A1 记录瘦身、A2 逐记录写时复制、A3 <code>find</code> 返回共享指针、A4 规则引擎去第二份、C4 <code>commit_state</code></td><td>存储不变量用例：持有旧快照句柄后依次走增量同步与各写入口，旧快照各记录的字段不变；新快照里只有被改记录的指针不同，其余指针逐一相同。跨线程用例：读线程遍历旧快照时主线程写，不崩不出脏数据。入库断言：全量同步与增量新增种子入库后，<code>find(id)</code> 拿到的记录 <code>present_fields</code> 为空；随后喂一份只带部分字段的增量补丁，基线字段没有丢（仍走合并而不是整条替换）。探针「快照发布」「规则泵空转一轮」「规则单任务的本地开销」收紧，「记录与快照体积」在预算内。Golden 回放与不变量用例全过</td><td>无</td></tr>
+<tr><td>1</td><td><code>store</code></td><td>A1 记录瘦身、A2 逐记录写时复制、A3 <code>find</code> 返回 <code>TorrentRef</code>、A4 规则引擎去第二份、A5 类型级免拷贝（<code>Torrent</code> 删拷贝只留 <code>clone()</code>；共享记录以 <code>make_shared&lt;const Torrent&gt;</code> 构造）、C4 <code>commit_state</code></td><td>存储不变量用例：持有旧快照句柄后依次走增量同步与各写入口，旧快照各记录的字段不变；新快照里只有被改记录的指针不同，其余指针逐一相同。跨线程用例：读线程遍历旧快照时主线程写，不崩不出脏数据。入库断言：全量同步与增量新增种子入库后，<code>find(id)</code> 拿到的记录 <code>present_fields</code> 为空；随后喂一份只带部分字段的增量补丁，基线字段没有丢（仍走合并而不是整条替换）。类型守卫（编译期）：<code>static_assert</code> 钉 <code>Torrent</code> 不可拷贝构造/赋值、<code>find()</code> 返回 <code>TorrentRef</code>；公开读接口签名逐项列清单用 <code>decltype</code>/<code>static_assert</code> 钉住（删拷贝只拦左值/const 拷贝，按值返回靠移动/复制消除仍会编过）。探针「快照发布」「规则泵空转一轮」「规则单任务的本地开销」收紧，「记录与快照体积」在预算内。Golden 回放与不变量用例全过</td><td>无</td></tr>
 <tr><td>2</td><td><code>state-body</code></td><td>引入 simdjson 5.5.0（manifest 与离线快照重做，脚本化）；B1 <code>string_builder</code> 序列化；B2 共享正文、按需 gzip、按字节封顶缓存；脱敏规则从 DOM 递归搬进写出器，全量与 delta 两条路都走</td><td><code>/api/state</code> 的正文与 ETag 同时等于两样东西：批次 0 的冻结夹具，和测试内的 nlohmann 参照实现。脱敏等价用例分两段。全量：经真实 read model 的样本里，每个种子行的字符串字段与 tags 元素都带 userinfo URL；断言正文与改前逐字节相同，且对象成员的字符串值里不含 userinfo 明文（tags 元素今天不打码，只断言改前改后逐字节一致）。delta：rid 推进后带上一轮 rid 再请求，样本含有字段变化的行和新增种子的整行补丁；断言补丁行里字符串字段的掩码与全量快照同一行一致，正文与改前逐字节相同。键名规则（敏感键子串）在真实正文的键名上没有可命中的键，由 <code>test_webui.cpp</code> 里合成模型的既有守卫继续钉住（它只钉了顶层的 password 与 tracker_url 两个键）；合成 read model 只在测试里用，它走的那条路径在批次 2 保持原样。B2 三条用例：固定正文的 ETag 等于对原始正文做 FNV-1a 的预期十六进制值；灌入超过字节上限的多个 (view, rid) 键后旧条目被淘汰，重算结果与未缓存时一致；If-None-Match 加 Accept-Encoding: gzip 时 304 的响应头与改前一致。探针「正文序列化」收紧；干净克隆的离线构建验证通过</td><td>复测一</td></tr>
 <tr><td>3</td><td><code>rule-queue</code></td><td>C1 interval 任务队列与预算；C3 长连接</td><td>三类用例逐条移植 <code>tests/unit/test_taskqueue.py</code> 的 test_run_due_max_tasks_one_budget、test_run_due_requeues_on_true、test_run_due_requeue_resets；外加一条轮转用例：到期任务数远超预算时，连续多个 tick 内全部任务至少执行一次。默认配置吞吐在这里判不了（假 qB 量不出请求往返），挪到复测二</td><td>无</td></tr>
 <tr><td>4</td><td><code>batch-write</code></td><td>C2 跨种子批量写（add_tags、remove_tags、set_category、pause、resume 五个动作）</td><td>用假 qB 记录到的请求序列断言：条数、hashes 的拼接顺序与不超过 200 的上限、同种子内动作顺序、冲突动作前与切片结束时冲刷。批次失败时逐 hash 的 trace 与 on_error 结果；exec_history 与本地预期状态不变；dry_run 零请求，trace 形状与非 dry_run 一致。不写「Golden 回放不变」：黄金写序列是 5 条单 hash 请求，回放也不经过规则泵，对批量写是空判据。复核「规则单任务的本地开销」探针的预算</td><td>复测二（含默认配置吞吐）</td></tr>
@@ -224,14 +227,14 @@
 <tr><td>记录与快照体积（apply_sync 5000 条后的堆分配计数）</td><td>每种子 66 次、4080 B</td><td>≤ 80 次、≤ 5000 B</td><td>≤ 16 次、≤ 1020 B</td><td>13 次、848 B</td><td>批次 1</td></tr>
 <tr><td><code>/api/state</code> 正文序列化（从快照到正文一步，不含增量跟踪器；5000 行）</td><td>91.28 ms（构建行加 dump）</td><td>≤ 400 ms</td><td>≤ 65 ms</td><td>约 6.5 ms</td><td>批次 2</td></tr>
 <tr><td><code>/api/state</code> 未命中路径端到端（含增量跟踪器；服务端耗时）</td><td>模型 272.72 ms；实测约 387 ms（p95 减去命中路径的 p50）</td><td>≤ 1500 ms</td><td>≤ 300 ms</td><td>约 30 ms</td><td>批次 5</td></tr>
-<tr><td>全量同步的解析加抽取（5000 种子，6.96 MiB 载荷）</td><td>323.02 ms</td><td>≤ 1500 ms</td><td>≤ 700 ms</td><td>约 70 ms（估算：按 torrents/info 实测的 4.7 倍外推；批次 6 落地后用实测替换）</td><td>批次 6</td></tr>
+<tr><td>全量同步的解析加抽取（5000 种子，6.96 MiB 载荷）</td><td>323.02 ms</td><td>≤ 1500 ms</td><td>≤ 700 ms</td><td>约 70 ms（估算：按 torrents/info 实测加速比约 4.7 倍（106.0 → 22.7 ms）折算：323.02 / 4.7 ≈ 69 ms；批次 6 落地后用实测替换）</td><td>批次 6</td></tr>
 </table>
 
 <h2><span class="no">§05</span>待拍板清单</h2>
 <p>无。Q1 到 Q22 已在 2026-12-26 的三轮 grilling 中全部拍板，结论见 §06。写计划时列过的 P1（内存 40% 子句用哪份 Python 基线）已由用户在同日拍板，记为 §06 的 D22。</p>
 
 <h2><span class="no">§06</span>拍板记录</h2>
-<p>拍板日期 2026-12-26，三轮 grilling，共 22 问。括号里是对应的问号。D22 是写完计划之后由用户追加拍板的一项。</p>
+<p>拍板日期 2026-12-26，三轮 grilling，共 22 问。D1 到 D21 的括号里是对应的问号。D22 到 D24 是写完计划之后由用户追加拍板的项。</p>
 <table>
 <tr><th>编号</th><th>结论</th></tr>
 <tr><td>D1（Q1-A）</td><td>吞吐双口径。默认配置（2 s tick、每 tick 20）下不低于同机 Python 同配置实测，且不高于标称上限 10 任务/s；包络配置下 ≥ 200 任务/s。批准补齐 interval 任务队列与预算（这是对齐 Python 的修复），以及包络配置下的跨种子批量写。</td></tr>
@@ -239,7 +242,7 @@
 <tr><td>D3（Q3）</td><td>保留端到端 p95 判据。<code>/api/state</code> 加 <code>Server-Timing</code> 头，只作诊断。</td></tr>
 <tr><td>D4（Q18）</td><td>低配机（4 核 / 8 GB）只作确认项：没有机器就记「未做」，不作门槛。</td></tr>
 <tr><td>D5（Q20）</td><td>批次 0 在验收脚本里加真机 tick 漂移测量。</td></tr>
-<tr><td>D6（Q4-a）</td><td>记录瘦身：全量同步不构建 <code>present_fields</code>，入库时清空；类型不变。</td></tr>
+<tr><td>D6（Q4-a）</td><td>记录瘦身：全量同步不构建 <code>present_fields</code>，构造共享记录前清空；类型不变。</td></tr>
 <tr><td>D7（Q5-b）</td><td>逐记录写时复制。快照壳是按 hash 排序的共享指针数组。</td></tr>
 <tr><td>D8（Q6-A）</td><td><code>/api/state</code>：<code>string_builder</code> 直接序列化、共享不可变正文、按需 gzip、按字节封顶缓存（约 32 MiB）。第二步：增量跟踪器去 DOM（指针不等加结构体逐字段比较），其他路由不再构建整行 DOM。</td></tr>
 <tr><td>D9（Q7）</td><td><code>HttpClient</code> 改线程局部的长连接客户端；保留 401/403 重登录。</td></tr>
@@ -256,6 +259,8 @@
 <tr><td>D20（Q19）</td><td>批次顺序 0 到 7。真机复测三次：批次 2 后、批次 4 后、批次 7 终测。写完计划后用户确认过：p95 到批次 5 才闭环，顺序不调。</td></tr>
 <tr><td>D21（Q22）</td><td>其余 nlohmann 用点的迁移入池，不在本计划做。</td></tr>
 <tr><td>D22（计划初版的待裁决项 P1，2026-12-26 追加）</td><td>内存 40% 子句的 Python 基线：以主计划的数字定标（满载 108.0 MB，40% 即 43.2 MB），两份基线都满足。批次 7 回写时把主计划的基线数字订正为同机实测值（<code>src-cpp/BASELINE-5000.md</code>：空闲 73.1 MiB、满载 166.5 MiB），并注明两份数字的来历。</td></tr>
+<tr><td>D23（类型级免拷贝，2026-12-26 追加）</td><td>读接口货币统一为 <code>TorrentRef</code>（<code>std::shared_ptr&lt;const Torrent&gt;</code>），<code>Snapshot</code> 迭代直接给 <code>const Torrent&amp;</code>；<code>Torrent</code> 删除拷贝构造与拷贝赋值（移动显式 default），只留显式 <code>clone()</code>；共享记录以 <code>std::make_shared&lt;const Torrent&gt;</code> 构造，出生即 const；contracts 测试加 <code>static_assert</code> 守卫；qB 载荷边界 <code>QbReadPort::torrents_info()</code> 的 <code>vector&lt;Torrent&gt;</code> 与 <code>SyncResult::torrents</code> 保留按值（move 传递），不属读接口。目标：后续对 <code>Torrent</code> 的访问自动落在免拷贝上，不靠人记 const 纪律。</td></tr>
+<tr><td>D24（结构共享路线，2026-12-26 追加）</td><td>A2/A3/A4 属结构共享（structural sharing，持久化不可变数据结构族）。已调研 immer（离线 vcpkg registry 有 0.9.1，BSL-1.0；HAMT 无序、RRB vector）：不采纳，理由见 §03 A2‴——收益上限约 0.05 ms/次、批次 1 零新依赖的定位、<code>immer::map</code> 无序破坏逐字节键序。LMDB 式 MVCC/COW B+tree 属数据库粒度（持久化），RCU/hazard pointer 解决回收不减少拷贝，均不引入。留档备查。</td></tr>
 </table>
 
 <h3>默认项（未经逐条 grilling，用户对清单无异议）</h3>
@@ -309,6 +314,7 @@
 <ul>
   <li><span class="tag">R0 · 26-12-26-0713</span> 初版。来源：用户指令，对主计划 acceptance 做性能攻坚。要点：五条根因定到文件与行号并量化；四组方案的采纳与否决逐项评估；八个批次与七条探针预算；三轮 grilling 的 D1 到 D21 与默认项 1 到 12。</li>
   <li><span class="tag">R1 · 26-12-26-0907</span> D22: 内存 40% 子句以主计划的 Python 基线定标(用户 2026-12-26 拍板), 初版待裁决项 P1 结转; D20 注明批次顺序不调; 订正 reannounce 缺口的归属(规则动作对齐缺口, 不在 webui-parity 范围)</li>
+  <li><span class="tag">R2 · 26-12-26-2344</span> 结构共享与类型级免拷贝落计划: D23 读接口 TorrentRef / Torrent 删拷贝只留 clone() / make_shared&lt;const Torrent&gt; 出生即 const / static_assert 守卫; D24 结构共享路线与 immer 否决理由(§03 A2‴); §01 设计底线加类型级免拷贝; §03 A2 壳改 TorrentRef 数组(1 元素 16 B), 新增 A5; §04 批次 1 补内容与编译期验收</li>
 </ul>
 
 </div>

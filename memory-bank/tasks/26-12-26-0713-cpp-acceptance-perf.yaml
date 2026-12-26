@@ -65,5 +65,15 @@ events:
   step: ''
   from: ''
   to: '评审闭合(第二批: 计划 R1 + 宿主工具 issue + 新坑): 批 8e1f818e r1(正确性)收 4 条(minor 3 / nit 1, blocker 0), 全部过引文校验; 修后增 18 行且未修 blocker → 自查闭合; 终态取自 review.findings.counts: 修 3 / 入池 0 / 检 4/4 / 轮 1; trailer: Review: 代码配置 · 248 行 · blocker 0 · 修 3 · 入池 0 · 检 4/4 · 基 80dbb18ab4be · 派发 1 · 轮 1 · 自查 18 行 · 落后 不可核实. 对照行(发现→修法→引文过检→验证): F1 计划 §07 风险行仍写「要提前闭环就调顺序」, 与 D20 新记的顺序不调不一→改为「顺序按 D20 不调」→过→全文无残留; F2 issue 的检索结论不实(安装/检查 在 .commands/host/scripts/host_cli.py:84 有命中, 引擎 run.py 有 1019 与 1187 两处)→分别陈述三处命中, 并把 _print_control_error 补为可照搬的参照→过→grep 复核; F3 「两条复发都点名」不实→改为第二条点名→过→对照坑档 recurrence_log 原文; F4 新坑修法的第二道复核对句子式查询会假阴性→改为必须用触发词原词并写明句子式 0 命中不等于掉出索引, 补一条句子式触发词→过→kb.pit check --all 通过, 按原词 kb.find 命中. 验证: kb.check 通过; tests/kb 全绿(test.one); ship.gate 预跑全绿'
+- time: 2026-12-26 23:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划改版 R2: 落结构共享调研与类型级免拷贝要求 — D23 (读接口 TorrentRef / Torrent 删拷贝只留 clone() / make_shared<const Torrent> 出生即 const / static_assert 守卫), D24 (结构共享路线 + immer 否决理由, §03 A2‴), §01 设计底线加类型级免拷贝, §03 A2 壳改 TorrentRef 数组并新增 A5, §04 批次 1 补 A5 与编译期验收'
+- time: 2026-12-27 00:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审闭合 r2(正确性面): 收 3 条 minor, 修 3 / 入池 0 / 检 3/3 / 轮 1. 修复: F1 删拷贝只拦左值/const 拷贝, 按值返回靠移动/复制消除仍会编过 -> A5 与批次 1 改为接口签名清单守卫; F2 A1「入库后清空」与共享记录出生即 const 冲突 -> 统一改「构造共享记录前清空」(A1 行/D6); F3 补 QbReadPort::torrents_info() 与 SyncResult::torrents 为 qB 载荷边界保留按值. 去向=可自查闭合(累计修复 68 行 ≤ 100). 另: r1 因可评面含 .box-agent 运行期文件、指纹变化作废, 已将 .box-agent/ 加本地 .git/info/exclude, 重开 r2. trailer: Review: 代码配置 · 24 行 · blocker 0 · 修 3 · 入池 0 · 检 3/3 · 基 adf8545596c1 · 派发 1 · 轮 1 · 自查 68 行 · 落后 0'
 hold: ''
-checksum: 4f4413cdde1b2167fcf31f7253d9f11b118e51dcfdaec113674e43ea05b1fe39
+checksum: ba15ddef5065d8601938cf1f7213b6e4ef5837a3b0391d56b20b8174c15a4b12
