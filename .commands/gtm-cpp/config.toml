@@ -1,0 +1,34 @@
+[pack]
+tier = 2
+name      = "gtm-cpp"
+when      = "gtm-cpp(C++ 版 Global Traffic Monitor)的构建、测试、打包与入库二进制核对"
+confirmed = true
+
+[tasks."gtm-cpp.build"]
+script  = "gtm_build.py"
+when    = "改了 tools/global-traffic-monitor-cpp 的 C++ 源码或 CMakeLists.txt 后构建(Ninja + vcvars64, 产物在 build/release/bin)"
+note    = "入口是 tools/global-traffic-monitor-cpp/scripts/build.py: 自动找 VS、取 vcvars64 环境、用 VS 自带的 CMake/Ninja; 别手工拼 cmake 命令(PATH 上的 cmake 4.0-rc2 与 python(msys64)都不是预期版本)。过程型: 默认出步骤与结论, 不加静默旗标; -- --config debug 调试构建, -- --clean 先删构建目录"
+timeout = 1800
+tier    = 2
+
+[tasks."gtm-cpp.test"]
+script  = "gtm_build.py"
+args    = ["--test"]
+when    = "跑 gtm-cpp 的 C++ 单元测试(先按需构建, 再 CTest)"
+note    = "与 gtm-cpp.build 同一份脚本, 固定参数 --test; 结论看 CTest 的 N% tests passed, 失败详情由 --output-on-failure 带出。过程型: 默认出步骤与结论, 不加静默旗标"
+timeout = 900
+tier    = 2
+
+[tasks."gtm-cpp.package"]
+script  = "gtm_package.py"
+when    = "gtm-cpp 源码变了之后刷新入库二进制(release 构建 + 拷进 bin/win-x64 + 重写 manifest.json + 核对)"
+note    = "exe 与 manifest 必须和源码同一个提交(D15); 脚本幂等(/Brepro 构建, 字节不变就不覆盖)。核对不过退出码非零, 红了先修源码再重新打包。过程型: 默认出步骤与结论, 不加静默旗标"
+timeout = 1800
+tier    = 2
+
+[tasks."gtm-cpp.check"]
+script  = "gtm_check.py"
+when    = "核对入库的 bin/win-x64 两个 exe 与当前源码指纹、manifest.json 是否一致(提交前、升级依赖后)"
+note    = "exe 自报的 fingerprint 对不上当前源码 = 二进制是旧源码构建的, 红了跑 gtm-cpp.package。退出码 0 一致 / 1 不一致 / 2 清单读不了。结论型: 只出一行结论或逐条 [FAIL], 全文透传"
+timeout = 300
+tier    = 2

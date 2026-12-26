@@ -1,0 +1,35 @@
+id: "git-bash-timeout-wraps-commands-run-false-interrupted"
+class: "ops"
+title: "Git Bash 用 timeout 包 commands run: 宿主转发作业约 5 秒被误报 interrupted"
+triggers:
+  - "timeout"
+  - "commands run"
+  - "interrupted"
+  - "宿主作业"
+  - "Git Bash"
+  - "test.commands"
+  - "假红"
+tags:
+  - commands-engine
+  - git-bash
+trigger: >-
+  想给一条 commands run 任务加硬性时间护栏, 在 Git Bash 里写成 `timeout 300 commands run test.commands -- <文件>`;
+  任务本身是宿主转发型(config 里 host = true, test.commands 是典型), 实际由宿主转发守护进程执行。
+  2026-12-27 gtm-cpp 批a r2 收尾时这样跑, 引擎报 `[FAIL] test.commands (宿主作业 PS6Q-KZGZ, interrupted, 4.7s)`,
+  离 300 秒上限差得远; 去掉 timeout 原样再跑是 `[ok] test.commands (11.1s) 496 passed`。
+diagnose: >-
+  结果行同时出现「宿主作业」与「interrupted」、耗时只有几秒、且远小于 timeout 给的秒数, 就是这个坑, 不是测试挂了,
+  也不是超时真的到了。证据: 同一条命令去掉 timeout 立刻通过; pytest 本身没有失败输出。
+fix: >-
+  commands run 外面不要再包 timeout: 引擎对每条任务有自己的 timeout(config.toml 的 timeout, 闸门另算),
+  宿主转发型任务被 MSYS 的 timeout 包住后进程与管道环境变了, 守护进程那侧把作业判成 interrupted(机理未查实,
+  现象稳定复现一次、去掉即好)。确需外层护栏时用 harness 的超时参数或放后台跑, 不用 Git Bash 的 timeout;
+  看到 interrupted 先对照耗时, 别急着查测试。
+guard: null
+no_guard_reason: >-
+  无专门机检: 这是 shell 层的调用方式问题, 引擎看不到外层进程; 引擎侧结果行已带「宿主作业 interrupted」标记可供人工识别。
+recurrence_log: []
+notes: >-
+  同一时期立档的第二条相关坑: cmake4-vs2022-first-configure-msb6006(CMake 4.0 首次 configure)。
+  「有界命令」的纪律仍成立, 只是护栏要落在引擎的 timeout 上, 不落在 shell 的 timeout 上。
+status: open

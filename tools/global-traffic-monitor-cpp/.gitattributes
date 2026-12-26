@@ -6,11 +6,12 @@
 *.cmd text eol=crlf
 *.bat text eol=crlf
 
-# 二进制显式标注，防 text=auto 误判（照抄根目录四行）
+# 二进制显式标注，防 text=auto 误判（照抄根目录四行），外加入库的构建产物 exe
 *.png binary
 *.ico binary
 *.pdf binary
 *.mp4 binary
+*.exe binary
 
 # 入库的第三方源码进出都不做行尾转换：blob 与工作区都等于上游字节，
 # 将来上游 blob 带 CRLF 也不会在 git add 时被归一（见 vendor/README.md）

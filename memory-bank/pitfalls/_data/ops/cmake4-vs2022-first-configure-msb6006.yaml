@@ -1,0 +1,36 @@
+id: "cmake4-vs2022-first-configure-msb6006"
+class: "ops"
+title: "CMake 4.0 + VS 2022 的 Visual Studio 生成器首次 configure 一次性 MSB6006 / 0xC0000043"
+triggers:
+  - "MSB6006"
+  - "0xC0000043"
+  - "CMake 4.0"
+  - "try-compile"
+  - "Visual Studio 生成器"
+  - "首次 configure"
+tags:
+  - cmake
+  - msvc
+trigger: >-
+  机器 PATH 上的 cmake 是 4.0.0-rc2(`C:\Program Files\CMake`), 用它加 Visual Studio 生成器(-G "Visual Studio 17 2022")
+  新建一个构建目录做首次 configure。2026-12-27 在 VS 2022 Community(17.8, MSVC 14.38)上观察到:
+  编译器探测的 try-compile 那一步一次性失败, MSBuild 报 MSB6006(cl.exe 无法启动), 异常码 0xC0000043。
+diagnose: >-
+  configure 日志停在「Detecting CXX compiler ABI」附近的 try-compile, 错误是 MSB6006 加 0xC0000043(共享冲突)。
+  判据: 同一个构建目录原样再 configure 一次就过, 且只在新构建目录的第一次出现。
+fix: >-
+  两条路: ①优先用 Ninja 生成器并在 vcvars64 环境里跑(先 call VC\Auxiliary\Build\vcvars64.bat 再 cmake -G Ninja),
+  不走 MSBuild, 整个现象不出现; CMake 优先用 VS 安装自带的
+  (Common7\IDE\CommonExtensions\Microsoft\CMake, 17.8 是 3.27.2)而不是 PATH 上的 4.0-rc2。
+  tools/global-traffic-monitor-cpp/scripts/build.py 与 src-cpp/tools/build/doctor.py 都是这条路。
+  ②非要用 Visual Studio 生成器时: 首次 configure 失败就原样重试一次, 不要删目录重建(重建又是首次);
+  或者先用 VS 自带 CMake 做首次 configure。
+guard: null
+no_guard_reason: >-
+  无专门机检: 一次性、只在首次 configure 出现的生成器行为, 机检没法稳定触发; 预防靠构建入口脚本固定走 Ninja。
+recurrence_log: []
+notes: >-
+  原因未查实(一次性, 重试即过; 0xC0000043 是共享冲突, 疑与并行启动的 MSBuild / cl 首次注册或杀毒扫描有关, 未验证)。
+  现象来自 2026-12-27 gtm-cpp 批次简报的记录; 同日 batch 1b 的构建入口改走 Ninja 后没有再碰到(未专门复现)。
+  同期立档的相关坑: git-bash-timeout-wraps-commands-run-false-interrupted。
+status: open

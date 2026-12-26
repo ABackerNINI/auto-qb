@@ -199,7 +199,8 @@ def test_notices_section_agrees_with_readme():
 
 def test_gitattributes_pin_line_endings():
     """行尾规则：四个组件目录下的清单文件 text 为 unset（进出都不转换）；vendor/README.md 与目录内其余文件为 LF；
-    .cmd/.bat 为 CRLF；四类二进制扩展名不参与行尾转换。"""
+    .cmd/.bat 为 CRLF；五类二进制扩展名不参与行尾转换（含入库的 exe，工具目录与根目录两处都写了 *.exe binary）；
+    入库的 manifest.json 为 LF。"""
     def attributes(*paths: str) -> dict[str, dict[str, str]]:
         found: dict[str, dict[str, str]] = {}
         for line in _git("check-attr", "text", "eol", "--", *paths).splitlines():
@@ -214,8 +215,12 @@ def test_gitattributes_pin_line_endings():
         f"{tool_rel}/launch.cmd": {"text": "set", "eol": "crlf"},
         f"{tool_rel}/x.bat": {"text": "set", "eol": "crlf"},
         f"{tool_rel}/CMakeLists.txt": {"text": "auto", "eol": "lf"},
+        f"{tool_rel}/bin/win-x64/manifest.json": {"text": "auto", "eol": "lf"},
         f"{VENDOR_REL}/README.md": {"text": "set", "eol": "lf"},
     }.items():
         assert attributes(path)[path] == expected, path
-    binaries = attributes(*(f"{tool_rel}/x{ext}" for ext in (".png", ".ico", ".pdf", ".mp4")))
-    assert {attrs["text"] for attrs in binaries.values()} == {"unset"} and len(binaries) == 4
+    binaries = attributes(*(f"{tool_rel}/x{ext}" for ext in (".png", ".ico", ".pdf", ".mp4", ".exe")))
+    assert {attrs["text"] for attrs in binaries.values()} == {"unset"} and len(binaries) == 5
+    # 入库的 exe 本身, 以及工具目录之外由根 .gitattributes 兜底的 exe
+    for path in (f"{tool_rel}/bin/win-x64/global-traffic-monitor-cpp.exe", "src-cpp/x.exe"):
+        assert attributes(path)[path]["text"] == "unset", path

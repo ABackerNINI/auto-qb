@@ -6,8 +6,9 @@
 *.cmd text eol=crlf
 *.bat text eol=crlf
 
-# 二进制显式标注, 防 text=auto 误判
+# 二进制显式标注, 防 text=auto 误判 (exe: 入库的构建产物, 如 tools/global-traffic-monitor-cpp/bin/)
 *.png binary
 *.ico binary
 *.pdf binary
 *.mp4 binary
+*.exe binary

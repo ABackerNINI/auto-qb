@@ -230,6 +230,52 @@ jobs:
           path: src-cpp/build/${{ matrix.preset }}/env.json
           if-no-files-found: warn
 
+  # gtm-cpp 骨架门(tools/global-traffic-monitor-cpp): MSVC 2022 + Ninja 构建、CTest、src/common 行覆盖率、
+  # 入库 exe 的源码指纹核对。与本地 commands run gtm-cpp.* 调同一份 scripts/; 只用 vendor/ 里入库的源码, 不联网拉依赖。
+  # OpenCppCoverage runner 上没有, 用 Chocolatey 装固定版(只有安装包、没有便携版, 所以覆盖率只在 CI 量, 本地不量);
+  # pwsh 会吞掉第一个裸 --, 传给原生程序的 -- 要写成 '--'。
+  # 覆盖率阈值首轮实测后定(P1): coverage-threshold.json 是 pending 时只报不拦, 定下来改 enforced 才拦。
+  gtm-cpp:
+    name: gtm-cpp skeleton (MSVC 2022)
+    runs-on: windows-2022
+    defaults:
+      run:
+        working-directory: tools/global-traffic-monitor-cpp
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Install OpenCppCoverage
+        run: |
+          choco install opencppcoverage --version=0.9.9.0 --yes --no-progress
+          echo "C:\Program Files\OpenCppCoverage" >> $env:GITHUB_PATH
+
+      - name: Configure, build and test
+        run: python scripts/build.py --parallel 2 --test
+
+      - name: Measure src/common line coverage
+        run: |
+          $root = $PWD.Path
+          OpenCppCoverage --sources "$root\src\common" --modules "$root\build\release\bin" "--export_type=cobertura:$root\build\release\coverage.xml" '--' build/release/bin/gtm_cpp_tests.exe
+          python scripts/coverage_gate.py --report build/release/coverage.xml
+
+      - name: Check committed binaries against source
+        run: python scripts/check_binaries.py
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: gtm-cpp-coverage
+          path: tools/global-traffic-monitor-cpp/build/release/coverage.xml
+          if-no-files-found: ignore
+
   # W4 覆盖率门: 仅 Linux GCC/gcov 采集。核心 90%、外围 80%; 新领域模块必须显式分类。
   # 阈值按未舍入比率判定; gcov 采集失败或缺少 gcda 默认阻断, 不允许只写 warnings 后假绿。
   # 报告始终作为 artifact 上传。

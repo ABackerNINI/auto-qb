@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "status": "pending",
+  "line_percent": null,
+  "note": "pending = 只报不拦。阈值在首轮 CI 实测后确定(P1), 定下来改成 enforced 并填 line_percent。"
+}

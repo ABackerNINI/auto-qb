@@ -1,0 +1,100 @@
+# global-traffic-monitor-cpp
+
+Global Traffic Monitor(GTM)的 C++ 重写。现在是骨架: 两个可执行文件、一个公共静态库、一组单元测试,
+还没有采集 / 管道 / HTTP / 服务逻辑(后续批次)。Python 版 GTM 在 `../global-traffic-monitor/`, 本目录不动它。
+计划见 [26-12-20-2238-plan-gtm-cpp.html](../../memory-bank/plans/26-12-20-2238-plan-gtm-cpp.html)。
+
+## 可执行文件
+
+两个 exe 都入库在 `bin/win-x64/`, Windows x64, 静态链接 CRT(`/MT`), 只依赖 `KERNEL32.dll`。
+
+| 文件 | 产品名(`--build-info` 的 `name`) | 角色 |
+| --- | --- | --- |
+| `global-traffic-monitor-cpp.exe` | `global-traffic-monitor-cpp` | orchestrator: 汇总与对外的控制面(规划, 未实现) |
+| `global-traffic-monitor-cpp-collector.exe` | `global-traffic-monitor-cpp-collector` | collector: 采集端(规划, 未实现) |
+
+`bin/win-x64/manifest.json` 记着每个 exe 的 sha256 与大小, 以及构建它们的版本、源码指纹与工具链。它与 exe 都是
+`scripts/package.py` 生成的, 不要手改。
+
+## 命令行约定(两个 exe 相同)
+
+- `--build-info`: 打印四行 `key=value` 后退出, 退出码 0。只有 ASCII, 行尾固定为 LF(重定向到文件也是 LF):
+
+  ```
+  name=global-traffic-monitor-cpp
+  version=0.1.0
+  fingerprint=<64 位小写十六进制>
+  toolchain=MSVC 19.38.33130
+  ```
+
+- `--help` / `-h`: 用法, 退出码 0。
+- 退出码: `0` 成功, `1` 运行期失败, `2` 用法错误(没给参数、未知选项、选项组合不合法)。没给参数现在就是用法错误,
+  运行模式等后续批次实现。
+
+版本号只在 `version.txt` 定义一处(与 GTM 的 `pyproject.toml` 一样是单一来源), 构建时注入。
+
+## 目录
+
+```
+CMakeLists.txt           工程定义(C++20, MSVC x64, Ninja, 静态 CRT)
+version.txt              版本号
+coverage-threshold.json  src/common 行覆盖率的阈值(P1: 目前 pending, 只报不拦)
+scripts/                 build_info.py 指纹 / build.py 构建 / package.py 打包 / check_binaries.py 核对 / coverage_gate.py 覆盖率门
+src/common/              公共静态库 gtm_common: 构建信息、命令行骨架
+src/orchestrator/        orchestrator 的入口
+src/collector/           collector 的入口
+tests/                   doctest 单元测试(CTest)
+vendor/                  入库的第三方库源码, 见 vendor/README.md
+bin/win-x64/             入库的 exe 与 manifest.json
+build/                   构建目录, 不入库
+```
+
+## 构建、测试、打包、核对
+
+全部走 task id, 不要手工拼 cmake 命令(PATH 上的 cmake 与 python 可能不是预期版本)。
+
+| 要做什么 | 命令 | 说明 |
+| --- | --- | --- |
+| 构建 | `commands run gtm-cpp.build` | 找 VS、取 vcvars64 环境、用 VS 自带的 CMake / Ninja 配置并构建, 产物在 `build/release/bin` |
+| 测试 | `commands run gtm-cpp.test` | 按需构建后跑 CTest |
+| 打包 | `commands run gtm-cpp.package` | release 构建, 把两个 exe 拷进 `bin/win-x64/`, 重写 `manifest.json`, 最后核对 |
+| 核对 | `commands run gtm-cpp.check` | 入库 exe 对当前源码的指纹核对, 提交前跑 |
+
+需要本机有 VS 2022(17.8 及以上, 带「使用 C++ 的桌面开发」组件, 自带 CMake 3.27+ 与 Ninja)和 Python 3.12+。不联网、不装
+任何东西、不用 vcpkg; 依赖只有 `vendor/` 里的源码。构建参数可以透传: `commands run gtm-cpp.build -- --config debug`。
+
+## 源码指纹
+
+指纹回答「这个 exe 由哪些输入构建而来」。`--build-info` 里的 `fingerprint` 必须等于当前源码算出来的值, 否则 exe 是旧的。
+
+- 定义只有一处: `scripts/build_info.py`。输入集合是 `src/**`、`vendor/**`(不含 `vendor/README.md`)、`cmake/**`、
+  `CMakeLists.txt`、`CMakePresets.json`、`scripts/build.py`、`scripts/build_info.py`、`version.txt`, 也就是所有会让 exe
+  字节变化的输入。`tests/`、`bin/`、`build/`、其余脚本与文档不进指纹: 改它们不需要重新打包。
+- 算法: 文件按相对路径(POSIX 写法)排好序, 逐个把「路径 + 内容」喂进 SHA-256; 内容先把 CRLF 归一成 LF。所以指纹与构建目录、
+  绝对路径、检出时的行尾设置都无关。
+- 进 exe 的路径: CMake 在构建时调 `build_info.py header` 生成 `build/<config>/generated/gtm/build_info_generated.hpp`,
+  `gtm_common` 把它编进两个 exe。输入有变化就重新生成并重编译; 没变化不落盘, 不触发重编译。文件有增减时 CMake 会重新配置。
+
+核对脚本(`scripts/check_binaries.py`)查三件事: `manifest.json` 与 exe 文件本身一致(sha256、大小、目录里没有多余或缺落的
+文件); exe 自报的 `name` / `version` / `fingerprint` / `toolchain` 与 manifest 一致; manifest 的指纹与版本等于当前源码的指纹
+与 `version.txt`。任何一条不成立就退出码 1; 清单读不了退出码 2。核对别处的一份副本: `--source-root <目录> --bin-dir <目录>`;
+不运行 exe 只比字节: `--static-only`(非 Windows 主机上用)。
+
+## 刷新入库二进制
+
+指纹集合里的任何文件改了, 入库的 exe 就过期了(`commands run gtm-cpp.check` 变红)。处置:
+
+1. `commands run gtm-cpp.package`: 构建、拷贝、重写 manifest 并核对, 红了先修源码。
+2. 把 exe、`manifest.json` 与源码改动放进同一个提交(D15)。
+
+链接带 `/Brepro`: 同一份源码、同一套工具链构建出的 exe 字节相同, 所以源码没变时重复打包不会改 exe 与 manifest, 提交里没有
+二进制噪音。换了一版 MSVC 会得到不同的字节和不同的 `toolchain` 行, 这时要重新打包并一起提交; CI 只核对指纹, 不比字节。
+
+## CI
+
+`ci.yml` 的 `gtm-cpp` job(windows-2022, VS 2022)与本地调同一份脚本: 构建并跑 CTest; 用 OpenCppCoverage 量 `src/common` 的行
+覆盖率并过 `scripts/coverage_gate.py`; 跑 `scripts/check_binaries.py` 核对入库 exe 的指纹对得上当前源码。
+
+覆盖率阈值是 P1「首轮实测后定」: `coverage-threshold.json` 现在是 `status: pending`, 门只报数不拦; 定下阈值后改成
+`status: enforced` 并填 `line_percent`, 低于阈值 CI 变红。门按未舍入的比率判定, 每个 `.cpp` 都必须出现在报告里, 缺一个就红。
+本地不量覆盖率: OpenCppCoverage 只有安装包、没有便携版, 不在开发机上做系统级安装。
