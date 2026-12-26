@@ -124,13 +124,13 @@
 - test_harden_tree_acl_rejects_links                         _harden_tree_acl 拒绝符号链接/联接不跟随到树外(F12)
 - test_harden_layout_acl_links_and_failure_rollback          harden_layout_acl 拒绝 current/versions 符号链接且布局加固失败保留旧启动器无半加固态(F17/F18)
 - test_task_definition_script_and_signature_zero_drift        任务 XML script 路径仍指向固定启动器; 签名因 command 切到自带解释器按计划 §03 B 更新并钉住(layout-pointer)
-- test_upgrade_commit_and_cleanup_keeps_current_plus_one      升级事务 ①~⑤ 通过=提交点, 清理更早版本目录保留当前+前1版, 顺序严格遵循 §03(install-tx)
-- test_deploy_failure_keeps_old_pointer_dir_task_daemon_intact ① 部署失败旧指针/旧版本目录/任务/daemon 全完好(26-12-21-0108 核心不变量, install-tx)
-- test_pointer_switch_failure_leaves_old_daemon_untouched     ② 切指针失败旧 daemon 毫发无损不触发停/启(install-tx)
-- test_stop_daemon_failure_rolls_back_pointer_and_restarts_old ③ 停旧 daemon 失败回切指针+重启旧 daemon+保留新版本目录(install-tx)
-- test_start_task_failure_rolls_back                          ④ 启新任务失败回切指针+重启旧 daemon(install-tx)
-- test_health_version_mismatch_rolls_back                     ⑤ 健康握手版本不符拒绝提交并回切(install-tx)
-- test_health_window_crash_restart_rolls_back                 ⑤ 健康窗口内 PID 抖动(崩溃重启)拒绝提交并回切(install-tx)
+- test_upgrade_commit_and_cleanup_keeps_current_plus_one      升级事务 1~5 通过=提交点, 清理更早版本目录保留当前+前1版, 顺序严格遵循 §03(install-tx)
+- test_deploy_failure_keeps_old_pointer_dir_task_daemon_intact 1 部署失败旧指针/旧版本目录/任务/daemon 全完好(26-12-21-0108 核心不变量, install-tx)
+- test_pointer_switch_failure_leaves_old_daemon_untouched     2 切指针失败旧 daemon 毫发无损不触发停/启(install-tx)
+- test_stop_daemon_failure_rolls_back_pointer_and_restarts_old 3 停旧 daemon 失败回切指针+重启旧 daemon+保留新版本目录(install-tx)
+- test_start_task_failure_rolls_back                          4 启新任务失败回切指针+重启旧 daemon(install-tx)
+- test_health_version_mismatch_rolls_back                     5 健康握手版本不符拒绝提交并回切(install-tx)
+- test_health_window_crash_restart_rolls_back                 5 健康窗口内 PID 抖动(崩溃重启)拒绝提交并回切(install-tx)
 - test_cleanup_failure_deferred_delete_on_reboot              提交点后清理失败复用 MoveFileExW 延迟删除(install-tx)
 - test_cleanup_failure_without_deferred_reports_residual      延迟删除不可用时显式回传清理残留(install-tx)
 - test_idempotent_reinstall_no_pointer_switch                 同版本同 digest 幂等重装不切指针/不部署/零健康握手(install-tx)
@@ -140,7 +140,7 @@
 - test_apply_uninstall_validates_purge_targets                   F10: 非法 purge 载荷在任何文件/任务改动之前就报 bad_payload。
 - test_await_health_pid_reuse_identity_detected                  F10: 同 PID 但创建时间变化(PID 复用/崩溃重启)时健康窗口重置并拒绝提交。
 - test_cli_install_info_fallback                                 回归用例
-- test_cli_install_user_writable_interpreter_warn                回归用例
+- test_cli_install_user_writable_interpreter_warn                计划 §03 C-4 c 下 ACL 未核验 fail-closed 抛 acl_harden_failed(CLI [STOP]); 非 ACL 易变路径告警仍透传到 CLI [WARN]
 - test_delete_task_paths                                         回归用例
 - test_deploy_hardens_versions_container_acl                     F15: install-tx 部署对 versions 容器自身加固 ACL, 与 harden_layout_acl 一致。
 - test_elevated_stop_uses_live_task_state                        F16: 提权侧停 daemon 以实时 _task_state() 为准, 不用 UAC 弹窗前父进程快照。
@@ -158,7 +158,7 @@
 - test_main_reports_usage_and_errors                             回归用例
 - test_main_writes_error_file                                    回归用例
 - test_pinned_versions_guard_rejects_replaced_versions           F12/F14: versions 被替换为联接/符号链接时固定句柄复核抛 unsafe_path。
-- test_register_task_failure_rolls_back_pointer_and_restarts_old F18: ③ _register_task_xml 失败时回切指针 + 重启旧 daemon, 无 cleanup。
+- test_register_task_failure_rolls_back_pointer_and_restarts_old F18: 3 _register_task_xml 失败时回切指针 + 重启旧 daemon, 无 cleanup。
 - test_rollback_write_current_failure_keeps_original_error       F9: 回切写指针失败不顶替原始异常, 且仍尽力执行 _start_task 重启旧 daemon。
 - test_start_stop_and_query_failure                              回归用例
 - test_symlink_in_versions_reported_residual_not_followed        F25: versions/ 下符号链接/联接条目记 residual 不跟随删除, 新指针保持有效。
@@ -270,10 +270,60 @@
 - test_posix_inprocess_deploys_bundle_skips_acl_and_task       POSIX _apply_inprocess 同路径部署自带运行时, 跳过 ACL 与计划任务注册
 - test_deploy_bundled_runtime_rejects_links_and_applies_acl    _deploy_bundled_runtime 接缝: 落盘后 python/ 或 python.json 为链接报 unsafe_path, 正常路径各上一次 _RUNTIME_ACL_SDDL
 - test_real_uv_python_runtime_deploy_smoke                     真 sys.base_prefix 复制自检一次: 结果文件 sys.prefix 正确、必需扩展齐全、零链接且二次幂等零重建
+- test_single_point_lock_stage_error_warning_and_probe_paths     C1: install_lock_path/work_dir 两平台单点, install/uninstall 锁均走 work/.install.lock, 暂存/error/warning 落 work/, 探针落 sessions/.install-health-probe
+- test_windows_sddl_strings_matrix_and_owner_invariants         C2: _RUNTIME/_WORK/_DELETABLE SDDL 属主 BA、D:P、无用户/BU 写 ACE; work 模板含用户 SID 0x1301bf(Modify) 且无非法 M 缩写; BU 仅 GRGX
+- test_windows_layout_acl_internal_data_dir_preexisting_hardening C2: 加固前已存在 work/ 与 data_dir==root 四数据子目录均经句柄钉扎授用户 SID 0x1301bf DACL 且不改用户文件 DACL, work DACL 先于 <root> 保护 DACL
+- test_windows_layout_acl_external_data_dir_untouched_and_sid_from_parent C2: 外部 data_dir 完全不动 ACL 也不在 <root> 建数据子目录; 显式 user_sid 优先于过肩 UAC 管理员令牌 SID
+- test_work_dir_prepare_both_orderings_and_no_elevation_when_writable C1: 加固后 work/ 缺失本地建目录被拒时走最小 prepare_work 提权授 DACL; 加固后已可用时零提权零 ACL 重写
+- test_posix_no_acl_writes_and_plain_work_dir_and_bundled_acl_false C2: POSIX harden/锁准备只建普通 work/ 零 ACL 写入, _bundled_acl_is_protected 恒 False
+- test_legacy_root_lock_removed_in_tx_and_work_lock_kept_on_uninstall C1/C5: 旧 <root>/.install.lock 在提权事务 b 步清理, work/.install.lock 在卸载后保留
+- test_order_iron_law_a_to_e_sequence_and_acl_verified_result     C-4 a-e: stop<deploy<b work ACL<b root ACL<c 双验证<d 注册<指针<启动<健康<e marker, 通过返回 acl_verified=True
+- test_c_readback_failure_aborts_before_register_without_touching_old_task C-4 c: DACL 回读失败即中止, 不跑写实测/不注册/不删任务/不切指针, 恢复原 daemon 且不回退根保护 ACL
+- test_c_write_probe_failure_aborts_before_register_and_reapplies_root_acl C-4 c: 写探针未全被拒立即中止不注册不动旧任务, 提权侧尽力重固 <root> DACL
+- test_c_degraded_medium_il_marker_passes_readback_equivalent      C-4 c: Medium IL 令牌不可用时返回 _ACL_WRITE_PROBE_DEGRADED 标记与 stderr WARN, 回退等价判据不冒充写实测通过
+- test_d_failure_rollback_restores_previous_task_xml_and_old_current C-4 d 回滚: 启动失败恢复原任务定义 XML 与旧 current, 不注销旧任务且 <root> 不回退 work DACL
+- test_e_failure_rollback_restores_marker_bytes_and_task_and_root_acl_kept C-4 e 回滚: marker 失败恢复已写坏 marker 前字节/旧 current/旧任务定义, <root> 保护 ACL 不回退
+- test_rollback_newly_registered_task_unregistered_and_fresh_pointer_removed C-4 d/e 回滚: 原本无任务时注销本次新注册任务并清除全新安装 current, 不伪造原任务
+- test_rollback_errors_written_to_work_warning_without_masking_original_error C-4 回滚: 恢复原任务定义失败记入 work/ 下 warning 的 rollback_errors, 保留原错误码不掩盖
+- test_acl_probe_operations_denied_and_unexpected_success_and_oserror C-4 探针单元: 三项全拒(denied_all)/意外成功自清且报失败/DACL 探针仅传 0x4 原样写回且非 ACL OSError 不冒充权限拒绝
+- test_non_elevated_acl_write_probe_modes_and_never_high_il_when_unavailable C-4 探针分流: POSIX not_windows, 非提权直接测, 提权走 Medium IL, 令牌不可用返回降级标记严禁 High IL 直接测
+- test_medium_il_impersonation_context_reverts_and_closes        C-4 Medium IL 上下文: 构造/模拟失败 yield False, 正常或体内异常均 RevertToSelf 一次并释放句柄
+- test_elevated_uninstall_reclaims_deletable_acl_and_cleans_protected_tree C5: 提权卸载删 python/python.json/versions/runtime 前先用 _DELETABLE_ACL_SDDL 回收退役目录 DACL, 诚实保留 work 锁骨架
+- test_non_elevated_uninstall_delegates_deletion_and_posix_cleans_in_process C5: Windows 非提权父进程经 UAC 提权子进程删除绝不直接 rmtree 受保护树; POSIX 本进程清理且不写 ACL、task_state=unsupported
+- test_real_winapi_sddl_parse_and_mask_consistency             r1-F1: 真 WinAPI 解析 _WORK/_RUNTIME SDDL(不经 _apply_protected_acl mock)核 ACE 掩码 user=0x1301bf、BU GRGX 映射后=0x1200a9、SY/BA=0x1f01ff 与 _WIN_ACL_WRITE_MASK 一致性
+- test_work_dir_handle_pinned_acl_real_handles_and_containment r1-F2: 真 CreateFileW 目录句柄钉扎写 ACL 后可立即改名(无泄漏), FinalPath 越界/文件索引漂移/root 身份偏离即 unsafe_path 且零 ACL 写入
+- test_dacl_only_write_probe_winerror_5_only_and_params         r1-F3: DACL 探针 Get/Set 仅传 0x4 且原样写回读回 DACL, 仅 WinError 5/OSError(5) 判被拒, rc=0 判失败, 其它 rc/OSError 失败关闭, sd 恰好 LocalFree 一次
+- test_query_task_xml_decodes_real_world_byte_samples           r1-F5: 本机 UTF-8 无 BOM(\r\r\n+伪 UTF-16 声明)与 UTF-16LE BOM/无 BOM NUL 字节样例均正确解码为无乱码 XML
+- test_rollback_recovers_task_definition_from_both_encodings    r1-F5: d 步失败回滚用两种编码样例快照经 UTF-16 临时 XML 恢复原计划任务定义
+- test_d_step_fails_closed_when_previous_task_xml_snapshot_missing r1-F6: 旧任务存在但 XML 快照缺失时 d 步在注册前报 task_register_failed, 不覆盖原任务并回滚
+- test_probe_restore_rename_failure_recorded_and_elevated_restore r1-F7: 探针改回失败记入 restore_rename_failed, _verify_acl_protection 在提权上下文先恢复残留改名目录再重固 DACL 并报 acl_harden_failed
+- test_acl_only_needs_harden_triggers_apply_and_preserves_task_and_pointer r1-F8: 仅 acl_needs_harden 触发单次 apply(files/staged/xml 空)不重注册任务、current/签名不变且重启 daemon; c 失败保留原任务与指针
+- test_uninstall_internal_data_dir_purge_and_preserve_contract r1-F4/F9: data_dir==root 卸载 purge_data=False 数据保留 data_state=preserved, True 数据清除, 用户自建文件目录保留且 root_removed 诚实为 False
+- test_uninstall_preserves_subdir_data_dir_and_zero_remove_payload_safe r1-F4/F9: data_dir 为 root 子目录时卸载完整保留; remove_* 全 False 只清白名单宿主前缀不碰用户文件; root 为链接报 unsafe_path 零清理
+- test_uninstall_bundle_leftovers_postcommit_remove_failed_branches r1-F15: 提交点后 python/python.json 残留时 _schedule_delete_on_reboot True/False 均报 remove_failed、写 warning、不回滚任务, 父侧合并 cleanup_deferred/residual 明细
+- test_prepare_work_invalid_payloads_rejected_without_side_effects r1-F10: prepare_work 的 data_dir 非串/空白/坏 root/坏 user_sid 一律 bad_payload 且零目录/ACL 写入, apply_payload/decode_payload 覆盖
+- test_prepare_work_internal_data_dir_hardens_four_dirs_with_work_sddl r1-F10: data_dir==root 时 prepare_work 对 work/ 与四个数据子目录全部写含用户 SID 0x1301bf 的 _WORK_ACL_SDDL
+- test_uninstall_rejects_python_and_python_json_links_and_nested_links r1-F11: 父侧与提权侧卸载均拒 python/python.json 链接及 python/ 内嵌套链接, unsafe_path、零停 daemon、外部目标完好
+- test_harden_layout_acl_and_work_dirs_link_guards              r1-F12: harden_layout_acl 拒 root/python/python.json/runtime/work(均 corrupt_install)与数据子目录(unsafe_path)链接, work 句柄写入链接防护零外部 ACL 写入
+- test_medium_il_token_handles_winapi_failures_and_cleanup_counts r1-F13: _medium_il_token_handles 在 OpenProcessToken/CreateRestrictedToken/SetTokenInformation/DuplicateTokenEx 失败及全成功下 CloseHandle/LocalFree 次数精确且 closer 不重复关 imp_token
+- test_acl_probe_operations_no_rename_target_and_dacl_oserror   r1-F14: 探针无改名目标报 no_rename_target, SetNamedSecurityInfoW 抛 winerror=32 报 dacl_oserror 均判失败关闭
+- test_had_task_before_unknown_task_state_aborts_without_register r2-F16: 提权事务 had_task_before 用 _require_task_state 口径, _task_state=unknown 报 task_query_failed 中止且不注册/不停机/不改指针
+- test_rollback_start_task_false_and_exception_recorded_with_original_code r2-F17: 回滚 _start_task 返回 False 记「schtasks /Run 未成功」入 rollback_errors/warning, 抛异常保持原文案, 均不掩盖原错误码
+- test_prepare_work_error_path_payload_message_and_cleanup     r2-F18: prepare_work 载荷含 error_path 过 encode/decode 与 apply_payload, 失败还原真实错误码与「提权准备工作目录步骤」文案, _invoke_apply finally 与 _ensure_work_dir_for_lock 链路均清理 error_path
+- test_set_handle_security_info_mocked_winapi_failures_and_params r2-F19: 不经 mock 调 _set_handle_security_info, 假 WinAPI 覆盖 api None/convert/get_owner/get_dacl/SetSecurityInfo 各失败与成功路径, 核 LocalFree 次数与 0x80000005/SE_FILE_OBJECT 参数
+- test_set_handle_security_info_real_temp_dir_handle_write_readback r2-F19: Windows 真机在临时目录普通子目录真实 CreateFileW 句柄写 SDDL 两次并回读 DACL/owner 验证掩码与保护位精确生效
+- test_pinned_versions_plain_dir_replacement_and_tree_precheck_identity_toctou r2-F20: versions 移走后原地建同名普通目录 check() 报 unsafe_path; _assert_tree_entries_safe 子目录第二次身份文件索引变化报 unsafe_path 且无 rename/删除
+- test_fresh_install_retry_after_d_e_failure_reuses_version_and_aligns_marker r2-F21: 全新安装 e 步注入失败留 versions/<new_name> 后重跑命中 reuse(零重建 _write_marker), 最终 marker task 与 task_signature 对齐真实 spec 签名
+- test_uninstall_sweep_disposes_leftover_links_without_touching_victims r2-F22: 卸载清扫 .stage.*/.install.lock 链接只删链接本身不动外部 victim, 不走 _discard_committed_path
+- test_uninstall_sweep_root_identity_change_preserves_entries_and_reports_residual r2-F22: 清扫期 root 身份漂移时跳过删除保留条目, root_removed=False 且结果与 warning 文件 cleanup_residual 含 root
+- test_uninstall_sweep_physical_guard_unsafe_path_writes_warning_without_failing r2-F22: 清扫期 _physical_path_under 抛 unsafe_path 不推翻卸载结果, 条目保留且写入 warning 与 cleanup_residual
+- test_b_step_legacy_root_lock_link_rejected_before_acl_register_and_pointer r2-F23: b 步旧 .install.lock 为链接报 unsafe_path, 不进含 root 硬加固/注册/启动, 链接与外部文件完好
+- test_b_step_legacy_root_lock_unlink_oserror_degrades_to_warning_and_succeeds r2-F23: b 步旧锁 unlink 抛 OSError 降级为 warning, 安装成功返回且 warning 文件 warnings 含旧安装锁清理未完成提示
 """
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import hashlib
 import io
 import json
@@ -284,6 +334,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -488,6 +539,12 @@ class InstallFlowBase(unittest.TestCase):
         self.stop_releases = True
         self.terminate_result = False
         self.acl_ok = True
+        # root-acl: 默认 DACL 回读与 Medium IL 写探针桩(真实 _verify_acl_protection 组合逻辑仍被走到)
+        self.acl_protected = True
+        self.write_probe_result = (True, True, "stub_denied_all")
+        self.test_user_sid = "S-1-5-21-1000000-1000000-1000000-1001"
+        self.previous_task_xml = "<Task><RegistrationInfo>previous</RegistrationInfo></Task>"
+        self._real_bundled_acl_is_protected = hi._bundled_acl_is_protected
         self.register_effect = True
         self.register_error = None
         self.acl_calls = 0
@@ -513,6 +570,19 @@ class InstallFlowBase(unittest.TestCase):
         self.stack.enter_context(mock.patch.object(hi, "_is_elevated", side_effect=lambda: self.elevated))
         # 版本目录事务会在 versions/stage/marker/current/launcher 多处加固 ACL; 统一打桩避免真实 WinACL
         self.stack.enter_context(mock.patch.object(hi, "_apply_protected_acl", side_effect=self._fake_acl))
+        # F2: work/ 目录句柄 ACL 最终经 SetSecurityInfo 写入; 单测统一打桩写句柄接缝避免真实 WinACL
+        self.stack.enter_context(mock.patch.object(hi, "_set_handle_security_info", return_value=None))
+        self.stack.enter_context(mock.patch.object(
+            hi, "_bundled_acl_is_protected",
+            side_effect=lambda root: bool(self.acl_protected and hi.IS_WINDOWS),
+        ))
+        self.stack.enter_context(mock.patch.object(
+            hi, "_non_elevated_acl_write_probe", side_effect=lambda root: self.write_probe_result,
+        ))
+        self.stack.enter_context(mock.patch.object(
+            hi, "_query_task_xml",
+            side_effect=lambda: self.previous_task_xml if self.task_state == "present" else None,
+        ))
         if self.STUB_HEALTH:
             def _stub_health(*a, **k):
                 resp = dict(self.health_resp)
@@ -982,6 +1052,10 @@ class InstallFlowTest(InstallFlowBase):
         leftovers = [p.name for p in hi.versions_dir(self.root).iterdir() if p.name.startswith(hi.STAGE_PREFIX)]
         self.assertEqual(leftovers, [])
         self.assertEqual(list(self.root.glob(".install-error.*")), [])
+        # 计划 §03 C1: error/warning/非提权暂存均在 work/ 下, 事务后亦全部清理
+        self.assertEqual(list(hi.work_dir(self.root).glob(".install-error.*")), [])
+        self.assertEqual(list(hi.work_dir(self.root).glob(".install-warning.*")), [])
+        self.assertEqual(list(hi.work_dir(self.root).glob(f"{hi.STAGE_PREFIX}*")), [])
 
     def test_install_repeat_is_idempotent_no_rewrite_no_uac(self):
         first = self.install()
@@ -1322,7 +1396,9 @@ class InstallFlowTest(InstallFlowBase):
         self.assertEqual(hi.read_current(self.root), old_name)
         self.assertEqual(self.marker()["task_signature"], old_marker["task_signature"])
         self.assertEqual(self.marker()["task"], old_marker["task"])
-        self.assertEqual(self.start_calls, 1)
+        # 计划 §03 C-4 顺序铁律: d 先启新 daemon 并健康检查, e 回写 marker 失败后才进回滚再拉起旧 daemon 一次,
+        # 故 start_calls 为 2(d 启新 1 次 + 回滚恢复 1 次), 旧 current 与旧 task_signature 保持不变。
+        self.assertEqual(self.start_calls, 2)
         self.assertTrue(self.running)
 
     def test_update_version_marker_task_missing_marker_raises_corrupt_install(self):
@@ -1488,9 +1564,12 @@ class UninstallFlowTest(InstallFlowBase):
 
     def test_uninstall_keeps_lock_file(self):
         self.install()
-        lock_file = self.root / hi.LOCK_FILENAME
+        # 计划 §03 C1: 锁路径改走 install_lock_path(root) = <root>/work/.install.lock
+        lock_file = hi.install_lock_path(self.root)
+        self.assertEqual(lock_file, hi.work_dir(self.root) / hi.LOCK_FILENAME)
+        self.assertFalse((self.root / hi.LOCK_FILENAME).exists(), "锁不再直接落在 <root> 根")
         self.uninstall()
-        self.assertTrue(lock_file.exists(), "卸载不得删除安装锁文件(会破坏并发互斥)")
+        self.assertTrue(lock_file.exists(), "卸载不得删除 work/ 内安装锁文件(会破坏并发互斥)")
 
     def test_uninstall_purge_data_only_known_subdirs(self):
         self.install()
@@ -1863,10 +1942,11 @@ class UninstallFlowTest(InstallFlowBase):
             result = self.uninstall()
         self.assertTrue(result["runtime_removed"])
         self.assertFalse(stale.exists())
-        # 规范路径全集 runtime/current/versions(3 个现存项)+ 陈旧退役物 = 4
-        self.assertEqual(len(order), 4)
+        # 计划 §03 C-45: 卸载由提权侧一并退役受保护 python/ 与 python.json, 规范退役集为
+        # runtime/current/versions/python/python.json(5 个现存项) + 陈旧退役物 = 6
+        self.assertEqual(len(order), 6)
         self.assertEqual(order[0], stale.name)
-        self.assertEqual(len(set(order[1:])), 3)
+        self.assertEqual(len(set(order[1:])), 5)
 
     def test_uninstall_locked_rejects_symlink_before_stopping_daemon(self):
         """F12: 父进程侧符号链接/联接检查先于停 daemon, 不留下「daemon 被停掉后失败」的中间态。"""
@@ -3050,22 +3130,41 @@ class CliTest(InstallFlowBase):
         self.assertIn("本次未尝试启动", out)
 
     def test_cli_install_user_writable_interpreter_warn(self):
-        # F9 + 计划 §03 B3: 自带解释器路径落在用户可写根且 ACL 未核验通过时,
-        # 告警从 install() 的 interpreter_warning 一路输出到 CLI [WARN], 不制造假成功
+        # F9 + 计划 §03 B3 / C-4 c: 自带解释器路径落在用户可写根且 ACL 未核验通过时不再「带告警放行安装」,
+        # c 步双验证失败即抛 acl_harden_failed 且不注册新任务; 只读 inspect 仍输出完整 interpreter_warning。
         local = str(self.base)
         with mock.patch.dict(self.env, {"LOCALAPPDATA": local}), \
                 mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False):
-            result = self.install()
-        self.assertIn("当前用户可写", result["interpreter_warning"])
-        self.assertIn("HighestAvailable", result["interpreter_warning"])
-        self.assertNotIn("易被重建", result["interpreter_warning"])
-        # cmd_install 侧: os.environ 注入 LOCALAPPDATA, stdout 必须含 [WARN] 与「当前用户可写」
-        with mock.patch.dict(os.environ, {"LOCALAPPDATA": local}, clear=False), \
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install()
+            self.assertEqual(ctx.exception.code, "acl_harden_failed")
+            self.assertEqual(self.xmls, [])
+            info = self.inspect()
+        self.assertFalse(info["acl_verified"])
+        self.assertFalse(info["installed"])
+        # 第一次失败安装的回滚尽力拉起 daemon(桩置 running=True), 复位后再验 CLI fail-closed 输出
+        self.running = False
+        with mock.patch.dict(os.environ, {**self.env, "LOCALAPPDATA": local}, clear=False), \
                 mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False):
             rc, out = self.run_capture(cli.cmd_install, str(self.root))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("[STOP] host.install", out)
+        self.assertIn("acl_harden_failed", out)
+        # 同上: CLI 失败安装回滚拉起桩 daemon, 切到独立 unstable_root 安装前复位
+        self.running = False
+
+        # 非 ACL 类告警(解释器位于 uv/python 等易变路径)不受 acl_verified=True 吞掉,
+        # 仍从 install() 的 interpreter_warning 一路输出到 CLI [WARN], 不制造假成功
+        unstable_root = Path(str(self.base)) / "uv" / "python" / "cpython-warn" / "install"
+        result = hi.install(str(unstable_root), source_dir=str(self.src), environ=self.env)
+        self.assertIn("易被重建", result["interpreter_warning"])
+        self.assertNotIn("当前用户可写", result["interpreter_warning"])
+        self.assertTrue(result["acl_verified"])
+        with mock.patch.dict(os.environ, dict(self.env), clear=False):
+            rc, out = self.run_capture(cli.cmd_install, str(unstable_root))
         self.assertEqual(rc, 0, out)
         self.assertIn("[WARN]", out)
-        self.assertIn("当前用户可写", out)
+        self.assertIn("易被重建", out)
 
     def test_cli_status_hints_missing_task_interpreter(self):
         info = {
@@ -3931,6 +4030,7 @@ class LayoutPointerTests(unittest.TestCase):
         self.stack = contextlib.ExitStack()
         self.addCleanup(self.stack.close)
         self.stack.enter_context(mock.patch.object(hi, "_apply_protected_acl", return_value=None))
+        self.stack.enter_context(mock.patch.object(hi, "_set_handle_security_info", return_value=None))
 
     def _setup_version_layout(self, version: str = "1.0.1", daemon_source: str | None = None):
         """建一份自洽的新布局: versions/<ver>-<digest8>/ 含 runtime .py + version.json, current 指向它。"""
@@ -4257,7 +4357,7 @@ class LayoutPointerTests(unittest.TestCase):
             daemon.unlink()
             daemon.write_bytes(daemon_orig)
 
-        # F2②: 目标 version.json source_digest 篡改 / 磁盘 .py 被改写
+        # F22: 目标 version.json source_digest 篡改 / 磁盘 .py 被改写
         marker_file = vdir / hi.VERSION_FILENAME
         marker_orig = marker_file.read_bytes()
         marker = json.loads(marker_orig.decode("utf-8"))
@@ -4501,6 +4601,7 @@ class InstallTxTests(InstallFlowBase):
         self._real_health_probe = hi._health_probe
         # 临时目录不做真实 WinACL 加固(避免非提权测试进程调用 SetNamedSecurityInfoW 失败)
         self.stack.enter_context(mock.patch.object(hi, "_apply_protected_acl", return_value=None))
+        self.stack.enter_context(mock.patch.object(hi, "_set_handle_security_info", return_value=None))
         self.stack.enter_context(mock.patch.object(hi, "_harden_tree_acl", return_value=None))
         # 健康判据打桩 + 极短窗口, 保证单测不拖慢
         self.health_resp = {
@@ -4660,7 +4761,7 @@ class InstallTxTests(InstallFlowBase):
     # ---------------------------------------------------------- 用例
 
     def test_upgrade_commit_and_cleanup_keeps_current_plus_one(self):
-        """①~⑤ 全通过=提交点; 清理更早版本目录, 保留当前 + 前 1 版; 顺序严格遵循 §03。"""
+        """1~5 全通过=提交点; 清理更早版本目录, 保留当前 + 前 1 版; 顺序严格遵循 §03。"""
         older = self._add_older_version_dir()
         variant = self._make_variant()
         result = self.install(source_dir=str(variant))
@@ -4672,14 +4773,14 @@ class InstallTxTests(InstallFlowBase):
         self.assertTrue((hi.versions_dir(self.root) / self.baseline_name).is_dir())
         self.assertFalse(older.exists())
         self.assertEqual(result["runtime_backup_residual"], [])
+        self.assertLess(self.order.index("stop"), self.order.index("deploy"))
         self.assertLess(self.order.index("deploy"), self.order.index("pointer"))
-        self.assertLess(self.order.index("pointer"), self.order.index("stop"))
-        self.assertLess(self.order.index("stop"), self.order.index("health"))
+        self.assertLess(self.order.index("pointer"), self.order.index("health"))
         self.assertLess(self.order.index("health"), self.order.index("cleanup"))
         self.assertGreaterEqual(self.health_calls, 1)
 
     def test_deploy_failure_keeps_old_pointer_dir_task_daemon_intact(self):
-        """核心不变量(issue 26-12-21-0108): ① 新版本部署失败时旧指针/旧版本目录/任务/daemon 全完好。"""
+        """核心不变量(issue 26-12-21-0108): 1 新版本部署失败时旧指针/旧版本目录/任务/daemon 全完好。"""
         self.deploy_error = hi.InstallError("copy_verify_failed", "假 sha256 校验失败")
         with self.assertRaises(hi.InstallError) as ctx:
             self.install(source_dir=str(self._make_variant()))
@@ -4690,22 +4791,25 @@ class InstallTxTests(InstallFlowBase):
         self.assertEqual(self.task_state, "present")
         self.assertTrue(self.running)
         self.assertNotIn("pointer", self.order)
-        self.assertEqual(self.start_calls, 0)
+        # 计划 §03 C-4 a: 先停旧 daemon 再部署, a 失败回滚拉起旧 daemon; 未触碰任务定义
+        self.assertEqual(self.start_calls, 1)
+        self.assertEqual(self.xmls, [])
         self.assertEqual(self.stop_calls, 0)
 
     def test_pointer_switch_failure_leaves_old_daemon_untouched(self):
-        """② 切指针本身失败: 旧 daemon 毫发无损, 不触发停/启。"""
+        """顺序铁律 d 切指针失败: 回滚恢复原 current 与旧 daemon(当前已停故拉起一次), 不残留新指针。"""
         self.write_current_error = hi.InstallError("corrupt_install", "假指针写入失败")
         with self.assertRaises(hi.InstallError) as ctx:
             self.install(source_dir=str(self._make_variant()))
         self.assertEqual(ctx.exception.code, "pointer_switch_failed")
         self.assertEqual(hi.read_current(self.root), self.baseline_name)
         self.assertTrue(self.running)
-        self.assertEqual(self.start_calls, 0)
+        # 计划 §03 C-4: 停 daemon 移到 a 步, d 切指针失败由回滚拉起旧 daemon(不再「旧 daemon 毫发无损未停」)
+        self.assertEqual(self.start_calls, 1)
         self.assertEqual(self.stop_calls, 0)
 
     def test_stop_daemon_failure_rolls_back_pointer_and_restarts_old(self):
-        """③ 停旧 daemon 失败: 回切指针 + 重启旧 daemon, 保留新版本目录供排障。"""
+        """顺序铁律 a 停旧 daemon 失败: 尚未部署新版本目录即中止, 保持旧指针并尽力拉起旧 daemon。"""
         variant = self._make_variant()
         self.stop_daemon_error = hi.InstallError("daemon_running", "假停不掉")
         with self.assertRaises(hi.InstallError) as ctx:
@@ -4714,11 +4818,12 @@ class InstallTxTests(InstallFlowBase):
         self.assertEqual(hi.read_current(self.root), self.baseline_name)
         self.assertEqual(self.start_calls, 1)
         new_name = hi.version_dir_name(hi.RUNTIME_VERSION, hi.build_source_manifest(str(variant))["digest"])
-        self.assertTrue(hi.version_dir(self.root, new_name).is_dir(), "新版本目录保留供排障")
+        # 计划 §03 C-4 a: 停旧 daemon 排在部署之前, 停不掉时新版本目录尚未部署
+        self.assertFalse(hi.version_dir(self.root, new_name).exists(), "a 步停 daemon 失败不应落地新版本目录")
         self.assertNotIn("cleanup", self.order)
 
     def test_start_task_failure_rolls_back(self):
-        """④ 启新任务失败: 回切指针 + 重启旧 daemon。"""
+        """4 启新任务失败: 回切指针 + 重启旧 daemon。"""
         calls = []
 
         def _start_first_fails_then_rollback_succeeds():
@@ -4740,7 +4845,7 @@ class InstallTxTests(InstallFlowBase):
         self.assertNotIn("cleanup", self.order)
 
     def test_health_version_mismatch_rolls_back(self):
-        """⑤ 健康握手回读版本不符: 提交点未到, 回切指针 + 重启旧 daemon。"""
+        """5 健康握手回读版本不符: 提交点未到, 回切指针 + 重启旧 daemon。"""
         self.health_resp = {"ok": True, "code": "ok", "runtime_version": "9.9.9",
                             "protocol_version": hi.PROTOCOL_VERSION, "daemon_pid": 4242}
         with self.assertRaises(hi.InstallError) as ctx:
@@ -4754,7 +4859,7 @@ class InstallTxTests(InstallFlowBase):
         self.assertNotIn("cleanup", self.order)
 
     def test_health_window_crash_restart_rolls_back(self):
-        """⑤ 有界健康窗口内 PID 抖动(崩溃重启): 拒绝提交并回切。"""
+        """5 有界健康窗口内 PID 抖动(崩溃重启): 拒绝提交并回切。"""
         self.health_resp = lambda n: {"ok": True, "code": "ok",
                                       "runtime_version": hi.RUNTIME_VERSION,
                                       "protocol_version": hi.PROTOCOL_VERSION,
@@ -4838,7 +4943,7 @@ class InstallTxTests(InstallFlowBase):
     # ---------------------------------------------------------- r1 25 条修复回归用例
 
     def test_register_task_failure_rolls_back_pointer_and_restarts_old(self):
-        """F18: ③ _register_task_xml 失败时回切指针 + 重启旧 daemon, 无 cleanup。"""
+        """F18: 3 _register_task_xml 失败时回切指针 + 重启旧 daemon, 无 cleanup。"""
         self.task_state = "absent"
         self.register_error = hi.InstallError("task_register_failed", "假注册失败")
         with self.assertRaises(hi.InstallError) as ctx:
@@ -4864,7 +4969,8 @@ class InstallTxTests(InstallFlowBase):
         self.assertEqual(hi.resolve_active_version(self.root)["name"], self.baseline_name)
         self.assertEqual({p.name: p.read_bytes() for p in self.baseline_dir.glob("*.py")}, before)
         self.assertNotIn("pointer", self.order)
-        self.assertEqual(self.start_calls, 0)
+        # 计划 §03 C-4 a: 停 daemon 在部署前, 部署失败回滚拉起旧 daemon 恢复运行态
+        self.assertEqual(self.start_calls, 1)
 
     def test_issue_26_12_21_0108_deploy_failure_keeps_old_and_recovers(self):
         """issue 26-12-21-0108 回归: 经公共 install() 升级时真实 sha256 部署失败不删旧安装,
@@ -4916,7 +5022,8 @@ class InstallTxTests(InstallFlowBase):
         self.assertEqual(self.task_state, "present")
         self.assertEqual(self.xmls, [], "未重注册任务, task_signature 稳定")
         self.assertTrue(self.running, "daemon 运行态保持")
-        self.assertEqual(self.start_calls, 0)
+        # 计划 §03 C-4 a: 先停旧 daemon 后部署, 部署 sha 失败回滚拉起旧 daemon; 未注册/重注册任务
+        self.assertEqual(self.start_calls, 1)
         self.assertEqual(self.stop_calls, 0)
         self.assertNotIn("pointer", self.order)
         self.assertNotIn("cleanup", self.order)
@@ -4970,8 +5077,9 @@ class InstallTxTests(InstallFlowBase):
         self.assertEqual(ctx.exception.code, "corrupt_install")
         self.assertEqual(hi.launcher_path(self.root).read_bytes(), old_launcher)
         self.assertNotIn("pointer", self.order)
-        self.assertNotIn("stop", self.order)
-        self.assertEqual(self.start_calls, 0)
+        # 计划 §03 C-4 a: 停旧 daemon 先于 launcher 部署, launcher 失败由回滚拉起旧 daemon 且旧启动器内容不变
+        self.assertIn("stop", self.order)
+        self.assertEqual(self.start_calls, 1)
 
     def test_task_only_change_registers_without_deploy(self):
         """F1: 仅任务变更(files 空)走注册+启动, 不部署/不切指针/不健康握手。"""
@@ -5053,12 +5161,17 @@ class InstallTxTests(InstallFlowBase):
             return real_write(root, name)
 
         self.stack.enter_context(mock.patch.object(hi, "write_current", side_effect=_flaky_write))
-        self.stop_daemon_error = hi.InstallError("daemon_running", "原始停 daemon 失败")
-        with self.assertRaises(hi.InstallError) as ctx:
-            self.install(source_dir=str(self._make_variant()))
-        self.assertEqual(ctx.exception.code, "daemon_running", "原始异常未被回切失败顶替")
+        # 计划 §03 C-4: 切指针在 d 步, 故原始失败注入在 d 步健康后启 daemon 失败(daemon_start_failed),
+        # 回切(第 2 次 write_current)失败收集进 rollback_errors, 不顶替原始异常码
+        self.start_result = False
+        with mock.patch.object(hi, "_write_warning_file", wraps=hi._write_warning_file) as warn:
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install(source_dir=str(self._make_variant()))
+        self.assertEqual(ctx.exception.code, "daemon_start_failed", "原始异常未被回切失败顶替")
         self.assertEqual(self.write_current_calls, 2)
-        self.assertEqual(self.start_calls, 1)
+        self.assertEqual(self.start_calls, 2)
+        self.assertTrue(warn.called)
+        self.assertIn("回切活动版本指针失败", warn.call_args.kwargs["extra"]["rollback_errors"][0])
 
     def test_elevated_stop_uses_live_task_state(self):
         """F16: 提权侧停 daemon 以实时 _task_state() 为准, 不用 UAC 弹窗前父进程快照。"""
@@ -5263,7 +5376,8 @@ class InstallTxTests(InstallFlowBase):
         self.assertEqual(ctx.exception.code, "unsafe_path")
         self.assertEqual(hi.read_current(self.root), self.baseline_name)
         self.assertNotIn("pointer", self.order)
-        self.assertEqual(self.start_calls, 0)
+        # 计划 §03 C-4 a: 部署阶段失败发生在停 daemon 之后, 回滚拉起旧 daemon 一次
+        self.assertEqual(self.start_calls, 1)
 
     def test_deferred_delete_uses_physical_path_and_guard(self):
         """F28/F37: 延迟删除登记 FinalPath 物理路径; 物理路径越界时不调用 _schedule_delete_on_reboot。"""
@@ -5286,7 +5400,9 @@ class InstallTxTests(InstallFlowBase):
 
     def test_probe_session_root_rejects_junction(self):
         """F29: .install-health-probe 预置为符号链接/联接时拒绝, 不建 .commands。"""
-        probe = self.data / ".install-health-probe"
+        # 计划 §03 C1: 健康探针假根移到 data_dir/sessions/.install-health-probe
+        probe = self.data / "sessions" / ".install-health-probe"
+        probe.parent.mkdir(parents=True, exist_ok=True)
         outside = self.base / "outside-probe"
         outside.mkdir(exist_ok=True)
         try:
@@ -7610,28 +7726,39 @@ class TaskInterpreterTests(InstallFlowBase):
     def test_install_and_inspect_acl_verified_wiring(self):
         """计划 §03 B3 / §07: install/inspect 走同一个 _bundled_acl_is_protected, 未核验不免报, POSIX 恒 False。"""
         env = {"LOCALAPPDATA": str(self.base)}
+        # 计划 §03 C-4 c: 双验证口径与 _bundled_acl_is_protected 一致; ACL 未核验通过时安装 fail-closed,
+        # 抛 acl_harden_failed 且不注册新任务(不再「带告警放行安装」); 只读 inspect 仍如实告警并给 acl_verified=False。
         with mock.patch.dict(self.env, env), \
                 mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False) as acl:
-            result = self.install()
-            self.assertIn("当前用户可写", result["interpreter_warning"])
-            self.assertIn("HighestAvailable", result["interpreter_warning"])
-            info = self.inspect()
-            self.assertIn("当前用户可写", info["interpreter_warning"])
-            self.assertIn("HighestAvailable", info["interpreter_warning"])
-            self.assertEqual(info["task_command"], hi.bundled_task_python(self.root))
-        self.assertGreaterEqual(acl.call_count, 2)
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install()
+            self.assertEqual(ctx.exception.code, "acl_harden_failed")
+            self.assertEqual(self.xmls, [], "ACL 未核验通过绝不注册最高权限任务")
+            self.assertFalse(hi.current_path(self.root).exists())
+        self.assertGreaterEqual(acl.call_count, 1)
         acl.assert_any_call(self.root)
-        # ACL 核验通过时两段告警均不出现(自带路径无易变标记)
+        # c 步失败回滚会尽力拉起 daemon(打桩 _start_task 置 running=True); 本用例 task_state 仍为 absent,
+        # 进入下一段干净安装前复位 mock 运行态, 避免与 ACL 无关的 daemon_running 干扰。
+        self.running = False
+        # ACL 核验通过时正常安装且 install/inspect 均 acl_verified=True, 两段告警均不出现
         with mock.patch.dict(self.env, env), \
                 mock.patch.object(hi, "_bundled_acl_is_protected", return_value=True):
             verified = self.install()
             self.assertEqual(verified["interpreter_warning"], "")
+            self.assertTrue(verified["acl_verified"])
+            self.assertTrue(self.inspect()["acl_verified"])
             self.assertEqual(self.inspect()["interpreter_warning"], "")
-        # 绝不只凭路径相等判 True: 自带路径 + 只读 DACL 核验 False 时告警仍在
+        # 绝不只凭路径相等判 True: 自带路径 + 只读 DACL 核验 False 时 inspect 告警仍在, 且升级安装被 c 步拒绝
         with mock.patch.dict(self.env, env), \
                 mock.patch.object(hi, "_bundled_acl_is_protected", return_value=False):
             self.assertEqual(self.inspect()["task_command"], hi.bundled_task_python(self.root))
             self.assertIn("当前用户可写", self.inspect()["interpreter_warning"])
+            self.assertFalse(self.inspect()["acl_verified"])
+            self.xmls.clear()
+            with self.assertRaises(hi.InstallError) as ctx2:
+                self.install(force=True)
+            self.assertEqual(ctx2.exception.code, "acl_harden_failed")
+            self.assertEqual(self.xmls, [])
         # POSIX 恒 False: 用独立干净 root/env 从零安装到 marker, 不与前面 Windows marker 混用
         # (同 root 下 Windows marker 幂等复用会让 inspect 读回 pythonw.exe, 应属 legacy-migrate 纠偏范围)
         posix_root = self.base / "posix-install"
@@ -7665,7 +7792,7 @@ class TaskInterpreterTests(InstallFlowBase):
         """_bundled_acl_is_protected 只读 DACL 判据各分支; 任何未核验通过情形一律 False。"""
         self.assertEqual(hi._WIN_INHERITED_ACE, 0x10, "INHERITED_ACE 必须是 WinNT.h 的 0x10")
         with mock.patch.object(hi, "IS_WINDOWS", False):
-            self.assertFalse(hi._bundled_acl_is_protected(self.root))
+            self.assertFalse(self._real_bundled_acl_is_protected(self.root))
         exe_path = hi.bundled_python_dir(self.root) / "pythonw.exe"
         exe_path.parent.mkdir(parents=True, exist_ok=True)
         exe_path.write_bytes(b"")
@@ -7691,7 +7818,7 @@ class TaskInterpreterTests(InstallFlowBase):
         with mock.patch.object(hi, "IS_WINDOWS", True), \
                 mock.patch.object(hi, "_current_user_sid_string", return_value=user_sid), \
                 mock.patch.object(hi, "_win_dacl_readback", side_effect=_win_readback(protected)):
-            self.assertTrue(hi._bundled_acl_is_protected(self.root))
+            self.assertTrue(self._real_bundled_acl_is_protected(self.root))
 
         # 守卫: root / py_dir / exe 任一为链接或 py_dir 缺失 -> False, 不读 DACL
         for label, target in (("root", self.root), ("py_dir", exe_path.parent), ("exe", exe_path)):
@@ -7701,19 +7828,19 @@ class TaskInterpreterTests(InstallFlowBase):
                                       side_effect=lambda p: Path(p) == target), \
                     mock.patch.object(hi, "_win_dacl_readback",
                                       side_effect=AssertionError("链接守卫应先拒绝")):
-                self.assertFalse(hi._bundled_acl_is_protected(self.root))
+                self.assertFalse(self._real_bundled_acl_is_protected(self.root))
         with mock.patch.object(hi, "IS_WINDOWS", True), \
                 mock.patch.object(hi, "bundled_python_dir", return_value=self.base / "no-such-py"), \
                 mock.patch.object(hi, "_win_dacl_readback",
                                   side_effect=AssertionError("缺失 py_dir 应先拒绝")):
-            self.assertFalse(hi._bundled_acl_is_protected(self.root))
+            self.assertFalse(self._real_bundled_acl_is_protected(self.root))
         # F15: py_dir 存在但自带解释器文件缺失 -> False 且不读 DACL
         exe_path.unlink()
         try:
             with mock.patch.object(hi, "IS_WINDOWS", True), \
                     mock.patch.object(hi, "_win_dacl_readback",
                                       side_effect=AssertionError("缺失解释器文件应先拒绝")):
-                self.assertFalse(hi._bundled_acl_is_protected(self.root))
+                self.assertFalse(self._real_bundled_acl_is_protected(self.root))
         finally:
             exe_path.write_bytes(b"")
 
@@ -7731,7 +7858,7 @@ class TaskInterpreterTests(InstallFlowBase):
                 with mock.patch.object(hi, "IS_WINDOWS", True), \
                         mock.patch.object(hi, "_current_user_sid_string", return_value=user_sid), \
                         mock.patch.object(hi, "_win_dacl_readback", side_effect=_win_readback(bad)):
-                    self.assertFalse(hi._bundled_acl_is_protected(self.root), label)
+                    self.assertFalse(self._real_bundled_acl_is_protected(self.root), label)
 
         # root 与 py_dir 分别受保护/非受保护 -> 任一不合规即 False
         for label, root_res, py_res in (
@@ -7748,7 +7875,7 @@ class TaskInterpreterTests(InstallFlowBase):
                 with mock.patch.object(hi, "IS_WINDOWS", True), \
                         mock.patch.object(hi, "_current_user_sid_string", return_value=user_sid), \
                         mock.patch.object(hi, "_win_dacl_readback", side_effect=_mismatch):
-                    self.assertFalse(hi._bundled_acl_is_protected(self.root))
+                    self.assertFalse(self._real_bundled_acl_is_protected(self.root))
 
         # F3: 解释器文件自身属主/写 ACE 核验(允许继承 ACE, 但不许 blocked 写 ACE 或属主失守)
         bad_exe_results = [
@@ -7765,12 +7892,12 @@ class TaskInterpreterTests(InstallFlowBase):
                         mock.patch.object(hi, "_current_user_sid_string", return_value=user_sid), \
                         mock.patch.object(hi, "_win_dacl_readback",
                                           side_effect=_win_readback(protected, exe_override=bad_exe)):
-                    self.assertFalse(hi._bundled_acl_is_protected(self.root), label)
+                    self.assertFalse(self._real_bundled_acl_is_protected(self.root), label)
 
         with mock.patch.object(hi, "IS_WINDOWS", True), \
                 mock.patch.object(hi, "_current_user_sid_string", return_value=user_sid), \
                 mock.patch.object(hi, "_win_dacl_readback", side_effect=OSError("denied")):
-            self.assertFalse(hi._bundled_acl_is_protected(self.root))  # 读回失败不制造假成功
+            self.assertFalse(self._real_bundled_acl_is_protected(self.root))  # 读回失败不制造假成功
 
     def test_bundled_interpreter_acl_verified_direct(self):
         """F11: _bundled_interpreter_acl_verified 仅自带解释器路径且 Windows ACL 核验通过才为 True。"""
@@ -7950,6 +8077,2268 @@ class TaskInterpreterTests(InstallFlowBase):
                 with mock.patch.object(hi, "_bundled_acl_is_protected", return_value=True):
                     hi._run_elevated_apply({"root": str(root)})
                 self.assertEqual(run.call_args.args[0][0], hi.bundled_task_python(root))
+
+
+class RootAcl(InstallFlowBase):
+    """root-acl(计划 §03 权限矩阵与主线 C 1-5 / §04 root-acl): 单点路径、布局 ACL、顺序铁律与自包含卸载。"""
+
+    # ---------------------------------------------------------- 通用辅助
+
+    _REAL_NON_ELEVATED_PROBE = staticmethod(hi._non_elevated_acl_write_probe)
+
+    @staticmethod
+    def _sddl_parts(sddl: str):
+        owner = sddl[2:sddl.index("G:")]
+        d_part = sddl[sddl.index("D:") + 2:]
+        dacl_flags = d_part[:d_part.index("(")]
+        aces = []
+        rest = sddl[sddl.index("("):]
+        for chunk in rest.split("(")[1:]:
+            body = chunk[:chunk.index(")")]
+            parts = body.split(";")
+            if len(parts) >= 6:
+                aces.append((parts[0], parts[1], parts[2], parts[5]))
+        return owner, dacl_flags, aces
+
+    def _assert_runtime_sddl(self, sddl: str):
+        owner, dacl_flags, aces = self._sddl_parts(sddl)
+        self.assertEqual(owner, "BA", "<root>/python 属主必须为 BA, 严禁当前用户(隐式 WRITE_DAC)")
+        self.assertIn("P", dacl_flags, "DACL 必须带 D:P 保护位禁继承")
+        write_tokens = ("M", "W", "FA", "WD", "WA", "DC")
+        for ace_type, _flags, rights, sid in aces:
+            self.assertEqual(ace_type, "A")
+            if sid in {self.test_user_sid, "S-1-5-32-545", "S-1-1-0", "BU", "WD"}:
+                for tok in write_tokens:
+                    self.assertNotIn(tok, rights, f"受限 SID {sid} 不得持有写权限 {rights}")
+
+    def _assert_work_sddl(self, sddl: str, sid: str):
+        owner, dacl_flags, aces = self._sddl_parts(sddl)
+        self.assertEqual(owner, "BA", "work/数据子目录属主同样必须为 BA")
+        self.assertIn("P", dacl_flags)
+        self.assertNotIn("M;;;", sddl, "SDDL 权限段不支持 icacls M 缩写, 必须使用 0x1301bf(F1)")
+        self.assertIn(
+            ("A", "OICI", "0x1301bf", sid), aces,
+            f"work/数据子目录必须含当前用户 SID 的 Modify(0x1301bf) ACE, 实得 {aces}",
+        )
+
+    def _tx_payload(self, *, bump=False, xml_override=None, previous_name=None,
+                    stop_daemon=True, data_dir=None, extra=None):
+        if bump:
+            self.bump_source()
+        manifest = hi.build_source_manifest(str(self.src))
+        root = self.root
+        files = {name: meta["sha256"] for name, meta in manifest["files"].items()}
+        stage = hi._stage_runtime_files(root, manifest) if files else None
+        new_name = hi.version_dir_name(hi.RUNTIME_VERSION, manifest["digest"])
+        if previous_name is None:
+            previous_name = hi.read_current(root) if hi.current_path(root).exists() else ""
+        effective_data = Path(data_dir) if data_dir is not None else self.data
+        spec = hi._task_definition(root, effective_data)
+        xml_text = hi.build_task_xml(spec) if xml_override is None else xml_override
+        task_spec = None
+        if xml_text.strip():
+            task_spec = {
+                "name": spec["name"], "user": spec["user"], "command": spec["command"],
+                "arguments": spec["arguments"], "script": spec["script"],
+                "data_dir": spec["data_dir"], "working_dir": spec["working_dir"],
+            }
+        payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "install",
+            "layout": "versioned",
+            "root": str(root),
+            "error_path": str(hi._error_path(root)),
+            "warning_path": str(hi._warning_path(root)),
+            "files": files,
+            "staged_dir": str(stage) if stage else "",
+            "version_name": new_name,
+            "previous_name": previous_name,
+            "xml": xml_text,
+            "task_signature": spec["signature"] if xml_text.strip() else "",
+            "task": task_spec,
+            "installed_at": hi._now_iso(),
+            "data_dir": str(effective_data),
+            "python_base_prefix": str(Path(sys.base_prefix).resolve()),
+            "stop_daemon": stop_daemon,
+            "task_exists": self.task_state == "present",
+            "user_sid": self.test_user_sid,
+        }
+        if extra:
+            payload.update(extra)
+        return payload
+
+    # ---------------------------------------------------------- C1 单点路径
+
+    def test_single_point_lock_stage_error_warning_and_probe_paths(self):
+        for win in (True, False):
+            with self.subTest(windows=win), mock.patch.object(hi, "IS_WINDOWS", win):
+                self.assertEqual(hi.work_dir(self.root), self.root / "work")
+                self.assertEqual(hi.install_lock_path(self.root), self.root / "work" / ".install.lock")
+
+        lock_paths: list[Path] = []
+        real_lock = hi.host_state.FileLock
+
+        class _LockSpy:
+            def __init__(self, path, *args, **kwargs):
+                lock_paths.append(Path(path))
+                self._inner = real_lock(path, *args, **kwargs)
+
+            def __getattr__(self, name):
+                return getattr(self._inner, name)
+
+        with mock.patch.object(hi.host_state, "FileLock", _LockSpy):
+            result = self.install()
+            self.uninstall()
+        self.assertTrue(result["runtime_changed"])
+        install_locks = [p for p in lock_paths if p.parent == hi.work_dir(self.root)]
+        self.assertGreaterEqual(len(install_locks), 2, f"install/uninstall 安装锁记录不足: {lock_paths}")
+        self.assertTrue(all(p == self.root / "work" / ".install.lock" for p in install_locks), install_locks)
+        self.assertNotIn(self.root / ".install.lock", lock_paths)
+        self.assertFalse((self.root / ".install.lock").exists(), "新流程不得在 <root> 根直接建 .install.lock")
+
+        # 暂存目录与提权错误/告警交换文件均落 work/ 下; 探针假根落 data_dir/sessions/.install-health-probe
+        manifest = hi.build_source_manifest(str(self.src))
+        stage = hi._stage_runtime_files(self.root, manifest)
+        self.assertEqual(stage.parent, hi.work_dir(self.root))
+        self.assertTrue((stage / "host_daemon.py").is_file())
+        self.assertEqual(hi._error_path(self.root).parent, hi.work_dir(self.root))
+        self.assertEqual(hi._warning_path(self.root).parent, hi.work_dir(self.root))
+        probe = hi._probe_session_root(self.data)
+        self.assertEqual(probe, self.data / "sessions" / ".install-health-probe")
+        self.assertTrue((probe / ".commands").is_dir())
+        self.assertEqual([p.name for p in self.data.iterdir()], ["sessions"],
+                         "探针不得在 data_dir 根直接散落 .install-health-probe 等目录")
+
+    # ---------------------------------------------------------- C2 SDDL 与布局 ACL
+
+    def test_windows_sddl_strings_matrix_and_owner_invariants(self):
+        self._assert_runtime_sddl(hi._RUNTIME_ACL_SDDL)
+        self.assertIn("(A;OICI;GRGX;;;BU)", hi._RUNTIME_ACL_SDDL)
+        self._assert_work_sddl(hi._WORK_ACL_SDDL_TEMPLATE.format(sid=self.test_user_sid), self.test_user_sid)
+        owner, flags, aces = self._sddl_parts(hi._DELETABLE_ACL_SDDL)
+        self.assertEqual(owner, "BA")
+        self.assertIn("P", flags)
+        self.assertTrue(all(sid not in ("S-1-5-32-545", self.test_user_sid) for *_rest, sid in aces))
+
+    def test_windows_layout_acl_internal_data_dir_preexisting_hardening(self):
+        """覆盖「加固前已存在」work/ 与数据子目录: data_dir == <root> 时四目录均授用户 SID M 且不递归改用户文件 DACL。"""
+        self.root.mkdir(parents=True, exist_ok=True)
+        for rel in ("work", "sessions", "jobs", "logs"):
+            sub = self.root / rel
+            sub.mkdir()
+            (sub / "keep.txt").write_text("user-data\n", encoding="utf-8")
+        self.env["COMMANDS_HOST_DATA_DIR"] = str(self.root)
+        acl_log: list[tuple[Path, str]] = []
+
+        def _rec_acl(path, sddl, *a, **k):
+            acl_log.append((Path(path), sddl))
+
+        def _rec_work_acl(_root, target, sddl, _rid):
+            acl_log.append((Path(target), sddl))
+
+        with mock.patch.object(hi, "_current_user_sid_string", return_value=self.test_user_sid), \
+                mock.patch.object(hi, "_apply_protected_acl", side_effect=_rec_acl), \
+                mock.patch.object(hi, "_apply_work_dir_acl_pinned", side_effect=_rec_work_acl):
+            result = self.install()
+        self.assertTrue(result["acl_verified"])
+
+        work_sddl = hi._WORK_ACL_SDDL_TEMPLATE.format(sid=self.test_user_sid)
+        for target in (self.root / "work", self.root / "sessions", self.root / "jobs", self.root / "logs"):
+            applied = [s for p, s in acl_log if os.path.normcase(str(p)) == os.path.normcase(str(target))]
+            self.assertEqual(applied[-1:], [work_sddl], f"{target} 应最后获专用 work DACL, 实得 {applied}")
+            self._assert_work_sddl(applied[-1], self.test_user_sid)
+
+        for target in (self.root, hi.bundled_python_dir(self.root),
+                       hi.bundled_python_manifest_path(self.root), hi.runtime_dir(self.root)):
+            applied = [s for p, s in acl_log if os.path.normcase(str(p)) == os.path.normcase(str(target))]
+            self.assertIn(hi._RUNTIME_ACL_SDDL, applied, f"{target} 未获 _RUNTIME_ACL_SDDL")
+            self.assertNotEqual(applied[-1], work_sddl)
+        self._assert_runtime_sddl(hi._RUNTIME_ACL_SDDL)
+
+        # b 步内 work 专用 DACL 先于 <root> 保护 DACL(防提前收根导致 work 不可写)
+        root_runtime_indices = [i for i, (p, s) in enumerate(acl_log)
+                                if p == self.root and s == hi._RUNTIME_ACL_SDDL]
+        work_indices = [i for i, (p, s) in enumerate(acl_log)
+                        if p == self.root / "work" and s == work_sddl]
+        self.assertTrue(root_runtime_indices and work_indices)
+        self.assertLess(min(work_indices), max(root_runtime_indices))
+
+        # 用户既有数据文件不得被改写为 work 或 runtime DACL(只授目录骨架本身)
+        touched_files = {str(p) for p, _s in acl_log}
+        for rel in ("work/keep.txt", "sessions/keep.txt", "jobs/keep.txt", "logs/keep.txt"):
+            self.assertNotIn(str(self.root / rel), touched_files)
+
+    def test_windows_layout_acl_external_data_dir_untouched_and_sid_from_parent(self):
+        """外部 data_dir 一律不动 ACL; 过肩 UAC 场景提权侧用父进程传入 SID, 绝不读管理员令牌当前 SID。"""
+        self.root.mkdir(parents=True, exist_ok=True)
+        ext_sessions = self.data / "sessions"
+        ext_sessions.mkdir(parents=True)
+        (ext_sessions / "s.json").write_text("{}", encoding="utf-8")
+        acl_log: list[tuple[Path, str]] = []
+        with mock.patch.object(
+            hi, "_current_user_sid_string",
+            side_effect=AssertionError("已显式传 user_sid 时严禁读取过肩 UAC 管理员令牌 SID"),
+        ), mock.patch.object(hi, "_apply_protected_acl",
+                             side_effect=lambda p, s: acl_log.append((Path(p), s))), \
+                mock.patch.object(hi, "_apply_work_dir_acl_pinned",
+                                  side_effect=lambda _r, t, s, _id: acl_log.append((Path(t), s))):
+            hi.harden_layout_acl(self.root, data_dir=self.data, user_sid=self.test_user_sid)
+
+        targets = {str(p) for p, _s in acl_log}
+        for sub in (self.data, ext_sessions, self.data / "jobs", self.data / "logs"):
+            self.assertNotIn(str(sub), targets, f"外部 data_dir 子路径 {sub} 不得被授 ACL")
+            self.assertFalse((self.root / sub.name).exists(),
+                             "data_dir 外部时不应在 <root> 下创建 sessions/jobs/logs 冒充数据目录")
+        work_sddl = hi._WORK_ACL_SDDL_TEMPLATE.format(sid=self.test_user_sid)
+        self.assertIn(work_sddl, [s for p, s in acl_log if p == self.root / "work"])
+        self.assertEqual([s for p, s in acl_log if p == self.root][-1], hi._RUNTIME_ACL_SDDL)
+
+    def test_work_dir_prepare_both_orderings_and_no_elevation_when_writable(self):
+        # 顺序 A: 加固后全新装 —— <root> 已收保护, work/ 尚不存在, 本地 mkdir 首次 PermissionError
+        # -> 最小 prepare_work 提权建目录授 DACL -> 本地锁文件可建可写。
+        self.root.mkdir(parents=True, exist_ok=True)
+        wdir = hi.work_dir(self.root)
+        real_mkdir = Path.mkdir
+        state = {"denied_once": False}
+        acl_log: list[tuple[Path, str]] = []
+        payloads: list[dict] = []
+        real_invoke = hi._invoke_apply
+
+        def _flaky_mkdir(p, *args, **kwargs):
+            if p == wdir and not state["denied_once"]:
+                state["denied_once"] = True
+                raise PermissionError(13, "Access is denied")
+            return real_mkdir(p, *args, **kwargs)
+
+        def _spy_invoke(payload):
+            payloads.append(dict(payload))
+            return real_invoke(payload)
+
+        with mock.patch.object(Path, "mkdir", autospec=True, side_effect=_flaky_mkdir), \
+                mock.patch.object(hi, "_current_user_sid_string", return_value=self.test_user_sid), \
+                mock.patch.object(hi, "_apply_protected_acl",
+                                  side_effect=lambda p, s: acl_log.append((Path(p), s))), \
+                mock.patch.object(hi, "_apply_work_dir_acl_pinned",
+                                  side_effect=lambda _r, t, s, _id: acl_log.append((Path(t), s))), \
+                mock.patch.object(hi, "_invoke_apply", side_effect=_spy_invoke):
+            hi._ensure_work_dir_for_lock(self.root, self.data)
+        self.assertTrue(state["denied_once"])
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(payloads[0]["action"], "prepare_work")
+        self.assertEqual(payloads[0]["user_sid"], self.test_user_sid)
+        self.assertEqual(payloads[0]["root"], str(self.root))
+        self.assertIn((wdir, hi._WORK_ACL_SDDL_TEMPLATE.format(sid=self.test_user_sid)), acl_log)
+        self.assertTrue(hi.install_lock_path(self.root).is_file())
+
+        # 顺序 B: 加固后 work/ 已存在且 DACL 生效 -> 正常可写路径零提权、零 ACL 重写
+        with mock.patch.object(hi, "_invoke_apply",
+                               side_effect=AssertionError("work/ 可用时严禁多余 UAC 提权")), \
+                mock.patch.object(hi, "_apply_protected_acl",
+                                  side_effect=AssertionError("work/ 可用时严禁重写 ACL")), \
+                mock.patch.object(hi, "_apply_work_dir_acl_pinned",
+                                  side_effect=AssertionError("work/ 可用时严禁重写句柄 ACL")):
+            hi._ensure_work_dir_for_lock(self.root, self.data)
+
+    def test_posix_no_acl_writes_and_plain_work_dir_and_bundled_acl_false(self):
+        with mock.patch.object(hi, "IS_WINDOWS", False), \
+                mock.patch.object(hi, "_apply_protected_acl",
+                                  side_effect=AssertionError("POSIX 严禁写 ACL")), \
+                mock.patch.object(hi, "_harden_tree_acl",
+                                  side_effect=AssertionError("POSIX 严禁递归加固 ACL")), \
+                mock.patch.object(hi, "_current_user_sid_string",
+                                  side_effect=AssertionError("POSIX 无需用户 SID")):
+            hi.harden_layout_acl(self.root, data_dir=self.root, user_sid=self.test_user_sid)
+            hi._ensure_work_dir_for_lock(self.root, self.root)
+            self.assertTrue(hi.work_dir(self.root).is_dir())
+            self.assertTrue(hi.install_lock_path(self.root).is_file())
+            self.assertFalse(self._real_bundled_acl_is_protected(self.root))
+            self.assertFalse(hi._bundled_acl_is_protected(self.root))
+
+    def test_legacy_root_lock_removed_in_tx_and_work_lock_kept_on_uninstall(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        legacy = self.root / ".install.lock"
+        legacy.write_text("stale-lock\n", encoding="utf-8")
+        self.install()
+        self.assertFalse(legacy.exists(), "首次升级/安装提权事务 b 步应清理旧 <root>/.install.lock")
+        self.assertTrue(hi.install_lock_path(self.root).is_file())
+        self.assertEqual(hi.work_dir(self.root), self.root / "work")
+
+    # ---------------------------------------------------------- C3 顺序铁律 a-e 与回滚
+
+    def test_order_iron_law_a_to_e_sequence_and_acl_verified_result(self):
+        self.install()
+        self.order.clear()
+        self.xmls.clear()
+        order_log: list[str] = []
+
+        real_deploy = hi._deploy_version_dir
+        real_verify = hi._verify_acl_protection
+        real_write_current = hi.write_current
+        real_await_health = hi._await_health
+        original_marker_update = hi._update_version_marker_task
+
+        def _on_acl(path, sddl, *a, **k):
+            p = Path(path)
+            if p == self.root and sddl == hi._RUNTIME_ACL_SDDL:
+                order_log.append("b_root_acl")
+            elif p == hi.work_dir(self.root):
+                order_log.append("b_work_acl")
+            return None
+
+        payload = self._tx_payload(bump=True)
+        with mock.patch.object(hi, "_stop_task", side_effect=lambda: order_log.append("a_stop") or self._fake_stop()), \
+                mock.patch.object(hi, "_deploy_version_dir",
+                                  side_effect=lambda *a, **k: order_log.append("a_deploy") or real_deploy(*a, **k)), \
+                mock.patch.object(hi, "_apply_protected_acl", side_effect=_on_acl), \
+                mock.patch.object(hi, "_apply_work_dir_acl_pinned",
+                                  side_effect=lambda _r, t, _s, _id: order_log.append("b_work_acl")
+                                  if Path(t) == hi.work_dir(self.root) else None), \
+                mock.patch.object(hi, "_verify_acl_protection",
+                                  side_effect=lambda r: order_log.append("c_dual_verify") or real_verify(r)), \
+                mock.patch.object(hi, "write_current",
+                                  side_effect=lambda r, n: order_log.append("d_pointer") or real_write_current(r, n)), \
+                mock.patch.object(hi, "_start_task",
+                                  side_effect=lambda: order_log.append("d_start") or self._fake_start()), \
+                mock.patch.object(hi, "_await_health",
+                                  side_effect=lambda *a, **k: order_log.append("d_health") or real_await_health(*a, **k)), \
+                mock.patch.object(hi, "_register_task_xml",
+                                  side_effect=lambda x: order_log.append("d_register") or self._fake_register_xml(x)), \
+                mock.patch.object(hi, "_update_version_marker_task",
+                                  side_effect=lambda *a, **k: order_log.append("e_marker") or
+                                  original_marker_update(*a, **k)):
+            result = hi._apply_install_tx(payload)
+
+        self.assertEqual(result["acl_verified"], True)
+        self.assertEqual(result["acl_write_probe"], "medium_il")
+        self.assertEqual(self.marker()["task_signature"], payload["task_signature"])
+        # a -> b(work 在 root 前) -> c -> d(注册 -> 指针 -> 启 -> 健康) -> e 严格顺序
+        def _idx(tag):
+            self.assertIn(tag, order_log, f"缺少阶段 {tag}: {order_log}")
+            return order_log.index(tag)
+
+        self.assertLess(_idx("a_stop"), _idx("a_deploy"))
+        self.assertLess(_idx("a_deploy"), _idx("b_work_acl"))
+        self.assertLess(_idx("b_work_acl"), _idx("b_root_acl"))
+        self.assertLess(_idx("b_root_acl"), _idx("c_dual_verify"))
+        self.assertLess(_idx("c_dual_verify"), _idx("d_register"))
+        self.assertLess(_idx("d_register"), _idx("d_pointer"))
+        self.assertLess(_idx("d_pointer"), _idx("d_start"))
+        self.assertLess(_idx("d_start"), _idx("d_health"))
+        self.assertLess(_idx("d_health"), _idx("e_marker"))
+
+    def test_c_readback_failure_aborts_before_register_without_touching_old_task(self):
+        self.install()
+        old_name = hi.read_current(self.root)
+        old_sig = self.marker()["task_signature"]
+        self.xmls.clear()
+        self.order.clear()
+        self.start_calls = 0
+        self.delete_calls = 0
+        self.acl_protected = False
+        root_acl_sddls: list[str] = []
+        acl_probe_calls: list[Path] = []
+
+        def _on_acl(path, sddl, *a, **k):
+            if Path(path) == self.root:
+                root_acl_sddls.append(sddl)
+
+        real_probe = hi._non_elevated_acl_write_probe
+        with mock.patch.object(hi, "_apply_protected_acl", side_effect=_on_acl), \
+                mock.patch.object(hi, "_non_elevated_acl_write_probe",
+                                  side_effect=lambda r: acl_probe_calls.append(Path(r)) or real_probe(r)):
+            payload = self._tx_payload(bump=True)
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "acl_harden_failed")
+        self.assertEqual(acl_probe_calls, [], "DACL 回读未通过时不进入后续写实测")
+        self.assertEqual(self.xmls, [], "c 失败绝不注册/重注册新 HighestAvailable 任务")
+        self.assertEqual(self.delete_calls, 0, "c 失败绝不注销/触碰既有旧任务")
+        self.assertNotIn("pointer", self.order)
+        self.assertEqual(hi.read_current(self.root), old_name)
+        self.assertEqual(self.marker()["task_signature"], old_sig)
+        self.assertEqual(root_acl_sddls[-1:], [hi._RUNTIME_ACL_SDDL], "b 已收 <root> 保护 ACL 且不得回退")
+        self.assertTrue(self.running, "a 停掉的旧 daemon 在失败后应被回滚拉起")
+
+    def test_c_write_probe_failure_aborts_before_register_and_reapplies_root_acl(self):
+        self.install()
+        old_name = hi.read_current(self.root)
+        self.xmls.clear()
+        self.delete_calls = 0
+        self.write_probe_result = (True, False, "root_create_succeeded")
+        root_runtime_acl_count = 0
+
+        def _on_acl(path, sddl, *a, **k):
+            nonlocal root_runtime_acl_count
+            if Path(path) == self.root and sddl == hi._RUNTIME_ACL_SDDL:
+                root_runtime_acl_count += 1
+
+        with mock.patch.object(hi, "_apply_protected_acl", side_effect=_on_acl):
+            payload = self._tx_payload(bump=True)
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "acl_harden_failed")
+        self.assertEqual(self.xmls, [])
+        self.assertEqual(self.delete_calls, 0)
+        self.assertEqual(hi.read_current(self.root), old_name)
+        # b 步一次 + _verify_acl_protection 写实测失败时提权侧尽力重固一次
+        self.assertGreaterEqual(root_runtime_acl_count, 2)
+
+    def test_c_degraded_medium_il_marker_passes_readback_equivalent(self):
+        self.write_probe_result = (False, False, hi._ACL_WRITE_PROBE_DEGRADED)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            result = self.install()
+        self.assertTrue(result["acl_verified"])
+        self.assertEqual(result["acl_write_probe"], hi._ACL_WRITE_PROBE_DEGRADED)
+        self.assertNotEqual(result["acl_write_probe"], "medium_il", "降级判据绝不冒充 Medium IL 写实测通过")
+        self.assertIn(hi._ACL_WRITE_PROBE_DEGRADED, err.getvalue())
+        self.assertEqual(result["task_state"], "present")
+        self.assertTrue(hi.current_path(self.root).exists())
+
+    def test_d_failure_rollback_restores_previous_task_xml_and_old_current(self):
+        self.install()
+        old_name = hi.read_current(self.root)
+        self.xmls.clear()
+        self.previous_task_xml = "<Task><RegistrationInfo>OLD-DEFINITION</RegistrationInfo></Task>"
+        payload = self._tx_payload(bump=True, xml_override="<Task>NEW-DEFINITION</Task>", stop_daemon=True)
+        self.start_result = False
+        root_work_acl_on_root = []
+        real_acl = self._fake_acl
+
+        def _track_acl(path, sddl, *a, **k):
+            if Path(path) == self.root and sddl == hi._WORK_ACL_SDDL_TEMPLATE.format(sid=self.test_user_sid):
+                root_work_acl_on_root.append(sddl)
+            return real_acl(path, sddl, *a, **k)
+
+        with mock.patch.object(hi, "_apply_protected_acl", side_effect=_track_acl):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "daemon_start_failed")
+        self.assertEqual(self.xmls, ["<Task>NEW-DEFINITION</Task>", self.previous_task_xml],
+                         "d 失败且事务已注册任务时必须恢复原任务定义 XML")
+        self.assertEqual(self.delete_calls, 0, "原本已有任务时应恢复原定义而非直接注销")
+        self.assertEqual(hi.read_current(self.root), old_name)
+        self.assertEqual(root_work_acl_on_root, [], "<root> 保护 DACL 不得回退成用户可写 work DACL")
+
+    def test_e_failure_rollback_restores_marker_bytes_and_task_and_root_acl_kept(self):
+        self.install()
+        old_name = hi.read_current(self.root)
+        self.previous_task_xml = "<Task><RegistrationInfo>OLD-DEFINITION</RegistrationInfo></Task>"
+        payload = self._tx_payload(bump=True, xml_override="<Task>NEW-DEFINITION</Task>")
+        before_marker_bytes = (hi.version_dir(self.root, payload["previous_name"]) / hi.VERSION_FILENAME).read_bytes()
+        self.xmls.clear()
+        new_version_marker = hi.version_dir(self.root, payload["version_name"]) / hi.VERSION_FILENAME
+
+        def _corrupt_marker_and_fail(root, version_name, task_spec, task_signature):
+            hi.host_state.atomic_write_json(
+                hi.version_dir(root, version_name) / hi.VERSION_FILENAME,
+                {"corrupted_by_test": True, "task_signature": "bad"},
+            )
+            raise hi.InstallError("marker_write_failed", "假 e 步落盘失败")
+
+        original_acl_stub = self._fake_acl
+        root_runtime_calls = []
+
+        def _acl_rec(path, sddl, *a, **k):
+            if Path(path) == self.root and sddl == hi._RUNTIME_ACL_SDDL:
+                root_runtime_calls.append("root_runtime")
+            return original_acl_stub(path, sddl, *a, **k)
+
+        with mock.patch.object(hi, "_update_version_marker_task", side_effect=_corrupt_marker_and_fail), \
+                mock.patch.object(hi, "_apply_protected_acl", side_effect=_acl_rec):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "marker_write_failed")
+        self.assertEqual(self.xmls, ["<Task>NEW-DEFINITION</Task>", self.previous_task_xml])
+        self.assertEqual(hi.read_current(self.root), old_name)
+        self.assertTrue(new_version_marker.is_file())
+        # 目标新版本 marker 被恢复为 e 前(事务部署初始)字节, 不含 corruption; 旧版本 marker 字节也不变
+        restored = new_version_marker.read_bytes()
+        self.assertNotIn(b"corrupted_by_test", restored)
+        self.assertEqual(
+            (hi.version_dir(self.root, payload["previous_name"]) / hi.VERSION_FILENAME).read_bytes(),
+            before_marker_bytes,
+        )
+        self.assertTrue(root_runtime_calls, "<root> 保护 ACL 在 b 步施加后回滚不得回退")
+        self.assertTrue(self.running)
+        self.assertEqual(hi.work_dir(self.root), self.root / "work")
+
+    def test_rollback_newly_registered_task_unregistered_and_fresh_pointer_removed(self):
+        # 场景 1: 原本无任务(had_task_before=False), d 新注册成功后 e 失败 -> 注销本次新注册任务
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.task_state = "absent"
+        payload = self._tx_payload(xml_override="<Task>NEW-ONLY</Task>", previous_name="", stop_daemon=False)
+        with mock.patch.object(
+            hi, "_update_version_marker_task",
+            side_effect=hi.InstallError("marker_write_failed", "e 失败"),
+        ):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "marker_write_failed")
+        self.assertEqual(self.delete_calls, 1, "本次新注册的任务在回滚时必须注销")
+        self.assertEqual(self.task_state, "absent")
+        self.assertFalse(hi.current_path(self.root).exists(), "全新安装失败回滚必须清除 current 指针")
+        self.assertEqual(self.xmls, ["<Task>NEW-ONLY</Task>"], "未注销前原任务不应被重注册覆盖")
+
+    def test_rollback_errors_written_to_work_warning_without_masking_original_error(self):
+        self.install()
+        self.previous_task_xml = "<Task>PREVIOUS-CANNOT-RESTORE</Task>"
+        self.xmls.clear()
+        payload = self._tx_payload(bump=True, xml_override="<Task>NEW</Task>")
+        self.start_result = False
+        real_register = self._fake_register_xml
+
+        def _flaky_register(xml_text):
+            if xml_text == self.previous_task_xml:
+                raise OSError("restore task access denied")
+            return real_register(xml_text)
+
+        with mock.patch.object(hi, "_register_task_xml", side_effect=_flaky_register):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "daemon_start_failed", "回滚失败绝不掩盖原始错误码")
+        warn_data = hi._read_warning_payload(payload)
+        self.assertIn("rollback_errors", warn_data)
+        self.assertTrue(any("恢复原任务定义失败" in msg for msg in warn_data["rollback_errors"]), warn_data)
+        self.assertEqual(Path(payload["warning_path"]).parent, hi.work_dir(self.root))
+        Path(payload["warning_path"]).unlink(missing_ok=True)
+
+    # ---------------------------------------------------------- C3 写实测与 Medium IL 探针单元
+
+    def test_acl_probe_operations_denied_and_unexpected_success_and_oserror(self):
+        root = self.base / "probe-root"
+        (root / "python").mkdir(parents=True)
+        # 1) 三项全 PermissionError / DACL WinError 5 -> 全部拒绝 denied_all
+        with mock.patch.object(hi.os, "open", side_effect=PermissionError(13, "denied")), \
+                mock.patch.object(hi.os, "rename", side_effect=PermissionError(13, "denied")), \
+                mock.patch.object(hi, "_probe_dacl_write_denied", return_value=(True, "dacl_access_denied")):
+            ok, detail = hi._acl_probe_operations(root)
+        self.assertTrue(ok)
+        self.assertEqual(detail, "denied_all")
+
+        # 2) 全意外成功(真实临时目录可写可改名 + DACL 写探针意外成功) -> 返回 False 并自清/还原
+        with mock.patch.object(hi, "_probe_dacl_write_denied", return_value=(False, "root_dacl_change_succeeded")):
+            ok, detail = hi._acl_probe_operations(root)
+        self.assertFalse(ok)
+        for tag in ("root_create_succeeded", "root_rename_succeeded", "root_dacl_change_succeeded"):
+            self.assertIn(tag, detail)
+        self.assertTrue((root / "python").is_dir(), "探针改名后必须尽力改名归位")
+        self.assertEqual(list(root.glob(".acl-probe-*.tmp")), [], "意外创建的探针文件必须自清")
+
+        # 3) 非 ACL 类 OSError 不得冒充权限拒绝; DACL 探针非 WinError 5(如 1307 改属主错)也 fail-closed 记明细
+        with mock.patch.object(hi.os, "open", side_effect=OSError(28, "no space")), \
+                mock.patch.object(hi.os, "rename", side_effect=OSError(2, "not found")), \
+                mock.patch.object(hi, "_probe_dacl_write_denied", return_value=(False, "dacl_winerror=1307")):
+            ok, detail = hi._acl_probe_operations(root)
+        self.assertFalse(ok)
+        self.assertIn("create_error=", detail)
+        self.assertIn("rename_error=", detail)
+        self.assertIn("dacl_winerror=1307", detail)
+
+    def test_non_elevated_acl_write_probe_modes_and_never_high_il_when_unavailable(self):
+        real_probe_fn = type(self)._REAL_NON_ELEVATED_PROBE
+        # POSIX 直接 not_windows
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            self.assertEqual(real_probe_fn(self.root), (False, False, "not_windows"))
+        # 非提权进程直接实测, 不构造令牌
+        self.elevated = False
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_acl_probe_operations", return_value=(True, "denied_all")) as probe, \
+                mock.patch.object(hi, "_medium_il_impersonation",
+                                  side_effect=AssertionError("已非提权不得再模拟 Medium IL")):
+            self.assertEqual(real_probe_fn(self.root), (True, True, "denied_all"))
+            probe.assert_called_once_with(self.root)
+        # 提权进程 + Medium IL 令牌可用 -> 在模拟上下文内实测
+        self.elevated = True
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_medium_il_impersonation", return_value=contextlib.nullcontext(True)), \
+                mock.patch.object(hi, "_acl_probe_operations", return_value=(True, "denied_all")) as probe:
+            self.assertEqual(real_probe_fn(self.root), (True, True, "denied_all"))
+            probe.assert_called_once_with(self.root)
+        # 提权进程 + 令牌不可用 -> 返回降级标记, 绝不拿 High IL 直接写实测
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_medium_il_impersonation", return_value=contextlib.nullcontext(False)), \
+                mock.patch.object(hi, "_acl_probe_operations",
+                                  side_effect=AssertionError("令牌不可用时严禁用 High IL 冒充写实测")):
+            self.assertEqual(
+                real_probe_fn(self.root),
+                (False, False, hi._ACL_WRITE_PROBE_DEGRADED),
+            )
+
+    def test_medium_il_impersonation_context_reverts_and_closes(self):
+        # 令牌句柄构造失败 -> yield False, 不抛
+        with mock.patch.object(hi, "_medium_il_token_handles", side_effect=OSError("no token")):
+            with hi._medium_il_impersonation() as ok:
+                self.assertFalse(ok)
+        # ImpersonateLoggedOnUser 失败 -> yield False
+        fake_adv = mock.Mock()
+        fake_adv.ImpersonateLoggedOnUser.return_value = 0
+        with mock.patch.object(hi, "_medium_il_token_handles",
+                               return_value=("h", fake_adv, mock.Mock())):
+            with hi._medium_il_impersonation() as ok:
+                self.assertFalse(ok)
+            fake_adv.RevertToSelf.assert_not_called()
+
+        # 正常模拟 + 体内抛异常: 均必须 RevertToSelf 恰好一次并关闭句柄
+        fake_adv = mock.Mock()
+        fake_adv.ImpersonateLoggedOnUser.return_value = 1
+        closer = mock.Mock()
+        with mock.patch.object(hi, "_medium_il_token_handles", return_value=("h", fake_adv, closer)):
+            with self.assertRaises(ValueError):
+                with hi._medium_il_impersonation() as ok:
+                    self.assertTrue(ok)
+                    raise ValueError("inside probe")
+            fake_adv.RevertToSelf.assert_called_once_with()
+            closer.assert_called_once_with()
+
+        # F14: 正常退出(非异常)路径同样恰好执行一次 RevertToSelf 并释放句柄
+        fake_adv_ok = mock.Mock()
+        fake_adv_ok.ImpersonateLoggedOnUser.return_value = 1
+        closer_ok = mock.Mock()
+        with mock.patch.object(hi, "_medium_il_token_handles",
+                               return_value=("h", fake_adv_ok, closer_ok)):
+            with hi._medium_il_impersonation() as ok:
+                self.assertTrue(ok)
+            fake_adv_ok.RevertToSelf.assert_called_once_with()
+            closer_ok.assert_called_once_with()
+
+    # ---------------------------------------------------------- C5 自包含卸载
+
+    def test_elevated_uninstall_reclaims_deletable_acl_and_cleans_protected_tree(self):
+        self.install()
+        events: list[tuple[str, Path]] = []
+        real_harden_tree = hi._harden_tree_acl
+        real_discard = hi._discard_committed_path
+
+        def _spy_harden(path, sddl):
+            events.append(("harden", Path(path), sddl))
+            return real_harden_tree(path, sddl)
+
+        def _spy_discard(path):
+            events.append(("discard", Path(path), ""))
+            return real_discard(path)
+
+        with mock.patch.object(hi, "_harden_tree_acl", side_effect=_spy_harden), \
+                mock.patch.object(hi, "_discard_committed_path", side_effect=_spy_discard):
+            result = self.uninstall()
+
+        self.assertTrue(result["python_removed"])
+        self.assertTrue(result["python_json_removed"])
+        self.assertTrue(result["versions_removed"])
+        self.assertTrue(result["runtime_removed"])
+        self.assertTrue(result["task_removed"])
+        self.assertFalse(hi.bundled_python_dir(self.root).exists())
+        self.assertFalse(hi.bundled_python_manifest_path(self.root).exists())
+        self.assertFalse(hi.versions_dir(self.root).exists())
+
+        # 每个已退役目录在 discard 前均先以 _DELETABLE_ACL_SDDL 回收 DACL
+        harden_index = {}
+        for i, (kind, p, sddl) in enumerate(events):
+            if kind == "harden" and sddl == hi._DELETABLE_ACL_SDDL:
+                harden_index.setdefault(str(p), i)
+        retired_discards = [(i, p) for i, (kind, p, _s) in enumerate(events) if kind == "discard"]
+        self.assertGreaterEqual(len(retired_discards), 4)
+        # 退役目录树(runtime/versions/python)先回收 DACL 再删; current 与 python.json 是文件, 退役后直接删
+        retired_dirs = 0
+        discarded_names = [p.name for _i, p in retired_discards]
+        self.assertTrue(any(n.startswith(".current.uninstalling.") for n in discarded_names))
+        self.assertTrue(any(n.startswith(".python.json.uninstalling.") for n in discarded_names))
+        for i, p in retired_discards:
+            if p.name.startswith((".runtime.uninstalling.", ".versions.uninstalling.", ".python.uninstalling.")):
+                retired_dirs += 1
+                self.assertIn(str(p), harden_index, f"退役目录 {p.name} 删除前未回收 DACL")
+                self.assertLess(harden_index[str(p)], i)
+        self.assertEqual(retired_dirs, 3, f"应恰好有 runtime/versions/python 三个退役目录: {retired_discards}")
+
+        # 非提权侧只在 work/ 内持锁: 锁骨架被诚实保留, root_removed 如实为 False, 根下只剩 work/
+        self.assertFalse(result["root_removed"])
+        self.assertTrue(self.root.is_dir())
+        self.assertEqual([p.name for p in self.root.iterdir()], ["work"])
+        self.assertTrue(hi.install_lock_path(self.root).is_file())
+
+    def test_non_elevated_uninstall_delegates_deletion_and_posix_cleans_in_process(self):
+        # Windows 非提权父进程(self.elevated=False)走 _run_elevated_apply -> _run_elevated 提权子进程删除,
+        # 父进程侧(在 _run_elevated 之外)绝不直接 rmtree/递归删受保护目录。
+        self.install()
+        in_elevated = {"value": False}
+        elevated_args: list[list[str]] = []
+
+        def _guarded_rmtree(path, *args, **kwargs):
+            p = Path(path)
+            if not in_elevated["value"] and (p == self.root or self.root in p.parents):
+                raise AssertionError(f"非提权父进程直接 rmtree 受保护路径: {p}")
+            return real_rmtree(path, *args, **kwargs)
+
+        real_rmtree = hi.shutil.rmtree
+        real_run_elevated = self._fake_run_elevated
+
+        def _track_elevated(args, **kwargs):
+            elevated_args.append(list(args))
+            in_elevated["value"] = True
+            try:
+                return real_run_elevated(args, **kwargs)
+            finally:
+                in_elevated["value"] = False
+
+        self.elevated = False
+        with mock.patch.object(hi, "_run_elevated", side_effect=_track_elevated), \
+                mock.patch.object(hi.shutil, "rmtree", side_effect=_guarded_rmtree):
+            result = self.uninstall()
+        self.assertTrue(elevated_args, "非提权 Windows 卸载必须经过提权子进程")
+        self.assertTrue(any(hi.ELEVATED_APPLY_FLAG in a for a in elevated_args))
+        self.assertTrue(result["python_removed"] and result["python_json_removed"])
+        self.assertTrue(result["versions_removed"] and result["runtime_removed"])
+
+        # POSIX: 无 UAC 提权, 本进程直接清理 python/ 与版本目录, 不写 ACL, task_skipped 语义不回归
+        posix_root = self.base / "posix-uninstall-root"
+        posix_env = {"COMMANDS_HOST_DATA_DIR": str(self.base / "posix-data")}
+        with mock.patch.object(hi, "IS_WINDOWS", False):
+            hi.install(str(posix_root), source_dir=str(self.src), environ=posix_env)
+            self.assertTrue(hi.bundled_python_dir(posix_root).is_dir())
+            self.assertTrue(hi.work_dir(posix_root).is_dir())
+            with mock.patch.object(hi, "_apply_protected_acl",
+                                   side_effect=AssertionError("POSIX 卸载严禁写 ACL")):
+                ures = hi.uninstall(str(posix_root), environ=posix_env)
+        self.assertTrue(ures["runtime_removed"] and ures["versions_removed"])
+        self.assertTrue(ures["python_removed"] and ures["python_json_removed"])
+        self.assertFalse(ures["task_removed"])
+        self.assertEqual(ures["task_state"], "unsupported")
+        self.assertFalse(hi.bundled_python_dir(posix_root).exists())
+        self.assertFalse(hi.versions_dir(posix_root).exists())
+
+
+class RootAclReviewFixes(InstallFlowBase):
+    """root-acl code-review r1 修复轮(F1-F15): SDDL 真解析、句柄钉扎、DACL-only 探针、根清扫收敛与缺口补测。"""
+
+    _REAL_QUERY_TASK_XML = staticmethod(hi._query_task_xml)
+
+    def _tx_payload(self, **kwargs):
+        return RootAcl._tx_payload(self, **kwargs)
+
+    def _uninstall_payload(self, **overrides) -> dict:
+        payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "uninstall",
+            "root": str(self.root),
+            "error_path": str(hi._error_path(self.root)),
+            "warning_path": str(hi._warning_path(self.root)),
+            "delete_task": True,
+            "remove_runtime": True,
+            "remove_current": True,
+            "remove_versions": True,
+            "remove_marker": True,
+            "remove_python": True,
+            "remove_python_json": True,
+            "purge": False,
+            "data_dir": str(self.data),
+            "purge_targets": [],
+            "stop_daemon": True,
+            "daemon_was_running": True,
+        }
+        payload.update(overrides)
+        return payload
+
+    # ---------------------------------------------------------- F1: 真实 WinAPI SDDL 解析
+
+    @unittest.skipUnless(sys.platform == "win32", "仅 Windows 真机跑 WinAPI SDDL 解析校验")
+    def test_real_winapi_sddl_parse_and_mask_consistency(self):
+        try:
+            current_sid = hi._current_user_sid_string()
+        except OSError:
+            current_sid = self.test_user_sid
+        work_sddl = hi._WORK_ACL_SDDL_TEMPLATE.format(sid=current_sid)
+        self.assertIn("0x1301bf;;;", work_sddl)
+        self.assertNotIn("M;;;", work_sddl)
+
+        from ctypes import wintypes
+
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+            wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD),
+        ]
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
+        advapi32.GetSecurityDescriptorDacl.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL), ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.BOOL),
+        ]
+        advapi32.GetSecurityDescriptorDacl.restype = wintypes.BOOL
+        advapi32.GetAclInformation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_int]
+        advapi32.GetAclInformation.restype = wintypes.BOOL
+        advapi32.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+        advapi32.GetAce.restype = wintypes.BOOL
+        advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)]
+        advapi32.ConvertSidToStringSidW.restype = wintypes.BOOL
+        kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+        kernel32.LocalFree.restype = ctypes.c_void_p
+
+        class _AclSize(ctypes.Structure):
+            _fields_ = [("AceCount", wintypes.DWORD), ("AclBytesInUse", wintypes.DWORD), ("AclBytesFree", wintypes.DWORD)]
+
+        class _AceHeader(ctypes.Structure):
+            _fields_ = [("AceType", ctypes.c_ubyte), ("AceFlags", ctypes.c_ubyte), ("AceSize", wintypes.USHORT)]
+
+        def _read_sddl_aces(sddl: str) -> dict[str, int]:
+            psd = ctypes.c_void_p()
+            self.assertTrue(
+                advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    sddl, 1, ctypes.byref(psd), None
+                ),
+                f"真实 WinAPI SDDL 解析失败: {sddl}",
+            )
+            try:
+                present = wintypes.BOOL()
+                dacl = ctypes.c_void_p()
+                defaulted = wintypes.BOOL()
+                self.assertTrue(advapi32.GetSecurityDescriptorDacl(
+                    psd, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(defaulted)
+                ))
+                self.assertTrue(present.value)
+                info = _AclSize()
+                self.assertTrue(advapi32.GetAclInformation(
+                    dacl, ctypes.byref(info), ctypes.sizeof(info), 2
+                ))
+                out: dict[str, int] = {}
+                for idx in range(info.AceCount):
+                    ace_ptr = ctypes.c_void_p()
+                    self.assertTrue(advapi32.GetAce(dacl, idx, ctypes.byref(ace_ptr)))
+                    hdr = _AceHeader.from_address(ace_ptr.value)
+                    self.assertEqual(hdr.AceType, 0)
+                    mask = wintypes.DWORD.from_address(ace_ptr.value + ctypes.sizeof(_AceHeader)).value
+                    sid_ptr = ace_ptr.value + ctypes.sizeof(_AceHeader) + 4
+                    sid_str = ctypes.c_wchar_p()
+                    self.assertTrue(advapi32.ConvertSidToStringSidW(ctypes.c_void_p(sid_ptr), ctypes.byref(sid_str)))
+                    try:
+                        out[str(sid_str.value)] = int(mask)
+                    finally:
+                        kernel32.LocalFree(ctypes.cast(sid_str, ctypes.c_void_p))
+                return out
+            finally:
+                kernel32.LocalFree(psd)
+
+        work_aces = _read_sddl_aces(work_sddl)
+        self.assertEqual(work_aces[current_sid], 0x1301BF)
+        self.assertEqual(work_aces["S-1-5-18"], 0x1F01FF)   # SY FA
+        self.assertEqual(work_aces["S-1-5-32-544"], 0x1F01FF)  # BA FA
+
+        runtime_aces = _read_sddl_aces(hi._RUNTIME_ACL_SDDL)
+        # GRGX 是通用权限缩写: SDDL 直接解析出 GENERIC_READ|GENERIC_EXECUTE(0xA0000000), 经 MapGenericMask 映射即文件 GRGX=0x1200a9
+        class _GenericMapping(ctypes.Structure):
+            _fields_ = [("GenericRead", wintypes.DWORD), ("GenericWrite", wintypes.DWORD),
+                        ("GenericExecute", wintypes.DWORD), ("GenericAll", wintypes.DWORD)]
+        gm = _GenericMapping(0x120089, 0x120116, 0x1200A0, 0x1F01FF)
+        bu_raw_mask = wintypes.DWORD(runtime_aces["S-1-5-32-545"])
+        self.assertEqual(bu_raw_mask.value, 0xA0000000)  # BU GRGX 原始通用位
+        advapi32.MapGenericMask.argtypes = [ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(_GenericMapping)]
+        advapi32.MapGenericMask.restype = None
+        advapi32.MapGenericMask(ctypes.byref(bu_raw_mask), ctypes.byref(gm))
+        self.assertEqual(bu_raw_mask.value, 0x1200A9)  # BU GRGX 映射后文件掩码
+        self.assertEqual(runtime_aces["S-1-5-18"], 0x1F01FF)
+        self.assertEqual(runtime_aces["S-1-5-32-544"], 0x1F01FF)
+        self.assertEqual(runtime_aces.get(current_sid), None, "<root>/python 不得给当前用户授写权限")
+
+        # 写权限掩码覆盖核对: DELETE/WRITE_DAC/WRITE_OWNER/写数据位均在内, BU GRGX 不含写位
+        for bit in (0x00010000, 0x00040000, 0x00080000, 0x00000002, 0x00000004, 0x40000000):
+            self.assertTrue(hi._WIN_ACL_WRITE_MASK & bit, f"_WIN_ACL_WRITE_MASK 缺位 {hex(bit)}")
+        self.assertEqual(0x1200A9 & hi._WIN_ACL_WRITE_MASK, 0)
+        self.assertNotEqual(0x1301BF & hi._WIN_ACL_WRITE_MASK, 0)
+
+        # work/ 上的用户 Modify 不影响 _bundled_acl_is_protected(它只读 <root>、python/ 与解释器文件)
+        acl_root = self.base / "protected-layout-root"
+        py_dir = acl_root / "python"
+        exe = py_dir / ("pythonw.exe" if hi.IS_WINDOWS else "bin/python3")
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"")
+        readback_targets: list[str] = []
+
+        def _fake_readback(path):
+            readback_targets.append(str(path))
+            return ("S-1-5-32-544", 0x1000, [
+                (0, 0, 0x1F01FF, "S-1-5-18"), (0, 0, 0x1F01FF, "S-1-5-32-544"),
+                (0, 0, 0x1200A9, "S-1-5-32-545"),
+            ])
+
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_win_dacl_readback", side_effect=_fake_readback), \
+                mock.patch.object(hi, "_current_user_sid_string", return_value=current_sid):
+            self.assertTrue(hi._bundled_acl_is_protected(acl_root))
+        work_prefix = os.path.normcase(str(acl_root / "work"))
+        self.assertFalse(any(os.path.normcase(t) == work_prefix
+                             or os.path.normcase(t).startswith(work_prefix + os.sep) for t in readback_targets))
+
+    # ---------------------------------------------------------- F2: 句柄钉扎与 TOCTOU
+
+    def test_work_dir_handle_pinned_acl_real_handles_and_containment(self):
+        if os.name != "nt":
+            self.skipTest("需要真实 Win32 目录句柄")
+        with mock.patch.object(hi, "IS_WINDOWS", True):
+            self.root.mkdir(parents=True, exist_ok=True)
+            wdir = hi.work_dir(self.root)
+            wdir.mkdir(exist_ok=True)
+            root_identity = hi._win_open_dir_identity(self.root)
+            sddl = hi._WORK_ACL_SDDL_TEMPLATE.format(sid=self.test_user_sid)
+            handle_calls: list[tuple[int, str]] = []
+
+            def _rec_set(handle, s):
+                handle_calls.append((int(handle) if isinstance(handle, int) else handle.value, s))
+
+            # 正常路径: 句柄写 ACL 被调用, 返回后句柄已关闭(目录可立即改名证明未泄漏)
+            with mock.patch.object(hi, "_set_handle_security_info", side_effect=_rec_set):
+                hi._apply_work_dir_acl_pinned(self.root, wdir, sddl, root_identity)
+            self.assertEqual(len(handle_calls), 1)
+            self.assertTrue(handle_calls[0][0], "传给 SetSecurityInfo 的句柄必须有效非空")
+            self.assertEqual(handle_calls[0][1], sddl)
+            moved = wdir.with_name("work-renamed-check")
+            wdir.rename(moved)
+            moved.rename(wdir)
+
+            # 物理路径越出固定 root -> unsafe_path, 不写 ACL, finally 关句柄
+            bogus_root = (root_identity[0], root_identity[1], root_identity[2], os.path.normcase("c:\\outside-root"))
+            with mock.patch.object(hi, "_set_handle_security_info", side_effect=_rec_set):
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._apply_work_dir_acl_pinned(self.root, wdir, sddl, bogus_root)
+            self.assertEqual(ctx.exception.code, "unsafe_path")
+            self.assertEqual(len(handle_calls), 1, "越界时严禁写 SetSecurityInfo")
+            wdir.rename(moved)
+            moved.rename(wdir)
+
+            # 写前路径身份(卷+文件索引)与固定句柄不一致 -> unsafe_path, 不写 ACL
+            real_identity = hi._win_open_dir_identity
+
+            def _swapped_identity(p):
+                ident = real_identity(p)
+                if Path(p) == wdir:
+                    return (ident[0], ident[1], ident[2] + 9999, ident[3])
+                return ident
+
+            with mock.patch.object(hi, "_set_handle_security_info", side_effect=_rec_set), \
+                    mock.patch.object(hi, "_win_open_dir_identity", side_effect=_swapped_identity):
+                with self.assertRaises(hi.InstallError) as ctx2:
+                    hi._apply_work_dir_acl_pinned(self.root, wdir, sddl, root_identity)
+            self.assertEqual(ctx2.exception.code, "unsafe_path")
+            self.assertEqual(len(handle_calls), 1)
+            wdir.rename(moved)
+            moved.rename(wdir)
+
+            # _harden_work_dirs_acl 拒 root 重解析点: root FinalPath 偏离预期 abspath 时建目录前就中止
+            def _wrong_root_identity(p):
+                ident = real_identity(p)
+                if Path(p) == other_root:
+                    return (ident[0], ident[1], ident[2], ident[3] + "-junction")
+                return ident
+
+            other_root = self.base / "junction-root-sim"
+            other_root.mkdir()
+            with mock.patch.object(hi, "_win_open_dir_identity", side_effect=_wrong_root_identity), \
+                    mock.patch.object(hi, "_apply_work_dir_acl_pinned",
+                                      side_effect=AssertionError("root 身份异常时严禁写工作目录 ACL")):
+                with self.assertRaises(hi.InstallError) as ctx3:
+                    hi._harden_work_dirs_acl(other_root, data_dir=other_root, user_sid=self.test_user_sid)
+            self.assertEqual(ctx3.exception.code, "unsafe_path")
+            self.assertFalse(hi.work_dir(other_root).exists(), "root 身份异常时不得先建 work/")
+
+            # _apply_prepare_work 也不放松 root 为链接的拒绝
+            real_link_check = hi._is_link_or_junction
+            with mock.patch.object(hi, "_is_link_or_junction",
+                                   side_effect=lambda p: True if Path(p) == other_root else real_link_check(p)), \
+                    mock.patch.object(hi, "_apply_work_dir_acl_pinned",
+                                      side_effect=AssertionError("root 为链接时严禁写 ACL")):
+                with self.assertRaises(hi.InstallError) as ctx4:
+                    hi.apply_payload({
+                        "schema": hi.PAYLOAD_SCHEMA, "action": "prepare_work",
+                        "root": str(other_root), "data_dir": str(other_root), "user_sid": self.test_user_sid,
+                    })
+            self.assertEqual(ctx4.exception.code, "unsafe_path")
+
+    # ---------------------------------------------------------- F3: DACL-only 探针
+
+    def _fake_dacl_winapi(self, *, get_rc=0, set_rc=5, set_exc=None, read_dacl_ptr=0x5678, sd_ptr=0x1234):
+        adv = mock.Mock()
+        k32 = mock.Mock()
+        calls = {"set": [], "get": [], "freed": []}
+
+        def _get_named(*args):
+            calls["get"].append(args)
+            ctypes.cast(args[5], ctypes.POINTER(ctypes.c_void_p))[0] = read_dacl_ptr
+            ctypes.cast(args[7], ctypes.POINTER(ctypes.c_void_p))[0] = sd_ptr
+            return get_rc
+
+        def _set_named(*args):
+            calls["set"].append(args)
+            if set_exc is not None:
+                raise set_exc
+            return set_rc
+
+        adv.GetNamedSecurityInfoW.side_effect = _get_named
+        adv.SetNamedSecurityInfoW.side_effect = _set_named
+        k32.LocalFree.side_effect = lambda p: calls["freed"].append(p.value if hasattr(p, "value") else int(p))
+        return adv, k32, calls
+
+    def test_dacl_only_write_probe_winerror_5_only_and_params(self):
+        for set_rc, expected in (
+            (5, (True, "dacl_access_denied")),
+            (0, (False, "root_dacl_change_succeeded")),
+            (1307, (False, "dacl_winerror=1307")),
+            (1314, (False, "dacl_winerror=1314")),
+            (87, (False, "dacl_winerror=87")),
+        ):
+            with self.subTest(set_rc=set_rc):
+                adv, k32, calls = self._fake_dacl_winapi(get_rc=0, set_rc=set_rc)
+                with mock.patch.object(hi.ctypes, "WinDLL",
+                                       side_effect=lambda name, **kw: adv if name == "advapi32" else k32):
+                    result = hi._probe_dacl_write_denied(self.root)
+                self.assertEqual(result, expected)
+                self.assertEqual(calls["get"][0][2], 0x4, "GetNamedSecurityInfoW 只请求 DACL_SECURITY_INFORMATION")
+                set_args = calls["set"][0]
+                self.assertEqual(set_args[2], 0x4, "SetNamedSecurityInfoW 只能传 DACL_SECURITY_INFORMATION(0x4)")
+                self.assertIsNone(set_args[3], "严禁在 DACL 探针里传 owner(会触发 1307/1314 混淆判定)")
+                self.assertEqual(set_args[5].value, 0x5678, "写入的必须是读回原 DACL 指针原样写回")
+                self.assertEqual(calls["freed"], [0x1234], "sd 句柄内存必须 LocalFree 恰好一次")
+
+        # OSError(winerror=5) 同样算被拒; 其它 winerror 的 OSError fail-closed 记 dacl_oserror
+        for werr, expected in ((5, (True, "dacl_access_denied")), (32, (False, "dacl_oserror=32"))):
+            with self.subTest(oserror_winerror=werr):
+                err = OSError(werr, "win32 error")
+                err.winerror = werr
+                adv, k32, calls = self._fake_dacl_winapi(set_exc=err)
+                with mock.patch.object(hi.ctypes, "WinDLL",
+                                       side_effect=lambda name, **kw: adv if name == "advapi32" else k32):
+                    self.assertEqual(hi._probe_dacl_write_denied(self.root), expected)
+                self.assertEqual(calls["freed"], [0x1234])
+
+        # 读原 DACL 本身失败时不允许调 SetNamedSecurityInfoW 写空指针, 且 fail-closed
+        adv, k32, calls = self._fake_dacl_winapi(get_rc=5)
+        with mock.patch.object(hi.ctypes, "WinDLL",
+                               side_effect=lambda name, **kw: adv if name == "advapi32" else k32):
+            result = hi._probe_dacl_write_denied(self.root)
+        self.assertEqual(result, (False, "dacl_read_failed=5"))
+        self.assertEqual(calls["set"], [], "读 DACL 失败时严禁盲写")
+        self.assertEqual(calls["freed"], [0x1234])
+
+    # ---------------------------------------------------------- F5/F6/F7: 快照与探针回滚
+
+    def test_query_task_xml_decodes_real_world_byte_samples(self):
+        xml_body = (
+            '<?xml version="1.0" encoding="UTF-16"?>\n'
+            "<Task>\n  <Actions>\n    <Command>C:\\工具\\pythonw.exe</Command>\n"
+            "  </Actions>\n</Task>"
+        )
+        local_utf8_raw = (
+            '<?xml version="1.0" encoding="UTF-16"?>\r\r\n'
+            "<Task>\r\n  <Actions>\r\n    <Command>C:\\工具\\pythonw.exe</Command>\r\n"
+            "  </Actions>\r\n</Task>\r\r\n"
+        ).encode("utf-8")
+        utf16le_bom_raw = b"\xff\xfe" + xml_body.replace("\n", "\r\n").encode("utf-16-le")
+        utf16le_no_bom_raw = xml_body.encode("utf-16-le")
+
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_schtasks_exe", return_value=r"C:\fake\schtasks.exe"), \
+                mock.patch.object(hi, "_query_task_xml", self._REAL_QUERY_TASK_XML):
+            for label, raw in (("local_utf8", local_utf8_raw), ("utf16le_bom", utf16le_bom_raw),
+                               ("utf16le_nul", utf16le_no_bom_raw)):
+                with self.subTest(sample=label):
+                    proc = types.SimpleNamespace(returncode=0, stdout=raw, stderr=b"")
+                    with mock.patch.object(hi.subprocess, "run", return_value=proc) as run:
+                        text = hi._query_task_xml()
+                    self.assertEqual(run.call_args.kwargs.get("capture_output"), True)
+                    self.assertIsNotNone(text)
+                    assert text is not None
+                    self.assertTrue(text.startswith('<?xml version="1.0"'), text[:40])
+                    self.assertIn("<Command>C:\\工具\\pythonw.exe</Command>", text)
+                    self.assertNotIn("\x00", text)
+                    self.assertNotIn("\ufffd", text)
+                    self.assertNotIn("\r\r\n", text)
+            # rc != 0 或空输出返回 None
+            for rc, raw in ((1, local_utf8_raw), (0, b"")):
+                with mock.patch.object(hi.subprocess, "run",
+                                       return_value=types.SimpleNamespace(returncode=rc, stdout=raw, stderr=b"")):
+                    self.assertIsNone(hi._query_task_xml())
+
+    def test_rollback_recovers_task_definition_from_both_encodings(self):
+        self.install()
+        old_name = hi.read_current(self.root)
+        xml_body = (
+            '<?xml version="1.0" encoding="UTF-16"?>\n<Task>\n  <Actions>\n'
+            "    <Command>C:\\工具\\pythonw.exe</Command>\n  </Actions>\n</Task>\n"
+        )
+        samples = {
+            "utf16le_bom": b"\xff\xfe" + xml_body.replace("\n", "\r\n").encode("utf-16-le"),
+            "local_utf8": (
+                '<?xml version="1.0" encoding="UTF-16"?>\r\r\n<Task>\r\r\n'
+                "  <Actions>\r\r\n    <Command>C:\\工具\\pythonw.exe</Command>\r\r\n"
+                "  </Actions>\r\r\n</Task>\r\r\n"
+            ).encode("utf-8"),
+        }
+        real_query = type(self)._REAL_QUERY_TASK_XML
+        for label, raw in samples.items():
+            with self.subTest(encoding=label):
+                self.xmls.clear()
+                self.start_calls = 0
+                proc = types.SimpleNamespace(returncode=0, stdout=raw, stderr=b"")
+                payload = self._tx_payload(bump=True, xml_override="<Task>NEW-REPLACE</Task>")
+                with mock.patch.object(hi, "_query_task_xml", side_effect=lambda: real_query()), \
+                        mock.patch.object(hi.subprocess, "run", return_value=proc):
+                    self.start_result = False
+                    try:
+                        with self.assertRaises(hi.InstallError) as ctx:
+                            hi._apply_install_tx(payload)
+                    finally:
+                        self.start_result = True
+                self.assertEqual(ctx.exception.code, "daemon_start_failed")
+                self.assertEqual(len(self.xmls), 2, f"应先注册新任务再在回滚恢复原任务: {self.xmls}")
+                self.assertEqual(self.xmls[0], "<Task>NEW-REPLACE</Task>")
+                restored = self.xmls[1]
+                self.assertIn("<Command>C:\\工具\\pythonw.exe</Command>", restored)
+                self.assertNotIn("\x00", restored)
+                self.assertNotIn("\ufffd", restored)
+                self.assertEqual(hi.read_current(self.root), old_name)
+
+    def test_d_step_fails_closed_when_previous_task_xml_snapshot_missing(self):
+        self.install()
+        old_name = hi.read_current(self.root)
+        old_sig = self.marker()["task_signature"]
+        for bad_snapshot in (None, "", "   "):
+            with self.subTest(snapshot=bad_snapshot):
+                self.xmls.clear()
+                self.delete_calls = 0
+                self.start_calls = 0
+                self.previous_task_xml = bad_snapshot
+                payload = self._tx_payload(bump=True, xml_override="<Task>SHOULD-NOT-REGISTER</Task>")
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi._apply_install_tx(payload)
+                self.assertEqual(ctx.exception.code, "task_register_failed")
+                self.assertEqual(self.xmls, [], "快照失败时严禁调 _register_task_xml 覆盖原任务")
+                self.assertEqual(self.delete_calls, 0)
+                self.assertEqual(hi.read_current(self.root), old_name)
+                self.assertEqual(self.marker()["task_signature"], old_sig)
+                self.assertGreaterEqual(self.start_calls, 1, "回滚应恢复 a 步停掉的旧 daemon")
+        self.previous_task_xml = "<Task/>"
+
+    def test_probe_restore_rename_failure_recorded_and_elevated_restore(self):
+        if os.name != "nt":
+            self.skipTest("os.rename 语义断言在 Windows 上固定")
+        root = self.base / "rename-probe-root"
+        py = root / "python"
+        py.mkdir(parents=True)
+        real_rename = os.rename
+        calls = {"n": 0}
+
+        def _rename_then_fail_restore(src, dst):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return real_rename(src, dst)
+            if calls["n"] == 2:
+                raise PermissionError(5, "cannot restore under Medium IL")
+            return real_rename(src, dst)
+
+        with mock.patch.object(hi.os, "open", side_effect=PermissionError(13, "denied")), \
+                mock.patch.object(hi.os, "rename", side_effect=_rename_then_fail_restore), \
+                mock.patch.object(hi, "_probe_dacl_write_denied", return_value=(True, "dacl_access_denied")):
+            ok, detail = hi._acl_probe_operations(root)
+        self.assertFalse(ok)
+        self.assertIn("restore_rename_failed", detail)
+        self.assertIn("root_rename_succeeded", detail)
+        self.assertFalse(py.exists())
+        leftovers = list(root.glob("python.acl-probe-*"))
+        self.assertEqual(len(leftovers), 1, "第一次改名成功但归位失败, 应留下改名目录")
+
+        # _verify_acl_protection 在退出模拟令牌后以提权上下文把残留改名目录恢复再报失败
+        with mock.patch.object(hi, "_bundled_acl_is_protected", return_value=True), \
+                mock.patch.object(hi, "_non_elevated_acl_write_probe",
+                                  return_value=(True, False, "restore_rename_failed=5")), \
+                mock.patch.object(hi, "_apply_protected_acl", return_value=None):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._verify_acl_protection(root)
+        self.assertEqual(ctx.exception.code, "acl_harden_failed")
+        self.assertTrue(py.is_dir(), "退出模拟令牌后提权侧必须把 python/ 改回原名")
+        self.assertEqual(list(root.glob("python.acl-probe-*")), [])
+
+        # 安全契约: 原名已存在时绝不覆盖原名目录
+        (py / "keep.txt").write_text("keep", encoding="utf-8")
+        extra_leftover = root / "python.acl-probe-999999999"
+        extra_leftover.mkdir()
+        hi._restore_leftover_probe_renames(root)
+        self.assertEqual((py / "keep.txt").read_text(encoding="utf-8"), "keep")
+        self.assertTrue(extra_leftover.exists(), "原名已存在时不得把残留改名目录覆盖上去")
+
+    # ---------------------------------------------------------- F8: 仅 ACL 待加固路径
+
+    def test_acl_only_needs_harden_triggers_apply_and_preserves_task_and_pointer(self):
+        first = self.install()
+        self.assertTrue(first["runtime_changed"])
+        self.assertTrue(hi._bundled_python_reusable(self.root), "前置自带运行时须可复用")
+        old_name = hi.read_current(self.root)
+        old_sig = self.marker()["task_signature"]
+
+        # 分支 A: 版本未变/任务未变/bundle 可复用, 仅 acl_needs_harden=True 触发一次 apply; b 后 c 前翻 True 模拟加固生效
+        state = {"protected": False}
+        apply_payloads: list[dict] = []
+        real_invoke = hi._invoke_apply
+        real_verify = hi._verify_acl_protection
+
+        def _acl_gate(root):
+            return bool(state["protected"] and hi.IS_WINDOWS)
+
+        def _flip_then_verify(root):
+            state["protected"] = True
+            return real_verify(root)
+
+        def _spy_invoke(payload):
+            apply_payloads.append(dict(payload))
+            return real_invoke(payload)
+
+        self.xmls.clear()
+        self.start_calls = 0
+        with mock.patch.object(hi, "_bundled_acl_is_protected", side_effect=_acl_gate), \
+                mock.patch.object(hi, "_verify_acl_protection", side_effect=_flip_then_verify), \
+                mock.patch.object(hi, "_invoke_apply", side_effect=_spy_invoke):
+            result = self.install()
+        self.assertEqual(len(apply_payloads), 1, "仅 ACL 待加固时必须恰好走一次 apply")
+        p0 = apply_payloads[0]
+        self.assertEqual(p0["files"], {})
+        self.assertEqual(p0["staged_dir"], "")
+        self.assertEqual(p0["xml"], "", "xml='' 时事务 d 步不重复注册任务")
+        self.assertTrue(p0["stop_daemon"])
+        self.assertFalse(result["runtime_changed"])
+        self.assertFalse(result["task_changed"])
+        self.assertTrue(result["acl_verified"])
+        self.assertEqual(self.xmls, [], "仅 ACL 加固不得重注册任务")
+        self.assertEqual(hi.read_current(self.root), old_name)
+        self.assertEqual(self.marker()["task_signature"], old_sig)
+        self.assertGreaterEqual(self.start_calls, 1, "事务停旧后应重新拉起 daemon")
+
+        # 分支 B: 同样仅 acl_needs_harden 触发, 但 c 步仍不通过 -> acl_harden_failed 且任务定义/current/签名不变
+        state["protected"] = False
+        apply_payloads.clear()
+        self.xmls.clear()
+        self.delete_calls = 0
+        self.start_calls = 0
+        with mock.patch.object(hi, "_bundled_acl_is_protected", side_effect=_acl_gate), \
+                mock.patch.object(hi, "_invoke_apply", side_effect=_spy_invoke):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install()
+        self.assertEqual(ctx.exception.code, "acl_harden_failed")
+        self.assertEqual(len(apply_payloads), 1)
+        self.assertEqual(apply_payloads[0]["xml"], "")
+        self.assertEqual(self.xmls, [])
+        self.assertEqual(self.delete_calls, 0, "c 失败回滚不得注销原任务")
+        self.assertEqual(hi.read_current(self.root), old_name)
+        self.assertEqual(self.marker()["task_signature"], old_sig)
+        self.assertTrue(self.running, "c 失败回滚必须恢复旧 daemon 运行态")
+
+    # ---------------------------------------------------------- F4/F9/F15: 卸载边界
+
+    def test_uninstall_internal_data_dir_purge_and_preserve_contract(self):
+        for purge in (False, True):
+            with self.subTest(purge_data=purge):
+                self.root.mkdir(parents=True, exist_ok=True)
+                env = {"COMMANDS_HOST_DATA_DIR": str(self.root)}
+                hi.install(str(self.root), source_dir=str(self.src), environ=env)
+                for name in hi.DATA_SUBDIRS:
+                    sub = self.root / name
+                    sub.mkdir(exist_ok=True)
+                    (sub / f"{name}-data.txt").write_text("payload-data\n", encoding="utf-8")
+                user_dir = self.root / "my-own-dir"
+                user_dir.mkdir(exist_ok=True)
+                (user_dir / "note.txt").write_text("user-note\n", encoding="utf-8")
+                (self.root / "user-note.txt").write_text("top-note\n", encoding="utf-8")
+                # 中断遗留的明确宿主前缀暂存目录应被清掉
+                leftover_stage = self.root / f"{hi.STAGE_PREFIX}stale.1"
+                leftover_stage.mkdir(exist_ok=True)
+                (leftover_stage / "tmp.py").write_text("x=1\n", encoding="utf-8")
+
+                self.running = False
+                self.task_state = "present"
+                res = hi.uninstall(str(self.root), environ=env, purge_data=purge)
+                self.assertEqual(res["data_state"], "purged" if purge else "preserved")
+                self.assertFalse(hi.bundled_python_dir(self.root).exists())
+                self.assertFalse(hi.versions_dir(self.root).exists())
+                self.assertFalse(leftover_stage.exists(), "明确 .stage. 宿主前缀残留应被清理")
+                # F4: 用户自建目录/文件在任何 purge 模式下都必须保留并在结果中如实体现
+                self.assertTrue((user_dir / "note.txt").is_file())
+                self.assertTrue((self.root / "user-note.txt").is_file())
+                self.assertFalse(res["root_removed"])
+                self.assertIn(str(user_dir), res["root_kept_entries"])
+                self.assertIn(str(hi.work_dir(self.root)), res["root_kept_entries"])
+                if not purge:
+                    self.assertEqual(res["purged_dirs"], [])
+                    for name in hi.DATA_SUBDIRS:
+                        self.assertTrue((self.root / name / f"{name}-data.txt").is_file(),
+                                        f"purge_data=False 时 {name} 数据文件必须保留")
+                else:
+                    self.assertEqual(len(res["purged_dirs"]), 3)
+                    for name in hi.DATA_SUBDIRS:
+                        self.assertFalse((self.root / name).exists(), f"purge_data=True 后 {name} 应清空移除")
+                # 清理测试残留目录供下一个 subTest 干净安装
+                for leftover_user in (user_dir, self.root / "user-note.txt"):
+                    if leftover_user.is_dir():
+                        shutil.rmtree(leftover_user)
+                    else:
+                        leftover_user.unlink(missing_ok=True)
+                shutil.rmtree(hi.work_dir(self.root), ignore_errors=True)
+                for stale in (self.root / "python.json",):
+                    stale.unlink(missing_ok=True)
+                self.task_state = "absent"
+
+    def test_uninstall_preserves_subdir_data_dir_and_zero_remove_payload_safe(self):
+        # data_dir = <root>/data(显式覆盖到 root 的子目录): 旧无白名单清扫会误删整个 data_dir, F4 后必须完整保留
+        data_sub = self.root / "data"
+        self.env["COMMANDS_HOST_DATA_DIR"] = str(data_sub)
+        self.install()
+        (data_sub / "sessions").mkdir(parents=True, exist_ok=True)
+        (data_sub / "sessions" / "s.json").write_text("session-data\n", encoding="utf-8")
+        (data_sub / "other.bin").write_bytes(b"keep-binary")
+        res = self.uninstall(purge_data=False)
+        self.assertEqual(res["data_state"], "preserved")
+        self.assertTrue((data_sub / "sessions" / "s.json").is_file())
+        self.assertTrue((data_sub / "other.bin").is_file())
+        self.assertIn(str(data_sub), res["root_kept_entries"])
+        self.assertFalse(res["root_removed"])
+
+        # 直接构造 remove_* 与 delete_task 全 False 的卸载载荷: 只能清理明确宿主前缀, 不得碰未知条目
+        self.root.mkdir(parents=True, exist_ok=True)
+        (self.root / "personal.cfg").write_text("mine\n", encoding="utf-8")
+        direct = self._uninstall_payload(
+            delete_task=False, remove_runtime=False, remove_current=False, remove_versions=False,
+            remove_marker=False, remove_python=False, remove_python_json=False,
+            stop_daemon=False,
+        )
+        stops_before_direct = self.stop_calls
+        r2 = hi.apply_payload(direct)
+        self.assertTrue((self.root / "personal.cfg").is_file())
+        self.assertIn(str(self.root / "personal.cfg"), r2["root_kept_entries"])
+        self.assertEqual(self.stop_calls, stops_before_direct)
+
+        # 提权侧拒绝 root 为符号链接/联接: remove_* 全 False 也不得继续清扫树外内容
+        outside = self.base / "outside-junction-uninstall"
+        outside.mkdir()
+        (outside / "outside-keep.txt").write_text("keep\n", encoding="utf-8")
+        real_link = hi._is_link_or_junction
+        with mock.patch.object(hi, "_is_link_or_junction",
+                               side_effect=lambda p: True if Path(p) == self.root else real_link(p)), \
+                mock.patch.object(hi, "_discard_committed_path",
+                                  side_effect=AssertionError("root 为链接时严禁调用提交后清理")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi.apply_payload(self._uninstall_payload(stop_daemon=False, delete_task=False))
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertTrue((outside / "outside-keep.txt").is_file())
+
+    def test_uninstall_bundle_leftovers_postcommit_remove_failed_branches(self):
+        for schedule_ok in (True, False):
+            for via_parent in (False, True):
+                with self.subTest(schedule_ok=schedule_ok, via_parent=via_parent):
+                    self.task_state = "absent"
+                    self.running = False
+                    self.delete_calls = 0
+                    self.install()
+                    py_dir = hi.bundled_python_dir(self.root)
+                    py_json = hi.bundled_python_manifest_path(self.root)
+                    real_discard = hi._discard_committed_path
+
+                    def _leave_bundle_after_commit(item):
+                        item_p = Path(item)
+                        if item_p.name.startswith(".python.uninstalling."):
+                            py_dir.mkdir(exist_ok=True)
+                            (py_dir / "recreated.py").write_text("x=1\n", encoding="utf-8")
+                        elif item_p.name.startswith(".python.json.uninstalling."):
+                            py_json.write_text('{"recreated": true}\n', encoding="utf-8")
+                        return real_discard(item_p)
+
+                    written_warnings: list[dict] = []
+                    real_write_warn = hi._write_warning_file
+
+                    def _spy_warn(payload, warnings, extra=None):
+                        if extra and ("cleanup_deferred" in extra or "cleanup_residual" in extra):
+                            written_warnings.append(dict(extra))
+                        return real_write_warn(payload, warnings, extra)
+
+                    with mock.patch.object(hi, "_discard_committed_path", side_effect=_leave_bundle_after_commit), \
+                            mock.patch.object(hi, "_schedule_delete_on_reboot", return_value=schedule_ok), \
+                            mock.patch.object(hi, "_write_warning_file", side_effect=_spy_warn):
+                        with self.assertRaises(hi.InstallError) as ctx:
+                            if via_parent:
+                                self.uninstall()
+                            else:
+                                # 提权侧直跑时不传父侧正在持有的锁, 用独立载荷直接调 apply_payload
+                                payload = self._uninstall_payload()
+                                hi.apply_payload(payload)
+                    self.assertEqual(ctx.exception.code, "remove_failed")
+                    msg = str(ctx.exception)
+                    if via_parent:
+                        # 父侧 _uninstall_locked except InstallError 合并 warning 文件中的 cleanup_deferred/residual(未转义路径+中文说明)
+                        self.assertIn(str(py_dir), msg, f"父侧合并明细应含 python 残留路径: {msg}")
+                        self.assertIn(str(py_json), msg, f"父侧合并明细应含 python.json 残留路径: {msg}")
+                        self.assertIn("重启后删除" if schedule_ok else "未能删除", msg)
+                    else:
+                        # 提权侧直跑 InstallError 明细以 list repr 列残留路径(反斜杠转义)
+                        self.assertIn(repr(str(py_dir)), msg, f"提权侧明细应含 python 残留路径: {msg}")
+                        self.assertIn(repr(str(py_json)), msg, f"提权侧明细应含 python.json 残留路径: {msg}")
+                        self.assertIn("任务已删除", msg)
+                    self.assertTrue(written_warnings)
+                    field = "cleanup_deferred" if schedule_ok else "cleanup_residual"
+                    latest = written_warnings[-1]
+                    self.assertIn(str(py_dir), latest[field])
+                    self.assertIn(str(py_json), latest[field])
+                    # 已删任务绝不回滚: task 保持 absent, 不重启 daemon
+                    self.assertEqual(self.task_state, "absent")
+                    self.assertFalse(self.running, "提交点后 bundle_leftovers 失败绝不重启 daemon")
+                    # 清理模拟残留供下一 subTest 干净 install
+                    shutil.rmtree(py_dir, ignore_errors=True)
+                    py_json.unlink(missing_ok=True)
+
+    # ---------------------------------------------------------- F10/F11/F12: 载荷与链接守卫
+
+    def test_prepare_work_invalid_payloads_rejected_without_side_effects(self):
+        root = self.base / "pw-invalid-root"
+        root.mkdir()
+        base_payload = {
+            "schema": hi.PAYLOAD_SCHEMA, "action": "prepare_work",
+            "root": str(root), "data_dir": str(root), "user_sid": self.test_user_sid,
+        }
+        bad_cases = [
+            ("data_dir_int", {"data_dir": 123}),
+            ("data_dir_empty", {"data_dir": ""}),
+            ("data_dir_blank", {"data_dir": "   "}),
+            ("user_sid_int", {"user_sid": 123}),
+            ("user_sid_garbage", {"user_sid": "not-a-sid"}),
+            ("user_sid_short", {"user_sid": "S-1-5-"}),
+            ("root_empty", {"root": ""}),
+            ("root_missing_dir", {"root": str(self.base / "no-such-root-dir")}),
+        ]
+        for label, override in bad_cases:
+            for via_decode in (False, True):
+                with self.subTest(case=label, via_decode=via_decode):
+                    payload = dict(base_payload)
+                    payload.update(override)
+                    wdir = hi.work_dir(root)
+                    shutil.rmtree(wdir, ignore_errors=True)
+                    acl_calls: list[Path] = []
+                    with mock.patch.object(hi, "_apply_protected_acl",
+                                           side_effect=lambda p, s: acl_calls.append(Path(p))), \
+                            mock.patch.object(hi, "_apply_work_dir_acl_pinned",
+                                              side_effect=lambda _r, t, s, _id: acl_calls.append(Path(t))):
+                        with self.assertRaises(hi.InstallError) as ctx:
+                            if via_decode:
+                                token = hi.encode_payload(payload)
+                                decoded = hi.decode_payload(token)
+                                self.assertEqual(decoded["action"], "prepare_work")
+                                hi.apply_payload(decoded)
+                            else:
+                                hi.apply_payload(payload)
+                    self.assertEqual(ctx.exception.code, "bad_payload")
+                    self.assertFalse(wdir.exists(), "非法 prepare_work 载荷不得创建 work/ 目录")
+                    self.assertEqual(acl_calls, [], "非法 prepare_work 载荷不得写任何 ACL")
+        # decode_payload 信封层对坏 schema / 坏 action 直接报 bad_payload
+        for envelope_override in ({"schema": 999}, {"action": "bad_action"}):
+            with self.subTest(envelope=envelope_override):
+                bad_env = dict(base_payload)
+                bad_env.update(envelope_override)
+                with self.assertRaises(hi.InstallError) as ctx:
+                    hi.decode_payload(hi.encode_payload(bad_env))
+                self.assertEqual(ctx.exception.code, "bad_payload")
+
+    def test_prepare_work_internal_data_dir_hardens_four_dirs_with_work_sddl(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        acl_log: list[tuple[Path, str]] = []
+        res = None
+        with mock.patch.object(hi, "_apply_work_dir_acl_pinned",
+                               side_effect=lambda _r, t, s, _id: acl_log.append((Path(t), s))):
+            res = hi.apply_payload({
+                "schema": hi.PAYLOAD_SCHEMA, "action": "prepare_work",
+                "root": str(self.root), "data_dir": str(self.root), "user_sid": self.test_user_sid,
+            })
+        self.assertIsNotNone(res)
+        assert res is not None
+        self.assertEqual(res["work_dir"], str(hi.work_dir(self.root)))
+        work_sddl = hi._WORK_ACL_SDDL_TEMPLATE.format(sid=self.test_user_sid)
+        for sub in ("work", "sessions", "jobs", "logs"):
+            target = self.root / sub
+            self.assertTrue(target.is_dir(), f"data_dir==root 时 {sub} 必须建好")
+            self.assertIn((target, work_sddl), acl_log, f"{sub} 未获带用户 SID 的 _WORK_ACL_SDDL")
+            self.assertEqual(len([p for p, _ in acl_log if p == target]), 1)
+
+    def test_uninstall_rejects_python_and_python_json_links_and_nested_links(self):
+        py_dir = hi.bundled_python_dir(self.root)
+        py_json = hi.bundled_python_manifest_path(self.root)
+        real_link = hi._is_link_or_junction
+        for target in (py_dir, py_json):
+            with self.subTest(top_level=target.name):
+                self.install()
+                self.running = True
+                self.stop_calls = 0
+                for via_parent in (True, False):
+                    with mock.patch.object(hi, "_is_link_or_junction",
+                                           side_effect=lambda p, t=target: Path(p) == t or real_link(p)):
+                        with self.assertRaises(hi.InstallError) as ctx:
+                            if via_parent:
+                                self.uninstall()
+                            else:
+                                hi.apply_payload(self._uninstall_payload())
+                        self.assertEqual(ctx.exception.code, "unsafe_path")
+                        self.assertEqual(self.stop_calls, 0, "链接拒绝必须先于停 daemon")
+                        self.assertEqual(self.task_state, "present")
+                        self.assertTrue(py_dir.exists())
+
+        # python/ 树内嵌套指向外部 victim 的链接: 父进程与提权 apply 两侧都 pre-stop 拒绝且 victim 完好
+        self.install()
+        victim = self.base / "victim-outside-py"
+        victim.mkdir(exist_ok=True)
+        (victim / "keep.txt").write_text("safe\n", encoding="utf-8")
+        nested = py_dir / "nested-escape"
+        nested.mkdir(exist_ok=True)
+        for via_parent in (True, False):
+            with self.subTest(nested_via_parent=via_parent):
+                self.running = True
+                self.stop_calls = 0
+                with mock.patch.object(hi, "_is_link_or_junction",
+                                       side_effect=lambda p: Path(p) == nested or real_link(p)):
+                    with self.assertRaises(hi.InstallError) as ctx:
+                        if via_parent:
+                            self.uninstall()
+                        else:
+                            hi.apply_payload(self._uninstall_payload())
+                self.assertEqual(ctx.exception.code, "unsafe_path")
+                self.assertEqual(self.stop_calls, 0)
+                self.assertEqual(self.task_state, "present")
+                self.assertTrue((victim / "keep.txt").is_file(), "外部 victim 内容绝不能被删改")
+                self.assertTrue((py_dir / "pythonw.exe").is_file(), "嵌套链接拒绝时 python/ 本体须完好")
+
+    def test_harden_layout_acl_and_work_dirs_link_guards(self):
+        victim = self.base / "external-victim-for-links"
+        victim.mkdir()
+        (victim / "keep.txt").write_text("keep\n", encoding="utf-8")
+        real_link = hi._is_link_or_junction
+
+        layout_cases = [
+            ("root", self.root, "corrupt_install"),
+            ("python", hi.bundled_python_dir(self.root), "corrupt_install"),
+            ("python.json", hi.bundled_python_manifest_path(self.root), "corrupt_install"),
+            ("runtime", hi.runtime_dir(self.root), "corrupt_install"),
+            ("work", hi.work_dir(self.root), "corrupt_install"),
+            ("current", hi.current_path(self.root), "corrupt_install"),
+            ("versions", hi.versions_dir(self.root), "corrupt_install"),
+            ("sessions", self.root / "sessions", "unsafe_path"),
+            ("jobs", self.root / "jobs", "unsafe_path"),
+            ("logs", self.root / "logs", "unsafe_path"),
+        ]
+        for label, target, expected_code in layout_cases:
+            with self.subTest(harden_case=label):
+                self.root.mkdir(parents=True, exist_ok=True)
+                acl_writes: list[Path] = []
+                with mock.patch.object(hi, "_is_link_or_junction",
+                                       side_effect=lambda p, t=target: Path(p) == t or real_link(p)), \
+                        mock.patch.object(hi, "_apply_protected_acl",
+                                          side_effect=lambda p, s: acl_writes.append(Path(p))), \
+                        mock.patch.object(hi, "_apply_work_dir_acl_pinned",
+                                          side_effect=lambda _r, t, s, _id: acl_writes.append(Path(t))):
+                    with self.assertRaises(hi.InstallError) as ctx:
+                        hi.harden_layout_acl(self.root, data_dir=self.root, user_sid=self.test_user_sid)
+                self.assertEqual(ctx.exception.code, expected_code, f"{label}: {ctx.exception}")
+                self.assertEqual(acl_writes, [], f"{label} 链接拒绝时不得对外写任何 ACL(含外部目录)")
+                self.assertFalse(any(p == victim or victim in p.parents for p in acl_writes))
+        self.assertTrue((victim / "keep.txt").is_file())
+
+        # _harden_work_dirs_acl 自身对 root/work/数据子目录链接均报 unsafe_path 且不写 ACL
+        for label, link_path in [("root", self.root), ("work", hi.work_dir(self.root)),
+                                 ("sessions", self.root / "sessions")]:
+            with self.subTest(work_dirs_link=label):
+                acl_calls: list[Path] = []
+                with mock.patch.object(hi, "_is_link_or_junction",
+                                       side_effect=lambda p, t=link_path: Path(p) == t or real_link(p)), \
+                        mock.patch.object(hi, "_apply_work_dir_acl_pinned",
+                                          side_effect=lambda _r, t, s, _id: acl_calls.append(Path(t))):
+                    with self.assertRaises(hi.InstallError) as ctx2:
+                        hi._harden_work_dirs_acl(self.root, data_dir=self.root, user_sid=self.test_user_sid)
+                self.assertEqual(ctx2.exception.code, "unsafe_path")
+                self.assertEqual(acl_calls, [])
+
+    # ---------------------------------------------------------- F13/F14: Medium IL WinAPI 与探针分支
+
+    def test_medium_il_token_handles_winapi_failures_and_cleanup_counts(self):
+        from ctypes import wintypes
+
+        def _run_case(fail_step: str | None):
+            adv = mock.Mock()
+            k32 = mock.Mock()
+            closed: list[int] = []
+            freed: list[int] = []
+            handle_values = {"OpenProcessToken": 0xB001, "CreateRestrictedToken": 0xB002, "DuplicateTokenEx": 0xB003}
+            handle_out_arg = {
+                "OpenProcessToken": 2,
+                "CreateRestrictedToken": 8,
+                "DuplicateTokenEx": 5,
+            }
+            sid_counter = {"n": 0}
+
+            def _make_handle_fn(name):
+                def _fn(*args):
+                    idx = handle_out_arg[name]
+                    if fail_step == name:
+                        return 0
+                    ctypes.cast(args[idx], ctypes.POINTER(wintypes.HANDLE))[0] = wintypes.HANDLE(handle_values[name])
+                    return 1
+                return _fn
+
+            def _convert_sid(sid_text, out_ptr):
+                if fail_step == f"sid:{sid_text}":
+                    return 0
+                sid_counter["n"] += 1
+                ctypes.cast(out_ptr, ctypes.POINTER(ctypes.c_void_p))[0] = 0xA000 + sid_counter["n"]
+                return 1
+
+            def _set_token_info(*args):
+                self.assertEqual(args[1], 25, "SetTokenInformation 必须设置 TokenIntegrityLevel(25)")
+                return 0 if fail_step == "SetTokenInformation" else 1
+
+            def _create_restricted(*args):
+                self.assertEqual(args[1], 0x1, "CreateRestrictedToken 必须带 DISABLE_MAX_PRIVILEGES(0x1)")
+                return _make_handle_fn("CreateRestrictedToken")(*args)
+
+            adv.OpenProcessToken.side_effect = _make_handle_fn("OpenProcessToken")
+            adv.CreateRestrictedToken.side_effect = _create_restricted
+            adv.DuplicateTokenEx.side_effect = _make_handle_fn("DuplicateTokenEx")
+            adv.ConvertStringSidToSidW.side_effect = _convert_sid
+            adv.SetTokenInformation.side_effect = _set_token_info
+            k32.GetCurrentProcess.return_value = wintypes.HANDLE(0x5555)
+
+            def _close_handle(h):
+                closed.append(int(h.value) if hasattr(h, "value") else int(h))
+
+            def _local_free(p):
+                freed.append(int(p.value) if hasattr(p, "value") else int(p))
+
+            k32.CloseHandle.side_effect = _close_handle
+            k32.LocalFree.side_effect = _local_free
+
+            def _fake_windll(name, **kwargs):
+                return adv if name == "advapi32" else k32
+
+            with mock.patch.object(hi.ctypes, "WinDLL", side_effect=_fake_windll):
+                if fail_step is not None:
+                    with self.assertRaises(OSError):
+                        hi._medium_il_token_handles()
+                else:
+                    imp_token, got_adv, closer = hi._medium_il_token_handles()
+            return imp_token if fail_step is None else None, closed, freed, closer if fail_step is None else None
+
+        # OpenProcessToken 失败: 无句柄/无 SID 分配, 0 CloseHandle / 0 LocalFree
+        _imp, closed, freed, _cl = _run_case("OpenProcessToken")
+        self.assertEqual(closed, [])
+        self.assertEqual(freed, [])
+        # CreateRestrictedToken 失败: base_token 关 1 次, 两个 SID LocalFree 2 次
+        _imp, closed, freed, _cl = _run_case("CreateRestrictedToken")
+        self.assertEqual(closed, [0xB001])
+        self.assertEqual(sorted(freed), [0xA001, 0xA002])
+        # SetTokenInformation 与 DuplicateTokenEx 失败: base_token + restricted 关 2 次, SID 释放 2 次
+        for fail_step in ("SetTokenInformation", "DuplicateTokenEx"):
+            with self.subTest(fail_step=fail_step):
+                _imp, closed, freed, _cl = _run_case(fail_step)
+                self.assertEqual(closed, [0xB001, 0xB002])
+                self.assertEqual(sorted(freed), [0xA001, 0xA002])
+
+        # 全部成功: closer 前不关句柄; closer 一次恰好关闭 3 个句柄与 2 个 SID; 重复调 closer 幂等不重复关 imp_token
+        imp_token, closed, freed, closer = _run_case(None)
+        self.assertIsNotNone(closer)
+        self.assertEqual(closed, [])
+        self.assertEqual(freed, [])
+        self.assertEqual(imp_token.value, 0xB003)
+        closer()
+        self.assertEqual(sorted(closed), sorted([0xB001, 0xB002, 0xB003]))
+        self.assertEqual(len(set(closed)), 3, "每个句柄必须恰好 CloseHandle 一次")
+        self.assertEqual(sorted(freed), [0xA001, 0xA002])
+        closed.clear()
+        freed.clear()
+        closer()
+        self.assertEqual(closed, [], "重复调用 closer 不得再次关闭 imp_token 或其它已关句柄")
+        self.assertEqual(freed, [])
+
+    def test_acl_probe_operations_no_rename_target_and_dacl_oserror(self):
+        # 空 root(无 python/current/runtime) -> no_rename_target, 即使其它两项被拒也整体判失败
+        empty_root = self.base / "empty-probe-root"
+        empty_root.mkdir()
+        with mock.patch.object(hi.os, "open", side_effect=PermissionError(13, "denied")), \
+                mock.patch.object(hi, "_probe_dacl_write_denied", return_value=(True, "dacl_access_denied")):
+            ok, detail = hi._acl_probe_operations(empty_root)
+        self.assertFalse(ok)
+        self.assertIn("no_rename_target", detail)
+
+        # _probe_dacl_write_denied 内 SetNamedSecurityInfoW 抛 OSError(winerror=32) -> dacl_oserror 进入 _acl_probe_operations 明细
+        root = self.base / "dacl-oserror-root"
+        (root / "python").mkdir(parents=True)
+        err = OSError(32, "sharing violation")
+        err.winerror = 32
+        adv, k32, _calls = self._fake_dacl_winapi(set_exc=err)
+        with mock.patch.object(hi.os, "open", side_effect=PermissionError(13, "denied")), \
+                mock.patch.object(hi.os, "rename", side_effect=PermissionError(13, "denied")), \
+                mock.patch.object(hi.ctypes, "WinDLL",
+                                  side_effect=lambda name, **kw: adv if name == "advapi32" else k32):
+            ok, detail = hi._acl_probe_operations(root)
+        self.assertFalse(ok)
+        self.assertIn("dacl_oserror=32", detail)
+
+
+class RootAclReviewFixesR2(InstallFlowBase):
+    """root-acl code-review r2 修复轮(F16-F23): 任务状态口径、回滚重启检查、prepare_work 错误回传与保护分支补测。"""
+
+    _REAL_SET_HANDLE_SECURITY_INFO = staticmethod(hi._set_handle_security_info)
+
+    def _tx_payload(self, **kwargs):
+        return RootAcl._tx_payload(self, **kwargs)
+
+    def _uninstall_direct_payload(self, **overrides) -> dict:
+        payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "uninstall",
+            "root": str(self.root),
+            "error_path": "",
+            "warning_path": str(hi._warning_path(self.root)),
+            "delete_task": False,
+            "remove_runtime": False,
+            "remove_current": False,
+            "remove_versions": False,
+            "remove_marker": False,
+            "remove_python": False,
+            "remove_python_json": False,
+            "purge": False,
+            "data_dir": str(self.data),
+            "purge_targets": [],
+            "stop_daemon": False,
+            "daemon_was_running": False,
+        }
+        payload.update(overrides)
+        return payload
+
+    # ---------------------------------------------------------- F16: had_task_before 状态口径
+
+    def test_had_task_before_unknown_task_state_aborts_without_register(self):
+        self.install()
+        self.assertEqual(self.task_state, "present")
+        old_name = hi.read_current(self.root)
+        old_sig = self.marker()["task_signature"]
+        self.xmls.clear()
+        self.delete_calls = 0
+        self.stop_calls = 0
+        payload = self._tx_payload(bump=True, xml_override="<Task>OVERWRITE-ON-UNKNOWN</Task>")
+        with mock.patch.object(hi, "_task_state", return_value="unknown"):
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "task_query_failed")
+        self.assertEqual(self.xmls, [], "任务查询 unknown 时严禁覆盖注册计划任务")
+        self.assertEqual(self.delete_calls, 0, "严禁走注销原任务回滚分支")
+        self.assertEqual(self.stop_calls, 0, "采集 had_task_before 失败须在停 daemon/部署前中止")
+        self.assertEqual(self.task_state, "present")
+        self.assertEqual(hi.read_current(self.root), old_name)
+        self.assertEqual(self.marker()["task_signature"], old_sig)
+
+    # ---------------------------------------------------------- F17: 回滚 _start_task 返回值检查
+
+    def test_rollback_start_task_false_and_exception_recorded_with_original_code(self):
+        # 分支 1: _start_task() 返回 False(d 步启动失败 + 回滚重启也返回 False)
+        self.install()
+        self.task_state = "present"
+        self.running = True
+        payload = self._tx_payload(bump=True, xml_override="<Task>NEW-START-FAIL</Task>")
+        self.start_result = False
+        try:
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_install_tx(payload)
+        finally:
+            self.start_result = True
+        self.assertEqual(ctx.exception.code, "daemon_start_failed", "回滚问题不得掩盖原始错误码")
+        warn1 = json.loads(Path(payload["warning_path"]).read_text(encoding="utf-8"))
+        self.assertTrue(warn1.get("rollback_errors"), f"回滚 False 返回值必须写入 rollback_errors: {warn1}")
+        self.assertTrue(any("schtasks /Run 未成功" in e for e in warn1["rollback_errors"]), warn1["rollback_errors"])
+        self.assertTrue(any("schtasks /Run 未成功" in w for w in warn1["warnings"]), warn1["warnings"])
+
+        # 分支 2: _start_task() 在回滚时抛异常 -> 保持原有异常收集文案且不掩盖健康失败原码
+        self.task_state = "present"
+        self.running = True
+        payload2 = self._tx_payload(xml_override="<Task>HEALTH-FAIL</Task>")
+        real_start = hi._start_task
+
+        def _start_then_raise():
+            if not getattr(_start_then_raise, "called_once", False):
+                _start_then_raise.called_once = True
+                return real_start()
+            raise RuntimeError("schtasks run boom")
+
+        with mock.patch.object(hi, "_start_task", side_effect=_start_then_raise), \
+                mock.patch.object(hi, "_await_health",
+                                  side_effect=hi.InstallError("health_check_failed", "simulated unhealthy")):
+            with self.assertRaises(hi.InstallError) as ctx2:
+                hi._apply_install_tx(payload2)
+        self.assertEqual(ctx2.exception.code, "health_check_failed")
+        warn2 = json.loads(Path(payload2["warning_path"]).read_text(encoding="utf-8"))
+        self.assertTrue(
+            any("回滚重启旧 daemon 失败" in e and "schtasks run boom" in e for e in warn2["rollback_errors"]),
+            warn2["rollback_errors"],
+        )
+
+    # ---------------------------------------------------------- F18: prepare_work error_path 与文案
+
+    def test_prepare_work_error_path_payload_message_and_cleanup(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        err_path = hi._error_path(self.root)
+        # 1) decode_payload/encode_payload 与 apply_payload 携带 error_path 均不报白名单/格式错
+        base_payload = {
+            "schema": hi.PAYLOAD_SCHEMA,
+            "action": "prepare_work",
+            "root": str(self.root),
+            "error_path": str(err_path),
+            "data_dir": str(self.data),
+            "user_sid": self.test_user_sid,
+        }
+        decoded = hi.decode_payload(hi.encode_payload(base_payload))
+        self.assertEqual(decoded["error_path"], str(err_path))
+        res_ok = hi.apply_payload(decoded)
+        self.assertEqual(res_ok["work_dir"], str(hi.work_dir(self.root)))
+        self.assertFalse(err_path.exists())
+
+        # 2) 非提权 _invoke_apply -> _run_elevated_apply -> hi.main: 真实错误码回传、按 action 区分文案、finally 清理
+        self.elevated = False
+        bad_payload = dict(base_payload, user_sid="not-a-valid-sid")
+        with self.assertRaises(hi.InstallError) as ctx:
+            hi._invoke_apply(bad_payload)
+        self.assertEqual(ctx.exception.code, "bad_payload", "应从 error_path 还原真实错误码而非笼统 elevate_failed")
+        msg = str(ctx.exception)
+        self.assertIn("提权准备工作目录步骤失败", msg)
+        self.assertNotIn("提权安装步骤失败", msg)
+        self.assertFalse(err_path.exists(), "_invoke_apply finally 必须尽力 unlink error_path")
+
+        # 3) _ensure_work_dir_for_lock 本地建目录失败触发提权时载荷携带 error_path, 且成功收尾无 error_path 残留
+        self.root2 = self.base / "pw-root-e2e"
+        wdir = hi.work_dir(self.root2)
+        self.root2.mkdir(parents=True)
+        real_mkdir = Path.mkdir
+        state = {"failed_once": False}
+
+        def _mkdir_fail_once(p, *a, **kw):
+            if Path(p) == wdir and not state["failed_once"]:
+                state["failed_once"] = True
+                raise PermissionError(5, "access denied simulated")
+            return real_mkdir(p, *a, **kw)
+
+        self.elevated = False
+        real_run_elevated_apply = hi._run_elevated_apply
+        captured_payloads: list[dict] = []
+
+        def _spy_run_elevated_apply(payload):
+            captured_payloads.append(dict(payload))
+            return real_run_elevated_apply(payload)
+
+        with mock.patch.object(Path, "mkdir", _mkdir_fail_once), \
+                mock.patch.object(hi, "_run_elevated_apply", side_effect=_spy_run_elevated_apply):
+            hi._ensure_work_dir_for_lock(self.root2, self.data)
+        self.assertEqual(len(captured_payloads), 1)
+        pw = captured_payloads[0]
+        self.assertEqual(pw["action"], "prepare_work")
+        self.assertIn("error_path", pw)
+        self.assertTrue(str(pw["error_path"]).startswith(str(hi.work_dir(self.root2))))
+        self.assertFalse(Path(pw["error_path"]).exists(), "成功返回后临时 error_path 已清理")
+
+    # ---------------------------------------------------------- F19: _set_handle_security_info 不经 mock 覆盖
+
+    def test_set_handle_security_info_mocked_winapi_failures_and_params(self):
+        from ctypes import wintypes
+
+        real_fn = type(self)._REAL_SET_HANDLE_SECURITY_INFO
+
+        class _FakeSetSecurity:
+            def __init__(self):
+                self.ret = 0
+                self.calls: list[tuple] = []
+                self.argtypes = None
+                self.restype = None
+
+            def __call__(self, *args):
+                self.calls.append(args)
+                return self.ret
+
+        def _set_ptr_val(ref, value):
+            ctypes.cast(ref, ctypes.POINTER(ctypes.c_void_p)).contents.value = value
+
+        def _set_bool_val(ref, value):
+            ctypes.cast(ref, ctypes.POINTER(wintypes.BOOL)).contents.value = value
+
+        for case in (
+            "api_none", "convert_false", "get_owner_false", "get_dacl_false", "get_dacl_not_present",
+            "set_security_rc5", "ok",
+        ):
+            with self.subTest(case=case):
+                fake_set = _FakeSetSecurity()
+                adv_fake = types.SimpleNamespace(SetSecurityInfo=fake_set)
+                freed: list = []
+                fake_set.ret = 5 if case == "set_security_rc5" else 0
+
+                def _convert(sddl, rev, psd_ref, sz_ref):
+                    if case == "convert_false":
+                        return False
+                    _set_ptr_val(psd_ref, 0x12340000)
+                    return True
+
+                def _get_owner(psd, owner_ref, def_ref):
+                    if case == "get_owner_false":
+                        return False
+                    _set_ptr_val(owner_ref, 0xAAAA0000)
+                    return True
+
+                def _get_dacl(psd, pres_ref, dacl_ref, def_ref):
+                    if case == "get_dacl_false":
+                        return False
+                    _set_bool_val(pres_ref, 0 if case == "get_dacl_not_present" else 1)
+                    _set_ptr_val(dacl_ref, 0xBBBB0000)
+                    return True
+
+                def _local_free(p):
+                    freed.append(p)
+
+                api_tuple = (
+                    adv_fake, wintypes, _convert, _get_owner, _get_dacl, lambda *a: 0, _local_free,
+                ) if case != "api_none" else None
+
+                with mock.patch.object(hi, "_windows_security_api", return_value=api_tuple), \
+                        mock.patch.object(ctypes, "WinDLL", side_effect=lambda *a, **kw: adv_fake):
+                    if case in ("api_none", "ok"):
+                        real_fn(0x7788, "O:BAD:P")
+                        self.assertEqual(len(fake_set.calls), 1 if case == "ok" else 0)
+                        self.assertEqual(len(freed), 1 if case == "ok" else 0)
+                    else:
+                        with self.assertRaises(hi.InstallError) as ctx:
+                            real_fn(0x7788, "O:BAD:P")
+                        self.assertEqual(ctx.exception.code, "acl_failed")
+                        expected_free = 0 if case == "convert_false" else 1
+                        self.assertEqual(len(freed), expected_free, f"{case} LocalFree 次数不符")
+                        expected_set = 1 if case == "set_security_rc5" else 0
+                        self.assertEqual(len(fake_set.calls), expected_set, f"{case} SetSecurityInfo 次数不符")
+                if case in ("set_security_rc5", "ok"):
+                    call_args = fake_set.calls[0]
+                    self.assertEqual(int(call_args[0]), 0x7788)
+                    self.assertEqual(call_args[1], 1, "对象类型必须是 SE_FILE_OBJECT(1)")
+                    self.assertEqual(
+                        call_args[2], 0x80000005,
+                        "info 必须为 OWNER|DACL|PROTECTED_DACL_SECURITY_INFORMATION(0x80000005)",
+                    )
+                    self.assertIsNone(call_args[4], "Group 必须传 None")
+                    self.assertIsNone(call_args[6], "SACL 必须传 None")
+                    self.assertEqual(call_args[3].value, 0xAAAA0000)
+                    self.assertEqual(call_args[5].value, 0xBBBB0000)
+                    self.assertIsNotNone(fake_set.argtypes)
+                    self.assertIsNotNone(fake_set.restype)
+
+    @unittest.skipUnless(sys.platform == "win32", "仅 Windows 真机做句柄 SetSecurityInfo 真实回读校验")
+    def test_set_handle_security_info_real_temp_dir_handle_write_readback(self):
+        real_fn = type(self)._REAL_SET_HANDLE_SECURITY_INFO
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateFileW.restype = ctypes.c_void_p
+        k32.CloseHandle.argtypes = [ctypes.c_void_p]
+        current_sid = hi._current_user_sid_string()
+        owner_ace_sid = "BA" if hi._is_elevated() else current_sid
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            target = Path(tmp_dir) / "ordinary-subdir"
+            target.mkdir()
+            real_root = Path(tmp_dir).resolve()
+            self.assertTrue(str(target.resolve()).startswith(str(real_root)), "只用临时目录普通子目录")
+
+            for extra_mask, extra_sid in ((0x1200A0, "S-1-5-11"), (0x1200A9, "S-1-5-11")):
+                sddl = (
+                    f"O:{owner_ace_sid}G:SYD:P(A;OICI;FA;;;{current_sid})"
+                    f"(A;OICI;0x{extra_mask:x};;;{extra_sid})"
+                )
+                access = 0x00000080 | 0x00020000 | 0x00040000 | 0x00080000
+                handle = k32.CreateFileW(str(target), access, 0x3, None, 3, 0x02000000 | 0x00200000, None)
+                self.assertTrue(handle and handle != ctypes.c_void_p(-1).value, "CreateFileW 打开目录句柄失败")
+                try:
+                    real_fn(handle, sddl)
+                finally:
+                    k32.CloseHandle(ctypes.c_void_p(handle))
+                owner_rb, control, aces = hi._win_dacl_readback(target)
+                self.assertEqual(owner_rb, current_sid if owner_ace_sid != "BA" else "S-1-5-32-544")
+                self.assertTrue(control & 0x1000, f"DACL 必须受保护(0x1000), 实得 control={hex(control)}")
+                ace_map = {sid: (mask, flags) for _t, flags, mask, sid in aces if _t == 0}
+                self.assertIn(extra_sid, ace_map)
+                self.assertEqual(ace_map[extra_sid][0], extra_mask, f"回读 DACL 掩码须精确等于 {hex(extra_mask)}")
+                self.assertIn(current_sid, ace_map)
+
+
+    # ---------------------------------------------------------- F20: versions 普通目录替换与预检 TOCTOU
+
+    def test_pinned_versions_plain_dir_replacement_and_tree_precheck_identity_toctou(self):
+        # 分支 1: versions 移走后原地新建同名普通目录(非链接) -> check() 身份比对拒绝
+        versions = hi.versions_dir(self.root)
+        versions.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            check = hi._pinned_versions_guard(versions)
+        else:
+            with mock.patch.object(hi, "IS_WINDOWS", True), \
+                    mock.patch.object(hi, "_windows_security_api", return_value=None), \
+                    mock.patch.object(hi, "_win_open_dir_identity", side_effect=lambda p: (
+                        1, 2, os.stat(p).st_ino, os.path.normcase(os.path.realpath(os.fspath(p)))
+                    )):
+                check = hi._pinned_versions_guard(versions)
+                check()
+                backup_posix = self.base / "versions-moved-posix"
+                versions.rename(backup_posix)
+                versions.mkdir()
+                with self.assertRaises(hi.InstallError) as ctx_posix:
+                    check()
+                self.assertEqual(ctx_posix.exception.code, "unsafe_path")
+                return
+
+        check()
+        backup = self.base / "versions-moved-aside"
+        versions.rename(backup)
+        versions.mkdir()  # 同名全新普通目录, 非符号链接/联接
+        self.assertFalse(hi._is_link_or_junction(versions))
+        with self.assertRaises(hi.InstallError) as ctx:
+            check()
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertIn("被替换", str(ctx.exception))
+        self.assertTrue(backup.is_dir())
+
+        # 分支 2: _assert_tree_entries_safe 中子目录第二次 _win_open_dir_identity 文件索引变化 -> unsafe_path 且无 rename/删除
+        tree = self.base / "tree-precheck-toctou"
+        child_dir = tree / "child-dir"
+        child_dir.mkdir(parents=True)
+        (child_dir / "keep.txt").write_text("keep\n", encoding="utf-8")
+        self.elevated = True
+        id_calls: dict[str, int] = {}
+        forbidden_calls: list[str] = []
+
+        def _fake_node_id(p):
+            key = os.path.normcase(os.path.abspath(os.fspath(p)))
+            id_calls[key] = id_calls.get(key, 0) + 1
+            file_index = 100
+            if Path(p) == child_dir and id_calls[key] >= 2:
+                file_index = 999  # 同 FinalPath 不同文件索引, 纯身份替换
+            return (77, 0, file_index, key)
+
+        def _forbidden(*a, **kw):
+            forbidden_calls.append("called")
+            raise AssertionError("预检失败前严禁发生 rename/删除")
+
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_is_elevated", return_value=True), \
+                mock.patch.object(hi, "_physical_path_under", side_effect=lambda b, t, **kw: os.fspath(t)), \
+                mock.patch.object(hi, "_win_open_dir_identity", side_effect=_fake_node_id), \
+                mock.patch.object(hi.os, "rename", side_effect=_forbidden), \
+                mock.patch.object(hi.shutil, "rmtree", side_effect=_forbidden), \
+                mock.patch.object(hi, "_remove_tree_under", side_effect=_forbidden), \
+                mock.patch.object(hi, "_discard_committed_path", side_effect=_forbidden):
+            with self.assertRaises(hi.InstallError) as ctx2:
+                hi._assert_tree_entries_safe(tree, recursive=True)
+        self.assertEqual(ctx2.exception.code, "unsafe_path")
+        self.assertIn("预检期间被替换", str(ctx2.exception))
+        child_key = os.path.normcase(os.path.abspath(os.fspath(child_dir)))
+        self.assertEqual(id_calls[child_key], 2, "必须走到该子目录第二次身份复核")
+        self.assertEqual(forbidden_calls, [])
+        self.assertTrue((child_dir / "keep.txt").is_file())
+
+    # ---------------------------------------------------------- F21: 全新安装 d/e 失败后重跑 reuse 对齐
+
+    def test_fresh_install_retry_after_d_e_failure_reuses_version_and_aligns_marker(self):
+        self.task_state = "absent"
+        self.running = False
+        manifest = hi.build_source_manifest(str(self.src))
+        new_name = hi.version_dir_name(hi.RUNTIME_VERSION, manifest["digest"])
+        version_dir = hi.version_dir(self.root, new_name)
+
+        # 全新安装注入一次 e 步 marker 回写失败
+        with mock.patch.object(hi, "_update_version_marker_task",
+                               side_effect=hi.InstallError("marker_write_failed", "injected e failure")):
+            with self.assertRaises(hi.InstallError) as ctx:
+                self.install()
+        self.assertEqual(ctx.exception.code, "marker_write_failed")
+        self.assertTrue(version_dir.is_dir(), "失败后 versions/<new_name> 应保留供重试复用")
+        leftover_marker_path = version_dir / hi.VERSION_FILENAME
+        m1 = hi._parse_version_marker(leftover_marker_path)
+        self.assertEqual(m1["task_signature"], "")
+        self.assertFalse(hi.current_path(self.root).exists(), "全新安装回滚应清除 current 指针")
+        # 构造上次遗留 marker 带旧 task 字段(覆盖 _deploy_version_dir reuse 分支 4510-4511 对齐写入)
+        m1["task"]["arguments"] = "--stale-leftover-args"
+        m1_path_text = json.dumps(m1, ensure_ascii=False, indent=2)
+        leftover_marker_path.write_text(m1_path_text, encoding="utf-8")
+
+        # 恢复正常桩重跑 install(): 命中 reuse 不重建目录, 最终 marker 与本次 spec 真实签名一致
+        real_deploy = hi._deploy_version_dir
+        deploy_returns: list[Path] = []
+
+        def _spy_deploy(*a, **kw):
+            res = real_deploy(*a, **kw)
+            deploy_returns.append(Path(res))
+            return res
+
+        self.terminate_result = True  # 回滚第 4 步曾把桩 running 拉起; 重跑前允许停旧/定点终止桩正常停止它
+        self.running = False
+        with mock.patch.object(hi, "_deploy_version_dir", side_effect=_spy_deploy), \
+                mock.patch.object(hi, "_write_marker", wraps=hi._write_marker) as write_marker_spy:
+            result = self.install()
+
+        self.assertEqual(deploy_returns, [version_dir])
+        self.assertEqual(write_marker_spy.call_count, 0, "命中自洽复用分支不得走重建 _write_marker")
+        self.assertEqual(hi.read_current(self.root), new_name)
+        expected_spec = hi._task_definition(self.root, self.data)
+        final_marker = self.marker()
+        self.assertEqual(final_marker["task"], hi._marker_task_fields(expected_spec))
+        self.assertEqual(final_marker["task_signature"], expected_spec["signature"])
+        self.assertTrue(result["runtime_changed"] or hi.read_current(self.root) == new_name)
+
+    # ---------------------------------------------------------- F22: 卸载根前缀清扫保护分支三类桩
+
+    def test_uninstall_sweep_disposes_leftover_links_without_touching_victims(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        hi.work_dir(self.root).mkdir(exist_ok=True)
+        victim_dir = self.base / "victim-stage-target"
+        victim_dir.mkdir()
+        (victim_dir / "keep.txt").write_text("keep-victim-dir\n", encoding="utf-8")
+        victim_file = self.base / "victim-lock-target.txt"
+        victim_file.write_text("keep-victim-file\n", encoding="utf-8")
+        link_dir = self.root / ".stage.leftover-link-test"
+        link_lock = self.root / hi.LOCK_FILENAME
+
+        real_links = True
+        try:
+            os.symlink(str(victim_dir), str(link_dir), target_is_directory=True)
+            os.symlink(str(victim_file), str(link_lock), target_is_directory=False)
+        except (OSError, NotImplementedError):
+            real_links = False
+            for p in (link_dir, link_lock):
+                if p.is_symlink():
+                    p.unlink()
+            link_dir.mkdir()
+            link_lock.write_text("sim-link\n", encoding="utf-8")
+
+        real_is_link = hi._is_link_or_junction
+        payload = self._uninstall_direct_payload()
+        with mock.patch.object(hi, "_discard_committed_path",
+                               side_effect=AssertionError("链接分支不得走 _discard_committed_path")):
+            if not real_links:
+                with mock.patch.object(hi, "_is_link_or_junction",
+                                       side_effect=lambda p: Path(p) in (link_dir, link_lock) or real_is_link(p)), \
+                        mock.patch.object(hi, "_link_is_dir", side_effect=lambda p: Path(p) == link_dir):
+                    res = hi.apply_payload(payload)
+            else:
+                # Windows 目录符号链接经 _link_is_dir=False(os.remove) 可能失败 -> 统一按目录链接 os.rmdir 语义模拟句柄删除
+                with mock.patch.object(hi, "_link_is_dir", side_effect=lambda p: Path(p) == link_dir):
+                    res = hi.apply_payload(payload)
+
+        self.assertFalse(hi._path_exists_or_link(link_dir), "链接本身应被清除")
+        self.assertFalse(hi._path_exists_or_link(link_lock), "旧锁链接本身应被清除")
+        self.assertTrue((victim_dir / "keep.txt").is_file(), "严禁跟随链接删到外部 victim 目录内容")
+        self.assertTrue(victim_file.is_file(), "严禁跟随链接删到外部 victim 文件")
+        self.assertTrue(victim_dir.is_dir())
+        self.assertNotIn(str(link_dir), res["cleanup_residual"])
+
+    def test_uninstall_sweep_root_identity_change_preserves_entries_and_reports_residual(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        hi.work_dir(self.root).mkdir(exist_ok=True)
+        leftover = self.root / ".stage.leftover-identity-test"
+        leftover.mkdir()
+        (leftover / "inner.txt").write_text("keep\n", encoding="utf-8")
+        warning_path = hi._warning_path(self.root)
+        payload = self._uninstall_direct_payload(warning_path=str(warning_path))
+
+        norm_root = os.path.normcase(os.path.normpath(str(self.root)))
+        real_id = hi._win_open_dir_identity
+        root_calls = {"n": 0}
+
+        def _drift_root_id(p):
+            if Path(p) == self.root:
+                root_calls["n"] += 1
+                if root_calls["n"] >= 2:
+                    return (999, 888, 777, norm_root)
+                return (111, 222, 333, norm_root)
+            return real_id(p)
+
+        with mock.patch.object(hi, "IS_WINDOWS", True), \
+                mock.patch.object(hi, "_win_open_dir_identity", side_effect=_drift_root_id), \
+                mock.patch.object(hi, "_discard_committed_path", wraps=hi._discard_committed_path) as discard_spy:
+            res = hi.apply_payload(payload)
+
+        self.assertTrue((leftover / "inner.txt").is_file(), "root 身份漂移时残留条目必须保留")
+        self.assertFalse(res["root_removed"])
+        self.assertIn(str(self.root), res["cleanup_residual"])
+        for c in discard_spy.call_args_list:
+            self.assertNotEqual(Path(c.args[0]), leftover)
+        wdata = json.loads(warning_path.read_text(encoding="utf-8"))
+        self.assertIn(str(self.root), wdata["cleanup_residual"])
+        self.assertTrue(wdata["warnings"])
+
+    def test_uninstall_sweep_physical_guard_unsafe_path_writes_warning_without_failing(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        hi.work_dir(self.root).mkdir(exist_ok=True)
+        leftover = self.root / ".stage.leftover-physical-guard-test"
+        leftover.mkdir()
+        (leftover / "inner.txt").write_text("keep\n", encoding="utf-8")
+        warning_path = hi._warning_path(self.root)
+        payload = self._uninstall_direct_payload(warning_path=str(warning_path))
+
+        def _raise_unsafe(*a, **kw):
+            raise hi.InstallError("unsafe_path", "simulated physical containment failure")
+
+        with mock.patch.object(hi, "_physical_path_under", side_effect=_raise_unsafe), \
+                mock.patch.object(hi, "_discard_committed_path", wraps=hi._discard_committed_path) as discard_spy:
+            res = hi.apply_payload(payload)  # 不得向外抛错推翻已提交卸载
+
+        self.assertIn("root_removed", res)
+        self.assertFalse(res["root_removed"])
+        self.assertIn(str(self.root), res["cleanup_residual"])
+        self.assertTrue((leftover / "inner.txt").is_file(), "物理路径复核失败时条目不得被删除")
+        discard_spy.assert_not_called()
+        wdata = json.loads(warning_path.read_text(encoding="utf-8"))
+        self.assertIn(str(self.root), wdata["cleanup_residual"])
+        self.assertTrue(any(str(self.root) in w for w in wdata["warnings"]))
+
+    # ---------------------------------------------------------- F23: b 步 legacy_lock 两个异常分支
+
+    def test_b_step_legacy_root_lock_link_rejected_before_acl_register_and_pointer(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        legacy_lock = self.root / hi.LOCK_FILENAME
+        legacy_lock.write_bytes(b"placeholder")
+        victim = self.base / "external-victim-lock.txt"
+        victim.write_text("external-content\n", encoding="utf-8")
+        real_link_check = hi._is_link_or_junction
+        payload = self._tx_payload(stop_daemon=False)
+
+        with mock.patch.object(hi, "_is_link_or_junction",
+                               side_effect=lambda p: True if Path(p) == legacy_lock else real_link_check(p)), \
+                mock.patch.object(hi, "harden_layout_acl", wraps=hi.harden_layout_acl) as harden_spy:
+            with self.assertRaises(hi.InstallError) as ctx:
+                hi._apply_install_tx(payload)
+        self.assertEqual(ctx.exception.code, "unsafe_path")
+        self.assertIn(str(legacy_lock), str(ctx.exception))
+        self.assertFalse(
+            any(kw.get("include_root", True) for _a, kw in harden_spy.call_args_list),
+            f"legacy_lock 为链接时严禁进入后续 b 步含 root 的硬加固: {harden_spy.call_args_list}",
+        )
+        self.assertEqual(self.xmls, [], "严禁进入 d 步注册任务")
+        self.assertEqual(self.start_calls, 0, "严禁进入 d 步启动任务")
+        self.assertFalse(hi.current_path(self.root).exists(), "current 指针不得被建立/改动")
+        self.assertTrue(legacy_lock.exists())
+        self.assertEqual(victim.read_text(encoding="utf-8"), "external-content\n")
+
+    def test_b_step_legacy_root_lock_unlink_oserror_degrades_to_warning_and_succeeds(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        legacy_lock = self.root / hi.LOCK_FILENAME
+        legacy_lock.write_bytes(b"busy-lock")
+        warning_path = hi._warning_path(self.root)
+        payload = self._tx_payload(extra={"warning_path": str(warning_path)})
+        real_unlink = Path.unlink
+
+        def _selective_unlink(p, missing_ok=False):
+            if Path(p) == legacy_lock:
+                raise PermissionError(13, "simulated legacy lock busy")
+            return real_unlink(p, missing_ok=missing_ok)
+
+        with mock.patch.object(Path, "unlink", _selective_unlink):
+            res = hi._apply_install_tx(payload)
+
+        self.assertIn("active_version", res)
+        self.assertTrue(legacy_lock.exists(), "unlink 失败的旧锁文件保留但安装继续成功")
+        wdata = json.loads(warning_path.read_text(encoding="utf-8"))
+        self.assertTrue(
+            any("旧安装锁" in w and "清理未完成" in w and str(legacy_lock) in w for w in wdata["warnings"]),
+            f"warning 文件须含旧安装锁清理未完成提示: {wdata}",
+        )
 
 
 if __name__ == "__main__":

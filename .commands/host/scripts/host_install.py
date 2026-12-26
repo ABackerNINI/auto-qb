@@ -72,6 +72,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import ctypes
 import getpass
 import hashlib
@@ -105,6 +106,7 @@ VERSIONS_SUBDIR = "versions"
 CURRENT_FILENAME = "current"
 LAUNCHER_FILENAME = "host_daemon.py"
 LOCK_FILENAME = ".install.lock"
+WORK_SUBDIR = "work"
 STAGE_PREFIX = ".stage."
 BUNDLED_PYTHON_SUBDIR = "python"
 BUNDLED_PYTHON_MANIFEST_FILENAME = "python.json"
@@ -141,6 +143,14 @@ TASK_NAME = SCHEDULED_TASK_NAME
 _RUNTIME_ACL_SDDL = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)"
 # 任务 XML 临时文件: 仅 Administrators/SYSTEM 可访问
 _TASK_XML_ACL_SDDL = "O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)"
+# work/ 与数据子目录专用 DACL 模板: 属主 BA, D:P 禁继承, SY/BA=FA, 当前用户 SID=M(仅子树内部可读写)
+# SDDL 权限段不支持 icacls 缩写 M, 必须用具体掩码 0x1301bf(标准 Modify: SYNCHRONIZE|DELETE|读写执行等, 不含 WRITE_DAC/WRITE_OWNER)
+_WORK_ACL_SDDL_TEMPLATE = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;{sid})"
+# 卸载提权侧回收受保护子树 DACL 为可删状态(BA/SY FA 含 DELETE/FILE_DELETE_CHILD)
+_DELETABLE_ACL_SDDL = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+_SID_RE = re.compile(r"^S-\d+-\d+(?:-\d+)+$")
+# 非提权写实测降级边界标记(写实测不可用 -> 回读等价判据, 不伪造写实测通过)
+_ACL_WRITE_PROBE_DEGRADED = "medium_il_token_unavailable_readback_equivalent"
 
 INSTALL_LOCK_TIMEOUT_SECONDS = 30.0
 STOP_WAIT_SECONDS = 10.0
@@ -369,6 +379,16 @@ def effective_data_dir(install_root, environ=None) -> Path:
     if override:
         return _abspath(override)
     return _abspath(install_root)
+
+
+def work_dir(install_root) -> Path:
+    """非提权侧专用可写工作区(<root>/work): 承接锁/暂存/错误与告警文件; 两平台统一单点。"""
+    return Path(install_root) / WORK_SUBDIR
+
+
+def install_lock_path(install_root) -> Path:
+    """安装锁唯一路径(<root>/work/.install.lock), 不再在 <root> 根直接建锁(§03 C1)。"""
+    return work_dir(install_root) / LOCK_FILENAME
 
 
 def runtime_dir(install_root) -> Path:
@@ -680,25 +700,222 @@ def read_active_version_marker(install_root) -> dict:
     return resolve_active_version(install_root)["marker"]
 
 
-def harden_layout_acl(install_root) -> None:
-    """部署期固化 current 指针与 versions 树写保护(_RUNTIME_ACL_SDDL); 拒绝符号链接/联接(F2/F18)。"""
+def _same_fs_path(left, right) -> bool:
+    return os.path.normcase(os.path.normpath(os.path.abspath(os.fspath(left)))) == \
+        os.path.normcase(os.path.normpath(os.path.abspath(os.fspath(right))))
+
+
+def _validated_user_sid(user_sid=None) -> str:
+    """优先用调用方传入的非提权用户 SID(跨 UAC 管理员令牌防错认当前用户); 缺失时读当前令牌 SID。"""
+    sid = str(user_sid or "").strip()
+    if not sid:
+        try:
+            sid = str(_current_user_sid_string() or "").strip()
+        except OSError as exc:
+            raise InstallError("acl_failed", f"读取当前用户 SID 失败: {exc}") from exc
+    if _SID_RE.fullmatch(sid) is None:
+        raise InstallError("acl_failed", f"用户 SID 格式非法: {sid!r}")
+    return sid
+
+
+def _set_handle_security_info(handle, sddl: str) -> None:
+    """对固定目录句柄经 SetSecurityInfo 写 owner(O:BA)+保护 DACL, 不走跟随重解析点的路径 API。"""
+    from ctypes import wintypes
+
+    api = _windows_security_api()
+    if api is None:
+        return
+    _advapi32, _wt, convert, get_owner, get_dacl, _set_named, local_free = api
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    set_security = advapi32.SetSecurityInfo
+    set_security.argtypes = [
+        wintypes.HANDLE, ctypes.c_int, wintypes.DWORD,
+        ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+    ]
+    set_security.restype = wintypes.DWORD
+    p_sd = ctypes.c_void_p()
+    if not convert(sddl, 1, ctypes.byref(p_sd), None):
+        raise InstallError("acl_failed", f"构造安全描述符失败: WinError {ctypes.get_last_error()}")
+    try:
+        owner = ctypes.c_void_p()
+        owner_defaulted = wintypes.BOOL()
+        if not get_owner(p_sd, ctypes.byref(owner), ctypes.byref(owner_defaulted)):
+            raise InstallError("acl_failed", f"读取安全描述符 owner 失败: WinError {ctypes.get_last_error()}")
+        present = wintypes.BOOL()
+        dacl = ctypes.c_void_p()
+        dacl_defaulted = wintypes.BOOL()
+        if not get_dacl(p_sd, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(dacl_defaulted)) or not present.value:
+            raise InstallError("acl_failed", f"安全描述符缺少 DACL: WinError {ctypes.get_last_error()}")
+        # OWNER_SECURITY_INFORMATION(0x1) | DACL_SECURITY_INFORMATION(0x4) | PROTECTED_DACL_SECURITY_INFORMATION(0x80000000)
+        rc = set_security(handle, 1, 0x80000005, owner, None, dacl, None)
+        if rc != 0:
+            raise InstallError("acl_failed", f"句柄 SetSecurityInfo 写保护 ACL 失败: WinError {rc}")
+    finally:
+        local_free(p_sd)
+
+
+def _apply_work_dir_acl_pinned(root: Path, target: Path, sddl: str, root_identity: tuple) -> None:
+    """钉住目标目录句柄并授 _WORK_ACL_SDDL(句柄 SetSecurityInfo), 杜绝换链接 TOCTOU(F2)。
+
+    以 FILE_FLAG_OPEN_REPARSE_POINT 开句柄且不共享 FILE_SHARE_DELETE(阻止窗口内改名/删除目标节点),
+    用 GetFileInformationByHandle 拒重解析点、GetFinalPathNameByHandleW 核对在固定 root 物理路径内,
+    并在写 ACL 前复核路径当前仍解析到同一文件身份(volume+file index), 最后用 try/finally 关句柄。
+    """
+    from ctypes import wintypes
+
+    if not IS_WINDOWS:
+        return
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+        ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    ]
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.GetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+    k32.GetFileInformationByHandle.restype = wintypes.BOOL
+    k32.GetFinalPathNameByHandleW.argtypes = [wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD]
+    k32.GetFinalPathNameByHandleW.restype = wintypes.DWORD
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.restype = wintypes.BOOL
+
+    class _ByHandleInfo(ctypes.Structure):
+        _fields_ = [
+            ("dwFileAttributes", wintypes.DWORD),
+            ("ftCreationTime", wintypes.FILETIME),
+            ("ftLastAccessTime", wintypes.FILETIME),
+            ("ftLastWriteTime", wintypes.FILETIME),
+            ("dwVolumeSerialNumber", wintypes.DWORD),
+            ("nFileSizeHigh", wintypes.DWORD),
+            ("nFileSizeLow", wintypes.DWORD),
+            ("nNumberOfLinks", wintypes.DWORD),
+            ("nFileIndexHigh", wintypes.DWORD),
+            ("nFileIndexLow", wintypes.DWORD),
+        ]
+
+    # FILE_READ_ATTRIBUTES(0x80) | READ_CONTROL(0x20000) | WRITE_DAC(0x40000) | WRITE_OWNER(0x80000)
+    access = 0x00000080 | 0x00020000 | 0x00040000 | 0x00080000
+    share = 0x00000001 | 0x00000002  # 不含 FILE_SHARE_DELETE(0x4)
+    flags = 0x02000000 | 0x00200000  # FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+    handle = k32.CreateFileW(os.fspath(target), access, share, None, 3, flags, None)
+    invalid_handle = wintypes.HANDLE(-1).value
+    if handle in (None, 0, invalid_handle):
+        raise InstallError("unsafe_path", f"无法以句柄固定工作目录 {target}: WinError {ctypes.get_last_error()}")
+    try:
+        info = _ByHandleInfo()
+        if not k32.GetFileInformationByHandle(handle, ctypes.byref(info)):
+            raise InstallError("unsafe_path", f"GetFileInformationByHandle 失败 {target}: WinError {ctypes.get_last_error()}")
+        if info.dwFileAttributes & 0x0400:  # FILE_ATTRIBUTE_REPARSE_POINT
+            raise InstallError("unsafe_path", f"目录句柄指向重解析点/联接, 拒绝写 ACL: {target}")
+        buf = ctypes.create_unicode_buffer(32768)
+        size = k32.GetFinalPathNameByHandleW(handle, buf, len(buf), 0)
+        if size == 0 or size >= len(buf):
+            raise InstallError("unsafe_path", f"GetFinalPathNameByHandleW 失败 {target}: WinError {ctypes.get_last_error()}")
+        physical = buf.value
+        if physical.startswith("\\\\?\\"):
+            physical = physical[4:]
+        physical_norm = os.path.normcase(os.path.normpath(physical))
+        root_final = root_identity[3]
+        if physical_norm == root_final or not physical_norm.startswith(root_final + os.sep):
+            raise InstallError("unsafe_path", f"工作目录物理路径越出固定 root: {physical_norm}")
+        # 写前即刻复核路径仍解析到同一物理目录对象, 防止路径层换目录
+        path_identity = _win_open_dir_identity(target)
+        if (path_identity[0], path_identity[1], path_identity[2]) != (
+            int(info.dwVolumeSerialNumber), int(info.nFileIndexHigh), int(info.nFileIndexLow)
+        ) or path_identity[3] != physical_norm:
+            raise InstallError("unsafe_path", f"工作目录路径身份与固定句柄不一致, 拒绝写 ACL: {target}")
+        _set_handle_security_info(handle, sddl)
+    finally:
+        k32.CloseHandle(handle)
+
+
+def _harden_work_dirs_acl(install_root, data_dir=None, user_sid=None) -> None:
+    """给 work/ 与(仅当 data_dir == install_root 时)sessions/jobs/logs 建目录并授 _WORK_ACL_SDDL(属主 BA + 用户 Modify)。
+
+    不递归改 work/ 与数据子目录内既有文件 DACL(用户须保留对其数据文件的写权限);
+    外部 data_dir 一律不动; POSIX 只建 work/ 普通目录, 跳过一切 ACL 写入。
+    Windows 先固定非重解析点 root 身份, 目标目录经句柄钉住后再写 ACL(F2)。
+    """
+    root = Path(install_root)
+    wdir = work_dir(root)
+    if _is_link_or_junction(root):
+        raise InstallError("unsafe_path", f"安装根目录为符号链接或联接: {root}")
+    targets = [wdir]
+    if data_dir is not None and _same_fs_path(data_dir, root):
+        for name in DATA_SUBDIRS:
+            sub = root / name
+            if _is_link_or_junction(sub):
+                raise InstallError("unsafe_path", f"数据子目录为符号链接或联接: {sub}")
+            targets.append(sub)
+    if _is_link_or_junction(wdir):
+        raise InstallError("unsafe_path", f"工作目录为符号链接或联接: {wdir}")
+    if not IS_WINDOWS:
+        wdir.mkdir(parents=True, exist_ok=True)
+        return
+    sid = _validated_user_sid(user_sid)
+    sddl = _WORK_ACL_SDDL_TEMPLATE.format(sid=sid)
+    # F26/F32 同源: 先完成 Win32 模块加载, 再钉住 root 身份, 消除首次 ACL 写与 pinning 之间的加载窗口
+    _windows_security_api()
+    root_identity = _win_open_dir_identity(root)
+    expected_root = os.path.normcase(os.path.normpath(os.path.abspath(os.fspath(root))))
+    if root_identity[3] != expected_root:
+        raise InstallError("unsafe_path", f"安装根 FinalPath 与预期不符(疑似重解析点): {root_identity[3]} != {expected_root}")
+    for target in targets:
+        target.mkdir(parents=True, exist_ok=True)
+        _apply_work_dir_acl_pinned(root, target, sddl, root_identity)
+
+
+def harden_layout_acl(install_root, *, data_dir=None, user_sid=None, include_root: bool = True) -> None:
+    """布局级 ACL 固化(计划 §03 权限矩阵 / 主线 C2)。
+
+    - include_root=False: 仅 current 与 versions 树旧行为, 供 deploy_launcher 在提权事务 a 步调用,
+      避免在 b 步之前提前固化 <root> 根节点导致非提权 work/ 不可用。
+    - include_root=True: Windows 先固化 work/ 与(仅 data_dir == <root> 时)数据子目录 _WORK_ACL_SDDL,
+      再固化 python/、python.json、runtime/、versions/、current 保护 DACL, 最后固化 <root> _RUNTIME_ACL_SDDL
+      (O:BA, D:P, 无当前用户属主隐式 WRITE_DAC)。POSIX 跳过全部 ACL 写入, 仅建普通 work/。
+    """
     cur = current_path(install_root)
     if _is_link_or_junction(cur):
         raise InstallError("corrupt_install", f"活动版本指针为符号链接或联接: {cur}")
-    if cur.exists():
-        _apply_protected_acl(cur, _RUNTIME_ACL_SDDL)
     verdir = versions_dir(install_root)
     if _is_link_or_junction(verdir):
         raise InstallError("corrupt_install", f"版本目录根为符号链接或联接: {verdir}")
+    if not include_root:
+        if IS_WINDOWS:
+            if cur.exists():
+                _apply_protected_acl(cur, _RUNTIME_ACL_SDDL)
+            if verdir.exists():
+                _harden_tree_acl(verdir, _RUNTIME_ACL_SDDL)
+        return
+    if not IS_WINDOWS:
+        _harden_work_dirs_acl(install_root, data_dir=data_dir, user_sid=None)
+        return
+    root = Path(install_root)
+    py_dir = bundled_python_dir(root)
+    manifest_path = bundled_python_manifest_path(root)
+    rt_dir = runtime_dir(root)
+    for path in (root, py_dir, manifest_path, rt_dir, work_dir(root)):
+        if _is_link_or_junction(path):
+            raise InstallError("corrupt_install", f"布局路径为符号链接或联接: {path}")
+    # 先建并授 work/ 与数据子目录专用 DACL(覆盖加固前已存在与加固后全新装两种顺序), 再收根目录写权限
+    _harden_work_dirs_acl(root, data_dir=data_dir, user_sid=user_sid)
+    if py_dir.is_dir():
+        _harden_tree_acl(py_dir, _RUNTIME_ACL_SDDL)
+    if manifest_path.exists():
+        _apply_protected_acl(manifest_path, _RUNTIME_ACL_SDDL)
+    if rt_dir.is_dir():
+        _harden_tree_acl(rt_dir, _RUNTIME_ACL_SDDL)
     if verdir.exists():
         _harden_tree_acl(verdir, _RUNTIME_ACL_SDDL)
+    if cur.exists():
+        _apply_protected_acl(cur, _RUNTIME_ACL_SDDL)
+    _apply_protected_acl(root, _RUNTIME_ACL_SDDL)
 
 
 def deploy_launcher(install_root) -> Path:
     """先固化 current/versions 布局 ACL, 再原子替换固定启动器(替换前对临时文件加固 ACL); 失败旧启动器不动(F1/F2/F13)。"""
     path = launcher_path(install_root)
     try:
-        harden_layout_acl(install_root)
+        harden_layout_acl(install_root, include_root=False)
         host_state.atomic_write_bytes(
             path, LAUNCHER_SOURCE.encode("utf-8"),
             before_replace=lambda tmp: _apply_protected_acl(tmp, _RUNTIME_ACL_SDDL),
@@ -1173,6 +1390,301 @@ def _bundled_interpreter_acl_verified(root, command) -> bool:
     return False
 
 
+def _probe_dacl_write_denied(root) -> tuple[bool, str]:
+    """在当前线程令牌(Medium IL 模拟或非提权直跑)下实测改 <root> DACL 权限(F3)。
+
+    只读原 DACL 并经 SetNamedSecurityInfoW 仅传 DACL_SECURITY_INFORMATION(0x4) 把原 DACL 原样写回:
+    不改 owner(避免 WinError 1307/1314 特权错误混淆 WRITE_DAC 判定)。仅返回码 == 5(ERROR_ACCESS_DENIED)
+    判为被拒通过; rc == 0 意外成功或任何其它 WinError 一律 fail-closed。
+    """
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32.GetNamedSecurityInfoW.argtypes = [
+        wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p),
+    ]
+    advapi32.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    advapi32.SetNamedSecurityInfoW.argtypes = [
+        wintypes.LPWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+    ]
+    advapi32.SetNamedSecurityInfoW.restype = wintypes.DWORD
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    dacl_only = 0x00000004  # DACL_SECURITY_INFORMATION
+    sd = ctypes.c_void_p()
+    dacl = ctypes.c_void_p()
+    get_rc = advapi32.GetNamedSecurityInfoW(
+        os.fspath(root), _WIN_SE_FILE_OBJECT, dacl_only,
+        None, None, ctypes.byref(dacl), None, ctypes.byref(sd),
+    )
+    if get_rc != 0:
+        if sd.value:
+            kernel32.LocalFree(sd)
+        return False, f"dacl_read_failed={get_rc}"
+    try:
+        try:
+            rc = int(advapi32.SetNamedSecurityInfoW(
+                os.fspath(root), _WIN_SE_FILE_OBJECT, dacl_only,
+                None, None, dacl, None,
+            ))
+        except OSError as exc:
+            werr = int(getattr(exc, "winerror", None) or exc.errno or 0)
+            if werr == 5:
+                return True, "dacl_access_denied"
+            return False, f"dacl_oserror={werr}"
+    finally:
+        kernel32.LocalFree(sd)
+    if rc == 5:  # ERROR_ACCESS_DENIED
+        return True, "dacl_access_denied"
+    if rc == 0:
+        # 写的是原 DACL 本身, 安全状态未变, 但说明当前令牌确有 WRITE_DAC -> 必须判失败
+        return False, "root_dacl_change_succeeded"
+    return False, f"dacl_winerror={rc}"
+
+
+def _restore_leftover_probe_renames(root) -> None:
+    """提权侧退出模拟令牌后尽力把探针意外改名未归位的子项按原名恢复(F7); 绝不覆盖已存在的原名节点。"""
+    root_path = Path(root)
+    if not root_path.is_dir() or _is_link_or_junction(root_path):
+        return
+    for orig in (bundled_python_dir(root_path), current_path(root_path), runtime_dir(root_path)):
+        if _path_exists_or_link(orig):
+            continue
+        prefix = orig.name + ".acl-probe-"
+        try:
+            candidates = sorted(p for p in root_path.iterdir() if p.name.startswith(prefix))
+        except OSError:
+            return
+        for leftover in candidates:
+            try:
+                if not _path_exists_or_link(orig) and not _is_link_or_junction(leftover):
+                    os.rename(leftover, orig)
+            except OSError:
+                continue
+
+
+def _acl_probe_operations(root: Path) -> tuple[bool, str]:
+    """在当前线程令牌下实测三项非提权写: <root> 建子文件 / 根内重命名目标 / 改 <root> DACL, 必须全部拒绝。
+
+    意外成功立即尽力自清(删探针文件/改名归位); 建文件/改名只有 PermissionError(ERROR_ACCESS_DENIED)才算被拒,
+    改 DACL 委托 _probe_dacl_write_denied 仅认 WinError 5; 其它 OSError/错误码不冒充 ACL 拒绝。
+    """
+    root = Path(root)
+    failures: list[str] = []
+    probe_file = root / f".acl-probe-{os.getpid()}-{time.time_ns()}.tmp"
+    create_ok = True
+    try:
+        fd = os.open(os.fspath(probe_file), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        try:
+            os.close(fd)
+        finally:
+            try:
+                probe_file.unlink()
+            except OSError:
+                pass
+    except PermissionError:
+        create_ok = False
+    except OSError as exc:
+        create_ok = False
+        failures.append(f"create_error={getattr(exc, 'winerror', None) or exc.errno}")
+    if create_ok:
+        failures.append("root_create_succeeded")
+
+    rename_target = None
+    for candidate in (bundled_python_dir(root), current_path(root), runtime_dir(root)):
+        if _path_exists_or_link(candidate):
+            rename_target = candidate
+            break
+    rename_ok = True
+    if rename_target is None:
+        rename_ok = False
+        failures.append("no_rename_target")
+    else:
+        renamed_to = rename_target.with_name(rename_target.name + f".acl-probe-{time.time_ns()}")
+        try:
+            os.rename(rename_target, renamed_to)
+            try:
+                os.rename(renamed_to, rename_target)
+            except OSError as restore_exc:
+                failures.append(f"restore_rename_failed={getattr(restore_exc, 'winerror', None) or restore_exc.errno}")
+        except PermissionError:
+            rename_ok = False
+        except OSError as exc:
+            rename_ok = False
+            failures.append(f"rename_error={getattr(exc, 'winerror', None) or exc.errno}")
+    if rename_ok:
+        failures.append("root_rename_succeeded")
+
+    dacl_denied, dacl_detail = _probe_dacl_write_denied(root)
+    if not dacl_denied:
+        failures.append(dacl_detail)
+
+    ok = not failures
+    return ok, ("denied_all" if ok else ",".join(failures))
+
+
+class _SidAndAttributes(ctypes.Structure):
+    _fields_ = [("Sid", ctypes.c_void_p), ("Attributes", ctypes.c_uint32)]
+
+
+class _TokenMandatoryLabel(ctypes.Structure):
+    _fields_ = [("Label", _SidAndAttributes)]
+
+
+def _medium_il_token_handles() -> tuple:
+    """创建禁用 Administrators 且完整性级别为 Medium 的模拟令牌句柄; 失败抛 OSError, 成功返回 (handle, closer)。"""
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.OpenProcessToken.restype = wintypes.BOOL
+    advapi32.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.ConvertStringSidToSidW.restype = wintypes.BOOL
+    advapi32.CreateRestrictedToken.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+        wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    advapi32.CreateRestrictedToken.restype = wintypes.BOOL
+    advapi32.SetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    advapi32.SetTokenInformation.restype = wintypes.BOOL
+    advapi32.DuplicateTokenEx.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    advapi32.DuplicateTokenEx.restype = wintypes.BOOL
+    advapi32.ImpersonateLoggedOnUser.argtypes = [wintypes.HANDLE]
+    advapi32.ImpersonateLoggedOnUser.restype = wintypes.BOOL
+    advapi32.RevertToSelf.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+
+    base_token = wintypes.HANDLE()
+    restricted = wintypes.HANDLE()
+    imp_token = wintypes.HANDLE()
+    admin_sid = ctypes.c_void_p()
+    medium_sid = ctypes.c_void_p()
+    handles = [base_token, restricted, imp_token]
+
+    def _cleanup() -> None:
+        for h in handles:
+            if h.value:
+                kernel32.CloseHandle(h)
+                h.value = None
+        for ptr in (admin_sid, medium_sid):
+            if ptr.value:
+                kernel32.LocalFree(ptr)
+                ptr.value = None
+
+    try:
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0002 | 0x0008, ctypes.byref(base_token)):
+            raise OSError(ctypes.get_last_error(), "OpenProcessToken 失败")
+        if not advapi32.ConvertStringSidToSidW("S-1-5-32-544", ctypes.byref(admin_sid)):
+            raise OSError(ctypes.get_last_error(), "ConvertStringSidToSidW(BA) 失败")
+        if not advapi32.ConvertStringSidToSidW("S-1-16-8192", ctypes.byref(medium_sid)):
+            raise OSError(ctypes.get_last_error(), "ConvertStringSidToSidW(Medium) 失败")
+        disable_sids = (_SidAndAttributes * 1)(_SidAndAttributes(Sid=admin_sid.value, Attributes=0))
+        if not advapi32.CreateRestrictedToken(
+            base_token, 0x1, 1, disable_sids, 0, None, 0, None, ctypes.byref(restricted),
+        ):
+            raise OSError(ctypes.get_last_error(), "CreateRestrictedToken 失败")
+        label = _TokenMandatoryLabel(_SidAndAttributes(Sid=medium_sid.value, Attributes=0x20))
+        if not advapi32.SetTokenInformation(restricted, 25, ctypes.byref(label), ctypes.sizeof(label)):
+            raise OSError(ctypes.get_last_error(), "SetTokenInformation(TokenIntegrityLevel) 失败")
+        # TokenImpersonation=2, SecurityImpersonation=2, TOKEN_ALL_ACCESS=0xF01FF
+        if not advapi32.DuplicateTokenEx(restricted, 0xF01FF, None, 2, 2, ctypes.byref(imp_token)):
+            raise OSError(ctypes.get_last_error(), "DuplicateTokenEx 失败")
+
+        def _close_all() -> None:
+            if imp_token.value:
+                kernel32.CloseHandle(imp_token)
+                imp_token.value = None
+            _cleanup()
+
+        return imp_token, advapi32, _close_all
+    except Exception:
+        _cleanup()
+        raise
+
+
+@contextlib.contextmanager
+def _medium_il_impersonation():
+    """临时模拟 Medium IL 非管理员令牌; 环境不支持构造令牌时 yield False(绝不拿 High IL 令牌冒充写实测)。"""
+    advapi32 = None
+    imp_token = None
+    close_all = None
+    try:
+        imp_token, advapi32, close_all = _medium_il_token_handles()
+    except Exception:  # noqa: BLE001
+        close_all = None
+    if imp_token is None or advapi32 is None or close_all is None:
+        yield False
+        return
+    impersonated = False
+    try:
+        if not advapi32.ImpersonateLoggedOnUser(imp_token):
+            yield False
+            return
+        impersonated = True
+        try:
+            yield True
+        finally:
+            advapi32.RevertToSelf()
+            impersonated = False
+    finally:
+        if impersonated:
+            try:
+                advapi32.RevertToSelf()
+            except Exception:  # noqa: BLE001
+                pass
+        if close_all is not None:
+            close_all()
+
+
+def _non_elevated_acl_write_probe(root) -> tuple[bool, bool, str]:
+    """非提权写/改名/改 DACL 实测: 返回 (performed, ok, detail)。
+
+    - 本进程已非提权: 直接实测 (True, ok, detail);
+    - 本进程已提权: 模拟 Medium IL 非管理员令牌实测; 不支持降权令牌时返回
+      (False, False, _ACL_WRITE_PROBE_DEGRADED), 由调用方回退到 DACL 回读等价判据, 不伪造写实测通过。
+    """
+    if not IS_WINDOWS:
+        return False, False, "not_windows"
+    target = Path(root)
+    if not _is_elevated():
+        ok, detail = _acl_probe_operations(target)
+        return True, ok, detail
+    with _medium_il_impersonation() as impersonated:
+        if not impersonated:
+            return False, False, _ACL_WRITE_PROBE_DEGRADED
+        ok, detail = _acl_probe_operations(target)
+        return True, ok, detail
+
+
+def _verify_acl_protection(root) -> dict:
+    """顺序铁律 c 步双验证: DACL 回读(_bundled_acl_is_protected) + 非提权写实测(失败码 acl_harden_failed)。"""
+    if not _bundled_acl_is_protected(root):
+        raise InstallError("acl_harden_failed", "<root>/python 保护 DACL 回读核验未通过, 拒绝注册新任务")
+    performed, ok, detail = _non_elevated_acl_write_probe(root)
+    if performed and not ok:
+        # _non_elevated_acl_write_probe 已退出 Medium IL 模拟上下文; 先在提权令牌下恢复未归位改名目录(F7),
+        # 再由提权侧尽力重新固化 <root> DACL 再报失败
+        if "restore_rename_failed" in detail:
+            with contextlib.suppress(Exception):
+                _restore_leftover_probe_renames(root)
+        with contextlib.suppress(Exception):
+            _apply_protected_acl(root, _RUNTIME_ACL_SDDL)
+        raise InstallError("acl_harden_failed", f"非提权写实测未全部被拒: {detail[:300]}")
+    if not performed:
+        return {"acl_verified": True, "write_probe": _ACL_WRITE_PROBE_DEGRADED, "degraded": True}
+    return {"acl_verified": True, "write_probe": "medium_il", "degraded": False}
+
+
 def _is_link_or_junction(path) -> bool:
     """判符号链接或 Windows 联接(junction), 防止提权 ACL 跟随到树外。"""
     p = Path(path)
@@ -1524,6 +2036,56 @@ def _task_state() -> str:
     return "unknown"
 
 
+def _decode_task_xml_bytes(raw: bytes) -> str:
+    """按原始字节智能解码 schtasks /XML 输出(F5): UTF-16 BOM/NUL 特征优先, 否则 UTF-8(失败回退 mbcs)。
+
+    清理尾部/嵌入的 NUL 终止符、去 BOM, 并把 schtasks 常见的 \\r\\r\\n 归一成 \\n 保留 XML 结构。
+    """
+    data = bytes(raw or b"")
+    head = data[:400]
+    text = ""
+    if data.startswith(b"\xff\xfe"):
+        text = data[2:].decode("utf-16-le", errors="replace")
+    elif data.startswith(b"\xfe\xff"):
+        text = data[2:].decode("utf-16-be", errors="replace")
+    elif b"\x00" in head:
+        text = data.decode("utf-16-le", errors="replace")
+    else:
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            try:
+                text = data.decode("mbcs", errors="replace")
+            except (LookupError, UnicodeDecodeError):
+                text = data.decode("utf-8", errors="replace")
+    text = text.replace("\x00", "").lstrip("\ufeff")
+    text = text.replace("\r\r\n", "\n").replace("\r\n", "\n")
+    return text.strip()
+
+
+def _query_task_xml() -> str | None:
+    """只读导出当前计划任务 XML(schtasks /Query /XML 原始字节解码), 供 d/e 回滚恢复原任务定义; 失败返回 None。"""
+    if not IS_WINDOWS:
+        return None
+    exe = _schtasks_exe()
+    if not exe:
+        return None
+    try:
+        completed = subprocess.run(
+            [exe, "/Query", "/TN", TASK_NAME, "/XML"],
+            capture_output=True,
+            timeout=SCHTASKS_TIMEOUT_SECONDS,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if int(completed.returncode) != 0 or not completed.stdout:
+        return None
+    text = _decode_task_xml_bytes(completed.stdout)
+    return text if text else None
+
+
 def _require_task_state(action: str) -> str:
     """取计划任务状态, unknown 直接报错而不是静默当 absent。"""
     state = _task_state()
@@ -1806,7 +2368,7 @@ def decode_payload(token) -> dict:
     if payload.get("schema") != PAYLOAD_SCHEMA:
         raise InstallError("bad_payload", f"提权载荷 schema 不受支持: {payload.get('schema')!r}")
     action = payload.get("action")
-    if action not in ("install", "uninstall"):
+    if action not in ("install", "uninstall", "prepare_work"):
         raise InstallError("bad_payload", f"提权载荷 action 不受支持: {action!r}")
     return payload
 
@@ -2723,12 +3285,14 @@ def _discard_committed_path(path: Path) -> tuple[list[str], list[str]]:
 
 
 def _uninstall_trash_prefixes() -> tuple[str, ...]:
-    """卸载退役物命名前缀: 覆盖规范路径全集(runtime/current/versions/version.json)。"""
+    """卸载退役物命名前缀: 覆盖规范路径全集与自带运行时目录/清单。"""
     return (
         f".{RUNTIME_SUBDIR}.uninstalling.",
         f".{CURRENT_FILENAME}.uninstalling.",
         f".{VERSIONS_SUBDIR}.uninstalling.",
         f".{VERSION_FILENAME}.uninstalling.",
+        f".{BUNDLED_PYTHON_SUBDIR}.uninstalling.",
+        f".{BUNDLED_PYTHON_MANIFEST_FILENAME}.uninstalling.",
     )
 
 
@@ -3007,6 +3571,8 @@ def _apply_uninstall(payload: dict) -> dict:
       绝不留下 task=absent + 规范路径残留的半卸载态。
     """
     root = _payload_root(payload)
+    if _is_link_or_junction(root):
+        raise InstallError("unsafe_path", f"卸载安装根为符号链接或联接: {root}")
     purge_base, purge_names = _validate_purge_payload(payload)
     canonical = _canonical_uninstall_paths(root)
     remove_flags = {
@@ -3014,16 +3580,29 @@ def _apply_uninstall(payload: dict) -> dict:
         for key in _CANONICAL_UNINSTALL_KEYS
     }
     delete_task = bool(payload.get("delete_task"))
+    bundle_paths = {
+        "python": bundled_python_dir(root),
+        "python_json": bundled_python_manifest_path(root),
+    }
+    remove_bundle = {
+        key: bool(payload.get(f"remove_{key}") and _path_exists_or_link(bundle_paths[key]))
+        for key in bundle_paths
+    }
     # 符号链接/联接拒绝必须先于停 daemon 且无条件生效: 悬空 junction 的 exists()/is_symlink() 均为 False(F12/F23)
     for key in _CANONICAL_UNINSTALL_KEYS:
         path = canonical[key]
         if _is_link_or_junction(path):
             raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {path}")
-    # versions/runtime 树内链接条目递归预检, 拒绝跟随删除提权范围外目标; OSError 归一为 unsafe_path(F3/F9/F13)
+    for path in bundle_paths.values():
+        if _is_link_or_junction(path):
+            raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {path}")
+    # versions/runtime/python 树内链接条目递归预检, 拒绝跟随删除提权范围外目标; OSError 归一为 unsafe_path(F3/F9/F13)
     if remove_flags["versions"]:
         _assert_tree_entries_safe(canonical["versions"], recursive=True)
     if remove_flags["runtime"]:
         _assert_tree_entries_safe(canonical["runtime"], recursive=True)
+    if remove_bundle["python"]:
+        _assert_tree_entries_safe(bundle_paths["python"], recursive=True)
     stopped_daemon = False
     if payload.get("stop_daemon") and IS_WINDOWS:
         if _daemon_running():
@@ -3036,8 +3615,13 @@ def _apply_uninstall(payload: dict) -> dict:
         "current": root / f".{CURRENT_FILENAME}.uninstalling.{suffix}",
         "versions": root / f".{VERSIONS_SUBDIR}.uninstalling.{suffix}",
         "marker": root / f".{VERSION_FILENAME}.uninstalling.{suffix}",
+        "python": root / f".{BUNDLED_PYTHON_SUBDIR}.uninstalling.{suffix}",
+        "python_json": root / f".{BUNDLED_PYTHON_MANIFEST_FILENAME}.uninstalling.{suffix}",
     }
-    moved: dict[str, bool] = {key: False for key in _CANONICAL_UNINSTALL_KEYS}
+    all_remove_order = list(_CANONICAL_UNINSTALL_KEYS) + ["python", "python_json"]
+    all_paths = {**canonical, **bundle_paths}
+    all_flags = {**remove_flags, **remove_bundle}
+    moved: dict[str, bool] = {key: False for key in all_remove_order}
     task_removed = False
     # F3: 钉住 versions 目录身份; 与 _sweep_stale_uninstall_trash / _rename_with_retry 占用重试之间的
     # 窗口内每次提权操作/rename 前复核, rename 后复核 trash 非链接
@@ -3051,20 +3635,20 @@ def _apply_uninstall(payload: dict) -> dict:
     def _check_canonical_safe() -> None:
         if check_versions is not None and not moved["versions"]:
             check_versions()
-        for key in _CANONICAL_UNINSTALL_KEYS:
-            if not moved[key] and _is_link_or_junction(canonical[key]):
-                raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {canonical[key]}")
+        for key in all_remove_order:
+            if not moved[key] and _is_link_or_junction(all_paths[key]):
+                raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {all_paths[key]}")
 
     _check_canonical_safe()
     # 先清上次中断遗留的退役物再生成本次后缀名, 避免把自己刚 rename 出的退役物当成陈旧残留重复清理
     stale_deferred, stale_residual = _sweep_stale_uninstall_trash(root)
     try:
-        for key in _CANONICAL_UNINSTALL_KEYS:
-            if not remove_flags[key]:
+        for key in all_remove_order:
+            if not all_flags[key]:
                 continue
-            path = canonical[key]
+            path = all_paths[key]
             _check_canonical_safe()
-            if key in ("versions", "runtime") and path.is_dir():
+            if key in ("versions", "runtime", "python") and path.is_dir():
                 _assert_tree_entries_safe(path, recursive=True)
             try:
                 _rename_with_retry(path, trash[key], task_exists=delete_task)
@@ -3101,12 +3685,12 @@ def _apply_uninstall(payload: dict) -> dict:
     except BaseException:
         # 提交点之前失败: 逆序回滚全部 rename 并恢复任务运行态, 保持「已安装」完整
         rollback_errors: list[str] = []
-        for key in reversed(_CANONICAL_UNINSTALL_KEYS):
+        for key in reversed(all_remove_order):
             if moved[key]:
                 try:
-                    _rename_with_retry(trash[key], canonical[key], task_exists=False)
+                    _rename_with_retry(trash[key], all_paths[key], task_exists=False)
                 except OSError as exc:
-                    rollback_errors.append(f"{trash[key]} -> {canonical[key]}: {exc}")
+                    rollback_errors.append(f"{trash[key]} -> {all_paths[key]}: {exc}")
         # F14: 提权侧在 UAC 窗口停掉的 daemon 也必须在回滚时恢复运行态, 不只看父进程快照
         if not task_removed and (payload.get("daemon_was_running") or stopped_daemon) and IS_WINDOWS:
             try:
@@ -3120,9 +3704,17 @@ def _apply_uninstall(payload: dict) -> dict:
     # 已提交: 规范路径已全部移除, 下面只是退役物清理与可选数据清理
     deferred: list[str] = list(stale_deferred)
     residual: list[str] = list(stale_residual)
-    for key in _CANONICAL_UNINSTALL_KEYS:
+    for key in all_remove_order:
         if moved[key]:
-            d, r = _discard_committed_path(trash[key])
+            # 受保护退役目录先以 _DELETABLE_ACL_SDDL 回收 DACL 再整树删除(§03 C5);
+            # 回收失败不中断提交后清理, 交 _discard_committed_path 如实登记 deferred/residual
+            item = trash[key]
+            if item.is_dir() and not _is_link_or_junction(item):
+                try:
+                    _harden_tree_acl(item, _DELETABLE_ACL_SDDL)
+                except Exception:  # noqa: BLE001
+                    pass
+            d, r = _discard_committed_path(item)
             deferred.extend(d)
             residual.extend(r)
     # F4/F7/F8: 提交点之后的规范路径复核不再处于回滚 try 内: 复核失败绝不逆序回滚回已安装态,
@@ -3146,11 +3738,25 @@ def _apply_uninstall(payload: dict) -> dict:
             "remove_failed",
             f"{exc}; 计划任务已删除, 规范路径残留已登记延迟删除/告警, 需人工核查",
         ) from exc
-    warnings = [f"重启后删除: {p}" for p in deferred] + [f"未能删除: {p}" for p in residual]
-    if warnings:
-        _write_warning_file(payload, warnings, extra={
+    # 提交点后复核自带运行时目录/清单确已移除(失败同样只登记延迟删除/残留, 不回滚已删任务)
+    bundle_leftovers = [
+        path for key, path in bundle_paths.items()
+        if remove_bundle[key] and _path_exists_or_link(path)
+    ]
+    if bundle_leftovers:
+        for path in bundle_leftovers:
+            if _schedule_delete_on_reboot(str(path)):
+                deferred.append(str(path))
+            else:
+                residual.append(str(path))
+        leftovers_warnings = [f"重启后删除: {p}" for p in deferred] + [f"未能删除: {p}" for p in residual]
+        _write_warning_file(payload, leftovers_warnings, extra={
             "cleanup_deferred": deferred, "cleanup_residual": residual,
         })
+        raise InstallError(
+            "remove_failed",
+            f"自带运行时删除后仍存在: {[str(p) for p in bundle_leftovers]}; 任务已删除, 残留已登记延迟删除/告警",
+        )
     purged: list[str] = []
     if purge_base is not None:
         for name in purge_names:
@@ -3163,17 +3769,103 @@ def _apply_uninstall(payload: dict) -> dict:
                         exc.code, f"{exc} (计划任务/运行时/版本标识已移除, 仅数据清理未完成)"
                     ) from exc
                 purged.append(str(target))
+    # 提权侧只清理明确安装前缀残留(旧根锁/暂存/中断退役物)与本次已退役并复核的规范路径(F4 根清扫收敛):
+    # 绝不清扫 <root> 下未知用户自建目录/文件(也不动 work/、数据子目录或 data_dir 子目录),
+    # 保留的用户目录/文件经 root_kept_entries 与 root_removed=False 如实回报; root DACL 仅在 root 为空待删时回收。
+    preserved_names = {work_dir(root).name, *DATA_SUBDIRS}
+    host_leftover_prefixes = (STAGE_PREFIX,) + _uninstall_trash_prefixes()
+    active_temp_files = {
+        str(_abspath(p)) for p in (payload.get("error_path"), payload.get("warning_path"))
+        if isinstance(p, str) and p.strip()
+    }
+
+    def _is_host_leftover(entry: Path) -> bool:
+        if entry.name == LOCK_FILENAME:
+            return True
+        if entry.name in preserved_names:
+            return False
+        return entry.name.startswith(host_leftover_prefixes)
+
+    try:
+        if _is_link_or_junction(root):
+            raise InstallError("unsafe_path", f"清理前安装根变为符号链接或联接: {root}")
+        root_identity = _win_open_dir_identity(root) if (IS_WINDOWS and root.is_dir()) else None
+        for entry in list(root.iterdir()):
+            if not _is_host_leftover(entry):
+                continue
+            if str(_abspath(entry)) in active_temp_files:
+                continue
+            if _is_link_or_junction(entry):
+                d, r = _dispose_path(entry, is_dir=_link_is_dir(entry))
+            else:
+                # 删除前即刻核对固定 root 身份与条目物理路径仍在固定 root 内; 校验失败跳过删除并记残留
+                if root_identity is not None and _win_open_dir_identity(root) != root_identity:
+                    if str(root) not in residual:
+                        residual.append(str(root))
+                    continue
+                _physical_path_under(root, entry)
+                if entry.is_dir():
+                    try:
+                        _harden_tree_acl(entry, _DELETABLE_ACL_SDDL)
+                    except Exception:  # noqa: BLE001
+                        pass
+                d, r = _discard_committed_path(entry)
+            deferred.extend(d)
+            residual.extend(r)
+        if root.is_dir() and not _is_link_or_junction(root) and not list(root.iterdir()):
+            # 仅当根已空时回收根 DACL 再尝试 rmdir, 避免留下用户文件后反而剥夺用户对根的可访问性
+            if root_identity is not None and _win_open_dir_identity(root) != root_identity:
+                raise InstallError("unsafe_path", f"清理后根目录身份变化, 放弃删除根: {root}")
+            if IS_WINDOWS:
+                with contextlib.suppress(Exception):
+                    _apply_protected_acl(root, _DELETABLE_ACL_SDDL)
+            with contextlib.suppress(OSError):
+                os.rmdir(root)
+    except (OSError, InstallError):
+        # 根目录 iterdir/身份校验异常不推翻已提交卸载, 记录到残留报告
+        if str(root) not in residual and str(root) not in deferred:
+            residual.append(str(root))
+
+    warnings = [f"重启后删除: {p}" for p in deferred] + [f"未能删除: {p}" for p in residual]
+    if warnings:
+        _write_warning_file(payload, warnings, extra={
+            "cleanup_deferred": deferred, "cleanup_residual": residual,
+        })
+    kept_entries: list[str] = []
+    try:
+        if root.is_dir() and not _is_link_or_junction(root):
+            kept_entries = sorted(str(p) for p in root.iterdir())
+    except OSError:
+        kept_entries = []
     return {
         "task_removed": task_removed,
         "runtime_removed": moved["runtime"],
         "current_removed": moved["current"],
         "versions_removed": moved["versions"],
+        "python_removed": moved["python"],
+        "python_json_removed": moved["python_json"],
+        "root_removed": not _path_exists_or_link(root),
+        "root_kept_entries": kept_entries,
         # 新布局版本标识随版本目录内删除, 旧字段 marker_removed 语义保持「活动版本标识已移除」
         "marker_removed": moved["marker"] or moved["versions"],
         "purged_dirs": purged,
         "cleanup_deferred": deferred,
         "cleanup_residual": residual,
     }
+
+
+def _apply_prepare_work(payload: dict) -> dict:
+    """提权侧最小准备动作: 建 work/(及 data_dir == root 时数据子目录)并授 _WORK_ACL_SDDL, 不碰保护布局。"""
+    root = _payload_root(payload)
+    data_raw = payload.get("data_dir")
+    if data_raw is not None and (not isinstance(data_raw, str) or not data_raw.strip()):
+        raise InstallError("bad_payload", "prepare_work 载荷 data_dir 非法(必须为非空字符串)")
+    user_sid = payload.get("user_sid")
+    if user_sid is not None and (not isinstance(user_sid, str) or _SID_RE.fullmatch(user_sid.strip()) is None):
+        raise InstallError("bad_payload", f"prepare_work 载荷 user_sid 非法: {user_sid!r}")
+    data_dir = _abspath(data_raw) if isinstance(data_raw, str) else None
+    _harden_work_dirs_acl(root, data_dir=data_dir, user_sid=user_sid)
+    return {"work_dir": str(work_dir(root))}
 
 
 def apply_payload(payload: dict) -> dict:
@@ -3183,6 +3875,8 @@ def apply_payload(payload: dict) -> dict:
         return _apply_install(payload)
     if action == "uninstall":
         return _apply_uninstall(payload)
+    if action == "prepare_work":
+        return _apply_prepare_work(payload)
     raise InstallError("bad_payload", f"提权载荷 action 不受支持: {action!r}")
 
 
@@ -3257,20 +3951,94 @@ def _run_elevated_apply(payload: dict) -> dict:
     if rc != 0:
         code, message = _read_error_file(payload)
         detail = message or (out or "").strip() or f"退出码 {rc}"
-        raise InstallError(code or "elevate_failed", f"提权安装步骤失败(rc={rc}): {detail[:400]}")
+        step_label = {
+            "install": "提权安装步骤",
+            "uninstall": "提权卸载步骤",
+            "prepare_work": "提权准备工作目录步骤",
+        }.get(str(payload.get("action") or ""), "提权执行步骤")
+        raise InstallError(code or "elevate_failed", f"{step_label}失败(rc={rc}): {detail[:400]}")
     return {"runtime_changed": bool(payload.get("files")), "task_registered": bool((payload.get("xml") or "").strip())}
 
 
 def _invoke_apply(payload: dict) -> dict:
-    if _is_elevated():
-        return _apply_inprocess(payload)
-    return _run_elevated_apply(payload)
+    try:
+        if _is_elevated():
+            return _apply_inprocess(payload)
+        return _run_elevated_apply(payload)
+    finally:
+        # F18: error_path 仅供本次提权失败回传细节(_run_elevated_apply 已读后抛错); 尽力清理防占位/残留
+        error_raw = payload.get("error_path")
+        if isinstance(error_raw, str) and error_raw.strip():
+            try:
+                Path(error_raw).unlink()
+            except OSError:
+                pass
+
+
+def _safe_current_user_sid() -> str | None:
+    """非提权父进程读取自己的用户 SID 供提权侧授 work DACL(防过肩 UAC 管理员令牌错认 SID)。"""
+    if not IS_WINDOWS:
+        return None
+    try:
+        sid = str(_current_user_sid_string() or "").strip()
+    except OSError:
+        return None
+    return sid if _SID_RE.fullmatch(sid) else None
+
+
+def _ensure_work_dir_for_lock(root: Path, data_dir: Path) -> None:
+    """在拿 FileLock 之前保证非提权侧可建/写 <root>/work(及 work/.install.lock)。
+
+    覆盖两种顺序(§03 C1): 加固前已存在(未加固 root 下非提权直接建 work/)与加固后全新装
+    (root 已受保护 DACL 挡住非提权建目录 -> 委托最小 prepare_work 提权建目录并授专用 DACL)。
+    正常可写路径不发起任何提权调用与 ACL 写入。
+    """
+    wdir = work_dir(root)
+    if _is_link_or_junction(wdir):
+        raise InstallError("unsafe_path", f"工作目录为符号链接或联接: {wdir}")
+
+    def _try_prepare_local() -> None:
+        wdir.mkdir(parents=True, exist_ok=True)
+        lock_path = install_lock_path(root)
+        if _is_link_or_junction(lock_path):
+            raise InstallError("unsafe_path", f"安装锁文件为符号链接或联接: {lock_path}")
+        fd = os.open(os.fspath(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+        os.close(fd)
+
+    try:
+        _try_prepare_local()
+        return
+    except OSError as first_exc:
+        if not IS_WINDOWS:
+            raise InstallError("mkdir_failed", f"无法准备非提权工作目录 {wdir}: {first_exc}") from first_exc
+        try:
+            _invoke_apply({
+                "schema": PAYLOAD_SCHEMA,
+                "action": "prepare_work",
+                "root": str(root),
+                "error_path": str(_error_path(root)),
+                "data_dir": str(data_dir),
+                "user_sid": _safe_current_user_sid(),
+            })
+        except InstallError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise InstallError("mkdir_failed", f"提权准备工作目录失败 {wdir}: {exc}") from exc
+        try:
+            _try_prepare_local()
+        except OSError as exc:
+            raise InstallError("mkdir_failed", f"提权授 DACL 后仍无法写工作目录 {wdir}: {exc}") from exc
 
 
 def _stage_runtime_files(root: Path, source_manifest: dict) -> Path:
-    """非提权侧只把源文件暂存一份; 真正的校验与落地在提权侧(F1)。"""
-    stage = root / f"{STAGE_PREFIX}{os.getpid()}.{time.time_ns()}"
-    stage.mkdir(parents=True, exist_ok=False)
+    """非提权侧只把源文件暂存到 <root>/work/ 下一份; 真正的校验与落地在提权侧(§03 C1 / F1)。"""
+    wdir = work_dir(root)
+    try:
+        wdir.mkdir(parents=True, exist_ok=True)
+        stage = wdir / f"{STAGE_PREFIX}{os.getpid()}.{time.time_ns()}"
+        stage.mkdir(parents=True, exist_ok=False)
+    except OSError as exc:
+        raise InstallError("stage_failed", f"创建工作区暂存目录失败: {exc}") from exc
     src_dir = Path(source_manifest["source_dir"])
     try:
         for name in source_manifest["files"]:
@@ -3282,11 +4050,11 @@ def _stage_runtime_files(root: Path, source_manifest: dict) -> Path:
 
 
 def _error_path(root: Path) -> Path:
-    return root / f".install-error.{os.getpid()}.{time.time_ns()}.json"
+    return work_dir(root) / f".install-error.{os.getpid()}.{time.time_ns()}.json"
 
 
 def _warning_path(root: Path) -> Path:
-    return root / f".install-warning.{os.getpid()}.{time.time_ns()}.json"
+    return work_dir(root) / f".install-warning.{os.getpid()}.{time.time_ns()}.json"
 
 
 def _write_warning_file(payload: dict, warnings: list[str], extra: dict | None = None) -> None:
@@ -3503,7 +4271,8 @@ def install(install_root=None, *, source_dir=None, environ=None, force: bool = F
         root.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
         raise InstallError("mkdir_failed", f"无法创建安装目录 {root}: {exc}") from exc
-    lock = host_state.FileLock(root / LOCK_FILENAME, timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
+    _ensure_work_dir_for_lock(root, data_dir)
+    lock = host_state.FileLock(install_lock_path(root), timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
     try:
         with lock.locked():
             adopt = _adopt_flat_layout_locked(root, source_version, force=force) if _is_flat_layout(root) else None
@@ -3545,8 +4314,14 @@ def _health_window_params() -> tuple[float, float, float]:
 
 
 def _probe_session_root(data_dir: Path) -> Path:
-    """固定探针根为 data_dir 下的确定路径(不依赖 __file__), 拒绝符号链接/联接与越界(F29/F31)。"""
-    probe = data_dir / ".install-health-probe"
+    """固定探针根为 data_dir/sessions/.install-health-probe(§03 C1), 拒绝符号链接/联接与越界(F29/F31)。
+
+    放在 sessions/ 内使非提权侧可借 sessions/ 专用 DACL 进入; 绝不落在已加固的根直接子目录上。
+    """
+    sessions = Path(data_dir) / "sessions"
+    if _is_link_or_junction(sessions):
+        raise InstallError("unsafe_path", f"探针会话目录 sessions 为符号链接或联接: {sessions}")
+    probe = sessions / ".install-health-probe"
     if _is_link_or_junction(probe):
         raise InstallError("unsafe_path", f"探针根为符号链接或联接: {probe}")
     commands = probe / ".commands"
@@ -3637,7 +4412,7 @@ def _health_probe(root: Path, data_dir: Path, *, token: str = "") -> dict:
 
 def _await_health(root: Path, data_dir: Path, *, expected_version: str, expected_protocol: int,
                   window: float, poll: float, start_timeout: float) -> dict:
-    """健康判据(§03 ⑤): 首次握手 + 有界稳定窗口内同一 daemon 实例(PID + 创建时间)无崩溃重启。
+    """健康判据(§03 5): 首次握手 + 有界稳定窗口内同一 daemon 实例(PID + 创建时间)无崩溃重启。
 
     两阶段计时(F6): 先用 start_timeout 等首次健康握手, 成功后另起 window 计时且保证 start_timeout
     为 window 预留余量; 超时/版本不符/窗口内实例身份抖动(含 PID 复用)抛 InstallError("health_check_failed")。
@@ -3887,9 +4662,15 @@ def _update_version_marker_task(root: Path, name: str, task: dict, task_signatur
 
 
 def _apply_install_tx(payload: dict) -> dict:
-    """提权侧版本目录升级事务(§03 时序): ①部署新版本目录 ②原子切 current ③停旧 daemon
-    ④启新任务 ⑤管道握手+有界健康窗口; 提交点前失败回切指针+重启旧 daemon;
-    提交点后清理更早版本目录(保留当前+前 1 版), 清理失败登记重启后删除。
+    """提权侧版本目录安装事务(顺序铁律 §03 C-4 a-e):
+
+    a 停旧 daemon + 部署新版本目录/固定启动器/自带 python(受保护 ACL 随部署就位);
+    b 固化 work/ 与数据子目录(仅 data_dir == <root>)专用 DACL, 再固化 python/<root> 等保护 DACL;
+    c 立即 DACL 回读 + 非提权写/改名/改 DACL 实测双验证(失败即中止, 绝不注册新任务或动旧任务定义);
+    d 通过后注册/确认任务 -> 切 current -> 启新 daemon -> High IL 健康检查;
+    e 全过后原子回写 marker 与 task_signature。
+    d/e 失败回滚恢复原任务定义(或注销本次新注册任务)与旧 current/拉起旧 daemon,
+    <root> 保护 DACL 不回退; 回滚失败收集落 warning, 绝不掩盖原始异常或伪造成功。
     """
     root = _payload_root(payload)
     files = _payload_files(payload)
@@ -3903,47 +4684,56 @@ def _apply_install_tx(payload: dict) -> dict:
     xml_text = payload.get("xml") or ""
     if not isinstance(xml_text, str):
         raise InstallError("bad_payload", "提权载荷 xml 非法")
+    user_sid = payload.get("user_sid")
+    if user_sid is not None and (not isinstance(user_sid, str) or _SID_RE.fullmatch(user_sid.strip()) is None):
+        raise InstallError("bad_payload", f"提权载荷 user_sid 非法: {user_sid!r}")
     task_skipped = not IS_WINDOWS
     data_dir = _abspath(payload.get("data_dir") or effective_data_dir(root, os.environ))
     window, poll, start_timeout = _health_window_params()
     now = _now_iso()
     installed_at = payload.get("installed_at") or now
     task_signature = str(payload.get("task_signature") or "")
+    # F16: had_task_before 走 _require_task_state 口径, unknown(查询失败/超时)直接 task_query_failed 中止,
+    # 绝不把查询失败当 absent 去覆盖注册并在回滚时注销原本存在的计划任务
+    had_task_before = bool(not task_skipped and _require_task_state("安装事务采集任务状态") == "present")
 
     expected_version = ""
     expected_protocol = 0
     task_spec = payload.get("task") if isinstance(payload.get("task"), dict) else None
     # 任务变更时初始版本标识先留空签名, 只有注册确认后才回写真实 task_signature(与旧契约一致)
     initial_signature = "" if xml_text.strip() else task_signature
-    if runtime_changed:
-        # ① 部署并校验新版本目录(旧 daemon 仍运行、不受影响)
-        marker_spec = task_spec if task_spec is not None else _task_definition(root, data_dir)
-        new_dir = _deploy_version_dir(
-            root, staged, files, new_name, marker_spec,
-            now=now, installed_at=installed_at, data_dir=data_dir, task_signature=initial_signature,
-        )
-        marker = _parse_version_marker(new_dir / VERSION_FILENAME)
-        expected_version = marker["runtime_version"]
-        expected_protocol = marker["protocol_version"]
-        # 固定薄启动器(任务 XML 指向此处)随版本目录一并原子部署, 失败不触碰旧启动器
-        deploy_launcher(root)
-        # ② 原子切 current → <new>(os.replace; 此刻旧版本目录仍在)
-        try:
-            write_current(root, new_name)
-        except InstallError as exc:
-            # ② 切指针本身失败: 旧 daemon 毫发无损, 不做回切动作
-            raise InstallError("pointer_switch_failed", f"切换活动版本指针失败: {exc}") from exc
 
-    # ③~⑤ 事务体: 任一步失败回切指针 + 重启旧 daemon, 保留新版本目录供排障
+    stop_attempted = False
+    pointer_switched = False
+    task_registered_by_tx = False
+    previous_task_xml: str | None = None
+    marker_snapshot_path: Path | None = None
+    marker_bytes_before: bytes | None = None
+    acl_write_probe_value = "skipped_posix"
+    acl_verified_flag = False
+    warnings: list[str] = []
+
     try:
+        # ---------------- a: 停旧 daemon + 部署新版本与自带 python ----------------
         if payload.get("stop_daemon") and IS_WINDOWS:
+            stop_attempted = True
             # F16: 用提权上下文实时任务面, 不用 UAC 弹窗前父进程采集的 task_exists 快照
             live_task_exists = _task_state() == "present"
             _ensure_daemon_stopped(live_task_exists)
             if _daemon_running():
-                raise InstallError("daemon_running", "停旧 daemon 后仍有守护进程残留, 拒绝进入启新任务")
-        # runtime-copy: 版本目录部署后、停旧 daemon 后、注册任务/健康检查前部署自带运行时;
-        # 自检脚本目录优先用已部署受保护版本目录的 host_*.py, 不取用户可写 work/ 下的代码。
+                raise InstallError("daemon_running", "停旧 daemon 后仍有守护进程残留, 拒绝进入部署/启新任务")
+        if runtime_changed:
+            marker_spec = task_spec if task_spec is not None else _task_definition(root, data_dir)
+            new_dir = _deploy_version_dir(
+                root, staged, files, new_name, marker_spec,
+                now=now, installed_at=installed_at, data_dir=data_dir, task_signature=initial_signature,
+            )
+            marker = _parse_version_marker(new_dir / VERSION_FILENAME)
+            expected_version = marker["runtime_version"]
+            expected_protocol = marker["protocol_version"]
+            # 固定薄启动器随版本目录部署; deploy_launcher 内部只固化 current/versions(不提前收 <root>)
+            deploy_launcher(root)
+        # 部署自带运行时(优先用已部署受保护版本目录的 host_*.py 做自检脚本, 不取 work/ 下代码)
         bundle_scripts_dir = Path(__file__).resolve().parent
         active_for_bundle = new_name if runtime_changed else old_name
         if active_for_bundle:
@@ -3953,20 +4743,51 @@ def _apply_install_tx(payload: dict) -> dict:
         _deploy_bundled_runtime(
             root, python_base_prefix, scripts_dir=bundle_scripts_dir, is_windows=IS_WINDOWS,
         )
+
+        # ---------------- b: 固化 work/数据子目录 DACL 与 <root>/python 保护 DACL ----------------
+        if IS_WINDOWS:
+            legacy_lock = root / LOCK_FILENAME
+            if _path_exists_or_link(legacy_lock):
+                if _is_link_or_junction(legacy_lock):
+                    raise InstallError("unsafe_path", f"旧根锁文件为符号链接或联接: {legacy_lock}")
+                try:
+                    legacy_lock.unlink()
+                except OSError as exc:
+                    warnings.append(f"旧安装锁 {legacy_lock} 清理未完成(不影响 work/ 新锁): {exc}")
+        harden_layout_acl(root, data_dir=data_dir, user_sid=user_sid, include_root=True)
+
+        # ---------------- c: DACL 回读 + 非提权写实测双验证(未过绝不注册任务/动旧任务定义) ----------------
+        if IS_WINDOWS:
+            acl_report = _verify_acl_protection(root)
+            acl_write_probe_value = str(acl_report.get("write_probe") or "")
+            acl_verified_flag = bool(acl_report.get("acl_verified"))
+            if acl_write_probe_value == _ACL_WRITE_PROBE_DEGRADED:
+                warnings.append(f"ACL 写实测回退回读等价判据: {_ACL_WRITE_PROBE_DEGRADED}")
+
+        # ---------------- d: 注册/确认任务 -> 切 current -> 启新 daemon -> High IL 健康检查 ----------------
+        state = "unsupported" if task_skipped else _task_state()
         if xml_text.strip() and not task_skipped:
+            previous_task_xml = _query_task_xml() if had_task_before else None
+            if had_task_before and (not previous_task_xml or not previous_task_xml.strip()):
+                # F6: 有旧任务却无法快照其 XML 时绝不先覆盖再盲滚; 在注册前 fail-closed 保留原任务定义
+                raise InstallError(
+                    "task_register_failed",
+                    f"无法导出既有计划任务 {TASK_NAME} 的 XML 快照, 拒绝覆盖无法恢复的原任务定义",
+                )
             _register_task_xml(xml_text)
+            task_registered_by_tx = True
             state = _task_state()
             if state == "absent":
                 raise InstallError(
                     "task_register_failed",
                     f"计划任务 {TASK_NAME} 注册后复核仍未找到; 运行时已部署, 请重跑 `commands run host.install`",
                 )
-            # 版本标识只在任务注册确认后才记 task_signature(与旧契约一致), 任务定义同写活动版本 marker
-            if task_spec is not None and task_signature and state in ("present", "unknown"):
-                active_name = new_name if runtime_changed else old_name
-                if active_name:
-                    _update_version_marker_task(root, active_name, task_spec, task_signature)
-        started = False
+        if runtime_changed:
+            try:
+                write_current(root, new_name)
+            except InstallError as exc:
+                raise InstallError("pointer_switch_failed", f"切换活动版本指针失败: {exc}") from exc
+            pointer_switched = True
         if not task_skipped:
             started = _start_task()
             if not started:
@@ -3976,47 +4797,100 @@ def _apply_install_tx(payload: dict) -> dict:
                     root, data_dir, expected_version=expected_version, expected_protocol=expected_protocol,
                     window=window, poll=poll, start_timeout=start_timeout,
                 )
-    except BaseException:
-        # F2/F9: 只有确实切过指针才回切; 回切写指针失败不得顶替原始异常或跳过 _start_task()
+
+        # ---------------- e: 全过后原子落 marker 与 task_signature ----------------
+        if xml_text.strip() and not task_skipped and task_spec is not None and task_signature \
+                and state in ("present", "unknown"):
+            active_name = new_name if runtime_changed else old_name
+            if active_name:
+                marker_snapshot_path = version_dir(root, active_name) / VERSION_FILENAME
+                if marker_snapshot_path.is_file():
+                    try:
+                        marker_bytes_before = marker_snapshot_path.read_bytes()
+                    except OSError:
+                        marker_bytes_before = None
+                _update_version_marker_task(root, active_name, task_spec, task_signature)
+    except BaseException:  # noqa: BLE001
+        rollback_errors: list[str] = []
+        # 1) 恢复原任务定义或注销本次新注册任务(仅本次确实注册成功才动; a/b/c 失败绝不碰任务定义)
+        if task_registered_by_tx:
+            if had_task_before and previous_task_xml:
+                try:
+                    _register_task_xml(previous_task_xml)
+                except Exception as restore_exc:  # noqa: BLE001
+                    rollback_errors.append(f"恢复原任务定义失败: {restore_exc}")
+            elif not had_task_before:
+                try:
+                    _delete_task()
+                except Exception as delete_exc:  # noqa: BLE001
+                    rollback_errors.append(f"注销本次新注册任务失败: {delete_exc}")
+        # 2) 回切/清除 current(回切失败不顶替原始异常); <root> 保护 DACL 故意不回退
         if runtime_changed:
             if old_name:
-                try:
-                    write_current(root, old_name)
-                except Exception as restore_exc:  # noqa: BLE001
-                    _write_warning_file(payload, [f"回切活动版本指针失败: {restore_exc}"],
-                                        extra={"pointer_rollback_failed": str(restore_exc)})
+                if pointer_switched:
+                    try:
+                        write_current(root, old_name)
+                    except Exception as restore_exc:  # noqa: BLE001
+                        rollback_errors.append(f"回切活动版本指针失败: {restore_exc}")
             else:
-                # 全新安装失败: 回退指针与本次部署的固定启动器, 不留半安装态
+                # 全新安装失败(previous_name 空): 回退指针与本次部署的固定启动器, 不留半安装态
                 try:
-                    current_path(root).unlink()
-                except OSError:
-                    pass
+                    cur = current_path(root)
+                    if cur.exists() and not _is_link_or_junction(cur):
+                        cur.unlink()
+                    elif _is_link_or_junction(cur):
+                        rollback_errors.append(f"活动版本指针为链接, 拒绝直接删除: {cur}")
+                except OSError as remove_exc:
+                    rollback_errors.append(f"删除 current 失败: {remove_exc}")
                 launcher_dir = runtime_dir(root)
-                if launcher_dir.is_dir() and not launcher_dir.is_symlink():
+                if launcher_dir.is_dir() and not _is_link_or_junction(launcher_dir):
                     try:
                         _remove_tree_under(root, launcher_dir)
-                    except (InstallError, OSError):
-                        pass
-        if not task_skipped:
+                    except (InstallError, OSError) as remove_exc:
+                        rollback_errors.append(f"删除启动器目录失败: {remove_exc}")
+        # 3) 若 e 已改动 marker 则恢复事务前字节(签名保持 initial_signature 口径)
+        if marker_snapshot_path is not None and marker_bytes_before is not None:
             try:
-                _start_task()
-            except Exception:  # noqa: BLE001
-                pass
+                host_state.atomic_write_bytes(
+                    marker_snapshot_path, marker_bytes_before,
+                    before_replace=(
+                        (lambda tmp: _apply_protected_acl(tmp, _RUNTIME_ACL_SDDL)) if IS_WINDOWS else None
+                    ),
+                )
+            except Exception as restore_exc:  # noqa: BLE001
+                rollback_errors.append(f"恢复版本标识 marker 失败: {restore_exc}")
+        # 4) 拉起旧 daemon(恢复运行态); <root> DACL 保持加固不回退
+        if not task_skipped and stop_attempted:
+            try:
+                # F17: _start_task 在 schtasks /Run 非 0 时返回 False 而不抛异常, 必须显式检查返回值
+                if not _start_task():
+                    rollback_errors.append("回滚重启旧 daemon 失败(schtasks /Run 未成功)")
+            except Exception as start_exc:  # noqa: BLE001
+                rollback_errors.append(f"回滚重启旧 daemon 失败: {start_exc}")
+        if rollback_errors:
+            _write_warning_file(
+                payload, [f"安装事务回滚不完整: {err}" for err in rollback_errors],
+                extra={"rollback_errors": rollback_errors, "acl_write_probe": acl_write_probe_value},
+            )
+            print(f"[WARN] 安装事务回滚不完整: {'; '.join(rollback_errors)}", file=sys.stderr)
         raise
 
-    # ---- 提交点 = ⑤ 通过; 此后才删除更早版本目录(保留当前 + 前 1 版, D4)
+    # ---- 提交点 = e 通过; 此后才删除更早版本目录(保留当前 + 前 1 版, D4)
     deferred, residual = ([], [])
     if runtime_changed:
         keep = {new_name}
         if old_name:
             keep.add(old_name)
         deferred, residual = _cleanup_old_versions(root, keep)
-    warnings = [f"旧版本目录已登记重启后删除: {p}" for p in deferred]
+    warnings += [f"旧版本目录已登记重启后删除: {p}" for p in deferred]
     warnings += [f"旧版本目录删除失败需手工清理: {p}" for p in residual]
-    if warnings:
-        _write_warning_file(payload, warnings, extra={
-            "cleanup_deferred": deferred, "cleanup_residual": residual,
-        })
+    _write_warning_file(payload, warnings, extra={
+        "cleanup_deferred": deferred,
+        "cleanup_residual": residual,
+        "acl_write_probe": acl_write_probe_value,
+        "acl_verified": acl_verified_flag,
+    })
+    if deferred or residual:
         print(f"[WARN] 旧版本目录清理未完成, 残留需手工清理: {', '.join(warnings)}", file=sys.stderr)
     return {
         "version_changed": runtime_changed,
@@ -4024,6 +4898,8 @@ def _apply_install_tx(payload: dict) -> dict:
         "previous_version": old_name,
         "cleanup_deferred": deferred,
         "cleanup_residual": residual,
+        "acl_verified": acl_verified_flag,
+        "acl_write_probe": acl_write_probe_value,
     }
 
 
@@ -4071,20 +4947,22 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
         and installed_files == source_manifest["files"]
     )
 
-    # ① 部署新版本目录不触碰旧版本目录/固定启动器/current, 故旧 daemon 全程可继续运行;
-    # 停旧 daemon 排在 ② 切指针之后, 由提权侧事务体(_apply_install_tx)按 §03 时序执行。
+    # 1 部署新版本目录不触碰旧版本目录/固定启动器/current, 故旧 daemon 全程可继续运行;
+    # 停旧 daemon 排在 2 切指针之后, 由提权侧事务体(_apply_install_tx)按 §03 时序执行。
     daemon_was_running = _daemon_running()
     # 自带运行时缺失/损坏/版本不一致时即便宿主脚本未变也需走 apply 事务补齐(D7)
     bundle_needs_deploy = not _bundled_python_reusable(root)
-    # F35: 提权侧在 runtime_changed 或 task_changed 时都会先停旧再启新; 父侧口径对齐,
-    # 避免仅任务变更时结果摘要误报 daemon_stopped/start_attempted/started=False。
-    stop_for_change = bool(
-        not task_skipped and (runtime_changed or task_changed or bundle_needs_deploy)
-    )
+    # 顺序铁律 c: 升级侧若发现 <root>/python DACL 尚未达到 _bundled_acl_is_protected 口径,
+    # 即便版本与任务未变也需走一次提权事务完成 b/c 双验证(POSIX 短路不调 _bundled_acl_is_protected)。
+    acl_needs_harden = bool(IS_WINDOWS and not _bundled_acl_is_protected(root))
+    need_apply = bool(runtime_changed or task_changed or bundle_needs_deploy or acl_needs_harden)
+    # F35: 提权侧在 runtime_changed / task_changed / bundle / ACL 变更时都会先停旧再启新; 父侧口径对齐。
+    stop_for_change = bool(not task_skipped and need_apply)
     stopped = bool(stop_for_change and daemon_was_running)
     residuals: list[str] = []
+    acl_write_probe = ""
 
-    if runtime_changed or task_changed or bundle_needs_deploy:
+    if need_apply:
         stage = _stage_runtime_files(root, source_manifest) if runtime_changed else None
         error_path = _error_path(root)
         warning_path = _warning_path(root)
@@ -4121,12 +4999,19 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
             "python_base_prefix": str(Path(sys.base_prefix).resolve()),
             "stop_daemon": stop_for_change,
             "task_exists": task_exists,
+            "user_sid": _safe_current_user_sid(),
         }
         try:
             _invoke_apply(payload)
             warn_data = _read_warning_payload(payload)
             residuals = [str(x) for x in (warn_data.get("cleanup_deferred") or []) if isinstance(x, str)]
             residuals += [str(x) for x in (warn_data.get("cleanup_residual") or []) if isinstance(x, str)]
+            acl_write_probe = str(warn_data.get("acl_write_probe") or "")
+            if acl_write_probe == _ACL_WRITE_PROBE_DEGRADED:
+                print(
+                    f"[WARN] 当前环境不支持构造 Medium IL 令牌, ACL 写实测回退到回读等价判据({_ACL_WRITE_PROBE_DEGRADED})",
+                    file=sys.stderr,
+                )
         finally:
             if stage is not None:
                 shutil.rmtree(stage, ignore_errors=True)
@@ -4147,7 +5032,7 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
     attempted = False
     started = False
     if stop_for_change:
-        # F35: 提权侧已按 ④ 启新(仅任务变更亦然), 如实反映停启; 未拉起时尽力补启一次
+        # F35: 提权侧已按 4 启新(仅任务变更亦然), 如实反映停启; 未拉起时尽力补启一次
         attempted = True
         started = running
         if not started and state_after != "absent":
@@ -4159,6 +5044,7 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
         running = started
     if attempted and not started:
         running = _daemon_running()
+    acl_verified_value = _bundled_interpreter_acl_verified(root, spec["command"])
     return {
         "install_root": str(root),
         "runtime_dir": str(runtime_dir(root)),
@@ -4182,8 +5068,10 @@ def _install_tx_locked(root: Path, data_dir: Path, source_manifest: dict, source
         "interpreter_warning": interpreter_warning(
             spec["command"], env,
             elevated_task=not task_skipped,
-            acl_verified=_bundled_interpreter_acl_verified(root, spec["command"]),
+            acl_verified=acl_verified_value,
         ),
+        "acl_verified": acl_verified_value,
+        "acl_write_probe": acl_write_probe,
         "source_digest": source_manifest["digest"],
         "runtime_backup_residual": residuals,
     }
@@ -4203,7 +5091,8 @@ def uninstall(install_root=None, *, environ=None, purge_data: bool = False) -> d
     root = _resolve_root(install_root, env)
     if not root.exists():
         return _uninstall_without_root(root, env, purge_data=purge_data)
-    lock = host_state.FileLock(root / LOCK_FILENAME, timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
+    _ensure_work_dir_for_lock(root, effective_data_dir(root, env))
+    lock = host_state.FileLock(install_lock_path(root), timeout=INSTALL_LOCK_TIMEOUT_SECONDS)
     try:
         with lock.locked():
             return _uninstall_locked(root, env, purge_data=purge_data)
@@ -4234,6 +5123,10 @@ def _uninstall_without_root(root: Path, env, *, purge_data: bool) -> dict:
         "runtime_removed": False,
         "current_removed": False,
         "versions_removed": False,
+        "python_removed": False,
+        "python_json_removed": False,
+        "root_removed": True,
+        "root_kept_entries": [],
         "marker_removed": False,
         "active_version": None,
         "versions_kept": [],
@@ -4302,12 +5195,15 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
             f"缺少有效版本标识, 无法确认数据目录归属, 拒绝清理根外数据目录: {data_dir}",
         )
 
+    py_dir = bundled_python_dir(root)
+    py_json = bundled_python_manifest_path(root)
     # 符号链接/联接拒绝必须先于停 daemon 且无条件生效: 悬空 junction 的 exists()/is_symlink() 均为 False(F12/F24)
-    for path in (runtime, cur, versions, marker_path):
+    for path in (runtime, cur, versions, marker_path, py_dir, py_json):
         if _is_link_or_junction(path):
             raise InstallError("unsafe_path", f"拒绝删除符号链接/联接: {path}")
-    # versions 目录内链接条目预检; iterdir 的 OSError 归一为 unsafe_path(F9/F13/F26)
+    # versions 与自带 python/ 目录内链接条目预检(均先于停 daemon); iterdir 的 OSError 归一为 unsafe_path
     _assert_tree_entries_safe(versions, recursive=False)
+    _assert_tree_entries_safe(py_dir, recursive=True)
 
     task_skipped = not IS_WINDOWS
     task_state = "unsupported" if task_skipped else _require_task_state("卸载")
@@ -4322,6 +5218,8 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
         key: _path_exists_or_link(path)
         for key, path in canonical.items()
     }
+    remove_python = _path_exists_or_link(py_dir)
+    remove_python_json = _path_exists_or_link(py_json)
     delete_task = (not task_skipped) and task_state == "present"
     purge_targets = []
     if purge_data:
@@ -4331,7 +5229,7 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
 
     cleanup_deferred: list[str] = []
     cleanup_residual: list[str] = []
-    if delete_task or any(remove_flags.values()) or purge_targets:
+    if delete_task or any(remove_flags.values()) or remove_python or remove_python_json or purge_targets:
         error_path = _error_path(root)
         warning_path = _warning_path(root)
         payload = {
@@ -4345,6 +5243,8 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
             "remove_current": remove_flags["current"],
             "remove_versions": remove_flags["versions"],
             "remove_marker": remove_flags["marker"],
+            "remove_python": remove_python,
+            "remove_python_json": remove_python_json,
             "purge": bool(purge_targets),
             "data_dir": str(data_dir),
             "purge_targets": purge_targets,
@@ -4394,6 +5294,13 @@ def _uninstall_locked(root: Path, env, *, purge_data: bool) -> dict:
         "runtime_removed": remove_flags["runtime"],
         "current_removed": remove_flags["current"],
         "versions_removed": remove_flags["versions"],
+        "python_removed": bool(remove_python and not _path_exists_or_link(py_dir)),
+        "python_json_removed": bool(remove_python_json and not _path_exists_or_link(py_json)),
+        "root_removed": not _path_exists_or_link(root),
+        "root_kept_entries": (
+            sorted(str(p) for p in root.iterdir())
+            if root.is_dir() and not _is_link_or_junction(root) else []
+        ),
         "marker_removed": remove_flags["marker"] or remove_flags["versions"],
         "active_version": active_version,
         "versions_kept": kept,
@@ -4577,10 +5484,12 @@ def inspect_install(install_root=None, *, environ=None, check_task: bool = True)
                 result["task_current"] = bool(state == "present" and result["task_signature_matches"])
     # task-interpreter(§03 B3): 状态展示/告警判定的只读口径 —— 对 Windows 记录的自带解释器
     # 走同一个 _bundled_acl_is_protected 实时判 DACL, 绝不只凭路径相等判 True; POSIX 恒 False。
+    acl_verified_value = _bundled_interpreter_acl_verified(root, result["task_command"])
+    result["acl_verified"] = acl_verified_value
     result["interpreter_warning"] = interpreter_warning(
         result["task_command"] or "", env,
         elevated_task=IS_WINDOWS,
-        acl_verified=_bundled_interpreter_acl_verified(root, result["task_command"]),
+        acl_verified=acl_verified_value,
     )
     return result
 

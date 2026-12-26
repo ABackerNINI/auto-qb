@@ -16,9 +16,9 @@ steps:
   evidence: 实现任务解释器切换与告警纠偏：_task_definition 固定用 bundled_task_python(root) 并纳入 task_signature、Windows XML Command 指向自带 pythonw.exe；新增 elevated_bootstrap_python(root) 供 Windows UAC 提权子进程(自带完整可用优先, 首装回退 sys.executable 绝对路径, POSIX 维持 _apply_inprocess)；interpreter_warning 新增 acl_verified 并接进 install/inspect, 配只读 _bundled_acl_is_protected/_bundled_interpreter_acl_verified(POSIX 恒 False, 不凭路径相等免报)；POSIX 仍 task_skipped/elevated_task=False 且 marker 记录自带 bin/python3。单测 test_host_install.py 301 passed/2 skipped/150 subtests、test_host_cli.py 24 passed、test.commands host 包并集 539 passed。
   updated: 2026-12-24 03:34
 - id: root-acl
-  state: open
-  evidence: ''
-  updated: 2026-12-24 01:23
+  state: done
+  evidence: 实现安装根 ACL 加固与工作区迁移：单点 work_dir/install_lock_path(安装根/work/.install.lock)、暂存与探针假根迁入 work/ 与 sessions/；harden_layout_acl 扩展 include_root 覆盖安装根(O:BA D:P _RUNTIME_ACL_SDDL) 与 work/数据子目录(_WORK_ACL_SDDL 当前用户 SID M, data_dir 外部不动)；顺序铁律 a-e 在 _apply_install_tx(:4401) 落地(c 双验证 _verify_acl_protection 含 Medium IL 降权令牌写实测与回读，失败在注册任务前 fail-closed 报 acl_harden_failed，d/e 失败回滚任务/current/marker/守护进程但保护 DACL 不回退)；POSIX 跳过 ACL 保持 task_skipped=True；卸载 _apply_uninstall 提权侧回收 _DELETABLE_ACL_SDDL 清理受保护树并保留 work/ 锁骨架如实报 root_removed=False；本步内修复 _acl_probe_operations DACL 拒绝判定反向 bug。单测 test_host_install.py 326 passed/181 subtests、test_host_cli.py 24 passed、test.commands host 并集 564 passed/6 skipped、naming_guard 5 passed、两文件 ASCII 新增禁用符号 0。真机 UAC 实测留 verify 步骤。
+  updated: 2026-12-24 12:31
 - id: legacy-migrate
   state: open
   evidence: ''
@@ -74,5 +74,16 @@ events:
   from: ''
   to: task-interpreter 步骤实施与评审闭环：_task_definition 固定用 bundled_task_python(root) 并纳入 task_signature、Windows XML Command 指向自带 pythonw.exe、任务参数保持 [--data-dir] 不加 -I；新增 elevated_bootstrap_python(root) 供 Windows UAC 提权子进程(自带运行时可复用且 ACL 写保护核验通过才切自带解释器, 否则回退 sys.executable 绝对路径; POSIX 维持 _apply_inprocess)；interpreter_warning 新增 acl_verified 接进 install/inspect, 配只读 _bundled_acl_is_protected/_bundled_interpreter_acl_verified(POSIX 恒 False, 不凭路径相等免报)；POSIX marker 记录自带 bin/python3 且 task_skipped/elevated_task=False。评审 r1 收 13 条(唯一12/合并1)、主会话裁决 F1/F4 入池归已收编 issue 26-12-23-1809(由 root-acl 顺序铁律闭合)、其余 10 条修；r2 复评收 4 条(minor3/nit1)全修。共修 13/入池 2/blocker 0/检16:16。发现×修复对照：F2(major,提权切自带解释器需ACL门槛)→elevated_bootstrap_python 加 _bundled_acl_is_protected 门槛；F3(minor,自带解释器文件纳入写保护核验)→文件侧判无 blocked_sids 写 ACE+属主受保护, 不套用目录 D:P 禁继承; F5(major,GetSecurityDescriptorControl revision 参数)→改 DWORD*; F6(major,INHERITED_ACE 常量)→_WIN_INHERITED_ACE 改 0x10 并钉测; F7/F8(minor,LocalFree 泄漏)→两处 ConvertSidToStringSidW 后立即 LocalFree 并钉测;
     F9–F12(minor 测试缺口)→补 WinAPI 打桩/只读分支/acl_verified 接线/UAC 回退用例; F13(nit,注释笔误)→改 0x01 OBJECT_INHERIT_ACE/0x02 CONTAINER_INHERIT_ACE; F14–F16(minor 测试缺口)→补 ACL 异常回退/缺 pythonw.exe/SID LocalFree 调用计数用例；测试行为=304 passed/2 skipped/179 subtests、test.commands 542 passed、test.ascii 零新增禁用符号。
+- time: 2026-12-24 12:31
+  command: kb.step
+  step: root-acl
+  from: open
+  to: done
+- time: 2026-12-26 21:04
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: root-acl 步骤评审与修复闭环：r1 收件16/唯一15引文15/15 PASS、r2 复评收8引文8/8 PASS，共修23/入池0/blocker1(已修)/检23:23，脚本判修复后收批。发现×修复对照：F1(blocker,SDDL M非合法简称经WinAPI实测解析失败)→_WORK_ACL_SDDL_TEMPLATE 改 0x1301bf 并补不经 mock 的真实 ConvertStringSecurityDescriptorToSecurityDescriptorW 解析测试；F2(major,work 目录 ACL 路径 TOCTOU)→句柄固定身份(CreateFileW OPEN_REPARSE_POINT+GetFinalPathNameByHandleW 包含校验+SetSecurityInfo 句柄写)；F3(major,DACL 探针带 owner 变更)→仅回写原 DACL(DACL_SECURITY_INFORMATION)且只认 WinError 5 为拒绝通过；F4(major,卸载全量清扫根目录)→收敛为规范退役路径+明确宿主前缀，保留用户自建目录并如实报 root_kept_entries；F5(major,schtasks XML 编码)→_query_task_xml 按原始 bytes 解码兼容 UTF-16LE BOM 与 UTF-8 无 BOM 并补两种样本回滚测试；F6(minor,旧任务 XML 快照为空仍覆盖)→注册前 fail-closed task_register_failed；F7(minor,探针改名归位失败未记)→记 restore_rename_failed 并在提权非模拟令牌下尽力恢复；F8–F15(r1 测试缺口)→补 acl_needs_harden、data_dir==root purge 契约、prepare_work 非法载荷、python/python.json 链接拒绝、harden_layout_acl 链接守卫、Medium IL 令牌 WinAPI 失败计数、no_rename_target/dacl_oserror、卸载残留 post-commit 分支测试；F16(major,had_task_before 未区分 unknown)→改 _require_task_state
+    口径 unknown 即中止；F17/F18(minor,回滚 _start_task 返回值与 prepare_work error_path 清理)→检查返回记入 rollback_errors、error_path 进载荷并 finally 清理、按 action 区分文案；F19–F23(r2 测试缺口)→补 _set_handle_security_info 真机句柄回读、目录身份 TOCTOU、reuse 后 marker 签名对齐、卸载清扫链接/root 身份变化守卫、legacy_lock 链接与 OSError 分支测试；测试行为=test_host_install.py 355 passed/246 subtests、test.commands 593 passed、ASCII 新增禁用符号 0。真机 UAC 实测留 verify 步骤。
 hold: ''
-checksum: 16552aa2c05781afc66df925f2e0e39fbf1a31f7f18b10cb96ffa7ac2abe04b0
+checksum: 212981ba8201ca43bf0d409675dd61c3e73935ae547328a10f827f85cdca0f80
