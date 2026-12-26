@@ -2,25 +2,25 @@ key: skills-command
 topic: skills-command
 plan: memory-bank/plans/26-12-27-0233-plan-skills-command.html
 issues: []
-status: Open
+status: Done
 steps_provisional: false
 steps:
 - id: skeleton
-  state: open
-  evidence: ''
-  updated: 2026-12-27 02:33
+  state: done
+  evidence: '建包 .commands/skills: config.toml(skills.list/skills.show 均 tier=2, when≤80 字符, 无 family, note 带信息类分类) + scripts/skills.py(argparse 子命令 list/show) + README.md; commands list 默认视图二级折叠行显示「二级 2 条: skills.list skills.show」, commands list skills 展开两条 when, commands show skills.list 可展开'
+  updated: 2026-12-27 03:08
 - id: list
-  state: open
-  evidence: ''
-  updated: 2026-12-27 02:33
+  state: done
+  evidence: 'skills.list: find_repo_root 向上找 .agents/skills(退 .git); 只扫顶层 .agents/skills/*/SKILL.md 并跳过点前缀目录(非递归); YAML frontmatter name/description 必填, description 空白折叠一行且不截断; 输出 name | description | 相对路径; --grep 大小写不敏感联合匹配 name/description/path; 错误全收 stderr 汇总 rc=2; 真跑 commands run skills.list 出 26 行, --grep 测试 命中 commands/mutation-testing/ui-design 3 条; 不读 sync.toml'
+  updated: 2026-12-27 03:08
 - id: show
-  state: open
-  evidence: ''
-  updated: 2026-12-27 02:33
+  state: done
+  evidence: 'skills.show: 先按 frontmatter name、再按目录名精确匹配; 输出 ''# Skill: {name}'' + ''**Skill Root Directory:** {绝对目录}'' 两行 + 空行 + 原样 SKILL.md 全文; 找不到 rc=2 列近似候选, 重名 rc=2 列全部同名条目并提示按目录名查, 坏 frontmatter 目录按目录名查提示条目损坏; 真跑 commands run skills.show -- commands 与原文逐字一致(单测覆盖 commands/grilling)'
+  updated: 2026-12-27 03:08
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-27 02:33
+  state: done
+  evidence: 'test.one -- .commands/skills/scripts/test_skills_pkg.py → 19 passed; commands run test.commands -- .commands/skills/{config.toml,scripts/skills.py,scripts/test_skills_pkg.py,README.md} → 19 passed(收集到新增用例); doc.drift -- --files .commands/skills/README.md → 无手抄(0 处); 真跑留痕: skills.list 26 行, skills.show commands 与原文逐字一致'
+  updated: 2026-12-27 03:08
 events:
 - time: 2026-12-27 02:37
   command: kb.wrap
@@ -32,5 +32,31 @@ events:
   step: ''
   from: ''
   to: '评审 r1 自查闭合对照表: F1(minor, html:154, 引文 PASS) D8 口径与 test.commands 收集相抵 → 改「不新增闸门条目、不设守卫测试（test.commands 自动收集本包单测）」; F2(minor, html:151, 引文 PASS) D5 一级无 howto 判据 → 两条改默认 tier=2，待用出频率再升; F3(minor, html:148, 引文 PASS) D2 未记不并族判据 → 补「howto 不并的情况① 入口型不并」; F4(minor, html:160, 引文 PASS) 213 无出处 → 改 193 并注 sync 头注/实测出处; 修后 review.dispatch 判可自查闭合（增量 19 行 ≤100、未修 blocker），trailer 基 eeca78335004 · 自查 19 行'
+- time: 2026-12-27 03:08
+  command: kb.step
+  step: skeleton
+  from: open
+  to: done
+- time: 2026-12-27 03:08
+  command: kb.step
+  step: list
+  from: open
+  to: done
+- time: 2026-12-27 03:08
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-27 03:08
+  command: kb.step
+  step: show
+  from: open
+  to: done
+- time: 2026-12-27 04:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '实施落地 .commands/skills 包(config.toml + scripts/skills.py + test_skills_pkg.py + README)并收批; 评审 r1 自查闭合对照表: F1(minor, skills.py:53, 引文PASS) BOM→collect 读入 lstrip(U+FEFF)+新用例 test_bom_and_pipe_sanitized; F2(minor, skills.py:139, PASS) description 竖线→_one_line 换全角 ｜; F3(nit, config.toml:13, PASS) note 改「引擎追加到脚本 argv 末尾(script 型不写 args 占位符)」; F4(minor, plan html:86, PASS) §01 一级→二级(D5), kb.bump R2; F5(minor, skills.py:47, PASS) 补 test_find_repo_root_walks_up(向上/退 .git/SystemExit); F6(minor, skills.py:76, PASS) 坏例补 list/scalar/empty 非映射, errors 6→9; F7(minor, skills.py:136, PASS) 补 test_grep_matches_path_channel; F8(minor, skills.py:149, PASS) 补 test_show_frontmatter_name_beats_dirname; F9(minor, skills.py:184, PASS) 加 broken-extra 负例; F10(minor, skills.py:169, PASS) 加 alpho/alpha-extra 近似候选; F11(nit, skills.py:204, PASS) 加空名两例; F12(nit, skills.py:210, PASS) 补 test_show_adds_trailing_newline; 测试 test.one 24 passed / test.commands 24 passed; 增量 96 行≤100 可自查闭合, 基 0b914cf3d80f 派发 2 轮 1 自查
+    96 行'
 hold: ''
-checksum: b9375cd9735ba68023447b348df380331f05925447d9f0a379c4e8eb22b580cb
+checksum: 2fa505ec4b535dbc85dad0c34ee583e204263982deb73e55bb43dcaedfbdae9d

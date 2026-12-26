@@ -7,9 +7,9 @@
 <title>项目技能检索命令 skills.list / skills.show：给小浣熊补项目级技能目录与按需加载</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="skills-command">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-27-0233">
-<meta name="doc-updated" content="26-12-27-0251">
+<meta name="doc-updated" content="26-12-27-0410">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-27-0233-skills-command.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-15-1432-plan-ui-skills-index.html">
 <style>
@@ -76,14 +76,14 @@
 <h1>项目技能检索命令 skills.list / skills.show：给小浣熊补项目级技能目录与按需加载</h1>
 <p class="lede">本篇只回答: 小浣熊（Box-Agent）读不到项目级技能目录 <code>.agents/skills</code> —— 怎么加两条只读命令（<code>skills.list</code> / <code>skills.show</code>）把其它 harness 的「目录 → 按需正文」技能加载机制补进本项目的命令面（只读、不改 harness、不写全局目录）。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-27-0233 · <b>doc-updated</b> 26-12-27-0251 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-27-0233 · <b>doc-updated</b> 26-12-27-0410 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令（2026-12-27）· 两轮 grilling 拍板 Q1–Q8（含 Q3 / Q6 两处用户修订）
 </div>
 
 <h2><span class="no">§01</span>目标与设计原则</h2>
 <h3>目标</h3>
 <ul>
-  <li>给小浣熊会话补上<b>项目级技能</b>的可发现 + 按需正文读取：照 commands skill 的常规路径跑 <code>commands list</code> 能看到 <code>skills.list</code>（一级，带 when），跑出 <code>.agents/skills</code> 的目录（<code>name | description | 相对路径</code>），再用 <code>skills.show</code> 读某条 <code>SKILL.md</code> 全文与 Skill Root Directory。</li>
+  <li>给小浣熊会话补上<b>项目级技能</b>的可发现 + 按需正文读取：照 commands skill 的常规路径跑 <code>commands list</code> 能看到 <code>skills.list</code>（二级，D5：<code>commands list</code> 默认视图的二级折叠行可见，<code>commands list skills</code> 展开 when，待用出频率后升一级），跑出 <code>.agents/skills</code> 的目录（<code>name | description | 相对路径</code>），再用 <code>skills.show</code> 读某条 <code>SKILL.md</code> 全文与 Skill Root Directory。</li>
   <li>对齐其它 harness 的渐进披露：目录只给元数据（name + description + path），正文按需读；<code>--grep</code> 过滤。</li>
 </ul>
 <h3>设计原则（不变量）</h3>
@@ -170,6 +170,7 @@
 <ul>
   <li><span class="tag">R0 · 26-12-27-0233</span> 初版：两轮 grilling 拍板 D1–D9 后落稿（用户指令 2026-12-27「本轮只出计划」，实施待开工）。</li>
   <li><span class="tag">R1 · 26-12-27-0251</span> 评审 r1 修订(F1-F4): D5 两条改默认 tier=2 并补 howto 判据; D2 补不并族判据; D8 闸门口径改为不新增条目/不设守阵; 213→193 并注出处</li>
+  <li><span class="tag">R2 · 26-12-27-0410</span> 评审 r1 修订 F1-F10: §01 目标「一级，带 when」改二级(D5); 判据补 BOM/竖线; 单测补 5 例 + 既有例扩展</li>
 </ul>
 
 </div>
