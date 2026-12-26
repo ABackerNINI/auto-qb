@@ -1,0 +1,36 @@
+key: skills-command
+topic: skills-command
+plan: memory-bank/plans/26-12-27-0233-plan-skills-command.html
+issues: []
+status: Open
+steps_provisional: false
+steps:
+- id: skeleton
+  state: open
+  evidence: ''
+  updated: 2026-12-27 02:33
+- id: list
+  state: open
+  evidence: ''
+  updated: 2026-12-27 02:33
+- id: show
+  state: open
+  evidence: ''
+  updated: 2026-12-27 02:33
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-27 02:33
+events:
+- time: 2026-12-27 02:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '计划落稿: 两轮 grilling Q1–Q8 拍板 D1–D9（含 Q3 独立扫描 / Q6 不截断两处修订）; 只读 skills.list/skills.show 方案定稿; 本轮只出计划, skeleton/list/show/verify 四步待开工'
+- time: 2026-12-27 02:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 自查闭合对照表: F1(minor, html:154, 引文 PASS) D8 口径与 test.commands 收集相抵 → 改「不新增闸门条目、不设守卫测试（test.commands 自动收集本包单测）」; F2(minor, html:151, 引文 PASS) D5 一级无 howto 判据 → 两条改默认 tier=2，待用出频率再升; F3(minor, html:148, 引文 PASS) D2 未记不并族判据 → 补「howto 不并的情况① 入口型不并」; F4(minor, html:160, 引文 PASS) 213 无出处 → 改 193 并注 sync 头注/实测出处; 修后 review.dispatch 判可自查闭合（增量 19 行 ≤100、未修 blocker），trailer 基 eeca78335004 · 自查 19 行'
+hold: ''
+checksum: b9375cd9735ba68023447b348df380331f05925447d9f0a379c4e8eb22b580cb

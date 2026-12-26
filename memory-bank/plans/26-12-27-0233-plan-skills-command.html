@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>项目技能检索命令 skills.list / skills.show：给小浣熊补项目级技能目录与按需加载</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="skills-command">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-27-0233">
+<meta name="doc-updated" content="26-12-27-0251">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-27-0233-skills-command.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-15-1432-plan-ui-skills-index.html">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: skills-command</div>
+<h1>项目技能检索命令 skills.list / skills.show：给小浣熊补项目级技能目录与按需加载</h1>
+<p class="lede">本篇只回答: 小浣熊（Box-Agent）读不到项目级技能目录 <code>.agents/skills</code> —— 怎么加两条只读命令（<code>skills.list</code> / <code>skills.show</code>）把其它 harness 的「目录 → 按需正文」技能加载机制补进本项目的命令面（只读、不改 harness、不写全局目录）。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-27-0233 · <b>doc-updated</b> 26-12-27-0251 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令（2026-12-27）· 两轮 grilling 拍板 Q1–Q8（含 Q3 / Q6 两处用户修订）
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<h3>目标</h3>
+<ul>
+  <li>给小浣熊会话补上<b>项目级技能</b>的可发现 + 按需正文读取：照 commands skill 的常规路径跑 <code>commands list</code> 能看到 <code>skills.list</code>（一级，带 when），跑出 <code>.agents/skills</code> 的目录（<code>name | description | 相对路径</code>），再用 <code>skills.show</code> 读某条 <code>SKILL.md</code> 全文与 Skill Root Directory。</li>
+  <li>对齐其它 harness 的渐进披露：目录只给元数据（name + description + path），正文按需读；<code>--grep</code> 过滤。</li>
+</ul>
+<h3>设计原则（不变量）</h3>
+<ul>
+  <li><b>只读</b>：不写 <code>~/.office-raccoon/agent/skills/</code>、不改小浣熊 <code>skill-settings.json</code> / 内置技能；无安装 / 桥接面（D1）。</li>
+  <li><b>独立</b>：不复用 <code>scripts/sync_agent_skills.py</code> 与 <code>.agents/skills/.config/sync.toml</code> 的排除表（不读它）；与 sync 互不影响（D3）。</li>
+  <li><b>通用入口不动</b>：不在 AGENTS.md 加指针 —— AGENTS.md 是各 harness 通用入口，其它 harness 自带项目技能加载，不需要这条命令（D4）。</li>
+  <li><b>不重复</b>：不并 <code>.agents/ui-skills</code>（已有 <code>ui-design.list</code>）；不读用户级 / 内置技能源（D9）。</li>
+</ul>
+<p><b>非目标</b>：enable/disable、同名优先级、隐式触发、自动注入目录等其它 harness 的扩展项一律不做；发现面 = <code>commands list</code> 默认视图（D4/D5）。</p>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>其它 harness 的项目级技能目录（调研 2026-12-27）：</p>
+<table>
+  <tr><th>harness</th><th>项目级</th><th>用户级</th><th>要点</th></tr>
+  <tr><td>Claude Code</td><td><code>.claude/skills/</code></td><td><code>~/.claude/skills/</code></td><td>另有 enterprise / plugin 源；metadata 常驻、正文按需（渐进披露）</td></tr>
+  <tr><td>Codex CLI</td><td><code>.agents/skills/</code>（cwd → repo root 逐级）</td><td><code>~/.agents/skills/</code>、<code>/etc/codex/skills</code></td><td>同名不合并；symlink 可用；初始清单封顶 2% 上下文或 8000 字符</td></tr>
+  <tr><td>VS Code / GitHub Copilot</td><td><code>.github/skills/</code>、<code>.claude/skills/</code>、<code>.agents/skills/</code></td><td><code>~/.copilot/skills/</code>、<code>~/.claude/skills/</code>、<code>~/.agents/skills/</code></td><td><code>chat.agentSkillsLocations</code> 可再加目录</td></tr>
+  <tr><td>Cursor</td><td><code>.agents/skills/</code>、<code>.cursor/skills/</code></td><td><code>~/.agents/skills/</code>、<code>~/.cursor/skills/</code></td><td>monorepo 子目录按子树生效</td></tr>
+  <tr><td>CodeBuddy CLI（本仓已接）</td><td><code>.codebuddy/skills/</code>（sync 脚本从 <code>.agents/skills</code> junction）</td><td><code>$CODEBUDDY_CONFIG_DIR/skills</code></td><td>另有 <code>$CODEBUDDY_SESSION_SKILL_DIRS</code></td></tr>
+</table>
+<p><b>小浣熊（Box-Agent 桌面端）</b>：技能源全部在 profile 下（<code>~/.office-raccoon/agent/skills</code>、<code>connectors/skills</code>、<code>plugins/…</code>、<code>builtin-skills/&lt;命名空间&gt;</code>、expert），<b>没有</b> cwd / 项目级扫描；项目侧只自动注入 <code>AGENTS.md</code>（Project Startup Context）。</p>
+<ul>
+  <li>本会话实测：<code>list_skills("")</code> → 0 个；<code>get_skill("memory-bank")</code> → <code>Required Skill 'memory-bank' is not found.</code>；<code>get_skill("code-engineering")</code> → disabled（<code>skill-settings.json</code> 的 <code>disabledSkillNames</code> 禁了 18 个内置）。</li>
+  <li>项目 <code>.agents/skills</code> 有 26 个 <code>SKILL.md</code>（description 合计约 8,030 字符），小浣熊看不到。</li>
+  <li>现状只有两条差路：逐个 <code>read_file</code> 读 26 个文件（无目录、不知有什么）；或手工装进小浣熊全局用户目录（全局生效、机器特定，且 agent 命令沙箱里新建 junction 失效 —— 坑档 <code>sandbox-junction-sync-agent-skills-py-junction</code>）。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<ul>
+  <li>新增包 <code>.commands/skills/</code>：<code>config.toml</code> + <code>scripts/skills.py</code>（+ <code>scripts/test_skills_pkg.py</code>）+ 包内 <code>README.md</code>。</li>
+  <li>两条独立 task id（不设 family；D2）：</li>
+</ul>
+<table>
+  <tr><th>id</th><th>tier</th><th>调用</th><th>行为</th></tr>
+  <tr><td><code>skills.list</code></td><td>2</td><td><code>commands run skills.list [-- --grep &lt;词&gt;]</code></td><td>扫 <code>.agents/skills</code> 顶层含 <code>SKILL.md</code> 的目录（跳过点前缀目录），每个技能一行 <code>name | description | 相对路径</code>；description 空白折叠成一行、<b>不截断</b>（D6）；<code>--grep</code> 大小写不敏感、联合匹配 name / description / path；frontmatter 缺 / 坏 → stderr 汇总全部错误 + rc=2，不静默跳过</td></tr>
+  <tr><td><code>skills.show</code></td><td>2</td><td><code>commands run skills.show -- &lt;name&gt;</code></td><td>先按 frontmatter <code>name</code>、再按目录名精确匹配；输出 <code># Skill: &lt;name&gt;</code> + <code>**Skill Root Directory:** &lt;绝对目录&gt;</code> + 原样 <code>SKILL.md</code> 全文；找不到或重名 → rc=2，stderr 列近似候选，不猜（D7）</td></tr>
+</table>
+<ul>
+  <li><b>发现路径</b>：两条默认都是二级（D5）；<code>commands list</code> 默认视图的二级折叠行显示两个 id，<code>commands list skills</code> 或 <code>list --all</code> 可展开两条 <code>when</code>。AGENTS.md 不加（D4）。待用出频率后再把 <code>skills.list</code> 升一级。</li>
+  <li><b>与其它 harness 的对应</b>：catalog = 其启动注入的 name + description 清单；<code>skills.show</code> = 其按需读取 <code>SKILL.md</code>；<code>Skill Root Directory</code> 行 = 小浣熊内置技能提示格式。</li>
+  <li><b>边界</b>：独立扫描（D3）—— 只认 <code>.agents/skills/&lt;dir&gt;/SKILL.md</code>，不读 <code>.config/sync.toml</code>，不碰 <code>scripts/sync_agent_skills.py</code>，不写用户目录。</li>
+</ul>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <tr><th>步骤 id</th><th>内容</th><th>验收判据</th></tr>
+  <tr><td><code>skeleton</code></td><td>建 <code>.commands/skills/</code> 包：<code>config.toml</code>（<code>skills.list</code> / <code>skills.show</code> 均 tier=2、<code>when</code> ≤80 字符、无 family）、<code>scripts/skills.py</code> 入口（argparse 子命令 list / show）、包内 <code>README.md</code>（用法 / 判据 / 边界；命令写法只用 <code>commands run skills.list</code> 形态，防 <code>doc.drift</code> 判红）</td><td><code>commands list</code> 默认视图二级折叠行出现 <code>skills.list</code> <code>skills.show</code>；<code>commands list skills</code> 可展开（两条 when）；<code>commands show skills.list</code> 可展开；入口可跑</td></tr>
+  <tr><td><code>list</code></td><td>实现 <code>skills.list</code>：仓库根探测（向上找 <code>.agents/skills</code>，同 <code>list_ui_skills.py</code> 的 find_repo_root）；只扫 <code>.agents/skills/*/SKILL.md</code> 顶层（跳过点前缀目录）；解析 YAML frontmatter（<code>name</code> / <code>description</code> 必填）；description 空白折叠一行；输出 <code>name | description | 相对路径</code>；<code>--grep</code> 联合过滤；错误收集后 stderr 汇总、rc=2</td><td><code>commands run skills.list</code> 出 26 行；<code>--grep 测试</code> 命中预期子集；坏 frontmatter 用例 rc=2 且不静默跳过；全程不读 sync.toml</td></tr>
+  <tr><td><code>show</code></td><td>实现 <code>skills.show</code>：frontmatter <code>name</code> → 目录名精确匹配；重名 / 找不到 rc=2 列近似候选；输出 <code># Skill: &lt;name&gt;</code> + <code>**Skill Root Directory:** &lt;绝对目录&gt;</code> + 原样 <code>SKILL.md</code> 全文</td><td><code>commands run skills.show -- commands</code> 等抽 2–3 条与原文逐字一致；未知名 rc=2 带候选；重名场景 rc=2</td></tr>
+  <tr><td><code>verify</code></td><td>包内单测 <code>.commands/skills/scripts/test_skills_pkg.py</code>（<code>test.commands</code> 收集面 = <code>.commands</code> + <code>.agents/skills/commands</code>）+ 真跑验收；用 tmp 根覆盖 list / show / 坏 frontmatter / 重名</td><td><code>commands run test.one -- .commands/skills/scripts/test_skills_pkg.py</code> 全绿；<code>commands run test.commands</code> 收集到新增用例；真跑输出留痕（list 26 条 / show 对照）</td></tr>
+</table>
+<p>不动面（全程）：AGENTS.md、<code>scripts/sync_agent_skills.py</code>、<code>.agents/skills/.config/sync.toml</code>、<code>~/.office-raccoon/agent/</code>。</p>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无 —— 两轮 grilling 全部收敛（Q1–Q8，含 Q3 / Q6 两处修订）；结论见 §06。本计划只出方案，实施待用户显式开工。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <tr><th>编号</th><th>结论</th><th>来源</th></tr>
+  <tr><td>D1</td><td>只做只读面（<code>skills.list</code> + <code>skills.show</code>）；不做 <code>~/.office-raccoon/agent/skills</code> 的安装 / 桥接面（全局副作用 + 命令沙箱 junction 坑）</td><td>grilling Q1 · 2026-12-27</td></tr>
+  <tr><td>D2</td><td>新包 <code>.commands/skills/</code>；两条独立 task id（<code>skills.list</code> / <code>skills.show</code>），不做族命令 —— 不并族判据：howto「不并的情况」① 入口型命令不并（<code>skills.list</code> 是唯一入口门，规程 / 命令清单直接点名独立 id）</td><td>Q2 · 评审后补判据</td></tr>
+  <tr><td>D3</td><td>独立扫描：<code>.agents/skills</code> 顶层含 <code>SKILL.md</code> 的目录、跳过点前缀；<b>不复用</b> sync 排除表、不读 <code>.agents/skills/.config/sync.toml</code>、不改 <code>scripts/sync_agent_skills.py</code></td><td>Q3 · 用户修订</td></tr>
+  <tr><td>D4</td><td>不在 AGENTS.md 加指针（通用入口；其它 harness 不需要）</td><td>Q4 · 用户</td></tr>
+  <tr><td>D5</td><td>两条均默认 tier=2（howto 升一级只有「规程常规路径点名」或「用出频率」两种；D4 不加 AGENTS.md、尚无出频率，均不满足）；待用出频率后把 <code>skills.list</code> 升一级。评审 F2 修订</td><td>Q5 · 评审后修订</td></tr>
+  <tr><td>D6</td><td><code>skills.list</code> 不截断全量输出 + <code>--grep</code> 过滤；「每条截 200 字符」提议已撤回（Codex / Claude Code 的 listing 预算针对每轮常驻目录，不适用按需命令）</td><td>Q6 · 用户质询后修订</td></tr>
+  <tr><td>D7</td><td><code>skills.show</code>：frontmatter name 优先 → 目录名精确匹配；输出 <code># Skill</code> + Skill Root Directory + 原样全文；找不到 / 重名 rc=2 + 近似候选</td><td>Q7</td></tr>
+  <tr><td>D8</td><td>验收 = 包内单测 + 真跑；不新增闸门条目、不设守卫测试（<code>test.commands</code> 会随 <code>.commands/skills/**</code> 改动自动收集本包单测）</td><td>Q8 · 评审后修订</td></tr>
+  <tr><td>D9</td><td>不并 <code>.agents/ui-skills</code>（继续用 <code>ui-design.list</code>）；不读用户级 / 内置技能源</td><td>Q3</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ul>
+  <li><b>顶层扫描混入嵌套 / 体积型子树</b>（<code>scripts/sync_agent_skills.py</code> 头注：整棵挂上去会带进 193 个 autoclaw 设计预设挤上下文；<code>.agents/ui-skills/autoclaw-design-capability</code> 下实测 193 个 <code>SKILL.md</code>）→ 只扫一层 <code>.agents/skills/*/SKILL.md</code>、跳过点前缀；将来要排除，另立 skills 自己的机制（D3），不借 sync 配置。</li>
+  <li><b>frontmatter 坏数据</b> → 收集全部错误、stderr 汇总、rc=2；坏条目不进 <code>skills.list</code> 输出，不静默跳过。</li>
+  <li><b>同名 / 歧义</b> → <code>skills.show</code> 重名即 rc=2 列候选，不自动选。</li>
+  <li><b>一级上限与 when 守卫</b>：一级现 26 条（上限 40），<code>skills.list</code> 的 <code>when</code> 写成 ≤80 字符短句。</li>
+  <li><b>doc.drift</b>：包内 README 只写 <code>commands run skills.list</code> 形态，不抄命令本体。</li>
+  <li><b>发现面单一</b>：不加 AGENTS.md（D4）→ 唯一入口是 <code>commands list</code> 默认视图；若以后发现不了，再议。</li>
+  <li><b>超时</b>：只读扫 26 个文件很快，<code>timeout = 60</code>；超时按失败计。</li>
+</ul>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-27-0233</span> 初版：两轮 grilling 拍板 D1–D9 后落稿（用户指令 2026-12-27「本轮只出计划」，实施待开工）。</li>
+  <li><span class="tag">R1 · 26-12-27-0251</span> 评审 r1 修订(F1-F4): D5 两条改默认 tier=2 并补 howto 判据; D2 补不并族判据; D8 闸门口径改为不新增条目/不设守阵; 213→193 并注出处</li>
+</ul>
+
+</div>
+</body>
+</html>
