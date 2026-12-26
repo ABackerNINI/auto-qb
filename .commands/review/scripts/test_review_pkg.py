@@ -39,7 +39,7 @@
 - ReviewDispatchTest 派遣单生成(review_dispatch, 计划 26-11-29-0639 B2): 两面目录建好(control/ + r<N>/inbox/) / 三份基线落盘(manifest 存在性集合+逐文件 sha256、status 路径+逐脏文件 blob 指纹 R/B 标记、cache 全树快照且排除本批 control/·本 run inbox/·本 run brief-*.md) / `CONTROL-MANIFEST <a12>/r<N> <64hex>` 行格式且哈希==manifest 全表内容 / 单内三钉 BASE/TIP/CONTROL 与 base_hash/head 逐行、分支态三态(含 origin 不可达时 PROBE offline + TIP -)、零发现必须交 []、inbox 绝对路径、裸 python 自检行(整条命令行含脚本绝对路径且无 uv run) / 新开 run 不复用旧轮(闭合上一轮后第二次 dispatch 建 r2, r1 inbox 原样) / 开新轮前置校验(issue 26-12-05-0528): 最新轮「非 void 且无 post」拒开 rc=2 且失败行点名轮次·post 态并给两条出路(等交件走 post→ingest / 先 verify post 闭合它)、零副作用(台账字节与 runs 不变、不建 r2、snapshot.json 条目数不变 —— code-review 评审 C2: pack 副作用必须排在拒开校验之后) / 显式 --base ≠ anchor_commit 时按 base 批键定位台账拒开(code-review 复评 r2 C2: 早期口径对齐权威 + pack 后权威锚点解析后再只读兜底, 早批未闭合轮不再漏判) / post=pass、post=unverified、已 void 三种闭合态放行开新轮 / post=anomaly 拒开(与 counts 闸同口径) / anomaly 且 void 未落时 verify post 补落 void(rc=1, 文案「已作废该轮」)后 dispatch 可开 r2 / kind 只剩 review/rereview 且逐字写入台账与派遣单(定点核验已并入复评, 计划 26-12-13-1355 D6) / --kind verify rc=2 提示改用 rereview 且零副作用(不建批目录) / 预置 20 个旧批目录后裁剪到 20(最旧删、本批恒保留、被裁目录的 ledger 不再被任何命令解析) / 用法与契约错误 rc=2 且零副作用(不留批目录、不改台账) / verify 的用法与环境错误 rc=2 四例(未 dispatch 跑 pre/post、缺 --phase、非法 --control-manifest)均带下一步 / 敏感面与 pack、闸门同一个扫描函数(D11: 已跟踪只报新增行、未跟踪全文带行号、路径词大小写不敏感、文档与记账目录不扫)
 - ReviewDispatchPreTest verify pre(临时真仓 + 本地 bare 当远端, 零网络): 远端未推进 PASS 且 verify.pre=pass / 落后远端 STOP / offline「无法核实」rc=0 且文案为「离线不算态翻转」不见「分支态翻转」并记 unverified / 派遣 offline -> 现在 remote 只打 note 不判翻转 / 本地态 ref 不存在 PASS / 态翻转(派遣 local -> 现在 remote) STOP / HEAD≠单上 head STOP / base_hash≠单上值 STOP; HEAD 与 base_hash 两个 STOP 用例断言 verify 仍为空、void 为 false; 需重派的三例(派遣 offline 后转 remote / 本地态 / 态翻转)先 void 上一轮再开新轮(开新轮前置)
 - ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且同时写 void(rc=1) / 判红原子写 void(无 .tmp 残留) / D10 开工自检退役: 未传 --control-manifest 时缺省读另存的 sidecar 锚照常 PASS / sidecar 内容损坏(非 64 位小写 hex)rc=1「外部锚损坏」不写 void(code-review 评审 F1) / 锚与 sidecar 都缺才 STOP / 缺 pre 文件或 pre 首行 STOP 不再影响 post(只看越界与探针) / 探针离线记 unverified 且 counts 能出数 / 判红仍优先且越界路径必打印 / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
-- OpenRoundBatch2Test 开轮命令(计划 26-12-13-1355 第 2 批 D1/D3/D5/D7/D13): 自带 pack 现算基哈希与面数、不带 --faces 时按固定表定面且 派发 K 写进台账(超 400 行派 2 个)、--faces 仍是覆盖口、缺 snapshot 自建 / 另存 manifest.sha256 与 stdout 锚同值 / --seam 加接缝终审段(只跨批接缝不重评)/ 复评轮自动落 brief-rereview.md / 修复后 selfcheck 直接打印带 `· 自查` 的 trailer 且过提交闸门 / 复评后 close 打印带 `· 复评后修` 不带自查的 trailer / 首轮修 blocker 或超阈值改开 rereview 轮(带 brief) / 本地态落后给不可核实不判红 / void 轮残留 blocker+pass+fix 不计入 trailer 的 blocker 数(自查闭合 trailer blocker=0 且过闸, code-review 评审 C1) / 复评后又修 blocker 经 cmd_dispatch 整链开 r3 rereview 带 brief 不发 trailer(评审 F2) / 离线探针下 selfcheck trailer 带「· 落后 不可核实」rc=0 不判红(评审 F3)
+- OpenRoundBatch2Test 开轮命令(计划 26-12-13-1355 第 2 批 D1/D3/D5/D7/D13): 自带 pack 现算基哈希与面数、不带 --faces 时按固定表定面且 派发 K 写进台账(超 400 行派 2 个)、--faces 仍是覆盖口、缺 snapshot 自建 / 另存 manifest.sha256 与 stdout 锚同值 / --seam 加接缝终审段(只跨批接缝不重评)/ 复评轮自动落 brief-rereview.md / 修复后 selfcheck 直接打印带 `· 自查` 的 trailer 且过提交闸门 / 复评后 close 打印带 `· 复评后修` 不带自查的 trailer / 首轮修 blocker / 超自查阈值 / 批涨过 400 行派发不足(26-12-25-0949 尺寸规则)改开 rereview 轮(带 brief) / 本地态落后给不可核实不判红 / void 轮残留 blocker+pass+fix 不计入 trailer 的 blocker 数(自查闭合 trailer blocker=0 且过闸, code-review 评审 C1) / 复评后又修 blocker 经 cmd_dispatch 整链开 r3 rereview 带 brief 不发 trailer(评审 F2) / 离线探针下 selfcheck trailer 带「· 落后 不可核实」rc=0 不判红(评审 F3)
 - ReviewFinalizeTest finalize 收轮命令端到端(review_dispatch cmd_finalize, 第3批 收轮命令与留痕): dispatch + inbox 交件后不传 --control-manifest 读 sidecar 走完整链、counts 出五值 + 全闭合打印整行 Review: trailer(含 基/落后/轮)+ 收批提示且 trailer 过提交闸门 / inbox 无 pre 文件仍成功(D10 缺 pre 不作废) / 缺任一契约面 findings 即 rc=1 + 作废重派 + 落 void + 无 trailer(点名缺的文件名与下一步) / 对象变经 post 判红由 finalize 转作废重派且无 trailer / 改过处置(by=agent)重跑得最终 trailer 且处置不被 ingest 覆盖
 - CrossBatchIntegrationTest B1×B2 端到端接缝(不手捏 runs/verify): 真 dispatch --faces 正确性 -> verify post(缺省读另存锚) -> inbox 写两条引用真实源码行的 findings -> review_handoff ingest -> 断言 runs.r1 的 kind/faces/verify.post 原样保留、findings 带 verdict -> counts 输出真实条数(检 2/2 / 轮 1); 负向: ingest 后手改 verify.post=anomaly -> counts rc=1(证明 counts 真读 B2 写的状态)
 """
@@ -2033,6 +2033,49 @@ class AfterFixResolveTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._resolve(1, 5, False, limit=-1)
 
+    def test_size_rule_forces_rereview_when_batch_grew_past_limit(self):
+        """尺寸规则(26-12-25-0949 方案 D): 开轮时 ≤400 行合法派 1 面, 现算批涨过 400 —— 无论处在修复
+        循环哪一段一律补派一轮复评, 需求面数按现算固定表; 覆盖已够或批 ≤400 不触发, 边界与开轮固定表
+        同一侧(400 不触发, 401 触发)。"""
+        dest, reason = self._resolve(1, 5, False, total_lines=500, max_dispatch=1)
+        self.assertEqual(dest, self.mod.DEST_REREVIEW)
+        self.assertIn("批现算 500 行 > 上限 400", reason)
+        self.assertIn("最多派 1 面", reason)
+        self.assertIn("尺寸驱动补派", reason)
+        self.assertEqual(self._resolve(1, 5, False, total_lines=500, max_dispatch=2)[0], self.mod.DEST_SELFCHECK)
+        self.assertEqual(self._resolve(1, 5, False, total_lines=400, max_dispatch=1)[0], self.mod.DEST_SELFCHECK)
+        self.assertEqual(self._resolve(1, 5, False, total_lines=401, max_dispatch=1)[0], self.mod.DEST_REREVIEW)
+
+    def test_size_rule_overrides_close_after_rereview(self):
+        """尾部长大是旧口径的死锁点(26-12-25-0949): 复评后按封顶判 close 直接放行, 闸门按提交时行数要
+        派发 ≥2 —— 尺寸规则在这一段同样生效, 把去向改判复评补派; 与 blocker 同命中时尺寸规则先行。"""
+        dest, reason = self._resolve(2, 10, False, total_lines=800, max_dispatch=1)
+        self.assertEqual(dest, self.mod.DEST_REREVIEW)
+        self.assertIn("尺寸驱动补派", reason)
+        dest, reason = self._resolve(2, 10, True, total_lines=800, max_dispatch=1)
+        self.assertEqual(dest, self.mod.DEST_REREVIEW)
+        self.assertIn("尺寸驱动补派", reason)
+
+    def test_size_rule_demand_follows_fixed_table(self):
+        """需求面数与开轮固定表同源(dispatch_faces 单点): >400 不敏感 2 面, >400 且敏感 3 面 ——
+        max 派发差一面都算不足。"""
+        self.assertEqual(self._resolve(1, 5, False, total_lines=800, sensitive=True, max_dispatch=2)[0],
+                         self.mod.DEST_REREVIEW)
+        self.assertEqual(self._resolve(1, 5, False, total_lines=800, sensitive=True, max_dispatch=3)[0],
+                         self.mod.DEST_SELFCHECK)
+
+    def test_size_rule_inputs_must_come_in_pairs(self):
+        """total_lines 与 max_dispatch 成对给(poka-yoke): 只给一个、负行数、覆盖 <1 都是接线错误,
+        直接 ValueError 不猜。"""
+        with self.assertRaises(ValueError):
+            self._resolve(1, 5, False, total_lines=500)
+        with self.assertRaises(ValueError):
+            self._resolve(1, 5, False, max_dispatch=2)
+        with self.assertRaises(ValueError):
+            self._resolve(1, 5, False, total_lines=-1, max_dispatch=1)
+        with self.assertRaises(ValueError):
+            self._resolve(1, 5, False, total_lines=500, max_dispatch=0)
+
     def test_destination_and_state_constants(self):
         """去向三种取值 / 事实状态四种: pack 去向行按它们分支, 改名即红。"""
         self.assertEqual(
@@ -2048,6 +2091,24 @@ class AfterFixResolveTest(unittest.TestCase):
         handoff_source = HANDOFF_SCRIPT.read_text(encoding="utf-8")
         self.assertRegex(handoff_source, r"from review_content import \([^)]*\bFACTS_COLLECTED\b")
         self.assertNotIn('FACTS_COLLECTED = "', handoff_source)
+
+
+class MaxDispatchRunsTest(unittest.TestCase):
+    """max_dispatch_runs(review_handoff, 26-12-25-0949 方案 D): 各非 void 轮派发最大值, trailer 与去向判定共用。"""
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load_handoff()
+
+    def test_max_over_live_rounds(self):
+        runs = {"r1": {"派发": 1}, "r2": {"派发": 3}, "r3": {"派发": 9, "void": True}}
+        self.assertEqual(self.mod.max_dispatch_runs(runs), 3)  # void 轮不顶数
+        self.assertEqual(self.mod.max_dispatch_runs({"r1": {"派发": 2}, "r2": {"派发": 2}}), 2)
+
+    def test_faces_fallback_floor_and_none(self):
+        self.assertEqual(self.mod.max_dispatch_runs({"r1": {"faces": ["正确性", "安全"]}}), 2)  # 缺 派发 退 faces 长度
+        self.assertEqual(self.mod.max_dispatch_runs({"r1": {}}), 1)  # 都缺退 1
+        self.assertIsNone(self.mod.max_dispatch_runs({}))
+        self.assertIsNone(self.mod.max_dispatch_runs({"r1": {"void": True}}))  # 只有作废轮
 
 
 TRACE_SCRIPT = Path(__file__).with_name("check_review_trace.py")
@@ -2464,6 +2525,24 @@ class PackDestinationLineTest(unittest.TestCase):
             mod.SELFCHECK_LINE_LIMIT = limit
         return mod.selfcheck_line(record, facts)
 
+    def test_size_rule_overrides_destination_line(self):
+        """尺寸规则(26-12-25-0949 方案 D)在 pack 去向行: 批涨过 400 且派发不足改判复评, 原因带实数;
+        覆盖已够不改判; 复评后的尾部长大同样改判(不受封顶)。直调不传新参 = 旧口径, 规则不参与。"""
+        record = self._record()
+        mod = _load_snapshot()
+        cnt = _load_content()
+        line = mod.selfcheck_line(record, (cnt.FACTS_COLLECTED, 1, 0), total=500, max_dispatch=1)
+        self.assertIn("去向: 复评一轮(已收 1 轮; 批现算 500 行 > 上限 400", line)
+        self.assertIn("尺寸驱动补派", line)
+        self.assertIn("review.dispatch --kind rereview", line)
+        ok = mod.selfcheck_line(record, (cnt.FACTS_COLLECTED, 1, 0), total=500, max_dispatch=2)
+        self.assertIn("去向: 可自查闭合", ok)  # 覆盖已够: 原判定不变
+        tail = mod.selfcheck_line(record, (cnt.FACTS_COLLECTED, 2, 0), total=800, max_dispatch=1)
+        self.assertIn("去向: 再核一轮(已收 2 轮; 批现算 800 行", tail)  # 尾部长大同样改判
+        self.assertIn("尺寸驱动补派", tail)
+        legacy = self._line(record, (cnt.FACTS_COLLECTED, 2, 0))
+        self.assertIn("去向: 复评后收批", legacy)  # 不传新参 = 旧口径
+
     # ---- 端到端: 真 pack + 手写台账
 
     def test_first_round_line_unchanged(self):
@@ -2540,7 +2619,7 @@ class PackDestinationLineTest(unittest.TestCase):
         line = self._pack()
         self.assertEqual(
             line,
-            "增量: 120 行(阈值 100) -> 自查通道: 不适用(已复评, 去向只看有没有再修 blocker) -> "
+            "增量: 120 行(阈值 100) -> 自查通道: 不适用(已复评, 去向看有没有再修 blocker 或尺寸补派) -> "
             "去向: 复评后收批(已收 2 轮, 复评后未再修 blocker) -> "
             "发现修完填对照表直接收批, trailer 不带 `· 自查`",
         )
@@ -2571,7 +2650,7 @@ class PackDestinationLineTest(unittest.TestCase):
         line = self._pack()
         self.assertEqual(
             line,
-            "增量: 5 行(阈值 100) -> 自查通道: 不适用(已复评, 去向只看有没有再修 blocker) -> "
+            "增量: 5 行(阈值 100) -> 自查通道: 不适用(已复评, 去向看有没有再修 blocker 或尺寸补派) -> "
             "去向: 再核一轮(已收 2 轮; 复评后又修了 blocker) -> 下一步: commands run review.dispatch --kind rereview",
         )
 
@@ -2958,7 +3037,7 @@ class TraceDecideTest(unittest.TestCase):
             self.assertIn("形状不对", why)
 
     def test_round_and_dispatch_coexist_passes(self):
-        """`· 轮` 与 `· 派发` 同现且值均合法 -> 放行(形状组合: 轮=修复轮数与派发=首轮派遣正交, D7/F4)。"""
+        """`· 轮` 与 `· 派发` 同现且值均合法 -> 放行(形状组合: 轮=修复轮数与派发=各非 void 轮最大值正交, 26-12-25-0949 方案 D)。"""
         ok, _ = self._decide(800, "Review: S3 · 800 行 · blocker 0 · 修 1 · 入池 1 · 检 2/2 · 基 a1b2c3d4e5f6 · 派发 2 · 轮 2\n")
         self.assertTrue(ok)
 
@@ -6271,6 +6350,62 @@ class OpenRoundBatch2Test(_DispatchFixture):
         faces2 = self.ledger()["runs"]["r2"]["faces"]
         self.assertEqual(faces2, ["正确性", "测试缺口"])  # 只超行数不敏感
         self.assertEqual(self.ledger()["runs"]["r2"]["派发"], 2)
+
+    def test_size_growth_after_round_forces_dispatch_rereview(self):
+        # 26-12-25-0949 方案 D: 首轮 2 行批合法派 1 面, 收轮后批涨过 400 —— 修复后去向改判复评补派,
+        # 复评轮按现算固定表派 2 面并把 派发 K 写进台账(生成器取各轮最大值后即可过闸门)。
+        self._round(1, findings=[])
+        (self.root / "src" / "big.py").write_text("".join(f"v{i} = {i}\n" for i in range(450)), encoding="utf-8")
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[note] 去向: 复评一轮", proc.stdout)
+        self.assertIn("派发不足", proc.stdout)
+        self.assertFalse(any(l.startswith("Review: ") for l in proc.stdout.splitlines()), "补派开轮不发 trailer")
+        runs = self.ledger()["runs"]
+        self.assertEqual(runs["r2"]["kind"], "rereview")
+        self.assertEqual(runs["r2"]["faces"], ["正确性", "测试缺口"])
+        self.assertEqual(runs["r2"]["派发"], 2)
+
+    def test_size_rule_overrides_close_when_growth_comes_after_last_rereview(self):
+        # 尾部长大(26-12-25-0949 死锁点): r1/r2 都在 ≤400 行开轮(各派 1 面), 复评后批才涨过 400 ——
+        # 旧口径判「复评后收批」直接放行, 闸门按提交时行数要 派发 ≥2, 死锁; 尺寸规则改判复评补派。
+        self._round(1, findings=[self._finding("blocker", 1, "line one")])
+        (self.root / "src" / "app.py").write_text(
+            (self.root / "src" / "app.py").read_text(encoding="utf-8") + "blocker fix\n", encoding="utf-8"
+        )
+        proc = self.dispatch()  # 修了 blocker -> 复评 r2(小批, 1 面)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(self.ledger()["runs"]["r2"]["kind"], "rereview")
+        self.assertEqual(self.ledger()["runs"]["r2"]["派发"], 1)
+        anchor = self.anchor(proc)
+        post = self.verify("post", "--control-manifest", anchor)
+        self.assertEqual(post.returncode, 0, post.stdout + post.stderr)
+        (self.root / "src" / "big.py").write_text("".join(f"v{i} = {i}\n" for i in range(450)), encoding="utf-8")
+        proc2 = self.dispatch()  # rounds=2 + 批现算 453 行: 旧口径给 close, 尺寸规则改判复评
+        self.assertEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
+        self.assertIn("[note] 去向: 复评一轮", proc2.stdout)
+        self.assertIn("派发不足", proc2.stdout)
+        runs = self.ledger()["runs"]
+        self.assertEqual(runs["r3"]["kind"], "rereview")
+        self.assertEqual(runs["r3"]["faces"], ["正确性", "测试缺口"])
+        self.assertEqual(runs["r3"]["派发"], 2)
+
+    def test_trailer_dispatch_k_is_max_over_live_rounds(self):
+        # 26-12-25-0949 方案 D: 派发 K = 各非 void 轮最大值 —— 首轮 1 面、复评补派 3 面 -> trailer 记 3
+        proc = self.dispatch()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        ledger = self.ledger()
+        ledger["runs"]["r1"]["派发"] = 1
+        ledger["runs"]["r2"] = {
+            "kind": "rereview", "faces": ["正确性", "安全", "测试缺口"], "派发": 3,
+            "void": False, "verify": {"post": "pass"},
+        }
+        self.ledger_path.write_text(json.dumps(ledger, ensure_ascii=False), encoding="utf-8")
+        trailer = _load_handoff().build_trailer(self.root, self.a12)
+        self.assertIn("· 派发 3 ·", trailer)
+        ledger["runs"]["r2"]["void"] = True  # void 轮不顶数: 退回 r1 的 1
+        self.ledger_path.write_text(json.dumps(ledger, ensure_ascii=False), encoding="utf-8")
+        self.assertIn("· 派发 1 ·", _load_handoff().build_trailer(self.root, self.a12))
 
     def test_seam_flag_adds_final_section(self):
         proc = self.dispatch("--seam")

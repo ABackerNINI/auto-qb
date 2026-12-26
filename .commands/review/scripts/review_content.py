@@ -749,7 +749,10 @@ def resolve_after_fix(
     blocker_fixed: bool,
     limit: int,
     *,
-    blocked: str | None = None
+    blocked: str | None = None,
+    total_lines: int | None = None,
+    sensitive: bool = False,
+    max_dispatch: int | None = None,
 ) -> tuple[str, str]:
     """修复后的去向判定 -> (去向, 原因)。四种情形, 以已收轮数分两段:
 
@@ -759,6 +762,14 @@ def resolve_after_fix(
     - 已收 ≥ 2 轮(复评之后): 没再修 blocker -> DEST_CLOSE(复评后的发现修完直接收批, trailer 不带
       自查字段); 又修了 blocker -> DEST_REREVIEW(再核一轮)。这一段不看行数: 封顶只约束非 blocker
       的发现, blocker 修复不受限。
+
+    尺寸规则(26-12-25-0949 方案 D)先于上面两段: 给了 total_lines(现算批行数)时, 批 > TIER_LINE_LIMIT
+    且已有非 void 轮最多派发面数(max_dispatch)< dispatch_faces(现算行数, 敏感) 的需求面数 ->
+    DEST_REREVIEW, 不受「复评封顶一轮」约束(先例: blocker 修复不受封顶)。开轮时 ≤400 行合法派 1 面
+    的批, 提交前涨过 400 就是「对最终批派发不足」—— 出路是流程补派(复评轮按现算固定表派面), 不是
+    闸门放行或手改 trailer; 需求面数与开轮固定表同源(dispatch_faces 单点), 敏感面翻新同样抬需求。
+    total_lines 与 max_dispatch 必须成对给: 只给一个是接线错误, 直接 ValueError, 不猜覆盖;
+    都不给 = 旧调用面(单测直调), 规则不参与。
 
     fixed_lines = 自首轮评审快照累计的修复行数; None = 不可判定(按不能自查处理, 不猜)。
     blocked = 快照层面与行数无关的否决原因(触红线: 行数合规也不能自查); 给了就当不能自查, 只在首轮后
@@ -770,6 +781,17 @@ def resolve_after_fix(
         raise ValueError(f"去向判定要求已收轮数 ≥ 1, 收到 {rounds}")
     if limit < 0 or (fixed_lines is not None and fixed_lines < 0):
         raise ValueError(f"行数不能为负: fixed_lines={fixed_lines!r}, limit={limit!r}")
+    if (total_lines is None) != (max_dispatch is None):
+        raise ValueError("total_lines 与 max_dispatch 必须成对给(规模与覆盖缺一不可)")
+    if total_lines is not None:
+        if total_lines < 0 or max_dispatch < 1:
+            raise ValueError(f"行数/覆盖不合法: total_lines={total_lines!r}, max_dispatch={max_dispatch!r}")
+        need = len(dispatch_faces(total_lines, sensitive))
+        if total_lines > TIER_LINE_LIMIT and max_dispatch < need:
+            return DEST_REREVIEW, (
+                f"批现算 {total_lines} 行 > 上限 {TIER_LINE_LIMIT}, 已有轮最多派 {max_dispatch} 面 "
+                f"< 固定表需求 {need} 面 —— 尺寸驱动补派(不受复评封顶约束)"
+            )
     if rounds > 1:
         if blocker_fixed:
             return DEST_REREVIEW, "复评后又修了 blocker"

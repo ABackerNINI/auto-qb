@@ -98,6 +98,7 @@ from review_handoff import (  # noqa: E402
     cmd_counts,
     cmd_ingest,
     ledger_facts,
+    max_dispatch_runs,
 )
 from review_pack import (  # noqa: E402
     DEFAULT_WINDOW, _load_gate_lines, _match_rule, _resolve_root, anchor_commit, run_pack,
@@ -710,12 +711,23 @@ def _behind_count(root: Path, branch: str, tip: str, probe: str) -> int | None:
     return int(proc.stdout.decode("ascii", "replace").strip() or "0")
 
 
-def _destination(root: Path, anchor12: str, info: dict, behind: int | None) -> tuple[str | None, str | None]:
-    """修复后去向(D7) -> (去向, trailer 或 None)。
+def _destination(
+    root: Path,
+    anchor12: str,
+    info: dict,
+    behind: int | None,
+    *,
+    total: int | None = None,
+    sensitive: bool = False,
+    max_dispatch: int | None = None,
+) -> tuple[str | None, str | None]:
+    """修复后去向(D7 + 26-12-25-0949 尺寸规则) -> (去向, trailer 或 None)。
 
     selfcheck / close 给出整行 trailer, 调用方只打印不开新轮; rereview 给出 (DEST_REREVIEW, None),
     调用方据此开复评轮(即便用户传的是 --kind review)。未收轮、没有台账、台账不可读、工作区无修复
-    都给 (None, None): 不下结论, 按普通开轮处理(fail-closed)。
+    都给 (None, None): 不下结论, 按普通开轮处理(fail-closed)。total/sensitive/max_dispatch 是尺寸
+    规则的输入(run_pack 现算的批规模与敏感面 + 台账各非 void 轮最大派发), 成对传给 resolve_after_fix;
+    不传 = 旧口径(单测直调), 规则不参与。
     """
     state, rounds, blocker_fix = ledger_facts(root, anchor12)
     if state != FACTS_COLLECTED:
@@ -727,7 +739,10 @@ def _destination(root: Path, anchor12: str, info: dict, behind: int | None) -> t
         return None, None
     red = info.get("red") or []
     blocked = f"本批触红线: {', '.join(red[:3])}" if red else None
-    dest, _reason = resolve_after_fix(rounds, inc, blocker_fix > 0, SELFCHECK_LINE_LIMIT, blocked=blocked)
+    dest, _reason = resolve_after_fix(
+        rounds, inc, blocker_fix > 0, SELFCHECK_LINE_LIMIT, blocked=blocked,
+        total_lines=total, sensitive=sensitive, max_dispatch=max_dispatch,
+    )
     if dest == DEST_SELFCHECK:
         return dest, build_trailer(root, anchor12, selfcheck_lines=inc, behind=behind)
     if dest == DEST_CLOSE:
@@ -820,14 +835,18 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     # 落后笔数在打印 trailer 时现算(D8); 本地态/离线给「不可核实」, 不判红。
     if kind == "review":
         behind = _behind_count(root, branch, tip, probe)
-        dest, trailer = _destination(root, anchor12, pack.get("info") or {}, behind)
+        dest, trailer = _destination(
+            root, anchor12, pack.get("info") or {}, behind,
+            total=total, sensitive=bool(pack["sensitive"]),
+            max_dispatch=max_dispatch_runs(peek.get("runs") or {}),
+        )
         if trailer is not None:
             print("去向: 修复后收批(不发新派遣单)")
             print(trailer)
             print("提示: 把上面 Review: 整行逐字写进提交信息; 落后笔数为信息字段, 不判红")
             return 0
         if dest == DEST_REREVIEW:
-            print("[note] 去向: 复评一轮(修了 blocker 或超自查阈值), 改开 rereview 轮")
+            print("[note] 去向: 复评一轮(修了 blocker / 超自查阈值 / 批涨过 400 行派发不足), 改开 rereview 轮")
             kind = "rereview"
 
     # 人数与面由脚本定(D3): dispatch_faces 固定表, --faces 只作覆盖口; 派发 K 写进台账供 trailer 用

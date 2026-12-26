@@ -443,6 +443,19 @@ def ledger_facts(root: Path, anchor12: str) -> tuple[str, int, int]:
     return round_facts(ledger)
 
 
+def max_dispatch_of(root: Path, anchor12: str) -> int | None:
+    """读台账取各非 void 轮派发最大值(26-12-25-0949 方案 D, 去向尺寸规则的覆盖输入)。
+
+    与 ledger_facts 同款软读取: 台账不在/空壳给 None(没有活轮), 读不出/结构损坏也给 None —— pack 是
+    提示面不走 _die; None 一旦与 total_lines 一起传进 resolve_after_fix 会被「成对」校验拦下, 调用方
+    只在 facts 已收时才把两者一起传(fail-closed 不另设通道)。
+    """
+    ledger = _ledger_for_facts(_ledger_path(root, anchor12))
+    if ledger is None:
+        return None
+    return max_dispatch_runs(ledger.get("runs") or {})
+
+
 # --------------------------------------------------------------------------- ingest
 
 
@@ -931,6 +944,28 @@ def counts_of(ledger: dict) -> tuple[int, int, int, int, int]:
     return fixing, pooled, passed, total, rounds
 
 
+def max_dispatch_runs(runs: dict) -> int | None:
+    """各非 void 轮拓扑派遣数的最大值(26-12-25-0949 方案 D); 没有非 void 轮给 None。
+
+    每轮取 `派发`(int ≥ 1), 缺省退 faces 长度, 再退 1 —— 与旧 build_trailer 对 r1 的取值规则同型,
+    取样从「冻结的 r1」改为「全部活轮取最大」: 首轮 ≤400 行合法派 1 面、之后批涨过 400 的批, 复评
+    补派轮的派发如实计入(生成器按台账现算, 闸门按提交时行数核下界, 口径注释见 check_review_trace
+    「派发 K」节)。void 轮不顶数(与 counts_of 同口径: 作废轮的派遣没有产出有效覆盖)。
+    """
+    best = None
+    for key, run in (runs or {}).items():
+        if _run_no(key) < 0 or not isinstance(run, dict) or run.get("void"):
+            continue
+        value = 1
+        raw = run.get("派发")
+        if isinstance(raw, int) and raw >= 1:
+            value = raw
+        elif isinstance(run.get("faces"), list) and run["faces"]:
+            value = len(run["faces"])
+        best = value if best is None else max(best, value)
+    return best
+
+
 def build_trailer(
     root: Path,
     anchor12: str,
@@ -944,8 +979,9 @@ def build_trailer(
 
     字段与提交闸门(check_review_trace.decide)逐一对齐: `<N> 行` = 闸门实算口径(锚点→工作树,
     numstat_batch + untracked_batch), blocker = 过检且处置 fix 的 blocker 条数, 修/入池/检P/T/轮 =
-    counts_of; `· 基` = batch_base_hash; `· 派发 K` = 首轮拓扑派遣数(台账 runs.r1, 修复轮不计入,
-    缺省退 faces 长度); `· 轮 R` 缺省 1。信息字段: `· 自查 <N> 行`(可自查闭合) /
+    counts_of; `· 基` = batch_base_hash; `· 派发 K` = 各非 void 轮拓扑派遣数的最大值
+    (max_dispatch_runs, 26-12-25-0949 方案 D; 缺省退 faces 长度再退 1); `· 轮 R` 缺省 1。信息字段:
+    `· 自查 <N> 行`(可自查闭合) /
     `· 复评后修 <N> 行`(复评后收批, 不判红) / `· 落后 <N>`(现算落后笔数, behind=None 记不可核实)。
 
     打印这条命令 = 收批命令, 落后笔数在打印时现算(D8), 随 trailer 进 git 历史; 本地分支无远端时
@@ -969,13 +1005,7 @@ def build_trailer(
     untracked_lines, _, _ = untracked_batch(root, gen)
     batch_total = batch_lines + untracked_lines
     base_hash = batch_base_hash(root, base)
-    first_run = ledger["runs"].get("r1")
-    dispatch_k = 1
-    if isinstance(first_run, dict):
-        if isinstance(first_run.get("派发"), int) and first_run["派发"] >= 1:
-            dispatch_k = first_run["派发"]
-        elif isinstance(first_run.get("faces"), list) and first_run["faces"]:
-            dispatch_k = len(first_run["faces"])
+    dispatch_k = max_dispatch_runs(ledger.get("runs") or {}) or 1
     parts = [
         f"Review: {scope} · {batch_total} 行 · blocker {blocker} · 修 {fixing} · 入池 {pooled} · "
         f"检 {passed}/{total_findings} · 基 {base_hash} · 派发 {dispatch_k} · 轮 {max(rounds, 1)}",

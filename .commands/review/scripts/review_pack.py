@@ -154,6 +154,13 @@ def _round_facts(root: Path, anchor: str) -> tuple[str, int, int]:
     return ledger_facts(root, anchor[:12].lower())
 
 
+def _max_dispatch(root: Path, anchor: str) -> int | None:
+    """本批台账各非 void 轮的派发最大值(26-12-25-0949 尺寸规则的覆盖输入), 与 _round_facts 同款局部 import。"""
+    from review_handoff import max_dispatch_of
+
+    return max_dispatch_of(root, anchor[:12].lower())
+
+
 # --------------------------------------------------------------------------- pack
 
 
@@ -333,7 +340,10 @@ def run_pack(root: Path, base_arg: str | None, *, fmt: bool = True) -> dict:
     # review_content.resolve_after_fix(批级敏感面不再否决自查)。
     # 放在预警行之后: 快照捕获失败也先让两条必看预警输出, 且去向行与敏感面行相邻可对账。
     info = record_pack(root, base, base_hash, sensitive_hits, red_hits)
-    print(selfcheck_line(info, _round_facts(root, base)))
+    print(selfcheck_line(
+        info, _round_facts(root, base),
+        total=total, sensitive=bool(sensitive_hits), max_dispatch=_max_dispatch(root, base),
+    ))
     if warn_hits:
         print(f"警告清单: {'; '.join(warn_hits)}")
     if excluded:

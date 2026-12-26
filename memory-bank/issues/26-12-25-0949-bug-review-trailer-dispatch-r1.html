@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-25-0949-review-trailer-dispatch-r1.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="build_trailer 的 派发 只取首轮 r1，与闸门 &gt;400 行要求 派发 ≥ 2 自相矛盾">
 <meta name="issue-summary" content="批在首轮后涨过 400 行时 trailer 恒写 派发 1 被提交闸门判红，且无补派/重开口径，只能手改 trailer">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-25-0949-bug-review-trailer-dispatch-r1</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-25 09:49</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">review</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -191,6 +191,7 @@ Review: 代码配置 · 2001 行 · blocker 1 · 修 35 · 入池 0 · 检 35/35
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
   <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
   <ul>
+    <li><strong>方案 D（2026-12-26 复验后采纳实施：K 改派生 + 去向判定补尺寸规则）</strong>：① <code>build_trailer</code> 的 <code>dispatch_k</code> 改为各非 void 轮派发数的最大值（<code>max_dispatch_runs</code>，void 不顶数），与台账「计数一律现算派生」哲学对齐 —— 修/入池/检/轮五值全是全台账现算，冻结 r1 的 K 是唯一异类；② <code>resolve_after_fix</code>（pack 去向行与 dispatch 判去向的单点）补尺寸规则：现算批 &gt; <code>TIER_LINE_LIMIT</code> 且已有轮 max 派发 &lt; <code>dispatch_faces(现算行数, 敏感)</code> 需求 → 去向 = 复评（按现算固定表派面），尺寸驱动不受「复评封顶一轮」约束（先例：blocker 修复不受封顶）；③ 闸门口径注释 supersede 1240-F4，F4 的防稀释目标改由「台账 r1 留痕 + 补派真实成本」承担，口径从「首轮就派够」改为「对最终批派够，欠账由流程补」。理由：B 的「改写 r1 派发记录」伪造过程事实，与台账信任模型（控制面哈希/void/越界判红）自相矛盾；A/C 只改 K 不解决尾部长大（最后一轮复评后批再跨 400，去向行按封顶判 close，无人再开轮）的死锁，承重改动在去向判定。零新命令、零台账回改。</li>
     <li><strong>方案 A（改口径，生成器取各轮最大值）</strong>：<code>build_trailer</code> 的 <code>dispatch_k</code> 改为各非 void 轮 <code>派发</code> 的最大值。代价：与现行设计口径（check_review_trace.py:170-171「首轮拓扑派遣数，修复轮不计入」）相悖，需同步改注释与测试面，且削弱「首轮就派够」的约束（补派轮能顶数）。</li>
     <li><strong>方案 B（守住首轮口径，补硬闸 + 出口）</strong>：与现行设计一致——开轮后现算批行数 &gt; <code>TIER_LINE_LIMIT</code> 且 <code>runs.r1.派发 &lt; 2</code> 时，<code>review.dispatch</code> / <code>review.pack</code> 拒出 trailer 并明确要求补派，同时给一个可执行的「重开批次 / 改写 r1 派发记录」命令（本轮查过，现无此出口）。代价：多一条命令面与守卫；好处是死锁变成可执行出口，手改 trailer 的口子被堵住。</li>
     <li><strong>方案 C（折中，保留首轮事实）</strong>：闸门 <code>&gt;CEILING</code> 判据认「各轮派发最大值」，<code>build_trailer</code> 同步输出该值，另加信息字段 <code>· 首轮派发 &lt;K&gt;</code> 保留首轮事实。代价同 A（口径要改），但审计信息不丢。</li>
@@ -202,11 +203,13 @@ Review: 代码配置 · 2001 行 · blocker 1 · 修 35 · 入池 0 · 检 35/35
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-25 09:49 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-26 — 复验通过（见下）并实施方案 D（代码 + 测试 + config note；状态随 task 步骤级联翻转）</li>
+    <li>2026-12-26 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>未认领，待开工时按 §04 锚点复验。</p>
+  <p>2026-12-26 复验（只读，本仓 HEAD 393de671）：按 §04 锚点逐项核对全部属实 —— build_trailer 只读 runs.r1（review_handoff.py:972-978）、闸门按提交时实算行数要 派发 ≥2（check_review_trace.py:425-431，CEILING=TIER_LINE_LIMIT=400）、dispatch_faces 固定表只在开轮取样（review_content.py:712-723）、命令包无一能重开批次或改写 runs.r1（config.toml）、测试面只钉闸门侧无 build_trailer 分歧场景用例；移植副本三脚本仅 3/1/1 行本地化差异，三个函数逐字节一致。证据三/四的两条手写 trailer 经 git 历史逐字核实（5ab12454fa2b「派发 2 · 轮 3」、e6fcfd1c「派发 3 · 轮 6」，前者 parent 确为台账锚点 a902ff886139）；台账目录 .review-cache/findings/{5ab12454fa2b, a902ff886139}/ 已被裁剪无法盘上重放，不影响代码级证明。设计意图四文档链：容量实验（发现数 ∝ 派发次数）→ 0441 D1（闸门只核「至少多派一次」）→ 1240 D7/F4（派发 K 刻意保持首轮口径防稀释）→ 1355 D3/D14（不拆批 + trailer 由命令生成）—— 分裂点确为取样时点，「开轮 ≤400 合法派 1 面、之后涨过 400」的第三类批两个设计都没给落点。</p>
   <h3>修复后补充</h3>
-  <p>待修。修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>2026-12-26 实施方案 D（与建议 B 不同，改道理由见 §06 方案 D，原三案保留）：<code>review_content.resolve_after_fix</code> 加 total_lines/sensitive/max_dispatch 三参（成对校验 poka-yoke，不合法直接 ValueError），尺寸规则先行于两段判定；新助手 <code>review_handoff.max_dispatch_runs</code>（各非 void 轮派发最大值，缺省退 faces 长度再退 1）+ 读盘面 <code>max_dispatch_of</code>，<code>build_trailer</code> 的 dispatch_k 改为派生值；两个调用方（review_dispatch._destination、review_snapshot.selfcheck_line）接线现算规模/敏感面/覆盖；闸门口径注释 supersede 1240-F4 并写明理由。验证：review 包测试 <strong>381 passed + 81 subtests</strong>（基线 371+81 全绿；新增 10 例：尺寸规则四态与边界 400/401、需求面数随敏感面抬到 3、total/max_dispatch 成对校验、max_dispatch_runs 含 void 排除与退路、trailer 派生 K 含 void 不顶数、pack 去向行改判、集成两条 —— 首轮后涨批与复评后尾部长大均改判复评补派且新轮 派发=2）。</p>
 </section>
 
 <footer>

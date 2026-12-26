@@ -280,7 +280,7 @@ def _channel_text(fact: str, inc: int | None, blocked: str | None, rereviewed: b
     """去向行的自查资格段(`增量: … -> 自查通道: …`): 只陈述事实, 不含去留结论(结论由去向段给)。"""
     limit = SELFCHECK_LINE_LIMIT
     if rereviewed:
-        return f"{fact} -> 自查通道: 不适用(已复评, 去向只看有没有再修 blocker)"
+        return f"{fact} -> 自查通道: 不适用(已复评, 去向看有没有再修 blocker 或尺寸补派)"
     if inc is None:
         return f"{fact} -> 自查通道: 关闭"  # 增量不可判定: 自查无从核对(哪种原因见前面的文案)
     if blocked is not None:
@@ -290,11 +290,20 @@ def _channel_text(fact: str, inc: int | None, blocked: str | None, rereviewed: b
     return f"{fact} -> 自查通道: 允许(≤{limit} 行且未触红线)"
 
 
-def selfcheck_line(info: dict, facts: tuple[str, int, int]) -> str:
+def selfcheck_line(
+    info: dict,
+    facts: tuple[str, int, int],
+    *,
+    total: int | None = None,
+    sensitive: bool = False,
+    max_dispatch: int | None = None,
+) -> str:
     """pack 输出面的去向行: 增量与自查资格的事实 + 修复后的去向。
 
     facts = review_handoff.ledger_facts 的返回 (状态, 已收轮数, 最新一轮 blocker 修复条数), 由 review_pack
     取好传进来(本模块不能 import review_handoff, 见模块头)。去向判定走 review_content.resolve_after_fix;
+    total/sensitive/max_dispatch 是尺寸规则的输入(26-12-25-0949: 批涨过 400 行且已有轮派发不足固定表
+    需求 -> 复评补派), review_pack 以现算值传入, 直调不传 = 旧口径(规则不参与)。
     没有已收的轮就不下结论(fail-closed):
     - 首轮记录且台账里没有已收的轮: 与从前一样给首轮行(首批首轮之前);
     - 其余没有已收的轮(没开过轮 / 最新一轮未收件): 事实照打, 去向待定, 先收轮;
@@ -313,7 +322,10 @@ def selfcheck_line(info: dict, facts: tuple[str, int, int]) -> str:
         fact, inc, blocked = "增量: 不可用(本批无首轮快照, 缓存被重建过)", None, None
     if state == FACTS_UNREADABLE:
         return f"{_channel_text(fact, inc, blocked, False)} -> 台账不可读, 去向待定(修好台账后重跑 pack)"
-    dest, reason = resolve_after_fix(rounds, inc, blocker_fix > 0, SELFCHECK_LINE_LIMIT, blocked=blocked)
+    dest, reason = resolve_after_fix(
+        rounds, inc, blocker_fix > 0, SELFCHECK_LINE_LIMIT, blocked=blocked,
+        total_lines=total, sensitive=sensitive, max_dispatch=max_dispatch,
+    )
     head = _channel_text(fact, inc, blocked, rounds > 1)
     if dest == DEST_SELFCHECK:
         return (f"{head} -> 去向: 可自查闭合(已收 {rounds} 轮, {reason}) -> "
