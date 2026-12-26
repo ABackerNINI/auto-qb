@@ -1,4 +1,4 @@
-53bedffb00f3ac9c0cead4f1b543c59e31629f866f6b858502e0ce72a87f3f01  THIRD-PARTY-NOTICES.md
+df4fa42c195c68c47a626dab8209adcbf4e5a9faf88fe3a52fd910d14c6262e3  THIRD-PARTY-NOTICES.md
 46eef3101da70852ec7af026e09d485ccee81813331c8c6052d39344443b83da  downloads/CLIUtils-CLI11-v2.7.2.tar.gz
 3c27b58ac47dbefec0c98addcdf679f7e8a09c76372d8d57299e417eba3c9695  downloads/biojppm-c4core-v0.6.0.tar.gz
 ad4337d468c5f5d8624651bdc2900f7fe601c83fc3cff669dc972bf8634af4e9  downloads/biojppm-rapidyaml-v0.16.0.tar.gz
@@ -12,6 +12,7 @@ d8862955c6d74e5846b3f580b1605d2428b11d97a410d86e2fb13e857cd3a744  downloads/gabi
 9faee63c5288908333aeaed390fd9b78b2c4c5dfb6d8f452e54dea03938fc39a  downloads/msys2-mingw-w64-x86_64-pkgconf-1~2.5.1-1-any.pkg.tar.zst
 16a1729511b553314bed8d9af6d52ae4489007c35a6b4752205869f321963d9d  downloads/msys2-msys2-runtime-3.6.5-1-x86_64.pkg.tar.zst
 4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187  downloads/nlohmann-json-v3.12.0.tar.gz
+303efabe8349b54ff0cb01e2b90d95a5df818680aaa203961d71b0d99a4673ea  downloads/simdjson-simdjson-v5.5.0.tar.gz
 3010a100f6f819ae2c1da79cd4da52f1d3764432d528deafb745e3cea73993d0  downloads/spdlog-backport-3541.patch
 4f0be3aa4e0b877dbb020eb66083fe491063d3d6860ee57e72c8053dc752f19a  downloads/spdlog-backport-3543.patch
 9de44ef21c61ed0ab09d2f3d3ee31fb3d51b7c2926c6da4623f409df8ba2f510  downloads/yhirose-cpp-httplib-v0.72.0.tar.gz

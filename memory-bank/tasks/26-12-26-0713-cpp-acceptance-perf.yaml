@@ -75,5 +75,15 @@ events:
   step: ''
   from: ''
   to: '评审闭合 r2(正确性面): 收 3 条 minor, 修 3 / 入池 0 / 检 3/3 / 轮 1. 修复: F1 删拷贝只拦左值/const 拷贝, 按值返回靠移动/复制消除仍会编过 -> A5 与批次 1 改为接口签名清单守卫; F2 A1「入库后清空」与共享记录出生即 const 冲突 -> 统一改「构造共享记录前清空」(A1 行/D6); F3 补 QbReadPort::torrents_info() 与 SyncResult::torrents 为 qB 载荷边界保留按值. 去向=可自查闭合(累计修复 68 行 ≤ 100). 另: r1 因可评面含 .box-agent 运行期文件、指纹变化作废, 已将 .box-agent/ 加本地 .git/info/exclude, 重开 r2. trailer: Review: 代码配置 · 24 行 · blocker 0 · 修 3 · 入池 0 · 检 3/3 · 基 adf8545596c1 · 派发 1 · 轮 1 · 自查 68 行 · 落后 0'
+- time: 2026-12-27 01:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '环境资源包配置(批次2离线快照前置): simdjson 5.5.0 源码归档放入 vendor/vcpkg-offline/downloads 并补 SHA256SUMS(61 项); vcpkg 工具包缓存就位; Docker 容器面与测试 qB 56589/56590 恢复; cpp.verify 干净重建全绿'
+- time: 2026-12-27 01:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 自查闭合对照表: F1(minor, src-cpp/vendor/vcpkg-offline/SHA256SUMS:15, 引文逐字校验 PASS) 新增 simdjson 归档只补进 SHA256SUMS 而 THIRD-PARTY-NOTICES.md 许可表未同步登记 -> 已在 THIRD-PARTY-NOTICES.md 许可表补 simdjson 5.5.0 行(许可 (Apache-2.0 OR MIT) AND BSL-1.0 AND BSD-3-Clause, 归档 simdjson-simdjson-v5.5.0.tar.gz)并补许可细分说明, 同步更新 SHA256SUMS 第 1 行 THIRD-PARTY-NOTICES.md 哈希(61 项校验通过), cpp.doctor 刷新 snapshot sha 后 --check 绿; 增量 5 行<=100 且无 blocker/无敏感面 -> 自查通道允许; 计数 修 1 / 入池 0 / 检 1/1 / 轮 1 / 基 301611006954'
 hold: ''
-checksum: ba15ddef5065d8601938cf1f7213b6e4ef5837a3b0391d56b20b8174c15a4b12
+checksum: 57eeb5609265d034ed1de1502662a39c483f094280d7463e0ead659811f1dd88

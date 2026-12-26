@@ -21,8 +21,11 @@
 | cpp-httplib | 0.72.0 | MIT | `yhirose-cpp-httplib-v0.72.0.tar.gz` |
 | brotli | 1.2.1 | MIT | `google-brotli-v1.2.1.tar.gz` |
 | nlohmann-json | 3.12.0 (port-version 2) | MIT | `nlohmann-json-v3.12.0.tar.gz` |
+| simdjson | 5.5.0 | (Apache-2.0 OR MIT) AND BSL-1.0 AND BSD-3-Clause | `simdjson-simdjson-v5.5.0.tar.gz` |
 
 上述组件均属 MIT / BSD / BSL 宽松许可；正式发行包需随附对应上游版权与许可全文（以源码归档内 LICENSE 为准）。`installed/x64-windows/bin/` 内的运行期 DLL（`brotlicommon.dll`、`brotlidec.dll`、`brotlienc.dll`、`fmt.dll`、`spdlog.dll`）即由上表同源归档编译产出，许可与对应上游一致；`brotli` 的 Brotli 源码及其 CMake 封装另含 BSD-3-Clause / MIT 声明，详见 `share/*/copyright` 与上游 LICENSE。
+
+`simdjson` 的许可由多部分组成：主体 `LICENSE`（Apache-2.0）与 `LICENSE-MIT`（MIT），`src/to_chars.cpp` 含 Zmij 声明（MIT 或 BSL-1.0），`include/simdjson/nonstd/string_view.hpp` 为 BSL-1.0，`include/simdjson/internal/instruction_set.h` 为 BSD-3-Clause；完整文本见源码归档内对应文件。
 
 ## 构建期工具与辅助 port（不入发行包）
 
