@@ -1,0 +1,19 @@
+# 本工具目录的行尾规则。本文件整体压过根目录 .gitattributes 对本目录的匹配，
+# 所以在这里写全：目录级规则在前，例外（.cmd/.bat、二进制、vendor）在后，后写的生效。
+* text=auto eol=lf
+
+# Windows 批处理必须 CRLF（cmd 会把 LF 拆错行），与根目录规则同一条理由
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# 二进制显式标注，防 text=auto 误判（照抄根目录四行）
+*.png binary
+*.ico binary
+*.pdf binary
+*.mp4 binary
+
+# 入库的第三方源码进出都不做行尾转换：blob 与工作区都等于上游字节，
+# 将来上游 blob 带 CRLF 也不会在 git add 时被归一（见 vendor/README.md）
+vendor/** -text
+# vendor/README.md 是手工维护的第一方文件，不适用上一条：行尾照目录规则归一成 LF
+vendor/README.md text eol=lf

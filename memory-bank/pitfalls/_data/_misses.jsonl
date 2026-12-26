@@ -101,3 +101,10 @@
 {"query": "管道属主", "class": "ops", "time": "2026-12-26T07:40:41+08:00"}
 {"query": "编辑坑档 yaml 后条目解析失败, 建索引时被跳过, kb.find 检索不到", "class": "kb", "time": "2026-12-26T07:42:28+08:00"}
 {"query": "改完坑档后 kb.check 全绿但新触发词检索不到", "class": "kb", "time": "2026-12-26T09:06:14+08:00"}
+{"query": "MSVC cl.exe 编译失败或工具链找不到", "class": "backend", "time": "2026-12-27T03:13:46+08:00"}
+{"query": "cmake 配置或构建 C++ 工程失败", "class": "backend", "time": "2026-12-27T03:13:47+08:00"}
+{"query": "C++ 构建产物或链接运行库出问题", "class": "backend", "time": "2026-12-27T03:13:48+08:00"}
+{"query": "需要管理员权限或 UAC 提权失败", "class": "backend", "time": "2026-12-27T03:13:49+08:00"}
+{"query": "Windows 服务安装或 ETW 会话创建被拒绝", "class": "backend", "time": "2026-12-27T03:13:49+08:00"}
+{"query": "vendored 第三方库或离线依赖快照校验失败", "class": "backend", "time": "2026-12-27T03:13:50+08:00"}
+{"query": "修复后重跑 review.finalize 会把已改掉的引文判成幻觉引文 REFUTE", "class": "ops", "time": "2026-12-27T04:44:39+08:00"}

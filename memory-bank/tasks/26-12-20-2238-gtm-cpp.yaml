@@ -56,5 +56,31 @@ events:
   step: ''
   from: ''
   to: 'review(第二笔, 坑档批): 正确性单面 r1, 发现 5 条(major 1/minor 3/nit 1), 引文 5/5 通过, 全部相关; 对照表(位置/修法): F1 L20 major 新档的处置与旧档 ops/review-ingest-rerun-after-fix-refute 的 fix 第三四条互斥, 删除新档, 复发记到旧档; F2 L1 minor 本条是已记坑的复发而非新坑, 对旧档 kb.pit recur 并写明没命中原因; F3 L20 minor 规则写成无条件不再跑 finalize, 随新档删除而消解(旧档 fix 本就限定为旧轮); F4 L24 minor 引文出处写错, 随新档删除而消解; F5 L22 nit 守阵理由自相矛盾, 随新档删除而消解; 修 4/入池 0/检 5/5/轮 1, 增量 77 行自查闭合; 测试行为: 纯知识库文档批, kb.pit check 与 kb.check 通过'
+- time: 2026-12-27 03:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '开工首日验证第3项(本机 GetAdaptersAddresses 直连前缀实况): 4 张有地址的网卡(以太网 192.168.1.122/24 与 IPv6 稳定地址 /64、临时地址 /128; VMnet8 192.168.110.1/24; VMnet1 192.168.245.1/24; 回环), 无 VPN/TAP 适配器, 无 /0 或短于阈值的单播前缀, IPv6 全球单播前缀长度只报 64 或 128 从不报 0 —— P2 默认(IPv4 短于 /8、IPv6 短于 /16 忽略)在本机成立; 两个设计约束带进采集服务: 直连前缀集合必须由全部单播地址或 FirstPrefix 列表汇总(临时地址单条是 /128, 只取一个地址会丢真正的 /64), GAA 的 FirstGatewayAddress 全为空(要默认路由得读路由表); 探针另发现本机 CMake 4.0 + VS 2022 首次 configure 的 try-compile 偶发 MSB6006/0xC0000043 共享冲突, 重跑一次即过, Ninja+vcvars64 是已验证替代, Windows SDK 在 D:\Windows Kits\10; 探针件在仓库外临时目录, 未入仓库'
+- time: 2026-12-27 03:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '实施前裁定(用户 2026-12-27): §05 待拍板 P1-P4 四项全按推荐默认(P1 覆盖率门槛首轮实测后定, 留 0.8-1.0 点余量只升不降; P2 IPv4 短于 /8、IPv6 短于 /16 的直连前缀忽略; P3 从 GTM 导入全部历史日; P4 服务装在 C:\Program Files\global-traffic-monitor-cpp\); 真机验证口径: 需要管理员的环节(首日验证第 1/4 项、装服务、受控传输落桶、与 GTM 对账)由用户在场点 UAC 确认, 本会话 shell 未提权; 长测安排: 本轮不跑 2 小时验收采集与 24 小时驻留, acceptance 步骤的这两项与实验件 tools/etw-lan-bucket 的移除(D28: 验收通过后才移除)留到长测通过之后; 全程在本地分支 agentZcode/gtm-cpp 上分批本地提交, CI 的 Windows 构建只能推送后核实'
+- time: 2026-12-27 04:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '开工首日验证第2项(GitHub Windows runner 工具链, 查 actions/runner-images 镜像清单): windows-2022 与 windows-2025 均自带 VS Enterprise 2022 17.14(MSVC 14.44 工具集)、CMake 3.31.6、Ninja 1.13.2, OpenCppCoverage 不自带, 需在 CI job 里 choco 补装; 实施中新增两项裁定(用户 2026-12-27): 一是 C++ 行覆盖率维持 gtm-cpp 计划 D17(CI 补装 OpenCppCoverage, 门槛按 P1 首轮实测后定), 12-24 的 cpp-core-rewrite 计划 O2 否决 OpenCppCoverage 只当作 src-cpp 自己的取舍, 两份计划各补一行互相说明; 二是四个第三方库以源码平铺入 vendor/ 并单独成一笔提交(评审口径: 与上游发行版逐文件一致 + 许可齐全), 评审闸门 review_content.py 无排除面、平铺源码全部计入可评行的事实照单接受; 普查另确认 cpp/ 命令包硬绑 src-cpp 建不了新工具目录、.gitattributes 无 exe 规则、GTM 实际 5078 行'
+- time: 2026-12-27 05:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'skeleton 批a(第三方库源码入库): tools/global-traffic-monitor-cpp/vendor/ 平铺四个库共 42 个文件, 与上游逐文件 blob 一致, 并在仓库外用 /MT /std:c++20 编译验证可独立使用(WIL 不需要; 构建须定义 UNICODE/_UNICODE、开 /utf-8、对外部头静默告警): krabsetw(上游无 tag, 钉 master 提交 d71d74e, 与实验件 tools/etw-lan-bucket 的 vendored 头文件同源且未打补丁, MIT)、cpp-httplib v0.72.0、nlohmann/json v3.12.0、doctest v2.5.3(均 MIT); vendor/README.md 记录来源、提交号、逐文件 blob 与 sha256、核对脚本(累计失败可判红)与升级步骤; 工具目录 .gitattributes 定行尾规则(目录级 LF, .cmd/.bat CRLF, 四类二进制标 binary, vendor/** -text 且 vendor/README.md 归一 LF); 登记进 src-cpp/vendor/vcpkg-offline/THIRD-PARTY-NOTICES.md 新节并重算 SHA256SUMS 自身行; 新增离线守卫 src-cpp/tests/tools/test_gtm_cpp_vendor_integrity.py(README 两张表对工作区字节、行尾属性、暂存区与 HEAD 的 blob、符号链接、许可登记行、表格数字自洽), 经新 task id test.cpp-vendor 接进本地提交闸门(路径匹配行)与 CI 双 OS job; test.full 全绿(见 kb.baseline)'
+- time: 2026-12-27 05:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review(skeleton 批a): 三面 r1(正确性/安全/测试缺口, 派发 3), 发现 11 条(minor 6/nit 5), 引文 11/11 通过, 全部相关并当场修, 增量 253 行超自查阈值开复评 r2; r2 新增 11 条(minor 8/nit 3), 引文 11/11 通过, 全部相关并修完, 复评后未再修 blocker 直接收批; 修 20/入池 0/检 22/22/轮 2, 复评后修复 362 行; 三面独立核对供应链: 42/42 文件 blob 与 sha256 同登记表一致, 并与 GitHub 上游钉住的提交逐一相同, 无本地改动, 四份 MIT 许可完整; 对照表(位置/修法/引文通过/测试行为): F1 vendor/README 核对流程无自动守卫→新增离线 pytest 守卫; F2 .gitattributes 字节同一性只靠上游恰为 LF→补 vendor/** -text; F3/F8 只对 krabsetw 断言提交号→四个组件都断言且 tag 组件不按提交号回取; F4 升级第 4 步漏 cpp.doctor→补 cpp.doctor --offline 再 --check; F5 升级第 5 步引用尚不存在的 exe 与 manifest→注明自构建件入库后适用; F6 目录级 eol=lf 盖掉根的 .cmd/.bat CRLF 规则→补两条规则并入守卫; F7 核对段退出码只等于最后一次→累计失败 exit 非零并在仓库外篡改副本上实测判红; F9 文件清单表无人读→守卫逐行核 blob 与 sha256 并核暂存区与 HEAD; F10 登记新节无人管→守卫断言组件/版本/目录/许可与 README 一致; F11 SHA256SUMS 行提交前无法由既有守卫验证(读 HEAD blob)→不改代码, 提交后复核转绿; F12/F20 守卫不读暂存区与 HEAD、符号链接不红→补 ls-files/ls-tree 比对与符号链接检查; F13/F19 守卫只在 CI 判红而 GitHub 是允许滞后的镜像→新 task id test.cpp-vendor 接进提交闸门并补 Windows CI 步骤; F14 tag 与提交号对应未断言→仅 master 可按提交号回取; F15 vendor/**
+    -text 连带豁免第一方 README→补 vendor/README.md text eol=lf; F16 不带参数的 cpp.doctor 联网时会切在线模式→改 --offline; F17 目录级 text=auto 压掉根的四条 binary 规则→照抄四条并入守卫; F18 登记行只读反引号里的钉→补裸版本号与许可类型断言; F21 表格非键列无人读→补行数/文件数/合计/重复行断言; F22 同 F11→不改代码, 提交后复核; 测试行为: 守卫模块、src-cpp/tests/tools 全目录(仅 HEAD 比对用例在本笔提交落地前为红)、test.commands(受影响包)、ship.gate 与 test.full 全绿(见 kb.baseline); 真机自检: 本批纯库源码入库无可运行功能, 以仓库外编译探针代验(四库各自与合并一个翻译单元均编译运行通过); 流程留痕: 写手排障时 grep 了 commands 引擎 run.py 的两个状态字符串(只读未改, 未经显式授权读 skill 代码), 另发现 Git Bash 的 timeout 包装 commands run 约 5 秒即误报 interrupted, 两点均留到批b处置'
 hold: ''
-checksum: b4df9508e0bfe028964c8308cc29b6c075f018294ff5af563dc52a928b4ccc5d
+checksum: 4e7893b8ac11a9aa00b465f5d3105cd3cedce527fb448c00b4523e1e5d5fcc9a
