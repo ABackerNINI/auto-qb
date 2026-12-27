@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>技能轨道移植摩擦与源仓库可配置化优化建议</title>
+<meta name="doc-type" content="report">
+<meta name="doc-topic" content="memory-bank-skill-track-port-friction-report">
+<meta name="doc-status" content="Done">
+<meta name="doc-added" content="26-12-25-0513">
+<meta name="doc-updated" content="26-12-28-0235">
+<meta name="doc-refs" content="memory-bank/plans/26-12-28-0236-plan-skill-track-decoupling.html">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">REPORT · memory-bank · doc-topic: memory-bank-skill-track-port-friction-report</div>
+<h1>技能轨道移植摩擦与源仓库可配置化优化建议</h1>
+<p class="lede">本篇只回答: 把 auto-qb-wb-clone1 的技能、命令轨道与知识库完整移植到 PTAutoCheckIn 时，哪些地方因为源仓写死而必须做本地化改造，以及这些改造应当怎样反推成源仓库的配置项。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-25-0513 · <b>doc-updated</b> 26-12-28-0235 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 2026-12-25 完整轨道升级(A–E 批实施、验收、提交 02ff531b)中逐条记录的实际改写、评审发现与回归取证；对应实施计划见 doc-see。
+</div>
+
+<div class="aside">
+<p><b>收编注记 (2026-12-28, auto-qb 仓)</b>: 本件由 PTAutoCheckIn 仓同名路径经用户显式授权原样拷入, 正文未改, 只动了元数据行 (计划 <code>skill-track-decoupling</code> 的 D3)。原文中的「源仓库 / auto-qb-wb-clone1」指本仓的另一 clone。</p>
+<p><b>动过的元数据行</b>: head 与可见 meta 行的 doc-updated 抬到收编时间 26-12-28-0235; 原 doc-see 清空, 见下条。</p>
+<p><b>原 doc-see 已清空</b>: 原值指向下游仓的计划 <code>memory-bank/plans/26-12-25-0158-plan-skill-and-agents-sync.html</code>, 本仓不存在, 保留会让认领链守卫判红, 故记于此。</p>
+<p><b>与本仓当前代码不符的 5 处前提</b> (逐条更正与 23 条摩擦的现状态见改造计划 §02): ① 源仓坑档是 7 类 (git / web-ui / backend / testing / ops / kb / docs), 没有 userscript、site-adapt、css-theme、tests、security, F-04 的「8→7 映射」方向写反; ② 提交闸门配置在 <code>.commands/my-commit-flow/.my-commit-flow.toml</code>, 不在仓库根; ③ <code>.commands/my-commit-flow/scripts/run.py</code> 不存在, 报告里的 <code>run.py</code> 指引擎 <code>.agents/skills/commands/scripts/run.py</code>; ④ <code>session.token</code> 的 .gitignore 源仓早已覆盖, 缺的只是 red_lines; ⑤ <code>check_commit_gate.py</code> 有 32 例测试, 只是在项目树 <code>tests/project/</code> 而不在 skill 里。</p>
+</div>
+
+<h2><span class="no">§01</span>结论</h2>
+
+<p>核心结论一句话：<span class="good">这次移植中每一处「不得不改源版代码或配置才能跑通」的摩擦，本质都是源仓库把项目绑定信息写死在通用轨道里的可配置化缺口。</span>把它们逐项翻译成配置契约后，源仓库可以从「每换一个项目就手工改一批脚本」变成「一个项目只写一份配置」。</p>
+
+<p>本次共记录 <b>23 条摩擦</b>（F-01 至 F-23），按「是否实际改写了本仓文件」这一唯一口径分为两类：</p>
+<ul>
+  <li><b>一类 · 本地化改造摩擦（13 条）</b>：F-01～F-04、F-06～F-11、F-13、F-22、F-23，为了让轨道在本仓成立而实际改写了源文件、配置或数据。这是本报告的主角，全部可以、也应当配置化。</li>
+  <li><b>二类 · 移植评审暴露的源版既有问题或环境契约（10 条）</b>：F-05、F-12、F-14～F-21，本仓按拍板「记录不擅改」或采取环境侧处置（F-21 升级本机 Node，未改仓库文件），但源仓库应当自行修复与声明。</li>
+</ul>
+
+<table>
+<thead><tr><th>优化方向</th><th>涉及摩擦</th><th>建议的配置 / 机制单点</th><th>优先级</th></tr></thead>
+<tbody>
+<tr><td>环境与解释器</td><td>F-01, F-21</td><td><code>[env].python_cmd</code> 统一解析，禁止脚本内散落裸 <code>python</code>；<code>[env].node_min_version</code> + CI engines 预检</td><td class="bad">P0</td></tr>
+<tr><td>包与任务集声明</td><td>F-02, F-03</td><td><code>[packages].enabled</code> + 通用/项目专属测试分目录与标记</td><td class="bad">P0</td></tr>
+<tr><td>提交链报告与基线契约</td><td>F-07, F-08</td><td><code>[baseline].report_contract</code> + 报告适配器 + 保守裁剪默认值</td><td class="bad">P0</td></tr>
+<tr><td>知识库类目与 id 映射</td><td>F-04, F-05, F-06</td><td><code>[knowledge].pitfall_classes</code> / <code>class_aliases</code> / <code>pitfall_id_aliases</code></td><td class="bad">P0</td></tr>
+<tr><td>可选守卫挂载一致性</td><td>F-09, F-10</td><td><code>[packages].optional_guards</code> 生成闸门 + <code>[doc].drift_*</code> 漂移豁免配置化</td><td class="wr">P1</td></tr>
+<tr><td>路径、红线与凭据</td><td>F-12, F-13, F-14</td><td><code>[paths]</code> / <code>red_lines</code> 默认含 token / 红线判全索引</td><td class="wr">P1</td></tr>
+<tr><td>Windows 与编码</td><td>F-15, F-16</td><td>argv 调用替代 <code>shell=True</code>；UTF-16LE 双字节切行</td><td class="wr">P1</td></tr>
+<tr><td>评审与文档机制</td><td>F-11, F-18, F-19, F-20</td><td>AGENTS.md 项目铁律插槽；派遣单全清单；多轮分检</td><td class="good">P2</td></tr>
+<tr><td>同步与供应链</td><td>F-17, F-22, F-23</td><td>项目本地化配置单点；可信脚本加载；jar 钉版校验</td><td class="wr">P1</td></tr>
+</tbody>
+</table>
+
+<div class="aside">裁决依据：本仓定位为要上线的真实生产项目，不做「单人脚本够用了」的降级；但同时也坚持范围守恒与源版逐字对齐——凡属源版既有缺陷且不影响本仓闭环的，本轮只记录不改，交由源仓库在通用层统一修复，避免单个项目私改造成同步漂移。</div>
+
+<h2><span class="no">§02</span>证据快照</h2>
+
+<h3>A. 环境与解释器（F-01、F-21）</h3>
+<table>
+<thead><tr><th>编号</th><th>摩擦现象（现场证据）</th><th>本仓被迫的本地化改造</th><th>源仓库优化建议</th></tr></thead>
+<tbody>
+<tr>
+<td>F-01</td>
+<td>44 个 task、闸门 <code>run</code> 串及脚本内子进程默认裸 <code>python</code>；源版脚本直接 <code>import yaml</code> / <code>from ruamel.yaml import YAML</code>。本仓改用 uv 项目化后依赖在 <code>.venv</code>，裸 python 缺依赖。</td>
+<td>全量替换解释器为 <code>uv run python</code>；新增 <code>pyproject.toml</code> / <code>uv.lock</code> 声明 <code>pyyaml==6.0.3</code>、<code>ruamel.yaml==0.19.1</code>。</td>
+<td>在 <code>project.toml</code> 加 <code>[env].python_cmd</code>（默认 <code>python</code>），所有 task 模板、闸门占位符与脚本 <code>subprocess</code> 统一经单点解析；禁止在 task 与脚本里写死解释器。</td>
+</tr>
+<tr>
+<td>F-21</td>
+<td>本机 Node <code>v22.14.0</code> 不满足 <code>jsdom@31.0.1</code>（<code>^22.22.2</code>）与 <code>undici@8.13.1</code>（<code>&gt;=22.19.0</code>）的 engines，<code>test.full</code> 3 个确定性失败（<code>decompress.js:78 TypeError: Cannot read properties of undefined (reading 'bind')</code>）；<code>sim-security-s00-env-smoke.js</code> 25s waitStore 在并发负载下偶发 flaky。</td>
+<td>winget 安装 <code>OpenJS.NodeJS.22</code> 22.24.0 / npm 10.9.9；复跑 <code>test.full</code> 连续两次 25/25 全绿。</td>
+<td>属下游项目环境契约：CI 固定 Node ≥22.22.2 并做 engines 预检；s00 的 waitStore 时序放宽或错峰，避免负载敏感假红。</td>
+</tr>
+</tbody>
+</table>
+
+<h3>B. 包、任务集与测试面（F-02、F-03）</h3>
+<table>
+<thead><tr><th>编号</th><th>摩擦现象（现场证据）</th><th>本仓被迫的本地化改造</th><th>源仓库优化建议</th></tr></thead>
+<tbody>
+<tr>
+<td>F-02</td>
+<td>源仓 13 个命令包，本仓只需 <code>kb</code> / <code>review</code> / <code>doc</code> / <code>my-commit-flow</code> / <code>test</code> 五顶层包 + <code>ship/</code> 子包共 44 task。裁剪 <code>dev/real/mutants/env/release/host/ui-config/git</code> 8 包后，<code>run.py</code> / <code>commit.py</code> / <code>sync.py</code> 仍引用被裁包的任务名与脚本。</td>
+<td>全搬再逐包裁剪，逐条验证 44 task；把 <code>test.ascii</code> / <code>test.commands</code> 保留为 tier 2 手工入口并注明「需本仓判据模块方可用」；<code>sync.py:611</code> 的 <code>disk_dedup.py</code> 因 <code>git</code> 包不存在而空转。</td>
+<td>提供 <code>[packages].enabled</code> 声明式启用集；引擎、闸门、同步脚本按启用集做启动前 fail-fast 依赖检查，缺依赖给一条明确提示，而不是运行期隐式空转或崩栈。</td>
+</tr>
+<tr>
+<td>F-03</td>
+<td>源仓测试栈是 pytest（约 997 用例），本仓是 Node 25 用例；随包迁入 23 个 <code>test_*.py</code>，但 uv 无 pytest 依赖，且断言大量钉死源仓资产：<code>config.yml</code>、<code>auto-qb-data</code>、<code>dev.fmt</code>、<code>.commands/host/scripts/host_protocol.py</code>、<code>scripts/test_selection.py</code>、<code>memory-bank/reports/attachments/legacy-review4/manifest.json</code>。</td>
+<td>按拍板保留 23 个文件不纳入本仓测试口径，仅把 <code>.commands/test/config.toml</code> 的失实文案「Python 测试全部不拷 / 无 pytest」按实际回写。</td>
+<td>把「通用引擎/轨道测试」与「项目专属测试」分目录与 pytest 标记；迁移命令只拷通用集；<code>test.commands</code> 按启用包 + 标记自动发现，不留半套跑不起来的红测试。</td>
+</tr>
+</tbody>
+</table>
+
+<h3>C. 知识库数据、分类与守卫（F-04、F-05、F-06）</h3>
+<table>
+<thead><tr><th>编号</th><th>摩擦现象（现场证据）</th><th>本仓被迫的本地化改造</th><th>源仓库优化建议</th></tr></thead>
+<tbody>
+<tr>
+<td>F-04</td>
+<td>源仓 8 类坑档（含 <code>userscript</code> / <code>site-adapt</code> / <code>css-theme</code> / <code>tests</code> / <code>security</code>），本仓 7 类枚举 <code>backend/docs/git/kb/ops/testing/web-ui</code>；89 条旧 md 需分类映射，<code>_tags.yaml</code> 26 词闭集也要对齐。</td>
+<td>8→7 映射：<code>userscript</code> + <code>site-adapt</code>→<code>backend</code>、<code>css-theme</code>→<code>web-ui</code>、<code>tests</code>→<code>testing</code>、<code>security</code>→<code>ops</code>；删 107 个旧 md，全量迁 89 条 YAML 与 10 份 task YAML。</td>
+<td><code>[knowledge].pitfall_classes</code> 与 <code>class_aliases</code> 配置化；提供 <code>kb.pit migrate</code> 读映射表自动转换，类目枚举不再散落在多个脚本里。</td>
+</tr>
+<tr>
+<td>F-05</td>
+<td><code>.agents/</code> 与 <code>.commands/</code> 注释和文档含 41 处 / 22 个源仓坑档 id 的 <code>kb.pit show &lt;id&gt;</code> 提示，本仓 89 条中均不存在；<code>kb.pit check --all</code> 判红（22/22 在源仓 <code>_index.db</code> 中存在）。</td>
+<td>按拍板不挂该检查到提交闸门，保留为已知缺口；代理按提示排障时会查不到对应坑档。</td>
+<td>通用脚本与参考文档不得写死项目坑档 id；改为「项目侧按需注入」或提供 <code>pitfall_id_aliases</code> 映射，L3⑬ 校验支持对注释域配置豁免。</td>
+</tr>
+<tr>
+<td>F-06</td>
+<td><code>.agents/skills/memory-bank/config/project.toml:22</code> 的 <code>repo_deny</code> 为 <code>["data", ".git", ".env"]</code>，漏源仓的 <code>config.yml</code>，导致 <code>test_kb_nav_data.py:187</code> 期望 <code>['dead','dead']</code> 实得 <code>['dead','repo']</code>。</td>
+<td>补 <code>"config.yml"</code> 到 <code>repo_deny</code>，该测试文件 <code>17 passed</code>。</td>
+<td>单测期望从配置模板派生，或增加 <code>kb.config check</code> 校验项目配置与单测夹具同源，避免「配置模板与测试各写一份」。</td>
+</tr>
+</tbody>
+</table>
+
+<h3>D. 提交链、报告契约与基线切片（F-07、F-08、F-09、F-10）</h3>
+<table>
+<thead><tr><th>编号</th><th>摩擦现象（现场证据）</th><th>本仓被迫的本地化改造</th><th>源仓库优化建议</th></tr></thead>
+<tbody>
+<tr>
+<td>F-07</td>
+<td><code>_slice_auto.py:55-80</code> 的 <code>_validate</code> 要求 <code>.test-reports/last.json</code> 含 <code>rc=0 / failed=0 / passed&gt;0 / coverage_percent&gt;0 / statements&gt;0 / ts ISO / head ≥8 hex</code>，模板行固定渲染 <code>coverage: X% (statements N, missed M)</code>——这是源仓 coverage.py 口径。本仓 Node 测试栈没有该出口，且 <code>commit.py:596</code> 的 <code>full_gate_hit</code> 依赖闸门 run 含 <code>test.full</code>，链路一度完全空转。</td>
+<td><code>tests/run-all.js</code> 全绿时写 <code>.test-reports/last.json</code>，用 Node 内置 <code>NODE_V8_COVERAGE</code> 实测 <code>tests/</code> 字节覆盖率（84.4%，216771 覆盖 / 40064 未覆盖），并在 <code>reason</code> 行声明「产品脚本经 jsdom VM 加载不计入」；覆盖率不可判时 fail-closed 拒写报告；闸门④挂 <code>test.full</code>。<code>.gitignore</code> 忽略 <code>.test-reports/</code>。</td>
+<td><code>[baseline].report_contract</code> 可配置：覆盖率字段改为可选或按项目口径标签渲染，提供「项目报告适配器」钩子；切片模板按适配器提供的指标行渲染，而非写死 <code>statements/missed</code>。</td>
+</tr>
+<tr>
+<td>F-08</td>
+<td><code>baseline_keep_recent = 1</code> 默认：一旦 F-07 闭环，<code>prune_slices</code> 会把现有 14 条历史基线机械裁到 1 条，不可逆。</td>
+<td>经用户拍板放宽到 <code>20</code>；沙箱验证 14→15 零裁剪，提交 02ff531b 真跑同样零裁剪。</td>
+<td>默认保守值改为 ≥10，或首次真触发裁剪时打印将删清单并要求人工确认（提供 dry-run 预览）。</td>
+</tr>
+<tr>
+<td>F-09</td>
+<td>源版把 <code>gen_doc_map.py --check</code> 与 <code>check_mutation_anchor.py --check</code> 摘出 <code>kb.check</code> 默认链，依赖项目侧显式挂 <code>kb.docmap</code> / <code>kb.anchor</code>。本仓闸门②照搬只挂 <code>kb.check</code>，认领链/主键/状态词表守卫静默脱挂；而 <code>.commands/kb/config.toml:51,58</code> 注释仍宣称「提交闸门指向本 task」。</td>
+<td>闸门② run 追加 <code>kb.docmap</code>，<code>timeout</code> 提到 180；把 <code>kb.anchor</code> 注释改为如实说明「本项目不挂提交闸门，仅手工周期自查」。</td>
+<td>提供 <code>[gate].optional_guards</code> 生成闸门 run 链，并加配置一致性检查（声明与实挂不符即报），避免 fail-closed 守卫在移植中静默丢失。</td>
+</tr>
+<tr>
+<td>F-10</td>
+<td><code>scripts/check_command_drift.py</code> 从 task run 提取命令骨架：本仓 <code>test.full</code> 的 <code>npm run build:clean</code> 单步骨架造成 9 处文档手抄误判；2 条冻结历史基线目录也被误判。</td>
+<td>本地化该脚本：<code>EXEMPT</code> 加 <code>memory-bank/testing/baselines/</code>，<code>find_skeletons()</code> 排除 <code>test.full</code> 的单步构建命令。</td>
+<td><code>[doc].drift_exempt_paths</code> 与 <code>[doc].drift_skeleton_exclude</code> 配置化，漂移检查器本体保持零项目分支。</td>
+</tr>
+</tbody>
+</table>
+
+<h3>E. 路径、红线与凭据（F-11、F-12、F-13、F-14、F-15、F-16）</h3>
+<table>
+<thead><tr><th>编号</th><th>摩擦现象（现场证据）</th><th>本仓被迫的本地化改造</th><th>源仓库优化建议</th></tr></thead>
+<tbody>
+<tr>
+<td>F-11</td>
+<td>源版 <code>AGENTS.md</code> 骨架搬入后 5707 字符，超本仓自限 5100；同时必须保留 D5 五条红线、黄金法则六条、跨仓库绝对禁止、Git ref 核验等项目铁律。</td>
+<td>压缩至 5100 字符，不削项目铁律与红线；<code>doc.caps</code> / <code>doc.drift</code> 全绿。</td>
+<td>模板分「通用轨道段」+「项目铁律插槽」，提供字符预算计算与压缩指引，避免每个项目手工删改通用段。</td>
+</tr>
+<tr>
+<td>F-12</td>
+<td><code>run.py:296</code> 使用量目录默认 <code>~/.auto-qb/commands-usage</code>；<code>review/lane.toml:27</code> 默认快照在工作区外父目录 <code>ptac-review-lane-snap</code>。</td>
+<td>按拍板记录不擅改（与源版逐字一致、无凭据风险）。</td>
+<td>默认路径收敛到仓库根 <code>.commands/usage</code> 与 <code>.review-cache/</code>，或全部经 <code>[paths]</code> 配置。</td>
+</tr>
+<tr>
+<td>F-13</td>
+<td><code>run.py:649</code> <code>_HOST_TOKEN_REL = .commands/host/session.token</code> 明文会话 token 落仓库工作树，但 <code>.gitignore</code> 与 <code>red_lines</code> 均未覆盖；复用既有文件未收紧 ACL；<code>run.py:708</code> 永久把 <code>.commands/host/scripts</code> 插入 <code>sys.path</code> 最前。</td>
+<td>.gitignore 与 <code>red_lines</code> 均补 <code>.commands/host/session.token</code>，守住 D5 凭据红线。</td>
+<td>token 默认落用户目录；<code>red_lines</code> 默认包含 token 路径；ACL 收紧对既有文件同样生效；<code>sys.path</code> 用 <code>try/finally</code> 恢复。</td>
+</tr>
+<tr>
+<td>F-14</td>
+<td><code>commit.py:234</code> <code>red = hit(to_stage, red_lines)</code>：子集提交只判本轮 <code>to_stage</code>，已暂存但 omitted 的红线文件仍随整索引被提交，D5 红线可被绕过。</td>
+<td>按拍板记录不擅改（源版逐字对齐），本仓 <code>ship.commit</code> 走全量口径。</td>
+<td>红线检查面改为 <code>staged + to_stage</code>（实际进索引的全集），命中即拒并提示先移出索引。</td>
+</tr>
+<tr>
+<td>F-15</td>
+<td><code>_pipeline.py:391</code> 与 <code>.agents/skills/commands/scripts/_config.py:482</code> 的 <code>_quote</code> 仅对含空格路径加双引号，<code>&lt;changed:&gt;</code> / <code>&lt;args&gt;</code> 展开后经 <code>shell=True</code> 执行，Windows <code>cmd.exe</code> 元字符（<code>&amp; | ^ % ! "</code>）未转义。</td>
+<td>按拍板记录不擅改。</td>
+<td>改用 argv 列表 + <code>shell=False</code>，或对含元字符的路径/参数直接 STOP；<code>list2cmdline</code> 等价转义。</td>
+</tr>
+<tr>
+<td>F-16</td>
+<td><code>review_content.py:659</code> 按单字节 <code>0x0A</code> 切分带 BOM 的 UTF-16LE 文件，行分隔符实为 <code>0x0A 0x00</code>，首行后字节错位，第 2 行起的 password/token 关键词漏报（源码注释误以为 UTF-16LE 块首恒对齐）。</td>
+<td>按拍板记录不擅改。</td>
+<td>先按 BOM/NUL 判 UTF-16LE/BE，再按 <code>0x0A 0x00</code> / <code>0x00 0x0A</code> 双字节切行解码后扫描。</td>
+</tr>
+</tbody>
+</table>
+
+<h3>F. 评审、快照与文档口径（F-17、F-18、F-19、F-20）</h3>
+<table>
+<thead><tr><th>编号</th><th>摩擦现象（现场证据）</th><th>本仓被迫的本地化改造</th><th>源仓库优化建议</th></tr></thead>
+<tbody>
+<tr>
+<td>F-17</td>
+<td><code>sync.py:611</code> 快进/变基到远端 tip 后无条件静默执行工作树里的 <code>.commands/git/scripts/disk_dedup.py</code> 并吞掉全部输出与异常；远端提交可无确认触发本地任意代码执行。</td>
+<td>裁剪 <code>git</code> 包后该脚本不存在，风险不落地；记录不擅改。</td>
+<td>维护脚本只从可信安装位置加载并校验指纹；同步前后脚本变化即停手要求确认；失败不静默吞掉。</td>
+</tr>
+<tr>
+<td>F-18</td>
+<td><code>review_dispatch.py:561</code> 派遣单的「可评文件清单」经 <code>_bullets→_limited</code> 被 <code>PRINT_LIMIT=10</code> 截断为前 10 项加「… 共 349 项」，紧接着的阅读范围却要求评审者读「349 个文件」，D16「读整批」无法执行。</td>
+<td>评审时按派遣单去留与 pack 清单补充核对，不改源版脚本。</td>
+<td>派遣单正文输出完整清单，或落 <code>r&lt;N&gt;/inbox/files.txt</code> 并指向该文件；<code>PRINT_LIMIT</code> 只用于终端摘要。</td>
+</tr>
+<tr>
+<td>F-19</td>
+<td><code>review_handoff.py:573</code> <code>cmd_ingest</code> 传多个 <code>--file</code> 时只用 <code>files[0]</code> 推断轮次，跨轮收件会把全部发现错归到首文件所在轮。</td>
+<td>本轮严格按单轮单面交件规避；交件命名须与派遣单中文面名逐字一致，否则 finalize 判「缺件作废」。</td>
+<td>逐 <code>--file</code> 单独推断轮次，混合轮次拒绝并提示分轮收件；交件名在派遣词里显式写死。</td>
+</tr>
+<tr>
+<td>F-20</td>
+<td><code>kb.baseline</code> 尾部仍打印「记录新基线: 新建切片文件」，与 <code>kb.new baseline</code> 随 S3b 下线的口径冲突。</td>
+<td>按拍板记录不擅改；实际切片由提交链自动生成。</td>
+<td>改打印为「基线切片由提交链从 .test-reports/last.json 自动生成」。</td>
+</tr>
+</tbody>
+</table>
+
+<h3>G. 移植机制本身与质量债（F-22、F-23）</h3>
+<table>
+<thead><tr><th>编号</th><th>摩擦现象（现场证据）</th><th>本仓被迫的本地化改造</th><th>源仓库优化建议</th></tr></thead>
+<tbody>
+<tr>
+<td>F-22</td>
+<td><code>.agents/skills/.config/sync.toml</code> 仅支持排除路径与链接目标，没有「项目本地化配置」单点：解释器、启用包、坑档类目、红线、报告契约、路径根目录、闸门可选守卫、漂移豁免全部散落在不同文件里。本次靠 A–D 四批子代理手工改写 44 task、12 技能、89 坑档与 10 任务档案。</td>
+<td>新增 <code>pyproject.toml</code> / <code>uv.lock</code> 与 <code>scripts/check_command_drift.py</code>、<code>scripts/check_context_caps.py</code> 等本地化脚本，并逐项回写 <code>AGENTS.md</code> / 根 <code>README.md</code>。</td>
+<td><b>这是本报告最核心的建议</b>：新增项目级 <code>localization.toml</code>（或扩充 <code>project.toml</code>），由 <code>sync</code> 命令按配置一次性生成/校验本地化面，把「移植必改」变成「声明即生效」。</td>
+</tr>
+<tr>
+<td>F-23</td>
+<td>零散可移植性与质量债：<code>gen_active_recent.py:505</code> 用机器本地时区 <code>datetime.now()</code> 计算切片陈旧天数，与 UTC+8 时间流不一致；<code>timekit.py:249</code> 全量与增量对 <code>_</code> 前缀目录跳过判据不一致；<code>check_html.py:185</code> 从 GitHub <code>latest</code> 无校验下载 <code>vnu.jar</code> 执行；<code>nav_server.py:634</code> / <code>nav_page.html:1427</code> 存在 JSON/innerHTML 注入点；<code>check_commit_gate.py</code>（575 行）与 <code>check_html.py</code> v.Nu 增量豁免（约 230 行）零单测；<code>skill-creator/scripts/init_skill.py:205</code> <code>skill_name</code> 未校验路径穿越；<code>review_content.py:705</code> <code>sensitive_batch</code> 未按 <code>red_lines</code> 路径级短路。</td>
+<td>按拍板记录不擅改（源版逐字对齐），由本仓既有守卫与测试兜住闭环。</td>
+<td>时钟统一 <code>timekit.now()</code>；全量/增量共用跳过判据；jar 钉版 + SHA-256 校验；JSON 注入转义 <code>&lt; &gt; &amp;</code>、<code>innerHTML</code> 走 <code>esc()</code>；fail-open 豁免补单测；<code>skill_name</code> 做 <code>[a-z0-9-]{1,40}</code> 校验；敏感面命中红线先路径级短路。</td>
+</tr>
+</tbody>
+</table>
+
+<h3>建议的本地化配置契约（可直接作为源仓库改造蓝图）</h3>
+<pre><code># 建议新增：项目级本地化单点，sync 命令按此生成/校验本地化面
+[env]
+python_cmd = "uv run python"          # 默认 "python"；task/闸门/脚本子进程同源
+node_cmd = "node"
+node_min_version = "22.22.2"          # CI engines 预检；与 jsdom/undici 对齐
+timezone = "UTC+8"                    # 统一时间流与陈旧天数口径
+
+[packages]
+enabled = ["kb", "review", "doc", "my-commit-flow", "ship", "test"]
+optional_guards = ["kb.docmap"]       # 闸门②从此项自动生成 run 链
+
+[knowledge]
+pitfall_classes = ["backend", "docs", "git", "kb", "ops", "testing", "web-ui"]
+class_aliases = { userscript = "backend", "site-adapt" = "backend",
+                  "css-theme" = "web-ui", tests = "testing", security = "ops" }
+repo_deny = ["data", ".git", ".env", "config.yml"]
+pitfall_id_aliases = {}               # 源仓通用注释里的坑档 id 映射
+
+[baseline]
+report_contract = "node-v8-coverage"  # 或 python-coverage；适配器产出标准字段
+coverage_label = "V8 tests/ 字节覆盖率"
+keep_recent = 20                      # 默认保守，不把历史切片一次裁光
+
+[gate]
+red_lines = ["*.cookies*", "*.env", "data/", "data/*", ".commands/host/session.token"]
+
+[doc]
+drift_exempt_paths = ["memory-bank/testing/baselines/"]
+drift_skeleton_exclude = ["test.full:npm run build:clean"]
+
+[paths]
+usage_dir = ".commands/usage"
+review_snapshot_parent = ".review-cache"
+</code></pre>
+
+<h3>本轮实测快照（提交那一刻）</h3>
+<table>
+<thead><tr><th>项目</th><th>实测值</th></tr></thead>
+<tbody>
+<tr><td>提交 / 分支</td><td><code>02ff531b</code> · <code>develop</code>（origin 唯一远端，已推送）</td></tr>
+<tr><td>评审规模 / 轮次</td><td>45488 行 · r2 + r3 复评 · 3 面派发 · 20 条过检 · blocker 0 · 修 2 · 入池 0</td></tr>
+<tr><td>Node / npm</td><td>22.24.0 / 10.9.9（升级自 22.14.0）</td></tr>
+<tr><td>全量回归</td><td><code>commands run test.full</code> 25/25 全绿 · 385.49s · V8 <code>tests/</code> 覆盖率 84.4%</td></tr>
+<tr><td>自动基线切片</td><td><code>26-12-24-2059-auto-8cac5253.md</code> · 14 条历史零裁剪 · 保留 15 条</td></tr>
+<tr><td>知识库与闸门</td><td>89 条 YAML 坑档 / 7 类 · 10+1 份 task YAML · 44 task · <code>kb.check</code> / <code>doc.caps</code> / <code>doc.links</code> / <code>doc.drift</code> / <code>kb.gate</code> / <code>kb.state --require-wrap</code> / <code>kb.docmap</code> 全绿</td></tr>
+<tr><td>业务面漂移</td><td><code>PTAutoCheckIn.user.js</code> / <code>src/</code> / <code>package.json</code> / <code>package-lock.json</code> 零改动</td></tr>
+</tbody>
+</table>
+
+<h2><span class="no">§03</span>方法与局限</h2>
+
+<p><b>取证方法。</b>报告事实来自四条独立证据链交叉核对，不依赖单一印象：① A–E 批实施与验收中的逐次改写与失败日志；② 三维只读代码评审（正确性 / 安全 / 测试缺口，r2 19 条 + r3 1 条，引文逐字校验后按用户拍板裁决）；③ 本机实测（<code>test.full</code> 两次、沙箱切片重放、全闸复核、提交链真跑）；④ 与实施计划 <code>26-12-25-0158-plan-skill-and-agents-sync.html</code> 的 D1–D6 拍板逐项对照。</p>
+
+<p><b>边界与局限。</b>本报告只覆盖「把源仓轨道移植到本仓」这一条路径上暴露的摩擦，不代表源仓库全部设计问题；源仓侧未做实机复核，仅以搬入代码与本仓配置事实为依据。以下几项按用户拍板保留现状，因此其真实影响在本仓未被完全压测：23 个 <code>test_*.py</code> 未接线执行；<code>kb.pit check --all</code> 41 处源仓坑档 id 断链未挂闸门；源版逐字对齐脚本的安全与正确性缺口（F-12、F-14 至 F-20）以及环境契约（F-21）由源仓库评估处理；F-13 已按 §02 E 落地本地化改写，不属于保留现状项。F-21 的 flaky 用例在 Node 升级后连续两轮未复现，但负载敏感的根因未从测试时序层根治。</p>
+
+<p><b>使用方式。</b>源仓库可直接按 §01 优先级表和 §02 的配置契约立项改造；每完成一项，把对应摩擦编号（F-01 至 F-23）标为已解决，并在下一次轨道同步时移除本仓对应本地化补丁。检验标准很直接：<span class="good">同一个项目本地化配置文件能通过 <code>sync</code> 生成全部适配面，而不再需要改任何通用脚本。</span></p>
+
+</div>
+</body>
+</html>

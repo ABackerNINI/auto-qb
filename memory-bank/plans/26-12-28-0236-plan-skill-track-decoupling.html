@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>技能轨道解耦改造：命令与测试归位本体、依赖削减、源版缺陷修复</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="skill-track-decoupling">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-28-0236">
+<meta name="doc-updated" content="26-12-28-0236">
+<meta name="doc-refs" content="memory-bank/reports/26-12-25-0513-report-memory-bank-skill-track-port-friction-report.html, memory-bank/tasks/26-12-28-0236-skill-track-decoupling.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: skill-track-decoupling</div>
+<h1>技能轨道解耦改造：命令与测试归位本体、依赖削减、源版缺陷修复</h1>
+<p class="lede">本篇只回答: 怎样把自制技能轨道(<code>.agents/skills/</code> + commands 引擎 + <code>.commands/</code> 包 + 根 <code>scripts/</code> 里的轨道工具)改成「每个单元独立可取」—— 命令与测试归位本体、跨单元依赖削减、下游报告点名的源版缺陷修复 —— 分几波、每波改什么、怎么验收。摩擦证据单点在收编报告; 上一轮可移植性改造的方案与拍板见计划 26-11-17-0010。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-28-0236 · <b>doc-updated</b> 26-12-28-0236 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令「技能可移植性再改造: 翻找上一轮记录, 根据报告 grilling 后写改造计划」+ 下游 PTAutoCheckIn 的移植摩擦报告(23 条摩擦 F-01 至 F-23, 经授权收编) + 本仓只读核实(HEAD <code>ac6b81cc</code>, 23 条逐条核现状, 纠正 5 处前提) + 两项摸排(轨道依赖全景、测试三类落位) + grilling 四轮(24 个决策点全部拍板, 见 §06)。前序依据: 计划 26-11-17-0010(D1–D20)、commands 方案 26-09-23-2008、测试分离计划 26-12-24-0053、host 转发计划 26-12-17-0842、内存 fake git 计划 26-12-22-0803。
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景</b> — 上一轮改造(计划 26-11-17-0010)把项目词汇、路径、守卫外置到配置, 做到「拷目录 + 填配置 + 0 行代码 diff」。2026-12-25 下游做全量轨道同步时, 仍被迫手工改写 44 条 task、12 个 skill、89 条坑档与 10 份任务档案, 并点名 10 条源版既有缺陷。本仓核实与摸排表明, 根因不是「配置不够集中」, 而是三类:</p>
+<ol>
+<li><b>通用单元的代码里还有项目字面量和对其它单元的隐式依赖</b>: 引擎按路径加载 host 包; my-commit-flow 伸向 env、git、test、memory-bank 与根 scripts; review 伸向 my-commit-flow 的配置、引擎与 <code>dev.fmt</code>。</li>
+<li><b>命令、代码、测试分居三处</b>: kb 包是 memory-bank skill 的纯壳; review 包的代码在包里、协议在 code-review skill; release、ui-config 同样是壳; 本体测试大量住在项目树。</li>
+<li><b>12-24 测试分离留下的两个桶名实不符</b>: <code>tests/kb/</code> 约七成是合成用例, <code>tests/project/</code> 约 94% 是本体测试。</li>
+</ol>
+<p><b>目标(成态判据)</b>:</p>
+<ol>
+<li>每个通用单元单独拷进空项目即可用: 自带代码、测试、命令注册; 没带的单元要么用不到, 要么显式报错, 不静默空转。</li>
+<li>引擎只认识包与命令: 目录内 grep 不到项目词, 不加载任何包的代码。</li>
+<li><code>.commands/</code> 下只剩项目专属包和三个自持包(my-commit-flow、host、skills)。</li>
+<li>项目树里不再有替 skill 测产物的 pytest; 非项目事实的测试全部跟单元走, 全部进程内。</li>
+<li>报告 23 条摩擦逐条闭环: 已解决, 或不做并写明理由。</li>
+</ol>
+<p><b>设计原则(判据)</b>:</p>
+<ol>
+<li><b>单元独立可取</b>: 整目录拷到空项目就能跑。</li>
+<li><b>引擎零领域、零项目事实</b>: 只认识「包」与「命令」, 沿 09-23 commands 方案的判据。</li>
+<li><b>项目专属的留在项目侧</b>: 不做总配置、不做生成器、不做移植体检命令、不做 AGENTS.md 骨架、不为没有移植问题的 skill 补 PORTING。</li>
+<li><b>跨单元依赖只减不增</b>: 新增必须在计划里点名并给理由。</li>
+<li><b>skill 目录即本体</b>: 代码、全部测试(本体、格式规则、真库校验)、薄命令注册都在里面; 命令只是调用 skill 脚本的一行, 不含逻辑。</li>
+<li><b>项目生成物只有两种</b>: 符合 skill 规格或不符合, 由 skill 自己的校验器和测试判定; 不设「项目侧替 skill 测产物」的桶。</li>
+<li><b>测试沿 12-22 口径</b>: 进程内, 不起子进程、不碰真 git, 全仓真 git 冒烟数不增。</li>
+</ol>
+<div class="aside"><b>不变量</b>: ① 本仓行为零变化, 每波回归; ② 项目专属包(cpp、dev、real、test、env、git、mutants、gtm-cpp)的代码与测试不动; ③ 项目基建守卫(pytest addopts、测试重名、测试计划 docstring、ascii 检查)不动; ④ 第三方件与商店件(skill-creator、skill-vetter 等)不碰; ⑤ 跨仓红线零消耗, 验收场地限仓内沙箱; ⑥ 本计划零实施, 各波须逐波显式授权开工。</div>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<h3>A. 报告核实(HEAD <code>ac6b81cc</code>)</h3>
+<p>报告整体成立, 但有 5 处前提与本仓不符, 先纠正: ① 源仓坑档是 7 类(git / web-ui / backend / testing / ops / kb / docs), 没有 userscript、site-adapt、css-theme、tests、security, 那些是下游自己的类目, F-04 的「8→7 映射」方向写反; ② 提交闸门配置在 <code>.commands/my-commit-flow/.my-commit-flow.toml</code>, 不在仓库根; ③ <code>.commands/my-commit-flow/scripts/run.py</code> 不存在, 报告里的 <code>run.py</code> 指引擎 <code>.agents/skills/commands/scripts/run.py</code>; ④ <code>session.token</code> 的 .gitignore 源仓早已覆盖, 缺的只是 red_lines; ⑤ <code>check_commit_gate.py</code> 有测试, 只是在项目树而不在 skill 里。</p>
+<table>
+<tr><th>编号</th><th>现状</th><th>核实要点</th><th>处置</th></tr>
+<tr><td>F-01</td><td>仍在</td><td>17 份 <code>config.toml</code> 共 104 条 task: 53 条 <code>uv run python</code>、4 条裸 <code>python</code>; 闸门配置里 36 处裸 <code>python</code>(34 条 run 行加 2 条 <code>generated_*_cmd</code>); 引擎无解释器占位符; memory-bank 7 个脚本顶层 import yaml 或 ruamel.yaml, 依赖无声明面</td><td>2e</td></tr>
+<tr><td>F-02</td><td>仍在</td><td><code>[pack].enabled</code> 只影响 list 不拦 run; <code>task.requires</code> 存在但零使用; <code>sync.py</code> 静默调 env、git 包脚本, 缺则静默跳过; <code>commit.py</code> 写死 <code>"test.full"</code> 与 memory-bank 模板路径; 引擎硬依赖 host 包</td><td>1b、1c、2a、2b、2c, 加自持性守卫</td></tr>
+<tr><td>F-03</td><td>已变</td><td><code>test.pkg</code>、<code>test.quick</code> 已删; <code>tests/unit</code> 的知识库测试 12-24 已四分; 包测试 50 个文件不分通用与项目(<code>config.yml</code> 在包测试里命中 42 处 / 8 文件)</td><td>1d</td></tr>
+<tr><td>F-04</td><td>仍在</td><td>类枚举三处各写一份: <code>_common.py:155</code>、<code>pitfall_store.py:23</code>、<code>pitfall_find.py:55-63</code>; 无 alias 或迁移机制(迁移脚本 12-24 已退役)</td><td>2f</td></tr>
+<tr><td>F-05</td><td>仍在</td><td>不含测试文件约 75 处、20 余个 id, 全在本仓存在; <code>kb.pit check</code> 不在任何闸门</td><td>不做机制, runbook 一句</td></tr>
+<tr><td>F-06</td><td>仍在</td><td><code>test_collect_nav_target_guardrails</code> 的期望值靠本仓 <code>repo_deny</code> 含 <code>config.yml</code>; 同文件其余用例已打桩</td><td>1d</td></tr>
+<tr><td>F-07</td><td>仍在</td><td><code>_validate</code> 强制 <code>coverage_percent</code>、<code>statements</code> 大于 0, 渲染行写死 statements / missed</td><td>2b</td></tr>
+<tr><td>F-08</td><td>仍在</td><td>默认 1, 本仓实例也是 1; 无 dry-run, 删完才打一行</td><td>默认值不动, 只加裁剪前打印(2b)</td></tr>
+<tr><td>F-09</td><td>仍在</td><td>闸门不引用 <code>kb.check</code>: 9 行里 7 行直调脚本、2 行挂 task id, 两张清单已漂移(<code>task_state.py state --check</code> 不在任何闸门); <code>kb/config.toml</code> 的 note 含「本仓拦截行为不变」; 现有一致性守卫 <code>test_commit_gate_covers_kb_check</code> 只比对脚本行, 对经 task id 挂载的守卫不可见</td><td>2c</td></tr>
+<tr><td>F-10</td><td>仍在</td><td><code>EXEMPT</code> 与骨架提取全硬编码, 无豁免口</td><td>1c</td></tr>
+<tr><td>F-11</td><td>部分</td><td>无 AGENTS.md 模板; <code>create-agentsmd</code> skill 12-27 已删; 8000 写死在 <code>scripts/check_context_caps.py</code>, 5100 只在项目侧测试</td><td>不做骨架; caps 工具归位(1c)</td></tr>
+<tr><td>F-12</td><td>仍在</td><td><code>~/.auto-qb/commands-usage</code> 写死在通用引擎(12-12 新增, 上一轮「操作性代码零项目词」的回退); <code>AUTOQB_*</code> 环境变量名(引擎 3 个, my-commit-flow 与 <code>command_cache.py</code> 另有 <code>AUTOQB_NO_GATE_REUSE</code>)</td><td>2d</td></tr>
+<tr><td>F-13</td><td>部分</td><td><code>sys.path</code> 永久插入不恢复; red_lines 未覆盖 token</td><td>2a, 波次 3</td></tr>
+<tr><td>F-14 / 15 / 18 / 19</td><td>仍在</td><td>红线只查本轮传入的文件; <code>_quote</code> 不转义元字符, script 型 task 也走 <code>shell=True</code>; 派遣单清单截到 10 条; ingest 只看首个文件</td><td>波次 3</td></tr>
+<tr><td>F-16</td><td>部分</td><td>单字节 0x0A 切行; <code>sensitive_batch</code> 不按 red_lines 短路</td><td>波次 3</td></tr>
+<tr><td>F-17</td><td>部分</td><td>pre 阶段在 fetch 前无条件跑, post 仅成功后跑; 输出吞掉; 无指纹校验; 同型静默调用还有 <code>heal_venv</code>、<code>backup</code></td><td>2b</td></tr>
+<tr><td>F-20</td><td>仍在</td><td><code>kb.baseline</code> 尾部文案与「不得手建切片」自相矛盾</td><td>波次 3</td></tr>
+<tr><td>F-21</td><td>仍在</td><td>源仓零 Node pin: CI 用 <code>lts/*</code>, 测试床用 <code>NODE_MAJOR=22</code></td><td>不做, runbook 一句</td></tr>
+<tr><td>F-22</td><td>事实</td><td>本地化面散在 17 份 <code>config.toml</code>、包内 <code>.my-commit-flow.toml</code>、<code>lane.toml</code>、<code>sync.toml</code>、2 份 <code>project.toml</code></td><td>不做集中单点; 以依赖削减与各单元自声明替代</td></tr>
+<tr><td>F-23</td><td>仍在</td><td><code>datetime.now()</code>、timekit 跳过判据不一致、vnu.jar 无校验、nav 注入点; <code>init_skill.py</code> 零校验(商店件)</td><td>波次 3; <code>init_skill.py</code> 不动</td></tr>
+</table>
+
+<h3>B. 依赖摸排: 违反「独立可取」的地方</h3>
+<table>
+<tr><th>单元</th><th>问题</th></tr>
+<tr><td>commands 引擎</td><td>按路径加 4 个文件名加载 <code>.commands/host/scripts</code>, 永久改 <code>sys.path</code>, 约 500 行转发逻辑住在引擎里; <code>~/.auto-qb/commands-usage</code> 与 3 个 <code>AUTOQB_*</code> 环境变量名(4 处提及)是项目字面量; 09-23 方案 W5 要求的引擎纯净度机检, 现仓没有对应测试</td></tr>
+<tr><td>my-commit-flow 包</td><td><code>sync.py</code> 静默调 env 包和 git 包的脚本, 缺了就静默跳过; 为合并测试选择图把根 <code>scripts/</code> 插进 <code>sys.path</code> 再 import; <code>commit.py</code> 写死 <code>"test.full"</code>、memory-bank 模板与基线目录、6 条 <code>memory-bank/</code> 前缀、<code>.test-reports/last.json</code>; <code>gen_all</code> 生成物管线已恒返回空, 却仍起子进程; <code>AUTOQB_NO_GATE_REUSE</code> 与 <code>AUTOQB_USAGE_SKIP</code> 是项目字面量</td></tr>
+<tr><td>review 包</td><td>写死闸门配置路径和引擎路径; 调 <code>dev.fmt</code>; <code>PLAN_REL</code> 指向一份具体计划文件; 派遣单里写死红线字面量; <code>FMT_SCOPE=("src/","tests/")</code>; 记账前缀是 commit.py 的抄本</td></tr>
+<tr><td>memory-bank skill</td><td>PyYAML 6 处、ruamel 1 处, 没有声明面; <code>check_html.py:231</code> 写死 <code>tests/unit/fixtures</code>; <code>check_doc_links.py:66</code> 写死扫描目录</td></tr>
+<tr><td>skills 包</td><td>只为读 frontmatter 两个键就 <code>import yaml</code></td></tr>
+<tr><td>ui-design skill</td><td><code>list_ui_skills.py:19</code> 同样只为读 frontmatter 就 <code>import yaml</code></td></tr>
+<tr><td>闸门配置</td><td><code>memory-bank/</code> 闸门 9 行里 7 行直调脚本路径, 只有 2 行挂 task id; 另有 7 行直调根 <code>scripts/</code> 的三个轨道工具(<code>sync_agent_skills.py</code> 1 行、<code>check_context_caps.py</code> 3 行、<code>check_command_drift.py</code> 3 行)</td></tr>
+<tr><td>根 <code>scripts/</code></td><td>三个轨道工具(<code>check_context_caps.py</code>、<code>check_command_drift.py</code>、<code>sync_agent_skills.py</code>)住在项目侧, 本体测试在 <code>tests/unit/</code>, 与「<code>tests/unit</code> 只测 src」相悖。<code>command_cache.py</code> 不是轨道工具: 它是测试基建(闸门结果复用缓存), 唯一消费方是项目专属的 test 包, 留项目侧</td></tr>
+</table>
+<p>对照: kb、doc、ui-config 三个包只有配置值绑定 <code>&lt;skill-dir:…&gt;</code>; 项目专属包绑定 <code>src/</code>、<code>tests/</code>、根 <code>scripts/</code>, 设计如此, 不在改造面。</p>
+
+<h3>C. 命令层现状</h3>
+<table>
+<tr><th>包</th><th>task</th><th>实际驱动的代码</th><th>性质</th></tr>
+<tr><td>kb</td><td>20</td><td>memory-bank skill, 28 处 <code>&lt;skill-dir&gt;</code> 引用</td><td>通用命令, 本体在 skill</td></tr>
+<tr><td>review</td><td>11</td><td>自带 9 个脚本; code-review skill 的协议全靠它</td><td>通用命令, 代码在包里、协议在 skill</td></tr>
+<tr><td>my-commit-flow + ship</td><td>2 + 3</td><td>自带 11 个脚本</td><td>通用, 自持包</td></tr>
+<tr><td>host</td><td>6</td><td>自带 12 个脚本</td><td>通用, 只在 Windows 提权场景有意义</td></tr>
+<tr><td>skills</td><td>2</td><td>自带 1 个脚本</td><td>通用, 自持包</td></tr>
+<tr><td>doc</td><td>3</td><td><code>doc.links</code> 指 memory-bank skill; <code>doc.caps</code>、<code>doc.drift</code> 指根 <code>scripts/</code></td><td>混合</td></tr>
+<tr><td>release</td><td>1</td><td>1 个分发器, 路径写死指向 release skill</td><td>通用命令, 本体在 skill</td></tr>
+<tr><td>ui-config</td><td>1</td><td>ui-design skill</td><td>通用命令, 本体在 skill</td></tr>
+<tr><td>dev、real、test、env、mutants、cpp、gtm-cpp、git</td><td>55</td><td>绑定 <code>src/</code>、<code>src-cpp/</code>、<code>tests/</code>、根 <code>scripts/</code></td><td>项目专属</td></tr>
+</table>
+
+<h3>D. 测试落位现状(按本体 / 生成物 / 项目事实三类)</h3>
+<table>
+<tr><th>位置</th><th>文件 / 用例</th><th>本体</th><th>生成物</th><th>项目事实</th><th>入口</th><th>问题</th></tr>
+<tr><td><code>.agents/skills/memory-bank/tests/</code></td><td>10 / 229</td><td>约 121</td><td>规则约 108</td><td>0</td><td>仅手工 <code>test.workscenarios</code></td><td>落位对, 但不经任何闸门和 CI; 3 个文件间接读 live 配置; <code>ws</code> 夹具是真 git 加真子进程</td></tr>
+<tr><td>引擎 <code>test_engine.py</code></td><td>1 / 65</td><td>约 56</td><td>0</td><td>约 9</td><td><code>test.commands</code></td><td>只有约 22 例是纯合成树, 四十多例要读真实 <code>.commands/</code> 树或拷 host 包脚本; 和 host 包测试互相跨单元</td></tr>
+<tr><td><code>.commands/&lt;包&gt;/scripts/test_*.py</code></td><td>50 / 约 1839</td><td>约 1732</td><td>16</td><td>约 96</td><td><code>test.commands</code>, 改动触发</td><td>12 个 <code>*_pkg.py</code> 共 478 例, 其中 7 个(27 例)只是为躲「收集空 rc=5」的最小守阵; 多数文件读真仓配置; <code>test_full_reason.py</code> 是生产脚本却叫 test</td></tr>
+<tr><td><code>tests/kb/</code></td><td>10 / 217</td><td>约 150</td><td>真库约 45</td><td>约 22</td><td>默认收集</td><td>名为真仓守阵, 约七成是合成用例; 2 处直读 live 配置</td></tr>
+<tr><td><code>tests/project/</code></td><td>3 / 96</td><td>约 90</td><td>0</td><td>约 6</td><td>默认收集</td><td>名为项目接线, 94% 是本体测试</td></tr>
+<tr><td><code>tests/unit/</code>(轨道相关 11 个)</td><td>11 / 约 173</td><td>约 152</td><td>0</td><td>约 21</td><td>默认收集</td><td>release、deps-upgrade、review、memory-bank 的本体测试住在这里, 不随单元走; <code>test_commands_engine.py</code> 与引擎自带测试重复</td></tr>
+</table>
+<p>另两点: 测试选择图里没有 <code>tests/kb</code>、<code>tests/project</code>、<code>.agents/skills</code>、<code>.commands</code> 的条目, 每次选择化轮都强制全收前两个目录; 标成「项目事实」的用例逐个看下来其实是三种 —— 本来就是 skill 的规格、钉项目配置值的变更探测器、与 skill 无关的项目基建守卫 —— 所以不需要这个桶。</p>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p><b>主线一句话</b> — 先搬后改: 把命令注册、代码、测试收进各自的本体目录, 解散项目树里替 skill 测产物的两个桶; 再把通用单元代码里的项目字面量和对其它单元的隐式依赖改成显式声明或删除; 最后修报告点名的源版缺陷。配置机制沿用上一轮 D3 的分散自管, 不设集中单点(D2)。</p>
+<p><b>成态结构</b>:</p>
+<pre><code>.agents/skills/
+  commands/      引擎; commands.toml(name=commands: commands.drift, commands.sync-skills)
+                 config/project.toml 收 [drift] [exclude] [link_targets]
+  memory-bank/   scripts/ tests/(含 fixtures/corpus 静态语料) templates/
+                 commands.toml(name=kb: 20 条 task + kb.links + kb.caps); config/project.toml
+  code-review/   scripts/(原 review 包) lane.toml tests/; commands.toml(name=review)
+  release/ ui-design/   各自 commands.toml; deps-upgrade 只收测试, 不注册命令; 其余 skill 不变
+.commands/
+  my-commit-flow/(自持包, 含 ship 子包)   host/(自持包)   skills/(自持包)
+  cpp/ dev/ env/ git/ gtm-cpp/ mutants/ real/ test/   项目专属包, 不动
+tests/
+  只剩项目自己的测试; tests/kb/ 与 tests/project/ 不复存在</code></pre>
+<table>
+<tr><th>波次(task step)</th><th>内容</th><th>验证法</th></tr>
+<tr><td><b>1 归位</b>(<code>wave1-relocate</code>)</td><td>引擎支持内嵌命令注册 → kb、doc、review、release、ui-config 并入 skill → 根 <code>scripts/</code> 三个轨道工具归位 → 测试归位, 两桶解散。机械搬运, 行为零变化</td><td>每个通用单元单拷进空目录自带测试全绿; task 清单对账; 闸门红绿双验</td></tr>
+<tr><td><b>2 去依赖</b>(<code>wave2-decouple</code>)</td><td>引擎 runner 契约 → my-commit-flow 去项目化 → review 去项目化与闸门改挂 task id → 项目字面量 → <code>&lt;python&gt;</code> → 坑档类目 → 提交链契约键。代码改造, 本仓行为零变化</td><td><code>commands list --all</code> 清单不变; 闸门覆盖面为改前超集; 纯净度与自持性守卫; <code>kb.check</code> 空库首跑绿</td></tr>
+<tr><td><b>3 缺陷修复</b>(<code>wave3-defects</code>)</td><td>F-14、15、16、18、19、20、23, 每条配红绿守卫</td><td>守卫红绿双验</td></tr>
+<tr><td><b>4 runbook 与收口</b>(<code>wave4-runbook</code>)</td><td>依赖声明分散回写各单元; runbook 更新; 验收六条; 报告闭环表</td><td>验收全过</td></tr>
+</table>
+<p>每波独立提交, 分批评审; 先搬后改的理由: 归位后每个单元的测试可单独跑, 波次 2 的代码改造才有守卫。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<h3>波次 1 — 归位(step <code>wave1-relocate</code>, 行为零变化)</h3>
+<table>
+<tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+<tr><td>1a 引擎支持内嵌命令注册</td><td><code>load_tree</code> 在 <code>.commands/*/config.toml</code> 之外增扫 <code>.agents/skills/*/commands.toml</code>, schema 相同; <code>[pack].name</code> 全树唯一, 可与目录名不同, 「包名必须等于目录名」只约束 <code>.commands/</code> 下的包; 新增 <code>&lt;pack-dir&gt;</code> 占位符指本包目录; 本计划不实现内嵌子包注册(<code>ship</code> 留在 <code>.commands/</code>, 没有消费者); 引擎测试补合成用例; commands 的 SKILL.md 同步</td><td>迁移前后 <code>commands list --all</code> 输出逐字相同; <code>&lt;pack-dir&gt;</code> 在内嵌包 task 的 <code>show</code> 里展开到该包目录; <code>.commands/</code> 下包名不等于目录名仍 STOP; 内嵌包的 task 可 <code>list</code>、<code>show</code>、<code>run</code>; 包名撞车 STOP</td></tr>
+<tr><td>1b 壳包并入本体</td><td>kb 包 20 条 task 进 <code>memory-bank/commands.toml</code>(name=kb), 28 处 <code>&lt;skill-dir:memory-bank&gt;</code> 自引用改 <code>&lt;pack-dir&gt;</code> 或 <code>script =</code>; <code>doc.links</code> 改 <code>kb.links</code>(扫描目录进 memory-bank 的 project.toml); <code>doc.caps</code> 改 <code>kb.caps</code>; <code>doc.drift</code> 改 <code>commands.drift</code>; review 包的脚本、<code>lane.toml</code>、测试进 <code>code-review/</code>(name=review); release 分发器进 release skill; <code>ui-config</code> 进 ui-design skill; <code>doc</code> 包删除; AGENTS.md、SKILL.md、README 里的旧 id 同批替换</td><td><code>commands list --all</code> 的 task 清单只差三处改名; 每条 task 的 <code>show</code> 展开与迁移前等价; 闸门红绿双验; 全仓 grep 不到 <code>doc.caps</code>、<code>doc.links</code>、<code>doc.drift</code>(变更记录与历史档案除外)</td></tr>
+<tr><td>1c 根 <code>scripts/</code> 轨道工具归位</td><td><code>check_context_caps.py</code> 进 memory-bank(任务 <code>kb.caps</code>; 预算表进 project.toml, AGENTS.md 自限 5100 标为硬拦, 与今天经 test.full 阻断提交等价); <code>check_command_drift.py</code> 进 commands 引擎 skill(任务 <code>commands.drift</code>; 扫描面与豁免进它的 project.toml); <code>sync_agent_skills.py</code> 进 commands 引擎 skill(任务 <code>commands.sync-skills</code>; <code>.agents/skills/.config/sync.toml</code> 并进它的 project.toml); 三者的本体测试随迁; 闸门里直调这三个脚本的 7 行同批改挂新 task id; <code>command_cache.py</code> 与测试选择图四个脚本是项目测试基建, 留项目侧不动</td><td>三个任务经新 id 可跑, 结果与迁移前一致; 改挂后的 7 行闸门纳入展开等价核对; <code>[drift]</code> 加一条豁免后不再报该路径, AGENTS.md 超自限且改动命中时 <code>kb.caps</code> 非零(各一条红绿); 根 <code>scripts/</code> 不再有轨道工具</td></tr>
+<tr><td>1d 测试归位与两桶解散</td><td>① <code>tests/project/</code> 三个文件与 <code>tests/unit/</code> 里 release、deps-upgrade、review、memory-bank 的本体测试进各 skill 的 <code>tests/</code>; ② 引擎 <code>test_engine.py</code> 读真树的四十多例改合成夹具, 钉项目配置值的用例删除; ③ <code>tests/kb/</code> 解散: 合成用例并入 memory-bank 的 <code>tests/</code> 并去重, 真库断言改为薄命令(没有命令入口的校验器补进 <code>kb.check</code>), 钉值删除, D8/D9 守卫 conftest 与 <code>kb_test_support.py</code> 退役, 退役后没有项目侧测试再读写真数据, 不需要替代守卫(单拷进空目录全绿的判据同时保证 skill 测试不碰宿主真数据); ④ memory-bank 自带静态语料 <code>tests/fixtures/corpus/</code> 供真库校验测试, 全部进程内; ⑤ kb、doc 两个 <code>*_pkg.py</code> 随包消失(只删这两个), 其余通用包内的项目钉值用例删除, 项目专属包的测试不动; ⑥ <code>test_full_reason.py</code> 改名; ⑦ <code>test.commands</code> 分发补规则: <code>.agents/skills/&lt;skill&gt;/**</code> 改动就跑该 skill 的 <code>tests/</code>, 没有 <code>tests/</code> 目录是合法跳过并提示, 有目录但收集为空判失败; skill 测试的跑法与 <code>test.workscenarios</code> 同口径(<code>-o addopts= -n 0 --no-cov</code>), 分发器排除 <code>ws</code> 场景套件; 闸门 <code>test.commands</code> 的 match 与 OR 占位符同批从 <code>.agents/skills/commands/*</code> 扩到 <code>.agents/skills/**</code>(排除 skill 根级文件与 <code>.agents/ui-skills</code>); ⑧ 闸门对 <code>memory-bank/*</code> 与 <code>.agents/skills/memory-bank/**</code> 挂 task id; CI 加两步, 都直接调引擎: 一步跑 <code>kb.check</code>, 一步跑 <code>test.commands</code> 的全跑面(各 skill 的 <code>tests/</code> 加三个自持包, 口径同分发器, 不含 <code>ws</code> 场景套件), 接住离开 <code>tests/</code> 收集面的用例; ⑨ 现有 <code>ws</code> 场景套件登记为既有真冒烟; ⑩ 去重(<code>test_commands_engine.py</code> 等); ⑪ <code>test_commit_gate_covers_kb_check</code> 改成薄守卫「闸门对 <code>memory-bank/</code> 与 <code>.agents/skills/memory-bank/**</code> 只引用 task id」, 归项目基建守卫; ⑫ AGENTS.md、各 SKILL.md 与 PORTING 里的旧测试路径回写在本步同批</td><td>每个通用单元单独拷进空目录, 自带测试全绿; <code>tests/kb/</code> 与 <code>tests/project/</code> 不复存在; 迁移前后用例数、守卫条数与 CI 收集到的用例数三账对账进任务档案; 全仓 grep 不到 <code>tests/kb/</code>、<code>tests/project/</code>(变更记录与历史档案除外); 改一个 skill 的脚本, 分发器只跑该 skill 的 <code>tests/</code> 且不含 <code>ws</code> 套件(红绿); 真 git 冒烟清单(12-22 口径的 3 例加 <code>ws</code> 场景套件 21 例)落任务档案, 前后对账不增</td></tr>
+</table>
+
+<h3>波次 2 — 去依赖(step <code>wave2-decouple</code>, 本仓行为零变化, 唯 2c 的闸门覆盖面为改前超集)</h3>
+<table>
+<tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+<tr><td>2a 引擎 runner 契约</td><td><code>host = true</code> 改为通用 <code>runner = "&lt;名&gt;"</code> 标记; 引擎只做标记检测, 以子进程调用声明该 runner 的包的入口脚本(argv 与 stdin/stdout 协议), 透传输出与返回码; 约 500 行转发逻辑迁入 host 包; 引擎不再 import 包代码、不改 <code>sys.path</code>; 引擎里的 host 测试迁 host 包; 引擎测试用合成 runner 包(非 host)钉住 argv、stdin 与 stdout、返回码的透传, 以及会话与递归拒绝</td><td>未标 runner 的 task 行为零变化; host 包自带测试全绿; 合成 runner 契约测试红绿双验; 引擎目录 grep 不到任何包名与项目词; Windows 实机复验按表后的四步与判据, 是波次 2 翻 Done 的前置(2a 在 Linux 侧可先收批)</td></tr>
+<tr><td>2b my-commit-flow 去项目化</td><td>同步钩子声明化: <code>.my-commit-flow.toml</code> 里声明钩子(阶段、条件、命令), 缺省无, 本仓实例声明 <code>heal_venv</code>、<code>backup</code>、<code>disk_dedup</code> 与测试选择图重采; 钩子脚本被这次同步改动则跳过并提示, 失败打结论行不吞; 删除 <code>gen_all</code> 死管线(commit.py、sync.py、review 各一处); <code>"test.full"</code>、基线目录与模板、记账前缀、<code>.test-reports/last.json</code> 改配置键, 缺省关闭; 覆盖率字段是否必填、覆盖率口径标签两个键(F-07); 裁剪前打印将删清单(F-08, 默认值不动)</td><td>本仓实例配置回填原值后 <code>--show-config</code> 输出一致; 包内代码 grep 不到 env、git、test、memory-bank 与根 <code>scripts/</code> 的路径; 没配钩子的空项目里 <code>my-commit-flow.sync</code> 正常; 两条红绿: 合成仓里钩子脚本被本次同步改动则不执行并打印跳过提示, 钩子返回非零则同步出红结论行且输出可见(F-17 的守卫)</td></tr>
+<tr><td>2c review 去项目化与闸门</td><td><code>PLAN_REL</code>、红线文案、<code>FMT_SCOPE</code>、<code>dev.fmt</code>、记账前缀副本收进 <code>lane.toml</code> 或包配置键, 文案从闸门配置读; <code>memory-bank/</code> 闸门 9 行(7 行直调脚本、2 行已走引擎)改挂 3 个 task id(<code>kb.check</code>、<code>kb.docmap</code>、<code>kb.anchor</code>); kb 任务 note 里的项目层文案清出。改挂带来三处行为差异, 写明为本仓接受的变更: <code>task_state.py state --check</code> 与 <code>gen_active_recent.py --check</code> 开始随 <code>memory-bank/</code> 改动触发; timekit 与 check_html 由增量扫描改为全库扫描; <code>kb.check</code> 的 run 行没有 <code>&lt;args&gt;</code> 槽位, 不做增量透传。备选是新增一个面向闸门的薄任务, 逐条等于现有 7 行直调并保留增量占位符, 代价是覆盖面重新变成两处定义</td><td>闸门覆盖面只在 <code>kb.check</code> 一处定义; 覆盖面是改前的超集(三处差异如上), 波次 2 开工授权时确认接受; review 包代码 grep 不到项目路径</td></tr>
+<tr><td>2d 项目字面量与纯净度守卫</td><td><code>~/.auto-qb/commands-usage</code> 改中性目录名, 流水目录一次性迁移; 引擎、my-commit-flow 与 <code>command_cache.py</code> 里的 <code>AUTOQB_*</code> 环境变量名改中性名, 仓内引用同批改完, 不留旧名; <code>AUTOQB_NO_GATE_REUSE</code> 的字面量还在项目专属 test 包的两处文案里, 这两处同步改, 是对不变量②的显式豁免(仅限这两处); 每个通用单元补纯净度守卫: 代码不引用其它单元的路径与 task id, 不含项目词, 第三方 import 不超出自己的声明; 项目词清单单点在 commands 引擎的 project.toml, 各单元守卫只读它; 三个自持包的自持性守卫同批建</td><td>每个通用单元的纯净度守卫红绿双验(合成一个含项目词或外单元路径的样本即红); 引擎目录 grep 项目词为空; 使用流水查询能读到迁移前的记录</td></tr>
+<tr><td>2e 解释器与外部依赖</td><td><code>&lt;python&gt;</code> 占位符取值即当前解释器, 与 <code>script =</code> 型任务同源, 引擎与闸门展开器都认; 57 条 task 行、闸门配置 36 处(34 条 run 行加 2 条 <code>generated_*_cmd</code>)、<code>_ship_config</code> 默认命令全部替换; memory-bank 在自己的 SKILL.md 与 PORTING 写明第三方依赖与钉版; skills 包与 ui-design 的 <code>import yaml</code> 换 stdlib frontmatter 解析</td><td><code>commands show</code> 输出除解释器换成当前解释器路径外, 其余 token 与迁移前逐字相同; <code>config.toml</code> 与 <code>.my-commit-flow.toml</code> 里 grep 不到字面解释器; frontmatter 解析三类用例红绿(引号流标量、多行 description、缺字段); 通用单元里只有 memory-bank 依赖第三方库, 由各单元纯净度守卫钉住第三方 import 集合</td></tr>
+<tr><td>2f 坑档类目</td><td>类目进 memory-bank 的 <code>project.toml</code>, 三处硬编码收成一个读者, 缺失回落现 7 类并提示</td><td>换类目只改配置; 本仓 <code>kb.find --classes</code> 输出不变</td></tr>
+</table>
+<p><b>波次 2 的行为级红绿</b>(与波次 3 同口径, 每项一条): F-07 覆盖率字段设为可选时, <code>statements</code> 为 0 的报告能通过切片校验, 设为必填时被拒; F-08 合成仓造出超出保留数的切片, 断言裁剪前先打印将删清单再删除; F-04 合成 project.toml 换类目后三处读者都按新类目, 缺类目时回落 7 类并打印提示。F-10 的红绿在 1c, F-17 的红绿在 2b。</p>
+<p><b>Windows 实机复验(四步, 输出记入任务档案)</b>: ① <code>commands run host.session ensure</code> 建会话; ② <code>commands run test.one -- &lt;一个小测试文件&gt;</code>(标了 runner 的任务)期望在守护进程作业内执行并回结论行; ③ <code>commands run host.status</code> 与 <code>commands run host.job</code> 能查到对应作业记录; ④ 在作业内再触发 runner 任务, 期望被守护进程以 recursion blocked 拒绝。四步全过是波次 2 翻 Done 的前置。</p>
+
+<h3>波次 3 — 缺陷修复(step <code>wave3-defects</code>)</h3>
+<table>
+<tr><th>编号</th><th>修法</th><th>验收判据</th></tr>
+<tr><td>F-14</td><td>红线检查面改为「已暂存加本轮传入」, 命中即拒并提示先移出索引</td><td>只传部分文件时, 已暂存的红线文件无法随提交落库</td></tr>
+<tr><td>F-15</td><td>保留 shell 字符串语义, 引用做对(等价 <code>list2cmdline</code> 与 <code>shlex.quote</code>), 展开后含未引用的元字符即 STOP</td><td>含 <code>&amp; | ^ % ! "</code> 的路径与参数被拒或正确传递</td></tr>
+<tr><td>F-16</td><td>先按 BOM 或 NUL 分布判编码再切行; <code>sensitive_batch</code> 按红线路径短路</td><td>UTF-16LE 文件第 2 行起的敏感词可命中</td></tr>
+<tr><td>F-18</td><td>派遣单全量清单落盘 <code>r&lt;N&gt;/inbox/files.txt</code> 并在正文指向它, <code>PRINT_LIMIT</code> 只管终端摘要</td><td>评审者按文件可读到全部清单</td></tr>
+<tr><td>F-19</td><td>ingest 逐文件推断轮次, 混轮拒收并提示分轮交件</td><td>跨轮交件不再错归</td></tr>
+<tr><td>F-20</td><td><code>kb.baseline</code> 尾部文案改为「切片由提交链自动生成」</td><td>文案与 SKILL.md 一致</td></tr>
+<tr><td>F-23</td><td><code>datetime.now()</code> 改 <code>timekit.now()</code>; timekit 全量与增量跳过判据统一; vnu.jar 钉版加 SHA-256, 升级走显式改钉; nav 的 JSON 转义 <code>&lt; &gt; &amp;</code>, innerHTML 走 <code>esc()</code>; token 路径补进本仓 <code>red_lines</code>(F-13 余项)</td><td>每条配红绿守卫; vnu.jar 校验失败即停</td></tr>
+</table>
+<p>F-17 随 2b 解决, 它的红绿守卫在 2b 的验收里; <code>init_skill.py</code> 是商店件, 不动。</p>
+
+<h3>波次 4 — runbook 与收口(step <code>wave4-runbook</code>)</h3>
+<table>
+<tr><th>步</th><th>内容</th><th>验收判据</th></tr>
+<tr><td>4a 依赖声明分散回写</td><td>每个通用单元在自己的 <code>commands.toml</code> 头注或 PORTING 写明「需要哪些别的单元」; runbook 只做索引与链接, 不设总表; 标明哪些是项目侧工具; F-21 一句「Node 契约由目标项目自定」; F-05 一句「通用代码里的 <code>kb.pit show &lt;id&gt;</code> 是源仓出处指针, 移植后仅作出处」; 修 mutation-testing SKILL.md 与 commands 的 <code>references/PORTING.md</code> 里已删的 <code>test.quick</code>、<code>test.pkg</code></td><td>照每个单元自己的声明, 单拷即可复现</td></tr>
+<tr><td>4b 收口验收</td><td>验收六条(见下); 报告 23 条闭环表回写到任务档案</td><td>全过</td></tr>
+</table>
+<p><b>验收六条</b>:</p>
+<ol>
+<li><b>单元独立性</b>: 每个通用单元单独拷进空的临时目录, 只带 commands 引擎, 自带测试全绿, <code>commands list</code> 能列出并解析它的 task。用这个替代任何集中式体检。</li>
+<li><b>本仓行为零变化</b>: 每波 <code>test.full</code> 全绿(数字引 <code>kb.baseline</code>), 闸门红绿双验, <code>commands list --all</code> 的 task 清单与改前一致, 除 <code>kb.links</code>、<code>kb.caps</code>、<code>commands.drift</code> 三处改名和 <code>commands.sync-skills</code> 一条新增。</li>
+<li><b>纯净度</b>: 每个通用单元自带守卫(由 2d 建), 代码不含其它单元的路径与 task id, 不含项目词; 三个自持包另带自持性守卫。</li>
+<li><b>实机</b>: runner 契约倒置后由有 Windows 实例的会话按波次 2 表后的四步复验, 是波次 2 翻 Done 的前置; Linux 侧以现有 host 测试与合成 runner 契约测试为过渡并留痕。</li>
+<li><b>场地</b>: 限仓内沙箱, 不借下游真实重放(沿上一轮 D5)。</li>
+<li><b>报告闭环</b>: 23 条摩擦逐条标「已解决」或「不做, 理由」, 回写任务档案(4b)。</li>
+</ol>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无 — grilling 四轮 24 个决策点全部拍板, 结论见 §06。本计划按 Open 入库, 四波待逐波显式授权开工。以下细节留实施轮按默认执行, 用户不纠正即照做:</p>
+<table>
+<tr><th>#</th><th>细节</th><th>默认</th></tr>
+<tr><td>P1</td><td>静态语料规模与抽样清单</td><td>判据是每个校验器都有通过面和至少一个拒收面; 清单落任务档案</td></tr>
+<tr><td>P2</td><td><code>host = true</code> 标记的拼写</td><td>改通用 <code>runner = "host"</code>, 仓内首批名单同批机械改</td></tr>
+<tr><td>P3</td><td>真库规模的性能用例(FTS 重建时限)</td><td>改为 skill 内合成规模数据; 是否保留按语料规模定</td></tr>
+<tr><td>P4</td><td><code>ws</code> 场景套件 fake 化</td><td>另案入池, 不在本计划</td></tr>
+</table>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>D</th><th>拍板</th><th>日期</th></tr>
+<tr><td>D1</td><td><b>范围</b>: 一份计划两条主线 —— 可移植性缺口加报告点名的源版缺陷; F-21(Node 契约)不进计划, runbook 一句</td><td>2026-12-27</td></tr>
+<tr><td>D2</td><td><b>配置机制</b>: 不设集中单点、不做生成器、不做移植体检命令(两次推荐均被否); 方向是减少单元间依赖。沿上一轮 D3 分散自管; 不做 AGENTS.md 骨架(每个项目各不相同), 不为没有移植问题的 skill 补 PORTING</td><td>2026-12-27/28</td></tr>
+<tr><td>D3</td><td><b>报告收编</b>: 授权原样拷入 <code>memory-bank/reports/</code>, 保留原文件名, 加收编注记, 与计划双向挂链</td><td>2026-12-27</td></tr>
+<tr><td>D4</td><td><b>本轮产出</b>: 只出计划(<code>kb.new plan</code> 加伴随任务档案, Open), 零实施, 不 commit、不 push</td><td>2026-12-27</td></tr>
+<tr><td>D5</td><td><b>设计意图五条判据</b>: 单元独立可取; 引擎零领域零项目事实; 项目专属的留在项目侧; 跨单元依赖只减不增; 测试跟被测对象走</td><td>2026-12-28</td></tr>
+<tr><td>D6</td><td><b>引擎对 host 包的硬依赖</b>: 倒置为通用 runner 契约(方案 A), 不保留为例外</td><td>2026-12-28</td></tr>
+<tr><td>D7</td><td><b>my-commit-flow 去项目化</b>: 同步钩子声明化、钩子被同步改动即跳过、死管线删除、项目路径改配置键且缺省关闭</td><td>2026-12-28</td></tr>
+<tr><td>D8</td><td><b>review 去项目化与闸门</b>: 硬编码收进配置; <code>memory-bank/</code> 闸门改挂 task id, 覆盖面为改前超集(三处行为差异在 2c 写明, 评审纠正了「增量参数可透传」的误判)</td><td>2026-12-28</td></tr>
+<tr><td>D9</td><td><b>项目字面量</b>: 使用流水目录与环境变量名中性化, 不留旧名兼容; 引擎自带纯净度守卫</td><td>2026-12-28</td></tr>
+<tr><td>D10</td><td><b>解释器</b>: <code>&lt;python&gt;</code> 占位符取值即当前解释器, 零配置零探测; memory-bank 自声明第三方依赖; skills 包去掉 yaml</td><td>2026-12-28</td></tr>
+<tr><td>D11</td><td><b>坑档类目与 id</b>: 类目进配置, 单一读者, 缺失回落并提示; 不做 alias 与迁移机制; 约 75 处 <code>kb.pit show</code> 是源仓出处指针, 只声明不映射</td><td>2026-12-28</td></tr>
+<tr><td>D12</td><td><b>提交链契约</b>: 覆盖率字段是否必填、口径标签两个键, 不做适配器插件; <code>baseline_keep_recent</code> 默认 1 不动(此前已议定, 过时切片无保留价值), 只加裁剪前打印</td><td>2026-12-27/28</td></tr>
+<tr><td>D13</td><td><b>测试落位通则</b>: 非项目事实的测试一律跟单元走, 判据是单拷进空项目能跑绿; <code>test.commands</code> 补 skill 触发规则, 无 <code>tests/</code> 目录是合法跳过, 有目录收集空才失败</td><td>2026-12-28</td></tr>
+<tr><td>D14</td><td><b>类2 两种测试都进 skill 目录</b>: 格式规则用临时合成件; 真库校验跑 skill 自带的静态语料; 全部进程内, 不起子进程、不碰真 git(沿 12-22 口径, 不新增)</td><td>2026-12-28</td></tr>
+<tr><td>D15</td><td><b>现有 <code>ws</code> 场景套件</b>: 登记为既有真冒烟, 本轮不改写, fake 化另案入池</td><td>2026-12-28</td></tr>
+<tr><td>D16</td><td><b>两个桶都解散</b>: <code>tests/kb/</code> 与 <code>tests/project/</code> 不复存在; 真库守卫靠薄命令(闸门挂 task id, skill 代码改动也触发, CI 加一步); 钉项目配置值的用例删除; 「本项目特有」断言是规则就写成校验器, 不是就删</td><td>2026-12-28</td></tr>
+<tr><td>D17</td><td><b>本体测试归位范围</b>: 限通用单元; 项目专属包的测试与项目基建守卫不动</td><td>2026-12-28</td></tr>
+<tr><td>D18</td><td><b>根 <code>scripts/</code> 轨道工具归位</b>: <code>check_context_caps.py</code> 进 memory-bank; <code>check_command_drift.py</code>、<code>sync_agent_skills.py</code> 进 commands 引擎 skill; <code>command_cache.py</code> 与测试选择图脚本是项目测试基建, 留项目侧(拍板时曾把 <code>command_cache.py</code> 误归轨道工具, 按评审更正); <code>doc</code> 包消失</td><td>2026-12-28</td></tr>
+<tr><td>D19</td><td><b>命令层解耦原则</b>: 引擎增扫 <code>.agents/skills/*/commands.toml</code>; <code>[pack].name</code> 全树唯一、可异于目录名; 新增 <code>&lt;pack-dir&gt;</code>; 目录名相等规则只约束 <code>.commands/</code></td><td>2026-12-28</td></tr>
+<tr><td>D20</td><td><b>并入清单</b>: kb 进 memory-bank; <code>doc.links</code> 改 <code>kb.links</code>, <code>doc.caps</code> 改 <code>kb.caps</code>, <code>doc.drift</code> 改 <code>commands.drift</code>; review 进 code-review; release 分发器进 release skill; <code>ui-config</code> 进 ui-design</td><td>2026-12-28</td></tr>
+<tr><td>D21</td><td><b>「命令只能是薄层」不作通则</b>: my-commit-flow、host、skills 留在 <code>.commands/</code>, 定性自持包, 各带自持性守卫; runbook 列为 <code>.commands/</code> 下仅有的通用包(方案 B)。理由: 换位置不减依赖, 却带来 skill 清单膨胀、禁读规则外延、协议双源风险与 host 实机重验</td><td>2026-12-28</td></tr>
+<tr><td>D22</td><td><b>波次</b>: 先搬后改, 四波(归位 / 去依赖 / 缺陷修复 / runbook 与收口), 每波独立提交, 分批评审</td><td>2026-12-28</td></tr>
+<tr><td>D23</td><td><b>验收</b>: 单元独立性(单拷进空目录) / 本仓行为零变化 / 纯净度守卫 / Windows 实机复验 runner 契约 / 报告 23 条闭环 / 场地限仓内沙箱</td><td>2026-12-28</td></tr>
+<tr><td>D24</td><td><b>命名</b>: 专题 <code>skill-track-decoupling</code>; 收编报告保留原文件名</td><td>2026-12-28</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>#</th><th>风险</th><th>触发条件</th><th>处置</th></tr>
+<tr><td>R-1</td><td>内嵌命令注册改变 list 与 run 的行为</td><td>包名撞车、同一 task 重复注册</td><td>包名全树唯一即 STOP; 1a 用合成用例钉住; 1b 用 <code>commands list --all</code> 对账</td></tr>
+<tr><td>R-2</td><td>大量测试搬家丢守卫</td><td>两桶解散时漏迁或误删</td><td>逐文件去向表进任务档案; 迁移前后用例数、收集面(含 CI 收集到的用例数)、守卫条数三账对账(沿 12-24 做法); 真库守卫改由命令承担并红绿双验</td></tr>
+<tr><td>R-3</td><td>静态语料代表不了真库形态</td><td>抽样漏掉存量或不规则形态</td><td>抽样清单按校验器覆盖面定(P1); 新发现的边界形态随缺陷回填语料</td></tr>
+<tr><td>R-4</td><td>runner 契约倒置回归 host 机制</td><td>转发、会话、递归拒绝行为变化</td><td>host 测试全迁并全绿作过渡; Windows 实机复验; 不通过只回滚 2a, 其余波次不受影响</td></tr>
+<tr><td>R-5</td><td>自持性守卫误报</td><td>review 读闸门配置这类合理依赖</td><td>允许的依赖在该单元自己的配置里显式声明; 守卫只拦代码里的隐式路径与 task id</td></tr>
+<tr><td>R-6</td><td>同步钩子声明化遗漏</td><td>本仓四类外部调用没有逐条回填</td><td>本仓实例配置逐条对照旧行为; 「钩子被同步改动即跳过」的提示文案进守阵</td></tr>
+<tr><td>R-7</td><td><code>&lt;python&gt;</code> 取当前解释器改变了 uv 语义</td><td>不再经 <code>uv run</code> 触发环境同步</td><td>引擎本身由 wrapper 经 <code>uv run</code> 启动, 环境已同步; 不经引擎直跑闸门脚本的口径写进 runbook; 差异实测留痕</td></tr>
+<tr><td>R-8</td><td>项目专属包或项目基建守卫被误动</td><td>范围外溢</td><td>不动清单(D17)写进任务档案; 评审按清单核对</td></tr>
+<tr><td>R-9</td><td><code>kb.check</code> 新增成员破坏「空库恒绿」</td><td>给校验器补命令入口时混进 fail-closed 成员</td><td>每个新成员过默认链空库审计(随迁入 skill 的同款用例)</td></tr>
+<tr><td>R-10</td><td>改名后的引用漂移与文档过时</td><td><code>doc.*</code> 三个旧 id、旧测试路径残留</td><td>1b 与 1d 验收的 grep 判据兜底; 回写 memory-bank 与根 README; <code>doc.caps</code> 改名后先跑新 id 自查</td></tr>
+<tr><td>R-11</td><td>已否决的方案被重提</td><td>后续轮次忘了拍板理由</td><td>集中单点、体检命令、AGENTS 骨架、baseline 默认值、把三个自持包升为 skill, 理由都在 §06, 不重开</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-28-0236</span> 初版: 用户指令「技能可移植性再改造」+ 报告收编(D3)+ 本仓核实(23 条摩擦逐条核现状, 纠正 5 处前提)+ 依赖与测试两项摸排 + grilling 四轮(D1–D24 全拍板)。四波: 归位 / 去依赖 / 缺陷修复 / runbook 与收口。关键口径: 减少依赖、不设中心; skill 目录即本体, 命令薄层; <code>tests/kb/</code> 与 <code>tests/project/</code> 解散; my-commit-flow、host、skills 作为自持包留在 <code>.commands/</code>。Open, 待逐波显式开工。</li>
+</ul>
+
+</div>
+</body>
+</html>
