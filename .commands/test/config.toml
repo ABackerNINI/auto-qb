@@ -18,7 +18,7 @@ scripts_dir = "scripts"
 # 26-12-22-0138 D1/D2/D7: 两态化(selective / full ⊇ collect), full 跑全量时自动采集并前移 base,
 # 取消 --reason 必填。
 host    = true
-run     = ['uv run python .commands/test/scripts/test_full_reason.py --select <args>']
+run     = ['uv run python .commands/test/scripts/full_wrapper.py --select <args>']
 timeout = 1800
 pin     = true
 when    = "提交闸门全量复核,带覆盖率;别在迭代期用"
@@ -35,7 +35,7 @@ silent_success = true
 [tasks."test.perf"]
 host    = true
 tier = 2
-run     = ['uv run pytest tests/unit/test_traffic_qb_bucket_cache_perf.py tests/kb/test_kb_pit_index.py::test_full_rebuild_under_two_seconds -q --no-cov -n 0']
+run     = ['uv run pytest tests/unit/test_traffic_qb_bucket_cache_perf.py .agents/skills/memory-bank/tests/test_kb_pit_index.py::test_full_rebuild_under_two_seconds -q --no-cov -n 0']
 timeout = 900
 when    = "计时基准与索引重建;无插桩环境跑"
 note    = "**计时基准必须无插桩环境**(pytest-cov 行追踪使 CPU 密集冷路径膨胀 ~4.6x, 阈值断言失真): 故 --no-cov。含两条——A4 基准(整文件 skipif(_COV_MEASURING))与 kb 索引重建 2s 判据(插桩面放宽到 8s 只防量级回归, 2s 真判据在这里)。full 带覆盖率与 CI 全量都跑不到真判据; 改 webui.server.traffic_qb 时模块映射闸门会重跑 A4(test.one 内置 --no-cov)。**CI 的 test-perf job 只判可执行性、不判阈值**(镜像滞后兜底, 阈值判定留本地)。timeout 900: 两条分钟级。silent_success: 成功只出结论行 [原 when] 触发判定见 memory-bank/testing/run.md (唯一判定表)"
@@ -64,11 +64,13 @@ timeout = 300
 when    = "手工周期清理入口(不随提交自动执行): 无参扫全库表 A 禁用符号, 可带文件清单只扫指定文件"
 note    = "2026-12-17 用户拍板: 非 ASCII 图形符号检查不作自动检查/不强制, 仅保留为手工周期清理入口 —— 由用户定期发起统一清理时经 `commands run test.ascii` 手工调用(无参全库扫 SCAN_ROOTS 全部源文件, 与旧 test_repo_matches_frozen 同量级, 空载约 36s; 带文件清单只扫指定文件走可选增量)。脚本按 SCAN_ROOTS/SCAN_SUFFIXES/EXCLUDE_* 三张排除表收面, 与全库对账同一口径; 分片(shard 默认 true)逐片独立判, 互不影响; timeout 300 给单机全量留余量。自测 scripts/test_check_ascii.py; 判据与扫描面单点见 tests/unit/_ascii_symbol_frozen.py"
 
-# test.commands(计划 26-12-22-0428, D5/D11/D12/D13): 合并旧 test.pkg / test.pkg.scoped 为唯一提交闸门。
+# test.commands(计划 26-12-22-0428 D5/D11/D12/D13, 1d 扩面): 合并旧 test.pkg / test.pkg.scoped 为唯一提交闸门。
 # 单条 run 把本批改动文件喂给 wrapper commands_scoped.py, 由 plan() 按改动类型分发:
-# 引擎(.agents/skills/commands/**)→ 引擎测试; .commands/<包>/** → 受影响包(排序去重并集跑);
-# .commands/ 根级文件(conftest.py/test_conftest_guard.py 等)→ 全部包(替代旧 test.pkg 整跑配方);
-# 0 包且无引擎/全局 → 打可区分提示行后 rc 0(兜底, issue 26-11-17-2339)。
+# .agents/skills/<skill>/** → 该 skill 的 tests/(无 tests/ 合法跳过, 有目录收集空判失败, 排除 ws 场景套件);
+# .commands/<包>/** → 受影响包(排序去重并集跑);
+# .commands/ 根级文件(conftest.py/test_conftest_guard.py 等)→ 全部包 + 全部 skill tests/;
+# -- --all → CI 全跑面(各 skill tests/ + 三个自持包, 不含 ws 场景套件);
+# 0 项 → 打可区分提示行后 rc 0(兜底, issue 26-11-17-2339)。
 # fail-closed: pytest 子进程 rc 原样透传(收集空 rc=5 必须让闸门 FAIL, issue 26-11-01-0921), 无成功兜底。
 # 引擎作为 wrapper 内部分支, 不设独立命令, 也不再有 --full 转调分支。timeout 1800(2026-12-23 独占复测整跑 89s, 余量约 20x, 维持不下调)。
 [tasks."test.commands"]
@@ -77,7 +79,7 @@ tier = 2
 script  = "commands_scoped.py"
 timeout = 1800
 when    = "提交闸门：按改动类型分发（引擎/包/根级全局）"
-note    = "**改名合并(计划 26-12-22-0428 D5/D11/D12/D13)**: 旧 test.pkg / test.pkg.scoped 合并为本条唯一闸门, 单条 run(`python <skill-dir:commands>/scripts/run.py run test.commands -- <changed:**>`)一次喂入全部改动, wrapper `commands_scoped.py` 按路径前缀分流并忽略无关路径 —— 引擎(.agents/skills/commands/**)→ 跑引擎测试(.agents/skills/commands); .commands/<包>/** → 受影响包排序去重、同一条 pytest 跑并集(`uv run pytest .commands/<p1> ... -q --no-cov -n 8`); .commands/ 根级文件(conftest.py / test_conftest_guard.py 等无子目录者)→ 跑全部包(等价于旧 test.pkg 整跑配方, 消除旧 plan() 把根级文件误读成伪包名的盲点); 三者同时命中合并跑; 0 项 → 打可区分提示行后 rc 0(闸门展开本应跳过, 兜底, issue 26-11-17-2339)。**fail-closed 不放宽**: pytest 子进程 rc 原样透传, 收集空 rc=5 必须让闸门 FAIL(issue 26-11-01-0921), 不做任何『成功兜底』。TMPDIR 不预设(现行 _tmp_bootstrap 自举口径, 不回退旧 R:/ 前缀)。timeout 1800(2026-12-23 独占复测整跑 89s/1517 例, 余量约 20x, 维持不下调)。silent_success 承接旧 test.pkg(成功只出结论行)。自测 scripts/test_commands.py"
+note    = "**改名合并(计划 26-12-22-0428 D5/D11/D12/D13; 1d 扩面)**: 旧 test.pkg / test.pkg.scoped 合并为本条唯一闸门, 单条 run(`python <skill-dir:commands>/scripts/run.py run test.commands -- <changed:.commands/**|.agents/skills/*/*>`)一次喂入全部改动, wrapper `commands_scoped.py` 按路径前缀分流并忽略无关路径 —— .agents/skills/<skill>/** → 该 skill 的 tests/(-q -o addopts= -n 0 --no-cov, 排除 ws 场景套件; 无 tests/ 合法跳过, 有目录收集空判 FAIL); .commands/<包>/** → 受影响包排序去重、同一条 pytest 跑并集(`uv run pytest .commands/<p1> ... -q --no-cov -n 8`); .commands/ 根级文件(conftest.py / test_conftest_guard.py 等无子目录者)→ 跑全部包 + 全部 skill tests/; 三者同时命中合并跑; `-- --all` = CI 全跑面(各 skill tests/ + 三个自持包, 不含 ws 场景套件); 0 项 → 打可区分提示行后 rc 0(闸门展开本应跳过, 兜底, issue 26-11-17-2339)。**fail-closed 不放宽**: pytest 子进程 rc 原样透传, 收集空 rc=5 必须让闸门 FAIL(issue 26-11-01-0921), 不做任何『成功兜底』。TMPDIR 不预设(现行 _tmp_bootstrap 自举口径, 不回退旧 R:/ 前缀)。timeout 1800(2026-12-23 独占复测整跑 89s/1517 例, 余量约 20x, 维持不下调)。silent_success 承接旧 test.pkg(成功只出结论行)。自测 scripts/test_commands.py"
 silent_success = true
 
 [tasks."test.one"]

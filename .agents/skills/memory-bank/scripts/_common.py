@@ -94,7 +94,7 @@ STALE_DAYS_REFERENCE = 90
 
 # 2026-12-06 用户定调: `active-context/` 不再设切片数上限 —— kb.active 零写入现算后存量切片冻结
 # 只读、不再蒸馏, 旧的 SLICE_COUNT_LIMIT/TARGET/TARGET_MIN 三常量与"蒸馏到 N 条"债务提示一并移除。
-# 切片尺寸债务仍由 doc.caps 按 KB 角色 cap 现算(独立链), 与本处无关。
+# 切片尺寸债务仍由 kb.caps 按 KB 角色 cap 现算(独立链), 与本处无关。
 
 # --------------------------------------------------------------------------- 文档形态状态词
 
@@ -310,6 +310,7 @@ def is_task_yaml(path: Path) -> bool:
     md 行会让档案变非法 YAML 且 checksum 失配 (issue 26-12-20-2028); 新写入入口只 import 这里。
     """
     return path.suffix.lower() == ".yaml"
+
 
 # 模板里的填空标记 (`new_doc` 建后据此打印 SLOT 清单; `check_doc_templates` 判「无残留」)
 SLOT_RE = re.compile(r"<!--\s*SLOT:\s*(.*?)\s*-->", re.DOTALL)
@@ -573,7 +574,7 @@ def char_count(path: Path) -> int:
     return len(path.read_bytes().decode("utf-8"))
 
 
-# 各生成脚本对应的**重建/校验**命令(task id 单点定义在 `.commands/kb/` 包里)。
+# 各生成脚本对应的**重建/校验**命令(task id 单点定义在 memory-bank skill 的 `commands.toml` 里)。
 # ! 必须写"真的能重建 / 校验这个脚本产出"的那条 —— 指错命令比不给提示更费时间(照做一遍还是红的;
 #   2026-09-24 实测过"报错文案指向跑完仍红的命令"的缺陷形态)。
 # 2026-11-08 重构 W3: 生成集合收缩为 pitfalls 索引一家(D5), 表里只留幸存的重建/校验入口。
@@ -592,9 +593,9 @@ GEN_CMD_BY_SCRIPT = {
 def gen_cmd(root: Path, script: str) -> str:
     """生成物头部 / 报错文案里该写的**重建方式** —— 写 task id, 不写命令本体。
 
-    命令只有一处定义(在 `.commands/kb/` 这个包里); 生成物、文档里再抄一份就是副本,
-    而"哪一份才是生效的那份"并不写在命令旁边 —— 见 `scripts/check_command_drift.py`
-    (那条机检会把手抄形态直接判红)。
+    命令只有一处定义(在 memory-bank skill 的 `commands.toml` 里); 生成物、文档里再抄一份就是副本,
+    而"哪一份才是生效的那份"并不写在命令旁边 —— 见 `commands run commands.drift`
+    (或 `.agents/skills/commands/scripts/check_command_drift.py`; 那条机检会把手抄形态直接判红)。
 
     ! 按脚本查表(`GEN_CMD_BY_SCRIPT`), **不要**退化成"所有脚本返回同一句":
     脚本产出不同 ⇒ 修它的命令就不同。未知脚本退回 `kb.index`(它是"重建全部生成物"的总入口,

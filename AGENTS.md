@@ -1,7 +1,7 @@
 # AGENTS.md
 
 所有AI编码代理的统一入口。完整知识库在`memory-bank/`——本文件只放路由与硬约束;不要凭印象答项目问题,按路由深入再动代码。
-本文件有8000字符硬上限(超出部分被IDE注入静默截断);自限预算5100,改完用`doc.caps`自查。
+本文件有8000字符硬上限(超出部分被IDE注入静默截断);自限预算5100,改完用`kb.caps`自查。
 
 ## 知识库路由(本文件粗路由,细路由单点在`memory-bank/README.md`)
 
@@ -17,7 +17,7 @@
 
 ## 会话协议
 
-完整规程(会话开始/收尾DoD/立档阈值4条/任务档案模板)见memory-bank skill(`.agents/skills/memory-bank/SKILL.md`);机械守卫`tests/kb/test_memory_bank_*.py`(四分)。
+完整规程(会话开始/收尾DoD/立档阈值4条/任务档案模板)见memory-bank skill(`.agents/skills/memory-bank/SKILL.md`);机械守卫在该 skill 的 tests/test_memory_bank_*.py,经 `kb.check` 与提交闸门挂载。
 
 - 开始:①同步每会话一次(硬性,首轮必跑)——`my-commit-flow.sync`,结果行贴进回复即标记,后续跳过;判据见 memory-bank skill「会话开始」①。只读评审子代理豁免,可写子代理不豁免。②`kb.active`看滚动状态。
 - 建件与改版:一律命令化(`kb.new`/`kb.status`/`kb.bump`/`kb.wrap`),派生面零手写;族清单见`memory-bank/conventions/doc-forms.md`「创建/更新方式」。

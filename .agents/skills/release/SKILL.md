@@ -8,7 +8,7 @@ user-invocable: true
 
 三层载体(通用性契约:脚本零项目事实):
 - **规程面**(本文件):顺序/判断点/停手规则/降级路径/留痕要求;
-- **机械面**:`.commands/release/` 包 task id 族, 薄引用 `scripts/` 本体;
+- **机械面**:skill 内 `commands.toml` 的 task id 族, 薄引用 `scripts/` 本体;
 - **口径面**:版本语义/major 判据/分支模型在冻结计划 `memory-bank/plans/26-09-22-2318-version-management-plan.html`(项目侧单点)。
 
 细节、取舍理由与实施实证见 `references/PORTING.md`。

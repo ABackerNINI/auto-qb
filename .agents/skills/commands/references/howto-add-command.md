@@ -73,9 +73,9 @@
 
 | 情况 | 放哪 |
 |---|---|
-| 会话固定流程的一环/反复要跑 | 写进某包 `config.toml` 的 `[tasks.*]`(改超时、加 task 都只是改 TOML) |
+| 会话固定流程的一环/反复要跑 | 写进某包 `config.toml`(`.commands/` 下)或 `commands.toml`(`.agents/skills/` 内嵌)的 `[tasks.*]`(改超时、加 task 都只是改 TOML) |
 | 逻辑复杂: 多步/要解析输出/要条件分支 | 落到该包 `scripts/`, task 用 `script =` 指过去 |
-| 成套的、别的仓库也用得上 | **单独成包** —— 包是复用单位, 整包复制即可带走 |
+| 成套的、别的仓库也用得上 | **单独成包** —— 包是复用单位, 整包复制即可带走; 通用 skill 的命令注册直接内嵌在 skill 目录的 `commands.toml`, 用 `<pack-dir>` 指向本包目录 |
 | 只跑一次/纯调试 | 不收, 直接在对话里跑 |
 
 ### 收录动作
@@ -129,7 +129,7 @@ add ... --write          # 核对落点与片段后才落盘; 落盘后自动 sh
 | 类 | 判据 | 默认输出 | 例 |
 |---|---|---|---|
 | **信息类** | 输出本身就是被查询的答案; 藏掉等于不答 | 全文透传, 不声明 `silent_success` / `quiet_ok` | `kb.active`、`list`、`show`、`kb.find` |
-| **过程型** | 输出在汇报「检查做了什么」, 结论与行动项才是目的 | 脚本层默认隐藏 PASS / 零值计数, 用显式明细开关(如 `--show-pass` / `--show-zero`)按需取回; 行动项(债务 / `WARN` / `STOP` / `NEXT` / `【条件】` / `【可选】`)永远打印 —— 值为 0 的计数不是行动项 | `doc.caps`、`kb.check`、`kb.step/status/bump` |
+| **过程型** | 输出在汇报「检查做了什么」, 结论与行动项才是目的 | 脚本层默认隐藏 PASS / 零值计数, 用显式明细开关(如 `--show-pass` / `--show-zero`)按需取回; 行动项(债务 / `WARN` / `STOP` / `NEXT` / `【条件】` / `【可选】`)永远打印 —— 值为 0 的计数不是行动项 | `kb.caps`、`kb.check`、`kb.step/status/bump` |
 | **交付语句型** | 那句 `成功 <hash>` 本身就是交付物, 不是过程 chatter | 全文照旧, 不声明静默旗标 | `my-commit-flow.sync`、`ship.commit/push/gate` |
 | **结论 + pytest 类** | 结论形态明确、引擎已有锚点 | 保留 `silent_success = true`, 只出结论行(`N passed` / `TOTAL`) + 引擎一条 `[ok] <task>` | `test.full/quick/perf/pkg/gtm` —— 信息类绝不可打此旗标 |
 
@@ -159,13 +159,13 @@ add ... --write          # 核对落点与片段后才落盘; 落盘后自动 sh
 | 层 | 拦什么 | 形态 |
 |---|---|---|
 | `add` 自身 | 一级且 `--when` 超过 80 字符; 二级同时给 `--pin`; `--when` 为空; `--pack` 不存在; `--id` 已存在 | 当场 `[STOP]`, 不落盘 |
-| 引擎加载 | `[pack].name` 与目录名不一致; `tier` 取值非法(只认整数 1 / 2); 二级与 `pin` 并存; `family` 不是 `true`; 未知键 | `[STOP]`, **不按默认值放行** |
-| 测试守卫(`tests/unit/test_commands_engine.py`, 随 `test.full` 每次提交都跑) | 一级超过 40 条; 一级「何时用」超过 80 字符 | 判红 |
+| 引擎加载 | `[pack].name` 全树撞车; `.commands/` 下 `[pack].name` 与目录名不一致(内嵌 skill 不要求相等); task id 重复; `tier` 取值非法(只认整数 1 / 2); 二级与 `pin` 并存; `family` 不是 `true`; 未知键 | `[STOP]`, **不按默认值放行** |
+| 测试守卫(`.agents/skills/commands/tests/test_engine.py`, 随 `test.commands` 提交闸门跑) | 一级超过 40 条; 一级「何时用」超过 80 字符 | 判红 |
 
 `add` 默认 **dry-run**(`--write` 才落盘); `--id` 已存在即**拒绝覆盖**(改既有命令请直接编辑包的 `config.toml`)。
 落盘即入库改动, 会走提交闸门(反漂移闸门也在那里), 天然有复核点。三条判据同时是**上限**, 不是"看到就收"。
 
 ## 附: 引擎只认识包
 
-项目事实全在 `<包>/config.toml` —— **加命令只有"放进某个包"这一条路**, 包外文件引擎扫不到(静默失效)。
+项目事实全在 `.commands/*/config.toml` 与 `.agents/skills/*/commands.toml` —— **加命令只有"放进某个已注册的包"这一条路**, 包外文件引擎扫不到(静默失效)。两处 schema 相同; `<root>` / `<pack-dir>` / `<skill-dir:NAME>` / `<args>` 占位符在展开时统一解析。
 包内 README 与 `references/` 是**包私有**(引擎不读): 按 `doc` 指针按需读, **不要整读**。

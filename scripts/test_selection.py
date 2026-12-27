@@ -1,6 +1,6 @@
 r"""S4 test selector for plan 26-12-17-0154, revamped by 26-12-22-0138 (two-state).
 
-This is the selector consumed by ``test.full`` (test_full_reason.py). It is a
+This is the selector consumed by ``test.full`` (full_wrapper.py). It is a
 pure-function module plus a CLI and a ``--self-test``. It never runs pytest and
 never imports the collector's sqlite path; it only reads the git-tracked mapping
 JSON at ``memory-bank/testing/test-selection-map.json`` (schema documented in
@@ -95,7 +95,7 @@ SHARED_TEST_INFRA_PATHS = frozenset({
     "scripts/test_selection.py",
     "scripts/collect_test_selection_map.py",
     "scripts/aggregate_test_context_lines.py",
-    ".commands/test/scripts/test_full_reason.py",
+    ".commands/test/scripts/full_wrapper.py",
 })
 # F4/F5: src/ 下但不在任何 footprint 的文件(静态资源 / import-only 模块)同样无法
 # 自证覆盖范围, 此时不做全量轮, 但强制纳入全部已映射测试 (永不漏跑 D10).

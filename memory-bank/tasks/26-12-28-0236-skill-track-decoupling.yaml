@@ -32,5 +32,15 @@ events:
   step: ''
   from: ''
   to: '评审 r1 收批(两面派发, 29 条过检: major 7 / minor 17 / nit 5, 全修零入池, 引文校验 29/29 通过, 自查闭合 92 行)。发现x修复对照: 事实与数字 8 条(F3/F6/F7/F8/F9/F10/F11/F16)按仓库实数改写并注明口径; 归位口径 5 条(F1/F5/F18/F23/F29) command_cache 改留项目侧、deps-upgrade 不注册命令、不实现内嵌子包、注记指针改 D3; 闸门与触发面 3 条(F2/F13/F24) 写明 9 行构成与改挂后的三处行为差异、test.commands 闸门 match 扩到 .agents/skills/**、根脚本直调行同批改挂; 验收补齐 9 条(F4/F15/F20/F21/F22/F25/F26/F27/F28) 补行为级红绿、Windows 实机四步、CI 两步与三账对账、纯净度守卫建在 2d、旧路径回写提前到 1d、skill 测试跑法与 ws 排除、真 git 冒烟清单; 其余(F12/F14/F17)去重派工、补过期引用、对齐收编件元数据。测试行为: kb.check/kb.docmap/doc.links 全绿; test.full 在本机 Linux 因宿主转发仅支持 Windows 未能经引擎运行。trailer: Review: 代码配置 · 681 行 · blocker 0 · 修 25 · 入池 0 · 检 29/29 · 基 2f8291f344ba · 派发 2 · 轮 1 · 自查 92 行 · 落后 0'
+- time: 2026-12-28 05:20
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '波次1归位实施与主会话验收: 1a-1d全落地, commands list --all 仅三改名(kb.caps/kb.links/commands.drift)+一新增(commands.sync-skills); tests/kb/与tests/project/解散; 三账: def test_ 9665→9613, 守卫 6578→6533, CI 收集 9761=tests 7633+skill 1161+自持包 967; 真git冒烟20例(12-22口径3+ws场景17)前后不增; kb.check/kb.caps/kb.links/kb.docmap/kb.anchor/commands.drift/test.full(7477 passed,9 skipped)/test.commands -- --all(1161+961 passed)全绿, 分发器红绿通过, AGENTS.md 5098≤5100; 单拷空目录5/9绿, 4处为2d既有跨单元依赖与沙箱ACL留波次2; 未提交未推送'
+- time: 2026-12-28 06:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '波次1提交前评审闭合: r1+r2 三面派发3, 引文18/18, blocker0, 修11/入池6(F1/F2/F14/F15归波次3 F-15, F8归1d CI两步, F16归波次2 2a); 修复: FLAKY_DESELECT失效条目、_kb_checker parents[2]、plan清单守卫扩skill面、补回2条tier1守卫、补18条配置加载器单测、commands.drift全量触发含内嵌commands.toml、dev.fmt补skill py行; 最终三账 def test_ 9634, CI收集9785, 真冒烟20例不增; 交接件 HANDOFF-skill-track-decoupling-wave2.md'
 hold: ''
-checksum: 8d8db1eb627b375f37521e5c6ff8c0f8054884cdc18307e9a922976f57f8252a
+checksum: 4d71c07c7cfecd66715c9c97c26dee869783ee637349757c51a28bd62470da7a

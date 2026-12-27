@@ -1,0 +1,15 @@
+key: corpus-task
+topic: corpus-topic
+plan: memory-bank/plans/26-01-01-1000-plan-corpus-plan.html
+issues:
+- memory-bank/issues/26-01-01-1000-bug-corpus-issue.html
+status: Open
+steps_provisional: false
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-01-01 10:00
+events: []
+hold: ''
+checksum: 5cb650518e81af53fc74d7bae425844870143ffec7f3cfb6708b2233e9439ae0

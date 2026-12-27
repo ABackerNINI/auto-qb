@@ -1,0 +1,47 @@
+# Pitfall tag vocabulary (static corpus subset).
+tags:
+- name: windows
+  axis: 平台
+  desc: Windows 平台特有行为与 API 语义
+- name: linux
+  axis: 平台
+  desc: Linux/WSL 平台特有行为
+- name: webui
+  axis: 平台
+  desc: qB WebUI 前端运行面与热重载
+- name: python
+  axis: 栈
+  desc: Python 语言与标准库行为
+- name: line-ending
+  axis: 现象
+  desc: CRLF/LF 行尾差异与归一化
+- name: encoding
+  axis: 现象
+  desc: 编码/码页不一致导致的乱码与解码错误
+- name: long-path
+  axis: 现象
+  desc: Windows 长路径与 MAX_PATH 限制
+- name: silent-failure
+  axis: 现象
+  desc: 静默失效但没有报错
+- name: cache
+  axis: 现象
+  desc: 缓存未失效或缓存导致陈旧视图
+- name: access-denied
+  axis: 现象
+  desc: 权限拒绝与访问被拒
+- name: pytest
+  axis: 工具
+  desc: pytest 测试框架与插件
+- name: git
+  axis: 工具
+  desc: Git 命令与仓库状态
+- name: mechanical-edit
+  axis: 工具
+  desc: 机械替换式文本改写
+- name: config
+  axis: 工具
+  desc: 配置读写与校验
+- name: documentation
+  axis: 工具
+  desc: 文档结构与索引维护

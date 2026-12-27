@@ -55,7 +55,7 @@ INDEX_BUDGET = CAP_POLICY["index-auto"]
 # 退役后体积约束回归分卷 cap 单点(`INDEX_BUDGET`), 实测代价(对照 base 011e1aeb, 按索引文件数
 # 含路由页): 全库索引 ~109K → ~156K 字符, backend 3→4 / ops 1→3 / testing 6→9 / web-ui 6→9
 # (kb 维持 2 卷页), 各卷仍在预算内;
-# 单行极端超长走既有的「退回单页让 doc.caps 照实报债」路径, 不静默。
+# 单行极端超长走既有的「退回单页让 kb.caps 照实报债」路径, 不静默。
 # WARN: 别条件反射给行内加回截断 —— 路由可达性是索引的存在理由, 体积由分卷吸收。
 
 
@@ -190,7 +190,7 @@ def render_pages(directory: Path, root: Path, mb: Path) -> dict[Path, str]:
         if pages:
             pages[directory / INDEX_NAME] = _router_page(directory, root, mb, names, name_chunks)
             return pages
-    # 单条都装不下(极端): 退回单页, 让 `doc.caps` 照实报债 —— 不静默丢内容
+    # 单条都装不下(极端): 退回单页, 让 `kb.caps` 照实报债 —— 不静默丢内容
     return {directory / INDEX_NAME: single}
 
 

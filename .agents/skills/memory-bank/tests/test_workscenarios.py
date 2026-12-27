@@ -25,6 +25,7 @@
 - test_fixture_domains_gate_task_topics: 夹具 [domains] 非空时 task 族 topic 必须命中其一, 不命中 rc=1
 - test_p5_gate_no_archive_is_red: P5 闸门在真实 git 仓库里对无档案改动真红并指路 kb.new
 - test_p5_gate_legacy_md_and_machine_events: P5 闸门对存量 .md 参与放行出清单, 对机器区新事件放行
+- test_user_skill_roots_survives_missing_home: HOME 缺失时用户级 skills 根目录兜底仍可用
 """
 
 from __future__ import annotations

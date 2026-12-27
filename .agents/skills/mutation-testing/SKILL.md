@@ -9,7 +9,7 @@ user-invocable: true
 把「测试够不够硬」从直觉变成可测量的审计: 机器批量提名「活着的变异」, 人手工确认真洞。
 
 - 证据与全部实测数字在报告 [26-10-08-0231-report-mutation-testing-feasibility.html](../../../memory-bank/reports/26-10-08-0231-report-mutation-testing-feasibility.html) —— 本 skill 只留「怎么做」, 框架比对/成本模型/实测表引报告不复述; 取舍理由与低频细节在 `references/PORTING.md`。
-- 命令一律走 `.commands/mutants/` 包的 task id, 本 skill 不抄命令本体(手抄被 `commands run doc.drift` 判红)。
+- 命令一律走 `.commands/mutants/` 包的 task id, 本 skill 不抄命令本体(手抄被 `commands run commands.drift` 判红)。
 - 本 skill 是排期锚(常驻 issue)与执行之间的那层「怎么做」; 「要不要做/什么时候做」在 issue 侧, 「做到哪了」在任务档案侧。
 - 环境: mutmut 主力面=Docker testbed 常驻容器 `auto-qb-testbed`, 镜像仓落容器内 `/root/auto-qb-tests/mutation/<pkg>`(默认按 `--target` 派生, 每目标一份); 旧 WSL 形态已退役, 历史留痕见「排障指针」。
 

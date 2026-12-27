@@ -1,0 +1,18 @@
+[pack]
+tier = 2
+name      = "release"
+when      = "发版管线：触发词「发版」后的机械化执行（规程与判断点见 release skill；口径见冻结计划 memory-bank/plans/26-09-22-2318-version-management-plan.html）"
+confirmed = true
+
+# release 七步并为一条族命令(计划 §03 合并步骤表 / §04 第 4 批 / §06 D20):
+# 子命令写在 -- 之后第一位; 展开命令与每步超时的单点在 scripts/release_step.py 的步骤表,
+# 只读入口: uv run python <pack-dir>/scripts/release_step.py --list-steps。
+# 七步的 when/note 原文承接于 references/steps.md(与步骤表 when/note 字段逐字同源),
+# 由本块 doc 键指过去 —— 深读指针必须指向真实文件, 引擎加载期校验(_config._load_task)。
+[tasks."release.step"]
+family  = true
+run     = ["uv run python <pack-dir>/scripts/release_step.py <args>"]
+timeout = 1800
+when    = "发版七步一族(suggest/bump/build/merge/ci-gate/tag/page): 子命令写在 -- 之后第一位; 各步何时用与注意见 references/steps.md; 每步展开命令与超时只读入口: release_step.py --list-steps"
+note    = "<args> 首位是子命令 suggest/bump/build/merge/ci-gate/tag/page, 其后参数按子命令原样透传; 不带子命令或写错当场拒; 步骤表逐字等于旧七条 release.* 的展开命令与各自超时"
+doc     = "references/steps.md"

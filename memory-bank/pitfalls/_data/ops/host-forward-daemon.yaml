@@ -35,8 +35,8 @@ fix: '属主坑: 管道 SDDL 显式写 O:<sid>G:<sid>(host_daemon.user_only_sddl
   别指望它报错), 新鲜度要人工 `uv lock --check` 核; 万一仍被改写, `git checkout -- uv.lock` 复原。前置坑: 目标机器跑一次
   `commands run host.install`(一次提权), 之后 `host.status` 确认 online; 未装时设计上 fail-closed,
   不回退本地。会话登记坑: `commands run host.session -- ensure` 登记后重跑原命令; bad_cwd 由 install_wrapper.py 幂等补齐包装件后重跑。'
-guard: 'tests/kb/test_kb_pit_find.py::test_host_forward_daemon_findable_by_error_code (按报错码可检索) ·
-  .agents/skills/commands/scripts/test_engine.py::test_host_bad_token_hint_points_to_session_ensure (引擎 bad_token 报错行提示 host.session -- ensure) ·
+guard: '.agents/skills/memory-bank/tests/test_kb_pit_find.py::test_host_forward_daemon_findable_by_error_code (按报错码可检索) ·
+  .agents/skills/commands/tests/test_engine.py::test_host_bad_token_hint_points_to_session_ensure (引擎 bad_token 报错行提示 host.session -- ensure) ·
   .commands/host/scripts/test_host_cli.py::CliTest::test_cli_bad_token_error_hints_session_ensure (host CLI bad_token NEXT 指引)'
 recurrence_log:
   - date: '2026-12-26'

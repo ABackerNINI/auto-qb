@@ -72,7 +72,6 @@ FLAKY_DESELECT = (
     "tests/unit/test_hr_discovery.py::test_start_all_busy_returns_false_and_retries",
     "tests/unit/test_web_views_reload.py::test_stop_web_server_releases_port_for_restart",
     "tests/unit/test_web_views_reload.py::test_start_web_server_reports_failure_when_port_taken",
-    "tests/unit/test_commands_engine.py::test_wrapper_end_to_end_passes_args",
 )
 
 # also_copy 推导时的排除项: vcs / 依赖 / 生成物 / 本工具自身产物 —— 都不该进 mutants/ 副本。

@@ -18,7 +18,7 @@
 - ! **存在性按 Linux 口径判**(组件级 `listdir` 精确比对, 见 `link_exists`), **不用 `Path.exists()`**:
   Win32 会静默剥掉结尾的点/空格且大小写不敏感 ⇒ `kb/...` 被判成"存在"(实际塌成父目录 `kb/`)、
   `Cap.md` 能命中 `cap.md` —— 坏链在**本机恒绿**, 只在 Linux CI 红。2026-10-11 一条真坏链
-  连过三道本机防线(doc.links 闸门 / test.quick 闸门 / 手工 test.full), 根因就是这个:
+  连过三道本机防线(kb.links 闸门 / test.quick 闸门 / 手工 test.full), 根因就是这个:
   详见 `kb.pit show patching-linux`「路径归一化」条。
 - 允许"锚点"后缀(`path.md#sec`)—— 只校验 `path.md` 是否存在。
 - **已知死亡的目标面**: 指向 `pitfalls/` 与 `testing/baselines/` 且目标已不存在的相对链接跳过 ——
@@ -54,7 +54,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from _common import find_root  # noqa: E402
+from _common import find_root, load_project_config  # noqa: E402
 
 # markdown 链接: [文本](目标)
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
@@ -63,8 +63,31 @@ CODE_RE = re.compile(r"`[^`\n]*`")
 # 跳过: 绝对 URL / 邮件 / 纯锚点
 SKIP_RE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#)")
 
-SCAN_DIRS = ("memory-bank", ".github", ".agents/skills", ".agents/ui-skills")
-EXTRA_DIRS = ("docs", )
+DEFAULT_SCAN_DIRS = ("memory-bank", ".github", ".agents/skills", ".agents/ui-skills")
+DEFAULT_EXTRA_DIRS = ("docs", )
+
+
+def _load_link_dirs() -> tuple[tuple[str, ...], tuple[str, ...], list[str]]:
+    """读 `<skill>/config/project.toml` 的 `[links] scan_dirs / extra_dirs`; 缺失/形态不对 -> 回落默认 + 提示行。"""
+    cfg = load_project_config()
+    section = cfg.get("links")
+    if not isinstance(section, dict):
+        return DEFAULT_SCAN_DIRS, DEFAULT_EXTRA_DIRS, ["提示: [links] 缺失/形态不对, 回落内置默认扫描目录"]
+    hints: list[str] = []
+    out: list[tuple[str, ...]] = []
+    for key, default in (("scan_dirs", DEFAULT_SCAN_DIRS), ("extra_dirs", DEFAULT_EXTRA_DIRS)):
+        val = section.get(key)
+        if isinstance(val, list) and all(isinstance(x, str) for x in val):
+            out.append(tuple(val))
+        else:
+            hints.append(f"提示: [links] {key} 缺失/形态不对, 回落内置默认")
+            out.append(default)
+    return out[0], out[1], hints
+
+
+SCAN_DIRS, EXTRA_DIRS, CONFIG_HINTS = _load_link_dirs()
+for _hint in CONFIG_HINTS:
+    print(_hint, file=sys.stderr)
 
 # 第三方移植语料子树(前缀相对 `.agents/`, 含根名 skills / ui-skills; 冻结清单单点在此): 上游原样移植的语料,
 # 其相对链接指向上游包自身结构(docs/ · apps/ · 同级 skill 等), 本仓从未存在对应文件 ——

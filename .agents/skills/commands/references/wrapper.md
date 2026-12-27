@@ -71,7 +71,7 @@ AI 工具 shell 的 cwd 常停在工具安装目录, 会踩两个叠加陷阱, �
    切到项目根即可, 不需要别的写法。
 2. **硬展开 run.py 时 uv 不套 venv**: 若绕过 wrapper 直接 `uv run python <绝对路径>/run.py`, uv 只看**当前 cwd**
    的 `pyproject.toml`; cwd 不在项目里时引擎起在 uv 基础解释器上, 引擎子进程的裸 `python` 就解析到 PATH 上那个
-   没装项目依赖的解释器(本项目症状: `kb.active` / `kb.check` / `kb.gate` / `doc.caps` 报 `No module named 'yaml'`)。
+   没装项目依赖的解释器(本项目症状: `kb.active` / `kb.check` / `kb.gate` / `kb.caps` 报 `No module named 'yaml'`)。
    这正是"没切到项目根"的代价 —— 切过去后 `commands run` 自己会用 `uv run -q python` 起引擎, 不需手动兜底。
 
 **包配置侧**: 引擎子进程 cwd 已是项目根, 所以凡指向脚本的 `run` 一律写 `uv run python <skill-dir>/scripts/*.py`

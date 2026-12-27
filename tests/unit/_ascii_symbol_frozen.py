@@ -108,7 +108,7 @@ EXCLUDE_FILES: dict[str, str] = {
     ".commands/my-commit-flow/scripts/test_commit.py": "功能性数据: 提交信息里的 gitmoji 是被断言数据",
     ".commands/mutants/scripts/mutants_dump.py": "第三方输出形态说明: 引用 mutmut stats.emoji_by_status 的对照注释",
     ".agents/skills/release/scripts/suggest_bump.py": "功能性数据: gitmoji 是 DECISION_TABLE 的字典键与判定常量",
-    "tests/unit/test_release_suggest_bump.py": "功能性数据: gitmoji 是参数化用例与被断言数据",
+    ".agents/skills/release/tests/test_release_suggest_bump.py": "功能性数据: gitmoji 是参数化用例与被断言数据",
     "tests/unit/flaky_allowlist.py": "逐字镜像: 行文本是数据(全行全等匹配), 改注释即守阵失效",
     "tests/unit/fixtures/hr/nexusphp_myhr_last.html": "逐字镜像: 站点页面夹具的自述注释",
     "tests/unit/fixtures/hr/nexusphp_myhr_page1.html": "逐字镜像: 站点页面夹具的自述注释",

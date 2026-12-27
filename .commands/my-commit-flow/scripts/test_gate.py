@@ -377,7 +377,7 @@ def test_pending_trace_with_real_failure_counts_only_real(repo, monkeypatch, cap
 def test_pending_prefix_pinned_across_packages():
     # 跨包字面量钉面: gate 按行首标记识别待评审, 标记的产生侧单点在 check_review_trace.py ——
     # 两侧字面量漂移会让预跑降级静默失效(待评审被当真失败), 这里把消费侧钉在产生侧上。
-    review_script = PKG.parent / "review" / "scripts" / "check_review_trace.py"
+    review_script = PKG.parents[1] / ".agents" / "skills" / "code-review" / "scripts" / "check_review_trace.py"
     src = review_script.read_text(encoding="utf-8")
     assert f'PENDING_TRACE_PREFIX = "{gate_mod.PENDING_TRACE_PREFIX}"' in src
 

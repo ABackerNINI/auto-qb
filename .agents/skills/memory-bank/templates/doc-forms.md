@@ -57,7 +57,7 @@ TODO 填: 本项目的机检挂载点(可选守卫 kb.docmap, 见 PORTING「项�
 
 ## 创建/更新方式 (命令化)
 
-TODO: 把下表 task id 列换成本项目 .commands/kb/config.toml 里的实际 id; 文档里只写
+TODO: 把下表 task id 列换成本项目 .agents/skills/memory-bank/commands.toml 里的实际 id; 文档里只写
 task id, 不抄命令本体(漂移守卫会判红手抄):
 
 | 动作 | 命令 (task id) | 派生 (零手写) |

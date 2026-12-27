@@ -83,7 +83,7 @@ issue 被认领 → 两侧都记引用 (issue 的 `doc-refs` ↔ 档案的 `**Re
 
 ## 创建/更新方式 (命令化, 2026-10-17)
 
-一次逻辑动作 = **一条命令 + 一次填空**: 时间戳 / 命名 / 头部字段派生面零手写; 命令是上面规范的执行器, 不是第二套规范 ([26-10-17-0527](../plans/26-10-17-0527-plan-memory-bank-doc-pipeline.html) 随 P1/P2/P3 落地)。文档只写 task id, 不抄命令本体 (`commands run doc.drift` 判红)。
+一次逻辑动作 = **一条命令 + 一次填空**: 时间戳 / 命名 / 头部字段派生面零手写; 命令是上面规范的执行器, 不是第二套规范 ([26-10-17-0527](../plans/26-10-17-0527-plan-memory-bank-doc-pipeline.html) 随 P1/P2/P3 落地)。文档只写 task id, 不抄命令本体 (`commands run commands.drift` 判红)。
 
 | 动作 | 命令 (task id) | 派生 (零手写) |
 |---|---|---|

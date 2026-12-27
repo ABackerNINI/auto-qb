@@ -1,7 +1,7 @@
 """包树的加载 / 校验 / 占位符展开。
 
-引擎只认识两样东西: 「包」与「命令」。本模块**唯一读**的文件是 `<包>/config.toml` ——
-包里还有什么(私有配置 / 说明 / 别的脚本), 引擎不读、不扫描、不知道它们存在。
+引擎只认识两样东西: 「包」与「命令」。本模块**唯一读**的文件是 `.commands/*/config.toml` 与
+`.agents/skills/*/commands.toml` —— 包里还有什么(私有配置 / 说明 / 别的脚本), 引擎不读、不扫描、不知道它们存在。
 
 schema 只有三块, 且都只描述**结构**, 不描述"我们在做什么事":
 
@@ -29,7 +29,9 @@ except ModuleNotFoundError:  # pragma: no cover
     tomllib = None  # type: ignore[assignment]
 
 CONFIG_NAME = "config.toml"
+SKILL_CONFIG_NAME = "commands.toml"  # 内嵌在 skill 目录里的命令注册(计划 26-12-28-0236 D19)
 PACKS_DIRNAME = ".commands"
+SKILLS_DIRNAME = ".agents/skills"
 PACK_ENV = "COMMAND_FLOW_PACK_DIR"  # 调包脚本时注入: 本包目录(让脚本自己找自己的配置)
 
 # 三块 schema 各自允许的键。块内出现其它键一律 STOP ——
@@ -102,6 +104,7 @@ class Task:
     # 仅作配置开关, 具体判定与失败处置全在引擎钩子里; daemon 不维护名单、不复核标记。
     host: bool = False
     scripts_dir: Path | None = None  # 脚本所在目录(继承而来)
+    pack_dir: Path | None = None  # 本包目录(<pack-dir> 的展开值)
 
     @property
     def kind(self) -> str:
@@ -115,6 +118,7 @@ class Pack:
     name: str
     path: str  # 树中路径, 顶级为包名, 子包为 "父/子"
     dir: Path
+    cfg_name: str = CONFIG_NAME  # 本包的命令注册文件名(.commands 下为 config.toml, 内嵌 skill 为 commands.toml)
     when: str = ""
     enabled: bool = True
     version: str = ""
@@ -177,27 +181,53 @@ def _read_toml(path: Path) -> dict:
 
 
 def load_tree(root: Path | None = None) -> Tree:
-    """扫描 `.commands/` 下的包树, 全量校验后返回; 任一项不合规则抛 `ConfigError`。"""
+    """扫描 `.commands/*/config.toml` 与 `.agents/skills/*/commands.toml`, 全量校验后返回。
+
+    `.commands/` 下的包要求 `[pack].name` 等于目录名; 内嵌在 skill 里的命令注册
+    (`commands.toml`) 只要求 `[pack].name` 全树唯一, 可与目录名不同(计划 26-12-28-0236 D19)。
+    包名撞车与 task id 重复一律 STOP。
+    """
     root = Path(root or find_root()).resolve()
     base = root / PACKS_DIRNAME
-    if not base.is_dir():
-        raise ConfigError(f"[STOP] 缺少配置目录: {base}\n"
-                          f"命令一律放在包里 —— 在 {PACKS_DIRNAME}/<包名>/ 下建 {CONFIG_NAME}。")
-
     tree = Tree(root=root, packs={}, tasks={})
-    for entry in sorted(base.iterdir()):
-        if not entry.is_dir():
-            continue
-        cfg = entry / CONFIG_NAME
-        if not cfg.exists():
-            tree.warnings.append(f"{entry.name}/ 下没有 {CONFIG_NAME} —— 不是包, 已跳过")
-            continue
-        pack = _load_pack(cfg, entry, tree, parent=None, enabled=True, depth=1)
-        tree.packs[pack.name] = pack
+    if base.is_dir():
+        for entry in sorted(base.iterdir()):
+            if not entry.is_dir():
+                continue
+            cfg = entry / CONFIG_NAME
+            if not cfg.exists():
+                tree.warnings.append(f"{entry.name}/ 下没有 {CONFIG_NAME} —— 不是包, 已跳过")
+                continue
+            pack = _load_pack(cfg, entry, tree, parent=None, enabled=True, depth=1, require_dir_name=True)
+            _register_pack(tree, pack, cfg)
+    skills_base = root / SKILLS_DIRNAME
+    if skills_base.is_dir():
+        for entry in sorted(skills_base.iterdir()):
+            if not entry.is_dir():
+                continue
+            cfg = entry / SKILL_CONFIG_NAME
+            if not cfg.exists():
+                continue
+            pack = _load_pack(cfg, entry, tree, parent=None, enabled=True, depth=1, require_dir_name=False)
+            _register_pack(tree, pack, cfg)
     if not tree.packs:
-        raise ConfigError(f"[STOP] {base} 下没有任何包")
+        raise ConfigError(
+            f"[STOP] {base} 与 {skills_base} 下没有任何包 —— "
+            f"命令放在 {PACKS_DIRNAME}/<包名>/{CONFIG_NAME} 或 {SKILLS_DIRNAME}/<skill>/{SKILL_CONFIG_NAME}。"
+        )
+    tree.packs = dict(sorted(tree.packs.items()))
     tree.warnings.extend(_pin_warnings(tree))
     return tree
+
+
+def _register_pack(tree: Tree, pack: Pack, cfg: Path) -> None:
+    """顶级包入树: 包名全树唯一即 STOP(R-1)。"""
+    if pack.name in tree.packs:
+        raise ConfigError(
+            f"[STOP] 包名撞车: {pack.name!r} ({cfg} 与 {tree.packs[pack.name].dir})"
+            " —— [pack].name 全树唯一, 否则 run 无法判断调的是哪个包"
+        )
+    tree.packs[pack.name] = pack
 
 
 def _pin_warnings(tree: Tree) -> list[str]:
@@ -221,7 +251,15 @@ def _pin_warnings(tree: Tree) -> list[str]:
     return out
 
 
-def _load_pack(cfg_path: Path, pack_dir: Path, tree: Tree, parent: Pack | None, enabled: bool, depth: int) -> Pack:
+def _load_pack(
+    cfg_path: Path,
+    pack_dir: Path,
+    tree: Tree,
+    parent: Pack | None,
+    enabled: bool,
+    depth: int,
+    require_dir_name: bool = True,
+) -> Pack:
     if depth > MAX_DEPTH:
         raise ConfigError(f"[STOP] 包层级超过 {MAX_DEPTH} 层: {pack_dir}")
     data = _read_toml(cfg_path)
@@ -236,7 +274,9 @@ def _load_pack(cfg_path: Path, pack_dir: Path, tree: Tree, parent: Pack | None, 
     _check_keys(raw_pack, PACK_KEYS, f"[pack] @ {cfg_path}")
 
     name = raw_pack.get("name")
-    if name != pack_dir.name:
+    if not isinstance(name, str) or not name:
+        raise ConfigError(f"[STOP] {cfg_path}: [pack].name 缺失或不是非空字符串: {name!r}")
+    if require_dir_name and name != pack_dir.name:
         raise ConfigError(
             f"[STOP] {cfg_path}: [pack].name = {name!r} 与目录名 {pack_dir.name!r} 不一致"
             " —— 两处名字各写一份, 迟早会漂移"
@@ -254,9 +294,10 @@ def _load_pack(cfg_path: Path, pack_dir: Path, tree: Tree, parent: Pack | None, 
         scripts_dir = pack_dir / "scripts"
 
     pack = Pack(
-        name=str(name),
-        path=pack_dir.name if parent is None else f"{parent.path}/{pack_dir.name}",
+        name=name,
+        path=name if parent is None else f"{parent.path}/{pack_dir.name}",
         dir=pack_dir,
+        cfg_name=cfg_path.name,
         when=str(raw_pack.get("when", "")),
         enabled=bool(raw_pack.get("enabled", True)) if parent is None else enabled,
         version=str(raw_pack.get("version", "")),
@@ -377,6 +418,7 @@ def _load_task(tid: str, raw: object, pack: Pack, cfg_path: Path) -> Task:
         family=raw_family is True,
         host=raw_host is True,
         scripts_dir=pack.scripts_dir,
+        pack_dir=pack.dir,
     )
 
 
@@ -402,16 +444,20 @@ def _check_keys(raw: dict, allowed: set[str], where: str) -> None:
 # ------------------------------------------------------------------ 占位符
 
 
-def expand(text: str, root: Path, args: str = "", strict: bool = True) -> str:
-    """展开 `<root>` / `<skill-dir:NAME>` / `<args>`; 残留其它尖括号即 STOP。
+def expand(text: str, root: Path, args: str = "", strict: bool = True, pack_dir: Path | None = None) -> str:
+    """展开 `<root>` / `<pack-dir>` / `<skill-dir:NAME>` / `<args>`; 残留其它尖括号即 STOP。
 
-    只留这三个通用占位符是有意的: 凡是需要"这次改了哪些文件"这类信息的,
+    只留这四个通用占位符是有意的: 凡是需要"这次改了哪些文件"这类信息的,
     都是具体领域的概念, 该由包自己的脚本算, 不该让引擎认识。
     """
     def sub(m: re.Match[str]) -> str:
         token = m.group(1)
         if token == "root":
             return str(root)
+        if token == "pack-dir":
+            if pack_dir is None:
+                raise ConfigError(f"[STOP] 无法展开 <pack-dir>: {text} —— 没有所属包目录")
+            return str(pack_dir)
         if token == "args":
             return args
         if token.startswith("skill-dir:"):
@@ -428,7 +474,7 @@ def expand(text: str, root: Path, args: str = "", strict: bool = True) -> str:
         if left:
             raise ConfigError(
                 f"[STOP] 残留无法展开的占位符 <{left.group(1)}>: {text}"
-                " —— 引擎只认 <root> / <skill-dir:NAME> / <args>"
+                " —— 引擎只认 <root> / <pack-dir> / <skill-dir:NAME> / <args>"
             )
     return out
 
@@ -457,7 +503,7 @@ def task_commands(task: Task, root: Path, args: list[str] | None = None, strict:
             raise ConfigError(f"[STOP] {task.id}: 脚本不存在: {script_path}")
         return [args_text(_script_argv(script_path, task, args, strict))]
     text = args_text(args)
-    return [expand(c, root, text, strict) for c in task.run]
+    return [expand(c, root, text, strict, pack_dir=task.pack_dir) for c in task.run]
 
 
 def _takes_args(task: Task) -> bool:
@@ -468,7 +514,7 @@ def _takes_args(task: Task) -> bool:
 def _script_argv(script_path: Path, task: Task, args: list[str], strict: bool) -> list[str]:
     import sys
     argv = [sys.executable, str(script_path)]
-    argv += [expand(a, find_root(), args_text(args), strict) for a in task.args]
+    argv += [expand(a, find_root(), args_text(args), strict, pack_dir=task.pack_dir) for a in task.args]
     argv += args  # 调用方 shell 层已处理过引号, 这里原样直达 —— 不拆不拼
     return argv
 

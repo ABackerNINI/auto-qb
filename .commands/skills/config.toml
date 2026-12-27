@@ -10,7 +10,7 @@ args    = ["list"]
 timeout = 60
 tier    = 2
 when    = "看项目 .agents/skills 下有哪些技能时先列目录（可选 --grep 过滤）"
-note    = "信息类(输出即答案, 不声明静默旗标); 独立扫描 .agents/skills 顶层 */SKILL.md(跳过点前缀目录), 不读 .agents/skills/.config/sync.toml、不碰 sync 脚本; 每行 name | description | 相对路径, description 空白折叠一行且不截断; --grep 走 -- --grep 词, 由引擎追加到脚本 argv 末尾(script 型任务不写 <args> 占位符), 大小写不敏感联合匹配 name/description/path; frontmatter 缺失/坏/缺 name/description 空 → stderr 汇总全部错误 rc=2, 不静默跳过"
+note    = "信息类(输出即答案, 不声明静默旗标); 独立扫描 .agents/skills 顶层 */SKILL.md(跳过点前缀目录), 不读 .agents/skills/commands/config/project.toml、不碰 <skill-dir:commands>/scripts/sync_agent_skills.py; 每行 name | description | 相对路径, description 空白折叠一行且不截断; --grep 走 -- --grep 词, 由引擎追加到脚本 argv 末尾(script 型任务不写 <args> 占位符), 大小写不敏感联合匹配 name/description/path; frontmatter 缺失/坏/缺 name/description 空 → stderr 汇总全部错误 rc=2, 不静默跳过"
 
 [tasks."skills.show"]
 script  = "skills.py"

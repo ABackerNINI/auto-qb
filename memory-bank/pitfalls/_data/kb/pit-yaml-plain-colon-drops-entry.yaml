@@ -18,7 +18,7 @@ diagnose: >-
   用 PyYAML 逐条解析会报 ScannerError: mapping values are not allowed here，位置指向那一行那一列。在此之前，平时的检查全都看不出来：
   commands run kb.check 仍然全绿（它的默认链不含坑档条目的逐条解析）；commands run kb.find 返回 0 命中，而且不告警 ——
   建索引时把解析失败的条目静默跳过了，索引里的条目数比磁盘上的条目文件少 1（实测 859 对 860）。能报红的只有两道：
-  commands run kb.pit check --all，以及全量测试里的 tests/kb/test_kb_pit_data_health.py。
+  commands run kb.pit check --all，以及 memory-bank skill 自带的 .agents/skills/memory-bank/tests/test_kb_pit_data_health.py。
   判别：数一下索引条目数与条目文件数是否相等；或者直接对新触发词跑一次 kb.find。
   与「检索词没对上」不是一回事 —— 那种情况条目在索引里，只是词不匹配；这种情况条目根本不在索引里。
 fix: >-
@@ -28,7 +28,7 @@ fix: >-
   拿不准就以「索引条目数等于条目文件数」为准。只跑 kb.check 不够。
   写无引号字段时避开「冒号+空格」：引述报错原文可以用全角冒号、或者去掉冒号；也可以把整段放进引号里
   （单引号字符串里的单引号要写成两个）。已经掉出索引的条目：修好 YAML 之后，任何一次 kb.find 都会自动重建索引，不需要手工重建。
-guard: tests/kb/test_kb_pit_data_health.py::test_real_data_tree_passes_entry_and_cross_checks
+guard: .agents/skills/memory-bank/tests/test_kb_pit_data_health.py::test_real_data_tree_passes_entry_and_cross_checks
 recurrence_log: []
 notes: >-
   2026-12-26 的经过：给 host-forward-daemon 补检索词时，在无引号的 trigger: 字段续行里写了「(bad_token): token 未登记」，整条解析失败。

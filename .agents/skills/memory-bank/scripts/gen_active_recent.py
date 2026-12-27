@@ -132,7 +132,7 @@ def collect(slice_dir: Path, root: Path) -> tuple[list[dict], list[str]]:
 
     **kb.active 不报债务**(2026-12-06 用户定调): 旧的切片尺寸 / 条数告警已移除 —— 时间流改为
     零写入现算后, 存量切片冻结只读、不再蒸馏, "蒸馏到 N 条"的提示无从执行。切片尺寸自此无
-    机检债务行(`doc.caps` 的候选面不含 `active-context/`, 它是另一条独立链)。这里唯一的限制
+    机检债务行(`kb.caps` 的候选面不含 `active-context/`, 它是另一条独立链)。这里唯一的限制
     是展示侧的 `DEFAULT_CHAR_BUDGET` 字符预算(截取, 不丢事实)。
     """
     rows: list[dict] = []

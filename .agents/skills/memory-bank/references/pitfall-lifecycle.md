@@ -1,7 +1,7 @@
 # pitfall-lifecycle — 坑档数据生命周期与命令面
 
 > 计划来源：`memory-bank/plans/26-12-04-0912-plan-pitfall-structure.html` §3.2 / §3.3 / §3.6 / §04「convention」行 / D2 / D7 / D19。
-> 数据 schema 单点在 [pitfall-store.md](pitfall-store.md)；命令收录单点在 `.commands/kb/config.toml`。本文只讲**生命周期与命令面**，不复制字段表。
+> 数据 schema 单点在 [pitfall-store.md](pitfall-store.md)；命令收录单点在 `.agents/skills/memory-bank/commands.toml`。本文只讲**生命周期与命令面**，不复制字段表。
 > 改命令先收录进 `kb` 包再改本文；一次性脚本不因跑过一次就升格为命令。
 
 ## 1. 载体与终态
