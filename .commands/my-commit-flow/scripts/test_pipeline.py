@@ -4,6 +4,10 @@
 会把两边耦合起来; 它依赖的是包自己的脚本, 不是那个仓库的 `src/`。
 (本项目 pyproject `[tool.pytest.ini_options]` 的 `testpaths = tests` 也不会收集到它 —— 正合预期; 提交闸门 test.commands 会跑。)
 
+执行模型: writes 闸门池前逐条串行, 其余只读闸门在 GATE_WORKERS=4 线程池里按 weight 降序并发;
+其中占用 `tests/` 固定 pytest 实例目录的闸门(test.one / test.full / 收集面含 tests/ 的直接 pytest)
+额外共用一把互斥锁串行, 不与其它只读闸门相互阻塞; 失败一律按配置序归位。
+
 跑法:
     python <包>/scripts/test_pipeline.py
     uv run pytest .commands -q --no-cov   (test.commands 的口径)
@@ -31,6 +35,11 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
                                无半截文件竞态) + 失败仍按配置序排列(issue 26-12-21-0427) /
                                weight 高的先入池(长作业占首波 worker, 消队头阻塞) + 失败归位仍按配置序
                                + 脏 gate 的 weight 归一化不崩排序 /
+                               测试实例目录互斥: test_test_instance_gates_do_not_overlap(两条 test.one
+                               闸门不重叠, 峰值=1) / test_ordinary_readonly_gates_still_run_in_parallel
+                               (普通只读闸门仍并发, 峰值>=2, 未把全局并发降为 1) /
+                               test_mixed_gates_keep_config_order_and_ran(混合场景失败按配置序归位、ran 不变) /
+                               test_uses_test_instance_semantics(按命令语义判定占实例目录的闸门, 不写死文件名) /
                                timings 收集器按配置序收全部执行命令(含直调脚本/rc/耗时), 默认 None 静默
 - GateScopingConfigTest        闸门收窄形态(计划 26-11-01-0434): drift 三条(--files/--full)/ caps 三条
                                (--files)/ test.commands 一条(按改动类型分发) 逐字钉死 + 脚本侧参数在位
@@ -66,6 +75,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 import unittest
@@ -581,6 +591,145 @@ class RunGatesTest(unittest.TestCase):
                 gate["weight"] = bad
                 failures, _, ran = _pipeline.run_gates([gate], ctx(self.root, []))
                 self.assertEqual((failures, ran), ([], 1))
+
+    def _fake_capture(self, hold: float = 0.30, rc_for=None, test_markers=("test.one", "test.full")):
+        """patch `_pipeline.run_capture` 的假执行体: 不真起 pytest, 只记并发 active/峰值与命令。
+
+        test-instance 判定由用例显式传 `test_markers`(应锁命令的形态), **绝不复用被测的
+        `_uses_test_instance`** —— 否则被测谓词漏判时生产侧不加锁、统计侧也不计数, 互斥守阵
+        会自证全绿, 测不出单条闸门漏锁导致的 `[FATAL] 测试实例目录被占`。hold 给 0.30s
+        避开满载 Windows 线程启动延迟造成的并发假红。
+        """
+        lock = threading.Lock()
+        state = {"active": 0, "peak": 0, "test_active": 0, "test_peak": 0, "cmds": []}
+
+        def fake(real, **_kwargs):
+            is_test = any(m in real for m in test_markers)
+            with lock:
+                state["cmds"].append(real)
+                state["active"] += 1
+                state["peak"] = max(state["peak"], state["active"])
+                if is_test:
+                    state["test_active"] += 1
+                    state["test_peak"] = max(state["test_peak"], state["test_active"])
+            time.sleep(hold)
+            with lock:
+                state["active"] -= 1
+                if is_test:
+                    state["test_active"] -= 1
+            rc = rc_for(real) if rc_for else 0
+            return subprocess.CompletedProcess(args=real, returncode=rc, stdout="", stderr="")
+
+        return mock.patch.object(_pipeline, "run_capture", side_effect=fake), state
+
+    def test_test_instance_gates_do_not_overlap(self) -> None:
+        """占测试实例目录的闸门不得重叠(含 run.py test.one/test.full 与直接 pytest 形态):
+        pytest 每 clone 占同一个固定实例目录, 并发必撞 `[FATAL] 测试实例目录被占` rc=3。
+        用独立判据的假执行体量并发峰值, 修复前 >1 即红。"""
+        gates = [
+            self._gate("python run.py run test.one -- tests/unit/fake_a.py", note="t-one-a"),
+            self._gate("python C:/repo/scripts/run.py run test.full", note="t-full"),
+            self._gate("python -m pytest tests/unit/fake_b.py -q", note="t-direct-pytest"),
+            self._gate("pytest -o testpaths=tests", note="t-default-paths"),
+        ]
+        markers = ("test.one", "test.full", "pytest")
+        patcher, state = self._fake_capture(test_markers=markers)
+        with patcher:
+            failures, _, ran = _pipeline.run_gates(gates, ctx(self.root, []))
+        self.assertEqual(failures, [])
+        self.assertEqual(ran, 4)
+        self.assertEqual(len(state["cmds"]), 4)
+        self.assertEqual(state["active"], 0)
+        self.assertEqual(state["test_peak"], 1, f"占测试实例目录的闸门并发峰值须为 1, 实测 {state['test_peak']}")
+
+    def test_ordinary_readonly_gates_still_run_in_parallel(self) -> None:
+        """普通只读闸门不受实例锁影响, 仍可在 GATE_WORKERS=4 池内并发 —— 证明没有把全局并发降为 1。"""
+        gates = [self._gate(f"python check_{i}.py", note=f"ro-{i}") for i in range(2)]
+        patcher, state = self._fake_capture()
+        with patcher:
+            failures, _, ran = _pipeline.run_gates(gates, ctx(self.root, []))
+        self.assertEqual(failures, [])
+        self.assertEqual(ran, 2)
+        self.assertGreaterEqual(state["peak"], 2, f"普通只读闸门须仍并发, 实测峰值 {state['peak']}")
+
+    def test_mixed_gates_keep_config_order_and_ran(self) -> None:
+        """混合场景(普通只读 + 两条占测试实例目录): 失败仍按配置序归位, ran 计数不变,
+        占实例目录的两条闸门彼此不重叠。"""
+        gates = [
+            self._gate("python check_first.py", note="g-first"),
+            self._gate("python run.py run test.one -- tests/unit/fake_a.py", note="g-one"),
+            self._gate("python run.py run test.full", note="g-full"),
+        ]
+        gates[1]["weight"] = 10  # 故意让占实例目录的闸门高权重先入池, 不改归位序
+        rc_map = {"check_first.py": 1, "test.one": 3, "test.full": 2}
+        patcher, state = self._fake_capture(
+            rc_for=lambda cmd: next((rc for key, rc in rc_map.items() if key in cmd), 0)
+        )
+        with patcher:
+            failures, _, ran = _pipeline.run_gates(gates, ctx(self.root, []))
+        self.assertEqual([f[0] for f in failures], ["g-first", "g-one", "g-full"])
+        self.assertEqual([f[2] for f in failures], [1, 3, 2])
+        self.assertEqual(ran, 3)
+        self.assertEqual(state["test_peak"], 1, f"占测试实例目录的闸门并发峰值须为 1, 实测 {state['test_peak']}")
+
+    def test_uses_test_instance_semantics(self) -> None:
+        """只按命令语义识别占测试实例目录的闸门, 不写死测试文件名或项目路径。"""
+        for cmd in (
+            "python run.py run test.one -- tests/unit/whatever.py",
+            'python "C:\\dir with space\\scripts\\run.py" run test.full',
+            "python -m pytest tests/unit/whatever.py -q",
+            "pytest tests/",
+            "python -m pytest -o testpaths=tests",
+            "pytest",
+            # r1 F1: -k/-m 表达式多词, 尾词不得被当成显式收集路径
+            'python -m pytest -k "not slow" -q',
+            "python -m pytest -m not slow --no-cov",
+            # r1 F2: -o / --override-ini 的逗号列表、等号与引号写法
+            "python -m pytest -o testpaths=tests,unit",
+            'python -m pytest --override-ini=testpaths="tests"',
+            "python -m pytest -o addopts=-q",
+            # r2 F5/F6/F9: 启动器前缀、带值选项、`.` 显式路径均按默认收集保守加锁
+            "uv run pytest -q",
+            "python -m pytest -W ignore",
+            "pytest --capture no",
+            "pytest .",
+        ):
+            with self.subTest(yes=cmd):
+                self.assertTrue(_pipeline._uses_test_instance(cmd), cmd)
+        for cmd in (
+            "python run.py run test.commands -- .commands/test/scripts/test_engine.py",
+            "python -m pytest .commands -q --no-cov",
+            "python -m pytest --version",
+            "python -m pytest tests_extra/whatever.py",
+            "python scripts/check_links.py",
+            # r1 F3: pytest 作为参数值出现, 不是 pytest 入口
+            "python check_docs.py --tool pytest",
+            # r1 F2: 显式 testpaths 覆盖离开 tests/
+            "python -m pytest -o testpaths=.commands",
+        ):
+            with self.subTest(no=cmd):
+                self.assertFalse(_pipeline._uses_test_instance(cmd), cmd)
+
+    def test_uses_test_instance_covers_real_config_gates(self) -> None:
+        """r2 F10: 真实 `.my-commit-flow.toml` 中所有 test.one/test.full auto 闸门展开后
+        都必须被 `_uses_test_instance` 判为真 —— 配置改名(如 test.one→test.unit)时此阵先红,
+        不让互斥随配置漂移静默失效。"""
+        # 显式指定配置: test.one 由 .commands/test 包发起, 环境里的 COMMAND_FLOW_PACK_DIR
+        # 会指向该包而不是 my-commit-flow, 不显式给路径会误读配置。
+        cfg_path = _pipeline.find_root() / ".commands" / "my-commit-flow" / ".my-commit-flow.toml"
+        cfg, _src = _pipeline.load_config(explicit=str(cfg_path))
+        real_ctx = {"root": _pipeline.find_root(), "changed": [], "each_limit": 99}
+        seen = 0
+        for gate in cfg["gates"]:
+            if not gate.get("auto", False):
+                continue
+            for cmd in gate.get("run", []):
+                cmds, _skip = _pipeline.expand_run(cmd, real_ctx)
+                for real in cmds:
+                    if "run test.one" in real or "run test.full" in real:
+                        seen += 1
+                        self.assertTrue(_pipeline._uses_test_instance(real), real)
+        self.assertGreater(seen, 0, "真实配置里找不到 test.one/test.full 闸门, 判定与配置已脱钩")
 
 
 class GateScopingConfigTest(unittest.TestCase):
