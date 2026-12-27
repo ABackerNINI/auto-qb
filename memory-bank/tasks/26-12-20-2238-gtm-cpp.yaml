@@ -136,5 +136,10 @@ events:
   from: ''
   to: 'review: 阶段4+5 auto-qb 集成两轮评审(r1/r2, 3 面), 21 条过检全修(blocker 0, 修 20/nit 1/入池 0, 复评后修 1247 行); 对照表(位置/修法/引文/测试): F1 dialogs.js:761 historyBuckets 缺口径列按 up/down 方向回落/通过/node 桶行为电池; F2 traffic_snapshot_mod.py:448 publish_event 写 _hw 与 day 行前按生效口径选 wan/总量并删事后重算/通过/通知端到端与口径用例; F3 runtime_common.py:59 public_traffic_view 一并摘 caliber.series 守 A5/通过/轮询载荷用例; F4 sections.py:948 空 caliber 兜底 wan/通过/校验用例; F5 dialogs.js:603 caliberHint 覆盖 fallback 与 wan_available===false/通过/node 电池; F6 tool_client.py:361 禁用文案列全两 provider/通过/test_traffic_monitor_client; F7+F10+F16 agent.py:380 与 tool_client.py ensure_running/status/_is_cpp_provider 兼容完整 Config 与 traffic_source 段, 修订阅/Web 密钥错投旧 gtm/通过/test_gtm_cpp_integration_backend; F8 speed_curve_mod.py:224 补按口径与缺口回落告警一次的 refresh 用例/通过/定向单测; F9 traffic_snapshot_mod.py:489 补 publish_source 三族 series/fallback/gap 用例/通过/定向单测; F11+F20 config_hub_tm.js status 回显 provider/enabled 与 tmLoad/tmCaliberRow/tmSummary 接线/通过/路由与 node 电池; F12 traffic_monitor.py:485 通知新四键与 wan_available
     端到端/通过/notify 用例; F13+F21 dialogs.js/dialogs_history.js historyBuckets 与 loadHistory series/caliber 接线/通过/node 电池; F14 config_hub_tm.js:545 七类状态矩阵与两代理动作回执/通过/node 电池; F15 functional_selfcheck.py:148 改独立 collector_check 断言 202/400/501 并收窄 HTTPException(400)/通过/自检 PASS 7 SKIP 10 FAIL 0; F17 curves.py:84 month 窗口仅取 1..today.day/通过/月窗用例; F18 paths.py:116 source_signature 纳入 caliber/通过/签名用例; F19 traffic_snapshot_mod.py:416,506 _hw 按 (day, caliber) 分桶/通过/跨口径切换用例; test.full 全绿(7972 passed, 10 skipped, coverage 99.54%), 静态 UI 守卫 273 passed, kb.check 与 doc.caps 全绿; 真机 UAC、装服务、2h/24h 长测与 etw-lan-bucket 移除按裁定保持未完'
+- time: 2026-12-27 13:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '合流收尾: 本地 develop rebase 到 Gitee develop(b3fa4cbde) 保线性, 两处生成物冲突(_misses.jsonl 双侧追加并集、test-selection-map.json 取上游侧)按规则解; 合并后 test.full 全绿(见 kb.baseline)并自动重采 test-selection-map.json'
 hold: ''
-checksum: 25f1309c2707a9e0b8877111d2883bfa19c7ed925b5e6f8de6f881deb38117c4
+checksum: 192d7d6245da83a2addbcf690a62c254dbe017c41771321e6362a790b44fac16
