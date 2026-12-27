@@ -64,7 +64,6 @@ import configure  # noqa: E402
 
 PORT = "simdjson"
 TRIPLET = "x64-windows"
-WORK_DIRNAME = "aqb-refresh-offline-snapshot"
 # The license inventory: the one hand-maintained file whose SHA256SUMS line this script
 # re-registers (it has to name the port before the run, see require_notice_row).
 NOTICES_NAME = "THIRD-PARTY-NOTICES.md"
@@ -703,12 +702,6 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _remove_tree(path: Path) -> None:
-    shutil.rmtree(path, ignore_errors=True)
-    if path.exists():
-        shutil.rmtree(path)
-
-
 def sums_diff_violations(
     old_sums: str, new_sums: str, *, allowed_changed: frozenset[str], allowed_added: frozenset[str]
 ) -> list[str]:
@@ -756,7 +749,12 @@ def build_snapshot(args: argparse.Namespace) -> SnapshotPlan:
     archive_path = doctor.PREBUILT_ARCHIVE
     manifest_path = doctor.SNAPSHOT_MANIFEST
     notices_path = offline_dir / NOTICES_NAME
-    work = Path(tempfile.gettempdir()) / WORK_DIRNAME
+    # Exclusive per-run work dir: a mkdtemp-derived unique name reclaimed on
+    # cleanup (see finally), so concurrent runs, leftover dirs or a swapped
+    # symlink can no longer share a fixed TEMP path.  --keep-work keeps it on
+    # disk for debugging: delete=False detaches the auto-cleanup finalizer.
+    work_dir = tempfile.TemporaryDirectory(prefix="aqb-refresh-", delete=not args.keep_work)
+    work = Path(work_dir.name)
 
     manifest = json.loads(doctor.VCPKG_JSON.read_text(encoding="utf-8"))
     version = simdjson_version(manifest)
@@ -792,7 +790,6 @@ def build_snapshot(args: argparse.Namespace) -> SnapshotPlan:
 
     env = load_toolchain(preset)
     print(f"[refresh] 工具链: cmake={env['cmake']}\n[refresh]           ninja={env['ninja']}")
-    _remove_tree(work)
     log_path = work / "build.log"
     try:
         source_dir = unpack_source(source_archive, work / "src")
@@ -808,7 +805,7 @@ def build_snapshot(args: argparse.Namespace) -> SnapshotPlan:
         archive_bytes = pack_archive(tree_root)
     finally:
         if not args.keep_work:
-            _remove_tree(work)
+            work_dir.cleanup()
 
     facts = inspect_archive(archive_bytes)
     if not facts["sorted"] or not facts["safe_paths"] or facts["mtimes"] != [FIXED_MTIME]:

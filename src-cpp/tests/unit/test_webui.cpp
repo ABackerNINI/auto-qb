@@ -1356,6 +1356,23 @@ void test_state_body_writer_matches_dom_path() {
     const auto rows_v1 = writer_rows_v1();
     check_writer_matches_dom_full(rows_v1, 1);
 
+    // Empty store and a single seed: the 4-row and 5000-row seeds above miss
+    // the empty torrents/groups arrays and the one-group serialization.  The
+    // writer and the DOM path have to agree byte-for-byte there too.
+    {
+        const std::vector<contracts::Torrent> empty_rows;
+        check_writer_matches_dom_full(empty_rows, 1);
+
+        contracts::Torrent one;
+        one.id = "row-one";
+        one.hash_v1 = "row-one";
+        one.name = "Single seed";
+        one.category = "TV";
+        std::vector<contracts::Torrent> one_rows;
+        one_rows.push_back(std::move(one));
+        check_writer_matches_dom_full(one_rows, 1);
+    }
+
     // Generic DOM parts: a parsed object (unsigned integers, nested object,
     // sensitive keys, string array with an object) and extra top-level keys.
     // Review F8: the sensitive-key match is case-insensitive; the two values
@@ -2037,8 +2054,10 @@ void test_state_cache_replace_branch_and_tight_budget() {
         }
     }
 
-    // F10: a budget that cannot hold one entry.  The entry evicts itself on
-    // insertion, so every request recomputes and nothing is accounted.
+    // F10: a budget that cannot hold one entry.  The oversized entry is
+    // rejected before it enters the cache (it never ejects every other entry
+    // and stays as the sole survivor), so every request recomputes and
+    // nothing is accounted.
     for (const std::size_t budget : {std::size_t{0}, std::size_t{1}, all_entry - 1}) {
         WebRuntimeOptions options;
         options.state_cache_byte_budget = budget;

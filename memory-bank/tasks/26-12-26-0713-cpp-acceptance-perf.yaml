@@ -14,9 +14,9 @@ steps:
   evidence: '批次 1 store 收口: A1 记录瘦身 (parse_torrent 加 build_present_fields 开关, 全量同步不建集合; apply_sync 三条入库路径在构造共享记录前清空, 共享记录恒无 present_fields; test_golden_replay 817 断言改为空); A2 逐记录写时复制 (Snapshot 改为按 id 排序的 TorrentRef 数组, apply_sync 只拷指针数组并替换被改记录句柄, 各写入口只克隆被改记录, 无改动时不换快照), A3 find() 返回 TorrentRef, A4 规则泵 known_torrents_ 改持 TorrentRef 不再存第二份全量, A5 Torrent 删拷贝构造与拷贝赋值 (移动 default) 只留 clone(), 共享记录 make_shared<const Torrent> 出生即 const, C4 StateSlice::set 与 commit_state 改传 const 引用; 用例: test_invariants 增 COW 不变量 (旧快照各记录字段不变, 新快照只有被改记录指针不同其余逐一相同), 入库清空与部分补丁仍走合并, 跨线程读旧快照期间主线程写; test_contracts_coverage 增编译期守卫 (Torrent 不可拷贝可移动, 公开读接口签名逐项 decltype static_assert) 与 Snapshot 视图契约; 探针收紧: snapshot_publish 0.52ms/5ms, rule_pump_idle 4.98ms/50ms, rule_single_task 1.65ms/10ms, record_snapshot_size 11 allocs 1136B / 16 / 1360 (探针表期望与预算按实测回填 R4); 门禁 cpp.verify 7 步全绿 (ctest 41/41) + test.full 绿 (复用凭据 b4046f91, Python 面未变)'
   updated: 2026-12-27 04:03
 - id: state-body
-  state: open
-  evidence: ''
-  updated: 2026-12-27 04:39
+  state: done
+  evidence: '批次 2 state-body 收口: 基建 refresh_offline_snapshot.py 脚本化重做离线快照(归档 444->454 条目 sha256 b415792f, SHA256SUMS 61 项, 核验/差异闸)+ CMake find_package(simdjson CONFIG REQUIRED) 接 simdjson::simdjson; B1 string_builder 直接写出(state_body_writer.cpp, double 走 nlohmann to_chars 保逐字节一致, state_redaction.hpp 脱敏规则单点内联, state_body_direct_shape 门槛, WebStateView 一次请求一份 store 快照); B2 共享不可变正文+按需 gzip+32MiB 字节预算缓存(超预算单条不入缓存); 用例: 脱敏等价两段(全量+delta) test_app_web, 写出器 vs DOM 差分(4/5000/0/1 行)与 B2 三条用例 test_webui, state_body_serialize 探针改走写出器预算 65ms(实测中位约 5.8ms, 正文 5,038,821 字节), state_miss_e2e 40-53ms; 复测一 ACCEPTANCE.md 2.1: RSS 中位 26.14MiB / p95 82.14ms / CPU 0.65% 达标, 吞吐两项未达标待批次 3/4; 评审 r1 三面(冷启动台账批 13b132a730de) 3 条 minor 全修自查 56 行闭合(修 3/入池 0/检 3/3/轮 1, trailer 基 ec08c77d135a 派发 3 轮 1); 门禁 cpp.verify 7 步全绿 ctest 41/41'
+  updated: 2026-12-28 03:21
 - id: rule-queue
   state: blocked
   evidence: '未开工: 预算耗尽且前置批次 rebaseline 未完成 (D20 批次顺序不跳批)'
@@ -167,5 +167,15 @@ events:
   step: state-body
   from: blocked
   to: open
+- time: 2026-12-28 03:21
+  command: kb.step
+  step: state-body
+  from: open
+  to: done
+- time: 2026-12-28 03:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审闭合(批次 2 state-body, 批 13b132a730de/r1 三面 冷启动台账): 安全 1 + 正确性 1 + 测试缺口 1 = 3 条 minor 全过引文校验并全修, 修复增量 56 行 <=100 无 blocker -> 自查闭合; 终态取 review.findings.counts: 修 3 / 入池 0 / 检 3/3 / 轮 1; trailer: Review: 代码配置 · 9750 行 · blocker 0 · 修 3 · 入池 0 · 检 3/3 · 基 ec08c77d135a · 派发 3 · 轮 1 · 自查 56 行 · 落后 不可核实. 对照表(发现→修法→引文过检→验证): F1 refresh_offline_snapshot.py:759 固定复用 TEMP 同名工作目录→改 tempfile.TemporaryDirectory(prefix=aqb-refresh-, delete=not keep_work) 自动回收并删 _remove_tree→过→pytest test_build_pipeline_scripts.py 48 passed; F2 module.cpp:880 insert_state_cache 超预算单条 body 淘汰后仍占满配额→入缓存前判 state_entry_bytes(entry) > state_cache_byte_budget 直接 return 不入缓存, 同 key 旧条目保留→过→test_webui 预算用例断言 entries()==0/bytes_used()==0; F3 test_webui.cpp:1336 writer/DOM 逐字节差分缺空库与单种子→补 0 行与 1 行 vector 差分用例(4 视图 x 2 修订号)→过→ctest 41/41. 验证: cpp.verify 7 步全绿 (ctest 41/41)'
 hold: ''
-checksum: dc830897ef49b2373ee79e5a36651ff7d6967654739dec39bcdd848a80a08c07
+checksum: 7b7c163b4f0fcda800a2a794346443c85a907f9fd3447ce37d53946d2eff5eb2

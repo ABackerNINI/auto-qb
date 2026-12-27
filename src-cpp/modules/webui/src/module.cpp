@@ -865,6 +865,18 @@ void WebuiModule::touch_state_cache(
 
 void WebuiModule::insert_state_cache(const StateCacheKey& key,
                                      StateCacheEntry entry) {
+    // Byte budget (plan cpp-acceptance-perf B2): a body larger than the whole
+    // budget never enters the cache, so every request for it recomputes; the
+    // eviction loop below only shrinks an already-fitting cache under budget
+    // pressure, it must not be left to eject every other entry and then keep
+    // this oversized entry as the sole survivor.
+    // The check runs before touching any existing entry: a candidate that
+    // does not fit leaves the previously cached entry of this same key in
+    // place (its body is still valid for the current generation) instead of
+    // evicting the old cached body along with the rejected candidate.
+    if (state_entry_bytes(entry) > options_.state_cache_byte_budget) {
+        return;
+    }
     const auto existing = state_cache_.find(key);
     if (existing != state_cache_.end()) {
         state_cache_bytes_ -= state_entry_bytes(existing->second);
@@ -875,9 +887,7 @@ void WebuiModule::insert_state_cache(const StateCacheKey& key,
     entry.lru = state_lru_.begin();
     state_cache_bytes_ += state_entry_bytes(entry);
     state_cache_[key] = std::move(entry);
-    // Byte budget (plan cpp-acceptance-perf B2): drop least recently used
-    // entries until the cache fits.  A body larger than the whole budget is
-    // never cached, so every request for it recomputes.
+    // Drop least recently used entries until the cache fits.
     while (state_cache_bytes_ > options_.state_cache_byte_budget &&
            !state_lru_.empty()) {
         const auto oldest = state_cache_.find(state_lru_.back());
