@@ -602,7 +602,9 @@ int probe_state_miss_e2e() {
     }
     module.stop();
     std::cout << "  wall_ms=" << wall_ms << "\n";
-    return report_timing("state_miss_e2e", measured_ms, 1500.0);
+    // Batch 5 tightened (plan probe table): expected ~30 ms, budget 300 ms
+    // (10x expectation); the tracker no longer builds per-seed DOM rows.
+    return report_timing("state_miss_e2e", measured_ms, 300.0);
 }
 
 int probe_full_sync_parse_extract() {

@@ -34,7 +34,7 @@ struct WebCommandResult {
 // B1): the DOM of state_snapshot() together with the typed store rows that
 // DOM was derived from.  Both halves come from one store snapshot, so rows
 // serialized from `rows` are exactly the rows `snapshot` describes and the
-// delta tracker (which reads the DOM until batch 5) stays on the same
+// delta tracker (typed rows in batch 5) stays on the same
 // generation as the direct writer.  `rows` is nullptr for read models that
 // publish no typed rows.
 struct WebStateView {
@@ -58,6 +58,13 @@ public:
     // for both halves, so a concurrent publish can never put the tracker's
     // baseline and the serialized rows on different generations.
     virtual WebStateView state_view() { return {state_snapshot(), nullptr}; }
+
+    // Light view for the non-state routes (B4): a snapshot without the
+    // per-seed 49-field torrent DOM rows, plus the typed records.  The
+    // default keeps the DOM-only state_snapshot() for synthetic models.
+    virtual WebStateView state_light_view() {
+        return {state_snapshot(), nullptr};
+    }
 
     // Monotonic group/state revision used by HTTP caching and delta windows.
     // Implementations without a domain revision can return 0; the WebUI then

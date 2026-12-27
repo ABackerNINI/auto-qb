@@ -1781,6 +1781,87 @@ std::vector<std::string> torrent_file_rows(const Json& torrent) {
     return files;
 }
 
+// ---- B4 typed-record projections (real store-backed read model) -----------
+// The non-state routes read the typed Torrent records directly; the 49-field
+// DOM row is materialized only for the search results that matched.  Field
+// names and order mirror app.cpp's torrent_to_web_json / the reference row.
+
+Json torrent_web_json(const contracts::Torrent& torrent) {
+    Json item;
+    item["id"] = torrent.id;
+    item["hash"] =
+        torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
+    item["hash_v1"] = torrent.hash_v1;
+    item["hash_v2"] = torrent.hash_v2;
+    item["name"] = torrent.name;
+    item["save_path"] = torrent.save_path;
+    item["content_path"] = torrent.content_path;
+    item["root_path"] = torrent.root_path;
+    item["category"] = torrent.category;
+    item["comment"] = torrent.comment;
+    item["created_by"] = torrent.created_by;
+    item["state"] = torrent.state;
+    item["tracker"] = torrent.tracker;
+    item["size"] = torrent.size;
+    item["total_size"] = torrent.total_size;
+    item["total_wasted"] = torrent.total_wasted;
+    item["amount_left"] = torrent.amount_left;
+    item["downloaded"] = torrent.downloaded;
+    item["uploaded"] = torrent.uploaded;
+    item["download_speed"] = torrent.download_speed;
+    item["dl_limit"] = torrent.dl_limit;
+    item["up_limit"] = torrent.up_limit;
+    item["added_on"] = torrent.added_on;
+    item["completion_on"] = torrent.completion_on;
+    item["seeding_time"] = torrent.seeding_time;
+    item["eta"] = torrent.eta;
+    item["progress"] = torrent.progress;
+    item["ratio"] = torrent.ratio;
+    item["ratio_limit"] = torrent.ratio_limit;
+    item["seeding_time_limit"] = torrent.seeding_time_limit;
+    item["availability"] = torrent.availability;
+    item["priority"] = torrent.priority;
+    item["num_seeds"] = torrent.num_seeds;
+    item["num_complete"] = torrent.num_complete;
+    item["connections_count"] = torrent.connections_count;
+    item["connections_limit"] = torrent.connections_limit;
+    item["pieces_have"] = torrent.pieces_have;
+    item["pieces_num"] = torrent.pieces_num;
+    item["piece_size"] = torrent.piece_size;
+    item["trackers_count"] = torrent.trackers_count;
+    item["auto_tmm"] = torrent.auto_tmm;
+    item["seq_dl"] = torrent.seq_dl;
+    item["super_seeding"] = torrent.super_seeding;
+    item["force_start"] = torrent.force_start;
+    item["private"] = torrent.is_private;
+    item["has_metadata"] = torrent.has_metadata;
+    item["has_tracker_error"] = torrent.has_tracker_error;
+    item["has_tracker_warning"] = torrent.has_tracker_warning;
+    Json tags = Json::array();
+    for (const std::string& tag : torrent.tags) tags.push_back(tag);
+    item["tags"] = std::move(tags);
+    return item;
+}
+
+std::vector<std::pair<std::string, std::string>>
+torrent_instant_rows(const contracts::Torrent& torrent) {
+    std::vector<std::pair<std::string, std::string>> rows;
+    auto add = [&](const char* label, const std::string& raw) {
+        if (!raw.empty()) rows.emplace_back(label, normalize_search_text(raw));
+    };
+    add("name", torrent.name);
+    add("tracker", torrent.tracker);
+    add("category", torrent.category);
+    add("path", torrent.save_path);
+    add("path", torrent.content_path);
+    add("hash", torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1);
+    add("hash", torrent.hash_v1);
+    for (const std::string& tag : torrent.tags) {
+        if (!tag.empty()) rows.emplace_back("tag", normalize_search_text(tag));
+    }
+    return rows;
+}
+
 bool parse_bool_query(const std::string& value, bool& result) {
     static const std::map<std::string, bool> accepted = {
         {"true", true}, {"1", true}, {"yes", true}, {"on", true},
@@ -1977,8 +2058,9 @@ std::string state_server_timing(double elapsed_ms) {
 
 contracts::HttpResponse WebuiModule::handle_status(
     const contracts::HttpRequest&) {
-    contracts::WebJson snapshot = read_model_->state_snapshot();
-    if (!snapshot.is_object()) snapshot = contracts::WebJson::object();
+    const auto light = read_model_->state_light_view();
+    contracts::WebJson snapshot =
+        light.snapshot.is_object() ? light.snapshot : contracts::WebJson::object();
     return json_response(
         200, build_state_status(snapshot, version_));
 }
@@ -2056,7 +2138,7 @@ contracts::HttpResponse WebuiModule::handle_state(
             if (state.rows && state_body_direct_shape(snapshot)) {
                 const contracts::WebJson head = state_tracker_->apply(
                     cache_key.revision, snapshot, query.view, query.rid,
-                    /*include_full_arrays=*/false);
+                    /*include_full_arrays=*/false, state.rows.get());
                 body = write_state_body(StateBodyParts{
                     snapshot, build_state_status(snapshot, version_), head,
                     *state.rows, query.view});
@@ -2065,7 +2147,8 @@ contracts::HttpResponse WebuiModule::handle_state(
                 // Repeating apply() for the same revision returns the same
                 // fragment without ingesting the snapshot twice.
                 const contracts::WebJson group_state = state_tracker_->apply(
-                    cache_key.revision, snapshot, query.view, query.rid);
+                    cache_key.revision, snapshot, query.view, query.rid,
+                    /*include_full_arrays=*/true, state.rows.get());
                 body = json_dump(
                     build_state_response(snapshot, group_state, version_));
             }
@@ -2140,10 +2223,32 @@ contracts::HttpResponse WebuiModule::handle_groups(
                                              "read_model_unavailable"));
     }
 
-    Json snapshot = read_model_->state_snapshot();
-    if (!snapshot.is_object()) snapshot = Json::object();
+    const auto light = read_model_->state_light_view();
 
     Json groups = Json::array();
+    if (light.rows) {
+        std::map<std::string, std::vector<std::string>> members;
+        for (const contracts::Torrent& torrent : *light.rows) {
+            if (!torrent.category.empty()) {
+                members[torrent.category].push_back(torrent.id);
+            }
+        }
+        for (const auto& [name, ids] : members) {
+            Json item;
+            item["key"] = name;
+            item["name"] = name;
+            item["category"] = name;
+            item["count"] = static_cast<int>(ids.size());
+            Json list = Json::array();
+            for (const std::string& id : ids) list.push_back(id);
+            item["members"] = std::move(list);
+            item["torrents"] = static_cast<int>(ids.size());
+            groups.push_back(std::move(item));
+        }
+        return json_response(200, {{"groups", std::move(groups)}});
+    }
+
+    Json snapshot = light.snapshot.is_object() ? light.snapshot : Json::object();
     if (const Json* raw = json_array_field(snapshot, "groups")) {
         groups = *raw;
     }
@@ -2162,8 +2267,8 @@ contracts::HttpResponse WebuiModule::handle_search(
     const auto [positive, negative] = parse_search_query(query);
     const bool negative_only = positive.empty() && !negative.empty();
 
-    Json snapshot = read_model_->state_snapshot();
-    if (!snapshot.is_object()) snapshot = Json::object();
+    const auto light = read_model_->state_light_view();
+    Json snapshot = light.snapshot.is_object() ? light.snapshot : Json::object();
 
     long long revision = 0;
     if (snapshot.contains("search_rev") &&
@@ -2215,13 +2320,13 @@ contracts::HttpResponse WebuiModule::handle_search(
         std::string hash;
     };
     std::vector<MatchedTorrent> matched;
-    const Json* torrents = json_array_field(snapshot, "torrents");
-    if (torrents) {
-        for (const Json& torrent : *torrents) {
-            if (!torrent.is_object()) continue;
 
+    if (light.rows) {
+        // Typed path (B4): match against the typed records; the 49-field row
+        // JSON is built only for the matches below.
+        for (const contracts::Torrent& torrent : *light.rows) {
             const auto instant = torrent_instant_rows(torrent);
-            const auto files = torrent_file_rows(torrent);
+            const std::vector<std::string> files;
 
             bool excluded = false;
             for (const std::string& term : negative) {
@@ -2242,7 +2347,7 @@ contracts::HttpResponse WebuiModule::handle_search(
             bool all_terms_instant = true;
             for (const std::string& term : positive) {
                 const bool in_instant = term_matches_any(term, instant);
-                const bool in_files = term_matches_files(term, files);
+                const bool in_files = false;
                 if (!in_instant && !in_files) {
                     all_terms_match = false;
                     break;
@@ -2261,19 +2366,71 @@ contracts::HttpResponse WebuiModule::handle_search(
             }
 
             MatchedTorrent item;
-            item.row = torrent;
+            item.row = torrent_web_json(torrent);
             item.row["by"] = by;
             // Matching above deliberately uses the raw tracker/URL values.
             // Credential-bearing URLs are masked only in HTTP output.
             mask_search_credentials(item.row);
             item.rank = rank;
             item.by = by;
-            item.name = json_string_field(torrent, "name");
-            item.hash = json_string_field(torrent, "hash");
-            if (item.hash.empty()) {
-                item.hash = json_string_field(torrent, "hash_v1");
-            }
+            item.name = torrent.name;
+            item.hash = torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
             matched.push_back(std::move(item));
+        }
+    } else {
+        const Json* torrents = json_array_field(snapshot, "torrents");
+        if (torrents) {
+            for (const Json& torrent : *torrents) {
+                if (!torrent.is_object()) continue;
+
+                const auto instant = torrent_instant_rows(torrent);
+                const auto files = torrent_file_rows(torrent);
+
+                bool excluded = false;
+                for (const std::string& term : negative) {
+                    if (term_matches_any(term, instant) ||
+                        term_matches_files(term, files)) {
+                        excluded = true;
+                        break;
+                    }
+                }
+                if (excluded) continue;
+
+                bool all_terms_match = true;
+                bool all_terms_instant = true;
+                for (const std::string& term : positive) {
+                    const bool in_instant = term_matches_any(term, instant);
+                    const bool in_files = term_matches_files(term, files);
+                    if (!in_instant && !in_files) {
+                        all_terms_match = false;
+                        break;
+                    }
+                    if (!in_instant) all_terms_instant = false;
+                }
+                if (!all_terms_match) continue;
+
+                std::string by;
+                int rank = 0;
+                if (all_terms_instant) {
+                    by = first_instant_match(positive, instant);
+                } else {
+                    by = "file";
+                    rank = 1;
+                }
+
+                MatchedTorrent item;
+                item.row = torrent;
+                item.row["by"] = by;
+                mask_search_credentials(item.row);
+                item.rank = rank;
+                item.by = by;
+                item.name = json_string_field(torrent, "name");
+                item.hash = json_string_field(torrent, "hash");
+                if (item.hash.empty()) {
+                    item.hash = json_string_field(torrent, "hash_v1");
+                }
+                matched.push_back(std::move(item));
+            }
         }
     }
 
@@ -2309,8 +2466,8 @@ contracts::HttpResponse WebuiModule::handle_stats(
                                              "read_model_unavailable"));
     }
 
-    Json snapshot = read_model_->state_snapshot();
-    if (!snapshot.is_object()) snapshot = Json::object();
+    const auto light = read_model_->state_light_view();
+    Json snapshot = light.snapshot.is_object() ? light.snapshot : Json::object();
 
     Json category_counts = Json::object();
     Json tag_counts = Json::object();
@@ -2344,14 +2501,11 @@ contracts::HttpResponse WebuiModule::handle_stats(
     bool has_download_limit = false;
     bool has_upload_limit = false;
 
-    const Json* torrents = json_array_field(snapshot, "torrents");
-    if (torrents) {
-        for (const Json& torrent : *torrents) {
-            if (!torrent.is_object()) continue;
+    if (light.rows) {
+        for (const contracts::Torrent& torrent : *light.rows) {
             ++total;
 
-            const std::string state =
-                lower_ascii(json_string_field(torrent, "state"));
+            const std::string state = lower_ascii(torrent.state);
             const bool is_paused = state.find("pause") != std::string::npos;
             if (is_paused) ++paused;
             if (state.find("download") != std::string::npos) ++downloading;
@@ -2364,58 +2518,104 @@ contracts::HttpResponse WebuiModule::handle_stats(
                 ++errors;
             }
 
-            const std::string category =
-                json_string_field(torrent, "category");
-            if (!category.empty()) {
-                if (!category_counts.contains(category)) {
-                    category_counts[category] = 0;
+            if (!torrent.category.empty()) {
+                if (!category_counts.contains(torrent.category)) {
+                    category_counts[torrent.category] = 0;
                 }
-                category_counts[category] =
-                    category_counts[category].get<long long>() + 1;
+                category_counts[torrent.category] =
+                    category_counts[torrent.category].get<long long>() + 1;
+            }
+            for (const std::string& tag : torrent.tags) {
+                if (tag.empty()) continue;
+                if (!tag_counts.contains(tag)) tag_counts[tag] = 0;
+                tag_counts[tag] = tag_counts[tag].get<long long>() + 1;
             }
 
-            if (const Json* tags = json_array_field(torrent, "tags")) {
-                for (const Json& tag : *tags) {
-                    if (!tag.is_string()) continue;
-                    const std::string name = tag.get<std::string>();
-                    if (name.empty()) continue;
-                    if (!tag_counts.contains(name)) tag_counts[name] = 0;
-                    tag_counts[name] =
-                        tag_counts[name].get<long long>() + 1;
-                }
-            }
+            downloaded += torrent.downloaded;
+            has_downloaded = true;
+            uploaded += torrent.uploaded;
+            has_uploaded = true;
+            download_speed += torrent.download_speed;
+            has_download_speed = true;
+            download_limit += torrent.dl_limit;
+            has_download_limit = true;
+            upload_limit += torrent.up_limit;
+            has_upload_limit = true;
+        }
+    } else {
+        const Json* torrents = json_array_field(snapshot, "torrents");
+        if (torrents) {
+            for (const Json& torrent : *torrents) {
+                if (!torrent.is_object()) continue;
+                ++total;
 
-            if (torrent.contains("downloaded") &&
-                torrent.at("downloaded").is_number()) {
-                downloaded += json_integer_field(torrent, "downloaded");
-                has_downloaded = true;
-            }
-            if (torrent.contains("uploaded") &&
-                torrent.at("uploaded").is_number()) {
-                uploaded += json_integer_field(torrent, "uploaded");
-                has_uploaded = true;
-            }
-            if (torrent.contains("download_speed") &&
-                torrent.at("download_speed").is_number()) {
-                download_speed +=
-                    json_integer_field(torrent, "download_speed");
-                has_download_speed = true;
-            }
-            if (torrent.contains("upload_speed") &&
-                torrent.at("upload_speed").is_number()) {
-                upload_speed +=
-                    json_integer_field(torrent, "upload_speed");
-                has_upload_speed = true;
-            }
-            if (torrent.contains("dl_limit") &&
-                torrent.at("dl_limit").is_number()) {
-                download_limit += json_integer_field(torrent, "dl_limit");
-                has_download_limit = true;
-            }
-            if (torrent.contains("up_limit") &&
-                torrent.at("up_limit").is_number()) {
-                upload_limit += json_integer_field(torrent, "up_limit");
-                has_upload_limit = true;
+                const std::string state =
+                    lower_ascii(json_string_field(torrent, "state"));
+                const bool is_paused = state.find("pause") != std::string::npos;
+                if (is_paused) ++paused;
+                if (state.find("download") != std::string::npos) ++downloading;
+                if (state.find("upload") != std::string::npos ||
+                    state.find("seeding") != std::string::npos) {
+                    ++uploading;
+                }
+                if (state.find("error") != std::string::npos ||
+                    state.find("missing") != std::string::npos) {
+                    ++errors;
+                }
+
+                const std::string category =
+                    json_string_field(torrent, "category");
+                if (!category.empty()) {
+                    if (!category_counts.contains(category)) {
+                        category_counts[category] = 0;
+                    }
+                    category_counts[category] =
+                        category_counts[category].get<long long>() + 1;
+                }
+
+                if (const Json* tags = json_array_field(torrent, "tags")) {
+                    for (const Json& tag : *tags) {
+                        if (!tag.is_string()) continue;
+                        const std::string name = tag.get<std::string>();
+                        if (name.empty()) continue;
+                        if (!tag_counts.contains(name)) tag_counts[name] = 0;
+                        tag_counts[name] =
+                            tag_counts[name].get<long long>() + 1;
+                    }
+                }
+
+                if (torrent.contains("downloaded") &&
+                    torrent.at("downloaded").is_number()) {
+                    downloaded += json_integer_field(torrent, "downloaded");
+                    has_downloaded = true;
+                }
+                if (torrent.contains("uploaded") &&
+                    torrent.at("uploaded").is_number()) {
+                    uploaded += json_integer_field(torrent, "uploaded");
+                    has_uploaded = true;
+                }
+                if (torrent.contains("download_speed") &&
+                    torrent.at("download_speed").is_number()) {
+                    download_speed +=
+                        json_integer_field(torrent, "download_speed");
+                    has_download_speed = true;
+                }
+                if (torrent.contains("upload_speed") &&
+                    torrent.at("upload_speed").is_number()) {
+                    upload_speed +=
+                        json_integer_field(torrent, "upload_speed");
+                    has_upload_speed = true;
+                }
+                if (torrent.contains("dl_limit") &&
+                    torrent.at("dl_limit").is_number()) {
+                    download_limit += json_integer_field(torrent, "dl_limit");
+                    has_download_limit = true;
+                }
+                if (torrent.contains("up_limit") &&
+                    torrent.at("up_limit").is_number()) {
+                    upload_limit += json_integer_field(torrent, "up_limit");
+                    has_upload_limit = true;
+                }
             }
         }
     }
@@ -2458,8 +2658,8 @@ contracts::HttpResponse WebuiModule::handle_categories(
                                              "read_model_unavailable"));
     }
 
-    Json snapshot = read_model_->state_snapshot();
-    if (!snapshot.is_object()) snapshot = Json::object();
+    const auto light = read_model_->state_light_view();
+    Json snapshot = light.snapshot.is_object() ? light.snapshot : Json::object();
 
     Json categories = Json::object();
     if (const Json* raw = json_object_field(snapshot, "categories")) {
@@ -2486,35 +2686,48 @@ contracts::HttpResponse WebuiModule::handle_categories(
     }
 
     {
-        const Json* paths = json_object_field(snapshot, "category_paths");
-        const Json* torrents = json_array_field(snapshot, "torrents");
-        if (torrents) {
-            for (const Json& torrent : *torrents) {
-                if (!torrent.is_object()) continue;
-                const std::string category =
-                    json_string_field(torrent, "category");
-                if (category.empty() || categories.contains(category)) continue;
-
-                Json path = nullptr;
-                if (paths && paths->contains(category) &&
-                    paths->at(category).is_string()) {
-                    path = paths->at(category).get<std::string>();
+        if (light.rows) {
+            for (const contracts::Torrent& torrent : *light.rows) {
+                if (torrent.category.empty() ||
+                    categories.contains(torrent.category)) {
+                    continue;
                 }
-                categories[category] = Json{{"save_path", std::move(path)}};
+                categories[torrent.category] = Json{{"save_path", nullptr}};
             }
-        }
+        } else {
+            const Json* paths = json_object_field(snapshot, "category_paths");
+            const Json* torrents = json_array_field(snapshot, "torrents");
+            if (torrents) {
+                for (const Json& torrent : *torrents) {
+                    if (!torrent.is_object()) continue;
+                    const std::string category =
+                        json_string_field(torrent, "category");
+                    if (category.empty() ||
+                        categories.contains(category)) continue;
 
-        if (const Json* names = json_array_field(snapshot, "all_categories")) {
-            for (const Json& name : *names) {
-                if (!name.is_string()) continue;
-                const std::string category = name.get<std::string>();
-                if (category.empty() || categories.contains(category)) continue;
-                Json path = nullptr;
-                if (paths && paths->contains(category) &&
-                    paths->at(category).is_string()) {
-                    path = paths->at(category).get<std::string>();
+                    Json path = nullptr;
+                    if (paths && paths->contains(category) &&
+                        paths->at(category).is_string()) {
+                        path = paths->at(category).get<std::string>();
+                    }
+                    categories[category] = Json{{"save_path", std::move(path)}};
                 }
-                categories[category] = Json{{"save_path", std::move(path)}};
+            }
+
+            if (const Json* names =
+                    json_array_field(snapshot, "all_categories")) {
+                for (const Json& name : *names) {
+                    if (!name.is_string()) continue;
+                    const std::string category = name.get<std::string>();
+                    if (category.empty() || categories.contains(category))
+                        continue;
+                    Json path = nullptr;
+                    if (paths && paths->contains(category) &&
+                        paths->at(category).is_string()) {
+                        path = paths->at(category).get<std::string>();
+                    }
+                    categories[category] = Json{{"save_path", std::move(path)}};
+                }
             }
         }
     }
@@ -2546,8 +2759,8 @@ contracts::HttpResponse WebuiModule::handle_tags(
         }
     }
 
-    Json snapshot = read_model_->state_snapshot();
-    if (!snapshot.is_object()) snapshot = Json::object();
+    const auto light = read_model_->state_light_view();
+    Json snapshot = light.snapshot.is_object() ? light.snapshot : Json::object();
 
     std::set<std::string> tags;
     if (const Json* raw = json_array_field(snapshot, "tags")) {
@@ -2558,15 +2771,23 @@ contracts::HttpResponse WebuiModule::handle_tags(
         }
     }
 
-    const Json* torrents = json_array_field(snapshot, "torrents");
-    if (torrents) {
-        for (const Json& torrent : *torrents) {
-            if (!torrent.is_object()) continue;
-            if (const Json* torrent_tags =
-                    json_array_field(torrent, "tags")) {
-                for (const Json& tag : *torrent_tags) {
-                    if (tag.is_string() && !tag.get<std::string>().empty()) {
-                        tags.insert(tag.get<std::string>());
+    if (light.rows) {
+        for (const contracts::Torrent& torrent : *light.rows) {
+            for (const std::string& tag : torrent.tags) {
+                if (!tag.empty()) tags.insert(tag);
+            }
+        }
+    } else {
+        const Json* torrents = json_array_field(snapshot, "torrents");
+        if (torrents) {
+            for (const Json& torrent : *torrents) {
+                if (!torrent.is_object()) continue;
+                if (const Json* torrent_tags =
+                        json_array_field(torrent, "tags")) {
+                    for (const Json& tag : *torrent_tags) {
+                        if (tag.is_string() && !tag.get<std::string>().empty()) {
+                            tags.insert(tag.get<std::string>());
+                        }
                     }
                 }
             }
@@ -2630,8 +2851,8 @@ contracts::HttpResponse WebuiModule::handle_speed_mode(
                                              "read_model_unavailable"));
     }
 
-    Json snapshot = read_model_->state_snapshot();
-    if (!snapshot.is_object()) snapshot = Json::object();
+    const auto light = read_model_->state_light_view();
+    Json snapshot = light.snapshot.is_object() ? light.snapshot : Json::object();
     const Json* speed = json_object_field(snapshot, "speed");
 
     Json response;

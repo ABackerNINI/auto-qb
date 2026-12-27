@@ -26,9 +26,9 @@ steps:
   evidence: '批次 4 batch-write 收口: C2 跨种子批量写(仅 interval 泵内; add_tags/remove_tags/set_category/pause/resume 五动作, reannounce 仍 unsupported; 聚合键 动作+标签集/目标分类; 满 200 拆批、冲突动作前全量冲刷、切片结束兜底; 同种子动作顺序保持; 整批失败补偿 exec_history 备份回填/auto_categories 回填/applied_actions 回退/trace 按 on_error 改写, retry 经 reschedule_retry 落定退避; dry_run 零请求 trace 同构; 事件规则仍逐种子); 测试: test_rules T1-T15b 引擎级(FakeWrites 调用序) + test_qb_client HTTP 层假 qB 按序记录(补注册 removeTags/setCategory/stop/start, 多 hash 拼接 aaa|bbb) + test_task_queue reschedule_retry/同到期 FIFO; ARCHITECTURE 批次 4 行为段; 评审 r1 11 条(2 major)+ r2 8 条全修(修 18 / nit 1 / 检 19/19 / 轮 2; trailer 1262 行 基 70857e4fc2fb 派发 2 轮 2 复评后修 756 行); 探针实测(预算未收紧): rule_single_task 0.35/10ms, rule_pump_idle 3.93/50, snapshot_publish 2.34/5, state_body_serialize 5.96/65, state_miss_e2e 38.23/1500, full_sync_parse_extract 280.05/1500 均 ok=1; cpp.verify 7 步全绿 ctest 42/42'
   updated: 2026-12-28 05:03
 - id: state-slim
-  state: blocked
-  evidence: '未开工: 预算耗尽且前置批次 rebaseline 未完成 (D20 批次顺序不跳批)'
-  updated: 2026-12-27 02:18
+  state: done
+  evidence: '批次 5 state-slim 收口: B3 增量跟踪器去 DOM(WebStateTracker typed 路径: torrent_baseline_ = map hash->TorrentRef 指针相同即整行未变、不同才逐字段比 49 字段; group_baseline_ count/members; apply(rows) 尾参, 旧 DOM 路径保留兜底; 字段集/补丁键/removed/时间线归约与旧 DOM 等价, singles 桶空一致); B4 七个非 state 路由改读轻量快照/typed 聚合(status/groups/search/stats/categories/tags/speed/mode, read model 新增 state_light_view 默认回退 state_snapshot); 测试 test_app_web: 镜像不变量(真实 read model+真 TorrentStore, rid=0->1->2 吞 delta 逐行逐字段=全量, 改分类/改标签/改名/新增/删除进 delta 或 removed, 含 userinfo 掩码比对, 未变 torrent/分组稀疏纪律+Music 不变组), 外壳对齐 test_webui_delta_delta.py(rid == 当前/rid=0/rid=-1/裸请求/超前/窗外 eviction 回退 full, 增量与全量键互斥), 七路由 typed-vs-DOM 对等 + 冻结夹具 8 路由逐字节(webui_snapshot_fixtures #42 通过); 探针 state_miss_e2e 预算 1500->300ms(实测中位约 38.5ms, Release); 评审 r1 6 条 + r2 1 条全修(修 4 / nit 3 / 检 7/7 / 轮 2, trailer 1398 行 基 30593ea11380 派发 3 轮 2 复评后修 108 行); cpp.verify 7 步全绿 ctest 42/42'
+  updated: 2026-12-28 06:07
 - id: simdjson
   state: blocked
   evidence: '未开工: 预算耗尽且前置批次 rebaseline 未完成 (D20 批次顺序不跳批)'
@@ -204,5 +204,20 @@ events:
   from: ''
   to: '批次 4 batch-write 评审闭合(批 7a9c8dd5463c, r1 2 面 11 条 + r2 复评 8 条): 终态 review.findings.counts 修 18 / 入池 0 / 检 19/19 / 轮 2; trailer: Review: 代码配置 · 1262 行 · blocker 0 · 修 18 · 入池 0 · 检 19/19 · 基 70857e4fc2fb · 派发 2 · 轮 2 · 复评后修 756 行 · 落后 不可核实. 对照表(发现→修法→引文过检→验证): F1(major) 试探性退避成功后仍推迟下一次 interval→改泵末冲刷回执后失败才登记 retries_ + TaskQueue::reschedule_retry 重排→过→T5/T5b/T11/T13; F2 prior_ok 硬编码→execute_action 传 prior_ok_action→过→T5b; F3 exec_history 回滚未恢复旧记录→覆盖前备份 old RuleExecRecord 回填→过→T12d; F4 add_category 旧自动分类未回填→入队前备份 had_prior_auto/prior_auto_category 补偿回填→过→T12c/T12d; F5(major) remove_tags/pause/resume/清分类四条批量分支无用例+客户端缺 remove_tags→T8/T9/T10 + 客户端多 hash→过; F6 四动作失败补偿无用例+BatchIntent 回滚字段未消费→T11/T12/T12b/T12c 并删 5 个未读字段→过; F7 冲突冲刷断言弱→T3 并集成员 {o1,o2} 两动作成员一致→过(F13 再钉); F8 分片身份未断言→T1 集合+200/1 边界+互不相交→过(F14 再钉); F9 逐 hash trace 未覆盖→T4 遍历 f1/f2/f3→过; F10 dry_run 未同构→T14 同规则同种子 dry/非 dry 对照→过; F11 retry 批量成功撤销退避无用例→T13→过; F12 补偿 retry 分支未置 verdict=kKRetry→补 kKRetry→过; F13 T3 成员集合→并集断言; F14 T1
     分片边界→集合+边界(Task 加 seq FIFO 兜底); F15 T9 pause/resume 批成员→集合 {p1,p2}/{q1,q2}; F16 reschedule_retry 无队列级单测→test_task_queue 补→过; F17 retry 批量失败仅单种子→T5b 多种子逐 hash; F18 旧值回填分支无用例→T12d 预置旧 exec_history 与旧 auto_categories; F19(nit) 引擎侧 dry 只覆盖 add_tags→T15 四动作. 验证: cpp.verify 7 步全绿 ctest 42/42; 探针 6 项 ok=1 预算未收紧(rule_single_task 0.35ms/10ms)'
+- time: 2026-12-28 05:04
+  command: kb.step
+  step: state-slim
+  from: blocked
+  to: open
+- time: 2026-12-28 06:07
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次 5 state-slim 评审闭合(批 edba16fddd36, r1 3 面 6 条 + r2 复评 1 条): 安全面 0 条; 终态 review.findings.counts 修 4 / 入池 0 / 检 7/7 / 轮 2; trailer: Review: 代码配置 · 1398 行 · blocker 0 · 修 4 · 入池 0 · 检 7/7 · 基 30593ea11380 · 派发 3 · 轮 2 · 复评后修 108 行 · 落后 不可核实. 对照表: F1(nit 正确性) typed 分组补丁冗余 count/torrents→members 仅成员变时入, count/torrents 仅 count 真变时入→过→test_app_web; F2 外壳缺 rid=-1/裸请求/窗外 eviction→补四分支(未知 view 走 400 既有契约)→过; F3 增量/全量键互斥只钉一半→四全量数组与 delta/removed 双向互斥断言→过; F4 镜像只遍历 reference 键→双向键集合比对+未变种子不在 delta+组补丁键集恰 {Movies,TV}→过(F7 再补 Music 不变组); F5 Movies count 未断言→补 count==2(夹具调整 seed-05 归 Movies)→过; F6(nit) 未变化回包未断言 rid→补 rid==2→过; F7(nit) group 侧稀疏纪律缺不变分组→fixture 增 Music 不变组并断言不在 delta.groups→过. 验证: cpp.verify 7 步全绿 ctest 42/42; 探针 state_miss_e2e 中位 38.5ms/300ms ok=1; 冻结夹具 8 路由逐字节通过'
+- time: 2026-12-28 06:07
+  command: kb.step
+  step: state-slim
+  from: open
+  to: done
 hold: ''
-checksum: a31a9b116c5de6a37450ae69e0edb230ae98e7d315a6d044b1ab59730054a571
+checksum: 8f85d0816c985d54fb36e123c6294086fc58409c1ee3b23cbad5512a75f917eb

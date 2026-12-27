@@ -641,16 +641,25 @@ public:
 
     // One request, one store snapshot (review F4): the count, groups and
     // torrents of the DOM are derived from the same published snapshot that
-    // is handed out with it, so the delta tracker's baseline (still the DOM
-    // rows until batch 5) and the rows the direct writer serializes are the
-    // same generation.  DOM-only deps publish no typed rows.
+    // is handed out with it, so the delta tracker's baseline and the rows the
+    // direct writer serializes are the same generation.  DOM-only deps
+    // publish no typed rows.
     contracts::WebStateView state_view() override {
         auto rows = pinned_rows();
-        return {build_snapshot(rows.get()), std::move(rows)};
+        return {build_snapshot(rows.get(), true), std::move(rows)};
+    }
+
+    // Plan cpp-acceptance-perf B4 (batch 5): the non-state routes read the
+    // typed rows and this lightweight snapshot, so the 49-field torrent DOM
+    // rows are not built for them.  The light snapshot carries status,
+    // groups, categories, tags, speed and server only (no torrents array).
+    contracts::WebStateView state_light_view() override {
+        auto rows = pinned_rows();
+        return {build_snapshot(rows.get(), false), std::move(rows)};
     }
 
     contracts::WebJson state_snapshot() override {
-        return build_snapshot(pinned_rows().get());
+        return build_snapshot(pinned_rows().get(), true);
     }
 
     contracts::WebJson public_config() override {
@@ -690,8 +699,11 @@ private:
 
     // With a pinned store snapshot the count, groups and torrents come from
     // it (the same generation as the rows handed to the direct writer);
-    // DOM-only deps fall back to their function hooks.
-    contracts::WebJson build_snapshot(const contracts::Snapshot* records) {
+    // DOM-only deps fall back to their function hooks.  include_torrent_rows
+    // = false leaves the per-seed 49-field torrent DOM rows out (B4 light
+    // snapshot): the non-state routes read the typed records instead.
+    contracts::WebJson build_snapshot(const contracts::Snapshot* records,
+                                      bool include_torrent_rows = true) {
         const std::size_t torrent_count =
             records ? records->size()
                     : (deps_.torrent_count ? deps_.torrent_count() : 0);
@@ -702,22 +714,36 @@ private:
                                     : contracts::WebJson::array());
         if (!groups.is_array()) groups = contracts::WebJson::array();
 
-        contracts::WebJson torrents =
-            records ? snapshot_torrents(*records)
-                    : (deps_.torrents ? deps_.torrents()
-                                      : contracts::WebJson::array());
-        if (!torrents.is_array()) torrents = contracts::WebJson::array();
+        contracts::WebJson torrents = contracts::WebJson::array();
         long long paused_count = 0;
-        for (const contracts::WebJson& torrent : torrents) {
-            if (!torrent.is_object()) continue;
-            const auto state_it = torrent.find("state");
-            if (state_it != torrent.end() && state_it->is_string()) {
-                std::string state = state_it->get<std::string>();
+        if (include_torrent_rows) {
+            torrents =
+                records ? snapshot_torrents(*records)
+                        : (deps_.torrents ? deps_.torrents()
+                                          : contracts::WebJson::array());
+            if (!torrents.is_array()) torrents = contracts::WebJson::array();
+        }
+        if (records) {
+            for (const contracts::Torrent& torrent : *records) {
+                std::string state = torrent.state;
                 std::transform(state.begin(), state.end(), state.begin(),
                               [](unsigned char ch) {
                                   return static_cast<char>(std::tolower(ch));
                               });
                 if (state.find("pause") != std::string::npos) ++paused_count;
+            }
+        } else {
+            for (const contracts::WebJson& torrent : torrents) {
+                if (!torrent.is_object()) continue;
+                const auto state_it = torrent.find("state");
+                if (state_it != torrent.end() && state_it->is_string()) {
+                    std::string state = state_it->get<std::string>();
+                    std::transform(state.begin(), state.end(), state.begin(),
+                                  [](unsigned char ch) {
+                                      return static_cast<char>(std::tolower(ch));
+                                  });
+                    if (state.find("pause") != std::string::npos) ++paused_count;
+                }
             }
         }
 

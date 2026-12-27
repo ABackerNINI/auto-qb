@@ -62,6 +62,13 @@ void redact_state_secrets(contracts::WebJson& node);
 // Maintains the bounded per-generation field/key timeline used by delta
 // responses.  Values are read from the latest published row index, matching
 // Python's "keys and changed field names only" timeline.
+//
+// Plan cpp-acceptance-perf B3 (batch 5): when the read model publishes typed
+// store rows (`rows != nullptr`), the torrent/group/singles baselines are
+// shared TorrentRef handles plus small derived group structs, not copied DOM
+// rows.  A pointer equal to the previous generation means the whole record is
+// unchanged; only pointers that differ are compared field by field.  Read
+// models without typed rows keep the original DOM row diff.
 class StateDeltaTracker {
 public:
     explicit StateDeltaTracker(std::size_t max_generations = 300);
@@ -77,11 +84,15 @@ public:
     // typed rows instead.  Delta and unchanged responses are not affected.
     // Calling apply() again for the same revision repeats the same result
     // without ingesting the snapshot twice.
+    //
+    // `rows` pins the typed store snapshot for this generation; nullptr keeps
+    // the DOM row diff (synthetic read models).
     contracts::WebJson apply(std::int64_t revision,
                              const contracts::WebJson& snapshot,
                              const std::string& view,
                              std::int64_t requested_rid,
-                             bool include_full_arrays = true);
+                             bool include_full_arrays = true,
+                             const contracts::Snapshot* rows = nullptr);
 
     std::int64_t current_revision() const { return current_revision_; }
 
@@ -95,6 +106,12 @@ private:
     };
 
     using RowMap = std::map<std::string, contracts::WebJson>;
+
+    // Derived group baseline (B3): category -> member ids in snapshot order.
+    struct TypedGroup {
+        std::int64_t count = 0;
+        std::vector<std::string> members;
+    };
 
     static std::string row_identity(const contracts::WebJson& row,
                                     const std::string& bucket);
@@ -117,10 +134,32 @@ private:
         const std::set<std::string>& fields,
         const RowMap& rows);
 
+    // ---- B3 typed fast path -------------------------------------------------
+    static std::string torrent_hash(const contracts::Torrent& torrent);
+    static std::set<std::string> torrent_fields_all();
+    static std::set<std::string> torrent_changed_fields(
+        const contracts::Torrent& old_row,
+        const contracts::Torrent& next_row);
+    static contracts::WebJson torrent_field_value(
+        const contracts::Torrent& torrent, const std::string& field);
+    static contracts::WebJson torrent_patch(
+        const contracts::Torrent& torrent, const std::string& key,
+        const std::set<std::string>& fields);
+    static contracts::WebJson group_patch(
+        const TypedGroup& group, const std::string& key,
+        const std::set<std::string>& fields);
+    void ingest_typed(const contracts::Snapshot& rows);
+    void diff_typed(const contracts::Snapshot& rows, Generation& generation);
+
     std::size_t max_generations_;
     std::int64_t current_revision_ = -1;
     std::deque<Generation> timeline_;
+    // DOM fallback baselines (rows == nullptr).
     std::map<std::string, RowMap> current_rows_;
+    // Typed baselines (rows != nullptr).
+    std::map<std::string, contracts::TorrentRef> torrent_baseline_;
+    std::map<std::string, TypedGroup> group_baseline_;
+    std::set<std::string> singles_baseline_;
     bool unrecognized_changed_ = false;
     contracts::WebJson current_shows_;
 };

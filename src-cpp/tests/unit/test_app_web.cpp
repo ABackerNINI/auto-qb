@@ -8,6 +8,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -28,6 +29,7 @@
 #include "auto_qb/torrent_store/torrent_store.hpp"
 #include "auto_qb/version.hpp"
 #include "auto_qb/webui/module.hpp"
+#include "auto_qb/webui/state_protocol.hpp"
 
 namespace {
 
@@ -2855,6 +2857,451 @@ void test_state_view_pins_one_store_snapshot() {
     counted_web.stop();
 }
 
+// ---- Batch 5 (state-slim): mirror invariant, shell rules, route parity -----
+
+// Two-round store for the batch-5 tests: one initial full sync, then a round
+// that moves a seed between groups, changes a tag/name, adds one seed and
+// removes one.  The Torrent records are full, so the typed tracker compares
+// complete structs.
+struct Batch5Fixture {
+    TorrentStore store;
+    ScriptedQbReadPort qb;
+    StageBoard board;
+    SyncPipeline sync;
+    std::shared_ptr<ConfigView> config;
+    std::string config_path;
+
+    Batch5Fixture() : sync(qb, store, board) {
+        SyncResult full;
+        full.rid = 1;
+        full.full_update = true;
+        // seed-05 sits in Movies so its removal drops the Movies group count
+        // (3 -> 2) alongside the member swap; the TV group count rises 2 -> 3.
+        // Music hosts seed-03, whose category does not change in round two: it
+        // is the unchanged-group sample for the group-side sparse-patch check.
+        const std::string categories[] = {
+            "Movies", "Movies", "TV", "Music", "TV", "Movies"};
+        for (int i = 0; i < 6; ++i) {
+            const std::string id = "seed-0" + std::to_string(i);
+            Torrent t = userinfo_seed(id, categories[i], i);
+            full.torrents[t.id] = t.clone();
+        }
+        full.categories["Movies"] = "/movies";
+        full.categories["TV"] = "/tv";
+        full.categories["Music"] = "/music";
+        full.tags = {"tag-a", "tag-b"};
+        qb.rounds.push_back(std::move(full));
+        CHECK_EQ(sync.run_once(false).rid, 1);
+
+        config_path = write_temp_config(
+            "batch5.yml",
+            "config:\n"
+            "  web:\n"
+            "    token: web-token\n");
+        config = std::make_shared<ConfigView>();
+        config->web.enabled = true;
+        config->web.host = "127.0.0.1";
+        config->web.port = 0;
+        config->web.skip_local_verify = true;
+    }
+
+    // Publishes the second round: seed-01 Movies -> TV, seed-02 tag changed,
+    // seed-03 renamed, seed-99 added to Movies, seed-05 removed.
+    void apply_round_two() {
+        SyncResult delta;
+        delta.rid = 2;
+        delta.full_update = false;
+
+        auto by_id = [&](const std::string& id) {
+            const auto_qb::contracts::TorrentRef ref = store.snapshot()->find(id);
+            CHECK(ref != nullptr);
+            return ref->clone();
+        };
+
+        Torrent moved = by_id("seed-01");
+        moved.category = "TV";
+        delta.torrents[moved.id] = std::move(moved);
+
+        Torrent retagged = by_id("seed-02");
+        retagged.tags = {"tag-c"};
+        delta.torrents[retagged.id] = std::move(retagged);
+
+        Torrent renamed = by_id("seed-03");
+        renamed.name = "Renamed " + userinfo_url("seed-03", "name");
+        delta.torrents[renamed.id] = std::move(renamed);
+
+        Torrent added = userinfo_seed("seed-99", "Movies", 9);
+        delta.torrents[added.id] = std::move(added);
+
+        delta.removed.push_back("seed-05");
+        qb.rounds.push_back(std::move(delta));
+        CHECK_EQ(sync.run_once(false).rid, 2);
+    }
+
+    std::unique_ptr<WebuiModule> make_module() {
+        const auto speed = [] {
+            WebJson out;
+            out["curve_enabled"] = false;
+            return out;
+        };
+        const auto model =
+            create_app_web_read_model(config_path, config, store, sync, speed);
+        const auto make_http = [](const std::string& host, int port) {
+            return std::make_unique<HttpServer>(host, port);
+        };
+        WebRuntimeOptions options;
+        auto web = std::make_unique<WebuiModule>(
+            config->web, model, nullptr, options, make_http);
+        CHECK(web->start(false).ok);
+        return web;
+    }
+};
+
+// Acceptance ①: starting from rid=0, swallowing the rid=1 -> 2 delta yields a
+// mirror whose torrents and groups match the rid=2 full snapshot row by row
+// and field by field.  Category moves land in the torrent patch and in the
+// affected group row (count/members); removals land in `removed`.
+void test_state_delta_mirror_invariant() {
+    Batch5Fixture fx;
+    auto web = fx.make_module();
+
+    const StateReply full_1 = state_get(*web, "/api/state?rid=0");
+    CHECK_EQ(full_1.status, 200);
+    const WebJson f1 = WebJson::parse(full_1.body);
+
+    fx.apply_round_two();
+
+    // The endpoint emits one view per request; poll the torrent and group views
+    // separately so the mirror receives both patch streams, the way a client
+    // merges group-state updates.
+    const StateReply delta_t =
+        state_get(*web, "/api/state?rid=1&view=torrent");
+    CHECK_EQ(delta_t.status, 200);
+    const StateReply delta_g =
+        state_get(*web, "/api/state?rid=1&view=group");
+    CHECK_EQ(delta_g.status, 200);
+
+    // Mirror maps, seeded from the rid=1 full snapshot.
+    std::map<std::string, WebJson> mirror_torrents;
+    for (const auto& row : f1.at("torrents")) {
+        mirror_torrents[row.at("hash").get<std::string>()] = row;
+    }
+    std::map<std::string, WebJson> mirror_groups;
+    for (const auto& row : f1.at("groups")) {
+        mirror_groups[row.at("key").get<std::string>()] = row;
+    }
+
+    const auto merge_body = [&](const WebJson& body) {
+        if (body.contains("delta")) {
+            const WebJson& delta = body.at("delta");
+            if (delta.contains("torrents")) {
+                for (const auto& patch : delta.at("torrents")) {
+                    const std::string key = patch.at("hash").get<std::string>();
+                    auto it = mirror_torrents.find(key);
+                    if (it == mirror_torrents.end()) {
+                        mirror_torrents[key] = patch;
+                    } else {
+                        for (auto member = patch.begin();
+                             member != patch.end(); ++member) {
+                            it->second[member.key()] = member.value();
+                        }
+                    }
+                }
+            }
+            if (delta.contains("groups")) {
+                for (const auto& patch : delta.at("groups")) {
+                    const std::string key = patch.at("key").get<std::string>();
+                    auto it = mirror_groups.find(key);
+                    if (it == mirror_groups.end()) {
+                        mirror_groups[key] = patch;
+                    } else {
+                        for (auto member = patch.begin();
+                             member != patch.end(); ++member) {
+                            it->second[member.key()] = member.value();
+                        }
+                    }
+                }
+            }
+        }
+        if (body.contains("removed")) {
+            const WebJson& removed = body.at("removed");
+            if (removed.contains("torrents")) {
+                for (const auto& key : removed.at("torrents")) {
+                    mirror_torrents.erase(key.get<std::string>());
+                }
+            }
+            if (removed.contains("groups")) {
+                for (const auto& key : removed.at("groups")) {
+                    mirror_groups.erase(key.get<std::string>());
+                }
+            }
+        }
+    };
+    merge_body(WebJson::parse(delta_t.body));
+    merge_body(WebJson::parse(delta_g.body));
+    const WebJson d = WebJson::parse(delta_t.body);
+
+    // Reference rid=2 state, built independently from the store.  Redact the
+    // same way the emitted snapshot does, so masked userinfo/passkey fields
+    // match the mirrored rows.
+    WebJson ref_rows = reference_torrents(fx.store);
+    WebJson ref_groups = reference_groups(fx.store);
+    reference_redact(ref_rows);
+    reference_redact(ref_groups);
+
+    CHECK_EQ(mirror_torrents.size(), ref_rows.size());
+    for (const auto& reference_row : ref_rows) {
+        const std::string hash = reference_row.at("hash").get<std::string>();
+        const auto it = mirror_torrents.find(hash);
+        CHECK(it != mirror_torrents.end());
+        if (it == mirror_torrents.end()) continue;
+        // Key sets must match both ways: a stale/extra field on the mirrored row
+        // must not be hidden by comparing only reference keys.
+        CHECK_EQ(it->second.size(), reference_row.size());
+        for (auto member = reference_row.begin(); member != reference_row.end();
+             ++member) {
+            const auto mine = it->second.find(member.key());
+            CHECK(mine != it->second.end());
+            if (mine == it->second.end()) continue;
+            CHECK_EQ(mine.value(), member.value());
+        }
+        for (auto member = it->second.begin(); member != it->second.end();
+             ++member) {
+            CHECK(reference_row.contains(member.key()));
+        }
+    }
+
+    CHECK_EQ(mirror_groups.size(), ref_groups.size());
+    for (const auto& reference_group : ref_groups) {
+        const std::string key = reference_group.at("key").get<std::string>();
+        const auto it = mirror_groups.find(key);
+        CHECK(it != mirror_groups.end());
+        if (it == mirror_groups.end()) continue;
+        CHECK_EQ(it->second.size(), reference_group.size());
+        CHECK_EQ(it->second.at("count"), reference_group.at("count"));
+        CHECK_EQ(it->second.at("members"), reference_group.at("members"));
+        for (auto member = it->second.begin(); member != it->second.end();
+             ++member) {
+            CHECK(reference_group.contains(member.key()));
+        }
+    }
+
+    // The round-two effects are actually present in the delta: the moved seed,
+    // the retagged/renamed seeds, the new seed, the two affected groups, and the
+    // removal.
+    const WebJson dg = WebJson::parse(delta_g.body);
+    const auto& delta_torrents = d.at("delta").at("torrents");
+    bool moved_seen = false;
+    bool retag_seen = false;
+    bool rename_seen = false;
+    bool new_seen = false;
+    std::set<std::string> patched_torrent_hashes;
+    for (const auto& patch : delta_torrents) {
+        const std::string hash = patch.at("hash").get<std::string>();
+        patched_torrent_hashes.insert(hash);
+        if (hash == "seed-01" && patch.contains("category") &&
+            patch.at("category") == WebJson("TV")) {
+            moved_seen = true;
+        }
+        if (hash == "seed-02" &&
+            patch.at("tags") == WebJson::parse("[\"tag-c\"]")) {
+            retag_seen = true;
+        }
+        if (patch.contains("name") &&
+            patch.at("name").get<std::string>().find("Renamed") !=
+                std::string::npos) {
+            rename_seen = true;
+        }
+        if (hash == "seed-99") new_seen = true;
+    }
+    CHECK(moved_seen);
+    CHECK(retag_seen);
+    CHECK(rename_seen);
+    CHECK(new_seen);
+    CHECK_EQ(d.at("removed").at("torrents").size(), 1U);
+    CHECK_EQ(d.at("removed").at("torrents")[0], WebJson("seed-05"));
+
+    // Sparse-patch discipline: seeds unchanged in this round must not be
+    // re-emitted as full rows in delta.torrents.
+    CHECK(patched_torrent_hashes.count("seed-00") == 0U);
+    CHECK(patched_torrent_hashes.count("seed-04") == 0U);
+
+    // Affected group rows carry the updated count and members in the group view.
+    std::map<std::string, WebJson> group_patches;
+    for (const auto& patch : dg.at("delta").at("groups")) {
+        group_patches[patch.at("key").get<std::string>()] = patch;
+    }
+    CHECK_EQ(group_patches.size(), 2U);
+    // Sparse-patch discipline on the group side: the unchanged Music group must
+    // not be re-emitted as a patch row in delta.groups.
+    CHECK(group_patches.count("Music") == 0U);
+    CHECK_EQ(group_patches.at("Movies").at("count"), WebJson(2));
+    CHECK_EQ(group_patches.at("Movies").at("members"),
+             WebJson::parse("[\"seed-00\",\"seed-99\"]"));
+    CHECK_EQ(group_patches.at("TV").at("count"), WebJson(3));
+    CHECK_EQ(group_patches.at("TV").at("members"),
+             WebJson::parse("[\"seed-01\",\"seed-02\",\"seed-04\"]"));
+
+    web->stop();
+}
+
+// Acceptance ②: the response shell follows the Python tracker rules verbatim
+// (test_webui_delta_delta.py): unchanged revision -> head only; rid=0 or a
+// revision ahead of the client -> full; in-window -> delta/removed; a full
+// body carries the selected arrays and no delta, a delta body carries no full
+// arrays.
+void test_state_delta_response_shell() {
+    Batch5Fixture fx;
+    auto web = fx.make_module();
+    // Establish the rid=1 baseline before the second round, so the rid=1 delta
+    // request sits inside the retained timeline window.
+    (void)state_get(*web, "/api/state?rid=0");
+    fx.apply_round_two();
+
+    // Unchanged revision: head only, no arrays, no delta/removed; the rid in
+    // the body is the current revision.
+    const StateReply same = state_get(*web, "/api/state?rid=2");
+    CHECK_EQ(same.status, 200);
+    const WebJson same_body = WebJson::parse(same.body);
+    CHECK_EQ(same_body.value("rid", 0), 2);
+    CHECK_EQ(same_body.value("updated", true), false);
+    CHECK_EQ(same_body.value("full", true), false);
+    CHECK(!same_body.contains("torrents"));
+    CHECK(!same_body.contains("groups"));
+    CHECK(!same_body.contains("singles"));
+    CHECK(!same_body.contains("shows"));
+    CHECK(!same_body.contains("delta"));
+    CHECK(!same_body.contains("removed"));
+
+    // rid=0: full snapshot, selected arrays, no delta/removed.
+    const StateReply full = state_get(*web, "/api/state?rid=0");
+    CHECK_EQ(full.status, 200);
+    const WebJson full_body = WebJson::parse(full.body);
+    CHECK_EQ(full_body.value("updated", false), true);
+    CHECK_EQ(full_body.value("full", false), true);
+    CHECK(full_body.contains("torrents"));
+    CHECK(full_body.contains("groups"));
+    CHECK(!full_body.contains("delta"));
+    CHECK(!full_body.contains("removed"));
+
+    // In-window delta (view=torrent): full=false, delta/removed present, no
+    // full array of any bucket.
+    const StateReply delta = state_get(*web, "/api/state?rid=1&view=torrent");
+    CHECK_EQ(delta.status, 200);
+    const WebJson delta_body = WebJson::parse(delta.body);
+    CHECK_EQ(delta_body.value("updated", false), true);
+    CHECK_EQ(delta_body.value("full", true), false);
+    CHECK(delta_body.contains("delta"));
+    CHECK(delta_body.contains("removed"));
+    CHECK(delta_body.at("delta").contains("torrents"));
+    CHECK(delta_body.at("removed").contains("torrents"));
+    CHECK(!delta_body.contains("torrents"));
+    CHECK(!delta_body.contains("groups"));
+    CHECK(!delta_body.contains("singles"));
+    CHECK(!delta_body.contains("shows"));
+
+    // Group view carries the group delta, with no full array of any bucket.
+    const StateReply group_delta = state_get(*web, "/api/state?rid=1&view=group");
+    CHECK_EQ(group_delta.status, 200);
+    const WebJson group_body = WebJson::parse(group_delta.body);
+    CHECK_EQ(group_body.value("full", true), false);
+    CHECK(group_body.at("delta").contains("groups"));
+    CHECK(!group_body.contains("torrents"));
+    CHECK(!group_body.contains("groups"));
+    CHECK(!group_body.contains("singles"));
+    CHECK(!group_body.contains("shows"));
+
+    // A revision ahead of the client falls back to full; no delta/removed.
+    const StateReply ahead = state_get(*web, "/api/state?rid=9");
+    CHECK_EQ(ahead.status, 200);
+    const WebJson ahead_body = WebJson::parse(ahead.body);
+    CHECK_EQ(ahead_body.value("full", false), true);
+    CHECK(ahead_body.contains("torrents"));
+    CHECK(!ahead_body.contains("delta"));
+    CHECK(!ahead_body.contains("removed"));
+
+    // rid=-1 falls back to full (can_delta requires rid > 0).
+    const StateReply negative = state_get(*web, "/api/state?rid=-1");
+    CHECK_EQ(negative.status, 200);
+    const WebJson negative_body = WebJson::parse(negative.body);
+    CHECK_EQ(negative_body.value("full", false), true);
+    CHECK(negative_body.contains("torrents"));
+    CHECK(!negative_body.contains("delta"));
+    CHECK(!negative_body.contains("removed"));
+
+    // No rid/view context at all falls back to the full snapshot.
+    const StateReply bare = state_get(*web, "/api/state");
+    CHECK_EQ(bare.status, 200);
+    const WebJson bare_body = WebJson::parse(bare.body);
+    CHECK_EQ(bare_body.value("full", false), true);
+    CHECK(bare_body.contains("torrents"));
+    CHECK(!bare_body.contains("delta"));
+    CHECK(!bare_body.contains("removed"));
+
+    // Unknown view: the C++ contract rejects the enum (the Python ruler treats
+    // it as all arrays); record the stricter 400 instead of a full body.
+    const StateReply bad_view = state_get(*web, "/api/state?view=foo");
+    CHECK_EQ(bad_view.status, 400);
+
+    // Eviction: a tracker retaining one generation drops the baseline the
+    // client's rid sits in, so that request falls back to full.
+    {
+        auto_qb::webui::StateDeltaTracker eviction_tracker(1);
+        eviction_tracker.apply(1, WebJson::object(), "torrent", 0, false);
+        eviction_tracker.apply(2, WebJson::object(), "torrent", 0, false);
+        const WebJson evicted =
+            eviction_tracker.apply(2, WebJson::object(), "torrent", 1, false);
+        CHECK_EQ(evicted.value("full", false), true);
+        CHECK(!evicted.contains("delta"));
+        CHECK(!evicted.contains("removed"));
+    }
+
+    web->stop();
+}
+
+// Acceptance ③ in-process parity: the seven non-state routes read the typed
+// records (B4); their bodies over the real read model are byte-identical to
+// the DOM-only twin.  Frozen fixture bytes themselves are replayed by the
+// webui_snapshot_fixtures harness (ctest webui_snapshot_fixtures).
+void test_non_state_routes_dom_parity() {
+    Batch5Fixture fx;
+    auto web = fx.make_module();
+
+    const auto model = create_app_web_read_model(
+        fx.config_path, fx.config, fx.store, fx.sync,
+        [] {
+            WebJson out;
+            out["curve_enabled"] = false;
+            return out;
+        });
+    const auto dom_model = std::make_shared<DomOnlyReadModel>(model);
+    const auto make_http = [](const std::string& host, int port) {
+        return std::make_unique<HttpServer>(host, port);
+    };
+    WebRuntimeOptions options;
+    WebuiModule dom_web(fx.config->web, dom_model, nullptr, options, make_http);
+    CHECK(dom_web.start(false).ok);
+
+    const std::vector<std::string> routes = {
+        "/api/status",
+        "/api/groups",
+        "/api/search?q=seed",
+        "/api/stats",
+        "/api/categories",
+        "/api/tags",
+        "/api/speed/mode",
+    };
+    for (const std::string& route : routes) {
+        const StateReply real = state_get(*web, route);
+        const StateReply dom = state_get(dom_web, route);
+        CHECK_EQ(real.status, dom.status);
+        CHECK_EQ(real.body, dom.body);
+    }
+
+    dom_web.stop();
+    web->stop();
+}
+
 }  // namespace
 
 int main() {
@@ -2870,5 +3317,8 @@ int main() {
     test_transfer_traffic_serialization_and_http();
     test_state_direct_writer_redaction_equivalence();
     test_state_view_pins_one_store_snapshot();
+    test_state_delta_mirror_invariant();
+    test_state_delta_response_shell();
+    test_non_state_routes_dom_parity();
     return auto_qb::test::finish("app-web");
 }
