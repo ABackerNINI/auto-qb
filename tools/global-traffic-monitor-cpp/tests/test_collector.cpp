@@ -86,6 +86,13 @@ public:
         out = snapshot;
         return true;
     }
+    bool set_lan_table(const gtm::LanTablePayload&, std::string& err) override {
+        if (!ok) {
+            err = error.empty() ? "pipe unavailable" : error;
+            return false;
+        }
+        return true;
+    }
 };
 
 class FakeServiceManager final : public IServiceManager {
@@ -859,7 +866,7 @@ TEST_CASE("real named pipe: default server identity, lan table auth, bad frames 
         auto bad_magic = make_frame(gtm::MessageType::RequestSnapshot, 1, {});
         bad_magic[0] = 'X';
         auto bad_version = make_frame(gtm::MessageType::RequestSnapshot, 1, {});
-        bad_version[4] = 2;
+        bad_version[4] = static_cast<std::uint8_t>(gtm::kPipeProtocolVersion + 1);
         const std::pair<std::vector<std::uint8_t>, gtm::ErrorCode> cases[] = {
             {bad_magic, gtm::ErrorCode::InvalidFrame},
             {bad_version, gtm::ErrorCode::UnsupportedVersion},
@@ -1270,4 +1277,122 @@ TEST_CASE("parse_event_record resolves size u32/u64 and peer field per event id"
     reader.peer_field.clear();
     CHECK_FALSE(parse_event_record(10, reader).has_value());
     CHECK_FALSE(parse_event_record(999, reader).has_value());
+}
+
+TEST_CASE("CollectorService hot-reloads on_link_as_lan and min prefix thresholds from SetLanTable") {
+    FakeEtw etw;
+    FakeAdapters adapters;
+    FakePipeServer pipe;
+    const auto on_link = gtm::parse_cidr("2409:8a63:f26:7100::/64");
+    REQUIRE(on_link.has_value());
+    adapters.report.prefixes.push_back(*on_link);
+    CollectorService service(etw, adapters, pipe, etw.acc, "s", 1700000000);
+    std::string error;
+    REQUIRE(service.start(error));
+    const auto peer = gtm::parse_cidr("2409:8a63:f26:7100::99")->network;
+    CHECK(service.lan_table().classify(peer) == gtm::LanDecision::Lan);
+
+    gtm::LanTablePayload table;
+    table.has_on_link_prefixes = true;
+    table.on_link_as_lan = false;
+    table.on_link_min_prefix_v4 = 8;
+    table.on_link_min_prefix_v6 = 16;
+    table.on_link_prefixes = {"2409:8a63:f26:7100::/64"};
+    const auto disable = make_frame(gtm::MessageType::SetLanTable, 31, gtm::encode_set_lan_table(table));
+    const auto disabled = gtm::decode_frame(service.handle_frame(gtm::decode_frame(disable).frame));
+    REQUIRE(disabled.ok);
+    CHECK(disabled.frame.type == gtm::MessageType::Ack);
+    CHECK(service.lan_table().classify(peer) == gtm::LanDecision::Wan);
+
+    // 阈值提高后, 同一 /64 不再进入内网表。
+    table.on_link_as_lan = true;
+    table.on_link_min_prefix_v6 = 96;
+    const auto tighten = make_frame(gtm::MessageType::SetLanTable, 32, gtm::encode_set_lan_table(table));
+    const auto tightened = gtm::decode_frame(service.handle_frame(gtm::decode_frame(tighten).frame));
+    REQUIRE(tightened.ok);
+    CHECK(tightened.frame.type == gtm::MessageType::Ack);
+    CHECK(service.lan_table().classify(peer) == gtm::LanDecision::Wan);
+
+    table.on_link_min_prefix_v6 = 16;
+    const auto relax = make_frame(gtm::MessageType::SetLanTable, 33, gtm::encode_set_lan_table(table));
+    const auto relaxed = gtm::decode_frame(service.handle_frame(gtm::decode_frame(relax).frame));
+    REQUIRE(relaxed.ok);
+    CHECK(relaxed.frame.type == gtm::MessageType::Ack);
+    CHECK(service.lan_table().classify(peer) == gtm::LanDecision::Lan);
+}
+
+TEST_CASE("real named pipe: PipeClient::set_lan_table Ack and Error/wrong-type/wrong-id responses") {
+    const auto name = unique_pipe_name();
+    EnvVarGuard orchestrator_guard(L"GTM_PIPE_AUTHORIZED_SID");
+    REQUIRE(::SetEnvironmentVariableW(L"GTM_PIPE_AUTHORIZED_SID", nullptr) != FALSE);
+    auto make_server = [&]() {
+        return PipeServer(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize,
+                          []() { return true; });
+    };
+    auto make_client = [&]() {
+        return PipeClient(name, true, [](const std::uint32_t pid) {
+            return pid == static_cast<std::uint32_t>(::GetCurrentProcessId());
+        });
+    };
+    const gtm::LanTablePayload sent{{"10.0.0.0/8"}, {}, true, 8, 16, true, {"192.168.0.0/24"}};
+
+    // 1) Ack 成功, 服务端收到的帧载荷与客户端编码一致
+    {
+        auto server = make_server();
+        std::atomic<bool> served{false};
+        std::atomic<int> calls{0};
+        std::vector<std::uint8_t> expected = gtm::encode_set_lan_table(sent);
+        std::thread worker([&]() {
+            served.store(server.serve_one(
+                [&](const gtm::Frame& frame) {
+                    calls.fetch_add(1);
+                    if (frame.type != gtm::MessageType::SetLanTable || frame.request_id != 1 ||
+                        frame.payload != expected) {
+                        return gtm::encode_frame(gtm::MessageType::Error, frame.request_id,
+                                                 encode_error(gtm::ErrorCode::InvalidFrame, "payload mismatch"));
+                    }
+                    return gtm::encode_frame(gtm::MessageType::Ack, frame.request_id, gtm::encode_ack());
+                },
+                nullptr, []() { return false; }));
+        });
+        REQUIRE_MESSAGE(wait_for_pipe(name), "pipe server failed to listen");
+        auto client = make_client();
+        std::string error;
+        CHECK(client.set_lan_table(sent, error));
+        CHECK(error.empty());
+        worker.join();
+        CHECK(served.load());
+        CHECK(calls.load() == 1);
+    }
+
+    // 2) Error 帧 / 错类型 / 错 request_id 一律返回 false 并给出预期 error
+    struct Case {
+        std::vector<std::uint8_t> response;
+        const char* expected_error;
+    };
+    const Case cases[] = {
+        {gtm::encode_frame(gtm::MessageType::Error, 1,
+                           gtm::encode_error(gtm::ErrorCode::InvalidCidr, "lan table rejected")),
+         "lan table rejected"},
+        {gtm::encode_frame(gtm::MessageType::Snapshot, 1, gtm::encode_snapshot({})),
+         "unexpected response message type"},
+        {gtm::encode_frame(gtm::MessageType::Ack, 999, gtm::encode_ack()),
+         "invalid response request_id"},
+    };
+    for (const auto& item : cases) {
+        auto server = make_server();
+        std::atomic<bool> served{false};
+        std::thread worker([&]() {
+            served.store(server.serve_one(
+                [&](const gtm::Frame&) { return item.response; },
+                nullptr, []() { return false; }));
+        });
+        REQUIRE(wait_for_pipe(name));
+        auto client = make_client();
+        std::string error;
+        CHECK_FALSE(client.set_lan_table(sent, error));
+        CHECK(error == item.expected_error);
+        worker.join();
+        CHECK(served.load());
+    }
 }

@@ -14,7 +14,8 @@
 namespace gtm {
 
 inline constexpr std::array<std::uint8_t, 4> kPipeMagic{'G', 'T', 'M', 'C'};
-inline constexpr std::uint16_t kPipeProtocolVersion = 1;
+inline constexpr std::uint16_t kPipeProtocolVersion = 2;
+inline constexpr std::uint32_t kSetLanTablePayloadVersion = 2;
 inline constexpr std::size_t kPipeHeaderSize = 16;
 inline constexpr std::size_t kMaxPipePayloadBytes = 64 * 1024;
 inline constexpr std::size_t kMaxCidrEntries = 256;
@@ -60,6 +61,12 @@ struct FrameResult {
 struct LanTablePayload {
     std::vector<std::string> lan_prefixes;      // 用户追加
     std::vector<std::string> not_lan_prefixes;  // 用户剔除
+    // v2 扩展: 三个内网判定配置键与编排层计算的直连前缀, 供热重载生效。
+    bool on_link_as_lan = true;
+    int on_link_min_prefix_v4 = 8;
+    int on_link_min_prefix_v6 = 16;
+    bool has_on_link_prefixes = false;
+    std::vector<std::string> on_link_prefixes;
 };
 
 struct LanTableResult {

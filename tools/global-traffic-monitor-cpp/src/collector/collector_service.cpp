@@ -39,9 +39,21 @@ bool CollectorService::start(std::string& error) {
 
 void CollectorService::rebuild_table() {
     LanTableConfig config;
-    config.on_link_prefixes = adapter_report_.prefixes;
     config.lan_prefixes = user_table_.lan_prefixes;
     config.not_lan_prefixes = user_table_.not_lan_prefixes;
+    config.on_link_as_lan = user_table_.on_link_as_lan;
+    config.min_prefix_v4 = user_table_.on_link_min_prefix_v4;
+    config.min_prefix_v6 = user_table_.on_link_min_prefix_v6;
+    if (user_table_.has_on_link_prefixes) {
+        for (const std::string& text : user_table_.on_link_prefixes) {
+            const auto cidr = parse_cidr(text);
+            if (cidr) {
+                config.on_link_prefixes.push_back(*cidr);
+            }
+        }
+    } else {
+        config.on_link_prefixes = adapter_report_.prefixes;
+    }
     auto table = LanTable::built_in();
     const auto errors = table.apply(config);
     if (errors.empty()) {

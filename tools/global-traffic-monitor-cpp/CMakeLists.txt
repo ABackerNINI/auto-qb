@@ -88,7 +88,7 @@ target_compile_options(gtm_vendor INTERFACE /external:W0)
 # ---------------------------------------------------------------------------
 # 目标
 # ---------------------------------------------------------------------------
-# 公共静态库: 构建信息 + 命令行骨架 + 2a 纯逻辑(地址/前缀表/事件分桶/管道帧)。
+# 公共静态库: 构建信息 + 命令行骨架 + 2a 纯逻辑 + 3a 纯逻辑(配置/日序列/状态/采样窗口/导入/通知)。
 add_library(gtm_common STATIC
   "${GTM_GENERATED_HEADER}"
   src/common/build_info.cpp
@@ -96,11 +96,19 @@ add_library(gtm_common STATIC
   src/common/ip_address.cpp
   src/common/lan_table.cpp
   src/common/events.cpp
-  src/common/pipe_protocol.cpp)
+  src/common/pipe_protocol.cpp
+  src/common/units.cpp
+  src/common/config.cpp
+  src/common/file_io.cpp
+  src/common/day_series.cpp
+  src/common/state.cpp
+  src/common/sampler.cpp
+  src/common/import_merge.cpp
+  src/common/notify_event.cpp)
 target_include_directories(gtm_common
   PUBLIC "${GTM_SOURCE_DIR}/src/common"
   PRIVATE "${CMAKE_BINARY_DIR}/generated")
-target_link_libraries(gtm_common PUBLIC gtm_compile_options)
+target_link_libraries(gtm_common PUBLIC gtm_compile_options gtm_vendor)
 # 同一份源码、同一套工具链构建出字节相同的 exe: 重复打包不改 exe / manifest, 提交里没有二进制噪音。
 target_link_options(gtm_common INTERFACE /Brepro)
 
@@ -119,11 +127,48 @@ target_link_libraries(gtm_collector_core PRIVATE
   advapi32 ole32 iphlpapi ws2_32
   $<$<CONFIG:Debug>:comsuppwd> $<$<NOT:$<CONFIG:Debug>>:comsuppw>)
 
-add_executable(global-traffic-monitor-cpp src/orchestrator/main.cpp)
-target_link_libraries(global-traffic-monitor-cpp PRIVATE gtm_common)
-
 add_executable(global-traffic-monitor-cpp-collector src/collector/main.cpp)
 target_link_libraries(global-traffic-monitor-cpp-collector PRIVATE gtm_collector_core)
+
+# 提权前哈希核对的固定期望值: 从本轮构建出的 collector.exe 生成, 编译进 orchestrator。
+# 与同批 package.py 写入 manifest.json 的 sha256 一致; 源码/产物变化后自动重生成。
+set(GTM_EXPECTED_HEADER "${CMAKE_BINARY_DIR}/generated/gtm/expected_binaries_generated.hpp")
+add_custom_command(
+  OUTPUT "${GTM_EXPECTED_HEADER}"
+  COMMAND "${Python3_EXECUTABLE}" "${GTM_SOURCE_DIR}/scripts/expected_binaries.py"
+          --exe "$<TARGET_FILE:global-traffic-monitor-cpp-collector>"
+          --output "${GTM_EXPECTED_HEADER}"
+  DEPENDS "$<TARGET_FILE:global-traffic-monitor-cpp-collector>"
+          "${GTM_SOURCE_DIR}/scripts/expected_binaries.py"
+  COMMENT "gtm-cpp: computing expected collector SHA-256"
+  VERBATIM)
+add_custom_target(gtm_expected_binaries DEPENDS "${GTM_EXPECTED_HEADER}")
+
+# 编排层平台适配(3b): 网卡读数、管道客户端、HTTP 控制面、自启、锁、采集服务动作、推送、日志。
+# 依赖全经 src/orchestrator/gtm/orch_platform.hpp 注入, 归属 src/orchestrator/, 不进 src/common 覆盖率分母。
+add_library(gtm_orchestrator_core STATIC
+  "${GTM_EXPECTED_HEADER}"
+  src/orchestrator/autostart.cpp
+  src/orchestrator/collector_actions.cpp
+  src/orchestrator/http_server.cpp
+  src/orchestrator/instance_lock.cpp
+  src/orchestrator/nic_counters.cpp
+  src/orchestrator/orchestrator.cpp
+  src/orchestrator/orchestrator_cli.cpp
+  src/orchestrator/paths.cpp
+  src/orchestrator/pusher.cpp
+  src/orchestrator/token.cpp)
+target_include_directories(gtm_orchestrator_core PUBLIC "${GTM_SOURCE_DIR}/src/orchestrator")
+target_include_directories(gtm_orchestrator_core PRIVATE "${CMAKE_BINARY_DIR}/generated")
+target_link_libraries(gtm_orchestrator_core PUBLIC gtm_common gtm_collector_core gtm_vendor)
+target_link_libraries(gtm_orchestrator_core PRIVATE
+  advapi32 bcrypt iphlpapi ws2_32 shell32 ole32)
+add_dependencies(gtm_orchestrator_core gtm_expected_binaries)
+set_source_files_properties(src/orchestrator/collector_actions.cpp PROPERTIES
+  OBJECT_DEPENDS "${GTM_EXPECTED_HEADER}")
+
+add_executable(global-traffic-monitor-cpp src/orchestrator/main.cpp)
+target_link_libraries(global-traffic-monitor-cpp PRIVATE gtm_orchestrator_core)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -136,7 +181,20 @@ if(BUILD_TESTING)
     tests/test_events.cpp
     tests/test_pipe_protocol.cpp
     tests/test_adapter_prefixes.cpp
-    tests/test_collector.cpp)
-  target_link_libraries(gtm_cpp_tests PRIVATE gtm_collector_core gtm_common gtm_vendor)
+    tests/test_collector.cpp
+    tests/test_3a_config.cpp
+    tests/test_3a_storage.cpp
+    tests/test_3a_sampler.cpp
+    tests/test_3a_import_notify.cpp
+    tests/test_3b_orchestrator.cpp
+    tests/test_3b_pusher.cpp
+    tests/test_3b_win32_hardening.cpp
+    tests/test_token.cpp
+    tests/test_orchestrator_cli.cpp)
+  target_include_directories(gtm_cpp_tests PRIVATE "${CMAKE_BINARY_DIR}/generated")
+  add_dependencies(gtm_cpp_tests gtm_expected_binaries)
+  set_source_files_properties(tests/test_3b_win32_hardening.cpp PROPERTIES
+    OBJECT_DEPENDS "${GTM_EXPECTED_HEADER}")
+  target_link_libraries(gtm_cpp_tests PRIVATE gtm_orchestrator_core gtm_collector_core gtm_common gtm_vendor)
   add_test(NAME gtm_cpp_tests COMMAND gtm_cpp_tests)
 endif()

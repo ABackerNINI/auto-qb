@@ -468,7 +468,9 @@ PipeClient::PipeClient(std::wstring name, const bool verify_server_identity,
       server_token_predicate_(std::move(server_token_predicate)),
       server_token_check_(std::move(server_token_check)) {}
 
-bool PipeClient::request_snapshot(Snapshot& out, std::string& error) {
+bool PipeClient::roundtrip(const MessageType type, const std::vector<std::uint8_t>& payload,
+                           const MessageType expected_response, std::vector<std::uint8_t>& response_payload,
+                           std::string& error) {
     if (::WaitNamedPipeW(name_.c_str(), 2000) == FALSE) {
         error = last_error_text("WaitNamedPipeW failed");
         return false;
@@ -486,7 +488,7 @@ bool PipeClient::request_snapshot(Snapshot& out, std::string& error) {
         ::CloseHandle(pipe);
         return false;
     }
-    const auto request = encode_frame(MessageType::RequestSnapshot, 1, encode_request_snapshot());
+    const auto request = encode_frame(type, 1, payload);
     DWORD written = 0;
     bool ok = ::WriteFile(pipe, request.data(), static_cast<DWORD>(request.size()), &written, nullptr) != FALSE &&
               written == request.size();
@@ -503,37 +505,41 @@ bool PipeClient::request_snapshot(Snapshot& out, std::string& error) {
             }
             if (!std::equal(kPipeMagic.begin(), kPipeMagic.end(), header.begin())) {
                 ok = false;
-                error = "invalid snapshot response header: magic mismatch";
+                error = "invalid response header: magic mismatch";
             } else if (version != kPipeProtocolVersion) {
                 ok = false;
-                error = "invalid snapshot response header: unsupported version";
+                error = "invalid response header: unsupported version";
             } else if (payload_length > kMaxPipePayloadBytes) {
                 ok = false;
-                error = "invalid snapshot response header: payload exceeds limit";
+                error = "invalid response header: payload exceeds limit";
             } else {
-                std::vector<std::uint8_t> payload(payload_length);
-                ok = payload.empty() || read_exact_sync(pipe, payload.data(), payload.size());
-                frame.insert(frame.end(), payload.begin(), payload.end());
+                std::vector<std::uint8_t> body(payload_length);
+                ok = body.empty() || read_exact_sync(pipe, body.data(), body.size());
+                frame.insert(frame.end(), body.begin(), body.end());
                 if (ok) {
                     // 整帧解码: decode_frame 要求 bytes.size() == kPipeHeaderSize + payload_length。
                     const auto decoded = decode_frame(frame);
                     if (!decoded.ok) {
                         ok = false;
-                        error = "invalid snapshot response frame: " + decoded.message;
-                    } else if (decoded.frame.type != MessageType::Snapshot ||
-                               decoded.frame.request_id != 1 ||
-                               !decode_snapshot(decoded.frame.payload, out)) {
+                        error = "invalid response frame: " + decoded.message;
+                    } else if (decoded.frame.request_id != 1) {
                         ok = false;
-                        if (decoded.frame.type == MessageType::Error) {
-                            ErrorCode code = ErrorCode::Ok;
-                            std::string message;
-                            if (decode_error(decoded.frame.payload, code, message)) {
-                                error = message;
-                            }
+                        error = "invalid response request_id";
+                    } else if (decoded.frame.type == MessageType::Error) {
+                        ok = false;
+                        ErrorCode code = ErrorCode::Ok;
+                        std::string message;
+                        if (decode_error(decoded.frame.payload, code, message)) {
+                            error = message;
                         }
                         if (error.empty()) {
-                            error = "invalid snapshot response payload";
+                            error = error_code_name(code);
                         }
+                    } else if (decoded.frame.type != expected_response) {
+                        ok = false;
+                        error = "unexpected response message type";
+                    } else {
+                        response_payload = decoded.frame.payload;
                     }
                 }
             }
@@ -544,6 +550,25 @@ bool PipeClient::request_snapshot(Snapshot& out, std::string& error) {
     }
     ::CloseHandle(pipe);
     return ok;
+}
+
+bool PipeClient::request_snapshot(Snapshot& out, std::string& error) {
+    std::vector<std::uint8_t> payload;
+    if (!roundtrip(MessageType::RequestSnapshot, encode_request_snapshot(),
+                   MessageType::Snapshot, payload, error)) {
+        return false;
+    }
+    if (!decode_snapshot(payload, out)) {
+        error = "invalid snapshot response payload";
+        return false;
+    }
+    return true;
+}
+
+bool PipeClient::set_lan_table(const LanTablePayload& table, std::string& error) {
+    std::vector<std::uint8_t> payload;
+    return roundtrip(MessageType::SetLanTable, encode_set_lan_table(table),
+                     MessageType::Ack, payload, error);
 }
 
 }  // namespace gtm::collector

@@ -6,6 +6,10 @@
 namespace gtm {
 namespace {
 
+void put_u8(std::vector<std::uint8_t>& out, const std::uint8_t value) {
+    out.push_back(value);
+}
+
 void put_u16(std::vector<std::uint8_t>& out, const std::uint16_t value) {
     out.push_back(static_cast<std::uint8_t>(value & 0xFF));
     out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFF));
@@ -31,6 +35,14 @@ void put_text(std::vector<std::uint8_t>& out, const std::string_view text) {
 class Reader {
 public:
     explicit Reader(std::span<const std::uint8_t> bytes) : bytes_(bytes) {}
+
+    [[nodiscard]] bool get_u8(std::uint8_t& out) noexcept {
+        if (bytes_.size() - pos_ < 1) {
+            return false;
+        }
+        out = bytes_[pos_++];
+        return true;
+    }
 
     [[nodiscard]] bool get_u16(std::uint16_t& out) noexcept {
         if (bytes_.size() - pos_ < 2) {
@@ -138,6 +150,7 @@ FrameResult decode_frame(const std::span<const std::uint8_t> bytes) {
 
 std::vector<std::uint8_t> encode_set_lan_table(const LanTablePayload& table) {
     std::vector<std::uint8_t> out;
+    put_u32(out, kSetLanTablePayloadVersion);
     put_u32(out, static_cast<std::uint32_t>(table.lan_prefixes.size()));
     put_u32(out, static_cast<std::uint32_t>(table.not_lan_prefixes.size()));
     for (const std::string& text : table.lan_prefixes) {
@@ -146,13 +159,25 @@ std::vector<std::uint8_t> encode_set_lan_table(const LanTablePayload& table) {
     for (const std::string& text : table.not_lan_prefixes) {
         put_text(out, text);
     }
+    put_u8(out, table.on_link_as_lan ? 1 : 0);
+    put_u16(out, static_cast<std::uint16_t>(table.on_link_min_prefix_v4));
+    put_u16(out, static_cast<std::uint16_t>(table.on_link_min_prefix_v6));
+    put_u8(out, table.has_on_link_prefixes ? 1 : 0);
+    put_u32(out, static_cast<std::uint32_t>(table.on_link_prefixes.size()));
+    for (const std::string& text : table.on_link_prefixes) {
+        put_text(out, text);
+    }
     return out;
 }
 
 LanTableResult decode_set_lan_table(const std::span<const std::uint8_t> payload) {
     Reader reader(payload);
+    std::uint32_t version = 0;
     std::uint32_t add_count = 0;
     std::uint32_t exclude_count = 0;
+    if (!reader.get_u32(version) || version != kSetLanTablePayloadVersion) {
+        return LanTableResult{false, ErrorCode::InvalidFrame, "unsupported lan table payload version", {}};
+    }
     if (!reader.get_u32(add_count) || !reader.get_u32(exclude_count)) {
         return LanTableResult{false, ErrorCode::InvalidFrame, "invalid lan table header", {}};
     }
@@ -167,31 +192,44 @@ LanTableResult decode_set_lan_table(const std::span<const std::uint8_t> payload)
     out.lan_prefixes.reserve(add_count);
     out.not_lan_prefixes.reserve(exclude_count);
     std::string message;
-    for (std::uint32_t i = 0; i < add_count; ++i) {
-        std::string text;
-        if (!reader.get_text(text, kMaxCidrTextBytes)) {
-            return LanTableResult{false, ErrorCode::InvalidFrame, "lan table text truncated or too long", {}};
-        }
-        if (!is_valid_cidr(text)) {
-            if (!message.empty()) {
-                message += "; ";
+    auto read_cidrs = [&](std::uint32_t count, std::vector<std::string>& dest) {
+        for (std::uint32_t i = 0; i < count; ++i) {
+            std::string text;
+            if (!reader.get_text(text, kMaxCidrTextBytes)) {
+                return false;
             }
-            message += "invalid CIDR: " + text;
+            if (!is_valid_cidr(text)) {
+                if (!message.empty()) {
+                    message += "; ";
+                }
+                message += "invalid CIDR: " + text;
+            }
+            dest.push_back(std::move(text));
         }
-        out.lan_prefixes.push_back(std::move(text));
+        return true;
+    };
+    if (!read_cidrs(add_count, out.lan_prefixes) || !read_cidrs(exclude_count, out.not_lan_prefixes)) {
+        return LanTableResult{false, ErrorCode::InvalidFrame, "lan table text truncated or too long", {}};
     }
-    for (std::uint32_t i = 0; i < exclude_count; ++i) {
-        std::string text;
-        if (!reader.get_text(text, kMaxCidrTextBytes)) {
-            return LanTableResult{false, ErrorCode::InvalidFrame, "lan table text truncated or too long", {}};
-        }
-        if (!is_valid_cidr(text)) {
-            if (!message.empty()) {
-                message += "; ";
-            }
-            message += "invalid CIDR: " + text;
-        }
-        out.not_lan_prefixes.push_back(std::move(text));
+    std::uint8_t as_lan = 0;
+    std::uint16_t min_v4 = 8;
+    std::uint16_t min_v6 = 16;
+    std::uint8_t has_on_link = 0;
+    std::uint32_t on_link_count = 0;
+    if (!reader.get_u8(as_lan) || !reader.get_u16(min_v4) || !reader.get_u16(min_v6) ||
+        !reader.get_u8(has_on_link) || !reader.get_u32(on_link_count)) {
+        return LanTableResult{false, ErrorCode::InvalidFrame, "lan table options truncated", {}};
+    }
+    if (min_v4 > 32 || min_v6 > 128 || on_link_count > kMaxCidrEntries || has_on_link > 1 || as_lan > 1) {
+        return LanTableResult{false, ErrorCode::InvalidFrame, "lan table options out of range", {}};
+    }
+    out.on_link_as_lan = as_lan != 0;
+    out.on_link_min_prefix_v4 = min_v4;
+    out.on_link_min_prefix_v6 = min_v6;
+    out.has_on_link_prefixes = has_on_link != 0;
+    out.on_link_prefixes.reserve(on_link_count);
+    if (!read_cidrs(on_link_count, out.on_link_prefixes)) {
+        return LanTableResult{false, ErrorCode::InvalidFrame, "lan table text truncated or too long", {}};
     }
     if (!reader.at_end()) {
         return LanTableResult{false, ErrorCode::InvalidFrame, "trailing bytes in lan table payload", {}};

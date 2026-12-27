@@ -62,6 +62,8 @@ class IPipeClient {
 public:
     virtual ~IPipeClient() = default;
     virtual bool request_snapshot(Snapshot& out, std::string& error) = 0;
+    // 启动与配置变更时下发内网表(用户 lan_prefixes / not_lan_prefixes)。
+    virtual bool set_lan_table(const LanTablePayload& table, std::string& error) = 0;
 };
 
 struct ServiceInfo {

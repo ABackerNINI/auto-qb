@@ -56,8 +56,13 @@ public:
                         ServerTokenPredicate server_token_predicate = nullptr,
                         ServerTokenCheck server_token_check = nullptr);
     bool request_snapshot(Snapshot& out, std::string& error) override;
+    bool set_lan_table(const LanTablePayload& table, std::string& error) override;
 
 private:
+    bool roundtrip(MessageType type, const std::vector<std::uint8_t>& payload,
+                   MessageType expected_response, std::vector<std::uint8_t>& response_payload,
+                   std::string& error);
+
     std::wstring name_;
     bool verify_server_identity_ = true;
     ServerTokenPredicate server_token_predicate_;

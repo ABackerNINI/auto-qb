@@ -42,7 +42,7 @@ TEST_CASE("malformed frame magic, version, and payload length") {
     CHECK(gtm::decode_frame(bad_magic).error == gtm::ErrorCode::InvalidFrame);
 
     auto bad_version = frame_bytes(gtm::MessageType::RequestSnapshot, 1, {});
-    bad_version[4] = 2;
+    bad_version[4] = static_cast<std::uint8_t>(gtm::kPipeProtocolVersion + 1);
     CHECK(gtm::decode_frame(bad_version).error == gtm::ErrorCode::UnsupportedVersion);
 
     auto huge = frame_bytes(gtm::MessageType::RequestSnapshot, 1, {});
@@ -100,6 +100,7 @@ TEST_CASE("protocol boundary: exact CIDR cap, oversized text, snapshot validatio
     const auto put_u32 = [&](std::uint32_t value) {
         for (int i = 0; i < 4; ++i) long_text.push_back(static_cast<std::uint8_t>((value >> (8 * i)) & 0xFF));
     };
+    put_u32(gtm::kSetLanTablePayloadVersion);  // version=2
     put_u32(1);  // add_count
     put_u32(0);  // exclude_count
     const std::size_t too_long = gtm::kMaxCidrTextBytes + 1;
@@ -109,6 +110,7 @@ TEST_CASE("protocol boundary: exact CIDR cap, oversized text, snapshot validatio
     const auto oversized = gtm::decode_set_lan_table(long_text);
     CHECK_FALSE(oversized.ok);
     CHECK(oversized.error == gtm::ErrorCode::InvalidFrame);
+    CHECK(oversized.message.find("truncated or too long") != std::string::npos);
 
     gtm::Snapshot original;
     original.session_id = "boundary-session";
@@ -185,4 +187,33 @@ TEST_CASE("snapshot and error payload roundtrip") {
     CHECK(message == "bad CIDR");
     CHECK(std::string(gtm::error_code_name(code)) == "invalid_cidr");
     CHECK_FALSE(gtm::decode_error({}, code, message));
+}
+
+TEST_CASE("lan table v2 payload carries on-link options and computed prefixes") {
+    gtm::LanTablePayload payload;
+    payload.lan_prefixes = {"10.0.0.0/8"};
+    payload.not_lan_prefixes = {"192.168.1.0/24"};
+    payload.on_link_as_lan = false;
+    payload.on_link_min_prefix_v4 = 16;
+    payload.on_link_min_prefix_v6 = 48;
+    payload.has_on_link_prefixes = true;
+    payload.on_link_prefixes = {"172.16.0.0/12", "2409:8a63::/48"};
+
+    const auto encoded = gtm::encode_set_lan_table(payload);
+    const auto decoded = gtm::decode_set_lan_table(encoded);
+    REQUIRE(decoded.ok);
+    CHECK(decoded.payload.lan_prefixes == payload.lan_prefixes);
+    CHECK(decoded.payload.not_lan_prefixes == payload.not_lan_prefixes);
+    CHECK(decoded.payload.on_link_as_lan == false);
+    CHECK(decoded.payload.on_link_min_prefix_v4 == 16);
+    CHECK(decoded.payload.on_link_min_prefix_v6 == 48);
+    CHECK(decoded.payload.has_on_link_prefixes);
+    CHECK(decoded.payload.on_link_prefixes == payload.on_link_prefixes);
+
+    auto bad_version = encoded;
+    bad_version[0] = 1;
+    CHECK(gtm::decode_set_lan_table(bad_version).error == gtm::ErrorCode::InvalidFrame);
+    auto bad_prefix = gtm::encode_set_lan_table(payload);
+    bad_prefix.back() = 'X';
+    CHECK(gtm::decode_set_lan_table(bad_prefix).error == gtm::ErrorCode::InvalidCidr);
 }
