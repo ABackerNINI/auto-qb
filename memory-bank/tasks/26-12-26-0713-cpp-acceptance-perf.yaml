@@ -30,9 +30,9 @@ steps:
   evidence: '批次 5 state-slim 收口: B3 增量跟踪器去 DOM(WebStateTracker typed 路径: torrent_baseline_ = map hash->TorrentRef 指针相同即整行未变、不同才逐字段比 49 字段; group_baseline_ count/members; apply(rows) 尾参, 旧 DOM 路径保留兜底; 字段集/补丁键/removed/时间线归约与旧 DOM 等价, singles 桶空一致); B4 七个非 state 路由改读轻量快照/typed 聚合(status/groups/search/stats/categories/tags/speed/mode, read model 新增 state_light_view 默认回退 state_snapshot); 测试 test_app_web: 镜像不变量(真实 read model+真 TorrentStore, rid=0->1->2 吞 delta 逐行逐字段=全量, 改分类/改标签/改名/新增/删除进 delta 或 removed, 含 userinfo 掩码比对, 未变 torrent/分组稀疏纪律+Music 不变组), 外壳对齐 test_webui_delta_delta.py(rid == 当前/rid=0/rid=-1/裸请求/超前/窗外 eviction 回退 full, 增量与全量键互斥), 七路由 typed-vs-DOM 对等 + 冻结夹具 8 路由逐字节(webui_snapshot_fixtures #42 通过); 探针 state_miss_e2e 预算 1500->300ms(实测中位约 38.5ms, Release); 评审 r1 6 条 + r2 1 条全修(修 4 / nit 3 / 检 7/7 / 轮 2, trailer 1398 行 基 30593ea11380 派发 3 轮 2 复评后修 108 行); cpp.verify 7 步全绿 ctest 42/42'
   updated: 2026-12-28 06:07
 - id: simdjson
-  state: blocked
-  evidence: '未开工: 预算耗尽且前置批次 rebaseline 未完成 (D20 批次顺序不跳批)'
-  updated: 2026-12-27 02:18
+  state: done
+  evidence: '批次 6 simdjson 收口: E1 qb_client 5 端点解析改 simdjson on-demand(parse.hpp 5 个 body 入口 sync_maindata/torrents_info/torrents_files/torrents_trackers/transfer_info + 4 个嵌套辅助 parse_torrent/parse_file/parse_tracker/parse_tags; 四条 on-demand 约束写入模块注释; 缺字段/类型不符/异常类型与文案对齐改前 nlohmann: ParseFailure 保留 parse_error 类别、transfer 仍 runtime_error); 差分夹具 src-cpp/tests/fixtures/qb_parse_diff/ 198 例(manifest/corpus/baseline 一一对应, 含 49 字段逐个缺失与类型不符、截断/畸形/非 UTF-8、tags 数组、tracker 子字段、非对象条目、2^63 大整数), baseline 由改前 nlohmann 临时 harness 固化(harness 已删), baseline_checksums.json 198 条 SHA256 + CTest 闸门 qb_parse_diff_fixtures --check 校验 corpus/baseline 清单; compare 模式全字段+present_fields+抛不抛与异常类型全串+整数分类型精确比对, 198/198 全绿; Golden 回放一致(verify_golden files=33 hashed=30 exempt=3, golden_replay 通过); 探针 full_sync_parse_extract 预算 1500->700ms(实测 63-65ms, 改前 nlohmann 248.9ms); 评审 r1 8 条 + r2 2 条全修(修 9 / nit 1 / 检 10/10 / 轮 2, trailer 16580 行 基 a02bbc201121 派发 2 轮 2 复评后修 1645 行); cpp.verify 7 步全绿 ctest 44/44'
+  updated: 2026-12-28 07:48
 - id: acceptance
   state: blocked
   evidence: '未开工: 预算耗尽且前置批次 rebaseline 未完成 (D20 批次顺序不跳批)'
@@ -219,5 +219,21 @@ events:
   step: state-slim
   from: open
   to: done
+- time: 2026-12-28 06:08
+  command: kb.step
+  step: simdjson
+  from: blocked
+  to: open
+- time: 2026-12-28 07:48
+  command: kb.step
+  step: simdjson
+  from: open
+  to: done
+- time: 2026-12-28 07:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次 6 simdjson 评审闭合(批 c3c262795f7e, r1 2 面 8 条 + r2 复评 2 条): 终态 review.findings.counts 修 9 / 入池 0 / 检 10/10 / 轮 2; trailer: Review: 代码配置 · 16580 行 · blocker 0 · 修 9 · 入池 0 · 检 10/10 · 基 a02bbc201121 · 派发 2 · 轮 2 · 复评后修 1645 行 · 落后 不可核实. 对照表: F1 maindata 非对象条目新实现 continue 跳过→改为落 id-only 空 Torrent 入 map 对齐旧语义+补 maindata_torrents_nonobject 样本→过; F2 四端点畸形旧抛 nlohmann parse_error 新抛 runtime_error→新增 ParseFailure : std::exception 承接解析失败(错误顶层形状仍 runtime_error), 基线由改前 nlohmann 临时 harness 重固化→过; F3 异常文案只比冒号前缀→全串精确比对→过; F4 tags 数组分支无语料→补 info_tags_array(含空串/空白/重复)→过; F5 tracker 子字段无样本→补 7 子字段缺失/坏类型 14 例→过; F6 非对象条目/元素无语料→补 maindata/files/trackers 样本并按旧落库形态核对→过; F7 数字统一 double 丢精度→整数按 int64/uint64 原生精确比对→过(F9 再修 uint64); F8 生成器 --check 未挂 CTest+基线来源未记录→加 CTest 闸门 qb_parse_diff_fixtures 与基线由改前 nlohmann 捕获注释→过(F10 再补校验和); F9(nit) uint64 强转 int64→分类型原生比较+补 info_oversized_size(2^63, 基线按改前 nlohmann 语义)→过; F10 --check 未覆盖 baseline 重录→新增 baseline_checksums.json 198 条 SHA256 由 --check 校验清单与逐条哈希→过. 验证:
+    cpp.verify 7 步全绿 ctest 44/44; 探针 full_sync_parse_extract 64.7ms/700ms ok=1'
 hold: ''
-checksum: 8f85d0816c985d54fb36e123c6294086fc58409c1ee3b23cbad5512a75f917eb
+checksum: 17bef4eb6eb02fd1e204c4bf5bab5b12d2f0b9bc14391a38e70e40c1ee245f07

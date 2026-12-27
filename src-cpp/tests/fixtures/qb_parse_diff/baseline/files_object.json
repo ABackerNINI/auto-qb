@@ -1,0 +1,8 @@
+{
+  "id": "files_object",
+  "endpoint": "files",
+  "threw": true,
+  "error_type": "runtime_error",
+  "what": "qB files invalid payload",
+  "value": null
+}

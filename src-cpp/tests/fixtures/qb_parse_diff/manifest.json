@@ -1,0 +1,1193 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "info_canonical",
+      "endpoint": "info",
+      "note": "canonical full torrent",
+      "binary": false
+    },
+    {
+      "id": "info_missing_name",
+      "endpoint": "info",
+      "note": "torrent missing string field name",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_name",
+      "endpoint": "info",
+      "note": "torrent string field name replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_hash",
+      "endpoint": "info",
+      "note": "torrent missing string field hash",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_hash",
+      "endpoint": "info",
+      "note": "torrent string field hash replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_infohash_v1",
+      "endpoint": "info",
+      "note": "torrent missing string field infohash_v1",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_infohash_v1",
+      "endpoint": "info",
+      "note": "torrent string field infohash_v1 replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_infohash_v2",
+      "endpoint": "info",
+      "note": "torrent missing string field infohash_v2",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_infohash_v2",
+      "endpoint": "info",
+      "note": "torrent string field infohash_v2 replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_save_path",
+      "endpoint": "info",
+      "note": "torrent missing string field save_path",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_save_path",
+      "endpoint": "info",
+      "note": "torrent string field save_path replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_content_path",
+      "endpoint": "info",
+      "note": "torrent missing string field content_path",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_content_path",
+      "endpoint": "info",
+      "note": "torrent string field content_path replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_root_path",
+      "endpoint": "info",
+      "note": "torrent missing string field root_path",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_root_path",
+      "endpoint": "info",
+      "note": "torrent string field root_path replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_category",
+      "endpoint": "info",
+      "note": "torrent missing string field category",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_category",
+      "endpoint": "info",
+      "note": "torrent string field category replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_comment",
+      "endpoint": "info",
+      "note": "torrent missing string field comment",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_comment",
+      "endpoint": "info",
+      "note": "torrent string field comment replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_created_by",
+      "endpoint": "info",
+      "note": "torrent missing string field created_by",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_created_by",
+      "endpoint": "info",
+      "note": "torrent string field created_by replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_tags",
+      "endpoint": "info",
+      "note": "torrent missing string field tags",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_tags",
+      "endpoint": "info",
+      "note": "torrent string field tags replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_state",
+      "endpoint": "info",
+      "note": "torrent missing string field state",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_state",
+      "endpoint": "info",
+      "note": "torrent string field state replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_tracker",
+      "endpoint": "info",
+      "note": "torrent missing string field tracker",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_tracker",
+      "endpoint": "info",
+      "note": "torrent string field tracker replaced by array",
+      "binary": false
+    },
+    {
+      "id": "info_missing_size",
+      "endpoint": "info",
+      "note": "torrent missing int field size",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_size",
+      "endpoint": "info",
+      "note": "torrent int field size replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_total_size",
+      "endpoint": "info",
+      "note": "torrent missing int field total_size",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_total_size",
+      "endpoint": "info",
+      "note": "torrent int field total_size replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_total_wasted",
+      "endpoint": "info",
+      "note": "torrent missing int field total_wasted",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_total_wasted",
+      "endpoint": "info",
+      "note": "torrent int field total_wasted replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_amount_left",
+      "endpoint": "info",
+      "note": "torrent missing int field amount_left",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_amount_left",
+      "endpoint": "info",
+      "note": "torrent int field amount_left replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_downloaded",
+      "endpoint": "info",
+      "note": "torrent missing int field downloaded",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_downloaded",
+      "endpoint": "info",
+      "note": "torrent int field downloaded replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_uploaded",
+      "endpoint": "info",
+      "note": "torrent missing int field uploaded",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_uploaded",
+      "endpoint": "info",
+      "note": "torrent int field uploaded replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_dlspeed",
+      "endpoint": "info",
+      "note": "torrent missing int field dlspeed",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_dlspeed",
+      "endpoint": "info",
+      "note": "torrent int field dlspeed replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_dl_limit",
+      "endpoint": "info",
+      "note": "torrent missing int field dl_limit",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_dl_limit",
+      "endpoint": "info",
+      "note": "torrent int field dl_limit replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_up_limit",
+      "endpoint": "info",
+      "note": "torrent missing int field up_limit",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_up_limit",
+      "endpoint": "info",
+      "note": "torrent int field up_limit replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_added_on",
+      "endpoint": "info",
+      "note": "torrent missing int field added_on",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_added_on",
+      "endpoint": "info",
+      "note": "torrent int field added_on replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_completion_on",
+      "endpoint": "info",
+      "note": "torrent missing int field completion_on",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_completion_on",
+      "endpoint": "info",
+      "note": "torrent int field completion_on replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_seeding_time",
+      "endpoint": "info",
+      "note": "torrent missing int field seeding_time",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_seeding_time",
+      "endpoint": "info",
+      "note": "torrent int field seeding_time replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_seeding_time_limit",
+      "endpoint": "info",
+      "note": "torrent missing int field seeding_time_limit",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_seeding_time_limit",
+      "endpoint": "info",
+      "note": "torrent int field seeding_time_limit replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_eta",
+      "endpoint": "info",
+      "note": "torrent missing int field eta",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_eta",
+      "endpoint": "info",
+      "note": "torrent int field eta replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_priority",
+      "endpoint": "info",
+      "note": "torrent missing int field priority",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_priority",
+      "endpoint": "info",
+      "note": "torrent int field priority replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_num_seeds",
+      "endpoint": "info",
+      "note": "torrent missing int field num_seeds",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_num_seeds",
+      "endpoint": "info",
+      "note": "torrent int field num_seeds replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_num_complete",
+      "endpoint": "info",
+      "note": "torrent missing int field num_complete",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_num_complete",
+      "endpoint": "info",
+      "note": "torrent int field num_complete replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_connections_count",
+      "endpoint": "info",
+      "note": "torrent missing int field connections_count",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_connections_count",
+      "endpoint": "info",
+      "note": "torrent int field connections_count replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_connections_limit",
+      "endpoint": "info",
+      "note": "torrent missing int field connections_limit",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_connections_limit",
+      "endpoint": "info",
+      "note": "torrent int field connections_limit replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_pieces_have",
+      "endpoint": "info",
+      "note": "torrent missing int field pieces_have",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_pieces_have",
+      "endpoint": "info",
+      "note": "torrent int field pieces_have replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_pieces_num",
+      "endpoint": "info",
+      "note": "torrent missing int field pieces_num",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_pieces_num",
+      "endpoint": "info",
+      "note": "torrent int field pieces_num replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_piece_size",
+      "endpoint": "info",
+      "note": "torrent missing int field piece_size",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_piece_size",
+      "endpoint": "info",
+      "note": "torrent int field piece_size replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_trackers_count",
+      "endpoint": "info",
+      "note": "torrent missing int field trackers_count",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_trackers_count",
+      "endpoint": "info",
+      "note": "torrent int field trackers_count replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_progress",
+      "endpoint": "info",
+      "note": "torrent missing double field progress",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_progress",
+      "endpoint": "info",
+      "note": "torrent double field progress replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_ratio",
+      "endpoint": "info",
+      "note": "torrent missing double field ratio",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_ratio",
+      "endpoint": "info",
+      "note": "torrent double field ratio replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_ratio_limit",
+      "endpoint": "info",
+      "note": "torrent missing double field ratio_limit",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_ratio_limit",
+      "endpoint": "info",
+      "note": "torrent double field ratio_limit replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_availability",
+      "endpoint": "info",
+      "note": "torrent missing double field availability",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_availability",
+      "endpoint": "info",
+      "note": "torrent double field availability replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_auto_tmm",
+      "endpoint": "info",
+      "note": "torrent missing bool field auto_tmm",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_auto_tmm",
+      "endpoint": "info",
+      "note": "torrent bool field auto_tmm replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_seq_dl",
+      "endpoint": "info",
+      "note": "torrent missing bool field seq_dl",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_seq_dl",
+      "endpoint": "info",
+      "note": "torrent bool field seq_dl replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_super_seeding",
+      "endpoint": "info",
+      "note": "torrent missing bool field super_seeding",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_super_seeding",
+      "endpoint": "info",
+      "note": "torrent bool field super_seeding replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_force_start",
+      "endpoint": "info",
+      "note": "torrent missing bool field force_start",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_force_start",
+      "endpoint": "info",
+      "note": "torrent bool field force_start replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_private",
+      "endpoint": "info",
+      "note": "torrent missing bool field private",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_private",
+      "endpoint": "info",
+      "note": "torrent bool field private replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_has_metadata",
+      "endpoint": "info",
+      "note": "torrent missing bool field has_metadata",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_has_metadata",
+      "endpoint": "info",
+      "note": "torrent bool field has_metadata replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_has_tracker_error",
+      "endpoint": "info",
+      "note": "torrent missing bool field has_tracker_error",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_has_tracker_error",
+      "endpoint": "info",
+      "note": "torrent bool field has_tracker_error replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_missing_has_tracker_warning",
+      "endpoint": "info",
+      "note": "torrent missing bool field has_tracker_warning",
+      "binary": false
+    },
+    {
+      "id": "info_badtype_has_tracker_warning",
+      "endpoint": "info",
+      "note": "torrent bool field has_tracker_warning replaced by string",
+      "binary": false
+    },
+    {
+      "id": "info_tags_array",
+      "endpoint": "info",
+      "note": "tags is a JSON array with empty/whitespace/duplicate elements",
+      "binary": false
+    },
+    {
+      "id": "info_oversized_size",
+      "endpoint": "info",
+      "note": "int64 field above 2^63 narrows to signed wrap",
+      "binary": false
+    },
+    {
+      "id": "info_element_array",
+      "endpoint": "info",
+      "note": "array element skipped",
+      "binary": false
+    },
+    {
+      "id": "info_element_string",
+      "endpoint": "info",
+      "note": "string element skipped",
+      "binary": false
+    },
+    {
+      "id": "info_element_null",
+      "endpoint": "info",
+      "note": "null element skipped",
+      "binary": false
+    },
+    {
+      "id": "info_object",
+      "endpoint": "info",
+      "note": "top-level object rejected",
+      "binary": false
+    },
+    {
+      "id": "info_number",
+      "endpoint": "info",
+      "note": "top-level number rejected",
+      "binary": false
+    },
+    {
+      "id": "info_string",
+      "endpoint": "info",
+      "note": "top-level string rejected",
+      "binary": false
+    },
+    {
+      "id": "info_null",
+      "endpoint": "info",
+      "note": "top-level null rejected",
+      "binary": false
+    },
+    {
+      "id": "info_malformed",
+      "endpoint": "info",
+      "note": "malformed JSON",
+      "binary": false
+    },
+    {
+      "id": "info_truncated",
+      "endpoint": "info",
+      "note": "truncated JSON",
+      "binary": false
+    },
+    {
+      "id": "info_nonutf8",
+      "endpoint": "info",
+      "note": "invalid UTF-8 in string",
+      "binary": true
+    },
+    {
+      "id": "files_canonical",
+      "endpoint": "files",
+      "note": "canonical file",
+      "binary": false
+    },
+    {
+      "id": "files_missing_index",
+      "endpoint": "files",
+      "note": "file missing index",
+      "binary": false
+    },
+    {
+      "id": "files_badtype_index",
+      "endpoint": "files",
+      "note": "file index wrong type",
+      "binary": false
+    },
+    {
+      "id": "files_missing_name",
+      "endpoint": "files",
+      "note": "file missing name",
+      "binary": false
+    },
+    {
+      "id": "files_badtype_name",
+      "endpoint": "files",
+      "note": "file name wrong type",
+      "binary": false
+    },
+    {
+      "id": "files_missing_size",
+      "endpoint": "files",
+      "note": "file missing size",
+      "binary": false
+    },
+    {
+      "id": "files_badtype_size",
+      "endpoint": "files",
+      "note": "file size wrong type",
+      "binary": false
+    },
+    {
+      "id": "files_missing_progress",
+      "endpoint": "files",
+      "note": "file missing progress",
+      "binary": false
+    },
+    {
+      "id": "files_badtype_progress",
+      "endpoint": "files",
+      "note": "file progress wrong type",
+      "binary": false
+    },
+    {
+      "id": "files_missing_priority",
+      "endpoint": "files",
+      "note": "file missing priority",
+      "binary": false
+    },
+    {
+      "id": "files_badtype_priority",
+      "endpoint": "files",
+      "note": "file priority wrong type",
+      "binary": false
+    },
+    {
+      "id": "files_missing_is_seed",
+      "endpoint": "files",
+      "note": "file missing is_seed",
+      "binary": false
+    },
+    {
+      "id": "files_badtype_is_seed",
+      "endpoint": "files",
+      "note": "file is_seed wrong type",
+      "binary": false
+    },
+    {
+      "id": "files_object",
+      "endpoint": "files",
+      "note": "top-level object rejected",
+      "binary": false
+    },
+    {
+      "id": "files_number",
+      "endpoint": "files",
+      "note": "top-level number rejected",
+      "binary": false
+    },
+    {
+      "id": "files_string",
+      "endpoint": "files",
+      "note": "top-level string rejected",
+      "binary": false
+    },
+    {
+      "id": "files_null",
+      "endpoint": "files",
+      "note": "top-level null rejected",
+      "binary": false
+    },
+    {
+      "id": "files_malformed",
+      "endpoint": "files",
+      "note": "malformed JSON",
+      "binary": false
+    },
+    {
+      "id": "files_truncated",
+      "endpoint": "files",
+      "note": "truncated JSON",
+      "binary": false
+    },
+    {
+      "id": "files_nonutf8",
+      "endpoint": "files",
+      "note": "invalid UTF-8",
+      "binary": true
+    },
+    {
+      "id": "files_nonobject_elements",
+      "endpoint": "files",
+      "note": "non-object elements fall back to default file",
+      "binary": false
+    },
+    {
+      "id": "trackers_canonical",
+      "endpoint": "trackers",
+      "note": "canonical tracker",
+      "binary": false
+    },
+    {
+      "id": "trackers_missing_url",
+      "endpoint": "trackers",
+      "note": "tracker missing url",
+      "binary": false
+    },
+    {
+      "id": "trackers_badtype_url",
+      "endpoint": "trackers",
+      "note": "tracker url wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_missing_msg",
+      "endpoint": "trackers",
+      "note": "tracker missing msg",
+      "binary": false
+    },
+    {
+      "id": "trackers_badtype_msg",
+      "endpoint": "trackers",
+      "note": "tracker msg wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_missing_tier",
+      "endpoint": "trackers",
+      "note": "tracker missing tier",
+      "binary": false
+    },
+    {
+      "id": "trackers_badtype_tier",
+      "endpoint": "trackers",
+      "note": "tracker tier wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_missing_status",
+      "endpoint": "trackers",
+      "note": "tracker missing status",
+      "binary": false
+    },
+    {
+      "id": "trackers_badtype_status",
+      "endpoint": "trackers",
+      "note": "tracker status wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_missing_num_downloaded",
+      "endpoint": "trackers",
+      "note": "tracker missing num_downloaded",
+      "binary": false
+    },
+    {
+      "id": "trackers_badtype_num_downloaded",
+      "endpoint": "trackers",
+      "note": "tracker num_downloaded wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_missing_num_leeches",
+      "endpoint": "trackers",
+      "note": "tracker missing num_leeches",
+      "binary": false
+    },
+    {
+      "id": "trackers_badtype_num_leeches",
+      "endpoint": "trackers",
+      "note": "tracker num_leeches wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_missing_updating",
+      "endpoint": "trackers",
+      "note": "tracker missing updating",
+      "binary": false
+    },
+    {
+      "id": "trackers_badtype_updating",
+      "endpoint": "trackers",
+      "note": "tracker updating wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_missing_endpoints",
+      "endpoint": "trackers",
+      "note": "tracker missing endpoints",
+      "binary": false
+    },
+    {
+      "id": "trackers_badtype_endpoints",
+      "endpoint": "trackers",
+      "note": "tracker endpoints wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_missing_name",
+      "endpoint": "trackers",
+      "note": "endpoint missing name",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_badtype_name",
+      "endpoint": "trackers",
+      "note": "endpoint name wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_missing_status",
+      "endpoint": "trackers",
+      "note": "endpoint missing status",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_badtype_status",
+      "endpoint": "trackers",
+      "note": "endpoint status wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_missing_bt_version",
+      "endpoint": "trackers",
+      "note": "endpoint missing bt_version",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_badtype_bt_version",
+      "endpoint": "trackers",
+      "note": "endpoint bt_version wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_missing_num_downloaded",
+      "endpoint": "trackers",
+      "note": "endpoint missing num_downloaded",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_badtype_num_downloaded",
+      "endpoint": "trackers",
+      "note": "endpoint num_downloaded wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_missing_num_leeches",
+      "endpoint": "trackers",
+      "note": "endpoint missing num_leeches",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_badtype_num_leeches",
+      "endpoint": "trackers",
+      "note": "endpoint num_leeches wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_missing_msg",
+      "endpoint": "trackers",
+      "note": "endpoint missing msg",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_badtype_msg",
+      "endpoint": "trackers",
+      "note": "endpoint msg wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_missing_updating",
+      "endpoint": "trackers",
+      "note": "endpoint missing updating",
+      "binary": false
+    },
+    {
+      "id": "trackers_ep_badtype_updating",
+      "endpoint": "trackers",
+      "note": "endpoint updating wrong type",
+      "binary": false
+    },
+    {
+      "id": "trackers_nonobject_elements",
+      "endpoint": "trackers",
+      "note": "non-object elements fall back to default entry",
+      "binary": false
+    },
+    {
+      "id": "trackers_object",
+      "endpoint": "trackers",
+      "note": "top-level object rejected",
+      "binary": false
+    },
+    {
+      "id": "trackers_number",
+      "endpoint": "trackers",
+      "note": "top-level number rejected",
+      "binary": false
+    },
+    {
+      "id": "trackers_string",
+      "endpoint": "trackers",
+      "note": "top-level string rejected",
+      "binary": false
+    },
+    {
+      "id": "trackers_null",
+      "endpoint": "trackers",
+      "note": "top-level null rejected",
+      "binary": false
+    },
+    {
+      "id": "trackers_malformed",
+      "endpoint": "trackers",
+      "note": "malformed JSON",
+      "binary": false
+    },
+    {
+      "id": "trackers_truncated",
+      "endpoint": "trackers",
+      "note": "truncated JSON",
+      "binary": false
+    },
+    {
+      "id": "trackers_nonutf8",
+      "endpoint": "trackers",
+      "note": "invalid UTF-8",
+      "binary": true
+    },
+    {
+      "id": "maindata_canonical",
+      "endpoint": "maindata",
+      "note": "canonical full sync",
+      "binary": false
+    },
+    {
+      "id": "maindata_bad_rid",
+      "endpoint": "maindata",
+      "note": "rid is a string",
+      "binary": false
+    },
+    {
+      "id": "maindata_bad_full_update",
+      "endpoint": "maindata",
+      "note": "full_update is an array",
+      "binary": false
+    },
+    {
+      "id": "maindata_torrents_string",
+      "endpoint": "maindata",
+      "note": "torrents is a string",
+      "binary": false
+    },
+    {
+      "id": "maindata_torrents_nonobject",
+      "endpoint": "maindata",
+      "note": "non-object torrent entry kept as id-only Torrent",
+      "binary": false
+    },
+    {
+      "id": "maindata_removed_string",
+      "endpoint": "maindata",
+      "note": "torrents_removed is a string",
+      "binary": false
+    },
+    {
+      "id": "maindata_trackers_string",
+      "endpoint": "maindata",
+      "note": "trackers is a string",
+      "binary": false
+    },
+    {
+      "id": "maindata_categories_string",
+      "endpoint": "maindata",
+      "note": "categories is a string",
+      "binary": false
+    },
+    {
+      "id": "maindata_tags_string",
+      "endpoint": "maindata",
+      "note": "tags is a string",
+      "binary": false
+    },
+    {
+      "id": "maindata_not_object",
+      "endpoint": "maindata",
+      "note": "top-level array rejected",
+      "binary": false
+    },
+    {
+      "id": "maindata_number",
+      "endpoint": "maindata",
+      "note": "top-level number rejected",
+      "binary": false
+    },
+    {
+      "id": "maindata_string",
+      "endpoint": "maindata",
+      "note": "top-level string rejected",
+      "binary": false
+    },
+    {
+      "id": "maindata_null",
+      "endpoint": "maindata",
+      "note": "top-level null rejected",
+      "binary": false
+    },
+    {
+      "id": "maindata_malformed",
+      "endpoint": "maindata",
+      "note": "malformed JSON",
+      "binary": false
+    },
+    {
+      "id": "maindata_truncated",
+      "endpoint": "maindata",
+      "note": "truncated JSON",
+      "binary": false
+    },
+    {
+      "id": "maindata_nonutf8",
+      "endpoint": "maindata",
+      "note": "invalid UTF-8",
+      "binary": true
+    },
+    {
+      "id": "transfer_canonical",
+      "endpoint": "transfer",
+      "note": "canonical limits",
+      "binary": false
+    },
+    {
+      "id": "transfer_missing_up",
+      "endpoint": "transfer",
+      "note": "up_rate_limit omitted",
+      "binary": false
+    },
+    {
+      "id": "transfer_missing_dl",
+      "endpoint": "transfer",
+      "note": "dl_rate_limit omitted",
+      "binary": false
+    },
+    {
+      "id": "transfer_string_up",
+      "endpoint": "transfer",
+      "note": "up_rate_limit is a string",
+      "binary": false
+    },
+    {
+      "id": "transfer_array_up",
+      "endpoint": "transfer",
+      "note": "up_rate_limit is an array",
+      "binary": false
+    },
+    {
+      "id": "transfer_badtype_dl",
+      "endpoint": "transfer",
+      "note": "dl_rate_limit is a string",
+      "binary": false
+    },
+    {
+      "id": "transfer_not_object",
+      "endpoint": "transfer",
+      "note": "top-level array rejected",
+      "binary": false
+    },
+    {
+      "id": "transfer_number",
+      "endpoint": "transfer",
+      "note": "top-level number rejected",
+      "binary": false
+    },
+    {
+      "id": "transfer_string",
+      "endpoint": "transfer",
+      "note": "top-level string rejected",
+      "binary": false
+    },
+    {
+      "id": "transfer_null",
+      "endpoint": "transfer",
+      "note": "top-level null rejected",
+      "binary": false
+    },
+    {
+      "id": "transfer_malformed",
+      "endpoint": "transfer",
+      "note": "malformed JSON",
+      "binary": false
+    },
+    {
+      "id": "transfer_truncated",
+      "endpoint": "transfer",
+      "note": "truncated JSON",
+      "binary": false
+    },
+    {
+      "id": "transfer_nonutf8",
+      "endpoint": "transfer",
+      "note": "invalid UTF-8",
+      "binary": true
+    }
+  ]
+}

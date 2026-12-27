@@ -1,0 +1,8 @@
+{
+  "id": "transfer_string_up",
+  "endpoint": "transfer",
+  "threw": true,
+  "error_type": "runtime_error",
+  "what": "qB transfer info missing numeric field: up_rate_limit",
+  "value": null
+}

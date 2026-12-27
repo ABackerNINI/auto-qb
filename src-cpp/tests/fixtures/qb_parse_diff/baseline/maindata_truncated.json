@@ -1,0 +1,9 @@
+{
+  "id": "maindata_truncated",
+  "endpoint": "maindata",
+  "threw": true,
+  "error_type": "exception",
+  "what": "[json.exception.parse_error.101] parse error at line 1, column 22: syntax error while parsing object key - unexpected end of input; expected string literal",
+  "parser_internal": true,
+  "value": null
+}

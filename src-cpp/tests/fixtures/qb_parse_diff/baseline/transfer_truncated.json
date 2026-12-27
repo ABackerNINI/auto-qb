@@ -1,0 +1,9 @@
+{
+  "id": "transfer_truncated",
+  "endpoint": "transfer",
+  "threw": true,
+  "error_type": "runtime_error",
+  "what": "qB transfer info JSON parse failed: [json.exception.parse_error.101] parse error at line 1, column 22: syntax error while parsing object - unexpected end of input; expected '}'",
+  "parser_internal": true,
+  "value": null
+}

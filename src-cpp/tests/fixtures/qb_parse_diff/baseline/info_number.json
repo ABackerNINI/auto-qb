@@ -1,0 +1,8 @@
+{
+  "id": "info_number",
+  "endpoint": "info",
+  "threw": true,
+  "error_type": "runtime_error",
+  "what": "qB torrents_info invalid payload",
+  "value": null
+}

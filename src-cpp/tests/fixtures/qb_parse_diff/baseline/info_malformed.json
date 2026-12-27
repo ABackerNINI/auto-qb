@@ -1,0 +1,9 @@
+{
+  "id": "info_malformed",
+  "endpoint": "info",
+  "threw": true,
+  "error_type": "exception",
+  "what": "[json.exception.parse_error.101] parse error at line 1, column 3: syntax error while parsing value - invalid literal; last read: '[no'",
+  "parser_internal": true,
+  "value": null
+}

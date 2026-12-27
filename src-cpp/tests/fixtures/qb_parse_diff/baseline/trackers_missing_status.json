@@ -1,0 +1,30 @@
+{
+  "id": "trackers_missing_status",
+  "endpoint": "trackers",
+  "threw": false,
+  "error_type": "",
+  "what": "",
+  "value": [
+    {
+      "url": "https://tracker.example/announce",
+      "msg": "ok",
+      "tier": 0,
+      "status": 0,
+      "num_downloaded": 5,
+      "num_leeches": 3,
+      "has_updating": true,
+      "updating": false,
+      "endpoints": [
+        {
+          "name": "ep1",
+          "status": 6,
+          "bt_version": 1,
+          "num_downloaded": -1,
+          "num_leeches": -1,
+          "msg": "",
+          "updating": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "info_nonutf8",
+  "endpoint": "info",
+  "threw": true,
+  "error_type": "exception",
+  "what": "[json.exception.parse_error.101] parse error while parsing ill-formed UTF-8 byte 0x80",
+  "parser_internal": true,
+  "value": null
+}

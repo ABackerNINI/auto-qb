@@ -101,7 +101,7 @@ auto_qb_module(task_scheduler modules/task_scheduler/src/task_queue.cpp)
 target_link_libraries(auto_qb_task_scheduler PUBLIC auto_qb_contracts)
 
 auto_qb_module(qb_client modules/qb_client/src/qb_client.cpp)
-target_link_libraries(auto_qb_qb_client PUBLIC auto_qb_contracts auto_qb_platform)
+target_link_libraries(auto_qb_qb_client PUBLIC auto_qb_contracts auto_qb_platform simdjson::simdjson)
 
 auto_qb_module(write_actions modules/write_actions/src/write_actions.cpp)
 target_link_libraries(auto_qb_write_actions PUBLIC auto_qb_contracts auto_qb_qb_client)

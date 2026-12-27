@@ -1,0 +1,9 @@
+{
+  "id": "transfer_malformed",
+  "endpoint": "transfer",
+  "threw": true,
+  "error_type": "runtime_error",
+  "what": "qB transfer info JSON parse failed: [json.exception.parse_error.101] parse error at line 1, column 3: syntax error while parsing object key - invalid literal; last read: '{no'; expected string literal",
+  "parser_internal": true,
+  "value": null
+}

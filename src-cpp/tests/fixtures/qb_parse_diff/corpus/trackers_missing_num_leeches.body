@@ -1,0 +1,1 @@
+[{"url":"https://tracker.example/announce","msg":"ok","tier":0,"status":2,"num_downloaded":5,"updating":false,"endpoints":[{"name":"ep1","status":6,"bt_version":1,"num_downloaded":-1,"num_leeches":-1,"msg":"","updating":false}]}]

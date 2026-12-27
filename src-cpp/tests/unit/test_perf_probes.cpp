@@ -681,7 +681,10 @@ int probe_full_sync_parse_extract() {
         std::cerr << "unexpected parsed torrent count\n";
         return 1;
     }
-    return report_timing("full_sync_parse_extract", ms, 1500.0);
+    // Batch 6 tightened (plan probe table): qB responses switched to simdjson
+    // on-demand parsing; measured ~68 ms on this machine (5000 torrents, ~5.9 MB),
+    // so the budget drops from 1500 ms to 700 ms.
+    return report_timing("full_sync_parse_extract", ms, 700.0);
 }
 
 }  // namespace

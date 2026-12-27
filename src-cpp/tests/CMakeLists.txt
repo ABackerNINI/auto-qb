@@ -34,6 +34,18 @@ add_test(NAME contracts_coverage COMMAND test_contracts_coverage)
 auto_qb_add_test(test_qb_client unit/test_qb_client.cpp)
 add_test(NAME qb_client COMMAND test_qb_client)
 
+auto_qb_add_test(test_qb_parse_diff unit/test_qb_parse_diff.cpp)
+add_test(NAME qb_parse_diff COMMAND test_qb_parse_diff "${AUTO_QB_TEST_FIXTURES}/qb_parse_diff")
+
+# Determinism gate for the qb_parse_diff corpus and frozen baseline: the
+# generator --check mode verifies the committed manifest, every corpus body,
+# and the baseline record checksums still match (same pattern as webui_snapshot_fixtures).
+add_test(
+    NAME qb_parse_diff_fixtures
+    COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/tools/qb_parse_diff_fixtures.py" --check
+)
+
 auto_qb_add_test(test_golden_replay unit/test_golden_replay.cpp)
 target_link_libraries(test_golden_replay PRIVATE auto_qb_hr)
 add_test(NAME golden_replay COMMAND test_golden_replay "${CMAKE_SOURCE_DIR}/tests/golden")

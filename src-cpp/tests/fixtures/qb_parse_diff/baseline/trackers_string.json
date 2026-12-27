@@ -1,0 +1,8 @@
+{
+  "id": "trackers_string",
+  "endpoint": "trackers",
+  "threw": true,
+  "error_type": "runtime_error",
+  "what": "qB trackers invalid payload",
+  "value": null
+}

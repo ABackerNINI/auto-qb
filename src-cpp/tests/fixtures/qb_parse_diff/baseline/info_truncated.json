@@ -1,0 +1,9 @@
+{
+  "id": "info_truncated",
+  "endpoint": "info",
+  "threw": true,
+  "error_type": "exception",
+  "what": "[json.exception.parse_error.101] parse error at line 1, column 24: syntax error while parsing value - invalid string: missing closing quote; last read: '\"aa'",
+  "parser_internal": true,
+  "value": null
+}

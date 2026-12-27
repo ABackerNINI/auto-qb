@@ -257,7 +257,7 @@ struct Post { bool dry_run; };
 | `StateService` 单一可变 dict + 裸字符串键（`core/state.py`、`state_store.py:68-72`） | 键语义散落使用方，写入无法按域校验 | `state_ledger` 保留分片兼容 + 每域 `StateSlice<T>` 唯一所有者 |
 | 把 `QbManager` 成员/内部列表当模块接口或测试构造面（279 处测试构造） | 让测试面反向绑死内核形状 | 端口接口即测试面；C++ 测试用假端口/假 qB 夹具，不构造万能对象 |
 | 通用字符串 `ApplyResult.action`/未受限动态扩展点 | 动作值无枚举约束、无编译期检查 | `ApplyOutcome` 类型化枚举 + 每模块强类型配置视图 |
-| 把 JSON 万能 DOM/dict 作为领域内部状态与跨模块 payload | 信息泄漏 + 热路径内存/延迟风险（计划 §05） | 热路径 simdjson 扫描到领域结构；小对象 nlohmann；跨模块只传具名值类型 |
+| 把 JSON 万能 DOM/dict 作为领域内部状态与跨模块 payload | 信息泄漏 + 热路径内存/延迟风险（计划 §05） | 热路径（含 `qb_client` 的 qB 响应解析）用 simdjson on-demand 扫描到领域结构；其余小对象 nlohmann；跨模块只传具名值类型 |
 
 不禁止且必须保留的行为（避免误伤）：相位顺序、订阅者异常不隔离、热重载无条件 apply + 整段短路、未认领兜底、`dry_run`、保守默认、幂等、单一写线程、2s tick 与四条时间线语义、外部文件/接口兼容。
 

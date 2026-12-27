@@ -1,0 +1,17 @@
+{
+  "id": "files_badtype_size",
+  "endpoint": "files",
+  "threw": false,
+  "error_type": "",
+  "what": "",
+  "value": [
+    {
+      "index": 0,
+      "name": "video.mkv",
+      "size": 0,
+      "progress": 1.0,
+      "priority": 1,
+      "is_seed": true
+    }
+  ]
+}

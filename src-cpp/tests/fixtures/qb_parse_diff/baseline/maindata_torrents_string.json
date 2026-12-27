@@ -1,0 +1,27 @@
+{
+  "id": "maindata_torrents_string",
+  "endpoint": "maindata",
+  "threw": false,
+  "error_type": "",
+  "what": "",
+  "value": {
+    "rid": 7,
+    "full_update": true,
+    "torrents": {},
+    "removed": [
+      "zz99"
+    ],
+    "tracker_map": {
+      "https://tracker.example/announce": [
+        "aa11bb22cc33"
+      ]
+    },
+    "categories": {
+      "movies": "/downloads/movies"
+    },
+    "tags": [
+      "one",
+      "two"
+    ]
+  }
+}

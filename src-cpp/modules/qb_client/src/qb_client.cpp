@@ -1,16 +1,31 @@
 #include "auto_qb/qb_client/qb_client.hpp"
+#include "auto_qb/qb_client/parse.hpp"
 
 #include <algorithm>
 #include <condition_variable>
-#include <nlohmann/json.hpp>
+#include <cstdint>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #include "auto_qb/platform/io_pool.hpp"
 
+// The amalgamated simdjson header is large; keep it inside this translation
+// unit on purpose (the public headers do not include it). MSVC /W4 reports
+// C4100/C4244 inside the header; third-party code is not ours to fix.
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4100 4244)
+#endif
+#include "simdjson.h"
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
+
 namespace auto_qb::qb_client {
 
-using Json = nlohmann::ordered_json;
+namespace od = simdjson::ondemand;
 
 namespace {
 
@@ -55,14 +70,142 @@ std::string url_query_encode(const std::string& value) {
     return out;
 }
 
-std::set<std::string> parse_tags(const Json& value) {
+// Structural parse failure on the four eager JSON endpoints. The previous
+// nlohmann implementation let `Json::parse` throw `nlohmann::json::parse_error`
+// (an std::exception, not an std::runtime_error) for an unparseable body; all
+// callers catch std::exception/..., so the parser swap surfaces that failure on
+// this local std::exception-derived type to preserve the old exception-category
+// split: parser-level failure (ParseFailure) vs. our own runtime_error raised
+// for a wrong top-level shape. The parser-library internal message text is not
+// part of the locked cross-parser contract.
+struct ParseFailure : std::exception {
+    std::string msg;
+    explicit ParseFailure(std::string message) : msg(std::move(message)) {}
+    const char* what() const noexcept override { return msg.c_str(); }
+};
+
+// ---- on-demand field coercion helpers -------------------------------------
+//
+// simdjson on-demand usage contract (plan cpp-acceptance-perf batch 6, E1):
+//  - each body-level parser owns one local od::parser; the on-demand parser is
+//    not thread-safe, must not be shared across threads, and must outlive the
+//    document it produced;
+//  - the document is read forward only: do not retain objects/values, and do not
+//    revisit a field after moving on; repeated random-access lookups go through
+//    find_field_unordered so scan position does not matter;
+//  - every string borrowed from the parse buffer (get_string / unescaped_key)
+//    points into the parser's buffer and is invalidated on the next parse, so it
+//    is copied out to std::string before it escapes this layer;
+//  - absent or wrongly typed fields fall back to their DTO default exactly like
+//    the previous nlohmann implementation; field-level tolerance never throws.
+
+bool lookup_field(od::object obj, std::string_view key, od::value& out) noexcept {
+    auto res = obj.find_field_unordered(key);
+    if (res.error() != simdjson::SUCCESS) return false;
+    out = res.value();
+    return true;
+}
+
+od::json_type value_type_of(od::value v) noexcept {
+    od::json_type t = od::json_type::unknown;
+    if (v.type().get(t) != simdjson::SUCCESS) return od::json_type::unknown;
+    return t;
+}
+
+bool v_is_object(od::value v) noexcept { return value_type_of(v) == od::json_type::object; }
+bool v_is_array(od::value v) noexcept { return value_type_of(v) == od::json_type::array; }
+bool v_is_string(od::value v) noexcept { return value_type_of(v) == od::json_type::string; }
+bool v_is_number(od::value v) noexcept { return value_type_of(v) == od::json_type::number; }
+bool v_is_bool(od::value v) noexcept { return value_type_of(v) == od::json_type::boolean; }
+
+std::string copy_string(od::value v) {
+    auto sv = v.get_string();
+    if (sv.error() != simdjson::SUCCESS) return {};
+    return std::string(sv.value());
+}
+
+std::int64_t coerce_i64(od::value v, std::int64_t fallback) {
+    if (v_is_number(v)) {
+        auto i = v.get_int64();
+        if (i.error() == simdjson::SUCCESS) return i.value();
+        auto u = v.get_uint64();
+        if (u.error() == simdjson::SUCCESS) return static_cast<std::int64_t>(u.value());
+        auto d = v.get_double();
+        if (d.error() == simdjson::SUCCESS) return static_cast<std::int64_t>(d.value());
+        return fallback;
+    }
+    if (v_is_string(v)) {
+        try {
+            return std::stoll(copy_string(v));
+        } catch (...) {
+            return fallback;
+        }
+    }
+    return fallback;
+}
+
+double coerce_double(od::value v, double fallback) {
+    if (v_is_number(v)) {
+        auto r = v.get_double();
+        if (r.error() == simdjson::SUCCESS) return r.value();
+        return fallback;
+    }
+    if (v_is_string(v)) {
+        try {
+            return std::stod(copy_string(v));
+        } catch (...) {
+            return fallback;
+        }
+    }
+    return fallback;
+}
+
+bool coerce_bool(od::value v, bool fallback) {
+    if (v_is_bool(v)) {
+        auto r = v.get_bool();
+        if (r.error() == simdjson::SUCCESS) return r.value();
+    } else if (v_is_number(v)) {
+        auto r = v.get_int64();
+        if (r.error() == simdjson::SUCCESS) return r.value() != 0;
+    } else if (v_is_string(v)) {
+        const std::string s = copy_string(v);
+        return s == "true" || s == "True" || s == "1";
+    }
+    return fallback;
+}
+
+std::string obj_str(od::object obj, const char* key, const std::string& fallback = "") {
+    od::value v;
+    if (!lookup_field(obj, key, v) || !v_is_string(v)) return fallback;
+    return copy_string(v);
+}
+
+std::int64_t obj_i64(od::object obj, const char* key, std::int64_t fallback = 0) {
+    od::value v;
+    if (!lookup_field(obj, key, v)) return fallback;
+    return coerce_i64(v, fallback);
+}
+
+double obj_double(od::object obj, const char* key, double fallback = 0.0) {
+    od::value v;
+    if (!lookup_field(obj, key, v)) return fallback;
+    return coerce_double(v, fallback);
+}
+
+bool obj_bool(od::object obj, const char* key, bool fallback = false) {
+    od::value v;
+    if (!lookup_field(obj, key, v)) return fallback;
+    return coerce_bool(v, fallback);
+}
+
+std::set<std::string> parse_tags(od::value v) {
     std::set<std::string> out;
     auto add = [&](const std::string& raw) {
         const std::string tag = trim(raw);
         if (!tag.empty()) out.insert(tag);
     };
-    if (value.is_string()) {
-        const std::string raw = value.get<std::string>();
+    if (v_is_string(v)) {
+        const std::string raw = copy_string(v);
         std::string current;
         for (char c : raw) {
             if (c == ',') {
@@ -73,174 +216,364 @@ std::set<std::string> parse_tags(const Json& value) {
             }
         }
         add(current);
-    } else if (value.is_array()) {
-        for (const auto& tag : value) {
-            if (tag.is_string()) add(tag.get<std::string>());
+    } else if (v_is_array(v)) {
+        od::array arr = v.get_array().value();
+        for (auto el_res : arr) {
+            od::value tag = el_res.value();
+            if (v_is_string(tag)) add(copy_string(tag));
         }
     }
     return out;
 }
 
-std::string json_str(const Json& value, const char* key, const std::string& fallback = "") {
-    if (value.contains(key) && value.at(key).is_string()) return value.at(key).get<std::string>();
-    return fallback;
-}
-
-std::int64_t json_i64(const Json& value, const char* key, std::int64_t fallback = 0) {
-    if (!value.contains(key)) return fallback;
-    const auto& v = value.at(key);
-    if (v.is_number_integer()) return v.get<std::int64_t>();
-    if (v.is_number_unsigned()) return static_cast<std::int64_t>(v.get<std::uint64_t>());
-    if (v.is_number_float()) return static_cast<std::int64_t>(v.get<double>());
-    if (v.is_string()) {
-        try {
-            return std::stoll(v.get<std::string>());
-        } catch (...) {
-            return fallback;
-        }
-    }
-    return fallback;
-}
-
-double json_double(const Json& value, const char* key, double fallback = 0.0) {
-    if (!value.contains(key)) return fallback;
-    const auto& v = value.at(key);
-    if (v.is_number()) return v.get<double>();
-    if (v.is_string()) {
-        try {
-            return std::stod(v.get<std::string>());
-        } catch (...) {
-            return fallback;
-        }
-    }
-    return fallback;
-}
-
-bool json_bool(const Json& value, const char* key, bool fallback = false) {
-    if (!value.contains(key)) return fallback;
-    const auto& v = value.at(key);
-    if (v.is_boolean()) return v.get<bool>();
-    if (v.is_number_integer()) return v.get<std::int64_t>() != 0;
-    if (v.is_string()) {
-        const std::string s = v.get<std::string>();
-        return s == "true" || s == "True" || s == "1";
-    }
-    return fallback;
-}
-
 // A1: full-sync payloads never go through merge, so they skip building the
 // patch key set; incremental deltas still build it for present_fields merges.
-contracts::Torrent parse_torrent(const std::string& id, const Json& value, bool build_present_fields = true) {
+contracts::Torrent parse_torrent(std::string id, od::object obj, bool build_present_fields = true) {
     contracts::Torrent torrent;
-    torrent.id = id;
-    if (!value.is_object()) return torrent;
-    auto mark = [&](const char* key) {
-        if (build_present_fields && value.contains(key)) torrent.present_fields.insert(key);
-    };
-    for (const char* key : {"name", "hash", "infohash_v1", "infohash_v2", "save_path", "content_path", "root_path",
-                            "category", "comment", "created_by", "tags", "state", "tracker", "size", "total_size",
-                            "total_wasted", "amount_left", "downloaded", "uploaded", "dlspeed", "dl_limit", "up_limit",
-                            "added_on", "completion_on", "seeding_time", "seeding_time_limit", "eta", "progress",
-                            "ratio", "ratio_limit", "availability",
-                            "priority", "num_seeds", "num_complete", "connections_count", "connections_limit",
-                            "pieces_have", "pieces_num", "piece_size", "trackers_count", "auto_tmm", "seq_dl",
-                            "super_seeding", "force_start", "private", "has_metadata", "has_tracker_error",
-                            "has_tracker_warning"}) {
-        mark(key);
+    torrent.id = std::move(id);
+    static constexpr const char* kPresentKeys[] = {
+        "name", "hash", "infohash_v1", "infohash_v2", "save_path", "content_path", "root_path",
+        "category", "comment", "created_by", "tags", "state", "tracker", "size", "total_size",
+        "total_wasted", "amount_left", "downloaded", "uploaded", "dlspeed", "dl_limit", "up_limit",
+        "added_on", "completion_on", "seeding_time", "seeding_time_limit", "eta", "progress",
+        "ratio", "ratio_limit", "availability",
+        "priority", "num_seeds", "num_complete", "connections_count", "connections_limit",
+        "pieces_have", "pieces_num", "piece_size", "trackers_count", "auto_tmm", "seq_dl",
+        "super_seeding", "force_start", "private", "has_metadata", "has_tracker_error",
+        "has_tracker_warning"};
+    for (const char* key : kPresentKeys) {
+        od::value probe;
+        if (lookup_field(obj, key, probe) && build_present_fields) {
+            torrent.present_fields.insert(key);
+        }
     }
-    torrent.name = json_str(value, "name");
-    torrent.hash_v1 = json_str(value, "hash", json_str(value, "infohash_v1", id));
-    torrent.hash_v2 = json_str(value, "infohash_v2");
-    torrent.save_path = json_str(value, "save_path");
-    torrent.content_path = json_str(value, "content_path");
-    torrent.root_path = json_str(value, "root_path");
-    torrent.category = json_str(value, "category");
-    torrent.comment = json_str(value, "comment");
-    torrent.created_by = json_str(value, "created_by");
-    if (value.contains("tags")) torrent.tags = parse_tags(value.at("tags"));
-    torrent.state = json_str(value, "state");
-    torrent.tracker = json_str(value, "tracker");
-    torrent.size = json_i64(value, "size");
-    torrent.total_size = json_i64(value, "total_size");
-    torrent.total_wasted = json_i64(value, "total_wasted");
-    torrent.amount_left = json_i64(value, "amount_left");
-    torrent.downloaded = json_i64(value, "downloaded");
-    torrent.uploaded = json_i64(value, "uploaded");
-    torrent.download_speed = std::max<std::int64_t>(0, json_i64(value, "dlspeed"));
-    torrent.dl_limit = json_i64(value, "dl_limit");
-    torrent.up_limit = json_i64(value, "up_limit");
-    torrent.added_on = json_i64(value, "added_on");
-    torrent.completion_on = json_i64(value, "completion_on");
-    torrent.seeding_time = json_i64(value, "seeding_time");
-    torrent.seeding_time_limit = json_i64(value, "seeding_time_limit", -1);
-    torrent.eta = json_i64(value, "eta");
-    torrent.progress = json_double(value, "progress");
-    torrent.ratio = json_double(value, "ratio");
-    torrent.ratio_limit = json_double(value, "ratio_limit", -1.0);
-    torrent.availability = json_double(value, "availability");
-    torrent.priority = static_cast<int>(json_i64(value, "priority"));
-    torrent.num_seeds = static_cast<int>(json_i64(value, "num_seeds"));
-    torrent.num_complete = static_cast<int>(json_i64(value, "num_complete"));
-    torrent.connections_count = static_cast<int>(json_i64(value, "connections_count"));
-    torrent.connections_limit = static_cast<int>(json_i64(value, "connections_limit"));
-    torrent.pieces_have = static_cast<int>(json_i64(value, "pieces_have"));
-    torrent.pieces_num = static_cast<int>(json_i64(value, "pieces_num"));
-    torrent.piece_size = static_cast<int>(json_i64(value, "piece_size"));
-    torrent.trackers_count = static_cast<int>(json_i64(value, "trackers_count"));
-    torrent.auto_tmm = json_bool(value, "auto_tmm");
-    torrent.seq_dl = json_bool(value, "seq_dl");
-    torrent.super_seeding = json_bool(value, "super_seeding");
-    torrent.force_start = json_bool(value, "force_start");
-    torrent.is_private = json_bool(value, "private");
-    torrent.has_metadata = json_bool(value, "has_metadata");
-    torrent.has_tracker_error = json_bool(value, "has_tracker_error");
-    torrent.has_tracker_warning = json_bool(value, "has_tracker_warning");
+    torrent.name = obj_str(obj, "name");
+    torrent.hash_v1 = obj_str(obj, "hash", obj_str(obj, "infohash_v1", torrent.id));
+    torrent.hash_v2 = obj_str(obj, "infohash_v2");
+    torrent.save_path = obj_str(obj, "save_path");
+    torrent.content_path = obj_str(obj, "content_path");
+    torrent.root_path = obj_str(obj, "root_path");
+    torrent.category = obj_str(obj, "category");
+    torrent.comment = obj_str(obj, "comment");
+    torrent.created_by = obj_str(obj, "created_by");
+    od::value tags;
+    if (lookup_field(obj, "tags", tags)) torrent.tags = parse_tags(tags);
+    torrent.state = obj_str(obj, "state");
+    torrent.tracker = obj_str(obj, "tracker");
+    torrent.size = obj_i64(obj, "size");
+    torrent.total_size = obj_i64(obj, "total_size");
+    torrent.total_wasted = obj_i64(obj, "total_wasted");
+    torrent.amount_left = obj_i64(obj, "amount_left");
+    torrent.downloaded = obj_i64(obj, "downloaded");
+    torrent.uploaded = obj_i64(obj, "uploaded");
+    torrent.download_speed = std::max<std::int64_t>(0, obj_i64(obj, "dlspeed"));
+    torrent.dl_limit = obj_i64(obj, "dl_limit");
+    torrent.up_limit = obj_i64(obj, "up_limit");
+    torrent.added_on = obj_i64(obj, "added_on");
+    torrent.completion_on = obj_i64(obj, "completion_on");
+    torrent.seeding_time = obj_i64(obj, "seeding_time");
+    torrent.seeding_time_limit = obj_i64(obj, "seeding_time_limit", -1);
+    torrent.eta = obj_i64(obj, "eta");
+    torrent.progress = obj_double(obj, "progress");
+    torrent.ratio = obj_double(obj, "ratio");
+    torrent.ratio_limit = obj_double(obj, "ratio_limit", -1.0);
+    torrent.availability = obj_double(obj, "availability");
+    torrent.priority = static_cast<int>(obj_i64(obj, "priority"));
+    torrent.num_seeds = static_cast<int>(obj_i64(obj, "num_seeds"));
+    torrent.num_complete = static_cast<int>(obj_i64(obj, "num_complete"));
+    torrent.connections_count = static_cast<int>(obj_i64(obj, "connections_count"));
+    torrent.connections_limit = static_cast<int>(obj_i64(obj, "connections_limit"));
+    torrent.pieces_have = static_cast<int>(obj_i64(obj, "pieces_have"));
+    torrent.pieces_num = static_cast<int>(obj_i64(obj, "pieces_num"));
+    torrent.piece_size = static_cast<int>(obj_i64(obj, "piece_size"));
+    torrent.trackers_count = static_cast<int>(obj_i64(obj, "trackers_count"));
+    torrent.auto_tmm = obj_bool(obj, "auto_tmm");
+    torrent.seq_dl = obj_bool(obj, "seq_dl");
+    torrent.super_seeding = obj_bool(obj, "super_seeding");
+    torrent.force_start = obj_bool(obj, "force_start");
+    torrent.is_private = obj_bool(obj, "private");
+    torrent.has_metadata = obj_bool(obj, "has_metadata");
+    torrent.has_tracker_error = obj_bool(obj, "has_tracker_error");
+    torrent.has_tracker_warning = obj_bool(obj, "has_tracker_warning");
     return torrent;
 }
 
-contracts::TorrentFile parse_file(const Json& value) {
+contracts::TorrentFile parse_file(od::object obj) {
     contracts::TorrentFile file;
-    if (!value.is_object()) return file;
-    file.index = static_cast<int>(json_i64(value, "index"));
-    file.name = json_str(value, "name");
-    file.size = json_i64(value, "size");
-    file.progress = json_double(value, "progress");
-    file.priority = static_cast<int>(json_i64(value, "priority"));
-    file.is_seed = json_bool(value, "is_seed");
+    file.index = static_cast<int>(obj_i64(obj, "index"));
+    file.name = obj_str(obj, "name");
+    file.size = obj_i64(obj, "size");
+    file.progress = obj_double(obj, "progress");
+    file.priority = static_cast<int>(obj_i64(obj, "priority"));
+    file.is_seed = obj_bool(obj, "is_seed");
     return file;
 }
 
-contracts::TrackerEntry parse_tracker(const Json& value) {
+contracts::TrackerEntry parse_tracker(od::object obj) {
     contracts::TrackerEntry entry;
-    if (!value.is_object()) return entry;
-    entry.url = json_str(value, "url");
-    entry.msg = json_str(value, "msg");
-    entry.tier = static_cast<int>(json_i64(value, "tier"));
-    entry.status = static_cast<int>(json_i64(value, "status"));
-    entry.num_downloaded = static_cast<int>(json_i64(value, "num_downloaded", -1));
-    entry.num_leeches = static_cast<int>(json_i64(value, "num_leeches", -1));
-    if (value.contains("updating")) {
+    entry.url = obj_str(obj, "url");
+    entry.msg = obj_str(obj, "msg");
+    entry.tier = static_cast<int>(obj_i64(obj, "tier"));
+    entry.status = static_cast<int>(obj_i64(obj, "status"));
+    entry.num_downloaded = static_cast<int>(obj_i64(obj, "num_downloaded", -1));
+    entry.num_leeches = static_cast<int>(obj_i64(obj, "num_leeches", -1));
+    od::value updating;
+    if (lookup_field(obj, "updating", updating)) {
         entry.has_updating = true;
-        entry.updating = json_bool(value, "updating");
+        entry.updating = coerce_bool(updating, false);
     }
-    if (value.contains("endpoints") && value.at("endpoints").is_array()) {
-        for (const auto& ep : value.at("endpoints")) {
-            if (!ep.is_object()) continue;
+    od::value endpoints;
+    if (lookup_field(obj, "endpoints", endpoints) && v_is_array(endpoints)) {
+        od::array arr = endpoints.get_array().value();
+        for (auto el_res : arr) {
+            od::value ep = el_res.value();
+            if (!v_is_object(ep)) continue;
             contracts::TrackerEndpoint endpoint;
-            endpoint.name = json_str(ep, "name");
-            endpoint.status = static_cast<int>(json_i64(ep, "status"));
-            endpoint.bt_version = static_cast<int>(json_i64(ep, "bt_version"));
-            endpoint.num_downloaded = static_cast<int>(json_i64(ep, "num_downloaded", -1));
-            endpoint.num_leeches = static_cast<int>(json_i64(ep, "num_leeches", -1));
-            endpoint.msg = json_str(ep, "msg");
-            endpoint.updating = json_bool(ep, "updating");
+            od::object ep_obj = ep.get_object().value();
+            endpoint.name = obj_str(ep_obj, "name");
+            endpoint.status = static_cast<int>(obj_i64(ep_obj, "status"));
+            endpoint.bt_version = static_cast<int>(obj_i64(ep_obj, "bt_version"));
+            endpoint.num_downloaded = static_cast<int>(obj_i64(ep_obj, "num_downloaded", -1));
+            endpoint.num_leeches = static_cast<int>(obj_i64(ep_obj, "num_leeches", -1));
+            endpoint.msg = obj_str(ep_obj, "msg");
+            endpoint.updating = obj_bool(ep_obj, "updating");
             entry.endpoints.push_back(std::move(endpoint));
         }
     }
     return entry;
 }
 
+std::string field_key(od::field field) {
+    auto key = field.unescaped_key();
+    if (key.error() != simdjson::SUCCESS) return {};
+    return std::string(key.value());
+}
+
 }  // namespace
+
+namespace parse {
+
+contracts::SyncResult sync_maindata(std::string_view body, bool full_update_fallback) {
+    std::string text(body);
+    od::parser parser;
+    auto iter = parser.iterate(text);
+    if (iter.error() != simdjson::SUCCESS) {
+        throw ParseFailure(std::string("qB sync invalid payload: ") +
+                           simdjson::error_message(iter.error()));
+    }
+    od::document doc = std::move(iter.value());
+    auto obj_res = doc.get_object();
+    if (obj_res.error() == simdjson::INCORRECT_TYPE) {
+        throw std::runtime_error("qB sync invalid payload");
+    }
+    if (obj_res.error() != simdjson::SUCCESS) {
+        throw ParseFailure(std::string("qB sync invalid payload: ") +
+                           simdjson::error_message(obj_res.error()));
+    }
+    od::object obj = obj_res.value();
+
+    contracts::SyncResult result;
+    od::value rid;
+    if (lookup_field(obj, "rid", rid)) {
+        result.rid = coerce_i64(rid, result.rid);
+    }
+    result.full_update = obj_bool(obj, "full_update", full_update_fallback);
+
+    od::value torrents;
+    if (lookup_field(obj, "torrents", torrents) && v_is_object(torrents)) {
+        od::object tobj = torrents.get_object().value();
+        for (auto f_res : tobj) {
+            if (f_res.error() != simdjson::SUCCESS) continue;
+            od::field f = f_res.value_unsafe();
+            od::value v = f.value();
+            const std::string key = field_key(f);
+            if (!v_is_object(v)) {
+                // Old nlohmann: parse_torrent on a non-object value returns an
+                // id-only Torrent; the empty entry stays in the map instead of
+                // being dropped.
+                contracts::Torrent empty;
+                empty.id = key;
+                result.torrents[key] = std::move(empty);
+                continue;
+            }
+            od::object vobj = v.get_object().value();
+            result.torrents[key] = parse_torrent(key, vobj, !result.full_update);
+        }
+    }
+    od::value removed;
+    if (lookup_field(obj, "torrents_removed", removed) && v_is_array(removed)) {
+        od::array arr = removed.get_array().value();
+        for (auto el_res : arr) {
+            od::value id = el_res.value();
+            if (v_is_string(id)) result.removed.push_back(copy_string(id));
+        }
+    }
+    od::value trackers;
+    if (lookup_field(obj, "trackers", trackers) && v_is_object(trackers)) {
+        od::object tobj = trackers.get_object().value();
+        for (auto f_res : tobj) {
+            if (f_res.error() != simdjson::SUCCESS) continue;
+            od::field f = f_res.value_unsafe();
+            od::value v = f.value();
+            if (!v_is_array(v)) continue;
+            auto& ids = result.tracker_map[field_key(f)];
+            od::array arr = v.get_array().value();
+            for (auto el_res : arr) {
+                od::value id = el_res.value();
+                if (v_is_string(id)) ids.push_back(copy_string(id));
+            }
+        }
+    }
+    od::value categories;
+    if (lookup_field(obj, "categories", categories) && v_is_object(categories)) {
+        od::object tobj = categories.get_object().value();
+        for (auto f_res : tobj) {
+            if (f_res.error() != simdjson::SUCCESS) continue;
+            od::field f = f_res.value_unsafe();
+            od::value v = f.value();
+            if (!v_is_object(v)) continue;
+            od::object cat = v.get_object().value();
+            result.categories[field_key(f)] = obj_str(cat, "savePath", obj_str(cat, "save_path"));
+        }
+    }
+    od::value tags;
+    if (lookup_field(obj, "tags", tags) && v_is_array(tags)) {
+        od::array arr = tags.get_array().value();
+        for (auto el_res : arr) {
+            od::value tag = el_res.value();
+            if (v_is_string(tag)) result.tags.push_back(copy_string(tag));
+        }
+    }
+    return result;
+}
+
+std::vector<contracts::Torrent> torrents_info(std::string_view body) {
+    std::string text(body);
+    od::parser parser;
+    auto iter = parser.iterate(text);
+    if (iter.error() != simdjson::SUCCESS) {
+        throw ParseFailure(std::string("qB torrents_info invalid payload: ") +
+                           simdjson::error_message(iter.error()));
+    }
+    od::document doc = std::move(iter.value());
+    auto arr_res = doc.get_array();
+    if (arr_res.error() == simdjson::INCORRECT_TYPE) {
+        throw std::runtime_error("qB torrents_info invalid payload");
+    }
+    if (arr_res.error() != simdjson::SUCCESS) {
+        throw ParseFailure(std::string("qB torrents_info invalid payload: ") +
+                           simdjson::error_message(arr_res.error()));
+    }
+    od::array arr = arr_res.value();
+    std::vector<contracts::Torrent> out;
+    for (auto el_res : arr) {
+        od::value item = el_res.value();
+        if (!v_is_object(item)) continue;
+        od::object item_obj = item.get_object().value();
+        const std::string id = obj_str(item_obj, "hash", obj_str(item_obj, "infohash_v1"));
+        out.push_back(parse_torrent(id, item_obj));
+    }
+    return out;
+}
+
+std::vector<contracts::TorrentFile> torrents_files(std::string_view body) {
+    std::string text(body);
+    od::parser parser;
+    auto iter = parser.iterate(text);
+    if (iter.error() != simdjson::SUCCESS) {
+        throw ParseFailure(std::string("qB files invalid payload: ") +
+                           simdjson::error_message(iter.error()));
+    }
+    od::document doc = std::move(iter.value());
+    auto arr_res = doc.get_array();
+    if (arr_res.error() == simdjson::INCORRECT_TYPE) {
+        throw std::runtime_error("qB files invalid payload");
+    }
+    if (arr_res.error() != simdjson::SUCCESS) {
+        throw ParseFailure(std::string("qB files invalid payload: ") +
+                           simdjson::error_message(arr_res.error()));
+    }
+    od::array arr = arr_res.value();
+    std::vector<contracts::TorrentFile> files;
+    for (auto el_res : arr) {
+        od::value item = el_res.value();
+        if (!v_is_object(item)) {
+            files.push_back(contracts::TorrentFile{});
+            continue;
+        }
+        files.push_back(parse_file(item.get_object().value()));
+    }
+    return files;
+}
+
+std::vector<contracts::TrackerEntry> torrents_trackers(std::string_view body) {
+    std::string text(body);
+    od::parser parser;
+    auto iter = parser.iterate(text);
+    if (iter.error() != simdjson::SUCCESS) {
+        throw ParseFailure(std::string("qB trackers invalid payload: ") +
+                           simdjson::error_message(iter.error()));
+    }
+    od::document doc = std::move(iter.value());
+    auto arr_res = doc.get_array();
+    if (arr_res.error() == simdjson::INCORRECT_TYPE) {
+        throw std::runtime_error("qB trackers invalid payload");
+    }
+    if (arr_res.error() != simdjson::SUCCESS) {
+        throw ParseFailure(std::string("qB trackers invalid payload: ") +
+                           simdjson::error_message(arr_res.error()));
+    }
+    od::array arr = arr_res.value();
+    std::vector<contracts::TrackerEntry> entries;
+    for (auto el_res : arr) {
+        od::value item = el_res.value();
+        if (!v_is_object(item)) {
+            entries.push_back(contracts::TrackerEntry{});
+            continue;
+        }
+        entries.push_back(parse_tracker(item.get_object().value()));
+    }
+    return entries;
+}
+
+contracts::GlobalSpeedLimits transfer_info(std::string_view body) {
+    std::string text(body);
+    od::parser parser;
+    auto iter = parser.iterate(text);
+    if (iter.error() != simdjson::SUCCESS) {
+        throw std::runtime_error(std::string("qB transfer info JSON parse failed: ") +
+                                 simdjson::error_message(iter.error()));
+    }
+    od::document doc = std::move(iter.value());
+    auto obj_res = doc.get_object();
+    const auto obj_err = obj_res.error();
+    // A valid JSON scalar/array/object-of-wrong-type reports INCORRECT_TYPE and falls
+    // through to the missing-field path; any other structural failure surfaces as a
+    // parse failure, matching the eager nlohmann baseline.
+    if (obj_err != simdjson::SUCCESS && obj_err != simdjson::INCORRECT_TYPE) {
+        throw std::runtime_error(std::string("qB transfer info JSON parse failed: ") +
+                                 simdjson::error_message(obj_err));
+    }
+    const bool have_info = obj_err == simdjson::SUCCESS;
+    od::object info;
+    if (have_info) info = obj_res.value();
+
+    contracts::GlobalSpeedLimits limits;
+    auto read_required_bytes = [&](const char* key) -> std::int64_t {
+        od::value v;
+        if (!have_info || !lookup_field(info, key, v) || !v_is_number(v)) {
+            throw std::runtime_error(std::string("qB transfer info missing numeric field: ") + key);
+        }
+        auto r = v.get_double();
+        const double value = r.error() == simdjson::SUCCESS ? r.value() : 0.0;
+        return static_cast<std::int64_t>(value < 0.0 ? 0.0 : value);
+    };
+    limits.upload_bytes_per_second = read_required_bytes("up_rate_limit");
+    limits.download_bytes_per_second = read_required_bytes("dl_rate_limit");
+    return limits;
+}
+
+}  // namespace parse
 
 QbClient::QbClient(contracts::QbConfigView config)
     : config_(std::move(config)), http_(config_.base_url) {}
@@ -404,46 +737,7 @@ contracts::SyncResult QbClient::sync_maindata(std::int64_t rid, bool full_update
         throw std::runtime_error(response.error.empty() ? "qB sync failed: HTTP " + std::to_string(response.status)
                                                        : "qB sync failed: " + response.error);
     }
-    const Json payload = Json::parse(response.body);
-    if (!payload.is_object()) throw std::runtime_error("qB sync invalid payload");
-    contracts::SyncResult result;
-    if (payload.contains("rid") && payload.at("rid").is_number_integer()) {
-        result.rid = payload.at("rid").get<std::int64_t>();
-    } else if (payload.contains("rid")) {
-        result.rid = json_i64(payload, "rid");
-    }
-    result.full_update = json_bool(payload, "full_update", full_update);
-    if (payload.contains("torrents") && payload.at("torrents").is_object()) {
-        for (auto it = payload.at("torrents").begin(); it != payload.at("torrents").end(); ++it) {
-            result.torrents[it.key()] = parse_torrent(it.key(), it.value(), !result.full_update);
-        }
-    }
-    if (payload.contains("torrents_removed") && payload.at("torrents_removed").is_array()) {
-        for (const auto& id : payload.at("torrents_removed")) {
-            if (id.is_string()) result.removed.push_back(id.get<std::string>());
-        }
-    }
-    if (payload.contains("trackers") && payload.at("trackers").is_object()) {
-        for (auto it = payload.at("trackers").begin(); it != payload.at("trackers").end(); ++it) {
-            if (!it.value().is_array()) continue;
-            auto& ids = result.tracker_map[it.key()];
-            for (const auto& id : it.value()) {
-                if (id.is_string()) ids.push_back(id.get<std::string>());
-            }
-        }
-    }
-    if (payload.contains("categories") && payload.at("categories").is_object()) {
-        for (auto it = payload.at("categories").begin(); it != payload.at("categories").end(); ++it) {
-            if (!it.value().is_object()) continue;
-            result.categories[it.key()] = json_str(it.value(), "savePath", json_str(it.value(), "save_path"));
-        }
-    }
-    if (payload.contains("tags") && payload.at("tags").is_array()) {
-        for (const auto& tag : payload.at("tags")) {
-            if (tag.is_string()) result.tags.push_back(tag.get<std::string>());
-        }
-    }
-    return result;
+    return parse::sync_maindata(response.body, full_update);
 }
 
 std::vector<contracts::TorrentFile> QbClient::torrents_files(const contracts::TorrentId& id) {
@@ -458,11 +752,7 @@ std::vector<contracts::TorrentFile> QbClient::torrents_files(const contracts::To
         throw std::runtime_error(response.error.empty() ? "qB files failed: HTTP " + std::to_string(response.status)
                                                        : "qB files failed: " + response.error);
     }
-    const Json payload = Json::parse(response.body);
-    if (!payload.is_array()) throw std::runtime_error("qB files invalid payload");
-    std::vector<contracts::TorrentFile> files;
-    files.reserve(payload.size());
-    for (const auto& item : payload) files.push_back(parse_file(item));
+    std::vector<contracts::TorrentFile> files = parse::torrents_files(response.body);
     {
         std::lock_guard<std::mutex> lock(cache_mutex_);
         files_cache_[id] = files;
@@ -482,11 +772,7 @@ std::vector<contracts::TrackerEntry> QbClient::torrents_trackers(const contracts
         throw std::runtime_error(response.error.empty() ? "qB trackers failed: HTTP " + std::to_string(response.status)
                                                        : "qB trackers failed: " + response.error);
     }
-    const Json payload = Json::parse(response.body);
-    if (!payload.is_array()) throw std::runtime_error("qB trackers invalid payload");
-    std::vector<contracts::TrackerEntry> entries;
-    entries.reserve(payload.size());
-    for (const auto& item : payload) entries.push_back(parse_tracker(item));
+    std::vector<contracts::TrackerEntry> entries = parse::torrents_trackers(response.body);
     {
         std::lock_guard<std::mutex> lock(cache_mutex_);
         trackers_cache_[id] = entries;
@@ -500,16 +786,7 @@ std::vector<contracts::Torrent> QbClient::torrents_info() {
         throw std::runtime_error(response.error.empty() ? "qB torrents_info failed: HTTP " + std::to_string(response.status)
                                                        : "qB torrents_info failed: " + response.error);
     }
-    const Json payload = Json::parse(response.body);
-    if (!payload.is_array()) throw std::runtime_error("qB torrents_info invalid payload");
-    std::vector<contracts::Torrent> out;
-    out.reserve(payload.size());
-    for (const auto& item : payload) {
-        if (!item.is_object()) continue;
-        std::string id = json_str(item, "hash", json_str(item, "infohash_v1"));
-        out.push_back(parse_torrent(id, item));
-    }
-    return out;
+    return parse::torrents_info(response.body);
 }
 
 std::vector<std::uint8_t> QbClient::export_torrent(const contracts::TorrentId& id) {
@@ -730,24 +1007,7 @@ std::optional<contracts::GlobalSpeedLimits> QbClient::global_speed_limits() {
                                      : "qB transfer info failed: " + response.error);
     }
 
-    Json info;
-    try {
-        info = Json::parse(response.body);
-    } catch (const std::exception& e) {
-        throw std::runtime_error(std::string("qB transfer info JSON parse failed: ") + e.what());
-    }
-
-    contracts::GlobalSpeedLimits limits;
-    auto read_required_bytes = [&](const char* key) -> std::int64_t {
-        if (!info.contains(key) || !info.at(key).is_number()) {
-            throw std::runtime_error(std::string("qB transfer info missing numeric field: ") + key);
-        }
-        const double value = info.at(key).get<double>();
-        return static_cast<std::int64_t>(value < 0.0 ? 0.0 : value);
-    };
-    limits.upload_bytes_per_second = read_required_bytes("up_rate_limit");
-    limits.download_bytes_per_second = read_required_bytes("dl_rate_limit");
-    return limits;
+    return parse::transfer_info(response.body);
 }
 
 void QbClient::set_global_speed_limits(std::optional<int> upload_kib_per_second,

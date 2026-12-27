@@ -1,0 +1,11 @@
+{
+  "id": "transfer_canonical",
+  "endpoint": "transfer",
+  "threw": false,
+  "error_type": "",
+  "what": "",
+  "value": {
+    "upload_bytes_per_second": 1024,
+    "download_bytes_per_second": 2048
+  }
+}

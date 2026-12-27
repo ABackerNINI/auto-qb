@@ -1,0 +1,9 @@
+{
+  "id": "files_nonutf8",
+  "endpoint": "files",
+  "threw": true,
+  "error_type": "exception",
+  "what": "[json.exception.parse_error.101] parse error at line 1, column 11: syntax error while parsing value - invalid string: ill-formed UTF-8 byte; last read: '\"�'",
+  "parser_internal": true,
+  "value": null
+}
