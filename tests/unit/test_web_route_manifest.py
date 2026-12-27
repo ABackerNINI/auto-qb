@@ -115,6 +115,8 @@ _GOLDEN_ROUTES = {
     ("POST", "/api/traffic/monitor/relaunch"),  # S17: 「立即拉起/重试」促订阅线程重跑一轮(经 webui 模块 request_relaunch)
     ("POST", "/api/traffic/monitor/shutdown"),  # 26-10-17-1737 S3: 停止工具(代理工具 POST /shutdown)
     ("POST", "/api/traffic/monitor/claim"),  # 26-10-20-1316 §03 D4/D5: 「以本安装重登记」(有界前台跑安装内 claim 启动器, 不经工具控制面)
+    ("POST", "/api/traffic/monitor/collector"),  # 26-12-20-2238 §03: gtm-c++ 采集服务 install/upgrade/uninstall 代理(202)
+    ("POST", "/api/traffic/monitor/import"),  # 26-12-20-2238 §03 D13: 从 GTM 历史日一次性导入 gtm-c++ 代理
     ("POST", "/api/traffic/monitor/notify"),  # S7 接收面: 工具推送的累计流量阈值事件(鉴权同全局; 路径与 webui/tool_client.NOTIFY_PATH 同源)
 }
 

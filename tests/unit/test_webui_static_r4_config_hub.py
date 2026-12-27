@@ -19,6 +19,10 @@
   endsWith 双向子域匹配正反例(伪装域 hhan.club.evil.com 与前缀粘连 nothhan.club 不命中);
   hrSiteSetEnabled「未配置不写垃圾键」守卫(关+缺键零写/关+有键写 false/开+缺键写 true)与
   hrSiteEnabled 读侧(cfgTruthy 口径)
+- test_gtm_cpp_collector_matrix_battery: 评审 E F14 —— 采集服务卡七类状态标记/文字/class、四按钮 disabled 矩阵，
+  与 tmCppCollectorAction/tmGtmImport 成功/失败/在飞回执(fetch 打桩)
+- test_gtm_cpp_tmload_provider_and_caliber_row_battery: 评审 E r2 F20 —— tmLoad 以 /api/traffic/monitor/status
+  载荷打桩, 断言 tm.provider/status 落账并联动 tmCpp()/tmSummary()/采集服务卡, 以及 tmCaliberRow() 返回 caliber 字段项
 - test_r4_tm_form_roundtrip_battery: R5#174 —— 工具参数表单往返: tmParams 全 12 键
   normalize->buildPayload 恒等(复合串与裸数值两形态, 「裸数值无损往返」注释承诺)、list 拆分
   (trim/空串/null)/未回显键不发明值/time·size·speed 复合串原样回传(不再 Number() 化)/
@@ -40,6 +44,8 @@ from webui_helpers import STATIC_ROOT, bundle_file
 
 _HUB_BUNDLE = bundle_file("config_hub.js")
 _EDITOR_BUNDLE = bundle_file("config_editor.js")
+_DLGS_BUNDLE = bundle_file("dialogs.js")
+_TRAFFIC_CARD_HTML = os.path.join(STATIC_ROOT, "shared", "tpl", "traffic-card.html")
 
 # node v24 的 -e 对「顶层 await + require」报 ERR_AMBIGUOUS_MODULE_SYNTAX: 电池体一律包 IIFE
 # (与 P05 config_editor 电池同款包装)。收尾报告 {ok, total, failed} 逐条带断言名
@@ -373,6 +379,156 @@ vm2.tmPickApplyExe();
 ok("exe: 空名/空路径 no-op(不写半截路径)", vm2.cfgExists(EXE) === false);
 """ + "\n" + _IIFE_CLOSE
 
+# 评审 E F14: gtm-c++ 采集服务卡七类状态标记 + 按钮禁用矩阵 + 两动作回执 ---------------------
+_NODE_TM_CPP_MATRIX_PROBE = _IIFE_OPEN + r"""
+const fs = require("fs");
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));  // config_editor bundle(cfgText/cfgBool)
+eval(fs.readFileSync(process.argv[2], "utf8"));  // dialogs bundle(_panelLoad 真身)
+eval(fs.readFileSync(process.argv[3], "utf8"));  // config_hub bundle(config_hub_tm.js)
+const M = Object.assign({}, window.AQB_DIALOGS.methods, window.CONFIG_EDITOR.methods, window.CONFIG_HUB.methods);
+const TPL = fs.readFileSync(process.argv[4], "utf8");
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+const J = (v) => JSON.stringify(v);
+
+function makeVm(over) {
+  const vm = Object.assign({}, M, {
+    cfg: { tree: { config: { traffic_source: { provider: "global_traffic_monitor_cpp", enabled: "true" } } } },
+    trafficCaliber: { caliber: "wan", fallback: false, wan_available: true },
+    tm: {
+      state: "ready", reachable: true, loading: false, version: "1.0.0",
+      collectorBusy: false, collectorMsg: "", collectorErr: "",
+      importBusy: false, importMsg: "", importErr: "",
+      status: null,
+    },
+    apiCalls: [], tmLoads: 0, apiReply: () => ({}),
+    async api(url, opt) {
+      vm.apiCalls.push({ url, method: (opt && opt.method) || "GET", body: opt && opt.body });
+      const r = vm.apiReply(url, opt);
+      if (r && r.__error) throw new Error(r.__error);
+      return r;
+    },
+    async tmLoad() { vm.tmLoads++; },
+    toast() {},
+  });
+  Object.assign(vm.tm, (over && over.tm) || {});
+  if (over && over.cfg !== undefined) vm.cfg = over.cfg;
+  if (over && over.trafficCaliber !== undefined) vm.trafficCaliber = over.trafficCaliber;
+  return vm;
+}
+function btnDisabled(vm, label) {
+  const i = TPL.indexOf(label);
+  ok("模板含按钮 " + label, i >= 0);
+  const seg = TPL.slice(Math.max(0, i - 400), i);
+  const m = seg.match(/:disabled="([^"]+)"/g);
+  ok("按钮有 disabled 表达式 " + label, !!m && m.length > 0);
+  const expr = m[m.length - 1].slice(':disabled="'.length, -1);
+  return new Function("$root", "return (" + expr + ")")(vm);
+}
+
+// ---- 状态矩阵: 七类标记文字 / class / 四按钮禁用条件 ----
+// (1) 工具不可达 -> 回落 tmStateText/tmStateClass, 四按钮全禁
+const v1 = makeVm({ tm: { reachable: false, state: "not_running" } });
+ok("状态1 不可达文字/class 回落", v1.tmCppStateText() === "未运行" && v1.tmCppStateClass() === "off");
+ok("状态1 不可达四按钮全禁",
+   btnDisabled(v1, "启用（需管理员确认）") === true && btnDisabled(v1, "升级（需管理员确认）") === true &&
+   btnDisabled(v1, "卸载（需管理员确认）") === true && btnDisabled(v1, "从 GTM 导入") === true);
+
+// (2) 可达但无 collector 段 -> 未安装采集服务, 只允许启用/导入
+const v2 = makeVm();
+ok("状态2 无 collector 段文字/class", v2.tmCppStateText() === "未安装采集服务" && v2.tmCppStateClass() === "warn");
+ok("状态2 无标记", J(v2.tmCppFlags()) === J([]));
+ok("状态2 启用/导入放行, 升级/卸载禁用",
+   btnDisabled(v2, "启用（需管理员确认）") === false && btnDisabled(v2, "升级（需管理员确认）") === true &&
+   btnDisabled(v2, "卸载（需管理员确认）") === true && btnDisabled(v2, "从 GTM 导入") === false);
+
+// (3) 已安装运行中 -> ok 绿灯, 四按钮全开
+const v3 = makeVm({ tm: { status: { collector: { installed: true, running: true, version: "1.0.0" } } } });
+ok("状态3 已安装运行中文字/class", v3.tmCppStateText() === "已安装运行中" && v3.tmCppStateClass() === "ok");
+ok("状态3 四按钮全开",
+   btnDisabled(v3, "启用（需管理员确认）") === false && btnDisabled(v3, "升级（需管理员确认）") === false &&
+   btnDisabled(v3, "卸载（需管理员确认）") === false && btnDisabled(v3, "从 GTM 导入") === false);
+
+// (4) 已安装服务已停止 -> warn 灯
+const v4 = makeVm({ tm: { status: { collector: { installed: true, running: false, version: "1.0.0" } } } });
+ok("状态4 服务已停止文字/class", v4.tmCppStateText() === "服务已停止" && v4.tmCppStateClass() === "warn");
+
+// (5) 有新版本待升级(仅版本不一致时出标记)
+const v5 = makeVm({ tm: { status: { collector: { installed: true, running: true, version: "1.1.0" }, wan_available: true } } });
+ok("状态5 新版本标记", J(v5.tmCppFlags()) === J(["有新版本待升级"]));
+const v5b = makeVm({ tm: { status: { installed: false, version: "1.1.0" } } });
+ok("状态5 未安装不打新版本标记", J(v5b.tmCppFlags()) === J([]));
+
+// (6) 当前按总量口径: 配置口径 total 或明确无公网 wan_available=false
+const v6a = makeVm({ trafficCaliber: { caliber: "total", fallback: false, wan_available: null } });
+ok("状态6a 配置 total 标记", J(v6a.tmCppFlags()) === J(["当前按总量口径"]));
+const v6b = makeVm({ tm: { status: { wan_available: false } } });
+ok("状态6b 明确无公网标记", J(v6b.tmCppFlags()) === J(["当前按总量口径"]));
+const v6c = makeVm({ tm: { status: { wan_available: null } } });
+ok("状态6c wan_available=null 不误报", J(v6c.tmCppFlags()) === J([]));
+
+// (7) 当日有缺口 + 上次操作失败
+const v7a = makeVm({ tm: { status: { gap_count: 3 } } });
+ok("状态7a 当日有缺口标记", J(v7a.tmCppFlags()) === J(["当日有缺口"]));
+const v7b = makeVm({ tm: { status: { collector: { installed: true, last_action_result: "failed" } } } });
+ok("状态7b last_action_result=failed 标记", J(v7b.tmCppFlags()) === J(["上次操作失败"]));
+const v7c = makeVm({ tm: { status: { collector: { installed: true, last_action_error: "拒绝" } } } });
+ok("状态7c last_action_error 标记", J(v7c.tmCppFlags()) === J(["上次操作失败"]));
+const v7d = makeVm({
+  tm: { status: { gap_count: 1, collector: { installed: true, version: "1.1.0", last_action_result: "failed" } } },
+  trafficCaliber: { caliber: "total" },
+});
+ok("状态7d 多标记组合顺序", J(v7d.tmCppFlags()) === J(["有新版本待升级", "当前按总量口径", "当日有缺口", "上次操作失败"]));
+// 来源总开关关 / 在飞中 -> 按模板表达式禁用
+const vOff = makeVm({ cfg: { tree: { config: { traffic_source: { provider: "global_traffic_monitor_cpp", enabled: "false" } } } } });
+ok("来源总开关关: 启用禁用", btnDisabled(vOff, "启用（需管理员确认）") === true);
+const vBusy = makeVm({ tm: { collectorBusy: true, importBusy: true, status: { installed: true, running: true } } });
+ok("在飞中: 四按钮全禁",
+   btnDisabled(vBusy, "启用（需管理员确认）") === true && btnDisabled(vBusy, "升级（需管理员确认）") === true &&
+   btnDisabled(vBusy, "卸载（需管理员确认）") === true && btnDisabled(vBusy, "从 GTM 导入") === true);
+ok("管理员提示逐动作", v3.tmCppAdminTip("install").includes("启用") &&
+   v3.tmCppAdminTip("upgrade").includes("升级") && v3.tmCppAdminTip("uninstall").includes("卸载"));
+
+// ---- tmCppCollectorAction: 成功 / 拒绝 / 在飞 ----
+const vAct = makeVm();
+vAct.apiReply = () => ({ status: "accepted" });
+await vAct.tmCppCollectorAction("install");
+ok("collectorAction 成功: 202 回执文案 + POST 载荷 + tmLoad",
+   vAct.tm.collectorMsg === "已提交，等待管理员确认" && vAct.tm.collectorErr === "" &&
+   vAct.tm.collectorBusy === false && vAct.tmLoads === 1 &&
+   vAct.apiCalls.length === 1 && vAct.apiCalls[0].url === "/api/traffic/monitor/collector" &&
+   vAct.apiCalls[0].method === "POST" && vAct.apiCalls[0].body === '{"action":"install"}');
+vAct.tm.collectorBusy = true;
+await vAct.tmCppCollectorAction("upgrade");
+ok("collectorAction 在飞: 零投递", vAct.apiCalls.length === 1);
+vAct.tm.collectorBusy = false;
+vAct.apiReply = () => ({ __error: "平台不支持" });
+await vAct.tmCppCollectorAction("uninstall");
+ok("collectorAction 失败: collectorErr 落账 + busy 复位",
+   vAct.tm.collectorErr === "平台不支持" && vAct.tm.collectorMsg === "" && vAct.tm.collectorBusy === false);
+
+// ---- tmGtmImport: 成功有天数 / 成功无天数 / 失败 / 在飞 ----
+const vImp = makeVm();
+vImp.apiReply = () => ({ added_days: 3 });
+await vImp.tmGtmImport();
+ok("tmGtmImport 成功: 导入天数文案 + POST {} + tmLoad",
+   vImp.tm.importMsg === "已导入 3 天" && vImp.tm.importErr === "" && vImp.tm.importBusy === false &&
+   vImp.tmLoads === 1 && vImp.apiCalls.length === 1 && vImp.apiCalls[0].url === "/api/traffic/monitor/import" &&
+   vImp.apiCalls[0].method === "POST" && vImp.apiCalls[0].body === "{}");
+vImp.apiReply = () => ({});
+await vImp.tmGtmImport();
+ok("tmGtmImport 成功无天数: 兜底文案", vImp.tm.importMsg === "已导入");
+vImp.tm.importBusy = true;
+await vImp.tmGtmImport();
+ok("tmGtmImport 在飞: 零投递", vImp.apiCalls.length === 2);
+vImp.tm.importBusy = false;
+vImp.apiReply = () => ({ __error: "工具返回 400" });
+await vImp.tmGtmImport();
+ok("tmGtmImport 失败: importErr 落账 + busy 复位",
+   vImp.tm.importErr === "工具返回 400" && vImp.tm.importMsg === "" && vImp.tm.importBusy === false);
+""" + "\n" + _IIFE_CLOSE
+
 
 def test_r4_tm_shutdown_rollback_presence():
     """R5#154 修复回归: 关闭工具保存失败回滚尊重磁盘原态(键缺失删键还原, cfgDirty 不翻真)"""
@@ -396,3 +552,102 @@ def test_r4_tm_form_roundtrip_battery():
     """R5#174: 工具参数表单往返(12 键恒等/裸数值无损/list 拆分/复合串原样/路径分隔符)"""
     report = _run_probe(_NODE_TM_FORM_PROBE, _EDITOR_BUNDLE, _HUB_BUNDLE)
     _assert_battery(report, "工具参数表单往返电池")
+
+
+def test_gtm_cpp_collector_matrix_battery():
+    """评审 E F14: 采集服务卡七类状态标记/按钮禁用矩阵 + 两个代理动作成功失败回执"""
+    report = _run_probe(_NODE_TM_CPP_MATRIX_PROBE, _EDITOR_BUNDLE, _DLGS_BUNDLE, _HUB_BUNDLE, _TRAFFIC_CARD_HTML)
+    _assert_battery(report, "采集服务卡状态矩阵电池")
+
+
+# 评审 E r2 F20: tmLoad 回填 provider/status 联动 tmCpp/tmSummary + tmCaliberRow ---------------------
+_NODE_TM_CPP_LOAD_PROBE = _IIFE_OPEN + r"""
+const fs = require("fs");
+global.window = {};
+eval(fs.readFileSync(process.argv[1], "utf8"));  // config_editor bundle
+eval(fs.readFileSync(process.argv[2], "utf8"));  // dialogs bundle(_panelLoad 真身)
+eval(fs.readFileSync(process.argv[3], "utf8"));  // config_hub bundle(config_hub_tm.js)
+const M = Object.assign({}, window.AQB_DIALOGS.methods, window.CONFIG_EDITOR.methods, window.CONFIG_HUB.methods);
+const checks = [];
+const ok = (name, cond) => checks.push([name, !!cond]);
+const J = (v) => JSON.stringify(v);
+
+const CALIBER_FIELD = { key: "caliber", label: "流量口径", kind: "enum", default: "wan" };
+function makeVm(provider, withCaliber) {
+  const fields = [
+    { key: "enabled", label: "启用", kind: "bool" },
+    { key: "refresh_interval", label: "刷新间隔", kind: "time" },
+  ];
+  if (withCaliber !== false) fields.push(CALIBER_FIELD);
+  const vm = Object.assign({}, M, {
+    cfg: {
+      tree: {
+        config: {
+          traffic_source: { provider: provider, enabled: "true" },
+          global_speed_limit_curve: { curves: [{}] },
+        },
+      },
+      schema: { groups: [{ key: "traffic_limit", fields: [{ key: "traffic_source", fields: fields }] }] },
+      loading: false, saving: false, error: "", saveError: "",
+      trackerKey: null, ruleGroupKey: null, openRuleMeta: {}, openSections: {}, openGroups: {},
+      openLists: {}, openCurves: {}, picker: { open: false, groupKey: "", ruleName: "", list: "" },
+      chartHover: null,
+    },
+    tm: {
+      loading: false, loaded: false, error: "", provider: "", state: "not_running", reachable: false,
+      status: null, version: "",
+    },
+    apiCalls: [], apiReply: () => ({}),
+    async api(url, opt) {
+      vm.apiCalls.push({ url: url, method: (opt && opt.method) || "GET" });
+      return vm.apiReply(url, opt);
+    },
+    toast() {},
+  });
+  return vm;
+}
+
+const collector = { installed: true, running: true, version: "1.0.0" };
+const cppStatus = {
+  enabled: true, provider: "global_traffic_monitor_cpp", state: "ready", reachable: true,
+  tool_url: "http://127.0.0.1:23456", token_path: "C:/tmp/token", version: "1.0.0",
+  pid: 42, data_dir: "C:/tmp/data", autostart_registered: false, autostart_error: null,
+  error: "", retry_s: 0, claim_note: null,
+  status: { collector: collector, wan_available: true, gap_count: 0, config: { tool_dir: "C:/tmp" } },
+};
+
+const v = makeVm("global_traffic_monitor_cpp");
+v.apiReply = () => cppStatus;
+await v.tmLoad();
+ok("tmLoad 请求 status 端点", v.apiCalls.length === 1 && v.apiCalls[0].url === "/api/traffic/monitor/status");
+ok("tmLoad 落账 provider/enabled/state/reachable/version",
+   v.tm.provider === "global_traffic_monitor_cpp" && v.tm.enabled === true &&
+   v.tm.state === "ready" && v.tm.reachable === true && v.tm.version === "1.0.0");
+ok("tmLoad 落账 tool_url/token_path/status/loaded",
+   v.tm.toolUrl === "http://127.0.0.1:23456" && v.tm.tokenPath === "C:/tmp/token" &&
+   v.tm.status === cppStatus.status && v.tm.loaded === true);
+ok("tmLoad 联动 tmCpp()/tmSummary()/采集服务卡",
+   v.tmCpp() === true && v.tmSummary().includes("整机流量监视器 C++") &&
+   v.tmCppCollector() === collector && v.tmCppStateText() === "已安装运行中" && v.tmCppStateClass() === "ok");
+
+const calRow = v.tmCaliberRow();
+ok("tmCaliberRow 返回 caliber 字段项",
+   !!calRow && calRow.type === "field" && calRow.field === CALIBER_FIELD &&
+   J(calRow.path) === J(["config", "traffic_source", "caliber"]) &&
+   J(calRow.owner) === J(["config", "traffic_source"]) && calRow.depth === 0);
+ok("tmCaliberRow 无 caliber 字段返回 null", makeVm("global_traffic_monitor", false).tmCaliberRow() === null);
+
+// 切回旧 gtm: tm.provider 与 tmSummary 随之回落
+const vOld = makeVm("global_traffic_monitor");
+vOld.apiReply = () => Object.assign({}, cppStatus, { provider: "global_traffic_monitor" });
+await vOld.tmLoad();
+ok("tmLoad 旧 gtm provider 回落", vOld.tm.provider === "global_traffic_monitor" &&
+   vOld.tmCpp() === false && vOld.tmSummary().includes("整机流量监视器") &&
+   !vOld.tmSummary().includes("C++"));
+""" + "\n" + _IIFE_CLOSE
+
+
+def test_gtm_cpp_tmload_provider_and_caliber_row_battery():
+    """评审 E r2 F20: tmLoad 回填 provider/status 联动 tmCpp()/tmSummary() + tmCaliberRow()"""
+    report = _run_probe(_NODE_TM_CPP_LOAD_PROBE, _EDITOR_BUNDLE, _DLGS_BUNDLE, _HUB_BUNDLE)
+    _assert_battery(report, "tmLoad provider 与口径字段电池")

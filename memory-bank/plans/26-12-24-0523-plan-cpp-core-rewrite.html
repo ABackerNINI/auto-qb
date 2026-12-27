@@ -269,6 +269,7 @@
   <tr><th>编号</th><th>问题</th><th>推荐（是=就按推荐）</th><th>备选</th></tr>
   <tr><td>O1</td><td>计划批准后的开工顺序</td><td><code>baseline</code> 与 <code>module-design</code> 可同轮开工（夹具采集与模块诊断无依赖）；<code>skeleton</code> 等 <code>module-design</code> 报告与 <code>ARCHITECTURE.md</code> 经用户确认后开工（硬门）</td><td>严格串行先 module-design 再 baseline</td></tr>
   <tr><td>O2</td><td>覆盖率测量工具</td><td>仅 Linux CI 用 gcovr 量行覆盖；Windows 侧靠单测通过与黄金夹具</td><td>Windows 也接 OpenCppCoverage（多一套工具链维护）</td></tr>
+  <tr><td>O2 互注</td><td colspan="3">与 <a href="26-12-20-2238-plan-gtm-cpp.html">26-12-20-2238-plan-gtm-cpp.html</a> §06 D17 的取舍说明：本计划 O2 否决 Windows 侧接 OpenCppCoverage（只保留 Linux CI gcovr），而 gtm-c++ 计划 D17 选定 Windows CI 用 OpenCppCoverage 量纯逻辑行覆盖 —— 两份计划面向不同 C++ 工程，各自裁定互不推翻</td></tr>
   <tr><td>O3</td><td>依赖版本钉法</td><td>以开工日 vcpkg <code>builtin-baseline</code> 最新稳定 + <code>overrides</code> 钉死主版本；本计划表格版本号仅作调研快照</td><td>硬钉表中版本（可能已过期或无 vcpkg port）</td></tr>
   <tr><td>O4</td><td>Web server 选型兜底</td><td>先 cpp-httplib；仅当 SSE 长连接/并发压测不达标时把 server 层替换为 Boost.Beast，接口先抽薄</td><td>一开始直接 Beast</td></tr>
 </table>

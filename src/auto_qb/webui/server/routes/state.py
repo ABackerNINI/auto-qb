@@ -188,8 +188,16 @@ def build_router(ctx: WebContext) -> APIRouter:
         已被 public_traffic_view 摘掉该键(计划 26-10-18-0813 A5)。
         """
         manager.web.touch()
-        view = manager.web.traffic_view
-        return {"state": view.get("state"), "history": view.get("history") or []}
+        view = manager.web.traffic_view or {}
+        caliber = view.get("caliber") or {}
+        return {
+            "state": view.get("state"),
+            "history": view.get("history") or [],
+            # gtm-c++ 三族逐日行(plan 26-12-20-2238 D27): 历史图按公网/总量/内网切换
+            # 消费同一份快照; 旧来源/旧快照缺此段 -> 空数组, 前端回落 history 行。
+            "caliber": caliber.get("caliber") or "wan",
+            "series": caliber.get("series") or [],
+        }
 
     @router.get("/api/traffic/qb/global")
     def api_traffic_qb_global(window: str = "24h"):

@@ -40,9 +40,11 @@ import threading
 from datetime import date
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 
 # 工具控制面客户端单点(与订阅客户端 webui/tool_client.py 共用; 别名保持本模块既有名字,
 # 既有的路由守阵按 `tm_routes._call_tool` / `tm_routes.ToolUnreachable` 打桩)
+from ....core import curves
 from ....core.traffic_source import paths as traffic_paths
 from ....core.traffic_source.agent import resolve_claim_target as _resolve_claim_target
 from ....core.traffic_source.agent import run_claim as _run_claim
@@ -59,6 +61,11 @@ logger = logging.getLogger("auto_qb.web")  # K3: server 包内 logger 名冻结
 def _tm_conf(manager):
     """来源参数读取单点(S17): traffic_source.global_traffic_monitor(段恒在, 缺省 enabled=false)"""
     return manager.config.traffic_source.global_traffic_monitor
+
+
+def _agent_conf(manager):
+    """传给 agent 的完整 traffic_source 段(agent 按 provider 选择指针/拉起目标)"""
+    return manager.config.traffic_source
 
 
 def _webui_module(manager):
@@ -79,17 +86,26 @@ def _provider(manager) -> str:
     return (getattr(ts, "provider", None) or "traffic_monitor")
 
 
+TOOL_PROVIDERS = ("global_traffic_monitor", "global_traffic_monitor_cpp")
+
+
+def _is_tool_provider(manager) -> bool:
+    """当前 provider 是否指向整机流量监视器工具(gtm 或 gtm-c++, plan 26-12-20-2238 D4)"""
+    return _provider(manager) in TOOL_PROVIDERS
+
+
 def _source_status(manager) -> dict:
     """状态区载荷组装单点: 五态(agent 指针探测) + 就绪时附工具 /status 回显
 
     - `endpoint` 是 agent 内部对象, 对外换成扁平的 tool_url/token_path;
     - state==ready 但拿不到密钥 / 控制面 502 -> 降级为 not_running(展示端点不抛 5xx)。
     """
-    conf = _tm_conf(manager)
+    conf = _agent_conf(manager)
     st = _webui_module(manager).agent.status(conf)
     ep = st.pop("endpoint", None)
     base = {
-        "enabled": _provider(manager) == "global_traffic_monitor",
+        "enabled": _is_tool_provider(manager),
+        "provider": _provider(manager),
         "state": st["state"],
         "reachable": st["state"] == "ready",
         "tool_url": ep.base_url if ep else "",
@@ -168,10 +184,12 @@ class NotifyGate:
 
 
 def _parse_notify_event(body) -> dict:
-    """校验工具事件体(六键, 计划 §04 S4 拍板结论) -> 归一化事件; 非法 -> 400 逐条报错
+    """校验工具事件体(原六键 + gtm-c++ 可选新四键/wan_available) -> 归一化事件; 非法 -> 400
 
     全键校验的理由是**契约漂移必须响亮**: 工具换了键名/单位(如把 KB 当 bytes)时, 少键或形状
     不对要在接收面直接报错, 而不是按缺省 0 静默记账(那会让刷新链路「看起来正常但永远不触发」)。
+    plan 26-12-20-2238 §03: 缺新键仍按旧六键(200), 新键出现时为非负整数或 null,
+    wan_available 为 bool, 非法新键 400。
     """
     if not isinstance(body, dict):
         raise HTTPException(status_code=400, detail="事件体必须是 JSON 对象")
@@ -192,9 +210,28 @@ def _parse_notify_event(body) -> dict:
     ts = body.get("ts")
     if isinstance(ts, bool) or not isinstance(ts, (int, float)) or not math.isfinite(ts) or ts <= 0:
         bad.append("ts: 期望正数(epoch 秒)")
+    extras = {}
+    for key in ("wan_up_bytes", "wan_down_bytes", "lan_up_bytes", "lan_down_bytes"):
+        if key not in body:
+            extras[key] = None
+            continue
+        value = body[key]
+        if value is None:
+            extras[key] = None
+        elif isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            bad.append(f"{key}: 期望非负数字或 null")
+        else:
+            extras[key] = value
+    if "wan_available" in body:
+        if not isinstance(body["wan_available"], bool):
+            bad.append("wan_available: 期望布尔")
+        else:
+            extras["wan_available"] = body["wan_available"]
+    else:
+        extras["wan_available"] = None
     if bad:
         raise HTTPException(status_code=400, detail="; ".join(bad))
-    return {"event_id": event_id, "day": day.strip(), "ts": ts, **numbers}
+    return {"event_id": event_id, "day": day.strip(), "ts": ts, **numbers, **extras}
 
 
 def build_router(ctx: WebContext) -> APIRouter:
@@ -317,6 +354,70 @@ def build_router(ctx: WebContext) -> APIRouter:
             raise HTTPException(status_code=409, detail=result.output or f"重登记被拒绝(退出码 {result.exit_code})")
         return {"ok": True, "exit_code": result.exit_code, "output": result.output}
 
+    @router.post("/api/traffic/monitor/collector")
+    def api_tm_collector(body: dict | None = None):
+        """gtm-c++ 采集服务动作代理(plan 26-12-20-2238 §03 D5/D21): install|upgrade|uninstall
+
+        工具侧 POST /collector 立即 202 带外执行并弹一次管理员确认; 结果经 GET /status
+        的 `collector` 段轮询。本层只转发动作, 绝不发起本地提权(UAC 由工具侧负责)。
+        """
+        manager.web.touch()
+        action = str((body or {}).get("action") or "").strip()
+        if action not in ("install", "upgrade", "uninstall"):
+            raise HTTPException(status_code=400, detail="action 必须是 install、upgrade 或 uninstall")
+        base_url, token = _ready_endpoint(manager)
+        try:
+            code, resp = _call_tool(base_url, "/collector", "POST", token, {"action": action})
+        except ToolUnreachable as e:
+            raise HTTPException(status_code=502, detail=str(e))
+        if code == 202:
+            return JSONResponse(status_code=202, content=resp)
+        if code == 400:
+            raise HTTPException(status_code=400, detail=_error_text(resp, code))
+        if code == 501:
+            raise HTTPException(status_code=501, detail=_error_text(resp, code))
+        raise HTTPException(status_code=502, detail=f"工具返回 {code}: {_error_text(resp, code)}")
+
+    @router.post("/api/traffic/monitor/import")
+    def api_tm_import(body: dict | None = None):
+        """从 GTM 一次性导入历史日到 gtm-c++(plan 26-12-20-2238 §03 D13/P3)
+
+        - 无 `rows` 时 auto-qb 读 `traffic_source.traffic_monitor.dat_path` 的 history_traffic.dat,
+          按 KiB×1024 换成字节, 生成 `{rows: [{date, up_bytes, down_bytes}]}`;
+        - 显式 `rows` 时原样代理给工具 `POST /import`(便于测试/手工指定)。
+        合并语义全在工具侧: 已有日期不动, 只补没有的日期, 导入日公网按总量计、内网 `-`。
+        """
+        manager.web.touch()
+        payload = body or {}
+        rows = payload.get("rows")
+        if rows is None:
+            ts = getattr(manager.config, "traffic_source", None)
+            dat = str(getattr(getattr(ts, "traffic_monitor", None), "dat_path", "") or "").strip()
+            if not dat:
+                raise HTTPException(status_code=400, detail="未配置 traffic_source.traffic_monitor.dat_path, 无法读取 GTM 历史")
+            try:
+                with open(dat, "r", encoding="utf-8", errors="ignore") as f:
+                    legacy, _bad = curves.parse_history_dat(f.read(), scale=curves.KB)
+            except OSError as e:
+                raise HTTPException(status_code=502, detail=f"读取 GTM 历史失败: {e}")
+            rows = [{"date": d.isoformat(), "up_bytes": up, "down_bytes": down} for d, up, down in legacy]
+        if not isinstance(rows, list) or any(
+            not isinstance(r, dict) or not isinstance(r.get("date"), str) or isinstance(r.get("up_bytes"), bool) or
+            not isinstance(r.get("up_bytes"), int) or r["up_bytes"] < 0 or isinstance(r.get("down_bytes"), bool) or
+            not isinstance(r.get("down_bytes"), int) or r["down_bytes"] < 0 for r in rows
+        ):
+            raise HTTPException(status_code=400, detail="rows 必须是 [{date, up_bytes, down_bytes}] 非负整数数组")
+        base_url, token = _ready_endpoint(manager)
+        try:
+            code, resp = _call_tool(base_url, "/import", "POST", token, {"rows": rows})
+        except ToolUnreachable as e:
+            raise HTTPException(status_code=502, detail=str(e))
+        if code == 200:
+            return resp
+        if code == 400:
+            raise HTTPException(status_code=400, detail=_error_text(resp, code))
+        raise HTTPException(status_code=502, detail=f"工具返回 {code}: {_error_text(resp, code)}")
+
     @router.post(NOTIFY_PATH)
     def api_tm_notify(body: dict | None = None):
         """工具通知接收面(S7): 累计流量阈值事件 -> 主循环零读盘补丁今日流量(26-10-21 改制)
@@ -358,7 +459,7 @@ def build_router(ctx: WebContext) -> APIRouter:
                 "event_id": event["event_id"],
                 "reason": "traffic_source.enabled=false: 流量来源已关闭",
             }
-        if _provider(manager) != "global_traffic_monitor":
+        if not _is_tool_provider(manager):
             return {
                 "ok": True,
                 "action": "disabled",
@@ -381,6 +482,11 @@ def build_router(ctx: WebContext) -> APIRouter:
                 "day": event["day"],
                 "up_bytes": event["up_bytes"],
                 "down_bytes": event["down_bytes"],
+                "wan_up_bytes": event["wan_up_bytes"],
+                "wan_down_bytes": event["wan_down_bytes"],
+                "lan_up_bytes": event["lan_up_bytes"],
+                "lan_down_bytes": event["lan_down_bytes"],
+                "wan_available": event["wan_available"],
             },
         )
         # DEBUG 而非 INFO: 阈值事件随流量密度来(工具侧默认每 100MiB 一个, 大流量日可达数百个),

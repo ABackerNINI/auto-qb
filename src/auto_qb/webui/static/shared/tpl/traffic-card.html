@@ -40,9 +40,11 @@
           <div class="hb-lb">来源</div>
           <div class="hb-ct">
             <button class="hb-btn sm" :class="$root.tmProvider() === 'traffic_monitor' ? 'primary' : 'ghost'" :disabled="$root.tmSourceOff()" @click="$root.tmSetProvider('traffic_monitor')">Traffic Monitor 文件</button>
-            <button class="hb-btn sm" :class="$root.tmProvider() === 'global_traffic_monitor' ? 'primary' : 'ghost'" :disabled="$root.tmSourceOff()" @click="$root.tmSetProvider('global_traffic_monitor')">整机流量监视器(工具)</button><span v-if="$root.tmSourceOff()" class="bh-n">来源已关闭: 已停止一切取数 —— 打开上方「启用」即恢复</span>
+            <button class="hb-btn sm" :class="$root.tmProvider() === 'global_traffic_monitor' ? 'primary' : 'ghost'" :disabled="$root.tmSourceOff()" @click="$root.tmSetProvider('global_traffic_monitor')">整机流量监视器(工具)</button>
+            <button class="hb-btn sm" :class="$root.tmProvider() === 'global_traffic_monitor_cpp' ? 'primary' : 'ghost'" :disabled="$root.tmSourceOff()" @click="$root.tmSetProvider('global_traffic_monitor_cpp')">整机流量监视器 C++</button><span v-if="$root.tmSourceOff()" class="bh-n">来源已关闭: 已停止一切取数 —— 打开上方「启用」即恢复</span>
           </div>
         </div>
+        <hub-field v-if="$root.tmCaliberRow()" :key="$root.hubKey($root.tmCaliberRow().path)" :item="$root.tmCaliberRow()"></hub-field>
         <div :class="{ 'hb-grey': $root.tmSourceOff() }">
           <hub-field v-for="row in $root.tmProviderItems()" :key="$root.hubKey(row.path)" :item="row"></hub-field>
         </div>
@@ -80,6 +82,31 @@
               <div class="hb-ct"><button class="hb-btn" :disabled="$root.tm.relaunching" @click="$root.tmRelaunch()">{{ $root.tm.relaunching ? '拉起中…' : '立即拉起 / 重试' }}</button><button class="hb-btn" :disabled="$root.tm.claiming" @click="$root.tmClaim()">{{ $root.tm.claiming ? '重登记中…' : '以本安装重登记' }}</button><button v-if="$root.tmProvider() === 'global_traffic_monitor' && !$root.tmSourceOff() && $root.tm.reachable" class="hb-btn ghost sm" :disabled="$root.tm.shutting" @click="$root.tmShutdownTool()">关闭工具</button><span v-if="$root.tm.claimMsg" class="bh-n">{{ $root.tm.claimMsg }}</span><span v-if="$root.tm.claimErr" class="hb-hp risk">{{ $root.tm.claimErr }}</span><span v-if="$root.tm.shutdownMsg" class="bh-n">{{ $root.tm.shutdownMsg }}</span><span v-if="$root.tm.shutdownErr" class="hb-hp risk">{{ $root.tm.shutdownErr }}</span></div>
             </div>
           </template>
+        </div>
+        <!-- gtm-c++ 采集服务卡(plan 26-12-20-2238 §03 D5/D6/D13): 四件事 + 四按钮 + 七类状态;
+             提权动作由工具侧弹管理员确认, 点击前在按钮文案与悬浮提示写明 -->
+        <div v-if="$root.tmCpp()" class="hb-blk hb-sub">
+          <div class="hb-blk-hd">
+            <span class="bh-t">采集服务</span><span class="bh-n"><span class="hb-led" :class="$root.tmCppStateClass()"></span> {{ $root.tmCppStateText() }}</span>
+            <span class="bh-r"><button class="hb-btn ghost sm" :disabled="$root.tm.loading" @click="$root.tmLoad()">{{ $root.tm.loading ? '读取中…' : '刷新' }}</button></span>
+          </div>
+          <div class="hb-row hb-ro"><div class="hb-lb">先说清楚</div><div class="hb-ct">需要安装一个 Windows 服务；安装、升级、卸载各需一次管理员确认，日常运行零提权；服务只做字节的累计与分类，不读流量内容；不装的话只有总量口径。</div></div>
+          <div v-if="$root.tmCppFlags().length" class="hb-row hb-ro"><div class="hb-lb">当前状态</div><div class="hb-ct">{{ $root.tmCppFlags().join('；') }}</div></div>
+          <div v-if="$root.tm.reachable && $root.tm.status" class="hb-row hb-ro"><div class="hb-lb">当日流量</div><div class="hb-ct">总量 上行 {{ $root.tmFmtBytes($root.tm.status.day_up_bytes) }} · 下行 {{ $root.tmFmtBytes($root.tm.status.day_down_bytes) }}；公网 {{ $root.tm.status.wan_available ? '可用' : '不可用' }} · 缺口 {{ $root.tm.status.gap_count || 0 }} 次</div></div>
+          <div class="hb-row"><div class="hb-lb"></div><div class="hb-ct">
+            <button class="hb-btn" :class="{ primary: !$root.tmCppCollector() || !$root.tmCppCollector().installed }" :disabled="$root.tm.collectorBusy || $root.tmSourceOff() || !$root.tm.reachable"
+                    :data-aq-tip="$root.tmCppAdminTip('install')" @click="$root.tmCppCollectorAction('install')">{{ $root.tm.collectorBusy ? '提交中…' : '启用（需管理员确认）' }}</button>
+            <button class="hb-btn" :disabled="$root.tm.collectorBusy || !$root.tmCppCollector() || !$root.tmCppCollector().installed"
+                    :data-aq-tip="$root.tmCppAdminTip('upgrade')" @click="$root.tmCppCollectorAction('upgrade')">升级（需管理员确认）</button>
+            <button class="hb-btn ghost" :disabled="$root.tm.collectorBusy || !$root.tmCppCollector() || !$root.tmCppCollector().installed"
+                    :data-aq-tip="$root.tmCppAdminTip('uninstall')" @click="$root.tmCppCollectorAction('uninstall')">卸载（需管理员确认）</button>
+            <button class="hb-btn ghost" :disabled="$root.tm.importBusy || !$root.tm.reachable"
+                    title="从 GTM 历史文件一次性导入尚无的日期，已有日期不动" @click="$root.tmGtmImport()">{{ $root.tm.importBusy ? '导入中…' : '从 GTM 导入' }}</button>
+            <span v-if="$root.tm.collectorMsg" class="bh-n">{{ $root.tm.collectorMsg }}</span>
+            <span v-if="$root.tm.collectorErr" class="hb-hp risk">{{ $root.tm.collectorErr }}</span>
+            <span v-if="$root.tm.importMsg" class="bh-n">{{ $root.tm.importMsg }}</span>
+            <span v-if="$root.tm.importErr" class="hb-hp risk">{{ $root.tm.importErr }}</span>
+          </div></div>
         </div>
         <!-- 文件选择器(D10 3): 找不到工具时用目录导航 + 文件名输入写 tool_exe / tool_dir; 后端 /api/fs/dirs
              只列目录且限在允许保存路径内, 范围外请手填绝对路径。 -->

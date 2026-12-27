@@ -19,6 +19,12 @@ const HIST_GRAN_ITEMS = [
   { v: "month", label: "月" },
   { v: "year", label: "年" },
 ];
+/* 历史图与顶栏今日流量的三族口径(plan 26-12-20-2238 D27): 默认公网, 可切总量/内网。 */
+const HIST_FAMILY_ITEMS = [
+  { v: "wan", label: "公网" },
+  { v: "total", label: "总量" },
+  { v: "lan", label: "内网" },
+];
 /* 限速浮层(.speed-pop)贴边留白 12px: 比浮层默认 8px(overlay_fit.js::EDGE)多 4px ——
  * FX-08 改就近弹出时的历史值, 无注释也无佐证必须不同; issue 26-10-20-2231 复验时按
  * 行为零变化口径显式命名保留, 夹取走单点显式传参, 确要统一只改这一个常量。 */
@@ -28,6 +34,8 @@ const SPEED_PAD = 12;
  * 展示窗口 24h(服务端只保留最近一轮, 前端按 ts 过滤防"陈年异常"长期占位)。 */
 const GTM_ACK_KEY = "gtm.spike.ack";
 const GTM_ALERT_TTL_MS = 24 * 3600 * 1000;
+/* 状态栏「当前按总量口径」可关闭提示的本机确认键(plan 26-12-20-2238 D6/D27): 不写服务端、不弹模态框。 */
+const CALIBER_HINT_KEY = "autoqb.ui.caliberHintAck";
 
 /* 管理对话框「删除分类/标签」确认文案(S3 批1): 框内句子单点, 回执不再重复正文里的话。
  * 主对象是分类名/标签名, 「影响」警示块只留一句, _mgrRun 的 okDetail 去掉同一句。 */
@@ -101,6 +109,18 @@ window.AQB_DIALOGS = {
     showGtmAlert() {
       const a = this.gtmAlert;
       if (a) this.toast("流量异常", "warn", 8000, { detail: a.full });
+    },
+    /* 顶栏今日流量口径轮换(plan 26-12-20-2238 §03): 默认公网, 点击依次看总量、内网。
+     * 不新增浮层: 悬浮 tooltip 走既有 .aq-tip 委托层, 一次给齐三族数值。 */
+    todayCaliberCycle() {
+      const order = ["wan", "total", "lan"];
+      const i = order.indexOf(this.todayCaliberFamily || "wan");
+      this.todayCaliberFamily = order[(i + 1) % order.length];
+    },
+    /* 状态栏「当前按总量口径」× : 只写本机 localStorage, 不弹模态框、不写服务端 */
+    ackCaliberHint() {
+      this.caliberHintAck = true;
+      try { localStorage.setItem(CALIBER_HINT_KEY, "1"); } catch (e) { /* 存储被禁: 仅本轮隐藏 */ }
     },
     /* ---------------- 遮罩关窗: 判据必须是"按下的那一点也在遮罩上"(2026-10-03 报障) ----------------
      * 旧写法 @click.self 判的是 click 事件的 target, 而 click 由 mousedown 与 mouseup 的
@@ -544,6 +564,49 @@ window.AQB_DIALOGS = {
     todayTraffic() {
       return (this.traffic.periods || []).find((p) => p.period === "day") || null;
     },
+    /* 快照三量段(plan 26-12-20-2238 D11/D27): 旧后端/旧来源无此段 -> null, 顶栏回落 day 行 */
+    trafficCaliber() {
+      const c = (this.traffic || {}).caliber;
+      return c && typeof c === "object" ? c : null;
+    },
+    /* 顶栏今日流量当前显示的族: 默认公网, 点击轮换 总量/内网; 无该族数据时回落按口径聚合的 day 行 */
+    todayCaliberView() {
+      const c = this.trafficCaliber;
+      const fam = this.todayCaliberFamily || "wan";
+      const t = c && c.today ? c.today : null;
+      let up = t ? t[fam + "_up"] : null;
+      let down = t ? t[fam + "_down"] : null;
+      if (fam === "wan" && (up === null || down === null)) {
+        const day = this.todayTraffic;
+        up = day ? day.up : null;
+        down = day ? day.down : null;
+      }
+      if (up === null || down === null) return null;
+      return {
+        family: fam,
+        label: { wan: "公网", total: "总量", lan: "内网" }[fam] || "公网",
+        up, down,
+      };
+    },
+    todayCaliberTip() {
+      const c = this.trafficCaliber;
+      const t = c && c.today ? c.today : null;
+      if (!t) return "点击切换今日流量口径";
+      const f = (n) => (n === null || n === undefined ? "不可用" : this.fmtSize(n));
+      return `总量 上行 ${f(t.total_up)} / 下行 ${f(t.total_down)}；`
+        + `公网 上行 ${f(t.wan_up)} / 下行 ${f(t.wan_down)}；`
+        + `内网 上行 ${f(t.lan_up)} / 下行 ${f(t.lan_down)}（点击切换显示口径）`;
+    },
+    /* 状态栏可关闭提示(不弹模态框): 未启用内外网拆分/按总量口径时常驻一行
+     * 配置口径=total 或跟随口径实际退回总量(fallback / wan_available === false)都提示;
+     * wan_available 为 null 表示旧来源未报该字段, 仅 === false 才算明确无公网。 */
+    caliberHint() {
+      const c = this.trafficCaliber;
+      const total = c && (c.caliber === "total" || c.fallback || c.wan_available === false);
+      if (!total || this.caliberHintAck) return null;
+      try { if (localStorage.getItem(CALIBER_HINT_KEY) === "1") return null; } catch (e) { /* 存储不可用 */ }
+      return "当前按总量口径";
+    },
     /* ---------------- GTM 当日总量虚高告警(计划 26-11-03-1102 S7c / D5) ----------------
      * 数据源: traffic.gtm_anomaly(快照可选段, 来自 GTM /status.last_spike)。**判空矩阵**是
      * 版本兼容与失败降级的单点(旧后端根本没这个键, 旧 GTM 发 null):
@@ -689,8 +752,19 @@ window.AQB_DIALOGS = {
     histGranItems() {
       return HIST_GRAN_ITEMS;
     },
+    histFamilyItems() {
+      return HIST_FAMILY_ITEMS;
+    },
     historyBuckets() {
-      const rows = this.historyData || [];
+      const series = this.historySeries || [];
+      const fam = this.historyFamily || "wan";
+      const rows = series.length
+        ? series.map((r) => {
+          const v = (k, dir) => (r[k] === null || r[k] === undefined
+            ? (fam === "lan" ? 0 : (r[dir] || 0)) : r[k]);
+          return { date: r.date, up: v(fam + "_up", "up"), down: v(fam + "_down", "down") };
+        })
+        : (this.historyData || []);
       if (this.historyGran === "month") {
         const m = new Map();
         for (const r of rows) {

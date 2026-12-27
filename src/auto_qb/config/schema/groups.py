@@ -2,7 +2,16 @@
 from typing import Tuple
 
 from ...infra.versioning import CURRENT_VERSIONS
-from .fields import Field, Group, LOG_LEVELS, NOTIFY_CHANNELS, NOTIFY_LEVELS, RELOCATE_VERIFY_MODES
+from .fields import (
+    Field,
+    Group,
+    LOG_LEVELS,
+    NOTIFY_CHANNELS,
+    NOTIFY_LEVELS,
+    RELOCATE_VERIFY_MODES,
+    TRAFFIC_CALIBERS,
+    TRAFFIC_SOURCE_PROVIDERS,
+)
 from .hr import HR_CHECK_FIELDS
 from .trackers import HR_OUTPUT_FIELDS
 
@@ -678,9 +687,20 @@ GROUPS: Tuple[Group, ...] = (
                         "来源",
                         "enum",
                         default="traffic_monitor",
-                        options=("traffic_monitor", "global_traffic_monitor"),
+                        options=TRAFFIC_SOURCE_PROVIDERS,
                         help="当前生效的数据源: traffic_monitor = 读 Traffic Monitor 的 history_traffic.dat; "
-                        "global_traffic_monitor = 读整机流量监视器工具(gtm)数据目录下的 history_traffic.dat",
+                        "global_traffic_monitor = 读整机流量监视器工具(gtm)数据目录下的 history_traffic.dat; "
+                        "global_traffic_monitor_cpp = 读 gtm-c++ 的 history_traffic.tsv(公网/内网分桶)",
+                    ),
+                    Field(
+                        "caliber",
+                        "自动化口径",
+                        "enum",
+                        default="wan",
+                        options=TRAFFIC_CALIBERS,
+                        help="限速曲线与规则表达式默认跟随的口径(plan 26-12-20-2238 D11): "
+                        "wan = 公网口径(不含内网), 公网数据不可用时退回总量并提示; total = 总量口径。"
+                        "sys.wan_*/sys.total_*/sys.lan_* 指名变量不受本开关影响",
                     ),
                     Field(
                         "traffic_monitor",
@@ -719,6 +739,19 @@ GROUPS: Tuple[Group, ...] = (
                                 "0S = 不冷却; 现事件自带权威累计、零读盘直达补丁今日流量, 无成本可节流 —— "
                                 "保留此键仅为兼容旧配置, 改它不影响任何行为",
                             ),
+                        ),
+                    ),
+                    Field(
+                        "global_traffic_monitor_cpp",
+                        "gtm-c++ 来源",
+                        "object",
+                        show_if=("provider", "global_traffic_monitor_cpp"),
+                        help="provider 为 global_traffic_monitor_cpp 时生效的参数(plan 26-12-20-2238 §03)。"
+                        "数据目录不在这里配 —— 工具自己会在 %LOCALAPPDATA%/global-traffic-monitor-cpp/"
+                        "endpoint.json 报出真实数据目录",
+                        fields=(
+                            Field("tool_dir", "工具目录", "str", default="", help="gtm-c++ 的安装目录"),
+                            Field("tool_exe", "工具可执行文件", "path", default="", help="gtm-c++ 的可执行文件路径"),
                         ),
                     ),
                 ),

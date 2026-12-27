@@ -15,6 +15,7 @@
 昂贵标记(expensive): 有系统调用 / API 调用 / 遍历全库的取值, 求值侧按 ctx 缓存(见 eval.py),
 并靠 and/or 短路避免无谓调用。时间类名字也标昂贵 —— 缓存后同一规则执行内时间一致。
 """
+import logging
 from dataclasses import dataclass, fields as dc_fields
 from datetime import datetime
 from typing import Any, Callable, Dict, Tuple
@@ -22,6 +23,7 @@ from typing import Any, Callable, Dict, Tuple
 from ...config.schema.fields import STATE_ATTRS  # 枚举族单点(issue 26-10-11-0031): 第三份声明已删
 from ...core import curves
 from ...core.traffic_source import paths as traffic_paths
+from ...core.traffic_source.reader import read_source_series
 from ...infra import file_access, utils
 from ...torrents import TorrentRecord
 from ...torrents.compat import _SNAPSHOT_FIELDS
@@ -40,6 +42,9 @@ from .types import (
     result_type,
     type_name,
 )
+
+logger = logging.getLogger(__name__)
+_fallback_warned: set = set()
 
 _SNAPSHOT_SET = frozenset(_SNAPSHOT_FIELDS)
 _PY_KIND = {"str": STR, "int": NUM, "float": NUM, "bool": BOOL}
@@ -179,19 +184,14 @@ def _tracker_names(ctx):
     return frozenset(c.name for c in confs)
 
 
-def _traffic(period: str, index: int):
-    """全局流量口径(数据源 = config.traffic_source 当前生效来源的 dat)
+def _traffic(period: str, index: int, family: str | None = None):
+    """全局流量口径(plan 26-12-20-2238 D11/D12): 取数走读取器单点, 按口径聚合
 
+    family=None: 跟随 `traffic_source.caliber`(wan 默认/total), 窗口内缺该序列时退回总量并提示;
+    family 显式(total/wan/lan): 不受口径影响, 窗口内任一天缺该序列则报错(该规则本轮跳过)。
     WARN: 未配置数据源 -> 报错(该名字被禁用), **不返回 0**: 返回 0 会让「今日上传已达标」
     这类条件在没配数据源时静默成假、在配了但文件不可读时同样失真, 两头都不可接受。
-    取数路径走 `core.traffic_source.paths.dat_path()`(R2/D20 后的唯一入口: provider=traffic_monitor
-    时读配置的 dat_path, provider=global_traffic_monitor 时读工具的发现指针 —— 后者是运行期事实,
-    配置面没有这个键); provider=traffic_monitor 时行为与改动前逐字等价。
     读文件是 I/O -> 标昂贵(按 ctx 缓存), 建议只在低频规则里用。
-
-    总开关(S1/D1, 26-10-17-1737): `traffic_source.enabled=false` 时**前置**显式报错(文案走
-    `unavailable_reason` 的关源分支, 含「已关闭」)—— 优先于曲线段启用判定: 来源停取数就是
-    流量变量不可用的直接原因, 报错要指到总开关而不是曲线功能。
     """
     def get(ctx):
         if not traffic_paths.source_enabled(ctx.config):
@@ -202,12 +202,22 @@ def _traffic(period: str, index: int):
             raise ExprError("数据源未启用: config.global_speed_limit_curve.enabled 为 false")
         if not dat_path:
             raise ExprError(traffic_paths.unavailable_reason(ctx.config))
-        try:
-            with open(dat_path, "r", encoding="utf-8", errors="replace") as f:
-                rows, _bad = curves.parse_history_dat(f.read())
-        except OSError as e:
-            raise ExprError(f"数据源不可读: '{dat_path}': {e}") from e
-        return curves.aggregate(rows, period)[index]
+        rows, _bad, fail = read_source_series(dat_path)
+        if fail is not None:
+            if fail["code"] == "dat_missing":
+                raise ExprError(f"数据源不可读: '{dat_path}': {fail['text'].split(': ', 1)[-1]}")
+            raise ExprError(f"数据源不可用: {fail['text']}")
+        caliber = traffic_paths.caliber(ctx.config)
+        use_family = family or caliber
+        agg = curves.aggregate_series(rows, period, use_family, caliber=caliber, follow_caliber=family is None)
+        if agg.fallback:
+            key = (period, use_family)
+            if key not in _fallback_warned:
+                _fallback_warned.add(key)
+                logger.warning(f"流量口径 {use_family} 在 {period} 窗口内有缺口/不可用, 已退回总量口径并提示")
+        if not agg.available:
+            raise ExprError(f"数据源不可用: {use_family} 序列在 {period} 窗口内存在缺口或不可用, 该规则本轮跳过")
+        return agg.up if index == 0 else agg.down
 
     return get
 
@@ -357,16 +367,31 @@ def _build_name_table() -> Dict[str, NameInfo]:
         "sys.downloading_count", NUM, _count(_pred_state("is_downloading")), expensive=True
     )
     table["sys.seeding_count"] = NameInfo("sys.seeding_count", NUM, _count(_pred_state("is_uploading")), expensive=True)
-    # 全局流量: 依赖配置的数据源(见 GATED_NAMES, 配置期即禁用)
+    # 全局流量: 依赖配置的数据源(见 GATED_NAMES, 配置期即禁用); 现有四名跟随 caliber
     table["sys.upload_today"] = NameInfo(
-        "sys.upload_today", NUM, _traffic("day", 0), expensive=True, help="全局今日上传(需 traffic_source)"
+        "sys.upload_today", NUM, _traffic("day", 0), expensive=True, help="全局今日上传(跟随自动化口径)"
     )
     table["sys.download_today"] = NameInfo(
-        "sys.download_today", NUM, _traffic("day", 1), expensive=True, help="全局今日下载(需 traffic_source)"
+        "sys.download_today", NUM, _traffic("day", 1), expensive=True, help="全局今日下载(跟随自动化口径)"
     )
     table["sys.upload_month"] = NameInfo(
-        "sys.upload_month", NUM, _traffic("month", 0), expensive=True, help="全局本月上传(需 traffic_source)"
+        "sys.upload_month", NUM, _traffic("month", 0), expensive=True, help="全局本月上传(跟随自动化口径)"
     )
+    table["sys.download_month"] = NameInfo(
+        "sys.download_month", NUM, _traffic("month", 1), expensive=True, help="全局本月下载(跟随自动化口径)"
+    )
+    # 指名三族 × 今日/本月 × 上下行(plan 26-12-20-2238 D11): 不受口径影响, 缺序列报错跳过
+    for family in curves.SERIES_FAMILIES:
+        for period, suffix, period_cn in (("day", "today", "今日"), ("month", "month", "本月")):
+            for direction, index, dir_cn in (("upload", 0, "上传"), ("download", 1, "下载")):
+                name = f"sys.{family}_{direction}_{suffix}"
+                table[name] = NameInfo(
+                    name,
+                    NUM,
+                    _traffic(period, index, family=family),
+                    expensive=True,
+                    help=f"{family} 口径{period_cn}{dir_cn}(需 traffic_source)",
+                )
     # 依赖 qB server_state: 未同步即不可用(报错, 不返回假 0)
     for name, key, kind in (
         ("sys.dl_speed", "dl_info_speed", NUM),
@@ -452,7 +477,14 @@ def validate(node) -> None:
 # ---------- 数据源门控(配置期禁用) ----------
 
 # 需要"配置了数据源"才可用的名字: 没配 = 该名字禁用(配置期即拒绝, 见 config/validation/rules.py)
-GATED_NAMES = frozenset({"sys.upload_today", "sys.download_today", "sys.upload_month"})
+GATED_NAMES = frozenset(
+    {"sys.upload_today", "sys.download_today", "sys.upload_month", "sys.download_month"} | {
+        f"sys.{family}_{direction}_{period}"
+        for family in curves.SERIES_FAMILIES
+        for period in ("today", "month")
+        for direction in ("upload", "download")
+    }
+)
 
 
 def used_names(node) -> set:

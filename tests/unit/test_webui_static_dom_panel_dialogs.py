@@ -1845,7 +1845,8 @@ def test_frontend_busy_skeleton_single_point():
     assert dlg.count("this._mgrRun(") == 5, "dialogs.js _mgrRun 接线数漂了(mgr CRUD 应为 5 处)"
     assert dlg.count("this._panelLoad(") == 5, "dialogs.js _panelLoad 接线数漂了(面板加载应为 5 处)"
     assert dlg.count("this._postWaitCmd(") == 4, "dialogs.js _postWaitCmd 接线数漂了(POST+waitCmd 应为 4 处)"
-    assert hub.count("this._panelLoad(") == 5, "config_hub.js _panelLoad 接线数漂了(tm 族 4 处 + 一键导入 1 处)"
+    # 26-12-20-2238 §03: gtm-c++ 采集服务动作与 GTM 历史导入各 +1 处, 均走同一骨架
+    assert hub.count("this._panelLoad(") == 7, "config_hub.js _panelLoad 接线数漂了(tm 族 4 处 + 一键导入 1 处 + gtm-c++ 2 处)"
     # 3. finally 复位保底必须住在单点里(收编动机: 漏 finally 的症状是面板永久转圈)
     m = re.search(r"async _mgrRun\(fn, okMsg, errMsg, okDetail\) \{.*?\n    \},", dlg, re.S)
     assert m and "this.mgrBusy = false" in m.group(0), "_mgrRun 必须 finally 复位 mgrBusy"

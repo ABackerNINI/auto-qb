@@ -48,6 +48,12 @@ class ConfigMixin:
         trigger: str = "notify",
         up_bytes=None,
         down_bytes=None,
+        wan_up_bytes=None,
+        wan_down_bytes=None,
+        lan_up_bytes=None,
+        lan_down_bytes=None,
+        wan_available=None,
+        gap_count=0,
     ):
         """WEB UI 命令: 流量来源刷新(计划 26-10-16-0541 S7 接收面; 26-10-21 事件零读盘补丁)
 
@@ -77,7 +83,19 @@ class ConfigMixin:
         """
         mod = self.host.get("traffic_snapshot")
         if up_bytes is not None and down_bytes is not None and day:
-            patched = bool(mod is not None and mod.publish_event(day, up_bytes, down_bytes))
+            patched = bool(
+                mod is not None and mod.publish_event(
+                    day,
+                    up_bytes,
+                    down_bytes,
+                    wan_up=wan_up_bytes,
+                    wan_down=wan_down_bytes,
+                    lan_up=lan_up_bytes,
+                    lan_down=lan_down_bytes,
+                    wan_available=wan_available,
+                    gap_count=gap_count,
+                )
+            )
             logger.debug(f"WEB UI | 监视器事件补丁今日流量: 事件 #{event_id}({day}), "
                          f"状态={'已补丁' if patched else '未变化(高水位钳制)'}")
             return

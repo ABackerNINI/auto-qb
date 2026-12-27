@@ -45,6 +45,11 @@ logger = logging.getLogger(__name__)
 POINTER_DIR_NAME = "global-traffic-monitor"
 ENDPOINT_FILE_NAME = "endpoint.json"
 
+#: gtm-c++ 指针与工具常量(plan 26-12-20-2238 §03 D20/D23): 镜像 C++ 侧
+#: tools/global-traffic-monitor-cpp/src/orchestrator/paths.cpp 与 bin/win-x64/manifest.json
+CPP_POINTER_DIR_NAME = "global-traffic-monitor-cpp"
+CPP_EXE_NAME = "global-traffic-monitor-cpp.exe"
+
 #: 指针格式版本(plan §05): 读到未知值只告警不猜字段(D6) —— 不改写、不臆断
 ENDPOINT_SCHEMA = 1
 
@@ -60,6 +65,8 @@ CLAIM_LAUNCHER_POSIX = "claim.sh"
 
 #: 工具根目录的仓库内默认位置(D10 2): tool_dir 留空时的兜底(源码态)
 _DEFAULT_TOOL_DIR_PARTS = ("tools", "global-traffic-monitor")
+#: gtm-c++ 仓库内默认目录(源码态)
+_CPP_DEFAULT_TOOL_DIR_PARTS = ("tools", "global-traffic-monitor-cpp")
 
 #: 启动器文件名(D19): 工具侧唯一知道「怎么起」的地方; Windows 用 .cmd, 其余用 .sh
 _LAUNCHER_WINDOWS = "launch.cmd"
@@ -117,9 +124,20 @@ def endpoint_path() -> str:
     return os.path.join(pointer_dir(), ENDPOINT_FILE_NAME)
 
 
-def default_tool_dir() -> str:
+def cpp_pointer_dir() -> str:
+    """gtm-c++ 发现指针所在的用户级目录(%LOCALAPPDATA%/global-traffic-monitor-cpp/)"""
+    return os.path.join(_platform_data_home(), CPP_POINTER_DIR_NAME)
+
+
+def cpp_endpoint_path() -> str:
+    """gtm-c++ 发现指针 endpoint.json 的绝对路径; 测试按需 monkeypatch 本函数重定向"""
+    return os.path.join(cpp_pointer_dir(), ENDPOINT_FILE_NAME)
+
+
+def default_tool_dir(cpp: bool = False) -> str:
     """仓库内工具默认安装目录(D10 2): tool_dir 留空时的兜底(源码态 <仓库根>/tools/...)"""
-    return str(Path(__file__).resolve().parents[4].joinpath(*_DEFAULT_TOOL_DIR_PARTS))
+    parts = _CPP_DEFAULT_TOOL_DIR_PARTS if cpp else _DEFAULT_TOOL_DIR_PARTS
+    return str(Path(__file__).resolve().parents[4].joinpath(*parts))
 
 
 @dataclass(frozen=True)
@@ -143,15 +161,16 @@ class LaunchTarget:
     label: str
 
 
-def read_pointer() -> Optional[dict]:
+def read_pointer(path: Optional[str] = None) -> Optional[dict]:
     """读指针载荷; 指针缺失 -> None, 读/解析失败只告警并当缺席"""
+    target = path or endpoint_path()
     try:
-        with open(endpoint_path(), "r", encoding="utf-8") as f:
+        with open(target, "r", encoding="utf-8") as f:
             return json.load(f)
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as e:
-        logger.warning(f"读取全局流量监视器指针失败({endpoint_path()}): {e}")
+        logger.warning(f"读取全局流量监视器指针失败({target}): {e}")
         return None
 
 
@@ -286,21 +305,19 @@ def parse_pointer(payload: Any) -> Optional[ToolEndpoint]:
     )
 
 
-def discover() -> Optional[ToolEndpoint]:
+def discover(path: Optional[str] = None) -> Optional[ToolEndpoint]:
     """只读指针(不探活) -> 端点或 None"""
-    return parse_pointer(read_pointer())
+    return parse_pointer(read_pointer(path))
 
 
-def probe(timeout: float = PROBE_TIMEOUT_S) -> Optional[ToolEndpoint]:
-    """读指针 + 探活(D7): 可达(200) -> 端点, 否则 None(残留指针不算就绪)
+def discover_cpp() -> Optional[ToolEndpoint]:
+    """只读 gtm-c++ 指针(不探活) -> 端点或 None"""
+    return discover(cpp_endpoint_path())
 
-    发送前过密钥归属闸(_send_allowed): 指针被改写时 token_path 指向的本地文件内容
-    不得作为凭据外发(issue 26-11-07-0527), 拒绝轮按「指针缺席」处理。
-    """
-    ep = discover()
-    if ep is None:
-        return None
-    if not _send_allowed(ep):
+
+def _probe_endpoint(ep: Optional[ToolEndpoint], timeout: float) -> Optional[ToolEndpoint]:
+    """探活单点: 密钥归属闸 + GET /status 200(issue 26-11-07-0527)"""
+    if ep is None or not _send_allowed(ep):
         return None
     # 延迟 import: tool_client 顶层要 import 本模块(订阅编排), 顶层互引会成环
     from ...webui.tool_client import ToolUnreachable, call_tool, read_token
@@ -313,6 +330,16 @@ def probe(timeout: float = PROBE_TIMEOUT_S) -> Optional[ToolEndpoint]:
     except ToolUnreachable:
         return None
     return ep if code == 200 else None
+
+
+def probe(timeout: float = PROBE_TIMEOUT_S) -> Optional[ToolEndpoint]:
+    """读指针 + 探活(D7): 可达(200) -> 端点, 否则 None(残留指针不算就绪)"""
+    return _probe_endpoint(discover(), timeout)
+
+
+def probe_cpp(timeout: float = PROBE_TIMEOUT_S) -> Optional[ToolEndpoint]:
+    """gtm-c++ 指针 + 探活(复用 parse_pointer/_send_allowed/call_tool 全链路)"""
+    return _probe_endpoint(discover(cpp_endpoint_path()), timeout)
 
 
 def fetch_last_spike(timeout: float = SPIKE_TIMEOUT_S) -> tuple[bool, Optional[dict]]:
@@ -350,21 +377,40 @@ def fetch_last_spike(timeout: float = SPIKE_TIMEOUT_S) -> tuple[bool, Optional[d
     return True, (spike if isinstance(spike, dict) else None)
 
 
-def resolve_launch_target(conf: Any) -> Optional[LaunchTarget]:
+def _is_cpp_provider(conf: Any) -> bool:
+    """配置是否指向 gtm-c++ 来源(plan 26-12-20-2238 D4/D20)
+
+    兼容完整 Config / 完整 traffic_source 段(订阅器与路由的现行入参) / dict 形态,
+    与 `resolve_launch_target` 同口径 —— 只看 provider, 不假定入参一定是顶层 Config。
+    """
+    ts = getattr(conf, "traffic_source", conf)
+    provider = ts.get("provider") if isinstance(ts, dict) else getattr(ts, "provider", "")
+    return str(provider or "").strip() == "global_traffic_monitor_cpp"
+
+
+def resolve_launch_target(conf: Any, cpp: bool = False) -> Optional[LaunchTarget]:
     """D10 拉起解析顺序 -> 目标或 None(未安装)
 
     1. `tool_exe` 非空且存在 -> 直接执行该可执行文件(显式覆盖 / 编译态逃生门);
     2. 否则 `tool_dir`(空 = 仓库内默认目录)里的 D19 启动器;
     3. 两者都找不到 -> None(UI 报「未安装」并引导写 tool_exe)。
 
+    gtm-c++ 是 Windows-only(D3): 非 Windows 上该来源值合法但按未安装降级, 不拉起任何进程。
     auto-qb **不拼 uv、不认识入口名与子命令** —— 那些全部沉在工具侧启动器里(D19)。
     """
-    exe = str(getattr(conf, "tool_exe", "") or "").strip()
+    if cpp and not is_windows():
+        return None
+    # 兼容三种入参形态: 完整 Config / 完整 traffic_source 段(订阅器与路由的现行入参) /
+    # 旧全局流量监视器子段(存量单测与直调方)。按 cpp 取对应子块, 都不是就退回 conf 本身。
+    ts = getattr(conf, "traffic_source", conf)
+    sub = getattr(ts, "global_traffic_monitor_cpp" if cpp else "global_traffic_monitor", None)
+    source = sub if sub is not None else conf
+    exe = str(getattr(source, "tool_exe", "") or "").strip()
     if exe:
         exe = os.path.abspath(os.path.expanduser(exe))
         if os.path.isfile(exe):
             return LaunchTarget(exe, True, "tool_exe 指定的可执行文件")
-    tool_dir = str(getattr(conf, "tool_dir", "") or "").strip() or default_tool_dir()
+    tool_dir = str(getattr(source, "tool_dir", "") or "").strip() or default_tool_dir(cpp)
     launcher = os.path.join(os.path.expanduser(tool_dir), _LAUNCHER_WINDOWS if is_windows() else _LAUNCHER_POSIX)
     if os.path.isfile(launcher):
         return LaunchTarget(launcher, False, f"工具侧启动器({os.path.basename(launcher)})")
@@ -542,7 +588,8 @@ class TrafficSourceAgent:
         if enabled is False:  # 只有显式 False 才停(与 paths.source_enabled 的 `is not False` 同族恒等判据)
             return None
         now = self._clock()
-        ep = probe(PROBE_TIMEOUT_S)
+        cpp = _is_cpp_provider(conf)
+        ep = probe_cpp(PROBE_TIMEOUT_S) if cpp else probe(PROBE_TIMEOUT_S)
         if ep is not None:
             self._pending_until = 0.0
             self._clear_error()
@@ -557,7 +604,7 @@ class TrafficSourceAgent:
             return None
         if now < self._retry_after:  # 退避中
             return None
-        target = resolve_launch_target(conf)
+        target = resolve_launch_target(conf, cpp=True) if cpp else resolve_launch_target(conf)
         if target is None:
             self._fail_reason = "未安装: 工具目录与可执行文件都解析不到"
             self._retry_after = now + RELAUNCH_BACKOFF_S
@@ -594,7 +641,8 @@ class TrafficSourceAgent:
 
     def status(self, conf: Any) -> dict:
         """状态区五态(plan §05): ready / launching / launch_failed / not_running / not_installed"""
-        ep = probe(PROBE_TIMEOUT_S)
+        cpp = _is_cpp_provider(conf)
+        ep = probe_cpp(PROBE_TIMEOUT_S) if cpp else probe(PROBE_TIMEOUT_S)
         now = self._clock()
         base = {
             "endpoint": ep,
@@ -610,8 +658,11 @@ class TrafficSourceAgent:
         }
         if ep is not None:
             return {**base, "state": "ready"}
-        if resolve_launch_target(conf) is None:
-            return {**base, "state": "not_installed", "error": self._fail_reason}
+        if (resolve_launch_target(conf, cpp=True) if cpp else resolve_launch_target(conf)) is None:
+            err = self._fail_reason
+            if cpp and not is_windows():
+                err = "gtm-c++ 仅支持 Windows x64; 当前平台按未安装降级"
+            return {**base, "state": "not_installed", "error": err}
         if now < self._pending_until:
             return {**base, "state": "launching", "retry_s": self._pending_until - now}
         if self._fail_reason and now < self._retry_after:

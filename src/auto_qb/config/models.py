@@ -512,6 +512,17 @@ class GlobalTrafficMonitorSourceConfig:
 
 
 @dataclass
+class GlobalTrafficMonitorCppSourceConfig:
+    """traffic_source.global_traffic_monitor_cpp: gtm-c++ 来源参数(plan 26-12-20-2238 §03)
+
+    tool_dir / tool_exe: 工具安装位置与启动目标; 数据目录由工具指针
+      %LOCALAPPDATA%/global-traffic-monitor-cpp/endpoint.json 报出, 配置里不存副本。
+    """
+    tool_dir: str = ""
+    tool_exe: str = ""
+
+
+@dataclass
 class TrafficSourceConfig:
     """全局流量来源(顶层 traffic_source 段, 计划 26-10-17-0339 S15/D1; 26-10-17-1737 S1 总开关)
 
@@ -537,9 +548,13 @@ class TrafficSourceConfig:
 
     enabled: bool = True
     provider: str = "traffic_monitor"
+    caliber: str = "wan"
     refresh_interval: float = 600.0
     traffic_monitor: TrafficMonitorSourceConfig = field(default_factory=TrafficMonitorSourceConfig)
     global_traffic_monitor: GlobalTrafficMonitorSourceConfig = field(default_factory=GlobalTrafficMonitorSourceConfig)
+    global_traffic_monitor_cpp: GlobalTrafficMonitorCppSourceConfig = field(
+        default_factory=GlobalTrafficMonitorCppSourceConfig
+    )
 
 
 @dataclass(frozen=True)

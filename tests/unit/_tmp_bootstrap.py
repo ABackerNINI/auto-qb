@@ -97,6 +97,9 @@ r"""测试临时目录自举 + 写重型测试互斥锁(计划 26-11-02-0657)。
 - tests/unit/test_visual_markers_editor.py: 计划 26-12-16-0230 S1 + 26-12-23-1850 D20 编辑器写路径契约 + 静态接线/node 电池 (定制面板配置结构与写盘契约、图标白名单选择器与槽位回落预览、偏好/接线守阵)
 - tests/unit/test_visual_markers_render.py: 计划 26-12-16-0230 S2 + 26-12-23-1850 D20 渲染引擎守阵 node 电池 + 静态接线 (判定纯函数 matchRow/matchGroup/fill/tipText、compile icon 白名单与槽位回落、mixin vmkMapReload/memo/band 偏好、四皮肤 --vmk-* 令牌名集与层序规则、e2e visual-markers.spec.mjs 四皮肤行底色/叠加态/五主题现读)
 - tests/unit/test_visual_markers_menu.py: 计划 26-12-16-0230 S3 + 26-12-23-1850 D20 行右键「标识」子菜单守阵 node 电池 + 静态接线 (子项含 tag/category 两类源与 vmk-cat id/空态/切换方向 tag add-remove + category set_category 先建后设与全员同分类清除不 POST/多选批量/单组 keys/在途重复点 no-op/D20 预置专属与槽位回落图标、注册表三支父项+mixin+四皮肤装载序、e2e visual-markers-quickmark.spec.mjs)
+- tests/unit/test_gtm_cpp_integration_backend.py: 计划 26-12-20-2238 §03 + 阶段 E 评审 F4/F7–F12 与 r2 F16/F17/F19 后端契约 (配置 round-trip/校验空 caliber 兜底、指针与 tsv/dat 读取三族口径、规则变量门控、快照与曲线 DayRow 缺口告警、notify 新四键与 _hw 不污染、/collector 与 /import 代理、订阅器/状态路由 cpp provider、traffic_source 段入参 cpp 判定、month 严格窗口、_hw 按 (day, caliber) 分桶)
+- tools/global-traffic-monitor-cpp/scripts/functional_selfcheck.py: 阶段 E 评审 F15 独立 collector_check 代理契约 (install|upgrade|uninstall 202/400/501 与 HTTPException(400))
+- tests/unit/test_webui_static_r4_dialogs.py + test_webui_static_r4_config_hub.py (改动既有文件): 阶段 E 评审 F13/F14 与 r2 F20/F21 node 电池 (三族历史桶按方向回落/caliberHint fallback 消警/loadHistory 接线落账三族列、采集服务卡七类状态标记与按钮禁用矩阵/tmCppCollectorAction 与 tmGtmImport 成功失败回执/tmLoad provider 联动与 tmCaliberRow 字段项)
 """
 from __future__ import annotations
 

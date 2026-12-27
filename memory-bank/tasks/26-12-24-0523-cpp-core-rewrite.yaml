@@ -548,5 +548,10 @@ events:
   step: ''
   from: ''
   to: 'acceptance 性能攻坚立独立子专题 cpp-acceptance-perf(计划 memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html, 八步骤): 四项未达标硬指标(RSS / api-state p95 / 稳态 CPU / 规则吞吐)的根因诊断、方案评估与批次计划见该计划; acceptance 步骤保持 blocked, 性能部分由子任务推进; 诊断中入池两条计划外问题(订阅者异常隔离偏差、nlohmann 依赖精简)'
+- time: 2026-12-27 12:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按交接 §4.4 在 26-12-24-0523-plan-cpp-core-rewrite.html 与 gtm-cpp 计划间各补一行互相说明: 前者 O2 否决 OpenCppCoverage 仅适用于 src-cpp 自身取舍, gtm-cpp 计划 D17 仍要求 CI 补装 OpenCppCoverage'
 hold: ''
-checksum: 8779cded53f7bd465a72d3edd825203e3081e4701f1f9cf65aeed63d701d3cf3
+checksum: 27a2079034267725dc90d28a0c55396fb838f540f05ae96e7c4edc2adad46ac1

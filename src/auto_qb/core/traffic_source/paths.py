@@ -35,6 +35,9 @@ from . import agent
 #: 工具历史流量文件名(跨包契约): 与 tools/global-traffic-monitor/src/gtm/storage.py 同源
 DAT_FILE_NAME = "history_traffic.dat"
 
+#: gtm-c++ 历史流量文件名(跨包契约): 与 tools/global-traffic-monitor-cpp/src/common/day_series.hpp 同源
+CPP_DAT_FILE_NAME = "history_traffic.tsv"
+
 
 def _traffic_source(config: Any) -> Optional[object]:
     """取 traffic_source 段; 缺段(桩配置/老调用方) -> None(按"未配置"处理, 不抛)"""
@@ -68,33 +71,50 @@ def tool_dat_path() -> str:
     return os.path.join(data_dir, DAT_FILE_NAME) if data_dir else ""
 
 
+def cpp_dat_path() -> str:
+    """gtm-c++ 来源的日序列路径: 发现指针里的 data_dir + history_traffic.tsv; 缺指针 -> "" """
+    ep = agent.discover_cpp()
+    data_dir = str(getattr(ep, "data_dir", "") or "").strip() if ep else ""
+    return os.path.join(data_dir, CPP_DAT_FILE_NAME) if data_dir else ""
+
+
+def caliber(config: Any) -> str:
+    """自动化口径(plan 26-12-20-2238 D11): wan(默认) / total, 与 schema.fields 同源"""
+    ts = _traffic_source(config)
+    return str(getattr(ts, "caliber", "") or "wan").strip() or "wan"
+
+
 def dat_path(config: Any) -> str:
-    """当前生效来源的 dat 文件路径(空 = 取不到; 调用方决定报错口径) —— 取数唯一入口
+    """当前生效来源的 dat/tsv 文件路径(空 = 取不到; 调用方决定报错口径) —— 取数唯一入口
 
     总开关关闭(S1/D1)优先于 provider 分支: 关源即停取数, 指针在不在都不读。
     """
     if not source_enabled(config):
         return ""
-    if _provider(config) == "global_traffic_monitor":
+    provider = _provider(config)
+    if provider == "global_traffic_monitor":
         return tool_dat_path()
+    if provider == "global_traffic_monitor_cpp":
+        return cpp_dat_path()
     ts = _traffic_source(config)
     tm = getattr(ts, "traffic_monitor", None)
     return str(getattr(tm, "dat_path", "") or "").strip()
 
 
 def source_signature(config: Any) -> tuple:
-    """来源身份指纹 `(enabled, provider, traffic_monitor.dat_path)` —— 「切源即刷新」判定单点
+    """来源身份指纹 `(enabled, provider, caliber, traffic_monitor.dat_path)` —— 「切源即刷新」判定单点
 
     用途(计划 26-10-17-1737 S8): 热重载**前后各算一次**, 不等即说明「用户在换来源」, 立刻投递
     一次历史流量刷新, 不必等下一个曲线 interval。
 
     !只取**配置事实**, 不把 `dat_path(config)` 的解析结果算进来: 工具来源的路径是运行期事实
     (发现指针的内容随时可被工具改写), 两次读之间可能变 —— 算进来会让「保存任何无关配置」偶发
-    触发刷新, 判定也不再可复现。文件 <-> 工具互切已由 provider 这一位覆盖。
+    触发刷新, 判定也不再可复现。    文件 <-> 工具互切已由 provider 这一位覆盖; 仅切 wan/total 口径也需触发一次刷新
+    (评审 E r2 F18), 故 caliber 同样入签名。
     """
     ts = _traffic_source(config)
     tm = getattr(ts, "traffic_monitor", None)
-    return (source_enabled(config), _provider(config), str(getattr(tm, "dat_path", "") or "").strip())
+    return (source_enabled(config), _provider(config), caliber(config), str(getattr(tm, "dat_path", "") or "").strip())
 
 
 def unavailable_reason(config: Any) -> str:
@@ -107,9 +127,16 @@ def unavailable_reason(config: Any) -> str:
     if not source_enabled(config):
         return ("流量来源已关闭: config.traffic_source.enabled=false —— 曲线/规则表达式/工具订阅"
                 "已停止取数; 到设置页「流量与限速」→「数据来源」重新启用总开关即可恢复")
-    if _provider(config) == "global_traffic_monitor":
+    provider = _provider(config)
+    if provider == "global_traffic_monitor":
         return (
             "数据源不可得: 全局流量监视器未在运行(发现指针 endpoint.json 缺失或未报出数据目录), "
             "取不到 history_traffic.dat 路径 —— 到设置页「流量与限速」→「数据来源」看工具状态, 或点「立即拉起」"
+        )
+    if provider == "global_traffic_monitor_cpp":
+        return (
+            "数据源不可得: gtm-c++ 未在运行(指针 %LOCALAPPDATA%/global-traffic-monitor-cpp/endpoint.json "
+            "缺失或未报出数据目录), 取不到 history_traffic.tsv 路径 —— 到设置页「流量与限速」→「数据来源」"
+            "看工具状态, 或点「立即拉起」(非 Windows 上该来源按未安装降级)"
         )
     return "数据源未配置: 需要 config.traffic_source.traffic_monitor.dat_path"

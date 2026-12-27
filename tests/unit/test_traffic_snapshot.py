@@ -524,7 +524,7 @@ def test_publish_event_no_regress_after_higher_file_read(tmp_path):
     assert mod.publish_event(today.isoformat(), 100, 200) is False, "偏低 catch-up 事件不发布"
     rows = {r["period"]: (r["up"], r["down"]) for r in mgr.web.traffic_view["periods"]}
     assert rows["day"] == (4096, 5120), "低事件不许把 day 行刷回更小值(修复前 -> (100, 200))"
-    assert mod._hw == {today.isoformat(): (4096, 5120)}, "读盘当日值已回种 _hw(事件钳制源不缺位)"
+    assert mod._hw == {(today.isoformat(), "wan"): (4096, 5120)}, "读盘当日值已回种 _hw(事件钳制源不缺位)"
 
 
 def test_publish_source_seeds_hw_survives_stale_clear(tmp_path):
@@ -559,20 +559,20 @@ def test_publish_event_cross_midnight_row_trusted_only_after_today_publish(tmp_p
     mgr = _mgr(tmp_path)
     mod = _mod(mgr)
     mod.publish_event(day1.isoformat(), 8000, 9000)  # 昨日(day1)事件: 立水位 + 视图 day 行
-    assert mod._hw == {day1.isoformat(): (8000, 9000)}
+    assert mod._hw == {(day1.isoformat(), "wan"): (8000, 9000)}
     _today[0] = day2  # 跨午夜: 视图 day 行仍是昨日总值, _hw 无今日键, 新一天首次 refresh 未发生
 
     assert mod.publish_event(day2.isoformat(), 100, 200) is True  # 偏低 catch-up 事件
     rows = {r["period"]: (r["up"], r["down"]) for r in mgr.web.traffic_view["periods"]}
     assert rows["day"] == (100, 200), "事件按当日小值发布(修复前被昨日行钳住不发布)"
-    assert mod._hw == {day2.isoformat(): (100, 200)}, "_hw[今天] 不被昨日总值污染(修复前 = (8000, 9000))"
+    assert mod._hw == {(day2.isoformat(), "wan"): (100, 200)}, "_hw[今天] 不被昨日总值污染(修复前 = (8000, 9000))"
 
     # 读盘回种弧: dat 今日行小值 —— 回种 max(dat, _hw) 不得固化昨日污染(dat KB 粒度, 取 1024 整倍数)
     mgr.config.traffic_source.traffic_monitor.dat_path = write_dat(tmp_path, [(day1, 8000, 9000), (day2, 2048, 3072)])
     assert mod.refresh() is True
     rows = {r["period"]: (r["up"], r["down"]) for r in mgr.web.traffic_view["periods"]}
     assert rows["day"] == (2048, 3072), "回种取 dat 当日值(修复前被污染 _hw 钳成 (8000, 9000))"
-    assert mod._hw == {day2.isoformat(): (2048, 3072)}
+    assert mod._hw == {(day2.isoformat(), "wan"): (2048, 3072)}
 
 
 def test_publish_event_ignores_non_today_and_source_off(tmp_path):

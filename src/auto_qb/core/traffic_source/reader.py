@@ -25,12 +25,13 @@ CODE_DAT_EMPTY = "dat_empty"
 CODE_SOURCE_MISSING = "source_missing"
 
 
-def read_source_rows(dat_path: str) -> Tuple[List[curves.HistoryRow], int, Optional[dict]]:
-    """读流量数据源(dat, 路径由调用方从 core.traffic_source.paths.dat_path() 取) ->
-    (按日行, 无法解析行数, 失败 | None)
+def read_source_series(dat_path: str) -> Tuple[List[curves.DayRow], int, Optional[dict]]:
+    """读流量数据源(dat 或 gtm-c++ 的 tsv) -> (按日 DayRow 列表, 坏行数, 失败 | None)
 
-    失败判据只有两条: 读不到文件(OSError) / 有文件但无有效记录。两条都**不抛异常** ——
-    调用方在数据不可用时一律「保留上一轮生效值 + 显式报不可用」, 不是崩溃退出。
+    格式由扩展名/首行模式判定: `.tsv` 或 `# schema=` 前缀走 parse_history_tsv, 其余走
+    parse_history_dat(两列 dat 行转成仅总量可用的 DayRow)。失败判据: 读不到文件(OSError) /
+    有文件但无有效记录 / 模式版本过高。两条都不抛异常 —— 调用方在数据不可用时一律
+    「保留上一轮生效值 + 显式报不可用」, 不是崩溃退出。
     """
     try:
         with open(dat_path, "r", encoding="utf-8", errors="ignore") as f:
@@ -41,14 +42,38 @@ def read_source_rows(dat_path: str) -> Tuple[List[curves.HistoryRow], int, Optio
             "text": f"流量数据读取失败: {e}",
             "log": f"读取流量数据失败({dat_path}): {e}",
         }
-    rows, bad = curves.parse_history_dat(text)
-    if not rows:
-        return [], bad, {
+    is_tsv = dat_path.lower().endswith(".tsv") or text.lstrip().startswith("# schema=")
+    if is_tsv:
+        rows, bad, meta = curves.parse_history_tsv(text)
+        fail = None
+        if meta["error"]:
+            fail = {
+                "code": CODE_DAT_EMPTY,
+                "text": f"流量数据源格式不可用: {meta['error']}",
+                "log": f"流量数据源格式不可用({dat_path}): {meta['error']}",
+            }
+    else:
+        legacy, bad = curves.parse_history_dat(text)
+        rows = curves.legacy_rows_to_day_rows(legacy)
+        fail = None
+    if not rows and fail is None:
+        fail = {
             "code": CODE_DAT_EMPTY,
             "text": "流量数据无有效记录",
             "log": f"流量数据无有效记录({dat_path})",
         }
-    return rows, bad, None
+    return rows, bad, fail
 
 
-__all__ = ["CODE_DAT_EMPTY", "CODE_DAT_MISSING", "CODE_SOURCE_MISSING", "read_source_rows"]
+def read_source_rows(dat_path: str) -> Tuple[List[curves.HistoryRow], int, Optional[dict]]:
+    """读流量数据源 -> (按日 (date, up, down) 总字节行, 坏行数, 失败 | None)
+
+    兼容既有两列调用方; 内容统一经 `read_source_series` 单点解析, 总量列按
+    「缺失记 0」投影(口径判定请用 read_source_series + curves.aggregate_series)。
+    """
+    rows, bad, fail = read_source_series(dat_path)
+    legacy = [(r.date, int(r.total_up or 0), int(r.total_down or 0)) for r in rows]
+    return legacy, bad, fail
+
+
+__all__ = ["CODE_DAT_EMPTY", "CODE_DAT_MISSING", "CODE_SOURCE_MISSING", "read_source_rows", "read_source_series"]

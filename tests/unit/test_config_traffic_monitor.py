@@ -37,6 +37,7 @@ import yaml
 from auto_qb.config.loaders import load_traffic_source_config
 from auto_qb.config.models import Config, TrafficSourceConfig
 from auto_qb.config.validation import (
+    KNOWN_TRAFFIC_SOURCE_CPP_KEYS,
     KNOWN_TRAFFIC_SOURCE_KEYS,
     KNOWN_TRAFFIC_SOURCE_TM_KEYS,
     KNOWN_TRAFFIC_SOURCE_TOOL_KEYS,
@@ -61,14 +62,21 @@ def test_validate_absent_section_ok():
 def test_validate_unknown_key_rejected():
     errs = _errors({"provider": "traffic_monitor", "traffic_monitor": {"dat_path": "/x.dat"}, "bogus": "1"})
     assert any("未知键" in e and "bogus" in e for e in errs), errs
-    # 已知键集合与 schema 单点一致(顶层 5 键 + TM 1 键 + 工具 3 键)
-    # 顶层 5 键含 26-10-17-0339 S1 的 enabled 总开关(停取数/停订阅/停拉起)
-    # 与 26-10-18-0813 A3 的 refresh_interval(来源侧刷新节奏, 与曲线 interval 解绑)
+    # 已知键集合与 schema 单点一致(顶层 7 键 + TM 1 键 + 工具 3 键 + gtm-c++ 2 键)
+    # 顶层含 26-10-17-0339 S1 的 enabled 总开关(停取数/停订阅/停拉起)、
+    # 26-10-18-0813 A3 的 refresh_interval、26-12-20-2238 §03 的 caliber 与 cpp 来源块
     assert KNOWN_TRAFFIC_SOURCE_KEYS == {
-        "enabled", "provider", "refresh_interval", "traffic_monitor", "global_traffic_monitor"
+        "enabled",
+        "provider",
+        "caliber",
+        "refresh_interval",
+        "traffic_monitor",
+        "global_traffic_monitor",
+        "global_traffic_monitor_cpp",
     }
     assert KNOWN_TRAFFIC_SOURCE_TM_KEYS == {"dat_path"}
     assert KNOWN_TRAFFIC_SOURCE_TOOL_KEYS == {"tool_dir", "tool_exe", "notify_cooldown_s"}
+    assert KNOWN_TRAFFIC_SOURCE_CPP_KEYS == {"tool_dir", "tool_exe"}
 
 
 def test_validate_provider_enum():

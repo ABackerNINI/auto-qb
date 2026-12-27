@@ -36,9 +36,16 @@ from ..traffic_source import paths as traffic_paths
 
 if TYPE_CHECKING:
     from ...config import Config
-from ..traffic_source.reader import CODE_SOURCE_MISSING, read_source_rows
+from ..traffic_source import reader as source_reader
+from ..traffic_source.reader import CODE_SOURCE_MISSING
 
 logger = logging.getLogger(__name__)
+
+
+def read_source_rows(dat_path: str):
+    """模块级读取单点(测试可 patch): 返回 DayRow 列表(兼容旧三元组桩)"""
+    return source_reader.read_source_series(dat_path)
+
 
 MODULE_NAME = "traffic_snapshot"
 
@@ -102,21 +109,98 @@ def _limit_state_of(view: dict) -> str:
     return str(((view.get("limit") or {}).get("state")) or LIMIT_OK)
 
 
-def _history_rows(rows: Sequence[curves.HistoryRow]) -> List[dict]:
-    """dat 行 -> 历史流量快照行(按日升序): Web 端经 /api/traffic/history 读取
+def _as_day_rows(rows: Sequence[Any]) -> List[curves.DayRow]:
+    """兼容 legacy 三元组与 gtm-c++ DayRow 两种行形态"""
+    out = []
+    for r in rows:
+        if isinstance(r, curves.DayRow):
+            out.append(r)
+        else:
+            out.append(curves.DayRow(date=r[0], total_up=r[1], total_down=r[2]))
+    return out
+
+
+def _caliber_bundle(rows: Sequence[curves.DayRow], today: date, caliber: str) -> dict:
+    """三量 + 口径 + 可用性 + 缺口计数快照段(plan 26-12-20-2238 §03 D11/D27)"""
+    by_day = {r.date: r for r in rows}
+    today_row = by_day.get(today)
+    day_agg = curves.aggregate_series(rows, "day", caliber, today, caliber=caliber)
+    month_agg = curves.aggregate_series(rows, "month", caliber, today, caliber=caliber)
+    wan_available = any(r.wan_up is not None and r.wan_down is not None for r in rows)
+    series = []
+    for r in rows:
+        agg = curves.aggregate_series([r], "day", caliber, r.date, caliber=caliber)
+        series.append(
+            {
+                "date": r.date.isoformat(),
+                "up": agg.up,
+                "down": agg.down,
+                "total_up": r.total_up,
+                "total_down": r.total_down,
+                "wan_up": r.wan_up,
+                "wan_down": r.wan_down,
+                "lan_up": r.lan_up,
+                "lan_down": r.lan_down,
+                "gap_count": r.gap_count,
+                "gap_seconds": r.gap_seconds,
+                "imported": r.imported,
+                "wan_unavailable": r.wan_unavailable,
+            }
+        )
+    return {
+        "caliber": caliber,
+        "wan_available": wan_available,
+        "fallback": bool(day_agg.fallback or month_agg.fallback),
+        "gap_count": int(today_row.gap_count) if today_row else 0,
+        "gap_seconds": float(today_row.gap_seconds) if today_row else 0.0,
+        "today":
+            {
+                "total_up": today_row.total_up if today_row else None,
+                "total_down": today_row.total_down if today_row else None,
+                "wan_up": today_row.wan_up if today_row else None,
+                "wan_down": today_row.wan_down if today_row else None,
+                "lan_up": today_row.lan_up if today_row else None,
+                "lan_down": today_row.lan_down if today_row else None,
+                "caliber": day_agg.family,
+                "fallback": bool(day_agg.fallback),
+                "available": bool(day_agg.available),
+            },
+        "series": series,
+    }
+
+
+def _history_rows(rows: Sequence[Any], caliber: str = "wan", today: date | None = None) -> List[dict]:
+    """dat/tsv 行 -> 历史流量快照行(按日升序): Web 端经 /api/traffic/history 读取
 
     历史行**不进轮询响应**(A5: /api/status·/api/state 用 public_traffic_view 摘掉), 几百行
     每轮回传是纯浪费; 弹层打开/快照 ts 变化时走专用端点。
     """
-    return [{"date": d.isoformat(), "up": up, "down": down} for d, up, down in rows]
+    out = []
+    for r in _as_day_rows(rows):
+        agg = curves.aggregate_series([r], "day", caliber, r.date, caliber=caliber)
+        out.append({
+            "date": r.date.isoformat(),
+            "up": int(agg.up or 0),
+            "down": int(agg.down or 0),
+        })
+    return out
 
 
-def _period_rows(rows: Sequence[curves.HistoryRow], today: date) -> List[dict]:
-    """来源侧固定发布 day + month 两行(单位: 字节)"""
+def _project_caliber(rows: Sequence[curves.DayRow], caliber: str) -> List[curves.DayRow]:
+    """口径=total 时把总量投到 wan 列, 兼容既有 _period_rows(rows, today) 两参契约"""
+    if caliber != "total":
+        return list(rows)
+    from dataclasses import replace
+    return [replace(r, wan_up=r.total_up, wan_down=r.total_down) for r in rows]
+
+
+def _period_rows(rows: Sequence[Any], today: date, caliber: str = "wan") -> List[dict]:
+    """来源侧固定发布 day + month 两行(按口径, 单位: 字节)"""
+    rich = _as_day_rows(rows)
     out: List[dict] = []
     for period, label in PERIODS:
-        up, down = curves.aggregate(list(rows), period, today)
-        out.append({"period": period, "label": label, "up": up, "down": down})
+        agg = curves.aggregate_series(rich, period, caliber, today, caliber=caliber)
+        out.append({"period": period, "label": label, "up": int(agg.up or 0), "down": int(agg.down or 0)})
     return out
 
 
@@ -250,19 +334,27 @@ class TrafficSnapshotModule(BaseModule):
                 logger.warning(f"流量快照 | {reason}")
             self.publish_source([], SOURCE_STALE, [{"dir": "", "code": CODE_SOURCE_MISSING, "text": reason}])
             return False
+        caliber = traffic_paths.caliber(self._ctx.config)
         rows, bad, fail = read_source_rows(dat_path)
         if fail is not None:
             logger.warning(f"流量快照 | {fail['log']}")
-            self.publish_source([], SOURCE_STALE, [{"dir": "", "code": fail["code"], "text": fail["text"]}])
+            self.publish_source(
+                [], SOURCE_STALE, [{
+                    "dir": "",
+                    "code": fail["code"],
+                    "text": fail["text"]
+                }], caliber=caliber
+            )
             return False
         if bad:
             logger.warning(f"流量快照 | 流量数据 {bad} 行无法解析已跳过({dat_path})")
-        self.publish_source(rows, SOURCE_OK)
+        self.publish_source(rows, SOURCE_OK, caliber=caliber)
         today = date.today().isoformat()
-        day = next((r for r in rows if r[0].isoformat() == today), None)
+        rich_rows = _as_day_rows(rows)
+        day = next((r for r in rich_rows if r.date.isoformat() == today), None)
         # DEBUG: 定时任务与通知链路共用 refresh(), 大流量日通知刷新可达数百次 —— INFO 会刷屏
         # (26-10-18 用户要求降级); 读盘失败/坏行两条 WARNING 不降, 异常仍要响亮。
-        logger.debug(f"流量快照 | 发布历史流量: {len(rows)} 行" + (f", 今日 上传 {day[1]}B/下载 {day[2]}B" if day else ""))
+        logger.debug(f"流量快照 | 发布历史流量: {len(rows)} 行" + (f", 今日 上传 {day.total_up}B/下载 {day.total_down}B" if day else ""))
         return True
 
     def _refresh_anomaly(self) -> None:
@@ -282,7 +374,19 @@ class TrafficSnapshotModule(BaseModule):
             return
         self.publish_anomaly(spike)
 
-    def publish_event(self, day: str, up: Optional[int], down: Optional[int]) -> bool:
+    def publish_event(
+        self,
+        day: str,
+        up: Optional[int],
+        down: Optional[int],
+        *,
+        wan_up: Optional[int] = None,
+        wan_down: Optional[int] = None,
+        lan_up: Optional[int] = None,
+        lan_down: Optional[int] = None,
+        wan_available: Optional[bool] = None,
+        gap_count: int = 0,
+    ) -> bool:
         """事件载荷补丁(26-10-21): **零读盘**, 只把当日累计写进 periods 的 day 行
 
         gtm 阈值事件六键自带当日权威累计(up_bytes/down_bytes; 工具推送前已强制落盘, dat 与
@@ -307,18 +411,29 @@ class TrafficSnapshotModule(BaseModule):
             return False
         view = dict(self._ctx.web.traffic_view or {})
         periods = [dict(row) for row in (view.get("periods") or [])]
+        caliber_view = dict(view.get("caliber") or {})
         row = next((r for r in periods if r.get("period") == "day"), None)
-        hw_up, hw_down = self._hw.get(today, (0, 0))
-        if row is not None and today in self._hw:
+        # 生效口径必须在取 `_hw`、写 periods day 行之前定好(评审 E F2/F19): gtm-c++ 事件的
+        # up/down 是总量, 只有配置口径=wan 且事件带 wan_up/wan_down 非 None 时 pill 与高水位
+        # 才用公网值; 否则用总量, 配置 wan 但公网不可用(缺 wan 值)时保留 fallback=True。
+        # 既有 gtm 六键事件(无 wan 字段)走总量分支, 行为完全不变。
+        caliber = traffic_paths.caliber(self._ctx.config)
+        # 高水位按 (day, caliber) 分桶: 当天先 total 后切 wan 时总量水位不得钳住公网事件值
+        # (评审 E r2 F19); `self._hw = {key: ...}` 保持按日/口径清零。
+        hw_key = (today, caliber)
+        hw_up, hw_down = self._hw.get(hw_key, (0, 0))
+        if row is not None and hw_key in self._hw:
             # 行值只在「今天已有过发布」时可信: 视图 day 行无日期归属, 进程跨午夜且新一天
             # 首次 refresh 未发生时它仍是昨日总值 —— 此时偏低 catch-up 事件(恰常在午夜后
             # 到达, 载荷 = 当日小累计)若被它钳制, 会按昨日总值发布且 `_hw[今天]` 被写成正
             # 日总值, 读盘回种 max(dat, _hw) 再固化污染(今日 pill 全天虚高)。两条发布路径
-            # 各自写 `_hw[今天]` 键, 键在即今天有过发布。
+            # 各自写 `_hw[今天, 口径]` 键, 键在即今天/该口径有过发布。
             hw_up = max(hw_up, int(row.get("up") or 0))
             hw_down = max(hw_down, int(row.get("down") or 0))
-        new_up, new_down = max(int(up), hw_up), max(int(down), hw_down)
-        self._hw = {today: (new_up, new_down)}
+        use_wan = caliber == "wan" and wan_up is not None and wan_down is not None
+        eff_up, eff_down = (int(wan_up), int(wan_down)) if use_wan else (int(up), int(down))
+        new_up, new_down = max(eff_up, hw_up), max(eff_down, hw_down)
+        self._hw = {hw_key: (new_up, new_down)}
         if row is None:
             # 冷启动后首个事件先于任何文件读盘: 建 day 行(month 行等首次读盘补上,
             # 前端按 period 取行, 缺 month 不渲染本月对照, 不影响 pill)
@@ -327,16 +442,51 @@ class TrafficSnapshotModule(BaseModule):
         else:
             changed = (row.get("up"), row.get("down")) != (new_up, new_down)
             row["up"], row["down"] = new_up, new_down
+        has_cpp_fields = any(
+            v is not None for v in (wan_up, wan_down, lan_up, lan_down, wan_available)
+        ) or gap_count > 0
+        if caliber_view and has_cpp_fields:
+            old_caliber = dict(caliber_view)
+            caliber_view["gap_count"] = int(gap_count)
+            if wan_available is not None:
+                caliber_view["wan_available"] = bool(wan_available)
+            today_bundle = dict(caliber_view.get("today") or {})
+            old_today = dict(today_bundle)
+            today_bundle["caliber"] = caliber
+            # 三量段与事件载荷同步: 总量取 up/down, 公网/内网取对应列(有才补丁)
+            if up is not None:
+                today_bundle["total_up"] = up
+            if down is not None:
+                today_bundle["total_down"] = down
+            if wan_up is not None:
+                today_bundle["wan_up"] = wan_up
+            if wan_down is not None:
+                today_bundle["wan_down"] = wan_down
+            if lan_up is not None:
+                today_bundle["lan_up"] = lan_up
+            if lan_down is not None:
+                today_bundle["lan_down"] = lan_down
+            if use_wan:
+                caliber_view["fallback"] = False
+                today_bundle["fallback"] = False
+            today_bundle["available"] = True
+            caliber_view["today"] = today_bundle
+            if caliber_view != old_caliber or today_bundle != old_today:
+                changed = True
         if not changed:
             return False
-        self._publish(periods=periods)
+        self._publish(periods=periods, caliber=caliber_view or None)
         logger.debug(f"流量快照 | 事件补丁今日流量({today}): 上传 {new_up}B/下载 {new_down}B(零读盘)")
         return True
 
     # ---------- 段级发布 API(D10: 全模块唯一改动 traffic_view 的入口) ----------
 
     def publish_source(
-        self, rows: Sequence[curves.HistoryRow], state: str = SOURCE_OK, reasons: Iterable[dict] = ()
+        self,
+        rows: Sequence[Any],
+        state: str = SOURCE_OK,
+        reasons: Iterable[dict] = (),
+        caliber: str = "wan",
     ) -> None:
         """写来源段: ts / date / source / periods / history —— **保留旧 limit 段**
 
@@ -350,21 +500,25 @@ class TrafficSnapshotModule(BaseModule):
         或偏低)不缺位。stale/off 分支不钳: 清空/归零是它们的语义。
         """
         today = date.today()
-        periods = _period_rows(rows, today)
+        rich = _as_day_rows(rows)
+        periods = _period_rows(_project_caliber(rich, caliber), today)
+        caliber_bundle = _caliber_bundle(rich, today, caliber) if state == SOURCE_OK else None
         if state == SOURCE_OK:
             row = next((r for r in periods if r["period"] == "day"), None)
             if row is not None:
-                hw = self._hw.get(today.isoformat(), (0, 0))
+                hw_key = (today.isoformat(), caliber)
+                hw = self._hw.get(hw_key, (0, 0))
                 clamped = (max(row["up"], hw[0]), max(row["down"], hw[1]))
                 row["up"], row["down"] = clamped
-                self._hw = {today.isoformat(): clamped}  # 回种 + 按日清零(与 publish_event 同款)
+                self._hw = {hw_key: clamped}  # 回种 + 按日/口径清零(与 publish_event 同款)
         self._publish(
             source={
                 "state": state,
                 "reasons": list(reasons)
             },
             periods=periods,
-            history=_history_rows(rows),
+            history=_history_rows(rich, caliber, today),
+            caliber=caliber_bundle,
         )
 
     def publish_anomaly(self, spike: Optional[dict]) -> None:
@@ -406,6 +560,7 @@ class TrafficSnapshotModule(BaseModule):
             },
             periods=[],
             history=[],
+            caliber=None,
             limit=_limit_segment(state=LIMIT_DISABLED),
             **{ANOMALY_KEY: None},
         )

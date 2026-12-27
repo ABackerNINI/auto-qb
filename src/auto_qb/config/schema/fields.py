@@ -322,3 +322,8 @@ STATE_ATTRS = ("is_downloading", "is_uploading", "is_complete", "is_checking", "
 # W5/G11 起**声明源 = registry 动作条目的 deleted_ok**(兼容声明进条目), 本表冻结为
 # 双跑对账基准(test_registry_derived 钉住派生 == 本表); 消费面走 registry 派生访问器。
 DELETED_ALLOWED_ACTIONS = ("print_torrent_details", )
+
+# 流量来源与自动化口径(plan 26-12-20-2238 §03 D11/D13): 取值域单点在 schema.fields,
+# validation/sections 与 schema/groups 引用同一对象(与其余枚举族同纪律)。
+TRAFFIC_SOURCE_PROVIDERS = ("traffic_monitor", "global_traffic_monitor", "global_traffic_monitor_cpp")
+TRAFFIC_CALIBERS = ("wan", "total")

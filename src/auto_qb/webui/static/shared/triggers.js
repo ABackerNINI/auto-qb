@@ -337,6 +337,14 @@ const TRIGGER_DEFS = {
       "scope": "none", "why": "全局流量来源: 以本安装重登记为正主(计划 26-10-20-1316 §03 D4/D5): 人工易主唯一通道, 有界前台跑工具侧 claim 启动器, 作用于外部工具进程与选中无关"
     },
     {
+      "file": "config_hub.js", "fn": "tmCppCollectorAction", "ep": "/api/traffic/monitor/collector",
+      "scope": "none", "why": "gtm-c++ 采集服务启用/升级/卸载代理(计划 26-12-20-2238 §03): 按钮显式触发, 提权由工具侧弹管理员确认, 与选中无关"
+    },
+    {
+      "file": "config_hub.js", "fn": "tmGtmImport", "ep": "/api/traffic/monitor/import",
+      "scope": "none", "why": "从 GTM 一次性导入历史日到 gtm-c++(计划 26-12-20-2238 §03 D13): 设置页按钮显式触发, 与选中无关"
+    },
+    {
       "file": "transfer_targets.js", "fn": "ttTest", "ep": "/api/transfer/test",
       "scope": "none", "why": "设置页种子转移目标的连通性探测(计划 26-10-31-0306 W1/T5): 面板动作按目标名发给后端, 与选中/锚点无关"
     },

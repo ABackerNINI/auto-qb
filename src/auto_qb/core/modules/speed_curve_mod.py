@@ -44,9 +44,16 @@ from ..state import prune_day_keys
 from ..taskqueue import REQUEUE, Task
 from ..traffic_source import paths as traffic_paths
 from .traffic_snapshot_mod import TrafficSnapshotModule
-from ..traffic_source.reader import CODE_SOURCE_MISSING, read_source_rows
+from ..traffic_source import reader as source_reader
+from ..traffic_source.reader import CODE_SOURCE_MISSING
 
 logger = logging.getLogger(__name__)
+
+
+def read_source_rows(dat_path: str):
+    """模块级读取单点(测试可 patch): 返回 DayRow 列表(兼容旧三元组桩)"""
+    return source_reader.read_source_series(dat_path)
+
 
 _CN_DIGITS = "零一二三四五六七八九"
 
@@ -194,7 +201,7 @@ class SpeedCurveModule(BaseModule):
                 logger.warning(f"限速曲线 | {reason}, 本轮不动")
             self._publish_limit("stale", reasons=[{"dir": "", "code": CODE_SOURCE_MISSING, "text": reason}])
             return REQUEUE
-        rows, bad, fail = read_source_rows(dat_path)
+        raw_rows, bad, fail = read_source_rows(dat_path)
         if fail is not None:
             logger.warning(f"限速曲线 | {fail['log']}, 本轮不动")
             self._publish_limit("stale", reasons=[{"dir": "", "code": fail["code"], "text": fail["text"]}])
@@ -202,13 +209,23 @@ class SpeedCurveModule(BaseModule):
         if bad:
             logger.warning(f"限速曲线 | 流量数据 {bad} 行无法解析已跳过({dat_path})")
 
-        # 2. 逐曲线聚合 + 查档(累计字节 -> 该方向档位限速); 各 period 聚合值保留供统计日志
+        # 2. 逐曲线按口径聚合 + 查档(累计字节 -> 该方向档位限速); 窗口内缺该序列退回总量并提示
         today = date.today()
+        caliber = traffic_paths.caliber(self._ctx.config)
+        rows = [
+            r if isinstance(r, curves.DayRow) else curves.DayRow(date=r[0], total_up=r[1], total_down=r[2])
+            for r in raw_rows
+        ]
         up_speeds: List[int] = []
         down_speeds: List[int] = []
         period_stats: List[Tuple[str, int, int]] = []  # (归一化 period, 上传字节, 下载字节)
+        warned_fallback = False
         for pc in conf.curves:
-            up_bytes, down_bytes = curves.aggregate(rows, pc.period, today)
+            agg = curves.aggregate_series(rows, pc.period, caliber, today, caliber=caliber)
+            if agg.fallback and not warned_fallback:
+                warned_fallback = True
+                logger.warning(f"限速曲线 | 口径 {caliber} 在 {pc.period} 窗口内有缺口/不可用, 已退回总量口径并提示")
+            up_bytes, down_bytes = int(agg.up or 0), int(agg.down or 0)
             period_stats.append((pc.period, up_bytes, down_bytes))
             if pc.upload_points:
                 up_speeds.append(curves.curve_speed(up_bytes, pc.upload_points))

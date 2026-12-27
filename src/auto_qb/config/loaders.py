@@ -20,6 +20,7 @@ from .models import (
     DownloadFuseConfig,
     FsConfig,
     GlobalSpeedLimitCurve,
+    GlobalTrafficMonitorCppSourceConfig,
     GlobalTrafficMonitorSourceConfig,
     GroupingConfig,
     HRRule,
@@ -614,14 +615,23 @@ def load_traffic_source_config(spec: Any) -> TrafficSourceConfig:
         # 裸 0 = 不冷却(校验侧特判放行, issue 26-11-08-0703): 解析同口径走 _parse_time_bare_zero_ok
         notify_cooldown_s=_tool("notify_cooldown_s", _parse_time_bare_zero_ok),
     )
+    cpp_spec = spec.get("global_traffic_monitor_cpp")
+    cpp_d = GlobalTrafficMonitorCppSourceConfig()
+    global_traffic_monitor_cpp = GlobalTrafficMonitorCppSourceConfig(
+        tool_dir=_get(cpp_spec, "tool_dir", cpp_d.tool_dir) if isinstance(cpp_spec, dict) else cpp_d.tool_dir,
+        tool_exe=_get(cpp_spec, "tool_exe", cpp_d.tool_exe) if isinstance(cpp_spec, dict) else cpp_d.tool_exe,
+    )
     # provider 缺省/留空 = traffic_monitor(与校验同口径; 去空白后再兜底)
     provider = str(spec.get("provider") or "").strip() or d.provider
+    caliber = str(spec.get("caliber") or "").strip() or d.caliber
     return TrafficSourceConfig(
         enabled=enabled,
         provider=provider,
+        caliber=caliber,
         refresh_interval=refresh_interval,
         traffic_monitor=traffic_monitor,
         global_traffic_monitor=global_traffic_monitor,
+        global_traffic_monitor_cpp=global_traffic_monitor_cpp,
     )
 
 

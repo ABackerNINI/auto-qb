@@ -1286,7 +1286,12 @@ def test_api_traffic_history_endpoint(web_env):
     """/api/traffic/history: 透出限速曲线任务发布的按日 history; 未启用时返回空数组"""
     mgr, client = web_env
     auth = {"Authorization": f"Bearer {mgr.web.token}"}
-    assert client.get("/api/traffic/history", headers=auth).json() == {"state": "disabled", "history": []}
+    assert client.get("/api/traffic/history", headers=auth).json() == {
+        "state": "disabled",
+        "history": [],
+        "caliber": "wan",
+        "series": [],
+    }
     mgr.web.traffic_view = {
         "state": "ok",
         "history": [{
@@ -1297,6 +1302,7 @@ def test_api_traffic_history_endpoint(web_env):
     }
     data = client.get("/api/traffic/history", headers=auth).json()
     assert data["state"] == "ok" and data["history"][0]["date"] == "2026-09-14"
+    assert data["caliber"] == "wan" and data["series"] == []
 
 
 def test_frontend_window_source_kind_descriptor_parameterized():

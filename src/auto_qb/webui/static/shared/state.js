@@ -76,6 +76,13 @@ window.AQB_STATE = {
         claimErr: "",              // 重登记被拒/失败原因(工具侧输出原样转述)
         claimNote: null,           // 让位/被拒注记(deferred.json; D7 工具侧书写, auto-qb 只读展示)
         advancedOpen: false,    // 「工具参数(高级)」折叠态
+        provider: "",           // 当前 traffic_source.provider(状态端点回显, 驱动 gtm-c++ 卡片)
+        collectorBusy: "",      // gtm-c++ 采集服务动作在途(install/upgrade/uninstall)
+        collectorMsg: "",       // gtm-c++ 采集服务动作回执
+        collectorErr: "",       // gtm-c++ 采集服务动作失败原因
+        importBusy: false,      // 从 GTM 导入历史日在途
+        importMsg: "",          // 导入回执
+        importErr: "",          // 导入失败原因
         // (有界轮询的代际守卫已随轮询骨架上提: polling.js 句柄表 _polls, 同名先停后起)
         pick: { open: false, loading: false, error: "", path: "", parent: "", dirs: [], name: "" },
       },
@@ -385,11 +392,16 @@ window.AQB_STATE = {
       // 历史流量弹层(今日流量面板入口; 数据源 /api/traffic/history, 按日原始行)
       historyOpen: false,
       historyGran: "day",     // day | month | year
+      historyFamily: "wan",   // wan | total | lan(默认公网; gtm-c++ 三族逐日行可用时切换)
       historyData: [],
+      historySeries: [],      // gtm-c++ 三族逐日行(来自 /api/traffic/history.series)
+      historyCaliber: "wan",  // 后端快照的配置口径
       historyState: "disabled",  // 后端快照态(26-10-17-1737 S1): off = 来源总开关关闭(空态文案据此区分)
       historyLoading: false,
       historyError: "",
       histHoverIdx: -1,       // 悬停柱桶索引(-1 = 无)
+      todayCaliberFamily: "wan", // 顶栏今日流量口径轮换: wan(默认) | total | lan
+      caliberHintAck: false,  // 状态栏「当前按总量口径」本机已关闭(localStorage, 不弹模态框)
       // qB 口径流量图 · 全局挂点(P5a, plan 26-10-03-0946 §07; 数据源 /api/traffic/qb/global,
       // 时序速率, 响应三域同形 { points, totals, meta }; 组件在 qb_traffic_chart.js)。
       // 2026-10-04: 三挂点并入底部详情抽屉(开合 = drawer.open + drawer.kind === "traffic"

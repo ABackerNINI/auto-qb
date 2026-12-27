@@ -38,6 +38,11 @@
   开窗强制重取 /api/speed/mode 并回填主备两组)、openSpeedDialog 旧入口薄包装、closeSpeedDialog 复位、
   submitSpeedDialog 双分支(双成功关窗 + speedOverride 清空重取 / 主速成功备用失败留窗重试并按新
   快照回填)、主速空表单 speedOvReady 闸零投递留窗
+- test_gtm_cpp_caliber_pure_battery: 评审 E F13/F1/F5 —— 三族历史桶与 null 按方向回落、月/年聚合、
+  today 口径轮换与公网 null 回落、caliberHint 退回总量展示与本机消警
+- test_gtm_cpp_load_history_wiring_battery: 评审 E r2 F21 —— loadHistory 以 /api/traffic/history 的
+  {history, series, caliber} 打桩, 断言 historySeries/historyCaliber/historyData/historyState 落账,
+  且 historyBuckets 真消费三族列(null 按方向回落)
 
 加载口径: dialogs 域经 webui_helpers.bundle_file("dialogs.js") 聚合(根 + dialogs_meta.js +
 dialogs_history.js 清单序, 与四套皮肤 index.html 装载序一致), eval 后方法经 window.AQB_DIALOGS
@@ -781,6 +786,170 @@ _NODE_CAT_PATH_BODY = r"""
 """
 _NODE_CAT_PATH_PROBE = _COMMON_PRELUDE + _NODE_CAT_PATH_BODY
 
+# 评审 E F13/F1/F5: 口径纯函数行为电池(三族切换 / null 按方向回落 / today 轮换 / caliberHint) -------
+_NODE_CALIBER_BODY = r"""
+(async () => {
+  const store = new Map();
+  global.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    clear: () => store.clear(),
+  };
+  // 每行含后端按口径聚合的 up/down(caliber=wan) 与三族列; 12-26 是缺口回落总量日
+  const series = [
+    { date: "2026-12-25", up: 60, down: 120, total_up: 100, total_down: 200, wan_up: 60, wan_down: 120, lan_up: 40, lan_down: 80 },
+    { date: "2026-12-26", up: 500, down: 800, total_up: 500, total_down: 800, wan_up: null, wan_down: null, lan_up: null, lan_down: null },
+    { date: "2026-12-27", up: 180, down: 240, total_up: 300, total_down: 400, wan_up: 180, wan_down: 240, lan_up: 120, lan_down: 160 },
+  ];
+  function mk(over) {
+    const vm = mkVm(Object.assign({
+      historySeries: series, historyData: [], historyFamily: "wan", historyGran: "day",
+      todayCaliberFamily: "wan", caliberHintAck: false,
+      traffic: {
+        periods: [{ period: "day", label: "今日", up: 1000, down: 2000 }],
+        caliber: {
+          caliber: "wan", fallback: false, wan_available: true, gap_count: 0,
+          today: {
+            total_up: 1000, total_down: 2000, wan_up: 600, wan_down: 1200,
+            lan_up: 400, lan_down: 800, caliber: "wan", fallback: false, available: true,
+          },
+        },
+      },
+    }, over || {}));
+    vm.fmtSize = (n) => String(n) + "B";
+    for (const k of ["trafficCaliber", "todayTraffic", "todayCaliberView", "todayCaliberTip", "caliberHint",
+                     "historyBuckets", "historyMax", "historySummary"]) {
+      Object.defineProperty(vm, k, { get() { return C[k].call(vm); }, configurable: true });
+    }
+    return vm;
+  }
+  const J = (v) => JSON.stringify(v);
+  const pairList = (vm) => vm.historyBuckets.map((b) => [b.up, b.down]);
+
+  // ---- 历史图三族切换与 null 按方向回落(F1: down 不再误用 r.up) ----
+  const vWan = mk({ historyFamily: "wan" });
+  ok("historyBuckets wan: 缺失列按方向回落 r.up/r.down, 下行不画成上行",
+     J(pairList(vWan)) === J([[60, 120], [500, 800], [180, 240]]));
+  ok("historyBuckets: 天档标签 MM-DD / tip 原日期",
+     vWan.historyBuckets[0].label === "12-25" && vWan.historyBuckets[0].tip === "2026-12-25");
+  const vTotal = mk({ historyFamily: "total" });
+  ok("historyBuckets total: 总量列齐全",
+     J(pairList(vTotal)) === J([[100, 200], [500, 800], [300, 400]]));
+  const vLan = mk({ historyFamily: "lan" });
+  ok("historyBuckets lan: 缺失列按 0 回落(内网未启用不猜总量)",
+     J(pairList(vLan)) === J([[40, 80], [0, 0], [120, 160]]));
+  const vMonth = mk({ historyFamily: "wan", historyGran: "month" });
+  ok("historyBuckets month: 按月聚合 wan 三行",
+     J(vMonth.historyBuckets) === J([{ label: "26-12", tip: "2026-12", up: 740, down: 1160 }]));
+  const vYear = mk({ historyFamily: "wan", historyGran: "year" });
+  ok("historyBuckets year: 按年聚合",
+     J(vYear.historyBuckets) === J([{ label: "2026", tip: "2026 年", up: 740, down: 1160 }]));
+  ok("historyMax / historySummary 与天档桶同源",
+     vWan.historyMax === 800 && J(vWan.historySummary) === J({ up: 740, down: 1160, peak: 1300, avg: 1900 / 3 }));
+  const vLegacy = mk({ historySeries: [], historyData: [{ date: "2026-12-25", up: 11, down: 22 }] });
+  ok("historyBuckets: 无 historySeries 回落 historyData",
+     J(vLegacy.historyBuckets) === J([{ label: "12-25", tip: "2026-12-25", up: 11, down: 22 }]));
+
+  // ---- 顶栏今日流量口径轮换与公网 null 回落 ----
+  const vToday = mk();
+  ok("todayCaliberView 默认 wan", J(vToday.todayCaliberView) === J({ family: "wan", label: "公网", up: 600, down: 1200 }));
+  D.todayCaliberCycle.call(vToday);
+  ok("todayCaliberCycle: wan -> total", J(vToday.todayCaliberView) === J({ family: "total", label: "总量", up: 1000, down: 2000 }));
+  D.todayCaliberCycle.call(vToday);
+  ok("todayCaliberCycle: total -> lan", J(vToday.todayCaliberView) === J({ family: "lan", label: "内网", up: 400, down: 800 }));
+  D.todayCaliberCycle.call(vToday);
+  ok("todayCaliberCycle: lan -> wan 闭环", vToday.todayCaliberFamily === "wan" && vToday.todayCaliberView.up === 600);
+  ok("todayCaliberTip 三族一屏给齐", vToday.todayCaliberTip.includes("总量 上行") &&
+     vToday.todayCaliberTip.includes("公网 上行") && vToday.todayCaliberTip.includes("内网 上行"));
+  vToday.traffic.caliber.today.wan_up = null;
+  vToday.traffic.caliber.today.wan_down = null;
+  ok("todayCaliberView wan 缺列回落 day 行",
+     J(vToday.todayCaliberView) === J({ family: "wan", label: "公网", up: 1000, down: 2000 }));
+  ok("todayCaliberTip 缺列标不可用", vToday.todayCaliberTip.includes("不可用"));
+  vToday.todayCaliberFamily = "lan";
+  vToday.traffic.caliber.today.lan_up = null;
+  ok("todayCaliberView lan 缺列不回落 day 行(返回 null)", vToday.todayCaliberView === null);
+
+  // ---- caliberHint: fallback / wan_available === false 展示与本机消警(F5) ----
+  const vHint = mk();
+  ok("caliberHint: 口径 wan 且公网可用 -> 无提示", vHint.caliberHint === null);
+  vHint.traffic.caliber.fallback = true;
+  ok("caliberHint: fallback=true 展示总量口径提示", vHint.caliberHint === "当前按总量口径");
+  vHint.traffic.caliber.fallback = false;
+  vHint.traffic.caliber.wan_available = false;
+  ok("caliberHint: wan_available===false 展示提示", vHint.caliberHint === "当前按总量口径");
+  vHint.traffic.caliber.wan_available = null;
+  ok("caliberHint: wan_available===null(旧来源)不算明确无公网", vHint.caliberHint === null);
+  vHint.traffic.caliber.caliber = "total";
+  ok("caliberHint: caliber===total 展示提示", vHint.caliberHint === "当前按总量口径");
+  D.ackCaliberHint.call(vHint);
+  ok("ackCaliberHint: 本机确认后隐藏并写 localStorage", vHint.caliberHint === null &&
+     localStorage.getItem("autoqb.ui.caliberHintAck") === "1");
+  const vFresh = mk({ traffic: { caliber: { caliber: "wan", fallback: true, wan_available: false } } });
+  ok("caliberHint: 本机消警跨实例生效", vFresh.caliberHint === null);
+  localStorage.clear();
+  ok("caliberHint: 清掉本机标记后提示恢复", vFresh.caliberHint === "当前按总量口径");
+
+  process.stdout.write(JSON.stringify({
+    title: "caliberPure",
+    ok: checks.filter((c) => c[1]).length, total: checks.length,
+    failed: checks.filter((c) => !c[1]).map((c) => c[0]),
+  }) + "\n");
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+_NODE_CALIBER_PROBE = _COMMON_PRELUDE + _NODE_CALIBER_BODY
+
+# 评审 E r2 F21: loadHistory 接线 —— /api/traffic/history -> historySeries/historyCaliber -> historyBuckets
+_NODE_LOAD_HISTORY_BODY = r"""
+(async () => {
+  const J = (v) => JSON.stringify(v);
+  const series = [
+    { date: "2026-12-25", up: 60, down: 120, total_up: 100, total_down: 200, wan_up: 60, wan_down: 120, lan_up: 40, lan_down: 80 },
+    { date: "2026-12-26", up: 500, down: 800, total_up: 500, total_down: 800, wan_up: null, wan_down: null, lan_up: null, lan_down: null },
+    { date: "2026-12-27", up: 180, down: 240, total_up: 300, total_down: 400, wan_up: 180, wan_down: 240, lan_up: 120, lan_down: 160 },
+  ];
+  const history = [{ date: "2026-12-25", up: 100, down: 200 }];
+  const vm = mkVm({
+    historyLoading: true, historyError: "旧错误", historyData: [], historySeries: [],
+    historyCaliber: "wan", historyState: "disabled", historyFamily: "wan", historyGran: "day",
+  });
+  vm.api = async (url, opt) => {
+    vm.apiLog.push((opt && opt.method || "GET") + " " + url);
+    return { history: history, series: series, caliber: "total", state: "ok" };
+  };
+  vm.fmtSize = (n) => String(n) + "B";
+  Object.defineProperty(vm, "historyBuckets", { get() { return C.historyBuckets.call(vm); }, configurable: true });
+
+  await D.loadHistory.call(vm);
+  ok("loadHistory 只打 /api/traffic/history", J(vm.apiLog) === J(["GET /api/traffic/history"]));
+  ok("historyLoading 复位 + historyError 清空", vm.historyLoading === false && vm.historyError === "");
+  ok("historyData/historySeries/historyCaliber/historyState 落账",
+     vm.historyData === history && vm.historySeries === series &&
+     vm.historyCaliber === "total" && vm.historyState === "ok");
+  vm.historyFamily = "wan";
+  ok("historyBuckets wan 消费三族列(null 按方向回落 r.up/r.down)",
+     J(vm.historyBuckets.map((b) => [b.up, b.down])) === J([[60, 120], [500, 800], [180, 240]]));
+  vm.historyFamily = "total";
+  ok("historyBuckets total 消费总量列",
+     J(vm.historyBuckets.map((b) => [b.up, b.down])) === J([[100, 200], [500, 800], [300, 400]]));
+  vm.historyFamily = "lan";
+  ok("historyBuckets lan 消费内网列(缺失列回落 0)",
+     J(vm.historyBuckets.map((b) => [b.up, b.down])) === J([[40, 80], [0, 0], [120, 160]]));
+  // 缺 series/caliber 的旧来源响应: 回落 historyData + 默认 wan, 不炸
+  vm.api = async () => ({ history: history, state: "ok" });
+  await D.loadHistory.call(vm);
+  ok("loadHistory 旧来源无 series/caliber 回落", vm.historySeries.length === 0 &&
+     vm.historyCaliber === "wan" && vm.historyData === history);
+
+  process.stdout.write(JSON.stringify({
+    title: "loadHistoryWiring",
+    ok: checks.filter((c) => c[1]).length, total: checks.length,
+    failed: checks.filter((c) => !c[1]).map((c) => c[0]),
+  }) + "\n");
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
+"""
+_NODE_LOAD_HISTORY_PROBE = _COMMON_PRELUDE + _NODE_LOAD_HISTORY_BODY
+
 
 def test_r4_dialogs_meta_chain_battery():
     """R5#140(major) + R5#133: meta 编辑对话框全链 —— 交集方向/toggle 方向/先建后设/候选并回/载荷 + metaBusy 入口闸"""
@@ -816,3 +985,15 @@ def test_r4_dialogs_speed_overlay_battery():
     """R5#146: 限速浮层编排 —— openSpeedAt 定位/预聚焦/回填 + submitSpeedDialog 双分支 + closeSpeedDialog"""
     report = _run_probe(_NODE_SPEED_PROBE, _DLGS_JS)
     _assert_battery(report, "限速浮层电池")
+
+
+def test_gtm_cpp_caliber_pure_battery():
+    """评审 E F13/F1/F5: 三族历史桶按方向回落 / today 轮换 / caliberHint 展示与本机消警"""
+    report = _run_probe(_NODE_CALIBER_PROBE, _DLGS_JS)
+    _assert_battery(report, "口径纯函数电池")
+
+
+def test_gtm_cpp_load_history_wiring_battery():
+    """评审 E r2 F21: loadHistory 接线落账 historySeries/historyCaliber + 三族桶消费"""
+    report = _run_probe(_NODE_LOAD_HISTORY_PROBE, _DLGS_JS)
+    _assert_battery(report, "loadHistory 接线电池")

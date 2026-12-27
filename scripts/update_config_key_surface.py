@@ -20,7 +20,7 @@ sys.path.insert(0, str(REPO / "src"))
 def _load_guard_module():
     """按路径加载守卫测试模块(生成器/基线读写的单点所在; pytest 不在场也能 import)"""
     spec = importlib.util.spec_from_file_location(
-        "test_config_key_surface", REPO / "tests" / "test_config_key_surface.py"
+        "test_config_key_surface", REPO / "tests" / "unit" / "test_config_key_surface.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

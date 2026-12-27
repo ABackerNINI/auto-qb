@@ -13,6 +13,9 @@ Object.assign(window.AQB_DIALOGS.methods, {
       await this._panelLoad(this, async () => {
         const data = await this.api("/api/traffic/history");
         this.historyData = data.history || [];
+        // gtm-c++ 三族逐日行(plan 26-12-20-2238 D27): 历史图按公网/总量/内网切换
+        this.historySeries = data.series || [];
+        this.historyCaliber = data.caliber || "wan";
         // 26-10-17-1737 S1: 快照态随响应带回(off = 来源总开关关闭), 空态文案据此指到总开关
         this.historyState = data.state || "disabled";
       }, { loading: "historyLoading", err: "historyError", errFallback: "加载失败" });

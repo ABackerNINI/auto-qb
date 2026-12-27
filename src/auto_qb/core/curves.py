@@ -20,14 +20,71 @@
 档位速度 0 = 该档不限速(仅用于某档显式放开)。
 """
 import re
+from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 # dat 数值单位: KB, 按 1024 字节换算(与用户确认)
 KB = 1024
 
 # 历史行记录: (日期, 上传字节, 下载字节)
 HistoryRow = Tuple[date, int, int]
+
+# gtm-c++ 日序列(history_traffic.tsv, plan 26-12-20-2238 §03 D10/D11)
+TSV_SCHEMA = 1
+TSV_HEADER = "date\ttotal_up\ttotal_down\twan_up\twan_down\tlan_up\tlan_down\tgap_count\tgap_seconds\tflags"
+SERIES_FAMILIES = ("total", "wan", "lan")
+CALIBERS = ("wan", "total")
+
+
+@dataclass(frozen=True)
+class DayRow:
+    """gtm-c++ 日行: 三个量各上下行 + 缺口与标记; None 表示 '-'(不可用)
+
+    导入的历史日(`imported`)公网按总量计, 内网列为 None(对内网族不可用)。
+    """
+    date: date
+    total_up: Optional[int] = None
+    total_down: Optional[int] = None
+    wan_up: Optional[int] = None
+    wan_down: Optional[int] = None
+    lan_up: Optional[int] = None
+    lan_down: Optional[int] = None
+    gap_count: int = 0
+    gap_seconds: float = 0.0
+    imported: bool = False
+    wan_unavailable: bool = False
+
+    def value(self, family: str, direction: str) -> Optional[int]:
+        """按族(total/wan/lan)与方向(up/down)取该日字节数; 不可用 -> None"""
+        if family not in SERIES_FAMILIES or direction not in ("up", "down"):
+            raise ValueError(f"未知序列族或方向: {family}/{direction}")
+        return getattr(self, f"{family}_{direction}")
+
+
+@dataclass(frozen=True)
+class SeriesAggregate:
+    """按口径聚合结果: available=False 表示该窗口整窗不可用(指名变量报错跳过)
+
+    fallback=True 表示跟随口径(wan)因窗口内有缺该序列而退回总量并提示。
+    """
+    up: Optional[int]
+    down: Optional[int]
+    available: bool = True
+    fallback: bool = False
+    family: str = "total"
+
+
+def _window_dates(period: str, today: date) -> List[date]:
+    """聚合窗口内全部自然日(按 period 归一化)"""
+    if period == "day":
+        return [today]
+    if period == "month":
+        # 严格窗口口径: 只到 today 当日, 不含当月未来自然日(评审 E r2 F17)
+        return [date(today.year, today.month, d) for d in range(1, today.day + 1)]
+    n = int(period[:-1])
+    start = today - timedelta(days=n - 1)
+    return [start + timedelta(days=i) for i in range(n)]
 
 
 def normalize_period(value: Any) -> str:
@@ -111,6 +168,126 @@ def aggregate(rows: List[HistoryRow], period: str, today: date | None = None) ->
     up = sum(r[1] for r in selected)
     down = sum(r[2] for r in selected)
     return up, down
+
+
+def parse_history_tsv(text: str) -> Tuple[List[DayRow], int, Dict[str, Any]]:
+    """解析 gtm-c++ 的 history_traffic.tsv -> (按日升序的 DayRow 列表, 坏行数, 元信息)
+
+    契约(与 C++ src/common/day_series.cpp 同源): 首行 `# schema=1`, 第二行固定列头 TSV,
+    之后新日在前; `-` 表示不可用; 标记逗号分隔(imported/wan_unavailable)。高 schema 或列头
+    不匹配记入 meta['error'] 且不返回任何行(拒绝覆写/误读未知格式)。
+    """
+    meta: Dict[str, Any] = {"schema": 0, "error": "", "schema_too_new": False}
+    lines = text.splitlines()
+    if not lines:
+        return [], 0, meta
+    m = re.fullmatch(r"#\s*schema=(\d+)", lines[0].strip())
+    if not m:
+        meta["error"] = "首行不是模式版本: " + lines[0]
+        return [], 0, meta
+    schema = int(m.group(1))
+    meta["schema"] = schema
+    if schema > TSV_SCHEMA:
+        meta["schema_too_new"] = True
+        meta["error"] = f"日序列模式版本高于本工具支持版本 ({schema} > {TSV_SCHEMA})"
+        return [], 0, meta
+    if len(lines) < 2 or lines[1].rstrip("\r") != TSV_HEADER:
+        meta["error"] = "缺少固定列头或列头不匹配"
+        return [], 0, meta
+    rows_by_date: Dict[date, DayRow] = {}
+    bad = 0
+    for raw in lines[2:]:
+        line = raw.rstrip("\r")
+        if not line.strip():
+            continue
+        cells = line.split("\t")
+        if len(cells) != 10:
+            bad += 1
+            continue
+        try:
+            day = date.fromisoformat(cells[0].strip())
+        except ValueError:
+            bad += 1
+            continue
+
+        def _cell(s: str) -> Optional[int]:
+            s = s.strip()
+            if s == "-":
+                return None
+            if not re.fullmatch(r"\d+", s):
+                raise ValueError("非法字节数")
+            return int(s)
+
+        try:
+            vals = [_cell(cells[i]) for i in range(1, 7)]
+            gap_count = int(cells[7].strip())
+            gap_seconds = float(cells[8].strip())
+        except ValueError:
+            bad += 1
+            continue
+        flags = set(f.strip() for f in cells[9].split(",") if f.strip())
+        rows_by_date[day] = DayRow(
+            date=day,
+            total_up=vals[0],
+            total_down=vals[1],
+            wan_up=vals[2],
+            wan_down=vals[3],
+            lan_up=vals[4],
+            lan_down=vals[5],
+            gap_count=gap_count,
+            gap_seconds=gap_seconds,
+            imported="imported" in flags,
+            wan_unavailable="wan_unavailable" in flags,
+        )
+    return [rows_by_date[d] for d in sorted(rows_by_date)], bad, meta
+
+
+def aggregate_series(
+    rows: Sequence[DayRow],
+    period: str,
+    family: str = "wan",
+    today: date | None = None,
+    caliber: str = "wan",
+    follow_caliber: bool = True,
+) -> SeriesAggregate:
+    """按口径聚合 gtm-c++ 日行(plan 26-12-20-2238 §03 D11/D12)
+
+    窗口内只要有一天缺该序列(None 或整日行缺席), 整个窗口按不可用处理:
+    - 跟随口径(`family == caliber`, 如 caliber=wan 时取 wan): 退回总量并标 `fallback=True`;
+    - 指名三族(total/wan/lan 显式指定): 返回 `available=False`, 由调用方报错跳过该规则。
+    """
+    today = date.today() if today is None else today
+    period = normalize_period(period)
+    by_day = {r.date: r for r in rows}
+    dates = _window_dates(period, today)
+    up_sum: Optional[int] = 0
+    down_sum: Optional[int] = 0
+    strict = family != "total"  # total 沿用「窗口内缺某日计 0」旧语义; 拆分序列任一天缺失整窗不可用
+    for d in dates:
+        row = by_day.get(d)
+        u = row.value(family, "up") if row is not None else None
+        v = row.value(family, "down") if row is not None else None
+        if u is None or v is None:
+            if strict:
+                up_sum = down_sum = None
+                break
+            u, v = u or 0, v or 0
+        assert up_sum is not None and down_sum is not None
+        up_sum += u
+        down_sum += v
+    if up_sum is not None and down_sum is not None:
+        return SeriesAggregate(up=up_sum, down=down_sum, available=True, fallback=False, family=family)
+    # 跟随口径退回总量并提示; 指名族不可用
+    if follow_caliber and family == caliber and family != "total":
+        total = aggregate_series(rows, period, "total", today, caliber="total")
+        if total.available:
+            return SeriesAggregate(up=total.up, down=total.down, available=True, fallback=True, family="total")
+    return SeriesAggregate(up=None, down=None, available=False, fallback=False, family=family)
+
+
+def legacy_rows_to_day_rows(rows: Sequence[HistoryRow]) -> List[DayRow]:
+    """Traffic Monitor 两列 dat 行 -> DayRow(仅总量, wan/lan 不可用)"""
+    return [DayRow(date=d, total_up=up, total_down=down) for d, up, down in rows]
 
 
 def curve_speed(x_bytes: int, points: Sequence[Any]) -> int:

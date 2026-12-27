@@ -56,20 +56,26 @@ _DELTA_VIEWS = frozenset({"group", "torrent", "show"})
 
 
 def public_traffic_view(view: dict) -> dict:
-    """轮询载荷用的流量快照: **去掉 history 段**的浅拷贝(单点, 只此一处)
+    """轮询载荷用的流量快照: **去掉 history 与 caliber.series 段**的浅拷贝(单点, 只此一处)
 
-    history 是 dat 的逐日全量行(几百行, 且随数据积累线性增长), 前端从不从轮询里读它 ——
-    弹层一律走 `/api/traffic/history`(dialogs.js 的 loadHistory)。此前 `/api/status`·
-    `/api/state` 直接把快照引用塞进响应, 等于每轮把整份历史背一遍(设计注释早就写着"历史行
-    不进轮询响应", 实现一直没跟上)。
+    history 与 caliber.series 都是 dat 的逐日全量行(几百行×多字段, 且随数据积累线性增长),
+    前端从不从轮询里读它们 —— 弹层一律走 `/api/traffic/history`(dialogs.js 的 loadHistory)。
+    此前 `/api/status`·`/api/state` 直接把快照引用塞进响应, 等于每轮把整份历史背一遍
+    (设计注释早就写着"历史行不进轮询响应", 实现一直没跟上)。
 
-    返回浅拷贝(.copy): 段对象仍是同一批引用(Web 线程只读), 只有 history 这一个键被摘掉 ——
-    不给调用方"顺手改顶层键"的机会, 也不复制几百行数据。
+    返回浅拷贝(.copy): 其余段对象仍是同一批引用(Web 线程只读), 只摘掉 history 与浅拷贝后
+    摘掉 caliber 里的 series —— 不给调用方"顺手改顶层键"的机会, 不改原始 view, 也不复制
+    几百行数据; 轮询只保留 caliber.today 等标量段。
     """
     if not view:
         return view
     out = dict(view)
     out.pop("history", None)
+    caliber = out.get("caliber")
+    if isinstance(caliber, dict) and "series" in caliber:
+        caliber = dict(caliber)
+        caliber.pop("series", None)
+        out["caliber"] = caliber
     return out
 
 

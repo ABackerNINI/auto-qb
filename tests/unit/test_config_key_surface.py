@@ -434,6 +434,11 @@ _LOADER_PROBES = {
     "traffic_source.global_traffic_monitor.tool_exe": ("/probe/gtm/monitor.exe", "/probe/gtm/monitor.exe"),
     # !无 data_dir(R2/D20): 数据目录由工具发现指针提供, 该键已删
     "traffic_source.global_traffic_monitor.notify_cooldown_s": ("90S", 90.0),
+    # gtm-c++ 来源与自动化口径(plan 26-12-20-2238 §03 D11/D13)
+    "traffic_source.caliber": ("total", "total"),
+    "traffic_source.global_traffic_monitor_cpp.tool_dir": ("/probe/gtm-cpp", "/probe/gtm-cpp"),
+    "traffic_source.global_traffic_monitor_cpp.tool_exe":
+        ("/probe/gtm-cpp/global-traffic-monitor-cpp.exe", "/probe/gtm-cpp/global-traffic-monitor-cpp.exe"),
     # relocate 段(整组迁移, 计划 26-10-18-1604 §3.7): 探针值须过 _validate_relocate ——
     # 两个 int >= 1; verify 取值域 size/sample; 时间键 > 0; 低空间走 parse_fsize(二进制单位)
     "relocate.enabled": ("true", True),

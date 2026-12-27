@@ -89,6 +89,8 @@ const PREF_EXCLUDED = [
   "autoqb.ui.drawerOpen",
   /* gtm 尖峰 24h 消警时间戳(dialogs.js:29; 状态非偏好) */
   "gtm.spike.ack",
+  /* 状态栏「当前按总量口径」本机消警标记(dialogs.js:38; 状态非偏好, plan 26-12-20-2238 D6) */
+  "autoqb.ui.caliberHintAck",
 ];
 /* bundle 三段的服务端 section 名 -> 中文标签(确认勾选与结果报告共用一张表) */
 const AQB_UP_SECTIONS = [

@@ -9,11 +9,11 @@
         <!-- R10-05: 历史入口并入"今日流量"组(结构上成为子元素) —— 原先两者是兄弟节点,
              中间那道竖线来自 .sb-today 自身的右边框, 读起来像两个不相干的块。
             2026-09-20: 数值里的字面量 ↓/↑ 换成真箭头图标(i-arrow-down/up, 继承数值色), 组图标改双色。 -->
-        <span class="sb-item sb-today">
+        <span class="sb-item sb-today" :data-aq-tip="todayCaliberTip" @click.stop="todayCaliberCycle()">
           <svg class="ico ico-sm ico-today" viewBox="0 0 16 16"><use href="#i-traffic"></use></svg>
-          <span class="lbl">今日</span>
-          <span class="val v-down"><svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-arrow-down"></use></svg>{{ fmtSize(todayTraffic.down) }}</span>
-          <span class="val v-up"><svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-arrow-up"></use></svg>{{ fmtSize(todayTraffic.up) }}</span>
+          <span class="lbl">今日·{{ todayCaliberView ? todayCaliberView.label : '公网' }}</span>
+          <span class="val v-down"><svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-arrow-down"></use></svg>{{ fmtSize(todayCaliberView ? todayCaliberView.down : todayTraffic.down) }}</span>
+          <span class="val v-up"><svg class="ico ico-sm" viewBox="0 0 16 16"><use href="#i-arrow-up"></use></svg>{{ fmtSize(todayCaliberView ? todayCaliberView.up : todayTraffic.up) }}</span>
           <!-- 键帽(计划 26-11-14-0041 S6/W6): Shift+\ 历史入口角标 —— 串走 kbKeycapOf(id 引用注册表
                open-history, I1 不手抄), 括号包完整串 => 与「\」(open-stats) / 「Ctrl + \」
                (open-qb-traffic) 三变体可区分。版式: .sb-top = 落在状态栏**栏顶空带**(文字行上方),
@@ -48,6 +48,13 @@
           <span class="lbl">流量异常</span><span class="val">{{ gtmAlert.short }}</span>
         </button>
         <button class="sb-gtm-ack" title="已知晓(仅本机隐藏)" @click.stop="ackGtmAlert()">&times;</button>
+      </span>
+      <!-- 未启用内外网拆分/按总量口径的可关闭提示(plan 26-12-20-2238 D6/D27): 常驻一行, 不弹模态框;
+           关闭只写本机 localStorage; 独立类名 .sb-cal-hint 避免与 .sb-gtm-alert 选择器撞车,
+           复用 .sb-item 排布与 .sb-gtm-ack 关闭钮, 不新增 CSS 字面量、不挤压右侧速度组 -->
+      <span v-if="caliberHint" class="sb-item sb-cal-hint">
+        <span class="lbl">{{ caliberHint }}</span>
+        <button class="sb-gtm-ack" title="已知晓(仅本机隐藏)" @click.stop="ackCaliberHint()">&times;</button>
       </span>
       <span class="sb-stats">
         <span v-for="it in sbStats" :key="it.key" class="sb-item" :title="it.title">

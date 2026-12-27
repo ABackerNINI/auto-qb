@@ -218,7 +218,8 @@ def test_desired_gates(sub_env):
     mgr, sub, _tool = sub_env
     assert sub._desired() == (True, "")
     mgr.config.traffic_source.provider = "traffic_monitor"
-    assert sub._desired() == (False, "当前流量来源不是全局流量监视器(traffic_source.provider != global_traffic_monitor)")
+    assert sub._desired(
+    ) == (False, "当前流量来源不是全局流量监视器(traffic_source.provider != global_traffic_monitor / global_traffic_monitor_cpp)")
     mgr.config.traffic_source.provider = "global_traffic_monitor"
     mgr.config.web.enabled = False
     assert sub._desired() == (False, "WEB UI 未启用(通知端点不存在)")
@@ -602,6 +603,7 @@ def test_source_signature_tracks_source_keys():
             traffic_source=SimpleNamespace(
                 enabled=kw.get("enabled", True),
                 provider=kw.get("provider", "traffic_monitor"),
+                caliber=kw.get("caliber", "wan"),
                 traffic_monitor=SimpleNamespace(dat_path=kw.get("dat_path", "D:/tm/history_traffic.dat")),
             ),
             # 与本指纹无关的段: 改它不得影响判定(否则「保存任意配置都刷新」)
@@ -609,13 +611,15 @@ def test_source_signature_tracks_source_keys():
         )
 
     base = paths.source_signature(cfg())
-    assert base == (True, "traffic_monitor", "D:/tm/history_traffic.dat")
+    assert base == (True, "traffic_monitor", "wan", "D:/tm/history_traffic.dat")
     assert paths.source_signature(cfg(enabled=False)) != base
     assert paths.source_signature(cfg(provider="global_traffic_monitor")) != base
+    assert paths.source_signature(cfg(caliber="total")) != base, "评审 E r2 F18: 仅切口径也要触发切源即刷新"
     assert paths.source_signature(cfg(dat_path="E:/other/history_traffic.dat")) != base
-    # 无关段变化 / 空白路径去空格: 指纹不变(等价)
+    # 无关段变化 / 空白路径去空格 / 空 caliber 兜底 wan: 指纹不变(等价)
     assert paths.source_signature(cfg(dat_path="  D:/tm/history_traffic.dat  ")) == base
-    assert paths.source_signature(SimpleNamespace()) == (True, "traffic_monitor", "")
+    assert paths.source_signature(cfg(caliber="")) == base
+    assert paths.source_signature(SimpleNamespace()) == (True, "traffic_monitor", "wan", "")
 
 
 def test_reload_config_source_change_refreshes_immediately(tmp_path, monkeypatch):
@@ -749,7 +753,8 @@ def test_mock_config_section_starts_no_thread(tmp_path):
     mgr.config = mock.MagicMock(name="mock_config")
     mgr.web = mock.MagicMock(name="mock_web")
     sub = tool_client.TrafficMonitorSubscriber(mgr)
-    assert sub._desired() == (False, "当前流量来源不是全局流量监视器(traffic_source.provider != global_traffic_monitor)")
+    assert sub._desired(
+    ) == (False, "当前流量来源不是全局流量监视器(traffic_source.provider != global_traffic_monitor / global_traffic_monitor_cpp)")
     sub.sync()
     assert sub._thread is None, "不应起订阅线程"
     assert not _sub_threads()

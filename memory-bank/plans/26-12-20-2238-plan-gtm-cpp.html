@@ -326,6 +326,7 @@ date  total_up  total_down  wan_up  wan_down  lan_up  lan_down  gap_count  gap_s
 <tr><td>D15</td><td>入库二进制: 开发机构建, 源码指纹自证, CI 核对</td><td>Q16</td></tr>
 <tr><td>D16</td><td>数据目录在用户级目录, 整机一份, 单实例锁定谁运行; 不做正主注册</td><td>Q17</td></tr>
 <tr><td>D17</td><td>质量门槛: 纯逻辑单元测试加行覆盖率门槛, 平台代码注入隔离</td><td>Q18</td></tr>
+<tr><td>D17 互注</td><td>与 <a href="26-12-24-0523-plan-cpp-core-rewrite.html">26-12-24-0523-plan-cpp-core-rewrite.html</a> §08 O2 的取舍说明: 本计划 D17 选定 Windows CI 用 OpenCppCoverage 量纯逻辑行覆盖, 12-24 计划 O2 否决 Windows 侧接 OpenCppCoverage、只保留 Linux CI gcovr —— 两份计划面向不同 C++ 工程, 各自裁定互不推翻</td><td>交接 §4.4</td></tr>
 <tr><td>D18</td><td>验收: 功能自检、2 小时验收采集、24 小时驻留 (不重启不注销); 重启与注销的连续性用注入序列与真机停起验证</td><td>Q19, Q23</td></tr>
 <tr><td>D19</td><td>分四段加一段验收交付, 各段有验收点</td><td>Q20</td></tr>
 <tr><td>D20</td><td>命名: 短名 <code>gtm-c++</code>, 长名按 GTM 的长名派生</td><td>Q21 (首轮候选被否), Q22</td></tr>

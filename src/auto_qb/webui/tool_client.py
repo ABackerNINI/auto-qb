@@ -38,10 +38,14 @@ import urllib.error
 import urllib.request
 from typing import Optional, Tuple
 
+from ..config.schema.fields import TRAFFIC_SOURCE_PROVIDERS
 from ..core.traffic_source import agent
 from ..core.traffic_source import paths as traffic_paths
 
 logger = logging.getLogger(__name__)
+
+#: 受支持的工具来源(从 schema.fields 单点筛出; 订阅准入与禁用原因文案同源, 评审 E F6)
+TOOL_PROVIDERS = tuple(p for p in TRAFFIC_SOURCE_PROVIDERS if p.startswith("global_traffic_monitor"))
 
 #: 工具控制面调用超时(秒): 本机回环调用, 正常亚毫秒级; 给足余量但不无限等(工具假死)
 _TOOL_TIMEOUT_S = 5.0
@@ -307,12 +311,13 @@ class TrafficMonitorSubscriber:
     # ---------------- 期望态(每轮现读配置) ----------------
 
     def _conf(self):
-        """traffic_source.global_traffic_monitor 来源参数段(段恒在; 每轮现读 -> 热重载即时生效)
+        """traffic_source 段(段恒在; 每轮现读 -> 热重载即时生效)
 
         !读取面在 S16 从过渡桩段(top-level global_traffic_monitor)迁到顶层 traffic_source 段
-        (D1/D2): 是否联动只看 provider, 工具安装/数据参数在来源子段。
+        (D1/D2): 是否联动与工具形态(gtm / gtm-c++)只看 provider, 安装/数据参数在来源子段;
+        传整段供 agent.ensure_running 按 provider 选择指针目录与拉起目标。
         """
-        return self._manager.config.traffic_source.global_traffic_monitor
+        return self._manager.config.traffic_source
 
     def _credential(self) -> str:
         """本实例 WEB 访问密钥(工具推送回调时出示; 也是订阅注册键之一)
@@ -351,8 +356,8 @@ class TrafficMonitorSubscriber:
         if not traffic_paths.source_enabled(self._manager.config):
             return False, "流量来源已关闭(traffic_source.enabled=false): 已停止取数与订阅"
         provider = getattr(self._manager.config.traffic_source, "provider", None)
-        if provider != "global_traffic_monitor":
-            return False, "当前流量来源不是全局流量监视器(traffic_source.provider != global_traffic_monitor)"
+        if provider not in TOOL_PROVIDERS:
+            return False, (f"当前流量来源不是全局流量监视器(traffic_source.provider != {' / '.join(TOOL_PROVIDERS)})")
         if self._manager.config.web.enabled is not True:
             return False, "WEB UI 未启用(通知端点不存在)"
         if not self._credential():

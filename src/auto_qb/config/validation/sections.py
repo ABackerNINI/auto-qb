@@ -16,6 +16,8 @@ from ..schema.fields import (
     RELOCATE_TAG_NS,
     RELOCATE_VERIFY_MODES,
     TRANSFER_AFTER_STATES,
+    TRAFFIC_CALIBERS,
+    TRAFFIC_SOURCE_PROVIDERS,
     TRANSFER_TARGET_TYPES,
     VISUAL_MARKER_COLOR_SLOTS,
     VISUAL_MARKER_EFFECTS,
@@ -115,12 +117,22 @@ KNOWN_QB_TRAFFIC_KEYS = {"enabled", "sample_interval_multiplier", "flush_interva
 # traffic_source(全局流量来源, 计划 26-10-17-0339 S15; 26-10-17-1737 S1 增 enabled 总开关):
 # 一键切换取数数据源; provider 决定生效来源(两来源参数可并存, 但只有 provider 指向的那个参与取数, D1 严格互斥)
 # refresh_interval 为 26-10-18-0813 A3 新增: 来源侧快照节奏, 与曲线 interval 解绑
-KNOWN_TRAFFIC_SOURCE_KEYS = {"enabled", "provider", "refresh_interval", "traffic_monitor", "global_traffic_monitor"}
+KNOWN_TRAFFIC_SOURCE_KEYS = {
+    "enabled",
+    "provider",
+    "caliber",
+    "refresh_interval",
+    "traffic_monitor",
+    "global_traffic_monitor",
+    "global_traffic_monitor_cpp",
+}
 #: traffic_source.traffic_monitor(Traffic Monitor dat 来源)
 KNOWN_TRAFFIC_SOURCE_TM_KEYS = {"dat_path"}
 #: traffic_source.global_traffic_monitor(整机流量监视器 gtm 来源)
 #: !无 data_dir(R2/D20): 数据目录由工具的发现指针提供, 配置里不再存副本 —— 出现该键按未知键拒绝
 KNOWN_TRAFFIC_SOURCE_TOOL_KEYS = {"tool_dir", "tool_exe", "notify_cooldown_s"}
+#: traffic_source.global_traffic_monitor_cpp(gtm-c++ 来源, plan 26-12-20-2238 §03)
+KNOWN_TRAFFIC_SOURCE_CPP_KEYS = {"tool_dir", "tool_exe"}
 
 # qb_traffic.flush_interval 边界(v3 计划 26-10-04-1957 §06.1): 缓冲批量落盘周期 —— 下限防写放大
 # (fsync 风暴), 上限防崩溃丢失窗口过大; 须为整数秒(游标/块头时间戳按整秒粒度推算)
@@ -927,10 +939,16 @@ def _validate_traffic_source(spec: dict | None, errors: List[str]) -> None:
     # 一个随流量增长的文件), 上限防历史图停在一天前; 与曲线 interval 是两个独立节奏, 各自校验。
     if "refresh_interval" in spec:
         _try_time(spec["refresh_interval"], f"{where}.refresh_interval", errors, min_s=10, max_s=3600)
-    # provider 缺省/留空 = traffic_monitor(与 loader 同口径)
+    # provider 缺省/留空 = traffic_monitor(与 loader 同口径); 取值域派生自 schema.fields 单点
     provider = str(spec.get("provider") or "traffic_monitor").strip()
-    if provider not in ("traffic_monitor", "global_traffic_monitor"):
-        errors.append(f"{where}.provider: 取值非法: '{spec.get('provider')}', 可选: traffic_monitor/global_traffic_monitor")
+    if provider not in TRAFFIC_SOURCE_PROVIDERS:
+        errors.append(f"{where}.provider: 取值非法: '{spec.get('provider')}', 可选: {'/'.join(TRAFFIC_SOURCE_PROVIDERS)}")
+    # 自动化口径(plan 26-12-20-2238 D11): wan(默认) / total, 与 schema.fields 同源;
+    # 留空/null 兜底 wan(与 loader/provider 同口径, 评审 E F4)
+    if "caliber" in spec:
+        caliber = str(spec.get("caliber") or "wan").strip()
+        if caliber not in TRAFFIC_CALIBERS:
+            errors.append(f"{where}.caliber: 取值非法: '{spec.get('caliber')}', 可选: {'/'.join(TRAFFIC_CALIBERS)}")
     tm = spec.get("traffic_monitor")
     if tm is not None:
         tm_where = f"{where}.traffic_monitor"
@@ -957,6 +975,16 @@ def _validate_traffic_source(spec: dict | None, errors: List[str]) -> None:
                     _try_time(
                         tool["notify_cooldown_s"], f"{tool_where}.notify_cooldown_s", errors, min_s=0, max_s=86400
                     )
+    cpp = spec.get("global_traffic_monitor_cpp")
+    if cpp is not None:
+        cpp_where = f"{where}.global_traffic_monitor_cpp"
+        if not isinstance(cpp, dict):
+            errors.append(f"{cpp_where}: 必须是字典")
+        else:
+            _check_unknown_keys(cpp, KNOWN_TRAFFIC_SOURCE_CPP_KEYS, cpp_where, errors)
+            for key in ("tool_dir", "tool_exe"):
+                if key in cpp and not isinstance(cpp[key], str):
+                    errors.append(f"{cpp_where}.{key}: 必须是字符串(路径)")
     # enabled=false 时来源已整体停摆(26-10-17-1737 S1/D1): 免检 dat_path —— 关来源本就是
     # "没配好数据源"时的出路; 若仍要求 dat_path, 用户无法从设置页把没配好的来源关掉
     # (保存必败, 且 UI 里找不到能改的地方)。关闭判定取 parse_bool 解析结果(R4#14, 与上面

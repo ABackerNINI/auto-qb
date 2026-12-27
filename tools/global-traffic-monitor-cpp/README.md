@@ -98,3 +98,13 @@ build/                   构建目录, 不入库
 覆盖率阈值是 P1「首轮实测后定」: `coverage-threshold.json` 现在是 `status: pending`, 门只报数不拦; 定下阈值后改成
 `status: enforced` 并填 `line_percent`, 低于阈值 CI 变红。门按未舍入的比率判定, 每个 `.cpp` 都必须出现在报告里, 缺一个就红。
 本地不量覆盖率: OpenCppCoverage 只有安装包、没有便携版, 不在开发机上做系统级安装。
+
+## 与 auto-qb 的对接契约
+
+auto-qb 侧 `traffic_source.provider: global_traffic_monitor_cpp` 接入本工具，与 GTM 并存、数据互不相通：
+
+- **发现指针**：`%LOCALAPPDATA%\global-traffic-monitor-cpp\endpoint.json`（`schema=1`），给出 `base_url` / `token_path` / `data_dir` / `version`；数据文件为 `<数据目录>/history_traffic.tsv`，首行 `# schema=1`，固定 10 列 `date total_up total_down wan_up wan_down lan_up lan_down gap_count gap_seconds flags`（字节不取整，`-` 表示不可用，`flags` 含 `imported` / `wan_unavailable`）。
+- **控制面**：沿用 GTM 端点集并新增 `POST /collector`（`install|upgrade|uninstall`，立即 202 带外执行并弹一次管理员确认，结果经 `GET /status` 的 `collector` 段轮询）与 `POST /import`（`{rows:[{date,up_bytes,down_bytes}]}`，只补没有的日期，导入日公网按总量计、内网 `-`）。`GET /status` 附 `day_wan_up_bytes` / `day_wan_down_bytes` / `day_lan_up_bytes` / `day_lan_down_bytes` / `wan_available` / `gap_count` / `gap_seconds` / `collector`。
+- **通知事件**：六键 + 可选 `wan_up_bytes` / `wan_down_bytes` / `lan_up_bytes` / `lan_down_bytes` / `wan_available`；auto-qb 侧缺新键仍按旧六键处理，非法新键 400。
+- **口径与引导**：auto-qb 侧 `traffic_source.caliber`（`wan` 默认 / `total`）决定自动化口径；WebUI 顶栏今日流量与历史图默认公网、可切总量/内网，设置页采集服务卡讲清四件事并给出启用/升级/卸载/从 GTM 导入四按钮。auto-qb 只代理动作，不自行提权或安装服务。
+- **平台**：当前仅 Windows x64；非 Windows 上配置值合法但按未安装降级。详见 [auto-qb 配置文档](../../docs/configuration.md) 与 [计划 §03](../../memory-bank/plans/26-12-20-2238-plan-gtm-cpp.html)。

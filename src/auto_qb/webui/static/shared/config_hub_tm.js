@@ -60,6 +60,16 @@ Object.assign(window.CONFIG_HUB.methods, {
       const g = this.cfg.schema && this.cfg.schema.groups.find((x) => x.key === "traffic_limit");
       return (g && (g.fields || []).find((f) => f.key === "traffic_source")) || null;
     },
+    /* 口径行(plan 26-12-20-2238 D11): traffic_source.caliber 是来源段标量, 由 hub-field 按 schema 渲染;
+     * 不动 tmSourceRows 的既有两行过滤(enabled/refresh_interval), 避免影响其它测试对行数的断言。 */
+    tmCaliberRow() {
+      const root = this.tmSourceRoot();
+      const f = root && (root.fields || []).find((x) => x.key === "caliber");
+      return f ? {
+        type: "field", field: f, path: ["config", "traffic_source", "caliber"],
+        depth: 0, owner: ["config", "traffic_source"], inline: [],
+      } : null;
+    },
     tmProviderItems() {
       const root = this.tmSourceRoot();
       if (!root) return [];
@@ -94,7 +104,8 @@ Object.assign(window.CONFIG_HUB.methods, {
     /* 卡头一句现状(与首页读数同源语义, 但更短): 用来在卡内三区之上先给出"这套东西现在什么状态" */
     tmSummary() {
       if (this.tmSourceOff()) return "来源已关闭";
-      const src = this.tmProvider() === "global_traffic_monitor" ? "整机流量监视器" : "Traffic Monitor 文件";
+      const src = this.tmProvider() === "global_traffic_monitor_cpp" ? "整机流量监视器 C++"
+        : this.tmProvider() === "global_traffic_monitor" ? "整机流量监视器" : "Traffic Monitor 文件";
       if (!this.cfgCurveEnabled()) return `${src} · 限速未启用`;
       const n = this.cfgCurveList().length;
       return n ? `${src} · ${n} 条曲线` : `${src} · 未配置曲线`;
@@ -120,6 +131,7 @@ Object.assign(window.CONFIG_HUB.methods, {
       await this._panelLoad(this.tm, async () => {
         const r = await this.api("/api/traffic/monitor/status");
         this.tm.enabled = !!r.enabled;
+        this.tm.provider = r.provider || "";
         this.tm.state = r.state || "not_running";
         this.tm.reachable = !!r.reachable;
         this.tm.toolUrl = r.tool_url || "";
@@ -505,5 +517,75 @@ Object.assign(window.CONFIG_HUB.methods, {
             + "填它们的名字可避免把同一份流量算两遍。",
         },
       ];
+    },
+
+    /* ---- gtm-c++ 采集服务卡(plan 26-12-20-2238 §03) ----
+     * 状态全部来自 GET /api/traffic/monitor/status 的 status.collector / wan_available / gap_count
+     * 与快照 traffic.caliber, 前端不另算、不轮询专用端点; 提权动作只转发 POST /collector,
+     * 由工具侧弹管理员确认, auto-qb 永不自己发起 UAC / 安装服务。 */
+    tmCpp() {
+      return this.tmProvider() === "global_traffic_monitor_cpp";
+    },
+    tmCppCollector() {
+      const s = this.tm.status;
+      return s && s.collector && typeof s.collector === "object" ? s.collector : null;
+    },
+    tmCppStateText() {
+      if (!this.tm.reachable) return this.tmStateText();
+      const c = this.tmCppCollector();
+      if (!c || !c.installed) return "未安装采集服务";
+      return c.running ? "已安装运行中" : "服务已停止";
+    },
+    tmCppStateClass() {
+      if (!this.tm.reachable) return this.tmStateClass();
+      const c = this.tmCppCollector();
+      return c && c.running ? "ok" : "warn";
+    },
+    /* 七类卡片状态的附加标记: 有新版本待升级 / 当前按总量口径 / 当日有缺口 / 上次操作失败 */
+    tmCppFlags() {
+      const out = [];
+      const c = this.tmCppCollector();
+      const s = this.tm.status;
+      if (c && c.installed && c.version && this.tm.version && c.version !== this.tm.version) {
+        out.push("有新版本待升级");
+      }
+      const cal = this.trafficCaliber;
+      if ((cal && cal.caliber === "total") || (s && s.wan_available === false)) {
+        out.push("当前按总量口径");
+      }
+      if (s && Number(s.gap_count) > 0) out.push("当日有缺口");
+      if (c && (c.last_action_result === "failed" || c.last_action_error)) out.push("上次操作失败");
+      return out;
+    },
+    tmCppAdminTip(action) {
+      const verb = { install: "启用", upgrade: "升级", uninstall: "卸载" }[action] || action;
+      return `${verb}采集服务会弹一次 Windows 管理员确认；日常运行零提权。`;
+    },
+    async tmCppCollectorAction(action) {
+      if (this.tm.collectorBusy) return;
+      this.tm.collectorMsg = "";
+      this.tm.collectorErr = "";
+      await this._panelLoad(this.tm, async () => {
+        const r = await this.api("/api/traffic/monitor/collector", {
+          method: "POST", body: JSON.stringify({ action }),
+        });
+        this.tm.collectorMsg = (r && r.status === "accepted") ? "已提交，等待管理员确认" : "已提交";
+        await this.tmLoad();
+      }, {
+        loading: "collectorBusy", err: "collectorErr", errFallback: "操作失败", authGated: false,
+      });
+    },
+    async tmGtmImport() {
+      if (this.tm.importBusy) return;
+      this.tm.importMsg = "";
+      this.tm.importErr = "";
+      await this._panelLoad(this.tm, async () => {
+        const r = await this.api("/api/traffic/monitor/import", { method: "POST", body: "{}" });
+        const n = r && Number(r.added_days);
+        this.tm.importMsg = Number.isFinite(n) ? `已导入 ${n} 天` : "已导入";
+        await this.tmLoad();
+      }, {
+        loading: "importBusy", err: "importErr", errFallback: "导入失败", authGated: false,
+      });
     },
 });

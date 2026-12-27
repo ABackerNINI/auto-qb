@@ -587,7 +587,8 @@ auto-qb 不配端口、不配密钥、不配工具命令行。它做三件事：
 config:
     traffic_source:
         refresh_interval: 10M              # 文件读盘节奏(兜底); 与限速曲线的 interval 是两个独立节拍
-        provider: global_traffic_monitor   # 一键切换来源: traffic_monitor | global_traffic_monitor
+        provider: global_traffic_monitor   # 一键切换来源: traffic_monitor | global_traffic_monitor | global_traffic_monitor_cpp
+        caliber: wan                       # 自动化口径: wan(默认, 公网) | total(总量); 与来源无关
         traffic_monitor:
             dat_path: "D:/Programs/TrafficMonitor/history_traffic.dat"   # provider=traffic_monitor 时生效
         global_traffic_monitor:
@@ -595,6 +596,9 @@ config:
             tool_exe: ""           # 显式可执行文件路径; 非空且存在则优先于启动器(编译版逃生门)
             notify_cooldown_s: 10M # (已退役 26-10-21) 曾是"收到事件后刷新历史图的冷却; 0S = 不冷却";
                                    # 现事件自带权威累计、零读盘直达补丁今日流量, 保留仅为兼容旧配置
+        global_traffic_monitor_cpp:        # provider=global_traffic_monitor_cpp 时生效
+            tool_dir: ""           # 工具安装目录; 留空 = 仓库内 tools/global-traffic-monitor-cpp
+            tool_exe: ""           # 显式可执行文件路径; 非空且存在则优先于默认 exe
 ```
 
 三点容易踩：
@@ -675,6 +679,30 @@ for day in sorted(set(tm) & set(gtm)):
 - 并存期 TM **只作对照读**：不要用工具去写 TM 正在写的那份文件；反过来，也不要把 TM 的输出目录设成工具的数据目录。
 - 工具自身**整机单实例**：锁锚在用户级指针目录（`instance.lock`，不是数据目录），第二个实例在**绑端口之前**就 fail-fast，不会占端口、不会抢写。
 - `provider` 指向谁，auto-qb 的取数就以谁为准（工具面取 `<data_dir>/history_traffic.dat`）；迁移完成后建议停掉 TM 的记录，避免两个来源被误引用。
+
+## 整机流量监视器 C++（global-traffic-monitor-cpp）
+
+> 源码与入库二进制在 `tools/global-traffic-monitor-cpp/`，计划见 [26-12-20-2238-plan-gtm-cpp.html](../memory-bank/plans/26-12-20-2238-plan-gtm-cpp.html)。与 GTM 并存（数据互不相通、每个 auto-qb 实例只接一个、可同机同时运行），GTM 一行不改；目前只做 Windows x64，其它平台留后续方向。
+
+### 四件事与提权边界
+
+- 要装一个 **Windows 采集服务**（`global-traffic-monitor-cpp-collector.exe`），编排层以普通权限运行。
+- **启用 / 升级 / 卸载各需一次管理员确认**，日常运行零提权；auto-qb 只转发动作到工具控制面 `POST /collector`，**自己不发起 UAC、不安装服务**。设置页点击前写明会弹管理员确认。
+- 服务只做网络字节的累计与分类，**不读流量内容**。
+- 不装采集服务时**只有总量口径**：公网与内网列不可用，自动化按总量口径继续工作并留痕。
+
+### 口径与规则变量
+
+- `traffic_source.caliber`（`wan` 默认 / `total`）是 **auto-qb 侧**开关，与来源无关。`sys.upload_today` / `sys.download_today` / `sys.upload_month` / `sys.download_month` 跟随该口径；另有 12 个指名变量 `sys.{wan,total,lan}_{upload,download}_{today,month}`。指名三族在对应序列缺失时报错、该规则本轮跳过，不静默按 0 记账。
+- 日序列文件 `history_traffic.tsv` 首行 `# schema=1`，固定 10 列：`date`、`total_up/down`、`wan_up/down`、`lan_up/down`、`gap_count`、`gap_seconds`、`flags`。字节不取整；`-` 表示不可用（`imported` 日公网按总量计、内网列 `-`）。聚合窗口内任一天缺公网/内网序列 ⇒ 整窗不可用；跟随口径退回总量并提示，当日缺口按总量计入公网并留痕。
+- 顶栏今日流量默认公网，点开轮换总量与内网；历史图默认公网、可切换总量与内网；未启用内外网拆分（按总量口径）时状态栏有可关闭提示「当前按总量口径」，不弹模态框。
+
+### 发现、导入与设置页
+
+- 第二指针目录：Windows `%LOCALAPPDATA%\global-traffic-monitor-cpp\`，`endpoint.json`（`schema=1`），数据文件 `<数据目录>/history_traffic.tsv`。非 Windows 上该 provider 值合法但按未安装降级。
+- 设置页「流量与限速」→「数据来源」选「整机流量监视器 C++」后出现采集服务卡：讲清上面四件事，提供**启用 / 升级 / 卸载 / 从 GTM 导入**四个按钮；状态覆盖未安装、已安装运行中、服务已停止、有新版本待升级、当前按总量口径、当日有缺口、上次操作失败。
+- 「从 GTM 导入」经 `POST /api/traffic/monitor/import` 把 GTM 历史日一次性补进 gtm-c++（已有日期不动，导入日公网按总量计、内网 `-`）；工具的 `POST /collector` 动作经 `POST /api/traffic/monitor/collector` 代理并返回 202，结果由 `GET /api/traffic/monitor/status` 的 `collector` 段轮询。
+- 工具侧配置与端点细节见 [工具 README](../tools/global-traffic-monitor-cpp/README.md)；键面权威仍归 `src/auto_qb/config/schema/` 与 `validate_config`。
 
 ## qB 流量采样（qb_traffic）
 
