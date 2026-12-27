@@ -264,6 +264,8 @@ std::map<std::string, std::string> QbClient::auth_headers() const {
 
 void QbClient::authenticate() {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
+    // 重连/重新登录路径：回收本线程缓存的旧客户端与连接槽，下一次请求重建。
+    platform::HttpClient::clear_thread_cache();
     if (!config_.api_key.empty()) {
         authenticated_ = true;
         return;

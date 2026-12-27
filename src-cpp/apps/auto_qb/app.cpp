@@ -1880,8 +1880,10 @@ int run_app(int argc, char** argv) {
         }
 
         runtime::Runtime runtime(loaded.config, sync, state);
-        runtime.hooks().task_line = [&speed_policy, dry_run]() {
+        runtime.hooks().task_line = [&speed_policy, &rule_engine, dry_run]() {
             speed_policy.run(0.0, dry_run);
+            // interval 规则任务在 main_tick 任务线按预算驱动（对齐 Python task_line -> run_due）。
+            rule_engine.run_interval_tasks(dry_run);
         };
 
         WebCommandProcessor command_processor(

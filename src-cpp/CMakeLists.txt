@@ -113,7 +113,7 @@ auto_qb_module(sync_pipeline modules/sync_pipeline/src/sync_pipeline.cpp)
 target_link_libraries(auto_qb_sync_pipeline PUBLIC auto_qb_contracts auto_qb_qb_client auto_qb_torrent_store auto_qb_task_scheduler)
 
 auto_qb_module(rules modules/rules/src/rule_engine.cpp)
-target_link_libraries(auto_qb_rules PUBLIC auto_qb_contracts)
+target_link_libraries(auto_qb_rules PUBLIC auto_qb_contracts auto_qb_task_scheduler)
 
 foreach(mod IN ITEMS tracker maintenance ops grouping relocate traffic_monitor speed_policy fuse transfer webui notify)
     auto_qb_module(${mod} modules/${mod}/src/module.cpp)

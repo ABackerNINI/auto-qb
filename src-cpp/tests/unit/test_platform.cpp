@@ -1,5 +1,7 @@
 #include "test_framework.hpp"
 
+#include <httplib.h>
+
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -13,6 +15,7 @@
 #include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/platform/event_loop.hpp"
 #include "auto_qb/platform/fs.hpp"
+#include "auto_qb/platform/http_client.hpp"
 #include "auto_qb/platform/io_pool.hpp"
 #include "auto_qb/platform/logging.hpp"
 #include "auto_qb/platform/yaml.hpp"
@@ -275,6 +278,52 @@ int main() {
         CHECK(events.front().detail.find("tok_abc") == std::string::npos);
         CHECK(events.front().detail.find("***") != std::string::npos);
         auto_qb::platform::init_logging("info", nullptr);
+    }
+
+    {
+        // 批次 3 (C3)：线程局部长连接客户端按 base_url 分桶复用。
+        httplib::Server server_a;
+        server_a.Get("/ping", [](const httplib::Request&, httplib::Response& res) {
+            res.set_content("pong", "text/plain");
+        });
+        const int port_a = server_a.bind_to_any_port("127.0.0.1");
+        std::thread thread_a([&] { server_a.listen_after_bind(); });
+
+        httplib::Server server_b;
+        server_b.Get("/ping", [](const httplib::Request&, httplib::Response& res) {
+            res.set_content("pong", "text/plain");
+        });
+        const int port_b = server_b.bind_to_any_port("127.0.0.1");
+        std::thread thread_b([&] { server_b.listen_after_bind(); });
+
+        const std::string url_a = "http://127.0.0.1:" + std::to_string(port_a);
+        const std::string url_b = "http://127.0.0.1:" + std::to_string(port_b);
+        const int before = auto_qb::platform::HttpClient::client_creation_count();
+
+        // 不同 base_url 各建一个客户端。
+        auto_qb::platform::HttpClient http_a(url_a);
+        const auto ra1 = http_a.get("/ping");
+        CHECK_EQ(ra1.status, 200);
+        auto_qb::platform::HttpClient http_b(url_b);
+        const auto rb1 = http_b.get("/ping");
+        CHECK_EQ(rb1.status, 200);
+        CHECK_EQ(auto_qb::platform::HttpClient::client_creation_count() - before, 2);
+
+        // 同一 base_url 第二次请求复用客户端（不新增）。
+        const auto ra2 = http_a.get("/ping");
+        CHECK_EQ(ra2.status, 200);
+        CHECK_EQ(auto_qb::platform::HttpClient::client_creation_count() - before, 2);
+
+        // 同一 base_url 第二个 HttpClient 实例复用线程局部缓存（不新增）。
+        auto_qb::platform::HttpClient http_a2(url_a);
+        const auto ra3 = http_a2.get("/ping");
+        CHECK_EQ(ra3.status, 200);
+        CHECK_EQ(auto_qb::platform::HttpClient::client_creation_count() - before, 2);
+
+        server_a.stop();
+        server_b.stop();
+        thread_a.join();
+        thread_b.join();
     }
 
     auto_qb::platform::init_logging("info");

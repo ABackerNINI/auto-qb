@@ -911,14 +911,16 @@ int main() {
         engine.on_torrent_added({"aaa", false});
         CHECK(store.snapshot()->at("aaa")->tags.contains("added"));
         CHECK_EQ(writes.count("add_tags"), 1);
-        // 第一轮 post：interval 立即到期；无状态/字段变化。
+        // 第一轮 post：interval 任务补登；任务线泵出到期任务，interval 立即触发。
         engine.on_post({});
+        engine.run_interval_tasks(false);
         CHECK(store.snapshot()->at("aaa")->tags.contains("tick"));
         CHECK_EQ(writes.count("add_tags"), 2);
         const auto& interval_traces = engine.state().rule_traces["g.t_interval:aaa"];
         CHECK_EQ(interval_traces.size(), static_cast<std::size_t>(1));
         // 同一时刻第二轮：interval 未到期，不触发。
         engine.on_post({});
+        engine.run_interval_tasks(false);
         CHECK_EQ(engine.state().rule_traces["g.t_interval:aaa"].size(), static_cast<std::size_t>(1));
 
         // 状态变化 -> on_transitions 触发 state_enum_changed。
@@ -951,6 +953,7 @@ int main() {
         // interval 到期：再次运行（标签已存在 -> no_op），trace 增加一条。
         wall = 5005.0;
         engine.on_post({});
+        engine.run_interval_tasks(false);
         CHECK_EQ(engine.state().rule_traces["g.t_interval:aaa"].size(), static_cast<std::size_t>(2));
         CHECK_EQ(writes.count("add_tags"), 4);
 
@@ -1047,6 +1050,7 @@ int main() {
         engine.on_full_round({false});
         engine.on_post({});
         engine.on_torrent_added({"aaa", false});
+        engine.run_interval_tasks(false);
         CHECK(engine.state().exec_history.contains("g.rebuild_once:aaa"));
         CHECK_EQ(engine.state().rule_traces["g.rebuild_interval:aaa"].size(), static_cast<std::size_t>(1));
         CHECK(!engine.interval_due().empty());
@@ -1057,6 +1061,7 @@ int main() {
         CHECK(engine.state().exec_history.contains("g.rebuild_once:aaa"));
         engine.on_full_round({false});
         engine.on_post({});
+        engine.run_interval_tasks(false);
         CHECK_EQ(engine.state().rule_traces["g.rebuild_interval:aaa"].size(), static_cast<std::size_t>(2));
     }
 
@@ -1381,6 +1386,164 @@ int main() {
             CHECK_EQ(engine.applied_actions(), mode == 3 ? 1 : 0);
             CHECK_EQ(writes.count("add_tags"), 0);
         }
+    }
+
+    // 批次 3：interval 任务队列预算（max_tasks_per_tick）；无 runtime 时预算缺省取 20。
+    {
+        auto cfg = std::make_shared<ConfigView>();
+        auto runtime = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+        runtime->max_tasks_per_tick = 1;
+        cfg->runtime = runtime;
+        RuleView iv = rule_with_tag("iv_budget", "interval", "tick");
+        iv.interval = 60.0;
+        cfg->rules.push_back(iv);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"h1", make_torrent("h1")}, {"h2", make_torrent("h2")}, {"h3", make_torrent("h3")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false), 1);  // 预算 1：本轮只执行 1 个
+        CHECK_EQ(engine.run_interval_tasks(false), 1);  // 其余到期任务下一 tick 继续
+        CHECK_EQ(engine.run_interval_tasks(false), 1);
+        int traces = 0;
+        for (const auto& entry : engine.state().rule_traces) traces += static_cast<int>(entry.second.size());
+        CHECK_EQ(traces, 3);
+
+        // 夹具自建 ConfigView（无 runtime）：预算缺省取 20；注册 21 个到期 interval 任务，
+        // 单 tick 泵出恰为缺省 20，下一 tick 继续泵出剩余 1 个。
+        auto plain = std::make_shared<ConfigView>();
+        RuleView iv2 = rule_with_tag("iv_plain", "interval", "tick2");
+        iv2.interval = 60.0;
+        plain->rules.push_back(iv2);
+        auto_qb::torrent_store::TorrentStore plain_store;
+        auto_qb::contracts::SyncResult plain_result;
+        plain_result.full_update = true;
+        for (int i = 1; i <= 21; ++i) {
+            const std::string id = "p" + std::to_string(i);
+            plain_result.torrents[id] = make_torrent(id).clone();
+        }
+        plain_store.apply_sync(plain_result);
+        FakeWrites plain_writes(plain_store);
+        RuleEngine plain_engine(plain, plain_store, plain_writes);
+        plain_engine.set_wall_clock([] { return 1000.0; });
+        plain_engine.on_post({});
+        CHECK_EQ(plain_engine.run_interval_tasks(false), 20);
+        CHECK_EQ(plain_engine.run_interval_tasks(false), 1);
+    }
+
+    // 批次 3：interval 任务对应种子被直接摘除（绕过事件清理）后，任务消亡且 interval_due 条目清理。
+    {
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView iv = rule_with_tag("iv_gone", "interval", "gone-tag");
+        iv.interval = 60.0;
+        cfg->rules.push_back(iv);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"gone", make_torrent("gone")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        double wall = 2000.0;
+        engine.set_wall_clock([&] { return wall; });
+        engine.on_post({});
+        engine.run_interval_tasks(false);
+        const std::string due_key = "g.iv_gone|gone";
+        CHECK(engine.interval_due().count(due_key) == 1);
+        // 直接从 store 摘除种子（不经过 on_events_removed/cleanup_hash），到点再泵任务线。
+        store.apply_remove({"gone"});
+        wall = 2060.0;
+        CHECK_EQ(engine.run_interval_tasks(false), 1);  // 任务被泵出后消亡
+        CHECK(engine.interval_due().count(due_key) == 0);
+        // 消亡后再泵：队列已空，不再执行。
+        CHECK_EQ(engine.run_interval_tasks(false), 0);
+    }
+
+    // 批次 3：interval 任务线把 retries_ 映射到任务退避/断点；退避期内不续跑，到点后从失败步骤续跑。
+    {
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView retry_rule = rule_with_tag("iv_retry", "interval", "");
+        retry_rule.actions.clear();
+        RuleActionView a1;
+        a1.type = "add_tags";
+        a1.tags = {"A"};
+        RuleActionView a2;
+        a2.type = "add_tags";
+        a2.tags = {"B"};
+        a2.policy = "retry";
+        a2.retries = 2;
+        a2.backoff = 30.0;
+        retry_rule.actions.push_back(a1);
+        retry_rule.actions.push_back(a2);
+        cfg->rules.push_back(retry_rule);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"aaa", make_torrent("aaa")}});
+        FakeWrites writes(store);
+        writes.fail_tags = {"B"};
+        RuleEngine engine(cfg, store, writes);
+        double wall = 3000.0;
+        engine.set_wall_clock([&] { return wall; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false), 1);  // 首轮：A 成功、B 失败入重试
+        CHECK_EQ(engine.retry_count(), static_cast<std::size_t>(1));
+        CHECK_EQ(writes.count("add_tags"), 2);
+        // 退避期内：任务未到点，队列不泵出、不新增写、重试挂起保留。
+        wall = 3010.0;
+        CHECK_EQ(engine.run_interval_tasks(false), 0);
+        CHECK_EQ(engine.retry_count(), static_cast<std::size_t>(1));
+        CHECK_EQ(writes.count("add_tags"), 2);
+        // 到点后：从失败步骤 B 续跑（断点保留，不再重跑 A），重试清除。
+        writes.fail_tags.clear();
+        wall = 3030.0;
+        CHECK_EQ(engine.run_interval_tasks(false), 1);
+        CHECK_EQ(engine.retry_count(), static_cast<std::size_t>(0));
+        CHECK_EQ(writes.count("add_tags"), 3);
+        CHECK(store.snapshot()->at("aaa")->tags.contains("B"));
+    }
+
+    // 批次 3：interval 任务经 on_events_removed 摘除种子后，cleanup_hash 连堆内任务一并清理，队列消亡。
+    {
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView iv = rule_with_tag("iv_removed", "interval", "rm-tag");
+        iv.interval = 60.0;
+        cfg->rules.push_back(iv);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"rm", make_torrent("rm")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 4000.0; });
+        engine.on_post({});
+        engine.run_interval_tasks(false);
+        const std::string due_key = "g.iv_removed|rm";
+        CHECK(engine.interval_due().count(due_key) == 1);
+        // 事件移除：cleanup_hash 同时清 registry/interval_due/堆内任务。
+        auto_qb::contracts::EventsRemoved removed;
+        removed.names = {"rm"};
+        engine.on_events_removed(removed);
+        CHECK(engine.interval_due().count(due_key) == 0);
+        CHECK_EQ(engine.run_interval_tasks(false), 0);
+    }
+
+    // 批次 3：interval 任务登记后规则被禁用，任务走消亡分支、interval_due 清理，后续 tick 不再执行。
+    {
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView iv = rule_with_tag("iv_disabled", "interval", "dis-tag");
+        iv.interval = 60.0;
+        cfg->rules.push_back(iv);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"dis", make_torrent("dis")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        double wall = 5000.0;
+        engine.set_wall_clock([&] { return wall; });
+        engine.on_post({});
+        engine.run_interval_tasks(false);
+        const std::string due_key = "g.iv_disabled|dis";
+        CHECK(engine.interval_due().count(due_key) == 1);
+        // 禁用规则（经原可变配置别名；引擎持 const 视图）。
+        cfg->rules.front().enabled = false;
+        wall = 5060.0;
+        CHECK_EQ(engine.run_interval_tasks(false), 1);  // 泵出后走消亡分支
+        CHECK(engine.interval_due().count(due_key) == 0);
+        CHECK_EQ(engine.run_interval_tasks(false), 0);
     }
 
     // Direct parser/helper branches and L2 tracker-binding comparison.

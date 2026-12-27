@@ -678,6 +678,11 @@ void RuleEngine::cleanup_hash(const std::string& hash) {
         if (ends_with(it->first, suffix)) it = retries_.erase(it);
         else ++it;
     }
+    for (auto it = interval_task_registry_.begin(); it != interval_task_registry_.end();) {
+        if (ends_with(it->first, suffix)) it = interval_task_registry_.erase(it);
+        else ++it;
+    }
+    interval_queue_.remove_for_hash(hash);
 }
 
 void RuleEngine::schedule_interval(const std::string& rule_key, const std::string& hash, double due) {
@@ -687,6 +692,89 @@ void RuleEngine::schedule_interval(const std::string& rule_key, const std::strin
 bool RuleEngine::interval_due_for(const contracts::RuleView& rule, const std::string& hash, double now) const {
     const auto it = interval_due_.find(rule_key_of(rule) + "|" + hash);
     return it == interval_due_.end() || now >= it->second;
+}
+
+const contracts::RuleView* RuleEngine::resolve_rule(const std::string& rule_key) const {
+    if (!config_) return nullptr;
+    for (const auto& rule : config_->rules) {
+        if (rule_key_of(rule) == rule_key) return &rule;
+    }
+    return nullptr;
+}
+
+void RuleEngine::sync_interval_registry(const contracts::Snapshot& snapshot, double now) {
+    std::set<std::string> alive;
+    for (const auto& torrent : snapshot) {
+        const auto keys = candidate_rules_for(torrent);
+        for (const auto& key : keys) {
+            const contracts::RuleView* rule = resolve_rule(key);
+            if (!rule || !rule->enabled || rule->trigger != "interval") continue;
+            const std::string full = key + "|" + torrent.id;
+            alive.insert(full);
+            if (interval_task_registry_.count(full)) continue;
+            task_scheduler::Task task;
+            task.kind = "rule";
+            task.name = key;
+            task.hash = torrent.id;
+            task.interval = rule->interval;
+            task.handler = [this](task_scheduler::Task& t, bool dry) { return execute_interval_task(t, dry); };
+            interval_queue_.add_task(std::move(task), now, false);
+            interval_task_registry_[full] = true;
+            // 镜像：首轮立即到期（保留既有 interval_due 访问器语义）。
+            interval_due_[full] = now;
+        }
+    }
+    for (auto it = interval_task_registry_.begin(); it != interval_task_registry_.end();) {
+        if (!alive.count(it->first)) {
+            interval_task_registry_.erase(it++);
+        } else {
+            ++it;
+        }
+    }
+}
+
+bool RuleEngine::execute_interval_task(task_scheduler::Task& task, bool dry_run) {
+    const std::string rule_key = task.name;
+    const std::string hash = task.hash;
+    const std::string retry_key = rule_key + "|" + hash;
+    const auto found = store_.find(hash);
+    if (!found) {
+        // 种子已删：任务消亡（不重入队）。
+        interval_task_registry_.erase(retry_key);
+        interval_due_.erase(retry_key);
+        return false;
+    }
+    const contracts::RuleView* rule = resolve_rule(rule_key);
+    if (!rule || !rule->enabled) {
+        interval_task_registry_.erase(retry_key);
+        interval_due_.erase(retry_key);
+        return false;
+    }
+    const double now = now_seconds();
+    process_rule(*rule, hash, *found, dry_run);
+
+    auto rit = retries_.find(retry_key);
+    if (rit != retries_.end()) {
+        // 重试退避：backoff 直接顶替 interval 到期时间，并保留断点（对齐 Python TaskQueue）。
+        task.retry_delay = std::max(0.0, rit->second.due - now);
+        task.resume_step = rit->second.next_step;
+        task.attempt = rit->second.attempt;
+        interval_due_[retry_key] = rit->second.due;
+    } else {
+        task.retry_delay = 0.0;
+        task.resume_step.reset();
+        task.attempt = 0;
+        interval_due_[retry_key] = now + std::max(1.0, rule->interval);
+    }
+    return true;
+}
+
+int RuleEngine::run_interval_tasks(bool dry_run, std::optional<int> max_tasks) {
+    if (!config_) return 0;
+    int budget = max_tasks.has_value() ? *max_tasks
+                                      : (config_->runtime ? config_->runtime->max_tasks_per_tick : 20);
+    if (budget < 0) budget = 0;  // <=0 不限预算（内部语义）
+    return interval_queue_.run_due(now_seconds(), dry_run, budget);
 }
 
 contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleView& /*rule*/,
@@ -1170,6 +1258,8 @@ void RuleEngine::rebuild_runtime() {
     // 仅丢弃任务/间隔调度与重试挂起；下一次 full_round/post 按当前配置立即补建。
     interval_due_.clear();
     retries_.clear();
+    interval_queue_.clear();
+    interval_task_registry_.clear();
     rebuild_pending_ = true;
     bootstrap_pending_ = true;
 }
@@ -1292,31 +1382,10 @@ void RuleEngine::on_post(const contracts::Post& /*stage*/) {
                 }
             }
         }
-        // interval 规则：调度表缺项（新种子/L2 重建后/full_round 后）立即到期。
-        const auto current_ref = store_.find(hash);
-        const contracts::Torrent& current = current_ref ? *current_ref : torrent;
-        const auto keys = candidate_rules_for(current);
-        for (const auto& key : keys) {
-            const contracts::RuleView* target = nullptr;
-            for (const auto& rule : config_->rules) {
-                if (rule_key_of(rule) == key) {
-                    target = &rule;
-                    break;
-                }
-            }
-            if (!target || !target->enabled || target->trigger != "interval") continue;
-            const std::string sched_key = key + "|" + hash;
-            auto due_it = interval_due_.find(sched_key);
-            if (due_it == interval_due_.end()) {
-                interval_due_[sched_key] = now;
-                due_it = interval_due_.find(sched_key);
-            }
-            if (now < due_it->second) continue;
-            process_rule(*target, hash, current, dry_run);
-            interval_due_[sched_key] = now + std::max(0.0, target->interval);
-        }
         if (const auto refreshed = store_.find(hash)) known_torrents_[hash] = refreshed;
     }
+    // interval 规则任务补登进队列（不内联执行）；到期任务由任务线 run_interval_tasks 按预算驱动。
+    sync_interval_registry(*snapshot, now);
     bootstrap_pending_ = false;
     commit_state();
 }

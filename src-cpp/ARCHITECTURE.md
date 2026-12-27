@@ -27,11 +27,11 @@ C++ 后端采用**领域所有权 + 显式窄端口 + 静态组合根**：每个
 | 模块 | 职责一句话 | 对外隐藏的秘密 | 依赖（只列模块名） | 认领配置段（消费者） | 自有状态 / 数据 |
 |---|---|---|---|---|---|
 | `contracts` | 阶段事件、端口、快照、命令回执、配置视图的单一类型定义 | 跨模块数据形状、失败语义、顺序约束 | 无（仅标准库） | — | 无 |
-| `platform` | 事件循环/IO 线程池、时钟、文件系统、HTTP 客户端/服务端、YAML/JSON 编解码、日志、进程锁、系统通知与托盘适配 | OS/库细节、资源生命周期、编码细节 | `contracts` | `logging` | 进程级句柄/缓存 |
+| `platform` | 事件循环/IO 线程池、时钟、文件系统、HTTP 客户端/服务端、YAML/JSON 编解码、日志、进程锁、系统通知与托盘适配 | OS/库细节、资源生命周期、编码细节；HTTP 客户端按线程局部、按 base_url 分桶复用 keep-alive 连接 | `contracts` | `logging` | 进程级句柄/缓存；线程局部 HTTP 客户端缓存 |
 | `runtime` | 主循环、四条时间线触发、生命周期启停、命令投递与主循环异常兜底 | 节拍、等待超时、启动/停止顺序、失败处理 | `contracts`、`platform` | `main_tick`、`sync_interval`、`max_tasks_per_tick`、`state_save_interval`、`qbittorrent` | 运行态时钟/停止标志 |
 | `config_runtime` | YAML 解析、全量聚合校验、不可变 `ConfigSnapshot`、段变化判定、热重载广播与未认领兜底 | schema、派生视图、错误聚合、段认领表 | `contracts`、`platform` | 全部段的认领注册表（本身不消费业务段） | 当前 `ConfigSnapshot`、段认领注册表 |
 | `state_ledger` | `state.json` schema5 分片/清单/迁移/原子写/脏跟踪/周期落盘；登记类型化状态切片 | 落盘格式、分片归属、原子替换、迁移、未知键保留 | `contracts`、`platform` | — | `state.json` 及 `.d/` 分片、`manifest.json` |
-| `task_scheduler` | 周期/一次性任务队列、到期排序、每 tick 预算、让位与队列重建代次 | 调度算法、请求预算与优先级 | `contracts`、`platform` | — | 任务堆、在途集合、代次 |
+| `task_scheduler` | 周期任务队列：到期最小堆、每 tick 预算、interval/重试退避重入队；让位（defer gate）回调签名就位但未接线 | 调度算法、任务重入队与断点；在途集合/队列代次暂未实现 | `contracts`、`platform` | — | 任务堆 |
 | `qb_client` | qB WebUI 协议适配：登录、版本缓存、`sync/maindata`、`files`/`trackers` 读、写请求编码、批量与重试/超时 | 线上协议、认证/session、版本兼容、批量边界、读缓存失效 | `contracts`、`platform` | — | 会话/版本缓存、按 hash 惰性读缓存 |
 | `write_actions` | qB 写操作唯一收口：`dry_run` 门、速率限制、批量、写后 `torrent_store` 一致性、删除锚点扩展、回执 | 逻辑写语义、期望效果、策略组合、失败分类 | `contracts`、`qb_client`；端口：`TorrentMutations`、`RelocateDeleteGuard`、`WritePolicy` | — | 在途写/期望账（仅主循环线程） |
 | `torrent_store` | 种子权威只读模型：sync 合并、`rid`、索引、字段基线/增量、不可变快照、写后期望应用 | 快照结构、索引、合并与差分、快照发布 | `contracts`、`platform` | — | 内存种子快照/索引；`field_snapshots` 切片 |
@@ -40,7 +40,7 @@ C++ 后端采用**领域所有权 + 显式窄端口 + 静态组合根**：每个
 | `maintenance` | 标签/分类/集数标签/维护任务与 `auto_categories` 清理 | 标签规则、维护节奏、集数标签判定 | `contracts`；端口 `WriteActionsPort` | `delete_tags`、`delete_tags_if_has_no_torrents`、`add_episode_tags`、`maintenance_tag_mode`、`remove_similar_tags`、`hr` | `auto_categories` 切片 |
 | `ops` | 危险操作独立层：recheck、跳检相位机、filelist 校验、保护策略与冷却；微步线认领者 | 高危动作门禁、提交点检查、冷却/去重策略 | `contracts`；端口 `WriteActionsPort` | `skip_checking_tag` | `skip_check_day`、`skip_check_backup`、`recheck_fails`、`recheck_cooldowns` 切片 |
 | `grouping` | 辅种分组、缺文件扫描、下载冲突闸门、组空解散与过渡态容忍计数 | 分组键、归组/裂组规则、缺文件与冲突判定 | `contracts`；端口 `WriteActionsPort`、`MaintenancePort` | `grouping` | `transitional_missing_skips` 切片、轮内扫描去重集合 |
-| `rules` | 规则引擎：事件分派、触发/条件/动作、去重冷却、执行历史、L2/全量重建 | 规则语义、动作装配、执行历史/冷却 | `contracts`；端口：`OpsPort`、`MaintenancePort`、`GroupingPort`、`RelocatePort`、`TransferPort`、`WriteActionsPort` 等 | `rules_config`、`interval` | `exec_history`、`rule_traces`、`reannounce_ts` 切片 |
+| `rules` | 规则引擎：事件分派、触发/条件/动作、去重冷却、执行历史、L2/全量重建；interval 规则任务经 `task_scheduler` 队列在任务线按预算驱动 | 规则语义、动作装配、执行历史/冷却、interval 任务调度 | `contracts`、`task_scheduler`；端口：`OpsPort`、`MaintenancePort`、`GroupingPort`、`RelocatePort`、`TransferPort`、`WriteActionsPort` 等 | `rules_config`、`interval` | `exec_history`、`rule_traces`、`reannounce_ts` 切片；interval 任务队列（内存） |
 | `hr` | HR 在线核实子系统：站点适配、bencode/解析、波次队列、状态/报告 | 站点协议差异、波次状态机、限速与线程生命周期 | `contracts`、`platform` | `hr_check`（并消费 `trackers` 的 HR 派生部分） | HR 自有存储/运行态（兼容现有数据目录） |
 | `relocate` | 整组迁移：别名单元、只读预检、作业账本、相位机执行与 mover/anchor 语义 | 路径/别名几何、作业状态机、删除锚点扩展 | `contracts`、`platform`；端口 `WriteActionsPort`、`GroupingPort` | `relocate` | `relocate` 作业账本切片、迁移日志/状态 |
 | `traffic_monitor` | 流量传感器与历史：v4 `.dat` 块采样、序列/聚合、来源快照所有者 | 采样格式、块基线/回合、来源/周期/历史视图 | `contracts`、`platform` | `traffic_source`、`qb_traffic` | 流量快照（source/periods/history）；`qb-traffic-v4/` 数据文件 |
@@ -149,7 +149,7 @@ struct Post { bool dry_run; };
 | `RelocatePort` | `relocate` | 只读预检（`relocate_precheck`/`relocate_precheck_add`）、能力视图、活动作业/历史查询，以及变更命令：`relocate_execute(confirm)`、`relocate_cancel(job_id, confirm)`、`relocate_clear_history()`、立即收尾确认（`/api/relocate/finalize-now`，经 `write_actions` 下发 `app/shutdown`）；`webui`/`rules` 只经此端口 |
 | `HrPort` | `hr` | HR 只读视图/状态/站点条目/历史查询，以及命令 `confirm_empty(site)`（`/api/hr/confirm-empty`，写站点空核实标记）与 `refresh()`（`/api/hr/refresh`，置 force 旗标并唤醒取数线程）；站点文件属 `hr` 自有存储，不经 qB `write_actions`；供 `webui`/`rules` |
 | `TrafficSnapshotPort` | `traffic_monitor` | 发布来源快照、`publish_limit` 段级写入、读取不可变快照；`speed_policy` 只写 `limit` 段 |
-| `TaskQueuePort` | `task_scheduler` | 模块自注册全局任务、按名幂等、查询当前队列代次；不暴露堆内部 |
+| `TaskQueuePort` | `task_scheduler` | 对齐缺口：端口尚未接线；规则 interval 任务当前由 `rules` 内部持有队列驱动。按名幂等自注册、在途集合与队列代次查询未实现；不暴露堆内部 |
 | `StateSlice<T>` | `state_ledger` | 领域自有状态切片的类型化读写与标脏；不暴露全局 dict |
 
 `write_actions` 契约：
@@ -280,3 +280,4 @@ struct Post { bool dry_run; };
 4. `Synced` 阶段驱动搜索脏标记与 Python 现有「同步后立即置脏」时序等价，需用现有 Web 搜索用例与 SSE 时序测试锁定。
 5. `traffic_monitor` 必须保留自注册周期任务：采样/历史初始化不能依赖 `speed_policy` 的启停或曲线配置；§6.2 用「限速策略未启用/停止、曲线缺失/热更新时采样仍落盘且历史可查」锁定，防止 C++ 装配把采样任务挂到限速策略生命周期。
 6. `hr` 与 `relocate` 的内部组件（站点适配/波次、路径几何/相位机）继续按各自既有专项诊断结论实现；本文只固定其对外模块边界与端口，不重开内部边界。
+7. 批次 3（rule-queue）对齐缺口：`task_scheduler::TaskQueue` 已落地到期最小堆、每 tick 预算（`max_tasks_per_tick`，缺省 20）、interval 重入队、重试退避保留断点、handler 异常视同重入队；interval 规则任务由 `rules` 在任务线（main_tick）泵出。**defer gate（让位）只留回调钩子，规则引擎未接线**（Python 侧用于让位于其他在途检查/任务）。仍未实现：任务在途集合、队列重建代次、`TaskQueuePort` 的按名幂等自注册与代次查询；随后续规则任务化再补。

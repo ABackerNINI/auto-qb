@@ -15,6 +15,7 @@
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
+#include "auto_qb/task_scheduler/task_queue.hpp"
 
 namespace auto_qb::rules {
 
@@ -121,6 +122,10 @@ public:
     // 直接按触发器处理一个种子（供测试/事件复用）。
     int process_torrent(const std::string& hash, const std::string& trigger, bool dry_run = false);
 
+    // 任务线（main_tick）入口：驱动 interval 规则任务队列，按 max_tasks_per_tick 预算弹出到期任务。
+    // max_tasks 为空时读配置（runtime 缺省用默认 20）；返回实际执行的 interval 规则任务数。
+    int run_interval_tasks(bool dry_run, std::optional<int> max_tasks = std::nullopt);
+
     // L1（仅换配置对象，不重建运行态）与 L2（rules/tracker 绑定变化 → 全量重建所需逻辑）。
     [[nodiscard]] static bool rebuild_needed(const contracts::ConfigView& old_cfg,
                                              const contracts::ConfigView& new_cfg);
@@ -178,6 +183,11 @@ private:
     void schedule_interval(const std::string& rule_key, const std::string& hash, double due);
     [[nodiscard]] std::optional<contracts::TrackerConfigView> match_tracker(const std::string& tracker_url) const;
     [[nodiscard]] bool date_time_match(const contracts::RuleConditionView& node, double now, std::string& error) const;
+    [[nodiscard]] const contracts::RuleView* resolve_rule(const std::string& rule_key) const;
+    // 按当前快照把 interval 规则任务补登进队列（已存在的不重置排期）。
+    void sync_interval_registry(const contracts::Snapshot& snapshot, double now);
+    // 队列 handler：执行单条 interval 规则任务，回填重试/断点状态；返回 true=周期继续。
+    bool execute_interval_task(task_scheduler::Task& task, bool dry_run);
 
     std::shared_ptr<const contracts::ConfigView> config_;
     contracts::TorrentReadModel& store_;
@@ -196,6 +206,10 @@ private:
     std::map<std::string, std::string> baseline_category_;
     std::map<std::string, double> interval_due_;
     std::map<std::string, PendingRetry> retries_;
+    // interval 规则任务队列（批次 3：对齐 Python TaskQueue）。interval_task_registry_ 记录
+    // 队列内现存任务身份（rule_key|hash），补登时避免重复入队并重置已有任务排期。
+    task_scheduler::TaskQueue interval_queue_;
+    std::map<std::string, bool> interval_task_registry_;
     bool rebuild_pending_ = false;
     bool bootstrap_pending_ = true;
     int applied_actions_ = 0;

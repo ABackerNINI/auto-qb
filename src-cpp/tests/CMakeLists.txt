@@ -93,6 +93,9 @@ add_test(NAME app_web COMMAND test_app_web)
 auto_qb_add_test(test_runtime unit/test_runtime.cpp)
 add_test(NAME runtime COMMAND test_runtime)
 
+auto_qb_add_test(test_task_queue unit/test_task_queue.cpp)
+add_test(NAME task_queue COMMAND test_task_queue)
+
 auto_qb_add_test(test_invariants unit/test_invariants.cpp)
 add_test(NAME invariants COMMAND test_invariants)
 

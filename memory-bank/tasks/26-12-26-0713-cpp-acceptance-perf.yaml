@@ -18,9 +18,9 @@ steps:
   evidence: '批次 2 state-body 收口: 基建 refresh_offline_snapshot.py 脚本化重做离线快照(归档 444->454 条目 sha256 b415792f, SHA256SUMS 61 项, 核验/差异闸)+ CMake find_package(simdjson CONFIG REQUIRED) 接 simdjson::simdjson; B1 string_builder 直接写出(state_body_writer.cpp, double 走 nlohmann to_chars 保逐字节一致, state_redaction.hpp 脱敏规则单点内联, state_body_direct_shape 门槛, WebStateView 一次请求一份 store 快照); B2 共享不可变正文+按需 gzip+32MiB 字节预算缓存(超预算单条不入缓存); 用例: 脱敏等价两段(全量+delta) test_app_web, 写出器 vs DOM 差分(4/5000/0/1 行)与 B2 三条用例 test_webui, state_body_serialize 探针改走写出器预算 65ms(实测中位约 5.8ms, 正文 5,038,821 字节), state_miss_e2e 40-53ms; 复测一 ACCEPTANCE.md 2.1: RSS 中位 26.14MiB / p95 82.14ms / CPU 0.65% 达标, 吞吐两项未达标待批次 3/4; 评审 r1 三面(冷启动台账批 13b132a730de) 3 条 minor 全修自查 56 行闭合(修 3/入池 0/检 3/3/轮 1, trailer 基 ec08c77d135a 派发 3 轮 1); 门禁 cpp.verify 7 步全绿 ctest 41/41'
   updated: 2026-12-28 03:21
 - id: rule-queue
-  state: blocked
-  evidence: '未开工: 预算耗尽且前置批次 rebaseline 未完成 (D20 批次顺序不跳批)'
-  updated: 2026-12-27 02:18
+  state: done
+  evidence: '批次 3 rule-queue 收口: C1 TaskQueue 重写为 Python 对齐语义(最小堆按 next_run、每 tick 预算 max_tasks_per_tick 默认 20(无 runtime 夹具回退 20)、max_tasks<=0 不限、interval 重入队 run_count+1、retry_delay>0 保留断点、interval 归一 max(1,..)、defer 钩子不占预算未接线) + rules 引擎 interval 任务挂 main_tick 任务线(run_interval_tasks; L2 重建/删种子/on_events_removed 清理含 remove_for_hash 摘堆内任务、重试退避回填); C3 HttpClient 线程局部按 base_url 分桶长连接复用 + clear_thread_cache 在 authenticate 重连路径调用(401/403 重登录未改); 测试: test_task_queue.cpp 移植 Python 三条(test_run_due_max_tasks_one_budget / requeues_on_true / requeue_resets) + 轮转 + dies_on_false + dry_run 透传 + remove_for_hash 等, test_rules 引擎预算/缺省 20/种子消亡/规则禁用消亡/重试退避续跑, test_platform C3 分桶复用; ARCHITECTURE defer gate 对齐缺口; 评审 r1 8 条 + r2 2 条全修(修 8 / nit 2 / 检 10/10 / 轮 2, trailer 891 行 基 af19a278b255 派发 2 轮 2 复评后修 242 行); 门禁 cpp.verify 7 步全绿 ctest 42/42'
+  updated: 2026-12-28 04:03
 - id: batch-write
   state: blocked
   evidence: '未开工: 预算耗尽且前置批次 rebaseline 未完成 (D20 批次顺序不跳批)'
@@ -177,5 +177,21 @@ events:
   step: ''
   from: ''
   to: '评审闭合(批次 2 state-body, 批 13b132a730de/r1 三面 冷启动台账): 安全 1 + 正确性 1 + 测试缺口 1 = 3 条 minor 全过引文校验并全修, 修复增量 56 行 <=100 无 blocker -> 自查闭合; 终态取 review.findings.counts: 修 3 / 入池 0 / 检 3/3 / 轮 1; trailer: Review: 代码配置 · 9750 行 · blocker 0 · 修 3 · 入池 0 · 检 3/3 · 基 ec08c77d135a · 派发 3 · 轮 1 · 自查 56 行 · 落后 不可核实. 对照表(发现→修法→引文过检→验证): F1 refresh_offline_snapshot.py:759 固定复用 TEMP 同名工作目录→改 tempfile.TemporaryDirectory(prefix=aqb-refresh-, delete=not keep_work) 自动回收并删 _remove_tree→过→pytest test_build_pipeline_scripts.py 48 passed; F2 module.cpp:880 insert_state_cache 超预算单条 body 淘汰后仍占满配额→入缓存前判 state_entry_bytes(entry) > state_cache_byte_budget 直接 return 不入缓存, 同 key 旧条目保留→过→test_webui 预算用例断言 entries()==0/bytes_used()==0; F3 test_webui.cpp:1336 writer/DOM 逐字节差分缺空库与单种子→补 0 行与 1 行 vector 差分用例(4 视图 x 2 修订号)→过→ctest 41/41. 验证: cpp.verify 7 步全绿 (ctest 41/41)'
+- time: 2026-12-28 03:22
+  command: kb.step
+  step: rule-queue
+  from: blocked
+  to: open
+- time: 2026-12-28 04:03
+  command: kb.step
+  step: rule-queue
+  from: open
+  to: done
+- time: 2026-12-28 04:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次 3 rule-queue 评审闭合(批 840bec16ee1b, r1 2 面 8 条 + r2 复评 2 条): r1 修 7 minor + 1 nit(r2 复评 8 条全闭合), r2 新增 F9(remove_for_hash 队列级+引擎级用例)与 F10(nit 规则禁用消亡分支用例)已修; 终态 review.findings.counts: 修 8 / 入池 0 / 检 10/10 / 轮 2; trailer: Review: 代码配置 · 891 行 · blocker 0 · 修 8 · 入池 0 · 检 10/10 · 基 af19a278b255 · 派发 2 · 轮 2 · 复评后修 242 行 · 落后 不可核实. 对照表(发现→修法→引文过检→验证): F1 删种子只摘 registry 不清堆内任务致重复入队→TaskQueue::remove_for_hash(hash) 重建堆 + cleanup_hash 同步调用→过→test_remove_for_hash + 引擎 on_events_removed 块; F2 tls_clients 无淘汰入口→HttpClient::clear_thread_cache() 在 QbClient::authenticate 重连路径调用→过→test_platform 分桶用例; F3 FINISHED 消亡分支无用例→补 test_dies_on_false→过→ctest 42/42; F4 种子缺失消亡无引擎级用例→补 on_events_removed 后泵任务线断言 interval_due 清理→过; F5 缺省预算 20 未断言→21 个任务首 tick 泵出 20 次 tick 1→过; F6 引擎层 interval 重试退避续跑未覆盖→补 A 成功 B policy=retry 退避 30s 用例断言断点续跑→过; F7(nit) C3 分桶/第二实例复用→两端口两 base_url +2 与第二实例不增→过; F8 dry_run 透传→test_dry_run_passed_to_handler→过; F9 remove_for_hash 无队列级用例→test_remove_for_hash + 引擎块→过; F10(nit) 规则禁用消亡分支→禁用规则后泵断言消亡与清理→过.
+    验证: cpp.verify 7 步全绿 ctest 42/42'
 hold: ''
-checksum: 7b7c163b4f0fcda800a2a794346443c85a907f9fd3447ce37d53946d2eff5eb2
+checksum: 08bada94d14f31e0aa18276d160acbe2ace9d870b7dcd0b3d25c73c2d830181c

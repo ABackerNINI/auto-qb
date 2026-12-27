@@ -3,6 +3,7 @@
 #include <httplib.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdint>
 #include <memory>
@@ -14,8 +15,15 @@ namespace auto_qb::platform {
 
 namespace {
 
-std::unique_ptr<httplib::Client> make_client(const std::string& base_url) {
-    auto client = std::make_unique<httplib::Client>(base_url);
+// httplib::Client 非线程安全、不能跨线程共用；客户端按线程持有，再按 base_url 分桶。
+// 同一线程、同一 base_url 的后续请求复用同一长连接客户端（keep-alive）。
+thread_local std::map<std::string, std::shared_ptr<httplib::Client>> tls_clients;
+
+// 底层客户端创建计数（连接复用观测点，非请求计数）。
+std::atomic<int> g_client_creations{0};
+
+std::shared_ptr<httplib::Client> make_shared_client(const std::string& base_url) {
+    auto client = std::make_shared<httplib::Client>(base_url);
     client->set_connection_timeout(3, 0);
     client->set_read_timeout(10, 0);
     client->set_write_timeout(10, 0);
@@ -24,21 +32,11 @@ std::unique_ptr<httplib::Client> make_client(const std::string& base_url) {
     // HTTPS endpoints always verify the server certificate and hostname.
     client->enable_server_certificate_verification(true);
 #endif
+    ++g_client_creations;
     return client;
 }
 
-}  // namespace
-
-HttpClient::HttpClient(std::string base_url) : base_url_(std::move(base_url)) {}
-
-HttpResponse HttpClient::get(const std::string& path, const std::map<std::string, std::string>& headers) {
-    auto client = make_client(base_url_);
-    httplib::Headers hdrs;
-    for (const auto& [k, v] : headers) hdrs.emplace(k, v);
-    auto result = client->Get(path, hdrs);
-    if (!result) {
-        return HttpResponse{0, {}, httplib::to_string(result.error()), {}, {}};
-    }
+std::map<std::string, std::string> collect_response_headers(const httplib::Result& result) {
     std::map<std::string, std::string> response_headers;
     for (const auto& [k, v] : result->headers) {
         std::string lower = k;
@@ -50,12 +48,43 @@ HttpResponse HttpClient::get(const std::string& path, const std::map<std::string
             current += v;
         }
     }
-    return HttpResponse{result->status, result->body, {}, {}, std::move(response_headers)};
+    return response_headers;
+}
+
+}  // namespace
+
+HttpClient::HttpClient(std::string base_url) : base_url_(std::move(base_url)) {}
+
+int HttpClient::client_creation_count() {
+    return g_client_creations.load();
+}
+
+void HttpClient::clear_thread_cache() {
+    tls_clients.clear();
+}
+
+std::shared_ptr<httplib::Client> HttpClient::cached_client() const {
+    auto it = tls_clients.find(base_url_);
+    if (it != tls_clients.end()) return it->second;
+    auto client = make_shared_client(base_url_);
+    tls_clients.emplace(base_url_, client);
+    return client;
+}
+
+HttpResponse HttpClient::get(const std::string& path, const std::map<std::string, std::string>& headers) {
+    auto client = cached_client();
+    httplib::Headers hdrs;
+    for (const auto& [k, v] : headers) hdrs.emplace(k, v);
+    auto result = client->Get(path, hdrs);
+    if (!result) {
+        return HttpResponse{0, {}, httplib::to_string(result.error()), {}, {}};
+    }
+    return HttpResponse{result->status, result->body, {}, {}, collect_response_headers(result)};
 }
 
 HttpResponse HttpClient::post_form(const std::string& path, const std::map<std::string, std::string>& form,
                                    const std::map<std::string, std::string>& headers) {
-    auto client = make_client(base_url_);
+    auto client = cached_client();
     httplib::Headers hdrs;
     for (const auto& [k, v] : headers) hdrs.emplace(k, v);
     httplib::Params params;
@@ -64,18 +93,7 @@ HttpResponse HttpClient::post_form(const std::string& path, const std::map<std::
     if (!result) {
         return HttpResponse{0, {}, httplib::to_string(result.error()), {}, {}};
     }
-    std::map<std::string, std::string> response_headers;
-    for (const auto& [k, v] : result->headers) {
-        std::string lower = k;
-        std::transform(lower.begin(), lower.end(), lower.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (lower == "set-cookie") {
-            auto& current = response_headers[lower];
-            if (!current.empty()) current += "; ";
-            current += v;
-        }
-    }
-    return HttpResponse{result->status, result->body, {}, {}, std::move(response_headers)};
+    return HttpResponse{result->status, result->body, {}, {}, collect_response_headers(result)};
 }
 
 HttpResponse HttpClient::post_multipart(
@@ -86,7 +104,7 @@ HttpResponse HttpClient::post_multipart(
     const std::string& file_content_type,
     const std::vector<std::uint8_t>& file_bytes,
     const std::map<std::string, std::string>& headers) {
-    auto client = make_client(base_url_);
+    auto client = cached_client();
     httplib::Headers hdrs;
     for (const auto& [k, v] : headers) hdrs.emplace(k, v);
 
@@ -102,18 +120,7 @@ HttpResponse HttpClient::post_multipart(
     if (!result) {
         return HttpResponse{0, {}, httplib::to_string(result.error()), {}, {}};
     }
-    std::map<std::string, std::string> response_headers;
-    for (const auto& [k, v] : result->headers) {
-        std::string lower = k;
-        std::transform(lower.begin(), lower.end(), lower.begin(),
-                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (lower == "set-cookie") {
-            auto& current = response_headers[lower];
-            if (!current.empty()) current += "; ";
-            current += v;
-        }
-    }
-    return HttpResponse{result->status, result->body, {}, {}, std::move(response_headers)};
+    return HttpResponse{result->status, result->body, {}, {}, collect_response_headers(result)};
 }
 
 }  // namespace auto_qb::platform

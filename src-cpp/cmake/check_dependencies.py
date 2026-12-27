@@ -29,7 +29,7 @@ ALLOWED = {
     "maintenance": {"contracts"},
     "ops": {"contracts"},
     "grouping": {"contracts"},
-    "rules": {"contracts"},
+    "rules": {"contracts", "task_scheduler"},
     "hr": {"contracts", "platform"},
     "relocate": {"contracts", "platform"},
     "traffic_monitor": {"contracts", "platform"},
