@@ -21,6 +21,7 @@ import argparse
 import fnmatch
 import os
 import re
+import shlex
 import subprocess
 import sys
 import threading
@@ -608,6 +609,105 @@ def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str]
 # 并行小命令互相拖慢(计划 §07 R3), 处置 = 改这里降并发或给 pytest 类命令独占池。
 GATE_WORKERS = 4
 
+# 测试实例目录互斥(2026-12-28): `tests/unit/_tmp_bootstrap.py` 为每个 clone 固定一个
+# `<base>/<hash8>/` 实例目录并打 owner 标记, 属主活着时后到的 pytest 直接 rc=3
+# `[FATAL] 测试实例目录被占`。同一批闸门里同时命中 ≥2 条 test.one / test.full 时,
+# 并发池必把其中一条撞红 —— 仅对会占用该目录的闸门加这把锁, 不动 GATE_WORKERS,
+# 也不让无关只读闸门(kb.check / commands.drift / v.Nu 等)跟着串行。
+_TEST_INSTANCE_LOCK = threading.Lock()
+
+
+def _uses_test_instance(cmd: str) -> bool:
+    """判定闸门命令是否会占用 `tests/` 固定 pytest 实例目录 —— 只按命令语义, 不绑文件名/项目路径。
+
+    认两类形态:
+    1. commands 引擎的 `.../run.py run test.one|test.full`(含其后 `-- <任意测试文件>`);
+    2. 直接 `pytest` / `python -m pytest` 且收集面含 `tests/`: 显式 `tests/` 路径参数,
+       或 `-o testpaths=...` / `--override-ini=...` 覆盖后的收集面, 或无显式收集路径时的
+       默认收集(本项目 testpaths=tests)。
+    判错方向只允许多锁(保守): 拿不准就当会占实例目录, 不把并发碰撞漏过去。
+    """
+    try:
+        words = [w.strip("\"'") for w in shlex.split(cmd, posix=False) if w.strip("\"'")]
+    except ValueError:  # Windows 命令行偶有未闭合引号, 退回朴素分词
+        words = [w.strip("\"'") for w in cmd.split() if w.strip("\"'")]
+    low = [w.lower().replace("\\", "/") for w in words]
+    # 1) run.py 可能在全路径末尾(甚至因空格路径被拆词), 故取末段比对, 后接 `run test.one|test.full`
+    for i in range(len(low) - 2):
+        if (low[i].rsplit("/", 1)[-1] == "run.py"
+                and low[i + 1] == "run" and low[i + 2] in ("test.one", "test.full")):
+            return True
+
+    # 2) 只在可执行位置认 pytest 入口: 首词, 或前驱不是选项(--tool pytest 这类参数值不算)。
+    #    `python -m pytest` / `uv run pytest` / `poetry run pytest` / `&& pytest` 等启动器前缀
+    #    一律按入口保守加锁 —— 判错方向只允许多锁, 不漏锁。
+    def _is_pytest_entry(i: int) -> bool:
+        if low[i].rsplit("/", 1)[-1] not in ("pytest", "pytest.exe"):
+            return False
+        if i == 0 or low[i - 1] == "-m":
+            return True
+        return not low[i - 1].startswith("-")
+
+    # 纯布尔旗标(无后续值); 其余带 `-` 的未知选项一律消费其后非选项词, 不误当收集路径
+    bool_opts = {
+        "-q", "--quiet", "-v", "--verbose", "-s", "-x", "--exitfirst", "--lf",
+        "--last-failed", "--ff", "--failed-first", "--nf", "--new-first", "--no-cov",
+        "--no-header", "--strict-markers", "--disable-warnings", "--no-cacheclear",
+    }
+    for pos in (i for i in range(len(low)) if _is_pytest_entry(i)):
+        args = low[pos + 1:]
+        positional: list[str] = []
+        overrides: list[str] = []
+        i = 0
+        while i < len(args):
+            a = args[i]
+            if a in ("-o", "--override-ini"):
+                if i + 1 < len(args):
+                    overrides.append(args[i + 1])
+                    i += 2
+                    continue
+            elif a.startswith("--override-ini=") or a.startswith("-o="):
+                overrides.append(a.split("=", 1)[1])
+                i += 1
+                continue
+            elif a in ("-k", "-m"):
+                # 表达式可能是多词(`-k "not slow"` 或裸 `-k not slow`), 吃到下一个选项前
+                i += 1
+                while i < len(args) and not args[i].startswith("-"):
+                    i += 1
+                continue
+            elif a.startswith("-"):
+                if a not in bool_opts and "=" not in a and i + 1 < len(args) and not args[i + 1].startswith("-"):
+                    i += 2  # 带值选项(含 -W / --capture / --log-level / 未知新选项), 值不当收集路径
+                    continue
+                i += 1
+                continue
+            positional.append(a)
+            i += 1
+        if positional:
+            # 显式收集路径优先于 testpaths: `.` / `./` / cwd 绝对路径会递归收集默认 testpaths=tests
+            try:
+                cwd = Path.cwd().resolve()
+                if any(p in (".", "./") or Path(p).resolve() == cwd for p in positional):
+                    return True
+            except OSError:
+                return True  # 路径解析不了, 保守加锁
+            # 只认 `tests/` 目录段, 不误伤 tests_extra / my_tests
+            if any(re.search(r"(?:^|/)tests(?:/|$)", p) for p in positional):
+                return True
+            continue
+        if any(a in ("--version", "-V", "--help", "-h") for a in args):
+            continue
+        # 无显式路径: 取最后一次 testpaths 覆盖, 否则默认 testpaths=tests
+        eff = "tests"
+        for ov in overrides:
+            if ov.startswith("testpaths="):
+                eff = ov.split("=", 1)[1]
+        items = [t.strip("\"'") for t in re.split(r"[,;\s]+", eff) if t.strip("\"'")]
+        if not items or any(re.search(r"(?:^|/)tests(?:/|$)", t) for t in items):
+            return True
+    return False
+
 
 def run_gates(
     hits: list[dict], ctx: dict, timings: list[tuple[str, str, int, float]] | None = None
@@ -632,10 +732,15 @@ def run_gates(
       声明 `shard = false` 的聚合语义闸门**不分片**: 单条超限直接走展开失败(rc=-2 STOP),
       不会降级成"跑若干半截聚合检查"(语义在拆片时已经失真)。
 
-    执行模型(2026-11-01, 计划 26-11-01-0434 方案 B; 2026-12-21 issue ...0427 加池前串行段与长作业优先):
+    执行模型(2026-11-01, 计划 26-11-01-0434 方案 B; 2026-12-21 issue ...0427 加池前串行段与长作业优先;
+    2026-12-28 加测试实例目录互斥):
     三段 —— 先**串行展开**全部命中闸门(顺序 = 配置序; 冒烟摘除的 print 只发生在这里), 再把
     声明 `writes = true` 的闸门(会改工作区文件, 如 dev.fmt)**逐条串行跑完**, 最后把其余只读
     命令按 `weight` 降序(稳定排序, 同权重仍按配置序)丢进线程池并发跑(`GATE_WORKERS`)。
+    并发段有第三条约束: 判定 `_uses_test_instance()` 为真、会占同一 `tests/` 固定 pytest 实例目录的
+    闸门(test.one / test.full / 收集面含 tests/ 的直接 pytest)额外共用 `_TEST_INSTANCE_LOCK` 串行执行,
+    不与其它只读闸门相互阻塞(全局并发仍为 `GATE_WORKERS`) —— 避免后到的 pytest 撞
+    `[FATAL] 测试实例目录被占` rc=3。
     weight 让 v.Nu 纯 JVM 启动、test.full 这类长作业占住首波 worker, 不被 0.7s 短检查堵在队头
     (issue 26-12-21-0427 §03 队头阻塞); 失败全量收集后**按配置序**排列(展开失败在前, 串行/并发按各自
     原 jobs 位置归位), 调用方「取 failures[0]」的语义不变 —— weight 排序只影响入池先后, 不影响归位与诊断。
@@ -689,7 +794,13 @@ def run_gates(
             # 走 run_capture(shell 模式): 闸门命令串同样会撞 Windows 的 CreateProcess / 管道挂死,
             # 且闸门带超时语义 —— 看门狗到点杀**整棵进程树**, 比裸 subprocess.run(timeout=…)
             # 只杀直接子进程更彻底(根因见模块顶「子进程防挂死」段)。
-            proc = run_capture(real, cwd=str(ctx["root"]), timeout=timeout, shell=True)
+            if _uses_test_instance(real):
+                # 同一 `tests/` 固定实例目录同时只能有一个 pytest 属主; 只锁这类闸门,
+                # 与并发池内其它只读检查互不相干。
+                with _TEST_INSTANCE_LOCK:
+                    proc = run_capture(real, cwd=str(ctx["root"]), timeout=timeout, shell=True)
+            else:
+                proc = run_capture(real, cwd=str(ctx["root"]), timeout=timeout, shell=True)
             rc = proc.returncode
             out = (proc.stdout or "") + (proc.stderr or "")
         except Exception as exc:  # noqa: BLE001 —— 兜底成失败, 闸门红比静默崩好

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>提交闸门并行 pytest 改用稳定子目录，放宽 R10 固定单目录 · feat · 计划外问题</title>
+<meta name="issue-slug" content="gate-pytest-isolated-subdirs">
+<meta name="issue-stamp" content="26-12-28-0703">
+<meta name="issue-type" content="feat">
+<meta name="doc-topic" content="gate-pytest-isolated-subdirs">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-28-0703-gate-pytest-isolated-subdirs.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-19-0719-plan-test-tmp-root-reap.html, memory-bank/tasks/26-12-28-0641-test-commit-gate-instance-lock.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="提交闸门并行 pytest 改用稳定子目录，放宽 R10 固定单目录">
+<meta name="issue-summary" content="现行每 clone 固定单一实例目录迫使占目录的闸门串行；给闸门分配稳定 --aq-tmp-dir 子目录可恢复并行，但需重议 R10 D19/D21/D22 与清理归属">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· feat</div>
+<h1>提交闸门并行 pytest 改用稳定子目录，放宽 R10 固定单目录</h1>
+<p class="lede">现行每 clone 固定单一实例目录迫使占目录的闸门串行；给闸门分配稳定 --aq-tmp-dir 子目录可恢复并行，但需重议 R10 D19/D21/D22 与清理归属</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-28-0703-feat-gate-pytest-isolated-subdirs</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-28 07:03</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">testing</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">agent</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-28 修复提交闸门并发碰撞（任务 <code>26-12-28-0641-test-commit-gate-instance-lock</code>）时提出的设计增强诉求：当前 <code>tests/unit/_tmp_bootstrap.py</code> 按 R10（计划 26-12-19-0719 D19–D24）给每个 clone 固定一个实例目录 <code>&lt;base&gt;/&lt;hash8&gt;/</code>，属主活着即 rc=3 拒绝；提交闸门 <code>GATE_WORKERS = 4</code> 同时放出多条 <code>test.one</code> / <code>test.full</code> 时必争这一目录，已有最小修复用 <code>_TEST_INSTANCE_LOCK</code> 让占目录的闸门互斥串行。用户问「为什么非要盯着那一个目录，都挪到子目录不行吗」——即评估把并发 pytest 分流到各自稳定子目录，从而恢复闸门层并行，而不是靠闸门层加锁串行。触发面与平台无关（Windows 本机取证）；是否放宽 R10 属待拍板的设计变更，不在上一轮碰撞修复范围内。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-28 波次 1 提交期（本机 Windows，ship.commit 撞固定实例目录）
+[FATAL] 测试实例目录被占: R:\Temp\auto-qb-tests\a4d42fa2
+属主 pid=14408 / 4804（并发 test.one 闸门互抢同一固定目录，临时把 GATE_WORKERS=1 才完成提交）
+
+# 取证 2026-12-28 07:00（本机，_pipeline.run_gates 真并发 traced 时序，带 _TEST_INSTANCE_LOCK）
+[  0.00] START one-a tid=3992
+[  0.00] START ro tid=16668
+[  0.00] START ro tid=17808
+[  1.07] END   ro rc=0
+[  1.08] END   ro rc=0
+[  9.76] END   one-a rc=0
+[  9.76] START one-b tid=4804
+[ 11.85] END   one-b rc=0
+failures [] ran 4 elapsed 11.85
+
+# 取证 2026-12-28 07:02（tests/unit/_tmp_bootstrap.py 头部 docstring 与计划 §08.3 原文）
+"排障参数 --aq-tmp-dir=&lt;自己的 hash8&gt;.&lt;后缀&gt;(D22): 把本轮实例目录指到 base 下的另一个目录,
+ 只认「base 的直接一级子目录、点号分隔、以自己的 hash8 开头」一种形态... 仅排障用"
+"排障参数被当常态用（R10）| 参数指向的目录会多占一份盘 |
+ 形态限死（base 直接一级子目录、自己的 hash8 前缀）、同样只留 1 份、被占即拒"
+计划 26-12-19-0719 §08.3: "为什么留 1 才能让同步划得来。每轮自举要删的只有上一轮留下的那一份。
+ 实测（进程内同步删，含只读文件）：R 盘 1.08 万条目 1.21 秒，C 盘用户 TEMP 2.71 秒...
+ 全量根条目量级 1–2 万，也就是全量之后的那一次自举多等 1–2 秒"
+接管锁等锁总上限 LOCK_WAIT_LIMIT = 5 秒，超时即 rc=3「接管进行中」。
+</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>同一批提交闸门命中 ≥2 条占 <code>tests/</code> 固定实例目录的 pytest 命令（现行 6 条 <code>test.one</code> / <code>test.full</code>），且 <code>GATE_WORKERS = 4</code>；或同一 clone 上重叠跑 pytest</td></tr>
+    <tr><td>影响范围</td><td><code>tests/unit/_tmp_bootstrap.py</code> 的目录形态校验 / 属主标记 / 接管锁 / 同步清空 / <code>tests/conftest.py::debug_dir_mismatch</code> 对账；<code>.commands/my-commit-flow/scripts/_pipeline.py</code> 的闸门并发与实例锁；计划 R10 D19/D21/D22 的既定口径；盘占用与自举清理耗时</td></tr>
+    <tr><td>严重度</td><td>低—中：当前功能已被 <code>_TEST_INSTANCE_LOCK</code> 兜住、无失败，属性能与设计演进诉求；若直接放宽为动态子目录，会重新引入 R10 曾解决的目录堆积与后台回收问题</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>tests/unit/_tmp_bootstrap.py:345-391</code>（取证 2026-12-28 07:02）· <code>_requested_dir_name</code> / <code>_validate_dir_name</code> · grep <code>--aq-tmp-dir</code> / <code>old-</code> / <code>new-</code></li>
+    <li><code>tests/unit/_tmp_bootstrap.py:1449-1600</code>（取证 2026-12-28 07:02）· <code>_acquire_instance_root</code> / <code>_open_lock_file</code> · grep <code>LOCK_WAIT_LIMIT</code> / <code>.lock</code></li>
+    <li><code>tests/unit/_tmp_bootstrap.py:529,679-703</code>（取证 2026-12-28 07:02）· <code>_reject_occupied</code> / <code>debug_dir_mismatch</code> · grep <code>测试实例目录被占</code> / <code>UsageError</code></li>
+    <li><code>tests/conftest.py:66</code>（取证 2026-12-28 07:02）· <code>debug_dir_mismatch(config.getoption("aq_tmp_dir"))</code> · grep <code>aq_tmp_dir</code></li>
+    <li><code>.commands/my-commit-flow/scripts/_pipeline.py:616,619,760-766</code>（取证 2026-12-28 07:02）· <code>_TEST_INSTANCE_LOCK</code> / <code>_uses_test_instance</code> · grep <code>_uses_test_instance</code></li>
+    <li><code>memory-bank/plans/26-12-19-0719-plan-test-tmp-root-reap.html</code> · §08.3 D19–D24、§07「排障参数被当常态用」风险条目 · grep <code>R10 改线</code> / <code>为什么留 1 才能让同步划得来</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">设计约束而非代码缺陷：R10（2026-12-19 用户拍板）明确「每 clone 一个固定目录、只留 1 份、属主活着即拒」，<code>--aq-tmp-dir</code> 形态限死且定位为排障与套件内嵌套运行共用；闸门层 <code>GATE_WORKERS = 4</code> 与「单目录 + 属主互斥」在 ≥2 条 pytest 闸门时天然冲突。已排除：不是 <code>_tmp_bootstrap.py</code> 接管锁失效（2 条真 <code>test.one</code> 无锁复跑亦全绿，内核级接管锁会串行化，但等锁上限 5 秒，多闸门同时抢有超时风险）。是否需要改变该设计需用户重新拍板。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>方向与代价（均需先重议 R10 D19/D21/D22，不擅自实施）：</p>
+  <ul>
+    <li><strong>方案 A（最小放宽，推荐先评估）</strong>：闸门引擎为每个占实例目录的 job 按稳定 job id 注入 <code>--aq-tmp-dir=&lt;hash8&gt;.gate.&lt;id&gt;</code>（无 pid/时间戳/随机数，形态仍落在 base 一级子目录），把 D22 从「排障专用」扩展为「闸门常态」，每目录仍各自走属主标记、接管锁与同步清空。<em>代价</em>：并发闸门数 × 每轮一份盘占用与自举清理（全量根 1–2 秒/份，60 秒安全阀），需明确后缀白名单、崩溃后残骸归属与磁盘上限，并复验覆盖率落点与写重型锁。</li>
+    <li><strong>方案 B（维持现状）</strong>：保留固定单目录 + <code>_TEST_INSTANCE_LOCK</code> 只串行占目录闸门，普通只读闸门仍 4 并发；<code>--aq-tmp-dir</code> 继续仅作排障与嵌套逃生口。<em>代价</em>：多 pytest 闸门无法并行，但零新增目录、零清理负担、零设计回退。</li>
+  </ul>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-28 07:03 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-28-0703-feat-gate-pytest-isolated-subdirs.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

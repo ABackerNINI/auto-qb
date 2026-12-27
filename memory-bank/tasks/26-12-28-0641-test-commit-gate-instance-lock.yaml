@@ -1,0 +1,20 @@
+key: test-commit-gate-instance-lock
+topic: test-commit-gate-instance-lock
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-28 06:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '提交闸门实例锁修复主会话验收通过: test_pipeline 105 passed/35 subtests, test.commands --all 2149 passed, ship.gate --no-gate-reuse 8/8 全绿, 真实双 test.one 串行且普通只读闸门仍并发'
+- time: 2026-12-28 07:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'r1/r2 三面评审闭合: 检 11/11、修 9、入池 0; 补 -k/-m 多词与 testpaths 覆盖判定、保守默认收集与真实配置绑定守阵, 并将闸门各占子目录设计增强入池 26-12-28-0703-feat-gate-pytest-isolated-subdirs'
+hold: ''
+checksum: e970e6d1776db15590787a8470f8958519154a157f21517eda7a2cfac4d3710e
