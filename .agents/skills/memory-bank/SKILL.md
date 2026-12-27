@@ -52,7 +52,7 @@ KB 内**任何日期**只有一个来源: `commands run kb.time` —— UTC+8 �
 3. **事实回写**: 代码事实变更 → 回写对应 `memory-bank/` 主题文档与根 `README.md`; 测试基线数字**只写** `testing/baselines/` 下的新切片(最新一条 = 单点事实源), 命名/体例/逐位对比与守卫口径全在 [testing/baseline.md](../../../memory-bank/testing/baseline.md)。
 4. **闸门**: 跑 `commands run test.full`; 真跑 full 的批次由 `ship.commit` 自动生成基线切片并随该笔提交暂存 —— **agent 不得手建切片**(`kb.new baseline` 已下线, 无 `--total` 逃生口; 口径见 [testing/baseline.md](../../../memory-bank/testing/baseline.md))。**裸数字只进切片这一处** —— 回复里可报数字, 写进档案/切片的段落一律「全绿(见 kb.baseline)」这类引用措辞; 建档任务的切片补一行 `**Refs:** <档案路径>`(认领链, 见「任务档案规范」)。
    - **真机自检**: 完工功能按 [testing/real-machine.md](../../../memory-bank/testing/real-machine.md) §00/§06 判准入(qB 真执行 / 必须碰真文件系统·进程·注册表; 观感交互归 e2e 轨) ⇒ **当轮 agent 自跑真机验收**(`real.guard` → `real.run` / `dev.webui`+浏览器自动化 / `dev.run` 指向测试 qB —— 四实例本机免token), 没做的须在档案明示理由(环境不可用/纯桩可验/记 BLOCKED)。真机**不挂自动闸门**。
-5. **收录命令**: 遇到**反复要跑/难拼/有"看起来正常但不生效"写法**的命令 → 自己 `add` 进 `.commands/` 对应包, 别在文档里抄(手抄会被 `commands run doc.drift` 判红)。判据见 [commands skill](../commands/SKILL.md)「收录协议」。
+5. **收录命令**: 遇到**反复要跑/难拼/有"看起来正常但不生效"写法**的命令 → 自己 `add` 进 `.commands/` 对应包, 别在文档里抄(手抄会被 `commands run commands.drift` 判红)。判据见 [commands skill](../commands/SKILL.md)「收录协议」。
 6. **新坑**: 非显然的失败/陷阱 → `commands run kb.new pitfall <slug> --class <7 类之一> --title ".." --triggers "词, 词"` 建骨架(参数形态见 [doc-forms.md](../../../memory-bank/conventions/doc-forms.md)「创建/更新方式」); 内容编辑器直改 yaml —— `pitfalls/_data/<7 类>/<id>.yaml` 唯一权威, 字段表见 [pitfall-store.md](references/pitfall-store.md), 生命周期与命令面见 [pitfall-lifecycle.md](references/pitfall-lifecycle.md); 没有合适的类**先扩枚举**。
    - **复发闭环**: 踩到**已记的坑** → `commands run kb.pit recur <id> --why "..."` 追加 recurrence_log(**为什么没命中** 写进 `--why`: 路由没到/文件没读/读了没照做), 把它变成**可排序的数字**, 作为「下沉为守阵」的优先级依据。
    - **拆文档也算入库动作**: 写进 `memory-bank` 前先看目标文件的 cap(见下方 cap 表); 超了按触顶固定动作处置(**禁止压文案**)。
@@ -89,7 +89,7 @@ KB 内**任何日期**只有一个来源: `commands run kb.time` —— UTC+8 �
 
 > 守卫 `test_skill_cap_table_matches_cap_policy` 钉住本表与 `CAP_POLICY` 的**数值集合与行数**一致 —— **别在别处抄第三张表**。
 > **触顶处置**: 目标**刚好 ≤ cap**, **禁止压文案**; 固定动作「外迁 `attachments/` → 删除死段 → 合并邻近件」(`log` append-only, 从最老一端轮转); 细则见 [kb-structure.md](references/kb-structure.md)。
-> **债务制**: 除 `AGENTS.md` 外**一律不当场改** —— 尺寸是债务, 不是提交前置条件; 债务**派生**(`commands run doc.caps` 现算, 不设手写债务表), 触发点 = 提交闸门输出, 处置见收尾 DoD「cap 债务转告」。
+> **债务制**: 除 `AGENTS.md` 外**一律不当场改** —— 尺寸是债务, 不是提交前置条件; 债务**派生**(`commands run kb.caps` 现算, 不设手写债务表), 触发点 = 提交闸门输出, 处置见收尾 DoD「cap 债务转告」。
 > **`AGENTS.md` 唯一例外**: 越过 8,000 发生 IDE 注入 `slice(0, 8000)` **截断**(尾部对模型真不可见) —— 超限即拦、**不进债务清单**; 削薄只需回到 ≤ 8,000(细节下沉, 原位留指针)。
 
 | 角色 | 上限(字符) |

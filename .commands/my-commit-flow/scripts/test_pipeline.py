@@ -599,17 +599,18 @@ class GateScopingConfigTest(unittest.TestCase):
 
     def test_drift_gate_scoped_runs(self) -> None:
         for frag in (
-            '"python scripts/check_command_drift.py --files <changed:*.md>"',
-            '"python scripts/check_command_drift.py --full <changed:.commands/**/config.toml>"',
-            '"python scripts/check_command_drift.py --full <changed:.agents/skills/commands/scripts/*.py>"',
+            '"python <skill-dir:commands>/scripts/run.py run commands.drift -- --files <changed:*.md>"',
+            '"python <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.commands/**/config.toml|.agents/skills/*/commands.toml>"',
+            '"python <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.agents/skills/commands/scripts/*.py>"',
+            '"python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:.agents/skills/**/*.py>"',
         ):
             self.assertIn(frag, self.text, f"drift 闸门缺 run 行: {frag}")
 
     def test_caps_gate_scoped_runs(self) -> None:
         for frag in (
-            '"python scripts/check_context_caps.py --files <changed:AGENTS.md>"',
-            '"python scripts/check_context_caps.py --files <changed:.agents/skills/**>"',
-            '"python scripts/check_context_caps.py --files <changed:memory-bank/**>"',
+            '"python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:AGENTS.md>"',
+            '"python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:.agents/skills/**>"',
+            '"python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:memory-bank/**>"',
         ):
             self.assertIn(frag, self.text, f"caps 闸门缺 run 行: {frag}")
 
@@ -618,7 +619,7 @@ class GateScopingConfigTest(unittest.TestCase):
         # (双占位符 fail-open, <changed:**> 放大注入面与命令行长度; OR 两者都避开)
         frag = (
             '"python <skill-dir:commands>/scripts/run.py run test.commands -- '
-            '<changed:.commands/**|.agents/skills/commands/**>"'
+            '<changed:.commands/**|.agents/skills/*/*>"'
         )
         self.assertIn(frag, self.text, f"test.commands 闸门缺 run 行: {frag}")
 
@@ -633,8 +634,8 @@ class GateScopingConfigTest(unittest.TestCase):
     def test_scoped_modes_exist_in_scripts(self) -> None:
         # 只钉旗标名本身, 不钉 argparse 写法 —— yapf 会把多行 add_argument 重排(实测 2026-11-01);
         # 强形态(逐字 run 行)由上面三条守住, 这里只保证"配置引用的模式脚本侧真的存在"。
-        drift = (self.ROOT / "scripts" / "check_command_drift.py").read_text(encoding="utf-8")
-        caps = (self.ROOT / "scripts" / "check_context_caps.py").read_text(encoding="utf-8")
+        drift = (self.ROOT / ".agents" / "skills" / "commands" / "scripts" / "check_command_drift.py").read_text(encoding="utf-8")
+        caps = (self.ROOT / ".agents" / "skills" / "memory-bank" / "scripts" / "check_context_caps.py").read_text(encoding="utf-8")
         self.assertIn('"--files"', drift)
         self.assertIn('"--full"', drift)
         self.assertIn('"--files"', caps)

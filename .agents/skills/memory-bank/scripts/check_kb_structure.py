@@ -1,6 +1,6 @@
 """memory-bank 结构检查: cap 策略 / 元数据 / 双向一致 / 无孤儿 / 条目字段。
 
-供 `tests/test_memory_bank_*.py` 的守卫**在进程内 import** (本项目测试禁止起子进程, `tests/sidefx.py`
+供 `.agents/skills/memory-bank/tests/` 的守卫**在进程内 import** (本项目测试禁止起子进程, `tests/sidefx.py`
 的 POPEN 记账会判越界)。cap 与类枚举常量单点定义在
 `_common.py`, 守卫 import 它, 不手抄。
 
@@ -55,7 +55,7 @@ ALL_ROLES = DEFAULT_ROLES
 # `agents` = AGENTS.md —— 越过 8,000 发生的是 IDE 注入 `slice(0, 8000)` **截断** (尾部对模型真不可见),
 # 不是「读起来贵一点」, 所以只有它留在 problems (超了仍拦提交)。
 # 其余角色的尺寸是**预算**: 违反只是多花阅读 token, 无截断 —— 2026-09-30 起降级为**债务**
-# (报进 warns: 提交时由 `doc.caps` 派生输出并转告用户, 清理另开会话, 不拦提交)。
+# (报进 warns: 提交时由 `kb.caps` 派生输出并转告用户, 清理另开会话, 不拦提交)。
 HARD_CAP_ROLES = ("agents", )
 
 # 债务行的**前缀标记**: `check_caps` 的 warns 里混着两类 —— 尺寸超限(债务) 与 下限 `CAP_MIN_WARN`
@@ -182,7 +182,7 @@ def _cap_candidates(root: Path, mb: Path, roles: tuple[str, ...]) -> list[Path]:
 
 
 def trim_hint(role: str, cap: int) -> str:
-    """超 cap 后的固定动作 —— 单行返回 (`doc.caps` 要把这些行排进一张表, 多行会打乱对齐)。
+    """超 cap 后的固定动作 —— 单行返回 (`kb.caps` 要把这些行排进一张表, 多行会打乱对齐)。
 
     2026-11-05 用户重定调: 清债目标是**刚好 ≤ cap**, 不是压到 50%; 处置**禁止压文案**
     (压文案丢事实且每次触顶都返工), 只做三件事:「外迁 attachments/ → 删除死段 → 合并邻近件」。
@@ -219,7 +219,7 @@ def check_caps(root: Path,
                only: set[str] | None = None) -> tuple[list[str], list[str]]:
     """每个文件 ≤ 其角色的 cap。返回 (问题, 警告) —— WARN: 警告里**混装两类**, 用 `split_warns` 分。
 
-    严重度**在源码单点决定**, 两个消费者 (pytest / `doc.caps`) 都不再各判一次 (2026-09-30):
+    严重度**在源码单点决定**, 两个消费者 (pytest / `kb.caps`) 都不再各判一次 (2026-09-30):
     - 角色 ∈ `HARD_CAP_ROLES`(只有 `agents` = AGENTS.md)→ **problems**(硬规定, 超了仍拦提交);
     - 其余角色的尺寸超限 → **warns 里的债务行**(带 `DEBT_MARK`: 不拦提交, 提交时派生输出 + 转告用户);
     - 下限 `CAP_MIN_WARN` 的「过小」→ **warns 里的提示行**(不带标记, 只是建议)。

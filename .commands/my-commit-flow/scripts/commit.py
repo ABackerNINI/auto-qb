@@ -96,7 +96,7 @@ DEFAULT_MESSAGE_REL = Path(".git") / "COMMIT_MSG_AI.txt"
 # 与 scripts/command_cache.py::FORCE_ENV 同值(跨包字面量钉面见 tests/unit/test_command_cache.py)。
 # 调度层只透传旗标, 不判复用也不记账。
 FORCE_ENV = "AUTOQB_NO_GATE_REUSE"
-# 记账类前缀 —— 同源抄自 .commands/review/scripts/review_content.py(排除面实现单点; 初版曾抄自
+# 记账类前缀 —— 同源抄自 .agents/skills/code-review/scripts/review_content.py(排除面实现单点; 初版曾抄自
 # check_review_trace.py, 判据收编进 review_content 后随迁。跨包不 import, 这里保留一份字面量抄用,
 # 漂移后果仅: 评审边界提示行多打或少打一行, 不判红)。注: 旧注释所引「SENSITIVE_PATH_MARKERS 与
 # review_pack.py 双抄先例」已不存在 —— 路径词表已收成 review_content 单点 import, 闸门/派遣/
@@ -295,7 +295,7 @@ def omitted_note(omitted: list[str], staged: list[str]) -> str:
 
 
 def _generated_paths(root: Path) -> set[str] | None:
-    """生成物权威清单(`gen_all.py --list` 子进程; 写法照 .commands/review/scripts/check_review_trace.generated_paths)。
+    """生成物权威清单(`gen_all.py --list` 子进程; 写法照 .agents/skills/code-review/scripts/check_review_trace.generated_paths)。
 
     与那边的差别: 取不到时返回 **None** 而不是空集 —— 调用方把生成物豁免收窄为 `_index*` 兜底并
     照常判, 不静默视为全记账(计划 26-11-07-0201 落点 2: 宁可多打一行, 不可静默漏打)。子进程走

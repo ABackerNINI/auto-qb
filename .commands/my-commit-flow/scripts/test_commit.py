@@ -1751,9 +1751,9 @@ def test_review_trace_gate_wired():
     gate = hits[0]
     assert gate.get("auto") is True, "review.trace 必须 auto=true(只打印等于没挂)"
     assert gate.get("match") == [""], "review.trace 必须每次提交都跑(判据是累计行数, 按路径匹配永远命中不了)"
-    assert (root / ".commands/review/scripts/check_review_trace.py").exists(), "闸门脚本不在盘上"
+    assert (root / ".agents/skills/code-review/scripts/check_review_trace.py").exists(), "闸门脚本不在盘上"
 
-    rcfg = tomllib.loads((root / ".commands/review/config.toml").read_text(encoding="utf-8"))
+    rcfg = tomllib.loads((root / ".agents/skills/code-review/commands.toml").read_text(encoding="utf-8"))
     assert "review.trace" in rcfg["tasks"], "review.trace 没登记进 review 包(命令单点)"
     assert "<args>" in rcfg["tasks"]["review.trace"]["run"][0], "引擎要求 <args> 占位符才接参"
 

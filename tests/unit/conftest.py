@@ -6,7 +6,7 @@ repo-buckets 评审 F4/F5 上提至 `tests/conftest.py`(全 tests 根生效, 三
 4. HR 实例注册表: 不写用户真实 app-data(测试的 `data_dir` 每例唯一 ⇒ 不隔离就是每例一条死条目);
 5. 全局流量监视器只读探活: 不连真实 GTM 控制面。
 原第 6 类真仓坑档 `_data` 只读守阵(写入口绊线 + 会话级快照)与函数级清 `AQ_PITFALL_INDEX_DB` /
-`AQ_PITFALL_MISSES`(D9 外置口)已拆至 `tests/kb/conftest.py`, 仅对 tests/kb 生效; collection 期
+`AQ_PITFALL_MISSES`(D9 外置口)已随 1d 测试归位退役; collection 期
 `caplog` / `getLogger(...).addHandler(...)` 机械禁令亦上提至 `tests/conftest.py` 并扩面到全 tests 桶。
 守卫原语单点在 `tests/_guard_support.py`; 本文件保留 --basetemp 登记、覆盖率闸再导出与 unit 专属夹具(web_env 等)。
 

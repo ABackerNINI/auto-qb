@@ -11,9 +11,9 @@
 
 > **批次守阵外迁存档**: 主循环/WEB解耦 · 后端高风险动作 · S2-S6 四批次 · 仿真/语料/平台语义 · src 结构卫生 · 规则表达式内核 · 配置键面 · 提交流水线包 · 流量聚合封口 · 种子状态 A 系 · 2026-11 五专题(任务队列 dry_run / flaky 治理 / mypy allowlist / infra AST / xdist 隔离, 含红验与判据链接) —— 原文 → [attachments/guards-batches-archive.md](attachments/guards-batches-archive.md) (节标题同名, 检索按守阵名)。
 
-## 知识库结构(`tests/kb/test_memory_bank_*.py`)
+## 知识库结构(`.agents/skills/memory-bank/tests/test_memory_bank_*.py`)
 
-> 守卫清单与逐条结论由测试本身维护, 此处只留指针: 见 `tests/kb/test_memory_bank_*.py`(四分)与 [file-conventions.md「`tests/kb/test_memory_bank_*.py` 守知识库结构」](file-conventions.md); 逐条「钉住的结论 + 红验」表见 [attachments/guards-batches-archive.md](attachments/guards-batches-archive.md)「知识库结构守卫」; 检查器在 `.agents/skills/memory-bank/scripts/check_kb_structure.py`。
+> 守卫清单与逐条结论由测试本身维护, 此处只留指针: 见 `.agents/skills/memory-bank/tests/test_memory_bank_*.py`(随 skill 本体)与 [file-conventions.md「`.agents/skills/memory-bank/tests/test_memory_bank_*.py` 守知识库结构」](file-conventions.md); 逐条「钉住的结论 + 红验」表见 [attachments/guards-batches-archive.md](attachments/guards-batches-archive.md)「知识库结构守卫」; 检查器在 `.agents/skills/memory-bank/scripts/check_kb_structure.py`, 提交闸门经 `kb.check` task id 挂载。
 
 ## 前端 / WEB UI
 
@@ -52,5 +52,5 @@
 
 | 守阵 | 钉住的结论 | 红验 |
 |---|---|---|
-| `test_commands_engine.py::test_default_view_tier1_count_within_cap` | `commands list` 默认逐条铺出的一级命令 ≤ 40 条；从真实 `.commands/*/config.toml` 经引擎加载取值，只钉上限不钉当前数 | 运行时把上限降到 26（当前 27）⇒ 红；还原 ⇒ 绿 |
-| `test_commands_engine.py::test_tier1_when_within_engine_limit` | 一级命令的 `when` ≤ 引擎 `MAX_TIER1_WHEN`(80 字符)；二级只进索引行，不受此限 | 运行时把上限降到 74（当前最长 75）⇒ 红；还原 ⇒ 绿 |
+| `.agents/skills/commands/tests/test_engine.py::test_default_view_tier1_count_within_cap` | `commands list` 默认逐条铺出的一级命令 ≤ 40 条；从真实 `.commands/*/config.toml` 与内嵌 `commands.toml` 经引擎加载取值，只钉上限不钉当前数；随 `test.commands` 提交闸门跑 | 运行时把上限降到 26（当前 27）⇒ 红；还原 ⇒ 绿 |
+| `.agents/skills/commands/tests/test_engine.py::test_tier1_when_within_engine_limit` | 一级命令的 `when` ≤ 引擎 `MAX_TIER1_WHEN`(80 字符)；二级只进索引行，不受此限；随 `test.commands` 提交闸门跑 | 运行时把上限降到 74（当前最长 75）⇒ 红；还原 ⇒ 绿 |

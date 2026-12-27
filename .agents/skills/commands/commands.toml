@@ -1,0 +1,17 @@
+[pack]
+name      = "commands"
+when      = "命令引擎：命令漂移检查 / 技能目录链接同步"
+confirmed = true
+
+[tasks."commands.sync-skills"]
+run     = ["uv run python <pack-dir>/scripts/sync_agent_skills.py <args>"]
+timeout = 60
+when    = "同步 .agents/skills 到 WorkBuddy 技能扫描目录(幂等, 拉取来的改动靠提交兜一次)"
+note    = "入口迁进 commands 引擎 skill(计划 26-12-28-0236 1c); <args> 可传 --dry-run / --prune(兼容占位)。用目录联接(junction)不需要管理员权限, 链接指向本 clone 的 .agents/skills, 重建走先建新链接再换名替换; 排除项与挂载目标读 config/project.toml [exclude] / [link_targets]"
+
+[tasks."commands.drift"]
+tier = 2
+run     = ["uv run python <pack-dir>/scripts/check_command_drift.py <args>"]
+timeout = 180
+when    = "文档里有没有人（含 agent）手抄了已收录的命令"
+note    = "命令只应在包里定义一份；文档里要写就写 task id。<args> 可传 --list 看正在盯的命令骨架；扫描面与豁免读 config/project.toml [drift] / [exclude]"

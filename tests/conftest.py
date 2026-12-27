@@ -18,11 +18,11 @@
 
 6. 全 tests 根共享的公共 autouse 守卫夹具(副作用记账、通知/注册表拦截、HR 注册表隔离、GTM 探活、
    collection 期日志采集禁令) —— 计划 26-12-24-0053 repo-buckets 评审 F4/F5 从 tests/unit/conftest.py
-   上提至此, 保证 tests/unit、tests/kb、tests/project 三桶统一受保护(pytest 夹具按目录限定作用域)。
+   上提至此, 保证 tests 桶统一受保护(pytest 夹具按目录限定作用域)。
 
 ! 与 `tests/unit/conftest.py` 的分工: 本文件管启动期覆盖率闸 + 全桶公共 autouse 守卫与 collection 禁令;
-  unit 那份只留 --basetemp 登记/日志禁令之外的 unit 专属夹具(web_env 等); 真仓 _data 守阵在
-  `tests/kb/conftest.py`。守卫原语单点在 `tests/_guard_support.py`。
+  unit 那份只留 --basetemp 登记/日志禁令之外的 unit 专属夹具(web_env 等); 守卫原语单点在
+  `tests/_guard_support.py`。
 """
 from __future__ import annotations
 
@@ -36,10 +36,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent / "unit"))
-# 真仓守阵桶 tests/kb 的支撑件 kb_test_support 跨桶共享:
-# 注入 tests/kb 并置顶, 让 tests/kb、tests/project、tests/unit 的 `from kb_test_support import ...`
-# 一致解析到 tests/kb 的副本(ROOT=parents[2] 仍指向本仓根, D8/D9 守阵不失效)。
-sys.path.insert(0, str(Path(__file__).resolve().parent / "kb"))
 
 import sidefx  # noqa: E402
 import _guard_support  # noqa: E402
@@ -148,7 +144,7 @@ _guard_run = _guard_support.make_guard_run(lambda: _real_run)
 _StubRegKey = sidefx.StubRegKey
 
 # 日志采集的 collection 禁令(计划 26-12-03-1310 §04 S2): 单点白名单 + 静态形态正则。
-# 路径相对 tests 根, 覆盖 tests/unit、tests/kb、tests/project 全部桶。
+# 路径相对 tests 根, 覆盖 tests/unit 全部桶。
 _LOG_CAPTURE_ALLOWLIST = frozenset({"unit/test_logging.py::test_capture_logs_survives_qbmanager_setup_logging"})
 _RAW_LOGGER_HANDLER = re.compile(r"getLogger\s*\([^)]*\)\s*\.\s*addHandler\s*\(", re.S)
 

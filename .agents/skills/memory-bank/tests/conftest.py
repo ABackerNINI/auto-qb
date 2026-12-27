@@ -167,7 +167,7 @@ def ws(tmp_path: Path) -> Workstation:
     repo = tmp_path / "workstation"
     (repo / ".commands" / "kb").mkdir(parents=True)
     skill = repo / ".agents" / "skills" / "memory-bank"
-    # 包配置与项目绑定配置都来自 fixtures/, 不碰安装项目的 .commands/kb 与 config/project.toml
+    # 包配置与项目绑定配置都来自 fixtures/, 不碰安装项目的 .agents/skills/memory-bank/commands.toml 与 config/project.toml
     shutil.copy2(FIXTURES / "kb-package.toml", repo / ".commands" / "kb" / "config.toml")
     shutil.copytree(engine.parent, repo / ".agents" / "skills" / "commands" / "scripts", ignore=IGNORE)
     shutil.copytree(SKILL_ROOT / "scripts", skill / "scripts", ignore=IGNORE)

@@ -23,3 +23,32 @@ repo_deny = ["config.yml", "auto-qb-data", ".git", ".env"]
 #   main_candidates 同构)。本仓实例 = Gitee 优先 (历史 clone 的 origin 可能是 GitHub 镜像);
 #   缺失回落单远端通用 ("origin",) + 必打提示 (D13/R-7)。空列表 = 不按候选序挑, 直接取第一个。
 remotes = ["gitee", "origin", "github"]
+
+[links]
+# kb.links (原 kb.links) 扫描目录 (相对仓库根); 缺失/形态不对 -> 回落内置默认 + 提示行。
+scan_dirs = ["memory-bank", ".github", ".agents/skills", ".agents/ui-skills"]
+extra_dirs = ["docs"]
+
+[caps]
+# kb.caps (原 kb.caps) 预算表: key = 仓库根相对路径, value = 最大**字符**数。
+# AGENTS.md 自限 5100 标为硬拦(与今天经 test.full 阻断提交等价); IDE 注入硬上限 8000 不变。
+[ caps.hard_caps ]
+"AGENTS.md" = 5100
+
+[ caps.skill_caps ]
+".agents/skills/agent-docs/SKILL.md" = 2900
+".agents/skills/code-review/SKILL.md" = 8100
+".agents/skills/commands/SKILL.md" = 3000
+".agents/skills/create-issue/SKILL.md" = 5500
+".agents/skills/deps-upgrade/SKILL.md" = 3200
+".agents/skills/gitmoji/SKILL.md" = 2300
+".agents/skills/memory-bank/SKILL.md" = 10800
+".agents/skills/module-design-diagnosis/SKILL.md" = 3700
+".agents/skills/mutation-testing/SKILL.md" = 13500
+".agents/skills/release/SKILL.md" = 3000
+".agents/skills/scope-guard/SKILL.md" = 1450
+".agents/skills/test-gap-audit/SKILL.md" = 13900
+".agents/skills/ui-design/SKILL.md" = 3000
+
+[ caps.read_budget_caps ]
+".commands/my-commit-flow/README.md" = 6000

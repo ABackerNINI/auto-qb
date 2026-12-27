@@ -90,7 +90,8 @@ match = ["src/*", "tests/*"]
 #   故 timeout 收到 60s, 且引擎超时点会**杀整棵进程树**(不再是留孤儿继续烧)。
 #   彻底消除: 把该缓存目录加进沙箱白名单(Settings -> Permission & Approval)。
 run   = ["python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:src/**/*.py>",
-         "python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:tests/**/*.py>"]
+         "python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:tests/**/*.py>",
+         "python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:.agents/skills/**/*.py>"]
 auto  = true
 # writes = true(issue 26-12-21-0427): 本闸门**会就地改写工作区文件**。引擎把它从并发池里
 #   拿出来、在池前逐条串行跑完, 其余闸门(含 test.full)等它结束才进池; 凭据指纹也在闸门跑完
@@ -166,20 +167,23 @@ note  = "ASCII 检查脚本自测按测试文件命中: 改守阵或冻结数据
 # ! 这些脚本测试**不在 pytest 的 testpaths(tests/) 里** —— 不挂这条就永远没人跑,
 #   等于"改了包却没有任何机检消费"(实测: 一条与 rebase 禁令相撞的旧文案在包里躺了很久)。
 # 2026-12-22 起按改动类型分发(计划 26-12-22-0428 D5/D11/D12/D13): 旧两条(test.pkg.scoped 包收窄 + --full 引擎整跑)
-# 合并为唯一 test.commands —— 单条 run 用一个 OR 占位符(`.commands/**|<引擎子树>`)一次喂入两棵相关子树,
-# wrapper commands_scoped.py 的 plan() 按路径前缀分流并忽略无关路径: 引擎(.agents/skills/commands/**)→ 引擎测试; .commands/<包>/** → 受影响包并集;
-# .commands/ 根级文件 → 全部包; 两者都改则合并跑, 不退化成全跑。引擎为 wrapper 内部分支, 不设独立命令。
+# 合并为唯一 test.commands —— 单条 run 用一个 OR 占位符一次喂入包与 skill 两棵子树,
+# wrapper commands_scoped.py 的 plan() 按路径前缀分流并忽略无关路径:
+#   .agents/skills/<skill>/** → 该 skill 的 tests/(无 tests/ 合法跳过, 有目录收集空 rc=5 FAIL, 排除 ws 场景套件);
+#   .commands/<包>/** → 受影响包并集; .commands/ 根级文件 → 全部包 + 全部 skill tests/;
+# 三者同时命中合并跑。skill 根级文件(.agents/skills/<file>)与 .agents/ui-skills/** 不命中故 match 写
+# `.agents/skills/*/*`(* 跨 /, 要求至少两级)。引擎为 wrapper 内部分支, 不设独立命令。
 # TMPDIR/写法配方单点仍在 test 包(wrapper), 这里不抄第二份。
-match = [".commands/*", ".agents/skills/commands/*"]
-run   = ["python <skill-dir:commands>/scripts/run.py run test.commands -- <changed:.commands/**|.agents/skills/commands/**>"]
+match = [".commands/*", ".agents/skills/*/*"]
+run   = ["python <skill-dir:commands>/scripts/run.py run test.commands -- <changed:.commands/**|.agents/skills/*/*>"]
 auto  = true
-# 聚合语义闸门: test.commands 要按**完整**改动集合分发(引擎 + 全部受影响包合并跑), 拆成多片会让
+# 聚合语义闸门: test.commands 要按**完整**改动集合分发(全部 skill + 全部受影响包合并跑), 拆成多片会让
 # 每片各自重算(单包结论被当成全局结论), 且多片 pytest -n 8 会在同一资源池并发。故不分片,
 # 展开后超单条上限即 STOP(缩小本次提交范围)。
 shard = false
-weight = 95  # 包/引擎测试整跑 2026-12-23 独占复测 89s(1517 例), 长作业优先入池(issue 26-12-21-0427 §03)
+weight = 95  # 包/skill 测试整跑 2026-12-23 独占复测 89s(1517 例), 长作业优先入池(issue 26-12-21-0427 §03)
 timeout = 1800
-note  = "包与引擎的脚本测试, 单条闸门按改动类型分发(计划 26-12-22-0428): 引擎改动→引擎测试; 包改动→受影响包并集(排序去重); 根级全局文件→全部包; 两者都改合并跑 —— fail-closed 不放宽(pytest rc 原样透传, 收集空 rc=5 必须 FAIL, issue 26-11-01-0921)。timeout 1800(2026-12-17 用户授权; 2026-12-23 独占复测整跑 89s, 余量约 20x, 维持不下调)"
+note  = "包与 skill 的脚本测试, 单条闸门按改动类型分发(计划 26-12-22-0428, 1d 扩面): skill 改动→该 skill 的 tests/(-o addopts= -n 0 --no-cov, 排除 ws 场景套件; 无 tests/ 合法跳过, 有目录收集空判 FAIL); 包改动→受影响包并集(排序去重); 根级全局文件→全部包与全部 skill tests/; 同时命中合并跑 —— fail-closed 不放宽(pytest rc 原样透传, 收集空 rc=5 必须 FAIL, issue 26-11-01-0921)。timeout 1800(2026-12-17 用户授权; 2026-12-23 独占复测整跑 89s, 余量约 20x, 维持不下调)"
 
 [[gates]]
 # 入库第三方源码守卫(批 bf2a7d8825f4, 计划 26-12-20-2238 skeleton): tools/global-traffic-monitor-cpp/vendor 的
@@ -219,34 +223,22 @@ timeout = 300
 note  = "入库二进制核对: 改了 gtm-cpp 的源码 / 构建脚本 / 核对器 / 版本 / bin 清单 → 跑 gtm-cpp.check -- --static-only(manifest sha256 / 大小 vs 当前源码指纹, 不执行入库 exe); 红了即 STOP, 先跑 gtm-cpp.package 刷新入库二进制(与源码同笔提交, D15); 动态核对 exe 自报指纹为显式 opt-in"
 
 [[gates]]
-match = ["memory-bank/*"]
-# 2026-10-11 补两条 (静默红根因, issue 26-10-11-1630): 原清单只有索引生成器 + timekit, 漏了
-#   `gen_baseline_recent --check` 与 `check_wording --check` —— 二者都在 `kb.check` 的 run 列表里
-#   (即"该跑的"), 却没进闸门, 于是"能判红却不在闸门里" = **静默红** (实测: 三份基线切片缺三行头
-#   使 kb.check 第 4 条恒红, 提交照过)。覆盖面从此与 kb.check 对齐, 由
-#   tests/test_memory_bank.py::test_commit_gate_covers_kb_check 钉住 (再漏即红)。
-# 2026-11-08 重构: 三个制品索引生成器的 --check 移除 (本体与调用点已同批退役) ——
-#   其生成物 (tasks/plans/reports/issues 的 _index.md 与 attachments/_archive.md) 已随低价值层
-#   移除退役 (计划 26-11-08-1625 D4/D5); 索引生成只剩 gen_kb_index 一家 (pitfalls)。
-run   = ["python <skill-dir:memory-bank>/scripts/gen_kb_index.py --check",
-         # 2026-11-17 (计划 26-11-17-0010 S2, 用户拍板 2026-11-16): gen_doc_map --check 摘出
-         # kb.check 默认链(fail-closed: 空库判红「认领链守阵失去校验对象」), 本项目侧经 kb 包
-         # `kb.docmap` task 显式挂载 —— 走 commands 引擎单点; 拦截行为不变。
+# 1d (计划 26-12-28-0236): 覆盖面与 .agents/skills/memory-bank/** 同挂三条 task id, 本闸门
+# **只引用 task id**(不抄脚本路径), 覆盖面单点在 memory-bank skill 的 commands.toml(薄守卫
+# tests/unit/test_commit_gate_covers_kb_check.py 钉住)。改挂接受的变化(2c 拍板):
+#   · task_state.py state --check 与 gen_active_recent.py --check 开始随 memory-bank/ 改动触发;
+#   · timekit 与 check_html 由增量扫描改为全库扫描;
+#   · kb.check 的 run 行没有 <args> 槽位, 不做增量透传。
+# kb.docmap(主键+认领链) / kb.anchor(常驻锚防流水) 是 fail-closed 守卫, 不满足「空库恒绿」,
+# 摘出 kb.check 默认链后经本闸门显式挂载(计划 26-11-17-0010 S2)。
+match = ["memory-bank/*", ".agents/skills/memory-bank/*"]
+run   = ["python <skill-dir:commands>/scripts/run.py run kb.check",
          "python <skill-dir:commands>/scripts/run.py run kb.docmap",
-         "python <skill-dir:memory-bank>/scripts/gen_baseline_recent.py --check",
-         "python <skill-dir:memory-bank>/scripts/check_wording.py --check",
-         # 2026-11-17 (计划 26-11-17-0010 S2): 锚守卫摘出 kb.check 默认链(fail-closed: 锚文件
-         # 缺失即红, 不满足「对新空库恒绿」), 本项目侧经 kb 包 `kb.anchor` task 显式挂载 ——
-         # 不在这里抄命令, 走 commands 引擎单点(同 dev.fmt / review.trace 形态); 拦截行为不变。
-         "python <skill-dir:commands>/scripts/run.py run kb.anchor",
-         "python <skill-dir:memory-bank>/scripts/check_doc_templates.py --check",
-         "python <skill-dir:memory-bank>/scripts/timekit.py --check --files <changed:memory-bank/**>",
-         "python <skill-dir:memory-bank>/scripts/check_status_drift.py --check",
-         "python <skill-dir:memory-bank>/scripts/check_html.py --check <changed:**/*.html>"]
+         "python <skill-dir:commands>/scripts/run.py run kb.anchor"]
 auto  = true
 weight = 20  # kb.docmap 2.9s 是该链最长一条, 整链排在轻闸门(0)之前入池(issue 26-12-21-0427 §03)
-timeout = 60
-note  = "知识库索引 + 制品索引与专题视图 + 日期守卫 + 基线切片结构 + 回写措辞: 生成物与滚动面都必须自洽 (整目录一条闸门, 不再按子目录各配一条; 2026-11-08 起索引生成只剩 gen_kb_index/pitfalls 一家); gen_doc_map --check (主键校验 + 认领链双向, 2026-11-17 S2 起摘出 kb.check 默认链, 经 kb 包 kb.docmap task 显式挂载, 本行调用行为不变); timekit --check 拦未来日期 / 坏体例 (2026-10-06 加); gen_baseline_recent / check_wording (2026-10-11 加, 补齐 kb.check 覆盖面); check_doc_templates --check (2026-10-17 P1 加: 冻结线之后新建族文件的命名/头部/状态词表/无残留 SLOT, 存量豁免; 2026-10-31 修: plan/report 圈面改文件名 stamp 前缀, 堵「缺 doc-added 手写新件整件逃逸」洞, RM02-RM10 事故); check_mutation_anchor (2026-10-31 加: 常驻锚防流水, 台账/逐轮日志写回 = 红; 2026-11-17 S2 起摘出 kb.check 默认链, 经 kb 包 kb.anchor task 显式挂载, 本行调用行为不变); check_status_drift --check (2026-10-31 加: 状态漂移守卫, progress 判据节反链 x Open / issue badge vs meta / status-unreadable 硬拦; 2026-11-08 重构 W5: progress 判据节反链档随 progress/ 目录退役删除)"
+timeout = 120  # 三条 task id 展开合计(kb.check 10 条 + docmap + anchor)
+note  = "知识库只读校验链, 全部经命令引擎挂 task id(kb.check / kb.docmap / kb.anchor): 默认链含索引/日期/基线切片结构/回写措辞/模板/状态漂移/HTML 结构/知识库结构/task 机器状态 --check; 另挂主键认领链与常驻锚两项 fail-closed 守卫。覆盖面单点在 memory-bank skill 的 commands.toml, 本闸门不再抄脚本行"
 
 [[gates]]
 # HTML 结构守卫(2026-11-01 两起实测事故: 闭合标签少 `>` 被分词器整段吞掉, 其后内容全嵌进未闭合
@@ -268,17 +260,17 @@ note  = "HTML 规范级增量检查(v.Nu): 全仓改动 HTML 都查(2026-11-01 �
 
 [[gates]]
 match = ["memory-bank/active-context/*"]
-run   = ["python <skill-dir:memory-bank>/scripts/gen_active_recent.py --check"]
+run   = ["python <skill-dir:commands>/scripts/run.py run kb.active -- --check"]
 auto  = true
 timeout = 60
-note  = "会话切片: 命名定宽前缀 / 三行头 / cap —— 该脚本只校验, 不写文件"
+note  = "会话切片: 命名定宽前缀 / 三行头 / cap —— 经命令引擎走 kb.active -- --check, 只校验不写文件"
 
 [[gates]]
 match = ["memory-bank/*", "docs/*", "AGENTS.md"]
-run   = ["python <skill-dir:memory-bank>/scripts/check_doc_links.py --quiet"]
+run   = ["python <skill-dir:commands>/scripts/run.py run kb.links"]
 auto  = true
 timeout = 60
-note  = "相对链接存在性: 改名 / 搬家后的坏链不会让任何测试失败, 只能机检 (2026-10-06 从根 scripts/ 迁入 memory-bank skill, 随 skill 移植)"
+note  = "相对链接存在性: 改名 / 搬家后的坏链不会让任何测试失败, 只能机检 (2026-10-06 从根 scripts/ 迁入 memory-bank skill, 1d 起经命令引擎挂 kb.links task id)"
 
 [[gates]]
 # 两处都扫: `.agents/skills/`(仍是通用 skill 的家) 与 `.commands/`(包内脚本 ——
@@ -300,7 +292,7 @@ note  = "脚本冒烟: 改了哪个跑哪个(<each:> 把一条 run 复制成多�
 # 为什么 match 是空串(每次提交都跑): 触发条件不是"改了哪些文件", 而是**批内累计未评改动量** ——
 #   锚点从 git 历史现算(最近一条带 Review:/Review-Skip: 的提交), 谁漏评谁的提交滚进下一批。
 #   按路径匹配永远命中不了"这一笔含可评增量"这种事(下限已退役, 任何可评增量都需留痕)。
-# ! 不在这里抄命令 —— 走 commands 引擎的 review.trace(单点定义在 .commands/review/config.toml)。
+# ! 不在这里抄命令 —— 走 commands 引擎的 review.trace(单点定义在 .agents/skills/code-review/commands.toml)。
 #   该 task 用裸 python 而非 uv run: 脚本纯 stdlib, 而 uv/console-script 在本仓有 trampoline 坏掉的先例
 #   (kb.pit show venv-trampoline-clone-copy), 提交闸门不能押在它上面。
 match = [""]
@@ -308,12 +300,12 @@ run   = ["python <skill-dir:commands>/scripts/run.py run review.trace"]
 auto  = true
 timeout = 60
 when_message = true
-note  = "评审留痕: 可评内容 >0 行(代码+事实性文档)或触安全敏感面即需 `Review:` trailer(含 `· 基`); 新提交写 `Review-Skip:` 判红; 实算恒 0 且无 Review: trailer 才静默; 口径单点见 .commands/review/config.toml 的 review.trace note"
+note  = "评审留痕: 可评内容 >0 行(代码+事实性文档)或触安全敏感面即需 `Review:` trailer(含 `· 基`); 新提交写 `Review-Skip:` 判红; 实算恒 0 且无 Review: trailer 才静默; 口径单点见 .agents/skills/code-review/commands.toml 的 review.trace note"
 # when_message(计划 26-11-11-0408): 消息依赖闸门 —— ship.gate 预跑侧在消息文件不存在时
 # 打略过行后摘除(评审批次 pack 前评审尚未发生, 照跑必红); commit 侧不受影响(闸门前就因
 # 消息缺失拒跑)。消息文件存在时预跑照跑 —— trailer 已写但与实算不符(基漂移/行数错/Skip)
 # 提前暴露; 尚无任何评审主张的批 rc=3 待评审, 预跑降级不拦(2026-11-19 鸡生蛋收口, 契约
-# 单点见 .commands/review/scripts/check_review_trace.py 模块头「rc=3 待评审」节)。
+# 单点见 .agents/skills/code-review/scripts/check_review_trace.py 模块头「rc=3 待评审」节)。
 
 [[gates]]
 # P5 (计划 26-12-01-2202 §04 / D15-D20): 工位档案与记账事件的硬闸门, 只读。
@@ -343,7 +335,7 @@ note  = "工位档案闸门: 改了文件却无关联 task 机器 YAML/存量 .m
 # 提交跑一次幂等同步来兜, 接受的代价是"落后到下一次提交"(不值得为它给每个
 # clone 手动配 core.hooksPath)。
 match = [""]
-run   = ["python scripts/sync_agent_skills.py"]
+run   = ["python <skill-dir:commands>/scripts/run.py run commands.sync-skills"]
 auto  = true
 timeout = 60
 note  = "skill 链接同步(幂等): 拉取来的改动靠每次提交兜一次"
@@ -360,11 +352,11 @@ note  = "skill 链接同步(幂等): 拉取来的改动靠每次提交兜一次"
 #   把债务重新变成提交前置条件 —— 那正是本计划要取消的东西。
 # 2026-11-01 起按改动收窄(计划 26-11-01-0434 方案 D, 拍板 D5): 一条拆三条, <changed:> 无匹配
 # 即静默跳过; 硬规定语义不变(AGENTS.md 超限且改动命中仍 STOP); 债务只算本次改动的文件 ——
-# 存量债务的可见性收敛到「该文件被改时 + 清理会话 doc.caps --strict」(滞后接受)。
+# 存量债务的可见性收敛到「该文件被改时 + 清理会话 kb.caps --strict」(滞后接受)。
 match = ["AGENTS.md", ".agents/skills/*", "memory-bank/*"]
-run   = ["python scripts/check_context_caps.py --files <changed:AGENTS.md>",
-         "python scripts/check_context_caps.py --files <changed:.agents/skills/**>",
-         "python scripts/check_context_caps.py --files <changed:memory-bank/**>"]
+run   = ["python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:AGENTS.md>",
+         "python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:.agents/skills/**>",
+         "python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:memory-bank/**>"]
 auto  = true
 timeout = 60
 note  = "上下文字符上限: AGENTS.md 超限且改动命中即拦(硬规定, 语义不变); SKILL/阅读预算/KB 角色 cap 债务只算本次改动的文件(2026-11-01 方案 D 收窄) —— 输出含「提醒用户另开新会话清理」, 不拦提交"
@@ -378,9 +370,9 @@ note  = "上下文字符上限: AGENTS.md 超限且改动命中即拦(硬规定,
 # 或引擎骨架提取逻辑(.agents/skills/commands/scripts/)变了才全量(旧副本可能在新判据下漂移)。
 # 改动清单单点仍是预检 —— 脚本不自查 git(复跑阶段树已净, 自查语义就错)。
 match = [""]
-run   = ["python scripts/check_command_drift.py --files <changed:*.md>",
-         "python scripts/check_command_drift.py --full <changed:.commands/**/config.toml>",
-         "python scripts/check_command_drift.py --full <changed:.agents/skills/commands/scripts/*.py>"]
+run   = ["python <skill-dir:commands>/scripts/run.py run commands.drift -- --files <changed:*.md>",
+         "python <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.commands/**/config.toml|.agents/skills/*/commands.toml>",
+         "python <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.agents/skills/commands/scripts/*.py>"]
 auto  = true
 timeout = 180
 note  = "命令漂移: 改动的 md 只扫改动文件(逐个仍过 SCAN_GLOBS/EXEMPT); 注册表/引擎骨架逻辑变了 → 全量扫; 文档里手抄已收录的命令 → 判红(必须写成 commands run <task>)"

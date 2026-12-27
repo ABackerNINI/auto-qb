@@ -14,7 +14,7 @@
 - test_apply_only_touches_tag_and_trigger_arrays: F7 除 tags/triggers 块外逐字不变(注释/键序/缩进), 抓 SafeDumper 丢注释回归
 
 全程 tmp_path(apply 写用例落代码构造的合成小语料), 无 git 子进程, 不读真仓决策表/真库 _data
-(skill/tests 自足: 不依赖宿主 tests/kb/conftest.py 的 D8/D9 真仓只读守阵)。
+(skill/tests 自足: 全部进程内, 不依赖宿主 tests 的只读守阵)。
 """
 from __future__ import annotations
 

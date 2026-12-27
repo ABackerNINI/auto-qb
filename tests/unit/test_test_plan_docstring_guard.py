@@ -1,4 +1,4 @@
-"""tests 全量 + 包内自测守阵:「## 测试计划」docstring 清单与实际 def test_* 逐文件机械对账(issue 26-10-21-0502)
+"""tests 全量 + 包内自测 + skill 自测守阵:「## 测试计划」docstring 清单与实际 def test_* 逐文件机械对账(issue 26-10-21-0502)
 
 模块 docstring 的「## 测试计划」段与文件内实际 `def test_*` 是同一事实的两份表示, AGENTS.md 硬规则
 「新增测试必须同步清单」此前只靠人肉 —— 2026-10-05 清理过一轮(11 文件 21 幽灵), 2026-10-22 认领
@@ -11,13 +11,16 @@
 - 缺列: 每个 `def test_*`(含类内方法)的用例名必须出现在至少一个列表行;
 - 幽灵: 列表行行首(跳过 `**`/反引号/`[x] ` 装饰)锚定的用例名必须是本文件真实存在的 def;
   行中提及(交叉引用如「归 test_xxx」)不作幽灵判;
-- 扫描面: tests/unit/test_*.py 与包内自测 .commands/<pack>/scripts/test_*.py。包内自测只对模块 docstring
-  已有「## 测试计划」段的文件对账, 没有该段的不要求有(不报缺段) —— 2026-12-19 两份 git.backup 自测从
-  tests/unit 迁入包内, 26 条清单随之脱管, 由此补回;
+- 扫描面: tests/unit/test_*.py、包内自测 .commands/<pack>/scripts/test_*.py 与 skill 自测
+  .agents/skills/<skill>/tests/test_*.py。后两面对模块 docstring 已有「## 测试计划」段的文件对账,
+  没有该段的不要求有(require_plan=False, 不报缺段) —— 2026-12-19 两份 git.backup 自测从
+  tests/unit 迁入包内, 26 条清单随之脱管; 2026-12-28 skill 轨道归位后自测迁入 .agents/skills,
+  同理把 skill 面纳入扫描(没有清单段的不要求补段, 已有清单段的缺列/幽灵当场红);
 - 豁免名单: EXEMPT_FILES(整文件)/EXEMPT_NAMES(单用例), 每条必须写理由。tests/unit 存量已清零, 保持空表;
-  包内自测在纳入扫描面之前就有的漂移登记在同一张表(键为相对 .commands 的路径), 回填清单后删条目。
+  包内自测与 skill 自测在纳入扫描面之前就有的漂移登记在同一张表(键分别为相对 .commands / 相对
+  .agents/skills 的 posix 路径), 回填清单后删条目。
 
-检出能力由合成源单测钉住(红验内建): 缺列/幽灵/段边界/装饰/豁免/包内扫描面各有断言, 扫描逻辑退化即红。
+检出能力由合成源单测钉住(红验内建): 缺列/幽灵/段边界/装饰/豁免/包内扫描面/skill 扫描面各有断言, 扫描逻辑退化即红。
 本文件自身的「## 测试计划」列出下面全部用例 —— 守阵扫描自己也受自己管辖。
 
 ## 测试计划(每个测试函数一条)
@@ -29,7 +32,8 @@
 - test_scan_exemptions: EXEMPT_FILES 整文件跳过 + EXEMPT_NAMES 单用例免列 + 包内豁免键带包路径, 不串 tests/unit 同名文件
 - test_pkg_scan_only_reconciles_files_with_plan_section: 包内口径: 没有「## 测试计划」段的文件不要求有(不报), 已有该段的缺列/幽灵照常抓; tests/unit 口径不变(合成源红验)
 - test_scan_repo_covers_package_tests: scan_repo 把 .commands/<pack>/scripts/test_*.py 纳入扫描面: 漂移文件带包路径被点名, 无段/对齐/非 test_ 文件不报(合成源红验)
-- test_repo_plan_matches_defs: tests/unit/test_*.py + 包内自测 .commands/<pack>/scripts/test_*.py 扫描零漂移(tests/unit 存量 2026-10-22 已回填; 包内自测存量漂移登记在 EXEMPT_FILES; 新漂移当场红)
+- test_scan_repo_covers_skill_tests: scan_repo 把 .agents/skills/<skill>/tests/test_*.py 纳入扫描面: 漂移文件带相对 .agents/skills 的 posix 路径被点名, 无段/对齐/非 test_ 文件不报(合成源红验)
+- test_repo_plan_matches_defs: tests/unit/test_*.py + 包内自测 .commands/<pack>/scripts/test_*.py + skill 自测 .agents/skills/<skill>/tests/test_*.py 扫描零漂移(tests/unit 存量 2026-10-22 已回填; 包内与 skill 自测存量漂移登记在 EXEMPT_FILES; 新漂移当场红)
 """
 
 import ast
@@ -40,31 +44,33 @@ TESTS_DIR = Path(__file__).resolve().parent
 # 包内自测面: .commands/<pack>/scripts/test_*.py (与 tests/unit 分列的第二个测试根)。
 COMMANDS_DIR = TESTS_DIR.parent.parent / ".commands"
 PKG_TEST_GLOB = "*/scripts/test_*.py"
+# skill 自测面: .agents/skills/<skill>/tests/test_*.py (skill 轨道归位后的第三个测试根)。
+SKILLS_DIR = TESTS_DIR.parent.parent / ".agents" / "skills"
+SKILL_TEST_GLOB = "*/tests/test_*.py"
 
 # 豁免名单: 文件 -> 理由(一句话)。整文件跳过清单比对, 例如用例名运行期动态生成的文件。
-# 键: tests/unit 文件用文件名(相对 tests/); 包内自测用相对 .commands 的 posix 路径(如 git/scripts/test_git_pkg.py),
-# 带包名才不会与 tests/unit 的同名文件串豁免。
+# 键: tests/unit 文件用文件名(相对 tests/); 包内自测用相对 .commands 的 posix 路径(如 git/scripts/test_git_pkg.py);
+# skill 自测用相对 .agents/skills 的 posix 路径(如 commands/tests/test_engine.py), 分列才不会互相串豁免。
 # tests/unit 存量已清零, 这一部分保持空表。下面的包内自测条目是 2026-12-19 把包内自测纳入扫描面那天
 # 就已存在的漂移(此前包内自测不在扫描面内): 回填不在那次改动范围内, 显式登记; 回填清单后删除对应条目。
 EXEMPT_FILES: dict[str, str] = {
     # 清单按测试类列 (每个 TestCase 一条), 不是逐用例口径
     "dev/scripts/test_dev_pkg.py": "包内存量: 清单按测试类列, 非逐用例口径",
-    "doc/scripts/test_doc_pkg.py": "包内存量: 清单按测试类列, 非逐用例口径",
     "env/scripts/test_env_pkg.py": "包内存量: 清单按测试类列, 非逐用例口径",
     "git/scripts/test_git_pkg.py": "包内存量: 清单按测试类列, 非逐用例口径",
-    "kb/scripts/test_kb_pkg.py": "包内存量: 清单按测试类列, 非逐用例口径",
     "mutants/scripts/test_mutants.py": "包内存量: 清单按测试类列, 非逐用例口径",
     "my-commit-flow/scripts/test_pipeline.py": "包内存量: 清单按测试类列, 非逐用例口径",
     "my-commit-flow/scripts/test_snapshot.py": "包内存量: 清单按测试类列, 非逐用例口径",
     "real/scripts/test_real_pkg.py": "包内存量: 清单按测试类列, 非逐用例口径",
-    "release/scripts/test_release_pkg.py": "包内存量: 清单按测试类列, 非逐用例口径",
-    "review/scripts/test_review_pkg.py": "包内存量: 清单按测试类列, 非逐用例口径",
     # 逐用例清单, 但纳入扫描面之前就有缺列 / 幽灵
     "env/scripts/test_heal_venv.py": "包内存量: 纳入扫描面前已有 3 条用例未列",
     "host/scripts/test_host_install.py": "包内存量: 纳入扫描面前已有 15 条用例未列、2 条幽灵",
     "host/scripts/test_host_queue.py": "包内存量: 纳入扫描面前已有 1 条用例未列",
     "my-commit-flow/scripts/test_commit.py": "包内存量: 纳入扫描面前已有 33 条用例未列、4 条幽灵(前缀通配写法)",
-    "test/scripts/test_test_full_reason.py": "包内存量: 纳入扫描面前已有 15 条用例未列",
+    "test/scripts/test_full_wrapper.py": "包内存量: 纳入扫描面前已有 15 条用例未列",
+    # skill 自测: 清单按测试类列 (每个 TestCase 一条), 不是逐用例口径
+    "code-review/tests/test_review_pkg.py": "skill 存量: 清单按测试类列, 非逐用例口径",
+    "release/tests/test_release_pkg.py": "skill 存量: 清单按测试类列, 非逐用例口径",
 }
 
 # 豁免名单: (文件名, 用例名) -> 理由(一句话)。该用例不要求列入清单, 且允许条目指向它而文件内无 def。
@@ -118,9 +124,9 @@ def scan_file(path: Path, require_plan: bool = True, label: str | None = None) -
     """对单个测试文件做清单对账, 返回人读 finding 列表(空 = 无漂移)。
 
     require_plan=True (tests/unit 口径): 缺「## 测试计划」段本身即 finding。
-    require_plan=False (包内自测口径): 没有该段的文件不要求有(不报), 已有该段的照常对账。
-    label 是 finding 与豁免名单里用的文件名, 缺省取文件名; 包内自测传相对 .commands 的路径, 以免与
-    tests/unit 的同名文件串豁免。
+    require_plan=False (包内自测 / skill 自测口径): 没有该段的文件不要求有(不报), 已有该段的照常对账。
+    label 是 finding 与豁免名单里用的文件名, 缺省取文件名; 包内自测传相对 .commands 的路径,
+    skill 自测传相对 .agents/skills 的路径, 以免与 tests/unit 的同名文件串豁免。
     """
     rel = label or path.name
     if rel in EXEMPT_FILES:
@@ -161,16 +167,29 @@ def _pkg_label(path: Path, commands_dir: Path | None = None) -> str:
     return path.relative_to(commands_dir or COMMANDS_DIR).as_posix()
 
 
-def scan_repo(commands_dir: Path | None = None) -> list[str]:
-    """全仓扫描: tests/unit/test_*.py (与 pytest 默认收集面 test_*.py 同口径) + 包内自测 .commands/<pack>/scripts/test_*.py。
+def _skill_test_files(skills_dir: Path | None = None) -> list[Path]:
+    """skill 自测文件: <skills_dir>/<skill>/tests/test_*.py。"""
+    return sorted((skills_dir or SKILLS_DIR).glob(SKILL_TEST_GLOB))
 
-    commands_dir 供合成源红验指到假目录, 缺省扫真实 .commands。
+
+def _skill_label(path: Path, skills_dir: Path | None = None) -> str:
+    """skill 自测在 finding / 豁免名单里的文件名: 相对 .agents/skills 的 posix 路径 (如 commands/tests/test_engine.py)。"""
+    return path.relative_to(skills_dir or SKILLS_DIR).as_posix()
+
+
+def scan_repo(commands_dir: Path | None = None, skills_dir: Path | None = None) -> list[str]:
+    """全仓扫描: tests/unit/test_*.py (与 pytest 默认收集面 test_*.py 同口径)
+    + 包内自测 .commands/<pack>/scripts/test_*.py + skill 自测 .agents/skills/<skill>/tests/test_*.py。
+
+    commands_dir / skills_dir 供合成源红验指到假目录, 缺省扫真实 .commands / .agents/skills。
     """
     findings: list[str] = []
     for path in sorted(TESTS_DIR.glob("test_*.py")):
         findings.extend(scan_file(path))
     for path in _pkg_test_files(commands_dir):
         findings.extend(scan_file(path, require_plan=False, label=_pkg_label(path, commands_dir)))
+    for path in _skill_test_files(skills_dir):
+        findings.extend(scan_file(path, require_plan=False, label=_skill_label(path, skills_dir)))
     return findings
 
 
@@ -361,6 +380,34 @@ def test_scan_repo_covers_package_tests(tmp_path):
     assert findings == [
         "git/scripts/test_drifting.py: 1 条用例未列「## 测试计划」清单: test_b",
         "review/scripts/test_ghost.py: 幽灵条目(行首锚定但文件内无此 def): test_gone",
+    ], findings
+
+
+def _write_skill_tree(tmp_path: Path, files: dict[str, str]) -> Path:
+    """在 tmp 下造假 .agents/skills 布局 (files = 相对 .agents/skills 的路径 -> 源码), 返回假 skills 根。"""
+    skills_dir = tmp_path / ".agents" / "skills"
+    for rel, source in files.items():
+        target = skills_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source, encoding="utf-8")
+    return skills_dir
+
+
+def test_scan_repo_covers_skill_tests(tmp_path):
+    skills_dir = _write_skill_tree(
+        tmp_path,
+        {
+            "commands/tests/test_drifting.py": SRC_MISSING,  # 有段, 缺列
+            "memory-bank/tests/test_ghost.py": SRC_GHOST,  # 有段, 幽灵
+            "commands/tests/test_clean.py": SRC_COMPLETE,  # 有段, 对齐
+            "memory-bank/tests/test_no_plan.py": SRC_NO_PLAN,  # 没有段: 不要求有
+            "commands/tests/helper.py": SRC_MISSING,  # 不叫 test_*.py: 不在收集面
+        },
+    )
+    findings = [f for f in scan_repo(skills_dir=skills_dir) if "/tests/" in f.split(":", 1)[0]]
+    assert findings == [
+        "commands/tests/test_drifting.py: 1 条用例未列「## 测试计划」清单: test_b",
+        "memory-bank/tests/test_ghost.py: 幽灵条目(行首锚定但文件内无此 def): test_gone",
     ], findings
 
 

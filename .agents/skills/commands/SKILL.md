@@ -1,6 +1,6 @@
 ---
 name: commands
-description: '项目命令统一入口:跑测试(pytest)/格式化/提交推送(git commit/push)/依赖同步(uv)等先来这里找 task id,裸跑会丢包内环境陷阱。命令单点定义在 <仓库根>/.commands/ 包里,只认 task id。USE FOR: 想跑项目命令(先 list)或加新命令(add 收录协议)、用户说"跑测试"/"提交"时。DO NOT USE FOR: 一次性调试、"该不该做" —— 只管怎么跑。'
+description: '项目命令统一入口:跑测试(pytest)/格式化/提交推送(git commit/push)/依赖同步(uv)等先来这里找 task id,裸跑会丢包内环境陷阱。命令单点定义在 <仓库根>/.commands/*/config.toml 与 .agents/skills/*/commands.toml,只认 task id。USE FOR: 想跑项目命令(先 list)或加新命令(add 收录协议)、用户说"跑测试"/"提交"时。DO NOT USE FOR: 一次性调试、"该不该做" —— 只管怎么跑。'
 user-invocable: true
 ---
 

@@ -68,5 +68,5 @@ user-invocable: true
 
 动机: 每会话开工+收尾整读,加载税 T0,先瘦它。
 影响: T0 加载税降 10.1%;cap 下调至瘦后实测+15.3%(取整到百,只紧不松)。
-实测: doc.caps PASS 余量 1507;test_memory_bank_docs 47 passed。
+实测: kb.caps PASS 余量 1507;test_memory_bank_docs 47 passed。
 ```

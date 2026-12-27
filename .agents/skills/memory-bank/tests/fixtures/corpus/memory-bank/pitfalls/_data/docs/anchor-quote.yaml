@@ -1,0 +1,23 @@
+id: anchor-quote
+class: docs
+title: 指针里的「引文」被顺手压了空格, 锚点就失效
+triggers:
+  - 精简文档
+  - 压空格
+  - 改指针措辞
+  - 引号里的内容
+  - 小节标题
+  - grep 不到
+  - 锚点
+  - 引文
+  - verbatim
+tags:
+  - config
+trigger: 指针里的「引文」被顺手压了空格, 锚点就失效
+diagnose: 指针里的「引文」被顺手压了空格, 锚点就失效
+fix: '见原文「指针里的「引文」被顺手压了空格, 锚点就失效」节: 该档未写独立处置字段，待 migrate 步拆解。'
+guard: null
+no_guard_reason: 原档未记录守阵；importer 迁移期原样保留，待 guard 步补齐
+recurrence_log: []
+notes: "[文件头]\n# 指针里的「引文」被顺手压了空格, 锚点就失效\n\n摘要: 文档指针写成 `memory-bank/conventions/webui.md`「HTML 文档一律 dark 主题」时, 引号里的串是**目标小节标题的原文**(锚点), 靠 `grep` 字面匹配一步跳到那一节; 做空格精简 / 措辞润色时把它一起压掉, 检索立刻 0 命中, 指针退化成\"指向整个文件\", 逼人整读 —— 与顶部「禁止整读」纪律正面冲突。\n\n引文: 指向别处小节标题的锚点 —— `见`memory-bank/conventions/webui.md`「HTML 文档一律 dark 主题」`、\n  `见`memory-bank/conventions/collaboration.md`「\U0001F534 跨仓库操作」节`。\n\n说法: 输出串 / 口令 / 状态位 —— 「已同步 <hash>」、「授权」、「提交」、「无法核实」。\n- 判法: 能拿它 `grep -rn \"<串>\" memory-bank/` 命中某个 `## ` 标题的, 就是引文; 命中不了任何标题的, 是说法。\n\n- 那一轮把 AGENTS.md 的空格从 950 压到 163, 连引号里的引文一起压了 ⇒ 两处锚点当场断掉:\n  ①`AGENTS.md:26`「HTML文档一律dark主题」 vs `webui.md:61 ## HTML 文档一律 dark 主题` → **0 命中**;\n  ②`AGENTS.md:76`「\U0001F534跨仓库操作」 vs `collaboration.md:38 ## \U0001F534 跨仓库操作: 绝对禁止` → **0 命中**。\n  同批的「协作约定」因为目标标题本来就没有空格, 侥幸活下来 —— **这类 bug 不报错、不看不出, 只在真的去检索时才暴露**。\n- 反例(写对的): `memory-bank/plans/26-10-01-1728-plan-doc-drift-repair.html:392` 引的是带空格的原文。\n\n- 精简脚本 / 手工润色都要把「」里的内容列为**例外**(与 `-` `<>` `.` `\"` 并列): 引文照抄原文。\n- 改完**必须回验**: `grep -rn \"<引文>\" <目标文件>` 至少 1 命中; 反向指针(别的文件引本文件的小节)同样要验 ——\n  `collaboration.md:49` 引的是 `AGENTS.md`「跨仓库操作」节(2026-11-28 起 AGENTS.md 标题去 emoji, 引文同步更新), 两边引文必须逐字对得上。\n- 顺带一条: **emoji 串在 MSYS grep 里可能匹配失败**(本轮 `grep \"\U0001F534 跨仓库操作\"` 返回 0 但串确实存在) ——\n  验证带 emoji 的锚点改用 ripgrep / IDE 检索, 别拿 bash grep 的空结果当\"不存在\"。\n\n# 指针里的「引文」被顺手压了空格, 锚点就失效\n\n> 摘要: 文档指针写成 `memory-bank/conventions/webui.md`「HTML 文档一律 dark 主题」时, 引号里的串是**目标小节标题的原文**(锚点), 靠 `grep` 字面匹配一步跳到那一节; 做空格精简 / 措辞润色时把它一起压掉, 检索立刻 0 命中, 指针退化成\"指向整个文件\", 逼人整读 —— 与顶部「禁止整读」纪律正面冲突。\n> 触发: 精简文档, 压空格, 改指针措辞, 引号里的内容, 小节标题, grep 不到, 锚点, 引文, verbatim"
+status: open

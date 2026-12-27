@@ -1,0 +1,53 @@
+# commands 引擎 skill 的项目绑定配置 (落点 <skill>/config/project.toml)。
+# 三块: [drift] 命令漂移扫描面与豁免; [exclude] / [link_targets] skill 链接同步。
+# 节缺失 / 形态不对 -> 脚本回落内置默认并必打一行提示(禁静默降级); 坏 TOML fail-fast。
+
+[drift]
+# 扫哪些文档 —— 都是**决策点**: 执行者真的会来这里找命令。
+# `.agents/skills/**/*.md`(不只 SKILL.md): skill 的 references/ 之类也是决策点, 而且
+# SKILL.md 为省 token 会把细节搬过去 —— 只扫 SKILL.md 等于给搬出去的内容留一块盲区。
+scan_globs = [
+    "AGENTS.md",
+    "README.md",
+    "CLAUDE.md",
+    "TODO.md",
+    "memory-bank/**/*.md",
+    ".github/**/*.md",
+    ".agents/skills/**/*.md",
+    ".commands/*/README.md",
+]
+
+# 显式豁免 —— 每一条都要说得出理由, 不加"先跑起来再说"的口子。
+# 注意: `.commands/` 豁免的理由是"命令的单点定义就在这里" —— 但 **README.md 不是定义处**
+# (定义处是 `<包>/config.toml`): 它是包内散文, 一旦被当入口就只能整读, 里面手抄的命令
+# 同样是第 N 处副本、同样会漂移。所以豁免**不保护**它(见 scan() 里的 README 例外)。
+exempt = [
+    ".github/workflows/",
+    "memory-bank/plans/",
+    "memory-bank/reports/",
+    "memory-bank/issues/",
+    "memory-bank/tasks/",
+    "docs/plans/",
+    "resources/",
+    ".commands/",
+    "scripts/",
+    ".workbuddy-ai/",
+    "kb.pit show tmpdir",
+    "kb.pit show patching-windows-linux-ci-linux-ci-4",
+    "kb.pit show venv-trampoline-clone-copy",
+    "memory-bank/pitfalls/testing/attachments/",
+    "kb.pit show mypy-config-cwd",
+    "kb.pit show sandbox-venv-in-workspace-venv-pyvenv-cfg",
+    "kb.pit show uv-trampoline-broken",
+]
+
+[exclude]
+# 已迁 ui-skills, 留作防回迁
+names = ["autoclaw-design-capability"]
+
+[link_targets]
+# 收编自脚本硬编码 LINK_TARGETS (2026-11-17 S9)。挂载目标: 相对仓库根的路径
+# (也可写绝对路径)。只有 .codebuddy/skills —— codebuddy CLI 实际扫描的项目级
+# 路径; 产品文档写的 .workbuddy-ai/skills 该 CLI 不读, 不保留兼容链接
+# (2026-09-18 移除), 免得两处都要维护。
+paths = [".codebuddy/skills"]

@@ -4,8 +4,8 @@
 
 | 依赖面 | 内容 |
 |---|---|
-| 数据件 | 无 —— 引擎零数据件; 实际命令来自 `.commands/` 各包, 不拷包 = `commands list` 空转 |
-| 配置键 | 引擎无自有配置, 唯一读 `<包>/config.toml`(schema 三块, 键白名单单点 `scripts/_config.py`); 各包起步模板见 runbook「模板清单」, `<skill-dir:NAME>` 占位符项目级 `.agents/skills/` 优先、用户级兜底 |
+| 数据件 | 无 —— 引擎零数据件; 实际命令来自 `.commands/*/config.toml` 与 `.agents/skills/*/commands.toml` 注册的包, 不拷包 = `commands list` 空转 |
+| 配置键 | 引擎无自有配置, 唯一读上述两处命令注册(schema 三块, 键白名单单点 `scripts/_config.py`); `.commands/` 下 `[pack].name` 必等于目录名, 内嵌 skill 的 `[pack].name` 全树唯一即可(可异于目录名); `<pack-dir>` 展开到本包目录, `<skill-dir:NAME>` 占位符项目级 `.agents/skills/` 优先、用户级兜底 |
 | 可选守卫 | 无 |
 | 其它 | 解释器跟各包 config 的 `run` 写法走(出厂模板 `python3`; 本项目实例: `uv run`) —— wrapper(`install_wrapper.py`)按包内命令原样展开 |
 

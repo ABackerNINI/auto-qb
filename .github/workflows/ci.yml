@@ -43,6 +43,19 @@ jobs:
       - name: Run tests
         run: uv run pytest tests -q
 
+      # 1d: 直接调命令引擎接住离开 tests/ 收集面的 skill/包用例; kb.check 覆盖面单点在
+      # memory-bank skill 的 commands.toml(提交闸门同挂 kb.check / kb.docmap / kb.anchor)。
+      - name: Run kb.check via commands engine
+        run: uv run python .agents/skills/commands/scripts/run.py run kb.check
+
+      # test.commands 标了 host=true(本地经 Windows daemon 转发); CI runner 无 daemon,
+      # 用 daemon 作业内标记 COMMANDS_HOST_JOB 让引擎本地直跑。--all = 各 skill tests/
+      # 加三个自持包, 口径同分发器, 不含 ws 真冒烟套件。
+      - name: Run skill and self-contained package tests via commands engine
+        env:
+          COMMANDS_HOST_JOB: ci-local
+        run: uv run python .agents/skills/commands/scripts/run.py run test.commands -- --all
+
       - name: Run C++ support tools tests
         if: matrix.python-version == '3.12'
         run: uv run pytest src-cpp/tests/tools -q -o addopts=
@@ -88,6 +101,15 @@ jobs:
 
       - name: Run tests
         run: uv run pytest tests -q
+
+      # 1d: 与 Linux job 同两步, 直接调命令引擎接住离开 tests/ 收集面的用例。
+      - name: Run kb.check via commands engine
+        run: uv run python .agents/skills/commands/scripts/run.py run kb.check
+
+      - name: Run skill and self-contained package tests via commands engine
+        env:
+          COMMANDS_HOST_JOB: ci-local
+        run: uv run python .agents/skills/commands/scripts/run.py run test.commands -- --all
 
       - name: Run C++ support tools tests
         if: matrix.python-version == '3.12'

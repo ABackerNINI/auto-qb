@@ -1,6 +1,6 @@
 """入口: run / list / show / add —— 项目命令的统一调用面。
 
-引擎不认识任何具体动作, 一切命令都来自 `.commands/` 下的包。
+引擎不认识任何具体动作, 一切命令都来自 `.commands/*/config.toml` 或 `.agents/skills/*/commands.toml` 注册的包。
 执行者只需要回答"现在该调哪个", 命令怎么拼不归它管。
 
 退出码: 0 成功 · 1 失败(配置写错 / 占位符展不开 / 前置不满足 / 命令本身非 0 —— 统一 0/1, 语义只在输出)
@@ -60,6 +60,7 @@ def _child_env(pack_env: dict[str, str] | None = None) -> dict[str, str]:
     full.pop(_UV_LOCKED_KEY, None)
     return full
 
+
 # 收录五问(计划 26-12-06-2359 §03 原文, 逐字): `add` 每次固定打印 —— 新命令引导的第一层(D11)。
 # 五问的顺序就是收录的决策顺序: 先并后新 -> 该不该收 -> 放哪一级 -> 怎么写 -> 超时。
 # 第 4 问的字符数取自 MAX_TIER1_WHEN, 与 add 的拒收判据同源(改上限不必回来改文案)。
@@ -98,7 +99,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"  …(共 {len(cmds)} 条, 全量: show {task.id})")
 
     for check in task.requires:
-        ok, out = _shell(C.expand(check, tree.root, C.args_text(extra)), task.timeout)
+        ok, out = _shell(C.expand(check, tree.root, C.args_text(extra), pack_dir=task.pack_dir), task.timeout)
         if not ok:
             print(f"[STOP] 前置不满足: {check}")
             if out.strip():
@@ -210,11 +211,11 @@ def cmd_add(args: argparse.Namespace) -> int:
         print(f"[STOP] 没有这个包: {args.pack}(命令只能落进已有的包; 用 list 看有哪些包)")
         return STOP
     if args.id in tree.tasks:
-        print(f"[STOP] task id 已存在: {args.id}(改既有命令请直接编辑 {pack.dir / 'config.toml'})")
+        print(f"[STOP] task id 已存在: {args.id}(改既有命令请直接编辑 {pack.dir / pack.cfg_name})")
         return STOP
 
     block = _toml_block(args)
-    target = pack.dir / "config.toml"
+    target = pack.dir / pack.cfg_name
     print(f"落点: {target}")
     print("─" * 78)
     print(block)
@@ -285,8 +286,8 @@ def _family_hints(tree: C.Tree, short: str) -> list[str]:
 # ------------------------------------------------------------------ 本地调用流水(写入侧)
 
 USAGE_DIR_ENV = "AUTOQB_COMMANDS_USAGE_FILE"  # 覆盖根目录(测试隔离用), 不是单文件路径
-USAGE_SKIP_ENV = "AUTOQB_USAGE_SKIP"          # 闸门脚本入口设置, 经进程树继承
-USAGE_KEEP_DAYS = 90                          # 滚动保留期: 只删过期天文件
+USAGE_SKIP_ENV = "AUTOQB_USAGE_SKIP"  # 闸门脚本入口设置, 经进程树继承
+USAGE_KEEP_DAYS = 90  # 滚动保留期: 只删过期天文件
 _USAGE_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.jsonl$")
 
 
@@ -347,7 +348,7 @@ def _record_usage(task: str, rc: int, elapsed_ms: float) -> None:
 # ------------------------------------------------------------------ 本地调用流水(只读视图)
 
 USAGE_DEFAULT_DAYS = 30  # 默认近 30 天(自然日边界, 与 state.prune_day_keys 同口径)
-USAGE_TOP_N = 10         # Top N 排行条数
+USAGE_TOP_N = 10  # Top N 排行条数
 
 
 def _usage_files(cutoff: str) -> list[Path]:
@@ -656,7 +657,6 @@ _RUN_FORWARDED = False  # 本次 run 是否走了外层转发(是则 main 的 fi
 
 class HostForwardError(RuntimeError):
     """宿主转发链路上的明确失败(code 为机器可读短码)。"""
-
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
@@ -741,7 +741,10 @@ def _host_restrict_token_file(root: Path, path: Path) -> None:
     adv = ctypes.WinDLL("advapi32", use_last_error=True)
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
-        wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(wintypes.LPVOID), ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.LPVOID),
+        ctypes.POINTER(wintypes.DWORD),
     ]
     adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
     adv.SetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPVOID]
@@ -1073,7 +1076,7 @@ def _host_render_response(task: C.Task, resp: dict) -> int:
 
 def _host_is_interactive(stream=None) -> bool:
     """交互终端判定: 显式 stream 查它; 否则 stdout/stderr 任一 TTY 视为人在看。"""
-    targets = (sys.stdout, sys.stderr) if stream is None else (stream,)
+    targets = (sys.stdout, sys.stderr) if stream is None else (stream, )
     for target in targets:
         try:
             if bool(target.isatty()):
@@ -1214,7 +1217,10 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("extra", nargs=argparse.REMAINDER, help="填进 <args> 占位符")
     p_run.add_argument("--detach", action="store_true", help="host = true 任务: 提交后立即返回, 不等时间块")
     p_run.add_argument(
-        "--host-wait", type=float, default=None, metavar="SECONDS",
+        "--host-wait",
+        type=float,
+        default=None,
+        metavar="SECONDS",
         help=f"host = true 任务: 等待时间块秒数(默认 {int(HOST_WAIT_DEFAULT)} 或环境变量 {HOST_WAIT_ENV})",
     )
 

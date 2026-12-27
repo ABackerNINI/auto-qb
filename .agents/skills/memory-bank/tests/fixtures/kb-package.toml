@@ -1,7 +1,7 @@
 # 场景套件自带的最小 kb 包配置 —— 不是任何项目的真实包, 只收录场景真正调用的六条 task。
 #
 # 为什么自带: 场景测试必须随 skill 整目录搬走(口径见 references/PORTING.md), 所以不能读
-# 安装项目自己的 .commands/kb/config.toml —— 那个包在别的项目里可能没建、叫别的名、或指向
+# 安装项目自己的 .agents/skills/memory-bank/commands.toml —— 那个包在别的项目里可能没建、叫别的名、或指向
 # 另一套 task id。自带这份之后, 测试只依赖「commands 引擎 + 本 skill 的 scripts」。
 #
 # 路径一律走 <skill-dir:memory-bank> 占位符: 引擎按 cwd 的 .agents/skills/ 解析(项目级优先、

@@ -39,7 +39,7 @@ cap 的机器单点是 `_common.CAP_POLICY`, 人读镜像在 [SKILL.md](../SKILL
 触顶时只剩 170 字符余量; 该文件已删, 只作史证)。`check_kb_structure.py` 报这条时会把目标字符数直接打出来;
 搬运按原换行风格切分**原样**写回, 不手抄。
 **当前无活体轮转目标**: 规则仍留在 `CAP_POLICY` 的 `log` 角色里, 但库内 4 份 `*-history.md`
-全在 `tasks/` 与 `testing/` 的冻结档案/附件里, 不参与轮转; 活体超 cap 债务由 `doc.caps` 现算。
+全在 `tasks/` 与 `testing/` 的冻结档案/附件里, 不参与轮转; 活体超 cap 债务由 `kb.caps` 现算。
 
 ## 脚本(统一落在本 skill 的 `scripts/`; 文档里一律写 `<skill-dir>/scripts/…`)
 
