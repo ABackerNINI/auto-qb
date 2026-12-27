@@ -235,6 +235,52 @@ static void test_remove_for_hash() {
     CHECK_EQ(q.size(), static_cast<std::size_t>(1));
 }
 
+// reschedule_retry：按 name+hash 把堆内任务改到退避排期，断点/attempt 落定、retry_delay 清零，
+// 其他身份任务不受影响；退避期内不执行，到期后续跑。
+static void test_reschedule_retry_reorders_only_target() {
+    TaskQueue q;
+    std::vector<std::string> ran;
+    q.add_task(make_task("a", "H1", 60, [&](Task& t, bool) { ran.push_back(t.hash); return true; }), 0.0);
+    q.add_task(make_task("b", "H2", 60, [&](Task& t, bool) { ran.push_back(t.hash); return true; }), 0.0);
+
+    q.reschedule_retry("a", "H1", 30.0, /*resume_step=*/2, /*attempt=*/1, /*now=*/0.0);
+
+    const Task* a = nullptr;
+    const Task* b = nullptr;
+    for (const auto& t : q.tasks()) {
+        if (t.name == "a") a = &t;
+        if (t.name == "b") b = &t;
+    }
+    CHECK(a != nullptr && b != nullptr);
+    if (a) {
+        CHECK_EQ(a->next_run, 30.0);
+        CHECK(a->resume_step.has_value());
+        if (a->resume_step.has_value()) CHECK_EQ(*a->resume_step, 2);
+        CHECK_EQ(a->attempt, 1);
+        CHECK_EQ(a->retry_delay, 0.0);
+    }
+    if (b) CHECK_EQ(b->next_run, 0.0);
+
+    CHECK_EQ(q.run_due(0.0), 1);  // 仅 b 到期执行，a 退避中
+    CHECK_EQ(ran.size(), static_cast<std::size_t>(1));
+    if (!ran.empty()) CHECK_EQ(ran.front(), std::string("H2"));
+    CHECK_EQ(q.run_due(30.0), 1);
+    CHECK_EQ(ran.size(), static_cast<std::size_t>(2));
+}
+
+// 同 next_run 按入队序号 FIFO 派发，不按任务名/哈希排序。
+static void test_equal_due_fifo_by_seq() {
+    TaskQueue q;
+    std::vector<std::string> ran;
+    for (int i = 0; i < 5; ++i) {
+        q.add_task(make_task("t" + std::to_string(i), "H" + std::to_string(i), 60,
+                             [&](Task& t, bool) { ran.push_back(t.hash); return true; }), 0.0);
+    }
+    CHECK_EQ(q.run_due(0.0), 5);
+    CHECK_EQ(ran.size(), static_cast<std::size_t>(5));
+    for (int i = 0; i < 5; ++i) CHECK_EQ(ran[static_cast<std::size_t>(i)], "H" + std::to_string(i));
+}
+
 int main() {
     test_max_tasks_one_budget();
     test_requeues_on_true();
@@ -247,5 +293,7 @@ int main() {
     test_dies_on_false();
     test_dry_run_passed_to_handler();
     test_remove_for_hash();
+    test_reschedule_retry_reorders_only_target();
+    test_equal_due_fifo_by_seq();
     return auto_qb::test::finish("task_queue");
 }

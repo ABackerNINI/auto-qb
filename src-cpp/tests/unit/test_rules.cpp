@@ -1582,5 +1582,781 @@ int main() {
         CHECK(RuleEngine::rebuild_needed(*old_tracker_config, *changed_rules));
     }
 
+    // ---------- 批次 4：interval 泵内跨种子批量写 ----------
+    {
+        // T1：同标签集跨种子合并；超过 200 hash 按 200 分片。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView iv = rule_with_tag("b_merge", "interval", "X");
+        iv.interval = 60.0;
+        cfg->rules.push_back(iv);
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::contracts::SyncResult result;
+        result.full_update = true;
+        for (int i = 0; i < 201; ++i) {
+            const std::string id = "m" + std::to_string(i);
+            result.torrents[id] = make_torrent(id).clone();
+        }
+        store.apply_sync(result);
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 201);
+        CHECK_EQ(writes.count("add_tags"), 2);
+        std::vector<const WriteCall*> add_calls;
+        for (const auto& call : writes.calls) {
+            if (call.action == "add_tags") add_calls.push_back(&call);
+        }
+        CHECK_EQ(add_calls.size(), static_cast<std::size_t>(2));
+        CHECK_EQ(add_calls[0]->hashes.size(), static_cast<std::size_t>(200));
+        CHECK_EQ(add_calls[1]->hashes.size(), static_cast<std::size_t>(1));
+        // 快照按 id 词法序入队，队列同 next_run 按入队序号 FIFO；引擎不做数值排序，
+        // 故不钉数值序列，只钉分片身份与边界：两片不相交、并集为全部 201 个种子，
+        // 第一批 200、第二批 1（≤200 分片落在哪 200 个由成员集锁定）。
+        std::set<std::string> first_set, second_set;
+        for (const auto& h : add_calls[0]->hashes) first_set.insert(h);
+        for (const auto& h : add_calls[1]->hashes) second_set.insert(h);
+        CHECK_EQ(first_set.size(), static_cast<std::size_t>(200));
+        CHECK_EQ(second_set.size(), static_cast<std::size_t>(1));
+        CHECK(first_set.count(*second_set.begin()) == 0);
+        for (int i = 0; i < 201; ++i) {
+            const std::string id = "m" + std::to_string(i);
+            CHECK(first_set.count(id) == 1 || second_set.count(id) == 1);
+        }
+        for (int i = 0; i < 201; ++i) {
+            const std::string id = "m" + std::to_string(i);
+            CHECK(store.snapshot()->at(id)->tags.contains("X"));
+        }
+    }
+    {
+        // T2a：标签集不同的 add_tags 互不合并（X 与 Y 不会出现在同一批）。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rx = rule_with_tag("b_x", "interval", "X");
+        rx.interval = 60.0;
+        RuleView ry = rule_with_tag("b_y", "interval", "Y");
+        ry.interval = 60.0;
+        cfg->rules = {rx, ry};
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"a", make_torrent("a")}, {"b", make_torrent("b")}, {"c", make_torrent("c")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 6);
+        std::set<std::string> x_hashes, y_hashes;
+        for (const auto& call : writes.calls) {
+            if (call.action != "add_tags") continue;
+            CHECK(call.args == std::vector<std::string>({"X"}) || call.args == std::vector<std::string>({"Y"}));
+            for (const auto& h : call.hashes) {
+                if (call.args == std::vector<std::string>({"X"})) x_hashes.insert(h);
+                else y_hashes.insert(h);
+            }
+        }
+        CHECK_EQ(x_hashes.size(), static_cast<std::size_t>(3));
+        CHECK_EQ(y_hashes.size(), static_cast<std::size_t>(3));
+    }
+    {
+        // T2b：同目标分类的 set_category 跨种子合并为一批。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rc;
+        rc.group = "g";
+        rc.name = "b_cat";
+        rc.trigger = "interval";
+        rc.interval = 60.0;
+        RuleActionView cat;
+        cat.type = "add_category";
+        cat.scalar = "动画";
+        cat.params["overwrite"] = "true";
+        rc.actions.push_back(cat);
+        cfg->rules.push_back(rc);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"a", make_torrent("a")}, {"b", make_torrent("b")}, {"c", make_torrent("c")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 3);
+        CHECK_EQ(writes.count("set_category"), 1);
+        const WriteCall* cat_call = writes.last("set_category");
+        CHECK(cat_call != nullptr);
+        if (cat_call) CHECK_EQ(cat_call->hashes.size(), static_cast<std::size_t>(3));
+        CHECK(store.snapshot()->at("a")->category == "动画");
+    }
+    {
+        // T3：多种子——add_tags 批先累积 A、B；第二个动作触及待处理批次种子时前批全量冲刷。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView ro;
+        ro.group = "g";
+        ro.name = "b_order";
+        ro.trigger = "interval";
+        ro.interval = 60.0;
+        RuleActionView a1;
+        a1.type = "add_tags";
+        a1.tags = {"X"};
+        RuleActionView a2;
+        a2.type = "add_category";
+        a2.scalar = "动画";
+        a2.params["overwrite"] = "true";
+        ro.actions = {a1, a2};
+        cfg->rules.push_back(ro);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"o1", make_torrent("o1")}, {"o2", make_torrent("o2")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 2);
+        // 引擎按种子串行执行整条动作链：同种子第二个动作入队时触发前批全量冲刷，
+        // 故冲突冲刷按种子拆批；这里在请求并集层面钉住成员身份——add_tags 与 set_category
+        // 各自的并集都恰为 {o1,o2}，且每个请求成员均不出该集合；add_tags 请求先于
+        // 同种子 set_category 请求（前批独立冲刷后再累积下一批）。
+        std::set<std::string> add_union, cat_union;
+        int add_idx = -1, cat_idx = -1;
+        for (std::size_t i = 0; i < writes.calls.size(); ++i) {
+            const auto& c = writes.calls[i];
+            if (c.action == "add_tags") {
+                if (add_idx < 0) add_idx = static_cast<int>(i);
+                for (const auto& h : c.hashes) {
+                    CHECK(h == "o1" || h == "o2");
+                    add_union.insert(h);
+                }
+            } else if (c.action == "set_category") {
+                if (cat_idx < 0) cat_idx = static_cast<int>(i);
+                for (const auto& h : c.hashes) {
+                    CHECK(h == "o1" || h == "o2");
+                    cat_union.insert(h);
+                }
+            }
+        }
+        CHECK(add_idx >= 0);
+        CHECK(cat_idx > add_idx);
+        CHECK_EQ(add_union.size(), static_cast<std::size_t>(2));
+        CHECK_EQ(cat_union.size(), static_cast<std::size_t>(2));
+        CHECK(add_union.count("o1") == 1 && add_union.count("o2") == 1);
+        CHECK(cat_union.count("o1") == 1 && cat_union.count("o2") == 1);
+        CHECK(store.snapshot()->at("o1")->tags.contains("X"));
+        CHECK(store.snapshot()->at("o1")->category == "动画");
+        CHECK(store.snapshot()->at("o2")->tags.contains("X"));
+        CHECK(store.snapshot()->at("o2")->category == "动画");
+    }
+    {
+        // T4：整批视为失败——不写 exec_history、不套用本地状态、trace 按 on_error=stop 记失败。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rf = rule_with_tag("b_fail", "interval", "X");
+        rf.interval = 60.0;
+        cfg->rules.push_back(rf);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"f1", make_torrent("f1")}, {"f2", make_torrent("f2")}, {"f3", make_torrent("f3")}});
+        FakeWrites writes(store);
+        writes.fail_all = true;
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 3);
+        CHECK_EQ(writes.count("add_tags"), 1);  // 三个种子合并为一次请求
+        for (const auto& id : {"f1", "f2", "f3"}) {
+            CHECK(!store.snapshot()->at(id)->tags.contains("X"));
+        }
+        CHECK(engine.state().exec_history.empty());
+        CHECK_EQ(engine.applied_actions(), 0);
+        for (const auto& id : {"f1", "f2", "f3"}) {
+            const auto* trace = last_trace(engine, "g.b_fail", id);
+            CHECK(trace != nullptr);
+            if (trace) {
+                CHECK_EQ(trace->verdict, std::string("error"));
+                CHECK_EQ(trace->actions.size(), static_cast<std::size_t>(1));
+                CHECK_EQ(trace->actions[0].status, std::string("failed"));
+                CHECK_EQ(trace->actions[0].disposition, std::string("stop"));
+            }
+        }
+    }
+    {
+        // T5：批次失败按 on_error=retry 挂起退避；退避期内不续跑。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rr;
+        rr.group = "g";
+        rr.name = "b_retry";
+        rr.trigger = "interval";
+        rr.interval = 60.0;
+        RuleActionView a1;
+        a1.type = "add_tags";
+        a1.tags = {"A"};
+        RuleActionView a2;
+        a2.type = "add_tags";
+        a2.tags = {"B"};
+        a2.policy = "retry";
+        a2.retries = 2;
+        a2.backoff = 30.0;
+        rr.actions = {a1, a2};
+        cfg->rules.push_back(rr);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"r1", make_torrent("r1")}});
+        FakeWrites writes(store);
+        writes.fail_tags = {"B"};
+        RuleEngine engine(cfg, store, writes);
+        double wall = 3000.0;
+        engine.set_wall_clock([&] { return wall; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false), 1);
+        CHECK_EQ(writes.count("add_tags"), 2);  // A 一批、B 一批
+        CHECK_EQ(engine.retry_count(), static_cast<std::size_t>(1));
+        CHECK(engine.state().exec_history.empty());
+        CHECK(!store.snapshot()->at("r1")->tags.contains("B"));
+        const auto* trace = last_trace(engine, "g.b_retry", "r1");
+        CHECK(trace != nullptr);
+        if (trace) {
+            CHECK_EQ(trace->actions.size(), static_cast<std::size_t>(2));
+            CHECK_EQ(trace->actions[1].status, std::string("failed"));
+            CHECK_EQ(trace->actions[1].disposition, std::string("retry"));
+        }
+        wall = 3010.0;
+        CHECK_EQ(engine.run_interval_tasks(false), 0);
+        CHECK_EQ(engine.retry_count(), static_cast<std::size_t>(1));
+    }
+    {
+        // T5b：多种子同批 retry 失败——逐 hash 登记退避、trace.retry 置位、disposition=retry、
+        // verdict=retry；退避期内各任务均不续跑。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rr;
+        rr.group = "g";
+        rr.name = "b_retry_multi";
+        rr.trigger = "interval";
+        rr.interval = 60.0;
+        RuleActionView rb;
+        rb.type = "add_tags";
+        rb.tags = {"B"};
+        rb.policy = "retry";
+        rb.retries = 2;
+        rb.backoff = 30.0;
+        rr.actions.push_back(rb);
+        cfg->rules.push_back(rr);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"rA", make_torrent("rA")}, {"rB", make_torrent("rB")}});
+        FakeWrites writes(store);
+        writes.fail_tags = {"B"};
+        RuleEngine engine(cfg, store, writes);
+        double wall = 3000.0;
+        engine.set_wall_clock([&] { return wall; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false), 2);
+        CHECK_EQ(writes.count("add_tags"), 1);
+        CHECK_EQ(engine.retry_count(), static_cast<std::size_t>(2));
+        for (const auto& id : {"rA", "rB"}) {
+            CHECK(engine.has_pending_retry("g.b_retry_multi", id));
+            const auto* trace = last_trace(engine, "g.b_retry_multi", id);
+            CHECK(trace != nullptr);
+            if (trace) {
+                CHECK_EQ(trace->verdict, std::string("retry"));
+                CHECK(trace->retry);
+                CHECK_EQ(trace->retry_attempt, 1);
+                CHECK_EQ(trace->actions.size(), static_cast<std::size_t>(1));
+                CHECK_EQ(trace->actions[0].status, std::string("failed"));
+                CHECK_EQ(trace->actions[0].disposition, std::string("retry"));
+            }
+        }
+        CHECK(engine.state().exec_history.empty());
+        wall = 3010.0;
+        CHECK_EQ(engine.run_interval_tasks(false), 0);  // 退避期内均不续跑
+        CHECK_EQ(engine.retry_count(), static_cast<std::size_t>(2));
+    }
+    {
+        // T6：dry_run 不发写请求（端口 dry_run 回执），store 与本地状态不变，trace 形状一致。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rd = rule_with_tag("b_dry", "interval", "X");
+        rd.interval = 60.0;
+        cfg->rules.push_back(rd);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"d1", make_torrent("d1")}, {"d2", make_torrent("d2")}, {"d3", make_torrent("d3")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(true, 300), 3);
+        CHECK_EQ(writes.count("add_tags"), 1);
+        for (const auto& call : writes.calls) CHECK(call.dry_run);
+        for (const auto& id : {"d1", "d2", "d3"}) {
+            CHECK(!store.snapshot()->at(id)->tags.contains("X"));
+        }
+        CHECK_EQ(engine.applied_actions(), 0);
+        const auto* trace = last_trace(engine, "g.b_dry", "d1");
+        CHECK(trace != nullptr);
+        if (trace) {
+            CHECK(trace->dry_run);
+            CHECK_EQ(trace->verdict, std::string("executed"));
+            CHECK_EQ(trace->actions.size(), static_cast<std::size_t>(1));
+            CHECK_EQ(trace->actions[0].status, std::string("ok"));
+        }
+    }
+    {
+        // T7：事件规则仍逐种子直写，不并入 interval 批次。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView iv = rule_with_tag("b_pump", "interval", "X");
+        iv.interval = 60.0;
+        RuleView evt = rule_with_tag("b_evt", "on_torrent_added", "Y");
+        cfg->rules = {iv, evt};
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"e1", make_torrent("e1")}, {"e2", make_torrent("e2")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        engine.run_interval_tasks(false, 300);
+        // 事件触发：新种子的 Y 标签写为单 hash 请求。
+        auto_qb::contracts::Torrent added = make_torrent("e3");
+        auto_qb::contracts::SyncResult add_result;
+        add_result.full_update = true;
+        add_result.torrents["e3"] = added.clone();
+        store.apply_sync(add_result);
+        engine.on_torrent_added({"e3", false});
+        const WriteCall* y_call = writes.last("add_tags");
+        CHECK(y_call != nullptr);
+        if (y_call) {
+            CHECK(y_call->args == std::vector<std::string>({"Y"}));
+            CHECK_EQ(y_call->hashes.size(), static_cast<std::size_t>(1));
+            CHECK_EQ(y_call->hashes.front(), std::string("e3"));
+        }
+    }
+    {
+        // T8：remove_tags 跨种子合并为一批，成功后本地标签套用。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rr;
+        rr.group = "g";
+        rr.name = "b_rmtag";
+        rr.trigger = "interval";
+        rr.interval = 60.0;
+        RuleActionView rm;
+        rm.type = "remove_tags";
+        rm.patterns = {"old"};
+        rr.actions.push_back(rm);
+        cfg->rules.push_back(rr);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"u1", make_torrent("u1")}, {"u2", make_torrent("u2")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 2);
+        CHECK_EQ(writes.count("remove_tags"), 1);
+        const WriteCall* rm_call = writes.last("remove_tags");
+        CHECK(rm_call != nullptr);
+        if (rm_call) CHECK_EQ(rm_call->hashes.size(), static_cast<std::size_t>(2));
+        CHECK(store.snapshot()->at("u1")->tags.contains("keep"));
+        CHECK(!store.snapshot()->at("u1")->tags.contains("old"));
+        CHECK(store.snapshot()->at("u2")->tags.contains("keep"));
+        CHECK(!store.snapshot()->at("u2")->tags.contains("old"));
+    }
+    {
+        // T9：pause / resume 跨种子合并为一批（本地状态不进 store，只断言请求落位）。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rp;
+        rp.group = "g";
+        rp.name = "b_pause";
+        rp.trigger = "interval";
+        rp.interval = 60.0;
+        RuleActionView stop;
+        stop.type = "stop";
+        rp.actions.push_back(stop);
+        RuleView rs;
+        rs.group = "g";
+        rs.name = "b_resume";
+        rs.trigger = "interval";
+        rs.interval = 60.0;
+        RuleActionView start;
+        start.type = "start";
+        rs.actions.push_back(start);
+        cfg->rules = {rp, rs};
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::contracts::Torrent q1 = make_torrent("q1");
+        auto_qb::contracts::Torrent q2 = make_torrent("q2");
+        q1.state = "stoppedUP";
+        q2.state = "stoppedUP";
+        sync_store(store, {{"p1", make_torrent("p1")}, {"p2", make_torrent("p2")},
+                           {"q1", std::move(q1)}, {"q2", std::move(q2)}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 8);
+        CHECK_EQ(writes.count("pause"), 1);
+        CHECK_EQ(writes.count("resume"), 1);
+        const WriteCall* pause_call = writes.last("pause");
+        const WriteCall* resume_call = writes.last("resume");
+        CHECK(pause_call != nullptr && pause_call->hashes.size() == static_cast<std::size_t>(2));
+        CHECK(resume_call != nullptr && resume_call->hashes.size() == static_cast<std::size_t>(2));
+        if (pause_call) {
+            std::set<std::string> pause_set(pause_call->hashes.begin(), pause_call->hashes.end());
+            CHECK(pause_set.count("p1") == 1 && pause_set.count("p2") == 1);
+        }
+        if (resume_call) {
+            std::set<std::string> resume_set(resume_call->hashes.begin(), resume_call->hashes.end());
+            CHECK(resume_set.count("q1") == 1 && resume_set.count("q2") == 1);
+        }
+    }
+    {
+        // T10：remove_category（清空分类）跨种子合并为一批，成功后本地分类套用。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rc;
+        rc.group = "g";
+        rc.name = "b_rmcat";
+        rc.trigger = "interval";
+        rc.interval = 60.0;
+        RuleActionView rmcat;
+        rmcat.type = "remove_category";
+        rc.actions.push_back(rmcat);
+        cfg->rules.push_back(rc);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"c1", make_torrent("c1")}, {"c2", make_torrent("c2")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 2);
+        CHECK_EQ(writes.count("set_category"), 1);
+        const WriteCall* cat_call = writes.last("set_category");
+        CHECK(cat_call != nullptr);
+        if (cat_call) CHECK_EQ(cat_call->hashes.size(), static_cast<std::size_t>(2));
+        CHECK(store.snapshot()->at("c1")->category.empty());
+        CHECK(store.snapshot()->at("c2")->category.empty());
+    }
+    {
+        // T11：其余四动作批量失败补偿——本地状态不变、exec_history 无记录、trace 按 stop 改写。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rf;
+        rf.group = "g";
+        rf.name = "b_fail_rmtag";
+        rf.trigger = "interval";
+        rf.interval = 60.0;
+        RuleActionView rm;
+        rm.type = "remove_tags";
+        rm.patterns = {"old"};
+        rf.actions.push_back(rm);
+        cfg->rules.push_back(rf);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"w1", make_torrent("w1")}, {"w2", make_torrent("w2")}});
+        FakeWrites writes(store);
+        writes.fail_all = true;
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 2);
+        CHECK_EQ(writes.count("remove_tags"), 1);
+        CHECK(store.snapshot()->at("w1")->tags.contains("old"));
+        CHECK(store.snapshot()->at("w2")->tags.contains("old"));
+        CHECK(engine.state().exec_history.empty());
+        CHECK_EQ(engine.applied_actions(), 0);
+        for (const auto& id : {"w1", "w2"}) {
+            const auto* trace = last_trace(engine, "g.b_fail_rmtag", id);
+            CHECK(trace != nullptr);
+            if (trace) {
+                CHECK_EQ(trace->verdict, std::string("error"));
+                CHECK_EQ(trace->actions[0].status, std::string("failed"));
+                CHECK_EQ(trace->actions[0].disposition, std::string("stop"));
+            }
+        }
+    }
+    {
+        // T12：pause 批量失败补偿（store 无状态可回滚，断言 exec_history/trace）。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rf;
+        rf.group = "g";
+        rf.name = "b_fail_pause";
+        rf.trigger = "interval";
+        rf.interval = 60.0;
+        RuleActionView stop;
+        stop.type = "stop";
+        rf.actions.push_back(stop);
+        cfg->rules.push_back(rf);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"p1", make_torrent("p1")}, {"p2", make_torrent("p2")}});
+        FakeWrites writes(store);
+        writes.fail_all = true;
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 2);
+        CHECK_EQ(writes.count("pause"), 1);
+        CHECK(engine.state().exec_history.empty());
+        CHECK_EQ(engine.applied_actions(), 0);
+        for (const auto& id : {"p1", "p2"}) {
+            const auto* trace = last_trace(engine, "g.b_fail_pause", id);
+            CHECK(trace != nullptr);
+            if (trace) {
+                CHECK_EQ(trace->verdict, std::string("error"));
+                CHECK_EQ(trace->actions[0].status, std::string("failed"));
+                CHECK_EQ(trace->actions[0].disposition, std::string("stop"));
+            }
+        }
+    }
+    {
+        // T12b：resume 批量失败补偿（store 无状态可回滚，断言 exec_history/trace）。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rf;
+        rf.group = "g";
+        rf.name = "b_fail_resume";
+        rf.trigger = "interval";
+        rf.interval = 60.0;
+        RuleActionView start;
+        start.type = "start";
+        rf.actions.push_back(start);
+        cfg->rules.push_back(rf);
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::contracts::Torrent q1 = make_torrent("q1");
+        auto_qb::contracts::Torrent q2 = make_torrent("q2");
+        q1.state = "stoppedUP";
+        q2.state = "stoppedUP";
+        sync_store(store, {{"q1", std::move(q1)}, {"q2", std::move(q2)}});
+        FakeWrites writes(store);
+        writes.fail_all = true;
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 2);
+        CHECK_EQ(writes.count("resume"), 1);
+        CHECK(engine.state().exec_history.empty());
+        CHECK_EQ(engine.applied_actions(), 0);
+        for (const auto& id : {"q1", "q2"}) {
+            const auto* trace = last_trace(engine, "g.b_fail_resume", id);
+            CHECK(trace != nullptr);
+            if (trace) {
+                CHECK_EQ(trace->verdict, std::string("error"));
+                CHECK_EQ(trace->actions[0].status, std::string("failed"));
+                CHECK_EQ(trace->actions[0].disposition, std::string("stop"));
+            }
+        }
+    }
+    {
+        // T12c：set_category 批量失败补偿——旧分类不被覆盖、exec_history 无记录、trace 改写。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rf;
+        rf.group = "g";
+        rf.name = "b_fail_cat";
+        rf.trigger = "interval";
+        rf.interval = 60.0;
+        RuleActionView cat;
+        cat.type = "add_category";
+        cat.scalar = "动画";
+        cat.params["overwrite"] = "true";
+        rf.actions.push_back(cat);
+        cfg->rules.push_back(rf);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"c1", make_torrent("c1")}, {"c2", make_torrent("c2")}});
+        store.apply_add_category("动画");  // 跳过 create_category 前置，直接走 set_category 批量分支
+        FakeWrites writes(store);
+        writes.fail_all = true;
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 2);
+        CHECK_EQ(writes.count("set_category"), 1);
+        CHECK(store.snapshot()->at("c1")->category == "电影");
+        CHECK(store.snapshot()->at("c2")->category == "电影");
+        CHECK(engine.state().exec_history.empty());
+        CHECK_EQ(engine.applied_actions(), 0);
+        for (const auto& id : {"c1", "c2"}) {
+            const auto* trace = last_trace(engine, "g.b_fail_cat", id);
+            CHECK(trace != nullptr);
+            if (trace) {
+                CHECK_EQ(trace->verdict, std::string("error"));
+                CHECK_EQ(trace->actions[0].status, std::string("failed"));
+                CHECK_EQ(trace->actions[0].disposition, std::string("stop"));
+            }
+        }
+    }
+    {
+        // T12d：批量失败补偿回填旧值——预置旧 exec_history 记录与旧 auto_categories，
+        // 失败后旧执行记录按备份值恢复（不被擦除），旧自动分类回填，而非覆盖/清空。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rf;
+        rf.group = "g";
+        rf.name = "b_rollback";
+        rf.trigger = "interval";
+        rf.interval = 60.0;
+        RuleActionView cat;
+        cat.type = "add_category";
+        cat.scalar = "动画";
+        cat.params["overwrite"] = "true";
+        rf.actions.push_back(cat);
+        cfg->rules.push_back(rf);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"v1", make_torrent("v1")}});
+        store.apply_add_category("动画");  // 跳过 create_category 前置
+        FakeWrites writes(store);
+        writes.fail_all = true;
+        RuleEngine engine(cfg, store, writes);
+        // 预置旧执行记录与旧自动分类（模拟上一轮已成功执行过该规则）。
+        auto_qb::rules::RuleExecRecord prior;
+        prior.ts = 111.0;
+        prior.date = "2026-01-01";
+        prior.hour = 9;
+        engine.state().exec_history["g.b_rollback:v1"] = prior;
+        engine.state().auto_categories["v1"] = "旧分类";
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 300), 1);
+        CHECK_EQ(writes.count("set_category"), 1);
+        // 旧执行记录回填：键仍在，ts/date/hour 均为备份值。
+        const auto eit = engine.state().exec_history.find("g.b_rollback:v1");
+        CHECK(eit != engine.state().exec_history.end());
+        if (eit != engine.state().exec_history.end()) {
+            CHECK_EQ(eit->second.ts, 111.0);
+            CHECK_EQ(eit->second.date, std::string("2026-01-01"));
+            CHECK_EQ(eit->second.hour, 9);
+        }
+        // 旧自动分类回填：未被覆盖为“动画”，也未被清空。
+        const auto ait = engine.state().auto_categories.find("v1");
+        CHECK(ait != engine.state().auto_categories.end());
+        if (ait != engine.state().auto_categories.end()) {
+            CHECK_EQ(ait->second, std::string("旧分类"));
+        }
+        CHECK_EQ(engine.applied_actions(), 0);
+    }
+    {
+        // T13：retry 策略动作随批成功——重试条目不残留、trace.retry 未置位、exec_history 落一条。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rr;
+        rr.group = "g";
+        rr.name = "b_retry_ok";
+        rr.trigger = "interval";
+        rr.interval = 60.0;
+        RuleActionView rb;
+        rb.type = "add_tags";
+        rb.tags = {"B"};
+        rb.policy = "retry";
+        rb.retries = 2;
+        rb.backoff = 30.0;
+        rr.actions.push_back(rb);
+        cfg->rules.push_back(rr);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"k1", make_torrent("k1")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false), 1);
+        CHECK_EQ(engine.retry_count(), static_cast<std::size_t>(0));
+        const auto* trace = last_trace(engine, "g.b_retry_ok", "k1");
+        CHECK(trace != nullptr);
+        if (trace) {
+            CHECK(!trace->retry);
+            CHECK_EQ(trace->verdict, std::string("executed"));
+        }
+        CHECK_EQ(engine.state().exec_history.size(), static_cast<std::size_t>(1));
+    }
+    {
+        // T14：dry_run 与非 dry_run 同规则同种子 trace 形状同构（动作步数/step/动作名一致）。
+        auto make_cfg = [] {
+            auto cfg = std::make_shared<ConfigView>();
+            RuleView rd = rule_with_tag("b_shape", "interval", "X");
+            rd.interval = 60.0;
+            cfg->rules.push_back(rd);
+            return cfg;
+        };
+        auto_qb::torrent_store::TorrentStore dry_store;
+        sync_store(dry_store, {{"s1", make_torrent("s1")}});
+        FakeWrites dry_writes(dry_store);
+        RuleEngine dry_engine(make_cfg(), dry_store, dry_writes);
+        dry_engine.set_wall_clock([] { return 1000.0; });
+        dry_engine.on_post({});
+        dry_engine.run_interval_tasks(true, 300);
+
+        auto_qb::torrent_store::TorrentStore live_store;
+        sync_store(live_store, {{"s1", make_torrent("s1")}});
+        FakeWrites live_writes(live_store);
+        RuleEngine live_engine(make_cfg(), live_store, live_writes);
+        live_engine.set_wall_clock([] { return 1000.0; });
+        live_engine.on_post({});
+        live_engine.run_interval_tasks(false, 300);
+
+        const auto* dry_trace = last_trace(dry_engine, "g.b_shape", "s1");
+        const auto* live_trace = last_trace(live_engine, "g.b_shape", "s1");
+        CHECK(dry_trace != nullptr && live_trace != nullptr);
+        if (dry_trace && live_trace) {
+            CHECK(dry_trace->dry_run);
+            CHECK(!live_trace->dry_run);
+            CHECK_EQ(dry_trace->actions.size(), live_trace->actions.size());
+            CHECK_EQ(dry_trace->actions.size(), static_cast<std::size_t>(1));
+            CHECK_EQ(dry_trace->actions[0].step, live_trace->actions[0].step);
+            CHECK_EQ(dry_trace->actions[0].action, live_trace->actions[0].action);
+            CHECK_EQ(dry_trace->verdict, live_trace->verdict);
+        }
+        CHECK(dry_writes.count("add_tags") == live_writes.count("add_tags"));
+    }
+    {
+        // T15：dry_run 批量覆盖 remove_tags / set_category / pause / resume——dry 回执不写 store、
+        // 不计数 applied_actions，trace 形状正常。
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView rm;
+        rm.group = "g";
+        rm.name = "b_dry_rm";
+        rm.trigger = "interval";
+        rm.interval = 60.0;
+        RuleActionView rm_a;
+        rm_a.type = "remove_tags";
+        rm_a.patterns = {"old"};
+        rm.actions.push_back(rm_a);
+        RuleView cat;
+        cat.group = "g";
+        cat.name = "b_dry_cat";
+        cat.trigger = "interval";
+        cat.interval = 60.0;
+        RuleActionView cat_a;
+        cat_a.type = "add_category";
+        cat_a.scalar = "动画";
+        cat_a.params["overwrite"] = "true";
+        cat.actions.push_back(cat_a);
+        RuleView stop;
+        stop.group = "g";
+        stop.name = "b_dry_stop";
+        stop.trigger = "interval";
+        stop.interval = 60.0;
+        RuleActionView stop_a;
+        stop_a.type = "stop";
+        stop.actions.push_back(stop_a);
+        RuleView start;
+        start.group = "g";
+        start.name = "b_dry_start";
+        start.trigger = "interval";
+        start.interval = 60.0;
+        RuleActionView start_a;
+        start_a.type = "start";
+        start.actions.push_back(start_a);
+        cfg->rules = {rm, cat, stop, start};
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::contracts::Torrent v1 = make_torrent("v1");
+        auto_qb::contracts::Torrent v2 = make_torrent("v2");
+        v1.state = "stoppedUP";
+        v2.state = "stoppedUP";
+        sync_store(store, {{"u1", make_torrent("u1")}, {"u2", make_torrent("u2")},
+                           {"v1", std::move(v1)}, {"v2", std::move(v2)}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(true, 300), 16);  // 4 种子 × 4 规则
+        CHECK(writes.count("remove_tags") >= 1);
+        CHECK(writes.count("set_category") >= 1);
+        CHECK(writes.count("pause") >= 1);
+        CHECK(writes.count("resume") >= 1);
+        for (const auto& call : writes.calls) CHECK(call.dry_run);
+        // dry 不套用本地状态：标签/分类保留，applied_actions 不计数。
+        CHECK(store.snapshot()->at("u1")->tags.contains("old"));
+        CHECK(store.snapshot()->at("u2")->tags.contains("old"));
+        CHECK(store.snapshot()->at("u1")->category == "电影");
+        CHECK(store.snapshot()->at("u2")->category == "电影");
+        CHECK_EQ(engine.applied_actions(), 0);
+        for (const auto& id : {"u1", "u2"}) {
+            const auto* t_rm = last_trace(engine, "g.b_dry_rm", id);
+            const auto* t_cat = last_trace(engine, "g.b_dry_cat", id);
+            CHECK(t_rm != nullptr && t_cat != nullptr);
+            if (t_rm) CHECK(t_rm->dry_run);
+            if (t_cat) CHECK(t_cat->dry_run);
+        }
+        for (const auto& id : {"v1", "v2"}) {
+            const auto* t_start = last_trace(engine, "g.b_dry_start", id);
+            CHECK(t_start != nullptr);
+            if (t_start) CHECK(t_start->dry_run);
+        }
+    }
+
     return auto_qb::test::finish("rules");
 }

@@ -281,3 +281,4 @@ struct Post { bool dry_run; };
 5. `traffic_monitor` 必须保留自注册周期任务：采样/历史初始化不能依赖 `speed_policy` 的启停或曲线配置；§6.2 用「限速策略未启用/停止、曲线缺失/热更新时采样仍落盘且历史可查」锁定，防止 C++ 装配把采样任务挂到限速策略生命周期。
 6. `hr` 与 `relocate` 的内部组件（站点适配/波次、路径几何/相位机）继续按各自既有专项诊断结论实现；本文只固定其对外模块边界与端口，不重开内部边界。
 7. 批次 3（rule-queue）对齐缺口：`task_scheduler::TaskQueue` 已落地到期最小堆、每 tick 预算（`max_tasks_per_tick`，缺省 20）、interval 重入队、重试退避保留断点、handler 异常视同重入队；interval 规则任务由 `rules` 在任务线（main_tick）泵出。**defer gate（让位）只留回调钩子，规则引擎未接线**（Python 侧用于让位于其他在途检查/任务）。仍未实现：任务在途集合、队列重建代次、`TaskQueuePort` 的按名幂等自注册与代次查询；随后续规则任务化再补。
+8. 批次 4（batch-write）：跨种子批量写只在 interval 泵内生效，覆盖 `add_tags`/`remove_tags`/`set_category`（含分类清空）/`pause`/`resume` 五个动作；事件规则与其他调用方仍逐种子直写。批量按「动作 + 标签集 / 目标分类」聚合同批，单批最多 200 个 hash；满 200、触及有待处理批次的种子、切片（泵）结束时冲刷。整批失败时该批每个 hash 按所属规则的 `on_error` 处置：不写 `exec_history`、不套用本地预期状态、trace 记批次失败原因；`dry_run` 不发写请求，trace 形状与非 dry_run 一致。

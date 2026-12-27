@@ -19,6 +19,8 @@ namespace {
 
 constexpr double kMinReannounceSeconds = 600.0;
 constexpr std::size_t kTraceKeepPerDim = 5;
+// 批次 4：单个批量写请求上限（与 qB addTags/removeTags 的 200 hash 分片对齐）。
+constexpr std::size_t kBatchMaxHashes = 200;
 
 std::string trim(const std::string& input) {
     std::size_t begin = 0;
@@ -683,6 +685,7 @@ void RuleEngine::cleanup_hash(const std::string& hash) {
         else ++it;
     }
     interval_queue_.remove_for_hash(hash);
+    drop_batch_for_hash(hash);
 }
 
 void RuleEngine::schedule_interval(const std::string& rule_key, const std::string& hash, double due) {
@@ -774,13 +777,161 @@ int RuleEngine::run_interval_tasks(bool dry_run, std::optional<int> max_tasks) {
     int budget = max_tasks.has_value() ? *max_tasks
                                       : (config_->runtime ? config_->runtime->max_tasks_per_tick : 20);
     if (budget < 0) budget = 0;  // <=0 不限预算（内部语义）
-    return interval_queue_.run_due(now_seconds(), dry_run, budget);
+    // 批次 4：批量写只在 interval 泵内置位；泵结束统一冲刷（含切片结束兜底）。
+    batch_mode_ = true;
+    batch_dry_run_ = dry_run;
+    const int executed = interval_queue_.run_due(now_seconds(), dry_run, budget);
+    flush_batches();
+    batch_mode_ = false;
+    return executed;
 }
 
-contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleView& /*rule*/,
+std::string RuleEngine::batch_key_of(const BatchIntent& intent) {
+    std::string key = intent.port_action;
+    if (intent.port_action == "add_tags" || intent.port_action == "remove_tags") {
+        key += "|";
+        for (const auto& tag : intent.tags) key += tag + ",";
+    } else if (intent.port_action == "set_category") {
+        key += "|" + intent.category;
+    }
+    return key;
+}
+
+void RuleEngine::batch_enqueue(BatchIntent intent) {
+    // 冲突动作：种子已在待处理批次中 -> 先全量冲刷，保证同种子内动作顺序。
+    if (batch_hashes_.count(intent.hash)) flush_batches();
+    OpenBatch* target = nullptr;
+    for (const auto& ob : open_batches_) {
+        if (ob->key == batch_key_of(intent) && ob->hashes.size() < kBatchMaxHashes) {
+            target = ob.get();
+            break;
+        }
+    }
+    if (target == nullptr) {
+        auto ob = std::make_unique<OpenBatch>();
+        ob->key = batch_key_of(intent);
+        ob->port_action = intent.port_action;
+        ob->tags = intent.tags;
+        ob->category = intent.category;
+        open_batches_.push_back(std::move(ob));
+        target = open_batches_.back().get();
+    }
+    target->intent_ids.push_back(batch_intents_.size());
+    target->hashes.push_back(intent.hash);
+    batch_hashes_.insert(intent.hash);
+    batch_intents_.push_back(std::move(intent));
+}
+
+void RuleEngine::flush_batches() {
+    if (open_batches_.empty()) return;
+    const std::vector<std::unique_ptr<OpenBatch>> batches = std::move(open_batches_);
+    batch_hashes_.clear();
+    for (const auto& ob : batches) {
+        contracts::WriteReceipt receipt;
+        if (ob->port_action == "add_tags") {
+            receipt = writes_.add_tags(ob->hashes, ob->tags, batch_dry_run_);
+        } else if (ob->port_action == "remove_tags") {
+            receipt = writes_.remove_tags(ob->hashes, ob->tags, batch_dry_run_);
+        } else if (ob->port_action == "set_category") {
+            receipt = writes_.set_category(ob->hashes, ob->category, batch_dry_run_);
+        } else if (ob->port_action == "pause") {
+            receipt = writes_.pause_torrents(ob->hashes, batch_dry_run_);
+        } else if (ob->port_action == "resume") {
+            receipt = writes_.resume_torrents(ob->hashes, batch_dry_run_);
+        }
+        if (!receipt.ok()) {
+            const std::string reason = receipt.detail.empty() ? receipt.status : receipt.detail;
+            for (const auto id : ob->intent_ids) compensate_intent(batch_intents_[id], reason);
+        }
+    }
+    batch_intents_.clear();
+}
+
+void RuleEngine::compensate_intent(const BatchIntent& intent, const std::string& reason) {
+    // 整批视为失败：不套用本地预期状态、回滚本 run 覆盖的 exec_history，trace 按所属规则的
+    // on_error 处置改写。已发布 store 未被端口套用（回执失败不写 store），无需回滚。
+    const std::string exec_key = intent.rule_key + ":" + intent.hash;
+    if (intent.exec_recorded) {
+        const auto eit = state_.exec_history.find(exec_key);
+        if (eit != state_.exec_history.end() && eit->second.ts == intent.exec_ts) {
+            if (intent.had_prior_exec) state_.exec_history[exec_key] = intent.prior_exec;
+            else state_.exec_history.erase(eit);
+        }
+    }
+    if (intent.had_prior_auto) {
+        state_.auto_categories[intent.hash] = intent.prior_auto_category;
+    } else if (intent.apply_auto_category) {
+        state_.auto_categories.erase(intent.hash);
+    }
+    if (!batch_dry_run_) --applied_actions_;
+
+    const std::string dim_key = intent.rule_key + ":" + intent.hash;
+    const auto dim_it = state_.rule_traces.find(dim_key);
+    if (dim_it == state_.rule_traces.end() || dim_it->second.empty()) return;
+    RuleTrace& trace = dim_it->second.back();
+    for (auto& row : trace.actions) {
+        if (row.step != intent.step) continue;
+        row.status = "failed";
+        row.message = reason;
+        row.disposition = intent.policy.empty() ? "stop" : intent.policy;
+    }
+    const std::string policy = intent.policy.empty() ? "stop" : intent.policy;
+    if (policy == "retry" && intent.attempt < intent.retries) {
+        const std::string retry_key = intent.rule_key + "|" + intent.hash;
+        PendingRetry retry;
+        retry.next_step = intent.step;
+        retry.attempt = intent.attempt + 1;
+        retry.due = now_seconds() + std::max(0.0, intent.backoff);
+        retry.prior_ok = intent.prior_ok;
+        retries_[retry_key] = retry;
+        interval_queue_.reschedule_retry(intent.rule_key, intent.hash, intent.backoff,
+                                        intent.step, retry.attempt, now_seconds());
+        trace.verdict = kKRetry;
+        trace.retry = true;
+        trace.retry_attempt = retry.attempt;
+        trace.retry_delay = intent.backoff;
+        for (auto& row : trace.actions) {
+            if (row.step == intent.step) row.disposition = "retry";
+        }
+    } else if (policy == "stop") {
+        trace.verdict = kKError;
+        trace.error = "批次失败[" + std::to_string(intent.step) + "] " + intent.port_action + ": " + reason;
+    }
+}
+
+void RuleEngine::drop_batch_for_hash(const std::string& hash) {
+    batch_hashes_.erase(hash);
+    std::vector<BatchIntent> kept;
+    for (auto& intent : batch_intents_) {
+        if (intent.hash != hash) kept.push_back(std::move(intent));
+    }
+    batch_intents_ = std::move(kept);
+    open_batches_.clear();
+    std::map<std::string, std::size_t> index;
+    for (std::size_t i = 0; i < batch_intents_.size(); ++i) {
+        const auto& intent = batch_intents_[i];
+        const auto key = batch_key_of(intent);
+        if (!index.count(key)) {
+            auto ob = std::make_unique<OpenBatch>();
+            ob->key = key;
+            ob->port_action = intent.port_action;
+            ob->tags = intent.tags;
+            ob->category = intent.category;
+            index[key] = open_batches_.size();
+            open_batches_.push_back(std::move(ob));
+        }
+        auto* ob = open_batches_[index[key]].get();
+        ob->hashes.push_back(intent.hash);
+        ob->intent_ids.push_back(i);
+        batch_hashes_.insert(intent.hash);
+    }
+}
+
+contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleView& rule,
                                                         const contracts::RuleActionView& action,
                                                         contracts::Torrent& torrent, const std::string& hash,
-                                                        bool dry_run, double now) {
+                                                        bool dry_run, double now, int step, int attempt,
+                                                        bool prior_ok_action) {
     const std::string& type = action.type;
     auto mark_applied = [&]() {
         if (!dry_run) ++applied_actions_;
@@ -803,6 +954,20 @@ contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleVie
         if (outcome.status == contracts::RuleActionStatus::Ok && mutating) mark_applied();
         return outcome;
     };
+    auto make_intent = [&](const std::string& port_action) {
+        BatchIntent it;
+        it.hash = hash;
+        it.port_action = port_action;
+        it.rule = &rule;
+        it.rule_key = rule_key_of(rule);
+        it.step = step;
+        it.policy = action.policy.empty() ? "stop" : action.policy;
+        it.retries = action.retries;
+        it.attempt = attempt;
+        it.backoff = action.backoff;
+        it.prior_ok = prior_ok_action;
+        return it;
+    };
 
     if (type == "add_tags") {
         if (action.tags.empty()) return {contracts::RuleActionStatus::Skipped, "add_tags 标签列表为空"};
@@ -822,6 +987,16 @@ contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleVie
                 }
                 return handled;
             }
+        }
+        if (batch_mode_) {
+            auto it = make_intent("add_tags");
+            it.tags = missing;
+            batch_enqueue(std::move(it));
+            mark_applied();
+            if (!dry_run) {
+                for (const auto& tag : missing) torrent.tags.insert(tag);
+            }
+            return {contracts::RuleActionStatus::Ok, "queued"};
         }
         const auto result = call_write(writes_.add_tags({hash}, missing, dry_run));
         if (result.status == contracts::RuleActionStatus::Ok) {
@@ -850,6 +1025,16 @@ contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleVie
                 }
                 return handled;
             }
+        }
+        if (batch_mode_) {
+            auto it = make_intent("remove_tags");
+            it.tags = matched;
+            batch_enqueue(std::move(it));
+            mark_applied();
+            if (!dry_run) {
+                for (const auto& tag : matched) torrent.tags.erase(tag);
+            }
+            return {contracts::RuleActionStatus::Ok, "queued"};
         }
         const auto result = call_write(writes_.remove_tags({hash}, matched, dry_run));
         if (result.status == contracts::RuleActionStatus::Ok) {
@@ -895,6 +1080,23 @@ contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleVie
             const auto create_result = call_write(writes_.create_category(target, dry_run));
             if (create_result.status == contracts::RuleActionStatus::Failed) return create_result;
         }
+        if (batch_mode_) {
+            auto it = make_intent("set_category");
+            it.category = target;
+            it.apply_auto_category = true;
+            const auto auto_it = state_.auto_categories.find(hash);
+            if (auto_it != state_.auto_categories.end()) {
+                it.had_prior_auto = true;
+                it.prior_auto_category = auto_it->second;
+            }
+            batch_enqueue(std::move(it));
+            mark_applied();
+            if (!dry_run) {
+                torrent.category = target;
+                state_.auto_categories[hash] = target;
+            }
+            return {contracts::RuleActionStatus::Ok, "queued"};
+        }
         const auto result = call_write(writes_.set_category({hash}, target, dry_run));
         if (result.status == contracts::RuleActionStatus::Ok) {
             mark_applied();
@@ -919,6 +1121,22 @@ contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleVie
                 return handled;
             }
         }
+        if (batch_mode_) {
+            auto it = make_intent("set_category");
+            it.category = "";
+            const auto auto_it = state_.auto_categories.find(hash);
+            if (auto_it != state_.auto_categories.end()) {
+                it.had_prior_auto = true;
+                it.prior_auto_category = auto_it->second;
+            }
+            batch_enqueue(std::move(it));
+            mark_applied();
+            if (!dry_run) {
+                torrent.category.clear();
+                state_.auto_categories.erase(hash);
+            }
+            return {contracts::RuleActionStatus::Ok, "queued"};
+        }
         const auto result = call_write(writes_.set_category({hash}, "", dry_run));
         if (result.status == contracts::RuleActionStatus::Ok) {
             mark_applied();
@@ -931,6 +1149,13 @@ contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleVie
     }
     if (type == "start") {
         if (!is_stopped_state(torrent.state)) return {contracts::RuleActionStatus::Skipped, "种子已在运行"};
+        if (batch_mode_) {
+            auto it = make_intent("resume");
+            batch_enqueue(std::move(it));
+            mark_applied();
+            if (!dry_run) torrent.state = "uploading";
+            return {contracts::RuleActionStatus::Ok, "queued"};
+        }
         const auto result = call_write(writes_.resume_torrents({hash}, dry_run));
         if (result.status == contracts::RuleActionStatus::Ok) {
             mark_applied();
@@ -940,6 +1165,13 @@ contracts::RuleActionOutcome RuleEngine::execute_action(const contracts::RuleVie
     }
     if (type == "stop") {
         if (is_stopped_state(torrent.state)) return {contracts::RuleActionStatus::Skipped, "种子已停止"};
+        if (batch_mode_) {
+            auto it = make_intent("pause");
+            batch_enqueue(std::move(it));
+            mark_applied();
+            if (!dry_run) torrent.state = "stoppedUP";
+            return {contracts::RuleActionStatus::Ok, "queued"};
+        }
         const auto result = call_write(writes_.pause_torrents({hash}, dry_run));
         if (result.status == contracts::RuleActionStatus::Ok) {
             mark_applied();
@@ -1049,7 +1281,7 @@ bool RuleEngine::run_action_chain(const contracts::RuleView& rule, contracts::To
     const std::string key = rule_key_of(rule) + "|" + hash;
     for (int i = std::max(0, start_step); i < static_cast<int>(rule.actions.size()); ++i) {
         const auto& action = rule.actions[static_cast<std::size_t>(i)];
-        auto outcome = execute_action(rule, action, torrent, hash, dry_run, now);
+        auto outcome = execute_action(rule, action, torrent, hash, dry_run, now, i, attempt, ok_action);
         RuleTraceAction trace_action;
         trace_action.step = i;
         trace_action.action = action.type;
@@ -1174,7 +1406,21 @@ void RuleEngine::process_rule(const contracts::RuleView& rule, const std::string
         return;
     }
     retries_.erase(retry_key);
-    if (!dry_run && ok_action) record_execution(rule, hash, now);
+    if (!dry_run && ok_action) {
+        const std::string exec_key = key + ":" + hash;
+        const auto eit = state_.exec_history.find(exec_key);
+        const bool had_prior_exec = eit != state_.exec_history.end();
+        const RuleExecRecord prior_exec = had_prior_exec ? eit->second : RuleExecRecord{};
+        record_execution(rule, hash, now);
+        for (auto& it : batch_intents_) {
+            if (it.rule_key == key && it.hash == hash) {
+                it.exec_recorded = true;
+                it.exec_ts = now;
+                it.had_prior_exec = had_prior_exec;
+                it.prior_exec = prior_exec;
+            }
+        }
+    }
     if (trace.verdict.empty()) {
         trace.verdict = ok_action ? kKExecuted : kKNoOp;
     } else if (trace.verdict == kKError && ok_action) {
@@ -1260,6 +1506,9 @@ void RuleEngine::rebuild_runtime() {
     retries_.clear();
     interval_queue_.clear();
     interval_task_registry_.clear();
+    batch_intents_.clear();
+    open_batches_.clear();
+    batch_hashes_.clear();
     rebuild_pending_ = true;
     bootstrap_pending_ = true;
 }

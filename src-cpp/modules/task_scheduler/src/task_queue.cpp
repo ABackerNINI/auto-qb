@@ -22,6 +22,7 @@ void TaskQueue::add_task(Task task, double now, bool keep_progress) {
     }
     task.interval = normalize_interval(task.interval);
     task.next_run = now;
+    task.seq = next_seq_++;
     heap_.push_back(std::move(task));
     std::push_heap(heap_.begin(), heap_.end(), Compare{});
 }
@@ -30,6 +31,19 @@ void TaskQueue::remove_for_hash(const std::string& hash) {
     heap_.erase(std::remove_if(heap_.begin(), heap_.end(),
                                [&](const Task& t) { return t.hash == hash; }),
                 heap_.end());
+    std::make_heap(heap_.begin(), heap_.end(), Compare{});
+}
+
+void TaskQueue::reschedule_retry(const std::string& name, const std::string& hash, double delay,
+                                 std::optional<int> resume_step, int attempt, double now) {
+    for (Task& task : heap_) {
+        if (task.name != name || task.hash != hash) continue;
+        task.next_run = now + std::max(0.0, delay);
+        task.resume_step = resume_step;
+        task.attempt = attempt;
+        task.retry_delay = 0.0;
+        break;
+    }
     std::make_heap(heap_.begin(), heap_.end(), Compare{});
 }
 

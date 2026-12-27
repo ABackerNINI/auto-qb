@@ -137,6 +137,9 @@ public:
     [[nodiscard]] int applied_actions() const { return applied_actions_; }
     [[nodiscard]] const std::map<std::string, double>& interval_due() const { return interval_due_; }
     [[nodiscard]] std::size_t retry_count() const { return retries_.size(); }
+    [[nodiscard]] bool has_pending_retry(const std::string& rule_key, const std::string& hash) const {
+        return retries_.count(rule_key + "|" + hash) == 1;
+    }
 
     // Pure parsers exposed for table-driven tests.
     static bool matches_size(const std::string& condition, std::int64_t size);
@@ -176,7 +179,8 @@ private:
     [[nodiscard]] contracts::RuleActionOutcome execute_action(const contracts::RuleView& rule,
                                                               const contracts::RuleActionView& action,
                                                               contracts::Torrent& torrent, const std::string& hash,
-                                                              bool dry_run, double now);
+                                                              bool dry_run, double now, int step, int attempt,
+                                                              bool prior_ok_action);
     void baseline_torrent(const std::string& hash, contracts::TorrentRef torrent);
     void cleanup_hash(const std::string& hash);
     [[nodiscard]] bool interval_due_for(const contracts::RuleView& rule, const std::string& hash, double now) const;
@@ -188,6 +192,47 @@ private:
     void sync_interval_registry(const contracts::Snapshot& snapshot, double now);
     // 队列 handler：执行单条 interval 规则任务，回填重试/断点状态；返回 true=周期继续。
     bool execute_interval_task(task_scheduler::Task& task, bool dry_run);
+
+    // 批次 4：interval 泵内跨种子批量写。批量只覆盖 add_tags / remove_tags /
+    // set_category（add_category、remove_category）/ pause / resume 五个动作，且只在
+    // run_interval_tasks 泵内生效；事件规则与其他调用方仍逐种子直写。
+    struct BatchIntent {
+        std::string hash;
+        std::string port_action;  // add_tags / remove_tags / set_category / pause / resume
+        std::vector<std::string> tags;
+        std::string category;
+        // 覆盖前已有的自动分类（add_category / remove_category 失败时回填旧值）。
+        bool apply_auto_category = false;
+        bool had_prior_auto = false;
+        std::string prior_auto_category;
+        // 失败路由上下文（对齐 run_action_chain 的 on_error 处置）。
+        const contracts::RuleView* rule = nullptr;
+        std::string rule_key;
+        int step = 0;
+        std::string policy;
+        int retries = 0;
+        int attempt = 0;
+        double backoff = 0.0;
+        bool prior_ok = false;  // 链上前序已成功（重试续跑基线，对齐 run_action_chain）
+        // exec_history 回滚：本 run 是否覆盖了旧记录、覆盖前备份与本次时间戳。
+        bool exec_recorded = false;
+        double exec_ts = 0.0;
+        bool had_prior_exec = false;
+        RuleExecRecord prior_exec{};
+    };
+    struct OpenBatch {
+        std::string key;
+        std::string port_action;
+        std::vector<std::string> tags;
+        std::string category;
+        std::vector<std::string> hashes;
+        std::vector<std::size_t> intent_ids;
+    };
+    void batch_enqueue(BatchIntent intent);
+    void flush_batches();
+    void compensate_intent(const BatchIntent& intent, const std::string& reason);
+    static std::string batch_key_of(const BatchIntent& intent);
+    void drop_batch_for_hash(const std::string& hash);
 
     std::shared_ptr<const contracts::ConfigView> config_;
     contracts::TorrentReadModel& store_;
@@ -210,6 +255,12 @@ private:
     // 队列内现存任务身份（rule_key|hash），补登时避免重复入队并重置已有任务排期。
     task_scheduler::TaskQueue interval_queue_;
     std::map<std::string, bool> interval_task_registry_;
+    // 批次 4：待冲刷批量写意图与开放批。batch_mode_ 仅在 run_interval_tasks 泵内置位。
+    bool batch_mode_ = false;
+    bool batch_dry_run_ = false;
+    std::vector<BatchIntent> batch_intents_;
+    std::vector<std::unique_ptr<OpenBatch>> open_batches_;
+    std::set<std::string> batch_hashes_;
     bool rebuild_pending_ = false;
     bool bootstrap_pending_ = true;
     int applied_actions_ = 0;

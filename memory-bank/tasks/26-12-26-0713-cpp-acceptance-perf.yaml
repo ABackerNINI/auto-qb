@@ -22,9 +22,9 @@ steps:
   evidence: '批次 3 rule-queue 收口: C1 TaskQueue 重写为 Python 对齐语义(最小堆按 next_run、每 tick 预算 max_tasks_per_tick 默认 20(无 runtime 夹具回退 20)、max_tasks<=0 不限、interval 重入队 run_count+1、retry_delay>0 保留断点、interval 归一 max(1,..)、defer 钩子不占预算未接线) + rules 引擎 interval 任务挂 main_tick 任务线(run_interval_tasks; L2 重建/删种子/on_events_removed 清理含 remove_for_hash 摘堆内任务、重试退避回填); C3 HttpClient 线程局部按 base_url 分桶长连接复用 + clear_thread_cache 在 authenticate 重连路径调用(401/403 重登录未改); 测试: test_task_queue.cpp 移植 Python 三条(test_run_due_max_tasks_one_budget / requeues_on_true / requeue_resets) + 轮转 + dies_on_false + dry_run 透传 + remove_for_hash 等, test_rules 引擎预算/缺省 20/种子消亡/规则禁用消亡/重试退避续跑, test_platform C3 分桶复用; ARCHITECTURE defer gate 对齐缺口; 评审 r1 8 条 + r2 2 条全修(修 8 / nit 2 / 检 10/10 / 轮 2, trailer 891 行 基 af19a278b255 派发 2 轮 2 复评后修 242 行); 门禁 cpp.verify 7 步全绿 ctest 42/42'
   updated: 2026-12-28 04:03
 - id: batch-write
-  state: blocked
-  evidence: '未开工: 预算耗尽且前置批次 rebaseline 未完成 (D20 批次顺序不跳批)'
-  updated: 2026-12-27 02:18
+  state: done
+  evidence: '批次 4 batch-write 收口: C2 跨种子批量写(仅 interval 泵内; add_tags/remove_tags/set_category/pause/resume 五动作, reannounce 仍 unsupported; 聚合键 动作+标签集/目标分类; 满 200 拆批、冲突动作前全量冲刷、切片结束兜底; 同种子动作顺序保持; 整批失败补偿 exec_history 备份回填/auto_categories 回填/applied_actions 回退/trace 按 on_error 改写, retry 经 reschedule_retry 落定退避; dry_run 零请求 trace 同构; 事件规则仍逐种子); 测试: test_rules T1-T15b 引擎级(FakeWrites 调用序) + test_qb_client HTTP 层假 qB 按序记录(补注册 removeTags/setCategory/stop/start, 多 hash 拼接 aaa|bbb) + test_task_queue reschedule_retry/同到期 FIFO; ARCHITECTURE 批次 4 行为段; 评审 r1 11 条(2 major)+ r2 8 条全修(修 18 / nit 1 / 检 19/19 / 轮 2; trailer 1262 行 基 70857e4fc2fb 派发 2 轮 2 复评后修 756 行); 探针实测(预算未收紧): rule_single_task 0.35/10ms, rule_pump_idle 3.93/50, snapshot_publish 2.34/5, state_body_serialize 5.96/65, state_miss_e2e 38.23/1500, full_sync_parse_extract 280.05/1500 均 ok=1; cpp.verify 7 步全绿 ctest 42/42'
+  updated: 2026-12-28 05:03
 - id: state-slim
   state: blocked
   evidence: '未开工: 预算耗尽且前置批次 rebaseline 未完成 (D20 批次顺序不跳批)'
@@ -193,5 +193,16 @@ events:
   from: ''
   to: '批次 3 rule-queue 评审闭合(批 840bec16ee1b, r1 2 面 8 条 + r2 复评 2 条): r1 修 7 minor + 1 nit(r2 复评 8 条全闭合), r2 新增 F9(remove_for_hash 队列级+引擎级用例)与 F10(nit 规则禁用消亡分支用例)已修; 终态 review.findings.counts: 修 8 / 入池 0 / 检 10/10 / 轮 2; trailer: Review: 代码配置 · 891 行 · blocker 0 · 修 8 · 入池 0 · 检 10/10 · 基 af19a278b255 · 派发 2 · 轮 2 · 复评后修 242 行 · 落后 不可核实. 对照表(发现→修法→引文过检→验证): F1 删种子只摘 registry 不清堆内任务致重复入队→TaskQueue::remove_for_hash(hash) 重建堆 + cleanup_hash 同步调用→过→test_remove_for_hash + 引擎 on_events_removed 块; F2 tls_clients 无淘汰入口→HttpClient::clear_thread_cache() 在 QbClient::authenticate 重连路径调用→过→test_platform 分桶用例; F3 FINISHED 消亡分支无用例→补 test_dies_on_false→过→ctest 42/42; F4 种子缺失消亡无引擎级用例→补 on_events_removed 后泵任务线断言 interval_due 清理→过; F5 缺省预算 20 未断言→21 个任务首 tick 泵出 20 次 tick 1→过; F6 引擎层 interval 重试退避续跑未覆盖→补 A 成功 B policy=retry 退避 30s 用例断言断点续跑→过; F7(nit) C3 分桶/第二实例复用→两端口两 base_url +2 与第二实例不增→过; F8 dry_run 透传→test_dry_run_passed_to_handler→过; F9 remove_for_hash 无队列级用例→test_remove_for_hash + 引擎块→过; F10(nit) 规则禁用消亡分支→禁用规则后泵断言消亡与清理→过.
     验证: cpp.verify 7 步全绿 ctest 42/42'
+- time: 2026-12-28 05:03
+  command: kb.step
+  step: batch-write
+  from: blocked
+  to: done
+- time: 2026-12-28 05:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次 4 batch-write 评审闭合(批 7a9c8dd5463c, r1 2 面 11 条 + r2 复评 8 条): 终态 review.findings.counts 修 18 / 入池 0 / 检 19/19 / 轮 2; trailer: Review: 代码配置 · 1262 行 · blocker 0 · 修 18 · 入池 0 · 检 19/19 · 基 70857e4fc2fb · 派发 2 · 轮 2 · 复评后修 756 行 · 落后 不可核实. 对照表(发现→修法→引文过检→验证): F1(major) 试探性退避成功后仍推迟下一次 interval→改泵末冲刷回执后失败才登记 retries_ + TaskQueue::reschedule_retry 重排→过→T5/T5b/T11/T13; F2 prior_ok 硬编码→execute_action 传 prior_ok_action→过→T5b; F3 exec_history 回滚未恢复旧记录→覆盖前备份 old RuleExecRecord 回填→过→T12d; F4 add_category 旧自动分类未回填→入队前备份 had_prior_auto/prior_auto_category 补偿回填→过→T12c/T12d; F5(major) remove_tags/pause/resume/清分类四条批量分支无用例+客户端缺 remove_tags→T8/T9/T10 + 客户端多 hash→过; F6 四动作失败补偿无用例+BatchIntent 回滚字段未消费→T11/T12/T12b/T12c 并删 5 个未读字段→过; F7 冲突冲刷断言弱→T3 并集成员 {o1,o2} 两动作成员一致→过(F13 再钉); F8 分片身份未断言→T1 集合+200/1 边界+互不相交→过(F14 再钉); F9 逐 hash trace 未覆盖→T4 遍历 f1/f2/f3→过; F10 dry_run 未同构→T14 同规则同种子 dry/非 dry 对照→过; F11 retry 批量成功撤销退避无用例→T13→过; F12 补偿 retry 分支未置 verdict=kKRetry→补 kKRetry→过; F13 T3 成员集合→并集断言; F14 T1
+    分片边界→集合+边界(Task 加 seq FIFO 兜底); F15 T9 pause/resume 批成员→集合 {p1,p2}/{q1,q2}; F16 reschedule_retry 无队列级单测→test_task_queue 补→过; F17 retry 批量失败仅单种子→T5b 多种子逐 hash; F18 旧值回填分支无用例→T12d 预置旧 exec_history 与旧 auto_categories; F19(nit) 引擎侧 dry 只覆盖 add_tags→T15 四动作. 验证: cpp.verify 7 步全绿 ctest 42/42; 探针 6 项 ok=1 预算未收紧(rule_single_task 0.35ms/10ms)'
 hold: ''
-checksum: 08bada94d14f31e0aa18276d160acbe2ace9d870b7dcd0b3d25c73c2d830181c
+checksum: a31a9b116c5de6a37450ae69e0edb230ae98e7d315a6d044b1ab59730054a571

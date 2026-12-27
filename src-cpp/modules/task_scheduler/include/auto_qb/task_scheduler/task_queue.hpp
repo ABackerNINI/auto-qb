@@ -22,6 +22,7 @@ struct Task {
     double retry_delay = 0.0;  // 本次 requeue 的推迟秒数；>0 时下一次到期 = now + delay 并保留断点
     int run_count = 0;
     std::function<bool(Task&, bool /*dry_run*/)> handler;
+    long long seq = 0;  // 入队序号：同 next_run 时按 FIFO 兜底（仅内部排程用）。
 };
 
 // 单写线程时间优先最小堆队列，对齐 Python `TaskQueue`：生命周期只有 入队(add_task) 与
@@ -48,14 +49,23 @@ public:
     // 按身份（任务 hash）移除堆内任务（种子删除/规则失效时清理；避免 registry 与堆脱节后重复入队）。
     void remove_for_hash(const std::string& hash);
 
+    // 按 name+hash 定位堆内任务，按重试退避重排（next_run=now+delay，保留断点/attempt）；
+    // 供规则引擎在批量回执失败后，把已按周期重入队的任务改回退避排期。
+    void reschedule_retry(const std::string& name, const std::string& hash, double delay,
+                          std::optional<int> resume_step, int attempt, double now);
+
     // 堆内任务快照（测试/诊断用；顺序为堆序，不保证到期时间有序）。
     [[nodiscard]] const std::vector<Task>& tasks() const { return heap_; }
 
 private:
     struct Compare {
-        bool operator()(const Task& a, const Task& b) const { return a.next_run > b.next_run; }
+        bool operator()(const Task& a, const Task& b) const {
+            if (a.next_run != b.next_run) return a.next_run > b.next_run;
+            return a.seq > b.seq;
+        }
     };
     std::vector<Task> heap_;
+    long long next_seq_ = 0;
 
     static double normalize_interval(double interval);
     // 周期任务收尾：retry_delay>0 按 backoff 推迟并保留断点；否则按 interval 排期并重置断点。

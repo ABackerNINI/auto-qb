@@ -3,6 +3,7 @@
 #include <httplib.h>
 
 #include <atomic>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -34,6 +35,7 @@ int main() {
     std::atomic<bool> force_upload_limit_500{false};
     std::atomic<bool> force_download_limit_500{false};
     std::atomic<bool> force_torrent_limit_500{false};
+    std::atomic<bool> write_endpoints_ok{false};
     std::atomic<int> export_calls{0};
     std::atomic<int> multipart_add_calls{0};
     std::atomic<int> super_seeding_calls{0};
@@ -58,6 +60,14 @@ int main() {
     std::string captured_tags;
     std::string captured_delete_hashes;
     std::string captured_delete_files;
+    struct WriteLogEntry {
+        std::string path;
+        std::string hashes;
+        std::string tags;
+        std::string category;
+    };
+    std::mutex write_log_mutex;
+    std::vector<WriteLogEntry> write_log;
     std::string last_add_hashes;
     std::string last_add_tags;
     std::string captured_auth;
@@ -108,6 +118,11 @@ int main() {
         captured_trackers_hash = req.get_param_value("hash");
         res.set_content("[]", "application/json");
     });
+    auto log_write = [&](const httplib::Request& req, const char* path) {
+        std::lock_guard<std::mutex> lock(write_log_mutex);
+        write_log.push_back({path, req.get_param_value("hashes"), req.get_param_value("tags"),
+                             req.get_param_value("category")});
+    };
     server.Post("/api/v2/torrents/addTags", [&](const httplib::Request& req, httplib::Response& res) {
         ++add_calls;
         if (force_401_once.exchange(false)) {
@@ -122,6 +137,39 @@ int main() {
         last_add_tags = req.get_param_value("tags");
         captured_hashes = last_add_hashes;
         captured_tags = last_add_tags;
+        log_write(req, "/addTags");
+        res.set_content("", "text/plain");
+    });
+    server.Post("/api/v2/torrents/removeTags", [&](const httplib::Request& req, httplib::Response& res) {
+        if (!write_endpoints_ok.load()) {
+            res.status = 404;
+            return;
+        }
+        log_write(req, "/removeTags");
+        res.set_content("", "text/plain");
+    });
+    server.Post("/api/v2/torrents/setCategory", [&](const httplib::Request& req, httplib::Response& res) {
+        if (!write_endpoints_ok.load()) {
+            res.status = 404;
+            return;
+        }
+        log_write(req, "/setCategory");
+        res.set_content("", "text/plain");
+    });
+    server.Post("/api/v2/torrents/stop", [&](const httplib::Request& req, httplib::Response& res) {
+        if (!write_endpoints_ok.load()) {
+            res.status = 404;
+            return;
+        }
+        log_write(req, "/stop");
+        res.set_content("", "text/plain");
+    });
+    server.Post("/api/v2/torrents/start", [&](const httplib::Request& req, httplib::Response& res) {
+        if (!write_endpoints_ok.load()) {
+            res.status = 404;
+            return;
+        }
+        log_write(req, "/start");
         res.set_content("", "text/plain");
     });
     server.Post("/api/v2/torrents/delete", [&](const httplib::Request& req, httplib::Response& res) {
@@ -587,6 +635,55 @@ int main() {
     CHECK(empty_torrent_limit.ok());
     CHECK_EQ(empty_torrent_limit.detail, std::string("noop"));
     CHECK_EQ(torrent_limit_calls.load(), 3);
+
+    // 批次 4：多 hash 合并写按调用序落到对应端点；dry_run 不产生写请求。
+    {
+        std::size_t log_before = 0;
+        {
+            std::lock_guard<std::mutex> lock(write_log_mutex);
+            log_before = write_log.size();
+        }
+        const std::vector<std::string> batch_seeds{"aaa", "bbb"};
+        write_endpoints_ok = true;
+        CHECK(actions.add_tags(batch_seeds, {"batch-t"}, false).ok());
+        CHECK(actions.remove_tags(batch_seeds, {"batch-rm"}, false).ok());
+        CHECK(actions.set_category(batch_seeds, "batch-cat", false).ok());
+        CHECK(actions.pause_torrents(batch_seeds, false).ok());
+        CHECK(actions.resume_torrents(batch_seeds, false).ok());
+        std::vector<WriteLogEntry> batch_log;
+        {
+            std::lock_guard<std::mutex> lock(write_log_mutex);
+            batch_log.assign(write_log.begin() + static_cast<std::ptrdiff_t>(log_before),
+                             write_log.end());
+        }
+        CHECK_EQ(batch_log.size(), static_cast<std::size_t>(5));
+        CHECK_EQ(batch_log[0].path, std::string("/addTags"));
+        CHECK_EQ(batch_log[0].hashes, std::string("aaa|bbb"));
+        CHECK_EQ(batch_log[0].tags, std::string("batch-t"));
+        CHECK_EQ(batch_log[1].path, std::string("/removeTags"));
+        CHECK_EQ(batch_log[1].hashes, std::string("aaa|bbb"));
+        CHECK_EQ(batch_log[1].tags, std::string("batch-rm"));
+        CHECK_EQ(batch_log[2].path, std::string("/setCategory"));
+        CHECK_EQ(batch_log[2].hashes, std::string("aaa|bbb"));
+        CHECK_EQ(batch_log[2].category, std::string("batch-cat"));
+        CHECK_EQ(batch_log[3].path, std::string("/stop"));
+        CHECK_EQ(batch_log[3].hashes, std::string("aaa|bbb"));
+        CHECK_EQ(batch_log[4].path, std::string("/start"));
+        CHECK_EQ(batch_log[4].hashes, std::string("aaa|bbb"));
+
+        CHECK(actions.add_tags(batch_seeds, {"dry-batch"}, true).ok());
+        CHECK(actions.remove_tags(batch_seeds, {"dry-rm"}, true).ok());
+        CHECK(actions.set_category(batch_seeds, "dry-cat", true).ok());
+        CHECK(actions.pause_torrents(batch_seeds, true).ok());
+        CHECK(actions.resume_torrents(batch_seeds, true).ok());
+        std::size_t log_after = 0;
+        {
+            std::lock_guard<std::mutex> lock(write_log_mutex);
+            log_after = write_log.size();
+        }
+        CHECK_EQ(log_after, log_before + 5);
+        write_endpoints_ok = false;
+    }
 
     // Every write action has an explicit dry-run receipt and must not reach qB.
     const auto before_dry_tags = store.snapshot()->at("aaa")->tags;
