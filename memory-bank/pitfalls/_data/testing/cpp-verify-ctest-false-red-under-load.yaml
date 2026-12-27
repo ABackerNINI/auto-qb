@@ -1,0 +1,24 @@
+id: "cpp-verify-ctest-false-red-under-load"
+class: "testing"
+title: "cpp.verify 的 ctest 在冷构建首轮或后台高负载下假红(invariants 或 perf 探针超预算), 复跑即绿"
+triggers:
+  - "cpp.verify"
+  - "ctest 假红"
+  - "perf_rule_single_task"
+  - "探针超预算"
+  - "invariants"
+  - "冷构建"
+  - "复跑"
+tags:
+  - flaky
+  - performance
+  - timing
+  - windows
+trigger: "跑 cpp.verify 或 cpp.test 时 ctest 红，挂的是 invariants 或 perf_* 探针；发生在冷克隆刚构建完的头两轮，或者机器后台负载高的时候（其它 AI、IDE、杀毒进程在占 CPU）。"
+diagnose: "看失败行。perf 探针会打印 probe=名字 measured_ms=值 budget_ms=值 ok=0。把对应 exe 单跑几次看分布：src-cpp/build/windows-msvc/tests/test_perf_probes.exe --probe 名字。2026-12-27 实测：rule_single_task 门禁内 1.65 到 4.89 ms，后台负载约 40% 时独立跑 6 次有 5 次在 9.3 到 26 ms，预算 10 ms；冷克隆首轮 cpp.verify 挂过一次 perf_rule_single_task（35.5 ms）。invariants 也挂过一次，已归因并修复：test_invariants.cpp 的跨线程用例原来没有起跑握手，主线程几毫秒跑完写循环才置 stop，高负载下读线程可能一次都没被调度，CHECK(reads.load() 大于 0) 就判红；独立复刻程序实测 128 个忙循环压 16 核时旧写法 60 次里 18 次读线程零调度，加握手后 0 次。批次 2 评审 r1 已加有界等待（上限 30 秒）。另一个可能成因已入池：单测共用固定临时目录，同机两个 ctest 实例并行会互删状态。"
+fix: "原样复跑一次；复跑绿就判环境假红，报告里写明「首轮红、复跑绿」。连红两次才算真红，再去查。不要为了让门禁过就放宽预算：预算回填只走计划探针表（kb.bump），收紧后预算不低于期望值的 10 倍。在批次 2 之前的版本上见 invariants 红，先对照上面的握手问题；同机还有另一个 ctest 在跑时，先排除固定临时目录互删。"
+guard: null
+no_guard_reason: "环境型抖动在仓库内无法稳定复现（取决于机器负载）；探针只在 Release 注册、预算按期望值 10 倍起步是既有防线，另见计划 cpp-acceptance-perf §07「性能探针误报」行"
+recurrence_log: []
+notes: "来源：cpp-acceptance-perf 批次 2（2026-12-27）冷克隆开工基线与收尾门禁实测。rule_single_task 的预算在批次 4 复核。invariants 假红归因于评审 r1 F6（2026-12-27），修复随批次 2 入库。"
+status: open

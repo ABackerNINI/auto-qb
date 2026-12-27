@@ -9,6 +9,7 @@
 #include <nlohmann/json.hpp>
 
 #include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/contracts/types.hpp"
 
 namespace auto_qb::contracts {
 
@@ -29,6 +30,18 @@ struct WebCommandResult {
     double updated_at = 0.0;
 };
 
+// One published state for one /api/state request (plan cpp-acceptance-perf
+// B1): the DOM of state_snapshot() together with the typed store rows that
+// DOM was derived from.  Both halves come from one store snapshot, so rows
+// serialized from `rows` are exactly the rows `snapshot` describes and the
+// delta tracker (which reads the DOM until batch 5) stays on the same
+// generation as the direct writer.  `rows` is nullptr for read models that
+// publish no typed rows.
+struct WebStateView {
+    WebJson snapshot;
+    std::shared_ptr<const Snapshot> rows;
+};
+
 // HTTP threads only read immutable published views. The main loop owns the
 // mutable domain state and publishes a complete JSON snapshot.
 class WebReadModelPort {
@@ -38,6 +51,13 @@ public:
     virtual WebJson public_config() = 0;
     virtual WebJson config_tree() = 0;
     virtual WebJson system_info() = 0;
+
+    // The state behind one /api/state request.  The default serves the DOM
+    // only (synthetic models are static and publish no typed rows); a read
+    // model backed by a live store overrides it to pin one store snapshot
+    // for both halves, so a concurrent publish can never put the tracker's
+    // baseline and the serialized rows on different generations.
+    virtual WebStateView state_view() { return {state_snapshot(), nullptr}; }
 
     // Monotonic group/state revision used by HTTP caching and delta windows.
     // Implementations without a domain revision can return 0; the WebUI then

@@ -1,0 +1,15 @@
+key: cpp-commands-option-passthrough-broken
+topic: cpp-commands-option-passthrough-broken
+plan: ''
+issues:
+- memory-bank/issues/26-12-27-0823-bug-cpp-commands-option-passthrough-broken.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-27 08:23
+events: []
+hold: ''
+checksum: bb58679d13a62a22b3fa43b3754e4c66fb5e2bfe1b8d9b35931025c889a48388

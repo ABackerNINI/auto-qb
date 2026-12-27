@@ -4,13 +4,17 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iomanip>
+#include <limits>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -31,10 +35,13 @@
 
 #include "auto_qb/config_runtime/config.hpp"
 #include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/contracts/types.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
 #include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/webui/module.hpp"
+#include "auto_qb/webui/state_body.hpp"
+#include "auto_qb/webui/state_protocol.hpp"
 
 using namespace std::chrono_literals;
 
@@ -49,6 +56,52 @@ using auto_qb::webui::StaticWebReadModel;
 using auto_qb::webui::WebRuntimeOptions;
 using auto_qb::webui::WebuiModule;
 namespace contracts = auto_qb::contracts;
+
+}  // namespace
+
+// ---------------- allocation observation (review F16) --------------------------
+// The pattern of test_perf_probes.cpp (record_snapshot_size): this binary's
+// global operator new.  Switched on only around a measured call, and only on
+// the thread making it, it records the largest single allocation.
+
+std::atomic<bool> g_count_alloc{false};
+std::atomic<std::thread::id> g_count_thread;
+std::atomic<std::size_t> g_largest_alloc{0};
+
+void* operator new(std::size_t size) {
+    if (g_count_alloc.load(std::memory_order_relaxed) &&
+        std::this_thread::get_id() ==
+            g_count_thread.load(std::memory_order_relaxed)) {
+        std::size_t seen = g_largest_alloc.load(std::memory_order_relaxed);
+        while (size > seen &&
+               !g_largest_alloc.compare_exchange_weak(
+                   seen, size, std::memory_order_relaxed)) {
+        }
+    }
+    void* p = std::malloc(size == 0 ? 1 : size);
+    if (!p) throw std::bad_alloc();
+    return p;
+}
+
+void* operator new[](std::size_t size) { return ::operator new(size); }
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete[](void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
+
+namespace {
+
+// Runs `call` with the allocation observation on and returns the largest
+// single allocation it made on this thread (0 when it made none).
+template <typename Call>
+std::size_t largest_allocation(Call&& call) {
+    g_largest_alloc.store(0, std::memory_order_relaxed);
+    g_count_thread.store(std::this_thread::get_id(), std::memory_order_relaxed);
+    g_count_alloc.store(true, std::memory_order_relaxed);
+    std::forward<Call>(call)();
+    g_count_alloc.store(false, std::memory_order_relaxed);
+    return g_largest_alloc.load(std::memory_order_relaxed);
+}
 
 struct ApiResponse {
     int status = 0;
@@ -796,6 +849,10 @@ void test_state_rid_view_delta_cache_gzip_and_validation() {
     initial["totals"] = {{"dl_speed", 123}};
     initial["password"] = "plain-secret";
     initial["tracker_url"] = "http://user:plain-url-secret@tracker.example/x";
+    // Mixed-case sensitive keys (review F8): the match is case-insensitive.
+    initial["Password"] = "plain-mixed-password";
+    initial["API_KEY"] = "plain-mixed-key";
+    initial["Tracker_Token"] = "plain-mixed-token";
     model->set_state(initial);
     model->set_state_revision(10);
 
@@ -815,6 +872,10 @@ void test_state_rid_view_delta_cache_gzip_and_validation() {
     CHECK(full.body.find("plain-secret") == std::string::npos);
     CHECK(full.body.find("plain-url-secret") == std::string::npos);
     CHECK(full.body.find("********") != std::string::npos);
+    CHECK(full.body.find("plain-mixed") == std::string::npos);
+    CHECK_EQ(full.json.value("Password", std::string()), std::string("********"));
+    CHECK_EQ(full.json.value("API_KEY", std::string()), std::string("********"));
+    CHECK_EQ(full.json.value("Tracker_Token", std::string()), std::string("********"));
 
     const auto current = request(
         *web, "GET", "/api/state?rid=10&view=group");
@@ -1043,6 +1104,1197 @@ void test_state_rid_view_delta_cache_gzip_and_validation() {
         {{"Accept-Encoding", "gzip"}});
     CHECK_EQ(small_gzip.status, 200);
     CHECK(small_gzip.headers.count("Content-Encoding") == 0);
+}
+
+// ---- plan cpp-acceptance-perf batch 2: direct writer + shared body cache ------
+
+// 49-key row in the published order and shape (what the DOM read model emits).
+WebJson writer_row(const contracts::Torrent& t) {
+    WebJson item;
+    item["id"] = t.id;
+    item["hash"] = t.hash_v1.empty() ? t.hash_v2 : t.hash_v1;
+    item["hash_v1"] = t.hash_v1;
+    item["hash_v2"] = t.hash_v2;
+    item["name"] = t.name;
+    item["save_path"] = t.save_path;
+    item["content_path"] = t.content_path;
+    item["root_path"] = t.root_path;
+    item["category"] = t.category;
+    item["comment"] = t.comment;
+    item["created_by"] = t.created_by;
+    item["state"] = t.state;
+    item["tracker"] = t.tracker;
+    item["size"] = t.size;
+    item["total_size"] = t.total_size;
+    item["total_wasted"] = t.total_wasted;
+    item["amount_left"] = t.amount_left;
+    item["downloaded"] = t.downloaded;
+    item["uploaded"] = t.uploaded;
+    item["download_speed"] = t.download_speed;
+    item["dl_limit"] = t.dl_limit;
+    item["up_limit"] = t.up_limit;
+    item["added_on"] = t.added_on;
+    item["completion_on"] = t.completion_on;
+    item["seeding_time"] = t.seeding_time;
+    item["eta"] = t.eta;
+    item["progress"] = t.progress;
+    item["ratio"] = t.ratio;
+    item["ratio_limit"] = t.ratio_limit;
+    item["seeding_time_limit"] = t.seeding_time_limit;
+    item["availability"] = t.availability;
+    item["priority"] = t.priority;
+    item["num_seeds"] = t.num_seeds;
+    item["num_complete"] = t.num_complete;
+    item["connections_count"] = t.connections_count;
+    item["connections_limit"] = t.connections_limit;
+    item["pieces_have"] = t.pieces_have;
+    item["pieces_num"] = t.pieces_num;
+    item["piece_size"] = t.piece_size;
+    item["trackers_count"] = t.trackers_count;
+    item["auto_tmm"] = t.auto_tmm;
+    item["seq_dl"] = t.seq_dl;
+    item["super_seeding"] = t.super_seeding;
+    item["force_start"] = t.force_start;
+    item["private"] = t.is_private;
+    item["has_metadata"] = t.has_metadata;
+    item["has_tracker_error"] = t.has_tracker_error;
+    item["has_tracker_warning"] = t.has_tracker_warning;
+    WebJson tags = WebJson::array();
+    for (const std::string& tag : t.tags) tags.push_back(tag);
+    item["tags"] = std::move(tags);
+    return item;
+}
+
+WebJson writer_groups(const std::vector<const contracts::Torrent*>& rows) {
+    std::map<std::string, std::vector<std::string>> members;
+    for (const contracts::Torrent* t : rows) {
+        if (!t->category.empty()) members[t->category].push_back(t->id);
+    }
+    WebJson groups = WebJson::array();
+    for (const auto& [name, ids] : members) {
+        WebJson item;
+        item["key"] = name;
+        item["name"] = name;
+        item["category"] = name;
+        item["count"] = static_cast<int>(ids.size());
+        WebJson list = WebJson::array();
+        for (const auto& id : ids) list.push_back(id);
+        item["members"] = std::move(list);
+        item["torrents"] = static_cast<int>(ids.size());
+        groups.push_back(std::move(item));
+    }
+    return groups;
+}
+
+// The read model's DOM snapshot for a row set: rows in store order (by id).
+WebJson writer_snapshot(const std::vector<contracts::Torrent>& rows,
+                        std::int64_t rid) {
+    std::vector<const contracts::Torrent*> ordered;
+    for (const auto& t : rows) ordered.push_back(&t);
+    std::sort(ordered.begin(), ordered.end(),
+              [](const contracts::Torrent* a, const contracts::Torrent* b) {
+                  return a->id < b->id;
+              });
+    const WebJson groups = writer_groups(ordered);
+    WebJson torrents = WebJson::array();
+    for (const auto* t : ordered) torrents.push_back(writer_row(*t));
+    WebJson status;
+    status["connected"] = true;
+    status["paused"] = 0;
+    status["torrents"] = static_cast<int>(rows.size());
+    status["groups"] = static_cast<int>(groups.size());
+    status["version"] = "0.2.0";
+    status["traffic"] = WebJson::object();
+    status["search_rev"] = rid;
+    WebJson snapshot;
+    snapshot["status"] = std::move(status);
+    snapshot["groups"] = groups;
+    snapshot["torrents"] = std::move(torrents);
+    snapshot["categories"] = WebJson::object();
+    snapshot["tags"] = WebJson::array();
+    snapshot["speed"] = nullptr;
+    snapshot["server"] = nullptr;
+    snapshot["totals"] = WebJson::object();
+    snapshot["rid"] = rid;
+    snapshot["state_version"] = rid;
+    return snapshot;
+}
+
+std::shared_ptr<const contracts::Snapshot> typed_rows(
+    const std::vector<contracts::Torrent>& rows) {
+    std::vector<contracts::TorrentRef> refs;
+    for (const auto& t : rows) {
+        refs.push_back(std::make_shared<const contracts::Torrent>(t.clone()));
+    }
+    return std::make_shared<const contracts::Snapshot>(std::move(refs));
+}
+
+constexpr const char* kWriterVersion = "0.2.0";
+
+// The pre-batch-2 DOM path.
+std::string dom_body(const WebJson& snapshot, const WebJson& group_state) {
+    return auto_qb::webui::build_state_response(snapshot, group_state, kWriterVersion)
+        .dump(-1, ' ', false);
+}
+
+// The direct writer fed the tracker result without full arrays.
+std::string writer_body(const WebJson& snapshot, const WebJson& head,
+                        const contracts::Snapshot& rows,
+                        const std::string& view) {
+    const auto body = auto_qb::webui::write_state_body(
+        auto_qb::webui::StateBodyParts{snapshot,
+                                       auto_qb::webui::build_state_status(
+                                           snapshot, kWriterVersion),
+                                       head, rows, view});
+    CHECK(body.has_value());
+    return body.value_or(std::string());
+}
+
+// Rows covering every branch of the URL rule, the Grisu2 double class,
+// integer extremes and non-finite doubles.
+std::vector<contracts::Torrent> writer_rows_v1() {
+    std::vector<contracts::Torrent> rows;
+    {
+        contracts::Torrent t;
+        t.id = "row-a";
+        t.hash_v2 = "https://u:p@h.example/v2";  // hash_v1 empty: hash = hash_v2
+        t.name = "quote\" backslash\\ slash/ ctrl:\x01\x1f\x7f\x1b \t\n\r\b\f end";
+        t.save_path = "https://***@already.example/x";      // already masked
+        t.content_path = "https://@empty-user.example/x";   // '@' next to "://"
+        t.root_path = "https://host.example/@after-slash";  // '@' past authority
+        t.category = "https://u:p@cat.example/c";           // URL category
+        t.comment = "mailto:a@b.example?x=https://y";       // no '@' after "://"
+        t.created_by = "a@b://c@d";                          // masked
+        t.tracker = "udp://user:pw@tracker.example:80/announce?passkey=abc";
+        t.tags = {"https://u:p@tag.example/1", "", "plain"};  // verbatim
+        t.progress = 0.42626;          // Grisu2: 0.42625999999999997
+        t.ratio = 1.8075454229834509;  // Grisu2 keeps the last digit
+        t.ratio_limit = -0.0;
+        t.availability = 9.999999999999999e+22;
+        t.eta = std::numeric_limits<std::int64_t>::min();
+        t.size = std::numeric_limits<std::int64_t>::max();
+        t.priority = -7;
+        t.piece_size = (std::numeric_limits<int>::max)();
+        t.seeding_time_limit = -1;
+        t.completion_on = -1;
+        t.auto_tmm = true;
+        t.is_private = true;
+        t.has_tracker_warning = true;
+        rows.push_back(std::move(t));
+    }
+    {
+        // Every other field empty.  Rows carry a hash: the delta tracker keys
+        // rows by the DOM `hash` member and skips rows without one, exactly
+        // like the qB rows behind the real read model.
+        contracts::Torrent t;
+        t.id = "row-b";
+        t.hash_v1 = "row-b";
+        t.category = "TV";
+        rows.push_back(std::move(t));
+    }
+    {
+        contracts::Torrent t;  // non-finite doubles print null; no category
+        t.id = "row-c";
+        t.hash_v1 = "row-c";
+        t.name = "中文 — 种子 € 😀";
+        t.state = "uploading";
+        t.progress = std::numeric_limits<double>::quiet_NaN();
+        t.ratio = std::numeric_limits<double>::infinity();
+        t.availability = -std::numeric_limits<double>::infinity();
+        rows.push_back(std::move(t));
+    }
+    {
+        contracts::Torrent t;  // lowercase category after uppercase; URL id
+        t.id = "https://u:p@id.example/row-d";
+        t.hash_v1 = t.id;
+        t.category = "movies";
+        t.tags = {"z", "a", "é"};
+        rows.push_back(std::move(t));
+    }
+    return rows;
+}
+
+// Full and unchanged responses for every view on a prepared snapshot:
+// writer bytes == DOM bytes.
+void check_writer_matches_dom_snapshot(const WebJson& snapshot,
+                                       const contracts::Snapshot& typed) {
+    for (const std::string& view : {std::string(), std::string("group"),
+                                    std::string("torrent"), std::string("show")}) {
+        auto_qb::webui::StateDeltaTracker dom_tracker;
+        auto_qb::webui::StateDeltaTracker writer_tracker;
+        CHECK_EQ(writer_body(snapshot, writer_tracker.apply(1, snapshot, view, 0, false),
+                            typed, view),
+                 dom_body(snapshot, dom_tracker.apply(1, snapshot, view, 0)));
+        CHECK_EQ(writer_body(snapshot, writer_tracker.apply(1, snapshot, view, 1, false),
+                            typed, view),
+                 dom_body(snapshot, dom_tracker.apply(1, snapshot, view, 1)));
+    }
+}
+
+// `extra` appends top-level members after state_version (generic DOM values:
+// parsed unsigned integers, nested objects, sensitive keys, extra keys).
+void check_writer_matches_dom_full(const std::vector<contracts::Torrent>& rows,
+                                   std::int64_t rid,
+                                   const WebJson& extra = WebJson::object()) {
+    WebJson snapshot = writer_snapshot(rows, rid);
+    for (auto it = extra.begin(); it != extra.end(); ++it) {
+        snapshot[it.key()] = it.value();
+    }
+    check_writer_matches_dom_snapshot(snapshot, *typed_rows(rows));
+}
+
+std::size_t count_occurrences(const std::string& text, const std::string& needle) {
+    std::size_t count = 0;
+    for (auto pos = text.find(needle); pos != std::string::npos;
+         pos = text.find(needle, pos + needle.size())) {
+        ++count;
+    }
+    return count;
+}
+
+void test_state_body_writer_matches_dom_path() {
+    const auto rows_v1 = writer_rows_v1();
+    check_writer_matches_dom_full(rows_v1, 1);
+
+    // Generic DOM parts: a parsed object (unsigned integers, nested object,
+    // sensitive keys, string array with an object) and extra top-level keys.
+    // Review F8: the sensitive-key match is case-insensitive; the two values
+    // it leaves alone (empty, already masked) are pinned as literals.
+    {
+        WebJson extra;
+        extra["api_token"] = "plain-token";  // sensitive key -> ********
+        extra["Password"] = "plain-password";
+        extra["API_KEY"] = "plain-api-key";
+        extra["Tracker_Token"] = "plain-tracker-token";
+        extra["Secret_Empty"] = "";
+        extra["Cookie_Set"] = "********";
+        extra["note"] = "https://u:p@n.example/x";
+        extra["counter"] = WebJson::parse("18446744073709551615");  // uint64 max
+        extra["speed"] = WebJson::parse(R"({"curve_enabled":true,"upload_kib":1024,"neg":-5,"ratio":0.42626,"name":"x\"y","nested":{"token":"plain","url":"https://u:p@h/x","Passwd":"plain-nested-pw","list":["a",{"k":"v","Api_Key":"plain-deep-key"},null]},"n":null})");
+        check_writer_matches_dom_full(rows_v1, 1, extra);
+        WebJson snapshot = writer_snapshot(rows_v1, 1);
+        for (auto it = extra.begin(); it != extra.end(); ++it) {
+            snapshot[it.key()] = it.value();
+        }
+        const auto typed = typed_rows(rows_v1);
+        const std::string body = writer_body(
+            snapshot, auto_qb::webui::StateDeltaTracker().apply(1, snapshot, "", 0, false),
+            *typed, "");
+        CHECK(body.find("\"api_token\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Password\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"API_KEY\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Tracker_Token\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Secret_Empty\":\"\"") != std::string::npos);
+        CHECK(body.find("\"Cookie_Set\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"counter\":18446744073709551615") != std::string::npos);
+        CHECK(body.find("\"speed\":{\"curve_enabled\":true,\"upload_kib\":1024,\"neg\":-5,"
+                        "\"ratio\":0.42625999999999997,\"name\":\"x\\\"y\",\"nested\":"
+                        "{\"token\":\"********\",\"url\":\"https://***@h/x\","
+                        "\"Passwd\":\"********\",\"list\":[\"a\",{\"k\":\"v\","
+                        "\"Api_Key\":\"********\"},null]},\"n\":null}") != std::string::npos);
+        CHECK(body.find("\"note\":\"https://***@n.example/x\"") != std::string::npos);
+        CHECK(body.find("\"state_version\":1,\"api_token\"") != std::string::npos);
+        for (const char* plain : {"plain-token", "plain-password", "plain-api-key",
+                                  "plain-tracker-token", "plain-nested-pw",
+                                  "plain-deep-key"}) {
+            CHECK(body.find(plain) == std::string::npos);
+        }
+    }
+
+    // Review F12: snapshots without `status` or `rid`, and one whose rid is
+    // not an integer, are still writer-shaped; its bytes equal the DOM path's
+    // (`status` lands after the snapshot's keys, `rid` after the tracker's).
+    {
+        const auto typed = typed_rows(rows_v1);
+        const WebJson base = writer_snapshot(rows_v1, 1);
+        std::vector<WebJson> variants(4, base);
+        variants[0].erase("status");
+        variants[1].erase("rid");
+        variants[2]["rid"] = "stale-rid";
+        variants[3].erase("status");
+        variants[3].erase("rid");
+        for (const WebJson& variant : variants) {
+            CHECK(auto_qb::webui::state_body_direct_shape(variant));
+            check_writer_matches_dom_snapshot(variant, *typed);
+        }
+        const std::string no_status = writer_body(
+            variants[0], auto_qb::webui::StateDeltaTracker().apply(1, variants[0], "", 0, false),
+            *typed, "");
+        // Without a status member build_state_status starts from the whole
+        // snapshot, so the rebuilt status leads with the recomputed counts.
+        CHECK(no_status.find("\"state_version\":1,\"status\":{\"groups\":3,\"torrents\":4,") !=
+              std::string::npos);
+        CHECK_EQ(count_occurrences(no_status, "\"status\":"), 1U);
+        const std::string no_rid = writer_body(
+            variants[1], auto_qb::webui::StateDeltaTracker().apply(1, variants[1], "", 0, false),
+            *typed, "");
+        CHECK(no_rid.find("\"state_version\":1,\"rid\":1,\"updated\":true,\"full\":true,") !=
+              std::string::npos);
+        CHECK_EQ(count_occurrences(no_rid, "\"rid\":"), 1U);
+        const std::string stale_rid = writer_body(
+            variants[2], auto_qb::webui::StateDeltaTracker().apply(1, variants[2], "", 0, false),
+            *typed, "");
+        CHECK(stale_rid.find("\"rid\":1,\"state_version\":1,") != std::string::npos);
+        CHECK_EQ(count_occurrences(stale_rid, "\"rid\":"), 1U);
+    }
+
+    // Grisu2 text really is what the body carries (not the shortest form).
+    {
+        const WebJson snapshot = writer_snapshot(rows_v1, 1);
+        const auto typed = typed_rows(rows_v1);
+        const std::string body = writer_body(
+            snapshot, auto_qb::webui::StateDeltaTracker().apply(1, snapshot, "", 0, false),
+            *typed, "");
+        CHECK(body.find("\"progress\":0.42625999999999997") != std::string::npos);
+        CHECK(body.find("\"ratio\":1.8075454229834509") != std::string::npos);
+        CHECK(body.find("\"ratio_limit\":-0.0") != std::string::npos);
+        CHECK(body.find("\"availability\":9.999999999999999e+22") != std::string::npos);
+        CHECK(body.find("\"progress\":null") != std::string::npos);
+        CHECK(body.find("\"ratio\":null") != std::string::npos);
+        CHECK(body.find("\"eta\":-9223372036854775808") != std::string::npos);
+        CHECK(body.find("\"size\":9223372036854775807") != std::string::npos);
+        CHECK(body.find("\"priority\":-7") != std::string::npos);
+        // URL-rule edge cases: only the userinfo of the first URL authority.
+        CHECK(body.find("\"save_path\":\"https://***@already.example/x\"") != std::string::npos);
+        CHECK(body.find("\"content_path\":\"https://@empty-user.example/x\"") != std::string::npos);
+        CHECK(body.find("\"root_path\":\"https://host.example/@after-slash\"") != std::string::npos);
+        // The '@' itself stays: only the text between "://" and '@' goes.
+        CHECK(body.find("\"created_by\":\"a@b://***@d\"") != std::string::npos);
+        CHECK(body.find("\"comment\":\"mailto:a@b.example?x=https://y\"") != std::string::npos);
+        CHECK(body.find("\"tracker\":\"udp://***@tracker.example:80/announce?passkey=abc\"") != std::string::npos);
+        // Group rows mask their category; the categories map key is not a value.
+        CHECK(body.find("\"key\":\"https://***@cat.example/c\"") != std::string::npos);
+        CHECK(body.find("\"tracker\":\"udp://user:pw@") == std::string::npos);
+    }
+
+    // Delta: changed row, new row, removed row; patch rows are written from
+    // the tracker's DOM with the same redaction as the DOM path.
+    {
+        auto rows_v2 = writer_rows_v1();
+        rows_v2[0].tracker = "https://changed:pw@t.example/announce";
+        rows_v2[0].comment = "https://changed:pw@c.example/x";
+        rows_v2[0].progress = 0.39501;
+        rows_v2[1].category = "movies";
+        rows_v2.erase(rows_v2.begin() + 2);  // row-c removed
+        contracts::Torrent added;
+        added.id = "row-e";
+        added.hash_v1 = "row-e";
+        added.category = "TV";
+        added.name = "new https://n:pw@n.example/x";
+        added.tracker = "https://n:pw@tr.example/a";
+        added.tags = {"https://n:pw@tag.example/t"};
+        rows_v2.push_back(std::move(added));
+        const WebJson snapshot_v1 = writer_snapshot(rows_v1, 1);
+        const WebJson snapshot_v2 = writer_snapshot(rows_v2, 2);
+        const auto typed_v1 = typed_rows(rows_v1);
+        const auto typed_v2 = typed_rows(rows_v2);
+        for (const std::string& view : {std::string("group"), std::string("torrent"),
+                                        std::string("show")}) {
+            auto_qb::webui::StateDeltaTracker dom_tracker;
+            auto_qb::webui::StateDeltaTracker writer_tracker;
+            (void)dom_tracker.apply(1, snapshot_v1, view, 0);
+            (void)writer_tracker.apply(1, snapshot_v1, view, 0, false);
+            const std::string dom = dom_body(
+                snapshot_v2, dom_tracker.apply(2, snapshot_v2, view, 1));
+            const std::string written = writer_body(
+                snapshot_v2, writer_tracker.apply(2, snapshot_v2, view, 1, false),
+                *typed_v2, view);
+            CHECK_EQ(written, dom);
+            if (view == "torrent") {
+                CHECK(dom.find("\"removed\":{\"torrents\":[\"row-c\"]") != std::string::npos);
+                CHECK(dom.find("\"comment\":\"https://***@c.example/x\"") != std::string::npos);
+                CHECK(dom.find("changed:pw@") == std::string::npos);
+                CHECK(dom.find("\"name\":\"new https://***@n.example/x\"") != std::string::npos);
+                CHECK(dom.find("\"tags\":[\"https://n:pw@tag.example/t\"]") != std::string::npos);
+            }
+        }
+    }
+
+    // Review F7: the output buffer is sized for the rows the response
+    // carries.  Over a large store the unchanged poll asks for head room
+    // only, a delta for its patches, a full response for every row.
+    {
+        std::vector<contracts::Torrent> many;
+        for (int i = 0; i < 5000; ++i) {
+            contracts::Torrent t;
+            t.id = "bulk-" + std::to_string(i);
+            t.hash_v1 = t.id;
+            t.name = "Torrent " + std::to_string(i);
+            many.push_back(std::move(t));
+        }
+        const WebJson snapshot = writer_snapshot(many, 1);
+        const auto typed = typed_rows(many);
+        std::vector<contracts::Torrent> many_v2;  // Torrent is move-only
+        for (const auto& t : many) many_v2.push_back(t.clone());
+        many_v2[0].name = "renamed-0";
+        many_v2[1].name = "renamed-1";
+        const WebJson snapshot_v2 = writer_snapshot(many_v2, 2);
+        const auto typed_v2 = typed_rows(many_v2);
+        auto_qb::webui::StateDeltaTracker tracker;
+        const WebJson full_head = tracker.apply(1, snapshot, "torrent", 0, false);
+        const WebJson unchanged_head = tracker.apply(1, snapshot, "torrent", 1, false);
+        const WebJson delta_head = tracker.apply(2, snapshot_v2, "torrent", 1, false);
+        CHECK_EQ(full_head.value("full", false), true);
+        CHECK_EQ(unchanged_head.value("updated", true), false);
+        CHECK_EQ(delta_head.value("full", true), false);
+        CHECK_EQ(delta_head.at("delta").at("torrents").size(), 2U);
+
+        // What write_state_body() really allocates (review r2 F16), observed
+        // through this binary's operator new: one writer call per response
+        // kind, nothing else inside the window.
+        const auto write_observed = [&](const WebJson& snap, const WebJson& head,
+                                        const contracts::Snapshot& rows,
+                                        std::size_t& largest) {
+            std::optional<std::string> body;
+            largest = largest_allocation([&] {
+                body = auto_qb::webui::write_state_body(
+                    auto_qb::webui::StateBodyParts{
+                        snap,
+                        auto_qb::webui::build_state_status(snap, kWriterVersion),
+                        head, rows, "torrent"});
+            });
+            CHECK(body.has_value());
+            return body.value_or(std::string());
+        };
+        std::size_t unchanged_largest = 0;
+        std::size_t full_largest = 0;
+        std::size_t delta_largest = 0;
+        const std::string unchanged_text =
+            write_observed(snapshot, unchanged_head, *typed, unchanged_largest);
+        const std::string full_text =
+            write_observed(snapshot, full_head, *typed, full_largest);
+        const std::string delta_text =
+            write_observed(snapshot_v2, delta_head, *typed_v2, delta_largest);
+        // The bodies are the three kinds they claim to be.
+        CHECK(unchanged_text.find("\"updated\":false,\"full\":false}") !=
+              std::string::npos);
+        CHECK(unchanged_text.find("\"torrents\":[") == std::string::npos);
+        CHECK(full_text.size() > 1024U * 1024U);
+        CHECK(full_text.find("\"name\":\"Torrent 4999\"") != std::string::npos);
+        CHECK(delta_text.find("\"name\":\"renamed-0\"") != std::string::npos);
+        CHECK(delta_text.find("\"name\":\"Torrent 4999\"") == std::string::npos);
+        // Over 5000 rows the unchanged poll and the two-patch delta make no
+        // single allocation of 64 KiB or more; the full response asks for its
+        // whole buffer up front, in one allocation.
+        CHECK(unchanged_largest > 0U);
+        CHECK(unchanged_largest < 64U * 1024U);
+        CHECK(delta_largest > 0U);
+        CHECK(delta_largest < 64U * 1024U);
+        CHECK(full_largest >= many.size() * 1000U);
+    }
+
+    // Invalid UTF-8: the writer declines and the DOM path keeps raising the
+    // historical nlohmann error (the route wrapper turns it into a 500).
+    {
+        auto rows = writer_rows_v1();
+        rows[1].name = std::string("bad\x80 utf8");
+        const WebJson snapshot = writer_snapshot(rows, 1);
+        const auto typed = typed_rows(rows);
+        auto_qb::webui::StateDeltaTracker tracker;
+        const WebJson head = tracker.apply(1, snapshot, "", 0, false);
+        const auto body = auto_qb::webui::write_state_body(
+            auto_qb::webui::StateBodyParts{snapshot,
+                                           auto_qb::webui::build_state_status(snapshot, kWriterVersion),
+                                           head, *typed, ""});
+        CHECK(!body.has_value());
+        bool threw = false;
+        try {
+            (void)dom_body(snapshot, auto_qb::webui::StateDeltaTracker().apply(1, snapshot, "", 0));
+        } catch (const nlohmann::json::type_error&) {
+            threw = true;
+        }
+        CHECK(threw);
+    }
+}
+
+// Read model with typed rows on top of a synthetic DOM snapshot (the rows
+// are static, so publishing them next to a fresh copy of the DOM is sound).
+class TypedStateModel final : public StaticWebReadModel {
+public:
+    TypedStateModel(WebJson state, std::shared_ptr<const contracts::Snapshot> rows)
+        : StaticWebReadModel(std::move(state)), rows_(std::move(rows)) {}
+
+    contracts::WebStateView state_view() override {
+        return {StaticWebReadModel::state_snapshot(), rows_};
+    }
+
+private:
+    std::shared_ptr<const contracts::Snapshot> rows_;
+};
+
+// The typed model against the plain model over HTTP (review F12): both must
+// answer 200 with the same bytes.  The typed reply comes back for literal
+// checks.
+ApiResponse typed_matches_untyped(const WebJson& state,
+                                  const std::string& path) {
+    const auto typed_model = std::make_shared<TypedStateModel>(
+        state, typed_rows(writer_rows_v1()));
+    const auto untyped_model = std::make_shared<StaticWebReadModel>(state);
+    typed_model->set_state_revision(1);
+    untyped_model->set_state_revision(1);
+    auto typed_web = make_module(0, "", true, typed_model);
+    auto untyped_web = make_module(0, "", true, untyped_model);
+    const httplib::Headers identity{{"Accept-Encoding", "identity"}};
+    const auto typed = request(*typed_web, "GET", path, "", identity);
+    const auto untyped = request(*untyped_web, "GET", path, "", identity);
+    CHECK_EQ(typed.status, 200);
+    CHECK_EQ(untyped.status, 200);
+    CHECK_EQ(typed.body, untyped.body);
+    return typed;
+}
+
+// Same model without typed rows: the DOM path (plain StaticWebReadModel).
+void test_state_typed_model_takes_writer_and_falls_back() {
+    const auto rows = writer_rows_v1();
+    const WebJson state = writer_snapshot(rows, 1);
+    auto typed_model = std::make_shared<TypedStateModel>(state, typed_rows(rows));
+    auto untyped_model = std::make_shared<StaticWebReadModel>(state);
+    typed_model->set_state_revision(1);
+    untyped_model->set_state_revision(1);
+    auto typed_web = make_module(0, "", true, typed_model);
+    auto untyped_web = make_module(0, "", true, untyped_model);
+    for (const std::string& view : {std::string(), std::string("group"),
+                                    std::string("torrent"), std::string("show")}) {
+        const std::string path = "/api/state?rid=0" + (view.empty() ? std::string() : "&view=" + view);
+        const auto typed = request(*typed_web, "GET", path, "", {{"Accept-Encoding", "identity"}});
+        const auto untyped = request(*untyped_web, "GET", path, "", {{"Accept-Encoding", "identity"}});
+        CHECK_EQ(typed.status, 200);
+        CHECK_EQ(typed.body, untyped.body);
+        CHECK_EQ(response_header(typed.headers, "ETag"), response_header(untyped.headers, "ETag"));
+    }
+    // Cache hit on the shared body, then 304.
+    const auto again = request(*typed_web, "GET", "/api/state?rid=0", "",
+                               {{"Accept-Encoding", "identity"}});
+    CHECK_EQ(again.body, request(*untyped_web, "GET", "/api/state?rid=0", "",
+                                 {{"Accept-Encoding", "identity"}}).body);
+    CHECK_EQ(response_header(again.headers, "Server-Timing"), std::string("state;dur=0.000"));
+
+    // A DOM shape the writer does not model (singles/shows present) keeps the
+    // DOM path even though typed rows exist.
+    auto rows_v2 = writer_rows_v1();
+    rows_v2[0].name = "changed after shows appeared";
+    WebJson with_shows = writer_snapshot(rows_v2, 2);
+    with_shows["shows"] = {{"list", WebJson::array()}, {"unrecognized", WebJson::array()}};
+    typed_model->set_state(with_shows);
+    typed_model->set_state_revision(2);
+    untyped_model->set_state(with_shows);
+    untyped_model->set_state_revision(2);
+    const auto shows_typed = request(*typed_web, "GET", "/api/state?rid=0&view=show", "",
+                                     {{"Accept-Encoding", "identity"}});
+    const auto shows_untyped = request(*untyped_web, "GET", "/api/state?rid=0&view=show", "",
+                                       {{"Accept-Encoding", "identity"}});
+    CHECK(shows_typed.body.find("\"shows\":{\"list\":[],\"unrecognized\":[]}") != std::string::npos);
+    CHECK(shows_typed.body.find("changed after shows appeared") != std::string::npos);
+    CHECK_EQ(shows_typed.body, shows_untyped.body);
+
+    // Review F11: the version advance (1 -> 2) cleared the cache before the
+    // new entry went in, so the footprint is that one entry alone (not the
+    // four version-1 entries plus it) and a single LRU node is left.
+    // invalidate_read_model() empties it and the next request refills it.
+    {
+        auto fresh_model = std::make_shared<StaticWebReadModel>(with_shows);
+        fresh_model->set_state_revision(2);
+        auto fresh_web = make_module(0, "", true, fresh_model);
+        CHECK_EQ(request(*fresh_web, "GET", "/api/state?rid=0&view=show", "",
+                         {{"Accept-Encoding", "identity"}}).status, 200);
+        const std::size_t single = fresh_web->state_cache_bytes_used();
+        CHECK(single > 0);
+        CHECK_EQ(typed_web->state_cache_bytes_used(), single);
+        CHECK_EQ(typed_web->state_cache_entries(), 1U);
+        typed_web->invalidate_read_model();
+        CHECK_EQ(typed_web->state_cache_bytes_used(), 0U);
+        CHECK_EQ(typed_web->state_cache_entries(), 0U);
+        const auto refilled = request(*typed_web, "GET", "/api/state?rid=0&view=show", "",
+                                      {{"Accept-Encoding", "identity"}});
+        CHECK_EQ(refilled.status, 200);
+        CHECK_EQ(refilled.body, shows_typed.body);
+        CHECK_EQ(typed_web->state_cache_bytes_used(), single);
+        CHECK_EQ(typed_web->state_cache_entries(), 1U);
+    }
+
+    // Review F12 / F5: shapes the writer does not model keep the DOM path
+    // although typed rows are present, and the bytes equal the plain model's.
+    {
+        const WebJson base = writer_snapshot(writer_rows_v1(), 1);
+
+        // Non-array groups: the tracker emits [], never the store's groups.
+        WebJson object_groups = base;
+        object_groups["groups"] = WebJson::object();
+        CHECK(!auto_qb::webui::state_body_direct_shape(object_groups));
+        const auto groups_reply = typed_matches_untyped(object_groups, "/api/state?rid=0");
+        CHECK(groups_reply.body.find("\"groups\":[]") != std::string::npos);
+        CHECK(groups_reply.body.find("\"key\":") == std::string::npos);
+
+        // Null torrents: likewise.
+        WebJson null_torrents = base;
+        null_torrents["torrents"] = nullptr;
+        CHECK(!auto_qb::webui::state_body_direct_shape(null_torrents));
+        const auto torrents_reply = typed_matches_untyped(null_torrents, "/api/state?rid=0");
+        CHECK(torrents_reply.body.find("\"torrents\":[]") != std::string::npos);
+        CHECK(torrents_reply.body.find("\"progress\":") == std::string::npos);
+
+        // Tracker keys already in the snapshot (F5): the DOM path overwrites
+        // them in place, so every key appears once and no stale text stays.
+        WebJson clash = base;
+        clash["updated"] = "stale-updated";
+        clash["full"] = "stale-full";
+        clash["delta"] = WebJson::object();
+        clash["removed"] = WebJson::object();
+        CHECK(!auto_qb::webui::state_body_direct_shape(clash));
+        const auto clash_reply = typed_matches_untyped(clash, "/api/state?rid=0");
+        CHECK(clash_reply.body.find("stale-") == std::string::npos);
+        for (const char* key : {"\"updated\":", "\"full\":", "\"delta\":", "\"removed\":"}) {
+            CHECK_EQ(count_occurrences(clash_reply.body, key), 1U);
+        }
+        CHECK(clash_reply.body.find(
+                  "\"state_version\":1,\"updated\":true,\"full\":true,\"delta\":{},"
+                  "\"removed\":{},\"groups\":[") != std::string::npos);
+    }
+
+    // Invalid UTF-8 in a typed row: the fallback keeps the historical 500.
+    auto bad_rows = writer_rows_v1();
+    bad_rows[0].comment = std::string("bad\x80 utf8");
+    auto bad_model = std::make_shared<TypedStateModel>(writer_snapshot(bad_rows, 1), typed_rows(bad_rows));
+    bad_model->set_state_revision(1);
+    auto untyped_bad = std::make_shared<StaticWebReadModel>(writer_snapshot(bad_rows, 1));
+    untyped_bad->set_state_revision(1);
+    auto bad_web = make_module(0, "", true, bad_model);
+    auto bad_untyped_web = make_module(0, "", true, untyped_bad);
+    const auto bad = request(*bad_web, "GET", "/api/state?rid=0", "", {{"Accept-Encoding", "identity"}});
+    const auto bad_untyped = request(*bad_untyped_web, "GET", "/api/state?rid=0", "", {{"Accept-Encoding", "identity"}});
+    CHECK_EQ(bad.status, 500);
+    CHECK_EQ(bad_untyped.status, 500);
+    CHECK_EQ(bad.body, bad_untyped.body);
+    CHECK(bad.body.find("internal server error") != std::string::npos);
+}
+
+// Independent FNV-1a 64-bit (the ETag algorithm: over the raw body).
+std::string test_fnv1a_64_hex(const std::string& input) {
+    std::uint64_t hash = 0xcbf29ce484222325ULL;
+    for (unsigned char byte : input) {
+        hash ^= byte;
+        hash *= 0x100000001b3ULL;
+    }
+    std::ostringstream out;
+    out << std::hex << std::setw(16) << std::setfill('0') << hash;
+    return out.str();
+}
+
+void test_state_cache_etag_budget_and_304_gzip() {
+    // Known FNV-1a vectors first, so the ETag check below is independent.
+    CHECK_EQ(test_fnv1a_64_hex(""), std::string("cbf29ce484222325"));
+    CHECK_EQ(test_fnv1a_64_hex("a"), std::string("af63dc4c8601ec8c"));
+    CHECK_EQ(test_fnv1a_64_hex("foobar"), std::string("85944171f73967e8"));
+
+    auto model = std::make_shared<CountingStateModel>();
+    WebJson state;
+    state["rid"] = 1;
+    state["status"] = {{"groups", 120}};
+    state["groups"] = WebJson::array();
+    for (int i = 0; i < 120; ++i) {
+        state["groups"].push_back(WebJson::object(
+            {{"key", "group-" + std::to_string(i)},
+             {"name", std::string(120, 'x')},
+             {"count", 1},
+             {"members", WebJson::array({"t-" + std::to_string(i)})}}));
+    }
+    state["torrents"] = WebJson::array();
+    for (int i = 0; i < 40; ++i) {
+        state["torrents"].push_back(WebJson::object(
+            {{"hash", "t-" + std::to_string(i)},
+             {"name", "Torrent " + std::to_string(i)},
+             {"size", i},
+             {"tracker", "https://u:p@t.example/announce"}}));
+    }
+    model->set_state(state);
+    model->set_state_revision(1);
+
+    const std::string paths[] = {
+        "/api/state?rid=0",
+        "/api/state?rid=0&view=group",
+        "/api/state?rid=0&view=torrent",
+        "/api/state?rid=0&view=show",
+    };
+    const httplib::Headers identity{{"Accept-Encoding", "identity"}};
+
+    // Pass 1 (default budget): ETag of a fixed body == FNV-1a of the raw
+    // body; also records each entry's footprint.
+    std::vector<std::string> bodies;
+    std::vector<std::size_t> bytes_after;
+    std::string first_etag;
+    std::size_t bytes_after_gzip = 0;
+    std::string gzip_of_first;
+    {
+        auto web = make_module(0, "", true, model);
+        for (const std::string& path : paths) {
+            const auto reply = request(*web, "GET", path, "", identity);
+            CHECK_EQ(reply.status, 200);
+            bodies.push_back(reply.body);
+            bytes_after.push_back(web->state_cache_bytes_used());
+        }
+        const std::string etag = response_header(
+            request(*web, "GET", paths[0], "", identity).headers, "ETag");
+        CHECK_EQ(etag, "W/\"" + test_fnv1a_64_hex(bodies[0]) + "\"");
+        first_etag = etag;
+        // Lazy gzip: nothing compressed until a client accepts it; the cached
+        // entry then grows by the gzip buffer.
+        const std::size_t before_gzip = web->state_cache_bytes_used();
+        const auto compressed = request(*web, "GET", paths[0], "",
+                                        {{"Accept-Encoding", "gzip"}}, false);
+        CHECK_EQ(compressed.status, 200);
+        CHECK_EQ(response_header(compressed.headers, "Content-Encoding"), std::string("gzip"));
+        CHECK_EQ(response_header(compressed.headers, "ETag"), first_etag);
+        CHECK_EQ(response_header(compressed.headers, "Content-Length"),
+                 std::to_string(compressed.body.size()));
+        CHECK_EQ(gzip_decompress(compressed.body), bodies[0]);
+        bytes_after_gzip = web->state_cache_bytes_used();
+        CHECK(bytes_after_gzip > before_gzip);
+        gzip_of_first = compressed.body;
+        // The second gzip request is served from the shared gzip body.
+        const auto again = request(*web, "GET", paths[0], "",
+                                   {{"Accept-Encoding", "gzip"}}, false);
+        CHECK_EQ(again.body, gzip_of_first);
+        CHECK_EQ(web->state_cache_bytes_used(), bytes_after_gzip);
+    }
+
+    const std::size_t total = bytes_after.back();
+    CHECK(total > 0);
+
+    // Pass 2: one byte short of holding all four entries -> the least
+    // recently used entry is evicted, the newest stay.
+    {
+        WebRuntimeOptions options;
+        options.state_cache_byte_budget = total - 1;
+        auto web = make_module(0, "", true, model, options);
+        const int before = model->snapshots.load();
+        for (std::size_t i = 0; i < 4; ++i) {
+            const auto reply = request(*web, "GET", paths[i], "", identity);
+            CHECK_EQ(reply.body, bodies[i]);
+        }
+        CHECK_EQ(model->snapshots.load(), before + 4);
+        // Evicting the first entry leaves exactly its footprint free.
+        CHECK_EQ(web->state_cache_bytes_used(), total - bytes_after[0]);
+        // Recomputed body == the uncached one.
+        const auto evicted = request(*web, "GET", paths[0], "", identity);
+        CHECK_EQ(evicted.body, bodies[0]);
+        CHECK_EQ(model->snapshots.load(), before + 5);
+        // Its re-insertion evicts the next LRU entry (paths[1], footprint
+        // bytes_after[1] - bytes_after[0]); the newest ones stay cached.
+        CHECK_EQ(web->state_cache_bytes_used(),
+                 total - (bytes_after[1] - bytes_after[0]));
+        const auto newest = request(*web, "GET", paths[3], "", identity);
+        CHECK_EQ(newest.body, bodies[3]);
+        CHECK_EQ(model->snapshots.load(), before + 5);
+        const auto third = request(*web, "GET", paths[2], "", identity);
+        CHECK_EQ(third.body, bodies[2]);
+        CHECK_EQ(model->snapshots.load(), before + 5);
+        const auto second = request(*web, "GET", paths[1], "", identity);
+        CHECK_EQ(second.body, bodies[1]);
+        CHECK_EQ(model->snapshots.load(), before + 6);
+        // A gzip that would not fit the budget is served but not cached; the
+        // budget invariant holds either way.
+        const auto compressed = request(*web, "GET", paths[1], "",
+                                        {{"Accept-Encoding", "gzip"}}, false);
+        CHECK_EQ(response_header(compressed.headers, "Content-Encoding"), std::string("gzip"));
+        CHECK(web->state_cache_bytes_used() <= options.state_cache_byte_budget);
+    }
+
+    // Pass 3: a budget that fits all four keeps them all.
+    {
+        WebRuntimeOptions options;
+        options.state_cache_byte_budget = total;
+        auto web = make_module(0, "", true, model, options);
+        for (std::size_t i = 0; i < 4; ++i) {
+            CHECK_EQ(request(*web, "GET", paths[i], "", identity).body, bodies[i]);
+        }
+        CHECK_EQ(web->state_cache_bytes_used(), total);
+        const int before = model->snapshots.load();
+        for (std::size_t i = 0; i < 4; ++i) {
+            CHECK_EQ(request(*web, "GET", paths[i], "", identity).body, bodies[i]);
+        }
+        CHECK_EQ(model->snapshots.load(), before);
+        // Gzip is not cached when it would exceed the budget.
+        const auto compressed = request(*web, "GET", paths[0], "",
+                                        {{"Accept-Encoding", "gzip"}}, false);
+        CHECK_EQ(response_header(compressed.headers, "Content-Encoding"), std::string("gzip"));
+        CHECK_EQ(web->state_cache_bytes_used(), total);
+    }
+
+    // 304 with Accept-Encoding: gzip keeps the pre-batch-2 headers.
+    {
+        auto web = make_module(0, "", true, model);
+        const auto warm = request(*web, "GET", paths[0], "",
+                                  {{"Accept-Encoding", "gzip"}}, false);
+        CHECK_EQ(warm.status, 200);
+        const std::string etag = response_header(warm.headers, "ETag");
+        CHECK_EQ(etag, first_etag);
+        httplib::Headers headers{{"Accept-Encoding", "gzip"}, {"If-None-Match", etag}};
+        const auto not_modified = request(*web, "GET", paths[0], "", headers, false);
+        CHECK_EQ(not_modified.status, 304);
+        CHECK(not_modified.body.empty());
+        CHECK_EQ(response_header(not_modified.headers, "ETag"), etag);
+        CHECK_EQ(response_header(not_modified.headers, "Vary"),
+                 std::string("Accept-Encoding"));
+        CHECK_EQ(response_header(not_modified.headers, "Server-Timing"),
+                 std::string("state;dur=0.000"));
+        CHECK(not_modified.headers.count("Content-Encoding") == 0);
+        CHECK_EQ(response_header(not_modified.headers, "Content-Type"), std::string());
+        // Weak validator form is accepted as before.
+        httplib::Headers weak{{"Accept-Encoding", "gzip"}, {"If-None-Match", etag}};
+        const auto not_modified_weak = request(*web, "GET", paths[0], "", weak, false);
+        CHECK_EQ(not_modified_weak.status, 304);
+    }
+}
+
+// A synthetic state with `count` groups and `count` torrents spread over
+// them: big enough for the full bodies (all view, group view) and the
+// unchanged poll to have different footprints.
+WebJson bulk_state(int count, std::int64_t rid) {
+    WebJson state;
+    state["rid"] = rid;
+    state["status"] = {
+        {"connected", true}, {"search_rev", rid}, {"groups", count}};
+    state["groups"] = WebJson::array();
+    state["torrents"] = WebJson::array();
+    for (int i = 0; i < count; ++i) {
+        const std::string n = std::to_string(i);
+        state["groups"].push_back(WebJson::object(
+            {{"key", "group-" + n}, {"name", "Group " + n}, {"count", 1},
+             {"members", WebJson::array({"t-" + n})}}));
+        state["torrents"].push_back(WebJson::object(
+            {{"hash", "t-" + n}, {"name", "Torrent " + n}, {"size", i},
+             {"category", "group-" + n},
+             {"tracker", "https://u:p@t.example/announce"}}));
+    }
+    state["singles"] = WebJson::array();
+    state["shows"] = {{"list", WebJson::array()}, {"unrecognized", WebJson::array()}};
+    state["server"] = {{"connection_status", "connected"}};
+    state["totals"] = {{"dl_speed", 123}};
+    return state;
+}
+
+// Review F9 / F10: the same-key replacement in insert_state_cache, and
+// budgets that cannot hold a single entry.
+void test_state_cache_replace_branch_and_tight_budget() {
+    const httplib::Headers identity{{"Accept-Encoding", "identity"}};
+    const std::string all = "/api/state?rid=0";
+    const std::string group = "/api/state?rid=0&view=group";
+    const std::string unchanged = "/api/state?rid=1";
+    const WebJson state = bulk_state(40, 1);
+
+    // Reference bodies and the footprint of each entry alone (cold module,
+    // sequential requests: the differences are the single entries).
+    std::string all_body;
+    std::size_t all_entry = 0;
+    std::size_t group_entry = 0;
+    std::size_t small_entry = 0;
+    {
+        auto reference_model = std::make_shared<CountingStateModel>();
+        reference_model->set_state(state);
+        reference_model->set_state_revision(1);
+        auto reference = make_module(0, "", true, reference_model);
+        all_body = request(*reference, "GET", all, "", identity).body;
+        all_entry = reference->state_cache_bytes_used();
+        CHECK_EQ(request(*reference, "GET", group, "", identity).status, 200);
+        group_entry = reference->state_cache_bytes_used() - all_entry;
+        CHECK_EQ(request(*reference, "GET", unchanged, "", identity).status, 200);
+        small_entry = reference->state_cache_bytes_used() - all_entry - group_entry;
+        CHECK(all_entry > small_entry);
+        CHECK(group_entry > small_entry);
+        CHECK(small_entry > 0);
+    }
+
+    // F9: the port's revision (5) differs from the snapshot's rid (1).  Every
+    // request looks the key up under 5, misses, and inserts under 1, where it
+    // replaces the previous entry of that same key: one node, one footprint,
+    // and a model read per request.
+    {
+        auto mismatch = std::make_shared<CountingStateModel>();
+        mismatch->set_state(state);
+        mismatch->set_state_revision(5);
+        auto web = make_module(0, "", true, mismatch);
+        for (int i = 1; i <= 3; ++i) {
+            const auto reply = request(*web, "GET", all, "", identity);
+            CHECK_EQ(reply.status, 200);
+            CHECK_EQ(reply.body, all_body);
+            CHECK_EQ(mismatch->snapshots.load(), i);
+            CHECK_EQ(web->state_cache_entries(), 1U);
+            CHECK_EQ(web->state_cache_bytes_used(), all_entry);
+        }
+        // Under a budget below the entry that replacement path still leaves
+        // nothing behind.
+        WebRuntimeOptions tight;
+        tight.state_cache_byte_budget = all_entry - 1;
+        auto evicting_model = std::make_shared<CountingStateModel>();
+        evicting_model->set_state(state);
+        evicting_model->set_state_revision(5);
+        auto evicting = make_module(0, "", true, evicting_model, tight);
+        for (int i = 1; i <= 2; ++i) {
+            CHECK_EQ(request(*evicting, "GET", all, "", identity).body, all_body);
+            CHECK_EQ(evicting_model->snapshots.load(), i);
+            CHECK_EQ(evicting->state_cache_entries(), 0U);
+            CHECK_EQ(evicting->state_cache_bytes_used(), 0U);
+        }
+    }
+
+    // F10: a budget that cannot hold one entry.  The entry evicts itself on
+    // insertion, so every request recomputes and nothing is accounted.
+    for (const std::size_t budget : {std::size_t{0}, std::size_t{1}, all_entry - 1}) {
+        WebRuntimeOptions options;
+        options.state_cache_byte_budget = budget;
+        auto model = std::make_shared<CountingStateModel>();
+        model->set_state(state);
+        model->set_state_revision(1);
+        auto web = make_module(0, "", true, model, options);
+        for (int i = 1; i <= 2; ++i) {
+            const auto reply = request(*web, "GET", all, "", identity);
+            CHECK_EQ(reply.status, 200);
+            CHECK_EQ(reply.body, all_body);
+            CHECK_EQ(model->snapshots.load(), i);
+            CHECK_EQ(web->state_cache_entries(), 0U);
+            CHECK_EQ(web->state_cache_bytes_used(), 0U);
+        }
+    }
+
+    // A budget equal to the entry holds it.  The group view does not fit and
+    // evicts it (LRU); the all view evicts the group view in turn.
+    {
+        WebRuntimeOptions options;
+        options.state_cache_byte_budget = all_entry;
+        auto model = std::make_shared<CountingStateModel>();
+        model->set_state(state);
+        model->set_state_revision(1);
+        auto web = make_module(0, "", true, model, options);
+        CHECK_EQ(request(*web, "GET", all, "", identity).body, all_body);
+        CHECK_EQ(request(*web, "GET", all, "", identity).body, all_body);
+        CHECK_EQ(model->snapshots.load(), 1);
+        CHECK_EQ(web->state_cache_entries(), 1U);
+        CHECK_EQ(web->state_cache_bytes_used(), all_entry);
+        CHECK_EQ(request(*web, "GET", group, "", identity).status, 200);
+        CHECK_EQ(model->snapshots.load(), 2);
+        CHECK_EQ(web->state_cache_entries(), 1U);
+        CHECK_EQ(web->state_cache_bytes_used(), group_entry);
+        CHECK_EQ(request(*web, "GET", all, "", identity).body, all_body);
+        CHECK_EQ(model->snapshots.load(), 3);
+        CHECK_EQ(web->state_cache_entries(), 1U);
+        CHECK_EQ(web->state_cache_bytes_used(), all_entry);
+    }
+
+    // A body that fits is still cached after bodies that did not: under a
+    // budget of the unchanged poll's footprint the full bodies never stay,
+    // the poll does and is then served from the cache.
+    {
+        WebRuntimeOptions options;
+        options.state_cache_byte_budget = small_entry;
+        auto model = std::make_shared<CountingStateModel>();
+        model->set_state(state);
+        model->set_state_revision(1);
+        auto web = make_module(0, "", true, model, options);
+        for (int i = 1; i <= 2; ++i) {
+            CHECK_EQ(request(*web, "GET", all, "", identity).body, all_body);
+            CHECK_EQ(model->snapshots.load(), i);
+        }
+        CHECK_EQ(web->state_cache_entries(), 0U);
+        CHECK_EQ(web->state_cache_bytes_used(), 0U);
+        const auto poll = request(*web, "GET", unchanged, "", identity);
+        CHECK_EQ(poll.status, 200);
+        CHECK_EQ(poll.json.value("updated", true), false);
+        CHECK_EQ(model->snapshots.load(), 3);
+        CHECK_EQ(web->state_cache_entries(), 1U);
+        CHECK_EQ(web->state_cache_bytes_used(), small_entry);
+        // (`small` is a macro in the Windows RPC headers: poll, not small.)
+        const auto poll_again = request(*web, "GET", unchanged, "", identity);
+        CHECK_EQ(poll_again.status, 200);
+        CHECK_EQ(poll_again.body, poll.body);
+        CHECK_EQ(response_header(poll_again.headers, "Server-Timing"),
+                 std::string("state;dur=0.000"));
+        CHECK_EQ(model->snapshots.load(), 3);
+    }
+}
+
+// Review F15: a cold cache hit by many requests at once.  state_mutex_ is
+// held across the whole miss, so one generation serves every request; gzip
+// is built outside that lock and mounted once.
+void test_state_cache_concurrent_first_access() {
+    constexpr int kThreads = 16;
+    const std::string path = "/api/state?rid=0";
+    const httplib::Headers identity{{"Accept-Encoding", "identity"}};
+    const httplib::Headers gzip_headers{{"Accept-Encoding", "gzip"}};
+
+    const auto cold_module = [&](const WebJson& state) {
+        auto model = std::make_shared<CountingStateModel>();
+        model->set_state(state);
+        model->set_state_revision(1);
+        return std::make_pair(model, make_module(0, "", true, model));
+    };
+
+    // kThreads requests released together must all get `expected`, with
+    // exactly one model read, one LRU node and `expected_bytes` accounted.
+    const auto race = [&](const WebJson& state, const httplib::Headers& headers,
+                         bool decompress, const std::string& expected,
+                         std::size_t expected_bytes) {
+        auto pair = cold_module(state);
+        std::atomic<int> parked{0};
+        std::atomic<bool> go{false};
+        std::atomic<int> failures{0};
+        std::vector<std::thread> threads;
+        for (int i = 0; i < kThreads; ++i) {
+            threads.emplace_back([&] {
+                parked.fetch_add(1, std::memory_order_seq_cst);
+                // Gate: no request leaves before the main thread lets go.
+                while (!go.load(std::memory_order_seq_cst)) {
+                    std::this_thread::yield();
+                }
+                const auto reply =
+                    request(*pair.second, "GET", path, "", headers, decompress);
+                if (reply.status != 200 || reply.body != expected) {
+                    failures.fetch_add(1);
+                }
+            });
+        }
+        // Unbounded on purpose: every thread parks on the gate before the
+        // release, so a loaded machine only delays the release, it can never
+        // let a thread through early or leave one unscheduled.
+        while (parked.load(std::memory_order_seq_cst) < kThreads) {
+            std::this_thread::yield();
+        }
+        go.store(true, std::memory_order_seq_cst);
+        for (auto& thread : threads) thread.join();
+        CHECK_EQ(failures.load(), 0);
+        CHECK_EQ(pair.first->snapshots.load(), 1);
+        CHECK_EQ(pair.second->state_cache_entries(), 1U);
+        CHECK_EQ(pair.second->state_cache_bytes_used(), expected_bytes);
+    };
+
+    // Plain: reference body and footprint from a sequential cold run.
+    {
+        const WebJson state = bulk_state(1500, 1);
+        auto reference = cold_module(state);
+        const auto plain = request(*reference.second, "GET", path, "", identity);
+        CHECK_EQ(plain.status, 200);
+        const std::size_t plain_entry =
+            reference.second->state_cache_bytes_used();
+        CHECK(plain_entry > 0);
+        CHECK_EQ(reference.second->state_cache_entries(), 1U);
+        CHECK_EQ(reference.first->snapshots.load(), 1);
+        race(state, identity, true, plain.body, plain_entry);
+    }
+
+    // Gzip: every racer accepts gzip, so all of them build a copy outside
+    // the lock and exactly one is mounted next to the raw body.
+    {
+        const WebJson state = bulk_state(400, 1);
+        auto reference = cold_module(state);
+        const auto plain = request(*reference.second, "GET", path, "", identity);
+        CHECK_EQ(plain.status, 200);
+        CHECK(plain.body.size() >= 1024);
+        const std::size_t plain_entry =
+            reference.second->state_cache_bytes_used();
+        const auto compressed =
+            request(*reference.second, "GET", path, "", gzip_headers, false);
+        CHECK_EQ(compressed.status, 200);
+        CHECK_EQ(response_header(compressed.headers, "Content-Encoding"),
+                 std::string("gzip"));
+        const std::size_t gzip_entry =
+            reference.second->state_cache_bytes_used();
+        CHECK(gzip_entry > plain_entry);
+        CHECK_EQ(reference.first->snapshots.load(), 1);
+        race(state, gzip_headers, false, compressed.body, gzip_entry);
+    }
+}
+
+// Read model whose revision never moves (review F17): invalidate_state() is
+// a no-op, so after an invalidation the same request maps to the same cache
+// key again and a fresh body lands under that key.
+class FixedRevisionStateModel final : public StaticWebReadModel {
+public:
+    using StaticWebReadModel::StaticWebReadModel;
+    void invalidate_state() override {}
+};
+
+// Review F17 (the mount check of F2): the gzip built outside the lock is
+// mounted only next to the very body this response sends.  The builder hook
+// acts in that window: it swaps the model's body, invalidates the cache and
+// serves the same path once more, so the same key now holds another body.
+// The stale gzip must not be mounted next to it.
+void test_state_gzip_mount_requires_same_body() {
+    const std::string path = "/api/state?rid=0";
+    const httplib::Headers identity{{"Accept-Encoding", "identity"}};
+    const httplib::Headers gzip_headers{{"Accept-Encoding", "gzip"}};
+    const WebJson first = bulk_state(40, 1);
+    const WebJson second = bulk_state(60, 1);
+
+    struct Reference {
+        std::string body;
+        std::string etag;
+        std::size_t entry = 0;
+    };
+    // Each body on its own cold module: the text, its ETag, its footprint.
+    const auto reference_of = [&](const WebJson& state) {
+        auto reference_model = std::make_shared<FixedRevisionStateModel>(state);
+        reference_model->set_state_revision(1);
+        auto reference_web = make_module(0, "", true, reference_model);
+        const auto reply = request(*reference_web, "GET", path, "", identity);
+        CHECK_EQ(reply.status, 200);
+        CHECK(reply.body.size() >= 1024);
+        Reference reference;
+        reference.body = reply.body;
+        reference.etag = response_header(reply.headers, "ETag");
+        reference.entry = reference_web->state_cache_bytes_used();
+        CHECK(reference.entry > 0);
+        return reference;
+    };
+    const Reference first_reference = reference_of(first);
+    const Reference second_reference = reference_of(second);
+    CHECK(first_reference.body != second_reference.body);
+
+    auto model = std::make_shared<FixedRevisionStateModel>(first);
+    model->set_state_revision(1);
+    std::atomic<bool> swap_pending{true};
+    std::atomic<int> builds{0};
+    std::atomic<int> swapped_status{0};
+    std::string swapped_body;
+    auto* model_raw = model.get();
+    WebuiModule* mounted = nullptr;  // the module under test, set once up
+    WebRuntimeOptions options;
+    options.gzip_builder = [&](const std::string& raw) {
+        builds.fetch_add(1);
+        if (swap_pending.exchange(false)) {
+            // On the request's server thread, outside state_mutex_: the entry
+            // this gzip belongs to goes away and the same key is refilled by
+            // another server thread before the build returns.
+            model_raw->set_state(second);
+            mounted->invalidate_read_model();
+            const auto refill = request(*mounted, "GET", path, "", identity);
+            swapped_status.store(refill.status);
+            swapped_body = refill.body;
+        }
+        return auto_qb::webui::gzip_store(raw);
+    };
+    auto web = make_module(0, "", true, model, options);
+    mounted = web.get();
+
+    const auto stale = request(*web, "GET", path, "", gzip_headers, false);
+    CHECK_EQ(stale.status, 200);
+    CHECK_EQ(response_header(stale.headers, "Content-Encoding"),
+             std::string("gzip"));
+    CHECK_EQ(builds.load(), 1);
+    CHECK_EQ(swapped_status.load(), 200);
+    CHECK_EQ(swapped_body, second_reference.body);
+    // The response that built the gzip stays self-consistent: old gzip under
+    // the old body's ETag.
+    CHECK_EQ(response_header(stale.headers, "ETag"), first_reference.etag);
+    CHECK_EQ(gzip_decompress(stale.body), first_reference.body);
+    // The stale gzip was not mounted: the key holds the new body alone, and
+    // the next gzip request gets that body under its own ETag.
+    CHECK_EQ(web->state_cache_entries(), 1U);
+    CHECK_EQ(web->state_cache_bytes_used(), second_reference.entry);
+    const auto fresh = request(*web, "GET", path, "", gzip_headers, false);
+    CHECK_EQ(fresh.status, 200);
+    CHECK_EQ(response_header(fresh.headers, "ETag"), second_reference.etag);
+    CHECK_EQ(gzip_decompress(fresh.body), second_reference.body);
+    CHECK_EQ(web->state_cache_entries(), 1U);
+    CHECK_EQ(builds.load(), 2);
 }
 
 void test_log_err_schema_preview_and_static_files() {
@@ -2384,6 +3636,12 @@ int main() {
     test_event_bus_backpressure_and_subscriber_cleanup();
     test_ticket_ttl_quota_and_credential_fallback();
     test_state_rid_view_delta_cache_gzip_and_validation();
+    test_state_body_writer_matches_dom_path();
+    test_state_typed_model_takes_writer_and_falls_back();
+    test_state_cache_etag_budget_and_304_gzip();
+    test_state_cache_replace_branch_and_tight_budget();
+    test_state_cache_concurrent_first_access();
+    test_state_gzip_mount_requires_same_body();
     test_readonly_parity_routes();
     test_registered_route_matrix();
     test_log_err_schema_preview_and_static_files();

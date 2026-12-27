@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ 单测共用固定临时目录且开头就 remove_all: 同机两个 ctest 实例并行会互删状态 · test · 计划外问题</title>
+<meta name="issue-slug" content="cpp-unit-tests-shared-fixed-temp-dir">
+<meta name="issue-stamp" content="26-12-27-0959">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="cpp-unit-tests-shared-fixed-temp-dir">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-27-0959-cpp-unit-tests-shared-fixed-temp-dir.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ 单测共用固定临时目录且开头就 remove_all: 同机两个 ctest 实例并行会互删状态">
+<meta name="issue-summary" content="test_invariants.cpp 等用例把状态写到 TEMP 下固定名字的目录, 进入用例先 remove_all; 粗数 C++ 单测里不带唯一化的 temp_directory_path 用法有 26 处. 多克隆并行各跑一份 ctest 时会互删对方状态, 并行 16 个实例时复现 ledger.load 与 read_text_file 断言失败">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>C++ 单测共用固定临时目录且开头就 remove_all: 同机两个 ctest 实例并行会互删状态</h1>
+<p class="lede">test_invariants.cpp 等用例把状态写到 TEMP 下固定名字的目录, 进入用例先 remove_all; 粗数 C++ 单测里不带唯一化的 temp_directory_path 用法有 26 处. 多克隆并行各跑一份 ctest 时会互删对方状态, 并行 16 个实例时复现 ledger.load 与 read_text_file 断言失败</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-27-0959-test-cpp-unit-tests-shared-fixed-temp-dir</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-27 09:59</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>做 cpp-acceptance-perf 批次 2 的评审修复时，实施子智能体为了验证 <code>test_invariants</code> 的起跑握手改动，在同一台机器上并行跑 16 个 <code>test_invariants.exe</code> 实例，出现与握手无关的断言失败。原因是用例把状态写到临时目录下固定名字的路径，进入用例先 <code>remove_all</code>，两个实例同时跑会互删对方的状态。</p>
+  <p>本仓库的协作方式是多克隆并行，两个克隆同时各跑一份 ctest 就会撞上。顺序跑不受影响。未修，入池。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 1) 用例写法 —— src-cpp/tests/unit/test_invariants.cpp:92-94（主会话 2026-12-27 09:59 grep 取证）
+92:        std::filesystem::temp_directory_path() / "auto_qb_invariant_state";
+94:    std::filesystem::remove_all(base, ec);
+# 同文件 132、139、156、163 行各有同样的 remove_all(base, ec)
+
+# 2) 并行 16 个 test_invariants.exe 实例时的失败原文（实施子智能体 2026-12-27 取证，转述自其报告）
+[FAIL] ...\test_invariants.cpp:114: ledger.load()
+[FAIL] ...\test_invariants.cpp:118: auto_qb::platform::read_text_file(rules_path) == rules_before
+
+# 3) 规模 —— 主会话粗数（grep temp_directory_path() 且行内不含 unique/random/getpid/GetCurrentProcessId）
+src-cpp/tests/unit/*.cpp 命中 26 处</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>同一台机器上同一时刻有两个实例跑同一份 C++ 单测（两个克隆同时跑 ctest，或同一克隆里并行跑同一用例）。</td></tr>
+    <tr><td>影响范围</td><td>所有把状态写到固定路径临时目录的 C++ 单测（粗数 26 处用 <code>temp_directory_path()</code>，未逐个核对是否唯一化）。后果是随机的断言失败，看起来像环境抖动。</td></tr>
+    <tr><td>严重度</td><td>中。只在并行跑时出现，但本仓库是多克隆并行开发，误判成环境问题的代价高。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>src-cpp/tests/unit/test_invariants.cpp:92-94</code>（取证 2026-12-27 09:59）· 固定临时目录与 <code>remove_all</code> · grep <code>auto_qb_invariant_state</code></li>
+    <li><code>src-cpp/tests/unit/*.cpp</code>（同上）· 同类写法 · grep <code>temp_directory_path()</code>，重点看路径里拼了固定名字的</li>
+    <li>Python 侧的仓库单点（对照用）· <code>tests/unit/_tmp_bootstrap.py</code> · 见 AGENTS.md 关于测试 TMPDIR 的说明</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">机制读码可见：目录名固定、不含量程唯一的成分（进程号、随机后缀），用例开头无条件清空。并行时一个实例的清空或写入会覆盖或删掉另一个实例正在用的文件。26 处里每一处是否都属于这种情况未逐个核对。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <ul>
+    <li>候选 A：抽一个测试夹具（<code>src-cpp/tests/test_framework.hpp</code> 里加一个临时目录助手），每个用例拿到带进程号加随机后缀的独立目录，析构时清理；逐个把固定路径换掉。改动面大，但一次根治。</li>
+    <li>候选 B：ctest 层面把会撞目录的用例标成串行资源（<code>FIXTURES_SETUP</code> 或 <code>RUN_SERIAL</code>），只解决同一构建目录内的并发，解决不了两个克隆同时跑。</li>
+  </ul>
+  <p>未定。倾向 A，因为多克隆并行是本仓库的常态。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-27 09:59 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-27-0959-test-cpp-unit-tests-shared-fixed-temp-dir.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

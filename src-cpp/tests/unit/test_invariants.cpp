@@ -1,6 +1,7 @@
 #include "test_framework.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -857,6 +858,19 @@ void test_store_snapshot_cross_thread_read_during_write() {
             reads.fetch_add(1, std::memory_order_relaxed);
         }
     });
+
+    // Start handshake: do not write until the reader has completed one full round. Without
+    // it, a heavily loaded machine can leave the new thread unscheduled until all 300 write
+    // rounds are over, and the final "reads > 0" assertion would then fail on thread timing
+    // rather than on the store. The wait is bounded; a timeout is reported, never skipped.
+    const auto start_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (reads.load(std::memory_order_relaxed) < 1 && std::chrono::steady_clock::now() < start_deadline) {
+        std::this_thread::yield();
+    }
+    if (reads.load(std::memory_order_relaxed) == 0) {
+        std::cerr << "[invariants] cross-thread reader got no CPU within 30s before the write loop\n";
+    }
+    CHECK(reads.load(std::memory_order_relaxed) > 0);
 
     for (int round = 0; round < 300; ++round) {
         const std::string id = "k" + std::to_string(round % 100);

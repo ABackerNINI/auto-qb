@@ -20,6 +20,7 @@
 #include "auto_qb/contracts/stages.hpp"
 #include "auto_qb/contracts/web_http_port.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
+#include "auto_qb/webui/state_body.hpp"
 #include "auto_qb/webui/state_protocol.hpp"
 
 namespace auto_qb::contracts {
@@ -43,6 +44,15 @@ struct WebRuntimeOptions {
     bool relocate_enabled = false;
     contracts::WebJson ctx_menu;
     std::function<double()> monotonic_clock;
+    // /api/state body cache ceiling in bytes (plan cpp-acceptance-perf B2):
+    // the sum of raw + gzip buffer capacities held by the cache.  Least
+    // recently used entries are evicted above it.  Production keeps the 32 MiB
+    // default; tests lower it to exercise eviction.
+    std::size_t state_cache_byte_budget = 32ULL * 1024 * 1024;
+    // Builds the gzip body of a cached /api/state entry (lazy gzip).  It runs
+    // outside the cache lock; production keeps gzip_store.  Tests inject a
+    // hook to act in that window, between the build and its mount.
+    std::function<std::string(const std::string&)> gzip_builder = gzip_store;
 
     // Diagnostics and read-only configuration endpoints.  Production may
     // inject file/error sources; tests inject deterministic fixtures.
@@ -202,6 +212,10 @@ public:
     std::size_t event_subscriber_count() const {
         return events_.subscriber_count();
     }
+    // Bytes currently held by the /api/state body cache (raw + gzip buffers),
+    // and the number of cached bodies (one LRU node each).
+    std::size_t state_cache_bytes_used();
+    std::size_t state_cache_entries();
 
     void publish_event(const std::string& type,
                        const contracts::WebJson& payload);
@@ -313,18 +327,30 @@ private:
         }
     };
 
+    // One cached /api/state body (plan cpp-acceptance-perf B2).  Bodies are
+    // shared immutable strings: a cache hit copies pointers only and
+    // HttpResponse.body copies once on the way out.  gzip is built lazily on
+    // the first request that accepts gzip (bodies of 1024 bytes or more) and
+    // shared from then on; null before that.
     struct StateCacheEntry {
-        std::string raw;
-        std::string gzip;
+        std::shared_ptr<const std::string> raw;
+        std::shared_ptr<const std::string> gzip;
         std::string etag;
+        std::list<StateCacheKey>::iterator lru;  // this entry's node in state_lru_
     };
 
     std::mutex state_mutex_;
     std::map<StateCacheKey, StateCacheEntry> state_cache_;
-    std::list<StateCacheKey> state_lru_;
+    std::list<StateCacheKey> state_lru_;  // front = most recently used
+    std::size_t state_cache_bytes_ = 0;   // sum of state_entry_bytes() over the map
     std::unique_ptr<StateDeltaTracker> state_tracker_;
     std::int64_t cached_state_revision_ = -1;
-    static constexpr std::size_t kStateCacheMaxEntries = 16;
+
+    // /api/state body cache bookkeeping; every helper takes state_mutex_ held.
+    static std::size_t state_entry_bytes(const StateCacheEntry& entry);
+    void touch_state_cache(std::map<StateCacheKey, StateCacheEntry>::iterator it);
+    void insert_state_cache(const StateCacheKey& key, StateCacheEntry entry);
+    void clear_state_cache();
 };
 
 }  // namespace auto_qb::webui

@@ -1,0 +1,25 @@
+id: "test-full-reuse-mask-repo-wide-scan-guards"
+class: "testing"
+title: "test.full 复用凭据掩盖全库扫描型守卫: 指纹不含 src-cpp 等面, 新增 py 让扫描类用例必红却报绿"
+triggers:
+  - "指纹复用"
+  - "复用指纹"
+  - "CACHE_SURFACE"
+  - "gate reuse"
+  - "free_port"
+  - "单点守卫"
+  - "全库扫描"
+  - "src-cpp"
+tags:
+  - python
+  - cache
+  - false-signal
+  - pytest
+trigger: "只改了 src-cpp/ 这类指纹面之外的文件（或在那里新增了 .py）就收尾，test.full 报「复用指纹」绿。但 Python 里有全仓库 rglob 扫源码的守卫型用例（单点实现、禁抄、禁裸命令这类），它们读得到指纹面之外的文件。"
+diagnose: "先看 .commands/test/scripts/test_full_reason.py 的 CACHE_SURFACE（2026-12-27 取证：src/*、tests/*、pyproject.toml、uv.lock、conftest.py、scripts/*、.commands/test/*、.commands/conftest.py），复用凭据只认这些面。再 grep tests/ 里的 rglob 用例，看扫描范围是否超出 CACHE_SURFACE。实证：tests/unit/test_free_port.py::test_free_port_single_source 全库扫 def free_port，批次 0 新增的 src-cpp/tools/webui_snapshot_fixtures.py 自带一份；批次 0 和批次 1 收尾都报绿（复用指纹），批次 2 真跑才红。"
+fix: "在指纹面之外新增或修改 .py 之后，收尾加 --no-gate-reuse 强制真跑一次 test.full 再报绿；报「复用绿」时写明没有真跑。不要为了过门去改守卫用例的扫描范围。根治方向见 memory-bank/issues/26-12-27-0823-bug-test-full-reuse-fingerprint-misses-src-cpp-scan-guards.html。"
+guard: null
+no_guard_reason: "守阵要靠真跑全量闸门做对照，成本高；先由收尾规程兜底（指纹面之外改了 py 就强制真跑），是否下沉为守阵随 issue 修复时定"
+recurrence_log: []
+notes: "来源：cpp-acceptance-perf 批次 2（2026-12-27）收尾，test.full 首次真跑即红，之前两批的绿都是复用凭据。"
+status: open

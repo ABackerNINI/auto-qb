@@ -614,6 +614,10 @@ int report_config_error(const config_runtime::ConfigLoadResult& result) {
     return 1;
 }
 
+// DOM projections of one store snapshot (defined after torrent_to_web_json).
+contracts::WebJson snapshot_groups(const contracts::Snapshot& records);
+contracts::WebJson snapshot_torrents(const contracts::Snapshot& records);
+
 class AppWebReadModel final : public contracts::WebReadModelPort {
 public:
     AppWebReadModel(std::string config_path,
@@ -635,16 +639,73 @@ public:
         local_invalidation_.fetch_add(1, std::memory_order_relaxed);
     }
 
+    // One request, one store snapshot (review F4): the count, groups and
+    // torrents of the DOM are derived from the same published snapshot that
+    // is handed out with it, so the delta tracker's baseline (still the DOM
+    // rows until batch 5) and the rows the direct writer serializes are the
+    // same generation.  DOM-only deps publish no typed rows.
+    contracts::WebStateView state_view() override {
+        auto rows = pinned_rows();
+        return {build_snapshot(rows.get()), std::move(rows)};
+    }
+
     contracts::WebJson state_snapshot() override {
+        return build_snapshot(pinned_rows().get());
+    }
+
+    contracts::WebJson public_config() override {
+        contracts::WebJson response;
+        response["web"]["skip_local_verify"] =
+            config_ ? config_->web.skip_local_verify : false;
+        return response;
+    }
+
+    contracts::WebJson config_tree() override {
+        try {
+            contracts::WebJson tree = platform::parse_yaml_file(config_path_);
+            mask_sensitive_config(tree);
+            return tree;
+        } catch (const std::exception& error) {
+            contracts::WebJson response;
+            response["error"] = error.what();
+            response["read_error"] = error.what();
+            return response;
+        }
+    }
+
+    contracts::WebJson system_info() override {
+        contracts::WebJson info;
+        info["version"] = kVersion;
+        info["state_file"] = config_ ? config_->runtime->state_file : "";
+        info["data_dir"] = config_ ? config_->runtime->data_dir : "";
+        info["main_tick"] = config_ ? config_->runtime->main_tick : 0.0;
+        return info;
+    }
+
+private:
+    // One store snapshot per read; nullptr for DOM-only deps.
+    std::shared_ptr<const contracts::Snapshot> pinned_rows() {
+        return deps_.store_snapshot ? deps_.store_snapshot() : nullptr;
+    }
+
+    // With a pinned store snapshot the count, groups and torrents come from
+    // it (the same generation as the rows handed to the direct writer);
+    // DOM-only deps fall back to their function hooks.
+    contracts::WebJson build_snapshot(const contracts::Snapshot* records) {
         const std::size_t torrent_count =
-            deps_.torrent_count ? deps_.torrent_count() : 0;
+            records ? records->size()
+                    : (deps_.torrent_count ? deps_.torrent_count() : 0);
         const std::int64_t search_rev = state_revision();
         contracts::WebJson groups =
-            deps_.groups ? deps_.groups() : contracts::WebJson::array();
+            records ? snapshot_groups(*records)
+                    : (deps_.groups ? deps_.groups()
+                                    : contracts::WebJson::array());
         if (!groups.is_array()) groups = contracts::WebJson::array();
 
         contracts::WebJson torrents =
-            deps_.torrents ? deps_.torrents() : contracts::WebJson::array();
+            records ? snapshot_torrents(*records)
+                    : (deps_.torrents ? deps_.torrents()
+                                      : contracts::WebJson::array());
         if (!torrents.is_array()) torrents = contracts::WebJson::array();
         long long paused_count = 0;
         for (const contracts::WebJson& torrent : torrents) {
@@ -690,36 +751,6 @@ public:
         return response;
     }
 
-    contracts::WebJson public_config() override {
-        contracts::WebJson response;
-        response["web"]["skip_local_verify"] =
-            config_ ? config_->web.skip_local_verify : false;
-        return response;
-    }
-
-    contracts::WebJson config_tree() override {
-        try {
-            contracts::WebJson tree = platform::parse_yaml_file(config_path_);
-            mask_sensitive_config(tree);
-            return tree;
-        } catch (const std::exception& error) {
-            contracts::WebJson response;
-            response["error"] = error.what();
-            response["read_error"] = error.what();
-            return response;
-        }
-    }
-
-    contracts::WebJson system_info() override {
-        contracts::WebJson info;
-        info["version"] = kVersion;
-        info["state_file"] = config_ ? config_->runtime->state_file : "";
-        info["data_dir"] = config_ ? config_->runtime->data_dir : "";
-        info["main_tick"] = config_ ? config_->runtime->main_tick : 0.0;
-        return info;
-    }
-
-private:
     std::atomic<std::int64_t> local_invalidation_{0};
 
     std::string config_path_;
@@ -789,55 +820,56 @@ contracts::WebJson torrent_to_web_json(const contracts::Torrent& torrent) {
     return item;
 }
 
+// groups of one store snapshot: by non-empty category, std::map byte order,
+// members in snapshot (id ascending) order.
+contracts::WebJson snapshot_groups(const contracts::Snapshot& records) {
+    std::map<std::string, std::vector<std::string>> member_hashes;
+    for (const auto& torrent : records) {
+        if (!torrent.category.empty()) {
+            member_hashes[torrent.category].push_back(torrent.id);
+        }
+    }
+    contracts::WebJson groups = contracts::WebJson::array();
+    for (const auto& [name, ids] : member_hashes) {
+        contracts::WebJson members = contracts::WebJson::array();
+        for (const std::string& hash : ids) {
+            members.push_back(hash);
+        }
+
+        contracts::WebJson item;
+        // C++ currently groups by qB category.  key is therefore the
+        // category fallback, not Python's normalized group fingerprint.
+        item["key"] = name;
+        item["name"] = name;
+        item["category"] = name;
+        item["count"] = static_cast<int>(ids.size());
+        item["members"] = std::move(members);
+        // Retained as the C++ count alias; Python's hash list is members.
+        item["torrents"] = static_cast<int>(ids.size());
+        groups.push_back(std::move(item));
+    }
+    return groups;
+}
+
+// torrents of one store snapshot, in snapshot (id ascending) order.
+contracts::WebJson snapshot_torrents(const contracts::Snapshot& records) {
+    contracts::WebJson rows = contracts::WebJson::array();
+    for (const auto& torrent : records) {
+        rows.push_back(torrent_to_web_json(torrent));
+    }
+    return rows;
+}
+
 AppWebReadModelDeps make_store_deps(
     torrent_store::TorrentStore& store,
     sync_pipeline::SyncPipeline& sync) {
     AppWebReadModelDeps deps;
-    deps.torrent_count = [&store] {
-        return store.snapshot() ? store.snapshot()->size() : std::size_t{0};
-    };
+    // One store snapshot per read: the read model derives the count and the
+    // groups/torrents DOM from it (snapshot_groups / snapshot_torrents) and
+    // hands the same snapshot to /api/state, so the torrent_count/groups/
+    // torrents hooks are not wired here.
     deps.search_revision = [&sync] { return sync.rid(); };
-    deps.groups = [&store]() -> contracts::WebJson {
-        std::map<std::string, std::size_t> counts;
-        std::map<std::string, std::vector<std::string>> member_hashes;
-        if (const auto records = store.snapshot()) {
-            for (const auto& torrent : *records) {
-                if (!torrent.category.empty()) {
-                    ++counts[torrent.category];
-                    member_hashes[torrent.category].push_back(torrent.id);
-                }
-            }
-        }
-        contracts::WebJson groups = contracts::WebJson::array();
-        for (const auto& [name, count] : counts) {
-            contracts::WebJson members = contracts::WebJson::array();
-            for (const std::string& hash : member_hashes[name]) {
-                members.push_back(hash);
-            }
-
-            contracts::WebJson item;
-            // C++ currently groups by qB category.  key is therefore the
-            // category fallback, not Python's normalized group fingerprint.
-            item["key"] = name;
-            item["name"] = name;
-            item["category"] = name;
-            item["count"] = static_cast<int>(count);
-            item["members"] = std::move(members);
-            // Retained as the C++ count alias; Python's hash list is members.
-            item["torrents"] = static_cast<int>(count);
-            groups.push_back(std::move(item));
-        }
-        return groups;
-    };
-    deps.torrents = [&store]() -> contracts::WebJson {
-        contracts::WebJson rows = contracts::WebJson::array();
-        if (const auto records = store.snapshot()) {
-            for (const auto& torrent : *records) {
-                rows.push_back(torrent_to_web_json(torrent));
-            }
-        }
-        return rows;
-    };
+    deps.store_snapshot = [&store] { return store.snapshot(); };
     deps.category_definitions = [&store]() -> contracts::WebJson {
         contracts::WebJson categories = contracts::WebJson::object();
         const std::map<std::string, std::string> paths =

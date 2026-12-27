@@ -1,6 +1,9 @@
 #include "auto_qb/webui/state_protocol.hpp"
 
+#include "state_redaction.hpp"
+
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <cstdint>
@@ -64,47 +67,17 @@ WebJson normalized_shows(const WebJson& snapshot) {
     return shows;
 }
 
-std::string url_userinfo_redacted(const std::string& value) {
-    static const std::string marker = "://";
-    const auto scheme = value.find(marker);
-    if (scheme == std::string::npos) return value;
-    const auto authority = scheme + marker.size();
-    const auto end = value.find_first_of("/?#", authority);
-    const std::size_t authority_end =
-        end == std::string::npos ? value.size() : end;
-    const auto at = value.find('@', authority);
-    if (at == std::string::npos || at >= authority_end ||
-        at <= authority) {
-        return value;
-    }
-    if (value.compare(authority, at - authority, "***") == 0) return value;
-    return value.substr(0, authority) + "***" + value.substr(at);
-}
-
-bool is_sensitive_key(const std::string& lower_key) {
-    static const std::vector<std::string> parts = {
-        "password", "passwd", "passkey", "token", "secret", "cookie",
-        "authkey", "api_key", "authorization"};
-    for (const auto& part : parts) {
-        if (lower_key.find(part) != std::string::npos) return true;
-    }
-    return false;
-}
-
+// The rule itself lives in state_redaction.hpp so the DOM path and the direct
+// writer (state_body_writer.cpp) mask the same bytes.
 void redact_node(WebJson& node) {
     if (node.is_object()) {
         for (auto it = node.begin(); it != node.end(); ++it) {
-            const std::string key = lower_copy(it.key());
             if (it->is_string()) {
-                const std::string value = it->get<std::string>();
-                if (is_sensitive_key(key)) {
-                    if (!value.empty() && value != "********") *it = "********";
-                } else if (value.find("://") != std::string::npos &&
-                           value.find('@') != std::string::npos) {
-                    *it = url_userinfo_redacted(value);
-                } else {
-                    redact_node(*it);
-                }
+                std::string masked;
+                const std::string& value = it->get_ref<const std::string&>();
+                const std::string_view result =
+                    state_redaction::mask_member(it.key(), value, masked);
+                if (result.data() != value.data()) *it = masked;
             } else {
                 redact_node(*it);
             }
@@ -243,25 +216,27 @@ bool accepts_gzip(const std::string& header) {
 
 namespace {
 
-std::uint32_t crc32_table[256];
-bool crc_initialized = false;
-
-void init_crc32() {
+// CRC-32 (IEEE 802.3, reflected) lookup table, built at compile time:
+// gzip_store now runs outside state_mutex_ (lazy gzip, batch 2), so the
+// table must not have a lazy runtime initializer (review F3).
+constexpr std::array<std::uint32_t, 256> make_crc32_table() {
+    std::array<std::uint32_t, 256> table{};
     for (std::uint32_t i = 0; i < 256; ++i) {
         std::uint32_t crc = i;
         for (int bit = 0; bit < 8; ++bit) {
             crc = (crc & 1U) ? (0xEDB88320U ^ (crc >> 1)) : (crc >> 1);
         }
-        crc32_table[i] = crc;
+        table[i] = crc;
     }
-    crc_initialized = true;
+    return table;
 }
 
+constexpr std::array<std::uint32_t, 256> kCRC32Table = make_crc32_table();
+
 std::uint32_t crc32(const std::string& data) {
-    if (!crc_initialized) init_crc32();
     std::uint32_t crc = 0xFFFFFFFFU;
     for (unsigned char byte : data) {
-        crc = crc32_table[(crc ^ byte) & 0xFFU] ^ (crc >> 8);
+        crc = kCRC32Table[(crc ^ byte) & 0xFFU] ^ (crc >> 8);
     }
     return crc ^ 0xFFFFFFFFU;
 }
@@ -385,6 +360,22 @@ WebJson build_state_status(const WebJson& snapshot,
 
 void redact_state_secrets(WebJson& node) {
     redact_node(node);
+}
+
+contracts::WebJson build_state_response(
+    const WebJson& snapshot,
+    const WebJson& group_state,
+    const std::string& application_version) {
+    WebJson response = snapshot;
+    response["status"] = build_state_status(snapshot, application_version);
+    for (const char* domain_key : {"groups", "torrents", "singles", "shows"}) {
+        response.erase(domain_key);
+    }
+    for (auto it = group_state.begin(); it != group_state.end(); ++it) {
+        response[it.key()] = it.value();
+    }
+    redact_state_secrets(response);
+    return response;
 }
 
 StateDeltaTracker::StateDeltaTracker(std::size_t max_generations)
@@ -579,7 +570,8 @@ WebJson StateDeltaTracker::patch_row(
 WebJson StateDeltaTracker::apply(std::int64_t revision,
                                  const WebJson& snapshot,
                                  const std::string& view,
-                                 std::int64_t requested_rid) {
+                                 std::int64_t requested_rid,
+                                 bool include_full_arrays) {
     if (current_revision_ == -1 || revision < current_revision_) {
         reset(revision, snapshot);
     } else if (revision > current_revision_) {
@@ -635,6 +627,10 @@ WebJson StateDeltaTracker::apply(std::int64_t revision,
 
     if (!can_delta) {
         result["full"] = true;
+        // With include_full_arrays = false the caller serializes the selected
+        // arrays itself (direct writer, typed rows); copying the DOM arrays
+        // here would only be thrown away.
+        if (!include_full_arrays) return result;
         const auto keys = selected_keys(view);
         for (const auto& key : keys) {
             if (key == "groups") {

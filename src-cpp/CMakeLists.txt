@@ -23,6 +23,7 @@ find_package(CLI11 CONFIG REQUIRED)
 find_package(ryml CONFIG REQUIRED)
 find_package(httplib CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(simdjson CONFIG REQUIRED)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
 add_library(auto_qb_compile_options INTERFACE)
@@ -119,7 +120,13 @@ foreach(mod IN ITEMS tracker maintenance ops grouping relocate traffic_monitor s
     target_link_libraries(auto_qb_${mod} PUBLIC auto_qb_contracts)
 endforeach()
 target_sources(auto_qb_webui PRIVATE
-    modules/webui/src/state_protocol.cpp)
+    modules/webui/src/state_protocol.cpp
+    # /api/state direct writer: the only translation unit that includes the
+    # amalgamated simdjson header (plan cpp-acceptance-perf, batch 2).
+    modules/webui/src/state_body_writer.cpp)
+# simdjson::simdjson carries the amalgamated header and the Windows dll-import switch;
+# runtime DLLs next to the exe come from auto_qb_copy_runtime_dlls below.
+target_link_libraries(auto_qb_webui PUBLIC simdjson::simdjson)
 if(EXISTS "${CMAKE_SOURCE_DIR}/../src/auto_qb/webui/static")
     target_compile_definitions(
         auto_qb_webui PUBLIC

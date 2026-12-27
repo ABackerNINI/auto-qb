@@ -30,7 +30,6 @@ import hashlib
 import json
 import os
 import secrets
-import socket
 import subprocess
 import sys
 import tempfile
@@ -41,6 +40,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# Web port allocation goes through the repository single source
+# (tests/unit/_test_ports.py: bind + rebind self-check).  A private copy of
+# free_port here trips tests/unit/test_free_port.py::test_free_port_single_source.
+sys.path.insert(0, str(REPO_ROOT / "tests" / "unit"))
+import _test_ports as test_ports  # noqa: E402
+
 DEFAULT_FIXTURES = REPO_ROOT / "src-cpp" / "tests" / "fixtures" / "webui_snapshots"
 VERSION_PLACEHOLDER = "<VERSION>"
 
@@ -257,14 +262,6 @@ class FakeQb:
         self.thread.join(timeout=5)
 
 
-def free_port() -> int:
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    port = sock.getsockname()[1]
-    sock.close()
-    return port
-
-
 def http_get(url: str, timeout: float = 10.0, token: str = ""):
     request = urllib.request.Request(url)
     if token:
@@ -317,7 +314,7 @@ def capture_scenario(exe: Path, scenario: dict) -> dict[str, dict]:
     captured: dict[str, dict] = {}
     with FakeQb(payload) as qb, tempfile.TemporaryDirectory(prefix="aqb-fix-") as tmp:
         work = Path(tmp)
-        web_port = free_port()
+        web_port = test_ports.free_port()
         token = secrets.token_urlsafe(24)
         cfg = work / "config.yml"
         cfg.write_text(config_text(qb.port, web_port, work / "data", token), encoding="utf-8")

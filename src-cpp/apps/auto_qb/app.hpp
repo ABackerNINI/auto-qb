@@ -60,6 +60,13 @@ struct AppWebReadModelDeps {
     std::function<contracts::WebJson()> category_definitions;
     std::function<contracts::WebJson()> tag_definitions;
     std::function<contracts::WebJson()> speed_mode;
+    // Typed store rows behind the snapshot's `torrents`/`groups` (plan
+    // cpp-acceptance-perf B1).  When set, every read takes one store
+    // snapshot, derives `torrent_count`/`groups`/`torrents` from it (those
+    // three hooks are then not consulted) and hands it out together with the
+    // DOM.  Leave empty for DOM-only deps: the read model then publishes no
+    // typed rows and /api/state takes the DOM path.
+    std::function<std::shared_ptr<const contracts::Snapshot>()> store_snapshot;
 };
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(

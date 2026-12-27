@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>test.full 复用凭据的指纹不含 src-cpp 面: 全库扫描型守卫因 src-cpp 新增 py 必红, 却被「复用指纹」报绿 · bug · 计划外问题</title>
+<meta name="issue-slug" content="test-full-reuse-fingerprint-misses-src-cpp-scan-guards">
+<meta name="issue-stamp" content="26-12-27-0823">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="test-full-reuse-fingerprint-misses-src-cpp-scan-guards">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-27-0823-test-full-reuse-fingerprint-misses-src-cpp-scan-guards.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="test.full 复用凭据的指纹不含 src-cpp 面: 全库扫描型守卫因 src-cpp 新增 py 必红, 却被「复用指纹」报绿">
+<meta name="issue-summary" content="CACHE_SURFACE 只覆盖 src、tests、scripts、.commands/test 等面, src-cpp 下的 py 不进指纹; test_free_port_single_source 全库 rglob 扫 def free_port, 批次 0 新增的 src-cpp/tools/webui_snapshot_fixtures.py 自带一份, 真跑必红, 但 test.full 连续两批复用指纹报绿, 直到批次 2 真跑才暴露">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>test.full 复用凭据的指纹不含 src-cpp 面: 全库扫描型守卫因 src-cpp 新增 py 必红, 却被「复用指纹」报绿</h1>
+<p class="lede">CACHE_SURFACE 只覆盖 src、tests、scripts、.commands/test 等面, src-cpp 下的 py 不进指纹; test_free_port_single_source 全库 rglob 扫 def free_port, 批次 0 新增的 src-cpp/tools/webui_snapshot_fixtures.py 自带一份, 真跑必红, 但 test.full 连续两批复用指纹报绿, 直到批次 2 真跑才暴露</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-27-0823-bug-test-full-reuse-fingerprint-misses-src-cpp-scan-guards</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-27 08:23</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>做 cpp-acceptance-perf 计划批次 2（state-body）收尾时，<code>commands run test.full</code> 首次真跑即红，挂 <code>tests/unit/test_free_port.py::test_free_port_single_source</code>。该用例全库 <code>rglob("*.py")</code> 扫 <code>def free_port(</code>；批次 0 新增的 <code>src-cpp/tools/webui_snapshot_fixtures.py</code> 自带一份私有实现，从那时起真跑必红。但批次 0 与批次 1 的收尾只改了 <code>src-cpp/</code>，<code>test.full</code> 命中复用凭据（结果行写「复用指纹」）没有真跑，于是连续两批报绿。</p>
+  <p>那条私有实现已在批次 2 内改为引用 <code>tests/unit/_test_ports.py</code>（只动端口分配，比对逻辑与夹具没动）。本条入池的是「复用机制会掩盖这类红」的缺口，未修。与平台无关。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-27 08:23，HEAD 73c2765c9 加批次 2 工作树
+# 1) 复用凭据的输入面 —— .commands/test/scripts/test_full_reason.py:65-68
+CACHE_SURFACE = (
+    "src/*", "tests/*", "pyproject.toml", "uv.lock", "conftest.py",
+    "scripts/*", ".commands/test/*", ".commands/conftest.py",
+)
+
+# 2) 全库扫描的守卫 —— tests/unit/test_free_port.py:32-46（节选）
+def test_free_port_single_source():
+    """_free_port/free_port 定义全仓库唯一(tests/_test_ports.py), 别处不得复制实现。"""
+    ...
+    for p in REPO.rglob("*.py"):
+        ...
+    assert not offenders, f"端口实现散落: {offenders}"
+
+# 3) HEAD 上被扫到的文件 —— git show HEAD:src-cpp/tools/webui_snapshot_fixtures.py
+33:import socket
+260:def free_port() -> int:
+
+# 4) 批次 2 真跑：修复前首轮 1 个失败，就是上面这条用例（输出原文未留存）；
+#    修复后全绿。批次 0、批次 1 的收尾结果行是「test.full 绿（复用指纹）」。</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>在 CACHE_SURFACE 之外（已知是 <code>src-cpp/</code>）新增或修改 <code>.py</code>，且内容会命中某条全库扫描型守卫；随后收尾跑 <code>test.full</code>。此时指纹不变，命中复用凭据，不真跑。</td></tr>
+    <tr><td>影响范围</td><td>所有 <code>rglob</code> 全仓库的守卫型用例受同一机制影响（已知一条：<code>test_free_port_single_source</code>；其余未盘点）。只改 <code>src-cpp/</code> 的批次报的「test.full 绿」都可能是复用而不是真跑。</td></tr>
+    <tr><td>严重度</td><td>中。闸门报绿而实际有红，属于假绿；目前已知被掩盖的只有这一条用例。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>.commands/test/scripts/test_full_reason.py:65-68</code>（取证 2026-12-27 08:23）· <code>CACHE_SURFACE</code> · grep <code>CACHE_SURFACE</code></li>
+    <li><code>tests/unit/test_free_port.py:32-46</code>（同上）· <code>test_free_port_single_source</code> · grep <code>rglob("*.py")</code></li>
+    <li><code>.commands/test/scripts/test_full_reason.py:358</code>（同上）· 强制真跑开关 · grep <code>FORCE_ENV</code> 或 <code>--no-gate-reuse</code></li>
+    <li><code>src-cpp/tools/webui_snapshot_fixtures.py</code> · 被扫到的文件，批次 2 已改用 <code>tests/unit/_test_ports.py</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">机制读码可见：复用凭据的身份只由 CACHE_SURFACE 列出的文件决定；全库扫描型用例的依赖面是整个仓库的 <code>*.py</code>，超出这个列表。当初为何这样划定（是否假定 src-cpp 不影响 Python 面）待查。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <ul>
+    <li>候选 A：把 <code>src-cpp/**/*.py</code> 加进 CACHE_SURFACE。改动最小；代价是这些面一变就真跑全量。</li>
+    <li>候选 B：让扫描型用例把自己的依赖面登记进 test-selection-map（platform_footprints），由选择器判定能否复用。更精确，但要先盘点有哪些扫描型用例。</li>
+    <li>候选 C：只加守阵，在 tests/ 下断言「CACHE_SURFACE 之外存在会 rglob 全仓库的用例」时判红。</li>
+  </ul>
+  <p>未定。过渡期的处置已记坑档 <code>memory-bank/pitfalls/_data/testing/test-full-reuse-mask-repo-wide-scan-guards.yaml</code>：指纹面之外改了 py 就用 <code>--no-gate-reuse</code> 强制真跑。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-27 08:23 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-27-0823-bug-test-full-reuse-fingerprint-misses-src-cpp-scan-guards.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

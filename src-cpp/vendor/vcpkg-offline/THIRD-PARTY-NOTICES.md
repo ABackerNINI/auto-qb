@@ -3,10 +3,10 @@
 本目录是 `auto-qb-cpp` 的受控离线依赖快照，锚定 vcpkg baseline `989f06315183e19eab89fec6727d81442cc5a413`。
 
 - `registry-989f0631.tar.gz`：从该 baseline commit 导出的 vcpkg `ports/` 与 `versions/` 元数据归档（Microsoft Corporation，MIT，见 vcpkg `LICENSE.txt`），按需解压到机器共享缓存，不入库展开目录。
-- `overlay-ports/`：9 个离线 portfiles，版本与 manifest 的 5 条 overrides 及 baseline 对齐。
+- `overlay-ports/`：10 个离线 portfiles，版本与 manifest 的 6 条 overrides 及 baseline 对齐。
 - `downloads/`：对应源码归档与 vcpkg 补丁（展开的工具缓存不入库）。
 - `vcpkg-configuration.template.json`：离线 registry 配置模板，`<REGISTRY_CACHE>` / `<OVERLAY_PORTS>` 由 `cpp.doctor` 在机器缓存物化，避免仓库内出现机器相关绝对路径。
-- `installed-x64-windows-release.tar.gz`：同一 baseline `989f0631…` 与 5 条 overrides 构建出的 Windows x64 Release 预编译依赖树归档（展开后含 `bin/`、`include/`、`lib/`、`share/`，不含 `debug/`、`tools/`、`*.pdb` 与 6 个 `*-debug.cmake` 导入配置，故仅供 Release 离线路径使用），由 `cpp.doctor` 按需解压到机器共享缓存，仅用于本机无法获取 vcpkg 构建期工具归档时的 Windows x64 离线安装路径；在线/CI 仍走 `src-cpp/vcpkg.json` 从源码构建，版本权威不变。
+- `installed-x64-windows-release.tar.gz`：同一 baseline `989f0631…` 与 6 条 overrides 构建出的 Windows x64 Release 预编译依赖树归档（展开后含 `bin/`、`include/`、`lib/`、`share/`，不含 `debug/`、`tools/`、`*.pdb` 与 6 个 `*-debug.cmake` 导入配置，故仅供 Release 离线路径使用），由 `cpp.doctor` 按需解压到机器共享缓存，仅用于本机无法获取 vcpkg 构建期工具归档时的 Windows x64 离线安装路径；在线/CI 仍走 `src-cpp/vcpkg.json` 从源码构建，版本权威不变。`simdjson` 部分由 `src-cpp/tools/build/refresh_offline_snapshot.py` 离线重做：版本取自 manifest，源码归档先与 registry portfile 的 SHA512 对齐，再按同一 portfile 的 CMake 选项构建并复刻其安装后处理（CMake 配置位于 `share/simdjson/`，与在线 vcpkg 安装树同布局），最后确定性重打归档并全量重算 `SHA256SUMS`。
 - `SHA256SUMS`：上述全部文件的 SHA256 清单（相对本目录）；校验不符应 fail-fast。
 
 ## 宽松许可运行期/链接期依赖
@@ -23,7 +23,7 @@
 | nlohmann-json | 3.12.0 (port-version 2) | MIT | `nlohmann-json-v3.12.0.tar.gz` |
 | simdjson | 5.5.0 | (Apache-2.0 OR MIT) AND BSL-1.0 AND BSD-3-Clause | `simdjson-simdjson-v5.5.0.tar.gz` |
 
-上述组件均属 MIT / BSD / BSL 宽松许可；正式发行包需随附对应上游版权与许可全文（以源码归档内 LICENSE 为准）。`installed/x64-windows/bin/` 内的运行期 DLL（`brotlicommon.dll`、`brotlidec.dll`、`brotlienc.dll`、`fmt.dll`、`spdlog.dll`）即由上表同源归档编译产出，许可与对应上游一致；`brotli` 的 Brotli 源码及其 CMake 封装另含 BSD-3-Clause / MIT 声明，详见 `share/*/copyright` 与上游 LICENSE。
+上述组件均属 MIT / BSD / BSL 宽松许可；正式发行包需随附对应上游版权与许可全文（以源码归档内 LICENSE 为准）。`installed/x64-windows/bin/` 内的运行期 DLL（`brotlicommon.dll`、`brotlidec.dll`、`brotlienc.dll`、`fmt.dll`、`simdjson.dll`、`spdlog.dll`）即由上表同源归档编译产出，许可与对应上游一致；`brotli` 的 Brotli 源码及其 CMake 封装另含 BSD-3-Clause / MIT 声明，详见 `share/*/copyright` 与上游 LICENSE。
 
 `simdjson` 的许可由多部分组成：主体 `LICENSE`（Apache-2.0）与 `LICENSE-MIT`（MIT），`src/to_chars.cpp` 含 Zmij 声明（MIT 或 BSL-1.0），`include/simdjson/nonstd/string_view.hpp` 为 BSL-1.0，`include/simdjson/internal/instruction_set.h` 为 BSD-3-Clause；完整文本见源码归档内对应文件。
 

@@ -833,10 +833,64 @@ void WebuiModule::set_config_view(
 void WebuiModule::invalidate_read_model() {
     if (read_model_) read_model_->invalidate_state();
     std::lock_guard<std::mutex> lock(state_mutex_);
-    state_cache_.clear();
-    state_lru_.clear();
+    clear_state_cache();
     cached_state_revision_ = -1;
     if (state_tracker_) state_tracker_->reset(-1, contracts::WebJson::object());
+}
+
+std::size_t WebuiModule::state_cache_bytes_used() {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return state_cache_bytes_;
+}
+
+// One LRU node per cached body.  Exposed so tests can pin that a same-key
+// replacement never leaves a stale node behind.
+std::size_t WebuiModule::state_cache_entries() {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return state_lru_.size();
+}
+
+// Capacity rather than size: the cache pays for the allocated buffer.  The
+// writer hands over the builder's buffer (at most twice the body) and
+// gzip_store reserves exactly what it writes.
+std::size_t WebuiModule::state_entry_bytes(const StateCacheEntry& entry) {
+    return entry.raw->capacity() +
+           (entry.gzip ? entry.gzip->capacity() : 0);
+}
+
+void WebuiModule::touch_state_cache(
+    std::map<StateCacheKey, StateCacheEntry>::iterator it) {
+    state_lru_.splice(state_lru_.begin(), state_lru_, it->second.lru);
+}
+
+void WebuiModule::insert_state_cache(const StateCacheKey& key,
+                                     StateCacheEntry entry) {
+    const auto existing = state_cache_.find(key);
+    if (existing != state_cache_.end()) {
+        state_cache_bytes_ -= state_entry_bytes(existing->second);
+        state_lru_.erase(existing->second.lru);
+        state_cache_.erase(existing);
+    }
+    state_lru_.push_front(key);
+    entry.lru = state_lru_.begin();
+    state_cache_bytes_ += state_entry_bytes(entry);
+    state_cache_[key] = std::move(entry);
+    // Byte budget (plan cpp-acceptance-perf B2): drop least recently used
+    // entries until the cache fits.  A body larger than the whole budget is
+    // never cached, so every request for it recomputes.
+    while (state_cache_bytes_ > options_.state_cache_byte_budget &&
+           !state_lru_.empty()) {
+        const auto oldest = state_cache_.find(state_lru_.back());
+        state_cache_bytes_ -= state_entry_bytes(oldest->second);
+        state_cache_.erase(oldest);
+        state_lru_.pop_back();
+    }
+}
+
+void WebuiModule::clear_state_cache() {
+    state_cache_.clear();
+    state_lru_.clear();
+    state_cache_bytes_ = 0;
 }
 
 void WebuiModule::set_runtime_flags(bool qb_traffic_enabled,
@@ -1941,8 +1995,10 @@ contracts::HttpResponse WebuiModule::handle_state(
     StateCacheKey cache_key;
     cache_key.view = query.view;
     cache_key.rid = query.rid;
-    std::string raw_body;
-    std::string gzip_body;
+    // Shared immutable bodies (plan cpp-acceptance-perf B2): cache hits copy
+    // the pointers, HttpResponse.body copies once on the way out.
+    std::shared_ptr<const std::string> raw_body;
+    std::shared_ptr<const std::string> gzip_body;
     std::string etag;
     int status_code = 200;
     double server_ms = 0.0;
@@ -1952,6 +2008,7 @@ contracts::HttpResponse WebuiModule::handle_state(
         cache_key.revision = read_model_->state_revision();
         auto cached = state_cache_.find(cache_key);
         if (cached != state_cache_.end()) {
+            touch_state_cache(cached);
             etag = cached->second.etag;
             if (etag_matches(if_none_match, etag)) {
                 status_code = 304;
@@ -1961,10 +2018,14 @@ contracts::HttpResponse WebuiModule::handle_state(
             }
         } else {
             const auto generate_start = std::chrono::steady_clock::now();
-            contracts::WebJson snapshot = read_model_->state_snapshot();
-            if (!snapshot.is_object()) {
-                snapshot = contracts::WebJson::object();
+            // One read (review F4): the DOM and the typed rows come from the
+            // same store snapshot, so the tracker's baseline and the rows the
+            // writer serializes are the same generation.
+            contracts::WebStateView state = read_model_->state_view();
+            if (!state.snapshot.is_object()) {
+                state.snapshot = contracts::WebJson::object();
             }
+            const contracts::WebJson& snapshot = state.snapshot;
 
             const std::int64_t actual_revision =
                 state_revision_from_snapshot(snapshot);
@@ -1972,44 +2033,40 @@ contracts::HttpResponse WebuiModule::handle_state(
                 cache_key.revision = actual_revision;
             }
             if (cached_state_revision_ != cache_key.revision) {
-                state_cache_.clear();
-                state_lru_.clear();
+                clear_state_cache();
                 cached_state_revision_ = cache_key.revision;
             }
 
-            const contracts::WebJson group_state = state_tracker_->apply(
-                cache_key.revision, snapshot, query.view, query.rid);
-            contracts::WebJson status =
-                build_state_status(snapshot, version_);
-
-            contracts::WebJson response = snapshot;
-            response["status"] = std::move(status);
-            for (const char* domain_key :
-                 {"groups", "torrents", "singles", "shows"}) {
-                response.erase(domain_key);
+            // B1: a read model with typed rows takes the direct writer (no
+            // merged DOM, no whole copy, redaction inlined).  The DOM path
+            // serves synthetic models and snapshots the writer does not
+            // model; that includes invalid UTF-8, where its dump throws the
+            // historical nlohmann error.
+            std::optional<std::string> body;
+            if (state.rows && state_body_direct_shape(snapshot)) {
+                const contracts::WebJson head = state_tracker_->apply(
+                    cache_key.revision, snapshot, query.view, query.rid,
+                    /*include_full_arrays=*/false);
+                body = write_state_body(StateBodyParts{
+                    snapshot, build_state_status(snapshot, version_), head,
+                    *state.rows, query.view});
             }
-            for (auto it = group_state.begin(); it != group_state.end(); ++it) {
-                response[it.key()] = it.value();
+            if (!body) {
+                // Repeating apply() for the same revision returns the same
+                // fragment without ingesting the snapshot twice.
+                const contracts::WebJson group_state = state_tracker_->apply(
+                    cache_key.revision, snapshot, query.view, query.rid);
+                body = json_dump(
+                    build_state_response(snapshot, group_state, version_));
             }
-            redact_state_secrets(response);
-
-            raw_body = json_dump(response);
-            etag = "W/\"" + fnv1a_64_hex(raw_body) + "\"";
-            if (raw_body.size() >= 1024) {
-                gzip_body = gzip_store(raw_body);
-            }
+            raw_body =
+                std::make_shared<const std::string>(std::move(*body));
+            etag = "W/\"" + fnv1a_64_hex(*raw_body) + "\"";
 
             StateCacheEntry entry;
             entry.raw = raw_body;
-            entry.gzip = gzip_body;
             entry.etag = etag;
-            state_cache_[cache_key] = std::move(entry);
-            state_lru_.push_front(cache_key);
-            while (state_lru_.size() > kStateCacheMaxEntries) {
-                const StateCacheKey oldest = state_lru_.back();
-                state_lru_.pop_back();
-                state_cache_.erase(oldest);
-            }
+            insert_state_cache(cache_key, std::move(entry));
             server_ms = std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - generate_start)
                             .count();
@@ -2024,23 +2081,44 @@ contracts::HttpResponse WebuiModule::handle_state(
         response.headers["ETag"] = etag;
         response.headers["Vary"] = "Accept-Encoding";
         response.headers["Server-Timing"] = state_server_timing(server_ms);
-        if (wants_gzip && !gzip_body.empty()) {
-            response.headers["Content-Encoding"] = "gzip";
-        }
+        // No Content-Encoding: a 304 never carries a gzip body (as before).
         return response;
     }
 
+    // B2: gzip is built on demand, once per entry, outside the lock.  Only
+    // cached when it fits the byte budget; the response uses it either way.
+    if (wants_gzip && raw_body && raw_body->size() >= 1024 && !gzip_body) {
+        auto built = std::make_shared<const std::string>(
+            options_.gzip_builder(*raw_body));
+        std::lock_guard<std::mutex> lock(state_mutex_);
+        const auto cached = state_cache_.find(cache_key);
+        // Mount only next to the very body this response sends (review F2):
+        // between the two locks the entry may have been evicted and
+        // re-created under the same key with another body; a gzip of the
+        // old body must never sit next to a new raw: the entry's ETag would
+        // no longer describe what a gzip-accepting client receives.
+        if (cached != state_cache_.end() && cached->second.raw == raw_body &&
+            !cached->second.gzip &&
+            state_cache_bytes_ + built->capacity() <=
+                options_.state_cache_byte_budget) {
+            cached->second.gzip = built;
+            state_cache_bytes_ += built->capacity();
+        }
+        gzip_body = std::move(built);
+    }
+
+    const bool send_gzip = wants_gzip && gzip_body != nullptr;
     contracts::HttpResponse response;
     response.status = 200;
     response.content_type = "application/json; charset=utf-8";
-    response.body = (wants_gzip && !gzip_body.empty()) ? gzip_body : raw_body;
+    response.body = send_gzip ? *gzip_body : *raw_body;
     response.headers["ETag"] = etag;
     response.headers["Vary"] = "Accept-Encoding";
     response.headers["Server-Timing"] = state_server_timing(server_ms);
-    if (wants_gzip && !gzip_body.empty()) {
+    if (send_gzip) {
         response.headers["Content-Encoding"] = "gzip";
         response.headers["Content-Length"] =
-            std::to_string(gzip_body.size());
+            std::to_string(gzip_body->size());
     }
     return response;
 }

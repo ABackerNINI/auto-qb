@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <deque>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -23,6 +26,7 @@
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
 #include "auto_qb/transfer/module.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
+#include "auto_qb/version.hpp"
 #include "auto_qb/webui/module.hpp"
 
 namespace {
@@ -2076,6 +2080,781 @@ void test_transfer_traffic_serialization_and_http() {
     error_web.stop();
 }
 
+// ---- plan cpp-acceptance-perf batch 2: /api/state direct writer ---------------
+//
+// The writer serializes the rows from the typed store snapshot instead of the
+// DOM.  Byte identity is pinned through the real read model
+// (create_app_web_read_model) against two rulers:
+//  1. an independent nlohmann reference written from the contract below;
+//  2. the pre-batch-2 DOM path: the same read model wrapped so it reports no
+//     typed snapshot, driven with the identical request sequence so both
+//     trackers see the same inputs.
+// (The frozen fixtures of the real binary are the third ruler.)
+// Sample: the free-text string fields of a seed row (name, save_path,
+// content_path, root_path, comment, created_by, state, tracker, hash_v2,
+// every tag) carry a userinfo URL, and so does the category of seed-03/04/99
+// (the grouping key: masked in the group's key/name/category and in each
+// row).  Plain on purpose: id and hash_v1 except on seed-06, because ids are
+// echoed verbatim in the string arrays `members` and `removed`, which no
+// path masks; most categories, so the sample keeps plain-named groups and
+// ungrouped seeds.
+
+// qB scripted over rounds; an empty incremental delta once the script is used up.
+// SyncResult is move-only, so the script lives in a deque: appending never has
+// to copy the rounds already stored.
+class ScriptedQbReadPort final : public auto_qb::contracts::QbReadPort {
+public:
+    std::deque<SyncResult> rounds;
+    std::size_t served = 0;
+
+    SyncResult sync_maindata(std::int64_t, bool) override {
+        if (served >= rounds.size()) {
+            SyncResult idle;
+            idle.rid = rounds.back().rid;
+            idle.full_update = false;
+            return idle;
+        }
+        return std::move(rounds[served++]);
+    }
+    std::string webapi_version() override { return "test"; }
+    std::vector<auto_qb::contracts::TorrentFile> torrents_files(
+        const auto_qb::contracts::TorrentId&) override {
+        return {};
+    }
+    std::vector<auto_qb::contracts::TrackerEntry> torrents_trackers(
+        const auto_qb::contracts::TorrentId&) override {
+        return {};
+    }
+    std::vector<Torrent> torrents_info() override { return {}; }
+};
+
+// Plaintext marker of the sample's userinfo.
+constexpr const char* kUserinfoMarker = "secret-";
+
+std::string userinfo_url(const std::string& id, const std::string& field) {
+    return "https://user-" + field + ":" + kUserinfoMarker + field +
+           "@host.example/" + id + "/" + field + "?x=1";
+}
+
+Torrent userinfo_seed(const std::string& id, const std::string& category,
+                      int index) {
+    Torrent t;
+    t.id = id;
+    t.hash_v1 = id;
+    t.hash_v2 = userinfo_url(id, "hash_v2");
+    // seed-03: empty hash_v1, so `hash` falls back to the (URL) hash_v2.
+    if (index == 3) t.hash_v1.clear();
+    t.name = "Seed " + id + " \"quoted\" \\ 中文 — " + userinfo_url(id, "name");
+    t.save_path = userinfo_url(id, "save_path");
+    t.content_path = userinfo_url(id, "content_path");
+    t.root_path = userinfo_url(id, "root_path");
+    t.category = category;
+    t.comment = userinfo_url(id, "comment");
+    t.created_by = userinfo_url(id, "created_by");
+    // Every state is a userinfo URL as well; the even seeds keep the word
+    // pausedUP inside theirs, so status.paused still counts them.
+    t.state = userinfo_url(id, (index % 2 == 0) ? "pausedUP" : "state");
+    t.tracker = userinfo_url(id, "tracker") + "&passkey=abc";
+    t.size = 1024LL * 1024 * 1024 + index;
+    t.total_size = t.size + 128;
+    t.downloaded = t.size / 2;
+    t.uploaded = t.size * (index % 3);
+    t.added_on = 1700000000 + index;
+    t.completion_on = index == 0 ? -1 : 1700000100 + index;
+    t.seeding_time = 3600 + index;
+    t.eta = index == 0 ? 8640000 : 0;
+    // Doubles from the class where nlohmann (Grisu2) and a shortest
+    // round-trip formatter disagree: the body must keep nlohmann's text.
+    t.progress = index % 4 == 0 ? 0.42626 : (index % 4 == 1 ? 1.0 / 3.0 : 1.0);
+    t.ratio = index == 0 ? 1.8075454229834509
+                         : static_cast<double>(index) / 7.0;
+    t.ratio_limit = index == 1 ? -2.0 : -1.0;
+    t.availability = index == 2 ? 5.6818215203819316 : 1.25;
+    t.priority = index % 3;
+    t.num_seeds = index;
+    t.num_complete = 7;
+    t.connections_count = 3;
+    t.connections_limit = 500;
+    t.pieces_have = 16;
+    t.pieces_num = 16;
+    t.piece_size = 67108864;
+    t.trackers_count = 1;
+    t.auto_tmm = index % 2 == 0;
+    t.seq_dl = false;
+    t.super_seeding = index % 3 == 0;
+    t.force_start = false;
+    t.is_private = index % 5 == 0;
+    t.has_metadata = true;
+    t.has_tracker_error = index % 2 == 1;
+    t.has_tracker_warning = index % 3 == 2;
+    // Tags are string array elements: masked by neither path.
+    t.tags = {userinfo_url(id, "tag-b"), userinfo_url(id, "tag-a")};
+    return t;
+}
+
+// ---- independent nlohmann reference: the contract, not the product code -------
+
+std::string reference_mask_userinfo(const std::string& value) {
+    const auto scheme = value.find("://");
+    if (scheme == std::string::npos) return value;
+    const auto authority = scheme + 3;
+    const auto end = value.find_first_of("/?#", authority);
+    const std::size_t authority_end =
+        end == std::string::npos ? value.size() : end;
+    const auto at = value.find('@', authority);
+    if (at == std::string::npos || at >= authority_end || at <= authority) {
+        return value;
+    }
+    if (value.compare(authority, at - authority, "***") == 0) return value;
+    return value.substr(0, authority) + "***" + value.substr(at);
+}
+
+void reference_redact(WebJson& node) {
+    if (node.is_object()) {
+        for (auto it = node.begin(); it != node.end(); ++it) {
+            std::string lower = it.key();
+            std::transform(lower.begin(), lower.end(), lower.begin(),
+                           [](unsigned char c) { return std::tolower(c); });
+            static const std::vector<std::string> sensitive = {
+                "password", "passwd", "passkey", "token", "secret", "cookie",
+                "authkey", "api_key", "authorization"};
+            const bool key_sensitive = std::any_of(
+                sensitive.begin(), sensitive.end(),
+                [&](const std::string& part) {
+                    return lower.find(part) != std::string::npos;
+                });
+            if (it->is_string()) {
+                std::string value = it->get<std::string>();
+                if (key_sensitive) {
+                    if (!value.empty() && value != "********") *it = "********";
+                } else if (value.find("://") != std::string::npos &&
+                           value.find('@') != std::string::npos) {
+                    *it = reference_mask_userinfo(value);
+                }
+            } else {
+                reference_redact(*it);
+            }
+        }
+    } else if (node.is_array()) {
+        for (auto& item : node) reference_redact(item);
+    }
+}
+
+WebJson reference_row(const Torrent& t) {
+    WebJson item;
+    item["id"] = t.id;
+    item["hash"] = t.hash_v1.empty() ? t.hash_v2 : t.hash_v1;
+    item["hash_v1"] = t.hash_v1;
+    item["hash_v2"] = t.hash_v2;
+    item["name"] = t.name;
+    item["save_path"] = t.save_path;
+    item["content_path"] = t.content_path;
+    item["root_path"] = t.root_path;
+    item["category"] = t.category;
+    item["comment"] = t.comment;
+    item["created_by"] = t.created_by;
+    item["state"] = t.state;
+    item["tracker"] = t.tracker;
+    item["size"] = t.size;
+    item["total_size"] = t.total_size;
+    item["total_wasted"] = t.total_wasted;
+    item["amount_left"] = t.amount_left;
+    item["downloaded"] = t.downloaded;
+    item["uploaded"] = t.uploaded;
+    item["download_speed"] = t.download_speed;
+    item["dl_limit"] = t.dl_limit;
+    item["up_limit"] = t.up_limit;
+    item["added_on"] = t.added_on;
+    item["completion_on"] = t.completion_on;
+    item["seeding_time"] = t.seeding_time;
+    item["eta"] = t.eta;
+    item["progress"] = t.progress;
+    item["ratio"] = t.ratio;
+    item["ratio_limit"] = t.ratio_limit;
+    item["seeding_time_limit"] = t.seeding_time_limit;
+    item["availability"] = t.availability;
+    item["priority"] = t.priority;
+    item["num_seeds"] = t.num_seeds;
+    item["num_complete"] = t.num_complete;
+    item["connections_count"] = t.connections_count;
+    item["connections_limit"] = t.connections_limit;
+    item["pieces_have"] = t.pieces_have;
+    item["pieces_num"] = t.pieces_num;
+    item["piece_size"] = t.piece_size;
+    item["trackers_count"] = t.trackers_count;
+    item["auto_tmm"] = t.auto_tmm;
+    item["seq_dl"] = t.seq_dl;
+    item["super_seeding"] = t.super_seeding;
+    item["force_start"] = t.force_start;
+    item["private"] = t.is_private;
+    item["has_metadata"] = t.has_metadata;
+    item["has_tracker_error"] = t.has_tracker_error;
+    item["has_tracker_warning"] = t.has_tracker_warning;
+    WebJson tags = WebJson::array();
+    for (const std::string& tag : t.tags) tags.push_back(tag);
+    item["tags"] = std::move(tags);
+    return item;
+}
+
+WebJson reference_torrents(TorrentStore& store) {
+    WebJson rows = WebJson::array();
+    for (const auto& t : *store.snapshot()) rows.push_back(reference_row(t));
+    return rows;
+}
+
+WebJson reference_groups(TorrentStore& store) {
+    std::map<std::string, std::vector<std::string>> members;
+    for (const auto& t : *store.snapshot()) {
+        if (!t.category.empty()) members[t.category].push_back(t.id);
+    }
+    WebJson groups = WebJson::array();
+    for (const auto& [name, ids] : members) {
+        WebJson item;
+        item["key"] = name;
+        item["name"] = name;
+        item["category"] = name;
+        item["count"] = static_cast<int>(ids.size());
+        WebJson list = WebJson::array();
+        for (const auto& id : ids) list.push_back(id);
+        item["members"] = std::move(list);
+        item["torrents"] = static_cast<int>(ids.size());
+        groups.push_back(std::move(item));
+    }
+    return groups;
+}
+
+// Top-level members before the tracker keys, in the published order.
+WebJson reference_head(std::int64_t rid, TorrentStore& store,
+                       const WebJson& speed) {
+    const auto records = store.snapshot();
+    long long paused = 0;
+    for (const auto& t : *records) {
+        std::string state = t.state;
+        std::transform(state.begin(), state.end(), state.begin(),
+                       [](unsigned char c) { return std::tolower(c); });
+        if (state.find("pause") != std::string::npos) ++paused;
+    }
+
+    WebJson status;
+    status["connected"] = true;
+    status["paused"] = paused;
+    status["torrents"] = static_cast<int>(records->size());
+    status["groups"] = static_cast<int>(reference_groups(store).size());
+    status["version"] = auto_qb::kVersion;
+    status["traffic"] = WebJson::object();
+    status["search_rev"] = static_cast<long long>(rid);
+    status["server"] = nullptr;
+    status["totals"] = WebJson::object();
+
+    WebJson categories = WebJson::object();
+    const auto paths = store.category_paths();
+    for (const std::string& name : store.all_categories()) {
+        const auto path = paths.find(name);
+        categories[name] = {{"save_path", path == paths.end()
+                                             ? WebJson(nullptr)
+                                             : WebJson(path->second)}};
+    }
+    WebJson tags = WebJson::array();
+    for (const std::string& tag : store.all_tags()) tags.push_back(tag);
+
+    WebJson head;
+    head["status"] = std::move(status);
+    head["categories"] = std::move(categories);
+    head["tags"] = std::move(tags);
+    head["speed"] = speed;
+    head["server"] = nullptr;
+    head["totals"] = WebJson::object();
+    head["rid"] = static_cast<long long>(rid);
+    head["state_version"] = static_cast<long long>(rid);
+    return head;
+}
+
+std::string reference_dump(WebJson body) {
+    reference_redact(body);
+    return body.dump(-1, ' ', false);
+}
+
+// Tracker contract for a delta: one patch per changed row, keyed by `hash`,
+// listing (alphabetically) the fields whose value changed or that the old
+// row lacked; new rows carry every field.
+WebJson reference_patch(const WebJson* old_row, const WebJson& new_row) {
+    std::map<std::string, WebJson> changed;
+    for (auto it = new_row.begin(); it != new_row.end(); ++it) {
+        if (it.key() == "hash") continue;
+        if (old_row == nullptr || !old_row->contains(it.key()) ||
+            old_row->at(it.key()) != *it) {
+            changed[it.key()] = *it;
+        }
+    }
+    WebJson patch;
+    patch["hash"] = new_row.at("hash");
+    for (const auto& [field, value] : changed) patch[field] = value;
+    return patch;
+}
+
+// The pre-batch-2 DOM path: forwards everything; the default state_view()
+// publishes the forwarded DOM without typed rows.
+class DomOnlyReadModel final : public WebReadModelPort {
+public:
+    explicit DomOnlyReadModel(std::shared_ptr<WebReadModelPort> inner)
+        : inner_(std::move(inner)) {}
+
+    WebJson state_snapshot() override { return inner_->state_snapshot(); }
+    WebJson public_config() override { return inner_->public_config(); }
+    WebJson config_tree() override { return inner_->config_tree(); }
+    WebJson system_info() override { return inner_->system_info(); }
+    std::int64_t state_revision() override { return inner_->state_revision(); }
+    void invalidate_state() override { inner_->invalidate_state(); }
+    void set_config(std::shared_ptr<const ConfigView> config) override {
+        inner_->set_config(std::move(config));
+    }
+
+private:
+    std::shared_ptr<WebReadModelPort> inner_;
+};
+
+struct StateReply {
+    int status = 0;
+    std::string body;
+    std::string etag;
+};
+
+StateReply state_get(WebuiModule& web, const std::string& path) {
+    httplib::Client client("127.0.0.1", web.port());
+    client.set_connection_timeout(1, 0);
+    client.set_read_timeout(5, 0);
+    httplib::Headers headers{{"Accept-Encoding", "identity"}};
+    StateReply reply;
+    const auto response = client.Get(path.c_str(), headers);
+    if (!response) return reply;
+    reply.status = response->status;
+    reply.body = response->body;
+    if (response->has_header("ETag")) {
+        reply.etag = response->get_header_value("ETag");
+    }
+    return reply;
+}
+
+// Counts object members whose string value still holds `needle`; in
+// `string_members` it counts every string member seen.  Array elements (tags,
+// group members) are not masked by contract and are skipped.
+std::size_t count_member_values_with(const WebJson& node,
+                                     const std::string& needle,
+                                     std::size_t& string_members) {
+    std::size_t hits = 0;
+    if (node.is_object()) {
+        for (auto it = node.begin(); it != node.end(); ++it) {
+            if (it->is_string()) {
+                ++string_members;
+                if (it->get<std::string>().find(needle) != std::string::npos) {
+                    ++hits;
+                }
+            } else {
+                hits += count_member_values_with(*it, needle, string_members);
+            }
+        }
+    } else if (node.is_array()) {
+        for (const auto& item : node) {
+            hits += count_member_values_with(item, needle, string_members);
+        }
+    }
+    return hits;
+}
+
+const WebJson* row_with_hash(const WebJson& rows, const std::string& hash) {
+    for (const auto& row : rows) {
+        if (row.is_object() && row.contains("hash") &&
+            row.at("hash").is_string() &&
+            row.at("hash").get<std::string>() == hash) {
+            return &row;
+        }
+    }
+    return nullptr;
+}
+
+void test_state_direct_writer_redaction_equivalence() {
+    TorrentStore store;
+    ScriptedQbReadPort qb;
+    // Review F14: two seeds share a category that is itself a userinfo URL,
+    // so the group's key/name/category and the rows' category are masked
+    // through the real read model.
+    const std::string url_category = userinfo_url("group-a", "category");
+    const std::string categories[] = {"Movies", "TV", "", url_category,
+                                      url_category, ""};
+    std::vector<Torrent> seeds;
+    for (int i = 0; i < 6; ++i) {
+        const std::string id = "seed-0" + std::to_string(i);
+        seeds.push_back(userinfo_seed(id, categories[i], i));
+    }
+    // A seed whose identity itself is a userinfo URL: masked inside the row,
+    // verbatim in the group members (string array element).  Its other fields
+    // are built from the plain id, so the URL id only ever appears as a value
+    // of id/hash/hash_v1 (never inside another URL's path, which the rule
+    // does not touch).
+    {
+        Torrent t = userinfo_seed("seed-06", "Movies", 6);
+        t.id = userinfo_url("seed-06", "id");
+        t.hash_v1 = t.id;
+        seeds.push_back(std::move(t));
+    }
+    SyncResult full;
+    full.rid = 9;
+    full.full_update = true;
+    for (const auto& seed : seeds) full.torrents[seed.id] = seed.clone();
+    full.categories["Movies"] = "/movies";
+    full.categories["TV"] = "/tv";
+    full.tags = {"tag-a", "tag-b", "manual"};
+    qb.rounds.push_back(std::move(full));
+
+    StageBoard board;
+    SyncPipeline sync(qb, store, board);
+    CHECK_EQ(sync.run_once(false).rid, 9);
+
+    const std::string path = write_temp_config(
+        "state-writer.yml",
+        "config:\n"
+        "  qbittorrent:\n"
+        "    host: http://user:super-secret@qb.example:8080\n"
+        "    password: plain-password\n"
+        "  web:\n"
+        "    token: web-token\n");
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    WebJson speed;
+    speed["curve_enabled"] = true;
+    speed["curve_target"] = {{"upload_kib", 1024}, {"download_kib", nullptr}};
+    speed["current"] = nullptr;
+    speed["alt_on"] = nullptr;
+    speed["alt_current"] = nullptr;
+    // Mixed-case sensitive keys (review F8): the key match is case-insensitive
+    // on both paths, checked here by the independent reference, which folds
+    // the key to lower case itself.
+    speed["Api_Key"] = "plain-speed-key";
+    speed["curve_target"]["PassWord"] = "plain-target-password";
+    const auto speed_mode = [speed] { return speed; };
+
+    // Two read models over the same store: the direct writer and the DOM path.
+    const auto direct_model =
+        create_app_web_read_model(path, config, store, sync, speed_mode);
+    const auto dom_model = std::make_shared<DomOnlyReadModel>(
+        create_app_web_read_model(path, config, store, sync, speed_mode));
+    CHECK(static_cast<bool>(direct_model->state_view().rows));
+    CHECK(dom_model->state_view().rows == nullptr);
+
+    const auto make_http = [](const std::string& host, int port) {
+        return std::make_unique<HttpServer>(host, port);
+    };
+    WebRuntimeOptions options;
+    WebuiModule direct_web(config->web, direct_model, nullptr, options, make_http);
+    WebuiModule dom_web(config->web, dom_model, nullptr, options, make_http);
+    CHECK(direct_web.start(false).ok);
+    CHECK(dom_web.start(false).ok);
+
+    // ---- full segment (rid 9): every view, against both rulers ----------------
+    const WebJson rows_at_9 = reference_torrents(store);
+    const auto full_reference = [&](const std::string& view) {
+        WebJson body = reference_head(9, store, speed);
+        body["updated"] = true;
+        body["full"] = true;
+        const WebJson groups = reference_groups(store);
+        if (view == "torrent") {
+            body["torrents"] = rows_at_9;
+            body["singles"] = WebJson::array();
+        } else if (view == "group") {
+            body["groups"] = groups;
+            body["singles"] = WebJson::array();
+            body["torrents"] = rows_at_9;
+        } else if (view == "show") {
+            body["shows"] = {{"list", WebJson::array()},
+                             {"unrecognized", WebJson::array()}};
+            body["groups"] = groups;
+            body["singles"] = WebJson::array();
+            body["torrents"] = rows_at_9;
+        } else {
+            body["groups"] = groups;
+            body["singles"] = WebJson::array();
+            body["shows"] = {{"list", WebJson::array()},
+                             {"unrecognized", WebJson::array()}};
+            body["torrents"] = rows_at_9;
+        }
+        return reference_dump(std::move(body));
+    };
+    // The URL category after the rule: in the group row three times, in each
+    // member row once.
+    const std::string masked_category =
+        "https://***@host.example/group-a/category?x=1";
+    const std::string masked_group =
+        "\"key\":\"" + masked_category + "\",\"name\":\"" + masked_category +
+        "\",\"category\":\"" + masked_category +
+        "\",\"count\":2,\"members\":[\"seed-03\",\"seed-04\"],\"torrents\":2";
+
+    for (const std::string& view : {std::string(), std::string("group"),
+                                    std::string("torrent"), std::string("show")}) {
+        const std::string path_qs = "/api/state?rid=0" +
+                                    (view.empty() ? std::string() : "&view=" + view);
+        const StateReply direct = state_get(direct_web, path_qs);
+        const StateReply dom = state_get(dom_web, path_qs);
+        CHECK_EQ(direct.status, 200);
+        CHECK_EQ(dom.status, 200);
+        CHECK_EQ(direct.etag, dom.etag);
+        // Ruler 2: identical bytes to the DOM path.
+        CHECK_EQ(direct.body, dom.body);
+        // Ruler 1: identical bytes to the independent reference.
+        const std::string expected = full_reference(view);
+        if (direct.body != expected) {
+            std::cerr << "full view='" << view << "' differs from reference\n"
+                      << "  got: " << direct.body << "\n"
+                      << "  exp: " << expected << "\n";
+            CHECK(false);
+        }
+        // Redaction: no userinfo plaintext left in object member values...
+        std::size_t string_members = 0;
+        const WebJson parsed = WebJson::parse(direct.body);
+        CHECK_EQ(count_member_values_with(parsed, kUserinfoMarker, string_members), 0U);
+        // ...while the sample really carried it (tags / members stay verbatim).
+        CHECK(direct.body.find(kUserinfoMarker) != std::string::npos);
+        CHECK(string_members >= 13U * rows_at_9.size());
+        // Review F8 / F14, as literals on the writer's own output.
+        CHECK(direct.body.find("plain-speed-key") == std::string::npos);
+        CHECK(direct.body.find("plain-target-password") == std::string::npos);
+        CHECK(direct.body.find("\"Api_Key\":\"********\"") != std::string::npos);
+        CHECK(direct.body.find("\"PassWord\":\"********\"") != std::string::npos);
+        CHECK(direct.body.find("\"category\":\"" + masked_category + "\"") !=
+              std::string::npos);
+        if (view != "torrent") {
+            CHECK(direct.body.find(masked_group) != std::string::npos);
+        }
+    }
+
+    // ---- delta segment: rid 9 -> 10 with a changed row, a new seed and a removal
+    SyncResult delta;
+    delta.rid = 10;
+    delta.full_update = false;
+    Torrent changed;
+    changed.id = "seed-01";
+    changed.name = "Renamed " + userinfo_url("seed-01", "name");
+    changed.comment = userinfo_url("seed-01", "comment-v2");
+    changed.tracker = userinfo_url("seed-01", "tracker-v2") + "&passkey=xyz";
+    changed.progress = 0.39501;
+    changed.ratio = 2.1807475155200162;
+    changed.present_fields = {"name", "comment", "tracker", "progress", "ratio"};
+    delta.torrents[changed.id] = std::move(changed);
+    Torrent added = userinfo_seed("seed-99", userinfo_url("group-b", "category"), 9);
+    delta.torrents[added.id] = std::move(added);
+    delta.removed.push_back("seed-05");
+    qb.rounds.push_back(std::move(delta));
+    CHECK_EQ(sync.run_once(false).rid, 10);
+
+    const WebJson rows_at_10 = reference_torrents(store);
+    WebJson patches = WebJson::array();
+    for (const auto& new_row : rows_at_10) {
+        const WebJson* old_row = row_with_hash(rows_at_9, new_row.at("hash"));
+        const WebJson patch = reference_patch(old_row, new_row);
+        if (old_row == nullptr || patch.size() > 1U) patches.push_back(patch);
+    }
+    WebJson delta_reference = reference_head(10, store, speed);
+    delta_reference["updated"] = true;
+    delta_reference["full"] = false;
+    delta_reference["delta"] = {{"torrents", patches}, {"singles", WebJson::array()}};
+    delta_reference["removed"] = {{"torrents", WebJson::array({"seed-05"})},
+                                  {"singles", WebJson::array()}};
+
+    const StateReply direct_delta =
+        state_get(direct_web, "/api/state?rid=9&view=torrent");
+    const StateReply dom_delta = state_get(dom_web, "/api/state?rid=9&view=torrent");
+    CHECK_EQ(direct_delta.status, 200);
+    CHECK_EQ(dom_delta.status, 200);
+    CHECK_EQ(direct_delta.body, dom_delta.body);
+    CHECK_EQ(direct_delta.etag, dom_delta.etag);
+    {
+        const std::string expected = reference_dump(std::move(delta_reference));
+        if (direct_delta.body != expected) {
+            std::cerr << "delta differs from reference\n"
+                      << "  got: " << direct_delta.body << "\n"
+                      << "  exp: " << expected << "\n";
+            CHECK(false);
+        }
+    }
+    {
+        // Patch rows mask the same way as the full snapshot of the same row.
+        const WebJson patch_body = WebJson::parse(direct_delta.body);
+        const StateReply full_10 =
+            state_get(direct_web, "/api/state?rid=0&view=torrent");
+        const WebJson full_body = WebJson::parse(full_10.body);
+        std::size_t compared = 0;
+        for (const auto& patch : patch_body.at("delta").at("torrents")) {
+            const WebJson* row = row_with_hash(full_body.at("torrents"),
+                                               patch.at("hash"));
+            CHECK(row != nullptr);
+            if (row == nullptr) continue;
+            for (auto it = patch.begin(); it != patch.end(); ++it) {
+                if (!it->is_string()) continue;
+                CHECK(row->at(it.key()) == *it);
+                ++compared;
+            }
+        }
+        // seed-99 carries every string field, seed-01 three of them.
+        CHECK(compared >= 13U);
+        std::size_t string_members = 0;
+        CHECK_EQ(count_member_values_with(patch_body, kUserinfoMarker, string_members), 0U);
+        const WebJson& removed_torrents = patch_body.at("removed").at("torrents");
+        CHECK_EQ(removed_torrents.size(), 1U);
+        CHECK_EQ(removed_torrents[0], WebJson("seed-05"));
+    }
+
+    // Unchanged revision: head only.
+    const StateReply direct_same =
+        state_get(direct_web, "/api/state?rid=10&view=torrent");
+    const StateReply dom_same = state_get(dom_web, "/api/state?rid=10&view=torrent");
+    CHECK_EQ(direct_same.body, dom_same.body);
+    WebJson same_reference = reference_head(10, store, speed);
+    same_reference["updated"] = false;
+    same_reference["full"] = false;
+    CHECK_EQ(direct_same.body, reference_dump(std::move(same_reference)));
+
+    direct_web.stop();
+    dom_web.stop();
+}
+
+// Review F4: one /api/state miss takes exactly one store snapshot, and the
+// DOM and the typed rows of that request are both derived from it, so the
+// delta tracker's baseline and the rows the writer serializes are one
+// generation.  A cache hit and a 304 take none.
+void test_state_view_pins_one_store_snapshot() {
+    TorrentStore store;
+    ScriptedQbReadPort qb;
+    SyncResult full;
+    full.rid = 3;
+    full.full_update = true;
+    for (int i = 0; i < 6; ++i) {
+        const std::string id = "row-0" + std::to_string(i);
+        Torrent t = userinfo_seed(id, i % 2 == 0 ? "Movies" : "TV", i);
+        full.torrents[t.id] = t.clone();
+    }
+    qb.rounds.push_back(std::move(full));
+    StageBoard board;
+    SyncPipeline sync(qb, store, board);
+    CHECK_EQ(sync.run_once(false).rid, 3);
+
+    const std::string path = write_temp_config(
+        "state-view.yml",
+        "config:\n"
+        "  web:\n"
+        "    token: web-token\n");
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    // The store read of make_store_deps, counted, next to the three hooks a
+    // DOM-only read model consults instead (torrent_count, groups, torrents;
+    // review r2 F18).  They count too and must stay at 0 while a store
+    // snapshot is pinned, whatever they would return (here: nothing).  The
+    // categories/tags hooks are not part of the invariant and left out.
+    std::atomic<int> store_reads{0};
+    std::atomic<int> count_hook_calls{0};
+    std::atomic<int> groups_hook_calls{0};
+    std::atomic<int> torrents_hook_calls{0};
+    const auto make_deps = [&] {
+        auto_qb::app::AppWebReadModelDeps deps;
+        deps.torrent_count = [&] {
+            count_hook_calls.fetch_add(1, std::memory_order_relaxed);
+            return std::size_t{0};
+        };
+        deps.groups = [&] {
+            groups_hook_calls.fetch_add(1, std::memory_order_relaxed);
+            return WebJson::array();
+        };
+        deps.torrents = [&] {
+            torrents_hook_calls.fetch_add(1, std::memory_order_relaxed);
+            return WebJson::array();
+        };
+        deps.search_revision = [&sync] { return sync.rid(); };
+        deps.store_snapshot = [&] {
+            store_reads.fetch_add(1, std::memory_order_relaxed);
+            return store.snapshot();
+        };
+        return deps;
+    };
+    const auto hooks_unused = [&] {
+        CHECK_EQ(count_hook_calls.load(), 0);
+        CHECK_EQ(groups_hook_calls.load(), 0);
+        CHECK_EQ(torrents_hook_calls.load(), 0);
+    };
+    const auto make_http = [](const std::string& host, int port) {
+        return std::make_unique<HttpServer>(host, port);
+    };
+    WebRuntimeOptions options;
+    const auto counted =
+        create_app_web_read_model(path, config, make_deps());
+    WebuiModule counted_web(config->web, counted, nullptr, options, make_http);
+    CHECK(counted_web.start(false).ok);
+
+    const StateReply miss = state_get(counted_web, "/api/state?rid=0");
+    CHECK_EQ(miss.status, 200);
+    CHECK_EQ(store_reads.load(), 1);
+    // The count and the arrays came from the store snapshot, not from the
+    // hooks: none was called, and the status carries the real numbers.
+    hooks_unused();
+    CHECK(miss.body.find("\"torrents\":6,\"groups\":2,") != std::string::npos);
+    CHECK_EQ(state_get(counted_web, "/api/state?rid=0").body, miss.body);
+    CHECK_EQ(store_reads.load(), 1);
+    {
+        httplib::Client client("127.0.0.1", counted_web.port());
+        client.set_connection_timeout(1, 0);
+        client.set_read_timeout(5, 0);
+        httplib::Headers headers{{"Accept-Encoding", "identity"},
+                                 {"If-None-Match", miss.etag}};
+        const auto not_modified = client.Get("/api/state?rid=0", headers);
+        CHECK(not_modified);
+        if (not_modified) CHECK_EQ(not_modified->status, 304);
+    }
+    CHECK_EQ(store_reads.load(), 1);
+    // Another view is another miss: again one read, however many arrays the
+    // DOM carries.
+    CHECK_EQ(state_get(counted_web, "/api/state?rid=0&view=group").status, 200);
+    CHECK_EQ(store_reads.load(), 2);
+
+    // The view: the typed rows are the rows the DOM describes, in its order,
+    // and the count and groups in `status` follow the same rows.
+    const auto_qb::contracts::WebStateView view = counted->state_view();
+    CHECK_EQ(store_reads.load(), 3);
+    CHECK(static_cast<bool>(view.rows));
+    const WebJson dom_rows = view.snapshot.at("torrents");
+    CHECK_EQ(dom_rows.size(), 6U);
+    CHECK_EQ(view.rows->size(), dom_rows.size());
+    std::size_t i = 0;
+    for (const auto& row : *view.rows) {
+        // Plain ids: the DOM id is the typed id.  (A size mismatch is the
+        // failure reported above; never index past the DOM array here.)
+        if (i < dom_rows.size()) {
+            CHECK_EQ(dom_rows[i].at("id"), WebJson(row.id));
+        }
+        ++i;
+    }
+    CHECK_EQ(view.snapshot.at("groups").size(), 2U);
+    CHECK_EQ(view.snapshot.at("status").at("groups"), WebJson(2));
+    CHECK_EQ(view.snapshot.at("status").at("torrents"), WebJson(6));
+    hooks_unused();
+
+    // The same deps on the DOM path give the same bytes.
+    const auto dom_twin = std::make_shared<DomOnlyReadModel>(
+        create_app_web_read_model(path, config, make_deps()));
+    CHECK(dom_twin->state_view().rows == nullptr);
+    WebuiModule twin_web(config->web, dom_twin, nullptr, options, make_http);
+    CHECK(twin_web.start(false).ok);
+    CHECK_EQ(state_get(twin_web, "/api/state?rid=0").body, miss.body);
+    hooks_unused();
+
+    twin_web.stop();
+    counted_web.stop();
+}
+
 }  // namespace
 
 int main() {
@@ -2089,5 +2868,7 @@ int main() {
     test_whitespace_state_file_is_invalid_before_derivation_or_write();
     test_transfer_target_rename_identity_matching();
     test_transfer_traffic_serialization_and_http();
+    test_state_direct_writer_redaction_equivalence();
+    test_state_view_pins_one_store_snapshot();
     return auto_qb::test::finish("app-web");
 }

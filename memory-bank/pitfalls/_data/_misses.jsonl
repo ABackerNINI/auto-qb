@@ -115,3 +115,6 @@
 {"query": "Windows 服务安装或 ETW 会话创建被拒绝", "class": "backend", "time": "2026-12-27T03:13:49+08:00"}
 {"query": "vendored 第三方库或离线依赖快照校验失败", "class": "backend", "time": "2026-12-27T03:13:50+08:00"}
 {"query": "修复后重跑 review.finalize 会把已改掉的引文判成幻觉引文 REFUTE", "class": "ops", "time": "2026-12-27T04:44:39+08:00"}
+{"query": "pytest_cache 目录拒绝访问 删除失败 acl", "class": "ops", "time": "2026-12-27T06:22:57+08:00"}
+{"query": "test.full 指纹复用 掩盖 全库扫描 守卫 假绿", "class": "testing", "time": "2026-12-27T08:20:26+08:00"}
+{"query": "ctest 假红 探针 超预算 抖动 冷构建 复跑", "class": "testing", "time": "2026-12-27T08:20:26+08:00"}

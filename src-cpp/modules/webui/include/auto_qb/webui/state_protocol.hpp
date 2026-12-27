@@ -44,9 +44,19 @@ contracts::WebJson build_state_status(
     const contracts::WebJson& snapshot,
     const std::string& application_version);
 
+// DOM path of the /api/state body (read models without typed rows): the
+// snapshot's key order minus the domain arrays, `status` rebuilt in place,
+// the tracker keys appended, then the recursive redaction.  Dump the result
+// with dump(-1, ' ', false); it throws nlohmann's type_error.316 when a
+// string holds invalid UTF-8.
+contracts::WebJson build_state_response(
+    const contracts::WebJson& snapshot,
+    const contracts::WebJson& group_state,
+    const std::string& application_version);
+
 // Recursively removes credentials from state payloads.  Domain rows normally
 // do not carry secrets, but generic snapshot publishers can embed tracker URLs
-// or user-configured auth fields.
+// or user-configured auth fields.  The rule itself is state_redaction.hpp.
 void redact_state_secrets(contracts::WebJson& node);
 
 // Maintains the bounded per-generation field/key timeline used by delta
@@ -61,10 +71,17 @@ public:
 
     // Returns the Python-compatible group-state fragment:
     // rid/updated/full plus selected full arrays or delta/removed objects.
+    //
+    // include_full_arrays = false leaves the arrays out of a *full* response
+    // (rid/updated/full only): the direct writer serializes them from the
+    // typed rows instead.  Delta and unchanged responses are not affected.
+    // Calling apply() again for the same revision repeats the same result
+    // without ingesting the snapshot twice.
     contracts::WebJson apply(std::int64_t revision,
                              const contracts::WebJson& snapshot,
                              const std::string& view,
-                             std::int64_t requested_rid);
+                             std::int64_t requested_rid,
+                             bool include_full_arrays = true);
 
     std::int64_t current_revision() const { return current_revision_; }
 

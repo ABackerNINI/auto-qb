@@ -36,6 +36,7 @@
 #include "auto_qb/rules/rule_engine.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 #include "auto_qb/webui/module.hpp"
+#include "auto_qb/webui/state_body.hpp"
 #include "auto_qb/webui/state_protocol.hpp"
 
 namespace {
@@ -270,10 +271,18 @@ WebJson torrent_row_json(const contracts::Torrent& t) {
 }
 
 WebJson make_state_snapshot(const std::vector<contracts::Torrent>& seeds, std::int64_t revision) {
+    // Rows and group members follow the store snapshot order (by id), which is
+    // also the order the direct writer emits.
+    std::vector<const contracts::Torrent*> ordered;
+    for (const auto& t : seeds) ordered.push_back(&t);
+    std::sort(ordered.begin(), ordered.end(),
+              [](const contracts::Torrent* a, const contracts::Torrent* b) {
+                  return a->id < b->id;
+              });
     WebJson groups = WebJson::array();
     std::map<std::string, std::vector<std::string>> members;
-    for (const auto& t : seeds) {
-        if (!t.category.empty()) members[t.category].push_back(t.id);
+    for (const contracts::Torrent* t : ordered) {
+        if (!t->category.empty()) members[t->category].push_back(t->id);
     }
     for (const auto& [name, ids] : members) {
         WebJson item = WebJson::object();
@@ -288,9 +297,9 @@ WebJson make_state_snapshot(const std::vector<contracts::Torrent>& seeds, std::i
 
     WebJson torrents = WebJson::array();
     long long paused_count = 0;
-    for (const auto& t : seeds) {
-        torrents.push_back(torrent_row_json(t));
-        std::string state = t.state;
+    for (const contracts::Torrent* t : ordered) {
+        torrents.push_back(torrent_row_json(*t));
+        std::string state = t->state;
         std::transform(state.begin(), state.end(), state.begin(),
                        [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
         if (state.find("pause") != std::string::npos) ++paused_count;
@@ -327,37 +336,80 @@ WebJson make_state_snapshot(const std::vector<contracts::Torrent>& seeds, std::i
     return snapshot;
 }
 
-// Mirrors the post-tracker tail of WebuiModule::handle_state for a full view:
-// status rebuild, domain merge, recursive redaction and dump (no delta tracker).
-std::string build_state_body(const WebJson& snapshot) {
-    WebJson status = auto_qb::webui::build_state_status(snapshot, "0.2.0");
-    WebJson response = snapshot;
-    response["status"] = std::move(status);
-    for (const char* key : {"groups", "torrents", "singles", "shows"}) response.erase(key);
-    response["groups"] = snapshot.at("groups");
-    response["singles"] = WebJson::array();
-    response["torrents"] = snapshot.at("torrents");
-    WebJson shows = WebJson::object();
-    shows["list"] = WebJson::array();
-    shows["unrecognized"] = WebJson::array();
-    response["shows"] = std::move(shows);
-    auto_qb::webui::redact_state_secrets(response);
-    return response.dump(-1, ' ', false);
+// Typed store snapshot for a seed set (id-sorted, like TorrentStore).
+std::shared_ptr<const contracts::Snapshot> typed_rows_of(
+    const std::vector<contracts::Torrent>& seeds) {
+    std::vector<contracts::TorrentRef> refs;
+    refs.reserve(seeds.size());
+    for (const auto& seed : seeds) {
+        refs.push_back(std::make_shared<const contracts::Torrent>(seed.clone()));
+    }
+    return std::make_shared<const contracts::Snapshot>(std::move(refs));
+}
+
+// "/api/state body serialization" (plan probe table): the snapshot-to-body
+// step without the delta tracker, driven straight into the direct writer with
+// synthetic seeds.  Timed: status rebuild + write_state_body over the typed
+// rows.  Untimed: the DOM snapshot (state_snapshot() still builds it for the
+// tracker until batch 5) and the typed handles.
+//
+// Afterwards the body is byte-compared with the DOM path on the same inputs;
+// a mismatch fails the probe.
+// Returns false when the bytes differ.
+bool probe_state_body(const std::vector<contracts::Torrent>& seeds,
+                      std::int64_t rid,
+                      double* serialize_ms,
+                      std::size_t* body_bytes) {
+    const WebJson snapshot = make_state_snapshot(seeds, rid);
+    const auto rows = typed_rows_of(seeds);
+
+    const auto start = Clock::now();
+    const WebJson status = auto_qb::webui::build_state_status(snapshot, "0.2.0");
+    WebJson head;
+    head["rid"] = rid;
+    head["updated"] = true;
+    head["full"] = true;
+    const auto body = auto_qb::webui::write_state_body(
+        auto_qb::webui::StateBodyParts{snapshot, status, head, *rows, ""});
+    *serialize_ms = ms_since(start);
+    if (!body) {
+        std::cerr << "state_body_serialize: writer rejected its own ASCII sample\n";
+        return false;
+    }
+    *body_bytes = body->size();
+
+    auto_qb::webui::StateDeltaTracker tracker;
+    const WebJson legacy_head = tracker.apply(rid, snapshot, "", 0);
+    const std::string reference =
+        auto_qb::webui::build_state_response(snapshot, legacy_head, "0.2.0")
+            .dump(-1, ' ', false);
+    if (*body != reference) {
+        std::cerr << "state_body_serialize: direct writer differs from the DOM path ("
+                  << body->size() << " vs " << reference.size() << " bytes)\n";
+        return false;
+    }
+    return true;
 }
 
 class PerfStateModel final : public contracts::WebReadModelPort {
 public:
-    PerfStateModel(WebJson snapshot, std::int64_t revision)
-        : snapshot_(std::move(snapshot)), revision_(revision) {}
+    PerfStateModel(WebJson snapshot,
+                   std::shared_ptr<const contracts::Snapshot> rows,
+                   std::int64_t revision)
+        : snapshot_(std::move(snapshot)), rows_(std::move(rows)), revision_(revision) {}
 
     WebJson state_snapshot() override { return snapshot_; }
     WebJson public_config() override { return WebJson::object(); }
     WebJson config_tree() override { return WebJson::object(); }
     WebJson system_info() override { return WebJson::object(); }
     std::int64_t state_revision() override { return revision_; }
+    // Like the real read model: typed rows published together with the DOM
+    // snapshot, so the /api/state miss path takes the direct writer (batch 2).
+    contracts::WebStateView state_view() override { return {snapshot_, rows_}; }
 
 private:
     WebJson snapshot_;
+    std::shared_ptr<const contracts::Snapshot> rows_;
     std::int64_t revision_;
 };
 
@@ -479,25 +531,25 @@ int probe_state_body_serialize() {
     // Small warm-up pass so allocator state does not dominate the measurement.
     {
         const auto warm = make_seeds(50, false);
-        (void)build_state_body(make_state_snapshot(warm, 1));
+        double warm_ms = 0.0;
+        std::size_t warm_bytes = 0;
+        if (!probe_state_body(warm, 1, &warm_ms, &warm_bytes)) return 1;
     }
-    const auto start = Clock::now();
-    const WebJson snapshot = make_state_snapshot(seeds, 7);
-    const double build_ms = ms_since(start);
-    const std::string body = build_state_body(snapshot);
-    const double ms = ms_since(start);
-    std::cout << "  body_bytes=" << body.size() << " build_rows_ms=" << build_ms
-              << " assemble_dump_ms=" << (ms - build_ms) << "\n";
-    // Starting budget 700 ms: the plan table's 400 ms assumed the 91.28 ms
-    // micro-benchmark; on this machine the probe measures ~226 ms (row build
-    // 142 + assemble/redact/dump 84), so the ">= 3x current measurement"
-    // starting-budget rule gives >= 678 ms.
-    return report_timing("state_body_serialize", ms, 700.0);
+    double ms = 0.0;
+    std::size_t body_bytes = 0;
+    if (!probe_state_body(seeds, 7, &ms, &body_bytes)) return 1;
+    std::cout << "  body_bytes=" << body_bytes << " serialize_ms=" << ms << "\n";
+    // Batch 2 tightened budget (plan probe table): the direct writer replaced
+    // the DOM merge/redaction/dump; measured 4.6-6.1 ms on this machine
+    // (median ~5.5 ms, 5000 rows, ~5.0 MB body).  10x the rounded expectation
+    // (60 ms) stays under the plan's 65 ms, so the budget is 65 ms.
+    return report_timing("state_body_serialize", ms, 65.0);
 }
 
 int probe_state_miss_e2e() {
     const auto seeds = make_seeds(kSeeds, false);
-    auto model = std::make_shared<PerfStateModel>(make_state_snapshot(seeds, 7), 7);
+    auto model = std::make_shared<PerfStateModel>(
+        make_state_snapshot(seeds, 7), typed_rows_of(seeds), 7);
     contracts::WebConfigView config;
     config.enabled = true;
     config.host = "127.0.0.1";
