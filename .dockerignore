@@ -14,9 +14,6 @@ docker/config/
 .trae/
 .agents/
 .commands/
-apm.yml
-apm.lock.yaml
-apm_modules/
 skills-lock.json
 env.sh
 commands/

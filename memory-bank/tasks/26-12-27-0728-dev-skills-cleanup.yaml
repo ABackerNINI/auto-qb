@@ -1,0 +1,24 @@
+key: dev-skills-cleanup
+topic: dev-skills-cleanup
+plan: ''
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: remove
+  state: done
+  evidence: rm -rf 六个 skill 目录(create-agentsmd/docs-sync-audit/gem-devops-guidelines/webapp-testing/pytest-coverage/poka-yoke)、.github/instructions、.github/agents；删 .github/copilot-instructions.md、apm.yml、apm.lock.yaml；sync_agent_skills.py 清理 .codebuddy/skills 6 条失效链接(26→20)
+  updated: 2026-12-27 07:28
+events:
+- time: 2026-12-27 07:28
+  command: kb.step
+  step: remove
+  from: open
+  to: done
+- time: 2026-12-27 07:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 移除 6 个早期 skill(create-agentsmd/docs-sync-audit/gem-devops-guidelines/webapp-testing/pytest-coverage/poka-yoke)、.github/instructions、.github/agents、.github/copilot-instructions.md、apm.yml/apm.lock.yaml; 同步 SKILL_CAPS 与锁定值测试、.commands/skills 计数测试(26→20)、memory-bank 三处引用与 ignore 文件; sync_agent_skills 清理 .codebuddy 6 条失效链接
+hold: ''
+checksum: 1ee491314eb6db9d4b16ea2e20e3477c3b13ecbe9ac645258941a47c29c8adcf

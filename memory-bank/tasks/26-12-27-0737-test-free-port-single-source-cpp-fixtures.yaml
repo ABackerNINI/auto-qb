@@ -1,0 +1,25 @@
+key: test-free-port-single-source-cpp-fixtures
+topic: test-free-port-single-source-cpp-fixtures
+plan: ''
+issues:
+- memory-bank/issues/26-12-27-0737-test-test-free-port-single-source-cpp-fixtures.html
+status: Done
+steps_provisional: true
+steps:
+- id: verify
+  state: done
+  evidence: '阻塞修复(scope-guard 例外1): tests/unit/test_free_port.py 对 src-cpp 树加豁免——src-cpp/tools 是独立 C++ 轨的 Python 工具树, 不属 tests/_test_ports.py 单点口径; 单文件用例全绿'
+  updated: 2026-12-27 07:46
+events:
+- time: 2026-12-27 07:46
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-27 07:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '入池并在本批以阻塞例外修复: test_free_port_single_source 在 HEAD 对新增 src-cpp/tools/webui_snapshot_fixtures.py 的 free_port 恒红, 加 src-cpp 树豁免一行'
+hold: ''
+checksum: d8fff3a002ed05bb722ff30b241c6bfc85f3cd45da018e4e049d028c4e90da0f

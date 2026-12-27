@@ -31,7 +31,7 @@ warn 而不是 problem —— 守住"降级后的严重度仍然正确", 而不�
 - test_kb_active_issue_timeline_uses_last_status_log: 真实 issue 日志 (HH:MM + 描述 + <strong>) 末行给时间; 摘要取 lede 原文, 坏 issue-stamp 不抹掉有效 doc-updated
 - test_kb_active_without_slice_dir_still_renders_machine_zone: 无 active-context/ 目录时默认视图照常现算机器区, --check rc=0 且提示「结构校验跳过」
 - test_context_caps_hard_and_debt_split: `check_context_caps.py` 的 AGENTS.md 只在 `HARD_CAPS`、不进债务组
-- test_skill_caps_values_are_locked: `SKILL_CAPS` 15 条键值逐条钉死 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」; 后续批次下调 cap 须随批更新本用例期望值; ui-design 3000 为计划 26-12-15-1432 D10 新增)
+- test_skill_caps_values_are_locked: `SKILL_CAPS` 13 条键值逐条钉死 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」; 后续批次下调 cap 须随批更新本用例期望值; ui-design 3000 为计划 26-12-15-1432 D10 新增)
 - test_skill_frontmatter_is_valid: 遍历 `.agents/skills/*/SKILL.md`, YAML frontmatter 起止标记齐、`name` 与目录同名、`description` 非空、`user-invocable` 若出现须为布尔字面量 (2026-12-15, 评审 F12)
 - test_context_caps_files_mode_wiring: `check_context_caps.py` 认 `--files`(闸门收窄方案 D) —— 非帽点传入时空组不打印、rc 0
 - test_context_caps_default_hides_pass_keeps_debt_and_warn: 命令成功静默 —— 默认无 `[PASS]`, 但债务行(含 guards.md 那条)、`[WARN]` 与汇总行照旧
@@ -87,7 +87,7 @@ memory-bank skill 的 `scripts/flip_status.py` / `bump_doc.py`, **进程内 impo
 - test_number_guard_diff_matches_by_multiset_not_set: 同文行按出现次数配对, 只超出条数算新增
 - test_number_guard_head_baseline_absent_without_git_dir: 非 git 环境无子进程短路 (返回 None 退回扫描序启发式)
 - test_number_guard_collect_reports_true_new_with_head_baseline: 接线 —— collect_violations 有 HEAD 基线时报真新增而非末 N 条 (monkeypatch 基线, 不起子进程)
-- test_memory_bank_instructions_match_current_structure: `memory-bank.instructions.md` 与当前结构一致 (2026-09-23 瘦身后针列表同步换过)
+- test_retrieval_discipline_exposed_in_current_entries: .github/instructions 移除后, 检索纪律正/负钉迁到 AGENTS.md 与 memory-bank/README.md (2026-12-27)
 - test_skill_cap_table_matches_cap_policy: SKILL.md 的 cap 表数值集合 == `_common.CAP_POLICY` (防手抄表漂移)
 - test_create_issue_type_table_matches_types: create-issue SKILL.md 类型表(slug+中文名 8 对) == `_common.TYPES` (防手抄表漂移; 中英对应钉死在本用例, 改名须随批更新期望)
 
@@ -512,7 +512,7 @@ def test_context_caps_hard_and_debt_split() -> None:
 
 
 def test_skill_caps_values_are_locked() -> None:
-    """`SKILL_CAPS` 的 15 条键值**逐条钉死** —— cap 值被调大时全库机检恒绿, 没有第二道守卫。
+    """`SKILL_CAPS` 的 13 条键值**逐条钉死** —— cap 值被调大时全库机检恒绿, 没有第二道守卫。
 
     为什么值得单独钉 (计划 26-11-28-2037 R5「瘦后 cap 只紧不松」): cap 是上限, 调大从不报错
     (`doc.caps` 只判超限方向), 上面的分档/接线测试盯的是结构不是数值 —— 随手把 11,500 改回
@@ -534,12 +534,10 @@ def test_skill_caps_values_are_locked() -> None:
         ".agents/skills/commands/SKILL.md": 3000,
         ".agents/skills/create-issue/SKILL.md": 5500,
         ".agents/skills/deps-upgrade/SKILL.md": 3200,
-        ".agents/skills/docs-sync-audit/SKILL.md": 13600,
         ".agents/skills/gitmoji/SKILL.md": 2300,
         ".agents/skills/memory-bank/SKILL.md": 10800,
         ".agents/skills/module-design-diagnosis/SKILL.md": 3700,
         ".agents/skills/mutation-testing/SKILL.md": 13500,
-        ".agents/skills/pytest-coverage/SKILL.md": 1300,
         ".agents/skills/release/SKILL.md": 3000,
         ".agents/skills/scope-guard/SKILL.md": 1450,
         ".agents/skills/test-gap-audit/SKILL.md": 13900,
@@ -797,48 +795,6 @@ def test_check_caps_only_scopes_kb_walk(tmp_path: Path) -> None:
     debts, _ = checker.split_warns(warns)
     assert not problems
     assert len(debts) == 1 and "big-a.md" in debts[0], debts
-
-
-def test_memory_bank_instructions_match_current_structure() -> None:
-    """`applyTo: memory-bank/**` 的规则载体必须与**当前结构**一致。
-
-    为什么值得单独钉: 它只在**编辑 `memory-bank/` 时**注入 —— 不重写的话, 重构后的新结构
-    在改库那一刻**根本不在上下文里**, 于是又会按旧结构去写。2026-09-22 重写前的旧版
-    还在教「read ALL memory bank files at the start of every task」—— 那正是本库膨胀到 50 万字符的原因。
-
-    2026-09-23 瘦身: 4,213 → 2,486 字符(106 → 55 行)。
-    2026-11-08 重构 W4: 随 D13 检索纪律换轨收缩为**路由桩**(~35 行) —— 口径唯二单点 =
-    根 AGENTS.md + memory-bank/README.md, 本文件只留检索纪律三步 + 目录一览 + 机检两行;
-    针列表同步换掉 `先索引`(→ `kb.active` 三步) / `CAP_POLICY` / `activeContext.md` / `gen_active_recent.py`,
-    并加**负钉**: 旧口径「先索引」与旧目录名 `activeContext` 不得回潮。
-    2026-12-26: 坑档索引退役(2026-12-04, 计划 26-12-04-0912)清尾 —— 检索纪律三步对齐
-    AGENTS.md/README 现行口径(`kb.active` → `kb.find` → README 细路由); 正钉
-    `pitfalls/_index.md`(全库唯一幸存生成索引) 换 `kb.find`, 负钉退役索引指针不得回潮。
-    WARN: 仍是**自动注入的规则载体**, 不是纯指针 —— 检索纪律这条最贵的失败模式必须在手边。
-    """
-    path = ROOT / ".github" / "instructions" / "memory-bank.instructions.md"
-    assert path.is_file(), "缺少 memory-bank.instructions.md"
-    text = path.read_text(encoding="utf-8")
-
-    # 不能直接查 "read ALL memory bank files": 本文件**引用了这句当反例**并标注废弃,
-    # 子串必然存在 —— 第一版守卫就是这么自己把自己判红的(与「os.path.normcase 写在
-    # docstring 里当反例」是同一类坑)。改查旧版**祈使句的独有尾巴**。
-    assert "this is not optional" not in text, ("旧版反模式的祈使句回潮了: 检索纪律已换轨为 kb.active → kb.find → README 细路由")
-    assert "已废弃" in text, "引用旧反模式时必须同时标注它已废弃"
-    for needle in (
-        "applyTo: 'memory-bank/**'",  # 仍是规则载体(机制本身, 不能外迁)
-        "kb.active",  # 检索纪律第一步(D13 换轨): 最贵的失败模式, 必须在手边
-        "memory-bank/README.md",  # 口径单点之一(库内细路由)
-        ".agents/skills/memory-bank/SKILL.md",  # 指向完整规程
-        "kb.find",  # 坑档现象句检索单点(2026-12-26 索引退役清尾换轨)
-        "active-context/",  # 当前目录名(2026-11-08 更名)
-    ):
-        assert needle in text, f"memory-bank.instructions.md 缺少 `{needle}`"
-    # 负钉: 旧检索口径与旧目录名不得回潮(2026-11-08 D13)。
-    assert "先索引" not in text, "旧检索口径「先索引」回潮了 —— 换轨后应为 kb.active → kb.find → README 细路由(grep 兜底)"
-    assert "activeContext" not in text, "旧目录名 activeContext 回潮了 —— 已更名 active-context/"
-    # 负钉: 退役坑档索引指针不得回潮(2026-12-04 退役, 2026-12-26 清尾)。
-    assert "pitfalls/_index.md" not in text, "退役坑档索引指针回潮了 —— _index.md 生成物已删, 坑档检索走 kb.find(条目 yaml 是唯一权威)"
 
 
 def test_skill_cap_table_matches_cap_policy() -> None:
@@ -2013,3 +1969,18 @@ def test_silent_success_classification_guide_is_single_point() -> None:
         assert "成功静默分类" not in text and "交付语句型" not in text, (f"分类原则只能单点在 howto-add-command.md, 不得复制进 {path.name} (D6)")
     assert len((ROOT / ".agents/skills/commands/SKILL.md").read_text(encoding="utf-8")) <= 3000
     assert len((ROOT / "AGENTS.md").read_text(encoding="utf-8")) <= 5100
+
+
+def test_retrieval_discipline_exposed_in_current_entries() -> None:
+    """.github/instructions/memory-bank.instructions.md 移除后, 检索纪律 guard 迁到当前入口。
+
+    旧守卫钉住 applyTo 规则载体的正/负钉; 该文件随 .github/instructions 退役, 检索纪律
+    现由 AGENTS.md 与 memory-bank/README.md 承载 —— 正钉 kb.active/kb.find, 负钉旧口径
+    「先索引」与旧目录名 activeContext 不得回潮。
+    """
+    for rel in ("AGENTS.md", "memory-bank/README.md"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        for needle in ("kb.active", "kb.find"):
+            assert needle in text, f"{rel} 缺检索纪律 `{needle}`"
+        assert "先索引" not in text, f"{rel} 旧检索口径「先索引」回潮"
+        assert "activeContext" not in text, f"{rel} 旧目录名 activeContext 回潮"

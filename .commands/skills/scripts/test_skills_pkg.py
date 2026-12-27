@@ -3,7 +3,7 @@
 守什么:
 1. config.toml 可解析、[pack].name == "skills" 且 tier=2; skills.list / skills.show 必备键
    (script/args/tier=2/when≤80 字符/note 带分类)、无 family;
-2. 真实仓库: 扫出 .agents/skills 顶层 26 条、三段行、description 不截断、--grep 大小写不敏感;
+2. 真实仓库: 扫出 .agents/skills 顶层 20 条、三段行、description 不截断、--grep 大小写不敏感;
 3. tmp 根: 点前缀目录跳过 / 不递归 / 不读 sync.toml 排除表 / description 折叠一行 /
    frontmatter 坏→收集全部错误→main rc=2 / show 按 name 或目录名 / 找不到或重名 rc=2 带候选 / 原文逐字一致。
 
@@ -13,8 +13,8 @@
 - test_pack_name_tier_and_when: [pack].name 逐字 skills、tier 为 2、when 非空
 - test_tasks_keys_script_args_tier: 两条任务 script/args/tier=2/when≤80/note 含信息类、无 family
 - test_script_file_exists: scripts/skills.py 存在
-- test_collect_real_26: 真实 .agents/skills 顶层 26 条且 errors 为空、字段齐全
-- test_render_real_26_lines: 无 grep 26 行每行三段; 最长 description 不截断(>800 字符)
+- test_collect_real_20: 真实 .agents/skills 顶层 20 条且 errors 为空、字段齐全
+- test_render_real_20_lines: 无 grep 20 行每行三段; 最长 description 不截断(security-review 恰 769 字符)
 - test_grep_real_subset: --grep 测试 恰 commands/mutation-testing/ui-design; 大小写不敏感; 无命中空表
 - test_dot_dir_nested_and_sync_toml_ignored: 点前缀目录跳过、嵌套不递归、sync.toml 排除表不影响
 - test_description_folded_one_line_not_truncated: 多行 description 折叠一行且 300 字不截断
@@ -59,19 +59,14 @@ EXPECTED_LIST_NAMES = [
     "agent-docs",
     "code-review",
     "commands",
-    "create-agentsmd",
     "create-issue",
     "deps-upgrade",
-    "docs-sync-audit",
     "find-skills",
-    "gem-devops-guidelines",
     "gitmoji",
     "grilling",
     "memory-bank",
     "module-design-diagnosis",
     "mutation-testing",
-    "poka-yoke",
-    "pytest-coverage",
     "release",
     "scope-guard",
     "security-review",
@@ -81,7 +76,6 @@ EXPECTED_LIST_NAMES = [
     "test-gap-audit",
     "ui-design",
     "ui-screenshots",
-    "webapp-testing",
 ]
 
 
@@ -129,10 +123,10 @@ class ConfigTomlTest(unittest.TestCase):
         self.assertTrue((PKG / "README.md").is_file())
 
 
-def test_collect_real_26():
+def test_collect_real_20():
     entries, errors = MOD.collect(ROOT)
     assert errors == [], errors
-    assert len(entries) == 26, f"应恰为顶层 26 个技能, 实际 {len(entries)}"
+    assert len(entries) == 20, f"应恰为顶层 20 个技能, 实际 {len(entries)}"
     assert [e["name"] for e in entries] == EXPECTED_LIST_NAMES
     for entry in entries:
         assert entry["description"].strip(), f"{entry['name']} 描述为空"
@@ -141,14 +135,14 @@ def test_collect_real_26():
         assert Path(entry["dir"]).is_dir()
 
 
-def test_render_real_26_lines():
+def test_render_real_20_lines():
     entries, _ = MOD.collect(ROOT)
     lines = MOD.render(entries)
-    assert len(lines) == 26
+    assert len(lines) == 20
     for line in lines:
         assert line.count(" | ") == 2, f"每行应是三段(name | desc | path): {line!r}"
     longest = max(len(e["description"]) for e in entries)
-    assert longest > 800, f"最长 description 应保持全量(不截断), 实际 {longest}"
+    assert longest == 769, f"最长 description(security-review) 应保持全量(不截断), 实际 {longest}"
 
 
 def test_grep_real_subset():

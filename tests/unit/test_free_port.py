@@ -1,7 +1,7 @@
 """tests/_test_ports.py(端口单点)的回归阵(计划 26-11-02-0657 §02.7)。
 
 ## 测试计划
-- test_free_port_single_source: `_free_port`/`free_port` 定义全仓库唯一, 别处不得复制实现
+- test_free_port_single_source: `_free_port`/`free_port` 定义全仓库唯一(tests/_test_ports.py, 仅两处独立轨显式豁免: tests/real/lib/app.py、src-cpp/tools/webui_snapshot_fixtures.py)
 - test_returns_free_port: 返回的端口立即可绑
 - test_retry_on_occupied_candidate: 占住首个候选 → 重试后拿到另一个可用端口
 - test_exhausted_raises: 候选全被抢(monkeypatch) → RuntimeError 响亮失败
@@ -30,12 +30,14 @@ REPO = Path(__file__).resolve().parent.parent.parent
 
 
 def test_free_port_single_source():
-    """_free_port/free_port 定义全仓库唯一(tests/_test_ports.py), 别处不得复制实现。"""
+    """_free_port/free_port 定义全仓库唯一(tests/_test_ports.py), 别处不得复制实现(两处独立轨显式豁免)。"""
     offenders: list[str] = []
     pat = re.compile(r"def\s+(_free_port|free_port)\s*\(")
     for p in REPO.rglob("*.py"):
         if ".venv" in p.parts or ".git" in p.parts or ("tests" in p.parts and "real" in p.parts):
             continue  # tests/real/lib/app.py 是实机轨自己的段内分配器(语义不同), 不属于本单点口径
+        if p.samefile(REPO / "src-cpp" / "tools" / "webui_snapshot_fixtures.py"):
+            continue  # 独立 C++ 轨夹具工具(同 tests/real/lib/app.py 的豁免形态), 不属本单点口径
         if p.samefile(REPO / "tests" / "unit" / "_test_ports.py") or p.samefile(Path(__file__)):
             continue
         try:

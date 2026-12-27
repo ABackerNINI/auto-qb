@@ -1,7 +1,7 @@
 # skills 包 · 项目级技能目录（skills.list / skills.show）
 
 小浣熊（Box-Agent 桌面端）没有项目级技能目录：它的技能源全在 profile 下（`~/.office-raccoon/agent/skills` 等），
-看不到本仓 `.agents/skills/` 的 26 个 `SKILL.md`。本包把其它 harness 的「目录 → 按需正文」两段式补到命令面
+看不到本仓 `.agents/skills/` 的 20 个 `SKILL.md`。本包把其它 harness 的「目录 → 按需正文」两段式补到命令面
 （计划 `memory-bank/plans/26-12-27-0233-plan-skills-command.html`，拍板 D1–D9）。
 
 ## 两条入口

@@ -153,4 +153,4 @@ When the user asks to add tests, read `references/post-audit-test-implementation
 
 ## Related Skills
 
-Shared report contract: every finding carries a `P0`-`P3` severity and a `path:line` you can open. In this repository, `docs-sync-audit` audits documentation drift against code, and `pytest-coverage` drives line coverage up for a specific module -- use it when the goal is coverage numbers rather than behavior-gap analysis.
+Shared report contract: every finding carries a `P0`-`P3` severity and a `path:line` you can open.

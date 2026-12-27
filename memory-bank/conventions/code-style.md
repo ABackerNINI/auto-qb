@@ -57,14 +57,14 @@
 
 **计划外问题报告文件名** (create-issue skill, 2026-09-20): `<YY-MM-DD-HHMM>-<type>-<slug>.html` —— type 在文件名第二段, 取值 `bug` / `perf` / `docs` / `test` / `refactor` / `feat` / `chore` / `question`(枚举单点定义在 `.agents/skills/memory-bank/scripts/_common.py` 的 `TYPES`)。档位由类型定 (便签 `light` / 标准 `standard` 两档, 语义单点见 create-issue skill)。
 
-## 类型注解 (来自 .github/instructions/py-type-lint.instructions.md)
+## 类型注解
 
 1. 非必要不使用 `Any`。
 2. 复合类型尽量精确 (`List[Task]`, `Dict[str, int]`, `Optional[X]`, tuple 字面量如 `("dlratio", 0.8)`)。
 - 现状: 核心模块类型注解完善; 例外是 `RuleContext.manager: Any` 与 curves 的鸭子类型 points (有意为之, 避免循环导入/模块依赖, 保留注释说明)。
 - Python 3.12 语法可用 (`X | Y` 联合, dataclass slots)。
 
-## 性能约定 (来自 .github/instructions/perf.instructions.md)
+## 性能约定
 
 先设计框架 (数据结构/算法) → 优化框架 → 再写代码 → 最后优化代码性能。**不在非热路径上过度优化**, 可读性与性能平衡。热路径 (每 tick/每种子执行): `_refresh_torrents`、条件 `match`、store 查询 — 这些地方用索引 (member_to_key O(1))、缓存 (惰性)、避免重复 API 调用; 冷路径 (配置加载、日志) 从简。
 
