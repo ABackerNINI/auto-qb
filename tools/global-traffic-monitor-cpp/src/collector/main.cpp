@@ -1,6 +1,6 @@
-// collector 可执行入口。骨架阶段只有 --build-info 与用法, 没有 ETW / 管道逻辑。
-#include "gtm/cli.hpp"
+// collector 可执行入口: 服务/安装/卸载/升级/快照/探针/构建信息。
+#include "gtm/collector_cli.hpp"
 
 int wmain(const int argc, wchar_t* argv[]) {
-    return gtm::cli::run(argc, argv, "global-traffic-monitor-cpp-collector");
+    return gtm::collector::run(argc, argv, "global-traffic-monitor-cpp-collector");
 }

@@ -103,5 +103,16 @@ events:
   step: ''
   from: ''
   to: 'review: 批b补评+补 gtm-cpp.check 本地闸门, r1/r2 两面共 15 条过检(修 12/入池 1/nit 2, blocker 0, 复评后修 534 行); 对照表(位置/修法/引文/测试): F1 闸门+ci.yml 默认 --static-only 不执行入库 exe/通过/新增闸门漂移守卫 test_pipeline.py 与静态模式不执行 exe 守卫; F2 check_binaries.py+package.py bin_dir 与条目及写盘拒绝符号链接/通过/离线用例覆盖; F3 ci.yml choco 钉 --source 与实测 sha256/通过/CI 首跑核实; F4 build.py 增 relwithdebinfo 供 OpenCppCoverage 采 PDB/通过/build 替身用例; F5 build_info.py 符号链接目录抛 FingerprintError/通过/离线用例; F6 cli.cpp 用 has_unknown 判空参数并补 doctest/通过/gtm-cpp.test 全绿; F7 闸门 match 补 check_binaries.py/通过/F14 守卫覆盖指纹输入; F8 coverage_gate.py int 转 GateError 补畸形报告用例/通过/pytest 74→75 passed; F9 package.main 离线用例/通过/pytest 全绿; F10 build.py capture_dev_env/find_tools/build 替身用例/通过/pytest 全绿; F11 CI 真实覆盖率 fixture 与门槛强制入池 26-12-27-0705-test-gtm-cpp-ci-coverage-fixture(本轮禁 push、CI 首跑后方可产出)/通过/入池; F12/F13 nit 留痕; 另修本批两条坑档封闭词表 tag 与重复 trigger 使 test.full 全绿(见 kb.baseline); 入库两 exe 与 manifest 因 F6 同笔刷新为本机 MSVC 19.52.37032, 指纹 7d74bce2812da5ce72c6f621eb557769ea582db2b2094eaeb008f562e835055c'
+- time: 2026-12-27 08:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '阶段 2a+2b collector-service 实施: 2a 纯逻辑(ip_address/lan_table/events/pipe_protocol 与 4 组 doctest), 2b 平台(krabsetw ETW 实时会话、GetAdaptersAddresses 全单播直连前缀、命名管道服务端、--service/--install/--uninstall/--upgrade/--dump/--probe 与替身隔离), CMake 接线与入库二进制同笔刷新(指纹 010a57e4..., MSVC 19.52.37032); 未触发 UAC, 2c 真机轮另开'
+- time: 2026-12-27 09:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 阶段2a+2b collector-service 三轮评审(r1/r2/r3, 3 面), 37 条过检(修 35/入池 1/nit 1, 初始 blocker 2 + 复评 blocker 2 全闭合, 复评后修 1869 行); 对照表(位置/修法/引文/测试): F1 ip_address.cpp:148 压缩 IPv6 size_t 下溢栈越界, 拒>=8 组并限左右组数/通过/test_ip_address 超长压缩用例; F7+F26 pipe_server.cpp 整帧解码与客户端令牌校验, 先读满整帧再 decode_frame、改用 GetNamedPipeServerProcessId+OpenProcessToken+CheckTokenMembership(注释注明仅 best-effort 辅助)/通过/真实管道往返与默认校验正反向用例; F2/F27/F33/F34 管道 DACL 与身份边界, 客户端 ACE 0x12008b(无 0x4)、服务端 0x12019f、FILE_FLAG_FIRST_PIPE_INSTANCE+PIPE_REJECT_REMOTE_CLIENTS、impersonation token 直传 CheckTokenMembership/通过/DACL 与令牌守阵; F3/F4/F32 安装目录改系统盘 Program Files、忽略 C:\Program Files、管理员令牌与 ACL/重解析点校验/通过/install_dir 环境变量篡改用例; F5/F12/F29/F35 连接 I/O 超时起点移至连接建立后且可注入、空闲监听不退出/通过/超时与空闲用例; F8/F9/F10/F11/F13/F30/F36 LocalSystem 显式切账户、先停旧服务再拷 exe、内嵌 IPv4 保留 ::、先存 LastError、成员按值返回、GetTickCount64、确定性令牌用例/通过/CLI 与单元测试; 测试缺口 F15-F24/F31/F37 补 LocalService→LocalSystem 回退、--upgrade 失败分支、handle_frame 错误帧、协议临界值、IPv6 字符串化、LanTable 开关、to_cidr 纯函数、真实管道端到端、ETW
+    属性提取纯函数与提权稳定拒绝用例/通过/47 doctest 用例全绿; F14 nit 留痕, F25 覆盖率门槛入池既有 issue 26-12-27-0705-test-gtm-cpp-ci-coverage-fixture; 入库两 exe 与 manifest 逐笔同刷(指纹 a56722f1..., MSVC 19.52.37032); 未触发 UAC, 2c 真机轮另开; test.full 全绿(见 kb.baseline)'
 hold: ''
-checksum: da8f5f1925922f1c315ed4f4af87cd9312962ddca1548d8b40e723e9e3b3b6a3
+checksum: e2ba4b14e19435fe8c731a99e78c56d1e23e971b4eb2b7ee0f31a20bc310486a

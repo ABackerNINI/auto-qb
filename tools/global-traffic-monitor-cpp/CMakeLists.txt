@@ -88,11 +88,15 @@ target_compile_options(gtm_vendor INTERFACE /external:W0)
 # ---------------------------------------------------------------------------
 # 目标
 # ---------------------------------------------------------------------------
-# 公共静态库: 构建信息 + 命令行骨架(后续批次在这里长出配置、日志、管道等)。
+# 公共静态库: 构建信息 + 命令行骨架 + 2a 纯逻辑(地址/前缀表/事件分桶/管道帧)。
 add_library(gtm_common STATIC
   "${GTM_GENERATED_HEADER}"
   src/common/build_info.cpp
-  src/common/cli.cpp)
+  src/common/cli.cpp
+  src/common/ip_address.cpp
+  src/common/lan_table.cpp
+  src/common/events.cpp
+  src/common/pipe_protocol.cpp)
 target_include_directories(gtm_common
   PUBLIC "${GTM_SOURCE_DIR}/src/common"
   PRIVATE "${CMAKE_BINARY_DIR}/generated")
@@ -100,18 +104,39 @@ target_link_libraries(gtm_common PUBLIC gtm_compile_options)
 # 同一份源码、同一套工具链构建出字节相同的 exe: 重复打包不改 exe / manifest, 提交里没有二进制噪音。
 target_link_options(gtm_common INTERFACE /Brepro)
 
+# 平台适配层(ETW / 命名管道 / 网卡直连前缀 / 服务管理器): 全部依赖经接口注入,
+# 归属 src/collector/, 不进 src/common 的覆盖率分母。
+add_library(gtm_collector_core STATIC
+  src/collector/adapter_prefixes.cpp
+  src/collector/collector_cli.cpp
+  src/collector/collector_service.cpp
+  src/collector/etw_session.cpp
+  src/collector/pipe_server.cpp
+  src/collector/service_manager.cpp)
+target_include_directories(gtm_collector_core PUBLIC "${GTM_SOURCE_DIR}/src/collector")
+target_link_libraries(gtm_collector_core PUBLIC gtm_common gtm_vendor)
+target_link_libraries(gtm_collector_core PRIVATE
+  advapi32 ole32 iphlpapi ws2_32
+  $<$<CONFIG:Debug>:comsuppwd> $<$<NOT:$<CONFIG:Debug>>:comsuppw>)
+
 add_executable(global-traffic-monitor-cpp src/orchestrator/main.cpp)
 target_link_libraries(global-traffic-monitor-cpp PRIVATE gtm_common)
 
 add_executable(global-traffic-monitor-cpp-collector src/collector/main.cpp)
-target_link_libraries(global-traffic-monitor-cpp-collector PRIVATE gtm_common)
+target_link_libraries(global-traffic-monitor-cpp-collector PRIVATE gtm_collector_core)
 
 include(CTest)
 if(BUILD_TESTING)
   add_executable(gtm_cpp_tests
     tests/test_main.cpp
     tests/test_build_info.cpp
-    tests/test_cli.cpp)
-  target_link_libraries(gtm_cpp_tests PRIVATE gtm_common gtm_vendor)
+    tests/test_cli.cpp
+    tests/test_ip_address.cpp
+    tests/test_lan_table.cpp
+    tests/test_events.cpp
+    tests/test_pipe_protocol.cpp
+    tests/test_adapter_prefixes.cpp
+    tests/test_collector.cpp)
+  target_link_libraries(gtm_cpp_tests PRIVATE gtm_collector_core gtm_common gtm_vendor)
   add_test(NAME gtm_cpp_tests COMMAND gtm_cpp_tests)
 endif()
