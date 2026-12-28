@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-27-0823-cpp-commands-option-passthrough-broken.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="cpp 包命令的前导选项透传失效: cpp.build -- --target 与 cpp.test -- -R 报 unrecognized arguments, 与 commands show 的说明不符">
 <meta name="issue-summary" content="commands show cpp.build 写明可 -- --target 透传 cmake --build 参数, 实测 cpp_build.py 与 cpp_test.py 都报 unrecognized arguments; cpp.accept 的前导选项同样传不进, 批次 2 真机复测只能直接调包装脚本">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-27-0823-bug-cpp-commands-option-passthrough-broken</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-27 08:23</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -162,11 +162,13 @@ $ commands run cpp.test -- -R invariants
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-27 08:23 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-28 — 状态 Open → Done（kb.status）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-28 10:34 仍复现 —— <code>commands run cpp.build -- --target auto_qb_webui</code> 与 <code>commands run cpp.test -- -R invariants</code> 均报 <code>unrecognized arguments</code>。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：采纳候选 A —— 新增 <code>src-cpp/tools/build/cli.py</code> 的 <code>split_passthrough</code>/<code>parse_with_passthrough</code>，把自有选项与前导透传参数显式拆分（兼容 argparse 无歧义缩写、带值选项不吞分隔符、最多剥离引擎消费的两层 <code>--</code>），替换 <code>build.py</code>、<code>test.py</code>、<code>configure.py</code>、<code>cpp_accept.py</code>、<code>cpp_package.py</code> 中的 <code>argparse.REMAINDER</code>；补强 <code>.commands/cpp/scripts/test_cpp_pkg.py</code> 单测并更新 <code>.commands/cpp/config.toml</code> 注意项。</p>
+  <p>验证方式：真机实跑 <code>commands run cpp.build -- --target auto_qb_webui</code>（cmake 收到 <code>--target auto_qb_webui</code>）、<code>commands run cpp.test -- -R invariants</code>（ctest 1/1 Passed）、<code>commands run cpp.accept -- --seeds 999</code>（参数到达 acceptance.run 并被 choices 拒绝）、<code>commands run cpp.package -- --definitely-unknown-option</code>（参数到达 package.py）；包守阵全绿（见 kb.baseline），评审两轮闭合，blocker 0。</p>
 </section>
 
 <footer>

@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import doctor  # noqa: E402
+import cli  # noqa: E402
 
 CPP_DIR = doctor.CPP_DIR
 
@@ -120,14 +121,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--online", action="store_true")
     parser.add_argument("--skip-doctor", action="store_true", help="Reuse an already-validated env.json")
     parser.add_argument("--cmake-arg", action="append", default=[], help="Extra cmake argument (repeatable)")
-    parser.add_argument("remainder", nargs=argparse.REMAINDER, help="Extra cmake args after --")
-    args = parser.parse_args(argv)
-    extra = list(args.cmake_arg)
-    if args.remainder:
-        if args.remainder[0] == "--":
-            extra += args.remainder[1:]
-        else:
-            extra += args.remainder
+    args, passthrough = cli.parse_with_passthrough(parser, argv)
+    extra = list(args.cmake_arg) + passthrough
 
     doctor_args = ["--preset", args.preset]
     if args.offline:

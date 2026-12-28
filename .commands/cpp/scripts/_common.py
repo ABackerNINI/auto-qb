@@ -17,6 +17,7 @@ if str(BUILD_TOOLS) not in sys.path:
 
 import doctor  # noqa: E402
 import configure  # noqa: E402
+from cli import parse_with_passthrough  # noqa: E402
 
 
 def parser_with_preset(description: str) -> argparse.ArgumentParser:

@@ -26,7 +26,7 @@ note    = "默认 --parallel 2，可 -- --target <name> 透传 cmake --build 参
 script  = "cpp_test.py"
 timeout = 900
 when    = "运行全量 CTest 并输出失败详情"
-note    = "自动把 installed_bin 注入 PATH，避免 Windows 下 brotli/fmt/spdlog DLL 找不到"
+note    = "自动把 installed_bin 注入 PATH，避免 Windows 下 brotli/fmt/spdlog DLL 找不到；可 -- -R <regex> 透传 ctest 参数"
 
 [tasks."cpp.verify"]
 script  = "cpp_verify.py"
@@ -44,4 +44,4 @@ note    = "调用 src-cpp/tools/package.py --env <env.json>；不触发 Release 
 script  = "cpp_accept.py"
 timeout = 3600
 when    = "显式真机验收配方（不进默认门，结束后清理种子与实例）"
-note    = "调用 src-cpp/tools/acceptance/run.py --env <env.json>；沿用 qbt_instance.py 与 real.guard 白名单"
+note    = "调用 src-cpp/tools/acceptance/run.py --env <env.json>，可 -- --seeds <10|5000> 透传配方参数；沿用 qbt_instance.py 与 real.guard 白名单"

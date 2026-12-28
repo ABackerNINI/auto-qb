@@ -3,13 +3,23 @@ topic: cpp-commands-option-passthrough-broken
 plan: ''
 issues:
 - memory-bank/issues/26-12-27-0823-bug-cpp-commands-option-passthrough-broken.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-27 08:23
-events: []
+  state: done
+  evidence: 新增 cli.py 显式拆分自有选项与透传参数, 改接 5 个 cpp 脚本, 真机实跑 cpp.build -- --target 与 cpp.test -- -R 均通过, 包守阵全绿, issue 已翻 Done
+  updated: 2026-12-28 10:44
+events:
+- time: 2026-12-28 10:44
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-28 10:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修 cpp 包前导选项透传: 新增 cli.py 显式拆分, 改接 build/test/configure/accept/package, 补测与真机复验, issue 翻 Done'
 hold: ''
-checksum: bb58679d13a62a22b3fa43b3754e4c66fb5e2bfe1b8d9b35931025c889a48388
+checksum: f4bfb982d53d077db0d6400fe151a10e5c195cbd00672639cce3bbf651f344e7
