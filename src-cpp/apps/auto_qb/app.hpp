@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/http_types.hpp"
@@ -45,11 +46,36 @@ namespace auto_qb::notify {
 class NotifyModule;
 }
 
+namespace auto_qb::qb_client {
+class QbClient;
+}
+
 namespace auto_qb::webui {
 class WebuiModule;
 }
 
 namespace auto_qb::app {
+
+// Injection seam for run_app's live qB alt-speed reads (app.cpp composition
+// root wiring, covered by unit tests without a real qB server).
+struct AppWebSpeedReadPort {
+    virtual ~AppWebSpeedReadPort() = default;
+    virtual std::optional<int> speed_limits_mode() = 0;
+    virtual std::optional<std::pair<std::int64_t, std::int64_t>>
+    alt_speed_limits_kib() = 0;
+};
+
+// Composition-root adapters from a real QbClient; also exercised directly by
+// tests against a local httplib stub so the wiring cannot silently drift.
+std::unique_ptr<AppWebSpeedReadPort> make_qb_app_web_speed_port(
+    qb_client::QbClient& qb);
+std::function<contracts::WebJson()> make_qb_server_state_reader(
+    qb_client::QbClient& qb);
+
+// Fills alt_on / alt_current on a /api/speed/mode payload from live qB reads.
+// Any failure or missing value leaves both fields null (never fabricated).
+contracts::WebJson apply_live_alt_speed(contracts::WebJson speed,
+                                        AppWebSpeedReadPort& qb);
 
 struct AppWebReadModelDeps {
     std::function<std::size_t()> torrent_count;
@@ -60,6 +86,7 @@ struct AppWebReadModelDeps {
     std::function<contracts::WebJson()> category_definitions;
     std::function<contracts::WebJson()> tag_definitions;
     std::function<contracts::WebJson()> speed_mode;
+    std::function<contracts::WebJson()> server_state;
     // Typed store rows behind the snapshot's `torrents`/`groups` (plan
     // cpp-acceptance-perf B1).  When set, every read takes one store
     // snapshot, derives `torrent_count`/`groups`/`torrents` from it (those

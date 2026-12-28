@@ -92,10 +92,17 @@ public:
         limit_ids = ids;
         limit_bytes = bytes;
     }
+    void apply_set_upload_limit(const std::vector<TorrentId>& ids,
+                                std::int64_t bytes) override {
+        upload_limit_ids = ids;
+        upload_limit_bytes = bytes;
+    }
 
     std::vector<std::string> delete_tags;
     std::vector<TorrentId> limit_ids;
     std::int64_t limit_bytes = -1;
+    std::vector<TorrentId> upload_limit_ids;
+    std::int64_t upload_limit_bytes = -1;
 };
 
 class EmptyQbReadPort final : public QbReadPort {
@@ -143,6 +150,17 @@ void test_contract_defaults_and_errors() {
     mutations.apply_set_download_limit({"h"}, 1234);
     CHECK_EQ(mutations.limit_ids.size(), 1U);
     CHECK_EQ(mutations.limit_bytes, std::int64_t(1234));
+    // r2-F16: default empty implementation is a no-op, and virtual dispatch
+    // reaches the recording override.
+    mutations.TorrentMutations::apply_set_upload_limit({"base"}, 99);
+    CHECK(mutations.upload_limit_ids.empty());
+    CHECK_EQ(mutations.upload_limit_bytes, std::int64_t(-1));
+    TorrentMutations& mutations_port = mutations;
+    mutations_port.apply_set_upload_limit({"h1", "h2"}, 4096);
+    CHECK_EQ(mutations.upload_limit_ids.size(), 2U);
+    CHECK_EQ(mutations.upload_limit_ids[0], std::string("h1"));
+    CHECK_EQ(mutations.upload_limit_ids[1], std::string("h2"));
+    CHECK_EQ(mutations.upload_limit_bytes, std::int64_t(4096));
 
     EmptyQbReadPort qb;
     qb.prefetch_details({"h"});  // first file read throws and is swallowed; tracker succeeds.

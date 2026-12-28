@@ -774,7 +774,8 @@ private:
                                   : contracts::WebJson::array();
         response["speed"] =
             deps_.speed_mode ? deps_.speed_mode() : nullptr;
-        response["server"] = nullptr;
+        response["server"] =
+            deps_.server_state ? deps_.server_state() : nullptr;
         response["totals"] = contracts::WebJson::object();
         response["rid"] = static_cast<long long>(search_rev);
         response["state_version"] =
@@ -1630,6 +1631,62 @@ std::unique_ptr<transfer::TransferStateSlice> make_transfer_state_slice(
     return std::make_unique<LedgerTransferStateSlice>(ledger);
 }
 
+namespace {
+
+class QbAppWebSpeedPort final : public AppWebSpeedReadPort {
+public:
+    explicit QbAppWebSpeedPort(qb_client::QbClient& qb) : qb_(qb) {}
+
+    std::optional<int> speed_limits_mode() override {
+        return qb_.speed_limits_mode();
+    }
+
+    std::optional<std::pair<std::int64_t, std::int64_t>>
+    alt_speed_limits_kib() override {
+        if (const auto alt = qb_.alt_speed_limits()) {
+            return std::make_pair(alt->upload_kib, alt->download_kib);
+        }
+        return std::nullopt;
+    }
+
+private:
+    qb_client::QbClient& qb_;
+};
+
+}  // namespace
+
+std::unique_ptr<AppWebSpeedReadPort> make_qb_app_web_speed_port(
+    qb_client::QbClient& qb) {
+    return std::make_unique<QbAppWebSpeedPort>(qb);
+}
+
+std::function<contracts::WebJson()> make_qb_server_state_reader(
+    qb_client::QbClient& qb) {
+    return [&qb] { return qb.server_state(); };
+}
+
+contracts::WebJson apply_live_alt_speed(contracts::WebJson speed,
+                                        AppWebSpeedReadPort& qb) {
+    try {
+        if (const auto mode = qb.speed_limits_mode()) {
+            speed["alt_on"] = (*mode == 1);
+        } else {
+            speed["alt_on"] = nullptr;
+        }
+        if (const auto alt = qb.alt_speed_limits_kib()) {
+            speed["alt_current"] = contracts::WebJson{
+                {"upload_limit", alt->first},
+                {"download_limit", alt->second}};
+        } else {
+            speed["alt_current"] = nullptr;
+        }
+    } catch (const std::exception&) {
+        speed["alt_on"] = nullptr;
+        speed["alt_current"] = nullptr;
+    }
+    return speed;
+}
+
 int run_app(int argc, char** argv) {
     if (has_version_flag(argc, argv)) {
         std::cout << "auto-qb " << kVersion << "\n";
@@ -1738,7 +1795,7 @@ int run_app(int argc, char** argv) {
         [[maybe_unused]] hr::HrModule hr(
             config_provider, loaded.config->runtime->data_dir);
 
-        auto speed_mode = [&speed_policy, &loaded]() -> contracts::WebJson {
+        auto speed_mode = [&speed_policy, &loaded, &qb]() -> contracts::WebJson {
             const auto& result = speed_policy.last_result();
             bool curve_enabled =
                 speed_policy.enabled() &&
@@ -1777,15 +1834,17 @@ int run_app(int argc, char** argv) {
             speed["current"] =
                 have_upload && have_download ? std::move(current) : nullptr;
 
-            // The C++ qB read port does not yet expose alternative limits or
-            // the active alt-speed mode.  Do not fabricate those qB fields.
-            speed["alt_on"] = nullptr;
-            speed["alt_current"] = nullptr;
-            return speed;
+            // ALT-01: read qB's active speed mode and alternative limits
+            // through the injectable seam; failures stay null.
+            auto qb_speed_port = make_qb_app_web_speed_port(qb);
+            return apply_live_alt_speed(std::move(speed), *qb_speed_port);
         };
 
+        AppWebReadModelDeps web_deps = make_store_deps(store, sync);
+        web_deps.speed_mode = std::move(speed_mode);
+        web_deps.server_state = make_qb_server_state_reader(qb);
         auto web_read_model = create_app_web_read_model(
-            config_path, loaded.config, store, sync, std::move(speed_mode));
+            config_path, loaded.config, std::move(web_deps));
         webui::WebRuntimeOptions web_options;
         web_options.error_events = error_ring;
         web_options.qb_traffic_enabled =

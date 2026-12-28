@@ -306,6 +306,24 @@ void TorrentStore::apply_set_download_limit(const std::vector<contracts::Torrent
     if (changed) snapshot_ = contracts::Snapshot::from_sorted(std::move(rows));
 }
 
+void TorrentStore::apply_set_upload_limit(const std::vector<contracts::TorrentId>& ids,
+                                          std::int64_t bytes_per_second) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    RowVec rows = snapshot_->rows();
+    const std::int64_t limit = bytes_per_second < 0 ? 0 : bytes_per_second;
+    bool changed = false;
+    for (const auto& id : ids) {
+        auto it = row_lower_bound(rows, id);
+        if (it == rows.end() || (*it)->id != id) continue;
+        if ((*it)->up_limit == limit) continue;
+        contracts::Torrent copy = (*it)->clone();
+        copy.up_limit = limit;
+        *it = make_record(std::move(copy));
+        changed = true;
+    }
+    if (changed) snapshot_ = contracts::Snapshot::from_sorted(std::move(rows));
+}
+
 void TorrentStore::apply_add_category(const std::string& category) {
     if (category.empty()) return;
     std::lock_guard<std::mutex> lock(mutex_);

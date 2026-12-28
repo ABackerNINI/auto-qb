@@ -55,6 +55,11 @@ public:
         (void)ids;
         (void)bytes_per_second;
     }
+    virtual void apply_set_upload_limit(const std::vector<TorrentId>& ids,
+                                        std::int64_t bytes_per_second) {
+        (void)ids;
+        (void)bytes_per_second;
+    }
 };
 
 class QbReadPort {
