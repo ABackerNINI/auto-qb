@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>测试临时根按 clone 目录 + lane 重构：可读命名、单锁整删、闸门并行</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="test-root-clone-lanes">
+<meta name="doc-status" content="Open">
+<meta name="doc-added" content="26-12-29-0020">
+<meta name="doc-updated" content="26-12-29-0020">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-29-0020-test-root-clone-lanes.yaml, memory-bank/issues/26-12-28-0703-feat-gate-pytest-isolated-subdirs.html">
+<meta name="doc-see" content="memory-bank/plans/26-12-19-0719-plan-test-tmp-root-reap.html, memory-bank/tasks/26-12-28-0641-test-commit-gate-instance-lock.yaml">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: test-root-clone-lanes</div>
+<h1>测试临时根按 clone 目录 + lane 重构：可读命名、单锁整删、闸门并行</h1>
+<p class="lede">本篇只回答: 怎么把测试临时根从「每 clone 固定单目录 + 属主标记/接管锁/改名暂存」改成「每 clone 一个可读子目录 + 目录内按 lane 分目录、跑前整删本 lane、一 run 一把内核锁」，并一并落地 issue 26-12-28-0703（提交闸门 pytest 并行子目录）；逐条修订计划 26-12-19-0719 的 R10 D19–D24。</p>
+<div class="meta">
+  <b>doc-added</b> 26-12-29-0020 · <b>doc-updated</b> 26-12-29-0020 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 用户指令「上一轮对测试目录的更改不够彻底，初步想法是将单个 clone 的所有测试文件/目录放测试根目录下一个子目录中，下一轮跑前清理将此目录完整删除再跑」+ grilling 三轮（Q1–Q12 全部拍板，见 §06）+ 只读核对计划 26-12-19-0719（R10 D19–D24）、issue 26-12-28-0703、<code>tests/unit/_tmp_bootstrap.py</code>、<code>tests/conftest.py</code>、<code>_pipeline.py</code>、<code>full_wrapper.py</code>、<code>linux_ci.py</code> 与本机 <code>R:\Temp\auto-qb-tests</code> 现场。
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p><b>背景</b> — 计划 26-12-19-0719 的 R10 把每个 clone 的 pytest 实例根固定为 <code>&lt;base&gt;/&lt;hash8&gt;/</code>，靠属主标记、判活、内核接管锁、<code>.old-&lt;pid&gt;</code> 改名暂存与同步清空维持「只留 1 份」。实际运行后仍不彻底：</p>
+<ul>
+<li>同一 clone 在 base 下散成 3 个兄弟目录（<code>&lt;hash8&gt;/</code>、<code>&lt;hash8&gt;.nested.single/</code>、<code>&lt;hash8&gt;.nested.xdist/</code>），外加永不删的 <code>.&lt;name&gt;.lock</code> 与 <code>.old-&lt;pid&gt;</code> 残骸（本机现场 24 个条目、3 个 <code>.old-*</code> 残留）。</li>
+<li>目录名是纯 hash8，看不出属于哪个 clone，排查时难以辨认。</li>
+<li>写重型锁在 <code>&lt;系统temp&gt;/auto-qb-locks/&lt;hash8&gt;/</code>；C++ 单测临时目录（1af6efbf9 刚改为系统 temp 下进程唯一）、GTM C++ 单测、e2e 桩 <code>mkdtemp</code> 都在系统 temp，不随下一轮清理。</li>
+<li>提交闸门 <code>GATE_WORKERS=4</code> 下多条 pytest 闸门争同一固定目录，上一轮只能加 <code>_TEST_INSTANCE_LOCK</code> 串行（c55e06c0e）；issue 26-12-28-0703 要求恢复并行。</li>
+</ul>
+<p><b>目标（成态判据）</b>：</p>
+<ol>
+<li>单个 clone 的全部测试临时产物都在 <code>&lt;base&gt;/&lt;slug&gt;-&lt;hash8&gt;/</code> 一个可读子目录下，按类型/lane 分子目录；<code>R:\Temp\auto-qb-tests</code> 一眼能看出每个目录属于哪个 clone、在跑什么。</li>
+<li>每次运行前把本 lane 目录整棵删掉重建，不依赖属主标记/判活/改名暂存；本 lane 残骸下一轮直接整删，兄弟/孤儿 lane 残骸须锁空闲且龄满 12h 才被顺手清。</li>
+<li>提交闸门 pytest 作业并行不再互撞（issue 0703 关闭），普通只读闸门并发不受影响。</li>
+<li>不同测试类型（pytest / cpp / gtm / e2e）不互删文件；一个 run 只拿一把锁，无部分锁竞争。</li>
+<li>Linux CI 容器同样收敛到一个目录内、随 workdir 清扫。</li>
+</ol>
+<p><b>设计底线与不变量</b>：</p>
+<ol>
+<li>只碰自己 clone 的目录；别的 clone 目录与旧形态残骸不碰（R10 D2/D23 保留）。</li>
+<li>误删方向只能是少删：活 lane（锁被占）永不删；兄弟死 lane 必须 try-lock 成功且龄满阈值才删。</li>
+<li>不换测试根候选与顺序（<code>TMP_ROOT_CANDIDATES</code> R→H→系统 temp 不变）；不写旧参数/旧目录名兼容。</li>
+<li>不引入跨单元重依赖：共享 lane 模块只用 stdlib，锁逻辑只有一份。</li>
+<li>本计划只出方案，实施另行授权；每个实施步骤完成须走 <code>kb.step</code> 与 <code>test.full</code> 验收。</li>
+</ol>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<p>取证基准 HEAD <code>c379eab9</code>（2026-12-29 00:1x 只读核对）：</p>
+<table>
+<tr><th>面</th><th>现状</th><th>痛点</th></tr>
+<tr><td>实例目录布局</td><td><code>tests/unit/_tmp_bootstrap.py</code>：默认 <code>&lt;base&gt;/&lt;hash8&gt;/</code>；嵌套 pytest 经 <code>--aq-tmp-dir</code> 指到兄弟目录 <code>&lt;hash8&gt;.nested.single/.xdist</code>；接管锁 <code>.&lt;name&gt;.lock</code> 在 base 一级、永不删</td><td>一 clone 多目录、名字不可读；<code>.old-*</code> 残骸；base 下 24 条目约 7 clone</td></tr>
+<tr><td>写重型锁</td><td><code>_lock_dir()</code> = <code>&lt;系统temp&gt;/auto-qb-locks/&lt;hash8&gt;/</code></td><td>clone 目录外第二把锁、第二处残骸面</td></tr>
+<tr><td>C++ / GTM / e2e 临时目录</td><td><code>src-cpp/tests/test_framework.hpp::make_temp_dir</code> 用 <code>std::filesystem::temp_directory_path()</code>（进程唯一）；<code>tools/global-traffic-monitor-cpp/tests/test_3a_support.hpp</code> 固定名+进程内计数；<code>scripts/ui_harness.py</code> 等 <code>mkdtemp</code></td><td>都落系统 temp，崩溃残留不随下一轮清理；GTM 固定名多进程仍会互撞</td></tr>
+<tr><td>提交闸门</td><td><code>_pipeline.py</code> <code>_TEST_INSTANCE_LOCK</code> 把 <code>_uses_test_instance()</code> 命中的闸门串行</td><td>多条 <code>test.one</code>/<code>test.full</code> 无法并行；issue 0703 待拍板</td></tr>
+<tr><td>Linux CI 容器</td><td><code>linux_ci.py::instance_sweep_script()</code> 按 owner 标记清扫容器系统 temp 下实例目录（workdir 每轮变 → hash8 每轮不同）</td><td>另一套按属主清扫的并行逻辑</td></tr>
+<tr><td>仓库内产物</td><td><code>.test-reports/</code>、<code>.pytest_cache/</code>、<code>tests/real/.work/</code></td><td>不是临时目录，留仓库不动</td></tr>
+</table>
+<p><b>对 R10 的修订关系</b>（旧计划 26-12-19-0719 冻结不改，本计划通过 doc-see 单向引用）：</p>
+<table>
+<tr><th>R10 条</th><th>原结论</th><th>本计划修订</th></tr>
+<tr><td>D19</td><td>每 clone 一个固定目录 <code>&lt;base&gt;/&lt;hash8&gt;/</code>、只留 1 份</td><td>修订：clone 容器改为 <code>&lt;base&gt;/&lt;slug&gt;-&lt;hash8&gt;/</code>，容器内按 lane 分目录；每 lane 1 份</td></tr>
+<tr><td>D20</td><td>属主已死时改名到 <code>.old-&lt;pid&gt;</code> 再新建、进程内同步清空</td><td>修订：本 lane 跑前直接整删 lane 目录再重建；取消改名暂存与同步清空</td></tr>
+<tr><td>D21</td><td>被占直接拒绝（rc=3）</td><td>保留语义，锁改为每 lane 一把内核文件锁、非阻塞拒绝</td></tr>
+<tr><td>D22</td><td>排障参数 <code>--aq-tmp-dir=&lt;hash8&gt;.&lt;后缀&gt;</code></td><td>退役：换 <code>--aq-lane=&lt;完整 lane 名&gt;</code> + 环境变量 <code>AQ_TEST_LANE</code></td></tr>
+<tr><td>D23</td><td>不写旧名兼容</td><td>保留</td></tr>
+<tr><td>D24</td><td>判活保守与删除健壮性</td><td>判活/pid 标记取消（内核锁随进程退出自动释放）；只读文件删除健壮性保留</td></tr>
+</table>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<h3>A. 目录与命名（D1/D2/D8）</h3>
+<pre><code>&lt;base&gt;/&lt;slug&gt;-&lt;hash8&gt;/            <span class="cm"># 例 R:\Temp\auto-qb-tests\auto-qb-wbai-c1-a4d42fa2\</span>
+  .locks/&lt;lane&gt;.lock            <span class="cm"># 内核文件锁, 永不删, 不随 lane 删除</span>
+  pytest.main/                <span class="cm"># 默认 pytest / test.one / test.fix / test.commands / workscenarios / perf</span>
+  pytest.full/                <span class="cm"># test.full(含闸门 test.full); 取代写重型锁</span>
+  pytest.gate.&lt;g&gt;-&lt;c&gt;/        <span class="cm"># 提交闸门 pytest 作业</span>
+  pytest.dbg.&lt;后缀&gt;/          <span class="cm"># 手工 --aq-lane 排障</span>
+  pytest.main.nested.single/  <span class="cm"># 嵌套: 父 lane 名 + .nested.&lt;tag&gt;</span>
+  cpp.unit/  gtm.unit/  e2e.main/</code></pre>
+<ul>
+<li><code>slug</code> = 仓库根目录 basename 清洗（非 <code>[A-Za-z0-9_-]</code> 换 <code>-</code>、截 32 字符）；<code>hash8</code> 沿用 <code>_repo_hash()</code> 前 8 位保唯一。</li>
+<li>每个 lane 目录内写 <code>started.txt</code>（启动时间、仓库路径、分支、lane 名），供人工辨认与龄判定。</li>
+<li><code>.locks/</code> 与 lane 平级、永不删；不加 clone 级 <code>info.txt</code>。</li>
+</ul>
+<h3>B. 一 run 一 lane 一锁（D4/D9/D10）</h3>
+<ul>
+<li>每个 run 进入前：打开并非阻塞抢 <code>.locks/&lt;lane&gt;.lock</code>（沿用现有 msvcrt/flock 实现）→ 失败 rc=3；成功 → 整删本 lane 目录（只读清理沿用现实现）→ 重建 → 写 <code>started.txt</code> → 设 <code>TMPDIR</code>/<code>TEMP</code>/<code>TMP</code> → 跑。</li>
+<li>没有第二把锁：写重型锁目录取消；所有 full 运行（手工 <code>test.full</code> 与闸门 <code>test.full</code>）合流到 <code>pytest.full</code>，两条 full 撞同一把锁（与现行写重型锁同效，保护共享的 <code>.test-reports/</code>）。</li>
+<li>死 lane 顺手清：拿住本 lane 锁后，逐个对兄弟 lane try-lock（非阻塞、成功即删该 lane 目录并立即放锁，失败跳过）；不参与本轮成败，无阻塞等待、无锁序死锁。条件 = try-lock 成功 + <code>started.txt</code> 时间（缺失回退 lane 目录 mtime，仍读不到不删）龄 ≥ 12h；本 lane 无条件整删。</li>
+<li>不同测试类型按前缀隔离（<code>pytest.*</code>/<code>cpp.*</code>/<code>gtm.*</code>/<code>e2e.*</code>），只删自己的 lane；活 lane 永不删。</li>
+</ul>
+<h3>C. 入口与闸门接线（D9/D10/D11）</h3>
+<ul>
+<li>新增 stdlib-only 共享模块 <code>scripts/_test_lanes.py</code>（含薄 CLI <code>exec --lane &lt;lane&gt; -- &lt;cmd...&gt;</code>）：拿锁、删/建 lane、写 <code>started.txt</code>、构建 env、扫死 lane、起子进程并放锁；<code>tests/unit/_tmp_bootstrap.py</code>、<code>full_wrapper.py</code>、<code>commands_scoped.py</code>、C++/GTM/e2e 包装器复用；Node 侧经 CLI 调，不重复实现锁。</li>
+<li><code>--aq-lane=&lt;完整 lane 名&gt;</code> 取代 <code>--aq-tmp-dir</code>；env <code>AQ_TEST_LANE</code> 同值、CLI 优先；默认 <code>pytest.main</code>；嵌套子 lane = 父 lane + <code>.nested.single</code> / <code>.nested.xdist</code>；校验只认 <code>[A-Za-z0-9_-]+</code> 点分、类型前缀合法、无路径分隔符。</li>
+<li>闸门：<code>_pipeline.py</code> 为每条展开后的<strong>非 full</strong> pytest 作业（<code>test.one</code> / 直接 pytest）注入 <code>AQ_TEST_LANE=pytest.gate.&lt;g&gt;-&lt;c&gt;</code>（<code>g</code> = 该闸门在 <code>.my-commit-flow.toml</code> <code>[[gates]]</code> 全量配置序 1-based，<code>c</code> = 闸门内展开命令/分片 0-based；无 pid/时间/随机数）；<code>test.full</code> 闸门作业不注入 gate lane，仍走 <code>pytest.full</code>（与手工 full 互斥）。删 <code>_TEST_INSTANCE_LOCK</code> 串行，<code>_uses_test_instance</code> 复用为“需要 lane 的闸门”判定。</li>
+<li>非 pytest 生产者：<code>cpp.test</code>→<code>cpp.unit</code>、<code>gtm-cpp.test</code>→<code>gtm.unit</code>、<code>dev.e2e</code> 三族→<code>e2e.main</code>（顶层包装持一把锁，shard 子进程共用 lane 目录、内部 <code>mkdtemp</code> 唯一）；<code>test.commands</code>/<code>test.workscenarios</code>/<code>test.perf</code> 归 <code>pytest.main</code>。各入口把 <code>TMPDIR</code>/<code>TEMP</code>/<code>TMP</code> 指向 lane 目录（C++ <code>temp_directory_path()</code> 认 TMP/TEMP，Node <code>os.tmpdir()</code> 认 TEMP/TMP）。</li>
+<li>Linux CI 容器：<code>linux_ci.py</code> 把 <code>TMPDIR</code> 设到 workdir 内带 <code>auto-qb-tests</code> 标记的路径（如 <code>/root/auto-qb-tests/&lt;slug&gt;/auto-qb-tests/&lt;hash8&gt;</code>），自举走幂等口复用、不接管不加锁；测试临时目录随 workdir 的 <code>sweep_script</code> <code>rm -rf</code> 一起清，删 <code>instance_sweep_script</code>。</li>
+</ul>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<p>伴随 task <code>test-root-clone-lanes</code> 的 7 个 step；每步 done 须带证据并经 <code>kb.step</code>。</p>
+<table>
+<tr><th>step</th><th>内容</th><th>验收判据</th></tr>
+<tr><td><code>lane-core</code></td><td>新建 <code>scripts/_test_lanes.py</code>（clone 目录名 <code>&lt;slug&gt;-&lt;hash8&gt;</code>、lane 目录、<code>.locks/</code> 内核锁、整删/重建、<code>started.txt</code>、死 lane 12h 龄 try-lock 清扫、env 构建、CLI）；<code>tests/unit/_tmp_bootstrap.py</code> 改为调用它（保留 <code>bootstrap()</code>/<code>retarget_cov_data_file()</code>/<code>debug_dir_mismatch()</code> 等对外面），<code>--aq-lane</code> 取代 <code>--aq-tmp-dir</code>，删属主标记/判活/接管锁/改名暂存/残骸清扫/写重型锁</td><td>单测覆盖：目录名 slug+hash8 清洗与截断、锁互斥与崩溃自动释放、本 lane 整删、死 lane 12h 龄与 try-lock 跳过活 lane、缺失 <code>started.txt</code> 回退 mtime、非法 lane 名拒绝；真机 <code>R:\Temp\auto-qb-tests</code> 下出现 <code>&lt;slug&gt;-&lt;hash8&gt;/pytest.main/</code> 与 <code>.locks/</code>；<code>tests/unit/test_tmp_bootstrap.py</code> 守阵重写并绿</td></tr>
+<tr><td><code>pytest-entry</code></td><td><code>tests/conftest.py</code> 注册 <code>--aq-lane</code> 与 env 对账；<code>full_wrapper.py</code> 默认用 <code>pytest.full</code>（仅无 <code>AQ_TEST_LANE</code>/显式 <code>--aq-lane</code> 时生效）并改 <code>discover_cov</code> 走 lane 路径；<code>test.commands</code>/<code>test.workscenarios</code>/<code>test.perf</code> 走 <code>pytest.main</code>；2 处嵌套 spawn 改传 <code>--aq-lane=&lt;父 lane&gt;.nested.&lt;tag&gt;</code>；<code>tests/unit/test_covgate_boot.py</code> 等守阵同步</td><td>默认 pytest 落 <code>pytest.main</code>；<code>test.full</code> 落 <code>pytest.full</code>；嵌套落子 lane 且与外层不同名；覆盖率数据在 lane 内、<code>discover_cov</code> 命中；守阵全绿</td></tr>
+<tr><td><code>gate-lane</code></td><td><code>_pipeline.py</code>：按 <code>&lt;g&gt;-&lt;c&gt;</code> 为 <code>test.one</code>/直接 pytest 作业注入 <code>AQ_TEST_LANE=pytest.gate.&lt;g&gt;-&lt;c&gt;</code>（<code>run_capture</code> 传 env），<code>test.full</code> 作业不注入、仍走 <code>pytest.full</code>；删 <code>_TEST_INSTANCE_LOCK</code> 串行与相关测试，更新 <code>test_pipeline.py</code> 守阵；task 26-12-28-0641 的锁撤销在 task 事件/计划风险里留痕</td><td>真并发时序：多条 <code>test.one</code> + <code>test.full</code> 闸门同时开跑全部绿、无 <code>rc=3</code>、耗时显著短于串行；<code>ship.gate --no-gate-reuse</code> 全绿；无 <code>_TEST_INSTANCE_LOCK</code> 残留</td></tr>
+<tr><td><code>other-producers</code></td><td><code>cpp.test</code>→<code>cpp.unit</code>、<code>gtm-cpp.test</code>→<code>gtm.unit</code>、<code>dev.e2e</code>/<code>dev.e2e-fast-shard</code>/<code>dev.e2e-perf-serial</code>→<code>e2e.main</code>：入口经 <code>_test_lanes</code> 拿锁/整删/设 <code>TMPDIR</code>/<code>TEMP</code>/<code>TMP</code>；e2e 顶层持锁、shard 共用；<code>test_cpp_temp_dir_isolation.py</code> 等守阵补“落 clone 目录”断言</td><td>跑 <code>cpp.test</code> / <code>gtm-cpp.test</code> / <code>dev.e2e</code> 时临时目录出现在对应 lane 下、不落系统 temp；并行 <code>cpp.test</code> 两次第二次 rc=3；跨类型并行互不删；守阵绿</td></tr>
+<tr><td><code>linux-ci</code></td><td><code>linux_ci.py</code>：设 <code>TMPDIR</code> 到 workdir 内带标记路径并建目录；删 <code>instance_sweep_script</code> 与相关注释；<code>test_linux_ci.py</code> 守阵改对账</td><td><code>test.linux</code> 容器全量绿；容器系统 temp 下不再新增 <code>auto-qb-tests</code> 实例目录；workdir 清扫仍只动 <code>/root/auto-qb-tests</code>；守阵绿</td></tr>
+<tr><td><code>guards-docs</code></td><td>守阵补齐（锁单点、跨类型不互删、死 lane 龄闸、目录名、gate id 稳定、env 隔离、旧参数退役、<code>scripts/_test_lanes.py</code> 单点引用守卫）；回写 <code>memory-bank/testing/*</code>、<code>conventions/*</code>、坑档 <code>tmpdir</code>、<code>AGENTS.md</code> 相关表述；旧计划只引用不改；旧残骸不写兼容清理（D23）</td><td><code>kb.check</code> / <code>kb.docmap</code> / <code>test.ascii</code> / <code>doc.caps</code> 全绿；规范类活跃文档（<code>memory-bank/testing/*</code>、<code>conventions/*</code>、<code>AGENTS.md</code>、坑档）不再指 <code>--aq-tmp-dir</code> 或 <code>&lt;base&gt;/&lt;hash8&gt;</code>；issue 26-12-28-0703 的旧表述在 <code>verify</code> 步翻 Done 时随状态日志说明新口径</td></tr>
+<tr><td><code>verify</code></td><td>真机验收：并行闸门、同 lane 互斥、死 lane 龄闸、C++/GTM/e2e 落点、容器 test.linux、<code>test.full</code> 全绿；基线数字只引 <code>kb.baseline</code>；issue 26-12-28-0703 走 <code>kb.status</code> 翻 Done 并在 issue 状态日志写实际修法/验证</td><td>验收各条全成立；<code>test.full</code> 覆盖率闸绿、退出码 0；issue 0703 Done 与 task 级联自洽</td></tr>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>三轮 grilling（Q1–Q12）已把全部决策点拍板，无悬而未决项；结论见 §06。实施中若发现新分歧再回填本节。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+<tr><th>编号</th><th>决策点（Q）</th><th>结论</th><th>日期</th></tr>
+<tr><td>D1</td><td>目录模型与并发（Q1）</td><td>B：clone 目录内分 lane（<code>&lt;base&gt;/&lt;slug&gt;-&lt;hash8&gt;/&lt;lane&gt;/</code>），每 lane 自己一把锁、跑前只删自己 lane；解决闸门并行（issue 0703）</td><td>2026-12-29</td></tr>
+<tr><td>D2</td><td>clone 可读命名与布局（Q1 追加/Q7）</td><td><code>&lt;slug&gt;-&lt;hash8&gt;</code>；lane 扁平前缀命名；<code>.locks/</code> 在 clone 目录内、永不删；不加 <code>info.txt</code>，lane 内写 <code>started.txt</code></td><td>2026-12-29</td></tr>
+<tr><td>D3</td><td>“所有测试文件/目录”范围（Q2）</td><td>a–f 全收：pytest 实例/嵌套/写重型锁/C++ ctest/GTM ctest/e2e 临时目录；g（<code>tests/real/.work</code>、<code>.test-reports</code>、<code>.pytest_cache</code>）留仓库</td><td>2026-12-29</td></tr>
+<tr><td>D4</td><td>锁与删除机制（Q3）</td><td>一 run 一 lane 一把内核文件锁，非阻塞获取，拿到前不删不建；取消写重型锁目录，full 类合流到 <code>pytest.full</code>；死 lane 清扫逐个 try-lock、非阻塞、失败跳过，不参与成败</td><td>2026-12-29</td></tr>
+<tr><td>D5</td><td>清理归属与旧残骸（Q4）</td><td>只碰自己的 clone 目录；旧形态（<code>&lt;hash8&gt;.nested.*</code>、<code>.old-*</code>、<code>.&lt;hash8&gt;*.lock</code>）不写兼容清理（D23），上线后手工清一次</td><td>2026-12-29</td></tr>
+<tr><td>D6</td><td>Linux CI 容器（Q5）</td><td>A：容器内 <code>TMPDIR</code> 指到 workdir 内带 <code>auto-qb-tests</code> 标记路径，幂等复用不接管不加锁；删 <code>instance_sweep_script</code>，随 workdir <code>sweep_script</code> 整删</td><td>2026-12-29</td></tr>
+<tr><td>D7</td><td>计划落点（Q6）</td><td>新建修改计划（本件），逐条修订 R10 D19–D24；收编 issue 0703；旧计划冻结只引用不改</td><td>2026-12-29</td></tr>
+<tr><td>D8</td><td>lane 表（Q8）</td><td><code>pytest.main</code> / <code>pytest.full</code> / <code>pytest.gate.&lt;g&gt;-&lt;c&gt;</code> / <code>pytest.dbg.*</code> / <code>&lt;父 lane&gt;.nested.single|.xdist</code> / <code>cpp.unit</code> / <code>gtm.unit</code> / <code>e2e.main</code></td><td>2026-12-29</td></tr>
+<tr><td>D9</td><td>共享实现落点（Q9）</td><td>A：stdlib-only <code>scripts/_test_lanes.py</code> + 薄 CLI <code>exec</code>；Python 包装器 import、Node 调 CLI；e2e 顶层持一把 <code>e2e.main</code> 锁，shard 共用 lane 目录</td><td>2026-12-29</td></tr>
+<tr><td>D10</td><td>闸门 id 与参数面（Q10）</td><td><code>pytest.gate.&lt;g&gt;-&lt;c&gt;</code>（配置全量序 1-based + 展开命令/分片 0-based）只给非 full 作业；<code>test.full</code> 作业（含闸门）仍走 <code>pytest.full</code>；env <code>AQ_TEST_LANE</code> 注入；删 <code>_TEST_INSTANCE_LOCK</code>；<code>--aq-lane</code> 取代 <code>--aq-tmp-dir</code>（无兼容别名）</td><td>2026-12-29</td></tr>
+<tr><td>D11</td><td>非 pytest 生产者范围（Q11）</td><td>本轮全做：<code>cpp.test</code>→<code>cpp.unit</code>、<code>gtm-cpp.test</code>→<code>gtm.unit</code>、<code>dev.e2e</code> 三族→<code>e2e.main</code>、<code>test.commands</code>/<code>test.workscenarios</code>/<code>test.perf</code>→<code>pytest.main</code></td><td>2026-12-29</td></tr>
+<tr><td>D12</td><td>死 lane 清扫龄闸（Q12）</td><td>本 run 自己的 lane 无条件整删；兄弟死 lane 必须 try-lock 成功且 <code>started.txt</code> 时间（缺失回退目录 mtime）龄 ≥ 12h 才删；常量单点 <code>STALE_LANE_AGE_SECONDS = 12 * 3600</code></td><td>2026-12-29</td></tr>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<table>
+<tr><th>触发条件</th><th>风险</th><th>对策</th></tr>
+<tr><td>锁文件放在被删的 lane 目录内</td><td>Windows 打开中的文件删不掉，整删失败</td><td>锁文件固定在 <code>&lt;clone&gt;/.locks/&lt;lane&gt;.lock</code>，整删只针对 lane 目录；<code>.locks/</code> 永不删</td></tr>
+<tr><td>进程刚退出、锁刚释放</td><td>兄弟 lane 顺手清删掉刚跑完的现场</td><td>死 lane 清扫带 12h 龄闸（<code>started.txt</code> 时间，缺失回退 mtime）；本 lane 才无条件删</td></tr>
+<tr><td>进程在拿锁前创建 lane 目录</td><td>清扫者误删活进程目录</td><td>规则钉死：先拿锁、后删建；清扫 try-lock 拿不到即跳过</td></tr>
+<tr><td>闸门配置顺序变动</td><td><code>&lt;g&gt;-&lt;c&gt;</code> 变化留下孤儿 lane</td><td>孤儿 lane 锁空闲，满 12h 被下次运行顺手清；不写兼容映射</td></tr>
+<tr><td>跨版本并行（旧代码仍写 <code>&lt;hash8&gt;</code> 目录）</td><td>新旧目录并存、互相不可见</td><td>新代码只碰 <code>&lt;slug&gt;-&lt;hash8&gt;</code>；旧形态按 D23 不兼容，手工清一次</td></tr>
+<tr><td>C++/GTM/e2e 入口未设 <code>TEMP/TMP</code></td><td>仍落系统 temp，清理不到</td><td>共享模块统一设 <code>TMPDIR</code>/<code>TEMP</code>/<code>TMP</code>；守阵断言临时目录落在对应 lane 下</td></tr>
+<tr><td>e2e shard 并发共用 <code>e2e.main</code></td><td>shard 互删</td><td>顶层包装持锁、只在启动前删一次；shard 内部 <code>mkdtemp</code> 唯一、不各自删 lane</td></tr>
+<tr><td>共享模块与技能轨道解耦张力</td><td>跨单元依赖新增</td><td>模块只依赖 stdlib 与目录约定；位置与引用面在 <code>guards-docs</code> 步用守卫钉住</td></tr>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 26-12-29-0020</span> 初版：来源为会话 grilling 三轮（Q1–Q12 全拍板）+ 只读核对计划 26-12-19-0719 R10、issue 26-12-28-0703、<code>_tmp_bootstrap.py</code>/<code>_pipeline.py</code>/<code>linux_ci.py</code> 与本机现场。要点：clone 目录改 <code>&lt;slug&gt;-&lt;hash8&gt;</code>、目录内按 lane 分目录（pytest/cpp/gtm/e2e）、一 run 一 lane 一把内核锁、本 lane 跑前整删、死 lane 12h 龄 try-lock 清扫、取消写重型锁与属主接管、闸门按 <code>pytest.gate.&lt;g&gt;-&lt;c&gt;</code> 并行、共享模块 <code>scripts/_test_lanes.py</code>、Linux 容器随 workdir 整删；逐条修订 R10 D19–D24。</li>
+</ul>
+
+</div>
+</body>
+</html>

@@ -1,15 +1,19 @@
 key: gate-pytest-isolated-subdirs
 topic: gate-pytest-isolated-subdirs
 plan: ''
-issues:
-- memory-bank/issues/26-12-28-0703-feat-gate-pytest-isolated-subdirs.html
-status: Open
+issues: []
+status: Dropped
 steps_provisional: true
 steps:
 - id: verify
   state: open
   evidence: ''
   updated: 2026-12-28 07:03
-events: []
+events:
+- time: 2026-12-29 00:20
+  command: kb.status
+  step: ''
+  from: Open
+  to: Dropped; adopted by test-root-clone-lanes (memory-bank/tasks/26-12-29-0020-test-root-clone-lanes.yaml)
 hold: ''
-checksum: f13833607df3b3410fa13e76ef8ed0334ce1545eae90edb2a74e0847852c0f25
+checksum: 2082bfb311e3837e00d7e12f5c68e1bd6d8d58229e966d6e54fbbadd73abe14b

@@ -1,0 +1,54 @@
+key: test-root-clone-lanes
+topic: test-root-clone-lanes
+plan: memory-bank/plans/26-12-29-0020-plan-test-root-clone-lanes.html
+issues:
+- memory-bank/issues/26-12-28-0703-feat-gate-pytest-isolated-subdirs.html
+status: Open
+steps_provisional: false
+steps:
+- id: lane-core
+  state: open
+  evidence: ''
+  updated: 2026-12-29 00:20
+- id: pytest-entry
+  state: open
+  evidence: ''
+  updated: 2026-12-29 00:20
+- id: gate-lane
+  state: open
+  evidence: ''
+  updated: 2026-12-29 00:20
+- id: other-producers
+  state: open
+  evidence: ''
+  updated: 2026-12-29 00:20
+- id: linux-ci
+  state: open
+  evidence: ''
+  updated: 2026-12-29 00:20
+- id: guards-docs
+  state: open
+  evidence: ''
+  updated: 2026-12-29 00:20
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-29 00:20
+events:
+- time: 2026-12-29 00:20
+  command: kb.status
+  step: ''
+  from: gate-pytest-isolated-subdirs
+  to: adopted issue gate-pytest-isolated-subdirs by test-root-clone-lanes (memory-bank/plans/26-12-29-0020-plan-test-root-clone-lanes.html)
+- time: 2026-12-29 00:22
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 三轮 Q1–Q12 全部拍板并落盘修改计划 26-12-29-0020-plan-test-root-clone-lanes；收编 issue gate-pytest-isolated-subdirs、退休占位 task；逐条修订 R10 D19–D24，7 步待授权实施
+- time: 2026-12-29 00:25
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 1 轮(正确性)3 发现(1 major+1 minor+1 nit)引文全过, 修 2 入池 0 检 3/3 轮 1, 基 9c2613e2b757, 自查闭合 14 行; 发现×修复对照表: F1(major lane 归属矛盾: 闸门 test.full 与 pytest.gate.<g>-<c> 注入冲突)→明确所有 full 运行(含闸门 test.full)走 pytest.full、gate lane 只给非 full 作业, full_wrapper 默认 pytest.full 仅无 AQ_TEST_LANE/显式 --aq-lane 生效·引文PASS; F2(minor 目标 §2 称崩溃残骸下一轮直接删与 D12 矛盾)→改成本 lane 残骸下一轮直接整删、兄弟/孤儿 lane 须锁空闲且龄满 12h 才顺手清·引文PASS; F3(nit guards-docs 验收含活跃 issue 旧表述)→限定规范类活跃文档, issue 0703 旧表述在 verify 翻 Done 时随状态日志说明·引文PASS'
+hold: ''
+checksum: f49c027f8a6267fd2b418a847388eb97087f39dcdd3f665c7ef90fc63aafc59c
