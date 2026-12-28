@@ -82,7 +82,7 @@ test.commands 收集面 = .commands + .agents/skills/commands, 改引擎必被�
 - test_f15_unquoted_metachars_stop             F-15: 展开后未引用的元字符即 STOP; cmd.exe 不可引用的 % ! " 在参数/路径中即 STOP
 - test_f2_posix_double_quoted_placeholder_stops F2: POSIX 双引号内 $ / 反引号仍命令替换, 双引号包占位符展开也 STOP; 单引号/转义与无元字符放行
 - test_f15_check_command_quote_parity_red_green F15/F16/F18 红绿: 双引号包 shlex.quote 串 STOP, 三段式转义放行; Windows 双引号内 % / ! STOP
-- test_f8_check_command_non_strict_and_posix_metachars F8: strict=False 放行未展开占位符但仍拦未引用元字符; POSIX 宿主 $ ; ( ) ` 做 STOP/引用传递红绿
+- test_f8_check_command_non_strict_and_posix_metachars F8: strict=False 放行未展开占位符但仍拦未引用元字符; POSIX 元字符 $ ; ( ) ` 在 Windows 上以 os.name 等价判据做 STOP/引用传递红绿(不 skip)
 - test_f11_script_args_expand_without_quoting  F11: script= 任务 args 含 <root>/<pack-dir> 占位符, quote_values=False 展开为未加引号原始路径且字面 <python> 原样透传
 - test_f12_requires_unquoted_metachar_stops_before_shell  F12: requires 含未引用元字符即 ConfigError/STOP, 主命令未被 _shell 调用
 - test_syspath_temporary_insert_restored       F-13: 脚本目录临时入 sys.path 运行后恢复; 合成永久插入判红、三脚本判绿
@@ -1697,9 +1697,10 @@ def test_f15_check_command_quote_parity_red_green(monkeypatch):
     monkeypatch.setattr(C, "os", os)
 
 
-def test_f8_check_command_non_strict_and_posix_metachars(tmp_path):
-    """F8: strict=False 放行未展开占位符但仍拦未引用元字符; POSIX 宿主 $ ; ( ) ` 做 STOP/引用传递红绿。"""
+def test_f8_check_command_non_strict_and_posix_metachars(tmp_path, monkeypatch):
+    """F8: strict=False 放行未展开占位符但仍拦未引用元字符; POSIX 元字符 $ ; ( ) ` 用 os.name 等价判据在 Windows 实机红绿。"""
     import shlex
+    from types import SimpleNamespace
 
     # Windows 宿主也跑这段核心逻辑: strict=False 只放开 <...> 占位符, 不放开裸元字符
     assert C.check_command("echo <task-id>", strict=False) == "echo <task-id>"
@@ -1711,8 +1712,8 @@ def test_f8_check_command_non_strict_and_posix_metachars(tmp_path):
     assert C.task_commands(tree.tasks["demo.placeholder"], tree.root, strict=False) == ["echo <unknown:probe>"]
     assert "残留无法展开的占位符" in _stop(lambda: C.task_commands(tree.tasks["demo.placeholder"], tree.root))
 
-    if os.name == "nt":
-        pytest.skip("POSIX 独有元字符语义需 POSIX 宿主; strict=False 与引用传递核心逻辑已在上面验证")
+    # POSIX 元字符判据只取决于 check_command/_quote 里的 os.name != "nt"; Windows 实机同样可逐字符红绿
+    monkeypatch.setattr(C, "os", SimpleNamespace(name="posix"))
 
     for ch in "$;()`":
         assert "未引用的元字符" in _stop(lambda c=ch: C.check_command(f"echo a{c}b"))

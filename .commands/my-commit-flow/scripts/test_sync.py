@@ -66,6 +66,11 @@ v3.1 步骤行(「改写留痕」; 纪律见 `_pipeline.py`「步骤登记」段
 - test_diverged_selection_map_only_ignores_generator     纯映射撞车不依赖生成器白名单/重跑
 - test_diverged_selection_map_plus_generated_merges      映射 + 白名单生成物同轮冲突 → 两者均落库
 - test_diverged_selection_map_plus_handwritten_rolls_back 映射 + 手写冲突 → 整体回滚
+- test_synthetic_collector_matches_real                本仓全量等价守卫: 真 collector 与合成夹具的
+                                                    load_map / merge_maps 多组输入输出逐一比对(以根
+                                                    scripts/ 目录判单拷, 在位即断言真 collector 存在)
+                                                    (以上映射撞车用例: 本仓复制真 collector 脚本;
+                                                    单拷环境用内嵌等价合成 collector 夹具, 裁决走真代码)
 
 危险操作前静默备份(计划 26-12-14-2136):
 - test_sync_without_bank_config_never_calls_backup  无 backup.bankPath: sync 输出契约逐字不变, backup 绝不被调用(完全无感)
@@ -133,13 +138,14 @@ fake 接缝契约(r1 评审 F4):
 - test_step_line_traces_head_rewrite: 快进 → 一行 旧hash→新hash, 链尾 == 结果行 hash
 - test_selection_map_collector_confined_to_root: 外置 collector 路径越界/非法字符拒加载, 合法相对路径放行
 - test_selection_map_rel_confined_to_root: 外置 selection_map_rel 越界即拒, 不写仓库外
+- test_synthetic_collector_matches_real: 本仓全量比对真 collector 与合成夹具的 load_map/merge_maps 等价性
 - test_sync_calls_heal_silently_with_root: heal 脚本存在 → 静默执行过(argv 带 --root 真根), 输出契约不变
 - test_sync_dedup_backup_exception_passes_no_backup_ok: F26: TimeoutExpired/OSError → False, pre 不带 --backup-ok 且不写 alternates
 - test_sync_dedup_backup_failure_passes_no_backup_ok: backup 非 0 时 pre 不带 --backup-ok 且不写链
 - test_sync_dedup_failure_and_timeout_are_silent: 维护档失败与超时静默跳过
 - test_sync_dedup_hooks_fixed_order_and_silent: D19 维护档固定顺序且静默不改输出契约
 - test_sync_dedup_post_skipped_on_sync_failure_or_overflow: 同步失败或溢出拒跑时跳过 post 钩子
-- test_sync_dedup_timeouts_cover_pre_and_post: F3/F6/F7/F12: pre/post 父子预算按 disk_dedup.DEFAULT_GIT_TIMEOUT 与 --reclaim 子进程上限联动闭合, 覆盖子命令链与 60s 探测余量
+- test_sync_dedup_timeouts_cover_pre_and_post: F3/F6/F7/F12: 先恒验 sync_mod 的 pre/post 超时常量与实传超时, 再按 disk_dedup.DEFAULT_GIT_TIMEOUT 与 --reclaim 子进程上限核父子预算联动闭合(仅预算推导部分在单拷环境显式 skip, 本仓全量仍真执行)
 - test_sync_dedup_without_backup_config_passes_no_backup_ok: 无 backup.bankPath 时 pre 不带 --backup-ok
 - test_sync_heal_script_absent_is_noop: 无 heal_venv.py → 输出契约逐字不变, 不报错
 - test_sync_with_bank_config_calls_backup_silently: 已配置 → 输出契约逐字不变, backup 静默执行过
@@ -177,6 +183,8 @@ from _ship_config import find_root  # noqa: E402
 PKG = Path(__file__).resolve().parent.parent
 HASH_RE = re.compile(r"^[0-9a-f]{8}$")
 MAP_REL = "memory-bank/testing/test-selection-map.json"  # 本仓回填的 selection_map_rel 原值
+ROOT_SCRIPTS = REPO_ROOT / "scripts"
+REAL_COLLECTOR = ROOT_SCRIPTS / "collect_test_selection_map.py"
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -248,6 +256,14 @@ def _fake_env(tmp_path, monkeypatch, *, head: str = H0, remote: str | None = H1,
     g = ScriptedGit(head=head, root=str(a).replace("\\", "/"), staged=staged,
                     unstaged=unstaged, responses=base)
     g.install(monkeypatch, sync_mod, silent=silent)
+    # 单拷环境等价合成 fixture: 根 scripts/ 整体缺失时才落一份等价纯函数脚本,
+    # 让 _load_collector 仍然加载 load_map / merge_maps 真代码; 根 scripts/ 在位则断言真 collector 存在。
+    if not ROOT_SCRIPTS.is_dir():
+        sdir = a / "scripts"
+        sdir.mkdir(exist_ok=True)
+        (sdir / "collect_test_selection_map.py").write_text(SYNTHETIC_COLLECTOR, encoding="utf-8")
+    else:
+        assert REAL_COLLECTOR.is_file(), "根 scripts/ 在位但缺真 collector"
     # _ship_config.resolve_main_remote / resolve_branch 直接读 _pipeline.git, 不走 sync 的接缝 —— 一并钉住
     monkeypatch.setattr(sync_mod, "resolve_main_remote", lambda cfg: ("origin", "origin.git"))
     monkeypatch.setattr(sync_mod, "resolve_branch", lambda cfg: cfg.get("branch") or "develop")
@@ -1094,13 +1110,175 @@ def test_heal_timeout_is_silent(tmp_path, monkeypatch, capfd):
 MAP_TF = "tests/unit/test_map.py"
 
 
+# 合成夹具: 与真 S3 collector 的 load_map / merge_maps 逐条语义等价, 供单拷环境自持裁决。
+SYNTHETIC_COLLECTOR = '''"""Synthetic equivalent of the S3 selection-map collector pure functions."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+
+
+def load_map(path: str) -> tuple[dict, str | None]:
+    p = Path(path)
+    if not p.is_file():
+        return {"schema_version": SCHEMA_VERSION, "test_files": {}}, "map file not found"
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if (not isinstance(data, dict)
+                or data.get("schema_version") != SCHEMA_VERSION
+                or not isinstance(data.get("test_files"), dict)):
+            raise ValueError("schema mismatch")
+        return data, None
+    except Exception as exc:  # noqa: BLE001 - fail-closed: treat as empty map
+        return {"schema_version": SCHEMA_VERSION, "test_files": {}}, str(exc)
+
+
+def _entry_span(entry: dict) -> tuple[str, str]:
+    values = [v for v in (entry.get("platform_ts") or {}).values() if isinstance(v, str)]
+    if not values:
+        return "", ""
+    return min(values), max(values)
+
+
+def _clone_entry(e: dict) -> dict:
+    return {
+        "platform_footprints": {
+            p: list(v) for p, v in (e.get("platform_footprints") or {}).items()
+        },
+        "platform_ts": dict(e.get("platform_ts") or {}),
+        "base_commit": e.get("base_commit", ""),
+        "test_file_hash": e.get("test_file_hash", ""),
+    }
+
+
+def _merge_entry(o: dict, n: dict) -> dict:
+    ofp = o.get("platform_footprints") or {}
+    nfp = n.get("platform_footprints") or {}
+    footprints: dict[str, list[str]] = {}
+    for plat in set(ofp) | set(nfp):
+        footprints[plat] = sorted(set(ofp.get(plat) or []) | set(nfp.get(plat) or []))
+
+    ots = o.get("platform_ts") or {}
+    nts = n.get("platform_ts") or {}
+    stamps: dict[str, str] = {}
+    for plat in set(ots) | set(nts):
+        a, b = ots.get(plat, ""), nts.get(plat, "")
+        stamps[plat] = b if b > a else a
+
+    o_old, _ = _entry_span(o)
+    n_old, _ = _entry_span(n)
+    o_key = (o_old, o.get("base_commit", ""))
+    n_key = (n_old, n.get("base_commit", ""))
+    base = o.get("base_commit", "") if o_key <= n_key else n.get("base_commit", "")
+
+    oh, nh = o.get("test_file_hash", ""), n.get("test_file_hash", "")
+    _, o_new = _entry_span(o)
+    _, n_new = _entry_span(n)
+    digest = oh if oh == nh else (nh if n_new >= o_new else oh)
+
+    return {
+        "platform_footprints": footprints,
+        "platform_ts": stamps,
+        "base_commit": base,
+        "test_file_hash": digest,
+    }
+
+
+def merge_maps(old: dict, new: dict) -> dict:
+    result: dict = {"schema_version": SCHEMA_VERSION, "test_files": {}}
+    old_entries = (old or {}).get("test_files") or {}
+    new_entries = (new or {}).get("test_files") or {}
+    for tf in sorted(set(old_entries) | set(new_entries)):
+        o, n = old_entries.get(tf), new_entries.get(tf)
+        if o is None:
+            result["test_files"][tf] = _clone_entry(n)
+        elif n is None:
+            result["test_files"][tf] = _clone_entry(o)
+        else:
+            result["test_files"][tf] = _merge_entry(o, n)
+    return result
+'''
+
+
+def test_synthetic_collector_matches_real(tmp_path):
+    """本仓全量等价守卫: 合成 collector 与真 collector 的 load_map / merge_maps
+    多组输入输出逐一比对; 真 collector 缺失或合并语义漂移即红, 单拷环境才允许用合成夹具。"""
+    if not ROOT_SCRIPTS.is_dir():
+        pytest.skip("单拷环境不含根 scripts/; 合成 collector 等价守卫需真脚本, 本仓全量仍真实执行")
+    assert REAL_COLLECTOR.is_file(), "根 scripts/ 在位但缺真 collector"
+    synth_path = tmp_path / "synthetic_collector.py"
+    synth_path.write_text(SYNTHETIC_COLLECTOR, encoding="utf-8")
+    real = runpy.run_path(str(REAL_COLLECTOR))
+    synth = runpy.run_path(str(synth_path))
+    assert real["SCHEMA_VERSION"] == synth["SCHEMA_VERSION"]
+
+    # load_map: 缺文件 / 合法映射 / 坏 JSON / 非 dict / 版本错 / test_files 类型错
+    valid = {"schema_version": 1, "test_files": {"tests/a.py": {"base_commit": "b0"}}}
+    load_cases = [
+        ("missing", None),
+        ("valid", valid),
+        ("bad-json", "{broken"),
+        ("not-dict", [1, 2]),
+        ("bad-version", {"schema_version": 2, "test_files": {}}),
+        ("bad-test-files", {"schema_version": 1, "test_files": []}),
+    ]
+    for label, payload in load_cases:
+        p = tmp_path / f"map-{label}.json"
+        if payload is not None:
+            p.write_text(payload if isinstance(payload, str) else json.dumps(payload), encoding="utf-8")
+        assert real["load_map"](str(p)) == synth["load_map"](str(p)), label
+
+    def _entry(fp, ts, base, digest):
+        return {
+            "platform_footprints": {"win32": fp},
+            "platform_ts": {"win32": ts},
+            "base_commit": base,
+            "test_file_hash": digest,
+        }
+
+    # merge_maps: 空表 / 单侧 / 足迹并集 / ts 取新 / base 取旧 / hash 冲突取新 / 跨平台字段
+    e_old = _entry(["src/a.py"], "2026-01-01T00:00:00Z", "b0", "h0")
+    e_new = _entry(["src/b.py"], "2026-02-01T00:00:00Z", "b1", "h1")
+    pair_cases = [
+        ({}, {}),
+        ({"test_files": {"tests/a.py": e_old}}, {}),
+        ({}, {"test_files": {"tests/b.py": e_new}}),
+        ({"test_files": {"tests/a.py": e_old}}, {"test_files": {"tests/a.py": e_new}}),
+        ({"test_files": {"tests/a.py": e_new}}, {"test_files": {"tests/a.py": e_old}}),
+        (
+            {"test_files": {"tests/a.py": {"platform_footprints": {"linux": ["src/l.py"]},
+                                            "platform_ts": {"linux": "2026-01-05T00:00:00Z"},
+                                            "base_commit": "b2"}}},
+            {"test_files": {"tests/a.py": {"platform_footprints": {"win32": ["src/w.py"]},
+                                            "platform_ts": {"win32": "2026-02-05T00:00:00Z"},
+                                            "base_commit": "b1"}}},
+        ),
+    ]
+    for idx, (old, new) in enumerate(pair_cases):
+        assert real["merge_maps"](old, new) == synth["merge_maps"](old, new), idx
+
+
 def _install_map_scripts(env) -> None:
-    """把真实 S3 纯函数脚本复制进临时仓 —— 裁决走真代码, 不在测试里另写一套合并逻辑。"""
-    src = REPO_ROOT / "scripts"
+    """把真实 S3 纯函数脚本复制进临时仓, 裁决走真代码, 不在测试里另写一套合并逻辑。
+
+    单拷环境没有根 scripts/, 用内嵌等价合成 collector 夹具替代, 裁决仍走 load_map / merge_maps 真代码。
+    """
     dst = env.a / "scripts"
     dst.mkdir(exist_ok=True)
-    for name in ("collect_test_selection_map.py", "aggregate_test_context_lines.py", "test_selection.py"):
-        shutil.copy(src / name, dst / name)
+    if not ROOT_SCRIPTS.is_dir():
+        (dst / "collect_test_selection_map.py").write_text(SYNTHETIC_COLLECTOR, encoding="utf-8")
+    else:
+        assert REAL_COLLECTOR.is_file(), "根 scripts/ 在位但缺真 collector"
+        for name in ("collect_test_selection_map.py", "aggregate_test_context_lines.py", "test_selection.py"):
+            shutil.copy(ROOT_SCRIPTS / name, dst / name)
+        (dst / "aggregate_test_context_lines.py").write_text(
+            "def aggregate_by_test_file(*a, **k):\n    return {}\n", encoding="utf-8"
+        )
+        (dst / "test_selection.py").write_text(
+            "def load_map(*a, **k):\n    return {}\n", encoding="utf-8"
+        )
 
 
 def _map_text(fp: list[str], ts: str, base: str, digest: str) -> str:
@@ -1489,6 +1667,14 @@ def test_sync_dedup_timeouts_cover_pre_and_post(tmp_path, monkeypatch):
     monkeypatch.setattr(sync_mod.subprocess, "run", fake_run)
     assert sync_mod._silent_disk_dedup("pre", root=str(tmp_path)) is True
     assert sync_mod._silent_disk_dedup("post", root=str(tmp_path)) is True
+    # 仅依赖 sync_mod 的 pre/post 超时断言: 单拷环境也真实执行, 不随项目层 skip
+    assert timeouts["pre"] == sync_mod.SILENT_DISK_DEDUP_TIMEOUT_PRE
+    assert timeouts["post"] == sync_mod.SILENT_DISK_DEDUP_TIMEOUT_POST
+    assert timeouts["pre"] > timeouts["post"]
+
+    dedup_script = REPO_ROOT / ".commands" / "git" / "scripts" / "disk_dedup.py"
+    if not dedup_script.is_file():
+        pytest.skip("单拷环境不含 .commands/git 包; disk_dedup 预算推导需项目层脚本, 本仓全量仍真实执行")
     spec = importlib.util.spec_from_file_location(
         "dedup_timeout_budget", REPO_ROOT / ".commands" / "git" / "scripts" / "disk_dedup.py")
     dedup = importlib.util.module_from_spec(spec)

@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="skill-track-decoupling">
 <meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-28-0236">
-<meta name="doc-updated" content="26-12-28-1328">
+<meta name="doc-updated" content="26-12-28-1350">
 <meta name="doc-refs" content="memory-bank/reports/26-12-25-0513-report-memory-bank-skill-track-port-friction-report.html, memory-bank/tasks/26-12-28-0236-skill-track-decoupling.yaml">
 <meta name="doc-see" content="">
 <style>
@@ -251,7 +251,7 @@ tests/
 </ol>
 
 <h2><span class="no">§05</span>待拍板清单</h2>
-<p>无 — grilling 四轮 24 个决策点全部拍板, 结论见 §06。本计划按 Open 入库, 四波待逐波显式授权开工。以下细节留实施轮按默认执行, 用户不纠正即照做:</p>
+<p>无 — grilling 四轮 24 个决策点全部拍板, 结论见 §06。本计划已 Done 收口, 四波已按逐波授权全部完成, 结论见 §10 与任务档案。以下 P1–P4 为实施轮默认执行口径(已随四波落地, 不再逐波授权):</p>
 <table>
 <tr><th>#</th><th>细节</th><th>默认</th></tr>
 <tr><td>P1</td><td>静态语料规模与抽样清单</td><td>判据是每个校验器都有通过面和至少一个拒收面; 清单落任务档案</td></tr>
@@ -283,7 +283,7 @@ tests/
 <tr><td>D18</td><td><b>根 <code>scripts/</code> 轨道工具归位</b>: <code>check_context_caps.py</code> 进 memory-bank; <code>check_command_drift.py</code>、<code>sync_agent_skills.py</code> 进 commands 引擎 skill; <code>command_cache.py</code> 与测试选择图脚本是项目测试基建, 留项目侧(拍板时曾把 <code>command_cache.py</code> 误归轨道工具, 按评审更正); <code>doc</code> 包消失</td><td>2026-12-28</td></tr>
 <tr><td>D19</td><td><b>命令层解耦原则</b>: 引擎增扫 <code>.agents/skills/*/commands.toml</code>; <code>[pack].name</code> 全树唯一、可异于目录名; 新增 <code>&lt;pack-dir&gt;</code>; 目录名相等规则只约束 <code>.commands/</code></td><td>2026-12-28</td></tr>
 <tr><td>D20</td><td><b>并入清单</b>: kb 进 memory-bank; <code>doc.links</code> 改 <code>kb.links</code>, <code>doc.caps</code> 改 <code>kb.caps</code>, <code>doc.drift</code> 改 <code>commands.drift</code>; review 进 code-review; release 分发器进 release skill; <code>ui-config</code> 进 ui-design</td><td>2026-12-28</td></tr>
-<tr><td>D21</td><td><b>「命令只能是薄层」不作通则</b>: my-commit-flow、host、skills 留在 <code>.commands/</code>, 定性自持包, 各带自持性守卫; runbook 列为 <code>.commands/</code> 下仅有的通用包(方案 B)。理由: 换位置不减依赖, 却带来 skill 清单膨胀、禁读规则外延、协议双源风险与 host 实机重验</td><td>2026-12-28</td></tr>
+<tr><td>D21</td><td><b>「命令只能是薄层」不作通则</b>: my-commit-flow、host、skills 留在 <code>.commands/</code>, 定性自持包, 各带自持性守卫; runbook 列为 <code>.commands/</code> 下仅有的通用包(方案 B)。理由: 换位置不减依赖, 却带来 skill 清单膨胀、禁读规则外延、协议双源风险与 host 实机重验。落地口径: 实际 4a 以分散声明与 PORTING 索引落地, 不另建 runbook 包</td><td>2026-12-28</td></tr>
 <tr><td>D22</td><td><b>波次</b>: 先搬后改, 四波(归位 / 去依赖 / 缺陷修复 / runbook 与收口), 每波独立提交, 分批评审</td><td>2026-12-28</td></tr>
 <tr><td>D23</td><td><b>验收</b>: 单元独立性(单拷进空目录) / 本仓行为零变化 / 纯净度守卫 / Windows 实机复验 runner 契约 / 报告 23 条闭环 / 场地限仓内沙箱</td><td>2026-12-28</td></tr>
 <tr><td>D24</td><td><b>命名</b>: 专题 <code>skill-track-decoupling</code>; 收编报告保留原文件名</td><td>2026-12-28</td></tr>
@@ -307,7 +307,8 @@ tests/
 
 <h2><span class="no">§10</span>变更记录</h2>
 <ul>
-  <li><span class="tag">R0 · 26-12-28-0236</span> 初版: 用户指令「技能可移植性再改造」+ 报告收编(D3)+ 本仓核实(23 条摩擦逐条核现状, 纠正 5 处前提)+ 依赖与测试两项摸排 + grilling 四轮(D1–D24 全拍板)。四波: 归位 / 去依赖 / 缺陷修复 / runbook 与收口。关键口径: 减少依赖、不设中心; skill 目录即本体, 命令薄层; <code>tests/kb/</code> 与 <code>tests/project/</code> 解散; my-commit-flow、host、skills 作为自持包留在 <code>.commands/</code>。Open, 待逐波显式开工。</li>
+  <li><span class="tag">R0 · 26-12-28-0236</span> 初版: 用户指令「技能可移植性再改造」+ 报告收编(D3)+ 本仓核实(23 条摩擦逐条核现状, 纠正 5 处前提)+ 依赖与测试两项摸排 + grilling 四轮(D1–D24 全拍板)。四波: 归位 / 去依赖 / 缺陷修复 / runbook 与收口。关键口径: 减少依赖、不设中心; skill 目录即本体, 命令薄层; <code>tests/kb/</code> 与 <code>tests/project/</code> 解散; my-commit-flow、host、skills 作为自持包留在 <code>.commands/</code>。已由 R1 收口。</li>
+  <li><span class="tag">R1 · 26-12-28-1350</span> 收口: 四波按逐波授权全部实施、评审并提交合入 <code>develop</code> —— 波次 1 归位(内嵌命令注册、轨道工具与测试跟本体走、两桶解散)、波次 2 去依赖(引擎 runner 契约倒置、my-commit-flow/review 声明化、流水目录与环境变量中性化、2d 纯净度守卫)、波次 3 缺陷修复(F-14/F-15/F-16/F-18/F-19/F-20/F-23 及 F-13 余项红绿守卫)、波次 4 分散声明与收口验收(各单元 <code>commands.toml</code> 头注 + <code>PORTING.md</code> 索引、23 条摩擦闭环回写任务档案)。多轮评审 blocker 清零, 实测结论(全量测试、单拷独立性、纯净度、Windows 实机四步、闸门与文档守卫)见任务档案与 <code>kb.baseline</code>, 数字不手抄进正文; <code>commands.drift</code>、<code>kb.check</code>、<code>kb.caps</code>、<code>kb.links</code>、<code>kb.docmap</code>、<code>kb.anchor</code> 全绿。本轮另补齐 POSIX 元字符守卫在 Windows 上的逐字符等价覆盖与红绿双验, 并回写计划文本过期叙述。</li>
 </ul>
 
 </div>

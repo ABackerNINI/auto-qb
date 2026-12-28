@@ -23,11 +23,12 @@
 - test_host_session_ensure_failure_stops_no_token_file ensure_token 返回空串/抛异常 -> STOP 且不落 session.token
 - test_host_token_file_read_error_and_link_fallback  token 文件读 OSError 上抛; link 竞争/不支持时复用或重建
 - test_host_recursion_blocked_in_job                 进程携带非 JOB 的 COMMANDS_HOST_* 标记时 host_runner.main 拒绝递归
-- test_host_job_executes_locally_with_generic_marker 旧版运行时仅注入 COMMANDS_HOST_JOB 时, 补齐通用标记本地执行不二次提交
+- test_host_job_executes_locally_with_generic_marker 旧版运行时仅注入 COMMANDS_HOST_JOB 时, 补齐通用标记本地执行不二次提交; 合成 root 注入 COMMANDS_RUNNER_ROOT 不依赖 .git
 - test_host_executor_injects_generic_runner_job      sanitize_environment 注入 COMMANDS_RUNNER_JOB 并清掉外层 runner 标记
 - test_host_wait_env_does_not_hit_marker_prefix      F20: 等待块键 COMMANDS_RUNNER_WAIT 不命中 COMMANDS_HOST_* 递归拒绝前缀
-- test_host_local_job_id_validated_and_active_preserved F17: _run_local 先校验 job_id 形态, 非法即 STOP; 保留 COMMANDS_RUNNER_ACTIVE
+- test_host_local_job_id_validated_and_active_preserved F17: _run_local 先校验 job_id 形态, 非法即 STOP; 保留 COMMANDS_RUNNER_ACTIVE; 合成 root 注入 COMMANDS_RUNNER_ROOT 不依赖 .git
 - test_host_follow_unknown_terminal_status_stops     F21: eof=True 且状态未知/空 → [STOP] 不再 sleep 轮询; 已知运行中照常轮询
+- test_host_local_root_fallback_engine_missing_and_spawn_oserror_stop F10: 无 COMMANDS_RUNNER_ROOT 且无 .git 时 _find_root() 回退 bad_cwd 不猜; 受控回退根缺 engine 或 subprocess.run 抛 OSError 均 STOP
 """
 from __future__ import annotations
 
@@ -642,9 +643,20 @@ def test_host_recursion_blocked_in_job(monkeypatch, capsys):
     assert "宿主转发被拒(recursion_blocked)" in out
 
 
-def test_host_job_executes_locally_with_generic_marker(monkeypatch):
+def _synthetic_local_root(base: Path) -> Path:
+    """合成仓库根: 仅造 _run_local 定位的引擎脚本, 无 .git, 兼容单拷空目录。"""
+    root = base / "synthetic-root"
+    engine = root / ".agents" / "skills" / "commands" / "scripts" / "run.py"
+    engine.parent.mkdir(parents=True)
+    engine.write_text("# synthetic engine stub\n", encoding="utf-8")
+    return root
+
+
+def test_host_job_executes_locally_with_generic_marker(monkeypatch, tmp_path):
     """旧版安装运行时只注入 COMMANDS_HOST_JOB 时, 补齐通用 COMMANDS_RUNNER_JOB 本地执行, 不二次提交。"""
     _clear_host_markers(monkeypatch)
+    root = _synthetic_local_root(tmp_path)
+    monkeypatch.setenv("COMMANDS_RUNNER_ROOT", str(root))
     monkeypatch.setenv("COMMANDS_HOST_JOB", "K7M2-X9QD")
     monkeypatch.setenv("COMMANDS_RUNNER_ACTIVE", "1")
     monkeypatch.setattr(host_runner, "_host_forward", _boom)
@@ -653,12 +665,16 @@ def test_host_job_executes_locally_with_generic_marker(monkeypatch):
     def fake_run(cmd, **kw):
         seen["cmd"] = cmd
         seen["env"] = kw["env"]
+        seen["cwd"] = kw["cwd"]
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(host_runner.subprocess, "run", fake_run)
     assert host_runner.main(["test.one", "--", "x.py"]) == 0
     assert seen["env"]["COMMANDS_RUNNER_JOB"] == "K7M2-X9QD"
     assert seen["env"]["COMMANDS_RUNNER_ACTIVE"] == "1"  # F17: 防递归标记必须保留
+    assert seen["cmd"][0] == sys.executable
+    assert seen["cmd"][1] == str(root / ".agents" / "skills" / "commands" / "scripts" / "run.py")
+    assert seen["cwd"] == str(root)
     assert seen["cmd"][-4:] == ["run", "test.one", "--", "x.py"]
 
 
@@ -685,9 +701,11 @@ def test_host_wait_env_does_not_hit_marker_prefix(monkeypatch):
     assert host_runner.HOST_WAIT_ENV not in host_protocol.collect_host_markers()
 
 
-def test_host_local_job_id_validated_and_active_preserved(monkeypatch, capsys):
+def test_host_local_job_id_validated_and_active_preserved(monkeypatch, capsys, tmp_path):
     """F17: _run_local 先校验 job_id(非法即 STOP), 且保留 COMMANDS_RUNNER_ACTIVE 防递归标记。"""
     _clear_host_markers(monkeypatch)
+    root = _synthetic_local_root(tmp_path)
+    monkeypatch.setenv("COMMANDS_RUNNER_ROOT", str(root))
     monkeypatch.setenv("COMMANDS_HOST_JOB", "K7M2-X9QD")
     monkeypatch.setenv("COMMANDS_RUNNER_ACTIVE", "1")
     monkeypatch.setenv("COMMANDS_RUNNER_NAME", "host")
@@ -697,6 +715,7 @@ def test_host_local_job_id_validated_and_active_preserved(monkeypatch, capsys):
     def fake_run(cmd, **kw):
         seen["cmd"] = cmd
         seen["env"] = kw["env"]
+        seen["cwd"] = kw["cwd"]
         return SimpleNamespace(returncode=0)
 
     monkeypatch.setattr(host_runner.subprocess, "run", fake_run)
@@ -704,12 +723,53 @@ def test_host_local_job_id_validated_and_active_preserved(monkeypatch, capsys):
     assert seen["env"]["COMMANDS_RUNNER_JOB"] == "K7M2-X9QD"
     assert seen["env"]["COMMANDS_RUNNER_ACTIVE"] == "1"
     assert "COMMANDS_RUNNER_NAME" not in seen["env"]
+    assert seen["cwd"] == str(root)
+    assert seen["cmd"][1] == str(root / ".agents" / "skills" / "commands" / "scripts" / "run.py")
 
     for bad in ("", "evil", "1", "K7M2-X9QD; echo pwned", "../outside"):
         assert host_runner._run_local(["test.one"], bad) == host_runner.STOP, bad
     monkeypatch.setenv("COMMANDS_HOST_JOB", "evil")
     assert host_runner.main(["test.one"]) == host_runner.STOP
     assert "非法作业标记" in capsys.readouterr().out
+
+
+def test_host_local_root_fallback_engine_missing_and_spawn_oserror_stop(monkeypatch, capsys, tmp_path):
+    """F10: 无 COMMANDS_RUNNER_ROOT 走 _find_root() 回退; 无 .git 真回退 bad_cwd, 合成回退根缺 engine 或 spawn OSError 均 STOP。"""
+    _clear_host_markers(monkeypatch)
+    monkeypatch.delenv("COMMANDS_RUNNER_ROOT", raising=False)
+    monkeypatch.setenv("COMMANDS_HOST_JOB", "K7M2-X9QD")
+    monkeypatch.setattr(host_runner, "_host_forward", _boom)
+    monkeypatch.chdir(tmp_path)
+    assert not any((p / ".git").exists() for p in (tmp_path, *tmp_path.parents))
+    with pytest.raises(host_runner.HostForwardError) as ctx:
+        host_runner._find_root()
+    assert ctx.value.code == "bad_cwd"
+
+    # 受控 monkeypatch: 让 _find_root() 返回无 .git 的合成根, 覆盖 _run_local 的 env 缺失回退调用点
+    root = tmp_path / "fallback-root"
+    root.mkdir()
+    calls = {"find_root": 0, "run": 0}
+
+    def fake_find_root():
+        calls["find_root"] += 1
+        return root
+
+    def fake_run(cmd, **kw):
+        calls["run"] += 1
+        raise OSError("synthetic spawn failure")
+
+    monkeypatch.setattr(host_runner, "_find_root", fake_find_root)
+    monkeypatch.setattr(host_runner.subprocess, "run", fake_run)
+    assert host_runner._run_local(["test.one", "--", "x.py"], "K7M2-X9QD") == host_runner.STOP
+    assert "找不到引擎脚本" in capsys.readouterr().out
+    assert calls == {"find_root": 1, "run": 0}
+
+    engine = root / ".agents" / "skills" / "commands" / "scripts" / "run.py"
+    engine.parent.mkdir(parents=True)
+    engine.write_text("# synthetic engine stub\n", encoding="utf-8")
+    assert host_runner.main(["test.one", "--", "x.py"]) == host_runner.STOP
+    assert "synthetic spawn failure" in capsys.readouterr().out
+    assert calls == {"find_root": 2, "run": 1}
 
 
 def test_host_follow_unknown_terminal_status_stops(monkeypatch, capsys):

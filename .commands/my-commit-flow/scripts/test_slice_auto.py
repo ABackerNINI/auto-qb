@@ -2,8 +2,8 @@
 
 跑法: uv run pytest .commands/my-commit-flow/scripts/test_slice_auto.py -q --no-cov -n 0
 
-只用 pytest tmp_path, 无网络 / 无子进程 / 不改真仓库 —— 模板从真模板复制进私有根,
-所有落盘断言都限定在用例自己的 tmp_path 内 (-n 并行安全)。
+只用 pytest tmp_path, 无网络 / 无子进程 / 不改真仓库, 真模板在位时读真 baseline.md,
+仅单拷环境回退本文件内嵌的合成夹具; 所有落盘断言都限定在用例自己的 tmp_path 内 (-n 并行安全)。
 
 ## 测试计划(每个测试函数一条)
 - test_render_valid / test_render_stamp_injection / test_render_invalid_reports_raise: 渲染面(含坏报告 SliceError)
@@ -14,7 +14,7 @@
                                           第三档跳过: 不落切片、不读报告、返回空 path 让 prune 也跳过
 - test_auto_attach_valid_writes_slice: 真跑 full / 采集轮落切片(默认 flag=False, 含旧报告口径)
 - test_auto_attach_missing_or_bad_report_raises: 报告缺失/坏 JSON 停手
-- test_template_shape: 模板占位符/无「本改动面」
+- test_template_shape: 模板占位符/无「本改动面」(本仓读真模板; 单拷环境回退内嵌等价合成夹具)
 - test_prune_keeps_latest_n: 顶层按定宽前缀只留最新 N, 非切片名不动
 - test_prune_clears_both_dirs_to_single_new_slice: 双目录裁剪到 1 条新切片 + attachments 全清
 - test_prune_force_keeps_new_slice_even_when_sort_would_drop: 新切片强制纳入(R2, 排序不作用于它)
@@ -42,6 +42,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _slice_auto as sa  # noqa: E402
 
 REAL_TEMPLATE = Path(__file__).resolve().parents[3] / ".agents/skills/memory-bank/templates/baseline.md"
+# 合成夹具: 与真模板逐字等价, 供单拷环境(只带 commands 引擎 + 本包)自持渲染与形状断言。
+SYNTHETIC_TEMPLATE = (
+    "# @@TOTAL@@ —— @@TITLE@@\n"
+    "\n"
+    "> 摘要: @@SUMMARY@@\n"
+    "> 基线时间: @@TIME@@\n"
+    "\n"
+    "## 验收数字\n"
+    "\n"
+    "@@NUMBERS@@\n"
+)
 PLACEHOLDERS = ("TOTAL", "TITLE", "SUMMARY", "TIME", "NUMBERS")
 
 # 2b 去项目化: 本模块的路径/覆盖率口径由外置配置注入, 守阵统一用本仓原值回填。
@@ -62,10 +73,11 @@ REASON = "S3a 切片机械生成守阵"
 
 
 def _seed_root(tmp_path: Path) -> Path:
-    """私有根: 只放一份真模板, 落盘目标由被测代码自己建。"""
+    """私有根: REAL_TEMPLATE 在位时读真模板, 仅单拷环境回退等价合成夹具。"""
     template_dir = tmp_path / ".agents" / "skills" / "memory-bank" / "templates"
     template_dir.mkdir(parents=True, exist_ok=True)
-    (template_dir / "baseline.md").write_text(REAL_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+    text = REAL_TEMPLATE.read_text(encoding="utf-8") if REAL_TEMPLATE.is_file() else SYNTHETIC_TEMPLATE
+    (template_dir / "baseline.md").write_text(text, encoding="utf-8")
     return tmp_path
 
 
@@ -228,7 +240,7 @@ def test_auto_attach_missing_or_bad_report_raises(tmp_path: Path) -> None:
 
 
 def test_template_shape() -> None:
-    text = REAL_TEMPLATE.read_text(encoding="utf-8")
+    text = REAL_TEMPLATE.read_text(encoding="utf-8") if REAL_TEMPLATE.is_file() else SYNTHETIC_TEMPLATE
     assert "本改动面" not in text
     assert "SLOT" not in text
     for key in PLACEHOLDERS:

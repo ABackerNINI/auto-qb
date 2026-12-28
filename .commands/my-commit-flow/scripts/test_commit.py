@@ -121,7 +121,10 @@ ref 核对 / kb.gate 契约均由包内 `_fake_git.ScriptedGit` 与 `_fake_kb_ga
 - test_commit_selective_report_skips_slice_and_prune  S5/D12: 报告 drop_baseline_slice=True →
                                           空 path + 零裁剪(选择化轮不落切片)
 - test_commit_false_report_paths_land_slice_and_prune  旧报告(无字段)/collect(false) 走真 auto_attach:
-                                          切片落盘 + prune 发生
+                                          切片落盘 + prune 发生(模板缺位时用内嵌合成夹具)
+- test_review_trace_gate_wired                         评审留痕提交闸门配置在本包内恒钉(auto=true/每次提交)
+- test_review_trace_script_and_task_wired              跨包契约: 以 code-review 包目录判单拷, 包在位先断言
+                                          check_review_trace.py 与 commands.toml 存在, 再核 review.trace 登记
 - test_commit_missing_or_corrupt_report_passes_drop_false  缺报告/坏 JSON/非 dict → drop 传 False
 - test_commit_prune_error_blocks_commit    S2: 裁剪 SliceError 一行原因停手, git commit 前返回 1
 """
@@ -1822,9 +1825,20 @@ def test_review_trace_gate_wired():
     gate = hits[0]
     assert gate.get("auto") is True, "review.trace 必须 auto=true(只打印等于没挂)"
     assert gate.get("match") == [""], "review.trace 必须每次提交都跑(判据是累计行数, 按路径匹配永远命中不了)"
-    assert (root / ".agents/skills/code-review/scripts/check_review_trace.py").exists(), "闸门脚本不在盘上"
 
-    rcfg = tomllib.loads((root / ".agents/skills/code-review/commands.toml").read_text(encoding="utf-8"))
+
+def test_review_trace_script_and_task_wired():
+    """跨包契约: 闸门脚本在位 + review.trace 登记进 review 包(命令单点)。"""
+    import tomllib
+
+    root = Path(__file__).resolve().parents[3]
+    review_dir = root / ".agents" / "skills" / "code-review"
+    if not review_dir.is_dir():
+        pytest.skip("单拷环境仅含 commands 引擎 + my-commit-flow, 无 code-review 包; 本仓全量仍真实执行")
+
+    assert (root / ".agents/skills/code-review/scripts/check_review_trace.py").exists(), "闸门脚本不在盘上"
+    assert (review_dir / "commands.toml").is_file(), "code-review 包 commands.toml 不在盘上"
+    rcfg = tomllib.loads((review_dir / "commands.toml").read_text(encoding="utf-8"))
     assert "review.trace" in rcfg["tasks"], "review.trace 没登记进 review 包(命令单点)"
     assert "<args>" in rcfg["tasks"]["review.trace"]["run"][0], "引擎要求 <args> 占位符才接参"
 
@@ -2161,11 +2175,25 @@ def _slice_report(**overrides) -> dict:
     return report
 
 
+# 合成夹具: 与真模板逐字等价, 供单拷环境(只带 commands 引擎 + 本包)自持落盘。
+_SYNTHETIC_BASELINE_TEMPLATE = (
+    "# @@TOTAL@@ —— @@TITLE@@\n"
+    "\n"
+    "> 摘要: @@SUMMARY@@\n"
+    "> 基线时间: @@TIME@@\n"
+    "\n"
+    "## 验收数字\n"
+    "\n"
+    "@@NUMBERS@@\n"
+)
+
+
 def _seed_slice_template(repo: Path) -> None:
     dst = repo / ".agents" / "skills" / "memory-bank" / "templates" / "baseline.md"
     dst.parent.mkdir(parents=True, exist_ok=True)
     src = REPO_ROOT / ".agents" / "skills" / "memory-bank" / "templates" / "baseline.md"
-    dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+    text = src.read_text(encoding="utf-8") if src.is_file() else _SYNTHETIC_BASELINE_TEMPLATE
+    dst.write_text(text, encoding="utf-8")
 
 
 @pytest.mark.parametrize("report_overrides", [

@@ -55,6 +55,12 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
                                timings 收集器按配置序收全部执行命令(含直调脚本/rc/耗时), 默认 None 静默
 - GateScopingConfigTest        闸门收窄形态(计划 26-11-01-0434): drift 三条(--files/--full)/ caps 三条
                                (--files)/ test.commands 一条(按改动类型分发) 逐字钉死 + 脚本侧参数在位
+                               test_caps_gate_scoped_mode_exists_in_scripts 单钉 caps 脚本 --files 旗标
+                               test_gtm_cpp_check_gate_contract 包内恒验 gtm-cpp.check 闸门契约(auto=true /
+                               --static-only / run.py 指向), 不随项目层 skip
+                               test_gtm_cpp_check_gate_covers_fingerprint_inputs_and_static_only 以 .commands/gtm-cpp
+                               目录判单拷, 包在位先断言 config.toml 与 build_info.py 存在再核指纹覆盖
+                               (单拷环境缺 memory-bank / gtm-cpp 包时, 跨包用例显式 skip, 本仓全量仍真执行)
 - GitRetryTest                 git 命令: 单次 20s 超时 + 有界重试(网络子命令失败即重试 / 非幂等本地写
                                不重试 / 只读命令仅超时与瞬时签名重试 / attempts=1 关重试 / retry_note
                                / 子命令跳可执行名: Windows 全路径与 POSIX 全路径都认, 反斜杠归一
@@ -69,7 +75,9 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
 - ShortTest                    失败明细里的根路径压缩(Windows 与 POSIX root 的两种分隔符形态
                                都换得掉, 不绑宿主 OS, issue 0912)
 - NoTrackingRefTest            判落后一律 ls-remote 真值 —— 静态扫描禁止 refs/remotes 快照与 status -sb
-- StaticNameTest               AST 找未定义名(冷门分支 NameError, push.py 曾潜伏过一例)
+- StaticNameTest               AST 找未定义名(冷门分支 NameError, push.py 曾潜伏过一例;
+                               memory-bank 脚本清单用例以 memory-bank 包目录判单拷, 包在位保留
+                               assertFalse(missing) 与未定义名检查, 单拷环境显式 skip)
 - ConfigProblemsTest           未知键 / timeout 非法 / 生成物自动化解键类型 → STOP
                                + baseline_keep_recent 默认值 1 / 正整数守卫(拒 0/负/bool/字符串/浮点)
                                + shard/writes 合法布尔放行、非 bool 字符串 STOP(writes 静默失效会复活竞态)
@@ -1057,21 +1065,47 @@ class GateScopingConfigTest(unittest.TestCase):
         # 只钉旗标名本身, 不钉 argparse 写法 —— yapf 会把多行 add_argument 重排(实测 2026-11-01);
         # 强形态(逐字 run 行)由上面三条守住, 这里只保证"配置引用的模式脚本侧真的存在"。
         drift = (self.ROOT / ".agents" / "skills" / "commands" / "scripts" / "check_command_drift.py").read_text(encoding="utf-8")
-        caps = (self.ROOT / ".agents" / "skills" / "memory-bank" / "scripts" / "check_context_caps.py").read_text(encoding="utf-8")
         self.assertIn('"--files"', drift)
         self.assertIn('"--full"', drift)
+
+    def test_caps_gate_scoped_mode_exists_in_scripts(self) -> None:
+        """caps 的 --files 旗标由 memory-bank 脚本侧提供(单拷环境无该包时显式 skip)。"""
+        if not (self.ROOT / ".agents" / "skills" / "memory-bank").is_dir():
+            self.skipTest("单拷环境不含 memory-bank 包; caps 脚本旗标契约需项目层脚本, 本仓全量仍真实执行")
+        caps_script = self.ROOT / ".agents" / "skills" / "memory-bank" / "scripts" / "check_context_caps.py"
+        self.assertTrue(caps_script.is_file(), "memory-bank 的 check_context_caps.py 不在盘上")
+        caps = caps_script.read_text(encoding="utf-8")
         self.assertIn('"--files"', caps)
+
+    def test_gtm_cpp_check_gate_contract(self) -> None:
+        """F1/F14: 入库二进制核对闸门契约在 my-commit-flow 包内恒验:
+        闸门被删 / auto 关掉 / 去掉 --static-only / run.py 指向改写都必须红, 不随项目层 skip。"""
+        gates = tomllib.loads(self.text)["gates"]
+        found = [g for g in gates if any("gtm-cpp.check" in r for r in g.get("run", []))]
+        self.assertEqual(len(found), 1, "gtm-cpp.check 提交闸门应恰有一条")
+        gate = found[0]
+        self.assertIs(gate.get("auto"), True, "入库二进制核对闸门必须自动执行")
+        run = gate["run"][0]
+        self.assertIn("<skill-dir:commands>/scripts/run.py run gtm-cpp.check", run)
+        self.assertIn("--static-only", run, "提交闸门不得执行仓库入库 exe")
 
     def test_gtm_cpp_check_gate_covers_fingerprint_inputs_and_static_only(self) -> None:
         """F1/F14: 入库二进制核对闸门与 gtm-cpp 命令单点、build_info.INCLUDE 同钉 ——
-        闸门被删 / auto 关掉 / 去掉 --static-only / 指纹清单扩大都必须红, 不能静默漏检入库 exe。"""
+        指纹清单扩大或任务改名都必须红, 不能静默漏检入库 exe。"""
+        pkg_dir = self.ROOT / ".commands" / "gtm-cpp"
+        if not pkg_dir.is_dir():
+            self.skipTest("单拷环境不含 gtm-cpp 包; 项目层来电核对契约需真脚本, 本仓全量仍真实执行")
+        pkg_cfg_path = pkg_dir / "config.toml"
+        build_info_path = self.ROOT / "tools" / "global-traffic-monitor-cpp" / "scripts" / "build_info.py"
+        self.assertTrue(pkg_cfg_path.is_file(), "gtm-cpp/config.toml 不在盘上")
+        self.assertTrue(build_info_path.is_file(), "tools/global-traffic-monitor-cpp/scripts/build_info.py 不在盘上")
         gates = tomllib.loads(self.text)["gates"]
         found = [g for g in gates if any("gtm-cpp.check" in r for r in g.get("run", []))]
         self.assertEqual(len(found), 1, "gtm-cpp.check 提交闸门应恰有一条")
         gate = found[0]
         self.assertIs(gate.get("auto"), True, "入库二进制核对闸门必须自动执行")
 
-        pkg_cfg = tomllib.loads((self.ROOT / ".commands" / "gtm-cpp" / "config.toml").read_text(encoding="utf-8"))
+        pkg_cfg = tomllib.loads(pkg_cfg_path.read_text(encoding="utf-8"))
         self.assertIn("gtm-cpp.check", pkg_cfg["tasks"], "run 指向的任务必须在 gtm-cpp 配置里已声明")
         run = gate["run"][0]
         self.assertIn("<skill-dir:commands>/scripts/run.py run gtm-cpp.check", run)
@@ -1080,7 +1114,7 @@ class GateScopingConfigTest(unittest.TestCase):
         # 指纹输入清单取权威定义 build_info.INCLUDE, 不抄常量; 用真实 hit 语义逐项验覆盖率
         spec = importlib.util.spec_from_file_location(
             "_gtm_build_info",
-            self.ROOT / "tools" / "global-traffic-monitor-cpp" / "scripts" / "build_info.py",
+            build_info_path,
         )
         assert spec is not None and spec.loader is not None
         build_info = importlib.util.module_from_spec(spec)
@@ -1499,6 +1533,8 @@ class StaticNameTest(unittest.TestCase):
 
     def test_no_undefined_names_in_other_skill_scripts(self) -> None:
         root = find_root()
+        if not (root / ".agents" / "skills" / "memory-bank").is_dir():
+            self.skipTest("单拷环境不含 memory-bank 包; 跨包静态名守卫需项目层脚本, 本仓全量仍真实执行")
         missing = [rel for rel in self.OTHER_SCRIPTS if not (root / rel).is_file()]
         self.assertFalse(missing, f"清单里的脚本不存在(改名了? 同步本清单): {missing}")
         bad = [f"{rel}: {', '.join(sorted(undefined_names(root / rel)))}" for rel in self.OTHER_SCRIPTS]

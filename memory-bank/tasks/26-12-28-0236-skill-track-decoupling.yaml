@@ -73,5 +73,15 @@ events:
   from: ''
   to: '波次4收口验收与23条闭环表: 4a分散依赖声明(5份commands.toml头注+6份PORTING.md, 项目侧工具标注/F-05/F-21一句, runbook索引与链接指向各单元声明不设总表, 修mutation-testing SKILL.md与commands PORTING过期test.quick/test.pkg); 4b验收六条实测: ①单拷空目录只带commands引擎, 6个通用单元自带测试全绿 commands 108P+1S/memory-bank 563P+1S/code-review 485P+126sub/release 89P+7sub/ui-design 34P/deps-upgrade 31P, list --all均rc=0(任务数2/23/13/3/3/2)且show解析; 另3自持包 skills 50P/host 630P+7S+278sub(1例WinError1307本机ACL波动)/my-commit-flow 341P+71sub(39例项目层断言需全仓); ②本仓行为零变化 test.full见kb.baseline(主会话波次3实测7482 passed/9 skipped), commands list --all 105条与改前逐字一致(仅三改名+一新增); ③纯净度9单元守卫+3自持包守卫全绿; ④Windows实机①ensure②test.one③host.status与host.job本轮复验全过(GZV3-YD3C rc=0), ④递归拒绝沿用波次2 DVDT-9BRA证据+合成runner契约守卫全绿; ⑤场地限仓内.zcode-tmp/wave4-sandbox沙箱, 未借下游真实重放; ⑥23条闭环: F-01已解决(2e解释器占位符+第三方依赖钉版) F-02已解决(1b/1c/2a/2b/2c+自持守卫) F-03已解决(1d两桶解散+4a清过期test.quick/test.pkg) F-04已解决(2f类目配置单一读者+回落) F-05不做机制(4a一句: 通用代码里的 kb.pit show 后跟 id 的指针是源仓出处指针, 移植后仅作出处) F-06已解决(1d薄守卫) F-07已解决(2b覆盖率字段两键+红绿) F-08已解决(2b默认值不动+裁剪前打印) F-09已解决(2c闸门改挂3
     task id超集) F-10已解决(1c EXEMPT配置化+豁免口) F-11不做骨架(1c caps工具归位, AGENTS.md骨架每项目不同) F-12已解决(2d流水目录与AUTOQB_中性化) F-13已解决(2a临时sys.path恢复+波次3 red_lines覆盖token) F-14已解决(波次3红线查已暂存+本轮传入) F-15已解决(波次3 _quote等价转义+元字符STOP) F-16已解决(波次3 UTF-16LE按BOM/NUL切行+sensitive_batch短路) F-17已解决(2b同步钩子声明化/改动跳过/失败红结论行) F-18已解决(波次3派遣单全量落盘files.txt) F-19已解决(波次3 ingest逐文件推断轮次+混轮拒收) F-20已解决(波次3 kb.baseline尾部文案一致) F-21不做(D1不进计划, 4a一句: Node契约由目标项目自定) F-22不做集中单点(D2以依赖削减+各单元自声明替代) F-23已解决波次3五项(datetime.now/timekit判据/vnu.jar钉版SHA-256/nav转义/red_lines覆盖token), init_skill.py商店件不动。自验: commands.drift 0处手抄/kb.check绿/kb.caps无债务/kb.links绿/kb.docmap 1937份文档认领链闭环/kb.anchor绿; test.commands -- --all 1311P+1S+133sub与1062P+6S+349sub'
+- time: 2026-12-28 14:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '残留清理与计划终态回写: A消解my-commit-flow单拷34例失败, 28例用内嵌合成夹具, 6例按环境能力显式skip且本仓全量仍真实执行, 单拷376P+6S+71sub, 本仓382P; B消解host单拷3例失败, 2例注入COMMANDS_RUNNER_ROOT合成根, 1例WinError1307仅能力受限时skip, 单拷630P+8S+278sub; C补POSIX元字符守卫Windows等价判据表驱动与sh实机子用例, 并回写计划§05/§10/D21终态与R1记录; 全量test.full 7482 passed/9 skipped, 漂移与文档闸门全绿, 未提交未推送'
+- time: 2026-12-28 15:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '残留清理评审收批与发现修复对照: r1 未交件轮按 verify post PASS 闭合, r2 正确性与测试缺口两面收件 12 条, 引文 10/10 过检, 合并 2 次, blocker 0, 修 10 条; F1-F4/F6-F7/F9 单拷判据由被守卫目标文件缺失改为单元或项目包目录存在, 保住本仓守卫判红能力; F5 真模板在位时读真模板; F8 增真与合成 collector 等价守卫; F10 补 _find_root 回退与 STOP 分支用例; 修复后 test.full 7482 passed/9 skipped, ship.gate 全绿, 单拷空目录 my-commit-flow 加 host 合计 1010 passed/14 skipped/354 subtests; trailer Review 代码配置 1128 行 blocker 0 修 10 入池 0 检 10/10 基 2f0f786ce21f 派发 2 轮 2 复评后修 321 行 落后 0; 未提交未推送'
 hold: ''
-checksum: fd29d9bdccad92b8c19c3b83933879de5d79c45be72c93c221a5b772cdacd958
+checksum: 368458a88903c57b50e1f19c3f57bc130cebf3e72dbac2b9b8d47f7e3e4a8424

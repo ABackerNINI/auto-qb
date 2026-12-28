@@ -37,7 +37,8 @@
                                                    commit 侧 rc!=0 照拦(鸡生蛋收口)
 - test_pending_trace_with_real_failure_counts_only_real  待评审不进失败计数, 明细单列(与真失败并存)
 - test_pending_prefix_pinned_across_packages       跨包字面量钉面: gate 的标记字面量 == 产生侧
-                                                   check_review_trace.py 的定义(漂移即红)
+                                                   check_review_trace.py 的定义(以 code-review 包目录判单拷,
+                                                   包在位先断言脚本存在再读源比对, 漂移即红)
 - test_pack_config_passes_config_problems          真实 .my-commit-flow.toml 装载自检: when_message
                                                    新键在 GATE_KEYS 白名单 + bool 校验零 STOP
 - test_when_message_type_invalid_stops             bool 校验半边独立钉住: when_message 写成字符串
@@ -388,7 +389,11 @@ def test_pending_trace_with_real_failure_counts_only_real(repo, monkeypatch, cap
 def test_pending_prefix_pinned_across_packages():
     # 跨包字面量钉面: gate 按行首标记识别待评审, 标记的产生侧单点在 check_review_trace.py ——
     # 两侧字面量漂移会让预跑降级静默失效(待评审被当真失败), 这里把消费侧钉在产生侧上。
-    review_script = PKG.parents[1] / ".agents" / "skills" / "code-review" / "scripts" / "check_review_trace.py"
+    review_dir = PKG.parents[1] / ".agents" / "skills" / "code-review"
+    if not review_dir.is_dir():
+        pytest.skip("单拷环境仅含 commands 引擎 + my-commit-flow, 无 code-review 包; 本仓全量仍真实执行")
+    review_script = review_dir / "scripts" / "check_review_trace.py"
+    assert review_script.is_file(), "跨包字面量钉面的产生侧脚本不在盘上"
     src = review_script.read_text(encoding="utf-8")
     assert f'PENDING_TRACE_PREFIX = "{gate_mod.PENDING_TRACE_PREFIX}"' in src
 

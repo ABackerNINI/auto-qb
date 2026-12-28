@@ -313,7 +313,8 @@
 - test_rollback_start_task_false_and_exception_recorded_with_original_code r2-F17: 回滚 _start_task 返回 False 记「schtasks /Run 未成功」入 rollback_errors/warning, 抛异常保持原文案, 均不掩盖原错误码
 - test_prepare_work_error_path_payload_message_and_cleanup     r2-F18: prepare_work 载荷含 error_path 过 encode/decode 与 apply_payload, 失败还原真实错误码与「提权准备工作目录步骤」文案, _invoke_apply finally 与 _ensure_work_dir_for_lock 链路均清理 error_path
 - test_set_handle_security_info_mocked_winapi_failures_and_params r2-F19: 不经 mock 调 _set_handle_security_info, 假 WinAPI 覆盖 api None/convert/get_owner/get_dacl/SetSecurityInfo 各失败与成功路径, 核 LocalFree 次数与 0x80000005/SE_FILE_OBJECT 参数
-- test_set_handle_security_info_real_temp_dir_handle_write_readback r2-F19: Windows 真机在临时目录普通子目录真实 CreateFileW 句柄写 SDDL 两次并回读 DACL/owner 验证掩码与保护位精确生效
+- test_set_handle_security_info_real_temp_dir_handle_write_readback r2-F19: Windows 真机在临时目录普通子目录真实 CreateFileW 句柄写 SDDL 两次并回读 DACL/owner 验证掩码与保护位精确生效; WinError 1307 先以已知合法 SDDL + 真目录句柄探测, 仅探测同样报 1307 才 skip 并打印原因, 其它失败仍判红
+- test_set_handle_security_info_1307_skip_requires_capability_probe r2-F6: 1307 skip 判据须由已知合法 SDDL + 真目录句柄探测确认, 探测成功/报其它 WinError/非 acl_failed 或原异常非 1307 均保留原异常判红; 探测句柄始终关闭
 - test_pinned_versions_plain_dir_replacement_and_tree_precheck_identity_toctou r2-F20: versions 移走后原地建同名普通目录 check() 报 unsafe_path; _assert_tree_entries_safe 子目录第二次身份文件索引变化报 unsafe_path 且无 rename/删除
 - test_fresh_install_retry_after_d_e_failure_reuses_version_and_aligns_marker r2-F21: 全新安装 e 步注入失败留 versions/<new_name> 后重跑命中 reuse(零重建 _write_marker), 最终 marker task 与 task_signature 对齐真实 spec 签名
 - test_uninstall_sweep_disposes_leftover_links_without_touching_victims r2-F22: 卸载清扫 .stage.*/.install.lock 链接只删链接本身不动外部 victim, 不走 _discard_committed_path
@@ -10140,8 +10141,104 @@ class RootAclReviewFixesR2(InstallFlowBase):
                     self.assertIsNotNone(fake_set.argtypes)
                     self.assertIsNotNone(fake_set.restype)
 
+    @staticmethod
+    def _probe_handle_acl_capability(real_fn, k32, probe_dir: Path, current_sid: str):
+        """r2-F6: 用已知合法 SDDL + 真目录句柄探一次 SetSecurityInfo 能力; 仅返回 WinError 1307 异常。"""
+        probe_sddl = f"O:{current_sid}G:SYD:P(A;OICI;FA;;;{current_sid})"
+        access = 0x00000080 | 0x00020000 | 0x00040000 | 0x00080000
+        handle = k32.CreateFileW(str(probe_dir), access, 0x3, None, 3, 0x02000000 | 0x00200000, None)
+        if not handle or handle == ctypes.c_void_p(-1).value:
+            return None
+        try:
+            try:
+                real_fn(handle, probe_sddl)
+            except hi.InstallError as probe_exc:
+                if probe_exc.code == "acl_failed" and "WinError 1307" in str(probe_exc):
+                    return probe_exc
+        finally:
+            k32.CloseHandle(ctypes.c_void_p(handle))
+        return None
+
+    @staticmethod
+    def _win1307_capability_skip_reason(exc, probe_exc) -> str | None:
+        """r2-F6: 仅当能力探测同样报 WinError 1307 才允许 skip, 否则让原异常判红。"""
+        if exc.code != "acl_failed" or "WinError 1307" not in str(exc):
+            return None
+        if isinstance(probe_exc, hi.InstallError) and probe_exc.code == "acl_failed" \
+                and "WinError 1307" in str(probe_exc):
+            return (
+                "当前 Windows 沙箱不支持对临时目录句柄 SetSecurityInfo"
+                " (WinError 1307: 对象不是安全对象/ACL 能力受限), "
+                "跳过真实句柄写保护读回校验"
+            )
+        return None
+
+    def test_set_handle_security_info_1307_skip_requires_capability_probe(self):
+        """r2-F6: 1307 不能仅凭错误码子串跳过; 须由已知合法 SDDL + 真目录句柄探测确认能力受限。"""
+        err_1307 = hi.InstallError("acl_failed", "句柄 SetSecurityInfo 写保护 ACL 失败: WinError 1307")
+        err_5 = hi.InstallError("acl_failed", "句柄 SetSecurityInfo 写保护 ACL 失败: WinError 5")
+        cls = type(self)
+        for label, exc, probe_exc, want_skip in (
+            ("probe_1307", err_1307, err_1307, True),
+            ("probe_ok", err_1307, None, False),
+            ("probe_winerror_5", err_1307, err_5, False),
+            ("probe_other_code", err_1307, hi.InstallError("unsafe_path", "WinError 1307"), False),
+            ("original_not_1307", err_5, err_1307, False),
+        ):
+            with self.subTest(case=label):
+                reason = cls._win1307_capability_skip_reason(exc, probe_exc)
+                self.assertEqual(reason is not None, want_skip)
+                if want_skip:
+                    self.assertIn("WinError 1307", reason)
+
+        seen: dict = {"calls": [], "closed": [], "args": ()}
+
+        def fake_create(*args):
+            seen["args"] = args
+            return 0x7788
+
+        fake_k32 = types.SimpleNamespace(
+            CreateFileW=fake_create,
+            CloseHandle=lambda h: seen["closed"].append(h),
+        )
+        sid = "S-1-5-21-100-200-300-1001"
+        got = cls._probe_handle_acl_capability(
+            lambda handle, sddl: seen["calls"].append((handle, sddl)),
+            fake_k32, Path("probe-dir"), sid,
+        )
+        self.assertIsNone(got)
+        self.assertEqual(len(seen["calls"]), 1)
+        self.assertEqual(seen["calls"][0][0], 0x7788)
+        self.assertEqual(seen["calls"][0][1], f"O:{sid}G:SYD:P(A;OICI;FA;;;{sid})")
+        self.assertEqual([h.value for h in seen["closed"]], [0x7788])
+        self.assertEqual(seen["args"], (str(Path("probe-dir")), 0x00000080 | 0x00020000 | 0x00040000 | 0x00080000,
+                                        0x3, None, 3, 0x02000000 | 0x00200000, None))
+
+        # CreateFileW 失败: 不调用 real_fn 也不关闭无效句柄
+        seen["calls"].clear()
+        seen["closed"].clear()
+        bad_k32 = types.SimpleNamespace(
+            CreateFileW=lambda *a: ctypes.c_void_p(-1).value,
+            CloseHandle=lambda h: seen["closed"].append(h),
+        )
+        self.assertIsNone(cls._probe_handle_acl_capability(
+            lambda *a: seen["calls"].append(a), bad_k32, Path("probe-dir"), sid))
+        self.assertFalse(seen["calls"])
+        self.assertFalse(seen["closed"])
+
+        # 探测自身报 1307: 返回该异常供 skip 判据使用, 句柄已关闭
+        def raise_1307(*a):
+            raise err_1307
+
+        got = cls._probe_handle_acl_capability(raise_1307, fake_k32, Path("probe-dir"), sid)
+        self.assertIs(got, err_1307)
+        self.assertEqual([h.value for h in seen["closed"]], [0x7788])
+
     @unittest.skipUnless(sys.platform == "win32", "仅 Windows 真机做句柄 SetSecurityInfo 真实回读校验")
     def test_set_handle_security_info_real_temp_dir_handle_write_readback(self):
+        # 解除 InstallFlowBase 的 _is_elevated 等打桩, SDDL owner 必须匹配真实进程令牌, 否则 O:BA 在
+        # 非提权令牌下必报 WinError 1307(安全描述符构造缺陷), 不能靠 skip 掩盖。
+        self.stack.close()
         real_fn = type(self)._REAL_SET_HANDLE_SECURITY_INFO
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         k32.CreateFileW.restype = ctypes.c_void_p
@@ -10152,6 +10249,8 @@ class RootAclReviewFixesR2(InstallFlowBase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             target = Path(tmp_dir) / "ordinary-subdir"
             target.mkdir()
+            probe_dir = Path(tmp_dir) / "capability-probe"
+            probe_dir.mkdir()
             real_root = Path(tmp_dir).resolve()
             self.assertTrue(str(target.resolve()).startswith(str(real_root)), "只用临时目录普通子目录")
 
@@ -10164,7 +10263,20 @@ class RootAclReviewFixesR2(InstallFlowBase):
                 handle = k32.CreateFileW(str(target), access, 0x3, None, 3, 0x02000000 | 0x00200000, None)
                 self.assertTrue(handle and handle != ctypes.c_void_p(-1).value, "CreateFileW 打开目录句柄失败")
                 try:
-                    real_fn(handle, sddl)
+                    try:
+                        real_fn(handle, sddl)
+                    except hi.InstallError as exc:
+                        # r2-F6: 1307 既可能来自沙箱 ACL 能力受限, 也可能来自安全描述符构造或真实 ACL 写缺陷;
+                        # 先用已知合法 SDDL + 真目录句柄做能力探测, 仅当探测同样报 1307 才 skip, 否则原异常判红。
+                        if exc.code == "acl_failed" and "WinError 1307" in str(exc):
+                            probe_exc = type(self)._probe_handle_acl_capability(
+                                real_fn, k32, probe_dir, current_sid
+                            )
+                            reason = type(self)._win1307_capability_skip_reason(exc, probe_exc)
+                            if reason:
+                                print(f"[SKIP] {reason}")
+                                self.skipTest(reason)
+                        raise
                 finally:
                     k32.CloseHandle(ctypes.c_void_p(handle))
                 owner_rb, control, aces = hi._win_dacl_readback(target)
