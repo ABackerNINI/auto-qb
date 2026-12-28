@@ -28,7 +28,7 @@ namespace {
 
 using contracts::WebJson;
 using state_redaction::mask_member;
-using state_redaction::mask_url_userinfo;
+using state_redaction::mask_state_url;
 using Builder = simdjson::builder::string_builder;
 
 // Output-size hint for one 49-key row with typical names and paths (about
@@ -83,7 +83,7 @@ private:
     // String array elements are written verbatim (never masked).
     void write_node(const WebJson& value);
     // String member under a key known not to be sensitive: URL rule only.
-    void mask_url(std::string_view value);
+    void mask_url(std::string_view key, std::string_view value);
     void write_torrents();
     void write_torrent_row(const contracts::Torrent& torrent);
     void write_groups();
@@ -94,10 +94,12 @@ private:
     std::string scratch_;  // reused masked-value buffer
 };
 
-void BodyWriter::mask_url(std::string_view value) {
-    if (value.find('@') != std::string_view::npos &&
-        value.find("://") != std::string_view::npos &&
-        mask_url_userinfo(value, scratch_)) {
+void BodyWriter::mask_url(std::string_view key, std::string_view value) {
+    if ((value.find('@') != std::string_view::npos ||
+         value.find('?') != std::string_view::npos ||
+         value.find('#') != std::string_view::npos) &&
+        url_credentials::looks_like_url(value) &&
+        mask_state_url(value, url_credentials::tracker_like_key(key), scratch_)) {
         value = scratch_;
     }
     sb_.escape_and_append_with_quotes(value);
@@ -188,19 +190,19 @@ void BodyWriter::write_torrent_row(const contracts::Torrent& t) {
         if (!first) sb_.append_comma();
         first = false;
     };
-    sep(); key(R"("id":)"); mask_url(t.id);
-    sep(); key(R"("hash":)"); mask_url(t.hash_v1.empty() ? t.hash_v2 : t.hash_v1);
-    sep(); key(R"("hash_v1":)"); mask_url(t.hash_v1);
-    sep(); key(R"("hash_v2":)"); mask_url(t.hash_v2);
-    sep(); key(R"("name":)"); mask_url(t.name);
-    sep(); key(R"("save_path":)"); mask_url(t.save_path);
-    sep(); key(R"("content_path":)"); mask_url(t.content_path);
-    sep(); key(R"("root_path":)"); mask_url(t.root_path);
-    sep(); key(R"("category":)"); mask_url(t.category);
-    sep(); key(R"("comment":)"); mask_url(t.comment);
-    sep(); key(R"("created_by":)"); mask_url(t.created_by);
-    sep(); key(R"("state":)"); mask_url(t.state);
-    sep(); key(R"("tracker":)"); mask_url(t.tracker);
+    sep(); key(R"("id":)"); mask_url("id", t.id);
+    sep(); key(R"("hash":)"); mask_url("hash", t.hash_v1.empty() ? t.hash_v2 : t.hash_v1);
+    sep(); key(R"("hash_v1":)"); mask_url("hash_v1", t.hash_v1);
+    sep(); key(R"("hash_v2":)"); mask_url("hash_v2", t.hash_v2);
+    sep(); key(R"("name":)"); mask_url("name", t.name);
+    sep(); key(R"("save_path":)"); mask_url("save_path", t.save_path);
+    sep(); key(R"("content_path":)"); mask_url("content_path", t.content_path);
+    sep(); key(R"("root_path":)"); mask_url("root_path", t.root_path);
+    sep(); key(R"("category":)"); mask_url("category", t.category);
+    sep(); key(R"("comment":)"); mask_url("comment", t.comment);
+    sep(); key(R"("created_by":)"); mask_url("created_by", t.created_by);
+    sep(); key(R"("state":)"); mask_url("state", t.state);
+    sep(); key(R"("tracker":)"); mask_url("tracker", t.tracker);
 
     sep(); key(R"("size":)"); sb_.append(t.size);
     sep(); key(R"("total_size":)"); sb_.append(t.total_size);
@@ -272,9 +274,9 @@ void BodyWriter::write_groups() {
         first = false;
         const std::int64_t count = static_cast<std::int64_t>(rows.size());
         sb_.start_object();
-        key(R"("key":)"); mask_url(name);
-        sb_.append_comma(); key(R"("name":)"); mask_url(name);
-        sb_.append_comma(); key(R"("category":)"); mask_url(name);
+        key(R"("key":)"); mask_url("key", name);
+        sb_.append_comma(); key(R"("name":)"); mask_url("name", name);
+        sb_.append_comma(); key(R"("category":)"); mask_url("category", name);
         sb_.append_comma(); key(R"("count":)"); sb_.append(count);
         sb_.append_comma(); key(R"("members":)"); sb_.start_array();
         for (std::size_t i = 0; i < rows.size(); ++i) {

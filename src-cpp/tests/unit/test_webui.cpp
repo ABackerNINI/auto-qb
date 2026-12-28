@@ -1386,6 +1386,73 @@ void test_state_body_writer_matches_dom_path() {
         extra["Secret_Empty"] = "";
         extra["Cookie_Set"] = "********";
         extra["note"] = "https://u:p@n.example/x";
+        // Issue 26-12-27-0305: query-string credentials share /api/search's rule.
+        extra["note_query"] =
+            "https://u:p@n.example/x?passkey=secret-pk&keep=ok#frag";
+        extra["tracker_url"] = "https://host.example/announce?site_key=xyz&plain=1";
+        extra["magnet_uri"] =
+            "magnet:?xt=urn:btih:abc&custom=site-secret";
+        // Review r1 F1/F2/F9/F10: '?' before '@', '?' inside userinfo, mixed
+        // case keys, empty credential values, fragment credentials, ';'
+        // separators, nested URL values and uppercase MAGNET:.
+        extra["pre_url_query"] = "why? https://u:p@h.example/x?passkey=abc";
+        extra["q_in_userinfo"] = "https://u?p@h.example/x?passkey=abc";
+        extra["mixed_case_query"] =
+            "https://u:p@m.example/x?PASSKEY=upper-secret&ToKeN=mixed-token&empty=&passkey=&token=";
+        extra["fragment_cred"] = "https://f.example/x#keep?passkey=frag-secret";
+        extra["semicolon_query"] = "https://s.example/x?keep=1;passkey=semi-secret";
+        extra["nested_query"] =
+            "https://n.example/x?redirect=https://host.example/announce?passkey=nested-secret";
+        extra["upper_magnet"] = "MAGNET:?xt=urn:btih:abc&custom=upper-magnet-secret";
+        // Review r2 F12/F13/F14/F16/F17/F18/F19: no-slash authority, generic
+        // keys carrying magnet URIs, empty credential values, full key table,
+        // percent-encoded nested URL and magnet with a nested '://'.
+        extra["no_slash_query"] = "https://host?passkey=noslash-secret#frag";
+        extra["url"] =
+            "magnet:?xt=urn:btih:abc&tr=https%3A%2F%2Ftracker.example%2Fannounce%3Fpasskey%3DMAGNET-SECRET";
+        extra["uri"] = "MAGNET:?xt=urn:btih:abc&custom=GENERIC-UPPER-MAGNET";
+        extra["key_table"] =
+            "https://k.example/x?auth=AUTH-V&authorization=AUTHZ-V&pwd=PWD-V"
+            "&pass=PASS-V&sig=SIG-V&signature=SIG2-V&apikey=APIKEY-V"
+            "&api_key=APIKEY2-V&access_key=ACCESS-V&secret_key=SECRETKEY-V"
+            "&credential=CRED-V&session=SESS-V&cookie=COOK-V&uid=UID-V&sid=SID-V#frag";
+        extra["encoded_nested"] =
+            "https://e.example/x?redirect=https%3A%2F%2Fhost.example%2Ffile%3Fpasskey%3DENCODED-SECRET";
+        extra["uri_with_nested_scheme"] =
+            "magnet:?xt=urn:btih:abc&passkey=NESTED-MAGNET&tr=http://tracker.example/announce";
+        // Review r3 F21/F22/F23: 'magnet:' inside query/fragment must not
+        // hijack query_start; bare nested URLs in fragments and nested
+        // userinfo inside magnet query values must still be masked.
+        extra["magnet_in_fragment"] = "https://host.example/x?passkey=abc#magnet:";
+        extra["magnet_in_value"] = "https://host/x?passkey=LEAK&ref=magnet:?xt=1";
+        // Review r4 F28/F29: generic-key nested magnet and bare nested URL
+        // fragment carrying a query credential.
+        extra["comment_nested"] =
+            "https://host/x?ref=magnet:?xt=GENERIC-NESTED-MAGNET&custom=keep";
+        extra["fragment_nested_url"] =
+            "https://host/x#https://u:p@other/y?passkey=FRAG-NESTED-SECRET";
+        extra["fragment_mixed"] =
+            "https://host/x#passkey=FRAG-MIXED&ref=https://u:p@mixed.example/y";
+        extra["fragment_encoded"] =
+            "https://host/x#https%3A%2F%2Fhost.example%2Fannounce"
+            "%3Fpasskey%3DFRAG-ENCODED";
+        extra["fragment_encoded_userinfo"] =
+            "https://host/x#keep=1&https://u%3Ap%40other/y";
+        // Review r5 F31/F32/F35/F36: encoded credential separators, encoded
+        // userinfo on a bare nested URL with a query, ';' fragment separators
+        // and mask_all propagation to tracker-like retained fragments.
+        extra["encoded_cred_query"] =
+            "https://host/x?keep=1&passkey%3DENC-QUERY-SECRET";
+        extra["fragment_encoded_cred"] = "https://host/x#passkey%3DFRAG-ENCODED";
+        extra["fragment_encoded_userinfo_query"] =
+            "https://host/x#https://u%3Ap%40other/y?passkey=F32-SECRET";
+        extra["fragment_semicolon"] =
+            "https://host/x#passkey=FRAG-SEMI;ref=https://u:p@other/y?passkey=SEMI-PASS";
+        extra["tracker_fragment"] =
+            "https://host/announce?passkey=abc#keep=TRACKER-FRAG";
+        extra["uri_userinfo_nested"] =
+            "magnet:?xt=urn:btih:abc&tr=http://u:p@tracker.example/announce"
+            "&passkey=NESTED-USERINFO";
         extra["counter"] = WebJson::parse("18446744073709551615");  // uint64 max
         extra["speed"] = WebJson::parse(R"({"curve_enabled":true,"upload_kib":1024,"neg":-5,"ratio":0.42626,"name":"x\"y","nested":{"token":"plain","url":"https://u:p@h/x","Passwd":"plain-nested-pw","list":["a",{"k":"v","Api_Key":"plain-deep-key"},null]},"n":null})");
         check_writer_matches_dom_full(rows_v1, 1, extra);
@@ -1410,10 +1477,89 @@ void test_state_body_writer_matches_dom_path() {
                         "\"Passwd\":\"********\",\"list\":[\"a\",{\"k\":\"v\","
                         "\"Api_Key\":\"********\"},null]},\"n\":null}") != std::string::npos);
         CHECK(body.find("\"note\":\"https://***@n.example/x\"") != std::string::npos);
+        CHECK(body.find("\"note_query\":\"https://***@n.example/x"
+                        "?passkey=***&keep=ok#frag\"") != std::string::npos);
+        CHECK(body.find("\"tracker_url\":\"https://host.example/announce"
+                        "?site_key=***&plain=***\"") != std::string::npos);
+        CHECK(body.find("\"magnet_uri\":\"magnet:?xt=***&custom=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"pre_url_query\":\"why? https://***@h.example/x?passkey=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"q_in_userinfo\":\"https://***@h.example/x?passkey=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"mixed_case_query\":\"https://***@m.example/x"
+                        "?PASSKEY=***&ToKeN=***&empty=&passkey=***&token=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"fragment_cred\":\"https://f.example/x#keep?passkey=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"semicolon_query\":\"https://s.example/x?keep=1;passkey=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"nested_query\":\"https://n.example/x?redirect=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"upper_magnet\":\"MAGNET:?xt=***&custom=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"no_slash_query\":\"https://host?passkey=***#frag\"") !=
+              std::string::npos);
+        CHECK(body.find("\"url\":\"magnet:?xt=***&tr=***\"") != std::string::npos);
+        CHECK(body.find("\"uri\":\"MAGNET:?xt=***&custom=***\"") != std::string::npos);
+        CHECK(body.find("\"key_table\":\"https://k.example/x?auth=***&authorization=***"
+                        "&pwd=***&pass=***&sig=***&signature=***&apikey=***"
+                        "&api_key=***&access_key=***&secret_key=***"
+                        "&credential=***&session=***&cookie=***&uid=***&sid=***#frag\"") !=
+              std::string::npos);
+        CHECK(body.find("\"encoded_nested\":\"https://e.example/x?redirect=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"uri_with_nested_scheme\":\"magnet:?xt=***&passkey=***&tr=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"magnet_in_fragment\":\"https://host.example/x"
+                        "?passkey=***#magnet:\"") != std::string::npos);
+        CHECK(body.find("\"magnet_in_value\":\"https://host/x"
+                        "?passkey=***&ref=***\"") != std::string::npos);
+        CHECK(body.find("\"comment_nested\":\"https://host/x"
+                        "?ref=magnet:?xt=***&custom=keep\"") != std::string::npos);
+        CHECK(body.find("\"fragment_nested_url\":\"https://host/x"
+                        "#https://***@other/y?passkey=***\"") != std::string::npos);
+        CHECK(body.find("\"fragment_mixed\":\"https://host/x"
+                        "#passkey=***&ref=https://***@mixed.example/y\"") !=
+              std::string::npos);
+        CHECK(body.find("\"fragment_encoded\":\"https://host/x#***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"fragment_encoded_userinfo\":\"https://host/x"
+                        "#keep=1&***\"") != std::string::npos);
+        CHECK(body.find("\"encoded_cred_query\":\"https://host/x"
+                        "?keep=1&***\"") != std::string::npos);
+        CHECK(body.find("\"fragment_encoded_cred\":\"https://host/x#***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"fragment_encoded_userinfo_query\":\"https://host/x#***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"fragment_semicolon\":\"https://host/x"
+                        "#passkey=***;ref=https://***@other/y?passkey=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"tracker_fragment\":\"https://host/announce"
+                        "?passkey=***#keep=***\"") != std::string::npos);
+        CHECK(body.find("\"uri_userinfo_nested\":\"magnet:?xt=***&tr=***&passkey=***\"") !=
+              std::string::npos);
         CHECK(body.find("\"state_version\":1,\"api_token\"") != std::string::npos);
         for (const char* plain : {"plain-token", "plain-password", "plain-api-key",
                                   "plain-tracker-token", "plain-nested-pw",
-                                  "plain-deep-key"}) {
+                                  "plain-deep-key", "secret-pk", "xyz",
+                                  "site-secret", "upper-secret", "mixed-token",
+                                  "frag-secret", "semi-secret", "nested-secret",
+                                  "upper-magnet-secret", "u?p@h.example",
+                                  "noslash-secret", "MAGNET-SECRET",
+                                  "GENERIC-UPPER-MAGNET", "AUTH-V", "AUTHZ-V",
+                                  "PWD-V", "PASS-V", "SIG-V", "SIG2-V",
+                                  "APIKEY-V", "APIKEY2-V", "ACCESS-V",
+                                  "SECRETKEY-V", "CRED-V", "SESS-V", "COOK-V",
+                                  "UID-V", "SID-V", "ENCODED-SECRET",
+                                  "NESTED-MAGNET", "LEAK", "u:p@other",
+                                  "GENERIC-NESTED-MAGNET",
+                                  "FRAG-NESTED-SECRET", "FRAG-MIXED",
+                                  "u:p@mixed.example", "FRAG-ENCODED",
+                                  "u%3Ap%40other", "ENC-QUERY-SECRET",
+                                  "FRAG-ENCODED", "F32-SECRET", "FRAG-SEMI",
+                                  "SEMI-PASS", "TRACKER-FRAG",
+                                  "NESTED-USERINFO"}) {
             CHECK(body.find(plain) == std::string::npos);
         }
     }
@@ -1478,17 +1624,19 @@ void test_state_body_writer_matches_dom_path() {
         // The '@' itself stays: only the text between "://" and '@' goes.
         CHECK(body.find("\"created_by\":\"a@b://***@d\"") != std::string::npos);
         CHECK(body.find("\"comment\":\"mailto:a@b.example?x=https://y\"") != std::string::npos);
-        CHECK(body.find("\"tracker\":\"udp://***@tracker.example:80/announce?passkey=abc\"") != std::string::npos);
+        CHECK(body.find("\"tracker\":\"udp://***@tracker.example:80/announce?passkey=***\"") != std::string::npos);
         // Group rows mask their category; the categories map key is not a value.
         CHECK(body.find("\"key\":\"https://***@cat.example/c\"") != std::string::npos);
         CHECK(body.find("\"tracker\":\"udp://user:pw@") == std::string::npos);
+        CHECK(body.find("passkey=abc") == std::string::npos);
     }
 
     // Delta: changed row, new row, removed row; patch rows are written from
     // the tracker's DOM with the same redaction as the DOM path.
     {
         auto rows_v2 = writer_rows_v1();
-        rows_v2[0].tracker = "https://changed:pw@t.example/announce";
+        rows_v2[0].tracker =
+            "https://changed:pw@t.example/announce?passkey=delta-secret";
         rows_v2[0].comment = "https://changed:pw@c.example/x";
         rows_v2[0].progress = 0.39501;
         rows_v2[1].category = "movies";
@@ -1498,7 +1646,7 @@ void test_state_body_writer_matches_dom_path() {
         added.hash_v1 = "row-e";
         added.category = "TV";
         added.name = "new https://n:pw@n.example/x";
-        added.tracker = "https://n:pw@tr.example/a";
+        added.tracker = "https://n:pw@tr.example/a?passkey=added-secret";
         added.tags = {"https://n:pw@tag.example/t"};
         rows_v2.push_back(std::move(added));
         const WebJson snapshot_v1 = writer_snapshot(rows_v1, 1);
@@ -1521,6 +1669,12 @@ void test_state_body_writer_matches_dom_path() {
                 CHECK(dom.find("\"removed\":{\"torrents\":[\"row-c\"]") != std::string::npos);
                 CHECK(dom.find("\"comment\":\"https://***@c.example/x\"") != std::string::npos);
                 CHECK(dom.find("changed:pw@") == std::string::npos);
+                CHECK(dom.find("\"tracker\":\"https://***@t.example/announce?passkey=***\"") !=
+                      std::string::npos);
+                CHECK(dom.find("\"tracker\":\"https://***@tr.example/a?passkey=***\"") !=
+                      std::string::npos);
+                CHECK(dom.find("delta-secret") == std::string::npos);
+                CHECK(dom.find("added-secret") == std::string::npos);
                 CHECK(dom.find("\"name\":\"new https://***@n.example/x\"") != std::string::npos);
                 CHECK(dom.find("\"tags\":[\"https://n:pw@tag.example/t\"]") != std::string::npos);
             }
@@ -2926,6 +3080,10 @@ void test_readonly_parity_routes() {
                     "save_path": "/data/alpha",
                     "tracker": "https://tracker-user:tracker-pass@tracker.example/announce?passkey=alpha-passkey&token=alpha-token&authkey=alpha-auth",
                     "magnet_uri": "magnet:?xt=urn:btih:alpha-hash&tr=https%3A%2F%2Ftracker.example%2Fannounce%3Fpasskey%3Dencoded-passkey",
+                    "comment": "https://u?p@comment.example/x?passkey=COMMENT-SECRET&keep=1",
+                    "url": "MAGNET:?xt=urn:btih:comment&custom=GENERIC-MAGNET-SECRET",
+                    "semi_nested": "https://s.example/x?keep=1;PaSsWoRd=SEMI-SECRET;ref=https://u:p@nested.example/y?token=NESTED-TOKEN",
+                    "key_table": "https://k.example/x?auth=SEARCH-AUTH&sig=SEARCH-SIG&redirect=https%3A%2F%2Fhost.example%2Fannounce%3Fpasskey%3DSEARCH-ENCODED",
                     "state": "downloading",
                     "downloaded": 100,
                     "uploaded": 10,
@@ -3010,6 +3168,21 @@ void test_readonly_parity_routes() {
     CHECK(alpha.body.find("alpha-token") == std::string::npos);
     CHECK(alpha.body.find("alpha-auth") == std::string::npos);
     CHECK(alpha.body.find("encoded-passkey") == std::string::npos);
+    CHECK_EQ(alpha.json["results"][0]["comment"],
+             std::string("https://***@comment.example/x?passkey=***&keep=1"));
+    CHECK_EQ(alpha.json["results"][0]["url"],
+             std::string("MAGNET:?xt=***&custom=***"));
+    CHECK_EQ(alpha.json["results"][0]["semi_nested"],
+             std::string("https://s.example/x?keep=1;PaSsWoRd=***"
+                         ";ref=https://***@nested.example/y?token=***"));
+    CHECK_EQ(alpha.json["results"][0]["key_table"],
+             std::string("https://k.example/x?auth=***&sig=***&redirect=***"));
+    for (const char* plain : {"u?p@comment.example", "COMMENT-SECRET",
+                              "GENERIC-MAGNET-SECRET", "SEMI-SECRET",
+                              "u:p@nested.example", "NESTED-TOKEN",
+                              "SEARCH-AUTH", "SEARCH-SIG", "SEARCH-ENCODED"}) {
+        CHECK(alpha.body.find(plain) == std::string::npos);
+    }
     CHECK(alpha.json["results"][0]["magnet_uri"].is_string());
     CHECK(alpha.json["results"][0]["magnet_uri"].get<std::string>()
               .find("passkey") == std::string::npos);

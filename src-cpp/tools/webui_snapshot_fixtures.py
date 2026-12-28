@@ -54,10 +54,11 @@ VERSION_PLACEHOLDER = "<VERSION>"
 ROUTES = [
     ("status", "/api/status"),
     ("state_all", "/api/state?rid=0"),
+    ("state_delta", "/api/state?rid=1&view=torrent"),
     ("state_view_group", "/api/state?rid=0&view=group"),
     ("state_view_torrent", "/api/state?rid=0&view=torrent"),
     ("state_view_show", "/api/state?rid=0&view=show"),
-    ("state_unchanged", "/api/state?rid=1"),
+    ("state_unchanged", "/api/state?rid={rid}"),
     ("groups", "/api/groups"),
     ("search_all", "/api/search"),
     ("search_q_seed", "/api/search?q=seed"),
@@ -144,8 +145,8 @@ def build_scenarios() -> list[dict]:
             state="pausedUP",
             category="Movies",
             tags="tag-a, tag-b",
-            tracker="https://alice:secret@tracker.example/announce?passkey=abc",
-            comment="https://bob:pw@comment.example/x",
+            tracker="https://alice:secret@tracker.example/announce?passkey=abc&keep=1",
+            comment="https://bob:pw@comment.example/x?PASSKEY=comment-secret#frag",
             progress=0.5,
             ratio=1.25,
             downloaded=536870912,
@@ -155,8 +156,12 @@ def build_scenarios() -> list[dict]:
             dl_limit=1024,
             up_limit=2048,
         ),
-        "seed-01": make_torrent("seed-01", name="Seed 01", state="PAUSED_dl",
-                                category="Movies", tags="tag-a", ratio=0.0),
+        "seed-01": make_torrent(
+            "seed-01", name="Seed 01", state="PAUSED_dl",
+            category="Movies", tags="tag-a", ratio=0.0,
+            created_by="MAGNET:?xt=urn:btih:abc&custom=FIXTURE-MAGNET-SECRET"
+                       "&tr=https%3A%2F%2Ftracker.example%2Fannounce"
+                       "%3Fpasskey%3DFIXTURE-TRACKER-SECRET"),
         "seed-02": make_torrent("seed-02", name="Seed 02", state="PausedUp",
                                 category="TV", tags=""),
         "seed-03": make_torrent("seed-03", name='Seed 03 "quoted"', state="downloading",
@@ -185,6 +190,16 @@ def build_scenarios() -> list[dict]:
             "categories": mixed_categories,
             "tags": mixed_tags,
             "expect": {"torrents": 6, "groups": 2, "paused": 3},
+            "delta": {
+                "rid": 2,
+                "full_update": False,
+                "torrents": {
+                    "seed-01": {
+                        "comment": "https://delta-user:delta-pass@delta.example"
+                                   "/announce?passkey=DELTA-SECRET",
+                    },
+                },
+            },
         },
     ]
 
@@ -192,8 +207,10 @@ def build_scenarios() -> list[dict]:
 class FakeQb:
     """Minimal deterministic qB HTTP stub for one scenario payload."""
 
-    def __init__(self, payload: dict):
+    def __init__(self, payload: dict, delta: dict | None = None):
         self.payload = payload
+        self.delta = delta
+        self.delta_sent = False
         self.requests: list[tuple[str, str]] = []
         outer = self
 
@@ -225,8 +242,13 @@ class FakeQb:
                     rid = params.get("rid", "0")
                     if rid in ("0", ""):
                         self._send(200, json.dumps(outer.payload, ensure_ascii=False).encode("utf-8"))
+                    elif outer.delta is not None and not outer.delta_sent:
+                        outer.delta_sent = True
+                        self._send(200, json.dumps(outer.delta, ensure_ascii=False).encode("utf-8"))
                     else:
-                        self._send(200, json.dumps({"rid": 1, "full_update": False}).encode("utf-8"))
+                        self._send(200, json.dumps(
+                            {"rid": 2 if outer.delta else 1, "full_update": False}
+                        ).encode("utf-8"))
                     return
                 self._send(404, b"{}")
 
@@ -312,7 +334,7 @@ def capture_scenario(exe: Path, scenario: dict) -> dict[str, dict]:
     }
     expect = scenario["expect"]
     captured: dict[str, dict] = {}
-    with FakeQb(payload) as qb, tempfile.TemporaryDirectory(prefix="aqb-fix-") as tmp:
+    with FakeQb(payload, scenario.get("delta")) as qb, tempfile.TemporaryDirectory(prefix="aqb-fix-") as tmp:
         work = Path(tmp)
         web_port = test_ports.free_port()
         token = secrets.token_urlsafe(24)
@@ -354,7 +376,30 @@ def capture_scenario(exe: Path, scenario: dict) -> dict[str, dict]:
                 log_file.close()
                 tail = log_path.read_text(encoding="utf-8", errors="replace")[-3000:]
                 raise RuntimeError(f"scenario {scenario['name']} not ready: {tail}")
+            if scenario.get("delta"):
+                # The second maindata sync delivers a credential-bearing patch;
+                # wait until /api/state?rid=1 exposes it before capturing.
+                delta_deadline = time.monotonic() + 30
+                delta_ready = False
+                while time.monotonic() < delta_deadline:
+                    _, _, body = http_get(base + "/api/state?rid=1", timeout=5, token=token)
+                    try:
+                        data = json.loads(body)
+                    except Exception:  # noqa: BLE001 - readiness polling
+                        data = {}
+                    if (data.get("updated") is True
+                            and data.get("rid") == scenario["delta"]["rid"]):
+                        delta_ready = True
+                        break
+                    time.sleep(0.05)
+                if not delta_ready:
+                    log_file.close()
+                    tail = log_path.read_text(encoding="utf-8", errors="replace")[-3000:]
+                    raise RuntimeError(f"scenario {scenario['name']} delta not ready: {tail}")
+            _, _, all_body = http_get(base + "/api/state?rid=0", timeout=20, token=token)
+            current_rid = json.loads(all_body).get("rid", 1)
             for slug, path in ROUTES:
+                path = path.format(rid=current_rid)
                 status, headers, body = http_get(base + path, timeout=20, token=token)
                 if status is None:
                     raise RuntimeError(f"{scenario['name']} {path} request failed")

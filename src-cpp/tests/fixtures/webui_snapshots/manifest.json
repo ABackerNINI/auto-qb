@@ -22,6 +22,15 @@
     },
     {
       "scenario": "empty",
+      "slug": "state_delta",
+      "path": "/api/state?rid=1&view=torrent",
+      "status": 200,
+      "etag": "W/\"e9a26d97309227de\"",
+      "file": "empty/state_delta.body",
+      "sha256": "89d4da6390ee27efebd09a428cb091c74adfdee3213c7f7eb7f90caa2545c92d"
+    },
+    {
+      "scenario": "empty",
       "slug": "state_view_group",
       "path": "/api/state?rid=0&view=group",
       "status": 200,
@@ -153,52 +162,61 @@
       "status": 200,
       "etag": null,
       "file": "mixed/status.body",
-      "sha256": "b62d123993f48bd3ca006c96c26f4c2a96eec656c69d235576347e697d929842"
+      "sha256": "5d06c428ee47c0efc2cc2851b405b5aca3ae155a9d18ad4e9b439b455833dd6c"
     },
     {
       "scenario": "mixed",
       "slug": "state_all",
       "path": "/api/state?rid=0",
       "status": 200,
-      "etag": "W/\"2975d4fcf168c4ac\"",
+      "etag": "W/\"21065cfd95a65b07\"",
       "file": "mixed/state_all.body",
-      "sha256": "7e3021fc701a9fb0f6dc76941b70379db8df0e4e5abb49e64cf95f3f042646c5"
+      "sha256": "634df6a6a5fde01332d43636f41a453f17bf074b0a87f346a5dae4e40e0d7329"
+    },
+    {
+      "scenario": "mixed",
+      "slug": "state_delta",
+      "path": "/api/state?rid=1&view=torrent",
+      "status": 200,
+      "etag": "W/\"fb5191a85769d7b5\"",
+      "file": "mixed/state_delta.body",
+      "sha256": "5808043156185d31306a9e2245ee974ed4b1a9a027d1829e20d64da32aadced2"
     },
     {
       "scenario": "mixed",
       "slug": "state_view_group",
       "path": "/api/state?rid=0&view=group",
       "status": 200,
-      "etag": "W/\"88e6961cffcb228d\"",
+      "etag": "W/\"c433c87fed2b7f9c\"",
       "file": "mixed/state_view_group.body",
-      "sha256": "face85c3ca5693351cff78cf16e52d9618c926397b69afe85e4cac432fe21187"
+      "sha256": "7284bdb3351f632eed657edab04752ad81dfc950c4169178c8e99062d794dff0"
     },
     {
       "scenario": "mixed",
       "slug": "state_view_torrent",
       "path": "/api/state?rid=0&view=torrent",
       "status": 200,
-      "etag": "W/\"8d9a1b00da44f263\"",
+      "etag": "W/\"0b6c75908f2cc31e\"",
       "file": "mixed/state_view_torrent.body",
-      "sha256": "f5bec0d5160dfc468075cdd640a80ac4c84bbb1ae96cab001d3f26d8eb0eacd8"
+      "sha256": "e249fae0a0a1b40e415083966d628dae8f9cfa7d40a6f877d88e2f29e54825df"
     },
     {
       "scenario": "mixed",
       "slug": "state_view_show",
       "path": "/api/state?rid=0&view=show",
       "status": 200,
-      "etag": "W/\"97551b38c3947784\"",
+      "etag": "W/\"4ffcf7fe33a43d7f\"",
       "file": "mixed/state_view_show.body",
-      "sha256": "aff44971a7213571fae948145b3daa14c586e149aff57643a1864bb69adbcf67"
+      "sha256": "4f4ccff458a8eed17871a308e66d582b7fa52d4cebad005e196e3b671faffc2f"
     },
     {
       "scenario": "mixed",
       "slug": "state_unchanged",
-      "path": "/api/state?rid=1",
+      "path": "/api/state?rid=2",
       "status": 200,
-      "etag": "W/\"568e7bbe1ec5c9cc\"",
+      "etag": "W/\"3713ecbd21b2f16d\"",
       "file": "mixed/state_unchanged.body",
-      "sha256": "8234613e5fced3cd971df409eddf3454ac7a79b5f4f4733790521f841f07a7d7"
+      "sha256": "2024d06f4d9b538ff71b39da01438e18110aa696fd840a1a7a895f03d7654169"
     },
     {
       "scenario": "mixed",
@@ -216,7 +234,7 @@
       "status": 200,
       "etag": null,
       "file": "mixed/search_all.body",
-      "sha256": "5498306bc86742516107a10ae4da49b684f6b4055a55881d350b074c338f4924"
+      "sha256": "9b54aee11fec6087977cd86251952c6338b607f9c3e150e81402542601ddaf57"
     },
     {
       "scenario": "mixed",
@@ -225,7 +243,7 @@
       "status": 200,
       "etag": null,
       "file": "mixed/search_q_seed.body",
-      "sha256": "477f4c396043f98101d1256dbe015df2501427a9a6afe50fa38c5dd870f8f20e"
+      "sha256": "d2936df0ca01c24cd4c6eaa0d4836e4e94e192cbe97af96ed4632bcb7a89ea00"
     },
     {
       "scenario": "mixed",
@@ -234,7 +252,7 @@
       "status": 200,
       "etag": null,
       "file": "mixed/search_q_movie_limit2.body",
-      "sha256": "5adeb9961d66f50b1a374b7b37853e200431e964c092cfb582680ce1d61f8f5f"
+      "sha256": "710a934a4b8f73fc1ae2aa369fd802b045b956c4f828f0a875f1d054e7b7370d"
     },
     {
       "scenario": "mixed",
@@ -243,7 +261,7 @@
       "status": 200,
       "etag": null,
       "file": "mixed/search_q_negative.body",
-      "sha256": "89668a4573e18470e2dde0eaf7d40145a6d5d91427f0d639f4ebe66fae697f5f"
+      "sha256": "66f670f7e78158ba1ea299073d8191e33521cd445f26d5b99750d032c2015ea3"
     },
     {
       "scenario": "mixed",

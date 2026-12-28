@@ -18,136 +18,21 @@
 
 #include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/version.hpp"
+#include "url_credential_redaction.hpp"
 
 namespace auto_qb::webui {
 namespace fs = std::filesystem;
 namespace {
 
+using url_credentials::lower_ascii;
+using url_credentials::mask_search_url;
+using url_credentials::search_url_needs_masking;
+using url_credentials::tracker_like_key;
+
 double monotonic_now() {
     return std::chrono::duration<double>(
                std::chrono::steady_clock::now().time_since_epoch())
         .count();
-}
-
-std::string lower_ascii(std::string value) {
-    std::transform(value.begin(), value.end(), value.begin(),
-                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    return value;
-}
-
-bool query_key_is_credential(const std::string& key) {
-    static constexpr const char* fragments[] = {
-        "passkey", "authkey", "token", "secret", "password", "passwd",
-        "apikey", "api_key", "access_key", "secret_key", "credential",
-        "session", "cookie", "uid", "sid", "key",
-    };
-    const std::string lower = lower_ascii(key);
-    for (const char* fragment : fragments) {
-        if (lower.find(fragment) != std::string::npos) return true;
-    }
-    return false;
-}
-
-bool search_value_looks_like_url(const std::string& value) {
-    return value.find("://") != std::string::npos ||
-           value.rfind("magnet:", 0) == 0;
-}
-
-std::string mask_search_url(const std::string& raw, bool tracker_field) {
-    if (raw.empty() || !search_value_looks_like_url(raw)) return raw;
-
-    std::string value = raw;
-    const std::size_t fragment = value.find('#');
-    if (fragment != std::string::npos) value.resize(fragment);
-
-    const std::size_t scheme_end = value.find("://");
-    if (scheme_end != std::string::npos) {
-        const std::size_t authority_end =
-            value.find_first_of("/?", scheme_end + 3);
-        const std::size_t authority =
-            authority_end == std::string::npos ? value.size() : authority_end;
-        const std::size_t at = value.find('@', scheme_end + 3);
-        if (at != std::string::npos && at < authority) {
-            value.replace(scheme_end + 3, at - scheme_end - 3, "***");
-        }
-    }
-
-    const std::size_t query_start = value.find('?');
-    if (query_start == std::string::npos) return value;
-
-    const std::string prefix = value.substr(0, query_start + 1);
-    const std::string query = value.substr(query_start + 1);
-    std::string masked_query;
-    std::size_t segment_start = 0;
-    while (segment_start <= query.size()) {
-        const std::size_t ampersand = query.find('&', segment_start);
-        const std::size_t segment_end =
-            ampersand == std::string::npos ? query.size() : ampersand;
-        const std::string segment =
-            query.substr(segment_start, segment_end - segment_start);
-
-        if (!segment.empty()) {
-            if (!masked_query.empty()) masked_query.push_back('&');
-            const std::size_t equals = segment.find('=');
-            if (equals == std::string::npos) {
-                masked_query += segment;
-            } else {
-                const std::string key = segment.substr(0, equals);
-                const bool mask_value =
-                    tracker_field || query_key_is_credential(key);
-                masked_query += key;
-                masked_query.push_back('=');
-                masked_query += mask_value ? "***"
-                                            : segment.substr(equals + 1);
-            }
-        }
-
-        if (ampersand == std::string::npos) break;
-        segment_start = ampersand + 1;
-    }
-    return prefix + masked_query;
-}
-
-bool search_url_needs_masking(const std::string& raw, bool tracker_field) {
-    if (raw.empty() || !search_value_looks_like_url(raw)) return false;
-
-    const std::size_t scheme_end = raw.find("://");
-    if (scheme_end != std::string::npos) {
-        const std::size_t authority_end =
-            raw.find_first_of("/?#", scheme_end + 3);
-        const std::size_t authority =
-            authority_end == std::string::npos ? raw.size() : authority_end;
-        const std::size_t at = raw.find('@', scheme_end + 3);
-        if (at != std::string::npos && at < authority) {
-            return true;
-        }
-    }
-
-    const std::size_t query_start = raw.find('?');
-    if (query_start == std::string::npos) return false;
-    const std::size_t query_end = raw.find('#', query_start);
-    const std::string query = raw.substr(
-        query_start + 1,
-        query_end == std::string::npos ? std::string::npos
-                                       : query_end - query_start - 1);
-    if (tracker_field && !query.empty()) return true;
-
-    std::size_t segment_start = 0;
-    while (segment_start < query.size()) {
-        const std::size_t ampersand = query.find('&', segment_start);
-        const std::size_t segment_end =
-            ampersand == std::string::npos ? query.size() : ampersand;
-        const std::string segment =
-            query.substr(segment_start, segment_end - segment_start);
-        const std::size_t equals = segment.find('=');
-        if (equals != std::string::npos &&
-            query_key_is_credential(segment.substr(0, equals))) {
-            return true;
-        }
-        if (ampersand == std::string::npos) break;
-        segment_start = ampersand + 1;
-    }
-    return false;
 }
 
 void mask_search_credentials(contracts::WebJson& value,
@@ -166,11 +51,7 @@ void mask_search_credentials(contracts::WebJson& value,
     }
     if (!value.is_string()) return;
 
-    const std::string lower_key = lower_ascii(key);
-    const bool tracker_field =
-        lower_key.find("tracker") != std::string::npos ||
-        lower_key.find("announce") != std::string::npos ||
-        lower_key == "magnet_uri" || lower_key.find("magnet") != std::string::npos;
+    const bool tracker_field = tracker_like_key(key);
     const std::string raw = value.get<std::string>();
     if (search_url_needs_masking(raw, tracker_field)) {
         value = mask_search_url(raw, tracker_field);

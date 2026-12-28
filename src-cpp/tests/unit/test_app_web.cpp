@@ -2202,6 +2202,55 @@ std::string reference_mask_userinfo(const std::string& value) {
     return value.substr(0, authority) + "***" + value.substr(at);
 }
 
+// Minimal independent contract for this sample: tracker-like fields mask every
+// query value; other fields mask only `passkey=`.  The full credential key list
+// is pinned by literals in test_webui.cpp, not copied into this reference.
+bool reference_query_key_is_credential(const std::string& key) {
+    return key == "passkey";
+}
+
+// Independent reference for the /api/state URL rule: userinfo plus the
+// query-string credential rule /api/search uses.
+std::string reference_mask_url(const std::string& value, bool tracker_like) {
+    std::string result = reference_mask_userinfo(value);
+    const std::size_t query_start = result.find('?');
+    if (query_start == std::string::npos) return result;
+    const std::size_t fragment = result.find('#', query_start);
+    const std::string prefix = result.substr(0, query_start + 1);
+    const std::string query = result.substr(
+        query_start + 1,
+        fragment == std::string::npos ? std::string::npos
+                                      : fragment - query_start - 1);
+    std::string masked_query;
+    std::size_t segment_start = 0;
+    while (segment_start <= query.size()) {
+        const std::size_t ampersand = query.find('&', segment_start);
+        const std::size_t segment_end =
+            ampersand == std::string::npos ? query.size() : ampersand;
+        const std::string segment =
+            query.substr(segment_start, segment_end - segment_start);
+        if (!segment.empty()) {
+            if (!masked_query.empty()) masked_query.push_back('&');
+            const std::size_t equals = segment.find('=');
+            if (equals == std::string::npos) {
+                masked_query += segment;
+            } else {
+                const std::string key = segment.substr(0, equals);
+                const bool mask_value =
+                    tracker_like || reference_query_key_is_credential(key);
+                masked_query += key;
+                masked_query.push_back('=');
+                masked_query += mask_value ? "***" : segment.substr(equals + 1);
+            }
+        }
+        if (ampersand == std::string::npos) break;
+        segment_start = ampersand + 1;
+    }
+    return prefix + masked_query +
+           (fragment == std::string::npos ? std::string()
+                                          : result.substr(fragment));
+}
+
 void reference_redact(WebJson& node) {
     if (node.is_object()) {
         for (auto it = node.begin(); it != node.end(); ++it) {
@@ -2220,9 +2269,13 @@ void reference_redact(WebJson& node) {
                 std::string value = it->get<std::string>();
                 if (key_sensitive) {
                     if (!value.empty() && value != "********") *it = "********";
-                } else if (value.find("://") != std::string::npos &&
-                           value.find('@') != std::string::npos) {
-                    *it = reference_mask_userinfo(value);
+                } else if (value.find("://") != std::string::npos ||
+                           value.rfind("magnet:", 0) == 0) {
+                    const bool tracker_like =
+                        lower.find("tracker") != std::string::npos ||
+                        lower.find("announce") != std::string::npos ||
+                        lower.find("magnet") != std::string::npos;
+                    *it = reference_mask_url(value, tracker_like);
                 }
             } else {
                 reference_redact(*it);
@@ -2616,6 +2669,8 @@ void test_state_direct_writer_redaction_equivalence() {
         CHECK(direct.body.find("plain-target-password") == std::string::npos);
         CHECK(direct.body.find("\"Api_Key\":\"********\"") != std::string::npos);
         CHECK(direct.body.find("\"PassWord\":\"********\"") != std::string::npos);
+        CHECK(direct.body.find("passkey=abc") == std::string::npos);
+        CHECK(direct.body.find("?x=***&passkey=***") != std::string::npos);
         CHECK(direct.body.find("\"category\":\"" + masked_category + "\"") !=
               std::string::npos);
         if (view != "torrent") {
@@ -2694,6 +2749,9 @@ void test_state_direct_writer_redaction_equivalence() {
         CHECK(compared >= 13U);
         std::size_t string_members = 0;
         CHECK_EQ(count_member_values_with(patch_body, kUserinfoMarker, string_members), 0U);
+        CHECK(direct_delta.body.find("passkey=xyz") == std::string::npos);
+        CHECK(direct_delta.body.find("passkey=abc") == std::string::npos);
+        CHECK(direct_delta.body.find("?x=***&passkey=***") != std::string::npos);
         const WebJson& removed_torrents = patch_body.at("removed").at("torrents");
         CHECK_EQ(removed_torrents.size(), 1U);
         CHECK_EQ(removed_torrents[0], WebJson("seed-05"));
