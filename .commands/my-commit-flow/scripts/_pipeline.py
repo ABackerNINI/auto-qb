@@ -700,23 +700,39 @@ def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str]
 # 并行小命令互相拖慢(计划 §07 R3), 处置 = 改这里降并发或给 pytest 类命令独占池。
 GATE_WORKERS = 4
 
-# 测试实例目录互斥(2026-12-28): `tests/unit/_tmp_bootstrap.py` 为每个 clone 固定一个
-# `<base>/<hash8>/` 实例目录并打 owner 标记, 属主活着时后到的 pytest 直接 rc=3
-# `[FATAL] 测试实例目录被占`。同一批闸门里同时命中 ≥2 条 test.one / test.full 时,
-# 并发池必把其中一条撞红 —— 仅对会占用该目录的闸门加这把锁, 不动 GATE_WORKERS,
-# 也不让无关只读闸门(kb.check / commands.drift / v.Nu 等)跟着串行。
-_TEST_INSTANCE_LOCK = threading.Lock()
+# 闸门 pytest lane 注入(计划 26-12-29-0020 D10): 每条非 full 的 pytest 作业经 env
+# `AQ_TEST_LANE=pytest.gate.<g>-<c>` 落独立 lane(g = 该闸门在 [[gates]] 全量配置序 1-based,
+# c = 闸门内展开命令/分片 0-based), 因此 pytest 闸门可真并发, 不再需要进程内串行锁。
+# `test.full` 作业不注入 gate lane, 仍走 `pytest.full`, 与手工 full 共用一把锁保护 .test-reports/。
+GATE_LANE_ENV = "AQ_TEST_LANE"
+
+
+def _is_full_pytest_job(cmd: str) -> bool:
+    """识别 `test.full` 作业(含闸门 test.full)—— 它不注入 gate lane, 仍走 pytest.full。"""
+    return bool(re.search(r'(?:^|[\s"\'])test\.full(?=$|[\s"\'])', cmd)) or "pytest.full" in cmd
+
+
+def _gate_lane_env(g_index: int, c_index: int) -> dict[str, str]:
+    """非 full pytest 作业的稳定 lane env(无 pid/时间/随机数, 同配置重复跑同值)。
+
+    剥离继承的 TMPDIR/TEMP/TMP/COVERAGE_FILE: 否则父进程若处于某 lane 内, 注入的
+    AQ_TEST_LANE 会被 _tmp_bootstrap 的幂等复用口忽略, 所有闸门静默挤回外层 lane。
+    """
+    env = {k: v for k, v in os.environ.items() if k not in ("TMPDIR", "TEMP", "TMP", "COVERAGE_FILE")}
+    env[GATE_LANE_ENV] = f"pytest.gate.{g_index}-{c_index}"
+    return env
 
 
 def _uses_test_instance(cmd: str) -> bool:
-    """判定闸门命令是否会占用 `tests/` 固定 pytest 实例目录 —— 只按命令语义, 不绑文件名/项目路径。
+    """判定闸门命令是否为「需要 lane 的 pytest 作业」—— 只按命令语义, 不绑文件名/项目路径。
 
     认两类形态:
     1. commands 引擎的 `.../run.py run test.one|test.full`(含其后 `-- <任意测试文件>`);
     2. 直接 `pytest` / `python -m pytest` 且收集面含 `tests/`: 显式 `tests/` 路径参数,
        或 `-o testpaths=...` / `--override-ini=...` 覆盖后的收集面, 或无显式收集路径时的
        默认收集(本项目 testpaths=tests)。
-    判错方向只允许多锁(保守): 拿不准就当会占实例目录, 不把并发碰撞漏过去。
+    判错方向只允许多判(保守): 拿不准就当需要 lane —— 多注入一个稳定 lane 不会撞目录,
+    漏判才会让两条 pytest 争同一 lane 触发 rc=3。
     """
     try:
         words = [w.strip("\"'") for w in shlex.split(cmd, posix=False) if w.strip("\"'")]
@@ -824,14 +840,15 @@ def run_gates(
       不会降级成"跑若干半截聚合检查"(语义在拆片时已经失真)。
 
     执行模型(2026-11-01, 计划 26-11-01-0434 方案 B; 2026-12-21 issue ...0427 加池前串行段与长作业优先;
-    2026-12-28 加测试实例目录互斥):
+    2026-12-29 计划 26-12-29-0020 D10 加 pytest gate lane 注入, 取消原串行互斥):
     三段 —— 先**串行展开**全部命中闸门(顺序 = 配置序; 冒烟摘除的 print 只发生在这里), 再把
     声明 `writes = true` 的闸门(会改工作区文件, 如 dev.fmt)**逐条串行跑完**, 最后把其余只读
     命令按 `weight` 降序(稳定排序, 同权重仍按配置序)丢进线程池并发跑(`GATE_WORKERS`)。
-    并发段有第三条约束: 判定 `_uses_test_instance()` 为真、会占同一 `tests/` 固定 pytest 实例目录的
-    闸门(test.one / test.full / 收集面含 tests/ 的直接 pytest)额外共用 `_TEST_INSTANCE_LOCK` 串行执行,
-    不与其它只读闸门相互阻塞(全局并发仍为 `GATE_WORKERS`) —— 避免后到的 pytest 撞
-    `[FATAL] 测试实例目录被占` rc=3。
+    展开期为每条非 full 的 pytest 作业(`_uses_test_instance()` 为真且非 test.full)按
+    `AQ_TEST_LANE=pytest.gate.<g>-<c>` 注入稳定 env 并传给 `run_capture`: `g` = 该闸门在
+    `ctx["gates"]` 全量配置序 1-based(未提供时回退 hits 序), `c` = 闸门内展开命令/分片 0-based;
+    `test.full` 作业不注入, 仍走 `pytest.full`。pytest 闸门因此与其它只读闸门同池真并发,
+    不再需要 `_TEST_INSTANCE_LOCK`。
     weight 让 v.Nu 纯 JVM 启动、test.full 这类长作业占住首波 worker, 不被 0.7s 短检查堵在队头
     (issue 26-12-21-0427 §03 队头阻塞); 失败全量收集后**按配置序**排列(展开失败在前, 串行/并发按各自
     原 jobs 位置归位), 调用方「取 failures[0]」的语义不变 —— weight 排序只影响入池先后, 不影响归位与诊断。
@@ -842,11 +859,15 @@ def run_gates(
     """
     failures: list[tuple[str, str, int, float, str]] = []
     manual: list[str] = []
-    # (note, 命令, timeout, writes, weight) —— 提交序 = 配置序; writes 为会改文件的闸门, 池前串行跑;
-    # weight 为非负整数, 越大越先入池(仅池内排序, 结果仍按配置序归位)。
+    # `g` 按 [[gates]] 全量配置序 1-based 取(调用方在 ctx["gates"] 给全量表; 缺时回退 hits 序)。
+    all_gates = ctx.get("gates") or hits
+    gate_order = {id(g): i for i, g in enumerate(all_gates, 1)}
+    # (note, 命令, timeout, writes, weight, env) —— 提交序 = 配置序; writes 为会改文件的闸门, 池前串行跑;
+    # weight 为非负整数, 越大越先入池(仅池内排序, 结果仍按配置序归位); env 仅非 full pytest 作业非空。
     # 取 `is True` 而非 bool()/真值: config_problems 已把非 bool 的 writes 拦成 STOP, 这里再
     # 认一次布尔真值, 免得测试里手塞的脏 gate 绕过类型校验(字符串 "true" 不该意外进串行组)。
-    jobs: list[tuple[str, str, int, bool, int]] = []
+    jobs: list[tuple[str, str, int, bool, int, dict[str, str] | None]] = []
+    hit_order = {id(g): i for i, g in enumerate(hits, 1)}
     for gate in hits:
         note = gate.get("note", "(无 note)")
         timeout = int(gate.get("timeout", 600))
@@ -859,6 +880,8 @@ def run_gates(
         raw_weight = gate.get("weight", 0)
         weight = raw_weight if (isinstance(raw_weight, int) and not isinstance(raw_weight, bool)
                                 and raw_weight >= 0) else 0
+        g_index = gate_order.get(id(gate), hit_order.get(id(gate), 1))
+        c_index = 0
         for cmd in gate.get("run", []):
             try:
                 cmds, skip = expand_run(cmd, ctx, allow_shard=allow_shard)
@@ -873,25 +896,23 @@ def run_gates(
                 manual.extend(cmds)
                 continue
             for real in cmds:
-                jobs.append((note, real, timeout, writes, weight))
+                env = (_gate_lane_env(g_index, c_index)
+                       if _uses_test_instance(real) and not _is_full_pytest_job(real) else None)
+                jobs.append((note, real, timeout, writes, weight, env))
+                c_index += 1
 
-    def _run(job: tuple[str, str, int, bool, int]) -> tuple[int, float, str]:
+    def _run(job: tuple[str, str, int, bool, int, dict[str, str] | None]) -> tuple[int, float, str]:
         # 返回 (rc, secs, tail): rc==0 时 tail 为空, 成功静默契约由调用方按 rc 分流保证
         # (不打印、不进 failures); 线程池内不许让异常逃走 —— 例外按 rc=-1 收成失败
         # (与超时同码), 不中断其余命令的收集。
-        _note, real, timeout, _writes, _weight = job
+        _note, real, timeout, _writes, _weight, env = job
         t0 = time.monotonic()
         try:
             # 走 run_capture(shell 模式): 闸门命令串同样会撞 Windows 的 CreateProcess / 管道挂死,
             # 且闸门带超时语义 —— 看门狗到点杀**整棵进程树**, 比裸 subprocess.run(timeout=…)
             # 只杀直接子进程更彻底(根因见模块顶「子进程防挂死」段)。
-            if _uses_test_instance(real):
-                # 同一 `tests/` 固定实例目录同时只能有一个 pytest 属主; 只锁这类闸门,
-                # 与并发池内其它只读检查互不相干。
-                with _TEST_INSTANCE_LOCK:
-                    proc = run_capture(real, cwd=str(ctx["root"]), timeout=timeout, shell=True)
-            else:
-                proc = run_capture(real, cwd=str(ctx["root"]), timeout=timeout, shell=True)
+            # 非 full pytest 作业带稳定 AQ_TEST_LANE env, 各自落独立 lane, 可在池内真并发。
+            proc = run_capture(real, cwd=str(ctx["root"]), timeout=timeout, shell=True, env=env)
             rc = proc.returncode
             out = (proc.stdout or "") + (proc.stderr or "")
         except Exception as exc:  # noqa: BLE001 —— 兜底成失败, 闸门红比静默崩好
@@ -926,7 +947,7 @@ def run_gates(
             pool_results = list(pool.map(_run, pool_order))
         for idx, res in zip(pool_positions, pool_results):
             results[idx] = res
-    for (note, real, _timeout, _writes, _weight), res in zip(jobs, results):
+    for (note, real, _timeout, _writes, _weight, _env), res in zip(jobs, results):
         if res is not None:
             rc, secs, tail = res
             if timings is not None:

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/plans/26-12-29-0020-plan-test-root-clone-lanes.html, memory-bank/tasks/26-12-29-0020-test-root-clone-lanes.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-19-0719-plan-test-tmp-root-reap.html, memory-bank/tasks/26-12-28-0641-test-commit-gate-instance-lock.yaml">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="提交闸门并行 pytest 改用稳定子目录，放宽 R10 固定单目录">
 <meta name="issue-summary" content="现行每 clone 固定单一实例目录迫使占目录的闸门串行；给闸门分配稳定 --aq-tmp-dir 子目录可恢复并行，但需重议 R10 D19/D21/D22 与清理归属">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-28-0703-feat-gate-pytest-isolated-subdirs</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-28 07:03</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">testing</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">agent</div></div>
 </div>
@@ -175,11 +175,14 @@ failures [] ran 4 elapsed 11.85
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-28 07:03 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-29 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-29 — 状态 In Progress → Done（kb.status）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-29 已消失 —— 旧 <code>_TEST_INSTANCE_LOCK</code> 已删净，闸门改为按 <code>AQ_TEST_LANE=pytest.gate.&lt;g&gt;-&lt;c&gt;</code> 注入独立 lane；<code>commands run ship.gate --no-gate-reuse</code> 真并发命中 12 条闸门 / 21 条命令全绿、总耗时 387.3s，无 rc=3、无串行锁。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法</strong>：由计划 <a href="../plans/26-12-29-0020-plan-test-root-clone-lanes.html">26-12-29-0020</a>（任务 <code>test-root-clone-lanes</code>）整体取代本 issue 的方案 A/B —— 测试临时根改为 <code>&lt;base&gt;/&lt;slug&gt;-&lt;hash8&gt;/&lt;lane&gt;/</code>，一 run 一 lane 一把 <code>&lt;clone&gt;/.locks/&lt;lane&gt;.lock</code> 内核锁，本 lane 跑前无条件整删，兄弟死 lane 须锁空闲且龄 ≥ 12h 才顺手清；共享单点 <code>scripts/_test_lanes.py</code>（stdlib-only），<code>--aq-lane</code> / <code>AQ_TEST_LANE</code> 取代 <code>--aq-tmp-dir</code>，无兼容别名。<code>test.full</code>（含闸门 <code>test.full</code>）走 <code>pytest.full</code> 不注入 gate lane；非 full pytest 闸门注入 <code>pytest.gate.&lt;g&gt;-&lt;c&gt;</code>；<code>_TEST_INSTANCE_LOCK</code> 串行锁删除。§06 建议原文保留作为当时候选：A 沿用旧固定目录 + 属主接管/写重型锁、B 继续串行，均不及 lane 模型彻底，故改道。</p>
+  <p><strong>验证方式与数字</strong>：<code>commands run test.full</code> 7405 passed / 9 skipped、覆盖率 99%+；<code>commands run test.linux</code> 7386 passed / 28 skipped、覆盖率 99.11%（≥ 99.0%）；<code>commands run ship.gate --no-gate-reuse</code> 12 闸门 / 21 命令 387.3s 全绿；真机同 lane 并发一胜一 rc=3、13h 死 lane 扫掉而 1h 新 lane / 活 lane / 跨类型 lane 保留；<code>cpp.unit</code> / <code>gtm.unit</code> / <code>e2e.main</code> 的 TMPDIR/TEMP/TMP 与 started.txt 落点实测在对应 lane，<code>dev.e2e-fast-shard</code> 真跑日志见 harness 临时目录落在 <code>e2e.main</code> 内；<code>test_pipeline.py</code> 124 passed + 68 subtests、<code>test_tmp_bootstrap.py</code> 68 passed、<code>test_full_wrapper.py</code> 60 passed、<code>test_linux_ci.py</code> 31 passed。</p>
 </section>
 
 <footer>

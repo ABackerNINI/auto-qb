@@ -3,37 +3,37 @@ topic: test-root-clone-lanes
 plan: memory-bank/plans/26-12-29-0020-plan-test-root-clone-lanes.html
 issues:
 - memory-bank/issues/26-12-28-0703-feat-gate-pytest-isolated-subdirs.html
-status: Open
+status: Done
 steps_provisional: false
 steps:
 - id: lane-core
-  state: open
-  evidence: ''
-  updated: 2026-12-29 00:20
+  state: done
+  evidence: scripts/_test_lanes.py stdlib-only 共享核心(TMP_ROOT_CANDIDATES 单点、clone_dir_name <slug>-<hash8>、validate_lane rc=4、acquire 内核锁 rc=3 + 本 lane 整删 + started.txt + 12h 龄 try-lock 兄弟清扫、env_for、release/atexit、CLI exec); tests/unit/_tmp_bootstrap.py 改薄并删净属主标记/判活/接管锁/改名暂存/残骸清扫/写重型锁; 实测 commands run test.one -- tests/unit/test_tmp_bootstrap.py = 61 passed, 副作用台账共 78 条越界 0 条; R:/Temp/auto-qb-tests/auto-qb-wbai-c1-9a9f891a/pytest.main/started.txt 与 .locks/pytest.main.lock 已落盘
+  updated: 2026-12-29 00:47
 - id: pytest-entry
-  state: open
-  evidence: ''
-  updated: 2026-12-29 00:20
+  state: done
+  evidence: tests/conftest.py 注册 --aq-lane 并对账, tests/unit/conftest.py 注释与 sessionfinish 同步, tests/unit/test_covgate_boot.py 两处嵌套 spawn 改 --aq-lane=<父 lane>.nested.<tag> 且静态守阵同步, tests/unit/sidefx.py/test_sidefx.py/test_web_open_path_hang_s0.py/_covgate.py 引用同步; 实测 commands run test.one -- tests/unit/test_covgate_boot.py = 18 passed(越界 0), test_sidefx.py = 18 passed(越界 0), test_web_open_path_hang_s0.py = 11 passed(越界 0), test_tmp_bootstrap.py = 61 passed(越界 0); test_tmp_bootstrap.py 测试计划 36 项与测试函数逐名一致
+  updated: 2026-12-29 00:47
 - id: gate-lane
-  state: open
-  evidence: ''
-  updated: 2026-12-29 00:20
+  state: done
+  evidence: 删 _TEST_INSTANCE_LOCK 与串行块; 为每条非 full pytest 闸门注入稳定 AQ_TEST_LANE=pytest.gate.<g>-<c>(g=ctx['gates'] 全量配置序 1-based, c=展开序 0-based), commit.py/gate.py 补传 gates; test.full 不注入仍走 pytest.full; 实测 commands run test.one -- .commands/my-commit-flow/scripts/test_pipeline.py = 124 passed, 68 subtests passed; commands run commands.drift = 无手抄(0 处)
+  updated: 2026-12-29 01:05
 - id: other-producers
-  state: open
-  evidence: ''
-  updated: 2026-12-29 00:20
+  state: done
+  evidence: full_wrapper.py 从本仓 lane 找 cov 并默认 pytest.full; commands_scoped.py/test.perf/test.workscenarios 落 pytest.main; cpp.test→cpp.unit、gtm-cpp.test→gtm.unit、dev.e2e 三族→e2e.main 均经 scripts/_test_lanes.py exec; 修 _cli_exec Windows .CMD 垫片(npx)启动缺陷 _cmd_for_subprocess; 守阵补 test_cpp_temp_dir_isolation/test_cpp_pkg/test_gtm_cpp_pkg/test_dev_pkg; 实测 test.one test_full_wrapper.py=60 passed, test_cpp_temp_dir_isolation.py=4 passed(越界 0), test.commands -- --all=1317 passed + 1070 passed/6 skipped, commands.drift=0 处
+  updated: 2026-12-29 01:05
 - id: linux-ci
-  state: open
-  evidence: ''
-  updated: 2026-12-29 00:20
+  state: done
+  evidence: 删 instance_sweep_script 与调用; run_script 起 pytest 前把 TMPDIR 指到 AQB_WORK 内 auto-qb-tests/pytest.main 并 mkdir -p, 自举幂等复用, 随 workdir sweep_script rm -rf 一起清; test_linux_ci.py 删旧实例清扫断言并补 TMPDIR 落 workdir 带标记/不越界/旧 workdir 双条件清扫不变; 实测 commands run test.one -- .commands/test/scripts/test_linux_ci.py = 31 passed
+  updated: 2026-12-29 01:05
 - id: guards-docs
-  state: open
-  evidence: ''
-  updated: 2026-12-29 00:20
+  state: done
+  evidence: tests/unit/test_tmp_bootstrap.py 新增 4 条守阵(test_stale_age_constant_single_source_12h / test_locks_dir_sibling_of_lanes_inside_clone / test_cross_type_lanes_do_not_delete_each_other 4 参化 / test_runtime_code_has_no_retired_tmpdir_or_duplicate_lock),头部测试计划 40 项逐名一致; 闸门 lane 形态/test.full 不注入/_TEST_INSTANCE_LOCK 不回归由 .commands/my-commit-flow/scripts/test_pipeline.py 与 test_full_wrapper.py 守阵覆盖; 活跃文档回写 AGENTS.md(5067/5100)、memory-bank/testing/run.md、坑档 tmpdir.yaml; 实测 test.one test_tmp_bootstrap.py=68 passed(越界 0),test_covgate_boot.py=18 passed,test_cpp_temp_dir_isolation.py=4 passed,test_sidefx.py=18 passed,test_pipeline.py=124 passed+68 subtests,test_full_wrapper.py=60 passed,test_linux_ci.py=31 passed; kb.check/kb.docmap/kb.caps/commands.drift 全绿,test.ascii 增量(本步改动文件)=0 新增,全库 28 条既有冻结符号超量均在本步未改文件按范围守恒未动
+  updated: 2026-12-29 01:20
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-29 00:20
+  state: done
+  evidence: 真机验收全绿，test.full 7405 passed 9 skipped 覆盖率达标，test.linux 7386 passed 28 skipped 覆盖率 99.11 达标，ship.gate --no-gate-reuse 12闸门21命令387.3s全绿无rc=3无_TEST_INSTANCE_LOCK。真同lane并发rc=0/3，13h死lane扫掉且1h新lane活lane跨类型lane保留，cpp.unit gtm.unit e2e.main的TMPDIR TEMP TMP与started.txt落lane，dev.e2e-fast-shard真跑harness临时目录落e2e.main。验收修复src/auto_qb/infra/locking.py父目录含点派生锁bug、tests/unit/_tmp_bootstrap.py快照滤继承lane与env补COVERAGE_FILE、test_covgate_boot.py嵌套env清AQ_TEST_LANE、test_sidefx.py POSIX兼容。issue 26-12-28-0703已kb.status翻Done并补实际修法与验证数字
+  updated: 2026-12-29 02:03
 events:
 - time: 2026-12-29 00:20
   command: kb.status
@@ -50,5 +50,45 @@ events:
   step: ''
   from: ''
   to: 'review: 1 轮(正确性)3 发现(1 major+1 minor+1 nit)引文全过, 修 2 入池 0 检 3/3 轮 1, 基 9c2613e2b757, 自查闭合 14 行; 发现×修复对照表: F1(major lane 归属矛盾: 闸门 test.full 与 pytest.gate.<g>-<c> 注入冲突)→明确所有 full 运行(含闸门 test.full)走 pytest.full、gate lane 只给非 full 作业, full_wrapper 默认 pytest.full 仅无 AQ_TEST_LANE/显式 --aq-lane 生效·引文PASS; F2(minor 目标 §2 称崩溃残骸下一轮直接删与 D12 矛盾)→改成本 lane 残骸下一轮直接整删、兄弟/孤儿 lane 须锁空闲且龄满 12h 才顺手清·引文PASS; F3(nit guards-docs 验收含活跃 issue 旧表述)→限定规范类活跃文档, issue 0703 旧表述在 verify 翻 Done 时随状态日志说明·引文PASS'
+- time: 2026-12-29 00:47
+  command: kb.step
+  step: lane-core
+  from: open
+  to: done
+- time: 2026-12-29 00:47
+  command: kb.step
+  step: pytest-entry
+  from: open
+  to: done
+- time: 2026-12-29 01:05
+  command: kb.step
+  step: gate-lane
+  from: open
+  to: done
+- time: 2026-12-29 01:05
+  command: kb.step
+  step: other-producers
+  from: open
+  to: done
+- time: 2026-12-29 01:05
+  command: kb.step
+  step: linux-ci
+  from: open
+  to: done
+- time: 2026-12-29 01:20
+  command: kb.step
+  step: guards-docs
+  from: open
+  to: done
+- time: 2026-12-29 02:03
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-29 03:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review r1与r2共20条发现引文20比20 PASS blocker 0 修20入池0 轮2收批 基 ddf192331560；发现×修复对照 F1垫片二次解析→unsafe元组fail-closed含括号与用例 F2容器junction与他属→_validate_containers逐段核加_mkdir_owner_only 0700与锁文件0600 F3继承lane错配→inherited_lane_dir_ok严格形态加显式lane匹配与_gate_lane_env剥离 F4锁打开期调包→打开后重lstat身份核对 F5系统temp误回落→LOCALAPPDATA Temp或tmp优先 F6 test_commands抢真锁→打桩假lane F7整删健壮性用例→test_test_lanes.py 29条迁入 F8锁身份与非busy OSError→2条行为用例 F9垫片参数与main用法→行为用例 F10点父目录锁路径→test_locking回归 F11 cpp_test与gtm_build重入→两包行为用例 F12 commands_scoped幂等与finally→2条行为用例 F13垫片括号漏网→补括号与用例 F14锁与容器权限→0600与0700及Linux POSIX验证 F15 full_wrapper lane未校验→validate_lane rc4 F16 Linux CI预置TMPDIR形态→inherited_lane_dir_ok兼容workdir单段lane且CI全绿 F17净化函数清AQ_TEST_LANE→行为与AST守阵 F18门环境变量剥离继承temp→行为用例 F19 ctx全量gates接线→gate与commit双守阵 F20系统temp与根探测→行为用例；实测 test.full 7442 passed 9 skipped 覆盖率99，test.linux ok 93.4s，ship.gate --no-gate-reuse 12闸门22命令437.4s全绿；Review: 代码配置 · 10452 行 · blocker 0 · 修 20 · 入池 0 · 检 20/20 · 基 ddf192331560 · 派发 3 · 轮 2 · 复评后修 1952 行 · 落后 不可核实'
 hold: ''
-checksum: f49c027f8a6267fd2b418a847388eb97087f39dcdd3f665c7ef90fc63aafc59c
+checksum: 758cf4cc8a56597937d6e592ab50d57ada92041ec022f69049356838bf9e6285

@@ -594,7 +594,8 @@ def main(argv: list[str] | None = None) -> int:
     gate_base = git_run("rev-parse", "HEAD").stdout.strip()
     changed = staged + unstaged
     present = [p for p in changed if (root / p).exists()]
-    ctx = {"root": root, "changed": present, "each_limit": cfg.get("each_limit", 99)}
+    ctx = {"root": root, "changed": present, "each_limit": cfg.get("each_limit", 99),
+           "gates": cfg["gates"]}
     hits = gates_for(present, cfg["gates"])
     full_task = str(cfg.get("full_gate_task") or "")
     full_gate_hit = bool(full_task) and any(

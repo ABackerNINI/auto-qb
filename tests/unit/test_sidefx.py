@@ -70,8 +70,8 @@ def test_sidefx_temp_roots_follow_tmpdir_switch(tmp_path, monkeypatch):
     """临时根按当前 TMPDIR 重算, 不能固化为导入时快照(2026-11-02 串行 12 条假阳性的回归点)
 
     复现条件: `tests/conftest.py` 先 `import sidefx`(此刻 `tempfile.gettempdir()` 仍是系统 temp),
-    紧接着 `_tmp_bootstrap.bootstrap()` 才把 `TMPDIR` 切到实例根。旧实现把根集合固化在导入时
-    ⇒ 串行 `-n 0` 下实例根内的删除/建链全被判"临时目录外"; 并行 xdist worker 导入时 TMPDIR
+    紧接着 `_tmp_bootstrap.bootstrap()` 才把 `TMPDIR` 切到 lane 目录。旧实现把根集合固化在导入时
+    ⇒ 串行 `-n 0` 下 lane 目录内的删除/建链全被判"临时目录外"; 并行 xdist worker 导入时 TMPDIR
     已就位, 所以只有串行暴露。
     """
     stale = [sidefx._norm_path("C:/Windows/definitely-not-a-temp-root")]
@@ -144,8 +144,15 @@ def test_register_basetemp_wiring_and_hook_pin(_restore_registered_roots, capsys
     err = capsys.readouterr().err
     assert "[WARN]" in err and "已并入临时根集" in err, "越界必须留下一行可见告警"
 
-    # 独立来源取系统 temp, 不用生产代码自己的快照自证 —— 快照被挪到 bootstrap 之后时这里必须红
-    independent_system_temp = os.environ.get("TEMP") or os.environ.get("TMP") or "/tmp"
+    # 独立来源取系统 temp, 不用生产代码自己的快照自证 —— 快照被挪到 bootstrap 之后时这里必须红。
+    # lane 自举已把 TEMP/TMP/TMPDIR 改写成 lane 目录, 不能再拿 env 当系统 temp;
+    # 从 LOCALAPPDATA(POSIX 用 /tmp) 独立拼出系统 temp, 与生产快照无共享来源。
+    if os.name == "nt":
+        local_appdata = os.environ.get("LOCALAPPDATA"
+                                      ) or os.path.join(os.environ.get("USERPROFILE", ""), "AppData", "Local")
+        independent_system_temp = os.path.join(local_appdata, "Temp")
+    else:
+        independent_system_temp = "/tmp"
     inside = os.path.join(independent_system_temp, "bt-inside-independent")
     fake.option.basetemp = inside
     unit_conftest._register_basetemp(fake)

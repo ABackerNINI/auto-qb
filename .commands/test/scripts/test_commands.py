@@ -36,12 +36,19 @@
 - test_two_pkgs_runs_union: ≥2 包 → 同一条 pytest 跑受影响包并集(排序去重)
 - test_full_flag_runs_full_surface: --all → 各 skill tests/ + 三个自持包分两条跑, 排除 ws 套件, rc 透传
 - test_fail_closed_rc_passthrough: pytest rc=5(收集空)原样透传, 不做成功兜底
-- test_no_tmpdir_preset: 子进程不预设 TMPDIR(现行自举口径, 不回退 R:/ 前缀)
+- test_no_tmpdir_preset: 子进程 env 的 TMPDIR/TEMP/TMP 指向 pytest.main lane(含 auto-qb-tests 标记), 不回退 R:/ 前缀
+- test_pytest_main_lane_wired: test.perf / test.workscenarios 经 _test_lanes.py exec --lane pytest.main, test.commands 走同 lane
+- test_pytest_env_inherited_bootstrap_reuse: 继承本仓 pytest.main lane 时幂等复用、不 acquire/release
+- test_run_split_releases_lock_on_subprocess_exception: 子进程抛异常时 finally 仍释放 lane 锁
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
+from pathlib import Path
+
+import pytest
 
 import commands_scoped
 
@@ -156,6 +163,15 @@ class TestMain:
             calls.append(dict(kw))
             return subprocess.CompletedProcess(argv, rc)
 
+        def reject_real_base():
+            raise AssertionError("单测不许探测真实 tmp 根或抢真实 pytest.main lane")
+
+        # _pytest_env() 会真调 lanes.acquire('pytest.main'): 单测里打桩到假 lane,
+        # 不抢真内核锁、不整删真实 pytest.main 目录(与并行测试互撞)。
+        fake_lane = Path("R:/Temp/auto-qb-tests/auto-qb-wbai-c1-faketest/pytest.main")
+        monkeypatch.setattr(commands_scoped.lanes, "_pick_root", reject_real_base)
+        monkeypatch.setattr(commands_scoped.lanes, "acquire", lambda lane: fake_lane)
+        monkeypatch.setattr(commands_scoped.lanes, "release", lambda: None)
         monkeypatch.setattr(commands_scoped.subprocess, "run", fake_run)
 
     def test_zero_prints_hint_then_rc0(self, monkeypatch, capsys) -> None:
@@ -288,8 +304,60 @@ class TestMain:
         assert commands_scoped.main([".commands/kb/a.py"]) == 5
 
     def test_no_tmpdir_preset(self, monkeypatch) -> None:
+        """计划 26-12-29-0020 D11: .commands 与 skill tests 不加载 tests/conftest.py,
+        故由 wrapper 经 _test_lanes 把 TMPDIR/TEMP/TMP 指到 pytest.main lane。"""
         calls: list = []
         self._fake_run(monkeypatch, calls)
         commands_scoped.main([".commands/kb/a.py"])
         kw = [c for c in calls if isinstance(c, dict)][0]
-        assert "env" not in kw or "TMPDIR" not in kw.get("env", {})
+        env = kw["env"]
+        for key in ("TMPDIR", "TEMP", "TMP"):
+            assert env[key].endswith("pytest.main"), (key, env[key])
+            assert "auto-qb-tests" in env[key].replace("\\", "/"), (key, env[key])
+        assert not env["TMPDIR"].startswith("R:/"), "旧 R:/ 前缀不回退"
+
+    def test_pytest_env_inherited_bootstrap_reuse(self, monkeypatch, tmp_path) -> None:
+        """继承本仓 pytest.main lane(xdist worker / exec 重入)→ 幂等复用 env, 不抢锁也不释放。"""
+        lane_dir = tmp_path / commands_scoped.lanes.BOOTSTRAP_MARK / commands_scoped.lanes.clone_dir_name(
+            commands_scoped.lanes._repo_root()
+        ) / commands_scoped.LANE
+        lane_dir.mkdir(parents=True)
+        monkeypatch.setenv("TMPDIR", str(lane_dir))
+        monkeypatch.setattr(
+            commands_scoped.lanes, "acquire", lambda *_a, **_kw: pytest.fail("幂等复用不得 acquire")
+        )
+        monkeypatch.setattr(
+            commands_scoped.lanes, "release", lambda: pytest.fail("幂等复用不得 release")
+        )
+        env, owned = commands_scoped._pytest_env()
+        assert owned is None
+        assert env["TMPDIR"] == env["TEMP"] == env["TMP"] == str(lane_dir)
+        assert env["COVERAGE_FILE"] == str(lane_dir / "cov")
+
+    def test_run_split_releases_lock_on_subprocess_exception(self, monkeypatch) -> None:
+        """_run_split 子进程异常路径: finally 必须释放本次 acquire 的 lane 锁。"""
+        released: list[int] = []
+        fake_lane = Path("R:/Temp/auto-qb-tests/auto-qb-wbai-c1-faketest/pytest.main")
+        monkeypatch.delenv("TMPDIR", raising=False)
+        monkeypatch.setattr(commands_scoped.lanes, "acquire", lambda _lane: fake_lane)
+        monkeypatch.setattr(commands_scoped.lanes, "release", lambda: released.append(1))
+
+        def boom(*_a, **_kw):
+            raise RuntimeError("subprocess failed")
+
+        monkeypatch.setattr(commands_scoped.subprocess, "run", boom)
+        with pytest.raises(RuntimeError, match="subprocess failed"):
+            commands_scoped._run_split([".commands/kb"], [])
+        assert released == [1]
+
+
+def test_pytest_main_lane_wired() -> None:
+    """计划 26-12-29-0020 D11: test.commands / test.workscenarios / test.perf 均落 pytest.main。"""
+    import tomllib
+
+    cfg = tomllib.loads((commands_scoped.REPO_ROOT / ".commands" / "test" / "config.toml").read_text(encoding="utf-8"))
+    for tid in ("test.workscenarios", "test.perf"):
+        run = cfg["tasks"][tid]["run"][0]
+        assert "scripts/_test_lanes.py exec --lane pytest.main --" in run, (tid, run)
+    assert (commands_scoped.REPO_ROOT / "scripts" / "_test_lanes.py").is_file()
+    assert commands_scoped.LANE == "pytest.main"

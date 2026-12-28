@@ -5,8 +5,9 @@
 (本项目 pyproject `[tool.pytest.ini_options]` 的 `testpaths = tests` 也不会收集到它 —— 正合预期; 提交闸门 test.commands 会跑。)
 
 执行模型: writes 闸门池前逐条串行, 其余只读闸门在 GATE_WORKERS=4 线程池里按 weight 降序并发;
-其中占用 `tests/` 固定 pytest 实例目录的闸门(test.one / test.full / 收集面含 tests/ 的直接 pytest)
-额外共用一把互斥锁串行, 不与其它只读闸门相互阻塞; 失败一律按配置序归位。
+每条非 full 的 pytest 闸门(test.one / 收集面含 tests/ 的直接 pytest)注入稳定 env
+`AQ_TEST_LANE=pytest.gate.<g>-<c>`, test.full 作业不注入(仍走 pytest.full), pytest 闸门真并发;
+失败一律按配置序归位。
 
 跑法:
     python <包>/scripts/test_pipeline.py
@@ -47,11 +48,14 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
                                无半截文件竞态) + 失败仍按配置序排列(issue 26-12-21-0427) /
                                weight 高的先入池(长作业占首波 worker, 消队头阻塞) + 失败归位仍按配置序
                                + 脏 gate 的 weight 归一化不崩排序 /
-                               测试实例目录互斥: test_test_instance_gates_do_not_overlap(两条 test.one
-                               闸门不重叠, 峰值=1) / test_ordinary_readonly_gates_still_run_in_parallel
-                               (普通只读闸门仍并发, 峰值>=2, 未把全局并发降为 1) /
+                               闸门并行与 lane 注入: test_pytest_gates_run_in_parallel(多条 pytest 闸门
+                               真并发, 峰值>=2, 无 _TEST_INSTANCE_LOCK) /
+                               test_gate_lane_env_shape_stable_and_uses_full_config_order(同配置重复跑
+                               同值, g=全量配置序 1-based/c=展开序 0-based, 分片 c 递增) /
+                               test_full_pytest_gate_does_not_inject_lane(test.full 不注入, 仍走 pytest.full) /
+                               test_ordinary_readonly_gates_still_run_in_parallel(只读闸门并发且无 lane env) /
                                test_mixed_gates_keep_config_order_and_ran(混合场景失败按配置序归位、ran 不变) /
-                               test_uses_test_instance_semantics(按命令语义判定占实例目录的闸门, 不写死文件名) /
+                               test_uses_test_instance_semantics(按命令语义判定需要 lane 的 pytest 闸门) /
                                timings 收集器按配置序收全部执行命令(含直调脚本/rc/耗时), 默认 None 静默
 - GateScopingConfigTest        闸门收窄形态(计划 26-11-01-0434): drift 三条(--files/--full)/ caps 三条
                                (--files)/ test.commands 一条(按改动类型分发) 逐字钉死 + 脚本侧参数在位
@@ -873,58 +877,117 @@ class RunGatesTest(unittest.TestCase):
                 failures, _, ran = _pipeline.run_gates([gate], ctx(self.root, []))
                 self.assertEqual((failures, ran), ([], 1))
 
-    def _fake_capture(self, hold: float = 0.30, rc_for=None, test_markers=("test.one", "test.full")):
-        """patch `_pipeline.run_capture` 的假执行体: 不真起 pytest, 只记并发 active/峰值与命令。
+    def _fake_capture(self, hold: float = 0.30, rc_for=None):
+        """patch `_pipeline.run_capture` 的假执行体: 不真起 pytest, 只记并发 active/峰值、命令与 env。
 
-        test-instance 判定由用例显式传 `test_markers`(应锁命令的形态), **绝不复用被测的
-        `_uses_test_instance`** —— 否则被测谓词漏判时生产侧不加锁、统计侧也不计数, 互斥守阵
-        会自证全绿, 测不出单条闸门漏锁导致的 `[FATAL] 测试实例目录被占`。hold 给 0.30s
+        env 由被测 `run_gates` 直接传入, 用例据此核对 `AQ_TEST_LANE` 注入形态; hold 给 0.30s
         避开满载 Windows 线程启动延迟造成的并发假红。
         """
         lock = threading.Lock()
-        state = {"active": 0, "peak": 0, "test_active": 0, "test_peak": 0, "cmds": []}
+        state = {"active": 0, "peak": 0, "cmds": [], "pairs": []}
 
-        def fake(real, **_kwargs):
-            is_test = any(m in real for m in test_markers)
+        def fake(real, **kwargs):
+            env = kwargs.get("env")
             with lock:
                 state["cmds"].append(real)
+                state["pairs"].append((real, env))
                 state["active"] += 1
                 state["peak"] = max(state["peak"], state["active"])
-                if is_test:
-                    state["test_active"] += 1
-                    state["test_peak"] = max(state["test_peak"], state["test_active"])
             time.sleep(hold)
             with lock:
                 state["active"] -= 1
-                if is_test:
-                    state["test_active"] -= 1
             rc = rc_for(real) if rc_for else 0
             return subprocess.CompletedProcess(args=real, returncode=rc, stdout="", stderr="")
 
         return mock.patch.object(_pipeline, "run_capture", side_effect=fake), state
 
-    def test_test_instance_gates_do_not_overlap(self) -> None:
-        """占测试实例目录的闸门不得重叠(含 run.py test.one/test.full 与直接 pytest 形态):
-        pytest 每 clone 占同一个固定实例目录, 并发必撞 `[FATAL] 测试实例目录被占` rc=3。
-        用独立判据的假执行体量并发峰值, 修复前 >1 即红。"""
+    def test_pytest_gates_run_in_parallel(self) -> None:
+        """计划 26-12-29-0020 D10: pytest 闸门真并发, 不再有 _TEST_INSTANCE_LOCK 串行。"""
+        self.assertFalse(hasattr(_pipeline, "_TEST_INSTANCE_LOCK"), "串行互斥锁须已删除")
         gates = [
             self._gate("python run.py run test.one -- tests/unit/fake_a.py", note="t-one-a"),
             self._gate("python C:/repo/scripts/run.py run test.full", note="t-full"),
             self._gate("python -m pytest tests/unit/fake_b.py -q", note="t-direct-pytest"),
             self._gate("pytest -o testpaths=tests", note="t-default-paths"),
         ]
-        markers = ("test.one", "test.full", "pytest")
-        patcher, state = self._fake_capture(test_markers=markers)
+        patcher, state = self._fake_capture()
         with patcher:
             failures, _, ran = _pipeline.run_gates(gates, ctx(self.root, []))
         self.assertEqual(failures, [])
         self.assertEqual(ran, 4)
         self.assertEqual(len(state["cmds"]), 4)
         self.assertEqual(state["active"], 0)
-        self.assertEqual(state["test_peak"], 1, f"占测试实例目录的闸门并发峰值须为 1, 实测 {state['test_peak']}")
+        self.assertGreaterEqual(state["peak"], 2, f"pytest 闸门须真并发, 实测峰值 {state['peak']}")
+        self.assertEqual(
+            [(env or {}).get(_pipeline.GATE_LANE_ENV) for _cmd, env in state["pairs"]],
+            ["pytest.gate.1-0", None, "pytest.gate.3-0", "pytest.gate.4-0"],
+        )
+
+    def test_gate_lane_env_shape_stable_and_uses_full_config_order(self) -> None:
+        """env 注入形态稳定(同配置重复跑同值), g=全量配置序 1-based, c=闸门内展开命令/分片 0-based。"""
+        one_a_cmd = "python run.py run test.one -- tests/unit/fake_a.py"
+        one_a = self._gate(one_a_cmd, note="one-a")
+        shards = self._gate("python run.py run test.one -- <changed:tests/unit/*.py>", note="one-shards")
+        full_gate = self._gate("python run.py run test.full", note="full")
+        all_gates = [self._gate(f"python check_{i}.py", note=f"ro-{i}") for i in range(2)] + [
+            one_a, shards, full_gate
+        ]
+        hits = [one_a, shards, full_gate]  # 命中序 1..3, 但全量配置序是 3..5
+        files = [f"tests/unit/{'x' * 60}-{i:03d}.py" for i in range(120)]
+        fake_ctx = dict(ctx(self.root, files), gates=all_gates)
+        runs = []
+        for _ in range(2):
+            patcher, state = self._fake_capture(hold=0.02)
+            with patcher:
+                failures, _, _ran = _pipeline.run_gates(hits, fake_ctx)
+            self.assertEqual(failures, [])
+            runs.append(list(state["pairs"]))
+        self.assertEqual(runs[0], runs[1], "同配置重复跑必须得到同一批 lane 值")
+        envs = dict(runs[0])
+        self.assertEqual(envs[one_a_cmd][_pipeline.GATE_LANE_ENV], "pytest.gate.3-0")
+        self.assertIsNone(envs["python run.py run test.full"], "test.full 不注入")
+        shard_cmds = [cmd for cmd in envs if cmd.startswith("python run.py run test.one -- tests/unit/xxx")]
+        self.assertGreater(len(shard_cmds), 1, "120 条长路径必须分片, 才验得出 c 递增")
+        self.assertEqual(
+            [envs[cmd][_pipeline.GATE_LANE_ENV] for cmd in shard_cmds],
+            [f"pytest.gate.4-{i}" for i in range(len(shard_cmds))],
+        )
+        for cmd, env in runs[0]:
+            if env is not None:
+                self.assertRegex(
+                    env[_pipeline.GATE_LANE_ENV], r"^pytest\.gate\.[1-9]\d*-\d+$",
+                    f"lane 名须稳定且不含 pid/时间/随机数: {cmd}",
+                )
+
+    def test_gate_lane_env_strips_inherited_bootstrap_temp_vars(self) -> None:
+        """评审 r2 F18: 闸门注入 lane 时必须剥离继承的 TMPDIR/TEMP/TMP/COVERAGE_FILE,
+        否则 _tmp_bootstrap 幂等口会把 gate pytest 吞回外层 lane(撞 rc=3 或覆盖外层 cov.*)。"""
+        outer = self.root / "auto-qb-tests" / "pytest.full"
+        outer.mkdir(parents=True, exist_ok=True)
+        with mock.patch.dict(os.environ, {
+            "TMPDIR": str(outer), "TEMP": str(outer), "TMP": str(outer),
+            "COVERAGE_FILE": str(outer / "cov"),
+        }):
+            env = _pipeline._gate_lane_env(2, 1)
+        self.assertEqual(env[_pipeline.GATE_LANE_ENV], "pytest.gate.2-1")
+        for key in ("TMPDIR", "TEMP", "TMP", "COVERAGE_FILE"):
+            self.assertNotIn(key, env, f"继承的 {key} 未剥离, gate pytest 会复用外层 lane")
+
+    def test_full_pytest_gate_does_not_inject_lane(self) -> None:
+        """未提供 ctx["gates"] 时回退 hits 序; test.full 作业不注入 gate lane, 仍走 pytest.full。"""
+        one_cmd = "python run.py run test.one -- tests/unit/fake_a.py"
+        full_cmd = "python run.py run test.full"
+        gates = [self._gate(one_cmd, note="one"), self._gate(full_cmd, note="full")]
+        patcher, state = self._fake_capture(hold=0.05)
+        with patcher:
+            failures, _, ran = _pipeline.run_gates(gates, ctx(self.root, []))
+        self.assertEqual((failures, ran), ([], 2))
+        envs = dict(state["pairs"])
+        self.assertEqual(envs[one_cmd][_pipeline.GATE_LANE_ENV], "pytest.gate.1-0")
+        self.assertIsNone(envs[full_cmd], "test.full 作业不注入 gate lane(仍走 pytest.full)")
 
     def test_ordinary_readonly_gates_still_run_in_parallel(self) -> None:
-        """普通只读闸门不受实例锁影响, 仍可在 GATE_WORKERS=4 池内并发 —— 证明没有把全局并发降为 1。"""
+        """普通只读闸门仍可在 GATE_WORKERS=4 池内并发, 且不被注入 lane env。"""
         gates = [self._gate(f"python check_{i}.py", note=f"ro-{i}") for i in range(2)]
         patcher, state = self._fake_capture()
         with patcher:
@@ -932,16 +995,17 @@ class RunGatesTest(unittest.TestCase):
         self.assertEqual(failures, [])
         self.assertEqual(ran, 2)
         self.assertGreaterEqual(state["peak"], 2, f"普通只读闸门须仍并发, 实测峰值 {state['peak']}")
+        self.assertTrue(all(env is None for _cmd, env in state["pairs"]), "只读闸门不得注入 lane env")
 
     def test_mixed_gates_keep_config_order_and_ran(self) -> None:
-        """混合场景(普通只读 + 两条占测试实例目录): 失败仍按配置序归位, ran 计数不变,
-        占实例目录的两条闸门彼此不重叠。"""
+        """混合场景(普通只读 + 非 full pytest + test.full): 失败仍按配置序归位, ran 计数不变,
+        只有非 full pytest 作业拿到 gate lane。"""
         gates = [
             self._gate("python check_first.py", note="g-first"),
             self._gate("python run.py run test.one -- tests/unit/fake_a.py", note="g-one"),
             self._gate("python run.py run test.full", note="g-full"),
         ]
-        gates[1]["weight"] = 10  # 故意让占实例目录的闸门高权重先入池, 不改归位序
+        gates[1]["weight"] = 10  # 故意让 pytest 闸门高权重先入池, 不改归位序
         rc_map = {"check_first.py": 1, "test.one": 3, "test.full": 2}
         patcher, state = self._fake_capture(
             rc_for=lambda cmd: next((rc for key, rc in rc_map.items() if key in cmd), 0)
@@ -951,7 +1015,11 @@ class RunGatesTest(unittest.TestCase):
         self.assertEqual([f[0] for f in failures], ["g-first", "g-one", "g-full"])
         self.assertEqual([f[2] for f in failures], [1, 3, 2])
         self.assertEqual(ran, 3)
-        self.assertEqual(state["test_peak"], 1, f"占测试实例目录的闸门并发峰值须为 1, 实测 {state['test_peak']}")
+        envs = dict(state["pairs"])
+        self.assertIsNone(envs["python check_first.py"])
+        self.assertEqual(envs["python run.py run test.one -- tests/unit/fake_a.py"][_pipeline.GATE_LANE_ENV],
+                         "pytest.gate.2-0")
+        self.assertIsNone(envs["python run.py run test.full"])
 
     def test_uses_test_instance_semantics(self) -> None:
         """只按命令语义识别占测试实例目录的闸门, 不写死测试文件名或项目路径。"""

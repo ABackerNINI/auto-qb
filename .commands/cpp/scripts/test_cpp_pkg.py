@@ -18,12 +18,16 @@
 - test_extra_separators_beyond_engine_limit_preserved: 引擎最多吃两层 `--`, 再多的分隔符原样透传
 - test_cmake_arg_and_passthrough_mix: configure 的 --cmake-arg 与透传参数可混用
 - test_real_main_forward_leading_options: build/test/accept 的 main() 通过 mock 验证前导选项真到下游命令
+- test_cpp_test_uses_cpp_unit_lane: cpp.test 经 _test_lanes.py exec --lane cpp.unit 拿锁/设临时根并透传参数
+- test_cpp_test_reentry_direct_call_and_exec_forward: cpp_test.main 目标 lane 内幂等直调、外面经 exec 转发
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import os
 import sys
 import tempfile
 import tomllib
@@ -97,6 +101,42 @@ class ScriptRefTest(unittest.TestCase):
                 self.assertIn("from _common import", text, f"{tid} 未复用 _common.py 环境注入")
             self.assertIn("src-cpp", text.replace("\\", "/"), f"{tid} 未指向 src-cpp 同源实现")
         self.assertEqual(total, len(EXPECTED_TASKS), "script 型任务抽取数量不符, 守阵可能空转")
+
+    def test_cpp_test_uses_cpp_unit_lane(self):
+        text = (SCRIPTS / "cpp_test.py").read_text(encoding="utf-8")
+        assert 'LANE = "cpp.unit"' in text
+        assert "scripts/_test_lanes.py" in text
+        assert "exec --lane cpp.unit --" in text
+        assert "test.main(args)" in text
+        assert "*args" in text
+
+    def test_cpp_test_reentry_direct_call_and_exec_forward(self):
+        """cpp_test.main 行为: 目标 lane 内幂等直调下游 main + 透传 argv, 外面经 _test_lanes.py exec 转发。"""
+        spec = importlib.util.spec_from_file_location("aqb_cpp_test_lane_wrap", SCRIPTS / "cpp_test.py")
+        assert spec and spec.loader
+        wrapper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(wrapper)
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import _test_lanes as lanes
+        argv = ["-R", "invariants"]
+        with tempfile.TemporaryDirectory(prefix="aqb_cpp_lane_") as td:
+            lane_dir = Path(td) / "auto-qb-tests" / lanes.clone_dir_name(wrapper.ROOT) / wrapper.LANE
+            lane_dir.mkdir(parents=True, exist_ok=True)
+            with mock.patch.dict(os.environ, {"TMPDIR": str(lane_dir)}), \
+                 mock.patch.object(wrapper.test, "main", return_value=17) as direct, \
+                 mock.patch.object(wrapper.subprocess, "call", return_value=23) as call:
+                self.assertEqual(wrapper.main(argv), 17)
+                direct.assert_called_once_with(argv)
+                call.assert_not_called()
+        with mock.patch.dict(os.environ, {"TMPDIR": "C:\\Windows\\Temp"}), \
+             mock.patch.object(wrapper.test, "main", return_value=17) as direct, \
+             mock.patch.object(wrapper.subprocess, "call", return_value=23) as call:
+            self.assertEqual(wrapper.main(argv), 23)
+            direct.assert_not_called()
+            fwd = call.call_args.args[0]
+            self.assertIn("scripts/_test_lanes.py", fwd[1].replace("\\", "/"))
+            self.assertEqual(fwd[2:6], ["exec", "--lane", wrapper.LANE, "--"])
+            self.assertEqual(fwd[-2:], argv)
 
     def test_common_loads_build_tools(self):
         text = (SCRIPTS / "_common.py").read_text(encoding="utf-8")

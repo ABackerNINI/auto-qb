@@ -53,6 +53,10 @@
                                                    明细都在, 结果行仍绿
 - test_show_timing_failure_unchanged               --show-timing 不改变失败路径: 失败明细不重复
                                                    附耗时行(失败本就全量带 rc/耗时/命令)
+                                                   另在 test_red_lines_warn_only_gates_still_run 断言
+                                                   ctx["gates"] 带全量配置 gates(评审 r2 F19)
+- test_commit_ctx_carries_full_gates_static        commit.py 的 ctx 组装必须带 "gates": cfg["gates"]
+                                                   (评审 r2 F19: 删掉后 gate lane 的 g 静默退回 hits 序)
 """
 
 from __future__ import annotations
@@ -180,7 +184,7 @@ def test_red_lines_warn_only_gates_still_run(repo, monkeypatch, capsys):
     (repo / "src").mkdir()
     (repo / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
     _patch_changed(monkeypatch, staged=["config.yml", "src/a.py"])
-    _patch_cfg(monkeypatch)
+    cfg = _patch_cfg(monkeypatch)
     spy = _GateSpy(ran=1)
     monkeypatch.setattr(gate_mod, "run_gates", spy)
     ok, line, _ = gate_mod.run_gate_prerun([])
@@ -188,6 +192,13 @@ def test_red_lines_warn_only_gates_still_run(repo, monkeypatch, capsys):
     assert ok and "闸门全绿" in line
     assert "WARN: 红线命中" in out and "config.yml" in out  # 只提示(拍板 D6)
     assert spy.calls and "src/a.py" in spy.calls[0][1]["changed"]  # 闸门照跑
+    assert spy.calls[0][1]["gates"] == cfg["gates"], "ctx 必须带全量配置 gates 供 gate lane 取配置序(评审 r2 F19)"
+
+
+def test_commit_ctx_carries_full_gates_static() -> None:
+    """评审 r2 F19: commit.py 组装 ctx 时必须带全量 gates, 否则 gate lane 的 g 退化为 hits 序。"""
+    src = (Path(__file__).resolve().parent / "commit.py").read_text(encoding="utf-8")
+    assert '"gates": cfg["gates"]' in src, "commit.py 的 ctx 未透传全量配置 gates"
 
 
 def test_red_lines_warn_mentions_index_removal(repo, monkeypatch, capsys):

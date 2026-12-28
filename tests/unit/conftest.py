@@ -116,17 +116,16 @@ import sidefx
 # (单一实现在 tests/clock.py), 详见 tests/clock.py 的用法规范。
 from clock import fake_clock  # noqa: F401  (pytest 夹具再导出)
 
-# 临时目录自举 + 写重型互斥锁(计划 26-11-02-0657): 必须在任何插件固化 tempfile 缓存前跑,
-# 模块级调用一次; 外部 TMPDIR 不含自举标记 → 警告后忽略并自举接管; 实例目录 / 写重型锁被占 → rc=3;
-# 接管锁等不到(另一个会话正接管中)或锁文件打不开 → 同样 rc=3;
-# 排障参数 --aq-tmp-dir 形态不对时 rc=4(选项由 tests/conftest.py 注册, 这里从 argv 读)。
+# lane 自举(计划 26-12-29-0020 lane-core/pytest-entry): 必须在任何插件固化 tempfile 缓存前跑,
+# 模块级调用一次; 外部 TMPDIR 不含自举标记 → 警告后忽略并自举接管; lane 内核锁被占或锁文件打不开 → rc=3;
+# lane 名非法时 rc=4(选项 --aq-lane 由 tests/conftest.py 注册, 这里从 argv 读, 优先级 CLI > AQ_TEST_LANE > pytest.main)。
 import _tmp_bootstrap
 
 import _covgate
 
 # 自举前的系统 temp 快照: 必须在 `_tmp_bootstrap.bootstrap()` **之前**捕获 —— bootstrap()
-# 会把 `TMPDIR` 改写成实例目录(`<系统temp>/auto-qb-tests/<hash8>`, 每 clone 一个固定目录), 之后
-# `tempfile.gettempdir()` 返回实例目录而不是系统 temp。拿调用期的 gettempdir() 当 `--basetemp`
+# 会把 `TMPDIR` 改写成 lane 目录(`<base>/<slug>-<hash8>/<lane>`), 之后
+# `tempfile.gettempdir()` 返回 lane 目录而不是系统 temp。拿调用期的 gettempdir() 当 `--basetemp`
 # 越界判据, 会把「系统 temp 内但在实例根外」误判成越界(见 `_system_temp_ref_roots`)。
 # 计划 26-12-06-0854 §04 S1: 自举上提到 tests/conftest.py 后, 本文件的本地快照会晚于自举;
 # 快照改由 `_tmp_bootstrap` 在模块导入期捕获(早于任何 bootstrap), 这里只取用。
@@ -275,5 +274,5 @@ def web_env(tmp_path, request):
 
 
 def pytest_sessionfinish(session, exitstatus):
-    """写重型锁双释放之一(另一是 _tmp_bootstrap 内 atexit; 被强杀时靠下一位僵尸自愈)。"""
+    """lane 内核锁显式释放(另一兜底是 _test_lanes 内 atexit; 进程崩溃时内核自动释放)。"""
     _tmp_bootstrap.pytest_session_finish_hook()

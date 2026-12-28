@@ -10,14 +10,19 @@ tools/global-traffic-monitor-cpp/scripts 里的同源脚本, 并把每个包装�
 - test_test_task_passes_the_test_flag: gtm-cpp.test 固定带 args ["--test"]
 - test_scripts_exist_and_delegate_to_tool_scripts: script 存在, 导入的同源模块在工具目录里
 - test_wrappers_import: 三个包装脚本真导入一遍, 都暴露 main()
+- test_test_task_uses_gtm_unit_lane: gtm-cpp.test 经 _test_lanes.py exec --lane gtm.unit 拿锁/设临时根
+- test_gtm_build_lane_reentry_and_build_bypass: --test 在 lane 内直调/外转发, 非 --test 构建不走 lane
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PKG = Path(__file__).resolve().parents[1]  # .commands/gtm-cpp/scripts/ -> .commands/gtm-cpp/
 SCRIPTS = PKG / "scripts"
@@ -73,8 +78,55 @@ class ScriptRefTest(unittest.TestCase):
             text = wrapper.read_text(encoding="utf-8")
             self.assertIn(f"import {module}", text, f"{tid} 未导入同源模块 {module}")
             self.assertIn('"global-traffic-monitor-cpp"', text, f"{tid} 未指向工具目录")
-            self.assertIn(".main(sys.argv[1:])", text, f"{tid} 没有把参数透传给同源脚本")
+            self.assertIn(f"{module}.main(", text, f"{tid} 没有把参数透传给同源脚本")
             self.assertTrue((TOOL_SCRIPTS / f"{module}.py").is_file(), f"同源脚本不存在: {module}.py")
+
+    def test_test_task_uses_gtm_unit_lane(self):
+        text = (SCRIPTS / "gtm_build.py").read_text(encoding="utf-8")
+        assert '"--test" in args' in text
+        assert "scripts/_test_lanes.py" in text
+        assert "exec --lane gtm.unit --" in text
+        assert 'LANE = "gtm.unit"' in text
+
+    def test_gtm_build_lane_reentry_and_build_bypass(self):
+        """gtm_build.main 行为: --test 在 lane 内幂等直调、外面经 exec 转发; 非 --test 构建绝不进 lane。"""
+        spec = importlib.util.spec_from_file_location("aqb_gtm_build_lane_wrap", SCRIPTS / "gtm_build.py")
+        assert spec and spec.loader
+        wrapper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(wrapper)
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import _test_lanes as lanes
+
+        # 非 --test: 无论 TMPDIR 为何都直调 build.main, 不进 lane
+        with mock.patch.dict(os.environ, {"TMPDIR": "C:\\Windows\\Temp"}), \
+             mock.patch.object(wrapper.build, "main", return_value=11) as direct, \
+             mock.patch.object(wrapper.subprocess, "call", return_value=99) as call:
+            self.assertEqual(wrapper.main(["--preset", "windows-msvc"]), 11)
+            direct.assert_called_once_with(["--preset", "windows-msvc"])
+            call.assert_not_called()
+
+        # --test 在 lane 外: 经 _test_lanes.py exec --lane gtm.unit 转发
+        with mock.patch.dict(os.environ, {"TMPDIR": "C:\\Windows\\Temp"}), \
+             mock.patch.object(wrapper.build, "main", return_value=11) as direct, \
+             mock.patch.object(wrapper.subprocess, "call", return_value=23) as call:
+            self.assertEqual(wrapper.main(["--test"]), 23)
+            direct.assert_not_called()
+            fwd = call.call_args.args[0]
+            self.assertIn("scripts/_test_lanes.py", fwd[1].replace("\\", "/"))
+            self.assertEqual(fwd[2:6], ["exec", "--lane", wrapper.LANE, "--"])
+            self.assertEqual(fwd[-1], "--test")
+
+        # --test 已在目标 lane 内: 幂等直调, 不重复起 exec
+        with tempfile.TemporaryDirectory(prefix="aqb_gtm_lane_") as td:
+            lane_dir = Path(td) / "auto-qb-tests" / lanes.clone_dir_name(wrapper.ROOT) / wrapper.LANE
+            lane_dir.mkdir(parents=True, exist_ok=True)
+            with mock.patch.dict(os.environ, {"TMPDIR": str(lane_dir)}), \
+                 mock.patch.object(wrapper.build, "main", return_value=13) as direct, \
+                 mock.patch.object(wrapper.subprocess, "call", return_value=99) as call:
+                self.assertEqual(wrapper.main(["--test"]), 13)
+                direct.assert_called_once_with(["--test"])
+                call.assert_not_called()
 
     def test_wrappers_import(self):
         for tid, (name, module) in WRAPPER_SCRIPTS.items():

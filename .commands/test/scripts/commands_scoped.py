@@ -20,18 +20,24 @@
 skill 测试口径与 `test.workscenarios` 同形(`-q -o addopts= -n 0 --no-cov`), 分发器排除 ws
 场景套件(`--ignore=...test_workscenarios.py`, 既有真冒烟清单不增); 包测试维持 `-q --no-cov -n 8`。
 fail-closed: pytest 子进程返回码**原样透传**(收集空 rc=5 必须让闸门 FAIL, issue 26-11-01-0921),
-不加任何「成功兜底」。TMPDIR(2026-11-02, 计划 26-11-02-0657): 本 wrapper 不预设、原样透传环境 ——
-由子进程 pytest 的 tests/unit/_tmp_bootstrap.py 自举探测(R→H→系统temp); 不回退旧 R:/ 前缀。
+不加任何「成功兜底」。临时目录(计划 26-12-29-0020 D11): 本 wrapper 的 pytest 不加载
+`tests/conftest.py`, 故经 `scripts/_test_lanes.py` 的 `pytest.main` lane 拿锁/整删/设
+TMPDIR/TEMP/TMP(继承含 auto-qb-tests 标记的 lane 时幂等复用, 不加锁); 不回退旧 R:/ 前缀。
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
 from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[3]  # .commands/test/scripts/ → 仓库根
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+import _test_lanes as lanes  # noqa: E402
+
+LANE = "pytest.main"
 SKILLS_DIR = ".agents/skills"
 ENGINE_DIR = ".agents/skills/commands"
 # 三个自持包: CI 全跑面接住离开 tests/ 收集面的包内用例
@@ -151,28 +157,49 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _pytest_env() -> tuple[dict[str, str], Path | None]:
+    """本轮 pytest 子进程 env + 本调用是否持有 lane 锁(需 finally 释放)。
+
+    继承含自举标记的 TMPDIR(xdist worker / 嵌套 pytest)幂等复用, 不重新接管也不加锁;
+    否则 acquire(`pytest.main`): 拿内核锁、整删重建本 lane、写 started.txt、设
+    TMPDIR/TEMP/TMP/COVERAGE_FILE。
+    """
+    inherited = os.environ.get("TMPDIR")
+    if inherited and lanes.inherited_lane_dir_ok(inherited, LANE):
+        return lanes.env_for(inherited), None
+    lane_dir = lanes.acquire(LANE)
+    return lanes.env_for(lane_dir), lane_dir
+
+
 def _run_split(skill_targets: list[str], pkg_targets: list[str]) -> int:
     """skill 与 .commands 包分两条 pytest 跑, 各自用对应口径。
 
     合并成一条会让两棵树的 `conftest.py` 在 pytest 默认 prepend 导入模式下同名冲突
     (`.commands/conftest.py` 遮蔽 skill tests/conftest.py ⇒ ImportError); 分开亦保证
     skill 用 `-o addopts= -n 0 --no-cov`、包用 `-q --no-cov -n 8` 互不污染。
+    两条 pytest 共用同一把 `pytest.main` lane env(锁只拿一次, 不在两条之间整删)。
     fail-closed: 任一子进程非 0 即整条闸门失败, rc 透传第一个非 0 值。
     """
+    env, owned = _pytest_env()
     first_bad = 0
-    for targets, tail, label in (
-        (skill_targets, SKILL_PYTEST_TAIL, "skill tests"),
-        (pkg_targets, PKG_PYTEST_TAIL, "包测试"),
-    ):
-        if not targets:
-            continue
-        print(f"[commands] {label} → 跑: {' '.join(targets)}")
-        proc = subprocess.run(
-            [*PYTEST_BASE, *targets, *tail],
-            cwd=str(REPO_ROOT),
-        )
-        if proc.returncode != 0 and first_bad == 0:
-            first_bad = proc.returncode
+    try:
+        for targets, tail, label in (
+            (skill_targets, SKILL_PYTEST_TAIL, "skill tests"),
+            (pkg_targets, PKG_PYTEST_TAIL, "包测试"),
+        ):
+            if not targets:
+                continue
+            print(f"[commands] {label} → 跑: {' '.join(targets)}")
+            proc = subprocess.run(
+                [*PYTEST_BASE, *targets, *tail],
+                cwd=str(REPO_ROOT),
+                env=env,
+            )
+            if proc.returncode != 0 and first_bad == 0:
+                first_bad = proc.returncode
+    finally:
+        if owned is not None:
+            lanes.release()
     return first_bad
 
 

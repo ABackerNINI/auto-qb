@@ -11,6 +11,7 @@ dev/doc/env/kb 四包同款; real 已按先例补过最小自测(.commands/real/
 ## 测试计划
 - ConfigTomlTest   config.toml 可解析 + [pack].name == "dev" + 任务必备键(run/timeout/when)
 - ScriptRefTest    run 命令引用的 .py 脚本在仓库根下都存在 + 引用抽取非空(防空转假绿)
+- E2eLaneTest      dev.e2e 三族经 _test_lanes.py exec --lane e2e.main 拿锁/设临时根, <args> 仍透传
 """
 
 from __future__ import annotations
@@ -59,6 +60,24 @@ class ScriptRefTest(unittest.TestCase):
         self.assertTrue(refs, "没抽到任何 .py 引用 —— 抽取逻辑空转, 守阵失效")
         for tid, tok in refs:
             self.assertTrue((ROOT / tok).is_file(), f"{tid} 引用的脚本不存在: {tok}")
+
+
+class E2eLaneTest(unittest.TestCase):
+    E2E_TASKS = ("dev.e2e", "dev.e2e-fast-shard", "dev.e2e-perf-serial")
+
+    def test_e2e_families_use_e2e_main_lane(self):
+        cfg = _load_cfg()
+        for tid in self.E2E_TASKS:
+            runs = cfg["tasks"][tid]["run"]
+            self.assertTrue(runs, f"{tid} run 为空")
+            for cmd in runs:
+                self.assertIn("scripts/_test_lanes.py exec --lane e2e.main --", cmd, (tid, cmd))
+            joined = " ".join(runs)
+            if tid != "dev.e2e":
+                self.assertIn("<args>", joined, f"{tid} 丢了 <args> 透传")
+            self.assertIn("npx playwright test <args>" if tid == "dev.e2e" else
+                          ("node tests/e2e/shard-run.mjs --grep @fast <args>" if tid == "dev.e2e-fast-shard"
+                           else "node tests/e2e/perf-serial.mjs <args>"), joined)
 
 
 if __name__ == "__main__":

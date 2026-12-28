@@ -24,7 +24,7 @@
   当前档位 99.5 / 99.0 仍保留 2 位精度以匹配收尾摘要
 - test_gate_fires_fail_line_in_subprocess: 集成 —— 子进程窄收集面跑带覆盖率的 pytest, 断言收尾出现
   `FAIL Required test coverage of`(阈值真生效)与 TOTAL>0; 非覆盖面用例清 addopts(`-o addopts=`),
-  嵌套 env 清 TMPDIR/COVERAGE_FILE 并用排障参数另指实例目录 `<hash8>.nested.single`(外层是排障目录时带外层后缀; 防毒源)。
+  嵌套 env 清 TMPDIR/COVERAGE_FILE 并用 `--aq-lane=<父 lane>.nested.single` 另指子 lane(防毒源、防撞外层锁)。
   覆盖率目标收窄到 auto_qb.infra
   (test_clock.py 真覆盖其中的 clock.py -> TOTAL>0, 其余大量未覆盖 -> 远低于阈值) —— 判据不变,
   但把 --cov=src 的 3.2 万语句插桩/报告压到 ~3 千, 消除满负载闸门下子进程与 8 个 worker 抢 I/O 的 220s
@@ -34,15 +34,15 @@
   -m "not real_machine"), 保留目录形参/xdist 这个被验形态不变, 只把覆盖率目标从 src 收窄到单包;
   收集面用 --ignore/--ignore-glob 收窄到 test_clock.py(目录形参 tests 不动, controller 仍只加载
   tests/conftest.py、不加载 tests/unit/conftest.py; -k 只筛执行不省收集/导入);
-  同样清嵌套 env 并用排障参数另指实例目录 `<hash8>.nested.xdist`(外层是排障目录时带外层后缀); 600s 超时后 sidefx 清理仍在 finally 执行,
+  同样清嵌套 env 并用 `--aq-lane=<父 lane>.nested.xdist` 另指子 lane; 600s 超时后 sidefx 清理仍在 finally 执行,
   TimeoutExpired 照常抛出不吞
 - test_nested_cov_env_drops_shared_instance_root / test_all_nested_pytest_spawns_sanitize_cov_env:
   守阵(a) —— cov.* 泄漏探针 + 静态钉所有嵌套 spawn 必须净化 env(防复发, 不真跑嵌套 pytest-cov; 扫描面 =
   test_covgate_boot.py 与 test_tmp_bootstrap.py 两文件的嵌套 pytest spawn, env 支持变量名回溯到
-  _clean_nested_cov_env() 赋值); 嵌套实例目录与外层会话**真实的**实例目录比: 必不同名、同一个 base、自举可识别
-- test_nested_tmp_dir_arg_is_stable_valid_debug_dir / test_all_nested_pytest_spawns_pass_own_tmp_dir:
-  守阵(a3) —— 嵌套 spawn 的排障参数值形态合法(hash8 现算、后缀稳定字面量、两个 spawn 点不同名; 外层是排障目录时
-  带上外层后缀, 并行会话互不相占) + 静态钉每个嵌套 spawn 的命令行都带它(漏带即被外层会话的活属主以 rc=3 拦下,
+  _clean_nested_cov_env() 赋值); 嵌套 lane 与外层会话**真实的** lane 比: 必不同名、同属父 lane 前缀
+- test_nested_lane_arg_is_stable_valid_lane / test_all_nested_pytest_spawns_pass_own_lane:
+  守阵(a3) —— 嵌套 spawn 的 `--aq-lane` 值形态合法(父 lane + 稳定字面量 `.nested.<tag>`、两个 spawn 点不同名;
+  外层是排障 lane 时自动带上, 并行会话互不相占) + 静态钉每个嵌套 spawn 的命令行都带它(漏带即撞外层 lane 锁被 rc=3 拦下,
   嵌套 pytest 起不来)
 - test_pytest_exe_trampoline_points_to_this_clone: 守阵(b) —— pytest.exe 内嵌解释器必须指向本仓 .venv
 - test_root_conftest_applies_covgate: 静态守阵 —— tests/conftest.py 的 pytest_configure 必须调
@@ -55,7 +55,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -64,6 +63,7 @@ from coverage.results import display_covered, should_fail_under
 
 import _covgate
 import _tmp_bootstrap
+import _test_lanes
 
 
 class _PM:
@@ -97,48 +97,46 @@ def _clean_nested_cov_env() -> dict[str, str]:
     带 contexts 时即刻显形(0 字节库 -> `no such table: context` -> xdist INTERNALERROR)。
 
     - 清 COVERAGE_FILE: 让 erase 落到 cwd 的 `.coverage.*`, 不碰外层实例目录;
-    - 清 TMPDIR: 让 `_tmp_bootstrap` 的幂等口不再复用外层实例目录 —— 只清 COVERAGE_FILE 无效(按继承的
+    - 清 TMPDIR: 让 `_tmp_bootstrap` 的幂等口不再复用外层 lane 目录 —— 只清 COVERAGE_FILE 无效(按继承的
       TMPDIR 回灌外层目录, 且 retarget 无条件重绑)。两者一起清才不再连锅端外层 worker 的 `cov.*`。
+    - 清 AQ_TEST_LANE: 外层 `test.full` / 闸门会给子进程 env 注入 `AQ_TEST_LANE`(pytest.full /
+      pytest.gate.<g>-<c>); 嵌套会话不继承外层 lane 身份, 由自己的 `--aq-lane` 或默认 lane 决定,
+      否则会落进外层 lane 目录(撞锁 rc=3 或断言落点不在预期 lane)。
     - 清 PYTEST_XDIST_WORKER / PYTEST_XDIST_WORKER_COUNT / PYTEST_XDIST_TESTRUNUID: 外层全量在 xdist
       worker 里跑时 xdist 会设这三个变量(remote.py); 嵌套 pytest 是独立会话, 不该继承外层 worker 身份
       (否则嵌套 controller 也带着 worker id, 按 worker 身份分支的插件 / 守阵在 controller 与 worker 各触发一次)。
-    清掉 TMPDIR 之后嵌套 pytest 会照常自举: 固定实例目录下(计划 26-12-19-0719 D19)它若不带排障参数,
-    会落到与外层会话同一个 `<base>/<hash8>`, 被外层的活属主以 rc=3 拦下 —— 所以每个 spawn 点的命令行
-    还必须带 `_nested_tmp_dir_arg(...)`, 另指一个自己的实例目录(静态钉在
-    test_all_nested_pytest_spawns_pass_own_tmp_dir; 外层是排障目录时该目录名带上外层后缀, 同一 clone 的默认会话与
-    排障会话并行时互不相占)。
+    清掉 TMPDIR 之后嵌套 pytest 会照常自举: 若不带自己的 lane, 会落到与外层会话同一个 lane、撞外层内核锁被
+    rc=3 拦下 —— 所以每个 spawn 点的命令行还必须带 `_nested_lane_arg(...)`, 另指一个自己的子 lane
+    (静态钉在 test_all_nested_pytest_spawns_pass_own_lane; 外层是排障 lane 时子 lane 自动带上父 lane 前缀,
+    同一 clone 的两个并行会话互不相占)。
     本函数只读复制, 不改父进程 env。
     """
     env = dict(os.environ)
     env.pop("TMPDIR", None)
     env.pop("COVERAGE_FILE", None)
+    env.pop(_test_lanes.AQ_TEST_LANE_ENV, None)
     for key in ("PYTEST_XDIST_WORKER", "PYTEST_XDIST_WORKER_COUNT", "PYTEST_XDIST_TESTRUNUID"):
         env.pop(key, None)
     return env
 
 
-def _outer_instance_suffix(hash8: str) -> list[str]:
-    """外层实例目录名里 hash8 之后的后缀段: 默认会话 `<hash8>` -> []; 排障会话 `<hash8>.<后缀>` -> ["<后缀>", ...]。
+def _outer_lane() -> str:
+    """外层会话实际生效的 lane 名(优先 `_ACTIVE_LANE`, 回退 `_INSTANCE_ROOT.name` / 默认 lane)。"""
+    if _tmp_bootstrap._ACTIVE_LANE:
+        return _tmp_bootstrap._ACTIVE_LANE
+    if _tmp_bootstrap._INSTANCE_ROOT is not None:
+        return _tmp_bootstrap._INSTANCE_ROOT.name
+    return _test_lanes.DEFAULT_LANE
 
-    取自 `_tmp_bootstrap._INSTANCE_ROOT`(本会话自举实际生效的目录; 继承自举值的子进程就是同名的那个)。
+
+def _nested_lane_arg(tag: str) -> str:
+    """嵌套 pytest 的 lane 参数: `--aq-lane=<父 lane>.nested.<tag>`(父 lane 运行时现算)。
+
+    每个 spawn 点各拿一把自己的子 lane 内核锁、各用各的 lane 目录; 外层是排障 lane(如 `pytest.dbg.one`)
+    时子 lane 自动变成 `pytest.dbg.one.nested.<tag>`, 同一 clone 的两个并行会话不会互撞。两个 spawn 点的
+    tag 必须不同: 这两条用例可能同时在两个 worker 上执行, 同名会互相被占。
     """
-    outer = _tmp_bootstrap._INSTANCE_ROOT
-    name = outer.name if outer is not None else Path(tempfile.gettempdir()).name
-    parts = name.split(".")
-    return parts[1:] if parts[0].lower() == hash8.lower() else []
-
-
-def _nested_tmp_dir_arg(tag: str) -> str:
-    """嵌套 pytest 的排障参数: `--aq-tmp-dir=<自己的 hash8>[.<外层后缀>...].nested.<tag>`(hash8 与外层后缀运行时现算)。
-
-    每个 spawn 点各指一个自己的实例目录, 同样走接管规则、只留 1 份: 上个属主死了就清空重建。默认会话(外层是
-    `<hash8>`)仍是 `<hash8>.nested.<tag>`; 外层自己是排障目录 `<hash8>.<后缀>` 时变成 `<hash8>.<后缀>.nested.<tag>`
-    —— 同一 clone 的两个并行会话(一个默认、一个排障)各自跑到这两条用例时, 嵌套 pytest 不会指到同一个目录、被对方
-    的活属主以 rc=3 拦下。外层后缀是稳定字面量(不含 pid / 时间戳 / 随机数), 所以每个 clone 只固定多出这几个目录,
-    不会只增不减。两个 spawn 点的后缀必须不同: 这两条用例在并行跑时可能同时在两个 worker 上执行, 同名会互相被占。
-    """
-    hash8 = _tmp_bootstrap._repo_hash()
-    return f"{_tmp_bootstrap.AQ_TMP_DIR_OPTION}=" + ".".join([hash8, *_outer_instance_suffix(hash8), "nested", tag])
+    return f"{_tmp_bootstrap.AQ_LANE_OPTION}={_outer_lane()}.nested.{tag}"
 
 
 def _enclosing_function(tree: ast.AST, node: ast.AST) -> ast.AST | None:
@@ -315,7 +313,7 @@ def test_gate_fires_fail_line_in_subprocess(sidefx_recorder):
     (TOTAL>0 / FAIL 行 / rc!=0)完全不变, 只把插桩与报告面从 3.2 万语句压到 ~3 千 —— 满负载闸门下
     这条子进程曾与 8 个 worker 抢 I/O 跑到 220s(隔离仅 6s), 收窄后量级回归可控。
     env 走 `_clean_nested_cov_env()`: 不继承外层 TMPDIR/COVERAGE_FILE(毒源); 命令行带
-    `_nested_tmp_dir_arg("single")`: 嵌套 run 用自己的实例目录 `<hash8>.nested.single`, 与外层数据文件
+    `_nested_lane_arg("single")`: 嵌套 run 用自己的子 lane `<父 lane>.nested.single`, 与外层数据文件
     不再共用, 故不再有分支/语句混写的约束 —— 仍保留 `--cov-branch` 以贴合全量口径。
     """
     repo = Path(__file__).resolve().parents[2]
@@ -331,7 +329,7 @@ def test_gate_fires_fail_line_in_subprocess(sidefx_recorder):
         "--cov=auto_qb.infra",
         "--cov-branch",
         "--cov-report=term",
-        _nested_tmp_dir_arg("single"),
+        _nested_lane_arg("single"),
     ]
     proc = subprocess.run(
         cmd,
@@ -374,7 +372,7 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
     忽略(带 real_machine 标记本就不执行, 收集仍会导入)。
     清 addopts 后显式重加全部旗标(否则继承的 --cov=src 会与收窄目标叠加), 包括 -p no:randomly
     与 -m "not real_machine" 对齐外层口径。嵌套 env 清 TMPDIR/COVERAGE_FILE, 命令行带
-    `_nested_tmp_dir_arg("xdist")`: 嵌套 run(含它的 xdist worker)用自己的实例目录 `<hash8>.nested.xdist`,
+    `_nested_lane_arg("xdist")`: 嵌套 run(含它的 xdist worker)用自己的子 lane `<父 lane>.nested.xdist`,
     不触碰外层 worker 的 cov.*。600s 超时; sidefx 清理放 finally, 超时也剔除守阵自己的 POPEN,
     异常照常抛出不吞, 不污染后续用例。
     """
@@ -406,7 +404,7 @@ def test_gate_effective_under_xdist_dir_collection(sidefx_recorder):
         "--cov=auto_qb.infra",
         "--cov-branch",
         "--cov-report=term",
-        _nested_tmp_dir_arg("xdist"),
+        _nested_lane_arg("xdist"),
     ]
     try:
         proc = subprocess.run(
@@ -470,6 +468,7 @@ def test_nested_cov_env_drops_shared_instance_root(monkeypatch, tmp_path):
     shared = tmp_path / "auto-qb-tests" / "aaaaaaaa-4242-abc123"
     monkeypatch.setenv("TMPDIR", str(shared))
     monkeypatch.setenv("COVERAGE_FILE", str(shared / "cov"))
+    monkeypatch.setenv(_test_lanes.AQ_TEST_LANE_ENV, "pytest.full")
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")
     monkeypatch.setenv("PYTEST_XDIST_WORKER_COUNT", "8")
     monkeypatch.setenv("PYTEST_XDIST_TESTRUNUID", "testrun-uid-1")
@@ -477,21 +476,21 @@ def test_nested_cov_env_drops_shared_instance_root(monkeypatch, tmp_path):
 
     assert "TMPDIR" not in env, "继承外层 TMPDIR -> 嵌套 run 复用同一实例目录 -> cov.* 被 erase 连锅端"
     assert "COVERAGE_FILE" not in env, "继承外层 COVERAGE_FILE -> erase() 通配删外层 cov.*"
+    assert _test_lanes.AQ_TEST_LANE_ENV not in env, "继承外层 AQ_TEST_LANE -> 嵌套 run 撞外层 lane 锁 rc=3"
     for key in ("PYTEST_XDIST_WORKER", "PYTEST_XDIST_WORKER_COUNT", "PYTEST_XDIST_TESTRUNUID"):
         assert key not in env, f"继承外层 xdist worker 身份 {key}: 嵌套 controller 会按 worker 身份再触发一次"
-    # cov.* 泄漏探针: 净化 env 不得有任何值指向外层目录; 且嵌套 run 自己的实例目录(排障参数指到的
-    # `<base>/<hash8>[.<外层后缀>].nested.<tag>`)必与外层不同 —— 固定实例目录下它不会自己另起根, 全靠排障参数。
+    # cov.* 泄漏探针: 净化 env 不得有任何值指向外层目录; 且嵌套 run 自己的 lane(<父 lane>.nested.<tag>)
+    # 必与外层 lane 不同 —— 漏带 --aq-lane 时会撞外层 lane 锁被 rc=3 拦下。
     shared_norm = os.path.normcase(str(shared))
     assert not any(shared_norm in os.path.normcase(str(v)) for v in env.values()), (f"净化 env 仍含指向外层实例目录 {shared} 的值")
     outer = _tmp_bootstrap._INSTANCE_ROOT
-    assert outer is not None, "本会话已被自举接管, 外层实例目录必须存在"
-    nested = outer.parent / _nested_tmp_dir_arg("probe").split("=", 1)[1]
-    # 与外层会话**真实的**实例目录比(不是与本用例的假路径比 —— 那是同义反复): 排障参数退化成 <hash8> 时这里立即红。
-    # 这里不重探 base(_pick_root): 那会受 tempfile.tempdir 缓存 / TMP/TEMP 是否设置 / R: 是否可写影响, Linux 上必红;
-    # 嵌套 run 本就落在外层同一个 base 下(排障参数只换目录名, 不换 base), 直接取 outer.parent 才是被验的事实。
-    assert nested != outer, f"嵌套 run 的实例目录必须与外层不同, 否则被外层活属主以 rc=3 拦下: {nested}"
-    assert nested.parent == outer.parent, "嵌套 run 的实例目录落在外层同一个 base 下"
-    assert _tmp_bootstrap._is_bootstrap_path(str(nested)), "嵌套 run 的实例目录同样是自举可识别的实例根"
+    assert outer is not None, "本会话已被自举接管, 外层 lane 目录必须存在"
+    nested_lane = _nested_lane_arg("probe").split("=", 1)[1]
+    assert _test_lanes.validate_lane(nested_lane) == nested_lane
+    # 与外层会话**真实的** lane 比(不是与本用例的假路径比 —— 那是同义反复): 子 lane 退化成父 lane 时这里立即红。
+    assert nested_lane != outer.name, f"嵌套 run 的 lane 必须与外层不同, 否则撞外层锁被 rc=3 拦下: {nested_lane}"
+    assert nested_lane.startswith(_outer_lane() + ".nested."), "嵌套 lane 以父 lane 为前缀"
+    assert _tmp_bootstrap._is_bootstrap_path(str(outer.parent / nested_lane)), "嵌套 lane 目录同样带自举标记"
     # 只读副本: 不得改父进程 env(否则会污染同一会话里的其它用例)。
     assert os.environ["TMPDIR"] == str(shared)
     assert os.environ["COVERAGE_FILE"] == str(shared / "cov")
@@ -526,48 +525,57 @@ def test_all_nested_pytest_spawns_sanitize_cov_env():
                 f"{path.name}:{node.lineno} subprocess.run 的 env 必须来自 _clean_nested_cov_env()"
     assert sum(len(_nested_pytest_spawns(tree)) for tree in scanned.values()) >= 3, \
         "两文件合计至少三处嵌套 pytest spawn(本文件 2 + test_tmp_bootstrap 1)"
+    # 净化函数本体必须弹掉 AQ_TEST_LANE(评审 r2 F17: 光有调用面用例不够, 删这一行行为用例也会红)
+    cleaner = next(
+        (n for n in ast.walk(scanned[here]) if isinstance(n, ast.FunctionDef) and n.name == "_clean_nested_cov_env"),
+        None
+    )
+    assert cleaner is not None
+    cleaner_src = ast.get_source_segment(here.read_text(encoding="utf-8"), cleaner) or ""
+    for token in ('env.pop("TMPDIR"', 'env.pop("COVERAGE_FILE"', "_test_lanes.AQ_TEST_LANE_ENV"):
+        assert token in cleaner_src, f"_clean_nested_cov_env 必须清 {token}"
 
 
-def test_nested_tmp_dir_arg_is_stable_valid_debug_dir(tmp_path, monkeypatch):
-    """守阵(a3)行为面: 嵌套 spawn 的排障参数值形态合法 —— hash8 运行时现算、后缀是稳定字面量、两个 spawn 点不同名;
-    外层是排障目录时后缀带上外层后缀(并行会话互不相占), 认不出外层时退回默认形态。
+def test_nested_lane_arg_is_stable_valid_lane(tmp_path, monkeypatch):
+    """守阵(a3)行为面: 嵌套 spawn 的 `--aq-lane` 值形态合法 —— 父 lane 运行时现算、后缀是稳定字面量、
+    两个 spawn 点不同名; 外层是排障 lane 时自动带上父 lane 前缀(并行会话互不相占)。
 
-    后缀若混进 pid / 时间戳 / 随机数, 每个 clone 的 base 下会只增不减; 两个 spawn 点若同名, 并行跑到
-    两个 worker 上时后起的会被先起的活属主以 rc=3 拦下(假红); 外层后缀若不带, 默认会话与排障会话并行时嵌套
-    pytest 指到同一个目录, 后起的被拦下(假红)。
+    后缀若混进 pid / 时间戳 / 随机数, 每个 clone 的 clone 目录下会只增不减; 两个 spawn 点若同名, 并行跑到
+    两个 worker 上时后起的会被先起的锁以 rc=3 拦下(假红); 外层前缀若不带, 默认会话与排障会话并行时嵌套
+    pytest 指到同一个 lane, 后起的被拦下(假红)。
     """
-    hash8 = _tmp_bootstrap._repo_hash()
-    opt = _tmp_bootstrap.AQ_TMP_DIR_OPTION
-    single, xdist = _nested_tmp_dir_arg("single"), _nested_tmp_dir_arg("xdist")
-    assert single != xdist, "两个 spawn 点必须各指一个目录"
+    opt = _tmp_bootstrap.AQ_LANE_OPTION
+    single, xdist = _nested_lane_arg("single"), _nested_lane_arg("xdist")
+    assert single != xdist, "两个 spawn 点必须各指一个 lane"
     for tag, value in (("single", single), ("xdist", xdist)):
         name = value.split("=", 1)[1]
-        assert name.startswith(hash8 + ".") and name.endswith(f".nested.{tag}"), value
-        assert _tmp_bootstrap._validate_dir_name(name, hash8), value  # 不合法会 SystemExit(4)
-    assert single == _nested_tmp_dir_arg("single"), "同一 tag 两次取值一致(稳定, 不含时间 / 随机成分)"
+        assert name.startswith(_outer_lane() + ".nested.") and name.endswith(f".nested.{tag}"), value
+        assert _test_lanes.validate_lane(name) == name, value  # 不合法会 SystemExit(4)
+    assert single == _nested_lane_arg("single"), "同一 tag 两次取值一致(稳定, 不含时间 / 随机成分)"
 
-    base = tmp_path / "auto-qb-tests"
-    with monkeypatch.context() as m:  # 默认会话: 外层就是 <hash8>
-        m.setattr(_tmp_bootstrap, "_INSTANCE_ROOT", base / hash8)
-        assert _nested_tmp_dir_arg("single") == f"{opt}={hash8}.nested.single"
-        assert _nested_tmp_dir_arg("xdist") == f"{opt}={hash8}.nested.xdist"
-    with monkeypatch.context() as m:  # 外层是排障目录: 后缀插在 hash8 与 nested 之间
-        m.setattr(_tmp_bootstrap, "_INSTANCE_ROOT", base / f"{hash8}.dbg.one")
-        assert _nested_tmp_dir_arg("single") == f"{opt}={hash8}.dbg.one.nested.single"
-        assert _nested_tmp_dir_arg("xdist") == f"{opt}={hash8}.dbg.one.nested.xdist"
-        m.setattr(_tmp_bootstrap, "_INSTANCE_ROOT", base / f"{hash8}.dbg.two")
-        assert _nested_tmp_dir_arg("single") == f"{opt}={hash8}.dbg.two.nested.single", "两个排障会话各用各的嵌套目录"
-    with monkeypatch.context() as m:  # 认不出外层是本 clone 的实例目录: 退回默认形态, 不把别人的目录名带进来
-        (tmp_path / "somewhere-else").mkdir()
+    clone = tmp_path / "auto-qb-tests" / _test_lanes.clone_dir_name(_test_lanes._repo_root())
+    with monkeypatch.context() as m:  # 默认会话: 外层是 pytest.main
+        m.setattr(_tmp_bootstrap, "_INSTANCE_ROOT", clone / "pytest.main")
+        m.setattr(_tmp_bootstrap, "_ACTIVE_LANE", "pytest.main")
+        assert _nested_lane_arg("single") == f"{opt}=pytest.main.nested.single"
+        assert _nested_lane_arg("xdist") == f"{opt}=pytest.main.nested.xdist"
+    with monkeypatch.context() as m:  # 外层是排障 lane: 父 lane 前缀带上
+        m.setattr(_tmp_bootstrap, "_INSTANCE_ROOT", clone / "pytest.dbg.one")
+        m.setattr(_tmp_bootstrap, "_ACTIVE_LANE", "pytest.dbg.one")
+        assert _nested_lane_arg("single") == f"{opt}=pytest.dbg.one.nested.single"
+        assert _nested_lane_arg("xdist") == f"{opt}=pytest.dbg.one.nested.xdist"
+        m.setattr(_tmp_bootstrap, "_ACTIVE_LANE", "pytest.dbg.two")
+        assert _nested_lane_arg("single") == f"{opt}=pytest.dbg.two.nested.single", "两个排障会话各用各的嵌套 lane"
+    with monkeypatch.context() as m:  # 认不出外层: 退回默认 lane 前缀
         m.setattr(_tmp_bootstrap, "_INSTANCE_ROOT", None)
-        m.setattr(tempfile, "tempdir", str(tmp_path / "somewhere-else"))
-        assert _nested_tmp_dir_arg("single") == f"{opt}={hash8}.nested.single"
+        m.setattr(_tmp_bootstrap, "_ACTIVE_LANE", None)
+        assert _nested_lane_arg("single") == f"{opt}={_test_lanes.DEFAULT_LANE}.nested.single"
 
 
-def test_all_nested_pytest_spawns_pass_own_tmp_dir():
-    """守阵(a3)静态面: 每个嵌套 pytest spawn 真正执行的命令行都必须带排障参数(值经 _nested_tmp_dir_arg)。
+def test_all_nested_pytest_spawns_pass_own_lane():
+    """守阵(a3)静态面: 每个嵌套 pytest spawn 真正执行的命令行都必须带 `--aq-lane`(值经 _nested_lane_arg)。
 
-    固定实例目录下漏带即被外层会话的活属主以 rc=3 拦下, 嵌套 pytest 起不来。用 ast 而非全文子串, 并且顺着
+    漏带即撞外层 lane 锁被 rc=3 拦下, 嵌套 pytest 起不来。用 ast 而非全文子串, 并且顺着
     spawn 实际传的那个 `cmd` 变量去找它的列表定义 —— 只在别的列表里带参数不算数。
     """
     path = Path(__file__)
@@ -589,9 +597,9 @@ def test_all_nested_pytest_spawns_pass_own_tmp_dir():
         for cmd_list in lists:
             arg_calls = [
                 e for e in cmd_list.elts
-                if isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id == "_nested_tmp_dir_arg"
+                if isinstance(e, ast.Call) and isinstance(e.func, ast.Name) and e.func.id == "_nested_lane_arg"
             ]
-            assert arg_calls, f"嵌套 pytest 的命令行必须带 _nested_tmp_dir_arg(...)(line {cmd_list.lineno})"
+            assert arg_calls, f"嵌套 pytest 的命令行必须带 _nested_lane_arg(...)(line {cmd_list.lineno})"
             tag = arg_calls[0].args[0]
             assert isinstance(tag, ast.Constant) and isinstance(tag.value, str) and tag.value, "tag 必须是稳定的字面量"
             tags_seen.append(tag.value)

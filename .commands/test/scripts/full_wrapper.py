@@ -281,21 +281,41 @@ def _write_report(reason: str, rc: int, *, mode: str | None = None,
     (REPORTS_DIR / "last.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _effective_full_lane(pytest_rest: list[str] | None = None) -> str:
+    """本轮 test.full 生效 lane: 显式 --aq-lane > env AQ_TEST_LANE > 默认 pytest.full。
+
+    仅两者都缺席时默认 pytest.full(与手工 full / 闸门 test.full 共用一把锁, 保护
+    共享 .test-reports/); 计划 26-12-29-0020 D10/D11。
+    """
+    sys.path.insert(0, str(REPO_ROOT / "tests" / "unit"))
+    import _tmp_bootstrap as bootstrap  # noqa: E402
+    import _test_lanes as lanes  # noqa: E402
+    requested = bootstrap._requested_lane(list(pytest_rest or []))
+    if requested:
+        return lanes.validate_lane(requested)
+    env_lane = os.environ.get(bootstrap.AQ_TEST_LANE_ENV)
+    return lanes.validate_lane(env_lane) if env_lane else "pytest.full"
+
+
+def _full_lane_dir(pytest_rest: list[str] | None = None) -> Path:
+    """本仓本轮 lane 目录: `<base>/<slug>-<hash8>/<lane>`(从本仓 lane 找 cov, 不碰兄弟 clone)。"""
+    sys.path.insert(0, str(REPO_ROOT / "tests" / "unit"))
+    import _tmp_bootstrap as bootstrap  # noqa: E402
+    import _test_lanes as lanes  # noqa: E402
+    return Path(str(bootstrap._pick_root())) / lanes.clone_dir_name(REPO_ROOT) / _effective_full_lane(pytest_rest)
+
+
 def run_auto_collect(pytest_rest: list[str] | None = None) -> dict:
     """26-12-22-0138 D2: after a successful full+contexts round, refresh the map.
 
-    Looks up the merged coverage DB from THIS clone's bootstrap instance dir
-    ``<base>/<hash8>`` (or the requested ``--aq-tmp-dir`` dir), never from the
+    Looks up the merged coverage DB from THIS clone's lane dir
+    ``<base>/<slug>-<hash8>/<pytest.full | AQ_TEST_LANE | --aq-lane>``, never from the
     shared base where another clone's larger ``cov`` could be picked (same
-    discipline as S1: never set COVERAGE_FILE, read the instance dir only),
+    discipline as S1: never set COVERAGE_FILE, read the lane dir only),
     then calls the collector in ``--auto`` mode (fresh write, base -> HEAD,
     _guidance). Raises on any failure so the caller can fail the round.
     """
-    sys.path.insert(0, str(REPO_ROOT / "tests" / "unit"))
-    import _tmp_bootstrap as bootstrap  # noqa: E402  (lazy: only on auto-collect)
-    base = Path(str(bootstrap._pick_root()))
-    name = bootstrap._requested_dir_name(list(pytest_rest or [])) or bootstrap._repo_hash()
-    db = collector.discover_cov(str(base / name))
+    db = collector.discover_cov(str(_full_lane_dir(pytest_rest)))
     merged, stats = collector.auto_collect_map(
         db, str(REPO_ROOT), str(MAP_PATH), base_commit=_git(["rev-parse", "HEAD"]),
     )
@@ -411,8 +431,11 @@ def main(argv: list[str] | None = None) -> int:
     _clean_stale(REPORTS_DIR)
     cmd = ["uv", "run", "pytest", *target, "-q", *extra_pytest,
            *_report_args(REPORTS_DIR), *pytest_rest]
+    # 计划 26-12-29-0020 D10: 默认落 pytest.full(无 AQ_TEST_LANE 与显式 --aq-lane 时生效);
+    # 已有 lane 值时保留生效 lane, 不覆盖调用方指定。
+    pytest_env = {**os.environ, "AQ_TEST_LANE": _effective_full_lane(pytest_rest)}
     # ! 不捕获 stdout/stderr —— 5 分钟跑动期间保持流式输出; 结果从 junit/cov 落盘产物解析。
-    rc = subprocess.run(cmd, cwd=str(REPO_ROOT)).returncode
+    rc = subprocess.run(cmd, cwd=str(REPO_ROOT), env=pytest_env).returncode
     # 26-12-22-0138 D2/D5: full ⊇ collect. Only AFTER a clean full+contexts
     # round do we refresh the map (base -> HEAD, window reset). A collector
     # failure loud-fails the whole round (rc != 0) without writing the map or

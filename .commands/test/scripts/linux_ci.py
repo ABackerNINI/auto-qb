@@ -32,22 +32,17 @@
    pytest 前置 `export AUTO_QB_TESTBED=1`: 挂钟型性能基准(test_rebuild_benchmark_5000_seeds)
    按 testbed 档判 —— 容器 8 vCPU 配额与并行会话(16 worker)对挂钟的放大是合法调度非回归
    (2026-11-12 S2 双开实证: solo rebuild 中位 1.1ms, 双开偶发越开发机严格档 4.0ms)。
+   `TMPDIR` 指到 workdir 内带 `auto-qb-tests` 标记的路径(`$AQB_WORK/auto-qb-tests/pytest.main`)
+   并 `mkdir -p`: 自举(`tests/unit/_tmp_bootstrap.py`)按幂等口复用、不接管不加锁, 测试临时目录
+   随 workdir 的第 6 条 sweep_script `rm -rf` 一起清, 不再往容器系统 temp 新增实例目录。
 6. 下轮兜底清扫(R6): 开跑前扫 `/root/auto-qb-tests/` 下带 `.run-pid` 标记的 workdir,
    「内嵌 pid 已死(容器内 kill -0) + mtime 超龄(12h, 阈值以本脚本 SWEEP_AGE_SECONDS 为单点;
-   tests/unit/_tmp_bootstrap.py 已改为固定实例目录 + 自举时同步清空, 不再有年龄阈值可对齐)」
+   tests/unit/_tmp_bootstrap.py 已改为 clone+lane 自举, 容器内 TMPDIR 走 workdir 幂等复用)」
    **双条件缺一不可**, 只 rmtree 整个 workdir、不钻子树、不碰
    无标记目录、不越出该单根。标记**全程段在场**: 解包 exec 一开始就写(记解包 bash 自身
    pid, 不设 trap —— 被杀即死, kill -0 可判), run_script 随后覆盖为自身 pid 并设 EXIT
    trap 自清 —— 解包段/venv 准备段/pytest 段任一处被杀都有标记可回收(标记只挂在
    run_script 会漏解包段: 那段被杀时 workdir 无标记, sweep 永远不碰它)。
-7. 固定实例目录清扫(计划 26-12-19-0719, 起 pytest 之前跑): 容器每轮 workdir 路径都不同 ->
-   hash8 每轮不同, 固定实例目录退化成每轮在容器系统 temp 的 `auto-qb-tests/` 下新增一份、只增
-   不减。run_script 起 pytest 前另起一段**独立**清扫(instance_sweep_script): base 解析与自举
-   `_system_temp` 同口径(TMP -> TEMP -> /tmp, 不看 TMPDIR), 只动该 base 下带属主标记 `owner` 且
-   标记里 pid 已死(`/proc/<pid>` 不在 且 kill -0 失败)的条目, 整目录删; 无标记条目(旧名 / 杂项)
-   不碰, 判活拿不准一律跳过 —— 只会多留, 不会多删。符号链接条目一律跳过、删前规范化路径核一遍
-   仍在 base 之下(rm -rf 不许顺着链接删到 base 之外)。与第 6 条的 sweep_script 互不相干(后者只动
-   /root/auto-qb-tests, 被守卫钉死)。
 
 **代理透传(保留面, 计划 §04 S2 明示)**: 宿主代理变量里的回环主机改写成
 host.docker.internal(Docker Desktop 内建 DNS, 容器内免 --add-host, 2026-11-12 getent 实证),
@@ -60,7 +55,7 @@ host.docker.internal(Docker Desktop 内建 DNS, 容器内免 --add-host, 2026-11
 'D:/Program Files/Git/opt'), 必须前缀 `MSYS_NO_PATHCONV=1`。本脚本走 python subprocess
 argv 列表, 不经 MSYS 转换层, 不受影响 —— 该坑只伤手工排障, 别把手工复现的报错当成脚本 bug。
 
-守阵: `scripts/test_linux_ci.py`(红验: 拆掉排除清单任一项 / 内层 timeout / 双条件清扫即红)。
+守阵: `scripts/test_linux_ci.py`(红验: 拆掉排除清单任一项 / 内层 timeout / TMPDIR 落 workdir 带标记 / 双条件清扫即红)。
 """
 from __future__ import annotations
 
@@ -99,10 +94,8 @@ INNER_PYTEST_TIMEOUT = 1500
 #: 清扫 mtime 超龄阈值(秒), 12h 阈值以 linux_ci 自身为单点(tests/unit/_tmp_bootstrap.py 已无年龄阈值)
 SWEEP_AGE_SECONDS = int(12.0 * 3600)
 TIMEOUT_KILL_GRACE = 30  # 内层 timeout 到点后 SIGKILL 前的宽限
-#: 固定实例目录的 base 名与属主标记文件名: 与 tests/unit/_tmp_bootstrap.py 的 BOOTSTRAP_MARK / OWNER_MARK 同字面。
-#: 那个模块在 tests/ 下, 本包脚本不 import 它; 两边是否仍一致由 test_linux_ci.py 的文本对账守卫钉住。
-INSTANCE_BASE_NAME = "auto-qb-tests"
-INSTANCE_OWNER_MARK = "owner"
+#: 容器内 pytest 临时根(在 workdir 内且带 BOOTSTRAP_MARK, 自举幂等复用不接管不加锁, 随 workdir 清扫一起删)
+CONTAINER_TMPDIR_REL = "auto-qb-tests/pytest.main"
 
 # ---- 代理透传(保留面, 理由见模块 docstring) ----
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1", "[::1]")
@@ -130,8 +123,9 @@ def container_env(environ: dict[str, str] | None = None) -> list[tuple[str, str]
 
     - 代理变量照传, 但回环主机改写(否则容器拿它指自己, 走不出宿主代理)。
     - `no_proxy` / `NO_PROXY` 恒并入回环 —— 注了代理却不放行回环时, 回环端点用例集体假红。
-    - 宿主其余变量(含 TMPDIR)**一律不透传**: 容器内 TMPDIR 由 tests/unit/_tmp_bootstrap.py
-      在 pytest 进程内自举, 宿主值漏进去会触发外部 TMPDIR 警告吞值([WARN] 后忽略并接管, 不再是 rc=4)。
+    - 宿主其余变量(含 TMPDIR)**一律不透传**: 容器内 TMPDIR 由 run_script 指到 workdir 内带
+      `auto-qb-tests` 标记的路径, tests/unit/_tmp_bootstrap.py 幂等复用; 宿主值漏进去会触发
+      外部 TMPDIR 警告吞值([WARN] 后忽略并接管, 不再是 rc=4)。
     """
     env: dict[str, str] = dict(os.environ if environ is None else environ)
     pairs: list[tuple[str, str]] = [("LANG", "C.UTF-8")]
@@ -239,52 +233,6 @@ done
 exit 0"""
 
 
-def instance_sweep_script() -> str:
-    """固定实例目录清扫(容器侧, 独立于 sweep_script): 起 pytest 之前清掉上一轮留下、属主已死的实例目录。
-
-    容器每轮 workdir 路径都不同 -> hash8 每轮不同, 固定实例目录退化成每轮在系统 temp 的 auto-qb-tests/ 下新增
-    一份(计划 26-12-19-0719)。本段只动该 base 的**真实目录**一级条目(bash 的 `*/` 会匹配到指向目录的符号链接:
-    链接条目一律跳过, `rm -rf` 顺着它删就出了 base; 删之前再把路径规范化核一遍仍在 base 之下), 且必须同时满足:
-    带 `owner` 属主标记(没有标记的旧名条目 / 杂项不碰)、标记里的 pid 是纯数字、该 pid 已死(`/proc/<pid>` 不在
-    **且** `kill -0` 失败)。判活拿不准(标记里读不出 pid / kill -0 仍成功)一律跳过: 只会多留, 不会多删。
-    整段包在子壳里并以 exit 0 收尾: run_script 是 set -eu, 清扫出任何状况都不许挡本轮。
-    base 的解析与 tests/unit/_tmp_bootstrap.py::_system_temp 同口径: 只看 TMP -> TEMP -> /tmp, 不看 TMPDIR
-    (自举会先把外部 TMPDIR 当外部值忽略掉, 容器里若带 TMPDIR, 按它清扫就会在错的 base 下静默空转)。
-    """
-    return f"""(
-set -u
-base="${{TMP:-${{TEMP:-/tmp}}}}/{INSTANCE_BASE_NAME}"
-[ -d "$base" ] || exit 0
-base_real=$(realpath "$base" 2>/dev/null || readlink -f "$base" 2>/dev/null || true)
-[ -n "$base_real" ] || exit 0
-for d in "$base"/*/; do
-  d=${{d%/}}
-  [ -L "$d" ] && continue
-  [ -d "$d" ] || continue
-  mark="$d/{INSTANCE_OWNER_MARK}"
-  [ -f "$mark" ] || continue
-  pid=$(sed -n 's/^pid=\\([0-9][0-9]*\\)$/\\1/p' "$mark" 2>/dev/null | head -n 1 || true)
-  [ -n "$pid" ] || continue
-  if [ -d "/proc/$pid" ] || kill -0 "$pid" 2>/dev/null; then
-    echo "[linux-ci] 实例目录清扫跳过(属主仍活或判不准): $d (pid $pid)"
-    continue
-  fi
-  real=$(realpath "$d" 2>/dev/null || readlink -f "$d" 2>/dev/null || true)
-  case "$real/" in
-    "$base_real"/*) ;;
-    *) echo "[linux-ci] 实例目录清扫跳过(规范化后不在 base 之下): $d"; continue ;;
-  esac
-  if rm -rf "$d"; then
-    echo "[linux-ci] 清扫属主已死的实例目录: $d (pid $pid)"
-  else
-    echo "[linux-ci] 实例目录清扫失败(手动 docker exec rm -rf): $d"
-  fi
-done
-exit 0
-)
-"""
-
-
 def run_script(inner_timeout: int = INNER_PYTEST_TIMEOUT) -> str:
     """容器侧主脚本: venv 就绪(cp 模板 + export/pip delta) -> timeout 内层包裹全量 pytest。
 
@@ -298,8 +246,6 @@ def run_script(inner_timeout: int = INNER_PYTEST_TIMEOUT) -> str:
 mkdir -p "$AQB_WORK"
 printf '%s\\n' "$$" > "$AQB_WORK/.run-pid"
 trap 'rm -f "$AQB_WORK/.run-pid"' EXIT
-echo "[linux-ci] 阶段: 清扫容器系统 temp 下属主已死的固定实例目录(与 /root/auto-qb-tests 的 workdir 清扫互不相干)"
-{instance_sweep_script()}
 cd "$AQB_WORK/code" || {{ echo "[FAIL] workdir/code 不在(解包段未跑或被清)。NEXT: 重跑本 task(每轮先解包); 复现排查看上方 docker exec 输出。"; exit 24; }}
 echo "[linux-ci] 阶段: venv 就绪(cp 模板 + export/pip delta)"
 if [ ! -x .venv/bin/python ]; then
@@ -311,6 +257,8 @@ uv pip install -q --python .venv/bin/python -r "$AQB_WORK/delta-req.txt" || {{ e
 uv pip install -q --python .venv/bin/python -e . --no-deps || {{ echo "[FAIL] 项目 editable 补装失败(-e . --no-deps, hatchling 构建面)。NEXT: 看上方 uv 报错; 构建依赖拉不动按 R9 换源或手动开代理后重跑。"; exit 23; }}
 echo "[linux-ci] 阶段: 容器内 timeout {inner_timeout}s 包裹全量 pytest(内层先到, 干净退出)"
 export AUTO_QB_TESTBED=1  # 性能基准选 testbed 档(tests/unit/test_modules_p5.py::_perf_limit_key): 容器配额+并行会话的挂钟放大是合法调度, 非回归
+export TMPDIR="$AQB_WORK/{CONTAINER_TMPDIR_REL}"
+mkdir -p "$TMPDIR"
 rc=0
 timeout -k {TIMEOUT_KILL_GRACE} {inner_timeout} .venv/bin/python -m pytest tests -q || rc=$?
 exit $rc"""

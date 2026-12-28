@@ -9,6 +9,8 @@ src-cpp/tests/test_framework.hpp 的 make_temp_dir / ScopedTempDir,
 - test_cpp_unit_temp_dir_single_source: src-cpp/tests 下仅 test_framework.hpp 允许调用 temp_directory_path
 - test_temp_dir_helper_cross_process_uniqueness: 唯一助手须含 pid/序列/时钟/随机成分且 RAII 清理, 防止退化成固定名
 - test_scan_catches_fixed_temp_dir_regression: 合成源红验 —— 用例直接拼 temp_directory_path 即被点名, 框架路径豁免
+- test_cpp_and_gtm_temp_dir_helpers_honor_lane_env: 两侧 C++ 助手均取 temp_directory_path(),
+  且 cpp.test/gtm-cpp.test 经 _test_lanes.py exec 注入 TMPDIR/TEMP/TMP 到各自 lane
 """
 from __future__ import annotations
 
@@ -65,3 +67,25 @@ def test_scan_catches_fixed_temp_dir_regression(tmp_path):
     allowed = tmp_path / "test_framework.hpp"
     allowed.write_text('auto p = std::filesystem::temp_directory_path() / name;\n', encoding="utf-8")
     assert scan_cpp_temp_dirs(tmp_path, allowed) == [str(bad)]
+
+
+def test_cpp_and_gtm_temp_dir_helpers_honor_lane_env():
+    """C++ temp_directory_path() 认 TMP/TEMP/TMPDIR; 两入口须把它们指向本仓 lane, 不落系统 temp。"""
+    import sys
+
+    sys.path.insert(0, str(REPO / "scripts"))
+    import _test_lanes as lanes
+
+    gtm_helper = REPO / "tools" / "global-traffic-monitor-cpp" / "tests" / "test_3a_support.hpp"
+    assert "std::filesystem::temp_directory_path()" in FRAMEWORK.read_text(encoding="utf-8")
+    assert "std::filesystem::temp_directory_path()" in gtm_helper.read_text(encoding="utf-8")
+
+    lane_dir = REPO / "scripts" / "noop"  # 仅构造 env, 不建目录
+    env = lanes.env_for(lane_dir)
+    for key in ("TMPDIR", "TEMP", "TMP"):
+        assert env[key] == str(lane_dir), key
+
+    cpp_wrapper = (REPO / ".commands" / "cpp" / "scripts" / "cpp_test.py").read_text(encoding="utf-8")
+    gtm_wrapper = (REPO / ".commands" / "gtm-cpp" / "scripts" / "gtm_build.py").read_text(encoding="utf-8")
+    assert "scripts/_test_lanes.py" in cpp_wrapper and "exec --lane cpp.unit --" in cpp_wrapper
+    assert "scripts/_test_lanes.py" in gtm_wrapper and "exec --lane gtm.unit --" in gtm_wrapper

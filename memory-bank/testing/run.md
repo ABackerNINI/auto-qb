@@ -57,12 +57,13 @@
 - **关沙箱(应急面)**: 子进程无法自判沙箱, 不做代码级拦截; 关沙箱 = agent 侧 shell 显式关闭, 或用户侧 Settings → Permission Approval(`%USERPROFILE%\.trae-cn\permission\global.json`)关掉该工作区 shell 沙箱。
 - **同族坑**: 沙箱假红判据与复发史见 `kb.pit show sandbox-full-run`; 守护进程装机/换机/作业环境三类坑见 `kb.pit show host-forward-daemon`。
 
-## ⚠️ `TMPDIR` 由 pytest 进程内自举探测 —— 不要再手工加前缀
+## ⚠️ `TMPDIR` 按 clone 目录 + lane 自举 —— 不要再手工加前缀
 
 - **现在**: 前缀写法**已废止**(2026-11-02, 计划 26-11-02-0657) —— `TMPDIR` 不再由命令前缀设置, 改由
-  `tests/unit/_tmp_bootstrap.py` 在 pytest 进程内自举探测(单一配置点 `TMP_ROOT_CANDIDATES`, R→H→系统 temp,
-  实例根固定为 `<base>/<hash8>/`); 外部 TMPDIR 不含自举标记 → `[WARN]` 响亮警告后忽略其值、由自举接管
-  (不再 rc=4), 调用者**看不见也不用管**。
+  `scripts/_test_lanes.py` 单点(`tests/unit/_tmp_bootstrap.py` 薄封装)在 pytest 进程内自举探测
+  (单一配置点 `TMP_ROOT_CANDIDATES`, R→H→系统 temp), 落 `<base>/<slug>-<hash8>/<lane>/`;
+  一 run 一 lane 一把 `<clone>/.locks/<lane>.lock` 内核锁(非阻塞, 被占 rc=3), 跑前整删本 lane 重建;
+  外部 TMPDIR 不含自举标记 → `[WARN]` 响亮警告后忽略其值、由自举接管(不再 rc=4), 调用者**看不见也不用管**。
 - ⚠ 手工加 POSIX 前缀 `TMPDIR=… cmd` 在本 shell **不生效**(实测 rc=1), 别再这么写。
 - 完整判据与"治本解"见 `kb.pit show tmpdir`。
 

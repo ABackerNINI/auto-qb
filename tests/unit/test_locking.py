@@ -86,6 +86,13 @@ def test_lock_file_path_derives_from_state_file(tmp_path):
     # 无扩展名也加 .lock
     lock2 = SingleInstanceLock(str(tmp_path / "state"))
     assert lock2.lock_path.endswith("state.lock")
+    # 父目录含点(如 lane 目录 pytest.full/ 下的 state.json): 扩展名只能在文件名里找
+    dotted_parent = tmp_path / "pytest.full"
+    dotted_parent.mkdir()
+    lock3 = SingleInstanceLock(str(dotted_parent / "state"))
+    assert lock3.lock_path == str(dotted_parent / "state.lock")
+    lock4 = SingleInstanceLock(str(dotted_parent / "state.json"))
+    assert lock4.lock_path == str(dotted_parent / "state.lock")
     # 多点: foo.bar.json -> foo.bar.lock
     lock3 = SingleInstanceLock(str(tmp_path / "foo.bar.json"))
     assert lock3.lock_path.endswith("foo.bar.lock")

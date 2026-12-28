@@ -76,8 +76,12 @@ class SingleInstanceLock:
         # 例: 'auto-qb-data/state.json' -> 'auto-qb-data/state.lock' / 'state.json' -> 'state.lock'
         # 状态文件: 'auto-qb-data/state.json' (config.models 字段默认)
         sf = state_file or "auto-qb-data/state.json"
-        base, dot, ext = sf.rpartition(".")
-        self.lock_path = f"{base}.lock" if dot else f"{sf}.lock"
+        # 只在文件名里找扩展名: 父目录含点(如 lane 目录 pytest.full/ 下的 state)时,
+        # 对整个路径 rpartition(".") 会把父目录的点当扩展名, 派生出错误的锁路径。
+        parent, name = os.path.split(sf)
+        base, dot, ext = name.rpartition(".")
+        lock_name = f"{base}.lock" if dot else f"{name}.lock"
+        self.lock_path = os.path.join(parent, lock_name) if parent else lock_name
         self.meta_path = self.lock_path + ".meta.json"
         self._lock = open_file_lock(self.lock_path)
         self._held = False

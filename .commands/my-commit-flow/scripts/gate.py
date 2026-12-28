@@ -134,7 +134,8 @@ def run_gate_prerun(
     # 缓存属于命令: 这里只把强制旗标透传下去, 不判复用也不记账。
     if force:
         os.environ[FORCE_ENV] = "1"
-    ctx = {"root": root, "changed": present, "each_limit": cfg.get("each_limit", 99)}
+    ctx = {"root": root, "changed": present, "each_limit": cfg.get("each_limit", 99),
+           "gates": cfg["gates"]}
     timings: list[tuple[str, str, int, float]] = []
     t0 = time.monotonic()
     failures, manual, ran = run_gates(hits, ctx, timings=timings if show_timing else None)

@@ -2,7 +2,7 @@
 
 只测**纯函数与生成的脚本文本**: 真起容器跑全量属 `test.linux` 本体 —— 慢、要网, 不做守阵。
 生成面(bash 脚本)是纯文本, 文本断言即行为断言 —— 拆掉任一被钉面(排除清单项 / 内层 timeout /
-pid 标记 / 双条件清扫 / delta 路线 / 固定实例目录清扫)对应用例即红。容器网络纯函数(container_env / rewrite_proxy)
+pid 标记 / workdir 内带标记 TMPDIR / 双条件清扫 / delta 路线)对应用例即红。容器网络纯函数(container_env / rewrite_proxy)
 钉面沿用 2026-10-11 立的阵: 回环改写 + no_proxy 恒并回环(缺任一 => 回环端点用例假红)。
 
 跑法: python <包>/scripts/test_linux_ci.py  ·  uv run pytest .commands -q --no-cov (test.pkg 口径)
@@ -24,11 +24,9 @@ pid 标记 / 双条件清扫 / delta 路线 / 固定实例目录清扫)对应用
 - test_run_script_writes_and_clears_run_pid       .run-pid 开头写、记 bash $$、EXIT trap 自清(R6, 覆盖 venv 准备段)
 - test_run_script_uses_export_pip_delta_route     delta 走 export --no-hashes + uv pip install, 无 uv sync; 准备段失败 rc 20-24 各带 [FAIL]+NEXT
 - test_run_script_copies_template_venv            首建 cp -a 模板 venv, 不全建(S1 拍板 R4)
-- test_sweep_double_condition_and_bounded_root    清扫 = pid 死 + mtime 超龄双条件, 值钉 12h(linux_ci 单点, 字面强钉; _tmp_bootstrap 已无年龄阈值可对齐), 只动 /root/auto-qb-tests/
-- test_instance_sweep_removes_only_dead_owner_instance_dirs    实例目录清扫只删「带 owner 标记且 pid 已死」的条目; 无标记 / 读不出 pid / 仍活或判不准一律跳过; base 解析同 _system_temp(TMP->TEMP->/tmp, 不看 TMPDIR); 不碰 /root/auto-qb-tests; 符号链接条目跳过、删前规范化路径核仍在 base 之下
-- test_run_script_sweeps_instance_dirs_before_anything_else     run_script 内嵌该清扫, 顺序: run-pid 标记 -> 清扫 -> venv 拷贝 -> pytest
-- test_workdir_sweep_untouched_by_instance_sweep               既有 sweep_script 原样(只动 workdir 单根、看 mtime 年龄); 实例清扫不看年龄、只看属主死活
-- test_instance_sweep_names_match_bootstrap_module             base 名 / 属主标记名与 tests/unit/_tmp_bootstrap.py 常量文本对账
+- test_sweep_double_condition_and_bounded_root    清扫 = pid 死 + mtime 超龄双条件, 值钉 12h(linux_ci 单点, 字面强钉), 只动 /root/auto-qb-tests/
+- test_run_script_tmpdir_inside_workdir_with_bootstrap_mark    pytest 前把 TMPDIR 指到 $AQB_WORK 内带 auto-qb-tests 标记的路径并 mkdir -p, 不越出 /root/auto-qb-tests, 自举幂等复用
+- test_instance_sweep_retired                     旧 instance_sweep_script 与属主标记清扫彻底退役, run_script 只留 workdir 的 sweep_script 统一 rm -rf
 - test_engine_timeout_pinned_1800                 config.toml 的 test.linux 引擎 timeout 钉 1800(防回退 900)
 - test_ensure_docker_local_engine_ok_leaves_env_alone      本机引擎可达: 不设 DOCKER_HOST, 健康路径零输出
 - test_ensure_docker_falls_back_to_remote_and_prints       未设 DOCKER_HOST + 本机不可达: 自动回落默认宿主机并打回落行
@@ -226,81 +224,41 @@ def test_sweep_double_condition_and_bounded_root() -> None:
     root = linux_ci.TESTS_ROOT
     assert f'root="{root}"' in script and "$root" in script, "清扫只动 /root/auto-qb-tests/ 面"
     assert script.count('rm -rf "$d"') == 1, "只 rmtree 整个 workdir, 不钻子树"
-    # 阈值强钉: 常量注入再核对自身是同义反复, 阈值漂离 12h 须红。12h 自此以 linux_ci 自身为单点
-    # (tests/unit/_tmp_bootstrap.py 已改为固定实例目录 + 自举时同步清空, 不再有年龄阈值可对齐)。
+    # 阈值强钉: 常量注入再核对自身是同义反复, 阈值漂离 12h 须红。12h 自此以 linux_ci 自身为单点。
     assert linux_ci.SWEEP_AGE_SECONDS == 12 * 3600, \
         "清扫 mtime 阈值钉 12h(linux_ci 单点; 与头注宣称口径一致)"
 
 
-# ---- 固定实例目录清扫(起 pytest 前; 独立于上面的 R6 workdir 清扫) ----
+# ---- 容器内 TMPDIR 落 workdir(起 pytest 前; 随 workdir 的 sweep_script 一起清) ----
 
 
-def test_instance_sweep_removes_only_dead_owner_instance_dirs() -> None:
-    script = linux_ci.instance_sweep_script()
-    # 只动容器系统 temp 下的固定实例目录 base(与 tests/unit/_tmp_bootstrap.py::_system_temp 同口径: TMP -> TEMP -> /tmp,
-    # 不看 TMPDIR —— 自举会把外部 TMPDIR 当外部值忽略掉), 不碰 workdir 根
-    assert 'base="${TMP:-${TEMP:-/tmp}}/' + linux_ci.INSTANCE_BASE_NAME + '"' in script, \
-        "清扫根 = 容器系统 temp 下的固定实例目录 base, 解析顺序同 _system_temp"
-    assert "TMPDIR" not in script, "不看 TMPDIR: 自举先清掉外部 TMPDIR, 按它清扫会在错的 base 下静默空转"
-    assert linux_ci.TESTS_ROOT not in script, "与 workdir 清扫互不相干: 不得出现 /root/auto-qb-tests"
-    # 无属主标记的条目(旧名 / 杂项)绝不碰
-    assert f'mark="$d/{linux_ci.INSTANCE_OWNER_MARK}"' in script and '[ -f "$mark" ] || continue' in script, \
-        "没有 owner 属主标记的条目不碰"
-    assert "sed -n 's/^pid=\\([0-9][0-9]*\\)$/\\1/p' \"$mark\"" in script, "pid 只认 pid=<纯数字> 整行"
-    assert '[ -n "$pid" ] || continue' in script, "标记里读不出纯数字 pid: 拿不准, 跳过"
-    # 判活拿不准一律跳过: /proc 在 或 kill -0 成功, 任一说活就跳过(只会多留, 不会多删)
-    assert 'if [ -d "/proc/$pid" ] || kill -0 "$pid" 2>/dev/null; then' in script, "双探针取宽: 任一说活即跳过"
-    skip = script.index('echo "[linux-ci] 实例目录清扫跳过')
-    assert script.index("kill -0") < skip < script.index('rm -rf "$d"'), "顺序: 判活 -> 跳过行 -> 才许删"
-    assert skip < script.index("continue", skip) < script.index('rm -rf "$d"'), "跳过行之后紧跟 continue, 不落到 rm -rf"
-    assert script.count('rm -rf "$d"') == 1, "只整目录删命中的条目, 不钻子树"
-    # F22: bash 的 */ 会匹配到指向目录的符号链接, rm -rf 顺着它删就出了 base -> 链接条目一律跳过, 只删真实目录;
-    #      删之前把路径规范化核一遍仍在 base 之下, 核不了(realpath / readlink 都不可用)就整段不删
-    assert script.index('[ -L "$d" ] && continue') < script.index('[ -d "$d" ] || continue') \
-        < script.index('[ -f "$mark" ] || continue'), "先拒符号链接、再认真实目录, 之后才看属主标记"
-    assert 'base_real=$(realpath "$base"' in script and '[ -n "$base_real" ] || exit 0' in script, \
-        "base 先规范化; 规范化不了就整段空转, 不带病核边界"
-    assert 'real=$(realpath "$d"' in script and 'case "$real/" in' in script and '"$base_real"/*) ;;' in script
-    assert script.index('case "$real/" in') < script.index('rm -rf "$d"'), "边界核对在删除之前"
-    assert 'realpath "$d" 2>/dev/null || readlink -f "$d" 2>/dev/null || true' in script, \
-        "规范化失败的条目 real 为空, 落到 *) 分支跳过"
-    # 整段是子壳 + exit 0: run_script 是 set -eu, 清扫出任何状况都不许挡本轮
-    assert script.startswith("(\n") and script.rstrip().endswith("\nexit 0\n)"), "包在子壳里并以 exit 0 收尾"
-    assert "[FAIL]" not in script, "清扫失败只打 [linux-ci] 行, 不混进准备段的 [FAIL] 计数"
-
-
-def test_run_script_sweeps_instance_dirs_before_anything_else() -> None:
+def test_run_script_tmpdir_inside_workdir_with_bootstrap_mark() -> None:
     script = linux_ci.run_script()
-    assert linux_ci.instance_sweep_script().rstrip() in script, \
-        "run_script 必须内嵌 instance_sweep_script(不与 sweep_script 混写)"
-    first_rm = script.index('rm -rf "$d"')
-    assert script.index('trap \'rm -f "$AQB_WORK/.run-pid"\' EXIT') < first_rm, "先落 run-pid 标记与 trap, 再清扫"
-    assert first_rm < script.index('cp -a "$AQB_VENV/."'), "清扫先于 venv 拷贝(先把盘腾出来)"
-    assert first_rm < script.index(".venv/bin/python -m pytest"), "清扫必须先于 pytest: 本轮自举之前把死属主目录清掉"
-    assert script.count('rm -rf "$d"') == 1, "清扫段只嵌入一次"
+    rel = linux_ci.CONTAINER_TMPDIR_REL
+    assert rel.startswith("auto-qb-tests/"), "路径必须含自举识别标记 auto-qb-tests"
+    assert ".." not in rel and not rel.startswith("/"), "相对路径, 不许越出 workdir"
+    assert f'export TMPDIR="$AQB_WORK/{rel}"' in script, "pytest 前把 TMPDIR 指到 workdir 内带标记路径"
+    assert 'mkdir -p "$TMPDIR"' in script, "目录先建好, 自举按幂等口复用不加锁"
+    assert script.index('export TMPDIR="$AQB_WORK/' + rel + '"') < script.index(
+        ".venv/bin/python -m pytest"
+    ), "TMPDIR 必须先于 pytest 设置"
+    assert script.count("export TMPDIR=") == 1, "TMPDIR 单点设置, 不许再指到容器系统 temp"
+    assert linux_ci.TESTS_ROOT not in script, "TMPDIR 落在 $AQB_WORK 之下, 不越出 /root/auto-qb-tests"
+    assert "$AQB_WORK" in script and script.index('mkdir -p "$AQB_WORK"') < script.index(
+        'mkdir -p "$TMPDIR"'
+    ), "workdir 先就绪再建其内 TMPDIR"
 
 
-def test_workdir_sweep_untouched_by_instance_sweep() -> None:
-    """既有 sweep_script 被钉死只动 /root/auto-qb-tests(见上); 实例目录清扫另起一段, 两边判据互不渗透。"""
+def test_instance_sweep_retired() -> None:
+    """旧按属主标记清扫容器系统 temp 的逻辑彻底退场: 临时目录随 workdir sweep_script rm -rf 一起清。"""
+    assert not hasattr(linux_ci, "instance_sweep_script"), "instance_sweep_script 已删"
+    assert not hasattr(linux_ci, "INSTANCE_BASE_NAME") and not hasattr(linux_ci, "INSTANCE_OWNER_MARK")
+    script = linux_ci.run_script()
+    assert 'rm -rf "$d"' not in script and "/proc/" not in script and '"owner"' not in script, \
+        "run_script 不再做属主判活/实例目录清扫, 只由 workdir sweep_script 统一删"
     workdir_sweep = linux_ci.sweep_script(linux_ci.SWEEP_AGE_SECONDS)
-    assert 'root="/root/auto-qb-tests"' in workdir_sweep and "kill -0" in workdir_sweep, "workdir 清扫仍是原样"
-    assert "/tmp" not in workdir_sweep and linux_ci.INSTANCE_OWNER_MARK not in workdir_sweep, \
-        "workdir 清扫不认实例目录的 base, 也不认它的属主标记"
-    instance_sweep = linux_ci.instance_sweep_script()
-    assert "mtime" not in instance_sweep and "stat -c" not in instance_sweep and ".run-pid" not in instance_sweep, \
-        "实例目录清扫不看年龄、不认 workdir 标记, 只看属主死活"
-
-
-def test_instance_sweep_names_match_bootstrap_module() -> None:
-    """文本对账: base 名与属主标记名必须与 tests/unit/_tmp_bootstrap.py 的常量同字面(那边改名这边必须跟, 否则清扫
-    永远扫不到东西 —— 不报错, 只是静默失效)。"""
-    src = (Path(linux_ci.__file__).resolve().parents[3] / "tests" / "unit" /
-           "_tmp_bootstrap.py").read_text(encoding="utf-8")
-    mark = re.search(r'^BOOTSTRAP_MARK\s*=\s*"([^"]+)"', src, re.MULTILINE)
-    owner = re.search(r'^OWNER_MARK\s*=\s*"([^"]+)"', src, re.MULTILINE)
-    assert mark and owner, "_tmp_bootstrap.py 里找不到 BOOTSTRAP_MARK / OWNER_MARK 的字面定义"
-    assert linux_ci.INSTANCE_BASE_NAME == mark.group(1), "base 名漂移: 清扫会扫错目录"
-    assert linux_ci.INSTANCE_OWNER_MARK == owner.group(1), "属主标记名漂移: 清扫会把所有实例目录当成无标记而不碰"
+    assert 'root="/root/auto-qb-tests"' in workdir_sweep and "kill -0" in workdir_sweep, \
+        "workdir 双条件清扫原样保留"
 
 
 # ---- 引擎面 ----

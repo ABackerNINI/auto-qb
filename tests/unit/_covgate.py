@@ -21,7 +21,7 @@ worker 因 `COVERAGE_FILE` 落实例根, 汇总时在仓库根 glob 不到 -> `T
 ## 幂等
 
 `bootstrap` 与 `apply` 各只执行一次: `tests/conftest.py` 与 `tests/unit/conftest.py` 都会调;
-双跑 `apply` 会重复设阈值(无害但语义不纯), 双跑 `bootstrap` 会撞自己持有的写重型锁 -> rc=3。
+双跑 `apply` 会重复设阈值(无害但语义不纯), `bootstrap` 自身进程内幂等、不会重复抢 lane 锁。
 `apply` 用模块级 `_APPLIED` 哨兵; bootstrap 的幂等在 `_tmp_bootstrap.bootstrap()` 内(进程内哨兵)。
 """
 from __future__ import annotations

@@ -182,8 +182,8 @@ def _temp_roots() -> List[str]:
     """临时目录根集合(取所有可能的来源, 避免不同机器上 gettempdir 不一致)
 
     !不能固化成模块级常量(2026-11-02 串行 `-n 0` 的 12 条假阳性): `tests/conftest.py` 先
-    `import sidefx`、后跑 `_tmp_bootstrap.bootstrap()` 把 `TMPDIR` 切到实例根
-    (`<系统temp>\\auto-qb-tests\\<实例>`)。导入时求值只拿到切换前的系统 temp ⇒ 实例根内的
+    `import sidefx`、后跑 `_tmp_bootstrap.bootstrap()` 把 `TMPDIR` 切到 lane 目录
+    (`<base>\\<slug>-<hash8>\\<lane>`)。导入时求值只拿到切换前的系统 temp ⇒ lane 目录内的
     删除/建链全被判"临时目录外"(xdist worker 导入时 TMPDIR 已就位, 所以只有串行暴露)。
     改为首次判定时求值 + 按 `_roots_signature()` 失效: 每条路径多几次 env 读取, 不重复 realpath。
     """

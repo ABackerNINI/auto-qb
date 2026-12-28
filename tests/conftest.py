@@ -6,12 +6,13 @@
 (启动期加载面, controller 也会加载)承担五件事:
 
 1. 把 `tests/unit` 注入 `sys.path`(共享模块 `_tmp_bootstrap` / `_covgate` 与既有 support 模块都在那);
-2. 模块级 `_tmp_bootstrap.bootstrap()` 一次(实例目录 + 写重型锁; 自身进程内幂等, `tests/unit/conftest.py`
-   里也会调, 不会建出第二个实例目录);
+2. 模块级 `_tmp_bootstrap.bootstrap()` 一次(lane 内核锁 + 整删重建本 lane 目录; 自身进程内幂等,
+   `tests/unit/conftest.py` 里也会调, 不会建出第二个目录);
 3. `pytest_configure` 调 `_covgate.apply(config)`(retarget + 平台阈值; 单点在 `_covgate`, 幂等);
-4. `pytest_addoption` 注册排障参数 `--aq-tmp-dir`(计划 26-12-19-0719 D22): 只为让 pytest 认这个参数,
-   取值由 `_tmp_bootstrap` 在模块导入期直接从 argv 读; `pytest_configure` 再把 pytest 认到的取值与实际生效的
-   实例目录名对账(`_tmp_bootstrap.debug_dir_mismatch`), 不一致直接 `UsageError`(rc=4)。
+4. `pytest_addoption` 注册 `--aq-lane`(计划 26-12-29-0020 D10): 只为让 pytest 认这个参数,
+   取值由 `_tmp_bootstrap` 在模块导入期直接从 argv 读(优先级 CLI > env `AQ_TEST_LANE` > `pytest.main`);
+   `pytest_configure` 再把 pytest 认到的 lane 与实际生效的 lane 对账(`_tmp_bootstrap.debug_dir_mismatch`),
+   不一致直接 `UsageError`(rc=4)。
 5. `pytest_configure` 末尾调 `_tmp_bootstrap.replay_warnings()`: 把自举期的非致命告警(`[WARN]` 行)重放到
    stderr —— pytest 加载 conftest(自举就跑在这段里)期间开着全局捕获, 那时写到 stderr 的会被吞(2026-12-21
    s4-verify 实测), 这一刻捕获已挂起。
@@ -47,27 +48,27 @@ _tmp_bootstrap.bootstrap()
 
 
 def pytest_addoption(parser):
-    """注册排障参数 `--aq-tmp-dir`(计划 26-12-19-0719 D22): 把本轮测试实例目录指到 base 下的另一个目录。
+    """注册 `--aq-lane`(计划 26-12-29-0020 D10): 指定本轮 pytest 使用的 lane 名。
 
-    取值不在这里消费: 实例目录的自举发生在本文件模块导入期(早于 pytest 解析命令行), `_tmp_bootstrap` 直接从
-    argv 读, 形态校验与接管规则都在它那边(形态不对 rc=4 拒绝启动, 被占 rc=3)。参数名单点取模块常量。
+    取值不在这里消费: lane 自举发生在本文件模块导入期(早于 pytest 解析命令行), `_tmp_bootstrap` 直接从
+    argv 读; lane 名校验与锁规则在 `scripts/_test_lanes.py`(非法名 rc=4, 锁被占 rc=3)。参数名单点取模块常量。
     只在本文件注册一次: 目录形参 `pytest tests` 下只有本文件是启动期加载面; `tests/unit/conftest.py`
     不重复注册(两处都注册 pytest 会报 option names already added)。
     """
     parser.addoption(
-        _tmp_bootstrap.AQ_TMP_DIR_OPTION,
+        _tmp_bootstrap.AQ_LANE_OPTION,
         action="store",
         default=None,
-        help="仅排障用: 把测试实例目录指到 <base>/<自己的 hash8>.<后缀>(形态校验与接管规则见 tests/unit/_tmp_bootstrap.py)",
+        help="本轮 pytest 的 lane 名(<pytest|cpp|gtm|e2e>.<段>[.<段>...], 默认 pytest.main; 见 scripts/_test_lanes.py)",
     )
 
 
 def pytest_configure(config):
-    mismatch = _tmp_bootstrap.debug_dir_mismatch(config.getoption("aq_tmp_dir"))
+    mismatch = _tmp_bootstrap.debug_dir_mismatch(config.getoption("aq_lane"))
     if mismatch:
-        # 选 UsageError 而不是 [WARN]: 排障参数是「本轮必须用这个目录」的显式指令, 经 PYTEST_ADDOPTS / ini addopts
-        # 给出时自举看不见(它只读 argv), 只警告一声就落回默认目录, 等于带着一条被忽略的指令跑完一整轮 ——
-        # 默认目录被占时还会提示用户去用他其实已经给了的参数。pytest 的用法错误出口正是 rc=4, 与形态不对同码。
+        # 选 UsageError 而不是 [WARN]: --aq-lane 是「本轮必须用这个 lane」的显式指令, 经 PYTEST_ADDOPTS / ini addopts
+        # 给出时自举看不见(它只读 argv), 只警告一声就落回默认 lane, 等于带着一条被忽略的指令跑完一整轮 ——
+        # 默认 lane 被占时还会报 rc=3。pytest 的用法错误出口正是 rc=4, 与非法 lane 名同码。
         raise pytest.UsageError(mismatch)
     _covgate.apply(config)
     # 自举期的非致命告警([WARN])在加载 conftest 期间被 pytest 的全局捕获吞了; 这一刻捕获已挂起, 重放到真正的 stderr。

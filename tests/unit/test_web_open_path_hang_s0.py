@@ -49,7 +49,7 @@ def _diag_probe(tmp_path, monkeypatch, enabled):
     """装配诊断开关 + faulthandler spy, 退出时还原日志/看门狗全局态。
 
     spy 刻意不调用真实 faulthandler: 只验 arm/cancel 契约, 不在测试进程里留下 15s 真定时器。
-    dump 落点重定向到 tmp_path —— 不手设 TMPDIR(自举守卫见 _tmp_bootstrap)。
+    dump 落点重定向到 tmp_path —— 不手设 TMPDIR(lane 自举见 _tmp_bootstrap / _test_lanes)。
     """
     root = logging.getLogger("auto_qb")
     old_handlers = tuple(root.handlers)

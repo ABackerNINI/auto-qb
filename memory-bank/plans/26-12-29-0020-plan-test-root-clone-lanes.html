@@ -7,9 +7,9 @@
 <title>测试临时根按 clone 目录 + lane 重构：可读命名、单锁整删、闸门并行</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="test-root-clone-lanes">
-<meta name="doc-status" content="Open">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-29-0020">
-<meta name="doc-updated" content="26-12-29-0020">
+<meta name="doc-updated" content="26-12-29-0203">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-29-0020-test-root-clone-lanes.yaml, memory-bank/issues/26-12-28-0703-feat-gate-pytest-isolated-subdirs.html">
 <meta name="doc-see" content="memory-bank/plans/26-12-19-0719-plan-test-tmp-root-reap.html, memory-bank/tasks/26-12-28-0641-test-commit-gate-instance-lock.yaml">
 <style>
@@ -76,7 +76,7 @@
 <h1>测试临时根按 clone 目录 + lane 重构：可读命名、单锁整删、闸门并行</h1>
 <p class="lede">本篇只回答: 怎么把测试临时根从「每 clone 固定单目录 + 属主标记/接管锁/改名暂存」改成「每 clone 一个可读子目录 + 目录内按 lane 分目录、跑前整删本 lane、一 run 一把内核锁」，并一并落地 issue 26-12-28-0703（提交闸门 pytest 并行子目录）；逐条修订计划 26-12-19-0719 的 R10 D19–D24。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-29-0020 · <b>doc-updated</b> 26-12-29-0020 · <b>doc-status</b> Open · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-29-0020 · <b>doc-updated</b> 26-12-29-0203 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令「上一轮对测试目录的更改不够彻底，初步想法是将单个 clone 的所有测试文件/目录放测试根目录下一个子目录中，下一轮跑前清理将此目录完整删除再跑」+ grilling 三轮（Q1–Q12 全部拍板，见 §06）+ 只读核对计划 26-12-19-0719（R10 D19–D24）、issue 26-12-28-0703、<code>tests/unit/_tmp_bootstrap.py</code>、<code>tests/conftest.py</code>、<code>_pipeline.py</code>、<code>full_wrapper.py</code>、<code>linux_ci.py</code> 与本机 <code>R:\Temp\auto-qb-tests</code> 现场。
 </div>
 

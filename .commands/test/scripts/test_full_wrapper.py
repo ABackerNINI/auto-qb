@@ -58,7 +58,9 @@
 - test_main_full_systemexit_from_collector_loud_fails: collector 抛 SystemExit 也报红 rc=1 (D5)
 - test_main_full_auto_collect_skipped_when_pytest_fails: pytest 失败轮不刷新映射/前移 base (rc==0 守卫)
 - test_collector_auto_collect_map_pytest_gate: auto_collect_map/write_map_atomic 的 pytest 门面覆盖(base 前移/他平台保留/_guidance/原子写/空 cov fail-closed)
-- test_run_auto_collect_uses_clone_instance_dir: discover_cov 收到本仓 <base>/<hash8> 或 --aq-tmp-dir, 非共享 base (F1 回归)
+- test_run_auto_collect_uses_clone_lane_dir: discover_cov 收到本仓 <base>/<slug>-<hash8>/<lane>(默认 pytest.full, 或生效 AQ_TEST_LANE / 显式 --aq-lane), 非共享 base (F1 回归 + 计划 26-12-29-0020 D10)
+- test_main_defaults_to_pytest_full_lane_env: 无 AQ_TEST_LANE 与显式 --aq-lane 时子进程 env 设 pytest.full, 已有 lane 值则保留
+- test_effective_full_lane_validates_lane: _effective_full_lane 对 env/CLI lane 做 rc=4 形态校验防 '../' 越界(评审 r2 F15)
 
 ## 26-12-22-0138 s3 去掉 --reason 必填 (D7)
 - test_main_runs_without_reason: 无参直接执行, last.json reason 自动填机器决策来源
@@ -612,16 +614,24 @@ def test_main_full_auto_collect_skipped_when_pytest_fails(monkeypatch, tmp_path)
     assert probe.reports == [("stale-collection", 7)]
 
 
-def test_run_auto_collect_uses_clone_instance_dir(monkeypatch, tmp_path) -> None:
-    """F1: discover_cov 必须收到本仓 <base>/<hash8>(或 --aq-tmp-dir), 不是共享 base。"""
+def test_run_auto_collect_uses_clone_lane_dir(monkeypatch, tmp_path) -> None:
+    """F1 + 计划 26-12-29-0020 D10: discover_cov 必须收到本仓
+    `<base>/<slug>-<hash8>/<lane>`(默认 pytest.full, 或生效 AQ_TEST_LANE / 显式 --aq-lane),
+    不再使用旧 `_requested_dir_name` / `--aq-tmp-dir`。"""
+    import _test_lanes as lanes
+
     fake_bootstrap = SimpleNamespace(
         _pick_root=lambda: tmp_path / "base",
-        _repo_hash=lambda: "deadbeef",
-        _requested_dir_name=lambda argv: next(
-            (a.split("=", 1)[1] for a in argv if a.startswith("--aq-tmp-dir=")), None
+        AQ_TEST_LANE_ENV="AQ_TEST_LANE",
+        _requested_lane=lambda argv: next(
+            (a.split("=", 1)[1] if a.startswith("--aq-lane=") else
+             argv[i + 1] if a == "--aq-lane" and i + 1 < len(argv) else None
+             for i, a in enumerate(argv) if a == "--aq-lane" or a.startswith("--aq-lane=")), None
         ),
     )
     monkeypatch.setitem(sys.modules, "_tmp_bootstrap", fake_bootstrap)
+    monkeypatch.delenv("AQ_TEST_LANE", raising=False)
+    base = tmp_path / "base" / lanes.clone_dir_name(w.REPO_ROOT)
     seen: list[str] = []
     monkeypatch.setattr(collector, "discover_cov", lambda root: seen.append(root) or "cov.db")
     monkeypatch.setattr(collector, "auto_collect_map",
@@ -629,9 +639,41 @@ def test_run_auto_collect_uses_clone_instance_dir(monkeypatch, tmp_path) -> None
     monkeypatch.setattr(collector, "write_map_atomic", lambda mp, data: None)
     monkeypatch.setattr(w, "_git", lambda args: "head")
     w.run_auto_collect([])
-    assert seen == [str(tmp_path / "base" / "deadbeef")], seen
+    assert seen == [str(base / "pytest.full")], seen
     w.run_auto_collect(["--aq-tmp-dir=deadbeef.diag"])
-    assert seen[-1] == str(tmp_path / "base" / "deadbeef.diag"), seen
+    assert seen[-1] == str(base / "pytest.full"), "旧 --aq-tmp-dir 已退役, 不得影响 lane"
+    monkeypatch.setenv("AQ_TEST_LANE", "pytest.gate.2-0")
+    w.run_auto_collect([])
+    assert seen[-1] == str(base / "pytest.gate.2-0"), seen
+    w.run_auto_collect(["--aq-lane=pytest.dbg.one"])
+    assert seen[-1] == str(base / "pytest.dbg.one"), "显式 --aq-lane 优先于 env"
+
+
+def test_main_defaults_to_pytest_full_lane_env(monkeypatch, tmp_path) -> None:
+    """计划 26-12-29-0020 D10: 默认落 pytest.full; 已有 AQ_TEST_LANE / --aq-lane 时保留生效 lane。"""
+    probe = _MainProbe(monkeypatch, tmp_path)
+    monkeypatch.delenv("AQ_TEST_LANE", raising=False)
+    assert w.main([]) == 0
+    assert probe.calls[0][1]["env"]["AQ_TEST_LANE"] == "pytest.full"
+    monkeypatch.setenv("AQ_TEST_LANE", "pytest.gate.2-0")
+    assert w.main([]) == 0
+    assert probe.calls[1][1]["env"]["AQ_TEST_LANE"] == "pytest.gate.2-0"
+    assert w.main(["--aq-lane=pytest.dbg.one"]) == 0
+    assert probe.calls[2][1]["env"]["AQ_TEST_LANE"] == "pytest.dbg.one"
+    assert probe.calls[2][0][-1] == "--aq-lane=pytest.dbg.one"
+
+
+def test_effective_full_lane_validates_lane(monkeypatch) -> None:
+    """评审 r2 F15: _effective_full_lane 拼 cov 路径前须经 lanes.validate_lane rc=4 防 '../' 越界。"""
+    monkeypatch.delenv("AQ_TEST_LANE", raising=False)
+    assert w._effective_full_lane([]) == "pytest.full"
+    monkeypatch.setenv("AQ_TEST_LANE", "../../other")
+    with pytest.raises(SystemExit) as caught:
+        w._effective_full_lane([])
+    assert caught.value.code == 4
+    with pytest.raises(SystemExit) as caught_cli:
+        w._effective_full_lane(["--aq-lane=bad/../lane"])
+    assert caught_cli.value.code == 4
 
 
 def test_collector_auto_collect_map_pytest_gate(tmp_path) -> None:
