@@ -116,10 +116,7 @@ int main(int argc, char** argv) {
     CHECK(auto_qb::config_runtime::validate_config(normalized).empty());
 
     // load_config_file: missing file, malformed YAML, blank segments stripping, HTTPS base_url.
-    const auto base = std::filesystem::temp_directory_path() / "auto_qb_test_config";
-    std::error_code ec;
-    std::filesystem::remove_all(base, ec);
-    std::filesystem::create_directories(base);
+    const auto_qb::test::ScopedTempDir base("auto_qb_test_config");
     auto missing = auto_qb::config_runtime::load_config_file((base / "missing.yml").string());
     CHECK(missing.config == nullptr);
     CHECK(!missing.errors.empty());
@@ -749,6 +746,5 @@ int main(int argc, char** argv) {
             "未知键"));
     }
 
-    std::filesystem::remove_all(base, ec);
     return auto_qb::test::finish("config_validation");
 }

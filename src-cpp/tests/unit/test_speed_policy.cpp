@@ -894,10 +894,7 @@ void test_hot_reload_atomic_and_traffic_sampling_independent() {
 
     // A real traffic monitor continues accepting samples while speed is stopped
     // and while invalid/valid hot reloads are applied. Speed never controls it.
-    const auto dir = std::filesystem::temp_directory_path() / "auto_qb_speed_traffic_independent";
-    std::error_code ec;
-    std::filesystem::remove_all(dir, ec);
-    std::filesystem::create_directories(dir);
+    const auto_qb::test::ScopedTempDir dir("auto_qb_speed_traffic_independent");
 
     auto traffic_config = std::make_shared<ConfigView>();
     auto traffic_runtime = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
@@ -942,15 +939,10 @@ void test_hot_reload_atomic_and_traffic_sampling_independent() {
     const auto third = monitor->sample(1008.0, third_state);
     CHECK(third.status == auto_qb::traffic_monitor::SampleStatus::Accepted);
     CHECK_EQ(monitor->samples().size(), std::size_t(3));
-
-    std::filesystem::remove_all(dir, ec);
 }
 
 void test_config_yaml_parse_and_validation() {
-    const auto dir = std::filesystem::temp_directory_path() / "auto_qb_speed_config";
-    std::error_code ec;
-    std::filesystem::remove_all(dir, ec);
-    std::filesystem::create_directories(dir);
+    const auto_qb::test::ScopedTempDir dir("auto_qb_speed_config");
     const auto path = dir / "speed.yml";
     {
         std::ofstream out(path);
@@ -1044,8 +1036,6 @@ config:
         nlohmann::json::parse(R"({"config":{"traffic_source":{"enabled":true,"provider":"traffic_monitor","refresh_interval":"60s"}}})"));
     CHECK(has_error(missing_dat, "dat_path"));
 
-    std::error_code remove_ec;
-    std::filesystem::remove_all(dir, remove_ec);
 }
 
 }  // namespace

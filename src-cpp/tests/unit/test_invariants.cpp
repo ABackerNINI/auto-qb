@@ -88,11 +88,7 @@ void test_conservative_defaults() {
 }
 
 void test_state_write_idempotence_and_corrupt_load_preserves_files() {
-    const auto base =
-        std::filesystem::temp_directory_path() / "auto_qb_invariant_state";
-    std::error_code ec;
-    std::filesystem::remove_all(base, ec);
-    std::filesystem::create_directories(base);
+    const auto_qb::test::ScopedTempDir base("auto_qb_invariant_state");
 
     const auto state_file = base / "state.json";
     const auto shard_dir = std::filesystem::path(state_file.string() + ".d");
@@ -128,15 +124,10 @@ void test_state_write_idempotence_and_corrupt_load_preserves_files() {
     // Failed load must not repair/overwrite the manifest or shards.
     CHECK_EQ(auto_qb::platform::read_text_file(manifest_path), std::string("{broken-json"));
     CHECK_EQ(auto_qb::platform::read_text_file(rules_path), rules_before);
-
-    std::filesystem::remove_all(base, ec);
 }
 
 void test_unsafe_shard_path_does_not_escape_state_dir() {
-    const auto base =
-        std::filesystem::temp_directory_path() / "auto_qb_invariant_path";
-    std::error_code ec;
-    std::filesystem::remove_all(base, ec);
+    const auto_qb::test::ScopedTempDir base("auto_qb_invariant_path");
     const auto shard_dir = base / "state.json.d";
     std::filesystem::create_directories(shard_dir);
     write_text(shard_dir / "manifest.json",
@@ -152,16 +143,10 @@ void test_unsafe_shard_path_does_not_escape_state_dir() {
     CHECK(!ledger.load(&error));
     CHECK(error.find("invalid shard") != std::string::npos);
     CHECK(!std::filesystem::exists(base / "evil.json"));
-
-    std::filesystem::remove_all(base, ec);
 }
 
 void test_runtime_exception_and_state_save_failure_keep_tick_semantics() {
-    const auto base =
-        std::filesystem::temp_directory_path() / "auto_qb_invariant_runtime";
-    std::error_code ec;
-    std::filesystem::remove_all(base, ec);
-    std::filesystem::create_directories(base);
+    const auto_qb::test::ScopedTempDir base("auto_qb_invariant_runtime");
 
     // A regular file at the parent of state.json.d makes atomic shard writes
     // fail.  The original task exception must still propagate and the tick is
@@ -186,16 +171,10 @@ void test_runtime_exception_and_state_save_failure_keep_tick_semantics() {
     CHECK(propagated);
     CHECK_EQ(runtime.ticks(), 1);
     CHECK_EQ(qb.calls, 1);
-
-    std::filesystem::remove_all(base, ec);
 }
 
 void test_state_load_rejects_invalid_legacy_and_shard_contracts() {
-    const auto root =
-        std::filesystem::temp_directory_path() / "auto_qb_invariant_state_contracts";
-    std::error_code ec;
-    std::filesystem::remove_all(root, ec);
-    std::filesystem::create_directories(root);
+    const auto_qb::test::ScopedTempDir root("auto_qb_invariant_state_contracts");
 
     struct Case {
         std::string name;
@@ -252,8 +231,6 @@ void test_state_load_rejects_invalid_legacy_and_shard_contracts() {
         CHECK(!std::filesystem::exists(shard_dir / "rules.v2.json") ||
               item.name == "shard_not_object");
     }
-
-    std::filesystem::remove_all(root, ec);
 }
 
 void test_write_actions_skip_empty_inputs_before_network_or_store() {

@@ -15,10 +15,7 @@ int main(int argc, char** argv) {
     }
     using auto_qb::platform::Json;
     using auto_qb::state_ledger::StateLedger;
-    const auto base = std::filesystem::temp_directory_path() / "auto_qb_test_state";
-    std::error_code ec;
-    std::filesystem::remove_all(base, ec);
-    std::filesystem::create_directories(base);
+    const auto_qb::test::ScopedTempDir base("auto_qb_test_state");
 
     // 1) Golden v5 fixture round-trip.
     {
@@ -157,6 +154,5 @@ int main(int argc, char** argv) {
         CHECK(threw);
     }
 
-    std::filesystem::remove_all(base, ec);
     return auto_qb::test::finish("state_ledger");
 }

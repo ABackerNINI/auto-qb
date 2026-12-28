@@ -159,11 +159,8 @@ int main() {
     // ledger keys remain untouched.
     {
         namespace fs = std::filesystem;
-        const fs::path root =
-            fs::temp_directory_path() / "auto-qb-transfer-ledger-rollback";
+        const auto_qb::test::ScopedTempDir root("auto-qb-transfer-ledger-rollback");
         std::error_code ec;
-        fs::remove_all(root, ec);
-        fs::create_directories(root, ec);
 
         {
             const fs::path blocker = root / "state-file-is-not-dir";
@@ -236,7 +233,6 @@ int main() {
             CHECK(ledger->data()["other"]["enabled"].get<bool>());
         }
 
-        fs::remove_all(root, ec);
     }
 
     return auto_qb::test::finish("assembly");

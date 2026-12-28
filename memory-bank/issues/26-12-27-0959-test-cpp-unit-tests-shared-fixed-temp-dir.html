@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-27-0959-cpp-unit-tests-shared-fixed-temp-dir.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="C++ 单测共用固定临时目录且开头就 remove_all: 同机两个 ctest 实例并行会互删状态">
 <meta name="issue-summary" content="test_invariants.cpp 等用例把状态写到 TEMP 下固定名字的目录, 进入用例先 remove_all; 粗数 C++ 单测里不带唯一化的 temp_directory_path 用法有 26 处. 多克隆并行各跑一份 ctest 时会互删对方状态, 并行 16 个实例时复现 ledger.load 与 read_text_file 断言失败">
 <style>
@@ -85,14 +85,14 @@
 <body>
 <div class="sheet">
 
-<div class="kicker">计划外问题（未修）· test</div>
+<div class="kicker">计划外问题（已修）· test</div>
 <h1>C++ 单测共用固定临时目录且开头就 remove_all: 同机两个 ctest 实例并行会互删状态</h1>
 <p class="lede">test_invariants.cpp 等用例把状态写到 TEMP 下固定名字的目录, 进入用例先 remove_all; 粗数 C++ 单测里不带唯一化的 temp_directory_path 用法有 26 处. 多克隆并行各跑一份 ctest 时会互删对方状态, 并行 16 个实例时复现 ledger.load 与 read_text_file 断言失败</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-27-0959-test-cpp-unit-tests-shared-fixed-temp-dir</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-27 09:59</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -159,11 +159,14 @@ src-cpp/tests/unit/*.cpp 命中 26 处</code></pre>
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-27 09:59 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-28 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-28 09:48 — 已消失。C++ ctest 全绿，并行压力复现（16 个 <code>test_invariants.exe</code> 实例、8 类受影响单测各双实例并行）全部通过。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：采纳候选 A。在 <code>src-cpp/tests/test_framework.hpp</code> 增加 <code>make_temp_dir</code>（目录名混入进程号、进程内单调序列、<code>steady_clock</code> 与 <code>random_device</code>）和 RAII <code>ScopedTempDir</code>（析构清理）；将 <code>src-cpp/tests/unit/</code> 下全部 26 处 <code>temp_directory_path()</code> 迁移到框架单点，移除用例开头的无条件 <code>remove_all</code> 与结尾手清；新增守阵 <code>tests/unit/test_cpp_temp_dir_isolation.py</code> 防止固定目录回归。</p>
+  <p>验证方式：<code>cpp.configure</code> → <code>cpp.build</code> → <code>cpp.test</code>、守阵单测、多实例并行复现与 <code>test.full</code>；全绿（见 kb.baseline）。与建议修法一致，无改道。</p>
+  <p>评审发现×修复对照（r1，引文校验 3/3 通过）：F1/F4 <code>make_temp_dir</code> 改用排他 <code>create_directory</code>（碰撞换 nonce 重试），POSIX 建后立即 <code>chmod 0700</code>，杜绝预占目录/符号链接静默复用与凭据文件可读；F2 同源修复，消除 POSIX 下 <code>test_platform</code> 的 0700 权限断言必红；F3 新增 <code>TempDirRegistry</code> 进程退出兜底清理，覆盖 <code>write_temp_config</code> / <code>persistence_test_dir</code> / <code>fresh_dir</code> 等返回裸路径的助手。修复后 <code>cpp.build</code>、<code>cpp.test</code>、守阵单测与并行复现全绿。</p>
 </section>
 
 <footer>

@@ -198,8 +198,7 @@ private:
 };
 
 std::string write_temp_config(const std::string& name, const std::string& body) {
-    const auto dir = std::filesystem::temp_directory_path() / "auto_qb_app_web_test";
-    std::filesystem::create_directories(dir);
+    const auto dir = auto_qb::test::make_temp_dir("auto_qb_app_web_test");
     const auto path = dir / name;
     std::ofstream out(path, std::ios::binary);
     out << body;
@@ -604,15 +603,7 @@ int persistence_test_port() {
 }
 
 fs::path persistence_test_dir() {
-    static std::atomic<unsigned> sequence{0};
-    const auto dir =
-        std::filesystem::temp_directory_path() /
-        ("auto-qb-persistence-" +
-         std::to_string(
-             std::chrono::steady_clock::now().time_since_epoch().count()) +
-         "-" + std::to_string(sequence.fetch_add(1)));
-    std::filesystem::create_directories(dir);
-    return dir;
+    return auto_qb::test::make_temp_dir("auto_qb_persistence");
 }
 
 void write_persistence_file(const fs::path& path, const std::string& body) {

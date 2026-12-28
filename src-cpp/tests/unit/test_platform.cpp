@@ -130,9 +130,7 @@ int main() {
         CHECK_EQ(after_throw.load(), 1);
     }
 
-    const auto base = std::filesystem::temp_directory_path() / "auto_qb_test_platform";
-    std::error_code ec;
-    std::filesystem::remove_all(base, ec);
+    const auto_qb::test::ScopedTempDir base("auto_qb_test_platform");
     const auto path = base / "atomic.txt";
     auto_qb::platform::atomic_write_file(path, "hello-atomic");
     CHECK_EQ(auto_qb::platform::read_text_file(path), std::string("hello-atomic"));
@@ -328,6 +326,5 @@ int main() {
 
     auto_qb::platform::init_logging("info");
     auto_qb::platform::init_logging("info");
-    std::filesystem::remove_all(base, ec);
     return auto_qb::test::finish("platform");
 }

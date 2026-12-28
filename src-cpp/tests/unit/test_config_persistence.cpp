@@ -15,11 +15,7 @@ int main() {
     using auto_qb::config_runtime::write_config_document;
     using auto_qb::platform::Json;
 
-    const auto base =
-        std::filesystem::temp_directory_path() / "auto_qb_config_persistence_coverage";
-    std::error_code ec;
-    std::filesystem::remove_all(base, ec);
-    std::filesystem::create_directories(base);
+    const auto_qb::test::ScopedTempDir base("auto_qb_config_persistence_coverage");
 
     // Deep merge: nested objects merge, arrays/scalars replace, null deletes.
     Json old = Json::parse(R"({
@@ -173,6 +169,5 @@ int main() {
     CHECK_EQ(write_io_failure.error_code, std::string("config_write_failed"));
     CHECK(write_io_failure.http_status == 500);
 
-    std::filesystem::remove_all(base, ec);
     return auto_qb::test::failures() == 0 ? 0 : 1;
 }

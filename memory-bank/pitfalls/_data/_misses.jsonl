@@ -118,3 +118,4 @@
 {"query": "pytest_cache 目录拒绝访问 删除失败 acl", "class": "ops", "time": "2026-12-27T06:22:57+08:00"}
 {"query": "test.full 指纹复用 掩盖 全库扫描 守卫 假绿", "class": "testing", "time": "2026-12-27T08:20:26+08:00"}
 {"query": "ctest 假红 探针 超预算 抖动 冷构建 复跑", "class": "testing", "time": "2026-12-27T08:20:26+08:00"}
+{"query": "临时目录 固定路径 并行", "class": "testing", "time": "2026-12-28T09:38:30+08:00"}

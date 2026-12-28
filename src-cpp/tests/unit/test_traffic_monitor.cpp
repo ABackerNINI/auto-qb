@@ -41,10 +41,7 @@ std::shared_ptr<ConfigView> make_config(bool enabled, int multiplier = 2, double
 }
 
 std::filesystem::path fresh_dir(const std::string& name) {
-    const auto dir = std::filesystem::temp_directory_path() / ("auto_qb_test_traffic_" + name);
-    std::error_code ec;
-    std::filesystem::remove_all(dir, ec);
-    return dir;
+    return auto_qb::test::make_temp_dir("auto_qb_test_traffic_" + name);
 }
 
 void write_text(const std::filesystem::path& path, const std::string& text) {

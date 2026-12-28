@@ -53,10 +53,7 @@ std::shared_ptr<auto_qb::contracts::ConfigView> make_config(double sync_interval
 
 int main() {
     using Clock = std::chrono::steady_clock;
-    const auto base = std::filesystem::temp_directory_path() / "auto_qb_test_runtime";
-    std::error_code ec;
-    std::filesystem::remove_all(base, ec);
-    std::filesystem::create_directories(base);
+    const auto_qb::test::ScopedTempDir base("auto_qb_test_runtime");
 
     // Injectable clock: first tick saves + syncs; periods gate subsequent sync/state work.
     {
@@ -184,6 +181,5 @@ int main() {
         CHECK(elapsed < std::chrono::seconds(2));
     }
 
-    std::filesystem::remove_all(base, ec);
     return auto_qb::test::finish("runtime");
 }

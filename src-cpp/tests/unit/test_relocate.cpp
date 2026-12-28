@@ -1385,10 +1385,8 @@ void test_retry_cancel_guards() {
 }
 
 void test_local_fs_names_and_early_guards() {
-    const auto base = std::filesystem::temp_directory_path() / "auto_qb_relocate_fs_coverage";
+    const auto_qb::test::ScopedTempDir base("auto_qb_relocate_fs_coverage");
     std::error_code ec;
-    std::filesystem::remove_all(base, ec);
-    std::filesystem::create_directories(base);
 
     auto path = [&](const std::string& name) {
         return (base / name).string();

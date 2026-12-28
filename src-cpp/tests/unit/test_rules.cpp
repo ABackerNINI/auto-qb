@@ -1257,9 +1257,7 @@ int main() {
 
     // ---------- L. F9 freespace thresholds / missing path / invalid amount ----------
     {
-        const auto base = std::filesystem::temp_directory_path() / "auto_qb_rules_freespace_test";
-        std::error_code ec;
-        std::filesystem::create_directories(base, ec);
+        const auto_qb::test::ScopedTempDir base("auto_qb_rules_freespace_test");
         auto fs_rule = [&](const std::string& name, const std::string& path, const std::string& amount) {
             RuleView r = rule_with_tag(name, "on_torrent_added", name + "-hit");
             r.conditions = leaf("freespace");
@@ -1293,7 +1291,6 @@ int main() {
                 if (!tr->conditions.empty()) CHECK(tr->conditions[0].error);
             }
         }
-        std::filesystem::remove_all(base, ec);
     }
 
     // ---------- M. F10 hr condition modes / invalid mode / tracker missing ----------

@@ -200,10 +200,7 @@ void write_file(const std::filesystem::path& path, std::size_t bytes) {
 }  // namespace
 
 int main() {
-    std::error_code ec;
-    const auto temp_root = std::filesystem::temp_directory_path() / "auto_qb_test_grouping";
-    std::filesystem::remove_all(temp_root, ec);
-    std::filesystem::create_directories(temp_root);
+    const auto_qb::test::ScopedTempDir temp_root("auto_qb_test_grouping");
 
     // ---------- A. Key normalization, membership, size mismatch ----------
     {
@@ -1099,6 +1096,5 @@ int main() {
         CHECK_EQ(save_writes.actual_writes(), static_cast<std::size_t>(0));
     }
 
-    std::filesystem::remove_all(temp_root, ec);
     return auto_qb::test::finish("grouping");
 }

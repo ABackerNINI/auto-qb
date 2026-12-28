@@ -528,12 +528,9 @@ bool has_golden_error(const std::vector<std::string>& errors, const std::string&
 struct GoldenNegativeFixture {
     std::filesystem::path root;
 
-    explicit GoldenNegativeFixture(const std::filesystem::path& source) {
-        root = std::filesystem::temp_directory_path() /
-               ("auto-qb-golden-negative-" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+    explicit GoldenNegativeFixture(const std::filesystem::path& source)
+        : root(auto_qb::test::make_temp_dir("auto-qb-golden-negative")) {
         std::error_code error;
-        std::filesystem::remove_all(root, error);
-        std::filesystem::create_directories(root, error);
         std::filesystem::copy(source, root,
                               std::filesystem::copy_options::recursive |
                                   std::filesystem::copy_options::overwrite_existing,

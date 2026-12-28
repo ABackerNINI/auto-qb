@@ -20,11 +20,7 @@
 namespace {
 
 void test_speed_curve_ledger_adapter() {
-    const auto root =
-        std::filesystem::temp_directory_path() / "auto_qb_speed_curve_ledger_smoke";
-    std::error_code ec;
-    std::filesystem::remove_all(root, ec);
-    std::filesystem::create_directories(root);
+    const auto_qb::test::ScopedTempDir root("auto_qb_speed_curve_ledger_smoke");
     const auto state_file = root / "speed-state.json";
     const auto curve_file = state_file.string() + ".d/curve.v2.json";
 
@@ -98,8 +94,6 @@ void test_speed_curve_ledger_adapter() {
         CHECK(!errors.empty());
         CHECK(malformed.days.empty());
     }
-
-    std::filesystem::remove_all(root, ec);
 }
 
 }  // namespace
@@ -138,10 +132,7 @@ int main() {
     CHECK(port > 0);
     std::thread thread([&] { server.listen_after_bind(); });
 
-    const auto root = std::filesystem::temp_directory_path() / "auto_qb_cli_smoke";
-    std::error_code ec;
-    std::filesystem::remove_all(root, ec);
-    std::filesystem::create_directories(root);
+    const auto_qb::test::ScopedTempDir root("auto_qb_cli_smoke");
     const auto config_path = root / "config.yml";
     const auto state_path = root / "state.json";
     {
@@ -304,6 +295,5 @@ int main() {
 
     server.stop();
     thread.join();
-    std::filesystem::remove_all(root, ec);
     return auto_qb::test::finish("cli_smoke");
 }

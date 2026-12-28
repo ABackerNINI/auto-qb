@@ -2319,12 +2319,7 @@ void test_state_gzip_mount_requires_same_body() {
 void test_log_err_schema_preview_and_static_files() {
     namespace fs = std::filesystem;
 
-    const fs::path temp_root =
-        fs::temp_directory_path() /
-        ("auto-qb-webui-parity-" +
-         std::to_string(
-             std::chrono::steady_clock::now().time_since_epoch().count()));
-    fs::create_directories(temp_root);
+    const auto_qb::test::ScopedTempDir temp_root("auto-qb-webui-parity");
     const fs::path log_path = temp_root / "auto-qb.log";
     {
         std::ofstream out(log_path, std::ios::binary | std::ios::trunc);
@@ -2890,8 +2885,6 @@ void test_log_err_schema_preview_and_static_files() {
     const auto missing_static = request(*missing_web, "GET", "/anything");
     CHECK_EQ(missing_static.status, 404);
 
-    std::error_code remove_error;
-    fs::remove_all(temp_root, remove_error);
 }
 
 void test_readonly_parity_routes() {

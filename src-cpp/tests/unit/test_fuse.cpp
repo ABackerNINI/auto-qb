@@ -772,10 +772,7 @@ void test_config_validation_and_hot_reload_rollback() {
 }
 
 void test_config_yaml_parse() {
-    const auto dir = std::filesystem::temp_directory_path() / "auto_qb_fuse_config_parse";
-    std::error_code ec;
-    std::filesystem::remove_all(dir, ec);
-    std::filesystem::create_directories(dir);
+    const auto_qb::test::ScopedTempDir dir("auto_qb_fuse_config_parse");
     const auto path = dir / "config.yml";
     {
         std::ofstream out(path);
@@ -803,10 +800,8 @@ void test_config_yaml_parse() {
 }
 
 void test_ledger_state_slice_roundtrip() {
-    const auto dir = std::filesystem::temp_directory_path() / "auto_qb_fuse_ledger";
+    const auto_qb::test::ScopedTempDir dir("auto_qb_fuse_ledger");
     std::error_code ec;
-    std::filesystem::remove_all(dir, ec);
-    std::filesystem::create_directories(dir);
     const auto state_file = dir / "state.json";
 
     {
@@ -888,11 +883,8 @@ void test_ledger_state_slice_roundtrip() {
     // When there was no previous download_fuse key, a failed first save must
     // remove the partially inserted in-memory key instead of leaving it.
     {
-        const auto fresh_dir =
-            std::filesystem::temp_directory_path() / "auto_qb_fuse_ledger_fresh";
+        const auto_qb::test::ScopedTempDir fresh_dir("auto_qb_fuse_ledger_fresh");
         std::error_code ec;
-        std::filesystem::remove_all(fresh_dir, ec);
-        std::filesystem::create_directories(fresh_dir);
         const auto fresh_file = fresh_dir / "state.json";
         auto_qb::state_ledger::StateLedger fresh_ledger(fresh_file);
         std::string load_error;

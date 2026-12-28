@@ -45,11 +45,8 @@ std::string base64_decode(const std::string& in) {
 
 struct TempDir {
     std::filesystem::path path;
-    explicit TempDir(const std::string& name) {
-        path = std::filesystem::temp_directory_path() / ("auto_qb_hr_" + name + "_" +
-                                                         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
-        std::filesystem::create_directories(path);
-    }
+    explicit TempDir(const std::string& name)
+        : path(auto_qb::test::make_temp_dir("auto_qb_hr_" + name)) {}
     ~TempDir() { std::error_code ec; std::filesystem::remove_all(path, ec); }
 };
 
