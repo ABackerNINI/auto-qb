@@ -3563,6 +3563,13 @@ struct CountingCommandPort final : auto_qb::contracts::WebCommandPort {
         const std::string&) const override {
         return {};
     }
+
+    bool cancel(const std::string&,
+                const std::string& = {},
+                const std::string& = {},
+                int = 504) override {
+        return false;
+    }
 };
 
 void test_traffic_transfer_errlog_routes() {
@@ -4433,6 +4440,70 @@ void test_python_route_manifest_coverage() {
     CHECK_EQ(setter_seen.size(), 3U);
 }
 
+void test_command_queue_cancel_race_and_bounded_receipts() {
+    auto_qb::webui::CommandQueue queue(100.0);
+
+    // Queued cancel + late drain: receipt stays failed/timeout/504 (F24).
+    const std::string queued =
+        queue.submit("create_category", {{"name", "Queued"}}, 100.0);
+    CHECK(queue.cancel(queued, "command timed out waiting for main loop",
+                       "command_timeout", 504));
+    auto receipt = queue.result_for(queued);
+    CHECK_EQ(receipt.status, std::string("failed"));
+    CHECK_EQ(receipt.result.value("error_code", ""),
+             std::string("command_timeout"));
+    CHECK_EQ(receipt.result.value("http_status", 0), 504);
+    queue.complete(queued, {{"created", "Queued"}}, "", 101.0);
+    receipt = queue.result_for(queued);
+    CHECK_EQ(receipt.status, std::string("failed"));
+    CHECK_EQ(receipt.result.value("error_code", ""),
+             std::string("command_timeout"));
+    CHECK_EQ(receipt.result.value("http_status", 0), 504);
+    CHECK(!queue.take_pending().has_value());
+
+    // In-flight cancel must not discard the real completion (F17/F22).
+    const std::string inflight =
+        queue.submit("create_category", {{"name", "Running"}}, 102.0);
+    const auto taken = queue.take_pending();
+    CHECK(taken.has_value());
+    CHECK_EQ(taken->id, inflight);
+    CHECK(!queue.cancel(inflight, "command timed out waiting for main loop",
+                        "command_timeout", 504));
+    CHECK_EQ(queue.result_for(inflight).status, std::string("queued"));
+    queue.complete(inflight, {{"created", "Running"}}, "", 103.0);
+    receipt = queue.result_for(inflight);
+    CHECK_EQ(receipt.status, std::string("completed"));
+    CHECK_EQ(receipt.result.value("created", ""), std::string("Running"));
+
+    // A distinct cancel reason keeps its own error code and HTTP status (F23).
+    const std::string wake_failed =
+        queue.submit("create_category", {{"name", "Wake"}}, 104.0);
+    CHECK(queue.cancel(wake_failed, "main loop wake failed",
+                       "command_bridge_unavailable", 503));
+    receipt = queue.result_for(wake_failed);
+    CHECK_EQ(receipt.status, std::string("failed"));
+    CHECK_EQ(receipt.result.value("error_code", ""),
+             std::string("command_bridge_unavailable"));
+    CHECK_EQ(receipt.result.value("http_status", 0), 503);
+
+    // Condition-variable wait returns promptly on terminal receipts (F19).
+    CHECK(queue.wait_for(
+        inflight,
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(50),
+        receipt));
+    CHECK_EQ(receipt.status, std::string("completed"));
+
+    // Receipts are bounded under sustained submissions while fresh receipts
+    // remain available (F18).
+    for (int i = 0; i < 600; ++i) {
+        queue.submit("ping", auto_qb::contracts::WebJson::object(), 200.0 + i);
+    }
+    CHECK_EQ(queue.result_for(queued).status, std::string("pending"));
+    const std::string fresh =
+        queue.submit("ping", auto_qb::contracts::WebJson::object(), 900.0);
+    CHECK_EQ(queue.result_for(fresh).status, std::string("queued"));
+}
+
 }  // namespace
 
 int main() {
@@ -4458,5 +4529,6 @@ int main() {
     test_traffic_transfer_errlog_routes();
     test_parse_int64_sign_and_bounds();
     test_python_route_manifest_coverage();
+    test_command_queue_cancel_race_and_bounded_receipts();
     return auto_qb::test::finish("webui");
 }

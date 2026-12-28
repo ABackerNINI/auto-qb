@@ -35,6 +35,9 @@ public:
     void apply_set_upload_limit(const std::vector<contracts::TorrentId>& ids,
                                 std::int64_t bytes_per_second) override;
     void apply_add_category(const std::string& category) override;
+    void apply_set_category_path(const std::string& category, const std::string& path);
+    void apply_remove_categories(const std::vector<std::string>& names);
+    void apply_add_tags(const std::vector<std::string>& tags);
     void apply_delete_tags(const std::vector<std::string>& tags) override;
     void apply_remove(const std::vector<contracts::TorrentId>& ids) override;
     void clear();

@@ -43,6 +43,7 @@
 #include "auto_qb/version.hpp"
 #include "auto_qb/webui/module.hpp"
 #include "auto_qb/write_actions/write_actions.hpp"
+#include "web_routes.hpp"
 
 namespace auto_qb::app {
 
@@ -795,63 +796,6 @@ private:
     }
 };
 
-contracts::WebJson torrent_to_web_json(const contracts::Torrent& torrent) {
-    contracts::WebJson item;
-    item["id"] = torrent.id;
-    item["hash"] = torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
-    item["hash_v1"] = torrent.hash_v1;
-    item["hash_v2"] = torrent.hash_v2;
-    item["name"] = torrent.name;
-    item["save_path"] = torrent.save_path;
-    item["content_path"] = torrent.content_path;
-    item["root_path"] = torrent.root_path;
-    item["category"] = torrent.category;
-    item["comment"] = torrent.comment;
-    item["created_by"] = torrent.created_by;
-    item["state"] = torrent.state;
-    item["tracker"] = torrent.tracker;
-    item["size"] = torrent.size;
-    item["total_size"] = torrent.total_size;
-    item["total_wasted"] = torrent.total_wasted;
-    item["amount_left"] = torrent.amount_left;
-    item["downloaded"] = torrent.downloaded;
-    item["uploaded"] = torrent.uploaded;
-    item["download_speed"] = torrent.download_speed;
-    item["dl_limit"] = torrent.dl_limit;
-    item["up_limit"] = torrent.up_limit;
-    item["added_on"] = torrent.added_on;
-    item["completion_on"] = torrent.completion_on;
-    item["seeding_time"] = torrent.seeding_time;
-    item["eta"] = torrent.eta;
-    item["progress"] = torrent.progress;
-    item["ratio"] = torrent.ratio;
-    item["ratio_limit"] = torrent.ratio_limit;
-    item["seeding_time_limit"] = torrent.seeding_time_limit;
-    item["availability"] = torrent.availability;
-    item["priority"] = torrent.priority;
-    item["num_seeds"] = torrent.num_seeds;
-    item["num_complete"] = torrent.num_complete;
-    item["connections_count"] = torrent.connections_count;
-    item["connections_limit"] = torrent.connections_limit;
-    item["pieces_have"] = torrent.pieces_have;
-    item["pieces_num"] = torrent.pieces_num;
-    item["piece_size"] = torrent.piece_size;
-    item["trackers_count"] = torrent.trackers_count;
-    item["auto_tmm"] = torrent.auto_tmm;
-    item["seq_dl"] = torrent.seq_dl;
-    item["super_seeding"] = torrent.super_seeding;
-    item["force_start"] = torrent.force_start;
-    item["private"] = torrent.is_private;
-    item["has_metadata"] = torrent.has_metadata;
-    item["has_tracker_error"] = torrent.has_tracker_error;
-    item["has_tracker_warning"] = torrent.has_tracker_warning;
-
-    contracts::WebJson tags = contracts::WebJson::array();
-    for (const std::string& tag : torrent.tags) tags.push_back(tag);
-    item["tags"] = std::move(tags);
-    return item;
-}
-
 // groups of one store snapshot: by non-empty category, std::map byte order,
 // members in snapshot (id ascending) order.
 contracts::WebJson snapshot_groups(const contracts::Snapshot& records) {
@@ -1056,6 +1000,63 @@ void restore_restart_sections(
 
 }  // namespace
 
+contracts::WebJson torrent_to_web_json(const contracts::Torrent& torrent) {
+    contracts::WebJson item;
+    item["id"] = torrent.id;
+    item["hash"] = torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
+    item["hash_v1"] = torrent.hash_v1;
+    item["hash_v2"] = torrent.hash_v2;
+    item["name"] = torrent.name;
+    item["save_path"] = torrent.save_path;
+    item["content_path"] = torrent.content_path;
+    item["root_path"] = torrent.root_path;
+    item["category"] = torrent.category;
+    item["comment"] = torrent.comment;
+    item["created_by"] = torrent.created_by;
+    item["state"] = torrent.state;
+    item["tracker"] = torrent.tracker;
+    item["size"] = torrent.size;
+    item["total_size"] = torrent.total_size;
+    item["total_wasted"] = torrent.total_wasted;
+    item["amount_left"] = torrent.amount_left;
+    item["downloaded"] = torrent.downloaded;
+    item["uploaded"] = torrent.uploaded;
+    item["download_speed"] = torrent.download_speed;
+    item["dl_limit"] = torrent.dl_limit;
+    item["up_limit"] = torrent.up_limit;
+    item["added_on"] = torrent.added_on;
+    item["completion_on"] = torrent.completion_on;
+    item["seeding_time"] = torrent.seeding_time;
+    item["eta"] = torrent.eta;
+    item["progress"] = torrent.progress;
+    item["ratio"] = torrent.ratio;
+    item["ratio_limit"] = torrent.ratio_limit;
+    item["seeding_time_limit"] = torrent.seeding_time_limit;
+    item["availability"] = torrent.availability;
+    item["priority"] = torrent.priority;
+    item["num_seeds"] = torrent.num_seeds;
+    item["num_complete"] = torrent.num_complete;
+    item["connections_count"] = torrent.connections_count;
+    item["connections_limit"] = torrent.connections_limit;
+    item["pieces_have"] = torrent.pieces_have;
+    item["pieces_num"] = torrent.pieces_num;
+    item["piece_size"] = torrent.piece_size;
+    item["trackers_count"] = torrent.trackers_count;
+    item["auto_tmm"] = torrent.auto_tmm;
+    item["seq_dl"] = torrent.seq_dl;
+    item["super_seeding"] = torrent.super_seeding;
+    item["force_start"] = torrent.force_start;
+    item["private"] = torrent.is_private;
+    item["has_metadata"] = torrent.has_metadata;
+    item["has_tracker_error"] = torrent.has_tracker_error;
+    item["has_tracker_warning"] = torrent.has_tracker_warning;
+
+    contracts::WebJson tags = contracts::WebJson::array();
+    for (const std::string& tag : torrent.tags) tags.push_back(tag);
+    item["tags"] = std::move(tags);
+    return item;
+}
+
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
     std::string config_path,
     std::shared_ptr<const contracts::ConfigView> config,
@@ -1104,6 +1105,15 @@ WebCommandProcessResult WebCommandProcessor::process(
         if (command.type == "save_config" ||
             command.type == "reload_config") {
             return process_config_command(command, command.type);
+        }
+        // Only the whitelisted extension write commands may reach the domain
+        // handler; arbitrary /api/commands types stay rejected (F1).
+        static const std::set<std::string> kDomainCommands = {
+            "create_category", "edit_category", "remove_categories",
+            "create_tags", "delete_tags", "speed_override",
+            "speed_alt_set", "speed_alt_toggle"};
+        if (domain_handler_ && kDomainCommands.count(command.type)) {
+            return domain_handler_(command);
         }
         throw ConfigCommandError(
             "暂不支持的 Web 命令类型: " + command.type, 400,
@@ -1950,40 +1960,9 @@ int run_app(int argc, char** argv) {
                                error.what());
         }
 
-        const webui::WebStartResult web_start = web->start(dry_run);
-        if (!web_start.ok) {
-            platform::log_error("WebUI 启动失败: " + web_start.error);
-            std::cerr << "WebUI 启动失败: " << web_start.error << "\n";
-            return 1;
-        }
-        if (web_start.ok && web_start.port > 0) {
-            platform::log_info("WebUI 监听 http://" +
-                                loaded.config->web.host + ":" +
-                                std::to_string(web_start.port));
-        }
-
-        if (platform::tray_should_start(tray_enabled, once)) {
-            platform::TrayState tray_state;
-            tray_state.tooltip = std::string("auto-qb ") + kVersion;
-            tray_state.icon_path =
-#ifdef AQB_TRAY_ICON
-                AQB_TRAY_ICON;
-#else
-                "";
-#endif
-            if (const char* icon_path = std::getenv("AQB_TRAY_ICON")) {
-                tray_state.icon_path = icon_path;
-            }
-            tray_state.notifications_enabled =
-                notify->enabled_state().value_or(false);
-            tray = std::make_unique<platform::TrayService>(
-                std::move(tray_state), platform::make_tray_backend());
-            if (!tray->start()) {
-                platform::log_warn(
-                    "系统托盘不可用或已有实例运行，已降级为无托盘常驻模式");
-            }
-        }
-
+        // Wire the extension route bridge BEFORE starting the HTTP thread:
+        // options_.extension_handler is read unlocked by HTTP workers, so
+        // publishing it after start() would race and leave a 501 window.
         runtime::Runtime runtime(loaded.config, sync, state);
         runtime.hooks().task_line = [&speed_policy, &rule_engine, dry_run]() {
             speed_policy.run(0.0, dry_run);
@@ -1994,6 +1973,41 @@ int run_app(int argc, char** argv) {
         WebCommandProcessor command_processor(
             loaded.config, notify.get(), web.get(),
             config_path, loaded.config->runtime->data_dir);
+        // Extension route base (S3): HTTP threads submit writes to the command
+        // queue and wake the main loop; only the main loop mutates domain state.
+        WebRouteDeps route_deps;
+        route_deps.qb = &qb;
+        route_deps.store = &store;
+        route_deps.sync = &sync;
+        route_deps.writes = &writes;
+        route_deps.web = web.get();
+        route_deps.processor = &command_processor;
+        route_deps.config = loaded.config;
+        route_deps.monotonic_now = [] {
+            return std::chrono::duration<double>(
+                       std::chrono::steady_clock::now().time_since_epoch())
+                .count();
+        };
+        // --once runs one tick without loop_.run(), so posted drains would
+        // never execute; an empty runtime_post fails writes fast with 503
+        // command_bridge_unavailable instead of waiting for a 504 timeout.
+        if (!once) {
+            route_deps.runtime_post = [&runtime, &web, &command_processor] {
+                runtime.post([&web, &command_processor] {
+                    drain_web_commands(*web, command_processor);
+                });
+            };
+        }
+        command_processor.set_domain_command_handler(
+            [&route_deps](const contracts::WebCommand& command) {
+                return execute_webui_domain_command(command, route_deps);
+            });
+        WebRouteDispatcher route_dispatcher(route_deps);
+        register_torrent_detail_routes(route_dispatcher);
+        web->set_extension_handler(
+            [&route_dispatcher](const contracts::HttpRequest& request) {
+                return route_dispatcher.handle(request);
+            });
         command_processor.set_config_updated_callback(
             [&web, &loaded, &web_read_model](
                 const std::shared_ptr<const contracts::ConfigView>& updated) {
@@ -2033,6 +2047,41 @@ int run_app(int argc, char** argv) {
                 response.body = result.result.dump();
                 return response;
             });
+
+        const webui::WebStartResult web_start = web->start(dry_run);
+        if (!web_start.ok) {
+            platform::log_error("WebUI 启动失败: " + web_start.error);
+            std::cerr << "WebUI 启动失败: " << web_start.error << "\n";
+            return 1;
+        }
+        if (web_start.ok && web_start.port > 0) {
+            platform::log_info("WebUI 监听 http://" +
+                                loaded.config->web.host + ":" +
+                                std::to_string(web_start.port));
+        }
+
+        if (platform::tray_should_start(tray_enabled, once)) {
+            platform::TrayState tray_state;
+            tray_state.tooltip = std::string("auto-qb ") + kVersion;
+            tray_state.icon_path =
+#ifdef AQB_TRAY_ICON
+                AQB_TRAY_ICON;
+#else
+                "";
+#endif
+            if (const char* icon_path = std::getenv("AQB_TRAY_ICON")) {
+                tray_state.icon_path = icon_path;
+            }
+            tray_state.notifications_enabled =
+                notify->enabled_state().value_or(false);
+            tray = std::make_unique<platform::TrayService>(
+                std::move(tray_state), platform::make_tray_backend());
+            if (!tray->start()) {
+                platform::log_warn(
+                    "系统托盘不可用或已有实例运行，已降级为无托盘常驻模式");
+            }
+        }
+
         runtime.hooks().command_line = [&]() {
             drain_web_commands(*web, command_processor);
             if (!tray) return;

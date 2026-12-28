@@ -77,12 +77,11 @@ void Runtime::run(int max_ticks, bool dry_run) {
         run_once(dry_run);
         return;
     }
-    platform::EventLoop loop;
     const auto period = std::chrono::milliseconds(std::max<std::int64_t>(
         1, static_cast<std::int64_t>(std::llround(config_->runtime->main_tick * 1000.0))));
     std::function<void(Clock::time_point)> tick = [&](Clock::time_point due) {
         if (stopped_ || (max_ticks > 0 && ticks_ >= max_ticks)) {
-            loop.stop();
+            loop_.stop();
             return;
         }
         try {
@@ -91,19 +90,20 @@ void Runtime::run(int max_ticks, bool dry_run) {
             platform::log_error(std::string("runtime tick failed: ") + e.what());
         }
         if (stopped_ || (max_ticks > 0 && ticks_ >= max_ticks)) {
-            loop.stop();
+            loop_.stop();
             return;
         }
         const auto next_due = next_tick_due(due, period, now());
-        loop.schedule_at(next_due, [&tick, next_due] { tick(next_due); });
+        loop_.schedule_at(next_due, [&tick, next_due] { tick(next_due); });
     };
     const auto start_due = now();
-    loop.schedule_at(start_due, [&tick, start_due] { tick(start_due); });
-    loop.run();
+    loop_.schedule_at(start_due, [&tick, start_due] { tick(start_due); });
+    loop_.run();
 }
 
 void Runtime::stop() {
     stopped_ = true;
+    loop_.stop();
 }
 
 }  // namespace auto_qb::runtime

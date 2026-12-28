@@ -910,6 +910,40 @@ void test_store_snapshot_cross_thread_read_during_write() {
 
 }  // namespace
 
+void test_store_apply_remove_categories_clears_records_and_paths() {
+    using auto_qb::contracts::SyncResult;
+    auto_qb::torrent_store::TorrentStore store;
+    SyncResult full;
+    full.full_update = true;
+    for (const std::string id : {"a", "b", "c"}) {
+        full.torrents[id] = make_store_torrent(id, "orig-" + id);
+    }
+    store.apply_sync(full);
+    store.apply_set_category({"a", "b"}, "catA");
+    store.apply_set_category({"c"}, "catB");
+    store.apply_set_category_path("catA", "/data/catA");
+    store.apply_set_category_path("catB", "/data/catB");
+
+    const auto before = store.snapshot();
+    const auto ref_c = before->find("c");
+    store.apply_remove_categories({"catA"});
+    const auto next = store.snapshot();
+
+    CHECK(next.get() != before.get());
+    CHECK(store.all_categories().count("catA") == 0U);
+    CHECK(store.all_categories().count("catB") == 1U);
+    CHECK(store.category_paths().count("catA") == 0U);
+    CHECK_EQ(store.category_paths().at("catB"), std::string("/data/catB"));
+    CHECK(next->find("a") != before->find("a"));
+    CHECK(next->find("b") != before->find("b"));
+    CHECK(next->find("c") == ref_c);
+    CHECK_EQ(next->find("a")->category, std::string());
+    CHECK_EQ(next->find("b")->category, std::string());
+    CHECK_EQ(next->find("c")->category, std::string("catB"));
+    CHECK_EQ(before->find("a")->category, std::string("catA"));
+    CHECK_EQ(before->find("b")->category, std::string("catA"));
+}
+
 int main() {
     test_conservative_defaults();
     test_state_write_idempotence_and_corrupt_load_preserves_files();
@@ -922,6 +956,7 @@ int main() {
     test_store_noop_writes_do_not_publish();
     test_store_apply_set_upload_limit();
     test_store_snapshot_copy_on_write_invariants();
+    test_store_apply_remove_categories_clears_records_and_paths();
     test_store_ingest_clears_present_fields_and_keeps_merge();
     test_store_snapshot_cross_thread_read_during_write();
     return auto_qb::test::finish("invariants");

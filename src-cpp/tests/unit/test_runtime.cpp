@@ -1,11 +1,13 @@
 #include "test_framework.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 #include "auto_qb/config_runtime/config.hpp"
 #include "auto_qb/platform/fs.hpp"
@@ -179,6 +181,47 @@ int main() {
         CHECK_EQ(runtime.ticks(), 6);  // max_ticks is absolute across calls
         CHECK(elapsed >= std::chrono::milliseconds(60));
         CHECK(elapsed < std::chrono::seconds(2));
+    }
+
+    // Runtime::post executes callbacks queued from other threads on the main
+    // loop thread (the single-writer guarantee for the web command bridge).
+    {
+        auto config = make_config(0.001, 0.0, 0.01);
+        FakeQb qb;
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::sync_pipeline::StageBoard board;
+        auto_qb::sync_pipeline::SyncPipeline pipeline(qb, store, board);
+        const auto state_file = base / "post" / "state.json";
+        auto_qb::state_ledger::StateLedger state(state_file);
+        auto_qb::runtime::Runtime runtime(config, pipeline, state);
+
+        std::atomic<bool> ready{false};
+        std::atomic<int> posted_calls{0};
+        std::thread::id loop_thread;
+        std::thread::id posted_thread;
+        const auto caller_thread = std::this_thread::get_id();
+        std::thread runner([&] {
+            runtime.post([&] {
+                loop_thread = std::this_thread::get_id();
+                ready.store(true);
+            });
+            runtime.run(-1, false);
+        });
+        for (int i = 0; i < 200 && !ready.load(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        if (!ready.load()) runtime.stop();
+        runtime.post([&] {
+            posted_thread = std::this_thread::get_id();
+            ++posted_calls;
+            runtime.stop();
+        });
+        runner.join();
+        CHECK(ready.load());
+        CHECK_EQ(posted_calls.load(), 1);
+        CHECK(posted_thread != std::thread::id{});
+        CHECK_EQ(posted_thread, loop_thread);
+        CHECK(posted_thread != caller_thread);
     }
 
     return auto_qb::test::finish("runtime");
