@@ -53,7 +53,7 @@ commands run review.findings.brief -- --for fix|rereview
 ```
 
 - **`cpp.build` / `cpp.test` / `cpp.accept` 的 `--` 选项透传坏了**（`unrecognized arguments`，入池 issue `26-12-27-0823-bug-cpp-commands-option-passthrough-broken`）。单跑测试直接调 exe：`src-cpp/build/windows-msvc/tests/test_*.exe`（DLL 已在 exe 旁）；单跑探针 `test_perf_probes.exe --probe <name>`。
-- **test.full 指纹面不含 `src-cpp/`**（`.commands/test/scripts/test_full_reason.py:65-68` 的 `CACHE_SURFACE` 只有 `src/*`、`tests/*`、`scripts/*`、`.commands/test/*` 等）。只改 src-cpp 时吃复用凭据报绿会掩盖全库扫描型守卫（实证见坑档 `test-full-reuse-mask-repo-wide-scan-guards`）-> 收尾必须 `commands run test.full -- --no-gate-reuse` 真跑一次（全量约 150-200s）。
+- **test.full 指纹面已覆盖全库 `*.py`**（2026-12-28 修 `26-12-27-0823`：`.commands/test/scripts/test_full_reason.py` 的 `CACHE_SURFACE` 在目录面之外加入 `"*.py"`）。此前只改 `src-cpp/` 会吃复用凭据掩盖全库扫描型守卫的假绿已闭环（守阵 `test_cache_surface_covers_repo_wide_py_guards`）；若改动落在非 py 面且可能命中全库扫描守卫，收尾仍可加 `commands run test.full -- --no-gate-reuse` 强制真跑一次（全量约 150-200s）。
 - 直接跑 pytest 要 `-p no:cacheprovider --basetemp=$TEMP/<dir>`（仓库根 `.pytest_cache` 问题）；不要用 `commands run test.one`。C++ 单测注意共用固定临时目录的坑（issue `26-12-27-0959`）：同机别并行跑两个 ctest 实例。
 - 离线快照脚本：`src-cpp/tools/build/refresh_offline_snapshot.py`（带 `--check` 逐字节复现校验，不带写回）。改 `src-cpp/vendor/vcpkg-offline/` 下任何东西后跑它，再 `commands run cpp.doctor -- --offline`（按归档 hash 重新物化 prebuilt），再 `cpp.verify`。**不要手删** `%LOCALAPPDATA%/auto-qb-cpp/cache/prebuilt`；不要走 vcpkg manifest 解析（离线 registry 是 git-tree 格式走不通）。
 - 抖动（坑档 `cpp-verify-ctest-false-red-under-load`）：`cpp.verify` 的 ctest 偶发假红：冷构建首轮或后台负载约 40% 时 `perf_rule_single_task` 超 10ms 预算（实测 9.3-35.5ms）；`invariants` 已在本批加起跑握手修掉。门禁红先复跑一次，连红两次才当真；不要为了过门放宽预算。

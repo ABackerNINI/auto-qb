@@ -62,11 +62,16 @@ import command_cache as gate_cache  # noqa: E402  (命令层凭据单点)
 MAP_PATH = REPO_ROOT / sel.DEFAULT_MAP_PATH
 # 缓存身份由命令自己声明 —— 不读闸门配置、不看 --reason, 手动与闸门跑同一条命令必须同身份。
 CACHE_COMMAND_ID = "test.full"
+# 指纹面必须覆盖全库扫描型守卫的依赖面(issue 26-12-27-0823): tests/ 下多条用例直接
+# REPO.rglob("*.py") 扫全仓 Python 源(如 test_free_port_single_source), 按目录白名单列举
+# 必然漏掉 src-cpp/、tools/、.agents/、.commands/<其它包>/ 等面, 造成「改 py 却复用旧绿凭据」
+# 的假绿。"*.py" 在 fnmatch 中 * 跨 /, 覆盖任意深度的 py; 新增目录无需再改本表。
 CACHE_SURFACE = (
+    "*.py",
     "src/*", "tests/*", "pyproject.toml", "uv.lock", "conftest.py",
     "scripts/*", ".commands/test/*", ".commands/conftest.py",
 )
-CACHE_EXTRA = {"schema": "command-cache-v1"}
+CACHE_EXTRA = {"schema": "command-cache-v2"}  # v2: 声明面扩至全库 *.py, 旧凭据失效
 USAGE = (
     "用法: commands run test.full [-- --select | --no-select | --force | <pytest 参数>]\n"
     "      python .commands/test/scripts/test_full_reason.py [<pytest 参数>]\n"

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-27-0823-test-full-reuse-fingerprint-misses-src-cpp-scan-guards.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="test.full 复用凭据的指纹不含 src-cpp 面: 全库扫描型守卫因 src-cpp 新增 py 必红, 却被「复用指纹」报绿">
 <meta name="issue-summary" content="CACHE_SURFACE 只覆盖 src、tests、scripts、.commands/test 等面, src-cpp 下的 py 不进指纹; test_free_port_single_source 全库 rglob 扫 def free_port, 批次 0 新增的 src-cpp/tools/webui_snapshot_fixtures.py 自带一份, 真跑必红, 但 test.full 连续两批复用指纹报绿, 直到批次 2 真跑才暴露">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-27-0823-bug-test-full-reuse-fingerprint-misses-src-cpp-scan-guards</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-27 08:23</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -171,11 +171,12 @@ def test_free_port_single_source():
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-27 08:23 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-28 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-28 10:50 — 原机制仍可复现（§02 锚点处 <code>CACHE_SURFACE</code> 按目录白名单列举，不含 <code>src-cpp/</code> 等面）。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：未取候选 A 的目录白名单补丁（只补 <code>src-cpp/**/*.py</code> 会漏 <code>tools/</code>、<code>.agents/</code>、<code>.commands/&lt;其它包&gt;/</code> 等面，同类假绿会换个目录复发），改为在 <code>CACHE_SURFACE</code> 加入 <code>"*.py"</code>（fnmatch 的 <code>*</code> 跨 <code>/</code>，覆盖任意深度的全部 Python 源），并把 <code>CACHE_EXTRA</code> 的 schema 由 <code>command-cache-v1</code> 抬至 <code>v2</code> 使旧凭据失效。全库扫描型守卫的依赖面由此完整落在凭据指纹面内，新增目录无需再改声明面。验证方式：新增守阵 <code>test_cache_surface_covers_repo_wide_py_guards</code>，逐条断言真实仓库 git 可见 <code>*.py</code> 全部被 <code>CACHE_SURFACE</code> 覆盖，并在合成 git 仓 <code>src-cpp/tools/</code> 下新增 py 断言真实指纹变化；<code>commands run test.one -- .commands/test/scripts/test_test_full_reason.py</code> 59 passed。</p>
 </section>
 
 <footer>

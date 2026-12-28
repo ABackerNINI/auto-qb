@@ -48,6 +48,7 @@
 - test_main_selective_without_drop_flag_skips_cache: selective + drop=False → 不读写凭据
 - test_main_mark_failure_only_warns: 记账抛异常 → 只打 [WARN], rc 不变
 - test_main_post_run_tree_change_does_not_mark_green: 跑后树变 → 打 WARN 且不写绿凭据
+- test_cache_surface_covers_repo_wide_py_guards: 全库 rglob('*.py') 守卫的依赖面全部落在 CACHE_SURFACE 内, src-cpp 下新增 py 必换指纹 (issue 26-12-27-0823)
 
 ## 26-12-22-0138 s2 自动采集闭环 (D2 / D5 / D8 / D11)
 - test_main_full_auto_collect_refreshes_map_and_prints_guidance: full+auto_collect 成功后自调 collector 并打印引导行
@@ -66,8 +67,10 @@
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -78,6 +81,9 @@ import pytest
 import test_full_reason as w
 import test_selection as sel
 import collect_test_selection_map as collector
+
+# autouse 隔离会替换 gate_cache.fingerprint; 本模块末尾的指纹面守阵要调真实算法, 先留原件。
+_REAL_FINGERPRINT = w.gate_cache.fingerprint
 
 
 @pytest.fixture(autouse=True)
@@ -1123,3 +1129,42 @@ def test_main_post_run_tree_change_does_not_mark_green(monkeypatch, tmp_path, ca
     assert seen and seen[0].get("expected_fp") == "fp-before"
     assert seen[0].get("fp") == "fp-after"
     assert "[WARN]" in capsys.readouterr().err
+
+
+def test_cache_surface_covers_repo_wide_py_guards(tmp_path) -> None:
+    """issue 26-12-27-0823: 全库 rglob('*.py') 守卫读得到任意目录的 py, 指纹面必须全覆盖。"""
+    # 1) 真实仓库: git 可见的每一个 .py 都落在 CACHE_SURFACE 内(与 _surface_digest 同口径)
+    procs = [
+        w.gate_cache._git_capture(w.REPO_ROOT, ["ls-tree", "-r", "--name-only", "HEAD"]),
+        w.gate_cache._git_capture(w.REPO_ROOT, ["ls-files"]),
+        w.gate_cache._git_capture(w.REPO_ROOT, ["ls-files", "--others", "--exclude-standard"]),
+    ]
+    assert all(procs), "git 必须可读, 守阵不作假绿"
+    py_paths = sorted({line for proc in procs for line in proc.stdout.splitlines()
+                       if line.endswith(".py")})
+    assert py_paths, "真实仓库必须有 py 文件供扫描"
+    assert any(p.startswith("src-cpp/") for p in py_paths), "回归前提: 仓库确有 src-cpp/ 下 py"
+    missed = [p for p in py_paths
+              if not any(fnmatch.fnmatchcase(p, s) for s in w.CACHE_SURFACE)]
+    assert not missed, f"这些 py 不在指纹面内, 全库扫描守卫会被复用凭据掩盖: {missed[:10]}"
+
+    # 2) 端到端: 在合成 git 仓的 src-cpp/tools/ 下新增 py, 真实指纹必须改变
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "src").mkdir()
+    (repo / "src" / "a.py").write_text("a = 1\n", encoding="utf-8")
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    for args in (["git", "init", "-b", "main"], ["git", "add", "-A"], ["git", "commit", "-m", "base"]):
+        assert subprocess.run(args, cwd=str(repo), capture_output=True, env=env).returncode == 0
+
+    def fp() -> str | None:
+        return _REAL_FINGERPRINT(repo, command_id=w.CACHE_COMMAND_ID,
+                                 surface=w.CACHE_SURFACE, extra=w.CACHE_EXTRA)
+
+    before = fp()
+    assert before is not None
+    added = repo / "src-cpp" / "tools" / "webui_snapshot_fixtures.py"
+    added.parent.mkdir(parents=True)
+    added.write_text("def fixture_helper():\n    return 0\n", encoding="utf-8")
+    assert fp() != before, "src-cpp 下新增 py 必须换指纹, 否则凭据掩盖全库扫描守卫"

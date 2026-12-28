@@ -3,13 +3,23 @@ topic: test-full-reuse-fingerprint-misses-src-cpp-scan-guards
 plan: ''
 issues:
 - memory-bank/issues/26-12-27-0823-bug-test-full-reuse-fingerprint-misses-src-cpp-scan-guards.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-27 08:23
-events: []
+  state: done
+  evidence: CACHE_SURFACE 加入 *.py + schema v2, 守阵 test_cache_surface_covers_repo_wide_py_guards 59 passed, issue §07 已补修复记录
+  updated: 2026-12-28 10:51
+events:
+- time: 2026-12-28 10:51
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-28 10:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: CACHE_SURFACE 加 *.py 覆盖全库扫描守卫依赖面, schema 抬 v2, 加守阵并闭环 issue/坑档/HANDOFF
 hold: ''
-checksum: 9792893cb08f1d50015e733e8f519a93a4280d753aaaf61d61789cc55e7aff42
+checksum: ce04a455b2731247a7ee823c7011a90187d5cef004d07397f4752c41cdb0bbbd
