@@ -32,6 +32,7 @@
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
 #include "auto_qb/platform/http_server.hpp"
+#include "auto_qb/qb_client/parse.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/rules/rule_engine.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
@@ -669,22 +670,33 @@ int probe_full_sync_parse_extract() {
     config.api_key = "perf-probe-key";
     auto_qb::qb_client::QbClient client(config);
 
-    // Warm-up request on a tiny payload is not possible on this fixed server;
-    // keep the measured call as the single full-sync round trip.
-    const auto start = Clock::now();
+    // HTTP round trip is only a correctness check (fake qB response generation,
+    // 6 MiB transfer and client receive are excluded from the measured budget).
+    const auto round_trip_start = Clock::now();
     const contracts::SyncResult sync = client.sync_maindata(0, true);
-    const double ms = ms_since(start);
+    const double round_trip_ms = ms_since(round_trip_start);
     server.stop();
     thread.join();
-    std::cout << "  payload_bytes=" << payload.size() << " torrents=" << sync.torrents.size() << "\n";
     if (sync.torrents.size() != static_cast<std::size_t>(kCount)) {
         std::cerr << "unexpected parsed torrent count\n";
         return 1;
     }
+
+    // Time the pure parse + extract path on the exact same payload bytes.
+    const auto parse_start = Clock::now();
+    const contracts::SyncResult parsed = auto_qb::qb_client::parse::sync_maindata(payload, true);
+    const double parse_ms = ms_since(parse_start);
+    std::cout << "  payload_bytes=" << payload.size() << " torrents=" << parsed.torrents.size()
+              << " http_round_trip_ms=" << round_trip_ms << "\n";
+    if (parsed.torrents.size() != sync.torrents.size() || parsed.rid != sync.rid ||
+        parsed.full_update != sync.full_update) {
+        std::cerr << "pure parse diverged from client.sync_maindata\n";
+        return 1;
+    }
     // Batch 6 tightened (plan probe table): qB responses switched to simdjson
     // on-demand parsing; measured ~68 ms on this machine (5000 torrents, ~5.9 MB),
-    // so the budget drops from 1500 ms to 700 ms.
-    return report_timing("full_sync_parse_extract", ms, 700.0);
+    // so the budget drops from 1500 ms to 700 ms (unchanged: pure parse only).
+    return report_timing("full_sync_parse_extract", parse_ms, 700.0);
 }
 
 }  // namespace

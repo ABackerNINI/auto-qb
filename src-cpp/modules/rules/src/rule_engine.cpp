@@ -753,6 +753,14 @@ bool RuleEngine::execute_interval_task(task_scheduler::Task& task, bool dry_run)
         interval_due_.erase(retry_key);
         return false;
     }
+    // tracker 绑定变化后 sync_interval_registry 只删 registry 条目，遗留堆内任务须在此确认
+    // 规则仍是该种子的候选规则，否则清理调度状态并返回 false 让任务消亡（不重入队、不写）。
+    const auto candidates = candidate_rules_for(*found);
+    if (std::find(candidates.begin(), candidates.end(), rule_key) == candidates.end()) {
+        interval_task_registry_.erase(retry_key);
+        interval_due_.erase(retry_key);
+        return false;
+    }
     const double now = now_seconds();
     process_rule(*rule, hash, *found, dry_run);
 
@@ -911,7 +919,8 @@ void RuleEngine::drop_batch_for_hash(const std::string& hash) {
     for (std::size_t i = 0; i < batch_intents_.size(); ++i) {
         const auto& intent = batch_intents_[i];
         const auto key = batch_key_of(intent);
-        if (!index.count(key)) {
+        const auto it = index.find(key);
+        if (it == index.end() || open_batches_[it->second]->hashes.size() >= kBatchMaxHashes) {
             auto ob = std::make_unique<OpenBatch>();
             ob->key = key;
             ob->port_action = intent.port_action;

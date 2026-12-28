@@ -1453,6 +1453,23 @@ void test_state_body_writer_matches_dom_path() {
         extra["uri_userinfo_nested"] =
             "magnet:?xt=urn:btih:abc&tr=http://u:p@tracker.example/announce"
             "&passkey=NESTED-USERINFO";
+        // Security #1-#3: encoded credential pairs under benign keys, deep
+        // nested URL chains, percent-encoded userinfo in nested/main authority,
+        // and benign percent-encoded values that must stay verbatim.
+        extra["encoded_cred_value"] =
+            "https://host/x?redirect=passkey%3DSECRET-1&keep=ok";
+        extra["deep_nested_query"] =
+            "https://h/?a=https://h/?b=https://h/?c=https://h/?passkey=DEEP-SECRET";
+        extra["encoded_userinfo_nested"] =
+            "https://host/x?ref=https://u%3Ap%40other/y?passkey=NESTED-ENC-USER";
+        extra["encoded_userinfo_authority"] =
+            "https://u%3Ap%40other/y?passkey=MAIN-ENC-USER";
+        extra["encoded_userinfo_authority_bare"] =
+            "https://u%3Ap%40other/y";
+        extra["encoded_userinfo_authority_no_slash"] =
+            "https://u%3Ap%40other?keep=1&passkey=BARE-ENC-SECRET";
+        extra["benign_encoded_value"] =
+            "https://host/x?title=a%3Db&email=user%40example";
         extra["counter"] = WebJson::parse("18446744073709551615");  // uint64 max
         extra["speed"] = WebJson::parse(R"({"curve_enabled":true,"upload_kib":1024,"neg":-5,"ratio":0.42626,"name":"x\"y","nested":{"token":"plain","url":"https://u:p@h/x","Passwd":"plain-nested-pw","list":["a",{"k":"v","Api_Key":"plain-deep-key"},null]},"n":null})");
         check_writer_matches_dom_full(rows_v1, 1, extra);
@@ -1539,6 +1556,24 @@ void test_state_body_writer_matches_dom_path() {
                         "?passkey=***#keep=***\"") != std::string::npos);
         CHECK(body.find("\"uri_userinfo_nested\":\"magnet:?xt=***&tr=***&passkey=***\"") !=
               std::string::npos);
+        CHECK(body.find("\"encoded_cred_value\":\"https://host/x"
+                        "?redirect=***&keep=ok\"") != std::string::npos);
+        CHECK(body.find("\"deep_nested_query\":\"https://h/?a=https://h/"
+                        "?b=https://h/?c=https://h/?passkey=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"encoded_userinfo_nested\":\"https://host/x?ref=***\"") !=
+              std::string::npos);
+        CHECK(body.find("\"encoded_userinfo_authority\":\"https://***/y"
+                        "?passkey=***\"") != std::string::npos);
+        CHECK(body.find("\"encoded_userinfo_authority_bare\":\"https://***/y\"") !=
+              std::string::npos);
+        CHECK(body.find("\"encoded_userinfo_authority_no_slash\":\"https://***"
+                        "?keep=1&passkey=***\"") != std::string::npos);
+        CHECK(body.find("u%3Ap%40other") == std::string::npos);
+        CHECK(body.find("BARE-ENC-SECRET") == std::string::npos);
+        CHECK(body.find("\"benign_encoded_value\":\"https://host/x"
+                        "?title=a%3Db&email=user%40example\"") !=
+              std::string::npos);
         CHECK(body.find("\"state_version\":1,\"api_token\"") != std::string::npos);
         for (const char* plain : {"plain-token", "plain-password", "plain-api-key",
                                   "plain-tracker-token", "plain-nested-pw",
@@ -1559,7 +1594,9 @@ void test_state_body_writer_matches_dom_path() {
                                   "u%3Ap%40other", "ENC-QUERY-SECRET",
                                   "FRAG-ENCODED", "F32-SECRET", "FRAG-SEMI",
                                   "SEMI-PASS", "TRACKER-FRAG",
-                                  "NESTED-USERINFO"}) {
+                                  "NESTED-USERINFO", "SECRET-1",
+                                  "DEEP-SECRET", "NESTED-ENC-USER",
+                                  "MAIN-ENC-USER"}) {
             CHECK(body.find(plain) == std::string::npos);
         }
     }
@@ -2110,10 +2147,28 @@ void test_state_cache_etag_budget_and_304_gzip() {
                  std::string("state;dur=0.000"));
         CHECK(not_modified.headers.count("Content-Encoding") == 0);
         CHECK_EQ(response_header(not_modified.headers, "Content-Type"), std::string());
-        // Weak validator form is accepted as before.
-        httplib::Headers weak{{"Accept-Encoding", "gzip"}, {"If-None-Match", etag}};
+        // RFC 7232 weak comparison for If-None-Match: the response ETag is a
+        // weak validator (W/"..."). Both the identical weak tag and the strong
+        // ("...") form of the same opaque tag must match with 304; unrelated
+        // weak/strong tags must not.
+        CHECK(etag.rfind("W/\"", 0) == 0);
+        const std::string strong_etag = etag.substr(2);
+        httplib::Headers weak{{"Accept-Encoding", "gzip"},
+                              {"If-None-Match", etag}};
         const auto not_modified_weak = request(*web, "GET", paths[0], "", weak, false);
         CHECK_EQ(not_modified_weak.status, 304);
+        CHECK_EQ(response_header(not_modified_weak.headers, "ETag"), etag);
+        httplib::Headers strong{{"Accept-Encoding", "gzip"},
+                                {"If-None-Match", strong_etag}};
+        const auto not_modified_strong = request(*web, "GET", paths[0], "", strong, false);
+        CHECK_EQ(not_modified_strong.status, 304);
+        CHECK_EQ(response_header(not_modified_strong.headers, "ETag"), etag);
+        httplib::Headers mixed{{"Accept-Encoding", "gzip"},
+                               {"If-None-Match", "\"unrelated\", " + strong_etag}};
+        CHECK_EQ(request(*web, "GET", paths[0], "", mixed, false).status, 304);
+        httplib::Headers unrelated{{"Accept-Encoding", "gzip"},
+                                   {"If-None-Match", "W/\"unrelated\""}};
+        CHECK_EQ(request(*web, "GET", paths[0], "", unrelated, false).status, 200);
     }
 }
 

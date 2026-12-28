@@ -7,8 +7,9 @@ called out in the handoff report are fixed here:
 
 * full sync count uses `/api/status` integer `torrents`, not the length of an
   arbitrary `/api/state` view;
-* qB `/torrents/info?tag=...` returns **bytes**, so JSON decoding is required
-  before counting tagged torrents.
+* qB `/torrents/info?tag=...` returns **bytes**, so the legacy `tag_count`
+  helper decodes before counting; the throughput window itself now reads the
+  lightweight product `/api/stats` `tag_counts` to avoid qB contention.
 
 Only `qbt_instance.py`'s white-listed qB instances (56589/56590) and
 `real.guard` are used.  Product processes exit via `proc.terminate()`;
@@ -79,6 +80,14 @@ DEFAULT_RULES_THRESHOLDS = [
 TICK_DRIFT_THRESHOLDS = [
     ("max_drift_ms", "<=1000 ms (real-machine tick drift)", 1000, "max"),
 ]
+TICK_DRIFT_METRIC_NOTE = (
+    "PROXY ONLY, not direct main_tick truth: /api/status exposes search_rev (= qB sync rid), "
+    "not per-tick trigger timestamps. Intervals are quantized by the 0.25 s poll and mix "
+    "main_tick delay, rule pump occupancy and qB sync round trip; production HTTP exposes no "
+    "per-tick timestamps or sub-durations. Use the C++ unit probe tick_drift "
+    "(tests/unit/test_tick_drift.cpp) for direct main_tick timing; status_ms / stats_ms and "
+    "drift_distribution below are attribution proxies."
+)
 ACCEPTANCE_GATE_NOTE = (
     "Native C++ acceptance remains BLOCKED. 5000-seed RSS, /api/state p95, "
     "steady CPU and rule throughput thresholds are recorded for comparison only "
@@ -178,6 +187,13 @@ def http_json(url: str, timeout: float = 10.0, token: str = "") -> Any:
         return json.loads(resp.read().decode("utf-8", "replace"))
 
 
+def http_json_timed(url: str, timeout: float = 10.0, token: str = "") -> tuple[Any, float]:
+    """Return (json, round_trip_ms) so probes can attribute their own overhead."""
+    t0 = time.perf_counter()
+    data = http_json(url, timeout=timeout, token=token)
+    return data, (time.perf_counter() - t0) * 1000.0
+
+
 def wait_status_count(base: str, target: int, timeout: float = 300.0,
                       token: str = "") -> tuple[int, float]:
     """Authoritative full torrent count from /api/status (integer `torrents`)."""
@@ -209,6 +225,43 @@ def tag_count(qb, tag: str = b.RULE_TAG) -> int | None:
         return len(data) if isinstance(data, list) else 0
     except Exception:  # noqa: BLE001 - polled counter, caller tolerates transient failure
         return None
+
+
+def rule_tag_count(base: str, token: str = "", tag: str = b.RULE_TAG) -> tuple[int | None, float | None]:
+    """Lightweight tagged-torrent count from the product /api/stats endpoint.
+
+    /api/stats reports `tag_counts` from the product's in-memory typed rows and
+    returns a small JSON object; unlike qB /torrents/info?tag= it never transfers
+    the full 5000 torrent list or contends on the same qB instance under test.
+    Returns (count, round_trip_ms), or (None, None) on transient errors.
+    """
+    try:
+        j, ms = http_json_timed(base + "/api/stats", timeout=5, token=token)
+        counts = j.get("tag_counts", {}) if isinstance(j, dict) else {}
+        value = counts.get(tag, 0) if isinstance(counts, dict) else 0
+        return int(value), ms
+    except Exception:  # noqa: BLE001 - polled counter, caller tolerates transient failure
+        return None, None
+
+
+def _dist(values: list[float]) -> dict:
+    """Small distribution summary used by drift/probe diagnostics."""
+    if not values:
+        return {"count": 0}
+    s = sorted(values)
+
+    def pct(q: float) -> float:
+        idx = min(len(s) - 1, max(0, int(q * len(s) + 0.999999) - 1))
+        return round(s[idx], 2)
+
+    return {
+        "count": len(s),
+        "min": round(s[0], 2),
+        "p50": pct(0.50),
+        "p90": pct(0.90),
+        "p95": pct(0.95),
+        "max": round(s[-1], 2),
+    }
 
 
 def memory(pid: int) -> tuple[int, int]:
@@ -481,47 +534,88 @@ def phase_full(ctx: Context) -> dict:
 
 def measure_tick_drift(base: str, token: str, *, period_s: float, duration_s: float,
                        poll_interval: float = 0.25) -> dict:
-    """Real-machine tick drift: poll /api/status search_rev transitions against main_tick.
+    """Real-machine tick drift PROXY: poll /api/status search_rev transitions.
 
-    Polls /api/status (not the full /api/state body), and the caller runs this
-    window after the throughput measurement so polling CPU cost cannot pollute
-    tags_per_s_*.  Note: before batch 5 (B4) /api/status still calls
-    state_snapshot() and builds the full row DOM per call (~tens of ms at 5000
-    seeds), hence the 0.25 s poll interval.
-
-    search_rev is state_revision() = qB sync rid: it advances when a main tick
-    picks up changed qB data.  After C1 consumes the per-tick task budget, the
-    default-config rules phase changes qB data on every tick, so the rid
-    transition interval tracks the main tick period; before C1 the rules pump
-    runs inline and search_rev does not advance (intervals=0 -> NOT_MEASURED,
-    recorded as-is).  A proxy metric, not a direct tick counter.
+    See TICK_DRIFT_METRIC_NOTE: search_rev is state_revision() = qB sync rid,
+    not a main_tick counter.  Each sample records its monotonic timestamp, wall
+    timestamp, rid/torrent/paused/groups counters, /api/status round trip, and
+    /api/stats rule-tag count + round trip so a failure can be attributed to
+    main_tick delay, rule pump occupancy or qB sync round trip.  This window
+    runs after the throughput measurement so polling cost cannot pollute
+    tags_per_s_*.  Intervals=0 -> max_drift_ms=None (NOT_MEASURED, as before).
     """
     changes: list[float] = []
+    samples: list[dict] = []
+    status_ms_list: list[float] = []
+    stats_ms_list: list[float] = []
     last_rid = None
     last_change = None
-    t_end = time.perf_counter() + duration_s
+    t0 = time.perf_counter()
+    t_end = t0 + duration_s
     while time.perf_counter() < t_end:
+        sample_t0 = time.perf_counter()
+        wall_ts = time.time()
         try:
-            j = http_json(base + "/api/status", timeout=5, token=token)
+            j, status_ms = http_json_timed(base + "/api/status", timeout=5, token=token)
             rid = j.get("search_rev") if isinstance(j, dict) else None
+            torrents = j.get("torrents") if isinstance(j, dict) else None
+            paused = j.get("paused") if isinstance(j, dict) else None
+            groups = j.get("groups") if isinstance(j, dict) else None
         except Exception:  # noqa: BLE001 - transient poll failure, retry
-            rid = None
+            rid = status_ms = torrents = paused = groups = None
         now = time.perf_counter()
+        if status_ms is not None:
+            status_ms_list.append(round(status_ms, 2))
+        interval_ms = None
+        drift_ms = None
         if rid is not None and rid != last_rid:
             if last_change is not None:
-                changes.append(now - last_change)
+                interval_ms = (now - last_change) * 1000.0
+                changes.append(interval_ms)
+                drift_ms = abs(interval_ms - period_s * 1000.0)
             last_rid = rid
             last_change = now
-        time.sleep(poll_interval)
-    intervals_ms = [round(c * 1000.0, 2) for c in changes]
+        # Rule-count proxy from the product (no qB contention).
+        rule_count, stats_ms = rule_tag_count(base, token)
+        if stats_ms is not None:
+            stats_ms_list.append(round(stats_ms, 2))
+        samples.append({
+            "t_s": round(now - t0, 3),
+            "wall_ts": round(wall_ts, 3),
+            "search_rev": rid,
+            "torrents": torrents,
+            "paused": paused,
+            "groups": groups,
+            "status_ms": round(status_ms, 2) if status_ms is not None else None,
+            "rule_tag_count": rule_count,
+            "stats_ms": round(stats_ms, 2) if stats_ms is not None else None,
+            "interval_ms": round(interval_ms, 2) if interval_ms is not None else None,
+            "drift_ms": round(drift_ms, 2) if drift_ms is not None else None,
+        })
+        time.sleep(max(0.0, poll_interval - (time.perf_counter() - sample_t0)))
+    intervals_ms = [round(c, 2) for c in changes]
     expected_ms = period_s * 1000.0
     drifts = [abs(i - expected_ms) for i in intervals_ms]
+    rule_counts = [s["rule_tag_count"] for s in samples if s["rule_tag_count"] is not None]
     return {
         "period_ms": expected_ms,
         "intervals": len(intervals_ms),
         "max_drift_ms": round(max(drifts), 2) if drifts else None,
         "median_drift_ms": round(sorted(drifts)[len(drifts) // 2], 2) if drifts else None,
         "tail_intervals_ms": intervals_ms[-10:],
+        "metric_type": "proxy",
+        "metric_note": TICK_DRIFT_METRIC_NOTE,
+        "poll_interval_s": poll_interval,
+        "drift_distribution": _dist(drifts),
+        "status_ms_distribution": _dist(status_ms_list),
+        "stats_ms_distribution": _dist(stats_ms_list),
+        "rule_proxy": {
+            "tag": b.RULE_TAG,
+            "first": rule_counts[0] if rule_counts else None,
+            "last": rule_counts[-1] if rule_counts else None,
+            "delta": (rule_counts[-1] - rule_counts[0]) if len(rule_counts) >= 2 else None,
+        },
+        "samples": samples,
     }
 
 
@@ -546,15 +640,43 @@ def _measure_rules_phase(ctx: Context, phase: str, *, default_rules: bool,
         t_start = time.perf_counter()
         sync_count, sync_elapsed = wait_status_count(base, 5000, 180, token=ctx.web_token)
         timeline: list[list[float]] = []
+        sample_diag: list[dict] = []
+        probe_ms: list[float] = []
+        sample_gaps_ms: list[float] = []
         first_nonzero = None
         last = 0
         last_t = None
+        last_sample_t = None
+        cpu0 = cpu_seconds(proc.pid)
+        prev_cpu = cpu0
+        prev_sample_t = t_start
         deadline = time.perf_counter() + 60
         while time.perf_counter() < deadline:
-            c = tag_count(ctx.qb)
+            sample_t0 = time.perf_counter()
+            # Lightweight product-side count: no qB /torrents/info full-list pull.
+            c, stats_ms = rule_tag_count(base, ctx.web_token)
             now = time.perf_counter()
+            cur_cpu = cpu_seconds(proc.pid)
             if c is not None:
                 timeline.append([round(now - t_start, 3), c])
+                if stats_ms is not None:
+                    probe_ms.append(round(stats_ms, 2))
+                gap_ms = (now - last_sample_t) * 1000.0 if last_sample_t is not None else None
+                if gap_ms is not None:
+                    sample_gaps_ms.append(round(gap_ms, 2))
+                last_sample_t = now
+                sample_diag.append({
+                    "t_s": round(now - t_start, 3),
+                    "wall_ts": round(time.time(), 3),
+                    "rule_tag_count": c,
+                    "delta_tags": c - last,
+                    "stats_ms": round(stats_ms, 2) if stats_ms is not None else None,
+                    "gap_ms": round(gap_ms, 2) if gap_ms is not None else None,
+                    "cpu_percent_one_core": round(100.0 * (cur_cpu - prev_cpu) /
+                                                  max(1e-6, now - prev_sample_t), 2),
+                })
+                prev_cpu = cur_cpu
+                prev_sample_t = now
                 if c > 0 and first_nonzero is None:
                     first_nonzero = now
                 if c != last:
@@ -562,8 +684,9 @@ def _measure_rules_phase(ctx: Context, phase: str, *, default_rules: bool,
                     last_t = now
                 if c >= 5000:
                     break
-            time.sleep(0.2)
+            time.sleep(max(0.0, 0.2 - (time.perf_counter() - sample_t0)))
         t_end = time.perf_counter()
+        cpu1 = cpu_seconds(proc.pid)
         active_window = (last_t - first_nonzero) if (
             first_nonzero and last_t and last_t > first_nonzero
         ) else None
@@ -580,13 +703,21 @@ def _measure_rules_phase(ctx: Context, phase: str, *, default_rules: bool,
             "last_tag_s": round(last_t - t_start, 3) if last_t else None,
             "timeline_tail": timeline[-10:],
             "profile": "default" if default_rules else "envelope",
+            "probe_source": "product /api/stats tag_counts (no qB full-list poll)",
+            "probe_disturbance": {
+                "stats_ms_distribution": _dist(probe_ms),
+                "sample_gap_ms_distribution": _dist(sample_gaps_ms),
+                "window_cpu_percent_one_core": round(100.0 * (cpu1 - cpu0) /
+                                                     max(1e-6, t_end - t_start), 2),
+            },
+            "sample_diag_tail": sample_diag[-10:],
         }
         if default_rules:
             stats["tags_per_s_default"] = stats["tags_per_s_conservative"]
         if drift_seconds > 0:
-            # Measured after the throughput window: polling /api/status still
-            # builds the full state snapshot before B4 lands, so any polling
-            # CPU cost must not pollute tags_per_s_*.
+            # Measured after the throughput window: polling /api/status and
+            # /api/stats carries its own CPU/HTTP cost, so keep it out of
+            # tags_per_s_*; the diagnostic fields quantify that disturbance.
             drift = measure_tick_drift(
                 base, ctx.web_token,
                 period_s=(2.0 if default_rules else 1.0),

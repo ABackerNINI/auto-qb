@@ -72,6 +72,7 @@ inline bool mask_state_url(std::string_view value, bool tracker_field,
     // be mistaken for one.  '?' inside userinfo stays part of the authority.
     std::size_t at = std::string_view::npos;
     bool mask_userinfo = false;
+    bool encoded_userinfo = false;
     if (scheme != std::string_view::npos && !magnet_url) {
         const std::size_t primary_end = value.find_first_of("/#", authority);
         const std::size_t primary_limit =
@@ -81,6 +82,15 @@ inline bool mask_state_url(std::string_view value, bool tracker_field,
             at < primary_limit &&
             value.compare(authority, at - authority, "***") != 0) {
             mask_userinfo = true;
+        } else if (url_credentials::bare_url_hides_encoded_userinfo(value)) {
+            // Percent-encoded userinfo has no literal '@'; mask the whole
+            // primary authority, matching mask_search_url (F32).
+            mask_userinfo = true;
+            encoded_userinfo = true;
+            // End the encoded authority at '/', '?' or '#' so a query without
+            // a slash is preserved rather than swallowed (matches /api/search).
+            const std::size_t encoded_end = value.find_first_of("/?#", authority);
+            at = encoded_end == std::string_view::npos ? value.size() : encoded_end;
         }
     }
 
@@ -92,20 +102,22 @@ inline bool mask_state_url(std::string_view value, bool tracker_field,
     if (magnet_url) {
         query_from = 7;
     } else if (scheme != std::string_view::npos) {
-        query_from = mask_userinfo
-                         ? at + 1
-                         : (authority_slash != std::string_view::npos &&
-                                    authority_slash < fragment_end
-                                ? authority_slash
-                                : authority);
+        query_from = encoded_userinfo
+                         ? at
+                         : (mask_userinfo
+                                ? at + 1
+                                : (authority_slash != std::string_view::npos &&
+                                           authority_slash < fragment_end
+                                       ? authority_slash
+                                       : authority));
     }
     if (query_from != std::string_view::npos && query_from < fragment_end) {
         const std::size_t rel =
             value.substr(query_from, fragment_end - query_from).find('?');
         if (rel != std::string_view::npos) query_start = query_from + rel;
     }
-    if (mask_userinfo && query_start != std::string_view::npos &&
-        at >= query_start) {
+    if (!encoded_userinfo && mask_userinfo &&
+        query_start != std::string_view::npos && at >= query_start) {
         mask_userinfo = false;
     }
     const std::size_t query_end = fragment_end;
@@ -186,10 +198,9 @@ inline std::string_view mask_member(std::string_view key,
         }
         return value;
     }
-    // Cheap rejection first: the URL rules need a URL shape plus '@', '?' or '#'.
-    if ((value.find('@') != std::string_view::npos ||
-         value.find('?') != std::string_view::npos ||
-         value.find('#') != std::string_view::npos) &&
+    // Cheap rejection first: the URL rules need a URL shape plus a credential
+    // marker ('@', '?', '#' or encoded userinfo '%40').
+    if (url_credentials::value_needs_url_redaction(value) &&
         url_credentials::looks_like_url(value) &&
         mask_state_url(value, url_credentials::tracker_like_key(key), out)) {
         return out;

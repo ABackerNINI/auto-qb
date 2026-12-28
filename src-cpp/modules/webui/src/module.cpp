@@ -1903,6 +1903,15 @@ std::string request_header_ci(const contracts::HttpRequest& request,
 bool etag_matches(const std::string& if_none_match,
                   const std::string& etag) {
     if (if_none_match.empty()) return false;
+    // RFC 7232 §2.3.2 weak comparison for If-None-Match: compare opaque tags
+    // after stripping any optional W/ prefix from both sides.
+    const auto strip_weak = [](const std::string& tag) -> std::string_view {
+        if (tag.size() >= 2 && tag[0] == 'W' && tag[1] == '/') {
+            return std::string_view(tag).substr(2);
+        }
+        return tag;
+    };
+    const std::string_view opaque_etag = strip_weak(etag);
     std::size_t start = 0;
     while (start <= if_none_match.size()) {
         const std::size_t comma = if_none_match.find(',', start);
@@ -1914,11 +1923,8 @@ bool etag_matches(const std::string& if_none_match,
         if (first != std::string::npos) {
             token = token.substr(first, last - first + 1);
         }
-        if (token == "*" || token == etag) return true;
-        if (token.size() >= 2 && token[0] == 'W' && token[1] == '/') {
-            const std::string weak = token.substr(2);
-            if (weak == etag) return true;
-        }
+        if (token == "*") return true;
+        if (!token.empty() && strip_weak(token) == opaque_etag) return true;
         if (comma == std::string::npos) break;
         start = comma + 1;
     }

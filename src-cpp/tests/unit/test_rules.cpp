@@ -1543,6 +1543,42 @@ int main() {
         CHECK_EQ(engine.run_interval_tasks(false), 0);
     }
 
+    // 批次 3 回归：tracker 绑定变化后，sync_interval_registry 仅清 registry，遗留堆内任务
+    // 执行前发现规则已非该种子候选规则，须消亡且不再触发写入或重入队。
+    {
+        auto cfg = std::make_shared<ConfigView>();
+        TrackerConfigView tc;
+        tc.name = "site";
+        tc.domains = {"site.example"};
+        tc.rules = {"@g.iv_bind"};
+        cfg->trackers.push_back(tc);
+        RuleView iv = rule_with_tag("iv_bind", "interval", "B-tag");
+        iv.interval = 60.0;
+        cfg->rules.push_back(iv);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"bind", make_torrent("bind")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        double wall = 6000.0;
+        engine.set_wall_clock([&] { return wall; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false), 1);
+        CHECK_EQ(writes.count("add_tags"), 1);
+        const std::string due_key = "g.iv_bind|bind";
+        CHECK(engine.interval_due().count(due_key) == 1);
+        // 经原可变配置别名改绑定（不触发 L2 重建，保留堆内遗留任务）。
+        cfg->trackers.front().rules = {"@g.other"};
+        wall = 6060.0;
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false), 1);  // 泵出后走消亡分支
+        CHECK_EQ(writes.count("add_tags"), 1);          // 越界规则不再触发写入
+        CHECK(engine.interval_due().count(due_key) == 0);
+        CHECK_EQ(engine.run_interval_tasks(false), 0);  // 任务未自我重入队
+        wall = 6120.0;
+        CHECK_EQ(engine.run_interval_tasks(false), 0);
+        CHECK_EQ(writes.count("add_tags"), 1);
+    }
+
     // Direct parser/helper branches and L2 tracker-binding comparison.
     CHECK(RuleEngine::matches_assignment(">=1GiB", 2LL * 1024 * 1024 * 1024));
     CHECK(!RuleEngine::matches_assignment(">=1GiB", 1024LL * 1024 * 1024 - 1));
@@ -1607,19 +1643,18 @@ int main() {
         CHECK_EQ(add_calls.size(), static_cast<std::size_t>(2));
         CHECK_EQ(add_calls[0]->hashes.size(), static_cast<std::size_t>(200));
         CHECK_EQ(add_calls[1]->hashes.size(), static_cast<std::size_t>(1));
-        // 快照按 id 词法序入队，队列同 next_run 按入队序号 FIFO；引擎不做数值排序，
-        // 故不钉数值序列，只钉分片身份与边界：两片不相交、并集为全部 201 个种子，
-        // 第一批 200、第二批 1（≤200 分片落在哪 200 个由成员集锁定）。
-        std::set<std::string> first_set, second_set;
-        for (const auto& h : add_calls[0]->hashes) first_set.insert(h);
-        for (const auto& h : add_calls[1]->hashes) second_set.insert(h);
-        CHECK_EQ(first_set.size(), static_cast<std::size_t>(200));
-        CHECK_EQ(second_set.size(), static_cast<std::size_t>(1));
-        CHECK(first_set.count(*second_set.begin()) == 0);
-        for (int i = 0; i < 201; ++i) {
-            const std::string id = "m" + std::to_string(i);
-            CHECK(first_set.count(id) == 1 || second_set.count(id) == 1);
+        // 快照按 id 词法序入队，队列同 next_run 按入队序号 FIFO：按入队顺序钉住两片拼接的
+        // 精确序列（前 200 个为第一批，最后 1 个为第二批），乱序或逆序拼接均判红。
+        std::set<std::string> ordered_ids;
+        for (int i = 0; i < 201; ++i) ordered_ids.insert("m" + std::to_string(i));
+        const std::vector<std::string> expected(ordered_ids.begin(), ordered_ids.end());
+        std::vector<std::string> concatenated = add_calls[0]->hashes;
+        concatenated.insert(concatenated.end(), add_calls[1]->hashes.begin(), add_calls[1]->hashes.end());
+        CHECK(concatenated == expected);
+        for (std::size_t i = 0; i < add_calls[0]->hashes.size() && i < expected.size(); ++i) {
+            CHECK_EQ(add_calls[0]->hashes[i], expected[i]);
         }
+        if (!add_calls[1]->hashes.empty()) CHECK_EQ(add_calls[1]->hashes[0], expected.back());
         for (int i = 0; i < 201; ++i) {
             const std::string id = "m" + std::to_string(i);
             CHECK(store.snapshot()->at(id)->tags.contains("X"));
@@ -1703,34 +1738,22 @@ int main() {
         engine.set_wall_clock([] { return 1000.0; });
         engine.on_post({});
         CHECK_EQ(engine.run_interval_tasks(false, 300), 2);
-        // 引擎按种子串行执行整条动作链：同种子第二个动作入队时触发前批全量冲刷，
-        // 故冲突冲刷按种子拆批；这里在请求并集层面钉住成员身份——add_tags 与 set_category
-        // 各自的并集都恰为 {o1,o2}，且每个请求成员均不出该集合；add_tags 请求先于
-        // 同种子 set_category 请求（前批独立冲刷后再累积下一批）。
-        std::set<std::string> add_union, cat_union;
-        int add_idx = -1, cat_idx = -1;
-        for (std::size_t i = 0; i < writes.calls.size(); ++i) {
+        // 引擎按种子串行执行整条动作链：同种子第二个动作入队时先全量冲刷前批（首轮附带
+        // create_category），每次冲突冲刷恰为 1 个请求、每个请求恰含 1 个种子，且逐种子
+        // add_tags 必先于 set_category。按 writes.calls 顺序钉住完整动作序列与批次边界：
+        // create_category → add_tags(o1) → set_category(o1) → add_tags(o2) → set_category(o2)。
+        CHECK_EQ(writes.calls.size(), static_cast<std::size_t>(5));
+        const std::vector<std::string> expected_actions = {
+            "create_category", "add_tags", "set_category", "add_tags", "set_category"};
+        const std::vector<std::vector<std::string>> expected_hashes = {
+            {}, {"o1"}, {"o1"}, {"o2"}, {"o2"}};
+        for (std::size_t i = 0; i < expected_actions.size() && i < writes.calls.size(); ++i) {
             const auto& c = writes.calls[i];
-            if (c.action == "add_tags") {
-                if (add_idx < 0) add_idx = static_cast<int>(i);
-                for (const auto& h : c.hashes) {
-                    CHECK(h == "o1" || h == "o2");
-                    add_union.insert(h);
-                }
-            } else if (c.action == "set_category") {
-                if (cat_idx < 0) cat_idx = static_cast<int>(i);
-                for (const auto& h : c.hashes) {
-                    CHECK(h == "o1" || h == "o2");
-                    cat_union.insert(h);
-                }
-            }
+            CHECK_EQ(c.action, expected_actions[i]);
+            CHECK(c.hashes == expected_hashes[i]);
+            if (c.action == "add_tags") CHECK(c.args == std::vector<std::string>({"X"}));
+            if (c.action == "set_category") CHECK_EQ(c.text, std::string("动画"));
         }
-        CHECK(add_idx >= 0);
-        CHECK(cat_idx > add_idx);
-        CHECK_EQ(add_union.size(), static_cast<std::size_t>(2));
-        CHECK_EQ(cat_union.size(), static_cast<std::size_t>(2));
-        CHECK(add_union.count("o1") == 1 && add_union.count("o2") == 1);
-        CHECK(cat_union.count("o1") == 1 && cat_union.count("o2") == 1);
         CHECK(store.snapshot()->at("o1")->tags.contains("X"));
         CHECK(store.snapshot()->at("o1")->category == "动画");
         CHECK(store.snapshot()->at("o2")->tags.contains("X"));
@@ -2353,6 +2376,59 @@ int main() {
             CHECK(t_start != nullptr);
             if (t_start) CHECK(t_start->dry_run);
         }
+    }
+    {
+        // T16：drop_batch_for_hash 重建开放批须按 kBatchMaxHashes=200 切片。
+        // 在首次批量写回执内触发 on_removed_scan → cleanup_hash → drop_batch_for_hash，
+        // 检查重建后待冲刷的同键多满片不会合并成 >200 hash 的单次写请求。
+        class HookWrites : public FakeWrites {
+        public:
+            explicit HookWrites(auto_qb::contracts::TorrentMutations& store) : FakeWrites(store) {}
+            WriteReceipt add_tags(const std::vector<std::string>& hashes,
+                                  const std::vector<std::string>& tags, bool dry_run) override {
+                const auto receipt = FakeWrites::add_tags(hashes, tags, dry_run);
+                if (armed) {
+                    armed = false;
+                    engine->on_removed_scan(auto_qb::contracts::RemovedScan{{"d0"}});
+                }
+                return receipt;
+            }
+            auto_qb::rules::RuleEngine* engine = nullptr;
+            bool armed = true;
+        };
+        auto cfg = std::make_shared<ConfigView>();
+        RuleView iv = rule_with_tag("b_rebuild", "interval", "Z");
+        iv.interval = 60.0;
+        cfg->rules.push_back(iv);
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::contracts::SyncResult result;
+        result.full_update = true;
+        for (int i = 0; i < 401; ++i) {
+            const std::string id = "d" + std::to_string(i);
+            result.torrents[id] = make_torrent(id).clone();
+        }
+        store.apply_sync(result);
+        HookWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        writes.engine = &engine;
+        engine.set_wall_clock([] { return 1000.0; });
+        engine.on_post({});
+        CHECK_EQ(engine.run_interval_tasks(false, 500), 401);
+        const std::size_t first_phase = writes.calls.size();
+        CHECK_EQ(first_phase, static_cast<std::size_t>(3));  // 200 + 200 + 1
+        CHECK_EQ(engine.run_interval_tasks(false, 500), 0);
+        CHECK_EQ(writes.calls.size(), first_phase + 2);  // 重建的 400 → 200 + 200
+        std::size_t rebuilt_total = 0;
+        for (std::size_t i = 0; i < writes.calls.size(); ++i) {
+            CHECK(writes.calls[i].hashes.size() <= static_cast<std::size_t>(200));
+            if (i < first_phase) continue;
+            CHECK_EQ(writes.calls[i].hashes.size(), static_cast<std::size_t>(200));
+            for (const auto& h : writes.calls[i].hashes) {
+                CHECK(h != "d0");
+                ++rebuilt_total;
+            }
+        }
+        CHECK_EQ(rebuilt_total, static_cast<std::size_t>(400));
     }
 
     return auto_qb::test::finish("rules");

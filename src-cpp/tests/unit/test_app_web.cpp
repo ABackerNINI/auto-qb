@@ -3269,7 +3269,10 @@ void test_state_delta_response_shell() {
     CHECK(!ahead_body.contains("delta"));
     CHECK(!ahead_body.contains("removed"));
 
-    // rid=-1 falls back to full (can_delta requires rid > 0).
+    // Known defect (unfixed, pending user decision): state_protocol.cpp's
+    // parse_int64 skips the sign, so rid=-1 is parsed as +1.  This no-view
+    // request returns full only because delta_view is false, NOT via the
+    // can_delta negative-rid branch; it must not be read as a negative-rid gate.
     const StateReply negative = state_get(*web, "/api/state?rid=-1");
     CHECK_EQ(negative.status, 200);
     const WebJson negative_body = WebJson::parse(negative.body);
@@ -3277,6 +3280,21 @@ void test_state_delta_response_shell() {
     CHECK(negative_body.contains("torrents"));
     CHECK(!negative_body.contains("delta"));
     CHECK(!negative_body.contains("removed"));
+
+    // Pin the actual current contract for rid=-1 in a delta view at revision 2:
+    // parse_int64 maps "-1" to +1, so can_delta succeeds and a delta is served
+    // (body rid is the current revision 2).  Once parse_int64 is fixed to keep
+    // the sign, rid=-1 becomes negative -> can_delta false -> full=true; update
+    // this block to expect full=true and no delta/removed at that time.
+    const StateReply negative_view = state_get(*web, "/api/state?rid=-1&view=torrent");
+    CHECK_EQ(negative_view.status, 200);
+    const WebJson negative_view_body = WebJson::parse(negative_view.body);
+    CHECK_EQ(negative_view_body.value("rid", 0), 2);
+    CHECK_EQ(negative_view_body.value("updated", false), true);
+    CHECK_EQ(negative_view_body.value("full", true), false);
+    CHECK(negative_view_body.contains("delta"));
+    CHECK(negative_view_body.contains("removed"));
+    CHECK(!negative_view_body.contains("torrents"));
 
     // No rid/view context at all falls back to the full snapshot.
     const StateReply bare = state_get(*web, "/api/state");

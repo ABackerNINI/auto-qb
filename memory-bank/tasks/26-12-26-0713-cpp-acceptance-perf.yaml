@@ -246,5 +246,10 @@ events:
   step: ''
   from: ''
   to: '批次 7 acceptance 评审闭合(批 cf0202c01de3, r1 1 面 0 条): 终态 review.findings.counts 修 0 / 入池 0 / 检 0/0 / 轮 1; trailer: Review: 代码配置 · 59 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 b8a72a99f2e6 · 派发 1 · 轮 1 · 落后 不可核实. 对照表: r1 正确性 0 条发现无需修复; reviewer 逐项核对以下事实与 report_5000.json 一致: 终测数字全部一致、PASS/FAIL 与 thresholds 一致、门槛口径与 26-12-26-0713 §01/§06 D1/D2/D22 一致、README 44/44 与 LastTest.log 吻合、二进制大小与 mtime 与磁盘一致. 终测未达标 4 项(包络吞吐 124.52<200; 默认 10.23>10 上界, 下界 3.58 PASS; tick 漂移 max 2018.24 ms>1000; 10 种子空闲 RSS 15.37>15)如实写进 ACCEPTANCE.md §2.2 与 §4; 主计划 §01/§06 与 ARCHITECTURE.md §6.1 按 D1/D2/D22 回写; 门禁: cpp.verify 7 步全绿 ctest 44/44; test.full -- --no-gate-reuse 7942 passed 10 skipped'
+- time: 2026-12-29 00:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 专项三面代码评审与修复收口 计划 26-12-26-0713 实施面 13b132a73 到 fc2b40a9a 三只读子智能体评出 13 条 引文校验全过 blocker 0 major 8 minor 5 三组修复后复评再闭合 3 条 major 1 minor 2 含 rule_engine 候选规则校验与 200 分片上限 URL 凭据脱敏编码凭据嵌套 URL 编码 userinfo 与无斜杠查询保留 RFC 7232 弱 ETag 比较 tick_drift 真主循环分项探针 验收脚本降 qB 扰动与 proxy 归因 纯解析探针口径 rid 负一假绿纠正 parse_int64 未改待裁决 门禁 cpp.verify 全绿 CTest 44/44 test.full 7482 passed 9 skipped 七探针 ok
 hold: ''
-checksum: 00b0a463f67975792c4ecd83d6fb75376b5e7436774533698fa32d02a4dd05d6
+checksum: 4f7853c060633efbf0036dead4649f3602c64ed05b745f6928b26ea485fcd435

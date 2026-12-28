@@ -76,36 +76,6 @@ inline bool looks_like_url(std::string_view value) noexcept {
     return value.find("://") != std::string_view::npos || is_magnet_url(value);
 }
 
-// True when a query value hides a nested URL or a percent-encoded URL with
-// credentials (e.g. ?redirect=https://host/announce?passkey=SECRET or tr=...%3Fpasskey%3D...).
-inline bool query_value_hides_url(std::string_view value) noexcept {
-    if (contains_ascii_ci(value, "%3f") || contains_ascii_ci(value, "%3a%2f%2f")) {
-        return true;
-    }
-    return looks_like_url(value) &&
-           (value.find('@') != std::string_view::npos ||
-            value.find('?') != std::string_view::npos);
-}
-
-// True when a '&;'-delimited segment is itself a bare nested URL carrying
-// userinfo or a query string; its '=' belongs to the nested URL, not to a
-// fragment-level credential key (F22/F27).
-inline bool segment_is_bare_url(std::string_view segment,
-                                int depth = 2) noexcept {
-    return depth > 0 && looks_like_url(segment) &&
-           (segment.find('@') != std::string_view::npos ||
-            segment.find('?') != std::string_view::npos);
-}
-
-// True for a segment without '=' that hides a percent-encoded URL/credential
-// (F25/F31: %3d covers "?passkey%3DSECRET" and "#passkey%3DSECRET").
-inline bool bare_segment_needs_masking(std::string_view segment) noexcept {
-    return contains_ascii_ci(segment, "%3f") ||
-           contains_ascii_ci(segment, "%3a%2f%2f") ||
-           contains_ascii_ci(segment, "%3d") ||
-           contains_ascii_ci(segment, "%40");
-}
-
 // True when a bare nested URL hides percent-encoded userinfo in its authority
 // (F32: #https://u%3Ap%40other/y?passkey=SECRET).
 inline bool bare_url_hides_encoded_userinfo(
@@ -121,10 +91,92 @@ inline bool bare_url_hides_encoded_userinfo(
     return contains_ascii_ci(host, "%40");
 }
 
+// Cheap pre-gate for /api/state URL redaction (DOM path and direct writer).
+// A primary authority with percent-encoded userinfo may carry no literal
+// '@', '?' or '#', so '%40' must also route the value through mask_state_url.
+inline bool value_needs_url_redaction(std::string_view value) noexcept {
+    return value.find('@') != std::string_view::npos ||
+           value.find('?') != std::string_view::npos ||
+           value.find('#') != std::string_view::npos ||
+           contains_ascii_ci(value, "%40");
+}
+
+inline int hex_digit(char c) noexcept {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+// Percent-decodes `%XX` escapes (malformed escapes stay verbatim) so encoded
+// nested credentials can be checked with the same query rules.
+inline std::string percent_decode(std::string_view value) {
+    std::string decoded;
+    decoded.reserve(value.size());
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (value[i] == '%' && i + 2 < value.size()) {
+            const int hi = hex_digit(value[i + 1]);
+            const int lo = hex_digit(value[i + 2]);
+            if (hi >= 0 && lo >= 0) {
+                decoded.push_back(static_cast<char>(hi * 16 + lo));
+                i += 2;
+                continue;
+            }
+        }
+        decoded.push_back(value[i]);
+    }
+    return decoded;
+}
+
+inline bool query_needs_masking(std::string_view query, bool tracker_field);
+
+// True when a query value itself hides an encoded credential pair, encoded
+// nested URL or percent-encoded userinfo (e.g. ?redirect=passkey%3DSECRET).
+// Decoding and re-running the query rules keeps this aligned with bare
+// segments (F25/F31) without masking benign percent-encoded text.
+inline bool query_value_hides_encoded_secret(std::string_view value) {
+    if (contains_ascii_ci(value, "%3f") ||
+        contains_ascii_ci(value, "%3a%2f%2f") ||
+        bare_url_hides_encoded_userinfo(value)) {
+        return true;
+    }
+    if (contains_ascii_ci(value, "%3d") || contains_ascii_ci(value, "%26")) {
+        return query_needs_masking(percent_decode(value), false);
+    }
+    return false;
+}
+
+// True when a query value hides a nested URL, percent-encoded userinfo, or a
+// percent-encoded credential pair (e.g. ?redirect=passkey%3DSECRET).
+inline bool query_value_hides_url(std::string_view value) {
+    return query_value_hides_encoded_secret(value) ||
+           (looks_like_url(value) &&
+            (value.find('@') != std::string_view::npos ||
+             value.find('?') != std::string_view::npos));
+}
+
+// True when a '&;'-delimited segment is itself a bare nested URL carrying
+// userinfo or a query string; its '=' belongs to the nested URL, not to a
+// fragment-level credential key (F22/F27).
+inline bool segment_is_bare_url(std::string_view segment) noexcept {
+    return looks_like_url(segment) &&
+           (segment.find('@') != std::string_view::npos ||
+            segment.find('?') != std::string_view::npos);
+}
+
+// True for a segment without '=' that hides a percent-encoded URL/credential
+// (F25/F31: %3d covers "?passkey%3DSECRET" and "#passkey%3DSECRET").
+inline bool bare_segment_needs_masking(std::string_view segment) noexcept {
+    return contains_ascii_ci(segment, "%3f") ||
+           contains_ascii_ci(segment, "%3a%2f%2f") ||
+           contains_ascii_ci(segment, "%3d") ||
+           contains_ascii_ci(segment, "%40");
+}
+
 // True when a query string (without leading '?') contains any value that must
 // be masked.  For tracker-like fields any non-empty query qualifies.
 inline bool query_needs_masking(std::string_view query,
-                                bool tracker_field) noexcept {
+                                bool tracker_field) {
     if (query.empty()) return false;
     if (tracker_field) return true;
     std::size_t segment_start = 0;
@@ -151,8 +203,13 @@ inline bool query_needs_masking(std::string_view query,
     return false;
 }
 
+// Recursion budget for nested URLs.  Every nested step consumes input, so a
+// high cap covers deep nesting; reaching it masks unparsed nested values as
+// "***" instead of leaking them.
+inline constexpr int kMaxNestingDepth = 32;
+
 inline std::string mask_search_url(const std::string& raw, bool tracker_field,
-                                   int depth = 2);
+                                   int depth = kMaxNestingDepth);
 
 // Masks credential values in a query string (without leading '?'), preserving
 // key names, separators and non-credential values.  Each '&;'-delimited segment
@@ -160,7 +217,7 @@ inline std::string mask_search_url(const std::string& raw, bool tracker_field,
 // credential keys and bare nested URLs.  Nested/percent-encoded URL values are
 // masked too.
 inline std::string mask_query(std::string_view query, bool tracker_field,
-                              int depth = 2) {
+                              int depth = kMaxNestingDepth) {
     std::string masked_query;
     std::size_t segment_start = 0;
     bool first = true;
@@ -176,11 +233,15 @@ inline std::string mask_query(std::string_view query, bool tracker_field,
         if (equals == std::string_view::npos) {
             if (bare_segment_needs_masking(segment)) {
                 masked_query += "***";
-            } else if (segment_is_bare_url(segment, depth)) {
+            } else if (segment_is_bare_url(segment)) {
                 // Bare nested URL in a retained fragment (F22/F27).
-                masked_query += mask_search_url(
-                    std::string(segment), url_is_tracker_like(segment),
-                    depth - 1);
+                if (depth > 0) {
+                    masked_query += mask_search_url(
+                        std::string(segment), url_is_tracker_like(segment),
+                        depth - 1);
+                } else {
+                    masked_query += "***";
+                }
             } else {
                 masked_query.append(segment);
             }
@@ -191,15 +252,16 @@ inline std::string mask_query(std::string_view query, bool tracker_field,
                 tracker_field || query_key_is_credential(key);
             masked_query.append(key);
             masked_query.push_back('=');
-            if (mask_value) {
+            if (mask_value || query_value_hides_encoded_secret(val)) {
                 masked_query += "***";
-            } else if (contains_ascii_ci(val, "%3f") ||
-                       contains_ascii_ci(val, "%3a%2f%2f")) {
-                masked_query += "***";
-            } else if (depth > 0 && looks_like_url(val)) {
-                masked_query += mask_search_url(std::string(val),
-                                                url_is_tracker_like(val),
-                                                depth - 1);
+            } else if (looks_like_url(val)) {
+                if (depth > 0) {
+                    masked_query += mask_search_url(std::string(val),
+                                                    url_is_tracker_like(val),
+                                                    depth - 1);
+                } else {
+                    masked_query += "***";
+                }
             } else {
                 masked_query.append(val);
             }
@@ -233,6 +295,15 @@ inline std::string mask_search_url(const std::string& raw, bool tracker_field,
         const std::size_t at = value.find('@', scheme_end + 3);
         if (at != std::string::npos && at < authority) {
             value.replace(scheme_end + 3, at - scheme_end - 3, "***");
+        } else if (bare_url_hides_encoded_userinfo(value)) {
+            // Percent-encoded userinfo in the authority has no literal '@'.
+            const std::size_t encoded_end =
+                value.find_first_of("/?#", scheme_end + 3);
+            value.replace(scheme_end + 3,
+                          (encoded_end == std::string::npos ? value.size()
+                                                            : encoded_end) -
+                              scheme_end - 3,
+                          "***");
         }
     }
 
@@ -248,9 +319,9 @@ inline std::string mask_search_url(const std::string& raw, bool tracker_field,
 // userinfo and query credentials are covered before '=' splitting), then the
 // whole fragment goes through mask_query for credential keys and encoded URLs.
 inline std::string mask_fragment(std::string_view fragment_text,
-                                 bool mask_all, int depth = 2) {
-    if (fragment_text.empty() || depth <= 0)
-        return std::string(fragment_text);
+                                 bool mask_all,
+                                 int depth = kMaxNestingDepth) {
+    if (fragment_text.empty()) return std::string(fragment_text);
     std::string pre;
     pre.reserve(fragment_text.size());
     std::size_t segment_start = 0;
@@ -269,10 +340,14 @@ inline std::string mask_fragment(std::string_view fragment_text,
             // Literal '@' is absent, so mask_search_url cannot see encoded
             // userinfo; mask the whole nested URL (F32).
             pre += "***";
-        } else if (segment_is_bare_url(segment, depth)) {
-            pre += mask_search_url(std::string(segment),
-                                   mask_all || url_is_tracker_like(segment),
-                                   depth - 1);
+        } else if (segment_is_bare_url(segment)) {
+            if (depth > 0) {
+                pre += mask_search_url(std::string(segment),
+                                       mask_all || url_is_tracker_like(segment),
+                                       depth - 1);
+            } else {
+                pre += "***";
+            }
         } else {
             pre.append(segment);
         }
@@ -297,6 +372,7 @@ inline bool search_url_needs_masking(const std::string& raw,
         const std::size_t at = raw.find('@', scheme_end + 3);
         if (at != std::string::npos && at < authority) return true;
     }
+    if (bare_url_hides_encoded_userinfo(raw)) return true;
 
     const std::size_t query_start = raw.find('?');
     if (query_start == std::string::npos) return false;

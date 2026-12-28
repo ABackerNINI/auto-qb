@@ -95,9 +95,7 @@ private:
 };
 
 void BodyWriter::mask_url(std::string_view key, std::string_view value) {
-    if ((value.find('@') != std::string_view::npos ||
-         value.find('?') != std::string_view::npos ||
-         value.find('#') != std::string_view::npos) &&
+    if (url_credentials::value_needs_url_redaction(value) &&
         url_credentials::looks_like_url(value) &&
         mask_state_url(value, url_credentials::tracker_like_key(key), scratch_)) {
         value = scratch_;
