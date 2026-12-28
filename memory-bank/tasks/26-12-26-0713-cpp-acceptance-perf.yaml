@@ -251,5 +251,10 @@ events:
   step: ''
   from: ''
   to: 专项三面代码评审与修复收口 计划 26-12-26-0713 实施面 13b132a73 到 fc2b40a9a 三只读子智能体评出 13 条 引文校验全过 blocker 0 major 8 minor 5 三组修复后复评再闭合 3 条 major 1 minor 2 含 rule_engine 候选规则校验与 200 分片上限 URL 凭据脱敏编码凭据嵌套 URL 编码 userinfo 与无斜杠查询保留 RFC 7232 弱 ETag 比较 tick_drift 真主循环分项探针 验收脚本降 qB 扰动与 proxy 归因 纯解析探针口径 rid 负一假绿纠正 parse_int64 未改待裁决 门禁 cpp.verify 全绿 CTest 44/44 test.full 7482 passed 9 skipped 七探针 ok
+- time: 2026-12-29 00:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 按用户裁决将计划外缺陷 parse_int64 丢符号位入池 26-12-29-0022-bug-cpp-state-protocol-parse-int64-sign Open 未修 证据与建议修法已填 生产代码一行未改
 hold: ''
-checksum: 4f7853c060633efbf0036dead4649f3602c64ed05b745f6928b26ea485fcd435
+checksum: 3514ae19356b1b2de93fc3776bf8adb078432bf22fb246ca0be3dfe2f28b5fa7

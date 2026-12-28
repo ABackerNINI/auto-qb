@@ -1,0 +1,15 @@
+key: cpp-state-protocol-parse-int64-sign
+topic: cpp-state-protocol-parse-int64-sign
+plan: ''
+issues:
+- memory-bank/issues/26-12-29-0022-bug-cpp-state-protocol-parse-int64-sign.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-29 00:22
+events: []
+hold: ''
+checksum: 2e5237d6582513c6c5eba7a86037cbc359a48b8c0a06d24a6dfd29bc6205e9bb

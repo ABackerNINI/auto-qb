@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ state_protocol parse_int64 丢掉负号，rid 负一被解析为 1 · bug · 计划外问题</title>
+<meta name="issue-slug" content="cpp-state-protocol-parse-int64-sign">
+<meta name="issue-stamp" content="26-12-29-0022">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="cpp-state-protocol-parse-int64-sign">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-29-0022-cpp-state-protocol-parse-int64-sign.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html, memory-bank/tasks/26-12-26-0713-cpp-acceptance-perf.yaml">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ state_protocol parse_int64 丢掉负号，rid 负一被解析为 1">
+<meta name="issue-summary" content="parse_int64 跳过符号位但仍从 begin 起调 from_chars，rid 负一被当成 1，revision 为 1 时 delta 视图返回增量而非全量">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>C++ state_protocol parse_int64 丢掉负号，rid 负一被解析为 1</h1>
+<p class="lede">parse_int64 跳过符号位但仍从 begin 起调 from_chars，rid 负一被当成 1，revision 为 1 时 delta 视图返回增量而非全量</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-29-0022-bug-cpp-state-protocol-parse-int64-sign</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-29 00:22</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>在性能攻坚计划 <code>26-12-26-0713</code> 批次 0 真机复测诊断 <code>/api/state?rid=-1</code> 全量响应时撞见：当状态修订号恰为 1 时返回 482 字节的 <code>updated:false, full:false</code> 小响应而非全量；批次 7 专项评审复核 <code>test_app_web.cpp</code> 的 rid 外壳用例时再次确认负 rid 走不到 <code>can_delta</code> 负值分支。与平台、配置无关，只要 rid 参数带负号即可触发。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证 2026-12-29 00:22，<code>src-cpp/modules/webui/src/state_protocol.cpp:26-38</code> 原文：</p>
+<pre><code>bool parse_int64(const std::string&amp; text, std::int64_t&amp; value) {
+    if (text.empty() || text.size() &gt; kMaxRidLength) return false;
+    std::size_t begin = 0;
+    if (text[0] == '+' || text[0] == '-') begin = 1;
+    if (begin &gt;= text.size()) return false;
+    for (std::size_t i = begin; i &lt; text.size(); ++i) {
+        if (text[i] &lt; '0' || text[i] &gt; '9') return false;
+    }
+    const char* first = text.data() + begin;
+    const char* last = text.data() + text.size();
+    auto [ptr, ec] = std::from_chars(first, last, value, 10);
+    return ec == std::errc() &amp;&amp; ptr == last;
+}</code></pre>
+  <p><code>src-cpp/ACCEPTANCE.md</code> §2 口径说明原文（取证 2026-12-28）：「<code>state_protocol.cpp</code> 的 <code>parse_int64</code> 跳过符号位（<code>first = text.data() + begin</code>），<code>rid=-1</code> 被解析为 <code>1</code>——当 revision 恰为 1 时 <code>/api/state?rid=-1</code> 返回 <code>updated:false, full:false</code> 的 482 字节响应而非全量；rev&gt;1 时因空 view 不能走 delta 才碰巧得到全量。」</p>
+  <p><code>src-cpp/tests/unit/test_app_web.cpp:3281-3299</code>（取证 2026-12-29 00:22）当前钉住的是有缺陷行为：<code>rid=-1&amp;view=torrent</code> 在 revision=2 返回 <code>updated:true, full:false</code> 且含 delta，注释已注明 <code>parse_int64</code> 修好后须翻转期望。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td><code>/api/state</code> 的 rid 查询参数传负值（如 <code>rid=-1</code>），且状态修订号为 1 或请求带 <code>view</code> 使 <code>can_delta</code> 可成立</td></tr>
+    <tr><td>影响范围</td><td>/api/state 的 rid 解析与 delta 外壳；Python 版「rid=-1 请求全量」契约不一致。批次 0 冻结夹具因此改用 <code>rid=0</code> 约定</td></tr>
+    <tr><td>严重度</td><td>中（协议兼容与客户端取全量语义错误，不导致崩溃或数据泄漏）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>src-cpp/modules/webui/src/state_protocol.cpp:26</code>（取证 2026-12-29 00:22）· <code>parse_int64</code> · grep <code>text.data() + begin</code></li>
+    <li><code>src-cpp/modules/webui/src/state_protocol.cpp:98</code> · rid 查询参数调用点 · grep <code>invalid_rid</code></li>
+    <li><code>src-cpp/tests/unit/test_app_web.cpp:3272</code> · <code>test_state_delta_response_shell</code> 负 rid 断言 · grep <code>parse_int64</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">已定位：<code>parse_int64</code> 先用 <code>begin=1</code> 跳过 <code>+</code>/<code>-</code>，再把 <code>text.data() + begin</code> 交给 <code>std::from_chars</code>；负号从未进入数值解析，<code>-1</code> 因此得到 <code>1</code>。注意 <code>std::from_chars</code> 对有符号整型本身支持前导 <code>-</code> 而不支持前导 <code>+</code>，修复时需分别处理。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>方向：让符号位参与 <code>std::from_chars</code>（或仅在 <code>+</code> 时跳过），并在 <code>rid=-1</code> 且 <code>revision==1</code>、以及 <code>rid=-1&amp;view=torrent</code> 场景断言返回全量且无 delta/removed；同步翻转 <code>test_app_web.cpp:3281-3299</code> 当前钉住缺陷行为的断言与注释，并复核冻结夹具 rid 约定。代价为有意改变 <code>/api/state?rid=-1</code> 对外行为，因此入池待用户裁决后再开工，本次不改生产代码。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-29 00:22 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-29 00:22 仍复现（<code>state_protocol.cpp:34</code> 仍为 <code>const char* first = text.data() + begin;</code>，<code>test_app_web.cpp:3281-3299</code> 仍钉住 <code>rid=-1</code> 被当 <code>+1</code> 的当前契约）。</p>
+  <h3>修复后补充</h3>
+  <p class="hint">尚未修复，待用户裁决后再开工；届时分写实际修法、验证方式与测试数字。</p>
+</section>
+
+<footer>
+  26-12-29-0022-bug-cpp-state-protocol-parse-int64-sign.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
