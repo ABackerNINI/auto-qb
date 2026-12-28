@@ -40,6 +40,8 @@ IS_WINDOWS = sys.platform == "win32"
 DEFAULT_JOB_MAX_SECONDS = 7200
 JOB_MARKER_KEY = "COMMANDS_HOST_JOB"
 SESSION_MARKER_KEY = "COMMANDS_HOST_SESSION"
+RUNNER_JOB_KEY = "COMMANDS_RUNNER_JOB"  # 2a: 引擎通用 runner 作业内标记
+RUNNER_ACTIVE_PREFIX = "COMMANDS_RUNNER_"  # 2a: 外层 runner 派发标记不进作业环境
 FROZEN_LOCK_KEY = "UV_FROZEN"
 LOCKED_LOCK_KEY = "UV_LOCKED"  # 与 UV_FROZEN 互斥, 作业里显式摘掉
 TAIL_DEFAULT_LINES = 40
@@ -356,8 +358,8 @@ def sanitize_environment(base_env=None, *, job_id: str, session_id: str | None =
         upper = key.upper()
         if upper in _DROP_ENV_VARS:
             continue
-        if upper.startswith(HOST_MARKER_PREFIX):
-            continue  # 清掉已有宿主标记, 统一注入本作业的
+        if upper.startswith(HOST_MARKER_PREFIX) or upper.startswith(RUNNER_ACTIVE_PREFIX):
+            continue  # 清掉已有宿主/runner 标记, 统一注入本作业的
         if upper in _PATH_LIST_VARS:
             entries = []
             for entry in value.split(os.pathsep):
@@ -378,6 +380,7 @@ def sanitize_environment(base_env=None, *, job_id: str, session_id: str | None =
             continue
         result[key] = value
     result[JOB_MARKER_KEY] = job_id
+    result[RUNNER_JOB_KEY] = job_id  # 引擎见到通用作业标记即本地直跑, 不二次派发 runner
     if session_id is not None and str(session_id) != "":
         sid = str(session_id)
         if len(sid) > MAX_MARKER_VALUE_LEN or any(ch in sid for ch in "\x00\r\n"):

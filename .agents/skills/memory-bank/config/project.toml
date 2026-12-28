@@ -24,6 +24,21 @@ repo_deny = ["config.yml", "auto-qb-data", ".git", ".env"]
 #   缺失回落单远端通用 ("origin",) + 必打提示 (D13/R-7)。空列表 = 不按候选序挑, 直接取第一个。
 remotes = ["gitee", "origin", "github"]
 
+[pitfalls]
+# 坑档类目枚举 (单一读者 `_common.load_pitfall_classes()`; 计划 2f/D11)。
+# 换类目只改这里, 不触 scripts/*.py; 不做 alias/迁移。缺失/形态不对 -> 回落内置 7 类 + 提示行。
+classes = ["backend", "docs", "git", "kb", "ops", "testing", "web-ui"]
+
+[pitfalls.scopes]
+# `kb.find --classes` 的一行简介; 键缺省则该行简介留空。
+backend = "改 qB 交互 / 数据层 / 主循环 / 规则 / 平台相关代码"
+docs = "文档与代码不一致 / 看到未完成标记"
+git = "要跑 git 命令 / 落后主线 / 提交推送 / 改名后查引用"
+kb = "改知识库 / 立档 / 会话协议 / 请求边界"
+ops = "碰生产文件 / 运行时数据 / 环境与磁盘"
+testing = "写测试 / 跑全量 / 冒烟 / 仿真 / 断言与红验"
+web-ui = "改前端模板 / CSS / 列设置 / 视图回传 / 刷新节奏"
+
 [links]
 # kb.links (原 kb.links) 扫描目录 (相对仓库根); 缺失/形态不对 -> 回落内置默认 + 提示行。
 scan_dirs = ["memory-bank", ".github", ".agents/skills", ".agents/ui-skills"]

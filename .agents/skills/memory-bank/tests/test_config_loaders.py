@@ -18,11 +18,19 @@
 - test_load_link_dirs_section_or_value_shape: `[links]` 非表 / 键非数组 / 数组含非 str 逐键回落并给提示行
 - test_load_link_dirs_bad_toml_fails_fast: 坏 TOML 直接抛 TOMLDecodeError, 不回落默认
 - test_kb_checker_finds_own_skill_in_single_copy: `_kb_checker()` 首个候选定位到本 skill 的 check_kb_structure.py(单拷可用)
+- test_pitfall_classes_factory_config_matches_builtin: 出厂 `[pitfalls]` 与内置 7 类/scope 一致, 三处读者同源零提示
+- test_pitfall_classes_synthetic_config_all_readers: F-04 合成 `project.toml` 换类目后 _common/FAMILIES/pitfall_store/pitfall_find/pitfall_index/pitfall_tags 全按新类目
+- test_pitfall_classes_missing_falls_back_seven_with_hint: F-04 `[pitfalls]` 缺失 -> 回落内置 7 类并打印提示行
+- test_pitfall_classes_bad_shape_falls_back_with_hint: `[pitfalls]` 非表/classes 形态不对 -> 回落 7 类并打印提示行
+- test_pitfall_classes_bad_toml_fails_fast: 坏 TOML 直接抛 TOMLDecodeError, 不回落默认
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
+import shutil
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -189,3 +197,116 @@ def test_kb_checker_finds_own_skill_in_single_copy():
     checker = caps_mod._kb_checker()
     assert checker is not None, "单拷场景下应找到本 skill 的 check_kb_structure.py"
     assert Path(checker.__file__).resolve() == SCRIPTS / "check_kb_structure.py"
+
+
+# --------------------------------------------------------------------------- F-04 坑档类目单一读者
+
+# 在合成 skill 副本内 import 各读者, 真读该副本的 config/project.toml, 不做模块 reload 污染。
+_CLASS_PROBE = r"""
+import json, sqlite3, sys
+sys.path.insert(0, sys.argv[1])
+import _common
+import pitfall_store as ps
+import pitfall_find as pf
+import pitfall_index as pi
+import pitfall_tags as pt
+conn = sqlite3.connect(":memory:")
+conn.execute("CREATE TABLE entries (id TEXT PRIMARY KEY, class_name TEXT NOT NULL, "
+             "title TEXT NOT NULL, recurrence INTEGER NOT NULL, has_guard INTEGER NOT NULL, "
+             "tags_json TEXT NOT NULL)")
+stats = pi.build_stats(conn)
+alpha = ps.LoadedEntry("alpha/x.yaml", "x", "alpha", {"id": "x", "class": "alpha"})
+old = ps.LoadedEntry("git/x.yaml", "x", "git", {"id": "x", "class": "git"})
+print(json.dumps({
+    "common": list(_common.PITFALL_CLASSES),
+    "families": list(_common.FAMILIES["pitfall"].subdir_values),
+    "store": list(ps.CLASSES),
+    "tags": list(pt.CLASSES),
+    "scopes": pf.CLASS_SCOPES,
+    "overview": pf.class_overview(stats),
+    "stats_classes": list(stats["classes"]),
+    "accept_alpha": not any("class must be one of" in p for p in ps.check_entry(alpha)),
+    "reject_old": any("class must be one of" in p for p in ps.check_entry(old)),
+}, ensure_ascii=False))
+"""
+
+
+def _probe_pitfall_classes(tmp_path: Path, toml_text: str | None):
+    skill = tmp_path / "skill"
+    shutil.copytree(SCRIPTS, skill / "scripts", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    (skill / "config").mkdir(parents=True)
+    if toml_text is not None:
+        (skill / "config" / "project.toml").write_text(toml_text, encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, "-c", _CLASS_PROBE, str(skill / "scripts")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+
+def _probe_data(proc) -> dict:
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+def test_pitfall_classes_factory_config_matches_builtin():
+    classes, scopes, hints = common_mod.load_pitfall_classes()
+    assert hints == []
+    assert classes == common_mod.DEFAULT_PITFALL_CLASSES == ("backend", "docs", "git", "kb", "ops", "testing", "web-ui")
+    assert scopes == common_mod.DEFAULT_CLASS_SCOPES
+    assert common_mod.PITFALL_CLASSES == classes
+    assert common_mod.CLASS_SCOPES == scopes
+    assert common_mod.FAMILIES["pitfall"].subdir_values is common_mod.PITFALL_CLASSES
+    import pitfall_find as pf
+    import pitfall_store as ps
+    assert ps.CLASSES == classes
+    assert pf.CLASS_SCOPES == scopes
+    assert pf.class_overview({"classes": {}, "total": 0}).startswith("kb.find: 7 类，条目合计 0:")
+
+
+def test_pitfall_classes_synthetic_config_all_readers(tmp_path):
+    cfg = ('[pitfalls]\nclasses = ["alpha", "beta"]\n'
+           '[pitfalls.scopes]\nalpha = "合成类 A"\n')
+    proc = _probe_pitfall_classes(tmp_path, cfg)
+    data = _probe_data(proc)
+    assert proc.stderr == "", proc.stderr
+    for key in ("common", "families", "store", "tags", "stats_classes"):
+        assert data[key] == ["alpha", "beta"], (key, data[key])
+    assert data["scopes"] == {"alpha": "合成类 A"}
+    assert data["overview"].startswith("kb.find: 2 类，条目合计 0:")
+    assert "alpha" in data["overview"] and "合成类 A" in data["overview"]
+    assert data["accept_alpha"] and data["reject_old"]
+
+
+@pytest.mark.parametrize("cfg", [None, "[other]\nfoo = 1\n", '[pitfalls]\nscopes = {git = "x"}\n'])
+def test_pitfall_classes_missing_falls_back_seven_with_hint(tmp_path, cfg):
+    proc = _probe_pitfall_classes(tmp_path, cfg)
+    data = _probe_data(proc)
+    for key in ("common", "families", "store", "tags", "stats_classes"):
+        assert data[key] == list(common_mod.DEFAULT_PITFALL_CLASSES), (key, data[key])
+    assert data["scopes"] == common_mod.DEFAULT_CLASS_SCOPES
+    assert "提示" in proc.stderr and "回落" in proc.stderr and "7 类" in proc.stderr, proc.stderr
+
+
+@pytest.mark.parametrize(
+    "cfg",
+    [
+        'pitfalls = "not-a-table"\n',
+        '[pitfalls]\nclasses = "alpha"\n',
+        '[pitfalls]\nclasses = ["alpha", 7]\n',
+        '[pitfalls]\nclasses = []\n',
+    ],
+)
+def test_pitfall_classes_bad_shape_falls_back_with_hint(tmp_path, cfg):
+    proc = _probe_pitfall_classes(tmp_path, cfg)
+    data = _probe_data(proc)
+    for key in ("common", "families", "store", "tags", "stats_classes"):
+        assert data[key] == list(common_mod.DEFAULT_PITFALL_CLASSES), (key, data[key])
+    assert "提示" in proc.stderr and "[pitfalls]" in proc.stderr, proc.stderr
+
+
+def test_pitfall_classes_bad_toml_fails_fast(tmp_path):
+    proc = _probe_pitfall_classes(tmp_path, "[pitfalls\nclasses = \n")
+    assert proc.returncode != 0, proc.stdout
+    assert "TOMLDecodeError" in proc.stderr

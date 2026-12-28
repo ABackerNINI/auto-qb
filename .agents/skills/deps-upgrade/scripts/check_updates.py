@@ -324,8 +324,7 @@ def joint_display_names(cfg: dict[str, Any]) -> list[str]:
 
     Single point for the authoritative word form (issue 26-11-17-2339):
     a joint dep with a matching [[watch]] entry takes its repo name
-    segment (qbittorrent/qBittorrent -> qBittorrent); a dep without one
-    (pin-only, e.g. qbittorrent-api) keeps its joint id, which matches
+    segment; a dep without one (pin-only) keeps its joint id, which matches
     the normalized PyPI/lockfile name. Output text must not hardcode the
     lowercase literals.
     """

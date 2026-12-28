@@ -48,12 +48,12 @@ jobs:
       - name: Run kb.check via commands engine
         run: uv run python .agents/skills/commands/scripts/run.py run kb.check
 
-      # test.commands 标了 host=true(本地经 Windows daemon 转发); CI runner 无 daemon,
-      # 用 daemon 作业内标记 COMMANDS_HOST_JOB 让引擎本地直跑。--all = 各 skill tests/
+      # test.commands 标了 runner="host"(本地经 Windows daemon 转发); CI runner 无 daemon,
+      # 用引擎通用作业内标记 COMMANDS_RUNNER_JOB 让引擎本地直跑。--all = 各 skill tests/
       # 加三个自持包, 口径同分发器, 不含 ws 真冒烟套件。
       - name: Run skill and self-contained package tests via commands engine
         env:
-          COMMANDS_HOST_JOB: ci-local
+          COMMANDS_RUNNER_JOB: ci-local
         run: uv run python .agents/skills/commands/scripts/run.py run test.commands -- --all
 
       - name: Run C++ support tools tests
@@ -102,13 +102,14 @@ jobs:
       - name: Run tests
         run: uv run pytest tests -q
 
-      # 1d: 与 Linux job 同两步, 直接调命令引擎接住离开 tests/ 收集面的用例。
+      # 1d: 与 Linux job 同两步, 直接调命令引擎接住离开 tests/ 收集面的用例;
+      # 2a: 用引擎通用 COMMANDS_RUNNER_JOB 标记, 不经宿主特定环境变量绕过。
       - name: Run kb.check via commands engine
         run: uv run python .agents/skills/commands/scripts/run.py run kb.check
 
       - name: Run skill and self-contained package tests via commands engine
         env:
-          COMMANDS_HOST_JOB: ci-local
+          COMMANDS_RUNNER_JOB: ci-local
         run: uv run python .agents/skills/commands/scripts/run.py run test.commands -- --all
 
       - name: Run C++ support tools tests

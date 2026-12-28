@@ -5,7 +5,7 @@
   而是把这些真仓库的 loose objects / refs / index / 工作树字节读出来, 按 argv 形状分派,
   产出与真 git 逐字/逐字节一致的 CompletedProcess —— 引文逐字校验、基哈希、diff 归因、
   rename 检出全部走真实字节 + SHA-1(b"blob <len>\\0"+data) 公式, 不录固定字符串;
-- 只拦 argv[0] 为 git 的 subprocess.run; 其它(sys.executable 跑 gen_all.py / dev.fmt)照旧真跑;
+- 只拦 argv[0] 为 git 的 subprocess.run; 其它(sys.executable 跑外部脚本/格式化任务)照旧真跑;
 - 写状态(init/add/commit/push/mv/rm/remote/...)不在引擎职责内 —— 夹具直接真 git; 引擎只处理
   脚本内部的只读/幂等命令, 覆盖 §02 全部高频形状。
 

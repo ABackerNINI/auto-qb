@@ -1,5 +1,5 @@
 # 提交流水线配置(my-commit-flow) —— 已逐项人工确认(初稿由 _pipeline.py --init 生成)
-# 生效值与来源: python <skill-dir>/scripts/_pipeline.py --show-config
+# 生效值与来源: <python> <skill-dir>/scripts/_pipeline.py --show-config
 
 confirmed = true
 
@@ -51,9 +51,73 @@ auto_resolve_generated = true
 # 白名单来源: 打印生成器负责的全部路径(一行一个, 仓库相对)。
 # WARN: **列错 = 静默丢内容**: 多一个其实不是生成物的路径, 冲突时就会把它当生成物丢弃(自证也救不回);
 #   少一个则该冲突化解不了。唯一权威来源是生成器自己的 `--list`(集合单点 gen_all.py)。
-generated_list_cmd  = "python <skill-dir:memory-bank>/scripts/gen_all.py --list"
+generated_list_cmd  = "<python> <skill-dir:memory-bank>/scripts/gen_all.py --list"
 # 重跑命令(自证 = 同一命令加 `--check`); 两步都走现成的 <skill-dir:NAME> 占位符解析。
-generated_regen_cmd = "python <skill-dir:memory-bank>/scripts/gen_all.py"
+generated_regen_cmd = "<python> <skill-dir:memory-bank>/scripts/gen_all.py"
+
+# ---------------------------------------------------------------------------
+# 2b 去项目化: 项目事实全部外置(缺省关闭), 本仓回填原值以保证行为零变化。
+# ---------------------------------------------------------------------------
+full_gate_task = "test.full"
+baseline_dir = "memory-bank/testing/baselines"
+baseline_template = ".agents/skills/memory-bank/templates/baseline.md"
+report_rel = ".test-reports/last.json"
+coverage_required = true
+coverage_label = "statements"
+bookkeeping_prefixes = [
+    "memory-bank/tasks/",
+    "memory-bank/active-context/",
+    "memory-bank/testing/baselines/",
+    "memory-bank/testing/real-baselines/",
+    "memory-bank/testing/test-selection-map.json",
+    "memory-bank/reports/attachments/legacy-review4/",
+]
+selection_map_rel = "memory-bank/testing/test-selection-map.json"
+selection_map_collector = "scripts/collect_test_selection_map.py"
+changed_extra_paths = ["memory-bank/", "*.html"]
+
+# 同步钩子声明(stage = pre / post; when = always / git_config:<key> / path_exists:<path>):
+# 缺省无; script 被本次同步改动即跳过并提示; 非 silent 钩子返回非零出红结论行且不吞输出。
+# silent = true 沿用旧「静默跳过」语义, 不污染 sync 结果行契约。
+[[hooks]]
+stage = "pre"
+when = "git_config:backup.bankPath"
+note = "backup"
+role = "backup"
+script = ".commands/git/scripts/backup.py"
+command = "<python> \"<script>\" --repo \"<root>\""
+timeout = 120
+silent = true
+
+[[hooks]]
+stage = "pre"
+when = "path_exists:.commands/env/scripts/heal_venv.py"
+note = "heal_venv"
+role = "heal_venv"
+script = ".commands/env/scripts/heal_venv.py"
+command = "<python> \"<script>\" --root \"<root>\" --quiet"
+timeout = 900
+silent = true
+
+[[hooks]]
+stage = "pre"
+when = "path_exists:.commands/git/scripts/disk_dedup.py"
+note = "disk_dedup_pre"
+role = "disk_dedup_pre"
+script = ".commands/git/scripts/disk_dedup.py"
+command = "<python> \"<script>\" --root \"<root>\" --from-sync --stage pre <backup-ok>"
+timeout = 3300
+silent = true
+
+[[hooks]]
+stage = "post"
+when = "path_exists:.commands/git/scripts/disk_dedup.py"
+note = "disk_dedup_post"
+role = "disk_dedup_post"
+script = ".commands/git/scripts/disk_dedup.py"
+command = "<python> \"<script>\" --root \"<root>\" --from-sync --stage post"
+timeout = 2700
+silent = true
 
 # ---------------------------------------------------------------------------
 # 闸门: auto = true → 预检**真的执行**它(红了即 STOP, 退出码 1); 不标/标 false → 只打印。
@@ -89,9 +153,9 @@ match = ["src/*", "tests/*"]
 #   实测**多数时候仍能在 <1s 内正常跑完**, 但当天确实观察到过挂死(100% 单核 + 持续写磁盘):
 #   故 timeout 收到 60s, 且引擎超时点会**杀整棵进程树**(不再是留孤儿继续烧)。
 #   彻底消除: 把该缓存目录加进沙箱白名单(Settings -> Permission & Approval)。
-run   = ["python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:src/**/*.py>",
-         "python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:tests/**/*.py>",
-         "python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:.agents/skills/**/*.py>"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:src/**/*.py>",
+         "<python> <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:tests/**/*.py>",
+         "<python> <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:.agents/skills/**/*.py>"]
 auto  = true
 # writes = true(issue 26-12-21-0427): 本闸门**会就地改写工作区文件**。引擎把它从并发池里
 #   拿出来、在池前逐条串行跑完, 其余闸门(含 test.full)等它结束才进池; 凭据指纹也在闸门跑完
@@ -109,7 +173,7 @@ match = ["src/*", "tests/*"]
 #   计划 26-12-06-0854 §04 S2: 提交闸门改跑带覆盖率的 full(覆盖率闸真红)。
 #   26-12-22-0138 D1/D7: test.full 两态化(selective / full ⊇ collect), 自动采集;
 #   取消 --reason 必填, 闸门行不再传 --reason, last.json 的 reason 自动填决策来源。
-run   = ["python <skill-dir:commands>/scripts/run.py run test.full"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run test.full"]
 auto  = true
 weight = 100  # 最重闸门(190s): 长作业优先占住首波 worker, 不被轻检查堵在队头(issue 26-12-21-0427 §03)
 # timeout 900→1800(计划 26-12-06-0854 §04 S2): 闸门改跑带覆盖率的 full —— 空载实测 324s, 多 clone
@@ -125,7 +189,7 @@ note  = "提交闸门全量(带覆盖率, 26-12-22-0138 两态化): 经 commands
 match = ["src/auto_qb/core/modules/traffic_sample_agg.py",
          "src/auto_qb/core/modules/traffic_sample_mod.py",
          "src/auto_qb/core/traffic_store.py"]
-run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_traffic_recovery_equivalence.py"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_traffic_recovery_equivalence.py"]
 auto  = true
 weight = 90
 timeout = 900
@@ -133,7 +197,7 @@ note  = "流量恢复等价性族(slow): 三模块任一改动 → 重跑 test_t
 
 [[gates]]
 match = ["src/auto_qb/webui/server/traffic_qb.py"]
-run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_traffic_qb_bucket_cache_perf.py"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_traffic_qb_bucket_cache_perf.py"]
 auto  = true
 weight = 90
 timeout = 900
@@ -141,7 +205,7 @@ note  = "A4 性能基准族(perf): webui.server.traffic_qb 改动 → 重跑 tes
 
 [[gates]]
 match = ["src/auto_qb/hr/ratelimit.py", "src/auto_qb/hr/model.py"]
-run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_hr_ratelimit.py"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_hr_ratelimit.py"]
 auto  = true
 weight = 90
 timeout = 900
@@ -149,7 +213,7 @@ note  = "限速族(slow): hr.ratelimit / hr.model 改动 → 重跑 test_hr_rate
 
 [[gates]]
 match = ["tests/unit/test_sidefx.py", "tests/unit/sidefx.py", "tests/unit/conftest.py"]
-run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_sidefx.py"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_sidefx.py"]
 auto  = true
 weight = 90
 timeout = 900
@@ -157,7 +221,7 @@ note  = "recorder 族(slow)按测试文件命中: 改 test_sidefx.py / 实现 si
 
 [[gates]]
 match = ["tests/unit/test_ascii_symbol_guard.py", "tests/unit/_ascii_symbol_frozen.py"]
-run   = ["python <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_ascii_symbol_guard.py"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run test.one -- tests/unit/test_ascii_symbol_guard.py"]
 auto  = true
 weight = 90
 timeout = 300
@@ -175,7 +239,7 @@ note  = "ASCII 检查脚本自测按测试文件命中: 改守阵或冻结数据
 # `.agents/skills/*/*`(* 跨 /, 要求至少两级)。引擎为 wrapper 内部分支, 不设独立命令。
 # TMPDIR/写法配方单点仍在 test 包(wrapper), 这里不抄第二份。
 match = [".commands/*", ".agents/skills/*/*"]
-run   = ["python <skill-dir:commands>/scripts/run.py run test.commands -- <changed:.commands/**|.agents/skills/*/*>"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run test.commands -- <changed:.commands/**|.agents/skills/*/*>"]
 auto  = true
 # 聚合语义闸门: test.commands 要按**完整**改动集合分发(全部 skill + 全部受影响包合并跑), 拆成多片会让
 # 每片各自重算(单包结论被当成全局结论), 且多片 pytest -n 8 会在同一资源池并发。故不分片,
@@ -193,7 +257,7 @@ note  = "包与 skill 的脚本测试, 单条闸门按改动类型分发(计划 
 # ! 不抄命令 —— 走 commands 引擎的 test.cpp-vendor(单点定义在 .commands/test/); 它只跑守卫模块本身, 不跑整个
 #   src-cpp/tests/tools: 那里的 HEAD 比对用例在首笔提交落地前是红的, 整目录会把这笔提交自己拦住。
 match = ["tools/global-traffic-monitor-cpp/*", "src-cpp/vendor/*", "src-cpp/tests/*"]
-run   = ["python <skill-dir:commands>/scripts/run.py run test.cpp-vendor"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run test.cpp-vendor"]
 auto  = true
 timeout = 300
 note  = "入库第三方源码守卫: 改了 tools/global-traffic-monitor-cpp/、src-cpp/vendor/ 或 src-cpp/tests/ → 跑 test.cpp-vendor(README 两张表对工作区字节、行尾属性、暂存区与 HEAD 的 blob、许可登记行); 红了即 STOP"
@@ -217,7 +281,7 @@ match = ["tools/global-traffic-monitor-cpp/src/*",
          "tools/global-traffic-monitor-cpp/version.txt",
          "tools/global-traffic-monitor-cpp/bin/*",
          "tools/global-traffic-monitor-cpp/manifest.json"]
-run   = ["python <skill-dir:commands>/scripts/run.py run gtm-cpp.check -- --static-only"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run gtm-cpp.check -- --static-only"]
 auto  = true
 timeout = 300
 note  = "入库二进制核对: 改了 gtm-cpp 的源码 / 构建脚本 / 核对器 / 版本 / bin 清单 → 跑 gtm-cpp.check -- --static-only(manifest sha256 / 大小 vs 当前源码指纹, 不执行入库 exe); 红了即 STOP, 先跑 gtm-cpp.package 刷新入库二进制(与源码同笔提交, D15); 动态核对 exe 自报指纹为显式 opt-in"
@@ -229,12 +293,16 @@ note  = "入库二进制核对: 改了 gtm-cpp 的源码 / 构建脚本 / 核对
 #   · task_state.py state --check 与 gen_active_recent.py --check 开始随 memory-bank/ 改动触发;
 #   · timekit 与 check_html 由增量扫描改为全库扫描;
 #   · kb.check 的 run 行没有 <args> 槽位, 不做增量透传。
+# 2c 核实留痕: 本闸门已由 1d 改挂三条 task id, 覆盖面是改前 9 行的超集 —— 原 gen_kb_index/
+# gen_baseline_recent/check_wording/check_doc_templates/timekit/check_status_drift/check_html
+# 全在 kb.check 默认链内, kb.docmap/kb.anchor 原样保留, 另增 check_kb_structure/gen_active_recent
+# 与 task_state state --check; 覆盖面只在 kb.check 一处定义, 不新增薄任务。
 # kb.docmap(主键+认领链) / kb.anchor(常驻锚防流水) 是 fail-closed 守卫, 不满足「空库恒绿」,
 # 摘出 kb.check 默认链后经本闸门显式挂载(计划 26-11-17-0010 S2)。
 match = ["memory-bank/*", ".agents/skills/memory-bank/*"]
-run   = ["python <skill-dir:commands>/scripts/run.py run kb.check",
-         "python <skill-dir:commands>/scripts/run.py run kb.docmap",
-         "python <skill-dir:commands>/scripts/run.py run kb.anchor"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run kb.check",
+         "<python> <skill-dir:commands>/scripts/run.py run kb.docmap",
+         "<python> <skill-dir:commands>/scripts/run.py run kb.anchor"]
 auto  = true
 weight = 20  # kb.docmap 2.9s 是该链最长一条, 整链排在轻闸门(0)之前入池(issue 26-12-21-0427 §03)
 timeout = 120  # 三条 task id 展开合计(kb.check 10 条 + docmap + anchor)
@@ -252,7 +320,7 @@ match = ["*.html"]
 # 2026-12-03 全库改名适配: --skip-meta-only 让「只改 doc-refs/doc-added/doc-updated
 # meta 行、正文逐字未动」的 HTML 不进 v.Nu (存量 error 在 HEAD 原路径逐字相同,
 # 改谁谁达标 的增量本意不涵盖纯路径/时间戳平移)。默认关闭, 仅闸门显式开启。
-run   = ["python <skill-dir:memory-bank>/scripts/check_html.py --vnu --strict --skip-meta-only <changed:**/*.html>"]
+run   = ["<python> <skill-dir:memory-bank>/scripts/check_html.py --vnu --strict --skip-meta-only <changed:**/*.html>"]
 auto  = true
 weight = 30  # v.Nu 3.5s 纯 JVM 启动成本, 排在 KB 链(20)之前先占 worker(issue 26-12-21-0427 §03)
 timeout = 120
@@ -260,14 +328,14 @@ note  = "HTML 规范级增量检查(v.Nu): 全仓改动 HTML 都查(2026-11-01 �
 
 [[gates]]
 match = ["memory-bank/active-context/*"]
-run   = ["python <skill-dir:commands>/scripts/run.py run kb.active -- --check"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run kb.active -- --check"]
 auto  = true
 timeout = 60
 note  = "会话切片: 命名定宽前缀 / 三行头 / cap —— 经命令引擎走 kb.active -- --check, 只校验不写文件"
 
 [[gates]]
 match = ["memory-bank/*", "docs/*", "AGENTS.md"]
-run   = ["python <skill-dir:commands>/scripts/run.py run kb.links"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run kb.links"]
 auto  = true
 timeout = 60
 note  = "相对链接存在性: 改名 / 搬家后的坏链不会让任何测试失败, 只能机检 (2026-10-06 从根 scripts/ 迁入 memory-bank skill, 1d 起经命令引擎挂 kb.links task id)"
@@ -281,8 +349,8 @@ note  = "相对链接存在性: 改名 / 搬家后的坏链不会让任何测试
 #   脚本自己的 `--safety` 探针, 把「无参即真动作」的摘出去(摘掉会在输出里写明, 不是静默丢)。
 #   WARN: 这条闸门**不配 auto = true** 也能兜住 —— 展开是统一入口(run.py 与 commit 闸门共用)。
 match = [".agents/skills/*", ".commands/*"]
-run   = ["python <each:.agents/skills/**/scripts/*.py|--with-safety> --help",
-         "python <each:.commands/**/scripts/*.py|--with-safety> --help"]
+run   = ["<python> <each:.agents/skills/**/scripts/*.py|--with-safety> --help",
+         "<python> <each:.commands/**/scripts/*.py|--with-safety> --help"]
 auto  = true
 timeout = 300
 note  = "脚本冒烟: 改了哪个跑哪个(<each:> 把一条 run 复制成多条); |--with-safety 摘掉「无参即真动作」脚本(否则 --help 会真的同步/推送)"
@@ -296,7 +364,7 @@ note  = "脚本冒烟: 改了哪个跑哪个(<each:> 把一条 run 复制成多�
 #   该 task 用裸 python 而非 uv run: 脚本纯 stdlib, 而 uv/console-script 在本仓有 trampoline 坏掉的先例
 #   (kb.pit show venv-trampoline-clone-copy), 提交闸门不能押在它上面。
 match = [""]
-run   = ["python <skill-dir:commands>/scripts/run.py run review.trace"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run review.trace"]
 auto  = true
 timeout = 60
 when_message = true
@@ -322,7 +390,7 @@ match = [""]
 # (那是别人的提交, 喂进去会把远端作者的档案判成本批漏记账)。空清单按来源裁决: git 确认无改动放行 /
 # 全是删除或悬空符号链接判红 / 没给清单判红; 清单文件设了却读不到、或有路径不在工作区则判红, 不当空清单。
 # 细则见 references/pipeline.md。
-run   = ["python <skill-dir:commands>/scripts/run.py run kb.gate -- --from-git"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run kb.gate -- --from-git"]
 auto  = true
 shard = false
 timeout = 120
@@ -335,7 +403,7 @@ note  = "工位档案闸门: 改了文件却无关联 task 机器 YAML/存量 .m
 # 提交跑一次幂等同步来兜, 接受的代价是"落后到下一次提交"(不值得为它给每个
 # clone 手动配 core.hooksPath)。
 match = [""]
-run   = ["python <skill-dir:commands>/scripts/run.py run commands.sync-skills"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run commands.sync-skills"]
 auto  = true
 timeout = 60
 note  = "skill 链接同步(幂等): 拉取来的改动靠每次提交兜一次"
@@ -354,9 +422,9 @@ note  = "skill 链接同步(幂等): 拉取来的改动靠每次提交兜一次"
 # 即静默跳过; 硬规定语义不变(AGENTS.md 超限且改动命中仍 STOP); 债务只算本次改动的文件 ——
 # 存量债务的可见性收敛到「该文件被改时 + 清理会话 kb.caps --strict」(滞后接受)。
 match = ["AGENTS.md", ".agents/skills/*", "memory-bank/*"]
-run   = ["python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:AGENTS.md>",
-         "python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:.agents/skills/**>",
-         "python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:memory-bank/**>"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:AGENTS.md>",
+         "<python> <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:.agents/skills/**>",
+         "<python> <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:memory-bank/**>"]
 auto  = true
 timeout = 60
 note  = "上下文字符上限: AGENTS.md 超限且改动命中即拦(硬规定, 语义不变); SKILL/阅读预算/KB 角色 cap 债务只算本次改动的文件(2026-11-01 方案 D 收窄) —— 输出含「提醒用户另开新会话清理」, 不拦提交"
@@ -370,9 +438,9 @@ note  = "上下文字符上限: AGENTS.md 超限且改动命中即拦(硬规定,
 # 或引擎骨架提取逻辑(.agents/skills/commands/scripts/)变了才全量(旧副本可能在新判据下漂移)。
 # 改动清单单点仍是预检 —— 脚本不自查 git(复跑阶段树已净, 自查语义就错)。
 match = [""]
-run   = ["python <skill-dir:commands>/scripts/run.py run commands.drift -- --files <changed:*.md>",
-         "python <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.commands/**/config.toml|.agents/skills/*/commands.toml>",
-         "python <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.agents/skills/commands/scripts/*.py>"]
+run   = ["<python> <skill-dir:commands>/scripts/run.py run commands.drift -- --files <changed:*.md>",
+         "<python> <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.commands/**/config.toml|.agents/skills/*/commands.toml>",
+         "<python> <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.agents/skills/commands/scripts/*.py>"]
 auto  = true
 timeout = 180
 note  = "命令漂移: 改动的 md 只扫改动文件(逐个仍过 SCAN_GLOBS/EXEMPT); 注册表/引擎骨架逻辑变了 → 全量扫; 文档里手抄已收录的命令 → 判红(必须写成 commands run <task>)"

@@ -39,6 +39,15 @@ for _stream in (sys.stdout, sys.stderr):
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _ship_config import CONFIG_NAME, ConfigMissing, config_problems, find_root, find_skill_dir, init_config, load_config  # noqa: E402
 
+# `--show-config` 默认展示的键(2b 前的 18 个核心键) —— 保持既有排障输出契约逐字不变;
+# 2b 新增的外置键用 `--show-config --extended` 看, 展示白名单不影响 load_config 的生效值。
+SHOW_CONFIG_KEYS = frozenset({
+    "auto_resolve_generated", "baseline_keep_recent", "branch", "confirmed", "each_limit",
+    "generated_list_cmd", "generated_regen_cmd", "gates", "main_candidates", "main_host_mark",
+    "mirror", "mirror_host_mark", "msg_check_allow", "pitfalls_index", "platform_hints",
+    "red_lines", "staged_panic", "warn_lines",
+})
+
 # ------------------------------------------------------------------ 子进程防挂死
 # ! Windows 上 `subprocess.run(capture_output=True)` 会**无限挂住**, 两种入口都实测到过
 #   (2026-10-03 定位, 见 kb.pit show parallel-run-n-0-my-commit-flow-2026-10-03):
@@ -392,6 +401,18 @@ def _quote(path: str) -> str:
     return path if not re.search(r"\s", path) else f'"{path}"'
 
 
+def _quote_python(exe: str = "") -> str:
+    """`<python>` 的 shell 转义口径: Windows cmd.exe `shell=True` 用双引号, POSIX 用 shlex.quote。
+
+    只按空白判断加引号会让 POSIX 下含 `;` / `&` / `$` 的解释器路径逃逸成额外命令(2e / D10);
+    与引擎展开器 / 同步钩子三处同口径。
+    """
+    path = exe or sys.executable
+    if '"' in path:
+        raise ExpandError(f"解释器路径含非法双引号: {path!r}")
+    return f'"{path}"' if os.name == "nt" else shlex.quote(path)
+
+
 def _short(cmd: str, root) -> str:
     """命令里的仓库根绝对路径换成 `.` —— 失败明细里那段前缀是常量, 每次重复纯属占地方。
 
@@ -517,7 +538,7 @@ def _safe_files(files: list[str], root) -> tuple[list[str], list[str]]:
 def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str], str | None]:
     """展开一条 `run`, 返回 (命令列表, 跳过原因); 展开不了抛 `ExpandError`。
 
-    顺序固定: `<each:>` → `<changed:>` → `<skill-dir:>` / `<root>` → **残留检查** / 长度守卫。
+    顺序固定: `<each:>` → `<changed:>` → `<python>` / `<skill-dir:>` / `<root>` → **残留检查** / 长度守卫。
     残留检查是关键: 还剩下尖括号说明占位符名拼错或没被认出来 —— 那时必须停手,
     而不是把带尖括号的命令交给 shell(那会静默变成一条没人看得懂的失败命令)。
 
@@ -579,6 +600,8 @@ def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str]
                 raise ExpandError(f"找不到 skill 目录: {name}"
                                   "(已试 .agents/skills/ · .codebuddy/skills/ · 用户级)")
             c = c.replace(m.group(0), str(found))
+        # <python> 取值即当前解释器(2e / D10): 与引擎/同步钩子的 <python> 同源, 零配置零探测。
+        c = c.replace("<python>", _quote_python())
         resolved.append(c.replace("<root>", str(ctx["root"])))
 
     for c in resolved:
@@ -586,7 +609,7 @@ def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str]
         if leftover:
             raise ExpandError(
                 f"无法展开的占位符: {leftover.group(0)}"
-                "(只认 <root> / <skill-dir:NAME> / <changed:GLOB> / <each:GLOB> / <each:GLOB|--with-safety>)"
+                "(只认 <python> / <root> / <skill-dir:NAME> / <changed:GLOB> / <each:GLOB> / <each:GLOB|--with-safety>)"
             )
     for c in resolved:
         # 分片后仍超上限 = 单条命令本身就装不下(cmd.exe 会静默截断尾部路径): 宁可 STOP。
@@ -899,6 +922,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default=None, help=f"指定配置文件(默认 <包>/{CONFIG_NAME})")
     parser.add_argument("--init", action="store_true", help="生成外置配置初稿(按仓库特征猜, 需人工确认)")
     parser.add_argument("--show-config", action="store_true", help="打印生效配置与来源")
+    parser.add_argument("--extended", action="store_true",
+                        help="配合 --show-config: 一并打印 2b 去项目化新增键与 [[hooks]]")
     args = parser.parse_args(argv)
 
     if args.init:
@@ -917,8 +942,12 @@ def main(argv: list[str] | None = None) -> int:
         print(exc)
         return 1
     if args.show_config:
+        # 2b 起新增的外置键(default 关闭)不进 --show-config 默认输出, 保持既有输出契约逐字不变;
+        # 排障时用 --show-config --extended 看全部生效键(含钩子声明)。
+        # 注意: SHOW_CONFIG_KEYS 是「展示白名单」, 不参与 load_config 的生效值合并 —— 隐藏 ≠ 关闭。
+        keys = sorted(cfg) if args.extended else sorted(SHOW_CONFIG_KEYS)
         print(f"生效配置来源: {src}\n")
-        for key in sorted(cfg):
+        for key in keys:
             print(f"  {key:16} {cfg[key]}")
         return 0
     parser.print_help()

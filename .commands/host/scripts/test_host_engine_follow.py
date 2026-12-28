@@ -1,4 +1,4 @@
-"""宿主转发 S4 引擎交互终端跟随输出单测(commands 引擎 run.py 的 _host_follow / 交互分支)。
+"""宿主转发 S4 跟随输出单测(host_runner.py 的 _host_follow / 交互分支)。
 
 ## 测试计划
 - test_interactive_detection_safe             isatty 判定 stdout/stderr 任一 TTY 为真, 全假/全异常为假
@@ -15,7 +15,6 @@
 from __future__ import annotations
 
 import contextlib
-import importlib.util
 import io
 import sys
 import unittest
@@ -23,17 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-ENGINE_PATH = Path(__file__).resolve().parents[3] / ".agents" / "skills" / "commands" / "scripts" / "run.py"
-
-
-def load_engine():
-    spec = importlib.util.spec_from_file_location("_commands_engine_for_host_follow_test", ENGINE_PATH)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-ENGINE = load_engine()
+import host_runner as ENGINE
 
 
 class FakeControl:

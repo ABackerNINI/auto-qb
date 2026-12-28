@@ -1,0 +1,5 @@
+# .agents/skills/ui-design 纯净度声明 (2d / 计划 26-12-28-0236)。
+# 项目词与外单元清单单点在 commands 引擎 config/project.toml [purity], 本单元守卫只读它。
+# 允许的第三方顶层 import 集合 (2e: 仅 memory-bank 保留第三方依赖):
+[purity]
+third_party = []

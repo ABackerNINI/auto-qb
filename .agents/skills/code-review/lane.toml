@@ -46,6 +46,17 @@
 #     depth = full(逐文件精评) / contract(py<->js 契约与机制) / mechanism(机制红线抽查,
 #             不逐行) / scan(快扫) —— 词表以 review_lane.py 接线实现为准
 #     exact = 精确路径清单(posix); globs = fnmatch glob —— 二者至少填一个
+# - [review] 2c 本仓实例配置(计划 26-12-28-0236): review 包代码只读本节的键, 不内嵌项目
+#   路径与红线文案; 允许的跨包依赖在此显式声明(计划 §07 R-5), 移植到别的项目整节替换。
+#   gate_config         提交闸门配置路径(代码从中读 red_lines / warn_lines)
+#   plan_rel            交接机制计划文档指针(原 PLAN_REL)
+#   archive_rel         评审记录与交接单所在主目录(派遣单「指路四件」)
+#   fmt_engine          commands 引擎入口(pack 前调它固化格式)
+#   fmt_task            格式化任务 id(原 dev.fmt)
+#   fmt_scope           格式化的顶层目录前缀(原 FMT_SCOPE)
+#   fmt_line_budget     引擎 shell 命令行分片预算
+#   bookkeeping_prefixes 记账类路径前缀副本(与提交闸门 bookkeeping_prefixes 同源)
+#   non_code_prefixes   非代码目录前缀(敏感面扫描排除)
 # ===========================================================================
 
 [lane]
@@ -571,4 +582,29 @@ id    = "R5"
     "scripts/ui_harness.py",
     "scripts/update_config_key_surface.py",
   ]
+
+# ---------------------------------------------------------------------------
+# 2c (计划 26-12-28-0236): 本仓实例配置, review 包代码的全部项目路径/文案单点。
+# ---------------------------------------------------------------------------
+
+[review]
+gate_config    = ".commands/my-commit-flow/.my-commit-flow.toml"
+plan_rel       = "memory-bank/plans/26-11-29-0639-plan-dev-review-handoff-mech.html"
+archive_rel    = "memory-bank/"
+fmt_engine     = ".agents/skills/commands/scripts/run.py"
+fmt_task       = "dev.fmt"
+fmt_scope      = ["src/", "tests/"]
+fmt_line_budget = 7000
+bookkeeping_prefixes = [
+  "memory-bank/tasks/",
+  "memory-bank/active-context/",
+  "memory-bank/testing/baselines/",
+  "memory-bank/testing/real-baselines/",
+  "memory-bank/testing/test-selection-map.json",
+  "memory-bank/reports/attachments/legacy-review4/",
+]
+non_code_prefixes = [
+  "memory-bank/",
+  "docs/",
+]
 

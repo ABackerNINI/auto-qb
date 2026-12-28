@@ -15,6 +15,7 @@ bump-my-version 配置 commit/tag=false)。
 - BuildTaskTest      步骤表 build 步用 `uv build --wheel`(源根构建)而非全量 uv build(sdist 两段式丢 git 上下文)
 - TagMessageTest     tag_release.tag_message 附注取值 (批9b 外置): --message 恒胜 / prefix 拼接 /
                      空前缀回落通用 release <tag> 且置 fallback 旗 (调用方必打 WARN)
+- StepArgsValidationTest [step_args] 合法字符集校验 + shlex.quote 插值: 合法值逐字不变, 含 shell 元字符即拒(F7)
 """
 
 from __future__ import annotations
@@ -351,6 +352,41 @@ class TagMessageTest(unittest.TestCase):
         msg, fallback = tag_release.tag_message(None, "", "v1.2.3")
         self.assertEqual((msg, fallback), ("release v1.2.3", True), "空前缀回落通用附注且置 fallback 旗 (调用方必打 WARN)")
         self.assertNotIn("auto-qb", msg, "通用回落零项目词 —— 项目词属于配置不属于代码")
+
+
+class StepArgsValidationTest(unittest.TestCase):
+    """F7: [step_args] 拼进 STEPS 的 shell 命令前缀前必须过合法字符集 + shlex.quote。"""
+    def test_valid_step_args_keep_prefixes_unchanged(self):
+        args = step_mod._load_step_args()
+        for key, value in args.items():
+            self.assertRegex(value, r"^[A-Za-z0-9_./-]+$", key)
+            self.assertEqual(shlex.quote(value), value, key)
+        for step, want in OLD_PREFIXES.items():
+            self.assertEqual(_steps()[step]["prefix"], want, step)
+
+    def test_shell_metachar_in_step_args_is_rejected(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        bad_values = [
+            'ABacker/auto-qb; echo pwned',
+            'ABacker/auto-qb && echo pwned',
+            'a$(echo pwned)',
+            'a|b',
+            'a b',
+            "a'b",
+            'a\\b',
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "project.toml"
+            for value in bad_values:
+                with self.subTest(value=value):
+                    path.write_text(f'[step_args]\nci_gh_repo = "{value}"\n', encoding="utf-8")
+                    with mock.patch.object(step_mod, "_STEP_ARGS_PATH", path):
+                        with self.assertRaises(RuntimeError) as raised:
+                            step_mod._load_step_args()
+                    self.assertIn("非法字符", str(raised.exception))
 
 
 if __name__ == "__main__":

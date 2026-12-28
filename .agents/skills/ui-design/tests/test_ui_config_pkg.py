@@ -22,6 +22,14 @@
 - test_bad_frontmatter_collect_errors: 坏/缺 frontmatter 收集为错误而非静默跳过
 - test_main_bad_frontmatter_returns_2: main 遇错误 rc=2 且 stderr 给 [STOP]
 - test_help_exits_zero: --help 正常退出 0
+- test_frontmatter_quoted_flow_scalar: 单/双引号流标量内冒号不截断 (2e stdlib 解析)
+- test_frontmatter_multiline_description_variants: 字面 |-/折叠 >- 多行 description 折叠一行 (2e)
+- test_frontmatter_missing_fields_red_green: 缺 name / description 为空判红, 好件判绿 (2e)
+- test_frontmatter_subset_table: 表驱动正例 —— 引号外行内注释、空值键缩进列表/映射跳过、
+                                 |/|+/|2 块标量 chomp 与显式缩进、字面 #(F9/F15)
+- test_frontmatter_subset_negative_table: 表驱动负例 —— 不闭合引号、孤立缩进、流式集合、坏块头(F9/F15)
+- test_frontmatter_collect_comment_and_empty_key_boundaries: collect 端到端红绿: 合法注释/空值键/
+                                 块标量判绿, 不闭合引号与孤立缩进判红(F9/F15)
 """
 
 from __future__ import annotations
@@ -96,7 +104,7 @@ class ConfigTomlTest(unittest.TestCase):
         self.assertIn("<pack-dir>", joined)
         self.assertIn("<args>", joined)
         self.assertIn("list_ui_skills.py", joined)
-        self.assertIn("uv run python", joined)
+        self.assertIn("<python>", joined)
 
 
 class ScriptRefTest(unittest.TestCase):
@@ -194,3 +202,158 @@ def test_help_exits_zero(capsys):
     assert exc.value.code == 0
     out = capsys.readouterr().out
     assert "--grep" in out
+
+
+# ---------------------------------------------------------------- 2e stdlib frontmatter 三类用例
+
+
+def _write_ui_skill(root: Path, name: str, body: str) -> None:
+    d = root / ".agents" / "ui-skills" / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "SKILL.md").write_text(body, encoding="utf-8", newline="\n")
+
+
+def test_frontmatter_quoted_flow_scalar(tmp_path):
+    """单/双引号流标量: 引号内冒号不误切; 嵌套列表键不干扰 name/description 解析。"""
+    _write_ui_skill(tmp_path, "quoted-double", '---\nname: "quoted:name"\ndescription: "甲: 乙"\n---\n正文\n')
+    _write_ui_skill(
+        tmp_path,
+        "quoted-single",
+        "---\nname: 'quoted-single'\ndescription: 'USE FOR: 甲, DO NOT USE FOR: 乙'\n"
+        'triggers:\n  - "html"\n  - "网页"\n---\n正文\n',
+    )
+    entries, errors = LIST_MOD.collect(tmp_path)
+    assert errors == [], errors
+    by_name = {e["name"]: e["description"] for e in entries}
+    assert by_name == {
+        "quoted:name": "甲: 乙",
+        "quoted-single": "USE FOR: 甲, DO NOT USE FOR: 乙",
+    }
+
+
+def test_frontmatter_multiline_description_variants(tmp_path):
+    """多行 description: 字面块标量 |-/折叠块标量 >- 与空行分段都折叠成一行。"""
+    _write_ui_skill(tmp_path, "literal", "---\nname: literal\ndescription: |-\n  第一行: 甲\n  第二行\n---\n正文\n")
+    _write_ui_skill(tmp_path, "folded", "---\nname: folded\ndescription: >-\n  第一行\n  第二行\n\n  第三段\n---\n正文\n")
+    entries, errors = LIST_MOD.collect(tmp_path)
+    assert errors == [], errors
+    by_name = {e["name"]: e["description"] for e in entries}
+    assert by_name["literal"] == "第一行: 甲 第二行"
+    assert by_name["folded"] == "第一行 第二行 第三段"
+
+
+def test_frontmatter_missing_fields_red_green(tmp_path):
+    """缺字段判红: 缺 name / description 为空逐条收集; 同批好件判绿不受拖累。"""
+    _write_ui_skill(tmp_path, "no-name", "---\ndescription: 只有描述\n---\n正文\n")
+    _write_ui_skill(tmp_path, "empty-desc", "---\nname: empty-desc\ndescription: ''\n---\n正文\n")
+    _write_ui_skill(tmp_path, "good", "---\nname: good\ndescription: 正常技能\n---\n正文\n")
+    entries, errors = LIST_MOD.collect(tmp_path)
+    assert [e["name"] for e in entries] == ["good"]
+    assert len(errors) == 2
+    assert any("frontmatter 缺 name" in e for e in errors)
+    assert any("frontmatter description 为空" in e for e in errors)
+
+
+# ---------------------------------------------------------------- F9/F15 frontmatter 边界与负例(与 skills.py 同源)
+
+FRONTMATTER_GOOD_CASES = [
+    ("inline_comment_plain", "name: demo # note\ndescription: 说明 # 尾注\n", {
+        "name": "demo",
+        "description": "说明"
+    }),
+    (
+        "inline_comment_quoted", 'name: "a # b" # note\ndescription: \'x # y\' # note\n', {
+            "name": "a # b",
+            "description": "x # y"
+        }
+    ),
+    ("inline_comment_hash_no_space", "name: a#b\n", {
+        "name": "a#b"
+    }),
+    (
+        "empty_key_comment_indented_list", "triggers: # note\n  - a\n  - b\nname: demo\ndescription: 说明\n", {
+            "triggers": "",
+            "name": "demo",
+            "description": "说明"
+        }
+    ),
+    ("empty_key_indented_map", "meta:\n  # nested comment\n  k: v\nname: demo\n", {
+        "meta": "",
+        "name": "demo"
+    }),
+    ("block_clip", "description: |\n  第一行\n  第二行\nname: demo\n", {
+        "description": "第一行\n第二行\n",
+        "name": "demo"
+    }),
+    ("block_strip", "description: |-\n  第一行\n  第二行\nname: demo\n", {
+        "description": "第一行\n第二行",
+        "name": "demo"
+    }),
+    ("block_keep", "description: |+\n  第一行\n\nname: demo\n", {
+        "description": "第一行\n\n",
+        "name": "demo"
+    }),
+    (
+        "block_explicit_indent", "description: |2\n    两格缩进\n  一行\nname: demo\n", {
+            "description": "  两格缩进\n一行\n",
+            "name": "demo"
+        }
+    ),
+    ("block_literal_hash", "description: |-\n  保留 # 字面\nname: demo\n", {
+        "description": "保留 # 字面",
+        "name": "demo"
+    }),
+    ("block_header_comment", "description: | # 注释\n  第一行\nname: demo\n", {
+        "description": "第一行\n",
+        "name": "demo"
+    }),
+    ("folded_keep", "description: >+\n  第一行\n  第二行\n\nname: demo\n", {
+        "description": "第一行 第二行\n\n",
+        "name": "demo"
+    }),
+]
+
+FRONTMATTER_BAD_CASES = [
+    ("unclosed_double_quote", 'name: "demo\ndescription: x\n'),
+    ("unclosed_single_quote", "name: 'demo\ndescription: x\n"),
+    ("orphan_indent", "name: demo\n  - stray\ndescription: x\n"),
+    ("flow_collection", "name: demo\ntags: [a, b]\n"),
+    ("bad_block_header", "description: |bad\n  x\n"),
+]
+
+
+@pytest.mark.parametrize("label,block,want", FRONTMATTER_GOOD_CASES, ids=[c[0] for c in FRONTMATTER_GOOD_CASES])
+def test_frontmatter_subset_table(label, block, want):
+    """表驱动正例: 引号外行内注释、空值键缩进跳过、块标量 chomp / 显式缩进 / 字面 #。"""
+    assert LIST_MOD._parse_yaml_subset(block) == want, label
+
+
+@pytest.mark.parametrize("label,block", FRONTMATTER_BAD_CASES, ids=[c[0] for c in FRONTMATTER_BAD_CASES])
+def test_frontmatter_subset_negative_table(label, block):
+    """表驱动负例: 不闭合引号、孤立缩进、流式集合与坏块标量头一律 fail-closed。"""
+    with pytest.raises(LIST_MOD._FrontmatterSyntaxError):
+        LIST_MOD._parse_yaml_subset(block)
+
+
+def test_frontmatter_collect_comment_and_empty_key_boundaries(tmp_path):
+    """collect 端到端红绿: 合法注释/空值键/块标量判绿, 不闭合引号与孤立缩进判红。"""
+    _write_ui_skill(
+        tmp_path,
+        "commented",
+        "---\nname: commented # 名称注释\ndescription: \"甲: 乙\" # 描述注释\n"
+        "triggers: # 空值键注释\n  - a\n  - b\n---\n正文\n",
+    )
+    _write_ui_skill(tmp_path, "block", "---\nname: block\ndescription: |+\n  首行\n\n---\n正文\n")
+    _write_ui_skill(tmp_path, "bad-quote", '---\nname: "unclosed\ndescription: x\n---\n正文\n')
+    _write_ui_skill(tmp_path, "bad-indent", "---\nname: bad-indent\n  - orphan\ndescription: x\n---\n正文\n")
+    entries, errors = LIST_MOD.collect(tmp_path)
+    assert {
+        e["name"]: e["description"]
+        for e in entries
+    } == {
+        "commented": "甲: 乙",
+        "block": "首行",
+    }, errors
+    assert len(errors) == 2, errors
+    assert any("引号不闭合" in e for e in errors)
+    assert any("缩进行没有所属顶层键" in e for e in errors)

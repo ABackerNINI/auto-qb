@@ -3,11 +3,12 @@
 引擎只认识两样东西: 「包」与「命令」。本模块**唯一读**的文件是 `.commands/*/config.toml` 与
 `.agents/skills/*/commands.toml` —— 包里还有什么(私有配置 / 说明 / 别的脚本), 引擎不读、不扫描、不知道它们存在。
 
-schema 只有三块, 且都只描述**结构**, 不描述"我们在做什么事":
+schema 只有四块, 且都只描述**结构**, 不描述"我们在做什么事":
 
     [pack]          包自己: 叫什么 / 管什么事 / 是否启用 / 脚本目录 / 是否已确认 / 默认层级(tier)
     [packs.<名>]    本包由哪些子包组成, 各自是否启用
-    [tasks.<id>]    一条命令: 怎么跑 / 何时用 / 是否常显 / 层级(tier) / 是否族命令(family)
+    [tasks.<id>]    一条命令: 怎么跑 / 何时用 / 是否常显 / 层级(tier) / 是否族命令(family) / 走哪个 runner
+    [runners.<名>]  本包为某个 runner 提供的入口脚本(引擎以子进程调用, 不 import 其代码)
 
 凡是含义依赖"我们在做什么事"的键, 一律不属于这里 —— 它们该待在包自己的私有配置里,
 由包的脚本自读。这样引擎才能对任何仓库、任何命令都成立。
@@ -19,7 +20,10 @@ schema 只有三块, 且都只描述**结构**, 不描述"我们在做什么事"
 
 from __future__ import annotations
 
+import os
 import re
+import shlex
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,9 +43,11 @@ PACK_ENV = "COMMAND_FLOW_PACK_DIR"  # 调包脚本时注入: 本包目录(让脚
 # 那比直接报错坏得多。付的价钱: 新增键必须先加进这里。
 PACK_KEYS = {"name", "when", "enabled", "version", "origin", "scripts_dir", "confirmed", "tier"}
 SUBPACK_KEYS = {"enabled"}
+RUNNER_KEYS = {"script"}
+RUNNER_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 TASK_KEYS = {
     "run", "script", "args", "when", "note", "doc", "timeout", "requires", "risky", "pin", "silent_success", "quiet_ok",
-    "stream", "tier", "family", "host"
+    "stream", "tier", "family", "runner"
 }
 
 DEFAULT_TIMEOUT = 600
@@ -100,15 +106,24 @@ class Task:
     stream: bool = False
     tier: int = TIER1  # 层级: 没写就继承**直接所在的包**(子包不继承父包); 只影响 list 的默认视图
     family: bool = False  # 族命令: 子命令写在 `--` 之后的第一位(如 `real.seed -- add`); 旧 id 找不到时引擎据此给族提示
-    # 宿主转发标记(计划 26-12-17-0842 S2): true = 本任务不在沙箱直跑, 由 run.py 透明转发给宿主守护进程;
-    # 仅作配置开关, 具体判定与失败处置全在引擎钩子里; daemon 不维护名单、不复核标记。
-    host: bool = False
+    # runner 标记(计划 26-12-28-0236 2a): 非空 = 本任务由声明该 runner 的包入口脚本以子进程代跑;
+    # 引擎只做标记检测, 不认识任何具体 runner 的实现; 未标即本地直跑(行为零变化)。
+    runner: str = ""
     scripts_dir: Path | None = None  # 脚本所在目录(继承而来)
     pack_dir: Path | None = None  # 本包目录(<pack-dir> 的展开值)
 
     @property
     def kind(self) -> str:
         return "script" if self.script else "run"
+
+
+@dataclass
+class Runner:
+    """一个 runner 声明: 名字 -> 包内入口脚本(引擎以子进程调用, 不 import 其代码)。"""
+
+    name: str
+    pack_path: str
+    script: Path
 
 
 @dataclass
@@ -135,6 +150,7 @@ class Tree:
     root: Path
     packs: dict[str, Pack]  # 仅顶级
     tasks: dict[str, Task]  # 全树, id 唯一
+    runners: dict[str, Runner] = field(default_factory=dict)  # 全树, runner 名唯一
     warnings: list[str] = field(default_factory=list)
 
 
@@ -265,7 +281,7 @@ def _load_pack(
     data = _read_toml(cfg_path)
 
     # 顶层未知键只 WARN: 它可能正是包私有配置的残留(引擎本就不该认识它)。
-    for key in sorted(set(data) - {"pack", "packs", "tasks"}):
+    for key in sorted(set(data) - {"pack", "packs", "tasks", "runners"}):
         tree.warnings.append(f"{pack_dir.name}: 顶层未知键 `{key}`(引擎不认识, 若为包私有配置请移出本文件)")
 
     raw_pack = data.get("pack")
@@ -318,6 +334,30 @@ def _load_pack(
             )
         tree.tasks[task.id] = task
         pack.tasks[task.id] = task
+
+    raw_runners = data.get("runners")
+    if raw_runners is not None:
+        if not isinstance(raw_runners, dict):
+            raise ConfigError(f"[STOP] {cfg_path}: [runners] 必须是个表")
+        for rname, rraw in sorted(raw_runners.items()):
+            where = f"[runners.{rname}] @ {cfg_path}"
+            if not isinstance(rname, str) or not RUNNER_NAME.match(rname):
+                raise ConfigError(f"[STOP] {where} 的 runner 名非法: {rname!r}(只认 [A-Za-z][A-Za-z0-9_-]*)")
+            if not isinstance(rraw, dict):
+                raise ConfigError(f"[STOP] {where} 必须是个表")
+            _check_keys(rraw, RUNNER_KEYS, where)
+            rel = rraw.get("script")
+            if not isinstance(rel, str) or not rel.strip():
+                raise ConfigError(f"[STOP] {where} 的 script 缺失或不是非空字符串(相对本包目录)")
+            script = (pack_dir / rel).resolve()
+            if not script.is_relative_to(pack_dir.resolve()):
+                raise ConfigError(f"[STOP] {where} 的 script 越出本包目录: {rel}")
+            if not script.is_file():
+                raise ConfigError(f"[STOP] {where} 的 script 指向的文件不存在: {script}")
+            if rname in tree.runners:
+                prev = tree.runners[rname]
+                raise ConfigError(f"[STOP] runner 名重复: {rname}({prev.pack_path} 与 {pack.path})")
+            tree.runners[rname] = Runner(name=rname, pack_path=pack.path, script=script)
 
     for sub_name, raw in sorted((data.get("packs") or {}).items()):
         if not isinstance(raw, dict):
@@ -385,11 +425,12 @@ def _load_task(tid: str, raw: object, pack: Pack, cfg_path: Path) -> Task:
             " —— pin 是一级的高频记号, 二级在默认 list 里只进索引行; 要么去掉 pin, 要么给它写 tier = 1 升为一级"
         )
 
-    # 宿主转发标记只认布尔 true/false: 不写即 false; 1 / "true" 这类写法说明手滑了, 一律 STOP ——
-    # 静默把 "false" 经 bool() 变成 True 会让轻命令被转发出去, 比报错坏得多。
-    raw_host = raw.get("host")
-    if raw_host is not None and not isinstance(raw_host, bool):
-        raise ConfigError(f"[STOP] {where} 的 host 非法: {raw_host!r}(只认布尔 true / false; 不写即 false)")
+    # runner 标记只认合法标识符字符串: 不写即本地直跑; 布尔/数字/非法字符一律 STOP ——
+    # 静默把 true 当成某个 runner 会让轻命令改道, 比报错坏得多。
+    raw_runner = raw.get("runner", "")
+    if not isinstance(raw_runner, str) or (raw_runner and not RUNNER_NAME.match(raw_runner)):
+        raise ConfigError(f"[STOP] {where} 的 runner 非法: {raw_runner!r}"
+                          " (只认 [A-Za-z][A-Za-z0-9_-]* 的非空字符串; 不写即本地执行)")
 
     # 族命令标记只认 true: 不写即不是族命令; false / 1 / "true" 这类写法说明手滑了, 一律 STOP ——
     # 尤其 "false" 经 bool() 会变成 True, 静默按族处理比报错坏得多。
@@ -416,7 +457,7 @@ def _load_task(tid: str, raw: object, pack: Pack, cfg_path: Path) -> Task:
         stream=bool(raw.get("stream", False)),
         tier=tier,
         family=raw_family is True,
-        host=raw_host is True,
+        runner=raw_runner,
         scripts_dir=pack.scripts_dir,
         pack_dir=pack.dir,
     )
@@ -445,15 +486,18 @@ def _check_keys(raw: dict, allowed: set[str], where: str) -> None:
 
 
 def expand(text: str, root: Path, args: str = "", strict: bool = True, pack_dir: Path | None = None) -> str:
-    """展开 `<root>` / `<pack-dir>` / `<skill-dir:NAME>` / `<args>`; 残留其它尖括号即 STOP。
+    """展开 `<python>` / `<root>` / `<pack-dir>` / `<skill-dir:NAME>` / `<args>`; 残留其它尖括号即 STOP。
 
-    只留这四个通用占位符是有意的: 凡是需要"这次改了哪些文件"这类信息的,
+    `<python>` 取值即当前解释器 `sys.executable`, 与 `script =` 型任务同源(D10); 零配置零探测。
+    只留这五个通用占位符是有意的: 凡是需要"这次改了哪些文件"这类信息的,
     都是具体领域的概念, 该由包自己的脚本算, 不该让引擎认识。
     """
     def sub(m: re.Match[str]) -> str:
         token = m.group(1)
         if token == "root":
             return str(root)
+        if token == "python":
+            return _quote_python()
         if token == "pack-dir":
             if pack_dir is None:
                 raise ConfigError(f"[STOP] 无法展开 <pack-dir>: {text} —— 没有所属包目录")
@@ -474,7 +518,7 @@ def expand(text: str, root: Path, args: str = "", strict: bool = True, pack_dir:
         if left:
             raise ConfigError(
                 f"[STOP] 残留无法展开的占位符 <{left.group(1)}>: {text}"
-                " —— 引擎只认 <root> / <pack-dir> / <skill-dir:NAME> / <args>"
+                " —— 引擎只认 <python> / <root> / <pack-dir> / <skill-dir:NAME> / <args>"
             )
     return out
 
@@ -526,6 +570,17 @@ def args_text(args: list[str]) -> str:
 
 def _quote(text: str) -> str:
     return f'"{text}"' if (" " in text and '"' not in text) else text
+
+
+def _quote_python(exe: str = "") -> str:
+    """`<python>` 的 shell 转义口径: Windows cmd.exe `shell=True` 用双引号, POSIX 用 shlex.quote。
+
+    与闸门展开器 / 同步钩子同口径(D10); 解释器路径含引号时直接 STOP, 不拼出可逃逸的命令文本。
+    """
+    path = exe or sys.executable
+    if '"' in path:
+        raise ConfigError(f"[STOP] 解释器路径含非法双引号: {path!r}")
+    return f'"{path}"' if os.name == "nt" else shlex.quote(path)
 
 
 def pack_env(task: Task) -> dict[str, str]:

@@ -15,6 +15,17 @@
 
 时间戳一律 **UTC+8 naive 墙钟**(`scripts/timekit.py` 单点), 与机器时区无关。
 
+## 第三方依赖与钉版 (2e / D10)
+
+通用单元里**只有 memory-bank 依赖第三方库**; 纯净度声明单点在 `<skill>/config/purity.toml` 的 `third_party = ["yaml", "ruamel"]`(其它通用单元为空), 目标项目须在依赖清单里钉住下列版本, 否则脚本直接 `ModuleNotFoundError`:
+
+| 依赖 | 钉版 | 用途 | 使用脚本 |
+|---|---|---|---|
+| `pyyaml` | `==6.0.3` | `import yaml` 读写 KB / 坑档 YAML | `check_commit_gate.py` / `pitfall_cmd.py` / `pitfall_index.py` / `pitfall_store.py` / `task_state.py` / `task_yaml.py` |
+| `ruamel.yaml` | `==0.19.1` | `from ruamel.yaml import YAML` 保留注释与格式 | `pitfall_tags.py` |
+
+**解释器与 uv 语义 (R-7)**: 命令与闸门配置里的 `<python>` 占位符取值即当前解释器 `sys.executable`, 与 `script =` 型任务同源, 零配置零探测; 引擎本身由 wrapper 经 `uv run` 启动, 环境已同步。不经引擎直接在宿主 shell 跑 `scripts/` 下的闸门脚本时, 须自行先同步目标项目环境(否则第三方库缺失) —— 这是相对旧 `uv run python` 的唯一行为差异, 经引擎的所有路径行为零变化。
+
 ## 最小移植 (3 步)
 
 1. **拷 skill 目录**: `.agents/skills/memory-bank/` → 目标项目同名路径, 或用户级

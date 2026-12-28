@@ -38,15 +38,42 @@ warn_lines = []
 # pitfalls_index = "memory-bank/pitfalls/git/_index.md"
 
 # ---------------------------------------------------------------------------
-# 生成物冲突自动化解: 默认(省略本键)= 开, 但兜底命令指向 memory-bank skill 的生成器 ——
-# 未移植该 skill 的项目保持 false(冲突一律人工, 行为与不配时逐字一致); 移植后改 true
-# 并把两条命令换成项目自己的生成器(--list 与重跑/自证同一入口)。
-# ! TOML 陷阱: 顶层键必须写在任何 [[gates]] 表头**之前** —— 表头之后写的裸键会并进
-#   最后一张闸门表(实测: 本模板初版就踩过, show-config 里它挂进了第三条闸门)。
+# 生成物冲突自动化解: 2b 起缺省关闭且不内置任何项目生成器路径 —— 需要的项目显式声明
+# generated_list_cmd / generated_regen_cmd(若未移植生成器, 保持 false, 冲突一律人工)。
+# ! TOML 陷阱: 顶层键必须写在任何 [[gates]] / [[hooks]] 表头**之前** —— 表头之后写的
+#   裸键会并进最后一张表(实测: 本模板初版就踩过, show-config 里它挂进了第三条闸门)。
 # ---------------------------------------------------------------------------
 auto_resolve_generated = false
-# generated_list_cmd  = "python3 <skill-dir:memory-bank>/scripts/gen_all.py --list"
-# generated_regen_cmd = "python3 <skill-dir:memory-bank>/scripts/gen_all.py"
+# generated_list_cmd  = "<python> scripts/your_gen.py --list"
+# generated_regen_cmd = "<python> scripts/your_gen.py"
+
+# ---------------------------------------------------------------------------
+# 2b 去项目化外置键: 缺省全关, 需要的项目回填原值。
+# ---------------------------------------------------------------------------
+# full_gate_task = "test.full"           # 提交闸门里「全量测试」任务名
+# baseline_dir = "memory-bank/testing/baselines"
+# baseline_template = ".agents/skills/memory-bank/templates/baseline.md"
+# report_rel = ".test-reports/last.json"
+# bookkeeping_prefixes = []              # 评审边界记账前缀
+# selection_map_rel = ""
+# selection_map_collector = ""
+# changed_extra_paths = []               # 合流复跑 <changed:> 扩面路径
+# coverage_required = true               # F-07: 覆盖率字段是否必填
+# coverage_label = "statements"          # F-07: 覆盖率口径标签
+# baseline_keep_recent = 1               # F-08: 默认值不动, 裁剪前先打印将删清单
+
+# 同步钩子声明(缺省无): stage = pre / post; when = always / git_config:<key> / path_exists:<path>;
+# script 被本次同步改动即跳过并提示(F-17); 非 silent 钩子返回非零出红结论行且输出可见。
+# silent = true 沿用「静默跳过」语义, 不污染 sync 结果行契约。
+# [[hooks]]
+# stage = "post"
+# when = "always"
+# note = "my_hook"
+# role = "my_hook"
+# script = "scripts/my_hook.py"
+# command = "<python> \"<script>\" --root \"<root>\""
+# timeout = 120
+# silent = false
 
 # ---------------------------------------------------------------------------
 # 起步闸门 3 条: python 测试 / JS 语法自检 / 包内脚本冒烟 —— 零项目词汇, 复制即可用。
@@ -55,7 +82,7 @@ auto_resolve_generated = false
 
 [[gates]]
 match = ["src/*", "tests/*"]
-run   = ["python3 -m pytest tests -q"]
+run   = ["<python> -m pytest tests -q"]
 auto  = true
 timeout = 600
 note  = "python 全量测试: 改了 src/tests 才跑, 红了即 STOP"
@@ -71,8 +98,8 @@ note  = "node 语法自检: node --check 一次只认一个文件, <each:> 按�
 
 [[gates]]
 match = [".agents/skills/*", ".commands/*"]
-run   = ["python3 <each:.agents/skills/**/scripts/*.py|--with-safety> --help",
-         "python3 <each:.commands/**/scripts/*.py|--with-safety> --help"]
+run   = ["<python> <each:.agents/skills/**/scripts/*.py|--with-safety> --help",
+         "<python> <each:.commands/**/scripts/*.py|--with-safety> --help"]
 auto  = true
 timeout = 300
 note  = "包内脚本冒烟: 改了哪个跑哪个; |--with-safety 摘掉「无参即真动作」的脚本(输出里写明, 非静默丢)"
@@ -85,7 +112,7 @@ note  = "包内脚本冒烟: 改了哪个跑哪个; |--with-safety 摘掉「无�
 # [[gates]]
 # # 知识库自洽: 需已移植 memory-bank skill 与 kb 命令包(单点 = kb.check 默认链)
 # match = ["memory-bank/*"]
-# run   = ["python3 <skill-dir:commands>/scripts/run.py run kb.check"]
+# run   = ["<python> <skill-dir:commands>/scripts/run.py run kb.check"]
 # auto  = true
 # timeout = 120
 # note  = "索引 / 日期 / 措辞 / 文档模板等知识库守卫, 覆盖面单点在 kb.check"
@@ -93,7 +120,7 @@ note  = "包内脚本冒烟: 改了哪个跑哪个; |--with-safety 摘掉「无�
 # [[gates]]
 # # 文档相对链接存在性: 改名/搬家后的坏链只有机检看得见(需已移植 memory-bank skill)
 # match = ["memory-bank/*", "docs/*", "AGENTS.md"]
-# run   = ["python3 <skill-dir:memory-bank>/scripts/check_doc_links.py --quiet"]
+# run   = ["<python> <skill-dir:memory-bank>/scripts/check_doc_links.py --quiet"]
 # auto  = true
 # timeout = 60
 # note  = "相对链接存在性: --quiet 只在红时输出"
@@ -102,7 +129,7 @@ note  = "包内脚本冒烟: 改了哪个跑哪个; |--with-safety 摘掉「无�
 # # 提交前格式化: 经 commands 引擎的项目 task(如 dev.fmt), TODO 换成项目自己的格式化 task id;
 # # 没挂 commands 引擎的项目先别启用(没有 task id 可指)。
 # match = ["src/*", "tests/*"]
-# run   = ["python3 <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:*.py>"]
+# run   = ["<python> <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:*.py>"]
 # auto  = true
 # timeout = 60
 # note  = "只碰本次改过的 py 文件(经 <changed:> 展开)"

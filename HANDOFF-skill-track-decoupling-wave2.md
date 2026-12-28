@@ -29,7 +29,7 @@
 - `test_full_reason.py` 改名 `full_wrapper.py`；重复件 `test_commands_engine.py` 等已删；`tests/unit/test_commit_gate_covers_kb_check.py` 改为薄守卫（2 条，只查闸门对 `memory-bank/` 与 `.agents/skills/memory-bank/**` 引用 task id 且三条 kb task 齐备）。
 - 分发器 `.commands/test/scripts/commands_scoped.py`：`Plan` 增 `skills` 分支，`.agents/skills/<skill>/**` → 该 skill 的 `tests/`（`-q -o addopts= -n 0 --no-cov`，排除 `ws` 场景套件；无 `tests/` 合法跳过 rc=0，有目录但收集空 rc=5 透传判 FAIL）；`-- --all` = CI 全跑面（各 skill `tests/` + 三个自持包，不含 `ws`）。
 - 闸门 `.commands/my-commit-flow/.my-commit-flow.toml`：`test.commands` match 扩到 `.agents/skills/*/*`（排除 skill 根级文件与 `.agents/ui-skills`）；知识库闸门 `match=["memory-bank/*",".agents/skills/memory-bank/*"]`，`run` 只挂 `kb.check` / `kb.docmap` / `kb.anchor` 三条 task id；`active-context` 挂 `kb.active -- --check`；`check_doc_links` 挂 `kb.links`。
-- CI `.github/workflows/ci.yml`：Linux/Windows 两个 test job 各加两步直接调引擎 —— `kb.check`、`COMMANDS_HOST_JOB=ci-local test.commands -- --all`。
+- CI `.github/workflows/ci.yml`：Linux/Windows 两个 test job 各加两步直接调引擎 —— `kb.check`、`COMMANDS_RUNNER_JOB=ci-local test.commands -- --all`。
 
 ### 2.3 三账对账与真冒烟清单（已写进任务档案 `kb.wrap` 事件）
 | 账 | 迁移前 HEAD | 1d 归位后 | 评审修复后（本分支最终） |
@@ -75,6 +75,7 @@
 - 编辑 `AGENTS.md` 后必跑 `commands run kb.caps -- --files AGENTS.md`（5100 硬上限，按 `read_bytes().decode('utf-8')` 计，CRLF 每行多 1 字符）。
 - `test.commands` 分发器把 skill 与 `.commands` 包分两条 pytest，避免两棵树 `conftest.py` 在 prepend 导入模式下同名冲突；`-- --all` 不含 `ws` 场景套件。
 - 每次改完 `memory-bank/` 后跑 `commands run kb.check` 与 `kb.wrap`；基线数字只写 `testing/baselines/` 新切片，正文只引用 `kb.baseline`。
+- 2e / R-7 差异实测留痕：`<python>` = 当前解释器 `sys.executable`，配置里不再有 `uv run python`，故子命令不再触发 `uv` 环境同步；引擎本身由 wrapper 经 `uv run` 启动、环境已同步（实测移出 `uv` 后直接以 `.venv/Scripts/python.exe` 跑引擎 `env.version` 仍 rc=0 得 `0.2.0`，而旧 `uv run python` 形态 rc=127 报 `uv: command not found`）。不经引擎直跑 `scripts/` 闸门脚本时须自行先同步项目环境：裸系统 `python` 跑 `check_commit_gate.py --help` 报 `ModuleNotFoundError: yaml`（rc=1），用当前解释器 rc=0；口径同见 memory-bank `references/PORTING.md`「第三方依赖与钉版」。
 
 ## 6. 给接手 agent 的第一步
 

@@ -1,0 +1,8 @@
+# release skill 项目绑定配置 (2d / 计划 26-12-28-0236)。
+# 七步 STEPS 前缀里的项目仓名与 tag 附注前缀外置至此, 代码零项目词;
+# 换项目只改本文件, 不改 scripts/release_step.py。
+[step_args]
+ci_gh_repo      = "ABackerNINI/auto-qb"
+tag_note_prefix = "auto-qb"
+page_gitee_repo = "ABacker/auto-qb"
+page_github_repo = "ABackerNINI/auto-qb"

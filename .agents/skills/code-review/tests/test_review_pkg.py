@@ -30,9 +30,9 @@
 - AfterFixResolveTest 修复后的去向判定(review_content.resolve_after_fix, 计划 26-12-13-1355 D6; 纯函数不读盘): 首轮后(轮数 1)累计修复 ≤ 上限且未修 blocker -> selfcheck / 101 行 -> rereview 且原因报实数(边界: 恰好 100 行放行) / 修了 blocker 不论行数 -> rereview, 两个扳机同时命中原因逐条给 / 增量不可判定与快照否决(blocked: 触红线这类与行数无关的否决)-> rereview / 复评后(轮数 ≥ 2)未再修 blocker -> close 且不看行数(0/100/101/500/None 都收批, blocked 也不再参与) / 又修 blocker -> rereview(轮数 3 同段) / 轮数 1 与 2 落在不同段(同一组输入两种结论) / 上限是入参不是常量(换上限边界跟着走) / 轮数 0 或负、负行数 -> ValueError 不落成任何去向(未收 fail-closed 的另一半) / 去向三种与事实状态四种常量钉值, review_handoff 用 import 而非同值抄本
 - PackDestinationLineTest pack 去向行端到端(计划 26-12-13-1355 D6; §04 第 2 批验收项「去向判定覆盖四种情形」): 真 pack + 手写台账 —— 首轮行不变 / 没开过轮(pack 跑多次)事实照打、去向待定 / 首轮后 5 行无 blocker -> 可自查闭合且给出 `· 自查 5 行` / 首轮后 101 行 -> 复评一轮(报实数 + 下一步命令) / 首轮后修 blocker 行数再小也复评(入池·drop 的 blocker 不算) / 复评后 120 行超线 -> 直接收批、不再说「必须重派复评」(旧缺陷回归) / 复评后小修也收批且不带 `· 自查` / 复评后又修 blocker -> 再核一轮 / 最新一轮未收 -> 去向待定先收轮 / 台账不可读 -> pack 仍 rc=0、无 [FAIL]、不改台账 / 最新编号轮作废时退到最新非 void 轮; 直调 selfcheck_line —— 快照层面四种否决(缓存损坏·基线失效·增量不可判定·触红线)首轮后只能复评、复评后不再参与 / 首轮记录叠加已收台账不当成首批 / 上限取 SELFCHECK_LINE_LIMIT 不是写死 / import 方向无模块级环(review_pack 只在函数内局部 import review_handoff)
 - PackPreformatTest   pack 默认在算基哈希前经 commands 引擎调 dev.fmt(假 run.py 记录调用并模拟格式化, 证明哈希按格式化后的树算); --no-fmt 跳过引擎调用且文件保持原样; dev.fmt 失败 fail-closed(rc=2 + [FAIL] 且不出基哈希); 引擎缺失优雅跳过; 大批按 7000 字符分片且不丢路径; dispatch --no-fmt 转发到自带 pack
-- SnapshotTest        修复循环增量快照(review_snapshot, 计划 26-11-29-0135): 首轮无上轮快照 -> 自查通道不适用 + 缓存记录结构(anchor/tree 40hex/increment None/first_round) + 快照树不含 .review-cache/(ls-tree 负例); 第二轮现算修复增量 1 行 -> 允许自查; 缓存自身不计入评审规模(.review-cache/ 排除面) + .gitignore 排除层(缓存不进规模/未跟踪面, git status 无缓存条目; 中性被忽略路径 ignored-dir/x.py 不计行不入清单, 钉 git --exclude-standard); 增量 120 行 -> 关闭(超 100 行) + 阈值边界(100 行允许/101 行关闭; 阈值 30 提到 100, 计划 26-12-13-1355 D6); 批级敏感面(password 行)不再否决 -> 允许, 敏感面照记进快照、预警行照报(D6); 批级红线(config.yml)-> 关闭; 累计口径防洗(blocker 钉面: 120 行判关闭后重跑仍 120、补 1 行 -> 121 仍关闭); 无改动重跑 -> 增量 0 允许; 缓存损坏 -> fail-closed 且本批基线永久失效到换锚点(连续重跑仍关闭, 换锚点回首轮: 首轮/不适用 + first_round=True/baseline_invalid=False); 捕获失败条目不毒化链(基线取首条有效树) + 基线树对象失效 -> 增量真实不可判定(不可用/关闭); 换锚点 -> 首轮; 记账类/生成物(gen_all --list 清单面)补写不产生增量
+- SnapshotTest        修复循环增量快照(review_snapshot, 计划 26-11-29-0135): 首轮无上轮快照 -> 自查通道不适用 + 缓存记录结构(anchor/tree 40hex/increment None/first_round) + 快照树不含 .review-cache/(ls-tree 负例); 第二轮现算修复增量 1 行 -> 允许自查; 缓存自身不计入评审规模(.review-cache/ 排除面) + .gitignore 排除层(缓存不进规模/未跟踪面, git status 无缓存条目; 中性被忽略路径 ignored-dir/x.py 不计行不入清单, 钉 git --exclude-standard); 增量 120 行 -> 关闭(超 100 行) + 阈值边界(100 行允许/101 行关闭; 阈值 30 提到 100, 计划 26-12-13-1355 D6); 批级敏感面(password 行)不再否决 -> 允许, 敏感面照记进快照、预警行照报(D6); 批级红线(config.yml)-> 关闭; 累计口径防洗(blocker 钉面: 120 行判关闭后重跑仍 120、补 1 行 -> 121 仍关闭); 无改动重跑 -> 增量 0 允许; 缓存损坏 -> fail-closed 且本批基线永久失效到换锚点(连续重跑仍关闭, 换锚点回首轮: 首轮/不适用 + first_round=True/baseline_invalid=False); 捕获失败条目不毒化链(基线取首条有效树) + 基线树对象失效 -> 增量真实不可判定(不可用/关闭); 换锚点 -> 首轮; 记账类/生成物(_index*.md 兜底面)补写不产生增量
 - CheckTest           PASS(rc=0); 幻觉引文/超窗/缺字段/坏枚举/过短引文/非字符串字段/缺文件 REFUTE(rc=1); 窗口边界与 --window; stdin; 根外与穿越 REFUTE; 快照 root(无 .git)放行; 非 UTF-8 兜底; 行注入单行化; 非 JSON/非数组/非 UTF-8 输入 rc=2; 空数组 rc=0; 元素非对象 rc=1
-- BatchBaseHashTest   基哈希(batch_base_hash, 共享模块 review_content): 同树确定且 12hex; 金值锁规范化格式(固定 fixture 硬编码 12hex, 改钉子必红须显式换金值); 记账类/生成物变更(含未跟踪)不动哈希; 可评已跟踪/未跟踪变更动哈希; 工作树 CRLF 行尾噪音不动哈希(--ignore-cr-at-eol 两侧压掉); 未跟踪文件序无关(按 path 排序); repo 配置逐颗覆写(diff.context/前缀/颜色/算法/orderFile/excludesFile/quotepath/diff.external...)哈希不漂(env 掐 system+global + -c 逐键压 repo 的回归); 工作树改名按删+增展开(name-only 两条路径/无 rename 段); pathspec 逐字精确(f[1].txt 不 glob 误匹配、分块不重复); pack 输出「基哈希:」行与共享实现同值; generated_paths 优先 gen_all --list 清单(反斜杠归一)
+- BatchBaseHashTest   基哈希(batch_base_hash, 共享模块 review_content): 同树确定且 12hex; 金值锁规范化格式(固定 fixture 硬编码 12hex, 改钉子必红须显式换金值); 记账类/生成物变更(含未跟踪)不动哈希; 可评已跟踪/未跟踪变更动哈希; 工作树 CRLF 行尾噪音不动哈希(--ignore-cr-at-eol 两侧压掉); 未跟踪文件序无关(按 path 排序); repo 配置逐颗覆写(diff.context/前缀/颜色/算法/orderFile/excludesFile/quotepath/diff.external...)哈希不漂(env 掐 system+global + -c 逐键压 repo 的回归); 工作树改名按删+增展开(name-only 两条路径/无 rename 段); pathspec 逐字精确(f[1].txt 不 glob 误匹配、分块不重复); pack 输出「基哈希:」行与共享实现同值
 - TraceDecideTest     评审留痕纯判定: 实算恒 0 静默; 可评 >0 无 trailer 拦(50 行下限退役 D9, 各量级一律); Review-Skip 恒红(豁免退役 D8, 理由长短不再重要); trailer 行数不符/缺字段(含缺检缺基)/缺行数拦; >400 行只认 派发 ≥ 2(分面降级信息字段; 失败文案不再说先拆批, D3); `· 基` 必填+12hex 形状+与重算基哈希比对(不一致红含「重跑 pack 取新基, 按去向行定去留」出路, D6); `· 轮` 缺省 1、出现须整数 ≥1(D7), 与 `· 派发` 同现且值合法放行(形状组合); 判定矩阵 11 例(计划 26-11-07-0441 §04: 分面无派发红/派发 2 过/派发 1 红含骨架/缺检红/P>T 红/P<修+入池 红含口径/弃条目不计下界红/自洽数过/全干净 0-0 过/骨架直贴红/无分面超限过); 触安全敏感面无 trailer 拦(含 0 行)/有有效 trailer 放行; Review 优先于 Skip; 正文畸形 Review 段小批也拦(下限豁免已退役); 记账类(含 legacy-review4/、real-baselines/)/生成物不计入; 0 行批 x trailer(26-11-08-1701 方案 A: 无 trailer 静默保留/带 trailer 走全链 —— 缺字段红/基不一致红含出路/基一致过); `· 自查 <N> 行` 机检(计划 26-11-29-0135 D2/D8): 声明==pack 现算放行/阈值边界 100 过 101 红/触安全敏感面不再红(D6: 与红线同时非空仍红, 且只因红线)/触红线红/blocker 修复红/无缓存 fail-closed 红/形状不对红/声明≠实算(多报少报)红/首轮红/缓存损坏红/基线失效红/增量 None 红/字段缺省不影响旧判定/自查字段不污染批行数采集(只写自查 120 不得顶替 `<N> 行`, 有真行数时按真行数判); 2026-11-29 评审补: 记录 base_hash≠闸门现算红/增量 bool·float·字符串等非整数类型红且不抛 TypeError/漏 `·` 形状红(含采集面剔除)/范围描述含「自查」不误红/离行自查不参与机检也不判红/blocker 优先于无记录与损坏/0-0 边界放行/与显式 `· 轮 1`·`· 齐平` 共存放行且无 [warn]/缓存读取守卫(小缓存放行、超 8 MiB 拦截); 2026-12-13 D6 复评封顶: `· 轮 R` ≥ 2 时 `· 自查` 判红「复评后收批不带自查字段」并给删字段的出路(字段先后与齐平同现都红; 先于 blocker 判, 复评后 + blocker ≥ 1 也报这条、去掉自查即放行; 不带自查时轮 2/3/5 放行 —— 轮数只查形状不设硬上限) / 自查失败文案随新循环改口(blocker → 「必须再评一轮」, 红线 → 「须复评一轮」, 其余出路 → 「重跑 pack 取新基, 按去向行定去留」, 基哈希不符同)
 - TraceGateTest       端到端(临时仓库真跑脚本): 复跑标记短路先于消息/基比对(带 trailer 错基也 rc=0)且用后即删; 无 trailer 待评审 rc=3(10 行小批/60 行/连坐侧支批, >0 即评, D9; 2026-11-19 鸡生蛋收口: 行首标记同分支输出, 预跑降级 commit 照拦); 敏感面无评审主张 rc=3 待评审; 仅记账类恒 0 静默; trailer 行数相符+基一致 rc=0 / 行数不符 rc=1; 敏感面批(路径标记词)带 trailer 且基一致放行(端到端); 缺基红 / 基不一致(评审后又改一行)红含重跑出路(D6); Review-Skip 新提交红(D8); 历史 Skip 锚点识别回归(Skip 提交照旧推进锚点, 其后无 trailer 提交连坐滚进, 不追溯); 锚点推进(漏评提交被下一批连坐); 评过的提交推进锚点; 冷启动只算工作树; unborn HEAD(零提交仓库)容忍 rev-parse 失败跳过 rc=0(评审一轮 major 回归); 合并拓扑两例(0903: 侧支带 trailer 不污染/无 trailer 连坐); 提交后复跑不重对行数且 HEAD 回退打「未给消息文件, 实算 N 行」提示(0441 落点 4); 齐平字段弱校验(计划 26-11-07-0201 落点 3): 缺字段/合法 8hex 静默 rc0, 格式异常打 [warn] 一行但 rc0; 0 行二进制批 x 基比对(26-11-08-1701 方案 A: tracked 替换带 trailer 旧基红/新基过, untracked 新增带 trailer 同, 纯记账带 trailer 合法过); `· 自查 <N> 行` 端到端(计划 26-11-29-0135 D2/D8: 两轮 pack 取「允许」增量 → trailer 声明实算 rc=0 且静默; 删 .review-cache → 无缓存 fail-closed rc=1; 锚点过滤负例: A 落 pack 记录 → 带 Review: 的提交把锚点推进到 B → 新批 `· 自查` 报「无 pack 快照记录」且不复用 A 的记录; pack 批级敏感面(password 行)落入缓存 → 闸门真读 → trailer 带 `· 自查` 照常放行(D6: 敏感面不再否决, 记录照旧带 sensitive); 复评后收批的 trailer 带 `· 轮 2 · 自查 5 行` → rc=1「复评后收批不带自查字段」, 去掉自查即静默放行(D6); 损坏缓存 → 闸门经 corrupt_record() 判「损坏」; 2026-12-13 D11: 0 行批触敏感面(未跟踪空 auth.py)无主张 rc=3 点名路径、带全字段 trailer rc=0 / 新增行关键词 pack 与闸门同值(同一批两处亮同一路径, 同一句写进 md 两处都不亮)); 2026-12-13 评审交回回归: 0 行二进制密钥库 credentials.db 无 trailer rc=3 点名路径、带全字段 trailer rc=0 / 0 行文档归档(passwords.xlsx/secrets.zip)带标记词无 trailer rc=3 点名路径、带全字段 trailer rc=0 / 未跟踪超 8 MiB 截断的 note 透到闸门输出
 - HandoffFindingsTest findings 台账内核(review_handoff, 计划 26-11-29-0639 B1): 首次建账(anchor/base_hash 取自 snapshot 末条 + runs r1 + F1..Fn + verdict 带 at + 入账初值处置 fix(by=script) + 不伪造 verify) / dispatch 空壳台账初始化(0 字节 / {} / 只有 findings=[] 均补缺省键后照常收件) / 同轮 (run, file, quote) 键命中合并(取高 severity、claims 并列、line 取较小者，含同引文异 line +-3 漂移) / 跨轮同 (file, quote) 各成一条(新条目入当前 run, dup_of 旧 id, 两条都进 counts, 不复用旧行号) / 活轮重报不并入已 void 旧轮(void 条目排除, 活轮条目计入) / 异引文各自保留 / REFUTE 默认 rc=0 且 stdout 有 REFUTE、--strict rc=1 / 无 post 时 counts 拒出 rc=1 / 任一非 void 轮缺 post 也拒出 / verify.post 为 unverified 放行、anomaly 拒出 / 唯一 run 被 void 时 counts rc=1 且 stderr 含「没有有效的 review/rereview run」不出全 0 / void 轮 ingest 与 brief 均 rc=2(不得收件/不得写入) / 锚点歧义 rc=2(snapshot 缺失/空记录/不可解析/末条 anchor 非法/--batch 前缀多匹配) / --batch 12 位 hex 拼错 rc=2「批键不存在」且不新建目录、批目录已存在时放行 / --batch 前缀零匹配 rc=2「未匹配任何批目录」 / 空数组收件合法 / void 轮不进计数 / 检P 与 检T 可不等且 修+入池 <= P / 轮 只数非 void 的 review+rereview(作废重派不计; 旧台账里合一前的 verify 轮照常解析、照旧不计) / 分面两连 ingest 落同一轮(runs 只有 r1 / 轮=1 / 合计条数正确) / 默认收件落 runs 编号最大的当前轮且不新建、不覆盖既有 run 字段 / --file 指向 r2 时落 r2 且 brief 落当前轮 / 台账损坏三例(非 JSON / findings 非列表 / runs 项非对象)rc=2 且台账字节不被改写 / disp 正常回写(by=agent)与未知 id rc=2 与非法枚举 rc=2 与 --note 落盘 / 处置初值(计划 26-12-13-1355 D12: 入账即写 disposition, 主 agent 不同意才用 disp 改): 相关非 nit 不论严重度(blocker/major/minor)记 fix / 不相关记 issue / nit 不论相关性记 nit / refute 不写处置 / 同轮再次入账合并后严重度或相关性变了初值跟着重算 / 引文校验翻 refute 时脚本初值撤掉、agent 写的照留 / agent 用 disp 改成入池后再次入账不被覆盖(没有 by 键的旧处置同样不覆盖) / brief --for fix 不经 disp 就列出初值 fix / 入账后 counts 的 修/入池 就是初值计数 / brief 两形态各生成一次并断言含台账清单路径、派遣单路径(control/dispatch.md)、增量 diff 取法、回报格式(落当前轮; rereview 带 pre 首行纪律且离线 unverified 放行、回报按闭合/未闭合/新增, fix 带复评另开新 run 纪律与「看去向行」) / brief 两形态按 disposition 分化(fix 只含 fix / rereview = 过检且处置不是 drop: 含 fix+未裁决+issue+nit, 不含 drop/REFUTE/作废轮条目)且带「修法:」, rereview 范围句钉「只答上轮存活发现是否闭合 + 增量新问题, 不重开全批清单」(定点核验已并入复评, 计划 26-12-13-1355 D6) / brief --for verify rc=2 提示改用 rereview 且不落文件(CLI 面与直调 cmd_brief 面各一例) / 去向事实(计划 26-12-13-1355 D6): round_facts 纯函数面(已收轮数 = 非 void 的 review+rereview / 最新一轮 blocker 修复数只数「blocker、过检、处置 fix」, 入池·未裁决·没过检·非 blocker 不算 / blocker 在最新一轮算、在更早一轮不算 / 未收(缺 post·anomaly·只有作废轮·无轮)-> open|none 且轮数恒 0, 交去向判定被拒 ValueError(fail-closed) / 跳过作废轮取最新非 void 轮、unverified 算已收、任一非 void 轮没收都算未收(与 counts 同口径) / 旧台账 verify 轮照常解析但不计轮数、只有 verify 轮活着按未收处理) + ledger_facts 读盘面(没有台账与空壳 -> none / 结构损坏 -> unreadable 且不留 [FAIL] 行、不改写台账 / 正常台账与 round_facts 同值) / 收件字段枚举校验 rc=2 / --file 显式收件 + 同件重放不重复计数; counts 缺台账 rc=2 / 用法错误(无参/缺 --set/坏 --for/--window 越界)rc=2 且给下一步 / 新批裁剪(21 个批目录按 mtime 裁到 20, 最旧被删, 本批恒保留; rc=2 路径不裁剪) / 2026-12-13 评审交回回归: 跨轮重报同一 (file, quote) 且旧条目已被 agent 改成 issue/drop/nit 时, 新条目带 dup_of 并整块继承 agent 处置(不被脚本初值翻回 fix), counts 修/入池随之正确 / 旧台账处置无 by 键(只有 state/note/at)时同样按 agent 处理, 跨轮重报整块继承该处置不被翻回 fix
@@ -41,6 +41,7 @@
 - ReviewDispatchPostTest verify post: 未传 --control-manifest STOP 且不写 void / 首轮新台账 post PASS(幂等不自红) / inbox 预置 findings-*.json 与 pre-*.txt 不影响 PASS / 真实时序先 pre 再 post: rc=0、verify.pre 保留、verify.post 写入, 再跑第二次仍 PASS(归一剥 verify.* 的逻辑回归) / 同时改 dispatch.md 与 manifest.txt 必红 / 条件2 三例(外部锚与 manifest 不动: control 塞 extra.txt / 删 status.txt / 手改 ledger.runs.r1.faces)均判红并写 void / 可评面新路径判红并列路径 / 既有可评脏文件指纹变判红 / 既有可评脏文件被还原或删除(条件3 反向)判红并列路径 / 预置 21 个有内容旧批后 dispatch(裁剪先于 cache 基线)再 post 仍 PASS(blocker 回归) / 改 snapshot.json 与往旧批目录写文件必红 / 仅记账面变化放行但打印 / HEAD 变判红 / base_hash 变判红(条件1) / 复评轮(r1 PASS 后 kind=rereview 开 r2 且 r1 inbox 不复用、brief-rereview 在 post 前落 run 根仍 PASS) / 态翻转 anomaly 落 verify.post 且同时写 void(rc=1) / 判红原子写 void(无 .tmp 残留) / D10 开工自检退役: 未传 --control-manifest 时缺省读另存的 sidecar 锚照常 PASS / sidecar 内容损坏(非 64 位小写 hex)rc=1「外部锚损坏」不写 void(code-review 评审 F1) / 锚与 sidecar 都缺才 STOP / 缺 pre 文件或 pre 首行 STOP 不再影响 post(只看越界与探针) / 探针离线记 unverified 且 counts 能出数 / 判红仍优先且越界路径必打印 / 作废后 dispatch 开新轮, 新轮 post PASS 且 counts 排除 void 老轮能出五值 / 本 run 根下 brief-*.md 在 post 前存在仍 PASS / 远端正常推进只打印不判红
 - OpenRoundBatch2Test 开轮命令(计划 26-12-13-1355 第 2 批 D1/D3/D5/D7/D13): 自带 pack 现算基哈希与面数、不带 --faces 时按固定表定面且 派发 K 写进台账(超 400 行派 2 个)、--faces 仍是覆盖口、缺 snapshot 自建 / 另存 manifest.sha256 与 stdout 锚同值 / --seam 加接缝终审段(只跨批接缝不重评)/ 复评轮自动落 brief-rereview.md / 修复后 selfcheck 直接打印带 `· 自查` 的 trailer 且过提交闸门 / 复评后 close 打印带 `· 复评后修` 不带自查的 trailer / 首轮修 blocker / 超自查阈值 / 批涨过 400 行派发不足(26-12-25-0949 尺寸规则)改开 rereview 轮(带 brief) / 本地态落后给不可核实不判红 / void 轮残留 blocker+pass+fix 不计入 trailer 的 blocker 数(自查闭合 trailer blocker=0 且过闸, code-review 评审 C1) / 复评后又修 blocker 经 cmd_dispatch 整链开 r3 rereview 带 brief 不发 trailer(评审 F2) / 离线探针下 selfcheck trailer 带「· 落后 不可核实」rc=0 不判红(评审 F3)
 - ReviewFinalizeTest finalize 收轮命令端到端(review_dispatch cmd_finalize, 第3批 收轮命令与留痕): dispatch + inbox 交件后不传 --control-manifest 读 sidecar 走完整链、counts 出五值 + 全闭合打印整行 Review: trailer(含 基/落后/轮)+ 收批提示且 trailer 过提交闸门 / inbox 无 pre 文件仍成功(D10 缺 pre 不作废) / 缺任一契约面 findings 即 rc=1 + 作废重派 + 落 void + 无 trailer(点名缺的文件名与下一步) / 对象变经 post 判红由 finalize 转作废重派且无 trailer / 改过处置(by=agent)重跑得最终 trailer 且处置不被 ingest 覆盖
+- ReviewConfigGuardTest  2c 去项目化配置守阵(计划 26-12-28-0236): lane.toml [review] 键与本仓原值钉面(代码常量全部从配置读) / scripts 代码 grep 项目路径与 dev.fmt·gen_all 为零 / 红线与警告文案从闸门配置读 / gen_all 死管线已删仅留 `_index*.md` 兜底 / _load_review_cfg 三条 fail-closed 分支(F22) / gate_rules 缺 gate_config 与 quiet=True 静默降级(F23)
 - CrossBatchIntegrationTest B1×B2 端到端接缝(不手捏 runs/verify): 真 dispatch --faces 正确性 -> verify post(缺省读另存锚) -> inbox 写两条引用真实源码行的 findings -> review_handoff ingest -> 断言 runs.r1 的 kind/faces/verify.post 原样保留、findings 带 verdict -> counts 输出真实条数(检 2/2 / 轮 1); 负向: ingest 后手改 verify.post=anomaly -> counts rc=1(证明 counts 真读 B2 写的状态)
 """
 
@@ -295,18 +296,18 @@ class ConfigTomlTest(unittest.TestCase):
                 self.assertIn(key, task, f"{tid} 缺 {key}")
             run_cmd = task["run"][0]
             if tid == "review.trace":
-                # 提交闸门上的命令: 纯 stdlib, 必须用裸 python(uv/console-script 有 trampoline 坏掉的先例)
+                # 提交闸门上的命令: 纯 stdlib, 用 <python> 占位符 (2e / D10: 当前解释器, 不经 uv run)
                 self.assertIn("check_review_trace.py", run_cmd, f"{tid} 应指向 check_review_trace.py: {run_cmd}")
-                self.assertTrue(run_cmd.startswith("python "), f"{tid} 应用裸 python: {run_cmd}")
+                self.assertTrue(run_cmd.startswith("<python> "), f"{tid} 应用 <python>: {run_cmd}")
             elif tid.startswith("review.dispatch") or tid == "review.finalize":
                 self.assertIn("review_dispatch.py", run_cmd, f"{tid} 应指向 review_dispatch.py: {run_cmd}")
                 seg = "verify" if tid.endswith(".verify") else ("finalize" if tid == "review.finalize" else "dispatch")
                 self.assertIn(seg, run_cmd.split(), f"{tid} 的 run 应含子命令 {seg}: {run_cmd}")
                 if seg in ("verify", "finalize"):
-                    # 与 review.trace 同例: 派遣单上写着禁 uv, verify 必须裸 python 直调
-                    self.assertTrue(run_cmd.startswith("python "), f"{tid} 应用裸 python: {run_cmd}")
+                    # 与 review.trace 同例: 派遣单上写着禁 uv, verify 用 <python> 直调
+                    self.assertTrue(run_cmd.startswith("<python> "), f"{tid} 应用 <python>: {run_cmd}")
                 else:
-                    self.assertTrue(run_cmd.startswith("uv run python "), f"{tid} 可走 uv: {run_cmd}")
+                    self.assertTrue(run_cmd.startswith("<python> "), f"{tid} 应用 <python>: {run_cmd}")
             elif tid.startswith("review.findings."):
                 self.assertIn("review_handoff.py", run_cmd, f"{tid} 应指向 review_handoff.py: {run_cmd}")
                 seg = tid.rsplit(".", 1)[-1]
@@ -1536,7 +1537,7 @@ class BatchBaseHashTest(unittest.TestCase):
         h0 = self._hash()
         self._git("mv", "app.py", "renamed_app.py")
         self.assertNotEqual(self._hash(), h0)  # 改名动了可评内容, 哈希必动
-        paths = self.mod._reviewable_tracked_paths(self.tmp, self.base, set())
+        paths = self.mod._reviewable_tracked_paths(self.tmp, self.base)
         self.assertEqual(paths, [b"app.py", b"renamed_app.py"])  # 删+增两条路径
         text = self.mod._tracked_diff(self.tmp, self.base, paths)
         self.assertIn(b"-l1\n", text)  # 旧路径整段删除(不是 rename 配对的精简 hunk)
@@ -1569,7 +1570,7 @@ class BatchBaseHashTest(unittest.TestCase):
         base2 = self._git("rev-parse", "HEAD")
         (self.tmp / "f[1].txt").write_bytes(b"bracket changed\n")
         (self.tmp / "f1.txt").write_bytes(b"plain changed\n")
-        paths = self.mod._reviewable_tracked_paths(self.tmp, base2, set())
+        paths = self.mod._reviewable_tracked_paths(self.tmp, base2)
         self.assertEqual(sorted(paths), [b"f1.txt", b"f[1].txt"])
         budget = self.mod.PATHSPEC_CHAR_BUDGET
         self.mod.PATHSPEC_CHAR_BUDGET = 20  # 强制分块: 两个 pathspec 各占一块(glob 重复才可能跨块发生)
@@ -1634,16 +1635,6 @@ class BatchBaseHashTest(unittest.TestCase):
         line = _line_of(proc.stdout, "基哈希: ")
         self.assertRegex(line, r"^基哈希: [0-9a-f]{12}$")
         self.assertEqual(line, f"基哈希: {self._hash()}")
-
-    def test_generated_paths_prefers_gen_all_listing(self):
-        """gen_all.py --list 在盘时用它的权威清单, 并把反斜杠归一成 /。"""
-        script_dir = self.tmp / ".agents" / "skills" / "memory-bank" / "scripts"
-        script_dir.mkdir(parents=True)
-        (script_dir / "gen_all.py"
-        ).write_text("print('memory-bank/reports/_index.md')\nprint('auto-qb-data\\\\state.json')\n", encoding="utf-8")
-        self.assertEqual(
-            self.mod.generated_paths(self.tmp), {"memory-bank/reports/_index.md", "auto-qb-data/state.json"}
-        )
 
 
 class SensitiveSurfaceTest(unittest.TestCase):
@@ -2326,28 +2317,11 @@ class SnapshotTest(unittest.TestCase):
         self.assertIn("增量: 0 行", line)
         self.assertIn("自查通道: 允许", line)
 
-    def test_increment_ignores_generated_paths_from_gen_list(self):
-        """生成物清单面(generated_paths = gen_all.py --list)在修复轮补写不产生增量。
-
-        该名不以 `_index` 开头, 只能靠 gen 集合命中 —— 覆盖 `path in gen` 分支(`_is_generated` 的
-        `_index` 兜底规则不参与); fixture 无该脚本时 generated_paths 为空集, 这里现场落一个。
-        """
-        gen_dir = self.tmp / ".agents" / "skills" / "memory-bank" / "scripts"
-        gen_dir.mkdir(parents=True)
-        (gen_dir / "gen_all.py").write_text('print("memory-bank/reports/summary.md")\n', encoding="utf-8")
-        self._pack()  # 生成脚本本身进首轮快照树, 之后不再动
-        report = self.tmp / "memory-bank" / "reports" / "summary.md"
-        report.parent.mkdir(parents=True)
-        report.write_text("r1\nr2\nr3\nr4\nr5\n", encoding="utf-8")
-        line = _line_of(self._pack(), "增量:")
-        self.assertIn("增量: 0 行", line)
-        self.assertIn("自查通道: 允许", line)
-
     def test_gitignore_layer_keeps_cache_out_of_review_surface(self):
         """`.gitignore` 排除层(git 的 `--exclude-standard`): 缓存既不进评审规模/未跟踪面,
         `git status --porcelain` 也不见缓存条目(无 .gitignore 的 clone 由代码兜住, 这层同样须成立)。
 
-        `.review-cache/` 另有两层代码兜底(BOOKKEEPING_PREFIXES + SNAPSHOT_CACHE_PREFIX), 单看它
+        `.review-cache/` 另有两层代码兜底(lane.toml [review].bookkeeping_prefixes + SNAPSHOT_CACHE_PREFIX), 单看它
         这层不可观测 —— 故另落**代码不做特殊处理**的中性被忽略路径 `ignored-dir/x.py` 钉住 git 忽略
         本身: 它进不了规模/清单只能归因于 git, `--exclude-standard` 缺失时规模数字当场 +7 行。
         """
@@ -3309,22 +3283,22 @@ class TraceDecideTest(unittest.TestCase):
             self.assertTrue(self.mod._snapshot_unsafe(root))
 
     def test_generated_and_bookkeeping_are_not_counted(self):
-        self.assertFalse(self._counted("memory-bank/pitfalls/_index.md", set()))
-        self.assertFalse(self._counted("memory-bank/tasks/26-11-06-x.md", set()))
-        self.assertFalse(self._counted("memory-bank/active-context/26-11-06-0000-x.md", set()))
-        self.assertFalse(self._counted("memory-bank/testing/baselines/26-11-06-0000-x.md", set()))
-        self.assertFalse(self._counted("memory-bank/testing/real-baselines/26-11-21-0446-real-rm11-sliceA.md", set()))
+        self.assertFalse(self._counted("memory-bank/pitfalls/_index.md"))
+        self.assertFalse(self._counted("memory-bank/tasks/26-11-06-x.md"))
+        self.assertFalse(self._counted("memory-bank/active-context/26-11-06-0000-x.md"))
+        self.assertFalse(self._counted("memory-bank/testing/baselines/26-11-06-0000-x.md"))
+        self.assertFalse(self._counted("memory-bank/testing/real-baselines/26-11-21-0446-real-rm11-sliceA.md"))
         # 26-12-22-0138 D9: full 轮自动采集生成物不计评审行/不进基哈希
-        self.assertFalse(self._counted("memory-bank/testing/test-selection-map.json", set()))
-        self.assertFalse(self._counted("memory-bank/reports/attachments/legacy-review4/route-R1.json", set()))
-        self.assertFalse(self._counted("memory-bank/reports/attachments/legacy-review4/route-R1-notes.md", set()))
-        self.assertTrue(self._counted("memory-bank/reports/attachments/26-10-31-2346-fx-research-notes.md", set()))
-        self.assertTrue(self._counted("memory-bank/conventions/collaboration.md", set()))
-        self.assertTrue(self._counted("src/auto_qb/core/rules.py", set()))
+        self.assertFalse(self._counted("memory-bank/testing/test-selection-map.json"))
+        self.assertFalse(self._counted("memory-bank/reports/attachments/legacy-review4/route-R1.json"))
+        self.assertFalse(self._counted("memory-bank/reports/attachments/legacy-review4/route-R1-notes.md"))
+        self.assertTrue(self._counted("memory-bank/reports/attachments/26-10-31-2346-fx-research-notes.md"))
+        self.assertTrue(self._counted("memory-bank/conventions/collaboration.md"))
+        self.assertTrue(self._counted("src/auto_qb/core/rules.py"))
 
-    def _counted(self, path: str, gen: set[str]) -> bool:
+    def _counted(self, path: str) -> bool:
         # 排除面判定已收编 review_content 单点(2026-11-11), 闸门不再转出 _counted —— 直接测共享实现
-        return _load_content()._counted(path, gen)
+        return _load_content()._counted(path)
 
 
 class TraceGateTest(unittest.TestCase):
@@ -6797,6 +6771,136 @@ class PackPreformatTest(unittest.TestCase):
         self.assertEqual(len(recorded), 91)
         self.assertEqual(len(set(recorded)), 91)
         self.assertTrue(all((self.tmp / rel).read_text(encoding="utf-8") == "x = 1\n" for rel in recorded))
+
+
+class ReviewConfigGuardTest(unittest.TestCase):
+    """2c 去项目化配置守阵(计划 26-12-28-0236): 项目路径/文案单点在 lane.toml [review]。"""
+    def setUp(self):
+        self._tmp_holder = tempfile.TemporaryDirectory(prefix="review_cfg_test_")
+        self.tmp = Path(self._tmp_holder.name)
+
+    def tearDown(self):
+        self._tmp_holder.cleanup()
+
+    def test_review_config_keys_and_code_constants(self):
+        cfg = tomllib.loads((PKG / "lane.toml").read_text(encoding="utf-8")).get("review")
+        self.assertIsInstance(cfg, dict)
+        self.assertEqual(cfg["gate_config"], ".commands/my-commit-flow/.my-commit-flow.toml")
+        self.assertEqual(cfg["plan_rel"], "memory-bank/plans/26-11-29-0639-plan-dev-review-handoff-mech.html")
+        self.assertEqual(cfg["archive_rel"], "memory-bank/")
+        self.assertEqual(cfg["fmt_engine"], ".agents/skills/commands/scripts/run.py")
+        self.assertEqual(cfg["fmt_task"], "dev.fmt")
+        self.assertEqual(cfg["fmt_scope"], ["src/", "tests/"])
+        self.assertEqual(cfg["fmt_line_budget"], 7000)
+        self.assertEqual(len(cfg["bookkeeping_prefixes"]), 6)
+        self.assertEqual(cfg["non_code_prefixes"], ["memory-bank/", "docs/"])
+
+        content = _load_content()
+        self.assertEqual(content.BOOKKEEPING_PREFIXES, (".review-cache/", *cfg["bookkeeping_prefixes"]))
+        self.assertEqual(content.NON_CODE_PREFIXES, (".review-cache/", *cfg["non_code_prefixes"]))
+        pack = _fake_script.load_fresh(PKG / "scripts" / "review_pack.py", "_review_pack_cfg_test")
+        self.assertEqual(pack.GATE_CONFIG, cfg["gate_config"])
+        self.assertEqual(pack.FMT_ENGINE, cfg["fmt_engine"])
+        self.assertEqual(pack.FMT_TASK, cfg["fmt_task"])
+        self.assertEqual(pack.FMT_SCOPE, tuple(cfg["fmt_scope"]))
+        self.assertEqual(pack.FMT_LINE_BUDGET, cfg["fmt_line_budget"])
+        dispatch = _fake_script.load_fresh(PKG / "scripts" / "review_dispatch.py", "_review_dispatch_cfg_test")
+        self.assertEqual(dispatch.PLAN_REL, cfg["plan_rel"])
+        self.assertEqual(dispatch.ARCHIVE_REL, cfg["archive_rel"])
+
+    def test_scripts_have_zero_project_path_literals(self):
+        forbidden = (
+            "memory-bank",
+            "config.yml",
+            "auto-qb-data",
+            ".commands/my-commit-flow",
+            ".agents/skills/commands",
+            "src/auto_qb",
+            "AGENTS.md",
+            "想法.md",
+            "dev.fmt",
+            "gen_all",
+            "26-11-29-0639-plan",
+        )
+        hits = []
+        for script in sorted((PKG / "scripts").glob("*.py")):
+            text = script.read_text(encoding="utf-8")
+            for token in forbidden:
+                if token in text:
+                    hits.append(f"{script.name}:{token}")
+        self.assertEqual(hits, [], f"review 包代码残留项目路径/文案: {hits}")
+
+    def test_red_lines_text_read_from_gate_config(self):
+        _make_repo(self.tmp, dirty=False)
+        gate = self.tmp / ".commands" / "my-commit-flow" / ".my-commit-flow.toml"
+        gate.write_text('red_lines = ["*custom-secret.cfg*"]\nwarn_lines = ["*custom-warn.txt*"]\n', encoding="utf-8")
+        (self.tmp / "custom-secret.cfg").write_text("k=v\n", encoding="utf-8")
+        (self.tmp / "custom-warn.txt").write_text("w\n", encoding="utf-8")
+        proc = _run_script("pack", "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("*custom-secret.cfg*", proc.stdout)
+        self.assertIn("*custom-warn.txt*", proc.stdout)
+        self.assertNotIn("*config.yml*", proc.stdout)
+
+    def test_gen_all_dead_pipeline_removed(self):
+        content = _load_content()
+        self.assertFalse(hasattr(content, "generated_paths"))
+        gen_dir = self.tmp / ".agents" / "skills" / "memory-bank" / "scripts"
+        gen_dir.mkdir(parents=True)
+        (gen_dir / "gen_all.py").write_text('print("memory-bank/reports/summary.md")\n', encoding="utf-8")
+        self.assertTrue(content._counted("memory-bank/reports/summary.md"))
+        self.assertFalse(content._counted("memory-bank/reports/_index.md"))
+
+    def test_load_review_cfg_fail_closed_branches(self):
+        """F22: 合成 lane.toml 三条负例(缺文件/坏 TOML/缺 [review] 节)均引导性 RuntimeError, 合法样本放行。"""
+        content = _load_content()
+        with self.assertRaises(RuntimeError) as raised:
+            content._load_review_cfg(self.tmp / "absent.toml")
+        self.assertIn("[FAIL] lane 配置读取失败", str(raised.exception))
+
+        bad = self.tmp / "bad.toml"
+        bad.write_text("[review\n", encoding="utf-8")
+        with self.assertRaises(RuntimeError) as raised:
+            content._load_review_cfg(bad)
+        self.assertIn("[FAIL] lane 配置读取失败", str(raised.exception))
+
+        no_section = self.tmp / "no_section.toml"
+        no_section.write_text("[other]\nkey = 1\n", encoding="utf-8")
+        with self.assertRaises(RuntimeError) as raised:
+            content._load_review_cfg(no_section)
+        self.assertIn("缺 [review] 节", str(raised.exception))
+
+        good = self.tmp / "good.toml"
+        good.write_text("[review]\ngate_config = 'x.toml'\n", encoding="utf-8")
+        self.assertEqual(content._load_review_cfg(good), {"gate_config": "x.toml"})
+
+    def test_gate_rules_missing_key_and_quiet_silent(self):
+        """F23: [review].gate_config 缺失与 quiet=True 静默降级两条分支 —— 返回 ([], []) 且 quiet 无 [warn]。"""
+        content = _load_content()
+        original = content.REVIEW_CFG
+        try:
+            content.REVIEW_CFG = dict(original)
+            content.REVIEW_CFG.pop("gate_config", None)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(content.gate_rules(self.tmp, quiet=False), ([], []))
+            self.assertIn("[review].gate_config 未配置", out.getvalue())
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(content.gate_rules(self.tmp, quiet=True), ([], []))
+            self.assertNotIn("[warn]", out.getvalue())
+
+            for bad_rel in ("absent-gate.toml", "bad-gate.toml"):
+                path = self.tmp / bad_rel
+                if bad_rel.startswith("bad-"):
+                    path.write_text("[gates\n", encoding="utf-8")
+                content.REVIEW_CFG = dict(original, gate_config=bad_rel)
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(content.gate_rules(self.tmp, quiet=True), ([], []))
+                self.assertNotIn("[warn]", out.getvalue())
+        finally:
+            content.REVIEW_CFG = original
 
 
 if __name__ == "__main__":

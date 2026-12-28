@@ -13,7 +13,7 @@
 用法:
     cfg, src = load_config()                 # 缺配置抛 ConfigMissing(带引导文案)
     path = init_config(root)                 # 生成初稿(按仓库特征猜, 需人工确认)
-    python <包>/scripts/_pipeline.py --init | --show-config
+    <python> <包>/scripts/_pipeline.py --init | --show-config
 """
 
 from __future__ import annotations
@@ -67,16 +67,39 @@ KEY_DEFAULTS: dict = {
     # 基线切片自动裁剪保留条数(计划 26-12-11-1024): 顶层只留最新 N 条 + 本次新切片;
     # 必须 >=1 —— 0 会连新切片一起删, 破坏「最新永不丢」。省略即 1。
     "baseline_keep_recent": 1,
-    # 生成物冲突自动化解(计划 26-10-03-1544): 白名单来自生成器的 --list, 重跑与自证同一入口。
-    # 默认开 —— 只在「冲突 / 重叠**全部**落在可重跑的生成物上」时才动作, 手写冲突行为逐字不变。
-    "auto_resolve_generated": True,
-    "generated_list_cmd": "python <skill-dir:memory-bank>/scripts/gen_all.py --list",
-    "generated_regen_cmd": "python <skill-dir:memory-bank>/scripts/gen_all.py",
+    # 生成物冲突自动化解(计划 26-10-03-1544): 白名单来自项目自备生成器的 --list,
+    # 重跑与自证同一入口。2b 起缺省关闭且不再内置任何项目生成器路径 —— 需要的项目显式声明。
+    "auto_resolve_generated": False,
+    "generated_list_cmd": "",
+    "generated_regen_cmd": "",
     # 提交消息机检白名单(计划 26-11-06-0124): 放行硬拦档条目 id 的逃生通道(拍板 D5)。
     # 只放行硬拦(警告无 suppress 需求、自动修不会误伤);合法 id 词表在 msg_check.VIOLATION_IDS,
     # 未知 id 由 config_problems 报 STOP。缺省 [] = 全部硬拦条目生效。
     "msg_check_allow": [],
+    # 2b 去项目化: 项目事实一律外置, 缺省关闭(空串 / 空表), 由各实例回填原值。
+    "full_gate_task": "",        # 提交闸门里「全量测试」任务的 task id
+    "baseline_dir": "",          # 基线切片落盘目录(仓库相对)
+    "baseline_template": "",     # 基线切片模板(仓库相对)
+    "report_rel": "",            # 闸门报告路径(仓库相对)
+    "bookkeeping_prefixes": [],  # 记账类路径前缀(评审边界豁免)
+    "selection_map_rel": "",     # 选择映射路径(rebase 撞车裁决)
+    "selection_map_collector": "",  # 选择映射纯函数脚本(仓库相对), 缺省不加载
+    "changed_extra_paths": [],   # 合流复跑 <changed:> 扩面路径
+    "coverage_required": True,   # F-07: 覆盖率字段是否必填(缺省保持旧行为: 必填)
+    "coverage_label": "statements",  # F-07: 覆盖率口径标签
+    "hooks": [],                 # 同步钩子声明(stage / when / script / command), 缺省无
 }
+
+# 2b 同步钩子声明允许的键 —— 多写即 STOP(拼错的键静默失效比报错坏得多)
+HOOK_KEYS = {"stage", "when", "script", "command", "note", "role", "timeout", "silent"}
+HOOK_STAGES = {"pre", "post"}
+
+# 2b 顶层字符串键 / 字符串列表键的类型声明 —— config_problems 统一消费
+STR_KEYS = (
+    "full_gate_task", "baseline_dir", "baseline_template", "report_rel",
+    "selection_map_rel", "selection_map_collector", "coverage_label",
+)
+STR_LIST_KEYS = ("bookkeeping_prefixes", "changed_extra_paths")
 
 # 生成物自动化解三键的期望类型 —— 写错会让自动化解静默失效(或按错类型动作), 与 timeout 同级 STOP。
 GENERATED_KEY_TYPES = {
@@ -123,8 +146,8 @@ class ConfigMissing(RuntimeError):
             f"[STOP] 缺少外置配置: {root / CONFIG_NAME}\n"
             "本包不在代码里内置项目配置(红线文件 / 闸门命令 …), 必须逐仓库显式声明。\n"
             "生成初稿后**人工确认**再继续:\n"
-            f"    python {SCRIPTS_DIR / '_pipeline.py'} --init\n"
-            f"    python {SCRIPTS_DIR / '_pipeline.py'} --show-config   # 看生效值与来源"
+            f"    <python> {SCRIPTS_DIR / '_pipeline.py'} --init\n"
+            f"    <python> {SCRIPTS_DIR / '_pipeline.py'} --show-config   # 看生效值与来源"
         )
 
 
@@ -431,7 +454,7 @@ def render_template(root: Path) -> str:
             "",
         ]
     out += [
-        "# 占位符(由预检展开, 展开不了即 STOP): <root> · <skill-dir:NAME> · <changed:GLOB> · <each:GLOB>",
+        "# 占位符(由预检展开, 展开不了即 STOP): <python> · <root> · <skill-dir:NAME> · <changed:GLOB> · <each:GLOB>",
         "#   <changed:GLOB> 本次改动里匹配的文件 → 拼成一条命令(排除已删除的)",
         "#   <each:GLOB>    按匹配文件把这条 run 复制成多条命令, 每条替换一个文件; 条数上限 each_limit",
         "",
@@ -573,4 +596,51 @@ def config_problems(cfg: dict, path: Path | None = None) -> list[tuple[str, str]
                 ("STOP", f"msg_check_allow 含未知条目 id: {', '.join(unknown)}"
                  f"(允许: {', '.join(sorted(VIOLATION_IDS))})")
             )
+
+    # 2b 去项目化新增键的类型校验(与 timeout 同级 STOP: 拼错即静默失效)。
+    # 缺键一律按 KEY_DEFAULTS 取默认值(与 load_config 合并口径一致), 不因缺键误 STOP。
+    for key in STR_KEYS:
+        value = cfg.get(key, KEY_DEFAULTS[key])
+        if not isinstance(value, str):
+            problems.append(("STOP", f"{key} 类型非法: {value!r}(应为 str)"))
+    for key in STR_LIST_KEYS:
+        value = cfg.get(key, KEY_DEFAULTS[key])
+        if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
+            problems.append(("STOP", f"{key} 类型非法: {value!r}(应为字符串列表)"))
+    cov_req = cfg.get("coverage_required", KEY_DEFAULTS["coverage_required"])
+    if not isinstance(cov_req, bool):
+        problems.append(("STOP", f"coverage_required 类型非法: {cov_req!r}(应为 true / false)"))
+
+    hooks = cfg.get("hooks", KEY_DEFAULTS["hooks"])
+    if not isinstance(hooks, list):
+        problems.append(("STOP", f"hooks 类型非法: {hooks!r}(应为 [[hooks]] 表数组)"))
+    else:
+        for i, hook in enumerate(hooks):
+            label = f"hooks[{i}]「{hook.get('note', '(无 note)')}」" if isinstance(hook, dict) else f"hooks[{i}]"
+            if not isinstance(hook, dict):
+                problems.append(("STOP", f"{label} 必须是表( [[hooks]] )"))
+                continue
+            for key in sorted(set(hook) - HOOK_KEYS):
+                problems.append(("STOP", f"{label} 未知键: {key}(允许: {', '.join(sorted(HOOK_KEYS))})"))
+            stage = hook.get("stage")
+            if stage not in HOOK_STAGES:
+                problems.append(("STOP", f"{label} 的 stage 非法: {stage!r}(pre / post)"))
+            cmd = hook.get("command")
+            if not isinstance(cmd, str) or not cmd.strip():
+                problems.append(("STOP", f"{label} 的 command 缺失或非法: {cmd!r}(非空字符串)"))
+            for key in ("note", "script", "role"):
+                if key in hook and not isinstance(hook[key], str):
+                    problems.append(("STOP", f"{label} 的 {key} 非法: {hook[key]!r}(应为 str)"))
+            when = hook.get("when", "always")
+            if not isinstance(when, str) or not (
+                when in ("", "always") or when.startswith("git_config:") or when.startswith("path_exists:")
+            ):
+                problems.append(("STOP", f"{label} 的 when 非法: {when!r}"
+                                 f"(always / git_config:<key> / path_exists:<path>)"))
+            if "timeout" in hook:
+                timeout = hook["timeout"]
+                if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+                    problems.append(("STOP", f"{label} 的 timeout 非法: {timeout!r}(正整数秒)"))
+            if "silent" in hook and not isinstance(hook["silent"], bool):
+                problems.append(("STOP", f"{label} 的 silent 非法: {hook['silent']!r}(true / false)"))
     return problems

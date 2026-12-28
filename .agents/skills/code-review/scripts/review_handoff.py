@@ -69,10 +69,11 @@ from review_content import (  # noqa: E402
     FACTS_OPEN,
     FACTS_UNREADABLE,
     SNAPSHOT_CACHE_PREFIX,
+    gate_rules,
 )
 from review_pack import (  # noqa: E402
     DEFAULT_WINDOW, RELEVANCES, SEVERITIES, _resolve_root, _verify, anchor_commit, batch_base_hash,
-    generated_paths, numstat_batch, untracked_batch,
+    numstat_batch, untracked_batch,
 )
 
 FINDINGS_ROOT_REL = f"{SNAPSHOT_CACHE_PREFIX}findings"
@@ -833,6 +834,9 @@ def _brief_text(
         scope = "只答上轮存活发现是否闭合 + 增量 diff 里的新问题; 不重开全批清单。"
 
     dispatch_rel = _rel(root, run_dir.parent / "control" / "dispatch.md")
+    # 红线文案从闸门配置读(lane.toml [review].gate_config), 代码不内嵌项目红线路径
+    reds, _warns = gate_rules(root, quiet=True)
+    red_text = " / ".join(reds) if reds else "闸门配置 red_lines"
     lines = [
         f"# 评审下游单: {form} (批 {anchor12} / r{run_no})",
         "",
@@ -859,14 +863,14 @@ def _brief_text(
     if form == "fix":
         lines += [
             "- 只改清单内文件; 不提交, 不跑 pytest/uv; 单条命令预期 <= 2 分钟。",
-            "- 不碰 config.yml / auto-qb-data/(红线); 不重命名或删除清单外文件。",
+            f"- 不碰 {red_text}(红线); 不重命名或删除清单外文件。",
             "- 改完再跑一次 review.pack 看去向行; 去向是复评时另跑 review.dispatch 开新 run"
             "(--kind rereview, 不复用本轮)。",
         ]
     else:
         lines += [
             f"- 只读: 除 {_rel(root, run_dir / 'inbox')}/ 内文件外不得写任何文件; 零发现也必须交 []。",
-            "- 不提交; 不跑 pytest/uv; 单条命令预期 <= 2 分钟; 不碰 config.yml / auto-qb-data/。",
+            f"- 不提交; 不跑 pytest/uv; 单条命令预期 <= 2 分钟; 不碰 {red_text}。",
             f"- findings 交件: {_rel(root, run_dir / 'inbox')}/findings-<face>.json",
         ]
     lines += [
@@ -1000,9 +1004,8 @@ def build_trailer(
     )
     anchor = str(ledger.get("anchor") or anchor12)
     base = anchor if re.fullmatch(r"[0-9a-f]{40}", anchor) else anchor_commit(root)
-    gen = generated_paths(root)
-    batch_lines, _ = numstat_batch(root, base, gen)
-    untracked_lines, _, _ = untracked_batch(root, gen)
+    batch_lines, _ = numstat_batch(root, base)
+    untracked_lines, _, _ = untracked_batch(root)
     batch_total = batch_lines + untracked_lines
     base_hash = batch_base_hash(root, base)
     dispatch_k = max_dispatch_runs(ledger.get("runs") or {}) or 1
