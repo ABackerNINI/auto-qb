@@ -11,6 +11,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <httplib.h>
@@ -24,6 +25,7 @@
 #include "auto_qb/contracts/web_ports.hpp"
 #include "auto_qb/notify/module.hpp"
 #include "auto_qb/platform/http_server.hpp"
+#include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
 #include "auto_qb/transfer/module.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
@@ -3394,6 +3396,312 @@ void test_non_state_routes_dom_parity() {
     web->stop();
 }
 
+void test_webui_data_gaps_server_state_alt_and_hr_tags() {
+    const std::string path = write_temp_config(
+        "data-gaps.yml",
+        "config:\n"
+        "  web:\n"
+        "    enabled: true\n"
+        "    host: 127.0.0.1\n"
+        "    port: 0\n"
+        "    skip_local_verify: true\n"
+        "  trackers:\n"
+        "    site-a:\n"
+        "      tags: [\"site-a\"]\n"
+        "      hr:\n"
+        "        add_tag: \"HR-${required_seeding_time}\"\n"
+        "        add_tag_for_satisfied: \"HR-OK\"\n"
+        "        required_seeding_time: \" 3d \"\n");
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    std::atomic<bool> have_server_state{true};
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.tag_definitions = [] {
+        return WebJson::array({"HR-3D", "HR-OK", "manual", "site-a"});
+    };
+    deps.server_state = [&have_server_state]() -> WebJson {
+        if (!have_server_state.load()) return nullptr;
+        return WebJson{{"connection_status", "connected"},
+                       {"use_alt_speed_limits", true},
+                       {"dl_info_speed", 42}};
+    };
+    deps.speed_mode = [] {
+        return WebJson{{"curve_enabled", false},
+                       {"curve_target", nullptr},
+                       {"current", {{"upload_limit", 10}, {"download_limit", 20}}},
+                       {"alt_on", true},
+                       {"alt_current", {{"upload_limit", 100}, {"download_limit", 200}}}};
+    };
+    auto model = create_app_web_read_model(path, config, std::move(deps));
+    WebRuntimeOptions options;
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    web.set_config_view(config);
+    CHECK(web.start(false).ok);
+
+    const WebJson stats = get_json_via_http(web, "/api/stats");
+    CHECK_EQ(stats["server"]["connection_status"], std::string("connected"));
+    CHECK_EQ(stats["server"]["use_alt_speed_limits"], true);
+    CHECK_EQ(stats["server"]["dl_info_speed"], 42LL);
+
+    const WebJson state = get_json_via_http(web, "/api/state?rid=-1");
+    CHECK_EQ(state["status"]["server"]["connection_status"],
+             std::string("connected"));
+
+    const WebJson speed = get_json_via_http(web, "/api/speed/mode");
+    CHECK_EQ(speed["alt_on"], true);
+    CHECK_EQ(speed["alt_current"]["upload_limit"], 100LL);
+    CHECK_EQ(speed["alt_current"]["download_limit"], 200LL);
+
+    // HR auto-tag config fields are excluded from manual tag candidates.
+    const WebJson manual = get_json_via_http(web, "/api/tags?exclude_auto=true");
+    CHECK_EQ(manual["tags"].size(), 1U);
+    CHECK_EQ(manual["tags"][0], std::string("manual"));
+
+    // Offline / unsynced qB keeps the honest null degradation.
+    have_server_state = false;
+    const WebJson offline_stats = get_json_via_http(web, "/api/stats");
+    CHECK(offline_stats["server"].is_null());
+    web.stop();
+}
+
+// r1-F9: production speed_mode seam (app.cpp apply_live_alt_speed) with live
+// qB reads, nullopt, alt_on=0/1 and exception degradation through HTTP.
+void test_live_alt_speed_injection_and_http() {
+    struct FakeSpeedPort final : auto_qb::app::AppWebSpeedReadPort {
+        int mode = 0;  // 0=alt on, 1=main, 2=mode nullopt, 3=throw
+        std::optional<int> speed_limits_mode() override {
+            if (mode == 3) throw std::runtime_error("qb unavailable");
+            if (mode == 2) return std::nullopt;
+            return mode == 0 ? 1 : 0;
+        }
+        std::optional<std::pair<std::int64_t, std::int64_t>>
+        alt_speed_limits_kib() override {
+            if (mode == 3) throw std::runtime_error("qb unavailable");
+            if (mode == 1) return std::nullopt;
+            return std::make_pair<std::int64_t, std::int64_t>(100, 200);
+        }
+    };
+    FakeSpeedPort port;
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.speed_mode = [&port] {
+        return auto_qb::app::apply_live_alt_speed(
+            WebJson{{"curve_enabled", false},
+                    {"curve_target", nullptr},
+                    {"current", {{"upload_limit", 10}, {"download_limit", 20}}}},
+            port);
+    };
+    auto model = create_app_web_read_model({}, config, deps);
+    WebRuntimeOptions options;
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port_num) {
+                        return std::make_unique<HttpServer>(host, port_num);
+                    });
+    CHECK(web.start(false).ok);
+
+    const WebJson alt_on_body = get_json_via_http(web, "/api/speed/mode");
+    CHECK_EQ(alt_on_body["alt_on"], true);
+    CHECK_EQ(alt_on_body["alt_current"]["upload_limit"], 100LL);
+    CHECK_EQ(alt_on_body["alt_current"]["download_limit"], 200LL);
+    CHECK_EQ(alt_on_body["current"]["upload_limit"], 10LL);
+
+    port.mode = 1;
+    const WebJson main_body = get_json_via_http(web, "/api/speed/mode");
+    CHECK_EQ(main_body["alt_on"], false);
+    CHECK(main_body["alt_current"].is_null());
+
+    port.mode = 2;
+    const WebJson partial_body = get_json_via_http(web, "/api/speed/mode");
+    CHECK(partial_body["alt_on"].is_null());
+    CHECK_EQ(partial_body["alt_current"]["download_limit"], 200LL);
+
+    port.mode = 3;
+    const WebJson failed_body = get_json_via_http(web, "/api/speed/mode");
+    CHECK(failed_body["alt_on"].is_null());
+    CHECK(failed_body["alt_current"].is_null());
+    CHECK_EQ(failed_body["current"]["upload_limit"], 10LL);
+    web.stop();
+}
+
+// r1-F10: HR auto-tag config variants (site/global merge, empty override,
+// placeholder expansion, missing required_seeding_time, config tree tags).
+void test_hr_auto_tag_config_variants() {
+    const std::string path = write_temp_config(
+        "hr-auto-tags.yml",
+        "config:\n"
+        "  web:\n"
+        "    enabled: true\n"
+        "    host: 127.0.0.1\n"
+        "    port: 0\n"
+        "    skip_local_verify: true\n"
+        "  hr:\n"
+        "    add_tag: \"GLOBAL-HR-${required_seeding_time}\"\n"
+        "    add_tag_for_satisfied: \"GLOBAL-OK-${required_seeding_time}\"\n"
+        "  trackers:\n"
+        "    site-a:\n"
+        "      tags: [\"site-a\"]\n"
+        "      hr:\n"
+        "        required_seeding_time: \"3d\"\n"
+        "        add_tag: \"HR-${required_seeding_time}\"\n"
+        "    site-b:\n"
+        "      tags: [\"site-b\"]\n"
+        "      hr:\n"
+        "        required_seeding_time: \" 12h \"\n"
+        "        add_tag: \"\"\n"
+        "        add_tag_for_satisfied: \"SAT-${required_seeding_time}\"\n"
+        "    site-c:\n"
+        "      tags: [\"site-c\"]\n"
+        "      hr:\n"
+        "        add_tag: \"MISSING-${required_seeding_time}\"\n"
+        "    site-d:\n"
+        "      tags: [\"site-d\"]\n");
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.tag_definitions = [] {
+        return WebJson::array({"HR-3D", "GLOBAL-OK-3D", "GLOBAL-HR-3D",
+                               "GLOBAL-HR-12H", "SAT-12H",
+                               "MISSING-${required_seeding_time}",
+                               "HR-manual", "manual", "site-a", "site-b",
+                               "site-c", "site-d",
+                               "GLOBAL-HR-${required_seeding_time}"});
+    };
+    auto model = create_app_web_read_model(path, config, deps);
+    WebRuntimeOptions options;
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    CHECK(web.start(false).ok);
+
+    const WebJson manual = get_json_via_http(web, "/api/tags?exclude_auto=true");
+    // Auto set: site-a/b/c, HR-3D, GLOBAL-OK-3D, SAT-12H,
+    // MISSING-${required_seeding_time}, GLOBAL-OK-${required_seeding_time}.
+    // Site-d has no hr section, so global HR templates must not apply to it
+    // (r2-F12); the remaining five tags stay manual.
+    CHECK_EQ(manual["tags"].size(), 5U);
+    CHECK(json_array_contains(manual["tags"], "HR-manual"));
+    CHECK(json_array_contains(manual["tags"], "manual"));
+    CHECK(json_array_contains(manual["tags"], "GLOBAL-HR-3D"));
+    CHECK(json_array_contains(manual["tags"], "GLOBAL-HR-12H"));
+    CHECK(json_array_contains(manual["tags"], "GLOBAL-HR-${required_seeding_time}"));
+    for (const char* auto_tag : {"site-a", "site-b", "site-c", "HR-3D",
+                                 "GLOBAL-OK-3D", "SAT-12H",
+                                 "MISSING-${required_seeding_time}",
+                                 "GLOBAL-OK-${required_seeding_time}"}) {
+        CHECK(!json_array_contains(manual["tags"], auto_tag));
+    }
+    web.stop();
+}
+
+// r2-F13: exercise the exact app.cpp composition-root adapters (speed port
+// upload/download mapping and server_state reader) against a real QbClient
+// backed by a local httplib qB stub.
+void test_composition_root_qb_adapters() {
+    httplib::Server qb_stub;
+    qb_stub.Post("/api/v2/auth/login", [](const httplib::Request&, httplib::Response& res) {
+        res.set_header("Set-Cookie", "SID=testcookie; path=/");
+        res.set_content("Ok.", "text/plain");
+    });
+    qb_stub.Get("/api/v2/app/webapiVersion", [](const httplib::Request&, httplib::Response& res) {
+        res.set_content("\"2.11.4\"", "application/json");
+    });
+    qb_stub.Get("/api/v2/transfer/speedLimitsMode", [](const httplib::Request&, httplib::Response& res) {
+        res.set_content("1", "text/plain");
+    });
+    qb_stub.Get("/api/v2/app/preferences", [](const httplib::Request&, httplib::Response& res) {
+        res.set_content(R"({"alt_up_limit":102400,"alt_dl_limit":307200})",
+                        "application/json");
+    });
+    qb_stub.Post("/api/v2/sync/maindata", [](const httplib::Request&, httplib::Response& res) {
+        res.set_content(
+            R"({"rid":1,"full_update":true,"server_state":{"connection_status":"connected","use_alt_speed_limits":true,"dl_info_speed":1234}})",
+            "application/json");
+    });
+    const int qb_port = qb_stub.bind_to_any_port("127.0.0.1");
+    CHECK(qb_port > 0);
+    std::thread qb_thread([&] { qb_stub.listen_after_bind(); });
+
+    auto_qb::contracts::QbConfigView qb_config;
+    qb_config.host = "127.0.0.1";
+    qb_config.port = qb_port;
+    qb_config.base_url = "http://127.0.0.1:" + std::to_string(qb_port);
+    qb_config.username = "u";
+    qb_config.password = "p";
+    auto_qb::qb_client::QbClient client(qb_config);
+    client.authenticate();
+
+    auto speed_port = auto_qb::app::make_qb_app_web_speed_port(client);
+    CHECK_EQ(speed_port->speed_limits_mode().value_or(-1), 1);
+    const auto alt = speed_port->alt_speed_limits_kib();
+    CHECK(alt.has_value());
+    CHECK_EQ(alt->first, std::int64_t{100});
+    CHECK_EQ(alt->second, std::int64_t{300});
+
+    client.sync_maindata(0, true);
+    auto server_state = auto_qb::app::make_qb_server_state_reader(client);
+    CHECK_EQ(server_state()["connection_status"], std::string("connected"));
+
+    const std::string path = write_temp_config(
+        "composition-root-qb.yml",
+        "config:\n"
+        "  web:\n"
+        "    enabled: true\n"
+        "    host: 127.0.0.1\n"
+        "    port: 0\n"
+        "    skip_local_verify: true\n");
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.server_state = server_state;
+    deps.speed_mode = [&] {
+        WebJson speed;
+        speed["curve_enabled"] = false;
+        speed["curve_target"] = nullptr;
+        speed["current"] = nullptr;
+        return auto_qb::app::apply_live_alt_speed(std::move(speed), *speed_port);
+    };
+    auto model = create_app_web_read_model(path, config, std::move(deps));
+    WebRuntimeOptions options;
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    web.set_config_view(config);
+    CHECK(web.start(false).ok);
+
+    const WebJson stats = get_json_via_http(web, "/api/stats");
+    CHECK_EQ(stats["server"]["connection_status"], std::string("connected"));
+    CHECK_EQ(stats["server"]["dl_info_speed"], 1234LL);
+    const WebJson state = get_json_via_http(web, "/api/state?rid=-1");
+    CHECK_EQ(state["status"]["server"]["use_alt_speed_limits"], true);
+    const WebJson speed = get_json_via_http(web, "/api/speed/mode");
+    CHECK_EQ(speed["alt_on"], true);
+    CHECK_EQ(speed["alt_current"]["upload_limit"], 100LL);
+    CHECK_EQ(speed["alt_current"]["download_limit"], 300LL);
+
+    web.stop();
+    qb_stub.stop();
+    qb_thread.join();
+}
+
 }  // namespace
 
 int main() {
@@ -3412,5 +3720,9 @@ int main() {
     test_state_delta_mirror_invariant();
     test_state_delta_response_shell();
     test_non_state_routes_dom_parity();
+    test_webui_data_gaps_server_state_alt_and_hr_tags();
+    test_live_alt_speed_injection_and_http();
+    test_hr_auto_tag_config_variants();
+    test_composition_root_qb_adapters();
     return auto_qb::test::finish("app-web");
 }

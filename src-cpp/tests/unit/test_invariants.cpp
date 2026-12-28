@@ -519,6 +519,43 @@ void test_store_noop_writes_do_not_publish() {
     CHECK(store.snapshot()->at("a") == ref_a);
 }
 
+// r2-F15: direct store-level coverage for apply_set_upload_limit, mirroring
+// apply_set_download_limit (multi-id, negative clamp, unknown id, snapshot identity).
+void test_store_apply_set_upload_limit() {
+    using auto_qb::contracts::SyncResult;
+    auto_qb::torrent_store::TorrentStore store;
+    SyncResult full;
+    full.full_update = true;
+    for (const std::string id : {"a", "b", "c"}) {
+        full.torrents[id] = make_store_torrent(id, "orig-" + id);
+    }
+    store.apply_sync(full);
+
+    const auto before = store.snapshot();
+    store.apply_set_upload_limit({"a", "c"}, 2048);
+    const auto after_multi = store.snapshot();
+    CHECK(after_multi.get() != before.get());
+    CHECK(after_multi->find("a") != before->find("a"));
+    CHECK(after_multi->find("b") == before->find("b"));
+    CHECK(after_multi->find("c") != before->find("c"));
+    CHECK_EQ(after_multi->at("a")->up_limit, std::int64_t{2048});
+    CHECK_EQ(after_multi->at("b")->up_limit, std::int64_t{0});
+    CHECK_EQ(after_multi->at("c")->up_limit, std::int64_t{2048});
+
+    store.apply_set_upload_limit({"a"}, -7);
+    const auto after_negative = store.snapshot();
+    CHECK(after_negative.get() != after_multi.get());
+    CHECK_EQ(after_negative->at("a")->up_limit, std::int64_t{0});
+    CHECK(after_negative->find("b") == before->find("b"));
+
+    store.apply_set_upload_limit({"unknown"}, 4096);
+    CHECK(store.snapshot() == after_negative);
+    store.apply_set_upload_limit({"a"}, 0);
+    CHECK(store.snapshot() == after_negative);
+    store.apply_set_upload_limit({"c"}, 2048);
+    CHECK(store.snapshot() == after_negative);
+}
+
 void test_store_snapshot_copy_on_write_invariants() {
     using auto_qb::contracts::SyncResult;
     auto_qb::torrent_store::TorrentStore store;
@@ -883,6 +920,7 @@ int main() {
     test_speed_merge_uses_strictest_positive_limit();
     test_torrent_clone_copies_every_field();
     test_store_noop_writes_do_not_publish();
+    test_store_apply_set_upload_limit();
     test_store_snapshot_copy_on_write_invariants();
     test_store_ingest_clears_present_fields_and_keeps_merge();
     test_store_snapshot_cross_thread_read_during_write();

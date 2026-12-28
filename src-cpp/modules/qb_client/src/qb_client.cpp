@@ -2,8 +2,10 @@
 #include "auto_qb/qb_client/parse.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <condition_variable>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -444,6 +446,13 @@ contracts::SyncResult sync_maindata(std::string_view body, bool full_update_fall
             if (v_is_string(tag)) result.tags.push_back(copy_string(tag));
         }
     }
+    od::value server_state;
+    if (lookup_field(obj, "server_state", server_state) && v_is_object(server_state)) {
+        auto raw = server_state.raw_json();
+        if (raw.error() == simdjson::SUCCESS) {
+            result.server_state_json.assign(raw.value().data(), raw.value().size());
+        }
+    }
     return result;
 }
 
@@ -571,6 +580,62 @@ contracts::GlobalSpeedLimits transfer_info(std::string_view body) {
     limits.upload_bytes_per_second = read_required_bytes("up_rate_limit");
     limits.download_bytes_per_second = read_required_bytes("dl_rate_limit");
     return limits;
+}
+
+std::map<std::string, std::string> categories(std::string_view body) {
+    std::string text(body);
+    od::parser parser;
+    auto iter = parser.iterate(text);
+    if (iter.error() != simdjson::SUCCESS) throw ParseFailure("qB categories invalid payload");
+    od::document doc = std::move(iter.value());
+    auto obj_res = doc.get_object();
+    if (obj_res.error() != simdjson::SUCCESS) throw std::runtime_error("qB categories invalid payload");
+    std::map<std::string, std::string> out;
+    for (auto f_res : obj_res.value()) {
+        if (f_res.error() != simdjson::SUCCESS) continue;
+        od::field f = f_res.value_unsafe();
+        od::value v = f.value();
+        if (!v_is_object(v)) continue;
+        const od::object cat = v.get_object().value();
+        out[field_key(f)] = obj_str(cat, "save_path", obj_str(cat, "savePath"));
+    }
+    return out;
+}
+
+AltSpeedLimits alt_speed_limits(std::string_view body) {
+    std::string text(body);
+    od::parser parser;
+    auto iter = parser.iterate(text);
+    if (iter.error() != simdjson::SUCCESS) throw ParseFailure("qB preferences invalid payload");
+    od::document doc = std::move(iter.value());
+    auto obj_res = doc.get_object();
+    if (obj_res.error() != simdjson::SUCCESS) throw std::runtime_error("qB preferences invalid payload");
+    const od::object prefs = obj_res.value();
+    auto kib = [&](const char* key) -> std::int64_t {
+        od::value v;
+        if (!lookup_field(prefs, key, v) || !v_is_number(v)) return 0;
+        const double bps = coerce_double(v, 0.0);
+        // Guard non-finite / out-of-int64-range remote values before casting.
+        constexpr double kMaxBytes =
+            static_cast<double>(std::numeric_limits<std::int64_t>::max()) - 1024.0;
+        if (!std::isfinite(bps) || bps <= 0.0) return 0;
+        if (bps >= kMaxBytes) return std::numeric_limits<std::int64_t>::max() / 1024;
+        return static_cast<std::int64_t>(bps) / 1024;
+    };
+    return AltSpeedLimits{kib("alt_up_limit"), kib("alt_dl_limit")};
+}
+
+std::optional<int> speed_limits_mode(std::string_view body) {
+    const std::string text = trim_quotes(std::string(body));
+    if (text.empty()) return std::nullopt;
+    try {
+        std::size_t pos = 0;
+        const int value = std::stoi(text, &pos);
+        if (pos != text.size() || (value != 0 && value != 1)) return std::nullopt;
+        return value;
+    } catch (...) {
+        return std::nullopt;
+    }
 }
 
 }  // namespace parse
@@ -737,7 +802,30 @@ contracts::SyncResult QbClient::sync_maindata(std::int64_t rid, bool full_update
         throw std::runtime_error(response.error.empty() ? "qB sync failed: HTTP " + std::to_string(response.status)
                                                        : "qB sync failed: " + response.error);
     }
-    return parse::sync_maindata(response.body, full_update);
+    contracts::SyncResult result = parse::sync_maindata(response.body, full_update);
+    if (!result.server_state_json.empty()) {
+        // Python TorrentStore.apply_sync merges incremental server_state keys,
+        // never drops keys omitted from a delta.  An unparseable payload leaves
+        // the previous truth untouched rather than fabricating state.
+        try {
+            contracts::WebJson patch = contracts::WebJson::parse(result.server_state_json);
+            std::lock_guard<std::recursive_mutex> lock(mutex_);
+            if (patch.is_object() && server_state_.is_object()) {
+                for (auto it = patch.begin(); it != patch.end(); ++it) {
+                    server_state_[it.key()] = it.value();
+                }
+            } else if (patch.is_object()) {
+                server_state_ = std::move(patch);
+            }
+        } catch (const std::exception&) {
+        }
+    }
+    return result;
+}
+
+contracts::WebJson QbClient::server_state() const {
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    return server_state_;
 }
 
 std::vector<contracts::TorrentFile> QbClient::torrents_files(const contracts::TorrentId& id) {
@@ -1026,6 +1114,184 @@ void QbClient::set_global_speed_limits(std::optional<int> upload_kib_per_second,
         post_write("/api/v2/transfer/setDownloadLimit", {{"limit", std::to_string(bytes)}},
                    "qB setDownloadLimit");
     }
+}
+
+std::map<std::string, std::string> QbClient::categories() {
+    auto response = get_with_reauth("/api/v2/torrents/categories");
+    if (!response.ok()) throw http_request_error(response, "qB categories");
+    return parse::categories(response.body);
+}
+
+std::optional<int> QbClient::speed_limits_mode() {
+    auto response = get_with_reauth("/api/v2/transfer/speedLimitsMode");
+    if (!response.ok()) throw http_request_error(response, "qB speedLimitsMode");
+    return parse::speed_limits_mode(response.body);
+}
+
+std::optional<AltSpeedLimits> QbClient::alt_speed_limits() {
+    auto response = get_with_reauth("/api/v2/app/preferences");
+    if (!response.ok()) throw http_request_error(response, "qB app preferences");
+    return parse::alt_speed_limits(response.body);
+}
+
+void QbClient::reannounce(const std::vector<std::string>& hashes) {
+    const std::string joined = join_hashes(hashes);
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/reannounce", {{"hashes", joined}}, "qB reannounce");
+}
+
+void QbClient::recheck(const std::vector<std::string>& hashes) {
+    const std::string joined = join_hashes(hashes);
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/recheck", {{"hashes", joined}}, "qB recheck");
+}
+
+void QbClient::set_upload_limit(const std::vector<std::string>& hashes,
+                                std::int64_t bytes_per_second) {
+    std::vector<std::string> clean_hashes;
+    for (const auto& h : hashes) {
+        if (!h.empty()) clean_hashes.push_back(h);
+    }
+    if (clean_hashes.empty()) return;
+    const std::int64_t limit = bytes_per_second < 0 ? 0 : bytes_per_second;
+    post_write("/api/v2/torrents/setUploadLimit",
+               {{"hashes", join_hashes(clean_hashes)}, {"limit", std::to_string(limit)}},
+               "qB set torrent upload limit");
+    for (const auto& h : clean_hashes) invalidate_torrent_cache(h);
+}
+
+void QbClient::rename(const std::string& hash, const std::string& name) {
+    if (hash.empty() || name.empty()) return;
+    post_write("/api/v2/torrents/rename", {{"hash", hash}, {"name", name}}, "qB rename");
+}
+
+void QbClient::queue(const std::vector<std::string>& hashes, const std::string& action) {
+    static const std::map<std::string, std::string> kPaths = {
+        {"top", "/api/v2/torrents/topPrio"},
+        {"up", "/api/v2/torrents/increasePrio"},
+        {"down", "/api/v2/torrents/decreasePrio"},
+        {"bottom", "/api/v2/torrents/bottomPrio"}};
+    const auto it = kPaths.find(action);
+    if (it == kPaths.end()) throw std::invalid_argument("未知队列动作: " + action);
+    const std::string joined = join_hashes(hashes);
+    if (joined.empty()) return;
+    post_write(it->second, {{"hashes", joined}}, "qB " + action + " priority");
+}
+
+void QbClient::toggle_force_start(const std::vector<std::string>& hashes, bool enabled) {
+    const std::string joined = join_hashes(hashes);
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/setForceStart",
+               {{"hashes", joined}, {"value", enabled ? "true" : "false"}},
+               "qB setForceStart");
+}
+
+void QbClient::set_auto_tmm(const std::vector<std::string>& hashes, bool enabled) {
+    const std::string joined = join_hashes(hashes);
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/setAutoManagement",
+               {{"hashes", joined}, {"enable", enabled ? "true" : "false"}},
+               "qB setAutoManagement");
+}
+
+void QbClient::add_trackers(const std::string& hash, const std::vector<std::string>& urls) {
+    if (hash.empty() || urls.empty()) return;
+    std::string joined;
+    for (const auto& url : urls) {
+        if (url.empty()) continue;
+        if (!joined.empty()) joined += "\n";
+        joined += url;
+    }
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/addTrackers", {{"hash", hash}, {"urls", joined}}, "qB addTrackers");
+    invalidate_torrent_cache(hash);
+}
+
+void QbClient::remove_trackers(const std::string& hash, const std::vector<std::string>& urls) {
+    if (hash.empty() || urls.empty()) return;
+    std::string joined;
+    for (const auto& url : urls) {
+        if (url.empty()) continue;
+        if (!joined.empty()) joined += "|";
+        joined += url;
+    }
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/removeTrackers", {{"hash", hash}, {"urls", joined}},
+               "qB removeTrackers");
+    invalidate_torrent_cache(hash);
+}
+
+void QbClient::file_priority(const std::string& hash, const std::vector<int>& indices, int priority) {
+    if (hash.empty() || indices.empty()) return;
+    std::string joined;
+    for (int index : indices) {
+        if (!joined.empty()) joined += "|";
+        joined += std::to_string(index);
+    }
+    post_write("/api/v2/torrents/filePrio",
+               {{"hash", hash}, {"id", joined}, {"priority", std::to_string(priority)}},
+               "qB filePrio");
+    invalidate_torrent_cache(hash);
+}
+
+void QbClient::rename_file(const std::string& hash, const std::string& old_path,
+                           const std::string& new_path) {
+    if (hash.empty() || old_path.empty() || new_path.empty()) return;
+    post_write("/api/v2/torrents/renameFile",
+               {{"hash", hash}, {"oldPath", old_path}, {"newPath", new_path}},
+               "qB renameFile");
+    invalidate_torrent_cache(hash);
+}
+
+void QbClient::rename_folder(const std::string& hash, const std::string& old_path,
+                             const std::string& new_path) {
+    if (hash.empty() || old_path.empty() || new_path.empty()) return;
+    post_write("/api/v2/torrents/renameFolder",
+               {{"hash", hash}, {"oldPath", old_path}, {"newPath", new_path}},
+               "qB renameFolder");
+    invalidate_torrent_cache(hash);
+}
+
+void QbClient::set_share_limits(const std::vector<std::string>& hashes, double ratio_limit,
+                                std::int64_t seeding_time_limit,
+                                std::int64_t inactive_seeding_time_limit,
+                                const std::string& share_limits_mode,
+                                const std::string& share_limit_action) {
+    const std::string joined = join_hashes(hashes);
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/setShareLimits",
+               {{"hashes", joined},
+                {"ratioLimit", contracts::WebJson(ratio_limit).dump()},
+                {"seedingTimeLimit", std::to_string(seeding_time_limit)},
+                {"inactiveSeedingTimeLimit", std::to_string(inactive_seeding_time_limit)},
+                {"shareLimitsMode", share_limits_mode},
+                {"shareLimitAction", share_limit_action}},
+               "qB setShareLimits");
+}
+
+void QbClient::toggle_alt_speed() {
+    post_write("/api/v2/transfer/toggleSpeedLimitsMode", {}, "qB toggleSpeedLimitsMode");
+}
+
+void QbClient::set_alt_speed_limits(std::optional<int> upload_kib,
+                                    std::optional<int> download_kib) {
+    contracts::WebJson prefs = contracts::WebJson::object();
+    if (upload_kib.has_value()) {
+        prefs["alt_up_limit"] = *upload_kib <= 0
+                                    ? 0
+                                    : static_cast<std::int64_t>(*upload_kib) * 1024;
+    }
+    if (download_kib.has_value()) {
+        prefs["alt_dl_limit"] = *download_kib <= 0
+                                    ? 0
+                                    : static_cast<std::int64_t>(*download_kib) * 1024;
+    }
+    if (prefs.empty()) return;
+    post_write("/api/v2/app/setPreferences", {{"json", prefs.dump()}}, "qB setPreferences");
+}
+
+void QbClient::app_shutdown() {
+    post_write("/api/v2/app/shutdown", {}, "qB shutdown");
 }
 
 }  // namespace auto_qb::qb_client

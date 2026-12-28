@@ -558,5 +558,10 @@ events:
   step: ''
   from: ''
   to: '性能攻坚 26-12-26-0713 批次 7 终测回写主计划: §01 验收口径按 D1/D2/D22 订正(规则吞吐双口径: 默认 ≥3.58 且 ≤10 任务/s, 包络 ≥200 任务/s; 参考机 D2=采集 Python 基线的开发机; 内存 40% 子句以主计划 108.0 MB×40%=43.2 MB 定标, BASELINE-5000.md 166.5 MiB 仅参考); §06 acceptance 行注记终测结果与剩余阻塞(2026-12-28 cf0202c0: RSS 27.89 MiB/p95 88.53 ms/CPU 0.52% PASS; 包络 124.52 任务/s、默认 10.23 任务/s、tick 漂移 2018.24 ms、10 种子空闲 RSS 15.37 MiB FAIL; tests/real、真机 Golden 全量差分、webui-parity 未完成, acceptance 门仍 blocked)'
+- time: 2026-12-29 02:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity S2: 补齐 QbClient 19 个 qB 写读方法与 server_state/alt 限速/HR 自动标签数据缺口, cpp.verify 7 步全绿(44/44 CTest/Golden 33/依赖方向 23 模块), r3 评审 22 条全修'
 hold: ''
-checksum: b10519af17fee92d72efe298a3b1a90864896d18691791d02179f34782522cc0
+checksum: 7aad1651ae7331cd56f6cf0c9767b119b4808a843f963785d69c628957ff86ba

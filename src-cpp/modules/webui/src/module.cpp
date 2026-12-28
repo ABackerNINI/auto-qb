@@ -1913,17 +1913,85 @@ struct AutoTagRules {
 };
 
 AutoTagRules build_auto_tag_rules(
-    const contracts::ConfigView* config) {
+    const contracts::ConfigView* config,
+    const contracts::WebJson* tree = nullptr) {
     AutoTagRules rules;
-    if (!config) return rules;
-
-    for (const auto& tracker : config->trackers) {
-        for (const std::string& tag : tracker.tags) {
-            if (!tag.empty()) rules.exact.insert(tag);
+    if (config) {
+        for (const auto& tracker : config->trackers) {
+            for (const std::string& tag : tracker.tags) {
+                if (!tag.empty()) rules.exact.insert(tag);
+            }
         }
     }
 
-    if (config->add_episode_tags.enabled) {
+    // HR auto-tag config fields (Python auto_managed_tag_rules / replace_vars /
+    // load_tracker_hr): site hr overrides global config.hr by key presence
+    // (including empty-string override), and ${required_seeding_time} expands
+    // from hr.required_seeding_time normalized as strip().upper().
+    if (tree && tree->is_object() && tree->contains("config") &&
+        (*tree).at("config").is_object()) {
+        const Json& config_obj = (*tree).at("config");
+        const Json* global_hr = json_object_field(config_obj, "hr");
+        if (config_obj.contains("trackers") &&
+            config_obj.at("trackers").is_object()) {
+            for (auto it = config_obj.at("trackers").begin();
+                 it != config_obj.at("trackers").end(); ++it) {
+                if (!it.value().is_object()) continue;
+                if (const Json* tags = json_array_field(it.value(), "tags")) {
+                    for (const Json& tag : *tags) {
+                        if (tag.is_string() && !tag.get<std::string>().empty()) {
+                            rules.exact.insert(tag.get<std::string>());
+                        }
+                    }
+                }
+                const Json* hr = json_object_field(it.value(), "hr");
+                std::string seeding;
+                if (hr && hr->contains("required_seeding_time") &&
+                    (*hr).at("required_seeding_time").is_string()) {
+                    seeding = (*hr).at("required_seeding_time")
+                                  .get<std::string>();
+                    auto is_space = [](unsigned char c) {
+                        return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+                    };
+                    while (!seeding.empty() &&
+                           is_space(static_cast<unsigned char>(seeding.front())))
+                        seeding.erase(seeding.begin());
+                    while (!seeding.empty() &&
+                           is_space(static_cast<unsigned char>(seeding.back())))
+                        seeding.pop_back();
+                    for (char& c : seeding) {
+                        if (c >= 'a' && c <= 'z')
+                            c = static_cast<char>(c - 'a' + 'A');
+                    }
+                }
+                // Python auto_managed_tag_rules only visits trackers with an
+                // hr section (loaders.py gates load_tracker_hr on "hr" in tdata),
+                // so global config.hr must not apply to trackers without hr.
+                if (hr) {
+                    static const std::string kPlaceholder = "${required_seeding_time}";
+                    for (const char* key : {"add_tag", "add_tag_for_satisfied"}) {
+                        const Json* source = nullptr;
+                        if (hr->contains(key)) source = hr;
+                        else if (global_hr && global_hr->contains(key)) source = global_hr;
+                        if (!source) continue;
+                        std::string tag = json_string_field(*source, key);
+                        if (tag.empty()) continue;
+                        if (!seeding.empty()) {
+                            std::size_t pos = 0;
+                            while ((pos = tag.find(kPlaceholder, pos)) !=
+                                   std::string::npos) {
+                                tag.replace(pos, kPlaceholder.size(), seeding);
+                                pos += seeding.size();
+                            }
+                        }
+                        if (!tag.empty()) rules.exact.insert(tag);
+                    }
+                }
+            }
+        }
+    }
+
+    if (config && config->add_episode_tags.enabled) {
         for (const std::string& template_value : {
                  config->add_episode_tags.add_tag_single,
                  config->add_episode_tags.add_tag_multi}) {
@@ -2818,7 +2886,8 @@ contracts::HttpResponse WebuiModule::handle_tags(
             }
         }
     } else {
-        rules = build_auto_tag_rules(full_config_.get());
+        const contracts::WebJson tree = read_model_->config_tree();
+        rules = build_auto_tag_rules(full_config_.get(), &tree);
     }
 
     Json result = Json::array();

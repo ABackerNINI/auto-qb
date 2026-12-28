@@ -229,6 +229,60 @@ contracts::WriteReceipt WriteActions::set_location(const std::vector<contracts::
     }
 }
 
+contracts::WriteReceipt WriteActions::reannounce_torrents(
+    const std::vector<contracts::TorrentId>& hashes, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "reannounce";
+    const auto clean = clean_hashes(hashes);
+    if (clean.empty()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    try {
+        qb_.reannounce(clean);
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
+contracts::WriteReceipt WriteActions::set_upload_limit(
+    const std::vector<contracts::TorrentId>& hashes, int bytes_per_second, bool dry_run) {
+    contracts::WriteReceipt receipt;
+    receipt.action = "set_upload_limit";
+    const auto clean = clean_hashes(hashes);
+    if (clean.empty()) {
+        receipt.status = "ok";
+        receipt.detail = "noop";
+        return receipt;
+    }
+    if (dry_run) {
+        receipt.status = "ok";
+        receipt.detail = "dry_run";
+        return receipt;
+    }
+    const std::int64_t limit = bytes_per_second < 0 ? 0 : bytes_per_second;
+    try {
+        qb_.set_upload_limit(clean, limit);
+        store_.apply_set_upload_limit(clean, limit);
+        receipt.status = "ok";
+        return receipt;
+    } catch (const std::exception& e) {
+        receipt.status = "error";
+        receipt.detail = e.what();
+        return receipt;
+    }
+}
+
 contracts::WriteReceipt WriteActions::set_download_limit(
     const std::vector<contracts::TorrentId>& hashes, int bytes_per_second, bool dry_run) {
     contracts::WriteReceipt receipt;

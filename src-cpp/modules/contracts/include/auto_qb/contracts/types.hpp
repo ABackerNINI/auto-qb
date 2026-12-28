@@ -247,6 +247,9 @@ struct SyncResult {
     std::map<std::string, std::vector<TorrentId>> tracker_map;
     std::map<std::string, std::string> categories;
     std::vector<std::string> tags;
+    // Raw qB server_state JSON object (empty when absent from this sync payload).
+    // Incremental syncs only carry changed keys; consumers merge by key.
+    std::string server_state_json;
 };
 
 struct WriteReceipt {
