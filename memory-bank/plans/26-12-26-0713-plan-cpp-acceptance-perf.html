@@ -7,9 +7,9 @@
 <title>C++ 验收性能攻坚：四项未达标指标的根因、方案评估与分批实施计划</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="cpp-acceptance-perf">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-26-0713">
-<meta name="doc-updated" content="26-12-28-0748">
+<meta name="doc-updated" content="26-12-28-0817">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-26-0713-cpp-acceptance-perf.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html, memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml, memory-bank/plans/26-12-25-2319-plan-cpp-build-pipeline.html, memory-bank/reports/26-12-25-2140-report-cpp-core-rewrite-handoff.html, memory-bank/issues/26-12-26-0715-bug-cpp-sync-subscriber-exception-isolation.html, memory-bank/issues/26-12-26-0715-refactor-cpp-nlohmann-slim-to-simdjson.html">
 <style>
@@ -76,7 +76,7 @@
 <h1>C++ 验收性能攻坚：四项未达标指标的根因、方案评估与分批实施计划</h1>
 <p class="lede">本篇只回答: C++ 版在 5000 种子档的四项硬指标（常驻内存、<code>/api/state</code> p95、稳态 CPU、规则吞吐）为什么不达标，以及按什么顺序、把哪些实现改成什么样。每个候选方案都按性能复杂度、代价、代码复杂度、可维护性四项评估，采纳与否决都留痕。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-26-0713 · <b>doc-updated</b> 26-12-28-0748 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-26-0713 · <b>doc-updated</b> 26-12-28-0817 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 用户指令（2026-12-26）：对主计划 acceptance 做性能攻坚，先诊断、再经 grilling 出修改计划 · 诊断 = 代码走查（提交 <code>393de671</code>）+ 仓库外微基准（同一台开发机，MSVC /O2）· 三轮 grilling（Q1–Q22），结论见 §06
 </div>
 
@@ -323,6 +323,7 @@
   <li><span class="tag">R8 · 26-12-28-0503</span> 批次 4 batch-write 收口: C2 跨种子批量写（仅 interval 泵：add_tags/remove_tags/set_category/pause/resume，200 分片/冲突冲刷/切片结束冲刷/同种子顺序保持，整批失败补偿按 on_error + exec_history 回填 + 自动分类回填，dry_run 零请求 trace 同构）；假 qB 按序请求序列 + 引擎级 T1-T15b + 队列 reschedule_retry/FIFO 用例；评审 r1+r2 19 条全修（修 18/检 19/19/轮 2）；探针复核 6 项 ok=1 预算未收紧（rule_single_task 0.35ms/10ms）；ctest 42/42 cpp.verify 7 步全绿</li>
   <li><span class="tag">R9 · 26-12-28-0607</span> 批次 5 state-slim 收口: B3 增量跟踪器去 DOM（TorrentRef 指针+字段集，typed 路径）与 B4 七个非 state 路由改轻视图聚合；镜像不变量/外壳规则/七路由对等 + 8 冻结路由逐字节夹具复放全部通过；探针 state_miss_e2e 收紧 1500→300 ms（实测中位约 38.5 ms）；评审 r1+r2 7 条全修（修 4/检 7/7/轮 2）；ctest 42/42 cpp.verify 7 步全绿</li>
   <li><span class="tag">R10 · 26-12-28-0748</span> 批次 6 simdjson 收口: qb_client 5 端点解析改 simdjson on-demand（9 个解析函数），差分夹具 198 例由改前 nlohmann 固化 + 基线校验和清单 + CTest 闸门；Golden 回放一致；探针 full_sync_parse_extract 1500→700 ms（实测约 64 ms，改前 nlohmann 248.9 ms）；评审 r1+r2 10 条全修（修 9/检 10/10/轮 2）；ctest 44/44 cpp.verify 7 步全绿</li>
+  <li><span class="tag">R11 · 26-12-28-0817</span> 批次 7 acceptance 收口: 真机终测 2026-12-28(cf0202c0, windows-msvc Release auto-qb 0.2.0, 测试 qB 56590 v5.2.3, 5000 合成种子)见 ACCEPTANCE.md §2.2: 5000 种子 RSS 中位 27.89 MiB、/api/state p95 88.53 ms、稳态 CPU 0.52% PASS; 包络吞吐 124.52 任务/s、默认 10.23 任务/s(超 10 上界)、tick 漂移 max 2018.24 ms、10 种子空闲 RSS 15.37 MiB FAIL; 复测二(批次 4 后)未单独执行并入终测; 主计划 §01/§06 与 ARCHITECTURE.md §6.1 已按 D1/D2/D22 回写; acceptance/rollout 仍 blocked; 评审 r1 0 发现</li>
 </ul>
 
 </div>

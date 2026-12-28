@@ -1,7 +1,7 @@
 # cpp-core-rewrite 验收与发布状态
 
-日期：2026-12-27（CST）
-基线提交：`98a3a8d22`（`develop`，工作树含批次 0 改动）；真机性能基线已于 2026-12-27 用新构建流程二进制复测（`windows-msvc` 预设，`CMAKE_BUILD_TYPE=Release`，`src-cpp/build/windows-msvc/auto-qb.exe`，`--version` 输出 `auto-qb 0.2.0`）
+日期：2026-12-28（CST）
+基线提交：`cf0202c01de399439b956aec8216a3af5f0d3824`（性能攻坚分支 `feat/cpp-acceptance-perf-b2`，终测时工作树干净、无未提交改动）；终测二进制为 `windows-msvc` 预设 `CMAKE_BUILD_TYPE=Release`，`src-cpp/build/windows-msvc/auto-qb.exe`（2,944,000 字节，mtime 2026-12-28 07:14:28），`--version` 输出 `auto-qb 0.2.0`。历史基线复测（2026-12-27，`98a3a8d22`）数字见 §2 / §2.1，不再覆写。
 验收口径：计划 `memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html` §06（测试 qB 56589/56590 + 静态黄金夹具，不使用失修仿真端）；构建与运行环境口径见 `memory-bank/plans/26-12-25-2319-plan-cpp-build-pipeline.html`（单一 manifest、在线优先/同 baseline 离线回退、CMake 运行期 DLL 就近拷贝、本地与 CI 同源）。
 
 ## 1. 已实测项
@@ -82,6 +82,34 @@
 
 阻塞/未通过结论（截至批次 2 复测一，数字见本节上表与 §2.1）：5000 种子 RSS 中位、`/api/state` p95、稳态 CPU 已达门槛；规则吞吐两项未达门槛（包络配置 < 200 任务/s、默认配置超出上限 10 任务/s），原因是规则泵的任务队列与每 tick 预算（C1）、跨种子批量写（C2）要到批次 3、4 才落地，当前实现仍未消费 `max_tasks_per_tick`；tick 漂移仍未测到。批次 0 已收口（复测表 + 探针 + 冻结夹具 + 验收脚本增强 + Server-Timing），批次 1、2 已完成（批次 2 含 simdjson 基建与 state-body 正文，复测一见 §2.1），性能攻坚计划 `26-12-26-0713` 的批次 3-7（rule-queue / batch-write / state-slim / simdjson / acceptance）未开工；`tests/real` 冒烟与真机产品 Golden 全量差分未完成；webui 写路由与数据缺口未闭合。因此 `acceptance` 仍为 blocked，`rollout` 不能启动。
 
+### 2.2 终测（批次 7，2026-12-28）
+
+口径：性能计划 `26-12-26-0713` §04 批次 7 的终测（D20 顺序末轮）。命令 `.venv\Scripts\python.exe src-cpp\tools\acceptance\run.py --env src-cpp/build/windows-msvc/env.json --seeds 5000 --port 56590`；二进制 `windows-msvc` 预设 Release，auto-qb 0.2.0，提交 `cf0202c0`（工作树干净）；测试 qB 56590 v5.2.3（firewalled），5000 个 metadata-only 合成种子。原始报告 `src-cpp/results/acceptance/report_5000.json`（gitignored）：`generated_at` 2026-12-27T23:57:23+00:00（CST 2026-12-28 07:57），`errors` 为空，收尾删净 5000 个种子（清理 1 个临时目录根，`cleanup_error` 为空）；qB 为本轮手动拉起，脚本未自动关停。
+
+门槛口径（主计划 §01 + 性能计划 D1/D2/D22）：5000 种子 RSS ≤50 MiB 且 ≤43.2 MB（D22：主计划 Python 满载基线 108.0 MB ×40%；`BASELINE-5000.md` 166.5 MiB×40%=66.6 MiB 仅参考）；`/api/state` p95 ≤200 ms；稳态 CPU ≤1%（单核折算）；规则吞吐默认配置 ≥3.58 且 ≤10 任务/s、包络配置 ≥200 任务/s；10 种子空闲 RSS ≤15 MiB；启动到可交互 ≤3 s；稳态 tick 漂移 ≤1 s。状态列按报告 `thresholds` 逐项如实填。
+
+| 指标 | 计划门槛 | 终测结果（批次 7，2026-12-28） | 状态 |
+|---|---|---|---|
+| 10 种子空闲 RSS | ≤15 MiB | 中位 15.37 MiB，峰值 18.42 MiB；20 次 `/api/state` 轮询前 15.37、轮询后 15.63 MiB（50 次采样） | FAIL（15.37 > 15） |
+| 10 种子启动到可交互 | ≤3 s | 0.550 s（10 种子同步 0.015 s） | PASS |
+| 10 种子 `/api/state` p95 | ≤200 ms | 16.24 ms（p50 15.42 ms，20 次轮询） | PASS |
+| 10 种子稳态空闲 CPU | ≤1% | 0.0%（单核百分比） | PASS |
+| 5000 种子内存 RSS | ≤50 MiB 且 ≤43.2 MB（D22） | 稳态中位 27.89 MiB（≈29.2 MB），峰值 97.70 MiB；30 次轮询前 27.89、轮询后 61.06 MiB（60 次采样） | PASS（≤50 MiB、≤43.2 MB 均满足） |
+| 5000 种子启动到可交互 | ≤3 s | 0.709 s（5000 条同步完成于启动后 0.234 s） | PASS |
+| 5000 种子 `/api/state` p95 | ≤200 ms | 88.53 ms（p50 63.39 ms，30 次串行请求） | PASS |
+| 5000 种子稳态 CPU | ≤1% | 0.52%（采样窗口内不并发轮询） | PASS |
+| 规则吞吐（包络配置，D1） | ≥200 任务/s | `main_tick=1S`、`sync_interval=1S`、`max_tasks_per_tick=500`：40.156 s 完成 5000 个标签，保守 124.52 任务/s；活跃窗口 38.777 s，活跃 128.94 任务/s（首标签 1.379 s、末标签 40.156 s） | FAIL（124.52 < 200） |
+| 规则吞吐（默认配置，D1 双阈值） | ≥3.58 且 ≤10 任务/s | `main_tick=2S`、`sync_interval=2S`、`max_tasks_per_tick=20`：60.583 s 窗口内完成 620 个标签（未跑到 5000 全量），保守 10.23 任务/s；活跃窗口 59.613 s，活跃 10.40 任务/s（首标签 0.476 s、末标签 60.089 s） | FAIL（下界 ≥3.58 PASS；上界 ≤10 FAIL：10.23 超标称上限） |
+| 稳态 tick 漂移 | ≤1 s | 已测到：period 2000.0 ms，intervals 7，max_drift 2018.24 ms，median 648.36 ms；tail intervals [1351.64, 4018.24, 2120.09, 1876.06, 4014.01, 4008.01, 1851.01] ms | FAIL（2018.24 > 1000） |
+
+终测说明：
+
+- 与批次 0 复测 / 复测一对比（5000 种子 RSS 中位，MiB）：80.39 → 26.14 → 27.89；轮询后 RSS：172.18 → 88.05 → 61.06（持续下降）；`/api/state` p95（ms）：92.36 → 82.14 → 88.53；稳态 CPU（%）：3.76 → 0.65 → 0.52；包络吞吐（任务/s）：14.33 → 38.72 → 124.52；默认吞吐（任务/s）：14.43 → 38.85 → 10.23。终测 RSS 中位略高于复测一，仍在门槛内；包络吞吐较前两轮大幅提升但未达 200，默认配置仍略超 10 标称上限。
+- 轮询后 RSS：30 次 `/api/state` 后 61.06 MiB，是稳态中位 27.89 MiB 的约 2.19 倍（批次 0 为 2.14 倍、复测一为 3.37 倍）；Windows 工作集被全量响应轮询推高，未逐项归因。
+- tick 漂移：本轮已测到（intervals=7，复测一与批次 0 均为 intervals=0、NOT_MEASURED），但最大漂移 2018.24 ms 超过 1 s 门槛；tail 多个 interval 落在 1.85–4.02 s，未拆出是主 tick 延迟还是规则泵占用。
+- 偏离记录（D20）：性能计划要求批次 2 后、批次 4 后、批次 7 终测三次真机复测；复测二（批次 4 后）未单独执行，批次 4（C2 批量写）、5（状态瘦身）、6（simdjson 解析）的效果由本次终测一并覆盖，未拆出各批独立贡献。
+- 仍未闭合：`state_protocol.cpp` 的 `parse_int64` 丢符号位（`rid=-1` 被当作 `rid=1`）未修、待裁决；`tests/real` 真机冒烟（缺 C++ 二进制接线）与真机 Golden 全量差分仍未做；webui-parity 写路由/数据缺口仍在（见 §3）。本次仅为 5000 种子性能项终测，部分性能项未达标且上述阻塞未闭合，`acceptance` 与 `rollout` 仍为 blocked，不构成整体验收通过。
+
 ## 3. webui-parity 未完成范围
 
 当前已实现并测试只读/配置/状态/errlog/traffic/transfer 只读子集；以下 Python 路由仍未原生实现（括号内多为该文件未实现路由总数；已接的写路由统一返回显式 501 `write_route_not_implemented`，不伪造成功）：
@@ -98,10 +126,10 @@
    - 批次 0 已收口：① 新流程 Release 二进制复测表（本节 §2）、② 七条仓库内性能探针、③ 32 条冻结夹具与逐字节比对、④ 验收脚本真机 tick 漂移测量 + 默认配置吞吐档 + D1 双阈值、⑤ `/api/state` `Server-Timing` 诊断头与用例；
    - 批次 1 已完成（A1-A5 store 结构共享与类型级免拷贝）；
    - 批次 2 已完成（基建：simdjson 5.5.0 引入、离线快照重做脚本化与 CMake 接线；正文：B1-B2 直接序列化与按需 gzip/字节封顶缓存；复测一见 §2.1）；
-   - 批次 3-7（C1/C3 任务队列与长连接、C2 跨种子批量写、B3/B4 增量跟踪器去 DOM 与其他路由去整行 DOM、E1 qb_client simdjson、终测与主计划/ARCHITECTURE 回写）未开工；
-   - 未达标项（截至批次 2 复测一）：规则吞吐两项（包络配置 < 200 任务/s、默认配置超出上限 10 任务/s），根因见计划 §02 R4：规则泵的任务队列与每 tick 预算（C1）、跨种子批量写（C2）要到批次 3、4 才落地；5000 种子 RSS 与稳态 CPU 在批次 0 复测时未达标（80.39MiB > 50MiB、3.76% > 1%，根因见计划 §02），复测一已达门槛。
+   - 批次 3（C1/C3 任务队列与长连接）、4（C2 跨种子批量写）、5（B3/B4 增量跟踪器去 DOM 与其他路由去整行 DOM）、6（E1 qb_client simdjson）已完成；批次 7（终测与主计划/ARCHITECTURE/README 回写）已完成，终测见 §2.2；
+   - 未达标项（截至批次 7 终测，2026-12-28）：包络吞吐 124.52 < 200 任务/s FAIL；默认配置 10.23 任务/s 超 10 标称上限 FAIL（下界 ≥3.58 PASS）；10 种子空闲 RSS 15.37 MiB > 15 MiB FAIL；tick 漂移 max 2018.24 ms > 1000 ms FAIL。5000 种子 RSS 中位 27.89 MiB、`/api/state` p95 88.53 ms、稳态 CPU 0.52% 达门槛。复测二（批次 4 后）未单独执行，批次 4/5/6 效果由本次终测一并覆盖（见 §2.2 偏离记录）。
    - 计划外缺陷待裁决：`state_protocol.cpp` 的 `parse_int64` 丢符号位导致 `rid=-1` 被当作 `rid=1`（revision==1 时返回 `updated:false` 小响应）；未修，是否入池/修复待用户决定。
-2. 补跑 `tests/real` 真机冒烟（需先补 C++ 二进制接线）、黄金夹具真机全量差分；真机稳态 tick 漂移待批次 3 后复测；56589 在 2026-12-25 实测与 2026-12-27 批次 0 复测时均未启动（两次都用 56590），2026-12-27 复测一时两个实例均在监听（复测一用 56590）。在线 HTTP-only 构建打包需显式 `--allow-insecure-http` 或启用 `https` feature 提供 HTTPS。
+2. 补跑 `tests/real` 真机冒烟（需先补 C++ 二进制接线）、黄金夹具真机全量差分；真机稳态 tick 漂移已在批次 7 终测测到（max 2018.24 ms，FAIL，见 §2.2），后续需定位主 tick 延迟与规则泵占用再复测；56589 在 2026-12-25 实测与 2026-12-27 批次 0 复测时均未启动（两次都用 56590），2026-12-27 复测一时两个实例均在监听（复测一用 56590）。在线 HTTP-only 构建打包需显式 `--allow-insecure-http` 或启用 `https` feature 提供 HTTPS。
 3. 按可测闭环继续补齐 webui 写路由与数据缺口，逐批评审；不得将 501 桩计为完成。
 4. 真实 qB 验收通过后再制作 C++ release zip、更新 Release 说明并启动 Python 退场周期。
 5. 上批评审新入池 4 条 minor（错误环 Unicode 空白集合、畸形 UTF-8 边界测试、transfer/traffic 异常降级测试、transfer 持久化 state 合并测试）待后续补齐；接缝终审 1 条重复错误环写入也待补。

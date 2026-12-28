@@ -2,7 +2,7 @@ key: cpp-acceptance-perf
 topic: cpp-acceptance-perf
 plan: memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: rebaseline
@@ -34,9 +34,10 @@ steps:
   evidence: '批次 6 simdjson 收口: E1 qb_client 5 端点解析改 simdjson on-demand(parse.hpp 5 个 body 入口 sync_maindata/torrents_info/torrents_files/torrents_trackers/transfer_info + 4 个嵌套辅助 parse_torrent/parse_file/parse_tracker/parse_tags; 四条 on-demand 约束写入模块注释; 缺字段/类型不符/异常类型与文案对齐改前 nlohmann: ParseFailure 保留 parse_error 类别、transfer 仍 runtime_error); 差分夹具 src-cpp/tests/fixtures/qb_parse_diff/ 198 例(manifest/corpus/baseline 一一对应, 含 49 字段逐个缺失与类型不符、截断/畸形/非 UTF-8、tags 数组、tracker 子字段、非对象条目、2^63 大整数), baseline 由改前 nlohmann 临时 harness 固化(harness 已删), baseline_checksums.json 198 条 SHA256 + CTest 闸门 qb_parse_diff_fixtures --check 校验 corpus/baseline 清单; compare 模式全字段+present_fields+抛不抛与异常类型全串+整数分类型精确比对, 198/198 全绿; Golden 回放一致(verify_golden files=33 hashed=30 exempt=3, golden_replay 通过); 探针 full_sync_parse_extract 预算 1500->700ms(实测 63-65ms, 改前 nlohmann 248.9ms); 评审 r1 8 条 + r2 2 条全修(修 9 / nit 1 / 检 10/10 / 轮 2, trailer 16580 行 基 a02bbc201121 派发 2 轮 2 复评后修 1645 行); cpp.verify 7 步全绿 ctest 44/44'
   updated: 2026-12-28 07:48
 - id: acceptance
-  state: blocked
-  evidence: '未开工: 预算耗尽且前置批次 rebaseline 未完成 (D20 批次顺序不跳批)'
-  updated: 2026-12-27 02:18
+  state: done
+  evidence: '批次 7 acceptance 收口: 真机终测(2026-12-28, HEAD cf0202c0 工作树干净, windows-msvc Release auto-qb 0.2.0, 测试 qB 56590 v5.2.3, 5000 合成种子, 命令 acceptance/run.py --env build/windows-msvc/env.json --seeds 5000 --port 56590, 报告 report_5000.json errors 空, 收尾删净 5000 种子): 5000 种子 RSS 稳态中位 27.89 MiB(峰值 97.70, 轮询后 61.06; 门槛 ≤50 MiB 且 ≤43.2 MB) PASS; /api/state p95 88.53 ms(p50 63.39) PASS; 稳态 CPU 0.52% PASS; 启动 0.709 s PASS; 包络吞吐 124.52 任务/s(5000 标签/40.156 s, 活跃 128.94) FAIL(≥200); 默认配置 620 标签/60.583 s = 10.23 任务/s(活跃 10.40) FAIL(上界 ≤10 超标称上限, 下界 ≥3.58 PASS); tick 漂移 intervals 7, max 2018.24 ms, median 648.36 FAIL(≤1 s); 10 种子空闲 RSS 中位 15.37 MiB FAIL(≤15), 启动 0.550 s/p95 16.24 ms/CPU 0.0% PASS; 文档回写: ACCEPTANCE.md 新增 §2.2 终测 + §4 更新; README 验收段改写; ARCHITECTURE.md §6.1 按 D1/D2/D22 修订并记终测实测; 主计划 26-12-24-0523 §01 口径(验收机 D2/内存 D22 40% 基线 43.2 MB/吞吐 D1 双口径)+§06 acceptance 行注记; 评审 r1 正确性 1 面 0 发现(trailer 59 行 基 b8a72a99f2e6 派发 1 轮 1); 门禁 cpp.verify 7 步全绿 ctest 44/44, test.full -- --no-gate-reuse 7942 passed
+    10 skipped; 偏离/未决: D20 复测二(批次 4 后)未单独执行并入终测; 4 项未达标, acceptance/rollout 仍 blocked; parse_int64 丢符号位待裁决; tests/real 与真机 Golden 差分/webui-parity 未闭合'
+  updated: 2026-12-28 08:17
 events:
 - time: 2026-12-26 07:35
   command: kb.wrap
@@ -235,5 +236,15 @@ events:
   from: ''
   to: '批次 6 simdjson 评审闭合(批 c3c262795f7e, r1 2 面 8 条 + r2 复评 2 条): 终态 review.findings.counts 修 9 / 入池 0 / 检 10/10 / 轮 2; trailer: Review: 代码配置 · 16580 行 · blocker 0 · 修 9 · 入池 0 · 检 10/10 · 基 a02bbc201121 · 派发 2 · 轮 2 · 复评后修 1645 行 · 落后 不可核实. 对照表: F1 maindata 非对象条目新实现 continue 跳过→改为落 id-only 空 Torrent 入 map 对齐旧语义+补 maindata_torrents_nonobject 样本→过; F2 四端点畸形旧抛 nlohmann parse_error 新抛 runtime_error→新增 ParseFailure : std::exception 承接解析失败(错误顶层形状仍 runtime_error), 基线由改前 nlohmann 临时 harness 重固化→过; F3 异常文案只比冒号前缀→全串精确比对→过; F4 tags 数组分支无语料→补 info_tags_array(含空串/空白/重复)→过; F5 tracker 子字段无样本→补 7 子字段缺失/坏类型 14 例→过; F6 非对象条目/元素无语料→补 maindata/files/trackers 样本并按旧落库形态核对→过; F7 数字统一 double 丢精度→整数按 int64/uint64 原生精确比对→过(F9 再修 uint64); F8 生成器 --check 未挂 CTest+基线来源未记录→加 CTest 闸门 qb_parse_diff_fixtures 与基线由改前 nlohmann 捕获注释→过(F10 再补校验和); F9(nit) uint64 强转 int64→分类型原生比较+补 info_oversized_size(2^63, 基线按改前 nlohmann 语义)→过; F10 --check 未覆盖 baseline 重录→新增 baseline_checksums.json 198 条 SHA256 由 --check 校验清单与逐条哈希→过. 验证:
     cpp.verify 7 步全绿 ctest 44/44; 探针 full_sync_parse_extract 64.7ms/700ms ok=1'
+- time: 2026-12-28 08:17
+  command: kb.step
+  step: acceptance
+  from: blocked
+  to: done
+- time: 2026-12-28 08:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '批次 7 acceptance 评审闭合(批 cf0202c01de3, r1 1 面 0 条): 终态 review.findings.counts 修 0 / 入池 0 / 检 0/0 / 轮 1; trailer: Review: 代码配置 · 59 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 b8a72a99f2e6 · 派发 1 · 轮 1 · 落后 不可核实. 对照表: r1 正确性 0 条发现无需修复; reviewer 逐项核对以下事实与 report_5000.json 一致: 终测数字全部一致、PASS/FAIL 与 thresholds 一致、门槛口径与 26-12-26-0713 §01/§06 D1/D2/D22 一致、README 44/44 与 LastTest.log 吻合、二进制大小与 mtime 与磁盘一致. 终测未达标 4 项(包络吞吐 124.52<200; 默认 10.23>10 上界, 下界 3.58 PASS; tick 漂移 max 2018.24 ms>1000; 10 种子空闲 RSS 15.37>15)如实写进 ACCEPTANCE.md §2.2 与 §4; 主计划 §01/§06 与 ARCHITECTURE.md §6.1 按 D1/D2/D22 回写; 门禁: cpp.verify 7 步全绿 ctest 44/44; test.full -- --no-gate-reuse 7942 passed 10 skipped'
 hold: ''
-checksum: 17bef4eb6eb02fd1e204c4bf5bab5b12d2f0b9bc14391a38e70e40c1ee245f07
+checksum: 00b0a463f67975792c4ecd83d6fb75376b5e7436774533698fa32d02a4dd05d6

@@ -9,7 +9,7 @@
 <meta name="doc-topic" content="cpp-core-rewrite">
 <meta name="doc-status" content="In Progress">
 <meta name="doc-added" content="26-12-24-0523">
-<meta name="doc-updated" content="26-12-24-0731">
+<meta name="doc-updated" content="26-12-28-0817">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-24-0523-cpp-core-rewrite.yaml">
 <meta name="doc-see" content="">
 <style>
@@ -76,7 +76,7 @@
 <h1>核心引擎 C++ 重写：可行性、选型与分片实施计划</h1>
 <p class="lede">本篇只回答：在「低配机器流畅运行 + 降低内存占用」的目标下，把 auto-qb 后端整体重写为 C++ 原生可执行是否可行、用什么依赖、怎么分片实施、每片怎么验收；Web 前端静态资源一行不改，外部契约（config.yml / state.json / auto-qb-data 布局 / HTTP API / CLI 参数）全部兼容。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-24-0523 · <b>doc-updated</b> 26-12-24-0731 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-24-0523 · <b>doc-updated</b> 26-12-28-0817 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 会话 grilling 3 轮（Q1–Q17 全拍板，R1 增补 Q17，见 §09）+ 依赖调研（GitHub API/Release 快照 2026-12-24 + 官方文档/论文）+ 初步验证（Linux VM C++ PoC 与 Windows 本机 Python 内存实测，见 §05）
 </div>
 
@@ -85,11 +85,12 @@
 <p><strong>做到什么程度算成</strong>（验收口径，Q1/Q9/Q14 拍板）：</p>
 <table>
   <tr><th>维度</th><th>口径</th></tr>
-  <tr><td>验收机</td><td>4 核 / 8 GB 内存 / Win10 22H2 x64；qBittorrent 与 auto-qb 同机；整机 4 GB 只做「能跑起来」压测确认，不做硬指标</td></tr>
-  <tr><td>内存（硬指标）</td><td>auto-qb 自身常驻 RSS：5000 种子 <strong>≤ 50 MB</strong>；空闲 10 种子 <strong>≤ 15 MB</strong>；同机同负载 ≤ 现 Python 版实测 RSS 的 <strong>40%</strong>（Python 基线 82.1 MB 空闲 / 108.0 MB 满载，见 §05）</td></tr>
-  <tr><td>响应（硬指标）</td><td>启动到 Web 可交互 ≤ 3 s；稳态 tick 漂移 ≤ 1 s；<code>/api/state</code> 全量 p95 ≤ 200 ms；规则任务吞吐 ≥ 200 任务/s；稳态空闲 CPU ≤ 1%（单核折算）</td></tr>
+  <tr><td>验收机</td><td>D2：参考机即采集 Python 基线的那台开发机；4 核 / 8 GB 内存 / Win10 22H2 x64 验收机，qBittorrent 与 auto-qb 同机；整机 4 GB 只做「能跑起来」压测确认，不做硬指标</td></tr>
+  <tr><td>内存（硬指标）</td><td>auto-qb 自身常驻 RSS：5000 种子 <strong>≤ 50 MB</strong>；空闲 10 种子 <strong>≤ 15 MB</strong>；同机同负载 ≤ Python 实测 RSS 的 <strong>40%</strong>（D22：以主计划满载基线 108.0 MB 的 40% = 43.2 MB 定标，更严；<code>src-cpp/BASELINE-5000.md</code> 同机实测 166.5 MiB × 40% = 66.6 MiB 仅作参考、不起约束；空闲基线 82.1 MB，见 §05）</td></tr>
+  <tr><td>响应（硬指标）</td><td>启动到 Web 可交互 ≤ 3 s；稳态 tick 漂移 ≤ 1 s；<code>/api/state</code> 全量 p95 ≤ 200 ms；稳态空闲 CPU ≤ 1%（单核折算）；规则任务吞吐按 D1 双口径：默认配置（main_tick=2S、sync_interval=2S、max_tasks_per_tick=20）≥ 同机 Python 实测 3.58 任务/s 且 ≤ 标称上限 10 任务/s；包络配置（main_tick=1S、sync_interval=1S、max_tasks_per_tick=500）≥ 200 任务/s（详见性能计划 26-12-26-0713 §01/§06）</td></tr>
   <tr><td>兼容契约（硬指标）</td><td>同一份 <code>config.yml</code>、只换二进制：键与语义不变；<code>state.json</code> 解析后结构等价（不要求字段字节顺序）；<code>auto-qb-data/</code> 布局不变；HTTP API 路径/方法/请求体/响应结构不变；CLI 参数不变。行为以现有 2772 例测试承载的语义为准，由静态黄金夹具逐条差分证明</td></tr>
 </table>
+<p>口径修订：吞吐（D1）、参考机（D2）、内存 40% 基线（D22）按性能计划 26-12-26-0713 §06 订正；5000 种子性能四项与 tick 漂移的 2026-12-28 终测实测结果见 <code>src-cpp/ACCEPTANCE.md</code> §2.2。</p>
 <p><strong>设计底线 / 不变量</strong>（Q15 拍板，五条黄金法则全部继承）：</p>
 <ol>
   <li><strong>幂等性</strong>：重复执行无副作用；每日一次语义仍靠 <code>state.json</code> 去重，不依赖循环频率。</li>
@@ -250,7 +251,7 @@
   <tr><td>3</td><td><code>skeleton</code></td><td>CMake ≥3.25 + vcpkg manifest（<code>builtin-baseline</code> + overrides）+ Ninja；MSVC 2022 与 Linux GCC 13 双端可编；按 <code>ARCHITECTURE.md</code> 的模块边界建目标（<code>auto_qb_core</code> / <code>auto-qb</code> / 测试，不按 Python 文件名建）；日志(spdlog)、CLI(CLI11)、YAML(rapidyaml)、配置全量校验、state 读写（原子替换）、qB HTTP 客户端（版本缓存）、单线程事件循环 + 有界 IO 池、main tick 最小闭环（读配置→连 qB→sync→打标签→落 state）；<code>--version</code> 读自 <code>__version__</code>；CI 增 C++ 构建 + 单测 + 头文件依赖方向检查</td><td>同一份 <code>config.yml</code> 最小闭环在测试 qB 上跑通；非法配置聚合报错与 Python 版逐条一致；用 5000 种子夹具回放稳态 tick 漂移 ≤ 1 s；自测 RSS 空闲 ≤ 15 MB；模块依赖方向与 <code>ARCHITECTURE.md</code> 一致</td></tr>
   <tr><td>4</td><td><code>engine-core</code></td><td>按 <code>ARCHITECTURE.md</code> 的模块清单与依赖序逐片接管（功能范围仍是：同步层 → 标签/分类/集数标签 → maintenance/ops（跳检等高危动作全走保守默认）→ HR（在线核实波次/状态机/报告）→ 规则引擎（触发 + 条件 × 动作 + 去重冷却）→ 辅种分组/缺文件/冲突闸门（含 partial-group 后端闸门）→ relocate 全套 → 流量采样/聚合/限速曲线 → transfer 编排 → 通知）；同步落地 W5 四条治理：并发拉 files/trackers、批量 addTags、版本缓存、/api/state 缓存/增量</td><td>每小片对应黄金夹具差分全绿才切下一小片；幂等（两次回放写序列 diff 为空）、保守默认（高危动作默认零写）、部分组带文件删除拒收、relocate 部分组预警等不变量有专门用例；覆盖率：核心模块 ≥ 90%，外围 ≥ 80%；不出现把 Python 模块边界硬套成 C++ 文件的情况（评审对账 <code>ARCHITECTURE.md</code>）</td></tr>
   <tr><td>5</td><td><code>webui-parity</code></td><td>96 个路由/SSE 流逐条复刻（路径/方法/参数/状态码/响应结构一致）；静态前端 <code>webui/</code> 同目录托管零改动；配置热保存/备份导出导入；<strong>最简托盘</strong>（Win32 Shell_NotifyIcon：打开控制台/退出，≤ 300 行）；<code>--no-tray</code>/无桌面环境后台模式</td><td>黄金 HTTP 响应差分全绿；前端在真浏览器里主流程可用（沿用现有 e2e 冒烟场景跑 C++ 后端）；托盘按 Q10 边界无设置窗口/无 GUI 框架</td></tr>
-  <tr><td>6</td><td><code>acceptance</code></td><td>在验收机（4 核/8 GB/Win10 x64）与测试 qB（5000 合成种子）上全量跑：内存 RSS、启动可交互、tick 漂移、/api/state 全量 p95、规则吞吐、CPU 空闲；<code>tests/real</code> 真机冒烟用例对 C++ 二进制跑一轮；黄金夹具全量差分</td><td>§01 全部硬指标达标并记录实测表；任一不达标不进入 rollout</td></tr>
+  <tr><td>6</td><td><code>acceptance</code></td><td>在验收机（4 核/8 GB/Win10 x64）与测试 qB（5000 合成种子）上全量跑：内存 RSS、启动可交互、tick 漂移、/api/state 全量 p95、规则吞吐、CPU 空闲；<code>tests/real</code> 真机冒烟用例对 C++ 二进制跑一轮；黄金夹具全量差分</td><td>§01 全部硬指标达标并记录实测表；任一不达标不进入 rollout。硬指标口径按 26-12-26-0713 的 D1/D2/D22 修订，5000 种子性能四项与 tick 漂移于 2026-12-28 终测见 ACCEPTANCE.md §2.2；tests/real 真机冒烟、黄金夹具真机全量差分、webui-parity 尚未完成，acceptance 门仍 blocked</td></tr>
   <tr><td>7</td><td><code>rollout</code></td><td>双发布期：GitHub Release 同时发 Python 包与 C++ zip（<code>auto-qb.exe</code>+<code>webui/</code>+DLL，附第三方许可清单）；README/AGENTS/memory-bank 文档回写；Python 版停止加功能、仅修 bug 一个版本周期；之后 Python 路径退场、<code>src-cpp/</code> 成为唯一实现</td><td>用户用 C++ zip 在真实配置上跑满一个版本周期无回归；回退文档就绪；文档守卫（kb.check/doc.caps/doc.drift）全绿</td></tr>
 </table>
 
@@ -315,6 +316,7 @@
 <ul>
   <li><span class="tag">R0 · 26-12-24-0523</span> 初版：grilling 3 轮（Q1–Q16 全拍板，D1–D15）+ 依赖调研快照（GitHub API/release feed 2026-12-24）+ PoC 实测（Linux VM C++ 解析/HTTP 基准 + Windows Python 内存基线）+ 分片实施路线与验收门。</li>
   <li><span class="tag">R1 · 26-12-24-0551</span> Q17 增补: C++ 源码目录定为 src-cpp/; 新增 module-design 硬门切片(module-design-diagnosis D0-D3 诊断+两版边界备选+报告与 ARCHITECTURE.md, skeleton 前须用户确认), 明确禁止照抄 Python 文件树/AppContext/EventBus/Module 协议, 保留行为不变量与契约由黄金夹具兜底; 实施步骤重排为 7 片, 待拍板 O1 与风险表同步</li>
+  <li><span class="tag">R2 · 26-12-28-0817</span> 批次 7 终测回写(性能计划 26-12-26-0713 批次 7): §01 验收口径按 D1/D2/D22 订正(规则吞吐双口径: 默认 ≥3.58 且 ≤10 任务/s, 包络 ≥200 任务/s; 参考机=采集 Python 基线的开发机; 内存 40% 子句以主计划 108.0 MB×40%=43.2 MB 定标); §06 acceptance 行注记终测结果与剩余阻塞; 2026-12-28 终测(cf0202c0): RSS 27.89 MiB/p95 88.53 ms/CPU 0.52% PASS, 包络 124.52 任务/s、默认 10.23 任务/s、tick 漂移 2018.24 ms、10 种子空闲 RSS 15.37 MiB FAIL, acceptance 门仍 blocked</li>
 </ul>
 
 </div>
