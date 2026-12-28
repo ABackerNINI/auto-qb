@@ -41,7 +41,10 @@ public:
     void add_tags(const std::vector<std::string>& hashes, const std::vector<std::string>& tags);
     void remove_tags(const std::vector<std::string>& hashes, const std::vector<std::string>& tags);
     void delete_tags(const std::vector<std::string>& tags);
-    void create_category(const std::string& category);
+    void create_tags(const std::vector<std::string>& tags);
+    void create_category(const std::string& category, const std::string& save_path = "");
+    void edit_category(const std::string& name, const std::string& save_path);
+    void remove_categories(const std::vector<std::string>& names);
     void set_category(const std::vector<std::string>& hashes, const std::string& category);
     void pause_torrents(const std::vector<std::string>& hashes);
     void resume_torrents(const std::vector<std::string>& hashes);
@@ -56,6 +59,10 @@ public:
     // qB WebUI API reads (matching src/auto_qb/core/qbapi.py contracts).
     // server_state is merged from sync/maindata payloads; null until synced.
     contracts::WebJson server_state() const;
+    // Raw pass-through reads for detail drawer subresources (no typed loss).
+    contracts::WebJson torrents_files_json(const contracts::TorrentId& id);
+    contracts::WebJson torrents_trackers_json(const contracts::TorrentId& id);
+    contracts::WebJson sync_torrent_peers(const contracts::TorrentId& id);
     std::map<std::string, std::string> categories();
     std::optional<int> speed_limits_mode();
     std::optional<AltSpeedLimits> alt_speed_limits();

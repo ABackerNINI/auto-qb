@@ -115,6 +115,8 @@ struct WebCommandProcessResult {
     std::string error_code;
 };
 
+contracts::WebJson torrent_to_web_json(const contracts::Torrent& torrent);
+
 using ConfigUpdatedCallback =
     std::function<void(const std::shared_ptr<const contracts::ConfigView>&)>;
 
@@ -145,6 +147,14 @@ public:
         config_updated_ = std::move(callback);
     }
 
+    // Main-loop executor for domain write commands submitted by extension
+    // routes (categories/tags/speed/...).  Set by the composition root.
+    using DomainCommandHandler =
+        std::function<WebCommandProcessResult(const contracts::WebCommand&)>;
+    void set_domain_command_handler(DomainCommandHandler handler) {
+        domain_handler_ = std::move(handler);
+    }
+
     const contracts::NotifyConfigView& notify_config() const {
         return current_notify_;
     }
@@ -167,6 +177,7 @@ private:
     std::string config_path_;
     std::string backup_dir_;
     ConfigUpdatedCallback config_updated_;
+    DomainCommandHandler domain_handler_;
     contracts::NotifyConfigView current_notify_;
     contracts::WebConfigView current_web_;
 };

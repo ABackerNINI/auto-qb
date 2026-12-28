@@ -886,6 +886,36 @@ std::vector<std::uint8_t> QbClient::export_torrent(const contracts::TorrentId& i
     return {response.body.begin(), response.body.end()};
 }
 
+contracts::WebJson QbClient::torrents_files_json(const contracts::TorrentId& id) {
+    auto response = get_with_reauth("/api/v2/torrents/files?hash=" + url_query_encode(id));
+    if (!response.ok()) throw http_request_error(response, "qB files");
+    try {
+        return contracts::WebJson::parse(response.body);
+    } catch (const std::exception&) {
+        throw std::runtime_error("qB files: invalid JSON response");
+    }
+}
+
+contracts::WebJson QbClient::torrents_trackers_json(const contracts::TorrentId& id) {
+    auto response = get_with_reauth("/api/v2/torrents/trackers?hash=" + url_query_encode(id));
+    if (!response.ok()) throw http_request_error(response, "qB trackers");
+    try {
+        return contracts::WebJson::parse(response.body);
+    } catch (const std::exception&) {
+        throw std::runtime_error("qB trackers: invalid JSON response");
+    }
+}
+
+contracts::WebJson QbClient::sync_torrent_peers(const contracts::TorrentId& id) {
+    auto response = get_with_reauth("/api/v2/sync/torrentPeers?hash=" + url_query_encode(id));
+    if (!response.ok()) throw http_request_error(response, "qB torrentPeers");
+    try {
+        return contracts::WebJson::parse(response.body);
+    } catch (const std::exception&) {
+        throw std::runtime_error("qB torrentPeers: invalid JSON response");
+    }
+}
+
 void QbClient::add_torrent_file(const std::vector<std::uint8_t>& torrent_bytes,
                                const std::map<std::string, std::string>& fields,
                                bool skip_check) {
@@ -1026,9 +1056,40 @@ void QbClient::delete_tags(const std::vector<std::string>& tags) {
     post_write("/api/v2/torrents/deleteTags", {{"tags", tag_join}}, "qB deleteTags");
 }
 
-void QbClient::create_category(const std::string& category) {
+void QbClient::create_category(const std::string& category, const std::string& save_path) {
     if (category.empty()) return;
-    post_write("/api/v2/torrents/createCategory", {{"category", category}}, "qB createCategory");
+    std::map<std::string, std::string> form{{"category", category}};
+    if (!save_path.empty()) form["save_path"] = save_path;
+    post_write("/api/v2/torrents/createCategory", form, "qB createCategory");
+}
+
+void QbClient::edit_category(const std::string& name, const std::string& save_path) {
+    if (name.empty()) return;
+    post_write("/api/v2/torrents/editCategory",
+               {{"category", name}, {"save_path", save_path}}, "qB editCategory");
+}
+
+void QbClient::remove_categories(const std::vector<std::string>& names) {
+    std::string joined;
+    for (const auto& name : names) {
+        if (name.empty()) continue;
+        if (!joined.empty()) joined += "\n";
+        joined += name;
+    }
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/removeCategories", {{"categories", joined}},
+               "qB removeCategories");
+}
+
+void QbClient::create_tags(const std::vector<std::string>& tags) {
+    std::string joined;
+    for (const auto& tag : tags) {
+        if (tag.empty()) continue;
+        if (!joined.empty()) joined += ",";
+        joined += tag;
+    }
+    if (joined.empty()) return;
+    post_write("/api/v2/torrents/createTags", {{"tags", joined}}, "qB createTags");
 }
 
 void QbClient::set_category(const std::vector<std::string>& hashes, const std::string& category) {

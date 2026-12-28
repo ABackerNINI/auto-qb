@@ -13,6 +13,7 @@
 #include <optional>
 #include <queue>
 #include <regex>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -146,14 +147,25 @@ public:
                   const std::string& error = {},
                   double now = 0.0) override;
     contracts::WebCommandResult result_for(const std::string& id) const override;
+    bool wait_for(const std::string& id,
+                  std::chrono::steady_clock::time_point deadline,
+                  contracts::WebCommandResult& out) const override;
+    bool cancel(const std::string& id,
+                const std::string& error = {},
+                const std::string& error_code = "command_timeout",
+                int http_status = 504) override;
 
 private:
+    void prune_results_locked();
+
     mutable std::mutex mutex_;
-    std::condition_variable cv_;
+    mutable std::condition_variable cv_;
     std::atomic<std::uint64_t> next_id_{1};
     std::deque<std::string> pending_order_;
     std::map<std::string, contracts::WebCommand> pending_;
+    std::set<std::string> in_flight_;
     std::map<std::string, contracts::WebCommandResult> results_;
+    std::deque<std::string> result_order_;
     double fallback_now_;
 };
 

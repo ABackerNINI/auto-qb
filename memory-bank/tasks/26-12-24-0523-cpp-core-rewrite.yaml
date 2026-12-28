@@ -563,5 +563,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity S2: 补齐 QbClient 19 个 qB 写读方法与 server_state/alt 限速/HR 自动标签数据缺口, cpp.verify 7 步全绿(44/44 CTest/Golden 33/依赖方向 23 模块), r3 评审 22 条全修'
+- time: 2026-12-29 03:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity S3: 建立 WebRouteDispatcher 与同步命令桥(Runtime::post 唤醒主循环), 实现 torrent_detail 17 路由与 static_ui 3 重定向, cpp.verify 7 步全绿(45/45 CTest/Golden 33/依赖方向 23 模块), r2 评审 28 修 2 refute'
 hold: ''
-checksum: 7aad1651ae7331cd56f6cf0c9767b119b4808a843f963785d69c628957ff86ba
+checksum: 1ed10fd47bd23c95eb272dc5755aa5910e3eec6bccad6b841fba24b396fe3a01

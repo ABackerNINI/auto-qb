@@ -159,7 +159,11 @@ target_include_directories(auto_qb_runtime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/m
 target_link_libraries(auto_qb_runtime PUBLIC auto_qb_contracts auto_qb_config_runtime auto_qb_sync_pipeline auto_qb_state_ledger auto_qb_platform)
 target_link_libraries(auto_qb_core INTERFACE auto_qb_runtime)
 
-add_library(auto_qb_app STATIC apps/auto_qb/app.cpp apps/auto_qb/app.hpp)
+add_library(auto_qb_app STATIC
+    apps/auto_qb/app.cpp
+    apps/auto_qb/app.hpp
+    apps/auto_qb/web_routes.cpp
+    apps/auto_qb/web_routes.hpp)
 target_include_directories(auto_qb_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/apps/auto_qb" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(auto_qb_app PUBLIC auto_qb_core CLI11::CLI11)
 

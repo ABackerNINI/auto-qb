@@ -562,6 +562,44 @@ void test_command_processor_success_validation_and_unknown() {
     }
 }
 
+void test_domain_command_handler_whitelist() {
+    CommandHarness harness;
+    std::vector<std::string> dispatched;
+    harness.processor->set_domain_command_handler(
+        [&](const auto_qb::contracts::WebCommand& command) {
+            dispatched.push_back(command.type);
+            auto_qb::app::WebCommandProcessResult outcome;
+            outcome.http_status = 200;
+            outcome.result["domain"] = command.type;
+            return outcome;
+        });
+
+    const std::vector<const char*> whitelisted = {
+        "create_category", "edit_category", "remove_categories",
+        "create_tags", "delete_tags", "speed_override",
+        "speed_alt_set", "speed_alt_toggle"};
+    for (const char* type : whitelisted) {
+        const std::string id = harness.submit(WebJson::object(), type);
+        harness.process_and_complete(id);
+        const auto result = harness.web->command_result(id);
+        CHECK_EQ(result.status, std::string("completed"));
+        CHECK_EQ(result.result.value("domain", ""), std::string(type));
+    }
+    CHECK_EQ(dispatched.size(), whitelisted.size());
+
+    for (const char* type : {"delete_everything", "ping_unknown",
+                             "create_category_bypass"}) {
+        const std::string id = harness.submit(WebJson::object(), type);
+        harness.process_and_complete(id);
+        const auto result = harness.web->command_result(id);
+        CHECK_EQ(result.status, std::string("failed"));
+        CHECK_EQ(result.result.value("error_code", ""),
+                 std::string("unsupported_command"));
+        CHECK_EQ(result.result.value("http_status", 0), 400);
+    }
+    CHECK_EQ(dispatched.size(), whitelisted.size());
+}
+
 void test_command_processor_apply_failures() {
     {
         CommandHarness harness(
@@ -3707,6 +3745,7 @@ void test_composition_root_qb_adapters() {
 int main() {
     test_real_read_model_snapshot_masking_and_bad_yaml();
     test_command_processor_success_validation_and_unknown();
+    test_domain_command_handler_whitelist();
     test_command_processor_apply_failures();
     test_config_persistence_save_backup_restore_and_http();
     test_config_persistence_invalid_mask_write_failure_and_reload();

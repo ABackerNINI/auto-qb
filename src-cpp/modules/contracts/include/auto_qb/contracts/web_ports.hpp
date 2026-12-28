@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -93,6 +94,17 @@ public:
                           const std::string& error = {},
                           double now = 0.0) = 0;
     virtual WebCommandResult result_for(const std::string& id) const = 0;
+    // Blocks until the receipt is terminal or deadline passes, avoiding busy
+    // polling on HTTP worker threads.
+    virtual bool wait_for(const std::string& id,
+                          std::chrono::steady_clock::time_point deadline,
+                          WebCommandResult& out) const;
+    // Cancels only a still-queued command; returns false for an in-flight
+    // command whose real completion must not be discarded.
+    virtual bool cancel(const std::string& id,
+                        const std::string& error = {},
+                        const std::string& error_code = "command_timeout",
+                        int http_status = 504) = 0;
 };
 
 }  // namespace auto_qb::contracts

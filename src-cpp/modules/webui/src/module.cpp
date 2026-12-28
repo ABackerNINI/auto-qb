@@ -475,6 +475,7 @@ std::string CommandQueue::submit(const std::string& type,
     command.enqueued_at = now;
 
     std::lock_guard<std::mutex> lock(mutex_);
+    prune_results_locked();
     pending_order_.push_back(id);
     pending_[id] = std::move(command);
     contracts::WebCommandResult result;
@@ -482,7 +483,20 @@ std::string CommandQueue::submit(const std::string& type,
     result.status = "queued";
     result.updated_at = now;
     results_[id] = std::move(result);
+    cv_.notify_all();
     return id;
+}
+
+void CommandQueue::prune_results_locked() {
+    // Sustained command traffic must not grow results_ without bound (F18).
+    // Terminal receipts are tracked in completion order; evict the oldest
+    // first while active queued/in-flight commands are never touched.
+    static constexpr std::size_t kMaxResults = 512;
+    while (results_.size() >= kMaxResults && !result_order_.empty()) {
+        const std::string id = result_order_.front();
+        result_order_.pop_front();
+        results_.erase(id);
+    }
 }
 
 std::optional<contracts::WebCommand> CommandQueue::take_pending() {
@@ -494,6 +508,7 @@ std::optional<contracts::WebCommand> CommandQueue::take_pending() {
         if (it == pending_.end()) continue;
         contracts::WebCommand command = std::move(it->second);
         pending_.erase(it);
+        in_flight_.insert(id);
         return command;
     }
     return std::nullopt;
@@ -506,6 +521,16 @@ void CommandQueue::complete(const std::string& id,
     if (now == 0.0) now = monotonic_now();
     std::lock_guard<std::mutex> lock(mutex_);
     pending_.erase(id);
+    in_flight_.erase(id);
+    // A receipt cancelled while still queued must not be overwritten by a late
+    // complete(); an in-flight command is never cancelled, so its real result
+    // is always written (F17/F22).
+    const auto existing = results_.find(id);
+    if (existing != results_.end() && existing->second.status == "failed" &&
+        existing->second.result.value("error_code", "") == "command_timeout") {
+        cv_.notify_all();
+        return;
+    }
     contracts::WebCommandResult stored;
     stored.id = id;
     stored.result = result;
@@ -513,6 +538,52 @@ void CommandQueue::complete(const std::string& id,
     stored.status = error.empty() ? "completed" : "failed";
     stored.updated_at = now;
     results_[id] = std::move(stored);
+    result_order_.push_back(id);
+    cv_.notify_all();
+}
+
+bool CommandQueue::cancel(const std::string& id,
+                          const std::string& error,
+                          const std::string& error_code,
+                          int http_status) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    // Only queued commands can be aborted safely; an in-flight command is
+    // already executing on the main loop and must report its real outcome.
+    if (in_flight_.count(id) != 0 || pending_.erase(id) == 0) return false;
+    pending_order_.erase(
+        std::remove(pending_order_.begin(), pending_order_.end(), id),
+        pending_order_.end());
+    const auto it = results_.find(id);
+    if (it == results_.end() || it->second.status != "queued") return false;
+    it->second.status = "failed";
+    it->second.error = error.empty() ? "command cancelled" : error;
+    it->second.result["error_code"] =
+        error_code.empty() ? "command_timeout" : error_code;
+    it->second.result["http_status"] = http_status > 0 ? http_status : 504;
+    it->second.result["ok"] = false;
+    result_order_.push_back(id);
+    cv_.notify_all();
+    return true;
+}
+
+bool CommandQueue::wait_for(const std::string& id,
+                            std::chrono::steady_clock::time_point deadline,
+                            contracts::WebCommandResult& out) const {
+    std::unique_lock<std::mutex> lock(mutex_);
+    for (;;) {
+        const auto it = results_.find(id);
+        if (it != results_.end() &&
+            (it->second.status == "completed" || it->second.status == "failed")) {
+            out = it->second;
+            return true;
+        }
+        if (cv_.wait_until(lock, deadline) == std::cv_status::timeout) {
+            out = it != results_.end() ? it->second : contracts::WebCommandResult{};
+            if (out.id.empty()) out.id = id;
+            if (out.status.empty()) out.status = "pending";
+            return false;
+        }
+    }
 }
 
 contracts::WebCommandResult CommandQueue::result_for(const std::string& id) const {
