@@ -23,20 +23,6 @@ constexpr std::size_t kStateCacheMaxGenerations = 300;
 constexpr std::size_t kMaxViewLength = 64;
 constexpr std::size_t kMaxRidLength = 32;
 
-bool parse_int64(const std::string& text, std::int64_t& value) {
-    if (text.empty() || text.size() > kMaxRidLength) return false;
-    std::size_t begin = 0;
-    if (text[0] == '+' || text[0] == '-') begin = 1;
-    if (begin >= text.size()) return false;
-    for (std::size_t i = begin; i < text.size(); ++i) {
-        if (text[i] < '0' || text[i] > '9') return false;
-    }
-    const char* first = text.data() + begin;
-    const char* last = text.data() + text.size();
-    auto [ptr, ec] = std::from_chars(first, last, value, 10);
-    return ec == std::errc() && ptr == last;
-}
-
 std::string lower_copy(std::string value) {
     std::transform(value.begin(), value.end(), value.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
@@ -88,6 +74,23 @@ void redact_node(WebJson& node) {
 }
 
 }  // namespace
+
+bool parse_int64(const std::string& text, std::int64_t& value) {
+    if (text.empty() || text.size() > kMaxRidLength) return false;
+    std::size_t begin = 0;
+    if (text[0] == '+' || text[0] == '-') begin = 1;
+    if (begin >= text.size()) return false;
+    for (std::size_t i = begin; i < text.size(); ++i) {
+        if (text[i] < '0' || text[i] > '9') return false;
+    }
+    // std::from_chars accepts a leading '-' but rejects '+'.  Keep '-' in the
+    // parsed range so the sign is preserved and INT64_MIN is range-checked;
+    // strip '+' so Python's int("+1") spelling stays equivalent to "1".
+    const char* first = text[0] == '-' ? text.data() : text.data() + begin;
+    const char* last = text.data() + text.size();
+    auto [ptr, ec] = std::from_chars(first, last, value, 10);
+    return ec == std::errc() && ptr == last;
+}
 
 StateQuery parse_state_query(
     const std::map<std::string, std::string>& query) {

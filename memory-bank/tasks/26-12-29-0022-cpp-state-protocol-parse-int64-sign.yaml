@@ -3,13 +3,23 @@ topic: cpp-state-protocol-parse-int64-sign
 plan: ''
 issues:
 - memory-bank/issues/26-12-29-0022-bug-cpp-state-protocol-parse-int64-sign.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-29 00:22
-events: []
+  state: done
+  evidence: 修复 parse_int64 保留负号并接受 + 前缀、溢出与 32 字符边界; 翻转 test_app_web.cpp rid=-1 断言并补 rev=1/rev=2 全量、INT64_MIN/+1 边界; test_webui.cpp 补 parse_int64 直接单测; commands run cpp.verify 全绿(44/44 CTest, golden/dependency_guard/version_smoke)
+  updated: 2026-12-29 01:17
+events:
+- time: 2026-12-29 01:17
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-29 01:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复 parse_int64 丢负号（+/-、溢出、32 字符边界）并翻转 rid=-1 断言补边界单测；WebuiModule 加 extension_handler 注入口与 98 条 Python 路由显式清单；app.cpp 预置 ops/maintenance/grouping/relocate/hr；cpp.verify 7 步全绿
 hold: ''
-checksum: 2e5237d6582513c6c5eba7a86037cbc359a48b8c0a06d24a6dfd29bc6205e9bb
+checksum: 26b467503202d65568a36f7a1e580cf9535d3a80c8bfe9e42889b61e02272e9f

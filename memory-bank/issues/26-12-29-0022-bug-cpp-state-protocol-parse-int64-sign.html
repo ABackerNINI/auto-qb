@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-29-0022-cpp-state-protocol-parse-int64-sign.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html, memory-bank/tasks/26-12-26-0713-cpp-acceptance-perf.yaml">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="C++ state_protocol parse_int64 丢掉负号，rid 负一被解析为 1">
 <meta name="issue-summary" content="parse_int64 跳过符号位但仍从 begin 起调 from_chars，rid 负一被当成 1，revision 为 1 时 delta 视图返回增量而非全量">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-29-0022-bug-cpp-state-protocol-parse-int64-sign</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-29 00:22</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -155,11 +155,12 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-29 00:22 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-29 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
   <p>复验：2026-12-29 00:22 仍复现（<code>state_protocol.cpp:34</code> 仍为 <code>const char* first = text.data() + begin;</code>，<code>test_app_web.cpp:3281-3299</code> 仍钉住 <code>rid=-1</code> 被当 <code>+1</code> 的当前契约）。</p>
   <h3>修复后补充</h3>
-  <p class="hint">尚未修复，待用户裁决后再开工；届时分写实际修法、验证方式与测试数字。</p>
+  <p class="hint">已修：<code>state_protocol.cpp</code> 的 <code>parse_int64</code> 保留前导 <code>-</code> 交给 <code>std::from_chars</code> 解析（覆盖 <code>INT64_MIN</code> 与溢出），仅剥离 <code>+</code> 以等价 Python <code>int("+1")</code>，继续守住 32 字符 <code>kMaxRidLength</code> 边界；并对外暴露供单测直调。<code>test_app_web.cpp</code> 翻转 <code>rid=-1</code> 断言，补 revision=1 与 revision=2 下 delta 视图均返回全量、<code>INT64_MIN</code>/<code>+1</code> 边界用例；<code>test_webui.cpp</code> 补 <code>parse_int64</code> 直接单测（负号、正号、溢出、非数字、长度边界）。验证：<code>commands run cpp.verify</code> 全绿（见 kb.baseline）。</p>
 </section>
 
 <footer>

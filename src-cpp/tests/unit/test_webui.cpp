@@ -9,15 +9,19 @@
 #include <fstream>
 #include <functional>
 #include <iomanip>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <mutex>
 #include <new>
 #include <optional>
+#include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -398,10 +402,25 @@ void test_auth_host_origin_and_tickets() {
     CHECK_EQ(request(*local_web, "POST", "/api/commands",
                      R"({"type":"ping"})", same_origin).status, 202);
 
-    // Credentials bypass Host/Origin CSRF gate.
+    // Only *valid* credentials bypass Host/Origin CSRF gate.  A forged
+    // Authorization header or bogus ticket must not bypass it on the
+    // loopback + skip_local_verify path (review F1).
+    const httplib::Headers forged_auth_evil_host{
+        {"Host", "evil.example"}, {"Authorization", "Bearer not-the-token"}};
+    CHECK_EQ(request(*local_web, "GET", "/api/state", "",
+                     forged_auth_evil_host).status, 403);
+    CHECK_EQ(request(*local_web, "POST", "/api/keys", "{}",
+                     forged_auth_evil_host).status, 403);
+    CHECK_EQ(request(*local_web, "GET", "/api/state?ticket=deadbeef",
+                     {}, evil_host).status, 403);
+    CHECK_EQ(request(*local_web, "POST", "/api/keys?ticket=deadbeef", "{}",
+                     evil_host).status, 403);
     const httplib::Headers token_evil_host{
         {"Host", "evil.example"}, {"Authorization", "Bearer secret-token"}};
     CHECK_EQ(request(*token_web, "GET", "/api/state", "", token_evil_host).status, 200);
+    auto local_token_web = make_module(0, "secret-token", true);
+    CHECK_EQ(request(*local_token_web, "GET", "/api/state", "",
+                     token_evil_host).status, 200);
 
     const auto ticket_response =
         request(*token_web, "POST", "/api/events/ticket", "", bearer("secret-token"));
@@ -3768,6 +3787,11 @@ void test_traffic_transfer_errlog_routes() {
         *web, "POST", "/api/traffic/monitor/autostart",
         R"({"action":"start"})", auth);
     CHECK_EQ(bad_action.status, 400);
+    const auto missing_action = request(
+        *web, "POST", "/api/traffic/monitor/autostart", "{}", auth);
+    CHECK_EQ(missing_action.status, 400);
+    CHECK_EQ(missing_action.json.value("code", std::string()),
+             std::string("invalid_traffic_action"));
     auto autostart = request(
         *web, "POST", "/api/traffic/monitor/autostart",
         R"({"action":"install"})", auth);
@@ -3863,6 +3887,552 @@ void test_traffic_transfer_errlog_routes() {
     CHECK_EQ(state_before, state_after);
 }
 
+void test_parse_int64_sign_and_bounds() {
+    using auto_qb::webui::parse_int64;
+    const std::vector<std::pair<std::string, std::int64_t>> valid = {
+        {"0", 0},
+        {"-0", 0},
+        {"+0", 0},
+        {"1", 1},
+        {"-1", -1},
+        {"+1", 1},
+        {"12345", 12345},
+        {"-12345", -12345},
+        {"+12345", 12345},
+        {"9223372036854775807", std::numeric_limits<std::int64_t>::max()},
+        {"-9223372036854775808", std::numeric_limits<std::int64_t>::min()},
+        {"-" + std::string(30, '0') + "1", -1},  // 32 chars == kMaxRidLength
+    };
+    for (const auto& [text, expected] : valid) {
+        std::int64_t value = 0;
+        CHECK(parse_int64(text, value));
+        CHECK_EQ(value, expected);
+    }
+    const std::vector<std::string> invalid = {
+        "",
+        "+",
+        "-",
+        "abc",
+        "1a",
+        " 1",
+        "1 ",
+        "--1",
+        "+-1",
+        "-+1",
+        "1-2",
+        "1.5",
+        "9223372036854775808",
+        "-9223372036854775809",
+        "99999999999999999999999999999999",
+        "-" + std::string(31, '0') + "1",  // 33 chars > kMaxRidLength
+    };
+    for (const auto& text : invalid) {
+        std::int64_t value = 777;
+        CHECK(!parse_int64(text, value));
+        CHECK_EQ(value, 777);
+    }
+}
+
+std::string concrete_route_path(const std::string& pattern) {
+    std::string path = pattern;
+    const std::vector<std::pair<const char*, const char*>> placeholders = {
+        {"{cmd_id}", "missing-command"},
+        {"{hash}", "deadbeef"},
+        {"{key}", "Movies"},
+        {"{site}", "ExampleSite"},
+        {"{rest:path}", "index.html"},
+    };
+    for (const auto& [from, to] : placeholders) {
+        const std::string needle(from);
+        const std::size_t pos = path.find(needle);
+        if (pos != std::string::npos) {
+            path.replace(pos, needle.size(), to);
+        }
+    }
+    return path;
+}
+
+std::string body_for_route(const std::string& method,
+                           const std::string& path) {
+    if (method == "PUT" && path == "/api/traffic/monitor/config") {
+        return R"({"config":{}})";
+    }
+    if (method != "POST") return "{}";
+    if (path == "/api/traffic/monitor/config") return R"({"config":{}})";
+    if (path == "/api/traffic/monitor/autostart") {
+        return R"({"action":"install"})";
+    }
+    if (path == "/api/traffic/monitor/notify") {
+        return R"({"event_id":1,"day":"2026-01-01","up_bytes":1,)"
+               R"("down_bytes":1,"total_bytes":2,"ts":1.0})";
+    }
+    if (path == "/api/transfer/run") {
+        return R"({"target_id":"dst","hashes":["h"]})";
+    }
+    if (path == "/api/transfer/test") return R"({"target_id":"dst"})";
+    return "{}";
+}
+
+std::set<std::pair<std::string, std::string>>
+load_python_golden_routes() {
+    std::filesystem::path dir = std::filesystem::current_path();
+    std::filesystem::path manifest;
+    for (int i = 0; i < 8; ++i) {
+        const auto candidate =
+            dir / "tests" / "unit" / "test_web_route_manifest.py";
+        if (std::filesystem::is_regular_file(candidate)) {
+            manifest = candidate;
+            break;
+        }
+        if (!dir.has_parent_path() || dir == dir.parent_path()) break;
+        dir = dir.parent_path();
+    }
+    std::ifstream in(manifest);
+    if (!in) return {};
+    const std::string text((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    const std::size_t start = text.find("_GOLDEN_ROUTES = {");
+    if (start == std::string::npos) return {};
+    const std::size_t end = text.find("\n}", start);
+    if (end == std::string::npos) return {};
+    std::string block = text.substr(start, end - start);
+    for (std::size_t pos = block.find('#'); pos != std::string::npos;
+         pos = block.find('#', pos)) {
+        const std::size_t eol = block.find('\n', pos);
+        block.erase(pos, eol == std::string::npos
+                             ? std::string::npos
+                             : eol - pos);
+    }
+    static const std::regex pair_re(
+        R"RX("(GET|POST|PUT|DELETE|PATCH)"\s*,\s*"([^"]+)")RX");
+    std::set<std::pair<std::string, std::string>> result;
+    for (auto it = std::sregex_iterator(block.begin(), block.end(), pair_re);
+         it != std::sregex_iterator(); ++it) {
+        result.emplace((*it)[1].str(), (*it)[2].str());
+    }
+    return result;
+}
+
+void test_python_route_manifest_coverage() {
+    // Mirrors tests/unit/test_web_route_manifest.py::_GOLDEN_ROUTES (98 pairs).
+    const std::vector<std::pair<const char*, const char*>> golden = {
+        {"GET", "/"},
+        {"GET", "/api/backup/export"},
+        {"GET", "/api/categories"},
+        {"GET", "/api/cmd/{cmd_id}"},
+        {"GET", "/api/config"},
+        {"GET", "/api/config/public"},
+        {"GET", "/api/config/schema"},
+        {"GET", "/api/errlog"},
+        {"GET", "/api/events"},
+        {"GET", "/api/fs/dirs"},
+        {"GET", "/api/groups"},
+        {"GET", "/api/hr/history"},
+        {"GET", "/api/hr/sites/{site}/entries"},
+        {"GET", "/api/hr/status"},
+        {"GET", "/api/keys"},
+        {"GET", "/api/log"},
+        {"GET", "/api/paths"},
+        {"GET", "/api/relocate/chain"},
+        {"GET", "/api/search"},
+        {"GET", "/api/sites/missing"},
+        {"GET", "/api/speed/mode"},
+        {"GET", "/api/state"},
+        {"GET", "/api/stats"},
+        {"GET", "/api/status"},
+        {"GET", "/api/tags"},
+        {"GET", "/api/torrents/{hash}"},
+        {"GET", "/api/torrents/{hash}/export"},
+        {"GET", "/api/torrents/{hash}/files"},
+        {"GET", "/api/torrents/{hash}/peers"},
+        {"GET", "/api/torrents/{hash}/trackers"},
+        {"GET", "/api/traffic/history"},
+        {"GET", "/api/traffic/monitor/status"},
+        {"GET", "/api/traffic/qb/global"},
+        {"GET", "/api/traffic/qb/group/{key}"},
+        {"GET", "/api/traffic/qb/stream"},
+        {"GET", "/api/traffic/qb/torrent/{hash}"},
+        {"GET", "/api/webui/flags"},
+        {"GET", "/newui"},
+        {"GET", "/newui/{rest:path}"},
+        {"POST", "/api/backup/import"},
+        {"POST", "/api/categories"},
+        {"POST", "/api/categories/edit"},
+        {"POST", "/api/categories/remove"},
+        {"POST", "/api/config/preview"},
+        {"POST", "/api/events/ticket"},
+        {"POST", "/api/expr/eval"},
+        {"POST", "/api/fs/mkdir"},
+        {"POST", "/api/groups/{key}/delete"},
+        {"POST", "/api/groups/{key}/pause"},
+        {"POST", "/api/groups/{key}/reannounce"},
+        {"POST", "/api/groups/{key}/resume"},
+        {"POST", "/api/hr/confirm-empty"},
+        {"POST", "/api/hr/refresh"},
+        {"POST", "/api/open-path"},
+        {"POST", "/api/relocate/bt_backup_probe"},
+        {"POST", "/api/relocate/cancel"},
+        {"POST", "/api/relocate/finalize-now"},
+        {"POST", "/api/relocate/history/clear"},
+        {"POST", "/api/relocate/precheck-add"},
+        {"POST", "/api/speed/alt"},
+        {"POST", "/api/speed/alt/toggle"},
+        {"POST", "/api/speed/override"},
+        {"POST", "/api/tags"},
+        {"POST", "/api/tags/remove"},
+        {"POST", "/api/torrents/add"},
+        {"POST", "/api/torrents/bulk"},
+        {"POST", "/api/torrents/relocate/precheck"},
+        {"POST", "/api/torrents/skip-check/precheck"},
+        {"POST", "/api/torrents/{hash}/auto-tmm"},
+        {"POST", "/api/torrents/{hash}/delete"},
+        {"POST", "/api/torrents/{hash}/files/priority"},
+        {"POST", "/api/torrents/{hash}/force-start"},
+        {"POST", "/api/torrents/{hash}/limits"},
+        {"POST", "/api/torrents/{hash}/location"},
+        {"POST", "/api/torrents/{hash}/pause"},
+        {"POST", "/api/torrents/{hash}/queue"},
+        {"POST", "/api/torrents/{hash}/reannounce"},
+        {"POST", "/api/torrents/{hash}/recheck"},
+        {"POST", "/api/torrents/{hash}/rename"},
+        {"POST", "/api/torrents/{hash}/rename-fs"},
+        {"POST", "/api/torrents/{hash}/resume"},
+        {"POST", "/api/torrents/{hash}/share-limits"},
+        {"POST", "/api/torrents/{hash}/skip-check"},
+        {"POST", "/api/torrents/{hash}/super-seeding"},
+        {"POST", "/api/torrents/{hash}/trackers/add"},
+        {"POST", "/api/torrents/{hash}/trackers/remove"},
+        {"POST", "/api/traffic/monitor/autostart"},
+        {"POST", "/api/traffic/monitor/claim"},
+        {"POST", "/api/traffic/monitor/collector"},
+        {"POST", "/api/traffic/monitor/import"},
+        {"POST", "/api/traffic/monitor/notify"},
+        {"POST", "/api/traffic/monitor/relaunch"},
+        {"POST", "/api/traffic/monitor/shutdown"},
+        {"POST", "/api/transfer/run"},
+        {"POST", "/api/transfer/test"},
+        {"PUT", "/api/config"},
+        {"PUT", "/api/keys"},
+        {"PUT", "/api/traffic/monitor/config"},
+    };
+    CHECK_EQ(golden.size(), 98U);
+    // Guard against silent drift against the Python route manifest (review F11).
+    const std::set<std::pair<std::string, std::string>> cpp_golden(
+        golden.begin(), golden.end());
+    const auto python_golden = load_python_golden_routes();
+    CHECK_EQ(python_golden.size(), cpp_golden.size());
+    CHECK(python_golden == cpp_golden);
+
+    // Expected `command` field for every non-native route in the 501 contract
+    // (review F7).  Keyed by concrete method + path.
+    const std::vector<std::tuple<const char*, const char*, const char*>>
+        expected_commands = {
+            {"GET", "/api/backup/export", "backup_export"},
+            {"POST", "/api/backup/import", "backup_import"},
+            {"POST", "/api/expr/eval", "expr_eval"},
+            {"GET", "/api/fs/dirs", "fs_dirs"},
+            {"POST", "/api/fs/mkdir", "fs_mkdir"},
+            {"POST", "/api/open-path", "open_path"},
+            {"GET", "/api/paths", "paths_get"},
+            {"GET", "/api/keys", "keys_get"},
+            {"PUT", "/api/keys", "keys_put"},
+            {"GET", "/api/sites/missing", "sites_missing"},
+            {"GET", "/api/relocate/chain", "relocate_chain"},
+            {"POST", "/api/relocate/finalize-now", "relocate_finalize_now"},
+            {"POST", "/api/relocate/bt_backup_probe", "relocate_bt_backup_probe"},
+            {"POST", "/api/relocate/precheck-add", "relocate_precheck_add"},
+            {"POST", "/api/relocate/cancel", "relocate_cancel"},
+            {"POST", "/api/relocate/history/clear", "relocate_history_clear"},
+            {"POST", "/api/hr/confirm-empty", "hr_confirm_empty"},
+            {"POST", "/api/hr/refresh", "hr_refresh"},
+            {"GET", "/api/hr/status", "hr_status"},
+            {"GET", "/api/hr/sites/ExampleSite/entries", "hr_site_entries"},
+            {"GET", "/api/hr/history", "hr_history"},
+            {"POST", "/api/traffic/monitor/collector", "traffic_monitor_collector"},
+            {"POST", "/api/traffic/monitor/import", "traffic_monitor_import"},
+            {"POST", "/api/torrents/add", "torrents_add"},
+            {"POST", "/api/torrents/bulk", "torrents_bulk"},
+            {"POST", "/api/torrents/skip-check/precheck",
+             "torrents_skip_check_precheck"},
+            {"POST", "/api/torrents/relocate/precheck",
+             "torrents_relocate_precheck"},
+            {"GET", "/api/torrents/deadbeef", "torrent_detail"},
+            {"GET", "/api/torrents/deadbeef/trackers", "torrent_trackers"},
+            {"GET", "/api/torrents/deadbeef/files", "torrent_files"},
+            {"GET", "/api/torrents/deadbeef/peers", "torrent_peers"},
+            {"GET", "/api/torrents/deadbeef/export", "torrent_export"},
+            {"POST", "/api/torrents/deadbeef/pause", "torrent_pause"},
+            {"POST", "/api/torrents/deadbeef/resume", "torrent_resume"},
+            {"POST", "/api/torrents/deadbeef/reannounce", "torrent_reannounce"},
+            {"POST", "/api/torrents/deadbeef/delete", "torrent_delete"},
+            {"POST", "/api/torrents/deadbeef/recheck", "torrent_recheck"},
+            {"POST", "/api/torrents/deadbeef/skip-check", "torrent_skip_check"},
+            {"POST", "/api/torrents/deadbeef/super-seeding",
+             "torrent_super_seeding"},
+            {"POST", "/api/torrents/deadbeef/force-start", "torrent_force_start"},
+            {"POST", "/api/torrents/deadbeef/limits", "torrent_limits"},
+            {"POST", "/api/torrents/deadbeef/share-limits",
+             "torrent_share_limits"},
+            {"POST", "/api/torrents/deadbeef/location", "torrent_location"},
+            {"POST", "/api/torrents/deadbeef/rename", "torrent_rename"},
+            {"POST", "/api/torrents/deadbeef/queue", "torrent_queue"},
+            {"POST", "/api/torrents/deadbeef/auto-tmm", "torrent_auto_tmm"},
+            {"POST", "/api/torrents/deadbeef/trackers/add",
+             "torrent_trackers_add"},
+            {"POST", "/api/torrents/deadbeef/trackers/remove",
+             "torrent_trackers_remove"},
+            {"POST", "/api/torrents/deadbeef/files/priority",
+             "torrent_files_priority"},
+            {"POST", "/api/torrents/deadbeef/rename-fs", "torrent_rename_fs"},
+            {"POST", "/api/categories", "create_category"},
+            {"POST", "/api/categories/edit", "edit_category"},
+            {"POST", "/api/categories/remove", "remove_categories"},
+            {"POST", "/api/tags", "create_tags"},
+            {"POST", "/api/tags/remove", "delete_tags"},
+            {"POST", "/api/speed/override", "speed_override"},
+            {"POST", "/api/speed/alt", "speed_alt_set"},
+            {"POST", "/api/speed/alt/toggle", "speed_alt_toggle"},
+            {"POST", "/api/groups/Movies/pause", "pause_group"},
+            {"POST", "/api/groups/Movies/resume", "resume_group"},
+            {"POST", "/api/groups/Movies/reannounce", "reannounce_group"},
+            {"POST", "/api/groups/Movies/delete", "delete_group"},
+            {"PUT", "/api/traffic/monitor/config", "traffic_monitor_config"},
+            {"POST", "/api/traffic/monitor/autostart",
+             "traffic_monitor_autostart"},
+            {"POST", "/api/traffic/monitor/relaunch",
+             "traffic_monitor_relaunch"},
+            {"POST", "/api/traffic/monitor/shutdown",
+             "traffic_monitor_shutdown"},
+            {"POST", "/api/traffic/monitor/claim", "traffic_monitor_claim"},
+            {"POST", "/api/traffic/monitor/notify", "refresh_traffic"},
+            {"POST", "/api/transfer/run", "transfer_run"},
+            {"POST", "/api/transfer/test", "transfer_test"},
+        };
+    std::map<std::pair<std::string, std::string>, std::string>
+        command_by_route;
+    for (const auto& [method, path, command] : expected_commands) {
+        command_by_route[{method, path}] = command;
+    }
+    CHECK_EQ(command_by_route.size(), 70U);
+
+    const auto_qb::test::ScopedTempDir temp_root(
+        "auto-qb-webui-route-manifest");
+    const std::filesystem::path static_root = temp_root / "static";
+    std::filesystem::create_directories(static_root);
+    {
+        std::ofstream out(static_root / "index.html",
+                          std::ios::binary | std::ios::trunc);
+        out << "<html>spa</html>";
+    }
+
+    // Routes natively implemented in C++ (not delegated to extension_handler).
+    const auto is_native_route = [](const std::string& method,
+                                    const std::string& path) {
+        if (method == "GET") {
+            return path == "/" || path == "/newui" ||
+                   path.find("/newui/") == 0 || path == "/api/events" ||
+                   path == "/api/categories" ||
+                   path == "/api/cmd/missing-command" ||
+                   path == "/api/config" || path == "/api/config/public" ||
+                   path == "/api/config/schema" || path == "/api/errlog" ||
+                   path == "/api/groups" || path == "/api/log" ||
+                   path == "/api/search" || path == "/api/speed/mode" ||
+                   path == "/api/state" || path == "/api/stats" ||
+                   path == "/api/status" || path == "/api/tags" ||
+                   path == "/api/traffic/history" ||
+                   path == "/api/traffic/monitor/status" ||
+                   path == "/api/traffic/qb/global" ||
+                   path.find("/api/traffic/qb/group/") == 0 ||
+                   path.find("/api/traffic/qb/torrent/") == 0 ||
+                   path == "/api/webui/flags";
+        }
+        return (method == "POST" && path == "/api/events/ticket") ||
+               (method == "PUT" && path == "/api/config");
+    };
+
+    WebRuntimeOptions options;
+    options.static_dir = static_root.string();
+    auto web = make_module(0, "secret-token", true, nullptr, options);
+    auto ext_config = std::make_shared<auto_qb::contracts::ConfigView>();
+    ext_config->web.enabled = true;
+    ext_config->web.host = "127.0.0.1";
+    ext_config->web.token = "secret-token";
+    ext_config->web.skip_local_verify = true;
+    auto_qb::contracts::TransferTargetView transfer_target;
+    transfer_target.name = "dst";
+    transfer_target.enabled = true;
+    ext_config->web.transfer.targets.push_back(std::move(transfer_target));
+    web->set_config_view(ext_config);
+    for (const auto& [method, pattern] : golden) {
+        const std::string path = concrete_route_path(pattern);
+        if (method == std::string("GET") && path == "/api/events") {
+            const std::string stream = wait_for_sse(*web, path, {}, 20);
+            CHECK(stream.find("event: hello") != std::string::npos);
+            continue;
+        }
+        const auto response =
+            request(*web, method, path, body_for_route(method, path));
+        CHECK(response.status != 0);
+        CHECK(response.status != 404);
+        if (!is_native_route(method, path)) {
+            CHECK_EQ(response.status, 501);
+            if (method == std::string("POST") &&
+                path == "/api/config/preview") {
+                CHECK_EQ(response.json.value("code", std::string()),
+                         std::string("config_preview_unavailable"));
+            } else if (method == std::string("GET") &&
+                       path == "/api/traffic/qb/stream") {
+                CHECK_EQ(response.json.value("code", std::string()),
+                         std::string("traffic_stream_not_implemented"));
+                CHECK_EQ(response.json.value("command", std::string()),
+                         std::string("traffic_qb_stream"));
+            } else {
+                const auto it = command_by_route.find({method, path});
+                CHECK(it != command_by_route.end());
+                if (it != command_by_route.end()) {
+                    CHECK_EQ(response.json.value("code", std::string()),
+                             std::string("write_route_not_implemented"));
+                    CHECK_EQ(response.json.value("supported", true), false);
+                    CHECK_EQ(response.json.value("command", std::string()),
+                             it->second);
+                }
+            }
+        }
+    }
+
+    // 405 + Allow stays intact across registered and extension routes.
+    const auto config_wrong = request(*web, "POST", "/api/config", "{}");
+    CHECK_EQ(config_wrong.status, 405);
+    const auto config_allow = config_wrong.headers.find("allow");
+    CHECK(config_allow != config_wrong.headers.end());
+    CHECK(config_allow->second.find("PUT") != std::string::npos);
+    CHECK(config_allow->second.find("POST") == std::string::npos);
+    const auto keys_wrong = request(*web, "DELETE", "/api/keys");
+    CHECK_EQ(keys_wrong.status, 405);
+    const auto keys_allow = keys_wrong.headers.find("allow");
+    CHECK(keys_allow != keys_wrong.headers.end());
+    CHECK(keys_allow->second.find("GET") != std::string::npos);
+    CHECK(keys_allow->second.find("PUT") != std::string::npos);
+    // Overlapping exact POST and parameterised GET regex (review F10).
+    const auto overlap_wrong = request(*web, "DELETE", "/api/torrents/add");
+    CHECK_EQ(overlap_wrong.status, 405);
+    const auto overlap_allow = overlap_wrong.headers.find("allow");
+    CHECK(overlap_allow != overlap_wrong.headers.end());
+    CHECK(overlap_allow->second.find("GET") != std::string::npos);
+    CHECK(overlap_allow->second.find("POST") != std::string::npos);
+    // Regex route without parentheses must still be treated as regex (F4).
+    const auto group_wrong =
+        request(*web, "GET", "/api/groups/Movies/pause");
+    CHECK_EQ(group_wrong.status, 405);
+    const auto group_allow = group_wrong.headers.find("allow");
+    CHECK(group_allow != group_wrong.headers.end());
+    CHECK(group_allow->second.find("POST") != std::string::npos);
+    const auto stream_missing = request(*web, "GET", "/api/traffic/qb/stream");
+    CHECK_EQ(stream_missing.status, 501);
+    CHECK_EQ(stream_missing.json.value("code", std::string()),
+             std::string("traffic_stream_not_implemented"));
+    const auto bad_action = request(
+        *web, "POST", "/api/traffic/monitor/autostart", R"({"action":123})");
+    CHECK_EQ(bad_action.status, 400);
+    CHECK_EQ(bad_action.json.value("code", std::string()),
+             std::string("invalid_traffic_action"));
+
+    // With an extension_handler injected, every pending Python route reaches
+    // it; natively implemented routes keep their own C++ handlers.
+    std::vector<std::pair<std::string, std::string>> seen;
+    WebRuntimeOptions ext_options;
+    ext_options.static_dir = static_root.string();
+    ext_options.extension_handler = [&](const contracts::HttpRequest& req) {
+        seen.emplace_back(req.method, req.path);
+        contracts::HttpResponse response;
+        response.status = 202;
+        response.content_type = "application/json; charset=utf-8";
+        response.body = WebJson({{"method", req.method},
+                                 {"path", req.path}}).dump();
+        return response;
+    };
+    ext_options.config_preview_handler = ext_options.extension_handler;
+    auto ext_web = make_module(0, "secret-token", true, nullptr, ext_options);
+    ext_web->set_config_view(ext_config);
+    std::size_t forwarded = 0;
+    for (const auto& [method, pattern] : golden) {
+        const std::string path = concrete_route_path(pattern);
+        if (is_native_route(method, path)) continue;
+        const auto response = request(
+            *ext_web, method, path, body_for_route(method, path));
+        CHECK_EQ(response.status, 202);
+        ++forwarded;
+    }
+    CHECK_EQ(forwarded, 72U);
+    CHECK_EQ(seen.size(), forwarded);
+    bool saw_torrent_pause = false;
+    bool saw_keys_put = false;
+    for (const auto& [seen_method, seen_path] : seen) {
+        if (seen_method == "POST" && seen_path == "/api/torrents/deadbeef/pause") {
+            saw_torrent_pause = true;
+        }
+        if (seen_method == "PUT" && seen_path == "/api/keys") {
+            saw_keys_put = true;
+        }
+    }
+    CHECK(saw_torrent_pause);
+    CHECK(saw_keys_put);
+
+    // Token auth covers new extension routes; handler stays unreachable on 401
+    // (reviews F3 and F8).
+    std::size_t guarded_calls = 0;
+    WebRuntimeOptions auth_options;
+    auth_options.static_dir = static_root.string();
+    auth_options.extension_handler = [&](const contracts::HttpRequest&) {
+        ++guarded_calls;
+        contracts::HttpResponse response;
+        response.status = 202;
+        response.body = "{}";
+        return response;
+    };
+    auto auth_web =
+        make_module(0, "secret-token", false, nullptr, auth_options);
+    const std::vector<std::pair<const char*, const char*>> guarded_routes = {
+        {"GET", "/api/backup/export"},
+        {"GET", "/api/keys"},
+        {"POST", "/api/backup/import"},
+        {"POST", "/api/torrents/add"},
+        {"POST", "/api/torrents/deadbeef/pause"},
+        {"PUT", "/api/keys"},
+    };
+    for (const auto& [method, path] : guarded_routes) {
+        CHECK_EQ(request(
+                     *auth_web, method, path, body_for_route(method, path))
+                     .status,
+                 401);
+        CHECK_EQ(request(*auth_web, method, path,
+                         body_for_route(method, path), bearer("wrong"))
+                     .status,
+                 401);
+    }
+    CHECK_EQ(guarded_calls, 0U);
+    CHECK_EQ(request(*auth_web, "POST", "/api/backup/import", "{}",
+                     bearer("secret-token")).status, 202);
+    CHECK_EQ(guarded_calls, 1U);
+
+    // post-construction setter injection (review F9).
+    std::vector<std::string> setter_seen;
+    auto setter_web = make_module(0, "secret-token", true, nullptr, options);
+    setter_web->set_extension_handler(
+        [&](const contracts::HttpRequest& req) {
+            setter_seen.push_back(req.method + " " + req.path);
+            contracts::HttpResponse response;
+            response.status = 202;
+            response.body = "{}";
+            return response;
+        });
+    CHECK_EQ(request(*setter_web, "POST", "/api/torrents/deadbeef/pause", "{}")
+                 .status, 202);
+    CHECK_EQ(request(*setter_web, "GET", "/api/keys").status, 202);
+    CHECK_EQ(request(*setter_web, "PUT", "/api/keys", "{}").status, 202);
+    CHECK_EQ(setter_seen.size(), 3U);
+}
+
 }  // namespace
 
 int main() {
@@ -3886,5 +4456,7 @@ int main() {
     test_registered_route_matrix();
     test_log_err_schema_preview_and_static_files();
     test_traffic_transfer_errlog_routes();
+    test_parse_int64_sign_and_bounds();
+    test_python_route_manifest_coverage();
     return auto_qb::test::finish("webui");
 }

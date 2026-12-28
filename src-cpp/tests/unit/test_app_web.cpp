@@ -3202,6 +3202,9 @@ void test_state_delta_mirror_invariant() {
 void test_state_delta_response_shell() {
     Batch5Fixture fx;
     auto web = fx.make_module();
+    // Independent fixture keeps the revision-1 snapshot before round two.
+    Batch5Fixture fx_rev1;
+    auto web_rev1 = fx_rev1.make_module();
     // Establish the rid=1 baseline before the second round, so the rid=1 delta
     // request sits inside the retained timeline window.
     (void)state_get(*web, "/api/state?rid=0");
@@ -3269,10 +3272,20 @@ void test_state_delta_response_shell() {
     CHECK(!ahead_body.contains("delta"));
     CHECK(!ahead_body.contains("removed"));
 
-    // Known defect (unfixed, pending user decision): state_protocol.cpp's
-    // parse_int64 skips the sign, so rid=-1 is parsed as +1.  This no-view
-    // request returns full only because delta_view is false, NOT via the
-    // can_delta negative-rid branch; it must not be read as a negative-rid gate.
+    // Negative rid is parsed with its sign (issue 26-12-29-0022): at revision 1
+    // and revision 2, rid=-1 must return the full snapshot even in a delta view,
+    // never a delta.  Previously parse_int64 mapped "-1" to +1.
+    const StateReply negative_rev1 =
+        state_get(*web_rev1, "/api/state?rid=-1&view=torrent");
+    CHECK_EQ(negative_rev1.status, 200);
+    const WebJson negative_rev1_body = WebJson::parse(negative_rev1.body);
+    CHECK_EQ(negative_rev1_body.value("rid", 0), 1);
+    CHECK_EQ(negative_rev1_body.value("updated", false), true);
+    CHECK_EQ(negative_rev1_body.value("full", false), true);
+    CHECK(negative_rev1_body.contains("torrents"));
+    CHECK(!negative_rev1_body.contains("delta"));
+    CHECK(!negative_rev1_body.contains("removed"));
+
     const StateReply negative = state_get(*web, "/api/state?rid=-1");
     CHECK_EQ(negative.status, 200);
     const WebJson negative_body = WebJson::parse(negative.body);
@@ -3281,20 +3294,31 @@ void test_state_delta_response_shell() {
     CHECK(!negative_body.contains("delta"));
     CHECK(!negative_body.contains("removed"));
 
-    // Pin the actual current contract for rid=-1 in a delta view at revision 2:
-    // parse_int64 maps "-1" to +1, so can_delta succeeds and a delta is served
-    // (body rid is the current revision 2).  Once parse_int64 is fixed to keep
-    // the sign, rid=-1 becomes negative -> can_delta false -> full=true; update
-    // this block to expect full=true and no delta/removed at that time.
     const StateReply negative_view = state_get(*web, "/api/state?rid=-1&view=torrent");
     CHECK_EQ(negative_view.status, 200);
     const WebJson negative_view_body = WebJson::parse(negative_view.body);
     CHECK_EQ(negative_view_body.value("rid", 0), 2);
     CHECK_EQ(negative_view_body.value("updated", false), true);
-    CHECK_EQ(negative_view_body.value("full", true), false);
-    CHECK(negative_view_body.contains("delta"));
-    CHECK(negative_view_body.contains("removed"));
-    CHECK(!negative_view_body.contains("torrents"));
+    CHECK_EQ(negative_view_body.value("full", false), true);
+    CHECK(negative_view_body.contains("torrents"));
+    CHECK(!negative_view_body.contains("delta"));
+    CHECK(!negative_view_body.contains("removed"));
+
+    // Negative rid boundaries: INT64_MIN is a valid (negative) rid -> full;
+    // one below INT64_MIN overflows -> 422 invalid_rid; '+' is accepted.
+    const StateReply min_rid =
+        state_get(*web, "/api/state?rid=-9223372036854775808&view=group");
+    CHECK_EQ(min_rid.status, 200);
+    CHECK_EQ(WebJson::parse(min_rid.body).value("full", false), true);
+    const StateReply underflow =
+        state_get(*web, "/api/state?rid=-9223372036854775809&view=group");
+    CHECK_EQ(underflow.status, 422);
+    CHECK_EQ(WebJson::parse(underflow.body).value("code", std::string()),
+             std::string("invalid_rid"));
+    const StateReply plus_rid =
+        state_get(*web, "/api/state?rid=%2B1&view=torrent");
+    CHECK_EQ(plus_rid.status, 200);
+    CHECK_EQ(WebJson::parse(plus_rid.body).value("full", true), false);
 
     // No rid/view context at all falls back to the full snapshot.
     const StateReply bare = state_get(*web, "/api/state");
@@ -3324,6 +3348,7 @@ void test_state_delta_response_shell() {
     }
 
     web->stop();
+    web_rev1->stop();
 }
 
 // Acceptance ③ in-process parity: the seven non-state routes read the typed
