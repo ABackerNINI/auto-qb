@@ -37,7 +37,7 @@ from pathlib import Path
 CACHE_REL = ".git/gate-reuse-cache.json"
 TTL_SECONDS = 3 * 3600  # 从最后一次真跑算起
 ENV_KEYS = ("TMPDIR", "_COV_MEASURING", "CI")
-FORCE_ENV = "AUTOQB_NO_GATE_REUSE"  # 调度层 --no-gate-reuse 透传给命令的桥(只传旗标, 不判缓存)
+FORCE_ENV = "COMMANDS_NO_GATE_REUSE"  # 调度层 --no-gate-reuse 透传给命令的桥(只传旗标, 不判缓存)
 
 
 def _digest(text: str) -> str:

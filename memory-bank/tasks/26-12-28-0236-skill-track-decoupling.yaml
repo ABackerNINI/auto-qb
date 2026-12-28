@@ -2,17 +2,17 @@ key: skill-track-decoupling
 topic: skill-track-decoupling
 plan: memory-bank/plans/26-12-28-0236-plan-skill-track-decoupling.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: wave1-relocate
-  state: open
-  evidence: ''
-  updated: 2026-12-28 02:36
+  state: done
+  evidence: '波次1验收保留4处已由波次2接手: 2d消解memory-bank直读create-issue/SKILL.md、my-commit-flow test_sync.py import根scripts/test_selection.py、skills包真实20列表断言3处; 第4处host WinError1307属沙箱ACL波动非迁移引入; 波次1归位判据全绿'
+  updated: 2026-12-28 10:52
 - id: wave2-decouple
-  state: open
-  evidence: ''
-  updated: 2026-12-28 02:36
+  state: done
+  evidence: '2a-2f全落地: 引擎runner契约倒置(1303→794行, host_runner.py承接转发)、my-commit-flow钩子声明化与去项目化、review配置外置与闸门改挂超集、AUTOQB_与流水目录中性化+9单元纯净度/3自持包守卫、解释器占位符与去yaml、坑档类目配置化; commands list --all与show对账0差异; test.full 7479 passed/9 skipped(99.54%), test.commands -- --all 1225+1046 passed; Windows实机四步全过(作业DVDT-9BRA); 评审两轮24/24修23 blocker0'
+  updated: 2026-12-28 10:52
 - id: wave3-defects
   state: open
   evidence: ''
@@ -42,5 +42,20 @@ events:
   step: ''
   from: ''
   to: '波次1提交前评审闭合: r1+r2 三面派发3, 引文18/18, blocker0, 修11/入池6(F1/F2/F14/F15归波次3 F-15, F8归1d CI两步, F16归波次2 2a); 修复: FLAKY_DESELECT失效条目、_kb_checker parents[2]、plan清单守卫扩skill面、补回2条tier1守卫、补18条配置加载器单测、commands.drift全量触发含内嵌commands.toml、dev.fmt补skill py行; 最终三账 def test_ 9634, CI收集9785, 真冒烟20例不增; 交接件 HANDOFF-skill-track-decoupling-wave2.md'
+- time: 2026-12-28 10:52
+  command: kb.step
+  step: wave1-relocate
+  from: open
+  to: done
+- time: 2026-12-28 10:52
+  command: kb.step
+  step: wave2-decouple
+  from: open
+  to: done
+- time: 2026-12-28 10:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '波次2去依赖实施与主会话验收全绿: 2a-2f全部落地且本仓行为零变化(commands list --all/show对账0差异), 2c闸门覆盖面为改前超集并接受三处差异(task_state/gen_active_recent随memory-bank触发, timekit/check_html转全库扫描, kb.check无args槽位不做增量透传); 波次1四处单拷遗留消解3处(memory-bank直读create-issue、my-commit-flow test_sync import根scripts/test_selection.py、skills真实20列表), 第4处host WinError1307属沙箱ACL波动; 行为红绿F-04/F-07/F-08/F-17及纯净度/自持守卫全过; Windows实机四步全过(ensure/test.one/作业DVDT-9BRA/递归拒绝rc=1与作业内本地直跑rc=0); 主会话验收test.full 7479 passed/9 skipped(99.54%)、test.commands -- --all 1225+1046 passed、kb.check/kb.caps/kb.links/kb.docmap/kb.anchor/commands.drift全绿; 评审两轮3面24/24过检修23入池0 blocker0(F14判drop因与2d纯净度冲突), 最终trailer Review: 代码配置 · 8579 行 · blocker 0 · 修 23 · 入池 0 · 检 24/24 · 基 de24295b1c13 · 派发 3 · 轮 2 · 复评后修 1191 行 · 落后 0; 未提交未推送; 另发现引擎把参数中的解释器占位符字面量当占位符展开导致kb.step证据含该字面量时STOP, 待范围外另案处理'
 hold: ''
-checksum: 4d71c07c7cfecd66715c9c97c26dee869783ee637349757c51a28bd62470da7a
+checksum: ebb735b92b26c0488f919f296aa972b8198bedd9b6f153f0134d1db5237a37f0

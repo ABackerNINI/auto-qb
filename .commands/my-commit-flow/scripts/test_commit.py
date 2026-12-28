@@ -104,7 +104,7 @@ ref 核对 / kb.gate 契约均由包内 `_fake_git.ScriptedGit` 与 `_fake_kb_ga
                                           test-selection-map.json → 不打评审边界行
 - test_review_boundary_intersection_marked 落点 2 相交标注: 远端两笔、其中 x.txt 与本批同一文件
                                           → N=2 且 M=1, 两条路径都在提示行
-- test_commit_no_gate_reuse_forwards_env   --no-gate-reuse 只透传 AUTOQB_NO_GATE_REUSE=1, 闸门照跑
+- test_commit_no_gate_reuse_forwards_env   --no-gate-reuse 只透传 COMMANDS_NO_GATE_REUSE=1, 闸门照跑
 - test_commit_no_gate_reuse_argparse_accepted  静态钉面: 参数进 argparse 且旗标透传(main 直接吃参数)
 - test_post_rebase_rerun_runs_same_gates   合流后步骤 6 复跑仍走同一批闸门命令(调度层不判缓存)
 - test_commit_auto_attaches_generated_slice  S3b/F4: 改动面命中 test.full → full_gate_hit=True;
@@ -514,6 +514,7 @@ _CFG_ALLOW = {
     "generated_list_cmd": "x",
     "generated_regen_cmd": "x",
     "msg_check_allow": ["b4"],
+    "changed_extra_paths": ["memory-bank/", "*.html"],  # 2b: 本仓回填的合流复跑扩面路径
 }
 
 
@@ -982,7 +983,7 @@ def test_post_rebase_rerun_falls_back_to_full_kb(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert calls[0] == []  # 第一轮不扩面
     assert calls[1] == [kb_rel]  # 兜底 = 全量跟踪的 KB 文件
-    assert "远端合入面取不到" in out and "memory-bank 全量 + 全仓 HTML 参与 <changed:> 展开" in out
+    assert "远端合入面取不到" in out and "配置扩面路径全量参与 <changed:> 展开" in out
     # 清单文件与环境变量在复跑 finally 里清理干净, 不污染同进程后续调用
     assert not (repo / ".git" / "kb_gate_batch").exists()
     assert "COMMIT_FLOW_GATE_BATCH_FILE" not in os.environ
@@ -1262,13 +1263,13 @@ def test_kb_gate_through_commands_engine_honours_batch_channel(tmp_path, monkeyp
     monkeypatch.setattr(sys.modules[__name__], "run_capture", _capture)
 
     def run_gate(extra_env: dict[str, str]):
-        # AUTOQB_USAGE_SKIP: 与提交流水线同款, 这次调用不是人发的, 别记进人的调用流水。
+        # COMMANDS_USAGE_SKIP: 与提交流水线同款, 这次调用不是人发的, 别记进人的调用流水。
         # run_capture 的 env 是整份替换: 引擎起 shell 要 ComSpec / PATH, 必须继承当前进程环境。
         return run_capture(
             [sys.executable, "run.py", "run", "kb.gate", "--", "--from-git", "--root", str(work)],
             cwd=PKG.parent.parent,
             timeout=120,
-            env={**os.environ, "AUTOQB_USAGE_SKIP": "1", **extra_env},
+            env={**os.environ, "COMMANDS_USAGE_SKIP": "1", **extra_env},
         )
 
     pinned = run_gate({"COMMIT_FLOW_GATE_BATCH_FILE": str(batch), "COMMIT_FLOW_GATE_BASE": base})
@@ -1281,7 +1282,7 @@ def test_kb_gate_through_commands_engine_honours_batch_channel(tmp_path, monkeyp
     assert len(calls) == 2
     assert calls[0]["argv"][2:6] == ["run", "kb.gate", "--", "--from-git"]
     assert calls[0]["cwd"] == PKG.parent.parent and calls[0]["timeout"] == 120
-    assert all(c["env"].get("AUTOQB_USAGE_SKIP") == "1" for c in calls)
+    assert all(c["env"].get("COMMANDS_USAGE_SKIP") == "1" for c in calls)
     assert calls[0]["env"]["COMMIT_FLOW_GATE_BATCH_FILE"] == str(batch)
     assert calls[0]["env"]["COMMIT_FLOW_GATE_BASE"] == base
     assert "COMMIT_FLOW_GATE_BATCH_FILE" not in calls[1]["env"]
@@ -1396,17 +1397,13 @@ def test_review_boundary_printed_for_handwritten_remote(tmp_path, monkeypatch, c
 
 
 def test_review_boundary_silent_when_remote_all_bookkeeping(tmp_path, monkeypatch, capsys):
-    """D3 不打条件: 远端改动全部落在记账类/生成物 → 不打提示行。
-    生成物清单走 gen_all.py --list 桩(先入 base —— 桩本体不能留在远端改动集里, 否则成手写件)。"""
+    """D3 不打条件: 远端改动全部落在配置声明的记账类前缀 → 不打提示行。
+    2b 起 gen_all 死管线已删, 豁免清单单点在 bookkeeping_prefixes。"""
     env = _fake_rebase_repo(
         tmp_path, monkeypatch,
-        remote_paths=("gen/out.md", "memory-bank/tasks/26-11-07-x.md"),
-        tracked=(".agents/skills/memory-bank/scripts/gen_all.py",),
+        remote_paths=("memory-bank/tasks/26-11-07-x.md",),
     )
     repo = env.a
-    gen_script = repo / ".agents" / "skills" / "memory-bank" / "scripts" / "gen_all.py"
-    gen_script.parent.mkdir(parents=True)
-    gen_script.write_text("print('gen/out.md')\n", encoding="utf-8")
     monkeypatch.setattr(commit_mod, "run_gates", lambda hits, ctx: ([], [], 0))
     monkeypatch.setattr(push_mod, "run_push", lambda steps=None: (True, "推送成功 abcdef01"))
     _write_msg(repo)

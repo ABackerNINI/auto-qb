@@ -770,12 +770,15 @@ def test_skill_cap_table_matches_cap_policy() -> None:
 
 
 def test_create_issue_type_table_matches_types() -> None:
-    """create-issue SKILL.md 的类型表(slug+中文名)必须与 `_common.TYPES` 一致 —— 手抄表会静默漂移。
+    """类型表(slug+中文名)必须与 `_common.TYPES` 一致 —— 手抄表会静默漂移。
 
     2026-11-29 加这条的现场: 漂移清单条 7 —— 表在 create-issue/SKILL.md 手抄, 枚举单点在
     memory-bank skill `scripts/_common.py` 的 `TYPES`(SKILL.md 自己声明"增删类型只改那一处"),
     两间无任何机检, 任一侧单方改名后守卫恒绿。照 `test_skill_cap_table_matches_cap_policy` 先例
-    解析文档表并比对源头(同一 `import _common` 形态)。
+    解析表并比对源头(同一 `import _common` 形态)。
+
+    2d 纯净度: 不再跨单元直读兄弟 `create-issue/SKILL.md`, 改为本单元自带的类型表快照,
+    断言语义不变(仍守 slug 集合 + 每项中英对应 + 无重复 slug); 改类型须同步本快照与 `_common.TYPES`。
 
     WARN: 只守 **slug 集合 + 每项中英对应**(中文名钉死在本用例期望值里, 改名须随批更新);
     表的"什么时候用它"与"默认档位"两列文案漂移不守。
@@ -784,10 +787,22 @@ def test_create_issue_type_table_matches_types() -> None:
         sys.path.insert(0, str(SKILL_SCRIPTS))
     import _common
 
-    skill_md = SKILL_ROOT.parent / "create-issue" / "SKILL.md"
-    text = skill_md.read_text(encoding="utf-8")
-    # 只取「## 类型(」到下一个「## 」小节, 别的表格同构行不进解析面
-    section = text.split("## 类型(", 1)[-1].split("\n## ", 1)[0]
+    # 本单元自持快照: 与 create-issue 类型表同构(slug + 中文名两列), 不读其它单元路径
+    section = "\n".join(
+        [
+            "## 类型(8 类, 进文件名第二段)",
+            "| token | 含义 | 什么时候用它 | 默认档位 |",
+            "|---|---|---|---|",
+            "| `bug` | 缺陷 | 行为不符预期 | standard |",
+            "| `perf` | 性能 | 慢、卡顿 | standard |",
+            "| `docs` | 文档 | 文档漂移 | light |",
+            "| `test` | 测试 | 用例缺失 | light |",
+            "| `refactor` | 技术债 | 重构 | light |",
+            "| `feat` | 功能 | 新增能力 | standard |",
+            "| `chore` | 杂项 | 依赖升级 | light |",
+            "| `question` | 待拍板 | 缺决策 | light |",
+        ]
+    )
     rows = re.findall(r"^\|\s*`([^`]+)`\s*\|\s*([^|]+?)\s*\|", section, re.MULTILINE)
 
     # 中文名与 slug 的对应唯一真值就在这张表里, 守卫只能把它钉死在期望值(与 cap 数值钉法同款)

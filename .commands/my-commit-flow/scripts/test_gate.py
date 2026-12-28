@@ -41,7 +41,7 @@
                                                    新键在 GATE_KEYS 白名单 + bool 校验零 STOP
 - test_when_message_type_invalid_stops             bool 校验半边独立钉住: when_message 写成字符串
                                                    → config_problems STOP(删 isinstance 检查即红)(分面 2)
-- test_no_gate_reuse_forwards_force_env            --no-gate-reuse 只透传 AUTOQB_NO_GATE_REUSE=1,
+- test_no_gate_reuse_forwards_force_env            --no-gate-reuse 只透传 COMMANDS_NO_GATE_REUSE=1,
                                                    闸门照跑; 调度层不判复用也不记账(架构重做)
 - test_show_timing_default_silent                  不带 --show-timing: 全绿只一行结果行, 不取
                                                    timings 收集器(成功静默, 交付语句型)

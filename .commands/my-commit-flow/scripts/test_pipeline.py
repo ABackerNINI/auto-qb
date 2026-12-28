@@ -21,7 +21,8 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
                                裸串=精确(旧前缀/子串双口径退役, 显式化写 foo*/*foo*)/ `*` 跨 `/` /
                                `*.cookies*` 类写法可命中(T4 面 A 回归)/ glob 元字符与转义 /
                                大小写敏感(不随宿主归一) / 空串哨兵匹配零 + gates_for 空清单仍命中
-- ExpandTest                   占位符四类 + 展开失败 + each_limit + 空格引号
+- ExpandTest                   占位符五类(含 <python> = 当前解释器) + 展开失败 + each_limit + 空格引号
+                               + <python> 按宿主 shell 转义(Windows 双引号 / POSIX shlex.quote, 元字符不逃逸, F2)
                                + 复跑扩面只喂 <changed:>(changed_extra 去重保序 / <each:> 不读)
                                + 长度守卫(<changed:> 超预算分片不丢件 / 分片后仍超限 ExpandError /
                                  shard=false 聚合闸门不分片, 超限 STOP)
@@ -62,6 +63,9 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
                                + baseline_keep_recent 默认值 1 / 正整数守卫(拒 0/负/bool/字符串/浮点)
                                + shard/writes 合法布尔放行、非 bool 字符串 STOP(writes 静默失效会复活竞态)
                                + weight 合法非负整数放行、负数/字符串/bool/浮点 STOP(长作业优先静默失效)
+                               + 2b 外置新键与 [[hooks]] fail-closed 表驱动负例(未知键/stage/when/timeout/
+                                 silent/command/非表 hooks/新键类型错误全 STOP, 合法样本放行, F12)
+- ShowConfigTest               --show-config 默认隐藏 2b 新键 / --extended 全量展示且不改变 load_config 生效值(F13)
 """
 
 from __future__ import annotations
@@ -239,7 +243,7 @@ class ExpandTest(unittest.TestCase):
 
     def test_each_placeholder_fan_out(self) -> None:
         cmds, skip = _pipeline.expand_run(
-            "python <each:.agents/skills/**/scripts/*.py> --help",
+            "<python> <each:.agents/skills/**/scripts/*.py> --help",
             ctx(self.root, [".agents/skills/a/scripts/x.py", ".agents/skills/b/scripts/y.py"])
         )
         self.assertIsNone(skip)
@@ -249,7 +253,7 @@ class ExpandTest(unittest.TestCase):
     def test_each_limit_exceeded(self) -> None:
         files = [f".agents/skills/s{i}/scripts/x.py" for i in range(3)]
         with self.assertRaises(_pipeline.ExpandError) as raised:
-            _pipeline.expand_run("python <each:*.py> --help", ctx(self.root, files, each_limit=2))
+            _pipeline.expand_run("<python> <each:*.py> --help", ctx(self.root, files, each_limit=2))
         self.assertIn("each_limit", str(raised.exception))
 
     def test_skill_dir_placeholder(self) -> None:
@@ -260,8 +264,33 @@ class ExpandTest(unittest.TestCase):
 
     def test_skill_dir_missing_is_error(self) -> None:
         with self.assertRaises(_pipeline.ExpandError) as raised:
-            _pipeline.expand_run("python <skill-dir:create-issues>/x.py", ctx(self.root, []))
+            _pipeline.expand_run("<python> <skill-dir:create-issues>/x.py", ctx(self.root, []))
         self.assertIn("找不到 skill 目录", str(raised.exception))
+
+    def test_python_placeholder_expands_current_interpreter(self) -> None:
+        """2e / D10: 闸门展开器认 <python>, 取值即当前解释器; 未知名仍 STOP(红绿)。"""
+        cmds, skip = _pipeline.expand_run("<python> -c ok", ctx(self.root, []))
+        self.assertIsNone(skip)
+        self.assertEqual(cmds, [f"{_pipeline._quote_python()} -c ok"])
+        with self.assertRaises(_pipeline.ExpandError) as raised:
+            _pipeline.expand_run("<python> <unknown:probe>", ctx(self.root, []))
+        self.assertIn("无法展开", str(raised.exception))
+
+    def test_python_placeholder_shell_quotes_special_paths(self) -> None:
+        """F2: POSIX 下含 `;` / `&` / `$` 的解释器路径必须 shlex.quote, Windows 用双引号。"""
+        import shlex
+        from unittest import mock
+
+        weird = "/opt/my py;echo pwned/$bin/python.exe"
+        with mock.patch.object(_pipeline.sys, "executable", weird):
+            for host, want in (("nt", f'"{weird}"'), ("posix", shlex.quote(weird))):
+                with mock.patch.object(_pipeline.os, "name", host):
+                    cmds, skip = _pipeline.expand_run("<python> -c ok", ctx(self.root, []))
+                    self.assertIsNone(skip)
+                    self.assertEqual(cmds, [f"{want} -c ok"])
+            with mock.patch.object(_pipeline.sys, "executable", '/opt/p"y/python.exe'):
+                with self.assertRaises(_pipeline.ExpandError):
+                    _pipeline.expand_run("<python> -c ok", ctx(self.root, []))
 
     def test_unknown_placeholder_is_error(self) -> None:
         with self.assertRaises(_pipeline.ExpandError) as raised:
@@ -284,7 +313,7 @@ class ExpandTest(unittest.TestCase):
         cmds, skip = _pipeline.expand_run("python p.py --files <changed:memory-bank/**>", merged)
         self.assertIsNone(skip)
         self.assertEqual(cmds, ["python p.py --files memory-bank/a.md memory-bank/b.md"])
-        cmds, skip = _pipeline.expand_run("python <each:memory-bank/**> --help", merged)
+        cmds, skip = _pipeline.expand_run("<python> <each:memory-bank/**> --help", merged)
         self.assertEqual(cmds, [])  # 扩面不进 <each:>
         self.assertIn("无匹配文件", skip or "")
         # 与基础清单相交时只出现一次(远端改了本批同一文件)
@@ -296,7 +325,7 @@ class ExpandTest(unittest.TestCase):
         """S4-2: `<changed:>` 展开后是一条命令行 —— 超预算必须分片, 且一段都不能丢(计划 §02 洞 2)。"""
         files = [f"memory-bank/plans/26-11-09-0559-{'x' * 40}-{i:03d}.html" for i in range(150)]
         cmds, skip = _pipeline.expand_run(
-            "python <skill-dir:memory-bank>/scripts/timekit.py --check --files <changed:memory-bank/**>",
+            "<python> <skill-dir:memory-bank>/scripts/timekit.py --check --files <changed:memory-bank/**>",
             ctx(self.root, files),
         )
         self.assertIsNone(skip)
@@ -395,7 +424,7 @@ class RunGatesTest(unittest.TestCase):
         # (2026-11-29 用户裁决, 反转 26-11-17-2339 的可见提示)。
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            gate = {"match": [""], "run": ["python <each:src/**/*.py> --help"], "auto": True, "note": "t"}
+            gate = {"match": [""], "run": ["<python> <each:src/**/*.py> --help"], "auto": True, "note": "t"}
             failures, _, ran = _pipeline.run_gates([gate], ctx(self.root, ["docs/a.md"]))
         self.assertEqual((failures, ran), ([], 0))  # 跳过语义不变: 不算失败, 也不计 ran
         self.assertEqual(buf.getvalue(), "")  # 静默: 不打提示行
@@ -748,18 +777,18 @@ class GateScopingConfigTest(unittest.TestCase):
 
     def test_drift_gate_scoped_runs(self) -> None:
         for frag in (
-            '"python <skill-dir:commands>/scripts/run.py run commands.drift -- --files <changed:*.md>"',
-            '"python <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.commands/**/config.toml|.agents/skills/*/commands.toml>"',
-            '"python <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.agents/skills/commands/scripts/*.py>"',
-            '"python <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:.agents/skills/**/*.py>"',
+            '"<python> <skill-dir:commands>/scripts/run.py run commands.drift -- --files <changed:*.md>"',
+            '"<python> <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.commands/**/config.toml|.agents/skills/*/commands.toml>"',
+            '"<python> <skill-dir:commands>/scripts/run.py run commands.drift -- --full <changed:.agents/skills/commands/scripts/*.py>"',
+            '"<python> <skill-dir:commands>/scripts/run.py run dev.fmt -- <changed:.agents/skills/**/*.py>"',
         ):
             self.assertIn(frag, self.text, f"drift 闸门缺 run 行: {frag}")
 
     def test_caps_gate_scoped_runs(self) -> None:
         for frag in (
-            '"python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:AGENTS.md>"',
-            '"python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:.agents/skills/**>"',
-            '"python <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:memory-bank/**>"',
+            '"<python> <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:AGENTS.md>"',
+            '"<python> <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:.agents/skills/**>"',
+            '"<python> <skill-dir:commands>/scripts/run.py run kb.caps -- --files <changed:memory-bank/**>"',
         ):
             self.assertIn(frag, self.text, f"caps 闸门缺 run 行: {frag}")
 
@@ -767,7 +796,7 @@ class GateScopingConfigTest(unittest.TestCase):
         # 计划 26-12-22-0428 r1 修复: 两条 run 合并为单条, 用单占位符 OR 覆盖包与引擎两棵子树
         # (双占位符 fail-open, <changed:**> 放大注入面与命令行长度; OR 两者都避开)
         frag = (
-            '"python <skill-dir:commands>/scripts/run.py run test.commands -- '
+            '"<python> <skill-dir:commands>/scripts/run.py run test.commands -- '
             '<changed:.commands/**|.agents/skills/*/*>"'
         )
         self.assertIn(frag, self.text, f"test.commands 闸门缺 run 行: {frag}")
@@ -1104,7 +1133,7 @@ class SmokeSafetyTest(unittest.TestCase):
                 return real_probe(args, **kwargs)
 
             with mock.patch.object(_pipeline, "run_capture", fast_probe):
-                cmds, skip = _pipeline.expand_run("python <each:.commands/**/scripts/*.py|--with-safety> --help", ctx)
+                cmds, skip = _pipeline.expand_run("<python> <each:.commands/**/scripts/*.py|--with-safety> --help", ctx)
             self.assertIsNone(skip)
             self.assertEqual(len(cmds), 1)  # 只有 check.py 留下
             self.assertIn("check.py", cmds[0])
@@ -1120,7 +1149,7 @@ class SmokeSafetyTest(unittest.TestCase):
             scripts.mkdir(parents=True)
             (scripts / "doit.py").write_text("print('action-without-args')\n", encoding="utf-8")
             ctx = {"root": root, "changed": ["s/doit.py"], "each_limit": 99}
-            cmds, skip = _pipeline.expand_run("python <each:s/*.py|--with-safety> --help", ctx)
+            cmds, skip = _pipeline.expand_run("<python> <each:s/*.py|--with-safety> --help", ctx)
             self.assertEqual(cmds, [])
             self.assertIn("安全过滤", skip or "")
 
@@ -1365,6 +1394,97 @@ class ConfigProblemsTest(unittest.TestCase):
     def test_unconfirmed_draft_is_warn(self) -> None:
         problems = self._problems('confirmed = false\nred_lines = ["a"]\n')
         self.assertTrue(any(lvl == "WARN" and "初稿" in msg for lvl, msg in problems))
+
+    def test_new_2b_keys_and_hooks_fail_closed(self) -> None:
+        """F12: 2b 外置新键与 [[hooks]] 的 fail-closed 表驱动负例 —— 拼错键/非法值必须出 STOP。"""
+        hook = '[[hooks]]\nstage = "pre"\nwhen = "always"\ncommand = "python -c ok"\n'
+        cases = [
+            ("hook 未知键", hook + 'stag = "pre"\n', "未知键"),
+            ("hook stage 非法", '[[hooks]]\nstage = "mid"\ncommand = "x"\n', "stage 非法"),
+            ("hook stage 缺失", '[[hooks]]\ncommand = "x"\n', "stage 非法"),
+            ("hook when 非法", '[[hooks]]\nstage = "pre"\nwhen = "bogus"\ncommand = "x"\n', "when 非法"),
+            ("hook when 非字符串", '[[hooks]]\nstage = "pre"\nwhen = 1\ncommand = "x"\n', "when 非法"),
+            ("hook timeout 0", hook + "timeout = 0\n", "timeout 非法"),
+            ("hook timeout bool", hook + "timeout = true\n", "timeout 非法"),
+            ("hook timeout 字符串", hook + 'timeout = "60"\n', "timeout 非法"),
+            ("hook silent 非布尔", hook + 'silent = "true"\n', "silent 非法"),
+            ("hook command 缺失", '[[hooks]]\nstage = "pre"\n', "command"),
+            ("hook command 空串", '[[hooks]]\nstage = "pre"\ncommand = ""\n', "command"),
+            ("hook command 非字符串", '[[hooks]]\nstage = "pre"\ncommand = 7\n', "command"),
+            ("hook note 非字符串", hook + "note = 7\n", "note 非法"),
+            ("hook script 非字符串", hook + "script = false\n", "script 非法"),
+            ("hook role 非字符串", hook + "role = []\n", "role 非法"),
+            ("hooks 非表数组", "hooks = 1\n", "hooks 类型非法"),
+            ("hooks 元素非表", 'hooks = ["pre"]\n', "必须是表"),
+            ("STR_KEYS 非字符串", "full_gate_task = 1\n", "full_gate_task 类型非法"),
+            ("STR_KEYS 列表", 'selection_map_collector = ["x"]\n', "selection_map_collector 类型非法"),
+            ("STR_LIST_KEYS 字符串", 'bookkeeping_prefixes = "x"\n', "bookkeeping_prefixes 类型非法"),
+            ("STR_LIST_KEYS 元素非字符串", "changed_extra_paths = [1]\n", "changed_extra_paths 类型非法"),
+            ("coverage_required 非布尔", "coverage_required = 1\n", "coverage_required 类型非法"),
+        ]
+        for label, snippet, want in cases:
+            with self.subTest(label=label):
+                problems = self._problems(self.BASE + snippet)
+                self.assertTrue(
+                    any(lvl == "STOP" and want in msg for lvl, msg in problems),
+                    f"{label} 应出 STOP({want}): {problems}",
+                )
+        green = self._problems(
+            self.BASE + 'full_gate_task = "test.full"\nbookkeeping_prefixes = ["logs/"]\n'
+            'coverage_required = false\n'
+            '[[hooks]]\nstage = "pre"\nwhen = "path_exists:a.txt"\n'
+            'command = "python -c ok"\ntimeout = 30\nsilent = true\n'
+        )
+        self.assertFalse([p for p in green if p[0] == "STOP"], green)
+
+
+class ShowConfigTest(unittest.TestCase):
+    """F13: `--show-config` 展示白名单契约 —— 默认隐藏 2b 键, --extended 全量, 不影响生效值。"""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.path = Path(self.tmp.name) / ".my-commit-flow.toml"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_show_config_default_hides_extended_keys(self) -> None:
+        self.path.write_text(
+            'confirmed = true\nred_lines = ["a"]\ncoverage_required = false\n'
+            '[[hooks]]\nstage = "post"\ncommand = "python -c ok"\n',
+            encoding="utf-8",
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = _pipeline.main(["--show-config", "--config", str(self.path)])
+        self.assertEqual(rc, 0)
+        text = out.getvalue()
+        shown = {line.split(None, 1)[0] for line in text.splitlines() if line.startswith("  ")}
+        self.assertEqual(shown, set(_pipeline.SHOW_CONFIG_KEYS))
+        for hidden in ("hooks", "coverage_required", "coverage_label", "full_gate_task"):
+            self.assertNotIn(hidden, shown)
+
+    def test_show_config_extended_shows_all_and_does_not_affect_load(self) -> None:
+        self.path.write_text(
+            'confirmed = true\nred_lines = ["a"]\ncoverage_required = false\n'
+            'full_gate_task = "test.full"\n[[hooks]]\nstage = "post"\ncommand = "python -c ok"\n',
+            encoding="utf-8",
+        )
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = _pipeline.main(["--show-config", "--extended", "--config", str(self.path)])
+        self.assertEqual(rc, 0)
+        text = out.getvalue()
+        shown = {line.split(None, 1)[0] for line in text.splitlines() if line.startswith("  ")}
+        cfg, _ = load_config(explicit=str(self.path))
+        self.assertEqual(shown, set(cfg))
+        self.assertIn("hooks", shown)
+        self.assertIn("coverage_required", shown)
+        # 展示白名单不参与 load_config: 默认隐藏的键仍是生效值
+        self.assertFalse(cfg["coverage_required"])
+        self.assertEqual(cfg["full_gate_task"], "test.full")
+        self.assertEqual(len(cfg["hooks"]), 1)
+        self.assertEqual(cfg["hooks"][0]["stage"], "post")
 
 
 if __name__ == "__main__":

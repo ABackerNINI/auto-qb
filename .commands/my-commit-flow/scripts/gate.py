@@ -29,7 +29,7 @@ review 之前原样演一遍, 让 review 评到的树已经是闸门绿的。
 凭据复用(issue 26-12-21-0427 架构重做): 缓存属于**命令**, 不属于调度层。gate 只按配置执行
 闸门命令, 不判复用也不记账 —— 手动跑 `commands run test.full` 与闸门跑同一条命令时, 由命令
 自己按同一身份 / 指纹读写凭据, 因此两侧共用复用能力。本模块只把 `--no-gate-reuse` 通过
-`AUTOQB_NO_GATE_REUSE=1` 透传给命令(flaky 采样用), 失败语义/全量明细一字不改。
+`COMMANDS_NO_GATE_REUSE=1` 透传给命令(flaky 采样用), 失败语义/全量明细一字不改。
 
 用法: commands run ship.gate [--no-gate-reuse] [--show-timing]   (--safety 是冒烟闸门的探针)
 """
@@ -61,7 +61,7 @@ DEFAULT_MESSAGE_REL = Path(".git") / "COMMIT_MSG_AI.txt"
 PENDING_TRACE_PREFIX = "评审留痕[待评审]:"
 # 与 scripts/command_cache.py::FORCE_ENV 同值(跨包字面量钉面见 tests/unit/test_command_cache.py)。
 # 调度层只透传旗标, 不判复用也不记账。
-FORCE_ENV = "AUTOQB_NO_GATE_REUSE"
+FORCE_ENV = "COMMANDS_NO_GATE_REUSE"
 
 
 def _is_pending_failure(tail: str) -> bool:
@@ -178,7 +178,7 @@ def run_gate_prerun(
 def main(argv: list[str] | None = None) -> int:
     # 闸门内部经命令串直调 run.py, 不经 wrapper —— 入口设一次, 由进程树继承,
     # usage 视图据此把闸门内部调用标 gate 而非 human。
-    os.environ["AUTOQB_USAGE_SKIP"] = "1"
+    os.environ["COMMANDS_USAGE_SKIP"] = "1"
     import argparse
 
     # ! 参数入口的判据照 sync.py(2026-10-03 定性): `argv is None` = CLI 直跑, 必须吃真实

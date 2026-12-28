@@ -763,7 +763,7 @@ def _print_triplet(root: Path, data: dict, manifest: dict, batch: dict | None) -
     print("== 三件套(存量适配, 照抄派遣) ==")
     print(
         "1. 只读契约: 禁止一切写操作 —— git 状态变更(sync/rebase/merge/stash/checkout/commit/push)、"
-        "写任何文件、跑 kb 等写类 task id 一律禁止, 只允许读命令; AGENTS.md 的开工同步对本任务豁免。"
+        "写任何文件、跑 kb 等写类 task id 一律禁止, 只允许读命令; 开工同步对本任务豁免。"
     )
     print(f"2. 评审目标钉死: 快照目录 {snap}")
     print(f"   (冻结 {data['freeze'][:12]} 的 git archive 导出, 非 git 仓库, 纯只读树; 发现的 file/line/quote 一律以快照内容为准)")

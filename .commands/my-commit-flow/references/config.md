@@ -105,3 +105,30 @@ python <包>/scripts/_pipeline.py --config <路径> # 临时用另一份配置
 若上游改动了本包，`ship.commit` 会登记一行 `快照: 上游改动了本包 → 本次仍按启动版本运行, 重跑以采用新版本`
 （不静默）。判据与守阵见 `kb.pit show self-rewrite-config`；快照机制的守阵是
 `scripts/test_snapshot.py`。
+
+## 2b 去项目化：外置键与同步钩子（缺省关闭）
+
+包内代码**不内置**任何项目路径或项目脚本调用；以下键全由各仓库实例在 `.my-commit-flow.toml` 回填原值。
+`--show-config` 默认只打印 2b 前的 18 个核心键（输出契约逐字不变）；`--show-config --extended`
+才打印全部生效键（含 `[[hooks]]`）。展示白名单不参与生效值合并 —— 隐藏 ≠ 关闭。
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `full_gate_task` | `""` | 提交闸门里「全量测试」的任务名；空 = 不落基线切片 |
+| `baseline_dir` / `baseline_template` / `report_rel` | `""` | 切片落盘目录 / 模板 / 闸门报告路径（仓库相对） |
+| `bookkeeping_prefixes` | `[]` | 评审边界记账前缀（跨仓通用的 `.review-cache/` 恒豁免） |
+| `selection_map_rel` / `selection_map_collector` | `""` | rebase 撞车裁决的映射路径与纯函数采集器脚本 |
+| `changed_extra_paths` | `[]` | 合流复跑 `<changed:>` 扩面路径（git pathspec 列表） |
+| `coverage_required` | `true` | F-07：覆盖率字段是否必填；`false` 时 `statements=0` 可通过 |
+| `coverage_label` | `"statements"` | F-07：覆盖率口径标签 |
+| `auto_resolve_generated` / `generated_*_cmd` | `false` / `""` | 生成物自动化解，2b 起缺省关闭且不再内置项目生成器路径 |
+| `baseline_keep_recent` | `1` | 默认值不动；F-08 只加「裁剪前打印将删清单」 |
+| `hooks` | `[]` | 同步钩子声明表数组，缺省无 |
+
+`[[hooks]]` 字段：`stage`（`pre` = fetch 前 / `post` = 同步主体成功后）、`when`
+（`always` / `git_config:<key>` / `path_exists:<path>`）、`command`（支持 `<python>` / `<root>` /
+`<script>` / `<skill-dir:NAME>` / `<backup-ok>`）、`script`（仓库相对，用于 F-17 指纹守卫）、
+`note` / `role`、`timeout`、`silent`。未知键 / 非法值一律 STOP。
+**F-17 守卫**：若 `script` 被本次同步（fetch + 快进 / rebase）改写，跳过该钩子并打印
+`[hook] 跳过 <note>: 脚本被本次同步改动`；非 `silent` 钩子返回非零时同步出红结论行并打印钩子输出
+（不吞）。`silent = true` 沿用旧「静默跳过」语义，隔离历史静默钩子的输出契约。

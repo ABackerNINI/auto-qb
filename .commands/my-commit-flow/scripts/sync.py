@@ -60,8 +60,11 @@ uv sync, 壳 stale 跑 uv sync --reinstall。与 `_silent_backup` 同构: 完全
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -86,7 +89,10 @@ from _pipeline import (  # noqa: E402
     staged_overflow,
     step,
 )
-from _ship_config import CONFIG_NAME, ConfigMissing, load_config, resolve_branch, resolve_main_remote  # noqa: E402
+from _ship_config import (  # noqa: E402
+    CONFIG_NAME, ConfigMissing, SCRIPTS_DIR, find_root, find_skill_dir, load_config,
+    resolve_branch, resolve_main_remote,
+)
 
 
 def remote_sha_probe(name: str, branch: str, attempts: int = GIT_ATTEMPTS) -> tuple[str, str]:
@@ -154,8 +160,7 @@ def _git_reason(proc) -> str:
 # 不做文本合并、不做行级并集; 任一步取不到即退回现状失败行(保守默认), 绝不在「部分解决」的状态上硬上。
 GENERATED_MARK = "自动重跑生成物"
 
-# S6(D7) 提交后 rebase 撞车裁决: 选择映射与生成物 / _index 走同一条解管线, 不新造机制。
-SELECTION_MAP_REL = "memory-bank/testing/test-selection-map.json"
+# S6(D7) 提交后 rebase 撞车裁决: 选择映射路径与采集器一律取自配置(缺省关闭), 不内置项目路径。
 # 侧损坏时写 schema 无效的映射 —— 消费端 load_map/validate_map 拒收 → fail-closed 全跑,
 # 且解析不了也不阻塞 rebase(裁决解错只退化为多跑, D7/D10)。
 INVALID_SELECTION_MAP = {"schema_version": 999, "test_files": {}}
@@ -166,111 +171,181 @@ def _repo_root() -> str:
     return git("rev-parse", "--show-toplevel", check=False) or "."
 
 
-# 危险操作前静默备份 (计划 26-12-14-2136)。sync 是会话开工硬性步骤: 备份失败绝不阻断同步,
-# 严格 [STOP] 只属于显式 git.backup 调用。故本函数吞掉一切输出与异常, 只求"尽力备份一次"。
-SILENT_BACKUP_TIMEOUT = 120
+# ------------------------------------------------------------------ 同步钩子声明化(2b / F-17)
+# 钩子全部来自 [[hooks]], 缺省无; 阶段 pre = fetch 前, post = 同步主体成功后。
+# `when`: always / git_config:<key> / path_exists:<path>; `silent=true` 沿用旧静默跳过语义
+# (仅在配置里显式声明 silent 才吞输出); 非 silent 钩子返回非零即同步出红结论行并打印钩子输出。
+# `script` 是仓库相对路径: 本次同步若改写了它, 跳过钩子并打印「脚本被本次同步改动」提示。
+HOOK_SKIP_MARK = "脚本被本次同步改动"
+SKILL_DIR_RE = re.compile(r"<skill-dir:([^>]+)>")
 
-# 开工 venv 自愈: 健康时只读几个 pth/壳瞬时返回, stale 时跑 uv sync 或 --reinstall(冷缓存最坏几分钟)。
-# uv sync 内部自带网络重试与超时, 这里给一个宽松上限兜底; 超时静默跳过, 不阻断 git 同步。
-SILENT_HEAL_TIMEOUT = 900
+
+def _text(value) -> str:
+    """兼容子进程 capture_output 的 str / bytes 双形态(测试替身常给 bytes)。"""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value or "")
 
 
-def _silent_venv_heal(root: str | None = None) -> None:
-    """开工时静默自愈 venv 路径/入口壳(本地复制 clone 场景)。
-
-    完全无感 —— 脚本缺失 / 健康 / 失败 / 超时一律静默跳过: 既不污染 sync 的结果行契约,
-    也不改退出码。判据与修复全在 env 包脚本里(纯标准库, venv 坏掉也能跑), 本函数只做
-    "脚本存在就静默调一次"。路径用 `_repo_root()` 拼真实工作树根 —— 快照自举后 `__file__`
-    指向仓库外的临时副本, 不能用它拼; 与 `_silent_backup` 同一条纪律。
-    """
-    root = root or _repo_root()
-    heal_script = Path(root) / ".commands" / "env" / "scripts" / "heal_venv.py"
-    if not heal_script.is_file():
-        return
+def _hook_script_digest(root: str, script: str) -> bytes | None:
+    if not script:
+        return None
     try:
-        subprocess.run(
-            [sys.executable, str(heal_script), "--root", root, "--quiet"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd=root,
-            timeout=SILENT_HEAL_TIMEOUT,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        pass  # 静默: 自愈是尽力而为, 失败绝不阻断会话开工的硬性同步
+        target = Path(root) / script
+        return target.read_bytes() if target.is_file() else None
+    except OSError:
+        return None
+
+
+def _hook_when(hook: dict, root: str) -> bool:
+    """条件判定: 缺项即不执行; git_config 走模块级 git 接缝(与既有备份判据同源)。"""
+    when = hook.get("when", "always") or "always"
+    if when == "always":
+        return True
+    if when.startswith("git_config:"):
+        key = when[len("git_config:"):]
+        return bool(git("config", "--local", "--get", key, check=False, attempts=1).strip())
+    if when.startswith("path_exists:"):
+        rel = when[len("path_exists:"):]
+        return (Path(root) / rel).is_file()
+    return False
+
+
+def _quote_python(exe: str = "") -> str:
+    """`<python>` 的 shell 转义口径: Windows cmd.exe 用双引号, POSIX 用 shlex.quote。
+
+    与引擎 _config.expand / 闸门 _pipeline.expand_run 三处同口径(D10); 含双引号即拒,
+    免得手写引号拼装的命令文本逃逸出额外 argv。
+    """
+    path = exe or sys.executable
+    if '"' in path:
+        raise ValueError(f"解释器路径含非法双引号: {path!r}")
+    return f'"{path}"' if os.name == "nt" else shlex.quote(path)
+
+
+def _expand_hook_cmd(cmd: str, root: str, script: str = "", backup_ok: bool | None = None) -> list[str]:
+    """展开 <python> / <root> / <script> / <skill-dir:NAME> / <backup-ok> 后 shlex 分词, 不经 shell。"""
+    text = cmd.replace("\\", "/").strip()
+    base = Path(root)
+    try:
+        skill_dirs: dict[str, str] = {}
+        for name in SKILL_DIR_RE.findall(text):
+            if name not in skill_dirs:
+                found = find_skill_dir(name, base)
+                skill_dirs[name] = found.as_posix() if found else ""
+        for name, path in skill_dirs.items():
+            text = text.replace(f"<skill-dir:{name}>", shlex.quote(path) if path else "")
+        repl = {
+            "<python>": _quote_python(sys.executable.replace("\\", "/")),
+            "<root>": shlex.quote(base.as_posix()),
+            "<script>": shlex.quote(str(base / script).replace("\\", "/")) if script else "",
+            "<backup-ok>": "--backup-ok" if backup_ok else "",
+        }
+        for token, value in repl.items():
+            text = text.replace(token, value)
+        return shlex.split(text)
+    except ValueError:
+        return []
+
+
+def _run_hooks(cfg: dict, stage: str, root: str, ctx: dict, *, only_role: str = "",
+               ignore_when: bool = False) -> tuple[bool, str]:
+    """按配置顺序执行一个阶段的钩子。返回 (ok, 失败原因); 失败输出与跳过提示在此打印。"""
+    snap = ctx.setdefault("hook_snap", {})
+    for hook in cfg.get("hooks", []):
+        if hook.get("stage") != stage:
+            continue
+        role = hook.get("role", "")
+        if only_role and role != only_role:
+            continue
+        note = hook.get("note") or role or stage
+        script = str(hook.get("script") or "")
+        silent = bool(hook.get("silent", False))
+        if not ignore_when and not _hook_when(hook, root):
+            continue
+        if script:
+            snap.setdefault(script, _hook_script_digest(root, script))
+            if snap[script] is not None and _hook_script_digest(root, script) != snap[script]:
+                print(f"[hook] 跳过 {note}: {HOOK_SKIP_MARK}")
+                continue
+        argv = _expand_hook_cmd(str(hook.get("command") or ""), root, script, ctx.get("backup_ok"))
+        if not argv:
+            continue
+        try:
+            proc = subprocess.run(
+                argv, cwd=root, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=hook.get("timeout", 120),
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            if role == "backup":
+                ctx["backup_ok"] = False
+            if silent:
+                continue
+            return False, f"钩子 {note} 异常: {type(exc).__name__}"
+        if proc.returncode == 0:
+            if role == "backup":
+                ctx["backup_ok"] = True
+            continue
+        if role == "backup":
+            ctx["backup_ok"] = False
+        if silent:
+            continue  # 配置显式声明 silent=true: 沿用旧「静默跳过」行为, 不污染输出契约
+        out = (_text(proc.stdout) + _text(proc.stderr)).rstrip()
+        if out:
+            print(out)
+        return False, f"钩子 {note} 返回 {proc.returncode}"
+    return True, ""
+
+
+def _hook_cfg() -> dict:
+    """取本进程启动时那份配置(快照语义); 读不到给空配置。
+
+    兼容接缝 `_silent_*` 在无 `COMMAND_FLOW_PACK_DIR` 或环境指向无钩子配置时,
+    回落到本包自己的配置 —— 生产路径(快照副本)始终由 COMMAND_FLOW_PACK_DIR 直接命中。
+    """
+    try:
+        cfg = load_config()[0]
+    except ConfigMissing:
+        cfg = {}
+    if not cfg.get("hooks"):
+        own = SCRIPTS_DIR.parent / CONFIG_NAME
+        if own.is_file():
+            try:
+                fallback = load_config(explicit=str(own))[0]
+                if fallback.get("hooks"):
+                    return fallback
+            except ConfigMissing:
+                pass
+    return cfg
+
+
+# 旧静默入口的兼容接缝: 不再内置任何项目路径, 只按 role 从 [[hooks]] 取声明执行。
+# 保留这三个符号是为了既有守阵能直接钉住「静默 / 超时 / --backup-ok 传递」契约。
+def _silent_venv_heal(root: str | None = None) -> None:
+    root = root or _repo_root()
+    _run_hooks(_hook_cfg(), "pre", root, {}, only_role="heal_venv", ignore_when=True)
 
 
 def _silent_backup(root: str | None = None) -> bool | None:
-    """fetch 前静默备份一次本地独有状态。完全无感: 未配置 backup.bankPath 直接返回 None,
-    不调 backup、不打印; 已配置则捕获 backup 的全部 stdout/stderr, 失败/超时静默跳过,
-    既不污染 sync 的输出契约(结果行逐字不动), 也不改 sync 退出码。
-    返回值仅供自动并入事务判定保底是否成功: None=未配置, True=成功, False=失败。
-    """
-    # 只读本地配置; attempts=1 省掉本地读命令的无谓重试。未配置 -> 立即静默返回。
-    bank = git("config", "--local", "--get", "backup.bankPath", check=False, attempts=1).strip()
-    if not bank:
-        return None
-    # 快照自举后 __file__ 指向仓库外的临时副本, 绝不能用它拼 backup.py 路径 ——
-    # 必须用 _repo_root() 拿真实工作树根 (respawn 原样透传 cwd, 故此处取到的是真根)。
     root = root or _repo_root()
-    backup_script = Path(root) / ".commands" / "git" / "scripts" / "backup.py"
-    if not backup_script.is_file():
-        return False
-    try:
-        proc = subprocess.run(
-            [sys.executable, str(backup_script), "--repo", root],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=SILENT_BACKUP_TIMEOUT,
-        )
-        return proc.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False  # backup 失败静默跳过, sync 照常同步
-
-
-# 自动维护档静默挂载 (计划 26-12-23-2004 D19/D21/D22): 与 _silent_backup / _silent_venv_heal
-# 同构 —— 捕获双流、超时、异常静默跳过; 不进 ship.commit, 不改 v3.1 输出契约与退出码。
-# 父子预算闭合: 单事务子命令上限 600s (repack / fsck / backup.py --reclaim),
-# 单条 git 探测上限 60s (bank_common.run_git / git_cmd 默认)。
-# pre 最坏链 = 轻量档发现守卫(7 x 60) + pre 发现守卫(7 x 60) + 2 x 指纹/fetch/预取(5 x 60)
-#   + onboard 3 x 600s + count-objects(60) = 3120s (含额外探测约 3195s); 取 3300s 留余量,
-#   否则父进程在已写 alternates 后杀掉子进程会跳过 onboard 回滚。
-# post 最坏链 = 发现守卫(7 x 60) + 2 x count-objects + 隔离守卫(4 x 60)
-#   + repack/fsck/--reclaim(3 x 600) = 2580s; 取 2700s 留 120s 余量,
-#   避免中断 backup-bank 的 git gc --prune。
-SILENT_DISK_DEDUP_TIMEOUT_PRE = 3300
-SILENT_DISK_DEDUP_TIMEOUT_POST = 2700
-SILENT_DISK_DEDUP_TIMEOUT = SILENT_DISK_DEDUP_TIMEOUT_PRE  # 兼容旧引用
+    ctx: dict = {}
+    _run_hooks(_hook_cfg(), "pre", root, ctx, only_role="backup", ignore_when=True)
+    return ctx.get("backup_ok")
 
 
 def _silent_disk_dedup(stage: str, backup_ok: bool | None = None, root: str | None = None) -> bool:
-    """静默触发 clone-local 维护档 (pre: bank fetch + 本地预取 + 保底后并入; post: 重型 repack/fsck/--reclaim)。
-
-    固定顺序「bank 只增 fetch -> 本地 bank 预取 -> clone sync -> 本 clone repack -a -d -l + --reclaim」
-    由 run_sync / _run_sync_core 的调用位置保证; 不做任何额外 Gitee 同步, 不打印任何内容。
-    """
     root = root or _repo_root()
-    script = Path(root) / ".commands" / "git" / "scripts" / "disk_dedup.py"
-    if not script.is_file():
-        return False
-    argv = [sys.executable, str(script), "--root", root, "--from-sync", "--stage", stage]
-    if stage == "pre" and backup_ok is not None:
-        # 保底由 _silent_backup() 已执行; 失败时由环境变量外的布尔旗标拒绝写 alternates
-        # (子进程独立, 用 --backup-ok 显式传递本轮保底结果, 绝不读全局配置或指针文件)
-        if backup_ok:
-            argv.append("--backup-ok")
-    try:
-        proc = subprocess.run(
-            argv,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=(
-                SILENT_DISK_DEDUP_TIMEOUT_PRE if stage == "pre"
-                else SILENT_DISK_DEDUP_TIMEOUT_POST
-            ),
-        )
-        return proc.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+    ctx: dict = {"backup_ok": backup_ok}
+    ok, _why = _run_hooks(_hook_cfg(), stage, root, ctx, only_role=f"disk_dedup_{stage}", ignore_when=True)
+    return ok
+
+
+# 预算常量(只留数字, 实际超时取自 [[hooks]].timeout; 守阵据此核对父子预算闭合)。
+SILENT_BACKUP_TIMEOUT = 120
+SILENT_HEAL_TIMEOUT = 900
+SILENT_DISK_DEDUP_TIMEOUT_PRE = 3300
+SILENT_DISK_DEDUP_TIMEOUT_POST = 2700
+SILENT_DISK_DEDUP_TIMEOUT = SILENT_DISK_DEDUP_TIMEOUT_PRE  # 兼容旧引用
 
 
 def _expand_and_run(cmd: str, root: str, timeout: int = 120) -> subprocess.CompletedProcess | None:
@@ -322,30 +397,88 @@ def _self_check(cfg: dict, root: str) -> bool:
     return proc is not None and proc.returncode == 0
 
 
-def _merge_selection_map(root: str) -> str:
+_CONFINED_SEGMENT = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def _confined_rel(rel: str, base: Path) -> Path | None:
+    """外置配置里的仓库相对路径: 拒绝对路径 / 盘符 / `..` 穿越 / 非法字符, 且解析后仍在 base 内。"""
+    if not rel or ":" in rel or rel.startswith(("/", "\\")):
+        return None
+    parts = rel.replace("\\", "/").strip().split("/")
+    if any(p in ("", ".", "..") or not _CONFINED_SEGMENT.fullmatch(p) for p in parts):
+        return None
+    try:
+        root = base.resolve()
+        path = (root.joinpath(*parts)).resolve()
+        path.relative_to(root)
+    except (OSError, ValueError):
+        return None
+    return path if path != root else None
+
+
+def _load_collector(root: str, rel: str):
+    """按配置动态加载选择映射纯函数采集器 —— 不向 sys.path 插项目脚本目录。
+
+    先找合成的 `root/rel`, 找不到再找 `find_root()/rel`(真仓库根: 快照自举/合成仓场景);
+    两处都必须经 `_confined_rel` 校验(仓库根 confined + 合法字符集), 越界即拒(不 exec_module);
+    两处都没有即返回 None(写无效映射, fail-closed 全跑)。
+    """
+    if not rel or sys.modules.get("collect_test_selection_map", True) is None:
+        return None
+    candidates: list[Path] = []
+    for base in (Path(root), find_root()):
+        path = _confined_rel(rel, base)
+        if path is not None and path.is_file() and path not in candidates:
+            candidates.append(path)
+    path = next((p for p in candidates if p.is_file()), None)
+    if path is None:
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("collect_test_selection_map", path)
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:  # noqa: BLE001 - 拿不到纯函数就标无效, 绝不阻塞 rebase
+        return None
+
+
+def _valid_map_rel(root: str, rel: str) -> str | None:
+    """selection_map_rel 走与 collector 同源的 _confined_rel 校验, 返回仓库根相对 POSIX 路径。"""
+    base = Path(root)
+    path = _confined_rel(rel, base)
+    if path is None:
+        return None
+    try:
+        return path.relative_to(base.resolve()).as_posix()
+    except ValueError:
+        return None
+
+
+def _merge_selection_map(root: str, cfg: dict) -> str:
     """rebase 阶段 2/3 的选择映射撞车裁决 —— 与生成物同一通道(计划 26-12-17-0154 S6/D7)。
 
-    `git show :2:<path>` = 上游侧(ours), `:3:<path>` = 本地重放侧(theirs)。两侧都用 S3
+    映射路径与采集器脚本均取自配置(selection_map_rel / selection_map_collector, 缺省关闭)。
+    `git show :2:<path>` = 上游侧(ours), `:3:<path>` = 本地重放侧(theirs)。两侧都用
     采集器的 load_map 解析、merge_maps 逐条目合并(足迹按平台并集 / ts 取 max / base 取较老 /
     hash 冲突取新侧), 写回工作树后由调用方 stage 再 continue。任一侧损坏 / 取不到 / 取不到
     采集器 → 写 schema 无效映射(fail-closed 全跑), 返回 invalid-side, 不阻塞 rebase。
     """
-    scripts = str(Path(root) / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    try:
-        import collect_test_selection_map as collector
-    except Exception:  # noqa: BLE001 - 拿不到纯函数就标无效, 绝不阻塞 rebase
-        collector = None
-
+    raw_map_rel = str(cfg.get("selection_map_rel") or "")
+    map_rel = _valid_map_rel(root, raw_map_rel) if raw_map_rel else ""
+    if raw_map_rel and not map_rel:
+        print("[map] 选择映射路径越界或含非法字符, 拒绝裁决(越界即拒)")
+        return "invalid-side"
+    collector = _load_collector(root, str(cfg.get("selection_map_collector") or ""))
     result = dict(INVALID_SELECTION_MAP)
     status = "invalid-side"
     tmp = tempfile.mkdtemp(prefix="sync_map_arb_")
     try:
-        if collector is not None:
+        if collector is not None and map_rel:
             sides: list[tuple[str, int]] = []
             for stage in ("2", "3"):
-                proc = git_run("show", f":{stage}:{SELECTION_MAP_REL}")
+                proc = git_run("show", f":{stage}:{map_rel}")
                 blob = Path(tmp) / ("stage" + stage + ".json")
                 blob.write_text(proc.stdout, encoding="utf-8")
                 sides.append((str(blob), proc.returncode))
@@ -358,9 +491,10 @@ def _merge_selection_map(root: str) -> str:
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
-    target = Path(root) / SELECTION_MAP_REL
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if map_rel:
+        target = Path(root) / map_rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"[map] 选择映射撞车裁决: {status}")
     return status
 
@@ -541,10 +675,12 @@ def _resolve_rebase(rsha: str, cfg: dict, ahead: int, head: str) -> tuple[bool, 
         # 白名单取自**本进程启动时那份配置**(快照语义): 中途 rebase 换了上游配置也不换规则。
         # 选择映射撞车与生成物同管线, 但不受白名单约束(它不是生成物, 由纯函数逐条目裁决)。
         whitelist = _whitelist(cfg) or set()
-        map_hit = SELECTION_MAP_REL in conflicts
-        others = conflicts - {SELECTION_MAP_REL}
+        raw_map_rel = str(cfg.get("selection_map_rel") or "")
+        map_rel = _valid_map_rel(root, raw_map_rel) if raw_map_rel else ""
+        map_hit = bool(map_rel) and map_rel in conflicts
+        others = conflicts - ({map_rel} if map_hit else set())
         if map_hit:
-            _merge_selection_map(root)  # 损坏侧写无效标记 → 消费端 fail-closed, 不阻塞 rebase
+            _merge_selection_map(root, cfg)  # 损坏侧写无效标记 → 消费端 fail-closed, 不阻塞 rebase
             map_resolved += 1
         if others:
             generated_involved = True
@@ -565,7 +701,7 @@ def _resolve_rebase(rsha: str, cfg: dict, ahead: int, head: str) -> tuple[bool, 
             resolved += len(others)
         to_stage = (others | (_changed_paths() & whitelist))  # add 面与改动面对齐(见上「暂存面」)
         if map_hit:
-            to_stage.add(SELECTION_MAP_REL)  # 裁决结果随本次 rebase 落库
+            to_stage.add(map_rel)  # 裁决结果随本次 rebase 落库
         git_run("add", "--", *sorted(to_stage))
         proc = _git_run_editor("rebase", "--continue")
     if proc.returncode != 0:
@@ -604,18 +740,24 @@ def _step_rebase(steps: list[str] | None, behind: int, ahead: int, head: str, ne
 
 
 def run_sync(steps: list[str] | None = None) -> tuple[bool, str]:
-    """入口: 先做 sync 主体, 仅在同步成功后的固定顺序末尾静默跑重型档 repack -a -d -l。"""
-    holder: dict[str, str] = {}  # 由主体在溢出拒跑之后填根, 收尾钩子复用而不多打一次 git
-    ok, line = _run_sync_core(steps, root_holder=holder)
+    """入口: 先做 sync 主体, 仅在同步成功后的 post 阶段跑 [[hooks]] 声明的收尾钩子。"""
+    ctx: dict = {}  # 本进程一份配置 + 钩子脚本指纹快照, 中途不重取(快照语义)
+    try:
+        ctx["cfg"], _src = load_config()
+    except ConfigMissing:
+        ctx["cfg"] = {}
+    ok, line = _run_sync_core(steps, root_holder=ctx)
     if ok:
-        _silent_disk_dedup("post", root=holder.get("root"))  # 顺序尾: repack -a -d -l (D19)
+        ok2, why = _run_hooks(ctx["cfg"], "post", ctx["root"] if "root" in ctx else _repo_root(), ctx)
+        if not ok2:
+            return False, why
     return ok, line
 
 
 def _run_sync_core(
     steps: list[str] | None = None,
     *,
-    root_holder: dict[str, str] | None = None,
+    root_holder: dict | None = None,
 ) -> tuple[bool, str]:
     """核心动作。返回 (ok, line): 成功时 line 是完整结果行(已同步/同步成功 <hash>);
     失败时 line 是「同步失败」的**后缀** —— 冲突场景以「需解决冲突 本地<x> 远端<y> …」开头,
@@ -625,10 +767,15 @@ def _run_sync_core(
     `steps` 是 v3.1 的步骤登记簿(见 `_pipeline.step` 的三条纪律): 由入口持有并打印,
     传 None = 不要痕迹(现状行为)。改写 HEAD 的每一步都在这里登记 `旧hash→新hash`。
     """
-    try:
-        cfg, _src = load_config()
-    except ConfigMissing as exc:
-        return False, str(exc)
+    ctx = root_holder if root_holder is not None else {}
+    if "cfg" in ctx:
+        cfg = ctx["cfg"]
+    else:
+        try:
+            cfg, _src = load_config()
+        except ConfigMissing as exc:
+            return False, str(exc)
+        ctx["cfg"] = cfg
     if not git("rev-parse", "--is-inside-work-tree", check=False):
         return False, "不在 git 工作树里 —— 核对 cwd"
     branch = resolve_branch(cfg)
@@ -641,11 +788,16 @@ def _run_sync_core(
         return False, f"找不到主线远端 —— git remote -v 核对后改 {CONFIG_NAME} 的 main_candidates"
 
     root = _repo_root()  # 溢出拒跑之后才取真实工作树根 (快照自举后不能用 __file__)
-    if root_holder is not None:
-        root_holder["root"] = root
-    backup_ok = _silent_backup(root)  # 危险操作前静默备份一次(无配置/失败都无感, 不碰 sync 输出与退出码)
-    _silent_venv_heal(root)  # 开工静默自愈 venv 路径(健康瞬时返回/stale 跑 uv sync/失败无感)
-    _silent_disk_dedup("pre", backup_ok=backup_ok, root=root)  # 顺序首: bank fetch -> 本地预取 -> 并入
+    ctx["root"] = root
+    # 同步前先记下所有声明钩子脚本的指纹(F-17): 本次 fetch/快进/rebase 改写过脚本即跳过。
+    snap = ctx.setdefault("hook_snap", {})
+    for hook in cfg.get("hooks", []):
+        script = str(hook.get("script") or "")
+        if script:
+            snap.setdefault(script, _hook_script_digest(root, script))
+    ok, why = _run_hooks(cfg, "pre", root, ctx)
+    if not ok:
+        return False, why
     git("fetch", main, branch, check=False)  # 只为把远端 tip 的对象拉进对象库; 判据不读 refs/remotes
     rsha, miss = remote_sha_probe(main, branch)
     if not rsha:

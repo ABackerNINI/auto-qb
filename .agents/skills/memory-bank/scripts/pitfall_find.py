@@ -49,24 +49,16 @@ MISSES_NAME = "_misses.jsonl"
 # Same prefix as the index db override (`pitfall_index.DB_ENV_VAR`).
 MISSES_ENV_VAR = "AQ_PITFALL_MISSES"
 
-# One-line scope per class, mirroring pitfalls/_about.md "七个类 (按动作选)". It is kept here
-# because `kb.find --classes` is meant to replace the _about.md hop; the class enum itself is
-# still the single point in pitfall_store.CLASSES.
-CLASS_SCOPES: dict[str, str] = {
-    "backend": "改 qB 交互 / 数据层 / 主循环 / 规则 / 平台相关代码",
-    "docs": "文档与代码不一致 / 看到未完成标记",
-    "git": "要跑 git 命令 / 落后主线 / 提交推送 / 改名后查引用",
-    "kb": "改知识库 / 立档 / 会话协议 / 请求边界",
-    "ops": "碰生产文件 / 运行时数据 / 环境与磁盘",
-    "testing": "写测试 / 跑全量 / 冒烟 / 仿真 / 断言与红验",
-    "web-ui": "改前端模板 / CSS / 列设置 / 视图回传 / 刷新节奏",
-}
+# One-line scope per class, mirroring pitfalls/_about.md "七个类 (按动作选)". `kb.find --classes`
+# replaces the _about.md hop; scopes and the class enum come from the single config reader
+# `_common.load_pitfall_classes()` (fallback to the built-in 7 classes with a hint).
+CLASS_SCOPES: dict[str, str] = _common.CLASS_SCOPES
 
 
 def class_overview(stats: dict) -> str:
-    """Render the 7 classes with counts and a one-line scope; total is derived from stats."""
+    """Render the configured classes with counts and a one-line scope; total is derived from stats."""
     classes = stats["classes"]
-    lines = [f"kb.find: 7 类，条目合计 {stats['total']}:"]
+    lines = [f"kb.find: {len(ps.CLASSES)} 类，条目合计 {stats['total']}:"]
     for name in ps.CLASSES:
         lines.append(f"  {name:<8} {classes.get(name, 0):>4}  {CLASS_SCOPES.get(name, '')}")
     return "\n".join(lines)

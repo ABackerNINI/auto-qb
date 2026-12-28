@@ -71,11 +71,13 @@ from review_content import (  # noqa: E402
     DEST_CLOSE,
     DEST_REREVIEW,
     DEST_SELFCHECK,
+    BOOKKEEPING_PREFIXES,
     FACTS_COLLECTED,
+    REVIEW_CFG,
     SNAPSHOT_CACHE_PREFIX,
     _counted,
     dispatch_faces,
-    generated_paths,
+    gate_rules,
     resolve_after_fix,
     sensitive_batch,
 )
@@ -109,7 +111,9 @@ KINDS = ("review", "rereview")  # 定点核验(kind=verify)已并入复评: 首�
 PROBE_STATES = ("remote", "local", "offline")
 DEFAULT_FACES = ("正确性", )  # 单面缺省; 分面档由调用方显式 --faces 正确性,安全
 PASS_STATES = ("pass", "unverified")  # counts 闸同款: anomaly 不在此列
-PLAN_REL = "memory-bank/plans/26-11-29-0639-plan-dev-review-handoff-mech.html"
+# 2c: 计划指针与项目路径单点在 lane.toml [review], 代码只读配置键
+PLAN_REL = REVIEW_CFG["plan_rel"]
+ARCHIVE_REL = REVIEW_CFG["archive_rel"]
 DISPATCH_REL = ".agents/skills/code-review/scripts/review_dispatch.py"
 PINS_OPEN = "<!-- DISPATCH-PINS -->"
 PINS_CLOSE = "<!-- /DISPATCH-PINS -->"
@@ -297,22 +301,21 @@ def _blob_hash(root: Path, path: str) -> str:
     return proc.stdout.decode("ascii", "replace").strip() or "-"
 
 
-def _is_reviewable(path: str, gen: set[str]) -> bool:
-    return not path.startswith(SNAPSHOT_CACHE_PREFIX) and _counted(path, gen)
+def _is_reviewable(path: str) -> bool:
+    return not path.startswith(SNAPSHOT_CACHE_PREFIX) and _counted(path)
 
 
-def _status_rows(root: Path, entries: list[tuple[str, str]], gen: set[str]) -> list[tuple[str, str, str]]:
+def _status_rows(root: Path, entries: list[tuple[str, str]]) -> list[tuple[str, str, str]]:
     """(指纹, R|B, 路径); R=可评面(条件3), B=记账/生成物面(放行但打印)。"""
     rows = []
     for _code, path in sorted(entries, key=lambda e: e[1]):
-        mark = "R" if _is_reviewable(path, gen) else "B"
+        mark = "R" if _is_reviewable(path) else "B"
         rows.append((_blob_hash(root, path), mark, path))
     return rows
 
 
 def _status_text(root: Path, anchor12: str, run_no: int, entries: list[tuple[str, str]]) -> str:
-    gen = generated_paths(root)
-    rows = _status_rows(root, entries, gen)
+    rows = _status_rows(root, entries)
     lines = [
         f"# 派遣时点工作树基线 {anchor12}/r{run_no} (mtime {_now()})",
         "# 格式: <blob 指纹|->  <R|B>  <path>   R=可评面(条件3), B=记账/生成物面(放行但打印)",
@@ -339,8 +342,7 @@ def _parse_status_text(text: str) -> dict[str, tuple[str, str]]:
 
 
 def _current_status(root: Path) -> dict[str, tuple[str, str]]:
-    gen = generated_paths(root)
-    return {path: (mark, digest) for digest, mark, path in _status_rows(root, _status_entries(root), gen)}
+    return {path: (mark, digest) for digest, mark, path in _status_rows(root, _status_entries(root))}
 
 
 def _cache_entries(root: Path, anchor12: str, run_no: int) -> list[tuple[str, str]]:
@@ -471,13 +473,13 @@ def _faces_of(pins: dict[str, str]) -> list[str]:
     return [face for face in (pins.get("FACES") or "").split(",") if face]
 
 
-def _reviewable_files(root: Path, base_rev: str, entries: list[tuple[str, str]], gen: set[str]) -> list[str]:
+def _reviewable_files(root: Path, base_rev: str, entries: list[tuple[str, str]]) -> list[str]:
     """可评文件 = base->工作树的已跟踪改动 + 未跟踪文件, 经排除面过滤。"""
     out = _dec(_git_ok(root, "diff", "--name-only", "--no-renames", base_rev))
     paths = {p for p in out.splitlines() if p.strip()}
     for _code, path in entries:
         paths.add(path)
-    return sorted(p for p in paths if _is_reviewable(p, gen))
+    return sorted(p for p in paths if _is_reviewable(p))
 
 
 def _sensitive_hits(root: Path, base_rev: str, files: list[str], untracked: set[str],
@@ -518,10 +520,13 @@ def _dispatch_text(
     files: list[str],
     sensitive: list[str],
     red: list[str],
-    generated: list[str],
     total_lines: int = 0,
     seam: bool = False,
 ) -> str:
+    # 红线文案从闸门配置读(lane.toml [review].gate_config), 代码不内嵌项目红线路径
+    global_reds, _global_warns = gate_rules(root, quiet=True)
+    red_global_text = " / ".join(global_reds) if global_reds else "闸门配置 red_lines"
+    bookkeeping_text = " · ".join(p for p in BOOKKEEPING_PREFIXES if p != SNAPSHOT_CACHE_PREFIX)
     run_key = f"r{run_no}"
     pins = {
         "RUN": run_key,
@@ -565,7 +570,7 @@ def _dispatch_text(
         f"- 读哪些: 上方「可评文件清单」{len(files)} 个文件, 每个评审者读整批(不按文件组切段)。",
         f"- 读多少: 本批实算 {total_lines} 行; 超限只多派评审者, 不切段(D3)。",
         "- 不读什么: 「不报清单」里的记账类/生成物、.review-cache/、control/ 控制面、台账与旧轮 findings; "
-        "红线文件(config.yml / auto-qb-data/)只认路径不读内容(出现即停)。",
+        f"红线文件({red_global_text})只认路径不读内容(出现即停)。",
         f"- 取法: `git -c core.quotepath=off diff {base_rev} -- <path>`(工作树改动不在提交里, 不用 git show)。",
         "",
         "## 加固类约定(计划 26-12-13-1355 D12)",
@@ -577,7 +582,7 @@ def _dispatch_text(
         *_bullets(sensitive),
         "### 红线(出现即停, 不要改)",
         *_bullets(red),
-        "- 红线全局清单: config.yml / auto-qb-data/ 及提交闸门配置里的 red_lines(出现即停)。",
+        f"- 红线全局清单(提交闸门 red_lines): {red_global_text}(出现即停)。",
         "",
         "## git diff 取法",
         f"- 全批: `git -c core.quotepath=off diff {base_rev} -- .`",
@@ -585,17 +590,14 @@ def _dispatch_text(
         "- 只看改动行: 加 `--unified=3`; 不要用 `git show` 代替(工作树改动不在提交里)。",
         "",
         "## 不报清单(已排除)",
-        "- 记账类与生成物(不计行、不进可评清单): "
-        "memory-bank/tasks/ · memory-bank/active-context/ · memory-bank/testing/*baselines/ · "
-        "memory-bank/reports/attachments/legacy-review4/ · .review-cache/。",
-        *_bullets([f"生成物: {p}" for p in generated], empty="生成物清单: 无(本仓库无 gen_all 清单)"),
+        f"- 记账类与生成物(不计行、不进可评清单): {bookkeeping_text} · `_index*.md` 兜底。",
         "- 本批台账与旧轮 findings 不重报; 只报本次改动引入的问题(加固类除外, 见上)。",
         "",
         "## findings schema(数组; 零发现交 `[]`)",
         "```json",
         "[",
         "  {",
-        '    "file": "src/auto_qb/x.py",',
+        '    "file": "src/example/x.py",',
         '    "line": 42,',
         '    "quote": "单行内连续引文(>=4 字符, 与源码逐字一致)",',
         '    "severity": "blocker|major|minor|nit",',
@@ -621,7 +623,7 @@ def _dispatch_text(
         ]
     lines += [
         "## 指路四件",
-        f"- 档案: `memory-bank/`(本批评审记录与交接单在此, 按目录内索引找)",
+        f"- 档案: `{ARCHIVE_REL}`(本批评审记录与交接单在此, 按目录内索引找)",
         f"- 计划: `{PLAN_REL}`",
         f"- 涉改模块: 见上方「可评文件清单」({len(files)} 个文件)",
         f"- 敏感面: 见上方「敏感面与红线」({len(sensitive)} 处命中)",
@@ -865,12 +867,10 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     run_key = f"r{run_no}"
 
     entries = _status_entries(root)
-    gen = generated_paths(root)
-    files = _reviewable_files(root, base_rev, entries, gen)
+    files = _reviewable_files(root, base_rev, entries)
     red_lines, _warn_lines = _load_gate_lines(root)
     untracked = {path for code, path in entries if code == "??"}
     sensitive, red = _sensitive_hits(root, base_rev, files, untracked, red_lines)
-    generated = sorted(gen)
 
     anchor, _ = _snapshot_meta(root, anchor12)
     ledger = _load_ledger(ledger_path, create=True, anchor=anchor, base_hash=base_hash)
@@ -906,7 +906,6 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         files,
         sensitive,
         red,
-        generated,
         total_lines=total,
         seam=seam,
     )
@@ -1453,7 +1452,7 @@ def main(argv: list[str] | None = None) -> int:
     p_dispatch.add_argument("--batch", help="显式批键(anchor 前 12 位或唯一前缀)")
     p_dispatch.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
     p_dispatch.add_argument(
-        "--no-fmt", action="store_true", help="跳过自带 pack 前的 dev.fmt(诊断用; 默认格式化本批 src/、tests/ 可评 py)"
+        "--no-fmt", action="store_true", help="跳过自带 pack 前的格式化任务(诊断用; 默认格式化 [review].fmt_scope 下可评 py)"
     )
     p_dispatch.add_argument("--seam", action="store_true", help="收口批接缝终审旗标(D13): 派遣单加接缝终审段")
 

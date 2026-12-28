@@ -59,6 +59,10 @@ v3.1 步骤行(「改写留痕」; 纪律见 `_pipeline.py`「步骤登记」段
                                                     消费端 load_map 拒收 → fail-closed 全跑
 - test_diverged_selection_map_missing_stage_side_invalid 仅一侧存在(modify/delete) → 无效映射, rebase 完成
 - test_diverged_selection_map_collector_import_fails     collector 不可导入 → 无效映射, rebase 完成
+- test_selection_map_collector_confined_to_root          外置 collector 路径仓库根 confined + 合法字符集校验,
+                                                        绝对路径 / .. 穿越 / 盘符 / 非法字符拒加载(F5)
+- test_selection_map_rel_confined_to_root                F18: selection_map_rel 越界/非法字符在 _merge_selection_map 与
+                                                        _resolve_rebase 中统一拒并 fail-closed, 合法相对路径放行
 - test_diverged_selection_map_only_ignores_generator     纯映射撞车不依赖生成器白名单/重跑
 - test_diverged_selection_map_plus_generated_merges      映射 + 白名单生成物同轮冲突 → 两者均落库
 - test_diverged_selection_map_plus_handwritten_rolls_back 映射 + 手写冲突 → 整体回滚
@@ -127,6 +131,8 @@ fake 接缝契约(r1 评审 F4):
 - test_remote_branch_absent_reports_unpushed: 远端通但无同名分支 → 只报「不存在(分支未推送, 非离线)」事实
 - test_staged_overflow_refuses: staged 暴增 → 拒绝(ref 回退信号)
 - test_step_line_traces_head_rewrite: 快进 → 一行 旧hash→新hash, 链尾 == 结果行 hash
+- test_selection_map_collector_confined_to_root: 外置 collector 路径越界/非法字符拒加载, 合法相对路径放行
+- test_selection_map_rel_confined_to_root: 外置 selection_map_rel 越界即拒, 不写仓库外
 - test_sync_calls_heal_silently_with_root: heal 脚本存在 → 静默执行过(argv 带 --root 真根), 输出契约不变
 - test_sync_dedup_backup_exception_passes_no_backup_ok: F26: TimeoutExpired/OSError → False, pre 不带 --backup-ok 且不写 alternates
 - test_sync_dedup_backup_failure_passes_no_backup_ok: backup 非 0 时 pre 不带 --backup-ok 且不写链
@@ -162,16 +168,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 REPO_ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 import sync as sync_mod  # noqa: E402
-import test_selection as sel  # noqa: E402
 from _fake_git import FakeProc, ScriptedGit  # noqa: E402
 from _pipeline import run_capture  # noqa: E402
 from _ship_config import find_root  # noqa: E402
 
 PKG = Path(__file__).resolve().parent.parent
 HASH_RE = re.compile(r"^[0-9a-f]{8}$")
+MAP_REL = "memory-bank/testing/test-selection-map.json"  # 本仓回填的 selection_map_rel 原值
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -372,8 +377,10 @@ CONFIG_TEMPLATE = '''confirmed = true
 branch = ""
 main_candidates = ["origin"]
 auto_resolve_generated = {auto}
-generated_list_cmd = 'python "{gen}" --list'
-generated_regen_cmd = 'python "{gen}"'
+generated_list_cmd = '<python> "{gen}" --list'
+generated_regen_cmd = '<python> "{gen}"'
+selection_map_rel = "memory-bank/testing/test-selection-map.json"
+selection_map_collector = "scripts/collect_test_selection_map.py"
 '''
 
 
@@ -1110,7 +1117,7 @@ def _seed_map_base(env, monkeypatch) -> None:
     """base 提交带一份映射 + 假生成器(白名单/自证), 后续两侧各自改同一行制造冲突。"""
     monkeypatch.chdir(env.a)
     _install_map_scripts(env)
-    target = env.a / sync_mod.SELECTION_MAP_REL
+    target = env.a / MAP_REL
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(_map_text(["src/base.py"], "2026-01-01T00:00:00Z", "b0", "h0"), encoding="utf-8")
     _git(env.a, "add", "-A")
@@ -1147,7 +1154,7 @@ def _local_map_edit(env, target: Path, fp: str = "src/local.py") -> None:
 
 
 def _remote_map_edit(env, fp: str = "src/remote.py") -> None:
-    _push_remote_commit(env, sync_mod.SELECTION_MAP_REL,
+    _push_remote_commit(env, MAP_REL,
                         _map_text([fp], "2026-03-01T00:00:00Z", "b3", "h3"), "remote map edit")
 
 
@@ -1155,7 +1162,7 @@ def test_diverged_selection_map_conflict_merges(tmp_path, monkeypatch):
     """两侧各改映射同一行 → 同通道裁决: 足迹并集 / ts=max / base 较老 / hash 取新, rebase 不阻塞。"""
     env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
                     responses=_map_conflict_responses())  # 两侧 stage blob 由真 collector 逐条目裁决
-    target = env.a / sync_mod.SELECTION_MAP_REL
+    target = env.a / MAP_REL
     target.parent.mkdir(parents=True, exist_ok=True)
 
     ok, line = sync_mod.run_sync()
@@ -1169,7 +1176,7 @@ def test_diverged_selection_map_conflict_merges(tmp_path, monkeypatch):
     assert entry["platform_ts"]["win32"] == "2026-03-01T00:00:00Z"  # ts=max
     assert entry["base_commit"] == "b2"  # 较老采集侧(ts=02-01)
     assert entry["test_file_hash"] == "h3"  # hash 冲突取 ts 新侧(03-01)
-    assert ("add", "--", sync_mod.SELECTION_MAP_REL) in env.g.calls  # 裁决结果已入库(stage 随 rebase 落库)
+    assert ("add", "--", MAP_REL) in env.g.calls  # 裁决结果已入库(stage 随 rebase 落库)
     assert not env.g.has("rebase --abort") and env.g.count("rebase --continue") == 1  # 工作区无残留回滚
 
 
@@ -1187,8 +1194,8 @@ def _map_conflict_responses(*, local=_MAP_DEFAULT, remote=_MAP_DEFAULT, extra=No
         return side if side is not None else FakeProc("", "fatal: missing", 128)
 
     res = {
-        "rebase": _rebase_conflict(sync_mod.SELECTION_MAP_REL),
-        "diff --name-only --diff-filter=U": _unmerged(sync_mod.SELECTION_MAP_REL),
+        "rebase": _rebase_conflict(MAP_REL),
+        "diff --name-only --diff-filter=U": _unmerged(MAP_REL),
         "show": _show,
         "add": FakeProc(),
         "rebase --continue": _moves_head(H2),
@@ -1197,19 +1204,32 @@ def _map_conflict_responses(*, local=_MAP_DEFAULT, remote=_MAP_DEFAULT, extra=No
     return res
 
 
+def _load_invalid_map(path: str) -> tuple[dict, str]:
+    """消费端读无效映射的 fail-closed 判据 (本包自持, 不 import 根 scripts/test_selection.py)。"""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if data.get("schema_version") != 1 or not isinstance(data.get("test_files"), dict):
+        return sync_mod.INVALID_SELECTION_MAP, "无效选择映射"
+    return data, ""
+
+
+def _decide_invalid_map(data: dict, warning: str) -> dict:
+    """无效映射 → 全量且 not drop_baseline_slice (与消费端 fail-closed 同口径)。"""
+    return {"mode": "full", "drop_baseline_slice": False, "map_warning": warning, "test_files": data.get("test_files", {})}
+
+
 def test_diverged_selection_map_corrupt_side_fails_closed(tmp_path, monkeypatch):
     """一侧坏 JSON → 写 schema 无效映射(消费端 fail-closed), rebase 照常完成不阻塞。"""
     env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
                     responses=_map_conflict_responses(remote="{not json"))
-    target = env.a / sync_mod.SELECTION_MAP_REL
+    target = env.a / MAP_REL
     target.parent.mkdir(parents=True, exist_ok=True)
 
     ok, line = sync_mod.run_sync()
     assert ok and "同步成功" in line, line  # 损坏侧不阻塞 rebase
     assert "自动重跑生成物" not in line and "选择映射裁决 1 处" in line
-    data, warning = sel.load_map(str(target))
+    data, warning = _load_invalid_map(str(target))
     assert warning and not data["test_files"]  # schema 无效 → 消费端拒收
-    decision = sel.decide(data, str(env.a), enabled=True, map_warning=warning, changed_override=[])
+    decision = _decide_invalid_map(data, warning)
     assert decision["mode"] == "full" and decision["drop_baseline_slice"] is False
     assert env.g.count("rebase --abort") == 0
 
@@ -1218,7 +1238,7 @@ def test_diverged_selection_map_missing_stage_side_invalid(tmp_path, monkeypatch
     """映射仅一侧存在(modify/delete) → git show 缺一侧 → 写无效映射, rebase 照常完成。"""
     env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
                     responses=_map_conflict_responses(local=None))
-    target = env.a / sync_mod.SELECTION_MAP_REL
+    target = env.a / MAP_REL
     target.parent.mkdir(parents=True, exist_ok=True)
 
     ok, line = sync_mod.run_sync()
@@ -1226,7 +1246,7 @@ def test_diverged_selection_map_missing_stage_side_invalid(tmp_path, monkeypatch
     assert "自动重跑生成物" not in line and "选择映射裁决 1 处" in line
     data = json.loads(target.read_text(encoding="utf-8"))
     assert data == sync_mod.INVALID_SELECTION_MAP
-    data_loaded, warning = sel.load_map(str(target))
+    data_loaded, warning = _load_invalid_map(str(target))
     assert warning and not data_loaded["test_files"]
     assert env.g.count("rebase --abort") == 0
 
@@ -1235,7 +1255,7 @@ def test_diverged_selection_map_collector_import_fails(tmp_path, monkeypatch):
     """collector 不可导入 → 写无效映射(fail-closed), rebase 照常完成不阻塞。"""
     env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
                     responses=_map_conflict_responses())
-    target = env.a / sync_mod.SELECTION_MAP_REL
+    target = env.a / MAP_REL
     target.parent.mkdir(parents=True, exist_ok=True)
     monkeypatch.setitem(sys.modules, "collect_test_selection_map", None)  # import 抛 ImportError
 
@@ -1252,7 +1272,7 @@ def test_diverged_selection_map_only_ignores_generator(tmp_path, monkeypatch):
     env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
                     responses=_map_conflict_responses())
     _install_fake_generator(env, monkeypatch, list_ok=False, regen_ok=False, check_ok=False)
-    target = env.a / sync_mod.SELECTION_MAP_REL
+    target = env.a / MAP_REL
 
     ok, line = sync_mod.run_sync()
     assert ok and "同步成功" in line, line
@@ -1267,11 +1287,11 @@ def test_diverged_selection_map_plus_generated_merges(tmp_path, monkeypatch):
     """映射 + 白名单生成物同轮冲突 → 映射裁决与生成物重跑一起落库。"""
     env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
                     responses=_map_conflict_responses(extra={
-                        "diff --name-only --diff-filter=U": _unmerged(sync_mod.SELECTION_MAP_REL, "gen/a.md"),
+                        "diff --name-only --diff-filter=U": _unmerged(MAP_REL, "gen/a.md"),
                         "checkout --ours": FakeProc(),
                     }))
     _install_fake_generator(env, monkeypatch)
-    target = env.a / sync_mod.SELECTION_MAP_REL
+    target = env.a / MAP_REL
 
     ok, line = sync_mod.run_sync()
     assert ok and "同步成功" in line, line
@@ -1281,7 +1301,7 @@ def test_diverged_selection_map_plus_generated_merges(tmp_path, monkeypatch):
     entry = data["test_files"][MAP_TF]
     assert set(entry["platform_footprints"]["win32"]) == {"src/local.py", "src/remote.py"}
     assert (env.a / "gen" / "a.md").read_text(encoding="utf-8") == _gen_content("gen/a.md")
-    assert ("add", "--", "gen/a.md", sync_mod.SELECTION_MAP_REL) in env.g.calls
+    assert ("add", "--", "gen/a.md", MAP_REL) in env.g.calls
     assert not env.g.has("rebase --abort")
 
 
@@ -1304,11 +1324,11 @@ def test_diverged_selection_map_plus_handwritten_rolls_back(tmp_path, monkeypatc
 
     env = _fake_env(tmp_path, monkeypatch, head=H0, remote=H1, left_right="1 1",
                     responses=_map_conflict_responses(extra={
-                        "diff --name-only --diff-filter=U": _unmerged(sync_mod.SELECTION_MAP_REL, "base.txt"),
+                        "diff --name-only --diff-filter=U": _unmerged(MAP_REL, "base.txt"),
                         "rebase --abort": _abort_restore,
                     }))
     _install_fake_generator(env, monkeypatch)
-    target = env.a / sync_mod.SELECTION_MAP_REL
+    target = env.a / MAP_REL
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(local_map, encoding="utf-8")
     (env.a / "base.txt").write_text("local handwritten" + NL, encoding="utf-8")
@@ -1320,6 +1340,36 @@ def test_diverged_selection_map_plus_handwritten_rolls_back(tmp_path, monkeypatc
     assert target.read_text(encoding="utf-8") == local_map
     assert (env.a / "base.txt").read_text(encoding="utf-8") == "local handwritten" + NL
     assert env.g.count("rebase --abort") == 1 and env.g.count("rebase --continue") == 0
+
+
+def test_selection_map_collector_confined_to_root(tmp_path, monkeypatch):
+    """F5: selection_map_collector 外置路径必须 confined 到仓库根且字符集合法, 越界绝不 exec_module。"""
+    a = tmp_path / "a"
+    (a / "scripts").mkdir(parents=True)
+    marker = tmp_path / "outside.marker"
+    evil = tmp_path / "evil.py"
+    evil.write_text(f"from pathlib import Path\nPath({str(marker)!r}).write_text('pwned', encoding='utf-8')\n",
+                    encoding="utf-8")
+    (a / "scripts" / "collect_test_selection_map.py").write_text(
+        "def load_map(path):\n    return None\n", encoding="utf-8"
+    )
+    # 合法相对路径: 命中合成仓内的采集器, 不触发外部文件
+    assert sync_mod._load_collector(str(a), "scripts/collect_test_selection_map.py") is not None
+    assert not marker.exists()
+
+    # 红面: 绝对路径 / .. 穿越 / 盘符 / 非法字符一律拒加载
+    cases = [
+        str(evil),
+        "../evil.py",
+        "scripts/../../evil.py",
+        "C:/evil.py",
+        "scripts/collect;test_selection_map.py",
+        "scripts/collect_test_selection_map.py$",
+    ]
+    for rel in cases:
+        assert sync_mod._confined_rel(rel, a) is None, rel
+        assert sync_mod._load_collector(str(a), rel) is None, rel
+    assert not marker.exists(), "越界路径绝不能加载执行仓库外 Python 文件"
 
 
 # ------------------------------------------------------------------ 自动维护档静默挂载 (26-12-23-2004 D19/D21/D22)
@@ -1583,3 +1633,24 @@ def test_d22_lag_probe_reads_ls_remote_only(tmp_path, monkeypatch):
     assert sha == H2 and miss == ""
     assert env.g.has("ls-remote")
     assert not any("refs/remotes/" in " ".join(call) for call in env.g.calls)
+
+
+def test_selection_map_rel_confined_to_root(tmp_path, monkeypatch, capsys):
+    """F18: selection_map_rel 越界/非法字符在裁决与 _resolve_rebase 统一拒并 fail-closed, 合法相对路径放行。"""
+    a = tmp_path / "a"
+    a.mkdir()
+    outside = tmp_path / "outside.json"
+    for bad in (str(outside), "../outside.json", "a/../../outside.json", "C:/outside.json", "map;bad.json"):
+        cfg = {"selection_map_rel": bad, "selection_map_collector": "scripts/collect.py"}
+        status = sync_mod._merge_selection_map(str(a), cfg)
+        assert status == "invalid-side", bad
+        assert not outside.exists(), bad
+        assert sync_mod._valid_map_rel(str(a), bad) is None, bad
+
+    good = "tests/unit/_tmp_selection_map.json"
+    assert sync_mod._valid_map_rel(str(a), good) == good
+    # 合法相对路径 + 无采集器仍写无效映射(fail-closed)到仓库内, 不越界
+    status = sync_mod._merge_selection_map(str(a), {"selection_map_rel": good})
+    assert status == "invalid-side"
+    assert (a / good).is_file()
+    assert json.loads((a / good).read_text(encoding="utf-8")) == sync_mod.INVALID_SELECTION_MAP

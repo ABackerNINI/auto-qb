@@ -13,12 +13,13 @@ pack 的评审规模/分档与 trailer `<N> 行`(闸门实算)恒同源。
 
 ## 可评路径判定(_counted)
 - 记账类: 结构由 check_doc_templates / check_status_drift / gen_active_recent 三道守卫管,
-  它们的内容不进评审面(否则每笔收尾都会被自己的记账逼出一轮评审);
+  它们的内容不进评审面(否则每笔收尾都会被自己的记账逼出一轮评审); 前缀清单单点在
+  lane.toml [review].bookkeeping_prefixes(2c 收进包配置, 代码零项目路径);
 - legacy-review4/ 整目录是 R4 存量评审的 findings/manifest/路线小结 = 被评代码的产物(0441 落点
   3/D3), 与 review.lane -- verify 的「树净仅该目录内允许落盘」同源; reports/attachments/ 其余件
   仍是事实性文档, 照旧计行;
-- 生成物: `gen_all.py --list` 的权威清单(generated_paths); 取不到时退回 `_index*.md` 兜底,
-  不静默失效成"索引重排也算改动"。
+- 生成物: 2b/2c 删除生成物清单死管线后仅保留 `_index*.md` 通用兜底(与提交闸门同口径),
+  不扩大成全豁免。
 
 ## 安全敏感面(sensitive_batch, 计划 26-12-13-1355 D11)
 路径词 / 新增行关键词 / 未跟踪文件全文三路输入都只对「代码或配置」路径生效(is_code_or_config: 扩展名
@@ -60,6 +61,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
@@ -68,21 +70,56 @@ from pathlib import Path
 # legacy-review4/ 整目录是 R4 存量评审的 findings/manifest/路线小结 = 被评代码的产物(0441 落点 3/D3),
 # 与 review.lane -- verify 的「树净仅该目录内允许落盘」同源; reports/attachments/ 其余件仍是事实性文档, 照旧计行。
 # real-baselines/ 真机复验切片与 baselines/ 同款记账(数字誊写 + 三态记账), 照旧计行只会给评审面加噪声
-# (26-11-21-0639); 增补后同步 commit.py 同源抄本 —— 改一处要改两处(26-11-07-0826 基线 D3/0201 R2 契约)。
+# (26-11-21-0639); 2c 起前缀副本单点在 lane.toml [review].bookkeeping_prefixes, 与提交闸门
+# bookkeeping_prefixes 同口径, 代码不再持有项目路径字面量(计划 26-12-28-0236)。
 # 修复循环增量快照缓存目录(review_snapshot.py): clone 本地机械缓存, 它自己的写入永不计入评审内容
 # —— 否则每轮 pack 写一条快照就把「下一轮增量」污染成非零(计划 26-11-29-0135)。
 SNAPSHOT_CACHE_PREFIX = ".review-cache/"
 
-BOOKKEEPING_PREFIXES = (
-    "memory-bank/tasks/",
-    "memory-bank/active-context/",
-    "memory-bank/testing/baselines/",
-    "memory-bank/testing/real-baselines/",
-    # 26-12-22-0138 D9: full 轮自动采集生成物(随正常提交入库), 不计评审行/不进基哈希
-    "memory-bank/testing/test-selection-map.json",
-    "memory-bank/reports/attachments/legacy-review4/",
-    SNAPSHOT_CACHE_PREFIX,
-)
+# 包配置单点(2c): lane.toml 与本模块同在包根下, 与 review_lane.LANE_CONFIG 同址;
+# 允许的跨包依赖在 [review] 显式声明(计划 §07 R-5), 缺失/坏 TOML 引导性报错, 不静默降级。
+LANE_CONFIG = Path(__file__).resolve().parent.parent / "lane.toml"
+
+
+def _load_review_cfg(path: Path = LANE_CONFIG) -> dict:
+    """读 lane.toml [review] 节; 缺文件/坏 TOML/缺节直接报引导性错(fail-closed)。"""
+    try:
+        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise RuntimeError(f"[FAIL] lane 配置读取失败: {path} ({exc}) —— TOML 语法自检见 lane.toml 头注") from exc
+    cfg = raw.get("review")
+    if not isinstance(cfg, dict):
+        raise RuntimeError(f"[FAIL] lane 配置缺 [review] 节: {path}")
+    return cfg
+
+
+REVIEW_CFG = _load_review_cfg()
+BOOKKEEPING_PREFIXES = (SNAPSHOT_CACHE_PREFIX, ) + tuple(REVIEW_CFG.get("bookkeeping_prefixes") or ())
+
+
+def gate_rules(root: Path, *, quiet: bool = False) -> tuple[list[str], list[str]]:
+    """红线/警告清单与提交闸门同源; 配置路径读 lane.toml [review].gate_config(代码无项目路径)。
+
+    读不到或解析失败给可见警告(quiet=True 时静默)并降级为空, 不静默当作全通过。
+    """
+    rel = str(REVIEW_CFG.get("gate_config") or "")
+    if not rel:
+        if not quiet:
+            print("[warn] [review].gate_config 未配置, 红线预警不可用(提交闸门不受影响)")
+        return [], []
+    path = root / rel
+    if not path.is_file():
+        if not quiet:
+            print(f"[warn] 读不到 {rel}, 红线预警不可用(提交闸门不受影响)")
+        return [], []
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        if not quiet:
+            print(f"[warn] {rel} 解析失败({exc}), 红线预警不可用(提交闸门不受影响)")
+        return [], []
+    return list(data.get("red_lines", [])), list(data.get("warn_lines", []))
+
 
 # 安全敏感面(计划 26-12-13-1355 D11): 路径标记词 / 新增行关键词 / 未跟踪文件全文三路输入, 只对「代码或
 # 配置」路径生效; 扫描单点 sensitive_batch, review.pack 预警面、提交闸门「不论行数必须评」面、review.dispatch
@@ -95,8 +132,8 @@ SENSITIVE_PATH_MARKERS = ("credential", "auth", "token", "secret", "password")
 # 「代码或配置」路径清单(扩展名写死, 小写比较): 按已跟踪文件的扩展名分布定(git ls-files, 2026-12-13:
 # html / md / yaml / py / json / js / mjs / css / hpp / toml / yml / jsx / ts / sh / cmd), 今天为零的常见代码
 # 与配置扩展名一并列入 —— 新增一类源码时不至于静默漏扫。md / txt / 图片不进敏感面。
-# 目录排除: memory-bank/(文档与记账, 大量路径带 token 的 html/yaml)、docs/、.review-cache/ 整目录不算代码
-# 或配置, 不看扩展名。tests/ 不设特例: 夹具数据按扩展名算配置(实测 498 笔里只多命中 1 笔, 不值一条子树
+# 目录排除: 文档与记账、docs/ 等前缀来自 lane.toml [review].non_code_prefixes, 加上通用缓存前缀
+# .review-cache/, 整目录不算代码或配置, 不看扩展名。tests/ 不设特例: 夹具数据按扩展名算配置(实测 498 笔里只多命中 1 笔, 不值一条子树
 # 特例; 方向也安全 —— 夹具里带凭据样内容时多一个评审者看一眼)。
 # 命中率实测(主线最近 498 笔单亲提交, 按提交自己的改动近似): 旧规则 172 笔(35%) -> 新规则 88 笔(18%)。
 CODE_EXTENSIONS = frozenset(
@@ -128,7 +165,7 @@ MEDIA_EXTENSIONS = frozenset(
 KEYSTORE_ONLY_EXTENSIONS = frozenset("pem p12 pfx jks keystore kdbx".split())
 # 按文件名识别(小写, 可带 .<后缀>): Dockerfile / Makefile / CMakeLists.txt 与 .env 系
 _FILENAME_MARKS = ("dockerfile", "makefile", "cmakelists.txt", ".env")
-NON_CODE_PREFIXES = ("memory-bank/", "docs/", SNAPSHOT_CACHE_PREFIX)
+NON_CODE_PREFIXES = (SNAPSHOT_CACHE_PREFIX, ) + tuple(REVIEW_CFG.get("non_code_prefixes") or ())
 SENSITIVE_SCAN_BYTE_LIMIT = 8 * 1024 * 1024  # 未跟踪文件全文扫描的单文件上限: 超出只扫前段, 不整块进内存
 _HUNK_HEAD_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
@@ -220,37 +257,19 @@ def _decode(path: bytes) -> str:
     return path.decode("utf-8", "replace")
 
 
-def generated_paths(root: Path) -> set[str]:
-    """生成物权威清单(`gen_all.py --list`); 取不到时退回 `_index` 兜底, 不静默失效成"索引重排也算改动"。"""
-    script = root / ".agents/skills/memory-bank/scripts/gen_all.py"
-    if script.exists():
-        proc = subprocess.run(
-            [sys.executable, str(script), "--list"],
-            cwd=str(root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace"
-        )
-        if proc.returncode == 0:
-            return {line.strip().replace("\\", "/") for line in proc.stdout.splitlines() if line.strip()}
-    return set()  # 兜底由 _is_generated 的 _index 规则承担
-
-
-def _is_generated(path: str, gen: set[str]) -> bool:
-    if path in gen:
-        return True
+def _is_generated(path: str) -> bool:
+    """2b/2c 删除生成物清单死管线后仅保留 `_index*.md` 通用兜底(与提交闸门同口径)。"""
     name = path.rsplit("/", 1)[-1]
     return name.startswith("_index") and name.endswith(".md")
 
 
-def _counted(path: str, gen: set[str]) -> bool:
-    if _is_generated(path, gen):
+def _counted(path: str) -> bool:
+    if _is_generated(path):
         return False
     return not any(path.startswith(p) for p in BOOKKEEPING_PREFIXES)
 
 
-def _reviewable_tracked_paths(root: Path, anchor: str, gen: set[str]) -> list[bytes]:
+def _reviewable_tracked_paths(root: Path, anchor: str) -> list[bytes]:
     """anchor -> 工作树的全部已跟踪变更路径(name-only --no-renames -z, 与闸门删+增口径一致),
     经 _counted 过滤后以原始字节返回(-z 保证含空格/非 ASCII 的路径逐字节还原)。
     --ignore-cr-at-eol: 行尾 CR 噪音不算改动 —— env 隔离把 core.autocrlf 掐成默认(不归一),
@@ -272,7 +291,7 @@ def _reviewable_tracked_paths(root: Path, anchor: str, gen: set[str]) -> list[by
             anchor,
         ],
     )
-    return [p for p in out.split(b"\x00") if p and _counted(_decode(p), gen)]
+    return [p for p in out.split(b"\x00") if p and _counted(_decode(p))]
 
 
 def _pathspec_chunks(paths: list[bytes]) -> list[list[bytes]]:
@@ -322,25 +341,24 @@ def _tracked_diff(root: Path, anchor: str, paths: list[bytes]) -> bytes:
     return b"".join(parts)
 
 
-def _untracked_reviewable(root: Path, gen: set[str]) -> list[bytes]:
+def _untracked_reviewable(root: Path) -> list[bytes]:
     """未跟踪可评文件, 按 path 排序(UTF-8 字节序, 与码点序一致, 跨机器稳定)。
     excludesFile 钉空值: repo/global 配置的额外忽略清单不得改写未跟踪集合(空值 = 未设, 实测可收)。"""
     out = _git_bytes(
         root,
         ["-c", "core.quotepath=off", "-c", "core.excludesFile=", "ls-files", "--others", "--exclude-standard", "-z"],
     )
-    return sorted(p for p in out.split(b"\x00") if p and _counted(_decode(p), gen))
+    return sorted(p for p in out.split(b"\x00") if p and _counted(_decode(p)))
 
 
 def batch_base_hash(root: Path, anchor: str) -> str:
     """「anchor -> 工作树」过滤后 diff 的基哈希: 规范文本(见模块头)取 sha256 前 12 hex。
 
-    「可评路径」判定用本模块 _counted/generated_paths —— 与提交闸门行数实算同一份实现,
+    「可评路径」判定用本模块 _counted —— 与提交闸门行数实算同一份实现,
     记账类/生成物变更不影响哈希(计划 26-11-08-1240 D6/R4)。
     """
-    gen = generated_paths(root)
-    parts: list[bytes] = [_tracked_diff(root, anchor, _reviewable_tracked_paths(root, anchor, gen))]
-    for path in _untracked_reviewable(root, gen):
+    parts: list[bytes] = [_tracked_diff(root, anchor, _reviewable_tracked_paths(root, anchor))]
+    for path in _untracked_reviewable(root):
         try:
             content = (root / os.fsdecode(path)).read_bytes()
         except OSError:
@@ -412,7 +430,6 @@ def anchor_commit(root: Path) -> str:
 
 def _count_numstat(root: Path,
                    git_args: list[str],
-                   gen: set[str],
                    total: int,
                    files: list[str],
                    quiet: bool = False) -> tuple[int, list[str]]:
@@ -431,7 +448,7 @@ def _count_numstat(root: Path,
         if len(parts) < 3:
             continue
         add, delete, path = parts[0], parts[1], parts[2].strip()
-        if not _counted(path, gen):
+        if not _counted(path):
             continue
         files.append(path)
         if add == "-" or delete == "-":  # 二进制
@@ -440,7 +457,7 @@ def _count_numstat(root: Path,
     return total, files
 
 
-def numstat_batch(root: Path, base: str, gen: set[str]) -> tuple[int, list[str]]:
+def numstat_batch(root: Path, base: str) -> tuple[int, list[str]]:
     """`base` 之后的主线提交逐笔 + 侧分支无 trailer 提交 + 工作树 的改动行数(增+删)与路径清单。
 
     为什么逐笔不整段树差: base..HEAD 之间含合并提交时(跨 clone 分支流合流的常态), 树差
@@ -462,16 +479,16 @@ def numstat_batch(root: Path, base: str, gen: set[str]) -> tuple[int, list[str]]
     seen = set(mainline)
     side = [s for s in _git_text(root, "rev-list", f"{base}..HEAD").split() if s not in seen]
     for sha in mainline:
-        total, files = _commit_numstat(root, sha, gen, total, files)
+        total, files = _commit_numstat(root, sha, total, files)
     for sha in side:
         body = _git_text(root, "log", "-1", "--format=%B", sha)
         if REVIEW_LINE_RE.search(body) or SKIP_LINE_RE.search(body):
             continue  # 侧分支自带 trailer = 已评, 不计入
-        total, files = _commit_numstat(root, sha, gen, total, files)
-    return _count_numstat(root, ["diff", "--numstat", "--no-renames", "HEAD"], gen, total, files)
+        total, files = _commit_numstat(root, sha, total, files)
+    return _count_numstat(root, ["diff", "--numstat", "--no-renames", "HEAD"], total, files)
 
 
-def _commit_numstat(root: Path, sha: str, gen: set[str], total: int, files: list[str]) -> tuple[int, list[str]]:
+def _commit_numstat(root: Path, sha: str, total: int, files: list[str]) -> tuple[int, list[str]]:
     """单笔提交的改动行数: 普通提交 = 与父母的差; 合并提交 = remerge(冲突解决面, 失败按 0 计)。"""
     parents = _git_text(root, "rev-list", "--parents", "-1", sha).split()
     if len(parents) > 2:  # 合并提交(sha + ≥2 父母)
@@ -479,14 +496,14 @@ def _commit_numstat(root: Path, sha: str, gen: set[str], total: int, files: list
     else:
         args = ["diff", "--numstat", "--no-renames", f"{sha}^", sha]
     try:
-        return _count_numstat(root, args, gen, total, files, quiet=len(parents) > 2)
+        return _count_numstat(root, args, total, files, quiet=len(parents) > 2)
     except SystemExit:
         if len(parents) > 2:
             return total, files  # remerge 失败的合并提交按 0 计(见 numstat_batch docstring)
         raise
 
 
-def untracked_batch(root: Path, gen: set[str]) -> tuple[int, list[str], dict[str, int]]:
+def untracked_batch(root: Path) -> tuple[int, list[str], dict[str, int]]:
     """未跟踪可评文件的行数实算: (总行数, 路径清单, 每文件行数)。
 
     前两个返回值是提交闸门的历史口径; 第三个供 review.pack 的文件清单展示(每文件
@@ -500,7 +517,7 @@ def untracked_batch(root: Path, gen: set[str]) -> tuple[int, list[str], dict[str
     )
     total, files, by_file = 0, [], {}
     for rel in (p.strip() for p in proc.splitlines()):
-        if not rel or not _counted(rel, gen):
+        if not rel or not _counted(rel):
             continue
         files.append(rel)
         try:
@@ -546,7 +563,7 @@ def _sensitive_path_word_scope(path: str) -> bool:
     之外的 token.dat / auth.bin, 文本形态 secrets.yaml.bak / passwords.csv / auth.log)连路径词都不判,
     0 行批因此走静默窗无 trailer 放行。这里把路径词的作用域单独放宽: 标记词在路径里出现且文件不是
     图片/媒体素材(MEDIA_EXTENSIONS)就算命中, 与行关键词/全文两路分开 —— 后两路继续只扫 is_code_or_config
-    的文本, 不对任意二进制做文本解码。NON_CODE_PREFIXES(docs/、memory-bank/、.review-cache/)照旧排除,
+    的文本, 不对任意二进制做文本解码。NON_CODE_PREFIXES(lane.toml [review].non_code_prefixes + .review-cache/)照旧排除,
     否则文档/记账里带 token 的路径会把 D11 收窄的命中率又顶回去。
     """
     if path.startswith(NON_CODE_PREFIXES):

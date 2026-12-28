@@ -49,7 +49,6 @@ from review_content import (  # noqa: E402
     FACTS_OPEN,
     FACTS_UNREADABLE,
     _counted,
-    generated_paths,
     resolve_after_fix,
 )
 
@@ -117,7 +116,7 @@ def worktree_tree(root: Path) -> str | None:
                 pass
 
 
-def _numstat_between(root: Path, old_tree: str, new_tree: str, gen: set[str]) -> int | None:
+def _numstat_between(root: Path, old_tree: str, new_tree: str) -> int | None:
     """两棵快照树之间的可评增量行数(增+删); git 失败返回 None。"""
     out = _git_soft(root, "-c", "core.quotepath=off", "diff", "--numstat", "--no-renames", old_tree, new_tree)
     if out is None:
@@ -128,7 +127,7 @@ def _numstat_between(root: Path, old_tree: str, new_tree: str, gen: set[str]) ->
         if len(parts) < 3:
             continue
         add, delete, path = parts[0], parts[1], parts[2].strip()
-        if not _counted(path, gen):
+        if not _counted(path):
             continue
         if add == "-" or delete == "-":  # 二进制
             continue
@@ -202,7 +201,6 @@ def record_pack(root: Path, anchor: str, base_hash: str, sensitive_hits: list[st
     洗不成「增量 1 -> 允许」(评审 blocker 的通路); 代价是复评轮之后的再修也按累计口径(fail-closed
     方向安全: 宁可多算不许少算)。
     """
-    gen = generated_paths(root)
     entries, corrupt = _read_entries(root)
     same_anchor = [] if corrupt else [e for e in entries if e.get("anchor") == anchor]
     # 本批基线一旦失效(任意一轮缓存损坏), 该批不再重新建立基线: 损坏 -> 重跑 pack 不得把
@@ -223,7 +221,7 @@ def record_pack(root: Path, anchor: str, base_hash: str, sensitive_hits: list[st
         red=sorted(red_hits),
     )
     if tree and baseline is not None:
-        info["increment"] = _numstat_between(root, baseline["tree"], tree, gen)
+        info["increment"] = _numstat_between(root, baseline["tree"], tree)
     _append_entry(root, info)
     return info
 

@@ -1,7 +1,7 @@
 """提交闸门的评审留痕检查 —— 「这一批要不要评、评过没有、声明与实算是否一致」。
 
-挂点: `.commands/my-commit-flow/.my-commit-flow.toml` 的 [[gates]] (每次提交跑, 无待评改动即静默)。
-设计口径单点: `.agents/skills/code-review/SKILL.md`「何时评、评什么」/「收轮·留痕」。
+挂点: 提交闸门配置的 [[gates]] (路径在 lane.toml [review].gate_config, 无待评改动即静默)。
+设计口径单点: code-review SKILL.md「何时评、评什么」/「收轮·留痕」。
 
 ## 为什么是"锚点法"而不是"自报 base"
 批次范围 = **最近一条带 `Review:` / `Review-Skip:` 的提交 → 当前工作树**。锚点从 git 历史现算,
@@ -95,19 +95,18 @@ trailer 剔除(剔除不依赖 `·`, 漏分隔符的 `自查 120 行` 同样剔�
 message_text 的同一份文本做结构判定, 不做失败文案字符串匹配)。
 
 ## 计数面
-- 计入: 代码 + 事实性文档(计划/报告/约定/坑档/README/AGENTS.md)
-- 不计入: **记账类**(`memory-bank/tasks/` `active-context/` `testing/baselines/` `testing/real-baselines/`
+- 计入: 代码 + 事实性文档(计划/报告/约定/坑档/README 等)
+- 不计入: **记账类**(前缀清单单点在 lane.toml [review].bookkeeping_prefixes, 如 `tasks/` `active-context/` `testing/baselines/` `testing/real-baselines/`
   `testing/test-selection-map.json`(26-12-22-0138 full 轮自动采集生成物), 以及
   `reports/attachments/legacy-review4/` 整目录 —— R4 存量评审的 findings/manifest/路线小结是被评代码
-  的产物, 0441 落点 3/D3) 与 **生成物**(`gen_all.py --list` 的权威清单; 取不到时退回 `_index*.md`
-  兜底, 不静默失效成"索引重排也算改动")
-- 判定与实算实现单点在 review_content.py: 排除面(_counted/generated_paths)、锚点(anchor_commit)、
+  的产物, 0441 落点 3/D3) 与 **生成物**(`_index*.md` 兜底, 2b/2c 删除生成物清单死管线)
+- 判定与实算实现单点在 review_content.py: 排除面(_counted)、锚点(anchor_commit)、
   逐笔行数实算(numstat_batch/untracked_batch)与基哈希(batch_base_hash)与 review.pack 共用同一份
   实现(计划 26-11-08-1240 §03 3.3; 2026-11-11 起 pack 评审规模也走同一实算, 与 trailer `<N> 行`
   恒同源) —— 本脚本只消费, 不复写判据
 
 ## 安全敏感面
-`red_lines`(读 my-commit-flow 的闸门配置, fnmatch glob) ∪ 安全敏感面扫描: 路径标记词 `credential` `auth`
+`red_lines`(读 lane.toml [review].gate_config 指向的提交闸门配置, fnmatch glob) ∪ 安全敏感面扫描: 路径标记词 `credential` `auth`
 `token` `secret` `password`(大小写不敏感) + 已跟踪新增行关键词 + 未跟踪代码/配置文件全文, 三路都只对代码
 或配置路径生效(计划 26-12-13-1355 D11)。扫描与词表单点在 review_content(sensitive_batch /
 SENSITIVE_PATH_MARKERS), 与 review.pack、review.dispatch 是同一个函数 —— 计行路径上 pack 报了敏感面,
@@ -138,7 +137,7 @@ from review_content import (  # noqa: E402
     TIER_LINE_LIMIT,
     anchor_commit,
     batch_base_hash,
-    generated_paths,
+    gate_rules,
     numstat_batch,
     sensitive_batch,
     untracked_batch,
@@ -186,8 +185,6 @@ ROUND_PRESENT_RE = re.compile(r"·\s*轮")
 # 小写 hex), 必填; 值与闸门重算的当前批哈希比对, 不一致判红(评审后有新改动 → 重跑 pack 取新基复评)。
 BASE_RE = re.compile(r"·\s*基\s+([0-9a-f]{12})(?![0-9a-f])")
 BASE_PRESENT_RE = re.compile(r"·\s*基")
-
-GATE_CONFIG_REL = ".commands/my-commit-flow/.my-commit-flow.toml"
 
 # commit.py 在**合流复跑**那一次之前写下的标记(内容 = 当时的目标 sha, 只作凭据不作判据);
 # 本脚本读到即跳过, 并顺手消费掉(一次性)。见 main() 里为什么不能用环境变量。
@@ -253,14 +250,8 @@ def find_root(explicit: str | None) -> Path:
 
 
 def red_lines(root: Path) -> list[str]:
-    """红线清单与 my-commit-flow 闸门同源; 读不到返回空(不猜)。"""
-    cfg = root / GATE_CONFIG_REL
-    try:
-        import tomllib
-        data = tomllib.loads(cfg.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return list(data.get("red_lines", []))
+    """红线清单与提交闸门同源; 路径读 lane.toml [review].gate_config, 读不到返回空(不猜)。"""
+    return gate_rules(root, quiet=True)[0]
 
 
 def sensitive_hit(root: Path,
@@ -563,14 +554,13 @@ def main(argv: list[str] | None = None) -> int:
 
     msg, msg_source = message_text(root, args.message_file)
 
-    gen = generated_paths(root)
     base = anchor_commit(root)
     if not base:
         print("评审留痕检查: 仓库还没有任何提交 —— 无批可言, 跳过")
         return 0
 
-    tracked_lines, tracked_files = numstat_batch(root, base, gen)
-    untracked_lines, untracked_files, _ = untracked_batch(root, gen)
+    tracked_lines, tracked_files = numstat_batch(root, base)
+    untracked_lines, untracked_files, _ = untracked_batch(root)
     count = tracked_lines + untracked_lines
     # 敏感面 = 红线 ∪ 安全敏感面扫描(与 review.pack 同一个函数, D11): 0 行批触敏感面不静默, 失败行点名路径
     # 扫描截断/不可读的提示行透到输出(2026-12-13 评审交回 minor): 扫不出时不静默等于不敏感。

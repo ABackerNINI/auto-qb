@@ -4,6 +4,10 @@ name      = "host"
 when      = "宿主转发守护进程: 协议标识 / 状态 / 队列 / 作业 / 会话"
 confirmed = true
 
+[runners."host"]
+# 引擎按 `runner = "host"` 标记以子进程调用本入口, 透传 argv 与 stdio; 引擎不 import 宿主代码。
+script = "scripts/host_runner.py"
+
 [tasks."host.install"]
 script  = "host_cli.py"
 args    = ["install"]

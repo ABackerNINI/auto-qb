@@ -30,7 +30,7 @@
 
 ### 默认跟随与排障
 
-- 默认跟随到终态: 标 `host = true` 的命令默认(交互与非交互一律)跟随作业输出直到终态, 直接回原命令结论行, 不按 TTY 分流、不默认等时间块。只有显式 `--host-wait <秒>` 才等一个时间块(默认 240s)、`--detach` 才提交后立即返回; 这两种未完时回 `running job=<id> elapsed=…` 并附一行「作业仍在运行, 这不是命令结果; 用 `commands run host.job -- log <id>` 取结论」, 别把回执当结果。环境变量 `AUTOQB_HOST_WAIT=<秒>` 只调等待块的时长、不单独切换模式(只设它仍走跟随)。作业内命令默认静默, 只在最后一屏给结论。
+- 默认跟随到终态: 标 `host = true` 的命令默认(交互与非交互一律)跟随作业输出直到终态, 直接回原命令结论行, 不按 TTY 分流、不默认等时间块。只有显式 `--host-wait <秒>` 才等一个时间块(默认 240s)、`--detach` 才提交后立即返回; 这两种未完时回 `running job=<id> elapsed=…` 并附一行「作业仍在运行, 这不是命令结果; 用 `commands run host.job -- log <id>` 取结论」, 别把回执当结果。环境变量 `COMMANDS_RUNNER_WAIT=<秒>` 只调等待块的时长、不单独切换模式(只设它仍走跟随; 键名刻意不带 `COMMANDS_HOST_` 前缀以免命中作业标记递归拒绝)。作业内命令默认静默, 只在最后一屏给结论。
 - 排障套路: `host.status`(安装/管道/版本/队列/会话) → `host.queue`(排队与活动作业) → `host.job -- list|log <job>|cancel` → `host.session -- ensure|list|end`。
 - 失效模式是 **fail-closed**: 未装/离线不静默回退本地直跑; 计划任务被 `/End` 后客户端自动 `schtasks /run` 拉起一次再试, 仍失败明确报错并附安装指引。作业内递归请求被拒(`recursion_blocked`), 跨根请求被拒(`cwd_outside_session`)。
 

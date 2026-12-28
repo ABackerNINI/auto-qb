@@ -40,7 +40,7 @@
 - test_main_selective_round_skips_cache: 选择化轮不读写凭据(窄覆盖面不能当全量结论)
 - test_main_collect_round_marks_credential: 采集轮参与缓存(全量收集面 + 覆盖率)
 - test_main_no_gate_reuse_forces_run: --no-gate-reuse 透传 force=True 且不泄漏给 pytest
-- test_main_force_env_forces_run: AUTOQB_NO_GATE_REUSE=1 透传 force=True(调度层旗标桥)
+- test_main_force_env_forces_run: COMMANDS_NO_GATE_REUSE=1 透传 force=True(调度层旗标桥)
 - test_main_reuse_writes_reused_signal: 复用轮保留上一轮数字并写 reused=True
 - test_write_report_marks_real_run: 真跑报告写 reused=False
 - test_main_narrowed_pytest_args_skip_cache: 带 -k 等收窄参数 → 不读写凭据
@@ -758,7 +758,7 @@ def test_config_toml_select_flag_is_wired() -> None:
         end = cfg.find("[tasks.", start + len(marker))
         section = cfg[start:end if end != -1 else len(cfg)]
         for line in section.splitlines():
-            if line.strip().startswith("run"):
+            if "=" in line and line.split("=", 1)[0].strip() == "run":
                 return line
         raise AssertionError("missing run line for " + task)
 
@@ -1067,7 +1067,7 @@ def test_main_selective_without_drop_flag_skips_cache(monkeypatch, tmp_path) -> 
 
 
 def test_main_force_env_forces_run(monkeypatch, tmp_path) -> None:
-    """调度层旗标经 AUTOQB_NO_GATE_REUSE=1 透传 → force=True, 旗标不泄漏给 pytest。"""
+    """调度层旗标经 COMMANDS_NO_GATE_REUSE=1 透传 → force=True, 旗标不泄漏给 pytest。"""
     probe = _MainProbe(monkeypatch, tmp_path)
     seen: dict = {}
 

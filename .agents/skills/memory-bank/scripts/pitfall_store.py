@@ -13,14 +13,23 @@ Layers:
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
 import yaml
 
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+import _common  # noqa: E402
+
 # --------------------------------------------------------------------------- schema constants
 
-CLASSES = ("backend", "docs", "git", "kb", "ops", "testing", "web-ui")
+# 类目枚举单一读者 = _common.load_pitfall_classes() (配置落点 <skill>/config/project.toml [pitfalls])
+CLASSES = _common.PITFALL_CLASSES
 REQUIRED_FIELDS = ("id", "class", "title", "triggers", "tags", "trigger", "diagnose", "fix", "status")
 OPTIONAL_FIELDS = ("guard", "no_guard_reason", "recurrence_log", "notes")
 STATUSES = ("open", "solved")

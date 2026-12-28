@@ -51,3 +51,41 @@ names = ["autoclaw-design-capability"]
 # 路径; 产品文档写的 .workbuddy-ai/skills 该 CLI 不读, 不保留兼容链接
 # (2026-09-18 移除), 免得两处都要维护。
 paths = [".codebuddy/skills"]
+
+# 2d 项目字面量与纯净度 (计划 26-12-28-0236 §04 D9):
+# 项目词清单**单点在此**, 每个通用单元与三个自持包的纯净度守卫只读本文件,
+# 不各自复制词表; 代码(非测试 .py)不得出现这些词, 项目绑定值一律外置到各自 config/。
+[purity]
+# 大小写不敏感匹配的项目词
+project_words = [
+    "auto-qb",
+    "auto_qb",
+    "autoqb",
+    "qbittorrent",
+    "qbmanager",
+    "abackernini",
+    "abacker/",
+    "commands-usage",
+    "auto-qb-data",
+]
+# 大小写敏感匹配的项目词 (如坑档简介里的 "qB 交互")
+project_words_exact = ["qB"]
+
+# 通用单元清单: 目录(相对仓库根) + task id 前缀。守卫据此推导「其它单元」的
+# 代码路径与 task id; 本单元自己的目录/前缀放行, 其它一律拦 (R-5 只拦隐式引用)。
+[purity.units]
+commands       = { dir = ".agents/skills/commands", task_prefix = "commands" }
+memory-bank    = { dir = ".agents/skills/memory-bank", task_prefix = "kb" }
+code-review    = { dir = ".agents/skills/code-review", task_prefix = "review" }
+release        = { dir = ".agents/skills/release", task_prefix = "release" }
+ui-design      = { dir = ".agents/skills/ui-design", task_prefix = "ui-design" }
+deps-upgrade   = { dir = ".agents/skills/deps-upgrade", task_prefix = "deps-upgrade" }
+my-commit-flow = { dir = ".commands/my-commit-flow", task_prefix = "my-commit-flow" }
+host           = { dir = ".commands/host", task_prefix = "host" }
+skills         = { dir = ".commands/skills", task_prefix = "skills" }
+
+[usage]
+# 调用流水中性根目录 ~/.commands/usage 的一次性迁移来源 (D9 不留旧名兼容):
+# 仅在中性根不存在且本目录存在时整目录改名一次, 之后不再读旧目录。
+# 键名与路径属于本仓项目绑定事实, 与 [purity] 同处单点配置文件, 引擎代码零项目词。
+legacy_dir = "~/.auto-qb/commands-usage"

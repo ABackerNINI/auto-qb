@@ -32,7 +32,7 @@
   6. 内部同步(run_sync): 齐平即 no-op; 分叉自动 rebase 保线性 —— 冲突 / 断网自动回滚后按
      「推送未完成」停下要人
   7. rebase 真合入了远端提交(HEAD 改写) → 复跑一轮(合并后的树才算数): 闸门命中与暂存仍按本批
-     改动(present)算, 但 `<changed:>` 的展开面**扩到本批 + 远端合入的 memory-bank/** 文件
+     改动(present)算, 但 `<changed:>` 的展开面**扩到本批 + 远端合入的 changed_extra_paths 命中文件**
      (远端文件不产生本地 diff, 纯增量会漏扫它们; 计划 26-11-09-0559 §04 S4-1); fmt 类闸门若又
      改了文件 → 逐路径 add + commit --amend 折进未推送的 tip(与 sync.py 生成物收尾同款)。规则仍是
      **启动版本那份** —— 快照语义下不重取配置(那正是撕裂的来源); 合流若改动了本包, 登记一行提示重跑;
@@ -95,22 +95,14 @@ BULK = {"-A", "--all", ".", "*", "-u", "--update"}
 DEFAULT_MESSAGE_REL = Path(".git") / "COMMIT_MSG_AI.txt"
 # 与 scripts/command_cache.py::FORCE_ENV 同值(跨包字面量钉面见 tests/unit/test_command_cache.py)。
 # 调度层只透传旗标, 不判复用也不记账。
-FORCE_ENV = "AUTOQB_NO_GATE_REUSE"
-# 记账类前缀 —— 同源抄自 .agents/skills/code-review/scripts/review_content.py(排除面实现单点; 初版曾抄自
-# check_review_trace.py, 判据收编进 review_content 后随迁。跨包不 import, 这里保留一份字面量抄用,
-# 漂移后果仅: 评审边界提示行多打或少打一行, 不判红)。注: 旧注释所引「SENSITIVE_PATH_MARKERS 与
-# review_pack.py 双抄先例」已不存在 —— 路径词表已收成 review_content 单点 import, 闸门/派遣/
-# pack 三处共用同一对象(计划 26-12-13-1355 D11), 不再有第二份可援引。
-BOOKKEEPING_PREFIXES = (
-    "memory-bank/tasks/",
-    "memory-bank/active-context/",
-    "memory-bank/testing/baselines/",
-    "memory-bank/testing/real-baselines/",
-    # 26-12-22-0138 D9: full 轮自动采集生成物(随正常提交入库), 不计评审行/不进基哈希
-    "memory-bank/testing/test-selection-map.json",
-    "memory-bank/reports/attachments/legacy-review4/",
-    ".review-cache/",  # 修复循环增量快照缓存(review_snapshot, 26-11-29-0135); 仅影响边界提示行
-)
+FORCE_ENV = "COMMANDS_NO_GATE_REUSE"
+# 2b 去项目化: 项目记账前缀由外置配置 bookkeeping_prefixes 给出, 缺省关闭;
+# 这里只保留跨仓通用的本地缓存前缀(与项目无关)。
+GENERIC_BOOKKEEPING_PREFIXES = (".review-cache/",)
+
+
+def _bookkeeping_prefixes(cfg: dict) -> tuple[str, ...]:
+    return GENERIC_BOOKKEEPING_PREFIXES + tuple(cfg.get("bookkeeping_prefixes") or ())
 
 
 def emit(steps: list[str], line: str, extra: list[str] | None = None) -> None:
@@ -127,31 +119,36 @@ def emit(steps: list[str], line: str, extra: list[str] | None = None) -> None:
     print(line)
 
 
-def _report_reused(root: Path) -> bool:
-    """从 test.full 自己的报告读本轮是否复用(命令层缓存的权威信号)。
+def _read_report(root: Path, cfg: dict | None = None) -> dict:
+    """读闸门报告(report_rel 配置键, 缺省关闭); 读不到 / 坏 JSON → {}。"""
+    conf = cfg if cfg is not None else _slice_auto.CFG
+    rel = str(conf.get("report_rel") or "")
+    if not rel:
+        return {}
+    try:
+        report = json.loads((root / rel).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return report if isinstance(report, dict) else {}
 
-    调度层不判缓存 —— 复用与否由命令写进 `.test-reports/last.json` 的 `reused` 字段。
+
+def _report_reused(root: Path, cfg: dict | None = None) -> bool:
+    """从全量闸门自己的报告读本轮是否复用(命令层缓存的权威信号)。
+
+    调度层不判缓存 —— 复用与否由命令写进报告 `reused` 字段。
     缺失 / 坏 JSON / 旧报告无该字段 → False(全量轮口径, 与既有行为一致)。
     """
-    try:
-        report = json.loads((root / ".test-reports" / "last.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return isinstance(report, dict) and report.get("reused") is True
+    return _read_report(root, cfg).get("reused") is True
 
 
-def _report_drop_baseline_slice(root: Path) -> bool:
+def _report_drop_baseline_slice(root: Path, cfg: dict | None = None) -> bool:
     """S5(D12): 读闸门报告的选择化旗标; 缺失 / 坏 JSON / 无该字段 → False(全量轮口径)。
 
     不读报告自身的 rc / coverage —— 那是 _slice_auto.write 的职责; 这里只判「本轮是不是
     选择化子集跑」, 是则不落切片(也不裁剪)。报告不可读时保守按旧行为(允许落切片),
     真正写切片时 _slice_auto 仍会对无效报告 fail closed。
     """
-    try:
-        report = json.loads((root / ".test-reports" / "last.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    return isinstance(report, dict) and report.get("drop_baseline_slice") is True
+    return _read_report(root, cfg).get("drop_baseline_slice") is True
 
 
 def find_root() -> Path:  # noqa: F811  — 包一层, 测试替身钉这里
@@ -294,31 +291,8 @@ def omitted_note(omitted: list[str], staged: list[str]) -> str:
     return f"…(子集提交: 另有 {len(omitted)} 个改动未参与 add —— {'; '.join(parts)} —— 确认这是有意的)"
 
 
-def _generated_paths(root: Path) -> set[str] | None:
-    """生成物权威清单(`gen_all.py --list` 子进程; 写法照 .agents/skills/code-review/scripts/check_review_trace.generated_paths)。
-
-    与那边的差别: 取不到时返回 **None** 而不是空集 —— 调用方把生成物豁免收窄为 `_index*` 兜底并
-    照常判, 不静默视为全记账(计划 26-11-07-0201 落点 2: 宁可多打一行, 不可静默漏打)。子进程走
-    run_capture(看门狗超时)而非裸 subprocess.run —— Windows 挂死陷阱的根因与处置见其注释。
-    """
-    script = root / ".agents/skills/memory-bank/scripts/gen_all.py"
-    if not script.exists():
-        return None
-    proc = run_capture([sys.executable, str(script), "--list"], cwd=str(root))
-    if proc.returncode != 0:
-        return None
-    paths = {line.strip().replace("\\", "/") for line in (proc.stdout or "").splitlines() if line.strip()}
-    return paths or None
-
-
-def _exempt_as_generated(path: str, gen: set[str] | None) -> bool:
-    """生成物豁免(判据与 check_review_trace._is_generated 同源): 清单命中, 或 `_index*.md` 兜底。
-
-    `gen is None`(清单取不到)时豁免收窄为 `_index*` 兜底 —— 权威清单缺席不得扩大成全豁免
-    (计划 26-11-07-0201 落点 2)。
-    """
-    if gen is not None and path in gen:
-        return True
+def _exempt_as_generated(path: str) -> bool:
+    """生成物豁免兜底: `_index*.md`(2b 删除 gen_all 死管线后仅保留通用兜底, 不扩大成全豁免)。"""
     name = path.rsplit("/", 1)[-1]
     return name.startswith("_index") and name.endswith(".md")
 
@@ -388,19 +362,14 @@ def _remote_side_via_remote_tip(cfg: dict, old_head: str) -> tuple[int, list[str
     return _count_and_paths(base, tip)
 
 
-def _rebase_merged_paths(root: Path, old_head: str, new_head: str) -> list[str] | None:
-    """rebase 前后两棵树的差异里, `memory-bank/**` **与全仓 HTML** 且工作区仍存在的路径 ——
-    **只喂 `<changed:>` 展开**。
+def _rebase_merged_paths(root: Path, old_head: str, new_head: str, cfg: dict | None = None) -> list[str] | None:
+    """rebase 前后两棵树的差异里, 命中配置 `changed_extra_paths` 且工作区仍存在的路径 ——
+    **只喂 `<changed:>` 展开**; 缺省空表 = 不扩面。
 
     为什么(计划 26-11-09-0559 §02 洞 1): 远端 rebase 合入的文件**不产生本地 diff**(HEAD 已经跟着
-    往前走了), 纯增量闸门(`--files <changed:memory-bank/**>`)对这批文件形同虚设 —— 而「合流后
-    第二轮闸门」恰恰是唯一还能扫到它们的那一轮。
-
-    为什么带 `*.html`(2026-11-09 终审 minor): HTML 闸门(S2)已从 `memory-bank/**` 放开到全仓
-    `<changed:**/*.html>`, 远端合入的 `src/**` · `resources/**` 等非 KB HTML 同样不产生本地 diff;
-    只取 KB 会让它们在复跑第二轮继续漏扫。git pathspec 的 `*.html` 自带跨目录语义(任意层级,
-    含根目录), 与 `<changed:**/*.html>` 的匹配面一致; 仍由 `<changed:>` 的 glob 自行收窄
-    (喂进来的 HTML 不会让 `memory-bank/**` 闸门多扫)。
+    往前走了), 纯增量闸门(`--files <changed:...>`)对这批文件形同虚设 —— 而「合流后
+    第二轮闸门」恰恰是唯一还能扫到它们的那一轮。扩面路径由配置 `changed_extra_paths` 给出,
+    缺省空表 = 不扩面; 仍由各闸门自己的 `<changed:GLOB>` 收窄匹配面。
 
     判据用「rebase 前后的 tree diff」而不是远端侧推导(同文件的 `_remote_side`): 零网络、对象都在
     本地对象库、**两棵树的净差异**天然把远端带进来的文件全收进来; 本地提交在 rebase 后是重放,
@@ -408,21 +377,27 @@ def _rebase_merged_paths(root: Path, old_head: str, new_head: str) -> list[str] 
     `exists()` 滤掉(与 `present` 同口径 —— 闸门脚本只消费仍存在的文件)。
     None = diff 取不到: 调用方按「改动面拿不准宁可全量跑」兜底(计划 §01 底线 5)。
     """
+    extra = tuple((cfg or {}).get("changed_extra_paths") or ())
+    if not extra:
+        return []
     proc = git_run(
-        "-c", "core.quotepath=off", "diff", "--name-only", old_head, new_head, "--", "memory-bank/", "*.html"
+        "-c", "core.quotepath=off", "diff", "--name-only", old_head, new_head, "--", *extra
     )
     if proc.returncode != 0:
         return None
     return [p for p in (line.strip() for line in (proc.stdout or "").splitlines()) if p and (root / p).exists()]
 
 
-def _tracked_scan_paths(root: Path) -> list[str]:
-    """HEAD 里 `memory-bank/**` 与全仓 HTML 的全部跟踪路径 —— 扩面判定拿不准时的**全量兜底**清单。
+def _tracked_scan_paths(root: Path, cfg: dict | None = None) -> list[str]:
+    """HEAD 里命中 `changed_extra_paths` 的全部跟踪路径 —— 扩面判定拿不准时的**全量兜底**清单; 缺省空表。
 
     宁可多扫不可漏扫(计划 §01 底线 5): 全量跑只是慢(与收窄前的行为等价), 漏扫则是「合流后的树
     没人验」。取不到(ls-tree 非 0)返回空表 —— 那时闸门退回只扫本批改动, 与未扩面时一致。
     """
-    proc = git_run("-c", "core.quotepath=off", "ls-tree", "-r", "--name-only", "HEAD", "--", "memory-bank/", "*.html")
+    extra = tuple((cfg or {}).get("changed_extra_paths") or ())
+    if not extra:
+        return []
+    proc = git_run("-c", "core.quotepath=off", "ls-tree", "-r", "--name-only", "HEAD", "--", *extra)
     if proc.returncode != 0:
         return []
     return [p for p in (line.strip() for line in (proc.stdout or "").splitlines()) if p and (root / p).exists()]
@@ -454,10 +429,10 @@ def review_boundary_line(
     n, remote_paths = derived
     if not remote_paths:
         return None
-    gen = _generated_paths(root)
+    prefixes = _bookkeeping_prefixes(cfg)
     handwritten = [
         p for p in remote_paths if not any(p.startswith(prefix)
-                                           for prefix in BOOKKEEPING_PREFIXES) and not _exempt_as_generated(p, gen)
+                                           for prefix in prefixes) and not _exempt_as_generated(p)
     ]
     if not handwritten:
         return None  # D3: 全在记账类/生成物 → 不打
@@ -488,7 +463,7 @@ def _gate_base(base: str):
 def main(argv: list[str] | None = None) -> int:
     # 闸门经 .my-commit-flow.toml 的命令串直调 run.py, 不经 wrapper —— 在进程入口设一次,
     # 由进程树继承, usage 视图据此把闸门内部调用标 gate 而非 human。
-    os.environ["AUTOQB_USAGE_SKIP"] = "1"
+    os.environ["COMMANDS_USAGE_SKIP"] = "1"
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -593,7 +568,10 @@ def main(argv: list[str] | None = None) -> int:
     present = [p for p in changed if (root / p).exists()]
     ctx = {"root": root, "changed": present, "each_limit": cfg.get("each_limit", 99)}
     hits = gates_for(present, cfg["gates"])
-    full_gate_hit = any("test.full" in " ".join(str(x) for x in g.get("run", [])) for g in hits)
+    full_task = str(cfg.get("full_gate_task") or "")
+    full_gate_hit = bool(full_task) and any(
+        full_task in " ".join(str(x) for x in g.get("run", [])) for g in hits
+    )
     with _gate_base(gate_base):
         failures, manual, _ran = run_gates(hits, ctx)
     if failures:
@@ -611,14 +589,16 @@ def main(argv: list[str] | None = None) -> int:
     # 复用信号取自命令自己写的报告(reused=True), 调度层不判缓存。
     # S5(D12): 选择化轮写的报告带 drop_baseline_slice=True —— 跳过 attach, prune 也随之跳过。
     # 旧报告无该字段 → False(全量轮, 照旧落切片), 向后兼容。
-    drop_baseline_slice = _report_drop_baseline_slice(root)
-    full_gate_reused = _report_reused(root)
+    drop_baseline_slice = _report_drop_baseline_slice(root, cfg)
+    full_gate_reused = _report_reused(root, cfg)
+    _slice_auto.CFG = cfg  # 单次快照语义: 全部切片路径/覆盖率口径以启动配置为准
     try:
         slice_path, slice_line = _slice_auto.auto_attach(
             root=root,
             full_gate_hit=full_gate_hit,
             full_gate_reused=full_gate_reused,
             drop_baseline_slice=drop_baseline_slice,
+            cfg=cfg,
         )
     except _slice_auto.SliceError as exc:
         emit(steps, f"提交失败: 自动基线切片未生成 —— {exc}")
@@ -631,7 +611,7 @@ def main(argv: list[str] | None = None) -> int:
         # 不带着半截裁剪走到 git commit; 被删路径 append 进 to_stage, 复用下方 rm --cached 同一条路。
         try:
             pruned, prune_line = _slice_auto.prune_slices(
-                root, cfg.get("baseline_keep_recent", 1), new_slice=slice_path
+                root, cfg.get("baseline_keep_recent", 1), new_slice=slice_path, cfg=cfg
             )
         except _slice_auto.SliceError as exc:
             emit(steps, f"提交失败: 基线切片裁剪失败 —— {exc}")
@@ -734,14 +714,14 @@ def main(argv: list[str] | None = None) -> int:
         #    扩面(计划 26-11-09-0559 §04 S4-1): 远端 rebase 合入的 KB / 全仓 HTML 不产生本地 diff,
         #    纯增量闸门(`--files <changed:...>`)扫不到它们 —— 合流后的第二轮是唯一还能扫到的那一轮。
         #    扩面只进 ctx 的独立键 `changed_extra`, 只影响 `<changed:>` 展开: present /
-        #    gates_for 命中 / 暂存清单逐字不动(§07 R2)。拿不准(diff 取不到)→ memory-bank + 全仓
-        #    HTML 全量, 宁可多扫不可漏扫(§01 底线 5), 并如实登记一行。
-        merged_paths = _rebase_merged_paths(root, sha_full, head_now)
+        #    gates_for 命中 / 暂存清单逐字不动(§07 R2)。拿不准(diff 取不到)→ 配置扩面路径
+        #    全量, 宁可多扫不可漏扫(§01 底线 5), 并如实登记一行。
+        merged_paths = _rebase_merged_paths(root, sha_full, head_now, cfg)
         if merged_paths is None:
-            merged_paths = _tracked_scan_paths(root)
+            merged_paths = _tracked_scan_paths(root, cfg)
             step(
                 steps, "复跑闸门: 远端合入面取不到(rebase 前后 diff 失败) → "
-                f"memory-bank 全量 + 全仓 HTML 参与 <changed:> 展开({len(merged_paths)} 个文件)"
+                f"配置扩面路径全量参与 <changed:> 展开({len(merged_paths)} 个文件)"
             )
         ctx_rerun = dict(ctx, changed_extra=merged_paths)
         #    聚合语义的 kb.gate(--from-git 自查 git status)在复跑轮的输入 = 首轮同一份清单 + 同一基线:

@@ -45,7 +45,7 @@ Gitee 间歇性卡住时不再被拆成「未推送 + 手工补推」: 网络子
 | 想知道 | 看哪份 |
 |---|---|
 | 同步/合流判据 / 编排顺序 / 输出契约 / 脚本与退出码 | `references/pipeline.md` |
-| 外置配置 / 占位符 / `auto`·`timeout`·`each_limit` / 探测规则 | `references/config.md` |
+| 外置配置 / 占位符 / `auto`·`timeout`·`each_limit` / 2b 外置键与 `[[hooks]]` / 探测规则 | `references/config.md` |
 | 反模式全集 | `references/anti-patterns.md` |
 
 本环境专属的 git 事实(refs/remotes 写入静默丢弃; 同步/推送核验与 ref 三处核对已内联进脚本)单点在

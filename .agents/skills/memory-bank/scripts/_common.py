@@ -5,7 +5,8 @@
 
 单点定义 (守卫 import 这里, 不手抄):
 - `CAP_POLICY`: 角色 → 字符上限 (方案 §03「cap 分级」); 改 cap 只改这里
-- `PITFALL_CLASSES`: pitfalls 的类枚举 (扩类须三处同步: 本常量 / 新建目录 / README 细路由)
+- `PITFALL_CLASSES` / `CLASS_SCOPES`: pitfalls 类枚举与一行简介, 单一读者 `load_pitfall_classes()`
+  读 `<skill>/config/project.toml [pitfalls]`; 配置/类目缺失回落内置 7 类并打印提示 (计划 2f/D11)
 - `DOC_STATUSES` / `TERMINAL_DOC_STATUSES`: 计划 / 报告 / issue 共用的 5 词表与其完结子集
   (gen_doc_map 校验 / flip_status 词表 / check_doc_templates 都 import 这里)
 - `TASK_STATUSES` / `TASK_FILE_RE`: 任务档案的 4 词表 / 命名正则
@@ -151,8 +152,19 @@ ISSUE_FILE_RE = re.compile(
 
 # --------------------------------------------------------------------------- 结构枚举
 
-# pitfalls 的类枚举。**扩类须三处同步**: 本常量 / 新建 `<class>/_about.md` / memory-bank/README.md 细路由。
-PITFALL_CLASSES = ("git", "web-ui", "backend", "testing", "ops", "kb", "docs")
+# pitfalls 的内置回落类枚举与一行简介。**单一读者** `load_pitfall_classes()` 读
+# `<skill>/config/project.toml [pitfalls] classes` 与 `[pitfalls.scopes]`; 配置/类目缺失或形态不对
+# -> 回落此 7 类并打印提示 (D13/2f)。换类目只改配置, 不触脚本; 不做 alias/迁移机制 (D11)。
+DEFAULT_PITFALL_CLASSES = ("backend", "docs", "git", "kb", "ops", "testing", "web-ui")
+DEFAULT_CLASS_SCOPES: dict[str, str] = {
+    "backend": "改 qB 交互 / 数据层 / 主循环 / 规则 / 平台相关代码",
+    "docs": "文档与代码不一致 / 看到未完成标记",
+    "git": "要跑 git 命令 / 落后主线 / 提交推送 / 改名后查引用",
+    "kb": "改知识库 / 立档 / 会话协议 / 请求边界",
+    "ops": "碰生产文件 / 运行时数据 / 环境与磁盘",
+    "testing": "写测试 / 跑全量 / 冒烟 / 仿真 / 断言与红验",
+    "web-ui": "改前端模板 / CSS / 列设置 / 视图回传 / 刷新节奏",
+}
 
 # 主题文件名: 小写英文与数字, 短横线分段 (同款裸名正则见上方 issue 族的 SLUG_RE)
 TOPIC_FILE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
@@ -218,6 +230,36 @@ def config_domains(config: dict) -> tuple[str, ...]:
     if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
         return ()
     return tuple(values)
+
+
+def load_pitfall_classes(path: Path | None = None) -> tuple[tuple[str, ...], dict[str, str], list[str]]:
+    """坑档类目**单一读者**: `<skill>/config/project.toml [pitfalls] classes` + `[pitfalls.scopes]`。
+
+    配置/类目缺失或形态不对 -> 回落内置 7 类与 7 条简介 + 一条「提示 ... 回落 7 类」行
+    (禁静默降级, D13/2f); 坏 TOML 由 `load_project_config` 抛 TOMLDecodeError, fail-fast。
+    `[pitfalls.scopes]` 只影响 `kb.find --classes` 的一行简介, 缺失/形态不对时留空并提示。
+    """
+    cfg_path = path or PROJECT_CONFIG
+    fallback = (DEFAULT_PITFALL_CLASSES, dict(DEFAULT_CLASS_SCOPES))
+    if not cfg_path.is_file():
+        return (*fallback, [f"提示: {cfg_path} 缺失, 回落内置 7 类坑档类目"])
+    section = load_project_config(cfg_path).get("pitfalls")
+    if not isinstance(section, dict):
+        return (*fallback, ["提示: [pitfalls] 缺失/形态不对, 回落内置 7 类坑档类目"])
+    values = section.get("classes")
+    if not isinstance(values, list) or not values or not all(isinstance(v, str) and v for v in values):
+        return (*fallback, ["提示: [pitfalls] classes 缺失/形态不对, 回落内置 7 类坑档类目"])
+    hints: list[str] = []
+    scopes = section.get("scopes", {})
+    if not isinstance(scopes, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in scopes.items()):
+        hints.append("提示: [pitfalls.scopes] 形态不对, 一行简介留空")
+        scopes = {}
+    return tuple(values), dict(scopes), hints
+
+
+PITFALL_CLASSES, CLASS_SCOPES, PITFALL_CLASS_HINTS = load_pitfall_classes()
+for _pitfall_hint in PITFALL_CLASS_HINTS:
+    print(_pitfall_hint, file=sys.stderr)
 
 
 def config_sibling_names(config: dict) -> tuple[str, ...] | None:
@@ -594,8 +636,8 @@ def gen_cmd(root: Path, script: str) -> str:
     """生成物头部 / 报错文案里该写的**重建方式** —— 写 task id, 不写命令本体。
 
     命令只有一处定义(在 memory-bank skill 的 `commands.toml` 里); 生成物、文档里再抄一份就是副本,
-    而"哪一份才是生效的那份"并不写在命令旁边 —— 见 `commands run commands.drift`
-    (或 `.agents/skills/commands/scripts/check_command_drift.py`; 那条机检会把手抄形态直接判红)。
+    而"哪一份才是生效的那份"并不写在命令旁边 —— 见命令引擎的漂移机检
+    (那条机检会把手抄形态直接判红)。
 
     ! 按脚本查表(`GEN_CMD_BY_SCRIPT`), **不要**退化成"所有脚本返回同一句":
     脚本产出不同 ⇒ 修它的命令就不同。未知脚本退回 `kb.index`(它是"重建全部生成物"的总入口,

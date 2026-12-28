@@ -1,6 +1,6 @@
 """收口评审的机械面: 评审包生成(review.pack)与发现引文校验(review.check)。
 
-code-review skill 的配套脚本(一条直线规程见 .agents/skills/code-review/SKILL.md):
+code-review skill 的配套脚本(一条直线规程见同包 SKILL.md):
 - pack:  基线与 HEAD hash / 评审规模与分档提示(行数 = **闸门实算口径**: 主线逐笔 + 侧分支无
          trailer 提交 + 工作树已跟踪 + 未跟踪可评, 排除面/锚点/实算与提交闸门共用 review_content.py
          单点 —— trailer `<N> 行` 与 `· 基` 过闸用的就是这一个数; --base 缺省自动现算闸门锚点并
@@ -14,8 +14,8 @@ code-review skill 的配套脚本(一条直线规程见 .agents/skills/code-revi
          复评一轮 / 复评后收批 / 再核一轮, 计划 26-11-29-0135 修复循环 + 26-12-13-1355 D6 封顶两轮;
          最新一轮未收件时只打「去向待定, 先收轮」。行文案在 review_snapshot.py, 去向判定单点
          review_content.resolve_after_fix, 提交闸门读同一份缓存机检 trailer 的
-         `· 自查 <N> 行`)。红线清单与 my-commit-flow 闸门同源(读
-         .commands/my-commit-flow/.my-commit-flow.toml 的 red_lines / warn_lines),
+         `· 自查 <N> 行`)。红线清单与提交闸门同源(配置路径读 lane.toml [review].gate_config 的
+         red_lines / warn_lines),
          这里只做提示, 拦截仍归提交闸门; 闸门配置读不到/解析失败给可见警告并降级。
 - check: 对 reviewer 产出的 findings JSON 逐条校验 —— 字段齐全、severity/relevance 枚举、
          quote 与源码逐字比对(单行内连续片段, 行号允许 +-window 邻近; file 越出仓库根
@@ -26,7 +26,7 @@ code-review skill 的配套脚本(一条直线规程见 .agents/skills/code-revi
   python review_pack.py pack  [--base <rev>] [--root DIR] [--no-fmt]
   python review_pack.py check --findings <json文件|-> [--root DIR] [--window N]
 
-pack 默认在算规模/基哈希前调 commands 引擎的 dev.fmt 格式化本批 src/、tests/ 下可评 py
+pack 默认在算规模/基哈希前调 commands 引擎的 [review].fmt_task 格式化 [review].fmt_scope 下可评 py
 (与提交闸门 writes 步骤同一条命令, 不重写 yapf 逻辑); --no-fmt 仅供诊断跳过。
 
 退出码: check 0=全部通过 1=存在 REFUTE; pack 0=生成(提示面, rc 恒 0/2); 两命令 2=用法/环境/
@@ -41,18 +41,18 @@ import fnmatch
 import json
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # 同目录共享模块: 锚点/可评路径判定/逐笔行数实算/基哈希/敏感面扫描/分档固定表, 与提交闸门单点同源
 from review_content import (  # noqa: E402
+    REVIEW_CFG,
     SNAPSHOT_CACHE_PREFIX,
     _counted,
     anchor_commit,
     batch_base_hash,
     dispatch_faces,
-    generated_paths,
+    gate_rules,
     numstat_batch,
     sensitive_batch,
     untracked_batch,
@@ -67,10 +67,12 @@ REQUIRED_FIELDS = ("file", "line", "quote", "severity", "claim", "relevance", "f
 MIN_QUOTE = 4  # 过短引文无法定位, 视同无效证据
 DEFAULT_WINDOW = 3  # quote 实际行与声称行允许的邻近偏差
 
-GATE_CONFIG = ".commands/my-commit-flow/.my-commit-flow.toml"
-FMT_ENGINE = ".agents/skills/commands/scripts/run.py"
-FMT_SCOPE = ("src/", "tests/")  # 与提交闸门 dev.fmt gate 的 <changed:src/**/*.py> / tests 同口径
-FMT_LINE_BUDGET = 7000  # 与 my-commit-flow _pipeline.CMD_LINE_BUDGET 同口径: 引擎内部 shell=True 受 cmd.exe 8191 限制
+# 2c: 项目路径与文案单点在 lane.toml [review], 代码只读配置键(计划 26-12-28-0236)
+GATE_CONFIG = REVIEW_CFG["gate_config"]
+FMT_ENGINE = REVIEW_CFG["fmt_engine"]
+FMT_TASK = REVIEW_CFG["fmt_task"]
+FMT_SCOPE = tuple(REVIEW_CFG["fmt_scope"])
+FMT_LINE_BUDGET = int(REVIEW_CFG["fmt_line_budget"])  # 引擎内部 shell=True 受 cmd.exe 8191 限制
 
 # 安全敏感面(凭据/网络/状态写入)的路径分类、词表与扫描都在 review_content 单点(2026-11-29 收编词表,
 # 2026-12-13 收编扫描为 sensitive_batch): 路径词 + 已跟踪新增行关键词 + 未跟踪全文, 只对代码或配置路径生效
@@ -120,16 +122,7 @@ def _resolve_root(explicit: str | None, require_git: bool = True) -> Path:
 
 def _load_gate_lines(root: Path) -> tuple[list[str], list[str]]:
     """红线/警告清单与提交闸门同源; 读不到或解析失败给可见警告并降级为空(不静默)。"""
-    path = root / GATE_CONFIG
-    if not path.exists():
-        print(f"[warn] 读不到 {GATE_CONFIG}, 红线预警不可用(提交闸门不受影响)")
-        return [], []
-    try:
-        cfg = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError, OSError) as exc:
-        print(f"[warn] {GATE_CONFIG} 解析失败({exc}), 红线预警不可用(提交闸门不受影响)")
-        return [], []
-    return list(cfg.get("red_lines", [])), list(cfg.get("warn_lines", []))
+    return gate_rules(root)
 
 
 def _match_rule(path: str, pattern: str) -> bool:
@@ -176,7 +169,7 @@ def _fmt_chunks(paths: list[str]) -> list[list[str]]:
     for path in paths:
         piece = f'"{path}"' if " " in path and '"' not in path else path
         if len(piece) > FMT_LINE_BUDGET:
-            _die(f"pack 前 dev.fmt 路径过长, 分片也无解: {path}")
+            _die(f"pack 前 {FMT_TASK} 路径过长, 分片也无解: {path}")
         cost = len(piece) + (1 if cur else 0)
         if cur and size + cost > FMT_LINE_BUDGET:
             chunks.append(cur)
@@ -189,18 +182,18 @@ def _fmt_chunks(paths: list[str]) -> list[list[str]]:
     return chunks
 
 
-def _preformat_reviewable(root: Path, changed_all: list[str], untracked_all: list[str], gen: set[str]) -> list[str]:
-    """算基哈希前调 commands 引擎的 dev.fmt —— 复用提交闸门的同一条命令, 不重写 yapf 逻辑。
+def _preformat_reviewable(root: Path, changed_all: list[str], untracked_all: list[str]) -> list[str]:
+    """算基哈希前调 commands 引擎的格式化任务 —— 复用提交闸门的同一条命令, 不重写 yapf 逻辑。
 
-    只格式化本批可评且未被删除的 src/、tests/ py(含未跟踪新文件); 临时仓没有引擎时跳过
-    (测试夹具形态), 引擎在但 dev.fmt 失败则 fail-closed, 不允许用未格式化内容算基哈希。
-    大批按 7000 字符预算分片, 避免引擎内部 shell=True 撞 cmd.exe 8191 上限。
+    只格式化本批可评且未被删除的 [review].fmt_scope 下 py(含未跟踪新文件); 临时仓没有引擎时跳过
+    (测试夹具形态), 引擎在但格式化失败则 fail-closed, 不允许用未格式化内容算基哈希。
+    大批按 fmt_line_budget 分片, 避免引擎内部 shell=True 撞 cmd.exe 8191 上限。
     """
     paths = sorted(
         {
             rel
             for rel in changed_all + untracked_all
-            if rel.endswith(".py") and rel.startswith(FMT_SCOPE) and _counted(rel, gen) and (root / rel).is_file()
+            if rel.endswith(".py") and rel.startswith(FMT_SCOPE) and _counted(rel) and (root / rel).is_file()
         }
     )
     if not paths:
@@ -211,19 +204,19 @@ def _preformat_reviewable(root: Path, changed_all: list[str], untracked_all: lis
         return []
     chunks = _fmt_chunks(paths)
     for chunk in chunks:
-        cmd = [sys.executable, str(engine), "run", "dev.fmt", "--", *chunk]
+        cmd = [sys.executable, str(engine), "run", FMT_TASK, "--", *chunk]
         try:
             proc = subprocess.run(
                 cmd, cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120
             )
         except (OSError, subprocess.TimeoutExpired) as e:
-            _die(f"pack 前 dev.fmt 调用失败: {e}")
+            _die(f"pack 前 {FMT_TASK} 调用失败: {e}")
         if proc.returncode != 0:
-            _die(f"pack 前 dev.fmt 失败(rc={proc.returncode}): {proc.stdout[-600:]} {proc.stderr[-600:]}")
+            _die(f"pack 前 {FMT_TASK} 失败(rc={proc.returncode}): {proc.stdout[-600:]} {proc.stderr[-600:]}")
         if proc.stdout.strip():
             for line in proc.stdout.strip().splitlines()[-5:]:
                 print(f"  {line}")
-    print(f"[fmt] 已调用 dev.fmt 格式化 {len(paths)} 个可评 py 文件(基哈希前, {len(chunks)} 批)")
+    print(f"[fmt] 已调用 {FMT_TASK} 格式化 {len(paths)} 个可评 py 文件(基哈希前, {len(chunks)} 批)")
     return paths
 
 
@@ -234,7 +227,7 @@ def run_pack(root: Path, base_arg: str | None, *, fmt: bool = True) -> dict:
     —— agent 不再需要先单独跑 review.pack。返回字典含 base/head/total/faces/sensitive/base_hash/
     info(快照记录), 开轮命令据此定面、写基哈希、判修复后去向。调用方须保证仓库可解析出 base
     (cmd_pack 在 unborn 仓库未给 --base 时先拦), 否则 _git 走 rc=2。fmt=True(默认)时先调
-    dev.fmt 固化可评 py 的格式, 再算规模/基哈希 —— 否则提交闸门的 writes 步骤可能在 pack 之后
+    [review].fmt_task 固化可评 py 的格式, 再算规模/基哈希 —— 否则提交闸门的 writes 步骤可能在 pack 之后
     改格式, 令 Review trailer 的 `· 基` 与闸门重算哈希分叉(26-12-21 提交实战)。
     """
     # 锚点核对(2026-11-11): 闸门的批次范围恒从最近一条 Review:/Review-Skip: 提交现算; pack 若按
@@ -254,8 +247,6 @@ def run_pack(root: Path, base_arg: str | None, *, fmt: bool = True) -> dict:
                 "-- trailer 的 `<N> 行` 与 `· 基` 都按锚点批实算, 请改用锚点重跑 pack"
             )
     head = _git(root, "rev-parse", "HEAD").strip()
-
-    gen = generated_paths(root)
 
     # 展示面(reviewer 实际要读的树差): 可评文件清单 + 记账/生成物排除面行。红线/敏感面预警仍扫
     # 全量路径(排除面文件命中红线也必须亮出来, 过滤只影响计行与清单, 不影响预警)。
@@ -282,27 +273,27 @@ def run_pack(root: Path, base_arg: str | None, *, fmt: bool = True) -> dict:
         if p and not p.startswith(SNAPSHOT_CACHE_PREFIX)
     ]
 
-    # 基哈希之前固化格式: 让 reviewer 看到的就是提交闸门 dev.fmt(writes)之后的树, 避免 pack 后
+    # 基哈希之前固化格式: 让 reviewer 看到的就是提交闸门格式化(writes)之后的树, 避免 pack 后
     # 被格式化改动推高基哈希、Review trailer 的 `· 基` 判红(26-12-21 提交实战)。
     if fmt:
-        _preformat_reviewable(root, changed_all, untracked_all, gen)
+        _preformat_reviewable(root, changed_all, untracked_all)
 
     # 评审规模 = 闸门实算口径(review_content 单点): 主线逐笔 + 侧分支无 trailer 提交 + 工作树已跟踪
     # + 未跟踪可评; 记账类/生成物/二进制不计行。与 trailer `<N> 行` 恒同源, 分档判据也用它。
-    batch_total, _ = numstat_batch(root, base, gen)
-    untracked_total, _, untracked_counts = untracked_batch(root, gen)
+    batch_total, _ = numstat_batch(root, base)
+    untracked_total, _, untracked_counts = untracked_batch(root)
     total = batch_total + untracked_total
 
     changed, changed_excluded = [], []
     for p in changed_all:
-        (changed if _counted(p, gen) else changed_excluded).append(p)
-    untracked_disp = {p: untracked_counts.get(p, 0) for p in untracked_all if _counted(p, gen)}
+        (changed if _counted(p) else changed_excluded).append(p)
+    untracked_disp = {p: untracked_counts.get(p, 0) for p in untracked_all if _counted(p)}
     excluded = changed_excluded + [
-        p for p in untracked_all if not _counted(p, gen) and not p.startswith(SNAPSHOT_CACHE_PREFIX)
+        p for p in untracked_all if not _counted(p) and not p.startswith(SNAPSHOT_CACHE_PREFIX)
     ]
     # 增量快照缓存(review_snapshot)是本工具的机件, 不计行也不进排除面清单 —— 生产面通常已被
     # .gitignore 排除, 这里兜住无 .gitignore 的 clone/测试仓, 免得每轮 pack 输出多一条噪声。
-    deleted = [p for p in deleted_all if _counted(p, gen)]
+    deleted = [p for p in deleted_all if _counted(p)]
 
     # 改名对提示(仅提示面): name-status + rename 检测, 把被实算拆成 D+A 的移动对亮出来供对账;
     # 两侧都在排除面的对不亮(与计行/清单同过滤口径)。name-status 的 rename 行是
@@ -310,7 +301,7 @@ def run_pack(root: Path, base_arg: str | None, *, fmt: bool = True) -> dict:
     rename_pairs = []
     for row in _git(root, "diff", "--name-status", "-M", base).splitlines():
         parts = row.split("\t")
-        if len(parts) >= 3 and parts[0].startswith("R") and (_counted(parts[1], gen) or _counted(parts[2], gen)):
+        if len(parts) >= 3 and parts[0].startswith("R") and (_counted(parts[1]) or _counted(parts[2])):
             rename_pairs.append((parts[1], parts[2], parts[0]))
 
     # 安全敏感面(计划 26-12-13-1355 D11): 路径词 / 新增行关键词 / 未跟踪全文三路只对代码或配置路径生效,
@@ -493,7 +484,9 @@ def main() -> int:
     p_pack = sub.add_parser("pack", help="评审包: 基线/分档/文件清单/红线预警")
     p_pack.add_argument("--base", default=None, help="批次起点 rev(缺省自动现算闸门锚点: 最近一条 Review:/Review-Skip: 提交, 冷启动退 HEAD)")
     p_pack.add_argument("--root", help="仓库根(默认取 cwd 所在仓库)")
-    p_pack.add_argument("--no-fmt", action="store_true", help="跳过 pack 前自动调用 dev.fmt(诊断用; 默认格式化本批 src/、tests/ 可评 py)")
+    p_pack.add_argument(
+        "--no-fmt", action="store_true", help="跳过 pack 前自动调用格式化任务(诊断用; 默认格式化 [review].fmt_scope 下可评 py)"
+    )
 
     p_check = sub.add_parser("check", help="findings 引文逐字校验")
     p_check.add_argument("--findings", required=True, help="findings JSON 文件路径, '-' 读 stdin")

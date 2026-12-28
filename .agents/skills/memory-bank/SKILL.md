@@ -8,6 +8,10 @@ user-invocable: true
 
 知识库在 `memory-bank/`, 统一入口是根 `AGENTS.md`。本 skill 只管**会话的两个端点**(开始/收尾)与**任务立档**; 领域知识(架构/规则/配置/约定…)由 `memory-bank/` 主题文档承担, 不要写进本 skill。
 
+## 外部依赖与解释器
+
+通用单元中只有本 skill 依赖第三方库: `pyyaml==6.0.3`(6 个脚本 `import yaml`)与 `ruamel.yaml==0.19.1`(`scripts/pitfall_tags.py`); 其余脚本纯 stdlib, 由 `config/purity.toml` 的 `third_party = ["yaml", "ruamel"]` 钉住。解释器取 `<python>` = 当前解释器 `sys.executable`, 与 `script =` 型任务同源; 引擎由 wrapper 经 `uv run` 启动、环境已同步。钉版与不经引擎直跑脚本的口径见 [references/PORTING.md](references/PORTING.md)「第三方依赖与钉版」。
+
 ## 会话开始(5 步)
 
 1. **同步分支 = 每会话一次(硬性, 无豁免 —— 首轮必跑, 问答/只读分析轮次同样)**: `commands run my-commit-flow.sync`。**判据**: 成功结果行 `已同步 / 同步成功 <hash>` 二选一贴进回复兼作本会话标记(两种成功行都算, 落后/分叉改写 HEAD 时输出的是「同步成功」) —— 本会话对话历史已有任一成功行则跳过、新会话无则跑、拿不准再跑(sync 幂等); 失败不算标记, 照失败行处置重跑。结果行形态、失败处置与子代理豁免见 `AGENTS.md`「会话协议」(开始①); Git 环境约束见 `AGENTS.md`「环境硬约束:Git操作」; 完整步骤见 [my-commit-flow 包](../../../.commands/my-commit-flow/README.md)。**只读轮次遇同步失败不自作主张 stash**(那是写操作) —— 贴失败行并停下。
@@ -53,7 +57,7 @@ KB 内**任何日期**只有一个来源: `commands run kb.time` —— UTC+8 �
 4. **闸门**: 跑 `commands run test.full`; 真跑 full 的批次由 `ship.commit` 自动生成基线切片并随该笔提交暂存 —— **agent 不得手建切片**(`kb.new baseline` 已下线, 无 `--total` 逃生口; 口径见 [testing/baseline.md](../../../memory-bank/testing/baseline.md))。**裸数字只进切片这一处** —— 回复里可报数字, 写进档案/切片的段落一律「全绿(见 kb.baseline)」这类引用措辞; 建档任务的切片补一行 `**Refs:** <档案路径>`(认领链, 见「任务档案规范」)。
    - **真机自检**: 完工功能按 [testing/real-machine.md](../../../memory-bank/testing/real-machine.md) §00/§06 判准入(qB 真执行 / 必须碰真文件系统·进程·注册表; 观感交互归 e2e 轨) ⇒ **当轮 agent 自跑真机验收**(`real.guard` → `real.run` / `dev.webui`+浏览器自动化 / `dev.run` 指向测试 qB —— 四实例本机免token), 没做的须在档案明示理由(环境不可用/纯桩可验/记 BLOCKED)。真机**不挂自动闸门**。
 5. **收录命令**: 遇到**反复要跑/难拼/有"看起来正常但不生效"写法**的命令 → 自己 `add` 进 `.commands/` 对应包, 别在文档里抄(手抄会被 `commands run commands.drift` 判红)。判据见 [commands skill](../commands/SKILL.md)「收录协议」。
-6. **新坑**: 非显然的失败/陷阱 → `commands run kb.new pitfall <slug> --class <7 类之一> --title ".." --triggers "词, 词"` 建骨架(参数形态见 [doc-forms.md](../../../memory-bank/conventions/doc-forms.md)「创建/更新方式」); 内容编辑器直改 yaml —— `pitfalls/_data/<7 类>/<id>.yaml` 唯一权威, 字段表见 [pitfall-store.md](references/pitfall-store.md), 生命周期与命令面见 [pitfall-lifecycle.md](references/pitfall-lifecycle.md); 没有合适的类**先扩枚举**。
+6. **新坑**: 非显然的失败/陷阱 → `commands run kb.new pitfall <slug> --class <类目> --title ".." --triggers "词, 词"` 建骨架(参数形态见 [doc-forms.md](../../../memory-bank/conventions/doc-forms.md)「创建/更新方式」); 内容编辑器直改 yaml —— `pitfalls/_data/<类目>/<id>.yaml` 唯一权威, 字段表见 [pitfall-store.md](references/pitfall-store.md), 生命周期与命令面见 [pitfall-lifecycle.md](references/pitfall-lifecycle.md); 类目枚举与一行简介**单点在** `<skill>/config/project.toml [pitfalls]`(`classes` / `scopes`), 缺失回落内置 7 类并提示, 没有合适的类**只改配置扩枚举**(不触脚本、不做 alias/迁移)。
    - **复发闭环**: 踩到**已记的坑** → `commands run kb.pit recur <id> --why "..."` 追加 recurrence_log(**为什么没命中** 写进 `--why`: 路由没到/文件没读/读了没照做), 把它变成**可排序的数字**, 作为「下沉为守阵」的优先级依据。
    - **拆文档也算入库动作**: 写进 `memory-bank` 前先看目标文件的 cap(见下方 cap 表); 超了按触顶固定动作处置(**禁止压文案**)。
 7. **cap 债务转告**: 提交输出出现 `[债务]` 行 → **在回复里提醒用户「文档数字已超标, 需另开新会话清理」**, 并**不在本会话动手改**(返工留在原处; 债务清单现算不转抄); `AGENTS.md` 例外(硬规定, 超限当场削薄)。口径见下方 cap 分级的债务制。

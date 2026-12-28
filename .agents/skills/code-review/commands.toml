@@ -5,68 +5,68 @@ confirmed = true
 
 [tasks."review.pack"]
 tier    = 2
-run     = ["uv run python <pack-dir>/scripts/review_pack.py pack <args>"]
+run     = ["<python> <pack-dir>/scripts/review_pack.py pack <args>"]
 timeout = 120
 when    = "code-review 机械面：单步看评审包/去向行（开轮已自带 pack，通常不必单独跑）"
 note    = "--base 可选：缺省自动现算闸门锚点（最近一条 Review:/Review-Skip: 提交，冷启动退 HEAD）并回显——与 review.trace 的锚点法同哲学（手填 hash 填错就是假账）；显式给值 ≠ 锚点仍打可见警告（改用锚点重跑）。输出基线与 HEAD hash、评审规模与分档提示（固定表：400 行以内且不敏感派 1 个（正确性）；超行数或敏感派 2 个（只超行数=正确性+测试缺口，只敏感=正确性+安全）；两者都中派 3 个；超限不拆批，计划 26-12-13-1355 D3）、文件清单、改名对提示（rename 在实算里按删+增展开：清单旧路径带 [已删除]、提示行列旧→新，规模构成当场可对账）、红线/安全敏感面预警 —— 红线清单与 my-commit-flow 闸门同源（读 .commands/my-commit-flow/.my-commit-flow.toml 的 red_lines/warn_lines，缺文件给可见警告不静默降级）；安全敏感面只扫代码与配置路径（路径词 + 已跟踪新增行关键词 + 未跟踪文件全文），与 review.trace、review.dispatch 共用同一个扫描函数 review_content.sensitive_batch（计划 26-12-13-1355 D11）。输出含基哈希（=整批过滤 diff 哈希，提交闸门据此与 trailer 的 `· 基` 比对，评审后有新改动会判红）。末行是去向行 `增量: … -> 自查通道: … -> 去向: …`：修复之后修完再跑一次 pack 看它定去留（计划 26-12-13-1355 D6 修复循环封顶两轮）—— 首轮后：累计修复 ≤100 行且没修 blocker、未触红线 -> 可自查闭合（填对照表收批，trailer 记 `· 自查 N 行`），否则复评一轮；复评之后：发现修完直接收批（trailer 不带自查字段），又修了 blocker 才再核一轮；批涨过 400 行且已有轮最大派发不足固定表需求时判复评补派（尺寸规则，26-12-25-0949，不受封顶约束）；最新一轮未收件 / 没开过轮 / 台账不可读时只打「去向待定」，不下结论。分档与预警是提示不是闸门，拦截仍归提交闸门。pack 前应先完成一切会改可评面的自查（ASCII 符号修正、数字核对、文档回写等）；pack 之后再改可评面必然触发基哈希判红与补轮，这是设计使然的代价，不是 bug。py 格式由 pack 自动经 commands 引擎调 dev.fmt 固化（只格式化本批 src/、tests/ 下可评 py，含未跟踪新文件，与提交闸门 writes 同一条命令；大批按 7000 字符预算分片，避开引擎内部 shell=True 的 cmd.exe 上限）；--no-fmt 仅供诊断跳过"
 
 [tasks."review.check"]
 tier    = 2
-run     = ["uv run python <pack-dir>/scripts/review_pack.py check <args>"]
+run     = ["<python> <pack-dir>/scripts/review_pack.py check <args>"]
 timeout = 120
 when    = "code-review 机械面：单步校验 findings JSON 引文（收轮链内置，排障才单独跑）"
 note    = "--findings <json文件|-> 必填（- 指 stdin），--root 可指定仓库根（默认 cwd）。逐条校验：字段齐全（file/line/quote/severity/claim/relevance/fix）、severity/relevance 枚举合法、quote 与源码逐字比对（单行内连续片段 ≥4 字符，行号允许 ±3 邻近，--window 可调）。REFUTE 的发现直接弃、不复核；rc=0 全部通过 / rc=1 存在被弃条目 / rc=2 用法或环境错误。存量评审 R4 用法：--root <快照目录>（路线会话的 review.lane -- start 产物），引文对快照逐字比对"
 
 [tasks."review.findings.ingest"]
 tier = 2
-run     = ["uv run python <pack-dir>/scripts/review_handoff.py ingest <args>"]
+run     = ["<python> <pack-dir>/scripts/review_handoff.py ingest <args>"]
 timeout = 120
 when    = "code-review 交接链：verify post 通过后，收 reviewer 写在 r<N>/inbox/ 的 findings"
 note    = "批键机械派生：.review-cache/snapshot.json 末条记录的 anchor 前 12 位（缺失/不可解析/空记录 rc=2 并提示先跑 review.pack；--batch 可显式指定 12 位或唯一前缀，多匹配按锚点歧义 rc=2）。缺省读 <批>/r<N>/inbox/findings-*.json，N = 台账 runs 里的当前轮（最大编号，不新建；runs 为空时建 r1）—— 分面档同轮多次交件都落同一轮，--file 落在 r<N>/inbox/ 下时按路径定轮并回显。收件零发现也必须交 []。处理：校验字段/枚举（rc=2）-> 赋 id F1..Fn -> 按 (run, file, quote) 合并去重（同轮分面才合并；跨轮同引文各成一条并记 dup_of）-> 复用 review_pack._verify 做引文校验并回写 verdict（pass/refute 带 at）-> 给本次入账的发现写初值处置 disposition（计划 26-12-13-1355 D12，从上往下第一条命中：引文没过校验(refute)不写处置；nit 不论相关性记 nit；不相关记 issue；其余记 fix；note 留空、at 取当前时间、by=script）-> 打印逐条 PASS/REFUTE 与汇总。台账不存在时建账（runs 为空，不伪造 verify）。处置入账即带，主 agent 不同意才用 review.findings.disp 改：disp 写的处置 by=agent，之后任何一次入账都不覆盖；脚本初值在同一轮再次入账（合并后严重度或相关性变了）时按新值重算；没有 by 键的旧处置按 agent 写的处理（宁可不覆盖）。REFUTE 仍入账但不进 修/入池；--strict 时存在 REFUTE 则 rc=1"
 
 [tasks."review.findings.disp"]
 tier    = 2
-run     = ["uv run python <pack-dir>/scripts/review_handoff.py disp <args>"]
+run     = ["<python> <pack-dir>/scripts/review_handoff.py disp <args>"]
 timeout = 120
 when    = "code-review 交接链：主 agent 不同意 ingest 写的初值处置时才改（同意不用跑）"
 note    = "处置初值由 review.findings.ingest 入账时写好，本命令只在主 agent 不同意某条初值时才跑，不用逐条回写。--set F3=fix F5=issue [F7=drop] 必填（多个值一次给），disposition.state 只认 fix|issue|drop|nit；--note 写进同批每条 disposition.note；--batch 省略时按 snapshot.json 派生。未知 finding id 或非法枚举 rc=2（并给下一步）。回写原子落盘（.tmp + replace），不改 verdict；写入的处置带 by=agent，之后任何一次入账都不覆盖（没有 by 键的旧处置同样不动）"
 
 [tasks."review.findings.brief"]
 tier    = 2
-run     = ["uv run python <pack-dir>/scripts/review_handoff.py brief <args>"]
+run     = ["<python> <pack-dir>/scripts/review_handoff.py brief <args>"]
 timeout = 120
 when    = "code-review 交接链：post PASS 且 ingest 后（改过处置则 disp 后），给修复/复评子智能体生成 prompt 文件"
 note    = "--for fix|rereview 必填（定点核验已并入复评，计划 26-12-13-1355 D6：传 verify 报 rc=2 并提示改用 rereview），生成 <批>/r<N>/brief-<for>.md（N = 台账 runs 里的当前轮，与 ingest 同源，不另开轮），打印生成路径。两种形态分开：fix=disposition=fix 且过检的清单+修法+纪律（处置初值入账即带，不必先跑 disp）；rereview=上轮存活发现（过检且 disposition 不是 drop）+增量 diff，只答闭合与否与增量新问题，不重开全批清单。内容含台账清单路径、增量 diff 取法、纪律、回报格式；子智能体读文件，不在 prompt 里看 JSON 正文"
 
 [tasks."review.findings.counts"]
 tier    = 2
-run     = ["uv run python <pack-dir>/scripts/review_handoff.py counts <args>"]
+run     = ["<python> <pack-dir>/scripts/review_handoff.py counts <args>"]
 timeout = 120
 when    = "写 Review: trailer 之前：取 修/入池/检P-T/轮 五个值，逐字粘贴不手算"
 note    = "输出一行 `修 N / 入池 N / 检 P/T / 轮 R`。派生规则单点在计划 26-11-29-0639 机件一：检T=入账条数（含 REFUTE），检P=verdict=pass 条数，修=disposition=fix 且 pass，入池=disposition=issue 且 pass，前四只数非 void run；轮=非 void 的 review+rereview run 计数（作废重派不计；旧台账里定点核验时代的 verify 轮同样不计）。处置=ingest 入账时写的初值或 disp 回写，所以入账后即可出数；改过处置后重跑取最终值。fail-closed：本批任一非 void run 的 verify.post 不是 pass|unverified（如缺失或 anomaly 态翻转）时 rc=1 拒出并给下一步，不降级手算；自洽性 修+入池 <= 检P <= 检T 不成立也 rc=1"
 
 [tasks."review.dispatch"]
-run     = ["uv run python <pack-dir>/scripts/review_dispatch.py dispatch <args>"]
+run     = ["<python> <pack-dir>/scripts/review_dispatch.py dispatch <args>"]
 timeout = 120
 when    = "每轮开轮：一条命令自带 pack + 派遣单（不再先跑 review.pack）；复评/修完再跑它判去向"
 note    = "计划 26-12-13-1355 第 2 批。**开轮自带 pack**：先调 review_pack.run_pack 现算锚点/规模/分档/基哈希并拍快照（run_pack 默认在算基哈希前经 commands 引擎调 dev.fmt 固化本批 src/、tests/ 可评 py（大批按 7000 字符预算分片）；--no-fmt 诊断用跳过），再落派遣单，一个调用完成 pack + 派遣单；同步与全量闸门只在批首做一次，开轮不检查落后（D8）。人数与面由脚本按固定表定（D3：review_content.dispatch_faces(total, sensitive)），--faces 只作覆盖口，派发 K 写进台账 runs.<N>.派发 供 trailer 用。--kind review|rereview（缺省 review；传 verify rc=2）、--base 评审基准（缺省自动现算闸门锚点）、--batch/--root 同上、--seam 收口批接缝终审旗标（D13，派遣单加接缝终审段：只看跨批接缝，不重评已评代码）。开新轮前置校验：台账最新轮仍「非 void 且 verify.post 不是 pass|unverified」时 rc=2 拒开（坑 review-void-before-redispatch）。落 control/ 与 r<N>/inbox/（N=台账最大轮+1，不复用旧轮）：dispatch.md（契约/三钉/阅读范围/加固类约定/纪律/清单，无 pre 自检段）、manifest.txt（control/ 逐文件 sha256，显式跳过 manifest.sha256 自身避免互咬）、manifest.sha256（D5：另存的外部锚，收轮缺省读它）、status.txt（逐脏文件 blob 指纹）、cache.txt（.review-cache 全树快照，排除本批 control/+本 run inbox/+brief-*.md）；台账写 runs.<N>={kind,faces,派发,void:false,verify:{}}；按 mtime 裁剪批目录到最近 20 个。--kind rereview 轮自动落 brief-rereview.md（上轮清单）。修复后去向（D7）：有已收轮且工作区有修复时，ledger_facts+resolve_after_fix 判去向 —— selfcheck/close 直接打印整行 trailer（自查行/复评后修复行 + 现算落后笔数，均信息字段），不开新轮；rereview 改开复评轮；补派含尺寸规则（26-12-25-0949）：批现算 >400 行且已有轮最大派发不足固定表需求时同样改开 rereview 轮、按现算固定表派面，不受复评封顶约束。stdout 仍打印 `CONTROL-MANIFEST <anchor12>/r<N> <sha256>` 作外部锚备份。开工自检已退役（D10）：派遣单不写 pre 命令，reviewer 只交 findings-<face>.json。分支态三态由脚本现查 git ls-remote origin 判定。失败（rc=2）不留半成品目录、不改台账"
 
 [tasks."review.dispatch.verify"]
 tier = 2
-run     = ["python <pack-dir>/scripts/review_dispatch.py verify <args>"]
+run     = ["<python> <pack-dir>/scripts/review_dispatch.py verify <args>"]
 timeout = 60
 when    = "三钉机检排障：pre（已退役，派遣单不再要求）、post（收轮链自动调用）；post 缺省读另存锚"
 note    = "--phase pre|post 必填。开工自检已退役（D10）：pre 保留为排障命令但派遣单不再引用，reviewer 不写 pre-<face>.txt，post 不再读它、不因缺它作废；unverified 只由探针离线给出。post：外部锚缺省读开轮另存的 control/manifest.sha256（D5，显式 --control-manifest <sha256> 优先；两者都缺才 STOP，fail-closed）；同 pre 的 HEAD/base_hash；控制面哈希比对前先剥掉本 run 的 verify.*（幂等，已 PASS 相位直接返回）；四条判红条件任一命中即红 —— base_hash 变 / 控制面与外部锚不符 / 相对 status.txt 出现可评面新路径或既有可评脏文件指纹变 / 相对 cache.txt 的 .review-cache 全树变化（排除三处）—— 判红时自行原子写 runs.<N>.void=true（判红后唯一允许写入，不自动回退）；记账/生成物面变化放行但打印；HEAD 变判红；探针三态翻转记 anomaly 交人工并作废；远端正常推进只打印不判红；探针离线记 unverified 放行。输出三态一行 PASS / STOP <原因>+<下一步> / 无法核实 <原因>；rc 0 通过（含无法核实）/ 1 STOP / 2 用法与环境错误。WARN: 用裸 python 不用 uv run（与 review.trace 同例：本仓有 uv trampoline 坏掉的先例）"
 
 [tasks."review.finalize"]
-run     = ["python <pack-dir>/scripts/review_dispatch.py finalize <args>"]
+run     = ["<python> <pack-dir>/scripts/review_dispatch.py finalize <args>"]
 timeout = 60
 when    = "收轮命令: post -> 没交件检测 -> ingest -> counts -> 全闭合打印 trailer 一次调用, 通过即收批/否则作废重派"
 note    = "--control-manifest <dispatch 打印的 sha256，64 位 hex> 可选（外部锚；缺省读开轮另存的 control/manifest.sha256，D5；两者都缺才 STOP）；--batch/--root 可选。收轮命令按序一条链：verify post → 没交件检测 → ingest → counts → 全部闭合时调 build_trailer 打印整行 Review: trailer（现算落后笔数，本地分支无远端记不可核实不判红；复评后收批另带复评后修复行数；派发 K 取各非 void 轮最大值，26-12-25-0949），agent 把该行逐字写进提交信息即收批。只有两种结果：通过（发现清单 + trailer）/ 作废重派（作废行写明下一步）。三类作废：没交件（按台账最新轮 faces 逐面查 findings-<face>.json，缺任一即落 void，零发现也要交 []；D10 不查 pre）、对象变（HEAD 变/可评面指纹变）、越界写；后两类由 post 判红并 atomically 落 void，本命令收其非 0 转作废重派。开工自检已退役（D10），不因缺 pre 证据作废。disp 留链外；可重入：重跑不重置 by=agent 的处置，改过处置重跑本命令取最终 trailer，改处置与重跑之间的树变化不管（与现有信任模型一致）。复用现成 cmd 与第 2 批 build_trailer 不复制逻辑。三原子命令（review.dispatch.verify / review.findings.ingest / review.findings.counts）保留供单步排障。WARN: 用裸 python 不用 uv run（与 review.dispatch.verify 同例：本仓有 uv trampoline 坏掉的先例）"
 
 [tasks."review.trace"]
 tier = 2
-run     = ["python <pack-dir>/scripts/check_review_trace.py <args>"]
+run     = ["<python> <pack-dir>/scripts/check_review_trace.py <args>"]
 timeout = 60
 when    = "提交闸门(每次提交跑): 批内累计改动是否需要评审、`Review:` trailer 声明与实算是否一致"
 note    = "批次 = 最近一条带 Review:/Review-Skip: 的提交 → 当前工作树(锚点现算, 不用填 hash; 历史 Skip 照旧识别, 不追溯)。判据顺序: 实算恒 0(纯记账类/生成物, 及 0 行二进制改动)且无 Review: trailer 才静默; 带 trailer 的 0 行批不短路照走全链校验, 基比对可达(26-11-08-1701: 二进制改动实算恒 0, 基比对是它唯一的机检面) → Review 行校验(声明行数 == 实算 ±0; blocker/修/入池 数字齐, 修/入池/检 P/T 为全轮累计且 P ≥ 修+入池; `· 基 <12hex>` 必填且与闸门重算的整批过滤 diff 哈希一致 —— 不一致=评审后有新改动, 重跑 review.pack 取新基, 按去向行定去留; `· 轮 R` 缺省 1, 写了须整数 ≥1（值不设上限）; >400 行须 `· 派发 ≥2`) → Review-Skip 判红(豁免已退役, 理由长短不再看) → 其余拦下(50 行下限已退役: 可评行数 >0 即需 Review: trailer)。`· 自查 <N> 行` 须写在 `Review:` 同一行, 只在首轮后有效: `· 轮 R` ≥ 2（有过复评轮）时判红「复评后收批不带自查字段」; 其余出现时按 pack 现算增量机检(N 必须等于实算、≤100 行、批未触红线、无 blocker 修复 —— 修了 blocker 必须再评一轮; 批级敏感面不再否决自查, 计划 26-12-13-1355 D6; 缓存缺失/损坏、记录基哈希与当前批不符一律判红, 出路=重跑 review.pack 取新基, 按去向行定去留)。安全敏感面 = red_lines ∪ 代码与配置路径上的路径标记词/新增行关键词/未跟踪文件全文(只扫代码与配置路径; 与 review.pack、review.dispatch 共用同一个扫描函数 review_content.sensitive_batch, 计划 26-12-13-1355 D11), 命中不论行数都要评。stdout 静默即通过; 红给一行原因 + 下一步。退出码 0/1/2/3 —— 3 = 批内有待评内容而消息尚无任何评审主张(预跑降级待办不拦, commit 照拦; 2026-11-19 鸡生蛋收口, 契约单点见脚本模块头; 经引擎的消费面按输出行首标记 `评审留痕[待评审]:` 识别 —— run.py 把失败归一成 rc=1, gate 预跑按标记降级)。WARN: 用裸 python 不用 uv run: 脚本纯 stdlib, 而 uv/console-script 在本仓有 trampoline 坏掉的先例(kb.pit show venv-trampoline-clone-copy), 提交闸门不能押在它上面"

@@ -52,28 +52,20 @@ test.commands 收集面 = .commands + .agents/skills/commands, 改引擎必被�
 - test_add_rejects_tier2_with_pin                二级 + --pin 直接拒; --tier 1 + --pin 放行
 - test_add_rejects_illegal_tier_before_writing   --tier 给 3 / 0 / true: 当场以退出码 2 退出, 目标文件一字未动(只剩 choices 这一层在拦)
 - test_intake_questions_are_plan_text            收录五问恰好 5 条且逐字等于计划 §03 原文(字面量钉住, 不拿被测常量自证)
-- test_host_flag_parsed_from_config_bool_only    任务级 host 只认布尔 true/false, 缺省 false; 写错类型/未知键仍 STOP
-- test_host_hook_unmarked_task_zero_change       未标 host 的任务完全不碰转发链路, 本地执行逐字不变
-- test_host_forward_submits_request_and_renders_output  host=true 转发: 请求字段齐、等待块 240s、完成输出原样上屏、不本地直跑(钉 _host_follow 不可用走等待块分支)
-- test_host_forward_silent_success_keeps_conclusion_only  host 转发完成输出保持原命令结论行(silent_success 不重复不掺噪音; 钉 follow 不可用分支)
-- test_host_marker_runs_locally_no_forward        带 COMMANDS_HOST_* 标记(daemon 作业内)本地执行, 不二次转发(防递归第一层)
-- test_host_wait_config_and_detach               等待块默认 240s / AUTOQB_HOST_WAIT / --host-wait 优先; --detach 与 -- 边界
-- test_host_daemon_unavailable_errors_without_fallback  daemon 不可用明确 [STOP]+指引, 绝不静默回退本地直跑
-- test_host_forward_running_returns_single_line   等块到期未完回 running job=<id> + 明确「不是命令结果、如何取结论」指引行
-- test_host_forward_failure_appends_log_tail      宿主作业失败 [FAIL] + 日志尾部 + 日志路径(无裸 rc)
-- test_host_forward_outer_skips_usage_and_inner_records  外层转发不落 usage; 内层带宿主标记本地执行照旧落一条
-- test_host_forward_missing_package_clear_error   host 包脚本缺失明确报错, 不建 token 文件不回退本地
-- test_host_session_id_multi_harness           _host_session_id 多 harness 候选: DoubaoWork MCP_VM 优先, WorkBuddy CODEBUDDY 次之, 空值跳过, 全缺返回空串(与 host_session 同口径)
-- test_host_token_file_read_generate_and_session_priority  token: 会话标识优先(host_session.ensure_token), 兜底 session.token 读/生成/复用
-- test_host_cli_flags_via_main_forwarded         经 main 解析 task 前/后的 --detach / --host-wait 并透传进提交接缝
-- test_host_submit_fallback_pipe_unavailable     不替换 _host_submit_request: 真实兜底接线指向不存在管道 -> STOP + pipe_unavailable
-- test_host_forward_outer_failures_skip_usage    外层转发抛错/被拒 STOP 同样零 usage 流水
-- test_host_bad_token_hint_points_to_session_ensure  bad_token 拒绝行提示会话登记 host.session -- ensure, 其它拒绝码不误报
-- test_host_render_malformed_responses_stop      畸形响应 fail-closed: 拒绝/缺 ok/rc 非整数 -> STOP; status=done 缺 rc 仍成功
-- test_host_session_ensure_failure_stops_no_token_file  ensure_token 返回空串/抛异常 -> STOP 且不生成 session.token
-- test_host_wait_missing_value_stops             裸 --host-wait 缺秒数: _host_cli_flags 抛 ConfigError, 经 main 也 STOP 且含「缺少秒数」
-- test_host_submit_fallback_rejects_wait_and_detach  host_client 缺省时 detach / 自定义等待块 -> wait_unsupported STOP
-- test_host_token_file_read_error_and_link_fallback  token 文件读 OSError 上抛不轮换; link 竞争复用胜者/损坏替换/OSError 兜底同上
+- test_runner_flag_parsed_from_config_name_only   任务级 runner 只认合法标识符字符串, 缺省本地直跑; 旧 host 键/拼错键仍 STOP
+- test_runner_declared_by_pack_entry_script        [runners.<名>] 声明包内入口脚本; 重名/越界/缺文件/坏 script 均 STOP
+- test_runner_hook_unmarked_task_zero_change       未标 runner 的任务完全不碰派发链路, 本地执行逐字不变
+- test_sync_task_never_forwarded_by_engine         sync 任务无 runner 标记, cmd_run 不走派发链路
+- test_runner_job_runs_locally_no_forward          精确键名 COMMANDS_RUNNER_JOB / COMMANDS_HOST_JOB + 合法标记值才本地执行,
+                                                   任意前缀变量与非法值一律不认(F3 防绕过)
+- test_runner_contract_argv_stdin_stdout_rc        合成 runner 包(非 host): argv/stdin/stdout/stderr/返回码原样透传 + 会话上下文注入
+- test_runner_contract_session_and_recursion       会话标识透传 + COMMANDS_RUNNER_ACTIVE 下明确递归拒绝, 不派发不本地兜底
+- test_runner_contract_red_green                   红绿双验: 声明存在且契约完整 -> 透传绿; 撤掉声明 -> STOP 红, 不发生派发
+- test_runner_forward_outer_skips_usage_and_inner_records  外层派发(含失败)零 usage; 内层带作业标记本地执行落唯一一条
+- test_usage_ledger_one_time_migration_and_query  旧流水一次性改名到中性根、查询读到迁移前记录; 中性根已存在时不回退旧目录
+- test_usage_legacy_dir_confined_to_home          外置 legacy_dir 必须 ~/ 开头且规范化后仍在 home 内; 绝对路径/.. 穿越/非法字符一律拒绝迁移(F4)
+- test_runner_argv_via_main_preserves_flags        经 main 解析 task 前/后选项与 `--` 边界, 原样进 runner 入口 argv
+- test_runner_missing_declaration_clear_error      标了未知 runner 名 -> 明确 [STOP], 不回退本地直跑
 - test_sync_task_never_forwarded_by_engine           sync-bootstrap: cmd_run 对 sync 不再改道转发, daemon 不可用时仍走本地直跑
 - test_embedded_skill_pack_list_show_run              内嵌 commands.toml: name 可异于目录名, list/show/run 均可用, <pack-dir> 展开到该 skill 目录
 - test_embedded_only_tree_without_commands_dir_loads  空项目只拷带 commands.toml 的 skill、无 .commands/ 目录时也能加载
@@ -82,6 +74,9 @@ test.commands 收集面 = .commands + .agents/skills/commands, 改引擎必被�
 - test_commands_pack_name_must_match_dir              .commands/ 下包名≠目录名仍 STOP
 - test_default_view_tier1_count_within_cap             防回潮守阵: 真实包树默认视图一级 ≤ 40 条, 超一屏应先合并/降级
 - test_tier1_when_within_engine_limit                  防回潮守阵: 一级「何时用」≤ 引擎 MAX_TIER1_WHEN(80), 二级不受此限
+- test_python_placeholder_matches_script_interpreter   <python> 取值即当前解释器(sys.executable), 与 script= 同源; run/requires 都认, 未知名仍 STOP
+- test_python_placeholder_shell_quotes_special_paths    <python> 按宿主 shell 转义: Windows cmd.exe 双引号 / POSIX shlex.quote;
+                                                        含空格与命令元字符不逃逸, 含双引号即 STOP(F1/F2/F6 三处同口径)
 """
 
 import argparse
@@ -101,126 +96,36 @@ import run as engine  # noqa: E402
 
 _REAL_LOAD = C.load_tree  # 真实加载器: 用例把 C.load_tree 换成"从临时目录加载"时靠它回原实现
 
-# 合成宿主包脚本: 引擎的 host 转发接缝只认 <root>/.commands/host/scripts/<名>.py;
-# 引擎自带测试不读宿主真实 host 包(单拷进空目录时它不存在), 用最小替身钉协议面。
-_SYNTH_HOST_PROTOCOL = """\
-import ctypes
+_SYNTH_RUNNER = """\
+import json
 import os
 import sys
+from pathlib import Path
 
-HOST_MARKER_PREFIX = "COMMANDS_HOST_"
-
-
-class ProtocolError(RuntimeError):
-    def __init__(self, code, message=""):
-        super().__init__(message or code)
-        self.code = code
-
-
-class HostRequest:
-    def __init__(self, token, cwd, task, args=(), caller_pid=0, caller_created=0, host_marker=None):
-        self.token = token
-        self.cwd = cwd
-        self.task = task
-        self.args = tuple(args)
-        self.caller_pid = caller_pid
-        self.caller_created = caller_created
-        self.host_marker = dict(host_marker or {})
-
-    def to_dict(self):
-        return {
-            "v": 1,
-            "token": self.token,
-            "cwd": self.cwd,
-            "task": self.task,
-            "args": list(self.args),
-            "caller_pid": self.caller_pid,
-            "caller_created": self.caller_created,
-            "host_marker": dict(self.host_marker),
-        }
-
-
-def collect_host_markers():
-    return {k: v for k, v in os.environ.items() if k.startswith(HOST_MARKER_PREFIX)}
-
-
-def current_user_sid():
-    if sys.platform != "win32":
-        return "S-1-5-18"
-    from ctypes import wintypes
-
-    adv = ctypes.WinDLL("advapi32", use_last_error=True)
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    k32.GetCurrentProcess.restype = wintypes.HANDLE
-    k32.CloseHandle.argtypes = [wintypes.HANDLE]
-    k32.CloseHandle.restype = wintypes.BOOL
-    k32.LocalFree.argtypes = [ctypes.c_void_p]
-    k32.LocalFree.restype = ctypes.c_void_p
-    adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-    adv.OpenProcessToken.restype = wintypes.BOOL
-    adv.GetTokenInformation.argtypes = [
-        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
-    ]
-    adv.GetTokenInformation.restype = wintypes.BOOL
-    adv.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
-    adv.ConvertSidToStringSidW.restype = wintypes.BOOL
-    token = wintypes.HANDLE()
-    if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
-        raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        size = wintypes.DWORD(0)
-        adv.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))
-        buf = ctypes.create_string_buffer(size.value)
-        if not adv.GetTokenInformation(token, 1, buf, size.value, ctypes.byref(size)):
-            raise ctypes.WinError(ctypes.get_last_error())
-        sid_ptr = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
-        text = wintypes.LPWSTR()
-        if not adv.ConvertSidToStringSidW(sid_ptr, ctypes.byref(text)):
-            raise ctypes.WinError(ctypes.get_last_error())
-        try:
-            return text.value
-        finally:
-            k32.LocalFree(ctypes.cast(text, ctypes.c_void_p))
-    finally:
-        k32.CloseHandle(token)
-
-
-def default_pipe_name(user=None):
-    return r"\\\\.\\pipe\\commands-host-synth"
-
-
-def pipe_roundtrip(pipe_name, request):
-    code = "pipe_unavailable" if sys.platform == "win32" else "unsupported_os"
-    raise ProtocolError(code, f"无法连接守护进程管道 {pipe_name}")
-"""
-
-_SYNTH_HOST_IDS = """\
-import re
-import secrets
-
-_PAT = re.compile(r"^dh(?:-[0-9a-f]{4}){4}-[0-9a-f]{2}$")
-
-
-def new_token():
-    return "dh-" + "-".join(secrets.token_hex(2) for _ in range(4)) + "-" + secrets.token_hex(1)
-
-
-def validate_token(raw):
-    if not isinstance(raw, str) or not _PAT.match(raw.strip()):
-        raise ValueError("invalid token")
-    return raw.strip()
+log = Path(os.environ["SYNTH_RUNNER_LOG"])
+log.write_text(json.dumps({
+    "argv": sys.argv[1:],
+    "stdin": sys.stdin.read(),
+    "runner": os.environ.get("COMMANDS_RUNNER_NAME", ""),
+    "root": os.environ.get("COMMANDS_RUNNER_ROOT", ""),
+    "active": os.environ.get("COMMANDS_RUNNER_ACTIVE", ""),
+    "session": os.environ.get("CODEBUDDY_SESSION_ID", ""),
+}, ensure_ascii=False), encoding="utf-8")
+sys.stdout.write("SYNTH-STDOUT:" + "|".join(sys.argv[1:]) + "\\n")
+sys.stderr.write("SYNTH-STDERR\\n")
+sys.exit(int(os.environ.get("SYNTH_RUNNER_RC", "0")))
 """
 
 
-def _write_synth_host(root: Path) -> None:
-    scripts = root / ".commands" / "host" / "scripts"
+def _write_synth_runner(root: Path) -> None:
+    """合成 runner 包(非 host): 入口脚本把 argv/stdin/会话上下文落盘并回显 stdout/stderr/rc。"""
+    scripts = root / ".commands" / "synth" / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
-    (scripts / "host_protocol.py").write_text(_SYNTH_HOST_PROTOCOL, encoding="utf-8")
-    (scripts / "host_ids.py").write_text(_SYNTH_HOST_IDS, encoding="utf-8")
+    (scripts / "runner_entry.py").write_text(_SYNTH_RUNNER, encoding="utf-8")
 
 
 def _synth_tree_files() -> dict[str, str]:
-    """引擎测试默认合成包树: 覆盖 silent_success / quiet_ok / stream / host / script 型 / <args> 占位。"""
+    """引擎测试默认合成包树: 覆盖 silent_success / quiet_ok / stream / runner / script 型 / <args> 占位。"""
     kb_tasks = (
         '\n[tasks."kb.check"]\nrun = ["echo gen_all.py --check", "echo second.py", "echo third.py"]\n'
         'when = "检查"\nquiet_ok = true\ntimeout = 300\n'
@@ -230,53 +135,46 @@ def _synth_tree_files() -> dict[str, str]:
     )
     test_tasks = (
         '\n[tasks."test.full"]\nrun = ["pytest tests -q"]\nwhen = "全量"\n'
-        'silent_success = true\nhost = true\ntimeout = 1800\n'
+        'silent_success = true\nrunner = "synth"\ntimeout = 1800\n'
         '\n[tasks."test.commands"]\nrun = ["pytest .commands -q"]\nwhen = "命令包"\n'
-        'silent_success = true\nhost = true\n'
-        '\n[tasks."test.one"]\nrun = ["pytest <args>"]\nwhen = "单测"\nhost = true\n'
+        'silent_success = true\nrunner = "synth"\n'
+        '\n[tasks."test.one"]\nrun = ["pytest <args>"]\nwhen = "单测"\nrunner = "synth"\n'
     )
     mcf_tasks = (
         '\n[tasks."my-commit-flow.sync"]\nscript = "sync.py"\nwhen = "同步"\n'
         '\n[tasks."my-commit-flow.verify-ref"]\nscript = "verify_ref.py"\ntier = 2\nwhen = "核对 ref"\n'
     )
     dev_tasks = '\n[tasks."dev.fmt"]\nrun = ["yapf -i <args>"]\nwhen = "格式化"\ntimeout = 60\n'
+    synth = _cfg(
+        "synth", tasks=_task("synth.ping", 'runner = "synth"')
+    ) + '\n[runners."synth"]\nscript = "scripts/runner_entry.py"\n'
     return {
         "kb/config.toml": _cfg("kb", tasks=kb_tasks),
         "test/config.toml": _cfg("test", tasks=test_tasks),
         "my-commit-flow/config.toml": _cfg("my-commit-flow", tasks=mcf_tasks),
         "dev/config.toml": _cfg("dev", tasks=dev_tasks),
+        "synth/config.toml": synth,
     }
 
 
 @pytest.fixture(autouse=True)
 def _synth_default_tree(tmp_path, monkeypatch):
-    """所有引擎用例默认吃合成包树(不读宿主 .commands/): 任务名沿用 kb.*/test.*/my-commit-flow.*/dev.fmt,
-    旗标与超时按用例需要搭在合成配置里; 宿主转发脚本用最小替身。"""
+    """所有引擎用例默认吃合成包树(不读宿主 .commands/); runner 声明指向合成入口脚本(非 host)。"""
     root = tmp_path / "synth-repo"
+    _write_synth_runner(root)
     tree = _tree_at(root, _synth_tree_files())
-    _write_synth_host(root)
     scripts = root / ".commands" / "my-commit-flow" / "scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "sync.py").write_text("print('sync')\n", encoding="utf-8")
     (scripts / "verify_ref.py").write_text("print('verify')\n", encoding="utf-8")
     monkeypatch.setattr(C, "load_tree", lambda root=None: tree if root is None else _REAL_LOAD(root))
     monkeypatch.setattr(C, "find_root", lambda: tree.root)
+    monkeypatch.setenv("SYNTH_RUNNER_LOG", str(tmp_path / "runner-log.json"))
+    monkeypatch.delenv("SYNTH_RUNNER_RC", raising=False)
+    for key in [k for k in os.environ if k.startswith(engine.RUNNER_JOB_ENV)]:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.delenv(engine.RUNNER_ACTIVE_ENV, raising=False)
     return tree
-
-
-@pytest.fixture(autouse=True)
-def _isolate_host_module_loading():
-    """隔离 _host_load_module 对 sys.modules/sys.path 的全局写入: 同进程再跑 .commands/host 测试时
-    不留下同名模块(否则 host_client._sibling_module 会拿到本文件加载的那份, 异常类身份对不上)。"""
-    saved_modules = dict(sys.modules)
-    saved_path = list(sys.path)
-    yield
-    engine._HOST_MODULE_CACHE.clear()
-    for name in list(sys.modules):
-        if name not in saved_modules:
-            sys.modules.pop(name, None)
-    sys.modules.update(saved_modules)
-    sys.path[:] = saved_path
 
 
 def _shell_returning(ok: bool, out: str):
@@ -394,8 +292,7 @@ def test_quiet_ok_independent_of_silent_success(monkeypatch, capsys):
         ]
     )
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
-    # test.full 已标 host = true: 本用例验证的是内层(daemon 作业内)本地执行口径, 直接认定在作业内
-    monkeypatch.setattr(engine, "_host_in_job", lambda *a, **k: True)
+    monkeypatch.setenv(engine.RUNNER_JOB_ENV, "local")  # 内层本地执行口径
     assert engine.cmd_run(argparse.Namespace(task="test.full", extra=[])) == 0
     captured = capsys.readouterr().out
     assert "[ok] test.full" in captured  # 不许顺手把 silent_success 的 [ok] 也藏了
@@ -488,8 +385,7 @@ def test_silent_success_success_is_quiet(monkeypatch, capsys):
         ]
     )
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
-    # test.full 已标 host = true: 该用例验证内层本地执行的 silent_success 口径
-    monkeypatch.setattr(engine, "_host_in_job", lambda *a, **k: True)
+    monkeypatch.setenv(engine.RUNNER_JOB_ENV, "local")  # 内层本地执行的 silent_success 口径
     rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
     captured = capsys.readouterr().out
     assert rc == 0
@@ -503,7 +399,7 @@ def test_silent_success_falls_back_at_cmd_run(monkeypatch, capsys):
     """旗标任务输出形态变了(一条结论都没有) → 退回末 N 行, 不变盲; 提示仍不打。"""
     out = "\n".join(f"plain line {i}" for i in range(10))
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
-    monkeypatch.setattr(engine, "_host_in_job", lambda *a, **k: True)  # 内层本地执行口径(同 test.full 已标 host)
+    monkeypatch.setenv(engine.RUNNER_JOB_ENV, "local")  # 内层本地执行口径
     rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
     captured = capsys.readouterr().out
     assert rc == 0
@@ -1091,51 +987,113 @@ def test_intake_questions_are_plan_text():
     assert tuple(engine.INTAKE_QUESTIONS) == _PLAN_QUESTIONS
 
 
-# ---------------------------------------------------------------- 宿主转发(S2 引擎钩子)
+# ---------------------------------------------------------------- runner 契约(2a)
 
 
-def _clear_host_markers(monkeypatch) -> None:
-    """清掉宿主环境变量, 让用例不依赖宿主配置: COMMANDS_HOST_* 标记 + 等待块/会话标识两个开关。"""
-    for key in [k for k in os.environ if k.startswith(engine.HOST_MARKER_PREFIX)]:
+def _clear_runner_markers(monkeypatch) -> None:
+    for key in [k for k in os.environ if k.startswith(engine.RUNNER_JOB_ENV) or k == engine.HOST_JOB_ENV]:
         monkeypatch.delenv(key, raising=False)
-    monkeypatch.delenv(engine.HOST_WAIT_ENV, raising=False)
-    monkeypatch.delenv(engine.HOST_SESSION_ENV, raising=False)
-    for key in engine.HOST_SESSION_ENVS[1:]:  # WorkBuddy 等其余候选: 用例不依赖运行机注入
-        monkeypatch.delenv(key, raising=False)
-
-
-def _real_tree_with_host(task_id: str) -> C.Tree:
-    """取默认合成包树, 只在进程内把某条任务标成 host = true(不写盘)。"""
-    tree = C.load_tree()
-    tree.tasks[task_id].host = True
-    return tree
+    monkeypatch.delenv(engine.RUNNER_ACTIVE_ENV, raising=False)
 
 
 def _boom(*a, **k):
-    raise AssertionError("不该走到这里: 宿主转发链路与本地直跑互为排斥")
+    raise AssertionError("不该走到这里: runner 派发链路与本地直跑互为排斥")
 
 
-def test_host_flag_parsed_from_config_bool_only(tmp_path):
-    """任务级 host 只认布尔 true/false, 缺省 false; 数字/字符串/列表一律 STOP;
-    拼错的键与写进 [pack] 仍是未知键 STOP(未知键行为不变)。"""
+def _run_with_pipes(monkeypatch, fn, payload: str) -> tuple[int, str, str]:
+    """用真实文件对象钉住 OS 级 stdin/stdout/stderr 透传(subprocess 需要 fileno)。"""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        inp, out, err = (Path(d) / n for n in ("in.txt", "out.txt", "err.txt"))
+        inp.write_text(payload, encoding="utf-8")
+        with inp.open("r", encoding="utf-8") as fin, out.open("w+", encoding="utf-8") as fout, \
+                err.open("w+", encoding="utf-8") as ferr:
+            saved = (sys.stdin, sys.stdout, sys.stderr)
+            monkeypatch.setattr(sys, "stdin", fin)
+            monkeypatch.setattr(sys, "stdout", fout)
+            monkeypatch.setattr(sys, "stderr", ferr)
+            try:
+                rc = fn()
+            finally:
+                sys.stdin, sys.stdout, sys.stderr = saved
+            fout.flush()
+            ferr.flush()
+            fout.seek(0)
+            ferr.seek(0)
+            return rc, fout.read(), ferr.read()
+
+
+def test_runner_flag_parsed_from_config_name_only(tmp_path):
+    """任务级 runner 只认合法标识符字符串, 缺省空串; 数字/布尔/字符串非法写法/未知键仍 STOP。"""
     def tree_at(label: str, task_extra: str = "", pack_extra: str = "") -> C.Tree:
         files = {"demo/config.toml": _cfg("demo", tasks=_task("demo.h", task_extra), pack=pack_extra)}
         return _tree_at(tmp_path / label, files)
 
-    assert tree_at("on", "host = true").tasks["demo.h"].host is True
-    assert tree_at("off", "host = false").tasks["demo.h"].host is False
-    assert tree_at("absent").tasks["demo.h"].host is False
-    for i, bad in enumerate(("1", "0", '"true"', '"false"', "1.0", "[true]")):
-        assert "host 非法" in _stop(lambda i=i, bad=bad: tree_at(f"bad-{i}", f"host = {bad}"))
-    assert "未知键" in _stop(lambda: tree_at("typo", "hosz = true"))
-    assert "未知键" in _stop(lambda: tree_at("pack-level", pack_extra="host = true"))
+    assert tree_at("on", 'runner = "synth"').tasks["demo.h"].runner == "synth"
+    assert tree_at("off", 'runner = ""').tasks["demo.h"].runner == ""
+    assert tree_at("absent").tasks["demo.h"].runner == ""
+    for i, bad in enumerate(("true", "1", '"1bad"', '"a.b"', "[true]")):
+        assert "runner 非法" in _stop(lambda i=i, bad=bad: tree_at(f"bad-{i}", f"runner = {bad}"))
+    assert "未知键" in _stop(lambda: tree_at("old-host", "host = true"))
+    assert "未知键" in _stop(lambda: tree_at("typo", "runne = true"))
+    assert "未知键" in _stop(lambda: tree_at("pack-level", pack_extra='runner = "synth"'))
 
 
-def test_host_hook_unmarked_task_zero_change(monkeypatch, capsys):
-    """未标 host 的任务: 完全不触碰 token/提交链路, 本地执行与输出逐字不变。"""
-    _clear_host_markers(monkeypatch)
-    monkeypatch.setattr(engine, "_host_ensure_token", _boom)
-    monkeypatch.setattr(engine, "_host_submit_request", _boom)
+def test_runner_declared_by_pack_entry_script(tmp_path):
+    """[runners.<名>] 声明包内入口脚本; 全树重名/越界/缺文件/坏类型一律 STOP。"""
+    def load(root, a_files, b_files=None):
+        files = {**a_files, **(b_files or {})}
+        return _tree_at(root, files)
+
+    good_root = tmp_path / "good"
+    good = load(
+        good_root, {
+            "demo/config.toml":
+                _cfg("demo", tasks=_task("demo.x", 'runner = "r1"')) +
+                '\n[runners."r1"]\nscript = "scripts/entry.py"\n',
+            "demo/scripts/entry.py":
+                "pass\n",
+        }
+    )
+    assert good.runners["r1"].script == (good_root / ".commands" / "demo" / "scripts" / "entry.py").resolve()
+    assert "runner 名重复" in _stop(
+        lambda: load(
+            tmp_path / "dup",
+            {
+                "demo/config.toml": _cfg("demo") + '\n[runners."r1"]\nscript = "scripts/entry.py"\n',
+                "demo/scripts/entry.py": "pass\n",
+                "other/config.toml": _cfg("other") + '\n[runners."r1"]\nscript = "scripts/entry.py"\n',
+            },
+            {"other/scripts/entry.py": "pass\n"},
+        )
+    )
+    assert "越出本包目录" in _stop(
+        lambda:
+        load(tmp_path / "escape", {"demo/config.toml": _cfg("demo") + '\n[runners."r1"]\nscript = "../x.py"\n'})
+    )
+    assert "不存在" in _stop(
+        lambda: load(
+            tmp_path / "missing", {"demo/config.toml": _cfg("demo") + '\n[runners."r1"]\nscript = "scripts/nope.py"\n'}
+        )
+    )
+    assert "runner 名非法" in _stop(
+        lambda: load(
+            tmp_path / "badname",
+            {"demo/config.toml": _cfg("demo") + '\n[runners."1bad"]\nscript = "scripts/entry.py"\n'}
+        )
+    )
+    assert "未知键" in _stop(
+        lambda: load(
+            tmp_path / "badkey",
+            {"demo/config.toml": _cfg("demo") + '\n[runners."r1"]\nscript = "scripts/entry.py"\nwhen = "x"\n'},
+        )
+    )
+
+
+def test_runner_hook_unmarked_task_zero_change(monkeypatch, capsys):
+    """未标 runner 的任务: 完全不触碰派发链路, 本地执行与输出逐字不变。"""
+    _clear_runner_markers(monkeypatch)
+    monkeypatch.setattr(engine, "_runner_dispatch", _boom)
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, "plain output"))
     rc = engine.cmd_run(argparse.Namespace(task="kb.links", extra=[]))
     out = capsys.readouterr().out
@@ -1144,14 +1102,12 @@ def test_host_hook_unmarked_task_zero_change(monkeypatch, capsys):
 
 
 def test_sync_task_never_forwarded_by_engine(monkeypatch, capsys):
-    """引擎级断言: sync 任务解析后 host=false, cmd_run 不转发 ——
-    转发链路一被碰到就 _boom; 本地直跑必须经 _shell 成功返回。"""
-    _clear_host_markers(monkeypatch)  # 确保不在 daemon 作业内, 复现「daemon 不可用」的普通会话
+    """sync 任务解析后 runner 为空, cmd_run 不转发 —— 派发链路一被碰到就 _boom。"""
+    _clear_runner_markers(monkeypatch)
     tree = C.load_tree()
-    assert tree.tasks["my-commit-flow.sync"].host is False
+    assert tree.tasks["my-commit-flow.sync"].runner == ""
     monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_ensure_token", _boom)
-    monkeypatch.setattr(engine, "_host_submit_request", _boom)
+    monkeypatch.setattr(engine, "_runner_dispatch", _boom)
     seen: list[str] = []
 
     def fake_shell(cmd, *a, **k):
@@ -1162,100 +1118,53 @@ def test_sync_task_never_forwarded_by_engine(monkeypatch, capsys):
     rc = engine.cmd_run(argparse.Namespace(task="my-commit-flow.sync", extra=[]))
     out = capsys.readouterr().out
     assert rc == 0
-    assert seen, "sync 必须走本地直跑分支(_shell 被调用), 不得被宿主转发改道"
+    assert seen, "sync 必须走本地直跑分支(_shell 被调用), 不得被 runner 派发改道"
     assert "[ok] my-commit-flow.sync" in out and "sync ok" in out
     assert engine._RUN_FORWARDED is False
 
 
-def test_host_forward_submits_request_and_renders_output(monkeypatch, capsys):
-    """host = true 任务: 组装 host_protocol 同形请求经接缝提交, 等待块 240s; 后端原样上屏、不本地直跑。
+def test_runner_job_runs_locally_no_forward(monkeypatch, capsys):
+    """防递归第一层: 仅精确键名 COMMANDS_RUNNER_JOB / COMMANDS_HOST_JOB + 合法作业标记值才本地执行。
 
-    钉 follow 不可用(返回 None)的分支: 默认已改为跟随到终态, 只有 control 接缝缺失才回落等待块,
-    本例要测的正是这条等待块提交/渲染接缝, 故显式把它钉住。
+    F3: 前缀匹配任意 COMMANDS_RUNNER_JOB* 会让外部调用者自造变量绕过作业管控。
     """
-    _clear_host_markers(monkeypatch)
-    tree = _real_tree_with_host("kb.links")
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_shell", _boom)
-    monkeypatch.setattr(engine, "_host_follow", lambda *a, **k: None)
-    token = "dh-k7m2-x9q3-f4a8-8c"
-    seen: dict = {}
+    cases = [
+        ({
+            "COMMANDS_RUNNER_JOB": "K7M2-X9QD"
+        }, True),
+        ({
+            "COMMANDS_RUNNER_JOB": "ci-local"
+        }, True),
+        ({
+            "COMMANDS_HOST_JOB": "K7M2-X9QD"
+        }, True),
+        ({
+            "COMMANDS_RUNNER_JOB_2": "K7M2-X9QD"
+        }, False),
+        ({
+            "COMMANDS_HOST_JOB_LEGACY": "K7M2-X9QD"
+        }, False),
+        ({
+            "COMMANDS_RUNNER_JOB": "1"
+        }, False),
+        ({
+            "COMMANDS_RUNNER_JOB": ""
+        }, False),
+        ({
+            "COMMANDS_RUNNER_JOB": "evil; echo pwned"
+        }, False),
+        ({
+            "PATH": "p",
+            "OTHER_SENTINEL": "x"
+        }, False),
+    ]
+    for env, expected in cases:
+        assert engine._in_runner_job(env) is expected, env
 
-    def fake_ensure(root):
-        seen["ensure_root"] = root
-        return token
-
-    def fake_submit(root, request, *, wait_seconds, detach):
-        seen.update(root=root, request=request, wait_seconds=wait_seconds, detach=detach)
-        return {
-            "v": 1,
-            "ok": True,
-            "code": "ok",
-            "status": "done",
-            "job": "K7M2-X9QD",
-            "rc": 0,
-            "elapsed": 3.2,
-            "output": "[ok] kb.links (3.2s)\n  all links ok\n",
-        }
-
-    monkeypatch.setattr(engine, "_host_ensure_token", fake_ensure)
-    monkeypatch.setattr(engine, "_host_submit_request", fake_submit)
-    rc = engine.cmd_run(argparse.Namespace(task="kb.links", extra=["--depth", "2"]))
-    out = capsys.readouterr().out
-    assert rc == 0
-    assert seen["ensure_root"] == C.find_root()
-    assert seen["root"] == C.find_root()
-    req = seen["request"]
-    assert set(req) == {"v", "token", "cwd", "task", "args", "caller_pid", "caller_created", "host_marker"}
-    assert req["v"] == 1 and req["token"] == token and req["task"] == "kb.links"
-    assert req["args"] == ["--depth", "2"]
-    assert req["cwd"] == str(C.find_root().resolve())
-    assert req["caller_pid"] == os.getpid() and isinstance(req["caller_created"], int)
-    assert isinstance(req["host_marker"], dict)
-    assert seen["wait_seconds"] == engine.HOST_WAIT_DEFAULT == 240.0
-    assert seen["detach"] is False
-    assert out == "[ok] kb.links (3.2s)\n  all links ok\n"  # 不重复 [ok], 原样上屏
-
-
-def test_host_forward_silent_success_keeps_conclusion_only(monkeypatch, capsys):
-    """silent_success 语义不变: 后端返回的已是内层引擎渲染后的结论行, 外层原样输出, 不重复 [ok] 不掺噪音。
-
-    钉 follow 不可用分支, 专测等待块完成响应的渲染接缝。
-    """
-    _clear_host_markers(monkeypatch)
-    tree = _real_tree_with_host("test.full")
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_follow", lambda *a, **k: None)
-    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
-    monkeypatch.setattr(
-        engine, "_host_submit_request", lambda root, request, **kw: {
-            "v": 1,
-            "ok": True,
-            "code": "ok",
-            "status": "done",
-            "job": "K7M2-X9QD",
-            "rc": 0,
-            "elapsed": 20.1,
-            "output": "[ok] test.full (20.1s)\n  1818 passed, 3 skipped in 20.09s\n",
-        }
-    )
-    rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
-    out = capsys.readouterr().out
-    assert rc == 0
-    assert out == "[ok] test.full (20.1s)\n  1818 passed, 3 skipped in 20.09s\n"
-
-
-def test_host_marker_runs_locally_no_forward(monkeypatch, capsys):
-    """防递归第一层: 环境里出现任一 COMMANDS_HOST_* 标记即本地执行(内层 commands run 不再转发)。"""
-    _clear_host_markers(monkeypatch)
-    monkeypatch.setenv("COMMANDS_HOST_JOB", "K7M2-X9QD")
-    assert engine._host_in_job() is True
-    assert engine._host_in_job({"COMMANDS_HOST_SESSION": "x"}) is True
-    assert engine._host_in_job({"PATH": "p", "OTHER_SENTINEL": "x"}) is False
-    tree = _real_tree_with_host("test.full")
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_ensure_token", _boom)
-    monkeypatch.setattr(engine, "_host_submit_request", _boom)
+    _clear_runner_markers(monkeypatch)
+    monkeypatch.setenv("COMMANDS_RUNNER_JOB", "K7M2-X9QD")
+    assert engine._in_runner_job() is True
+    monkeypatch.setattr(engine, "_runner_dispatch", _boom)
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, "1818 passed in 1.00s"))
     rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
     out = capsys.readouterr().out
@@ -1263,642 +1172,205 @@ def test_host_marker_runs_locally_no_forward(monkeypatch, capsys):
     assert "[ok] test.full" in out and "1818 passed" in out
 
 
-def test_host_wait_config_and_detach(monkeypatch):
-    """等待块: 默认 240s, 环境变量可配, --host-wait 显式优先; 非法值 STOP; --detach/--host-wait 在 task 前后都认, `--` 后不偷。"""
-    monkeypatch.delenv(engine.HOST_WAIT_ENV, raising=False)
-    assert engine._host_wait_seconds() == engine.HOST_WAIT_DEFAULT == 240.0
-    monkeypatch.setenv(engine.HOST_WAIT_ENV, "7.5")
-    assert engine._host_wait_seconds() == 7.5
-    assert engine._host_wait_seconds("3") == 3.0  # 显式 --host-wait 优先于环境变量
-    for i, bad in enumerate(("0", "-1", "abc", "inf", "nan")):
-        msg = _stop(lambda bad=bad: engine._host_wait_seconds(bad))
-        assert "--host-wait" in msg
-
-    tree = _real_tree_with_host("kb.links")
-    task = tree.tasks["kb.links"]
-    ns = argparse.Namespace(extra=["--detach", "--host-wait", "9", "--taskarg"], detach=False, host_wait=None)
-    raw, detach, wait = engine._host_cli_flags(ns, task)
-    assert raw == ["--taskarg"] and detach is True and wait == "9"
-    ns = argparse.Namespace(extra=["--", "--detach"], detach=False, host_wait=None)
-    raw, detach, wait = engine._host_cli_flags(ns, task)
-    assert raw == ["--", "--detach"] and detach is False and wait is None
-    assert engine._extra_list(raw) == ["--detach"]  # `--` 之后是字面任务参数
-    plain = C.load_tree().tasks["kb.active"]
-    ns = argparse.Namespace(extra=["--detach"], detach=False, host_wait=None)
-    raw, detach, wait = engine._host_cli_flags(ns, plain)
-    assert raw == ["--detach"] and detach is False  # 非 host 任务: 不认引擎级选项, 行为零变化
-
-
-def test_host_wait_missing_value_stops(monkeypatch, capsys, tmp_path):
-    """裸 --host-wait 缺秒数: _host_cli_flags 当时就 ConfigError; 经 main 同样 STOP 且输出含「缺少秒数」。"""
-    _clear_host_markers(monkeypatch)
-    tree = _real_tree_with_host("kb.links")
-    task = tree.tasks["kb.links"]
-    ns = argparse.Namespace(extra=["--host-wait"], detach=False, host_wait=None)
-    msg = _stop(lambda: engine._host_cli_flags(ns, task))
-    assert "缺少秒数" in msg
-
-    usage = tmp_path / "usage"
-    monkeypatch.setenv(engine.USAGE_DIR_ENV, str(usage))
-    monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_ensure_token", _boom)  # 选项校验必须先于令牌/提交
-    monkeypatch.setattr(engine, "_host_submit_request", _boom)
-    assert engine.main(["run", "kb.links", "--host-wait"]) == engine.STOP
-    out = capsys.readouterr().out
-    assert "[STOP] --host-wait 缺少秒数" in out, out
-    assert list(usage.glob("**/*.jsonl")) == []
+def test_runner_contract_argv_stdin_stdout_rc(monkeypatch):
+    """合成 runner 包(非 host): argv / stdin / stdout / stderr / 返回码原样透传, 会话上下文注入。"""
+    _clear_runner_markers(monkeypatch)
+    monkeypatch.setenv(engine.RUNNER_ACTIVE_ENV, "")  # 先清再按需设置
+    monkeypatch.delenv(engine.RUNNER_ACTIVE_ENV)
+    monkeypatch.setenv("SYNTH_RUNNER_RC", "7")
+    monkeypatch.setenv("CODEBUDDY_SESSION_ID", "wb-sess-42")
+    monkeypatch.setenv(engine.USAGE_DIR_ENV, str(C.find_root() / ".zcode-tmp" / "runner-usage"))
+    args = argparse.Namespace(
+        task="test.one",
+        extra=["--", "--flag", "a b"],
+        detach=False,
+        host_wait=None,
+        _raw_run_argv=["run", "--detach", "test.one", "--", "--flag", "a b"],
+    )
+    rc, out, err = _run_with_pipes(monkeypatch, lambda: engine.cmd_run(args), "hello-stdin\n")
+    assert rc == 7  # 返回码原样透传(不归一成 0/1)
+    assert out == "SYNTH-STDOUT:--detach|test.one|--|--flag|a b\n"
+    assert err == "SYNTH-STDERR\n"
+    payload = json.loads(Path(os.environ["SYNTH_RUNNER_LOG"]).read_text(encoding="utf-8"))
+    assert payload["argv"] == ["--detach", "test.one", "--", "--flag", "a b"]
+    assert payload["stdin"] == "hello-stdin\n"
+    assert payload["runner"] == "synth"
+    assert payload["root"] == str(C.find_root())
+    assert payload["active"] == "1"
+    assert payload["session"] == "wb-sess-42"
+    assert engine._RUN_FORWARDED is True
 
 
-def test_host_submit_fallback_rejects_wait_and_detach(monkeypatch, capsys, tmp_path):
-    """host_client 缺省(兜底单帧)时 --detach / 非默认等待块不能静默降级: 明确 wait_unsupported STOP。"""
-    _clear_host_markers(monkeypatch)
-    root = C.find_root()
-    real_load = engine._host_load_module
+def test_runner_contract_session_and_recursion(monkeypatch, capsys):
+    """会话标识透传 + COMMANDS_RUNNER_ACTIVE 下明确递归拒绝, 不派发也不本地兜底。"""
+    _clear_runner_markers(monkeypatch)
+    monkeypatch.setenv("CODEBUDDY_SESSION_ID", "wb-sess-99")
+    args = argparse.Namespace(
+        task="test.one", extra=[], detach=False, host_wait=None, _raw_run_argv=["run", "test.one"]
+    )
+    assert engine.cmd_run(args) == 0
+    payload = json.loads(Path(os.environ["SYNTH_RUNNER_LOG"]).read_text(encoding="utf-8"))
+    assert payload["session"] == "wb-sess-99"
 
-    def load_without_client(r, filename):
-        return None if filename == "host_client.py" else real_load(r, filename)
-
-    monkeypatch.setattr(engine, "_host_load_module", load_without_client)
-    tree = _real_tree_with_host("kb.links")
-    task = tree.tasks["kb.links"]
-    request = engine._host_build_request(root, task, [], "dh-fake")
-    for kwargs in ({"wait_seconds": engine.HOST_WAIT_DEFAULT, "detach": True}, {"wait_seconds": 9.0, "detach": False}):
-        try:
-            engine._host_submit_request(root, request, **kwargs)
-        except engine.HostForwardError as exc:
-            assert exc.code == "wait_unsupported", kwargs
-        else:
-            raise AssertionError(f"必须报 wait_unsupported: {kwargs}")
-
-    usage = tmp_path / "usage"
-    monkeypatch.setenv(engine.USAGE_DIR_ENV, str(usage))
-    monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_ensure_token", lambda r: "dh-fake")
+    monkeypatch.setenv(engine.RUNNER_ACTIVE_ENV, "1")
+    monkeypatch.setattr(engine.subprocess, "run", _boom)
     monkeypatch.setattr(engine, "_shell", _boom)
-    assert engine.main(["run", "--detach", "kb.links"]) == engine.STOP
-    out = capsys.readouterr().out
-    assert "[STOP] kb.links: 宿主转发不可用(wait_unsupported)" in out, out
-    assert "host.install" in out
-    assert list(usage.glob("**/*.jsonl")) == []
-
-
-def test_host_daemon_unavailable_errors_without_fallback(monkeypatch, capsys):
-    """daemon 不可用: 明确 [STOP] + 安装/日志指引, 绝不静默回退本地直跑(_shell 不得被调用)。"""
-    _clear_host_markers(monkeypatch)
-    tree = _real_tree_with_host("kb.links")
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
-
-    def unavailable(root, request, **kw):
-        raise engine.HostForwardError("pipe_unavailable", r"无法连接守护进程管道 \\.\pipe\commands-host-test")
-
-    monkeypatch.setattr(engine, "_host_submit_request", unavailable)
-    monkeypatch.setattr(engine, "_shell", _boom)
-    rc = engine.cmd_run(argparse.Namespace(task="kb.links", extra=[]))
+    rc = engine.cmd_run(args)
     out = capsys.readouterr().out
     assert rc == engine.STOP
-    assert "[STOP] kb.links: 宿主转发不可用(pipe_unavailable)" in out
-    assert "host.install" in out and "commands-host" in out
+    assert "[STOP] test.one: runner 递归拒绝(synth)" in out
 
 
-def test_host_forward_running_returns_single_line(monkeypatch, capsys):
-    """等块到期仍未完成: 回 running job=<id> + 明确「这不是命令结果、如何取结论」的指引行。
-
-    钉 follow 不可用分支, 专测等待块到期这条接缝; 指引行让 agent 不再把回执误当命令结果。
-    """
-    _clear_host_markers(monkeypatch)
-    tree = _real_tree_with_host("test.full")
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_follow", lambda *a, **k: None)
-    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
-    monkeypatch.setattr(
-        engine, "_host_submit_request", lambda root, request, **kw: {
-            "v": 1,
-            "ok": True,
-            "code": "ok",
-            "status": "running",
-            "job": "K7M2-X9QD",
-            "elapsed": 240.0,
-        }
+def test_runner_contract_red_green(monkeypatch, capsys):
+    """红绿双验: 声明存在且契约完整 -> 透传绿; 撤掉 [runners.*] 声明 -> STOP 红, 不发生派发。"""
+    _clear_runner_markers(monkeypatch)
+    args = argparse.Namespace(
+        task="test.one", extra=["alpha"], detach=False, host_wait=None, _raw_run_argv=["run", "test.one", "alpha"]
     )
-    rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
-    out = capsys.readouterr().out
+    # 绿: 合成 runner 包声明入口, rc/stdout/argv 透传(真实文件 stdio 才能接住子进程 fd)
+    rc, out, err = _run_with_pipes(monkeypatch, lambda: engine.cmd_run(args), "")
     assert rc == 0
-    assert out == (
-        "running job=K7M2-X9QD elapsed=240.0s\n"
-        "  作业仍在运行, 这不是命令结果; 用 commands run host.job -- log K7M2-X9QD 取结论\n"
-    )
+    assert "SYNTH-STDOUT:test.one|alpha" in out
+    assert "SYNTH-STDERR" in err
+    assert json.loads(Path(os.environ["SYNTH_RUNNER_LOG"]).read_text(encoding="utf-8"))["argv"] == ["test.one", "alpha"]
 
-
-def test_host_forward_failure_appends_log_tail(monkeypatch, capsys):
-    """宿主作业失败: [FAIL] 行(无裸 rc) + 日志尾部 + 日志路径。"""
-    _clear_host_markers(monkeypatch)
-    tree = _real_tree_with_host("kb.links")
+    # 红: 同一任务, 撤掉 runner 声明 -> 明确 STOP 且不落新的派发日志
+    log = Path(os.environ["SYNTH_RUNNER_LOG"])
+    log.unlink()
+    tree = C.load_tree()
+    tree.runners.clear()
     monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
-    monkeypatch.setattr(
-        engine, "_host_submit_request", lambda root, request, **kw: {
-            "v": 1,
-            "ok": False,
-            "code": "failed",
-            "status": "failed",
-            "job": "K7M2-X9QD",
-            "rc": 1,
-            "elapsed": 12.5,
-            "log_tail": "line a\nRESULT: FAIL boom\n",
-            "log_path": r"C:\hl\jobs\K7M2-X9QD.log",
-        }
-    )
-    rc = engine.cmd_run(argparse.Namespace(task="kb.links", extra=[]))
+    monkeypatch.setattr(engine, "_shell", _boom)
+    assert engine.cmd_run(args) == engine.STOP
     out = capsys.readouterr().out
-    assert rc == engine.FAILED
-    assert "[FAIL] kb.links (宿主作业 K7M2-X9QD, failed, 12.5s)" in out
-    assert "RESULT: FAIL boom" in out and r"日志: C:\hl\jobs\K7M2-X9QD.log" in out
-    assert "rc" not in out  # 文本通道无裸 rc
+    assert "[STOP] test.one: 找不到 runner 'synth' 的入口声明" in out
+    assert not log.exists()
 
 
-def test_host_forward_outer_skips_usage_and_inner_records(monkeypatch, capsys, tmp_path):
-    """外层转发不落 commands-usage 流水; 内层(带宿主标记)本地真实执行照旧落唯一一条。"""
-    _clear_host_markers(monkeypatch)
+def test_runner_forward_outer_skips_usage_and_inner_records(monkeypatch, capsys, tmp_path):
+    """外层派发不落调用流水; 内层(带作业标记)本地真实执行照旧落唯一一条。"""
+    _clear_runner_markers(monkeypatch)
     usage = tmp_path / "usage"
     monkeypatch.setenv(engine.USAGE_DIR_ENV, str(usage))
     monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
-    tree = _real_tree_with_host("kb.links")
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_follow", lambda *a, **k: None)
-    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
-    monkeypatch.setattr(
-        engine, "_host_submit_request", lambda root, request, **kw: {
-            "v": 1,
-            "ok": True,
-            "code": "ok",
-            "status": "done",
-            "job": "K7M2-X9QD",
-            "rc": 0,
-            "elapsed": 1.0,
-            "output": "[ok] kb.links (1.0s)\n",
-        }
-    )
-    assert engine.main(["run", "kb.links"]) == 0
+    assert engine.main(["run", "test.one", "--", "x.py"]) == 0
     capsys.readouterr()
-    assert list(usage.glob("**/*.jsonl")) == []  # 外层转发零流水
+    assert list(usage.glob("**/*.jsonl")) == []  # 外层派发零流水
 
-    monkeypatch.setenv("COMMANDS_HOST_JOB", "K7M2-X9QD")
+    monkeypatch.setenv("COMMANDS_RUNNER_JOB", "K7M2-X9QD")
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, "inner output"))
-    assert engine.main(["run", "kb.links"]) == 0
+    assert engine.main(["run", "test.one", "--", "x.py"]) == 0
     capsys.readouterr()
     files = list(usage.glob("**/*.jsonl"))
     assert len(files) == 1
     rec = json.loads(files[0].read_text(encoding="utf-8").strip().splitlines()[-1])
-    assert rec["task"] == "kb.links"
+    assert rec["task"] == "test.one"
 
 
-def test_host_forward_missing_package_clear_error(monkeypatch, capsys, tmp_path):
-    """host = true 但 clone 里没有 host 包脚本: 明确报错且不建 token 文件、不回退本地直跑。"""
-    _clear_host_markers(monkeypatch)
-    tree = _tree_at(tmp_path, {"demo/config.toml": _cfg("demo", tasks=_task("demo.hosted", "host = true"))})
+def test_usage_ledger_one_time_migration_and_query(monkeypatch, tmp_path):
+    """一次性迁移红绿: 旧流水目录整目录改名到中性根, 查询读到迁移前记录; 中性根已存在时不回退旧目录。
+
+    旧目录名从引擎 config/project.toml [usage].legacy_dir 读, 测试不复制项目字面量。
+    """
+    import json as _json
+    from datetime import date
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(engine, "_usage_home", lambda: home)
+    monkeypatch.delenv(engine.USAGE_DIR_ENV, raising=False)
+    legacy_path = Path(engine._usage_project_config()["legacy_dir"])
+    assert str(legacy_path).startswith("~")
+    old = home / legacy_path.expanduser().relative_to(Path.home())
+    day = date.today().isoformat() + ".jsonl"
+    rec = {
+        "ts": "2026-12-01T10:00:00+08:00",
+        "task": "test.one",
+        "rc": 0,
+        "ms": 12.0,
+        "repo": "f3c43888bc68",
+        "source": "human",
+    }
+    repo_dir = old / "f3c43888bc68"
+    repo_dir.mkdir(parents=True)
+    (repo_dir / day).write_text(_json.dumps(rec, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    base = engine._usage_base_dir()
+    assert base == home / ".commands" / "usage"
+    assert not old.exists()  # 一次性迁移后旧目录不再存在
+    rows = engine._usage_rows(engine._usage_files(date.today().isoformat()))
+    assert ("test.one", "f3c43888bc68") in rows  # 查询读到迁移前记录
+
+    # 红面: 中性根已存在时即使旧目录重新出现并带新记录, 也不回退读旧目录(不留兼容)
+    rec2 = dict(rec, task="legacy.only", repo="deadbeef0000")
+    other_dir = old / "deadbeef0000"
+    other_dir.mkdir(parents=True)
+    (other_dir / day).write_text(_json.dumps(rec2, ensure_ascii=False) + "\n", encoding="utf-8")
+    rows2 = engine._usage_rows(engine._usage_files(date.today().isoformat()))
+    assert all(task != "legacy.only" for task, _ in rows2)
+
+
+def test_usage_legacy_dir_confined_to_home(monkeypatch, tmp_path):
+    """F4: 外置 legacy_dir 只允许 `~/` 开头的合法相对段; 绝对路径 / .. 穿越 / 非法字符一律拒绝迁移。"""
+    home = tmp_path / "home"
+    home.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    good = home / ".auto-qb" / "commands-usage"
+    good.mkdir(parents=True)
+
+    cases = [
+        ("~/.auto-qb/commands-usage", good),
+        ("~/a/b-c_1.2", home / "a" / "b-c_1.2"),
+        (str(outside), None),
+        ("/etc/passwd", None),
+        ("~/../outside", None),
+        ("~/a/../../outside", None),
+        ("~", None),
+        ("~other/x", None),
+        ("~/a/b;rm", None),
+        ("~/a\\..\\outside", None),
+    ]
+    for raw, expected in cases:
+        assert engine._usage_legacy_dir(home, raw) == expected, raw
+
+    # 红面: 配置指向 home 之外时, _usage_base_dir 绝不迁移外部目录
+    monkeypatch.setattr(engine, "_usage_home", lambda: home)
+    monkeypatch.delenv(engine.USAGE_DIR_ENV, raising=False)
+    monkeypatch.setattr(engine, "_usage_project_config", lambda: {"legacy_dir": str(outside)})
+    base = engine._usage_base_dir()
+    assert base == home / ".commands" / "usage"
+    assert outside.exists() and not base.exists()
+    # 绿面: 合法 ~/ 路径照常一次性迁移
+    monkeypatch.setattr(engine, "_usage_project_config", lambda: {"legacy_dir": "~/.auto-qb/commands-usage"})
+    assert engine._usage_base_dir() == base
+    assert base.exists() and not good.exists()
+
+
+def test_runner_argv_via_main_preserves_flags(monkeypatch):
+    """经 main 解析 task 前/后选项与 `--` 边界, 原样进合成 runner 入口 argv。"""
+    _clear_runner_markers(monkeypatch)
+    monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
+    assert engine.main(["run", "--detach", "test.one", "--", "--flag", "a b"]) == 0
+    payload = json.loads(Path(os.environ["SYNTH_RUNNER_LOG"]).read_text(encoding="utf-8"))
+    assert payload["argv"] == ["--detach", "test.one", "--", "--flag", "a b"]
+    assert engine.main(["run", "test.one", "--host-wait=9", "--", "--detach"]) == 0
+    payload = json.loads(Path(os.environ["SYNTH_RUNNER_LOG"]).read_text(encoding="utf-8"))
+    assert payload["argv"] == ["test.one", "--host-wait=9", "--", "--detach"]
+
+
+def test_runner_missing_declaration_clear_error(monkeypatch, capsys):
+    """标了未知 runner 名: 明确 [STOP], 不回退本地直跑。"""
+    _clear_runner_markers(monkeypatch)
+    tree = C.load_tree()
+    tree.tasks["test.one"].runner = "unknown-runner"
     monkeypatch.setattr(C, "load_tree", lambda: tree)
     monkeypatch.setattr(engine, "_shell", _boom)
-    rc = engine.cmd_run(argparse.Namespace(task="demo.hosted", extra=[]))
+    rc = engine.cmd_run(argparse.Namespace(task="test.one", extra=[]))
     out = capsys.readouterr().out
     assert rc == engine.STOP
-    assert "宿主转发不可用(host_package_missing)" in out and "host.install" in out
-    assert not (tmp_path / ".commands" / "host" / "session.token").exists()
-
-
-def _windows_file_dacl(path):
-    """Windows: 读回文件 DACL -> (protected, [(sid_str, ace_type, ace_flags)]); 仅 win32 调用。"""
-    import ctypes
-    from ctypes import wintypes
-
-    class _ACL_SIZE_INFO(ctypes.Structure):
-        _fields_ = [
-            ("AceCount", wintypes.DWORD),
-            ("AclBytesInUse", wintypes.DWORD),
-            ("AclBytesFree", wintypes.DWORD),
-        ]
-
-    class _ACE_HEADER(ctypes.Structure):
-        _fields_ = [
-            ("AceType", ctypes.c_ubyte),
-            ("AceFlags", ctypes.c_ubyte),
-            ("AceSize", wintypes.WORD),
-        ]
-
-    adv = ctypes.WinDLL("advapi32", use_last_error=True)
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    adv.GetNamedSecurityInfoW.argtypes = [
-        wintypes.LPCWSTR,
-        wintypes.DWORD,
-        wintypes.DWORD,
-        ctypes.POINTER(ctypes.c_void_p),
-        ctypes.POINTER(ctypes.c_void_p),
-        ctypes.POINTER(ctypes.c_void_p),
-        ctypes.POINTER(ctypes.c_void_p),
-        ctypes.POINTER(ctypes.c_void_p),
-    ]
-    adv.GetNamedSecurityInfoW.restype = wintypes.DWORD
-    adv.GetSecurityDescriptorControl.argtypes = [
-        ctypes.c_void_p,
-        ctypes.POINTER(wintypes.WORD),
-        ctypes.POINTER(wintypes.DWORD),
-    ]
-    adv.GetSecurityDescriptorControl.restype = wintypes.BOOL
-    adv.GetAclInformation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_int]
-    adv.GetAclInformation.restype = wintypes.BOOL
-    adv.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
-    adv.GetAce.restype = wintypes.BOOL
-    adv.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
-    adv.ConvertSidToStringSidW.restype = wintypes.BOOL
-    k32.LocalFree.argtypes = [ctypes.c_void_p]
-    k32.LocalFree.restype = ctypes.c_void_p
-
-    p_dacl = ctypes.c_void_p()
-    p_sd = ctypes.c_void_p()
-    err = adv.GetNamedSecurityInfoW(str(path), 1, 4, None, None, ctypes.byref(p_dacl), None, ctypes.byref(p_sd))
-    if err:
-        raise OSError(f"GetNamedSecurityInfoW failed winerror={err}")
-    try:
-        control = wintypes.WORD()
-        rev = wintypes.DWORD()
-        if not adv.GetSecurityDescriptorControl(p_sd, ctypes.byref(control), ctypes.byref(rev)):
-            raise ctypes.WinError(ctypes.get_last_error())
-        info = _ACL_SIZE_INFO()
-        if not adv.GetAclInformation(p_dacl, ctypes.byref(info), ctypes.sizeof(info), 2):
-            raise ctypes.WinError(ctypes.get_last_error())
-        entries = []
-        for index in range(int(info.AceCount)):
-            p_ace = ctypes.c_void_p()
-            if not adv.GetAce(p_dacl, index, ctypes.byref(p_ace)):
-                raise ctypes.WinError(ctypes.get_last_error())
-            header = ctypes.cast(p_ace, ctypes.POINTER(_ACE_HEADER)).contents
-            sid_ptr = ctypes.c_void_p(p_ace.value + 8)  # ACE_HEADER(4) + ACCESS_ALLOWED Mask(4)
-            sid_str = wintypes.LPWSTR()
-            if not adv.ConvertSidToStringSidW(sid_ptr, ctypes.byref(sid_str)):
-                raise ctypes.WinError(ctypes.get_last_error())
-            try:
-                entries.append((sid_str.value, int(header.AceType), int(header.AceFlags)))
-            finally:
-                k32.LocalFree(ctypes.cast(sid_str, ctypes.c_void_p))
-        return bool(control.value & 0x1000), entries  # SE_DACL_PROTECTED
-    finally:
-        k32.LocalFree(p_sd)
-
-
-def _host_token_test_root(base: Path) -> Path:
-    import shutil
-
-    real_scripts = C.find_root() / ".commands" / "host" / "scripts"  # 合成宿主包脚本(见 _write_synth_host)
-    scripts = base / ".commands" / "host" / "scripts"
-    scripts.mkdir(parents=True)
-    for name in ("host_ids.py", "host_protocol.py"):  # Windows ACL 收紧用 host_protocol.current_user_sid
-        shutil.copy2(real_scripts / name, scripts / name)
-    return base
-
-
-def test_host_session_id_multi_harness(monkeypatch):
-    """多 harness 会话标识: DoubaoWork MCP_VM 优先, WorkBuddy CODEBUDDY 次之, 空值跳过, 全缺空串。"""
-    # DoubaoWork 首选(既有行为不变)
-    assert engine._host_session_id(
-        {
-            "MCP_VM_CONVERSATION_ID": "conv-a",
-            "CODEBUDDY_SESSION_ID": "conv-b",
-        }
-    ) == "conv-a"
-    # 仅 WorkBuddy 注入: 命中其次候选(转发路径不再无脑走 clone token 兜底)
-    assert engine._host_session_id(
-        {
-            "CODEBUDDY_SESSION_ID": "73430ab3-fd32-47a6-8f8d-1f99486b4e97",
-        }
-    ) == "73430ab3-fd32-47a6-8f8d-1f99486b4e97"
-    # 首选空白跳过取次选; 两候选都空/都缺 -> 空串
-    assert engine._host_session_id({
-        "MCP_VM_CONVERSATION_ID": "  ",
-        "CODEBUDDY_SESSION_ID": "conv-b",
-    }) == "conv-b"
-    assert engine._host_session_id({}) == ""
-    assert engine._host_session_id({
-        "MCP_VM_CONVERSATION_ID": "",
-        "CODEBUDDY_SESSION_ID": "  ",
-    }) == ""
-
-
-def test_host_token_file_read_generate_and_session_priority(monkeypatch, tmp_path):
-    """会话 token: 有 harness 会话标识(DoubaoWork/WorkBuddy)时优先交给 host_session.ensure_token(S3 衔接);
-    缺省/无标识走 <clone>/.commands/host/session.token: 首次生成、合法复用、损坏重建。"""
-    import shutil
-
-    real_scripts = C.find_root() / ".commands" / "host" / "scripts"
-    scripts = tmp_path / ".commands" / "host" / "scripts"
-    scripts.mkdir(parents=True)
-    for name in ("host_ids.py", "host_protocol.py"):  # Windows ACL 收紧用 host_protocol.current_user_sid
-        shutil.copy2(real_scripts / name, scripts / name)
-    host_ids = engine._host_load_module(tmp_path, "host_ids.py")
-    assert host_ids is not None
-    monkeypatch.delenv(engine.HOST_SESSION_ENV, raising=False)
-    monkeypatch.delenv("CODEBUDDY_SESSION_ID", raising=False)  # 期望走 token 文件兜底, 清掉其余候选
-
-    token1 = engine._host_ensure_token(tmp_path)
-    token_file = tmp_path / ".commands" / "host" / "session.token"
-    assert host_ids.validate_token(token1) == token1
-    assert token_file.read_text(encoding="utf-8").strip() == token1
-
-    def assert_token_dacl():
-        if sys.platform != "win32":
-            return
-        hp = engine._host_load_module(tmp_path, "host_protocol.py")
-        assert hp is not None
-        protected, aces = _windows_file_dacl(token_file)
-        assert protected is True  # SE_DACL_PROTECTED: 无继承 ACE
-        assert len(aces) == 1, aces
-        sid, ace_type, ace_flags = aces[0]
-        assert sid == hp.current_user_sid(), (sid, hp.current_user_sid())
-        assert ace_type == 0 and not (ace_flags & 0x10)  # ACCESS_ALLOWED, 非 INHERITED_ACE
-
-    assert_token_dacl()
-    assert engine._host_ensure_token(tmp_path) == token1  # 有效 token 复用, 绝不轮换
-    token_file.write_text("not-a-token\n", encoding="utf-8")
-    token2 = engine._host_ensure_token(tmp_path)
-    assert token2 != token1 and host_ids.validate_token(token2) == token2
-    assert token_file.read_text(encoding="utf-8").strip() == token2
-    assert_token_dacl()  # 替换重建后的文件同样保持单 ACE + 无继承
-
-    (scripts / "host_session.py").write_text(
-        "def ensure_token(root, session_id):\n"
-        "    return 'dh-FAKE-SESSION-' + session_id\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setenv(engine.HOST_SESSION_ENV, "conv-123")
-    assert engine._host_ensure_token(tmp_path) == "dh-FAKE-SESSION-conv-123"
-
-
-def test_host_token_file_read_error_and_link_fallback(monkeypatch, tmp_path):
-    """token 文件: 读 OSError 原样上抛不轮换; link 竞争/不支持时 有效复用胜者、损坏才替换重建。"""
-    root = _host_token_test_root(tmp_path / "read_error")
-    token_file = root / ".commands" / "host" / "session.token"
-    host_ids = engine._host_load_module(root, "host_ids.py")
-    assert host_ids is not None
-    existing = str(host_ids.new_token())
-    token_file.write_text(existing + "\n", encoding="utf-8")
-    before = token_file.read_bytes()
-
-    orig_read_text = Path.read_text
-
-    def deny_read(self, *args, **kwargs):
-        if self == token_file:
-            raise PermissionError("sharing violation")
-        return orig_read_text(self, *args, **kwargs)
-
-    with monkeypatch.context() as mp:
-        mp.setattr(Path, "read_text", deny_read)
-        try:
-            engine._host_token_file_ensure(root)
-        except PermissionError:
-            pass
-        else:
-            raise AssertionError("token 读 OSError 必须原样上抛, 不得当成损坏去轮换")
-    assert token_file.read_bytes() == before
-    assert list((root / ".commands" / "host").glob("session.token.tmp*")) == []
-
-    cases = [
-        ("exists_valid", FileExistsError, True),
-        ("exists_corrupt", FileExistsError, False),
-        ("oserror_valid", OSError, True),
-        ("oserror_corrupt", OSError, False),
-    ]
-    for name, exc_type, winner_valid in cases:
-        root = _host_token_test_root(tmp_path / name)
-        token_file = root / ".commands" / "host" / "session.token"
-        host_ids = engine._host_load_module(root, "host_ids.py")
-        assert host_ids is not None
-        winner = str(host_ids.new_token())
-        generated = str(host_ids.new_token())
-        assert winner != generated
-        payload = winner if winner_valid else "not-a-valid-token"
-        calls = []
-
-        def fake_link(src, dst, _payload=payload, _exc=exc_type, _calls=calls):
-            _calls.append((src, dst))
-            Path(dst).write_text(_payload + "\n", encoding="utf-8")  # 模拟 link 前目标已出现
-            raise _exc()
-
-        with monkeypatch.context() as mp:
-            mp.setattr(engine.os, "link", fake_link)
-            mp.setattr(host_ids, "new_token", lambda: generated)
-            got = engine._host_token_file_ensure(root)
-        assert calls, name
-        assert got == (winner if winner_valid else generated), name
-        assert token_file.read_text(encoding="utf-8").strip() == got, name
-        assert list((root / ".commands" / "host").glob("session.token.tmp*")) == [], name
-
-
-def test_host_cli_flags_via_main_forwarded(monkeypatch, capsys, tmp_path):
-    """经 main 解析 task 前/后的 --detach / --host-wait 并透传进 _host_submit_request(detach=True / wait_seconds 覆盖值)。"""
-    _clear_host_markers(monkeypatch)
-    monkeypatch.delenv(engine.HOST_WAIT_ENV, raising=False)
-    monkeypatch.setenv(engine.USAGE_DIR_ENV, str(tmp_path / "usage"))
-    monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
-    tree = _real_tree_with_host("kb.links")
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
-    seen: list[tuple[float, bool]] = []
-
-    def fake_submit(root, request, *, wait_seconds, detach):
-        seen.append((wait_seconds, detach))
-        return {
-            "v": 1,
-            "ok": True,
-            "code": "ok",
-            "status": "done",
-            "job": "K7M2-X9QD",
-            "rc": 0,
-            "elapsed": 1.0,
-            "output": "[ok] kb.links (1.0s)\n",
-        }
-
-    monkeypatch.setattr(engine, "_host_submit_request", fake_submit)
-    assert engine.main(["run", "--detach", "kb.links"]) == 0
-    capsys.readouterr()
-    assert engine.main(["run", "kb.links", "--host-wait", "9"]) == 0
-    capsys.readouterr()
-    assert seen == [(engine.HOST_WAIT_DEFAULT, True), (9.0, False)]
-
-
-def test_host_submit_fallback_pipe_unavailable(monkeypatch, capsys):
-    """不替换 _host_submit_request: 真实兜底接线(加载 host_protocol -> default_pipe_name -> pipe_roundtrip)
-    指向不存在的管道, ProtocolError 转 [STOP], Windows 输出含 pipe_unavailable。"""
-    _clear_host_markers(monkeypatch)
-    tree = _real_tree_with_host("kb.links")
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
-    monkeypatch.setattr(engine, "_shell", _boom)
-    hp = engine._host_load_module(C.find_root(), "host_protocol.py")
-    assert hp is not None
-    monkeypatch.setattr(hp, "default_pipe_name", lambda user=None: r"\\.\pipe\commands-host-no-such-pipe-test-9f3a")
-    rc = engine.cmd_run(argparse.Namespace(task="kb.links", extra=[]))
-    out = capsys.readouterr().out
-    assert rc == engine.STOP
-    assert "宿主转发不可用(" in out and "host.install" in out
-    assert ("pipe_unavailable" if sys.platform == "win32" else "unsupported_os") in out
-
-
-def test_host_forward_outer_failures_skip_usage(monkeypatch, capsys, tmp_path):
-    """外层转发失败/被拒(STOP)同样零 usage 流水(计划 §3.8 明确含转发失败)。"""
-    _clear_host_markers(monkeypatch)
-    usage = tmp_path / "usage"
-    monkeypatch.setenv(engine.USAGE_DIR_ENV, str(usage))
-    monkeypatch.setattr(engine, "_utf8_self_stdio", lambda *a, **k: None)
-    tree = _real_tree_with_host("kb.links")
-    monkeypatch.setattr(C, "load_tree", lambda: tree)
-    monkeypatch.setattr(engine, "_host_ensure_token", lambda root: "dh-fake")
-
-    def raising(root, request, **kw):
-        raise engine.HostForwardError("pipe_unavailable", "daemon down")
-
-    monkeypatch.setattr(engine, "_host_submit_request", raising)
-    assert engine.main(["run", "kb.links"]) == engine.STOP
-    out = capsys.readouterr().out
-    assert "宿主转发不可用(pipe_unavailable)" in out
-    assert "会话登记:" not in out
-
-    monkeypatch.setattr(
-        engine, "_host_submit_request", lambda root, request, **kw: {
-            "v": 1,
-            "ok": False,
-            "code": "bad_token",
-            "message": "token 未登记",
-        }
-    )
-    assert engine.main(["run", "kb.links"]) == engine.STOP
-    out = capsys.readouterr().out
-    assert "宿主转发被拒(bad_token)" in out
-    assert "会话登记: commands run host.session -- ensure" in out
-    assert list(usage.glob("**/*.jsonl")) == []
-
-
-def test_host_bad_token_hint_points_to_session_ensure(capsys):
-    """bad_token 拒绝行补对症指引(会话登记 host.session -- ensure); 其它拒绝码不误报这条提示。"""
-    task = C.load_tree().tasks["kb.links"]
-    rc = engine._host_render_response(task, {"v": 1, "ok": False, "code": "bad_token", "message": "token 未登记"})
-    out = capsys.readouterr().out
-    assert rc == engine.STOP
-    assert "宿主转发被拒(bad_token): token 未登记" in out
-    assert "会话登记: commands run host.session -- ensure" in out
-    assert "安装/检查: commands run host.install / host.status" in out
-
-    rc = engine._host_render_response(task, {"v": 1, "ok": False, "code": "recursion_blocked", "message": "递归/自锁"})
-    out = capsys.readouterr().out
-    assert rc == engine.STOP
-    assert "host.session -- ensure" not in out
-
-
-def test_host_render_malformed_responses_stop(capsys):
-    """畸形响应 fail-closed: 拒绝响应/缺 ok 字段/rc 非整数 -> STOP; 仅 status=done 且确实没带 rc 才默认成功。"""
-    task = C.load_tree().tasks["kb.links"]
-    cases = [
-        (
-            {
-                "v": 1,
-                "ok": False,
-                "code": "recursion_blocked",
-                "message": "递归/自锁"
-            }, engine.STOP, "宿主转发被拒(recursion_blocked)", "递归/自锁"
-        ),
-        ({}, engine.STOP, "宿主转发响应缺少 ok 字段", ""),
-        (
-            {
-                "v": 1,
-                "ok": True,
-                "status": "done",
-                "job": "K7M2-X9QD",
-                "rc": "oops",
-                "elapsed": 1.0,
-                "output": "[ok] kb.links (1.0s)\n"
-            }, engine.STOP, "宿主转发响应 rc 非法(类型 str)", ""
-        ),
-        (
-            {
-                "v": 1,
-                "ok": True,
-                "status": "done",
-                "job": "K7M2-X9QD",
-                "rc": 0.0,
-                "elapsed": 1.0,
-                "output": "[ok] kb.links (1.0s)\n"
-            }, engine.STOP, "宿主转发响应 rc 非法(类型 float)", ""
-        ),
-        (
-            {
-                "v": 1,
-                "ok": True,
-                "status": "done",
-                "job": "K7M2-X9QD",
-                "rc": "0.5",
-                "elapsed": 1.0,
-                "output": "[ok] kb.links (1.0s)\n"
-            }, engine.STOP, "宿主转发响应 rc 非法(类型 str)", ""
-        ),
-        (
-            {
-                "v": 1,
-                "ok": True,
-                "status": "done",
-                "job": "K7M2-X9QD",
-                "rc": True,
-                "elapsed": 1.0,
-                "output": "[ok] kb.links (1.0s)\n"
-            }, engine.STOP, "宿主转发响应 rc 非法(类型 bool)", ""
-        ),
-        ({
-            "v": 1,
-            "ok": True,
-            "status": "done",
-            "job": "K7M2-X9QD",
-            "elapsed": 1.0,
-            "output": "hi\n"
-        }, 0, "hi", ""),
-    ]
-    for resp, want_rc, needle, extra in cases:
-        rc = engine._host_render_response(task, resp)
-        out = capsys.readouterr().out
-        assert rc == want_rc, (resp, out)
-        assert needle in out, (resp, out)
-        if extra:
-            assert extra in out
-        if want_rc == engine.STOP:
-            assert "[ok]" not in out, (resp, out)
-
-
-def test_host_session_ensure_failure_stops_no_token_file(monkeypatch, capsys, tmp_path):
-    """host_session.ensure_token 返回空串或抛异常: 明确 STOP, 绝不回落生成 session.token。"""
-    import shutil
-
-    _clear_host_markers(monkeypatch)
-    monkeypatch.delenv(engine.HOST_WAIT_ENV, raising=False)
-    real_scripts = C.find_root() / ".commands" / "host" / "scripts"
-    cases = [
-        ("empty", "def ensure_token(root, session_id):\n    return ''\n", "宿主转发不可用(session_ensure_failed)"),
-        (
-            "raise", "def ensure_token(root, session_id):\n    raise RuntimeError('ensure boom')\n",
-            "宿主转发不可用(RuntimeError)"
-        ),
-    ]
-    monkeypatch.setenv(engine.HOST_SESSION_ENV, "conv-123")
-    for label, src, needle in cases:
-        root = tmp_path / label
-        scripts = root / ".commands" / "host" / "scripts"
-        scripts.mkdir(parents=True)
-        for name in ("host_ids.py", "host_protocol.py"):
-            shutil.copy2(real_scripts / name, scripts / name)
-        (scripts / "host_session.py").write_text(src, encoding="utf-8")
-        tree = _tree_at(root, {"demo/config.toml": _cfg("demo", tasks=_task("demo.hosted", "host = true"))})
-        rc = engine._host_forward(tree.tasks["demo.hosted"], tree.root, [])
-        out = capsys.readouterr().out
-        assert rc == engine.STOP, (label, out)
-        assert needle in out, (label, out)
-        assert not (root / ".commands" / "host" / "session.token").exists()
+    assert "[STOP] test.one: 找不到 runner 'unknown-runner' 的入口声明" in out
+    assert not Path(os.environ["SYNTH_RUNNER_LOG"]).exists()
 
 
 def _embedded_tree_at(root: Path, skill_files: dict[str, str], pack_files: dict[str, str] | None = None) -> C.Tree:
@@ -2029,3 +1501,42 @@ def test_tier1_when_within_engine_limit():
     longest = max(((len(t.when), t.id) for t in _default_view_tier1()), default=(0, ""))
     assert longest[0] > 0, "一级任务都没有 when —— 守卫失去意义"
     assert longest[0] <= limit, f"一级 {longest[1]} 的 when 长 {longest[0]}, 超过引擎上限 {limit}"
+
+
+# ---------------------------------------------------------------- <python> 占位符 (2e / D10)
+
+
+def test_python_placeholder_matches_script_interpreter(tmp_path):
+    """<python> 取值即当前解释器, 与 script= 型任务同源; run / requires 都认, 未知名仍 STOP。"""
+    cfg = _cfg(
+        "demo",
+        tasks=(
+            '\n[tasks."demo.run"]\nrun = ["<python> probe.py <args>"]\n'
+            'requires = ["<python> -c ok"]\nwhen = "w"\n'
+            '\n[tasks."demo.script"]\nscript = "probe.py"\nwhen = "w"\n'
+        ),
+    )
+    tree = _tree_at(tmp_path, {"demo/config.toml": cfg, "demo/scripts/probe.py": ""})
+    py = sys.executable
+    quoted_py = C._quote_python()
+    assert C.task_commands(tree.tasks["demo.run"], tree.root, ["a b"]) == [f'{quoted_py} probe.py "a b"']
+    assert C.expand("<python> -c ok", tree.root) == f"{quoted_py} -c ok"
+    script_cmd = C.task_commands(tree.tasks["demo.script"], tree.root)[0]
+    assert script_cmd.startswith(py), f"script= 与 <python> 解释器不同源: {script_cmd}"
+    with pytest.raises(C.ConfigError, match="残留无法展开的占位符"):
+        C.expand("<python> <unknown:probe>", tree.root)
+
+
+def test_python_placeholder_shell_quotes_special_paths(monkeypatch, tmp_path):
+    """F1/F2/F6: <python> 在 Windows cmd.exe 用双引号、POSIX 用 shlex.quote, 元字符不逃逸。"""
+    import shlex
+
+    weird = "/opt/my py;echo pwned/$bin/python.exe"
+    monkeypatch.setattr(C.sys, "executable", weird)
+    for host, want in (("nt", f'"{weird}"'), ("posix", shlex.quote(weird))):
+        monkeypatch.setattr(C.os, "name", host)
+        assert C.expand("<python> -c ok", tmp_path) == f"{want} -c ok"
+
+    monkeypatch.setattr(C.sys, "executable", '/opt/p"y/python.exe')
+    with pytest.raises(C.ConfigError, match="非法双引号"):
+        C.expand("<python> -c ok", tmp_path)

@@ -17,8 +17,8 @@ scripts_dir = "scripts"
 # --force 透传给选择器走全量绕过选择。
 # 26-12-22-0138 D1/D2/D7: 两态化(selective / full ⊇ collect), full 跑全量时自动采集并前移 base,
 # 取消 --reason 必填。
-host    = true
-run     = ['uv run python .commands/test/scripts/full_wrapper.py --select <args>']
+runner  = "host"
+run     = ['<python> .commands/test/scripts/full_wrapper.py --select <args>']
 timeout = 1800
 pin     = true
 when    = "提交闸门全量复核,带覆盖率;别在迭代期用"
@@ -33,7 +33,7 @@ silent_success = true
 # 全量都跑不到本族, 改 test.full 后的提交闸门也覆盖不到; 只有本命令与改 webui.server.traffic_qb 的
 # 模块映射闸门能跑到。A4 基准必须无插桩环境, 故 --no-cov -n 0 单文件串行。
 [tasks."test.perf"]
-host    = true
+runner  = "host"
 tier = 2
 run     = ['uv run pytest tests/unit/test_traffic_qb_bucket_cache_perf.py .agents/skills/memory-bank/tests/test_kb_pit_index.py::test_full_rebuild_under_two_seconds -q --no-cov -n 0']
 timeout = 900
@@ -48,7 +48,7 @@ silent_success = true
 # 默认闸门零增时零红。
 [tasks."test.workscenarios"]
 tier = 2
-run     = ['uv run python -m pytest .agents/skills/memory-bank/tests -q --no-cov -n 0 -o addopts= <args>']
+run     = ['<python> -m pytest .agents/skills/memory-bank/tests -q --no-cov -n 0 -o addopts= <args>']
 timeout = 300
 when    = "P4 五场景可复用本地 git 工作场景测试 + 三负例 (计划 26-12-01-2202 / task 26-12-01-memory-bank-kb-workstation-state-machine); 随 memory-bank skill 自包含(计划 26-12-07-1946), 独立入口, 默认套件不收"
 note    = '用法: `commands run test.workscenarios` 全跑; `commands run test.workscenarios -- -k s1` 只跑场景一, `-- -k neg` 只跑负例, `-- -vv` 看细节; <args> 原样接在 pytest 后。**自包含**: 测试目录就在 skill 内, 夹具只挂 fixtures/ 自带的 kb 包配置与项目绑定配置 + commands 引擎 + 该 skill 的 scripts/templates/config, 不读宿主项目任何 `.commands/` 或 `config/project.toml` —— 所以 skill 整目录搬进别的项目后 `pytest <skill>/tests` 仍可跑(口径见 skill 的 references/PORTING.md)。引擎按「skill 兄弟目录 commands/」探测, 缺失 fail-fast 报缺引擎。全部动作走真实 `commands run`, 不用 Python 假实现替代命令行为。-o addopts= 空掉 pyproject 默认 -n 8/覆盖率/默认 marker, 配 -n 0 串行稳跑窄收集面(覆盖率闸只对全量, 窄跑必假红)。场景 4 与漏事件负例都走只读检查面 kb.state --check [<topic>] [--require-wrap] 真红; P5 已把该检查面接进提交闸门(kb.gate), 另有两条真仓闸门用例(无档案红 / 存量清单与机器事件放行)。本仓入口注册由 tests/unit/test_workscenarios_entry.py 守。'
@@ -74,16 +74,16 @@ note    = "2026-12-17 用户拍板: 非 ASCII 图形符号检查不作自动检�
 # fail-closed: pytest 子进程 rc 原样透传(收集空 rc=5 必须让闸门 FAIL, issue 26-11-01-0921), 无成功兜底。
 # 引擎作为 wrapper 内部分支, 不设独立命令, 也不再有 --full 转调分支。timeout 1800(2026-12-23 独占复测整跑 89s, 余量约 20x, 维持不下调)。
 [tasks."test.commands"]
-host    = true
+runner  = "host"
 tier = 2
 script  = "commands_scoped.py"
 timeout = 1800
 when    = "提交闸门：按改动类型分发（引擎/包/根级全局）"
-note    = "**改名合并(计划 26-12-22-0428 D5/D11/D12/D13; 1d 扩面)**: 旧 test.pkg / test.pkg.scoped 合并为本条唯一闸门, 单条 run(`python <skill-dir:commands>/scripts/run.py run test.commands -- <changed:.commands/**|.agents/skills/*/*>`)一次喂入全部改动, wrapper `commands_scoped.py` 按路径前缀分流并忽略无关路径 —— .agents/skills/<skill>/** → 该 skill 的 tests/(-q -o addopts= -n 0 --no-cov, 排除 ws 场景套件; 无 tests/ 合法跳过, 有目录收集空判 FAIL); .commands/<包>/** → 受影响包排序去重、同一条 pytest 跑并集(`uv run pytest .commands/<p1> ... -q --no-cov -n 8`); .commands/ 根级文件(conftest.py / test_conftest_guard.py 等无子目录者)→ 跑全部包 + 全部 skill tests/; 三者同时命中合并跑; `-- --all` = CI 全跑面(各 skill tests/ + 三个自持包, 不含 ws 场景套件); 0 项 → 打可区分提示行后 rc 0(闸门展开本应跳过, 兜底, issue 26-11-17-2339)。**fail-closed 不放宽**: pytest 子进程 rc 原样透传, 收集空 rc=5 必须让闸门 FAIL(issue 26-11-01-0921), 不做任何『成功兜底』。TMPDIR 不预设(现行 _tmp_bootstrap 自举口径, 不回退旧 R:/ 前缀)。timeout 1800(2026-12-23 独占复测整跑 89s/1517 例, 余量约 20x, 维持不下调)。silent_success 承接旧 test.pkg(成功只出结论行)。自测 scripts/test_commands.py"
+note    = "**改名合并(计划 26-12-22-0428 D5/D11/D12/D13; 1d 扩面)**: 旧 test.pkg / test.pkg.scoped 合并为本条唯一闸门, 单条 run(`<python> <skill-dir:commands>/scripts/run.py run test.commands -- <changed:.commands/**|.agents/skills/*/*>`)一次喂入全部改动, wrapper `commands_scoped.py` 按路径前缀分流并忽略无关路径 —— .agents/skills/<skill>/** → 该 skill 的 tests/(-q -o addopts= -n 0 --no-cov, 排除 ws 场景套件; 无 tests/ 合法跳过, 有目录收集空判 FAIL); .commands/<包>/** → 受影响包排序去重、同一条 pytest 跑并集(`uv run pytest .commands/<p1> ... -q --no-cov -n 8`); .commands/ 根级文件(conftest.py / test_conftest_guard.py 等无子目录者)→ 跑全部包 + 全部 skill tests/; 三者同时命中合并跑; `-- --all` = CI 全跑面(各 skill tests/ + 三个自持包, 不含 ws 场景套件); 0 项 → 打可区分提示行后 rc 0(闸门展开本应跳过, 兜底, issue 26-11-17-2339)。**fail-closed 不放宽**: pytest 子进程 rc 原样透传, 收集空 rc=5 必须让闸门 FAIL(issue 26-11-01-0921), 不做任何『成功兜底』。TMPDIR 不预设(现行 _tmp_bootstrap 自举口径, 不回退旧 R:/ 前缀)。timeout 1800(2026-12-23 独占复测整跑 89s/1517 例, 余量约 20x, 维持不下调)。silent_success 承接旧 test.pkg(成功只出结论行)。自测 scripts/test_commands.py"
 silent_success = true
 
 [tasks."test.one"]
-host    = true
+runner  = "host"
 run     = ['uv run pytest <args> -q -n 0 --no-cov']
 timeout = 900
 pin     = true
@@ -93,7 +93,7 @@ note    = "<args> 填文件路径或 -k 表达式；单文件用 -n 0（并行�
 # 失败回路(计划 26-12-01-0327 P1 D3/D4/D9): 迭代期改完代码先重跑上次失败用例, 绿了再提交。
 # 只在迭代期做反馈, 不替代提交闸门(提交仍走 test.full 全量 + 覆盖率闸 / 闸门按指纹复用, 见 my-commit-flow)。
 [tasks."test.fix"]
-host    = true
+runner  = "host"
 run     = ['uv run pytest <args> -q --no-cov -n 0 --lf']
 timeout = 900
 when    = "改完先重跑失败集红转绿,绿了再提交;非提交闸门"
@@ -101,12 +101,12 @@ note    = "**--lf 保留默认 --lfnf=all**(无历史失败时 pytest 跑全量,
 
 [tasks."test.keys-update"]
 tier = 2
-run     = ["uv run python scripts/update_config_key_surface.py"]
+run     = ["<python> scripts/update_config_key_surface.py"]
 when    = "键面守卫(test_config_key_surface)报基线过期后重写 tests/unit/fixtures/config_key_surface.txt"
 note    = "消失键且版本未抬时脚本拒绝重生成(先抬 CURRENT_VERSIONS + 注册迁移再跑); 生成器单点在测试模块, 不要复制展开逻辑"
 
 [tasks."test.linux"]
-host    = true
+runner  = "host"
 tier = 2
 script  = "linux_ci.py"
 timeout = 1800
@@ -119,14 +119,14 @@ tier = 2
 script  = "linux_e2e.py"
 timeout = 11400
 when    = "Docker testbed 容器内跑 WEB UI e2e(playwright headless chromium): Linux 侧真浏览器冒烟; 默认 @fast 子集, --full 全量"
-note    = "S3(计划 26-11-12-0152): 复用 test.linux 的容器核验/tar 推送/slug/清扫/venv 四步(import linux_ci 不复制); 差异 = 容器内跑 playwright。**node_modules 接挂定案 symlink**(计划 D4/S3 取快者, 2026-11-12 容器内实测: ln -s /opt/e2e-node/node_modules 0.002s vs per-workdir npm ci(npmmirror)冷 0.820s/页缓存热 0.469s; 且 symlink 零外呼, npm ci 每轮要 registry 可达 = 新增 D8 网络依赖面; 接挂失败 rc 26)。默认 @fast 子集(--grep @fast, 与 Windows 侧 npm run test:e2e:fast 同口径), --full 全量; `--` 后参数透传 playwright。桩由 playwright webServer 托管(HARNESS_CMD = uv run python scripts/ui_harness.py --port 0, 端口 OS 分配 + wait 捕获, 纪律单点 tests/e2e/harness.mjs, 本 task 不引入固定口); 脚本 export UV_NO_SYNC=1(uv run 不做 sync 检查, venv 已由 cp 模板+delta 备齐; uv 0.13.7 实测支持)。**AUTO_QB_TESTBED 不导出**(唯一消费方是 pytest 挂钟基准 tests/unit/test_modules_p5.py, e2e 不跑 pytest); **代理不透传**(桩/chromium/npm 接挂面零外呼, linux_ci 的回环放行防线用不上; venv delta 段仍可能外呼索引, 失败走 R9 换源 Dockerfile ARG UV_INDEX 经 test.linux-env 重建)。**2026-11-12 S3 实测(容器 swiftshader 软件渲染, 单用例比 Windows 慢一个量级; e2e 数字不进基线口径 —— 计划明示锚 Windows 侧; 数字单点=任务档案 memory-bank/tasks/26-11-12-0225-test-linux-testbed.md, 计划 26-11-12-0152)**: @fast 344 例 342 绿 / 2 败(41.7m; 2 败 = traffic-source-switch 的 route.fetch 在测试结束后才 resolve 的 spec 层竞态, 容器慢 CPU 显性化, Windows 侧恒绿); --full 512 例 490 绿 / 4 败 / 18 skip(59.2m = 3551s, 4 败 = 同上 2 处 + settings-bt-backup「探测 ambiguous」双皮肤, 同为计时敏感面)。**已修(2026-11-15, issue 26-11-13-0212 认领收口)**: 4 败同根因 = 桩回调 await route.fetch 的收尾竞态(route-cleanup 单点兜底随 58d443a8 入库, issue 26-11-13-0234; 机制单点坑档 route-callback-teardown-race), 两锚点 spec 容器 --full 形态复验 14 例全绿(2.1m); S3 初判的「计时探测接 AUTO_QB_TESTBED 档」方向不采用(阈值零改动复验即绿), 维持不导出。timeout 11400/内层 10800(R6 两层, 差 600s 付推送+venv ~15s): 预算 = 实测 59.2m 的 ~3x 余量。守阵 .commands/test/scripts/test_linux_e2e.py; 输出全文透传"
+note    = "S3(计划 26-11-12-0152): 复用 test.linux 的容器核验/tar 推送/slug/清扫/venv 四步(import linux_ci 不复制); 差异 = 容器内跑 playwright。**node_modules 接挂定案 symlink**(计划 D4/S3 取快者, 2026-11-12 容器内实测: ln -s /opt/e2e-node/node_modules 0.002s vs per-workdir npm ci(npmmirror)冷 0.820s/页缓存热 0.469s; 且 symlink 零外呼, npm ci 每轮要 registry 可达 = 新增 D8 网络依赖面; 接挂失败 rc 26)。默认 @fast 子集(--grep @fast, 与 Windows 侧 npm run test:e2e:fast 同口径), --full 全量; `--` 后参数透传 playwright。桩由 playwright webServer 托管(HARNESS_CMD = <python> scripts/ui_harness.py --port 0, 端口 OS 分配 + wait 捕获, 纪律单点 tests/e2e/harness.mjs, 本 task 不引入固定口); 脚本 export UV_NO_SYNC=1(uv run 不做 sync 检查, venv 已由 cp 模板+delta 备齐; uv 0.13.7 实测支持)。**AUTO_QB_TESTBED 不导出**(唯一消费方是 pytest 挂钟基准 tests/unit/test_modules_p5.py, e2e 不跑 pytest); **代理不透传**(桩/chromium/npm 接挂面零外呼, linux_ci 的回环放行防线用不上; venv delta 段仍可能外呼索引, 失败走 R9 换源 Dockerfile ARG UV_INDEX 经 test.linux-env 重建)。**2026-11-12 S3 实测(容器 swiftshader 软件渲染, 单用例比 Windows 慢一个量级; e2e 数字不进基线口径 —— 计划明示锚 Windows 侧; 数字单点=任务档案 memory-bank/tasks/26-11-12-0225-test-linux-testbed.md, 计划 26-11-12-0152)**: @fast 344 例 342 绿 / 2 败(41.7m; 2 败 = traffic-source-switch 的 route.fetch 在测试结束后才 resolve 的 spec 层竞态, 容器慢 CPU 显性化, Windows 侧恒绿); --full 512 例 490 绿 / 4 败 / 18 skip(59.2m = 3551s, 4 败 = 同上 2 处 + settings-bt-backup「探测 ambiguous」双皮肤, 同为计时敏感面)。**已修(2026-11-15, issue 26-11-13-0212 认领收口)**: 4 败同根因 = 桩回调 await route.fetch 的收尾竞态(route-cleanup 单点兜底随 58d443a8 入库, issue 26-11-13-0234; 机制单点坑档 route-callback-teardown-race), 两锚点 spec 容器 --full 形态复验 14 例全绿(2.1m); S3 初判的「计时探测接 AUTO_QB_TESTBED 档」方向不采用(阈值零改动复验即绿), 维持不导出。timeout 11400/内层 10800(R6 两层, 差 600s 付推送+venv ~15s): 预算 = 实测 59.2m 的 ~3x 余量。守阵 .commands/test/scripts/test_linux_e2e.py; 输出全文透传"
 doc     = "../../memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html"
 
 # S1 基建(计划 26-11-12-0152): Docker 常驻容器 testbed 的环境底座。test.linux / test.linux-e2e
 # / mutants.* 六条全部以这个容器为宿主(docker exec; test.linux S2 落地, e2e S3, mutants.* S4),
 # 换机 clone 后先跑这条。
 [tasks."test.linux-env"]
-host    = true
+runner  = "host"
 tier = 2
 script  = "linux_env.py"
 timeout = 3600
@@ -149,7 +149,7 @@ silent_success = true
 # 三层清扫自动化(issue 26-11-13-0212 认领落地; 计划 26-11-12-0152 §03 task 族表承诺行落
 # 独立 id): 容器面再次累积时跑; 先无参演练核对清单, 再 --yes 落实 —— 白名单点名式, S5 手工轮纪律。
 [tasks."test.linux-clean"]
-host    = true
+runner  = "host"
 tier = 2
 script  = "linux_clean.py"
 timeout = 300
@@ -162,7 +162,7 @@ doc     = "../../memory-bank/plans/26-11-12-0152-plan-linux-testbed-docker.html"
 # 本 task 是唯一显式随机序入口, 用脚本而非一行 run: `-o addopts=` 替换值含空格,
 # 引擎在 Windows 走 cmd.exe 引号地狱必踩(cmdline 组装单点在脚本 build_cmd, 有单测)。
 [tasks."test.random-order"]
-host    = true
+runner  = "host"
 tier = 2
 script  = "random_order.py"
 timeout = 1800

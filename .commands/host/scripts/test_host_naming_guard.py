@@ -2,8 +2,8 @@
 
 ## 测试计划
 - test_no_legacy_doubao_names_in_source   非测试源码(host_*.py / 引擎脚本目录非 test_*.py / config.toml)禁止出现 DOUBAO_HOST / doubao-host / DoubaoHost; 注释里的 DoubaoWork/MCP_VM_CONVERSATION_ID 来源说明白名单放行
-- test_marker_prefix_constants_match      host_protocol.HOST_MARKER_PREFIX 与引擎 run.HOST_MARKER_PREFIX 同值, 且为 COMMANDS_HOST_
-- test_session_env_constants_match        host_session.SESSION_ID_ENVS 与引擎 run.HOST_SESSION_ENVS 同值
+- test_marker_prefix_constants_match      host_protocol.HOST_MARKER_PREFIX 与host_runner.HOST_MARKER_PREFIX 同值, 且为 COMMANDS_HOST_
+- test_session_env_constants_match        host_session.SESSION_ID_ENVS 与host_runner.HOST_SESSION_ENVS 同值
 - test_session_env_candidates_pinned      会话候选环境变量与优先级钉死: MCP_VM_CONVERSATION_ID 首选, CODEBUDDY_SESSION_ID 次之, 空值跳过, 全缺失返回空串
 - test_derived_constants_pinned           派生常量一致: INSTALL_DIR_ENV/DATA_DIR_ENV/两个 marker key 等于 COMMANDS_HOST_ 派生字面量; 提权 XML 临时前缀与新锁名钉死; 三处 HOST_LOG_HINT 同值且指向 commands-host
 """
@@ -27,7 +27,7 @@ import host_install  # noqa: E402
 import host_protocol  # noqa: E402
 import host_session  # noqa: E402
 import host_state  # noqa: E402
-import run as engine  # noqa: E402
+import host_runner  # noqa: E402
 import conftest as host_conftest  # noqa: E402
 
 FORBIDDEN = ("DOUBAO_HOST", "doubao-host", "DoubaoHost")
@@ -60,11 +60,11 @@ class HostNamingGuardTest(unittest.TestCase):
         self.assertEqual(offenders, [])
 
     def test_marker_prefix_constants_match(self):
-        self.assertEqual(host_protocol.HOST_MARKER_PREFIX, engine.HOST_MARKER_PREFIX)
+        self.assertEqual(host_protocol.HOST_MARKER_PREFIX, host_runner.HOST_MARKER_PREFIX)
         self.assertEqual(host_protocol.HOST_MARKER_PREFIX, "COMMANDS_HOST_")
 
     def test_session_env_constants_match(self):
-        self.assertEqual(host_session.SESSION_ID_ENVS, engine.HOST_SESSION_ENVS)
+        self.assertEqual(host_session.SESSION_ID_ENVS, host_runner.HOST_SESSION_ENVS)
 
     def test_derived_constants_pinned(self):
         prefix = host_protocol.HOST_MARKER_PREFIX
@@ -81,7 +81,7 @@ class HostNamingGuardTest(unittest.TestCase):
             "commands-host-real-pipe.serial.lock",
         )
         # 三处 HOST_LOG_HINT 副本同值且指向新数据目录
-        self.assertEqual(host_protocol.HOST_LOG_HINT, engine.HOST_LOG_HINT)
+        self.assertEqual(host_protocol.HOST_LOG_HINT, host_runner.HOST_LOG_HINT)
         self.assertEqual(host_protocol.HOST_LOG_HINT, host_cli.HOST_LOG_HINT)
         self.assertIn("commands-host", host_protocol.HOST_LOG_HINT)
 

@@ -22,7 +22,6 @@ import argparse
 import io
 import json
 import locale
-import math
 import os
 import re
 import subprocess
@@ -49,7 +48,7 @@ _CONCLUSION = re.compile(r"^\s*\d+ (?:passed|failed)\b|^\s*TOTAL\s|^\s*no tests 
 # 实测 2026-09-24 `已生成 16 个索引` 显示成 `������ 16 ������`(kb.index 这类包脚本)。
 # 放在 pack env **之前** —— 包仍然可以覆盖。
 # UV_FROZEN=1: 子进程里的 uv 不重解析/不改写 uv.lock(继承 shell 的镜像索引会把锁重渲染成
-# mirrors.aliyun, 连带丢 size/upload-time); 与 host_executor 作业口径一致。
+# mirrors.aliyun, 连带丢 size/upload-time); 与作业执行器口径一致。
 _CHILD_ENV = {"PYTHONIOENCODING": "utf-8", "UV_FROZEN": "1"}
 _UV_LOCKED_KEY = "UV_LOCKED"  # 与 UV_FROZEN 互斥, 同给 uv 直接报错; 子进程显式摘掉
 
@@ -80,11 +79,10 @@ def cmd_run(args: argparse.Namespace) -> int:
     global _RUN_FORWARDED
     tree = C.load_tree()
     task = _pick(tree, args.task)
-    if task.host and not _host_in_job():
-        # 宿主转发钩子(S2): 在自证/前置/展开之前就改道 —— daemon 内层会完整跑一遍 commands run。
+    if task.runner and not _in_runner_job():
+        # runner 契约(2a): 在自证/前置/展开之前就改道 —— runner 入口内层会完整跑一遍 commands run。
         _RUN_FORWARDED = True
-        raw_extra, detach, wait_override = _host_cli_flags(args, task)
-        return _host_forward(task, tree.root, _extra_list(raw_extra), wait_override=wait_override, detach=detach)
+        return _runner_dispatch(args, task, tree)
     _RUN_FORWARDED = False
     extra = _extra(args)
     cmds = C.task_commands(task, tree.root, extra)
@@ -285,16 +283,66 @@ def _family_hints(tree: C.Tree, short: str) -> list[str]:
 
 # ------------------------------------------------------------------ 本地调用流水(写入侧)
 
-USAGE_DIR_ENV = "AUTOQB_COMMANDS_USAGE_FILE"  # 覆盖根目录(测试隔离用), 不是单文件路径
-USAGE_SKIP_ENV = "AUTOQB_USAGE_SKIP"  # 闸门脚本入口设置, 经进程树继承
+USAGE_DIR_ENV = "COMMANDS_USAGE_DIR"  # 覆盖根目录(测试隔离用), 不是单文件路径
+USAGE_SKIP_ENV = "COMMANDS_USAGE_SKIP"  # 闸门脚本入口设置, 经进程树继承
 USAGE_KEEP_DAYS = 90  # 滚动保留期: 只删过期天文件
 _USAGE_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}\.jsonl$")
 
 
+def _usage_project_config() -> dict:
+    """引擎项目绑定配置 [usage]; 缺失/形态不对 -> 空字典(无迁移), 项目字面量零入代码。"""
+    import tomllib
+
+    path = Path(__file__).resolve().parents[1] / "config" / "project.toml"
+    try:
+        with path.open("rb") as fh:
+            section = tomllib.load(fh).get("usage")
+        return section if isinstance(section, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _usage_home() -> Path:
+    """流水根目录的宿主 home (独立成函数便于测试隔离)。"""
+    return Path.home()
+
+
+_LEGACY_SEGMENT = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+
+def _usage_legacy_dir(home: Path, raw: str) -> Path | None:
+    """外置 legacy_dir 必须 `~/` 开头、字符集合法且规范化后仍位于 home 内, 越界即拒迁移。"""
+    if not raw.startswith("~/") or "\\" in raw or ":" in raw:
+        return None
+    parts = raw[2:].split("/")
+    if any(p in ("", ".", "..") or not _LEGACY_SEGMENT.fullmatch(p) for p in parts):
+        return None
+    try:
+        root = home.resolve()
+        old = root.joinpath(*parts).resolve()
+        old.relative_to(root)
+    except (OSError, ValueError):
+        return None
+    return old if old != root else None
+
+
 def _usage_base_dir() -> Path:
-    """流水根目录: 默认 ~/.auto-qb/commands-usage, 环境变量整体覆盖。"""
+    """中性流水根目录 ~/.commands/usage, 环境变量整体覆盖; 首次调用一次性迁移旧目录。"""
     override = os.environ.get(USAGE_DIR_ENV)
-    return Path(override).expanduser() if override else Path.home() / ".auto-qb" / "commands-usage"
+    if override:
+        return Path(override).expanduser()
+    home = _usage_home()
+    base = home / ".commands" / "usage"
+    legacy = _usage_project_config().get("legacy_dir")
+    if legacy and not base.exists():
+        old = _usage_legacy_dir(home, str(legacy))
+        if old is not None and old.is_dir():
+            try:
+                base.parent.mkdir(parents=True, exist_ok=True)
+                old.rename(base)  # 一次性改名; 之后不再读旧目录, 不留兼容回退
+            except OSError:
+                pass
+    return base
 
 
 def _repo_hash12(root: Path | None = None) -> str:
@@ -609,595 +657,92 @@ def _toml_block(args: argparse.Namespace) -> str:
     return "\n".join(out) + "\n"
 
 
-# ------------------------------------------------------------------ 宿主转发(S2 引擎钩子)
+# ------------------------------------------------------------------ runner 契约(计划 26-12-28-0236 2a)
 #
-# 触发: 任务在 config.toml 标 `host = true`, 且当前进程不在 daemon 作业内 => 透明转发。
-# 流程: _host_in_job() 判定未在宿主作业内
-#       -> _host_ensure_token(root) 取/建会话 token
-#       -> _host_build_request(...) 组装与 host_protocol.HostRequest 同形的请求
-#       -> _host_submit_request(root, req, wait_seconds, detach) 经管道提交给 daemon 并拿回响应
-#       -> _host_render_response(task, resp) 按原命令口径输出结论行。
-# 防递归(第一层): daemon 启动作业时注入 COMMANDS_HOST_* 标记; 引擎见到任一 COMMANDS_HOST_* 即本地执行,
-#   因此 ship.commit -> test.full 在 daemon 内直接跑、不二次排队(daemon 侧兜底拒绝见 S3)。
-# 外层转发(含转发失败)不落 commands-usage 流水; 内层真实执行照旧落唯一一条流水(计划 §3.8)。
-# daemon 不可用/请求被拒一律明确报错, 绝不静默回退沙箱直跑。
+# 任务在配置里标 `runner = "<名>"` 时, 引擎只做标记检测: 找到声明该 runner 的包所登记的入口脚本,
+# 以子进程调用并把 argv / stdin / stdout / stderr / 返回码原样透传。引擎不 import 包代码、不改
+# sys.path、不认识任何具体 runner 的实现。
 #
-# S3/S4 衔接点(以下文件当前不存在时走内置单帧往返, 存在即优先调用):
-#   * .commands/host/scripts/host_session.py: ensure_token(root: Path, session_id: str) -> str
-#       会话登记/幂等映射 MCP_VM_CONVERSATION_ID -> token(S3 会话存储)。缺省时退回 clone 内
-#       <root>/.commands/host/session.token(读/生成, 原子写)。
-#   * .commands/host/scripts/host_client.py: submit(request: dict, *, wait_seconds: float, detach: bool) -> dict
-#       等待时间块 / --detach / 离线拉起 / 多帧流式由宿主侧客户端实现(S3/S4)。缺省时用
-#       host_protocol.pipe_roundtrip 单帧往返(daemon 不可用抛 ProtocolError("pipe_unavailable"))。
-#   * daemon 响应约定:
-#       完成成功: {"ok": True, "code": "ok", "status": "done", "job": "<id>", "rc": 0,
-#                  "elapsed": <秒>, "output": "<内层 commands.cmd run 完整输出>", "log_path": "..."}
-#       未完(等块到期): {"ok": True, "status": "running", "job": "<id>", "elapsed": <秒>}
-#       作业失败: {"ok": False, "code": "failed|timed_out|interrupted|cancelled", "status": 同,
-#                  "job": "<id>", "rc": <int>, "elapsed": <秒>, "log_tail": "...", "log_path": "..."}
-#       请求被拒: {"ok": False, "code": "pipe_unavailable|recursion_blocked|bad_token|...", "message": "..."}
-#   * daemon 作业内注入 COMMANDS_HOST_JOB=<job id>(至少一个 COMMANDS_HOST_* 环境变量)。
+# 防递归(两层, 名字对任何 runner 都通用):
+#   * COMMANDS_RUNNER_JOB=<id>: runner 入口在作业内调用 `commands run` 时注入 —— 引擎本地直跑,
+#     不二次派发(内层会完整跑一遍命令与输出契约)。
+#   * COMMANDS_RUNNER_ACTIVE=1: 引擎调用 runner 入口时注入 —— 若入口进程树里再次出现带 runner 标记
+#     的派发, 引擎明确拒绝(recursion), 不静默改本地直跑。
+# 外层派发(含失败)不落调用流水; 内层真实执行照旧落唯一一条。
 
-HOST_MARKER_PREFIX = "COMMANDS_HOST_"  # 与 host_protocol.HOST_MARKER_PREFIX 同值
-HOST_SESSION_ENV = "MCP_VM_CONVERSATION_ID"  # DoubaoWork harness vendor 约定; 与 host_session.SESSION_ID_ENVS 首选同值
-HOST_SESSION_ENVS = ("MCP_VM_CONVERSATION_ID", "CODEBUDDY_SESSION_ID")  # 按优先级取第一个非空; WorkBuddy 注入后者
-HOST_WAIT_ENV = "AUTOQB_HOST_WAIT"  # 等待时间块秒数(可配), 显式传参 > 本环境变量 > 默认 240
-HOST_WAIT_DEFAULT = 240.0
-HOST_FOLLOW_POLL_SECONDS = 0.5
-HOST_FAIL_TAIL_LINES = 40
-HOST_LOG_HINT = r"%LOCALAPPDATA%\commands-host\logs"
-HOST_SESSION_HINT = "commands run host.session -- ensure"
-_HOST_SCRIPTS_REL = Path(".commands") / "host" / "scripts"
-_HOST_TOKEN_REL = Path(".commands") / "host" / "session.token"
-_HOST_MODULE_CACHE: dict[str, object] = {}
-_HOST_RUNNING_STATUSES = {"running", "queued", "pending", "accepted"}
-_HOST_FAILED_STATUSES = {"failed", "timed_out", "interrupted", "cancelled", "canceled", "error"}
-_RUN_FORWARDED = False  # 本次 run 是否走了外层转发(是则 main 的 finally 不记 usage)
+RUNNER_JOB_ENV = "COMMANDS_RUNNER_JOB"  # runner 入口 -> 内层 commands run: 作业内本地执行
+HOST_JOB_ENV = "COMMANDS_HOST_JOB"  # 旧版宿主守护进程注入的同义标记(精确键名兼容)
+RUNNER_ACTIVE_ENV = "COMMANDS_RUNNER_ACTIVE"  # 引擎 -> runner 入口: 防递归二次派发
+RUNNER_NAME_ENV = "COMMANDS_RUNNER_NAME"  # 本次派发的 runner 名
+RUNNER_ROOT_ENV = "COMMANDS_RUNNER_ROOT"  # 本次派发的仓库根
+# 仅认守护进程 / CI 注入的作业标记形态: xxxx-xxxx(展示形态作业 id)或 ci-local;
+# 前缀匹配任意 COMMANDS_RUNNER_JOB* 会让外部调用者自造变量绕过作业管控。
+_RUNNER_JOB_VALUE = re.compile(r"^(?:ci-local|[0-9A-Za-z]{4}-[0-9A-Za-z]{4})$")
 
 
-class HostForwardError(RuntimeError):
-    """宿主转发链路上的明确失败(code 为机器可读短码)。"""
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
-        self.code = code
-
-
-def _host_in_job(environ=None) -> bool:
-    """当前进程是否已在 daemon 作业内: 环境里只要出现任一 COMMANDS_HOST_* 即算(第一层防递归)。"""
+def _in_runner_job(environ=None) -> bool:
+    """当前进程是否已在 runner 作业内: 精确键名 + 合法作业标记值(第一层防递归)。"""
     env = os.environ if environ is None else environ
-    return any(str(key).startswith(HOST_MARKER_PREFIX) for key in env)
-
-
-def _host_session_id(environ=None) -> str:
-    """当前 harness 会话标识: 按 HOST_SESSION_ENVS 优先级取第一个非空值; 全缺失返回空串。
-
-    DoubaoWork harness 注入 MCP_VM_CONVERSATION_ID(vendor 约定), WorkBuddy 注入 CODEBUDDY_SESSION_ID, 语义相同;
-    同时存在以 DoubaoWork 为首选(既有行为), 与 host_session.current_session_id 同口径。
-    """
-    env = os.environ if environ is None else environ
-    for key in HOST_SESSION_ENVS:
-        value = str(env.get(key, "") or "").strip()
-        if value:
-            return value
-    return ""
-
-
-def _host_load_module(root: Path, filename: str):
-    """从 <root>/.commands/host/scripts/<filename> 动态加载模块; 不存在返回 None, 缓存按绝对路径。"""
-    path = (Path(root) / _HOST_SCRIPTS_REL / filename).resolve()
-    if not path.is_file():
-        return None
-    key = str(path)
-    cached = _HOST_MODULE_CACHE.get(key)
-    if cached is not None:
-        return cached
-    import importlib.util
-
-    mod_name = f"_commands_host_{path.stem}_{abs(hash(key))}"
-    spec = importlib.util.spec_from_file_location(mod_name, path)
-    if spec is None or spec.loader is None:
-        return None
-    mod = importlib.util.module_from_spec(spec)
-    scripts_dir = str(path.parent)
-    if scripts_dir in sys.path:
-        # 每个 root 的宿主包目录排到最前: 同进程先后加载两个 root 时, 各自目录里那份同名模块
-        # 才是裸 import 解析到的那份, 不串到上一个 root
-        sys.path.remove(scripts_dir)
-    # 永久留在 sys.path 上: 宿主包内的模块在函数体内做裸 import(如 host_state 的
-    # `import host_protocol`), 临时插入会在 exec_module 返回后失效 -> ModuleNotFoundError
-    # (2026-12-18 S6 实机: 外层转发直接报 "No module named 'host_protocol'")。
-    sys.path.insert(0, scripts_dir)
-    try:
-        sys.modules.setdefault(mod_name, mod)
-        # 裸 import 也要拿到同一份模块(不再加载出第二份, 保证异常/常量同源);
-        # 当前 root 的这份覆盖同名旧条目, 与上面 sys.path 的顺序一致
-        sys.modules[path.stem] = mod
-        spec.loader.exec_module(mod)
-    except Exception:
-        for key_name in (mod_name, path.stem):
-            if sys.modules.get(key_name) is mod:
-                sys.modules.pop(key_name, None)
-        raise
-    _HOST_MODULE_CACHE[key] = mod
-    return mod
-
-
-def _host_restrict_token_file(root: Path, path: Path) -> None:
-    """把 token 文件权限收紧到仅当前用户: 非 Windows chmod 0600; Windows 设保护性 DACL(仅当前用户 SID)。
-    收紧失败直接抛错(不静默按弱权限继续)。"""
-    if sys.platform != "win32":
-        os.chmod(path, 0o600)
-        return
-    host_protocol = _host_load_module(root, "host_protocol.py")
-    if host_protocol is None:
-        raise HostForwardError(
-            "host_package_missing",
-            f"缺少宿主转发包脚本: {Path(root) / _HOST_SCRIPTS_REL / 'host_protocol.py'}",
-        )
-    sid = host_protocol.current_user_sid()
-    import ctypes
-    from ctypes import wintypes
-
-    adv = ctypes.WinDLL("advapi32", use_last_error=True)
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
-        wintypes.LPCWSTR,
-        wintypes.DWORD,
-        ctypes.POINTER(wintypes.LPVOID),
-        ctypes.POINTER(wintypes.DWORD),
-    ]
-    adv.ConvertStringSecurityDescriptorToSecurityDescriptorW.restype = wintypes.BOOL
-    adv.SetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.LPVOID]
-    adv.SetFileSecurityW.restype = wintypes.BOOL
-    k32.LocalFree.argtypes = [wintypes.LPVOID]
-    k32.LocalFree.restype = wintypes.LPVOID
-    sddl = f"D:P(A;;FA;;;{sid})"  # 保护性 DACL: 仅当前用户完全控制
-    psd = wintypes.LPVOID()
-    if not adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, ctypes.byref(psd), None):
-        raise OSError(f"构建 token 文件安全描述符失败: {ctypes.WinError(ctypes.get_last_error())}")
-    try:
-        if not adv.SetFileSecurityW(str(path), 0x4, psd):  # DACL_SECURITY_INFORMATION
-            raise OSError(f"收紧 token 文件 ACL 失败: {ctypes.WinError(ctypes.get_last_error())}")
-    finally:
-        k32.LocalFree(psd)
-
-
-def _host_token_file_ensure(root: Path) -> str:
-    """兜底 token 文件: 读 <root>/.commands/host/session.token, 缺失/校验失效则生成并独占落盘。"""
-    path = Path(root) / _HOST_TOKEN_REL
-    host_ids = _host_load_module(root, "host_ids.py")
-    if host_ids is None:
-        raise HostForwardError(
-            "host_package_missing",
-            f"缺少宿主转发包脚本: {Path(root) / _HOST_SCRIPTS_REL / 'host_ids.py'}",
-        )
-
-    def read_valid() -> str:
-        # OSError 原样上抛(瞬时共享冲突/权限抖动不能当成损坏去轮换有效 token); 只有校验失败才重建。
-        raw = path.read_text(encoding="utf-8").strip()
-        return str(host_ids.validate_token(raw))
-
-    if path.exists():
-        try:
-            return read_valid()
-        except ValueError:
-            pass  # 内容损坏/失效: 才落到重建
-    path.parent.mkdir(parents=True, exist_ok=True)
-    token = str(host_ids.new_token())
-    tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}.{time.time_ns()}")
-    fd = -1
-    try:
-        # 先独占建空文件 -> 立即收紧 ACL/0600 -> 最后才写明文: 创建到收紧之间不留可读凭据
-        flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
-        fd = os.open(tmp, flags, 0o600)
-        _host_restrict_token_file(root, tmp)
-        data = memoryview((token + "\n").encode("utf-8"))
-        while data:
-            written = os.write(fd, data)
-            if not written:
-                raise OSError("写入 token 文件未推进")
-            data = data[written:]
-        os.close(fd)
-        fd = -1
-        try:
-            os.link(tmp, path)  # 原子独占创建: 其它并发者先建出文件则抛 FileExistsError, 绝不覆盖
-            return token
-        except FileExistsError:
-            try:
-                return read_valid()  # 采用并发胜者的 token(已存在则重读校验)
-            except ValueError:
-                os.replace(tmp, path)  # 原文件确实损坏: 才替换重建
-                return token
-        except OSError:
-            # 个别文件系统不支持硬链接: 已存在则重读校验(损坏才替换), 仍缺失才落盘
-            if path.exists():
-                try:
-                    return read_valid()
-                except ValueError:
-                    pass
-            os.replace(tmp, path)
-            return token
-    finally:
-        if fd >= 0:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-        try:
-            if tmp.exists():
-                tmp.unlink()
-        except OSError:
-            pass
-
-
-def _host_ensure_token(root: Path) -> str:
-    """解析当前会话 token(读取/生成)。
-
-    主路径: 有 harness 会话标识(HOST_SESSION_ENVS 候选, DoubaoWork MCP_VM / WorkBuddy CODEBUDDY)
-    时先交给 host_session.ensure_token(S3 衔接点: daemon 幂等映射会话 -> token); 模块未交付退回 token 文件。
-    兜底: 无会话标识 -> <root>/.commands/host/session.token(不存在/失效时生成并原子独占写)。
-    """
-    session_id = _host_session_id()
-    if session_id:
-        session_mod = _host_load_module(root, "host_session.py")
-        ensure = getattr(session_mod, "ensure_token", None) if session_mod is not None else None
-        if callable(ensure):
-            token = ensure(Path(root), session_id)
-            if not isinstance(token, str) or not token.strip():
-                # 异常文案只报类型/长度, 绝不插值 token 原值(凭据不落 stdout/会话记录)
-                kind = type(token).__name__
-                length = len(token) if isinstance(token, str) else 0
-                raise HostForwardError(
-                    "session_ensure_failed",
-                    f"host_session.ensure_token 返回非法 token(类型 {kind}, 长度 {length})",
-                )
-            return token.strip()
-    return _host_token_file_ensure(root)
-
-
-def _host_process_created() -> int:
-    """当前进程创建时间(Windows FILETIME ticks, 16*100ns 精度); 取不到回 0(协议允许)。"""
-    try:
-        if sys.platform == "win32":
-            import ctypes
-            from ctypes import wintypes
-
-            class _FILETIME(ctypes.Structure):
-                _fields_ = [("dwLowDateTime", wintypes.DWORD), ("dwHighDateTime", wintypes.DWORD)]
-
-            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-            k32.GetCurrentProcess.restype = wintypes.HANDLE
-            k32.GetProcessTimes.argtypes = [
-                wintypes.HANDLE,
-                ctypes.POINTER(_FILETIME),
-                ctypes.POINTER(_FILETIME),
-                ctypes.POINTER(_FILETIME),
-                ctypes.POINTER(_FILETIME),
-            ]
-            k32.GetProcessTimes.restype = wintypes.BOOL
-            times = [_FILETIME() for _ in range(4)]
-            if k32.GetProcessTimes(k32.GetCurrentProcess(), *[ctypes.byref(x) for x in times]):
-                return (int(times[0].dwHighDateTime) << 32) | int(times[0].dwLowDateTime)
-    except Exception:
-        pass
-    return 0
-
-
-def _host_build_request(root: Path, task: C.Task, extra: list[str], token: str) -> dict:
-    """组装与 host_protocol.HostRequest 完全同形的请求 dict(字段由 host_protocol 校验)。"""
-    host_protocol = _host_load_module(root, "host_protocol.py")
-    if host_protocol is None:
-        raise HostForwardError(
-            "host_package_missing",
-            f"缺少宿主转发包脚本: {Path(root) / _HOST_SCRIPTS_REL / 'host_protocol.py'}",
-        )
-    request = host_protocol.HostRequest(
-        token=token,
-        cwd=str(Path(root).resolve()),
-        task=task.id,
-        args=tuple(extra),
-        caller_pid=os.getpid(),
-        caller_created=_host_process_created(),
-        host_marker=host_protocol.collect_host_markers(),
+    return any(
+        key in (RUNNER_JOB_ENV,
+                HOST_JOB_ENV) and isinstance(env[key], str) and bool(_RUNNER_JOB_VALUE.fullmatch(env[key].strip()))
+        for key in env
     )
-    return request.to_dict()
 
 
-def _host_submit_request(root: Path, request: dict, *, wait_seconds: float, detach: bool) -> dict:
-    """提交请求帧并取回一帧响应(S2 接缝; S3/S4 的 host_client.submit 存在时优先)。"""
-    client = _host_load_module(root, "host_client.py")
-    submit = getattr(client, "submit", None) if client is not None else None
-    if callable(submit):
-        resp = submit(request, wait_seconds=wait_seconds, detach=detach)
-        if not isinstance(resp, dict):
-            raise HostForwardError("bad_response", f"host_client.submit 返回非对象: {type(resp).__name__}")
-        return resp
-    host_protocol = _host_load_module(root, "host_protocol.py")
-    if host_protocol is None:
-        raise HostForwardError(
-            "host_package_missing",
-            f"缺少宿主转发包脚本: {Path(root) / _HOST_SCRIPTS_REL / 'host_protocol.py'}",
-        )
-    if detach or wait_seconds != HOST_WAIT_DEFAULT:
-        # 兜底单帧往返承载不了等待块/--detach: 用户显式要求了就必须明说暂不支持, 不能静默丢选项。
-        raise HostForwardError(
-            "wait_unsupported",
-            f"host_client 尚未交付, 兜底单帧提交不支持 --detach / 自定义等待块(仅默认 {int(HOST_WAIT_DEFAULT)}s)",
-        )
-    return host_protocol.pipe_roundtrip(host_protocol.default_pipe_name(), request)
-
-
-def _host_wait_seconds(override=None) -> float:
-    """等待时间块优先级: 显式 --host-wait > 环境变量 AUTOQB_HOST_WAIT > 默认 240s; 非正/非法 STOP。"""
-    raw = override
-    source = "参数 --host-wait"
-    if raw is None:
-        env_val = os.environ.get(HOST_WAIT_ENV)
-        if env_val is not None and str(env_val).strip() != "":
-            raw, source = env_val, f"环境变量 {HOST_WAIT_ENV}"
-        else:
-            return HOST_WAIT_DEFAULT
-    try:
-        value = float(raw)
-    except (TypeError, ValueError):
-        raise C.ConfigError(f"[STOP] {source} 非法: {raw!r}(需要正数秒)")
-    if not math.isfinite(value) or value <= 0:
-        raise C.ConfigError(f"[STOP] {source} 非法: {raw!r}(需要正数秒)")
-    return value
-
-
-def _host_cli_flags(args: argparse.Namespace, task: C.Task) -> tuple[list, bool, object]:
-    """取宿主转发的引擎级选项(--detach / --host-wait): 支持写在 task 前或紧跟在 task 后;
-    `--` 之后的一律算任务参数, 不偷。非 host 任务原样返回 extra(行为零变化)。"""
-    raw_extra = list(getattr(args, "extra", None) or [])
-    detach = bool(getattr(args, "detach", False))
+def _runner_argv(args: argparse.Namespace) -> list[str]:
+    """还原 `run` 之后的原始 argv(含选项顺序与 `--` 边界), 原样交给 runner 入口。"""
+    raw = getattr(args, "_raw_run_argv", None)
+    if isinstance(raw, list) and raw and raw[0] == "run":
+        return list(raw[1:])
+    out: list[str] = []
+    if getattr(args, "detach", False):
+        out.append("--detach")
     wait = getattr(args, "host_wait", None)
-    if not task.host:
-        return raw_extra, detach, wait
-    while raw_extra:
-        head = raw_extra[0]
-        if head == "--detach":
-            detach, raw_extra = True, raw_extra[1:]
-            continue
-        if head == "--host-wait":
-            if len(raw_extra) < 2:
-                raise C.ConfigError("[STOP] --host-wait 缺少秒数(例: --host-wait 30)")
-            wait, raw_extra = raw_extra[1], raw_extra[2:]
-            continue
-        if isinstance(head, str) and head.startswith("--host-wait="):
-            wait, raw_extra = head.split("=", 1)[1], raw_extra[1:]
-            continue
-        break
-    return raw_extra, detach, wait
+    if wait is not None:
+        out += ["--host-wait", str(wait)]
+    out.append(args.task)
+    out += list(getattr(args, "extra", None) or [])
+    return out
 
 
-def _host_elapsed(resp: dict) -> float:
+def _runner_stream(stream, fallback):
+    """stdio 直连; 仅在调用方换成无 fileno 的内存流(如 pytest capsys)时退回等价通道。"""
     try:
-        return max(0.0, float(resp.get("elapsed", 0.0) or 0.0))
-    except (TypeError, ValueError):
-        return 0.0
+        stream.fileno()
+        return stream
+    except Exception:
+        return fallback
 
 
-def _host_tail_lines(text: str, limit: int = HOST_FAIL_TAIL_LINES) -> str:
-    lines = text.rstrip("\n").splitlines()
-    return "\n".join(lines[-limit:]) if len(lines) > limit else text.rstrip("\n")
-
-
-def _host_render_failure(task: C.Task, resp: dict, label: str) -> int:
-    job = resp.get("job") or resp.get("job_id") or "?"
-    elapsed = _host_elapsed(resp)
-    print(f"[FAIL] {task.id} (宿主作业 {job}, {label or 'failed'}, {elapsed:.1f}s)")
-    tail = resp.get("log_tail")
-    if not isinstance(tail, str) or not tail.strip():
-        output = resp.get("output")
-        tail = _host_tail_lines(output) if isinstance(output, str) and output.strip() else ""
-    if tail.strip():
-        _passthrough(tail)
-    elif isinstance(resp.get("message"), str) and resp["message"]:
-        print(f"  {resp['message']}")
-    log_path = resp.get("log_path")
-    if isinstance(log_path, str) and log_path:
-        print(f"  日志: {log_path}")
-    return FAILED
-
-
-def _host_print_hints(code: str) -> None:
-    """按拒绝码打印下一跳指引: bad_token 的成因是会话未登记, 不是没装机(指引方向错了会绕路)。"""
-    if code == "bad_token":
-        print(f"  会话登记: {HOST_SESSION_HINT}")
-    print(f"  安装/检查: commands run host.install / host.status; 日志: {HOST_LOG_HINT}")
-
-
-def _host_render_response(task: C.Task, resp: dict) -> int:
-    """按响应渲染: 完成 -> 与原命令一致的输出; 未完 -> 单行 running job=…; 失败 -> 附日志尾部。"""
-    if not isinstance(resp, dict):
-        print(f"[STOP] {task.id}: 宿主转发响应非法(非对象)")
+def _runner_dispatch(args: argparse.Namespace, task: C.Task, tree: C.Tree) -> int:
+    """把带 runner 标记的任务交给声明该 runner 的包入口脚本, 透传 argv / stdio / 返回码。"""
+    runner = tree.runners.get(task.runner)
+    if runner is None:
+        print(f"[STOP] {task.id}: 找不到 runner {task.runner!r} 的入口声明"
+              " —— 需要声明该 runner 的包提供入口脚本")
         return STOP
-    ok = resp.get("ok")
-    code = str(resp.get("code") or "")
-    status = str(resp.get("status") or resp.get("state") or "").lower()
-    job = resp.get("job") or resp.get("job_id") or ""
-    elapsed = _host_elapsed(resp)
-
-    if ok is False:
-        is_job_outcome = bool(job) and (
-            status in _HOST_FAILED_STATUSES or "rc" in resp or "log_tail" in resp or "elapsed" in resp
+    if RUNNER_ACTIVE_ENV in os.environ:
+        print(f"[STOP] {task.id}: runner 递归拒绝({task.runner})"
+              " —— 不允许在 runner 入口内再次派发 runner 任务")
+        return STOP
+    env = _child_env()
+    env[RUNNER_ACTIVE_ENV] = "1"
+    env[RUNNER_NAME_ENV] = runner.name
+    env[RUNNER_ROOT_ENV] = str(tree.root)
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(runner.script), *_runner_argv(args)],
+            cwd=str(tree.root),
+            env=env,
+            stdin=_runner_stream(sys.stdin, subprocess.DEVNULL),
+            stdout=_runner_stream(sys.stdout, None),
+            stderr=_runner_stream(sys.stderr, None),
         )
-        if is_job_outcome:
-            return _host_render_failure(task, resp, status or code or "failed")
-        msg = str(resp.get("message") or "守护进程拒绝请求")
-        print(f"[STOP] {task.id}: 宿主转发被拒({code or 'error'}): {msg}")
-        _host_print_hints(code)
+    except OSError as exc:
+        print(f"[STOP] {task.id}: runner 启动失败({runner.name}): {exc}")
         return STOP
-    if ok is not True:
-        print(f"[STOP] {task.id}: 宿主转发响应缺少 ok 字段")
-        return STOP
-
-    if status in _HOST_RUNNING_STATUSES or (status == "" and code in _HOST_RUNNING_STATUSES):
-        if not job:
-            print(f"[STOP] {task.id}: 宿主转发响应缺少 job id")
-            return STOP
-        print(f"running job={job} elapsed={elapsed:.1f}s")
-        print(f"  作业仍在运行, 这不是命令结果; 用 commands run host.job -- log {job} 取结论")
-        return 0
-    if status in _HOST_FAILED_STATUSES or (status == "" and code in _HOST_FAILED_STATUSES):
-        return _host_render_failure(task, resp, status or code)
-
-    if "rc" in resp or "returncode" in resp:
-        rc_raw = resp.get("rc") if "rc" in resp else resp.get("returncode")
-        rc = None
-        if isinstance(rc_raw, int) and not isinstance(rc_raw, bool):
-            rc = rc_raw
-        elif isinstance(rc_raw, str):
-            text = rc_raw.strip()
-            body = text[1:] if text[:1] in ("+", "-") else text
-            if body.isascii() and body.isdigit():
-                rc = int(text, 10)
-        if rc is None:
-            # 畸形 rc(含 float 截断、布尔、非纯整数字符串等)绝不按成功兜底(fail-closed)
-            print(f"[STOP] {task.id}: 宿主转发响应 rc 非法(类型 {type(rc_raw).__name__})")
-            return STOP
-    elif status == "done":
-        rc = 0  # 仅当响应明确宣告完成(status=done)且确实没带 rc 字段时才默认成功
-    else:
-        print(f"[STOP] {task.id}: 宿主转发响应缺少 rc 字段(且 status 不是 done)")
-        return STOP
-    if rc != 0:
-        return _host_render_failure(task, resp, status or "failed")
-
-    output = resp.get("output")
-    if isinstance(output, str) and output.strip():
-        # 内层 commands.cmd run 已按引擎契约渲染(silent_success/quiet_ok 在内层生效), 原样上屏。
-        print(output.rstrip("\n"))
-    elif not task.quiet_ok:
-        print(f"[ok] {task.id} ({elapsed:.1f}s)")
-    return 0
-
-
-def _host_is_interactive(stream=None) -> bool:
-    """交互终端判定: 显式 stream 查它; 否则 stdout/stderr 任一 TTY 视为人在看。"""
-    targets = (sys.stdout, sys.stderr) if stream is None else (stream, )
-    for target in targets:
-        try:
-            if bool(target.isatty()):
-                return True
-        except Exception:
-            continue
-    return False
-
-
-def _host_follow(task: C.Task, root: Path, token: str, request: dict):
-    """交互终端默认跟随输出: detach 提交拿 job id 后经控制帧轮询 job.log 增量打印直至终态。
-
-    返回 int 退出码; host_client.control 不可用时返回 None(调用方回落到默认等待块路径)。
-    """
-    client = _host_load_module(root, "host_client.py")
-    control = getattr(client, "control", None) if client is not None else None
-    if not callable(control):
-        return None
-    resp = _host_submit_request(root, request, wait_seconds=0.0, detach=True)
-    if not isinstance(resp, dict):
-        print(f"[STOP] {task.id}: 宿主转发响应非法(非对象)")
-        return STOP
-    if resp.get("ok") is not True or not resp.get("job"):
-        return _host_render_response(task, resp)
-    job = str(resp["job"])
-    offset = 0
-    printed_any = False
-    last_elapsed = _host_elapsed(resp)
-    try:
-        while True:
-            log_resp = control("job.log", token=token, job=job, offset=offset)
-            if not isinstance(log_resp, dict):
-                print(f"[STOP] {task.id}: 宿主作业 {job} 日志响应非法(非对象)")
-                return STOP
-            if log_resp.get("ok") is not True:
-                code = str(log_resp.get("code") or "error")
-                msg = str(log_resp.get("message") or "拉取作业日志失败")
-                print(f"[STOP] {task.id}: 宿主作业 {job} 跟随输出失败({code}): {msg}")
-                return STOP
-            last_elapsed = _host_elapsed(log_resp)
-            content = log_resp.get("content")
-            if isinstance(content, str) and content:
-                sys.stdout.write(content)
-                sys.stdout.flush()
-                printed_any = True
-            prev_offset = offset
-            next_offset = log_resp.get("offset", offset)
-            if isinstance(next_offset, bool) or not isinstance(next_offset, int) or next_offset < offset:
-                next_offset = offset
-            offset = next_offset
-            status = str(log_resp.get("status") or "").lower()
-            eof = log_resp.get("eof", True) is True
-            if not eof:
-                # F4: 作业已完成/失败但日志跨多块时, 必须继续按 offset 拉取直至 eof=True 再结算
-                if offset > prev_offset or content:
-                    continue
-                time.sleep(HOST_FOLLOW_POLL_SECONDS)
-                continue
-            if status in _HOST_FAILED_STATUSES:
-                print(f"[FAIL] {task.id} (宿主作业 {job}, {status}, {last_elapsed:.1f}s)")
-                log_path = log_resp.get("log_path")
-                if isinstance(log_path, str) and log_path:
-                    print(f"  日志: {log_path}")
-                return FAILED
-            if status == "done":
-                rc_raw = log_resp.get("rc")
-                if rc_raw is None:
-                    rc = 0
-                elif isinstance(rc_raw, int) and not isinstance(rc_raw, bool):
-                    rc = rc_raw
-                else:
-                    rc = None
-                if rc is None:
-                    print(f"[STOP] {task.id}: 宿主作业 {job} 完成但 rc 非法({type(rc_raw).__name__})")
-                    return STOP
-                if rc != 0:
-                    print(f"[FAIL] {task.id} (宿主作业 {job}, done, {last_elapsed:.1f}s)")
-                    log_path = log_resp.get("log_path")
-                    if isinstance(log_path, str) and log_path:
-                        print(f"  日志: {log_path}")
-                    return FAILED
-                if not printed_any and not task.quiet_ok:
-                    print(f"[ok] {task.id} ({last_elapsed:.1f}s)")
-                return 0
-            time.sleep(HOST_FOLLOW_POLL_SECONDS)
-    except KeyboardInterrupt:
-        print(f"\nrunning job={job} elapsed={last_elapsed:.1f}s")
-        print(f"  拉取后续日志: commands run host.job -- log {job}")
-        return 0
-    except Exception as exc:  # noqa: BLE001
-        code = getattr(exc, "code", type(exc).__name__)
-        print(f"[STOP] {task.id}: 宿主作业 {job} 跟随输出中断({code}): {exc}")
-        print(f"  拉取后续日志: commands run host.job -- log {job}")
-        return STOP
-
-
-def _host_forward(task: C.Task, root: Path, extra: list[str], *, wait_override=None, detach: bool = False) -> int:
-    """透明转发入口: daemon 不可用/被拒一律明确报错, 绝不回退本地直跑。
-
-    默认(无 --detach / 无显式 --host-wait)一律走 _host_follow 跟随到终态, 不再按 TTY 分流:
-    非交互调用方(agent 工具 shell)此前落入等待块, 块到期只回一行 running job 被误当命令回执,
-    这是引导缺陷的机械根因。显式 --detach / --host-wait 仍保留各自的等待块/立即返回语义。
-    """
-    try:
-        wait_seconds = _host_wait_seconds(wait_override)
-        token = _host_ensure_token(root)
-        request = _host_build_request(root, task, extra, token)
-        if not detach and wait_override is None:
-            followed = _host_follow(task, root, token, request)
-            if followed is not None:
-                return followed
-        resp = _host_submit_request(root, request, wait_seconds=wait_seconds, detach=detach)
-    except C.ConfigError as exc:
-        print(str(exc))
-        return STOP
-    except Exception as exc:  # ProtocolError/HostForwardError/OSError/ImportError 等统一出口
-        code = getattr(exc, "code", type(exc).__name__)
-        print(f"[STOP] {task.id}: 宿主转发不可用({code}): {exc}")
-        _host_print_hints(code)
-        return STOP
-    return _host_render_response(task, resp)
+    return proc.returncode
 
 
 # ------------------------------------------------------------------ 入口
@@ -1215,13 +760,13 @@ def main(argv: list[str] | None = None) -> int:
     p_run = sub.add_parser("run", help="校验前置后执行(常规路径只用它)")
     p_run.add_argument("task")
     p_run.add_argument("extra", nargs=argparse.REMAINDER, help="填进 <args> 占位符")
-    p_run.add_argument("--detach", action="store_true", help="host = true 任务: 提交后立即返回, 不等时间块")
+    p_run.add_argument("--detach", action="store_true", help="runner 任务选项: 提交后立即返回, 不等时间块")
     p_run.add_argument(
         "--host-wait",
         type=float,
         default=None,
         metavar="SECONDS",
-        help=f"host = true 任务: 等待时间块秒数(默认 {int(HOST_WAIT_DEFAULT)} 或环境变量 {HOST_WAIT_ENV})",
+        help="runner 任务选项: 等待时间块秒数(由声明该 runner 的包解释)",
     )
 
     p_list = sub.add_parser("list", help="列出全部包与命令: 一级带「何时用」, 二级每包折成一行索引; --all 或给包路径时全展开")
@@ -1258,6 +803,8 @@ def main(argv: list[str] | None = None) -> int:
     p_add.add_argument("--write", action="store_true", help="真的落盘(默认只打印)")
 
     args = parser.parse_args(argv)
+    if args.cmd == "run":
+        args._raw_run_argv = list(sys.argv[1:] if argv is None else argv)  # runner 契约: 原样透传 run 之后的 argv
     _RUN_FORWARDED = False  # 防上一条直接 cmd_run 调用留下的旗标影响本次流水判定
     dispatch = {
         "run": cmd_run,

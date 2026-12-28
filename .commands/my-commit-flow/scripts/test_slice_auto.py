@@ -21,6 +21,11 @@
 - test_prune_repeat_call_has_no_second_deletion: 重复调用无二次删除(幂等)
 - test_prune_delete_error_raises_slice_error: 删除抛错按 SliceError 停手, 一行原因
 - test_prune_rejects_bad_keep_recent: keep_recent 拒 0/负数/bool/字符串/浮点/None
+- test_coverage_optional_allows_zero_statements: F-07 覆盖率字段可选时 statements=0 的报告通过切片校验
+- test_coverage_required_rejects_zero_statements: F-07 覆盖率字段必填时 statements=0 被拒
+- test_coverage_label_configurable: F-07 覆盖率口径标签可配置, 渲染行不再写死 statements
+- test_prune_prints_victims_before_delete: F-08 裁剪前先打印将删清单, 再物理删除
+- test_baseline_dir_confined_to_root: F19 baseline_dir 绝对路径/.. 穿越/非法字符在 render/write/prune 均抛 SliceError, 合法相对路径放行
 """
 
 from __future__ import annotations
@@ -38,6 +43,18 @@ import _slice_auto as sa  # noqa: E402
 
 REAL_TEMPLATE = Path(__file__).resolve().parents[3] / ".agents/skills/memory-bank/templates/baseline.md"
 PLACEHOLDERS = ("TOTAL", "TITLE", "SUMMARY", "TIME", "NUMBERS")
+
+# 2b 去项目化: 本模块的路径/覆盖率口径由外置配置注入, 守阵统一用本仓原值回填。
+REL_DIR = "memory-bank/testing/baselines"
+DEFAULT_CFG = {
+    "baseline_dir": REL_DIR,
+    "baseline_template": ".agents/skills/memory-bank/templates/baseline.md",
+    "report_rel": ".test-reports/last.json",
+    "full_gate_task": "test.full",
+    "coverage_required": True,
+    "coverage_label": "statements",
+}
+sa.CFG = DEFAULT_CFG
 
 HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 BRANCH = "feat/test-gate-coverage-slice"
@@ -224,7 +241,7 @@ def test_template_shape() -> None:
 
 def _seed_baselines(root: Path, tops: list[str], attached: list[str] | None = None) -> Path:
     """私有 baselines 根: 顶层放切片名文件 + attachments/ 放归档文件。"""
-    base = root / sa.REL_DIR
+    base = root / REL_DIR
     base.mkdir(parents=True, exist_ok=True)
     for name in tops:
         (base / name).write_text(f"# {name}\n", encoding="utf-8")
@@ -247,15 +264,15 @@ def test_prune_keeps_latest_n(tmp_path: Path) -> None:
          "26-12-10-1100-auto-cccccccc.md", "26-12-11-1200-auto-dddddddd.md",
          "notes.md"],  # 非切片名不动
     )
-    new_slice = f"{sa.REL_DIR}/26-12-11-1200-auto-dddddddd.md"
+    new_slice = f"{REL_DIR}/26-12-11-1200-auto-dddddddd.md"
     deleted, log = sa.prune_slices(tmp_path, 2, new_slice=new_slice)
 
     assert _names(base) == [
         "26-12-10-1100-auto-cccccccc.md", "26-12-11-1200-auto-dddddddd.md", "notes.md"
     ]
     assert deleted == [
-        f"{sa.REL_DIR}/26-12-08-0900-auto-aaaaaaaa.md",
-        f"{sa.REL_DIR}/26-12-09-1000-auto-bbbbbbbb.md",
+        f"{REL_DIR}/26-12-08-0900-auto-aaaaaaaa.md",
+        f"{REL_DIR}/26-12-09-1000-auto-bbbbbbbb.md",
     ]
     assert log == "[prune] 删除 2 条旧切片(顶层 2 / 归档 0), 保留最新 2 条"
 
@@ -266,7 +283,7 @@ def test_prune_clears_both_dirs_to_single_new_slice(tmp_path: Path) -> None:
         ["26-12-09-1000-auto-bbbbbbbb.md", "26-12-11-1200-auto-dddddddd.md"],
         ["old-a.md", "old-b.md", "old-c.md"],
     )
-    new_slice = f"{sa.REL_DIR}/26-12-11-1200-auto-dddddddd.md"
+    new_slice = f"{REL_DIR}/26-12-11-1200-auto-dddddddd.md"
     deleted, log = sa.prune_slices(tmp_path, 1, new_slice=new_slice)
 
     assert _names(base) == ["26-12-11-1200-auto-dddddddd.md"]
@@ -281,7 +298,7 @@ def test_prune_force_keeps_new_slice_even_when_sort_would_drop(tmp_path: Path) -
         tmp_path,
         ["26-12-01-0100-auto-11111111.md", "26-12-02-0200-auto-22222222.md"],
     )
-    new_slice = f"{sa.REL_DIR}/26-12-01-0100-auto-11111111.md"
+    new_slice = f"{REL_DIR}/26-12-01-0100-auto-11111111.md"
     deleted, log = sa.prune_slices(tmp_path, 1, new_slice=new_slice)
 
     assert _names(base) == [
@@ -297,7 +314,7 @@ def test_prune_repeat_call_has_no_second_deletion(tmp_path: Path) -> None:
         ["26-12-08-0900-auto-aaaaaaaa.md", "26-12-11-1200-auto-dddddddd.md"],
         ["old-a.md"],
     )
-    new_slice = f"{sa.REL_DIR}/26-12-11-1200-auto-dddddddd.md"
+    new_slice = f"{REL_DIR}/26-12-11-1200-auto-dddddddd.md"
     first, first_log = sa.prune_slices(tmp_path, 1, new_slice=new_slice)
     assert len(first) == 2
     assert "删除 2 条" in first_log
@@ -322,7 +339,7 @@ def test_prune_delete_error_raises_slice_error(tmp_path: Path, monkeypatch) -> N
         return real_unlink(path)
 
     monkeypatch.setattr(Path, "unlink", _locked_unlink)
-    new_slice = f"{sa.REL_DIR}/26-12-11-1200-auto-dddddddd.md"
+    new_slice = f"{REL_DIR}/26-12-11-1200-auto-dddddddd.md"
     with pytest.raises(sa.SliceError) as exc:
         sa.prune_slices(tmp_path, 1, new_slice=new_slice)
     assert "删除旧切片失败" in str(exc.value) and "old-a.md" in str(exc.value)
@@ -343,9 +360,87 @@ def test_prune_delete_error_raises_slice_error(tmp_path: Path, monkeypatch) -> N
 )
 def test_prune_rejects_bad_keep_recent(tmp_path: Path, bad) -> None:
     base = _seed_baselines(tmp_path, ["26-12-11-1200-auto-dddddddd.md"])
-    new_slice = f"{sa.REL_DIR}/26-12-11-1200-auto-dddddddd.md"
+    new_slice = f"{REL_DIR}/26-12-11-1200-auto-dddddddd.md"
     with pytest.raises(sa.SliceError) as exc:
         sa.prune_slices(tmp_path, bad, new_slice=new_slice)
     assert "keep_recent" in str(exc.value)
     assert "\n" not in str(exc.value)
     assert _names(base) == ["26-12-11-1200-auto-dddddddd.md"]  # 校验失败前不删任何东西
+
+
+# ---------------------------------------------------------------- F-07 / F-08 行为级红绿
+INSTANCE_CFG = DEFAULT_CFG
+
+
+def test_coverage_optional_allows_zero_statements(tmp_path: Path) -> None:
+    """F-07: coverage_required=false 时 statements=0 的报告必须通过切片校验。"""
+    cfg = dict(INSTANCE_CFG, coverage_required=False)
+    report = _report(statements=0, coverage_percent=0)
+    rel, content = sa.render(report, root=_seed_root(tmp_path), cfg=cfg)
+    assert rel.endswith(".md") and "statements `0`" in content
+
+
+def test_coverage_required_rejects_zero_statements(tmp_path: Path) -> None:
+    """F-07: coverage_required=true 时 statements=0 被拒(本仓回原值, 行为不变)。"""
+    with pytest.raises(sa.SliceError) as exc:
+        sa.render(_report(statements=0), root=_seed_root(tmp_path), cfg=INSTANCE_CFG)
+    assert "statements" in str(exc.value)
+
+
+def test_coverage_label_configurable(tmp_path: Path) -> None:
+    """F-07: 覆盖率口径标签走配置键, 不再写死 statements。"""
+    cfg = dict(INSTANCE_CFG, coverage_label="lines")
+    _rel, content = sa.render(_report(), root=_seed_root(tmp_path), cfg=cfg)
+    assert "(lines `21803`, missed `179`)" in content
+
+
+def test_prune_prints_victims_before_delete(tmp_path: Path, capsys, monkeypatch) -> None:
+    """F-08: 合成仓造出超出保留数的切片, 断言裁剪前先打印将删清单再删除。"""
+    base = _seed_baselines(
+        tmp_path,
+        ["26-12-01-0100-auto-11111111.md", "26-12-02-0200-auto-22222222.md",
+         "26-12-03-0300-auto-33333333.md"],
+    )
+    victim = "26-12-01-0100-auto-11111111.md"
+    seen = {}
+    real_unlink = Path.unlink
+
+    def _spy_unlink(path: Path) -> None:
+        if path.name == victim:
+            seen["out"] = capsys.readouterr().out
+            seen["existed"] = path.exists()
+        return real_unlink(path)
+
+    monkeypatch.setattr(Path, "unlink", _spy_unlink)
+    new_slice = f"{REL_DIR}/26-12-03-0300-auto-33333333.md"
+    deleted, _log = sa.prune_slices(tmp_path, 1, cfg=INSTANCE_CFG, new_slice=new_slice)
+
+    assert f"{REL_DIR}/{victim}" in deleted
+    assert "将删清单" in seen["out"] and victim in seen["out"], seen.get("out")
+    assert seen["existed"] is True, "打印将删清单时目标必须还在盘上"
+    assert not (base / victim).exists()
+
+
+def test_baseline_dir_confined_to_root(tmp_path: Path) -> None:
+    """F19: 外置 baseline_dir 绝对路径/.. 穿越/非法字符在 render/write/prune 均拒, 不落盘到仓库外。"""
+    root = _seed_root(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    bad_dirs = [
+        str(outside),
+        "../outside",
+        f"{REL_DIR}/../../../outside",
+        "C:/outside",
+        "memory-bank/testing/baselines;bad",
+        "memory-bank/testing/baselines$",
+        ".",
+    ]
+    for bad in bad_dirs:
+        cfg = dict(INSTANCE_CFG, baseline_dir=bad)
+        for call in (lambda: sa.render(_report(), root=root, cfg=cfg),
+                     lambda: sa.write(_report(), root=root, cfg=cfg),
+                     lambda: sa.prune_slices(root, 1, cfg=cfg)):
+            with pytest.raises(sa.SliceError):
+                call()
+        assert not list(outside.iterdir()), bad
+    assert sa._confined_dir(root, REL_DIR) == (root / REL_DIR).resolve()

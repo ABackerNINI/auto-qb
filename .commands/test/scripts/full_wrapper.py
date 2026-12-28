@@ -35,7 +35,7 @@ pytest 都不选择(poka-yoke)。两态语义(26-12-22-0138 D1/D2, collect 并�
 同一条命令, 用同一个命令身份 + 同一份声明面指纹读写同一份凭据(`.git/gate-reuse-cache.json`)。
 全量/采集轮参与: 跑前判复用(命中即跳过 pytest, 保留上一轮报告并补 `reused` 信号), 真跑绿后
 写凭据、红则清; 选择化轮 / 窄化 pytest 参数不读写(窄覆盖面不能当全量结论)。
-`--no-gate-reuse` 或 `AUTOQB_NO_GATE_REUSE=1` 强制真跑(后者供调度层旗标透传)。
+`--no-gate-reuse` 或 `COMMANDS_NO_GATE_REUSE=1` 强制真跑(后者供调度层旗标透传)。
 判定/记账全部 fail-closed, 不影响 pytest 的 rc。凭据算法单点在 scripts/command_cache.py。
 """
 
@@ -76,7 +76,7 @@ USAGE = (
     "用法: commands run test.full [-- --select | --no-select | --force | <pytest 参数>]\n"
     "      python .commands/test/scripts/full_wrapper.py [<pytest 参数>]\n"
     "test.full 是提交闸门同款全量复核(带覆盖率; 两态化后 full ⊇ collect, 自动采集)。\n"
-    "同树全量轮复用命令凭据(TTL 3h); --no-gate-reuse / AUTOQB_NO_GATE_REUSE=1 强制真跑; "
+    "同树全量轮复用命令凭据(TTL 3h); --no-gate-reuse / COMMANDS_NO_GATE_REUSE=1 强制真跑; "
     "选择化轮不读写凭据。"
 )
 
@@ -357,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
 
     _legacy_reason, rest = parse_reason(argv)  # D7: --reason 兼容解析, 不再作门槛
     sel_opts, pytest_rest = parse_selection_args(rest)
-    # 凭据强制旗标: 命令行 --no-gate-reuse 或调度层透传的 AUTOQB_NO_GATE_REUSE=1。
+    # 凭据强制旗标: 命令行 --no-gate-reuse 或调度层透传的 COMMANDS_NO_GATE_REUSE=1。
     # 命令行旗标必须在这里摘掉 —— 否则会当未知参数透传给 pytest, 收集阶段直接报 unrecognized。
     force_run = ("--no-gate-reuse" in pytest_rest
                  or os.environ.get(gate_cache.FORCE_ENV) == "1")

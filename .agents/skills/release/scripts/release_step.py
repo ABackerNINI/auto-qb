@@ -24,10 +24,36 @@ timeout 逐字对应旧任务块的 timeout。
 
 from __future__ import annotations
 
+import re
 import shlex
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
+
+_STEP_ARGS_PATH = Path(__file__).resolve().parents[1] / "config" / "project.toml"
+_STEP_ARG_VALUE = re.compile(r"^[A-Za-z0-9_./-]+$")
+
+
+def _load_step_args() -> dict[str, str]:
+    """[step_args] 项目仓名/tag 附注前缀唯一真值 (2d: 代码零项目词)。
+
+    值直接拼进 STEPS 的 shell 命令前缀, 必须过合法字符集(仅 [A-Za-z0-9_./-]),
+    否则含 shell 元字符的配置值会在 `shell=True` 执行时注入额外命令。插值处再经 shlex.quote。
+    """
+    with _STEP_ARGS_PATH.open("rb") as fh:
+        section = tomllib.load(fh).get("step_args")
+    if not isinstance(section, dict):
+        raise RuntimeError(f"{_STEP_ARGS_PATH} 缺 [step_args]")
+    args = {str(k): str(v) for k, v in section.items()}
+    for key, value in args.items():
+        if not _STEP_ARG_VALUE.fullmatch(value):
+            raise RuntimeError(f"{_STEP_ARGS_PATH} [step_args].{key} 含非法字符: {value!r}"
+                               " (仅允许 [A-Za-z0-9_./-])")
+    return args
+
+
+_STEP_ARGS = _load_step_args()
 
 #: 七步步骤表。prefix = 旧 release.* 任务 run 展开后的命令前缀(<args> 之前的逐字原文);
 #: timeout = 旧任务块各自的超时(秒); when / note = 旧任务块原文(承接于 references/steps.md)。
@@ -71,15 +97,19 @@ STEPS: dict[str, dict] = {
         },
     "ci-gate":
         {
-            "prefix": "uv run python .agents/skills/release/scripts/ci_gate.py --gh-repo ABackerNINI/auto-qb",
-            "timeout": 1800,
-            "when": "release.step -- merge 之后、release.step -- tag 之前（拍板 §09-12）",
-            "note": "红 -> 停 tag 前，修复后重走（管线可重入）；无鉴权 API 60 req/h 限额；gh CLI 缺席不阻塞",
+            "prefix":
+                f"uv run python .agents/skills/release/scripts/ci_gate.py --gh-repo {shlex.quote(_STEP_ARGS['ci_gh_repo'])}",
+            "timeout":
+                1800,
+            "when":
+                "release.step -- merge 之后、release.step -- tag 之前（拍板 §09-12）",
+            "note":
+                "红 -> 停 tag 前，修复后重走（管线可重入）；无鉴权 API 60 req/h 限额；gh CLI 缺席不阻塞",
         },
     "tag":
         {
             "prefix":
-                "uv run python .agents/skills/release/scripts/tag_release.py --repo . --remotes gitee,github --tag-note-prefix auto-qb",
+                f"uv run python .agents/skills/release/scripts/tag_release.py --repo . --remotes gitee,github --tag-note-prefix {shlex.quote(_STEP_ARGS['tag_note_prefix'])}",
             "timeout":
                 600,
             "when":
@@ -90,7 +120,7 @@ STEPS: dict[str, dict] = {
     "page":
         {
             "prefix":
-                "uv run python .agents/skills/release/scripts/release_page.py --gitee-repo ABacker/auto-qb --github-repo ABackerNINI/auto-qb",
+                f"uv run python .agents/skills/release/scripts/release_page.py --gitee-repo {shlex.quote(_STEP_ARGS['page_gitee_repo'])} --github-repo {shlex.quote(_STEP_ARGS['page_github_repo'])}",
             "timeout":
                 300,
             "when":
