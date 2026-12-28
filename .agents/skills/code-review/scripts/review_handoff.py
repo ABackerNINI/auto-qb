@@ -18,6 +18,8 @@
           (计划 26-12-13-1355 D12, 规则见 _initial_state; by=script) -> 打印逐条 PASS/REFUTE 与汇总。
           无 --file 时读当前轮 <批>/r<N>/inbox/findings-*.json; N = 台账编号最大的 run
           (runs 为空退 r1); 同一轮分面多次 ingest 都落这一轮, 不另开轮。
+          带 --file 时逐文件按 <批>/r<N>/inbox/ 路径推断轮次(F-19): 混轮(跨多个 r<N>
+          或部分文件不在轮路径上)拒收 rc=2 并提示分轮交件, 不再只看首个文件错归。
           台账不存在时建账(runs 为空), 但绝不伪造 runs.<N>.verify.*(B2 的 verify 写入)。
   disp    --set F3=fix F5=issue [F7=drop] [--note TEXT] [--batch B] [--root DIR]
           回写 disposition(state 取 fix|issue|drop|nit, by=agent); 未知 id / 非法枚举 rc=2。
@@ -60,21 +62,26 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+# F-13(计划 26-12-28-0236): 同目录共享模块只在导入期间临时进 sys.path, 导入完原地恢复。
+_saved_sys_path = list(sys.path)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-# 共享判定面: 批目录落在 .review-cache/ 下(该前缀已在可评排除面里); 引文校验复用同一份 _verify,
-# 不造第二个校验器(计划 §03 命令面末段)。
-from review_content import (  # noqa: E402
-    FACTS_COLLECTED,
-    FACTS_NONE,
-    FACTS_OPEN,
-    FACTS_UNREADABLE,
-    SNAPSHOT_CACHE_PREFIX,
-    gate_rules,
-)
-from review_pack import (  # noqa: E402
-    DEFAULT_WINDOW, RELEVANCES, SEVERITIES, _resolve_root, _verify, anchor_commit, batch_base_hash,
-    numstat_batch, untracked_batch,
-)
+try:
+    # 共享判定面: 批目录落在 .review-cache/ 下(该前缀已在可评排除面里); 引文校验复用同一份 _verify,
+    # 不造第二个校验器(计划 §03 命令面末段)。
+    from review_content import (  # noqa: E402
+        FACTS_COLLECTED,
+        FACTS_NONE,
+        FACTS_OPEN,
+        FACTS_UNREADABLE,
+        SNAPSHOT_CACHE_PREFIX,
+        gate_rules,
+    )
+    from review_pack import (  # noqa: E402
+        DEFAULT_WINDOW, RELEVANCES, SEVERITIES, _resolve_root, _verify, anchor_commit, batch_base_hash,
+        numstat_batch, untracked_batch,
+    )
+finally:
+    sys.path[:] = _saved_sys_path
 
 FINDINGS_ROOT_REL = f"{SNAPSHOT_CACHE_PREFIX}findings"
 SNAPSHOT_REL = f"{SNAPSHOT_CACHE_PREFIX}snapshot.json"
@@ -584,7 +591,16 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         missing = [str(p) for p in files if not p.is_file()]
         if missing:
             _die(f"--file 不存在: {', '.join(missing)}", "检查路径后重试, 或不带 --file 读本轮 inbox")
-        path_run = _run_of_file(files[0], batch_dir)
+        # F-19(计划 26-12-28-0236 §04 波次 3): 逐文件推断轮次, 混轮拒收并提示分轮交件
+        inferred = [(p, _run_of_file(p, batch_dir)) for p in files]
+        found_runs = sorted({r for _p, r in inferred if r is not None})
+        if len(found_runs) > 1 or (found_runs and any(r is None for _p, r in inferred)):
+            labels = ", ".join(f"r{r}" for r in found_runs)
+            _die(
+                f"混轮交件拒收: --file 逐文件推断出 {labels} 或多个轮次(不得跨轮合并入账)",
+                "分轮交件: 按轮分别调用 review.findings.ingest, 每次只传同一轮 r<N>/inbox/ 下的收件",
+            )
+        path_run = found_runs[0] if found_runs else None
         if path_run is None:
             run_no = _current_run_no(ledger["runs"])
         else:

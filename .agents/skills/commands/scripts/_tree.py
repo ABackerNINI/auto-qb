@@ -17,9 +17,14 @@ import sys
 import unicodedata
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # 允许 `python scripts/run.py` 直接跑
-
-from _config import TIER1, ConfigError, Pack, Task, Tree  # noqa: E402
+_HERE = str(Path(__file__).resolve().parent)  # 允许 `python scripts/run.py` 直接跑
+_SAVED_PATH = list(sys.path)
+if _HERE not in _SAVED_PATH:
+    sys.path.insert(0, _HERE)
+try:
+    from _config import TIER1, ConfigError, Pack, Task, Tree  # noqa: E402
+finally:
+    sys.path[:] = _SAVED_PATH  # F-13: 临时插入, 导入结束即恢复
 
 W_ID = 30
 W_INDEX = 110  # 二级索引行按显示宽度折行的上限(中文占两列) —— 再宽在终端与会话捕获窗口里都会被硬折

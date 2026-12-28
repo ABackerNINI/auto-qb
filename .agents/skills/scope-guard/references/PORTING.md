@@ -9,6 +9,11 @@
 | 可选守卫 | 无 |
 | 其它 | 唯一外部依赖 = create-issue skill(入池动作, `kb.new issue` task id); 判据表里"属于本次计划"的对照物是项目自己的计划/档案面(memory-bank `tasks/`/`plans/`, 随 KB 走) |
 
+## 需要哪些别的单元 (单拷即可复现)
+
+- **通用单元**: create-issue skill(默认入池出口) + memory-bank KB(计划/任务档案面) + commands 引擎。本目录仅 SKILL.md, 零脚本零配置。
+- **项目侧工具(不随本单元移植)**: 无 —— 对照物是目标项目自己的计划与档案面。
+
 - **新项目绿地**: 拷 SKILL.md 即生效, 无任何配置动作。
 - **开发中途存量(重点)**: 同样零配置; 只确认搭档 create-issue 与 kb 命令包已就位(入池走不通时本 skill 的"默认入池"出口会卡)。
 

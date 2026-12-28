@@ -51,6 +51,7 @@ from gen_doc_map import (  # noqa: E402
     FORM_ORDER, META_RE, _refs_of, collect, collect_see, group_by_topic, is_live,
 )
 import task_yaml  # noqa: E402  (task YAML 机器区 schema / 宽松读取单点)
+import timekit  # noqa: E402  (时间单点: UTC+8 naive 墙钟, 与 kb.time 同源)
 
 NO_STATUS = "(无状态)"
 MB_PREFIX = "memory-bank/"  # refs 声明的是仓库根相对路径, 台账 link 是 memory-bank 相对路径
@@ -324,7 +325,7 @@ def collect_nav(mb: Path, now: datetime | None = None) -> dict:
     `now` 只用于 `doc-age-days` / `doc-stale` 软提示; 测试传固定值即可确定性断言。
     """
     items = collect(mb)
-    now = now or datetime.now()
+    now = now or timekit.now()
     for item in items:
         _enrich_item(item, mb, now)
         _enrich_task_yaml(item, mb)

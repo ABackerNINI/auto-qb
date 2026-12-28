@@ -7,7 +7,8 @@ review 之前原样演一遍, 让 review 评到的树已经是闸门绿的。
 行为表(与计划 §03 逐条对应):
   0. 配置体检(未知键 STOP) —— 与 commit 同一份 .my-commit-flow.toml, 清单单点不另抄。
   1. 树净 → 一行「树净, 无闸门可跑」(rc 0; 提交闸门照旧在 ship.commit 兜底)。
-  2. 红线 / warn 命中 → 只打 WARN 信息行。拦截语义属于 commit 的暂存计划, 预跑不拦。
+  2. 红线 / warn 命中 -> 只打 WARN 信息行(红线提示已暂存先移出索引)。拦截语义属于 commit 的
+     暂存计划(检查面 = 已暂存 + 本轮传入, F-14), 预跑不拦。
   3. 闸门: changed = staged + unstaged 中工作区仍存在的路径(与 commit 同口径);
      gates_for 命中 → run_gates 原样执行(并发池 / 分片 / 聚合语义一字不改)。
   4. `when_message` 闸门(配在 review.trace 上): 消息文件(<root>/.git/COMMIT_MSG_AI.txt)
@@ -101,9 +102,10 @@ def run_gate_prerun(
         # 树净不是失败 —— 纯记账/生成物提交本就无预跑点(拍板 D7), 一行说明即可。
         return True, "树净, 无闸门可跑 —— 提交闸门照旧在 ship.commit 兜底", []
 
-    # 红线 / warn: 只提示不拦(拍板 D6)。拦截语义属于 commit 的暂存计划(resolve_stage_plan)。
+    # 红线 / warn: 只提示不拦(拍板 D6)。拦截语义属于 commit 的暂存计划(resolve_stage_plan,
+    # F-14 检查面 = 已暂存 + 本轮传入); 提示指向先把已暂存红线文件移出索引。
     for p in hit(changed, cfg["red_lines"]):
-        print(f"WARN: 红线命中(仅提示, 拦截在 ship.commit 暂存计划): {p}")
+        print(f"WARN: 红线命中(仅提示, 拦截在 ship.commit 暂存计划; 已暂存请先移出索引): {p}")
     for p in hit(changed, cfg["warn_lines"]):
         print(f"WARN: 人工确认项(提交时需说明): {p}")
 

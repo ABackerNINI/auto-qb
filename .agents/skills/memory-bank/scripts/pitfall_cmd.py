@@ -12,7 +12,6 @@ import argparse
 import re
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
@@ -23,8 +22,8 @@ if str(_SCRIPT_DIR) not in sys.path:
 
 import _common
 import pitfall_store as ps
+import timekit  # noqa: E402  (时间单点: UTC+8 naive 墙钟, 与 kb.time 同源)
 
-TZ_OFFSET = timedelta(hours=8)
 REF_RE = re.compile(r"kb\.pit\s+show\s+([a-z0-9][a-z0-9-]*)")
 REF_GREP_RE = r"kb\.pit[[:space:]]+show[[:space:]]+[a-z0-9][a-z0-9-]*"
 # Guard-test sources build synthetic `kb.pit show <id>` examples by string concatenation,
@@ -46,7 +45,7 @@ def _dump(data: dict) -> str:
 
 def utc8_today() -> str:
     """Date from the kb.time convention: naive UTC+8 wall clock (YYYY-MM-DD)."""
-    return datetime.now(timezone(TZ_OFFSET)).replace(tzinfo=None).strftime("%Y-%m-%d")
+    return timekit.now().strftime(timekit.DATE_FMT)
 
 
 def _fail(message: str) -> int:

@@ -43,23 +43,28 @@ import subprocess
 import sys
 from pathlib import Path
 
+# F-13(计划 26-12-28-0236): 同目录共享模块只在导入期间临时进 sys.path, 导入完原地恢复。
+_saved_sys_path = list(sys.path)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-# 同目录共享模块: 锚点/可评路径判定/逐笔行数实算/基哈希/敏感面扫描/分档固定表, 与提交闸门单点同源
-from review_content import (  # noqa: E402
-    REVIEW_CFG,
-    SNAPSHOT_CACHE_PREFIX,
-    _counted,
-    anchor_commit,
-    batch_base_hash,
-    dispatch_faces,
-    gate_rules,
-    numstat_batch,
-    sensitive_batch,
-    untracked_batch,
-)
-# 修复循环增量快照(计划 26-11-29-0135): 自查通道阈值的机械判据, 与提交闸门读同一份缓存;
-# 去向行还叠加台账的轮次事实(计划 26-12-13-1355 D6), 取数见 _round_facts
-from review_snapshot import record_pack, selfcheck_line  # noqa: E402
+try:
+    # 同目录共享模块: 锚点/可评路径判定/逐笔行数实算/基哈希/敏感面扫描/分档固定表, 与提交闸门单点同源
+    from review_content import (  # noqa: E402
+        REVIEW_CFG,
+        SNAPSHOT_CACHE_PREFIX,
+        _counted,
+        anchor_commit,
+        batch_base_hash,
+        dispatch_faces,
+        gate_rules,
+        numstat_batch,
+        sensitive_batch,
+        untracked_batch,
+    )
+    # 修复循环增量快照(计划 26-11-29-0135): 自查通道阈值的机械判据, 与提交闸门读同一份缓存;
+    # 去向行还叠加台账的轮次事实(计划 26-12-13-1355 D6), 取数见 _round_facts
+    from review_snapshot import record_pack, selfcheck_line  # noqa: E402
+finally:
+    sys.path[:] = _saved_sys_path
 
 SEVERITIES = ("blocker", "major", "minor", "nit")
 RELEVANCES = ("相关", "不相关")
@@ -307,7 +312,9 @@ def run_pack(root: Path, base_arg: str | None, *, fmt: bool = True) -> dict:
     # 安全敏感面(计划 26-12-13-1355 D11): 路径词 / 新增行关键词 / 未跟踪全文三路只对代码或配置路径生效,
     # 扫描单点 review_content.sensitive_batch —— 与提交闸门、派遣单是同一个函数同一套口径。路径集照给
     # 全量(含排除面文件), 过滤在扫描函数里做。
-    sensitive_hits = sorted({p for p, _ in sensitive_batch(root, changed_all, untracked_all, base)})
+    sensitive_hits = sorted({
+        p for p, _ in sensitive_batch(root, changed_all, untracked_all, base, note=print)  # F5: 截断/不可读不静默
+    })
 
     all_paths = changed_all + untracked_all
     red_rules, warn_rules = _load_gate_lines(root)

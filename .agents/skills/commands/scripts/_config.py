@@ -23,7 +23,10 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import subprocess
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -69,6 +72,27 @@ SKILL_DIR_CANDIDATES = (
 )
 
 _PLACEHOLDER = re.compile(r"<([^<>\s]+)>")
+# <args> 的内容是用户透传的 argv, 不是配置占位符: 先换成不含尖括号的哨兵展开配置,
+# 严格残留检查过后再还原, 免得 argv 里的字面量(如 <python>)被当成未展开占位符 STOP(已知遗留①)。
+_ARGS_SENTINEL = "\x00COMMANDS_ARGS\x00"
+_ARGS_RE = re.compile(re.escape(_ARGS_SENTINEL))
+# cmd.exe 下 % / ! / " 即使落在双引号内仍会被环境变量或延迟展开解释, 无法安全引用 -> fail-closed。
+_UNQUOTEABLE = '%!"\r\n'
+_UNQUOTED_META = set('&|^%!"<>\r\n')
+_UNQUOTED_META_POSIX = _UNQUOTED_META | set("$`;()")
+
+
+@contextmanager
+def local_sys_path(extra: Path | str | None = None) -> Iterator[None]:
+    """临时把脚本目录插入 sys.path, 退出即恢复原状(F-13), 不永久污染宿主进程。"""
+    here = str(Path(extra or Path(__file__).resolve().parent))
+    saved = list(sys.path)
+    if here not in saved:
+        sys.path.insert(0, here)
+    try:
+        yield
+    finally:
+        sys.path[:] = saved
 
 
 class ConfigError(RuntimeError):
@@ -485,34 +509,45 @@ def _check_keys(raw: dict, allowed: set[str], where: str) -> None:
 # ------------------------------------------------------------------ 占位符
 
 
-def expand(text: str, root: Path, args: str = "", strict: bool = True, pack_dir: Path | None = None) -> str:
+def expand(
+    text: str,
+    root: Path,
+    args: str = "",
+    strict: bool = True,
+    pack_dir: Path | None = None,
+    quote_values: bool = True,
+) -> str:
     """展开 `<python>` / `<root>` / `<pack-dir>` / `<skill-dir:NAME>` / `<args>`; 残留其它尖括号即 STOP。
 
     `<python>` 取值即当前解释器 `sys.executable`, 与 `script =` 型任务同源(D10); 零配置零探测。
-    只留这五个通用占位符是有意的: 凡是需要"这次改了哪些文件"这类信息的,
-    都是具体领域的概念, 该由包自己的脚本算, 不该让引擎认识。
+    占位符替换只作用于配置里的命令串: `<args>` 先换成哨兵, 严格检查配置残留后再还原用户透传的 argv
+    文本, 因此 argv 里的 `<python>` 等字面量不再被误当占位符展开或触发残留 STOP(已知遗留①)。
     """
+    has_args = "<args>" in text
+    config_text = text.replace("<args>", _ARGS_SENTINEL) if has_args else text
+
+    def _val(value: str) -> str:
+        return _quote(value) if quote_values else value
+
     def sub(m: re.Match[str]) -> str:
         token = m.group(1)
         if token == "root":
-            return str(root)
+            return _val(str(root))
         if token == "python":
-            return _quote_python()
+            return _quote_python() if quote_values else sys.executable
         if token == "pack-dir":
             if pack_dir is None:
                 raise ConfigError(f"[STOP] 无法展开 <pack-dir>: {text} —— 没有所属包目录")
-            return str(pack_dir)
-        if token == "args":
-            return args
+            return _val(str(pack_dir))
         if token.startswith("skill-dir:"):
             name = token.split(":", 1)[1]
             found = find_skill_dir(name, root)
             if found is None:
                 raise ConfigError(f"[STOP] 找不到 skill 目录: {name}(搜过 {', '.join(SKILL_DIR_CANDIDATES)})")
-            return str(found)
+            return _val(str(found))
         return m.group(0)
 
-    out = _PLACEHOLDER.sub(sub, text)
+    out = _PLACEHOLDER.sub(sub, config_text)
     if strict:
         left = _PLACEHOLDER.search(out)
         if left:
@@ -520,11 +555,62 @@ def expand(text: str, root: Path, args: str = "", strict: bool = True, pack_dir:
                 f"[STOP] 残留无法展开的占位符 <{left.group(1)}>: {text}"
                 " —— 引擎只认 <python> / <root> / <pack-dir> / <skill-dir:NAME> / <args>"
             )
-    return out
+    return _ARGS_RE.sub(lambda _: args, out) if has_args else out
+
+
+def check_command(cmd: str, where: str = "", strict: bool = True) -> str:
+    """F-15: 展开后的 shell 命令串不得残留未引用的元字符; 有即 STOP, 否则原样返回。
+
+    口径: 引用做对(等价 Windows list2cmdline / POSIX shlex.quote)的参数与路径**正确传递**;
+    cmd.exe 无法安全引用的 `% ! "` 由 `_quote` 直接 STOP, 配置里落单的未引用元字符由本函数 STOP。
+    引号内的字符按已引用处理, 但 POSIX 双引号内 `$` / 反引号仍会命令替换、
+    Windows 双引号内 `%` / `!` 仍会被环境变量/延迟展开解释, 同样 STOP(F16);
+    POSIX 双引号包住 shlex.quote 串时单引号退化为字面量, 同样 STOP(F15),
+    但 shlex.quote 的三段式转义 `'...'"'"'...'` 放行(F18); POSIX 反斜杠转义按已引用处理。
+    """
+    posix = os.name != "nt"
+    meta = _UNQUOTED_META_POSIX if posix else _UNQUOTED_META
+    label = f"{where}: " if where else ""
+    quote = ""
+    quote_start = 0
+    i = 0
+    while i < len(cmd):
+        ch = cmd[i]
+        if posix and ch == "\\" and quote != "'":
+            i += 2
+            continue
+        if quote:
+            if ch == quote:
+                quote = ""
+            elif posix and quote == '"':
+                if ch in "$`":
+                    raise ConfigError(f"[STOP] {label}展开后命令含未引用的元字符 {ch!r}: {cmd}")
+                if ch == "'" and i >= 2 and cmd[i - 2:i + 3] == "'\"'\"'":
+                    quote = ""  # shlex.quote 三段式转义中的合法双引号单引号段
+                    i += 2
+                    continue
+                if ch == "'" and (i == quote_start + 1 or cmd[i - 1].isspace()):
+                    raise ConfigError(f"[STOP] {label}展开后命令含未引用的元字符 {ch!r}: {cmd}")
+            elif not posix and quote == '"' and ch in "%!":
+                raise ConfigError(f"[STOP] {label}展开后命令含未引用的元字符 {ch!r}: {cmd}")
+        elif ch == '"' or (posix and ch == "'"):
+            quote = ch
+            quote_start = i
+        elif ch in meta:
+            if ch in "<>" and not strict:
+                m = _PLACEHOLDER.match(cmd, i)
+                if m:
+                    i = m.end()
+                    continue
+            raise ConfigError(f"[STOP] {label}展开后命令含未引用的元字符 {ch!r}: {cmd}")
+        i += 1
+    if quote:
+        raise ConfigError(f"[STOP] {label}展开后命令引号未闭合: {cmd}")
+    return cmd
 
 
 def task_commands(task: Task, root: Path, args: list[str] | None = None, strict: bool = True) -> list[str]:
-    """把一条 task 变成**可直接执行**的命令行数组(占位符已展开)。
+    """把一条 task 变成**可直接执行**的命令行数组(占位符已展开、引号与元字符已校验)。
 
     `args` 是 **argv 列表**, 不再经 join→split 往返(2026-09-27 P2): 旧链路把含空格的路径
     拆成两半, `_quote` 补在 split 之后救不回来。脚本类把列表原样接到 argv 末尾;
@@ -545,9 +631,9 @@ def task_commands(task: Task, root: Path, args: list[str] | None = None, strict:
         script_path = task.scripts_dir / task.script
         if not script_path.exists():
             raise ConfigError(f"[STOP] {task.id}: 脚本不存在: {script_path}")
-        return [args_text(_script_argv(script_path, task, args, strict))]
+        return [check_command(args_text(_script_argv(script_path, task, args, strict)), task.id, strict)]
     text = args_text(args)
-    return [expand(c, root, text, strict, pack_dir=task.pack_dir) for c in task.run]
+    return [check_command(expand(c, root, text, strict, pack_dir=task.pack_dir), task.id, strict) for c in task.run]
 
 
 def _takes_args(task: Task) -> bool:
@@ -558,18 +644,34 @@ def _takes_args(task: Task) -> bool:
 def _script_argv(script_path: Path, task: Task, args: list[str], strict: bool) -> list[str]:
     import sys
     argv = [sys.executable, str(script_path)]
-    argv += [expand(a, find_root(), args_text(args), strict, pack_dir=task.pack_dir) for a in task.args]
-    argv += args  # 调用方 shell 层已处理过引号, 这里原样直达 —— 不拆不拼
+    argv += [
+        expand(a, find_root(), " ".join(args), strict, pack_dir=task.pack_dir, quote_values=False)
+        for a in task.args
+    ]
+    argv += args  # 原始 argv 元素, 由 args_text 统一引用一次 —— 不拆不拼
     return argv
 
 
 def args_text(args: list[str]) -> str:
-    """argv 列表 → 拼进 shell 命令串的形态: 含空格的元素统一加引号。"""
+    """argv 列表 → 拼进 shell 命令串的形态: 逐元素按宿主 shell 转义口径引用。"""
     return " ".join(_quote(x) for x in args)
 
 
 def _quote(text: str) -> str:
-    return f'"{text}"' if (" " in text and '"' not in text) else text
+    """单个 argv 元素或路径值的 shell 引用: Windows 以 list2cmdline 为基、POSIX 用 shlex.quote。
+
+    list2cmdline 面向 CreateProcess, 不含空格但含 cmd.exe 元字符(& | < > ^)的 token 不会加引号,
+    在 `shell=True` 下仍会逃逸 —— 故对这类 token 再补一层双引号(等价于 cmd.exe 的 shell 引用)。
+    `% ! "` 与换行即使在 cmd.exe 双引号内仍会被解释, 无法安全引用 -> STOP(保守默认, F-15)。
+    """
+    if any(ch in text for ch in _UNQUOTEABLE):
+        raise ConfigError(f"[STOP] 参数/路径含无法安全引用的元字符: {text!r}")
+    if os.name != "nt":
+        return shlex.quote(text)
+    out = subprocess.list2cmdline([text])
+    if not (out.startswith('"') and out.endswith('"')) and any(ch in out for ch in "&|<>^"):
+        out = f'"{out}"'
+    return out
 
 
 def _quote_python(exe: str = "") -> str:
@@ -580,7 +682,7 @@ def _quote_python(exe: str = "") -> str:
     path = exe or sys.executable
     if '"' in path:
         raise ConfigError(f"[STOP] 解释器路径含非法双引号: {path!r}")
-    return f'"{path}"' if os.name == "nt" else shlex.quote(path)
+    return _quote(path)
 
 
 def pack_env(task: Task) -> dict[str, str]:

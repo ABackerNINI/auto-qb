@@ -21,7 +21,8 @@ L2 解析 (stdlib html.parser): start/end 标签名必须匹配 `^[a-zA-Z][a-zA-
 
 ━━ v.Nu 巡检 (--vnu, 规范级, 需 java) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 W3C 官方校验器 v.Nu (vnu.jar, ~32MB, 不进仓库): 落点 `<root>/.tools/vnu.jar` (gitignored),
-缺失时自动从 GitHub 下载。两种跑法:
+钉版 `VNU_VERSION` + `VNU_SHA256` (F-23): 校验失败即停, 不跟随 `latest`, 升级走显式改钉。
+两种跑法:
     --vnu <files...>   只查给定文件 —— 提交闸门用 `<changed:**/*.html>` 增量 (2026-11-01 起
                        全仓改动 HTML, 不限 memory-bank), 配 `--strict` 有 error 即 rc=1
                        (改谁谁达标, 存量文件不进检查面)。
@@ -46,11 +47,13 @@ L1+L2 对分片照常跑 —— 结构判据 (闭合标签/标签名) 对模板�
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
@@ -83,8 +86,14 @@ def mask_cdata(text: str) -> str:
     return CDATA_BLOCK_RE.sub(_blank, text)
 
 
-# v.Nu 发行单点 (latest 跟随上游; jar 本体不进仓库, 落 gitignored 的 .tools/)
+# v.Nu 钉版单点 (F-23): 实际版本由 SHA-256 钉死, jar 本体不进仓库, 落 gitignored 的 .tools/。
+# 上游只维护 `latest` 滚动发布(按版本构造 URL 会 404), 故下载只走官方唯一地址;
+# 下载件/本地 jar 哈希不符即停, 绝不静默跟随升级, 升级须显式改钉版本标识与 SHA-256 并重放 jar。
+VNU_VERSION = "26.10.12"
+VNU_SHA256 = "19f89e204cb881e2d88c5d0cd451df6c1ee8334e7fe626f6694b64a129f6a813"
 VNU_URL = "https://github.com/validator/validator/releases/download/latest/vnu.jar"
+VNU_DOWNLOAD_TIMEOUT = 30  # 秒; 防止网络挂起拖死提交闸门(F4 波次 3 r1)
+VNU_DOWNLOAD_MAX_BYTES = 64 * 1024 * 1024  # 字节; vnu.jar 约 32 MiB, 超限即停防写满 .tools/
 TOOLS_DIRNAME = ".tools"
 
 
@@ -175,15 +184,78 @@ def run_l1l2(files: list[Path], root: Path) -> int:
 # --------------------------------------------------------------------------- v.Nu 巡检
 
 
-def ensure_vnu_jar(root: Path) -> Path:
-    """vnu.jar 落点 `<root>/.tools/vnu.jar`; 缺失时下载 (32MB, 一次性)。"""
+def sha256_file(path: Path) -> str:
+    """流式算文件 SHA-256 (32MB jar 不整块进内存)。"""
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_vnu_jar(jar: Path) -> bool:
+    """核对 jar 的 SHA-256; 不符打红行并返回 False (不删、不重下载、不静默放过)。"""
+    actual = sha256_file(jar)
+    if actual == VNU_SHA256:
+        return True
+    print(
+        f"[红] check_html --vnu: {jar} SHA-256 校验失败 —— "
+        f"期望 {VNU_SHA256} (钉版 {VNU_VERSION}), 实得 {actual}; 校验失败即停, 不执行 java。"
+        "升级须显式改钉 VNU_VERSION / VNU_SHA256 并重新放置 jar。"
+    )
+    return False
+
+
+def _download_vnu_jar(tmp: Path) -> bool:
+    """带超时与体积上限流式下载 vnu.jar 到 tmp; 失败打红行并返回 False(F4 波次 3 r1)。"""
+    try:
+        with urllib.request.urlopen(VNU_URL, timeout=VNU_DOWNLOAD_TIMEOUT) as resp:
+            with tmp.open("wb") as out:
+                total = 0
+                while True:
+                    chunk = resp.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > VNU_DOWNLOAD_MAX_BYTES:
+                        print(
+                            f"[红] check_html --vnu: vnu.jar 下载超限 ({total} > {VNU_DOWNLOAD_MAX_BYTES} 字节), "
+                            "已中止并丢弃临时文件"
+                        )
+                        return False
+                    out.write(chunk)
+    except (OSError, urllib.error.URLError) as exc:
+        print(f"[红] check_html --vnu: vnu.jar 下载失败 ({exc}); 请按钉版 {VNU_VERSION} 手工放置或检查网络")
+        return False
+    return True
+
+
+def ensure_vnu_jar(root: Path) -> Path | None:
+    """vnu.jar 落点 `<root>/.tools/vnu.jar`; 缺失时按官方地址下载并先验钉版 SHA-256。
+
+    失败关闭: 本地 jar 哈希不符 / 下载超时·超限·异常 / 下载件哈希不符一律返回 None (由 run_vnu rc=1),
+    绝不执行未校验的 jar, 也绝不静默跟随上游滚动升级。
+    """
     jar = root / TOOLS_DIRNAME / "vnu.jar"
     if jar.is_file():
-        return jar
+        return jar if verify_vnu_jar(jar) else None
     jar.parent.mkdir(parents=True, exist_ok=True)
-    print(f"[..] check_html: vnu.jar 缺失, 下载到 {rel_posix(jar, root)} (~32MB, 一次性) …")
-    urllib.request.urlretrieve(VNU_URL, jar)
-    print(f"[ok] check_html: vnu.jar 就绪 ({jar.stat().st_size} 字节)")
+    print(f"[..] check_html: vnu.jar 缺失, 下载到 {rel_posix(jar, root)} 并核对钉版 {VNU_VERSION} SHA-256 …")
+    fd, tmp_name = tempfile.mkstemp(prefix="vnu-", suffix=".jar", dir=str(jar.parent))
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        if not _download_vnu_jar(tmp):
+            return None
+        if not verify_vnu_jar(tmp):
+            return None
+        os.replace(tmp, jar)
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+    print(f"[ok] check_html: vnu.jar 就绪 ({jar.stat().st_size} 字节, SHA-256 {VNU_SHA256})")
     return jar
 
 
@@ -494,6 +566,8 @@ def run_vnu(files: list[Path], root: Path, strict: bool, java: str, *, skip_meta
                 print("[ok] check_html --vnu: 本次改动全是 R100 纯重命名, 无需 v.Nu")
                 return 0
     jar = ensure_vnu_jar(root)
+    if jar is None:
+        return 1
     cmd = [java, "-jar", str(jar), "--asciiquotes", "--errors-only", "--exit-zero-always", *[str(p) for p in files]]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
@@ -522,7 +596,7 @@ def main(argv: list[str] | None = None) -> int:
     mb = resolve_mb_dir(root)
 
     if "--safety" in args:
-        print("read-only: 纯校验不写文件 (--vnu 首跑会下载 vnu.jar 到 gitignored 的 .tools/)")
+        print("read-only: 纯校验不写文件 (--vnu 首跑按钉版校验/下载 vnu.jar 到 gitignored 的 .tools/, SHA-256 不符即停)")
         return 0
 
     # 提交闸门冒烟探针 (<each:|--with-safety>) 会逐脚本跑 --help: 必须友好退出 rc=0,

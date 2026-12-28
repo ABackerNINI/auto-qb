@@ -72,7 +72,7 @@ user-invocable: true
 
 ## 一轮的标准步骤 (round protocol)
 
-入场条件: 基线全绿(`commands run test.quick` 过), 不绿先修别跑变异。
+入场条件: 基线全绿(`commands run test.full` 过), 不绿先修别跑变异。
 
 1. 定目标与池 —— 一个包或一个模块; 池=直接相关的那几个测试文件(先核「覆盖函数面」, 见硬约束 9)。目标必须含 mutmut 可变异的语句面(分支/默认值/字符串字面量/边界); 纯 Protocol/常量单点类模块生成 0 变异、stats 报「no test case for any mutant」提前收工, 看着像环境坏了(实例见 `mutants.step -- run` note)。开跑前 `mutants.step -- status` 注册表为空(`mutants/` 无 `.meta`)即中招, 换目标不是修环境。
 2. 跑一轮 —— `commands run mutants.step -- run --target '<glob>' --pool <池...>`; 记下变异数/杀死率/耗时/工具版本/选择池。
@@ -114,7 +114,7 @@ user-invocable: true
 
 三条记录纪律(前两条是机械守卫, 会判红; 第三条靠执行时守):
 
-- 切片之外不手抄 `N passed` —— 回写守卫(判据族 B)只允许测试数字出现在 `testing/baselines/` 切片; 任务档案/active-context/主题文档一律写「见 `kb.baseline`」或指向切片, 否则 `test.quick` 判红。
+- 切片之外不手抄 `N passed` —— 回写守卫(判据族 B)只允许测试数字出现在 `testing/baselines/` 切片; 任务档案/active-context/主题文档一律写「见 `kb.baseline`」或指向切片, 否则 `kb.check` 判红。
 - 新建的 issue 要填 `doc-refs` —— 被任务档案 `Refs` 列出时必须反向声明认领方路径, 否则 `kb.check` 报「认领链单向」。
 - 轮次号先看远端再取 —— 轮次记在共享档案, 多 clone 并行时两个会话可能各挑同一个号; 开工前 `git fetch` 看远端到哪一轮, rebase 合流时后到者重编号。
 

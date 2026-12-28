@@ -41,16 +41,21 @@ import sys
 import tempfile
 from pathlib import Path
 
+# F-13(计划 26-12-28-0236): 同目录共享模块只在导入期间临时进 sys.path, 导入完原地恢复。
+_saved_sys_path = list(sys.path)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from review_content import (  # noqa: E402
-    DEST_CLOSE,
-    DEST_SELFCHECK,
-    FACTS_NONE,
-    FACTS_OPEN,
-    FACTS_UNREADABLE,
-    _counted,
-    resolve_after_fix,
-)
+try:
+    from review_content import (  # noqa: E402
+        DEST_CLOSE,
+        DEST_SELFCHECK,
+        FACTS_NONE,
+        FACTS_OPEN,
+        FACTS_UNREADABLE,
+        _counted,
+        resolve_after_fix,
+    )
+finally:
+    sys.path[:] = _saved_sys_path
 
 SNAPSHOT_REL = ".review-cache/snapshot.json"
 SELFCHECK_LINE_LIMIT = 100  # 自查通道阈值(行); 超过不能自查(首轮后须复评一轮) —— 计划 26-11-29-0135 D2 定 30, 26-12-13-1355 D6 提到 100

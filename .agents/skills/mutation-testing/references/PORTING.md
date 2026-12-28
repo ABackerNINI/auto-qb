@@ -9,6 +9,11 @@
 | 可选守卫 | `check_mutation_anchor.py`(锚文件缺失即红, fail-closed —— 显式挂载走 `kb.anchor`, **勿默认移植**, runbook 可选守卫清单第一条; 没做变异审计的项目不需要) |
 | 其它 | 运行依赖: mutmut(Windows 侧兜底 pytest-gremlins)+ 容器/隔离环境方案 + 存量测试套全绿基线; 流程约束与坑清单以 SKILL.md 与 pitfalls 为准 |
 
+## 需要哪些别的单元 (单拷即可复现)
+
+- **通用单元**: memory-bank KB(排期锚 issue / 基线切片 / `kb.anchor` 可选守卫) + commands 引擎。本 skill 本体零脚本零配置, 拷走即得。
+- **项目侧工具(不随本单元移植)**: `.commands/mutants/` 包(深度项目绑定, 原包不移植)、mutmut / pytest-gremlins、容器/隔离环境与目标项目全绿测试套; 由目标项目自建。
+
 - **新项目绿地**: 通常最后接入 —— 先有全绿测试基线与容器方案, 再建 mutants 包与排期锚。
 - **开发中途存量(重点)**: 从现状测试套挑定向目标包起跑(按包/按模块, 永不一把跑全 src), 三特殊依赖联动分析等复杂面按需才建 —— 审计四工位(锚/计划/执行/记录)分工见 SKILL.md 表。
 

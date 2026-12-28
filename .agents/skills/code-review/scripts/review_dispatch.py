@@ -9,7 +9,7 @@
       status.txt       <- 工作树基线: 路径清单 + 逐脏文件 blob 指纹(条件3 基线)
       cache.txt        <- 缓存基线: .review-cache 全树快照(条件4 基线)
       ledger.json      <- 单一累积台账(B1), 本命令只登记本轮 run 与 verify/void
-    r<N>/inbox/        <- reviewer 唯一可写面(findings-<face>.json; 开工自检已退役, 不写 pre)
+    r<N>/inbox/        <- reviewer 唯一可写面(files.txt 全量清单 + findings-<face>.json; 不写 pre)
     r<N>/brief-<for>.md <- 复评轮自动带上的上轮清单(D1, 复用 review_handoff 的 brief)
 
 子命令:
@@ -66,46 +66,51 @@ import subprocess
 import sys
 from pathlib import Path
 
+# F-13(计划 26-12-28-0236): 同目录共享模块只在导入期间临时进 sys.path, 导入完原地恢复。
+_saved_sys_path = list(sys.path)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from review_content import (  # noqa: E402
-    DEST_CLOSE,
-    DEST_REREVIEW,
-    DEST_SELFCHECK,
-    BOOKKEEPING_PREFIXES,
-    FACTS_COLLECTED,
-    REVIEW_CFG,
-    SNAPSHOT_CACHE_PREFIX,
-    _counted,
-    dispatch_faces,
-    gate_rules,
-    resolve_after_fix,
-    sensitive_batch,
-)
-from review_handoff import (  # noqa: E402
-    _batch_dir,
-    _die,
-    _findings_root,
-    _flat,
-    _ledger_path,
-    _load_ledger,
-    _now,
-    _prune_batches,
-    _resolve_batch,
-    _run_no,
-    _snapshot_entry_soft,
-    _snapshot_meta,
-    _write_ledger,
-    build_trailer,
-    cmd_brief,
-    cmd_counts,
-    cmd_ingest,
-    ledger_facts,
-    max_dispatch_runs,
-)
-from review_pack import (  # noqa: E402
-    DEFAULT_WINDOW, _load_gate_lines, _match_rule, _resolve_root, anchor_commit, run_pack,
-)
-from review_snapshot import SELFCHECK_LINE_LIMIT, last_entry  # noqa: E402
+try:
+    from review_content import (  # noqa: E402
+        DEST_CLOSE,
+        DEST_REREVIEW,
+        DEST_SELFCHECK,
+        BOOKKEEPING_PREFIXES,
+        FACTS_COLLECTED,
+        REVIEW_CFG,
+        SNAPSHOT_CACHE_PREFIX,
+        _counted,
+        dispatch_faces,
+        gate_rules,
+        resolve_after_fix,
+        sensitive_batch,
+    )
+    from review_handoff import (  # noqa: E402
+        _batch_dir,
+        _die,
+        _findings_root,
+        _flat,
+        _ledger_path,
+        _load_ledger,
+        _now,
+        _prune_batches,
+        _resolve_batch,
+        _run_no,
+        _snapshot_entry_soft,
+        _snapshot_meta,
+        _write_ledger,
+        build_trailer,
+        cmd_brief,
+        cmd_counts,
+        cmd_ingest,
+        ledger_facts,
+        max_dispatch_runs,
+    )
+    from review_pack import (  # noqa: E402
+        DEFAULT_WINDOW, _load_gate_lines, _match_rule, _resolve_root, anchor_commit, run_pack,
+    )
+    from review_snapshot import SELFCHECK_LINE_LIMIT, last_entry  # noqa: E402
+finally:
+    sys.path[:] = _saved_sys_path
 
 KINDS = ("review", "rereview")  # 定点核验(kind=verify)已并入复评: 首轮 review, 其后一律 rereview(计划 26-12-13-1355 D6)
 PROBE_STATES = ("remote", "local", "offline")
@@ -495,7 +500,7 @@ def _sensitive_hits(root: Path, base_rev: str, files: list[str], untracked: set[
     tracked = [rel for rel in files if rel not in untracked]
     sensitive = [
         f"{rel} (路径标记)" if lineno == 0 else f"{rel}:{lineno}"
-        for rel, lineno in sensitive_batch(root, tracked, untracked, base_rev, note=print)
+        for rel, lineno in sensitive_batch(root, tracked, untracked, base_rev, note=print, red_lines=red_lines)
     ]
     return sensitive, red
 
@@ -528,6 +533,8 @@ def _dispatch_text(
     red_global_text = " / ".join(global_reds) if global_reds else "闸门配置 red_lines"
     bookkeeping_text = " · ".join(p for p in BOOKKEEPING_PREFIXES if p != SNAPSHOT_CACHE_PREFIX)
     run_key = f"r{run_no}"
+    # F-18: 全量清单落盘 inbox/files.txt(评审者按文件读全部), PRINT_LIMIT 只管正文终端摘要
+    files_path = inbox / "files.txt"
     pins = {
         "RUN": run_key,
         "KIND": kind,
@@ -565,9 +572,10 @@ def _dispatch_text(
         "",
         "## 可评文件清单",
         *_bullets(files),
+        f"- 全量清单({len(files)} 个, 评审者按文件读全部): `{files_path.as_posix()}`",
         "",
         "## 阅读范围(计划 26-12-13-1355 D16)",
-        f"- 读哪些: 上方「可评文件清单」{len(files)} 个文件, 每个评审者读整批(不按文件组切段)。",
+        f"- 读哪些: 下方全量清单 `{files_path.as_posix()}` 共 {len(files)} 个文件, 每个评审者读整批(不按文件组切段)。",
         f"- 读多少: 本批实算 {total_lines} 行; 超限只多派评审者, 不切段(D3)。",
         "- 不读什么: 「不报清单」里的记账类/生成物、.review-cache/、control/ 控制面、台账与旧轮 findings; "
         f"红线文件({red_global_text})只认路径不读内容(出现即停)。",
@@ -625,7 +633,7 @@ def _dispatch_text(
         "## 指路四件",
         f"- 档案: `{ARCHIVE_REL}`(本批评审记录与交接单在此, 按目录内索引找)",
         f"- 计划: `{PLAN_REL}`",
-        f"- 涉改模块: 见上方「可评文件清单」({len(files)} 个文件)",
+        f"- 涉改模块: 见全量清单 `{files_path.as_posix()}`({len(files)} 个文件)",
         f"- 敏感面: 见上方「敏感面与红线」({len(sensitive)} 处命中)",
         f"- base: `{base_rev}`",
         "",
@@ -918,6 +926,7 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         # 裁剪必须先于 cache 基线: 若先拍全树快照再删旧批, 基线里含本轮要删的目录,
         # post 的 cache.txt 比对必然报「缓存被删」并把合法轮判红(blocker)。
         _prune_batches(_findings_root(root), anchor12)
+        _write_text(inbox / "files.txt", "".join(f"{p}\n" for p in files))  # F-18: 全量清单落盘
         cache_text = _cache_text(_cache_entries(root, anchor12, run_no), anchor12, run_no)
         _write_text(dispatch_path, dispatch_text)
         _write_text(control_dir / "status.txt", status_text)

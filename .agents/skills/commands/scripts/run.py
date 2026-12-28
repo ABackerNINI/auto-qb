@@ -29,10 +29,15 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # 允许 `python scripts/run.py` 直接跑
-
-import _config as C  # noqa: E402
-import _tree as T  # noqa: E402
+_HERE = str(Path(__file__).resolve().parent)  # 允许 `python scripts/run.py` 直接跑
+_SAVED_PATH = list(sys.path)
+if _HERE not in _SAVED_PATH:
+    sys.path.insert(0, _HERE)
+try:
+    import _config as C  # noqa: E402
+    import _tree as T  # noqa: E402
+finally:
+    sys.path[:] = _SAVED_PATH  # F-13: 临时插入, 导入结束即恢复
 
 STOP = 1
 FAILED = 1  # 命令本身非 0 —— 与 STOP 同为失败; 语义全在输出里, 码表没有存在的必要(计划 26-09-28-0157)
@@ -97,7 +102,10 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"  …(共 {len(cmds)} 条, 全量: show {task.id})")
 
     for check in task.requires:
-        ok, out = _shell(C.expand(check, tree.root, C.args_text(extra), pack_dir=task.pack_dir), task.timeout)
+        check_cmd = C.check_command(
+            C.expand(check, tree.root, C.args_text(extra), pack_dir=task.pack_dir), f"{task.id} 前置"
+        )
+        ok, out = _shell(check_cmd, task.timeout)
         if not ok:
             print(f"[STOP] 前置不满足: {check}")
             if out.strip():
@@ -749,6 +757,11 @@ def _runner_dispatch(args: argparse.Namespace, task: C.Task, tree: C.Tree) -> in
 
 
 def main(argv: list[str] | None = None) -> int:
+    with C.local_sys_path(_HERE):  # F-13: 运行期临时插入, 结束即恢复
+        return _main(argv)
+
+
+def _main(argv: list[str] | None = None) -> int:
     global _RUN_FORWARDED
     _utf8_self_stdio()  # 引擎自己的输出先锁 UTF-8 —— 管道对端一律按 UTF-8 解(见函数 docstring)
     parser = argparse.ArgumentParser(

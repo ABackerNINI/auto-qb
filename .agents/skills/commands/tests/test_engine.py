@@ -77,6 +77,15 @@ test.commands 收集面 = .commands + .agents/skills/commands, 改引擎必被�
 - test_python_placeholder_matches_script_interpreter   <python> 取值即当前解释器(sys.executable), 与 script= 同源; run/requires 都认, 未知名仍 STOP
 - test_python_placeholder_shell_quotes_special_paths    <python> 按宿主 shell 转义: Windows cmd.exe 双引号 / POSIX shlex.quote;
                                                         含空格与命令元字符不逃逸, 含双引号即 STOP(F1/F2/F6 三处同口径)
+- test_argv_literal_placeholder_not_expanded  已知遗留①: argv 中的解释器占位符字面量不展开、不触发 strict STOP; 命令串里的 <python> 照常展开
+- test_f15_quote_roundtrip_metachars           F-15: 引用等价 list2cmdline / shlex.quote, 含 & | ^ < > 的路径与参数正确传递
+- test_f15_unquoted_metachars_stop             F-15: 展开后未引用的元字符即 STOP; cmd.exe 不可引用的 % ! " 在参数/路径中即 STOP
+- test_f2_posix_double_quoted_placeholder_stops F2: POSIX 双引号内 $ / 反引号仍命令替换, 双引号包占位符展开也 STOP; 单引号/转义与无元字符放行
+- test_f15_check_command_quote_parity_red_green F15/F16/F18 红绿: 双引号包 shlex.quote 串 STOP, 三段式转义放行; Windows 双引号内 % / ! STOP
+- test_f8_check_command_non_strict_and_posix_metachars F8: strict=False 放行未展开占位符但仍拦未引用元字符; POSIX 宿主 $ ; ( ) ` 做 STOP/引用传递红绿
+- test_f11_script_args_expand_without_quoting  F11: script= 任务 args 含 <root>/<pack-dir> 占位符, quote_values=False 展开为未加引号原始路径且字面 <python> 原样透传
+- test_f12_requires_unquoted_metachar_stops_before_shell  F12: requires 含未引用元字符即 ConfigError/STOP, 主命令未被 _shell 调用
+- test_syspath_temporary_insert_restored       F-13: 脚本目录临时入 sys.path 运行后恢复; 合成永久插入判红、三脚本判绿
 """
 
 import argparse
@@ -292,7 +301,7 @@ def test_quiet_ok_independent_of_silent_success(monkeypatch, capsys):
         ]
     )
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
-    monkeypatch.setenv(engine.RUNNER_JOB_ENV, "local")  # 内层本地执行口径
+    monkeypatch.setenv(engine.RUNNER_JOB_ENV, "ci-local")  # 内层本地执行口径
     assert engine.cmd_run(argparse.Namespace(task="test.full", extra=[])) == 0
     captured = capsys.readouterr().out
     assert "[ok] test.full" in captured  # 不许顺手把 silent_success 的 [ok] 也藏了
@@ -385,7 +394,7 @@ def test_silent_success_success_is_quiet(monkeypatch, capsys):
         ]
     )
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
-    monkeypatch.setenv(engine.RUNNER_JOB_ENV, "local")  # 内层本地执行的 silent_success 口径
+    monkeypatch.setenv(engine.RUNNER_JOB_ENV, "ci-local")  # 内层本地执行的 silent_success 口径
     rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
     captured = capsys.readouterr().out
     assert rc == 0
@@ -399,7 +408,7 @@ def test_silent_success_falls_back_at_cmd_run(monkeypatch, capsys):
     """旗标任务输出形态变了(一条结论都没有) → 退回末 N 行, 不变盲; 提示仍不打。"""
     out = "\n".join(f"plain line {i}" for i in range(10))
     monkeypatch.setattr(engine, "_shell", _shell_returning(True, out))
-    monkeypatch.setenv(engine.RUNNER_JOB_ENV, "local")  # 内层本地执行口径
+    monkeypatch.setenv(engine.RUNNER_JOB_ENV, "ci-local")  # 内层本地执行口径
     rc = engine.cmd_run(argparse.Namespace(task="test.full", extra=[]))
     captured = capsys.readouterr().out
     assert rc == 0
@@ -538,15 +547,15 @@ def test_extra_argv_passthrough():
     tree = C.load_tree()
     task = tree.tasks["my-commit-flow.verify-ref"]
     cmds = C.task_commands(task, tree.root, ["R:/Temp/x y/a b.py"])
-    assert '"R:/Temp/x y/a b.py"' in cmds[0]
+    assert C._quote("R:/Temp/x y/a b.py") in cmds[0]
 
 
 def test_extra_run_type_quoted_on_substitution():
-    # run 型(<args> 占位符): 文本替换前对每个元素统一加引号, 空格路径进命令串仍是完整一个
+    # run 型(<args> 占位符): 文本替换前对每个元素统一按宿主 shell 口径引用, 空格路径仍是完整一个
     tree = C.load_tree()
     task = tree.tasks["dev.fmt"]
     cmds = C.task_commands(task, tree.root, ["R:/Temp/x y/a b.py"])
-    assert 'yapf -i "R:/Temp/x y/a b.py"' in cmds[0]
+    assert f'yapf -i {C._quote("R:/Temp/x y/a b.py")}' in cmds[0]
 
 
 def test_utf8_self_stdio_reconfigures_text_layer():
@@ -1519,7 +1528,9 @@ def test_python_placeholder_matches_script_interpreter(tmp_path):
     tree = _tree_at(tmp_path, {"demo/config.toml": cfg, "demo/scripts/probe.py": ""})
     py = sys.executable
     quoted_py = C._quote_python()
-    assert C.task_commands(tree.tasks["demo.run"], tree.root, ["a b"]) == [f'{quoted_py} probe.py "a b"']
+    assert C.task_commands(tree.tasks["demo.run"], tree.root, ["a b"]) == [
+        f"{quoted_py} probe.py {C._quote('a b')}"
+    ]
     assert C.expand("<python> -c ok", tree.root) == f"{quoted_py} -c ok"
     script_cmd = C.task_commands(tree.tasks["demo.script"], tree.root)[0]
     assert script_cmd.startswith(py), f"script= 与 <python> 解释器不同源: {script_cmd}"
@@ -1540,3 +1551,273 @@ def test_python_placeholder_shell_quotes_special_paths(monkeypatch, tmp_path):
     monkeypatch.setattr(C.sys, "executable", '/opt/p"y/python.exe')
     with pytest.raises(C.ConfigError, match="非法双引号"):
         C.expand("<python> -c ok", tmp_path)
+
+
+# ---------------------------------------------------------------- 单元 A: 已知遗留① / F-15 / F-13
+
+
+def test_argv_literal_placeholder_not_expanded(tmp_path, monkeypatch):
+    """已知遗留①: 用户透传 argv 中的解释器占位符字面量不展开、不触发 strict STOP; 命令串里的 <python> 照常展开。"""
+    probe_src = (
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "Path(sys.argv[1]).write_text(json.dumps(sys.argv[2:]), encoding='utf-8')\n"
+    )
+    cfg = _cfg(
+        "demo",
+        tasks=(
+            '\n[tasks."demo.step"]\nrun = ["<python> <pack-dir>/scripts/probe.py <args>"]\nwhen = "w"\n'
+            '\n[tasks."demo.script"]\nscript = "probe.py"\nwhen = "w"\n'
+        ),
+    )
+    tree = _tree_at(tmp_path, {"demo/config.toml": cfg, "demo/scripts/probe.py": probe_src})
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(C, "find_root", lambda: tree.root)
+    seen: list[str] = []
+    real_shell = engine._shell
+
+    def _capture(cmd, timeout, env=None):
+        seen.append(cmd)
+        return real_shell(cmd, timeout, env)
+
+    monkeypatch.setattr(engine, "_shell", _capture)
+    out_file = tmp_path / "argv.json"
+    evidence = "literal <python> in --evidence"
+    argv = [str(out_file), "--evidence", evidence]
+    assert engine.cmd_run(argparse.Namespace(task="demo.step", extra=argv)) == 0
+    assert json.loads(out_file.read_text(encoding="utf-8")) == ["--evidence", evidence]
+    assert len(seen) == 1
+    assert seen[0].startswith(C._quote_python())
+    assert evidence in seen[0]
+    # script= 型同样原样透传, 不因 argv 中的字面量报残留占位符
+    script_cmds = C.task_commands(tree.tasks["demo.script"], tree.root, argv)
+    assert len(script_cmds) == 1 and evidence in script_cmds[0]
+
+
+def test_f15_quote_roundtrip_metachars(tmp_path, monkeypatch):
+    """F-15 口径(正确传递): 引用等价 list2cmdline / shlex.quote, 含 & | ^ < > 的路径与参数原样到达 argv。"""
+    import shlex
+    from types import SimpleNamespace
+
+    plain = "R:/Temp/a b/f.py"
+    weird = "R:/Temp/a&b|c^d<e>/f.py"
+    for host, want in (("nt", subprocess.list2cmdline([plain])), ("posix", shlex.quote(plain))):
+        monkeypatch.setattr(C, "os", SimpleNamespace(name=host))
+        assert C._quote(plain) == want
+        assert C.check_command(C._quote(weird), strict=True) == C._quote(weird)
+    monkeypatch.setattr(C, "os", os)
+
+    probe_src = (
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "Path(sys.argv[1]).write_text(json.dumps(sys.argv[2:]), encoding='utf-8')\n"
+    )
+    cfg = _cfg(
+        "demo",
+        tasks=(
+            '\n[tasks."demo.step"]\nrun = ["<python> <pack-dir>/scripts/probe.py <args>"]\nwhen = "w"\n'
+            '\n[tasks."demo.script"]\nscript = "probe.py"\nwhen = "w"\n'
+        ),
+    )
+    tree = _tree_at(tmp_path, {"demo/config.toml": cfg, "demo/scripts/probe.py": probe_src})
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    monkeypatch.setattr(C, "find_root", lambda: tree.root)
+    out_file = tmp_path / "argv.json"
+    argv = [str(out_file), "--path", weird, "--evidence", "a&b | c^d <python>"]
+    assert engine.cmd_run(argparse.Namespace(task="demo.step", extra=argv)) == 0
+    assert json.loads(out_file.read_text(encoding="utf-8")) == ["--path", weird, "--evidence", "a&b | c^d <python>"]
+    assert C.task_commands(tree.tasks["demo.script"], tree.root, argv)
+
+
+def test_f15_unquoted_metachars_stop(tmp_path):
+    """F-15 口径(STOP): 展开后未引用的元字符即停; cmd.exe 不可安全引用的 % ! " 在参数与路径中即停。"""
+    for ch in "&|^%!":
+        cfg = _cfg("demo", tasks=f'\n[tasks."demo.bad"]\nrun = ["echo a{ch}b"]\nwhen = "w"\n')
+        tree = _tree_at(tmp_path / f"meta_{ord(ch)}", {"demo/config.toml": cfg})
+        with pytest.raises(C.ConfigError, match="未引用的元字符"):
+            C.task_commands(tree.tasks["demo.bad"], tree.root)
+    cfg = _cfg("demo", tasks='\n[tasks."demo.bad"]\nrun = [\'echo a"b\']\nwhen = "w"\n')
+    tree = _tree_at(tmp_path / "meta_quote", {"demo/config.toml": cfg})
+    with pytest.raises(C.ConfigError, match="引号未闭合"):
+        C.task_commands(tree.tasks["demo.bad"], tree.root)
+    for bad in ("a%PATH%b", "a!VAR!b", 'a"b'):
+        with pytest.raises(C.ConfigError, match="无法安全引用"):
+            C._quote(bad)
+
+
+def test_f2_posix_double_quoted_placeholder_stops(tmp_path, monkeypatch):
+    """F2: POSIX 双引号内 $ / 反引号仍会命令替换, 双引号包 <args>/<root> 的展开也 STOP; 单引号/转义与无元字符放行。"""
+    from pathlib import PurePosixPath
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(C, "os", SimpleNamespace(name="posix"))
+    cfg = _cfg(
+        "demo",
+        tasks=(
+            '\n[tasks."demo.args"]\nrun = ["echo \\"<args>\\""]\nwhen = "w"\n'
+            '\n[tasks."demo.root"]\nrun = ["echo \\"<root>\\""]\nwhen = "w"\n'
+        ),
+    )
+    tree = _tree_at(tmp_path, {"demo/config.toml": cfg})
+    for payload in ("$(echo pwned)", "`echo pwned`"):
+        assert "未引用的元字符" in _stop(
+            lambda p=payload: C.task_commands(tree.tasks["demo.args"], tree.root, [p])
+        )
+    evil_root = PurePosixPath("/tmp/$(echo pwned)")
+    assert "未引用的元字符" in _stop(lambda: C.task_commands(tree.tasks["demo.root"], evil_root))
+    for ch in "$`":
+        assert "未引用的元字符" in _stop(lambda c=ch: C.check_command(f'echo "<root>{c}"'))
+    # 绿对照: 单引号内 $ / 反引号、双引号内转义、以及双引号内无元字符的展开都正确传递
+    assert C.check_command("echo '$(echo pwned)'") == "echo '$(echo pwned)'"
+    assert C.check_command('echo "\\$HOME"') == 'echo "\\$HOME"'
+    assert C.task_commands(tree.tasks["demo.args"], tree.root, ["ab"]) == ['echo "ab"']
+    # F15 红: POSIX 双引号包住 shlex.quote 串 -> 单引号退化为字面量, 与闸门同口径 STOP
+    assert "未引用的元字符" in _stop(lambda: C.task_commands(tree.tasks["demo.args"], tree.root, ["a b"]))
+
+
+def test_f15_check_command_quote_parity_red_green(monkeypatch):
+    """F15/F16/F18 红绿: 引擎 check_command 与闸门同口径(双引号内单引号/百分号/感叹号 + 三段式转义)。"""
+    import shlex
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(C, "os", SimpleNamespace(name="posix"))
+    three_part = shlex.quote("a'b c.py")
+    assert three_part == "'a'\"'\"'b c.py'"
+    assert C.check_command(f"echo {three_part}") == f"echo {three_part}"  # F18 绿
+    assert "未引用的元字符" in _stop(lambda: C.check_command(f'echo "{three_part}"'))  # F15 红
+    assert "未引用的元字符" in _stop(lambda: C.check_command('echo "\'a b\'"'))  # F15 红
+    for ch in "$`":
+        assert "未引用的元字符" in _stop(lambda c=ch: C.check_command(f'echo "a{c}b"'))
+    assert C.check_command('echo "a&b c.py"') == 'echo "a&b c.py"'
+
+    monkeypatch.setattr(C, "os", SimpleNamespace(name="nt"))
+    for ch in "%!":
+        assert "未引用的元字符" in _stop(lambda c=ch: C.check_command(f'echo "a{c}b"'))  # F16 红
+    assert C.check_command('echo "a&b c.py"') == 'echo "a&b c.py"'
+    monkeypatch.setattr(C, "os", os)
+
+
+def test_f8_check_command_non_strict_and_posix_metachars(tmp_path):
+    """F8: strict=False 放行未展开占位符但仍拦未引用元字符; POSIX 宿主 $ ; ( ) ` 做 STOP/引用传递红绿。"""
+    import shlex
+
+    # Windows 宿主也跑这段核心逻辑: strict=False 只放开 <...> 占位符, 不放开裸元字符
+    assert C.check_command("echo <task-id>", strict=False) == "echo <task-id>"
+    assert "未引用的元字符" in _stop(lambda: C.check_command("echo <task-id>", strict=True))
+    for bad in ("echo a&b", "echo a>b", "echo a<b", "echo a|b", "echo a^b"):
+        assert "未引用的元字符" in _stop(lambda cmd=bad: C.check_command(cmd, strict=False))
+    cfg = _cfg("demo", tasks='\n[tasks."demo.placeholder"]\nrun = ["echo <unknown:probe>"]\nwhen = "w"\n')
+    tree = _tree_at(tmp_path, {"demo/config.toml": cfg})
+    assert C.task_commands(tree.tasks["demo.placeholder"], tree.root, strict=False) == ["echo <unknown:probe>"]
+    assert "残留无法展开的占位符" in _stop(lambda: C.task_commands(tree.tasks["demo.placeholder"], tree.root))
+
+    if os.name == "nt":
+        pytest.skip("POSIX 独有元字符语义需 POSIX 宿主; strict=False 与引用传递核心逻辑已在上面验证")
+
+    for ch in "$;()`":
+        assert "未引用的元字符" in _stop(lambda c=ch: C.check_command(f"echo a{c}b"))
+        quoted = f"echo {shlex.quote('a' + ch + 'b')}"
+        assert C.check_command(quoted) == quoted
+        bad_cfg = _cfg("demo", tasks=f'\n[tasks."demo.bad"]\nrun = ["echo a{ch}b"]\nwhen = "w"\n')
+        bad_tree = _tree_at(tmp_path / f"posix_{ord(ch)}", {"demo/config.toml": bad_cfg})
+        assert "未引用的元字符" in _stop(lambda: C.task_commands(bad_tree.tasks["demo.bad"], bad_tree.root))
+    ok_cfg = _cfg("demo", tasks='\n[tasks."demo.ok"]\nrun = ["echo <args>"]\nwhen = "w"\n')
+    ok_tree = _tree_at(tmp_path / "posix_ok", {"demo/config.toml": ok_cfg})
+    for ch in "$;()`":
+        payload = f"a{ch}b"
+        assert C.task_commands(ok_tree.tasks["demo.ok"], ok_tree.root, [payload]) == [
+            f"echo {shlex.quote(payload)}"
+        ]
+
+
+def test_f11_script_args_expand_without_quoting(tmp_path):
+    """F11: script= 任务 args 含 <root>/<pack-dir> 占位符, quote_values=False 展开为未加引号原始路径, 字面 <python> 仍透传。"""
+    cfg = _cfg(
+        "demo",
+        tasks=(
+            '\n[tasks."demo.script"]\nscript = "probe.py"\n'
+            'args = ["<root>", "<pack-dir>", "<args>"]\nwhen = "w"\n'
+        ),
+    )
+    tree = _tree_at(tmp_path, {"demo/config.toml": cfg, "demo/scripts/probe.py": ""})
+    task = tree.tasks["demo.script"]
+    pack_dir = task.pack_dir
+    assert pack_dir is not None
+    assert task.args == ["<root>", "<pack-dir>", "<args>"]
+
+    raw = C.expand("<root>|<pack-dir>|<python>", tree.root, pack_dir=pack_dir, quote_values=False)
+    assert raw == f"{tree.root}|{pack_dir}|{sys.executable}"
+    quoted = C.expand("<root>|<pack-dir>|<python>", tree.root, pack_dir=pack_dir, quote_values=True)
+    assert quoted == f"{C._quote(str(tree.root))}|{C._quote(str(pack_dir))}|{C._quote_python()}"
+    # <args> 还原用户透传文本, 字面解释器占位符不再被展开
+    literal = C.expand("<root>|<pack-dir>|<args>", tree.root, "<python>", pack_dir=pack_dir, quote_values=False)
+    assert literal == f"{tree.root}|{pack_dir}|<python>"
+    spaced = tmp_path / "with space"
+    assert C.expand("<root>", spaced, quote_values=False) == str(spaced)
+    assert C.expand("<root>", spaced, quote_values=True) == C._quote(str(spaced))
+    # _script_argv 走的就是 quote_values=False 分支: 原始路径逐元素进 argv, 字面 <python> 原样透传
+    script_path = task.scripts_dir / task.script
+    argv = C._script_argv(script_path, task, ["<python>"], strict=True)
+    assert argv == [sys.executable, str(script_path), str(C.find_root()), str(pack_dir), "<python>", "<python>"]
+    assert C.task_commands(task, tree.root, ["<python>"])
+
+
+def test_f12_requires_unquoted_metachar_stops_before_shell(tmp_path, monkeypatch):
+    """F12: requires 前置串含未引用元字符即 ConfigError/STOP, 主命令未被 _shell 调用。"""
+    cfg = _cfg(
+        "demo",
+        tasks=('\n[tasks."demo.bad"]\nrun = ["echo main"]\nrequires = ["echo a&b"]\nwhen = "w"\n'),
+    )
+    tree = _tree_at(tmp_path, {"demo/config.toml": cfg})
+    monkeypatch.setattr(C, "load_tree", lambda: tree)
+    called: list[str] = []
+
+    def _record(cmd, *a, **k):
+        called.append(cmd)
+        return True, ""
+
+    monkeypatch.setattr(engine, "_shell", _record)
+    msg = _stop(lambda: engine.cmd_run(argparse.Namespace(task="demo.bad", extra=[])))
+    assert "未引用的元字符" in msg
+    assert called == [], f"前置 STOP 后不应调用 _shell: {called}"
+
+
+def test_syspath_temporary_insert_restored(tmp_path):
+    """F-13: 脚本目录临时入 sys.path 并在运行结束后恢复; 合成永久插入判红、真实三脚本判绿。"""
+    scripts = Path(engine.__file__).resolve().parent
+    probe = tmp_path / "probe.py"
+    probe.write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        f"scripts = {str(scripts)!r}\n"
+        "sys.path[:] = [p for p in sys.path if p != scripts]\n"
+        "before = list(sys.path)\n"
+        "target = sys.argv[1]\n"
+        "sys.argv = [target, *sys.argv[2:]]\n"
+        "try:\n"
+        "    exec(compile(Path(target).read_text(encoding='utf-8'), target, 'exec'),\n"
+        "         {'__name__': '__main__', '__file__': target})\n"
+        "except SystemExit as exc:\n"
+        "    if exc.code not in (0, None):\n"
+        "        raise\n"
+        "assert list(sys.path) == before, [p for p in sys.path if p not in before]\n",
+        encoding="utf-8",
+    )
+    red_sample = tmp_path / "old_pattern.py"
+    red_sample.write_text(f"import sys\nsys.path.insert(0, {str(scripts)!r})\n", encoding="utf-8")
+    red = subprocess.run([sys.executable, str(probe), str(red_sample)], capture_output=True, timeout=60)
+    assert red.returncode != 0, "合成永久插入样本应被探针判红"
+
+    root = str(C.find_root())
+    for script, extra in (
+        (scripts / "run.py", ["list"]),
+        (scripts / "_tree.py", []),
+        (scripts / "check_command_drift.py", ["--list"]),
+    ):
+        proc = subprocess.run(
+            [sys.executable, str(probe), str(script), *extra],
+            capture_output=True,
+            timeout=120,
+            cwd=root,
+        )
+        assert proc.returncode == 0, f"{script.name} 污染 sys.path: {proc.stderr.decode('utf-8', 'replace')}"

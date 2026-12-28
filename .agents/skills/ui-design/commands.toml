@@ -1,3 +1,8 @@
+# 依赖声明（4a，单拷即可复现；不设集中总表）:
+#   需要其它通用单元: commands 引擎（展开 <pack-dir> / <python> 并加载本任务）。
+#   项目侧工具（不随本单元移植）: .agents/ui-skills/ 清单目录（目标项目自定，本单元只读列清单）
+#     与引擎 sync 配置 [exclude] / [link_targets]；本仓实例取值见 commands 引擎 config/project.toml。
+
 [pack]
 name        = "ui-config"
 when        = "UI 设计技能入口与技能清单命令（ui-design.list）"

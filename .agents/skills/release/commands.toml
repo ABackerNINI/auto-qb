@@ -1,3 +1,9 @@
+# 依赖声明（4a，单拷即可复现；不设集中总表）:
+#   需要其它通用单元: commands 引擎（release.step 展开各步命令）；可选协作 my-commit-flow
+#     （提交链/闸门）与 memory-bank（版本口径与回写）。
+#   项目侧工具（不随本单元移植）: 目标项目的远端名 / gh CLI / GITEE_TOKEN、测试门 task id
+#     与冻结版本口径计划（项目侧文档）；本仓实例取值见 references/PORTING.md。
+
 [pack]
 tier = 2
 name      = "release"

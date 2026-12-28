@@ -1424,7 +1424,7 @@ function buildFilterRows(groupId, entries, sw, isActive, onToggle) {
   for (const [val, label, ct] of entries) {
     const row = document.createElement("div");
     row.className = "frow" + (isActive(val) ? " on" : "") + (sw ? " sw" : "");
-    row.innerHTML = '<span class="box"></span><span class="nm">' + label + '</span><span class="ct">' + ct + "</span>";
+    row.innerHTML = '<span class="box"></span><span class="nm">' + esc(label) + '</span><span class="ct">' + esc(ct) + "</span>";
     row.onclick = () => { onToggle(val); row.classList.toggle("on"); };
     box.appendChild(row);
   }

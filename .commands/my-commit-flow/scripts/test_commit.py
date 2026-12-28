@@ -8,6 +8,10 @@ ref 核对 / kb.gate 契约均由包内 `_fake_git.ScriptedGit` 与 `_fake_kb_ga
 ## 测试计划
 - test_stage_plan_*                       暂存计划: 全量 / 子集(omitted 去重可见) / 拒批量 / 红线 / 空改动
                                           (红线 glob 口径 2026-11-17 S4: 嵌套/带后缀仍拦, 裸串=精确)
+                                          F-14: 红线检查面 = 已暂存 + 本轮传入; 子集模式下索引里的
+                                          红线文件仍拒并提示先移出索引, 移出后放行(纯函数 + main 红绿)
+                                          F-19: 红线面排除删除形态(已暂存删除 / 工作区删除),
+                                          从仓库移除红线文件放行; 非删除形态仍拒(纯函数 + main 红绿)
 - test_omitted_note_*                     子集提示按索引状态分组(issue 26-10-16-1523): 已暂存仍随整索引进本笔 / 未暂存不进本笔 / 示例截断且空组不列
 - test_message_default_path               约定消息路径 = <root>/.git/COMMIT_MSG_AI.txt
 - test_message_missing_fails_early        消息缺失 → 提交失败一行, 不碰 git 写操作
@@ -325,6 +329,76 @@ def test_stage_plan_bare_string_red_is_exact_only():
 def test_stage_plan_nothing_to_commit():
     _, _, refuse = commit_mod.resolve_stage_plan([], RED, [], [])
     assert refuse and "没有可提交的改动" in refuse
+
+
+def test_stage_plan_red_lines_in_staged_block_subset():
+    """F-14 红: git commit 提交整个索引, 子集模式只查本轮传入会放过已暂存的红线文件。"""
+    _, _, refuse = commit_mod.resolve_stage_plan(["src/a.py"], RED, ["config.yml", "src/a.py"], [])
+    assert refuse and "config.yml" in refuse and "移出索引" in refuse
+
+
+def test_stage_plan_red_lines_cleared_from_index_passes():
+    """F-14 绿: 红线文件移出索引后, 同一子集提交放行。"""
+    to_stage, _, refuse = commit_mod.resolve_stage_plan(["src/a.py"], RED, ["src/a.py"], ["src/b.py"])
+    assert refuse is None and to_stage == ["src/a.py"]
+
+
+def test_commit_subset_refuses_staged_red_line_and_allows_after_removal(tmp_path, monkeypatch, capsys):
+    """F-14 行为级红绿(main 通道): 已暂存红线文件随子集提交必须拒且零 commit; 移出索引后放行。"""
+    env = _fake_repo(tmp_path, monkeypatch, staged=["config.yml", "src/a.py"],
+                     tracked=("base.txt", "config.yml", "src/a.py"))
+    _patch_ok_flow(monkeypatch)
+    monkeypatch.setattr(commit_mod._slice_auto, "auto_attach",
+                        lambda **kw: (None, "[slice] 本批未触发 test.full 闸门, 不落切片"))
+    (env.a / "config.yml").write_text("secret\n", encoding="utf-8")
+    (env.a / "src").mkdir()
+    (env.a / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    _write_msg(env.a)
+    assert commit_mod.main(["src/a.py"]) == 1
+    out = capsys.readouterr().out
+    assert "提交失败" in out and "config.yml" in out and "移出索引" in out
+    assert env.g.count("commit", "-F") == 0
+
+    # 红线文件移出索引(staged 不再含 config.yml), 同一子集放行
+    monkeypatch.setattr(commit_mod, "changed_files", lambda with_safety=False: (["src/a.py"], []))
+    _write_msg(env.a)
+    assert commit_mod.main(["src/a.py"]) == 0
+    assert env.g.count("commit", "-F") == 1
+
+
+def test_stage_plan_staged_deleted_red_line_passes():
+    """F19 绿: 删除形态的红线文件不进红线面; 同一路径非删除形态仍拒。"""
+    to_stage, _, refuse = commit_mod.resolve_stage_plan(
+        [], RED, ["config.yml", "src/a.py"], [], {"config.yml"}
+    )
+    assert refuse is None and to_stage == ["config.yml", "src/a.py"]
+    _, _, refuse = commit_mod.resolve_stage_plan(["src/a.py"], RED, ["config.yml", "src/a.py"], [], set())
+    assert refuse and "移出索引" in refuse
+
+
+def test_commit_staged_deleted_red_line_passes(tmp_path, monkeypatch, capsys):
+    """F19 行为级红绿(main 通道): 红线文件以删除形态暂存放行; 非删除形态仍拒且零新增 commit。"""
+    env = _fake_repo(
+        tmp_path, monkeypatch, staged=["config.yml", "src/a.py"],
+        tracked=("base.txt", "config.yml", "src/a.py"),
+        responses={"status --porcelain": "D  config.yml\n"},
+    )
+    _patch_ok_flow(monkeypatch)
+    monkeypatch.setattr(commit_mod._slice_auto, "auto_attach",
+                        lambda **kw: (None, "[slice] 本批未触发 test.full 闸门, 不落切片"))
+    (env.a / "src").mkdir()
+    (env.a / "src" / "a.py").write_text("x = 1\n", encoding="utf-8")
+    _write_msg(env.a)
+    assert commit_mod.main([]) == 0
+    assert "红线文件不得提交" not in capsys.readouterr().out
+    assert env.g.count("commit", "-F") == 1
+
+    # 红对照: 同一红线文件以修改形态暂存(删除集合为空) -> 拒且零新增 commit
+    monkeypatch.setattr(commit_mod, "deleted_paths", lambda: set())
+    _write_msg(env.a)
+    assert commit_mod.main([]) == 1
+    assert "红线文件不得提交" in capsys.readouterr().out
+    assert env.g.count("commit", "-F") == 1
 
 
 def test_message_default_path(tmp_path):

@@ -397,20 +397,79 @@ CMD_LINE_BUDGET = 7000  # 分片预算: 给 `cmd /c` 前缀 + 路径前缀留约
 PLACEHOLDER_RESERVE = 400  # 模板里还剩 `<root>` / `<skill-dir:...>` 时再留的余量(单个远小于它)
 
 
+# F-15 口径单点(与引擎展开器同值): cmd.exe 下 `%` / `!` / `"` 与换行即使在双引号内
+# 仍会被环境变量 / 延迟展开解释, 无法安全引用 -> fail-closed STOP。
+_UNQUOTEABLE = '%!"\r\n'
+_UNQUOTED_META = set('&|^%!"<>\r\n')
+_UNQUOTED_META_POSIX = _UNQUOTED_META | set("$`;()")
+
+
 def _quote(path: str) -> str:
-    return path if not re.search(r"\s", path) else f'"{path}"'
+    """单个路径/参数 -> 宿主 shell 字串: Windows 以 list2cmdline 为基补双引号, POSIX 用 shlex.quote(F-15)。
+
+    list2cmdline 面向 CreateProcess, 不含空格但含 `& | < > ^` 的 token 不加引号, 在 `shell=True`
+    下会逃逸, 故对这类 token 再补一层双引号; `% ! "` 与换行无法安全引用 -> STOP。
+    引完再由 `_unquoted_meta` 对整条展开命令做 STOP 守卫(不把危险串交给 shell 猜)。
+    """
+    if any(ch in path for ch in _UNQUOTEABLE):
+        raise ExpandError(f"参数/路径含无法安全引用的元字符: {path!r}")
+    if os.name != "nt":
+        return shlex.quote(path)
+    out = subprocess.list2cmdline([path])
+    # list2cmdline 已对「空格 + 元字符」加过一层双引号, 不能再包第二层(cmd.exe 引号规则会失效)。
+    if not (out.startswith('"') and out.endswith('"')) and any(ch in out for ch in "&|<>^"):
+        out = f'"{out}"'
+    return out
 
 
 def _quote_python(exe: str = "") -> str:
     """`<python>` 的 shell 转义口径: Windows cmd.exe `shell=True` 用双引号, POSIX 用 shlex.quote。
 
     只按空白判断加引号会让 POSIX 下含 `;` / `&` / `$` 的解释器路径逃逸成额外命令(2e / D10);
-    与引擎展开器 / 同步钩子三处同口径。
+    与引擎展开器 / 同步钩子三处同口径(含无法安全引用元字符即 STOP)。
     """
-    path = exe or sys.executable
-    if '"' in path:
-        raise ExpandError(f"解释器路径含非法双引号: {path!r}")
-    return f'"{path}"' if os.name == "nt" else shlex.quote(path)
+    return _quote(exe or sys.executable)
+
+
+def _unquoted_meta(cmd: str) -> str | None:
+    """返回展开命令里第一处未引用的 shell 元字符(或引号未闭合字符), 全安全返回 None。
+
+    与 `_config.check_command` 同口径: POSIX 双引号内 `$` / 反引号仍会命令替换,
+    Windows 双引号内 `%` / `!` 仍会被环境变量 / 延迟展开解释, 一律判未引用(F16);
+    另禁 `_quote` 产出的单引号串再被模板双引号包围(单引号退化为字面量, argv 被污染),
+    但识别 shlex.quote 的三段式转义 `'...'"'"'...'` 并放行合法路径(F18)。
+    """
+    posix = os.name != "nt"
+    meta = _UNQUOTED_META_POSIX if posix else _UNQUOTED_META
+    quote = ""
+    quote_start = 0
+    i = 0
+    while i < len(cmd):
+        ch = cmd[i]
+        if posix and ch == "\\" and quote != "'":
+            i += 2
+            continue
+        if quote:
+            if ch == quote:
+                quote = ""
+            elif posix and quote == '"':
+                if ch in "$`":
+                    return ch
+                if ch == "'" and i >= 2 and cmd[i - 2:i + 3] == "'\"'\"'":
+                    quote = ""  # shlex.quote 三段式转义中的合法双引号单引号段
+                    i += 2
+                    continue
+                if ch == "'" and (i == quote_start + 1 or cmd[i - 1].isspace()):
+                    return ch  # shlex.quote 串被双引号包住 -> 单引号只是字面量
+            elif not posix and quote == '"' and ch in "%!":
+                return ch  # cmd.exe 双引号内仍做环境变量 / 延迟展开
+        elif ch == '"' or (posix and ch == "'"):
+            quote = ch
+            quote_start = i
+        elif ch in meta:
+            return ch
+        i += 1
+    return quote or None  # 未闭合引号同样 STOP
 
 
 def _short(cmd: str, root) -> str:
@@ -538,9 +597,11 @@ def _safe_files(files: list[str], root) -> tuple[list[str], list[str]]:
 def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str], str | None]:
     """展开一条 `run`, 返回 (命令列表, 跳过原因); 展开不了抛 `ExpandError`。
 
-    顺序固定: `<each:>` → `<changed:>` → `<python>` / `<skill-dir:>` / `<root>` → **残留检查** / 长度守卫。
+    顺序固定: `<each:>` -> `<changed:>` -> `<python>` / `<skill-dir:>` / `<root>` -> **残留检查** /
+    **未引用元字符 STOP(F-15)** / 长度守卫。
     残留检查是关键: 还剩下尖括号说明占位符名拼错或没被认出来 —— 那时必须停手,
     而不是把带尖括号的命令交给 shell(那会静默变成一条没人看得懂的失败命令)。
+    元字符检查同款 fail-closed: 展开后的命令串要交给 shell=True, 未引用的 `& | ^ % ! "` 即 STOP。
 
     `<changed:>` 展开后是一条命令, 所以文件多到超 `CMD_LINE_BUDGET` 时**分片**成多条
     (每条仍是同一条模板 + 文件子集, 顺序与内容不变); 分片后仍超 `CMD_LINE_LIMIT` → `ExpandError`
@@ -599,10 +660,10 @@ def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str]
             if found is None:
                 raise ExpandError(f"找不到 skill 目录: {name}"
                                   "(已试 .agents/skills/ · .codebuddy/skills/ · 用户级)")
-            c = c.replace(m.group(0), str(found))
+            c = c.replace(m.group(0), _quote(str(found)))
         # <python> 取值即当前解释器(2e / D10): 与引擎/同步钩子的 <python> 同源, 零配置零探测。
         c = c.replace("<python>", _quote_python())
-        resolved.append(c.replace("<root>", str(ctx["root"])))
+        resolved.append(c.replace("<root>", _quote(str(ctx["root"]))))
 
     for c in resolved:
         leftover = PLACEHOLDER_RE.search(c)
@@ -610,6 +671,13 @@ def expand_run(cmd: str, ctx: dict, allow_shard: bool = True) -> tuple[list[str]
             raise ExpandError(
                 f"无法展开的占位符: {leftover.group(0)}"
                 "(只认 <python> / <root> / <skill-dir:NAME> / <changed:GLOB> / <each:GLOB> / <each:GLOB|--with-safety>)"
+            )
+        # F-15: 展开后含未引用 shell 元字符即 STOP, 宁可拒收, 不让 cmd.exe / sh 解释路径或参数。
+        meta = _unquoted_meta(c)
+        if meta:
+            raise ExpandError(
+                f"展开后命令含未引用的 shell 元字符 {meta!r}: {c}"
+                " - 含 & | ^ % ! \" 的路径/参数须移出提交范围或改安全名称"
             )
     for c in resolved:
         # 分片后仍超上限 = 单条命令本身就装不下(cmd.exe 会静默截断尾部路径): 宁可 STOP。

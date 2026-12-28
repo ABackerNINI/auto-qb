@@ -42,6 +42,7 @@ if str(_SCRIPT_DIR) not in sys.path:
 import _common  # noqa: E402
 import pitfall_index as pi  # noqa: E402
 import pitfall_store as ps  # noqa: E402
+import timekit  # noqa: E402  (时间单点: UTC+8 naive 墙钟, 与 kb.time 同源)
 
 TZ_OFFSET = timedelta(hours=8)
 MISSES_NAME = "_misses.jsonl"
@@ -66,7 +67,7 @@ def class_overview(stats: dict) -> str:
 
 def miss_time(*, now: datetime | None = None) -> str:
     """UTC+8 wall clock in ISO form, independent of the machine timezone."""
-    moment = now or datetime.now(timezone(TZ_OFFSET))
+    moment = now or timekit.now().replace(tzinfo=timezone(TZ_OFFSET))
     return moment.astimezone(timezone(TZ_OFFSET)).isoformat(timespec="seconds")
 
 

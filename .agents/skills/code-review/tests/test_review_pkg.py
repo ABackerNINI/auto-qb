@@ -22,7 +22,7 @@
   route 子命令): 合法 id(字母/数字开头结尾, 中间字母/数字/-/_)放行/穿越段·路径分隔符·非法字符·
   空串拒 rc=2/校验先于一切 IO(坏 root 上也报 route 非法; claim/start/verify/batch/done/smoke 全覆盖)/
   合法 id 过守卫后流程继续(走到仓库体检才停)
-- PackTest            敏感 fixture: 基线/HEAD 后缀; 敏感面 -> 派 2 个(正确性 + 安全); 文件清单精确行(rename 拆删增两行与实算同口径: 旧路径带 [已删除]、新路径单独一行; 改名对提示行含两侧路径与相似度码, 不动实算行数); 红线命中行含"出现即停"; 警告清单; 敏感面按元素归因(新增行/已跟踪路径标记/未跟踪内容/+++ 头归因, 且无幻影键; state 不再是路径词) + 文档/记账目录不进敏感面、非代码扩展名不带标记词不进敏感面(带标记词的 secrets.txt 经路径词这一路进, 评审交回 major); 评审规模=闸门逐笔实算口径(15 行金值 + 多笔提交逐笔和≠树差 7/6 + 记账类/生成物排除面不计行不入清单 + 二进制 0 行 + --base≠锚点可见警告 + repo excludesFile 不改写未跟踪集合, 2026-11-11 统计口径对齐闸门); 尾斜杠目录规则; +++ 头不算内容; 空文件 0 行; 默认 root; 大 diff 用独立无敏感仓库证明派 2 个(正确性 + 测试缺口)只来自行数; 超行数且敏感 -> 派 3 个
+- PackTest            敏感 fixture: 基线/HEAD 后缀; 敏感面 -> 派 2 个(正确性 + 安全); 文件清单精确行(rename 拆删增两行与实算同口径: 旧路径带 [已删除]、新路径单独一行; 改名对提示行含两侧路径与相似度码, 不动实算行数); 红线命中行含"出现即停"; 警告清单; 敏感面按元素归因(新增行/已跟踪路径标记/未跟踪内容/+++ 头归因, 且无幻影键; state 不再是路径词) + 文档/记账目录不进敏感面、非代码扩展名不带标记词不进敏感面(带标记词的 secrets.txt 经路径词这一路进, 评审交回 major); 评审规模=闸门逐笔实算口径(15 行金值 + 多笔提交逐笔和≠树差 7/6 + 记账类/生成物排除面不计行不入清单 + 二进制 0 行 + --base≠锚点可见警告 + repo excludesFile 不改写未跟踪集合, 2026-11-11 统计口径对齐闸门); 尾斜杠目录规则; +++ 头不算内容; 空文件 0 行; 默认 root; 大 diff 用独立无敏感仓库证明派 2 个(正确性 + 测试缺口)只来自行数; 超行数且敏感 -> 派 3 个; pack 敏感面扫描截断经 note 打印不静默(F5)
 - BenignPackTest      无敏感内容的小 diff -> 派 1 个(正确性); 红线/警告清单仍命中
 - CleanPackTest      干净树 -> 评审规模 0 行(闸门实算口径)且派 1 个; 缺/坏闸门配置 -> 可见降级 + 红线预警"无"; 坏 --base / 非 git --root / 非仓库 cwd -> rc=2; 提交后 HEAD!=base 无后缀且已提交改动仍在范围内; 裸跑(缺省)自动现算锚点并回显(2026-11-19)+ 零提交仓库裸跑 rc=2
 - SensitiveSurfaceTest 敏感面收窄(计划 26-12-13-1355 D11): 路径分类写死(代码/配置扩展名 + Dockerfile/Makefile/.env 文件名识别; memory-bank/、docs/、.review-cache/ 目录排除; tests/ 夹具按扩展名算配置) / 路径词表单一来源(闸门转出的是 review_content 的同一个对象、state 已去掉、review 包内再无第二份字面量定义) / sensitive_batch 三路只对代码或配置路径生效(已跟踪只看新增行且行号正确、路径词大小写不敏感、state 不命中、文档与记账目录不扫、未跟踪代码/配置看全文; 路径词与行命中同时报) + 未改动的旧关键词行不报、删掉关键词行不报、改名不把整份文件算新增、hunk 内 +++ b/ 开头的新增行不当文件头 / 未跟踪文件截断与不可读经 note 回调可见、不传即静默 / 2026-12-13 评审交回四项回归: 密钥库/数据库扩展名进代码配置清单且带标记词的非媒体路径(token.dat/auth.bin/secrets.yaml.bak/passwords.csv/auth.log)仍进路径词作用域、图片媒体与排除目录不进 / 0 行二进制与文本形态凭据库路径词命中 / added_lines 在全局 diff.noprefix/dstPrefix/mnemonicPrefix/color 干扰下仍认 +++ b/ 头 / 未跟踪 UTF-16LE(FF FE)/UTF-16BE(FE FF)/UTF-8(EF BB BF)三条 BOM 快路径与无 BOM 含 NUL 文本扫得到关键词 / 文档归档扩展名(pdf/xlsx/zip)带标记词进路径词作用域, 专用密钥库扩展名(server.kdbx/vault.p12)无标记词也直接命中而通用 db/sqlite/key(data.db/cache.sqlite/server.key)不命中(守 D11 收窄)
@@ -43,11 +43,16 @@
 - ReviewFinalizeTest finalize 收轮命令端到端(review_dispatch cmd_finalize, 第3批 收轮命令与留痕): dispatch + inbox 交件后不传 --control-manifest 读 sidecar 走完整链、counts 出五值 + 全闭合打印整行 Review: trailer(含 基/落后/轮)+ 收批提示且 trailer 过提交闸门 / inbox 无 pre 文件仍成功(D10 缺 pre 不作废) / 缺任一契约面 findings 即 rc=1 + 作废重派 + 落 void + 无 trailer(点名缺的文件名与下一步) / 对象变经 post 判红由 finalize 转作废重派且无 trailer / 改过处置(by=agent)重跑得最终 trailer 且处置不被 ingest 覆盖
 - ReviewConfigGuardTest  2c 去项目化配置守阵(计划 26-12-28-0236): lane.toml [review] 键与本仓原值钉面(代码常量全部从配置读) / scripts 代码 grep 项目路径与 dev.fmt·gen_all 为零 / 红线与警告文案从闸门配置读 / gen_all 死管线已删仅留 `_index*.md` 兜底 / _load_review_cfg 三条 fail-closed 分支(F22) / gate_rules 缺 gate_config 与 quiet=True 静默降级(F23)
 - CrossBatchIntegrationTest B1×B2 端到端接缝(不手捏 runs/verify): 真 dispatch --faces 正确性 -> verify post(缺省读另存锚) -> inbox 写两条引用真实源码行的 findings -> review_handoff ingest -> 断言 runs.r1 的 kind/faces/verify.post 原样保留、findings 带 verdict -> counts 输出真实条数(检 2/2 / 轮 1); 负向: ingest 后手改 verify.post=anomaly -> counts rc=1(证明 counts 真读 B2 写的状态)
+- SysPathRestoreTest   F-13 review 侧余项: 五个生产脚本模块级 sys.path.insert 临时插入并恢复(load_fresh 前后 sys.path 逐项相等) + 合成永久插入样本判红、干净样本判绿
+- SensitiveEncodingRedlineTest F-16/F-1/F-9/F14/F20/F21/F22: 先按 BOM/NUL 判编码再切行(UTF-16LE 含低位 0x0A 字符时第 2/3 行敏感词行号不漂移, 带 BOM 与无 BOM 两例) + sensitive_batch 按 red_lines 短路(红线路径直接 (path, 0) 且不继续扫行: 超上限无截断 note) + _encoding_of 的 UTF-16LE/BE/UTF-8-sig/无 BOM 分支与首 64 字节误判后的 NUL 分布复核切回 UTF-16 增量解码(F-1) + UTF-16BE/UTF-8 BOM 与敏感词/多字节字符跨 SCAN_CHUNK_BYTES 块边界、final=True 尾块、截断 note 与命中行号(F-9) + 8 MiB 截断块处理完立即 break 不再读后续块(F14) + 截断早返回前 pending(含 final=True 尾行)按 lineno+1 复核敏感词(F20) + >64KB 无 NUL 中文前缀后段才见 NUL 的 UTF-16LE/BE 合成用例(carry 奇偶与 seek(0) 重解码分支, 行号准且无截断 note, F21) + 已跟踪红线大 diff 短路返回 (rel, 0) 不调 added_lines、red_lines 的 fnmatch 大小写敏感与跨 / 通配语义, 以及 check_review_trace.sensitive_hit / review_dispatch._sensitive_hits 传 red_lines 的接线守卫(F22)
+- DispatchFileListTest F-18: 派遣单全量清单落盘 r<N>/inbox/files.txt 并在正文指向它(>PRINT_LIMIT 的 17 文件实测: 正文摘要受 PRINT_LIMIT 约束、files.txt 逐条可读全部清单, verify.post 仍 PASS)
+- IngestMixedRoundGuardTest F-19/F-10/F25: ingest --file 逐文件推断轮次, 跨 r1/r2 混轮拒收 rc=2 并提示分轮交件、台账零写入; 同轮交件按路径落对应轮判绿; r1/inbox 文件与轮外文件混传 rc=2 拒收且台账零写入, 全轮外路径回落台账当前轮; 同一轮 r<N>/inbox 下三个面一起 --file 交件放行, found_runs 去重后全部入账且条数正确(F25)
 """
 
 from __future__ import annotations
 
 import argparse
+import builtins
 import contextlib
 import fnmatch
 import io
@@ -1159,6 +1164,15 @@ class PackTest(unittest.TestCase):
         proc = _run_script("pack", "--base", self.base, cwd=self.tmp)  # 不带 --root
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn(f"基线: {self.base}", proc.stdout)
+
+    def test_untracked_truncation_note_visible(self):
+        # F5: pack 敏感面扫描截断经 note 打印告警, 不静默吞掉(与闸门/派遣单同口径)
+        limit = _load_content().SENSITIVE_SCAN_BYTE_LIMIT
+        (self.tmp / "huge.py").write_bytes(b"x = 1\n" * (limit // 6 + 1) + b"password = late\n")
+        proc = _run_script("pack", "--base", self.base, "--root", str(self.tmp))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("敏感面扫描截断", proc.stdout)
+        self.assertIn("huge.py", proc.stdout)
 
 
 class BenignPackTest(unittest.TestCase):
@@ -6901,6 +6915,487 @@ class ReviewConfigGuardTest(unittest.TestCase):
                 self.assertNotIn("[warn]", out.getvalue())
         finally:
             content.REVIEW_CFG = original
+
+
+class SysPathRestoreTest(unittest.TestCase):
+    """F-13 review 侧余项(计划 26-12-28-0236 §02 F-13): 模块级 sys.path.insert 临时插入并恢复。"""
+    SCRIPTS = (
+        "check_review_trace.py",
+        "review_dispatch.py",
+        "review_handoff.py",
+        "review_pack.py",
+        "review_snapshot.py",
+    )
+
+    def _leak(self, script: Path, name: str) -> list[str]:
+        before = list(sys.path)
+        _fake_script.load_fresh(script, name=name)
+        after = list(sys.path)
+        if after == before:
+            return []
+        extra = [p for p in after if p not in before]
+        return [f"before={len(before)} after={len(after)} extra={extra}"]
+
+    def test_production_scripts_restore_sys_path(self):
+        for name in self.SCRIPTS:
+            script = PKG / "scripts" / name
+            self.assertEqual(self._leak(script, f"_syspath_probe_{script.stem}"), [], f"{name} 永久改 sys.path")
+
+    def test_probe_detects_permanent_insert_synthetic(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        tmp = Path(self._tmp.name)
+        bad = tmp / "permanent.py"
+        bad.write_text(f"import sys\nsys.path.insert(0, {str(tmp)!r})\n", encoding="utf-8")
+        good = tmp / "temporary.py"
+        good.write_text(
+            "import sys\n_saved = list(sys.path)\ntry:\n    sys.path.insert(0, 'x')\nfinally:\n    sys.path[:] = _saved\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(self._leak(bad, "_probe_bad"), "合成永久插入样本应判红")
+        self.assertEqual(self._leak(good, "_probe_good"), [], "合成临时插入样本应判绿")
+
+
+class _CountingBinaryFile:
+    """包装 rb 句柄, 统计 read 次数与字节数(F14 守 8 MiB 截断后立即停读)。"""
+
+    def __init__(self, fh):
+        self._fh = fh
+        self.reads = 0
+        self.bytes = 0
+
+    def read(self, size=-1):
+        data = self._fh.read(size)
+        self.reads += 1
+        self.bytes += len(data)
+        return data
+
+    def seek(self, *args, **kwargs):
+        return self._fh.seek(*args, **kwargs)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return self._fh.__exit__(*args)
+
+
+class SensitiveEncodingRedlineTest(unittest.TestCase):
+    """F-16(计划 26-12-28-0236 §04 波次 3): 先判编码再切行 + red_lines 短路敏感面扫描。"""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.content = _load_content()
+        subprocess.run(["git", "init", "-q"], cwd=self.tmp, check=True)
+        subprocess.run(["git", "config", "user.email", "t@example.test"], cwd=self.tmp, check=True)
+        subprocess.run(["git", "config", "user.name", "t"], cwd=self.tmp, check=True)
+        (self.tmp / "app.py").write_text("v = 1\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=self.tmp, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=self.tmp, check=True)
+        self.base = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=self.tmp, capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    def test_utf16le_line2_keyword_not_shifted_by_low_byte_0x0a(self):
+        # U+0A41 的 UTF-16LE 低字节是 0x0A: 按单字节 0x0A 切行会把第 2 行劈成两行, 关键词漂到第 3 行
+        bom_text = "x = 1\n\u0a41 password = hunter2\n"
+        (self.tmp / "bom.ini").write_bytes(b"\xff\xfe" + bom_text.encode("utf-16-le"))
+        nobom_text = "v = 1\n\u0a41 note = ok\ncredential = c\n"
+        (self.tmp / "nobom.cfg").write_bytes(nobom_text.encode("utf-16-le"))
+        self.assertEqual(
+            self.content.sensitive_batch(self.tmp, [], ["bom.ini", "nobom.cfg"], self.base),
+            [("bom.ini", 2), ("nobom.cfg", 3)],
+        )
+
+    def test_redline_path_short_circuits_line_scan(self):
+        limit = self.content.SENSITIVE_SCAN_BYTE_LIMIT
+        big = tmp_rel = "big.ini"
+        (self.tmp / big).write_bytes(b"x = 1\n" * (limit // 6 + 1) + b"password = late\n")
+        notes: list[str] = []
+        self.assertEqual(
+            self.content.sensitive_batch(self.tmp, [], [tmp_rel], self.base, red_lines=["*big.ini"], note=notes.append),
+            [(big, 0)],
+        )
+        self.assertEqual(notes, [], "红线路径短路后不应再扫行(无截断 note)")
+        (self.tmp / "small.ini").write_bytes(b"\xff\xfe" + "x = 1\npassword = p\n".encode("utf-16-le"))
+        self.assertEqual(
+            self.content.sensitive_batch(self.tmp, [], ["small.ini"], self.base, red_lines=["*small.ini"]),
+            [("small.ini", 0)],
+        )
+        # 不给 red_lines 时保持全文行扫描语义
+        self.assertEqual(
+            self.content.sensitive_batch(self.tmp, [], ["small.ini"], self.base),
+            [("small.ini", 2)],
+        )
+
+    def test_encoding_of_bom_and_nul_distribution(self):
+        # F-9: _encoding_of 的 UTF-16LE/BE、UTF-8 BOM 与无 BOM NUL 分布分支
+        c = self.content
+        self.assertEqual(c._encoding_of(b"\xff\xfe" + "abc".encode("utf-16-le")), "utf-16-le")
+        self.assertEqual(c._encoding_of(b"\xfe\xff" + "abc".encode("utf-16-be")), "utf-16-be")
+        self.assertEqual(c._encoding_of(b"\xef\xbb\xbf" + "abc".encode("utf-8")), "utf-8-sig")
+        self.assertEqual(c._encoding_of("abc".encode("utf-16-le")), "utf-16-le")
+        self.assertEqual(c._encoding_of("abc".encode("utf-16-be")), "utf-16-be")
+        lead = "中文配置说明" * 12  # 首 64 字节全中文, 无 NUL 证据 -> 暂判 utf-8, 由后续块复核(F-1)
+        self.assertEqual(c._encoding_of(lead.encode("utf-16-le")[:64]), "utf-8")
+        self.assertEqual(c._encoding_of(lead.encode("utf-16-be")[:64]), "utf-8")
+
+    def test_utf16_first_64_bytes_chinese_recheck_switches_decoder(self):
+        # F-1: 首 64 字节误判 utf-8 后, 后续块 NUL 分布复核切回 UTF-16 增量解码, 后段敏感词不漏扫
+        lead = "中文配置说明" * 12
+        text = lead + "\npassword = hunter2\ncredential = c\n"
+        for enc, name in (("utf-16-le", "late_le.cfg"), ("utf-16-be", "late_be.cfg")):
+            (self.tmp / name).write_bytes(text.encode(enc))
+        self.assertEqual(
+            self.content.sensitive_batch(self.tmp, [], ["late_le.cfg", "late_be.cfg"], self.base),
+            [("late_be.cfg", 2), ("late_be.cfg", 3), ("late_le.cfg", 2), ("late_le.cfg", 3)],
+        )
+
+    def test_utf16be_and_utf8_bom_line_numbers(self):
+        # F-9: UTF-16BE(BOM + 低位 0x0A 字符) 与 UTF-8 BOM 的命中行号不漂移
+        be_text = "v = 1\n\u410a note = ok\npassword = p\n"
+        (self.tmp / "be_bom.ini").write_bytes(b"\xfe\xff" + be_text.encode("utf-16-be"))
+        bom_text = "中文配置\ncredential = c\n"
+        (self.tmp / "utf8_bom.ini").write_bytes(b"\xef\xbb\xbf" + bom_text.encode("utf-8"))
+        self.assertEqual(
+            self.content.sensitive_batch(self.tmp, [], ["be_bom.ini", "utf8_bom.ini"], self.base),
+            [("be_bom.ini", 3), ("utf8_bom.ini", 2)],
+        )
+
+    def test_keyword_and_multibyte_across_chunk_boundary(self):
+        # F-9: 敏感词 / 多字节字符横跨 SCAN_CHUNK_BYTES 块边界, 行号准确
+        chunk = self.content.SCAN_CHUNK_BYTES
+        zh = "中文"  # 6 字节 UTF-8
+        utf8_line = zh + "x" * (chunk - 3 - len(zh.encode("utf-8"))) + "password = p\n"  # "pas"|"sword"
+        utf8_tail = "secret = tail"  # 无换行, 走 pending 尾行
+        (self.tmp / "boundary_utf8.py").write_bytes((utf8_line + "token = t\n" + utf8_tail).encode("utf-8"))
+
+        be_pad = "x" * (chunk // 2 - 3)
+        be_text = be_pad + "password = p\n\u410a note = ok\ncredential = c\n"
+        (self.tmp / "boundary_be.cfg").write_bytes(b"\xfe\xff" + be_text.encode("utf-16-be"))
+
+        self.assertEqual(
+            self.content.sensitive_batch(self.tmp, [], ["boundary_utf8.py", "boundary_be.cfg"], self.base),
+            [
+                ("boundary_be.cfg", 1), ("boundary_be.cfg", 3),
+                ("boundary_utf8.py", 1), ("boundary_utf8.py", 2), ("boundary_utf8.py", 3),
+            ],
+        )
+
+    def test_final_tail_and_truncation_note_line_numbers(self):
+        # F-9: UTF-16 尾块 decoder.decode(b"", final=True) 分支; 截断 note 与命中行号同报
+        odd = b"\xff\xfe" + "secret = tail\n".encode("utf-16-le") + b"\x41"  # 末尾奇数字节只能 final 解码
+        (self.tmp / "odd_tail.ini").write_bytes(odd)
+        self.assertEqual(
+            self.content.sensitive_batch(self.tmp, [], ["odd_tail.ini"], self.base),
+            [("odd_tail.ini", 1)],
+        )
+        limit = self.content.SENSITIVE_SCAN_BYTE_LIMIT
+        (self.tmp / "huge_boundary.py").write_bytes(
+            b"a = 1\n" * ((limit - 16) // 6) + b"password = early\n" + b"b = 1\n" * 10
+        )
+        notes: list[str] = []
+        self.assertEqual(
+            self.content.sensitive_batch(
+                self.tmp, [], ["huge_boundary.py"], self.base, note=notes.append
+            ),
+            [("huge_boundary.py", (limit - 16) // 6 + 1)],
+        )
+        self.assertEqual(len(notes), 1)
+        self.assertIn("敏感面扫描截断", notes[0])
+        self.assertIn("huge_boundary.py", notes[0])
+
+    def test_truncation_stops_reading_after_capped_chunk(self):
+        # F14: 处理完被截断的那块立即 break, 8 MiB 上限也约束读取耗时, 不再读到 EOF
+        limit = self.content.SENSITIVE_SCAN_BYTE_LIMIT
+        rel = "huge_plain.py"
+        target = self.tmp / rel
+        target.write_bytes(b"a" * (3 * limit))
+        real_open = builtins.open
+        proxies: list[_CountingBinaryFile] = []
+
+        def counting_open(path, mode="r", *args, **kwargs):
+            fh = real_open(path, mode, *args, **kwargs)
+            if Path(path) == target and "b" in mode:
+                proxy = _CountingBinaryFile(fh)
+                proxies.append(proxy)
+                return proxy
+            return fh
+
+        builtins.open = counting_open
+        try:
+            hits, note = self.content._untracked_sensitive_lines(target, rel)
+        finally:
+            builtins.open = real_open
+        self.assertEqual(hits, [])
+        self.assertIn("敏感面扫描截断", note or "")
+        self.assertEqual(len(proxies), 1)
+        self.assertLessEqual(proxies[0].reads, 260, f"截断后不应继续逐块读: {proxies[0].reads} reads")
+        self.assertLessEqual(
+            proxies[0].bytes, 2 * limit + self.content.SCAN_CHUNK_BYTES,
+            f"截断后读取字节超出 2 倍上限: {proxies[0].bytes}"
+        )
+
+    def test_truncated_pending_half_line_and_final_tail(self):
+        # F20: 截断早返回前 pending(含 final=True 尾字节)按 lineno+1 复核, 边界前最后半行敏感词不漏报
+        limit = self.content.SENSITIVE_SCAN_BYTE_LIMIT
+        full_lines = b"a = 1\n" * ((limit - 40) // 6)
+        pad = b"a" * (limit - len(full_lines) - 40)
+        boundary = b"password = boundary_hit " + b"x" * 20
+        raw = full_lines + pad + boundary + b"\npassword = beyond_limit\n" + b"b = 1\n" * 100
+        (self.tmp / "boundary_pending.py").write_bytes(raw)
+        notes: list[str] = []
+        self.assertEqual(
+            self.content.sensitive_batch(self.tmp, [], ["boundary_pending.py"], self.base, note=notes.append),
+            [("boundary_pending.py", len(full_lines) // 6 + 1)],
+        )
+        self.assertEqual(len(notes), 1)
+        self.assertIn("敏感面扫描截断", notes[0])
+
+        # 奇数读块让 UTF-16LE 增量解码器在截断处留有半个字符, final=True 冲出的尾字节并入 pending
+        chunk_backup = self.content.SCAN_CHUNK_BYTES
+        self.content.SCAN_CHUNK_BYTES = chunk_backup - 1
+        try:
+            text = "a = 1\n" * 10 + "password = " + "x" * (limit // 2)
+            (self.tmp / "boundary_utf16.py").write_bytes(b"\xff\xfe" + text.encode("utf-16-le"))
+            notes16: list[str] = []
+            self.assertEqual(
+                self.content.sensitive_batch(self.tmp, [], ["boundary_utf16.py"], self.base, note=notes16.append),
+                [("boundary_utf16.py", 11)],
+            )
+            self.assertEqual(len(notes16), 1)
+            self.assertIn("敏感面扫描截断", notes16[0])
+        finally:
+            self.content.SCAN_CHUNK_BYTES = chunk_backup
+
+    def test_utf16_late_nul_evidence_after_64kb_chinese_prefix(self):
+        # F21: >64KB 无 NUL 中文前缀, NUL 证据只在后段出现 -> carry 奇偶与 seek(0) 重解码分支
+        lead = "中文配置说明" * 12000  # UTF-16 下 144000 字节全非 NUL
+        for enc in ("utf-16-le", "utf-16-be"):
+            self.assertGreater(len(lead.encode(enc)), self.content.SCAN_CHUNK_BYTES)
+            self.assertNotIn(b"\x00", lead.encode(enc))
+        cases = []
+        for enc, name in (("utf-16-le", "late_nul_le.cfg"), ("utf-16-be", "late_nul_be.cfg")):
+            trap = "\u0a41 note = ok\n" if enc == "utf-16-le" else "\u410a note = ok\n"
+            text = lead + "\n" + trap + "password = hunter2\ncredential = c\n"
+            (self.tmp / name).write_bytes(text.encode(enc))
+            cases.append(name)
+        expected = [
+            ("late_nul_be.cfg", 3), ("late_nul_be.cfg", 4),
+            ("late_nul_le.cfg", 3), ("late_nul_le.cfg", 4),
+        ]
+        chunk_backup = self.content.SCAN_CHUNK_BYTES
+        for chunk_size in (chunk_backup, chunk_backup - 1):  # 偶/奇读块 -> carry 为空 / 1 字节
+            self.content.SCAN_CHUNK_BYTES = chunk_size
+            notes: list[str] = []
+            try:
+                self.assertEqual(
+                    self.content.sensitive_batch(self.tmp, [], cases, self.base, note=notes.append),
+                    expected,
+                )
+            finally:
+                self.content.SCAN_CHUNK_BYTES = chunk_backup
+            self.assertEqual(notes, [], "seek(0) 重解码后不应有截断 note")
+
+    def test_tracked_redline_short_circuits_diff_and_glob_semantics(self):
+        # F22: 已跟踪红线大 diff 直接返回 (rel, 0) 且不调 added_lines; red_lines 走 fnmatchcase glob 语义
+        limit = self.content.SENSITIVE_SCAN_BYTE_LIMIT
+        big = "tracked_big.ini"
+        (self.tmp / big).write_bytes(b"x = 1\n" * (limit // 6 + 1) + b"password = late\n")
+        subprocess.run(["git", "add", "-A"], cwd=self.tmp, check=True)
+        real_added = self.content.added_lines
+
+        def forbid_added(*args, **kwargs):
+            raise AssertionError("红线路径短路后不应调用 added_lines")
+
+        notes: list[str] = []
+        self.content.added_lines = forbid_added
+        try:
+            self.assertEqual(
+                self.content.sensitive_batch(
+                    self.tmp, [big], [], self.base, red_lines=["*tracked_big.ini"], note=notes.append
+                ),
+                [(big, 0)],
+            )
+        finally:
+            self.content.added_lines = real_added
+        self.assertEqual(notes, [], "已跟踪红线短路后不应有截断 note")
+
+        # * 跨 / 且大小写敏感, 非红线路径照旧走普通扫描
+        for name in ("nested/config.yml.bak", "deep/secrets.env"):
+            path = self.tmp / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x = 1\n", encoding="utf-8")
+        (self.tmp / "CONFIG.YML").write_text("x = 1\n", encoding="utf-8")
+        self.assertEqual(
+            self.content.sensitive_batch(
+                self.tmp, [], ["nested/config.yml.bak", "deep/secrets.env", "CONFIG.YML"], self.base,
+                red_lines=["*config.yml*", "*secrets.env"],
+            ),
+            [("deep/secrets.env", 0), ("nested/config.yml.bak", 0)],
+        )
+
+    def test_red_lines_wiring_in_gate_and_dispatch(self):
+        # F22: check_review_trace.sensitive_hit 与 review_dispatch._sensitive_hits 把 red_lines 传给 sensitive_batch
+        limit = self.content.SENSITIVE_SCAN_BYTE_LIMIT
+        rel = "wired_big.ini"
+        (self.tmp / rel).write_bytes(b"a" * (limit + 1024))
+        rules = ["*wired_big.ini"]
+        trace = _load_trace()
+        notes: list[str] = []
+        self.assertEqual(
+            trace.sensitive_hit(self.tmp, self.base, [], [rel], rules, note=notes.append),
+            [rel],
+        )
+        self.assertEqual(notes, [], "闸门传 red_lines 后红线路径不应再触发全文截断 note")
+        notes.clear()
+        self.assertEqual(trace.sensitive_hit(self.tmp, self.base, [], [rel], [], note=notes.append), [])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("敏感面扫描截断", notes[0])
+
+        dispatch = _load_dispatch()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            sensitive, red = dispatch._sensitive_hits(self.tmp, self.base, [rel], {rel}, rules)
+        self.assertEqual(sensitive, [f"{rel} (路径标记)"])
+        self.assertEqual(red, [f"{rel} (红线 {rules[0]})"])
+        self.assertNotIn("敏感面扫描截断", buf.getvalue())
+
+
+def _load_dispatch():
+    """按路径加载 review_dispatch.py(非包): 读取 PRINT_LIMIT 等模块常量。"""
+    spec = importlib.util.spec_from_file_location("review_dispatch_under_test", DISPATCH_SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class DispatchFileListTest(_DispatchFixture):
+    """F-18(计划 26-12-28-0236 §04 波次 3): 全量清单落盘 r<N>/inbox/files.txt, PRINT_LIMIT 只管摘要。"""
+    def test_full_list_landed_with_over_ten_files(self):
+        for idx in range(1, 16):
+            (self.root / "src" / f"extra_{idx:02d}.py").write_text(f"v_{idx} = {idx}\n", encoding="utf-8")
+        proc = self.dispatch("--no-fmt", "--faces", "正确性")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        inbox = self.batch / "r1" / "inbox"
+        full = inbox / "files.txt"
+        self.assertTrue(full.is_file(), "全量清单未落盘")
+        listed = [line for line in full.read_text(encoding="utf-8").splitlines() if line.strip()]
+        self.assertEqual(len(listed), 17, listed)
+        self.assertIn("src/app.py", listed)
+        self.assertIn("src/scratch.py", listed)
+        self.assertIn("src/extra_15.py", listed)
+        text = (self.control / "dispatch.md").read_text(encoding="utf-8")
+        section = text.split("## 可评文件清单", 1)[1].split("## 阅读范围", 1)[0]
+        self.assertIn(full.as_posix(), section)
+        bullets = [line for line in section.splitlines() if line.startswith("- ") and "files.txt" not in line]
+        self.assertEqual(len(bullets), _load_dispatch().PRINT_LIMIT + 1, bullets)  # 10 条 + "... 共 17 项"
+        self.assertIn(f"... 共 {len(listed)} 项", section)
+        self.assertEqual(self.verify("post", "--control-manifest", self.anchor(proc)).returncode, 0)
+
+    def test_full_list_small_batch(self):
+        proc = self.dispatch("--no-fmt", "--faces", "正确性")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        full = self.batch / "r1" / "inbox" / "files.txt"
+        self.assertEqual(
+            [line for line in full.read_text(encoding="utf-8").splitlines() if line.strip()],
+            ["src/app.py", "src/scratch.py"],
+        )
+        self.assertIn(full.as_posix(), (self.control / "dispatch.md").read_text(encoding="utf-8"))
+
+
+class IngestMixedRoundGuardTest(HandoffFindingsTest):
+    """F-19(计划 26-12-28-0236 §04 波次 3): ingest 逐文件推断轮次, 混轮拒收并提示分轮交件。"""
+    def test_mixed_round_files_rejected_and_single_round_accepted(self):
+        ledger = {
+            "anchor": self.ANCHOR,
+            "base_hash": "abc123abc123",
+            "runs": {
+                "r1": {"kind": "review", "faces": ["正确性"], "void": False, "verify": {"post": "pass"}},
+                "r2": {"kind": "rereview", "faces": ["安全"], "void": False, "verify": {"post": "pass"}},
+            },
+            "findings": [],
+        }
+        self.ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        self.ledger_path.write_text(json.dumps(ledger, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        f1 = self._write_inbox(1, "正确性", [self._finding(claim="R1 发现")])
+        f2 = self._write_inbox(2, "安全", [])
+
+        mixed = self._handoff("ingest", "--file", str(f1), "--file", str(f2))
+        self.assertEqual(mixed.returncode, 2, mixed.stdout + mixed.stderr)
+        self.assertIn("混轮", mixed.stdout + mixed.stderr)
+        self.assertIn("分轮交件", mixed.stdout + mixed.stderr)
+        self.assertEqual(json.loads(self.ledger_path.read_text(encoding="utf-8"))["findings"], [])
+
+        only_r2 = self._handoff("ingest", "--file", str(f2))
+        self.assertEqual(only_r2.returncode, 0, only_r2.stdout + only_r2.stderr)
+        self.assertIn("轮次: r2 (来源: --file 路径)", only_r2.stdout)
+
+        only_r1 = self._handoff("ingest", "--file", str(f1))
+        self.assertEqual(only_r1.returncode, 0, only_r1.stdout + only_r1.stderr)
+        self.assertIn("轮次: r1 (来源: --file 路径)", only_r1.stdout)
+        saved = json.loads(self.ledger_path.read_text(encoding="utf-8"))["findings"]
+        self.assertEqual([(f["run"], f["face"]) for f in saved], [("r1", "正确性")])
+
+    def test_inbox_mixed_with_out_of_round_rejected_and_outside_falls_back(self):
+        # F-10: r1/inbox 文件与轮外文件混传 rc=2 拒收、台账零写入; 全轮外路径回落台账当前轮
+        ledger = {
+            "anchor": self.ANCHOR,
+            "base_hash": "abc123abc123",
+            "runs": {
+                "r1": {"kind": "review", "faces": ["正确性"], "void": False, "verify": {"post": "pass"}},
+                "r2": {"kind": "rereview", "faces": ["安全"], "void": False, "verify": {"post": "pass"}},
+            },
+            "findings": [],
+        }
+        self._write_ledger(ledger)
+        before = self.ledger_path.read_bytes()
+        f1 = self._write_inbox(1, "正确性", [self._finding(claim="R1 发现")])
+        outside = self.root / "outside-findings.json"
+        outside.write_text(json.dumps([self._finding(claim="轮外发现")], ensure_ascii=False), encoding="utf-8")
+
+        mixed = self._handoff("ingest", "--file", str(f1), "--file", str(outside))
+        self.assertEqual(mixed.returncode, 2, mixed.stdout + mixed.stderr)
+        self.assertIn("混轮", mixed.stdout + mixed.stderr)
+        self.assertIn("分轮交件", mixed.stdout + mixed.stderr)
+        self.assertEqual(self.ledger_path.read_bytes(), before, "拒收不得改写台账字节")
+
+        only_outside = self._handoff("ingest", "--file", str(outside))
+        self.assertEqual(only_outside.returncode, 0, only_outside.stdout + only_outside.stderr)
+        self.assertIn("轮次: r2 (来源: 台账当前轮)", only_outside.stdout)
+        self.assertEqual([f["run"] for f in self._ledger()["findings"]], ["r2"])
+
+    def test_same_round_three_faces_together_accepted(self):
+        # F25: 同一轮 r<N>/inbox 下三个面一起 --file 交件, found_runs 去重后全部按该轮入账
+        self._write_ledger({
+            "anchor": self.ANCHOR,
+            "base_hash": "abc123abc123",
+            "runs": {
+                "r1": {"kind": "review", "faces": ["正确性"], "void": False, "verify": {"post": "pass"}},
+            },
+            "findings": [],
+        })
+        faces = ["正确性", "安全", "测试缺口"]
+        lines = [(2, "line two"), (3, "line three"), (4, "line four")]
+        files = [
+            self._write_inbox(1, face, [self._finding(
+                quote=quote, line=no, claim=f"{face} 发现", fix=f"{face} 修法"
+            )])
+            for face, (no, quote) in zip(faces, lines)
+        ]
+        proc = self._handoff("ingest", *[arg for p in files for arg in ("--file", str(p))])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("轮次: r1 (来源: --file 路径)", proc.stdout)
+        saved = self._ledger()
+        self.assertEqual(len(saved["findings"]), 3)
+        self.assertEqual([f["run"] for f in saved["findings"]], ["r1"] * 3)
+        self.assertEqual(sorted(f["face"] for f in saved["findings"]), sorted(faces))
+        self.assertEqual(saved["runs"]["r1"]["faces"], faces)
+        counted = self._handoff("counts")
+        self.assertEqual(counted.returncode, 0, counted.stdout + counted.stderr)
+        self.assertIn("修 3 / 入池 0 / 检 3/3 / 轮 1", counted.stdout)
 
 
 if __name__ == "__main__":

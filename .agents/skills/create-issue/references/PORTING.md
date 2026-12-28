@@ -9,6 +9,11 @@
 | 可选守卫 | 认领链守卫 `gen_doc_map --check`(认领后必须回填 `doc-refs` 反向声明; 显式挂载走 `kb.docmap`, 勿默认移植 —— runbook「可选守卫」清单第二条) |
 | 其它 | 随整套 memory bank 走(2026-11-07 D2 拍板, 本 skill 不单飞); 判定"该不该修"的搭档 = scope-guard skill; issue 出生同步建独立 task(key=slug, issues=[自己], verify 占位, steps_provisional true) 并保持 `Open`, 共享只由 plan --issues/--task-key 显式认领, 首步启动才机器派生 `In Progress`, 无需 agent 认领 |
 
+## 需要哪些别的单元 (单拷即可复现)
+
+- **通用单元**: memory-bank skill(建件/翻状态/认领链的机械面) + commands 引擎。本目录零脚本零配置, 拷走即得。
+- **项目侧工具(不随本单元移植)**: 无 —— issues 池与任务档案随目标项目 KB 骨架走。
+
 - **新项目绿地**: 随 runbook 清单表 #1 一并带走, 无独立动作; 首条 issue 用 `kb.new issue` 冒烟。
 - **开发中途存量(重点)**: 项目已有 issues 目录则原样沿用(查重靠时间戳 slug 与 grep, 无索引可重建), 只需把建件/翻状态 task id 挂进 kb 包 —— 细节见 SKILL.md「低频扩展」节与 runbook。
 

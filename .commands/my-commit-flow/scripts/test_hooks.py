@@ -13,6 +13,9 @@
 - test_hook_when_table                           _hook_when 表驱动: always / git_config / path_exists / 未知
 - test_expand_hook_cmd_table                     _expand_hook_cmd 表驱动: 五类占位符 / shlex 失败 /
                                                  <python> 按宿主 shell 转义(Windows 双引号 / POSIX shlex.quote)
+- test_quote_python_three_way_parity             F-15 / F6: 闸门展开器与同步钩子 _quote_python 同口径
+                                                 (Windows 双引号 / POSIX shlex.quote / 含双引号即拒 /
+                                                  空格+元字符仅一层引号, 与 _config._quote 防重引号一致)
 - test_post_non_silent_hook_failure_prints_red_line  post 阶段非 silent 钩子非零: 同步出红结论行且输出可见
 - test_post_non_silent_hook_timeout_prints_red_line  post 阶段非 silent 钩子超时: 同步出红结论行不吞异常
 - test_hook_cfg_fallback_to_own_package             F24: 无 pack 环境变量 / 无配置目录 / 空 hooks 配置均回落本包 4 条
@@ -190,6 +193,36 @@ def test_expand_hook_cmd_table(tmp_path, monkeypatch):
     assert sync_mod._expand_hook_cmd("<python> -c ok", root) == [weird, "-c", "ok"]
     monkeypatch.setattr(sync_mod.sys, "executable", '/opt/p"y/python.exe')
     assert sync_mod._expand_hook_cmd("<python> -c ok", root) == []
+
+
+def test_quote_python_three_way_parity(monkeypatch):
+    """F-15: 闸门展开器 _pipeline._quote_python 与同步钩子 sync._quote_python 同口径。"""
+    import subprocess
+    from _pipeline import _quote_python as pipe_quote
+    import _pipeline as pipeline_mod
+
+    cases = [
+        "/opt/bin/python.exe",
+        "/opt/my py;echo pwned/$bin/python.exe",
+        # F6: 空格+元字符已被 list2cmdline 加引号, 不得再补第二层双引号
+        "/opt/my py&echo/bin/python.exe",
+    ]
+    for exe in cases:
+        for host in ("nt", "posix"):
+            monkeypatch.setattr(pipeline_mod.os, "name", host)
+            monkeypatch.setattr(sync_mod.os, "name", host)
+            if host == "posix":
+                want = shlex.quote(exe)
+            else:
+                want = subprocess.list2cmdline([exe])
+                if not (want.startswith('"') and want.endswith('"')) and any(ch in want for ch in "&|<>^"):
+                    want = f'"{want}"'
+            assert pipe_quote(exe) == want
+            assert sync_mod._quote_python(exe) == want
+    for fn in (pipe_quote, sync_mod._quote_python):
+        for bad in ('/opt/p"y/python.exe', "/opt/p%y/python.exe", "/opt/p!y/python.exe"):
+            with pytest.raises((ValueError, RuntimeError)):
+                fn(bad)
 
 
 def test_post_non_silent_hook_failure_prints_red_line(tmp_path, monkeypatch, capsys):

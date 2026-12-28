@@ -580,7 +580,7 @@
       if (!n) return;
       var t = tipEl();
       t.innerHTML = "<b>" + esc(trunc(n.title, 60)) + "</b><div class=\"p\">" + esc(n.link || "") + "</div>" +
-        '<div class="m">' + (FORM_CN[n.form] || n.form) + (n.status ? " \u00b7 " + esc(n.status) : "") +
+        '<div class="m">' + esc(FORM_CN[n.form] || n.form) + (n.status ? " \u00b7 " + esc(n.status) : "") +
         (n.topic ? ' \u00b7 <span class="mono">' + esc(n.topic) + "</span>" : "") + " \u00b7 度 " + (n.deg || 0) + "</div>";
       t.style.left = Math.max(8, Math.min(ev.clientX + 14, window.innerWidth - 300)) + "px";
       t.style.top = Math.max(8, Math.min(ev.clientY + 12, window.innerHeight - 90)) + "px";

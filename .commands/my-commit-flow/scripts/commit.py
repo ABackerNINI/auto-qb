@@ -21,7 +21,8 @@
   0. 提交信息机检(msg_check.py: 硬拦/自动修/警告三态, 计划 26-11-06-0124) —— 在闸门前拦: 消息修复是
      秒级动作; 自动修仅骨架位(BOM/承接空格/空行)且逐行留痕, 正文零代改; 逃生走 msg_check_allow
   1. 闸门(auto = true 真跑, 全过即静默; 失败给闸门名 + 末 20 行) —— 按本地改动清单
-  2. 暂存计划: 缺省 = changed_files() 全量; 红线拦; 拒 -A / . / *(逐路径纪律)
+  2. 暂存计划: 缺省 = changed_files() 全量; 红线拦(检查面 = 已暂存 + 本轮传入, 排除删除形态,
+     F-14 / F-19); 拒 -A / . / *(逐路径纪律)
   3. 逐路径 add —— 工作区已不存在的路径: 在索引里走 `rm --cached`, 都不在(已暂存的删除)则无事可做
      (修 issue 26-09-28-0128: 逐路径 add 撞「已暂存删除」的 pathspec 落空); 子集提交另打一行提示:
      未参与 add 的改动按索引状态分组(已暂存的仍随整索引进本笔 / 未暂存的不进本笔) —— git commit
@@ -206,15 +207,34 @@ def message_matches_head(msg_file: Path) -> bool:
     return content.strip() == head
 
 
+def deleted_paths() -> set[str]:
+    """porcelain 状态里的删除路径(索引已删 `D ` / 工作区已删 ` D`), 供红线面排除「移除红线文件」(F19)。"""
+    deleted: set[str] = set()
+    for line in git("-c", "core.quotepath=off", "status", "--porcelain", "-uall").splitlines():
+        if len(line) < 4:
+            continue
+        xy = line[:2]
+        if xy[0] == "D" or xy == " D":
+            path = line[3:].strip()
+            if " -> " in path:
+                path = path.split(" -> ")[-1].strip()
+            if path:
+                deleted.add(path)
+    return deleted
+
+
 def resolve_stage_plan(paths: list[str], red_lines: list[str], staged: list[str],
-                       unstaged: list[str]) -> tuple[list[str], list[str], str | None]:
+                       unstaged: list[str], deleted: set[str] | None = None) -> tuple[list[str], list[str], str | None]:
     """算暂存计划, 返回 (to_stage, omitted, refuse); refuse 非 None 即拒绝执行。
 
     paths 为空 → 全量改动(权威单点 changed_files); 传路径 → 子集, omitted = 未传给脚本的其余改动
     (去重 —— MM 文件同时在 staged / unstaged 两份清单里, 不去重计数与示例会翻倍)。
     omitted 与「是否进了本笔」的关系由 omitted_note 按索引状态分组说明 —— 子集只限制 add 清单,
-    git commit 提交的是整个索引(issue 26-10-16-1523)。红线按 glob 口径匹配(2026-11-17 S4:
-    与 hit() 同源 fnmatch, 大小写敏感, 旧子串口径退役 —— 条目写法见 config.md 匹配语义节)。
+    git commit 提交的是整个索引(issue 26-10-16-1523)。因此红线检查面 = 「已暂存 + 本轮传入」
+    (F-14: 只查 paths 会放过已暂存的红线文件), 但排除删除形态(F19: 从仓库移除红线文件是合法提交),
+    命中即拒并提示先把红线文件移出索引。
+    红线按 glob 口径匹配(2026-11-17 S4: 与 hit() 同源 fnmatch, 大小写敏感, 旧子串口径退役;
+    条目写法见 config.md 匹配语义节)。
     """
     bulk = [p for p in paths if p in BULK]
     if bulk:
@@ -228,9 +248,15 @@ def resolve_stage_plan(paths: list[str], red_lines: list[str], staged: list[str]
         omitted = []
     if not to_stage:
         return [], [], "没有可提交的改动 —— 工作区与索引都干净"
-    red = hit(to_stage, red_lines)  # glob 口径单点在 _pipeline.hit(与闸门/预警三面同源)
+    deleted = set(deleted or ())
+    red_surface = [p for p in dict.fromkeys(staged + to_stage) if p not in deleted]
+    red = hit(red_surface, red_lines)  # glob 口径单点在 _pipeline.hit(与闸门/预警三面同源)
     if red:
-        return [], [], f"红线文件不得提交: {' '.join(red)} —— 移出提交范围后重跑(见 AGENTS.md「红线」节)"
+        return [], [], (
+            f"红线文件不得提交: {' '.join(red)} - 已暂存的红线文件(新增/修改)会随整索引落库, "
+            "请先把红线文件移出索引(git rm --cached <文件>)再重跑; "
+            "若要从仓库移除红线文件, 用 git rm 以删除形态暂存后重跑(见 AGENTS.md「红线」节)"
+        )
     return to_stage, omitted, None
 
 
@@ -505,7 +531,9 @@ def main(argv: list[str] | None = None) -> int:
     if overflow:
         emit(steps, f"提交失败: {overflow}")
         return 1
-    to_stage, omitted, refuse = resolve_stage_plan(args.paths, cfg["red_lines"], staged, unstaged)
+    to_stage, omitted, refuse = resolve_stage_plan(
+        args.paths, cfg["red_lines"], staged, unstaged, deleted_paths()
+    )
     if refuse:
         # 树净时别把"已提交、只差推送"读成"改动没落笔" —— 按远端真值补一句分流(2026-10-17, 见 clean_tree_route)
         line = refuse if (staged or unstaged) else f"{refuse}{clean_tree_route(cfg)}"

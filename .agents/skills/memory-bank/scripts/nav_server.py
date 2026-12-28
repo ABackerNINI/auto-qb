@@ -66,6 +66,20 @@ STATIC_LINK_PREFIX = "../../memory-bank/"  # 静态件指向 memory-bank 原文�
 STATIC_LINK_JS = '"%s"' % STATIC_LINK_PREFIX
 DATA_TOKEN = "__DATA__"  # 壳内数据注入位 (S2 的壳以同款 token 预留)
 
+
+def safe_json(obj) -> str:
+    """JSON 序列化并转义 `< > &` (F-23): 静态导出的内联 <script> 里不能出现 `</script>` 逃逸。
+
+    `\\u003c` / `\\u003e` / `\\u0026` 是合法 JSON 字符串转义, json.loads 与 JS 解析都还原原值;
+    服务模式的 application/json 响应用同一函数, 保证两条出口口径一致。
+    """
+    return (
+        json.dumps(obj, ensure_ascii=False)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+    )
+
 # ---- 仅快进拉取 (前端顶栏「拉取」按钮 → POST /api/pull) ----
 PULL_PATH = "/api/pull"
 PULL_HEADER = "X-Nav-Action"  # CSRF 护栏: 跨站 fetch 带自定义头会先发 OPTIONS 预检, 本服务不答
@@ -550,7 +564,7 @@ class NavHandler(BaseHTTPRequestHandler):
         self._send_bytes(code, text.encode("utf-8"), "text/plain; charset=utf-8")
 
     def _send_json(self, code: int, obj: dict) -> None:
-        self._send_bytes(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+        self._send_bytes(code, safe_json(obj).encode("utf-8"), "application/json; charset=utf-8")
 
     def _send_shell(self) -> None:
         try:
@@ -578,7 +592,7 @@ class NavHandler(BaseHTTPRequestHandler):
         except OSError as exc:
             self._send_text(500, "collect_nav failed: %s" % exc)
             return
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        body = safe_json(data).encode("utf-8")
         self._send_bytes(200, body, "application/json; charset=utf-8")
 
     def _send_mb_file(self, raw: str) -> None:
@@ -627,7 +641,7 @@ def gen_static(mb: Path, shell_path: Path, out_dir: Path) -> int:
     3. `<script src="nav_graph.js">` -> 该文件的**内联内容** (静态件必须单文件, file:// 拉不到同级 js)。
     """
     html, is_real = _read_shell(shell_path)
-    payload = json.dumps(nav_data.collect_nav(mb), ensure_ascii=False)
+    payload = safe_json(nav_data.collect_nav(mb))
     if DATA_TOKEN not in html:
         sys.stderr.write("[nav] shell has no %s token, data not injected\n" % DATA_TOKEN)
         return 1
@@ -649,7 +663,7 @@ def gen_static(mb: Path, shell_path: Path, out_dir: Path) -> int:
         # Windows 跨盘 (D: 盘导出到 C: 盘仓库): 相对路径算不出来 —— 退绝对 file:// 前缀, 链接仍然能开
         prefix = mb.resolve().as_uri().rstrip("/") + "/"
     if STATIC_LINK_JS in html:
-        html = html.replace(STATIC_LINK_JS, json.dumps(prefix))
+        html = html.replace(STATIC_LINK_JS, safe_json(prefix))
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / "nav_page.html"

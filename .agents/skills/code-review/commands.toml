@@ -1,3 +1,9 @@
+# 依赖声明（4a，单拷即可复现；不设集中总表）:
+#   需要其它通用单元: commands 引擎 + my-commit-flow 包（pack 前置 sync/ship.gate、
+#     Review trailer 闸门）+ memory-bank KB（收尾回写与坑档）；存量评审另需本目录 lane.toml。
+#   项目侧工具（不随本单元移植）: 目标项目自己的红线面（本仓实例 config.yml / auto-qb-data/）、
+#     评审批次矩阵与 dev.fmt 格式化入口；产出指针 `kb.pit show <id>` 移植后仅作出处。
+
 [pack]
 name      = "review"
 when      = "收口评审：开轮 / 收轮两主命令，其余为单步排障（code-review skill 的机械面）"

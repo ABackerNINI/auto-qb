@@ -13,6 +13,7 @@
 - test_clean_tree_reports_nothing_to_run           树净 → rc 0 + 一行「树净, 无闸门可跑」, 不碰闸门
 - test_config_stop_fails_fast                      配置体检 STOP(未知键) → 失败一行 rc 1, 不跑闸门
 - test_red_lines_warn_only_gates_still_run         红线命中 → 只打 WARN 行, 闸门照跑(拍板 D6)
+- test_red_lines_warn_mentions_index_removal       F-14 口径对齐: 红线 WARN 提示已暂存先移出索引
 - test_red_line_glob_hits_nested_and_suffixed_paths  红线 glob 口径(2026-11-17 S4): *config.yml*/
                                                    *auto-qb-data/* 仍命中嵌套/带后缀形态(覆盖不缩, R-1)
 - test_warn_lines_note_only_gates_still_run        warn_lines 半边独立钉住: 「人工确认项」打行分支
@@ -186,6 +187,16 @@ def test_red_lines_warn_only_gates_still_run(repo, monkeypatch, capsys):
     assert ok and "闸门全绿" in line
     assert "WARN: 红线命中" in out and "config.yml" in out  # 只提示(拍板 D6)
     assert spy.calls and "src/a.py" in spy.calls[0][1]["changed"]  # 闸门照跑
+
+
+def test_red_lines_warn_mentions_index_removal(repo, monkeypatch, capsys):
+    """F-14 口径: 红线只提示不拦, 但提示要指向「已暂存先移出索引」。"""
+    _patch_changed(monkeypatch, staged=["config.yml"])
+    _patch_cfg(monkeypatch)
+    monkeypatch.setattr(gate_mod, "run_gates", _GateSpy(ran=0))
+    assert gate_mod.run_gate_prerun([])[0]
+    out = capsys.readouterr().out
+    assert "WARN: 红线命中" in out and "移出索引" in out
 
 
 def test_red_line_glob_hits_nested_and_suffixed_paths(repo, monkeypatch, capsys):

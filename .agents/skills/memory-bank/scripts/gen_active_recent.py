@@ -502,7 +502,7 @@ def main() -> int:
         return 0
 
     events = collect_timeline(mb, root, slice_dir, slice_rows=rows)
-    print(render_timeline(events, args.stale_days, datetime.now()))
+    print(render_timeline(events, args.stale_days, timekit.now()))
     for p in problems:
         sys.stderr.write(f"[warn] {p}\n")
     return 0

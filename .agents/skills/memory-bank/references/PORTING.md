@@ -78,6 +78,24 @@
   机制单点 `_common.load_project_config`); 运行必需数据(如 lane 批次矩阵)缺失 → 引导性报错。
   细则以代码单点为准, 本文件不复制。
 
+## 依赖声明索引 (4a: 只做索引与链接, 不设总表)
+
+每个通用单元在自己的 `commands.toml` 头注或 `PORTING.md` 写明「需要哪些别的单元」并标出项目侧工具; 单拷即可复现, 本节不做第二份依赖表:
+
+- [commands 引擎](../../commands/commands.toml) · [PORTING](../../commands/references/PORTING.md)
+- [memory-bank](../../memory-bank/commands.toml) · 本件「第三方依赖与钉版」节
+- [code-review](../../code-review/commands.toml) · [PORTING](../../code-review/references/PORTING.md)
+- [release](../../release/commands.toml) · [PORTING](../../release/references/PORTING.md)
+- [ui-design](../../ui-design/commands.toml)
+- [deps-upgrade](../../deps-upgrade/references/PORTING.md)
+- [create-issue](../../create-issue/references/PORTING.md)
+- [scope-guard](../../scope-guard/references/PORTING.md)
+- [mutation-testing](../../mutation-testing/references/PORTING.md)
+- 自持包(自带自持性守卫, 不引入其它通用单元): [my-commit-flow](../../../../.commands/my-commit-flow/config.toml) · [host](../../../../.commands/host/config.toml) · [skills](../../../../.commands/skills/config.toml)
+
+**F-05**: 通用代码里的 `kb.pit show <id>` 是源仓出处指针, 移植后仅作出处(不做类目映射或 id 重编)。
+**F-21**: Node 契约由目标项目自定(源仓 CI 用 `lts/*`、测试床用 `NODE_MAJOR=22`, 不进本计划)。
+
 ## 双场景指导 (D20 —— 重点存量)
 
 ### 场景 A: 新项目绿地 (从零起步)

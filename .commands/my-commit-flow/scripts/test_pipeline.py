@@ -23,6 +23,17 @@ classify_merge_probe)随检查表一起删除 —— 同步行分类改由 test_
                                大小写敏感(不随宿主归一) / 空串哨兵匹配零 + gates_for 空清单仍命中
 - ExpandTest                   占位符五类(含 <python> = 当前解释器) + 展开失败 + each_limit + 空格引号
                                + <python> 按宿主 shell 转义(Windows 双引号 / POSIX shlex.quote, 元字符不逃逸, F2)
+                               + F-15: _quote 等价 list2cmdline / shlex.quote, 展开后未引用元字符
+                                 (& | ^ % ! ") 即 ExpandError STOP, 不交 shell 解释
+                               + F3/F6/F7: test_quote_space_and_meta_single_layer_parity(空格+&|^<>
+                                 同现仅一层引号, 与引擎 _config._quote parity) /
+                                 test_unquoted_meta_stops_posix_dollar_backtick_and_wrapped_single_quote
+                                 (POSIX 双引号内 $ / 反引号与 shlex.quote 串被双引号包围均 STOP) /
+                                 test_space_and_meta_argv_arrives_verbatim(expand_run / task_commands
+                                 经真实 shell 的 argv 原样到达)
+                               + F16/F17/F18/F24 红绿守卫: Windows 双引号内 % / ! STOP(引擎与闸门同口径) /
+                                 session.token 红线通配覆盖备份副本 / POSIX shlex.quote 三段式转义放行 /
+                                 <root> 与 <skill-dir:> 含空格&|^ 单层引用放行、含 % ExpandError
                                + 复跑扩面只喂 <changed:>(changed_extra 去重保序 / <each:> 不读)
                                + 长度守卫(<changed:> 超预算分片不丢件 / 分片后仍超限 ExpandError /
                                  shard=false 聚合闸门不分片, 超限 STOP)
@@ -75,6 +86,7 @@ import builtins
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys
@@ -300,6 +312,238 @@ class ExpandTest(unittest.TestCase):
     def test_quotes_paths_with_spaces(self) -> None:
         cmds, _ = _pipeline.expand_run("yapf -i <changed:*.py>", ctx(self.root, ["src/a b.py"]))
         self.assertEqual(cmds, ['yapf -i "src/a b.py"'])
+
+    def test_quote_matches_host_shell_convention(self) -> None:
+        """F-15: _quote 等价 list2cmdline(元字符补双引号) / shlex.quote, 无法安全引用即 STOP。"""
+        import shlex
+        import subprocess
+        from unittest import mock
+
+        with mock.patch.object(_pipeline.os, "name", "nt"):
+            self.assertEqual(_pipeline._quote("src/a b.py"), subprocess.list2cmdline(["src/a b.py"]))
+            self.assertEqual(_pipeline._quote("src/a&b.py"), '"src/a&b.py"')
+            self.assertEqual(_pipeline._quote("src/a^b.py"), '"src/a^b.py"')
+            for meta in ('%', '!', '"'):
+                with self.assertRaises(_pipeline.ExpandError):
+                    _pipeline._quote(f"src/a{meta}b.py")
+        with mock.patch.object(_pipeline.os, "name", "posix"):
+            self.assertEqual(_pipeline._quote("src/a b.py"), shlex.quote("src/a b.py"))
+            self.assertEqual(_pipeline._quote("src/a&b.py"), shlex.quote("src/a&b.py"))
+            for meta in ('%', '!', '"'):
+                with self.assertRaises(_pipeline.ExpandError):
+                    _pipeline._quote(f"src/a{meta}b.py")
+
+    @staticmethod
+    def _engine_config():
+        """只读加载引擎 _config.py 做口径对照(不注入 sys.path, 不改任何引擎文件)。"""
+        path = Path(__file__).resolve().parents[3] / ".agents" / "skills" / "commands" / "scripts" / "_config.py"
+        spec = importlib.util.spec_from_file_location("_engine_config_probe", path)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        # dataclasses + `from __future__ import annotations` 在类创建期查 sys.modules[cls.__module__]
+        sys.modules[spec.name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        finally:
+            sys.modules.pop(spec.name, None)
+        return mod
+
+    def test_quote_space_and_meta_single_layer_parity(self) -> None:
+        """F6/F7 红绿: 空格+&|^<> 同现时两处 _quote 都只加一层引号, _unquoted_meta 放行。"""
+        import shlex
+        import subprocess
+        from unittest import mock
+
+        cfg = self._engine_config()
+        for meta in "&|^<>":
+            path = f"src/a{meta}b c.py"
+            with mock.patch.object(_pipeline.os, "name", "nt"):
+                want = subprocess.list2cmdline([path])
+                self.assertEqual(want, f'"{path}"', f"list2cmdline 应已加一层引号: {meta}")
+                for fn in (_pipeline._quote, cfg._quote):
+                    got = fn(path)
+                    self.assertEqual(got, want, f"nt {meta}")
+                    self.assertEqual(got.count('"'), 2, f"nt 仅一层引号: {got}")
+                self.assertIsNone(_pipeline._unquoted_meta(_pipeline._quote(path)))
+            with mock.patch.object(_pipeline.os, "name", "posix"):
+                want = shlex.quote(path)
+                self.assertEqual(want, f"'{path}'", f"shlex.quote 应加一层单引号: {meta}")
+                for fn in (_pipeline._quote, cfg._quote):
+                    got = fn(path)
+                    self.assertEqual(got, want, f"posix {meta}")
+                    self.assertEqual(got.count("'"), 2, f"posix 仅一层引号: {got}")
+                self.assertIsNone(_pipeline._unquoted_meta(_pipeline._quote(path)))
+
+    def test_unquoted_meta_stops_posix_dollar_backtick_and_wrapped_single_quote(self) -> None:
+        """F3 红绿: POSIX 双引号内 $ / 反引号仍会命令替换; shlex.quote 串被双引号包围污染 argv, 均 STOP。"""
+        from unittest import mock
+
+        with mock.patch.object(_pipeline.os, "name", "posix"):
+            self.assertEqual(_pipeline._unquoted_meta('python -c "echo $HOME"'), "$")
+            self.assertEqual(_pipeline._unquoted_meta('python -c "echo `id`"'), "`")
+            self.assertIsNone(_pipeline._unquoted_meta("python -c 'echo $HOME `id`'"))
+            quoted = _pipeline._quote("src/a&b c.py")
+            self.assertEqual(quoted, "'src/a&b c.py'")
+            self.assertIsNone(_pipeline._unquoted_meta(quoted))
+            for tpl in ('python p.py "<changed:*.py>"', 'python p.py --files "<changed:*.py>"'):
+                with self.assertRaises(_pipeline.ExpandError):
+                    _pipeline.expand_run(tpl, ctx(self.root, ["src/a&b c.py"]))
+            cmds, skip = _pipeline.expand_run("python p.py <changed:*.py>", ctx(self.root, ["src/a&b c.py"]))
+            self.assertIsNone(skip)
+            self.assertEqual(cmds, ["python p.py 'src/a&b c.py'"])
+        with mock.patch.object(_pipeline.os, "name", "nt"):
+            self.assertIsNone(_pipeline._unquoted_meta('python p.py "src/a&b c.py"'))
+
+    def test_space_and_meta_argv_arrives_verbatim(self) -> None:
+        """F7 红绿: 空格+&|^<> 经 expand_run / task_commands 拼出的命令仅一层引号且 argv 原样到达。"""
+        cfg = self._engine_config()
+        probe = self.root / "argv_probe.py"
+        probe.write_text(
+            "import json, sys\n"
+            "from pathlib import Path\n"
+            "Path(sys.argv[1]).write_text(json.dumps(sys.argv[2:]), encoding='utf-8')\n",
+            encoding="utf-8",
+        )
+        marker = self.root / "argv.json"
+        one = _pipeline._quote(str(probe))
+        out_arg = _pipeline._quote(str(marker))
+        task = cfg.Task(id="probe", pack_path="probe", run=[f"<python> {one} {out_arg} <args>"])
+        for meta in "&|^<>":
+            path = f"src/a{meta}b c.py"
+            cmds, skip = _pipeline.expand_run(
+                f"<python> {one} {out_arg} <changed:*.py>", ctx(self.root, [path])
+            )
+            self.assertIsNone(skip)
+            engine_cmds = cfg.task_commands(task, self.root, [path])
+            self.assertEqual(len(engine_cmds), 1)
+            for cmd in (cmds[0], engine_cmds[0]):
+                self.assertNotIn(f'""{path}""', cmd, cmd)
+                self.assertNotIn(f"''{path}''", cmd, cmd)
+                marker.unlink(missing_ok=True)
+                proc = subprocess.run(cmd, cwd=self.root, shell=True, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, f"{cmd}: {proc.stderr}")
+                self.assertEqual(json.loads(marker.read_text(encoding="utf-8")), [path], cmd)
+        marker.unlink(missing_ok=True)
+
+    def test_expansion_stops_on_unquoted_shell_metachars(self) -> None:
+        """F-15 红绿: `& | ^` 正确引用后传递, `% ! "` 拒收, 未引用元字符即 STOP。"""
+        from unittest import mock
+
+        for meta in ('&', '|', '^'):
+            good = f"src/a{meta}b.py"
+            with mock.patch.object(_pipeline.os, "name", "nt"):
+                cmds, skip = _pipeline.expand_run("<python> <changed:*.py> --check", ctx(self.root, [good]))
+                self.assertIsNone(skip)
+                self.assertIn(f'"{good}"', cmds[0])
+            with mock.patch.object(_pipeline.os, "name", "posix"):
+                cmds, skip = _pipeline.expand_run("<python> <changed:*.py> --check", ctx(self.root, [good]))
+                self.assertIsNone(skip)
+                self.assertIn(f"'{good}'", cmds[0])
+        for meta, host in (('%', 'nt'), ('%', 'posix'),
+                           ('!', 'nt'), ('!', 'posix'), ('"', 'nt'), ('"', 'posix')):
+            bad = f"src/a{meta}b.py"
+            with mock.patch.object(_pipeline.os, "name", host):
+                with self.assertRaises(_pipeline.ExpandError) as raised:
+                    _pipeline.expand_run("<python> <changed:*.py> --check", ctx(self.root, [bad]))
+                self.assertIn("元字符", str(raised.exception))
+        # 模板里裸写的 shell 连接符同样 STOP(不被 <changed:> 引入也会被守卫拦下)
+        for host in ("nt", "posix"):
+            with mock.patch.object(_pipeline.os, "name", host):
+                with self.assertRaises(_pipeline.ExpandError):
+                    _pipeline.expand_run("<python> -c ok && echo pwned", ctx(self.root, []))
+
+    def test_f16_windows_double_quoted_percent_bang_stop(self) -> None:
+        """F16 红绿: Windows 双引号内 % / ! 仍会被环境变量 / 延迟展开解释, 闸门与引擎同口径 STOP。"""
+        from unittest import mock
+
+        cfg = self._engine_config()
+        for ch in ("%", "!"):
+            cmd = f'python p.py "a{ch}VAR{ch}b"'
+            with mock.patch.object(_pipeline.os, "name", "nt"):
+                self.assertEqual(_pipeline._unquoted_meta(cmd), ch)
+                with self.assertRaises(cfg.ConfigError):
+                    cfg.check_command(cmd)
+                with self.assertRaises(_pipeline.ExpandError):
+                    _pipeline.expand_run(cmd, ctx(self.root, []))
+        with mock.patch.object(_pipeline.os, "name", "nt"):
+            self.assertIsNone(_pipeline._unquoted_meta('python p.py "a&b c.py"'))
+            self.assertEqual(cfg.check_command('python p.py "a&b c.py"'), 'python p.py "a&b c.py"')
+
+    def test_f17_session_token_red_line_is_glob(self) -> None:
+        """F17 红绿: session.token 红线带通配, 覆盖备份与副本形态(不只精确命中裸路径)。"""
+        toml = Path(__file__).resolve().parents[1] / ".my-commit-flow.toml"
+        red = tomllib.loads(toml.read_text(encoding="utf-8"))["red_lines"]
+        self.assertIn("*session.token*", red)
+        paths = [
+            ".commands/host/session.token",
+            ".commands/host/session.token.bak",
+            "copy/.commands/host/session.token",
+            "src/notes.md",
+        ]
+        self.assertEqual(_pipeline.hit(paths, red), paths[:3])
+
+    def test_f18_posix_shlex_three_part_escape_passes(self) -> None:
+        """F18 红绿: POSIX 识别 shlex.quote 三段式转义并放行合法路径; 仅模板外层双引号包住 quoted 串才 STOP。"""
+        import shlex
+        from unittest import mock
+
+        cfg = self._engine_config()
+        tricky = "a'b c.py"
+        quoted = shlex.quote(tricky)
+        self.assertEqual(quoted, "'a'\"'\"'b c.py'")
+        with mock.patch.object(_pipeline.os, "name", "posix"):
+            self.assertIsNone(_pipeline._unquoted_meta(f"python p.py {quoted}"))
+            self.assertEqual(cfg.check_command(f"python p.py {quoted}"), f"python p.py {quoted}")
+            cmds, skip = _pipeline.expand_run("<python> <changed:*.py>", ctx(self.root, [tricky]))
+            self.assertIsNone(skip)
+            self.assertEqual(cmds, [f"{_pipeline._quote_python()} {quoted}"])
+            wrapped = f'python p.py "{quoted}"'
+            self.assertEqual(_pipeline._unquoted_meta(wrapped), "'")
+            with self.assertRaises(cfg.ConfigError):
+                cfg.check_command(wrapped)
+            with self.assertRaises(_pipeline.ExpandError):
+                _pipeline.expand_run('python p.py "<changed:*.py>"', ctx(self.root, [tricky]))
+
+    def test_f24_root_and_skill_dir_special_chars_red_green(self) -> None:
+        """F24 红绿: <root> / <skill-dir:> 含空格与 &|^ 时单层引用放行, 含 % 即 ExpandError。"""
+        import shlex
+        import subprocess
+        from pathlib import PurePosixPath
+        from unittest import mock
+
+        # Windows 文件系统禁 `|` / `<` / `>`, 真实目录用空格 + & + ^, 其余元字符用合成路径验
+        weird = self.root / "my root&^one"
+        skill = weird / ".agents" / "skills" / "memory-bank"
+        skill.mkdir(parents=True)
+        samples = (
+            ("python <root>/scripts/x.py", str(weird), "x.py"),
+            ("python <skill-dir:memory-bank>/scripts/gen.py", str(skill), "gen.py"),
+        )
+        for host, quote_fn in (("nt", lambda s: subprocess.list2cmdline([s])), ("posix", shlex.quote)):
+            with mock.patch.object(_pipeline.os, "name", host):
+                for tpl, path, script in samples:
+                    cmds, skip = _pipeline.expand_run(tpl, ctx(weird, []))
+                    self.assertIsNone(skip)
+                    self.assertEqual(cmds, [f"python {quote_fn(path)}/scripts/{script}"])
+                    self.assertIsNone(_pipeline._unquoted_meta(cmds[0]))
+        synth = "/tmp/my root&|^one"
+        synth_path = PurePosixPath(synth)
+        for host, quote_fn in (("nt", lambda s: subprocess.list2cmdline([s])), ("posix", shlex.quote)):
+            with mock.patch.object(_pipeline.os, "name", host), \
+                 mock.patch.object(_pipeline, "find_skill_dir", lambda name, root: synth_path):
+                for tpl, script in (("python <root>/scripts/x.py", "x.py"),
+                                    ("python <skill-dir:memory-bank>/scripts/gen.py", "gen.py")):
+                    cmds, skip = _pipeline.expand_run(tpl, ctx(synth_path, []))
+                    self.assertIsNone(skip)
+                    self.assertEqual(cmds, [f"python {quote_fn(synth)}/scripts/{script}"])
+                    self.assertIsNone(_pipeline._unquoted_meta(cmds[0]))
+        bad = self.root / "my root%one"
+        (bad / ".agents" / "skills" / "memory-bank").mkdir(parents=True)
+        for host in ("nt", "posix"):
+            with mock.patch.object(_pipeline.os, "name", host):
+                for tpl, _path, _script in samples:
+                    with self.assertRaises(_pipeline.ExpandError):
+                        _pipeline.expand_run(tpl, ctx(bad, []))
 
     def test_changed_extra_only_feeds_changed_placeholder(self) -> None:
         """复跑扩面(计划 26-11-09-0559 §04 S4-1)只喂 `<changed:>`: 远端合入的文件不产生本地 diff,

@@ -56,6 +56,8 @@ bigFileThreshold, 未跟踪清单另钉 excludesFile), 输出整形再加 --no-c
 
 from __future__ import annotations
 
+import codecs
+import fnmatch
 import hashlib
 import os
 import re
@@ -167,6 +169,7 @@ KEYSTORE_ONLY_EXTENSIONS = frozenset("pem p12 pfx jks keystore kdbx".split())
 _FILENAME_MARKS = ("dockerfile", "makefile", "cmakelists.txt", ".env")
 NON_CODE_PREFIXES = (SNAPSHOT_CACHE_PREFIX, ) + tuple(REVIEW_CFG.get("non_code_prefixes") or ())
 SENSITIVE_SCAN_BYTE_LIMIT = 8 * 1024 * 1024  # 未跟踪文件全文扫描的单文件上限: 超出只扫前段, 不整块进内存
+SCAN_CHUNK_BYTES = 64 * 1024  # 全文扫描的读块大小: 先按首块判编码, 再对解码文本切行(F-16)
 _HUNK_HEAD_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 # 单批评审建议上限(行): 依据是产出密度实验(发现数 ≈ 派发次数 × 5.6, 与批次大小无关; 切细发现多但每次
@@ -627,52 +630,115 @@ def added_lines(root: Path, base: str) -> dict[str, list[tuple[int, str]]]:
     return added
 
 
-def _decode_scan_bytes(raw: bytes) -> str:
-    """敏感面全文扫描的解码(2026-12-13 评审交回 minor): 探 BOM / NUL 再解码, 不再只按 UTF-8。
+def _nul_encoding_of(raw: bytes) -> str | None:
+    """按 NUL 分布判无 BOM 的 UTF-16 编码; 证据不足返回 None。
+
+    要求一侧 >=2 个 NUL 且另一侧 0 个, 避免把偶发含 NUL 的 UTF-8 文本误判成 UTF-16。
+    raw 的偶/奇下标须与文件绝对字节位置同奇偶(调用方保证, 跨块时补 carry)。
+    """
+    if len(raw) < 4 or b"\x00" not in raw:
+        return None
+    zeros_odd = sum(1 for i in range(1, len(raw), 2) if raw[i] == 0)
+    zeros_even = sum(1 for i in range(0, len(raw), 2) if raw[i] == 0)
+    if zeros_odd >= 2 and zeros_even == 0:
+        return "utf-16-le"
+    if zeros_even >= 2 and zeros_odd == 0:
+        return "utf-16-be"
+    return None
+
+
+def _encoding_of(raw: bytes) -> str:
+    """按 BOM 或 NUL 分布判编码, 先于切行(F-16, 计划 26-12-28-0236 §04 波次 3)。
 
     PowerShell 5.1 `Out-File` 默认写 UTF-16LE(带 FF FE BOM), UTF-16BE 带 FE FF, UTF-8 可带 EF BB BF;
-    无 BOM 的 UTF-16 按头 64 字节 NUL 分布判 LE(奇数位为 0)/BE(偶数位为 0), 要求 ≥2 个且另一侧 0 个,
-    避免把偶发含 NUL 的 UTF-8 文本误判成 UTF-16。这些文件旧实现按 UTF-8 解码后关键词读不出, 同时
-    untracked_batch 因含 NUL 当二进制计 0 行 —— 扫不出、0 行、无 trailer 静默放行。这里只管关键词
-    文本扫描; 行数实算口径(untracked_batch)刻意不动, 命中由路径词/关键词这一路给出。
+    无 BOM 的 UTF-16 按头 64 字节 NUL 分布判 LE(奇数位为 0)/BE(偶数位为 0)。
+    首 64 字节证据不足时暂判 utf-8, 后续块由 _untracked_sensitive_lines 复核(F1 波次 3 r1)。
     """
     if raw.startswith(b"\xff\xfe"):
-        return raw.decode("utf-16-le", "replace")
+        return "utf-16-le"
     if raw.startswith(b"\xfe\xff"):
-        return raw.decode("utf-16-be", "replace")
+        return "utf-16-be"
     if raw.startswith(b"\xef\xbb\xbf"):
-        return raw.decode("utf-8-sig", "replace")
-    head = raw[:64]
-    if len(head) >= 4 and b"\x00" in head:
-        zeros_odd = sum(1 for i in range(1, len(head), 2) if head[i] == 0)
-        zeros_even = sum(1 for i in range(0, len(head), 2) if head[i] == 0)
-        if zeros_odd >= 2 and zeros_even == 0:
-            return raw.decode("utf-16-le", "replace")
-        if zeros_even >= 2 and zeros_odd == 0:
-            return raw.decode("utf-16-be", "replace")
-    return raw.decode("utf-8", "replace")
+        return "utf-8-sig"
+    return _nul_encoding_of(raw[:64]) or "utf-8"
+
+
+def _decode_scan_bytes(raw: bytes) -> str:
+    """敏感面全文扫描的解码(2026-12-13 评审交回 minor, F-16 收归 _encoding_of)。"""
+    return raw.decode(_encoding_of(raw), "replace")
 
 
 def _untracked_sensitive_lines(path: Path, rel: str) -> tuple[list[int], str | None]:
     """未跟踪代码/配置文件的全文扫描 -> (命中行号, 提示行或 None)。
 
-    逐行流式, 单文件超过 SENSITIVE_SCAN_BYTE_LIMIT 只扫前段; 不可读按空结果 —— 两件事都不静默, 交调用方
-    决定打不打(闸门「通过即静默」不打, 派遣单照打), 单个坏文件不卡整道扫描。每行按 _decode_scan_bytes
-    探 BOM/NUL 解码: 流式按 0x0A 切行在 UTF-16LE 下块首恒对齐(偶数位), UTF-16BE 下 BOM 只在首行,
-    后续行按 NUL 分布判定, 两款都不会因 NUL 把关键词整段吞掉。
+    先按首块 BOM/NUL 判编码(_encoding_of), 再对增量解码后的文本切行 —— 不再按单字节 0x0A 切行:
+    UTF-16LE 代码单元低位恰为 0x0A 时旧实现会把一行劈成两行, 第 2 行起的敏感词行号漂到第 3 行(F-16)。
+    单文件超过 SENSITIVE_SCAN_BYTE_LIMIT 只扫前段; 不可读按空结果 —— 两件事都不静默, 交调用方决定
+    打不打(闸门「通过即静默」不打, 派遣单照打), 单个坏文件不卡整道扫描。
     """
     flat = "".join(ch if ch.isprintable() else " " for ch in rel)  # 路径进提示行前单行化, 堵输出行注入
     limit_mib = SENSITIVE_SCAN_BYTE_LIMIT // (1024 * 1024)
     try:
         with open(path, "rb") as fh:
+            head = fh.read(SCAN_CHUNK_BYTES)
+            head_len = len(head)
+            encoding = _encoding_of(head)
+            if encoding == "utf-8" and not head.startswith(b"\xef\xbb\xbf"):
+                # F1(波次 3 r1): 无 BOM 的 UTF-16 文件开头若全是中文, 首 64 字节可能无 NUL 证据而暂判 utf-8;
+                # 先复核首块余下字节, 再逐块复核 NUL 分布, 一旦切到 UTF-16 就回文件头重新增量解码,
+                # 避免后段敏感词全漏扫; 未切编码则回退文件指针到首块末尾, 保证后续扫描不丢块。
+                hint = _nul_encoding_of(head[64:])
+                if not hint:
+                    offset = head_len
+                    carry = head[-1:] if offset % 2 else b""
+                    while offset < SENSITIVE_SCAN_BYTE_LIMIT:
+                        chunk = fh.read(SCAN_CHUNK_BYTES)
+                        if not chunk:
+                            break
+                        sample = carry + chunk  # 保证 sample 下标奇偶与文件绝对字节位置一致
+                        hint = _nul_encoding_of(sample)
+                        if hint:
+                            break
+                        offset += len(chunk)
+                        carry = sample[-1:] if offset % 2 else b""
+                if hint:
+                    encoding = hint
+                    fh.seek(0)
+                    head = fh.read(SCAN_CHUNK_BYTES)
+                else:
+                    fh.seek(head_len)
+            decoder = codecs.getincrementaldecoder(encoding)("replace")
             hits: list[int] = []
             consumed = 0
-            for lineno, raw in enumerate(fh, 1):
-                consumed += len(raw)
-                if consumed > SENSITIVE_SCAN_BYTE_LIMIT:
-                    return hits, f"[note] 敏感面扫描截断: {flat}(> {limit_mib} MiB, 只扫前段)"
-                if SENSITIVE_LINE_RE.search(_decode_scan_bytes(raw)):
-                    hits.append(lineno)
+            lineno = 0
+            pending = ""
+            data = head
+            truncated = False
+            while data:
+                room = SENSITIVE_SCAN_BYTE_LIMIT - consumed
+                if len(data) > room:
+                    data = data[:room]
+                    truncated = True
+                consumed += len(data)
+                buf = pending + decoder.decode(data)
+                pieces = buf.split("\n")
+                pending = pieces.pop()
+                for line in pieces:
+                    lineno += 1
+                    if SENSITIVE_LINE_RE.search(line):
+                        hits.append(lineno)
+                # F14: 处理完被截断的那块(已保留该块内的命中行)立即停读, 8 MiB 上限也约束读取耗时
+                if truncated:
+                    break
+                data = fh.read(SCAN_CHUNK_BYTES)
+            # F20: 截断早返回前同样检查 pending 尾行(含 final=True 冲出的残字), 不漏截断边界前最后半行
+            tail = decoder.decode(b"", final=True)
+            if tail:
+                pending += tail
+            if pending and SENSITIVE_LINE_RE.search(pending):
+                hits.append(lineno + 1)
+            if truncated:
+                return hits, f"[note] 敏感面扫描截断: {flat}(> {limit_mib} MiB, 只扫前段)"
         return hits, None
     except OSError as exc:
         return [], f"[warn] 敏感面扫描跳过(文件不可读): {flat}: {exc}"
@@ -683,24 +749,31 @@ def sensitive_batch(
     tracked: Iterable[str],
     untracked: Iterable[str],
     base: str,
-    note: Callable[[str], None] | None = None
+    note: Callable[[str], None] | None = None,
+    red_lines: Iterable[str] = (),
 ) -> list[tuple[str, int]]:
-    """安全敏感面扫描(单点) -> 按 (路径, 行号) 排序的命中项; 行号 0 = 路径词命中(整文件)。
+    """安全敏感面扫描(单点) -> 按 (路径, 行号) 排序的命中项; 行号 0 = 路径级命中(整文件)。
 
     只在调用方给的路径集里找。三路输入各有作用域, 都在本函数里, 不会在调用方分叉:
+      - 红线路径短路(F-16): 命中 red_lines(fnmatch glob, 与闸门/派遣单同口径)的路径直接判敏感 (rel, 0),
+        不再对它们跑 added_lines 或未跟踪全文扫描 —— 红线文件出现即停, 逐行扫没有意义且拖慢大文件。
       - 路径词(大小写不敏感)：_sensitive_path_word_scope —— 代码/配置(含密钥库)路径, 或路径带标记词
         且非图片媒体; 独立于另两路, 否则二进制凭据库/文本形态凭据的 0 行批走静默窗(评审交回 major)。
         另外专用密钥库扩展名(KEYSTORE_ONLY_EXTENSIONS: pem/p12/pfx/jks/keystore/kdbx)无标记词也直接
         命中(server.kdbx / vault.p12); 通用 db/sqlite/key 不直接命中, 仍靠标记词(评审交回 minor)。
       - 已跟踪文件只看 `base -> 工作树` diff 的新增行(added_lines), 只扫 is_code_or_config 的文本。
-      - 未跟踪文件看全文, 只扫 is_code_or_config 的文本; 解码探 BOM/NUL(评审交回 minor)。
+      - 未跟踪文件看全文, 只扫 is_code_or_config 的文本; 先判 BOM/NUL 编码再切行(F-16)。
     路径集由调用方按各自口径给(pack 给全量路径含排除面, 闸门给计行路径, 派遣单给可评清单)。
-    note 收截断 / 不可读的提示行(None = 静默)。红线是另一套机制(fnmatch glob), 不在本函数。
+    note 收截断 / 不可读的提示行(None = 静默); 默认 red_lines=() 时行为与旧调用面一致。
     """
     tracked, untracked = list(tracked), list(untracked)
-    in_scope = {rel for rel in (*tracked, *untracked) if is_code_or_config(rel)}
-    hits: set[tuple[str, int]] = set()
-    for rel in set((*tracked, *untracked)):
+    rules = tuple(red_lines)
+    all_rels = set((*tracked, *untracked))
+    red_hits = {rel for rel in all_rels if any(fnmatch.fnmatchcase(rel, rule) for rule in rules)}
+    scan_rels = all_rels - red_hits
+    in_scope = {rel for rel in scan_rels if is_code_or_config(rel)}
+    hits: set[tuple[str, int]] = {(rel, 0) for rel in red_hits}
+    for rel in scan_rels:
         low = rel.lower()
         _stem, dot, ext = low.rpartition(".")
         # 专用密钥库扩展名: 无标记词也直接命中; 排除目录照旧不进(D11 收窄), 通用 db/sqlite/key 不在这里

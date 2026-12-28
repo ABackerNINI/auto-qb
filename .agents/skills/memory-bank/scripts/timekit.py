@@ -224,11 +224,26 @@ def _rx_for_dir(rel_dir: str):
     return None
 
 
+def _skip_underscore(path: Path, mb: Path) -> bool:
+    """全量与增量共用的 `_` 前缀跳过判据: 文件名或相对 mb 的任一层目录带 `_` 前缀即跳过。
+
+    F-23: 增量原先只判 `path.name.startswith("_")`, 漏掉 `_` 前缀目录里的传入文件, 与全量
+    递归剪枝不一致 —— 两条路径统一走本函数, 收窄不放松也不加深。
+    """
+    if path.name.startswith("_"):
+        return True
+    try:
+        return any(part.startswith("_") for part in path.relative_to(mb).parts)
+    except ValueError:
+        return False
+
+
 def check_filenames(root: Path, mb: Path, paths: list[Path] | None = None) -> list[str]:
     """文件名层: 全部制品统一 `YY-MM-DD-HHMM`（合法时间 + 不晚于当前）。
 
     paths=None 全量: 按 DIR_RX 各目录**递归**遍历（含 attachments/ 子目录, 26-12-03 补）；
-    增量只遍历传入清单、按父目录反查正则。两条路径共用 `_rx_for_dir` 与 `_filename_problems`。
+    增量只遍历传入清单、按父目录反查正则。两条路径共用 `_skip_underscore`、`_rx_for_dir`
+    与 `_filename_problems`, 跳过判据逐字一致。
     """
     problems: list[str] = []
     today = now().date()
@@ -239,14 +254,12 @@ def check_filenames(root: Path, mb: Path, paths: list[Path] | None = None) -> li
             if not directory.is_dir():
                 continue
             for path in sorted(directory.rglob("*")):
-                if path.is_dir() or path.name.startswith("_"):
-                    continue
-                if any(part.startswith("_") for part in path.relative_to(directory).parts):
+                if path.is_dir() or _skip_underscore(path, mb):
                     continue
                 problems.extend(_filename_problems(path, rx, root, today, moment))
     else:
         for path in paths:
-            if path.name.startswith("_"):
+            if _skip_underscore(path, mb):
                 continue
             try:
                 rel_dir = path.parent.relative_to(mb).as_posix()

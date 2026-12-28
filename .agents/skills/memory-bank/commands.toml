@@ -1,3 +1,11 @@
+# 依赖声明（4a，单拷即可复现；不设集中总表）:
+#   需要其它通用单元: commands 引擎（加载本文件的 kb 任务并展开 <pack-dir> / <python>）；
+#     自带 tests/fixtures 静态语料，全进程内，不读宿主 .commands/ 或 config/project.toml。
+#   项目侧工具（不随本单元移植）: 无运行依赖；第三方库 pyyaml==6.0.3 / ruamel.yaml==0.19.1
+#     由目标项目在依赖清单钉版（见 references/PORTING.md）。项目实例里的闸门挂载
+#     （my-commit-flow / code-review / release / deps-upgrade）属可选协作，非本单元依赖。
+#   出处指针: 通用代码里的 `kb.pit show <id>` 是源仓出处指针，移植后仅作出处。
+
 [pack]
 name      = "kb"
 when      = "知识库：机器区记账 / 坑档检索 / 零写入现算 / 只校验不写"
@@ -62,7 +70,7 @@ note    = "常驻锚防流水守卫(2026-10-31 加): 排期锚只记「包/模�
 tier = 2
 run     = ["<python> <pack-dir>/scripts/check_html.py --vnu --all <args>"]
 timeout = 300
-when    = "全库 HTML 规范级巡检(W3C v.Nu): 嵌套违规/未转义尖括号/烂属性等 L1+L2 抓不到的伤害; jar 在 .tools/(gitignored, 缺时自动下载, 需 java)"
+when    = "全库 HTML 规范级巡检(W3C v.Nu): 嵌套违规/未转义尖括号/烂属性等 L1+L2 抓不到的伤害; jar 在 .tools/(gitignored, 钉版 + SHA-256 校验, 缺时按钉版下载, 需 java)"
 note    = "只报告不拦(存量 error 属债务, 清理走专门会话); 增量 --strict 模式只查本次改动的 HTML(改谁谁达标)"
 
 [tasks."kb.nav"]

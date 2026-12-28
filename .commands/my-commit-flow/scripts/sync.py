@@ -78,7 +78,9 @@ for _stream in (sys.stdout, sys.stderr):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _pipeline import (  # noqa: E402
+    ExpandError,
     GIT_ATTEMPTS,
+    _quote_python as _pipeline_quote_python,
     changed_files,
     emit_steps,
     expand_run,
@@ -212,15 +214,15 @@ def _hook_when(hook: dict, root: str) -> bool:
 
 
 def _quote_python(exe: str = "") -> str:
-    """`<python>` 的 shell 转义口径: Windows cmd.exe 用双引号, POSIX 用 shlex.quote。
+    """`<python>` 的 shell 转义口径: 单点委托闸门展开器, 与引擎 _config 三处同口径(D10 / F-15)。
 
-    与引擎 _config.expand / 闸门 _pipeline.expand_run 三处同口径(D10); 含双引号即拒,
-    免得手写引号拼装的命令文本逃逸出额外 argv。
+    Windows cmd.exe `shell=True` 以 list2cmdline 为基补双引号, POSIX 用 shlex.quote;
+    含 `% ! "` 等无法安全引用的元字符即拒(ValueError 供 _expand_hook_cmd 吞成空 argv)。
     """
-    path = exe or sys.executable
-    if '"' in path:
-        raise ValueError(f"解释器路径含非法双引号: {path!r}")
-    return f'"{path}"' if os.name == "nt" else shlex.quote(path)
+    try:
+        return _pipeline_quote_python(exe)
+    except ExpandError as exc:
+        raise ValueError(str(exc)) from exc
 
 
 def _expand_hook_cmd(cmd: str, root: str, script: str = "", backup_ok: bool | None = None) -> list[str]:

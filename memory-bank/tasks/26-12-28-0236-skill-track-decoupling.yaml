@@ -2,7 +2,7 @@ key: skill-track-decoupling
 topic: skill-track-decoupling
 plan: memory-bank/plans/26-12-28-0236-plan-skill-track-decoupling.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: wave1-relocate
@@ -14,13 +14,13 @@ steps:
   evidence: '2a-2f全落地: 引擎runner契约倒置(1303→794行, host_runner.py承接转发)、my-commit-flow钩子声明化与去项目化、review配置外置与闸门改挂超集、AUTOQB_与流水目录中性化+9单元纯净度/3自持包守卫、解释器占位符与去yaml、坑档类目配置化; commands list --all与show对账0差异; test.full 7479 passed/9 skipped(99.54%), test.commands -- --all 1225+1046 passed; Windows实机四步全过(作业DVDT-9BRA); 评审两轮24/24修23 blocker0'
   updated: 2026-12-28 10:52
 - id: wave3-defects
-  state: open
-  evidence: ''
-  updated: 2026-12-28 02:36
+  state: done
+  evidence: '波次3缺陷修复全落地并通过评审r1/r2与主会话test.full(见 kb.baseline; 主会话实测7482 passed/9 skipped): F-14/F-15/F-16/F-18/F-19/F-20/F-23及F-13余项逐条红绿守卫; init_skill.py商店件不动; 同步补2处单拷测试断言(commands test_engine用ci-local合法作业标记、memory-bank项目层red_lines守卫单拷跳过)'
+  updated: 2026-12-28 13:28
 - id: wave4-runbook
-  state: open
-  evidence: ''
-  updated: 2026-12-28 02:36
+  state: done
+  evidence: 4a分散依赖声明(5份commands.toml头注+6份PORTING.md, 标项目侧工具/F-05/F-21一句, runbook只做索引与链接不设总表, 清过期test.quick/test.pkg); 4b验收六条全过(单拷6通用单元自带测试全绿且list rc=0, commands list --all 105条逐字不变, 9单元+3自持包守卫全绿, Windows实机一二三本轮全过含作业GZV3-YD3C且四沿用波次2 DVDT-9BRA+合成runner契约, 限仓内.zcode-tmp沙箱, 23条闭环见kb.wrap事件); commands.drift/kb.check/kb.caps/kb.links/kb.docmap/kb.anchor全绿; test.commands -- --all 1311P+1S+133sub与1062P+6S+349sub
+  updated: 2026-12-28 13:28
 events:
 - time: 2026-12-28 02:41
   command: kb.wrap
@@ -57,5 +57,21 @@ events:
   step: ''
   from: ''
   to: '波次2去依赖实施与主会话验收全绿: 2a-2f全部落地且本仓行为零变化(commands list --all/show对账0差异), 2c闸门覆盖面为改前超集并接受三处差异(task_state/gen_active_recent随memory-bank触发, timekit/check_html转全库扫描, kb.check无args槽位不做增量透传); 波次1四处单拷遗留消解3处(memory-bank直读create-issue、my-commit-flow test_sync import根scripts/test_selection.py、skills真实20列表), 第4处host WinError1307属沙箱ACL波动; 行为红绿F-04/F-07/F-08/F-17及纯净度/自持守卫全过; Windows实机四步全过(ensure/test.one/作业DVDT-9BRA/递归拒绝rc=1与作业内本地直跑rc=0); 主会话验收test.full 7479 passed/9 skipped(99.54%)、test.commands -- --all 1225+1046 passed、kb.check/kb.caps/kb.links/kb.docmap/kb.anchor/commands.drift全绿; 评审两轮3面24/24过检修23入池0 blocker0(F14判drop因与2d纯净度冲突), 最终trailer Review: 代码配置 · 8579 行 · blocker 0 · 修 23 · 入池 0 · 检 24/24 · 基 de24295b1c13 · 派发 3 · 轮 2 · 复评后修 1191 行 · 落后 0; 未提交未推送; 另发现引擎把参数中的解释器占位符字面量当占位符展开导致kb.step证据含该字面量时STOP, 待范围外另案处理'
+- time: 2026-12-28 13:28
+  command: kb.step
+  step: wave3-defects
+  from: open
+  to: done
+- time: 2026-12-28 13:28
+  command: kb.step
+  step: wave4-runbook
+  from: open
+  to: done
+- time: 2026-12-28 13:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '波次4收口验收与23条闭环表: 4a分散依赖声明(5份commands.toml头注+6份PORTING.md, 项目侧工具标注/F-05/F-21一句, runbook索引与链接指向各单元声明不设总表, 修mutation-testing SKILL.md与commands PORTING过期test.quick/test.pkg); 4b验收六条实测: ①单拷空目录只带commands引擎, 6个通用单元自带测试全绿 commands 108P+1S/memory-bank 563P+1S/code-review 485P+126sub/release 89P+7sub/ui-design 34P/deps-upgrade 31P, list --all均rc=0(任务数2/23/13/3/3/2)且show解析; 另3自持包 skills 50P/host 630P+7S+278sub(1例WinError1307本机ACL波动)/my-commit-flow 341P+71sub(39例项目层断言需全仓); ②本仓行为零变化 test.full见kb.baseline(主会话波次3实测7482 passed/9 skipped), commands list --all 105条与改前逐字一致(仅三改名+一新增); ③纯净度9单元守卫+3自持包守卫全绿; ④Windows实机①ensure②test.one③host.status与host.job本轮复验全过(GZV3-YD3C rc=0), ④递归拒绝沿用波次2 DVDT-9BRA证据+合成runner契约守卫全绿; ⑤场地限仓内.zcode-tmp/wave4-sandbox沙箱, 未借下游真实重放; ⑥23条闭环: F-01已解决(2e解释器占位符+第三方依赖钉版) F-02已解决(1b/1c/2a/2b/2c+自持守卫) F-03已解决(1d两桶解散+4a清过期test.quick/test.pkg) F-04已解决(2f类目配置单一读者+回落) F-05不做机制(4a一句: 通用代码里的 kb.pit show 后跟 id 的指针是源仓出处指针, 移植后仅作出处) F-06已解决(1d薄守卫) F-07已解决(2b覆盖率字段两键+红绿) F-08已解决(2b默认值不动+裁剪前打印) F-09已解决(2c闸门改挂3
+    task id超集) F-10已解决(1c EXEMPT配置化+豁免口) F-11不做骨架(1c caps工具归位, AGENTS.md骨架每项目不同) F-12已解决(2d流水目录与AUTOQB_中性化) F-13已解决(2a临时sys.path恢复+波次3 red_lines覆盖token) F-14已解决(波次3红线查已暂存+本轮传入) F-15已解决(波次3 _quote等价转义+元字符STOP) F-16已解决(波次3 UTF-16LE按BOM/NUL切行+sensitive_batch短路) F-17已解决(2b同步钩子声明化/改动跳过/失败红结论行) F-18已解决(波次3派遣单全量落盘files.txt) F-19已解决(波次3 ingest逐文件推断轮次+混轮拒收) F-20已解决(波次3 kb.baseline尾部文案一致) F-21不做(D1不进计划, 4a一句: Node契约由目标项目自定) F-22不做集中单点(D2以依赖削减+各单元自声明替代) F-23已解决波次3五项(datetime.now/timekit判据/vnu.jar钉版SHA-256/nav转义/red_lines覆盖token), init_skill.py商店件不动。自验: commands.drift 0处手抄/kb.check绿/kb.caps无债务/kb.links绿/kb.docmap 1937份文档认领链闭环/kb.anchor绿; test.commands -- --all 1311P+1S+133sub与1062P+6S+349sub'
 hold: ''
-checksum: ebb735b92b26c0488f919f296aa972b8198bedd9b6f153f0134d1db5237a37f0
+checksum: fd29d9bdccad92b8c19c3b83933879de5d79c45be72c93c221a5b772cdacd958

@@ -9,6 +9,11 @@
 | 可选守卫 | 无 |
 | 其它 | 被测对象: 项目的 `uv.lock` + `pyproject.toml`; 网络(PyPI/GitHub API, 单源失败标 `[unreachable]` 不炸整体); 巡检决策消费项目的 task id(本项目实例: `test.full`/`env.sync`)与 memory-bank(`kb.new report`/`kb.wrap`) |
 
+## 需要哪些别的单元 (单拷即可复现)
+
+- **通用单元**: commands 引擎(仅用于调用目标项目的测试与记账 task id; `scripts/check_updates.py` 纯 stdlib, 零跨单元 import, 自带测试全绿)。
+- **项目侧工具(不随本单元移植)**: `uv.lock` / `pyproject.toml`、PyPI/GitHub API、目标项目自己的 task id 与 memory-bank 名额; 本单元 `project/` 两件按目标项目现状重写。
+
 - **新项目绿地**: 拷 skill + 照 SKILL.md schema 新写 `project/` 两件。
 - **开发中途存量(重点)**: 从现有 lockfile/pyproject 盘点依赖起稿 `project/deps.toml`(watch 型逐个挑、pin 型默认全扫), 支持矩阵留待首轮分析回填 —— 联合分析 runbook 模板照 `project/impact-map.md` 结构填。
 

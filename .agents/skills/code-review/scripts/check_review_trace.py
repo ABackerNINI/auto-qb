@@ -126,30 +126,36 @@ import subprocess
 import sys
 from pathlib import Path
 
+# F-13(计划 26-12-28-0236): 同目录共享模块只在导入期间临时进 sys.path, 导入完原地恢复,
+# 不把脚本目录永久留在进程 sys.path 里。
+_saved_sys_path = list(sys.path)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-# 同目录共享模块: 锚点/可评路径判定/逐笔行数实算/基哈希/敏感面扫描, 与 review_pack 单点同源。
-# SENSITIVE_PATH_MARKERS 是转出不是抄本: 本模块曾手抄一份同值词表(改一处要改两处, 2026-12-13 退役),
-# 扫描本身走 sensitive_batch、这里不再逐词匹配 —— test_review_pkg 钉两面是同一个对象。
-from review_content import (  # noqa: E402
-    REVIEW_LINE_RE,
-    SENSITIVE_PATH_MARKERS,
-    SKIP_LINE_RE,
-    TIER_LINE_LIMIT,
-    anchor_commit,
-    batch_base_hash,
-    gate_rules,
-    numstat_batch,
-    sensitive_batch,
-    untracked_batch,
-)
-# 自查通道单点: 阈值常量、缓存路径与末条筛选复用 review_snapshot(pack 的写入方), 闸门不抄口径
-from review_snapshot import (  # noqa: E402
-    SELFCHECK_LINE_LIMIT,
-    SNAPSHOT_REL,
-    _read_entries,
-    corrupt_record,
-    last_entry,
-)
+try:
+    # 同目录共享模块: 锚点/可评路径判定/逐笔行数实算/基哈希/敏感面扫描, 与 review_pack 单点同源。
+    # SENSITIVE_PATH_MARKERS 是转出不是抄本: 本模块曾手抄一份同值词表(改一处要改两处, 2026-12-13 退役),
+    # 扫描本身走 sensitive_batch、这里不再逐词匹配 —— test_review_pkg 钉两面是同一个对象。
+    from review_content import (  # noqa: E402
+        REVIEW_LINE_RE,
+        SENSITIVE_PATH_MARKERS,
+        SKIP_LINE_RE,
+        TIER_LINE_LIMIT,
+        anchor_commit,
+        batch_base_hash,
+        gate_rules,
+        numstat_batch,
+        sensitive_batch,
+        untracked_batch,
+    )
+    # 自查通道单点: 阈值常量、缓存路径与末条筛选复用 review_snapshot(pack 的写入方), 闸门不抄口径
+    from review_snapshot import (  # noqa: E402
+        SELFCHECK_LINE_LIMIT,
+        SNAPSHOT_REL,
+        _read_entries,
+        corrupt_record,
+        last_entry,
+    )
+finally:
+    sys.path[:] = _saved_sys_path
 
 # 建议上限(行): 超限不拆批(计划 26-12-13-1355 D3), 须 `· 派发 <K>` 且 K ≥ 2(计划 26-11-07-0441 D1);
 # 阈值单点在 review_content(pack 分档固定表同引), 本模块不抄字面量。
@@ -269,7 +275,8 @@ def sensitive_hit(root: Path,
     传 print, 让「扫不出」不静默等于不敏感, 单测直调不传即保持旧静默行为)。
     """
     hits = {f for f in tracked + untracked if any(fnmatch.fnmatchcase(f, r) for r in reds)}
-    hits.update(rel for rel, _lineno in sensitive_batch(root, tracked, untracked, base, note=note))
+    # F-16: reds 同步传给 sensitive_batch 做红线路径短路, 命中 red_lines 的路径直接判敏感不再逐行扫
+    hits.update(rel for rel, _lineno in sensitive_batch(root, tracked, untracked, base, note=note, red_lines=reds))
     return sorted(hits)
 
 

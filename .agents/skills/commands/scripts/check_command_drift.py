@@ -27,9 +27,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 ENGINE = Path(__file__).resolve().parent
-sys.path.insert(0, str(ENGINE))
-
-import _config as C  # noqa: E402
+_SAVED_PATH = list(sys.path)
+if str(ENGINE) not in _SAVED_PATH:
+    sys.path.insert(0, str(ENGINE))
+try:
+    import _config as C  # noqa: E402
+finally:
+    sys.path[:] = _SAVED_PATH  # F-13: 临时插入, 导入结束即恢复
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "config" / "project.toml"
 
@@ -184,6 +188,11 @@ def _contains(line: list[str], sk: list[str]) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
+    with C.local_sys_path(ENGINE):  # F-13: 运行期临时插入, 结束即恢复
+        return _main(argv)
+
+
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="检查文档里有没有手抄已收录的命令")
     parser.add_argument("--list", action="store_true", help="只列出正在盯的命令骨架")
     parser.add_argument("--files", nargs="*", metavar="PATH", help="只扫这些文件(仓库根相对, POSIX) —— 缺省全量; 空参兜底成全量(保守)")

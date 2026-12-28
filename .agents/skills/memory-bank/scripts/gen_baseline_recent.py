@@ -153,7 +153,7 @@ def render(rows: list[dict], limit: int | None) -> str:
         lines.append(f"共 {len(rows)} 条基线 · 显示最近 {len(shown)} 条 (--all / -n N 看更旧)")
     else:
         lines.append(f"共 {len(rows)} 条基线")
-    lines.append("记录新基线: 新建切片文件, 命名与体例见 testing/baseline.md 口径段; 数字不许手抄到别处")
+    lines.append("记录新基线: 切片由提交链自动生成 (不得手建切片, 见 testing/baseline.md); 数字不许手抄到别处")
     return "\n".join(lines)
 
 
