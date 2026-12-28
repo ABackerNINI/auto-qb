@@ -1,7 +1,7 @@
 # howto — 轨道移植 runbook: 把自制 skill 轨道搬进另一个项目
 
 > [SKILL.md](../SKILL.md) 管**本仓库**的会话协议; 本文件管**换一个项目**时怎么把整条**轨道**搬过去。
-> 移植单位 = **轨道**而非单个 skill: skill 目录 + commands 引擎 + `.commands/` 包 + sync 脚本 + KB 数据件骨架
+> 移植单位 = **轨道**而非单个 skill: skill 目录 + commands 引擎 + `.commands/` 包 + KB 数据件骨架
 > + 本文件(计划 26-11-17-0010 D1 —— 收编报告 §2.6-1 实证: 一半移植工作量在 skill 目录之外)。
 > **只在移植 / 迁移时读** —— 日常会话不需要它。
 
@@ -53,8 +53,8 @@
 |---|---|---|---|---|---|
 | 1 | memory-bank skill 目录 | `.agents/skills/memory-bank/` 整目录(`scripts/` 全带走)→ 目标项目同名路径或用户级 skills 目录 | 建并填 `<skill>/config/project.toml`(`[domains]` / `[siblings]`; 填法见「双场景指导·领域枚举对齐」) | `memory-bank/` 目录骨架(`tasks/` `plans/` `reports/` `issues/` `pitfalls/_data/<类>/` `testing/baselines/` 等; `active-context/` 仅冻结存量切片可读、不建新切片; 类枚举单点 `PITFALL_CLASSES`, 坑档条目 yaml 落 `pitfalls/_data/<类>/`) + 手写 `memory-bank/README.md` 细路由 | `kb.time` 三行正常(UTC+8); `kb.check` 空库绿; `kb.new task` 建档成功(领域枚举/查重生效); `pytest <skill>/tests` 绿(场景套件自包含, 只要求 commands 引擎同轨) |
 | 2 | commands 引擎 | `.agents/skills/commands/` 整目录 | 无引擎级配置; 各包配置见下行 | 无 | `commands list` 列得出包; `commands run kb.check` 经引擎跑通(`<skill-dir:NAME>` 占位符解析, 项目级 `.agents/skills/` 优先、用户级兜底) |
-| 3 | `.commands/` 包 | 按需拷 `my-commit-flow/` `test/` `kb/` `review/` 各包(`scripts/` 与模板一并); **test 包例外: 只取它的 `config.minimal.toml` 起步, 原包脚本深度项目绑定不移植**(见「双场景指导·与既有测试套共存」) | 每包照「模板清单」的 `config.minimal.toml` 复制 → 改名(`config.toml`; my-commit-flow 改名 `.my-commit-flow.toml`)→ 逐节填空 | review 包另建 `lane.toml`(只做存量评审才建, 见「双场景指导·存量评审 lane」) | 各包脚本 `--help`; 预检 `--dry-run`; 起步闸门手工跑一遍绿 |
-| 4 | sync 脚本 | 项目根 `scripts/sync_agent_skills.py` | 排除表与链接目标改成本项目值(本项目实例: `.agents/skills/.config/sync.toml` 的 `[exclude] names` / `[link_targets] paths`, 2026-11-17 S9 已落地; 口径见「配置落点与命名口径」) | 链接目标目录(本项目实例: `.codebuddy/skills/`) | 跑一遍后 `ls` 链接目标可见各 skill 链接 |
+| 3 | `.commands/` 包 | 按需拷 `my-commit-flow/` `test/` 各包(`scripts/` 与模板一并); 自持包 `host/` `skills/` 按需可选; **kb / review 命令已内嵌在各自 skill 目录的 `commands.toml`(随 skill 目录拷走即得), 不再建 `.commands/kb` `.commands/review` 包**; **test 包例外: 只取它的 `config.minimal.toml` 起步, 原包脚本深度项目绑定不移植**(见「双场景指导·与既有测试套共存」) | 每包照「模板清单」的 `config.minimal.toml` 复制 → 改名(`config.toml`; my-commit-flow 改名 `.my-commit-flow.toml`)→ 逐节填空 | 存量评审的 `lane.toml` 随 code-review skill 目录走(`.agents/skills/code-review/lane.toml`, 只做存量评审才填, 见「双场景指导·存量评审 lane」) | 各包脚本 `--help`; 预检 `--dry-run`; 起步闸门手工跑一遍绿 |
+| 4 | sync 技能链接 | 随 commands skill 自带(`.agents/skills/commands/scripts/sync_agent_skills.py`, 命令 `commands.sync-skills`; 计划 26-12-28-0236 1c 起不再放项目根 `scripts/`) | 排除表与链接目标改成本项目值: `.agents/skills/commands/config/project.toml` 的 `[exclude] names` / `[link_targets] paths`(不再单建 `.agents/skills/.config/sync.toml`) | 链接目标目录(本项目实例: `.codebuddy/skills/`) | 跑一遍后 `ls` 链接目标可见各 skill 链接 |
 | 5 | KB 数据件骨架 | 按需拷 [templates/doc-forms.md](../templates/doc-forms.md) / [templates/collaboration.md](../templates/collaboration.md) / [templates/real-machine.md](../templates/real-machine.md)(既有骨架先例: [baseline.md](../templates/baseline.md)) | 无 | 复制到 `memory-bank/` 对应位置逐节填空(去向见「模板清单」); **不需要的件不复制**, SKILL.md 里引用它的段落一并摘除 | `check_doc_links.py --quiet` 绿(摘引用后无坏链) |
 | 6 | 本文件 PORTING | 随单位 1 自动带走 | 移植后按目标项目现状回写(依赖面清单漂移是本改造头号风险 R-4) | 无 | 无 |
 
@@ -68,8 +68,8 @@
   由本轨道 runbook 分节覆盖(D17, my-commit-flow `references/config.md` 先例)。
   每份随各自 skill 目录自动带走(拷目录即得), 依赖面以各文件为准, 本文件不汇总复制;
   覆盖口径 = 自制+半自制全配、第三方件不配(零依赖对照基准) —— 本项目实例: 已配 commands /
-  create-issue / scope-guard / code-review / deps-upgrade / release / mutation-testing /
-  autoclaw-design-capability / delivery-artifact 九份, memory-bank 本文件即轨道 runbook。
+  create-issue / scope-guard / code-review / deps-upgrade / release / mutation-testing 七份,
+  memory-bank 本文件即轨道 runbook。
 - **包面**: 跟包根先例 —— `.commands/my-commit-flow/.my-commit-flow.toml` 与 `.agents/skills/code-review/lane.toml`
   (两者同构: 数据在包根文件, 脚本只读不写)。
 - **sync 配置**: 排除项与挂载目标并入 `.agents/skills/commands/config/project.toml` 的 `[exclude]` /
@@ -112,7 +112,7 @@
 ### 场景 B: 开发中途存量 (重点)
 
 1. **存量评审 lane 用法**(对当前代码做 code-review 的启用路径):
-   - 拷 code-review skill(清单表 #3), `.agents/skills/code-review/lane.toml` 就位后逐字段填空: `freeze_branch` =
+   - 拷 code-review skill 目录(`.agents/skills/code-review/` 整目录, 内含 `commands.toml` 与 `lane.toml`), `.agents/skills/code-review/lane.toml` 就位后逐字段填空: `freeze_branch` =
      项目当前主干分支(冻结钉定: manifest 生成时点核验, 认领后拒改); 批次矩阵按**现状目录**划分路线,
      globs 宁缺勿滥 —— manifest 生成时有互斥 + 全覆盖守卫, 重叠/漏配即拒并列清单。
    - 机械面已接线(S7): review_lane 从 lane.toml 读全部项目数据(批次矩阵/分层范围/指针/分支策略),
@@ -142,8 +142,8 @@
    - 起步闸门里的 pytest / node 命令改成项目**自己的**测试入口(test 包
      [config.minimal.toml](../../../../.commands/test/config.minimal.toml) 就是最小起步设计;
      本项目实例的 test 包 —— Docker testbed / TMPDIR 自举 / 覆盖率闸 —— 深度项目绑定, **不移植原包**)。
-   - memory-bank 的 pytest 薄壳(`tests/test_memory_bank_*.py` 进程内 import 模式, 见「可选机检」)是
-     **可选增量**: 文件名独立前缀不与既有套冲突, 挂不挂由项目拍板。
+   - memory-bank skill 自带 `tests/` 自包含套件(进程内 import 模式, 见「可选机检」), 直接
+     `pytest .agents/skills/memory-bank/tests` 即可; 是否并入项目测试入口由项目拍板。
    - 存量测试先跑绿再挂闸门: 把红的套件挂进闸门 = 每笔提交必红, 先修后挂。
 
 ## 模板清单 (复制 → 改名 → 填空)
@@ -165,9 +165,10 @@ S6 产物七件, 四件配置模板 + 三件数据件骨架, 全部「复制 →
 
 ## 可选机检 (推荐全挂)
 
-- **pytest 薄壳**: 照抄 `tests/test_memory_bank_*.py` 的**进程内 import** 模式 —— 它 import skill 的
-  `check_kb_structure` / `gen_*` / `gen_active_recent` / `check_doc_links` / `timekit`, 不起子进程。
-  项目专属的断言(AGENTS.md 8,000 硬上限等)留在项目侧测试里。
+- **skill 自带测试**: `.agents/skills/memory-bank/tests/` 随 skill 目录带走, **进程内 import** 模式 ——
+  直接 import skill 的 `check_kb_structure` / `gen_*` / `gen_active_recent` / `check_doc_links` / `timekit`,
+  不起子进程; 夹具(`tests/fixtures/`)自带静态语料, 不读宿主项目。项目专属的断言(AGENTS.md 8,000 硬上限等)
+  留在项目侧测试里。
 - **命令注册**: 命令随 memory-bank skill 内嵌在 `commands.toml`(计划 26-12-28-0236 1b; 引擎自动扫描
   `.agents/skills/*/commands.toml`), 标准 task id: `kb.index` / `kb.check` / `kb.active` / `kb.baseline` /
   `kb.new` / `kb.time` / `kb.wrap` / `kb.status` / `kb.bump` / `kb.ref`; `kb.nav` 归可选注释, 按需开。
@@ -196,7 +197,7 @@ S6 产物七件, 四件配置模板 + 三件数据件骨架, 全部「复制 →
   (第一份带 `Refs:` / `doc-refs` 的文档)建起来后, 再照本条显式挂载。
 
 默认链成员资格判据: 新空库骨架(各族目录全建、零文档件)上 `--check` 全绿; 活体校验在本项目
-`tests/test_memory_bank_docs.py` 的 `test_kb_check_default_chain_empty_kb_audit`。
+`.agents/skills/memory-bank/tests/test_memory_bank_docs.py` 的 `test_kb_check_default_chain_empty_kb_audit`。
 
 ## 测试与脚本卫生 (清理路径先校验后删)
 
@@ -239,4 +240,4 @@ git 保证仓库相对)。
 - `commands run kb.new task --topic <领域>-<示例专题> --title "移植冒烟"` 建档成功后即删:
   领域枚举(`[domains]`)与跨 clone 查重(`[siblings]`)真实生效才算配置面移植完成。
 
-> 以上 task id 见上「可选机检 · 命令包」; 没挂命令包时直接跑 skill `scripts/` 里的同名脚本即可。
+> 以上 task id 见上「可选机检 · 命令注册」; 没挂命令注册时直接跑 skill `scripts/` 里的同名脚本即可。

@@ -564,6 +564,10 @@ id    = "R5"
   id    = "R5-10"
   desc  = "scripts 快扫: qb_capture*/ui_harness/检查与实验散件"
   depth = "scan"
+  # 注: 下列 exact 是冻结树 f088329 的路径(在库 manifest 指纹 b576f4f8ead1d7d6 同源)。
+  # check_command_drift.py / check_context_caps.py / sync_agent_skills.py 已于计划 26-12-28-0236
+  # 迁入 .agents/skills/; 本矩阵只服务已完结的存量评审, 条目保持冻结基线原样不改
+  # (有路线认领后 manifest 禁止重生成, 改条目即与在库指纹失配)。
   exact = [
     "scripts/bench_expr.py",
     "scripts/check_command_drift.py",
