@@ -19,7 +19,12 @@
 #include "auto_qb/config_runtime/config.hpp"
 #include "auto_qb/config_runtime/config_persistence.hpp"
 #include "auto_qb/fuse/module.hpp"
+#include "auto_qb/grouping/module.hpp"
+#include "auto_qb/hr/module.hpp"
+#include "auto_qb/maintenance/module.hpp"
 #include "auto_qb/notify/module.hpp"
+#include "auto_qb/ops/module.hpp"
+#include "auto_qb/relocate/module.hpp"
 #include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/platform/logging.hpp"
@@ -1717,6 +1722,21 @@ int run_app(int argc, char** argv) {
             });
         transfer.set_state_slice(transfer_state);
         transfer.set_dry_run(dry_run);
+
+        // Pre-instantiate the remaining domain modules for upcoming
+        // webui-parity route delegation (ARCHITECTURE.md static composition
+        // root).  No stage subscriptions are added here: tick order,
+        // performance and golden fixtures stay identical to this slice.
+        auto config_provider = [&loaded]() { return loaded.config; };
+        [[maybe_unused]] ops::OpsModule ops;
+        [[maybe_unused]] maintenance::MaintenanceModule maintenance(
+            config_provider, qb, store, writes);
+        [[maybe_unused]] grouping::GroupingModule grouping(
+            loaded.config, store, writes, &qb);
+        [[maybe_unused]] relocate::RelocateModule relocate(
+            loaded.config, store, writes, &qb);
+        [[maybe_unused]] hr::HrModule hr(
+            config_provider, loaded.config->runtime->data_dir);
 
         auto speed_mode = [&speed_policy, &loaded]() -> contracts::WebJson {
             const auto& result = speed_policy.last_result();

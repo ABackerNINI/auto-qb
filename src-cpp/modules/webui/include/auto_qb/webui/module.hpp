@@ -12,6 +12,7 @@
 #include <mutex>
 #include <optional>
 #include <queue>
+#include <regex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -72,6 +73,10 @@ struct WebRuntimeOptions {
     JsonHttpRequestHandler transfer_targets_handler;
     JsonHttpRequestHandler transfer_state_handler;
     JsonHttpRequestHandler transfer_batches_handler;
+    // Fallback handler for Python routes not yet implemented in C++.  Routes
+    // registered in the extension manifest forward here when injected;
+    // otherwise they return the honest 501 not-implemented contract.
+    JsonHttpRequestHandler extension_handler;
     std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
         config_schema_handler;
     std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
@@ -203,6 +208,7 @@ public:
     void set_config_preview_handler(
         std::function<contracts::HttpResponse(const contracts::HttpRequest&)>
             handler);
+    void set_extension_handler(JsonHttpRequestHandler handler);
     void set_log_sources(std::string file_path, std::string format);
     void set_static_dir(std::string directory);
     std::string static_fingerprint() const { return static_version_; }
@@ -249,7 +255,7 @@ private:
     contracts::HttpResponse handle_speed_mode(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_unsupported_write(
         const contracts::HttpRequest& request,
-        const std::string& command) const;
+        const std::string& command);
     contracts::HttpResponse handle_config_public(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_config_get(const contracts::HttpRequest& request);
     contracts::HttpResponse handle_config_put(const contracts::HttpRequest& request);
@@ -283,6 +289,7 @@ private:
     contracts::HttpResponse handle_version() const;
     std::optional<contracts::HttpResponse> authorize(
         const contracts::HttpRequest& request);
+    bool has_valid_bearer_token(const contracts::HttpRequest& request) const;
     bool is_loopback(const std::string& address) const;
     bool host_allowed(const std::string& host_header) const;
     static bool constant_time_equal(const std::string& a, const std::string& b);
@@ -297,6 +304,10 @@ private:
     contracts::HttpResponse write_route_not_implemented(
         const std::string& command,
         const std::string& detail) const;
+    contracts::HttpResponse handle_extension_route(
+        const contracts::HttpRequest& request,
+        const std::string& command,
+        const std::string& detail = {});
 
     contracts::WebConfigView config_;
     std::shared_ptr<const contracts::ConfigView> full_config_;
@@ -309,7 +320,11 @@ private:
     std::unique_ptr<contracts::WebHttpServer> server_;
     EventBus events_;
     std::mutex ticket_mutex_;
-    std::map<std::string, std::vector<std::string>> api_route_methods_;
+    // pattern -> (is_regex, allowed methods); regex objects are compiled once
+    // at registration time so authorize() never recompiles them per request.
+    std::map<std::string, std::pair<bool, std::vector<std::string>>>
+        api_route_methods_;
+    std::map<std::string, std::regex> api_route_regex_cache_;
     std::map<std::string, double> tickets_;
     std::atomic<bool> stopping_{false};
     std::string version_;

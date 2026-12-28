@@ -802,6 +802,10 @@ void WebuiModule::set_config_preview_handler(
     options_.config_preview_handler = std::move(handler);
 }
 
+void WebuiModule::set_extension_handler(JsonHttpRequestHandler handler) {
+    options_.extension_handler = std::move(handler);
+}
+
 void WebuiModule::set_log_sources(std::string file_path,
                                   std::string format) {
     options_.log_file_path = std::move(file_path);
@@ -880,7 +884,12 @@ void WebuiModule::add_api_route(const std::string& method,
     // The terminal static catch-all is not an API route and must not make
     // every unknown API path look like a known method mismatch.
     if (pattern != R"((.*))") {
-        api_route_methods_[pattern].push_back(method);
+        auto& entry = api_route_methods_[pattern];
+        entry.first = regex;
+        entry.second.push_back(method);
+        if (regex) {
+            api_route_regex_cache_[pattern] = std::regex(pattern);
+        }
     }
     contracts::WebHttpHandler wrapped =
         [this, handler = std::move(handler)](
@@ -911,26 +920,33 @@ void WebuiModule::add_api_route(const std::string& method,
 
 std::optional<std::vector<std::string>>
 WebuiModule::allowed_api_methods(const std::string& path) const {
-    for (const auto& [pattern, methods] : api_route_methods_) {
+    // Overlapping exact and parameterised routes are common (e.g. GET
+    // /api/torrents/{hash} vs POST /api/torrents/add), so union the methods of
+    // every matching pattern rather than stopping at the first one.
+    std::vector<std::string> result;
+    for (const auto& [pattern, entry] : api_route_methods_) {
         bool matches = false;
-        if (pattern.find('(') == std::string::npos) {
+        if (!entry.first) {
             matches = path == pattern;
         } else {
-            try {
-                matches = std::regex_match(path, std::regex(pattern));
-            } catch (const std::regex_error&) {
-                matches = false;
+            const auto regex_it = api_route_regex_cache_.find(pattern);
+            if (regex_it != api_route_regex_cache_.end()) {
+                try {
+                    matches = std::regex_match(path, regex_it->second);
+                } catch (const std::regex_error&) {
+                    matches = false;
+                }
             }
         }
         if (matches) {
-            std::vector<std::string> result = methods;
-            std::sort(result.begin(), result.end());
-            result.erase(std::unique(result.begin(), result.end()),
-                         result.end());
-            return result;
+            result.insert(result.end(),
+                          entry.second.begin(), entry.second.end());
         }
     }
-    return std::nullopt;
+    if (result.empty()) return std::nullopt;
+    std::sort(result.begin(), result.end());
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
 }
 
 void WebuiModule::register_routes() {
@@ -1110,8 +1126,8 @@ void WebuiModule::register_routes() {
                                                   "invalid_json"));
                                }
                            }
-                           return write_route_not_implemented(
-                               "traffic_monitor_config",
+                           return handle_extension_route(
+                               request, "traffic_monitor_config",
                                "global_traffic_monitor 工具控制面未接入 C++ 构建，"
                                "未转发配置写请求");
                        });
@@ -1127,15 +1143,17 @@ void WebuiModule::register_routes() {
                                                    "invalid_json"));
                            }
                            if (!body.is_object() ||
-                               (body.value("action", "") != "install" &&
-                                body.value("action", "") != "uninstall")) {
+                               !body.contains("action") ||
+                               !body.at("action").is_string() ||
+                               (body.at("action").get<std::string>() != "install" &&
+                                body.at("action").get<std::string>() != "uninstall")) {
                                return json_response(
                                    400,
                                    error_body("action 必须是 install 或 uninstall",
                                               "invalid_traffic_action"));
                            }
-                           return write_route_not_implemented(
-                               "traffic_monitor_autostart",
+                           return handle_extension_route(
+                               request, "traffic_monitor_autostart",
                                "global_traffic_monitor 开机自启控制未接入，未执行写操作");
                        });
     for (const char* path : {
@@ -1143,8 +1161,9 @@ void WebuiModule::register_routes() {
              "/api/traffic/monitor/shutdown",
              "/api/traffic/monitor/claim"}) {
         add_api_route("POST", path,
-                       [this, path](const contracts::HttpRequest&) {
-                           return write_route_not_implemented(
+                       [this, path](const contracts::HttpRequest& request) {
+                           return handle_extension_route(
+                               request,
                                std::string("traffic_monitor_") +
                                    (std::string(path).find("relaunch") !=
                                             std::string::npos
@@ -1230,8 +1249,8 @@ void WebuiModule::register_routes() {
                                response["detail"] = std::move(detail);
                                return json_response(400, response);
                            }
-                           return write_route_not_implemented(
-                               "refresh_traffic",
+                           return handle_extension_route(
+                               request, "refresh_traffic",
                                "流量阈值事件的主循环命令映射未接入；事件未入队，"
                                "也未修改流量快照");
                        });
@@ -1281,7 +1300,7 @@ void WebuiModule::register_routes() {
                            return json_response(200, body);
                        });
 
-    api_route_methods_["/api/events"].push_back("GET");
+    api_route_methods_["/api/events"].second.push_back("GET");
     server_->add_sse_route(
         "/api/events",
         [this](const contracts::HttpRequest& request) -> std::optional<contracts::HttpResponse> {
@@ -1326,6 +1345,96 @@ void WebuiModule::register_routes() {
             }
             events_.unsubscribe(subscription);
         });
+
+    // Explicit manifest of the remaining Python API routes awaiting C++ domain
+    // delegation (webui-parity S1).  Every entry is registered before the
+    // static catch-all so api_route_methods_ (405 + Allow) and the auth guard
+    // see the full Python route surface.  Requests forward to the injected
+    // extension_handler, or return the honest 501 not-implemented contract.
+    struct ExtensionRoute {
+        const char* method;
+        std::string pattern;
+        bool regex;
+        const char* command;
+    };
+    std::vector<ExtensionRoute> extension_routes = {
+        // groups writes (/api/groups/{key}/pause|resume|reannounce|delete) and
+        // torrent_detail writes (categories/tags/speed) are already registered
+        // above and forward through handle_unsupported_write().
+        {"GET", "/api/backup/export", false, "backup_export"},
+        {"POST", "/api/backup/import", false, "backup_import"},
+        {"POST", "/api/expr/eval", false, "expr_eval"},
+        {"GET", "/api/fs/dirs", false, "fs_dirs"},
+        {"POST", "/api/fs/mkdir", false, "fs_mkdir"},
+        {"POST", "/api/open-path", false, "open_path"},
+        {"GET", "/api/paths", false, "paths_get"},
+        {"GET", "/api/keys", false, "keys_get"},
+        {"PUT", "/api/keys", false, "keys_put"},
+        {"GET", "/api/sites/missing", false, "sites_missing"},
+        {"GET", "/api/relocate/chain", false, "relocate_chain"},
+        {"POST", "/api/relocate/finalize-now", false, "relocate_finalize_now"},
+        {"POST", "/api/relocate/bt_backup_probe", false,
+         "relocate_bt_backup_probe"},
+        {"POST", "/api/relocate/precheck-add", false, "relocate_precheck_add"},
+        {"POST", "/api/relocate/cancel", false, "relocate_cancel"},
+        {"POST", "/api/relocate/history/clear", false,
+         "relocate_history_clear"},
+        {"POST", "/api/hr/confirm-empty", false, "hr_confirm_empty"},
+        {"POST", "/api/hr/refresh", false, "hr_refresh"},
+        {"GET", "/api/hr/status", false, "hr_status"},
+        {"GET", R"(/api/hr/sites/([^/]+)/entries)", true, "hr_site_entries"},
+        {"GET", "/api/hr/history", false, "hr_history"},
+        {"POST", "/api/traffic/monitor/collector", false,
+         "traffic_monitor_collector"},
+        {"POST", "/api/traffic/monitor/import", false,
+         "traffic_monitor_import"},
+        {"POST", "/api/torrents/add", false, "torrents_add"},
+        {"POST", "/api/torrents/bulk", false, "torrents_bulk"},
+        {"POST", "/api/torrents/skip-check/precheck", false,
+         "torrents_skip_check_precheck"},
+        {"POST", "/api/torrents/relocate/precheck", false,
+         "torrents_relocate_precheck"},
+        {"GET", R"(/api/torrents/([^/]+))", true, "torrent_detail"},
+        {"GET", R"(/api/torrents/([^/]+)/trackers)", true,
+         "torrent_trackers"},
+        {"GET", R"(/api/torrents/([^/]+)/files)", true, "torrent_files"},
+        {"GET", R"(/api/torrents/([^/]+)/peers)", true, "torrent_peers"},
+        {"GET", R"(/api/torrents/([^/]+)/export)", true, "torrent_export"},
+    };
+    // 18 per-hash torrent command paths, all sharing the same regex shape.
+    for (const auto& [action, command] :
+         std::vector<std::pair<const char*, const char*>>{
+             {"pause", "torrent_pause"},
+             {"resume", "torrent_resume"},
+             {"reannounce", "torrent_reannounce"},
+             {"delete", "torrent_delete"},
+             {"recheck", "torrent_recheck"},
+             {"skip-check", "torrent_skip_check"},
+             {"super-seeding", "torrent_super_seeding"},
+             {"force-start", "torrent_force_start"},
+             {"limits", "torrent_limits"},
+             {"share-limits", "torrent_share_limits"},
+             {"location", "torrent_location"},
+             {"rename", "torrent_rename"},
+             {"queue", "torrent_queue"},
+             {"auto-tmm", "torrent_auto_tmm"},
+             {"trackers/add", "torrent_trackers_add"},
+             {"trackers/remove", "torrent_trackers_remove"},
+             {"files/priority", "torrent_files_priority"},
+             {"rename-fs", "torrent_rename_fs"}}) {
+        extension_routes.push_back(
+            {"POST",
+             std::string(R"(/api/torrents/([^/]+)/)") + action,
+             true, command});
+    }
+    for (const auto& route : extension_routes) {
+        add_api_route(route.method, route.pattern,
+                      [this, command = std::string(route.command)](
+                          const contracts::HttpRequest& request) {
+                          return handle_extension_route(request, command);
+                      },
+                      route.regex);
+    }
 
     // The static mount is the final catch-all.  API paths that have no exact
     // route still receive JSON 404 from handle_static(); non-API unknown paths
@@ -2767,9 +2876,9 @@ contracts::HttpResponse WebuiModule::handle_speed_mode(
 }
 
 contracts::HttpResponse WebuiModule::handle_unsupported_write(
-    const contracts::HttpRequest&,
-    const std::string& command) const {
-    return write_route_not_implemented(command, {});
+    const contracts::HttpRequest& request,
+    const std::string& command) {
+    return handle_extension_route(request, command);
 }
 
 contracts::HttpResponse WebuiModule::handle_config_public(
@@ -3399,7 +3508,8 @@ contracts::HttpResponse WebuiModule::handle_traffic_qb(
 }
 
 contracts::HttpResponse WebuiModule::handle_traffic_stream(
-    const contracts::HttpRequest&) {
+    const contracts::HttpRequest& request) {
+    if (options_.extension_handler) return options_.extension_handler(request);
     contracts::WebJson body = error_body(
         "C++ 构建尚未接入按 scope 的 qB 流量 SSE 事件总线；"
         "现有流量快照仍可通过历史/序列轮询读取",
@@ -3562,8 +3672,8 @@ contracts::HttpResponse WebuiModule::handle_transfer_write(
 
     const std::string command =
         run_batch ? "transfer_run" : "transfer_test";
-    return write_route_not_implemented(
-        command,
+    return handle_extension_route(
+        request, command,
         "转移执行/测试命令尚未接入主循环命令映射；HTTP 线程未直接修改传输状态，"
         "也未将该请求加入命令队列");
 }
@@ -3602,6 +3712,14 @@ contracts::HttpResponse WebuiModule::write_route_not_implemented(
     body["command_id"] = nullptr;
     body["command"] = command;
     return json_response(501, body);
+}
+
+contracts::HttpResponse WebuiModule::handle_extension_route(
+    const contracts::HttpRequest& request,
+    const std::string& command,
+    const std::string& detail) {
+    if (options_.extension_handler) return options_.extension_handler(request);
+    return write_route_not_implemented(command, detail);
 }
 
 contracts::HttpResponse WebuiModule::handle_static(
@@ -3893,10 +4011,32 @@ contracts::HttpResponse WebuiModule::handle_version() const {
     return json_response(200, body);
 }
 
+bool WebuiModule::has_valid_bearer_token(
+    const contracts::HttpRequest& request) const {
+    const auto auth_it = request.headers.find("authorization");
+    if (auth_it == request.headers.end() ||
+        auth_it->second.rfind("Bearer ", 0) != 0) {
+        return false;
+    }
+    std::string token = auth_it->second.substr(7);
+    while (!token.empty() && (token.front() == ' ' || token.front() == '\t')) {
+        token.erase(token.begin());
+    }
+    while (!token.empty() && (token.back() == ' ' || token.back() == '\t')) {
+        token.pop_back();
+    }
+    return !token.empty() && !config_.token.empty() &&
+           constant_time_equal(token, config_.token);
+}
+
 std::optional<contracts::HttpResponse> WebuiModule::authorize(
     const contracts::HttpRequest& request) {
-    const bool presented_credentials =
-        request.headers.count("authorization") || request.query.count("ticket");
+    // Only a valid Bearer token (or a successfully consumed SSE ticket, which
+    // returns before this guard) may bypass the Host/Origin CSRF gate.  A
+    // forged Authorization header or bogus ticket query must never do so,
+    // because the loopback + skip_local_verify branch below authenticates by
+    // loopback alone.
+    const bool presented_credentials = has_valid_bearer_token(request);
 
     // Host/Origin CSRF protection runs before the non-API static bypass,
     // matching the Python global dependency.
@@ -3963,20 +4103,7 @@ std::optional<contracts::HttpResponse> WebuiModule::authorize(
         return std::nullopt;
     }
 
-    const auto auth_it = request.headers.find("authorization");
-    if (auth_it == request.headers.end() ||
-        auth_it->second.rfind("Bearer ", 0) != 0) {
-        return json_response(401, error_body("invalid token", "invalid_token"));
-    }
-    std::string token = auth_it->second.substr(7);
-    while (!token.empty() && (token.front() == ' ' || token.front() == '\t')) {
-        token.erase(token.begin());
-    }
-    while (!token.empty() && (token.back() == ' ' || token.back() == '\t')) {
-        token.pop_back();
-    }
-    if (token.empty() || config_.token.empty() ||
-        !constant_time_equal(token, config_.token)) {
+    if (!has_valid_bearer_token(request)) {
         return json_response(401, error_body("invalid token", "invalid_token"));
     }
     return std::nullopt;

@@ -31,6 +31,11 @@ struct StateDeltaResult {
 // report.
 StateQuery parse_state_query(const std::map<std::string, std::string>& query);
 
+// Strict signed decimal integer parser used for `rid` and integer query
+// parameters: accepts optional leading '+' or '-', rejects whitespace,
+// trailing junk and int64 overflow.
+bool parse_int64(const std::string& text, std::int64_t& value);
+
 bool accepts_gzip(const std::string& accept_encoding);
 
 // Valid gzip stream using the stored (uncompressed) DEFLATE block format.  It
