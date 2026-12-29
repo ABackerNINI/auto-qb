@@ -105,6 +105,30 @@ int main() {
     }
     CHECK(changed_target_reported);
 
+    // F28: no-userinfo URL path/query mask restoration and its negative guards.
+    const std::string masked_url =
+        "https://host.example:8443/api/***/items?token=***&mode=readonly";
+    const std::string real_url =
+        "https://host.example:8443/api/secret-seg/items?token=abc123&mode=readonly";
+    auto check_url_restore = [&](const std::string& old_url, bool expect_ok) {
+        Json cur = Json::parse(R"({"url":")" + masked_url + R"("})");
+        Json old = Json::parse(R"({"url":")" + old_url + R"("})");
+        auto res = restore_masked_values(cur, old);
+        CHECK_EQ(res.ok, expect_ok);
+        if (expect_ok) {
+            CHECK(res.missing.empty());
+            CHECK_EQ(cur.at("url").get<std::string>(), real_url);
+        } else {
+            CHECK(!res.missing.empty());
+            CHECK(res.missing[0].find("(masked-url-path/query)") != std::string::npos);
+        }
+    };
+    check_url_restore(real_url, true);
+    check_url_restore("https://other.example:8443/api/secret-seg/items?token=abc123&mode=readonly", false);
+    check_url_restore("https://host.example:8443/api/secret-seg/other?token=abc123&mode=readonly", false);
+    check_url_restore("https://host.example:8443/api/secret-seg/items", false);
+    check_url_restore("https://host.example:8443/api/***/items?token=abc123&mode=readonly", false);
+
     // Backup path honors explicit data directory.
     const auto backup = config_backup_path((base / "config.yml").string(),
                                            (base / "data").string());

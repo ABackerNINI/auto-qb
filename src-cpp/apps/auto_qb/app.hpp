@@ -147,6 +147,11 @@ public:
         config_updated_ = std::move(callback);
     }
 
+    // Hot-apply an externally committed config (e.g. backup import) so live
+    // views and the WebUI read model refresh without a process restart.
+    void notify_config_updated(
+        const std::shared_ptr<const contracts::ConfigView>& updated);
+
     // Main-loop executor for domain write commands submitted by extension
     // routes (categories/tags/speed/...).  Set by the composition root.
     using DomainCommandHandler =
