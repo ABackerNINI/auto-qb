@@ -1114,7 +1114,8 @@ WebCommandProcessResult WebCommandProcessor::process(
             "speed_alt_set", "speed_alt_toggle"};
         if (domain_handler_ &&
             (kDomainCommands.count(command.type) ||
-             torrent_cmds_command_names().count(command.type))) {
+             torrent_cmds_command_names().count(command.type) ||
+             torrent_bulk_command_names().count(command.type))) {
             return domain_handler_(command);
         }
         throw ConfigCommandError(
@@ -2036,11 +2037,14 @@ int run_app(int argc, char** argv) {
             [&route_deps](const contracts::WebCommand& command) {
                 if (torrent_cmds_command_names().count(command.type))
                     return execute_torrent_cmds_command(command, route_deps);
+                if (torrent_bulk_command_names().count(command.type))
+                    return execute_torrent_bulk_command(command, route_deps);
                 return execute_webui_domain_command(command, route_deps);
             });
         WebRouteDispatcher route_dispatcher(route_deps);
         register_torrent_detail_routes(route_dispatcher);
         register_torrent_cmds_routes(route_dispatcher);
+        register_torrent_bulk_routes(route_dispatcher);
         web->set_extension_handler(
             [&route_dispatcher](const contracts::HttpRequest& request) {
                 return route_dispatcher.handle(request);

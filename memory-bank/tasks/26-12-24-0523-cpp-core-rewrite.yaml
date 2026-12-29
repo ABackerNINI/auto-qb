@@ -573,5 +573,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity S4: 实现 torrent_cmds 单种子 15 条写/预检路由(403 门控/分组写闸门/负数校验/命令白名单/同步命令桥), cpp.verify 7 步全绿(46 CTest/Golden 33/依赖方向 23 模块), r2 评审 25 修'
+- time: 2026-12-30 01:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity S5: 实现 torrent_cmds 其余 10 条与 groups 写 4 条路由(含 bulk/add/trackers/files/rename-fs/relocate 预检撤销历史清空/组写), cpp.verify 7 步全绿(47 CTest/Golden 33/依赖方向 23 模块), r2 评审 27 修含 1 blocker'
 hold: ''
-checksum: baeed8c5f55625112298ff97a1320a9b0d389b10b2d684ff0a1a90aeffcdba5d
+checksum: ccde3516497a7c83d852673186b4de37fa55a71bb5955bd845e8eb9ff72308e9

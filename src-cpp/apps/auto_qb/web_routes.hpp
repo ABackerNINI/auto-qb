@@ -156,10 +156,50 @@ inline contracts::WebJson parse_body(const std::string& raw) {
     }
 }
 
-inline std::optional<std::int64_t> int_param(const contracts::WebJson& body, const char* key) {
-    if (!body.contains(key) || body.at(key).is_null()) return 0;
-    const auto& v = body.at(key);
-    if (v.is_boolean()) return std::nullopt;
+inline std::shared_ptr<const contracts::ConfigView> current_config(const WebRouteDeps& deps) {
+    return deps.live_config ? deps.live_config->load() : deps.config;
+}
+
+inline bool has_forbidden_separator(const std::string& value, bool forbid_comma) {
+    for (unsigned char c : value) {
+        if (c <= 0x1f || c == 0x7f || (forbid_comma && c == ',')) return true;
+    }
+    return false;
+}
+inline bool valid_category_name(const std::string& name) {
+    return !name.empty() && !has_forbidden_separator(name, false);
+}
+inline bool valid_tag_name(const std::string& name) {
+    return !name.empty() && !has_forbidden_separator(name, true);
+}
+
+inline bool bool_field(const contracts::WebJson& body, const char* key, bool& out) {
+    if (!body.contains(key) || body.at(key).is_null()) return true;
+    if (!body.at(key).is_boolean()) return false;
+    out = body.at(key).get<bool>();
+    return true;
+}
+
+inline bool string_field(const contracts::WebJson& body, const char* key, std::string& out) {
+    if (!body.contains(key) || body.at(key).is_null()) return true;
+    if (!body.at(key).is_string()) return false;
+    out = body.at(key).get<std::string>();
+    return true;
+}
+
+inline bool list_field(const contracts::WebJson& body, const char* key,
+                       const contracts::WebJson*& out) {
+    if (!body.contains(key) || body.at(key).is_null()) {
+        out = nullptr;
+        return true;
+    }
+    if (!body.at(key).is_array()) return false;
+    out = &body.at(key);
+    return true;
+}
+
+inline std::optional<std::int64_t> json_int_param(const contracts::WebJson& v) {
+    if (v.is_null() || v.is_boolean()) return std::nullopt;
     if (v.is_number_integer()) return v.get<std::int64_t>();
     if (v.is_number_unsigned()) {
         const auto u = v.get<std::uint64_t>();
@@ -183,6 +223,11 @@ inline std::optional<std::int64_t> int_param(const contracts::WebJson& body, con
         return pos == last - first ? std::optional<std::int64_t>(static_cast<std::int64_t>(parsed))
                                    : std::nullopt;
     } catch (const std::exception&) { return std::nullopt; }
+}
+
+inline std::optional<std::int64_t> int_param(const contracts::WebJson& body, const char* key) {
+    if (!body.contains(key) || body.at(key).is_null()) return 0;
+    return json_int_param(body.at(key));
 }
 
 inline std::optional<double> float_param(const contracts::WebJson& body, const char* key) {
@@ -224,5 +269,11 @@ std::vector<std::string> snapshot_group_members(
     const contracts::Snapshot& snapshot, const std::string& hash);
 bool same_group_mapping(const contracts::Snapshot& snapshot,
                         const std::string& lhs, const std::string& rhs);
+
+// S5 torrent_cmds.py / relocate_chain.py / groups.py routes and command executor.
+void register_torrent_bulk_routes(WebRouteDispatcher& dispatcher);
+WebCommandProcessResult execute_torrent_bulk_command(
+    const contracts::WebCommand& command, const WebRouteDeps& deps);
+const std::set<std::string>& torrent_bulk_command_names();
 
 }  // namespace auto_qb::app
