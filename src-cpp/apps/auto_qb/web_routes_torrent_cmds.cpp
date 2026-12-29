@@ -18,10 +18,6 @@ using Json = contracts::WebJson;
 constexpr const char* kSkipCheckGate = "跳检菜单未启用(配置键 web.skip_check_menu)";
 constexpr std::size_t kMaxPrecheckHashes = 200;
 
-std::shared_ptr<const contracts::ConfigView> current_config(const WebRouteDeps& deps) {
-    return deps.live_config ? deps.live_config->load() : deps.config;
-}
-
 void set_error(WebCommandProcessResult& out, int status,
                const std::string& code, const std::string& detail) {
     out.http_status = status; out.error_code = code; out.error = detail;
@@ -36,18 +32,6 @@ bool begin_cmd(const contracts::HttpRequest& req, const WebRouteDeps& deps,
     if (!body.is_null()) return true;
     err = route_error_response(400, "请求体必须是合法 JSON 对象", "invalid_json");
     return false;
-}
-
-bool bool_field(const Json& body, const char* key, bool& out) {
-    if (!body.contains(key) || body.at(key).is_null()) return true;
-    if (!body.at(key).is_boolean()) return false;
-    out = body.at(key).get<bool>(); return true;
-}
-
-bool string_field(const Json& body, const char* key, std::string& out) {
-    if (!body.contains(key) || body.at(key).is_null()) return true;
-    if (!body.at(key).is_string()) return false;
-    out = body.at(key).get<std::string>(); return true;
 }
 
 bool skip_check_enabled(const WebRouteDeps& deps, contracts::HttpResponse& err) {
@@ -95,7 +79,8 @@ std::string group_key_of_record(const contracts::Torrent& t) {
     }
     if (!t.name.empty()) rels.insert(GroupingModule::path_normalize(t.name));
     std::string key = dir;
-    for (const auto& r : rels) key += '\x1f' + r;
+    // Length-prefixed encoding prevents '\x1f' inside a name/path from forging group-key boundaries.
+    for (const auto& r : rels) { key += '\x1f'; key += std::to_string(r.size()); key += ':'; key += r; }
     return key;
 }
 

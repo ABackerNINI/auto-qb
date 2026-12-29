@@ -1,0 +1,359 @@
+#include "test_framework.hpp"
+#include <httplib.h>
+#include <atomic>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+#include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/contracts/http_types.hpp"
+#include "auto_qb/grouping/module.hpp"
+#include "auto_qb/platform/http_client.hpp"
+#include "auto_qb/platform/http_server.hpp"
+#include "auto_qb/qb_client/qb_client.hpp"
+#include "auto_qb/torrent_store/torrent_store.hpp"
+#include "auto_qb/webui/module.hpp"
+#include "auto_qb/write_actions/write_actions.hpp"
+#include "web_routes.hpp"
+
+namespace {
+using Json = auto_qb::contracts::WebJson;
+using HttpResponse = auto_qb::contracts::HttpResponse;
+using auto_qb::grouping::GroupingModule;
+const std::string kGroupKey = GroupingModule::group_short_key({"/data/HA", {}});
+const std::string kStaleKey = "00000000000000000000000000000000";
+
+struct QbStub {
+    httplib::Server server; std::thread thread; int port = 0;
+    std::atomic<bool> fail_writes{false}; std::mutex mutex;
+    std::map<std::string, std::map<std::string, std::string>> forms;
+    std::string last_file; std::size_t count = 0;
+    QbStub() {
+        server.Post("/api/v2/sync/maindata", [](const httplib::Request&, httplib::Response& r) { r.set_content(R"({"rid":1,"full_update":false})", "application/json"); });
+        server.Get("/api/v2/torrents/trackers", [](const httplib::Request&, httplib::Response& r) { r.set_content(R"([{"url":"http://t/announce","msg":"","tier":0,"status":2},{"url":"[DHT]","msg":"","tier":0,"status":2}])", "application/json"); });
+        for (const char* p : {"/api/v2/torrents/addTrackers", "/api/v2/torrents/removeTrackers", "/api/v2/torrents/filePrio",
+                              "/api/v2/torrents/renameFile", "/api/v2/torrents/renameFolder", "/api/v2/torrents/add",
+                              "/api/v2/torrents/stop", "/api/v2/torrents/start", "/api/v2/torrents/reannounce",
+                              "/api/v2/torrents/delete", "/api/v2/torrents/setUploadLimit", "/api/v2/torrents/setDownloadLimit",
+                              "/api/v2/torrents/setLocation", "/api/v2/torrents/addTags", "/api/v2/torrents/removeTags", "/api/v2/torrents/setCategory"}) {
+            server.Post(p, [this, p](const httplib::Request& req, httplib::Response& res) {
+                std::lock_guard<std::mutex> l(mutex);
+                forms[p].clear();
+                for (const auto& [k, v] : req.params) forms[p][k] = v;
+                for (const auto& [k, f] : req.form.fields) forms[p][k] = f.content;
+                for (const auto& fd : req.form.get_files("torrents")) { forms[p]["__file_torrents"] = fd.content; last_file = fd.content; }
+                ++count; if (fail_writes) res.status = 500;
+            });
+        }
+        port = server.bind_to_any_port("127.0.0.1");
+        if (port <= 0) throw std::runtime_error("qB stub bind failed");
+        thread = std::thread([this] { server.listen_after_bind(); });
+        server.wait_until_ready();
+    }
+    ~QbStub() { server.stop(); if (thread.joinable()) thread.join(); }
+    std::map<std::string, std::string> form(const std::string& p) {
+        std::lock_guard<std::mutex> l(mutex); return forms.count(p) ? forms.at(p) : std::map<std::string, std::string>{};
+    }
+};
+
+auto_qb::contracts::Torrent rec(const char* id, const char* dir) {
+    auto_qb::contracts::Torrent t; t.id = id; t.hash_v1 = id; t.state = "pausedDL"; t.save_path = dir; return t;
+}
+
+struct Fixture {
+    auto_qb::test::ScopedTempDir temp{"auto-qb-web-routes-torrent-bulk"};
+    QbStub stub; std::filesystem::path static_dir;
+    auto_qb::qb_client::QbClient qb; auto_qb::torrent_store::TorrentStore store;
+    auto_qb::write_actions::WriteActions writes; auto_qb::grouping::GroupingModule grouping;
+    auto_qb::webui::WebuiModule web; auto_qb::app::WebCommandProcessor processor;
+    auto_qb::app::WebRouteDeps deps; auto_qb::app::WebRouteDispatcher dispatcher;
+    int bulk_dispatched = 0;
+    Fixture()
+        : static_dir(temp / "static"), qb(qb_cfg()), writes(qb, store), grouping(cfg(), store, writes, &qb),
+          web(web_cfg(), read_model(), nullptr, web_opts(),
+              [](const std::string& h, int p) { return std::make_unique<auto_qb::platform::HttpServer>(h, p); }),
+          processor(cfg(), nullptr, &web, (temp / "config.yml").string(), (temp / "backups").string()),
+          deps(build_deps()), dispatcher(deps) {
+        auto_qb::platform::HttpClient::clear_thread_cache();
+        std::filesystem::create_directories(static_dir);
+        std::ofstream(static_dir / "index.html") << "<html>bulk</html>";
+        auto_qb::contracts::SyncResult seed; seed.full_update = true;
+        seed.torrents["HA"] = rec("HA", "/data/HA");
+        seed.torrents["HB"] = rec("HB", "/data/HA");
+        seed.torrents["HC"] = rec("HC", "/data/HC");
+        store.apply_sync(seed);
+        processor.set_domain_command_handler([this](const auto_qb::contracts::WebCommand& c) {
+            if (auto_qb::app::torrent_cmds_command_names().count(c.type)) return auto_qb::app::execute_torrent_cmds_command(c, deps);
+            if (auto_qb::app::torrent_bulk_command_names().count(c.type)) {
+                ++bulk_dispatched; return auto_qb::app::execute_torrent_bulk_command(c, deps);
+            }
+            return auto_qb::app::execute_webui_domain_command(c, deps);
+        });
+        processor.set_config_updated_callback([this](const std::shared_ptr<const auto_qb::contracts::ConfigView>& u) {
+            if (deps.live_config) deps.live_config->store(u);
+        });
+        auto_qb::app::register_torrent_bulk_routes(dispatcher);
+        web.set_extension_handler([this](const auto_qb::contracts::HttpRequest& r) { return dispatcher.handle(r); });
+        if (!web.start(false).ok) throw std::runtime_error("WebUI start failed");
+        deps.runtime_post = [this] { auto_qb::app::drain_web_commands(web, processor); };
+        dispatcher.set_deps(deps);
+    }
+    ~Fixture() { web.stop(); auto_qb::platform::HttpClient::clear_thread_cache(); }
+    auto_qb::contracts::QbConfigView qb_cfg() {
+        auto_qb::contracts::QbConfigView c;
+        c.base_url = "http://127.0.0.1:" + std::to_string(stub.port); c.api_key = "dummy_token"; return c;
+    }
+    static std::shared_ptr<const auto_qb::contracts::ConfigView> cfg() {
+        auto c = std::make_shared<auto_qb::contracts::ConfigView>(); c->web.skip_check_menu = true; return c;
+    }
+    static auto_qb::contracts::WebConfigView web_cfg() {
+        auto_qb::contracts::WebConfigView c; c.enabled = true; c.host = "127.0.0.1"; c.port = 0; c.skip_local_verify = true; return c;
+    }
+    static std::shared_ptr<auto_qb::contracts::WebReadModelPort> read_model() {
+        auto m = std::make_shared<auto_qb::webui::StaticWebReadModel>(); m->set_state(Json{{"status", Json::object()}}); return m;
+    }
+    auto_qb::webui::WebRuntimeOptions web_opts() {
+        auto_qb::webui::WebRuntimeOptions o; o.static_dir = static_dir.string(); return o;
+    }
+    auto_qb::app::WebRouteDeps build_deps() {
+        auto_qb::app::WebRouteDeps d;
+        d.qb = &qb; d.store = &store; d.writes = &writes; d.grouping = &grouping;
+        d.web = &web; d.processor = &processor; d.config = cfg();
+        d.live_config = std::make_shared<std::atomic<std::shared_ptr<const auto_qb::contracts::ConfigView>>>(d.config);
+        d.monotonic_now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+        d.command_timeout = std::chrono::milliseconds(200); return d;
+    }
+    HttpResponse post(const std::string& path, const std::string& body = "") {
+        httplib::Client c("127.0.0.1", web.port()); c.set_connection_timeout(1, 0); c.set_read_timeout(3, 0);
+        auto r = c.Post(path, {}, body, "application/json");
+        if (!r) throw std::runtime_error("HTTP POST failed: " + path);
+        return {r->status, r->body};
+    }
+    HttpResponse dispatch(const std::string& path, const std::string& body = "") {
+        auto_qb::contracts::HttpRequest r; r.method = "POST"; r.path = path; r.body = body; return dispatcher.handle(r);
+    }
+    auto_qb::contracts::WebCommand cmd(const char* t, Json p = Json::object()) {
+        auto_qb::contracts::WebCommand c; c.type = t; c.payload = std::move(p); return c;
+    }
+};
+
+struct Case { std::string path, body, qb_path, field, value; };
+
+void test_valid_routes() {
+    Fixture f;
+    const std::string key_url = "/api/groups/" + kGroupKey;
+    const std::vector<Case> cases = {
+        {"/api/torrents/HA/trackers/add", R"({"urls":["http://t/new"]})", "/api/v2/torrents/addTrackers", "urls", "http://t/new"},
+        {"/api/torrents/HA/trackers/remove", R"({"url":"http://t/announce"})", "/api/v2/torrents/removeTrackers", "urls", "http://t/announce"},
+        {"/api/torrents/HA/files/priority", R"({"indices":[0,"1"],"priority":6})", "/api/v2/torrents/filePrio", "id", "0|1"},
+        {"/api/torrents/HC/rename-fs", R"({"old_path":"a.mkv","new_path":"b.mkv"})", "/api/v2/torrents/renameFile", "newPath", "b.mkv"},
+        {"/api/torrents/HC/rename-fs", R"({"old_path":"d","new_path":"e","is_folder":true})", "/api/v2/torrents/renameFolder", "oldPath", "d"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause"})", "/api/v2/torrents/stop", "hashes", "HC"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"resume"})", "/api/v2/torrents/start", "hashes", "HC"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"delete","delete_files":false})", "/api/v2/torrents/delete", "deleteFiles", "False"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"add_tags","tags":[" T1 "]})", "/api/v2/torrents/addTags", "tags", "T1"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"remove_tags","tags":["T1"]})", "/api/v2/torrents/removeTags", "tags", "T1"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"set_category","category":"cat"})", "/api/v2/torrents/setCategory", "category", "cat"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"limits","up_limit":100,"dl_limit":0})", "/api/v2/torrents/setUploadLimit", "limit", "100"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"location","location":"/data/move"})", "/api/v2/torrents/setLocation", "location", "/data/move"},
+        {"/api/torrents/add", R"({"urls":["magnet:?xt=urn:btih:AA"],"paused":true,"auto_tmm":false})", "/api/v2/torrents/add", "urls", "magnet:?xt=urn:btih:AA"},
+        {"/api/torrents/add", R"({"urls":["http://t/a.torrent"]})", "/api/v2/torrents/add", "urls", "http://t/a.torrent"},
+        {"/api/torrents/add", R"({"urls":["https://t/b.torrent"]})", "/api/v2/torrents/add", "urls", "https://t/b.torrent"},
+        {key_url + "/pause", "", "/api/v2/torrents/stop", "hashes", "HA|HB"},
+        {key_url + "/resume", "", "/api/v2/torrents/start", "hashes", "HA|HB"},
+        {key_url + "/reannounce", "", "/api/v2/torrents/reannounce", "hashes", "HA|HB"},
+        {key_url + "/delete", R"({"delete_files":false})", "/api/v2/torrents/delete", "hashes", "HA|HB"},
+        {key_url + "/delete", R"({"delete_files":true})", "/api/v2/torrents/delete", "deleteFiles", "True"},
+    };
+    bool last_delete_files = false;
+    for (const auto& c : cases) {
+        const auto r = f.post(c.path, c.body); CHECK_EQ(r.status, 200);
+        if (r.body.empty()) continue;
+        const auto j = Json::parse(r.body);
+        CHECK_EQ(j.value("ok", false), true); CHECK(j.contains("cmd_id"));
+        CHECK_EQ(f.stub.form(c.qb_path).at(c.field), std::string(c.value));
+        if (c.path == key_url + "/delete" && c.body.find("true") != std::string::npos) last_delete_files = j.value("delete_files", false);
+    }
+    CHECK(last_delete_files);
+    CHECK_EQ(f.stub.form("/api/v2/torrents/setDownloadLimit").at("limit"), "0");
+    CHECK_EQ(f.stub.form("/api/v2/torrents/setLocation").at("location"), "/data/move");
+    CHECK_EQ(Json::parse(f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"recheck"})").body).value("error_code", ""), std::string("bulk_recheck_unwired"));
+    CHECK_EQ(Json::parse(f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"skip_check"})").body).value("error_code", ""), std::string("bulk_skip_check_unwired"));
+    const auto add_file = f.post("/api/torrents/add", R"({"files_b64":["ZDhjYW5uZWxkYXRh"],"tags":["T1"]})");
+    CHECK_EQ(add_file.status, 200); CHECK_EQ(f.stub.last_file, "d8canneldata");
+    CHECK_EQ(f.stub.form("/api/v2/torrents/add").at("tags"), "T1");
+    CHECK_EQ(f.stub.form("/api/v2/torrents/add").at("stopped"), "false");
+    CHECK_EQ(f.post("/api/torrents/add", R"({"files_b64":["YQ==","YWI=","Y Q = ="]})").status, 200);
+    const auto blanks = f.post("/api/torrents/add", R"({"urls":["","magnet:?xt=urn:btih:CC"],"tags":[""," ","T3"]})");
+    CHECK_EQ(blanks.status, 200); CHECK_EQ(f.stub.form("/api/v2/torrents/add").at("tags"), "T3");
+    CHECK_EQ(f.stub.form("/api/v2/torrents/add").at("urls"), "magnet:?xt=urn:btih:CC");
+    const auto before_add = f.stub.count;
+    const auto add_mix = f.post("/api/torrents/add", R"({"files_b64":["ZDhjYW5uZWxkYXRh"],"urls":["magnet:?xt=urn:btih:BB"],"save_path":"/data/new","category":"cat","tags":["T2"],"sequential":true,"first_last_piece_prio":true,"skip_checking":true})");
+    CHECK_EQ(add_mix.status, 200); CHECK_EQ(f.stub.count - before_add, 2U);
+    const auto af = f.stub.form("/api/v2/torrents/add");
+    CHECK_EQ(af.at("savepath"), "/data/new"); CHECK_EQ(af.at("category"), "cat"); CHECK_EQ(af.at("tags"), "T2");
+    CHECK_EQ(af.at("urls"), "magnet:?xt=urn:btih:BB"); CHECK_EQ(af.at("sequentialDownload"), "true");
+    CHECK_EQ(af.at("firstLastPiecePrio"), "true"); CHECK_EQ(af.at("is_skip_checking"), "true");
+    auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
+    rel->web.skip_check_menu = true; rel->relocate.enabled = true; f.deps.live_config->store(rel);
+    const auto armed_loc = f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"location","location":"/armed"})");
+    CHECK_EQ(armed_loc.status, 501); CHECK_EQ(Json::parse(armed_loc.body).value("error_code", ""), std::string("relocate_execution_unwired"));
+    CHECK_EQ(f.stub.form("/api/v2/torrents/setLocation").at("location"), "/data/move");
+    const auto clear = f.post("/api/relocate/history/clear", R"({})");
+    CHECK_EQ(clear.status, 200); CHECK_EQ(Json::parse(clear.body).value("cls", ""), std::string("confirm"));
+    const auto cancel = f.post("/api/relocate/cancel", R"({"job_id":"J1"})");
+    CHECK_EQ(cancel.status, 200); CHECK_EQ(Json::parse(cancel.body).at("truth").value("cls", ""), std::string("confirm"));
+    const auto pre = f.post("/api/torrents/relocate/precheck", R"({"hashes":["HA"],"location":"/new"})");
+    CHECK_EQ(pre.status, 501); CHECK_EQ(Json::parse(pre.body).value("error_code", ""), std::string("relocate_precheck_unwired"));
+    CHECK_EQ(f.post("/api/relocate/precheck-add", R"({"save_path":"/a","name":"n"})").status, 501);
+    CHECK_EQ(f.post("/api/relocate/cancel", R"({"job_id":"J1","confirm":true})").status, 501);
+    CHECK_EQ(f.post("/api/relocate/history/clear", R"({"confirm":true})").status, 501);
+}
+
+void test_validation_and_gates() {
+    Fixture f;
+    auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
+    rel->web.skip_check_menu = true; rel->relocate.enabled = true;
+    auto off = std::make_shared<auto_qb::contracts::ConfigView>();
+    off->web.skip_check_menu = false; off->relocate.enabled = false;
+    f.deps.live_config->store(rel);
+    const std::vector<std::pair<std::string, std::string>> bad = {
+        {"/api/torrents/HA/trackers/add", R"({"urls":"http://t"})"}, {"/api/torrents/HA/trackers/add", R"({"urls":[1]})"},
+        {"/api/torrents/HA/trackers/add", R"({"urls":[]})"}, {"/api/torrents/HA/trackers/remove", R"({"url":123})"},
+        {"/api/torrents/HA/files/priority", R"({"indices":"0","priority":1})"}, {"/api/torrents/HA/files/priority", R"({"indices":[-1],"priority":1})"},
+        {"/api/torrents/HA/files/priority", R"({"indices":[0],"priority":2})"}, {"/api/torrents/HA/files/priority", R"({"indices":[0],"priority":9})"},
+        {"/api/torrents/HA/files/priority", R"({"indices":[],"priority":1})"}, {"/api/torrents/HA/rename-fs", R"({"old_path":"","new_path":"b"})"},
+        {"/api/torrents/HA/rename-fs", R"({"old_path":"a","new_path":"b","is_folder":"yes"})"}, {"/api/torrents/bulk", R"({"hashes":"HA","action":"pause"})"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"limits","up_limit":-1})"}, {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"limits"})"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"location"})"}, {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause","keys":"abc"})"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause","tags":"t"})"}, {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"unknown"})"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"add_tags"})"}, {"/api/torrents/bulk", R"([1,2])"},
+        {"/api/torrents/bulk", "{broken"}, {"/api/torrents/add", R"({"files_b64":"abc"})"},
+        {"/api/torrents/add", R"({"files_b64":["%%%"]})"}, {"/api/torrents/add", R"({"files_b64":["abc"]})"},
+        {"/api/torrents/add", R"({})"}, {"/api/torrents/add", R"({"urls":["magnet:?x"],"paused":"yes"})"},
+        {"/api/torrents/relocate/precheck", R"({"hashes":[],"location":"/x"})"}, {"/api/torrents/relocate/precheck", R"({"hashes":["HA"],"location":""})"},
+        {"/api/relocate/precheck-add", R"({"save_path":"","name":"n"})"}, {"/api/relocate/cancel", R"({"job_id":""})"},
+        {"/api/groups/ABCD/pause", ""},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause","keys":null})"}, {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause","keys":[1,null]})"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"add_tags","tags":null})"}, {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"add_tags","tags":["a,b"]})"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"set_category","category":"c\nd"})"}, {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"location","location":"  "})"},
+        {"/api/torrents/bulk", R"({"hashes":[1],"action":"pause"})"}, {"/api/torrents/add", R"({"urls":["magnet:?x\nhttp://evil"]})"},
+        {"/api/torrents/add", R"({"urls":["ftp://x"]})"}, {"/api/torrents/add", R"({"urls":["magnet:?x"],"tags":["a,b"]})"},
+        {"/api/torrents/add", R"({"urls":["magnet:?x"],"save_path":"/a\nb"})"}, {"/api/torrents/HA/trackers/add", R"({"urls":["u\nv"]})"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause","keys":[true]})"}, {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause","keys":[{}]})"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"limits","up_limit":true})"}, {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"limits","up_limit":"abc"})"},
+        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"limits","up_limit":1.5})"}, {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"limits","dl_limit":99999999999999999999999})"},
+        {"/api/torrents/add", R"({"files_b64":["=YQ="]})"}, {"/api/torrents/add", R"({"files_b64":["===="]})"},
+        {"/api/torrents/add", R"({"files_b64":["YQ=A"]})"}, {"/api/torrents/add", R"({"urls":[""],"tags":[""," "],"save_path":"\u001f"})"},
+    };
+    for (const auto& [p, b] : bad) {
+        const auto r = f.post(p, b);
+        CHECK_EQ(r.status, 400);
+        CHECK(Json::parse(r.body).contains("detail"));
+    }
+    for (const char* v : {R"({"hashes":["HC"],"action":"limits","up_limit":true})", R"({"hashes":["HC"],"action":"limits","up_limit":"abc"})",
+                          R"({"hashes":["HC"],"action":"limits","up_limit":1.5})", R"({"hashes":["HC"],"action":"limits","dl_limit":99999999999999999999999})"})
+        CHECK_EQ(Json::parse(f.post("/api/torrents/bulk", v).body).value("error_code", ""), std::string("invalid_number"));
+    Json many = Json::array(); for (int i = 0; i < 51; ++i) many.push_back("AA==");
+    CHECK_EQ(f.post("/api/torrents/add", Json{{"files_b64", many}}.dump()).status, 400);
+    CHECK_EQ(f.post("/api/torrents/add", Json{{"files_b64", Json::array({std::string(15 * 1024 * 1024, 'A')})}}.dump()).status, 400);
+    CHECK_EQ(f.post("/api/torrents/NOPE/trackers/add", R"({"urls":["u"]})").status, 404);
+    CHECK_EQ(f.post("/api/groups/" + kStaleKey + "/pause", "").status, 404);
+    CHECK_EQ(f.post("/api/groups/" + kStaleKey + "/delete", "").status, 404);
+    CHECK_EQ(f.stub.count, 0U);
+    // Partial-group gates: HA/HB share /data/HA (location gate applies with relocate off).
+    const auto pg = Json::parse(f.post("/api/torrents/bulk", R"({"hashes":["HA"],"action":"delete","delete_files":true})").body);
+    CHECK_EQ(pg.value("error_code", ""), std::string("partial_group"));
+    CHECK(pg.value("detail", "").find("删除文件会破坏它们共享的文件(不可逆)") != std::string::npos);
+    CHECK(pg.value("detail", "").find("未包含") != std::string::npos);
+    CHECK_EQ(Json::parse(f.post("/api/torrents/HA/rename-fs", R"({"old_path":"a","new_path":"b"})").body).value("error_code", ""), std::string("partial_group"));
+    CHECK_EQ(f.post("/api/torrents/bulk", R"({"hashes":["HA"],"action":"pause","keys":["ABCD"]})").status, 400);
+    CHECK_EQ(f.post("/api/torrents/bulk", std::string(R"({"hashes":["HA"],"action":"pause","keys":[")") + kStaleKey + "\"]}").status, 404);
+    CHECK_EQ(Json::parse(f.post("/api/torrents/bulk", std::string(R"({"hashes":["NOPE"],"action":"pause","keys":[")") + kGroupKey + "\"]}").body).value("error_code", ""), std::string("missing_targets"));
+    CHECK_EQ(f.post("/api/torrents/bulk", R"({"hashes":["NOPE"],"action":"pause"})").status, 400);
+    CHECK_EQ(f.post("/api/torrents/bulk", R"({"hashes":["HC","HC"],"action":"pause"})").status, 200);
+    CHECK_EQ(f.stub.form("/api/v2/torrents/stop").at("hashes"), "HC");
+    CHECK_EQ(f.post("/api/torrents/bulk", std::string(R"({"hashes":["HA","HB"],"action":"pause","keys":[")") + kGroupKey + "\"]}").status, 200);
+    CHECK_EQ(f.stub.form("/api/v2/torrents/stop").at("hashes"), "HA|HB");
+    const Json group_mix = {{"hashes", Json::array({"HA"})}, {"keys", Json::array({kGroupKey})}};
+    Json del = group_mix; del["action"] = "delete"; del["delete_files"] = true;
+    CHECK_EQ(f.post("/api/torrents/bulk", del.dump()).status, 200);
+    CHECK_EQ(f.stub.form("/api/v2/torrents/delete").at("hashes"), "HA|HB");
+    const auto mix = f.post("/api/torrents/bulk", R"({"hashes":["HC","NOPE"],"action":"pause"})");
+    CHECK_EQ(mix.status, 400); const auto mj = Json::parse(mix.body);
+    CHECK_EQ(mj.value("error_code", ""), std::string("missing_targets"));
+    CHECK_EQ(mj.at("truth").value("deleted", -1), 1); CHECK_EQ(mj.at("truth").value("missing", -1), 1); CHECK_EQ(mj.at("truth").value("missing_groups", -1), 0);
+    CHECK_EQ(f.stub.form("/api/v2/torrents/stop").at("hashes"), "HC");
+    f.deps.live_config->store(off);
+    CHECK_EQ(Json::parse(f.post("/api/torrents/bulk", R"({"hashes":["HA"],"action":"location","location":"/x"})").body).value("error_code", ""), std::string("partial_group"));
+    CHECK_EQ(f.post("/api/torrents/bulk", R"({"hashes":["HA"],"action":"location","location":"/x","confirm":true})").status, 200);
+    Json loc = group_mix; loc["action"] = "location"; loc["location"] = "/x";
+    CHECK_EQ(f.post("/api/torrents/bulk", loc.dump()).status, 200);
+    CHECK_EQ(f.stub.form("/api/v2/torrents/setLocation").at("hashes"), "HA|HB");
+    // 403 relocate gate (live hot reload) + 403 skip_check gate in bulk.
+    for (const char* p : {"/api/torrents/relocate/precheck", "/api/relocate/precheck-add",
+                          "/api/relocate/cancel", "/api/relocate/history/clear"}) {
+        CHECK_EQ(f.post(p, R"({})").status, 403);
+    }
+    const auto skip = f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"skip_check"})");
+    CHECK_EQ(skip.status, 403); CHECK_EQ(Json::parse(skip.body).value("error_code", ""), std::string("skip_check_menu_disabled"));
+    CHECK_EQ(f.processor.process(f.cmd("relocate_clear_history")).http_status, 403);
+    f.deps.live_config->store(rel);
+    // Whitelist, command errors, dependency/qB degradation.
+    CHECK_EQ(f.processor.process(f.cmd("unknown_bulk_cmd")).http_status, 400);
+    CHECK_EQ(f.processor.process(f.cmd("bulk_torrents", {{"action", "pause"}, {"hashes", Json::array({"HC"})}})).http_status, 200);
+    CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("unknown_bulk_cmd"), f.deps).http_status, 400);
+    CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("bulk_torrents", Json::array()), f.deps).http_status, 400);
+    CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("add_trackers", {{"hash", "NOPE"}}), f.deps).http_status, 404);
+    const auto c_confirm = auto_qb::app::execute_torrent_bulk_command(f.cmd("relocate_clear_history", {{"confirm", false}}), f.deps);
+    CHECK_EQ(c_confirm.http_status, 200); CHECK_EQ(c_confirm.result.at("truth").value("cls", ""), std::string("confirm"));
+    CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("relocate_clear_history", {{"confirm", true}}), f.deps).http_status, 501);
+    Json many_files = Json::array(); for (int i = 0; i < 51; ++i) many_files.push_back("AA==");
+    const std::vector<auto_qb::contracts::WebCommand> bad_add = {
+        f.cmd("add_torrents", {{"files", "AA=="}}),
+        f.cmd("add_torrents", {{"files", many_files}}),
+        f.cmd("add_torrents", {{"files", Json::array({std::string(15 * 1024 * 1024, 'A')})}}),
+        f.cmd("add_torrents", {{"files", Json::array({"%%%"})}}),
+        f.cmd("add_torrents", {{"urls", Json::array({"ftp://x"})}}),
+        f.cmd("add_torrents", {{"urls", Json::array({"magnet:?x"})}, {"tags", Json::array({"a,b"})}})};
+    for (const auto& c : bad_add) CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(c, f.deps).http_status, 400);
+    auto no_qb = f.deps; no_qb.qb = nullptr;
+    CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("pause_group", {{"key", kGroupKey}}), no_qb).http_status, 503);
+    CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("relocate_precheck", {{"hashes", Json::array({"HA"})}}), no_qb).http_status, 501);
+    CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("remove_tracker", {{"hash", "HA"}, {"url", "nope"}}), f.deps).http_status, 400);
+    f.deps.live_config->store(rel);
+    const auto& names = auto_qb::app::torrent_bulk_command_names();
+    const int before = f.bulk_dispatched;
+    for (const auto& name : names) CHECK(f.processor.process(f.cmd(name.c_str())).error_code != std::string("unsupported_command"));
+    CHECK_EQ(f.bulk_dispatched - before, static_cast<int>(names.size()));
+    f.stub.fail_writes = true;
+    CHECK_EQ(f.post("/api/torrents/HA/trackers/add", R"({"urls":["u"]})").status, 502);
+    f.stub.fail_writes = false;
+    f.deps.live_config->store(off);
+    const auto grp_count = f.stub.count;
+    f.deps.grouping = nullptr; f.dispatcher.set_deps(f.deps);
+    const auto g503 = f.dispatch("/api/groups/" + kGroupKey + "/pause");
+    CHECK_EQ(g503.status, 503); CHECK_EQ(Json::parse(g503.body).value("error_code", ""), std::string("grouping_unavailable"));
+    const auto d503 = f.dispatch("/api/torrents/bulk", R"({"hashes":["HA"],"action":"delete","delete_files":true})");
+    CHECK_EQ(d503.status, 503); CHECK_EQ(Json::parse(d503.body).value("error_code", ""), std::string("write_gate_unavailable"));
+    const auto l503 = f.dispatch("/api/torrents/bulk", R"({"hashes":["HA"],"action":"location","location":"/x"})");
+    CHECK_EQ(l503.status, 503); CHECK_EQ(Json::parse(l503.body).value("error_code", ""), std::string("write_gate_unavailable"));
+    const auto r503 = f.dispatch("/api/torrents/HC/rename-fs", R"({"old_path":"a","new_path":"b"})");
+    CHECK_EQ(r503.status, 503); CHECK_EQ(Json::parse(r503.body).value("error_code", ""), std::string("write_gate_unavailable"));
+    CHECK_EQ(f.stub.count, grp_count);
+    f.deps.web = nullptr; f.dispatcher.set_deps(f.deps);
+    CHECK_EQ(Json::parse(f.dispatch("/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause"})").body).value("code", ""), std::string("command_bridge_unavailable"));
+}
+
+}  // namespace
+
+int main() {
+    test_valid_routes();
+    test_validation_and_gates();
+    return auto_qb::test::finish("web_routes_torrent_bulk");
+}

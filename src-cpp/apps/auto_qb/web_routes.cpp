@@ -75,21 +75,6 @@ bool optional_string_field(const Json& body, const char* key, std::string& out) 
     return true;
 }
 
-bool has_forbidden_separator(const std::string& value, bool forbid_comma) {
-    for (char c : value) {
-        if (c == '\n' || c == '\r' || (forbid_comma && c == ',')) return true;
-    }
-    return false;
-}
-
-bool valid_category_name(const std::string& name) {
-    return !name.empty() && !has_forbidden_separator(name, false);
-}
-
-bool valid_tag_name(const std::string& name) {
-    return !name.empty() && !has_forbidden_separator(name, true);
-}
-
 std::optional<std::vector<std::string>> validated_string_list(
     const Json& payload, const char* key, bool forbid_comma) {
     if (!payload.contains(key) || !payload.at(key).is_array()) return std::nullopt;
