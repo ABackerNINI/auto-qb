@@ -42,6 +42,9 @@ class GroupingModule;
 namespace auto_qb::webui {
 class WebuiModule;
 }
+namespace auto_qb::hr {
+class HrModule;
+}
 
 namespace auto_qb::app {
 
@@ -73,7 +76,10 @@ struct WebRouteDeps {
     ops::OpsModule* ops = nullptr;
     grouping::GroupingModule* grouping = nullptr;
     webui::WebuiModule* web = nullptr;
+    hr::HrModule* hr = nullptr;
     WebCommandProcessor* processor = nullptr;
+    std::string config_path;
+    std::string backup_dir;
     // Wakes the main loop so drain_web_commands runs immediately.  Empty in
     // --once mode (no event loop): dispatch_web_write then returns 503
     // command_bridge_unavailable instead of waiting for a 504 timeout.
@@ -136,6 +142,8 @@ void register_torrent_detail_routes(WebRouteDispatcher& dispatcher);
 
 // Shared helpers reusable by S4-S8 extensions.
 std::string mask_tracker_url(const std::string& url);
+void mask_sensitive_config(contracts::WebJson& node);
+bool is_sensitive_config_key(const std::string& key);
 std::string content_disposition(const std::string& filename,
                                 const std::string& fallback,
                                 const std::string& ext);
@@ -281,5 +289,11 @@ void register_misc_routes(WebRouteDispatcher& dispatcher);
 WebCommandProcessResult execute_misc_command(
     const contracts::WebCommand& command, const WebRouteDeps& deps);
 const std::set<std::string>& misc_command_names();
+
+// S7 hr.py / backup.py routes and command executor.
+void register_hr_backup_routes(WebRouteDispatcher& dispatcher);
+WebCommandProcessResult execute_hr_backup_command(
+    const contracts::WebCommand& command, const WebRouteDeps& deps);
+const std::set<std::string>& hr_backup_command_names();
 
 }  // namespace auto_qb::app

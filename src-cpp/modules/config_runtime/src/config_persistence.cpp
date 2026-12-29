@@ -52,7 +52,7 @@ bool masked_url_identity(const std::string& submitted,
         submitted_end == std::string::npos ? submitted.size() : submitted_end;
     const std::size_t old_authority_end =
         old_end == std::string::npos ? old_value.size() : old_end;
-    const std::string submitted_path =
+    std::string submitted_path =
         submitted.substr(submitted_end == std::string::npos
                              ? submitted.size()
                              : submitted_end);
@@ -64,29 +64,74 @@ bool masked_url_identity(const std::string& submitted,
         '@', submitted_authority_end);
     const std::size_t old_at = old_value.rfind(
         '@', old_authority_end);
-    if (submitted_at == std::string::npos ||
-        old_at == std::string::npos ||
-        submitted_at <= submitted_authority ||
-        old_at <= old_authority) {
-        return false;
-    }
+    const bool has_submitted_userinfo =
+        submitted_at != std::string::npos && submitted_at > submitted_authority;
+    const bool has_old_userinfo =
+        old_at != std::string::npos && old_at > old_authority;
+    if (has_submitted_userinfo != has_old_userinfo) return false;
 
-    const std::string submitted_hostport = submitted.substr(
-        submitted_at + 1, submitted_authority_end - submitted_at - 1);
-    const std::string old_hostport = old_value.substr(
-        old_at + 1, old_authority_end - old_at - 1);
-    if (submitted_hostport != old_hostport || submitted_path != old_path) {
-        return false;
+    std::string old_userinfo;
+    std::string submitted_hostport;
+    std::string old_hostport;
+    if (has_submitted_userinfo) {
+        submitted_hostport = submitted.substr(
+            submitted_at + 1, submitted_authority_end - submitted_at - 1);
+        old_hostport = old_value.substr(
+            old_at + 1, old_authority_end - old_at - 1);
+        old_userinfo =
+            old_value.substr(old_authority, old_at - old_authority);
+        if (old_userinfo.empty() ||
+            old_userinfo.find("***") != std::string::npos) {
+            return false;
+        }
+    } else {
+        submitted_hostport = submitted.substr(
+            submitted_authority, submitted_authority_end - submitted_authority);
+        old_hostport = old_value.substr(
+            old_authority, old_authority_end - old_authority);
     }
+    if (submitted_hostport != old_hostport) return false;
 
-    const std::string old_userinfo =
-        old_value.substr(old_authority, old_at - old_authority);
-    if (old_userinfo.empty() || old_userinfo.find("***") != std::string::npos) {
-        return false;
+    // Export also masks sensitive path segments and query values with "***".
+    // Restore them positionally from the current local URL so same-machine
+    // export -> import roundtrips while any unmasked difference still refuses.
+    auto tail_parts = [](const std::string& s) {
+        std::vector<std::string> parts;
+        std::string cur;
+        for (char c : s) {
+            if (c == '/' || c == '?' || c == '&' || c == '#') {
+                parts.push_back(cur);
+                cur.clear();
+                parts.push_back(std::string(1, c));
+            } else {
+                cur.push_back(c);
+            }
+        }
+        parts.push_back(cur);
+        return parts;
+    };
+    auto is_masked_part = [](const std::string& p) {
+        return p == "***" || (p.size() > 4 && p.compare(p.size() - 4, 4, "=***") == 0);
+    };
+    const auto sub_parts = tail_parts(submitted_path);
+    const auto old_parts = tail_parts(old_path);
+    if (sub_parts.size() != old_parts.size()) return false;
+    std::string merged_path;
+    for (std::size_t i = 0; i < sub_parts.size(); ++i) {
+        if (is_masked_part(sub_parts[i])) {
+            if (is_masked_part(old_parts[i])) return false;
+            merged_path += old_parts[i];
+        } else if (sub_parts[i] == old_parts[i]) {
+            merged_path += sub_parts[i];
+        } else {
+            return false;
+        }
     }
+    submitted_path = std::move(merged_path);
 
-    restored = submitted.substr(0, submitted_authority) + old_userinfo +
-               "@" + submitted_hostport + submitted_path;
+    restored = submitted.substr(0, submitted_authority) +
+               (old_userinfo.empty() ? std::string() : old_userinfo + "@") +
+               submitted_hostport + submitted_path;
     return true;
 }
 
@@ -166,7 +211,7 @@ void restore_scalar(Json& current,
         return;
     }
 
-    if (value.find("://") != std::string::npos && value.find("***@") != std::string::npos) {
+    if (value.find("://") != std::string::npos && value.find("***") != std::string::npos) {
         if (old.is_string()) {
             std::string restored;
             if (masked_url_identity(value, old.get<std::string>(), restored)) {
@@ -174,7 +219,10 @@ void restore_scalar(Json& current,
                 return;
             }
         }
-        missing.push_back(path + " (URL userinfo)");
+        missing.push_back(path +
+                          (value.find("***@") != std::string::npos
+                               ? " (userinfo)"
+                               : " (masked-url-path/query)"));
     }
 }
 

@@ -240,28 +240,33 @@ std::string redact_url_credentials(const std::string& value) {
     return value.substr(0, scheme + 3) + "***@" + host_and_rest;
 }
 
-bool is_sensitive_config_key(const std::string& lower_key) {
-    return lower_key.find("password") != std::string::npos ||
-           lower_key.find("passwd") != std::string::npos ||
-           lower_key.find("passkey") != std::string::npos ||
-           lower_key.find("secret") != std::string::npos ||
-           lower_key.find("token") != std::string::npos ||
-           lower_key.find("api_key") != std::string::npos ||
-           lower_key.find("authorization") != std::string::npos ||
-           lower_key.find("cookie") != std::string::npos;
+}  // namespace
+
+// Schema-sensitive fields (qbittorrent.password/api_key, web.token, transfer
+// target credentials) plus common credential naming.  Normalize '-'/' '/case
+// so api-key / private-key / clientKey / access-key are all caught.
+bool is_sensitive_config_key(const std::string& raw_key) {
+    std::string key;
+    key.reserve(raw_key.size());
+    for (unsigned char c : raw_key) {
+        if (c == '-' || c == ' ') key.push_back('_');
+        else key.push_back(static_cast<char>(std::tolower(c)));
+    }
+    static const std::vector<std::string> parts = {
+        "password", "passwd", "passkey", "token", "secret", "cookie", "authkey",
+        "authorization", "api_key", "apikey", "webhook", "private_key",
+        "access_key", "client_key", "credential", "auth_code", "auth",
+        "session", "sign", "signature", "key"};
+    for (const auto& p : parts) if (key.find(p) != std::string::npos) return true;
+    return false;
 }
 
 void mask_sensitive_config(contracts::WebJson& node) {
     if (node.is_object()) {
         for (auto it = node.begin(); it != node.end(); ++it) {
-            std::string key = it.key();
-            std::transform(key.begin(), key.end(), key.begin(),
-                           [](unsigned char ch) {
-                               return static_cast<char>(std::tolower(ch));
-                           });
             if (it->is_string()) {
                 const std::string value = it->get<std::string>();
-                if (!value.empty() && is_sensitive_config_key(key)) {
+                if (!value.empty() && is_sensitive_config_key(it.key())) {
                     *it = "********";
                 } else if (value.find("://") != std::string::npos &&
                            value.find('@') != std::string::npos) {
@@ -277,6 +282,8 @@ void mask_sensitive_config(contracts::WebJson& node) {
         for (auto& item : node) mask_sensitive_config(item);
     }
 }
+
+namespace {
 
 bool is_non_empty_string(const contracts::WebJson& value) {
     if (!value.is_string()) return false;
@@ -1094,6 +1101,28 @@ WebCommandProcessor::WebCommandProcessor(
       current_web_(initial_config_ ? initial_config_->web
                                    : contracts::WebConfigView{}) {}
 
+void WebCommandProcessor::notify_config_updated(
+    const std::shared_ptr<const contracts::ConfigView>& updated) {
+    if (!updated) return;
+    const auto prev_notify = current_notify_;
+    const auto prev_web = current_web_;
+    const auto next_notify = updated->notify;
+    const auto next_web = updated->web;
+    const auto notify_result = notify_ ? notify_->apply_config(prev_notify, next_notify)
+        : notify::NotifyApplyResult{false, false, true, ""};
+    const auto web_result = web_ ? web_->apply_config(next_web)
+        : webui::WebConfigApplyResult{false, false, ""};
+    if (!notify_result.ok || !web_result.error.empty()) {
+        if (notify_) notify_->apply_config(next_notify, prev_notify);
+        if (web_) web_->apply_config(prev_web);
+        return;
+    }
+    current_full_config_ = updated;
+    current_notify_ = next_notify;
+    current_web_ = next_web;
+    if (config_updated_) config_updated_(updated);
+}
+
 WebCommandProcessResult WebCommandProcessor::process(
     const contracts::WebCommand& command) {
     WebCommandProcessResult outcome;
@@ -1116,7 +1145,8 @@ WebCommandProcessResult WebCommandProcessor::process(
             (kDomainCommands.count(command.type) ||
              torrent_cmds_command_names().count(command.type) ||
              torrent_bulk_command_names().count(command.type) ||
-             misc_command_names().count(command.type))) {
+             misc_command_names().count(command.type) ||
+             hr_backup_command_names().count(command.type))) {
             return domain_handler_(command);
         }
         throw ConfigCommandError(
@@ -1712,9 +1742,11 @@ int run_app(int argc, char** argv) {
     bool dry_run = false;
     bool once = false;
     bool tray_enabled = false;
+    int max_ticks = -1;
     cli.add_option("config", config_path, "Path to configuration YAML file");
     cli.add_flag("--dry-run,-n", dry_run, "Dry run");
     cli.add_flag("--once", once, "Run one main tick and exit (skeleton smoke only)");
+    cli.add_option("--ticks", max_ticks, "Run at most N main ticks (-1 = until stopped)");
     cli.add_flag("--tray", tray_enabled,
                  "Enable the minimal system tray (Windows; degrades without a desktop)");
     cli.set_version_flag("--version", std::string("auto-qb ") + kVersion);
@@ -2015,7 +2047,10 @@ int run_app(int argc, char** argv) {
         route_deps.ops = &ops;
         route_deps.grouping = &grouping;
         route_deps.web = web.get();
+        route_deps.hr = &hr;
         route_deps.processor = &command_processor;
+        route_deps.config_path = config_path;
+        route_deps.backup_dir = loaded.config->runtime->data_dir;
         route_deps.config = loaded.config;
         route_deps.live_config = std::make_shared<
             std::atomic<std::shared_ptr<const contracts::ConfigView>>>(loaded.config);
@@ -2042,6 +2077,8 @@ int run_app(int argc, char** argv) {
                     return execute_torrent_bulk_command(command, route_deps);
                 if (misc_command_names().count(command.type))
                     return execute_misc_command(command, route_deps);
+                if (hr_backup_command_names().count(command.type))
+                    return execute_hr_backup_command(command, route_deps);
                 return execute_webui_domain_command(command, route_deps);
             });
         WebRouteDispatcher route_dispatcher(route_deps);
@@ -2049,6 +2086,7 @@ int run_app(int argc, char** argv) {
         register_torrent_cmds_routes(route_dispatcher);
         register_torrent_bulk_routes(route_dispatcher);
         register_misc_routes(route_dispatcher);
+        register_hr_backup_routes(route_dispatcher);
         web->set_extension_handler(
             [&route_dispatcher](const contracts::HttpRequest& request) {
                 return route_dispatcher.handle(request);
@@ -2170,7 +2208,7 @@ int run_app(int argc, char** argv) {
             });
         };
 
-        runtime.run(once ? 1 : -1, dry_run);
+        runtime.run(once ? 1 : max_ticks, dry_run);
         if (tray) tray->stop();
         web->stop();
         notify->stop();

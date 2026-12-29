@@ -583,5 +583,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity S6: 实现 relocate_chain/fs/keys/sites/expr_eval 共 11 条路由与白名单路径防护, cpp.verify 7 步全绿(48 CTest/Golden 33/依赖方向 23 模块), r2 评审 37 修 1 refute'
+- time: 2026-12-30 03:57
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity S7: 实现 hr 5 条与 backup 2 条路由(掩码 bundle 导出/校验聚合导入/热应用回滚), cpp.verify 7 步全绿(49 CTest/Golden 33/依赖方向 23 模块), r2 评审 33 修'
 hold: ''
-checksum: bbc524d78dc393d11c102a136079e670af9ede3ba8107c202df68f4880019733
+checksum: bd7a70f36b3a2029fab2269f5d0deda0bb8d74e79e7c23c82db8073367bdbd24
