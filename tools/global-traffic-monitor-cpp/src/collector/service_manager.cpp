@@ -273,21 +273,118 @@ bool apply_secure_file_dacl(const std::wstring& path, std::wstring& error,
 namespace {
 
 // 等待服务进入目标状态, 超时返回 false。
-bool wait_for_state(SC_HANDLE service, DWORD target, DWORD timeout_ms) {
+// 区分「QueryServiceStatus 失败(带真实错误码)」与「纯超时(last_error=0)」:
+// 每次查询前清零 last error, 避免成功查询不清零导致调用方读到陈旧 Win32 错误码。
+bool wait_for_state(SC_HANDLE service, DWORD target, DWORD timeout_ms, DWORD& last_error,
+                    const std::function<BOOL(SC_HANDLE, LPSERVICE_STATUS)>& query = {}) {
+    last_error = ERROR_SUCCESS;
+    const auto query_status = query ? query
+                                    : std::function<BOOL(SC_HANDLE, LPSERVICE_STATUS)>(
+                                          ::QueryServiceStatus);
     const std::uint64_t deadline = ::GetTickCount64() + timeout_ms;
     for (;;) {
+        ::SetLastError(ERROR_SUCCESS);
         SERVICE_STATUS status{};
-        if (!::QueryServiceStatus(service, &status)) {
+        if (!query_status(service, &status)) {
+            last_error = ::GetLastError();
             return false;
         }
         if (status.dwCurrentState == target) {
             return true;
         }
         if (::GetTickCount64() >= deadline) {
-            return false;
+            return false;  // 纯超时: last_error 保持 0
         }
         ::Sleep(100);
     }
+}
+
+bool wait_for_state(SC_HANDLE service, DWORD target, DWORD timeout_ms) {
+    DWORD last_error = ERROR_SUCCESS;
+    return wait_for_state(service, target, timeout_ms, last_error);
+}
+
+constexpr DWORD kServiceControls = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
+
+SERVICE_STATUS make_service_status(DWORD state, DWORD controls_accepted) {
+    SERVICE_STATUS status{};
+    status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
+    status.dwCurrentState = state;
+    status.dwControlsAccepted = controls_accepted;
+    status.dwWin32ExitCode = 0;
+    status.dwCheckPoint = 0;
+    status.dwWaitHint = 0;
+    return status;
+}
+
+ServiceStartOps resolve_start_ops(const ServiceStartOps& ops) {
+    ServiceStartOps resolved = ops;
+    if (!resolved.open_sc_manager) {
+        resolved.open_sc_manager = [](DWORD access) {
+            return ::OpenSCManagerW(nullptr, nullptr, access);
+        };
+    }
+    if (!resolved.open_service) {
+        resolved.open_service = [](SC_HANDLE manager, const wchar_t* name, DWORD access) {
+            return ::OpenServiceW(manager, name, access);
+        };
+    }
+    if (!resolved.query_service_status) {
+        resolved.query_service_status = ::QueryServiceStatus;
+    }
+    if (!resolved.start_service) {
+        resolved.start_service = [](SC_HANDLE service, DWORD argc, LPCWSTR* argv) {
+            return ::StartServiceW(service, argc, argv);
+        };
+    }
+    if (!resolved.close_service_handle) {
+        resolved.close_service_handle = [](SC_HANDLE handle) {
+            return ::CloseServiceHandle(handle);
+        };
+    }
+    return resolved;
+}
+
+// install()/start() 共用的 StartServiceW + wait_for_state(SERVICE_RUNNING) 分支:
+// 严格区分 StartServiceW 失败与等待超时; 失败时由调用方关闭 SCM/服务句柄。
+bool start_service_and_wait(SC_HANDLE service, DWORD wait_ms, std::wstring& error,
+                            const ServiceStartOps& ops, bool already_running = false) {
+    if (!already_running && !ops.start_service(service, 0, nullptr)) {
+        error = error_text("StartServiceW failed", ::GetLastError());
+        return false;
+    }
+    DWORD wait_error = ERROR_SUCCESS;
+    if (!wait_for_state(service, SERVICE_RUNNING, wait_ms, wait_error, ops.query_service_status)) {
+        error = install_start_timeout_error(wait_ms, wait_error);
+        return false;
+    }
+    return true;
+}
+
+ServiceControlOps resolve_service_ops(const ServiceControlOps& ops) {
+    ServiceControlOps resolved = ops;
+    if (!resolved.register_handler) {
+        resolved.register_handler = [](const wchar_t* name,
+                                       void(WINAPI* handler)(DWORD)) -> SERVICE_STATUS_HANDLE {
+            return ::RegisterServiceCtrlHandlerW(name, handler);
+        };
+    }
+    if (!resolved.set_status) {
+        resolved.set_status = [](SERVICE_STATUS_HANDLE handle, const SERVICE_STATUS& status) {
+            return ::SetServiceStatus(handle, const_cast<LPSERVICE_STATUS>(&status)) != FALSE;
+        };
+    }
+    if (!resolved.start_dispatcher) {
+        resolved.start_dispatcher = [](const wchar_t* name,
+                                       void(WINAPI* entry)(DWORD, LPWSTR*)) {
+            SERVICE_TABLE_ENTRYW table[] = {
+                {const_cast<LPWSTR>(name), entry},
+                {nullptr, nullptr},
+            };
+            return ::StartServiceCtrlDispatcherW(table) != FALSE;
+        };
+    }
+    return resolved;
 }
 
 // 服务入口的进程级状态(StartServiceCtrlDispatcherW 只在本进程调用一次)。
@@ -295,34 +392,43 @@ struct ServiceGlobals {
     SERVICE_STATUS_HANDLE status_handle = nullptr;
     HANDLE stop_event = nullptr;
     std::function<void(StopPredicate)> body;
+    ServiceControlOps ops;
 };
 ServiceGlobals g_service;
+
+bool report_service_status(SERVICE_STATUS_HANDLE handle, DWORD state, DWORD controls_accepted) {
+    if (handle != nullptr && g_service.ops.set_status) {
+        return g_service.ops.set_status(handle, make_service_status(state, controls_accepted));
+    }
+    return false;
+}
+
+bool report_service_status(DWORD state, DWORD controls_accepted) {
+    return report_service_status(g_service.status_handle, state, controls_accepted);
+}
 
 void WINAPI service_handler(DWORD control) {
     if (control == SERVICE_CONTROL_STOP || control == SERVICE_CONTROL_SHUTDOWN) {
         if (g_service.stop_event != nullptr) {
             ::SetEvent(g_service.stop_event);
         }
-        if (g_service.status_handle != nullptr) {
-            SERVICE_STATUS status{};
-            status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
-            status.dwCurrentState = SERVICE_STOP_PENDING;
-            status.dwControlsAccepted = 0;
-            ::SetServiceStatus(g_service.status_handle, &status);
-        }
+        report_service_status(SERVICE_STOP_PENDING, 0);
     }
 }
 
 void WINAPI service_main(DWORD, LPWSTR*) {
-    g_service.status_handle = ::RegisterServiceCtrlHandlerW(kServiceName, service_handler);
+    g_service.status_handle = g_service.ops.register_handler(kServiceName, service_handler);
     if (g_service.status_handle == nullptr) {
         return;
     }
-    SERVICE_STATUS status{};
-    status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
-    status.dwCurrentState = SERVICE_START_PENDING;
-    status.dwControlsAccepted = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
-    ::SetServiceStatus(g_service.status_handle, &status);
+    // SCM 契约: 必须先报 START_PENDING, 再在 body 执行前报 RUNNING, 否则
+    // StartServiceW 后的 wait_for_state(SERVICE_RUNNING) 必然超时且 GetLastError()=0。
+    // 任一上报失败立即终止返回, 不进入 body, 避免安装侧空等 10s。
+    if (!report_service_status(SERVICE_START_PENDING, kServiceControls) ||
+        !report_service_status(SERVICE_RUNNING, kServiceControls)) {
+        g_service.status_handle = nullptr;
+        return;
+    }
 
     if (g_service.body) {
         g_service.body([&]() {
@@ -330,12 +436,19 @@ void WINAPI service_main(DWORD, LPWSTR*) {
                    ::WaitForSingleObject(g_service.stop_event, 0) == WAIT_OBJECT_0;
         });
     }
-    status.dwCurrentState = SERVICE_STOPPED;
-    status.dwControlsAccepted = 0;
-    ::SetServiceStatus(g_service.status_handle, &status);
+    // 报 STOPPED 前清空全局句柄(用局部句柄上报 STOPPED), 防止 STOP/SHUTDOWN 控制到达时再报 STOP_PENDING。
+    const SERVICE_STATUS_HANDLE handle = g_service.status_handle;
+    g_service.status_handle = nullptr;
+    report_service_status(handle, SERVICE_STOPPED, 0);
 }
 
 }  // namespace
+
+std::wstring install_start_timeout_error(const std::uint32_t timeout_ms,
+                                         const std::uint32_t last_error) {
+    return L"service did not reach SERVICE_RUNNING within " + std::to_wstring(timeout_ms) +
+           L" ms, last Win32=" + std::to_wstring(last_error);
+}
 
 void* make_install_security_descriptor() {
     return descriptor_from_sddl(kInstallSecuritySddl);
@@ -495,7 +608,15 @@ ServiceInfo ServiceManager::status() const {
 }
 
 bool ServiceManager::install(const bool local_system, std::wstring& error) {
-    if (!is_process_elevated()) {
+    return install_with_ops(local_system, error, {});
+}
+
+bool ServiceManager::install_with_ops(const bool local_system, std::wstring& error,
+                                      const InstallOps& ops) {
+    const auto elevated = ops.is_elevated ? ops.is_elevated : [] {
+        return is_process_elevated();
+    };
+    if (!elevated()) {
         error = L"administrator privileges required to install the collector service";
         return false;
     }
@@ -504,39 +625,51 @@ bool ServiceManager::install(const bool local_system, std::wstring& error) {
     if (!read_self_module_path(self_path, error)) {
         return false;
     }
-    if (!ensure_secure_directory(install_dir(), error)) {
+    const auto ensure_directory = ops.ensure_directory
+                                      ? ops.ensure_directory
+                                      : [this](const std::wstring& dir, std::wstring& err) {
+                                            return ensure_secure_directory(dir, err);
+                                        };
+    if (!ensure_directory(install_dir(), error)) {
         return false;
     }
 
-    SC_HANDLE manager = ::OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
+    const auto resolved = resolve_start_ops(ops);
+    SC_HANDLE manager = resolved.open_sc_manager(SC_MANAGER_ALL_ACCESS);
     if (manager == nullptr) {
         error = error_text("OpenSCManagerW failed", ::GetLastError());
         return false;
     }
-    SC_HANDLE service = ::OpenServiceW(manager, name_.c_str(), SERVICE_ALL_ACCESS);
+    SC_HANDLE service = resolved.open_service(manager, name_.c_str(), SERVICE_ALL_ACCESS);
     const DWORD open_err = ::GetLastError();
     if (service != nullptr) {
         // 先停止并等待现有服务进入 SERVICE_STOPPED, 再覆盖 exe, 避免镜像文件共享冲突。
         SERVICE_STATUS st{};
-        if (::QueryServiceStatus(service, &st) && st.dwCurrentState != SERVICE_STOPPED) {
+        if (resolved.query_service_status(service, &st) && st.dwCurrentState != SERVICE_STOPPED) {
             if (::ControlService(service, SERVICE_CONTROL_STOP, &st) == FALSE ||
                 !wait_for_state(service, SERVICE_STOPPED, 10000)) {
                 error = error_text("stop existing service failed", ::GetLastError());
-                ::CloseServiceHandle(service);
-                ::CloseServiceHandle(manager);
+                resolved.close_service_handle(service);
+                resolved.close_service_handle(manager);
                 return false;
             }
         }
     } else if (open_err != ERROR_SERVICE_DOES_NOT_EXIST) {
         error = error_text("OpenServiceW failed", open_err);
-        ::CloseServiceHandle(manager);
+        resolved.close_service_handle(manager);
         return false;
     }
 
+    const auto ensure_exe_security =
+        ops.ensure_exe_security
+            ? ops.ensure_exe_security
+            : [](const std::wstring& dst, const std::wstring& self, std::wstring& err) {
+                  return ensure_installed_exe_security(dst, self, err);
+              };
     // 幂等路径不拷贝, 但仍然必须收敛 Owner=BA + 受保护 DACL 并复验。
-    if (!ensure_installed_exe_security(destination, self_path, error)) {
-        if (service != nullptr) ::CloseServiceHandle(service);
-        ::CloseServiceHandle(manager);
+    if (!ensure_exe_security(destination, self_path, error)) {
+        if (service != nullptr) resolved.close_service_handle(service);
+        resolved.close_service_handle(manager);
         return false;
     }
     const std::wstring command = L"\"" + destination + L"\" --service";
@@ -544,23 +677,35 @@ bool ServiceManager::install(const bool local_system, std::wstring& error) {
     if (service != nullptr) {
         // 已安装: 统一收敛到目标账户与镜像路径, 再重启;
         // ChangeServiceConfigW 的 NULL 表示不修改账户, 因此 LocalSystem 必须显式传名。
-        if (!::ChangeServiceConfigW(service, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START,
-                                    SERVICE_ERROR_NORMAL, command.c_str(), nullptr, nullptr,
-                                    nullptr, local_system ? L"LocalSystem" : L"NT AUTHORITY\\LocalService",
-                                    nullptr, nullptr)) {
+        const auto change_config = ops.change_service_config
+                                       ? ops.change_service_config
+                                       : [&] {
+                                             return ::ChangeServiceConfigW(
+                                                 service, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START,
+                                                 SERVICE_ERROR_NORMAL, command.c_str(), nullptr, nullptr,
+                                                 nullptr, local_system ? L"LocalSystem" : L"NT AUTHORITY\\LocalService",
+                                                 nullptr, nullptr);
+                                         };
+        if (!change_config()) {
             error = error_text("ChangeServiceConfigW failed", ::GetLastError());
-            ::CloseServiceHandle(service);
-            ::CloseServiceHandle(manager);
+            resolved.close_service_handle(service);
+            resolved.close_service_handle(manager);
             return false;
         }
     } else {
-        service = ::CreateServiceW(manager, name_.c_str(), name_.c_str(), SERVICE_ALL_ACCESS,
-                                   SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START, SERVICE_ERROR_NORMAL,
-                                   command.c_str(), nullptr, nullptr, nullptr,
-                                   local_system ? nullptr : L"NT AUTHORITY\\LocalService", nullptr);
+        const auto create = ops.create_service
+                                ? ops.create_service
+                                : [&] {
+                                      return ::CreateServiceW(
+                                          manager, name_.c_str(), name_.c_str(), SERVICE_ALL_ACCESS,
+                                          SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START, SERVICE_ERROR_NORMAL,
+                                          command.c_str(), nullptr, nullptr, nullptr,
+                                          local_system ? nullptr : L"NT AUTHORITY\\LocalService", nullptr);
+                                  };
+        service = create();
         if (service == nullptr) {
             error = error_text("CreateServiceW failed", ::GetLastError());
-            ::CloseServiceHandle(manager);
+            resolved.close_service_handle(manager);
             return false;
         }
     }
@@ -571,26 +716,31 @@ bool ServiceManager::install(const bool local_system, std::wstring& error) {
     actions.dwResetPeriod = 86400;
     actions.cActions = 1;
     actions.lpsaActions = &failure_action;
-    ::ChangeServiceConfig2W(service, SERVICE_CONFIG_FAILURE_ACTIONS, &actions);
+    if (ops.set_failure_actions) {
+        ops.set_failure_actions(service);
+    } else {
+        ::ChangeServiceConfig2W(service, SERVICE_CONFIG_FAILURE_ACTIONS, &actions);
+    }
 
-    if (!::StartServiceW(service, 0, nullptr) || !wait_for_state(service, SERVICE_RUNNING, 10000)) {
-        error = error_text("StartServiceW failed", ::GetLastError());
-        ::CloseServiceHandle(service);
-        ::CloseServiceHandle(manager);
+    const DWORD wait_ms = ops.start_wait_ms != 0 ? ops.start_wait_ms : kServiceStartWaitMs;
+    if (!start_service_and_wait(service, wait_ms, error, resolved)) {
+        resolved.close_service_handle(service);
+        resolved.close_service_handle(manager);
         return false;
     }
     bool etw_exists = false;
-    const int query_status = query_etw_session_exists(kEtwSessionName, etw_exists);
+    const auto query_etw = ops.query_etw_session ? ops.query_etw_session : query_etw_session_exists;
+    const int query_status = query_etw(kEtwSessionName, etw_exists);
     if (!etw_exists) {
         error = L"service started but ETW session is unavailable, ControlTraceW status=" +
                 std::to_wstring(query_status) +
                 (local_system ? L"" : L" (retry with LocalSystem)");
-        ::CloseServiceHandle(service);
-        ::CloseServiceHandle(manager);
+        resolved.close_service_handle(service);
+        resolved.close_service_handle(manager);
         return false;
     }
-    ::CloseServiceHandle(service);
-    ::CloseServiceHandle(manager);
+    resolved.close_service_handle(service);
+    resolved.close_service_handle(manager);
     return true;
 }
 
@@ -634,25 +784,33 @@ bool ServiceManager::uninstall(std::wstring& error) {
 }
 
 bool ServiceManager::start(std::wstring& error) {
-    SC_HANDLE manager = ::OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+    return start_with_ops(error, {});
+}
+
+bool ServiceManager::start_with_ops(std::wstring& error, const ServiceStartOps& ops) {
+    const auto resolved = resolve_start_ops(ops);
+    SC_HANDLE manager = resolved.open_sc_manager(SC_MANAGER_CONNECT);
     SC_HANDLE service = manager != nullptr
-                            ? ::OpenServiceW(manager, name_.c_str(), SERVICE_START | SERVICE_QUERY_STATUS)
+                            ? resolved.open_service(manager, name_.c_str(),
+                                                    SERVICE_START | SERVICE_QUERY_STATUS)
                             : nullptr;
     if (service == nullptr) {
         error = error_text("OpenServiceW failed", ::GetLastError());
-        if (manager != nullptr) ::CloseServiceHandle(manager);
+        if (manager != nullptr) resolved.close_service_handle(manager);
         return false;
     }
     SERVICE_STATUS status{};
-    const BOOL ok = (::QueryServiceStatus(service, &status) &&
-                     status.dwCurrentState == SERVICE_RUNNING) ||
-                    ::StartServiceW(service, 0, nullptr);
-    if (!ok || !wait_for_state(service, SERVICE_RUNNING, 10000)) {
-        error = error_text("StartServiceW failed", ::GetLastError());
+    const bool already_running = resolved.query_service_status(service, &status) &&
+                                 status.dwCurrentState == SERVICE_RUNNING;
+    const DWORD wait_ms = ops.start_wait_ms != 0 ? ops.start_wait_ms : kServiceStartWaitMs;
+    if (!start_service_and_wait(service, wait_ms, error, resolved, already_running)) {
+        resolved.close_service_handle(service);
+        resolved.close_service_handle(manager);
+        return false;
     }
-    ::CloseServiceHandle(service);
-    ::CloseServiceHandle(manager);
-    return ok != FALSE;
+    resolved.close_service_handle(service);
+    resolved.close_service_handle(manager);
+    return true;
 }
 
 bool ServiceManager::stop(std::wstring& error) {
@@ -679,20 +837,25 @@ bool ServiceManager::stop(std::wstring& error) {
 }
 
 bool ServiceManager::dispatch(std::function<void(StopPredicate)> body, std::wstring& error) {
+    return dispatch_with_ops(std::move(body), error, {});
+}
+
+bool ServiceManager::dispatch_with_ops(std::function<void(StopPredicate)> body, std::wstring& error,
+                                       const ServiceControlOps& ops) {
     g_service.stop_event = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (g_service.stop_event == nullptr) {
         error = error_text("CreateEventW failed", ::GetLastError());
         return false;
     }
     g_service.body = std::move(body);
-    SERVICE_TABLE_ENTRYW table[] = {
-        {const_cast<LPWSTR>(name_.c_str()), service_main},
-        {nullptr, nullptr},
-    };
-    const BOOL ok = ::StartServiceCtrlDispatcherW(table);
+    g_service.status_handle = nullptr;
+    g_service.ops = resolve_service_ops(ops);
+    const bool ok = g_service.ops.start_dispatcher(name_.c_str(), service_main);
     ::CloseHandle(g_service.stop_event);
     g_service.stop_event = nullptr;
     g_service.body = nullptr;
+    g_service.status_handle = nullptr;
+    g_service.ops = {};
     if (!ok) {
         error = error_text("StartServiceCtrlDispatcherW failed", ::GetLastError());
         return false;

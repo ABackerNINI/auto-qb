@@ -74,6 +74,45 @@ bool ensure_secure_directory(const std::wstring& dir, std::wstring& error,
 bool apply_secure_file_dacl(const std::wstring& path, std::wstring& error,
                             const InstallSecurityOps& ops = {});
 
+// install() 等待服务进入 SERVICE_RUNNING 的超时上限(ms)。
+constexpr std::uint32_t kServiceStartWaitMs = 10000;
+
+// install()/start() 等待 SERVICE_RUNNING 超时时的诊断文案: 此时 GetLastError() 可能为 0,
+// 不能把超时误报成 StartServiceW 系统调用失败。
+std::wstring install_start_timeout_error(std::uint32_t timeout_ms, std::uint32_t last_error);
+
+// start() 的 SCM 调用注入点(成员为空走真实 Win32), 供无提权单测验证超时与错误分支;
+// start_wait_ms 非 0 时覆盖默认等待上限, 便于单测快速触发超时。
+struct ServiceStartOps {
+    std::uint32_t start_wait_ms = 0;
+    std::function<SC_HANDLE(DWORD)> open_sc_manager;
+    std::function<SC_HANDLE(SC_HANDLE, const wchar_t*, DWORD)> open_service;
+    std::function<BOOL(SC_HANDLE, LPSERVICE_STATUS)> query_service_status;
+    std::function<BOOL(SC_HANDLE, DWORD, LPCWSTR*)> start_service;
+    std::function<BOOL(SC_HANDLE)> close_service_handle;
+};
+
+// install() 前置步骤的注入点(成员为空走真实 Win32), 继承 ServiceStartOps 以便与 start()
+// 共用同一套 StartServiceW + wait_for_state(SERVICE_RUNNING) 分支; 供无提权单测覆盖接线。
+struct InstallOps : ServiceStartOps {
+    std::function<bool()> is_elevated;
+    std::function<bool(const std::wstring&, std::wstring&)> ensure_directory;
+    std::function<bool(const std::wstring&, const std::wstring&, std::wstring&)> ensure_exe_security;
+    std::function<SC_HANDLE()> create_service;
+    std::function<BOOL()> change_service_config;
+    std::function<void(SC_HANDLE)> set_failure_actions;
+    std::function<int(const std::wstring&, bool&)> query_etw_session;
+};
+
+// SCM 状态上报的最小注入点(成员为空走真实 Win32), 供无 SCM 单测验证 service_main 状态序列:
+// register_handler 返回非 0 句柄并记录控制处理器; set_status 收到完整 SERVICE_STATUS;
+// start_dispatcher 收到服务名与 service_main 入口(替身需调用一次入口)。
+struct ServiceControlOps {
+    std::function<SERVICE_STATUS_HANDLE(const wchar_t*, void(WINAPI*)(DWORD))> register_handler;
+    std::function<bool(SERVICE_STATUS_HANDLE, const SERVICE_STATUS&)> set_status;
+    std::function<bool(const wchar_t*, void(WINAPI*)(DWORD, LPWSTR*))> start_dispatcher;
+};
+
 class ServiceManager final : public IServiceManager {
 public:
     explicit ServiceManager(std::wstring name = std::wstring(kServiceName));
@@ -81,10 +120,17 @@ public:
 
     [[nodiscard]] ServiceInfo status() const override;
     bool install(bool local_system, std::wstring& error) override;
+    // 仅供单测: 注入安装前置步骤与 ServiceStartOps, 执行与生产 install 完全相同的流程。
+    bool install_with_ops(bool local_system, std::wstring& error, const InstallOps& ops);
     bool uninstall(std::wstring& error) override;
     bool start(std::wstring& error) override;
+    // 仅供单测: 注入 SCM 调用替身, 执行与生产 start 完全相同的流程。
+    bool start_with_ops(std::wstring& error, const ServiceStartOps& ops);
     bool stop(std::wstring& error) override;
     bool dispatch(std::function<void(StopPredicate)> body, std::wstring& error) override;
+    // 仅供单测: 注入 SCM 状态上报替身, 执行与生产 dispatch 完全相同的 service_main 流程。
+    bool dispatch_with_ops(std::function<void(StopPredicate)> body, std::wstring& error,
+                           const ServiceControlOps& ops);
 
     // 安装目录(系统 Program Files\global-traffic-monitor-cpp\), 忽略用户环境变量, 供 --probe 输出。
     static std::wstring install_dir();

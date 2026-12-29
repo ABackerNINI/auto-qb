@@ -2166,3 +2166,368 @@ TEST_CASE("ensure_secure_directory converges legacy user-owner directory and re-
         CHECK_FALSE(is_secure_file_object(target, fake.make_ops()));
     }
 }
+
+struct FakeServiceControl {
+    static constexpr std::uintptr_t kHandle = 0x1234;
+    std::wstring registered_name;
+    std::wstring dispatched_name;
+    void(WINAPI* handler)(DWORD) = nullptr;
+    std::vector<SERVICE_STATUS> statuses;
+    int register_calls = 0;
+    int dispatch_calls = 0;
+    DWORD fail_status_on = 0;
+    bool shutdown_during_stopped = false;
+
+    ServiceControlOps make_ops() {
+        return ServiceControlOps{
+            [this](const wchar_t* name, void(WINAPI* cb)(DWORD)) -> SERVICE_STATUS_HANDLE {
+                ++register_calls;
+                registered_name = name;
+                handler = cb;
+                return reinterpret_cast<SERVICE_STATUS_HANDLE>(kHandle);
+            },
+            [this](SERVICE_STATUS_HANDLE handle, const SERVICE_STATUS& status) {
+                CHECK(handle == reinterpret_cast<SERVICE_STATUS_HANDLE>(kHandle));
+                if (shutdown_during_stopped && status.dwCurrentState == SERVICE_STOPPED &&
+                    handler != nullptr) {
+                    handler(SERVICE_CONTROL_SHUTDOWN);
+                }
+                statuses.push_back(status);
+                if (fail_status_on != 0 && status.dwCurrentState == fail_status_on) {
+                    return false;
+                }
+                return true;
+            },
+            [this](const wchar_t* name, void(WINAPI* entry)(DWORD, LPWSTR*)) {
+                ++dispatch_calls;
+                dispatched_name = name;
+                entry(0, nullptr);
+                return true;
+            }};
+    }
+};
+
+TEST_CASE("service_main reports START_PENDING then RUNNING before body and STOPPED after body") {
+    FakeServiceControl fake;
+    ServiceManager manager;
+    std::wstring error;
+    int body_calls = 0;
+    const bool ok = manager.dispatch_with_ops(
+        [&](StopPredicate should_stop) {
+            ++body_calls;
+            CHECK_FALSE(should_stop());
+            // RUNNING 必须在 body 执行前上报, 否则 SCM 等待会超时且 GetLastError()=0。
+            REQUIRE(fake.statuses.size() == 2);
+            CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+            CHECK(fake.statuses[1].dwCurrentState == SERVICE_RUNNING);
+        },
+        error, fake.make_ops());
+    CHECK(ok);
+    CHECK(error.empty());
+    CHECK(body_calls == 1);
+    CHECK(fake.register_calls == 1);
+    CHECK(fake.dispatch_calls == 1);
+    CHECK(fake.registered_name == gtm::kServiceName);
+    CHECK(fake.dispatched_name == gtm::kServiceName);
+    REQUIRE(fake.statuses.size() == 3);
+    CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+    CHECK(fake.statuses[1].dwCurrentState == SERVICE_RUNNING);
+    CHECK(fake.statuses[2].dwCurrentState == SERVICE_STOPPED);
+    for (const auto& status : fake.statuses) {
+        CHECK(status.dwServiceType == SERVICE_WIN32_OWN_PROCESS);
+        CHECK(status.dwWin32ExitCode == 0);
+        CHECK(status.dwCheckPoint == 0);
+        CHECK(status.dwWaitHint == 0);
+    }
+    constexpr DWORD kControls = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
+    CHECK(fake.statuses[0].dwControlsAccepted == kControls);
+    CHECK(fake.statuses[1].dwControlsAccepted == kControls);
+    CHECK(fake.statuses[2].dwControlsAccepted == 0);
+}
+
+TEST_CASE("service stop control reports STOP_PENDING and signals body to stop") {
+    FakeServiceControl fake;
+    ServiceManager manager;
+    std::wstring error;
+    int body_calls = 0;
+    bool observed_stop = false;
+    const bool ok = manager.dispatch_with_ops(
+        [&](StopPredicate should_stop) {
+            ++body_calls;
+            REQUIRE(fake.handler != nullptr);
+            fake.handler(SERVICE_CONTROL_STOP);
+            observed_stop = should_stop();
+        },
+        error, fake.make_ops());
+    CHECK(ok);
+    CHECK(error.empty());
+    CHECK(body_calls == 1);
+    CHECK(observed_stop);
+    REQUIRE(fake.statuses.size() == 4);
+    CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+    CHECK(fake.statuses[1].dwCurrentState == SERVICE_RUNNING);
+    CHECK(fake.statuses[2].dwCurrentState == SERVICE_STOP_PENDING);
+    CHECK(fake.statuses[3].dwCurrentState == SERVICE_STOPPED);
+    CHECK(fake.statuses[2].dwControlsAccepted == 0);
+    CHECK(fake.statuses[3].dwControlsAccepted == 0);
+}
+
+TEST_CASE("install_start_timeout_error diagnoses SERVICE_RUNNING timeout with last Win32") {
+    CHECK(kServiceStartWaitMs == 10000);
+    const std::wstring zero_error = install_start_timeout_error(kServiceStartWaitMs, 0);
+    CHECK(zero_error ==
+          L"service did not reach SERVICE_RUNNING within 10000 ms, last Win32=0");
+    CHECK(zero_error.find(L"StartServiceW failed") == std::wstring::npos);
+
+    const std::wstring win32_error =
+        install_start_timeout_error(kServiceStartWaitMs, ERROR_SERVICE_NOT_ACTIVE);
+    CHECK(win32_error ==
+          L"service did not reach SERVICE_RUNNING within 10000 ms, last Win32=1062");
+    CHECK(win32_error.find(L"StartServiceW failed") == std::wstring::npos);
+}
+
+struct FakeServiceStart {
+    static constexpr std::uintptr_t kManager = 0x1001;
+    static constexpr std::uintptr_t kService = 0x2002;
+    DWORD reported_state = SERVICE_START_PENDING;
+    bool start_ok = true;
+    bool query_ok = true;
+    DWORD query_error = ERROR_SUCCESS;
+    std::uint32_t timeout_ms = 100;
+    int start_calls = 0;
+    int query_calls = 0;
+    int close_calls = 0;
+
+    ServiceStartOps make_ops() {
+        return ServiceStartOps{
+            timeout_ms,
+            [this](DWORD access) {
+                CHECK(access == SC_MANAGER_CONNECT);
+                return reinterpret_cast<SC_HANDLE>(kManager);
+            },
+            [this](SC_HANDLE manager, const wchar_t*, DWORD access) {
+                CHECK(manager == reinterpret_cast<SC_HANDLE>(kManager));
+                CHECK(access == (SERVICE_START | SERVICE_QUERY_STATUS));
+                return reinterpret_cast<SC_HANDLE>(kService);
+            },
+            [this](SC_HANDLE service, LPSERVICE_STATUS status) {
+                CHECK(service == reinterpret_cast<SC_HANDLE>(kService));
+                ++query_calls;
+                if (!query_ok) {
+                    ::SetLastError(query_error);
+                    return FALSE;
+                }
+                status->dwCurrentState = reported_state;
+                return TRUE;
+            },
+            [this](SC_HANDLE service, DWORD argc, LPCWSTR*) {
+                CHECK(service == reinterpret_cast<SC_HANDLE>(kService));
+                CHECK(argc == 0);
+                ++start_calls;
+                if (!start_ok) ::SetLastError(ERROR_SERVICE_ALREADY_RUNNING);
+                return start_ok ? TRUE : FALSE;
+            },
+            [this](SC_HANDLE) {
+                ++close_calls;
+                return TRUE;
+            }};
+    }
+};
+
+TEST_CASE("start returns false with timeout diagnosis when SERVICE_RUNNING wait times out") {
+    FakeServiceStart fake;
+    ServiceManager manager;
+    std::wstring error;
+    // 陈旧的 last Win32 不得渗入纯超时诊断。
+    ::SetLastError(ERROR_ACCESS_DENIED);
+    const bool ok = manager.start_with_ops(error, fake.make_ops());
+    CHECK_FALSE(ok);
+    CHECK(error == install_start_timeout_error(fake.timeout_ms, 0));
+    CHECK(error.find(L"StartServiceW failed") == std::wstring::npos);
+    CHECK(error.find(L"last Win32=0") != std::wstring::npos);
+    CHECK(fake.start_calls == 1);
+    CHECK(fake.query_calls >= 2);
+    CHECK(fake.close_calls == 2);
+}
+
+TEST_CASE("start separates StartServiceW failure and QueryServiceStatus failure from timeout") {
+    {
+        FakeServiceStart fake;
+        fake.start_ok = false;
+        ServiceManager manager;
+        std::wstring error;
+        CHECK_FALSE(manager.start_with_ops(error, fake.make_ops()));
+        CHECK(error == L"StartServiceW failed, Win32=1056");
+        CHECK(fake.start_calls == 1);
+        CHECK(fake.query_calls == 1);
+        CHECK(fake.close_calls == 2);
+    }
+    {
+        FakeServiceStart fake;
+        fake.query_ok = false;
+        fake.query_error = ERROR_INVALID_HANDLE;
+        ServiceManager manager;
+        std::wstring error;
+        CHECK_FALSE(manager.start_with_ops(error, fake.make_ops()));
+        CHECK(error == install_start_timeout_error(fake.timeout_ms, ERROR_INVALID_HANDLE));
+        CHECK(error.find(L"last Win32=6") != std::wstring::npos);
+        CHECK(error.find(L"StartServiceW failed") == std::wstring::npos);
+        CHECK(fake.start_calls == 1);
+        CHECK(fake.close_calls == 2);
+    }
+    {
+        FakeServiceStart fake;
+        fake.reported_state = SERVICE_RUNNING;
+        ServiceManager manager;
+        std::wstring error;
+        CHECK(manager.start_with_ops(error, fake.make_ops()));
+        CHECK(error.empty());
+        CHECK(fake.start_calls == 0);
+        CHECK(fake.close_calls == 2);
+    }
+}
+
+struct FakeServiceInstall {
+    static constexpr std::uintptr_t kManager = 0x3001;
+    static constexpr std::uintptr_t kService = 0x4002;
+    DWORD reported_state = SERVICE_START_PENDING;
+    bool start_ok = true;
+    std::uint32_t timeout_ms = 100;
+    int create_calls = 0;
+    int start_calls = 0;
+    int query_calls = 0;
+    int etw_calls = 0;
+    std::vector<std::uintptr_t> closed_handles;
+
+    InstallOps make_ops() {
+        InstallOps ops;
+        ops.start_wait_ms = timeout_ms;
+        ops.is_elevated = [] { return true; };
+        ops.ensure_directory = [](const std::wstring&, std::wstring&) { return true; };
+        ops.ensure_exe_security = [](const std::wstring&, const std::wstring&, std::wstring&) {
+            return true;
+        };
+        ops.open_sc_manager = [this](DWORD access) {
+            CHECK(access == SC_MANAGER_ALL_ACCESS);
+            return reinterpret_cast<SC_HANDLE>(kManager);
+        };
+        ops.open_service = [this](SC_HANDLE manager, const wchar_t*, DWORD access) {
+            CHECK(manager == reinterpret_cast<SC_HANDLE>(kManager));
+            CHECK(access == SERVICE_ALL_ACCESS);
+            ::SetLastError(ERROR_SERVICE_DOES_NOT_EXIST);
+            return static_cast<SC_HANDLE>(nullptr);
+        };
+        ops.create_service = [this]() {
+            ++create_calls;
+            return reinterpret_cast<SC_HANDLE>(kService);
+        };
+        ops.set_failure_actions = [](SC_HANDLE) {};
+        ops.query_service_status = [this](SC_HANDLE service, LPSERVICE_STATUS status) {
+            CHECK(service == reinterpret_cast<SC_HANDLE>(kService));
+            ++query_calls;
+            status->dwCurrentState = reported_state;
+            return TRUE;
+        };
+        ops.start_service = [this](SC_HANDLE service, DWORD argc, LPCWSTR*) {
+            CHECK(service == reinterpret_cast<SC_HANDLE>(kService));
+            CHECK(argc == 0);
+            ++start_calls;
+            if (!start_ok) ::SetLastError(ERROR_SERVICE_ALREADY_RUNNING);
+            return start_ok ? TRUE : FALSE;
+        };
+        ops.close_service_handle = [this](SC_HANDLE handle) {
+            closed_handles.push_back(reinterpret_cast<std::uintptr_t>(handle));
+            return TRUE;
+        };
+        ops.query_etw_session = [this](const std::wstring&, bool& exists) {
+            ++etw_calls;
+            exists = true;
+            return ERROR_SUCCESS;
+        };
+        return ops;
+    }
+};
+
+TEST_CASE("install reports StartServiceW failure with Win32 code and closes SCM and service handles") {
+    FakeServiceInstall fake;
+    fake.start_ok = false;
+    ServiceManager manager;
+    std::wstring error;
+    CHECK_FALSE(manager.install_with_ops(false, error, fake.make_ops()));
+    CHECK(error == L"StartServiceW failed, Win32=1056");
+    CHECK(error.find(L"Win32=1056") != std::wstring::npos);
+    CHECK(fake.create_calls == 1);
+    CHECK(fake.start_calls == 1);
+    CHECK(fake.query_calls == 0);
+    CHECK(fake.etw_calls == 0);
+    REQUIRE(fake.closed_handles.size() == 2);
+    CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
+    CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
+}
+
+TEST_CASE("install diagnoses SERVICE_RUNNING wait timeout and closes SCM and service handles") {
+    FakeServiceInstall fake;
+    ServiceManager manager;
+    std::wstring error;
+    // 陈旧 last Win32 不得渗入纯超时诊断。
+    ::SetLastError(ERROR_ACCESS_DENIED);
+    CHECK_FALSE(manager.install_with_ops(false, error, fake.make_ops()));
+    CHECK(error == install_start_timeout_error(fake.timeout_ms, 0));
+    CHECK(error.find(L"100 ms") != std::wstring::npos);
+    CHECK(error.find(L"last Win32=0") != std::wstring::npos);
+    CHECK(error.find(L"StartServiceW failed") == std::wstring::npos);
+    CHECK(fake.create_calls == 1);
+    CHECK(fake.start_calls == 1);
+    CHECK(fake.query_calls >= 2);
+    CHECK(fake.etw_calls == 0);
+    REQUIRE(fake.closed_handles.size() == 2);
+    CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
+    CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
+}
+
+TEST_CASE("service control after STOPPED does not emit STOP_PENDING and ops do not leak") {
+    FakeServiceControl fake;
+    fake.shutdown_during_stopped = true;
+    ServiceManager manager;
+    std::wstring error;
+    int body_calls = 0;
+    CHECK(manager.dispatch_with_ops([&](StopPredicate) { ++body_calls; }, error, fake.make_ops()));
+    CHECK(error.empty());
+    CHECK(body_calls == 1);
+    REQUIRE(fake.statuses.size() == 3);
+    CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+    CHECK(fake.statuses[1].dwCurrentState == SERVICE_RUNNING);
+    CHECK(fake.statuses[2].dwCurrentState == SERVICE_STOPPED);
+    REQUIRE(fake.handler != nullptr);
+    fake.handler(SERVICE_CONTROL_SHUTDOWN);
+    fake.handler(SERVICE_CONTROL_STOP);
+    CHECK(fake.statuses.size() == 3);  // STOPPED 之后不得再报 STOP_PENDING
+
+    // dispatch_with_ops 结束时清空 ops, 后续 dispatch 不再复用注入替身。
+    const int dispatch_calls = fake.dispatch_calls;
+    std::wstring plain_error;
+    CHECK_FALSE(manager.dispatch([](StopPredicate) {}, plain_error));
+    CHECK(plain_error.find(L"StartServiceCtrlDispatcherW failed") != std::wstring::npos);
+    CHECK(fake.dispatch_calls == dispatch_calls);
+    CHECK(fake.statuses.size() == 3);
+}
+
+TEST_CASE("service_main aborts before body when START_PENDING or RUNNING report fails") {
+    for (const DWORD fail_state : {SERVICE_START_PENDING, SERVICE_RUNNING}) {
+        FakeServiceControl fake;
+        fake.fail_status_on = fail_state;
+        ServiceManager manager;
+        std::wstring error;
+        int body_calls = 0;
+        CHECK(manager.dispatch_with_ops([&](StopPredicate) { ++body_calls; }, error,
+                                        fake.make_ops()));
+        CHECK(error.empty());
+        CHECK(body_calls == 0);
+        const std::size_t expected = fail_state == SERVICE_START_PENDING ? 1 : 2;
+        REQUIRE(fake.statuses.size() == expected);
+        CHECK(fake.statuses.back().dwCurrentState == fail_state);
+        REQUIRE(fake.handler != nullptr);
+        fake.handler(SERVICE_CONTROL_STOP);
+        CHECK(fake.statuses.size() == expected);  // 失败终止后不得再报 STOP_PENDING
+    }
+}
