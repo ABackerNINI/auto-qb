@@ -1,6 +1,7 @@
 #include "gtm/service_manager.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -272,12 +273,23 @@ bool apply_secure_file_dacl(const std::wstring& path, std::wstring& error,
 
 namespace {
 
-// 等待服务进入目标状态, 超时返回 false。
+struct ServiceWaitResult {
+    bool reached = false;
+    bool stopped = false;    // 等待非 STOPPED 目标时观察到 SERVICE_STOPPED
+    DWORD last_error = ERROR_SUCCESS;  // QueryServiceStatus 失败时的 Win32 错误码
+    DWORD stop_exit_code = 0;          // SERVICE_STATUS.dwWin32ExitCode
+    DWORD service_specific_exit_code = 0;
+};
+
+// 等待服务进入目标状态, 超时返回 reached=false。
 // 区分「QueryServiceStatus 失败(带真实错误码)」与「纯超时(last_error=0)」:
 // 每次查询前清零 last error, 避免成功查询不清零导致调用方读到陈旧 Win32 错误码。
-bool wait_for_state(SC_HANDLE service, DWORD target, DWORD timeout_ms, DWORD& last_error,
-                    const std::function<BOOL(SC_HANDLE, LPSERVICE_STATUS)>& query = {}) {
-    last_error = ERROR_SUCCESS;
+// 等待启动期间若服务直接进入 SERVICE_STOPPED, 立即返回并带出 dwWin32ExitCode,
+// 避免 body 启动失败时空等满超时并误报 last Win32=0。
+ServiceWaitResult wait_for_state_result(
+    SC_HANDLE service, DWORD target, DWORD timeout_ms,
+    const std::function<BOOL(SC_HANDLE, LPSERVICE_STATUS)>& query = {}) {
+    ServiceWaitResult result;
     const auto query_status = query ? query
                                     : std::function<BOOL(SC_HANDLE, LPSERVICE_STATUS)>(
                                           ::QueryServiceStatus);
@@ -286,32 +298,40 @@ bool wait_for_state(SC_HANDLE service, DWORD target, DWORD timeout_ms, DWORD& la
         ::SetLastError(ERROR_SUCCESS);
         SERVICE_STATUS status{};
         if (!query_status(service, &status)) {
-            last_error = ::GetLastError();
-            return false;
+            result.last_error = ::GetLastError();
+            return result;
         }
         if (status.dwCurrentState == target) {
-            return true;
+            result.reached = true;
+            result.stop_exit_code = status.dwWin32ExitCode;
+            result.service_specific_exit_code = status.dwServiceSpecificExitCode;
+            return result;
+        }
+        if (status.dwCurrentState == SERVICE_STOPPED) {
+            result.stopped = true;
+            result.stop_exit_code = status.dwWin32ExitCode;
+            result.service_specific_exit_code = status.dwServiceSpecificExitCode;
+            return result;
         }
         if (::GetTickCount64() >= deadline) {
-            return false;  // 纯超时: last_error 保持 0
+            return result;  // 纯超时: last_error 保持 0
         }
         ::Sleep(100);
     }
 }
 
 bool wait_for_state(SC_HANDLE service, DWORD target, DWORD timeout_ms) {
-    DWORD last_error = ERROR_SUCCESS;
-    return wait_for_state(service, target, timeout_ms, last_error);
+    return wait_for_state_result(service, target, timeout_ms).reached;
 }
 
 constexpr DWORD kServiceControls = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
 
-SERVICE_STATUS make_service_status(DWORD state, DWORD controls_accepted) {
+SERVICE_STATUS make_service_status(DWORD state, DWORD controls_accepted, DWORD exit_code = 0) {
     SERVICE_STATUS status{};
     status.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
     status.dwCurrentState = state;
     status.dwControlsAccepted = controls_accepted;
-    status.dwWin32ExitCode = 0;
+    status.dwWin32ExitCode = exit_code;
     status.dwCheckPoint = 0;
     status.dwWaitHint = 0;
     return status;
@@ -353,9 +373,15 @@ bool start_service_and_wait(SC_HANDLE service, DWORD wait_ms, std::wstring& erro
         error = error_text("StartServiceW failed", ::GetLastError());
         return false;
     }
-    DWORD wait_error = ERROR_SUCCESS;
-    if (!wait_for_state(service, SERVICE_RUNNING, wait_ms, wait_error, ops.query_service_status)) {
-        error = install_start_timeout_error(wait_ms, wait_error);
+    const ServiceWaitResult wait =
+        wait_for_state_result(service, SERVICE_RUNNING, wait_ms, ops.query_service_status);
+    if (!wait.reached) {
+        if (wait.stopped) {
+            error = install_start_stopped_error(wait.stop_exit_code,
+                                                wait.service_specific_exit_code);
+        } else {
+            error = install_start_timeout_error(wait_ms, wait.last_error);
+        }
         return false;
     }
     return true;
@@ -388,23 +414,30 @@ ServiceControlOps resolve_service_ops(const ServiceControlOps& ops) {
 }
 
 // 服务入口的进程级状态(StartServiceCtrlDispatcherW 只在本进程调用一次)。
+// status_handle / running_reported 由 service_main 线程写、SCM 控制线程 service_handler 读,
+// 必须用原子, 避免跨线程数据竞争。
 struct ServiceGlobals {
-    SERVICE_STATUS_HANDLE status_handle = nullptr;
+    std::atomic<SERVICE_STATUS_HANDLE> status_handle{nullptr};
     HANDLE stop_event = nullptr;
-    std::function<void(StopPredicate)> body;
+    // 用于 START_PENDING 阶段抑制 STOP_PENDING 非法状态回退
+    std::atomic<bool> running_reported{false};
+    std::function<void(StopPredicate, RunningReporter, StartFailureReporter)> body;
     ServiceControlOps ops;
 };
 ServiceGlobals g_service;
 
-bool report_service_status(SERVICE_STATUS_HANDLE handle, DWORD state, DWORD controls_accepted) {
+bool report_service_status(SERVICE_STATUS_HANDLE handle, DWORD state, DWORD controls_accepted,
+                           DWORD exit_code = 0) {
     if (handle != nullptr && g_service.ops.set_status) {
-        return g_service.ops.set_status(handle, make_service_status(state, controls_accepted));
+        return g_service.ops.set_status(handle, make_service_status(state, controls_accepted,
+                                                                   exit_code));
     }
     return false;
 }
 
-bool report_service_status(DWORD state, DWORD controls_accepted) {
-    return report_service_status(g_service.status_handle, state, controls_accepted);
+bool report_service_status(DWORD state, DWORD controls_accepted, DWORD exit_code = 0) {
+    return report_service_status(g_service.status_handle.load(), state, controls_accepted,
+                                 exit_code);
 }
 
 void WINAPI service_handler(DWORD control) {
@@ -412,34 +445,60 @@ void WINAPI service_handler(DWORD control) {
         if (g_service.stop_event != nullptr) {
             ::SetEvent(g_service.stop_event);
         }
-        report_service_status(SERVICE_STOP_PENDING, 0);
+        // START_PENDING 阶段只置 stop_event; 此时报 STOP_PENDING 会被 body 后续
+        // 上报 RUNNING 覆盖成非法状态回退(STOP_PENDING -> RUNNING)。
+        if (g_service.running_reported.load()) {
+            report_service_status(SERVICE_STOP_PENDING, 0);
+        }
     }
 }
 
 void WINAPI service_main(DWORD, LPWSTR*) {
-    g_service.status_handle = g_service.ops.register_handler(kServiceName, service_handler);
-    if (g_service.status_handle == nullptr) {
+    g_service.status_handle.store(g_service.ops.register_handler(kServiceName, service_handler));
+    if (g_service.status_handle.load() == nullptr) {
         return;
     }
-    // SCM 契约: 必须先报 START_PENDING, 再在 body 执行前报 RUNNING, 否则
-    // StartServiceW 后的 wait_for_state(SERVICE_RUNNING) 必然超时且 GetLastError()=0。
-    // 任一上报失败立即终止返回, 不进入 body, 避免安装侧空等 10s。
-    if (!report_service_status(SERVICE_START_PENDING, kServiceControls) ||
-        !report_service_status(SERVICE_RUNNING, kServiceControls)) {
-        g_service.status_handle = nullptr;
+    g_service.running_reported.store(false);
+    // SCM 契约: 必须先报 START_PENDING; RUNNING 延后到 body 内采集就绪后由
+    // RunningReporter 上报, 避免 install() 在 ETW 会话尚未创建时误判服务不可用。
+    // START_PENDING 上报失败立即终止返回, 不进入 body, 避免安装侧空等 10s。
+    if (!report_service_status(SERVICE_START_PENDING, kServiceControls)) {
+        g_service.status_handle.store(nullptr);
         return;
     }
 
+    const auto stop_requested = [&]() {
+        return g_service.stop_event != nullptr &&
+               ::WaitForSingleObject(g_service.stop_event, 0) == WAIT_OBJECT_0;
+    };
+    RunningReporter report_running;
+    if (g_service.ops.report_running) {
+        report_running = [&]() {
+            if (stop_requested()) return false;
+            const bool ok = g_service.ops.report_running();
+            if (ok) g_service.running_reported.store(true);
+            return ok;
+        };
+    } else {
+        report_running = [&]() {
+            if (stop_requested()) return false;
+            const bool ok = report_service_status(SERVICE_RUNNING, kServiceControls);
+            if (ok) g_service.running_reported.store(true);
+            return ok;
+        };
+    }
+    DWORD body_exit_code = ERROR_SUCCESS;
+    const StartFailureReporter report_start_failure = [&](std::uint32_t code) {
+        body_exit_code = static_cast<DWORD>(code);
+    };
     if (g_service.body) {
-        g_service.body([&]() {
-            return g_service.stop_event != nullptr &&
-                   ::WaitForSingleObject(g_service.stop_event, 0) == WAIT_OBJECT_0;
-        });
+        g_service.body(stop_requested, report_running, report_start_failure);
     }
     // 报 STOPPED 前清空全局句柄(用局部句柄上报 STOPPED), 防止 STOP/SHUTDOWN 控制到达时再报 STOP_PENDING。
-    const SERVICE_STATUS_HANDLE handle = g_service.status_handle;
-    g_service.status_handle = nullptr;
-    report_service_status(handle, SERVICE_STOPPED, 0);
+    const SERVICE_STATUS_HANDLE handle = g_service.status_handle.load();
+    g_service.running_reported.store(false);
+    g_service.status_handle.store(nullptr);
+    report_service_status(handle, SERVICE_STOPPED, 0, body_exit_code);
 }
 
 }  // namespace
@@ -448,6 +507,15 @@ std::wstring install_start_timeout_error(const std::uint32_t timeout_ms,
                                          const std::uint32_t last_error) {
     return L"service did not reach SERVICE_RUNNING within " + std::to_wstring(timeout_ms) +
            L" ms, last Win32=" + std::to_wstring(last_error);
+}
+
+std::wstring install_start_stopped_error(const std::uint32_t exit_code,
+                                         const std::uint32_t service_specific_exit_code) {
+    std::wstring text = L"service stopped during startup, Win32=" + std::to_wstring(exit_code);
+    if (exit_code == ERROR_SERVICE_SPECIFIC_ERROR && service_specific_exit_code != 0) {
+        text += L", service-specific=" + std::to_wstring(service_specific_exit_code);
+    }
+    return text;
 }
 
 void* make_install_security_descriptor() {
@@ -730,7 +798,22 @@ bool ServiceManager::install_with_ops(const bool local_system, std::wstring& err
     }
     bool etw_exists = false;
     const auto query_etw = ops.query_etw_session ? ops.query_etw_session : query_etw_session_exists;
-    const int query_status = query_etw(kEtwSessionName, etw_exists);
+    const DWORD etw_timeout_ms =
+        ops.etw_query_timeout_ms != 0 ? ops.etw_query_timeout_ms : kEtwQueryRetryMs;
+    const DWORD etw_interval_ms =
+        ops.etw_query_interval_ms != 0 ? ops.etw_query_interval_ms : kEtwQueryIntervalMs;
+    // 容忍 StartTraceW 到 ControlTraceW QUERY 可见的极短延迟; 仅重试"会话不存在"(4201),
+    // 其它 ControlTraceW 错误立即失败, 超时仍报最后一次 status。
+    const std::uint64_t etw_deadline = ::GetTickCount64() + etw_timeout_ms;
+    int query_status = ERROR_WMI_INSTANCE_NOT_FOUND;
+    for (;;) {
+        query_status = query_etw(kEtwSessionName, etw_exists);
+        if (etw_exists || query_status != ERROR_WMI_INSTANCE_NOT_FOUND ||
+            ::GetTickCount64() >= etw_deadline) {
+            break;
+        }
+        ::Sleep(etw_interval_ms);
+    }
     if (!etw_exists) {
         error = L"service started but ETW session is unavailable, ControlTraceW status=" +
                 std::to_wstring(query_status) +
@@ -836,25 +919,30 @@ bool ServiceManager::stop(std::wstring& error) {
     return ok != FALSE;
 }
 
-bool ServiceManager::dispatch(std::function<void(StopPredicate)> body, std::wstring& error) {
+bool ServiceManager::dispatch(
+    std::function<void(StopPredicate, RunningReporter, StartFailureReporter)> body,
+    std::wstring& error) {
     return dispatch_with_ops(std::move(body), error, {});
 }
 
-bool ServiceManager::dispatch_with_ops(std::function<void(StopPredicate)> body, std::wstring& error,
-                                       const ServiceControlOps& ops) {
+bool ServiceManager::dispatch_with_ops(
+    std::function<void(StopPredicate, RunningReporter, StartFailureReporter)> body,
+    std::wstring& error, const ServiceControlOps& ops) {
     g_service.stop_event = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (g_service.stop_event == nullptr) {
         error = error_text("CreateEventW failed", ::GetLastError());
         return false;
     }
     g_service.body = std::move(body);
-    g_service.status_handle = nullptr;
+    g_service.status_handle.store(nullptr);
+    g_service.running_reported.store(false);
     g_service.ops = resolve_service_ops(ops);
     const bool ok = g_service.ops.start_dispatcher(name_.c_str(), service_main);
     ::CloseHandle(g_service.stop_event);
     g_service.stop_event = nullptr;
     g_service.body = nullptr;
-    g_service.status_handle = nullptr;
+    g_service.status_handle.store(nullptr);
+    g_service.running_reported.store(false);
     g_service.ops = {};
     if (!ok) {
         error = error_text("StartServiceCtrlDispatcherW failed", ::GetLastError());

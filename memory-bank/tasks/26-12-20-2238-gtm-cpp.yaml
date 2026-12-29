@@ -206,5 +206,16 @@ events:
   step: ''
   from: ''
   to: '记账更正: 入池 issue 编号由 26-12-29-2016-bug-gtm-cpp-pipe-server-auth-hardening 更正为 26-12-29-2024-bug-gtm-cpp-pipe-server-auth-hardening; 原因 kb.new --topic gtm-cpp 会按专题自动反向补链主计划致一个 plan 声明两个 task YAML 基数冲突, 改以独立专题 slug 重建(伴随 task plan 为空, 计划 doc-refs 不变), kb.check 全绿'
+- time: 2026-12-29 20:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '真机轮第六处竞态修复: install 报 ControlTraceW 4201 但快照持续更新(event_count 0->3->10, 零丢事件); 根因 service_main 在 body 前报 RUNNING 而 ETW StartTraceW 在 body 内, install 立即查 ETW 竞态; 新增 RunningReporter 把 RUNNING 上报移到 CollectorService::start() 成功后, install 对 4201 加 3s/200ms 短重试兜底; 新增 7 TEST_CASE(143/143, 2438 断言), 同笔刷新两 exe 与 manifest(指纹 3295de2e)'
+- time: 2026-12-29 21:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 真机轮第六处 ETW/RUNNING 竞态修复两轮评审(r1 1面/r2 2面), blocker 0, 8 条过检全修(修 8/入池 0/检 8/8/轮 2/复评后修 565 行); 对照表(位置/修法/引文/测试): F1 service_manager.cpp:729 wait_for_state 遇 SERVICE_STOPPED 立即失败并带出 dwWin32ExitCode, body/service_main 经 StartFailureReporter 上报真实错误, start_service_and_wait 输出 install_start_stopped_error 使 4201 重试与 LocalSystem 回退原因可达/通过/STOPPED+非0 exit code 快速失败注入用例; F2 collector_cli.cpp:106 body 在 service.start 与 report_running 前检查 should_stop, 默认 RunningReporter 在 stop_event 置位时拒绝报 RUNNING, service_handler 在 START_PENDING 阶段不报 STOP_PENDING/通过/STOP 早于 body 就绪用例; F3 collector_cli.cpp:101 startup_exit_code 同时匹配 already exists 与 already been registered -> ERROR_ALREADY_EXISTS(183)/通过/F6 文本映射用例; F4 collector_cli.cpp:149 RUNNING 上报失败分支调用 report_start_failure(ERROR_GEN_FAILURE) 避免 STOPPED exit code=0/通过/F4 CHECK; F5 service_manager.cpp:419 running_reported 与 status_handle 改 std::atomic 消除跨线程数据竞争/通过/155 用例全过; F6 collector_cli.cpp:101 补 already been registered/already exists 映射断言 last_start_failure_code==183/通过/新增
+    TEST_CASE; F7 collector_cli.cpp:104 补 status=1450、status_code=0、多 status_code 解析与回落断言/通过/新增 TEST_CASE; F8 collector_cli.cpp:141 补 service.start 成功后收到 STOP 的清理分支单测(FakeEtw.on_start + FakeServiceManager.etw_start_hook), 断言 running_reports==0、etw.stopped、pipe.cancelled/通过/新增 TEST_CASE; doctest 155/155, 2594 断言; 入库两 exe 与 manifest 同笔刷新(指纹 0f0c108d)'
 hold: ''
-checksum: 658980a1d7d1a6a463085b42165e77825a90862e3884cf0c1ca5147a9286736a
+checksum: 57f64764036085de092eaa5e3ccaf111b2255780efc12798b75bdd3b2c35b568

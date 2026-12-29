@@ -1,6 +1,7 @@
 #include "gtm/collector_cli.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <thread>
@@ -88,16 +89,72 @@ int check_extra_args(const int argc, wchar_t* argv[], std::FILE* err, const char
     return cli::kExitOk;
 }
 
+// 从 ETW / 采集启动错误文本还原真实 Win32 退出码, 写入 SERVICE_STATUS.dwWin32ExitCode;
+// 供 install() 在 SERVICE_STOPPED 时快速拿到真实失败原因(LocalService ETW 权限失败等)。
+std::uint32_t startup_exit_code(const std::string& error) noexcept {
+    if (error.find("Need to be an admin") != std::string::npos) {
+        return ERROR_ACCESS_DENIED;
+    }
+    if (error.find("No more trace sessions available") != std::string::npos) {
+        return ERROR_NO_SYSTEM_RESOURCES;
+    }
+    // EtwSession::start() 预检抛 "ETW session already exists",
+    // krabsetw 则抛 "The trace session has already been registered"。
+    if (error.find("already exists") != std::string::npos ||
+        error.find("already been registered") != std::string::npos) {
+        return ERROR_ALREADY_EXISTS;
+    }
+    constexpr const char* kKeys[] = {"status_code=", "status="};
+    for (const char* key : kKeys) {
+        const std::size_t pos = error.rfind(key);
+        if (pos == std::string::npos) continue;
+        const std::size_t digits = pos + std::char_traits<char>::length(key);
+        std::uint32_t code = 0;
+        std::size_t i = digits;
+        for (; i < error.size() && error[i] >= '0' && error[i] <= '9'; ++i) {
+            code = code * 10 + static_cast<std::uint32_t>(error[i] - '0');
+        }
+        if (i > digits && code != 0) return code;
+    }
+    return ERROR_GEN_FAILURE;
+}
+
 int cmd_service(const CollectorDeps& deps, std::FILE* err) noexcept {
     std::wstring error;
     bool body_ok = true;
-    const bool ok = deps.service->dispatch([&](StopPredicate should_stop) {
+    const bool ok = deps.service->dispatch([&](StopPredicate should_stop,
+                                               RunningReporter report_running,
+                                               StartFailureReporter report_start_failure) {
+        // START_PENDING 期间已收到 STOP/SHUTDOWN: 不启动 ETW 采集, 也不报 RUNNING。
+        if (should_stop()) {
+            return;
+        }
         Accumulator& accumulator = deps.etw->accumulator();
         CollectorService service(*deps.etw, *deps.adapters, *deps.pipe, accumulator,
                                  make_session_uuid(), epoch_seconds());
         std::string start_error;
         if (!service.start(start_error)) {
             std::fprintf(err, "error: collector start failed: %s\n", start_error.c_str());
+            if (report_start_failure) {
+                report_start_failure(startup_exit_code(start_error));
+            }
+            body_ok = false;
+            return;
+        }
+        // 采集启动期间收到停止请求: 不报 RUNNING, 直接清理返回。
+        if (should_stop()) {
+            deps.etw->stop();
+            deps.pipe->cancel();
+            return;
+        }
+        // 采集与 ETW 会话就绪后才上报 SERVICE_RUNNING; 失败则不报 RUNNING, 由 body 结束报 STOPPED。
+        if (!report_running || !report_running()) {
+            std::fprintf(err, "error: collector RUNNING status report failed\n");
+            if (report_start_failure) {
+                report_start_failure(ERROR_GEN_FAILURE);
+            }
+            deps.etw->stop();
+            deps.pipe->cancel();
             body_ok = false;
             return;
         }

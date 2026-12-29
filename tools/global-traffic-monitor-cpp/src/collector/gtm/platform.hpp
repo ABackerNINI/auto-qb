@@ -16,6 +16,9 @@
 namespace gtm::collector {
 
 using StopPredicate = std::function<bool()>;  // 返回 true 表示请求停止
+using RunningReporter = std::function<bool()>;  // body 就绪后上报 SERVICE_RUNNING, false 表示上报失败
+using StartFailureReporter =
+    std::function<void(std::uint32_t)>;  // body 启动失败时写入 SERVICE_STATUS.dwWin32ExitCode
 using FrameHandler = std::function<std::vector<std::uint8_t>(const Frame&)>;
 using ErrorReporter = std::function<void(const std::string&)>;
 
@@ -83,7 +86,11 @@ public:
     virtual bool start(std::wstring& error) = 0;
     virtual bool stop(std::wstring& error) = 0;
     // 真实实现调用 StartServiceCtrlDispatcherW; 替身可直接执行 body。
-    virtual bool dispatch(std::function<void(StopPredicate)> body, std::wstring& error) = 0;
+    // body 收到 RunningReporter(仅采集就绪后上报 SERVICE_RUNNING)与
+    // StartFailureReporter(启动失败时写入 SERVICE_STATUS.dwWin32ExitCode)。
+    virtual bool dispatch(std::function<void(StopPredicate, RunningReporter, StartFailureReporter)>
+                              body,
+                          std::wstring& error) = 0;
 };
 
 // 非拥有依赖集合: 生命周期由调用方(生产入口或测试夹具)持有。

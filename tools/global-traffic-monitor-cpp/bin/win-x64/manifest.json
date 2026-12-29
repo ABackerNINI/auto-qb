@@ -2,19 +2,19 @@
   "schema": 1,
   "platform": "win-x64",
   "version": "0.1.0",
-  "fingerprint": "3f2a0542548493db31d4fa0e1e36fe1642728c48b02236e0e009906f7fd8eb27",
+  "fingerprint": "0f0c108dd2ea30d4575b7ed5c8effeb87b0d0f89eb1998e19933240ffc7ec0da",
   "toolchain": "MSVC 19.52.37032",
   "files": [
     {
       "path": "global-traffic-monitor-cpp-collector.exe",
       "product": "global-traffic-monitor-cpp-collector",
-      "sha256": "0822c03306d2bea69062d0ceaf63b56c67980d1d62fa615dfb051c48c227de42",
-      "size": 478208
+      "sha256": "555255a84b6275885344b60708ac6c02fa54ef34534b1d0885239948079bb7ec",
+      "size": 486912
     },
     {
       "path": "global-traffic-monitor-cpp.exe",
       "product": "global-traffic-monitor-cpp",
-      "sha256": "a53ebbc6c263cdab3fd9afd1d26b893348b787a26131b69a4b13282e3fedecbf",
+      "sha256": "380a2b12055d9c5f08ab048930f1a11c7ef14750351cdae51d70c9b832027b49",
       "size": 1287168
     }
   ]

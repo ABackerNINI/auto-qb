@@ -50,9 +50,11 @@ public:
     bool started = false;
     bool stopped = false;
     bool processed = false;
+    std::function<void()> on_start;
 
     bool start() override {
         started = start_ok;
+        if (on_start) on_start();
         return start_ok;
     }
     void stop() override { stopped = true; }
@@ -72,9 +74,10 @@ class FakePipeServer final : public IPipeServer {
 public:
     int calls = 0;
     bool cancelled = false;
-    bool serve_one(FrameHandler, ErrorReporter, StopPredicate) override {
+    bool stop_after_serve = true;
+    bool serve_one(FrameHandler, ErrorReporter, StopPredicate should_stop) override {
         ++calls;
-        return true;
+        return !stop_after_serve && !should_stop();
     }
     void cancel() override { cancelled = true; }
 };
@@ -112,6 +115,13 @@ public:
     std::wstring install_error = L"CreateServiceW failed";
     bool stop_called = false;
     bool run_body = false;
+    bool stop_requested = false;  // START_PENDING 期间已收到 STOP/SHUTDOWN
+    bool report_running_ok = true;
+    int running_reports = 0;
+    std::uint32_t last_start_failure_code = 0;
+    bool etw_started_at_report = false;
+    std::function<bool()> etw_started_provider;
+    std::function<void()> etw_start_hook;  // FakeEtw::start() 内触发, 用于翻转 stop_requested
 
     [[nodiscard]] ServiceInfo status() const override { return info; }
     bool install(bool local_system, std::wstring& error) override {
@@ -144,13 +154,20 @@ public:
         stop_called = true;
         return true;
     }
-    bool dispatch(std::function<void(StopPredicate)> body, std::wstring& error) override {
+    bool dispatch(std::function<void(StopPredicate, RunningReporter, StartFailureReporter)> body,
+                  std::wstring& error) override {
         if (!dispatch_ok) {
             error = L"StartServiceCtrlDispatcherW failed";
             return false;
         }
         if (run_body) {
-            body([]() { return true; });
+            body([this]() { return stop_requested; },
+                 [this]() {
+                     ++running_reports;
+                     etw_started_at_report = etw_started_provider && etw_started_provider();
+                     return report_running_ok;
+                 },
+                 [this](std::uint32_t code) { last_start_failure_code = code; });
         }
         return true;
     }
@@ -163,7 +180,13 @@ struct FakeDeps {
     FakePipeClient client;
     FakeServiceManager service;
 
-    CollectorDeps make() { return CollectorDeps{&etw, &adapters, &pipe, &client, &service}; }
+    CollectorDeps make() {
+        service.etw_started_provider = [this]() { return etw.started; };
+        etw.on_start = [this]() {
+            if (service.etw_start_hook) service.etw_start_hook();
+        };
+        return CollectorDeps{&etw, &adapters, &pipe, &client, &service};
+    }
 };
 
 std::string capture(std::FILE* file) {
@@ -656,6 +679,8 @@ TEST_CASE("collector CLI --upgrade preserves LocalSystem and --service dispatche
     CHECK(fakes.etw.started);
     CHECK(fakes.etw.stopped);
     CHECK(fakes.pipe.cancelled);
+    CHECK(fakes.service.running_reports == 1);
+    CHECK(fakes.service.etw_started_at_report);
 }
 
 TEST_CASE("collector CLI --install falls back to LocalSystem after LocalService ETW failure") {
@@ -731,6 +756,159 @@ TEST_CASE("collector CLI --service propagates dispatch and start failures") {
     CHECK(start_failed.err.find("collector start failed") != std::string::npos);
     CHECK(start_failed.err.find("GetAdaptersAddresses failed, status=50") != std::string::npos);
     CHECK_FALSE(start_fakes.etw.started);
+    CHECK(start_fakes.service.running_reports == 0);
+}
+
+TEST_CASE("collector CLI --service cleans up when RUNNING status report fails") {
+    FakeDeps fakes;
+    fakes.service.run_body = true;
+    fakes.service.report_running_ok = false;
+    const auto failed = run_cli({L"--service"}, fakes.make());
+    CHECK(failed.code == gtm::cli::kExitFailure);
+    CHECK(failed.err.find("collector RUNNING status report failed") != std::string::npos);
+    CHECK(fakes.service.running_reports == 1);
+    CHECK(fakes.service.etw_started_at_report);
+    CHECK(fakes.service.last_start_failure_code == ERROR_GEN_FAILURE);
+    CHECK(fakes.etw.started);
+    CHECK(fakes.etw.stopped);
+    CHECK(fakes.pipe.cancelled);
+}
+
+TEST_CASE("collector CLI --service maps duplicate ETW session errors to ERROR_ALREADY_EXISTS") {
+    // EtwSession::start() 预检文本
+    {
+        FakeDeps fakes;
+        fakes.service.run_body = true;
+        fakes.etw.start_ok = false;
+        fakes.etw.error = "ETW session already exists: GlobalTrafficMonitorCpp; stop it explicitly before retrying";
+        const auto failed = run_cli({L"--service"}, fakes.make());
+        CHECK(failed.code == gtm::cli::kExitFailure);
+        CHECK(failed.err.find("already exists") != std::string::npos);
+        CHECK(fakes.service.last_start_failure_code == ERROR_ALREADY_EXISTS);
+        CHECK(fakes.service.running_reports == 0);
+    }
+    // krabsetw 抛出的重复注册文本
+    {
+        FakeDeps fakes;
+        fakes.service.run_body = true;
+        fakes.etw.start_ok = false;
+        fakes.etw.error = "ETW start failed: The trace session has already been registered";
+        const auto failed = run_cli({L"--service"}, fakes.make());
+        CHECK(failed.code == gtm::cli::kExitFailure);
+        CHECK(failed.err.find("already been registered") != std::string::npos);
+        CHECK(fakes.service.last_start_failure_code == ERROR_ALREADY_EXISTS);
+        CHECK(fakes.service.running_reports == 0);
+    }
+}
+
+TEST_CASE("collector CLI --service restores status codes and falls back to ERROR_GEN_FAILURE") {
+    {
+        FakeDeps fakes;
+        fakes.service.run_body = true;
+        fakes.etw.start_ok = false;
+        fakes.etw.error = "ETW start failed: unexpected error occurred: status=1450";
+        CHECK(run_cli({L"--service"}, fakes.make()).code == gtm::cli::kExitFailure);
+        CHECK(fakes.service.last_start_failure_code == ERROR_NO_SYSTEM_RESOURCES);
+    }
+    {
+        FakeDeps fakes;
+        fakes.service.run_body = true;
+        fakes.etw.start_ok = false;
+        fakes.etw.error = "ETW start failed: unexpected error occurred: status_code=0";
+        CHECK(run_cli({L"--service"}, fakes.make()).code == gtm::cli::kExitFailure);
+        CHECK(fakes.service.last_start_failure_code == ERROR_GEN_FAILURE);
+    }
+    {
+        FakeDeps fakes;
+        fakes.service.run_body = true;
+        fakes.etw.start_ok = false;
+        fakes.etw.error = "ETW start failed: status_code=5, status_code=0";
+        CHECK(run_cli({L"--service"}, fakes.make()).code == gtm::cli::kExitFailure);
+        CHECK(fakes.service.last_start_failure_code == ERROR_GEN_FAILURE);
+    }
+    {
+        FakeDeps fakes;
+        fakes.service.run_body = true;
+        fakes.etw.start_ok = false;
+        fakes.etw.error = "ETW start failed: status_code=5, status_code=1450";
+        CHECK(run_cli({L"--service"}, fakes.make()).code == gtm::cli::kExitFailure);
+        CHECK(fakes.service.last_start_failure_code == ERROR_NO_SYSTEM_RESOURCES);
+    }
+}
+
+TEST_CASE("collector CLI --service cleans up when STOP arrives after service.start succeeds") {
+    FakeDeps fakes;
+    fakes.service.run_body = true;
+    fakes.service.etw_start_hook = [&fakes]() { fakes.service.stop_requested = true; };
+    const auto result = run_cli({L"--service"}, fakes.make());
+    CHECK(result.code == gtm::cli::kExitOk);
+    CHECK(result.err.empty());
+    CHECK(fakes.etw.started);
+    CHECK(fakes.etw.stopped);
+    CHECK(fakes.pipe.cancelled);
+    CHECK(fakes.pipe.calls == 0);
+    CHECK(fakes.service.running_reports == 0);
+    CHECK(fakes.service.last_start_failure_code == 0);
+}
+
+TEST_CASE("collector CLI --service maps ETW startup failure to SERVICE_STOPPED exit code") {
+    {
+        FakeDeps fakes;
+        fakes.service.run_body = true;
+        fakes.etw.start_ok = false;
+        fakes.etw.error = "ETW start failed: Need to be an admin";
+        const auto failed = run_cli({L"--service"}, fakes.make());
+        CHECK(failed.code == gtm::cli::kExitFailure);
+        CHECK(failed.err.find("collector start failed") != std::string::npos);
+        CHECK(failed.err.find("Need to be an admin") != std::string::npos);
+        CHECK(fakes.service.last_start_failure_code == ERROR_ACCESS_DENIED);
+        CHECK(fakes.service.running_reports == 0);
+        CHECK_FALSE(fakes.etw.started);
+        CHECK_FALSE(fakes.pipe.cancelled);
+    }
+    {
+        FakeDeps fakes;
+        fakes.service.run_body = true;
+        fakes.etw.start_ok = false;
+        fakes.etw.error = "ETW start failed: An unexpected error occurred: status_code=1450";
+        CHECK(run_cli({L"--service"}, fakes.make()).code == gtm::cli::kExitFailure);
+        CHECK(fakes.service.last_start_failure_code == ERROR_NO_SYSTEM_RESOURCES);
+    }
+    {
+        FakeDeps fakes;
+        fakes.service.run_body = true;
+        fakes.etw.start_ok = false;
+        fakes.etw.error = "ETW start failed: unknown failure";
+        CHECK(run_cli({L"--service"}, fakes.make()).code == gtm::cli::kExitFailure);
+        CHECK(fakes.service.last_start_failure_code == ERROR_GEN_FAILURE);
+    }
+}
+
+TEST_CASE("collector CLI --service skips ETW start and RUNNING when STOP arrives before body ready") {
+    FakeDeps fakes;
+    fakes.service.run_body = true;
+    fakes.service.stop_requested = true;
+    const auto result = run_cli({L"--service"}, fakes.make());
+    CHECK(result.code == gtm::cli::kExitOk);
+    CHECK(result.err.empty());
+    CHECK_FALSE(fakes.etw.started);
+    CHECK(fakes.service.running_reports == 0);
+    CHECK(fakes.service.last_start_failure_code == 0);
+    CHECK(fakes.pipe.calls == 0);
+}
+
+TEST_CASE("collector CLI --install fallback surfaces SERVICE_STOPPED startup exit code") {
+    FakeDeps fakes;
+    fakes.service.install_results = {false, true};
+    fakes.service.install_error = install_start_stopped_error(ERROR_ACCESS_DENIED);
+    const auto ok = run_cli({L"--install"}, fakes.make());
+    CHECK(ok.code == gtm::cli::kExitOk);
+    CHECK(ok.err.empty());
+    CHECK(ok.out.find("account=local_system\n") != std::string::npos);
+    CHECK(ok.out.find("fallback=1\n") != std::string::npos);
+    CHECK(ok.out.find("fallback_reason=service stopped during startup, Win32=5\n") !=
+          std::string::npos);
+    CHECK(fakes.service.install_accounts == std::vector<bool>{false, true});
 }
 
 TEST_CASE("real named pipe: default server identity, lan table auth, bad frames and stop cancellation") {
@@ -2292,6 +2470,7 @@ struct FakeServiceControl {
     int dispatch_calls = 0;
     DWORD fail_status_on = 0;
     bool shutdown_during_stopped = false;
+    RunningReporter custom_report_running;
 
     ServiceControlOps make_ops() {
         return ServiceControlOps{
@@ -2318,22 +2497,26 @@ struct FakeServiceControl {
                 dispatched_name = name;
                 entry(0, nullptr);
                 return true;
-            }};
+            },
+            custom_report_running};
     }
 };
 
-TEST_CASE("service_main reports START_PENDING then RUNNING before body and STOPPED after body") {
+TEST_CASE("service_main reports START_PENDING then RUNNING only after body reports ready") {
     FakeServiceControl fake;
     ServiceManager manager;
     std::wstring error;
     int body_calls = 0;
     const bool ok = manager.dispatch_with_ops(
-        [&](StopPredicate should_stop) {
+        [&](StopPredicate should_stop, RunningReporter report_running, StartFailureReporter) {
             ++body_calls;
             CHECK_FALSE(should_stop());
-            // RUNNING 必须在 body 执行前上报, 否则 SCM 等待会超时且 GetLastError()=0。
-            REQUIRE(fake.statuses.size() == 2);
+            // RUNNING 不得在进入 body 前上报, 否则 install() 在 ETW 就绪前误判会话不存在。
+            REQUIRE(fake.statuses.size() == 1);
             CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+            REQUIRE(report_running != nullptr);
+            CHECK(report_running());
+            REQUIRE(fake.statuses.size() == 2);
             CHECK(fake.statuses[1].dwCurrentState == SERVICE_RUNNING);
         },
         error, fake.make_ops());
@@ -2367,8 +2550,10 @@ TEST_CASE("service stop control reports STOP_PENDING and signals body to stop") 
     int body_calls = 0;
     bool observed_stop = false;
     const bool ok = manager.dispatch_with_ops(
-        [&](StopPredicate should_stop) {
+        [&](StopPredicate should_stop, RunningReporter report_running, StartFailureReporter) {
             ++body_calls;
+            REQUIRE(report_running != nullptr);
+            CHECK(report_running());
             REQUIRE(fake.handler != nullptr);
             fake.handler(SERVICE_CONTROL_STOP);
             observed_stop = should_stop();
@@ -2401,10 +2586,22 @@ TEST_CASE("install_start_timeout_error diagnoses SERVICE_RUNNING timeout with la
     CHECK(win32_error.find(L"StartServiceW failed") == std::wstring::npos);
 }
 
+TEST_CASE("install_start_stopped_error carries Win32 exit code and optional service-specific code") {
+    const std::wstring denied = install_start_stopped_error(ERROR_ACCESS_DENIED);
+    CHECK(denied == L"service stopped during startup, Win32=5");
+    CHECK(denied.find(L"did not reach SERVICE_RUNNING") == std::wstring::npos);
+    CHECK(install_start_stopped_error(ERROR_SERVICE_SPECIFIC_ERROR, 42) ==
+          L"service stopped during startup, Win32=1066, service-specific=42");
+    CHECK(install_start_stopped_error(ERROR_SERVICE_SPECIFIC_ERROR, 0) ==
+          L"service stopped during startup, Win32=1066");
+}
+
 struct FakeServiceStart {
     static constexpr std::uintptr_t kManager = 0x1001;
     static constexpr std::uintptr_t kService = 0x2002;
     DWORD reported_state = SERVICE_START_PENDING;
+    DWORD stop_exit_code = ERROR_SUCCESS;
+    DWORD service_specific_exit_code = 0;
     bool start_ok = true;
     bool query_ok = true;
     DWORD query_error = ERROR_SUCCESS;
@@ -2433,6 +2630,10 @@ struct FakeServiceStart {
                     return FALSE;
                 }
                 status->dwCurrentState = reported_state;
+                status->dwWin32ExitCode =
+                    reported_state == SERVICE_STOPPED ? stop_exit_code : ERROR_SUCCESS;
+                status->dwServiceSpecificExitCode =
+                    reported_state == SERVICE_STOPPED ? service_specific_exit_code : 0;
                 return TRUE;
             },
             [this](SC_HANDLE service, DWORD argc, LPCWSTR*) {
@@ -2463,6 +2664,40 @@ TEST_CASE("start returns false with timeout diagnosis when SERVICE_RUNNING wait 
     CHECK(fake.start_calls == 1);
     CHECK(fake.query_calls >= 2);
     CHECK(fake.close_calls == 2);
+}
+
+TEST_CASE("start fails fast on SERVICE_STOPPED with non-zero exit code instead of waiting for timeout") {
+    FakeServiceStart fake;
+    fake.reported_state = SERVICE_STOPPED;
+    fake.stop_exit_code = ERROR_ACCESS_DENIED;
+    fake.timeout_ms = 10000;  // 若空等超时, 本单测会挂 10s
+    ServiceManager manager;
+    std::wstring error;
+    // 陈旧 last Win32 不得渗入 STOPPED 诊断, 应取 SERVICE_STATUS.dwWin32ExitCode。
+    ::SetLastError(ERROR_INVALID_HANDLE);
+    CHECK_FALSE(manager.start_with_ops(error, fake.make_ops()));
+    CHECK(error == install_start_stopped_error(ERROR_ACCESS_DENIED));
+    CHECK(error.find(L"Win32=5") != std::string::npos);
+    CHECK(error.find(L"last Win32=0") == std::wstring::npos);
+    CHECK(error.find(L"did not reach SERVICE_RUNNING") == std::wstring::npos);
+    CHECK(fake.start_calls == 1);
+    // start_with_ops 先查一次 already_running, 再在 wait_for_state 首次查询即见到 STOPPED 返回。
+    CHECK(fake.query_calls == 2);
+    CHECK(fake.close_calls == 2);
+}
+
+TEST_CASE("start surfaces service-specific exit code when SERVICE_STOPPED reports 1066") {
+    FakeServiceStart fake;
+    fake.reported_state = SERVICE_STOPPED;
+    fake.stop_exit_code = ERROR_SERVICE_SPECIFIC_ERROR;
+    fake.service_specific_exit_code = 42;
+    fake.timeout_ms = 10000;
+    ServiceManager manager;
+    std::wstring error;
+    CHECK_FALSE(manager.start_with_ops(error, fake.make_ops()));
+    CHECK(error == install_start_stopped_error(ERROR_SERVICE_SPECIFIC_ERROR, 42));
+    CHECK(error.find(L"service-specific=42") != std::string::npos);
+    CHECK(fake.query_calls == 2);
 }
 
 TEST_CASE("start separates StartServiceW failure and QueryServiceStatus failure from timeout") {
@@ -2506,12 +2741,17 @@ struct FakeServiceInstall {
     static constexpr std::uintptr_t kManager = 0x3001;
     static constexpr std::uintptr_t kService = 0x4002;
     DWORD reported_state = SERVICE_START_PENDING;
+    DWORD stop_exit_code = ERROR_SUCCESS;
+    DWORD service_specific_exit_code = 0;
     bool start_ok = true;
     std::uint32_t timeout_ms = 100;
     int create_calls = 0;
     int start_calls = 0;
     int query_calls = 0;
     int etw_calls = 0;
+    int etw_status = ERROR_SUCCESS;
+    std::vector<int> etw_status_sequence;
+    bool etw_exists_result = true;
     std::vector<std::uintptr_t> closed_handles;
 
     InstallOps make_ops() {
@@ -2541,6 +2781,10 @@ struct FakeServiceInstall {
             CHECK(service == reinterpret_cast<SC_HANDLE>(kService));
             ++query_calls;
             status->dwCurrentState = reported_state;
+            status->dwWin32ExitCode =
+                reported_state == SERVICE_STOPPED ? stop_exit_code : ERROR_SUCCESS;
+            status->dwServiceSpecificExitCode =
+                reported_state == SERVICE_STOPPED ? service_specific_exit_code : 0;
             return TRUE;
         };
         ops.start_service = [this](SC_HANDLE service, DWORD argc, LPCWSTR*) {
@@ -2556,8 +2800,13 @@ struct FakeServiceInstall {
         };
         ops.query_etw_session = [this](const std::wstring&, bool& exists) {
             ++etw_calls;
-            exists = true;
-            return ERROR_SUCCESS;
+            int status = etw_status;
+            if (!etw_status_sequence.empty()) {
+                status = etw_status_sequence.front();
+                etw_status_sequence.erase(etw_status_sequence.begin());
+            }
+            exists = status == ERROR_SUCCESS && etw_exists_result;
+            return status;
         };
         return ops;
     }
@@ -2600,13 +2849,93 @@ TEST_CASE("install diagnoses SERVICE_RUNNING wait timeout and closes SCM and ser
     CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
 }
 
+TEST_CASE("install fails fast on SERVICE_STOPPED with exit code and closes SCM and service handles") {
+    FakeServiceInstall fake;
+    fake.reported_state = SERVICE_STOPPED;
+    fake.stop_exit_code = ERROR_ACCESS_DENIED;
+    fake.timeout_ms = 10000;  // 真实 ETW 启动失败必须立即透出, 不空等满 10s
+    ServiceManager manager;
+    std::wstring error;
+    ::SetLastError(ERROR_INVALID_HANDLE);
+    CHECK_FALSE(manager.install_with_ops(false, error, fake.make_ops()));
+    CHECK(error == install_start_stopped_error(ERROR_ACCESS_DENIED));
+    CHECK(error.find(L"Win32=5") != std::string::npos);
+    CHECK(error.find(L"did not reach SERVICE_RUNNING") == std::wstring::npos);
+    CHECK(fake.create_calls == 1);
+    CHECK(fake.start_calls == 1);
+    CHECK(fake.query_calls == 1);
+    CHECK(fake.etw_calls == 0);
+    REQUIRE(fake.closed_handles.size() == 2);
+    CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
+    CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
+}
+
+TEST_CASE("install retries ETW query after transient ControlTraceW 4201 and succeeds") {
+    FakeServiceInstall fake;
+    fake.reported_state = SERVICE_RUNNING;
+    fake.etw_status_sequence = {ERROR_WMI_INSTANCE_NOT_FOUND, ERROR_WMI_INSTANCE_NOT_FOUND,
+                                ERROR_SUCCESS};
+    auto ops = fake.make_ops();
+    ops.etw_query_timeout_ms = 500;
+    ops.etw_query_interval_ms = 1;
+    ServiceManager manager;
+    std::wstring error;
+    CHECK(manager.install_with_ops(false, error, ops));
+    CHECK(error.empty());
+    CHECK(fake.etw_calls == 3);
+    CHECK(fake.closed_handles.size() == 2);
+    CHECK(kEtwQueryRetryMs == 3000);
+    CHECK(kEtwQueryIntervalMs == 200);
+}
+
+TEST_CASE("install fails with last ControlTraceW status after ETW query retry exhaustion") {
+    FakeServiceInstall fake;
+    fake.reported_state = SERVICE_RUNNING;
+    fake.etw_status = ERROR_WMI_INSTANCE_NOT_FOUND;
+    fake.etw_exists_result = false;
+    auto ops = fake.make_ops();
+    ops.etw_query_timeout_ms = 20;
+    ops.etw_query_interval_ms = 2;
+    ServiceManager manager;
+    std::wstring error;
+    CHECK_FALSE(manager.install_with_ops(false, error, ops));
+    CHECK(error ==
+          L"service started but ETW session is unavailable, ControlTraceW status=4201 "
+          L"(retry with LocalSystem)");
+    CHECK(fake.etw_calls >= 2);
+    REQUIRE(fake.closed_handles.size() == 2);
+    CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
+    CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
+}
+
+TEST_CASE("install does not retry ETW query on non-4201 ControlTraceW error") {
+    FakeServiceInstall fake;
+    fake.reported_state = SERVICE_RUNNING;
+    fake.etw_status = ERROR_ACCESS_DENIED;
+    fake.etw_exists_result = false;
+    auto ops = fake.make_ops();
+    ops.etw_query_timeout_ms = 200;
+    ops.etw_query_interval_ms = 1;
+    ServiceManager manager;
+    std::wstring error;
+    CHECK_FALSE(manager.install_with_ops(true, error, ops));
+    CHECK(error == L"service started but ETW session is unavailable, ControlTraceW status=5");
+    CHECK(fake.etw_calls == 1);
+    CHECK(fake.closed_handles.size() == 2);
+}
+
 TEST_CASE("service control after STOPPED does not emit STOP_PENDING and ops do not leak") {
     FakeServiceControl fake;
     fake.shutdown_during_stopped = true;
     ServiceManager manager;
     std::wstring error;
     int body_calls = 0;
-    CHECK(manager.dispatch_with_ops([&](StopPredicate) { ++body_calls; }, error, fake.make_ops()));
+    CHECK(manager.dispatch_with_ops(
+        [&](StopPredicate, RunningReporter report_running, StartFailureReporter) {
+            ++body_calls;
+            CHECK(report_running());
+        },
+        error, fake.make_ops()));
     CHECK(error.empty());
     CHECK(body_calls == 1);
     REQUIRE(fake.statuses.size() == 3);
@@ -2621,28 +2950,168 @@ TEST_CASE("service control after STOPPED does not emit STOP_PENDING and ops do n
     // dispatch_with_ops 结束时清空 ops, 后续 dispatch 不再复用注入替身。
     const int dispatch_calls = fake.dispatch_calls;
     std::wstring plain_error;
-    CHECK_FALSE(manager.dispatch([](StopPredicate) {}, plain_error));
+    CHECK_FALSE(manager.dispatch([](StopPredicate, RunningReporter, StartFailureReporter) {}, plain_error));
     CHECK(plain_error.find(L"StartServiceCtrlDispatcherW failed") != std::wstring::npos);
     CHECK(fake.dispatch_calls == dispatch_calls);
     CHECK(fake.statuses.size() == 3);
 }
 
-TEST_CASE("service_main aborts before body when START_PENDING or RUNNING report fails") {
-    for (const DWORD fail_state : {SERVICE_START_PENDING, SERVICE_RUNNING}) {
+TEST_CASE("service_main aborts before body when START_PENDING report fails") {
+    FakeServiceControl fake;
+    fake.fail_status_on = SERVICE_START_PENDING;
+    ServiceManager manager;
+    std::wstring error;
+    int body_calls = 0;
+    CHECK(manager.dispatch_with_ops([&](StopPredicate, RunningReporter, StartFailureReporter) { ++body_calls; }, error,
+                                    fake.make_ops()));
+    CHECK(error.empty());
+    CHECK(body_calls == 0);
+    REQUIRE(fake.statuses.size() == 1);
+    CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+    REQUIRE(fake.handler != nullptr);
+    fake.handler(SERVICE_CONTROL_STOP);
+    CHECK(fake.statuses.size() == 1);  // 失败终止后不得再报 STOP_PENDING
+}
+
+TEST_CASE("service_main reports STOPPED without RUNNING when body fails to become ready") {
+    FakeServiceControl fake;
+    ServiceManager manager;
+    std::wstring error;
+    int body_calls = 0;
+    CHECK(manager.dispatch_with_ops(
+        [&](StopPredicate, RunningReporter report_running, StartFailureReporter) {
+            ++body_calls;
+            CHECK(report_running != nullptr);
+            // 模拟 CollectorService::start() 失败: 不调用 reporter, 直接返回。
+        },
+        error, fake.make_ops()));
+    CHECK(error.empty());
+    CHECK(body_calls == 1);
+    REQUIRE(fake.statuses.size() == 2);
+    CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+    CHECK(fake.statuses[1].dwCurrentState == SERVICE_STOPPED);
+    REQUIRE(fake.handler != nullptr);
+    fake.handler(SERVICE_CONTROL_STOP);
+    CHECK(fake.statuses.size() == 2);  // STOPPED 后不得再报 STOP_PENDING
+}
+
+TEST_CASE("service_main reports STOPPED after RUNNING report fails") {
+    FakeServiceControl fake;
+    fake.fail_status_on = SERVICE_RUNNING;
+    ServiceManager manager;
+    std::wstring error;
+    int body_calls = 0;
+    CHECK(manager.dispatch_with_ops(
+        [&](StopPredicate, RunningReporter report_running, StartFailureReporter) {
+            ++body_calls;
+            CHECK_FALSE(report_running());
+        },
+        error, fake.make_ops()));
+    CHECK(error.empty());
+    CHECK(body_calls == 1);
+    REQUIRE(fake.statuses.size() == 3);
+    CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+    CHECK(fake.statuses[1].dwCurrentState == SERVICE_RUNNING);
+    CHECK(fake.statuses[2].dwCurrentState == SERVICE_STOPPED);
+    REQUIRE(fake.handler != nullptr);
+    fake.handler(SERVICE_CONTROL_STOP);
+    CHECK(fake.statuses.size() == 3);
+}
+
+TEST_CASE("service_main uses injected RunningReporter instead of default status report") {
+    FakeServiceControl fake;
+    int reporter_calls = 0;
+    fake.custom_report_running = [&]() {
+        ++reporter_calls;
+        return false;
+    };
+    ServiceManager manager;
+    std::wstring error;
+    CHECK(manager.dispatch_with_ops(
+        [&](StopPredicate, RunningReporter report_running, StartFailureReporter) {
+            REQUIRE(report_running != nullptr);
+            CHECK_FALSE(report_running());
+        },
+        error, fake.make_ops()));
+    CHECK(error.empty());
+    CHECK(reporter_calls == 1);
+    REQUIRE(fake.statuses.size() == 2);
+    CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+    CHECK(fake.statuses[1].dwCurrentState == SERVICE_STOPPED);
+}
+
+TEST_CASE("service_main reports STOPPED with body startup error code in dwWin32ExitCode") {
+    FakeServiceControl fake;
+    ServiceManager manager;
+    std::wstring error;
+    int body_calls = 0;
+    CHECK(manager.dispatch_with_ops(
+        [&](StopPredicate, RunningReporter report_running,
+            StartFailureReporter report_start_failure) {
+            ++body_calls;
+            REQUIRE(report_start_failure != nullptr);
+            // 模拟 LocalService ETW 启动失败: 不报 RUNNING, 写入真实 Win32 错误码。
+            report_start_failure(ERROR_ACCESS_DENIED);
+            CHECK(report_running != nullptr);
+        },
+        error, fake.make_ops()));
+    CHECK(error.empty());
+    CHECK(body_calls == 1);
+    REQUIRE(fake.statuses.size() == 2);
+    CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+    CHECK(fake.statuses[0].dwWin32ExitCode == 0);
+    CHECK(fake.statuses[1].dwCurrentState == SERVICE_STOPPED);
+    CHECK(fake.statuses[1].dwWin32ExitCode == ERROR_ACCESS_DENIED);
+    REQUIRE(fake.handler != nullptr);
+    fake.handler(SERVICE_CONTROL_STOP);
+    CHECK(fake.statuses.size() == 2);
+}
+
+TEST_CASE("service stop control during START_PENDING suppresses STOP_PENDING and RUNNING") {
+    {
         FakeServiceControl fake;
-        fake.fail_status_on = fail_state;
         ServiceManager manager;
         std::wstring error;
-        int body_calls = 0;
-        CHECK(manager.dispatch_with_ops([&](StopPredicate) { ++body_calls; }, error,
-                                        fake.make_ops()));
+        bool observed_stop = false;
+        CHECK(manager.dispatch_with_ops(
+            [&](StopPredicate should_stop, RunningReporter report_running, StartFailureReporter) {
+                CHECK_FALSE(should_stop());
+                REQUIRE(fake.handler != nullptr);
+                fake.handler(SERVICE_CONTROL_STOP);
+                observed_stop = should_stop();
+                // 默认 RunningReporter 在 stop_event 已置位时拒绝上报 RUNNING。
+                CHECK_FALSE(report_running());
+            },
+            error, fake.make_ops()));
         CHECK(error.empty());
-        CHECK(body_calls == 0);
-        const std::size_t expected = fail_state == SERVICE_START_PENDING ? 1 : 2;
-        REQUIRE(fake.statuses.size() == expected);
-        CHECK(fake.statuses.back().dwCurrentState == fail_state);
-        REQUIRE(fake.handler != nullptr);
-        fake.handler(SERVICE_CONTROL_STOP);
-        CHECK(fake.statuses.size() == expected);  // 失败终止后不得再报 STOP_PENDING
+        CHECK(observed_stop);
+        REQUIRE(fake.statuses.size() == 2);
+        CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+        CHECK(fake.statuses[1].dwCurrentState == SERVICE_STOPPED);
+        CHECK(fake.statuses[1].dwWin32ExitCode == 0);
+    }
+    {
+        FakeServiceControl fake;
+        int custom_calls = 0;
+        fake.custom_report_running = [&]() {
+            ++custom_calls;
+            return true;
+        };
+        ServiceManager manager;
+        std::wstring error;
+        CHECK(manager.dispatch_with_ops(
+            [&](StopPredicate should_stop, RunningReporter report_running, StartFailureReporter) {
+                REQUIRE(fake.handler != nullptr);
+                fake.handler(SERVICE_CONTROL_SHUTDOWN);
+                CHECK(should_stop());
+                // 注入的 reporter 也不得在 stop_event 置位后被调用。
+                CHECK_FALSE(report_running());
+            },
+            error, fake.make_ops()));
+        CHECK(error.empty());
+        CHECK(custom_calls == 0);
+        REQUIRE(fake.statuses.size() == 2);
+        CHECK(fake.statuses[0].dwCurrentState == SERVICE_START_PENDING);
+        CHECK(fake.statuses[1].dwCurrentState == SERVICE_STOPPED);
     }
 }

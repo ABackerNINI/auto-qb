@@ -77,9 +77,18 @@ bool apply_secure_file_dacl(const std::wstring& path, std::wstring& error,
 // install() 等待服务进入 SERVICE_RUNNING 的超时上限(ms)。
 constexpr std::uint32_t kServiceStartWaitMs = 10000;
 
+// install() 等待 ETW 会话对 ControlTraceW QUERY 可见的超时与轮询间隔(ms)。
+constexpr std::uint32_t kEtwQueryRetryMs = 3000;
+constexpr std::uint32_t kEtwQueryIntervalMs = 200;
+
 // install()/start() 等待 SERVICE_RUNNING 超时时的诊断文案: 此时 GetLastError() 可能为 0,
 // 不能把超时误报成 StartServiceW 系统调用失败。
 std::wstring install_start_timeout_error(std::uint32_t timeout_ms, std::uint32_t last_error);
+
+// 等待 SERVICE_RUNNING 期间服务直接进入 SERVICE_STOPPED 时的诊断文案:
+// 带出 SERVICE_STATUS.dwWin32ExitCode(以及 ERROR_SERVICE_SPECIFIC_ERROR 时的服务特定码)。
+std::wstring install_start_stopped_error(std::uint32_t exit_code,
+                                         std::uint32_t service_specific_exit_code = 0);
 
 // start() 的 SCM 调用注入点(成员为空走真实 Win32), 供无提权单测验证超时与错误分支;
 // start_wait_ms 非 0 时覆盖默认等待上限, 便于单测快速触发超时。
@@ -102,15 +111,19 @@ struct InstallOps : ServiceStartOps {
     std::function<BOOL()> change_service_config;
     std::function<void(SC_HANDLE)> set_failure_actions;
     std::function<int(const std::wstring&, bool&)> query_etw_session;
+    std::uint32_t etw_query_timeout_ms = 0;   // 非 0 覆盖 kEtwQueryRetryMs, 便于单测快速耗尽重试
+    std::uint32_t etw_query_interval_ms = 0;  // 非 0 覆盖 kEtwQueryIntervalMs
 };
 
 // SCM 状态上报的最小注入点(成员为空走真实 Win32), 供无 SCM 单测验证 service_main 状态序列:
 // register_handler 返回非 0 句柄并记录控制处理器; set_status 收到完整 SERVICE_STATUS;
-// start_dispatcher 收到服务名与 service_main 入口(替身需调用一次入口)。
+// start_dispatcher 收到服务名与 service_main 入口(替身需调用一次入口);
+// report_running 为空时 body 收到默认上报器(经 set_status 报 SERVICE_RUNNING)。
 struct ServiceControlOps {
     std::function<SERVICE_STATUS_HANDLE(const wchar_t*, void(WINAPI*)(DWORD))> register_handler;
     std::function<bool(SERVICE_STATUS_HANDLE, const SERVICE_STATUS&)> set_status;
     std::function<bool(const wchar_t*, void(WINAPI*)(DWORD, LPWSTR*))> start_dispatcher;
+    RunningReporter report_running;
 };
 
 class ServiceManager final : public IServiceManager {
@@ -127,10 +140,12 @@ public:
     // 仅供单测: 注入 SCM 调用替身, 执行与生产 start 完全相同的流程。
     bool start_with_ops(std::wstring& error, const ServiceStartOps& ops);
     bool stop(std::wstring& error) override;
-    bool dispatch(std::function<void(StopPredicate)> body, std::wstring& error) override;
+    bool dispatch(std::function<void(StopPredicate, RunningReporter, StartFailureReporter)> body,
+                  std::wstring& error) override;
     // 仅供单测: 注入 SCM 状态上报替身, 执行与生产 dispatch 完全相同的 service_main 流程。
-    bool dispatch_with_ops(std::function<void(StopPredicate)> body, std::wstring& error,
-                           const ServiceControlOps& ops);
+    bool dispatch_with_ops(
+        std::function<void(StopPredicate, RunningReporter, StartFailureReporter)> body,
+        std::wstring& error, const ServiceControlOps& ops);
 
     // 安装目录(系统 Program Files\global-traffic-monitor-cpp\), 忽略用户环境变量, 供 --probe 输出。
     static std::wstring install_dir();
