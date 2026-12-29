@@ -2,25 +2,25 @@ key: gtm-cpp
 topic: gtm-cpp
 plan: memory-bank/plans/26-12-20-2238-plan-gtm-cpp.html
 issues: []
-status: Open
+status: In Progress
 steps_provisional: false
 steps:
 - id: skeleton
-  state: open
-  evidence: ''
-  updated: 2026-12-20 22:38
+  state: done
+  evidence: 批 b 补评闭合 + gtm-cpp.check 本地闸门(--static-only) + CI OpenCppCoverage 钉源与 RelWithDebInfo PDB; 提交 41682b85(后重放为同内容提交); CI job 首跑待推送后核实
+  updated: 2026-12-29 17:55
 - id: collector-service
-  state: open
-  evidence: ''
-  updated: 2026-12-20 22:38
+  state: done
+  evidence: 阶段 2a/2b 纯逻辑与 krabsetw ETW/直连前缀/受保护 DACL 命名管道/服务管理实现, 两轮评审 35 条全修闭合 4 blocker, 提交 3bc1444e; 2c 真机 UAC 与受控传输按裁定另开
+  updated: 2026-12-29 17:55
 - id: orchestrator
-  state: open
-  evidence: ''
-  updated: 2026-12-20 22:38
+  state: done
+  evidence: 阶段 3a/3b 采样窗口/history_traffic.tsv/state.json/控制面/自启/私有 DACL 与固定期望哈希实现, 两轮评审 39 条全修, 提交 f128e59e; 3c 真机与 >=2h 对账另开
+  updated: 2026-12-29 17:55
 - id: auto-qb-integration
-  state: open
-  evidence: ''
-  updated: 2026-12-20 22:38
+  state: done
+  evidence: 阶段 4 配置链/读取器/三族口径/规则变量/webui 代理与四套皮肤前端实现, 两轮评审 21 条全修(修 20/nit 1), 提交 b2921fe0 并 rebase 合流推送 ac6b81cc
+  updated: 2026-12-29 17:55
 - id: acceptance
   state: open
   evidence: ''
@@ -141,5 +141,35 @@ events:
   step: ''
   from: ''
   to: '合流收尾: 本地 develop rebase 到 Gitee develop(b3fa4cbde) 保线性, 两处生成物冲突(_misses.jsonl 双侧追加并集、test-selection-map.json 取上游侧)按规则解; 合并后 test.full 全绿(见 kb.baseline)并自动重采 test-selection-map.json'
+- time: 2026-12-29 17:55
+  command: kb.step
+  step: skeleton
+  from: open
+  to: done
+- time: 2026-12-29 17:55
+  command: kb.step
+  step: collector-service
+  from: open
+  to: done
+- time: 2026-12-29 17:55
+  command: kb.step
+  step: orchestrator
+  from: open
+  to: done
+- time: 2026-12-29 17:55
+  command: kb.step
+  step: auto-qb-integration
+  from: open
+  to: done
+- time: 2026-12-29 17:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '文档收尾: tools/global-traffic-monitor-cpp/README.md 从骨架描述回写为已完成态(两 exe 真实子命令/目录/构建 RelWithDebInfo 与 --static-only/CI 钉源/对接契约/当前状态与未完项); HANDOVER-2026-12-27.md 收尾回写(§0 现状/§2 四笔提交与 rebase 推送 ac6b81cc/§3 阶段2-5 摘要/§4 裁定含 12-29 补充/§5 下一步改为另开真机轮 6 条/§8 未完清单刷新); kb.step 将 skeleton/collector-service/orchestrator/auto-qb-integration 四步标 done 带 evidence, acceptance 按裁定保持 open(真机 UAC、2h/24h 长测、etw-lan-bucket 移除另开), 级联 task/plan 为 In Progress'
+- time: 2026-12-29 18:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 文档收尾正确性单面 2 条 minor 全修自查闭合(blocker 0, 修 2/入池 0, 自查 20 行); 对照表(位置/修法/引文/测试): F1 README.md:21 命令行约定按两个 exe 分开, orchestrator 无参默认 run 且 --build-info 只与 --help 互斥, collector 无参报用法错误 2/通过/对照 orchestrator_cli.cpp 与 collector_cli.cpp; F2 HANDOVER-2026-12-27.md:113 删去「不 push 时无法验证」并改为已随 ac6b81cc 推送待核实 CI 首跑结果/通过/§0 §2 与 git 历史; ship.gate 全绿, kb.check/doc.caps/gtm-cpp.check 全绿'
 hold: ''
-checksum: 192d7d6245da83a2addbcf690a62c254dbe017c41771321e6362a790b44fac16
+checksum: bfe0bdba7d169763444c7b61bd7749625aacfab2f3db17f8994f9a68352af93f
