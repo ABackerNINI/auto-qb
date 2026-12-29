@@ -186,6 +186,7 @@ if(BUILD_TESTING)
     tests/test_3a_storage.cpp
     tests/test_3a_sampler.cpp
     tests/test_3a_import_notify.cpp
+    tests/test_3b_nic_counters.cpp
     tests/test_3b_orchestrator.cpp
     tests/test_3b_pusher.cpp
     tests/test_3b_win32_hardening.cpp

@@ -1,143 +1,137 @@
-// Win32 网卡读数(GetIfTable2 整表单次读 + AdapterFilter)与直连前缀(GetAdaptersAddresses)。
-#include "gtm/orch_platform.hpp"
+// Win32 网卡读数(GetAdaptersAddresses 真实适配器全集 + GetIfTable2 整表一次读)与直连前缀。
+#include "gtm/nic_counters_win32.hpp"
 
 #include <array>
 #include <cstdint>
 #include <cstring>
 #include <memory>
-#include <mutex>
-#include <regex>
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <winsock2.h>
-#include <ws2def.h>
-#include <ws2ipdef.h>
-#include <windows.h>
-#include <iphlpapi.h>
-#include <ws2tcpip.h>
-
 namespace gtm::orch {
-namespace {
 
-bool is_loopback_name(const std::string& name) {
-    static const std::regex kLoopback(R"(^(lo|lo\d+|loopback\b.*)$)", std::regex::icase);
-    return std::regex_search(name, kLoopback);
+std::string utf8_from_wide(const wchar_t* wide, const NicWin32Provider& api) {
+    if (wide == nullptr) return {};
+    const int needed = api.wide_char_to_multi_byte(CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
+    if (needed <= 1) return {};  // 0 = 转换失败, 1 = 空串
+    std::string utf8(static_cast<std::size_t>(needed - 1), '\0');
+    const int written = api.wide_char_to_multi_byte(CP_UTF8, 0, wide, -1, utf8.data(), needed,
+                                                    nullptr, nullptr);
+    if (written != needed) return {};  // 第二次转换失败 -> 空串交由 fail-closed
+    utf8[static_cast<std::size_t>(needed - 1)] = '\0';  // 显式置末尾 NUL
+    return utf8;
 }
 
-const std::regex& compiled_pattern(const std::string& pattern) {
-    static std::mutex mu;
-    static std::unordered_map<std::string, std::regex> cache;
-    std::lock_guard<std::mutex> lock(mu);
-    auto [it, inserted] = cache.try_emplace(pattern);
-    if (inserted) {
-        try {
-            it->second = std::regex(pattern);
-        } catch (const std::regex_error&) {
-            cache.erase(it);
-            throw;
-        }
+// 真实适配器全集: 与 GTM 原版 nic.py 的 NicMapper 同源(GetAdaptersAddresses)。
+// 只保留此全集内的 LUID 对应的 GetIfTable2 行, 以 FriendlyName 命名, 剔除 NDIS 过滤驱动 miniport 重复行。
+bool read_adapter_universe(std::vector<AdapterUniverseEntry>& universe, std::string& error,
+                           const NicWin32Provider& api) {
+    ULONG size = 0;
+    // 第一次调用取所需缓冲大小(ERROR_BUFFER_OVERFLOW 为预期)。
+    const ULONG probe = api.get_adapters_addresses(AF_UNSPEC, 0, nullptr, nullptr, &size);
+    if (probe != ERROR_BUFFER_OVERFLOW) {
+        error = "GetAdaptersAddresses size query failed, status=" + std::to_string(probe);
+        return false;
     }
-    return it->second;
+    std::vector<unsigned char> buffer(size);
+    auto* addresses = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
+    ULONG status = api.get_adapters_addresses(AF_UNSPEC, 0, nullptr, addresses, &size);
+    if (status == ERROR_BUFFER_OVERFLOW) {
+        // 两次读取之间拓扑变化使所需缓冲变大: 按返回 size 重分配后重试一次。
+        buffer.assign(size, 0);
+        addresses = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
+        status = api.get_adapters_addresses(AF_UNSPEC, 0, nullptr, addresses, &size);
+    }
+    if (status != NO_ERROR) {
+        error = "GetAdaptersAddresses failed, status=" + std::to_string(status);
+        return false;
+    }
+    for (auto* adapter = addresses; adapter != nullptr; adapter = adapter->Next) {
+        AdapterUniverseEntry entry;
+        entry.luid = adapter->Luid.Value;
+        entry.if_index = adapter->IfIndex;
+        entry.if_type = static_cast<std::uint32_t>(adapter->IfType);
+        entry.friendly_name = utf8_from_wide(adapter->FriendlyName, api);
+        universe.push_back(std::move(entry));
+    }
+    if (universe.empty()) {
+        error = "GetAdaptersAddresses returned empty adapter universe";
+        return false;
+    }
+    return true;
 }
 
-bool match_any(const std::vector<std::string>& patterns, const std::string& name) {
-    if (name.size() > 256) {
-        return false;  // 异常超长网卡名 fail-closed
+bool read_if_table_rows(std::vector<IfTableRowView>& rows, std::string& error,
+                        const NicWin32Provider& api) {
+    MIB_IF_TABLE2* table = nullptr;
+    const NETIO_STATUS status = api.get_if_table2(&table);
+    if (status != NO_ERROR || table == nullptr) {
+        error = "GetIfTable2 failed, status=" + std::to_string(status);
+        return false;
     }
-    for (const auto& pattern : patterns) {
-        // 仅允许线性安全子集; 不在每次采样时重编译正则。
-        if (is_supported_adapter_regex(pattern) && std::regex_search(name, compiled_pattern(pattern))) {
-            return true;
-        }
+    static_assert(IF_TYPE_SOFTWARE_LOOPBACK == kIfTypeSoftwareLoopback, "loopback iftype drift");
+    for (ULONG i = 0; i < table->NumEntries; ++i) {
+        const MIB_IF_ROW2& row = table->Table[i];
+        IfTableRowView view;
+        view.luid = row.InterfaceLuid.Value;
+        view.alias = utf8_from_wide(row.Alias, api);
+        view.type = row.Type;
+        view.up = row.OperStatus == IfOperStatusUp && row.AdminStatus == NET_IF_ADMIN_STATUS_UP;
+        view.out_octets = row.OutOctets;
+        view.in_octets = row.InOctets;
+        rows.push_back(std::move(view));
     }
-    return false;
-}
-
-std::wstring to_wide(const char* text) {
-    const int needed = ::MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
-    std::wstring out(static_cast<std::size_t>(needed > 0 ? needed - 1 : 0), L'\0');
-    if (needed > 1) {
-        ::MultiByteToWideChar(CP_UTF8, 0, text, -1, out.data(), needed);
-    }
-    return out;
+    api.free_mib_table(table);
+    return true;
 }
 
 class NicCountersWin32 final : public INicCounters {
 public:
+    explicit NicCountersWin32(NicWin32Provider api = {}) : api_(std::move(api)) {}
+
     NicReadResult read(const Config& config) override {
-        NicReadResult result;
-        MIB_IF_TABLE2* table = nullptr;
-        const NETIO_STATUS status = ::GetIfTable2(&table);
-        if (status != NO_ERROR || table == nullptr) {
-            result.ok = false;
-            result.error = "GetIfTable2 failed, status=" + std::to_string(status);
-            return result;
-        }
-        for (ULONG i = 0; i < table->NumEntries; ++i) {
-            const MIB_IF_ROW2& row = table->Table[i];
-            const std::string name = [&] {
-                const std::wstring wide(row.Alias);
-                const int needed = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(),
-                                                         static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
-                std::string utf8(static_cast<std::size_t>(needed > 0 ? needed : 0), '\0');
-                if (needed > 0) {
-                    ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
-                                          utf8.data(), needed, nullptr, nullptr);
-                }
-                return utf8;
-            }();
-            const bool up = row.OperStatus == IfOperStatusUp && row.AdminStatus == NET_IF_ADMIN_STATUS_UP;
-            const bool loopback = row.Type == IF_TYPE_SOFTWARE_LOOPBACK || is_loopback_name(name);
-            // 固定顺序: include -> exclude -> 排除回环 -> 排除 down; include 不能翻案后两者。
-            if (!config.adapter_include.empty() && !match_any(config.adapter_include, name)) continue;
-            if (!config.adapter_exclude.empty() && match_any(config.adapter_exclude, name)) continue;
-            if (loopback) continue;
-            if (!up) continue;
-            result.counters[name] = {row.OutOctets, row.InOctets};
-        }
-        ::FreeMibTable(table);
-        return result;
+        return read_nic_counters(
+            [this](std::vector<AdapterUniverseEntry>& universe, std::string& error) {
+                return read_adapter_universe(universe, error, api_);
+            },
+            [this](std::vector<IfTableRowView>& rows, std::string& error) {
+                return read_if_table_rows(rows, error, api_);
+            },
+            config);
     }
 
     OnLinkResult on_link_prefixes(const Config& config) override {
         OnLinkResult result;
         ULONG size = 0;
         // 第一次调用取所需缓冲大小(ERROR_BUFFER_OVERFLOW 为预期)。
-        if (::GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, nullptr, &size) !=
-            ERROR_BUFFER_OVERFLOW) {
-            result.status = static_cast<int>(::GetLastError());
+        const ULONG probe =
+            api_.get_adapters_addresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, nullptr, &size);
+        if (probe != ERROR_BUFFER_OVERFLOW) {
+            // Win32 不保证设置 LastError, 必须取本次探测调用返回的状态码(可能为 0)。
+            result.status = static_cast<int>(probe);
             return result;
         }
         std::vector<unsigned char> buffer(size);
-        auto* addresses = reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data());
-        const ULONG status = ::GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, addresses, &size);
+        auto* addresses = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
+        ULONG status =
+            api_.get_adapters_addresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, addresses, &size);
+        if (status == ERROR_BUFFER_OVERFLOW) {
+            // 两次读取之间拓扑变化使所需缓冲变大: 按返回 size 重分配后重试一次(与 read_adapter_universe 同口径)。
+            buffer.assign(size, 0);
+            addresses = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
+            status = api_.get_adapters_addresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, addresses, &size);
+        }
         if (status != NO_ERROR) {
             result.status = static_cast<int>(status);
             return result;
         }
         std::set<std::string> seen;
         for (auto* adapter = addresses; adapter != nullptr; adapter = adapter->Next) {
-            const std::string name = [&] {
-                const std::wstring wide(adapter->FriendlyName ? adapter->FriendlyName : L"");
-                const int needed = ::WideCharToMultiByte(CP_UTF8, 0, wide.data(),
-                                                         static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
-                std::string utf8(static_cast<std::size_t>(needed > 0 ? needed : 0), '\0');
-                if (needed > 0) {
-                    ::WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
-                                          utf8.data(), needed, nullptr, nullptr);
-                }
-                return utf8;
-            }();
-            if (adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK || is_loopback_name(name)) {
+            const std::string name = utf8_from_wide(adapter->FriendlyName, api_);
+            if (adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK || is_loopback_adapter_name(name)) {
                 continue;
             }
             for (auto* ua = adapter->FirstUnicastAddress; ua != nullptr; ua = ua->Next) {
@@ -183,12 +177,17 @@ public:
         }
         return result;
     }
+
+private:
+    NicWin32Provider api_;
 };
 
-}  // namespace
+std::unique_ptr<INicCounters> make_nic_counters_with_provider(NicWin32Provider api) {
+    return std::make_unique<NicCountersWin32>(std::move(api));
+}
 
 std::unique_ptr<INicCounters> make_nic_counters() {
-    return std::make_unique<NicCountersWin32>();
+    return make_nic_counters_with_provider({});
 }
 
 }  // namespace gtm::orch
