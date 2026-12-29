@@ -1112,7 +1112,9 @@ WebCommandProcessResult WebCommandProcessor::process(
             "create_category", "edit_category", "remove_categories",
             "create_tags", "delete_tags", "speed_override",
             "speed_alt_set", "speed_alt_toggle"};
-        if (domain_handler_ && kDomainCommands.count(command.type)) {
+        if (domain_handler_ &&
+            (kDomainCommands.count(command.type) ||
+             torrent_cmds_command_names().count(command.type))) {
             return domain_handler_(command);
         }
         throw ConfigCommandError(
@@ -1795,11 +1797,39 @@ int run_app(int argc, char** argv) {
         // root).  No stage subscriptions are added here: tick order,
         // performance and golden fixtures stay identical to this slice.
         auto config_provider = [&loaded]() { return loaded.config; };
-        [[maybe_unused]] ops::OpsModule ops;
+        // Precheck-only OpsPort: skip_check execution is explicitly refused by
+        // S4 until the full backup/readd phase machine is wired; precheck never
+        // invokes any OpsPort method.
+        struct PrecheckOnlyOpsPort : ops::OpsPort {
+            std::optional<std::string> export_torrent(const std::string&) override { return std::nullopt; }
+            std::optional<std::string> save_backup(const std::string&, const std::string&) override { return std::nullopt; }
+            void remove_backup(const std::string&) override {}
+            bool delete_torrent(const std::string&) override { return false; }
+            std::optional<bool> torrent_exists(const std::string&) override { return std::nullopt; }
+            bool add_torrent(const std::string&, const std::string&, const ops::SkipReaddOptions&) override { return false; }
+            bool add_tags(const std::string&, const std::vector<std::string>&) override { return false; }
+            bool start_torrent(const std::string&) override { return false; }
+        } precheck_port;
+        ops::OpsModule ops(config_provider, store, precheck_port);
         [[maybe_unused]] maintenance::MaintenanceModule maintenance(
             config_provider, qb, store, writes);
-        [[maybe_unused]] grouping::GroupingModule grouping(
+        grouping::GroupingModule grouping(
             loaded.config, store, writes, &qb);
+        ops.set_group_providers(
+            [&store](const std::string& hash) {
+                const auto snap = store.snapshot();
+                for (const auto& m : snapshot_group_members(*snap, hash)) {
+                    const auto rec = snap->find(m);
+                    if (rec && is_active_download_state(rec->state)) return true;
+                }
+                return false;
+            },
+            [&store](const std::string& hash) {
+                return snapshot_group_members(*store.snapshot(), hash);
+            },
+            [&store](const std::string& lhs, const std::string& rhs) {
+                return same_group_mapping(*store.snapshot(), lhs, rhs);
+            });
         [[maybe_unused]] relocate::RelocateModule relocate(
             loaded.config, store, writes, &qb);
         [[maybe_unused]] hr::HrModule hr(
@@ -1980,9 +2010,13 @@ int run_app(int argc, char** argv) {
         route_deps.store = &store;
         route_deps.sync = &sync;
         route_deps.writes = &writes;
+        route_deps.ops = &ops;
+        route_deps.grouping = &grouping;
         route_deps.web = web.get();
         route_deps.processor = &command_processor;
         route_deps.config = loaded.config;
+        route_deps.live_config = std::make_shared<
+            std::atomic<std::shared_ptr<const contracts::ConfigView>>>(loaded.config);
         route_deps.monotonic_now = [] {
             return std::chrono::duration<double>(
                        std::chrono::steady_clock::now().time_since_epoch())
@@ -2000,18 +2034,22 @@ int run_app(int argc, char** argv) {
         }
         command_processor.set_domain_command_handler(
             [&route_deps](const contracts::WebCommand& command) {
+                if (torrent_cmds_command_names().count(command.type))
+                    return execute_torrent_cmds_command(command, route_deps);
                 return execute_webui_domain_command(command, route_deps);
             });
         WebRouteDispatcher route_dispatcher(route_deps);
         register_torrent_detail_routes(route_dispatcher);
+        register_torrent_cmds_routes(route_dispatcher);
         web->set_extension_handler(
             [&route_dispatcher](const contracts::HttpRequest& request) {
                 return route_dispatcher.handle(request);
             });
         command_processor.set_config_updated_callback(
-            [&web, &loaded, &web_read_model](
+            [&web, &loaded, &web_read_model, &route_deps](
                 const std::shared_ptr<const contracts::ConfigView>& updated) {
                 loaded.config = updated;
+                if (route_deps.live_config) route_deps.live_config->store(updated);
                 if (web) {
                     web->set_config_view(updated);
                     web->invalidate_read_model();

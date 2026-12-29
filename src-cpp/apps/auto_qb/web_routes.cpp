@@ -75,49 +75,6 @@ bool optional_string_field(const Json& body, const char* key, std::string& out) 
     return true;
 }
 
-std::optional<std::int64_t> int_param(const Json& body, const char* key) {
-    if (!body.contains(key) || body.at(key).is_null()) return 0;
-    const Json& value = body.at(key);
-    if (value.is_boolean()) return std::nullopt;
-    if (value.is_number_integer()) return value.get<std::int64_t>();
-    if (value.is_number_unsigned()) {
-        const auto v = value.get<std::uint64_t>();
-        if (v > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
-            return std::nullopt;
-        return static_cast<std::int64_t>(v);
-    }
-    if (value.is_number_float()) {
-        const double d = value.get<double>();
-        if (!std::isfinite(d) || d < -9223372036854775808.0 || d >= 9223372036854775808.0)
-            return std::nullopt;
-        return static_cast<std::int64_t>(d);
-    }
-    if (value.is_string()) {
-        const std::string s = trim(value.get<std::string>());
-        if (s.empty()) return std::nullopt;
-        std::size_t pos = 0;
-        try {
-            const long long parsed = std::stoll(s, &pos, 10);
-            if (pos != s.size()) return std::nullopt;
-            return static_cast<std::int64_t>(parsed);
-        } catch (const std::exception&) {
-            return std::nullopt;
-        }
-    }
-    return std::nullopt;
-}
-
-Json parse_body(const std::string& raw) {
-    if (raw.empty()) return Json::object();
-    try {
-        Json body = Json::parse(raw);
-        if (!body.is_object()) return Json(nullptr);
-        return body;
-    } catch (const std::exception&) {
-        return Json(nullptr);
-    }
-}
-
 bool has_forbidden_separator(const std::string& value, bool forbid_comma) {
     for (char c : value) {
         if (c == '\n' || c == '\r' || (forbid_comma && c == ',')) return true;
@@ -160,18 +117,6 @@ Json json_string_array(const std::vector<std::string>& values) {
     return arr;
 }
 
-WebCommandProcessResult domain_validation_error(const std::string& detail,
-                                                const std::string& code) {
-    WebCommandProcessResult outcome;
-    outcome.http_status = 400;
-    outcome.error_code = code;
-    outcome.error = detail;
-    outcome.result["detail"] = detail;
-    outcome.result["http_status"] = 400;
-    outcome.result["error_code"] = code;
-    return outcome;
-}
-
 // Bounded concurrent waits keep stalled main-loop drains from exhausting the
 // HTTP worker pool and taking down /healthz (F19).
 constexpr int kMaxConcurrentBridgeWaits = 8;
@@ -194,31 +139,6 @@ struct BridgeWaitGuard {
         if (acquired) --g_bridge_waits;
     }
 };
-
-// Single snapshot lookup: returns the shared record handle or a ready-made
-// 400/404/503 error, avoiding a second find() and null dereference.
-contracts::TorrentRef require_torrent_param(
-    const contracts::HttpRequest& request,
-    const WebRouteDeps& deps,
-    std::string& hash,
-    contracts::HttpResponse& error) {
-    if (request.path_params.empty() || request.path_params.front().empty()) {
-        error = route_error_response(400, "缺少种子哈希参数", "missing_hash");
-        return nullptr;
-    }
-    hash = request.path_params.front();
-    if (!deps.store) {
-        error = route_error_response(503, "qB 未连接", "qb_unavailable");
-        return nullptr;
-    }
-    const auto snapshot = deps.store->snapshot();
-    const auto record = snapshot->find(hash);
-    if (!record) {
-        error = route_error_response(404, "种子不存在", "torrent_not_found");
-        return nullptr;
-    }
-    return record;
-}
 
 contracts::HttpResponse cached_read(const WebRouteDeps& deps,
                                     const std::string& key,
@@ -433,6 +353,29 @@ contracts::HttpResponse write_speed_limits(const contracts::HttpRequest& request
 
 }  // namespace
 
+contracts::TorrentRef require_torrent_param(
+    const contracts::HttpRequest& request,
+    const WebRouteDeps& deps,
+    std::string& hash,
+    contracts::HttpResponse& error) {
+    if (request.path_params.empty() || request.path_params.front().empty()) {
+        error = route_error_response(400, "缺少种子哈希参数", "missing_hash");
+        return nullptr;
+    }
+    hash = request.path_params.front();
+    if (!deps.store) {
+        error = route_error_response(503, "qB 未连接", "qb_unavailable");
+        return nullptr;
+    }
+    const auto snapshot = deps.store->snapshot();
+    const auto record = snapshot->find(hash);
+    if (!record) {
+        error = route_error_response(404, "种子不存在", "torrent_not_found");
+        return nullptr;
+    }
+    return record;
+}
+
 bool WebRouteCache::get(const std::string& key, double ttl, Json& out) {
     std::lock_guard<std::mutex> lock(mutex);
     const std::string full_key = std::to_string(write_seq) + "|" + key;
@@ -476,6 +419,7 @@ contracts::HttpResponse route_error_response(int status,
     if (!code.empty()) {
         body["ok"] = false;
         body["code"] = code;
+        body["error_code"] = code;
     }
     return route_json_response(status, body);
 }
@@ -744,6 +688,7 @@ contracts::HttpResponse dispatch_web_write(const WebRouteDeps& deps,
         if (!body.contains("error_code"))
             body["error_code"] =
                 receipt.result.value("error_code", "command_failed");
+        if (!body.contains("code")) body["code"] = body.at("error_code");
         body["ok"] = false;
     } else {
         body["ok"] = true;

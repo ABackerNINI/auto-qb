@@ -4135,6 +4135,12 @@ contracts::HttpResponse WebuiModule::handle_command_result(
             !result.error.empty()) {
             body["error_code"] = "command_failed";
         }
+        std::string code =
+            result.result.is_object() ? result.result.value("code", "") : "";
+        if (code.empty() && result.result.is_object())
+            code = result.result.value("error_code", "");
+        if (!code.empty()) body["code"] = code;
+        else if (body.contains("error_code")) body["code"] = body.at("error_code");
     }
     return json_response(http_status, body);
 }

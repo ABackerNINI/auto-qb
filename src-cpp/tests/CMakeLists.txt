@@ -106,6 +106,10 @@ auto_qb_add_test(test_web_routes_torrent_detail unit/test_web_routes_torrent_det
 target_link_libraries(test_web_routes_torrent_detail PRIVATE auto_qb_app)
 add_test(NAME web_routes_torrent_detail COMMAND test_web_routes_torrent_detail)
 
+auto_qb_add_test(test_web_routes_torrent_cmds unit/test_web_routes_torrent_cmds.cpp)
+target_link_libraries(test_web_routes_torrent_cmds PRIVATE auto_qb_app)
+add_test(NAME web_routes_torrent_cmds COMMAND test_web_routes_torrent_cmds)
+
 auto_qb_add_test(test_runtime unit/test_runtime.cpp)
 add_test(NAME runtime COMMAND test_runtime)
 
