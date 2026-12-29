@@ -1,8 +1,12 @@
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <iterator>
+#include <map>
 #include <memory>
 #include <string>
 #include <thread>
@@ -28,6 +32,7 @@
 #include "gtm/pipe_server.hpp"
 #include "gtm/platform.hpp"
 #include "gtm/service_manager.hpp"
+#include "test_3a_support.hpp"
 
 namespace {
 
@@ -1394,5 +1399,770 @@ TEST_CASE("real named pipe: PipeClient::set_lan_table Ack and Error/wrong-type/w
         CHECK(error == item.expected_error);
         worker.join();
         CHECK(served.load());
+    }
+}
+
+TEST_CASE("read_self_module_path handles 0/122, buffer growth, success and cap") {
+    const std::wstring expected =
+        L"C:\\Program Files\\global-traffic-monitor-cpp\\global-traffic-monitor-cpp-collector.exe";
+
+    // 1) 复现现场: 返回 0 + ERROR_INSUFFICIENT_BUFFER(122), 必须带出 Win32 错误码。
+    {
+        std::wstring path = L"stale";
+        std::wstring error;
+        int calls = 0;
+        const bool ok = read_self_module_path(
+            path, error, [&](wchar_t* buf, std::uint32_t, std::uint32_t& last_error) {
+                ++calls;
+                buf[0] = L'\0';
+                last_error = 122;
+                return 0u;
+            });
+        CHECK_FALSE(ok);
+        CHECK(path.empty());
+        CHECK(calls == 1);
+        CHECK(error.find(L"GetModuleFileNameW failed") != std::wstring::npos);
+        CHECK(error.find(L"Win32=122") != std::wstring::npos);
+    }
+
+    // 2) 首次缓冲区不足(返回 cap, Win32 截断语义), 翻倍扩容后成功。
+    {
+        std::vector<std::uint32_t> capacities;
+        std::wstring path;
+        std::wstring error;
+        const bool ok = read_self_module_path(
+            path, error, [&](wchar_t* buf, std::uint32_t cap, std::uint32_t& last_error) {
+                capacities.push_back(cap);
+                last_error = ERROR_SUCCESS;
+                if (capacities.size() == 1) {
+                    return cap;
+                }
+                std::memcpy(buf, expected.c_str(), (expected.size() + 1) * sizeof(wchar_t));
+                return static_cast<std::uint32_t>(expected.size());
+            });
+        REQUIRE(ok);
+        CHECK(error.empty());
+        CHECK(path == expected);
+        REQUIRE(capacities.size() == 2);
+        CHECK(capacities[0] == MAX_PATH);
+        CHECK(capacities[1] == MAX_PATH * 2);
+    }
+
+    // 3) 首次即成功, 不额外扩容。
+    {
+        std::wstring path;
+        std::wstring error;
+        int calls = 0;
+        const bool ok = read_self_module_path(
+            path, error, [&](wchar_t* buf, std::uint32_t cap, std::uint32_t& last_error) {
+                ++calls;
+                last_error = ERROR_SUCCESS;
+                CHECK(cap >= expected.size() + 1);
+                std::memcpy(buf, expected.c_str(), (expected.size() + 1) * sizeof(wchar_t));
+                return static_cast<std::uint32_t>(expected.size());
+            });
+        CHECK(ok);
+        CHECK(calls == 1);
+        CHECK(path == expected);
+    }
+
+    // 4) 始终截断: 到达上限即失败, 不死循环。
+    {
+        std::wstring path;
+        std::wstring error;
+        int calls = 0;
+        const bool ok = read_self_module_path(
+            path, error, [&](wchar_t*, std::uint32_t cap, std::uint32_t& last_error) {
+                ++calls;
+                last_error = ERROR_INSUFFICIENT_BUFFER;
+                return cap;
+            });
+        CHECK_FALSE(ok);
+        CHECK(error.find(L"Win32=122") != std::wstring::npos);
+        CHECK(calls > 1);
+        CHECK(calls < 20);
+    }
+}
+
+TEST_CASE("read_self_module_path default reader resolves the current test executable") {
+    std::wstring path;
+    std::wstring error;
+    REQUIRE(read_self_module_path(path, error));
+    CHECK(error.empty());
+    CHECK(path.find(L"gtm_cpp_tests.exe") != std::wstring::npos);
+    CHECK(::GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES);
+}
+
+TEST_CASE("install security descriptor sets BA owner, BA group and protected SY/BA/LS DACL") {
+    auto* sd = static_cast<PSECURITY_DESCRIPTOR>(make_install_security_descriptor());
+    REQUIRE(sd != nullptr);
+    PSID owner = nullptr;
+    PSID group = nullptr;
+    PACL dacl = nullptr;
+    BOOL owner_defaulted = FALSE;
+    BOOL group_defaulted = FALSE;
+    BOOL dacl_present = FALSE;
+    BOOL dacl_protected = FALSE;
+    REQUIRE(::GetSecurityDescriptorOwner(sd, &owner, &owner_defaulted) != FALSE);
+    REQUIRE(::GetSecurityDescriptorGroup(sd, &group, &group_defaulted) != FALSE);
+    REQUIRE(::GetSecurityDescriptorDacl(sd, &dacl_present, &dacl, &dacl_protected) != FALSE);
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    REQUIRE(::GetSecurityDescriptorControl(sd, &control, &revision) != FALSE);
+    CHECK((control & SE_SELF_RELATIVE) != 0);
+    CHECK((control & SE_DACL_PROTECTED) != 0);
+    CHECK(owner_defaulted == FALSE);
+    CHECK(group_defaulted == FALSE);
+    CHECK(dacl_present != FALSE);
+    CHECK(sid_to_text(owner) == L"S-1-5-32-544");
+    CHECK(sid_to_text(group) == L"S-1-5-32-544");
+    REQUIRE(dacl != nullptr);
+    CHECK(dacl->AceCount == 3);
+    std::vector<std::wstring> ace_sids;
+    for (WORD i = 0; i < dacl->AceCount; ++i) {
+        PACE_HEADER header = nullptr;
+        REQUIRE(::GetAce(dacl, i, reinterpret_cast<LPVOID*>(&header)) != FALSE);
+        CHECK(header->AceType == ACCESS_ALLOWED_ACE_TYPE);
+        auto* allowed = reinterpret_cast<PACCESS_ALLOWED_ACE>(header);
+        CHECK((allowed->Mask & (FILE_ALL_ACCESS | GENERIC_ALL | GENERIC_WRITE)) != 0);
+        ace_sids.push_back(sid_to_text(reinterpret_cast<PSID>(&allowed->SidStart)));
+    }
+    std::sort(ace_sids.begin(), ace_sids.end());
+    CHECK(ace_sids == std::vector<std::wstring>{L"S-1-5-18", L"S-1-5-19", L"S-1-5-32-544"});
+    ::LocalFree(sd);
+
+    // 回退描述符只含受保护 DACL, 不指定 Owner。
+    PSECURITY_DESCRIPTOR fallback = nullptr;
+    REQUIRE(::ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                kInstallDaclOnlySddl, SDDL_REVISION_1, &fallback, nullptr) != FALSE);
+    PSID fallback_owner = nullptr;
+    BOOL fallback_owner_defaulted = FALSE;
+    CHECK(::GetSecurityDescriptorOwner(fallback, &fallback_owner, &fallback_owner_defaulted) != FALSE);
+    CHECK(fallback_owner == nullptr);
+    ::LocalFree(fallback);
+}
+
+std::wstring file_owner_sid(const std::wstring& path, const InstallSecurityOps& ops = {}) {
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    PSID owner = nullptr;
+    const DWORD status =
+        ops.get_named_security
+            ? ops.get_named_security(path, OWNER_SECURITY_INFORMATION, &sd)
+            : ::GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION,
+                                      &owner, nullptr, nullptr, nullptr, &sd);
+    if (status != ERROR_SUCCESS) {
+        return {};
+    }
+    BOOL defaulted = FALSE;
+    if (owner == nullptr && sd != nullptr) {
+        ::GetSecurityDescriptorOwner(sd, &owner, &defaulted);
+    }
+    std::wstring sid = owner != nullptr ? sid_to_text(owner) : std::wstring{};
+    ::LocalFree(sd);
+    return sid;
+}
+
+std::wstring current_user_sid_text() {
+    HANDLE token = nullptr;
+    if (::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token) == FALSE) {
+        return {};
+    }
+    DWORD needed = 0;
+    ::GetTokenInformation(token, TokenUser, nullptr, 0, &needed);
+    std::vector<std::uint8_t> buffer(needed);
+    std::wstring sid;
+    if (needed > 0 && ::GetTokenInformation(token, TokenUser, buffer.data(), needed, &needed) != FALSE) {
+        sid = sid_to_text(reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid);
+    }
+    ::CloseHandle(token);
+    return sid;
+}
+
+// 无提权环境的安全 ops 替身: 在 Win32 边界(GetNamedSecurityInfoW / SetNamedSecurityInfoW /
+// CreateDirectoryW)用真实自相对安全描述符与真实 SID 维护对象 Owner/DACL 状态,
+// 不依赖自制布尔标志; 可脚本化注入 Win32 错误码覆盖回退路径。
+struct FakeSecurityState {
+    std::wstring owner_sid = L"S-1-5-21-1-2-3-1001";  // 非特权用户 SID(旧版遗留 Owner)
+    std::wstring dacl_aces = L"(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;LS)";
+    bool dacl_protected = false;
+    bool exists = false;
+};
+
+struct FakeSecuritySetCall {
+    std::uint32_t security_info = 0;
+    std::wstring owner_sid;  // 从传入 SD 真实解析出的 Owner SID
+    std::uint32_t result = ERROR_SUCCESS;
+};
+
+struct FakeSecurityCreateCall {
+    bool explicit_owner = false;
+    std::wstring owner_sid;
+    std::uint32_t result = ERROR_SUCCESS;
+};
+
+struct FakeSecurityOps {
+    std::map<std::wstring, FakeSecurityState> states;
+    std::vector<FakeSecuritySetCall> set_calls;
+    std::vector<FakeSecurityCreateCall> create_calls;
+    std::vector<std::uint32_t> set_results;     // 按序注入 set_named_security 返回码
+    std::vector<std::uint32_t> create_results;  // 按序注入 create_directory 返回码
+
+    static std::wstring owner_from_sd(PSECURITY_DESCRIPTOR sd) {
+        PSID owner = nullptr;
+        BOOL defaulted = FALSE;
+        return ::GetSecurityDescriptorOwner(sd, &owner, &defaulted) != FALSE && owner != nullptr
+                   ? sid_to_text(owner)
+                   : std::wstring{};
+    }
+
+    PSECURITY_DESCRIPTOR build_sd(const FakeSecurityState& st) const {
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        const std::wstring sddl = L"O:" + st.owner_sid + L"G:BA" +
+                                  (st.dacl_protected ? L"D:P" : L"D:") + st.dacl_aces;
+        if (::ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.c_str(), SDDL_REVISION_1, &sd, nullptr) == FALSE) {
+            return nullptr;
+        }
+        return sd;
+    }
+
+    void seed(const std::wstring& path, const std::wstring& owner_sid, bool protected_dacl = false) {
+        auto& st = states[path];
+        st.owner_sid = owner_sid;
+        st.dacl_protected = protected_dacl;
+        st.exists = true;
+    }
+
+    void mark_protected_dacl(const std::wstring& path) {
+        auto& st = states[path];
+        st.dacl_aces = L"(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;LS)";
+        st.dacl_protected = true;
+        st.exists = true;
+    }
+
+    InstallSecurityOps make_ops() {
+        return InstallSecurityOps{
+            [this](const std::wstring& path, std::uint32_t info, PSECURITY_DESCRIPTOR sd)
+                -> std::uint32_t {
+                const std::uint32_t result = set_results.empty() ? ERROR_SUCCESS : take(set_results);
+                const std::wstring owner = owner_from_sd(sd);
+                set_calls.push_back({info, owner, result});
+                if (result != ERROR_SUCCESS) {
+                    return result;
+                }
+                auto& st = states[path];
+                st.exists = true;
+                if ((info & OWNER_SECURITY_INFORMATION) != 0) {
+                    if (owner.empty()) {
+                        return ERROR_INVALID_SECURITY_DESCR;
+                    }
+                    st.owner_sid = owner;
+                }
+                if ((info & DACL_SECURITY_INFORMATION) != 0) {
+                    st.dacl_aces = L"(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;LS)";
+                    st.dacl_protected = (info & PROTECTED_DACL_SECURITY_INFORMATION) != 0;
+                }
+                return ERROR_SUCCESS;
+            },
+            [this](const std::wstring& path, PSECURITY_DESCRIPTOR sd) -> std::uint32_t {
+                const std::uint32_t result =
+                    create_results.empty() ? ERROR_SUCCESS : take(create_results);
+                const std::wstring owner = owner_from_sd(sd);
+                create_calls.push_back({!owner.empty(), owner, result});
+                if (result != ERROR_SUCCESS) {
+                    return result;
+                }
+                // 无 SeRestorePrivilege 时 CreateDirectoryW 忽略 SD 里的显式 Owner, 默认 Owner=用户 SID。
+                auto& st = states[path];
+                st.exists = true;
+                st.owner_sid = owner.empty() ? L"S-1-5-21-1-2-3-1001" : owner;
+                st.dacl_aces = L"(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;LS)";
+                st.dacl_protected = true;
+                return ERROR_SUCCESS;
+            },
+            [this](const std::wstring& path, std::uint32_t, PSECURITY_DESCRIPTOR* out)
+                -> std::uint32_t {
+                const auto it = states.find(path);
+                if (it == states.end()) {
+                    return ERROR_FILE_NOT_FOUND;
+                }
+                *out = build_sd(it->second);
+                return *out != nullptr ? ERROR_SUCCESS : ERROR_INVALID_SECURITY_DESCR;
+            }};
+    }
+
+private:
+    static std::uint32_t take(std::vector<std::uint32_t>& values) {
+        const std::uint32_t value = values.front();
+        values.erase(values.begin());
+        return value;
+    }
+};
+
+bool restore_deletable_dacl(const std::wstring& path) {
+    const std::wstring sddl = L"D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;LS)(A;;FA;;;" +
+                              current_user_sid_text() + L")";
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (::ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.c_str(), SDDL_REVISION_1, &sd, nullptr) == FALSE) {
+        return false;
+    }
+    BOOL present = FALSE;
+    BOOL defaulted = FALSE;
+    PACL dacl = nullptr;
+    const bool ok = ::GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted) != FALSE &&
+                    present && dacl != nullptr &&
+                    ::SetNamedSecurityInfoW(const_cast<wchar_t*>(path.c_str()), SE_FILE_OBJECT,
+                                            DACL_SECURITY_INFORMATION |
+                                                PROTECTED_DACL_SECURITY_INFORMATION,
+                                            nullptr, nullptr, dacl, nullptr) == ERROR_SUCCESS;
+    ::LocalFree(sd);
+    return ok;
+}
+
+// 模拟旧版遗留 exe: Owner=当前用户 SID(非特权白名单) + 非受保护 DACL。
+bool seed_legacy_owner_exe(const std::wstring& path, const char* content) {
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out << content;
+        if (!out) {
+            return false;
+        }
+    }
+    HANDLE token = nullptr;
+    if (::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token) == FALSE) {
+        return false;
+    }
+    DWORD needed = 0;
+    ::GetTokenInformation(token, TokenUser, nullptr, 0, &needed);
+    std::vector<std::uint8_t> buffer(needed);
+    bool ok = false;
+    if (needed > 0 && ::GetTokenInformation(token, TokenUser, buffer.data(), needed, &needed) != FALSE) {
+        PSID user_sid = reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid;
+        // 先给当前用户 DACL 完全控制(Owner 隐式有 WRITE_DAC), 再显式设 Owner:
+        // 否则在仅继承 Modify 的临时卷上改 Owner 会报 ERROR_ACCESS_DENIED。
+        const std::wstring sddl = L"D:(A;;FA;;;" + sid_to_text(user_sid) + L")";
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        if (::ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                sddl.c_str(), SDDL_REVISION_1, &sd, nullptr) != FALSE) {
+            BOOL present = FALSE;
+            BOOL defaulted = FALSE;
+            PACL dacl = nullptr;
+            ok = ::GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted) != FALSE &&
+                 present && dacl != nullptr &&
+                 ::SetNamedSecurityInfoW(const_cast<wchar_t*>(path.c_str()), SE_FILE_OBJECT,
+                                         DACL_SECURITY_INFORMATION, nullptr, nullptr, dacl,
+                                         nullptr) == ERROR_SUCCESS;
+            ::LocalFree(sd);
+        }
+        if (ok) {
+            ok = ::SetNamedSecurityInfoW(const_cast<wchar_t*>(path.c_str()), SE_FILE_OBJECT,
+                                         OWNER_SECURITY_INFORMATION, user_sid, nullptr, nullptr,
+                                         nullptr) == ERROR_SUCCESS;
+        }
+    }
+    ::CloseHandle(token);
+    return ok;
+}
+
+bool apply_protected_privileged_dacl(const std::wstring& path) {
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (::ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            kInstallDaclOnlySddl, SDDL_REVISION_1, &sd, nullptr) == FALSE) {
+        return false;
+    }
+    BOOL present = FALSE;
+    BOOL defaulted = FALSE;
+    PACL dacl = nullptr;
+    const bool ok = ::GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted) != FALSE &&
+                    present && dacl != nullptr &&
+                    ::SetNamedSecurityInfoW(const_cast<wchar_t*>(path.c_str()), SE_FILE_OBJECT,
+                                            DACL_SECURITY_INFORMATION |
+                                                PROTECTED_DACL_SECURITY_INFORMATION,
+                                            nullptr, nullptr, dacl, nullptr) == ERROR_SUCCESS;
+    ::LocalFree(sd);
+    return ok;
+}
+
+bool has_protected_privileged_dacl(const std::wstring& path, const InstallSecurityOps& ops = {}) {
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    PACL dacl = nullptr;
+    const DWORD status =
+        ops.get_named_security
+            ? ops.get_named_security(path, DACL_SECURITY_INFORMATION, &sd)
+            : ::GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                      nullptr, nullptr, &dacl, nullptr, &sd);
+    if (status != ERROR_SUCCESS) {
+        return false;
+    }
+    BOOL dacl_defaulted = FALSE;
+    if (dacl == nullptr && sd != nullptr) {
+        BOOL present = FALSE;
+        ::GetSecurityDescriptorDacl(sd, &present, &dacl, &dacl_defaulted);
+        if (present == FALSE) dacl = nullptr;
+    }
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    bool ok = ::GetSecurityDescriptorControl(sd, &control, &revision) != FALSE &&
+              (control & SE_DACL_PROTECTED) != 0 && dacl != nullptr;
+    constexpr ACCESS_MASK kMask = FILE_ALL_ACCESS | GENERIC_ALL | GENERIC_WRITE;
+    for (WORD i = 0; ok && i < dacl->AceCount; ++i) {
+        ACCESS_ALLOWED_ACE* ace = nullptr;
+        if (::GetAce(dacl, i, reinterpret_cast<void**>(&ace)) == FALSE) {
+            ok = false;
+            break;
+        }
+        const std::wstring sid = ace->Header.AceType == ACCESS_ALLOWED_ACE_TYPE
+                                     ? sid_to_text(reinterpret_cast<PSID>(&ace->SidStart))
+                                     : std::wstring{};
+        if ((ace->Mask & kMask) != 0 && sid != L"S-1-5-18" && sid != L"S-1-5-19" &&
+            sid != L"S-1-5-32-544") {
+            ok = false;
+        }
+    }
+    ::LocalFree(sd);
+    return ok;
+}
+
+// 无提权环境下模拟提权进程收敛 Owner=BA + 受保护 DACL 的替身:
+// apply_dacl 真实调用生产 ensure_ba_owner, is_secure 真实读取 Owner SID 与受保护 DACL,
+// 不依赖任何自制布尔标志。
+struct FakeInstallAclOps {
+    int apply_calls = 0;
+    int verify_calls = 0;
+    bool apply_should_fail = false;
+    bool verify_should_fail = false;
+    std::string converged_content;  // 收敛前读取, 之后 DACL 仅授特权组, 普通用户不再可读
+    std::vector<std::wstring> hardened_paths;
+    FakeSecurityOps security;  // 在 Win32 边界维护真实 Owner/DACL 状态
+
+    // 先于 TempDir 析构: 恢复当前用户可删的 DACL, 避免临时目录残留。
+    ~FakeInstallAclOps() {
+        for (const auto& path : hardened_paths) {
+            restore_deletable_dacl(path);
+        }
+    }
+
+    InstallAclOps make_ops() {
+        const InstallSecurityOps ops = security.make_ops();
+        return InstallAclOps{
+            [this, ops](const std::wstring& path, std::wstring& error) {
+                ++apply_calls;
+                if (apply_should_fail) {
+                    error = L"SetNamedSecurityInfoW failed, Win32=5";
+                    return false;
+                }
+                {
+                    std::ifstream in(path, std::ios::binary);
+                    converged_content.assign(std::istreambuf_iterator<char>(in),
+                                             std::istreambuf_iterator<char>());
+                }
+                if (!apply_protected_privileged_dacl(path)) {
+                    error = L"apply_protected_privileged_dacl failed";
+                    return false;
+                }
+                hardened_paths.push_back(path);
+                security.mark_protected_dacl(path);
+                std::wstring owner_error;
+                if (!ensure_ba_owner(path, owner_error, ops)) {
+                    error = L"ensure_ba_owner failed: " + owner_error;
+                    return false;
+                }
+                if (file_owner_sid(path, ops) != L"S-1-5-32-544") {
+                    error = L"owner did not converge to BA";
+                    return false;
+                }
+                return true;
+            },
+            [this, ops](const std::wstring& path) {
+                ++verify_calls;
+                return !verify_should_fail &&
+                       file_owner_sid(path, ops) == L"S-1-5-32-544" &&
+                       has_protected_privileged_dacl(path, ops);
+            }};
+    }
+};
+
+TEST_CASE("ensure_installed_exe_security converges legacy non-privileged owner exe before copy") {
+    gtm::test::TempDir dir("svc-legacy-copy");
+    const std::wstring source = (dir.path / L"source.exe").wstring();
+    const std::wstring destination = (dir.path / L"collector.exe").wstring();
+    REQUIRE(seed_legacy_owner_exe(source, "new"));
+    REQUIRE(seed_legacy_owner_exe(destination, "old"));
+    // 旧 exe 的 Owner 是非特权用户 SID, 且 DACL 非受保护。
+    const std::wstring legacy_owner = file_owner_sid(destination);
+    CHECK(legacy_owner != L"S-1-5-32-544");
+    CHECK(legacy_owner != L"S-1-5-18");
+    CHECK_FALSE(has_protected_privileged_dacl(destination));
+
+    FakeInstallAclOps fake;
+    fake.security.seed(destination, legacy_owner);
+    const InstallSecurityOps security_ops = fake.security.make_ops();
+    CHECK(file_owner_sid(destination, security_ops) == legacy_owner);
+    CHECK_FALSE(has_protected_privileged_dacl(destination, security_ops));
+
+    std::wstring error;
+    CHECK(ensure_installed_exe_security(destination, source, error, fake.make_ops()));
+    CHECK(error.empty());
+    CHECK(fake.apply_calls == 1);
+    CHECK(fake.verify_calls == 1);
+    CHECK(fake.converged_content == "new");
+    CHECK(file_owner_sid(destination, security_ops) == L"S-1-5-32-544");
+    CHECK(has_protected_privileged_dacl(destination, security_ops));
+    // 提权令牌下真实 OS 文件 Owner 亦必须为 BA(非提权令牌受 Win32=1307 限制, 不触发 UAC)。
+    if (is_process_elevated()) {
+        CHECK(file_owner_sid(destination) == L"S-1-5-32-544");
+    }
+}
+
+TEST_CASE("ensure_installed_exe_security converges idempotent exe without copy") {
+    gtm::test::TempDir dir("svc-legacy-idempotent");
+    const std::wstring destination = (dir.path / L"collector.exe").wstring();
+    REQUIRE(seed_legacy_owner_exe(destination, "installed"));
+    CHECK(file_owner_sid(destination) != L"S-1-5-32-544");
+
+    FakeInstallAclOps fake;
+    fake.security.seed(destination, file_owner_sid(destination));
+    const InstallSecurityOps security_ops = fake.security.make_ops();
+    std::wstring error;
+    CHECK(ensure_installed_exe_security(destination, destination, error, fake.make_ops()));
+    CHECK(error.empty());
+    CHECK(fake.apply_calls == 1);
+    CHECK(fake.verify_calls == 1);
+    CHECK(fake.converged_content == "installed");
+    CHECK(file_owner_sid(destination, security_ops) == L"S-1-5-32-544");
+    CHECK(has_protected_privileged_dacl(destination, security_ops));
+    if (is_process_elevated()) {
+        CHECK(file_owner_sid(destination) == L"S-1-5-32-544");
+    }
+
+    // 收敛失败或复验失败都不得视为安装成功。
+    FakeInstallAclOps apply_failed;
+    apply_failed.apply_should_fail = true;
+    std::wstring apply_error;
+    CHECK_FALSE(ensure_installed_exe_security(destination, destination, apply_error,
+                                              apply_failed.make_ops()));
+    CHECK(apply_failed.apply_calls == 1);
+    CHECK(apply_failed.verify_calls == 0);
+    CHECK(apply_error.find(L"SetNamedSecurityInfoW failed") != std::wstring::npos);
+
+    FakeInstallAclOps verify_failed;
+    verify_failed.security.seed(destination, current_user_sid_text(), true);
+    verify_failed.verify_should_fail = true;
+    std::wstring verify_error;
+    CHECK_FALSE(ensure_installed_exe_security(destination, destination, verify_error,
+                                              verify_failed.make_ops()));
+    CHECK(verify_failed.apply_calls == 1);
+    CHECK(verify_failed.verify_calls == 1);
+    CHECK(verify_error.find(L"installed exe ACL check failed") != std::wstring::npos);
+}
+
+TEST_CASE("ensure_installed_exe_security rejects reparse point and directory before convergence") {
+    gtm::test::TempDir dir("svc-dest-guard");
+    const std::wstring source = (dir.path / L"source.exe").wstring();
+    REQUIRE(seed_legacy_owner_exe(source, "new"));
+    const std::wstring link = (dir.path / L"link.exe").wstring();
+    REQUIRE(::CreateSymbolicLinkW(link.c_str(), source.c_str(),
+                                  SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) != FALSE);
+
+    FakeInstallAclOps symlink_ops;
+    std::wstring symlink_error;
+    CHECK_FALSE(ensure_installed_exe_security(link, source, symlink_error, symlink_ops.make_ops()));
+    CHECK(symlink_error.find(L"reparse point") != std::wstring::npos);
+    CHECK(symlink_ops.apply_calls == 0);
+    CHECK(symlink_ops.verify_calls == 0);
+
+    const std::wstring subdir = (dir.path / L"dir.exe").wstring();
+    REQUIRE(::CreateDirectoryW(subdir.c_str(), nullptr) != FALSE);
+    FakeInstallAclOps dir_ops;
+    std::wstring dir_error;
+    CHECK_FALSE(ensure_installed_exe_security(subdir, source, dir_error, dir_ops.make_ops()));
+    CHECK(dir_error.find(L"directory") != std::wstring::npos);
+    CHECK(dir_ops.apply_calls == 0);
+    CHECK(dir_ops.verify_calls == 0);
+}
+
+TEST_CASE("apply_secure_file_dacl converges owner and protected DACL in one call") {
+    constexpr std::uint32_t kCombinedInfo = OWNER_SECURITY_INFORMATION |
+                                            DACL_SECURITY_INFORMATION |
+                                            PROTECTED_DACL_SECURITY_INFORMATION;
+    const std::wstring path = L"C:\\Program Files\\global-traffic-monitor-cpp\\collector.exe";
+    FakeSecurityOps fake;
+    fake.seed(path, L"S-1-5-21-1-2-3-1001");
+    const InstallSecurityOps ops = fake.make_ops();
+    CHECK_FALSE(is_secure_file_object(path, ops));
+
+    std::wstring error;
+    CHECK(apply_secure_file_dacl(path, error, ops));
+    CHECK(error.empty());
+    REQUIRE(fake.set_calls.size() == 1);
+    CHECK(fake.set_calls[0].security_info == kCombinedInfo);
+    CHECK(fake.set_calls[0].owner_sid == L"S-1-5-32-544");
+    CHECK(fake.set_calls[0].result == ERROR_SUCCESS);
+    CHECK(file_owner_sid(path, ops) == L"S-1-5-32-544");
+    CHECK(has_protected_privileged_dacl(path, ops));
+    CHECK(is_secure_file_object(path, ops));
+}
+
+TEST_CASE("apply_secure_file_dacl falls back to stepwise DACL then OWNER on Win32 errors") {
+    constexpr std::uint32_t kCombinedInfo = OWNER_SECURITY_INFORMATION |
+                                            DACL_SECURITY_INFORMATION |
+                                            PROTECTED_DACL_SECURITY_INFORMATION;
+    constexpr std::uint32_t kDaclInfo =
+        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+    const std::wstring path = L"C:\\Program Files\\global-traffic-monitor-cpp\\collector.exe";
+    const std::wstring user_sid = L"S-1-5-21-1-2-3-1001";
+
+    for (const DWORD combined_error : {static_cast<DWORD>(ERROR_ACCESS_DENIED),
+                                       static_cast<DWORD>(ERROR_INVALID_SECURITY_DESCR)}) {
+        FakeSecurityOps fake;
+        fake.seed(path, user_sid);
+        fake.set_results = {combined_error, ERROR_SUCCESS, ERROR_SUCCESS};
+        const InstallSecurityOps ops = fake.make_ops();
+        std::wstring error;
+        CHECK(apply_secure_file_dacl(path, error, ops));
+        CHECK(error.empty());
+        REQUIRE(fake.set_calls.size() == 3);
+        CHECK(fake.set_calls[0].security_info == kCombinedInfo);
+        CHECK(fake.set_calls[0].result == combined_error);
+        CHECK(fake.set_calls[1].security_info == kDaclInfo);
+        CHECK((fake.set_calls[1].security_info & OWNER_SECURITY_INFORMATION) == 0);
+        CHECK(fake.set_calls[2].security_info == OWNER_SECURITY_INFORMATION);
+        CHECK(fake.set_calls[2].owner_sid == L"S-1-5-32-544");
+        CHECK(fake.set_calls[2].result == ERROR_SUCCESS);
+        CHECK(file_owner_sid(path, ops) == L"S-1-5-32-544");
+        CHECK(has_protected_privileged_dacl(path, ops));
+        CHECK(is_secure_file_object(path, ops));
+    }
+
+    // 分步 DACL 失败: 错误冒泡到调用方, 不继续设 Owner。
+    {
+        FakeSecurityOps fake;
+        fake.seed(path, user_sid);
+        fake.set_results = {ERROR_ACCESS_DENIED, ERROR_ACCESS_DENIED};
+        std::wstring error;
+        CHECK_FALSE(apply_secure_file_dacl(path, error, fake.make_ops()));
+        CHECK(error.find(L"SetNamedSecurityInfoW failed, Win32=5") != std::wstring::npos);
+        REQUIRE(fake.set_calls.size() == 2);
+        CHECK(fake.set_calls[1].security_info == kDaclInfo);
+        CHECK(file_owner_sid(path, fake.make_ops()) == user_sid);
+    }
+    // 分步 OWNER 失败: DACL 已收敛但 Owner 未收敛, 整体失败。
+    {
+        FakeSecurityOps fake;
+        fake.seed(path, user_sid);
+        fake.set_results = {ERROR_INVALID_SECURITY_DESCR, ERROR_SUCCESS, ERROR_ACCESS_DENIED};
+        const InstallSecurityOps ops = fake.make_ops();
+        std::wstring error;
+        CHECK_FALSE(apply_secure_file_dacl(path, error, ops));
+        CHECK(error.find(L"SetNamedSecurityInfoW failed, Win32=5") != std::wstring::npos);
+        REQUIRE(fake.set_calls.size() == 3);
+        CHECK(file_owner_sid(path, ops) == user_sid);
+        CHECK(has_protected_privileged_dacl(path, ops));
+        CHECK_FALSE(is_secure_file_object(path, ops));
+    }
+}
+
+TEST_CASE("ensure_ba_owner converges BA owner and fails closed on Win32 error") {
+    const std::wstring path = L"C:\\Program Files\\global-traffic-monitor-cpp\\collector.exe";
+    const std::wstring user_sid = L"S-1-5-21-1-2-3-1001";
+
+    {
+        FakeSecurityOps fake;
+        fake.seed(path, user_sid);
+        const InstallSecurityOps ops = fake.make_ops();
+        std::wstring error;
+        CHECK(ensure_ba_owner(path, error, ops));
+        CHECK(error.empty());
+        REQUIRE(fake.set_calls.size() == 1);
+        CHECK(fake.set_calls[0].security_info == OWNER_SECURITY_INFORMATION);
+        CHECK(fake.set_calls[0].owner_sid == L"S-1-5-32-544");
+        CHECK(file_owner_sid(path, ops) == L"S-1-5-32-544");
+    }
+    {
+        FakeSecurityOps fake;
+        fake.seed(path, user_sid);
+        fake.set_results = {ERROR_ACCESS_DENIED};
+        std::wstring error;
+        CHECK_FALSE(ensure_ba_owner(path, error, fake.make_ops()));
+        CHECK(error.find(L"SetNamedSecurityInfoW(OWNER) failed, Win32=5") != std::wstring::npos);
+        REQUIRE(fake.set_calls.size() == 1);
+        CHECK(fake.set_calls[0].owner_sid == L"S-1-5-32-544");
+        CHECK(file_owner_sid(path, fake.make_ops()) == user_sid);
+    }
+}
+
+TEST_CASE("ensure_secure_directory falls back to DACL-only create then BA owner") {
+    gtm::test::TempDir dir("svc-dir-fallback");
+    const std::wstring target = (dir.path / L"install").wstring();
+
+    for (const DWORD create_error : {static_cast<DWORD>(ERROR_INVALID_SECURITY_DESCR),
+                                     static_cast<DWORD>(ERROR_ACCESS_DENIED)}) {
+        FakeSecurityOps fake;
+        fake.create_results = {create_error, ERROR_SUCCESS};
+        const InstallSecurityOps ops = fake.make_ops();
+        std::wstring error;
+        CHECK(ensure_secure_directory(target, error, ops));
+        CHECK(error.empty());
+        REQUIRE(fake.create_calls.size() == 2);
+        CHECK(fake.create_calls[0].explicit_owner);
+        CHECK(fake.create_calls[0].owner_sid == L"S-1-5-32-544");
+        CHECK(fake.create_calls[0].result == create_error);
+        CHECK_FALSE(fake.create_calls[1].explicit_owner);
+        CHECK(fake.create_calls[1].result == ERROR_SUCCESS);
+        REQUIRE(fake.set_calls.size() == 1);
+        CHECK(fake.set_calls[0].security_info == OWNER_SECURITY_INFORMATION);
+        CHECK(fake.set_calls[0].owner_sid == L"S-1-5-32-544");
+        CHECK(file_owner_sid(target, ops) == L"S-1-5-32-544");
+        CHECK(has_protected_privileged_dacl(target, ops));
+        CHECK(is_secure_file_object(target, ops));
+    }
+
+    // 回退建目录后 ensure_ba_owner 失败: fail-closed。
+    {
+        FakeSecurityOps fake;
+        fake.create_results = {ERROR_INVALID_SECURITY_DESCR, ERROR_SUCCESS};
+        fake.set_results = {ERROR_ACCESS_DENIED};
+        std::wstring error;
+        CHECK_FALSE(ensure_secure_directory(target, error, fake.make_ops()));
+        CHECK(error.find(L"SetNamedSecurityInfoW(OWNER) failed, Win32=5") != std::wstring::npos);
+        CHECK(fake.create_calls.size() == 2);
+        CHECK(fake.set_calls.size() == 1);
+    }
+}
+
+TEST_CASE("ensure_secure_directory converges legacy user-owner directory and re-verifies") {
+    gtm::test::TempDir dir("svc-dir-legacy");
+    const std::wstring target = dir.path.wstring();
+    const std::wstring user_sid = current_user_sid_text();
+    REQUIRE_FALSE(user_sid.empty());
+
+    {
+        FakeSecurityOps fake;
+        fake.seed(target, user_sid, true);  // 旧目录有受保护特权 DACL, 但 Owner=用户 SID
+        const InstallSecurityOps ops = fake.make_ops();
+        CHECK(file_owner_sid(target, ops) == user_sid);
+        CHECK_FALSE(is_secure_file_object(target, ops));
+        std::wstring error;
+        CHECK(ensure_secure_directory(target, error, ops));
+        CHECK(error.empty());
+        CHECK(fake.create_calls.empty());
+        REQUIRE(fake.set_calls.size() == 1);
+        CHECK(fake.set_calls[0].security_info == OWNER_SECURITY_INFORMATION);
+        CHECK(fake.set_calls[0].owner_sid == L"S-1-5-32-544");
+        CHECK(file_owner_sid(target, ops) == L"S-1-5-32-544");
+        CHECK(is_secure_file_object(target, ops));
+        CHECK(has_protected_privileged_dacl(target, ops));
+    }
+    {
+        FakeSecurityOps fake;
+        fake.seed(target, user_sid, true);
+        fake.set_results = {ERROR_ACCESS_DENIED};
+        std::wstring error;
+        CHECK_FALSE(ensure_secure_directory(target, error, fake.make_ops()));
+        CHECK(error.find(L"install directory ACL or reparse point check failed") !=
+              std::wstring::npos);
+        CHECK(file_owner_sid(target, fake.make_ops()) == user_sid);
+        CHECK_FALSE(is_secure_file_object(target, fake.make_ops()));
     }
 }

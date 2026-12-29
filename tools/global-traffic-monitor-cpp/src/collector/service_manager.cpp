@@ -1,7 +1,9 @@
 #include "gtm/service_manager.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -40,14 +42,99 @@ bool sid_is_privileged(PSID sid) {
 // 仅允许 SYSTEM / Administrators / LocalService 对该目录或文件写入。
 constexpr ACCESS_MASK kPrivilegedWriteMask = FILE_ALL_ACCESS | GENERIC_ALL | GENERIC_WRITE;
 
-bool is_secure_file_object(const std::wstring& path) {
+DWORD set_named_security_real(const std::wstring& path, std::uint32_t security_info,
+                              PSECURITY_DESCRIPTOR sd) {
+    PSID owner = nullptr;
+    PACL dacl = nullptr;
+    BOOL defaulted = FALSE;
+    if ((security_info & OWNER_SECURITY_INFORMATION) != 0) {
+        ::GetSecurityDescriptorOwner(sd, &owner, &defaulted);
+    }
+    if ((security_info & (DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION)) != 0) {
+        BOOL present = FALSE;
+        ::GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted);
+        if (present == FALSE) dacl = nullptr;
+    }
+    return ::SetNamedSecurityInfoW(const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
+                                   static_cast<SECURITY_INFORMATION>(security_info),
+                                   owner, nullptr, dacl, nullptr);
+}
+
+DWORD create_directory_real(const std::wstring& path, PSECURITY_DESCRIPTOR sd) {
+    SECURITY_ATTRIBUTES sa{};
+    sa.nLength = sizeof(sa);
+    sa.bInheritHandle = FALSE;
+    sa.lpSecurityDescriptor = sd;
+    return ::CreateDirectoryW(path.c_str(), &sa) != FALSE ? ERROR_SUCCESS : ::GetLastError();
+}
+
+DWORD get_named_security_real(const std::wstring& path, std::uint32_t security_info,
+                              PSECURITY_DESCRIPTOR* out) {
+    PSID owner = nullptr;
+    PACL dacl = nullptr;
+    return ::GetNamedSecurityInfoW(
+        path.c_str(), SE_FILE_OBJECT, static_cast<SECURITY_INFORMATION>(security_info),
+        (security_info & OWNER_SECURITY_INFORMATION) != 0 ? &owner : nullptr, nullptr,
+        (security_info & DACL_SECURITY_INFORMATION) != 0 ? &dacl : nullptr, nullptr, out);
+}
+
+InstallSecurityOps resolve_ops(const InstallSecurityOps& ops) {
+    InstallSecurityOps resolved = ops;
+    if (!resolved.set_named_security) resolved.set_named_security = set_named_security_real;
+    if (!resolved.create_directory) resolved.create_directory = create_directory_real;
+    if (!resolved.get_named_security) resolved.get_named_security = get_named_security_real;
+    return resolved;
+}
+
+bool has_reparse_point(const std::wstring& path) {
+    const DWORD attr = ::GetFileAttributesW(path.c_str());
+    return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+}
+
+PSECURITY_DESCRIPTOR descriptor_from_sddl(const wchar_t* sddl) {
+    PSECURITY_DESCRIPTOR raw = nullptr;
+    if (::ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl, SDDL_REVISION_1, &raw, nullptr) == FALSE) {
+        return nullptr;
+    }
+    return raw;
+}
+
+// 预拷贝只挡重解析点/目录: 旧版遗留 Owner=用户 SID 的 exe 允许覆盖,
+// 由拷贝后的 apply_secure_file_dacl 收敛 Owner=BA + 受保护 DACL 并复验。
+bool ensure_secure_destination(const std::wstring& destination, std::wstring& error) {
+    if (has_reparse_point(destination)) {
+        error = L"installed exe is a reparse point: " + destination;
+        return false;
+    }
+    const DWORD attr = ::GetFileAttributesW(destination.c_str());
+    if (attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+        error = L"installed exe path is a directory: " + destination;
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+bool is_secure_file_object(const std::wstring& path, const InstallSecurityOps& ops) {
+    const auto resolved = resolve_ops(ops);
     PSECURITY_DESCRIPTOR sd = nullptr;
     PACL dacl = nullptr;
     PSID owner = nullptr;
-    if (::GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT,
-                                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
-                                &owner, nullptr, &dacl, nullptr, &sd) != ERROR_SUCCESS) {
+    if (resolved.get_named_security(path, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                                    &sd) != ERROR_SUCCESS) {
         return false;
+    }
+    // 注入的 get_named_security 可能只返回 sd, 不填充输出参数; 从 sd 中补齐。
+    BOOL defaulted = FALSE;
+    if (owner == nullptr) {
+        ::GetSecurityDescriptorOwner(sd, &owner, &defaulted);
+    }
+    if (dacl == nullptr) {
+        BOOL present = FALSE;
+        ::GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted);
+        if (present == FALSE) dacl = nullptr;
     }
     bool ok = owner != nullptr && sid_is_privileged(owner) && dacl != nullptr;
     if (ok) {
@@ -71,28 +158,27 @@ bool is_secure_file_object(const std::wstring& path) {
     return ok;
 }
 
-bool has_reparse_point(const std::wstring& path) {
-    const DWORD attr = ::GetFileAttributesW(path.c_str());
-    return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
-}
-
-SECURITY_ATTRIBUTES make_install_security_attributes() {
-    SECURITY_ATTRIBUTES sa{};
-    sa.nLength = sizeof(sa);
-    sa.bInheritHandle = FALSE;
-    PSECURITY_DESCRIPTOR raw = nullptr;
-    // 不指定 Owner(否则无 SeRestorePrivilege 时 CreateDirectoryW 报 ERROR_INVALID_SECURITY_DESCR);
-    // 系统会把 Owner 设为调用者(提升后的管理员, 属于 BA), 仍满足 is_secure_file_object 校验。
-    const wchar_t* sddl = L"D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;LS)";
-    if (::ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            sddl, SDDL_REVISION_1, &raw, nullptr) == FALSE) {
-        return sa;  // 空 DACL -> 调用方 fail-fast
+// 将对象 Owner 显式设为 BA(提权管理员令牌中 BA 带 SE_GROUP_OWNER, 无需 SeRestorePrivilege)。
+bool ensure_ba_owner(const std::wstring& path, std::wstring& error,
+                     const InstallSecurityOps& ops) {
+    const auto resolved = resolve_ops(ops);
+    PSECURITY_DESCRIPTOR sd = descriptor_from_sddl(kInstallSecuritySddl);
+    if (sd == nullptr) {
+        error = L"ConvertStringSecurityDescriptorToSecurityDescriptorW failed";
+        return false;
     }
-    sa.lpSecurityDescriptor = raw;
-    return sa;
+    const DWORD status = resolved.set_named_security(path, OWNER_SECURITY_INFORMATION, sd);
+    ::LocalFree(sd);
+    if (status != ERROR_SUCCESS) {
+        error = error_text("SetNamedSecurityInfoW(OWNER) failed", status);
+        return false;
+    }
+    return true;
 }
 
-bool ensure_secure_directory(const std::wstring& dir, std::wstring& error) {
+bool ensure_secure_directory(const std::wstring& dir, std::wstring& error,
+                             const InstallSecurityOps& ops) {
+    const auto resolved = resolve_ops(ops);
     if (has_reparse_point(dir)) {
         error = L"install directory is a reparse point: " + dir;
         return false;
@@ -103,58 +189,79 @@ bool ensure_secure_directory(const std::wstring& dir, std::wstring& error) {
         return false;
     }
     if (attr == INVALID_FILE_ATTRIBUTES) {
-        SECURITY_ATTRIBUTES sa = make_install_security_attributes();
-        if (sa.lpSecurityDescriptor == nullptr) {
+        PSECURITY_DESCRIPTOR sd = descriptor_from_sddl(kInstallSecuritySddl);
+        if (sd == nullptr) {
             error = L"ConvertStringSecurityDescriptorToSecurityDescriptorW failed";
             return false;
         }
-        const BOOL created = ::CreateDirectoryW(dir.c_str(), &sa);
-        const DWORD err = ::GetLastError();
-        ::LocalFree(sa.lpSecurityDescriptor);
-        if (!created && err != ERROR_ALREADY_EXISTS) {
+        DWORD err = resolved.create_directory(dir, sd);
+        ::LocalFree(sd);
+        if (err == ERROR_INVALID_SECURITY_DESCR || err == ERROR_ACCESS_DENIED) {
+            // 无 SeRestorePrivilege 时 CreateDirectoryW 可能拒绝描述符里的显式 Owner:
+            // 先用仅含受保护 DACL 的描述符建目录, 再显式把 Owner 收敛到 BA。
+            PSECURITY_DESCRIPTOR fallback_sd = descriptor_from_sddl(kInstallDaclOnlySddl);
+            if (fallback_sd == nullptr) {
+                error = L"ConvertStringSecurityDescriptorToSecurityDescriptorW failed";
+                return false;
+            }
+            err = resolved.create_directory(dir, fallback_sd);
+            ::LocalFree(fallback_sd);
+            if (err == ERROR_SUCCESS && !ensure_ba_owner(dir, error, resolved)) {
+                return false;
+            }
+        }
+        if (err != ERROR_SUCCESS && err != ERROR_ALREADY_EXISTS) {
             error = error_text("CreateDirectoryW failed", err);
             return false;
         }
     }
-    if (has_reparse_point(dir) || !is_secure_file_object(dir)) {
+    if (has_reparse_point(dir)) {
+        error = L"install directory is a reparse point: " + dir;
+        return false;
+    }
+    if (!is_secure_file_object(dir, resolved)) {
+        // 兼容旧版本创建的目录(默认 Owner 为用户 SID): 收敛 Owner 到 BA 后重新校验 DACL。
+        std::wstring owner_error;
+        if (ensure_ba_owner(dir, owner_error, resolved) && is_secure_file_object(dir, resolved)) {
+            return true;
+        }
         error = L"install directory ACL or reparse point check failed: " + dir;
         return false;
     }
     return true;
 }
 
-bool ensure_secure_destination(const std::wstring& destination, std::wstring& error) {
-    if (has_reparse_point(destination)) {
-        error = L"installed exe is a reparse point: " + destination;
-        return false;
-    }
-    const DWORD attr = ::GetFileAttributesW(destination.c_str());
-    if (attr != INVALID_FILE_ATTRIBUTES &&
-        ((attr & FILE_ATTRIBUTE_DIRECTORY) != 0 || !is_secure_file_object(destination))) {
-        error = L"installed exe ACL check failed: " + destination;
-        return false;
-    }
-    return true;
-}
-
-bool apply_secure_file_dacl(const std::wstring& path, std::wstring& error) {
-    PSECURITY_DESCRIPTOR sd = nullptr;
-    const wchar_t* sddl = L"D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;LS)";
-    if (::ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            sddl, SDDL_REVISION_1, &sd, nullptr) == FALSE) {
+bool apply_secure_file_dacl(const std::wstring& path, std::wstring& error,
+                            const InstallSecurityOps& ops) {
+    const auto resolved = resolve_ops(ops);
+    PSECURITY_DESCRIPTOR sd = descriptor_from_sddl(kInstallSecuritySddl);
+    if (sd == nullptr) {
         error = L"ConvertStringSecurityDescriptorToSecurityDescriptorW failed";
         return false;
     }
     BOOL dacl_present = FALSE;
     PACL dacl = nullptr;
     BOOL dacl_protected = FALSE;
+    PSID owner = nullptr;
+    BOOL owner_defaulted = FALSE;
     const BOOL has_dacl = ::GetSecurityDescriptorDacl(sd, &dacl_present, &dacl, &dacl_protected);
-    const DWORD status = has_dacl != FALSE && dacl_present != FALSE
-                             ? ::SetNamedSecurityInfoW(
-                                   const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
-                                   DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-                                   nullptr, nullptr, dacl, nullptr)
-                             : ERROR_INVALID_SECURITY_DESCR;
+    const BOOL has_owner = ::GetSecurityDescriptorOwner(sd, &owner, &owner_defaulted);
+    constexpr std::uint32_t kCombinedInfo = OWNER_SECURITY_INFORMATION |
+                                            DACL_SECURITY_INFORMATION |
+                                            PROTECTED_DACL_SECURITY_INFORMATION;
+    constexpr std::uint32_t kDaclInfo = DACL_SECURITY_INFORMATION |
+                                        PROTECTED_DACL_SECURITY_INFORMATION;
+    DWORD status = ERROR_INVALID_SECURITY_DESCR;
+    if (has_dacl != FALSE && dacl_present != FALSE && has_owner != FALSE && owner != nullptr) {
+        status = resolved.set_named_security(path, kCombinedInfo, sd);
+        if (status == ERROR_INVALID_SECURITY_DESCR || status == ERROR_ACCESS_DENIED) {
+            // 部分系统不允许一次同时改 Owner + DACL, 分步收敛。
+            status = resolved.set_named_security(path, kDaclInfo, sd);
+            if (status == ERROR_SUCCESS) {
+                status = resolved.set_named_security(path, OWNER_SECURITY_INFORMATION, sd);
+            }
+        }
+    }
     ::LocalFree(sd);
     if (status != ERROR_SUCCESS) {
         error = error_text("SetNamedSecurityInfoW failed", status);
@@ -162,6 +269,8 @@ bool apply_secure_file_dacl(const std::wstring& path, std::wstring& error) {
     }
     return true;
 }
+
+namespace {
 
 // 等待服务进入目标状态, 超时返回 false。
 bool wait_for_state(SC_HANDLE service, DWORD target, DWORD timeout_ms) {
@@ -227,6 +336,82 @@ void WINAPI service_main(DWORD, LPWSTR*) {
 }
 
 }  // namespace
+
+void* make_install_security_descriptor() {
+    return descriptor_from_sddl(kInstallSecuritySddl);
+}
+
+bool read_self_module_path(std::wstring& path, std::wstring& error,
+                           const ModuleFileNameReader& reader) {
+    path.clear();
+    ModuleFileNameReader read = [](wchar_t* buffer, std::uint32_t capacity,
+                                   std::uint32_t& last_error) -> std::uint32_t {
+        const DWORD len = ::GetModuleFileNameW(nullptr, buffer, static_cast<DWORD>(capacity));
+        last_error = static_cast<std::uint32_t>(::GetLastError());
+        return static_cast<std::uint32_t>(len);
+    };
+    if (reader) {
+        read = reader;
+    }
+    // GetModuleFileNameW(nullptr, nullptr, 0) 在本机返回 0/ERROR_INSUFFICIENT_BUFFER,
+    // 不能当"所需长度"用; 必须从真实缓冲区起按需扩容。
+    constexpr std::uint32_t kInitialCapacity = MAX_PATH;
+    constexpr std::uint32_t kMaxCapacity = 65536;
+    std::uint32_t capacity = kInitialCapacity;
+    for (;;) {
+        std::vector<wchar_t> buffer(capacity, L'\0');
+        std::uint32_t last_error = ERROR_SUCCESS;
+        const std::uint32_t len = read(buffer.data(), capacity, last_error);
+        if (len == 0) {
+            error = error_text("GetModuleFileNameW failed", last_error);
+            return false;
+        }
+        if (len >= capacity) {
+            if (capacity >= kMaxCapacity) {
+                error = error_text("GetModuleFileNameW failed", ERROR_INSUFFICIENT_BUFFER);
+                return false;
+            }
+            capacity = std::min(capacity * 2, kMaxCapacity);
+            continue;
+        }
+        path.assign(buffer.data(), len);
+        return true;
+    }
+}
+
+bool ensure_installed_exe_security(const std::wstring& destination,
+                                   const std::wstring& self_path, std::wstring& error,
+                                   const InstallAclOps& acl_ops) {
+    if (!ensure_secure_destination(destination, error)) {
+        return false;
+    }
+    if (self_path != destination) {
+        if (!::CopyFileW(self_path.c_str(), destination.c_str(), FALSE)) {
+            error = error_text("CopyFileW failed", ::GetLastError());
+            return false;
+        }
+    }
+    std::function<bool(const std::wstring&, std::wstring&)> apply_dacl =
+        [](const std::wstring& path, std::wstring& err) {
+            return apply_secure_file_dacl(path, err);
+        };
+    if (acl_ops.apply_dacl) {
+        apply_dacl = acl_ops.apply_dacl;
+    }
+    std::function<bool(const std::wstring&)> is_secure = [](const std::wstring& path) {
+        return is_secure_file_object(path);
+    };
+    if (acl_ops.is_secure) {
+        is_secure = acl_ops.is_secure;
+    }
+    if (!apply_dacl(destination, error) || !is_secure(destination)) {
+        if (error.empty()) {
+            error = L"installed exe ACL check failed: " + destination;
+        }
+        return false;
+    }
+    return true;
+}
 
 std::wstring ServiceManager::install_dir() {
     // 取系统目录所在盘符, 忽略用户可改写的 %ProgramFiles% / %SystemDrive% 环境变量。
@@ -316,13 +501,7 @@ bool ServiceManager::install(const bool local_system, std::wstring& error) {
     }
     const std::wstring destination = installed_exe_path();
     std::wstring self_path;
-    DWORD size = ::GetModuleFileNameW(nullptr, nullptr, 0);
-    if (size > 0) {
-        self_path.resize(size - 1);
-        ::GetModuleFileNameW(nullptr, self_path.data(), size);
-    }
-    if (self_path.empty()) {
-        error = L"GetModuleFileNameW failed";
+    if (!read_self_module_path(self_path, error)) {
         return false;
     }
     if (!ensure_secure_directory(install_dir(), error)) {
@@ -354,22 +533,11 @@ bool ServiceManager::install(const bool local_system, std::wstring& error) {
         return false;
     }
 
-    // 幂等: 已安装且目标 exe 就是当前 exe 时不再重复拷贝。
-    if (self_path != destination) {
-        if (!ensure_secure_destination(destination, error) ||
-            !::CopyFileW(self_path.c_str(), destination.c_str(), FALSE)) {
-            if (error.empty()) {
-                error = error_text("CopyFileW failed", ::GetLastError());
-            }
-            if (service != nullptr) ::CloseServiceHandle(service);
-            ::CloseServiceHandle(manager);
-            return false;
-        }
-        if (!apply_secure_file_dacl(destination, error)) {
-            if (service != nullptr) ::CloseServiceHandle(service);
-            ::CloseServiceHandle(manager);
-            return false;
-        }
+    // 幂等路径不拷贝, 但仍然必须收敛 Owner=BA + 受保护 DACL 并复验。
+    if (!ensure_installed_exe_security(destination, self_path, error)) {
+        if (service != nullptr) ::CloseServiceHandle(service);
+        ::CloseServiceHandle(manager);
+        return false;
     }
     const std::wstring command = L"\"" + destination + L"\" --service";
 

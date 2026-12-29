@@ -171,5 +171,15 @@ events:
   step: ''
   from: ''
   to: 'review: 文档收尾正确性单面 2 条 minor 全修自查闭合(blocker 0, 修 2/入池 0, 自查 20 行); 对照表(位置/修法/引文/测试): F1 README.md:21 命令行约定按两个 exe 分开, orchestrator 无参默认 run 且 --build-info 只与 --help 互斥, collector 无参报用法错误 2/通过/对照 orchestrator_cli.cpp 与 collector_cli.cpp; F2 HANDOVER-2026-12-27.md:113 删去「不 push 时无法验证」并改为已随 ac6b81cc 推送待核实 CI 首跑结果/通过/§0 §2 与 git 历史; ship.gate 全绿, kb.check/doc.caps/gtm-cpp.check 全绿'
+- time: 2026-12-29 18:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '真机轮缺陷修复: 管理员提权 --install 实测 GetModuleFileNameW failed, 定位本机 GetModuleFileNameW(nullptr,nullptr,0) 返回 0/Win32 122(ERROR_INSUFFICIENT_BUFFER) 与新建目录 Owner=用户 SID 不在特权白名单两处生产阻塞; service_manager.cpp 抽 read_self_module_path 缓冲循环+错误码, SDDL 加 O:BA 并保留回退 SECURITY_INFORMATION(OWNER) 收敛, 不放宽 sid_is_privileged; 补 3 TEST_CASE/50 断言, doctest 118 passed, 同笔刷新两 exe 与 manifest(指纹 da717652)'
+- time: 2026-12-29 19:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 真机轮 UAC 安装阻塞修复两轮评审(r1 1面/r2 3面), 4 条过检全修(blocker 0, 修 4/入池 0, 复评后修 943 行); 对照表(位置/修法/引文/测试): F1 service_manager.cpp:181 ensure_secure_destination 去掉旧 exe Owner 前置拒绝, 仅挡重解析点/目录, 由拷贝后 apply_secure_file_dacl 收敛/通过/旧 Owner 覆盖收敛用例; F2 service_manager.cpp:455 幂等安装路径无条件执行 apply_secure_file_dacl 与 is_secure_file_object 复验/通过/幂等收敛与失败拒绝用例; F3 test_collector.cpp:1723 删 owner_converged_to_ba 标志, is_secure 真读 Owner=BA 且 DACL 受保护, 两收敛用例 CHECK file_owner_sid==S-1-5-32-544/通过/126 用例 2174 断言; F4 service_manager.cpp:208 抽最小 InstallSecurityOps 注入面覆盖一次性 OWNER|DACL、ACCESS_DENIED/INVALID_SECURITY_DESCR 分步回退、ensure_ba_owner 成败、无 SeRestorePrivilege 回退建目录与旧目录 Owner 收敛, 并修 GetSecurityDescriptorOwner(...,nullptr) 空指针缺陷/通过/5 TEST_CASE +137 断言; 根治 blocker: GetModuleFileNameW(nullptr,nullptr,0) 在本机返回 0/Win32 122 改 read_self_module_path 缓冲扩容, SDDL 加 O:BA 与 SetNamedSecurityInfoW(OWNER) 回退不放宽特权白名单; 入库两 exe 与 manifest 同笔刷新(指纹 c6130b3a, MSVC 19.52.37032), gtm-cpp.check/test 全绿'
 hold: ''
-checksum: bfe0bdba7d169763444c7b61bd7749625aacfab2f3db17f8994f9a68352af93f
+checksum: 5eb6dff90c4f69a4679c33d434a4818ed435a3e240679ca8fc2764c4bb513f01
