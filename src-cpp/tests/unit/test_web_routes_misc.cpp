@@ -1,0 +1,499 @@
+#include "test_framework.hpp"
+#include <httplib.h>
+#include <atomic>
+#include <cctype>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+#include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/contracts/http_types.hpp"
+#include "auto_qb/grouping/module.hpp"
+#include "auto_qb/platform/http_client.hpp"
+#include "auto_qb/platform/http_server.hpp"
+#include "auto_qb/qb_client/qb_client.hpp"
+#include "auto_qb/torrent_store/torrent_store.hpp"
+#include "auto_qb/webui/module.hpp"
+#include "web_routes.hpp"
+
+namespace {
+using Json = auto_qb::contracts::WebJson;
+using HttpResponse = auto_qb::contracts::HttpResponse;
+namespace fs = std::filesystem;
+const std::string kHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", kAbsent = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const std::string kHash2 = "cccccccccccccccccccccccccccccccccccccccc", kHash3 = "dddddddddddddddddddddddddddddddddddddddd";
+std::string jstr(const std::string& text, const std::string& hash = "") {
+    return hash.empty() ? Json{{"text", text}}.dump() : Json{{"text", text}, {"hash", hash}}.dump(); }
+
+struct EnvGuard {
+    std::vector<std::pair<std::string, std::string>> saved; std::vector<std::string> added;
+    void set(const char* k, const std::string& v) {
+#ifdef _WIN32
+        char* old = nullptr; size_t n = 0;
+        if (_dupenv_s(&old, &n, k) == 0 && old) { saved.emplace_back(k, old); free(old); } else added.emplace_back(k);
+        _putenv_s(k, v.c_str());
+#else
+        const char* old = std::getenv(k); if (old) saved.emplace_back(k, old); else added.emplace_back(k);
+        setenv(k, v.c_str(), 1);
+#endif
+    }
+    ~EnvGuard() { for (const auto& [k, v] : saved) {
+#ifdef _WIN32
+        _putenv_s(k.c_str(), v.c_str());
+#else
+        setenv(k.c_str(), v.c_str(), 1);
+#endif
+    } for (const auto& k : added) {
+#ifdef _WIN32
+        _putenv_s(k.c_str(), "");
+#else
+        unsetenv(k.c_str());
+#endif
+    } }
+};
+
+struct Stub {
+    httplib::Server srv; std::thread th; int port = 0;
+    std::atomic<int> shutdowns{0}, trackers_fail{0};
+    std::atomic<bool> fail_info{false}, fail_shutdown{false}, fail_files{false};
+    std::atomic<int> prefs_status{200};
+    std::mutex mu; std::string info_json = R"([{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","id":"A","name":"A","size":2147483648,"save_path":"/tmp"}])";
+    std::string trackers_json = R"([{"url":"http://newsite.example/announce","tier":0,"status":2}])";
+    std::string prefs_json = R"({"resume_data_storage_type":"Legacy"})";
+    std::string files_json = R"([{"name":"a.bin","size":100},{"name":"b.bin","size":200}])";
+    std::string maindata_json = R"({"server_state":{"dl_info_speed":123,"up_info_speed":45,"dl_rate_limit":0,"up_rate_limit":0,"use_alt_speed_limits":false}})";
+    std::map<std::string, std::string> trackers_by_id;
+    Stub() {
+        srv.Get("/api/v2/torrents/info", [this](const httplib::Request&, httplib::Response& r) {
+            if (fail_info) { r.status = 500; return; }
+            std::lock_guard<std::mutex> lk(mu); r.set_content(info_json, "application/json"); });
+        srv.Get("/api/v2/torrents/trackers", [this](const httplib::Request& q, httplib::Response& r) {
+            if (trackers_fail.load() > 0) { --trackers_fail; r.status = 500; return; }
+            std::lock_guard<std::mutex> lk(mu);
+            const auto it = trackers_by_id.find(q.get_param_value("hash"));
+            r.set_content(it == trackers_by_id.end() ? trackers_json : it->second, "application/json"); });
+        srv.Get("/api/v2/app/preferences", [this](const httplib::Request&, httplib::Response& r) {
+            std::lock_guard<std::mutex> lk(mu); r.status = prefs_status.load(); r.set_content(prefs_json, "application/json"); });
+        srv.Get("/api/v2/torrents/files", [this](const httplib::Request&, httplib::Response& r) {
+            if (fail_files) { r.status = 500; return; }
+            std::lock_guard<std::mutex> lk(mu); r.set_content(files_json, "application/json"); });
+        srv.Post("/api/v2/sync/maindata", [this](const httplib::Request&, httplib::Response& r) {
+            std::lock_guard<std::mutex> lk(mu); r.set_content(maindata_json, "application/json"); });
+        srv.Post("/api/v2/app/shutdown", [this](const httplib::Request&, httplib::Response& r) { ++shutdowns; if (fail_shutdown) r.status = 500; });
+        port = srv.bind_to_any_port("127.0.0.1"); th = std::thread([this] { srv.listen_after_bind(); }); srv.wait_until_ready(); }
+    ~Stub() { srv.stop(); if (th.joinable()) th.join(); }
+};
+
+struct Fixture {
+    auto_qb::test::ScopedTempDir temp{"auto-qb-web-routes-misc"};
+    fs::path root = temp / "root", outside = temp / "outside", static_dir = temp / "static", data_dir = temp / "data";
+    Stub stub;
+    auto_qb::qb_client::QbClient qb;
+    auto_qb::torrent_store::TorrentStore store;
+    auto_qb::webui::WebuiModule web;
+    auto_qb::app::WebCommandProcessor proc;
+    auto_qb::app::WebRouteDeps deps;
+    auto_qb::app::WebRouteDispatcher disp;
+    Fixture()
+        : qb(qb_cfg()), web(web_cfg(), read_model(), nullptr, web_opts(),
+              [](const std::string& h, int p) { return std::make_unique<auto_qb::platform::HttpServer>(h, p); }),
+          proc(cfg(), nullptr, &web, (temp / "config.yml").string(), (temp / "backups").string()), deps(build_deps()), disp(deps) {
+        auto_qb::platform::HttpClient::clear_thread_cache();
+        fs::create_directories(root / "sub"); fs::create_directories(outside / "escape_target");
+        fs::create_directories(static_dir); fs::create_directories(temp / "state"); fs::create_directories(data_dir);
+        std::ofstream(static_dir / "index.html") << "<html>misc</html>"; std::ofstream(root / "file.txt") << "x";
+        std::error_code ec; fs::create_directory_symlink(outside, root / "escape_link", ec);
+        add_torrent("A", kHash, root.string(), (root / "file.txt").string(), "A", true);
+        proc.set_domain_command_handler([this](const auto_qb::contracts::WebCommand& c) {
+            if (auto_qb::app::misc_command_names().count(c.type)) return auto_qb::app::execute_misc_command(c, deps);
+            return auto_qb::app::execute_webui_domain_command(c, deps); });
+        auto_qb::app::register_misc_routes(disp);
+        if (!web.start(false).ok) throw std::runtime_error("WebUI start failed");
+        deps.runtime_post = [this] { auto_qb::app::drain_web_commands(web, proc); }; disp.set_deps(deps); }
+    ~Fixture() { web.stop(); auto_qb::platform::HttpClient::clear_thread_cache(); }
+    void add_torrent(const std::string& id, const std::string& hash, const std::string& save,
+                     const std::string& content, const std::string& name = "A", bool full = false) {
+        auto_qb::contracts::SyncResult seed; seed.full_update = full;
+        auto_qb::contracts::Torrent t; t.id = id; t.hash_v1 = hash; t.state = "pausedDL";
+        t.size = 2147483648; t.save_path = save; t.content_path = content; t.name = name;
+        seed.torrents[id] = std::move(t); store.apply_sync(seed); }
+    auto_qb::contracts::QbConfigView qb_cfg() { auto_qb::contracts::QbConfigView c;
+        c.base_url = "http://127.0.0.1:" + std::to_string(stub.port); c.api_key = "dummy_token"; return c; }
+    std::shared_ptr<auto_qb::contracts::ConfigView> cfg() {
+        auto c = std::make_shared<auto_qb::contracts::ConfigView>(); auto rt = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+        rt->data_dir = data_dir.string(); rt->state_file = (temp / "state" / "state.json").string();
+        c->runtime = rt; c->relocate.enabled = true;
+        auto_qb::contracts::TrackerConfigView known; known.name = "Known"; known.domains = {"known.example"};
+        c->trackers.push_back(known); return c; }
+    static auto_qb::contracts::WebConfigView web_cfg() { auto_qb::contracts::WebConfigView c;
+        c.enabled = true; c.host = "127.0.0.1"; c.port = 0; c.skip_local_verify = true; return c; }
+    static std::shared_ptr<auto_qb::contracts::WebReadModelPort> read_model() {
+        auto m = std::make_shared<auto_qb::webui::StaticWebReadModel>(); m->set_state(Json{{"status", Json::object()}}); return m; }
+    auto_qb::webui::WebRuntimeOptions web_opts() { auto_qb::webui::WebRuntimeOptions o; o.static_dir = static_dir.string(); return o; }
+    auto_qb::app::WebRouteDeps build_deps() { auto_qb::app::WebRouteDeps d;
+        d.qb = &qb; d.store = &store; d.web = &web; d.processor = &proc; d.config = cfg();
+        d.live_config = std::make_shared<std::atomic<std::shared_ptr<const auto_qb::contracts::ConfigView>>>(d.config);
+        d.monotonic_now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+        d.command_timeout = std::chrono::milliseconds(2000); return d; }
+    HttpResponse send(const std::string& method, const std::string& path, const std::string& body = "") {
+        auto_qb::contracts::HttpRequest r; r.method = method; r.body = body; const auto q = path.find('?');
+        r.path = q == std::string::npos ? path : path.substr(0, q);
+        if (q != std::string::npos) for (std::size_t i = q + 1; i <= path.size();) {
+            const auto amp = path.find('&', i); const auto seg = path.substr(i, amp == std::string::npos ? std::string::npos : amp - i); const auto eq = seg.find('=');
+            auto dec = [](std::string s) { std::string o; for (std::size_t k = 0; k < s.size(); ++k) {
+                if (s[k] == '+') o.push_back(' ');
+                else if (s[k] == '%' && k + 2 < s.size() && std::isxdigit(static_cast<unsigned char>(s[k + 1])) && std::isxdigit(static_cast<unsigned char>(s[k + 2]))) {
+                    o.push_back(static_cast<char>(std::stoi(s.substr(k + 1, 2), nullptr, 16))); k += 2; }
+                else o.push_back(s[k]); } return o; };
+            if (eq != std::string::npos) r.query[dec(seg.substr(0, eq))] = dec(seg.substr(eq + 1));
+            if (amp == std::string::npos) break; i = amp + 1; }
+        return disp.handle(r); }
+    Json eval(const std::string& text, const std::string& hash = "") { return Json::parse(send("POST", "/api/expr/eval", jstr(text, hash)).body); }
+    void arm_window(const char* phase) { fs::create_directories(data_dir / "relocate");
+        std::ofstream(data_dir / "relocate" / "job1.spec.json") << "{}";
+        std::ofstream(data_dir / "relocate" / "job1.json") << std::string("{\"phase\":\"") + phase + "\"}"; }
+    auto_qb::contracts::WebCommand cmd(const std::string& t, Json p = Json::object()) {
+        auto_qb::contracts::WebCommand c; c.type = t; c.payload = std::move(p); return c; }
+    static std::string mkdir_body(const std::string& name, const fs::path& p) { return Json{{"name", name}, {"path", p.string()}}.dump(); }
+    std::string short_key(const std::string& id) { using auto_qb::grouping::GroupingModule;
+        const auto snap = store.snapshot(); const auto t = snap->find(id);
+        const std::string dir = GroupingModule::path_normalize(t->save_path), prefix = dir.empty() || dir.back() == '/' ? dir : dir + "/";
+        std::set<std::string> rels; for (const auto& p : {t->content_path, t->root_path}) {
+            const std::string np = GroupingModule::path_normalize(p);
+            if (np.size() > prefix.size() && np.compare(0, prefix.size(), prefix) == 0) rels.insert(np.substr(prefix.size())); }
+        if (!t->name.empty()) rels.insert(GroupingModule::path_normalize(t->name));
+        return GroupingModule::group_short_key({dir, {rels.begin(), rels.end()}}); }
+};
+
+struct Case { std::string method, path, body; int status; std::string key, value; };
+
+void test_matrix() {
+    Fixture f;
+    const std::vector<Case> cases = {
+        {"GET", "/api/relocate/chain", "", 422, "error_code", "invalid_hash"},
+        {"GET", "/api/relocate/chain?hash=" + kAbsent, "", 404, "error_code", "torrent_not_found"},
+        {"POST", "/api/relocate/finalize-now", "[]", 400, "error_code", "invalid_json"},
+        {"POST", "/api/relocate/finalize-now", R"({"confirm":true})", 400, "error_code", "invalid_payload"},
+        {"POST", "/api/relocate/finalize-now", R"({"confirm":false,"job_id":"job1"})", 200, "cls", "confirm"},
+        {"POST", "/api/relocate/finalize-now", R"({"confirm":true,"job_id":"job1"})", 200, "cls", "blocked"},
+        {"POST", "/api/relocate/bt_backup_probe", "", 200, "online", ""}, {"GET", "/api/paths", "", 200, "paths", ""},
+        {"GET", "/api/fs/dirs", "", 200, "roots", ""}, {"GET", "/api/fs/dirs?path=" + f.root.string(), "", 200, "dirs", ""},
+        {"GET", "/api/fs/dirs?path=" + f.outside.string(), "", 403, "error_code", "path_outside_roots"},
+        {"GET", "/api/fs/dirs?path=" + (f.root / ".." / ".." / "outside").string(), "", 403, "error_code", "path_outside_roots"},
+        {"GET", "/api/fs/dirs?path=" + (f.root / "escape_link").string(), "", 403, "error_code", "path_outside_roots"},
+        {"GET", "/api/fs/dirs?path=" + (f.root / "missing").string(), "", 404, "error_code", "dir_not_found"},
+        {"POST", "/api/fs/mkdir", "[]", 400, "error_code", "invalid_json"},
+        {"POST", "/api/fs/mkdir", Fixture::mkdir_body("../evil", f.root), 400, "error_code", "invalid_folder_name"},
+        {"POST", "/api/fs/mkdir", Fixture::mkdir_body("ok", f.outside), 403, "error_code", "path_outside_roots"},
+        {"POST", "/api/fs/mkdir", Fixture::mkdir_body("ok", f.root / "missing"), 404, "error_code", "dir_not_found"},
+        {"POST", "/api/fs/mkdir", Fixture::mkdir_body("file.txt", f.root), 409, "error_code", "file_exists"},
+        {"POST", "/api/fs/mkdir", Fixture::mkdir_body("newdir", f.root), 200, "existed", ""},
+        {"POST", "/api/open-path", "[]", 400, "error_code", "invalid_json"},
+        {"POST", "/api/open-path", R"({"kind":"bad"})", 400, "error_code", "invalid_kind"},
+        {"POST", "/api/open-path", R"({"kind":"group","key":"bad!"})", 400, "error_code", "invalid_group_key"},
+        {"POST", "/api/open-path", R"({"kind":"group","key":"11111111111111111111111111111111"})", 404, "error_code", "group_not_found"},
+        {"POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kAbsent + "\"}", 404, "error_code", "torrent_not_found"},
+        {"POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kHash + "\"}", 501, "error_code", "open_path_unsupported"},
+        {"POST", "/api/open-path", Json{{"kind", "group"}, {"key", f.short_key("A")}}.dump(), 501, "error_code", "open_path_unsupported"},
+        {"GET", "/api/keys", "", 200, "template", "aqb-default"}, {"PUT", "/api/keys", "[]", 422, "error_code", "invalid_keys_doc"},
+        {"PUT", "/api/keys", R"({"schema_version":1,"template":"t","overrides":{"k":"bad key"}})", 422, "error_code", "invalid_keys_doc"},
+        {"GET", "/api/sites/missing", "", 200, "sites", ""}, {"POST", "/api/expr/eval", "[]", 400, "error_code", "invalid_json"},
+        {"POST", "/api/expr/eval", R"({"text":123})", 200, "ok", ""},
+        {"POST", "/api/expr/eval", R"({"text":"tor.size > 1GiB","hash":[]})", 200, "ok", ""},
+        {"POST", "/api/expr/eval", jstr(""), 200, "ok", ""},
+        {"POST", "/api/expr/eval", jstr("tor.size > 1GiB"), 200, "used", ""},
+        {"POST", "/api/expr/eval", jstr("tor.size > 1GiB and tor.ratio > 1"), 200, "ok", ""}};
+    for (const auto& c : cases) { const HttpResponse r = f.send(c.method, c.path, c.body);
+        CHECK_EQ(r.status, c.status); const Json j = Json::parse(r.body);
+        if (!c.key.empty() && !c.value.empty()) CHECK_EQ(j.value(c.key, std::string()), c.value); }
+    CHECK_EQ(Json::parse(f.send("POST", "/api/expr/eval", R"({"text":123})").body).value("ok", true), false);
+    CHECK_EQ(Json::parse(f.send("POST", "/api/expr/eval", R"({"text":"tor.size > 1GiB","hash":[]})").body).value("ok", true), false);
+    CHECK_EQ(f.eval("tor.name > 1", kHash).value("ok", true), false);
+    CHECK_EQ(Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash).body).value("cached", false), false);
+    CHECK_EQ(Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash).body).value("cached", false), true);
+    CHECK_EQ(Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash + "&refresh=1").body).value("cached", true), false);
+    const auto dirs = Json::parse(f.send("GET", "/api/fs/dirs?path=" + f.root.string()).body).at("dirs");
+    CHECK_EQ(dirs.size(), 2u); CHECK_EQ(dirs[0].at("name"), std::string("newdir")); CHECK_EQ(dirs[1].at("name"), std::string("sub"));
+    CHECK_EQ(fs::is_directory(f.root / "newdir"), true);
+    const auto keys = R"({"schema_version":1,"template":"custom","overrides":{"save":"Ctrl+S"}})";
+    CHECK_EQ(f.send("PUT", "/api/keys", keys).status, 200); CHECK_EQ(f.send("PUT", "/api/keys", keys).status, 200);
+    CHECK_EQ(Json::parse(f.send("GET", "/api/keys").body).value("template", std::string()), std::string("custom"));
+    CHECK_EQ(fs::exists(f.temp / "state" / "webui-keys.json.bak"), true);
+    CHECK_EQ(fs::create_directory(f.temp / "state" / "webui-keys.json.tmp"), true);
+    const auto failed = f.send("PUT", "/api/keys", R"({"schema_version":1,"template":"other","overrides":{}})");
+    CHECK_EQ(failed.status, 500); CHECK_EQ(Json::parse(failed.body).value("error_code", std::string()), std::string("keys_write_failed"));
+    CHECK_EQ(Json::parse(f.send("GET", "/api/keys").body).value("template", std::string()), std::string("custom"));
+    fs::remove_all(f.temp / "state" / "webui-keys.json.tmp");
+    std::ofstream(f.temp / "state" / "webui-keys.json") << "{corrupt";
+    CHECK_EQ(Json::parse(f.send("GET", "/api/keys").body).value("template", std::string()), std::string("custom"));
+    const auto sites = Json::parse(f.send("GET", "/api/sites/missing").body);
+    CHECK_EQ(sites.at("sites")[0].at("domain"), std::string("newsite.example"));
+    CHECK_EQ(sites.at("sites")[0].at("entry").at("upload_speed_limit"), std::string("0KiB/s"));
+    const auto ev = f.eval("tor.size > 1GiB", kHash);
+    CHECK_EQ(ev.value("ok", false), true); CHECK_EQ(ev.value("value", false), true);
+    CHECK_EQ(ev.at("trace").size(), 1u); CHECK_EQ(ev.at("trace")[0].at("name"), std::string("tor.size"));
+    CHECK_EQ(f.eval("tor.size > 1GiB", kAbsent).value("ok", true), false);
+    CHECK_EQ(auto_qb::app::execute_misc_command(f.cmd("unknown_cmd"), f.deps).http_status, 400);
+    CHECK_EQ(auto_qb::app::execute_misc_command(f.cmd("open_path", {{"kind", "torrent"}, {"hash", kHash}}), f.deps).error_code, std::string("open_path_unsupported"));
+    CHECK_EQ(auto_qb::app::misc_command_names().count("fs_mkdir"), 1u);
+}
+
+void test_expr_branches() {
+    Fixture f;
+    CHECK_EQ(f.eval(R"(tor.name ~ "regex:^a$:ignore_case")", kHash).value("value", false), true);
+    CHECK_EQ(f.eval(R"(tor.name ~ "A")", kHash).value("value", false), true);
+    CHECK_EQ(f.eval(R"(tor.name ~ "a")", kHash).value("value", true), false);
+    CHECK_EQ(f.eval(R"(tor.name ~ "regex:[")", kHash).value("ok", false), true);
+    CHECK_EQ(f.eval(R"("A" in ["A","B"])", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("abs(-1) > 0", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("(min(1,2) == 1) and (max(1,2) == 2)", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("days(1) == 86400", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("(hours(2) == 7200) and (len(tor.tags) == 0)", kHash).value("value", false), true);
+    const std::string rp = Json(f.root.string()).dump();
+    CHECK_EQ(f.eval("exists(" + rp + ")", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("freespace(" + rp + ") >= 0", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("(disk_total(" + rp + ") > 0) and (disk_used(" + rp + ") >= 0)", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("exists(" + Json(f.outside.string()).dump() + ")", kHash).value("ok", true), false);
+    CHECK_EQ(f.eval("false and ((1/0) > 1)", kHash).value("value", true), false);
+    CHECK_EQ(f.eval("true or ((1/0) > 1)", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("1/0 > 1", kHash).value("ok", true), false);
+    CHECK_EQ(f.eval("unknown.size > 1", kHash).value("ok", true), false);
+    CHECK_EQ(f.eval("tor.size > 10GB", kHash).value("ok", true), false);
+    CHECK_EQ(f.eval("sys.time_of_day > 22:30", kHash).value("ok", false), true);
+    CHECK_EQ(f.eval("tor.idle > 1", kHash).value("ok", true), false);
+    CHECK_EQ(f.eval(std::string(66, '(') + "true" + std::string(66, ')'), kHash).value("ok", true), false);
+    const auto tr = f.eval("exists(" + rp + ") and (tor.size > 1GiB)", kHash);
+    CHECK_EQ(tr.at("trace").size(), 2u); CHECK_EQ(tr.at("trace")[0].at("kind"), std::string("call"));
+    CHECK_EQ(tr.at("trace")[1].at("name"), std::string("tor.size"));
+    CHECK_EQ(f.eval(R"(tor.name ~ "regex:(a+)+b")", kHash).value("ok", true), false);
+    CHECK_EQ(f.eval(R"(tor.name ~ "regex:a{2,3}+")", kHash).value("ok", true), false);
+    CHECK_EQ(f.eval(R"(tor.name ~ "regex:^\\D$:ignore_case")", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("file_count() == 2", kHash).value("value", false), true);
+    f.stub.fail_files = true;
+    CHECK_EQ(f.eval("file_count() > 0", kHash).value("ok", true), false);
+    f.stub.fail_files = false;
+    { std::lock_guard<std::mutex> lk(f.stub.mu); f.stub.files_json = "{}"; }
+    CHECK_EQ(f.eval("file_count() > 0", kHash).value("ok", true), false);
+    CHECK_EQ(f.eval(R"(["A","A"] == ["A"])", kHash).value("value", false), true);
+    CHECK_EQ(f.eval(R"(["A","B"] != ["B","A"])", kHash).value("value", true), false);
+    CHECK_EQ(f.eval("sys.dl_speed > 0", kHash).value("ok", true), false);
+    f.qb.sync_maindata(0, true);
+    CHECK_EQ(f.eval("sys.dl_speed == 123", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("sys.up_speed == 45", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("(sys.dl_limit == 0) and (sys.up_limit == 0)", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("sys.alt_speed_on == false", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("sys.torrent_count > 0", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("sys.dl_speed > 1", kHash).at("trace")[0].at("name"), std::string("sys.dl_speed"));
+    CHECK_EQ(f.eval("(tor.is_paused == true) and (tor.tags_count == 0)", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("(tor.progress_pct == 0) and (tor.name == \"A\")", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("(tracker.name == \"Unknown\") and (tracker.groups == [])", kHash).value("value", false), true);
+    CHECK_EQ(f.eval("round(1.6) == 2", kHash).value("value", false), true);
+    const auto rep = f.eval("(freespace(" + rp + ") >= 0) and (freespace(" + rp + ") >= 0)", kHash);
+    CHECK_EQ(rep.at("trace").size(), 2u);
+    CHECK_EQ(rep.at("trace")[0].at("value"), rep.at("trace")[1].at("value"));
+}
+
+void test_chain_symlinks() {
+    Fixture f; std::error_code ec;
+    fs::create_directory_symlink(f.root / "sub", f.root / "link1", ec);
+    fs::create_directory_symlink("link1", f.root / "link0", ec);
+    fs::create_directory_symlink("loop_b", f.root / "loop_a", ec);
+    fs::create_directory_symlink("loop_a", f.root / "loop_b", ec);
+    fs::create_directory_symlink("../../outside", f.root / "sub" / "rel_escape", ec);
+    for (int i = 0; i < 10; ++i) fs::create_directory_symlink("l" + std::to_string(i + 1), f.root / ("l" + std::to_string(i)), ec);
+    fs::create_directory_symlink("sub", f.root / "l10", ec);
+    f.add_torrent("B", kHash2, (f.root / "anchor_b").string(), (f.root / "link0").string(), "B");
+    f.add_torrent("C", kHash3, (f.root / "anchor_c").string(), (f.root / "loop_a").string(), "C");
+    
+    const auto ok = Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash2).body);
+    
+    CHECK_EQ(ok.at("nodes").size(), 3u); CHECK_EQ(ok.at("nodes")[2].at("status"), std::string("ok"));
+    
+    const auto kEsc = "1111111111111111111111111111111111111111";
+    f.add_torrent("F", kEsc, (f.root / "anchor_f").string(), (f.root / "escape_link").string(), "F");
+    
+    const auto out = Json::parse(f.send("GET", "/api/relocate/chain?hash=" + std::string(kEsc) + "&refresh=1").body);
+    
+    CHECK_EQ(out.at("nodes").back().at("status"), std::string("outside_scope"));
+    
+    const auto kRel = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+    f.add_torrent("D", kRel, (f.root / "anchor_d").string(), (f.root / "sub" / "rel_escape").string(), "D");
+    
+    const auto rel = Json::parse(f.send("GET", "/api/relocate/chain?hash=" + std::string(kRel) + "&refresh=1").body);
+    
+    CHECK_EQ(rel.at("nodes").back().at("status"), std::string("outside_scope"));
+    
+    const auto cyc = Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash3).body);
+    
+    CHECK_EQ(cyc.at("nodes").back().at("status"), std::string("cycle"));
+    
+    const auto kLim = "ffffffffffffffffffffffffffffffffffffffff";
+    f.add_torrent("E", kLim, (f.root / "anchor_e").string(), (f.root / "l0").string(), "E");
+    
+    const auto lim = Json::parse(f.send("GET", "/api/relocate/chain?hash=" + std::string(kLim)).body);
+    
+    CHECK_EQ(lim.at("nodes").back().at("status"), std::string("limit"));
+    f.arm_window("armed");
+    
+    CHECK_EQ(Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash + "&refresh=1").body).at("finalize").at("phase"), std::string("armed"));
+    { const fs::path rd = f.data_dir / "relocate";
+      std::ofstream(rd / "job1.spec.json") << Json{{"bt_backup", "/tmp/BT_backup"}, {"members", Json::array({{{"hash_v1", kHash}}, {{"hash_v1", kHash2}}})}}.dump();
+      std::ofstream(rd / "job1.json") << Json{{"job_id", "job1"}, {"phase", "armed"}, {"reason", "verify_failed"}, {"last_error", "核验未过: save_path 未到目标"},
+          {"rewrites", {{kHash, {{"status", "rewritten"}}}}}}.dump();
+      std::ofstream(rd / "daemon.127_0_0_1_8080.json") << Json{{"pid", static_cast<int>(auto_qb::test::current_process_id())}, {"ts", 1.0}}.dump(); }
+    const auto face = Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash + "&refresh=1").body).at("finalize");
+    CHECK_EQ(face.at("verify_failed"), true); CHECK_EQ(face.at("pending"), 1); CHECK_EQ(face.at("daemon_stale"), true);
+    CHECK_EQ(face.at("note"), std::string("核验未过: save_path 未到目标"));
+    { std::ofstream(f.data_dir / "relocate" / "job1.json") << Json{{"job_id", "job1"}, {"phase", "rewritten"}, {"reason", "chain_deps"}, {"last_error", "旧根仍有依赖"}}.dump(); }
+    const auto face2 = Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash + "&refresh=1").body).at("finalize");
+    CHECK_EQ(face2.at("chain_deps"), true); CHECK_EQ(face2.at("note"), std::string("旧根仍有依赖"));
+    { std::ofstream(f.data_dir / "relocate" / "job1.json") << Json{{"job_id", "job1"}, {"phase", "rewritten"}, {"reason", "members_gone"}, {"last_error", "成员已删除"}}.dump(); }
+    CHECK_EQ(Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash + "&refresh=1").body).at("finalize").at("members_gone"), true);
+    { std::ofstream(f.data_dir / "relocate" / "job1.json") << Json{{"job_id", "job1"}, {"phase", "armed"}, {"reason", ""}}.dump(); }
+    const auto face3 = Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash + "&refresh=1").body).at("finalize");
+    CHECK_EQ(face3.at("pending"), 2); CHECK_EQ(face3.at("verify_failed"), false); CHECK_EQ(face3.at("note"), std::string());
+}
+
+void test_probe_verdicts() {
+    EnvGuard env; Fixture f; 
+    const fs::path cfg_root = f.temp / "cfg", data_root = f.temp / "local";
+#ifdef _WIN32
+    env.set("LOCALAPPDATA", data_root.string()); env.set("APPDATA", cfg_root.string());
+#else
+    env.set("XDG_DATA_HOME", data_root.string()); env.set("XDG_CONFIG_HOME", cfg_root.string());
+#endif
+    fs::create_directories(cfg_root / "qBittorrent");
+    const fs::path bb = data_root / "qBittorrent" / "BT_backup";
+    fs::create_directories(bb);
+    auto probe = [&] { return Json::parse(f.send("POST", "/api/relocate/bt_backup_probe").body); };
+    CHECK_EQ(probe().value("verdict", std::string()), std::string("miss"));
+    std::ofstream(bb / (kHash + ".fastresume")) << "x";
+    std::ofstream(bb / (kHash2 + ".fastresume")) << "x";
+    { std::lock_guard<std::mutex> lk(f.stub.mu);
+      f.stub.info_json = R"([{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","id":"A"},{"hash":"cccccccccccccccccccccccccccccccccccccccc","id":"B"}])"; }
+    const auto hit = probe();
+    CHECK_EQ(hit.value("verdict", std::string()), std::string("hit"));
+    CHECK_EQ(hit.at("candidates")[0].at("qualified"), true);
+    CHECK_EQ(hit.at("candidates")[0].at("matched_ids").size(), 2u);
+    CHECK_EQ(hit.value("reason", std::string()).find("交集 2 个 TorrentID") != std::string::npos, true);
+    { std::lock_guard<std::mutex> lk(f.stub.mu); f.stub.prefs_json = R"({"resume_data_storage_type":1})"; }
+    CHECK_EQ(probe().value("verdict", std::string()), std::string("unusable-sqlite"));
+    { std::lock_guard<std::mutex> lk(f.stub.mu); f.stub.prefs_json = R"({"resume_data_storage_type":"Legacy"})"; }
+    auto cfg = f.cfg(); cfg->relocate.bt_backup = "/manual/BT_backup"; f.deps.live_config->store(cfg); f.disp.set_deps(f.deps);
+    CHECK_EQ(probe().value("verdict", std::string()), std::string("manual-set"));
+    auto cfg2 = f.cfg(); f.deps.live_config->store(cfg2); f.disp.set_deps(f.deps);
+    fs::create_directories(cfg_root / "qBittorrent_alpha");
+    const fs::path bb2 = data_root / "qBittorrent_alpha" / "BT_backup";
+    fs::create_directories(bb2); std::ofstream(bb2 / "queue") << "x";
+    { std::lock_guard<std::mutex> lk(f.stub.mu); f.stub.info_json = R"([{"hash":"dddddddddddddddddddddddddddddddddddddddd","id":"C"}])"; }
+    CHECK_EQ(probe().value("verdict", std::string()), std::string("ambiguous"));
+    std::ofstream(bb2 / (kHash + ".fastresume")) << "x"; std::ofstream(bb2 / (kHash2 + ".fastresume")) << "x";
+    { std::lock_guard<std::mutex> lk(f.stub.mu);
+      f.stub.info_json = R"([{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","id":"A"},{"hash":"cccccccccccccccccccccccccccccccccccccccc","id":"B"}])"; }
+    CHECK_EQ(probe().value("verdict", std::string()), std::string("ambiguous"));
+    CHECK_EQ(probe().value("reason", std::string()).find("2 个 hash 命中") != std::string::npos, true);
+    fs::remove_all(bb2);
+    { std::lock_guard<std::mutex> lk(f.stub.mu); f.stub.info_json = R"([{"hash":"dddddddddddddddddddddddddddddddddddddddd","id":"C"}])"; }
+    CHECK_EQ(probe().value("verdict", std::string()), std::string("hit"));
+    CHECK_EQ(probe().value("reason", std::string()).find("hash 交集为 0") != std::string::npos, true);
+    { std::lock_guard<std::mutex> lk(f.stub.mu); f.stub.prefs_json = "{}"; }
+    CHECK_EQ(probe().value("verdict", std::string()), std::string("hit"));
+    CHECK_EQ(Json(probe().at("notes")).dump().find("缺少 resume_data_storage_type") != std::string::npos, true);
+    { std::lock_guard<std::mutex> lk(f.stub.mu); f.stub.prefs_json = R"({"resume_data_storage_type":"UnknownBackend"})"; }
+    CHECK_EQ(Json(probe().at("notes")).dump().find("非 Legacy 已知值") != std::string::npos, true);
+    { std::lock_guard<std::mutex> lk(f.stub.mu); f.stub.prefs_json = "{bad"; }
+    CHECK_EQ(Json(probe().at("notes")).dump().find("偏好不可读") != std::string::npos, true);
+    f.stub.prefs_status = 500;
+    { std::lock_guard<std::mutex> lk(f.stub.mu); f.stub.prefs_json = R"({"resume_data_storage_type":"Legacy"})"; }
+    CHECK_EQ(Json(probe().at("notes")).dump().find("偏好不可读") != std::string::npos, true);
+}
+
+void test_sites_grouping() {
+    Fixture f;
+    { std::lock_guard<std::mutex> lk(f.stub.mu);
+      f.stub.info_json = R"([{"hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","id":"A"},{"hash":"cccccccccccccccccccccccccccccccccccccccc","id":"B"},{"hash":"dddddddddddddddddddddddddddddddddddddddd","id":"C"}])";
+      f.stub.trackers_by_id[kHash] = R"([{"url":"http://shared.newsite.example/announce"},{"url":"http://known.example/announce"}])";
+      f.stub.trackers_by_id[kHash2] = R"([{"url":"http://shared.newsite.example/announce"},{"url":"http://other.missing.example/announce"}])";
+      f.stub.trackers_by_id[kHash3] = R"([{"url":"http://third.missing.example/announce"}])"; }
+    auto cfg = f.cfg(); auto_qb::contracts::TrackerConfigView dup; dup.name = "shared_newsite_example";
+    cfg->trackers.push_back(dup); f.deps.live_config->store(cfg); f.disp.set_deps(f.deps);
+    const auto ok = Json::parse(f.send("GET", "/api/sites/missing").body);
+    CHECK_EQ(ok.at("sites").size(), 3u); CHECK_EQ(ok.at("groups").size(), 2u);
+    for (const auto& s : ok.at("sites")) if (s.at("domain") == std::string("shared.newsite.example"))
+        CHECK_EQ(s.at("name"), std::string("shared_newsite_example_1"));
+    for (const auto& g : ok.at("groups")) if (g.at("domains").size() == 2u)
+        CHECK_EQ(g.at("domains")[1], std::string("shared.newsite.example"));
+    f.stub.trackers_fail = 1;
+    CHECK_EQ(f.send("GET", "/api/sites/missing").status, 200);
+    f.stub.trackers_fail = 2;
+    CHECK_EQ(Json::parse(f.send("GET", "/api/sites/missing").body).value("error_code", std::string()), std::string("tracker_scan_batch_failed"));
+}
+
+void test_gates_and_finalize() {
+    Fixture f; f.arm_window("armed");
+    const auto chain = Json::parse(f.send("GET", "/api/relocate/chain?hash=" + kHash).body);
+    CHECK_EQ(chain.at("finalize").at("phase"), std::string("armed"));
+    const auto ok = Json::parse(f.send("POST", "/api/relocate/finalize-now", R"({"confirm":true,"job_id":"job1"})").body);
+    CHECK_EQ(ok.value("cls", std::string()), std::string("ok")); CHECK_EQ(f.stub.shutdowns.load(), 1);
+    f.stub.fail_shutdown = true;
+    CHECK_EQ(Json::parse(f.send("POST", "/api/relocate/finalize-now", R"({"confirm":true,"job_id":"job1"})").body).value("cls", std::string()), std::string("degraded"));
+    f.stub.fail_info = true; CHECK_EQ(f.send("GET", "/api/sites/missing").status, 502);
+    const auto probe = f.send("POST", "/api/relocate/bt_backup_probe");
+    CHECK_EQ(probe.status, 200); CHECK_EQ(Json::parse(probe.body).value("online", true), false);
+    auto cfg = f.cfg(); cfg->relocate.enabled = false; f.deps.live_config->store(cfg); f.disp.set_deps(f.deps);
+    CHECK_EQ(f.send("GET", "/api/relocate/chain?hash=" + kHash).status, 403);
+    CHECK_EQ(f.send("POST", "/api/relocate/finalize-now", R"({"confirm":false})").status, 403);
+    CHECK_EQ(f.send("POST", "/api/relocate/bt_backup_probe").status, 200);
+    CHECK_EQ(auto_qb::app::execute_misc_command(f.cmd("relocate_finalize_now", {{"confirm", true}}), f.deps).error_code, std::string("relocate_disabled"));
+}
+std::string urlenc(const std::string& s) { static const char* hx = "0123456789ABCDEF"; std::string o;
+    for (unsigned char c : s) if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || c == '/') o.push_back(static_cast<char>(c));
+    else { o.push_back('%'); o.push_back(hx[c >> 4]); o.push_back(hx[c & 15]); } return o; }
+
+void test_r2_regressions() {
+    Fixture f;
+    CHECK_EQ(f.proc.process(f.cmd("fs_mkdir", {{"path", (f.root / "sub" / "..").string()}, {"name", "via_proc"}})).error_code.empty(), true);
+    CHECK_EQ(fs::is_directory(f.root / "via_proc"), true);
+    CHECK_EQ(auto_qb::app::execute_misc_command(f.cmd("fs_mkdir", {{"path", (f.root / "escape_link").string()}, {"name", "bad"}}), f.deps).error_code, std::string("path_outside_roots"));
+    CHECK_EQ(f.proc.process(f.cmd("put_keys", {{"schema_version", 1}, {"template", "via"}, {"overrides", Json::object()}})).error_code.empty(), true);
+    CHECK_EQ(f.proc.process(f.cmd("open_path", {{"kind", "torrent"}, {"hash", kHash}})).error_code, std::string("open_path_unsupported"));
+    f.arm_window("armed");
+    CHECK_EQ(f.proc.process(f.cmd("relocate_finalize_now", {{"confirm", false}, {"job_id", "job1"}})).result.value("cls", std::string()), std::string("confirm"));
+    CHECK_EQ(f.proc.process(f.cmd("unknown_cmd")).error_code, std::string("unsupported_command"));
+    CHECK_EQ(auto_qb::app::execute_misc_command(f.cmd("fs_mkdir"), f.deps).error_code, std::string("invalid_payload"));
+    CHECK_EQ(auto_qb::app::execute_misc_command(f.cmd("fs_mkdir", {{"path", f.root.string()}, {"name", "../x"}}), f.deps).error_code, std::string("invalid_folder_name"));
+    CHECK_EQ(auto_qb::app::execute_misc_command(f.cmd("fs_mkdir", {{"path", f.outside.string()}, {"name", "x"}}), f.deps).error_code, std::string("path_outside_roots"));
+    CHECK_EQ(auto_qb::app::execute_misc_command(f.cmd("put_keys", Json::array()), f.deps).error_code, std::string("invalid_payload"));
+    CHECK_EQ(auto_qb::app::execute_misc_command(f.cmd("put_keys", {{"schema_version", 2}}), f.deps).error_code, std::string("invalid_keys_doc"));
+    CHECK_EQ(f.send("POST", "/api/open-path", R"({"kind":"torrent"})").status, 400);
+    f.add_torrent("X", kAbsent, (f.root / "gone_dir").string(), (f.root / "gone.txt").string(), "X");
+    CHECK_EQ(Json::parse(f.send("POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kAbsent + "\"}").body).value("error_code", std::string()), std::string("open_target_not_found"));
+    f.add_torrent("Y", kHash3, f.root.string(), (f.root / "escape_link" / "escape_target").string(), "Y");
+    CHECK_EQ(Json::parse(f.send("POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kHash3 + "\"}").body).value("error_code", std::string()), std::string("path_outside_roots"));
+    { auto_qb::contracts::SyncResult s; auto_qb::contracts::Torrent t;
+      t.id = "B"; t.hash_v1 = kHash2; t.state = "pausedDL"; t.save_path = f.root.string();
+      t.root_path = (f.root / "file.txt").string(); t.name = "A"; s.torrents["B"] = std::move(t); f.store.apply_sync(s); }
+    CHECK_EQ(Json::parse(f.send("POST", "/api/open-path", Json{{"kind", "group"}, {"key", f.short_key("A")}}.dump()).body).value("error_code", std::string()), std::string("open_path_unsupported"));
+    const fs::path uni = f.root / "sub with space 中文"; fs::create_directories(uni);
+    CHECK_EQ(f.send("GET", "/api/fs/dirs?path=" + urlenc(uni.string())).status, 200);
+    CHECK_EQ(f.send("GET", "/api/fs/dirs?path=" + urlenc(f.outside.string())).status, 403);
+    fs::remove(f.temp / "state" / "webui-keys.json.bak");
+    CHECK_EQ(fs::create_directory(f.temp / "state" / "webui-keys.json.bak"), true);
+    const auto bakfail = f.send("PUT", "/api/keys", R"({"schema_version":1,"template":"new","overrides":{}})");
+    CHECK_EQ(bakfail.status, 500);
+    CHECK_EQ(Json::parse(bakfail.body).value("error_code", std::string()), std::string("keys_write_failed"));
+    CHECK_EQ(Json::parse(f.send("GET", "/api/keys").body).value("template", std::string()), std::string("via"));
+}
+}  // namespace
+
+int main() {
+    test_matrix(); test_expr_branches(); test_chain_symlinks();
+    test_probe_verdicts(); test_sites_grouping(); test_gates_and_finalize(); test_r2_regressions();
+    return auto_qb::test::finish("web_routes_misc");
+}

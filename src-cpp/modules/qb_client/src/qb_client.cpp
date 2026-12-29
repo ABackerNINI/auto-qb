@@ -906,6 +906,16 @@ contracts::WebJson QbClient::torrents_trackers_json(const contracts::TorrentId& 
     }
 }
 
+contracts::WebJson QbClient::app_preferences_json() {
+    auto response = get_with_reauth("/api/v2/app/preferences");
+    if (!response.ok()) throw http_request_error(response, "qB app preferences");
+    try {
+        return contracts::WebJson::parse(response.body);
+    } catch (const std::exception&) {
+        throw std::runtime_error("qB app preferences: invalid JSON response");
+    }
+}
+
 contracts::WebJson QbClient::sync_torrent_peers(const contracts::TorrentId& id) {
     auto response = get_with_reauth("/api/v2/sync/torrentPeers?hash=" + url_query_encode(id));
     if (!response.ok()) throw http_request_error(response, "qB torrentPeers");
