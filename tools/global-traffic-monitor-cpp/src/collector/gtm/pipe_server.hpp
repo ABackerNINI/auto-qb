@@ -17,12 +17,13 @@ inline constexpr std::size_t kDefaultPipeBufferSize = kPipeHeaderSize + kMaxPipe
 // 安全边界说明(F33/F34):
 // 主边界 = 受保护 DACL(D:P, 不向 AU 开放) + PIPE_REJECT_REMOTE_CLIENTS(拒绝远程 SMB)
 //          + FILE_FLAG_FIRST_PIPE_INSTANCE(拒绝接入已存在的同名管道);
-// 客户端句柄上的 GetNamedPipeServerProcessId 属未文档化行为, 只作 best-effort 辅助校验,
-// 不作为唯一安全边界(严格实现可能 fail-closed, 但不影响主边界的防抢占能力)。
+// 写操作边界 = 服务端 ImpersonateNamedPipeClient + verify_impersonated_token。
+// 客户端句柄上的 GetNamedPipeServerProcessId 属未文档化行为, 真机 LocalService 服务端
+// 会误判, 生产路径不调用, 也不作为拒绝连接的理由。
 
-// 单测注入点: 替换“服务端进程 pid”的最终判定; 生产路径为空。
+// 单测诊断钩子: 观察“服务端进程 pid”, 生产路径为空, 不影响连接判定。
 using ServerTokenPredicate = std::function<bool(std::uint32_t)>;
-// 单测注入点: 替换服务端进程令牌(已复制为 impersonation token)的特权判定; 生产路径为空。
+// 单测诊断钩子: 观察服务端进程令牌(已复制为 impersonation token), 生产路径为空, 不影响连接判定。
 using ServerTokenCheck = std::function<bool(void*)>;
 // 单测注入点: 替换 SetLanTable 的客户端模拟令牌特权判定; 生产路径为空。
 using ClientTokenPredicate = std::function<bool()>;
@@ -48,9 +49,9 @@ private:
 
 class PipeClient final : public IPipeClient {
 public:
-    // verify_server_identity 默认开启: best-effort 辅助校验服务端进程令牌属于
-    // SYSTEM/LocalService/Administrators; server_token_predicate / server_token_check
-    // 仅供本地回环单测注入, 生产路径保持默认空值。
+    // verify_server_identity 仅控制单测注入钩子的 best-effort 诊断, 永不因服务端身份
+    // 校验拒绝连接; 生产路径保持默认空钩子, 完全不调用未文档化的客户端 PID API。
+    // server_token_predicate / server_token_check 仅供本地回环单测注入。
     explicit PipeClient(std::wstring name = std::wstring(kPipeName),
                         bool verify_server_identity = true,
                         ServerTokenPredicate server_token_predicate = nullptr,

@@ -191,5 +191,20 @@ events:
   step: ''
   from: ''
   to: 'review: 真机轮服务状态上报修复两轮评审(r1 1面/r2 2面), 5 条过检全修(blocker 0, 修 5/入池 0, 复评后修 521 行); 对照表(位置/修法/引文/测试): F1 service_manager.cpp:700 start() 拆分 StartServiceW 失败与 RUNNING 等待超时, 超时置 ok false 并报 install_start_timeout_error/通过/ServiceStartOps 注入用例; F2 service_manager.cpp:627 wait_for_state 查询前 SetLastError(0) 并区分查询失败真码与纯超时 0/通过/陈旧错误码隔离用例; F3 service_manager.cpp:373 报 STOPPED 前清空 status_handle 且 dispatch_with_ops 结束清空 ops/通过/STOPPED 后不再报 STOP_PENDING 用例; F4 service_manager.cpp:342 report_service_status 返回 bool, START_PENDING/RUNNING 上报失败立即终止不进 body/通过/上报失败用例; F5 service_manager.cpp:680 抽 start_service_and_wait 与 install_with_ops 共用注入点覆盖 install() StartServiceW 失败与 RUNNING 超时两分支文案及句柄关闭/通过/FakeServiceInstall 2 用例 35 断言; 根治 blocker: service_main 从未上报 SERVICE_RUNNING 致 install 等满 10s 超时误报 Win32=0; doctest 135/135, 2344 断言; 入库两 exe 与 manifest 同笔刷新(指纹 b4738426)'
+- time: 2026-12-29 20:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '真机轮第四/五处阻塞修复: 管理员 --dump 报 pipe server identity verification failed 且随后服务 Stopped; 定位客户端句柄未文档化 GetNamedPipeServerProcessId 硬拒合法 LocalService 服务端、客户端断开致 serve_one fatal 返回 false 触发 cmd_service break 退出; 生产路径移除未文档化客户端 PID 硬拒(保留 DACL/服务端模拟令牌/FIRST_PIPE_INSTANCE/PIPE_REJECT_REMOTE_CLIENTS 边界), serve_one 仅停止信号返回 false、客户端断开仅告警继续监听; 补回归用例 136/136, 同笔刷新两 exe 与 manifest(指纹 3f2a0542)'
+- time: 2026-12-29 20:20
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 真机轮管道修复两轮评审(r1 2面/r2 2面), blocker 0; 对照表(位置/修法/引文/测试): F1 pipe_server.cpp:500 安全面架构加固(专用服务 SID + 文档化双向互认证), 超出真机 UAC 轮范围按范围守恒入池 issue 26-12-29-2016-bug-gtm-cpp-pipe-server-auth-hardening(严重度高, 四道边界保持), 已双向补链计划; F2 test_collector.cpp:1292 断开告警断言同时接受 pipe connection aborted 与 pipe I/O aborted 消除 ERROR_NO_DATA(232) 时序误报, r2 确认闭合/通过/gtm-cpp.test 136 用例; 根治两处生产阻塞: 客户端句柄未文档化 GetNamedPipeServerProcessId 硬拒合法 LocalService 服务端改生产路径不硬拒, 客户端断开致 serve_one fatal 退出改仅停止信号返回 false、断开仅告警继续监听; 入库两 exe 与 manifest 同笔刷新(指纹 3f2a0542)'
+- time: 2026-12-29 20:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '记账更正: 入池 issue 编号由 26-12-29-2016-bug-gtm-cpp-pipe-server-auth-hardening 更正为 26-12-29-2024-bug-gtm-cpp-pipe-server-auth-hardening; 原因 kb.new --topic gtm-cpp 会按专题自动反向补链主计划致一个 plan 声明两个 task YAML 基数冲突, 改以独立专题 slug 重建(伴随 task plan 为空, 计划 doc-refs 不变), kb.check 全绿'
 hold: ''
-checksum: a446957deefc603dc5599534858324c779f8b4c2c57c3e51a1e50cd6c11e31d3
+checksum: 658980a1d7d1a6a463085b42165e77825a90862e3884cf0c1ca5147a9286736a

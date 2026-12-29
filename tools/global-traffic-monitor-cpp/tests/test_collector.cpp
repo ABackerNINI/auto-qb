@@ -8,6 +8,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -737,12 +738,17 @@ TEST_CASE("real named pipe: default server identity, lan table auth, bad frames 
     EnvVarGuard orchestrator_guard(L"GTM_PIPE_AUTHORIZED_SID");
     REQUIRE(::SetEnvironmentVariableW(L"GTM_PIPE_AUTHORIZED_SID", nullptr) != FALSE);
 
-    // 1) 默认开启的服务端身份校验: 拒绝分支固定 false 令牌判定, 不依赖宿主是否提权
+    // 1) 现场缺陷 4: 客户端未文档化 PID/令牌诊断返回 false 时不得硬拒合法服务端
+    //    (真机 LocalService 服务端会被 GetNamedPipeServerProcessId 误判)
     {
         PipeServer server(name);
-        PipeClient client(name, true, nullptr, [](void*) { return false; });
+        std::atomic<int> token_checks{0};
+        PipeClient client(name, true, nullptr, [&](void*) {
+            token_checks.fetch_add(1);
+            return false;
+        });
         std::atomic<int> handler_calls{0};
-        std::atomic<bool> served{true};
+        std::atomic<bool> served{false};
         std::string server_error;
         std::thread worker([&]() {
             served.store(server.serve_one(
@@ -756,15 +762,43 @@ TEST_CASE("real named pipe: default server identity, lan table auth, bad frames 
         REQUIRE_MESSAGE(wait_for_pipe(name), "server error: " << server_error);
         gtm::Snapshot actual;
         std::string error;
-        CHECK_FALSE(client.request_snapshot(actual, error));
-        CHECK(error.find("pipe server identity verification failed") != std::string::npos);
+        CHECK(client.request_snapshot(actual, error));
+        CHECK(error.empty());
         worker.join();
-        CHECK_FALSE(served.load());
-        CHECK(handler_calls.load() == 0);
+        CHECK(served.load());
+        CHECK(token_checks.load() == 1);
+        CHECK(handler_calls.load() == 1);
     }
 
-    // 1b) 默认服务端令牌校验的正向路径: 真实取服务端 PID/进程令牌并复制为
-    //     SecurityIdentification impersonation token, 注入最终 SID 判定保证提权/非提权均确定性通过
+    // 1a) 默认客户端构造(无任何注入钩子)能连受保护 DACL 服务端, 不因未文档化 PID 校验硬拒
+    {
+        PipeServer server(name);
+        PipeClient client(name);
+        std::atomic<int> handler_calls{0};
+        std::atomic<bool> served{false};
+        std::string server_error;
+        std::thread worker([&]() {
+            served.store(server.serve_one(
+                [&](const gtm::Frame& frame) {
+                    handler_calls.fetch_add(1);
+                    return gtm::encode_frame(gtm::MessageType::Snapshot, frame.request_id,
+                                             gtm::encode_snapshot({}));
+                },
+                [&](const std::string& message) { server_error = message; },
+                []() { return false; }));
+        });
+        REQUIRE_MESSAGE(wait_for_pipe(name), "server error: " << server_error);
+        gtm::Snapshot actual;
+        std::string error;
+        CHECK(client.request_snapshot(actual, error));
+        CHECK(error.empty());
+        worker.join();
+        CHECK(served.load());
+        CHECK(handler_calls.load() == 1);
+    }
+
+    // 1b) 单测注入诊断路径: 真实取服务端 PID/进程令牌并复制为
+    //     SecurityIdentification impersonation token, 注入判定观察令牌类型(仅诊断, 不影响连接)
     {
         PipeServer server(name);
         std::atomic<int> token_checks{0};
@@ -822,7 +856,7 @@ TEST_CASE("real named pipe: default server identity, lan table auth, bad frames 
         CHECK(served.load());
     }
 
-    // 2) 默认开启的服务端身份校验: 真实管道取服务端进程 pid, 完整快照往返(校验整帧解码)
+    // 2) 诊断钩子真实读取服务端进程 pid, 完整快照往返(校验整帧解码)
     {
         PipeServer server(name);
         std::atomic<std::uint32_t> checked_pid{0};
@@ -1142,10 +1176,10 @@ TEST_CASE("real named pipe: protected DACL, rights split and first-instance guar
 TEST_CASE("real named pipe: connection I/O timeout aborts stalled clients while idle listen persists") {
     const auto name = unique_pipe_name();
 
-    // 1) 已连接客户端不发帧 -> should_abort 中止读, serve_one 返回 false 并报告 pipe I/O aborted
+    // 1) 已连接客户端不发帧 -> should_abort 中止读, serve_one 告警并返回 true(继续监听)
     {
         PipeServer server(name, 200);
-        std::atomic<bool> served{true};
+        std::atomic<bool> served{false};
         std::string server_error;
         std::thread worker([&]() {
             served.store(server.serve_one(
@@ -1157,15 +1191,15 @@ TEST_CASE("real named pipe: connection I/O timeout aborts stalled clients while 
                                     OPEN_EXISTING, 0, nullptr);
         REQUIRE(pipe != INVALID_HANDLE_VALUE);
         worker.join();
-        CHECK_FALSE(served.load());
+        CHECK(served.load());
         CHECK(server_error.find("pipe I/O aborted") != std::string::npos);
         ::CloseHandle(pipe);
     }
 
-    // 2) 已连接客户端发帧但不读响应 -> write_all 被 should_abort 中止
+    // 2) 已连接客户端发帧但不读响应 -> write_all 被 should_abort 中止, serve_one 仍返回 true
     {
         PipeServer server(name, 200, 64);
-        std::atomic<bool> served{true};
+        std::atomic<bool> served{false};
         std::string server_error;
         std::atomic<int> handler_calls{0};
         std::thread worker([&]() {
@@ -1189,7 +1223,7 @@ TEST_CASE("real named pipe: connection I/O timeout aborts stalled clients while 
         REQUIRE(written == request.size());
         // 故意不读响应
         worker.join();
-        CHECK_FALSE(served.load());
+        CHECK(served.load());
         CHECK(handler_calls.load() == 1);
         CHECK(server_error.find("pipe I/O aborted") != std::string::npos);
         ::CloseHandle(pipe);
@@ -1215,6 +1249,87 @@ TEST_CASE("real named pipe: connection I/O timeout aborts stalled clients while 
         server.cancel();
         worker.join();
         CHECK_FALSE(served.load());
+    }
+}
+
+TEST_CASE("real named pipe: client disconnect keeps listening, stop signal exits") {
+    const auto name = unique_pipe_name();
+    EnvVarGuard orchestrator_guard(L"GTM_PIPE_AUTHORIZED_SID");
+    REQUIRE(::SetEnvironmentVariableW(L"GTM_PIPE_AUTHORIZED_SID", nullptr) != FALSE);
+
+    // 1) 现场缺陷 5: 客户端在读请求前关闭管道 -> serve_one 告警并返回 true,
+    //    服务继续监听并处理下一条请求, 不因单个客户端断开退出
+    {
+        PipeServer server(name);
+        std::atomic<int> rounds{0};
+        std::atomic<int> handler_calls{0};
+        std::atomic<bool> stopped{false};
+        std::string server_error;
+        std::mutex error_mutex;
+        std::thread worker([&]() {
+            while (!stopped.load()) {
+                if (!server.serve_one(
+                        [&](const gtm::Frame& frame) {
+                            handler_calls.fetch_add(1);
+                            return gtm::encode_frame(gtm::MessageType::Snapshot, frame.request_id,
+                                                     gtm::encode_snapshot({}));
+                        },
+                        [&](const std::string& message) {
+                            std::lock_guard<std::mutex> lock(error_mutex);
+                            server_error = message;
+                        },
+                        [&]() { return stopped.load(); })) {
+                    break;
+                }
+                rounds.fetch_add(1);
+            }
+        });
+        REQUIRE(wait_for_pipe(name));
+        HANDLE pipe = ::CreateFileW(name.c_str(), kTestClientPipeAccess, 0, nullptr,
+                                    OPEN_EXISTING, 0, nullptr);
+        REQUIRE(pipe != INVALID_HANDLE_VALUE);
+        ::CloseHandle(pipe);  // 客户端在读请求前断开
+        REQUIRE_MESSAGE(wait_for_pipe(name), "server stopped listening after client disconnect");
+        {
+            std::lock_guard<std::mutex> lock(error_mutex);
+            // 客户端立即断开时 ConnectNamedPipe 可能以 ERROR_NO_DATA(232) 完成,
+            // 连接阶段与请求 I/O 阶段都会产生合法的断开告警, 不对单一文案硬断言
+            const bool aborted = server_error.find("pipe connection aborted") != std::string::npos ||
+                                 server_error.find("pipe I/O aborted") != std::string::npos;
+            CHECK(aborted);
+        }
+        PipeClient client(name);
+        gtm::Snapshot actual;
+        std::string error;
+        CHECK(client.request_snapshot(actual, error));
+        CHECK(error.empty());
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (rounds.load() < 2 && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        CHECK(rounds.load() >= 2);
+        CHECK(handler_calls.load() == 1);
+        stopped.store(true);
+        server.cancel();
+        worker.join();
+    }
+
+    // 2) 服务停止信号仍令 serve_one 返回 false, 监听循环正常退出
+    {
+        PipeServer server(name);
+        std::atomic<bool> stop{false};
+        std::atomic<bool> served{true};
+        std::thread worker([&]() {
+            served.store(server.serve_one(nullptr, nullptr, [&]() { return stop.load(); }));
+        });
+        REQUIRE(wait_for_pipe(name));
+        HANDLE pipe = ::CreateFileW(name.c_str(), kTestClientPipeAccess, 0, nullptr,
+                                    OPEN_EXISTING, 0, nullptr);
+        REQUIRE(pipe != INVALID_HANDLE_VALUE);
+        stop.store(true);
+        worker.join();
+        CHECK_FALSE(served.load());
+        ::CloseHandle(pipe);
     }
 }
 

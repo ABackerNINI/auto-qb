@@ -1,0 +1,15 @@
+key: gtm-cpp-pipe-server-auth-hardening
+topic: gtm-cpp-pipe-server-auth-hardening
+plan: ''
+issues:
+- memory-bank/issues/26-12-29-2024-bug-gtm-cpp-pipe-server-auth-hardening.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-29 20:24
+events: []
+hold: ''
+checksum: d21424ebdc5b11909c205caaab566f5d001d8b1a92a86424e4577c1b6a7f6724

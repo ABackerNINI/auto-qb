@@ -169,12 +169,12 @@ bool verify_impersonated_token(HANDLE pipe, bool allow_orchestrator) {
     return authorized;
 }
 
-// 客户端 best-effort 辅助校验: 仅管道服务端能调用 ImpersonateNamedPipeClient;
-// 这里通过 GetNamedPipeServerProcessId 读取服务端进程令牌, 但 MSDN 要求该 API 的句柄
-// 必须由 CreateNamedPipe 创建(服务端句柄), 客户端句柄上的调用属未文档化行为, 因此
-// 不得把它当作唯一安全边界; 真正的防抢占边界是受保护 DACL + PIPE_REJECT_REMOTE_CLIENTS
-// + FILE_FLAG_FIRST_PIPE_INSTANCE。主令牌需复制为 SecurityIdentification 级别的
-// impersonation token 才能交给 CheckTokenMembership。
+// 仅用于单测注入的 best-effort 诊断: 通过 GetNamedPipeServerProcessId 读取服务端进程令牌。
+// MSDN 要求该 API 的句柄必须由 CreateNamedPipe 创建(服务端句柄), 客户端句柄上的调用属
+// 未文档化行为, 真机 LocalService 服务端下会误判, 因此生产路径绝不调用它, 其结果也永不
+// 作为拒绝理由; 真正的防抢占边界是受保护 DACL + PIPE_REJECT_REMOTE_CLIENTS
+// + FILE_FLAG_FIRST_PIPE_INSTANCE, 写操作边界是服务端 verify_impersonated_token。
+// 主令牌需复制为 SecurityIdentification 级别的 impersonation token 才能交给 CheckTokenMembership。
 bool verify_server_process_token(HANDLE pipe, const ServerTokenPredicate& predicate,
                                  const ServerTokenCheck& token_check) {
     DWORD server_pid = 0;
@@ -360,6 +360,7 @@ bool PipeServer::serve_one(FrameHandler handler, ErrorReporter on_error, StopPre
     OVERLAPPED connect_ov{};
     connect_ov.hEvent = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
     bool connected = false;
+    DWORD connect_error = 0;
     if (connect_ov.hEvent == nullptr) {
         if (on_error) {
             on_error(last_error_text("CreateEventW failed"));
@@ -379,9 +380,13 @@ bool PipeServer::serve_one(FrameHandler handler, ErrorReporter on_error, StopPre
                 if (wait == WAIT_OBJECT_0) {
                     DWORD transferred = 0;
                     connected = ::GetOverlappedResult(pipe, &connect_ov, &transferred, FALSE) != FALSE;
+                    if (!connected) {
+                        connect_error = ::GetLastError();
+                    }
                     break;
                 }
                 if (wait != WAIT_TIMEOUT) {
+                    connect_error = wait;
                     break;
                 }
                 if (should_stop_service()) {
@@ -390,13 +395,21 @@ bool PipeServer::serve_one(FrameHandler handler, ErrorReporter on_error, StopPre
                     break;
                 }
             }
+        } else {
+            connect_error = err;
         }
     }
     ::CloseHandle(connect_ov.hEvent);
     if (!connected) {
         ::DisconnectNamedPipe(pipe);
         ::CloseHandle(pipe);
-        return false;
+        if (should_stop_service()) {
+            return false;
+        }
+        if (on_error) {
+            on_error("pipe connection aborted, Win32=" + std::to_string(connect_error));
+        }
+        return true;
     }
 
     const std::uint64_t deadline = ::GetTickCount64() + connection_io_timeout_ms_;
@@ -452,13 +465,12 @@ bool PipeServer::serve_one(FrameHandler handler, ErrorReporter on_error, StopPre
     }
     ::DisconnectNamedPipe(pipe);
     ::CloseHandle(pipe);
-    if (fatal) {
-        if (on_error) {
-            on_error("pipe I/O aborted");
-        }
-        return false;
+    if (fatal && on_error) {
+        on_error("pipe I/O aborted");
     }
-    return true;
+    // 只有服务停止信号才结束监听循环; 客户端中途断开或单连接 I/O 中止仅告警,
+    // 继续监听下一次连接, 避免单个客户端异常断开杀掉整个采集服务。
+    return !should_stop_service();
 }
 
 PipeClient::PipeClient(std::wstring name, const bool verify_server_identity,
@@ -482,11 +494,11 @@ bool PipeClient::roundtrip(const MessageType type, const std::vector<std::uint8_
         error = last_error_text("CreateFileW failed");
         return false;
     }
-    if (verify_server_identity_ &&
-        !verify_server_process_token(pipe, server_token_predicate_, server_token_check_)) {
-        error = "pipe server identity verification failed (expected SYSTEM/LocalService/Administrators)";
-        ::CloseHandle(pipe);
-        return false;
+    // 生产路径不对客户端句柄调用未文档化的 GetNamedPipeServerProcessId:
+    // 主边界是受保护 DACL + PIPE_REJECT_REMOTE_CLIENTS + FILE_FLAG_FIRST_PIPE_INSTANCE。
+    // 仅在单测显式注入钩子时执行 best-effort 诊断, 且诊断结果永不作为拒绝理由。
+    if (verify_server_identity_ && (server_token_predicate_ || server_token_check_)) {
+        (void)verify_server_process_token(pipe, server_token_predicate_, server_token_check_);
     }
     const auto request = encode_frame(type, 1, payload);
     DWORD written = 0;

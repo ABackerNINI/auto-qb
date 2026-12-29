@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>采集管道服务端身份认证加固：专用服务 SID 与双向互认证 · bug · 计划外问题</title>
+<meta name="issue-slug" content="gtm-cpp-pipe-server-auth-hardening">
+<meta name="issue-stamp" content="26-12-29-2024">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="gtm-cpp-pipe-server-auth-hardening">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-29-2024-gtm-cpp-pipe-server-auth-hardening.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="采集管道服务端身份认证加固：专用服务 SID 与双向互认证">
+<meta name="issue-summary" content="生产路径移除未文档化 GetNamedPipeServerProcessId 硬拒后，缺少文档化的服务端身份确认；建议为采集服务设专用 SID 并增加挑战响应互认证">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>采集管道服务端身份认证加固：专用服务 SID 与双向互认证</h1>
+<p class="lede">生产路径移除未文档化 GetNamedPipeServerProcessId 硬拒后，缺少文档化的服务端身份确认；建议为采集服务设专用 SID 并增加挑战响应互认证</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-29-2024-bug-gtm-cpp-pipe-server-auth-hardening</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-29 20:24</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-29 真机 UAC 轮：管理员 PowerShell 执行新二进制（指纹 <code>3f2a0542…</code>）的 <code>collector.exe --dump</code> 首次报 <code>pipe server identity verification failed (expected SYSTEM/LocalService/Administrators)</code>。生产路径据此移除了客户端句柄上的未文档化 <code>GetNamedPipeServerProcessId</code> 硬拒绝（评审批 <code>14d0aa72b85f</code> r1）。随后安全面评审指出：移除后客户端缺少文档化的服务端身份确认，属架构级加固项，超出真机 UAC 轮范围，按范围守恒入池。</p>
+  <p>平台相关：仅 Windows 命名管道控制面；受保护 DACL、服务端 <code>verify_impersonated_token</code>、<code>PIPE_REJECT_REMOTE_CLIENTS</code>、<code>FILE_FLAG_FIRST_PIPE_INSTANCE</code> 四道边界在移除时均保持不变。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">评审原文与现场输出，取证 2026-12-29 20:07–20:16。</p>
+<pre><code># 现场 --dump（管理员 PowerShell，2026-12-29 20:07）
+error: snapshot request failed: pipe server identity verification failed (expected SYSTEM/LocalService/Administrators)
+
+# 评审批 14d0aa72b85f r1 · 安全面 F1 [minor] / relevance=相关（2026-12-29 20:15）
+生产路径彻底取消管道服务端身份认证，客户端会把 SetLanTable 内网表发给任何占用固定全局管道名的进程；
+受保护 DACL 仍向 SY/BA/LS 及服务自身 SID 授予含 FILE_CREATE_PIPE_INSTANCE 的 0x12019f，
+任一 LS 或同账号进程先建同名管道即可接收内网表并回伪造快照，四道边界不能替代服务端身份确认。
+</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>同机存在以 SYSTEM / LocalService / Administrators 或 orchestrator 同账号运行的进程，先于采集服务占用固定全局管道名 <code>\\.\pipe\global-traffic-monitor-cpp-collector</code>（<code>FILE_FLAG_FIRST_PIPE_INSTANCE</code> 使合法服务随后无法创建实例）。</td></tr>
+    <tr><td>影响范围</td><td><code>SetLanTable</code> 内网表下发与 <code>RequestSnapshot</code> 快照读取；伪造快照可污染 auto-qb 的 wan/lan 分桶与限速曲线。</td></tr>
+    <tr><td>严重度</td><td>高（需同机特权或同账号进程先抢占管道；非远程攻击面）。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>tools/global-traffic-monitor-cpp/src/collector/pipe_server.cpp:500</code>（取证 2026-12-29 20:16）· <code>PipeClient::roundtrip</code> · grep <code>verify_server_identity_</code>、<code>server_token_predicate_</code></li>
+    <li><code>tools/global-traffic-monitor-cpp/src/collector/pipe_server.cpp:92-110</code>（取证 2026-12-29 20:16）· <code>authorized_sddl</code> / <code>kServerPipeRights</code> / <code>kClientPipeRights</code> · grep <code>0x12019f</code></li>
+    <li><code>tools/global-traffic-monitor-cpp/src/collector/pipe_server.cpp:150-170</code>（取证 2026-12-29 20:16）· <code>verify_impersonated_token</code>（服务端写操作令牌校验）· grep <code>ImpersonateNamedPipeClient</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查（已排除：<code>GetNamedPipeServerProcessId</code> 在客户端句柄上的未文档化调用不能作为身份边界；受保护 DACL + 服务端模拟令牌 + <code>PIPE_REJECT_REMOTE_CLIENTS</code> + <code>FILE_FLAG_FIRST_PIPE_INSTANCE</code> 只约束访问与首实例占用，不确认对端确为预期采集服务进程）</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <ol>
+    <li>为采集服务设专用服务 SID，把含 <code>FILE_CREATE_PIPE_INSTANCE</code> 的 <code>0x12019f</code> 仅授该 SID 与 SYSTEM/BA，其余主体（含 orchestrator）仅授 <code>0x12008b</code>；牺牲 LocalService 默认账户或需额外服务 SID 安装逻辑。</li>
+    <li>在管道帧协议增加文档化的挑战响应互认证（双方各以受保护令牌/密钥材料证明身份），替代未文档化 PID 查询；需升 <code>kPipeProtocolVersion</code> 并同步 orchestrator。</li>
+  </ol>
+  <p>代价：涉及服务账户/安装 SDDL 与管道协议版本升级，属独立设计任务，不在真机 UAC 轮内实施。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-29 20:24 — 入池，状态 <strong>Open</strong>（计划外，未修；安全面评审 F1，严重度高，范围守恒入池）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="hint">认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="hint">修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-29-2024-bug-gtm-cpp-pipe-server-auth-hardening.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
