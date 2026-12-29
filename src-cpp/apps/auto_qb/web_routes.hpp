@@ -1,13 +1,18 @@
 #pragma once
 
+#include <atomic>
+#include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <regex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -27,6 +32,12 @@ class SyncPipeline;
 }
 namespace auto_qb::write_actions {
 class WriteActions;
+}
+namespace auto_qb::ops {
+class OpsModule;
+}
+namespace auto_qb::grouping {
+class GroupingModule;
 }
 namespace auto_qb::webui {
 class WebuiModule;
@@ -59,6 +70,8 @@ struct WebRouteDeps {
     torrent_store::TorrentStore* store = nullptr;
     sync_pipeline::SyncPipeline* sync = nullptr;
     write_actions::WriteActions* writes = nullptr;
+    ops::OpsModule* ops = nullptr;
+    grouping::GroupingModule* grouping = nullptr;
     webui::WebuiModule* web = nullptr;
     WebCommandProcessor* processor = nullptr;
     // Wakes the main loop so drain_web_commands runs immediately.  Empty in
@@ -66,6 +79,7 @@ struct WebRouteDeps {
     // command_bridge_unavailable instead of waiting for a 504 timeout.
     std::function<void()> runtime_post;
     std::shared_ptr<const contracts::ConfigView> config;
+    std::shared_ptr<std::atomic<std::shared_ptr<const contracts::ConfigView>>> live_config;
     std::shared_ptr<WebRouteCache> cache = std::make_shared<WebRouteCache>();
     std::function<double()> monotonic_now;
     std::chrono::milliseconds command_timeout{3000};
@@ -125,5 +139,90 @@ std::string mask_tracker_url(const std::string& url);
 std::string content_disposition(const std::string& filename,
                                 const std::string& fallback,
                                 const std::string& ext);
+
+contracts::TorrentRef require_torrent_param(
+    const contracts::HttpRequest& request,
+    const WebRouteDeps& deps,
+    std::string& hash,
+    contracts::HttpResponse& error);
+
+inline contracts::WebJson parse_body(const std::string& raw) {
+    if (raw.empty()) return contracts::WebJson::object();
+    try {
+        contracts::WebJson body = contracts::WebJson::parse(raw);
+        return body.is_object() ? std::move(body) : contracts::WebJson(nullptr);
+    } catch (const std::exception&) {
+        return contracts::WebJson(nullptr);
+    }
+}
+
+inline std::optional<std::int64_t> int_param(const contracts::WebJson& body, const char* key) {
+    if (!body.contains(key) || body.at(key).is_null()) return 0;
+    const auto& v = body.at(key);
+    if (v.is_boolean()) return std::nullopt;
+    if (v.is_number_integer()) return v.get<std::int64_t>();
+    if (v.is_number_unsigned()) {
+        const auto u = v.get<std::uint64_t>();
+        return u > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())
+                   ? std::nullopt : std::optional<std::int64_t>(static_cast<std::int64_t>(u));
+    }
+    if (v.is_number_float()) {
+        const double d = v.get<double>();
+        return !std::isfinite(d) || d < -9223372036854775808.0 || d >= 9223372036854775808.0
+                   ? std::nullopt : std::optional<std::int64_t>(static_cast<std::int64_t>(d));
+    }
+    if (!v.is_string()) return std::nullopt;
+    const std::string s = v.get<std::string>();
+    std::size_t first = 0, last = s.size();
+    while (first < last && std::isspace(static_cast<unsigned char>(s[first]))) ++first;
+    while (last > first && std::isspace(static_cast<unsigned char>(s[last - 1]))) --last;
+    if (first == last) return std::nullopt;
+    try {
+        std::size_t pos = 0;
+        const long long parsed = std::stoll(s.substr(first, last - first), &pos, 10);
+        return pos == last - first ? std::optional<std::int64_t>(static_cast<std::int64_t>(parsed))
+                                   : std::nullopt;
+    } catch (const std::exception&) { return std::nullopt; }
+}
+
+inline std::optional<double> float_param(const contracts::WebJson& body, const char* key) {
+    if (!body.contains(key) || body.at(key).is_null() || body.at(key).is_boolean()) return std::nullopt;
+    const auto& v = body.at(key);
+    if (v.is_number()) {
+        const double d = v.get<double>();
+        return std::isfinite(d) ? std::optional<double>(d) : std::nullopt;
+    }
+    if (!v.is_string()) return std::nullopt;
+    const std::string s = v.get<std::string>();
+    std::size_t first = 0, last = s.size();
+    while (first < last && std::isspace(static_cast<unsigned char>(s[first]))) ++first;
+    while (last > first && std::isspace(static_cast<unsigned char>(s[last - 1]))) --last;
+    if (first == last) return std::nullopt;
+    try {
+        std::size_t pos = 0;
+        const double d = std::stod(s.substr(first, last - first), &pos);
+        return pos == last - first && std::isfinite(d) ? std::optional<double>(d) : std::nullopt;
+    } catch (const std::exception&) { return std::nullopt; }
+}
+
+inline WebCommandProcessResult domain_validation_error(const std::string& detail,
+                                                       const std::string& code) {
+    WebCommandProcessResult outcome;
+    outcome.http_status = 400; outcome.error_code = code; outcome.error = detail;
+    outcome.result = {{"detail", detail}, {"http_status", 400},
+                      {"error_code", code}, {"code", code}};
+    return outcome;
+}
+
+// S4 torrent_cmds.py routes and command executor.
+void register_torrent_cmds_routes(WebRouteDispatcher& dispatcher);
+WebCommandProcessResult execute_torrent_cmds_command(
+    const contracts::WebCommand& command, const WebRouteDeps& deps);
+const std::set<std::string>& torrent_cmds_command_names();
+bool is_active_download_state(const std::string& state);
+std::vector<std::string> snapshot_group_members(
+    const contracts::Snapshot& snapshot, const std::string& hash);
+bool same_group_mapping(const contracts::Snapshot& snapshot,
+                        const std::string& lhs, const std::string& rhs);
 
 }  // namespace auto_qb::app
