@@ -276,4 +276,10 @@ WebCommandProcessResult execute_torrent_bulk_command(
     const contracts::WebCommand& command, const WebRouteDeps& deps);
 const std::set<std::string>& torrent_bulk_command_names();
 
+// S6 fs.py / keys.py / sites.py / config.py / relocate_chain.py routes.
+void register_misc_routes(WebRouteDispatcher& dispatcher);
+WebCommandProcessResult execute_misc_command(
+    const contracts::WebCommand& command, const WebRouteDeps& deps);
+const std::set<std::string>& misc_command_names();
+
 }  // namespace auto_qb::app

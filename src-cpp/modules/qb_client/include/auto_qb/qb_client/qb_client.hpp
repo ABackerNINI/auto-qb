@@ -62,6 +62,7 @@ public:
     // Raw pass-through reads for detail drawer subresources (no typed loss).
     contracts::WebJson torrents_files_json(const contracts::TorrentId& id);
     contracts::WebJson torrents_trackers_json(const contracts::TorrentId& id);
+    contracts::WebJson app_preferences_json();
     contracts::WebJson sync_torrent_peers(const contracts::TorrentId& id);
     std::map<std::string, std::string> categories();
     std::optional<int> speed_limits_mode();
