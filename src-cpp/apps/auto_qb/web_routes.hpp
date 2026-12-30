@@ -89,6 +89,11 @@ struct WebRouteDeps {
     std::shared_ptr<WebRouteCache> cache = std::make_shared<WebRouteCache>();
     std::function<double()> monotonic_now;
     std::chrono::milliseconds command_timeout{3000};
+    // Optional bridge to the external gtm tool control plane; empty in C++-only
+    // builds so proxy routes degrade honestly (501/502) instead of faking success.
+    std::function<contracts::HttpResponse(const std::string& method,
+                                          const std::string& path,
+                                          const contracts::WebJson& payload)> tool_call;
 };
 
 using WebRouteHandler = std::function<contracts::HttpResponse(
@@ -295,5 +300,17 @@ void register_hr_backup_routes(WebRouteDispatcher& dispatcher);
 WebCommandProcessResult execute_hr_backup_command(
     const contracts::WebCommand& command, const WebRouteDeps& deps);
 const std::set<std::string>& hr_backup_command_names();
+
+// S8a traffic_monitor.py routes and command executor.
+void register_traffic_monitor_routes(WebRouteDispatcher& dispatcher);
+WebCommandProcessResult execute_traffic_monitor_command(
+    const contracts::WebCommand& command, const WebRouteDeps& deps);
+const std::set<std::string>& traffic_monitor_command_names();
+
+// Composition-root wiring used by run_app(); also exercised by route tests so
+// command whitelist, domain dispatch and route registration cannot drift.
+void wire_web_extension_routes(WebCommandProcessor& processor,
+                               WebRouteDispatcher& dispatcher,
+                               const WebRouteDeps& deps);
 
 }  // namespace auto_qb::app

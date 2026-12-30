@@ -122,6 +122,10 @@ auto_qb_add_test(test_web_routes_hr_backup unit/test_web_routes_hr_backup.cpp)
 target_link_libraries(test_web_routes_hr_backup PRIVATE auto_qb_app)
 add_test(NAME web_routes_hr_backup COMMAND test_web_routes_hr_backup)
 
+auto_qb_add_test(test_web_routes_traffic_monitor unit/test_web_routes_traffic_monitor.cpp)
+target_link_libraries(test_web_routes_traffic_monitor PRIVATE auto_qb_app)
+add_test(NAME web_routes_traffic_monitor COMMAND test_web_routes_traffic_monitor)
+
 auto_qb_add_test(test_runtime unit/test_runtime.cpp)
 add_test(NAME runtime COMMAND test_runtime)
 

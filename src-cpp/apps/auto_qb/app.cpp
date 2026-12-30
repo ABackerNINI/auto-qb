@@ -1146,7 +1146,8 @@ WebCommandProcessResult WebCommandProcessor::process(
              torrent_cmds_command_names().count(command.type) ||
              torrent_bulk_command_names().count(command.type) ||
              misc_command_names().count(command.type) ||
-             hr_backup_command_names().count(command.type))) {
+             hr_backup_command_names().count(command.type) ||
+             traffic_monitor_command_names().count(command.type))) {
             return domain_handler_(command);
         }
         throw ConfigCommandError(
@@ -1731,6 +1732,37 @@ contracts::WebJson apply_live_alt_speed(contracts::WebJson speed,
     return speed;
 }
 
+void wire_web_extension_routes(WebCommandProcessor& processor,
+                               WebRouteDispatcher& dispatcher,
+                               const WebRouteDeps& deps) {
+    processor.set_domain_command_handler(
+        [&deps](const contracts::WebCommand& command) {
+            if (torrent_cmds_command_names().count(command.type))
+                return execute_torrent_cmds_command(command, deps);
+            if (torrent_bulk_command_names().count(command.type))
+                return execute_torrent_bulk_command(command, deps);
+            if (misc_command_names().count(command.type))
+                return execute_misc_command(command, deps);
+            if (hr_backup_command_names().count(command.type))
+                return execute_hr_backup_command(command, deps);
+            if (traffic_monitor_command_names().count(command.type))
+                return execute_traffic_monitor_command(command, deps);
+            return execute_webui_domain_command(command, deps);
+        });
+    register_torrent_detail_routes(dispatcher);
+    register_torrent_cmds_routes(dispatcher);
+    register_torrent_bulk_routes(dispatcher);
+    register_misc_routes(dispatcher);
+    register_hr_backup_routes(dispatcher);
+    register_traffic_monitor_routes(dispatcher);
+    if (deps.web) {
+        deps.web->set_extension_handler(
+            [&dispatcher](const contracts::HttpRequest& request) {
+                return dispatcher.handle(request);
+            });
+    }
+}
+
 int run_app(int argc, char** argv) {
     if (has_version_flag(argc, argv)) {
         std::cout << "auto-qb " << kVersion << "\n";
@@ -2069,28 +2101,8 @@ int run_app(int argc, char** argv) {
                 });
             };
         }
-        command_processor.set_domain_command_handler(
-            [&route_deps](const contracts::WebCommand& command) {
-                if (torrent_cmds_command_names().count(command.type))
-                    return execute_torrent_cmds_command(command, route_deps);
-                if (torrent_bulk_command_names().count(command.type))
-                    return execute_torrent_bulk_command(command, route_deps);
-                if (misc_command_names().count(command.type))
-                    return execute_misc_command(command, route_deps);
-                if (hr_backup_command_names().count(command.type))
-                    return execute_hr_backup_command(command, route_deps);
-                return execute_webui_domain_command(command, route_deps);
-            });
         WebRouteDispatcher route_dispatcher(route_deps);
-        register_torrent_detail_routes(route_dispatcher);
-        register_torrent_cmds_routes(route_dispatcher);
-        register_torrent_bulk_routes(route_dispatcher);
-        register_misc_routes(route_dispatcher);
-        register_hr_backup_routes(route_dispatcher);
-        web->set_extension_handler(
-            [&route_dispatcher](const contracts::HttpRequest& request) {
-                return route_dispatcher.handle(request);
-            });
+        wire_web_extension_routes(command_processor, route_dispatcher, route_deps);
         command_processor.set_config_updated_callback(
             [&web, &loaded, &web_read_model, &route_deps](
                 const std::shared_ptr<const contracts::ConfigView>& updated) {

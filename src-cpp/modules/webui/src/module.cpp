@@ -1179,22 +1179,29 @@ void WebuiModule::register_routes() {
     add_api_route("PUT", "/api/traffic/monitor/config",
                        [this](const contracts::HttpRequest& request) {
                            if (!request.body.empty()) {
+                               Json body;
                                try {
-                                   const auto body = Json::parse(request.body);
-                                   if (!body.is_object() ||
-                                       !body.contains("config") ||
-                                       !body.at("config").is_object()) {
-                                       return json_response(
-                                           400,
-                                           error_body(
-                                               "config 必须是对象(工具配置全量载荷)",
-                                               "invalid_traffic_config"));
-                                   }
+                                   body = Json::parse(request.body);
                                } catch (...) {
                                    return json_response(
                                        400,
                                        error_body("请求体必须是合法 JSON 对象",
                                                   "invalid_json"));
+                               }
+                               if (body.is_null()) body = Json::object();
+                               if (!body.is_object()) {
+                                   return json_response(
+                                       422,
+                                       error_body("请求体必须是 JSON 对象",
+                                                  "invalid_body"));
+                               }
+                               if (!body.contains("config") ||
+                                   !body.at("config").is_object()) {
+                                   return json_response(
+                                       400,
+                                       error_body(
+                                           "config 必须是对象(工具配置全量载荷)",
+                                           "invalid_traffic_config"));
                                }
                            }
                            return handle_extension_route(
@@ -1213,11 +1220,25 @@ void WebuiModule::register_routes() {
                                    400, error_body("请求体必须是合法 JSON 对象",
                                                    "invalid_json"));
                            }
-                           if (!body.is_object() ||
-                               !body.contains("action") ||
-                               !body.at("action").is_string() ||
-                               (body.at("action").get<std::string>() != "install" &&
-                                body.at("action").get<std::string>() != "uninstall")) {
+                           if (body.is_null()) body = Json::object();
+                           if (!body.is_object()) {
+                               return json_response(
+                                   422,
+                                   error_body("请求体必须是 JSON 对象",
+                                              "invalid_body"));
+                           }
+                           std::string action;
+                           if (body.contains("action") &&
+                               body.at("action").is_string()) {
+                               action = body.at("action").get<std::string>();
+                               action.erase(action.begin(),
+                                            std::find_if_not(action.begin(), action.end(),
+                                                [](unsigned char c) { return std::isspace(c); }));
+                               action.erase(std::find_if_not(action.rbegin(), action.rend(),
+                                                [](unsigned char c) { return std::isspace(c); }).base(),
+                                            action.end());
+                           }
+                           if (action != "install" && action != "uninstall") {
                                return json_response(
                                    400,
                                    error_body("action 必须是 install 或 uninstall",
@@ -1248,18 +1269,33 @@ void WebuiModule::register_routes() {
     }
     add_api_route("POST", "/api/traffic/monitor/notify",
                        [this](const contracts::HttpRequest& request) {
+                           const auto first = request.body.find_first_not_of(" \t\r\n");
+                           if (first == std::string::npos) {
+                               return json_response(
+                                   400, error_body("事件体必须是 JSON 对象",
+                                                   "invalid_traffic_event"));
+                           }
+                           const auto last = request.body.find_last_not_of(" \t\r\n");
+                           if (request.body.compare(first, last - first + 1, "null") == 0) {
+                               return json_response(
+                                   400, error_body("事件体必须是 JSON 对象",
+                                                   "invalid_traffic_event"));
+                           }
                            Json event;
                            try {
                                event = Json::parse(request.body);
                            } catch (...) {
                                return json_response(
-                                   400, error_body("事件体必须是 JSON 对象",
+                                   400, error_body("请求体必须是合法 JSON 对象",
                                                    "invalid_json"));
                            }
                            if (!event.is_object()) {
                                return json_response(
-                                   400, error_body("事件体必须是 JSON 对象",
-                                                   "invalid_traffic_event"));
+                                   422, error_body("请求体必须是 JSON 对象",
+                                                   "invalid_body"));
+                           }
+                           if (options_.extension_handler) {
+                               return options_.extension_handler(request);
                            }
                            std::vector<std::string> errors;
                            const auto nonnegative_int =
@@ -3554,7 +3590,8 @@ contracts::HttpResponse WebuiModule::handle_errlog(
 }
 
 contracts::HttpResponse WebuiModule::handle_traffic_status(
-    const contracts::HttpRequest&) {
+    const contracts::HttpRequest& request) {
+    if (options_.extension_handler) return options_.extension_handler(request);
     const bool global_provider =
         options_.traffic_source_provider == "global_traffic_monitor";
     const bool enabled = options_.traffic_source_enabled && global_provider;
