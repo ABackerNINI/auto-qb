@@ -9,6 +9,8 @@
 #include <nlohmann/json.hpp>
 #include <utility>
 
+#include "auto_qb/platform/logging.hpp"
+
 namespace auto_qb::transfer {
 
 using Json = nlohmann::ordered_json;
@@ -379,6 +381,32 @@ std::optional<TransferTargetView> TransferModule::resolve_target(
     }
     if (error) *error = "转移目标不存在: " + wanted;
     return std::nullopt;
+}
+
+std::pair<bool, std::string> TransferModule::probe_target(const std::string& name) {
+    std::string target_error;
+    auto target = resolve_target(name, false, &target_error);
+    if (!target) return {false, target_error};
+
+    TransferResult adapter_result;
+    auto adapter = create_adapter(*target, adapter_result);
+    if (!adapter) {
+        // Keep the raw adapter reason out of the HTTP body; record it on the
+        // error/log trail only and return a normalized, non-leaky reason.
+        platform::log_error(std::string("transfer probe adapter create failed: ") +
+                            adapter_result.reason);
+        return {false, "目标下载器适配器创建失败，请检查目标配置或连接"};
+    }
+    try {
+        const std::string info = adapter->test_connection();
+        return {true, info};
+    } catch (const TransferAdapterError& e) {
+        platform::log_error(std::string("transfer probe adapter error: ") + e.what());
+        return {false, "目标连接失败，请检查目标地址与凭证"};
+    } catch (const std::exception& e) {
+        platform::log_error(std::string("transfer probe exception: ") + e.what());
+        return {false, "目标连接失败，请检查目标地址与凭证"};
+    }
 }
 
 std::vector<TransferCandidate> TransferModule::discover_candidates(

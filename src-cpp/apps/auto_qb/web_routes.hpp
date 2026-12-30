@@ -19,6 +19,7 @@
 #include "app.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/http_types.hpp"
+#include "auto_qb/contracts/web_http_port.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
 
 namespace auto_qb::qb_client {
@@ -44,6 +45,9 @@ class WebuiModule;
 }
 namespace auto_qb::hr {
 class HrModule;
+}
+namespace auto_qb::transfer {
+class TransferModule;
 }
 
 namespace auto_qb::app {
@@ -77,6 +81,7 @@ struct WebRouteDeps {
     grouping::GroupingModule* grouping = nullptr;
     webui::WebuiModule* web = nullptr;
     hr::HrModule* hr = nullptr;
+    transfer::TransferModule* transfer = nullptr;
     WebCommandProcessor* processor = nullptr;
     std::string config_path;
     std::string backup_dir;
@@ -306,6 +311,18 @@ void register_traffic_monitor_routes(WebRouteDispatcher& dispatcher);
 WebCommandProcessResult execute_traffic_monitor_command(
     const contracts::WebCommand& command, const WebRouteDeps& deps);
 const std::set<std::string>& traffic_monitor_command_names();
+
+// S8b transfer.py routes and command executor.
+void register_transfer_routes(WebRouteDispatcher& dispatcher);
+WebCommandProcessResult execute_transfer_command(
+    const contracts::WebCommand& command, const WebRouteDeps& deps);
+const std::set<std::string>& transfer_command_names();
+
+// S8b traffic qb SSE stream: pre-stream scope guard (400/404) and the stream
+// handler itself.  The SSE route is independent of the synchronous write bridge
+// and the write whitelist; it polls the existing snapshot and stops on disconnect.
+contracts::WebHttpAuthGuard make_traffic_stream_scope_guard(const WebRouteDeps& deps);
+contracts::WebSseHandler make_traffic_stream_sse_handler(const WebRouteDeps& deps);
 
 // Composition-root wiring used by run_app(); also exercised by route tests so
 // command whitelist, domain dispatch and route registration cannot drift.
