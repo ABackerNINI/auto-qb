@@ -11,22 +11,6 @@
       "ref": "issue 1039; ACCEPTANCE §3.2"
     },
     {
-      "id": "B4",
-      "route": "categories",
-      "kind": "missing-cpp",
-      "path": "categories.*.savePath",
-      "reason": "Python 版 bug，不改：Python 透传 qB 原始驼峰 savePath，未归一蛇形；C++ 归一 save_path 与共享前端契约正确。已入池 memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html",
-      "ref": "issue 1039; ACCEPTANCE §3.2; memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html"
-    },
-    {
-      "id": "B4",
-      "route": "categories",
-      "kind": "extra-cpp",
-      "path": "categories.*.save_path",
-      "reason": "Python 版 bug，不改：Python 透传 qB 原始驼峰 savePath，未归一蛇形；C++ 归一 save_path 与共享前端契约正确。已入池 memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html",
-      "ref": "issue 1039; ACCEPTANCE §3.2; memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html"
-    },
-    {
       "id": "B6",
       "route": ["state_all", "state_view_group", "state_view_torrent", "state_view_show"],
       "kind": "value",

@@ -11,7 +11,7 @@
 - test_add_torrent_receipt_and_optional_flags: 添加回执两形态(API>=2.14.0 的 JSON 元数据 / 旧文本 "Ok.")判受理 + 两个 optional 选项(停止位 is_stopped / 自动管理 use_auto_torrent_management)恒显式下发(省略会吃 qB 会话/全局默认) + 成功走 INFO(改前 WARNING 会直推桌面弹窗) + 三态回执(全受理 ok / 部分受理 warn / 全拒 error, 2026-10-18「部分失败时窗口不消失」报障)
 - test_api_export_endpoint: /api/torrents/{hash}/export 字节流与 disposition(404/503); 非 ASCII 种子名走 filename*(回归: 头 latin-1 编码崩)
 - test_content_disposition_encoding: content_disposition 头值纯 ASCII + filename* 百分号编码 + 清洗/回退
-- test_api_category_tag_list_endpoints: GET /api/categories 与 /api/tags 列表端点(store 缓存数据源)
+- test_api_category_tag_list_endpoints: GET /api/categories 归一蛇形 save_path(savePath/save_path 两键兼容, 缺键给null)+ /api/tags 列表端点(store 缓存数据源)
 - test_api_tags_exclude_auto: /api/tags?exclude_auto=1 剔除程序自动维护标签(站点/HR 精确集 + 集数模板形状; 事件标记保留, 不带参全量)
 - test_api_log_endpoint: /api/log tail 与 level 过滤(未配置空)
 - test_api_log_level_filter_follows_config_format: 等级过滤按 config.logging.format 定位等级名(生产格式无方括号, 按字面量 `[WARNING` 捞会恒空 —— 2026-09-25 真机 bug)
@@ -498,16 +498,44 @@ def test_content_disposition_encoding():
 
 
 def test_api_category_tag_list_endpoints(web_env):
-    """GET /api/categories 与 /api/tags 列表端点: 透出 store 缓存(管理对话框数据源)"""
+    """GET /api/categories 与 /api/tags 列表端点: 分类归一蛇形 save_path(issue 26-12-30-1949), 标签透出 store 缓存"""
     mgr, client = web_env
     mgr.api = SimpleNamespace(
-        torrents_categories=lambda: {"mv": {
-            "save_path": "R:/mv"
-        }},
+        torrents_categories=lambda: {
+            "mv": {
+                "name": "mv",
+                "savePath": "R:/mv",
+                "downloadPath": "",
+                "isAutoTmmEnabled": True
+            },
+            "tv": {
+                "savePath": ""
+            },
+            "snake": {
+                "save_path": "R:/snake"
+            },
+            "noPath": {},
+        },
         torrents_tags=lambda: ["4K", "HDR"],
     )
     auth = {"Authorization": f"Bearer {mgr.web.token}"}
-    assert client.get("/api/categories", headers=auth).json() == {"categories": {"mv": {"save_path": "R:/mv"}}}
+    assert client.get("/api/categories", headers=auth).json() == {
+        "categories":
+            {
+                "mv": {
+                    "save_path": "R:/mv"
+                },
+                "tv": {
+                    "save_path": ""
+                },
+                "snake": {
+                    "save_path": "R:/snake"
+                },
+                "noPath": {
+                    "save_path": None
+                },
+            }
+    }
     assert client.get("/api/tags", headers=auth).json() == {"tags": ["4K", "HDR"]}
 
 

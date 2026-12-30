@@ -3,13 +3,28 @@ topic: webui-categories-raw-savepath-field
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 19:49
-events: []
+  state: done
+  evidence: Python /api/categories 归一 save_path 投影(缺键 null) + 单测 test_web_admin 24 passed + allowlist B4 两条删除 + parity categories 差异 4 条归零无新增
+  updated: 2026-12-31 06:16
+events:
+- time: 2026-12-31 06:16
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 06:17
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复 B4: Python /api/categories 归一 save_path 投影(缺键 null), 单测改驼峰 mock, allowlist 删两条, parity categories 差异归零(101→97 findings, 剩余 51 条为本改动前既有)'
+- time: 2026-12-31 06:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1: F1 torrent_detail.py:31 minor(相关) Python 只认驼峰 savePath 与 C++ 两键兼容不对齐 → 修: 兼容 savePath/save_path 并补蛇形用例; 引文通过; 单测绿; 评审 0 blocker 修 1 入池 0 检 1/1; 自查闭合 47 行; trailer: Review: 代码配置 · 94 行 · blocker 0 · 修 1 · 入池 0 · 检 1/1 · 基 141fc7b147c2 · 派发 1 · 轮 1 · 自查 47 行 · 落后 不可核实'
 hold: ''
-checksum: 85fa31bad8e4aa15767635de9915632aaf86fbf1f67dfe8431af91a81b3088a2
+checksum: 1c2ca754ace7a00c96360a9c8ac080392cf62c479baf352d56fafb51eb48a8df

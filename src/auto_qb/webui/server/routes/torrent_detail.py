@@ -19,6 +19,24 @@ from ..context import WebContext
 logger = logging.getLogger("auto_qb.web")  # noqa: F401  (speed/mode 读失败 DEBUG 记录)
 
 
+def _normalize_categories(raw: dict) -> dict:
+    """qB 分类定义归一为 WebUI 契约投影: name -> {"save_path": str | None}.
+
+    qB 上游键名为驼峰 savePath(同仓 C++ qb_client 两端兼容 savePath/save_path), 共享前端
+    (与 C++ category_definitions 同契约)读蛇形 save_path; 这里统一归一, 且只透出 save_path
+    一项(其余 qB 字段前端零消费, C++ 也不出)。缺两键给 null(对齐 C++ 未知路径语义),
+    显式空串保留 ""。
+    """
+    out = {}
+    for name, meta in (raw or {}).items():
+        if isinstance(meta, dict):
+            path = meta["savePath"] if "savePath" in meta else meta.get("save_path")
+        else:
+            path = None
+        out[name] = {"save_path": None if path is None else str(path)}
+    return out
+
+
 def build_router(ctx: WebContext) -> APIRouter:
     manager = ctx.manager
     _cached_read = ctx.cached_read
@@ -139,9 +157,11 @@ def build_router(ctx: WebContext) -> APIRouter:
 
     @router.get("/api/categories")
     def api_categories_list():
-        """全部分类(name -> {save_path,...}, 读 store 缓存; 首次访问可能触发一次 qB 拉取)"""
+        """全部分类(name -> {save_path}, 读 store 缓存; 首次访问可能触发一次 qB 拉取)"""
         manager.web.touch()
-        return {"categories": _cached_read("categories", lambda: manager.api.torrents_categories())}
+        return {
+            "categories": _cached_read("categories", lambda: _normalize_categories(manager.api.torrents_categories()))
+        }
 
     @router.get("/api/tags")
     def api_tags_list(exclude_auto: bool = False):

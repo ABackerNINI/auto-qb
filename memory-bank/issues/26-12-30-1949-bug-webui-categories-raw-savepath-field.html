@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1949-webui-categories-raw-savepath-field.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="Python /api/categories 透传 qB 原始 savePath 键，与前端读取 save_path 不一致">
 <meta name="issue-summary" content="B4 分类：Python 版 bug。共享前端分类管理读取 cats[name].save_path，C++ 已归一蛇形正确；Python 透传 qB 原始 savePath 导致分类路径显示为空">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1949-bug-webui-categories-raw-savepath-field</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 19:49</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
@@ -173,11 +173,13 @@ categories[name] = {{"save_path",
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 19:49 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>待认领后按上述锚点复验，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-31 06:16 已消失 —— <code>webui_snapshot_fixtures.py --mode parity</code> 改动前后差分：<code>categories</code> 4 条 B4 finding（Movies/TV × savePath/save_path）全部消失，零新增；仓库既有 51 条 unexempted（traffic/speed_mode 等）在改动前基线同样存在，与本次无关。</p>
   <h3>修复后补充</h3>
-  <p>修完时回填实际修法、验证方式与测试结果；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法（与建议一致，未改道；评审 F1 加固后兼容两键）：<code>src/auto_qb/webui/server/routes/torrent_detail.py</code> 新增 <code>_normalize_categories</code>，<code>GET /api/categories</code> 透出前归一为 <code>name -&gt; {"save_path": str | None}</code> 投影（<code>savePath</code>→<code>save_path</code>，同时兼容蛇形 <code>save_path</code> 键对齐同仓 C++ qb_client 两端兼容口径；缺两键给 null 对齐 C++ 未知路径语义，显式空串保留 <code>""</code>；其余 qB 键 <code>downloadPath</code>/<code>isAutoTmmEnabled</code> 前端零消费、C++ 也不出，定口径为不对外透出，与 C++ <code>category_definitions</code> 同契约）。</p>
+  <p>验证方式：① <code>tests/unit/test_web_admin.py::test_api_category_tag_list_endpoints</code> 改为驼峰 <code>savePath</code> mock 并覆盖空串/缺键/蛇形键，全文件 24 passed；② 从 <code>src-cpp/tools/webui_parity_allowlist.json</code> 删除 B4 两条豁免；③ <code>webui_snapshot_fixtures.py --mode parity</code> 对比改动前后 101→97 findings，仅上述 4 条 categories 差异消失；剩余 51 条 unexempted 为本改动前同样存在的既有差异。</p>
 </section>
 
 <footer>
