@@ -19,7 +19,7 @@
 | S5 | `4fb0072d4` | torrent_cmds 其余 10 条 + groups 写 4 条 |
 | S6 | `912c27442` | relocate_chain 3 + fs 4 + keys 2 + sites/missing 1 + expr/eval 1 |
 | S7 | `147c8ef68` | hr 5 + backup 2 |
-| S8a | 见 `git log -1`（本文件所在提交） | traffic_monitor 9 条路由（+ r2 安全面 1 条 minor 修补） |
+| S8a | `678955049` | traffic_monitor 9 条路由（+ r2 安全面 1 条 minor 修补）与交接文档 |
 
 > S8a 特殊说明：因额度中断，**未跑完整 `commands run cpp.verify`**，只做了增量 `commands run cpp.build`（11 目标全链链接通过）与 `test_web_routes_traffic_monitor.exe`（`[PASS]`）。评审闭环按用户指示用原始 git 提交跳过：r1 的 14 条发现（1 major F9/F10 在测试面 + minor）已全修，r2 安全面 1 条 minor（dat 路径符号链接/Windows 尾随点空格逃逸）已在提交前修掉；r2 正确性面与测试缺口面**未跑**。交接方请补跑 `commands run cpp.verify` 确认全绿。
 
