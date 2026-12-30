@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>traffic-store-seam 单独跑 2 失败：同 seq 静默拍重复建图、回场首拍建图 2 次 · test · 计划外问题</title>
+<meta name="issue-slug" content="webui-traffic-store-seam-silent-beat-duplicate-build">
+<meta name="issue-stamp" content="26-12-30-1200">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="webui-traffic-store-seam-e2e-fail">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-30-1200-webui-traffic-store-seam-silent-beat-duplicate-build.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="traffic-store-seam 单独跑 2 失败：同 seq 静默拍重复建图、回场首拍建图 2 次">
+<meta name="issue-summary" content="tests/e2e/traffic-store-seam.spec.mjs 单独跑 1 passed / 2 failed，静默幂等与回场一次切换两条断言失败">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>traffic-store-seam 单独跑 2 失败：同 seq 静默拍重复建图、回场首拍建图 2 次</h1>
+<p class="lede">tests/e2e/traffic-store-seam.spec.mjs 单独跑 1 passed / 2 failed，静默幂等与回场一次切换两条断言失败</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-30-1200-test-webui-traffic-store-seam-silent-beat-duplicate-build</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 12:00</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>在修复 issue 26-12-30-1039（<code>traffic-stream.spec.mjs</code> 重连徽标失败，提交 <code>de544404</code>）的回归阶段，2026-12-30 约 11:40（提交前）首次单独跑 <code>npx playwright test tests/e2e/traffic-store-seam.spec.mjs --reporter=line</code> 得 <strong>1 passed / 2 failed</strong>（同两条签名，未留原文）；提交 <code>de544404</code> 后于 11:59 按同口径复验仍 <strong>1 passed / 2 failed</strong>（§02 即此次原文）。与本次修复无关，按范围守恒未修、入池留痕。</p>
+  <p>两条失败集中在「单一拍源 / 静默幂等 / 回场一次切换」契约（plan 26-12-07-1911 S7）：同 seq 静默拍出现 1 次额外建图；hidden 期数据落袋后回场首拍建图 2 次而非 1 次。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证时间 2026-12-30 11:59（提交 <code>de544404</code> 之后的复验运行，对应 §07 复验），命令 <code>npx playwright test tests/e2e/traffic-store-seam.spec.mjs --reporter=line</code> 原文节选：</p>
+<pre><code>Running 3 tests using 1 worker
+
+  1) [chromium] › tests\e2e\traffic-store-seam.spec.mjs:186:3 › ... › [chromium] 同 seq 静默拍零重复渲染 + beat 间隔稳定 @fast
+
+    Error: 同 seq 静默拍出现重复建图
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 0
+    Received: 1
+
+      197 |     expect(rec.beats.length, '静默观察窗拍数不足').toBeGreaterThanOrEqual(4);
+      198 |     assertOneBuildPerBeat(rec);
+    > 199 |     expect(rec.builds.length, '同 seq 静默拍出现重复建图').toBe(0);
+          |                                                  ^
+      200 |     const seqs = new Set(rec.beats.map((b) => b.seq));
+      201 |     expect(seqs.size, '观察窗并非同 seq, 静默断言前提不成立').toBe(1);
+      202 |     assertStableGaps(rec);
+
+  2) [chromium] › tests\e2e\traffic-store-seam.spec.mjs:205:3 › ... › [chromium] hidden 期数据落袋零渲染, 回场首拍一次 rewin 到最终快照 @fast
+
+    Error: 回场首拍未恰好一次建图
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 1
+    Received: 2
+
+      232 |     await waitBeats(page, during.beats.length + 1);
+      233 |     const after = await probe(page);
+    > 234 |     expect(after.builds.length - during.builds.length, '回场首拍未恰好一次建图').toBe(1);
+          |                                                       ^
+
+  2 failed
+    186:3 › 同 seq 静默拍零重复渲染 + beat 间隔稳定 @fast
+    205:3 › hidden 期数据落袋零渲染, 回场首拍一次 rewin 到最终快照 @fast
+  1 passed (56.6s)</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>单独跑 <code>tests/e2e/traffic-store-seam.spec.mjs</code>（3 例中后 2 例稳定失败；与 <code>traffic-stream.spec.mjs</code> 的 beat 桩修复无因果关系）</td></tr>
+    <tr><td>影响范围</td><td>流量图「单一拍源 / 静默幂等 / 回场一次切换」e2e 契约守卫；是否波及产品侧渲染幂等尚未取证</td></tr>
+    <tr><td>严重度</td><td>中（e2e 契约守卫红，可能是拍源桩与用例观察窗时序失配，也可能是渲染幂等真回归）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>tests/e2e/traffic-store-seam.spec.mjs:199</code>（取证 2026-12-30 11:59）· <code>expect(rec.builds.length, '同 seq 静默拍出现重复建图').toBe(0)</code> · grep <code>同 seq 静默拍出现重复建图</code></li>
+    <li><code>tests/e2e/traffic-store-seam.spec.mjs:234</code>（取证 2026-12-30 11:59）· <code>expect(after.builds.length - during.builds.length, '回场首拍未恰好一次建图').toBe(1)</code> · grep <code>回场首拍未恰好一次建图</code></li>
+    <li>同文件 <code>assertOneBuildPerBeat</code> / <code>waitBeats</code> / <code>probe</code> · grep <code>stubBeatWire</code>（本文件 beat 线桩与 <code>traffic-stream.spec.mjs</code> 新增桩对照）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查（已排除：本次 <code>traffic-stream.spec.mjs</code> 补 beat 桩与提交 <code>de544404</code> —— 该提交后同口径复验仍 2 failed）。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待定。开工先按 §04 锚点复验，再分辨是桩的 beat 与 GET 对账交错触发了额外建图，还是前端 <code>fxBeatAt</code> 拍面/回场首拍幂等真有缺口；前者的修法在测试侧（桩/观察窗），后者需按产品缺陷处理。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-30 12:00 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-30 11:59（提交 <code>de544404</code> 之后，即 §02 那次运行）<strong>仍复现</strong>，1 passed / 2 failed，失败签名与首次（约 11:40，提交前）一致。</p>
+  <h3>修复后补充</h3>
+  <p>尚未修复。</p>
+</section>
+
+<footer>
+  26-12-30-1200-test-webui-traffic-store-seam-silent-beat-duplicate-build.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

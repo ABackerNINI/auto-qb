@@ -1,0 +1,15 @@
+key: webui-traffic-store-seam-silent-beat-duplicate-build
+topic: webui-traffic-store-seam-silent-beat-duplicate-build
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1200-test-webui-traffic-store-seam-silent-beat-duplicate-build.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 12:00
+events: []
+hold: ''
+checksum: 989c489a38de008e6e1fb4ec4f52ce25249a0f34eb5faea79022dd423c31c412
