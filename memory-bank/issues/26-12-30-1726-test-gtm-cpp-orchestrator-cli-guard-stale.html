@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>gtm-cpp 构建守卫测试仍断言旧 cli::run，HEAD 既有失败 · test · 计划外问题</title>
+<meta name="issue-slug" content="gtm-cpp-orchestrator-cli-guard-stale">
+<meta name="issue-stamp" content="26-12-30-1726">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="gtm-cpp-build-script-tests">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-30-1726-gtm-cpp-orchestrator-cli-guard-stale.yaml">
+<meta name="doc-see" content="memory-bank/issues/26-12-30-1654-bug-global-traffic-monitor-cpp-capture-dev-env-path-hardening.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="gtm-cpp 构建守卫测试仍断言旧 cli::run，HEAD 既有失败">
+<meta name="issue-summary" content="test_cmake_and_ci_reference_the_scripts_and_products 断言 orchestrator/collector main.cpp 含 cli::run(argc, argv, product)，实际入口已重构为 run_*_cli，HEAD 即失败，与 issue 1654 无关">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>gtm-cpp 构建守卫测试仍断言旧 cli::run，HEAD 既有失败</h1>
+<p class="lede">test_cmake_and_ci_reference_the_scripts_and_products 断言 orchestrator/collector main.cpp 含 cli::run(argc, argv, product)，实际入口已重构为 run_*_cli，HEAD 即失败，与 issue 1654 无关</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-30-1726-test-gtm-cpp-orchestrator-cli-guard-stale</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 17:26</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">testing</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-30 修复 issue 1654（gtm-cpp build.py capture_dev_env PATH 硬化）时，跑整文件 <code>src-cpp/tests/tools/test_gtm_cpp_build_scripts.py</code> 发现既有失败：<code>test_cmake_and_ci_reference_the_scripts_and_products</code> 断言 <code>orchestrator/main.cpp</code> 与 <code>collector/main.cpp</code> 均含 <code>cli::run(argc, argv, "&lt;product&gt;")</code>，但实际入口已分别重构为 <code>gtm::orch::run_orchestrator_cli(...)</code> 与 <code>gtm::collector::run(argc, argv, "...")</code>。与本次修改无关，按范围守恒入池。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证 2026-12-30 17:26，<code>commands run test.one -- src-cpp/tests/tools/test_gtm_cpp_build_scripts.py::test_cmake_and_ci_reference_the_scripts_and_products</code> 输出节选：</p>
+<pre><code>    for folder, product in (("orchestrator", "global-traffic-monitor-cpp"),
+                            ("collector", "global-traffic-monitor-cpp-collector")):
+        ...
+        main_cpp = (TOOL / "src" / folder / "main.cpp").read_text(encoding="utf-8")
+&gt;       assert f'cli::run(argc, argv, "{product}")' in main_cpp, f"{folder}/main.cpp 的产品名与目标名不一致"
+E       AssertionError: orchestrator/main.cpp 的产品名与目标名不一致
+FAILED src-cpp/tests/tools/test_gtm_cpp_build_scripts.py::test_cmake_and_ci_reference_the_scripts_and_products
+1 failed in 0.10s</code></pre>
+  <p>当前实际入口：<code>tools/global-traffic-monitor-cpp/src/orchestrator/main.cpp:18-20</code> 为 <code>return gtm::orch::run_orchestrator_cli(argc, argv, gtm::build_info(), ...)</code>；<code>collector/main.cpp:4-5</code> 为 <code>return gtm::collector::run(argc, argv, "global-traffic-monitor-cpp-collector");</code>。两处均不含测试断言的 <code>cli::run(</code> 片段。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>任何平台运行 <code>test_gtm_cpp_build_scripts.py</code> 的该用例即失败（静态源码断言，不需工具链）</td></tr>
+    <tr><td>影响范围</td><td>gtm-cpp 构建脚本离线测试套件；不直接影响产品构建与二进制，但掩盖新的回归信号</td></tr>
+    <tr><td>严重度</td><td>低（守卫误报，HEAD 既有）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>src-cpp/tests/tools/test_gtm_cpp_build_scripts.py:853-863</code>（取证 2026-12-30 17:26）· <code>test_cmake_and_ci_reference_the_scripts_and_products</code> · grep <code>cli::run</code></li>
+    <li><code>tools/global-traffic-monitor-cpp/src/orchestrator/main.cpp:18-20</code>（取证 2026-12-30 17:26）· <code>run_orchestrator_cli</code> · grep <code>run_orchestrator_cli</code></li>
+    <li><code>tools/global-traffic-monitor-cpp/src/collector/main.cpp:4-5</code>（取证 2026-12-30 17:26）· <code>gtm::collector::run</code> · grep <code>collector::run</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查（已排除：本 issue 1654 改动引入——在 HEAD 1b9bf6a5 上未改 build.py/测试文件即复现；测试断言仍停留在旧统一 <code>cli::run</code> 入口形态）</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待认领时核对产品名守卫的真实意图：让断言匹配现行入口形态（orchestrator 经 <code>run_orchestrator_cli</code> 或其 build-info 参数、collector 经 <code>gtm::collector::run</code> 的产品名实参），或改为检查 <code>orchestrator_cli.cpp</code> 的 <code>print_build_info(..., "global-traffic-monitor-cpp")</code> 与 <code>collector/main.cpp</code> 的产品名实参一致性，避免绑定具体函数名。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-30 17:26 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>待认领后按上述锚点复验，并补一行「复验：时间 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p>待修复后回填实际修法、验证方式与测试结果。</p>
+</section>
+
+<footer>
+  26-12-30-1726-test-gtm-cpp-orchestrator-cli-guard-stale.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

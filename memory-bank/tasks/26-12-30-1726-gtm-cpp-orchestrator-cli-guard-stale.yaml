@@ -1,0 +1,15 @@
+key: gtm-cpp-orchestrator-cli-guard-stale
+topic: gtm-cpp-orchestrator-cli-guard-stale
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1726-test-gtm-cpp-orchestrator-cli-guard-stale.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 17:26
+events: []
+hold: ''
+checksum: be155da46a094842dcdbf77c9db9d50a170b97c04944ab3dbb511238d7c4fdcc

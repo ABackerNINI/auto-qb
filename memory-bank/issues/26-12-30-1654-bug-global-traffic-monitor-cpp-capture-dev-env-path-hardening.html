@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1654-global-traffic-monitor-cpp-capture-dev-env-path-hardening.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1607-bug-cpp-verify-path-system32-hardening.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="global-traffic-monitor-cpp build.py capture_dev_env 同样未硬化裁剪 PATH">
 <meta name="issue-summary" content="tools/global-traffic-monitor-cpp/scripts/build.py:74-92 用 subprocess.run(shell=True) 调 vcvars64.bat 但未补齐系统目录 PATH；裁剪 PATH 的 agent shell 下可能同样丢 SDK 键，独立工具链入口，未在 issue 1607 改">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1654-bug-global-traffic-monitor-cpp-capture-dev-env-path-hardening</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 16:54</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">dev</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -121,27 +121,27 @@
     <tr><th>维度</th><th>结论</th></tr>
     <tr><td>触发条件</td><td>Windows 下从 PATH 被裁剪（缺 System32 等）的 shell/agent 环境运行 global-traffic-monitor-cpp 构建脚本</td></tr>
     <tr><td>影响范围</td><td>独立工具链 <code>tools/global-traffic-monitor-cpp</code> 的构建环境探测；不影响主 cpp.verify（已由 issue 1607 修复）</td></tr>
-    <tr><td>严重度</td><td>中（与 issue 1607 同模式，可能阻断该工具构建；尚未实测复现）</td></tr>
+    <tr><td>严重度</td><td>中（与 issue 1607 同模式；修复前裁剪/空 PATH 实测复现缺 SDK 定位键，见 §05/§07）</td></tr>
   </table>
 </section>
 
 <section id="s4">
   <h2><span class="no">§04</span>定位锚点</h2>
   <ul>
-    <li><code>tools/global-traffic-monitor-cpp/scripts/build.py:74-92</code>（取证 2026-12-30 16:54）· <code>capture_dev_env</code> / <code>build_environment</code> · grep <code>vcvars64|shell=True</code></li>
-    <li><code>src-cpp/tools/build/doctor.py:190-250</code>（取证 2026-12-30 16:54）· 已修复的参照实现 <code>_normalize_windows_path</code>/<code>_dev_env_subprocess_env</code> · grep <code>_dev_env_subprocess_env</code></li>
+    <li><code>tools/global-traffic-monitor-cpp/scripts/build.py:77-155</code>（取证时 2026-12-30 16:54 为 <code>:74-92</code>；修复后行号后移）· <code>_normalize_windows_path</code> / <code>_dev_env_subprocess_env</code> / <code>capture_dev_env</code> / <code>build_environment</code> · grep <code>vcvars64|shell=True</code></li>
+    <li><code>src-cpp/tools/build/doctor.py:190-263</code>（取证 2026-12-30 16:54）· 已修复的参照实现 <code>_normalize_windows_path</code>/<code>_dev_env_subprocess_env</code> · grep <code>_dev_env_subprocess_env</code></li>
     <li><code>memory-bank/issues/26-12-30-1607-bug-cpp-verify-path-system32-hardening.html</code> · 同模式来源</li>
   </ul>
 </section>
 
 <section id="s5">
-  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">待查（已排除：无——未实测；已知 <code>src-cpp/tools/build/doctor.py</code> 同类在 PATH 缺 System32 时缺 SDK 键，本文件为相同调用形态）</div>
+  <h2><span class="no">§05</span>根因<span class="opt">（已确认）</span></h2>
+  <div class="callout"><code>capture_dev_env</code> 用 shell 调 <code>vcvars64.bat</code> 时未为子进程补齐系统目录 PATH，vcvars64 内部探测依赖 <code>reg.exe</code> 等系统目录工具，PATH 被裁剪时无法定位 Windows SDK：完整 PATH 捕获 136 键含 8 个 Windows SDK 家族键；裁剪 PATH 仅 128 键且只剩 <code>WindowsSDKLibVersion</code>/<code>WindowsSDKVersion</code>，缺 <code>WindowsSdkDir</code>/<code>WindowsSdkBinPath</code>/<code>WindowsSdkVerBinPath</code>/<code>UniversalCRTSdkDir</code> 等。因 <code>VCINSTALLDIR</code> 仍在，原实现不会抛初始化失败，而是把缺 SDK 定位键的环境带入后续 configure/build。</div>
 </section>
 
 <section id="s6">
-  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。候选：镜像 issue 1607 的做法，在 <code>capture_dev_env</code> 调 <code>vcvars64.bat</code> 前为 Windows 子进程构造规范化 PATH（补 System32/Wbem/系统根、保留原顺序、不改全局 env），并补 mock 单测；若该工具已退役则可在确认后 <code>Dropped</code>。</p>
+  <h2><span class="no">§06</span>建议修法<span class="opt">（已落地，原文保留）</span></h2>
+  <p>已按下列方向落地（与 issue 1607 同语义，实际修法见 §07）：在 <code>capture_dev_env</code> 调 <code>vcvars64.bat</code> 前为 Windows 子进程构造规范化 PATH（补 System32/Wbem/系统根、保留原顺序、不改全局 env），并补 mock 单测。</p>
 </section>
 
 <section id="s7">
@@ -149,11 +149,13 @@
   <ul>
     <li>2026-12-30 16:54 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-30 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-30 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p>待认领后按上述锚点复验，并补一行「复验：时间 仍复现 / 已消失」。</p>
+  <p>2026-12-30 修复前复验：裁剪 PATH（仅 Git cmd + .local\bin）与空 PATH 下 <code>capture_dev_env</code> 均返回 <code>VCINSTALLDIR</code>，但仅捕获 128/127 个键且只有 2 个 SDK 版本键；完整 PATH 为 136 键、8 个 SDK 键。修复后（提交 cd8bfa00）同样完整/裁剪/空 PATH 下均捕获 136 键、8 个 SDK 键齐全（<code>UniversalCRTSdkDir</code>、<code>WindowsSDKLibVersion</code>、<code>WindowsSDKVersion</code>、<code>WindowsSDK_ExecutablePath_x64</code>、<code>WindowsSDK_ExecutablePath_x86</code>、<code>WindowsSdkBinPath</code>、<code>WindowsSdkDir</code>、<code>WindowsSdkVerBinPath</code>），调用前后全局 <code>os.environ["PATH"]</code> 不变。</p>
   <h3>修复后补充</h3>
-  <p>待修复后回填实际修法、验证方式与测试结果。</p>
+  <p>实际修法：<code>tools/global-traffic-monitor-cpp/scripts/build.py</code> 沿用 issue 1607 <code>doctor.py</code> 已验证语义（保持工具脚本独立，不 import src-cpp）：新增 <code>_WINDOWS_SYSTEM_SUBDIRS = ("System32", r"System32\Wbem")</code>、<code>_normalize_windows_path</code>（保留原顺序与拼写、大小写不敏感去重、用 <code>PureWindowsPath</code> 保证 POSIX 也产出反斜杠、缺失的 System32/Wbem/系统根前置）与 <code>_dev_env_subprocess_env</code>（仅 Windows 复制 <code>os.environ</code>、大小写不敏感查找 SYSTEMROOT/PATH 并写回规范化 PATH、不改全局环境，非 Windows 返回 None）；<code>capture_dev_env</code> 将 env 传给 <code>subprocess.run</code>。与建议修法一致。</p>
+  <p>测试与验收：<code>src-cpp/tests/tools/test_gtm_cpp_build_scripts.py</code> 新增 3 个用例（纯函数顺序/去重/补系统目录；mock 子进程 env 不改全局；Windows 裁剪 PATH 真实 vcvars64 回归），定向 3 例通过；整文件仅 1 例 HEAD 既有守卫测试漂移失败（<code>test_cmake_and_ci_reference_the_scripts_and_products</code> 仍断言旧 <code>cli::run</code> 入口，已入池 <code>memory-bank/issues/26-12-30-1726-test-gtm-cpp-orchestrator-cli-guard-stale.html</code>）。因 <code>scripts/build.py</code> 属于 gtm-cpp 源码指纹输入，已执行 <code>commands run gtm-cpp.package</code> 重建并刷新 <code>bin/win-x64</code> 两个 exe 与 <code>manifest.json</code>，<code>commands run gtm-cpp.check</code> 通过（指纹 78bac2e2…0612f，exe sha256/size 与 manifest 一致）。独立验收在进程内仅留 <code>.local\bin;Git\cmd</code> 的裁剪 PATH 下跑 <code>build.py --test</code>：工具链解析、configure、CTest 执行均跑通（build 为已有 release 产物增量、未重新编译；CTest 中 115 例 111 通过、4 例 win32 符号链接/DACL 用例因本机非提权符号链接受限失败，完整 PATH 直接运行同 4 例同样失败，与本次改动无关）。</p>
 </section>
 
 <footer>
