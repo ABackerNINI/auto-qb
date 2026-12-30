@@ -3,13 +3,13 @@ topic: cpp-webui-tvshows-parity
 plan: ''
 issues:
 - memory-bank/issues/26-12-31-0333-feat-cpp-webui-tvshows-parity.html
-status: In Progress
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-31 03:33
+  state: done
+  evidence: 独立验收 PASS：cpp.test 52/52；夹具 check 34 captures 0 failure；parity 默认 117=exempt 66+unexempt 51、strict 117，shows/B7 残留 0；51 条按实测为 traffic 时序差 28 + speed_mode 2 + caliber/gtm_anomaly 空形态缺口 21（均既有面非 shows）；allowlist 余 10 条无 B7；kb.check rc=0；验收报告 tmp-analysis/tvshows-parity/final-acceptance.md
+  updated: 2026-12-31 06:21
 - id: s0-analysis
   state: done
   evidence: 三路只读分析完成：Python tvshows/views_episodes 契约、C++ read model/state 接入点、parity B7/夹具/验收清单均落 tmp-analysis/tvshows-parity/*.md；issue 0333 已建，推荐 tvshows 纯解析模块 + app 读模型聚合
@@ -22,6 +22,14 @@ steps:
   state: done
   evidence: app.cpp/app.hpp 接入 build_shows_view；cpp.test 52/52 通过；夹具重捕 mixed/state_all 与 state_view_show + manifest；strict parity shows 残留 0（B7 已消）
   updated: 2026-12-31 05:11
+- id: s2-review
+  state: done
+  evidence: 两轮评审：r1 15 条发现全部处置（13 修 + F14 nit 留痕），r2 复评 F15 已补测；本地提交 84534038（未推送），cpp.test 52/52 通过
+  updated: 2026-12-31 05:51
+- id: s3-docs
+  state: done
+  evidence: allowlist 删 B7 余 10 条（B2/B4/B5/B6/B10）；ACCEPTANCE §3.2、ARCHITECTURE tvshows 行、issue 0333 §07 与 4 份历史 issue 注记已回写；kb.check rc=0；文档批复评 1 nit（EpisodeKey 补区间）已修自查闭合（51 行/修 1/自查 6 行）
+  updated: 2026-12-31 06:21
 events:
 - time: 2026-12-31 03:53
   command: kb.step
@@ -53,5 +61,30 @@ events:
   step: ''
   from: ''
   to: 实现 tvshows 解析模块与 shows 聚合接入 /api/state，单测 52/52 通过，夹具重捕，strict parity shows 差异归零
+- time: 2026-12-31 05:51
+  command: kb.step
+  step: s2-review
+  from: open
+  to: done
+- time: 2026-12-31 05:51
+  command: kb.step
+  step: s3-docs
+  from: open
+  to: open
+- time: 2026-12-31 06:21
+  command: kb.step
+  step: s3-docs
+  from: open
+  to: done
+- time: 2026-12-31 06:21
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 06:21
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: C++ tvshows 解析模块与 shows 聚合成套验收并收口：修复 B7 并删 allowlist；文档/架构/验收回写完成；独立验收 cpp.test 52/52、夹具 34/34、parity shows 残留 0
 hold: ''
-checksum: 13e5d1f8158a9d8a09362526e158b177da7041c65a327a876eb790a652af911d
+checksum: e6b839b9b6c35e9bcc2cadaa3a7df3b62f89c800a77842a1f11748378b2d4830

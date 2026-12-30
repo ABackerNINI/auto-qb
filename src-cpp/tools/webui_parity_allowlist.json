@@ -35,14 +35,6 @@
       "ref": "issue 1039; ACCEPTANCE §3.2"
     },
     {
-      "id": "B7",
-      "route": ["state_all", "state_view_show"],
-      "kind": "array-len",
-      "path": "shows.unrecognized",
-      "reason": "良性差异/已登记数据缺口：C++ TV 解析模块未移植，shows 恒空树，unrecognized 计数 0 为缺模块结果；ACCEPTANCE §3.2 已登记 shows 空树；记录保留。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
       "id": "B10",
       "route": "state_delta",
       "kind": "extra-cpp",

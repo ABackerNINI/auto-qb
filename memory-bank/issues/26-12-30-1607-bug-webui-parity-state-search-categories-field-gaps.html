@@ -155,6 +155,7 @@ B7: shows.unrecognized 计数 Python 6 ↔ C++ 0(空树)（state_all/state_view_
   <ul>
     <li>C++ 生产代码未移植 TV 剧解析模块（<code>src-cpp</code> 内 <code>tvshow / ParsedRelease / KIND_UNKNOWN</code> 仅命中测试桩）；<code>shows</code> 归一化兜底空树（<code>state_protocol.cpp:37-53</code>、<code>state_body_writer.cpp:197-199</code>），<code>unrecognized</code> 恒为空数组，计数 0 是缺模块的结果，不是行内字段算错。</li>
     <li>该缺口已在 <code>src-cpp/ACCEPTANCE.md</code> §3.2 残留清单显式登记（<code>shows</code> 空树）；待 TV 解析/聚合模块移植后，计数自然对齐 Python <code>views_episodes.py:208-217</code> 的 <code>KIND_UNKNOWN</code>/空 key → <code>unrecognized</code> 口径。</li>
+    <li>2026-12-31 关闭注记：B7 已随 issue 0333（commit <code>84534038</code>）关闭——<code>tvshows</code> 解析模块 + app 读模型 shows 聚合落地，strict parity shows/B7 残留 0，B7 已从 allowlist 删除；本条历史归类原文保留不改。</li>
   </ul>
 </section>
 
@@ -176,9 +177,9 @@ B7: shows.unrecognized 计数 Python 6 ↔ C++ 0(空树)（state_all/state_view_
     <li>2026-12-30 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p>2026-12-30 19:48 复核：B3 按 C++ 搜索行裁剪到成员投影 + <code>by</code> 修复并补守阵；C++ 单测全绿；非严格 parity 未豁免差异 0；<code>--strict</code> 剩余登记项仅 B2/B4/B5/B6/B7/B10。B4 归 Python bug 入池新 issue；B6/B7 为良性/已登记缺口，记录保留。</p>
+  <p>2026-12-30 19:48 复核：B3 按 C++ 搜索行裁剪到成员投影 + <code>by</code> 修复并补守阵；C++ 单测全绿；非严格 parity 未豁免差异 0；<code>--strict</code> 剩余登记项仅 B2/B4/B5/B6/B7/B10。B4 归 Python bug 入池新 issue；B6/B7 为良性/已登记缺口，记录保留。（2026-12-31 注：B7 已随 issue 0333/commit <code>84534038</code> 关闭并从 allowlist 删除，现仅 B6 仍保留豁免。）</p>
   <h3>修复后补充</h3>
-  <p>B3 实际修法（commit <code>d6b0cab4</code>）：<code>/api/search</code> 结果行改成员投影（60 键白名单）+ <code>by</code>，typed 与 DOM 两条路径均裁剪到成员段，凭证掩码保留；allowlist 已删除 B3 条目。B4 不改产品，落池 <code>memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html</code>；B6/B7 良性记录保留豁免。</p>
+  <p>B3 实际修法（commit <code>d6b0cab4</code>）：<code>/api/search</code> 结果行改成员投影（60 键白名单）+ <code>by</code>，typed 与 DOM 两条路径均裁剪到成员段，凭证掩码保留；allowlist 已删除 B3 条目。B4 不改产品，落池 <code>memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html</code>；B6/B7 良性记录保留豁免。（2026-12-31 注：B7 已随 issue 0333/commit <code>84534038</code> 关闭并从 allowlist 删除，仅 B6 豁免保留。）</p>
 </section>
 
 <footer>

@@ -47,6 +47,7 @@ C++ 后端采用**领域所有权 + 显式窄端口 + 静态组合根**：每个
 | `speed_policy` | 全局限速曲线策略：由曲线与流量快照计算限速并经 `write_actions` 写 qB | 曲线分档/最严规则、手动保护、节流 | `contracts`；`TrafficSnapshotPort`、`WriteActionsPort` | `global_speed_limit_curve`、`traffic_source` | `speed_limit_curve` 切片；快照 `limit` 段经端口发布 |
 | `fuse` | 已完成种子下载保险丝状态机（armed/triggered/released）与标签 | 熔断阈值、确认拍数、放行语义、自愈 | `contracts`；`WriteActionsPort` | `download_fuse` | `download_fuse` 切片 |
 | `transfer` | 种子转移编排：导出 -> 字段映射 -> 目标添加 -> 验证 -> 删源；下载器适配器 | 适配器协议差异、状态门与失败分类、不删数据的底线 | `contracts`、`platform`；`WriteActionsPort` | `transfer` 相关段（按 schema 登记） | 转移运行态/回执 |
+| `tvshows` | 名称侧 TV 剧纯解析：季/集/区间/合包/日期 EpisodeKey、标题清洗与键归一、只读 LRU 缓存；剧-季-集分桶与行组装落在 app 读模型投影层 | 解析正则、标题清洗与键归一噪声去除；纯函数无运行态端口、不落盘 | `contracts` | — | 内部只读 LRU 缓存（容量 4096，不落盘） |
 | `webui` | HTTP 适配与表现：96 路由、SSE、静态前端托管、命令入队/回执/真值、视图投影、搜索索引 | HTTP/JSON/SSE 契约、视图形状、搜索字段与脏标记、命令真值 | `contracts`；各领域只读/命令端口 | `web` | 命令队列/真值/视图版本/搜索索引（运行态） |
 | `notify` | 通知通道与配置：系统通知挂载/热重载、托盘会话开关 | OS 通知方式、文案/通道细节 | `contracts`、`platform` | `notify` | 通知通道句柄 |
 | `app`（组合根，可执行） | CLI/信号/锁/托盘入口；创建所有对象、按唯一装配表接线、启动与停止 | 具体实现与装配顺序；唯一允许依赖全部模块的目标 | 所有模块 | 无（汇总 config owner 注册） | 进程生命周期 |
@@ -81,7 +82,7 @@ app（唯一静态组合根：CLI、锁、托盘、装配表、端口接线）
  ├─ sync_pipeline（同步轮 + 固定顺序类型化阶段板 + 抑制窗）
  └─ 领域模块（只依赖 contracts 端口，彼此不 include）:
       tracker | maintenance | ops | grouping | rules | hr | relocate |
-      traffic_monitor | speed_policy | fuse | transfer | webui | notify
+      traffic_monitor | speed_policy | fuse | transfer | tvshows | webui | notify
 ```
 
 典型请求路径：

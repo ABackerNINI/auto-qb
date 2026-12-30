@@ -35,5 +35,10 @@ events:
   step: ''
   from: ''
   to: S2 验收收口：B10 判良性/夹具 rid 不对称伪差异，不改产品，allowlist 两条保留并更正 reason；复核记录入档。
+- time: 2026-12-31 06:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: B7 已随 0333/84534038 关闭，复验清单追加注记
 hold: ''
-checksum: 2aaa720ae0d87bf481ce5281bb4cf0a4d430ad7cfbd8c241cde1ef24512a3521
+checksum: 65a841f512670452bb52403479c850f983621a485b9773bb9e2c66399f314b7c

@@ -54,5 +54,10 @@ events:
   step: ''
   from: ''
   to: S2 验收收口：B3 已修（搜索行成员投影 60 键+by）、B4 入池 Python bug、B6/B7 良性保留；allowlist 删除 B3，复核记录入档。
+- time: 2026-12-31 06:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: B7 已随 0333/84534038 关闭，allowlist 删除 B7
 hold: ''
-checksum: 74dd2c5b906800bb1380f6fc3245f4d6110589e4629b2576bbd335e1c3c92924
+checksum: 59f266943dfe5994ab7ad925380789e1d059b333b9a9ab26198f66f55f78a1a3
