@@ -13,7 +13,8 @@ Run from the repository root with:
   拒绝符号链接、刚写出的 exe 被短暂占用时有限次重试
 - package: copy_if_changed 幂等、manifest 文本稳定、collect_manifest 汇总两个 exe 的自报、main 离线全流程与符号链接拒绝
 - coverage_gate: pending 只报不拦、enforced 过 / 不过、缺 .cpp / 坏阈值 / 畸形 hits / 重复 class 都 fail-closed
-- build: 构建目录落点守卫、--clean 只删 CMake 构建目录并对短暂占用有限次重试、capture_dev_env / find_tools / build 调用序列替身测试
+- build: 构建目录落点守卫、--clean 只删 CMake 构建目录并对短暂占用有限次重试、capture_dev_env / find_tools / build 调用序列替身测试;
+  vcvars64 子进程 PATH 规范化(保留顺序/大小写去重/前置 System32 与 Wbem、不改动全局 PATH)、裁剪 PATH 下真实回归 SDK 键
 - 入库件: 真实 bin/win-x64 对真实源码的静态核对(任何平台); win32 上再真跑两个 exe
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -43,6 +45,7 @@ import package  # noqa: E402
 
 HEX64 = "0123456789abcdef" * 4
 TOOLCHAIN = "MSVC 19.38.33130"
+SDK_KEY_RE = re.compile(r"WindowsSdk|WindowsSDK|UniversalCRTSdk", re.IGNORECASE)
 
 
 def _write(root: Path, rel: str, text: str) -> Path:
@@ -714,6 +717,73 @@ def test_capture_dev_env_parses_implicit_vars_and_detects_failure(monkeypatch):
     monkeypatch.setattr(build, "subprocess", SimpleNamespace(run=failing))
     with pytest.raises(build.BuildError, match="vcvars64 初始化失败"):
         build.capture_dev_env(Path("vcvars64.bat"))
+
+
+def test_normalize_windows_path_keeps_order_dedupes_and_adds_system_dirs():
+    sys_root = r"C:\Windows"
+    raw = (r"C:\Program Files\Git\cmd;C:\Users\me\.local\bin;"
+           r"C:\WINDOWS\System32;;C:\Program Files\Git\cmd")
+    entries = build._normalize_windows_path(raw, sys_root).split(";")
+    # 混合大小写的 System32 已满足要求(Windows 查找大小写不敏感); 只前置 Wbem 与系统根,
+    # 原条目保持相对顺序与原样拼写。
+    assert entries == [
+        r"C:\Windows\System32\Wbem",
+        sys_root,
+        r"C:\Program Files\Git\cmd",
+        r"C:\Users\me\.local\bin",
+        r"C:\WINDOWS\System32",
+    ]
+    # 空 PATH 只补系统目录, 顺序固定。
+    assert build._normalize_windows_path(";;", sys_root).split(";") == [
+        r"C:\Windows\System32", r"C:\Windows\System32\Wbem", sys_root,
+    ]
+
+
+def test_capture_dev_env_passes_normalized_env_without_mutating_global(monkeypatch):
+    original_path = r"C:\Program Files\Git\cmd;C:\Users\me\.local\bin"
+    monkeypatch.setenv("PATH", original_path)
+    seen: dict[str, object] = {}
+
+    def fake_run(cmd, **kwargs):
+        seen.update(kwargs)
+        return SimpleNamespace(stdout=b"VCINSTALLDIR=C:\\VS\\VC\\\r\nPATH=C:\\bin\r\n", stderr=b"")
+
+    monkeypatch.setattr(build, "subprocess", SimpleNamespace(run=fake_run))
+    env = build.capture_dev_env(Path("C:\\VS\\VC\\Auxiliary\\Build\\vcvars64.bat"))
+    assert env["VCINSTALLDIR"] == "C:\\VS\\VC\\" and env["PATH"] == "C:\\bin"
+    assert seen["shell"] is True and seen["timeout"] == 600 and seen["check"] is False
+    if os.name == "nt":
+        child_env = seen["env"]
+        assert isinstance(child_env, dict)
+        sys_root = next((v for k, v in os.environ.items()
+                         if k.upper() == "SYSTEMROOT"), r"C:\Windows").rstrip("\\")
+        entries = child_env["PATH"].split(";")
+        assert entries[:3] == [
+            f"{sys_root}\\System32", f"{sys_root}\\System32\\Wbem", sys_root,
+        ]
+        assert entries[3:] == [r"C:\Program Files\Git\cmd", r"C:\Users\me\.local\bin"]
+        # 当前进程 PATH 不动; 子进程 env 是独立副本, 改它不影响全局。
+        assert os.environ["PATH"] == original_path
+        child_env["PATH"] = "mutated"
+        assert os.environ["PATH"] == original_path
+    else:
+        # 非 Windows: 子进程原样继承父环境。
+        assert seen["env"] is None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="real vcvars64 needs a Windows VS toolchain")
+def test_capture_dev_env_stripped_path_still_resolves_sdk(monkeypatch):
+    vs = build.find_vs()
+    if vs is None:
+        pytest.skip("no VS install available")
+    # 复现当初漏掉 SDK 目录的裁剪后 agent shell PATH。
+    monkeypatch.setenv("PATH", r"C:\Program Files\Git\cmd;C:\Users\me\.local\bin")
+    dev_env = build.capture_dev_env(vs / build.VCVARS64)
+    sdk_keys = sorted(k for k in dev_env if SDK_KEY_RE.match(k))
+    assert len(sdk_keys) >= 8, f"裁剪 PATH 下 SDK 键缺失: {sdk_keys}"
+    for key in ("WindowsSdkDir", "WindowsSdkVerBinPath", "WindowsSdkBinPath", "UniversalCRTSdkDir"):
+        assert key in dev_env, f"{key} 缺失: {sdk_keys}"
+
 
 
 def test_find_tools_rejects_old_cmake(tmp_path, monkeypatch):

@@ -3,13 +3,41 @@ topic: global-traffic-monitor-cpp-capture-dev-env-path-hardening
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1654-bug-global-traffic-monitor-cpp-capture-dev-env-path-hardening.html
-status: Open
+status: In Progress
 steps_provisional: true
 steps:
 - id: verify
   state: open
   evidence: ''
   updated: 2026-12-30 16:54
-events: []
+- id: s1-impl
+  state: done
+  evidence: build.py capture_dev_env 按 1607 语义为 Windows 子进程规范化 PATH（补 System32/Wbem/系统根，保留顺序、大小写去重、不改全局 env）；新增 3 用例通过，整文件 77 passed/1 failed（唯一失败为 HEAD 既有测试漂移，另立 issue）；gtm-cpp.package 刷新两 exe 与 manifest，gtm-cpp.check 指纹一致
+  updated: 2026-12-30 17:24
+- id: s2-acceptance
+  state: open
+  evidence: ''
+  updated: 2026-12-30 17:11
+events:
+- time: 2026-12-30 17:11
+  command: kb.step
+  step: s1-impl
+  from: open
+  to: open
+- time: 2026-12-30 17:11
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: open
+- time: 2026-12-30 17:24
+  command: kb.step
+  step: s1-impl
+  from: open
+  to: done
+- time: 2026-12-30 17:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S1 实现：capture_dev_env 子进程 PATH 硬化（镜像 1607 语义）+ 3 用例 + gtm-cpp.package 刷新入库二进制/manifest；只读评审 1 条 nit（变量名遮蔽）留痕，无 blocker
 hold: ''
-checksum: 6a8007158bd038a4af6f6841b40849f7bc5a40cdede4a41682f75b7a7a94259d
+checksum: 1eb31d11d35080ca0c7e7affe1f2bc378d6ce1402ee4720839e39dc08931d67c
