@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ tvshows 键归一 NFKC 仅实现全角子集 · bug · 计划外问题</title>
+<meta name="issue-slug" content="cpp-tvshows-nfkc-fullwidth-only">
+<meta name="issue-stamp" content="26-12-31-0646">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="cpp-webui-parity-gaps">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-31-0646-cpp-tvshows-nfkc-fullwidth-only.yaml">
+<meta name="doc-see" content="memory-bank/issues/26-12-31-0333-feat-cpp-webui-tvshows-parity.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ tvshows 键归一 NFKC 仅实现全角子集">
+<meta name="issue-summary" content="CJK 兼容字/半角片假名/组合字符等非全角子集的 NFKC 变形下，剧 key/标题清洗与 Python 可能分叉，影响 shows 分桶与去重">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>C++ tvshows 键归一 NFKC 仅实现全角子集</h1>
+<p class="lede">CJK 兼容字/半角片假名/组合字符等非全角子集的 NFKC 变形下，剧 key/标题清洗与 Python 可能分叉，影响 shows 分桶与去重</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-31-0646-bug-cpp-tvshows-nfkc-fullwidth-only</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:46</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">cpp-webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>issue 0333（<code>f8f4b9aa4</code>）实现 C++ TV 解析时，键归一的 NFKC 仅做全角 ASCII 与全角空格转半角，未覆盖 Python <code>unicodedata.normalize("NFKC", title)</code> 的全量折叠。</p>
+  <p>触发条件：剧名包含非全角子集的 NFKC 兼容字符（如半角片假名、带圈数字、CJK 兼容表意文字、组合字符等）。此时 C++ 清洗后的剧 key/标题可能与 Python 分叉，导致 shows 剧桶分裂或误合并。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证 2026-12-31 06:46：</p>
+<pre><code># src-cpp/modules/tvshows/src/parser.cpp:136
+// NFKC subset: fullwidth ASCII / fullwidth space -> halfwidth. Other NFKC
+# src/auto_qb/core/tvshows.py:383（Python 对照）
+s = unicodedata.normalize("NFKC", title)
+# src-cpp/ACCEPTANCE.md §3.2 / issue 0333 §07
+NFKC 仅全角子集，非 Python 全量 NFKC 折叠。</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>种子标题含全角 ASCII/U+3000 之外的 NFKC 可折叠字符</td></tr>
+    <tr><td>影响范围</td><td><code>normalize_key</code>/剧 key 归一与 shows 分桶、去重；常见 ASCII/全角标点命名不受影响</td></tr>
+    <tr><td>严重度</td><td>中（异常字符集的跨语言契约偏差，属已声明子集）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>src-cpp/modules/tvshows/src/parser.cpp:136-137</code>（取证 2026-12-31 06:46）· NFKC subset 注释 · grep <code>NFKC</code></li>
+    <li><code>src-cpp/modules/tvshows/src/parser.cpp:702</code> <code>normalize_key_impl</code>；<code>:945</code> <code>internal::normalize_key</code></li>
+    <li><code>src-cpp/modules/tvshows/include/auto_qb/tvshows/parser.hpp:48</code> · 注释称 mirrors Python `_normalize_key` · grep <code>NFKC</code></li>
+    <li><code>src/auto_qb/core/tvshows.py:381-383</code> · Python <code>_normalize_key</code> 全量 NFKC · grep <code>normalize</code></li>
+    <li><code>src-cpp/tests/unit/test_tvshows.cpp:240-249</code> · 现有 normalize_key 守阵覆盖范围</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">C++ 标准库无 Unicode NFKC；本期按手写全角 ASCII/全角空格映射实现子集，issue 0333 已声明该偏差。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待定。候选：引入成熟 Unicode 归一库（utf8proc/ICU，需评估体积与构建依赖）或生成只读 NFKC 折叠表；若维持子集，则在文档/测试明确边界并用用例钉住。补含半角片假名/带圈数字/CJK 兼容字的 Python↔C++ 对照测试。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-31 06:46 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>新建 issue；下次认领时先用代表性 NFKC 样本对照 Python/C++ 键输出复验。</p>
+  <h3>修复后补充</h3>
+  <p>未修；认领后补实际修法/验证/测试数字。</p>
+</section>
+
+<footer>
+  26-12-31-0646-bug-cpp-tvshows-nfkc-fullwidth-only.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

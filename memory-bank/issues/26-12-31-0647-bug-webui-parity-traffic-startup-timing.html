@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>非严格 WebUI parity 残差：traffic 启动时序差 28 条 · bug · 计划外问题</title>
+<meta name="issue-slug" content="webui-parity-traffic-startup-timing">
+<meta name="issue-stamp" content="26-12-31-0647">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="cpp-webui-parity-gaps">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-31-0647-webui-parity-traffic-startup-timing.yaml">
+<meta name="doc-see" content="memory-bank/issues/26-12-30-1607-bug-webui-parity-status-stats-traffic-speed-mode-gaps.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="非严格 WebUI parity 残差：traffic 启动时序差 28 条">
+<meta name="issue-summary" content="status/state 7 路由 x 4 路径(state/source.state/source.reasons/periods) 共 28 条未豁免：Python 初始种子 disabled/ok/periods=[]，C++ 无快照投影 stale/source_missing/periods=2；属既有启动时序差，非 shows 改动">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>非严格 WebUI parity 残差：traffic 启动时序差 28 条</h1>
+<p class="lede">status/state 7 路由 x 4 路径(state/source.state/source.reasons/periods) 共 28 条未豁免：Python 初始种子 disabled/ok/periods=[]，C++ 无快照投影 stale/source_missing/periods=2；属既有启动时序差，非 shows 改动</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-31-0647-bug-webui-parity-traffic-startup-timing</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:47</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">cpp-webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-31 issue 0333 独立验收复跑 WebUI parity：严格报告 117 条，其中除 66 条既有豁免差异外有 51 条未豁免；28 条位于 <code>status.traffic.*</code>，覆盖 status/state 共 7 条路由 × 4 路径（<code>state</code>、<code>source.state</code>、<code>source.reasons</code>、<code>periods</code>）。</p>
+  <p>Python 侧该轮初始种子为 <code>disabled / ok / periods=[]</code>，C++ 侧无快照时 <code>project_traffic_view</code> 回退为 <code>stale / source_missing / periods=2</code>。触发原因是 parity 采集时 Python traffic monitor 尚未 tick 发布 stale 快照（启动时序差），与本批 shows 改动无关。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证 2026-12-31（独立验收报告 <code>final-acceptance.md</code> §4.4 / <code>final-parity-strict.json</code>，已随 <code>tmp-analysis/tvshows-parity/</code>）：</p>
+<pre><code>status.traffic.state: 7 条
+status.traffic.source.state: 7 条
+status.traffic.source.reasons: 7 条
+status.traffic.periods: 7 条
+# 代表性差异（Python vs C++）
+Python: state=disabled, source.state=ok, periods=[], reasons=[]
+C++:    state=stale, source.state=stale, periods=2, reasons=[source_missing]</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>parity 在 Python traffic monitor 首次 tick 前采集 /api/status 与 /api/state*；正常稳态（stale 快照已发布）不出现该差异</td></tr>
+    <tr><td>影响范围</td><td>非严格 parity 无法归零（28/51 条）；前端启动初态显示与自动门禁噪声</td></tr>
+    <tr><td>严重度</td><td>中（门禁/启动时序，不改变 shows 对齐；历史 1607 验收为 tick 后 stale 口径）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:2336-2394</code>（取证 2026-12-31 06:47）· <code>project_traffic_view</code> 空快照/关源回退 stale · grep <code>project_traffic_view</code> / <code>source_missing</code></li>
+    <li><code>src-cpp/tools/webui_snapshot_fixtures.py</code> · parity 双端采集与候选路由 · grep <code>parity</code></li>
+    <li><code>src-cpp/ACCEPTANCE.md</code> §3.2 · 51 条分类记录（28 traffic 启动时序差）</li>
+    <li>历史对照：<code>memory-bank/issues/26-12-30-1607-bug-webui-parity-status-stats-traffic-speed-mode-gaps.html</code>（B8 已修，Done）</li>
+    <li>相关 Open：<code>memory-bank/issues/26-12-30-1949-test-webui-parity-gate-not-in-ci.html</code>（parity/strict 未入 CI 门禁）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">Python 的 <code>web.traffic_view</code> 初始种子为 <code>disabled/ok</code>，traffic_snapshot 模块首次刷新后才发布 <code>stale/source_missing</code>；parity 夹具只等首次 full sync，不等 traffic tick。C++ 无快照投影直接给 stale，导致启动窗口两端口径不同。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待定。候选：A 让 parity 夹具等待或驱动 Python traffic 快照发布后再采集（确定性）；B 统一 C++ 空快照初态与 Python 初始种子（需确认产品契约，不能仅为 parity 转绿）。修后重跑 strict，确认 28 条消失且不新增。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-31 06:47 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>新建 issue；下次认领时先复跑 parity strict 确认 traffic 差异仍有 28 条且类别不变。</p>
+  <h3>修复后补充</h3>
+  <p>未修；认领后补实际修法/验证/测试数字。</p>
+</section>
+
+<footer>
+  26-12-31-0647-bug-webui-parity-traffic-startup-timing.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

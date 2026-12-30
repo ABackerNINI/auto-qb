@@ -1,0 +1,15 @@
+key: cpp-tvshows-refine-with-files-not-ported
+topic: cpp-tvshows-refine-with-files-not-ported
+plan: ''
+issues:
+- memory-bank/issues/26-12-31-0646-feat-cpp-tvshows-refine-with-files-not-ported.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-31 06:46
+events: []
+hold: ''
+checksum: 667d10a5fbd9d11383011210d90921007c4293d143a48947fd234a5ebb63f0bf

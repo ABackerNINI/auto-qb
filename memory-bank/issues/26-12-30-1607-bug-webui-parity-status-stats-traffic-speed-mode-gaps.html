@@ -178,7 +178,7 @@ B9: speed_mode current Python 返回 {upload_limit, download_limit} 对象、C++
   <h3>复验</h3>
   <p>2026-12-30 19:48 复核：B1/B8/B9 按上述 C++ 修法落地，C++ 单测全绿；非严格 parity 未豁免差异 0；<code>--strict</code> 剩余登记项仅 B2/B4/B5/B6/B7/B10。B2 为 C++ 内部扩展良性差异，聚合块保留豁免。</p>
   <h3>修复后补充</h3>
-  <p>实际修法（commit <code>d6b0cab4</code>）：B1 <code>/api/status</code> 剥离顶层 <code>server</code>/<code>totals</code>（<code>/api/state</code> status 段保留）；B8 <code>status.traffic</code> 投影到 <code>public_traffic_view</code> 口径（stale/off/树映射，摘除 <code>history</code>/<code>caliber.series</code>）；B9 <code>current</code> 直读 qB 全局限速，<code>curve_enabled</code>/<code>curve_target</code> 对齐 Python traffic 语义。allowlist 已删除 B1/B8/B9 共 6 条；<code>gtm_anomaly</code>/<code>caliber</code> 恒 null 与 <code>shows</code> 空树仍为已登记数据缺口，随对应模块移植后续对齐。（2026-12-31 注：<code>shows</code> 空树/B7 已随 issue 0333/commit <code>84534038</code> 对齐并从 allowlist 删除；<code>gtm_anomaly</code>/<code>caliber</code> 恒 null 仍为已登记缺口。）</p>
+  <p>实际修法（commit <code>d6b0cab4</code>）：B1 <code>/api/status</code> 剥离顶层 <code>server</code>/<code>totals</code>（<code>/api/state</code> status 段保留）；B8 <code>status.traffic</code> 投影到 <code>public_traffic_view</code> 口径（stale/off/树映射，摘除 <code>history</code>/<code>caliber.series</code>）；B9 <code>current</code> 直读 qB 全局限速，<code>curve_enabled</code>/<code>curve_target</code> 对齐 Python traffic 语义。allowlist 已删除 B1/B8/B9 共 6 条；<code>gtm_anomaly</code>/<code>caliber</code> 恒 null 与 <code>shows</code> 空树仍为已登记数据缺口，随对应模块移植后续对齐。（2026-12-31 注：<code>shows</code> 空树/B7 已随 issue 0333/commit <code>f8f4b9aa4</code> 对齐并从 allowlist 删除；<code>gtm_anomaly</code>/<code>caliber</code> 恒 null 仍为已登记缺口。）</p>
 </section>
 
 <footer>

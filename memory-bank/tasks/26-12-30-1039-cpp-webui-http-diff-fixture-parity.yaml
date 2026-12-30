@@ -54,5 +54,10 @@ events:
   step: ''
   from: ''
   to: B7 shows.unrecognized 已随 0333/84534038 关闭，allowlist 删除 B7
+- time: 2026-12-31 06:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修正 rebase 后旧提交号引用 84534038→f8f4b9aa4
 hold: ''
-checksum: c6315696297e9883ac6fcec1082bced21efeb551b4877e1367b45540eb3e5ea9
+checksum: 0e9c12f060ffe00c56f8286ca5ffaead4c7ccca2806cced20d0831eb41fe211e

@@ -40,5 +40,10 @@ events:
   step: ''
   from: ''
   to: B7 已随 0333/84534038 关闭，复验清单追加注记
+- time: 2026-12-31 06:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修正 rebase 后旧提交号引用 84534038→f8f4b9aa4
 hold: ''
-checksum: 65a841f512670452bb52403479c850f983621a485b9773bb9e2c66399f314b7c
+checksum: 2f41a43d9739f9c3b44cf750e1749b60ff0e24b099fd0ec7996b3078cd962779

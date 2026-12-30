@@ -86,5 +86,10 @@ events:
   step: ''
   from: ''
   to: C++ tvshows 解析模块与 shows 聚合成套验收并收口：修复 B7 并删 allowlist；文档/架构/验收回写完成；独立验收 cpp.test 52/52、夹具 34/34、parity shows 残留 0
+- time: 2026-12-31 06:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修正 rebase 后旧提交号引用 84534038→f8f4b9aa4；遗留事项已入池 7 条新 issue
 hold: ''
-checksum: e6b839b9b6c35e9bcc2cadaa3a7df3b62f89c800a77842a1f11748378b2d4830
+checksum: d493fb647b2d00d3699030b563c9de627e916ce66f2e6b107cc60f41fdb603f8

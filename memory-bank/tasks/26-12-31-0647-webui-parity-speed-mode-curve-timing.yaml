@@ -1,0 +1,15 @@
+key: webui-parity-speed-mode-curve-timing
+topic: webui-parity-speed-mode-curve-timing
+plan: ''
+issues:
+- memory-bank/issues/26-12-31-0647-bug-webui-parity-speed-mode-curve-timing.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-31 06:47
+events: []
+hold: ''
+checksum: a2a6df8447f0bb44fa09bdaf96f9ea0af53075de22a2dfcd021fe2d69563b435

@@ -59,5 +59,10 @@ events:
   step: ''
   from: ''
   to: B7 已随 0333/84534038 关闭，allowlist 删除 B7
+- time: 2026-12-31 06:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修正 rebase 后旧提交号引用 84534038→f8f4b9aa4
 hold: ''
-checksum: 59f266943dfe5994ab7ad925380789e1d059b333b9a9ab26198f66f55f78a1a3
+checksum: 134d9eb0d40c3b515daa4d43c66f7c9213d5f38593c26421e7a13e52e73f8c52

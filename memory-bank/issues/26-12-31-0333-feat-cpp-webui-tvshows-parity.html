@@ -164,7 +164,7 @@
   <h3>复验</h3>
   <p>复验：2026-12-31 03:45 仍复现（parity strict 报告 B7 两条：<code>state_all.shows.unrecognized</code>、<code>state_view_show.shows.unrecognized</code>；C++ shows 恒空树）。</p>
   <h3>修复后补充</h3>
-  <p>2026-12-31 收口（随本专题入库，commit <code>84534038</code>）：</p>
+  <p>2026-12-31 收口（随本专题入库，commit <code>f8f4b9aa4</code>）：</p>
   <h3>实际修法</h3>
   <ul>
     <li>新建纯解析领域模块 <code>src-cpp/modules/tvshows/</code>（<code>parser.hpp</code>/<code>parser.cpp</code>，deps 仅 <code>contracts</code>，内部只读 LRU 容量 4096、mutex 保护、不落盘、无运行态端口）：按 Python <code>tvshows.py</code> 移植名称侧解析，覆盖 episode/season_pack/date/unknown 四 kind，季/集/区间/合包/日期 EpisodeKey，标题清洗与键归一、中文数字；NFKC 仅移植全角子集。</li>

@@ -1,0 +1,15 @@
+key: webui-parity-caliber-gtm-anomaly-null
+topic: webui-parity-caliber-gtm-anomaly-null
+plan: ''
+issues:
+- memory-bank/issues/26-12-31-0647-bug-webui-parity-caliber-gtm-anomaly-null.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-31 06:47
+events: []
+hold: ''
+checksum: 0e0b292b8bd9879adb8ce7898dff46343c01581ca698a0220d1e830f7b4a57ef

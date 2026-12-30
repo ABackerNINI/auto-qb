@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ shows HR 计数恒 0：hr_triggered/hr_pending 未接 HR 可用布尔 · bug · 计划外问题</title>
+<meta name="issue-slug" content="cpp-shows-hr-counts-unwired">
+<meta name="issue-stamp" content="26-12-31-0646">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="cpp-webui-parity-gaps">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-31-0646-cpp-shows-hr-counts-unwired.yaml">
+<meta name="doc-see" content="memory-bank/issues/26-12-31-0333-feat-cpp-webui-tvshows-parity.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ shows HR 计数恒 0：hr_triggered/hr_pending 未接 HR 可用布尔">
+<meta name="issue-summary" content="shows 聚合已对齐 Python 但 hr_triggered/hr_pending 固定 0，C++ HR 结果尚未接线；HR 命中种子在追剧视图缺少 HR 标记/计数，属已声明残留">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>C++ shows HR 计数恒 0：hr_triggered/hr_pending 未接 HR 可用布尔</h1>
+<p class="lede">shows 聚合已对齐 Python 但 hr_triggered/hr_pending 固定 0，C++ HR 结果尚未接线；HR 命中种子在追剧视图缺少 HR 标记/计数，属已声明残留</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-31-0646-bug-cpp-shows-hr-counts-unwired</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:46</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">cpp-webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>issue 0333（<code>f8f4b9aa4</code>）收口时已声明：C++ <code>shows</code> 的 <code>hr_triggered</code>/<code>hr_pending</code> 计数恒为 0，C++ HR 可用布尔未接线。</p>
+  <p>Python <code>views_episodes.py</code> 按成员的 HR 布尔累加剧/集节点的 <code>hr_triggered</code> 与 <code>hr_pending</code>；C++ <code>build_shows_view</code> 直接写死 0。同源恒 0 也出现在分组视图组行 <code>build_group_row</code>（<code>app.cpp:1142-1143</code>，对应 Python <code>views_group.py:73-76</code>）。只要存在 HR 触发或待定种子，<code>/api/state.shows</code>（及对应分组视图）的 HR 计数就会与 Python 分叉。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证 2026-12-31 06:46（源码行号）+ issue 0333 §07 已知残留：</p>
+<pre><code># src-cpp/apps/auto_qb/app.cpp:1142-1143（分组视图组行 build_group_row）
+item["hr_triggered"] = 0;
+item["hr_pending"] = 0;
+# src/auto_qb/webui/views_group.py:73-76（Python 组行对照）
+"hr_triggered":
+    sum(1 for m in members_view if m["hr_triggered"]),
+"hr_pending":
+    sum(1 for m in members_view if m["hr_triggered"] and not m["hr_satisfied"]),
+# src-cpp/apps/auto_qb/app.cpp:1388-1389（shows 集节点 ep_out）
+ep_out["hr_triggered"] = 0;
+ep_out["hr_pending"] = 0;
+# src/auto_qb/webui/views_episodes.py:41-44（Python 集节点对照）
+if hr["hr_triggered"]:
+    node["hr_triggered"] += 1
+    if not hr["hr_satisfied"]:
+        node["hr_pending"] += 1
+# issue 0333 §07：HR 计数恒 0：hr_triggered/hr_pending 固定 0，C++ 尚未接 HR 可用布尔。</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>存在 HR 触发/未满足（pending）种子并在 shows 视图中归属剧/集节点</td></tr>
+    <tr><td>影响范围</td><td><code>/api/state.shows</code> 剧行与集节点、分组视图组行的 HR 计数/标记；前端依赖 HR 计数展示时失真</td></tr>
+    <tr><td>严重度</td><td>中（数据精度缺口，当前 C++ 行投影同样未接 HR 布尔）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:1142-1143</code>（<code>build_group_row</code> 分组视图组行）、<code>:1388-1389</code>（<code>build_shows_view</code> 集节点 <code>ep_out</code>）（取证 2026-12-31 06:46）· <code>hr_triggered</code>/<code>hr_pending</code> 写死 0 · grep <code>hr_triggered</code></li>
+    <li><code>src/auto_qb/webui/views_group.py:73-76</code>（Python 组行）、<code>views_episodes.py:41-44</code>（Python 集节点）</li>
+    <li><code>src-cpp/tests/unit/test_app_web.cpp:4493-4494</code> · 现有守阵断言 0 · grep <code>hr_triggered</code></li>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:1017</code> / <code>web_routes.cpp:175</code> · 成员行 HR 布尔硬编码 false · grep <code>hr_triggered</code></li>
+    <li><code>src/auto_qb/webui/views_episodes.py:113-114</code>（初始化）、<code>:144-145</code>（输出）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">C++ HR 判定/可用布尔尚未接入读模型，shows 投影层与分组视图组行都拿不到每成员 HR 状态，只能写 0；属已声明的移植残留。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待定。先让 C++ 读模型按 Python 口径提供每成员 <code>hr_triggered</code>/<code>hr_satisfied</code>（或 <code>hr_pending</code>）布尔，再在剧/集聚合中按 Python 累加；补含 HR 命中与 pending 成员的 shows 单测，并把现有恒 0 守阵改为期望非零。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-31 06:46 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>新建 issue；下次认领时先确认 C++ 行投影是否已提供 HR 布尔与 shows 计数锚点。</p>
+  <h3>修复后补充</h3>
+  <p>未修；认领后补实际修法/验证/测试数字。</p>
+</section>
+
+<footer>
+  26-12-31-0646-bug-cpp-shows-hr-counts-unwired.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
