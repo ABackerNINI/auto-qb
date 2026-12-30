@@ -860,7 +860,17 @@ def test_cmake_and_ci_reference_the_scripts_and_products():
         assert f"add_executable({product} " in cmake, product
         assert product in check_binaries.PRODUCTS.values()
         main_cpp = (TOOL / "src" / folder / "main.cpp").read_text(encoding="utf-8")
-        assert f'cli::run(argc, argv, "{product}")' in main_cpp, f"{folder}/main.cpp 的产品名与目标名不一致"
+        if folder == "orchestrator":
+            # 编排层入口走 run_orchestrator_cli; 产品名落在 orchestrator_cli.cpp
+            # 的 build-info 输出里, 不再绑定旧的 cli::run 入口形态。
+            assert "gtm::orch::run_orchestrator_cli(" in main_cpp, \
+                "orchestrator/main.cpp 未走 run_orchestrator_cli 入口"
+            cli_cpp = (TOOL / "src" / "orchestrator" / "orchestrator_cli.cpp").read_text(encoding="utf-8")
+            assert f'print_build_info(out, info, "{product}")' in cli_cpp, \
+                "orchestrator build-info 产品名与目标名不一致"
+        else:
+            assert f'gtm::collector::run(argc, argv, "{product}")' in main_cpp, \
+                f"{folder}/main.cpp 的产品名与目标名不一致"
     assert set(check_binaries.PRODUCTS.values()) == {"global-traffic-monitor-cpp", "global-traffic-monitor-cpp-collector"}
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     job = ci.split("  gtm-cpp:", 1)[1]

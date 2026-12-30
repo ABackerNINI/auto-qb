@@ -3,13 +3,41 @@ topic: test-acceptance-measure-tick-drift-status-assert-stale
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1654-test-test-acceptance-measure-tick-drift-status-assert-stale.html
-status: Open
+status: In Progress
 steps_provisional: true
 steps:
 - id: verify
   state: open
   evidence: ''
   updated: 2026-12-30 16:54
-events: []
+- id: s1-impl
+  state: done
+  evidence: measure_tick_drift 测试 fake 按 URL 分流 /api/status 与 /api/stats，status 独立序号，断言两路 URL/token 与 stats rule_tag_count/rule_proxy；test_build_pipeline_scripts.py 51 passed 0 failed
+  updated: 2026-12-30 17:58
+- id: s2-acceptance
+  state: open
+  evidence: ''
+  updated: 2026-12-30 17:49
+events:
+- time: 2026-12-30 17:49
+  command: kb.step
+  step: s1-impl
+  from: open
+  to: open
+- time: 2026-12-30 17:49
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: open
+- time: 2026-12-30 17:58
+  command: kb.step
+  step: s1-impl
+  from: open
+  to: done
+- time: 2026-12-30 17:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S1 修复 acceptance measure_tick_drift 轮询断言漂移（fake 分流 status/stats，保留 drift 断言并校验 stats 解析），整文件测试全绿；评审正确性+安全双面零发现
 hold: ''
-checksum: 7d6ad36939284cf8f032769d581692f5d19a2d46424faac7185d28f10c3a68a3
+checksum: 2159fb97e47de4cbd4a755fbe52660851eec7497388f8bb93b2d643dca4800b9

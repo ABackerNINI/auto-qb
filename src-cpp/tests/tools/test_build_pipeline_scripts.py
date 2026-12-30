@@ -425,9 +425,13 @@ def test_acceptance_call_sites_pass_phase_token():
 
 def test_acceptance_measure_tick_drift_uses_status_search_rev(monkeypatch):
     now = {"t": 0.0}
-    seen = []
+    status_seen: list[tuple[str, str]] = []
+    stats_seen: list[tuple[str, str]] = []
+    status_payloads: list[dict] = []
     seq = [{"search_rev": 1}, {"search_rev": 1}, {"search_rev": 2},
            {"search_rev": 2}, {"search_rev": 3}, {"search_rev": 3}]
+    rule_tag = run_acceptance.b.RULE_TAG
+    stat_count = 7
 
     def fake_perf():
         return now["t"]
@@ -436,31 +440,59 @@ def test_acceptance_measure_tick_drift_uses_status_search_rev(monkeypatch):
         now["t"] += seconds
 
     def fake_http_json(url, timeout=10.0, token=""):
-        seen.append((url, token))
-        return seq[min(len(seen) - 1, len(seq) - 1)]
+        if url.endswith("/api/status"):
+            # status 按独立的调用序号回放原 seq 的 search_rev 序列, 不与 stats 调用混算。
+            status_seen.append((url, token))
+            payload = seq[min(len(status_seen) - 1, len(seq) - 1)]
+            status_payloads.append(payload)
+            return payload
+        if url.endswith("/api/stats"):
+            stats_seen.append((url, token))
+            return {"tag_counts": {rule_tag: stat_count}}
+        assert False, f"unexpected URL: {url}"
 
     monkeypatch.setattr(run_acceptance.time, "perf_counter", fake_perf)
     monkeypatch.setattr(run_acceptance.time, "sleep", fake_sleep)
     monkeypatch.setattr(run_acceptance, "http_json", fake_http_json)
     drift = run_acceptance.measure_tick_drift(
         "http://127.0.0.1:1", "tok", period_s=2.0, duration_s=0.3, poll_interval=0.05)
-    # Polling uses /api/status (not the full /api/state body); the caller runs
-    # this window after the throughput sample so polling cannot pollute it.
-    assert seen and all(url.endswith("/api/status") for url, _ in seen)
-    assert all(token == "tok" for _, token in seen)
+    # 轮询分两路: /api/status 取 search_rev, /api/stats 取 tag_counts; 两路 URL 与 token
+    # 都必须被正确使用, stats 调用不能再打乱 status 的序号计数。
+    assert status_seen and stats_seen
+    assert all(url.endswith("/api/status") for url, _ in status_seen)
+    assert all(url.endswith("/api/stats") for url, _ in stats_seen)
+    assert all(token == "tok" for _, token in status_seen)
+    assert all(token == "tok" for _, token in stats_seen)
+    assert [p["search_rev"] for p in status_payloads] == [p["search_rev"] for p in seq]
     assert drift["intervals"] == 2
-    assert drift["intervals"] == 2 and drift["max_drift_ms"] == 1900.0
+    assert drift["max_drift_ms"] == 1900.0
     assert drift["tail_intervals_ms"] == [100.0, 100.0]
+    # stats 载荷被 rule_tag_count 解析: 每个样本都拿到确定性计数, proxy 首末一致。
+    assert [s["rule_tag_count"] for s in drift["samples"]] == [stat_count] * len(drift["samples"])
+    assert drift["rule_proxy"]["first"] == stat_count
+    assert drift["rule_proxy"]["last"] == stat_count
 
     # No search_rev transitions -> intervals 0 and max_drift_ms None (NOT_MEASURED).
     now["t"] = 0.0
-    seen.clear()
-    monkeypatch.setattr(run_acceptance, "http_json",
-                        lambda url, timeout=10.0, token="": {"search_rev": 1})
+    status_seen.clear()
+    stats_seen.clear()
+
+    def quiet_http_json(url, timeout=10.0, token=""):
+        if url.endswith("/api/status"):
+            status_seen.append((url, token))
+            return {"search_rev": 1}
+        if url.endswith("/api/stats"):
+            stats_seen.append((url, token))
+            return {"tag_counts": {rule_tag: stat_count}}
+        assert False, f"unexpected URL: {url}"
+
+    monkeypatch.setattr(run_acceptance, "http_json", quiet_http_json)
     quiet = run_acceptance.measure_tick_drift(
         "http://127.0.0.1:1", "tok", period_s=2.0, duration_s=0.2, poll_interval=0.05)
     assert quiet["intervals"] == 0
     assert quiet["max_drift_ms"] is None
+    assert status_seen and stats_seen
+    assert all(token == "tok" for _, token in status_seen + stats_seen)
 
 
 def test_acceptance_write_cfg_default_rules_tier(tmp_path):

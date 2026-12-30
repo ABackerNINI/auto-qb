@@ -3,13 +3,41 @@ topic: gtm-cpp-orchestrator-cli-guard-stale
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1726-test-gtm-cpp-orchestrator-cli-guard-stale.html
-status: Open
+status: In Progress
 steps_provisional: true
 steps:
 - id: verify
   state: open
   evidence: ''
   updated: 2026-12-30 17:26
-events: []
+- id: s1-impl
+  state: done
+  evidence: 产品名守卫改为按现行入口形态：orchestrator 校验 main.cpp 走 run_orchestrator_cli 且 orchestrator_cli.cpp 的 print_build_info 产品名；collector 校验 gtm::collector::run 产品名实参；test_gtm_cpp_build_scripts.py 78 passed 0 failed
+  updated: 2026-12-30 17:58
+- id: s2-acceptance
+  state: open
+  evidence: ''
+  updated: 2026-12-30 17:49
+events:
+- time: 2026-12-30 17:49
+  command: kb.step
+  step: s1-impl
+  from: open
+  to: open
+- time: 2026-12-30 17:49
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: open
+- time: 2026-12-30 17:58
+  command: kb.step
+  step: s1-impl
+  from: open
+  to: done
+- time: 2026-12-30 17:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S1 修复 gtm-cpp 产品名守卫测试漂移（适配 run_orchestrator_cli/orchestrator_cli 与 collector::run 入口），整文件测试全绿；评审正确性+安全双面零发现
 hold: ''
-checksum: be155da46a094842dcdbf77c9db9d50a170b97c04944ab3dbb511238d7c4fdcc
+checksum: 29c97ab6e8cf2ac18612bca20bb63f03e0ec438f163f72a046969b7273f7bc11
