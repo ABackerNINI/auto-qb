@@ -3234,24 +3234,19 @@ void test_readonly_parity_routes() {
     CHECK(alpha.body.find("alpha-token") == std::string::npos);
     CHECK(alpha.body.find("alpha-auth") == std::string::npos);
     CHECK(alpha.body.find("encoded-passkey") == std::string::npos);
-    CHECK_EQ(alpha.json["results"][0]["comment"],
-             std::string("https://***@comment.example/x?passkey=***&keep=1"));
-    CHECK_EQ(alpha.json["results"][0]["url"],
-             std::string("MAGNET:?xt=***&custom=***"));
-    CHECK_EQ(alpha.json["results"][0]["semi_nested"],
-             std::string("https://s.example/x?keep=1;PaSsWoRd=***"
-                         ";ref=https://***@nested.example/y?token=***"));
-    CHECK_EQ(alpha.json["results"][0]["key_table"],
-             std::string("https://k.example/x?auth=***&sig=***&redirect=***"));
+    // B3: search 结果行只回 _member_view 成员段；comment/url/semi_nested/
+    // key_table/magnet_uri 等 seed 扩展段不得出现在结果行。
+    CHECK(!alpha.json["results"][0].contains("comment"));
+    CHECK(!alpha.json["results"][0].contains("url"));
+    CHECK(!alpha.json["results"][0].contains("semi_nested"));
+    CHECK(!alpha.json["results"][0].contains("key_table"));
+    CHECK(!alpha.json["results"][0].contains("magnet_uri"));
     for (const char* plain : {"u?p@comment.example", "COMMENT-SECRET",
                               "GENERIC-MAGNET-SECRET", "SEMI-SECRET",
                               "u:p@nested.example", "NESTED-TOKEN",
                               "SEARCH-AUTH", "SEARCH-SIG", "SEARCH-ENCODED"}) {
         CHECK(alpha.body.find(plain) == std::string::npos);
     }
-    CHECK(alpha.json["results"][0]["magnet_uri"].is_string());
-    CHECK(alpha.json["results"][0]["magnet_uri"].get<std::string>()
-              .find("passkey") == std::string::npos);
 
     const auto cross_field =
         request(*web, "GET", "/api/search?q=alpha%20movies");

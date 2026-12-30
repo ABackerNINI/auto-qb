@@ -3,13 +3,32 @@ topic: webui-parity-state-search-categories-field-gaps
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1607-bug-webui-parity-state-search-categories-field-gaps.html
-status: Open
+status: In Progress
 steps_provisional: true
 steps:
 - id: verify
   state: open
   evidence: ''
   updated: 2026-12-30 16:07
-events: []
+- id: s1-impl
+  state: done
+  evidence: C++ 修复 B3 search 成员投影 + 测试/Fixture/allowlist 更新；cpp.test 51/51 全绿；评审 r1-r3 闭环
+  updated: 2026-12-30 19:46
+events:
+- time: 2026-12-30 19:46
+  command: kb.step
+  step: s1-impl
+  from: open
+  to: open
+- time: 2026-12-30 19:46
+  command: kb.step
+  step: s1-impl
+  from: open
+  to: done
+- time: 2026-12-30 19:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S1 实现：C++ search 成员投影（B3）修复、测试与冻结夹具刷新、allowlist 删除 B3；评审闭环
 hold: ''
-checksum: fc12a748f374da95991ab8224dd5b7ad6159b181d700fdab217b94d27d021334
+checksum: 87e6466c73fd1d5d02f93935d6c46a1d13ce08f31c981f4918ab8a511d7f62d2

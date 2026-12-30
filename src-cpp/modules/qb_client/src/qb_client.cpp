@@ -706,6 +706,20 @@ std::optional<int> speed_limits_mode(std::string_view body) {
     }
 }
 
+// Plain decimal body of a transfer limit endpoint (bytes/s, -1 = unlimited).
+std::optional<std::int64_t> plain_limit_bytes(std::string_view body) {
+    const std::string text = trim_quotes(std::string(body));
+    if (text.empty()) return std::nullopt;
+    try {
+        std::size_t pos = 0;
+        const long long value = std::stoll(text, &pos);
+        if (pos != text.size()) return std::nullopt;
+        return static_cast<std::int64_t>(value);
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
 }  // namespace parse
 
 QbClient::QbClient(contracts::QbConfigView config)
@@ -1271,6 +1285,21 @@ std::optional<AltSpeedLimits> QbClient::alt_speed_limits() {
     auto response = get_with_reauth("/api/v2/app/preferences");
     if (!response.ok()) throw http_request_error(response, "qB app preferences");
     return parse::alt_speed_limits(response.body);
+}
+
+std::optional<std::pair<std::int64_t, std::int64_t>>
+QbClient::global_speed_limits_kib() {
+    const auto up = get_with_reauth("/api/v2/transfer/uploadLimit");
+    if (!up.ok()) throw http_request_error(up, "qB uploadLimit");
+    const auto down = get_with_reauth("/api/v2/transfer/downloadLimit");
+    if (!down.ok()) throw http_request_error(down, "qB downloadLimit");
+    const auto up_bytes = parse::plain_limit_bytes(up.body);
+    const auto down_bytes = parse::plain_limit_bytes(down.body);
+    if (!up_bytes || !down_bytes) return std::nullopt;
+    const auto to_kib = [](std::int64_t bytes) -> std::int64_t {
+        return bytes <= 0 ? 0 : bytes / 1024;
+    };
+    return std::make_pair(to_kib(*up_bytes), to_kib(*down_bytes));
 }
 
 void QbClient::reannounce(const std::vector<std::string>& hashes) {

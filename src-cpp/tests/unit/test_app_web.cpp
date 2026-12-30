@@ -341,6 +341,12 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
     CHECK_EQ(search["results"].size(), 1U);
     CHECK_EQ(search["results"][0]["hash"], std::string("hash-a"));
     CHECK_EQ(search["results"][0]["by"], std::string("name"));
+    // B3: typed search row carries only the member segment; seed extension
+    // fields must not leak into the result row.
+    for (const char* ext : {"comment", "created_by", "total_size", "content_path",
+                           "download_path", "root_path", "magnet_uri", "url"}) {
+        CHECK(!search["results"][0].contains(ext));
+    }
 
     const WebJson categories = get_json_via_http(web, "/api/categories");
     CHECK_EQ(categories["categories"]["Movies"]["save_path"],
@@ -3508,14 +3514,16 @@ void test_status_paused_bool_and_totals_sums() {
     const WebJson state = get_json_via_http(web, "/api/state?rid=-1");
     CHECK(state["status"]["paused"].is_boolean());
     CHECK_EQ(state["status"]["paused"].get<bool>(), false);
+    CHECK(state["status"].contains("server"));
     CHECK_EQ(state["status"]["totals"]["dlspeed"], 3000LL);
     CHECK_EQ(state["status"]["totals"]["upspeed"], 1200LL);
 
     const WebJson status = get_json_via_http(web, "/api/status");
     CHECK(status["paused"].is_boolean());
     CHECK_EQ(status["paused"].get<bool>(), false);
-    CHECK_EQ(status["totals"]["dlspeed"], 3000LL);
-    CHECK_EQ(status["totals"]["upspeed"], 1200LL);
+    // B1: /api/status 顶层不回传 state-only 的 server/totals（/api/state 保留）。
+    CHECK(!status.contains("totals"));
+    CHECK(!status.contains("server"));
     web.stop();
 
     // DOM 兜底路径：/api/state 全量视图行携带 dlspeed/upspeed；缺字段取 0。
@@ -3541,17 +3549,22 @@ void test_status_paused_bool_and_totals_sums() {
     CHECK_EQ(dom_state["status"]["totals"]["dlspeed"], 700LL);
     CHECK_EQ(dom_state["status"]["totals"]["upspeed"], 100LL);
     // /api/status 是轻量视图（不带行），DOM 兜底取不到行速度，totals 回落 0；paused 仍为 bool false。
+    // B1: 顶层不回传 state-only 的 server/totals。
     const WebJson dom_status = get_json_via_http(dom_web, "/api/status");
     CHECK(dom_status["paused"].is_boolean());
     CHECK_EQ(dom_status["paused"].get<bool>(), false);
+    CHECK(!dom_status.contains("totals"));
+    CHECK(!dom_status.contains("server"));
     dom_web.stop();
 }
 
 // r1-F9: production speed_mode seam (app.cpp apply_live_alt_speed) with live
 // qB reads, nullopt, alt_on=0/1 and exception degradation through HTTP.
+// B9: current main limits are read alongside alt mode/limits; the three reads
+// share one all-or-nothing window (any missing/exception -> whole group null).
 void test_live_alt_speed_injection_and_http() {
     struct FakeSpeedPort final : auto_qb::app::AppWebSpeedReadPort {
-        int mode = 0;  // 0=alt on, 1=main, 2=mode nullopt, 3=throw
+        int mode = 0;  // 0=alt on, 1=alt null, 2=mode nullopt, 3=throw, 4=global nullopt
         std::optional<int> speed_limits_mode() override {
             if (mode == 3) throw std::runtime_error("qb unavailable");
             if (mode == 2) return std::nullopt;
@@ -3562,6 +3575,12 @@ void test_live_alt_speed_injection_and_http() {
             if (mode == 3) throw std::runtime_error("qb unavailable");
             if (mode == 1) return std::nullopt;
             return std::make_pair<std::int64_t, std::int64_t>(100, 200);
+        }
+        std::optional<std::pair<std::int64_t, std::int64_t>>
+        global_speed_limits_kib() override {
+            if (mode == 3) throw std::runtime_error("qb unavailable");
+            if (mode == 2 || mode == 4) return std::nullopt;
+            return std::make_pair<std::int64_t, std::int64_t>(30, 40);
         }
     };
     FakeSpeedPort port;
@@ -3590,24 +3609,202 @@ void test_live_alt_speed_injection_and_http() {
     CHECK_EQ(alt_on_body["alt_on"], true);
     CHECK_EQ(alt_on_body["alt_current"]["upload_limit"], 100LL);
     CHECK_EQ(alt_on_body["alt_current"]["download_limit"], 200LL);
-    CHECK_EQ(alt_on_body["current"]["upload_limit"], 10LL);
+    CHECK_EQ(alt_on_body["current"]["upload_limit"], 30LL);
+    CHECK_EQ(alt_on_body["current"]["download_limit"], 40LL);
 
-    port.mode = 1;
+    port.mode = 1;  // alt limits missing -> whole group null (all-or-nothing).
     const WebJson main_body = get_json_via_http(web, "/api/speed/mode");
-    CHECK_EQ(main_body["alt_on"], false);
+    CHECK(main_body["alt_on"].is_null());
     CHECK(main_body["alt_current"].is_null());
+    CHECK(main_body["current"].is_null());
 
-    port.mode = 2;
+    port.mode = 2;  // mode read missing -> whole group null.
     const WebJson partial_body = get_json_via_http(web, "/api/speed/mode");
     CHECK(partial_body["alt_on"].is_null());
-    CHECK_EQ(partial_body["alt_current"]["download_limit"], 200LL);
+    CHECK(partial_body["alt_current"].is_null());
+    CHECK(partial_body["current"].is_null());
 
-    port.mode = 3;
+    port.mode = 4;  // global limits missing (mode/alt normal) -> whole group null.
+    const WebJson global_null_body = get_json_via_http(web, "/api/speed/mode");
+    CHECK(global_null_body["alt_on"].is_null());
+    CHECK(global_null_body["alt_current"].is_null());
+    CHECK(global_null_body["current"].is_null());
+
+    port.mode = 3;  // exception -> whole group null.
     const WebJson failed_body = get_json_via_http(web, "/api/speed/mode");
     CHECK(failed_body["alt_on"].is_null());
     CHECK(failed_body["alt_current"].is_null());
-    CHECK_EQ(failed_body["current"]["upload_limit"], 10LL);
+    CHECK(failed_body["current"].is_null());
     web.stop();
+}
+
+// B8: traffic view projection — stale default tree, disabled-source wording,
+// and an ok snapshot mapped to periods/limit without history.
+void test_traffic_view_projection() {
+    auto enabled = std::make_shared<ConfigView>();
+    enabled->traffic_source.enabled = true;
+
+    // No usable snapshot -> stale default tree aligned with Python seed.
+    const WebJson stale = auto_qb::app::project_traffic_view(
+        std::nullopt, *enabled);
+    CHECK_EQ(stale["state"].get<std::string>(), "stale");
+    CHECK_EQ(stale["ts"].get<double>(), 0.0);
+    CHECK_EQ(stale["date"].get<std::string>(), "");
+    CHECK_EQ(stale["source"]["state"].get<std::string>(), "stale");
+    CHECK_EQ(stale["source"]["reasons"][0]["code"].get<std::string>(),
+             "source_missing");
+    CHECK(stale["source"]["reasons"][0]["text"].get<std::string>()
+              .find("traffic_monitor.dat_path") != std::string::npos);
+    CHECK_EQ(stale["periods"].size(), 2U);
+    CHECK_EQ(stale["periods"][0]["period"].get<std::string>(), "day");
+    CHECK_EQ(stale["periods"][0]["up"].get<long long>(), 0LL);
+    CHECK_EQ(stale["periods"][1]["period"].get<std::string>(), "month");
+    CHECK(stale["limit"]["target"]["up"].is_null());
+    CHECK(stale["limit"]["actual"]["down"].is_null());
+    CHECK_EQ(stale["limit"]["state"].get<std::string>(), "disabled");
+    CHECK(stale["gtm_anomaly"].is_null());
+    CHECK(stale["caliber"].is_null());
+    CHECK(!stale.contains("history"));
+
+    // Disabled total switch -> off tree: source/top state off, periods cleared,
+    // limit reset disabled, source_off wording.
+    auto disabled = std::make_shared<ConfigView>();
+    disabled->traffic_source.enabled = false;
+    const WebJson off = auto_qb::app::project_traffic_view(std::nullopt, *disabled);
+    CHECK_EQ(off["state"].get<std::string>(), "off");
+    CHECK_EQ(off["source"]["state"].get<std::string>(), "off");
+    CHECK_EQ(off["source"]["reasons"][0]["code"].get<std::string>(),
+             "source_off");
+    CHECK(off["source"]["reasons"][0]["text"].get<std::string>()
+              .find("流量来源已关闭") != std::string::npos);
+    CHECK_EQ(off["periods"].size(), 0U);
+    CHECK(off["limit"]["target"]["up"].is_null());
+    CHECK(off["limit"]["actual"]["down"].is_null());
+    CHECK_EQ(off["limit"]["state"].get<std::string>(), "disabled");
+
+    // F2: an existing snapshot with an internal initial/empty source state,
+    // while the switch stays enabled, still maps to the stale source_missing
+    // seed tree (not the disabled-source off tree).
+    auto_qb::contracts::TrafficSnapshotView off_snap;
+    off_snap.source_state = "off";
+    off_snap.state = "off";
+    const WebJson off_snap_view =
+        auto_qb::app::project_traffic_view(off_snap, *enabled);
+    CHECK_EQ(off_snap_view["state"].get<std::string>(), "stale");
+    CHECK_EQ(off_snap_view["source"]["state"].get<std::string>(), "stale");
+    CHECK_EQ(off_snap_view["source"]["reasons"][0]["code"].get<std::string>(),
+             "source_missing");
+    CHECK_EQ(off_snap_view["periods"].size(), 2U);
+    CHECK(off_snap_view["limit"]["target"]["up"].is_null());
+    CHECK(off_snap_view["limit"]["actual"]["down"].is_null());
+    CHECK_EQ(off_snap_view["limit"]["state"].get<std::string>(), "disabled");
+
+    // ok snapshot: periods and limit map from the snapshot; no history row.
+    auto_qb::contracts::TrafficSnapshotView snap;
+    snap.source_state = "ok";
+    snap.state = "ok";
+    snap.day_up = 11;
+    snap.day_down = 22;
+    snap.month_up = 111;
+    snap.month_down = 222;
+    snap.speed_curve.upload_kib = 100;
+    snap.speed_curve.download_kib = 200;
+    snap.speed_curve.actual_upload_kib = 30;
+    snap.speed_curve.actual_download_kib = 40;
+    snap.speed_curve.state = "ok";
+    auto_qb::contracts::SpeedLimitReasonView reason;
+    reason.direction = "upload";
+    reason.code = "cap";
+    reason.message = "r";
+    snap.speed_curve.reasons.push_back(reason);
+    // F3: a populated history row must still be stripped from the poll payload.
+    auto_qb::contracts::TrafficHistoryRowView hist_row;
+    hist_row.date = "2026-12-30";
+    hist_row.up = 5;
+    hist_row.down = 7;
+    snap.history.push_back(hist_row);
+    const WebJson mapped = auto_qb::app::project_traffic_view(snap, *enabled);
+    CHECK_EQ(mapped["periods"][0]["up"].get<long long>(), 11LL);
+    CHECK_EQ(mapped["periods"][0]["down"].get<long long>(), 22LL);
+    CHECK_EQ(mapped["periods"][1]["up"].get<long long>(), 111LL);
+    CHECK_EQ(mapped["periods"][1]["down"].get<long long>(), 222LL);
+    CHECK_EQ(mapped["limit"]["target"]["up"].get<long long>(), 100LL);
+    CHECK_EQ(mapped["limit"]["target"]["down"].get<long long>(), 200LL);
+    CHECK_EQ(mapped["limit"]["actual"]["up"].get<long long>(), 30LL);
+    CHECK_EQ(mapped["limit"]["actual"]["down"].get<long long>(), 40LL);
+    CHECK_EQ(mapped["limit"]["reasons"][0]["code"].get<std::string>(), "cap");
+    CHECK(!mapped.contains("history"));
+    CHECK(mapped["gtm_anomaly"].is_null());
+    CHECK(mapped["caliber"].is_null());
+}
+
+// B9: curve_enabled / curve_target decision — stale counts as enabled with an
+// empty target; disabled state and a disabled speed_policy config force off.
+void test_speed_mode_curve_decision() {
+    auto config = std::make_shared<ConfigView>();
+
+    const WebJson stale = auto_qb::app::project_traffic_view(std::nullopt, *config);
+    const auto [stale_enabled, stale_target] =
+        auto_qb::app::speed_mode_curve(stale, *config);
+    CHECK(stale_enabled);
+    CHECK(stale_target["upload_kib"].is_null());
+    CHECK(stale_target["download_kib"].is_null());
+
+    WebJson disabled_state;
+    disabled_state["state"] = "disabled";
+    const auto [disabled_enabled, disabled_target] =
+        auto_qb::app::speed_mode_curve(disabled_state, *config);
+    CHECK(!disabled_enabled);
+    CHECK(disabled_target.is_null());
+
+    // speed_policy explicitly disabled forces the curve off even on a stale view.
+    config->speed_policy.emplace();
+    config->speed_policy->enabled = false;
+    const auto [forced_off, forced_target] =
+        auto_qb::app::speed_mode_curve(stale, *config);
+    CHECK(!forced_off);
+    CHECK(forced_target.is_null());
+
+    // ok snapshot with a numeric target surfaces the target KiB pair.
+    auto_qb::contracts::TrafficSnapshotView snap;
+    snap.source_state = "ok";
+    snap.state = "ok";
+    snap.speed_curve.upload_kib = 100;
+    snap.speed_curve.download_kib = 200;
+    const WebJson ok = auto_qb::app::project_traffic_view(snap, *config);
+    config->speed_policy->enabled = true;
+    const auto [ok_enabled, ok_target] =
+        auto_qb::app::speed_mode_curve(ok, *config);
+    CHECK(ok_enabled);
+    CHECK_EQ(ok_target["upload_kib"].get<long long>(), 100LL);
+    CHECK_EQ(ok_target["download_kib"].get<long long>(), 200LL);
+
+    // F4: empty state string and an empty object both resolve to off, target null.
+    WebJson empty_state;
+    empty_state["state"] = "";
+    const auto [empty_str_enabled, empty_str_target] =
+        auto_qb::app::speed_mode_curve(empty_state, *config);
+    CHECK(!empty_str_enabled);
+    CHECK(empty_str_target.is_null());
+
+    const WebJson empty_obj;
+    const auto [empty_obj_enabled, empty_obj_target] =
+        auto_qb::app::speed_mode_curve(empty_obj, *config);
+    CHECK(!empty_obj_enabled);
+    CHECK(empty_obj_target.is_null());
+
+    // F4: ok snapshot without a published speed_curve target stays enabled, but
+    // the target KiB pair is both null.
+    auto_qb::contracts::TrafficSnapshotView no_target;
+    no_target.source_state = "ok";
+    no_target.state = "ok";
+    const WebJson no_target_view =
+        auto_qb::app::project_traffic_view(no_target, *config);
+    const auto [no_target_enabled, no_target_target] =
+        auto_qb::app::speed_mode_curve(no_target_view, *config);
+    CHECK(no_target_enabled);
+    CHECK(no_target_target["upload_kib"].is_null());
+    CHECK(no_target_target["download_kib"].is_null());
 }
 
 // r1-F10: HR auto-tag config variants (site/global merge, empty override,
@@ -3699,6 +3896,12 @@ void test_composition_root_qb_adapters() {
     qb_stub.Get("/api/v2/transfer/speedLimitsMode", [](const httplib::Request&, httplib::Response& res) {
         res.set_content("1", "text/plain");
     });
+    qb_stub.Get("/api/v2/transfer/uploadLimit", [](const httplib::Request&, httplib::Response& res) {
+        res.set_content("-1", "text/plain");  // unlimited -> 0 KiB
+    });
+    qb_stub.Get("/api/v2/transfer/downloadLimit", [](const httplib::Request&, httplib::Response& res) {
+        res.set_content("-1", "text/plain");
+    });
     qb_stub.Get("/api/v2/app/preferences", [](const httplib::Request&, httplib::Response& res) {
         res.set_content(R"({"alt_up_limit":102400,"alt_dl_limit":307200})",
                         "application/json");
@@ -3772,10 +3975,90 @@ void test_composition_root_qb_adapters() {
     CHECK_EQ(speed["alt_on"], true);
     CHECK_EQ(speed["alt_current"]["upload_limit"], 100LL);
     CHECK_EQ(speed["alt_current"]["download_limit"], 300LL);
+    // unlimited (-1) normalizes to 0 KiB; current shares the all-or-nothing window.
+    CHECK_EQ(speed["current"]["upload_limit"], 0LL);
+    CHECK_EQ(speed["current"]["download_limit"], 0LL);
 
     web.stop();
     qb_stub.stop();
     qb_thread.join();
+}
+
+// F6: global speed-limit endpoint mapping — positive bytes floor to KiB, non-numeric
+// text and single-side parse failure degrade to nullopt, HTTP failure throws.
+void test_global_speed_limits_endpoint_mapping() {
+    auto run = [](const std::string& up_body, const std::string& down_body,
+                  bool up_500, bool down_500) {
+        httplib::Server qb_stub;
+        qb_stub.Post("/api/v2/auth/login", [](const httplib::Request&, httplib::Response& res) {
+            res.set_header("Set-Cookie", "SID=testcookie; path=/");
+            res.set_content("Ok.", "text/plain");
+        });
+        qb_stub.Get("/api/v2/transfer/uploadLimit", [&](const httplib::Request&,
+                                                       httplib::Response& res) {
+            if (up_500) {
+                res.status = 500;
+                res.set_content("boom", "text/plain");
+                return;
+            }
+            res.set_content(up_body, "text/plain");
+        });
+        qb_stub.Get("/api/v2/transfer/downloadLimit", [&](const httplib::Request&,
+                                                         httplib::Response& res) {
+            if (down_500) {
+                res.status = 500;
+                res.set_content("boom", "text/plain");
+                return;
+            }
+            res.set_content(down_body, "text/plain");
+        });
+        const int port = qb_stub.bind_to_any_port("127.0.0.1");
+        CHECK(port > 0);
+        std::thread qb_thread([&] { qb_stub.listen_after_bind(); });
+
+        auto_qb::contracts::QbConfigView qb_config;
+        qb_config.host = "127.0.0.1";
+        qb_config.port = port;
+        qb_config.base_url = "http://127.0.0.1:" + std::to_string(port);
+        qb_config.username = "u";
+        qb_config.password = "p";
+        auto_qb::qb_client::QbClient client(qb_config);
+        client.authenticate();
+
+        std::optional<std::pair<std::int64_t, std::int64_t>> result;
+        bool threw = false;
+        try {
+            result = client.global_speed_limits_kib();
+        } catch (const std::exception&) {
+            threw = true;
+        }
+        qb_stub.stop();
+        qb_thread.join();
+        return std::make_pair(std::move(result), threw);
+    };
+
+    // 102400 bytes -> 1000 KiB; 102399 bytes -> 999 KiB floor.
+    // 102400 bytes -> 100 KiB; 102399 bytes -> 99 KiB floor (1 KiB = 1024 B).
+    auto [ok_result, ok_threw] = run("102400", "102399", false, false);
+    CHECK(!ok_threw);
+    CHECK(ok_result.has_value());
+    CHECK_EQ(ok_result->first, std::int64_t{100});
+    CHECK_EQ(ok_result->second, std::int64_t{99});
+
+    // Non-numeric text on both sides -> nullopt.
+    auto [bad_result, bad_threw] = run("abc", "xyz", false, false);
+    CHECK(!bad_threw);
+    CHECK(!bad_result.has_value());
+
+    // Single side non-numeric -> nullopt.
+    auto [half_result, half_threw] = run("-1", "abc", false, false);
+    CHECK(!half_threw);
+    CHECK(!half_result.has_value());
+
+    // HTTP 500 on uploadLimit -> throw.
+    auto [fail_result, fail_threw] = run("-1", "-1", true, false);
+    CHECK(fail_threw);
+    CHECK(!fail_result.has_value());
 }
 
 // Review F4 (app.cpp 投影路径)：kind / error_reason 表驱动 + 60 秒量子化、
@@ -3982,8 +4265,11 @@ int main() {
     test_webui_data_gaps_server_state_alt_and_hr_tags();
     test_status_paused_bool_and_totals_sums();
     test_live_alt_speed_injection_and_http();
+    test_traffic_view_projection();
+    test_speed_mode_curve_decision();
     test_hr_auto_tag_config_variants();
     test_composition_root_qb_adapters();
+    test_global_speed_limits_endpoint_mapping();
     test_web_row_derivation_table();
     test_multi_member_group_projection();
     return auto_qb::test::finish("app-web");

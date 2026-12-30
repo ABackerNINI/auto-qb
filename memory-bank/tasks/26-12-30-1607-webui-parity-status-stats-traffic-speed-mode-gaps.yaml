@@ -3,13 +3,32 @@ topic: webui-parity-status-stats-traffic-speed-mode-gaps
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1607-bug-webui-parity-status-stats-traffic-speed-mode-gaps.html
-status: Open
+status: In Progress
 steps_provisional: true
 steps:
 - id: verify
   state: open
   evidence: ''
   updated: 2026-12-30 16:07
-events: []
+- id: s1-impl
+  state: done
+  evidence: C++ 修复 B1 /api/status 共享段、B8 traffic 投影、B9 speed/mode 直读与曲线口径 + 测试/Fixture/allowlist 更新；cpp.test 51/51 全绿；评审 r1-r3 闭环
+  updated: 2026-12-30 19:46
+events:
+- time: 2026-12-30 19:46
+  command: kb.step
+  step: s1-impl
+  from: open
+  to: open
+- time: 2026-12-30 19:46
+  command: kb.step
+  step: s1-impl
+  from: open
+  to: done
+- time: 2026-12-30 19:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S1 实现：C++ /api/status 共享段、traffic 投影、speed/mode 直读与曲线口径（B1/B8/B9）修复、测试与冻结夹具刷新、allowlist 删除对应 6 条；评审闭环
 hold: ''
-checksum: 1779e151092208746a5352625af5eca06e08ac964cf0de2564902c1cf8757fcb
+checksum: c99ebf76e9d337d671f80622d7adec610767374086c1471aafd39901bb9b387a

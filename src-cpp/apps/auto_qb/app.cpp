@@ -793,7 +793,8 @@ private:
         status["torrents"] = static_cast<int>(torrent_count);
         status["groups"] = static_cast<int>(groups.size());
         status["version"] = kVersion;
-        status["traffic"] = contracts::WebJson::object();
+        status["traffic"] =
+            deps_.traffic_view ? deps_.traffic_view() : contracts::WebJson::object();
         status["search_rev"] = static_cast<long long>(search_rev);
 
         contracts::WebJson response;
@@ -1981,6 +1982,11 @@ public:
         return std::nullopt;
     }
 
+    std::optional<std::pair<std::int64_t, std::int64_t>>
+    global_speed_limits_kib() override {
+        return qb_.global_speed_limits_kib();
+    }
+
 private:
     qb_client::QbClient& qb_;
 };
@@ -1997,24 +2003,219 @@ std::function<contracts::WebJson()> make_qb_server_state_reader(
     return [&qb] { return qb.server_state(); };
 }
 
+namespace {
+
+constexpr const char* kTrafficClosedReason =
+    "流量来源已关闭(traffic_source.enabled=false): 已停止取数";
+constexpr const char* kTrafficMissingReason =
+    "数据源未配置: 需要 config.traffic_source.traffic_monitor.dat_path";
+
+contracts::WebJson traffic_period(const char* period, const char* label,
+                                  std::int64_t up, std::int64_t down) {
+    contracts::WebJson p;
+    p["period"] = period;
+    p["label"] = label;
+    p["up"] = up;
+    p["down"] = down;
+    return p;
+}
+
+contracts::WebJson traffic_null_target_actual() {
+    contracts::WebJson target;
+    target["up"] = nullptr;
+    target["down"] = nullptr;
+    contracts::WebJson actual;
+    actual["up"] = nullptr;
+    actual["down"] = nullptr;
+    contracts::WebJson both;
+    both["target"] = std::move(target);
+    both["actual"] = std::move(actual);
+    return both;
+}
+
+contracts::WebJson traffic_reason(std::string code, std::string text) {
+    contracts::WebJson r;
+    r["dir"] = "";
+    r["code"] = std::move(code);
+    r["text"] = std::move(text);
+    return r;
+}
+
+}  // namespace
+
+// Projects the C++ traffic snapshot onto the Python `public_traffic_view`
+// shape for /api/status and every /api/state route.  C++ has no GTM anomaly or
+// caliber producer, so gtm_anomaly/caliber are always null; history and
+// caliber.series are intentionally omitted from poll payloads.
+contracts::WebJson project_traffic_view(
+    const std::optional<contracts::TrafficSnapshotView>& snapshot,
+    const contracts::ConfigView& config) {
+    contracts::WebJson view;
+    const bool source_enabled = config.traffic_source.enabled;
+
+    const bool no_snapshot = !snapshot.has_value();
+    const bool internal_off =
+        snapshot.has_value() && snapshot->source_state == "off";
+
+    if (!source_enabled) {
+        // Python traffic_snapshot_mod.publish_off: the traffic_source total
+        // switch disabled publishes the off tree — source.state/top state = off,
+        // periods cleared, limit reset to disabled, source_off wording.
+        contracts::WebJson source;
+        source["state"] = "off";
+        source["reasons"] = contracts::WebJson::array(
+            {traffic_reason("source_off", kTrafficClosedReason)});
+        contracts::WebJson periods = contracts::WebJson::array();
+        contracts::WebJson limit = traffic_null_target_actual();
+        limit["reasons"] = contracts::WebJson::array();
+        limit["state"] = "disabled";
+        view["state"] = "off";
+        view["ts"] = 0.0;
+        view["date"] = "";
+        view["source"] = std::move(source);
+        view["periods"] = std::move(periods);
+        view["limit"] = std::move(limit);
+        view["gtm_anomaly"] = nullptr;
+        view["caliber"] = nullptr;
+        return view;
+    }
+
+    if (no_snapshot || internal_off) {
+        // Switch enabled but no usable traffic data (not yet published, or the
+        // module's internal initial/empty snapshot) -> Python stale source_missing
+        // seed tree: two zero periods, source_missing wording, limit disabled.
+        contracts::WebJson source;
+        source["state"] = "stale";
+        source["reasons"] = contracts::WebJson::array(
+            {traffic_reason("source_missing", kTrafficMissingReason)});
+        contracts::WebJson periods = contracts::WebJson::array({
+            traffic_period("day", "今日", 0, 0),
+            traffic_period("month", "本月", 0, 0)});
+        contracts::WebJson limit = traffic_null_target_actual();
+        limit["reasons"] = contracts::WebJson::array();
+        limit["state"] = "disabled";
+        view["state"] = "stale";
+        view["ts"] = 0.0;
+        view["date"] = "";
+        view["source"] = std::move(source);
+        view["periods"] = std::move(periods);
+        view["limit"] = std::move(limit);
+        view["gtm_anomaly"] = nullptr;
+        view["caliber"] = nullptr;
+        return view;
+    }
+
+    const auto& snap = *snapshot;
+    contracts::WebJson source;
+    source["state"] = snap.source_state;
+    source["reasons"] = contracts::WebJson::array();
+    contracts::WebJson periods = contracts::WebJson::array({
+        traffic_period("day", "今日", snap.day_up, snap.day_down),
+        traffic_period("month", "本月", snap.month_up, snap.month_down)});
+
+    contracts::WebJson target;
+    target["up"] = snap.speed_curve.upload_kib.has_value()
+        ? contracts::WebJson(*snap.speed_curve.upload_kib) : nullptr;
+    target["down"] = snap.speed_curve.download_kib.has_value()
+        ? contracts::WebJson(*snap.speed_curve.download_kib) : nullptr;
+    contracts::WebJson actual;
+    actual["up"] = snap.speed_curve.actual_upload_kib.has_value()
+        ? contracts::WebJson(*snap.speed_curve.actual_upload_kib) : nullptr;
+    actual["down"] = snap.speed_curve.actual_download_kib.has_value()
+        ? contracts::WebJson(*snap.speed_curve.actual_download_kib) : nullptr;
+    contracts::WebJson reasons = contracts::WebJson::array();
+    for (const auto& reason : snap.speed_curve.reasons) {
+        contracts::WebJson r;
+        r["dir"] = reason.direction;
+        r["code"] = reason.code;
+        r["text"] = reason.message;
+        reasons.push_back(std::move(r));
+    }
+    contracts::WebJson limit;
+    limit["target"] = std::move(target);
+    limit["actual"] = std::move(actual);
+    limit["reasons"] = std::move(reasons);
+    limit["state"] = snap.speed_curve.state;
+
+    view["state"] = snap.state;
+    view["ts"] = snap.ts;
+    view["date"] = snap.date;
+    view["source"] = std::move(source);
+    view["periods"] = std::move(periods);
+    view["limit"] = std::move(limit);
+    view["gtm_anomaly"] = nullptr;
+    view["caliber"] = nullptr;
+    return view;
+}
+
+std::pair<bool, contracts::WebJson> speed_mode_curve(
+    const contracts::WebJson& traffic_view,
+    const contracts::ConfigView& config) {
+    std::string traffic_state;
+    if (traffic_view.is_object() && traffic_view.contains("state") &&
+        traffic_view["state"].is_string()) {
+        traffic_state = traffic_view["state"].get<std::string>();
+    }
+    // Python torrent_detail.py: stale still counts as enabled; only an empty
+    // / "disabled" state means off.
+    bool curve_enabled =
+        !(traffic_state.empty() || traffic_state == "disabled");
+    if (config.speed_policy.has_value() && !config.speed_policy->enabled) {
+        curve_enabled = false;
+    }
+
+    if (!curve_enabled) {
+        return {false, contracts::WebJson(nullptr)};
+    }
+
+    const contracts::WebJson* target = nullptr;
+    if (traffic_view.is_object()) {
+        if (const auto limit = traffic_view.find("limit");
+            limit != traffic_view.end() && limit->is_object()) {
+            if (const auto t = limit->find("target");
+                t != limit->end() && t->is_object()) {
+                target = &*t;
+            }
+        }
+    }
+    auto kib = [&](const char* key) -> contracts::WebJson {
+        if (!target) return nullptr;
+        const auto it = target->find(key);
+        if (it == target->end()) return nullptr;
+        return *it;
+    };
+    contracts::WebJson target_out;
+    target_out["upload_kib"] = kib("up");
+    target_out["download_kib"] = kib("down");
+    return {true, std::move(target_out)};
+}
+
 contracts::WebJson apply_live_alt_speed(contracts::WebJson speed,
                                         AppWebSpeedReadPort& qb) {
+    // Python all-or-nothing (torrent_detail.py): the three qB reads (current
+    // main limits, alt mode, alt limits) share one window; any failure or
+    // missing value leaves current/alt_on/alt_current all null, never fabricated.
     try {
-        if (const auto mode = qb.speed_limits_mode()) {
-            speed["alt_on"] = (*mode == 1);
-        } else {
+        const auto mode = qb.speed_limits_mode();
+        const auto alt = qb.alt_speed_limits_kib();
+        const auto current = qb.global_speed_limits_kib();
+        if (!mode || !alt || !current) {
             speed["alt_on"] = nullptr;
-        }
-        if (const auto alt = qb.alt_speed_limits_kib()) {
-            speed["alt_current"] = contracts::WebJson{
-                {"upload_limit", alt->first},
-                {"download_limit", alt->second}};
-        } else {
             speed["alt_current"] = nullptr;
+            speed["current"] = nullptr;
+            return speed;
         }
+        speed["alt_on"] = (*mode == 1);
+        speed["alt_current"] = contracts::WebJson{
+            {"upload_limit", alt->first},
+            {"download_limit", alt->second}};
+        speed["current"] = contracts::WebJson{
+            {"upload_limit", current->first},
+            {"download_limit", current->second}};
     } catch (const std::exception&) {
         speed["alt_on"] = nullptr;
         speed["alt_current"] = nullptr;
+        speed["current"] = nullptr;
     }
     return speed;
 }
@@ -2191,47 +2392,22 @@ int run_app(int argc, char** argv) {
         [[maybe_unused]] hr::HrModule hr(
             config_provider, loaded.config->runtime->data_dir);
 
-        auto speed_mode = [&speed_policy, &loaded, &qb]() -> contracts::WebJson {
-            const auto& result = speed_policy.last_result();
-            bool curve_enabled =
-                speed_policy.enabled() &&
-                loaded.config->traffic_source.enabled &&
-                result.status != "disabled" &&
-                result.status != "stopped" &&
-                result.status != "source_disabled";
+        auto traffic_view_json = [&]() -> contracts::WebJson {
+            return project_traffic_view(traffic.snapshot(), *loaded.config);
+        };
+
+        auto speed_mode = [&]() -> contracts::WebJson {
+            const contracts::WebJson tv = traffic_view_json();
+            const auto [curve_enabled, target] =
+                speed_mode_curve(tv, *loaded.config);
 
             contracts::WebJson speed;
             speed["curve_enabled"] = curve_enabled;
-
-            contracts::WebJson target;
-            target["upload_kib"] =
-                result.upload_target_kib.has_value()
-                    ? contracts::WebJson(*result.upload_target_kib)
-                    : nullptr;
-            target["download_kib"] =
-                result.download_target_kib.has_value()
-                    ? contracts::WebJson(*result.download_target_kib)
-                    : nullptr;
             speed["curve_target"] = std::move(target);
 
-            contracts::WebJson current;
-            bool have_upload = false;
-            bool have_download = false;
-            for (const auto& direction : result.directions) {
-                if (!direction.current_kib.has_value()) continue;
-                if (direction.direction == "upload") {
-                    current["upload_limit"] = *direction.current_kib;
-                    have_upload = true;
-                } else if (direction.direction == "download") {
-                    current["download_limit"] = *direction.current_kib;
-                    have_download = true;
-                }
-            }
-            speed["current"] =
-                have_upload && have_download ? std::move(current) : nullptr;
-
-            // ALT-01: read qB's active speed mode and alternative limits
-            // through the injectable seam; failures stay null.
+            speed["current"] = nullptr;
+            // ALT-01: read qB's current/alt limits and mode through the
+            // injectable seam; all-or-nothing, failures stay null.
             auto qb_speed_port = make_qb_app_web_speed_port(qb);
             return apply_live_alt_speed(std::move(speed), *qb_speed_port);
         };
@@ -2239,6 +2415,7 @@ int run_app(int argc, char** argv) {
         AppWebReadModelDeps web_deps = make_store_deps(store, sync);
         web_deps.speed_mode = std::move(speed_mode);
         web_deps.server_state = make_qb_server_state_reader(qb);
+        web_deps.traffic_view = traffic_view_json;
         auto web_read_model = create_app_web_read_model(
             config_path, loaded.config, std::move(web_deps));
         // Route deps are filled below; the SSE closures capture this reference

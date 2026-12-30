@@ -9,6 +9,7 @@
 
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/http_types.hpp"
+#include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
 
 namespace auto_qb::state_ledger {
@@ -63,6 +64,11 @@ struct AppWebSpeedReadPort {
     virtual std::optional<int> speed_limits_mode() = 0;
     virtual std::optional<std::pair<std::int64_t, std::int64_t>>
     alt_speed_limits_kib() = 0;
+    // Live qB global (main) speed limits in KiB/s (upload, download).
+    // Missing/unavailable yields nullopt; the read closure treats any missing
+    // read as the whole group unavailable (Python all-or-nothing).
+    virtual std::optional<std::pair<std::int64_t, std::int64_t>>
+    global_speed_limits_kib() = 0;
 };
 
 // Composition-root adapters from a real QbClient; also exercised directly by
@@ -77,6 +83,21 @@ std::function<contracts::WebJson()> make_qb_server_state_reader(
 contracts::WebJson apply_live_alt_speed(contracts::WebJson speed,
                                         AppWebSpeedReadPort& qb);
 
+// Projects the traffic snapshot onto the Python public_traffic_view shape for
+// status.traffic (B8).  No usable snapshot / off source -> stale default tree.
+contracts::WebJson project_traffic_view(
+    const std::optional<contracts::TrafficSnapshotView>& snapshot,
+    const contracts::ConfigView& config);
+
+// B9: curve_enabled / curve_target from the traffic view (torrent_detail.py:
+// traffic state non-empty/non-"disabled" counts as enabled; an explicitly
+// disabled speed_policy config forces off).  Returns {enabled, target} where
+// target is null when disabled, otherwise {upload_kib, download_kib} from the
+// view's limit.target.
+std::pair<bool, contracts::WebJson> speed_mode_curve(
+    const contracts::WebJson& traffic_view,
+    const contracts::ConfigView& config);
+
 struct AppWebReadModelDeps {
     std::function<std::size_t()> torrent_count;
     std::function<std::int64_t()> search_revision;
@@ -87,6 +108,11 @@ struct AppWebReadModelDeps {
     std::function<contracts::WebJson()> tag_definitions;
     std::function<contracts::WebJson()> speed_mode;
     std::function<contracts::WebJson()> server_state;
+    // Projected traffic view (Python `public_traffic_view` shape) attached to
+    // `status.traffic` on /api/status and every /api/state route.  Leave empty
+    // for read-model-only tests: the status then keeps the legacy empty object
+    // fallback instead of fabricating a snapshot.
+    std::function<contracts::WebJson()> traffic_view;
     // Typed store rows behind the snapshot's `torrents`/`groups` (plan
     // cpp-acceptance-perf B1).  When set, every read takes one store
     // snapshot, derives `torrent_count`/`groups`/`torrents` from it (those

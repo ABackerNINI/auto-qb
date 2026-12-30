@@ -3,35 +3,11 @@
   "description": "Python↔C++ WebUI parity 已知契约差异登记表(issue 1039 / ACCEPTANCE §3.2)。parity 模式命中的差异在报告中单列为「allowlist 豁免」; --strict 时本表全部不生效。每条登记: id/route/kind/path(fnmatch)/reason/ref/security。security=true 为安全优先跟进项, 工具只做登记与提示, 不静默吞掉。",
   "entries": [
     {
-      "id": "B1",
-      "route": "status",
-      "kind": "extra-cpp",
-      "path": "server",
-      "reason": "Python /api/status 顶层未回传 qB server_state; C++ 回传 null。产品侧字段口径缺口, 本 issue 不修。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
-      "id": "B1",
-      "route": "status",
-      "kind": "extra-cpp",
-      "path": "totals",
-      "reason": "Python /api/status 顶层未回传全量速度合计 totals; C++ 回传 {dlspeed, upspeed}。产品侧字段口径缺口, 本 issue 不修。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
       "id": "B2",
       "route": "stats",
       "kind": "extra-cpp",
       "path": "*",
       "reason": "/api/stats Python 仅回 {server:null}; C++ 回 active/paused/downloading/uploading/errors/torrents/category_counts/tag_counts/traffic 聚合块。stats 聚合口径缺口, 本 issue 不修。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
-      "id": "B3",
-      "route": ["search_q_seed", "search_q_movie_limit2"],
-      "kind": "extra-cpp",
-      "path": "results*.*",
-      "reason": "搜索结果行走 _member_view 61 字段投影; C++ 行载荷 93 字段, 缺 33 个扩展字段(auto_tmm/comment/connections_count/.../uploaded_session 等)。搜索行投影口径缺口, 本 issue 不修。",
       "ref": "issue 1039; ACCEPTANCE §3.2"
     },
     {
@@ -100,39 +76,6 @@
       "kind": "array-len",
       "path": "shows.unrecognized",
       "reason": "shows.unrecognized 计数 Python 6 ↔ C++ 0(空树)。未识别展示项口径差, 本 issue 不修。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
-      "id": "B8",
-      "route": ["status", "state_all", "state_delta", "state_unchanged",
-                "state_view_group", "state_view_show", "state_view_torrent"],
-      "kind": "missing-cpp",
-      "path": "status.traffic.*",
-      "reason": "traffic 子树: C++ 为空对象 {}; Python 回全量 stale 解释树(state/ts/date/source/periods/limit/gtm_anomaly/caliber)。流量快照口径差, 本 issue 不修。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
-      "id": "B9",
-      "route": "speed_mode",
-      "kind": "type",
-      "path": "current",
-      "reason": "current 全局限速: Python 直读 qB 返回 {upload_limit, download_limit} 对象; C++ 在未知/未限速时归 null。限速对象形状口径差, 本 issue 不修。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
-      "id": "B9",
-      "route": "speed_mode",
-      "kind": "type",
-      "path": "curve_target",
-      "reason": "curve_target 曲线目标: Python 依据 traffic_view.limit.target 回对象; C++ 空 traffic 视图归 null。曲线目标口径差, 与 B8 traffic 树同源, 本 issue 不修。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
-      "id": "B9",
-      "route": "speed_mode",
-      "kind": "value",
-      "path": "curve_enabled",
-      "reason": "curve_enabled: Python 取 traffic_view.state 非空/非 disabled(stale 也算启用); C++ 空 traffic 视图归 false。曲线启用判定口径差, 与 B8 同源, 本 issue 不修。",
       "ref": "issue 1039; ACCEPTANCE §3.2"
     },
     {

@@ -49,6 +49,14 @@ contracts::WebJson build_state_status(
     const contracts::WebJson& snapshot,
     const std::string& application_version);
 
+// /api/status payload: the shared snapshot status segment only
+// (connected/paused/torrents/groups/version/traffic/search_rev), without the
+// state-only `server`/`totals` extensions that /api/state keeps nested under
+// `status`. Parity with Python `_status_payload` (routes/state.py).
+contracts::WebJson build_status_payload(
+    const contracts::WebJson& snapshot,
+    const std::string& application_version);
+
 // DOM path of the /api/state body (read models without typed rows): the
 // snapshot's key order minus the domain arrays, `status` rebuilt in place,
 // the tracker keys appended, then the recursive redaction.  Dump the result

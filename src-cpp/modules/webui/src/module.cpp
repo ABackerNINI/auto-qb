@@ -1938,7 +1938,9 @@ std::string row_error_reason(const contracts::Torrent& t) {
 }
 }  // namespace
 
-Json torrent_web_json_local(const contracts::Torrent& torrent) {
+// Python `_member_view` 对齐的成员段（截止 occ_key）；/api/state 的完整 seed 行
+// 在此基础上再叠扩展段（见 torrent_web_json_local）。/api/search 结果行只取成员段。
+Json torrent_web_member_json_local(const contracts::Torrent& torrent) {
     Json item;
     const std::string hash =
         torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
@@ -2019,6 +2021,11 @@ Json torrent_web_json_local(const contracts::Torrent& torrent) {
     item["num_complete"] = torrent.num_complete;
     item["num_incomplete"] = torrent.num_incomplete;
     item["occ_key"] = nullptr;
+    return item;
+}
+
+Json torrent_web_json_local(const contracts::Torrent& torrent) {
+    Json item = torrent_web_member_json_local(torrent);
 
     // seed 扩展段。
     item["total_size"] = torrent.total_size;
@@ -2055,6 +2062,33 @@ Json torrent_web_json_local(const contracts::Torrent& torrent) {
     item["downloaded_session"] = torrent.downloaded_session;
     item["uploaded_session"] = torrent.uploaded_session;
     return item;
+}
+
+// /api/search 结果行允许的成员键（对齐 torrent_web_member_json_local；B3）。
+// DOM 兜底路径把快照里的整行 JSON 裁到这一成员段，不带 seed 扩展段。
+const std::array<const char*, 60> kSearchMemberFields = {
+    "hash", "name", "site", "state", "kind", "error_reason", "site_alert",
+    "site_alert_msg", "site_provisional", "dlspeed", "upspeed", "uploaded",
+    "size", "save_path", "relocate", "tags", "category", "progress",
+    "seeding_time", "ratio", "added_on", "eta", "downloaded", "amount_left",
+    "last_activity", "time_active", "completion_on", "availability",
+    "dl_limit", "up_limit", "tracker", "infohash_v1", "infohash_v2",
+    "seen_complete",
+    "hr_tag", "hr_tag_done", "hr_category", "hr_category_done", "hr_triggered",
+    "hr_satisfied", "hr_excluded", "hr_excluded_by", "hr_req_time",
+    "hr_req_ratio", "hr_state", "hr_state_text", "hr_reason", "hr_safety",
+    "hr_safety_text", "hr_safety_src", "hr_site_lane", "hr_site_need",
+    "hr_site_remain", "hr_site_ratio", "hr_site_dl",
+    "num_seeds", "num_leechs", "num_complete", "num_incomplete", "occ_key"
+};
+
+Json torrent_member_json_from_json(const Json& raw) {
+    Json out = Json::object();
+    for (const char* key : kSearchMemberFields) {
+        const auto it = raw.find(key);
+        if (it != raw.end()) out[key] = *it;
+    }
+    return out;
 }
 
 std::vector<std::pair<std::string, std::string>>
@@ -2354,7 +2388,7 @@ contracts::HttpResponse WebuiModule::handle_status(
     contracts::WebJson snapshot =
         light.snapshot.is_object() ? light.snapshot : contracts::WebJson::object();
     return json_response(
-        200, build_state_status(snapshot, version_));
+        200, build_status_payload(snapshot, version_));
 }
 
 contracts::HttpResponse WebuiModule::handle_state(
@@ -2639,7 +2673,7 @@ contracts::HttpResponse WebuiModule::handle_search(
             }
 
             MatchedTorrent item;
-            item.row = torrent_web_json(torrent);
+            item.row = torrent_web_member_json_local(torrent);
             item.row["by"] = by;
             // Matching above deliberately uses the raw tracker/URL values.
             // Credential-bearing URLs are masked only in HTTP output.
@@ -2692,7 +2726,7 @@ contracts::HttpResponse WebuiModule::handle_search(
                 }
 
                 MatchedTorrent item;
-                item.row = torrent;
+                item.row = torrent_member_json_from_json(torrent);
                 item.row["by"] = by;
                 mask_search_credentials(item.row);
                 item.rank = rank;

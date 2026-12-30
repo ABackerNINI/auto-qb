@@ -300,7 +300,12 @@ std::string fnv1a_64_hex(const std::string& input) {
     return result;
 }
 
-WebJson build_state_status(const WebJson& snapshot,
+namespace {
+
+// Shared snapshot status segment: connected/paused/torrents/groups/version/
+// traffic/search_rev.  Neither the /api/state-only `server` nor `totals`
+// extensions are attached here; the callers add them as needed.
+WebJson build_shared_status(const WebJson& snapshot,
                            const std::string& application_version) {
     WebJson status;
     if (snapshot.contains("status") && snapshot.at("status").is_object()) {
@@ -349,6 +354,14 @@ WebJson build_state_status(const WebJson& snapshot,
         status["torrents"] =
             static_cast<int>(snapshot.at("torrents").size());
     }
+    return status;
+}
+
+}  // namespace
+
+WebJson build_state_status(const WebJson& snapshot,
+                           const std::string& application_version) {
+    WebJson status = build_shared_status(snapshot, application_version);
 
     if (snapshot.contains("server") && snapshot.at("server").is_object()) {
         status["server"] = snapshot.at("server");
@@ -361,6 +374,16 @@ WebJson build_state_status(const WebJson& snapshot,
                !status.at("totals").is_object()) {
         status["totals"] = WebJson::object();
     }
+    return status;
+}
+
+WebJson build_status_payload(const WebJson& snapshot,
+                             const std::string& application_version) {
+    WebJson status = build_shared_status(snapshot, application_version);
+    // /api/status 顶层不回传 state-only 的 server/totals（B1）；若快照兜底把
+    // 整棵 snapshot 当成 status 带了进来，显式剥掉这两个扩展段。
+    status.erase("server");
+    status.erase("totals");
     return status;
 }
 

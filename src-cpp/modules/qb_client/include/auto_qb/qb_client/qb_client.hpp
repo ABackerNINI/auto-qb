@@ -67,6 +67,10 @@ public:
     std::map<std::string, std::string> categories();
     std::optional<int> speed_limits_mode();
     std::optional<AltSpeedLimits> alt_speed_limits();
+    // Live qB main (global) limits from transfer uploadLimit/downloadLimit,
+    // normalized to KiB/s (<=0 -> 0 unlimited). Mirrors Python
+    // qbapi.get_global_speed_limits.
+    std::optional<std::pair<std::int64_t, std::int64_t>> global_speed_limits_kib();
 
     // qB WebUI API writes (same error/reauth semantics as post_write).
     void reannounce(const std::vector<std::string>& hashes);
