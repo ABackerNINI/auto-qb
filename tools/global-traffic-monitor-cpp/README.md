@@ -138,10 +138,11 @@ auto-qb 侧 `traffic_source.provider: global_traffic_monitor_cpp` 接入本工�
 - 阶段 2c：受控传输精确落桶（回环 1 MiB 只增 `loopback_skipped_events`、本机 IPv4 64 MiB 精确 67108864/67108864 落内网列、IPv4 公网 1 MiB 精确 1048576 落公网列、组播/广播 8192 落内网列、DNS UDP 29/61 字节在下一 ETW 刷新窗口入账；本机无 IPv6 全局出口，IPv6 公网用例不适用）；非提权 `--install/--uninstall/--upgrade` 拒绝；`--upgrade`/`--uninstall`/重装与 `sc stop`/`sc start`（0.34s 不可用窗口、新 `session_id`）均符合预期。
 - 阶段 3c 与 2h/24h 长测：同窗口对账 `cpp/GTM` 总量比 2h `1.0032 / 1.0071`（up/down）、24h `1.0003 / 1.0001`；分桶字节在网卡总量包络内（24h `bucket/nic` `0.9358 / 0.9147`，`collector/GTM` `0.9399 / 0.9165`；ETW 不覆盖硬件卸载/部分非归属帧属既定口径，不修正）。1430 次采样全程两进程存活、单一 ETW `session_id`、零 `day_gap`、`events_lost=0`、`buffers_lost=0`、`parse_failures=0`、`max_loss_counter_seen=0`；cpp 最大工作集 12.2 MiB。
 
+实验件 `tools/etw-lan-bucket` 已于 2026-12-31 按 D28 与用户裁定移除；24h 长测报告保留在 `memory-bank/reports/26-12-13-1104-report-etw-lan-bucket-long-test.html`。
+
 仍未完（与本工具验收分离）：
 
 - CI `gtm-cpp` job 首次真跑与覆盖率门槛实测（P1 定阈值后把 `coverage-threshold.json` 改 `enforced`）。
-- `tools/etw-lan-bucket` 按 D28 保留，待用户裁定后决定是否移除。
 - 安全面 F1（采集管道服务端互认证加固）已入池 `memory-bank/issues/26-12-29-2024-bug-gtm-cpp-pipe-server-auth-hardening.html`，待后续专题处理。
 
 事项来源与历史裁定见 [HANDOVER-2026-12-27.md](HANDOVER-2026-12-27.md)。

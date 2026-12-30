@@ -263,7 +263,7 @@ date  total_up  total_down  wan_up  wan_down  lan_up  lan_down  gap_count  gap_s
 <tr><td><code>collector-service</code></td><td>ETW 会话与分桶、内网表接收与直连前缀、命名管道 (内网表下发与快照)、服务的安装卸载升级与恢复、<code>--dump</code> 调试子命令、纯逻辑自检</td><td>自检全过; 真机安装后快照持续更新; 受控传输落桶正确 (功能自检清单的传输类各项)</td></tr>
 <tr><td><code>orchestrator</code></td><td>采样循环与内网表下发、逐网卡基线、日内累计与缺口处理、存储与状态、推送、控制面、自启、锁与指针、日志、导入端点、无公网数据模式</td><td>独立运行写出日序列文件; 与 GTM 同窗口对账不少于 2 小时, 总量在包络内, 公网加内网不超过总量; 功能自检清单全过</td></tr>
 <tr><td><code>auto-qb-integration</code></td><td>§03 的 auto-qb 侧改动面与界面引导</td><td>两侧契约测试同轮全绿; e2e 通过; 界面按 §03 呈现; 口径切换与导入可用</td></tr>
-<tr><td><code>acceptance</code></td><td>2 小时验收采集、24 小时驻留、停起类连续性验证、移除实验件 <code>tools/etw-lan-bucket</code> (2026-12-29 用户裁定改为长测验收后另行裁定, 不作为本步完成前提)、文档与知识库回写</td><td>下文三段验收全过; <code>kb.check</code> 与 <code>doc.caps</code> 无新增债务</td></tr>
+<tr><td><code>acceptance</code></td><td>2 小时验收采集、24 小时驻留、停起类连续性验证、移除实验件 <code>tools/etw-lan-bucket</code> (2026-12-31 用户裁定移除并已执行)、文档与知识库回写</td><td>下文三段验收全过; <code>kb.check</code> 与 <code>doc.caps</code> 无新增债务</td></tr>
 </table>
 <div class="aside">第 <code>orchestrator</code> 段结束时的对账是整件事最有价值的一道闸: 数字可靠之前不动 auto-qb。</div>
 <h3>验收标准 (D18)</h3>
@@ -337,7 +337,7 @@ date  total_up  total_down  wan_up  wan_down  lan_up  lan_down  gap_count  gap_s
 <tr><td>D25</td><td>编排层开机自启用 HKCU Run, 零提权</td><td>默认假设</td></tr>
 <tr><td>D26</td><td>服务以 LocalService 运行; 不能建 ETW 会话就退到 LocalSystem</td><td>默认假设</td></tr>
 <tr><td>D27</td><td>顶栏与历史图默认公网口径, 可切换</td><td>默认假设</td></tr>
-<tr><td>D28</td><td>实验件代码并入新工具, 验收通过后移除实验目录; 长测报告保留 (2026-12-29 用户裁定: 长测验收后再裁定是否移除, 未裁定前保留)</td><td>默认假设 + 2026-12-29 用户裁定</td></tr>
+<tr><td>D28</td><td>实验件代码并入新工具, 验收通过后移除实验目录; 长测报告保留 (2026-12-31 用户裁定移除并已执行)</td><td>默认假设 + 2026-12-31 用户裁定</td></tr>
 <tr><td>D29</td><td>exe 在 <code>.gitattributes</code> 标为 binary; 冲突时以合并后的源码重编</td><td>默认假设</td></tr>
 <tr><td>D30</td><td>不做代码签名</td><td>默认假设</td></tr>
 <tr><td>D31</td><td>日界、睡眠、计数器回退沿用 GTM 规则; 网卡名单只作用总量; 最长前缀优先</td><td>默认假设</td></tr>

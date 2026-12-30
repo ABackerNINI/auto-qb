@@ -243,5 +243,15 @@ events:
   step: ''
   from: ''
   to: 'review: 真机轮验收收尾正确性单面 1 轮(r1 5 条 minor 全相关, 0 blocker, 自查 14 行收批); 对照表(位置/修法/引文/测试): F1 README.md:4 导语按裁定另开改为已通过(2026-12-29~12-30)/与下文当前状态一致/全文核对; F2 HANDOVER-2026-12-27.md:33 §3 首日验证第1/4项未验证改为已关(account=local_service, fallback=0)与§0/§5一致/§5 真机实测; F3 memory-bank/plans/26-12-20-2238-plan-gtm-cpp.html:350 §07 风险行 LocalService 建不了 ETW 会话(未实测)改为已关闭并同步触发条件与处置/§0 与交接§5; F4 HANDOVER-2026-12-27.md:125 CI job 推送归属由 9ffedf5dd 更正为 ac6b81cc(推送主线截至 9ffedf5dd)/§2 与 git 历史; F5 计划 §04 acceptance 与 D28 及交接§8第3条补记 2026-12-29 用户裁定「长测验收后再裁定是否移除实验件」, 使 acceptance 与计划 Done 不自相矛盾/任务档案与交接§4第8条; kb.check/kb.state --check/ship.gate 全绿'
+- time: 2026-12-31 03:35
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '按 D28 与 2026-12-31 用户裁定「移除试验件，提交」移除 tools/etw-lan-bucket 全部 40 个文件(含 vendored krabsetw 头与实验件 CMake/README/main.cpp), 长测报告 memory-bank/reports/26-12-13-1104-report-etw-lan-bucket-long-test.html 保留; 回写工具 README 未完项、交接文档 §4第3/8条、§5剩余事项与§8已关闭清单、计划 §04 acceptance 与 D28 为已执行; 全仓引用核对: 剩余 etw-lan-bucket 提及均为历史报告/普查/手册对照与 vendor README 同源留痕, 无代码/CI/守卫测试依赖实验目录'
+- time: 2026-12-31 03:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: D28 实验件移除正确性+测试缺口双面 1 轮(r1 5 条 minor 全相关, 0 blocker, 测试缺口 0, 自查 21 行收批); 对照表(位置/修法/引文/测试): F1 tools/global-traffic-monitor-cpp/README.md:141 D28 完成态条目移出「仍未完」并置于「当前状态」段/与§8一致/全文核对; F2 HANDOVER-2026-12-27.md:94 §5 删已执行条目由§8已关闭统一记/与§8一致/全文核对; F3 :103 与 :107 删去已删实验件 CMakeLists 与 README §7 死路径引用, 改指本工具 CMakeLists/scripts/build.py 与保留长测报告/无死路径/全文核对; F4 :7/:81 统一推送状态为按 2026-12-31「提交」指令随本批一并推送并删§5原未推送条目/与§8无矛盾/全文核对; F5 vendor/README.md:16/:34 两处实验件现在时引用改历史同源与过去时并注明已按 D28 移除/无失效路径/vendor 完整性守卫全过; 全仓确认代码/CI/守卫无实验目录依赖'
 hold: ''
-checksum: df982836465f8c430f5630c9303f833c12e07da062d4f8c5fcd1a4b106ddd623
+checksum: 6d8f1eeea4e77eb671aa53c96077903cadc42cfe72f69cb438f5a655d7b72671

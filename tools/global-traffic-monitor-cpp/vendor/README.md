@@ -13,7 +13,7 @@
 
 合计 42 个文件、69,961 行。版本是 2026-12-27 当天 api.github.com 的 `releases/latest`（krabsetw 没有发布，取 master 头）。
 
-- krabsetw 的 35 个头文件与 `tools/etw-lan-bucket/vendor/krabs/` 里的 blob 完全相同，实验件的代码可以原样并入。
+- krabsetw 的 35 个头文件原与实验件 `tools/etw-lan-bucket/vendor/krabs/` 的 blob 完全相同（历史同源留痕）；实验件已按 D28 于 2026-12-31 移除，不要按该路径查找。
 - 许可登记在 `src-cpp/vendor/vcpkg-offline/THIRD-PARTY-NOTICES.md`「以源码入库的依赖」一节。
 
 ## 纳入方式
@@ -31,7 +31,7 @@
 | nlohmann/json | `nlohmann-json/single_include/` | `#include <nlohmann/json.hpp>` |
 | doctest | `doctest/` | `#include "doctest/doctest.h"` |
 
-- krabsetw 必须带 `UNICODE` 和 `_UNICODE` 编译，否则 `krabs/kt.hpp` 第 108 行 `return KERNEL_LOGGER_NAME;` 编译失败（C2440）；`tools/etw-lan-bucket` 也是这么编的。
+- krabsetw 必须带 `UNICODE` 和 `_UNICODE` 编译，否则 `krabs/kt.hpp` 第 108 行 `return KERNEL_LOGGER_NAME;` 编译失败（C2440）；已移除的实验件当年也是这么编的。
 - 用 `/utf-8` 编译，否则代码页 936 下 `httplib.h` 会报 C4819。
 - `/W4` 下第三方头只有一条告警：`httplib.h` 第 18771 行 C4127。建议把本目录当外部头（`/external:I` 加 `/external:W0`）。
 - 链接库由头文件里的 `#pragma comment(lib, ...)` 自带：krabsetw 是 `advapi32`、`ole32`、`tdh`、`ntdll`、`comsuppw`，cpp-httplib 是 `ws2_32`。
