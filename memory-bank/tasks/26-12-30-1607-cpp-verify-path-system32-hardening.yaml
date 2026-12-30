@@ -3,17 +3,21 @@ topic: cpp-verify-path-system32-hardening
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1607-bug-cpp-verify-path-system32-hardening.html
-status: In Progress
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 16:07
+  state: done
+  evidence: 实现+评审+验收闭环：提交 35a45e35 已含 doctor.py PATH 规范化与 3 个测试，评审零发现，独立验收在裁剪 PATH 下 cpp.verify 七步全绿；issue 转 Done，两个范围外发现已入池
+  updated: 2026-12-30 16:54
 - id: s1-impl
   state: done
   evidence: capture_dev_env 为 VsDevCmd 子进程构造规范化 Windows PATH（补齐 System32/Wbem/系统根，保留原顺序、大小写不敏感去重、不改全局 env），新增 3 个用例通过（含裁剪 PATH 真实 VsDevCmd 回归）；空 PATH/裁剪 PATH 复验均捕获 WINDOWSSDKDIR 与 WINDOWSSDKVERSION；整文件 1 例 HEAD 既有 acceptance 测试漂移失败，另立 issue 入池
   updated: 2026-12-30 16:44
+- id: s2-acceptance
+  state: done
+  evidence: 独立验收通过：裁剪 PATH 与空 PATH 下 capture_dev_env 均捕获 8 个 SDK 键且不改全局 env；新增 3 用例通过；整文件仅 1 例 HEAD 既有 acceptance 测试漂移失败（另立 issue）；PATH 仅含 .local\bin+Git cmd 下 cpp.verify --offline 退出码 0 七步全绿（ctest、golden、version_smoke 通过，build 无重编）；issue 回写复验/修复后补充，范围外 2 项入池
+  updated: 2026-12-30 16:54
 events:
 - time: 2026-12-30 16:30
   command: kb.step
@@ -30,5 +34,25 @@ events:
   step: ''
   from: ''
   to: S1 实现：doctor.capture_dev_env 传递 PATH 规范化的子进程环境，补齐 System32/Wbem/系统根目录；补跨平台单测与 Windows 真实 VsDevCmd 回归；评审零发现（基 c64f3563272d）
+- time: 2026-12-30 16:46
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: open
+- time: 2026-12-30 16:54
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: done
+- time: 2026-12-30 16:54
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-30 16:55
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S2 验收收口：裁剪 PATH 下 cpp.verify 全绿、issue 回写复验与修复后补充、状态转 Done；范围外发现（既有 acceptance 测试漂移、global-traffic-monitor capture_dev_env 同模式）另立两个 Open issue
 hold: ''
-checksum: 11fdfd873cd8e77935743f4b732f5f4c5651ce8ed1713bc4a7be58bff162b4e3
+checksum: f22465ad901bfd01407858d96de2564fbb693a7bdd66beb6404fa35285d7e096

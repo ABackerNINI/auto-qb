@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1607-cpp-verify-path-system32-hardening.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="cpp.verify 在当前 shell 强依赖 PATH 含 System32（VsDevCmd 注入失败）">
 <meta name="issue-summary" content="issue 1039 S1 绕过：当前 shell PATH 缺 System32 时 cpp.verify 的 VsDevCmd/SDK 注入失败，命令需手工前置 PATH 才能跑通，harness 未硬化">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1607-bug-cpp-verify-path-system32-hardening</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 16:07</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">dev</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -106,7 +106,7 @@
   <h2><span class="no">§02</span>证据</h2>
   <p>取证 2026-12-30（issue 1039 S1 收尾记录）原文：</p>
 <pre><code>注意 verify 构建需要 PATH 含 System32，否则 VsDevCmd 的 reg/SDK 注入失败（S1 已绕过，未硬化）。</code></pre>
-  <p>相关代码锚点（取证 2026-12-30 16:07）：<code>src-cpp/tools/build/doctor.py:190-210</code> 的 <code>capture_dev_env</code> 通过 <code>cmdline = f'call "{devcmd}" -arch=x64 -host_arch=x64 -no_logo &amp;&amp; set'</code> 与 <code>run_text(cmdline, shell=True, timeout=90)</code> 捕获 VsDevCmd 环境，失败时抛 <code>加载 VsDevCmd.bat 失败 (rc=...)</code>；<code>src-cpp/tools/build/verify.py:38-53</code> 的 <code>main</code> 先调 <code>doctor.main</code>；<code>.commands/cpp/config.toml:31-35</code> 的 <code>cpp.verify</code> 入口。</p>
+  <p>相关代码锚点（取证 2026-12-30 16:07，当时行号）：<code>src-cpp/tools/build/doctor.py:190-210</code>（提交 35a45e35 修复后为 <code>:242-263</code>，其间区间为新增的 PATH 规范化辅助函数）的 <code>capture_dev_env</code> 通过 <code>cmdline = f'call "{devcmd}" -arch=x64 -host_arch=x64 -no_logo &amp;&amp; set'</code> 与 <code>run_text(cmdline, shell=True, timeout=90)</code> 捕获 VsDevCmd 环境，失败时抛 <code>加载 VsDevCmd.bat 失败 (rc=...)</code>；<code>src-cpp/tools/build/verify.py:38-53</code> 的 <code>main</code> 先调 <code>doctor.main</code>；<code>.commands/cpp/config.toml:31-35</code> 的 <code>cpp.verify</code> 入口。</p>
 </section>
 
 <section id="s3">
@@ -122,7 +122,7 @@
 <section id="s4">
   <h2><span class="no">§04</span>定位锚点</h2>
   <ul>
-    <li><code>src-cpp/tools/build/doctor.py:190-210</code>（取证 2026-12-30 16:07）· <code>capture_dev_env</code> · grep <code>VsDevCmd.bat</code> / <code>shell=True</code></li>
+    <li><code>src-cpp/tools/build/doctor.py:242-263</code>（取证时 2026-12-30 16:07 为 <code>:190-210</code>，提交 35a45e35 后行号后移）· <code>capture_dev_env</code> · grep <code>VsDevCmd.bat</code> / <code>shell=True</code></li>
     <li><code>src-cpp/tools/build/verify.py:38-53</code>（取证 2026-12-30 16:07）· <code>main</code> 先跑 <code>doctor.main</code> · grep <code>doctor.main</code></li>
     <li><code>.commands/cpp/config.toml:31-35</code> · <code>cpp.verify</code> 任务定义 · grep <code>cpp.verify</code></li>
     <li><code>.commands/cpp/scripts/cpp_verify.py:9</code> · 入口 import verify</li>
@@ -130,13 +130,13 @@
 </section>
 
 <section id="s5">
-  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">待查（已排除：VS 安装缺失——手工把 System32 前置进 PATH 后同环境可跑通；怀疑 VsDevCmd 依赖系统目录工具，未证实）</div>
+  <h2><span class="no">§05</span>根因<span class="opt">（已确认）</span></h2>
+  <div class="callout">PATH 缺 <code>C:\Windows\System32</code> 时，VsDevCmd.bat 仍返回 rc=0，但内部探测依赖 <code>reg.exe</code> 等系统目录工具，无法定位 Windows SDK：<code>capture_dev_env</code> 只捕获 19 个键且缺全部 SDK 键（<code>WINDOWSSDKDIR</code>/<code>WINDOWSSDKVERSION</code> 等）；PATH 含 System32 时捕获 25 个键并含 8 个 SDK 键。根因是子进程环境 PATH 未补齐系统目录，后续 configure/build 因此缺 SDK。</div>
 </section>
 
 <section id="s6">
-  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。候选：在 <code>doctor.capture_dev_env</code> 或 <code>cpp.verify</code> 入口先规范化 shell PATH（补齐 System32 / Windows / System32\Wbem 等系统目录，或保留现有 PATH 并追加缺失目录），或在 VsDevCmd 失败时给出可操作错误；补一条 PATH 缺系统目录的单测（mock <code>run_text</code>）验证自愈。</p>
+  <h2><span class="no">§06</span>建议修法<span class="opt">（已落地，原文保留）</span></h2>
+  <p>已按下列方向落地（实际修法见 §07）：在 <code>doctor.capture_dev_env</code> 或 <code>cpp.verify</code> 入口先规范化 shell PATH（补齐 System32 / Windows / System32\Wbem 等系统目录，或保留现有 PATH 并追加缺失目录），或在 VsDevCmd 失败时给出可操作错误；补一条 PATH 缺系统目录的单测（mock <code>run_text</code>）验证自愈。</p>
 </section>
 
 <section id="s7">
@@ -144,11 +144,14 @@
   <ul>
     <li>2026-12-30 16:07 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-30 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-30 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p>待认领后按上述锚点复验，并补一行「复验：时间 仍复现 / 已消失」。</p>
+  <p>2026-12-30 复验：修复前在裁剪 PATH（仅 Git cmd + .local\bin）及空 PATH 下仍复现——<code>doctor.capture_dev_env</code> 返回 rc=0 但只捕获 19 键、缺 <code>WINDOWSSDKDIR</code>/<code>WINDOWSSDKVERSION</code>；PATH 含 <code>C:\Windows\System32</code> 时为 25 键并含 8 个 SDK 键。修复后（提交 35a45e35）同样裁剪/空 PATH 下均捕获 8 个 SDK 键，且调用前后全局 <code>os.environ["PATH"]</code> 未被改写。</p>
   <h3>修复后补充</h3>
-  <p>待修复后回填实际修法、验证方式与测试结果。</p>
+  <p>实际修法：<code>src-cpp/tools/build/doctor.py</code> 新增 <code>_normalize_windows_path</code>（保留原 PATH 顺序与拼写、按 Windows 大小写不敏感去重并丢空项、缺失的 <code>%SystemRoot%\System32</code>、<code>%SystemRoot%\System32\Wbem</code>、<code>%SystemRoot%</code> 前置；用 <code>PureWindowsPath</code> 保证 POSIX 测试机也产出反斜杠）与 <code>_dev_env_subprocess_env</code>（仅 Windows 复制 <code>os.environ</code> 并写回归一化 PATH，不改全局环境）；<code>capture_dev_env</code> 将 env 传给 <code>run_text</code>。与建议修法方向一致（原建议保留为历史）。</p>
+  <p>测试与验收：<code>src-cpp/tests/tools/test_build_pipeline_scripts.py</code> 新增 3 个用例（纯函数顺序/去重、mock env 不改全局、Windows 裁剪 PATH 真实 VsDevCmd 回归）定向 3 例通过；整文件套件 50 passed / 1 failed，唯一失败为 HEAD 既有无关测试漂移（已入池 <code>memory-bank/issues/26-12-30-1654-test-test-acceptance-measure-tick-drift-status-assert-stale.html</code>）。独立验收在 PATH 仅含 <code>C:\Users\11059\.local\bin;C:\Program Files\Git\cmd</code>（不含 System32）下直接运行 <code>cpp.verify --offline</code>：退出码 0，七步全绿，ctest 51/51，golden 33 文件，version_smoke <code>auto-qb 0.2.0</code>（build 为已有产物增量，无重编；验收记录见任务档案）。</p>
+  <p>范围外发现并另行入池：<code>tools/global-traffic-monitor-cpp/scripts/build.py:74-92</code> 的 <code>capture_dev_env</code> 同模式未硬化 → <code>memory-bank/issues/26-12-30-1654-bug-global-traffic-monitor-cpp-capture-dev-env-path-hardening.html</code>。</p>
 </section>
 
 <footer>

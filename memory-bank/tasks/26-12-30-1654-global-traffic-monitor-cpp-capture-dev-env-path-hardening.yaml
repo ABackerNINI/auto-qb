@@ -1,0 +1,15 @@
+key: global-traffic-monitor-cpp-capture-dev-env-path-hardening
+topic: global-traffic-monitor-cpp-capture-dev-env-path-hardening
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1654-bug-global-traffic-monitor-cpp-capture-dev-env-path-hardening.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 16:54
+events: []
+hold: ''
+checksum: 6a8007158bd038a4af6f6841b40849f7bc5a40cdede4a41682f75b7a7a94259d
