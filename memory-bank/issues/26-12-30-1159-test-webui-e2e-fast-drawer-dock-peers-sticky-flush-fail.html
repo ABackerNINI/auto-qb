@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1159-webui-e2e-fast-drawer-dock-peers-sticky-flush-fail.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="test:e2e:fast 全量跑到 214 例时见 drawer-dock-stability / drawer-peers-sticky-flush 若干失败">
 <meta name="issue-summary" content="2026-12-30 回归 npm run test:e2e:fast 中途因耗时主动中止，214 例内观察到两个 drawer 相关 spec 若干失败，未留失败原文，待复验">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1159-test-webui-e2e-fast-drawer-dock-peers-sticky-flush-fail</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 11:59</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -146,11 +146,17 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 11:59 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-30 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>尚未复验（入池时仅为全量运行观察，未取得失败原文；认领后按 §04/§06 先复验）。</p>
+  <p>2026-12-30 12:05 定向复验取得失败原文，两类均稳定复现：<code>drawer-peers-sticky-flush.spec.mjs</code>（prism/atlas 的 dt07、dt09 共 4 例）<code>gapAboveHead</code> Expected <code>&lt;= 1</code> / Received <code>2</code>，同族 <code>drawer-content-dt11-sticky.spec.mjs</code> 同样 gap=2；<code>drawer-dock-stability.spec.mjs</code> flux S-A「前置: 落定后行底 258 应已被让位到面板顶 246 - 16 公式落点(偏差 28)」。</p>
   <h3>修复后补充</h3>
-  <p>尚未修复。</p>
+  <p>2026-12-30 12:47 已修复，两族分因分治，均为产品侧修复：</p>
+  <ol>
+    <li>吸顶补偿令牌漂移：<code>07-peers-dashboard-tall.js</code> / <code>09-peers-density-collapsed.js</code> / <code>11-content-treegrid-batch-low.js</code> 注入 CSS 由写死 <code>top:-14px</code> 改为 <code>top:calc(-1 * var(--sp-16, 16px))</code>，与 P3a 迁移后四皮肤 <code>.drawer-body</code> 的 <code>padding-top: var(--sp-16)</code> 走同一令牌；同步 <code>dt_table.css</code> 注释与坑档 <code>sticky-scrollpad-inset</code>（<code>kb.pit recur</code> 记复发 1 次）。</li>
+    <li>flux S-A 上下界冲突：<code>shortcuts_engine.js</code> 的 <code>_kbScrollRowIntoView</code>（渲染行路与窗口化路）上界让位加 <code>downRoom</code> 钳制、下界优先，避免面板深开 + 筛选条 wrap 导致可用带小于行高时上界把行反推回遮挡带；同步 <code>tests/unit/test_web_shortcuts_drawer.py</code> 静态守阵。</li>
+  </ol>
+  <p>实测：相关 drawer e2e 守阵（含 dt11）全绿；<code>tests/unit/test_web_shortcuts_drawer.py</code> 22 passed；<code>ship.gate</code> 全绿（命中 9 条 / 执行 10 条命令）。</p>
 </section>
 
 <footer>

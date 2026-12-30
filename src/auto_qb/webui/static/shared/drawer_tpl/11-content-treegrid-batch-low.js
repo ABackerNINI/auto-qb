@@ -80,13 +80,13 @@
     ".drawer .dt11-hint { margin-left:auto; font-size:11px; color:var(--fg-dim); }",
     /* 引擎表头 + 行(U4): 列宽/网格/拖宽/右键隐藏归引擎声明, 本变体只保留表头/行观感个性。
      * 吸顶补偿: .drawer-body(滚动容器)的 padding 会内缩 sticky 视矩形 —— top:0 实际停在
-     * padding-top 之下, 中途滚动时行文字从那条 14px 缝里漏出来(实测 headTop 比 body 顶缘
-     * 恒低 14px); -14px 抵消后表头贴到可见上缘。14px = 四皮肤 .drawer-body 的 padding-top
-     * (atlas|console|flux: 14px 18px 20px / prism: 14px 16px 20px), 与下方 .dt11-foot 的
-     * margin:-16/-20 同一假设(改皮肤 padding 必须连这里一起核)。 */
+     * padding-top 之下, 中途滚动时行文字从那条缝里漏出来; 补偿走同一间距令牌 --sp-16
+     * (四皮肤 .drawer-body padding-top, 原 14px 字面量在 P3a 令牌迁移后为 16px), 抵消后
+     * 表头贴到可见上缘。与下方 .dt11-foot 的 margin 同一假设(改皮肤 padding 必须连这里
+     * 一起核, 否则稳态留 2px 缝; 机理见 kb.pit show sticky-scrollpad-inset)。 */
     ".drawer .dt11-list { --tbl-pad-x:4px; --tbl-gap:8px; --tbl-head-minh:28px; --tbl-row-minh:27px; }",
     /* 表头底/边框归 shared/dt_table.css --bg 族(W6 症状1 单点); 本变体留定高/字号/不换行个性 */
-    ".drawer .dt11-list .group-head { position:sticky; top:-14px; z-index:1; height:28px;",
+    ".drawer .dt11-list .group-head { position:sticky; top:calc(-1 * var(--sp-16, 16px)); z-index:1; height:28px;",
     "  font-size:11.5px; white-space:nowrap; }",
     ".drawer .dt11-list .group-head .hc-size, .drawer .dt11-list .group-head .hc-av { text-align:right; }",
     ".drawer .dt11-list .group-row { padding:0 var(--tbl-pad-x, 4px); gap:var(--tbl-gap, 8px); align-items:center;",

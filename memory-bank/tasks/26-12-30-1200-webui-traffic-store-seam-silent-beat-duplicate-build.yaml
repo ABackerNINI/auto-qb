@@ -3,13 +3,28 @@ topic: webui-traffic-store-seam-silent-beat-duplicate-build
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1200-test-webui-traffic-store-seam-silent-beat-duplicate-build.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 12:00
-events: []
+  state: done
+  evidence: '复验留存失败原文并定因: 两条失败均为过期 e2e 契约(产品 S6 26-12-09-0651 已删除 resumeRewin 并改为 hiddenPhase 翻转直接一次落地, 测试仍按旧首拍语义断言且静默观察窗未等 renderSeq 追平首帧/未容忍合法 GET 对账新 seq); 更新测试计划与逐拍裁决(同 seq 零建图、新 seq 恰一次、回场翻转一次落地且首拍不拆步追赶), 定向 e2e 全绿(见 kb.baseline)'
+  updated: 2026-12-30 12:39
+events:
+- time: 2026-12-30 12:39
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-30 12:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 更新 traffic-store-seam 过期契约至 S6 hiddenPhase 翻转落地与逐拍幂等裁决
+- time: 2026-12-30 13:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 探针建图归属由 Date.now 毫秒窗改 beat 序号消除跨毫秒假红, 3 轮 9/9 全绿; r1 评审 F4 nit 同步测试计划口径; 发现×修复对照表记在 drawer 同批任务档案; 基 40adba4c91f3 自查 19 行 闸门全绿
 hold: ''
-checksum: 989c489a38de008e6e1fb4ec4f52ce25249a0f34eb5faea79022dd423c31c412
+checksum: 24d00e1b1ec6188597e63b581075c34d65194c176df97eac1be03cbb423671fa

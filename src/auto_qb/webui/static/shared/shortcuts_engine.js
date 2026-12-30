@@ -333,7 +333,16 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
           // 触发界 = 列头底实缘 —— 顶距列头 0~4px 未覆盖的行不再被下移(flux 开门落定回执 writer#4
           // 重入实证 4~12px); 列头不在 DOM/未吸顶 = +0 精确边(界源 = 顶栏, 返回值即遮蔽实缘)。
           // 真被列头/顶栏遮住的行照旧按公式让位(位移量不变), 键盘跟随共用同一上界。
-          if (rect.top < vTop + vTopPad) window.scrollBy(0, rect.top - vTop - 8);
+          if (rect.top < vTop + vTopPad) {
+            const want = rect.top - vTop - 8;  // 负值 = 下滚把行往下推离吸顶列头
+            /* 上下界冲突钳制(issue 26-12-30-1159 S-A 首开遮挡): 面板深开(flux 620px)且筛选条
+             * wrap 抬高上界时, 可用带可能小于选中行高 —— 此时上界让位会把已被下界让到面板顶
+             * -16 的行反推回面板遮挡带(实测 -27.94px → 行底越过面板顶 12px)。下界(不被面板遮)
+             * 优先: 仅当上界下移量不超过行底距下界触发界的余量时才发, 冲突时保持下界让位。
+             * 可用带足够时本门恒真, T7 顶界带/反向守卫与键盘跟随逐位不变。 */
+            const downRoom = Math.max(0, vBot + vPad - rect.bottom);
+            if (-want <= downRoom) window.scrollBy(0, want);
+          }
           // 下界触发界 = 单点 + 补差(界源分支配对, 2026-11-13 S-C 收紧, 与 _kbRevealRow 同带语义):
           // 面板开 = +8 呼吸距补偿(界 = 面板顶实缘, 未覆盖行不动) / 关闭·D3 = +0 精确边(遮蔽行照旧
           // 让位)。flux 开门落定回执(state.js drawerVisible -> AQB_FX_MOUNT.dock 回执)重入本方法
@@ -400,7 +409,13 @@ Object.assign(window.AQB_SHORTCUTS.methods, {
         // 封成 rescroll 供补正循环每帧重发(revealWhenRendered 注释); 两个触发界都不越 = 已落位,
         // 重发自然空转, 幂等。
         rescroll = () => {
-          if (y < window.scrollY + vTop + vTopPad) window.scrollTo(0, y - vTop - 8);
+          if (y < window.scrollY + vTop + vTopPad) {
+            const want = y - vTop - 8;
+            // 与渲染行路同钳制(上下界冲突时下界优先, 见 reveal 内注释): want 是 scrollTo
+            // 绝对目标, 行下移量 = window.scrollY - want, 不是 -want(评审 F1)
+            const downRoom = Math.max(0, window.scrollY + vBot + vPad - (y + h));
+            if (window.scrollY - want <= downRoom) window.scrollTo(0, want);
+          }
           // 下界触发界与渲染行路同收紧(单点 + 补差按界源分支, 2026-11-13 S-C), 位移量不变
           else if (y + h > window.scrollY + vBot + vPad) window.scrollTo(0, y + h - vBot + 8);
         };

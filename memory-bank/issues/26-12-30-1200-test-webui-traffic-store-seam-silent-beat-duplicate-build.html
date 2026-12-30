@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1200-webui-traffic-store-seam-silent-beat-duplicate-build.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="traffic-store-seam 单独跑 2 失败：同 seq 静默拍重复建图、回场首拍建图 2 次">
 <meta name="issue-summary" content="tests/e2e/traffic-store-seam.spec.mjs 单独跑 1 passed / 2 failed，静默幂等与回场一次切换两条断言失败">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1200-test-webui-traffic-store-seam-silent-beat-duplicate-build</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 12:00</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -178,11 +178,18 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 12:00 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-30 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>复验：2026-12-30 11:59（提交 <code>de544404</code> 之后，即 §02 那次运行）<strong>仍复现</strong>，1 passed / 2 failed，失败签名与首次（约 11:40，提交前）一致。</p>
+  <p>复验：2026-12-30 11:59（提交 <code>de544404</code> 之后，即 §02 那次运行）<strong>仍复现</strong>，1 passed / 2 failed，失败签名与首次（约 11:40，提交前）一致。临时调用栈探针确认：静默窗建图来自 <code>_qbChartBeat → _qbTrafficBeat → EventSource</code>，回场 2 次建图分别为 <code>_qbTrafficVisibility → lifecycle.js visibilitychange</code> 与随后 <code>_qbTrafficBeat</code>；非产品侧回场幂等真回归。</p>
   <h3>修复后补充</h3>
-  <p>尚未修复。</p>
+  <p>2026-12-30 12:47 已修复（全在 <code>tests/e2e/traffic-store-seam.spec.mjs</code>，产品侧未动）：</p>
+  <ol>
+    <li>过期契约对齐 S6：产品侧 <code>26-12-09-0651</code> 已删除 <code>resumeRewin</code>，改由 <code>lifecycle.js</code> 的 <code>visibilitychange</code> 调 <code>_qbTrafficVisibility</code> 以 <code>hiddenPhase</code> 翻转直接一次落地。测试改为同一 <code>page.evaluate</code> 内同步触发回场并读探针，断言翻转恰好一次落地；<code>tailRead</code> 改读 <code>hiddenPhase</code>，随后首拍 beat 断言 <code>&lt;= 1</code> 且不拆步追赶。</li>
+    <li>静默窗准备与逐拍裁决：先等 <code>renderSeq === store.getSnapshot().seq</code> 再清零探针（不把首帧合法建图算进静默拍），按「同 seq 零建图 / 新 seq 恰一次建图」逐拍裁决，容忍 30s GET 对账带来的合法新 seq。</li>
+    <li>探针建图归属：记录 <code>_qbChartBuild</code> 触发时所在的 beat 序号，替换 <code>Date.now()</code> 毫秒窗归属。诊断取证发现每次 beat 恰建图 1 次，但建图常落 <code>beat.at + 1ms</code>，跨毫秒时上一拍建图会被下一拍毫秒窗误收，产生「第 N 拍窗内建图 2 次」假红。</li>
+  </ol>
+  <p>实测：<code>traffic-store-seam.spec.mjs --repeat-each=3</code> 9 passed（3 例 × 3 轮全绿）；<code>ship.gate</code> 全绿（命中 9 条 / 执行 10 条命令）。</p>
 </section>
 
 <footer>

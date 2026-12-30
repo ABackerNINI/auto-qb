@@ -971,15 +971,26 @@ def test_kb_view_top_band_tighten() -> None:
     sib = si.group(1)
     assert re.search(r"const vTopPad = this\._kbViewTopPad\(\);",
                      sib), ("上界补差必须与 _kbViewTop 同帧单次落值复用(单点纪律: 边界落值只取一次, 不跨帧)")
-    assert re.search(r"if \(rect\.top < vTop \+ vTopPad\) window\.scrollBy\(0, rect\.top - vTop - 8\);", sib), (
+    assert re.search(r"if \(rect\.top < vTop \+ vTopPad\) \{", sib) and "window.scrollBy(0, want);" in sib, (
         "渲染行路上界触发界必须是 vTop + vTopPad(补差单点落值 = 列头底实缘): flux 开门落定回执 "
         "writer#4 经此重入, 旧口径 vTop + 4 的越过带把顶距列头 0~4px 的未覆盖行下移 4~12px"
     )
-    assert re.search(r"if \(y < window\.scrollY \+ vTop \+ vTopPad\) window\.scrollTo\(0, y - vTop - 8\);",
-                     sib), ("窗口化前缀和路上界触发界必须与渲染行路同收紧(vTop + vTopPad, 两路同带语义)")
+    assert re.search(r"if \(y < window\.scrollY \+ vTop \+ vTopPad\) \{",
+                     sib) and "window.scrollTo(0, want);" in sib, ("窗口化前缀和路上界触发界必须与渲染行路同收紧(vTop + vTopPad, 两路同带语义)")
     assert sib.count("vTop - 8"
                     ) == 2, ("上界位移公式两路逐字不动(只收紧触发界, 落点终值 vTop + 8 口径不变 —— 真被列头遮住的行让位量"
                              "修复前后逐位一致; e2e T7 反向守卫钉行为面)")
+    # 上下界冲突钳制(issue 26-12-30-1159 S-A 首开遮挡): 面板深开 + 筛选条 wrap 时可用带可能
+    # 小于行高, 上界让位若照发会把已让到面板顶 -16 的行反推回面板遮挡带 —— 两路都须先核
+    # 下界余量(downRoom), 冲突时下界优先; 可用带足够时钳制门恒真, 位移公式逐位不变。
+    assert sib.count("downRoom = Math.max(0,") == 2, ("两路上界让位都必须按下界余量钳制(可用带不足时不被面板遮挡优先, 见 issue 26-12-30-1159)")
+    assert sib.count("if (-want <= downRoom) window.scrollBy(0, want);") == 1 and (
+        "if (window.scrollY - want <= downRoom) window.scrollTo(0, want);" in sib
+    ), ("渲染行路 scrollBy 按位移 -want、窗口化路 scrollTo 按绝对目标位移 window.scrollY - want "
+        "钳制(同几何落点, 不得混用字面量; 评审 F1)")
+    assert "vBot + vPad - rect.bottom" in sib and "window.scrollY + vBot + vPad - (y + h)" in sib, (
+        "两路下界余量须按同帧单点落值 vBot + vPad 现算(与下界触发界同源, 禁第二几何源)"
+    )
 
 
 def test_flux_door_window_scroll_transport() -> None:

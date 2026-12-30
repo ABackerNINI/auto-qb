@@ -70,11 +70,13 @@
     ".drawer .dt09-list .group-row.lan { box-shadow:inset 2px 0 0 var(--blue); }",
     ".drawer .dt09-list .group-row.handrow { opacity:.55; }",
     /* 吸顶补偿: .drawer-body(滚动容器)的 padding 会内缩 sticky 视矩形 —— top:0 实际停在
-     * padding-top(14px)之下, 中途滚动时行文字从那条缝里漏出来; 与 dt11 同族(机理/判据单点
-     * 见 kb.pit show sticky-scrollpad-inset), -14px 抵消后表头贴到可见上缘。
+     * padding-top 之下, 中途滚动时行文字从那条缝里漏出来; 与 dt11 同族(机理/判据单点
+     * 见 kb.pit show sticky-scrollpad-inset), 负 padding-top 抵消后表头贴到可见上缘。
+     * 补偿走同一间距令牌 --sp-16(四皮肤 .drawer-body padding-top, 原 14px 字面量在
+     * P3a 令牌迁移后为 16px) —— 改 padding 必须连这里一起核, 否则稳态留 2px 缝。
      * (引擎表头 .group-head 在抽屉内被皮肤置 static —— 变体在此恢复吸顶个性;
      *  底色/边框归 shared/dt_table.css --bg 族, 不在此声明 —— W6 症状1 单点。) */
-    ".drawer .dt09-list .group-head { position:sticky; top:-14px; z-index:1; }",
+    ".drawer .dt09-list .group-head { position:sticky; top:calc(-1 * var(--sp-16, 16px)); z-index:1; }",
     /* 单元格 */
     ".drawer .dt09-addr { display:flex; align-items:center; gap:7px; min-width:0; }",
     ".drawer .dt09-cc { flex:none; min-width:26px; text-align:center; padding:1px 4px; border-radius:var(--radius-sm);",

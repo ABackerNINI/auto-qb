@@ -17,8 +17,9 @@
  *     skin 的 --bg-row 卡底在抽屉表格面退役(那是主列表的行语言, 不是抽屉的);
  *   · 行高/列头高 = var(--tbl-row-minh / --tbl-head-minh) —— 密度令牌, 变体只声明值
  *     (06: 30/38 · 07: -/35 · 09: -/30 · 11: 28/27), 未声明的面 min-height:0 不生效;
- *   · 吸顶个性(07/09/11 的 position:sticky/top:-14px 补偿)仍是变体声明 —— 那是各面
- *     滚动上下文的个性, 不是背景族(机理见 kb.pit show sticky-scrollpad-inset)。
+ *   · 吸顶个性(07/09/11 的 position:sticky + top:calc(-1 * var(--sp-16)) 补偿)仍是变体声明 ——
+ *     那是各面滚动上下文的个性, 不是背景族(机理见 kb.pit show sticky-scrollpad-inset;
+ *     补偿与 .drawer-body 的 padding-top 走同一令牌, 改 padding 必须连补偿一起核)。
  *
  * 级联序: 本文件在三皮肤 dialogs.css 之后加载; 变体注入 CSS 在运行时更晚 ——
  * 变体(0,3,0) > 本文件(0,3,0) > 皮肤(0,1,0/0,2,0), 变体个性(状态行底色等)

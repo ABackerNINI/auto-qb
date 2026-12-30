@@ -3,13 +3,28 @@ topic: webui-e2e-fast-drawer-dock-peers-sticky-flush-fail
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1159-test-webui-e2e-fast-drawer-dock-peers-sticky-flush-fail.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 11:59
-events: []
+  state: done
+  evidence: '复验留存失败原文并定因: 07/09/11 变体吸顶补偿仍写死 -14px, P3a 令牌迁移把 .drawer-body padding-top 升为 --sp-16=16px 致稳态 2px 缝, 改走 calc(-1 * var(--sp-16, 16px)) 并记坑档复发; flux S-A 为上下界冲突(可用带 < 行高)下 writer#4 上界让位反推选中行回面板遮挡带, _kbScrollRowIntoView 两路上界让位加下界余量钳制; 定向 e2e 全绿(见 kb.baseline)'
+  updated: 2026-12-30 12:39
+events:
+- time: 2026-12-30 12:39
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-30 12:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复 07/09/11 吸顶补偿随 --sp-16 令牌漂移与 flux 上下界冲突反推, 同步单测守阵与坑档复发
+- time: 2026-12-30 13:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review r1 自查闭合对照表: F1 shortcuts_engine.js:416 major/PASS 窗口化 scrollTo 钳制误用 -want 改 window.scrollY - want <= downRoom, 单测 22 passed; F2 test_web_shortcuts_drawer.py:986 minor/PASS 守阵按同几何分路断言, 22 passed; F3 sticky-scrollpad-inset.yaml:56 minor/PASS notes 同步 --sp-16 令牌; F4 traffic-store-seam.spec.mjs:14 nit/PASS 测试计划同步逐拍裁决; 修 3 入池 0 检 4/4 自查 19 行 基 40adba4c91f3 闸门全绿'
 hold: ''
-checksum: 2ec1489b49d618cdfde2267616f13db31c4aeb349b4bbb6864f0156e2e5d2224
+checksum: d44d913cad56d82f34770ec3a65fb82b6b922be736e85aca9b9b234cd3acd169
