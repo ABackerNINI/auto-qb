@@ -40,13 +40,15 @@ function assertNoRealRuntimeErrors(errors, allowedPattern, label) {
  * 三案断言面(DOM 状态机/管线延迟)与皮肤无关, 单皮肤(chromium)足够 —— 双皮肤翻倍不增
  * 判别力, @fast 预算留给时序窗。
  *
- * 用例 1 渲染延迟: 泵每 2s 推一帧, 以泵 status 的 last_push_at(time.time, 与浏览器
- * Date.now 同主机时钟)为「样本落地」时刻, 断言每个落地后的首个判定帧(fxBeatAt)在
- * **< 1000ms** 内提交。阈值依据: 回环 e2e 实测量级 ~10-50ms(EventSource 派发 -> JSON
- * 解析 -> $nextTick -> _qbBeatStart 全程微任务/毫秒级), 1s = 20x 余量给足容器/GC 抖动;
- * 判别力 = 5/5 帧推送都各自在 1s 内出判定帧 —— 轮询级管线(GET 对账 30s/降级轮询 si)
- * 对 5 个连续推送的响应延迟必有一位远超 1s, 即红。fxBeatAt 只在 qbCurScope 对齐的真拍
- * 判定帧写入( torrent 流量页签在场 = 对齐), 是「判定帧提交」的页面侧权威读数。
+ * 用例 1 渲染延迟: 泵每 2s 推一帧, 以泵 status 的 last_push_at(time.time, 与 Node/浏览器
+ * Date.now 同主机时钟)为「样本落地」时刻。S3(plan 26-12-07-1911) 单一拍源后分两面断言:
+ *   ① 数据面(毫秒级管线): 每帧落地后 **< 1500ms** 内 store 快照 seq 前进(落袋), 阈值含
+ *      e2e 多跳 HTTP 轮询链开销且仍 < 泵 si=2s(每帧在下一帧前落袋); 判别力 = 5/5 连续
+ *      推送各自落袋, 轮询级管线(30s 对账 / 降级每 si 轮询)必红;
+ *   ② 拍面(渲染提交): 唯一拍源 /api/events 的 beat 驱动 fxBeatAt, 桩线节拍 ~3s > 泵 si=2s,
+ *      故两帧可能共用同一拍 —— 断言 5 帧各自落地后有 beat 提交判定帧(fxBeatAt > pushAtMs)、
+ *      拍时刻单调不回退、且 5 帧内至少推进 3 拍, 不再要求「逐帧 < 1s / 逐帧严格递增」
+ *      (那是 T4a 事件到达即起拍时代的残留口径)。
  *
  * 用例 2 徽标可见性(D3 停流可见): 泵推 2 帧后停推 -> 静默(>3 x si = 6s, R7)起显
  * 「滞后 Ns」(诚实等待, N = 末样本 ts 落后墙钟秒数, watchdog 1s 步进); 恢复推帧 -> 消显;
@@ -60,6 +62,18 @@ function assertNoRealRuntimeErrors(errors, allowedPattern, label) {
 
 const N = 60;
 const INTERVAL = 2;
+const BEAT_RETRY = 1500;
+
+/** 真 SSE 线桩: 每连回一帧 beat 后关闭, EventSource 按 retry 重连 —— 与
+ * traffic-store-seam.spec.mjs 同款拍源桩。S3(plan 26-12-07-1911) 后 /api/events 的 beat
+ * 是唯一渲染拍源(fxBeatAt 只在此写), 桩服务无主循环不自产 beat, 故本文件两案必须挂此桩,
+ * 否则泵帧只落 store 不起拍 —— 渲染延迟案 fxBeatAt 停摆、徽标案滞后量纲随建桩耗时漂移。 */
+async function stubBeatWire(page) {
+  await page.route((url) => url.pathname === '/api/events', (route) =>
+    route.fulfill({ status: 200,
+      headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' },
+      body: `retry: ${BEAT_RETRY}\nevent: beat\ndata: {"ver":1}\n\n` }));
+}
 
 /** 造一帧恒定 payload(静态列; 推进面归事件泵) */
 function makePayload(base) {
@@ -125,11 +139,12 @@ async function torrentStreamScope(page) {
 /* ============================================================================ */
 
 test.describe('SSE 主路径 · 渲染延迟 / 徽标可见性 / 降级路径(plan 26-11-18-0037 阶段 3)', () => {
-  test('[chromium] 事件到达->渲染延迟: 每帧推送的判定帧提交 < 1s(毫秒级管线的 e2e 级证据) @fast', async ({ page, request }) => {
+  test('[chromium] 事件到达->渲染延迟: 每帧落袋 < 1.5s 且判定帧随拍源提交 @fast', async ({ page, request }) => {
     const runtimeErrors = collectRuntimeErrors(page);   // goto 前挂监听
     test.setTimeout(90_000);
     await pumpStop(request).catch(() => null);
     await stubFlags(page);
+    await stubBeatWire(page);
     await stubTrafficColumn(page);
     await openApp(page, SKINS[0]);
     await openTorrentTraffic(page);   // 流 = 页签打开即连(E1): 先开图再等 live
@@ -137,38 +152,54 @@ test.describe('SSE 主路径 · 渲染延迟 / 徽标可见性 / 降级路径(pl
     await pumpStart(request, { scope: await torrentStreamScope(page), si: 2, t0: pumpT0(2) });
 
     /* 5 个连续推送各测一次: 等泵落新帧(status.last_push_at 前进 = 样本落地时刻, 避开
-     * 读到旧帧的相位) -> 等 fxBeatAt 越过该时刻(该帧的判定帧已提交) -> 记延迟。 */
+     * 读到旧帧的相位) -> 等 store 落袋(seq 前进, 毫秒级管线) -> 等该帧后的 beat 提交判定帧
+     * (fxBeatAt 越过该时刻; S3 拍源周期 ~3s > 泵 si=2s, 不要求逐帧递增)。 */
     const SAMPLES = 5;
+    const seqExpr = 'vm._qbStreams && vm._qbStreams.torrent && vm._qbStreams.torrent.store'
+      + ' ? vm._qbStreams.torrent.store.getSnapshot().seq : 0';
+    const fastPoll = { intervals: [50, 100, 200] };
     let prevPushAt = ((await pumpStatus(request)).last_push_at) || 0;
+    let prevSeq = (await readInst(page, seqExpr)) || 0;
     const lats = [];
     const beatAts = [];
     for (let k = 0; k < SAMPLES; k++) {
-      await expect.poll(async () => (await pumpStatus(request)).last_push_at, {
-        message: `第 ${k + 1} 帧未在 5s 内落地(泵 si=2s 节拍断了)`, timeout: 5000,
+      let st = null;
+      await expect.poll(async () => {
+        st = await pumpStatus(request);
+        return st.last_push_at;
+      }, {
+        message: `第 ${k + 1} 帧未在 5s 内落地(泵 si=2s 节拍断了)`, timeout: 5000, ...fastPoll,
       }).toBeGreaterThan(prevPushAt);
-      const st = await pumpStatus(request);
       const pushAtMs = st.last_push_at * 1000;
       prevPushAt = st.last_push_at;
+      let seq = prevSeq;
+      await expect.poll(() => readInst(page, seqExpr).then((v) => { seq = v; return v; }), {
+        message: `第 ${k + 1} 帧(落地于 ${new Date(pushAtMs).toISOString()})后 1.2s 内未落袋`
+          + '(事件管线延迟超阈或帧没到 store)', timeout: 1200, ...fastPoll,
+      }).toBeGreaterThan(prevSeq);
+      prevSeq = seq || 0;
+      lats.push(Date.now() - pushAtMs);
       await expect.poll(() => readInst(page, 'vm.fxBeatAt || 0'), {
-        message: `第 ${k + 1} 帧(落地于 ${new Date(pushAtMs).toISOString()})后 1s 内无判定帧提交`
-          + '(管线延迟超阈或帧没驱动判定帧)', timeout: 5000,
+        message: `第 ${k + 1} 帧后 5s 内无判定帧提交(唯一拍源 beat 断流)`, timeout: 5000,
       }).toBeGreaterThan(pushAtMs);
       const beatAt = await readInst(page, 'vm.fxBeatAt || 0');
       expect(beatAt, 'fxBeatAt 必须是墙钟毫秒(判定帧提交时刻)')
         .toBeGreaterThan(1_600_000_000_000);
-      lats.push(beatAt - pushAtMs);
       if (beatAts.length) {
-        expect(beatAt, '判定帧提交时刻必须逐帧严格递增(每帧推送各驱动一次判定帧)')
-          .toBeGreaterThan(beatAts[beatAts.length - 1]);
+        expect(beatAt, '判定帧提交时刻不得回退')
+          .toBeGreaterThanOrEqual(beatAts[beatAts.length - 1]);
       }
       beatAts.push(beatAt);
     }
-    /* 本体: 每帧延迟 < 1000ms(阈值依据见文件头 —— 实测 ~10-50ms, 1s = 20x 余量; 判别力
-     * = 5/5 推送各自出帧, 轮询级管线必红)。 */
+    /* 本体 1: 数据面每帧延迟 < 1500ms(阈值依据见文件头; 判别力 = 5/5 推送各自落袋,
+     * 轮询级管线必红)。 */
     for (let k = 0; k < lats.length; k++) {
-      expect(lats[k], `第 ${k + 1} 帧渲染延迟 ${lats[k]}ms 必须 < 1000ms(事件到达->判定帧提交)`)
-        .toBeLessThan(1000);
+      expect(lats[k], `第 ${k + 1} 帧落袋延迟 ${lats[k]}ms 必须 < 1500ms(事件到达->store 落袋)`)
+        .toBeLessThan(1500);
     }
+    /* 本体 2: 拍面随 /api/events beat 持续推进(5 帧窗口至少 3 拍, 拍源冻住即红)。 */
+    expect(new Set(beatAts).size, '5 帧窗口内判定帧至少推进 3 拍(拍源持续提交)')
+      .toBeGreaterThanOrEqual(3);
     assertNoRealRuntimeErrors(runtimeErrors, null, '渲染延迟案');   // 本案无注入失败: 零网络噪音
   });
 
@@ -177,6 +208,7 @@ test.describe('SSE 主路径 · 渲染延迟 / 徽标可见性 / 降级路径(pl
     test.setTimeout(120_000);
     await pumpStop(request).catch(() => null);
     await stubFlags(page);
+    await stubBeatWire(page);
     await stubTrafficColumn(page);
     await openApp(page, SKINS[0]);
     const drawer = await openTorrentTraffic(page);

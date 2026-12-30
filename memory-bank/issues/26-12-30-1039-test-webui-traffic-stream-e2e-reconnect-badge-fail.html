@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1039-webui-traffic-stream-e2e-reconnect-badge-fail.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="e2e traffic-stream 两条用例确定性失败（SSE 重连后徽标未消显）">
 <meta name="issue-summary" content="tests/e2e/traffic-stream.spec.mjs:128 与 :175 在本机 e2e 主流程子集中 2 failed / 27 passed，重跑同败；:228 断言 badge textContent 期望空实为「已断连」；2026-12-30 布局检查显示本分支未改前端与桩，疑存量桩或环境问题">
 <style>
@@ -85,14 +85,14 @@
 <body>
 <div class="sheet">
 
-<div class="kicker">计划外问题（未修）· test</div>
+<div class="kicker">计划外问题（已修）· test</div>
 <h1>e2e traffic-stream 两条用例确定性失败（SSE 重连后徽标未消显）</h1>
 <p class="lede">tests/e2e/traffic-stream.spec.mjs:128 与 :175 在本机 e2e 主流程子集中 2 failed / 27 passed，重跑同败；:228 断言 badge textContent 期望空实为「已断连」；2026-12-30 布局检查显示本分支未改前端与桩，疑存量桩或环境问题</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1039-test-webui-traffic-stream-e2e-reconnect-badge-fail</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 10:39</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -146,24 +146,30 @@
 </section>
 
 <section id="s5">
-  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">待查（已排除：本分支前端/桩改动——2026-12-30 查该范围零改动；未排除桩的 SSE 重连实现、前端徽标态机或环境）</div>
+  <h2><span class="no">§05</span>根因</h2>
+  <div class="callout">测试桩与 S3「单一拍源」架构失配 + 用例时序假设过时，<strong>非产品缺陷</strong>：S3（plan 26-12-07-1911）把流量图渲染拍源收口为 <code>/api/events</code> 的 <code>beat</code> 唯一周期拍源（<code>fxBeatAt</code> 只在此写），而 e2e 桩服务无主循环、不自产 beat；<code>tests/e2e/traffic-stream.spec.mjs</code> 未像同目录 <code>traffic-store-seam.spec.mjs</code> 挂 <code>/api/events</code> 的 beat 线桩，导致泵帧只落 store 不起拍、判定帧停摆，徽标也失去恢复消显的拍面驱动（本机复现 :195 出「滞后 7s~11s」，issue 取证在 :228 出「已断连」）。补拍源后桩线 beat 稳定 3s 一拍、泵 2s 一帧，原用例「判定帧 &lt; 1s 且逐帧严格递增」是 T4a「事件到达即起拍」时代的残留假设，与 S3 单一拍源冲突（同一拍可覆盖两帧）。</div>
 </section>
 
 <section id="s6">
-  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。方向：先复现定位是桩的 SSE 重连实现、前端徽标态机还是用例时序假设，再决定修桩/修前端/修用例。</p>
+  <h2><span class="no">§06</span>修法</h2>
+  <p>仅改 <code>tests/e2e/traffic-stream.spec.mjs</code>，前端与桩服务零改动：</p>
+  <ul>
+    <li>照 <code>traffic-store-seam.spec.mjs</code> 同款口径新增 <code>stubBeatWire(page)</code>（<code>/api/events</code> 逐连回一帧 beat + <code>retry: 1500</code> 重连成稳定拍源），挂到渲染延迟案与徽标可见性案。</li>
+    <li>渲染延迟案判据对齐 S3 分两面：① 数据面每帧落地后 &lt; 1500ms 内 store 快照 seq 前进（阈值含 e2e 多跳轮询开销，仍 &lt; 泵 si=2s，轮询级管线必红）；② 拍面 5 帧各自落地后有 beat 提交判定帧、拍时刻不回退、5 帧窗口至少推进 3 拍，不再要求逐帧 &lt; 1s / 严格递增。</li>
+  </ul>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 10:39 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-30 11:19 — 修复完成（挂 beat 线桩 + 判据对齐 S3 单一拍源）</li>
+    <li>2026-12-30 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>尚未认领，待开工时先按 §04 锚点复验。</p>
+  <p>开工先按 §04 锚点本机复现：2 failed / 1 passed，确定性同败；补拍源后徽标案与降级案转绿，渲染延迟案剩「逐帧严格递增」与时延断言，按 S3 拍源口径调整后本文件三案全绿。</p>
   <h3>修复后补充</h3>
-  <p>尚未修复。</p>
+  <p>落点 <code>tests/e2e/traffic-stream.spec.mjs</code>；三案全绿（含 :228 重连消显），同目录 traffic-store-seam 拍源契约无回归。测试数字权威见 kb.baseline。</p>
 </section>
 
 <footer>

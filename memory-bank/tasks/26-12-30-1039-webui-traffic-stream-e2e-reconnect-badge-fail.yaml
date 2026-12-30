@@ -3,13 +3,23 @@ topic: webui-traffic-stream-e2e-reconnect-badge-fail
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1039-test-webui-traffic-stream-e2e-reconnect-badge-fail.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 10:39
-events: []
+  state: done
+  evidence: 挂 /api/events beat 线桩 + 判据对齐 S3 单一拍源，traffic-stream 三案全绿（含重连徽标消显）
+  updated: 2026-12-30 11:20
+events:
+- time: 2026-12-30 11:20
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-30 11:20
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补 /api/events beat 线桩并把渲染延迟判据对齐 S3 单一拍源，修复 traffic-stream e2e 两案确定性失败
 hold: ''
-checksum: 35824009d266ffff39d15bd42911504b852b1f187d852cd72727fd1b7c4f47ce
+checksum: e44b0a9f30dc686df1195be44ebd65383192f83c8b340e52bf4bc65773c34ad4
