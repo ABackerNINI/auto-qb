@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>全量 e2e 超 45 分钟超时且存在既有失败面 · test · 计划外问题</title>
+<meta name="issue-slug" content="e2e-full-timeout-and-preexisting-failures">
+<meta name="issue-stamp" content="26-12-30-1454">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="e2e-full-timeout-and-preexisting-failures">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-30-1454-e2e-full-timeout-and-preexisting-failures.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="全量 e2e 超 45 分钟超时且存在既有失败面">
+<meta name="issue-summary" content="2026-12-30 全量 dev.e2e 撞 2700s 超时未收尾, 串行量具补跑 17 例 traffic-fx-frames 失败; 干净 HEAD 基线对照同签名复现, 与 12-30 两个 drawer/traffic-seam 修复无关">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>全量 e2e 超 45 分钟超时且存在既有失败面</h1>
+<p class="lede">2026-12-30 全量 dev.e2e 撞 2700s 超时未收尾, 串行量具补跑 17 例 traffic-fx-frames 失败; 干净 HEAD 基线对照同签名复现, 与 12-30 两个 drawer/traffic-seam 修复无关</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-30-1454-test-e2e-full-timeout-and-preexisting-failures</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 14:54</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">testing</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-30 13:13 用户在两个存量 issue（<code>26-12-30-1200</code> / <code>26-12-30-1159</code>）修复并全绿后要求「完整跑 e2e」，执行 <code>commands run dev.e2e</code> 跑全量 Playwright（<code>tests/e2e/</code> 全集，单 worker，种子 300）。运行 45 分钟撞命令 2700s 超时被引擎强杀，未取得最终汇总；运行期间已产生 37 条失败上下文。随后按项目口径串行补跑 CPU 敏感量具（<code>commands run dev.e2e-perf-serial</code>，种子 600）取得完整汇总：47 例中 30 passed / 17 failed，17 条全部集中在 <code>tests/e2e/traffic-fx-frames.spec.mjs</code>。</p>
+  <p>为排除是 12-30 提交 <code>6dfe5996</code>（drawer 吸顶令牌补偿、flux 上下界钳制、traffic-store-seam 测试契约；author 14:45 / committer 14:53 才落盘，14:14 取证时尚未提交）引入，14:14 用 <code>git stash push</code> 暂存 13 个未提交改动，在干净 HEAD <code>3badc22f6</code>（<code>6dfe5996</code> 父提交）上对同一用例做基线对照，失败签名逐字一致，随后 <code>git stash pop</code> 恢复 13 个改动文件。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">取证时间 2026-12-30 13:58 / 14:10 / 14:14，为命令输出摘录；标注「摘要」的行为转述，其余逐字取自终端。</p>
+<pre><code># 2026-12-30 13:58 commands run dev.e2e (宿主作业 PAK4-HK8R)
+[ok] dev.e2e (2.1s)
+  [ok] node_modules 在位 (7 项, @playwright/test 已装)
+  [ok] 端口 8099 无监听 (warn)
+  RESULT: 环境自检通过
+[FAIL] dev.e2e 超时(2700s) —— 卡住的命令: ... scripts/_test_lanes.py exec --lane e2e.main -- npx playwright test
+[FAIL] dev.e2e (宿主作业 PAK4-HK8R, failed, 2702.9s)
+
+# test-results/ 中 37 条 error-context.md 按 spec 分布(取证 13:58)
+15 traffic-fx-frames.spec.mjs | 6 traffic-fx-anchor.spec.mjs | 4 open-path-three-state.spec.mjs
+2 delta-sync.spec.mjs | 2 group-hash-ref.spec.mjs | 2 multiselect-shows.spec.mjs
+2 optimistic.spec.mjs | 2 site-alerts.spec.mjs | 1 drawer-content-perf.spec.mjs
+1 structured-dialog-shell.spec.mjs
+
+# 2026-12-30 14:10 commands run dev.e2e-perf-serial (宿主作业 0884-Z99Y)
+Running 47 tests using 1 worker
+  30 passed (11.5m) / 17 failed  —— 17 条全部在 traffic-fx-frames.spec.mjs
+  Error: 三个数据拍未在预算内采满(事件泵 2s 一帧, 三拍约 7s; 超时=SSE/节拍链路断了) at :537
+  Error: 三个拍段未在预算内采满(事件泵 2s 一帧, 三拍约 7s; 超时=SSE/节拍链路断了) at :1111
+  Error: 两个零流量拍段未在预算内采满(事件泵 2s 一帧; 超时=SSE/节拍链路断了) at :1196
+  Error: 1m 窗 3 个拍段未在预算内采满(事件泵 2s 一拍; 超时=SSE/节拍链路断了) at :1541 (Timeout 60000ms)
+  (以上均为同类采样预算超时, 消息按行略有差异; 前三条 Timeout 30000ms)
+  Error: expect(locator).toBeVisible() failed
+    Locator: locator('.drawer-dock > .drawer').locator('.qb-chart-host canvas')
+    Expected: visible / Timeout: 15000ms / Error: element(s) not found
+    at openTorrentTraffic (traffic-fx-frames.spec.mjs:310:57)
+  Error: 辉光末点须止于 n-2 的 x=1551.19, 实测 1572.76 (traffic-fx-frames.spec.mjs:2103:43)
+  Error: 24h 第 1 拍边界视口位移 7.684px 必须 &lt;= 1px (traffic-fx-frames.spec.mjs:1569:86)
+
+# 2026-12-30 14:14 干净 HEAD 3badc22f6 基线对照（git stash push 暂存 13 个未提交改动）
+git stash push -m "diag-baseline-e2e"
+commands run dev.e2e-perf-serial -- --grep "预览拍帧级探针"
+  Running 2 tests using 1 worker
+    2 failed
+Dropped refs/stash@{0} (10dc80ff26d5737ab178abe0d1986e83e0a05e4e)
+# 摘要: 两条失败错误均为 .qb-chart-host canvas element(s) not found(与 14:10 串行补跑同签名)
+
+# 对照: 本次改动相关 4 个 spec 同日定向全绿
+npx playwright test traffic-store-seam / drawer-dock-stability / drawer-peers-sticky-flush / drawer-content-dt11-sticky
+  47 passed / 4 skipped (3.2m)
+commands run test.full: 7442 passed / 9 skipped (覆盖率 99%); commands run ship.gate 全绿</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>本机 Windows 跑 <code>commands run dev.e2e</code>（全量 440 例单 worker）必撞 2700s 超时；CPU 敏感量具串行补跑（<code>dev.e2e-perf-serial</code>，种子 600）下 <code>traffic-fx-frames</code> 17 例稳定失败；隔离单跑「预览拍帧级探针」2 例同样失败。</td></tr>
+    <tr><td>影响范围</td><td>全量 e2e 门禁不可收尾。两次运行口径分列、不可相加：① 全量 <code>dev.e2e</code> 超时运行的 37 条 <code>error-context.md</code>（条数≠失败用例数，其中 <code>traffic-fx-frames</code> 15、<code>traffic-fx-anchor</code> 6，余 16 条分散在打开路径、增量合并、乐观补丁、多选、站点告警、结构化弹窗等 spec）；② 串行补跑 <code>dev.e2e-perf-serial</code> 47 例中 17 failed，全部在 <code>traffic-fx-frames</code>。已排除 12-30 两个 drawer/traffic-seam 修复与本次改动相关 4 个 spec。</td></tr>
+    <tr><td>严重度</td><td>中（阻断全量 e2e 验收，但不阻断 pytest 全量与提交闸门；根因未定）。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>tests/e2e/traffic-fx-frames.spec.mjs:310</code>（取证 2026-12-30 14:10）· <code>openTorrentTraffic</code> · grep <code>qb-chart-host canvas</code> / <code>^流量 </code></li>
+    <li><code>tests/e2e/traffic-fx-frames.spec.mjs:537</code> / <code>:1111</code> / <code>:1196</code> / <code>:1541</code>（取证 14:10）· 拍段采样预算等待 · grep <code>三个数据拍未在预算内采满</code></li>
+    <li><code>.commands/dev/config.toml:50/53/83/88</code>（取证 13:58）· <code>dev.e2e</code> timeout=2700s 与 <code>dev.e2e-perf-serial</code> CPU 敏感口径 · grep <code>2700s</code> / <code>CPU 敏感</code></li>
+    <li><code>tests/e2e/perf-serial.mjs:48</code>（取证 14:10）· 串行补跑 spec 清单（43-50 行）· grep <code>traffic-fx-frames.spec.mjs</code></li>
+    <li>宿主日志：<code>C:\Users\movef\AppData\Local\commands-host\logs\PAK4-HK8R.log</code>（全量超时）、<code>0884-Z99Y.log</code>（串行补跑 17 failed）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查。已排除：① 12-30 提交 <code>6dfe5996</code> 的 drawer/traffic-seam 修复（干净 HEAD <code>3badc22f6</code> 暂存 13 个未提交改动后基线对照同签名复现）；② 纯 CPU 并发争抢（串行补跑与隔离单跑同样稳定失败）。未排除：环境层事件泵 / <code>qb_traffic_enabled</code> 旗标 / 流量图画布初始化链路，以及全量 45 分钟超时是套件规模增长还是单用例阻塞累积。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待定，候选方向三选或组合：① 先取证 <code>traffic-fx-frames.spec.mjs:310</code> 处 <code>qb_traffic_enabled</code> 旗标、事件泵与页面 console，定「canvas 未建 / 节拍链路断」是桩、环境还是产品侧；② 复核 <code>dev.e2e</code> 的 2700s 超时口径，或按项目既有 shard + <code>dev.e2e-perf-serial</code> 组合定义全量门禁（代价：改命令超时/门禁定义）；③ 其余 15 例交互 spec 逐条复验定因，按 flake 治理流程分别处置。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-30 14:54 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-30 14:10 <code>dev.e2e-perf-serial</code> 17 failed；14:14 暂存 13 个未提交改动后干净 HEAD <code>3badc22f6</code> 基线对照同一「预览拍帧级探针」用例 <strong>仍复现</strong>（2 failed，签名逐字一致）。</p>
+  <h3>修复后补充</h3>
+  <p>尚未修复（入池留痕，按范围守恒未动计划外缺陷）。</p>
+</section>
+
+<footer>
+  26-12-30-1454-test-e2e-full-timeout-and-preexisting-failures.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
