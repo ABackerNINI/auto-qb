@@ -253,5 +253,15 @@ events:
   step: ''
   from: ''
   to: 'review: D28 实验件移除正确性+测试缺口双面 1 轮(r1 5 条 minor 全相关, 0 blocker, 测试缺口 0, 自查 21 行收批); 对照表(位置/修法/引文/测试): F1 tools/global-traffic-monitor-cpp/README.md:141 D28 完成态条目移出「仍未完」并置于「当前状态」段/与§8一致/全文核对; F2 HANDOVER-2026-12-27.md:94 §5 删已执行条目由§8已关闭统一记/与§8一致/全文核对; F3 :103 与 :107 删去已删实验件 CMakeLists 与 README §7 死路径引用, 改指本工具 CMakeLists/scripts/build.py 与保留长测报告/无死路径/全文核对; F4 :7/:81 统一推送状态为按 2026-12-31「提交」指令随本批一并推送并删§5原未推送条目/与§8无矛盾/全文核对; F5 vendor/README.md:16/:34 两处实验件现在时引用改历史同源与过去时并注明已按 D28 移除/无失效路径/vendor 完整性守卫全过; 全仓确认代码/CI/守卫无实验目录依赖'
+- time: 2026-12-31 03:42
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'rebase 合流收尾: 远端 develop 新增 7 笔(含 cd8bfa00e gtm-cpp 构建脚本补齐 PATH), 本地 7 笔线性 rebase 至 2db4e33c6; 冲突仅生成物(test-selection-map.json 取上游侧并由 test.full 重采)与入库两 exe/manifest(D29 冲突时以合并后源码重编), 逐笔解开; 重编后源码指纹由 62e59027 变为 bce1a882(build.py 变化, 业务源码未变), README 与交接文档同步当前指纹并保留真机实测指纹 62e59027; gtm-cpp.check 全绿'
+- time: 2026-12-31 03:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: rebase 合流重编正确性单面 1 轮(1 条 minor 相关, 0 blocker, 自查 2 行收批); 对照表(位置/修法/引文/测试): F1 HANDOVER-2026-12-27.md:81 §5 真机轮指纹 62e59027 补注为 rebase 前真机实测指纹, 当前入库指纹已按§0重编刷新为 bce1a882/与 manifest.json 及 gtm-cpp.check 一致/manifest+check 全绿; test.full 真跑 7461 passed, 9 skipped'
 hold: ''
-checksum: 6d8f1eeea4e77eb671aa53c96077903cadc42cfe72f69cb438f5a655d7b72671
+checksum: 66ca4fb313086aa98c62a9838bf7e61e96b52e208621833c76280d1a423b1bd0

@@ -129,7 +129,7 @@ auto-qb 侧 `traffic_source.provider: global_traffic_monitor_cpp` 接入本工�
 
 ## 当前状态与未完项
 
-`commands run gtm-cpp.check` 全绿（`bin/win-x64/manifest.json` 与源码指纹 `62e59027…` 一致，工具链 `MSVC 19.52.37032`）；
+`commands run gtm-cpp.check` 全绿（`bin/win-x64/manifest.json` 与源码指纹 `bce1a882…` 一致，工具链 `MSVC 19.52.37032`）；真机 UAC 轮与 2h/24h 长测实测时指纹为 `62e59027…`，合流远端构建脚本修复（`cd8bfa00e`）后按最终树同笔重编刷新，业务源码未变；
 `uv run python tools/global-traffic-monitor-cpp/scripts/functional_selfcheck.py` 可即时部分 `PASS 7 / SKIP 10 / FAIL 0`。
 
 真机 UAC 轮与 2h/24h 长测已通过（2026-12-29 ~ 12-30，证据在仓库外 `%LOCALAPPDATA%\Temp\gtm-cpp-realtime\`）：
