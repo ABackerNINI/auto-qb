@@ -2,7 +2,7 @@ key: gtm-cpp
 topic: gtm-cpp
 plan: memory-bank/plans/26-12-20-2238-plan-gtm-cpp.html
 issues: []
-status: In Progress
+status: Done
 steps_provisional: false
 steps:
 - id: skeleton
@@ -22,9 +22,9 @@ steps:
   evidence: 阶段 4 配置链/读取器/三族口径/规则变量/webui 代理与四套皮肤前端实现, 两轮评审 21 条全修(修 20/nit 1), 提交 b2921fe0 并 rebase 合流推送 ac6b81cc
   updated: 2026-12-29 17:55
 - id: acceptance
-  state: open
-  evidence: ''
-  updated: 2026-12-20 22:38
+  state: done
+  evidence: '真机 UAC 轮 + 2h/24h 长测全过: LocalService 建 ETW 实时会话(account=local_service/fallback=0)与非提权父进程经 UAC 装服务首日验证 1/4 关闭; 阶段 2c 受控传输(回环 1M 只增 loopback_skipped、本机 IPv4 64M 精确 67108864/67108864 落内网列、公网 1M 精确 1048576 落公网列、组播/广播 8192 内网列、DNS 29/61 字节、IPv6 无全局出口不适用)、非提权拒绝安装路径、--upgrade/--uninstall/重装与 0.34s 停起缺口全部通过; 阶段 3c 与 GTM 同窗口 2h 对账 cpp/GTM 比 1.0032(up)/1.0071(down), 24h 常驻 1.0003/1.0001, 1430 采样全程两进程存活/单一 session_id/零 day_gap/events_lost=0/buffers_lost=0/parse_failures=0/max_loss_counter_seen=0, cpp 最大 RSS 12.2 MiB; 证据在仓库外 C:/Users/11059/AppData/Local/Temp/gtm-cpp-realtime/(reconcile-2h.json/longrun-final.json/longrun-samples.jsonl/2c-transfer-result.txt/2c-lifecycle-result.txt)'
+  updated: 2026-12-31 03:11
 events:
 - time: 2026-12-20 23:14
   command: kb.wrap
@@ -228,5 +228,20 @@ events:
   from: ''
   to: 'review: 真机轮第七处 NDIS 过滤驱动重复计数修复两轮评审(r1 2面/r2 2面), blocker 0, 16 条过检全修(修 16/入池 0/检 16/16/轮 2/复评后修 1116 行); 对照表(位置/修法/引文/测试): F1 nic_counters_pure.hpp:114 name.empty fail-closed 移到四步过滤后避免被排除/down 的空名虚拟卡致整轮失败/通过/r1 过滤后非空名用例; F2 :104 GetIfTable2 空表且全集非空 fail-closed/通过/空表用例; F3 nic_counters.cpp:37 utf8_from_wide 核对第二次 WideCharToMultiByte 返回值与 needed-1+NUL/通过/UTF-8 编码用例; F4 :54 二次 GetAdaptersAddresses ERROR_BUFFER_OVERFLOW 按返回 size 重分配重试一次/通过/重试用例; F5 nic_counters.cpp:44 暴露可注入 NicWin32Provider 与 nic_counters_win32.hpp 逐分支验证 Win32 字段映射/通过/FakeWin32 注入用例; F6 nic_counters_pure.hpp:61 超长名 fail-closed 守卫补测/通过/>256 名用例; F7 :117 仅 FriendlyName 命中 lo/loopback 正则的回环行补测及 on_link_prefixes 回环过滤/通过/对应用例; F8 :123 FriendlyName 撞车且一条 down/exclude 补测/通过/对应用例; F9 :141 两 provider 失败且 error 为空默认文案回落补测/通过/对应用例; F10 nic_counters.cpp:112 size 探测失败改用保存的 probe 返回值而非 ::GetLastError/通过/on_link 探针失败用例; F11 nic_counters_pure.hpp:61 UTF-8 FriendlyName 上限改 256*4 字节且超限 fail-closed 防中文名绕过 exclude/通过/中文名用例; F12 nic_counters.cpp:118
     on_link_prefixes 填充遇 ERROR_BUFFER_OVERFLOW 同样重试一次/通过/填充重试用例; F13 test_3b_nic_counters.cpp:119 补 if_table_status 失败与 table==nullptr 分支/通过/对应用例; F14 :923 补 on_link_prefixes 探针/填充/编码失败路径/通过/对应用例; F15 :836 补非 ASCII 与空宽串 utf8_from_wide 及中文名名单匹配/通过/对应用例; F16 :149 FakeWin32 记录 Family/Flags 并断言 0 与 GAA_FLAG_INCLUDE_PREFIX/通过/对应用例; 根治: GetIfTable2 中 4 行共享 Ethernet0 计数被重复累加, 按 GetAdaptersAddresses 全集 LUID 匹配后 cpp/GTM 20s 窗口比值 4.13x -> 1.0; doctest 171/171, 2933 断言; 入库两 exe 与 manifest 同笔刷新(指纹 62e59027)'
+- time: 2026-12-31 03:11
+  command: kb.step
+  step: acceptance
+  from: open
+  to: done
+- time: 2026-12-31 03:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '真机轮验收收尾: kb.step acceptance done 带 2h/24h 实测证据并级联主计划/任务 Done; 回写 tools/global-traffic-monitor-cpp/README.md 当前状态(指纹 62e59027, 真机 2c/3c 与 2h/24h 实测数字、包络口径、剩余 CI/实验件/安全入池项)与 HANDOVER-2026-12-27.md(§0 状态与 5 笔未推送本地提交链、§4 第3条与新增第8条真机轮裁定、§5 七处生产修复与全量验收结果、§8 风险与未完清单刷新)'
+- time: 2026-12-31 03:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 真机轮验收收尾正确性单面 1 轮(r1 5 条 minor 全相关, 0 blocker, 自查 14 行收批); 对照表(位置/修法/引文/测试): F1 README.md:4 导语按裁定另开改为已通过(2026-12-29~12-30)/与下文当前状态一致/全文核对; F2 HANDOVER-2026-12-27.md:33 §3 首日验证第1/4项未验证改为已关(account=local_service, fallback=0)与§0/§5一致/§5 真机实测; F3 memory-bank/plans/26-12-20-2238-plan-gtm-cpp.html:350 §07 风险行 LocalService 建不了 ETW 会话(未实测)改为已关闭并同步触发条件与处置/§0 与交接§5; F4 HANDOVER-2026-12-27.md:125 CI job 推送归属由 9ffedf5dd 更正为 ac6b81cc(推送主线截至 9ffedf5dd)/§2 与 git 历史; F5 计划 §04 acceptance 与 D28 及交接§8第3条补记 2026-12-29 用户裁定「长测验收后再裁定是否移除实验件」, 使 acceptance 与计划 Done 不自相矛盾/任务档案与交接§4第8条; kb.check/kb.state --check/ship.gate 全绿'
 hold: ''
-checksum: bf6fa9971f91a3007038b993f921418f4d36953d27237a51d0d9cf847c703892
+checksum: df982836465f8c430f5630c9303f833c12e07da062d4f8c5fcd1a4b106ddd623

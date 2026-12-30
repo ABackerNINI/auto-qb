@@ -7,9 +7,9 @@
 <title>gtm-c++: 按对端地址分内外网的流量监视器</title>
 <meta name="doc-type" content="plan">
 <meta name="doc-topic" content="gtm-cpp">
-<meta name="doc-status" content="In Progress">
+<meta name="doc-status" content="Done">
 <meta name="doc-added" content="26-12-20-2238">
-<meta name="doc-updated" content="26-12-29-1755">
+<meta name="doc-updated" content="26-12-31-0311">
 <meta name="doc-refs" content="memory-bank/tasks/26-12-20-2238-gtm-cpp.yaml">
 <meta name="doc-see" content="memory-bank/reports/26-12-13-1104-report-etw-lan-bucket-long-test.html, memory-bank/reports/26-12-11-1708-report-gtm-windows-lan-subtraction.html, memory-bank/reports/26-12-11-1650-report-gtm-lan-traffic-exclusion.html, memory-bank/plans/26-10-16-0541-plan-global-traffic-monitor.html">
 <style>
@@ -76,7 +76,7 @@
 <h1>gtm-c++: 按对端地址分内外网的流量监视器</h1>
 <p class="lede">本篇只回答: 新工具 gtm-c++ 怎样在 Windows 上把整机流量拆成公网与内网, 并接进 auto-qb 的限速曲线、规则表达式与界面, 包括它的形态、数据口径、与 GTM 并存的方式、分发纪律、验收标准和分期。实施进度不在这里, 在任务档案 <code>gtm-cpp</code>。</p>
 <div class="meta">
-  <b>doc-added</b> 26-12-20-2238 · <b>doc-updated</b> 26-12-29-1755 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>doc-added</b> 26-12-20-2238 · <b>doc-updated</b> 26-12-31-0311 · <b>doc-status</b> Done · <b>载体</b> 单文件 HTML(dark)<br>
   <b>来源</b> 2026-12-20 设计会话 (grilling 四轮, Q1–Q23 逐项拍板) · 先期试验报告 <code>26-12-13-1104</code> · 调查报告 <code>26-12-11-1650</code> 与 <code>26-12-11-1708</code> · GTM 原始计划 <code>26-10-16-0541</code>
 </div>
 
@@ -263,7 +263,7 @@ date  total_up  total_down  wan_up  wan_down  lan_up  lan_down  gap_count  gap_s
 <tr><td><code>collector-service</code></td><td>ETW 会话与分桶、内网表接收与直连前缀、命名管道 (内网表下发与快照)、服务的安装卸载升级与恢复、<code>--dump</code> 调试子命令、纯逻辑自检</td><td>自检全过; 真机安装后快照持续更新; 受控传输落桶正确 (功能自检清单的传输类各项)</td></tr>
 <tr><td><code>orchestrator</code></td><td>采样循环与内网表下发、逐网卡基线、日内累计与缺口处理、存储与状态、推送、控制面、自启、锁与指针、日志、导入端点、无公网数据模式</td><td>独立运行写出日序列文件; 与 GTM 同窗口对账不少于 2 小时, 总量在包络内, 公网加内网不超过总量; 功能自检清单全过</td></tr>
 <tr><td><code>auto-qb-integration</code></td><td>§03 的 auto-qb 侧改动面与界面引导</td><td>两侧契约测试同轮全绿; e2e 通过; 界面按 §03 呈现; 口径切换与导入可用</td></tr>
-<tr><td><code>acceptance</code></td><td>2 小时验收采集、24 小时驻留、停起类连续性验证、移除实验件 <code>tools/etw-lan-bucket</code>、文档与知识库回写</td><td>下文三段验收全过; <code>kb.check</code> 与 <code>doc.caps</code> 无新增债务</td></tr>
+<tr><td><code>acceptance</code></td><td>2 小时验收采集、24 小时驻留、停起类连续性验证、移除实验件 <code>tools/etw-lan-bucket</code> (2026-12-29 用户裁定改为长测验收后另行裁定, 不作为本步完成前提)、文档与知识库回写</td><td>下文三段验收全过; <code>kb.check</code> 与 <code>doc.caps</code> 无新增债务</td></tr>
 </table>
 <div class="aside">第 <code>orchestrator</code> 段结束时的对账是整件事最有价值的一道闸: 数字可靠之前不动 auto-qb。</div>
 <h3>验收标准 (D18)</h3>
@@ -337,7 +337,7 @@ date  total_up  total_down  wan_up  wan_down  lan_up  lan_down  gap_count  gap_s
 <tr><td>D25</td><td>编排层开机自启用 HKCU Run, 零提权</td><td>默认假设</td></tr>
 <tr><td>D26</td><td>服务以 LocalService 运行; 不能建 ETW 会话就退到 LocalSystem</td><td>默认假设</td></tr>
 <tr><td>D27</td><td>顶栏与历史图默认公网口径, 可切换</td><td>默认假设</td></tr>
-<tr><td>D28</td><td>实验件代码并入新工具, 验收通过后移除实验目录; 长测报告保留</td><td>默认假设</td></tr>
+<tr><td>D28</td><td>实验件代码并入新工具, 验收通过后移除实验目录; 长测报告保留 (2026-12-29 用户裁定: 长测验收后再裁定是否移除, 未裁定前保留)</td><td>默认假设 + 2026-12-29 用户裁定</td></tr>
 <tr><td>D29</td><td>exe 在 <code>.gitattributes</code> 标为 binary; 冲突时以合并后的源码重编</td><td>默认假设</td></tr>
 <tr><td>D30</td><td>不做代码签名</td><td>默认假设</td></tr>
 <tr><td>D31</td><td>日界、睡眠、计数器回退沿用 GTM 规则; 网卡名单只作用总量; 最长前缀优先</td><td>默认假设</td></tr>
@@ -347,7 +347,7 @@ date  total_up  total_down  wan_up  wan_down  lan_up  lan_down  gap_count  gap_s
 <h2><span class="no">§07</span>风险与对策</h2>
 <table>
 <tr><th>风险</th><th>触发条件</th><th>处置</th></tr>
-<tr><td>LocalService 建不了 ETW 会话 (未实测)</td><td>开工首日验证第 1 项失败</td><td>改用 LocalSystem, 在任务档案记录</td></tr>
+<tr><td>LocalService 建不了 ETW 会话 (已关闭: 2026-12-29 真机实测可建 ETW 实时会话)</td><td>开工首日验证第 1 项失败 (未发生, account=local_service / fallback=0)</td><td>已实测 LocalService 默认安装成功; LocalSystem 回退路径保留</td></tr>
 <tr><td>CI 的 Windows runner 缺工具链</td><td>开工首日验证第 2 项发现缺项</td><td>在 CI job 里补装, 写进变更记录</td></tr>
 <tr><td>入库的 exe 与源码脱节</td><td>改了源码忘记重编</td><td>CI 指纹核对判红</td></tr>
 <tr><td>直连前缀把公网误判成内网</td><td>VPN 或虚拟网卡报告了过宽的直连前缀</td><td>最短前缀长度阈值 (§05 P2); 用户可用 <code>not_lan_prefixes</code> 剔除</td></tr>

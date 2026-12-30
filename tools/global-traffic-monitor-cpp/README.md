@@ -1,7 +1,7 @@
 # global-traffic-monitor-cpp
 
 Global Traffic Monitor(GTM)的 C++ 重写。两个可执行文件、公共静态库、采集与编排逻辑、控制面、
-与 auto-qb 的对接均已完成实现并过评审；真机 UAC 轮、2h/24h 长测与 2c/3c 验收按裁定另开，
+与 auto-qb 的对接均已完成实现并过评审；真机 UAC 轮、2h/24h 长测与 2c/3c 验收已通过（2026-12-29 ~ 12-30），
 见 [HANDOVER-2026-12-27.md](HANDOVER-2026-12-27.md) 与
 [26-12-20-2238-plan-gtm-cpp.html](../../memory-bank/plans/26-12-20-2238-plan-gtm-cpp.html)。
 Python 版 GTM 在 `../global-traffic-monitor/`, 本目录不动它。
@@ -129,14 +129,19 @@ auto-qb 侧 `traffic_source.provider: global_traffic_monitor_cpp` 接入本工�
 
 ## 当前状态与未完项
 
-`commands run gtm-cpp.check` 全绿（`bin/win-x64/manifest.json` 与源码指纹 `8e461141…` 一致，工具链 `MSVC 19.52.37032`）；
+`commands run gtm-cpp.check` 全绿（`bin/win-x64/manifest.json` 与源码指纹 `62e59027…` 一致，工具链 `MSVC 19.52.37032`）；
 `uv run python tools/global-traffic-monitor-cpp/scripts/functional_selfcheck.py` 可即时部分 `PASS 7 / SKIP 10 / FAIL 0`。
 
-按用户裁定保持未完、另开真机轮：
+真机 UAC 轮与 2h/24h 长测已通过（2026-12-29 ~ 12-30，证据在仓库外 `%LOCALAPPDATA%\Temp\gtm-cpp-realtime\`）：
 
-- 首日验证第 1/4 项（LocalService 建 ETW 实时会话、非提权父进程经 UAC 装服务）。
-- 阶段 2c / 3c 真机：服务安装、受控传输落桶、拒绝安装路径、升级/卸载、与 GTM 同窗口 ≥2h 对账。
-- 2h/24h 长测与驻留；`tools/etw-lan-bucket` 保留到长测通过后再移除；acceptance 步骤保持未完。
+- 首日验证 1/4 关闭：LocalService 建 ETW 实时会话（`account=local_service / fallback=0`），非提权父进程经 UAC 安装服务；`--dump` 在非提权下因管道 DACL 拒绝属设计使然，管理员可执行。
+- 阶段 2c：受控传输精确落桶（回环 1 MiB 只增 `loopback_skipped_events`、本机 IPv4 64 MiB 精确 67108864/67108864 落内网列、IPv4 公网 1 MiB 精确 1048576 落公网列、组播/广播 8192 落内网列、DNS UDP 29/61 字节在下一 ETW 刷新窗口入账；本机无 IPv6 全局出口，IPv6 公网用例不适用）；非提权 `--install/--uninstall/--upgrade` 拒绝；`--upgrade`/`--uninstall`/重装与 `sc stop`/`sc start`（0.34s 不可用窗口、新 `session_id`）均符合预期。
+- 阶段 3c 与 2h/24h 长测：同窗口对账 `cpp/GTM` 总量比 2h `1.0032 / 1.0071`（up/down）、24h `1.0003 / 1.0001`；分桶字节在网卡总量包络内（24h `bucket/nic` `0.9358 / 0.9147`，`collector/GTM` `0.9399 / 0.9165`；ETW 不覆盖硬件卸载/部分非归属帧属既定口径，不修正）。1430 次采样全程两进程存活、单一 ETW `session_id`、零 `day_gap`、`events_lost=0`、`buffers_lost=0`、`parse_failures=0`、`max_loss_counter_seen=0`；cpp 最大工作集 12.2 MiB。
+
+仍未完（与本工具验收分离）：
+
 - CI `gtm-cpp` job 首次真跑与覆盖率门槛实测（P1 定阈值后把 `coverage-threshold.json` 改 `enforced`）。
+- `tools/etw-lan-bucket` 按 D28 保留，待用户裁定后决定是否移除。
+- 安全面 F1（采集管道服务端互认证加固）已入池 `memory-bank/issues/26-12-29-2024-bug-gtm-cpp-pipe-server-auth-hardening.html`，待后续专题处理。
 
 事项来源与历史裁定见 [HANDOVER-2026-12-27.md](HANDOVER-2026-12-27.md)。
