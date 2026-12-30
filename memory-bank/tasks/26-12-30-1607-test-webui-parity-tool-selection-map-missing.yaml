@@ -3,13 +3,32 @@ topic: test-webui-parity-tool-selection-map-missing
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1607-test-test-webui-parity-tool-selection-map-missing.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 16:07
-events: []
+  state: done
+  evidence: test_selection.py --self-test 与 collect_test_selection_map.py --self-test 通过；test.full 全绿并自动重采 map（tests/unit/test_webui_parity_tool.py 条目足迹含 src-cpp/tools/webui_snapshot_fixtures.py）；守卫与 addopts 守阵通过；评审 r1 发现 1 major（coverage 表插断 pytest 配置）已修并自查闭合
+  updated: 2026-12-31 07:45
+- id: s1-footprint-source
+  state: done
+  evidence: pyproject addopts 加 --cov=src-cpp/tools 采集足迹 + [tool.coverage.report].omit 排除出覆盖率闸；selector F4/F5 未映射面扩到 src-cpp/tools；guard 放宽前缀并加回归守阵；run.md 与采集器 docstring 回写
+  updated: 2026-12-31 07:45
+events:
+- time: 2026-12-31 07:45
+  command: kb.step
+  step: s1-footprint-source
+  from: open
+  to: done
+- time: 2026-12-31 07:45
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 07:46
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复 test_webui_parity_tool 未入 selection map：addopts 加 --cov=src-cpp/tools 采足迹（报告 omit 出覆盖率闸）、selector 未映射面扩到 src-cpp/tools、guard 放宽并加回归守阵、run.md 回写；test.full 全绿并重采 map 条目
 hold: ''
-checksum: 4f8bbb84dd05bddc681a6f2acf266e853b1f3f322d6a5aba44c7cf8ed21c0d68
+checksum: 65523092da13d2355868c5cfe28493a57322a89a52ab66f42e5e97b6451bfcd2

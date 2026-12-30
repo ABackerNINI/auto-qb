@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1607-test-webui-parity-tool-selection-map-missing.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="新增 tests/unit/test_webui_parity_tool.py 未进入 test-selection-map.json 定向选择">
 <meta name="issue-summary" content="issue 1039 新增 19 条离线单测已随提交入库，但 test.full 自动采集后的 test-selection-map.json 仍无该测试条目，选择器只能按未映射 fail-closed 每次全选">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1607-test-test-webui-parity-tool-selection-map-missing</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 16:07</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -120,7 +120,14 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 16:07 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.status）</li>
+    <li>2026-12-31 — 状态 Done → In Progress（kb.step）</li>
+    <li>2026-12-31 — 状态 In Progress → Done（kb.step）</li>
+</ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-31 07:30 — 仍复现：<code>test-selection-map.json</code> 无 <code>tests/unit/test_webui_parity_tool.py</code> 条目；该测试只加载 <code>src-cpp/tools/webui_snapshot_fixtures.py</code>，addopts 仅 <code>--cov=src</code>，coverage 不记录其 arc，采集器无足迹可建，根因与 §01 判断一致。</p>
+  <h3>修复后补充</h3>
+  <p>实际修法：取「给 <code>src-cpp/tools</code> 类工具测试增加 footprint 源」方案（不迁出 <code>tests/unit</code>，保留 <code>test.full</code>/CI 覆盖）。<code>pyproject.toml</code> addopts 改为 <code>--cov=src --cov=src-cpp/tools</code> 采集足迹，并新增 <code>[tool.coverage.report] omit = ["src-cpp/tools/*"]</code> 把 <code>src-cpp/tools</code> 排除出报告/JSON 与 <code>--cov-fail-under</code> 分母（覆盖率闸仍只按 src 统计，数据仍写入 cov DB 供采集器建足迹）；<code>scripts/test_selection.py</code> 的 F4/F5 未映射面由 <code>src/</code> 扩到 <code>src/</code> + <code>src-cpp/tools/</code>（该面内不在任何 footprint 的改动，如 allowlist JSON，强制纳入全部已映射测试）；<code>tests/unit/test_test_selection_map_guard.py</code> 放宽足迹前缀校验并新增回归守阵 <code>test_webui_parity_tool_mapped_to_src_cpp_tool</code>；文档回写 <code>memory-bank/testing/run.md</code> 与采集器 docstring。验证方式：<code>test.full</code> 自动重采后 map 含该条目（足迹含 <code>src-cpp/tools/webui_snapshot_fixtures.py</code>），选择器按 footprint 命中该文件、不再走 <code>no-footprint-fail-closed</code>；<code>test_selection.py --self-test</code> 与 <code>collect_test_selection_map.py --self-test</code> 通过；<code>commands run test.full</code> 全绿（数字见 <code>kb.baseline</code>）。</p>
 </section>
 
 <footer>

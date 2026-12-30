@@ -91,6 +91,10 @@ build-backend = "hatchling.build"
 #   回退位 = 删本旗标(同步改 tests/unit/test_pytest_addopts_guard.py)。
 # -p no:randomly: pytest-randomly 默认整体禁用, 主套件顺序不动; 唯一显式随机序入口 test.random-order
 #   用 -o addopts= 整体替换本行加载插件(替换串已拼入 -m "not real_machine", R8)。
+# --cov=src-cpp/tools(issue 26-12-30-1607-test-webui-parity-tool-selection-map-missing):
+#   仅用于测试选择映射的足迹采集 —— 测试 src-cpp/tools/*.py 的用例原先零 src 足迹、不进
+#   test-selection-map.json, 只能按 no-footprint-fail-closed 每轮全选。覆盖率的报告口径由
+#   [tool.coverage.report].omit 把 src-cpp/tools/* 排除, 覆盖率闸仍只按 src 统计(分母不变)。
 # 覆盖率闸不在这里写死: 两侧分母不同(Windows 独有代码 Linux 跑不到), 单一阈值必有一侧恒红;
 #   阈值单点在 tests/unit/conftest.py::pytest_configure(Windows 99.5 / 其余 99.0)。
 # filterwarnings 按消息前缀精确匹配, 不整体关 DeprecationWarning/UserWarning; starlette 那条是
@@ -98,7 +102,7 @@ build-backend = "hatchling.build"
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-addopts = "-n 8 --dist=worksteal --cov=src --cov-report=term-missing --cov-branch -p no:randomly -m \"not real_machine\""
+addopts = "-n 8 --dist=worksteal --cov=src --cov=src-cpp/tools --cov-report=term-missing --cov-branch -p no:randomly -m \"not real_machine\""
 filterwarnings = [
     "ignore:Using `httpx` with `starlette.testclient`:",
     "ignore:The anyio.abc.BlockingPortal alias is deprecated:",
@@ -110,6 +114,11 @@ markers = [
     "slow: 重测试(等价性对拍 / 限速): 默认 deselect, 改动命中对应模块族或 test.full --reason 时跑",
     "perf: 性能基准(A4 计时): 整文件 skipif(_COV_MEASURING), 分模块重跑必须 --no-cov",
 ]
+
+[tool.coverage.report]
+# 只采足迹、不进覆盖率闸分母: src-cpp/tools 的工具脚本由测试选择性执行, 覆盖率天然远低于
+# 主套件阈值; 报告/JSON 统计与 --cov-fail-under 都只看 src(数据仍写入 cov DB 供采集器建足迹)。
+omit = ["src-cpp/tools/*"]
 
 # 版本号单源接线: 构建时从 __init__.py 的 __version__ 行提取(计划 26-09-22-2318 v2 §4.2/§05)。
 [tool.hatch.version]

@@ -15,6 +15,9 @@ old base, and the selector only needs it when computing a window (owned by
 - test_tracked_test_selection_map_structure: 跟踪映射结构守卫 —— schema/条目数/足迹非空/
   路径存在/时间戳/base+hash 形态均成立; hash 相等与 base 对象存在刻意不查(D9 漂移 / GC
   由 --check 负责)
+- test_webui_parity_tool_mapped_to_src_cpp_tool: src-cpp/tools 工具测试进入映射 ——
+  test_webui_parity_tool 有条目且足迹含 src-cpp/tools/webui_snapshot_fixtures.py
+  (issue 26-12-30-1607-test-webui-parity-tool-selection-map-missing 回归守阵)
 """
 from __future__ import annotations
 
@@ -30,6 +33,8 @@ import collect_test_selection_map as collector  # noqa: E402
 # collector.utc_now() hardcodes this layout; there is no named format constant.
 TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 _EXPECTED_KEYS = {"platform_footprints", "platform_ts", "base_commit", "test_file_hash"}
+# 足迹采集面(pyproject addopts 的 --cov 面): src/ 进覆盖率闸+足迹, src-cpp/tools/ 只进足迹.
+_FOOTPRINT_PREFIXES = ("src/", "src-cpp/tools/")
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 
@@ -53,8 +58,8 @@ def assert_map_structure(data: dict, repo_root: Path) -> None:
         for platform, footprint in footprints.items():
             assert isinstance(footprint, list) and footprint, f"{tf}[{platform}]: empty footprint"
             for src in footprint:
-                assert isinstance(src, str) and src.startswith("src/") and "\\" not in src, (
-                    f"{tf}[{platform}]: non-normalized src path {src!r}"
+                assert isinstance(src, str) and src.startswith(_FOOTPRINT_PREFIXES) and "\\" not in src, (
+                    f"{tf}[{platform}]: non-normalized measured path {src!r}"
                 )
                 assert (repo_root / src).is_file(), f"{tf}[{platform}]: missing on disk: {src}"
 
@@ -75,3 +80,21 @@ def test_tracked_test_selection_map_structure() -> None:
     data, warning = collector.load_map(str(map_path))
     assert warning is None, f"{collector.DEFAULT_MAP_PATH}: {warning}"
     assert_map_structure(data, REPO_ROOT)
+
+
+def test_webui_parity_tool_mapped_to_src_cpp_tool() -> None:
+    """src-cpp/tools 工具测试必须进入映射并带工具文件足迹, 不再落到 no-footprint 全选.
+
+    issue 26-12-30-1607-test-webui-parity-tool-selection-map-missing: 采集面加 src-cpp/tools
+    (报告 omit 出覆盖率闸) 后, test_webui_parity_tool 应按 footprint 定向选择.
+    """
+    map_path = REPO_ROOT / collector.DEFAULT_MAP_PATH
+    data, warning = collector.load_map(str(map_path))
+    assert warning is None, f"{collector.DEFAULT_MAP_PATH}: {warning}"
+    test_file = "tests/unit/test_webui_parity_tool.py"
+    entry = data["test_files"].get(test_file)
+    assert entry is not None, f"{test_file} 缺映射条目: 采集面未覆盖 src-cpp/tools 或 map 未重采"
+    footprint = set()
+    for files in entry["platform_footprints"].values():
+        footprint.update(files)
+    assert "src-cpp/tools/webui_snapshot_fixtures.py" in footprint, footprint

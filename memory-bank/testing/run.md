@@ -26,6 +26,8 @@
 
 **采集闭环失败语义(D5)**: pytest 成功但采集器失败 → 整轮判失败(`rc≠0`)、不写映射、`base_commit` 不前移, 下一轮 full 自愈; 采集器只写文件、不碰 git, 映射作回写件随正常提交入库。工作树里该 map 的改动是 full 轮自动采集产物(顶层 `_guidance` 与结束输出行写明来源), **不要手工编辑或回退**, 不纳入评审面。提交链只读报告的 `drop_baseline_slice` 决定是否落切片(`mode` 仅供查看), 旧报告无字段按全量轮处理。
 
+**足迹采集面**: `--cov=src --cov=src-cpp/tools`(`src-cpp/tools` 只采足迹、报告 omit 出覆盖率闸, 未映射面含两者)。
+
 ### 命令层凭据复用(issue 26-12-21-0427)
 
 缓存属于**命令本身**: `test.full` 的**全量 / 采集轮**由命令自己按 `command_id=test.full` + 声明面指纹读写 `.git/gate-reuse-cache.json`(TTL 3h, fail-closed)。手动 `commands run test.full` 与 ship.gate 同名闸门跑的是同一条命令, 因此天然共用凭据 —— 一侧真跑绿后另一侧同树直接复用(秒级返回)。调度层(my-commit-flow)只负责执行与透传 `--no-gate-reuse` 旗标(`AUTOQB_NO_GATE_REUSE=1`), 不判复用也不记账; 算法单点在 `scripts/command_cache.py`。

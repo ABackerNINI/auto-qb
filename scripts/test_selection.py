@@ -97,8 +97,11 @@ SHARED_TEST_INFRA_PATHS = frozenset({
     "scripts/aggregate_test_context_lines.py",
     ".commands/test/scripts/full_wrapper.py",
 })
-# F4/F5: src/ 下但不在任何 footprint 的文件(静态资源 / import-only 模块)同样无法
+# F4/F5: 足迹采集面(pyproject addopts 的 --cov 面): src/ 同时进覆盖率闸与足迹,
+# src-cpp/tools/ 只进足迹(报告 omit 出闸门分母, 见 issue 26-12-30-1607-test-webui-parity-tool-selection-map-missing).
+# 这些面下但不在任何 footprint 的文件(静态资源 / 数据文件 / import-only 模块)同样无法
 # 自证覆盖范围, 此时不做全量轮, 但强制纳入全部已映射测试 (永不漏跑 D10).
+FOOTPRINT_SURFACES = ("src/", "src-cpp/tools/")
 UNMAPPED_SRC_REASON = "unmapped-src-fail-closed"
 
 
@@ -525,15 +528,15 @@ def decide(
     if any(is_shared_test_infra(p) for p in changed):
         return full_with("shared-test-infra", changed)
 
-    # F4/F5: src/ 下但不在任何 entry footprint 里的改动(静态资源 / 仅 import 时
-    # 执行的模块), 映射证明不了哪些测试覆盖它 -> 不做全量轮, 但强制纳入全部映射
-    # 测试; 已知 src 路径仍走原有的选择性子集, 不扩大范围.
+    # F4/F5: 足迹采集面(src/ 与 src-cpp/tools/)下但不在任何 entry footprint 里的改动
+    # (静态资源 / 数据文件 / 仅 import 时执行的模块), 映射证明不了哪些测试覆盖它 ->
+    # 不做全量轮, 但强制纳入全部映射测试; 已知足迹路径仍走原有的选择性子集, 不扩大范围.
     known_src: set[str] = set()
     for entry in map_data["test_files"].values():
         known_src.update(union_footprint(entry))
     force_all_reason = (
         UNMAPPED_SRC_REASON
-        if any(p.startswith("src/") and p not in known_src for p in changed)
+        if any(p.startswith(FOOTPRINT_SURFACES) and p not in known_src for p in changed)
         else None
     )
 
@@ -909,7 +912,7 @@ def _check_shared_infra_and_unmapped_src() -> None:
             p.write_text(tf, encoding="utf-8")
         en1 = _mk_entry({"win32": ["src/known.py"]}, {"win32": FRESH_TS}, "base",
                         hashlib.sha256(tf1.encode()).hexdigest())
-        en2 = _mk_entry({"win32": ["src/other.py"]}, {"win32": FRESH_TS}, "base",
+        en2 = _mk_entry({"win32": ["src/other.py", "src-cpp/tools/tool.py"]}, {"win32": FRESH_TS}, "base",
                         hashlib.sha256(tf2.encode()).hexdigest())
         m = {"schema_version": SCHEMA_VERSION, "test_files": {tf1: en1, tf2: en2}}
 
@@ -929,10 +932,11 @@ def _check_shared_infra_and_unmapped_src() -> None:
             assert d["auto_collect"] is True and not d["directive"], (path, d)
             assert "--cov-context=test" in pytest_args_for(d), (path, d)
 
-        # (b) unmapped src (incl. static asset / import-only module) -> selective,
-        # all mapped selected, skipped==0, reason recorded per entry.
+        # (b) unmapped src / src-cpp/tools (incl. static asset / data file / import-only
+        # module) -> selective, all mapped selected, skipped==0, reason recorded per entry.
         for path in ("src/auto_qb/config/schema/fields.py", "src/new_mod.py",
-                     "src/auto_qb/webui/static/app.js"):
+                     "src/auto_qb/webui/static/app.js",
+                     "src-cpp/tools/webui_parity_allowlist.json"):
             d = run(path)
             assert d["mode"] == "selective", (path, d)
             assert d["force_all_reason"] == UNMAPPED_SRC_REASON, (path, d)
@@ -941,11 +945,16 @@ def _check_shared_infra_and_unmapped_src() -> None:
             for tf in (tf1, tf2):
                 assert UNMAPPED_SRC_REASON in d["reasons"][tf], (path, d)
 
-        # (c) known src footprint -> unchanged selective subset (no over-broad force).
+        # (c) known footprint (src/ and src-cpp/tools/) -> unchanged selective subset
+        # (no over-broad force).
         d = run("src/known.py")
         assert d["mode"] == "selective" and d["force_all_reason"] is None, d
         assert d["selected"] == [tf1] and d["skipped"] == [tf2], d
         assert d["reasons"][tf1] == ["footprint"], d
+        d = run("src-cpp/tools/tool.py")
+        assert d["mode"] == "selective" and d["force_all_reason"] is None, d
+        assert d["selected"] == [tf2] and d["skipped"] == [tf1], d
+        assert d["reasons"][tf2] == ["footprint"], d
 
         # (d) non-src unrelated change -> no forcing at all.
         d = run("README.md")

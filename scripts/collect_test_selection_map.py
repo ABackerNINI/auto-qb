@@ -2,8 +2,15 @@ r"""S3 mapping collector for test selection (plan 26-12-17-0154).
 
 Reads the combined coverage DB (the coverage sqlite produced by a
 ``pytest --cov-context=test`` run) from the coverage INSTANCE ROOT, aggregates
-per-test-file FOOTPRINT = the set of touched src files, and writes a
+per-test-file FOOTPRINT = the set of touched measured files, and writes a
 git-tracked mapping JSON.
+
+Measured surfaces (pyproject addopts ``--cov=src --cov=src-cpp/tools``):
+``src/`` feeds both the coverage gate and footprints; ``src-cpp/tools/`` is
+collected for footprints only (``[tool.coverage.report].omit`` keeps it out of
+the coverage gate denominator, see issue 26-12-30-1607-test-webui-parity-tool-
+selection-map-missing). Tests touching neither surface stay unmapped and are
+force-included by the selector's no-footprint fail-closed path.
 
 COLLECTION COMMAND (this repo, Windows)::
 
@@ -41,7 +48,7 @@ SCHEMA (plan section 3.2)::
       "schema_version": 1,
       "test_files": {
         "tests/unit/test_x.py": {
-          "platform_footprints": {"win32": ["src/a.py", ...]},
+          "platform_footprints": {"win32": ["src/a.py", "src-cpp/tools/x.py", ...]},
           "platform_ts": {"win32": "2026-12-17T..Z"},
           "base_commit": "<git HEAD at collection>",
           "test_file_hash": "<sha256 of the test file bytes>"
