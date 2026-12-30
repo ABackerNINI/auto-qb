@@ -1,0 +1,15 @@
+key: cpp-webui-state-enrichment-status-paused-parity
+topic: cpp-webui-state-enrichment-status-paused-parity
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1038-bug-cpp-webui-state-enrichment-status-paused-parity.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 10:38
+events: []
+hold: ''
+checksum: 20a781c34c918609961183e6df73f8cd92cff7dbc666c024a94310d27ecd7f0e

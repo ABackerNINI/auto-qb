@@ -1,0 +1,15 @@
+key: cpp-webui-e2e-cpp-backend-harness
+topic: cpp-webui-e2e-cpp-backend-harness
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1039-test-cpp-webui-e2e-cpp-backend-harness.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 10:39
+events: []
+hold: ''
+checksum: 40baaa11c9753422eb4153e6a49825c15ac16544d4dec563c8e8da4c891c2606

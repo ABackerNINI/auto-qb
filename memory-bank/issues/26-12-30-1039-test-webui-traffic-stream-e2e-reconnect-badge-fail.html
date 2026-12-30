@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>e2e traffic-stream 两条用例确定性失败（SSE 重连后徽标未消显） · test · 计划外问题</title>
+<meta name="issue-slug" content="webui-traffic-stream-e2e-reconnect-badge-fail">
+<meta name="issue-stamp" content="26-12-30-1039">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="webui-traffic-stream-e2e-reconnect-badge-fail">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-30-1039-webui-traffic-stream-e2e-reconnect-badge-fail.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="e2e traffic-stream 两条用例确定性失败（SSE 重连后徽标未消显）">
+<meta name="issue-summary" content="tests/e2e/traffic-stream.spec.mjs:128 与 :175 在本机 e2e 主流程子集中 2 failed / 27 passed，重跑同败；:228 断言 badge textContent 期望空实为「已断连」；2026-12-30 布局检查显示本分支未改前端与桩，疑存量桩或环境问题">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>e2e traffic-stream 两条用例确定性失败（SSE 重连后徽标未消显）</h1>
+<p class="lede">tests/e2e/traffic-stream.spec.mjs:128 与 :175 在本机 e2e 主流程子集中 2 failed / 27 passed，重跑同败；:228 断言 badge textContent 期望空实为「已断连」；2026-12-30 布局检查显示本分支未改前端与桩，疑存量桩或环境问题</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-30-1039-test-webui-traffic-stream-e2e-reconnect-badge-fail</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 10:39</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>webui-parity S9 验收跑前端 e2e 主流程子集（27 passed / 2 failed）时撞见：<code>tests/e2e/traffic-stream.spec.mjs</code> 中 <code>:128</code>（事件到达→渲染延迟）与 <code>:175</code>（徽标可见性）两条 @fast 用例失败，单独重跑该文件同样 2 failed / 1 passed，确定性复现。与平台无关，本分支未改前端 <code>src/auto_qb/webui/static</code>、桩 <code>scripts/ui_harness.py</code> 与 <code>tests/e2e</code>。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证 2026-12-30 10:39，S9 子代理本机重跑 <code>npx playwright test tests/e2e/traffic-stream.spec.mjs</code> 日志原文（节选）：</p>
+<pre><code>[2/3] [chromium] › tests\e2e\traffic-stream.spec.mjs:175:3 › ... 徽标可见性: 停推 &gt;3x si 出「滞后 Ns」/ 恢复推帧消显 / 流断连出「已断连」/ 重连来帧消显 @fast
+    Error: 重连来帧后徽标未消显(3s 换票重开 + 事件恢复面回潮)
+    expect(received).toBe(expected) // Object.is equality
+    Expected: ""
+    Received: "已断连"
+    Call Log:
+    - Timeout 20000ms exceeded while waiting on the predicate
+      226 |     await expect.poll(async () =&gt; (await badge.textContent()) || '', {
+      227 |       message: '重连来帧后徽标未消显(3s 换票重开 + 事件恢复面回潮)', timeout: 20_000,
+    &gt; 228 |     }).toBe('');
+          |        ^
+        at tests\e2e\traffic-stream.spec.mjs:228:8
+  2 failed
+    [chromium] › tests\e2e\traffic-stream.spec.mjs:128:3 › ... 事件到达-&gt;渲染延迟: 每帧推送的判定帧提交 &lt; 1s(毫秒级管线的 e2e 级证据) @fast
+    [chromium] › tests\e2e\traffic-stream.spec.mjs:175:3 › ... 徽标可见性 ... @fast
+  1 passed (1.2m)</code></pre>
+  <p><code>:128</code> 用例失败点为 <code>:155</code> 断言：<code>message: 第 ${k + 1} 帧(落地于 ...)后 1s 内无判定帧提交(管线延迟超阈或帧没驱动判定帧)</code>，<code>toBeGreaterThan(pushAtMs)</code> 超时。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>跑 <code>tests/e2e/traffic-stream.spec.mjs</code> 的 SSE 主路径 describe 块必现（2/3 用例失败）</td></tr>
+    <tr><td>影响范围</td><td>e2e 冒烟非全绿；SSE 渲染延迟与断连/重连徽标行为无法作为回归门禁</td></tr>
+    <tr><td>严重度</td><td>中（测试门禁红灯，尚未确认是否产品缺陷）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>tests/e2e/traffic-stream.spec.mjs:128</code>（取证 2026-12-30 10:39）· 渲染延迟用例 · grep <code>事件到达-&gt;渲染延迟</code></li>
+    <li><code>tests/e2e/traffic-stream.spec.mjs:155</code> · 判定帧提交断言 · grep <code>无判定帧提交</code></li>
+    <li><code>tests/e2e/traffic-stream.spec.mjs:175</code> · 徽标可见性用例 · grep <code>徽标可见性</code></li>
+    <li><code>tests/e2e/traffic-stream.spec.mjs:228</code> · 重连消显断言 <code>}).toBe('')</code> · grep <code>重连来帧后徽标未消显</code></li>
+    <li>2026-12-30 查 <code>git diff b30d61d50..HEAD -- src/auto_qb/webui/static scripts/ui_harness.py tests/e2e</code> 为空（本分支零改动）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查（已排除：本分支前端/桩改动——2026-12-30 查该范围零改动；未排除桩的 SSE 重连实现、前端徽标态机或环境）</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待定。方向：先复现定位是桩的 SSE 重连实现、前端徽标态机还是用例时序假设，再决定修桩/修前端/修用例。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-30 10:39 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>尚未认领，待开工时先按 §04 锚点复验。</p>
+  <h3>修复后补充</h3>
+  <p>尚未修复。</p>
+</section>
+
+<footer>
+  26-12-30-1039-test-webui-traffic-stream-e2e-reconnect-badge-fail.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

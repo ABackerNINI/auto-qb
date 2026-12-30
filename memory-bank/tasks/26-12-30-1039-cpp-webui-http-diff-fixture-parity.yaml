@@ -1,0 +1,15 @@
+key: cpp-webui-http-diff-fixture-parity
+topic: cpp-webui-http-diff-fixture-parity
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 10:39
+events: []
+hold: ''
+checksum: 2bc23122c2777c2aab6a56051574fbf25e5338d9f482aeec5dec1828a7dc72d4

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ WebUI /api/state 列表行缺富化层且 /api/status paused 口径与 Python 不一致 · bug · 计划外问题</title>
+<meta name="issue-slug" content="cpp-webui-state-enrichment-status-paused-parity">
+<meta name="issue-stamp" content="26-12-30-1038">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="cpp-webui-state-enrichment-status-paused-parity">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-30-1038-cpp-webui-state-enrichment-status-paused-parity.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ WebUI /api/state 列表行缺富化层且 /api/status paused 口径与 Python 不一致">
+<meta name="issue-summary" content="S9 验收抽查：C++ /api/status 的 paused 是暂停种子计数，Python 是全局暂停开关布尔；/api/state 列表行缺 Python 视图的站点/HR/分组/relocate 富化层，速度字段为 download_speed 而非 dlspeed/upspeed">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>C++ WebUI /api/state 列表行缺富化层且 /api/status paused 口径与 Python 不一致</h1>
+<p class="lede">S9 验收抽查：C++ /api/status 的 paused 是暂停种子计数，Python 是全局暂停开关布尔；/api/state 列表行缺 Python 视图的站点/HR/分组/relocate 富化层，速度字段为 download_speed 而非 dlspeed/upspeed</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-30-1038-bug-cpp-webui-state-enrichment-status-paused-parity</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 10:38</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>webui-parity S9 全量验收做黄金 HTTP 响应结构抽查时撞见（对照 Python <code>src/auto_qb/webui/server/routes/state.py</code> 与 C++ <code>src-cpp/modules/webui/src/module.cpp</code> <code>/api/state</code> / <code>src-cpp/apps/auto_qb/app.cpp</code> 的 status/state 拼装）：① <code>/api/status</code> 的 <code>paused</code> 在 C++ 是「暂停种子计数」，Python 是「全局暂停开关布尔」；② <code>/api/state</code> 列表行缺 Python 视图的站点/HR/分组/relocate 富化层，速度字段为 <code>download_speed</code> 而非 Python 的 <code>dlspeed</code>/<code>upspeed</code>。与平台、配置无关，所有部署可见。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证 2026-12-30 10:38。Python 侧（<code>src/auto_qb/webui/server/routes/state.py:32</code>）原文：</p>
+<pre><code>        "paused": snap["paused"],</code></pre>
+  <p><code>src/auto_qb/core/qbmanager.py:774-780</code> <code>status_snapshot</code>：<code>"paused": self._pause_event is not None and self._pause_event.is_set()</code>（布尔，全局暂停开关）。</p>
+  <p>C++ 侧（<code>src-cpp/apps/auto_qb/app.cpp:765</code>）原文：</p>
+<pre><code>        status["paused"] = paused_count;</code></pre>
+  <p><code>paused_count</code> 为遍历 torrents、对 <code>state.find("pause")</code> 命中的条数累加（<code>app.cpp</code> 同函数上文 739-756 行）；<code>src-cpp/modules/webui/src/module.cpp:2833</code> 另有 <code>response["paused"] = paused;</code>。</p>
+  <p>C++ 列表行（<code>src-cpp/apps/auto_qb/app.cpp:1031</code>）：<code>item["download_speed"] = torrent.download_speed;</code>；Python 种子记录速度字段为 <code>dlspeed</code>/<code>upspeed</code>（<code>src/auto_qb/torrents/record.py:40-41</code>、<code>src/auto_qb/torrents/compat.py:31-32</code>）。</p>
+  <p><code>src-cpp/ACCEPTANCE.md</code> §3.2 原文（取证 2026-12-30）：「数据缺口：…<code>/api/state</code> 列表行尚未带 Python 视图的站点/HR/分组/relocate 富化层。」</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>任意 <code>GET /api/status</code> 或 <code>GET /api/state</code> 请求必现</td></tr>
+    <tr><td>影响范围</td><td>前端状态栏/全局暂停态判断；<code>/api/state</code> 列表行消费的站点/HR/分组/relocate 富化字段与速度字段名</td></tr>
+    <tr><td>严重度</td><td>中（Python 与 C++ 契约偏差，前端可能误判暂停态或读不到字段）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>src/auto_qb/webui/server/routes/state.py:32</code>（取证 2026-12-30 10:38）· <code>_status_payload</code> · grep <code>snap["paused"]</code></li>
+    <li><code>src/auto_qb/core/qbmanager.py:774</code> · <code>status_snapshot</code> · grep <code>_pause_event</code></li>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:765</code> · <code>status["paused"] = paused_count</code> · grep <code>paused_count</code></li>
+    <li><code>src-cpp/modules/webui/src/module.cpp:2833</code> · <code>response["paused"] = paused</code> · grep <code>response["paused"]</code></li>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:1031</code> · 列表行 <code>download_speed</code> · grep <code>item["download_speed"]</code>；<code>src/auto_qb/torrents/record.py:40</code> · grep <code>dlspeed</code></li>
+    <li><code>src-cpp/ACCEPTANCE.md</code> §3.2 · 残留缺口原文</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查（已排除：路由缺失——98 条金清单路由已全部接出注册面；问题在数据投影与字段语义层）</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待定。方向：<code>/api/status</code> 的 <code>paused</code> 对齐 Python 全局暂停开关布尔；<code>/api/state</code> 列表行补齐 Python 视图的站点/HR/分组/relocate 富化层并对齐速度字段名（或由用户确认契约豁免并在文档钉死口径），同步补结构与夹具断言。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-30 10:38 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>尚未认领，待开工时先按 §04 锚点复验。</p>
+  <h3>修复后补充</h3>
+  <p>尚未修复。</p>
+</section>
+
+<footer>
+  26-12-30-1038-bug-cpp-webui-state-enrichment-status-paused-parity.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>缺 Python 与 C++ 并排 HTTP 响应差分夹具（webui_snapshot_fixtures 仅 C++ 冻结体） · test · 计划外问题</title>
+<meta name="issue-slug" content="cpp-webui-http-diff-fixture-parity">
+<meta name="issue-stamp" content="26-12-30-1039">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="cpp-webui-http-diff-fixture-parity">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-30-1039-cpp-webui-http-diff-fixture-parity.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="缺 Python 与 C++ 并排 HTTP 响应差分夹具（webui_snapshot_fixtures 仅 C++ 冻结体）">
+<meta name="issue-summary" content="src-cpp/tools/webui_snapshot_fixtures.py 仅 capture/check 两种模式，对 C++ 二进制自身冻结夹具（34 捕获）比对；无 Python 服务与 C++ 服务并排采集/结构化差分的模式，webui-parity 的「黄金 HTTP 响应差分」门只靠 C++ 单侧夹具 + golden_replay 33 文件">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>缺 Python 与 C++ 并排 HTTP 响应差分夹具（webui_snapshot_fixtures 仅 C++ 冻结体）</h1>
+<p class="lede">src-cpp/tools/webui_snapshot_fixtures.py 仅 capture/check 两种模式，对 C++ 二进制自身冻结夹具（34 捕获）比对；无 Python 服务与 C++ 服务并排采集/结构化差分的模式，webui-parity 的「黄金 HTTP 响应差分」门只靠 C++ 单侧夹具 + golden_replay 33 文件</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-30-1039-test-cpp-webui-http-diff-fixture-parity</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 10:39</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>webui-parity S9 全量验收核对「黄金 HTTP 响应差分」门时撞见：<code>src-cpp/tools/webui_snapshot_fixtures.py</code> 只有 <code>--mode capture|check</code> 两种模式，<code>check</code> 模式是拿 C++ 二进制自身的冻结夹具（<code>src-cpp/tests/fixtures/webui_snapshots/</code>）做逐字节比对；没有把 Python 服务与 C++ 服务并排采集、结构化差分的模式。与平台无关，工具本身只覆盖 C++ 单侧。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证 2026-12-30 10:39，<code>src-cpp/tools/webui_snapshot_fixtures.py:21-24</code> 用法原文：</p>
+<pre><code>Usage:
+  python src-cpp/tools/webui_snapshot_fixtures.py --mode check \
+      --exe src-cpp/build/windows-msvc/auto-qb.exe
+  python src-cpp/tools/webui_snapshot_fixtures.py --mode capture \
+      --exe src-cpp/build/windows-msvc/auto-qb.exe</code></pre>
+  <p><code>src-cpp/tools/webui_snapshot_fixtures.py:551</code> 原文：<code>parser.add_argument("--mode", choices=("capture", "check"), default="check")</code>；两个入口为 <code>capture_mode</code>（:464）/ <code>check_mode</code>（:488），:543 打印 <code>webui_snapshot_fixtures: checked {checked} captures, {failures} failure(s)</code>。</p>
+  <p><code>src-cpp/ACCEPTANCE.md:139</code> §3.2 原文：「差分夹具：无 Python↔C++ 并排 HTTP 采集差分夹具；现有自动化 = <code>webui_snapshot_fixtures</code>（C++ 冻结体 34 捕获、0 失败）+ <code>golden_replay</code>（33 个黄金文件离线校验绿）。」</p>
+  <p>2026-12-30 S9 实跑 <code>--mode check</code> 结果 34 captures 0 失败；本仓库无 Python 服务与 C++ 服务并排比对的工具入口。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>webui-parity 验收或契约回归时均无并排差分可跑</td></tr>
+    <tr><td>影响范围</td><td>Python 与 C++ 的 HTTP 响应字段名/类型/null 语义漂移只能靠人工抽查；S9 抽查已撞见 <code>/api/state</code>/<code>/api/status</code> 字段差异（另条 issue）</td></tr>
+    <tr><td>严重度</td><td>中（缺自动化契约保护，漂移靠人工发现）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>src-cpp/tools/webui_snapshot_fixtures.py:551</code>（取证 2026-12-30 10:39）· <code>--mode choices</code> · grep <code>choices=("capture", "check")</code></li>
+    <li><code>src-cpp/tools/webui_snapshot_fixtures.py:464</code> · <code>capture_mode</code>；<code>:488</code> · <code>check_mode</code></li>
+    <li><code>src-cpp/ACCEPTANCE.md:139</code> · §3.2 数据缺口原文 · grep <code>并排 HTTP</code></li>
+    <li><code>src-cpp/tests/fixtures/webui_snapshots/</code> · 现有 C++ 冻结夹具目录</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查（已排除：夹具未冻结——C++ 侧已有 34 捕获冻结体；缺口仅在「Python↔C++ 并排采集与差分」能力）</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待定。方向：为 <code>webui_snapshot_fixtures.py</code> 新增并排模式（同一场景分别打 Python 服务与 C++ 服务，规范化易变字段后比字段名/类型/null 语义），或从 Python 侧采集黄金响应导入 C++ 夹具目录；代价是要起双端服务并对齐种子数据。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-30 10:39 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>尚未认领，待开工时先按 §04 锚点复验。</p>
+  <h3>修复后补充</h3>
+  <p>尚未修复。</p>
+</section>
+
+<footer>
+  26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
