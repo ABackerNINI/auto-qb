@@ -14,9 +14,8 @@ tags:
   - windows
 trigger: "在 Windows 上跑 `src-cpp/tools/webui_snapshot_fixtures.py --mode parity` 时, `capture_python` 退出 `TemporaryDirectory(prefix='aqb-par-')` 抛 `PermissionError: [WinError 32] 另一个程序正在使用此文件: ...\\data\\logs\\auto-qb.log`, 报告 JSON 尚未写出即中断。"
 diagnose: "产品进程被 `proc.terminate()` 强杀并 `proc.wait()` 返回后, Windows 文件句柄(日志/AV 过滤器)仍未释放, `TemporaryDirectory.__exit__` 的 `shutil.rmtree` 立即删 `auto-qb.log` 撞 WinError 32; 与 TMP/TEMP 目录位置、解释器选择无关, 换目录与换 `.venv` 解释器均复现; 无残留产品进程。属于测试工具清理竞态, 非产品脱敏逻辑故障。"
-fix: "按范围守恒本批不改测试工具: 先以 `--mode check`、`--mode capture` 与双端单测确认口径, parity 对照在竞态窗口外可跑通(本会话首轮实测零 security 与行载荷差异)。后续若要根治, 在 `capture_python` 的 finally 里对 `TemporaryDirectory.cleanup()` 加重试+短退避(或 `ignore_cleanup_errors=True` 并单独清理残留), 属计划外工具修复, 另立 issue 处理。"
-guard: null
-no_guard_reason: "测试工具运行期清理竞态, 非产品代码; 本批范围守恒不改工具也不新增自动守阵, 待工具修复轮补回归。"
+fix: "在 `webui_snapshot_fixtures.py` 统一用 `temp_workdir(prefix)`（`mkdtemp` + `_remove_tree_with_retry`）管理临时工作目录: `shutil.rmtree` 遇 `OSError` 按线性退避重试 8 次（0.1s×n）；重试耗尽向 stderr 告警并把目录留原地, 不再抛错中断报告写出。`capture_python`（aqb-par-）与 `capture_scenario`（aqb-fix-）都走该助手, 不裸用 `TemporaryDirectory`。"
+guard: "tests/unit/test_webui_parity_tool.py::test_temp_workdir_retries_transient_lock"
 recurrence_log: []
-notes: "2026-12-31 本会话首遇一次(重试即过); 评审修复后复跑连续 4 次命中(含独立 TMP 目录与 .venv 解释器)。"
-status: open
+notes: "2026-12-31 本会话首遇一次(重试即过); 评审修复后复跑连续 4 次命中(含独立 TMP 目录与 .venv 解释器)。2026-12-31 07:27 已修: 新增三条守阵(瞬时 WinError 32 重试删净 / 耗尽不抛错并告警 / 两条 capture 路径走 temp_workdir), 修复后实跑 --mode parity 两次报告正常写出、无新增 aqb-par-* 残留。"
+status: solved

@@ -3,13 +3,23 @@ topic: webui-parity-tool-win32-tempdir-cleanup-race
 plan: ''
 issues:
 - memory-bank/issues/26-12-31-0649-test-webui-parity-tool-win32-tempdir-cleanup-race.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-31 06:49
-events: []
+  state: done
+  evidence: '复验 07:26 仍抛 WinError 32；修法: 新增 temp_workdir/_remove_tree_with_retry 重试+短退避并降级告警, capture_python/capture_scenario 统一切换；新增三条守阵, 单测与修复后两次 --mode parity 实跑报告正常写出、无新增临时目录残留(见 kb.baseline)'
+  updated: 2026-12-31 07:29
+events:
+- time: 2026-12-31 07:29
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 07:29
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修 parity 工具 Windows 临时目录清理竞态: 新增 temp_workdir 重试退避清理并覆盖两条 capture 路径, 补三条守阵, 翻 issue Done'
 hold: ''
-checksum: 8a8a151b18595a35136c57380492d248831bb1d65e23bcd70471d26929339cf4
+checksum: 0e23af0e64e121b60b0d0bc6fdde796f59889554c040c3db93a47797216eb723

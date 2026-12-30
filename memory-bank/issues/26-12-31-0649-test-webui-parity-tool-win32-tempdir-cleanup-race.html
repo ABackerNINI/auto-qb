@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-31-0649-webui-parity-tool-win32-tempdir-cleanup-race.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="WebUI parity 工具 Windows 临时目录清理竞态致对照中断">
 <meta name="issue-summary" content="--mode parity 在 Windows 上 terminate 产品进程后删临时目录撞 WinError 32, 报告写出前中断">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-31-0649-test-webui-parity-tool-win32-tempdir-cleanup-race</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:49</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">agent</div></div>
 </div>
@@ -151,11 +151,12 @@ PermissionError: [WinError 32] 另一个程序正在使用此文件，进程无�
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-31 06:49 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>复验：2026-12-31 06:49 仍复现（连续 4 次，含独立临时目录与 .venv 解释器）。</p>
+  <p>复验：2026-12-31 07:26 仍复现（<code>uv run python src-cpp/tools/webui_snapshot_fixtures.py --mode parity</code> 在 <code>TemporaryDirectory.__exit__</code> 抛 <code>PermissionError: [WinError 32]</code>，报告未写出）；修复后同日实跑两次均无 <code>WinError 32</code>，报告正常写出且无新增 <code>aqb-par-*</code> 残留目录。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：在 <code>webui_snapshot_fixtures.py</code> 新增 <code>temp_workdir(prefix)</code> 上下文管理器与 <code>_remove_tree_with_retry</code>：<code>mkdtemp</code> 建目录，退出时 <code>shutil.rmtree</code> 遇 <code>OSError</code> 按线性退避重试（<code>TEMP_CLEANUP_ATTEMPTS=8</code>，退避 <code>0.1s×n</code>）；重试耗尽则向 stderr 告警并把目录留原地，不再抛错中断报告写出。<code>capture_python</code>（<code>aqb-par-</code>）与同缺陷面的 <code>capture_scenario</code>（<code>aqb-fix-</code>）一并切到该助手，工具内不再裸用 <code>TemporaryDirectory</code>。与建议修法同向（重试+短退避，耗尽后降级为留残留并告警）。验证：<code>tests/unit/test_webui_parity_tool.py</code> 新增三条守阵（瞬时 <code>WinError 32</code> 重试后删净 / 重试耗尽不抛错、留目录并告警 / 两条 capture 路径均走 <code>temp_workdir</code>），单文件 22 passed；修复后实跑 <code>--mode parity</code> 两次均正常写出报告（退出码仍为 1 系既有未登记 traffic/gtm 差异，与本条无关）。</p>
 </section>
 
 <footer>

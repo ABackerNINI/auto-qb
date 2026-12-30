@@ -41,12 +41,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fnmatch
 import hashlib
 import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -387,6 +389,45 @@ def config_text(qb_port: int, web_port: int, data_dir: Path, token: str) -> str:
 """
 
 
+# After terminate() + wait() on Windows, handles on the product's own log
+# (data/logs/auto-qb.log) and filesystem/AV filters can linger briefly, so an
+# immediate rmtree raises PermissionError [WinError 32] and aborts the run
+# before the parity report is written (issue 26-12-31-0649).  Cleanup retries
+# with a short linear backoff; if the directory is still locked after the last
+# attempt it is left in place with a warning instead of raising, so a
+# successful capture is never lost to cleanup.
+TEMP_CLEANUP_ATTEMPTS = 8
+TEMP_CLEANUP_BACKOFF = 0.1  # seconds, multiplied by attempt number
+
+
+def _remove_tree_with_retry(path: Path) -> bool:
+    for attempt in range(TEMP_CLEANUP_ATTEMPTS):
+        try:
+            shutil.rmtree(path)
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError as exc:
+            if attempt + 1 >= TEMP_CLEANUP_ATTEMPTS:
+                print(
+                    f"[warn] temp dir cleanup failed, left in place: {path} ({exc})",
+                    file=sys.stderr,
+                )
+                return False
+            time.sleep(TEMP_CLEANUP_BACKOFF * (attempt + 1))
+    return False
+
+
+@contextlib.contextmanager
+def temp_workdir(prefix: str):
+    """Create a temporary work dir and remove it with Windows-safe retries."""
+    path = Path(tempfile.mkdtemp(prefix=prefix))
+    try:
+        yield path
+    finally:
+        _remove_tree_with_retry(path)
+
+
 def capture_scenario(exe: Path, scenario: dict) -> dict[str, dict]:
     """Run the binary once for one scenario and capture all route bodies."""
     payload = {
@@ -398,8 +439,7 @@ def capture_scenario(exe: Path, scenario: dict) -> dict[str, dict]:
     }
     expect = scenario["expect"]
     captured: dict[str, dict] = {}
-    with FakeQb(payload, scenario.get("delta")) as qb, tempfile.TemporaryDirectory(prefix="aqb-fix-") as tmp:
-        work = Path(tmp)
+    with FakeQb(payload, scenario.get("delta")) as qb, temp_workdir("aqb-fix-") as work:
         web_port = test_ports.free_port()
         token = secrets.token_urlsafe(24)
         cfg = work / "config.yml"
@@ -558,8 +598,7 @@ def capture_python(scenario: dict, python_cmd: list[str], timeout: float = 60.0)
     expect = scenario["expect"]
     captured: dict[str, dict] = {}
     with FakeQb(payload, scenario.get("delta")) as qb, \
-            tempfile.TemporaryDirectory(prefix="aqb-par-") as tmp:
-        work = Path(tmp)
+            temp_workdir("aqb-par-") as work:
         web_port = test_ports.free_port()
         token = secrets.token_urlsafe(24)
         cfg = work / "config.yml"

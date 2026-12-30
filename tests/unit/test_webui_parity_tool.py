@@ -25,9 +25,14 @@
 - test_status_mismatch_flagged: 两端状态码不同记 status
 - test_parity_route_path_rid_rules: rid=0 全量请求保留; rid=1 与 {rid} 占位按当前 rid 替换
 - test_load_allowlist_file: 缺文件回空表; 仓库 allowlist JSON 可解析且条目字段齐备
+- test_temp_workdir_retries_transient_lock: 清理首次撞 WinError 32 时按退避重试, 重试成功删净目录
+- test_temp_workdir_gives_up_without_raising: 始终被占用时重试耗尽后不抛错、目录留原地并告警
+- test_capture_paths_use_retry_cleanup: capture_scenario / capture_python 均走 temp_workdir, 不再裸用 TemporaryDirectory
 """
 import importlib.util
+import inspect
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -318,3 +323,54 @@ def test_load_allowlist_file():
     assert not b5, "B5 已修, 不应再登记 B5 差异"
     b5_paths = {"torrents*.tracker", "torrents*.comment", "torrents*.created_by", "results*.tracker"}
     assert not (b5_paths & {e.get("path") for e in entries}), "B5 路径不得去标记重登记"
+
+
+def test_temp_workdir_retries_transient_lock(monkeypatch):
+    # Windows 上产品进程退出后日志句柄短暂未释放: 首次 rmtree 撞 WinError 32,
+    # 重试后应删净目录而不是让对照在写报告前中断(issue 26-12-31-0649)。
+    tool = _load_tool()
+    real_rmtree = shutil.rmtree
+    calls = []
+
+    def flaky_rmtree(path):
+        calls.append(path)
+        if len(calls) < 3:
+            raise PermissionError(13, "另一个程序正在使用此文件", str(path))
+        real_rmtree(path)
+
+    monkeypatch.setattr(tool.shutil, "rmtree", flaky_rmtree)
+    monkeypatch.setattr(tool.time, "sleep", lambda _s: None)
+    with tool.temp_workdir("aqb-test-") as work:
+        log = work / "data" / "logs" / "auto-qb.log"
+        log.parent.mkdir(parents=True)
+        log.write_text("x", encoding="utf-8")
+        created = work
+    assert len(calls) == 3
+    assert not created.exists()
+
+
+def test_temp_workdir_gives_up_without_raising(monkeypatch, capsys):
+    tool = _load_tool()
+    calls = []
+
+    def always_locked(path):
+        calls.append(path)
+        raise PermissionError(13, "另一个程序正在使用此文件", str(path))
+
+    monkeypatch.setattr(tool.shutil, "rmtree", always_locked)
+    monkeypatch.setattr(tool.time, "sleep", lambda _s: None)
+    with tool.temp_workdir("aqb-test-") as work:
+        created = work
+    assert len(calls) == tool.TEMP_CLEANUP_ATTEMPTS
+    assert created.exists(), "重试耗尽后目录应留原地而不是被伪删"
+    assert "left in place" in capsys.readouterr().err
+    monkeypatch.undo()
+    shutil.rmtree(created, ignore_errors=True)
+
+
+def test_capture_paths_use_retry_cleanup():
+    tool = _load_tool()
+    src = TOOL.read_text(encoding="utf-8")
+    assert "TemporaryDirectory" not in src, "临时目录清理应统一走 temp_workdir 重试路径"
+    for fn in (tool.capture_scenario, tool.capture_python):
+        assert "temp_workdir(" in inspect.getsource(fn)
