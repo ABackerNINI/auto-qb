@@ -12,9 +12,9 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1607-webui-parity-state-delta-payload-shape-gap.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="Python /api/state delta 全量回退时省略 delta/removed 键（B10）">
-<meta name="issue-summary" content="issue 1039 parity 登记的已知契约差异：C++ /api/state 恒回 {delta, removed} 对象，Python 在 rid 滑出窗口走全量回退时省略 delta/removed 键">
+<meta name="issue-summary" content="复核为 parity 夹具伪差异：双端产品实现均遵守「全量/未变化拍省略 delta/removed，仅增量拍携带」的同一契约；按良性差异记录，不改产品">
 <style>
   :root {
     --bg: #10151a;
@@ -87,12 +87,12 @@
 
 <div class="kicker">计划外问题（未修）· bug</div>
 <h1>Python /api/state delta 全量回退时省略 delta/removed 键（B10）</h1>
-<p class="lede">issue 1039 parity 登记的已知契约差异：C++ /api/state 恒回 {delta, removed} 对象，Python 在 rid 滑出窗口走全量回退时省略 delta/removed 键</p>
+<p class="lede">复核为 parity 夹具伪差异：双端产品实现均遵守「全量/未变化拍省略 <code>delta</code>/<code>removed</code>，仅增量拍携带」的同一契约；按良性差异记录，不改产品，allowlist 保留并更正 reason。</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1607-bug-webui-parity-state-delta-payload-shape-gap</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 16:07</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -120,6 +120,7 @@
   "reason": "delta 载荷形状: C++ 恒回 {delta, removed} 对象; Python 在全量回退时省略 removed 键。增量载荷形状口径差, 本 issue 不修。"
 }</code></pre>
   <p>issue 1039 修复后补充（<code>memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html:160</code>）：「已知契约差异（…B10 delta/removed 键）按范围守恒未在本 issue 修产品，已在 allowlist 与报告中显式登记」。</p>
+  <p>注：上方为 16:06 原始登记口径；2026-12-30 19:48 复核已推翻「C++ 恒回 <code>{delta, removed}</code> 对象」的表述（C++ 在未变化/全量分支同样省略这两个键），现行 reason 以 <code>webui_parity_allowlist.json</code> 与 §05/§06 为准。</p>
 </section>
 
 <section id="s3">
@@ -138,29 +139,52 @@
     <li><code>src-cpp/tools/webui_parity_allowlist.json:138-153</code>（取证 2026-12-30 16:06）· grep <code>"id": "B10"</code></li>
     <li><code>src-cpp/tools/webui_snapshot_fixtures.py</code> · parity 模式 state_delta 差分 · grep <code>state_delta</code> / <code>parity_mode</code></li>
     <li><code>memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html:160</code> · 遗留段</li>
-    <li>Python 侧全量回退载荷组装位置待查：<code>src/auto_qb</code> 下 state delta 响应，grep <code>removed</code> / <code>delta</code></li>
+    <li>Python <code>src/auto_qb/webui/runtime_views.py:859-879</code> · <code>ensure_state</code> 三分支 · grep <code>ensure_state</code> / <code>_reduce_delta</code></li>
+    <li>C++ <code>src-cpp/modules/webui/src/state_protocol.cpp:923-1087</code> · <code>StateDeltaTracker::apply</code> · grep <code>can_delta</code> / <code>delta</code></li>
+    <li>前端 <code>src/auto_qb/webui/static/shared/polling.js:565-567</code> · 缺键 <code>|| {}</code> 兜底 · grep <code>payload.delta</code> / <code>payload.removed</code></li>
   </ul>
 </section>
 
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">待查（已排除：夹具或采集差异——双端 HTTP 采集均为真实响应；已确认是产品响应字段口径差异）</div>
+  <p>复核结论：B10 不是 C++ 或 Python 的产品 bug，而是 parity 夹具两侧 rid 替换不对称造成的伪 <code>extra-cpp</code>。</p>
+  <h3>设计依据（增量段专属契约）</h3>
+  <ul>
+    <li>计划 <code>memory-bank/plans/26-12-05-0050-plan-webui-state-delivery-overhaul.html:160-162</code>：未变化拍 <code>{status, rid, updated:false, full:false}</code>；全量拍 <code>full:true</code> + 按视图裁剪的完整行数组；增量拍 <code>full:false</code> + <code>delta</code> 与 <code>removed</code>。<code>delta</code>/<code>removed</code> 是增量拍专属载荷段，全量/未变化拍的形状定义里没有这两个键。</li>
+    <li><code>memory-bank/architecture/webui.md:26,29</code>：版本一致不回传任何数组；<code>full</code> 标志恒在，客户端仅首次/游标滑出窗口/未来 rid 拿全量。</li>
+  </ul>
+  <h3>双端实现均遵守同一契约</h3>
+  <ul>
+    <li>Python <code>src/auto_qb/webui/runtime_views.py</code> <code>ensure_state</code>（:859-879）：未变化分支 <code>:860-861</code> 直接返回（不带 <code>delta</code>/<code>removed</code>）；增量分支 <code>:862-866</code> 归约命中才 <code>state.update(reduced)</code>（含 <code>delta</code>/<code>removed</code>）；全量分支 <code>:867-879</code> 只填视图数组，不写 <code>delta</code>/<code>removed</code>。守阵 <code>tests/unit/test_webui_delta_delta.py:546-563</code>（三分支键集精确断言）、<code>:566-612</code>（全量分支无增量段）、<code>:747-793</code>（键互斥守阵）。</li>
+    <li>C++ <code>src-cpp/modules/webui/src/state_protocol.cpp</code> <code>StateDeltaTracker::apply</code>（:923-1087）：未变化分支 <code>:923-928</code> 直接 <code>return result</code>；全量分支 <code>:937-965</code> 不写 <code>delta</code>/<code>removed</code>；仅 <code>can_delta</code> 命中的增量段末尾 <code>:1085-1087</code> 才写 <code>delta</code>/<code>removed</code>。守阵 <code>src-cpp/tests/unit/test_app_web.cpp:3194-3322</code>（未变化/全量/窗外 rid 逐一断言无增量段）、<code>test_webui.cpp:1752-1759</code>（full/unchanged/delta 三 head 形状对照）。</li>
+    <li>前端消费容错：<code>src/auto_qb/webui/static/shared/polling.js:565-567</code> 增量分支 <code>const d = payload.delta || {}; const r = payload.removed || {};</code>，显式容忍缺键；全量分支整表替换，不读增量段。前端无任何位置断言全量/未变化响应必须带这两个键。</li>
+  </ul>
+  <h3>夹具 rid 不对称证据（伪差分来源）</h3>
+  <ul>
+    <li>C++ 侧 <code>capture_scenario</code>（<code>src-cpp/tools/webui_snapshot_fixtures.py:382</code>）：<code>:456-458</code> 只做 <code>path.format(rid=current_rid)</code>；路由表 <code>:80</code> 的 <code>state_delta</code> 硬编码 <code>rid=1&amp;view=torrent</code>，无 <code>{rid}</code> 占位符，因此 C++ 请求保留 <code>rid=1</code>。mixed 场景版本号为整数 2，<code>rid=1</code> 落在 300 代窗口内 → 真实增量分支 → 响应带 <code>delta</code>/<code>removed</code>。</li>
+    <li>Python 侧 <code>capture_python</code>（<code>:541</code>）：<code>:620-622</code> 走 <code>parity_route_path</code>（<code>:519-531</code>），把硬编码 <code>rid=1</code> 替换为后端当前 rid（docstring <code>:526-528</code> 注明：Python 版本号是毫秒时间戳，硬编码 <code>rid=1</code> 会触发伪全量回退，故只在 Python 侧替换）。替换后落到未变化分支 → 响应缺 <code>delta</code>/<code>removed</code>。</li>
+    <li>差分器（<code>webui_snapshot_fixtures.py:680-691</code>）只比较键存在性：C++ 有、Python 无记 <code>extra-cpp</code>，于是报出 <code>delta</code>、<code>removed</code> 两条 B10。empty 场景两侧版本都为 1，<code>rid=1</code> 即未变化，两侧都不带键，不产生 finding。</li>
+  </ul>
+  <div class="callout">原 issue §05「已排除夹具或采集差异、已确认是产品响应字段口径差异」的判断，复核证据不支持；根因应改记为夹具采集对齐问题（登记口径文字失真）。</div>
 </section>
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。候选：统一全量回退时是否保留 <code>delta</code>/<code>removed</code> 键（Python 补空对象/空集，或明确前端容忍缺键并统一 C++）；修后从 allowlist 移除 B10 条目并跑 <code>--mode parity --strict</code> 验证。</p>
+  <p>分类为良性/夹具伪差异：<strong>不改产品</strong>。不给 Python 全量/未变化响应补 <code>delta:{}</code>/<code>removed:[]</code> 占位键（违反计划 :160-162 与既有 Python 守阵，徒增全量/未变化响应体积）；也不让 C++ 增量分支省略 <code>delta</code>/<code>removed</code>（违反计划 :162 与 C++ 守阵）。</p>
+  <p>处置：保留 allowlist 两条 B10 豁免并更正 reason（去除「C++ 恒回 <code>{delta, removed}</code> 对象」的失真表述，改为夹具 rid 不对称、生产契约两端一致的口径）。后续若要消除伪差分，可另立夹具改进：<code>webui_snapshot_fixtures.py</code> 两侧 rid 渲染对称——<code>capture_scenario</code> 与 <code>capture_python</code> 同调 <code>parity_route_path</code>（注意 <code>rid=0</code> 不得纳入替换，避免全量请求退化为未变化零数组响应）；改后重跑 <code>--mode parity --strict</code> 复核，B10 finding 消失且无新增未豁免差异后再决定移除条目。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 16:07 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-30 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-30 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>待认领后按上述锚点复验，并补一行「复验：时间 仍复现 / 已消失」。</p>
+  <p>2026-12-30 19:48 复核：按上述设计依据、双端实现与守阵、黄金夹具静态复核，确认双端在同分支下形状一致，B10 为夹具 rid 不对称造成的伪 <code>extra-cpp</code>。非严格 parity 未豁免差异 0；<code>--strict</code> 剩余登记项仅 B2/B4/B5/B6/B7/B10（B1/B3/B8/B9 已随 commit <code>d6b0cab4</code> 归零并从 allowlist 删除）。</p>
   <h3>修复后补充</h3>
-  <p>待修复后回填实际修法、验证方式与测试结果。</p>
+  <p>无需修产品；B10 按良性/夹具伪差异记录，allowlist 两条保留并更正 reason，收口完成。</p>
 </section>
 
 <footer>

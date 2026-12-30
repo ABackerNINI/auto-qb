@@ -3,17 +3,21 @@ topic: webui-parity-status-stats-traffic-speed-mode-gaps
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1607-bug-webui-parity-status-stats-traffic-speed-mode-gaps.html
-status: In Progress
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 16:07
+  state: done
+  evidence: 锚点复核：state.py:30-41,81,88-96 共享段/state 专属段；app.cpp:2050 project_traffic_view、:2151-2191 speed_mode_curve、:2201 global_speed_limits_kib 直读；module.cpp handle_status/build_status_payload。allowlist B1/B8/B9 共 6 条已删；gtm_anomaly/caliber 恒 null 与 shows 空树登记为已登记缺口；B2 聚合块仅探针/单测消费。
+  updated: 2026-12-30 19:59
 - id: s1-impl
   state: done
   evidence: C++ 修复 B1 /api/status 共享段、B8 traffic 投影、B9 speed/mode 直读与曲线口径 + 测试/Fixture/allowlist 更新；cpp.test 51/51 全绿；评审 r1-r3 闭环
   updated: 2026-12-30 19:46
+- id: s2-acceptance
+  state: done
+  evidence: S2 验收收口：B1 /api/status 剥离顶层 server/totals（state status 段保留）；B8 status.traffic 投影到 public_traffic_view 口径；B9 current 直读 qB 全局限速、曲线口径对齐 Python；B2 聚合块为 C++ 内部扩展良性保留。commit d6b0cab4，C++ 单测全绿，非严格 parity 未豁免 0，strict 剩余 B2/B4/B5/B6/B7/B10。
+  updated: 2026-12-30 19:59
 events:
 - time: 2026-12-30 19:46
   command: kb.step
@@ -30,5 +34,25 @@ events:
   step: ''
   from: ''
   to: S1 实现：C++ /api/status 共享段、traffic 投影、speed/mode 直读与曲线口径（B1/B8/B9）修复、测试与冻结夹具刷新、allowlist 删除对应 6 条；评审闭环
+- time: 2026-12-30 19:59
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: open
+- time: 2026-12-30 19:59
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: done
+- time: 2026-12-30 19:59
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-30 20:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S2 验收收口：B1/B8/B9 已修并删 allowlist 6 条、B2 良性内部扩展保留；traffic 剩余缺口登记，复核记录入档。
 hold: ''
-checksum: c99ebf76e9d337d671f80622d7adec610767374086c1471aafd39901bb9b387a
+checksum: ac6d5f47788e9b3727de7aa5d61bafef02cc768419232948e0a5afba09b0e0b5

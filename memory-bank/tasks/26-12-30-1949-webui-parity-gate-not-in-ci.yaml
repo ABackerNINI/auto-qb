@@ -1,0 +1,15 @@
+key: webui-parity-gate-not-in-ci
+topic: webui-parity-gate-not-in-ci
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1949-test-webui-parity-gate-not-in-ci.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 19:49
+events: []
+hold: ''
+checksum: 1e43796562babdd35c6dc39a8f92a78b825a4e0ad83cb9d8ddbe793480734b7a

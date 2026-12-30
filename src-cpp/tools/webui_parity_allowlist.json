@@ -7,7 +7,7 @@
       "route": "stats",
       "kind": "extra-cpp",
       "path": "*",
-      "reason": "/api/stats Python 仅回 {server:null}; C++ 回 active/paused/downloading/uploading/errors/torrents/category_counts/tag_counts/traffic 聚合块。stats 聚合口径缺口, 本 issue 不修。",
+      "reason": "良性差异(C++ 内部扩展)：/api/stats Python 仅回 {server}，C++ 额外回种子状态计数/分类标签计数/流量小计聚合块，仅供 C++ 验收探针(tag_counts 漂移测量)与 C++ 单测消费，共享前端零消费；记录保留。",
       "ref": "issue 1039; ACCEPTANCE §3.2"
     },
     {
@@ -15,16 +15,16 @@
       "route": "categories",
       "kind": "missing-cpp",
       "path": "categories.*.savePath",
-      "reason": "Python 回 qB 原始驼峰 savePath; C++ 归一为蛇形 save_path。字段命名口径差, 本 issue 不修。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
+      "reason": "Python 版 bug，不改：Python 透传 qB 原始驼峰 savePath，未归一蛇形；C++ 归一 save_path 与共享前端契约正确。已入池 memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html",
+      "ref": "issue 1039; ACCEPTANCE §3.2; memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html"
     },
     {
       "id": "B4",
       "route": "categories",
       "kind": "extra-cpp",
       "path": "categories.*.save_path",
-      "reason": "Python 回 qB 原始驼峰 savePath; C++ 归一为蛇形 save_path。字段命名口径差, 本 issue 不修。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
+      "reason": "Python 版 bug，不改：Python 透传 qB 原始驼峰 savePath，未归一蛇形；C++ 归一 save_path 与共享前端契约正确。已入池 memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html",
+      "ref": "issue 1039; ACCEPTANCE §3.2; memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html"
     },
     {
       "id": "B5",
@@ -67,7 +67,7 @@
       "route": ["state_all", "state_view_group", "state_view_torrent", "state_view_show"],
       "kind": "value",
       "path": "torrents*.creation_date",
-      "reason": "缺字段哨兵口径: creation_date Python 0 ↔ C++ -1。哨兵值口径差, 本 issue 不修。",
+      "reason": "良性差异：creation_date 缺字段哨兵 Python 0 ↔ C++ -1；前端 fmtTs 对 0/-1 同作空白哨兵，无消费者区分；记录保留。",
       "ref": "issue 1039; ACCEPTANCE §3.2"
     },
     {
@@ -75,7 +75,7 @@
       "route": ["state_all", "state_view_show"],
       "kind": "array-len",
       "path": "shows.unrecognized",
-      "reason": "shows.unrecognized 计数 Python 6 ↔ C++ 0(空树)。未识别展示项口径差, 本 issue 不修。",
+      "reason": "良性差异/已登记数据缺口：C++ TV 解析模块未移植，shows 恒空树，unrecognized 计数 0 为缺模块结果；ACCEPTANCE §3.2 已登记 shows 空树；记录保留。",
       "ref": "issue 1039; ACCEPTANCE §3.2"
     },
     {
@@ -83,7 +83,7 @@
       "route": "state_delta",
       "kind": "extra-cpp",
       "path": "delta",
-      "reason": "delta 载荷形状: C++ 恒回 {delta, removed} 对象; Python 在 rid 滑出窗口走全量回退时省略 delta/removed 键。增量载荷形状口径差, 本 issue 不修。",
+      "reason": "良性/夹具伪差异：设计契约(增量拍才带 delta/removed，全量/未变化省略)与双端实现、单测一致；parity 夹具两侧 rid 替换不对称，C++ 落窗内增量带 delta、Python 落未变化缺键，报伪 extra-cpp；产品不改，记录保留。",
       "ref": "issue 1039; ACCEPTANCE §3.2"
     },
     {
@@ -91,7 +91,7 @@
       "route": "state_delta",
       "kind": "extra-cpp",
       "path": "removed",
-      "reason": "delta 载荷形状: C++ 恒回 {delta, removed} 对象; Python 在全量回退时省略 removed 键。增量载荷形状口径差, 本 issue 不修。",
+      "reason": "良性/夹具伪差异：设计契约(增量拍才带 delta/removed，全量/未变化省略)与双端实现、单测一致；parity 夹具两侧 rid 替换不对称，C++ 落窗内增量带 removed、Python 落未变化缺键，报伪 extra-cpp；产品不改，记录保留。",
       "ref": "issue 1039; ACCEPTANCE §3.2"
     }
   ]

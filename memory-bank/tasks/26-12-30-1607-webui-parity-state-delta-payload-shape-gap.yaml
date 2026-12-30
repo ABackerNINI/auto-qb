@@ -3,13 +3,37 @@ topic: webui-parity-state-delta-payload-shape-gap
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1607-bug-webui-parity-state-delta-payload-shape-gap.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 16:07
-events: []
+  state: done
+  evidence: 锚点复核：计划 26-12-05-0050 §01 载荷形状段、architecture/webui.md:26,29；Python runtime_views.py:860-879、C++ state_protocol.cpp:923-1087；前端 polling.js:565-567 兜底；夹具 capture_scenario:456-458 保留 rid=1、parity_route_path:519-531 替换当前 rid。结论与代码、守阵、黄金夹具一致，B10 伪差分判定成立。
+  updated: 2026-12-30 19:58
+- id: s2-acceptance
+  state: done
+  evidence: 复核收口：B10 为 parity 夹具 rid 替换不对称造成的伪 extra-cpp，双端产品实现同守「增量拍才带 delta/removed、全量/未变化省略」契约，单测与黄金夹具佐证；不改产品，allowlist 两条保留并更正 reason。2026-12-30 19:48 复核，非严格 parity 未豁免差异 0，strict 剩余 B2/B4/B5/B6/B7/B10。
+  updated: 2026-12-30 19:58
+events:
+- time: 2026-12-30 19:58
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: open
+- time: 2026-12-30 19:58
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: done
+- time: 2026-12-30 19:58
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-30 19:59
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S2 验收收口：B10 判良性/夹具 rid 不对称伪差异，不改产品，allowlist 两条保留并更正 reason；复核记录入档。
 hold: ''
-checksum: 1caeb7673e6c40b1d721a157230281d02f12a6eeb90554b01b6470e6287ec94f
+checksum: 2aaa720ae0d87bf481ce5281bb4cf0a4d430ad7cfbd8c241cde1ef24512a3521

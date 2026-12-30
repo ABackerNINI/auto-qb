@@ -1,0 +1,15 @@
+key: webui-categories-raw-savepath-field
+topic: webui-categories-raw-savepath-field
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 19:49
+events: []
+hold: ''
+checksum: 85fa31bad8e4aa15767635de9915632aaf86fbf1f67dfe8431af91a81b3088a2

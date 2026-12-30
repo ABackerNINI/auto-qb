@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Python /api/categories 透传 qB 原始 savePath 键，与前端读取 save_path 不一致 · bug · 计划外问题</title>
+<meta name="issue-slug" content="webui-categories-raw-savepath-field">
+<meta name="issue-stamp" content="26-12-30-1949">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="cpp-webui-parity-gaps">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-30-1949-webui-categories-raw-savepath-field.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="Python /api/categories 透传 qB 原始 savePath 键，与前端读取 save_path 不一致">
+<meta name="issue-summary" content="B4 分类：Python 版 bug。共享前端分类管理读取 cats[name].save_path，C++ 已归一蛇形正确；Python 透传 qB 原始 savePath 导致分类路径显示为空">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>Python /api/categories 透传 qB 原始 savePath 键，与前端读取 save_path 不一致</h1>
+<p class="lede">B4 分类：Python 版 bug。共享前端分类管理读取 cats[name].save_path，C++ 已归一蛇形正确；Python 透传 qB 原始 savePath 导致分类路径显示为空</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-30-1949-bug-webui-categories-raw-savepath-field</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 19:49</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-30 WebUI parity 复核（issue 1607 分类项 B4）时发现：Python 后端 <code>/api/categories</code> 把 qB 原始分类 dict 原样透出，键名保留驼峰 <code>savePath</code>；而共享前端分类管理弹窗读蛇形 <code>save_path</code>。同一 FakeQb 场景下 parity 差分观察到 Python 侧缺 <code>save_path</code>、多出 <code>savePath</code>（B4 两条 finding）。本批按范围守恒不改 Python 产品，仅入池跟踪；C++ 归一蛇形实现正确，不在本 issue 修改范围。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>取证 2026-12-30 19:48，源码与夹具原文如下：</p>
+<pre><code># Python 路由透传（src/auto_qb/webui/server/routes/torrent_detail.py:140-144）
+@router.get("/api/categories")
+def api_categories_list():
+    """全部分类(name -> {save_path,...}, 读 store 缓存; 首次访问可能触发一次 qB 拉取)"""
+    manager.web.touch()
+    return {"categories": _cached_read("categories", lambda: manager.api.torrents_categories())}
+
+# 共享前端读取蛇形（src/auto_qb/webui/static/shared/dialogs.js:265-267）
+this.mgrCategories = Object.keys(cats)
+  .map((name) => ({ name, save_path: (cats[name] &amp;&amp; cats[name].save_path) || "" }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+# 编辑弹窗初值（dialogs.js:298）
+const cur = (this.mgrCategories.find((c) => c.name === name) || {}).save_path || "";
+
+# C++ 归一蛇形（src-cpp/apps/auto_qb/app.cpp:1186-1191）
+categories[name] = {{"save_path",
+    path == paths.end() ? contracts::WebJson(nullptr) : contracts::WebJson(path->second)}};
+
+# parity 夹具 mock（src-cpp/tools/webui_snapshot_fixtures.py:202-205）
+{"Movies": {"savePath": "/downloads/movies"}, "TV": {"savePath": "/downloads/tv"}}</code></pre>
+  <ul>
+    <li>透传链：<code>src/auto_qb/core/qbapi.py:469-471</code> <code>torrents_categories()</code> → <code>src/auto_qb/torrents/store.py:824-830</code> 缓存 <code>dict(self.client.torrents_categories() or {})</code>，键名不做任何归一，qB 原始 dict 原样出响应。</li>
+    <li>allowlist B4 两条（<code>src-cpp/tools/webui_parity_allowlist.json</code>）：<code>missing-cpp</code> <code>categories.*.savePath</code>、<code>extra-cpp</code> <code>categories.*.save_path</code>。</li>
+    <li>Python 现有单测 <code>tests/unit/test_web_admin.py:500-511</code> 只钉透传行为（mock 给蛇形 <code>save_path</code> 原样断言），未钉死读接口键名归一。</li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>Python 后端链路下打开分类管理弹窗、加载 <code>/api/categories</code>；分类在 qB 侧带保存路径时，前端读 <code>save_path</code> 取不到值。</td></tr>
+    <tr><td>影响范围</td><td>分类管理列表的保存路径列显示为空；编辑分类路径弹窗的路径初值为空（<code>dialogs.js:298</code>）。新建/编辑提交体仍用蛇形 <code>save_path</code>（<code>dialogs.js:281,312</code>），不受读键名影响；种子按分类落库不受影响。</td></tr>
+    <tr><td>严重度</td><td>中/低（展示性缺陷：路径回显/编辑初值为空；不影响分类写入与种子归类，仅 Python 链路，C++ 链路正确）。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>src/auto_qb/webui/server/routes/torrent_detail.py:140-144</code>（取证 2026-12-30 19:48）· <code>api_categories_list</code> · grep <code>api_categories_list</code> / <code>torrents_categories</code></li>
+    <li><code>src/auto_qb/core/qbapi.py:469-471</code> · <code>torrents_categories()</code> · grep <code>torrents_categories</code></li>
+    <li><code>src/auto_qb/torrents/store.py:824-830</code> · 分类缓存 · grep <code>all_categories</code></li>
+    <li><code>src/auto_qb/webui/static/shared/dialogs.js:265-267,298</code> · 前端读 <code>save_path</code> · grep <code>save_path</code></li>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:1182-1194</code> · <code>category_definitions</code>（C++ 归一蛇形）· grep <code>category_definitions</code> / <code>save_path</code></li>
+    <li><code>src-cpp/tools/webui_parity_allowlist.json</code> · B4 两条 · grep <code>"id": "B4"</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">Python <code>/api/categories</code> 透出层未对 qB 上游字段名做归一：直接把 store 缓存的原始 dict（驼峰 <code>savePath</code>）原样出响应，与共享前端按内部蛇形 <code>save_path</code> 读取的契约不一致。C++ 侧在 <code>category_definitions</code> 装配时已归一为 <code>save_path</code>，与前端一致；缺口仅在 Python 透出层，非前端或 C++ 缺陷。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <ul>
+    <li>Python <code>/api/categories</code> 透出前统一归一蛇形：<code>savePath→save_path</code>；其余 qB 键 <code>downloadPath→download_path</code>、<code>isAutoTmmEnabled→is_auto_tmm_enabled</code> 一并定口径（先确认前端消费位，当前代码未见其余键消费）。</li>
+    <li>补 Python 单测：mock 分类带驼峰 <code>savePath</code>，断言响应键为蛇形 <code>save_path</code>（对齐前端静态守阵 <code>tests/unit/test_webui_static_r4_dialogs.py:737</code> 蛇形 mock）。</li>
+    <li>修后从 allowlist 删除 B4 两条，跑 <code>--mode parity --strict</code> 复核无新增未豁免差异。</li>
+    <li>备选（不推荐）：前端与 C++ 改读驼峰 <code>savePath</code>。代价是破坏现有前端守阵与 C++ 归一、两侧再分叉，不采纳。</li>
+  </ul>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-30 19:49 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>待认领后按上述锚点复验，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p>修完时回填实际修法、验证方式与测试结果；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-30-1949-bug-webui-categories-raw-savepath-field.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

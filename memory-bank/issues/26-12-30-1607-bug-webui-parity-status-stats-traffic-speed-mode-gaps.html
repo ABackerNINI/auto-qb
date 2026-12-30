@@ -12,9 +12,9 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1607-webui-parity-status-stats-traffic-speed-mode-gaps.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="Python↔C++ /api/status、/api/stats、traffic 树与 speed_mode 契约差异（B1/B2/B8/B9）">
-<meta name="issue-summary" content="issue 1039 parity 登记的已知契约差异：/api/status 顶层 server/totals、/api/stats 聚合块、traffic 子树与 speed_mode 限速/曲线字段在 Python 与 C++ 间形状不一致">
+<meta name="issue-summary" content="复核分类：B1/B8/B9 C++ bug 已修（d6b0cab4）；B2 为 C++ 内部扩展良性差异，聚合块仅 C++ 验收探针/单测消费，共享前端零消费，记录保留">
 <style>
   :root {
     --bg: #10151a;
@@ -87,12 +87,12 @@
 
 <div class="kicker">计划外问题（未修）· bug</div>
 <h1>Python↔C++ /api/status、/api/stats、traffic 树与 speed_mode 契约差异（B1/B2/B8/B9）</h1>
-<p class="lede">issue 1039 parity 登记的已知契约差异：/api/status 顶层 server/totals、/api/stats 聚合块、traffic 子树与 speed_mode 限速/曲线字段在 Python 与 C++ 间形状不一致</p>
+<p class="lede">复核逐项归类：B1 /api/status 顶层 <code>server</code>/<code>totals</code>、B8 <code>status.traffic</code> 投影、B9 <code>speed_mode</code> 直读与曲线口径三项 C++ bug 已修（commit <code>d6b0cab4</code>）；B2 <code>/api/stats</code> 聚合块为 C++ 内部扩展，共享前端零消费，按良性差异记录保留。</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1607-bug-webui-parity-status-stats-traffic-speed-mode-gaps</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 16:07</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -109,7 +109,7 @@
 B2: /api/stats Python 仅回 {server:null}；C++ 回 active/paused/downloading/uploading/errors/torrents/category_counts/tag_counts/traffic 聚合块
 B8: status.traffic.* C++ 为空对象 {}；Python 回全量 stale 解释树(state/ts/date/source/periods/limit/gtm_anomaly/caliber)
 B9: speed_mode current Python 返回 {upload_limit, download_limit} 对象、C++ 未知/未限速时归 null；curve_target Python 依据 traffic_view.limit.target 回对象、C++ 空 traffic 视图归 null；curve_enabled Python 取 traffic_view.state 非空/非 disabled（stale 也算启用）、C++ 空 traffic 视图归 false</code></pre>
-  <p>issue 1039 修复后补充（<code>memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html:160</code>）：「已知契约差异（B1 status 顶层 server/totals、B2 /api/stats 聚合块、…、B8 traffic 结构、B9 speed_mode 字段…）按范围守恒未在本 issue 修产品，已在 allowlist 与报告中显式登记」。parity 实测默认 454 findings 全豁免退出码 0，<code>--strict</code> 454 未豁免退出码 1。</p>
+  <p>issue 1039 修复后补充（<code>memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html:160</code>）：「已知契约差异（B1 status 顶层 server/totals、B2 /api/stats 聚合块、…、B8 traffic 结构、B9 speed_mode 字段…）按范围守恒未在本 issue 修产品，已在 allowlist 与报告中显式登记」。16:06 快照：parity 默认面全豁免退出码 0，<code>--strict</code> 未豁免退出码 1；复核后非严格未豁免差异 0，strict 剩余登记项见 §07。</p>
 </section>
 
 <section id="s3">
@@ -135,12 +135,37 @@ B9: speed_mode current Python 返回 {upload_limit, download_limit} 对象、C++
 
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">待查（已排除：夹具或采集差异——双端 HTTP 采集均为真实响应；已确认是产品响应字段口径差异）</div>
+  <p>2026-12-30 19:48 复核，四组差异逐项分类与证据如下。Python 行为为契约基准（ARCHITECTURE.md:19/:207 响应形状对齐 Python、前端零改动）。</p>
+  <h3>B1 · <code>/api/status</code> 顶层 <code>server</code>/<code>totals</code> —— C++ 版 bug（已修）</h3>
+  <ul>
+    <li>Python 契约：<code>/api/status</code> 只回共享段（<code>connected/paused/torrents/groups/version/traffic/search_rev</code>，<code>state.py:30-41</code>）；<code>server</code>（server_state）与 <code>totals</code>（全量速度合计）是 <code>/api/state</code> 专属段（<code>state.py:81,88-89,95-96</code>）。黄金夹具 <code>api_status.json</code> 顶层无 <code>server</code>/<code>totals</code>，仅 <code>api_state_default.json</code> 的 <code>status</code> 段内才有。</li>
+    <li>C++ 现场：<code>handle_status</code> 原复用带 state 专属段的状态构造函数，把 <code>server</code>(null)、<code>totals</code>({}) 带进了不该出现的 <code>/api/status</code> 顶层；偏离只发生在这条路由，<code>/api/state</code> 嵌套形状与 Python 一致。前端从不请求 <code>/api/status</code>（static 目录 grep 零命中），<code>server</code>/<code>totals</code> 均从 <code>/api/state.status</code> 读取（<code>polling.js:881-882</code>、<code>decorate.js:541-546</code>）。</li>
+  </ul>
+  <h3>B2 · <code>/api/stats</code> 聚合块 —— 良性差异（C++ 内部扩展，记录保留）</h3>
+  <ul>
+    <li>Python 契约：<code>/api/stats</code> 恒为 <code>{"server": manager.store.server_state}</code>（<code>state.py:171-179</code>），守阵 <code>test_web_seed_center.py:680</code> 精确全等断言 <code>{"server": None}</code>。</li>
+    <li>C++ 额外回 <code>active/paused/downloading/uploading/errors/torrents/category_counts/tag_counts/traffic</code> 聚合块；这些键共享前端零消费（前端只取 <code>r.server</code>，<code>dialogs.js:78-79</code>、<code>state.js:496,500</code>），使用方仅为 C++ 验收探针（<code>run_acceptance.py:232</code> 从 <code>tag_counts</code> 读计数做 tick 漂移测量）与 C++ 单测（<code>test_webui.cpp:3360-3379</code>）。属 C++ 实现期为内部观测/探针加的扩展，不改变任何既有界面行为。</li>
+  </ul>
+  <h3>B8 · <code>status.traffic.*</code> 子树 —— C++ 版 bug（已修）</h3>
+  <ul>
+    <li>原 C++ read model 把 <code>status["traffic"]</code> 硬编码为空对象，流量快照端口只接到 <code>/api/traffic/history</code>，未投影进 status/state 载荷；且 <code>TrafficSnapshotView</code> 缺 webui 展示所需部分载体。</li>
+    <li>修复后 <code>project_traffic_view</code>（<code>src-cpp/apps/auto_qb/app.cpp:2050</code>）把 C++ 流量快照投影到 Python <code>public_traffic_view</code> 口径：<code>state/ts/date/source/periods/limit</code> 树映射，stale/off 状态按 Python 口径归类；<code>history</code> 与 <code>caliber.series</code> 按轮询载荷口径摘除。<code>gtm_anomaly</code>/<code>caliber</code> 在 C++ 无生产者，恒 <code>null</code>（<code>app.cpp:2078-2079,2103-2104,2146-2147</code>），作为已登记数据缺口跟踪。</li>
+  </ul>
+  <h3>B9 · <code>/api/speed/mode</code> <code>current</code>/<code>curve_target</code>/<code>curve_enabled</code> —— C++ 版 bug（已修）</h3>
+  <ul>
+    <li><code>current</code> 原从限速策略结论 <code>last_result().directions</code> 派生，数据源错位（策略结论含计划/手动/保护推断，非 qB 当前生效限速）；修复后直读 qB <code>global_speed_limits_kib()</code>（<code>app.cpp:2201</code>），三读成败 all-or-nothing（<code>:2202-2207</code>：任一读失败则 <code>current/alt_on/alt_current</code> 整组回 null，不半真）。</li>
+    <li><code>curve_enabled</code> 对齐 Python traffic 语义：<code>traffic_view.state</code> 为空或 <code>disabled</code> 才关闭，<code>stale</code> 仍计启用（<code>app.cpp:2159-2162</code>），叠加 <code>config.speed_policy.enabled</code> 短路（<code>:2163-2165</code>）；<code>curve_target</code> 取 <code>traffic_view.limit.target</code> 的 <code>up/down</code>（<code>:2171-2190</code>），未启用回 null。</li>
+  </ul>
 </section>
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。候选：先拍板以哪端为契约基准，再逐项对齐响应投影（status 顶层 server/totals、stats 聚合块、traffic 树、speed_mode 形状）；每修一项从 allowlist 移除对应条目并跑 <code>--mode parity --strict</code> 验证。代价：跨 Python/C++ 两端改字段，需前端与契约测试同步。</p>
+  <ul>
+    <li><strong>B1（已修，C++）</strong>：<code>/api/status</code> 走只填共享段的 <code>build_status_payload</code>，剥除顶层 <code>server</code>/<code>totals</code>；<code>/api/state</code> 的 <code>status</code> 段继续保留 <code>server</code>/<code>totals</code>，不动；补「<code>/api/status</code> 顶层不含 <code>server</code>/<code>totals</code>」反向断言。</li>
+    <li><strong>B2（良性/内部扩展，保留豁免）</strong>：聚合块继续服务 C++ 验收探针与单测；日后若要求 96 路由逐字段对齐 Python <code>{server}</code>，先迁移探针数据源（<code>run_acceptance.py:232</code>）与 C++ 守阵，再精简 <code>/api/stats</code>，不得单方面先砍聚合块。</li>
+    <li><strong>B8（已修，C++）</strong>：traffic 子树按 <code>public_traffic_view</code> 口径投影进 status/state 载荷。剩余已登记缺口：<code>gtm_anomaly</code>/<code>caliber</code> 无 C++ 生产者恒 null，<code>history</code>/<code>caliber.series</code> 未进轮询载荷；随 GTM 采集/编排模块后续补齐载体后再对齐。</li>
+    <li><strong>B9（已修，C++）</strong>：<code>current</code> 直读 qB 全局限速；<code>curve_enabled</code>/<code>curve_target</code> 改读 traffic 快照判定。<code>alt_on</code>/<code>alt_current</code> 维持 <code>apply_live_alt_speed</code> 同窗三读路径，与 Python all-or-nothing 口径对齐。</li>
+  </ul>
 </section>
 
 <section id="s7">
@@ -148,11 +173,12 @@ B9: speed_mode current Python 返回 {upload_limit, download_limit} 对象、C++
   <ul>
     <li>2026-12-30 16:07 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-30 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-30 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p>待认领后按上述锚点复验，并补一行「复验：时间 仍复现 / 已消失」。</p>
+  <p>2026-12-30 19:48 复核：B1/B8/B9 按上述 C++ 修法落地，C++ 单测全绿；非严格 parity 未豁免差异 0；<code>--strict</code> 剩余登记项仅 B2/B4/B5/B6/B7/B10。B2 为 C++ 内部扩展良性差异，聚合块保留豁免。</p>
   <h3>修复后补充</h3>
-  <p>待修复后回填实际修法、验证方式与测试结果。</p>
+  <p>实际修法（commit <code>d6b0cab4</code>）：B1 <code>/api/status</code> 剥离顶层 <code>server</code>/<code>totals</code>（<code>/api/state</code> status 段保留）；B8 <code>status.traffic</code> 投影到 <code>public_traffic_view</code> 口径（stale/off/树映射，摘除 <code>history</code>/<code>caliber.series</code>）；B9 <code>current</code> 直读 qB 全局限速，<code>curve_enabled</code>/<code>curve_target</code> 对齐 Python traffic 语义。allowlist 已删除 B1/B8/B9 共 6 条；<code>gtm_anomaly</code>/<code>caliber</code> 恒 null 与 <code>shows</code> 空树仍为已登记数据缺口，随对应模块移植后续对齐。</p>
 </section>
 
 <footer>

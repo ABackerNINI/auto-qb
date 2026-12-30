@@ -12,9 +12,9 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1607-webui-parity-state-search-categories-field-gaps.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="Python↔C++ state/search/categories 行字段口径差异（B3/B4/B6/B7）">
-<meta name="issue-summary" content="issue 1039 parity 登记的已知契约差异：搜索行缺 33 个扩展字段、categories savePath/save_path 命名、creation_date 哨兵 0↔-1、shows.unrecognized 计数 6↔0">
+<meta name="issue-summary" content="复核分类：B3 C++ 搜索行投影超集已修（d6b0cab4）；B4 Python 透传原始 savePath 为 Python bug 已入池；B6 哨兵 0/-1、B7 shows 空树为良性/已登记缺口记录保留">
 <style>
   :root {
     --bg: #10151a;
@@ -87,12 +87,12 @@
 
 <div class="kicker">计划外问题（未修）· bug</div>
 <h1>Python↔C++ state/search/categories 行字段口径差异（B3/B4/B6/B7）</h1>
-<p class="lede">issue 1039 parity 登记的已知契约差异：搜索行缺 33 个扩展字段、categories savePath/save_path 命名、creation_date 哨兵 0↔-1、shows.unrecognized 计数 6↔0</p>
+<p class="lede">复核逐项归类：B3 C++ 搜索行投影超集已修（commit <code>d6b0cab4</code>）；B4 是 Python 未归一 qB 原始 <code>savePath</code> 的 Python bug，已入池新 issue；B6 哨兵 0/-1、B7 <code>shows</code> 空树为良性/已登记数据缺口，记录保留。</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1607-bug-webui-parity-state-search-categories-field-gaps</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 16:07</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -109,7 +109,7 @@
 B4: categories Python 回 qB 原始驼峰 savePath; C++ 归一为蛇形 save_path（missing-cpp savePath / extra-cpp save_path）
 B6: creation_date 缺字段哨兵口径 Python 0 ↔ C++ -1（state_all/state_view_group/state_view_torrent/state_view_show）
 B7: shows.unrecognized 计数 Python 6 ↔ C++ 0(空树)（state_all/state_view_show，array-len）</code></pre>
-  <p>issue 1039 修复后补充（<code>memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html:160</code>）：「已知契约差异（…B3 搜索行 33 扩展字段、B4 categories 命名、…B6 creation_date 哨兵、B7 shows.unrecognized…）按范围守恒未在本 issue 修产品，已在 allowlist 与报告中显式登记」。parity 实测默认 454 findings 全豁免退出码 0，<code>--strict</code> 454 未豁免退出码 1。</p>
+  <p>issue 1039 修复后补充（<code>memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html:160</code>）：「已知契约差异（…B3 搜索行 33 扩展字段、B4 categories 命名、…B6 creation_date 哨兵、B7 shows.unrecognized…）按范围守恒未在本 issue 修产品，已在 allowlist 与报告中显式登记」。16:06 快照：parity 默认面全豁免退出码 0，<code>--strict</code> 未豁免退出码 1；复核后非严格未豁免差异 0，strict 剩余登记项见 §07。</p>
 </section>
 
 <section id="s3">
@@ -135,12 +135,37 @@ B7: shows.unrecognized 计数 Python 6 ↔ C++ 0(空树)（state_all/state_view_
 
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">待查（已排除：夹具或采集差异——双端 HTTP 采集均为真实响应；已确认是产品响应字段口径差异）</div>
+  <p>2026-12-30 19:48 复核，四组差异逐项分类与证据如下。</p>
+  <h3>B3 · 搜索结果行字段集 —— C++ 版 bug（投影超集，已修）</h3>
+  <ul>
+    <li>Python 参考契约：搜索结果行单点 <code>src/auto_qb/webui/views_search.py:53</code> 为 <code>{**self._member_view(rec), "by": by}</code>，即成员投影 + 仅一个搜索语义键 <code>by</code>，不携带 seed 平铺扩展段；守阵 <code>tests/unit/test_web_hr_search.py:204-226</code>（AST + 动态断言结果行键集 = member 键集 + <code>{by}</code>）。</li>
+    <li>C++ 现场：原复用全 seed 投影（member 段 + seed 扩展段 32 键，<code>views_row.py:114-156</code> 清单一一对应），把仅属种子平铺桶/详情抽屉的扩展段带进搜索结果，超出 Python 契约。前端对搜索行只取 <code>hash</code>（<code>src/auto_qb/webui/static/shared/view.js:67,72</code>），扩展段零消费，但契约漂移且每命中行载荷无谓增大。</li>
+  </ul>
+  <h3>B4 · categories <code>savePath</code>/<code>save_path</code> 命名 —— Python 版 bug（不改，已入池）</h3>
+  <ul>
+    <li>Python 路由 <code>src/auto_qb/webui/server/routes/torrent_detail.py:140-144</code> <code>GET /api/categories</code> 直接 <code>{"categories": _cached_read("categories", lambda: manager.api.torrents_categories())}</code>；透传链 <code>qbapi.py:469-471</code> → <code>store.py:824-830</code>，qB 原始 dict 键名（驼峰 <code>savePath</code>）不做任何归一。</li>
+    <li>共享前端读蛇形：<code>src/auto_qb/webui/static/shared/dialogs.js:265-267</code> <code>save_path: (cats[name] &amp;&amp; cats[name].save_path) || ""</code>；<code>:298</code> 编辑弹窗同样从 <code>save_path</code> 取现值。C++ <code>handle_categories</code>（<code>src-cpp/apps/auto_qb/app.cpp:1181-1193</code>）从 <code>category_paths()</code> 取路径、只输出归一蛇形 <code>save_path</code>，契约正确。Python 透传的驼峰 <code>savePath</code> 在前端该消费位读到空串，是 Python 侧未归一导致的 bug。</li>
+  </ul>
+  <h3>B6 · <code>creation_date</code> 缺字段哨兵 0 ↔ -1 —— 良性差异（记录保留）</h3>
+  <ul>
+    <li>Python record 默认 <code>creation_date: int = 0</code>（<code>src/auto_qb/torrents/record.py:97</code>）；C++ 默认 <code>std::int64_t creation_date = -1</code>（<code>src-cpp/modules/contracts/include/auto_qb/contracts/types.hpp:78</code>，解析缺省 <code>qb_client.cpp:357</code>）。</li>
+    <li>前端哨兵判定 <code>src/auto_qb/webui/static/shared/format.js:99-102</code> <code>fmtTs(ts) { if (!ts || ts &lt; 0) return ""; ... }</code>：0 与 -1 同作空白哨兵；详情抽屉 <code>drawer_rows.js:57</code> 经 <code>ts()</code> 兜底。无消费者区分 0/-1，缺字段时展示等价（空白/<code>—</code>），无可见功能差异。</li>
+  </ul>
+  <h3>B7 · <code>shows.unrecognized</code> 计数 6 ↔ 0 —— 良性差异 / 已登记数据缺口（记录保留）</h3>
+  <ul>
+    <li>C++ 生产代码未移植 TV 剧解析模块（<code>src-cpp</code> 内 <code>tvshow / ParsedRelease / KIND_UNKNOWN</code> 仅命中测试桩）；<code>shows</code> 归一化兜底空树（<code>state_protocol.cpp:37-53</code>、<code>state_body_writer.cpp:197-199</code>），<code>unrecognized</code> 恒为空数组，计数 0 是缺模块的结果，不是行内字段算错。</li>
+    <li>该缺口已在 <code>src-cpp/ACCEPTANCE.md</code> §3.2 残留清单显式登记（<code>shows</code> 空树）；待 TV 解析/聚合模块移植后，计数自然对齐 Python <code>views_episodes.py:208-217</code> 的 <code>KIND_UNKNOWN</code>/空 key → <code>unrecognized</code> 口径。</li>
+  </ul>
 </section>
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。候选：先拍板搜索行是否补齐 33 个扩展字段（或双向裁剪口径）、categories 字段命名统一为驼峰或蛇形、creation_date 哨兵统一（0 或 -1）、shows.unrecognized 计数口径对齐；每修一项从 allowlist 移除对应条目并跑 <code>--mode parity --strict</code> 验证。代价：跨 Python/C++ 两端改字段，需前端与契约测试同步。</p>
+  <ul>
+    <li><strong>B3（已修，C++）</strong>：搜索行裁剪为成员投影 + <code>by</code>，对齐 Python <code>{**_member_view, "by"}</code>。typed 路径改调 <code>torrent_web_member_json_local</code>（<code>module.cpp:2676-2677</code>）；DOM 兜底路径经 60 键白名单 <code>kSearchMemberFields</code> 裁剪（<code>module.cpp:2067-2092, 2729-2730</code>）；凭证掩码保留（<code>mask_search_credentials</code>）；补 C++ 搜索行键集守阵。状态四视图 <code>torrents</code> 桶与详情抽屉路由仍走 seed 投影，不动。</li>
+    <li><strong>B4（Python，本批不改，已入池）</strong>：Python <code>/api/categories</code> 透出前归一为蛇形 <code>save_path</code>（其余 qB 键 <code>downloadPath→download_path</code>、<code>isAutoTmmEnabled→is_auto_tmm_enabled</code> 一并定口径），补 Python 单测；C++ 无需改。修后从 allowlist 删除 B4 两条并跑 <code>--mode parity --strict</code> 验证。落池：<code>memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html</code>。</li>
+    <li><strong>B6（良性，记录保留）</strong>：无阻塞跟进项。可选 Python 侧对齐：<code>record.py:97</code> <code>creation_date</code> 默认由 <code>0</code> 改 <code>-1</code>，对齐「未知时间 -1」族约定（<code>compat.py:9-11</code>）与 C++；改前需排查规则/视图是否有按 <code>creation_date == 0</code> 判空的位（当前前端不按 0 判，仅展示）。</li>
+    <li><strong>B7（良性/已登记缺口，记录保留）</strong>：随 TV 解析/聚合模块移植一并对齐 <code>unrecognized</code> 口径与计数；在此之前 B7 array-len 豁免保留，不计入 C++ 行内缺陷。</li>
+  </ul>
 </section>
 
 <section id="s7">
@@ -148,11 +173,12 @@ B7: shows.unrecognized 计数 Python 6 ↔ C++ 0(空树)（state_all/state_view_
   <ul>
     <li>2026-12-30 16:07 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-30 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-30 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p>待认领后按上述锚点复验，并补一行「复验：时间 仍复现 / 已消失」。</p>
+  <p>2026-12-30 19:48 复核：B3 按 C++ 搜索行裁剪到成员投影 + <code>by</code> 修复并补守阵；C++ 单测全绿；非严格 parity 未豁免差异 0；<code>--strict</code> 剩余登记项仅 B2/B4/B5/B6/B7/B10。B4 归 Python bug 入池新 issue；B6/B7 为良性/已登记缺口，记录保留。</p>
   <h3>修复后补充</h3>
-  <p>待修复后回填实际修法、验证方式与测试结果。</p>
+  <p>B3 实际修法（commit <code>d6b0cab4</code>）：<code>/api/search</code> 结果行改成员投影（60 键白名单）+ <code>by</code>，typed 与 DOM 两条路径均裁剪到成员段，凭证掩码保留；allowlist 已删除 B3 条目。B4 不改产品，落池 <code>memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html</code>；B6/B7 良性记录保留豁免。</p>
 </section>
 
 <footer>
