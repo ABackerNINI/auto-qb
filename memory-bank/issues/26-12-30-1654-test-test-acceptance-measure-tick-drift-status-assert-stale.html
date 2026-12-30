@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1654-test-acceptance-measure-tick-drift-status-assert-stale.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1607-bug-cpp-verify-path-system32-hardening.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="test_acceptance_measure_tick_drift 轮询断言与实现不一致（HEAD 既有失败）">
 <meta name="issue-summary" content="test_build_pipeline_scripts.py:449 断言所有轮询 URL 以 /api/status 结尾，但 run_acceptance.measure_tick_drift 同时轮询 /api/stats rule_tag_count，HEAD 上该用例即失败；与 issue 1607 PATH 修复无关">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1654-test-test-acceptance-measure-tick-drift-status-assert-stale</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 16:54</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">testing</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -122,20 +122,20 @@
 <section id="s4">
   <h2><span class="no">§04</span>定位锚点</h2>
   <ul>
-    <li><code>src-cpp/tests/tools/test_build_pipeline_scripts.py:426-453</code>（取证 2026-12-30 16:54）· <code>test_acceptance_measure_tick_drift_uses_status_search_rev</code> · grep <code>endswith(&quot;/api/status&quot;)</code></li>
+    <li><code>src-cpp/tests/tools/test_build_pipeline_scripts.py:426-496</code>（取证 2026-12-30 16:54；修复后行号范围更新）· <code>test_acceptance_measure_tick_drift_uses_status_search_rev</code> · grep <code>endswith(&quot;/api/status&quot;)</code></li>
     <li><code>src-cpp/tools/acceptance/run_acceptance.py:559,579</code>（取证 2026-12-30 16:54）· <code>measure_tick_drift</code> 中 <code>/api/status</code> 与 <code>rule_tag_count</code> · grep <code>rule_tag_count(base, token)</code></li>
     <li><code>memory-bank/issues/26-12-30-1607-bug-cpp-verify-path-system32-hardening.html</code> · 发现于 issue 1607 验收</li>
   </ul>
 </section>
 
 <section id="s5">
-  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">已确认：<code>measure_tick_drift</code> 后来增加 <code>/api/stats</code> rule_tag_count 轮询，但测试断言未同步更新（仍要求全为 /api/status）；是否同步补 fake stats 响应需修时自定。</div>
+  <h2><span class="no">§05</span>根因<span class="opt">（已确认）</span></h2>
+  <div class="callout">已确认：<code>measure_tick_drift</code> 后来增加 <code>/api/stats</code> 的 <code>rule_tag_count</code> 轮询，但测试断言未同步更新（仍要求全部 URL 以 <code>/api/status</code> 结尾），且 fake <code>http_json</code> 未按 URL 区分载荷、用 <code>len(seen)</code> 计数会被 stats 调用打乱。</div>
 </section>
 
 <section id="s6">
-  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。候选：让 <code>fake_http_json</code> 按 URL 区分返回 <code>/api/status</code> 与 <code>/api/stats</code> 载荷，断言只校验 status 轮询或分别校验两路；修后重跑 <code>test.one -- src-cpp/tests/tools/test_build_pipeline_scripts.py</code> 全绿。</p>
+  <h2><span class="no">§06</span>建议修法<span class="opt">（已落地，原文保留）</span></h2>
+  <p>已按下列方向落地（实际修法见 §07）：让 <code>fake_http_json</code> 按 URL 区分返回 <code>/api/status</code> 与 <code>/api/stats</code> 载荷，两路分别断言。</p>
 </section>
 
 <section id="s7">
@@ -143,11 +143,12 @@
   <ul>
     <li>2026-12-30 16:54 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-30 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-30 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p>待认领后按上述锚点复验，并补一行「复验：时间 仍复现 / 已消失」。</p>
+  <p>2026-12-30 复验：修复前在 HEAD f77a9ee0 上 <code>test_build_pipeline_scripts.py</code> 仍失败，唯一失败即本用例（50 passed / 1 failed）；修复后（提交 5d865496）同文件全绿（51 passed / 0 failed）。</p>
   <h3>修复后补充</h3>
-  <p>待修复后回填实际修法、验证方式与测试结果。</p>
+  <p>实际修法：只改 <code>src-cpp/tests/tools/test_build_pipeline_scripts.py::test_acceptance_measure_tick_drift_uses_status_search_rev</code>（及必要 fake），不改生产代码：fake <code>http_json</code> 按 URL 后缀分流——<code>/api/status</code> 用独立 <code>status_seen</code> 序号回放原 <code>search_rev</code> 序列，<code>/api/stats</code> 返回确定性 <code>tag_counts</code> 载荷，未知 URL 直接失败；断言两路 URL 与 token 均正确、保留原 drift 断言（intervals/max_drift_ms/tail_intervals_ms），并校验每样本 <code>rule_tag_count</code> 与 <code>rule_proxy</code> 首末值；quiet 分支同样改为两路分流并断言两路调用与 token。独立验收确认测试全绿且原 drift 断言全部保留。</p>
 </section>
 
 <footer>

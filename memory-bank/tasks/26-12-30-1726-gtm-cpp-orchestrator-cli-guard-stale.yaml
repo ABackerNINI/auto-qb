@@ -3,21 +3,21 @@ topic: gtm-cpp-orchestrator-cli-guard-stale
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1726-test-gtm-cpp-orchestrator-cli-guard-stale.html
-status: In Progress
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 17:26
+  state: done
+  evidence: 实现+评审+验收闭环：提交 5d865496 修复产品名守卫并全绿，正确性+安全评审 0 发现，独立验收通过
+  updated: 2026-12-30 18:04
 - id: s1-impl
   state: done
   evidence: 产品名守卫改为按现行入口形态：orchestrator 校验 main.cpp 走 run_orchestrator_cli 且 orchestrator_cli.cpp 的 print_build_info 产品名；collector 校验 gtm::collector::run 产品名实参；test_gtm_cpp_build_scripts.py 78 passed 0 failed
   updated: 2026-12-30 17:58
 - id: s2-acceptance
-  state: open
-  evidence: ''
-  updated: 2026-12-30 17:49
+  state: done
+  evidence: 独立验收通过：test_gtm_cpp_build_scripts.py 78 passed/0 failed；新守卫按现行入口分路且产品名写错会被拒；提交仅测试与记账文件无生产/二进制改动；issue 回写根因/复验/修复后并转 Done
+  updated: 2026-12-30 18:04
 events:
 - time: 2026-12-30 17:49
   command: kb.step
@@ -39,5 +39,20 @@ events:
   step: ''
   from: ''
   to: S1 修复 gtm-cpp 产品名守卫测试漂移（适配 run_orchestrator_cli/orchestrator_cli 与 collector::run 入口），整文件测试全绿；评审正确性+安全双面零发现
+- time: 2026-12-30 18:04
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: done
+- time: 2026-12-30 18:04
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-30 18:04
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S2 验收收口：独立验收 78 passed/0 failed、issue 回写根因/复验/修复后并转 Done
 hold: ''
-checksum: 29c97ab6e8cf2ac18612bca20bb63f03e0ec438f163f72a046969b7273f7bc11
+checksum: 4c278fa9f358c39dd88e3772e61c7197cb777f0b26bd71cf7dff89667ee83bc3

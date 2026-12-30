@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1726-gtm-cpp-orchestrator-cli-guard-stale.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1654-bug-global-traffic-monitor-cpp-capture-dev-env-path-hardening.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="In Progress">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="gtm-cpp 构建守卫测试仍断言旧 cli::run，HEAD 既有失败">
 <meta name="issue-summary" content="test_cmake_and_ci_reference_the_scripts_and_products 断言 orchestrator/collector main.cpp 含 cli::run(argc, argv, product)，实际入口已重构为 run_*_cli，HEAD 即失败，与 issue 1654 无关">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1726-test-gtm-cpp-orchestrator-cli-guard-stale</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 17:26</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">testing</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -129,20 +129,20 @@ FAILED src-cpp/tests/tools/test_gtm_cpp_build_scripts.py::test_cmake_and_ci_refe
 <section id="s4">
   <h2><span class="no">§04</span>定位锚点</h2>
   <ul>
-    <li><code>src-cpp/tests/tools/test_gtm_cpp_build_scripts.py:853-863</code>（取证 2026-12-30 17:26）· <code>test_cmake_and_ci_reference_the_scripts_and_products</code> · grep <code>cli::run</code></li>
+    <li><code>src-cpp/tests/tools/test_gtm_cpp_build_scripts.py:853-873</code>（取证 2026-12-30 17:26；修复后行号范围更新）· <code>test_cmake_and_ci_reference_the_scripts_and_products</code> · grep <code>run_orchestrator_cli(</code>（修复前守卫 grep <code>cli::run</code>）</li>
     <li><code>tools/global-traffic-monitor-cpp/src/orchestrator/main.cpp:18-20</code>（取证 2026-12-30 17:26）· <code>run_orchestrator_cli</code> · grep <code>run_orchestrator_cli</code></li>
     <li><code>tools/global-traffic-monitor-cpp/src/collector/main.cpp:4-5</code>（取证 2026-12-30 17:26）· <code>gtm::collector::run</code> · grep <code>collector::run</code></li>
   </ul>
 </section>
 
 <section id="s5">
-  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">待查（已排除：本 issue 1654 改动引入——在 HEAD 1b9bf6a5 上未改 build.py/测试文件即复现；测试断言仍停留在旧统一 <code>cli::run</code> 入口形态）</div>
+  <h2><span class="no">§05</span>根因<span class="opt">（已确认）</span></h2>
+  <div class="callout">守卫测试仍绑定旧统一入口 <code>cli::run(argc, argv, "&lt;product&gt;")</code>，未随实现重构同步：orchestrator 的 <code>main.cpp</code> 已改为调用 <code>gtm::orch::run_orchestrator_cli(...)</code>，产品名字符串位于 <code>orchestrator_cli.cpp</code> 的 <code>print_build_info(out, info, "global-traffic-monitor-cpp")</code>；collector 入口为 <code>gtm::collector::run(argc, argv, "global-traffic-monitor-cpp-collector")</code>。属测试守卫漂移，非产品缺陷。</div>
 </section>
 
 <section id="s6">
-  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待认领时核对产品名守卫的真实意图：让断言匹配现行入口形态（orchestrator 经 <code>run_orchestrator_cli</code> 或其 build-info 参数、collector 经 <code>gtm::collector::run</code> 的产品名实参），或改为检查 <code>orchestrator_cli.cpp</code> 的 <code>print_build_info(..., "global-traffic-monitor-cpp")</code> 与 <code>collector/main.cpp</code> 的产品名实参一致性，避免绑定具体函数名。</p>
+  <h2><span class="no">§06</span>建议修法<span class="opt">（已落地，原文保留）</span></h2>
+  <p>已按下列方向落地（实际修法见 §07）：让断言匹配现行入口形态——orchestrator 检查 <code>run_orchestrator_cli</code> 与 <code>orchestrator_cli.cpp</code> 的 build-info 产品名，collector 检查 <code>gtm::collector::run</code> 的产品名实参。</p>
 </section>
 
 <section id="s7">
@@ -150,11 +150,12 @@ FAILED src-cpp/tests/tools/test_gtm_cpp_build_scripts.py::test_cmake_and_ci_refe
   <ul>
     <li>2026-12-30 17:26 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
     <li>2026-12-30 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-30 — 状态 In Progress → Done（kb.step）</li>
 </ul>
   <h3>复验</h3>
-  <p>待认领后按上述锚点复验，并补一行「复验：时间 仍复现 / 已消失」。</p>
+  <p>2026-12-30 复验：修复前在 HEAD f77a9ee0 上运行 <code>test_gtm_cpp_build_scripts.py</code> 仍失败，唯一失败即本守卫；修复后（提交 5d865496）同文件全绿（78 passed / 0 failed）。</p>
   <h3>修复后补充</h3>
-  <p>待修复后回填实际修法、验证方式与测试结果。</p>
+  <p>实际修法：只改 <code>src-cpp/tests/tools/test_gtm_cpp_build_scripts.py::test_cmake_and_ci_reference_the_scripts_and_products</code> 的产品名守卫，CMake/CI/构建类型等其余断言不变：orchestrator 断言 <code>main.cpp</code> 含 <code>gtm::orch::run_orchestrator_cli(</code> 且 <code>orchestrator/orchestrator_cli.cpp</code> 含 <code>print_build_info(out, info, "global-traffic-monitor-cpp")</code>；collector 断言 <code>main.cpp</code> 含 <code>gtm::collector::run(argc, argv, "global-traffic-monitor-cpp-collector")</code>。未改任何 C++ 源码或二进制；独立验收确认产品名写错时新守卫会失败。</p>
 </section>
 
 <footer>
