@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Frozen WebUI snapshot fixtures for the 8 GET routes that call state_snapshot().
+"""Frozen WebUI snapshot fixtures + Python/C++ parity diff for the WebUI routes.
 
 Plan: memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html (batch 0).
 
@@ -17,18 +17,35 @@ from the Python package version baked in at build time, so a release bump would
 otherwise cause false reds) and the ETag is recomputed from the normalized
 body (FNV-1a 64-bit over the raw bytes, ``W/"<16 hex>"``).
 
+Modes:
+  * ``capture`` / ``check``: freeze-route body snapshots for the C++ binary
+    (CTest default face; ``check`` is the gate).
+  * ``parity``: side-by-side HTTP capture of the Python product and the C++
+    binary, then an offline structured diff.  It is NOT part of the CTest
+    default face.  Known contract differences are registered in the allowlist
+    JSON; findings there are listed as exemptions in the report, while anything
+    unlisted exits non-zero.  ``--strict`` ignores the allowlist and reports
+    every finding.  Volatile fields (version / rid / rev / ts / date / search
+    building timing) are skipped; bool/number/string/null/array/object are
+    typed strictly, and null semantics are reported separately.
+
 Usage:
   python src-cpp/tools/webui_snapshot_fixtures.py --mode check \
       --exe src-cpp/build/windows-msvc/auto-qb.exe
   python src-cpp/tools/webui_snapshot_fixtures.py --mode capture \
       --exe src-cpp/build/windows-msvc/auto-qb.exe
+  python src-cpp/tools/webui_snapshot_fixtures.py --mode parity \
+      --exe src-cpp/build/windows-msvc/auto-qb.exe [--python ...] \
+      [--allowlist ...] [--report parity-report.json] [--strict]
 """
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -47,7 +64,13 @@ sys.path.insert(0, str(REPO_ROOT / "tests" / "unit"))
 import _test_ports as test_ports  # noqa: E402
 
 DEFAULT_FIXTURES = REPO_ROOT / "src-cpp" / "tests" / "fixtures" / "webui_snapshots"
+DEFAULT_ALLOWLIST = REPO_ROOT / "src-cpp" / "tools" / "webui_parity_allowlist.json"
 VERSION_PLACEHOLDER = "<VERSION>"
+
+# 纯时序/版本号 volatile 字段: 值不参与两端比对。注意 server/totals 不在此列
+# (status 顶层缺这两键是待登记的真实契约差异, 见 allowlist B1)。
+VOLATILE_KEYS = {"version", "rid", "updated", "search_rev", "rev", "ts", "date", "etag",
+                  "building"}
 
 # /api/state 全量样本用 rid=0（既有测试的全量约定：rid=0 -> updated=true, full=true）。
 # 另留一条 rid=<当前> 的未变化样本，钉住 updated=false 的响应形状。
@@ -104,6 +127,11 @@ def make_torrent(hash_: str, *, name: str, state: str, category: str = "",
         "downloaded": 1073741824,
         "uploaded": 524288000,
         "dlspeed": 0,
+        "upspeed": 0,
+        "completed": 1073741824,
+        "f_l_piece_prio": False,
+        "inactive_seeding_time_limit": -1,
+        "share_limit_action": -1,
         "dl_limit": -1,
         "up_limit": -1,
         "added_on": 1700000000,
@@ -232,10 +260,11 @@ class FakeQb:
                 length = int(self.headers.get("Content-Length", "0") or "0")
                 raw = self.rfile.read(length).decode("utf-8", "replace")
                 outer.requests.append(("POST", self.path))
-                if self.path == "/api/v2/auth/login":
+                path = self.path.split("?", 1)[0]
+                if path == "/api/v2/auth/login":
                     self._send(204)
                     return
-                if self.path == "/api/v2/sync/maindata":
+                if path == "/api/v2/sync/maindata":
                     params = dict(
                         pair.split("=", 1) for pair in raw.split("&") if "=" in pair
                     )
@@ -250,20 +279,47 @@ class FakeQb:
                             {"rid": 2 if outer.delta else 1, "full_update": False}
                         ).encode("utf-8"))
                     return
+                # qbittorrent-api 按种子拉取文件/种子表(POST 形态); 两端共用同一份空表。
+                if path in ("/api/v2/torrents/files", "/api/v2/torrents/trackers"):
+                    self._send(200, b"[]")
+                    return
                 self._send(404, b"{}")
 
             def do_GET(self):  # noqa: N802 - BaseHTTPRequestHandler API
                 outer.requests.append(("GET", self.path))
                 path = self.path.split("?", 1)[0]
+                # 裸文本版本号(不带内嵌引号): qbittorrent-api 走 packaging.version
+                # 解析, 带引号的 JSON 字面量会 InvalidVersion 抛 500。
                 if path == "/api/v2/app/webapiVersion":
-                    self._send(200, b'"2.11.4"')
+                    self._send(200, b"2.11.4", "text/plain")
+                    return
+                if path == "/api/v2/app/version":
+                    self._send(200, b"5.0.3", "text/plain")
                     return
                 if path == "/api/v2/torrents/info":
                     self._send(200, b"[]")
                     return
+                if path == "/api/v2/torrents/categories":
+                    self._send(200, json.dumps(
+                        outer.payload.get("categories", {})).encode("utf-8"))
+                    return
+                if path == "/api/v2/torrents/tags":
+                    self._send(200, json.dumps(
+                        outer.payload.get("tags", [])).encode("utf-8"))
+                    return
                 if path == "/api/v2/transfer/info":
                     self._send(200, b'{"dl_info_speed":0,"up_info_speed":0,'
                                     b'"dl_info_data":0,"up_info_data":0}')
+                    return
+                if path in ("/api/v2/transfer/uploadLimit", "/api/v2/transfer/downloadLimit"):
+                    # -1 = unlimited (qB 口径); 0 会被两端各自归一化成不同的"已限速"形状。
+                    self._send(200, b"-1", "text/plain")
+                    return
+                if path == "/api/v2/transfer/speedLimitsMode":
+                    self._send(200, b"0", "text/plain")
+                    return
+                if path == "/api/v2/app/preferences":
+                    self._send(200, b"{}")
                     return
                 if path in ("/api/v2/torrents/files", "/api/v2/torrents/trackers"):
                     self._send(200, b"[]")
@@ -434,6 +490,333 @@ def capture_scenario(exe: Path, scenario: dict) -> dict[str, dict]:
     return captured
 
 
+# ---------------------------------------------------------------------------
+# Parity mode: Python product vs C++ binary, side-by-side HTTP capture + diff.
+# ---------------------------------------------------------------------------
+
+def resolve_python_cmd(explicit: str | None) -> list[str]:
+    """Resolve the Python interpreter used to launch the Python product.
+
+    Order: explicit ``--python`` path -> running interpreter -> repo ``.venv``
+    copy.  Returns an argv list (a single executable path); shell wrappers are
+    intentionally not supported here.
+    """
+    venv_dir = Path(".venv") / ("Scripts" if os.name == "nt" else "bin")
+    venv_name = "python.exe" if os.name == "nt" else "python"
+    candidates: list[str] = []
+    if explicit:
+        candidates.append(explicit)
+    candidates.append(sys.executable)
+    venv_py = REPO_ROOT / venv_dir / venv_name
+    if venv_py.is_file():
+        candidates.append(str(venv_py))
+    for cand in candidates:
+        if cand and Path(cand).is_file():
+            return [cand]
+    return [sys.executable]
+
+
+def parity_route_path(path: str, rid) -> str:
+    """Render rid-bearing routes against the current rid of this backend.
+
+    ``{rid}`` placeholders and the fixed ``rid=1`` in the delta route are
+    substituted with the backend's current rid.  Routes that hardcode ``rid=0``
+    stay ``0`` (a full-fetch request): substituting that one would make the
+    backend see a matching rid and return a zero-array unchanged payload.
+    The Python backend uses a millisecond-timestamp view version while the
+    C++ backend uses an integer counter, so a hardcoded ``rid=1`` would
+    otherwise force a spurious full-response fallback on the Python side.
+    """
+    rendered = path.format(rid=rid)
+    return re.sub(r"rid=1\b", f"rid={rid}", rendered)
+
+
+def _safe_json(body: bytes):
+    try:
+        return json.loads(body)
+    except Exception:  # noqa: BLE001 - non-JSON bodies stay verbatim
+        return None
+
+
+def capture_python(scenario: dict, python_cmd: list[str], timeout: float = 60.0) -> dict[str, dict]:
+    """Run the Python product once for one scenario and capture all route bodies."""
+    payload = {
+        "rid": 1,
+        "full_update": True,
+        "torrents": scenario["torrents"],
+        "categories": scenario["categories"],
+        "tags": scenario["tags"],
+    }
+    expect = scenario["expect"]
+    captured: dict[str, dict] = {}
+    with FakeQb(payload, scenario.get("delta")) as qb, \
+            tempfile.TemporaryDirectory(prefix="aqb-par-") as tmp:
+        work = Path(tmp)
+        web_port = test_ports.free_port()
+        token = secrets.token_urlsafe(24)
+        cfg = work / "config.yml"
+        cfg.write_text(config_text(qb.port, web_port, work / "data", token), encoding="utf-8")
+        log_path = work / "product.log"
+        log_file = log_path.open("wb")
+        env = os.environ.copy()
+        src = REPO_ROOT / "src"
+        if src.is_dir():
+            env["PYTHONPATH"] = str(src) + os.pathsep + env.get("PYTHONPATH", "")
+        env["PYTHONIOENCODING"] = "utf-8"
+        proc = subprocess.Popen(
+            python_cmd + ["-m", "auto_qb", str(cfg)],
+            cwd=str(work),
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            env=env,
+        )
+        base = f"http://127.0.0.1:{web_port}"
+        try:
+            deadline = time.monotonic() + timeout
+            ready = False
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    break
+                status, _, body = http_get(base + "/api/status", timeout=3, token=token)
+                if status == 200:
+                    try:
+                        data = json.loads(body)
+                    except Exception:  # noqa: BLE001 - readiness polling
+                        data = {}
+                    if (data.get("search_rev", 0) >= 1
+                            and data.get("torrents") == expect["torrents"]
+                            and data.get("groups") == expect["groups"]
+                            and data.get("paused") == expect["paused"]):
+                        ready = True
+                        break
+                time.sleep(0.05)
+            if not ready:
+                log_file.close()
+                tail = log_path.read_text(encoding="utf-8", errors="replace")[-3000:]
+                raise RuntimeError(
+                    f"python scenario {scenario['name']} not ready: {tail}\n"
+                    f"qb requests: {qb.requests}"
+                )
+            if scenario.get("delta"):
+                # Wait until the second maindata patch is visible in the full view.
+                want = scenario["delta"]["torrents"]["seed-01"]["comment"]
+                delta_deadline = time.monotonic() + 30
+                while time.monotonic() < delta_deadline:
+                    _, _, body = http_get(base + "/api/state?rid=0", timeout=5, token=token)
+                    try:
+                        data = json.loads(body)
+                    except Exception:  # noqa: BLE001 - readiness polling
+                        data = {}
+                    torrents = data.get("torrents") or []
+                    for row in torrents:
+                        if isinstance(row, dict) and row.get("hash") == "seed-01" \
+                                and row.get("comment") == want:
+                            break
+                    else:
+                        time.sleep(0.05)
+                        continue
+                    break
+            _, _, all_body = http_get(base + "/api/state?rid=0", timeout=20, token=token)
+            current_rid = json.loads(all_body).get("rid", 1)
+            for slug, path in ROUTES:
+                path = parity_route_path(path, current_rid)
+                status, _, body = http_get(base + path, timeout=20, token=token)
+                if status is None:
+                    raise RuntimeError(f"{scenario['name']} {path} python request failed")
+                normalized = normalize_body(body)
+                captured[slug] = {
+                    "path": path,
+                    "status": status,
+                    "body": normalized,
+                    "json": _safe_json(normalized),
+                }
+            captured["__qb_requests__"] = {"requests": list(qb.requests)}
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+            log_file.close()
+    return captured
+
+
+def _classify(value) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "bool"
+    if isinstance(value, (int, float)):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, dict):
+        return "object"
+    return "?"
+
+
+def _diff_value(route: str, path: str, a, b, findings: list[dict]) -> None:
+    ta, tb = _classify(a), _classify(b)
+    if ta != tb:
+        findings.append({"route": route, "path": path, "kind": "type",
+                         "py": ta, "cpp": tb, "detail": f"py={ta} cpp={tb}"})
+        return
+    if ta == "null":
+        return
+    if ta == "object":
+        _diff_object(route, path, a, b, findings)
+    elif ta == "array":
+        _diff_array(route, path, a, b, findings)
+    else:
+        if a != b:
+            findings.append({"route": route, "path": path, "kind": "value",
+                             "py": a, "cpp": b, "detail": f"py={a!r} cpp={b!r}"})
+
+
+def _diff_object(route: str, path: str, a: dict, b: dict, findings: list[dict]) -> None:
+    ka, kb = set(a), set(b)
+    for key in sorted(ka - kb):
+        child = f"{path}.{key}" if path else key
+        findings.append({"route": route, "path": child, "kind": "missing-cpp",
+                          "py": _classify(a[key]), "cpp": None,
+                          "detail": f"py={_classify(a[key])} cpp=<absent>"})
+    for key in sorted(kb - ka):
+        child = f"{path}.{key}" if path else key
+        findings.append({"route": route, "path": child, "kind": "extra-cpp",
+                         "py": None, "cpp": _classify(b[key]),
+                         "detail": f"py=<absent> cpp={_classify(b[key])}"})
+    for key in sorted(ka & kb):
+        if key in VOLATILE_KEYS:
+            continue
+        child = f"{path}.{key}" if path else key
+        _diff_value(route, child, a[key], b[key], findings)
+
+
+def _detect_row_key(a: list, b: list) -> str | None:
+    """Detect a shared row-key field (``hash`` then ``key``) for dict rows.
+
+    Both sides must be non-empty lists of dicts; the chosen key must exist in
+    every row on both sides, hold a non-bool scalar (str/int), and its value
+    type must agree across the two sides.  Anything weaker (a row missing the
+    key, non-dict rows, or mismatched key value types) falls back to scalar
+    set comparison rather than risking a KeyError or misaligned row pairing.
+    """
+    if not a or not b:
+        return None
+    if not (all(isinstance(x, dict) for x in a) and all(isinstance(x, dict) for x in b)):
+        return None
+
+    def _scalar(row: dict, key: str) -> bool:
+        value = row.get(key)
+        return isinstance(value, (str, int)) and not isinstance(value, bool)
+
+    for key in ("hash", "key"):
+        if not (all(_scalar(x, key) for x in a) and all(_scalar(y, key) for y in b)):
+            continue
+        ta, tb = _classify(a[0][key]), _classify(b[0][key])
+        if ta == tb and all(_classify(x[key]) == ta for x in a) \
+                and all(_classify(y[key]) == tb for y in b):
+            return key
+    return None
+
+
+def _diff_array(route: str, path: str, a: list, b: list, findings: list[dict]) -> None:
+    row_key = _detect_row_key(a, b)
+    if row_key is not None:
+        ai = {x[row_key]: x for x in a}
+        bi = {y[row_key]: y for y in b}
+        for h in sorted(set(ai) - set(bi)):
+            findings.append({"route": route, "path": f"{path}[{h}]",
+                              "kind": "array-missing-row", "py": "object", "cpp": None,
+                              "detail": f"row {row_key}={h} only on py side"})
+        for h in sorted(set(bi) - set(ai)):
+            findings.append({"route": route, "path": f"{path}[{h}]",
+                              "kind": "array-extra-row", "py": None, "cpp": "object",
+                              "detail": f"row {row_key}={h} only on cpp side"})
+        for h in sorted(set(ai) & set(bi)):
+            _diff_object(route, f"{path}[{h}]", ai[h], bi[h], findings)
+        return
+    # Scalar arrays (tags / id lists): order-insensitive; contents compared as sets.
+    if len(a) != len(b):
+        findings.append({"route": route, "path": path, "kind": "array-len",
+                         "py": len(a), "cpp": len(b),
+                         "detail": f"py={len(a)} cpp={len(b)}"})
+    sa, sb = sorted(a, key=repr), sorted(b, key=repr)
+    for i, (x, y) in enumerate(zip(sa, sb)):
+        _diff_value(route, f"{path}[{i}]", x, y, findings)
+
+
+def diff_scenario(route_bodies_py: dict[str, dict], route_bodies_cpp: dict[str, dict],
+                  scenario: str) -> list[dict]:
+    """Structured diff of one scenario's captured route bodies."""
+    findings: list[dict] = []
+    for slug, _path in ROUTES:
+        pi, ci = route_bodies_py.get(slug), route_bodies_cpp.get(slug)
+        if pi is None or ci is None:
+            findings.append({"route": slug, "path": "-", "kind": "missing-capture",
+                             "py": bool(pi), "cpp": bool(ci),
+                             "detail": f"py captured={pi is not None} cpp captured={ci is not None}"})
+            continue
+        if pi["status"] != ci["status"]:
+            findings.append({"route": slug, "path": "-", "kind": "status",
+                             "py": pi["status"], "cpp": ci["status"],
+                             "detail": f"py={pi['status']} cpp={ci['status']}"})
+        _diff_value(slug, slug, pi.get("json"), ci.get("json"), findings)
+    for finding in findings:
+        finding["scenario"] = scenario
+    return findings
+
+
+def load_allowlist(path: Path) -> list[dict]:
+    """Load the known-difference registry.  A missing file yields an empty list."""
+    if not path.is_file():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    entries = data.get("entries", []) if isinstance(data, dict) else []
+    return [dict(entry) for entry in entries]
+
+
+def _entry_matches(entry: dict, route: str, path: str, kind: str) -> bool:
+    routes = entry.get("route")
+    if routes:
+        allowed = routes if isinstance(routes, list) else [routes]
+        if route not in allowed:
+            return False
+    if entry.get("kind") and entry["kind"] != kind:
+        return False
+    pattern = entry.get("path")
+    if pattern:
+        # Findings carry the route slug as a leading path segment; match the
+        # remainder, falling back to the full path so registry suffixes work
+        # whether or not the route segment was already stripped.
+        rel = path[len(route) + 1:] if path.startswith(route + ".") else path
+        if not (fnmatch.fnmatch(rel, pattern) or fnmatch.fnmatch(path, pattern)):
+            return False
+    return True
+
+
+def apply_allowlist(findings: list[dict], entries: list[dict], strict: bool) -> list[dict]:
+    """Tag each finding as exempt or not; ``strict`` disables the allowlist."""
+    for finding in findings:
+        finding["exempt"] = False
+        finding["reason"] = None
+        finding["security"] = False
+        if strict:
+            continue
+        for entry in entries:
+            if _entry_matches(entry, finding["route"], finding["path"], finding["kind"]):
+                finding["exempt"] = True
+                finding["reason"] = entry.get("reason")
+                finding["security"] = bool(entry.get("security", False))
+                finding["ref"] = entry.get("ref")
+                break
+    return findings
+
+
 def normalize_body(raw: bytes) -> bytes:
     """Replace the baked package version with a placeholder (textual replace)."""
     text = raw.decode("utf-8")
@@ -544,12 +927,74 @@ def check_mode(exe: Path, fixtures_dir: Path) -> int:
     return 0 if failures == 0 else 1
 
 
+def parity_mode(exe: Path, python_cmd: list[str], allowlist_path: Path,
+                report_path: Path | None, strict: bool) -> int:
+    scenarios = build_scenarios()
+    all_findings: list[dict] = []
+    captures: dict[str, dict] = {}
+    try:
+        for scenario in scenarios:
+            cpp = capture_scenario(exe, scenario)
+            for item in cpp.values():
+                if isinstance(item, dict) and "json" not in item:
+                    item["json"] = _safe_json(item["body"])
+            py = capture_python(scenario, python_cmd)
+            captures[scenario["name"]] = {"cpp": cpp, "py": py}
+            all_findings.extend(diff_scenario(py, cpp, scenario["name"]))
+    except RuntimeError as exc:
+        print(f"[FAIL] parity capture failed: {exc}", file=sys.stderr)
+        return 2
+
+    entries = load_allowlist(allowlist_path)
+    apply_allowlist(all_findings, entries, strict)
+    red = [f for f in all_findings if not f["exempt"]]
+    exempt = [f for f in all_findings if f["exempt"]]
+    security = [f for f in exempt if f["security"]]
+
+    print(f"parity: {len(all_findings)} finding(s), {len(red)} unexempted, "
+          f"{len(exempt)} allowlist-exempt ({len(security)} security follow-up)")
+    if exempt:
+        print("--- allowlist exemptions ---")
+        for f in exempt:
+            tag = " [SECURITY]" if f["security"] else ""
+            print(f"  {f['scenario']}/{f['route']} {f['path']} {f['kind']}{tag} "
+                  f"({f.get('reason') or '-'}, ref={f.get('ref') or '-'})")
+    if red:
+        print("--- unexempted differences ---")
+        for f in red:
+            print(f"  {f['scenario']}/{f['route']} {f['path']} {f['kind']}: {f['detail']}")
+
+    report = {
+        "strict": strict,
+        "allowlist": str(allowlist_path),
+        "summary": {"total": len(all_findings), "unexempted": len(red),
+                    "exempt": len(exempt), "security": len(security)},
+        "findings": all_findings,
+    }
+    if report_path is not None:
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                               encoding="utf-8")
+    if red:
+        print(f"parity: {len(red)} unexempted difference(s) reported red", file=sys.stderr)
+        return 1
+    print("parity: all differences covered by allowlist")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--exe", required=True, help="path to the built auto-qb executable")
-    parser.add_argument("--mode", choices=("capture", "check"), default="check")
+    parser.add_argument("--mode", choices=("capture", "check", "parity"), default="check")
     parser.add_argument("--fixtures-dir", default=str(DEFAULT_FIXTURES))
+    parser.add_argument("--python", help="Python interpreter for the product side "
+                                        "(default: sys.executable, then repo .venv)")
+    parser.add_argument("--allowlist", default=str(DEFAULT_ALLOWLIST),
+                        help="known-difference registry JSON")
+    parser.add_argument("--report", help="write the parity diff report JSON here")
+    parser.add_argument("--strict", action="store_true",
+                        help="do not exempt anything via the allowlist")
     args = parser.parse_args(argv)
     exe = Path(args.exe).resolve()
     if not exe.is_file():
@@ -558,6 +1003,14 @@ def main(argv: list[str] | None = None) -> int:
     fixtures_dir = Path(args.fixtures_dir).resolve()
     if args.mode == "capture":
         return capture_mode(exe, fixtures_dir)
+    if args.mode == "parity":
+        python_cmd = resolve_python_cmd(args.python)
+        if not Path(python_cmd[0]).is_file():
+            print(f"[FAIL] python interpreter not found: {python_cmd[0]}", file=sys.stderr)
+            return 2
+        allowlist_path = Path(args.allowlist).resolve()
+        report_path = Path(args.report).resolve() if args.report else None
+        return parity_mode(exe, python_cmd, allowlist_path, report_path, args.strict)
     return check_mode(exe, fixtures_dir)
 
 

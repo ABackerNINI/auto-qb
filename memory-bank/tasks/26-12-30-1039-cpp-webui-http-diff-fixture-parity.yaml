@@ -10,6 +10,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-30 10:39
-events: []
+events:
+- time: 2026-12-30 15:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S1 实现+评审闭环：webui_snapshot_fixtures.py 新增 --mode parity（Python/C++ 双端并排采集、结构化 diff 引擎、allowlist/--strict/--report/退出码），FakeQb 补齐 Python 启动端点与兼容字段，新增 allowlist 与 19 条离线单测，重采 speed_mode 夹具，ACCEPTANCE §3.2 回写；cpp.verify 七步全绿、test.full 全通过、--mode check 0 failure
 hold: ''
-checksum: 2bc23122c2777c2aab6a56051574fbf25e5338d9f482aeec5dec1828a7dc72d4
+checksum: eaeef9d3654e482d91f05a0e4e07a6e218e45b2fc88123fe3f5ae5e46c161766
