@@ -1,0 +1,15 @@
+key: webui-parity-b5-multiple-at-userinfo-residual
+topic: webui-parity-b5-multiple-at-userinfo-residual
+plan: ''
+issues:
+- memory-bank/issues/26-12-31-0446-bug-webui-parity-b5-multiple-at-userinfo-residual.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-31 04:46
+events: []
+hold: ''
+checksum: f39f743994def821aa508f99845374cdd4252fe74c10f7e94783573f2928e189

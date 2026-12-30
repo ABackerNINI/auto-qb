@@ -3,13 +3,23 @@ topic: webui-parity-b5-unmasked-row-fields
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1606-bug-webui-parity-b5-unmasked-row-fields.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 16:06
-events: []
+  state: done
+  evidence: Python state 与 search 响应边界写时复制脱敏 对齐 C++ 掩码口径 入库 mask_tracker_url 去编码 userinfo 并保留占位 allowlist 移除 4 条 B5 security 豁免 parity 0 security follow-up test.full 全绿(见 kb.baseline) 评审 0 blocker 修 13 入池 2 跨端口径入池 issue 26-12-31-0446
+  updated: 2026-12-31 04:58
+events:
+- time: 2026-12-31 04:58
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 04:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: B5 行载荷脱敏落地并复验 parity security 归零 评审修 13 入池 2
 hold: ''
-checksum: 81ed719f32e373c568991025fb60dc10c1e8a2aed36c75138a69cceb80c5772f
+checksum: eab4b0309cb29427acbf5a7ba7f3010ce5b73178784604902042a517503eed15

@@ -152,7 +152,8 @@ def _split_url(url) -> Optional[Tuple[str, str, str, str]]:
     sanitize / mask 两个脱敏函数共用的分解口径(issue 26-10-11-0352-refactor-infra-url-decompose-dup)
     —— 两者本就要求"同函数即比对一致", 口径分散两份必漂移:
     - 非字符串 / 空 / 无法解析 -> None(调用方各自落地 SANITIZE_FALLBACK, 绝不抛异常);
-    - netloc 去 userinfo(`@` 之后), scheme 与 netloc 一律小写;
+    - netloc 去 userinfo(`@` 之后; 无字面 `@` 时亦去 `%40` 编码 userinfo),
+      scheme 与 netloc 一律小写;
     - 缺 scheme 时 urlparse 把 host 落进 path 首段, 取首段兜底为 netloc, 首段已消费
       不再进 path(分隔符 "/" 由 rest 补回, 与 mask 的 path 语义对齐);
     - 兜底后仍取不出 host -> None。
@@ -166,11 +167,19 @@ def _split_url(url) -> Optional[Tuple[str, str, str, str]]:
         parts = urlparse(raw)
     except Exception:
         return None
-    netloc = (parts.netloc or "").rsplit("@", 1)[-1]
+    authority = parts.netloc or ""
+    # 编码 userinfo(authority 含 %40 且无字面 @)同样属于凭据, 不能留原文;
+    # 取末个 %40 之后作 host, 与字面 @ 的 rsplit 口径对齐(issue 26-12-30-1606 评审 F1)
+    if "@" not in authority and "%40" in authority.lower():
+        authority = authority.rsplit("%40", 1)[-1]
+    netloc = authority.rsplit("@", 1)[-1]
     path = parts.path or ""
     if not netloc and path:
         first, _, rest = path.partition("/")
-        netloc = first.rsplit("@", 1)[-1].split("?")[0]
+        first = first.rsplit("@", 1)[-1]
+        if "%40" in first.lower():
+            first = first.rsplit("%40", 1)[-1]
+        netloc = first.split("?")[0]
         # 首段已被当作 host 消费掉, 不再重复进 path; 分隔符 "/" 由 rest 补回
         path = f"/{rest}" if rest else ""
     if not netloc:
@@ -224,7 +233,9 @@ def mask_tracker_url(url) -> str:
       两侧同函数 => 比对一致; 多条不可解析 => 命中多条 => error 不猜)。
     - R3/R4 分解口径与 sanitize 共用 `_split_url` 单点(issue 26-10-11-0352-refactor-infra-url-decompose-dup):
       scheme 保留并小写; 缺 scheme 时从 path 首段兜底取 host(首段已消费, 不再进 path);
-      netloc 去 userinfo(@ 之后), host 小写, 端口保留。
+      netloc 去 userinfo(@ 之后, 无字面 @ 时亦去 %40 编码段), host 小写, 端口保留;
+      原始 URL 带 userinfo 时以 `***@` 占位保留其存在性(issue 26-12-30-1606 /
+      parity B5, 对齐 C++ 掩码口径, 不泄露任何凭据字节; 占位本身对已掩 URL 幂等)。
     - R5 path 保留; 末段 >=16 位高熵(可能藏 path 凭据)整段替换为 hash16, 其余原样; fragment 丢弃。
     - R6 query 按 & 拆段, 有 = 的段改写为 名=hash16(原值)——值取原文子串, 不做百分号解码;
       裸名参数原样; 段序不变。铁律: **不按参数名挑**, 所有值一律 hash(同 sanitize 的动机:
@@ -252,7 +263,18 @@ def mask_tracker_url(url) -> str:
             name, eq, value = seg.partition("=")
             segments.append(f"{name}={_hash16(value)}" if eq else seg)
         query = "&".join(segments)
-    host_part = f"{scheme}://{netloc}" if scheme else netloc
+    # 原始 URL 有 userinfo(字面 @ 或 %40 编码)时保留 "***@" 占位(C++
+    # state_redaction / mask_search_url 同口径), 凭据原文一律不落盘; 对已掩 URL
+    # 再 mask 仍得 "***@" (幂等)。
+    userinfo_prefix = ""
+    if scheme:
+        try:
+            authority = urlparse(url.strip()).netloc.lower()
+            if "@" in authority or "%40" in authority:
+                userinfo_prefix = "***@"
+        except Exception:  # noqa: BLE001 - 与 R2 一致: 解析异常绝不抛
+            userinfo_prefix = ""
+    host_part = f"{scheme}://{userinfo_prefix}{netloc}" if scheme else netloc
     return host_part + path + (f"?{query}" if query else "")
 
 

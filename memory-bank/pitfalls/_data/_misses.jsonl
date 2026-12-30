@@ -126,3 +126,5 @@
 {"query": "Vue DOM flush $refs nextTick 建图宿主", "class": "testing", "time": "2026-12-30T15:14:32+08:00"}
 {"query": "nextTick refs 宿主 未挂载", "class": "web-ui", "time": "2026-12-30T15:14:33+08:00"}
 {"query": "Vue 异步 渲染 时序", "class": "web-ui", "time": "2026-12-30T15:14:36+08:00"}
+{"query": "掩码 脱敏 tracker comment created_by", "class": "web-ui", "time": "2026-12-31T04:03:52+08:00"}
+{"query": "PermissionError WinError 32 auto-qb.log", "class": "testing", "time": "2026-12-31T04:05:10+08:00"}

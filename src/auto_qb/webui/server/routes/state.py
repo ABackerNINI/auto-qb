@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from ...runtime import public_traffic_view
 from ..common import app_version as _app_version
+from ...redaction import redact_search_payload, redact_state_payload
 from ..traffic_qb import QbTrafficChartApi as _QbTrafficChartApi
 
 from fastapi import APIRouter
@@ -144,9 +145,9 @@ def build_router(ctx: WebContext) -> APIRouter:
                     denied = True
             return allowed and not denied
 
-        # 先让 JSONResponse 按原来的口径序列化一次, 再在成品字节上压缩 —— 不退回
-        # jsonable_encoder; 解压后的字节与今天直出的响应逐字一致。
-        response = JSONResponse(content=payload)
+        # 响应边界脱敏(issue 26-12-30-1606 / parity B5): 对齐 C++ state_redaction.hpp
+        # 的掩码口径, 只产生写时复制副本, 不改 group_state 引用的内部缓存视图。
+        response = JSONResponse(content=redact_state_payload(payload))
         response.headers["Vary"] = "Accept-Encoding"
         raw = response.body
         if len(raw) >= 1024 and _accepts_gzip(request.headers.get("accept-encoding", "")):
@@ -166,7 +167,9 @@ def build_router(ctx: WebContext) -> APIRouter:
     def api_search(q: str = ""):
         """按种子名/文件列表搜索种子(主循环构建的缓存索引, Web 线程只读; 索引脏时投递构建命令)"""
         manager.web.touch()
-        return JSONResponse(content=manager.search_torrents(q))
+        # 响应边界脱敏(issue 26-12-30-1606 / parity B5): 对齐 C++ mask_search_credentials
+        # (url_credential_redaction.hpp), 搜索匹配读 store 原值, 只掩码回传行。
+        return JSONResponse(content=redact_search_payload(manager.search_torrents(q)))
 
     @router.get("/api/stats")
     def api_stats():

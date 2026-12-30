@@ -27,42 +27,6 @@
       "ref": "issue 1039; ACCEPTANCE §3.2; memory-bank/issues/26-12-30-1949-bug-webui-categories-raw-savepath-field.html"
     },
     {
-      "id": "B5",
-      "route": ["state_all", "state_view_group", "state_view_torrent", "state_view_show"],
-      "kind": "value",
-      "path": "torrents*.tracker",
-      "reason": "SECURITY: 行内 tracker 明文保留 query passkey/keep; C++ 三处掩码 ***。脱敏口径安全优先跟进, 不在工具里静默吞掉。",
-      "ref": "issue 1039; ACCEPTANCE §3.2",
-      "security": true
-    },
-    {
-      "id": "B5",
-      "route": ["state_all", "state_view_group", "state_view_torrent", "state_view_show"],
-      "kind": "value",
-      "path": "torrents*.comment",
-      "reason": "SECURITY: comment 整段明文(含凭据/口令片段); C++ 掩码 ***。脱敏口径安全优先跟进, 不在工具里静默吞掉。",
-      "ref": "issue 1039; ACCEPTANCE §3.2",
-      "security": true
-    },
-    {
-      "id": "B5",
-      "route": ["state_all", "state_view_group", "state_view_torrent", "state_view_show"],
-      "kind": "value",
-      "path": "torrents*.created_by",
-      "reason": "SECURITY: created_by 磁链 xt/custom/tr 明文; C++ 掩码 ***。脱敏口径安全优先跟进, 不在工具里静默吞掉。",
-      "ref": "issue 1039; ACCEPTANCE §3.2",
-      "security": true
-    },
-    {
-      "id": "B5",
-      "route": ["search_q_seed", "search_q_movie_limit2"],
-      "kind": "value",
-      "path": "results*.tracker",
-      "reason": "SECURITY: 搜索行 tracker 明文保留 query passkey/keep; C++ 掩码 ***。脱敏口径安全优先跟进, 不在工具里静默吞掉。",
-      "ref": "issue 1039; ACCEPTANCE §3.2",
-      "security": true
-    },
-    {
       "id": "B6",
       "route": ["state_all", "state_view_group", "state_view_torrent", "state_view_show"],
       "kind": "value",

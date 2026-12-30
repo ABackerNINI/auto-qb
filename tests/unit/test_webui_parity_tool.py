@@ -311,6 +311,10 @@ def test_load_allowlist_file():
         assert entry.get("path"), entry
         assert entry.get("reason"), entry
         assert entry.get("ref"), entry
-    # B5 安全跟进项必须显式标 security, 不得静默吞掉
+    # B5 脱敏差异已修(issue 26-12-30-1606), allowlist 不应再留 security 豁免或 B5 条目
     security = [e for e in entries if e.get("security")]
-    assert security, "B5 脱敏差异应登记为 security 项"
+    assert not security, "B5 已修, 不应再豁免任何 security 差异"
+    b5 = [e for e in entries if e.get("id") == "B5"]
+    assert not b5, "B5 已修, 不应再登记 B5 差异"
+    b5_paths = {"torrents*.tracker", "torrents*.comment", "torrents*.created_by", "results*.tracker"}
+    assert not (b5_paths & {e.get("path") for e in entries}), "B5 路径不得去标记重登记"

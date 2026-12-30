@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1606-webui-parity-b5-unmasked-row-fields.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="Python WebUI /api/state 与 /api/search 行载荷未掩码 tracker/comment/created_by（B5 安全优先）">
 <meta name="issue-summary" content="issue 1039 parity 实测 B5 共 18 条 security 差异：Python 行载荷保留 tracker passkey/comment/created_by 明文，C++ 已掩码 ***；安全优先跟进项">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1606-bug-webui-parity-b5-unmasked-row-fields</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 16:06</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -150,11 +150,13 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 16:06 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>待认领后按上述锚点复验，并补一行「复验：时间 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-31 04:58 已消失 —— <code>webui_snapshot_fixtures.py --mode parity</code> 报 0 security follow-up，allowlist 中 4 条 B5 security 豁免已移除，无 B5 相关差异重现。</p>
   <h3>修复后补充</h3>
-  <p>待修复后回填实际修法、验证方式与测试结果。</p>
+  <p>实际修法：新增 <code>src/auto_qb/webui/redaction.py</code>，在 <code>/api/state</code> 与 <code>/api/search</code> 响应装配边界做写时复制脱敏（state 对齐 <code>state_redaction.hpp</code>、search 对齐 <code>url_credential_redaction.hpp</code> / <code>mask_search_credentials</code>），不触碰内部视图缓存与增量时间线；<code>mask_tracker_url</code> 增加 <code>***@</code> 占位并去除 <code>%40</code> 编码 userinfo，<code>/api/search</code> 数组字符串继承父键脱敏。</p>
+  <p>验证方式：<code>commands run test.full</code> 全绿（见 kb.baseline）；<code>webui_snapshot_fixtures.py --mode parity</code> B5 security 归零；分批评审 0 blocker（修 13 / 入池 2）。跨端 authority userinfo 口径待统一项另入池 <code>memory-bank/issues/26-12-31-0446-bug-webui-parity-b5-multiple-at-userinfo-residual.html</code>。</p>
 </section>
 
 <footer>

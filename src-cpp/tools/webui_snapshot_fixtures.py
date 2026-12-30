@@ -599,8 +599,13 @@ def capture_python(scenario: dict, python_cmd: list[str], timeout: float = 60.0)
                 )
             if scenario.get("delta"):
                 # Wait until the second maindata patch is visible in the full view.
-                want = scenario["delta"]["torrents"]["seed-01"]["comment"]
+                # 响应边界脱敏(issue 26-12-30-1606 / parity B5)后 comment 明文不再
+                # 出现在 /api/state 中: 直接等待 C++ 侧同口径掩码值, 既确认增量已落盘
+                # 又守住掩码正确性, 不依赖 rid 推进时机(Python rid 为毫秒时间戳)。
+                want = "https://***@delta.example/announce?passkey=***"
                 delta_deadline = time.monotonic() + 30
+                delta_ready = False
+                last_comment = ""
                 while time.monotonic() < delta_deadline:
                     _, _, body = http_get(base + "/api/state?rid=0", timeout=5, token=token)
                     try:
@@ -609,13 +614,19 @@ def capture_python(scenario: dict, python_cmd: list[str], timeout: float = 60.0)
                         data = {}
                     torrents = data.get("torrents") or []
                     for row in torrents:
-                        if isinstance(row, dict) and row.get("hash") == "seed-01" \
-                                and row.get("comment") == want:
-                            break
-                    else:
-                        time.sleep(0.05)
-                        continue
-                    break
+                        if isinstance(row, dict) and row.get("hash") == "seed-01":
+                            last_comment = row.get("comment") or ""
+                            if last_comment == want:
+                                delta_ready = True
+                                break
+                    if delta_ready:
+                        break
+                    time.sleep(0.05)
+                if not delta_ready:
+                    raise RuntimeError(
+                        f"python scenario {scenario['name']} delta not ready: "
+                        f"comment={last_comment!r} want={want!r}"
+                    )
             _, _, all_body = http_get(base + "/api/state?rid=0", timeout=20, token=token)
             current_rid = json.loads(all_body).get("rid", 1)
             for slug, path in ROUTES:

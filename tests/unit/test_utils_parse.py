@@ -664,12 +664,34 @@ def test_mask_tracker_url_unparseable():
 
 
 def test_mask_tracker_url_structure():
-    """mask_tracker_url R3/R4: scheme 保留并小写 / userinfo 去除 / host 小写 / 端口保留 / 缺 scheme 兜底"""
-    from auto_qb.infra.utils import mask_tracker_url
+    """mask_tracker_url R3/R4: scheme 保留并小写 / userinfo 以 ***@ 占位 / host 小写 / 端口保留 / 缺 scheme 兜底"""
+    from auto_qb.infra.utils import SANITIZE_FALLBACK, mask_tracker_url, sanitize_tracker_url
 
-    # userinfo 去(@ 之后), host 小写, 端口保留, scheme 小写
-    assert mask_tracker_url("HTTP://User:Sec@PT.Example.COM:8443/announce?passkey=abc") == \
-        "http://pt.example.com:8443/announce?passkey=" + _mask_h16("abc")
+    # userinfo 以 ***@ 占位(issue 26-12-30-1606 / parity B5, 对齐 C++ 口径),
+    # host 小写, 端口保留, scheme 小写; 占位本身对已掩 URL 幂等
+    raw_with_userinfo = "HTTP://User:Sec@PT.Example.COM:8443/announce?passkey=abc"
+    masked_with_userinfo = "http://***@pt.example.com:8443/announce?passkey=" + _mask_h16("abc")
+    assert mask_tracker_url(raw_with_userinfo) == masked_with_userinfo
+    # userinfo 占位幂等; query 值按 R6 再 hash 一次(host/占位逐字节不变)
+    assert mask_tracker_url(masked_with_userinfo
+                           ) == ("http://***@pt.example.com:8443/announce?passkey=" + _mask_h16(_mask_h16("abc")))
+    # %40 编码 userinfo 同样不落盘明文, 且 host 保留供站点匹配
+    encoded_userinfo = "https://u%3Ap%40pt.example.com/announce?passkey=abc"
+    expected_encoded = "https://***@pt.example.com/announce?passkey=" + _mask_h16("abc")
+    assert mask_tracker_url(encoded_userinfo) == expected_encoded
+    assert "u%3ap%40" not in mask_tracker_url(encoded_userinfo)
+    assert sanitize_tracker_url(encoded_userinfo) == "https://pt.example.com"
+    assert mask_tracker_url("u%3Ap%40pt.example.com/announce?passkey=abc"
+                           ) == ("pt.example.com/announce?passkey=" + _mask_h16("abc"))
+    # 字面 @ 与 %40 混合 / 多个 %40: _split_url 与 mask_tracker_url 两套判据同口径
+    mixed = "https://user:p%40ss@PT.Example.COM/announce?passkey=abc"
+    assert mask_tracker_url(mixed) == "https://***@pt.example.com/announce?passkey=" + _mask_h16("abc")
+    assert sanitize_tracker_url(mixed) == "https://pt.example.com"
+    multi_encoded = "https://u%3Ap%40x%40PT.Example.COM/announce?passkey=abc"
+    assert mask_tracker_url(multi_encoded) == ("https://***@pt.example.com/announce?passkey=" + _mask_h16("abc"))
+    assert sanitize_tracker_url(multi_encoded) == "https://pt.example.com"
+    with mock.patch("auto_qb.infra.utils.urlparse", side_effect=ValueError("boom")):
+        assert mask_tracker_url(encoded_userinfo) == SANITIZE_FALLBACK
     # 缺 scheme: host 从 path 首段兜底(镜像 sanitize), 且首段不再重复进 path
     assert mask_tracker_url("pt.example.com/announce?passkey=abc") == \
         "pt.example.com/announce?passkey=" + _mask_h16("abc")
