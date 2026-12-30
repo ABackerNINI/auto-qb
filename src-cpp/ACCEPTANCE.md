@@ -110,15 +110,36 @@
 - 偏离记录（D20）：性能计划要求批次 2 后、批次 4 后、批次 7 终测三次真机复测；复测二（批次 4 后）未单独执行，批次 4（C2 批量写）、5（状态瘦身）、6（simdjson 解析）的效果由本次终测一并覆盖，未拆出各批独立贡献。
 - 仍未闭合：`state_protocol.cpp` 的 `parse_int64` 丢符号位（`rid=-1` 被当作 `rid=1`）未修、待裁决；`tests/real` 真机冒烟（缺 C++ 二进制接线）与真机 Golden 全量差分仍未做；webui-parity 写路由/数据缺口仍在（见 §3）。本次仅为 5000 种子性能项终测，部分性能项未达标且上述阻塞未闭合，`acceptance` 与 `rollout` 仍为 blocked，不构成整体验收通过。
 
-## 3. webui-parity 未完成范围
+## 3. webui-parity 路由表面核验（S9，2026-12-30，HEAD `867da0d69`）
 
-当前已实现并测试只读/配置/状态/errlog/traffic/transfer 只读子集；以下 Python 路由仍未原生实现（括号内多为该文件未实现路由总数；已接的写路由统一返回显式 501 `write_route_not_implemented`，不伪造成功）：
+金清单为 `tests/unit/test_web_route_manifest.py` 的 `_GOLDEN_ROUTES`（98 条 method+path）。S9 逐条核对 C++ 注册面：原生 `module.cpp` 路由 32 条、命令分发器（`apps/auto_qb/web_routes*.cpp`）扩展路由 65 条、静态 SPA 兜底 1 条；**无遗漏路由**，未知 API 路径回 JSON 404、方法不匹配回 405 + `Allow`，未见 404/405 遮蔽。此前 S1 阶段的 501 占位桩（`write_route_not_implemented`）已由 S3–S8b 的处理器接出，不再作为未实现路由的回退。
 
-- `backup.py`（2）、`fs.py`（4 条路由，其中写路由 2）、`groups` 写（4）及完整聚合/指纹、`hr.py`（5）、`keys.py`（2）、`relocate_chain.py`（3）、`sites.py`（1 条，GET）、`torrent_cmds.py`（25）、`torrent_detail.py`（17 条路由，其中写路由 8）
-- `traffic_monitor` 写路由 6 个（另有 GET status 1 个，合计 7 条路由）与 SSE（1）、transfer `run/test` 写（校验后 501）
-- 数据缺口：搜索生产文件索引、qB server_state/实时上传速度、备用限速 alt 字段、分类实时拉取、HR 自动标签配置字段等
+### 3.1 显式诚实降级项（本构建桥/模块未装配，按契约回 501/502/409，不伪造成功）
 
-上述缺口使 `webui-parity` 保持 blocked，并与 §2 的 5000 种子性能未达门槛共同阻塞 `acceptance`、`rollout`；`rollout` 的 GitHub Release 双包（Python 包 + C++ zip）、第三方许可清单与 Python 退场窗口尚未执行。
+| 路由 | 状态码 / 错误码 | 理由 |
+|---|---|---|
+| `POST /api/open-path` | 501 `open_path_unsupported` | 平台 shell 打开宿主不可用（容器/无头环境） |
+| `PUT /api/traffic/monitor/config` | 501 `traffic_monitor_tool_unavailable` | 外部 gtm 工具桥 `tool_call` 为空 |
+| `POST /api/traffic/monitor/autostart`、`/shutdown`、`/collector`、`/import` | 501 `traffic_monitor_tool_unavailable` | 外部 gtm 工具桥 `tool_call` 为空 |
+| `POST /api/traffic/monitor/claim` | 502 `claim_launcher_missing` | 监控启动器未装配 |
+| `POST /api/traffic/monitor/relaunch` | 409 `relaunch_conflict` | 未装配路径，冲突守卫先行 |
+
+**transfer 两条路由已装配（非未装配降级）**：生产组合根 `app.cpp:1853` 无条件构造 `TransferModule`，适配器工厂按目标类型选 `QbTransferTargetAdapter`（真实 qB `add_torrent_file`，`app.cpp:468-533`）或 `UnsupportedTransferTargetAdapter`（`type=tr`），`app.cpp:2093` 注入 `deps.transfer`。`POST /api/transfer/run`、`/api/transfer/test` 在生产根走真实链路：目标不存在/未启用/探测失败回 400 `transfer_target_unavailable`，批次执行失败回 502 `transfer_batch_failed`；501 `transfer_unavailable` 仅在 `deps.transfer` 为空时触发（`web_routes_transfer.cpp:127-128`，仅测试置空依赖路径，见 `test_web_routes_transfer.cpp:440-447`），生产根不触发。
+
+条件性 501（仅对应动作或整组迁移启用时触发，执行器未接线）：
+
+- 批量 `recheck` / `skip-check`：`bulk_recheck_unwired` / `bulk_skip_check_unwired`
+- 批量 relocate 执行：`relocate_execution_unwired`
+- 单种子 `skip-check`：`skip_check_execution_unwired`（ops OpsPort 未装配）
+- relocate 链 `precheck` / `precheck-add` / `cancel` / `history/clear`：`relocate_precheck_unwired` / `relocate_precheck_add_unwired` / `relocate_cancel_unwired` / `relocate_clear_history_unwired`
+
+### 3.2 残留缺口（非路由缺失）
+
+- 数据缺口：搜索生产文件索引、qB `server_state`/实时上传速度、备用限速 alt 字段、分类实时拉取、HR 自动标签配置字段等；`/api/state` 列表行尚未带 Python 视图的站点/HR/分组/relocate 富化层。
+- 差分夹具：无 Python↔C++ 并排 HTTP 采集差分夹具；现有自动化 = `webui_snapshot_fixtures`（C++ 冻结体 34 捕获、0 失败）+ `golden_replay`（33 个黄金文件离线校验绿）。
+- 前端 e2e：现有 `tests/e2e/` 桩服务起的是 Python 产品（`ui_harness.py` + FakeClient），未接 C++ 后端；浏览器主流程冒烟见 §4 后续项。
+
+上述缺口使 `webui-parity` 仍不能计为整体通过，并与 §2 的 5000 种子性能未达门槛共同阻塞 `acceptance`、`rollout`；`rollout` 的 GitHub Release 双包（Python 包 + C++ zip）、第三方许可清单与 Python 退场窗口尚未执行。
 
 ## 4. 后续项
 
@@ -130,6 +151,6 @@
    - 未达标项（截至批次 7 终测，2026-12-28）：包络吞吐 124.52 < 200 任务/s FAIL；默认配置 10.23 任务/s 超 10 标称上限 FAIL（下界 ≥3.58 PASS）；10 种子空闲 RSS 15.37 MiB > 15 MiB FAIL；tick 漂移 max 2018.24 ms > 1000 ms FAIL。5000 种子 RSS 中位 27.89 MiB、`/api/state` p95 88.53 ms、稳态 CPU 0.52% 达门槛。复测二（批次 4 后）未单独执行，批次 4/5/6 效果由本次终测一并覆盖（见 §2.2 偏离记录）。
    - 计划外缺陷待裁决：`state_protocol.cpp` 的 `parse_int64` 丢符号位导致 `rid=-1` 被当作 `rid=1`（revision==1 时返回 `updated:false` 小响应）；未修，是否入池/修复待用户决定。
 2. 补跑 `tests/real` 真机冒烟（需先补 C++ 二进制接线）、黄金夹具真机全量差分；真机稳态 tick 漂移已在批次 7 终测测到（max 2018.24 ms，FAIL，见 §2.2），后续需定位主 tick 延迟与规则泵占用再复测；56589 在 2026-12-25 实测与 2026-12-27 批次 0 复测时均未启动（两次都用 56590），2026-12-27 复测一时两个实例均在监听（复测一用 56590）。在线 HTTP-only 构建打包需显式 `--allow-insecure-http` 或启用 `https` feature 提供 HTTPS。
-3. 按可测闭环继续补齐 webui 写路由与数据缺口，逐批评审；不得将 501 桩计为完成。
+3. 路由表面已按金清单接出（见 §3）；后续按可测闭环补齐 §3.2 数据缺口、未装配桥接模块（外部 gtm 工具桥 / relocate 执行体）与 Python↔C++ 并排 HTTP 差分夹具，逐批评审；不得将诚实降级的 501/502/409 计为完成。
 4. 真实 qB 验收通过后再制作 C++ release zip、更新 Release 说明并启动 Python 退场周期。
 5. 上批评审新入池 4 条 minor（错误环 Unicode 空白集合、畸形 UTF-8 边界测试、transfer/traffic 异常降级测试、transfer 持久化 state 合并测试）待后续补齐；接缝终审 1 条重复错误环写入也待补。
