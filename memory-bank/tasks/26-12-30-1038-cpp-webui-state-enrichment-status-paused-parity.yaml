@@ -3,13 +3,25 @@ topic: cpp-webui-state-enrichment-status-paused-parity
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1038-bug-cpp-webui-state-enrichment-status-paused-parity.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 10:38
+  state: done
+  evidence: cpp.verify 七步全绿（ctest 全过，golden 校验通过），kb.check 通过
+  updated: 2026-12-30 13:34
+- id: p1-data-status
+  state: done
+  evidence: P1 已提交 5a668ff3：qB 同步 18 字段、paused 布尔化、totals 求和、单测与夹具重采，cpp.verify 全绿
+  updated: 2026-12-30 13:34
+- id: p2-state-enrichment
+  state: done
+  evidence: P2 已提交 a241dde1：/api/state 行投影对齐 Python 视图、groups/singles/occ_key、顶层键清理、writer 等价与测试夹具，cpp.verify 全绿
+  updated: 2026-12-30 13:34
+- id: p3-acceptance
+  state: done
+  evidence: ACCEPTANCE §3.2 与 issue 修复后补充已回写，残留缺口逐项记录，kb.check 通过
+  updated: 2026-12-30 13:34
 events:
 - time: 2026-12-30 11:53
   command: kb.wrap
@@ -21,5 +33,30 @@ events:
   step: ''
   from: ''
   to: P2 实施+评审闭环：/api/state 行投影对齐 Python 视图（member/seed 两套行、dlspeed/upspeed、round/分钟量子化、kind/error_reason/site/no_site_conf、tags 排序），/api/state 顶层键清理与 server/totals 归位 status，快照派生 GroupKey 分组行/singles/occ_key，direct writer 与 DOM 等价、qb_client present_fields 类型闸门；补多成员分组、kind/error_reason 表驱动与取整单测，重采快照夹具，cpp.verify 7 步全绿 ctest 51/51；HR/健康消息/relocate/site_provisional/shows 按默认值留残留
+- time: 2026-12-30 13:34
+  command: kb.step
+  step: p1-data-status
+  from: open
+  to: done
+- time: 2026-12-30 13:34
+  command: kb.step
+  step: p2-state-enrichment
+  from: open
+  to: done
+- time: 2026-12-30 13:34
+  command: kb.step
+  step: p3-acceptance
+  from: open
+  to: done
+- time: 2026-12-30 13:34
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-30 13:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P3 验收收口：ACCEPTANCE §3.2 更新 /api/state 行载荷与 paused/totals 对齐结论及残留缺口清单，issue 1038 翻 Done 并补复验/修复后补充，task 步骤全部 done；cpp.verify 全绿、test.full 全通过、kb.check 通过；准备本地 rebase 到 develop（不推送）
 hold: ''
-checksum: c8abdb3bd317c6060b3f40ce765092d3517191e5865f5877eb0063ca9799964d
+checksum: c5f4d4d620dfe2f31fd6829a4487e2813e352143a698f192a2f170d99b7d67a1

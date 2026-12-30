@@ -135,7 +135,7 @@
 
 ### 3.2 残留缺口（非路由缺失）
 
-- 数据缺口：搜索生产文件索引、qB `server_state`/实时上传速度、备用限速 alt 字段、分类实时拉取、HR 自动标签配置字段等；`/api/state` 列表行尚未带 Python 视图的站点/HR/分组/relocate 富化层。
+- 数据缺口：搜索生产文件索引、qB `server_state`/实时上传速度、备用限速 alt 字段、分类实时拉取、HR 自动标签配置字段等；`/api/state` 列表行已按 issue 1038 补齐 Python 视图行载荷（`dlspeed`/`upspeed`、`infohash_v1`/`infohash_v2`、新 sync 字段、`kind`/`error_reason`/`site`/`site_alert`/`occ_key`、分组聚合 `groups` 与 `singles`，以及顶层键与 `status` 归位），`/api/status` 的 `paused` 已对齐为全局暂停开关布尔、`totals` 为全量速度求和；仍余缺口：HR 21 字段（缺 `tracker.hr` 配置映射、站点级 HR 判定/排除表/模板，按空默认输出）、tracker 健康消息分支（`error_reason` 的 `ERROR` 原文与 `site_alert` 的 `tracker_error`，`trackers_cache_` 未进读模型）、`relocate` 标注（`RelocateJob` 字段不全且无 foreign notified 账，恒 null）、`site_provisional` 恒 false、`shows` 空树；组/单例 `members` 用记录 id 而非行 hash，Web 投影 GroupKey 以 `save_path`+相对路径+名称近似 Python file_map；typed 差分快路径为生产死代码仍留旧 schema；`/api/stats` 的 paused 仍为种子计数（范围外）。
 - 差分夹具：无 Python↔C++ 并排 HTTP 采集差分夹具；现有自动化 = `webui_snapshot_fixtures`（C++ 冻结体 34 捕获、0 失败）+ `golden_replay`（33 个黄金文件离线校验绿）。
 - 前端 e2e：现有 `tests/e2e/` 桩服务起的是 Python 产品（`ui_harness.py` + FakeClient），未接 C++ 后端；浏览器主流程冒烟见 §4 后续项。
 

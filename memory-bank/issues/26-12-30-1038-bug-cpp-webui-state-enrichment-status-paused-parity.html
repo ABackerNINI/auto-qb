@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1038-cpp-webui-state-enrichment-status-paused-parity.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="C++ WebUI /api/state 列表行缺富化层且 /api/status paused 口径与 Python 不一致">
 <meta name="issue-summary" content="S9 验收抽查：C++ /api/status 的 paused 是暂停种子计数，Python 是全局暂停开关布尔；/api/state 列表行缺 Python 视图的站点/HR/分组/relocate 富化层，速度字段为 download_speed 而非 dlspeed/upspeed">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1038-bug-cpp-webui-state-enrichment-status-paused-parity</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 10:38</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -150,11 +150,17 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 10:38 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-30 — 状态 Open → Done（kb.status）</li>
+    <li>2026-12-30 — 状态 Done → In Progress（kb.step）</li>
+    <li>2026-12-30 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>尚未认领，待开工时先按 §04 锚点复验。</p>
+  <p>2026-12-30 复验：/api/status 与 /api/state 的 paused 均为全局暂停开关布尔；/api/state 行速度键已为 dlspeed/upspeed，行含 Python 视图的站点/分组/occ_key 等字段（无源富化字段按 Python 键名输出空默认）；/api/state 顶层键与 server/totals 归位已对齐 Python。</p>
   <h3>修复后补充</h3>
-  <p>尚未修复。</p>
+  <p>P1：contracts::Torrent 扩 18 个 qB sync 字段（last_activity 默认 -1 从未传输哨兵），qb_client 解析并记入 present_fields（键存在且类型合法才记入），torrent_store 增量合并；/api/status 与 /api/state 的 paused 恒布尔 false（非布尔残留归一），totals 为全量 dlspeed/upspeed 求和，DOM 兜底缺字段或非数值取 0。</p>
+  <p>P2：/api/state 行投影对齐 Python _seed_view/_member_view 全集（dlspeed/upspeed、infohash_v1/v2、新 sync 字段、round/分钟量子化、tags 排序、kind/error_reason/site/site_alert/site_provisional、HR 21 字段空默认、occ_key）；快照派生 GroupKey 输出 groups 聚合行与 singles hash 数组；/api/state 顶层只留 status + rid/updated/full/groups/singles/shows/torrents（server/totals 归 status）；direct writer 与 DOM 路径等价；虚拟 tracker 四前缀（** / [DHT] / [PeX] / [LSD]）统一。补多成员分组投影、kind/error_reason 表驱动、取整边界、虚拟 tracker 告警抑制与两路行派生测试，重采 34 条 webui 快照夹具。</p>
+  <p>验证：cpp.verify 七步全绿（ctest 全过，golden 33 文件校验通过），kb.check 通过。</p>
+  <p>残留：HR 21 字段判定（C++ 缺 tracker.hr 配置块、站点级 HR 判定/排除表/模板，按空默认输出）；tracker 健康消息分支（error_reason 的 ERROR 原文与 site_alert 的 tracker_error，trackers_cache 未进读模型）；relocate 标注恒 null（RelocateJob 字段不全且无 foreign notified 账）；site_provisional 恒 false；shows 为空树；组/单例 members 用记录 id 而非行 hash；Web 投影 GroupKey 以 save_path + 相对路径 + 名称近似 Python file_map；typed 差分快路径为生产死代码仍留旧 49 键 schema；/api/stats 的 paused 仍为种子计数（范围外）。</p>
 </section>
 
 <footer>
