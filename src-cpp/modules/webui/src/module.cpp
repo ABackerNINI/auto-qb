@@ -1898,63 +1898,162 @@ std::vector<std::string> torrent_file_rows(const Json& torrent) {
 
 // ---- B4 typed-record projections (real store-backed read model) -----------
 // The non-state routes read the typed Torrent records directly; the 49-field
-// DOM row is materialized only for the search results that matched.  Field
-// names and order mirror app.cpp's torrent_to_web_json / the reference row.
+// row JSON is built only for the search results that matched.  Field names,
+// order and defaults mirror apps/auto_qb/app.cpp build_member_row/build_seed_row
+// (issue 1038 P2): webui 模块不链接 app 层，这里保持同构投影；C 类无源字段
+// 按 Python 缺省诚实落默认，不伪造判定。
 
-Json torrent_web_json(const contracts::Torrent& torrent) {
+namespace {
+Json row_quantum(const std::string& field, std::int64_t value) {
+    if (value < 0) return Json(value);
+    static const std::set<std::string> quantum_fields = {
+        "seeding_time", "eta", "time_active", "last_activity"};
+    if (quantum_fields.count(field)) return Json(value / 60 * 60);
+    return Json(value);
+}
+double row_round(double value, int digits) {
+    const double scale = std::pow(10.0, digits);
+    return std::round(value * scale) / scale;
+}
+std::string row_kind(const contracts::Torrent& t) {
+    const std::string& s = t.state;
+    if (s == "error" || s == "missingFiles") return "error";
+    if (s.rfind("checking", 0) == 0) return "checking";
+    if (s.rfind("moving", 0) == 0 || s == "allocating") return "moving";
+    if (s.rfind("stopped", 0) == 0 || s.rfind("paused", 0) == 0) return "paused";
+    if (s.rfind("downloading", 0) == 0 || s.rfind("stalledDL", 0) == 0 ||
+        (s.size() >= 2 && s.compare(s.size() - 2, 2, "DL") == 0)) {
+        return "downloading";
+    }
+    if (s.rfind("uploading", 0) == 0 || s.rfind("stalledUP", 0) == 0 ||
+        (s.size() >= 2 && s.compare(s.size() - 2, 2, "UP") == 0)) {
+        return "seeding";
+    }
+    return "other";
+}
+std::string row_error_reason(const contracts::Torrent& t) {
+    if (t.state == "missingFiles") return "文件丢失";
+    if (t.state == "error") return "错误";
+    return "";
+}
+}  // namespace
+
+Json torrent_web_json_local(const contracts::Torrent& torrent) {
     Json item;
-    item["id"] = torrent.id;
-    item["hash"] =
+    const std::string hash =
         torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
-    item["hash_v1"] = torrent.hash_v1;
-    item["hash_v2"] = torrent.hash_v2;
+
+    // 无 conf 上下文：site 回落 Unknown；未匹配且非虚拟 tracker 标 no_site_conf。
+    const bool virtual_url = is_virtual_tracker_url(torrent.tracker);
+    std::string alert;
+    std::string alert_msg;
+    if (!virtual_url) {
+        alert = "no_site_conf";
+        alert_msg = "站点未在配置中";
+    }
+
+    item["hash"] = hash;
     item["name"] = torrent.name;
-    item["save_path"] = torrent.save_path;
-    item["content_path"] = torrent.content_path;
-    item["root_path"] = torrent.root_path;
-    item["category"] = torrent.category;
-    item["comment"] = torrent.comment;
-    item["created_by"] = torrent.created_by;
+    item["site"] = "Unknown";
     item["state"] = torrent.state;
-    item["tracker"] = torrent.tracker;
-    item["size"] = torrent.size;
-    item["total_size"] = torrent.total_size;
-    item["total_wasted"] = torrent.total_wasted;
-    item["amount_left"] = torrent.amount_left;
-    item["downloaded"] = torrent.downloaded;
+    item["kind"] = row_kind(torrent);
+    item["error_reason"] = row_error_reason(torrent);
+    item["site_alert"] = alert;
+    item["site_alert_msg"] = alert_msg;
+    item["site_provisional"] = false;
+    item["dlspeed"] = torrent.download_speed;
+    item["upspeed"] = torrent.upload_speed;
     item["uploaded"] = torrent.uploaded;
-    item["download_speed"] = torrent.download_speed;
-    item["dl_limit"] = torrent.dl_limit;
-    item["up_limit"] = torrent.up_limit;
-    item["added_on"] = torrent.added_on;
-    item["completion_on"] = torrent.completion_on;
-    item["seeding_time"] = torrent.seeding_time;
-    item["eta"] = torrent.eta;
-    item["progress"] = torrent.progress;
-    item["ratio"] = torrent.ratio;
-    item["ratio_limit"] = torrent.ratio_limit;
-    item["seeding_time_limit"] = torrent.seeding_time_limit;
-    item["availability"] = torrent.availability;
-    item["priority"] = torrent.priority;
-    item["num_seeds"] = torrent.num_seeds;
-    item["num_complete"] = torrent.num_complete;
-    item["connections_count"] = torrent.connections_count;
-    item["connections_limit"] = torrent.connections_limit;
-    item["pieces_have"] = torrent.pieces_have;
-    item["pieces_num"] = torrent.pieces_num;
-    item["piece_size"] = torrent.piece_size;
-    item["trackers_count"] = torrent.trackers_count;
-    item["auto_tmm"] = torrent.auto_tmm;
-    item["seq_dl"] = torrent.seq_dl;
-    item["super_seeding"] = torrent.super_seeding;
-    item["force_start"] = torrent.force_start;
-    item["private"] = torrent.is_private;
-    item["has_metadata"] = torrent.has_metadata;
-    item["has_tracker_error"] = torrent.has_tracker_error;
-    item["has_tracker_warning"] = torrent.has_tracker_warning;
+    item["size"] = torrent.size;
+    item["save_path"] = torrent.save_path;
+    item["relocate"] = nullptr;
+
     Json tags = Json::array();
     for (const std::string& tag : torrent.tags) tags.push_back(tag);
     item["tags"] = std::move(tags);
+
+    item["category"] = torrent.category;
+    item["progress"] = row_round(torrent.progress, 4);
+    item["seeding_time"] = row_quantum("seeding_time", torrent.seeding_time);
+    item["ratio"] = row_round(torrent.ratio, 3);
+    item["added_on"] = torrent.added_on;
+    item["eta"] = row_quantum("eta", torrent.eta);
+    item["downloaded"] = torrent.downloaded;
+    item["amount_left"] = torrent.amount_left;
+    item["last_activity"] = row_quantum("last_activity", torrent.last_activity);
+    item["time_active"] = row_quantum("time_active", torrent.time_active);
+    item["completion_on"] = torrent.completion_on;
+    item["availability"] = row_round(torrent.availability, 2);
+    item["dl_limit"] = torrent.dl_limit;
+    item["up_limit"] = torrent.up_limit;
+    item["tracker"] = torrent.tracker;
+    item["infohash_v1"] = torrent.hash_v1;
+    item["infohash_v2"] = torrent.hash_v2;
+    item["seen_complete"] = torrent.seen_complete;
+
+    // HR 21 字段：无源，全空默认。
+    item["hr_tag"] = "";
+    item["hr_tag_done"] = "";
+    item["hr_category"] = "";
+    item["hr_category_done"] = "";
+    item["hr_triggered"] = false;
+    item["hr_satisfied"] = false;
+    item["hr_excluded"] = false;
+    item["hr_excluded_by"] = "";
+    item["hr_req_time"] = 0;
+    item["hr_req_ratio"] = 0.0;
+    item["hr_state"] = "";
+    item["hr_state_text"] = "";
+    item["hr_reason"] = "";
+    item["hr_safety"] = "";
+    item["hr_safety_text"] = "";
+    item["hr_safety_src"] = "";
+    item["hr_site_lane"] = "";
+    item["hr_site_need"] = "";
+    item["hr_site_remain"] = "";
+    item["hr_site_ratio"] = "";
+    item["hr_site_dl"] = "";
+
+    item["num_seeds"] = torrent.num_seeds;
+    item["num_leechs"] = torrent.num_leechs;
+    item["num_complete"] = torrent.num_complete;
+    item["num_incomplete"] = torrent.num_incomplete;
+    item["occ_key"] = nullptr;
+
+    // seed 扩展段。
+    item["total_size"] = torrent.total_size;
+    item["max_ratio"] = torrent.max_ratio;
+    item["max_seeding_time"] = torrent.max_seeding_time;
+    item["max_inactive_seeding_time"] = torrent.max_inactive_seeding_time;
+    item["trackers_count"] = torrent.trackers_count;
+    item["seq_dl"] = torrent.seq_dl;
+    item["f_l_piece_prio"] = torrent.f_l_piece_prio;
+    item["auto_tmm"] = torrent.auto_tmm;
+    item["force_start"] = torrent.force_start;
+    item["super_seeding"] = torrent.super_seeding;
+    item["priority"] = torrent.priority;
+    item["private"] = torrent.is_private;
+    item["comment"] = torrent.comment;
+    item["created_by"] = torrent.created_by;
+    item["creation_date"] = torrent.creation_date;
+    item["has_metadata"] = torrent.has_metadata;
+    item["piece_size"] = torrent.piece_size;
+    item["pieces_have"] = torrent.pieces_have;
+    item["pieces_num"] = torrent.pieces_num;
+    item["total_wasted"] = torrent.total_wasted;
+    item["connections_count"] = torrent.connections_count;
+    item["connections_limit"] = torrent.connections_limit;
+    item["reannounce"] = torrent.reannounce;
+    item["reannounce_in"] = torrent.reannounce_in;
+    item["has_tracker_error"] = torrent.has_tracker_error;
+    item["has_tracker_warning"] = torrent.has_tracker_warning;
+    item["has_other_announce_error"] = torrent.has_other_announce_error;
+    item["content_path"] = torrent.content_path;
+    item["download_path"] = torrent.download_path;
+    item["root_path"] = torrent.root_path;
+    item["popularity"] = torrent.popularity;
+    item["downloaded_session"] = torrent.downloaded_session;
+    item["uploaded_session"] = torrent.uploaded_session;
     return item;
 }
 
@@ -2245,6 +2344,10 @@ std::string state_server_timing(double elapsed_ms) {
 
 }  // namespace
 
+contracts::WebJson torrent_web_json(const contracts::Torrent& torrent) {
+    return torrent_web_json_local(torrent);
+}
+
 contracts::HttpResponse WebuiModule::handle_status(
     const contracts::HttpRequest&) {
     const auto light = read_model_->state_light_view();
@@ -2327,7 +2430,7 @@ contracts::HttpResponse WebuiModule::handle_state(
             if (state.rows && state_body_direct_shape(snapshot)) {
                 const contracts::WebJson head = state_tracker_->apply(
                     cache_key.revision, snapshot, query.view, query.rid,
-                    /*include_full_arrays=*/false, state.rows.get());
+                    /*include_full_arrays=*/false, nullptr);
                 body = write_state_body(StateBodyParts{
                     snapshot, build_state_status(snapshot, version_), head,
                     *state.rows, query.view});
@@ -2337,7 +2440,7 @@ contracts::HttpResponse WebuiModule::handle_state(
                 // fragment without ingesting the snapshot twice.
                 const contracts::WebJson group_state = state_tracker_->apply(
                     cache_key.revision, snapshot, query.view, query.rid,
-                    /*include_full_arrays=*/true, state.rows.get());
+                    /*include_full_arrays=*/true, nullptr);
                 body = json_dump(
                     build_state_response(snapshot, group_state, version_));
             }
@@ -2414,29 +2517,10 @@ contracts::HttpResponse WebuiModule::handle_groups(
 
     const auto light = read_model_->state_light_view();
 
+    // issue 1038 P2: 分组口径与 /api/state DOM 投影一致（GroupKey 派生）。typed 与
+    // DOM 两路都返回快照里已投影好的 groups，不再在本处理器按 category 二次聚合，
+    // 保证 real==dom。
     Json groups = Json::array();
-    if (light.rows) {
-        std::map<std::string, std::vector<std::string>> members;
-        for (const contracts::Torrent& torrent : *light.rows) {
-            if (!torrent.category.empty()) {
-                members[torrent.category].push_back(torrent.id);
-            }
-        }
-        for (const auto& [name, ids] : members) {
-            Json item;
-            item["key"] = name;
-            item["name"] = name;
-            item["category"] = name;
-            item["count"] = static_cast<int>(ids.size());
-            Json list = Json::array();
-            for (const std::string& id : ids) list.push_back(id);
-            item["members"] = std::move(list);
-            item["torrents"] = static_cast<int>(ids.size());
-            groups.push_back(std::move(item));
-        }
-        return json_response(200, {{"groups", std::move(groups)}});
-    }
-
     Json snapshot = light.snapshot.is_object() ? light.snapshot : Json::object();
     if (const Json* raw = json_array_field(snapshot, "groups")) {
         groups = *raw;
@@ -2726,6 +2810,8 @@ contracts::HttpResponse WebuiModule::handle_stats(
             has_uploaded = true;
             download_speed += torrent.download_speed;
             has_download_speed = true;
+            upload_speed += torrent.upload_speed;
+            has_upload_speed = true;
             download_limit += torrent.dl_limit;
             has_download_limit = true;
             upload_limit += torrent.up_limit;
@@ -2788,11 +2874,19 @@ contracts::HttpResponse WebuiModule::handle_stats(
                     download_speed +=
                         json_integer_field(torrent, "download_speed");
                     has_download_speed = true;
+                } else if (torrent.contains("dlspeed") &&
+                           torrent.at("dlspeed").is_number()) {
+                    download_speed += json_integer_field(torrent, "dlspeed");
+                    has_download_speed = true;
                 }
                 if (torrent.contains("upload_speed") &&
                     torrent.at("upload_speed").is_number()) {
                     upload_speed +=
                         json_integer_field(torrent, "upload_speed");
+                    has_upload_speed = true;
+                } else if (torrent.contains("upspeed") &&
+                           torrent.at("upspeed").is_number()) {
+                    upload_speed += json_integer_field(torrent, "upspeed");
                     has_upload_speed = true;
                 }
                 if (torrent.contains("dl_limit") &&

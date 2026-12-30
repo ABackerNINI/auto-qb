@@ -62,6 +62,14 @@ bool is_domain_key(std::string_view key) {
            key == "shows";
 }
 
+// issue 1038 P2: /api/state 顶层只保留 Python 契约里的键；下列快照级键在
+// build_state_response 中被剥离，direct writer 必须同步省略，否则 direct 与
+// DOM 两路输出字节不一致。
+bool is_dropped_top_key(std::string_view key) {
+    return key == "categories" || key == "tags" || key == "speed" ||
+           key == "server" || key == "totals" || key == "state_version";
+}
+
 class BodyWriter {
 public:
     BodyWriter(const StateBodyParts& parts, std::size_t initial_capacity)
@@ -84,9 +92,11 @@ private:
     void write_node(const WebJson& value);
     // String member under a key known not to be sensitive: URL rule only.
     void mask_url(std::string_view key, std::string_view value);
-    void write_torrents();
-    void write_torrent_row(const contracts::Torrent& torrent);
-    void write_groups();
+    // Domain arrays are serialized straight from the already-built snapshot
+    // DOM (groups/singles/shows/torrents); the typed rows are retained for
+    // status counts and the delta tracker.  This keeps the direct writer
+    // byte-for-byte identical to the DOM path without re-deriving rows here.
+    void write_array_key(std::string_view key, const WebJson& fallback);
     void write_full_arrays(std::string_view view);
 
     const StateBodyParts& parts_;
@@ -167,125 +177,16 @@ void BodyWriter::write_node(const WebJson& value) {
     }
 }
 
-void BodyWriter::write_torrents() {
-    sb_.start_array();
-    bool first = true;
-    for (const contracts::Torrent& torrent : parts_.rows) {
-        if (!first) sb_.append_comma();
-        first = false;
-        write_torrent_row(torrent);
+void BodyWriter::write_array_key(std::string_view key, const WebJson& fallback) {
+    sb_.escape_and_append_with_quotes(key);
+    sb_.append_colon();
+    const auto it = parts_.snapshot.find(std::string(key));
+    if (it != parts_.snapshot.end() &&
+        (it->is_array() || it->is_object())) {
+        write_node(*it);
+    } else {
+        write_node(fallback);
     }
-    sb_.end_array();
-}
-
-void BodyWriter::write_torrent_row(const contracts::Torrent& t) {
-    // Field names and order mirror torrent_to_web_json (apps/auto_qb/app.cpp):
-    // 13 strings, 14 int64, 4 doubles, 9 ints, 8 bools, then tags.  None of
-    // the keys holds a sensitive substring, so only the URL rule applies.
-    sb_.start_object();
-    bool first = true;
-    const auto sep = [&] {
-        if (!first) sb_.append_comma();
-        first = false;
-    };
-    sep(); key(R"("id":)"); mask_url("id", t.id);
-    sep(); key(R"("hash":)"); mask_url("hash", t.hash_v1.empty() ? t.hash_v2 : t.hash_v1);
-    sep(); key(R"("hash_v1":)"); mask_url("hash_v1", t.hash_v1);
-    sep(); key(R"("hash_v2":)"); mask_url("hash_v2", t.hash_v2);
-    sep(); key(R"("name":)"); mask_url("name", t.name);
-    sep(); key(R"("save_path":)"); mask_url("save_path", t.save_path);
-    sep(); key(R"("content_path":)"); mask_url("content_path", t.content_path);
-    sep(); key(R"("root_path":)"); mask_url("root_path", t.root_path);
-    sep(); key(R"("category":)"); mask_url("category", t.category);
-    sep(); key(R"("comment":)"); mask_url("comment", t.comment);
-    sep(); key(R"("created_by":)"); mask_url("created_by", t.created_by);
-    sep(); key(R"("state":)"); mask_url("state", t.state);
-    sep(); key(R"("tracker":)"); mask_url("tracker", t.tracker);
-
-    sep(); key(R"("size":)"); sb_.append(t.size);
-    sep(); key(R"("total_size":)"); sb_.append(t.total_size);
-    sep(); key(R"("total_wasted":)"); sb_.append(t.total_wasted);
-    sep(); key(R"("amount_left":)"); sb_.append(t.amount_left);
-    sep(); key(R"("downloaded":)"); sb_.append(t.downloaded);
-    sep(); key(R"("uploaded":)"); sb_.append(t.uploaded);
-    sep(); key(R"("download_speed":)"); sb_.append(t.download_speed);
-    sep(); key(R"("dl_limit":)"); sb_.append(t.dl_limit);
-    sep(); key(R"("up_limit":)"); sb_.append(t.up_limit);
-    sep(); key(R"("added_on":)"); sb_.append(t.added_on);
-    sep(); key(R"("completion_on":)"); sb_.append(t.completion_on);
-    sep(); key(R"("seeding_time":)"); sb_.append(t.seeding_time);
-    sep(); key(R"("eta":)"); sb_.append(t.eta);
-
-    sep(); key(R"("progress":)"); append_double(sb_, t.progress);
-    sep(); key(R"("ratio":)"); append_double(sb_, t.ratio);
-    sep(); key(R"("ratio_limit":)"); append_double(sb_, t.ratio_limit);
-    sep(); key(R"("seeding_time_limit":)"); sb_.append(t.seeding_time_limit);
-    sep(); key(R"("availability":)"); append_double(sb_, t.availability);
-
-    sep(); key(R"("priority":)"); sb_.append(static_cast<std::int64_t>(t.priority));
-    sep(); key(R"("num_seeds":)"); sb_.append(static_cast<std::int64_t>(t.num_seeds));
-    sep(); key(R"("num_complete":)"); sb_.append(static_cast<std::int64_t>(t.num_complete));
-    sep(); key(R"("connections_count":)"); sb_.append(static_cast<std::int64_t>(t.connections_count));
-    sep(); key(R"("connections_limit":)"); sb_.append(static_cast<std::int64_t>(t.connections_limit));
-    sep(); key(R"("pieces_have":)"); sb_.append(static_cast<std::int64_t>(t.pieces_have));
-    sep(); key(R"("pieces_num":)"); sb_.append(static_cast<std::int64_t>(t.pieces_num));
-    sep(); key(R"("piece_size":)"); sb_.append(static_cast<std::int64_t>(t.piece_size));
-    sep(); key(R"("trackers_count":)"); sb_.append(static_cast<std::int64_t>(t.trackers_count));
-
-    sep(); key(R"("auto_tmm":)"); sb_.append_raw(t.auto_tmm ? "true" : "false");
-    sep(); key(R"("seq_dl":)"); sb_.append_raw(t.seq_dl ? "true" : "false");
-    sep(); key(R"("super_seeding":)"); sb_.append_raw(t.super_seeding ? "true" : "false");
-    sep(); key(R"("force_start":)"); sb_.append_raw(t.force_start ? "true" : "false");
-    sep(); key(R"("private":)"); sb_.append_raw(t.is_private ? "true" : "false");
-    sep(); key(R"("has_metadata":)"); sb_.append_raw(t.has_metadata ? "true" : "false");
-    sep(); key(R"("has_tracker_error":)"); sb_.append_raw(t.has_tracker_error ? "true" : "false");
-    sep(); key(R"("has_tracker_warning":)"); sb_.append_raw(t.has_tracker_warning ? "true" : "false");
-
-    sep(); key(R"("tags":)");
-    sb_.start_array();
-    bool first_tag = true;
-    // Array elements are never masked; std::set keeps the byte order.
-    for (const std::string& tag : t.tags) {
-        if (!first_tag) sb_.append_comma();
-        first_tag = false;
-        sb_.escape_and_append_with_quotes(std::string_view(tag));
-    }
-    sb_.end_array();
-    sb_.end_object();
-}
-
-void BodyWriter::write_groups() {
-    key(R"("groups":)");
-    sb_.start_array();
-    // Mirrors make_store_deps: group by non-empty category, std::map byte
-    // order, members in snapshot (id ascending) order.
-    std::map<std::string, std::vector<const contracts::Torrent*>, std::less<>>
-        members;
-    for (const contracts::Torrent& torrent : parts_.rows) {
-        if (!torrent.category.empty()) {
-            members[torrent.category].push_back(&torrent);
-        }
-    }
-    bool first = true;
-    for (const auto& [name, rows] : members) {
-        if (!first) sb_.append_comma();
-        first = false;
-        const std::int64_t count = static_cast<std::int64_t>(rows.size());
-        sb_.start_object();
-        key(R"("key":)"); mask_url("key", name);
-        sb_.append_comma(); key(R"("name":)"); mask_url("name", name);
-        sb_.append_comma(); key(R"("category":)"); mask_url("category", name);
-        sb_.append_comma(); key(R"("count":)"); sb_.append(count);
-        sb_.append_comma(); key(R"("members":)"); sb_.start_array();
-        for (std::size_t i = 0; i < rows.size(); ++i) {
-            if (i != 0) sb_.append_comma();
-            sb_.escape_and_append_with_quotes(std::string_view(rows[i]->id));
-        }
-        sb_.end_array();
-        sb_.append_comma(); key(R"("torrents":)"); sb_.append(count);
-        sb_.end_object();
-    }
-    sb_.end_array();
 }
 
 void BodyWriter::write_full_arrays(std::string_view view) {
@@ -293,22 +194,25 @@ void BodyWriter::write_full_arrays(std::string_view view) {
     // shows, torrents; group -> groups, singles, torrents; torrent ->
     // torrents, singles; show -> shows, groups, singles, torrents.  The head
     // (rid/updated/full) has already been written, so a comma leads.
+    WebJson empty_shows = WebJson::object();
+    empty_shows["list"] = WebJson::array();
+    empty_shows["unrecognized"] = WebJson::array();
+
     const auto singles = [&] {
         sb_.append_comma();
-        key(R"("singles":[])");
+        write_array_key("singles", WebJson::array());
     };
     const auto shows = [&] {
         sb_.append_comma();
-        key(R"("shows":{"list":[],"unrecognized":[]})");
+        write_array_key("shows", empty_shows);
     };
     const auto groups = [&] {
         sb_.append_comma();
-        write_groups();
+        write_array_key("groups", WebJson::array());
     };
     const auto torrents = [&] {
         sb_.append_comma();
-        key(R"("torrents":)");
-        write_torrents();
+        write_array_key("torrents", WebJson::array());
     };
     if (view == "torrent") {
         torrents();
@@ -347,6 +251,7 @@ std::optional<std::string> BodyWriter::write() {
     for (auto it = snapshot.begin(); it != snapshot.end(); ++it) {
         const std::string& key_text = it.key();
         if (is_domain_key(key_text)) continue;
+        if (is_dropped_top_key(key_text)) continue;
         sep();
         if (key_text == "status") {
             status_written = true;
@@ -375,6 +280,7 @@ std::optional<std::string> BodyWriter::write() {
             rid_written = true;
         }
         if (is_domain_key(key_text)) continue;
+        if (is_dropped_top_key(key_text)) continue;
         sep();
         write_member(key_text, *it);
     }

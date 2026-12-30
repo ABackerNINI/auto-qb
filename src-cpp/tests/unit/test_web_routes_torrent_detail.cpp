@@ -766,9 +766,9 @@ void test_torrent_to_web_json_contract() {
         torrent.progress = 0.75;
         const Json row = auto_qb::app::torrent_to_web_json(torrent);
         CHECK_EQ(row.value("hash", ""), item.expected_hash);
-        CHECK_EQ(row.value("hash_v1", ""), item.hash_v1);
-        CHECK_EQ(row.value("hash_v2", ""), item.hash_v2);
-        CHECK_EQ(row.value("id", ""), std::string("id-1"));
+        CHECK_EQ(row.value("infohash_v1", ""), item.hash_v1);
+        CHECK_EQ(row.value("infohash_v2", ""), item.hash_v2);
+        CHECK(!row.contains("id"));
         CHECK_EQ(row.value("name", ""), std::string("Show"));
         CHECK_EQ(row.value("num_seeds", 0), 7);
         CHECK_EQ(row.value("progress", 0.0), 0.75);

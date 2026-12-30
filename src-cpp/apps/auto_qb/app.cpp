@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -39,6 +40,7 @@
 #include "auto_qb/transfer/module.hpp"
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
+#include "auto_qb/tracker/module.hpp"
 #include "auto_qb/traffic_monitor/module.hpp"
 #include "auto_qb/version.hpp"
 #include "auto_qb/webui/module.hpp"
@@ -627,9 +629,23 @@ int report_config_error(const config_runtime::ConfigLoadResult& result) {
     return 1;
 }
 
-// DOM projections of one store snapshot (defined after torrent_to_web_json).
-contracts::WebJson snapshot_groups(const contracts::Snapshot& records);
-contracts::WebJson snapshot_torrents(const contracts::Snapshot& records);
+// DOM projections of one store snapshot (defined after the row builders).
+struct SnapshotProjection {
+    contracts::WebJson groups;
+    contracts::WebJson singles;
+    contracts::WebJson torrents;
+};
+contracts::WebJson build_member_row(
+    const contracts::Torrent& torrent,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::string* occ_key);
+contracts::WebJson build_seed_row(
+    const contracts::Torrent& torrent,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::string* occ_key);
+SnapshotProjection project_snapshot(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs);
 
 class AppWebReadModel final : public contracts::WebReadModelPort {
 public:
@@ -721,20 +737,29 @@ private:
             records ? records->size()
                     : (deps_.torrent_count ? deps_.torrent_count() : 0);
         const std::int64_t search_rev = state_revision();
-        contracts::WebJson groups =
-            records ? snapshot_groups(*records)
-                    : (deps_.groups ? deps_.groups()
-                                    : contracts::WebJson::array());
-        if (!groups.is_array()) groups = contracts::WebJson::array();
 
+        const std::vector<contracts::TrackerConfigView> empty_confs;
+        const std::vector<contracts::TrackerConfigView>& confs =
+            config_ ? config_->trackers : empty_confs;
+
+        contracts::WebJson groups = contracts::WebJson::array();
+        contracts::WebJson singles = contracts::WebJson::array();
         contracts::WebJson torrents = contracts::WebJson::array();
-        if (include_torrent_rows) {
-            torrents =
-                records ? snapshot_torrents(*records)
-                        : (deps_.torrents ? deps_.torrents()
-                                          : contracts::WebJson::array());
-            if (!torrents.is_array()) torrents = contracts::WebJson::array();
+        if (records) {
+            const SnapshotProjection projection = project_snapshot(*records, confs);
+            groups = projection.groups;
+            singles = projection.singles;
+            if (include_torrent_rows) torrents = projection.torrents;
+        } else {
+            groups = deps_.groups ? deps_.groups() : contracts::WebJson::array();
+            if (include_torrent_rows) {
+                torrents = deps_.torrents ? deps_.torrents()
+                                          : contracts::WebJson::array();
+            }
         }
+        if (!groups.is_array()) groups = contracts::WebJson::array();
+        if (!singles.is_array()) singles = contracts::WebJson::array();
+        if (!torrents.is_array()) torrents = contracts::WebJson::array();
 
         // issue 1038 P1: totals 为全量种子下载/上传速度合计（对齐 Python speed_totals 口径）。
         // typed records 路径直接求和；DOM 兜底路径对 torrents 数组的 dlspeed/upspeed 字段
@@ -774,6 +799,7 @@ private:
         contracts::WebJson response;
         response["status"] = std::move(status);
         response["groups"] = std::move(groups);
+        response["singles"] = std::move(singles);
         response["torrents"] = std::move(torrents);
         response["categories"] =
             deps_.category_definitions
@@ -808,44 +834,338 @@ private:
     }
 };
 
-// groups of one store snapshot: by non-empty category, std::map byte order,
-// members in snapshot (id ascending) order.
-contracts::WebJson snapshot_groups(const contracts::Snapshot& records) {
-    std::map<std::string, std::vector<std::string>> member_hashes;
-    for (const auto& torrent : records) {
-        if (!torrent.category.empty()) {
-            member_hashes[torrent.category].push_back(torrent.id);
-        }
-    }
-    contracts::WebJson groups = contracts::WebJson::array();
-    for (const auto& [name, ids] : member_hashes) {
-        contracts::WebJson members = contracts::WebJson::array();
-        for (const std::string& hash : ids) {
-            members.push_back(hash);
-        }
+namespace {
 
-        contracts::WebJson item;
-        // C++ currently groups by qB category.  key is therefore the
-        // category fallback, not Python's normalized group fingerprint.
-        item["key"] = name;
-        item["name"] = name;
-        item["category"] = name;
-        item["count"] = static_cast<int>(ids.size());
-        item["members"] = std::move(members);
-        // Retained as the C++ count alias; Python's hash list is members.
-        item["torrents"] = static_cast<int>(ids.size());
-        groups.push_back(std::move(item));
-    }
-    return groups;
+std::int64_t quantum_value(const std::string& field, std::int64_t value) {
+    if (value < 0) return value;
+    static const std::set<std::string> quantum_fields = {
+        "seeding_time", "eta", "time_active", "last_activity"};
+    if (quantum_fields.count(field)) return value / 60 * 60;
+    return value;
 }
 
-// torrents of one store snapshot, in snapshot (id ascending) order.
-contracts::WebJson snapshot_torrents(const contracts::Snapshot& records) {
-    contracts::WebJson rows = contracts::WebJson::array();
-    for (const auto& torrent : records) {
-        rows.push_back(torrent_to_web_json(torrent));
+bool is_virtual_tracker_url(const std::string& url) {
+    return webui::is_virtual_tracker_url(url);
+}
+
+std::string derive_kind(const contracts::Torrent& torrent) {
+    const std::string& s = torrent.state;
+    if (s == "error" || s == "missingFiles") return "error";
+    if (s.rfind("checking", 0) == 0) return "checking";
+    if (s.rfind("moving", 0) == 0 || s == "allocating") return "moving";
+    if (s.rfind("stopped", 0) == 0 || s.rfind("paused", 0) == 0) return "paused";
+    if (s.rfind("downloading", 0) == 0 || s.rfind("stalledDL", 0) == 0 ||
+        (s.size() >= 2 && s.compare(s.size() - 2, 2, "DL") == 0)) {
+        return "downloading";
     }
-    return rows;
+    if (s.rfind("uploading", 0) == 0 || s.rfind("stalledUP", 0) == 0 ||
+        (s.size() >= 2 && s.compare(s.size() - 2, 2, "UP") == 0)) {
+        return "seeding";
+    }
+    return "other";
+}
+
+std::string derive_error_reason(const contracts::Torrent& torrent) {
+    if (torrent.state == "missingFiles") return "文件丢失";
+    // C++ 暂未接通 tracker_error_msg 预取链；ERROR 态回落固定文案「错误」，
+    // 与 Python `rec.tracker_error_msg or "错误"` 的兜底分支一致。
+    if (torrent.state == "error") return "错误";
+    return "";
+}
+
+std::optional<contracts::TrackerConfigView> match_tracker_conf(
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::string& url) {
+    if (url.empty() || is_virtual_tracker_url(url)) return std::nullopt;
+    const auto matched = tracker::match_tracker_confs(confs, {url});
+    if (matched.empty()) return std::nullopt;
+    return matched.front();
+}
+
+double round_n(double value, int digits) {
+    const double scale = std::pow(10.0, digits);
+    return std::round(value * scale) / scale;
+}
+
+grouping::GroupKey record_group_key(const contracts::Torrent& torrent) {
+    using grouping::GroupingModule;
+    grouping::GroupKey key;
+    key.save_path = GroupingModule::path_normalize(torrent.save_path);
+    const std::string prefix =
+        key.save_path.empty() || key.save_path.back() == '/'
+            ? key.save_path
+            : key.save_path + "/";
+    std::set<std::string> rels;
+    for (const std::string& p : {torrent.content_path, torrent.root_path}) {
+        const std::string np = GroupingModule::path_normalize(p);
+        if (np.size() > prefix.size() &&
+            np.compare(0, prefix.size(), prefix) == 0) {
+            rels.insert(np.substr(prefix.size()));
+        }
+    }
+    if (!torrent.name.empty()) {
+        rels.insert(GroupingModule::path_normalize(torrent.name));
+    }
+    key.files.assign(rels.begin(), rels.end());
+    return key;
+}
+
+}  // namespace
+
+contracts::WebJson build_member_row(
+    const contracts::Torrent& torrent,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::string* occ_key) {
+    contracts::WebJson item;
+    const std::string hash =
+        torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
+
+    const auto matched = match_tracker_conf(confs, torrent.tracker);
+    std::string site = "Unknown";
+    if (matched) {
+        site = !matched->tags.empty() ? matched->tags.front() : matched->name;
+    }
+    std::string alert;
+    std::string alert_msg;
+    if (!matched && !is_virtual_tracker_url(torrent.tracker)) {
+        alert = "no_site_conf";
+        alert_msg = "站点未在配置中";
+    }
+
+    item["hash"] = hash;
+    item["name"] = torrent.name;
+    item["site"] = site;
+    item["state"] = torrent.state;
+    item["kind"] = derive_kind(torrent);
+    item["error_reason"] = derive_error_reason(torrent);
+    item["site_alert"] = alert;
+    item["site_alert_msg"] = alert_msg;
+    item["site_provisional"] = false;
+    item["dlspeed"] = torrent.download_speed;
+    item["upspeed"] = torrent.upload_speed;
+    item["uploaded"] = torrent.uploaded;
+    item["size"] = torrent.size;
+    item["save_path"] = torrent.save_path;
+    // relocate 标注：C++ 读模型暂未投影 job/外部账，诚实落 null（字段恒在）。
+    item["relocate"] = contracts::WebJson(nullptr);
+
+    contracts::WebJson tags = contracts::WebJson::array();
+    for (const std::string& tag : torrent.tags) tags.push_back(tag);
+    item["tags"] = std::move(tags);
+
+    item["category"] = torrent.category;
+    item["progress"] = round_n(torrent.progress, 4);
+    item["seeding_time"] = quantum_value("seeding_time", torrent.seeding_time);
+    item["ratio"] = round_n(torrent.ratio, 3);
+    item["added_on"] = torrent.added_on;
+    item["eta"] = quantum_value("eta", torrent.eta);
+    item["downloaded"] = torrent.downloaded;
+    item["amount_left"] = torrent.amount_left;
+    item["last_activity"] = quantum_value("last_activity", torrent.last_activity);
+    item["time_active"] = quantum_value("time_active", torrent.time_active);
+    item["completion_on"] = torrent.completion_on;
+    item["availability"] = round_n(torrent.availability, 2);
+    item["dl_limit"] = torrent.dl_limit;
+    item["up_limit"] = torrent.up_limit;
+    item["tracker"] = torrent.tracker;
+    item["infohash_v1"] = torrent.hash_v1;
+    item["infohash_v2"] = torrent.hash_v2;
+    item["seen_complete"] = torrent.seen_complete;
+
+    // HR 21 字段：C++ 暂未接通 tracker_conf.hr / 站点判定链，按 Python 缺 HR 配置
+    // 时的全空默认输出（布尔 false / 空串 / 0 / 0.0），不伪造判定。
+    item["hr_tag"] = "";
+    item["hr_tag_done"] = "";
+    item["hr_category"] = "";
+    item["hr_category_done"] = "";
+    item["hr_triggered"] = false;
+    item["hr_satisfied"] = false;
+    item["hr_excluded"] = false;
+    item["hr_excluded_by"] = "";
+    item["hr_req_time"] = 0;
+    item["hr_req_ratio"] = 0.0;
+    item["hr_state"] = "";
+    item["hr_state_text"] = "";
+    item["hr_reason"] = "";
+    item["hr_safety"] = "";
+    item["hr_safety_text"] = "";
+    item["hr_safety_src"] = "";
+    item["hr_site_lane"] = "";
+    item["hr_site_need"] = "";
+    item["hr_site_remain"] = "";
+    item["hr_site_ratio"] = "";
+    item["hr_site_dl"] = "";
+
+    item["num_seeds"] = torrent.num_seeds;
+    item["num_leechs"] = torrent.num_leechs;
+    item["num_complete"] = torrent.num_complete;
+    item["num_incomplete"] = torrent.num_incomplete;
+    item["occ_key"] = occ_key ? contracts::WebJson(*occ_key)
+                              : contracts::WebJson(nullptr);
+    return item;
+}
+
+contracts::WebJson build_seed_row(
+    const contracts::Torrent& torrent,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::string* occ_key) {
+    contracts::WebJson item = build_member_row(torrent, confs, occ_key);
+    item["total_size"] = torrent.total_size;
+    item["max_ratio"] = torrent.max_ratio;
+    item["max_seeding_time"] = torrent.max_seeding_time;
+    item["max_inactive_seeding_time"] = torrent.max_inactive_seeding_time;
+    item["trackers_count"] = torrent.trackers_count;
+    item["seq_dl"] = torrent.seq_dl;
+    item["f_l_piece_prio"] = torrent.f_l_piece_prio;
+    item["auto_tmm"] = torrent.auto_tmm;
+    item["force_start"] = torrent.force_start;
+    item["super_seeding"] = torrent.super_seeding;
+    item["priority"] = torrent.priority;
+    item["private"] = torrent.is_private;
+    item["comment"] = torrent.comment;
+    item["created_by"] = torrent.created_by;
+    item["creation_date"] = torrent.creation_date;
+    item["has_metadata"] = torrent.has_metadata;
+    item["piece_size"] = torrent.piece_size;
+    item["pieces_have"] = torrent.pieces_have;
+    item["pieces_num"] = torrent.pieces_num;
+    item["total_wasted"] = torrent.total_wasted;
+    item["connections_count"] = torrent.connections_count;
+    item["connections_limit"] = torrent.connections_limit;
+    item["reannounce"] = torrent.reannounce;
+    item["reannounce_in"] = torrent.reannounce_in;
+    item["has_tracker_error"] = torrent.has_tracker_error;
+    item["has_tracker_warning"] = torrent.has_tracker_warning;
+    item["has_other_announce_error"] = torrent.has_other_announce_error;
+    item["content_path"] = torrent.content_path;
+    item["download_path"] = torrent.download_path;
+    item["root_path"] = torrent.root_path;
+    item["popularity"] = torrent.popularity;
+    item["downloaded_session"] = torrent.downloaded_session;
+    item["uploaded_session"] = torrent.uploaded_session;
+    return item;
+}
+
+contracts::WebJson build_group_row(
+    const grouping::GroupKey& key,
+    const std::vector<const contracts::Torrent*>& recs,
+    const std::vector<contracts::TrackerConfigView>& confs) {
+    std::vector<contracts::WebJson> members_view;
+    members_view.reserve(recs.size());
+    for (const contracts::Torrent* rec : recs) {
+        members_view.push_back(build_member_row(*rec, confs, nullptr));
+    }
+    const std::size_t n = members_view.size();
+
+    std::int64_t dlspeed = 0, upspeed = 0, uploaded = 0, downloaded = 0;
+    std::int64_t size = 0, total_size = 0, amount_left = 0;
+    std::int64_t added_on = 0, last_activity = 0;
+    double progress = 0.0, availability = 0.0;
+    std::int64_t eta = 0;
+    bool first = true;
+    for (const contracts::WebJson& m : members_view) {
+        dlspeed += m.at("dlspeed").get<std::int64_t>();
+        upspeed += m.at("upspeed").get<std::int64_t>();
+        uploaded += m.at("uploaded").get<std::int64_t>();
+        downloaded += m.at("downloaded").get<std::int64_t>();
+        amount_left = first ? m.at("amount_left").get<std::int64_t>()
+                            : std::min(amount_left,
+                                       m.at("amount_left").get<std::int64_t>());
+        size = first ? m.at("size").get<std::int64_t>() : size;
+        total_size += m.at("size").get<std::int64_t>();
+        added_on = std::max(added_on, m.at("added_on").get<std::int64_t>());
+        const std::int64_t la = m.at("last_activity").get<std::int64_t>();
+        if (la > 0) last_activity = std::max(last_activity, la);
+        progress = std::max(progress, m.at("progress").get<double>());
+        availability = std::max(availability, m.at("availability").get<double>());
+        const std::int64_t member_eta = m.at("eta").get<std::int64_t>();
+        if (member_eta > 0 && member_eta < 8640000) {
+            eta = (eta == 0) ? member_eta : std::min(eta, member_eta);
+        }
+        first = false;
+    }
+    const double ratio = size > 0 ? round_n(uploaded / static_cast<double>(size), 3)
+                                  : 0.0;
+    std::int64_t seeding_time = 0;
+    for (const contracts::WebJson& m : members_view) {
+        seeding_time += m.at("seeding_time").get<std::int64_t>();
+    }
+    seeding_time = n == 0 ? 0 : seeding_time / static_cast<std::int64_t>(n) /
+                                     60 * 60;
+
+    contracts::WebJson item;
+    item["key"] = grouping::GroupingModule::group_short_key(key);
+    item["name"] = recs.front()->name;
+    item["count"] = static_cast<int>(n);
+    item["dlspeed"] = dlspeed;
+    item["upspeed"] = upspeed;
+    item["uploaded"] = uploaded;
+    item["size"] = size;
+    item["total_size"] = total_size;
+    item["added_on"] = added_on;
+    item["hr_triggered"] = 0;
+    item["hr_pending"] = 0;
+    item["progress"] = progress;
+    item["eta"] = eta;
+    item["downloaded"] = downloaded;
+    item["last_activity"] = last_activity;
+    item["amount_left"] = amount_left;
+    item["ratio"] = ratio;
+    item["seeding_time"] = seeding_time;
+    item["availability"] = availability >= 0
+        ? contracts::WebJson(availability)
+        : contracts::WebJson(nullptr);
+    item["cross_group_conflict"] = false;
+    item["relocate"] = contracts::WebJson(nullptr);
+    contracts::WebJson members = contracts::WebJson::array();
+    for (const contracts::Torrent* rec : recs) members.push_back(rec->id);
+    item["members"] = std::move(members);
+    return item;
+}
+
+SnapshotProjection project_snapshot(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs) {
+    std::map<grouping::GroupKey, std::vector<std::string>> members_by_key;
+    for (const contracts::Torrent& torrent : records) {
+        members_by_key[record_group_key(torrent)].push_back(torrent.id);
+    }
+
+    std::map<std::string, std::string> occ_key_by_hash;
+    for (const auto& [key, ids] : members_by_key) {
+        if (ids.size() < 2) continue;
+        const std::string short_key =
+            grouping::GroupingModule::group_short_key(key);
+        for (const std::string& hash : ids) occ_key_by_hash[hash] = short_key;
+    }
+
+    SnapshotProjection out;
+    out.groups = contracts::WebJson::array();
+    out.singles = contracts::WebJson::array();
+    out.torrents = contracts::WebJson::array();
+    for (const contracts::Torrent& torrent : records) {
+        const std::string* occ =
+            occ_key_by_hash.count(torrent.id) ? &occ_key_by_hash[torrent.id]
+                                             : nullptr;
+        out.torrents.push_back(build_seed_row(torrent, confs, occ));
+    }
+
+    for (const auto& [key, ids] : members_by_key) {
+        if (ids.size() == 1) out.singles.push_back(ids.front());
+    }
+
+    for (const auto& [key, ids] : members_by_key) {
+        if (ids.size() < 2) continue;
+        std::vector<const contracts::Torrent*> recs;
+        for (const std::string& hash : ids) {
+            if (const contracts::TorrentRef ref = records.find(hash)) {
+                recs.push_back(ref.get());
+            }
+        }
+        if (recs.empty()) continue;
+        out.groups.push_back(build_group_row(key, recs, confs));
+    }
+    return out;
 }
 
 AppWebReadModelDeps make_store_deps(
@@ -1013,60 +1333,21 @@ void restore_restart_sections(
 }  // namespace
 
 contracts::WebJson torrent_to_web_json(const contracts::Torrent& torrent) {
-    contracts::WebJson item;
-    item["id"] = torrent.id;
-    item["hash"] = torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
-    item["hash_v1"] = torrent.hash_v1;
-    item["hash_v2"] = torrent.hash_v2;
-    item["name"] = torrent.name;
-    item["save_path"] = torrent.save_path;
-    item["content_path"] = torrent.content_path;
-    item["root_path"] = torrent.root_path;
-    item["category"] = torrent.category;
-    item["comment"] = torrent.comment;
-    item["created_by"] = torrent.created_by;
-    item["state"] = torrent.state;
-    item["tracker"] = torrent.tracker;
-    item["size"] = torrent.size;
-    item["total_size"] = torrent.total_size;
-    item["total_wasted"] = torrent.total_wasted;
-    item["amount_left"] = torrent.amount_left;
-    item["downloaded"] = torrent.downloaded;
-    item["uploaded"] = torrent.uploaded;
-    item["download_speed"] = torrent.download_speed;
-    item["dl_limit"] = torrent.dl_limit;
-    item["up_limit"] = torrent.up_limit;
-    item["added_on"] = torrent.added_on;
-    item["completion_on"] = torrent.completion_on;
-    item["seeding_time"] = torrent.seeding_time;
-    item["eta"] = torrent.eta;
-    item["progress"] = torrent.progress;
-    item["ratio"] = torrent.ratio;
-    item["ratio_limit"] = torrent.ratio_limit;
-    item["seeding_time_limit"] = torrent.seeding_time_limit;
-    item["availability"] = torrent.availability;
-    item["priority"] = torrent.priority;
-    item["num_seeds"] = torrent.num_seeds;
-    item["num_complete"] = torrent.num_complete;
-    item["connections_count"] = torrent.connections_count;
-    item["connections_limit"] = torrent.connections_limit;
-    item["pieces_have"] = torrent.pieces_have;
-    item["pieces_num"] = torrent.pieces_num;
-    item["piece_size"] = torrent.piece_size;
-    item["trackers_count"] = torrent.trackers_count;
-    item["auto_tmm"] = torrent.auto_tmm;
-    item["seq_dl"] = torrent.seq_dl;
-    item["super_seeding"] = torrent.super_seeding;
-    item["force_start"] = torrent.force_start;
-    item["private"] = torrent.is_private;
-    item["has_metadata"] = torrent.has_metadata;
-    item["has_tracker_error"] = torrent.has_tracker_error;
-    item["has_tracker_warning"] = torrent.has_tracker_warning;
+    // 独立调用（详情路由/契约测试）：无 conf 上下文，site 回落 Unknown，
+    // occ_key 落 null；行结构与快照 seed 行一致。
+    static const std::vector<contracts::TrackerConfigView> empty_confs;
+    return build_seed_row(torrent, empty_confs, nullptr);
+}
 
-    contracts::WebJson tags = contracts::WebJson::array();
-    for (const std::string& tag : torrent.tags) tags.push_back(tag);
-    item["tags"] = std::move(tags);
-    return item;
+contracts::WebJson project_web_rows(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs) {
+    const SnapshotProjection projection = project_snapshot(records, confs);
+    contracts::WebJson out;
+    out["groups"] = projection.groups;
+    out["singles"] = projection.singles;
+    out["torrents"] = projection.torrents;
+    return out;
 }
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(

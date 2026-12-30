@@ -117,6 +117,12 @@ struct WebCommandProcessResult {
 
 contracts::WebJson torrent_to_web_json(const contracts::Torrent& torrent);
 
+// 测试/参考实现复用：从存储快照派生 groups/singles/torrents 行（与 /api/state
+// DOM 投影同一路径）。返回对象键：groups / singles / torrents。
+contracts::WebJson project_web_rows(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs);
+
 using ConfigUpdatedCallback =
     std::function<void(const std::shared_ptr<const contracts::ConfigView>&)>;
 

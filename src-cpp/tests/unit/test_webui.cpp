@@ -352,11 +352,8 @@ void test_state_health_version_and_config() {
     CHECK(state.json.contains("groups"));
     CHECK(state.json["groups"].is_array());
     CHECK_EQ(state.json["groups"].size(), 1U);
-    CHECK(state.json.contains("server"));
-    CHECK(state.json["server"].is_object());
-    CHECK(state.json.contains("totals"));
-    CHECK(state.json["totals"].is_object());
-    CHECK_EQ(state.json["totals"].value("dl_speed", 0), 123);
+    CHECK(state.json["status"].contains("totals"));
+    CHECK(state.json["status"]["totals"].is_object());
 
     const auto config = request(*web, "GET", "/api/config", "", bearer("secret-token"));
     CHECK_EQ(config.status, 200);
@@ -1507,11 +1504,6 @@ void test_state_body_writer_matches_dom_path() {
         CHECK(body.find("\"Secret_Empty\":\"\"") != std::string::npos);
         CHECK(body.find("\"Cookie_Set\":\"********\"") != std::string::npos);
         CHECK(body.find("\"counter\":18446744073709551615") != std::string::npos);
-        CHECK(body.find("\"speed\":{\"curve_enabled\":true,\"upload_kib\":1024,\"neg\":-5,"
-                        "\"ratio\":0.42625999999999997,\"name\":\"x\\\"y\",\"nested\":"
-                        "{\"token\":\"********\",\"url\":\"https://***@h/x\","
-                        "\"Passwd\":\"********\",\"list\":[\"a\",{\"k\":\"v\","
-                        "\"Api_Key\":\"********\"},null]},\"n\":null}") != std::string::npos);
         CHECK(body.find("\"note\":\"https://***@n.example/x\"") != std::string::npos);
         CHECK(body.find("\"note_query\":\"https://***@n.example/x"
                         "?passkey=***&keep=ok#frag\"") != std::string::npos);
@@ -1593,7 +1585,7 @@ void test_state_body_writer_matches_dom_path() {
         CHECK(body.find("\"benign_encoded_value\":\"https://host/x"
                         "?title=a%3Db&email=user%40example\"") !=
               std::string::npos);
-        CHECK(body.find("\"state_version\":1,\"api_token\"") != std::string::npos);
+        CHECK(body.find("\"api_token\"") != std::string::npos);
         for (const char* plain : {"plain-token", "plain-password", "plain-api-key",
                                   "plain-tracker-token", "plain-nested-pw",
                                   "plain-deep-key", "secret-pk", "xyz",
@@ -1641,19 +1633,19 @@ void test_state_body_writer_matches_dom_path() {
             *typed, "");
         // Without a status member build_state_status starts from the whole
         // snapshot, so the rebuilt status leads with the recomputed counts.
-        CHECK(no_status.find("\"state_version\":1,\"status\":{\"groups\":3,\"torrents\":4,") !=
+        CHECK(no_status.find("\"status\":{\"groups\":3,\"torrents\":4,") !=
               std::string::npos);
         CHECK_EQ(count_occurrences(no_status, "\"status\":"), 1U);
         const std::string no_rid = writer_body(
             variants[1], auto_qb::webui::StateDeltaTracker().apply(1, variants[1], "", 0, false),
             *typed, "");
-        CHECK(no_rid.find("\"state_version\":1,\"rid\":1,\"updated\":true,\"full\":true,") !=
+        CHECK(no_rid.find("\"rid\":1,\"updated\":true,\"full\":true,") !=
               std::string::npos);
         CHECK_EQ(count_occurrences(no_rid, "\"rid\":"), 1U);
         const std::string stale_rid = writer_body(
             variants[2], auto_qb::webui::StateDeltaTracker().apply(1, variants[2], "", 0, false),
             *typed, "");
-        CHECK(stale_rid.find("\"rid\":1,\"state_version\":1,") != std::string::npos);
+        CHECK(stale_rid.find("\"rid\":1,") != std::string::npos);
         CHECK_EQ(count_occurrences(stale_rid, "\"rid\":"), 1U);
     }
 
@@ -1974,7 +1966,7 @@ void test_state_typed_model_takes_writer_and_falls_back() {
             CHECK_EQ(count_occurrences(clash_reply.body, key), 1U);
         }
         CHECK(clash_reply.body.find(
-                  "\"state_version\":1,\"updated\":true,\"full\":true,\"delta\":{},"
+                  "\"updated\":true,\"full\":true,\"delta\":{},"
                   "\"removed\":{},\"groups\":[") != std::string::npos);
     }
 
@@ -4535,6 +4527,55 @@ void test_state_status_paused_normalization() {
     CHECK_EQ(kept.at("paused").get<bool>(), true);
 }
 
+// Review F4 (module.cpp 路径)：typed 行构造器的 kind/error_reason 与量子化、
+// 取整口径与 app.cpp 投影保持一致。
+void test_typed_torrent_row_derivation() {
+    auto make = [](const char* state) {
+        contracts::Torrent t;
+        t.id = "typed";
+        t.hash_v1 = "typed";
+        t.name = "typed";
+        t.state = state;
+        t.seeding_time = 125;
+        t.eta = 59;
+        t.ratio = 1.234567;
+        t.availability = 2.3456;
+        return t;
+    };
+
+    contracts::Torrent err = make("error");
+    const WebJson err_row = auto_qb::webui::torrent_web_json(err);
+    CHECK_EQ(err_row.at("kind").get<std::string>(), "error");
+    CHECK_EQ(err_row.at("error_reason").get<std::string>(), "错误");
+
+    contracts::Torrent missing = make("missingFiles");
+    const WebJson missing_row = auto_qb::webui::torrent_web_json(missing);
+    CHECK_EQ(missing_row.at("kind").get<std::string>(), "error");
+    CHECK_EQ(missing_row.at("error_reason").get<std::string>(), "文件丢失");
+
+    contracts::Torrent uploading = make("uploading");
+    const WebJson up_row = auto_qb::webui::torrent_web_json(uploading);
+    CHECK_EQ(up_row.at("kind").get<std::string>(), "seeding");
+    CHECK_EQ(up_row.at("error_reason").get<std::string>(), "");
+
+    // 量子化与取整：module.cpp 副本必须与投影同口径。
+    CHECK_EQ(err_row.at("seeding_time").get<std::int64_t>(), 120);
+    CHECK_EQ(err_row.at("eta").get<std::int64_t>(), 0);
+    CHECK_EQ(err_row.at("ratio").get<double>(), 1.235);
+    CHECK_EQ(err_row.at("availability").get<double>(), 2.35);
+
+    // 虚拟 tracker 不触发 no_site_conf（review F1，与 app.cpp 同口径）。
+    contracts::Torrent virt = make("[DHT] swarm");
+    virt.tracker = "[DHT] swarm";
+    const WebJson virt_row = auto_qb::webui::torrent_web_json(virt);
+    CHECK(virt_row.at("site_alert").get<std::string>().empty());
+
+    contracts::Torrent plain_tracker = make("uploading");
+    plain_tracker.tracker = "udp://plain.tracker.example/announce";
+    const WebJson plain_row = auto_qb::webui::torrent_web_json(plain_tracker);
+    CHECK_EQ(plain_row.at("site_alert").get<std::string>(), "no_site_conf");
+}
+
 }  // namespace
 
 int main() {
@@ -4562,5 +4603,6 @@ int main() {
     test_python_route_manifest_coverage();
     test_command_queue_cancel_race_and_bounded_receipts();
     test_state_status_paused_normalization();
+    test_typed_torrent_row_derivation();
     return auto_qb::test::finish("webui");
 }

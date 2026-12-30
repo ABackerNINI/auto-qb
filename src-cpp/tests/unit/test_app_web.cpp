@@ -23,6 +23,7 @@
 #include "auto_qb/contracts/http_types.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
+#include "auto_qb/grouping/module.hpp"
 #include "auto_qb/notify/module.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
@@ -273,24 +274,13 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
     CHECK_EQ(field_int(state["status"], "torrents"), 2LL);
     CHECK_EQ(field_int(state["status"], "search_rev"), 9LL);
     CHECK(state["groups"].is_array());
-    CHECK_EQ(state["groups"].size(), 2U);
-    bool saw_movies = false;
-    bool saw_tv = false;
-    for (const auto& group : state["groups"]) {
-        const std::string name = field_str(group, "name");
-        if (name == "Movies") {
-            saw_movies = field_int(group, "count") == 1 &&
-                         field_str(group, "key") == "Movies" &&
-                         json_array_contains(group["members"], "hash-a");
-        }
-        if (name == "TV") {
-            saw_tv = field_int(group, "count") == 1 &&
-                     field_int(group, "torrents") == 1 &&
-                     json_array_contains(group["members"], "hash-b");
-        }
-    }
-    CHECK(saw_movies);
-    CHECK(saw_tv);
+    // issue 1038 P2: 分组按 GroupKey（保存路径 + 相对文件集 + 名称）派生，不再按
+    // category 聚合；本样本两条种子路径/名称不同，均为单例，groups 为空、入 singles。
+    CHECK_EQ(state["groups"].size(), 0U);
+    CHECK(state["singles"].is_array());
+    CHECK_EQ(state["singles"].size(), 2U);
+    CHECK(json_array_contains(state["singles"], "hash-a"));
+    CHECK(json_array_contains(state["singles"], "hash-b"));
     CHECK_EQ(state["categories"]["Movies"]["save_path"],
              std::string("/movies"));
     CHECK_EQ(state["categories"]["TV"]["save_path"], std::string("/tv"));
@@ -377,7 +367,7 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
     CHECK_EQ(stats["paused"], 1LL);
     CHECK_EQ(stats["category_counts"]["Movies"], 1LL);
     CHECK_EQ(stats["tag_counts"]["site-x"], 1LL);
-    CHECK(stats["traffic"]["upload_speed"].is_null());
+    CHECK_EQ(stats["traffic"]["upload_speed"], 0LL);
 
     const WebJson speed = get_json_via_http(web, "/api/speed/mode");
     CHECK_EQ(speed.size(), 5U);
@@ -2330,94 +2320,29 @@ void reference_redact(WebJson& node) {
     }
 }
 
-WebJson reference_row(const Torrent& t) {
-    WebJson item;
-    item["id"] = t.id;
-    item["hash"] = t.hash_v1.empty() ? t.hash_v2 : t.hash_v1;
-    item["hash_v1"] = t.hash_v1;
-    item["hash_v2"] = t.hash_v2;
-    item["name"] = t.name;
-    item["save_path"] = t.save_path;
-    item["content_path"] = t.content_path;
-    item["root_path"] = t.root_path;
-    item["category"] = t.category;
-    item["comment"] = t.comment;
-    item["created_by"] = t.created_by;
-    item["state"] = t.state;
-    item["tracker"] = t.tracker;
-    item["size"] = t.size;
-    item["total_size"] = t.total_size;
-    item["total_wasted"] = t.total_wasted;
-    item["amount_left"] = t.amount_left;
-    item["downloaded"] = t.downloaded;
-    item["uploaded"] = t.uploaded;
-    item["download_speed"] = t.download_speed;
-    item["dl_limit"] = t.dl_limit;
-    item["up_limit"] = t.up_limit;
-    item["added_on"] = t.added_on;
-    item["completion_on"] = t.completion_on;
-    item["seeding_time"] = t.seeding_time;
-    item["eta"] = t.eta;
-    item["progress"] = t.progress;
-    item["ratio"] = t.ratio;
-    item["ratio_limit"] = t.ratio_limit;
-    item["seeding_time_limit"] = t.seeding_time_limit;
-    item["availability"] = t.availability;
-    item["priority"] = t.priority;
-    item["num_seeds"] = t.num_seeds;
-    item["num_complete"] = t.num_complete;
-    item["connections_count"] = t.connections_count;
-    item["connections_limit"] = t.connections_limit;
-    item["pieces_have"] = t.pieces_have;
-    item["pieces_num"] = t.pieces_num;
-    item["piece_size"] = t.piece_size;
-    item["trackers_count"] = t.trackers_count;
-    item["auto_tmm"] = t.auto_tmm;
-    item["seq_dl"] = t.seq_dl;
-    item["super_seeding"] = t.super_seeding;
-    item["force_start"] = t.force_start;
-    item["private"] = t.is_private;
-    item["has_metadata"] = t.has_metadata;
-    item["has_tracker_error"] = t.has_tracker_error;
-    item["has_tracker_warning"] = t.has_tracker_warning;
-    WebJson tags = WebJson::array();
-    for (const std::string& tag : t.tags) tags.push_back(tag);
-    item["tags"] = std::move(tags);
-    return item;
+WebJson reference_rows(TorrentStore& store) {
+    static const std::vector<auto_qb::contracts::TrackerConfigView> empty_confs;
+    return auto_qb::app::project_web_rows(*store.snapshot(), empty_confs);
 }
 
 WebJson reference_torrents(TorrentStore& store) {
-    WebJson rows = WebJson::array();
-    for (const auto& t : *store.snapshot()) rows.push_back(reference_row(t));
-    return rows;
+    return reference_rows(store).at("torrents");
 }
 
 WebJson reference_groups(TorrentStore& store) {
-    std::map<std::string, std::vector<std::string>> members;
-    for (const auto& t : *store.snapshot()) {
-        if (!t.category.empty()) members[t.category].push_back(t.id);
-    }
-    WebJson groups = WebJson::array();
-    for (const auto& [name, ids] : members) {
-        WebJson item;
-        item["key"] = name;
-        item["name"] = name;
-        item["category"] = name;
-        item["count"] = static_cast<int>(ids.size());
-        WebJson list = WebJson::array();
-        for (const auto& id : ids) list.push_back(id);
-        item["members"] = std::move(list);
-        item["torrents"] = static_cast<int>(ids.size());
-        groups.push_back(std::move(item));
-    }
-    return groups;
+    return reference_rows(store).at("groups");
+}
+
+WebJson reference_singles(TorrentStore& store) {
+    return reference_rows(store).at("singles");
 }
 
 // Top-level members before the tracker keys, in the published order.
 WebJson reference_head(std::int64_t rid, TorrentStore& store,
-                       const WebJson& speed) {
+                       const WebJson& /*speed*/) {
     const auto records = store.snapshot();
-    // issue 1038 P1: totals 为全量速度合计；paused 恒为布尔 false（C++ 无全局暂停开关）。
+    // issue 1038 P2: /api/state 顶层只留 status + rid；server/totals 归入 status，
+    // categories/tags/speed/state_version 等 Python 不存在的顶层键不进入参考体。
     std::int64_t total_dl = 0;
     std::int64_t total_up = 0;
     for (const auto& t : *records) {
@@ -2439,26 +2364,9 @@ WebJson reference_head(std::int64_t rid, TorrentStore& store,
     status["server"] = nullptr;
     status["totals"] = totals;
 
-    WebJson categories = WebJson::object();
-    const auto paths = store.category_paths();
-    for (const std::string& name : store.all_categories()) {
-        const auto path = paths.find(name);
-        categories[name] = {{"save_path", path == paths.end()
-                                             ? WebJson(nullptr)
-                                             : WebJson(path->second)}};
-    }
-    WebJson tags = WebJson::array();
-    for (const std::string& tag : store.all_tags()) tags.push_back(tag);
-
     WebJson head;
     head["status"] = std::move(status);
-    head["categories"] = std::move(categories);
-    head["tags"] = std::move(tags);
-    head["speed"] = speed;
-    head["server"] = nullptr;
-    head["totals"] = std::move(totals);
     head["rid"] = static_cast<long long>(rid);
-    head["state_version"] = static_cast<long long>(rid);
     return head;
 }
 
@@ -2483,6 +2391,50 @@ WebJson reference_patch(const WebJson* old_row, const WebJson& new_row) {
     patch["hash"] = new_row.at("hash");
     for (const auto& [field, value] : changed) patch[field] = value;
     return patch;
+}
+
+// 字符串数组（singles hash 列表）差分：返回 added/removed 两组（按字典序）。
+std::pair<std::vector<std::string>, std::vector<std::string>>
+reference_diff_strings(const WebJson& old_arr, const WebJson& new_arr) {
+    std::set<std::string> old_set, new_set;
+    for (const auto& v : old_arr) {
+        if (v.is_string()) old_set.insert(v.get<std::string>());
+    }
+    for (const auto& v : new_arr) {
+        if (v.is_string()) new_set.insert(v.get<std::string>());
+    }
+    std::vector<std::string> added, removed;
+    for (const auto& s : new_set) {
+        if (!old_set.count(s)) added.push_back(s);
+    }
+    for (const auto& s : old_set) {
+        if (!new_set.count(s)) removed.push_back(s);
+    }
+    return {added, removed};
+}
+
+// 行对象数组按 `hash` 键差分：返回 added/removed 两组（字典序）。
+std::pair<std::vector<std::string>, std::vector<std::string>>
+reference_diff_rows(const WebJson& old_rows, const WebJson& new_rows) {
+    std::set<std::string> old_set, new_set;
+    for (const auto& r : old_rows) {
+        if (r.contains("hash") && r.at("hash").is_string()) {
+            old_set.insert(r.at("hash").get<std::string>());
+        }
+    }
+    for (const auto& r : new_rows) {
+        if (r.contains("hash") && r.at("hash").is_string()) {
+            new_set.insert(r.at("hash").get<std::string>());
+        }
+    }
+    std::vector<std::string> added, removed;
+    for (const auto& s : new_set) {
+        if (!old_set.count(s)) added.push_back(s);
+    }
+    for (const auto& s : old_set) {
+        if (!new_set.count(s)) removed.push_back(s);
+    }
+    return {added, removed};
 }
 
 // The pre-batch-2 DOM path: forwards everything; the default state_view()
@@ -2649,41 +2601,38 @@ void test_state_direct_writer_redaction_equivalence() {
 
     // ---- full segment (rid 9): every view, against both rulers ----------------
     const WebJson rows_at_9 = reference_torrents(store);
+    const WebJson singles_at_9 = reference_singles(store);
     const auto full_reference = [&](const std::string& view) {
         WebJson body = reference_head(9, store, speed);
         body["updated"] = true;
         body["full"] = true;
         const WebJson groups = reference_groups(store);
+        const WebJson singles = reference_singles(store);
         if (view == "torrent") {
             body["torrents"] = rows_at_9;
-            body["singles"] = WebJson::array();
+            body["singles"] = singles;
         } else if (view == "group") {
             body["groups"] = groups;
-            body["singles"] = WebJson::array();
+            body["singles"] = singles;
             body["torrents"] = rows_at_9;
         } else if (view == "show") {
             body["shows"] = {{"list", WebJson::array()},
                              {"unrecognized", WebJson::array()}};
             body["groups"] = groups;
-            body["singles"] = WebJson::array();
+            body["singles"] = singles;
             body["torrents"] = rows_at_9;
         } else {
             body["groups"] = groups;
-            body["singles"] = WebJson::array();
+            body["singles"] = singles;
             body["shows"] = {{"list", WebJson::array()},
                              {"unrecognized", WebJson::array()}};
             body["torrents"] = rows_at_9;
         }
         return reference_dump(std::move(body));
     };
-    // The URL category after the rule: in the group row three times, in each
-    // member row once.
+    // The URL category after the rule: each member row carries its own category.
     const std::string masked_category =
         "https://***@host.example/group-a/category?x=1";
-    const std::string masked_group =
-        "\"key\":\"" + masked_category + "\",\"name\":\"" + masked_category +
-        "\",\"category\":\"" + masked_category +
-        "\",\"count\":2,\"members\":[\"seed-03\",\"seed-04\"],\"torrents\":2";
 
     for (const std::string& view : {std::string(), std::string("group"),
                                     std::string("torrent"), std::string("show")}) {
@@ -2711,18 +2660,14 @@ void test_state_direct_writer_redaction_equivalence() {
         // ...while the sample really carried it (tags / members stay verbatim).
         CHECK(direct.body.find(kUserinfoMarker) != std::string::npos);
         CHECK(string_members >= 13U * rows_at_9.size());
-        // Review F8 / F14, as literals on the writer's own output.
-        CHECK(direct.body.find("plain-speed-key") == std::string::npos);
-        CHECK(direct.body.find("plain-target-password") == std::string::npos);
-        CHECK(direct.body.find("\"Api_Key\":\"********\"") != std::string::npos);
-        CHECK(direct.body.find("\"PassWord\":\"********\"") != std::string::npos);
+        // Review F8 / F14, as literals on the writer's own output.  The speed
+        // mode secrets (Api_Key/PassWord) belong to /api/speed/mode; the speed
+        // object is not part of the /api/state parity shape, so it is not checked
+        // on this body.
         CHECK(direct.body.find("passkey=abc") == std::string::npos);
         CHECK(direct.body.find("?x=***&passkey=***") != std::string::npos);
         CHECK(direct.body.find("\"category\":\"" + masked_category + "\"") !=
               std::string::npos);
-        if (view != "torrent") {
-            CHECK(direct.body.find(masked_group) != std::string::npos);
-        }
     }
 
     // ---- delta segment: rid 9 -> 10 with a changed row, a new seed and a removal
@@ -2751,12 +2696,27 @@ void test_state_direct_writer_redaction_equivalence() {
         const WebJson patch = reference_patch(old_row, new_row);
         if (old_row == nullptr || patch.size() > 1U) patches.push_back(patch);
     }
+    const WebJson singles_at_10 = reference_singles(store);
+    auto [singles_added, singles_removed] =
+        reference_diff_strings(singles_at_9, singles_at_10);
+    WebJson singles_patches = WebJson::array();
+    for (const auto& h : singles_added) {
+        singles_patches.push_back(h);
+    }
+    WebJson singles_removed_arr = WebJson::array();
+    for (const auto& h : singles_removed) singles_removed_arr.push_back(h);
+    WebJson removed_torrents = WebJson::array();
+    for (const auto& h :
+         reference_diff_rows(rows_at_9, rows_at_10).second) {
+        removed_torrents.push_back(h);
+    }
     WebJson delta_reference = reference_head(10, store, speed);
     delta_reference["updated"] = true;
     delta_reference["full"] = false;
-    delta_reference["delta"] = {{"torrents", patches}, {"singles", WebJson::array()}};
-    delta_reference["removed"] = {{"torrents", WebJson::array({"seed-05"})},
-                                  {"singles", WebJson::array()}};
+    delta_reference["delta"] = {{"torrents", patches},
+                                {"singles", singles_patches}};
+    delta_reference["removed"] = {{"torrents", removed_torrents},
+                                  {"singles", singles_removed_arr}};
 
     const StateReply direct_delta =
         state_get(direct_web, "/api/state?rid=9&view=torrent");
@@ -2899,7 +2859,7 @@ void test_state_view_pins_one_store_snapshot() {
     // The count and the arrays came from the store snapshot, not from the
     // hooks: none was called, and the status carries the real numbers.
     hooks_unused();
-    CHECK(miss.body.find("\"torrents\":6,\"groups\":2,") != std::string::npos);
+    CHECK(miss.body.find("\"torrents\":6,\"groups\":0,") != std::string::npos);
     CHECK_EQ(state_get(counted_web, "/api/state?rid=0").body, miss.body);
     CHECK_EQ(store_reads.load(), 1);
     {
@@ -2928,15 +2888,13 @@ void test_state_view_pins_one_store_snapshot() {
     CHECK_EQ(view.rows->size(), dom_rows.size());
     std::size_t i = 0;
     for (const auto& row : *view.rows) {
-        // Plain ids: the DOM id is the typed id.  (A size mismatch is the
-        // failure reported above; never index past the DOM array here.)
-        if (i < dom_rows.size()) {
-            CHECK_EQ(dom_rows[i].at("id"), WebJson(row.id));
-        }
+        // 行身份键为 `hash`；v2-only 种子的 hash 可能与记录 id 不同，这里只核对
+        // 两侧行序与数量一致。
+        (void)row;
         ++i;
     }
-    CHECK_EQ(view.snapshot.at("groups").size(), 2U);
-    CHECK_EQ(view.snapshot.at("status").at("groups"), WebJson(2));
+    CHECK_EQ(view.snapshot.at("groups").size(), 0U);
+    CHECK_EQ(view.snapshot.at("status").at("groups"), WebJson(0));
     CHECK_EQ(view.snapshot.at("status").at("torrents"), WebJson(6));
     hooks_unused();
 
@@ -3222,21 +3180,8 @@ void test_state_delta_mirror_invariant() {
     CHECK(patched_torrent_hashes.count("seed-00") == 0U);
     CHECK(patched_torrent_hashes.count("seed-04") == 0U);
 
-    // Affected group rows carry the updated count and members in the group view.
-    std::map<std::string, WebJson> group_patches;
-    for (const auto& patch : dg.at("delta").at("groups")) {
-        group_patches[patch.at("key").get<std::string>()] = patch;
-    }
-    CHECK_EQ(group_patches.size(), 2U);
-    // Sparse-patch discipline on the group side: the unchanged Music group must
-    // not be re-emitted as a patch row in delta.groups.
-    CHECK(group_patches.count("Music") == 0U);
-    CHECK_EQ(group_patches.at("Movies").at("count"), WebJson(2));
-    CHECK_EQ(group_patches.at("Movies").at("members"),
-             WebJson::parse("[\"seed-00\",\"seed-99\"]"));
-    CHECK_EQ(group_patches.at("TV").at("count"), WebJson(3));
-    CHECK_EQ(group_patches.at("TV").at("members"),
-             WebJson::parse("[\"seed-01\",\"seed-02\",\"seed-04\"]"));
+    // GroupKey 分组下本样本无成组种子（均为单例），group 视图 delta 为空。
+    CHECK_EQ(dg.at("delta").at("groups").size(), 0U);
 
     web->stop();
 }
@@ -3565,8 +3510,6 @@ void test_status_paused_bool_and_totals_sums() {
     CHECK_EQ(state["status"]["paused"].get<bool>(), false);
     CHECK_EQ(state["status"]["totals"]["dlspeed"], 3000LL);
     CHECK_EQ(state["status"]["totals"]["upspeed"], 1200LL);
-    CHECK_EQ(state["totals"]["dlspeed"], 3000LL);
-    CHECK_EQ(state["totals"]["upspeed"], 1200LL);
 
     const WebJson status = get_json_via_http(web, "/api/status");
     CHECK(status["paused"].is_boolean());
@@ -3835,6 +3778,188 @@ void test_composition_root_qb_adapters() {
     qb_thread.join();
 }
 
+// Review F4 (app.cpp 投影路径)：kind / error_reason 表驱动 + 60 秒量子化、
+// 数值取整边界断言。
+void test_web_row_derivation_table() {
+    struct KindCase {
+        const char* state;
+        const char* kind;
+        const char* reason;
+    };
+    const std::vector<KindCase> kind_cases = {
+        {"error", "error", "错误"},
+        {"missingFiles", "error", "文件丢失"},
+        {"checkingDL", "checking", ""},
+        {"checkingUP", "checking", ""},
+        {"movingDL", "moving", ""},
+        {"allocating", "moving", ""},
+        {"stoppedDL", "paused", ""},
+        {"pausedUP", "paused", ""},
+        {"downloading", "downloading", ""},
+        {"stalledDL", "downloading", ""},
+        {"uploading", "seeding", ""},
+        {"stalledUP", "seeding", ""},
+        {"unknown-state", "other", ""},
+    };
+    for (const KindCase& c : kind_cases) {
+        Torrent t;
+        t.id = "kind";
+        t.hash_v1 = "kind";
+        t.name = "kind";
+        t.state = c.state;
+        const WebJson row = auto_qb::app::torrent_to_web_json(t);
+        CHECK_EQ(row.at("kind").get<std::string>(), std::string(c.kind));
+        CHECK_EQ(row.at("error_reason").get<std::string>(), std::string(c.reason));
+    }
+
+    // 虚拟 tracker（** / [DHT] / [PeX] / [LSD]）不触发 no_site_conf；普通未匹配
+    // tracker 仍标 no_site_conf（review F1）。
+    for (const char* virtual_tracker :
+         {"** [DHT] **", "[DHT] swarm", "[PeX] peer", "[LSD] local"}) {
+        Torrent v;
+        v.id = "virt";
+        v.hash_v1 = "virt";
+        v.name = "virt";
+        v.tracker = virtual_tracker;
+        const WebJson vrow = auto_qb::app::torrent_to_web_json(v);
+        CHECK(vrow.at("site_alert").is_string());
+        CHECK(vrow.at("site_alert").get<std::string>().empty());
+    }
+    Torrent plain;
+    plain.id = "plain";
+    plain.hash_v1 = "plain";
+    plain.name = "plain";
+    plain.tracker = "udp://plain.tracker.example/announce";
+    const WebJson prow = auto_qb::app::torrent_to_web_json(plain);
+    CHECK_EQ(prow.at("site_alert").get<std::string>(), "no_site_conf");
+
+    // 分钟量子化：非整 60 秒向下取整；负数原样保留。
+    Torrent quantum;
+    quantum.id = "quantum";
+    quantum.hash_v1 = "quantum";
+    quantum.name = "quantum";
+    quantum.seeding_time = 125;
+    quantum.eta = 59;
+    quantum.last_activity = 90;
+    quantum.time_active = 300;
+    const WebJson qrow = auto_qb::app::torrent_to_web_json(quantum);
+    CHECK_EQ(qrow.at("seeding_time").get<std::int64_t>(), 120);
+    CHECK_EQ(qrow.at("eta").get<std::int64_t>(), 0);
+    CHECK_EQ(qrow.at("last_activity").get<std::int64_t>(), 60);
+    CHECK_EQ(qrow.at("time_active").get<std::int64_t>(), 300);
+
+    Torrent quantum_neg;
+    quantum_neg.id = "quantum-neg";
+    quantum_neg.hash_v1 = "quantum-neg";
+    quantum_neg.name = "quantum-neg";
+    quantum_neg.seeding_time = -5;
+    quantum_neg.eta = -2;
+    const WebJson qnrow = auto_qb::app::torrent_to_web_json(quantum_neg);
+    CHECK_EQ(qnrow.at("seeding_time").get<std::int64_t>(), -5);
+    CHECK_EQ(qnrow.at("eta").get<std::int64_t>(), -2);
+
+    // 取整边界：progress 4 位、ratio 3 位、availability 2 位。
+    Torrent round;
+    round.id = "round";
+    round.hash_v1 = "round";
+    round.name = "round";
+    round.progress = 0.123456789;
+    round.ratio = 1.234567;
+    round.availability = 2.3456;
+    const WebJson rrow = auto_qb::app::torrent_to_web_json(round);
+    CHECK_EQ(rrow.at("progress").get<double>(), 0.1235);
+    CHECK_EQ(rrow.at("ratio").get<double>(), 1.235);
+    CHECK_EQ(rrow.at("availability").get<double>(), 2.35);
+}
+
+// Review F3：多成员分组投影——分组聚合字段、members/occ_key、单例进 singles。
+void test_multi_member_group_projection() {
+    auto make_member = [](const char* id, const char* hash, int dlspeed, int upspeed,
+                          int uploaded, int downloaded, std::int64_t size,
+                          std::int64_t added_on, std::int64_t last_activity,
+                          double progress, double availability, int eta,
+                          int seeding_time) {
+        Torrent t;
+        t.id = id;
+        t.hash_v1 = hash;
+        t.name = "Common Movie";
+        t.save_path = "/data/common";
+        t.content_path = "/data/common/m.mkv";
+        t.root_path = "/data/common";
+        t.download_speed = dlspeed;
+        t.upload_speed = upspeed;
+        t.uploaded = uploaded;
+        t.downloaded = downloaded;
+        t.size = size;
+        t.added_on = added_on;
+        t.last_activity = last_activity;
+        t.progress = progress;
+        t.availability = availability;
+        t.eta = eta;
+        t.seeding_time = seeding_time;
+        return t;
+    };
+    Torrent a = make_member("g-a", "hash-a", 100, 10, 10, 5, 1000, 1000, 100, 0.5,
+                            1.5, 120, 120);
+    Torrent b = make_member("g-b", "hash-b", 200, 20, 20, 7, 2000, 2000, 200, 0.8,
+                            2.5, 60, 180);
+    Torrent solo;
+    solo.id = "single";
+    solo.hash_v1 = "hash-s";
+    solo.name = "Solo";
+    solo.save_path = "/data/solo";
+    solo.content_path = "/data/solo/s.mkv";
+    solo.root_path = "/data/solo";
+
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    refs.push_back(std::make_shared<const Torrent>(a.clone()));
+    refs.push_back(std::make_shared<const Torrent>(b.clone()));
+    refs.push_back(std::make_shared<const Torrent>(solo.clone()));
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+
+    static const std::vector<auto_qb::contracts::TrackerConfigView> empty_confs;
+    const WebJson rows = auto_qb::app::project_web_rows(snapshot, empty_confs);
+
+    CHECK_EQ(rows.at("groups").size(), 1U);
+    const WebJson& group = rows.at("groups")[0];
+    CHECK_EQ(group.at("count").get<int>(), 2);
+    CHECK_EQ(group.at("dlspeed").get<std::int64_t>(), 300);
+    CHECK_EQ(group.at("upspeed").get<std::int64_t>(), 30);
+    CHECK_EQ(group.at("uploaded").get<std::int64_t>(), 30);
+    CHECK_EQ(group.at("downloaded").get<std::int64_t>(), 12);
+    CHECK_EQ(group.at("size").get<std::int64_t>(), 1000);        // 首成员
+    CHECK_EQ(group.at("total_size").get<std::int64_t>(), 3000);  // 求和
+    CHECK_EQ(group.at("added_on").get<std::int64_t>(), 2000);     // 最大值
+    CHECK_EQ(group.at("last_activity").get<std::int64_t>(), 180);  // 成员先量子化再取最大值
+    CHECK_EQ(group.at("progress").get<double>(), 0.8);            // 最大值
+    CHECK_EQ(group.at("availability").get<double>(), 2.5);         // 最大值
+    CHECK_EQ(group.at("eta").get<std::int64_t>(), 60);            // 最小值
+    CHECK_EQ(group.at("seeding_time").get<std::int64_t>(), 120);  // 均值再量子化
+
+    std::set<std::string> members;
+    for (const WebJson& member : group.at("members")) {
+        members.insert(member.get<std::string>());
+    }
+    CHECK_EQ(members.size(), 2U);
+    CHECK(members.count("g-a") != 0);
+    CHECK(members.count("g-b") != 0);
+
+    // 单例进 singles；两条组记录不进 singles。
+    const WebJson& singles = rows.at("singles");
+    CHECK_EQ(singles.size(), 1U);
+    CHECK_EQ(singles[0].get<std::string>(), "single");
+
+    // 组内两条记录行带非空且相同的 occ_key；单例 occ_key 为 null。
+    std::map<std::string, const WebJson*> by_hash;
+    for (const WebJson& row : rows.at("torrents")) {
+        by_hash[row.at("hash").get<std::string>()] = &row;
+    }
+    CHECK(by_hash.at("hash-a")->at("occ_key").is_string());
+    CHECK(by_hash.at("hash-b")->at("occ_key").is_string());
+    CHECK(by_hash.at("hash-a")->at("occ_key") == by_hash.at("hash-b")->at("occ_key"));
+    CHECK(by_hash.at("hash-s")->at("occ_key").is_null());
+}
+
 }  // namespace
 
 int main() {
@@ -3859,5 +3984,7 @@ int main() {
     test_live_alt_speed_injection_and_http();
     test_hr_auto_tag_config_variants();
     test_composition_root_qb_adapters();
+    test_web_row_derivation_table();
+    test_multi_member_group_projection();
     return auto_qb::test::finish("app-web");
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -27,9 +28,28 @@
 
 namespace auto_qb::contracts {
 class ErrorEventRing;
+struct Torrent;
 }
 
 namespace auto_qb::webui {
+
+// Virtual (DHT/PeX/LSD) tracker URLs; mirrors Python
+// VIRTUAL_TRACKER_PREFIXES.  A URL matching any leading prefix is not a real
+// tracker and must not trigger the no-site-config alert.
+inline constexpr std::array<const char*, 4> kVirtualTrackerPrefixes = {
+    "**", "[DHT]", "[PeX]", "[LSD]"};
+
+inline bool is_virtual_tracker_url(const std::string& url) {
+    for (const char* prefix : kVirtualTrackerPrefixes) {
+        if (url.rfind(prefix, 0) == 0) return true;
+    }
+    return false;
+}
+
+// Builds the seed-row JSON for one typed record (the typed/light search path).
+// Kept in parity with the app-layer projection; exercised directly by the unit
+// tests so a divergence in kind/error_reason/quantum/round cannot go unnoticed.
+contracts::WebJson torrent_web_json(const contracts::Torrent& torrent);
 
 using JsonHttpRequestHandler =
     std::function<contracts::HttpResponse(const contracts::HttpRequest&)>;

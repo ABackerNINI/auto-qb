@@ -16,5 +16,10 @@ events:
   step: ''
   from: ''
   to: P1 实施+评审闭环：contracts::Torrent 扩 18 个 qB sync 字段（last_activity 默认 -1）、qb_client 解析与 present_fields、torrent_store 增量合并；/api/status 与 /api/state paused 固定布尔 false、totals 全量速度求和；补 r2 复评发现的暂停归一与缺键/错类型/部分增量测试，重采 webui 快照夹具，cpp.test 51/51 与 cpp.verify 通过
+- time: 2026-12-30 13:32
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P2 实施+评审闭环：/api/state 行投影对齐 Python 视图（member/seed 两套行、dlspeed/upspeed、round/分钟量子化、kind/error_reason/site/no_site_conf、tags 排序），/api/state 顶层键清理与 server/totals 归位 status，快照派生 GroupKey 分组行/singles/occ_key，direct writer 与 DOM 等价、qb_client present_fields 类型闸门；补多成员分组、kind/error_reason 表驱动与取整单测，重采快照夹具，cpp.verify 7 步全绿 ctest 51/51；HR/健康消息/relocate/site_provisional/shows 按默认值留残留
 hold: ''
-checksum: f6fa166a042151c235d7ba0ff312f62d644831ef2120dca96dc9403151299e89
+checksum: c8abdb3bd317c6060b3f40ce765092d3517191e5865f5877eb0063ca9799964d

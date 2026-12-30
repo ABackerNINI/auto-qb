@@ -377,6 +377,13 @@ contracts::WebJson build_state_response(
     for (const char* domain_key : {"groups", "torrents", "singles", "shows"}) {
         response.erase(domain_key);
     }
+    // Python /api/state 顶层只保留 status + rid/updated/full/groups/singles/
+    // shows/torrents/(delta/removed)；server/totals 已归入 status，其余键
+    // （categories/tags/speed/server/totals/state_version）不在 Python 形状内，剥离。
+    for (const char* extra_key :
+         {"categories", "tags", "speed", "server", "totals", "state_version"}) {
+        response.erase(extra_key);
+    }
     for (auto it = group_state.begin(); it != group_state.end(); ++it) {
         response[it.key()] = it.value();
     }

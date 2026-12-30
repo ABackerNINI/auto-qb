@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -230,6 +231,39 @@ std::set<std::string> parse_tags(od::value v) {
 
 // A1: full-sync payloads never go through merge, so they skip building the
 // patch key set; incremental deltas still build it for present_fields merges.
+namespace {
+
+// 期望类型：present_fields 只在「键存在且类型合法」时记入；错类型键回落 DTO
+// 默认值且不进 present_fields（对齐缺键口径）。
+enum class FieldType { Str, Num, Bool, Arr };
+
+FieldType expected_type(std::string_view key) {
+    static const std::set<std::string> strings = {
+        "name", "hash", "infohash_v1", "infohash_v2", "save_path", "content_path",
+        "root_path", "category", "comment", "created_by", "state", "tracker",
+        "download_path"};
+    static const std::set<std::string> bools = {
+        "auto_tmm", "seq_dl", "super_seeding", "force_start", "private",
+        "has_metadata", "has_tracker_error", "has_tracker_warning",
+        "f_l_piece_prio", "has_other_announce_error"};
+    if (key == "tags") return FieldType::Arr;
+    if (strings.count(std::string(key))) return FieldType::Str;
+    if (bools.count(std::string(key))) return FieldType::Bool;
+    return FieldType::Num;
+}
+
+bool type_matches(FieldType expected, od::value probe) noexcept {
+    switch (expected) {
+        case FieldType::Str: return v_is_string(probe);
+        case FieldType::Bool: return v_is_bool(probe);
+        case FieldType::Arr: return v_is_array(probe);
+        case FieldType::Num: return v_is_number(probe);
+    }
+    return false;
+}
+
+}  // namespace
+
 contracts::Torrent parse_torrent(std::string id, od::object obj, bool build_present_fields = true) {
     contracts::Torrent torrent;
     torrent.id = std::move(id);
@@ -247,11 +281,22 @@ contracts::Torrent parse_torrent(std::string id, od::object obj, bool build_pres
         "max_ratio", "max_seeding_time", "max_inactive_seeding_time", "reannounce",
         "reannounce_in", "has_other_announce_error", "popularity", "downloaded_session",
         "uploaded_session"};
+    // issue 1038 P1 新增字段：present_fields 按类型合法性记入；旧字段沿用
+    // 「键存在即记入」的历史口径（错类型回落默认值但仍算 present）。
+    static const std::set<std::string> kTypeGatedKeys = {
+        "upspeed", "num_leechs", "num_incomplete", "last_activity",
+        "time_active", "seen_complete", "download_path", "creation_date",
+        "f_l_piece_prio", "max_ratio", "max_seeding_time",
+        "max_inactive_seeding_time", "reannounce", "reannounce_in",
+        "has_other_announce_error", "popularity", "downloaded_session",
+        "uploaded_session"};
     for (const char* key : kPresentKeys) {
         od::value probe;
-        if (lookup_field(obj, key, probe) && build_present_fields) {
-            torrent.present_fields.insert(key);
+        if (!lookup_field(obj, key, probe) || !build_present_fields) continue;
+        if (kTypeGatedKeys.count(key) && !type_matches(expected_type(key), probe)) {
+            continue;
         }
+        torrent.present_fields.insert(key);
     }
     torrent.name = obj_str(obj, "name");
     torrent.hash_v1 = obj_str(obj, "hash", obj_str(obj, "infohash_v1", torrent.id));
