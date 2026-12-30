@@ -598,5 +598,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity S8b: 实现 GET /api/traffic/qb/stream SSE 与 POST /api/transfer/run|test 2 条路由(独立 SSE 轮询出帧/断开即停/同步命令桥+白名单/适配器失败原因归一化), cpp.verify 7 步全绿(51 CTest/Golden 33/依赖方向 23 模块), r1+r3 评审 17 条过检修 10(含 1 major: SSE 按值捕获空 deps 致不出 traffic 帧)'
+- time: 2026-12-30 09:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity S9: 全量验收与文档回写——98 条金清单路由全部接出注册面(原生32+扩展65+SPA 1)无遗漏/无遮蔽、显式降级项清单入 ACCEPTANCE §3.1、托盘 Q10 边界通过; cpp.verify 7 步绿(51 CTest)、test.full 7482 passed/9 skipped; 缺口: Python↔C++ 并排 HTTP 差分夹具未建、e2e 桩未接 C++ 后端、§3.2 数据缺口; 回写 ACCEPTANCE/README/计划 HTML/HANDOFF'
 hold: ''
-checksum: 779230fece615f7579a663e934d6318508a0e1a15dde1a41f8e9afb6afa0218d
+checksum: 6a9c60557e6e65cdb1c281acf2b40508522ac4a1364571462243d13a2ba3e4a2

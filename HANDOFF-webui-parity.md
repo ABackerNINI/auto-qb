@@ -86,3 +86,15 @@ commands run review.dispatch                # 开评审轮（取派遣单与新�
 commands run kb.wrap -- --topic cpp-core-rewrite --did "..."   # 记账（提交前）
 git push origin impl/webui-parity && git push github impl/webui-parity
 ```
+
+## 7. S9 收尾状态（2026-12-30，HEAD `867da0d69`，本地未推送、未 rebase）
+
+S8b 三条路由（SSE `GET /api/traffic/qb/stream`、`POST /api/transfer/run`、`POST /api/transfer/test`）已在 `867da0d69` 本地提交。S9 全量验收结论：
+
+- **98 路由覆盖**：金清单 `tests/unit/test_web_route_manifest.py` `_GOLDEN_ROUTES` 98 条全部落在 C++ 注册面内（原生 `module.cpp` 32、命令分发器 65、静态 SPA 兜底 1），无遗漏；未知 API 路径回 JSON 404、方法不匹配回 405 + `Allow`，无 404/405 遮蔽。显式诚实降级项（open-path / traffic_monitor 工具桥 / claim / relaunch / 条件性 relocate·bulk·skip-check 执行器）清单与错误码见 `src-cpp/ACCEPTANCE.md` §3.1；transfer 两条路由生产根已装配，真实失败路径为 400 `transfer_target_unavailable` / 502 `transfer_batch_failed`，501 `transfer_unavailable` 仅测试置空依赖时触发。
+- **黄金 HTTP 差分**：`webui_snapshot_fixtures.py --mode check` 34 个捕获 0 失败；`golden_replay` 33 个黄金文件离线校验绿。缺口：脚本无 Python↔C++ 并排采集差分模式，本环境未跑 live 双端对比。
+- **前端 e2e**：`node_modules` 已装、selfcheck 转绿；主流程子集 27 passed / 2 failed，两条失败均在 `traffic-stream.spec.mjs`（SSE 重连后徽标未消显，单独重试确定性复现；`git diff b30d61d50..HEAD -- src/auto_qb/webui/static scripts/ui_harness.py tests/e2e` 为空，与本分支 C++ 改动无关）。现有 harness 桩起的是 Python 产品（`ui_harness.py` + FakeClient），**未接 C++ 后端**。
+- **托盘边界**：仅 UI 壳层，无设置窗口/无 GUI 框架/无业务口径新开；证据 `src-cpp/modules/platform/include/auto_qb/platform/tray.hpp`、`tray.cpp`、`tray_win32.cpp`、`tray_app_controller.hpp` 与 `app.cpp:2170-2232` 接线。
+- **验证**：`commands run cpp.verify` 全绿（CTest 全过、`verify_golden` 绿、版本冒烟 0.2.0）；`commands run test.full` rc=0（数字由自动基线切片落盘，不在此手抄）。
+
+归编排方/后续批次处理（本 S9 未做）：`kb.wrap` 记账、`rebase develop`、`ship.commit`/推送；待裁决项：`/api/state` 列表行富化层（站点/HR/分组/relocate）与 `/api/status` `paused` 口径（Python 为暂停开关布尔，C++ 当前为暂停种子计数）、e2e 接 C++ 后端、并排 HTTP 差分夹具。
