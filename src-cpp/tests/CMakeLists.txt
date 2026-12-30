@@ -72,6 +72,9 @@ add_test(NAME tracker COMMAND test_tracker)
 auto_qb_add_test(test_grouping unit/test_grouping.cpp)
 add_test(NAME grouping COMMAND test_grouping)
 
+auto_qb_add_test(test_tvshows unit/test_tvshows.cpp)
+add_test(NAME tvshows COMMAND test_tvshows)
+
 auto_qb_add_test(test_relocate unit/test_relocate.cpp)
 add_test(NAME relocate COMMAND test_relocate)
 

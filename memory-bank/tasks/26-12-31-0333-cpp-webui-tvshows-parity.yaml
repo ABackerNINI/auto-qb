@@ -1,0 +1,57 @@
+key: cpp-webui-tvshows-parity
+topic: cpp-webui-tvshows-parity
+plan: ''
+issues:
+- memory-bank/issues/26-12-31-0333-feat-cpp-webui-tvshows-parity.html
+status: In Progress
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-31 03:33
+- id: s0-analysis
+  state: done
+  evidence: 三路只读分析完成：Python tvshows/views_episodes 契约、C++ read model/state 接入点、parity B7/夹具/验收清单均落 tmp-analysis/tvshows-parity/*.md；issue 0333 已建，推荐 tvshows 纯解析模块 + app 读模型聚合
+  updated: 2026-12-31 03:53
+- id: s1-parser
+  state: done
+  evidence: tvshows 模块落地（parser.hpp/parser.cpp + test_tvshows.cpp，CMake/依赖守卫登记）；cpp.build 通过、cpp.test 52/52 通过；名称侧解析覆盖四 kind/季集日期正则/标题清洗/NFKC 子集/LRU，已知偏差=无文件兜底与 NFKC 非全量
+  updated: 2026-12-31 04:40
+- id: s1-integration
+  state: done
+  evidence: app.cpp/app.hpp 接入 build_shows_view；cpp.test 52/52 通过；夹具重捕 mixed/state_all 与 state_view_show + manifest；strict parity shows 残留 0（B7 已消）
+  updated: 2026-12-31 05:11
+events:
+- time: 2026-12-31 03:53
+  command: kb.step
+  step: s0-analysis
+  from: open
+  to: done
+- time: 2026-12-31 03:54
+  command: kb.step
+  step: s1-parser
+  from: open
+  to: open
+- time: 2026-12-31 04:40
+  command: kb.step
+  step: s1-parser
+  from: open
+  to: done
+- time: 2026-12-31 04:40
+  command: kb.step
+  step: s1-integration
+  from: open
+  to: open
+- time: 2026-12-31 05:11
+  command: kb.step
+  step: s1-integration
+  from: open
+  to: done
+- time: 2026-12-31 05:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 实现 tvshows 解析模块与 shows 聚合接入 /api/state，单测 52/52 通过，夹具重捕，strict parity shows 差异归零
+hold: ''
+checksum: 13e5d1f8158a9d8a09362526e158b177da7041c65a327a876eb790a652af911d

@@ -2225,6 +2225,23 @@ Torrent userinfo_seed(const std::string& id, const std::string& category,
     return t;
 }
 
+// Minimal TV-release seed for the show-view delta: a recognized episode with a
+// plain tracker, so it lands in the shows bucket rather than unrecognized.
+Torrent tv_delta_seed(const std::string& id, const std::string& name,
+                      const std::string& state, std::int64_t added_on) {
+    Torrent t;
+    t.id = id;
+    t.hash_v1 = id;
+    t.name = name;
+    t.state = state;
+    t.tracker = "https://tracker-a.example/announce";
+    t.category = "";
+    t.size = 1024LL * 1024;
+    t.progress = 1.0;
+    t.added_on = added_on;
+    return t;
+}
+
 // ---- independent nlohmann reference: the contract, not the product code -------
 
 std::string reference_mask_userinfo(const std::string& value) {
@@ -2341,6 +2358,11 @@ WebJson reference_groups(TorrentStore& store) {
 
 WebJson reference_singles(TorrentStore& store) {
     return reference_rows(store).at("singles");
+}
+
+WebJson reference_shows(TorrentStore& store) {
+    static const std::vector<auto_qb::contracts::TrackerConfigView> empty_confs;
+    return auto_qb::app::project_shows_view(*store.snapshot(), empty_confs);
 }
 
 // Top-level members before the tracker keys, in the published order.
@@ -2622,16 +2644,14 @@ void test_state_direct_writer_redaction_equivalence() {
             body["singles"] = singles;
             body["torrents"] = rows_at_9;
         } else if (view == "show") {
-            body["shows"] = {{"list", WebJson::array()},
-                             {"unrecognized", WebJson::array()}};
+            body["shows"] = reference_shows(store);
             body["groups"] = groups;
             body["singles"] = singles;
             body["torrents"] = rows_at_9;
         } else {
             body["groups"] = groups;
             body["singles"] = singles;
-            body["shows"] = {{"list", WebJson::array()},
-                             {"unrecognized", WebJson::array()}};
+            body["shows"] = reference_shows(store);
             body["torrents"] = rows_at_9;
         }
         return reference_dump(std::move(body));
@@ -2946,6 +2966,14 @@ struct Batch5Fixture {
             Torrent t = userinfo_seed(id, categories[i], i);
             full.torrents[t.id] = t.clone();
         }
+        // Two recognized TV releases, so the show bucket has a row to add,
+        // modify and remove across the second round.
+        Torrent tv1 = tv_delta_seed("seed-07", "Delta.Show.S01E01", "seeding",
+                                    1700000007);
+        Torrent tv2 = tv_delta_seed("seed-08", "Other.Show.S01E01", "downloading",
+                                    1700000008);
+        full.torrents[tv1.id] = tv1.clone();
+        full.torrents[tv2.id] = tv2.clone();
         full.categories["Movies"] = "/movies";
         full.categories["TV"] = "/tv";
         full.categories["Music"] = "/music";
@@ -2990,10 +3018,21 @@ struct Batch5Fixture {
         renamed.name = "Renamed " + userinfo_url("seed-03", "name");
         delta.torrents[renamed.id] = std::move(renamed);
 
+        // Show row stays present but changes (episode + latest); a fresh show
+        // row appears; the round-one TV release drops out of the shows bucket.
+        Torrent renamed_tv = by_id("seed-07");
+        renamed_tv.name = "Delta.Show.S01E02";
+        renamed_tv.added_on = 1700000098;
+        delta.torrents[renamed_tv.id] = std::move(renamed_tv);
+        Torrent fresh = tv_delta_seed("seed-09b", "Fresh.Show.S01E01",
+                                      "seeding", 1700000099);
+        delta.torrents[fresh.id] = fresh.clone();
+
         Torrent added = userinfo_seed("seed-99", "Movies", 9);
         delta.torrents[added.id] = std::move(added);
 
         delta.removed.push_back("seed-05");
+        delta.removed.push_back("seed-08");
         qb.rounds.push_back(std::move(delta));
         CHECK_EQ(sync.run_once(false).rid, 2);
     }
@@ -3031,15 +3070,18 @@ void test_state_delta_mirror_invariant() {
 
     fx.apply_round_two();
 
-    // The endpoint emits one view per request; poll the torrent and group views
-    // separately so the mirror receives both patch streams, the way a client
-    // merges group-state updates.
+    // The endpoint emits one view per request; poll the torrent, group and show
+    // views separately so the mirror receives every patch stream, the way a
+    // client merges state updates.
     const StateReply delta_t =
         state_get(*web, "/api/state?rid=1&view=torrent");
     CHECK_EQ(delta_t.status, 200);
     const StateReply delta_g =
         state_get(*web, "/api/state?rid=1&view=group");
     CHECK_EQ(delta_g.status, 200);
+    const StateReply delta_s =
+        state_get(*web, "/api/state?rid=1&view=show");
+    CHECK_EQ(delta_s.status, 200);
 
     // Mirror maps, seeded from the rid=1 full snapshot.
     std::map<std::string, WebJson> mirror_torrents;
@@ -3049,6 +3091,10 @@ void test_state_delta_mirror_invariant() {
     std::map<std::string, WebJson> mirror_groups;
     for (const auto& row : f1.at("groups")) {
         mirror_groups[row.at("key").get<std::string>()] = row;
+    }
+    std::map<std::string, WebJson> mirror_shows;
+    for (const auto& row : f1.at("shows").at("list")) {
+        mirror_shows[row.at("key").get<std::string>()] = row;
     }
 
     const auto merge_body = [&](const WebJson& body) {
@@ -3082,6 +3128,20 @@ void test_state_delta_mirror_invariant() {
                     }
                 }
             }
+            if (delta.contains("shows")) {
+                for (const auto& patch : delta.at("shows")) {
+                    const std::string key = patch.at("key").get<std::string>();
+                    auto it = mirror_shows.find(key);
+                    if (it == mirror_shows.end()) {
+                        mirror_shows[key] = patch;
+                    } else {
+                        for (auto member = patch.begin();
+                             member != patch.end(); ++member) {
+                            it->second[member.key()] = member.value();
+                        }
+                    }
+                }
+            }
         }
         if (body.contains("removed")) {
             const WebJson& removed = body.at("removed");
@@ -3095,11 +3155,18 @@ void test_state_delta_mirror_invariant() {
                     mirror_groups.erase(key.get<std::string>());
                 }
             }
+            if (removed.contains("shows")) {
+                for (const auto& key : removed.at("shows")) {
+                    mirror_shows.erase(key.get<std::string>());
+                }
+            }
         }
     };
     merge_body(WebJson::parse(delta_t.body));
     merge_body(WebJson::parse(delta_g.body));
+    merge_body(WebJson::parse(delta_s.body));
     const WebJson d = WebJson::parse(delta_t.body);
+    const WebJson ds = WebJson::parse(delta_s.body);
 
     // Reference rid=2 state, built independently from the store.  Redact the
     // same way the emitted snapshot does, so masked userinfo/passkey fields
@@ -3146,6 +3213,38 @@ void test_state_delta_mirror_invariant() {
         }
     }
 
+    // Show bucket mirror: the rid=2 reference shows list, row by row.
+    WebJson ref_shows = reference_shows(fx.store);
+    CHECK_EQ(mirror_shows.size(), ref_shows.at("list").size());
+    for (const auto& reference_row : ref_shows.at("list")) {
+        const std::string key = reference_row.at("key").get<std::string>();
+        const auto it = mirror_shows.find(key);
+        CHECK(it != mirror_shows.end());
+        if (it == mirror_shows.end()) continue;
+        CHECK_EQ(it->second.at("name"), reference_row.at("name"));
+        CHECK_EQ(it->second.at("latest"), reference_row.at("latest"));
+        CHECK_EQ(it->second.at("member_count"),
+                 reference_row.at("member_count"));
+        CHECK_EQ(it->second.at("episode_count"),
+                 reference_row.at("episode_count"));
+        CHECK_EQ(it->second.at("seasons"), reference_row.at("seasons"));
+    }
+
+    // Show-view delta: the modified row and the new row land in delta.shows;
+    // the dropped show lands in removed.shows; the changed unknown set is
+    // published as delta.unrecognized.
+    std::set<std::string> patched_show_keys;
+    for (const auto& patch : ds.at("delta").at("shows")) {
+        patched_show_keys.insert(patch.at("key").get<std::string>());
+    }
+    CHECK(patched_show_keys.count("delta show") == 1U);
+    CHECK(patched_show_keys.count("fresh show") == 1U);
+    CHECK_EQ(ds.at("removed").at("shows"),
+             WebJson::array({"other show"}));
+    CHECK(ds.at("delta").contains("unrecognized"));
+    CHECK_EQ(ds.at("delta").at("unrecognized"),
+             ref_shows.at("unrecognized"));
+
     // The round-two effects are actually present in the delta: the moved seed,
     // the retagged/renamed seeds, the new seed, the two affected groups, and the
     // removal.
@@ -3178,8 +3277,8 @@ void test_state_delta_mirror_invariant() {
     CHECK(retag_seen);
     CHECK(rename_seen);
     CHECK(new_seen);
-    CHECK_EQ(d.at("removed").at("torrents").size(), 1U);
-    CHECK_EQ(d.at("removed").at("torrents")[0], WebJson("seed-05"));
+    CHECK_EQ(d.at("removed").at("torrents"),
+             WebJson::array({"seed-05", "seed-08"}));
 
     // Sparse-patch discipline: seeds unchanged in this round must not be
     // re-emitted as full rows in delta.torrents.
@@ -4243,6 +4342,283 @@ void test_multi_member_group_projection() {
     CHECK(by_hash.at("hash-s")->at("occ_key").is_null());
 }
 
+void test_shows_aggregation() {
+    auto make_seed = [](const char* id, const char* hash, const char* name,
+                        const char* state, const char* tracker, std::int64_t size,
+                        double progress, std::int64_t added_on,
+                        std::int64_t dlspeed, std::int64_t upspeed,
+                        std::int64_t uploaded) {
+        Torrent t;
+        t.id = id;
+        t.hash_v1 = hash;
+        t.name = name;
+        t.state = state;
+        t.tracker = tracker;
+        t.size = size;
+        t.progress = progress;
+        t.added_on = added_on;
+        t.download_speed = dlspeed;
+        t.upload_speed = upspeed;
+        t.uploaded = uploaded;
+        t.save_path = "/data/shows";
+        return t;
+    };
+
+    const std::string kTrackerA = "https://tracker-a.example/announce";
+    const std::string kTrackerB = "https://tracker-b.example/announce";
+
+    std::vector<Torrent> seeds;
+    // Show Name: S1 range 1-3, ep5 (two versions), ep6, ep8, ep10; S2 pack.
+    seeds.push_back(make_seed("hR", "hR", "Show.Name.S01E01-E03.720p",
+                              "seeding", kTrackerB.c_str(), 950, 1.0,
+                              1700000000, 0, 15, 6));
+    seeds.push_back(make_seed("h1", "h1", "Show.Name.S01E05.1080p.WEB-DL.x264",
+                              "downloading", kTrackerA.c_str(), 1000, 0.5,
+                              1700000001, 100, 10, 5));
+    seeds.push_back(make_seed("h6", "h6", "Show.Name.S01E05.720p.mkv",
+                              "error", kTrackerB.c_str(), 1200, 0.5,
+                              1700000002, 50, 5, 2));
+    seeds.push_back(make_seed("h2", "h2", "Show.Name.S01E06.720p",
+                              "seeding", kTrackerB.c_str(), 800, 1.0,
+                              1700000003, 0, 20, 8));
+    seeds.push_back(make_seed("h8", "h8", "Show.Name.S01E08.720p",
+                              "pausedDL", kTrackerB.c_str(), 900, 0.4,
+                              1700000004, 0, 0, 0));
+    seeds.push_back(make_seed("h10", "h10", "Show.Name.S01E10.720p",
+                              "downloading", kTrackerB.c_str(), 850, 0.6,
+                              1700000005, 20, 2, 1));
+    seeds.push_back(make_seed("h3", "h3", "Show.Name.S02.Complete.1080p.BluRay",
+                              "stoppedUP", kTrackerA.c_str(), 5000, 0.2,
+                              1700000006, 0, 0, 0));
+    // Date-kind release lands in the null season bucket.
+    seeds.push_back(make_seed("h4", "h4", "Variety.Show.2026.09.15.1080p.WEB.h264",
+                              "uploading", kTrackerB.c_str(), 1500, 1.0,
+                              1700000006, 0, 30, 12));
+    // Later-active second show, to verify (-latest, name) ordering.
+    seeds.push_back(make_seed("h7", "h7", "Other.Show.S01E03.1080p",
+                              "downloading", kTrackerA.c_str(), 1100, 0.7,
+                              1700000099, 80, 8, 4));
+    // Unknown / movie: unrecognized bucket (two, sorted lexicographically).
+    seeds.push_back(make_seed("h5", "h5", "Some.Movie.2023.1080p.BluRay.x265",
+                              "stalledUP", kTrackerB.c_str(), 3000, 1.0,
+                              1700000007, 0, 0, 0));
+    seeds.push_back(make_seed("h9", "h9", "Zoo.Movie.2024.2160p.WEB.h265",
+                              "stalledUP", kTrackerA.c_str(), 2800, 1.0,
+                              1700000008, 0, 0, 0));
+
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    for (const Torrent& t : seeds) {
+        refs.push_back(std::make_shared<const Torrent>(t.clone()));
+    }
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+
+    std::vector<auto_qb::contracts::TrackerConfigView> confs;
+    auto_qb::contracts::TrackerConfigView conf_a;
+    conf_a.name = "Tracker A";
+    conf_a.domains = {"tracker-a.example"};
+    conf_a.tags = {"Site A"};
+    confs.push_back(std::move(conf_a));
+    auto_qb::contracts::TrackerConfigView conf_b;
+    conf_b.name = "Tracker B";
+    conf_b.domains = {"tracker-b.example"};
+    conf_b.tags = {"Site B"};
+    confs.push_back(std::move(conf_b));
+
+    const WebJson shows = auto_qb::app::project_shows_view(snapshot, confs);
+
+    CHECK(shows.contains("list"));
+    CHECK(shows.contains("unrecognized"));
+    // Unknown movies: unrecognized bucket, sorted lexicographically.
+    const WebJson unrecognized = shows.at("unrecognized");
+    CHECK_EQ(unrecognized.size(), 2U);
+    CHECK_EQ(unrecognized, WebJson::array({"h5", "h9"}));
+
+    const WebJson& list = shows.at("list");
+    CHECK_EQ(list.size(), 3U);
+
+    auto row_by_key = [&](const std::string& key) -> const WebJson* {
+        for (const WebJson& row : list) {
+            if (row.at("key").get<std::string>() == key) return &row;
+        }
+        return nullptr;
+    };
+
+    // Latest-active show first (h7 added_on 1700000099). The other two share
+    // latest 1700000006; the tie breaks by name ascending.
+    CHECK_EQ(list[0].at("key").get<std::string>(), "other show");
+    CHECK_EQ(list[1].at("key").get<std::string>(), "show name");
+    CHECK_EQ(list[2].at("key").get<std::string>(), "variety show");
+
+    const WebJson* show_row = row_by_key("show name");
+    CHECK(show_row != nullptr);
+    CHECK_EQ(show_row->at("member_count").get<int>(), 7);
+    CHECK_EQ(show_row->at("episode_count").get<int>(), 6);
+    CHECK_EQ(show_row->at("latest").get<std::int64_t>(), 1700000006);
+    CHECK_EQ(show_row->at("name").get<std::string>(), "Show Name");
+
+    const WebJson& seasons = show_row->at("seasons");
+    CHECK_EQ(seasons.size(), 2U);
+    CHECK(seasons[0].at("season").get<int>() == 1);
+    CHECK(seasons[1].at("season").get<int>() == 2);
+
+    // S1: range 1-3, ep5, ep6, ep8, ep10 -> covered 1,2,3,5,6,8,10 -> gaps
+    // 4,7,9; S2 pack covers the whole season.
+    const WebJson& s1 = seasons[0];
+    const WebJson& s1_eps = s1.at("episodes");
+    CHECK_EQ(s1_eps.size(), 5U);
+    CHECK_EQ(s1.at("gaps"), WebJson::array({4, 7, 9}));
+    const WebJson& s2 = seasons[1];
+    CHECK_EQ(s2.at("gaps"), WebJson::array());
+
+    // Episode ordering: range starts at 1 ahead of ep5, ep6, ep8, ep10;
+    // range(1,3) precedes ep(10) even though the episode number is higher.
+    CHECK_EQ(s1_eps[0].at("key"), WebJson::array({"range", 1, 3}));
+    CHECK_EQ(s1_eps[1].at("key"), WebJson::array({"ep", 5}));
+    CHECK_EQ(s1_eps[2].at("key"), WebJson::array({"ep", 6}));
+    CHECK_EQ(s1_eps[3].at("key"), WebJson::array({"ep", 8}));
+    CHECK_EQ(s1_eps[4].at("key"), WebJson::array({"ep", 10}));
+
+    const WebJson& ep5 = s1_eps[1];
+    CHECK_EQ(ep5.at("count").get<int>(), 2);
+    // Best state wins by rank: error (0) over downloading (1).
+    CHECK_EQ(ep5.at("state").get<std::string>(), "error");
+    // Representative version: both members tie on progress 0.5; the larger
+    // size (1200) wins.
+    CHECK_EQ(ep5.at("size").get<std::int64_t>(), 1200);
+    // Worst-version progress: min(0.5, 0.5) = 0.5.
+    CHECK_EQ(ep5.at("progress").get<double>(), 0.5);
+    CHECK_EQ(ep5.at("dlspeed").get<std::int64_t>(), 150);
+    CHECK_EQ(ep5.at("upspeed").get<std::int64_t>(), 15);
+    CHECK_EQ(ep5.at("uploaded").get<std::int64_t>(), 7);
+    CHECK_EQ(ep5.at("hr_triggered").get<int>(), 0);
+    CHECK_EQ(ep5.at("hr_pending").get<int>(), 0);
+    WebJson ep5_members = WebJson::array({"h1", "h6"});
+    CHECK_EQ(ep5.at("members"), ep5_members);
+    // Two members under two tracker configs; sites deduped and sorted.
+    WebJson ep5_sites = WebJson::array({"Site A", "Site B"});
+    CHECK_EQ(ep5.at("sites"), ep5_sites);
+    CHECK_EQ(ep5.at("added_on").get<std::int64_t>(), 1700000002);
+
+    // ep6 tracker matches Site B; sites/members deduped and sorted.
+    const WebJson& ep6 = s1_eps[2];
+    CHECK_EQ(ep6.at("sites"), WebJson::array({"Site B"}));
+
+    // S2 pack node.
+    const WebJson& s2_eps = s2.at("episodes");
+    CHECK_EQ(s2_eps.size(), 1U);
+    CHECK_EQ(s2_eps[0].at("key"), WebJson::array({"pack"}));
+    CHECK_EQ(s2_eps[0].at("count").get<int>(), 1);
+
+    // Date-kind show: single null-season date node.
+    const WebJson* date_row = row_by_key("variety show");
+    CHECK(date_row != nullptr);
+    CHECK_EQ(date_row->at("seasons").size(), 1U);
+    CHECK(date_row->at("seasons")[0].at("season").is_null());
+    const WebJson& date_eps = date_row->at("seasons")[0].at("episodes");
+    CHECK_EQ(date_eps.size(), 1U);
+    CHECK_EQ(date_eps[0].at("key"), WebJson::array({"date", "2026-09-15"}));
+
+    // Title mode tie-break: equal frequency and equal length pick the
+    // lexicographically larger title (Python max key count/len/title).
+    // The two spellings share the same normalized key but keep distinct
+    // source-case titles of equal length.
+    {
+        std::vector<Torrent> tie_seeds;
+        tie_seeds.push_back(make_seed("t1", "t1", "SHOW.NAME.S01E01",
+                                      "seeding", kTrackerB.c_str(), 1000, 1.0,
+                                      1700000001, 0, 0, 0));
+        tie_seeds.push_back(make_seed("t2", "t2", "Show.Name.S01E02",
+                                      "seeding", kTrackerB.c_str(), 1000, 1.0,
+                                      1700000002, 0, 0, 0));
+        std::vector<auto_qb::contracts::TorrentRef> tie_refs;
+        for (const Torrent& t : tie_seeds) {
+            tie_refs.push_back(std::make_shared<const Torrent>(t.clone()));
+        }
+        const auto_qb::contracts::Snapshot tie_snapshot(std::move(tie_refs));
+        const WebJson tie_shows =
+            auto_qb::app::project_shows_view(tie_snapshot, confs);
+        CHECK_EQ(tie_shows.at("list").size(), 1U);
+        CHECK_EQ(tie_shows.at("list")[0].at("name").get<std::string>(),
+                 "Show Name");
+    }
+
+    // State rank merge: error<downloading<checking<seeding<paused<moving<other;
+    // an unrecognized state string falls back to "other" (rank 6). Each episode
+    // node keeps its best-ranked member; mixed nodes keep the stronger kind.
+    {
+        struct RankCase {
+            const char* hash;
+            const char* state;
+            int ep;
+        };
+        const RankCase rank_cases[] = {
+            {"r1", "checkingDL", 1},   // standalone: checking
+            {"r2", "moving", 2},       // standalone: moving
+            {"r3", "weirdUnknown", 3}, // unknown state -> other
+            {"r4a", "uploading", 4},    // seeding beats moving
+            {"r4b", "moving", 4},
+            {"r5a", "pausedDL", 5},     // paused beats moving
+            {"r5b", "moving", 5},
+            {"r6a", "downloading", 6}, // downloading beats checking
+            {"r6b", "checkingDL", 6},
+        };
+        std::vector<Torrent> rank_seeds;
+        for (const auto& c : rank_cases) {
+            std::string name = "Rank.Show.S01E" + std::to_string(c.ep);
+            rank_seeds.push_back(make_seed(c.hash, c.hash, name.c_str(),
+                                           c.state, kTrackerA.c_str(), 1000, 1.0,
+                                           1700000010 + c.ep, 0, 0, 0));
+        }
+        std::vector<auto_qb::contracts::TorrentRef> rank_refs;
+        for (const Torrent& t : rank_seeds) {
+            rank_refs.push_back(std::make_shared<const Torrent>(t.clone()));
+        }
+        const auto_qb::contracts::Snapshot rank_snapshot(std::move(rank_refs));
+        const WebJson rank_shows =
+            auto_qb::app::project_shows_view(rank_snapshot, confs);
+        CHECK_EQ(rank_shows.at("list").size(), 1U);
+        const WebJson& rank_row = rank_shows.at("list")[0];
+        CHECK_EQ(rank_row.at("key").get<std::string>(), "rank show");
+        const WebJson& rank_eps =
+            rank_row.at("seasons")[0].at("episodes");
+        CHECK_EQ(rank_eps.size(), 6U);
+        const std::vector<std::string> expected_states = {
+            "checking", "moving", "other", "seeding", "paused", "downloading"};
+        for (size_t i = 0; i < expected_states.size(); ++i) {
+            CHECK_EQ(rank_eps[i].at("state").get<std::string>(),
+                     expected_states[i]);
+        }
+    }
+
+    // Representative version: higher progress wins even when its size is
+    // smaller; the node's reported progress is the worst (minimum) member.
+    {
+        std::vector<Torrent> prog_seeds;
+        // Lower progress but larger size; higher progress but smaller size.
+        prog_seeds.push_back(make_seed("p1", "p1", "Prog.Show.S01E01",
+                                       "downloading", kTrackerA.c_str(), 2000,
+                                       0.4, 1700000020, 0, 0, 0));
+        prog_seeds.push_back(make_seed("p2", "p2", "Prog.Show.S01E01",
+                                       "downloading", kTrackerA.c_str(), 800,
+                                       0.8, 1700000021, 0, 0, 0));
+        std::vector<auto_qb::contracts::TorrentRef> prog_refs;
+        for (const Torrent& t : prog_seeds) {
+            prog_refs.push_back(std::make_shared<const Torrent>(t.clone()));
+        }
+        const auto_qb::contracts::Snapshot prog_snapshot(std::move(prog_refs));
+        const WebJson prog_shows =
+            auto_qb::app::project_shows_view(prog_snapshot, confs);
+        CHECK_EQ(prog_shows.at("list").size(), 1U);
+        const WebJson& prog_ep =
+            prog_shows.at("list")[0].at("seasons")[0].at("episodes")[0];
+        CHECK_EQ(prog_ep.at("key"), WebJson::array({"ep", 1}));
+        CHECK_EQ(prog_ep.at("count").get<int>(), 2);
+        // Representative: the 0.8-progress member (size 800), not the 2000 one.
+        CHECK_EQ(prog_ep.at("size").get<std::int64_t>(), 800);
+        CHECK_EQ(prog_ep.at("progress").get<double>(), 0.4);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -4272,5 +4648,6 @@ int main() {
     test_global_speed_limits_endpoint_mapping();
     test_web_row_derivation_table();
     test_multi_member_group_projection();
+    test_shows_aggregation();
     return auto_qb::test::finish("app-web");
 }

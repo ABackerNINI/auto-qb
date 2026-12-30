@@ -42,6 +42,7 @@
 #include "auto_qb/torrent_store/torrent_store.hpp"
 #include "auto_qb/tracker/module.hpp"
 #include "auto_qb/traffic_monitor/module.hpp"
+#include "auto_qb/tvshows/parser.hpp"
 #include "auto_qb/version.hpp"
 #include "auto_qb/webui/module.hpp"
 #include "auto_qb/write_actions/write_actions.hpp"
@@ -646,6 +647,9 @@ contracts::WebJson build_seed_row(
 SnapshotProjection project_snapshot(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs);
+contracts::WebJson build_shows_view(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs);
 
 class AppWebReadModel final : public contracts::WebReadModelPort {
 public:
@@ -761,6 +765,18 @@ private:
         if (!singles.is_array()) singles = contracts::WebJson::array();
         if (!torrents.is_array()) torrents = contracts::WebJson::array();
 
+        // Shows ride the same generation snapshot as groups/singles/torrents.
+        // state_light_view (include_torrent_rows=false) and DOM-only deps carry
+        // no per-seed rows: publish the empty tree, no extra read-model hook.
+        contracts::WebJson shows;
+        if (records && include_torrent_rows) {
+            shows = build_shows_view(*records, confs);
+        } else {
+            shows = contracts::WebJson{
+                {"list", contracts::WebJson::array()},
+                {"unrecognized", contracts::WebJson::array()}};
+        }
+
         // issue 1038 P1: totals 为全量种子下载/上传速度合计（对齐 Python speed_totals 口径）。
         // typed records 路径直接求和；DOM 兜底路径对 torrents 数组的 dlspeed/upspeed 字段
         // 求和，缺字段或非数值取 0。
@@ -802,6 +818,7 @@ private:
         response["groups"] = std::move(groups);
         response["singles"] = std::move(singles);
         response["torrents"] = std::move(torrents);
+        response["shows"] = std::move(shows);
         response["categories"] =
             deps_.category_definitions
                 ? deps_.category_definitions()
@@ -883,6 +900,27 @@ std::optional<contracts::TrackerConfigView> match_tracker_conf(
     return matched.front();
 }
 
+// Site label for a torrent tracker URL, shared with build_member_row so the
+// shows `sites` bucket and member rows cannot drift: matched conf uses
+// tags[0] when present, else conf name; unmatched / virtual tracker -> "Unknown".
+std::string tracker_site_label(
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::string& url) {
+    const auto matched = match_tracker_conf(confs, url);
+    if (!matched) return "Unknown";
+    return !matched->tags.empty() ? matched->tags.front() : matched->name;
+}
+
+// Shows episode-node state rank, mirroring views_common._SHOW_STATE_RANK; unknown
+// kinds fall back to the last rank (9).
+int shows_state_rank(const std::string& kind) {
+    static const std::map<std::string, int> rank = {
+        {"error", 0}, {"downloading", 1}, {"checking", 2}, {"seeding", 3},
+        {"paused", 4}, {"moving", 5},     {"other", 6}};
+    const auto it = rank.find(kind);
+    return it == rank.end() ? 9 : it->second;
+}
+
 double round_n(double value, int digits) {
     const double scale = std::pow(10.0, digits);
     return std::round(value * scale) / scale;
@@ -922,10 +960,7 @@ contracts::WebJson build_member_row(
         torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
 
     const auto matched = match_tracker_conf(confs, torrent.tracker);
-    std::string site = "Unknown";
-    if (matched) {
-        site = !matched->tags.empty() ? matched->tags.front() : matched->name;
-    }
+    std::string site = tracker_site_label(confs, torrent.tracker);
     std::string alert;
     std::string alert_msg;
     if (!matched && !is_virtual_tracker_url(torrent.tracker)) {
@@ -1169,6 +1204,255 @@ SnapshotProjection project_snapshot(
     return out;
 }
 
+// ---------------------------------------------------------------------------
+// Shows (追剧) aggregation: name-side parse only; the file-list fallback
+// (refine_with_files) has no data source on the C++ typed path this round.
+// Mirrors views_episodes._build_show_row / _build_shows_view field-by-field.
+// ---------------------------------------------------------------------------
+
+// Episode key four forms, mirroring ParsedRelease::EpisodeKey and the Python
+// tuple used as the per-season nodes map key.
+struct ShowsEpKey {
+    enum class Type { Pack, Ep, Range, Date };
+    Type type = Type::Pack;
+    int a = 0;
+    int b = 0;
+    std::string date;
+
+    // Mirrors views_common._ep_sort_key: pack (0,0,""); ep (0,n,"");
+    // range (0,start,""); date (1,0,date). ep/range share the numeric-start
+    // group; secondary kind2 puts ep before range, b breaks range ties.
+    std::tuple<int, int, int, int, std::string> sort_key() const {
+        switch (type) {
+            case Type::Pack: return {0, 0, 0, 0, ""};
+            case Type::Ep: return {0, a, 0, 0, ""};
+            case Type::Range: return {0, a, 1, b, ""};
+            case Type::Date: return {1, 0, 0, 0, date};
+        }
+        return {2, 0, 0, 0, ""};
+    }
+    bool operator<(const ShowsEpKey& other) const {
+        return sort_key() < other.sort_key();
+    }
+};
+
+ShowsEpKey shows_ep_key(const tvshows::ParsedRelease::EpisodeKey& k) {
+    ShowsEpKey out;
+    using Type = tvshows::ParsedRelease::EpisodeKey::Type;
+    switch (k.type) {
+        case Type::Pack: out.type = ShowsEpKey::Type::Pack; break;
+        case Type::Ep: out.type = ShowsEpKey::Type::Ep; out.a = k.a; break;
+        case Type::Range:
+            out.type = ShowsEpKey::Type::Range; out.a = k.a; out.b = k.b;
+            break;
+        case Type::Date: out.type = ShowsEpKey::Type::Date; out.date = k.date; break;
+    }
+    return out;
+}
+
+contracts::WebJson shows_ep_key_json(const ShowsEpKey& ek) {
+    switch (ek.type) {
+        case ShowsEpKey::Type::Pack: return contracts::WebJson{"pack"};
+        case ShowsEpKey::Type::Ep: return contracts::WebJson{"ep", ek.a};
+        case ShowsEpKey::Type::Range:
+            return contracts::WebJson{"range", ek.a, ek.b};
+        case ShowsEpKey::Type::Date: return contracts::WebJson{"date", ek.date};
+    }
+    return contracts::WebJson::array();
+}
+
+struct ShowsNode {
+    std::set<std::string> members;
+    std::string best_kind = "other";
+    int best_rank = 9;
+    std::set<std::string> sites;
+    std::int64_t dlspeed = 0;
+    std::int64_t upspeed = 0;
+    std::int64_t uploaded = 0;
+    std::int64_t size = 0;
+    double size_progress = -1.0;
+    double progress = 1.0;
+    std::int64_t added_on = 0;
+};
+
+struct ShowsSeason {
+    std::map<ShowsEpKey, ShowsNode> nodes;
+};
+
+struct ShowsShow {
+    std::map<std::string, int> titles;
+    std::map<std::optional<int>, ShowsSeason> seasons;
+};
+
+contracts::WebJson build_shows_view(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs) {
+    std::map<std::string, ShowsShow> by_show;
+    std::vector<std::string> unrecognized;
+
+    for (const contracts::Torrent& torrent : records) {
+        const std::string hash =
+            torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
+        const tvshows::ParsedRelease parsed = tvshows::parse_release(torrent.name);
+        if (parsed.kind == tvshows::KIND_UNKNOWN || parsed.key.empty()) {
+            unrecognized.push_back(hash);
+            continue;
+        }
+
+        ShowsShow& show = by_show[parsed.key];
+        if (!parsed.title.empty()) ++show.titles[parsed.title];
+
+        // Date-kind releases have no numbered season: they land in the None bucket.
+        const std::optional<int> skey =
+            parsed.kind == tvshows::KIND_DATE ? std::nullopt : parsed.season;
+        ShowsSeason& season = show.seasons[skey];
+        const ShowsEpKey ek = shows_ep_key(parsed.episode_key());
+        ShowsNode& node = season.nodes[ek];
+
+        node.members.insert(hash);
+        const std::string kind = derive_kind(torrent);
+        const int rank = shows_state_rank(kind);
+        if (rank < node.best_rank) {
+            node.best_rank = rank;
+            node.best_kind = kind;
+        }
+        node.dlspeed += torrent.download_speed;
+        node.upspeed += torrent.upload_speed;
+        node.uploaded += torrent.uploaded;
+        // Representative version: most complete (highest progress); ties keep
+        // the larger size.
+        if (torrent.progress > node.size_progress ||
+            (torrent.progress == node.size_progress && torrent.size > node.size)) {
+            node.size_progress = torrent.progress;
+            node.size = torrent.size;
+        }
+        node.progress = std::min(node.progress, torrent.progress);
+        const std::string site = tracker_site_label(confs, torrent.tracker);
+        if (!site.empty()) node.sites.insert(site);
+        node.added_on = std::max(node.added_on, torrent.added_on);
+    }
+
+    contracts::WebJson rows = contracts::WebJson::array();
+    for (auto& [key, show] : by_show) {
+        // Display name: title mode; ties break by longer title, then the
+        // lexicographically largest title (Python max key count/len/title);
+        // all-empty titles fall back to the aggregation key.
+        std::string name = key;
+        int best_count = -1;
+        size_t best_len = 0;
+        std::string best_title;
+        for (const auto& [title, count] : show.titles) {
+            if (count > best_count ||
+                (count == best_count && title.size() > best_len) ||
+                (count == best_count && title.size() == best_len &&
+                 (best_title.empty() || title > best_title))) {
+                best_count = count;
+                best_len = title.size();
+                best_title = title;
+            }
+        }
+        if (best_count >= 0) name = best_title;
+
+        std::vector<std::optional<int>> skeys;
+        for (const auto& [skey, season] : show.seasons) skeys.push_back(skey);
+        // Numbered seasons first ascending; the None (date) bucket goes last.
+        std::sort(skeys.begin(), skeys.end(),
+                  [](const std::optional<int>& a, const std::optional<int>& b) {
+                      const bool a_none = !a.has_value();
+                      const bool b_none = !b.has_value();
+                      if (a_none != b_none) return !a_none;
+                      if (!a_none) return *a < *b;
+                      return false;
+                  });
+
+        contracts::WebJson seasons_out = contracts::WebJson::array();
+        std::int64_t latest = 0;
+        std::int64_t member_total = 0;
+        std::int64_t ep_total = 0;
+        for (const std::optional<int>& skey : skeys) {
+            ShowsSeason& season = show.seasons.at(skey);
+            contracts::WebJson eps_out = contracts::WebJson::array();
+            std::set<int> covered;
+            bool has_pack = false;
+            for (const auto& [ep_key, node] : season.nodes) {
+                contracts::WebJson ep_out;
+                ep_out["key"] = shows_ep_key_json(ep_key);
+                ep_out["count"] = static_cast<int>(node.members.size());
+                ep_out["state"] = node.best_kind;
+                ep_out["dlspeed"] = node.dlspeed;
+                ep_out["upspeed"] = node.upspeed;
+                ep_out["uploaded"] = node.uploaded;
+                ep_out["size"] = node.size;
+                ep_out["progress"] = round_n(node.progress, 4);
+                // C++ HR bridge is not wired yet: counts stay 0, not fabricated.
+                ep_out["hr_triggered"] = 0;
+                ep_out["hr_pending"] = 0;
+                contracts::WebJson sites = contracts::WebJson::array();
+                for (const std::string& site : node.sites) sites.push_back(site);
+                contracts::WebJson members = contracts::WebJson::array();
+                for (const std::string& member : node.members) members.push_back(member);
+                ep_out["sites"] = std::move(sites);
+                ep_out["members"] = std::move(members);
+                ep_out["added_on"] = node.added_on;
+                eps_out.push_back(std::move(ep_out));
+
+                member_total += static_cast<std::int64_t>(node.members.size());
+                ++ep_total;
+                latest = std::max(latest, node.added_on);
+                if (ep_key.type == ShowsEpKey::Type::Ep) {
+                    covered.insert(ep_key.a);
+                } else if (ep_key.type == ShowsEpKey::Type::Range) {
+                    for (int i = ep_key.a; i <= ep_key.b; ++i) covered.insert(i);
+                } else if (ep_key.type == ShowsEpKey::Type::Pack) {
+                    has_pack = true;
+                }
+            }
+
+            contracts::WebJson gaps = contracts::WebJson::array();
+            if (!has_pack && !covered.empty()) {
+                const int lo = *covered.begin();
+                const int hi = *covered.rbegin();
+                for (int i = lo; i <= hi; ++i) {
+                    if (!covered.count(i)) gaps.push_back(i);
+                }
+            }
+
+            contracts::WebJson season_out;
+            season_out["season"] =
+                skey.has_value() ? contracts::WebJson(*skey)
+                                 : contracts::WebJson(nullptr);
+            season_out["gaps"] = std::move(gaps);
+            season_out["episodes"] = std::move(eps_out);
+            seasons_out.push_back(std::move(season_out));
+        }
+
+        contracts::WebJson row;
+        row["key"] = key;
+        row["name"] = name;
+        row["latest"] = latest;
+        row["member_count"] = member_total;
+        row["episode_count"] = ep_total;
+        row["seasons"] = std::move(seasons_out);
+        rows.push_back(std::move(row));
+    }
+
+    // Default order: most recently active show first; ties break by name.
+    std::sort(rows.begin(), rows.end(),
+              [](const contracts::WebJson& a, const contracts::WebJson& b) {
+                  const auto la = a.at("latest").get<std::int64_t>();
+                  const auto lb = b.at("latest").get<std::int64_t>();
+                  if (la != lb) return la > lb;
+                  return a.at("name").get<std::string>() <
+                         b.at("name").get<std::string>();
+              });
+
+    std::sort(unrecognized.begin(), unrecognized.end());
+    contracts::WebJson out;
+    out["list"] = std::move(rows);
+    out["unrecognized"] = std::move(unrecognized);
+    return out;
+}
+
 AppWebReadModelDeps make_store_deps(
     torrent_store::TorrentStore& store,
     sync_pipeline::SyncPipeline& sync) {
@@ -1349,6 +1633,12 @@ contracts::WebJson project_web_rows(
     out["singles"] = projection.singles;
     out["torrents"] = projection.torrents;
     return out;
+}
+
+contracts::WebJson project_shows_view(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs) {
+    return build_shows_view(records, confs);
 }
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(

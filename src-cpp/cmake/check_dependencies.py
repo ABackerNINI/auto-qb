@@ -38,6 +38,7 @@ ALLOWED = {
     "transfer": {"contracts", "platform"},
     "webui": {"contracts"},
     "notify": {"contracts", "platform"},
+    "tvshows": {"contracts"},
 }
 
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]auto_qb/([a-zA-Z0-9_]+)/')

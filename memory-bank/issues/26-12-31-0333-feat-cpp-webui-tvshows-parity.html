@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ WebUI 补齐 TV 解析与 shows 聚合（tvshows parity） · feat · 计划外问题</title>
+<meta name="issue-slug" content="cpp-webui-tvshows-parity">
+<meta name="issue-stamp" content="26-12-31-0333">
+<meta name="issue-type" content="feat">
+<meta name="doc-topic" content="webui-parity">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-31-0333-cpp-webui-tvshows-parity.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="In Progress">
+<meta name="issue-title" content="C++ WebUI 补齐 TV 解析与 shows 聚合（tvshows parity）">
+<meta name="issue-summary" content="C++ 生产代码未移植 TV 剧解析/shows 聚合，/api/state 的 shows 恒为空树、shows.unrecognized 恒 0；按 Python tvshows/views_episodes 契约补齐实现与测试">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· feat</div>
+<h1>C++ WebUI 补齐 TV 解析与 shows 聚合（tvshows parity）</h1>
+<p class="lede">C++ 生产代码未移植 TV 剧解析/shows 聚合，/api/state 的 shows 恒为空树、shows.unrecognized 恒 0；按 Python tvshows/views_episodes 契约补齐实现与测试</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-31-0333-feat-cpp-webui-tvshows-parity</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 03:33</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-30 三项 WebUI parity 收口时确认：C++ 生产代码没有移植 Python 的 TV 剧解析 / shows 聚合，<code>/api/state</code> 的 <code>shows</code> 恒为空树（<code>{"list":[],"unrecognized":[]}</code>），<code>shows.unrecognized</code> 恒为 0。该缺口曾在 <code>src-cpp/ACCEPTANCE.md</code> §3.2 登记为「残留缺口（非路由缺失）」，B7 差异以 allowlist 豁免保留；2026-12-31 用户确认「现在补齐」，立本 issue 跟踪实现、测试与验收。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># allowlist B7 原文（src-cpp/tools/webui_parity_allowlist.json，2026-12-31 取证）
+{
+  "id": "B7",
+  "route": ["state_all", "state_view_show"],
+  "kind": "array-len",
+  "path": "shows.unrecognized",
+  "reason": "C++ TV 解析模块未移植，shows 恒空树，unrecognized 计数 0",
+  "ref": "issue 1039; ACCEPTANCE §3.2"
+}
+# parity 实测（tmp-analysis/parity-1607/parity-acceptance.json）：mixed 场景
+# state_all.shows.unrecognized / state_view_show.shows.unrecognized: py=6 cpp=0（array-len）
+# 全量 findings 68 条：B2 18 / B4 4 / B5 18 / B6 24 / B7 2 / B10 2</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>任意存在种子的场景请求 <code>/api/state?rid=0</code> 或 <code>/api/state?rid=0&amp;view=show</code> 时，C++ <code>shows</code> 恒为空树；Python 会把无剧集标记种子列入 <code>unrecognized</code>，带季/集/日期标记种子聚合进 <code>list</code></td></tr>
+    <tr><td>影响范围</td><td>C++ WebUI 追剧视图不可用（空表）；<code>/api/state</code> 全量/show 视图的 <code>shows</code> 桶与 Python 不一致；<code>webui-parity</code> B7 残留</td></tr>
+    <tr><td>严重度</td><td>高（功能缺失，已由 parity allowlist 显式登记）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:734-823</code>（取证 2026-12-31）· <code>AppWebReadModel::build_snapshot</code> 从不设置 <code>response["shows"]</code> · grep <code>build_snapshot</code></li>
+    <li><code>src-cpp/modules/webui/src/state_protocol.cpp:37-53,447-450,1073-1077</code> · <code>normalized_shows</code> / 视图裁剪 / <code>unrecognized_changed</code>（下游已具备透传与兜底）</li>
+    <li><code>src-cpp/modules/webui/src/state_body_writer.cpp:197-207</code> · <code>empty_shows</code> 兜底</li>
+    <li><code>src/auto_qb/core/tvshows.py:424-460</code> · <code>parse_release</code> 解析入口（取契约蓝本）</li>
+    <li><code>src/auto_qb/webui/views_episodes.py:176-239</code> · <code>_build_shows_view</code> 聚合与输出形状</li>
+    <li><code>src-cpp/tools/webui_parity_allowlist.json:74-80</code> · B7 豁免原文</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">根因：C++ 生产代码未移植 TV 剧解析模块（<code>tvshow / ParsedRelease / KIND_UNKNOWN</code> 仅命中测试桩），上游读模型 <code>AppWebReadModel</code> 不产出 <code>shows</code> 快照，下游 Web 协议按缺省空树兜底；不是路由缺失，也不是有意排除。已排除：路由未注册、视图裁剪错误、前端消费问题。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>新建无状态纯解析领域模块 <code>tvshows</code>（deps 仅 <code>contracts</code>），按 Python <code>tvshows.py</code> 移植名称侧解析（季/集/日期/多季合包/标题清洗/键归一/中文数字/LRU）；shows 分桶与剧-季-集聚合落在 app 读模型投影层（比照 <code>grouping</code> 出键、行组装在 app），输出 <code>{"list":[...],"unrecognized":[...]}</code> 喂入 <code>AppWebReadModel::build_snapshot</code>。文件兜底、tracker 站点与 HR 判定如当前 C++ 契约无数据源则按可用字段诚实输出并登记残留缺口。测试含解析镜像单测、聚合单测、typed/DOM 双路径与夹具重捕；parity 对齐后删除 B7 豁免并回写 ACCEPTANCE/issue。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-31 03:33 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-31 — 状态 Open → In Progress（kb.step）</li>
+</ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-31 03:45 仍复现（parity strict 报告 B7 两条：<code>state_all.shows.unrecognized</code>、<code>state_view_show.shows.unrecognized</code>；C++ shows 恒空树）。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-31-0333-feat-cpp-webui-tvshows-parity.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

@@ -169,9 +169,9 @@
       "slug": "state_all",
       "path": "/api/state?rid=0",
       "status": 200,
-      "etag": "W/\"eaedd5a2d5cc703d\"",
+      "etag": "W/\"604bc95ac6d9644a\"",
       "file": "mixed/state_all.body",
-      "sha256": "dc4c38e5d68914e33086c7a7cd6b183e0e27217d2d944404423846ec71e51309"
+      "sha256": "06f7eaa24919463a456d93a409399f8698acef23f1e16454fcdf897fd79b6643"
     },
     {
       "scenario": "mixed",
@@ -205,9 +205,9 @@
       "slug": "state_view_show",
       "path": "/api/state?rid=0&view=show",
       "status": 200,
-      "etag": "W/\"6b462c7ae94bed99\"",
+      "etag": "W/\"090f7900c6fc8af6\"",
       "file": "mixed/state_view_show.body",
-      "sha256": "52c42418c0dfd99b840e7a0d79512dfde377d4c3070b49a92f694dad5f85bab2"
+      "sha256": "c70b1f5767bf2ef9d8454966c770b4bd95680eaf1b4ae99d5276c108b8928b96"
     },
     {
       "scenario": "mixed",

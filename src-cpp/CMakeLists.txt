@@ -115,6 +115,9 @@ target_link_libraries(auto_qb_sync_pipeline PUBLIC auto_qb_contracts auto_qb_qb_
 auto_qb_module(rules modules/rules/src/rule_engine.cpp)
 target_link_libraries(auto_qb_rules PUBLIC auto_qb_contracts auto_qb_task_scheduler)
 
+auto_qb_module(tvshows modules/tvshows/src/parser.cpp)
+target_link_libraries(auto_qb_tvshows PUBLIC auto_qb_contracts)
+
 foreach(mod IN ITEMS tracker maintenance ops grouping relocate traffic_monitor speed_policy fuse transfer webui notify)
     auto_qb_module(${mod} modules/${mod}/src/module.cpp)
     target_link_libraries(auto_qb_${mod} PUBLIC auto_qb_contracts)
@@ -151,7 +154,7 @@ target_link_libraries(auto_qb_core INTERFACE
     auto_qb_task_scheduler auto_qb_qb_client auto_qb_write_actions auto_qb_torrent_store
     auto_qb_sync_pipeline auto_qb_rules auto_qb_tracker auto_qb_maintenance auto_qb_ops
     auto_qb_grouping auto_qb_hr auto_qb_relocate auto_qb_traffic_monitor auto_qb_speed_policy
-    auto_qb_fuse auto_qb_transfer auto_qb_webui auto_qb_notify)
+    auto_qb_fuse auto_qb_transfer auto_qb_webui auto_qb_notify auto_qb_tvshows)
 
 add_library(auto_qb_runtime STATIC modules/runtime/src/runtime.cpp)
 add_library(auto_qb::runtime ALIAS auto_qb_runtime)

@@ -149,6 +149,13 @@ contracts::WebJson project_web_rows(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs);
 
+// 测试/参考实现复用：从存储快照派生追剧视图（与 build_snapshot 同一聚合路径）。
+// 返回 {"list": [剧行], "unrecognized": [hash...]}；name-only 解析，文件兜底
+// （refine_with_files）在 C++ typed 路径暂无数据源，本期不移植。
+contracts::WebJson project_shows_view(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs);
+
 using ConfigUpdatedCallback =
     std::function<void(const std::shared_ptr<const contracts::ConfigView>&)>;
 
