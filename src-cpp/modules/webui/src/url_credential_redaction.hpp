@@ -91,6 +91,63 @@ inline bool bare_url_hides_encoded_userinfo(
     return contains_ascii_ci(host, "%40");
 }
 
+// End of the primary authority.  With no literal '@', or when the first '@'
+// precedes the first '?', the authority stops at the first '/?#' — a '?' after
+// the host starts the query even if the query carries '/' (F1/F2) or '@' (F5).
+// When '?' precedes the first '@', it belongs to userinfo (F26 q_in_userinfo);
+// scanning resumes after that '@' for the next '/?#' so embedded '@' in an
+// unencoded password is covered without treating a query '@' as the host (F9).
+inline std::size_t authority_limit(std::string_view value,
+                                   std::size_t authority) noexcept {
+    if (authority >= value.size()) return value.size();
+    const std::size_t base_end = value.find_first_of("/#", authority);
+    const std::size_t limit =
+        base_end == std::string_view::npos ? value.size() : base_end;
+    const std::string_view auth = value.substr(authority, limit - authority);
+    const std::size_t at = auth.find('@');
+    const std::size_t question = auth.find('?');
+    if (at == std::string_view::npos || question == std::string_view::npos ||
+        at < question) {
+        return question == std::string_view::npos ? limit
+                                                  : authority + question;
+    }
+    const std::size_t after_at =
+        value.find_first_of("/?#", authority + at + 1);
+    return after_at == std::string_view::npos ? value.size() : after_at;
+}
+
+// Last '@' inside the primary authority [authority, limit) — RFC 3986's host
+// separator when an unencoded password embeds literal '@' (issue
+// 26-12-31-0446 F2).  The first '@' would leave credential bytes behind in
+// "***@ssword@host".
+inline std::size_t find_last_at_in_authority(std::string_view value,
+                                             std::size_t authority,
+                                             std::size_t limit) noexcept {
+    if (limit <= authority) return std::string_view::npos;
+    const std::size_t rel =
+        value.substr(authority, limit - authority).rfind('@');
+    return rel == std::string_view::npos ? std::string_view::npos
+                                         : authority + rel;
+}
+
+// Start of the hostname after percent-encoded userinfo (last "%40" in the
+// authority), matching infra.utils._split_url's rsplit("%40", 1).  Encoded
+// userinfo is masked as "***@host" rather than "***" so Python's ingestion
+// (mask_tracker_url), site binding and both response maskers agree (F11).
+inline std::size_t encoded_userinfo_host_start(std::string_view value,
+                                               std::size_t authority,
+                                               std::size_t end) noexcept {
+    if (end <= authority) return std::string_view::npos;
+    std::size_t last = std::string_view::npos;
+    for (std::size_t i = authority; i + 3 <= end; ++i) {
+        if (lower_ascii(value[i]) == '%' && value[i + 1] == '4' &&
+            value[i + 2] == '0') {
+            last = i;
+        }
+    }
+    return last == std::string_view::npos ? std::string_view::npos : last + 3;
+}
+
 // Cheap pre-gate for /api/state URL redaction (DOM path and direct writer).
 // A primary authority with percent-encoded userinfo may carry no literal
 // '@', '?' or '#', so '%40' must also route the value through mask_state_url.
@@ -286,24 +343,26 @@ inline std::string mask_search_url(const std::string& raw, bool tracker_field,
 
     const std::size_t scheme_end = value.find("://");
     if (scheme_end != std::string::npos) {
-        // Bound the authority by '/#' (not '/?') so '?' inside userinfo does
-        // not end it; matches state_redaction.hpp (F26).
-        const std::size_t authority_end =
-            value.find_first_of("/#", scheme_end + 3);
+        // '?' inside userinfo stays in the authority (F26), but a query
+        // without a path must not extend it (F1/F2/F5); encoded userinfo only
+        // applies when no literal '@' is present (F6).
         const std::size_t authority =
-            authority_end == std::string::npos ? value.size() : authority_end;
-        const std::size_t at = value.find('@', scheme_end + 3);
-        if (at != std::string::npos && at < authority) {
+            authority_limit(value, scheme_end + 3);
+        const std::size_t at =
+            find_last_at_in_authority(value, scheme_end + 3, authority);
+        if (at != std::string_view::npos) {
             value.replace(scheme_end + 3, at - scheme_end - 3, "***");
         } else if (bare_url_hides_encoded_userinfo(value)) {
-            // Percent-encoded userinfo in the authority has no literal '@'.
+            // Percent-encoded userinfo in the authority has no literal '@';
+            // keep the hostname after the last "%40" as "***@host" (F11).
             const std::size_t encoded_end =
                 value.find_first_of("/?#", scheme_end + 3);
-            value.replace(scheme_end + 3,
-                          (encoded_end == std::string::npos ? value.size()
-                                                            : encoded_end) -
-                              scheme_end - 3,
-                          "***");
+            const std::size_t end = encoded_end == std::string::npos
+                                        ? value.size()
+                                        : encoded_end;
+            const std::size_t host_start =
+                encoded_userinfo_host_start(value, scheme_end + 3, end);
+            value.replace(scheme_end + 3, host_start - scheme_end - 3, "***@");
         }
     }
 
@@ -365,14 +424,13 @@ inline bool search_url_needs_masking(const std::string& raw,
 
     const std::size_t scheme_end = raw.find("://");
     if (scheme_end != std::string::npos) {
-        const std::size_t authority_end =
-            raw.find_first_of("/#", scheme_end + 3);
         const std::size_t authority =
-            authority_end == std::string::npos ? raw.size() : authority_end;
-        const std::size_t at = raw.find('@', scheme_end + 3);
-        if (at != std::string::npos && at < authority) return true;
+            authority_limit(raw, scheme_end + 3);
+        if (find_last_at_in_authority(raw, scheme_end + 3, authority) !=
+            std::string_view::npos)
+            return true;
+        if (bare_url_hides_encoded_userinfo(raw)) return true;
     }
-    if (bare_url_hides_encoded_userinfo(raw)) return true;
 
     const std::size_t query_start = raw.find('?');
     if (query_start == std::string::npos) return false;

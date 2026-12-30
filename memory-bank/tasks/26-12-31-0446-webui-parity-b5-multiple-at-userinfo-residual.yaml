@@ -3,13 +3,28 @@ topic: webui-parity-b5-multiple-at-userinfo-residual
 plan: ''
 issues:
 - memory-bank/issues/26-12-31-0446-bug-webui-parity-b5-multiple-at-userinfo-residual.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-31 04:46
-events: []
+  state: done
+  evidence: 复验 F2/F11 仍复现；Python/C++ 六处改 authority 末个 @ 为 host 边界、编码 userinfo 统一 ***@host 保留 hostname；parity 夹具补 seed-06 并刷新冻结快照，C++/Python 单测与 --mode parity/check 全绿(见 kb.baseline)
+  updated: 2026-12-31 05:59
+events:
+- time: 2026-12-31 05:59
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 06:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 双端六处统一 authority 末个字面 at 边界与编码 userinfo 占位口径，补 parity 夹具与冻结快照并翻 issue Done
+- time: 2026-12-31 06:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 按 r1 评审修双端 authority 边界敏感键表与幂等并补回归及 Windows parity 清理竞态坑档
 hold: ''
-checksum: f39f743994def821aa508f99845374cdd4252fe74c10f7e94783573f2928e189
+checksum: 378456c91e3c4f40935ad994d7ca812bc721cb1c0b34a8576ba733b47e533e07

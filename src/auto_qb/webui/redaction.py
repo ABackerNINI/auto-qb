@@ -34,8 +34,17 @@ _SENSITIVE_KEY_PARTS = (
     "cookie",
     "authkey",
     "api_key",
+    "apikey",
     "authorization",
+    "session",
+    "pwd",
+    "credential",
+    "access_key",
+    "secret_key",
+    "signature",
 )
+# 泛化凭据片段要求 ASCII 词边界, 避免误掩 authority / author / passport 等良性键
+_BOUNDARY_SENSITIVE_KEY_PARTS = ("auth", "pass")
 # C++ url_credential_redaction.hpp::query_key_is_credential
 _CREDENTIAL_QUERY_PARTS = (
     "passkey",
@@ -86,6 +95,48 @@ def _find_first_of(value: str, chars: str, start: int) -> int:
     return -1
 
 
+def _authority_limit(value: str, authority: int) -> int:
+    """主 authority 段结束位置。
+
+    无字面 '@' 或首个 '@' 在首个 '?' 之前时, authority 止于首个 '/?#' —— host
+    之后的 '?' 即 query 起点, query 内的 '/' 或 '@' 不算 authority 的一部分(F1/F2/F5)。
+    '?' 在首个 '@' 之前则属于 userinfo(F26 q_in_userinfo): 从首个 '@' 之后继续找
+    首个 '/?#' 作为终点, 既容纳未编码密码内嵌 '@', 又不让 query 内的 '@' 充当 host 分隔符(F9)。
+    """
+    base_end = _find_first_of(value, "/#", authority)
+    limit = len(value) if base_end == -1 else base_end
+    at = value.find("@", authority, limit)
+    question = value.find("?", authority, limit)
+    if at == -1 or question == -1 or at < question:
+        return question if question != -1 else limit
+    after_at = _find_first_of(value, "/?#", at + 1)
+    return len(value) if after_at == -1 else after_at
+
+
+def _find_last_at_in_authority(value: str, authority: int, limit: int) -> int:
+    """authority 段 [authority, limit) 内末个 '@'(RFC 3986 host 分隔符)。
+
+    未编码密码内嵌字面 '@' 时首个 '@' 不是 host 边界; 取末个 '@' 避免凭据残留
+    (issue 26-12-31-0446 F2, 与 C++ url_credential_redaction.hpp 同口径)。
+    """
+    if limit <= authority:
+        return -1
+    return value.rfind("@", authority, limit)
+
+
+def _encoded_userinfo_host_start(value: str, authority: int, end: int) -> int:
+    """%40 编码 userinfo 之后的 host 起点(末个 %40 之后)。
+
+    与 infra.utils._split_url 的 rsplit('%40', 1) 对齐; 编码 userinfo 统一掩为
+    '***@host' 而非整段 '***', 与 mask_tracker_url 入库口径及站点绑定一致
+    (issue 26-12-31-0446 F11)。
+    """
+    if end <= authority:
+        return -1
+    pos = _ascii_lower(value[authority:end]).rfind("%40")
+    return -1 if pos == -1 else authority + pos + 3
+
+
 def _split_segments(text: str) -> list[str]:
     """按 '&;' 切段并保留分隔符(与 C++ mask_query 的段序/分隔语义一致)。"""
     segments: list[str] = []
@@ -101,9 +152,26 @@ def _split_segments(text: str) -> list[str]:
     return segments
 
 
+def _contains_boundary_ci(haystack: str, needle: str) -> bool:
+    """ASCII 字母数字词边界内的大小写不敏感子串命中(与 C++ 同口径)。"""
+    start = 0
+    while True:
+        i = haystack.find(needle, start)
+        if i == -1:
+            return False
+        before = i == 0 or not (haystack[i - 1].isascii() and haystack[i - 1].isalnum())
+        end = i + len(needle)
+        after = end == len(haystack) or not (haystack[end].isascii() and haystack[end].isalnum())
+        if before and after:
+            return True
+        start = i + 1
+
+
 def key_is_sensitive(key: str) -> bool:
     low = _ascii_lower(key)
-    return any(part in low for part in _SENSITIVE_KEY_PARTS)
+    if any(part in low for part in _SENSITIVE_KEY_PARTS):
+        return True
+    return any(_contains_boundary_ci(low, part) for part in _BOUNDARY_SENSITIVE_KEY_PARTS)
 
 
 def query_key_is_credential(key: str) -> bool:
@@ -236,15 +304,15 @@ def mask_search_url(raw: str, tracker_field: bool, depth: int = MAX_NESTING_DEPT
     value = raw.split("#", 1)[0]
     scheme_end = value.find("://")
     if scheme_end != -1:
-        authority_end = _find_first_of(value, "/#", scheme_end + 3)
-        authority = len(value) if authority_end == -1 else authority_end
-        at = value.find("@", scheme_end + 3)
-        if at != -1 and at < authority:
+        authority = _authority_limit(value, scheme_end + 3)
+        at = _find_last_at_in_authority(value, scheme_end + 3, authority)
+        if at != -1:
             value = value[:scheme_end + 3] + MASK + value[at:]
-        elif bare_url_hides_encoded_userinfo(value):
+        elif at == -1 and bare_url_hides_encoded_userinfo(value):
             encoded_end = _find_first_of(value, "/?#", scheme_end + 3)
             end = len(value) if encoded_end == -1 else encoded_end
-            value = value[:scheme_end + 3] + MASK + value[end:]
+            host_start = _encoded_userinfo_host_start(value, scheme_end + 3, end)
+            value = value[:scheme_end + 3] + MASK + "@" + value[host_start:]
     query_start = value.find("?")
     if query_start == -1:
         return value
@@ -275,13 +343,11 @@ def search_url_needs_masking(raw: str, tracker_field: bool) -> bool:
         return False
     scheme_end = raw.find("://")
     if scheme_end != -1:
-        authority_end = _find_first_of(raw, "/#", scheme_end + 3)
-        authority = len(raw) if authority_end == -1 else authority_end
-        at = raw.find("@", scheme_end + 3)
-        if at != -1 and at < authority:
+        authority = _authority_limit(raw, scheme_end + 3)
+        if _find_last_at_in_authority(raw, scheme_end + 3, authority) != -1:
             return True
-    if bare_url_hides_encoded_userinfo(raw):
-        return True
+        if bare_url_hides_encoded_userinfo(raw):
+            return True
     query_start = raw.find("?")
     if query_start == -1:
         return False
@@ -297,22 +363,23 @@ def mask_state_url(value: str, tracker_field: bool) -> str | None:
     authority = 0 if scheme == -1 else scheme + 3
     fragment = value.find("#", authority)
     fragment_end = len(value) if fragment == -1 else fragment
-    authority_slash = _find_first_of(value, "/", authority) if scheme != -1 else -1
+    authority_mark = _find_first_of(value, "/?#", authority) if scheme != -1 else -1
 
     at = -1
+    encoded_end = -1
     mask_userinfo = False
     encoded_userinfo = False
     if scheme != -1 and not magnet_url:
-        primary_end = _find_first_of(value, "/#", authority)
-        primary_limit = len(value) if primary_end == -1 else primary_end
-        at = value.find("@", authority)
+        primary_limit = _authority_limit(value, authority)
+        at = _find_last_at_in_authority(value, authority, primary_limit)
         if at != -1 and authority < at < primary_limit and value[authority:at] != MASK:
             mask_userinfo = True
-        elif bare_url_hides_encoded_userinfo(value):
+        elif at == -1 and bare_url_hides_encoded_userinfo(value):
             mask_userinfo = True
             encoded_userinfo = True
             encoded_end = _find_first_of(value, "/?#", authority)
-            at = len(value) if encoded_end == -1 else encoded_end
+            end = len(value) if encoded_end == -1 else encoded_end
+            at = _encoded_userinfo_host_start(value, authority, end)
 
     query_start = -1
     query_from = -1
@@ -320,11 +387,11 @@ def mask_state_url(value: str, tracker_field: bool) -> str | None:
         query_from = 7
     elif scheme != -1:
         if encoded_userinfo:
-            query_from = at
+            query_from = encoded_end
         elif mask_userinfo:
             query_from = at + 1
-        elif authority_slash != -1 and authority_slash < fragment_end:
-            query_from = authority_slash
+        elif authority_mark != -1 and authority_mark < fragment_end:
+            query_from = authority_mark
         else:
             query_from = authority
     if query_from != -1 and query_from < fragment_end:
@@ -359,7 +426,7 @@ def mask_state_url(value: str, tracker_field: bool) -> str | None:
     out: list[str] = []
     if mask_userinfo:
         out.append(value[:authority])
-        out.append(MASK)
+        out.append(MASK + "@" if encoded_userinfo else MASK)
         if head_end > at:
             out.append(value[at:head_end])
     else:

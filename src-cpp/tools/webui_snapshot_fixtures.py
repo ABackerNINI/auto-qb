@@ -198,6 +198,14 @@ def build_scenarios() -> list[dict]:
                                 category="TV", tags="tag-b"),
         "seed-05": make_torrent("seed-05", name="Seed 05", state="stalledDL",
                                 category="", tags="", tracker="https://tracker2.example/announce"),
+        # Issue 26-12-31-0446: multiple literal '@' in authority + percent-encoded
+        # userinfo, so the parity capture pins both redaction branches.
+        "seed-06": make_torrent(
+            "seed-06", name="Seed 06", state="uploading",
+            category="TV", tags="",
+            tracker="https://user:p@ssword@tracker.example/announce?passkey=abc&keep=1",
+            comment="https://u%3Ap%40comment.example/x?PASSKEY=comment-secret#frag",
+        ),
     }
     mixed_categories = {
         "Movies": {"savePath": "/downloads/movies"},
@@ -217,7 +225,7 @@ def build_scenarios() -> list[dict]:
             "torrents": mixed_torrents,
             "categories": mixed_categories,
             "tags": mixed_tags,
-            "expect": {"torrents": 6, "groups": 0, "paused": False},
+            "expect": {"torrents": 7, "groups": 0, "paused": False},
             "delta": {
                 "rid": 2,
                 "full_update": False,

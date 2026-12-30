@@ -46,6 +46,7 @@
 #include "auto_qb/webui/module.hpp"
 #include "auto_qb/webui/state_body.hpp"
 #include "auto_qb/webui/state_protocol.hpp"
+#include "../../modules/webui/src/url_credential_redaction.hpp"
 
 using namespace std::chrono_literals;
 
@@ -1484,6 +1485,34 @@ void test_state_body_writer_matches_dom_path() {
             "https://u%3Ap%40other/y";
         extra["encoded_userinfo_authority_no_slash"] =
             "https://u%3Ap%40other?keep=1&passkey=BARE-ENC-SECRET";
+        // Issue 26-12-31-0446 F2/F11: last literal '@' bounds the host when an
+        // unencoded password embeds '@'; encoded userinfo keeps "***@host".
+        extra["multiple_at_userinfo"] =
+            "https://user:p@ssword@host/announce?passkey=MULTI-AT-SECRET";
+        extra["multiple_at_userinfo_q"] =
+            "https://u?p@ss@h.example/x?passkey=MULTI-AT-Q-SECRET";
+        extra["encoded_userinfo_multi_at"] =
+            "https://u%3Ap%40other%40deep/y?passkey=ENC-MULTI-AT-SECRET";
+        // Review r1 F1/F2/F5/F6: no-path query with '/' or '@', and already
+        // masked userinfo whose host contains encoded '%40' (idempotency).
+        extra["query_slash_no_path"] =
+            "https://tracker.example?passkey=MYSECRET&redirect=/foo";
+        extra["query_at_no_path"] =
+            "https://u:p@host?email=a@example.com";
+        extra["masked_userinfo_encoded_host"] =
+            "https://***@ss%40host.example/announce?passkey=MASKED-ENC-HOST";
+        extra["Session_Plain"] = "SESSION-PLAIN-SECRET";
+        extra["Access_Key"] = "ACCESS-PLAIN-SECRET";
+        extra["ApiKey_Plain"] = "APIKEY-PLAIN-SECRET";
+        extra["Pwd_Plain"] = "PWD-PLAIN-SECRET";
+        extra["Credential_Plain"] = "CREDENTIAL-PLAIN-SECRET";
+        extra["Secret_Key"] = "SECRETKEY-PLAIN-SECRET";
+        extra["Signature"] = "SIGNATURE-PLAIN-SECRET";
+        extra["Auth"] = "Bearer AUTH-PLAIN-SECRET";
+        extra["Pass"] = "PASS-PLAIN-SECRET";
+        extra["Authority_Url"] = "https://u:p@h/x?keep=1";
+        extra["query_userinfo_at"] =
+            "https://u?p@ss@h.example?email=a@example.com&passkey=SECRET";
         extra["benign_encoded_value"] =
             "https://host/x?title=a%3Db&email=user%40example";
         extra["counter"] = WebJson::parse("18446744073709551615");  // uint64 max
@@ -1574,12 +1603,37 @@ void test_state_body_writer_matches_dom_path() {
               std::string::npos);
         CHECK(body.find("\"encoded_userinfo_nested\":\"https://host/x?ref=***\"") !=
               std::string::npos);
-        CHECK(body.find("\"encoded_userinfo_authority\":\"https://***/y"
+        CHECK(body.find("\"encoded_userinfo_authority\":\"https://***@other/y"
                         "?passkey=***\"") != std::string::npos);
-        CHECK(body.find("\"encoded_userinfo_authority_bare\":\"https://***/y\"") !=
+        CHECK(body.find("\"encoded_userinfo_authority_bare\":\"https://***@other/y\"") !=
               std::string::npos);
-        CHECK(body.find("\"encoded_userinfo_authority_no_slash\":\"https://***"
+        CHECK(body.find("\"encoded_userinfo_authority_no_slash\":\"https://***@other"
                         "?keep=1&passkey=***\"") != std::string::npos);
+        CHECK(body.find("\"multiple_at_userinfo\":\"https://***@host/announce"
+                        "?passkey=***\"") != std::string::npos);
+        CHECK(body.find("\"multiple_at_userinfo_q\":\"https://***@h.example/x"
+                        "?passkey=***\"") != std::string::npos);
+        CHECK(body.find("\"encoded_userinfo_multi_at\":\"https://***@deep/y"
+                        "?passkey=***\"") != std::string::npos);
+        CHECK(body.find("\"query_slash_no_path\":\"https://tracker.example"
+                        "?passkey=***&redirect=***\"") != std::string::npos);
+        CHECK(body.find("\"query_at_no_path\":\"https://***@host"
+                        "?email=a@example.com\"") != std::string::npos);
+        CHECK(body.find("\"masked_userinfo_encoded_host\":\"https://***@ss%40host.example"
+                        "/announce?passkey=***\"") != std::string::npos);
+        CHECK(body.find("\"Session_Plain\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Access_Key\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"ApiKey_Plain\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Pwd_Plain\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Credential_Plain\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Secret_Key\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Signature\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Auth\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Pass\":\"********\"") != std::string::npos);
+        CHECK(body.find("\"Authority_Url\":\"https://***@h/x?keep=1\"") !=
+              std::string::npos);
+        CHECK(body.find("\"query_userinfo_at\":\"https://***@h.example"
+                        "?email=a@example.com&passkey=***\"") != std::string::npos);
         CHECK(body.find("u%3Ap%40other") == std::string::npos);
         CHECK(body.find("BARE-ENC-SECRET") == std::string::npos);
         CHECK(body.find("\"benign_encoded_value\":\"https://host/x"
@@ -1607,7 +1661,15 @@ void test_state_body_writer_matches_dom_path() {
                                   "SEMI-PASS", "TRACKER-FRAG",
                                   "NESTED-USERINFO", "SECRET-1",
                                   "DEEP-SECRET", "NESTED-ENC-USER",
-                                  "MAIN-ENC-USER"}) {
+                                  "MAIN-ENC-USER", "MULTI-AT-SECRET",
+                                  "MULTI-AT-Q-SECRET", "ENC-MULTI-AT-SECRET",
+                                  "ssword@host", "MYSECRET", "MASKED-ENC-HOST",
+                                  "SESSION-PLAIN-SECRET", "ACCESS-PLAIN-SECRET",
+                                  "APIKEY-PLAIN-SECRET", "PWD-PLAIN-SECRET",
+                                  "CREDENTIAL-PLAIN-SECRET",
+                                  "SECRETKEY-PLAIN-SECRET",
+                                  "SIGNATURE-PLAIN-SECRET",
+                                  "AUTH-PLAIN-SECRET", "PASS-PLAIN-SECRET"}) {
             CHECK(body.find(plain) == std::string::npos);
         }
     }
@@ -4571,10 +4633,37 @@ void test_typed_torrent_row_derivation() {
     CHECK_EQ(plain_row.at("site_alert").get<std::string>(), "no_site_conf");
 }
 
+// Review r2 F11: direct /api/search URL rule assertions for the branches added
+// by issue 26-12-31-0446 (multiple literal '@', encoded userinfo, '?' inside
+// userinfo crossed with '@' in the query, and no-path query containing '/').
+void test_url_credential_redaction_search_paths() {
+    using auto_qb::webui::url_credentials::mask_search_url;
+    using auto_qb::webui::url_credentials::search_url_needs_masking;
+    const std::pair<const char*, const char*> cases[] = {
+        {"https://user:p@ssword@host/announce?passkey=x",
+         "https://***@host/announce?passkey=***"},
+        {"https://u?p@ss@h.example?email=a@example.com&passkey=SECRET",
+         "https://***@h.example?email=a@example.com&passkey=***"},
+        {"https://u%3Ap%40other/y?passkey=MAIN-ENC-USER",
+         "https://***@other/y?passkey=***"},
+        {"https://***@ss%40host.example/announce?passkey=abc",
+         "https://***@ss%40host.example/announce?passkey=***"},
+        {"https://tracker.example?passkey=MYSECRET&redirect=/foo",
+         "https://tracker.example?passkey=***&redirect=***"},
+    };
+    for (const auto& item : cases) {
+        CHECK(search_url_needs_masking(item.first, false));
+        CHECK_EQ(mask_search_url(item.first, false), item.second);
+        CHECK_EQ(mask_search_url(item.second, false), item.second);
+    }
+    CHECK(!search_url_needs_masking("https://host/x?keep=1", false));
+}
+
 }  // namespace
 
 int main() {
     test_web_config_parsing();
+    test_url_credential_redaction_search_paths();
     test_state_health_version_and_config();
     test_auth_host_origin_and_tickets();
     test_commands_and_invalid_json();

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-31-0446-webui-parity-b5-multiple-at-userinfo-residual.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1606-bug-webui-parity-b5-unmasked-row-fields.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="URL authority 含多个字面 @ 时首段占位后凭据残留(Python/C++ 同口径待同步加固)">
 <meta name="issue-summary" content="掩码按首个 @ 截断 userinfo, 未编码密码内嵌 @ 时后续凭据片段残留于 ***@ 之后; C++ 与 Python 同口径需跨端同步改">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-31-0446-bug-webui-parity-b5-multiple-at-userinfo-residual</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 04:46</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">agent</div></div>
 </div>
@@ -155,11 +155,12 @@ src-cpp/modules/webui/src/state_redaction.hpp:85   else if (url_credentials::bar
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-31 04:46 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-31 05:54 仍复现 —— Python <code>state/search</code> 对 <code>https://user:p@ssword@host/announce?passkey=x</code> 输出 <code>https://***@ssword@host/announce?passkey=***</code>；<code>%40</code> 编码 userinfo 入库为 <code>https://***@other/y?...</code> 而 <code>state/search</code> 输出 <code>https://***/y?...</code>。同批修复完成后重跑锚点，两处均已消失。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：Python <code>redaction.py</code> 与 C++ <code>state_redaction.hpp</code> / <code>url_credential_redaction.hpp</code> 六处统一在 authority 段内取末个字面 <code>@</code> 作 host 边界；<code>%40</code> 编码 userinfo 统一掩为 <code>***@host</code>（取末个 <code>%40</code> 后的 host），与 <code>mask_tracker_url</code> 入库口径和 <code>match_tracker_confs</code> 站点绑定一致。与建议修法 ② 同向，选「C++ 保留 <code>***@host</code>」一侧统一，避免改动站点绑定取 host 的来源。parity 夹具补 <code>seed-06</code> 覆盖多个字面 <code>@</code> 与 <code>%40</code> 编码，并刷新冻结快照；Python/C++ 双端单测、<code>--mode parity</code>（零 security 与行载荷差异）、<code>--mode check</code>、<code>test.full</code> 与 <code>cpp.test</code> 全绿（见 kb.baseline）。</p>
 </section>
 
 <footer>

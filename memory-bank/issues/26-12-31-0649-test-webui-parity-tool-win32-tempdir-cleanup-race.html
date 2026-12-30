@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WebUI parity 工具 Windows 临时目录清理竞态致对照中断 · test · 计划外问题</title>
+<meta name="issue-slug" content="webui-parity-tool-win32-tempdir-cleanup-race">
+<meta name="issue-stamp" content="26-12-31-0649">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="webui-parity-tool-win32-tempdir-cleanup-race">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-31-0649-webui-parity-tool-win32-tempdir-cleanup-race.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="WebUI parity 工具 Windows 临时目录清理竞态致对照中断">
+<meta name="issue-summary" content="--mode parity 在 Windows 上 terminate 产品进程后删临时目录撞 WinError 32, 报告写出前中断">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· test</div>
+<h1>WebUI parity 工具 Windows 临时目录清理竞态致对照中断</h1>
+<p class="lede">--mode parity 在 Windows 上 terminate 产品进程后删临时目录撞 WinError 32, 报告写出前中断</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-31-0649-test-webui-parity-tool-win32-tempdir-cleanup-race</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:49</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">agent</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>修复 issue 26-12-31-0446 后复跑 <code>python src-cpp/tools/webui_snapshot_fixtures.py --mode parity --exe src-cpp/build/windows-msvc/auto-qb.exe</code> 做双端对照时，<code>capture_python</code> 在退出 <code>TemporaryDirectory(prefix="aqb-par-")</code> 阶段抛 <code>PermissionError [WinError 32]</code>，报告 JSON 尚未写出即中断。Windows 平台相关；换独立 TMP/TEMP 目录与换 <code>.venv</code> 解释器均复现。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-31 06:49 (Windows, uv run python)
+PermissionError: [WinError 32] 另一个程序正在使用此文件，进程无法访问。: 'C:\\Users\\11059\\AppData\\Local\\Temp\\aqb-par-xkb0w5vo\\data\\logs\\auto-qb.log'
+  File "...\\webui_snapshot_fixtures.py", line 560, in capture_python
+    with FakeQb(payload, scenario.get("delta")) as qb, \
+            tempfile.TemporaryDirectory(prefix="aqb-par-") as tmp:
+  File "...\\tempfile.py", line 936, in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+</code></pre>
+  <p>同一批连续 4 次命中（含独立临时目录与 <code>--python .venv/Scripts/python.exe</code>）；只读进程枚举确认无残留 <code>auto_qb</code> 产品进程。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>Windows 上跑 <code>--mode parity</code>；<code>capture_python</code> 以 <code>proc.terminate()</code> 强杀产品进程后立即 <code>rmtree</code> 其临时目录</td></tr>
+    <tr><td>影响范围</td><td>仅 parity 离线对照工具；产品双端行为、<code>--mode check/capture</code>、pytest/CTest 均不受影响</td></tr>
+    <tr><td>严重度</td><td>中（parity 对照偶发/稳定中断，结论不稳定；不泄漏数据）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>src-cpp/tools/webui_snapshot_fixtures.py:561</code>（取证 2026-12-31 06:49）· <code>capture_python</code> · grep <code>TemporaryDirectory(prefix="aqb-par-")</code> / <code>proc.terminate()</code></li>
+    <li><code>memory-bank/pitfalls/_data/testing/webui-parity-tool-tempdir-cleanup-win32-race.yaml</code> · 已记同类坑档</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">已定位到清理窗口：产品进程 <code>proc.wait()</code> 返回后，Windows 文件句柄（日志/文件系统过滤器）释放存在延迟，<code>TemporaryDirectory.__exit__</code> 立即删除 <code>data/logs/auto-qb.log</code> 撞 WinError 32。已排除：临时目录位置、解释器选择、残留产品进程。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>在 <code>capture_python</code> 的 finally 里对临时目录清理加重试 + 短退避（或 <code>ignore_cleanup_errors=True</code> 后单独清理残留），并补一条覆盖该清理路径的工具回归守阵。属计划外工具修复，不在 issue 26-12-31-0446 批次内改动。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-31 06:49 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-31 06:49 仍复现（连续 4 次，含独立临时目录与 .venv 解释器）。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-31-0649-test-webui-parity-tool-win32-tempdir-cleanup-race.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

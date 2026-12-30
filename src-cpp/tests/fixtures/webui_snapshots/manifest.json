@@ -162,61 +162,61 @@
       "status": 200,
       "etag": null,
       "file": "mixed/status.body",
-      "sha256": "3c6a1d2a4bae1efc7b90188b131e9e3e008df14850ba4afb099c620c20061b7d"
+      "sha256": "6832dbd4f1d689fe86429d9f91be8bf102b61d035ef43c5ca5098a8fd04e5dc1"
     },
     {
       "scenario": "mixed",
       "slug": "state_all",
       "path": "/api/state?rid=0",
       "status": 200,
-      "etag": "W/\"604bc95ac6d9644a\"",
+      "etag": "W/\"174d8f5e41646656\"",
       "file": "mixed/state_all.body",
-      "sha256": "06f7eaa24919463a456d93a409399f8698acef23f1e16454fcdf897fd79b6643"
+      "sha256": "d67bf06fb7d8b9c38922598c3d2d05543285c1b80a7d7f407b886d723e30ef41"
     },
     {
       "scenario": "mixed",
       "slug": "state_delta",
       "path": "/api/state?rid=1&view=torrent",
       "status": 200,
-      "etag": "W/\"76d4737be7ecadf6\"",
+      "etag": "W/\"e78a910caf2bc135\"",
       "file": "mixed/state_delta.body",
-      "sha256": "d4e01baebbaededc8c79f0b1a8d5d7f9569762291807e77e44a3b5e50ea2bc36"
+      "sha256": "7f5f8d970dc7b1aa42fedd69f62947f48e2366c49a9b7a0ae76256ad00cf69ca"
     },
     {
       "scenario": "mixed",
       "slug": "state_view_group",
       "path": "/api/state?rid=0&view=group",
       "status": 200,
-      "etag": "W/\"254f0790b0d93c90\"",
+      "etag": "W/\"cb7097108b2796cc\"",
       "file": "mixed/state_view_group.body",
-      "sha256": "97ec2ae5a0218b12f724c85c00bc82fe2963f17ae52cfb58f5d37d56c8783bd6"
+      "sha256": "9a007d2d21fde4aa66106596dfd5b0c7d7498f189730afbdf3fe13a3d4052e90"
     },
     {
       "scenario": "mixed",
       "slug": "state_view_torrent",
       "path": "/api/state?rid=0&view=torrent",
       "status": 200,
-      "etag": "W/\"ce0637f8d41fc5ce\"",
+      "etag": "W/\"0fa62c04f297ec56\"",
       "file": "mixed/state_view_torrent.body",
-      "sha256": "e13f8e1069f27466b4147a74efee6bc7de8be1a7334979616de5095777578c1a"
+      "sha256": "d13acb0222d24c1ed12c5af882ccd16bc7e9e111d2a6e8507584c006ad9504b4"
     },
     {
       "scenario": "mixed",
       "slug": "state_view_show",
       "path": "/api/state?rid=0&view=show",
       "status": 200,
-      "etag": "W/\"090f7900c6fc8af6\"",
+      "etag": "W/\"6c232562b895e706\"",
       "file": "mixed/state_view_show.body",
-      "sha256": "c70b1f5767bf2ef9d8454966c770b4bd95680eaf1b4ae99d5276c108b8928b96"
+      "sha256": "e48faa1c440d145ef81a21fb27cdd6cdb9a5b9c21f2ba94573e4befd9cc6d060"
     },
     {
       "scenario": "mixed",
       "slug": "state_unchanged",
       "path": "/api/state?rid=2",
       "status": 200,
-      "etag": "W/\"37020080d755960a\"",
+      "etag": "W/\"d03d15d94d314aed\"",
       "file": "mixed/state_unchanged.body",
-      "sha256": "fb61252e1448bd6ee9877f2070107fd52bf7ee489a41b5406f3871542fd21742"
+      "sha256": "3c95c3fd963ad76fd9790de96bf805d9c46ba0e02c3b4662bf1b7bf58f17b9de"
     },
     {
       "scenario": "mixed",
@@ -243,7 +243,7 @@
       "status": 200,
       "etag": null,
       "file": "mixed/search_q_seed.body",
-      "sha256": "486a5fd95a5369233ad91651ffdd5f3ba689b88ed3ee33afd125bb49f41a7ac6"
+      "sha256": "7f1cdea1dbdeb34da1c024a73e6e07c170e353b0eebccc4d2b4232d9626528a3"
     },
     {
       "scenario": "mixed",
@@ -270,7 +270,7 @@
       "status": 200,
       "etag": null,
       "file": "mixed/stats.body",
-      "sha256": "09bcaf530abddb4d6b3d7784bdbc58d9227556fdd23bcd0f18f0a74440311b33"
+      "sha256": "4c2b40fb3f441aed2d29ffbe1d4b3e8ae0ecbf830a3d9c4ab242fc76466d5d0b"
     },
     {
       "scenario": "mixed",

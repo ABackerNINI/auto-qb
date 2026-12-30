@@ -72,10 +72,14 @@ def test_search_row_drops_fragment_and_masks_credentials():
 
 def test_encoded_and_nested_url_credentials():
     """编码 userinfo / 嵌套 URL / magnet / 深度上限都不能漏出凭据原文。"""
-    # 主 authority 百分号编码 userinfo: 整段 authority 换 *** 并保留 path, 与 C++ mask_state_url 一致
+    # 主 authority 百分号编码 userinfo: 掩为 ***@host 并保留 path, 与 C++ 及入库 mask_tracker_url 一致
     assert r.mask_state_member(
         "comment", "https://u%3Ap%40encoded.example/x?redirect=https%3A%2F%2Fh.example%2Fy%3Fpasskey%3DSECRET"
-    ) == "https://***/x?redirect=***"
+    ) == "https://***@encoded.example/x?redirect=***"
+    # 多个字面 @ (未编码密码内嵌 @): 末个 @ 才是 host 分隔符, 不残留凭据片段
+    assert r.mask_state_member(
+        "comment", "https://user:p@ssword@host/announce?passkey=x"
+    ) == "https://***@host/announce?passkey=***"
     assert r.mask_state_member(
         "comment", "https://s.example/x?keep=1;PaSsWoRd=SEMI-SECRET;ref=https://u:p@nested.example/y?token=NESTED"
     ) == "https://s.example/x?keep=1;PaSsWoRd=***;ref=https://***@nested.example/y?token=***"
@@ -239,11 +243,37 @@ _STATE_CPP_MATRIX = [
         "encoded_userinfo_nested", "https://host/x?ref=https://u%3Ap%40other/y?passkey=NESTED-ENC-USER",
         "https://host/x?ref=***"
     ),
-    ("encoded_userinfo_authority", "https://u%3Ap%40other/y?passkey=MAIN-ENC-USER", "https://***/y?passkey=***"),
-    ("encoded_userinfo_authority_bare", "https://u%3Ap%40other/y", "https://***/y"),
+    ("encoded_userinfo_authority", "https://u%3Ap%40other/y?passkey=MAIN-ENC-USER", "https://***@other/y?passkey=***"),
+    ("encoded_userinfo_authority_bare", "https://u%3Ap%40other/y", "https://***@other/y"),
     (
         "encoded_userinfo_authority_no_slash", "https://u%3Ap%40other?keep=1&passkey=BARE-ENC-SECRET",
-        "https://***?keep=1&passkey=***"
+        "https://***@other?keep=1&passkey=***"
+    ),
+    ("multiple_at_userinfo", "https://user:p@ssword@host/announce?passkey=x", "https://***@host/announce?passkey=***"),
+    ("multiple_at_userinfo_q", "https://u?p@ss@h.example/x?passkey=abc", "https://***@h.example/x?passkey=***"),
+    ("encoded_userinfo_multi_at", "https://u%3Ap%40other%40deep/y?passkey=DEEP", "https://***@deep/y?passkey=***"),
+    (
+        "query_slash_no_path", "https://tracker.example?passkey=MYSECRET&redirect=/foo",
+        "https://tracker.example?passkey=***&redirect=***"
+    ),
+    ("query_at_no_path", "https://u:p@host?email=a@example.com", "https://***@host?email=a@example.com"),
+    (
+        "masked_userinfo_encoded_host", "https://***@ss%40host.example/announce?passkey=abc",
+        "https://***@ss%40host.example/announce?passkey=***"
+    ),
+    ("session", "SESSION-PLAIN-SECRET", "********"),
+    ("access_key", "ACCESS-PLAIN-SECRET", "********"),
+    ("apikey", "APIKEY-PLAIN-SECRET", "********"),
+    ("pwd", "PWD-PLAIN-SECRET", "********"),
+    ("credential", "CREDENTIAL-PLAIN-SECRET", "********"),
+    ("secret_key", "SECRETKEY-PLAIN-SECRET", "********"),
+    ("signature", "SIGNATURE-PLAIN-SECRET", "********"),
+    ("auth", "Bearer AUTH-PLAIN-SECRET", "********"),
+    ("pass", "PASS-PLAIN-SECRET", "********"),
+    ("authority_url", "https://u:p@h/x?keep=1", "https://***@h/x?keep=1"),
+    (
+        "query_userinfo_at", "https://u?p@ss@h.example?email=a@example.com&passkey=SECRET",
+        "https://***@h.example?email=a@example.com&passkey=***"
     ),
     (
         "benign_encoded_value", "https://host/x?title=a%3Db&email=user%40example",
@@ -285,6 +315,27 @@ def test_search_mask_equals_cpp_regression_matrix():
             "https://k.example/x?auth=SEARCH-AUTH&sig=SEARCH-SIG&redirect=https%3A%2F%2Fhost.example%2Fannounce%3Fpasskey%3DSEARCH-ENCODED",
             "https://k.example/x?auth=***&sig=***&redirect=***"
         ),
+        (
+            "comment", "https://user:p@ssword@comment.example/x?passkey=MULTI-AT&keep=1#frag",
+            "https://***@comment.example/x?passkey=***&keep=1"
+        ),
+        (
+            "comment", "https://u%3Ap%40encoded.example/y?passkey=MAIN-ENC-USER",
+            "https://***@encoded.example/y?passkey=***"
+        ),
+        (
+            "note", "https://tracker.example?passkey=MYSECRET&redirect=/foo",
+            "https://tracker.example?passkey=***&redirect=***"
+        ),
+        ("note", "https://u:p@host?email=a@example.com", "https://***@host?email=a@example.com"),
+        (
+            "note", "https://***@ss%40host.example/announce?passkey=abc",
+            "https://***@ss%40host.example/announce?passkey=***"
+        ),
+        (
+            "note", "https://u?p@ss@h.example?email=a@example.com&passkey=SECRET",
+            "https://***@h.example?email=a@example.com&passkey=***"
+        ),
         ("name", "Seed 01", "Seed 01"),
         ("comment", "", ""),
     ]
@@ -306,8 +357,9 @@ def test_redact_payload_nested_list_copy_on_write():
 
 def test_redaction_remaining_cpp_edge_branches():
     """编码 authority / 空片 / 深度耗尽 / 多元素列表写时复制等边角与 C++ 一致。"""
-    assert r.mask_search_member("note", "https://u%3Ap%40other/y?passkey=MAIN") == "https://***/y?passkey=***"
+    assert r.mask_search_member("note", "https://u%3Ap%40other/y?passkey=MAIN") == "https://***@other/y?passkey=***"
     assert r.mask_search_member("note", "https://u:p@other/y") == "https://***@other/y"
+    assert r.mask_search_member("note", "https://u:p@ss@other/y") == "https://***@other/y"
     assert r.mask_search_url("plain text", False) == "plain text"
     assert r.mask_fragment("", False) == ""
     # depth 耗尽: 裸 URL 段与 URL 型 query 值整体换 ***, 带 = 的凭据段仍按 key 规则掩

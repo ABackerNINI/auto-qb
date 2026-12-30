@@ -1,0 +1,15 @@
+key: webui-parity-tool-win32-tempdir-cleanup-race
+topic: webui-parity-tool-win32-tempdir-cleanup-race
+plan: ''
+issues:
+- memory-bank/issues/26-12-31-0649-test-webui-parity-tool-win32-tempdir-cleanup-race.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-31 06:49
+events: []
+hold: ''
+checksum: 8a8a151b18595a35136c57380492d248831bb1d65e23bcd70471d26929339cf4

@@ -9,8 +9,9 @@
 //    the sensitive substrings (case-insensitive): a non-empty value other than
 //    "********" becomes "********";
 //  - otherwise, URL values are masked: the userinfo of the first "://" URL
-//    authority (after the first "://", up to the next '/' or '#') is replaced
-//    by "***" (unless it already is "***"), and query/fragment credentials are
+//    authority (after the first "://", up to the next '/' or '#', ending at the
+//    last literal '@' or after the last "%40") is replaced by "***" / "***@"
+//    plus hostname (unless already "***"), and query/fragment credentials are
 //    masked with the same rule /api/search uses
 //    (url_credential_redaction.hpp: tracker-like fields and magnet URLs mask
 //    every query value, other fields mask keys matching passkey/token/...);
@@ -32,19 +33,44 @@ inline char lower_ascii(char c) noexcept {
     return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 }
 
+inline bool is_alnum(char c) noexcept {
+    const char low = lower_ascii(c);
+    return (low >= 'a' && low <= 'z') || (low >= '0' && low <= '9');
+}
+
+// Case-insensitive substring match requiring ASCII alphanumeric boundaries on
+// both sides, so "auth" matches "auth"/"user_auth" but not "authority".
+inline bool contains_ascii_ci_with_boundary(std::string_view key,
+                                            std::string_view part) noexcept {
+    if (part.empty() || part.size() > key.size()) return false;
+    for (std::size_t i = 0; i + part.size() <= key.size(); ++i) {
+        if (url_credentials::find_ascii_ci(key.substr(i, part.size()), part) !=
+            0) {
+            continue;
+        }
+        if (i > 0 && is_alnum(key[i - 1])) continue;
+        const std::size_t end = i + part.size();
+        if (end < key.size() && is_alnum(key[end])) continue;
+        return true;
+    }
+    return false;
+}
+
 // True when `key` contains a sensitive substring, ignoring ASCII case.
 // Equivalent to matching against a lower-cased copy of the key.
 inline bool key_is_sensitive(std::string_view key) noexcept {
     static constexpr std::string_view kParts[] = {
         "password", "passwd", "passkey", "token", "secret", "cookie",
-        "authkey", "api_key", "authorization"};
+        "authkey", "api_key", "apikey", "authorization", "session", "pwd",
+        "credential", "access_key", "secret_key", "signature"};
     for (const std::string_view part : kParts) {
-        if (part.size() > key.size()) continue;
-        for (std::size_t i = 0; i + part.size() <= key.size(); ++i) {
-            std::size_t j = 0;
-            while (j < part.size() && lower_ascii(key[i + j]) == part[j]) ++j;
-            if (j == part.size()) return true;
-        }
+        if (url_credentials::contains_ascii_ci(key, part)) return true;
+    }
+    // Generic credential fragments require ASCII alphanumeric word boundaries
+    // so benign keys like "authority" / "author" / "passport" stay intact.
+    static constexpr std::string_view kBoundaryParts[] = {"auth", "pass"};
+    for (const std::string_view part : kBoundaryParts) {
+        if (contains_ascii_ci_with_boundary(key, part)) return true;
     }
     return false;
 }
@@ -63,34 +89,43 @@ inline bool mask_state_url(std::string_view value, bool tracker_field,
     const std::size_t fragment = value.find('#', authority);
     const std::size_t fragment_end =
         fragment == std::string_view::npos ? value.size() : fragment;
-    const std::size_t authority_slash =
+    const std::size_t authority_mark =
         scheme == std::string_view::npos ? std::string_view::npos
-                                         : value.find('/', authority);
+                                         : value.find_first_of("/?#", authority);
 
     // Only the primary "://" authority carries userinfo.  Magnet URIs have no
     // authority, so a nested "tr=http://u:p@host" inside their query must not
     // be mistaken for one.  '?' inside userinfo stays part of the authority.
+    // The last literal '@' bounds the host when an unencoded password contains
+    // '@' (F2); encoded userinfo keeps "***@host" to match mask_tracker_url
+    // ingestion and site binding (F11).
     std::size_t at = std::string_view::npos;
+    std::size_t encoded_end = std::string_view::npos;
     bool mask_userinfo = false;
     bool encoded_userinfo = false;
     if (scheme != std::string_view::npos && !magnet_url) {
-        const std::size_t primary_end = value.find_first_of("/#", authority);
         const std::size_t primary_limit =
-            primary_end == std::string_view::npos ? value.size() : primary_end;
-        at = value.find('@', authority);
+            url_credentials::authority_limit(value, authority);
+        at = url_credentials::find_last_at_in_authority(value, authority,
+                                                        primary_limit);
         if (at != std::string_view::npos && at > authority &&
             at < primary_limit &&
             value.compare(authority, at - authority, "***") != 0) {
             mask_userinfo = true;
-        } else if (url_credentials::bare_url_hides_encoded_userinfo(value)) {
-            // Percent-encoded userinfo has no literal '@'; mask the whole
-            // primary authority, matching mask_search_url (F32).
+        } else if (at == std::string_view::npos &&
+                   url_credentials::bare_url_hides_encoded_userinfo(value)) {
+            // Percent-encoded userinfo has no literal '@'; mask through the
+            // last "%40" and retain the hostname, matching mask_search_url.
             mask_userinfo = true;
             encoded_userinfo = true;
             // End the encoded authority at '/', '?' or '#' so a query without
             // a slash is preserved rather than swallowed (matches /api/search).
-            const std::size_t encoded_end = value.find_first_of("/?#", authority);
-            at = encoded_end == std::string_view::npos ? value.size() : encoded_end;
+            encoded_end = value.find_first_of("/?#", authority);
+            const std::size_t end =
+                encoded_end == std::string_view::npos ? value.size()
+                                                      : encoded_end;
+            at = url_credentials::encoded_userinfo_host_start(value, authority,
+                                                              end);
         }
     }
 
@@ -103,12 +138,12 @@ inline bool mask_state_url(std::string_view value, bool tracker_field,
         query_from = 7;
     } else if (scheme != std::string_view::npos) {
         query_from = encoded_userinfo
-                         ? at
+                         ? encoded_end
                          : (mask_userinfo
                                 ? at + 1
-                                : (authority_slash != std::string_view::npos &&
-                                           authority_slash < fragment_end
-                                       ? authority_slash
+                                : (authority_mark != std::string_view::npos &&
+                                           authority_mark < fragment_end
+                                       ? authority_mark
                                        : authority));
     }
     if (query_from != std::string_view::npos && query_from < fragment_end) {
@@ -160,7 +195,7 @@ inline bool mask_state_url(std::string_view value, bool tracker_field,
     out.clear();
     if (mask_userinfo) {
         out.append(value.substr(0, authority));
-        out += "***";
+        out += encoded_userinfo ? "***@" : "***";
         if (head_end > at) out.append(value.substr(at, head_end - at));
     } else {
         out.append(value.substr(0, head_end));
