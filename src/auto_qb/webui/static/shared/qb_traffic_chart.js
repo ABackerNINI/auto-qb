@@ -2349,6 +2349,23 @@ window.AQB_QB_TRAFFIC = {
       const stale = !Number.isFinite(lastMono) || !(lastMono > 0) ||
         (performance.now() - lastMono) > _QB_RECOVER_STALE_MS;
       if (charted && !stale) return;
+      /* Vue DOM 异步 flush: _qbLoad 刚写 data 时模板的 v-if 分支尚未重渲染, 建图宿主
+       * $refs.qbChartHost 还没挂上 —— 此刻打拍 _qbChartBuild 必返 false, 却又照刷
+       * _lastBeatMono 把恢复拍压掉 6s(首开流量页签白屏直到下一条周期 beat/GET)。
+       * 宿主缺席且有数据时把同一恢复拍挪到 DOM 落定后, 不刷新单调戳(非拍源)。 */
+      const host = this.$refs && this.$refs[_QB_SCOPES[scope].host];
+      if (!host && typeof this.$nextTick === "function" &&
+          typeof this._qbPointsOf === "function" && this._qbPointsOf(scope).length) {
+        this.$nextTick(() => {
+          const st = this._qbCharts && this._qbCharts[scope];
+          if (!_QB_SCOPES[scope].active(this) ||
+              !(this.$refs && this.$refs[_QB_SCOPES[scope].host]) ||
+              (st && st._qbBeat && st._qbBeat.hiddenPhase)) return;
+          this._qbTrafficBeat();
+          this._lastBeatMono = performance.now();
+        });
+        return;
+      }
       this._qbTrafficBeat();
       this._lastBeatMono = performance.now();  // F10: 补拍后刷新单调戳, 同窗不重复补拍
     },

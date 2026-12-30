@@ -122,3 +122,7 @@
 {"query": "临时目录 固定路径 并行", "class": "testing", "time": "2026-12-28T09:38:30+08:00"}
 {"query": "SSE 重连 徽标 已断连", "class": "testing", "time": "2026-12-30T11:01:42+08:00"}
 {"query": "SSE 重连 徽标 已断连", "class": "web-ui", "time": "2026-12-30T11:01:43+08:00"}
+{"query": "traffic-fx-frames 拍段采样预算 canvas 事件泵", "class": "testing", "time": "2026-12-30T15:09:09+08:00"}
+{"query": "Vue DOM flush $refs nextTick 建图宿主", "class": "testing", "time": "2026-12-30T15:14:32+08:00"}
+{"query": "nextTick refs 宿主 未挂载", "class": "web-ui", "time": "2026-12-30T15:14:33+08:00"}
+{"query": "Vue 异步 渲染 时序", "class": "web-ui", "time": "2026-12-30T15:14:36+08:00"}

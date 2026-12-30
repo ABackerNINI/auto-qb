@@ -3,18 +3,38 @@ topic: e2e-full-timeout-and-preexisting-failures
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1454-test-e2e-full-timeout-and-preexisting-failures.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 14:54
+  state: done
+  evidence: 三类根因已修, dev.e2e-perf-serial 47 passed, test.full 7442 passed
+  updated: 2026-12-30 16:08
 events:
 - time: 2026-12-30 15:02
   command: kb.wrap
   step: ''
   from: ''
   to: 'review 收批对照表(r1 作废对象变→r2 收件 4/4 PASS, 自查 31 行闭合): F1(minor, :142) stash pop 输出改抄真实短哈希 10dc80ff 并标摘要; F2(minor, :155) 全量 37 条 error-context 与 perf-serial 47 例/17 failed 两口径分列; F3(nit, :166) perf-serial.mjs 锚点 :43 改 :48; F4(nit, :103) 6dfe5996 author 14:45/committer 14:53 区分; r1 4 条(major 基线 HEAD 52e2339d→3badc22f6、config.toml 路径、16 例计数、4 处采样消息)亦全修; 基 771121a3e854 闸门全绿'
+- time: 2026-12-30 16:08
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-30 16:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修 _qbRecoverLand nextTick 白屏竞态与 traffic-fx-frames 拍源桩, 帧级判据对齐尾锚显式视口与 S3 rewin, 47 passed
+- time: 2026-12-30 19:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补修traffic-grid-stability拍源桩/通知title-detail契约漂移/flux toastDrop退役VT吞点击, 全量e2e等价625 passed 11 skipped, test.full 7442 passed, ship.gate全绿
+- time: 2026-12-31 04:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审r1+r2闭合: 抽共用拍源桩/停拍同帧置位/rewin实测形态/探针十三态/静态护栏收紧, 全量e2e等价625 passed, 定向36 passed, test.full 7442 passed, ship.gate全绿'
 hold: ''
-checksum: ed95a54f946a1c822677ed0c165a9f1cc5454658944526ff9429a90a4af2b09e
+checksum: 840dce0271e003fdca6038755a97436e4b4c7b32fa326755764d7340dff4ed48

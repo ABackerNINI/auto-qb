@@ -60,7 +60,9 @@ for (const skin of SKINS) {
       expect(posted.keys, '纯成员选中无组 key').toEqual([]);
       // 文案层: 回执同样报**种子数**(与菜单灰色后缀同一口径)
       await expect.poll(async () => {
-        const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.text)");
+        /* 38a3e8774 通知标题明细显式契约: 旧单行 text 拆成 title + detail; 目标数后缀
+         * (commands_send.js::countSuffix) 落在 ok 条的 detail 里(标题为「已执行」) */
+        const ts = await readInst(page, "(vm.toasts || []).map((t) => t.kind + '|' + t.title + '|' + (t.detail || ''))");
         return (ts || []).some((s) => s.startsWith('ok|') && s.includes('(2 个种子)'));
       }, { message: '成功 toast 应含「(2 个种子)」', timeout: 5_000 }).toBe(true);
       await expectScopeRingClean(page);

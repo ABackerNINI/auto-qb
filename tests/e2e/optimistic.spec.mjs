@@ -574,10 +574,12 @@ for (const skin of SKINS) {
         expect(r.idxHasMagnet, '前置自证: 索引确不带 magnet_uri(否则本断言空过)').toBe(false);
         expect(r.hasName, '前置自证: 成员索引带 name(否则两用分支空过)').toBe(true);
         const lastToast = () => readInst(page,
-          `(() => { const t = (vm.toasts || []).slice(-1)[0]; return t ? t.kind + '|' + t.text : null; })()`);
+          /* 38a3e8774 通知标题明细显式契约: 旧单行 text 拆成 title + detail;
+           * _copyText 的 title="已复制"、detail="种子名已写入剪贴板" */
+          `(() => { const t = (vm.toasts || []).slice(-1)[0]; return t ? t.kind + '|' + t.title + '|' + (t.detail || '') : null; })()`);
         await expect.poll(lastToast, { message: '复制 name 应弹出回执 toast(而不是静默)', timeout: 5_000 }).toBeTruthy();
         const toast = /** @type {string} */ (await lastToast());
-        expect(toast.split('|').slice(1).join('|'), `toast=${toast}`).toContain('已复制: 种子名');
+        expect(toast.split('|').slice(1).join('|'), `toast=${toast}`).toContain('种子名已写入剪贴板');
       });
     });
 

@@ -274,7 +274,6 @@
    * .toast-wrap 现存条(节点由 Vue v-for 渲染, 不给共享模板加属性): 新条 stamp
    * rise 入场 + ico-spring 图标 + 非 sticky 条的 --fx-life 倒计时标记; 已在场条
    * 按kind 类补 danger(busy 等待条结算成 error/timeout 的原位升级)。 */
-  var toastSeq = 0;
   /* ---- toast 文字排版(计划 26-12-07-2105): 标题/明细由调用点显式传入, 共享模板按 detail
    * 是否为空渲染单行 span 或 `.toast-t`/`.toast-s` 两节点 —— 挂载层不再按标点猜切分文字。
    * 本函数只负责 rise/倒计时/danger/FLIP 动效盖章。 */
@@ -295,8 +294,6 @@
         /* 栈里已有别的条 => 这次是「队列推入」: 新条从下方一整格进场, 与旧条上移让位同速,
          * 两条不叠画(见 fx-mount.css 的 [data-fx-queue] 规则)。首条不加 —— 单条没有让位需求。 */
         if (nodes.length > 1) n.setAttribute("data-fx-queue", "");
-        /* D6-3 队列 FLIP 的身份牌: 退场包进 View Transitions 时按名配对 */
-        n.style.viewTransitionName = "fx-toast-" + (++toastSeq);
         var ico = n.querySelector(".ico");
         if (ico) {
           ico.setAttribute("data-fx", "ico-spring");
@@ -383,17 +380,17 @@
   }
 
   /* ---- toast 退场(D6-1 退场半 + D6-3 队列重排 FLIP) ----
-   * 消费点 = ui_feedback.js::_dropToast。View Transitions 可用且非 RM: 数组更新包进
-   * startViewTransition -- 被移除条按 view-transition-name 快照走默认退场(fade),
-   * 存活条同名新旧配对 = FLIP 重排; 不支持/RM: 提交后由 flipStack 补位移动画。 */
+   * 消费点 = ui_feedback.js::_dropToast。commit 只改数组, DOM 要等 Vue nextTick
+   * 才落地 —— 本帧 rAF 里量才是"删掉之后"的布局, 由 flipStack 给存活条补位移动画。
+   *
+   * 不包 startViewTransition(D6-3 旧实现退役): 无论 :root 是否关默认快照, 只要
+   * startViewTransition 被调用, 顶层 ::view-transition 覆盖层就会在过渡约 250ms 内
+   * 接走整页鼠标命中 —— 实测 toast 自动退场那一瞬点禁用确认钮, click 落 HTML 而非
+   * 按钮, 用户点一次没反馈(全量 e2e structured-dialog-shell flux 稳定红)。队列让位
+   * 动画已由 flipStack + fx-toast-queue-in 承担, 不依赖 VT 快照。 */
   function toastDrop(commit) {
-    if (FX.reduced() || !document.startViewTransition) {
-      commit();
-      /* commit 只改数组, DOM 要等 Vue nextTick 才落地 —— 本帧 rAF 里量才是"删掉之后"的布局 */
-      requestAnimationFrame(function () { flipStack(); });
-      return;
-    }
-    FX.viewTransition(commit);
+    commit();
+    requestAnimationFrame(function () { flipStack(); });
   }
 
   /* ---- 登录输入校验失败微震(D5-5) ----

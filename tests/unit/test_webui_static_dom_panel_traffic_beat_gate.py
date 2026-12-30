@@ -69,7 +69,7 @@ S3 批 INV-2 拍门与拆步追平行为级不变量电池(plan 26-11-26-2333 §
 - test_r4_visible_beat_get_recovery_landing: F1/F2 恢复性一次性落地(非拍源) —— 降级 GET 落袋骨架
   只 _qbLoad 不转发拍(旧 relay 回潮即红), 落袋成功后只经 _qbRecoverLand 单点补拍; 条件 = 活图
   缺席 或 单调活戳距上一条服务端 beat/ver > 固定 6s 窗(不跟随采样间隔); 隐藏期只写 store 不打拍。
-  静态钉 + node 七态行为电池(四态各恰一次/零次 + 墙钟回跳零转发 + 补拍后同窗不重复 + 隐藏期零打拍)。
+  静态钉 + node 十三态行为电池(四态各恰一次/零次 + 墙钟回跳零转发 + 补拍后同窗不重复 + 隐藏期零打拍 + nextTick 延后各分支)。
 - test_r4_visible_beat_old_paths_forbidden: 结构护栏(非通过证明) —— 八条旧路径签名禁止清单;
   S3(收敛帧二次落地)/S4(同 seq 残余追平)/S5(resumeRewin)/S6(forceRewin 墙钟特例 + 旧快照
   回退压 level=0)/S7(store.subscribe 死接口与 d.points/st.tail 镜像写)全数已删并翻正常驻断言,
@@ -1021,9 +1021,11 @@ def _live_old_paths(labels):
     return live
 
 
-# F1/F2 恢复性一次性落地(非拍源)的 node 行为面: _qbRecoverLand 七态 —— 未建图必补(唯一建图
+# F1/F2 恢复性一次性落地(非拍源)的 node 行为面: _qbRecoverLand 十三态 —— 未建图必补(唯一建图
 # 入口)/已建图 + beat 新鲜零转发/墙钟回跳零转发/已建图 + 流已断(单调戳 > 固定 6s 窗)补一拍/
-# 补拍后刷新戳同窗不重复/未达固定窗零转发/F11 隐藏期只写 store 不打拍。
+# 补拍后刷新戳同窗不重复/未达固定窗零转发/F11 隐藏期只写 store 不打拍/
+# Vue DOM 异步 flush 宿主未挂载时推迟到 $nextTick 且不刷单调戳/宿主落定后补一拍/
+# 排程后转隐藏不打拍/排程后 scope 失活不打拍/回调时宿主仍缺席不打拍不刷戳/无数据不排程。
 _NODE_QB_RECOVER_PROBE = r"""
 const fs = require("fs");
 global.window = {};
@@ -1066,6 +1068,68 @@ self._qbCharts = { global: { root: { isConnected: true }, _qbBeat: { hiddenPhase
 n = 0;
 self._qbRecoverLand("global");
 ok("F11 隐藏期: 只写 store 不打拍(回场由 hiddenPhase 翻转一次落地)", n === 0);
+// Vue DOM 异步 flush: _qbLoad 已落袋但模板 v-if 尚未切出建图宿主 —— 恢复拍推迟到 nextTick
+let deferred = null;
+self.$nextTick = (fn) => { deferred = fn; };
+self.$refs = {};
+self._qbPointsOf = () => [{ t: 1, dl: 1, up: 1 }];
+self._qbCharts = {};
+self._lastBeatMono = __mono;
+n = 0;
+self._qbRecoverLand("global");
+ok("宿主未挂载: 推迟到 $nextTick, 不立即打拍也不刷单调戳", n === 0 && !!deferred && self._lastBeatMono === __mono);
+self.$refs = { qbChartHost: {} };
+const __monoBefore = __mono;
+__mono += 100;
+deferred();
+ok("$nextTick 宿主落定: 补一拍并刷新单调戳", n === 1 && self._lastBeatMono === __mono
+   && self._lastBeatMono !== __monoBefore);
+// F11: 排程后 DOM flush 前转隐藏, 回调须重查 hiddenPhase 不打拍
+let deferred2 = null;
+self.$nextTick = (fn) => { deferred2 = fn; };
+self.$refs = {};
+self._qbCharts = {};
+self._lastBeatMono = __mono - 6000 - 1;
+n = 0;
+self._qbRecoverLand("global");
+self.$refs = { qbChartHost: {} };
+self._qbCharts = { global: { _qbBeat: { hiddenPhase: true } } };
+deferred2();
+ok("排程后转隐藏: nextTick 回调不打拍", n === 0);
+// 排程后 scope 失活(抽屉关闭): 回调不打拍
+let deferred3 = null;
+self.$nextTick = (fn) => { deferred3 = fn; };
+self.$refs = {};
+self._qbCharts = {};
+self._lastBeatMono = __mono - 6000 - 1;
+n = 0;
+self._qbRecoverLand("global");
+self.$refs = { qbChartHost: {} };
+self.drawer.open = false;
+deferred3();
+ok("排程后 scope 失活: nextTick 回调不打拍", n === 0);
+self.drawer.open = true;
+// 回调时宿主仍缺席: 不打拍也不刷单调戳
+let deferred4 = null;
+self.$nextTick = (fn) => { deferred4 = fn; };
+self.$refs = {};
+self._qbCharts = {};
+self._lastBeatMono = __mono - 6000 - 1;
+const __stale4 = self._lastBeatMono;
+n = 0;
+self._qbRecoverLand("global");
+deferred4();
+ok("回调时宿主仍缺席: 不打拍也不刷单调戳", n === 0 && self._lastBeatMono === __stale4);
+// 无数据不排程 nextTick(有宿主缺席也不空转)
+let deferred5 = null;
+self.$nextTick = (fn) => { deferred5 = fn; };
+self.$refs = {};
+self._qbCharts = {};
+self._lastBeatMono = __mono - 6000 - 1;
+self._qbPointsOf = () => [];
+n = 0;
+self._qbRecoverLand("global");
+ok("无数据不排程 nextTick(维持原即时补拍, 不空转 DOM 回调)", n === 1 && deferred5 === null);
 console.log(JSON.stringify({ ok: checks.filter((c) => c[1]).length, total: checks.length,
   failed: checks.filter((c) => !c[1]).map((c) => c[0]) }));
 """
@@ -1076,7 +1140,7 @@ def test_r4_visible_beat_get_recovery_landing():
 
     静态钉: 降级骨架 fn 只 _qbLoad(不转发拍 —— 旧 relay 回潮即红); _qbLoad 落袋成功后只经
     _qbRecoverLand 单点补拍; 判据 = 活图实例缺席 或 单调活戳距上一条服务端 beat/ver > 固定
-    6s 窗; F10 补拍后刷新戳 + F11 hiddenPhase 守卫在位。行为面(node): 七态各恰一次/零次。
+    6s 窗; F10 补拍后刷新戳 + F11 hiddenPhase 守卫在位。行为面(node): 十三态各恰一次/零次。
     """
     shared = os.path.join(STATIC_ROOT, "shared")
     js = open(os.path.join(shared, "qb_traffic_chart.js"), encoding="utf-8").read()

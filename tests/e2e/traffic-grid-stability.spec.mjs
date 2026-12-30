@@ -4,10 +4,16 @@ import { SKINS, SKINS_ALL } from './harness.mjs';
 import { installRuntimeErrorGuard } from './lib/errors.mjs';
 import { openApp } from './lib/gestures.mjs';
 import { INST, readInst } from './lib/vm.mjs';
-import { pumpStart, pumpStop, pumpT0, waitStreamLive } from './lib/traffic-stream.mjs';
+import { installBeatWire, pumpStart, pumpStop, pumpT0, waitStreamLive } from './lib/traffic-stream.mjs';
 import { installRouteCleanup } from './lib/route-cleanup.mjs';
 
 installRouteCleanup(test);   // 本文件全部用例收尾时卸载全部 route.fetch 桩(收尾竞态兜底, 合流接线)
+
+/* S3 单一拍源改造后 /api/events 的 beat 是流量图唯一渲染拍源, e2e 桩无生产主循环不自产 beat:
+ * 本文件事件泵只落 store 不起拍, 判定帧停摆 -> 各用例「拍未在预算内采满」超时。
+ * 拍源桩单点在 lib/traffic-stream.mjs::installBeatWire(1500ms 本地 beat, 与生产 main_tick 同档,
+ * 不关流/无 polling.js 固定 3s 重连), R1 的 1.5s 步进节奏判据才锚得住。 */
+test.beforeEach(async ({ page }) => installBeatWire(page));
 
 /**
  * A4(计划 26-11-14-1313 §01; 26-11-18-0037 阶段 3 随 SSE 主路径改写): 1m 窗 2s 桶连续观测

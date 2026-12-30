@@ -12,7 +12,8 @@ import { readInst, withVm } from './lib/vm.mjs';
  * 注入只走 withVm 第 1 类(桩 api/waitCmd/copyText 控制两跳时序), 不真发 qB/系统打开请求。
  * 真实点击挂点走 ctxItemById('open-path')(gestures.mjs:26), 不经 vm 直调。
  */
-const OP_TOASTS = "(vm.toasts || []).map((t) => t.kind + '|' + t.text).filter((s) => /打开目标文件夹/.test(s))";
+/* 38a3e8774 通知标题明细显式契约: toast 条目字段 text -> title */
+const OP_TOASTS = "(vm.toasts || []).map((t) => t.kind + '|' + t.title).filter((s) => /打开目标文件夹/.test(s))";
 
 async function stubOpenPath(page) {
   await withVm(page, `

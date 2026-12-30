@@ -811,6 +811,22 @@ def _scan_message_surface_parity(problems):
     if 'setAttribute("data-fx-queue"' not in js:
         problems.append("flux/fx-mount.js 不给栈内新条打 data-fx-queue —— 首条之外的推入仍走"
                         "原地 rise, 新条与让位中的旧条重叠")
+    # 26-12-30 全量 e2e 失败面: toastDrop 一旦包 document.startViewTransition, 顶层
+    # ::view-transition 覆盖层约 250ms 接走整页鼠标命中(实测 toast 自动退场那一瞬点禁用
+    # 确认钮, click 落 HTML 而非按钮, 用户点一次没反馈)。退役 VT、改 flipStack 承担队列
+    # 重排, 并钉 :root { view-transition-name: none; } 纵深防御, 两处都不许回潮。
+    drop_body = re.search(r"function toastDrop\(commit\) \{\n(.*?)\n  \}", js, re.S)
+    if not drop_body or "viewTransition" in drop_body.group(1) or "flipStack()" not in drop_body.group(1):
+        problems.append(
+            "flux/fx-mount.js::toastDrop 须以 commit + flipStack 承担队列重排且不得回潮 viewTransition"
+            " —— 顶层覆盖层吞点击 / 缺 flipStack 则队列瞬移"
+        )
+    if "viewTransitionName" in js:
+        problems.append("flux/fx-mount.js 出现 viewTransitionName —— toast 退场已退役 View Transitions, "
+                        "重新盖章会触发顶层快照吞点击")
+    if ":root { view-transition-name: none; }" not in fxcss:
+        problems.append("flux/css/fx-mount.css 缺 :root { view-transition-name: none; } —— "
+                        "关闭 UA 默认整页快照的纵深防御失效")
 
     # 进行中 → 结果 统一两段式(九~十轮, 2026-11-02 "统一收"): 所有 sticky 进行中条必须经
     # `_runningToast` 建(唯一工厂), 结果必须经 `_settleRunningToast` 另起一条 —— 退回"同一条

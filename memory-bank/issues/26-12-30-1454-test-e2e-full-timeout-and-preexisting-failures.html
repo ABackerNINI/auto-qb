@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1454-e2e-full-timeout-and-preexisting-failures.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="全量 e2e 超 45 分钟超时且存在既有失败面">
 <meta name="issue-summary" content="2026-12-30 全量 dev.e2e 撞 2700s 超时未收尾, 串行量具补跑 17 例 traffic-fx-frames 失败; 干净 HEAD 基线对照同签名复现, 与 12-30 两个 drawer/traffic-seam 修复无关">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1454-test-e2e-full-timeout-and-preexisting-failures</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 14:54</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">testing</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -172,23 +172,37 @@ commands run test.full: 7442 passed / 9 skipped (覆盖率 99%); commands run sh
 
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">待查。已排除：① 12-30 提交 <code>6dfe5996</code> 的 drawer/traffic-seam 修复（干净 HEAD <code>3badc22f6</code> 暂存 13 个未提交改动后基线对照同签名复现）；② 纯 CPU 并发争抢（串行补跑与隔离单跑同样稳定失败）。未排除：环境层事件泵 / <code>qb_traffic_enabled</code> 旗标 / 流量图画布初始化链路，以及全量 45 分钟超时是套件规模增长还是单用例阻塞累积。</div>
+  <div class="callout">已定因，五类叠加（与 12-30 两个 drawer/traffic-seam 修复无关）：① <strong>产品侧 Vue DOM flush 竞态</strong>：<code>_qbRecoverLand</code> 在 <code>_qbLoad</code> 写完 data 后、模板 <code>v-if</code> 尚未挂载 <code>$refs.qbChartHost</code> 时即调 <code>_qbTrafficBeat()</code>，<code>_qbChartBuild</code> 返 false 却照刷 <code>_lastBeatMono</code>，把恢复拍压掉 6s（<code>_QB_RECOVER_STALE_MS</code>），首开流量页签白屏 15s 超时（canvas not found）。② <strong>测试桩缺失单一拍源</strong>：S3 改造后 <code>/api/events</code> 的 <code>beat</code> 是流量图唯一渲染拍源，e2e 桩无生产主循环不自产 beat；<code>traffic-fx-frames.spec.mjs</code> 未挂 <code>stubBeatWire</code>，事件泵帧只落 store 不起拍，导致四条「拍段采样预算」超时；<code>traffic-grid-stability.spec.mjs</code> 同样缺拍源，且沿用「每连回一帧 beat 后关闭」route 桩时 <code>polling.js::es.onerror</code> 按固定 3000ms 重连（不看 SSE <code>retry</code>），实测拍间距恒 ≈3016ms 超 R1 的 2600ms 预算。③ <strong>过期断言</strong>：<code>traffic-fx-frames</code> 仍按尾锚显式视口与 S3 一次 rewin 之前的旧语义断言（视口 min 缘恒驻 / 拆步 <code>armed</code> 追平拍 / 辉光止于 n-2 / 用 <code>u.scales.x</code> 逐帧量滑入 / 数据拍严格 +1 点），与现行产品语义漂移。④ <strong>通知契约漂移</strong>：提交 <code>38a3e8774</code> 将 toast 条目字段 <code>text</code> 拆成 <code>title + detail</code>，若干 e2e 规格仍读 <code>t.text</code> 或未区分标题/明细（打开路径聚合、站点告警、触发范围计数、复制回执），shard 3 暴露 8 例既有失败。⑤ <strong>产品侧 flux View Transitions 吞点击</strong>：<code>flux/fx-mount.js::toastDrop</code> 用 <code>document.startViewTransition</code> 包 toast 退场，<code>::view-transition</code> 顶层覆盖层在约 250ms 内接走整页命中（实测点击落 HTML 而非按钮），toast 自动退场那一瞬点禁用确认钮无反馈，shard 3 稳定复现。全量 45 分钟超时则来自 440+ 例单 worker 的套件规模增长，非单用例阻塞。</div>
 </section>
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定，候选方向三选或组合：① 先取证 <code>traffic-fx-frames.spec.mjs:310</code> 处 <code>qb_traffic_enabled</code> 旗标、事件泵与页面 console，定「canvas 未建 / 节拍链路断」是桩、环境还是产品侧；② 复核 <code>dev.e2e</code> 的 2700s 超时口径，或按项目既有 shard + <code>dev.e2e-perf-serial</code> 组合定义全量门禁（代价：改命令超时/门禁定义）；③ 其余 15 例交互 spec 逐条复验定因，按 flake 治理流程分别处置。</p>
+  <p>已按① <code>_qbRecoverLand</code> 宿主缺席且有数据时把恢复拍推迟到 <code>$nextTick</code> 且不刷单调戳，回调内重查 <code>hiddenPhase</code> 守住 F11 隐藏期不打拍；② <code>traffic-fx-frames.spec.mjs</code> 与 <code>traffic-grid-stability.spec.mjs</code> 统一用 <code>addInitScript</code> 在页面 init 期把 <code>/api/events</code> 的 <code>EventSource</code> 换成 1500ms 定时 beat 本地拍源（其它连接交还真 <code>EventSource</code>；前者另留 <code>pauseBeatWire</code> 静图停拍），绕开 <code>polling.js</code> 固定 3000ms 重连；③ 帧级采样改读 <code>u._qbBeat.dispAnchor</code>（S5 绘制层视觉锚），边界验「视觉锚连续 + rewin 钳位于 <code>anchorTo - step</code>」、辉光验尾段并入后达 <code>xN1</code>、拍源对齐后恢复数据拍严格 +1 与一格档冷起拍不 rewin 负向臂；④ 通知类规格对齐 <code>title + detail</code> 显式契约（<code>open-path-three-state</code> / <code>site-alerts</code> / <code>trigger-scope</code> / <code>optimistic</code> BUG-9）；⑤ <code>flux/fx-mount.js::toastDrop</code> 退役 <code>startViewTransition</code>，改由既有 <code>commit + rAF flipStack</code> 承担队列重排，移除 <code>toastSync</code> 的 <code>viewTransitionName</code> 盖章，<code>flux/css/fx-mount.css</code> 补 <code>:root { view-transition-name: none; }</code> 作纵深防御。全量门禁按项目既有口径 <code>dev.e2e-fast-shard</code>（3 shard）+ <code>dev.e2e-perf-serial</code> 相加 == 全量，不抬 <code>dev.e2e</code> 的 2700s 超时（<code>.commands/dev/config.toml</code> 已明记「套件再涨就拆轮或与 CI 分工，别再靠调数字顶」）。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 14:54 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-30 — 状态 Open → Done（kb.step）</li>
+    <li>2026-12-30 — 首轮 Done 写回后三 shard 复验补出 18 例既有失败，继续修复至全量 625 passed / 11 skipped 零失败（Done 结论维持）</li>
+</ul>
   <h3>复验</h3>
-  <p>复验：2026-12-30 14:10 <code>dev.e2e-perf-serial</code> 17 failed；14:14 暂存 13 个未提交改动后干净 HEAD <code>3badc22f6</code> 基线对照同一「预览拍帧级探针」用例 <strong>仍复现</strong>（2 failed，签名逐字一致）。</p>
+  <p>复验：2026-12-30 14:10 <code>dev.e2e-perf-serial</code> 17 failed；14:14 暂存 13 个未提交改动后干净 HEAD <code>3badc22f6</code> 基线对照同一「预览拍帧级探针」用例 <strong>仍复现</strong>（2 failed，签名逐字一致）；修复前再次复跑 <code>dev.e2e-perf-serial</code> 为 34 passed / 13 failed。</p>
   <h3>修复后补充</h3>
-  <p>尚未修复（入池留痕，按范围守恒未动计划外缺陷）。</p>
+  <p>2026-12-30 16:08 首轮修复后，全量三 shard 复验又暴露 18 例既有失败（shard 3）：<code>traffic-grid-stability</code> 9 例缺单一拍源 / 拍间距 ≈3016ms、通知契约漂移 8 例、flux VT 吞点击 1 例。逐项定位并修复后全量复验全绿。改动文件：</p>
+  <ol>
+    <li><code>src/auto_qb/webui/static/shared/qb_traffic_chart.js</code>：<code>_qbRecoverLand</code> 在 <code>$refs[_QB_SCOPES[scope].host]</code> 缺席且有数据时经 <code>$nextTick</code> 延后一拍并刷新单调戳，消除首开流量页签白屏。</li>
+    <li><code>tests/unit/test_webui_static_dom_panel_traffic_beat_gate.py</code>：静态探针补「宿主未挂载推迟到 <code>$nextTick</code> 且不刷 <code>_lastBeatMono</code> / 推进单调时钟后宿主落定补一拍并刷新单调戳 / 排程后转隐藏不打拍」三条断言；<code>tests/unit/webui_static_scan_js.py</code> 钉 <code>toastDrop</code> 不回潮 <code>startViewTransition</code> 与 CSS <code>:root { view-transition-name: none; }</code> 纵深防御。</li>
+    <li><code>tests/e2e/traffic-fx-frames.spec.mjs</code>：与 <code>traffic-grid-stability</code> 同款 <code>addInitScript</code> 1500ms 常连 <code>/api/events</code> 拍源 + <code>pauseBeatWire</code>（静图预览停发 beat 保活）；帧级采样补 <code>dispAnchor/span/afrom/anchor/rewin</code>，边界/滑入/翻动拍判据对齐尾锚显式视口与 S5 绘制层视觉锚，辉光对齐「尾段并入辉光达 n-1」语义，恢复数据拍严格 +1 与一格档不 rewin 负向臂，清理旧拆步 <code>armed</code> 口径。</li>
+    <li><code>tests/e2e/traffic-grid-stability.spec.mjs</code>：<code>addInitScript</code> 把 <code>/api/events</code> 的 <code>EventSource</code> 换成 1500ms 定时 beat 本地拍源，其它连接交还真 <code>EventSource</code>。</li>
+    <li><code>tests/e2e/open-path-three-state.spec.mjs</code> / <code>site-alerts.spec.mjs</code> / <code>trigger-scope.spec.mjs</code> / <code>optimistic.spec.mjs</code>：对齐 <code>38a3e8774</code> 通知 <code>title + detail</code> 显式契约（目标数后缀落在 <code>detail</code>）。</li>
+    <li><code>src/auto_qb/webui/static/flux/fx-mount.js</code> + <code>src/auto_qb/webui/static/flux/css/fx-mount.css</code>：<code>toastDrop</code> 退役 <code>startViewTransition</code> 改走 <code>commit + rAF flipStack</code>，移除 <code>toastSync</code> 的 <code>viewTransitionName</code> 盖章，CSS 补 <code>:root { view-transition-name: none; }</code> 作纵深防御。</li>
+    <li>全量超时口径不改数字：按既有 <code>dev.e2e-fast-shard</code> × 3 + <code>dev.e2e-perf-serial</code> 组合验收全量。</li>
+  </ol>
+  <p>实测（最终代码，全量 e2e 等价口径）：<code>dev.e2e-fast-shard --index 1</code> 202 passed / 8 skipped（9.4m）、<code>--index 2</code> 191 passed / 2 skipped（8.6m）、<code>--index 3</code> 185 passed / 1 skipped（12.4m）、<code>dev.e2e-perf-serial</code> 47 passed（5.4m，原 30 passed / 17 failed）；合计 625 passed / 11 skipped，零失败。<code>structured-dialog-shell flux</code> 定向 <code>--repeat-each 5</code> 5 passed；<code>optimistic BUG-9</code> 2 passed；<code>test.full</code> / <code>ship.gate</code> 见提交前门禁记录。</p>
+  <h3>复评轮补充</h3>
+  <p>首轮评审 8 条（2 major / 6 minor）与复评轮 7 条（全 minor，1 条 drop 由既有 <code>openTorrentTraffic</code> 的 canvas visible 断言覆盖，其余 6 条修复）已闭合：<code>tests/e2e/lib/traffic-stream.mjs</code> 抽出共用 <code>installBeatWire/pauseBeatWire</code>（1500ms 常连本地拍源，两 spec 不再各抄一份）；预览垫窗改为等新尾点进绘制列 + 停拍判定同帧置位再等 anim 归位，消除 1500ms 拍源下的竞拍窗；rewin 标记改由产品实测形态（数据积压 &gt;= 2 格且 <code>anim.anchorFrom</code> 被钳到 <code>anchorTo - step</code>）判定；<code>_qbRecoverLand</code> 的 <code>$nextTick</code> 回调重查 <code>hiddenPhase</code>，node 探针补至十三态（排程后失活/回调时宿主仍缺席/无数据不排程）；静态护栏补禁 <code>viewTransitionName</code>、要求 <code>toastDrop</code> 体内含 <code>flipStack()</code> 且禁 <code>viewTransition</code>。定向复验 <code>traffic-fx-frames</code> + <code>traffic-grid-stability</code> 36 passed（6.4m），<code>test.full</code> 7442 passed / 9 skipped，<code>ship.gate</code> 与 <code>kb.check</code> 全绿。</p>
 </section>
 
 <footer>

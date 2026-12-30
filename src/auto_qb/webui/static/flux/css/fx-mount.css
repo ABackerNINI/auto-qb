@@ -20,6 +20,14 @@
  *   对 flux 既有同选择器规则(如 .bt/.modal/.toast 的入场动画)以后到覆盖。
  * ==================================================================== */
 
+/* ---- View Transitions 范围收敛(toast 退场吞点击修复) ----
+ * 旧 toastDrop 走 document.startViewTransition: 顶层 ::view-transition 覆盖层在
+ * 过渡约 250ms 内接走整页命中(实测 toast 自动退场那一瞬点禁用确认钮, click 落
+ * HTML 而非按钮)。现 toastDrop 已退役 VT、改由 flipStack 承担队列重排, 这里按
+ * showcase-modern.css 同款口径把 :root 关掉默认参与, 作纵深防御。
+ * 本文件仅 flux/index.html 加载, 对其它皮肤零影响。 */
+:root { view-transition-name: none; }
+
 /* ---- 载体(静态几何, 无动效语义): 按钮 ripple/sheen 的裁边容器、行插入退场
  *      幽灵的定位容器、toast 倒计时条的定位宿主 ---- */
 html[data-fx-preset] .bt { position: relative; overflow: hidden; }

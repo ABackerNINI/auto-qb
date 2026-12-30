@@ -34,6 +34,55 @@ export const PUMP_UP_DEFAULT = 1000;
 export const PUMP_DL_DEFAULT = 2000;
 
 /**
+ * 本地 /api/events 拍源桩(单点, traffic-fx-frames / traffic-grid-stability 共用):
+ * S3 单一拍源改造后 /api/events 的 beat 是流量图唯一渲染拍源, e2e 桩无生产主循环不自产
+ * beat —— 事件泵帧只落 store 不起拍, 判定帧停摆 / 拍段采样预算必超时。不用「每连回一帧
+ * beat 后关闭」的 route 桩: polling.js::es.onerror 关流后按固定 3000ms 换票重连(不看
+ * retry 字段), 那种桩实际拍周期恒 ≈3s 且每用例触发断线错误 toast, 与生产 main_tick 1.5s
+ * 脱节。Playwright route.fulfill 无法保持 SSE 长连, 故在页面 init 期把 /api/events 的
+ * EventSource 换成按生产 _qbPollMs 1.5s 同档定时 beat 的本地拍源(不关流/无 onerror 重连),
+ * 非 /api/events 连接一律交还真 EventSource; 其它事件类型(cmd/truth/errlog)由 traffic-stream /
+ * traffic-store-seam 等真 SSE 线规格覆盖, 本桩只服务流量图拍源面。
+ * @param {import('@playwright/test').Page} page
+ * @param {number} [ms] 拍间隔(默认 1500, 与生产 main_tick 同档)
+ */
+export async function installBeatWire(page, ms = 1500) {
+  await page.addInitScript((intervalMs) => {
+    window.__qbBeatPaused = false;
+    const Real = window.EventSource;
+    window.EventSource = function (url) {
+      if (!String(url).startsWith('/api/events')) return new Real(url);
+      const listeners = Object.create(null);
+      const es = {
+        readyState: 1,
+        onopen: null,
+        onerror: null,
+        addEventListener(type, fn) { (listeners[type] || (listeners[type] = [])).push(fn); },
+        removeEventListener(type, fn) {
+          if (!listeners[type]) return;
+          listeners[type] = listeners[type].filter((x) => x !== fn);
+        },
+        close() { clearInterval(timer); this.readyState = 2; },
+      };
+      const timer = setInterval(() => {
+        if (window.__qbBeatPaused) return;
+        for (const fn of listeners.beat || []) fn({ data: '{"ver":1}' });
+      }, intervalMs);
+      Promise.resolve().then(() => { if (es.onopen) es.onopen(); });
+      return es;
+    };
+  }, ms);
+}
+
+/**
+ * 停发本地拍源 beat(静图预览等真值快照用例用): 只关周期 beat, 已起拍照常落地。
+ * @param {import('@playwright/test').Page} page
+ */
+export async function pauseBeatWire(page) {
+  await page.evaluate(() => { window.__qbBeatPaused = true; });
+}
+
+/**
  * 泵 t0 锚(墙钟, 评审 T4b #1 单点): t0 = floor(now/si)*si + si —— 首帧 t = 当前 si 网格的
  * 下一格, 恒 > GET 桩列末 colEnd 且事件 lastT 跟住墙钟(口径详见文件头 t0 口径注)。
  * @param {number} si 帧间隔秒(与 pumpStart 的 si 同值)
