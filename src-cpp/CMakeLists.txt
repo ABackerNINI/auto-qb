@@ -168,7 +168,9 @@ add_library(auto_qb_app STATIC
     apps/auto_qb/web_routes_torrent_bulk.cpp
     apps/auto_qb/web_routes_misc.cpp
     apps/auto_qb/web_routes_hr_backup.cpp
-    apps/auto_qb/web_routes_traffic_monitor.cpp)
+    apps/auto_qb/web_routes_traffic_monitor.cpp
+    apps/auto_qb/web_routes_transfer.cpp
+    apps/auto_qb/web_routes_traffic_stream.cpp)
 target_include_directories(auto_qb_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/apps/auto_qb" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(auto_qb_app PUBLIC auto_qb_core CLI11::CLI11)
 

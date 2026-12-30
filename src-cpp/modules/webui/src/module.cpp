@@ -1171,10 +1171,28 @@ void WebuiModule::register_routes() {
                            return handle_traffic_qb(request);
                        },
                        true);
-    add_api_route("GET", "/api/traffic/qb/stream",
+    if (options_.traffic_stream_sse_handler) {
+        api_route_methods_["/api/traffic/qb/stream"].second.push_back("GET");
+        server_->add_sse_route(
+            "/api/traffic/qb/stream",
+            [this](const contracts::HttpRequest& request)
+                -> std::optional<contracts::HttpResponse> {
+                if (auto denied = authorize(request); denied) return denied;
+                if (options_.traffic_stream_scope_guard)
+                    return options_.traffic_stream_scope_guard(request);
+                return std::nullopt;
+            },
+            [this](const contracts::HttpRequest& request,
+                   contracts::WebSseConnection& stream) {
+                if (options_.traffic_stream_sse_handler)
+                    options_.traffic_stream_sse_handler(request, stream);
+            });
+    } else {
+        add_api_route("GET", "/api/traffic/qb/stream",
                        [this](const contracts::HttpRequest& request) {
                            return handle_traffic_stream(request);
                        });
+    }
 
     add_api_route("PUT", "/api/traffic/monitor/config",
                        [this](const contracts::HttpRequest& request) {
@@ -3797,16 +3815,20 @@ contracts::HttpResponse WebuiModule::handle_transfer_write(
                                         "invalid_transfer_target"));
     }
 
+    bool target_exists = false;
     bool target_enabled = false;
     if (full_config_) {
         for (const auto& target : full_config_->web.transfer.targets) {
             if (target.name == target_id) {
+                target_exists = true;
                 target_enabled = target.enabled;
                 break;
             }
         }
     }
-    if (!target_enabled) {
+    // The run command requires an enabled target; the test command only
+    // requires the target to exist (mirrors Python `_find_target`).
+    if (!target_exists || (run_batch && !target_enabled)) {
         return json_response(400,
                              error_body("转移目标不存在或未启用: " + target_id,
                                         "transfer_target_unavailable"));

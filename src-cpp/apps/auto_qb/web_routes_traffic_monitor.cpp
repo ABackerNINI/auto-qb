@@ -106,20 +106,19 @@ Json status_payload(const WebRouteDeps& deps) {
             {"retry_s", nullptr}, {"claim_note", nullptr}, {"status", nullptr}};
 }
 // Per-app-instance monotonic event-id dedup, no cooldown (Python NotifyGate).
-// Bounded absolute id and jump reject anomalous events without moving last_.
+// Mirrors the Python contract: only <= last_ is dropped as a duplicate; a
+// larger id (even a large jump) is accepted and updates last_. No absolute
+// upper bound or jump cap rejects an event at the receive gate.
 class NotifyGate {
 public:
-    enum class Verdict { Accept, Duplicate, OutOfRange };
+    enum class Verdict { Accept, Duplicate };
     Verdict verdict(std::uint64_t id) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (last_ && id <= *last_) return Verdict::Duplicate;
-        if (id > kMaxEventId || (last_ && id - *last_ > kMaxEventJump)) return Verdict::OutOfRange;
         last_ = id;
         return Verdict::Accept;
     }
 private:
-    static constexpr std::uint64_t kMaxEventId = 1'000'000'000ULL;
-    static constexpr std::uint64_t kMaxEventJump = 100'000ULL;
     std::mutex mutex_;
     std::optional<std::uint64_t> last_;
 };
@@ -180,8 +179,13 @@ bool safe_dat_path(const std::string& raw, const std::string& data_dir) {
     for (unsigned char c : raw) if (c <= 0x1f || c == 0x7f) return false;
     if (raw.front() == '/' || raw.front() == '\\' || raw.front() == ':') return false;
     if (raw.size() >= 2 && std::isalpha(static_cast<unsigned char>(raw.front())) &&
-        raw[1] == ':' && (raw.size() < 3 || (raw[2] != '/' && raw[2] != '\\')))
-        return false;  // drive-relative C:foo; absolute C:\foo is containment-checked
+        raw[1] == ':') {
+        const bool drive_relative = raw.size() < 3 || (raw[2] != '/' && raw[2] != '\\');
+        if (drive_relative) return false;  // C:foo
+        // An absolute drive path has no reliable root to contain against when
+        // data_dir is empty; do not let it through unchecked.
+        if (data_dir.empty()) return false;
+    }
     std::string component;
     for (char c : raw) {
         if (c == '/' || c == '\\') {
@@ -430,8 +434,6 @@ void register_traffic_monitor_routes(WebRouteDispatcher& dispatcher) {
                            return route_json_response(200, {{"ok", true}, {"action", "disabled"}, {"event_id", event_id},
                                {"reason", "traffic_source.provider != global_traffic_monitor"}});
                        const auto verdict = gate->verdict(event_id);
-                       if (verdict == NotifyGate::Verdict::OutOfRange)
-                           return fail(400, "event_id 超出允许范围或跳变过大", "invalid_traffic_event");
                        if (verdict == NotifyGate::Verdict::Duplicate)
                            return route_json_response(200, {{"ok", true}, {"action", "skipped"},
                                {"event_id", event_id}, {"reason", "duplicate"}});

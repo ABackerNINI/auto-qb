@@ -71,6 +71,11 @@ struct WebRuntimeOptions {
     JsonHttpRequestHandler traffic_history_handler;
     JsonHttpRequestHandler traffic_qb_handler;
     JsonHttpRequestHandler traffic_stream_handler;
+    // S8b: traffic qb SSE stream seams.  When the stream handler is injected,
+    // the route is registered as an SSE route (independent of the write bridge
+    // and whitelist); otherwise the ordinary 501 fallback stays in place.
+    contracts::WebHttpAuthGuard traffic_stream_scope_guard;
+    contracts::WebSseHandler traffic_stream_sse_handler;
     JsonHttpRequestHandler transfer_targets_handler;
     JsonHttpRequestHandler transfer_state_handler;
     JsonHttpRequestHandler transfer_batches_handler;

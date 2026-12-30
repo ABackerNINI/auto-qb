@@ -315,6 +315,11 @@ public:
                                                      bool require_enabled,
                                                      std::string* error = nullptr) const;
 
+    // Probe target connectivity (mirrors the Web test-connection command).
+    // Enabled state is not required for a probe.  Returns {true, info} on a
+    // successful connection, otherwise {false, reason}.
+    std::pair<bool, std::string> probe_target(const std::string& name);
+
     static std::map<std::string, std::string> build_fields(
         const Torrent& torrent,
         const TransferTargetView& target,

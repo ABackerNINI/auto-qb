@@ -1147,7 +1147,8 @@ WebCommandProcessResult WebCommandProcessor::process(
              torrent_bulk_command_names().count(command.type) ||
              misc_command_names().count(command.type) ||
              hr_backup_command_names().count(command.type) ||
-             traffic_monitor_command_names().count(command.type))) {
+             traffic_monitor_command_names().count(command.type) ||
+             transfer_command_names().count(command.type))) {
             return domain_handler_(command);
         }
         throw ConfigCommandError(
@@ -1747,6 +1748,8 @@ void wire_web_extension_routes(WebCommandProcessor& processor,
                 return execute_hr_backup_command(command, deps);
             if (traffic_monitor_command_names().count(command.type))
                 return execute_traffic_monitor_command(command, deps);
+            if (transfer_command_names().count(command.type))
+                return execute_transfer_command(command, deps);
             return execute_webui_domain_command(command, deps);
         });
     register_torrent_detail_routes(dispatcher);
@@ -1755,6 +1758,7 @@ void wire_web_extension_routes(WebCommandProcessor& processor,
     register_misc_routes(dispatcher);
     register_hr_backup_routes(dispatcher);
     register_traffic_monitor_routes(dispatcher);
+    register_transfer_routes(dispatcher);
     if (deps.web) {
         deps.web->set_extension_handler(
             [&dispatcher](const contracts::HttpRequest& request) {
@@ -1951,8 +1955,15 @@ int run_app(int argc, char** argv) {
         web_deps.server_state = make_qb_server_state_reader(qb);
         auto web_read_model = create_app_web_read_model(
             config_path, loaded.config, std::move(web_deps));
+        // Route deps are filled below; the SSE closures capture this reference
+        // and only read it at request time, after the fields are populated.
+        WebRouteDeps route_deps;
         webui::WebRuntimeOptions web_options;
         web_options.error_events = error_ring;
+        web_options.traffic_stream_scope_guard =
+            make_traffic_stream_scope_guard(route_deps);
+        web_options.traffic_stream_sse_handler =
+            make_traffic_stream_sse_handler(route_deps);
         web_options.qb_traffic_enabled =
             loaded.config->qb_traffic.has_value() &&
             loaded.config->qb_traffic->enabled;
@@ -2071,7 +2082,6 @@ int run_app(int argc, char** argv) {
             config_path, loaded.config->runtime->data_dir);
         // Extension route base (S3): HTTP threads submit writes to the command
         // queue and wake the main loop; only the main loop mutates domain state.
-        WebRouteDeps route_deps;
         route_deps.qb = &qb;
         route_deps.store = &store;
         route_deps.sync = &sync;
@@ -2080,6 +2090,7 @@ int run_app(int argc, char** argv) {
         route_deps.grouping = &grouping;
         route_deps.web = web.get();
         route_deps.hr = &hr;
+        route_deps.transfer = &transfer;
         route_deps.processor = &command_processor;
         route_deps.config_path = config_path;
         route_deps.backup_dir = loaded.config->runtime->data_dir;

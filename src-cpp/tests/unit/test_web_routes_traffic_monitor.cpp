@@ -182,6 +182,9 @@ void test_validation_table() {
         {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":-5,"ts":1})", 400, "total_bytes"},
         {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":0})", 400, "ts"},
         {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":1,"wan_up_bytes":"x"})", 400, "wan_up_bytes"},
+        {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":1,"wan_down_bytes":"x"})", 400, "wan_down_bytes"},
+        {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":1,"lan_up_bytes":-1})", 400, "lan_up_bytes"},
+        {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":1,"lan_down_bytes":true})", 400, "lan_down_bytes"},
         {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":1,"wan_available":1})", 400, "wan_available"}};
     for (const auto& c : cases) check_case(f, c);
     auto c = f.cfg(); c->traffic_source.traffic_monitor.dat_path.clear(); f.reload(c);
@@ -426,6 +429,29 @@ void test_dat_path_and_size_bounds() {
                     R"({"rows":[{"date":"2026-12-01","up_bytes":18446744073709551615,"down_bytes":0}]})").status, 200);
 }
 
+// F10: the optional wan/lan counters present in a legal event are forwarded to
+// the refresh command unchanged (not just wan_up_bytes).
+void test_notify_extras_forwarded() {
+    Fixture f;
+    Json captured;
+    f.proc.set_domain_command_handler([&](const auto_qb::contracts::WebCommand& c) {
+        captured = c.payload;
+        return app::execute_traffic_monitor_command(c, f.deps);
+    });
+    const std::string body = Json{
+        {"event_id", 11}, {"day", today()}, {"up_bytes", 1024}, {"down_bytes", 2048},
+        {"total_bytes", 3072}, {"ts", 1766600000},
+        {"wan_up_bytes", 11}, {"wan_down_bytes", 22},
+        {"lan_up_bytes", 33}, {"lan_down_bytes", 44}, {"wan_available", true}}.dump();
+    const auto r = f.body(f.send("POST", "/api/traffic/monitor/notify", body));
+    CHECK_EQ(r.value("action", std::string()), std::string("refresh_queued"));
+    CHECK_EQ(captured.value("wan_up_bytes", 0LL), 11);
+    CHECK_EQ(captured.value("wan_down_bytes", 0LL), 22);
+    CHECK_EQ(captured.value("lan_up_bytes", 0LL), 33);
+    CHECK_EQ(captured.value("lan_down_bytes", 0LL), 44);
+    CHECK_EQ(captured.value("wan_available", false), true);
+}
+
 // F12: monotonic id, concurrent dedup, anomalous jump and 503/504 propagation.
 void test_notify_monotonic_concurrent_and_bridge() {
     Fixture f;
@@ -436,12 +462,20 @@ void test_notify_monotonic_concurrent_and_bridge() {
     CHECK_EQ(send_id(99).value("action", std::string()), std::string("skipped"));
     CHECK_EQ(send_id(99).value("reason", std::string()), std::string("duplicate"));
     CHECK_EQ(send_id(101).value("action", std::string()), std::string("refresh_queued"));
-    const auto huge = f.send("POST", "/api/traffic/monitor/notify", valid_event(999999999999LL));
-    CHECK_EQ(huge.status, 400);
-    CHECK_EQ(send_id(102).value("action", std::string()), std::string("refresh_queued"));
-    const auto jump = f.send("POST", "/api/traffic/monitor/notify", valid_event(302102));
-    CHECK_EQ(jump.status, 400);
-    CHECK_EQ(send_id(103).value("action", std::string()), std::string("refresh_queued"));
+    // A very large id and a large jump are still accepted by the receive gate
+    // (Python NotifyGate is monotonic-dedup only; no bound/jump 400).
+    {
+        Fixture g;
+        CHECK_EQ(g.body(g.send("POST", "/api/traffic/monitor/notify",
+                               valid_event(999999999999LL))).value("action", std::string()),
+                 std::string("refresh_queued"));
+    }
+    {
+        Fixture g;
+        CHECK_EQ(g.body(g.send("POST", "/api/traffic/monitor/notify",
+                               valid_event(302102))).value("action", std::string()),
+                 std::string("refresh_queued"));
+    }
     std::atomic<int> queued{0}, skipped{0};
     std::vector<std::thread> threads;
     for (int i = 0; i < 8; ++i) threads.emplace_back([&] {
@@ -518,6 +552,7 @@ int main() {
     test_tool_proxy_table_and_202();
     test_dat_and_rows_import();
     test_notify_gate_and_command_truth();
+    test_notify_extras_forwarded();
     test_command_whitelist();
     test_http_entry_parity();
     test_dat_path_and_size_bounds();
