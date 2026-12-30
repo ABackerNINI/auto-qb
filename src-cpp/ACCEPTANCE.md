@@ -151,6 +151,6 @@
    - 未达标项（截至批次 7 终测，2026-12-28）：包络吞吐 124.52 < 200 任务/s FAIL；默认配置 10.23 任务/s 超 10 标称上限 FAIL（下界 ≥3.58 PASS）；10 种子空闲 RSS 15.37 MiB > 15 MiB FAIL；tick 漂移 max 2018.24 ms > 1000 ms FAIL。5000 种子 RSS 中位 27.89 MiB、`/api/state` p95 88.53 ms、稳态 CPU 0.52% 达门槛。复测二（批次 4 后）未单独执行，批次 4/5/6 效果由本次终测一并覆盖（见 §2.2 偏离记录）。
    - 计划外缺陷待裁决：`state_protocol.cpp` 的 `parse_int64` 丢符号位导致 `rid=-1` 被当作 `rid=1`（revision==1 时返回 `updated:false` 小响应）；未修，是否入池/修复待用户决定。
 2. 补跑 `tests/real` 真机冒烟（需先补 C++ 二进制接线）、黄金夹具真机全量差分；真机稳态 tick 漂移已在批次 7 终测测到（max 2018.24 ms，FAIL，见 §2.2），后续需定位主 tick 延迟与规则泵占用再复测；56589 在 2026-12-25 实测与 2026-12-27 批次 0 复测时均未启动（两次都用 56590），2026-12-27 复测一时两个实例均在监听（复测一用 56590）。在线 HTTP-only 构建打包需显式 `--allow-insecure-http` 或启用 `https` feature 提供 HTTPS。
-3. 路由表面已按金清单接出（见 §3）；后续按可测闭环补齐 §3.2 数据缺口、未装配桥接模块（外部 gtm 工具桥 / relocate 执行体）与 Python↔C++ 并排 HTTP 差分夹具，逐批评审；不得将诚实降级的 501/502/409 计为完成。
+3. 路由表面已按金清单接出（见 §3）；后续按可测闭环补齐 §3.2 数据缺口、未装配桥接模块（外部 gtm 工具桥 / relocate 执行体），逐批评审；不得将诚实降级的 501/502/409 计为完成。Python↔C++ 并排 HTTP 差分入口已由 issue 1039 落地（`webui_snapshot_fixtures.py --mode parity`，已知差异登记 `src-cpp/tools/webui_parity_allowlist.json`）。
 4. 真实 qB 验收通过后再制作 C++ release zip、更新 Release 说明并启动 Python 退场周期。
 5. 上批评审新入池 4 条 minor（错误环 Unicode 空白集合、畸形 UTF-8 边界测试、transfer/traffic 异常降级测试、transfer 持久化 state 合并测试）待后续补齐；接缝终审 1 条重复错误环写入也待补。

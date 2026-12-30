@@ -3,18 +3,46 @@ topic: cpp-webui-http-diff-fixture-parity
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 10:39
+  state: done
+  evidence: cpp.verify 七步全绿、test.full 全通过、--mode check 0 failure、--mode parity 默认退出 0/strict 退出 1、kb.check 通过
+  updated: 2026-12-30 15:21
+- id: s1-parity-impl
+  state: done
+  evidence: S1 已提交 7da64400：webui_snapshot_fixtures.py --mode parity 双端采集与结构化 diff、allowlist、19 条离线单测、speed_mode 夹具重采，cpp.verify 与 test.full 通过
+  updated: 2026-12-30 15:21
+- id: s2-acceptance
+  state: done
+  evidence: ACCEPTANCE §3.2/§4 与 issue 修复后补充已回写，已知差异逐项登记 allowlist，kb.check 通过
+  updated: 2026-12-30 15:21
 events:
 - time: 2026-12-30 15:18
   command: kb.wrap
   step: ''
   from: ''
   to: S1 实现+评审闭环：webui_snapshot_fixtures.py 新增 --mode parity（Python/C++ 双端并排采集、结构化 diff 引擎、allowlist/--strict/--report/退出码），FakeQb 补齐 Python 启动端点与兼容字段，新增 allowlist 与 19 条离线单测，重采 speed_mode 夹具，ACCEPTANCE §3.2 回写；cpp.verify 七步全绿、test.full 全通过、--mode check 0 failure
+- time: 2026-12-30 15:21
+  command: kb.step
+  step: s1-parity-impl
+  from: open
+  to: done
+- time: 2026-12-30 15:21
+  command: kb.step
+  step: s2-acceptance
+  from: open
+  to: done
+- time: 2026-12-30 15:21
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-30 15:24
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: S2 验收收口：ACCEPTANCE §3.2/§4 回写 parity 入口与已知差异 allowlist，issue 1039 翻 Done 并补复验/修复后补充（退出码口径按评审修正），task 步骤全 done；cpp.verify 七步全绿、test.full 全通过、kb.check 通过；准备本地 rebase 到 develop（不推送）
 hold: ''
-checksum: eaeef9d3654e482d91f05a0e4e07a6e218e45b2fc88123fe3f5ae5e46c161766
+checksum: a75a6aade6012053e3ef0d2fc56d7bb3ef56f5ad8a759f79dccce615723993d1

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1039-cpp-webui-http-diff-fixture-parity.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="缺 Python 与 C++ 并排 HTTP 响应差分夹具（webui_snapshot_fixtures 仅 C++ 冻结体）">
 <meta name="issue-summary" content="src-cpp/tools/webui_snapshot_fixtures.py 仅 capture/check 两种模式，对 C++ 二进制自身冻结夹具（34 捕获）比对；无 Python 服务与 C++ 服务并排采集/结构化差分的模式，webui-parity 的「黄金 HTTP 响应差分」门只靠 C++ 单侧夹具 + golden_replay 33 文件">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1039-test-cpp-webui-http-diff-fixture-parity</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 10:39</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -149,11 +149,15 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 10:39 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-30 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-30 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>尚未认领，待开工时先按 §04 锚点复验。</p>
+  <p>2026-12-30 复验：脚本现有 --mode 扩展为 capture/check/parity 三态，parity 模式可与同一 FakeQb 场景对比 Python 与 C++ 双端 HTTP 响应；FakeQb 补齐 Python 启动所需端点与兼容字段；--mode check 仍为 C++ 冻结体 34 捕获逐字节比对。</p>
   <h3>修复后补充</h3>
-  <p>尚未修复。</p>
+  <p>实现：src-cpp/tools/webui_snapshot_fixtures.py 新增 --mode parity 独立入口（--exe/--python/--allowlist/--report/--strict），同一 FakeQb 场景分别拉起 Python 与 C++ 产品，采集 empty/mixed 两场景 17 路由（共 34 条）后做结构化差分：键缺失/多余、类型（bool/number/string/null/array/object 严格分型）、null 语义、数组按行键（hash/key）对齐；volatile 字段（version/rid/updated/search_rev/rev/ts/date/etag/building）归一化；退出码 0=全部差异被豁免、1=存在未豁免差异、2=采集失败或 Python 解释器不可用。新增 src-cpp/tools/webui_parity_allowlist.json 登记 B1-B10 已知契约差异（含 B5 脱敏安全项，security=true）与 tests/unit/test_webui_parity_tool.py 19 个离线单测；重采 speed_mode 冻结夹具；ACCEPTANCE §3.2/§4 回写口径。parity 不进 CTest 默认面，避免拖慢 cpp.verify。</p>
+  <p>验证：--mode parity 默认 454 findings 全豁免退出码 0，--strict 454 未豁免退出码 1；--mode check 34 捕获 0 failure；cpp.verify 七步全绿（ctest 51/51、golden 33 文件、version_smoke 0.2.0）；test.full 7461 passed, 9 skipped；kb.check 通过。</p>
+  <p>遗留：已知契约差异（B1 status 顶层 server/totals、B2 /api/stats 聚合块、B3 搜索行 33 扩展字段、B4 categories 命名、B5 脱敏口径安全优先、B6 creation_date 哨兵、B7 shows.unrecognized、B8 traffic 结构、B9 speed_mode 字段、B10 delta/removed 键）按范围守恒未在本 issue 修产品，已在 allowlist 与报告中显式登记；B5 为安全优先跟进项。verify 构建环境 PATH 缺 System32 的 harness 问题未硬化（范围外）。</p>
 </section>
 
 <footer>
