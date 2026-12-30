@@ -1,0 +1,15 @@
+key: webui-parity-state-search-categories-field-gaps
+topic: webui-parity-state-search-categories-field-gaps
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1607-bug-webui-parity-state-search-categories-field-gaps.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 16:07
+events: []
+hold: ''
+checksum: fc12a748f374da95991ab8224dd5b7ad6159b181d700fdab217b94d27d021334

@@ -1,0 +1,15 @@
+key: test-webui-parity-tool-selection-map-missing
+topic: test-webui-parity-tool-selection-map-missing
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1607-test-test-webui-parity-tool-selection-map-missing.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 16:07
+events: []
+hold: ''
+checksum: 4f8bbb84dd05bddc681a6f2acf266e853b1f3f322d6a5aba44c7cf8ed21c0d68

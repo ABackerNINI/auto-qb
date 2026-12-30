@@ -44,5 +44,10 @@ events:
   step: ''
   from: ''
   to: S2 验收收口：ACCEPTANCE §3.2/§4 回写 parity 入口与已知差异 allowlist，issue 1039 翻 Done 并补复验/修复后补充（退出码口径按评审修正），task 步骤全 done；cpp.verify 七步全绿、test.full 全通过、kb.check 通过；准备本地 rebase 到 develop（不推送）
+- time: 2026-12-30 16:13
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: issue 1039 遗留事项入池：新建 6 个 Open issue（B5 安全优先脱敏、B1/B2/B8/B9、B3/B4/B6/B7、B10、cpp.verify PATH System32 加固、test_webui_parity_tool 未入 selection map），并在 issue 1039 遗留段补交叉引用；仅记录不修产品
 hold: ''
-checksum: a75a6aade6012053e3ef0d2fc56d7bb3ef56f5ad8a759f79dccce615723993d1
+checksum: cd085144673c37defb395459de345647b7d602e4f1f89f0a49218549e18079ed

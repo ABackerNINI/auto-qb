@@ -1,0 +1,15 @@
+key: webui-parity-b5-unmasked-row-fields
+topic: webui-parity-b5-unmasked-row-fields
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1606-bug-webui-parity-b5-unmasked-row-fields.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 16:06
+events: []
+hold: ''
+checksum: 81ed719f32e373c568991025fb60dc10c1e8a2aed36c75138a69cceb80c5772f

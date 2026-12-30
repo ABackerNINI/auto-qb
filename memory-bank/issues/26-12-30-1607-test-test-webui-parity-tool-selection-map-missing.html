@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>新增 tests/unit/test_webui_parity_tool.py 未进入 test-selection-map.json 定向选择 · test · 计划外问题（便签）</title>
+<meta name="issue-slug" content="test-webui-parity-tool-selection-map-missing">
+<meta name="issue-stamp" content="26-12-30-1607">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="test-selection-map-coverage">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-30-1607-test-webui-parity-tool-selection-map-missing.yaml">
+<meta name="doc-see" content="memory-bank/issues/26-12-30-1039-test-cpp-webui-http-diff-fixture-parity.html">
+<meta name="issue-tier" content="light">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="新增 tests/unit/test_webui_parity_tool.py 未进入 test-selection-map.json 定向选择">
+<meta name="issue-summary" content="issue 1039 新增 19 条离线单测已随提交入库，但 test.full 自动采集后的 test-selection-map.json 仍无该测试条目，选择器只能按未映射 fail-closed 每次全选">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（便签）· test</div>
+<h1>新增 tests/unit/test_webui_parity_tool.py 未进入 test-selection-map.json 定向选择</h1>
+<p class="lede">issue 1039 新增 19 条离线单测已随提交入库，但 test.full 自动采集后的 test-selection-map.json 仍无该测试条目，选择器只能按未映射 fail-closed 每次全选</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-30-1607-test-test-webui-parity-tool-selection-map-missing</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 16:07</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象</h2>
+  <p>issue 1039 新增的 <code>tests/unit/test_webui_parity_tool.py</code>（19 条离线单测，已随 S1 提交入库）在 <code>test.full</code> 自动刷新后的 <code>memory-bank/testing/test-selection-map.json</code> 中没有条目（<code>test_files</code> 共 275 条，无该键）；选择器 <code>scripts/test_selection.py</code> 对未映射测试走 <code>no-footprint-fail-closed</code> 每次强制 included，无法按 footprint 定向选择。该测试测的是 <code>src-cpp/tools/webui_snapshot_fixtures.py</code>，疑似不满足 map 仅采集 <code>src/</code> footprint 的口径，需确认是否应纳入定向选择。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>位置</h2>
+  <ul>
+    <li><code>memory-bank/testing/test-selection-map.json</code>（取证 2026-12-30 16:07）· <code>test_files</code> 275 条无 <code>tests/unit/test_webui_parity_tool.py</code> · grep <code>test_webui_parity_tool</code> 零命中</li>
+    <li><code>tests/unit/test_webui_parity_tool.py</code> · 19 个 <code>def test_</code> · grep <code>^def test_</code></li>
+    <li><code>scripts/test_selection.py:425-432</code>（取证 2026-12-30 16:07）· 未映射 fail-closed 逻辑 · grep <code>no-footprint-fail-closed</code></li>
+    <li><code>scripts/collect_test_selection_map.py:247-254</code> · <code>build_platform_map</code> 仅按采集到的 footprint 建条目 · grep <code>build_platform_map</code></li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
+  <p>待定。候选：确认是否给 <code>src-cpp/tools/*.py</code> 类工具测试增加 footprint 源（扩展采集器）以进入定向选择；或明确这类测试归 <code>.commands/cpp</code> 包内自测/维持 fail-closed 并在文档写明代价。</p>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-30 16:07 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+</section>
+
+<footer>
+  26-12-30-1607-test-test-webui-parity-tool-selection-map-missing.html · 便签档（light）· 由 create-issue skill 入池；入池不等于已修，改动状态在上面的「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

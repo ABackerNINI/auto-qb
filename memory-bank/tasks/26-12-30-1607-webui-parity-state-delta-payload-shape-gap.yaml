@@ -1,0 +1,15 @@
+key: webui-parity-state-delta-payload-shape-gap
+topic: webui-parity-state-delta-payload-shape-gap
+plan: ''
+issues:
+- memory-bank/issues/26-12-30-1607-bug-webui-parity-state-delta-payload-shape-gap.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-30 16:07
+events: []
+hold: ''
+checksum: 1caeb7673e6c40b1d721a157230281d02f12a6eeb90554b01b6470e6287ec94f
