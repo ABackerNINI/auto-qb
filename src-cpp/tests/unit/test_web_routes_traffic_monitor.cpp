@@ -1,0 +1,527 @@
+#include "test_framework.hpp"
+#include <httplib.h>
+#include <atomic>
+#include <chrono>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+#include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/contracts/http_types.hpp"
+#include "auto_qb/platform/http_server.hpp"
+#include "auto_qb/webui/module.hpp"
+#include "web_routes.hpp"
+
+namespace {
+using Json = auto_qb::contracts::WebJson;
+using HttpResponse = auto_qb::contracts::HttpResponse;
+namespace fs = std::filesystem;
+namespace app = auto_qb::app;
+std::string today() {
+    const std::time_t t = std::time(nullptr);
+    struct tm tm {};
+#ifdef _WIN32
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char buf[32] {};
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d", &tm);
+    return buf;
+}
+struct Fixture {
+    auto_qb::test::ScopedTempDir temp{"auto-qb-web-routes-traffic-monitor"};
+    fs::path tool_dir = temp / "gtm", dat_path = temp / "history_traffic.dat";
+    auto_qb::webui::WebuiModule web;
+    app::WebCommandProcessor proc;
+    app::WebRouteDeps deps;
+    app::WebRouteDispatcher disp;
+    Fixture()
+        : web(web_cfg(), read_model(), nullptr, web_opts(),
+              [](const std::string& h, int p) { return std::make_unique<auto_qb::platform::HttpServer>(h, p); }),
+          proc(cfg(), nullptr, &web, (temp / "config.yml").string(), temp.string()),
+          deps(build_deps()), disp(deps) {
+        app::wire_web_extension_routes(proc, disp, deps);
+        if (!web.start(false).ok) throw std::runtime_error("WebUI start failed");
+        deps.runtime_post = [this] { app::drain_web_commands(web, proc); };
+        disp.set_deps(deps);
+    }
+    ~Fixture() { web.stop(); }
+    std::shared_ptr<auto_qb::contracts::ConfigView> cfg() const {
+        auto c = std::make_shared<auto_qb::contracts::ConfigView>();
+        c->traffic_source.enabled = true;
+        c->traffic_source.provider = "global_traffic_monitor";
+        c->traffic_source.traffic_monitor.dat_path = dat_path.string();
+        return c;
+    }
+    static auto_qb::contracts::WebConfigView web_cfg() {
+        auto_qb::contracts::WebConfigView c;
+        c.enabled = true; c.host = "127.0.0.1"; c.port = 0; c.skip_local_verify = true;
+        return c;
+    }
+    static std::shared_ptr<auto_qb::contracts::WebReadModelPort> read_model() {
+        auto m = std::make_shared<auto_qb::webui::StaticWebReadModel>();
+        m->set_state(Json{{"status", Json::object()}});
+        return m;
+    }
+    auto_qb::webui::WebRuntimeOptions web_opts() {
+        auto_qb::webui::WebRuntimeOptions o; o.static_dir = temp.string(); return o;
+    }
+    app::WebRouteDeps build_deps() {
+        app::WebRouteDeps d;
+        d.web = &web; d.processor = &proc; d.config = cfg(); d.backup_dir = temp.string();
+        d.live_config = std::make_shared<std::atomic<std::shared_ptr<const auto_qb::contracts::ConfigView>>>(d.config);
+        d.monotonic_now = [] {
+            return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        };
+        d.command_timeout = std::chrono::milliseconds(2000);
+        return d;
+    }
+    void reload(std::shared_ptr<auto_qb::contracts::ConfigView> c) {
+        deps.live_config->store(c);
+        proc.notify_config_updated(c);
+    }
+    HttpResponse send(const std::string& method, const std::string& path, const std::string& body = "") {
+        auto_qb::contracts::HttpRequest r;
+        r.method = method; r.path = path; r.body = body;
+        return disp.handle(r);
+    }
+    // Real HTTP hit through WebuiModule's native route table (extension_handler delegation).
+    HttpResponse via_http(const std::string& method, const std::string& path,
+                          const std::string& body = "") {
+        httplib::Client client("127.0.0.1", web.port());
+        client.set_connection_timeout(1, 0); client.set_read_timeout(3, 0);
+        httplib::Result res;
+        if (method == "GET") res = client.Get(path);
+        else if (method == "PUT") res = client.Put(path, body, "application/json");
+        else res = client.Post(path, body, "application/json");
+        HttpResponse r;
+        r.status = res ? res->status : 0;
+        if (res) r.body = res->body;
+        return r;
+    }
+    HttpResponse via_web(const std::string& path) { return via_http("GET", path); }
+    static Json body(const HttpResponse& r) { return Json::parse(r.body); }
+};
+struct Case { std::string method, path, body; int status; std::string detail_part; };
+std::string valid_event(std::int64_t id = 1, const std::string& day = "") {
+    return Json{{"event_id", id}, {"day", day.empty() ? today() : day},
+                {"up_bytes", 1024}, {"down_bytes", 2048}, {"total_bytes", 3072}, {"ts", 1766600000}}.dump();
+}
+void check_case(Fixture& f, const Case& c) {
+    const auto r = f.send(c.method, c.path, c.body);
+    CHECK_EQ(r.status, c.status);
+    const auto detail = f.body(r).value("detail", std::string());
+    if (detail.find(c.detail_part) == std::string::npos)
+        std::cerr << "[CASE] " << c.method << " " << c.path << " " << c.body << " -> " << r.body << "\n";
+    CHECK(detail.find(c.detail_part) != std::string::npos);
+}
+
+void test_status_python_parity() {
+    Fixture f;
+    const auto r = f.via_web("/api/traffic/monitor/status");
+    CHECK_EQ(r.status, 200);
+    const auto j = f.body(r);
+    const std::set<std::string> expected = {
+        "enabled", "provider", "state", "reachable", "tool_url", "token_path", "version", "pid",
+        "data_dir", "autostart_registered", "autostart_error", "error", "retry_s", "claim_note", "status"};
+    std::set<std::string> actual;
+    for (auto it = j.begin(); it != j.end(); ++it) actual.insert(it.key());
+    CHECK(actual == expected);
+    CHECK_EQ(j["enabled"].get<bool>(), true);
+    CHECK_EQ(j["provider"].get<std::string>(), std::string("global_traffic_monitor"));
+    CHECK_EQ(j["state"].get<std::string>(), std::string("not_installed"));
+    CHECK_EQ(j["reachable"].get<bool>(), false);
+    CHECK(j["status"].is_null() && j["claim_note"].is_null() && j["error"].is_string());
+    fs::create_directories(f.tool_dir);
+    auto c = f.cfg(); c->traffic_source.global_traffic_monitor.tool_dir = f.tool_dir.string(); f.reload(c);
+    CHECK_EQ(f.body(f.send("GET", "/api/traffic/monitor/status"))["state"].get<std::string>(), std::string("not_running"));
+    c = f.cfg(); c->traffic_source.provider = "traffic_monitor"; f.reload(c);
+    const auto off = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK_EQ(off["enabled"].get<bool>(), false);
+    CHECK_EQ(off["provider"].get<std::string>(), std::string("traffic_monitor"));
+    c = f.cfg(); c->traffic_source.provider = "global_traffic_monitor_cpp"; f.reload(c);
+    CHECK_EQ(f.body(f.send("GET", "/api/traffic/monitor/status"))["enabled"].get<bool>(), true);
+}
+
+void test_validation_table() {
+    Fixture f;
+    const std::vector<Case> cases = {
+        {"PUT", "/api/traffic/monitor/config", "{}", 400, "config 必须是对象"},
+        {"PUT", "/api/traffic/monitor/config", R"({"config":[]})", 400, "config 必须是对象"},
+        {"PUT", "/api/traffic/monitor/config", "[]", 422, "JSON 对象"},
+        {"PUT", "/api/traffic/monitor/config", "{bad", 400, "合法 JSON"},
+        {"POST", "/api/traffic/monitor/autostart", "{}", 400, "install 或 uninstall"},
+        {"POST", "/api/traffic/monitor/autostart", R"({"action":"bogus"})", 400, "install 或 uninstall"},
+        {"POST", "/api/traffic/monitor/autostart", R"({"action":123})", 400, "install 或 uninstall"},
+        {"POST", "/api/traffic/monitor/autostart", "[]", 422, "JSON 对象"},
+        {"POST", "/api/traffic/monitor/collector", "{}", 400, "install、upgrade 或 uninstall"},
+        {"POST", "/api/traffic/monitor/collector", R"({"action":"install "})", 501, "未接入"},
+        {"POST", "/api/traffic/monitor/collector", R"({"action":"bogus"})", 400, "install、upgrade 或 uninstall"},
+        {"POST", "/api/traffic/monitor/collector", "1", 422, "JSON 对象"},
+        {"POST", "/api/traffic/monitor/import", R"({"rows":"bad"})", 400, "rows 必须是"},
+        {"POST", "/api/traffic/monitor/import", R"({"rows":[{"date":"x","up_bytes":-1,"down_bytes":0}]})", 400, "rows 必须是"},
+        {"POST", "/api/traffic/monitor/import", R"({"rows":[{"date":"x","up_bytes":1.5,"down_bytes":0}]})", 400, "rows 必须是"},
+        {"POST", "/api/traffic/monitor/import", R"({"rows":[{"date":"x","up_bytes":true,"down_bytes":0}]})", 400, "rows 必须是"},
+        {"POST", "/api/traffic/monitor/import", R"({"rows":[{"date":"x","up_bytes":1}]})", 400, "rows 必须是"},
+        {"POST", "/api/traffic/monitor/notify", "[]", 422, "JSON 对象"},
+        {"POST", "/api/traffic/monitor/notify", "{bad", 400, "合法 JSON"},
+        {"POST", "/api/traffic/monitor/notify", "null", 400, "事件体必须是 JSON 对象"},
+        {"POST", "/api/traffic/monitor/notify", "{}", 400, "event_id"},
+        {"POST", "/api/traffic/monitor/notify", valid_event(-1), 400, "event_id"},
+        {"POST", "/api/traffic/monitor/notify", R"({"event_id":true,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":1})", 400, "event_id"},
+        {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":1})", 400, "day"},
+        {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":"1","down_bytes":0,"total_bytes":0,"ts":1})", 400, "up_bytes"},
+        {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":-5,"ts":1})", 400, "total_bytes"},
+        {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":0})", 400, "ts"},
+        {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":1,"wan_up_bytes":"x"})", 400, "wan_up_bytes"},
+        {"POST", "/api/traffic/monitor/notify", R"({"event_id":1,"day":"2026-12-30","up_bytes":0,"down_bytes":0,"total_bytes":0,"ts":1,"wan_available":1})", 400, "wan_available"}};
+    for (const auto& c : cases) check_case(f, c);
+    auto c = f.cfg(); c->traffic_source.traffic_monitor.dat_path.clear(); f.reload(c);
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/import", "{}").status, 400);
+    c = f.cfg(); c->traffic_source.traffic_monitor.dat_path = (f.temp / ".." / "escape.dat").string(); f.reload(c);
+    CHECK_EQ(f.body(f.send("POST", "/api/traffic/monitor/import", "{}")).value("code", std::string()), std::string("invalid_dat_path"));
+    c = f.cfg(); c->traffic_source.traffic_monitor.dat_path = (f.temp / "missing.dat").string(); f.reload(c);
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/import", "{}").status, 502);
+}
+
+void test_honest_degradation_and_503() {
+    Fixture f;
+    const std::vector<Case> cases = {
+        {"PUT", "/api/traffic/monitor/config", R"({"config":{"a":1}})", 501, "未接入"},
+        {"POST", "/api/traffic/monitor/autostart", R"({"action":"install"})", 501, "未接入"},
+        {"POST", "/api/traffic/monitor/relaunch", "", 409, "订阅线程"},
+        {"POST", "/api/traffic/monitor/shutdown", "", 501, "未接入"},
+        {"POST", "/api/traffic/monitor/claim", "", 502, "claim"},
+        {"POST", "/api/traffic/monitor/collector", R"({"action":"upgrade"})", 501, "未接入"},
+        {"POST", "/api/traffic/monitor/import", R"({"rows":[]})", 501, "未接入"}};
+    for (const auto& c : cases) {
+        const auto r = f.send(c.method, c.path, c.body);
+        CHECK_EQ(r.status, c.status);
+        CHECK_EQ(f.body(r).value("ok", true), false);
+        CHECK(f.body(r).value("detail", std::string()).find(c.detail_part) != std::string::npos);
+    }
+    f.deps.runtime_post = nullptr;  // --once: bridge unavailable, no fabricating
+    f.disp.set_deps(f.deps);
+    const auto r = f.send("POST", "/api/traffic/monitor/shutdown");
+    CHECK_EQ(r.status, 503);
+    CHECK_EQ(f.body(r).value("code", std::string()), std::string("command_bridge_unavailable"));
+}
+
+void test_tool_proxy_table_and_202() {
+    Fixture f;
+    struct ToolCase { std::string method, path, body, call_method, call_path; int status; Json response; };
+    const std::vector<ToolCase> cases = {
+        {"PUT", "/api/traffic/monitor/config", R"({"config":{"sample_interval":2.5}})", "PUT", "/config", 200, Json{{"ok", true}}},
+        {"POST", "/api/traffic/monitor/autostart", R"({"action":"install"})", "POST", "/autostart", 200, Json{{"action", "registered"}}},
+        {"POST", "/api/traffic/monitor/autostart", R"({"action":"install"})", "POST", "/autostart", 501, Json{{"error", "当前平台不支持自启"}}},
+        {"POST", "/api/traffic/monitor/shutdown", "", "POST", "/shutdown", 200, Json{{"ok", true}}},
+        {"POST", "/api/traffic/monitor/collector", R"({"action":"install"})", "POST", "/collector", 202, Json{{"status", "accepted"}}},
+        {"POST", "/api/traffic/monitor/collector", R"({"action":"upgrade"})", "POST", "/collector", 501, Json{{"error", "平台不支持"}}},
+        {"POST", "/api/traffic/monitor/collector", R"({"action":"uninstall"})", "POST", "/collector", 400, Json{{"errors", Json::array({"bad"})}}},
+        {"POST", "/api/traffic/monitor/import", R"({"rows":[{"date":"2026-12-01","up_bytes":1,"down_bytes":2}]})", "POST", "/import", 200, Json{{"added_days", 1}}},
+        {"PUT", "/api/traffic/monitor/config", R"({"config":{}})", "PUT", "/config", 400, Json{{"errors", Json::array({"sample_interval: 期望正数"})}}},
+        {"PUT", "/api/traffic/monitor/config", R"({"config":{}})", "PUT", "/config", 400, Json{{"errors", Json::array()}}},
+        {"PUT", "/api/traffic/monitor/config", R"({"config":{}})", "PUT", "/config", 400, Json{{"message", "no error field"}}},
+        {"PUT", "/api/traffic/monitor/config", R"({"config":{}})", "PUT", "/config", 400, Json("plain text")},
+        {"PUT", "/api/traffic/monitor/config", R"({"config":{}})", "PUT", "/config", 500, Json{{"error", "internal"}}},
+        {"POST", "/api/traffic/monitor/shutdown", "", "POST", "/shutdown", 400, Json{{"error", "bad shutdown"}}},
+        {"POST", "/api/traffic/monitor/shutdown", "", "POST", "/shutdown", 404, Json{{"error", "no such tool"}}}};
+    for (const auto& c : cases) {
+        auto saved = f.deps.tool_call;
+        std::string seen_method, seen_path; Json seen_payload;
+        f.deps.tool_call = [&](const std::string& m, const std::string& p, const Json& payload) {
+            seen_method = m; seen_path = p; seen_payload = payload;
+            HttpResponse r; r.status = c.status; r.body = c.response.dump(); return r;
+        };
+        f.disp.set_deps(f.deps);
+        const auto r = f.send(c.method, c.path, c.body);
+        const int expected = (c.status == 501 && (c.call_path == "/autostart" || c.call_path == "/collector")) ? 501
+            : (c.status == 400 && c.call_path != "/shutdown" ? 400
+               : (c.status == 200 || c.status == 202 ? c.status : 502));
+        CHECK_EQ(r.status, expected);
+        if (c.status == 400 && c.call_path == "/config" && c.response.contains("errors"))
+            CHECK_EQ(f.body(r).value("detail", std::string()),
+                     c.response.at("errors").empty() ? std::string("工具返回 400")
+                                                     : c.response.at("errors")[0].get<std::string>());
+        if (c.status == 400 && c.call_path == "/shutdown")
+            CHECK(f.body(r).value("detail", std::string()).find("工具返回 400: bad shutdown") != std::string::npos);
+        CHECK_EQ(seen_method, c.call_method);
+        CHECK_EQ(seen_path, c.call_path);
+        if (c.call_path == "/config") CHECK_EQ(seen_payload, Json::parse(Json::parse(c.body).at("config").dump()));
+        if (c.call_path == "/autostart" || c.call_path == "/collector")
+            CHECK_EQ(seen_payload.value("action", std::string()), Json::parse(c.body).value("action", std::string()));
+        if (c.call_path == "/import") {
+            const Json expected_rows{{"rows", Json::parse(c.body).at("rows")}};
+            CHECK_EQ(seen_payload, expected_rows);
+        }
+        f.deps.tool_call = saved;
+    }
+    f.deps.tool_call = [](const std::string&, const std::string&, const Json&) {
+        HttpResponse r; r.status = 400; r.body = "{bad"; return r;
+    };
+    f.disp.set_deps(f.deps);
+    CHECK_EQ(f.send("PUT", "/api/traffic/monitor/config", R"({"config":{}})").status, 400);
+    f.deps.tool_call = [](const std::string&, const std::string&, const Json&) -> HttpResponse {
+        throw 42;  // non-std exception must not crash
+    };
+    f.disp.set_deps(f.deps);
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/shutdown").status, 502);
+    f.deps.tool_call = [](const std::string&, const std::string&, const Json&) -> HttpResponse {
+        throw std::runtime_error("connection refused");
+    };
+    f.disp.set_deps(f.deps);
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/shutdown").status, 502);
+}
+
+void test_dat_and_rows_import() {
+    Fixture f;
+    std::ofstream(f.dat_path) << "lines: \"3\"\n2026/12/26 10/20\n2026/12/27 30/40\n"
+                              << "2026/12/27 50/60\nbad line\n2026/13/40 1/1\n";
+    Json forwarded;
+    f.deps.tool_call = [&](const std::string&, const std::string&, const Json& payload) {
+        forwarded = payload;
+        HttpResponse r; r.status = 200; r.body = R"({"added_days":2})"; return r;
+    };
+    f.disp.set_deps(f.deps);
+    const auto r = f.send("POST", "/api/traffic/monitor/import", "{}");
+    CHECK_EQ(r.status, 200);
+    CHECK_EQ(f.body(r).value("added_days", 0), 2);
+    CHECK_EQ(forwarded.at("rows").size(), static_cast<std::size_t>(2));
+    CHECK_EQ(forwarded.at("rows")[0], (Json{{"date", "2026-12-26"}, {"up_bytes", 10240}, {"down_bytes", 20480}}));
+    CHECK_EQ(forwarded.at("rows")[1], (Json{{"date", "2026-12-27"}, {"up_bytes", 51200}, {"down_bytes", 61440}}));
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/import",
+                    R"({"rows":[{"date":"2026-12-01","up_bytes":1,"down_bytes":2}]})").status, 200);
+    CHECK_EQ(forwarded.at("rows").size(), static_cast<std::size_t>(1));
+    CHECK_EQ(forwarded.at("rows")[0].value("date", std::string()), std::string("2026-12-01"));
+}
+
+void test_notify_gate_and_command_truth() {
+    Fixture f;
+    Json captured;
+    f.proc.set_domain_command_handler([&](const auto_qb::contracts::WebCommand& c) {
+        CHECK_EQ(c.type, std::string("refresh_traffic"));
+        captured = c.payload;
+        return app::execute_traffic_monitor_command(c, f.deps);
+    });
+    const auto first = f.body(f.send("POST", "/api/traffic/monitor/notify", valid_event(5)));
+    CHECK_EQ(first.value("action", std::string()), std::string("refresh_queued"));
+    CHECK_EQ(first.value("event_id", 0LL), 5);
+    CHECK(!first.value("cmd_id", std::string()).empty());
+    CHECK_EQ(captured.value("event_id", 0LL), 5);
+    CHECK_EQ(captured.value("day", std::string()), today());
+    CHECK_EQ(captured.value("up_bytes", 0LL), 1024);
+    CHECK_EQ(captured.value("down_bytes", 0LL), 2048);
+    CHECK(captured.contains("wan_up_bytes") && captured.contains("wan_available"));
+    const auto dup = f.body(f.send("POST", "/api/traffic/monitor/notify", valid_event(5)));
+    CHECK_EQ(dup.value("action", std::string()), std::string("skipped"));
+    CHECK_EQ(dup.value("reason", std::string()), std::string("duplicate"));
+    const auto stale = f.body(f.send("POST", "/api/traffic/monitor/notify", valid_event(6, "1999-01-01")));
+    CHECK_EQ(stale.value("action", std::string()), std::string("skipped"));
+    CHECK_EQ(stale.value("reason", std::string()), std::string("stale_day"));
+    CHECK_EQ(f.body(f.send("POST", "/api/traffic/monitor/notify", valid_event(7))).value("action", std::string()),
+             std::string("refresh_queued"));
+    auto c = f.cfg(); c->traffic_source.provider = "traffic_monitor"; f.reload(c);
+    const auto off = f.body(f.send("POST", "/api/traffic/monitor/notify", valid_event(8)));
+    CHECK_EQ(off.value("action", std::string()), std::string("disabled"));
+    CHECK_EQ(off.value("reason", std::string()), std::string("traffic_source.provider != global_traffic_monitor"));
+    c = f.cfg(); c->traffic_source.enabled = false; f.reload(c);
+    CHECK_EQ(f.body(f.send("POST", "/api/traffic/monitor/notify", valid_event(9))).value("reason", std::string()),
+             std::string("traffic_source.enabled=false: 流量来源已关闭"));
+}
+
+void test_command_whitelist() {
+    Fixture f;
+    auto make = [](const std::string& type, Json payload) {
+        auto_qb::contracts::WebCommand c; c.type = type; c.payload = std::move(payload); return c;
+    };
+    for (const auto& name : app::traffic_monitor_command_names()) {
+        CHECK(app::traffic_monitor_command_names().count(name) == 1);
+        CHECK(f.proc.process(make(name, Json::object())).error_code != "unsupported_command");
+    }
+    const auto evil = f.proc.process(make("traffic_monitor_evil", Json::object()));
+    CHECK_EQ(evil.http_status, 400);
+    CHECK_EQ(evil.error_code, std::string("unsupported_command"));
+    const auto bad = app::execute_traffic_monitor_command(make("refresh_traffic", Json::array()), f.deps);
+    CHECK_EQ(bad.http_status, 400);
+    CHECK_EQ(bad.error_code, std::string("invalid_payload"));
+}
+
+// F10: real HTTP entry (module.cpp native validation + extension_handler)
+// must agree with the dispatcher on status, detail and code.
+void test_http_entry_parity() {
+    Fixture f;
+    const std::vector<Case> cases = {
+        {"PUT", "/api/traffic/monitor/config", "[]", 422, "JSON 对象"},
+        {"PUT", "/api/traffic/monitor/config", "{bad", 400, "合法 JSON"},
+        {"PUT", "/api/traffic/monitor/config", "null", 400, "config 必须是对象"},
+        {"PUT", "/api/traffic/monitor/config", "{}", 400, "config 必须是对象"},
+        {"POST", "/api/traffic/monitor/autostart", "[]", 422, "JSON 对象"},
+        {"POST", "/api/traffic/monitor/autostart", "null", 400, "install 或 uninstall"},
+        {"POST", "/api/traffic/monitor/autostart", R"({"action":"bogus"})", 400, "install 或 uninstall"},
+        {"POST", "/api/traffic/monitor/notify", "[]", 422, "JSON 对象"},
+        {"POST", "/api/traffic/monitor/notify", "{bad", 400, "合法 JSON"},
+        {"POST", "/api/traffic/monitor/notify", "null", 400, "事件体必须是 JSON 对象"},
+        {"POST", "/api/traffic/monitor/notify", "{}", 400, "event_id"},
+        {"POST", "/api/traffic/monitor/collector", "[]", 422, "JSON 对象"},
+        {"POST", "/api/traffic/monitor/import", "[]", 422, "JSON 对象"},
+        {"POST", "/api/traffic/monitor/relaunch", "", 409, "订阅线程"},
+        {"POST", "/api/traffic/monitor/shutdown", "", 501, "未接入"},
+        {"POST", "/api/traffic/monitor/claim", "", 502, "claim"},
+        {"GET", "/api/traffic/monitor/status", "", 200, ""}};
+    for (const auto& c : cases) {
+        const auto direct = f.send(c.method, c.path, c.body);
+        const auto http = f.via_http(c.method, c.path, c.body);
+        CHECK_EQ(http.status, direct.status);
+        CHECK_EQ(http.status, c.status);
+        const auto dj = f.body(direct), hj = f.body(http);
+        CHECK_EQ(hj.value("detail", std::string()), dj.value("detail", std::string()));
+        CHECK_EQ(hj.value("code", std::string()), dj.value("code", std::string()));
+        if (!c.detail_part.empty())
+            CHECK(hj.value("detail", std::string()).find(c.detail_part) != std::string::npos);
+    }
+}
+
+// F11: dat_path confinement, size cap and overflowing numeric boundaries.
+void test_dat_path_and_size_bounds() {
+    Fixture f;
+    const std::vector<std::string> bad = {
+        (f.temp / ".." / "escape.dat").string(),
+        (f.temp / "..\\escape.dat").string(),
+        "C:..\\escape.dat",
+        "\\\\server\\share\\history.dat",
+        "/etc/passwd",
+        "history\n.dat",
+        std::string(4097, 'a'),
+        f.temp.path().parent_path().string() + "/outside.dat"};
+    for (const auto& dat : bad) {
+        auto c = f.cfg(); c->traffic_source.traffic_monitor.dat_path = dat; f.reload(c);
+        const auto r = f.send("POST", "/api/traffic/monitor/import", "{}");
+        CHECK_EQ(r.status, 400);
+        CHECK_EQ(f.body(r).value("code", std::string()), std::string("invalid_dat_path"));
+        CHECK(f.body(r).value("detail", std::string()).find(dat) == std::string::npos);
+    }
+    f.reload(f.cfg());  // restore the valid dat_path before size checks
+    { std::ofstream big(f.dat_path, std::ios::binary);
+      big << std::string(2 * 1024 * 1024 + 1, 'x'); }
+    const auto big_r = f.send("POST", "/api/traffic/monitor/import", "{}");
+    CHECK_EQ(big_r.status, 502);
+    CHECK_EQ(f.body(big_r).value("code", std::string()), std::string("dat_read_failed"));
+    std::ofstream(f.dat_path) << "2026/12/26 99999999999999999999999/1\n2026/12/27 1/2\n";
+    Json forwarded;
+    f.deps.tool_call = [&](const std::string&, const std::string&, const Json& payload) {
+        forwarded = payload; HttpResponse r; r.status = 200; r.body = R"({"added_days":1})"; return r;
+    };
+    f.disp.set_deps(f.deps);
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/import", "{}").status, 200);
+    CHECK_EQ(forwarded.at("rows").size(), static_cast<std::size_t>(1));
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/import",
+                    R"({"rows":[{"date":"2026-12-01","up_bytes":18446744073709551615,"down_bytes":0}]})").status, 200);
+}
+
+// F12: monotonic id, concurrent dedup, anomalous jump and 503/504 propagation.
+void test_notify_monotonic_concurrent_and_bridge() {
+    Fixture f;
+    auto send_id = [&](std::int64_t id) {
+        return f.body(f.send("POST", "/api/traffic/monitor/notify", valid_event(id)));
+    };
+    CHECK_EQ(send_id(100).value("action", std::string()), std::string("refresh_queued"));
+    CHECK_EQ(send_id(99).value("action", std::string()), std::string("skipped"));
+    CHECK_EQ(send_id(99).value("reason", std::string()), std::string("duplicate"));
+    CHECK_EQ(send_id(101).value("action", std::string()), std::string("refresh_queued"));
+    const auto huge = f.send("POST", "/api/traffic/monitor/notify", valid_event(999999999999LL));
+    CHECK_EQ(huge.status, 400);
+    CHECK_EQ(send_id(102).value("action", std::string()), std::string("refresh_queued"));
+    const auto jump = f.send("POST", "/api/traffic/monitor/notify", valid_event(302102));
+    CHECK_EQ(jump.status, 400);
+    CHECK_EQ(send_id(103).value("action", std::string()), std::string("refresh_queued"));
+    std::atomic<int> queued{0}, skipped{0};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 8; ++i) threads.emplace_back([&] {
+        const auto action = send_id(200).value("action", std::string());
+        if (action == "refresh_queued") ++queued;
+        else if (action == "skipped") ++skipped;
+    });
+    for (auto& t : threads) t.join();
+    CHECK_EQ(queued.load(), 1);
+    CHECK_EQ(skipped.load(), 7);
+    f.deps.runtime_post = nullptr;
+    f.disp.set_deps(f.deps);
+    const auto no_bridge = f.send("POST", "/api/traffic/monitor/notify", valid_event(300));
+    CHECK_EQ(no_bridge.status, 503);
+    CHECK_EQ(f.body(no_bridge).value("code", std::string()), std::string("command_bridge_unavailable"));
+    f.deps.runtime_post = [] {};
+    f.deps.command_timeout = std::chrono::milliseconds(60);
+    f.disp.set_deps(f.deps);
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/notify", valid_event(301)).status, 504);
+}
+
+// F9: production app.cpp wiring (command whitelist, domain dispatch, route registration).
+void test_app_wiring_integration() {
+    Fixture f;
+    std::vector<std::string> seen_paths;
+    f.deps.tool_call = [&](const std::string& m, const std::string& p, const Json&) {
+        seen_paths.push_back(m + " " + p);
+        HttpResponse r; r.status = p == "/collector" ? 202 : 200; r.body = R"({"ok":true})"; return r;
+    };
+    f.disp.set_deps(f.deps);
+    auto make = [](const std::string& type, Json payload) {
+        auto_qb::contracts::WebCommand c; c.type = type; c.payload = std::move(payload); return c;
+    };
+    const std::vector<std::pair<std::string, Json>> cmds = {
+        {"traffic_monitor_config", Json{{"config", Json::object()}}},
+        {"traffic_monitor_autostart", Json{{"action", "install"}}},
+        {"traffic_monitor_relaunch", Json::object()},
+        {"traffic_monitor_shutdown", Json::object()},
+        {"traffic_monitor_claim", Json::object()},
+        {"traffic_monitor_collector", Json{{"action", "install"}}},
+        {"traffic_monitor_import", Json{{"rows", Json::array()}}},
+        {"refresh_traffic", Json{{"event_id", 1}}}};
+    CHECK_EQ(cmds.size(), app::traffic_monitor_command_names().size());
+    for (const auto& [type, payload] : cmds) {
+        CHECK(app::traffic_monitor_command_names().count(type) == 1);
+        const auto out = f.proc.process(make(type, payload));
+        CHECK(out.error_code != "unsupported_command");
+        CHECK(out.error_code != "invalid_payload");
+    }
+    CHECK_EQ(seen_paths.size(), static_cast<std::size_t>(5));
+    const std::vector<Case> routes = {
+        {"GET", "/api/traffic/monitor/status", "", 200, ""},
+        {"PUT", "/api/traffic/monitor/config", R"({"config":{}})", 200, ""},
+        {"POST", "/api/traffic/monitor/autostart", R"({"action":"install"})", 200, ""},
+        {"POST", "/api/traffic/monitor/relaunch", "", 409, "订阅线程"},
+        {"POST", "/api/traffic/monitor/shutdown", "", 200, ""},
+        {"POST", "/api/traffic/monitor/claim", "", 502, "claim"},
+        {"POST", "/api/traffic/monitor/collector", R"({"action":"install"})", 202, ""},
+        {"POST", "/api/traffic/monitor/import", R"({"rows":[]})", 200, ""},
+        {"POST", "/api/traffic/monitor/notify", valid_event(900), 200, ""}};
+    for (const auto& c : routes) {
+        const auto r = f.via_http(c.method, c.path, c.body);
+        CHECK_EQ(r.status, c.status);
+        if (!c.detail_part.empty())
+            CHECK(f.body(r).value("detail", std::string()).find(c.detail_part) != std::string::npos);
+    }
+}
+}  // namespace
+
+int main() {
+    test_status_python_parity();
+    test_validation_table();
+    test_honest_degradation_and_503();
+    test_tool_proxy_table_and_202();
+    test_dat_and_rows_import();
+    test_notify_gate_and_command_truth();
+    test_command_whitelist();
+    test_http_entry_parity();
+    test_dat_path_and_size_bounds();
+    test_notify_monotonic_concurrent_and_bridge();
+    test_app_wiring_integration();
+    return auto_qb::test::finish("web_routes_traffic_monitor");
+}

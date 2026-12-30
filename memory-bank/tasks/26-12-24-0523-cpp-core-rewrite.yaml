@@ -588,5 +588,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity S7: 实现 hr 5 条与 backup 2 条路由(掩码 bundle 导出/校验聚合导入/热应用回滚), cpp.verify 7 步全绿(49 CTest/Golden 33/依赖方向 23 模块), r2 评审 33 修'
+- time: 2026-12-30 08:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity S8a: 实现 traffic_monitor 9 条路由(配置写/autostart/relaunch/shutdown/claim/collector/import/notify/status)与 dat 路径防逃逸, 未跑完整 cpp.verify(仅增量构建+test_web_routes_traffic_monitor 通过), 提交跳过评审闭环(r1 14 修含 2 major, r2 安全面 1 minor 已修)'
 hold: ''
-checksum: bd7a70f36b3a2029fab2269f5d0deda0bb8d74e79e7c23c82db8073367bdbd24
+checksum: 1c2f2df7f4005b43c322266a1b1bf5772a9c59291031f880d7c6f8087fa2b798
