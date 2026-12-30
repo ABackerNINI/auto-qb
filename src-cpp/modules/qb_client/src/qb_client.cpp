@@ -242,7 +242,11 @@ contracts::Torrent parse_torrent(std::string id, od::object obj, bool build_pres
         "priority", "num_seeds", "num_complete", "connections_count", "connections_limit",
         "pieces_have", "pieces_num", "piece_size", "trackers_count", "auto_tmm", "seq_dl",
         "super_seeding", "force_start", "private", "has_metadata", "has_tracker_error",
-        "has_tracker_warning"};
+        "has_tracker_warning", "upspeed", "num_leechs", "num_incomplete", "last_activity",
+        "time_active", "seen_complete", "download_path", "creation_date", "f_l_piece_prio",
+        "max_ratio", "max_seeding_time", "max_inactive_seeding_time", "reannounce",
+        "reannounce_in", "has_other_announce_error", "popularity", "downloaded_session",
+        "uploaded_session"};
     for (const char* key : kPresentKeys) {
         od::value probe;
         if (lookup_field(obj, key, probe) && build_present_fields) {
@@ -297,6 +301,25 @@ contracts::Torrent parse_torrent(std::string id, od::object obj, bool build_pres
     torrent.has_metadata = obj_bool(obj, "has_metadata");
     torrent.has_tracker_error = obj_bool(obj, "has_tracker_error");
     torrent.has_tracker_warning = obj_bool(obj, "has_tracker_warning");
+    // issue 1038 P1: qB sync 增量字段（口径与既有字段一致：缺键/错类型回落 DTO 默认值）。
+    torrent.upload_speed = std::max<std::int64_t>(0, obj_i64(obj, "upspeed"));
+    torrent.num_leechs = static_cast<int>(obj_i64(obj, "num_leechs"));
+    torrent.num_incomplete = static_cast<int>(obj_i64(obj, "num_incomplete"));
+    torrent.last_activity = obj_i64(obj, "last_activity", -1);
+    torrent.time_active = obj_i64(obj, "time_active");
+    torrent.seen_complete = obj_i64(obj, "seen_complete", -1);
+    torrent.download_path = obj_str(obj, "download_path");
+    torrent.creation_date = obj_i64(obj, "creation_date", -1);
+    torrent.f_l_piece_prio = obj_bool(obj, "f_l_piece_prio");
+    torrent.max_ratio = obj_double(obj, "max_ratio", -1.0);
+    torrent.max_seeding_time = obj_i64(obj, "max_seeding_time", -1);
+    torrent.max_inactive_seeding_time = obj_i64(obj, "max_inactive_seeding_time", -1);
+    torrent.reannounce = obj_i64(obj, "reannounce");
+    torrent.reannounce_in = obj_i64(obj, "reannounce_in");
+    torrent.has_other_announce_error = obj_bool(obj, "has_other_announce_error");
+    torrent.popularity = obj_double(obj, "popularity");
+    torrent.downloaded_session = obj_i64(obj, "downloaded_session");
+    torrent.uploaded_session = obj_i64(obj, "uploaded_session");
     return torrent;
 }
 

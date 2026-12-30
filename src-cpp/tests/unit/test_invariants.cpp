@@ -28,6 +28,7 @@ namespace {
 using auto_qb::contracts::ConfigView;
 using auto_qb::contracts::RuntimeConfigView;
 using auto_qb::contracts::SyncResult;
+using auto_qb::contracts::Torrent;
 using auto_qb::contracts::TrafficSnapshotView;
 using auto_qb::speed_policy::SpeedCurvePointView;
 using auto_qb::speed_policy::SpeedPeriodCurveView;
@@ -328,7 +329,18 @@ bool same_record(const auto_qb::contracts::Torrent& a, const auto_qb::contracts:
            a.trackers_count == b.trackers_count && a.auto_tmm == b.auto_tmm && a.seq_dl == b.seq_dl &&
            a.super_seeding == b.super_seeding && a.force_start == b.force_start && a.is_private == b.is_private &&
            a.has_metadata == b.has_metadata && a.has_tracker_error == b.has_tracker_error &&
-           a.has_tracker_warning == b.has_tracker_warning && a.present_fields == b.present_fields;
+           a.has_tracker_warning == b.has_tracker_warning &&
+           a.upload_speed == b.upload_speed && a.num_leechs == b.num_leechs &&
+           a.num_incomplete == b.num_incomplete && a.last_activity == b.last_activity &&
+           a.time_active == b.time_active && a.seen_complete == b.seen_complete &&
+           a.download_path == b.download_path && a.creation_date == b.creation_date &&
+           a.f_l_piece_prio == b.f_l_piece_prio && a.max_ratio == b.max_ratio &&
+           a.max_seeding_time == b.max_seeding_time &&
+           a.max_inactive_seeding_time == b.max_inactive_seeding_time &&
+           a.reannounce == b.reannounce && a.reannounce_in == b.reannounce_in &&
+           a.has_other_announce_error == b.has_other_announce_error &&
+           a.popularity == b.popularity && a.downloaded_session == b.downloaded_session &&
+           a.uploaded_session == b.uploaded_session && a.present_fields == b.present_fields;
 }
 
 // Every field carries a non-default sentinel value distinct from its default,
@@ -383,6 +395,24 @@ auto_qb::contracts::Torrent make_sentinel_torrent() {
     t.has_metadata = true;
     t.has_tracker_error = true;
     t.has_tracker_warning = true;
+    t.upload_speed = 107;
+    t.num_leechs = 19;
+    t.num_incomplete = 20;
+    t.last_activity = 201;
+    t.time_active = 202;
+    t.seen_complete = 203;
+    t.download_path = "sentinel-download-path";
+    t.creation_date = 204;
+    t.f_l_piece_prio = true;
+    t.max_ratio = 3.5;
+    t.max_seeding_time = 205;
+    t.max_inactive_seeding_time = 206;
+    t.reannounce = 207;
+    t.reannounce_in = 208;
+    t.has_other_announce_error = true;
+    t.popularity = 4.5;
+    t.downloaded_session = 209;
+    t.uploaded_session = 210;
     t.present_fields = {"name", "state"};
     return t;
 }
@@ -400,7 +430,10 @@ void test_torrent_clone_copies_every_field() {
                  ratio, ratio_limit, seeding_time_limit, availability, priority, num_seeds, num_complete,
                  connections_count, connections_limit, pieces_have, pieces_num, piece_size, trackers_count,
                  auto_tmm, seq_dl, super_seeding, force_start, is_private, has_metadata, has_tracker_error,
-                 has_tracker_warning, present_fields] = original;
+                 has_tracker_warning, upload_speed, num_leechs, num_incomplete, last_activity, time_active,
+                 seen_complete, download_path, creation_date, f_l_piece_prio, max_ratio, max_seeding_time,
+                 max_inactive_seeding_time, reannounce, reannounce_in, has_other_announce_error, popularity,
+                 downloaded_session, uploaded_session, present_fields] = original;
     CHECK(id != fallback.id);
     CHECK(name != fallback.name);
     CHECK(hash_v1 != fallback.hash_v1);
@@ -449,6 +482,24 @@ void test_torrent_clone_copies_every_field() {
     CHECK(has_metadata != fallback.has_metadata);
     CHECK(has_tracker_error != fallback.has_tracker_error);
     CHECK(has_tracker_warning != fallback.has_tracker_warning);
+    CHECK(upload_speed != fallback.upload_speed);
+    CHECK(num_leechs != fallback.num_leechs);
+    CHECK(num_incomplete != fallback.num_incomplete);
+    CHECK(last_activity != fallback.last_activity);
+    CHECK(time_active != fallback.time_active);
+    CHECK(seen_complete != fallback.seen_complete);
+    CHECK(download_path != fallback.download_path);
+    CHECK(creation_date != fallback.creation_date);
+    CHECK(f_l_piece_prio != fallback.f_l_piece_prio);
+    CHECK(max_ratio != fallback.max_ratio);
+    CHECK(max_seeding_time != fallback.max_seeding_time);
+    CHECK(max_inactive_seeding_time != fallback.max_inactive_seeding_time);
+    CHECK(reannounce != fallback.reannounce);
+    CHECK(reannounce_in != fallback.reannounce_in);
+    CHECK(has_other_announce_error != fallback.has_other_announce_error);
+    CHECK(popularity != fallback.popularity);
+    CHECK(downloaded_session != fallback.downloaded_session);
+    CHECK(uploaded_session != fallback.uploaded_session);
     CHECK(present_fields != fallback.present_fields);
 
     Torrent copy = original.clone();
@@ -812,6 +863,71 @@ void test_store_ingest_clears_present_fields_and_keeps_merge() {
     CHECK_EQ(before_replace->find("h1")->size, std::int64_t{1024});
 }
 
+// issue 1038 P1: 新增 qB sync 字段走增量合并；patch 未携带的字段保留基线。
+void test_store_merges_new_sync_fields() {
+    using auto_qb::contracts::SyncResult;
+    auto_qb::torrent_store::TorrentStore store;
+
+    SyncResult full;
+    full.full_update = true;
+    full.torrents["h1"] = make_store_torrent("h1", "base-name");
+    store.apply_sync(full);
+    CHECK(store.find("h1") != nullptr);
+
+    SyncResult partial;
+    partial.full_update = false;
+    Torrent patch;
+    patch.id = "h1";
+    patch.upload_speed = 4321;
+    patch.num_leechs = 11;
+    patch.num_incomplete = 12;
+    patch.last_activity = 1700000101;
+    patch.time_active = 3601;
+    patch.seen_complete = 1700000102;
+    patch.download_path = "/data/dl";
+    patch.creation_date = 1700000001;
+    patch.f_l_piece_prio = true;
+    patch.max_ratio = 1.5;
+    patch.max_seeding_time = 120;
+    patch.max_inactive_seeding_time = 60;
+    patch.reannounce = 5;
+    patch.reannounce_in = 180;
+    patch.has_other_announce_error = true;
+    patch.popularity = 2.5;
+    patch.downloaded_session = 900;
+    patch.uploaded_session = 800;
+    patch.present_fields = {"upspeed", "num_leechs", "num_incomplete", "last_activity",
+                            "time_active", "seen_complete", "download_path", "creation_date",
+                            "f_l_piece_prio", "max_ratio", "max_seeding_time",
+                            "max_inactive_seeding_time", "reannounce", "reannounce_in",
+                            "has_other_announce_error", "popularity", "downloaded_session",
+                            "uploaded_session"};
+    partial.torrents["h1"] = std::move(patch);
+    store.apply_sync(partial);
+
+    const auto merged = store.find("h1");
+    CHECK(merged != nullptr);
+    CHECK(merged->present_fields.empty());
+    CHECK_EQ(merged->upload_speed, std::int64_t{4321});
+    CHECK_EQ(merged->num_leechs, 11);
+    CHECK_EQ(merged->num_incomplete, 12);
+    CHECK_EQ(merged->last_activity, std::int64_t{1700000101});
+    CHECK_EQ(merged->time_active, std::int64_t{3601});
+    CHECK_EQ(merged->seen_complete, std::int64_t{1700000102});
+    CHECK_EQ(merged->download_path, std::string("/data/dl"));
+    CHECK_EQ(merged->creation_date, std::int64_t{1700000001});
+    CHECK(merged->f_l_piece_prio);
+    CHECK_EQ(merged->max_ratio, 1.5);
+    CHECK_EQ(merged->max_seeding_time, std::int64_t{120});
+    CHECK_EQ(merged->max_inactive_seeding_time, std::int64_t{60});
+    CHECK_EQ(merged->reannounce, std::int64_t{5});
+    CHECK_EQ(merged->reannounce_in, std::int64_t{180});
+    CHECK(merged->has_other_announce_error);
+    CHECK_EQ(merged->popularity, 2.5);
+    CHECK_EQ(merged->downloaded_session, std::int64_t{900});
+    CHECK_EQ(merged->uploaded_session, std::int64_t{800});
+}
+
 void test_store_snapshot_cross_thread_read_during_write() {
     using auto_qb::contracts::SyncResult;
     auto_qb::torrent_store::TorrentStore store;
@@ -958,6 +1074,7 @@ int main() {
     test_store_snapshot_copy_on_write_invariants();
     test_store_apply_remove_categories_clears_records_and_paths();
     test_store_ingest_clears_present_fields_and_keeps_merge();
+    test_store_merges_new_sync_fields();
     test_store_snapshot_cross_thread_read_during_write();
     return auto_qb::test::finish("invariants");
 }

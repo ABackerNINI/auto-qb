@@ -310,7 +310,10 @@ WebJson build_state_status(const WebJson& snapshot,
     }
 
     if (!status.contains("connected")) status["connected"] = false;
-    if (!status.contains("paused")) status["paused"] = false;
+    // issue 1038 P1: paused 形状对齐 Python bool；缺省或非布尔（旧计数/字符串残留）一律落 false。
+    if (!status.contains("paused") || !status.at("paused").is_boolean()) {
+        status["paused"] = false;
+    }
     if (!status.contains("version") || !status.at("version").is_string()) {
         status["version"] = application_version;
     }

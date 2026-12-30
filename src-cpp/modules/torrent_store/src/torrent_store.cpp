@@ -59,6 +59,27 @@ void merge_torrent(contracts::Torrent& target, const contracts::Torrent& patch) 
     if (has(patch, "has_metadata")) target.has_metadata = patch.has_metadata;
     if (has(patch, "has_tracker_error")) target.has_tracker_error = patch.has_tracker_error;
     if (has(patch, "has_tracker_warning")) target.has_tracker_warning = patch.has_tracker_warning;
+    // issue 1038 P1: 增量合并的 qB sync 字段，键名与 qb_client::parse_torrent 的 present_fields 一致。
+    if (has(patch, "upspeed")) target.upload_speed = patch.upload_speed;
+    if (has(patch, "num_leechs")) target.num_leechs = patch.num_leechs;
+    if (has(patch, "num_incomplete")) target.num_incomplete = patch.num_incomplete;
+    if (has(patch, "last_activity")) target.last_activity = patch.last_activity;
+    if (has(patch, "time_active")) target.time_active = patch.time_active;
+    if (has(patch, "seen_complete")) target.seen_complete = patch.seen_complete;
+    if (has(patch, "download_path")) target.download_path = patch.download_path;
+    if (has(patch, "creation_date")) target.creation_date = patch.creation_date;
+    if (has(patch, "f_l_piece_prio")) target.f_l_piece_prio = patch.f_l_piece_prio;
+    if (has(patch, "max_ratio")) target.max_ratio = patch.max_ratio;
+    if (has(patch, "max_seeding_time")) target.max_seeding_time = patch.max_seeding_time;
+    if (has(patch, "max_inactive_seeding_time"))
+        target.max_inactive_seeding_time = patch.max_inactive_seeding_time;
+    if (has(patch, "reannounce")) target.reannounce = patch.reannounce;
+    if (has(patch, "reannounce_in")) target.reannounce_in = patch.reannounce_in;
+    if (has(patch, "has_other_announce_error"))
+        target.has_other_announce_error = patch.has_other_announce_error;
+    if (has(patch, "popularity")) target.popularity = patch.popularity;
+    if (has(patch, "downloaded_session")) target.downloaded_session = patch.downloaded_session;
+    if (has(patch, "uploaded_session")) target.uploaded_session = patch.uploaded_session;
 }
 
 using RowVec = std::vector<contracts::TorrentRef>;

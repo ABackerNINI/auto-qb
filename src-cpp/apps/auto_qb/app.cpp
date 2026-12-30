@@ -728,7 +728,6 @@ private:
         if (!groups.is_array()) groups = contracts::WebJson::array();
 
         contracts::WebJson torrents = contracts::WebJson::array();
-        long long paused_count = 0;
         if (include_torrent_rows) {
             torrents =
                 records ? snapshot_torrents(*records)
@@ -736,33 +735,36 @@ private:
                                           : contracts::WebJson::array());
             if (!torrents.is_array()) torrents = contracts::WebJson::array();
         }
+
+        // issue 1038 P1: totals 为全量种子下载/上传速度合计（对齐 Python speed_totals 口径）。
+        // typed records 路径直接求和；DOM 兜底路径对 torrents 数组的 dlspeed/upspeed 字段
+        // 求和，缺字段或非数值取 0。
+        std::int64_t total_dlspeed = 0;
+        std::int64_t total_upspeed = 0;
         if (records) {
             for (const contracts::Torrent& torrent : *records) {
-                std::string state = torrent.state;
-                std::transform(state.begin(), state.end(), state.begin(),
-                              [](unsigned char ch) {
-                                  return static_cast<char>(std::tolower(ch));
-                              });
-                if (state.find("pause") != std::string::npos) ++paused_count;
+                total_dlspeed += torrent.download_speed;
+                total_upspeed += torrent.upload_speed;
             }
         } else {
+            auto fallback_speed = [](const contracts::WebJson& torrent,
+                                     const char* key) -> std::int64_t {
+                const auto it = torrent.find(key);
+                if (it == torrent.end() || !it->is_number()) return 0;
+                if (it->is_number_integer()) return it->get<std::int64_t>();
+                return static_cast<std::int64_t>(it->get<double>());
+            };
             for (const contracts::WebJson& torrent : torrents) {
                 if (!torrent.is_object()) continue;
-                const auto state_it = torrent.find("state");
-                if (state_it != torrent.end() && state_it->is_string()) {
-                    std::string state = state_it->get<std::string>();
-                    std::transform(state.begin(), state.end(), state.begin(),
-                                  [](unsigned char ch) {
-                                      return static_cast<char>(std::tolower(ch));
-                                  });
-                    if (state.find("pause") != std::string::npos) ++paused_count;
-                }
+                total_dlspeed += fallback_speed(torrent, "dlspeed");
+                total_upspeed += fallback_speed(torrent, "upspeed");
             }
         }
 
         contracts::WebJson status;
         status["connected"] = true;
-        status["paused"] = paused_count;
+        // C++ 侧无全局暂停开关：paused 形状对齐 Python bool，语义恒 false。
+        status["paused"] = false;
         status["torrents"] = static_cast<int>(torrent_count);
         status["groups"] = static_cast<int>(groups.size());
         status["version"] = kVersion;
@@ -784,7 +786,10 @@ private:
             deps_.speed_mode ? deps_.speed_mode() : nullptr;
         response["server"] =
             deps_.server_state ? deps_.server_state() : nullptr;
-        response["totals"] = contracts::WebJson::object();
+        contracts::WebJson totals;
+        totals["dlspeed"] = total_dlspeed;
+        totals["upspeed"] = total_upspeed;
+        response["totals"] = std::move(totals);
         response["rid"] = static_cast<long long>(search_rev);
         response["state_version"] =
             static_cast<long long>(search_rev);

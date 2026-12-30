@@ -309,7 +309,11 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
              std::string("/data/movies/alpha"));
     CHECK(json_array_contains(state["torrents"][0]["tags"], "movies"));
     CHECK(json_array_contains(state["torrents"][0]["tags"], "site-x"));
-    CHECK_EQ(state["status"]["paused"], 1LL);
+    // issue 1038 P1: status.paused 恒为布尔 false；totals 为全量速度合计（本样本速度为 0）。
+    CHECK(state["status"]["paused"].is_boolean());
+    CHECK_EQ(state["status"]["paused"].get<bool>(), false);
+    CHECK_EQ(state["totals"]["dlspeed"], 0LL);
+    CHECK_EQ(state["totals"]["upspeed"], 0LL);
 
     const WebJson tree = model->config_tree();
     const WebJson& config_tree = tree.at("config");
@@ -2185,7 +2189,7 @@ Torrent userinfo_seed(const std::string& id, const std::string& category,
     t.comment = userinfo_url(id, "comment");
     t.created_by = userinfo_url(id, "created_by");
     // Every state is a userinfo URL as well; the even seeds keep the word
-    // pausedUP inside theirs, so status.paused still counts them.
+    // pausedUP inside theirs, but status.paused is now a恒 false 布尔，不再按状态文本计数。
     t.state = userinfo_url(id, (index % 2 == 0) ? "pausedUP" : "state");
     t.tracker = userinfo_url(id, "tracker") + "&passkey=abc";
     t.size = 1024LL * 1024 * 1024 + index;
@@ -2413,24 +2417,27 @@ WebJson reference_groups(TorrentStore& store) {
 WebJson reference_head(std::int64_t rid, TorrentStore& store,
                        const WebJson& speed) {
     const auto records = store.snapshot();
-    long long paused = 0;
+    // issue 1038 P1: totals 为全量速度合计；paused 恒为布尔 false（C++ 无全局暂停开关）。
+    std::int64_t total_dl = 0;
+    std::int64_t total_up = 0;
     for (const auto& t : *records) {
-        std::string state = t.state;
-        std::transform(state.begin(), state.end(), state.begin(),
-                       [](unsigned char c) { return std::tolower(c); });
-        if (state.find("pause") != std::string::npos) ++paused;
+        total_dl += t.download_speed;
+        total_up += t.upload_speed;
     }
+    WebJson totals;
+    totals["dlspeed"] = total_dl;
+    totals["upspeed"] = total_up;
 
     WebJson status;
     status["connected"] = true;
-    status["paused"] = paused;
+    status["paused"] = false;
     status["torrents"] = static_cast<int>(records->size());
     status["groups"] = static_cast<int>(reference_groups(store).size());
     status["version"] = auto_qb::kVersion;
     status["traffic"] = WebJson::object();
     status["search_rev"] = static_cast<long long>(rid);
     status["server"] = nullptr;
-    status["totals"] = WebJson::object();
+    status["totals"] = totals;
 
     WebJson categories = WebJson::object();
     const auto paths = store.category_paths();
@@ -2449,7 +2456,7 @@ WebJson reference_head(std::int64_t rid, TorrentStore& store,
     head["tags"] = std::move(tags);
     head["speed"] = speed;
     head["server"] = nullptr;
-    head["totals"] = WebJson::object();
+    head["totals"] = std::move(totals);
     head["rid"] = static_cast<long long>(rid);
     head["state_version"] = static_cast<long long>(rid);
     return head;
@@ -3509,6 +3516,94 @@ void test_webui_data_gaps_server_state_alt_and_hr_tags() {
     web.stop();
 }
 
+// issue 1038 P1: status.paused 恒为布尔 false；totals 为全量 dlspeed/upspeed 合计。
+// typed records 路径与 DOM 兜底路径分别覆盖；/api/state 与 /api/status 两出口 paused 均为 JSON false。
+void test_status_paused_bool_and_totals_sums() {
+    TorrentStore store;
+    SyncResult full;
+    full.full_update = true;
+    for (int i = 0; i < 2; ++i) {
+        Torrent t;
+        t.id = "speed-" + std::to_string(i);
+        t.name = "Speed " + std::to_string(i);
+        t.download_speed = 1000 + 1000 * i;
+        t.upload_speed = 500 + 200 * i;
+        full.torrents[t.id] = t.clone();
+    }
+    store.apply_sync(full);
+
+    const std::string path = write_temp_config(
+        "status-totals.yml",
+        "config:\n"
+        "  web:\n"
+        "    token: web-token\n");
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.torrent_count = [] { return std::size_t{2}; };
+    deps.groups = [] { return WebJson::array(); };
+    deps.torrents = [] { return WebJson::array(); };
+    deps.search_revision = [] { return std::int64_t{1}; };
+    deps.state_revision = [] { return std::int64_t{1}; };
+    deps.store_snapshot = [&store] { return store.snapshot(); };
+    const auto model = create_app_web_read_model(path, config, std::move(deps));
+
+    WebRuntimeOptions options;
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    CHECK(web.start(false).ok);
+
+    // typed records 路径：dlspeed 1000+2000=3000，upspeed 500+700=1200。
+    const WebJson state = get_json_via_http(web, "/api/state?rid=-1");
+    CHECK(state["status"]["paused"].is_boolean());
+    CHECK_EQ(state["status"]["paused"].get<bool>(), false);
+    CHECK_EQ(state["status"]["totals"]["dlspeed"], 3000LL);
+    CHECK_EQ(state["status"]["totals"]["upspeed"], 1200LL);
+    CHECK_EQ(state["totals"]["dlspeed"], 3000LL);
+    CHECK_EQ(state["totals"]["upspeed"], 1200LL);
+
+    const WebJson status = get_json_via_http(web, "/api/status");
+    CHECK(status["paused"].is_boolean());
+    CHECK_EQ(status["paused"].get<bool>(), false);
+    CHECK_EQ(status["totals"]["dlspeed"], 3000LL);
+    CHECK_EQ(status["totals"]["upspeed"], 1200LL);
+    web.stop();
+
+    // DOM 兜底路径：/api/state 全量视图行携带 dlspeed/upspeed；缺字段取 0。
+    auto_qb::app::AppWebReadModelDeps dom_deps;
+    dom_deps.torrent_count = [] { return std::size_t{2}; };
+    dom_deps.groups = [] { return WebJson::array(); };
+    dom_deps.torrents = [] {
+        WebJson rows = WebJson::array();
+        rows.push_back({{"hash", "a"}, {"dlspeed", 300}, {"upspeed", 100}});
+        rows.push_back({{"hash", "b"}, {"dlspeed", 400}});  // 缺 upspeed -> 0
+        return rows;
+    };
+    dom_deps.search_revision = [] { return std::int64_t{1}; };
+    const auto dom_model = create_app_web_read_model(path, config, std::move(dom_deps));
+    WebuiModule dom_web(config->web, dom_model, nullptr, options,
+                        [](const std::string& host, int port) {
+                            return std::make_unique<HttpServer>(host, port);
+                        });
+    CHECK(dom_web.start(false).ok);
+    const WebJson dom_state = get_json_via_http(dom_web, "/api/state?rid=-1");
+    CHECK(dom_state["status"]["paused"].is_boolean());
+    CHECK_EQ(dom_state["status"]["paused"].get<bool>(), false);
+    CHECK_EQ(dom_state["status"]["totals"]["dlspeed"], 700LL);
+    CHECK_EQ(dom_state["status"]["totals"]["upspeed"], 100LL);
+    // /api/status 是轻量视图（不带行），DOM 兜底取不到行速度，totals 回落 0；paused 仍为 bool false。
+    const WebJson dom_status = get_json_via_http(dom_web, "/api/status");
+    CHECK(dom_status["paused"].is_boolean());
+    CHECK_EQ(dom_status["paused"].get<bool>(), false);
+    dom_web.stop();
+}
+
 // r1-F9: production speed_mode seam (app.cpp apply_live_alt_speed) with live
 // qB reads, nullopt, alt_on=0/1 and exception degradation through HTTP.
 void test_live_alt_speed_injection_and_http() {
@@ -3760,6 +3855,7 @@ int main() {
     test_state_delta_response_shell();
     test_non_state_routes_dom_parity();
     test_webui_data_gaps_server_state_alt_and_hr_tags();
+    test_status_paused_bool_and_totals_sums();
     test_live_alt_speed_injection_and_http();
     test_hr_auto_tag_config_variants();
     test_composition_root_qb_adapters();

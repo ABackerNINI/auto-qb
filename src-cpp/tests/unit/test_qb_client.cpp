@@ -327,6 +327,25 @@ int main() {
                     R"([{"hash":"aaa","seeding_time_limit":456}])",
                     "application/json");
                 break;
+            case 7:
+                res.set_content(
+                    R"([{"hash":"aaa","upspeed":4321,"num_leechs":11,"num_incomplete":12,"last_activity":1700000101,"time_active":3601,"seen_complete":1700000102,"download_path":"/data/dl","creation_date":1700000001,"f_l_piece_prio":true,"max_ratio":1.5,"max_seeding_time":120,"max_inactive_seeding_time":60,"reannounce":5,"reannounce_in":180,"has_other_announce_error":true,"popularity":2.5,"downloaded_session":900,"uploaded_session":800}])",
+                    "application/json");
+                break;
+            case 8:
+                // 新字段全部缺键：应回落 DTO 默认值且不进 present_fields。
+                res.set_content(R"([{"hash":"aaa"}])", "application/json");
+                break;
+            case 9:
+                // 新字段错类型（字符串/布尔/数字反用）：应回落 DTO 默认值。
+                res.set_content(
+                    R"([{"hash":"aaa","upspeed":"fast","num_leechs":true,"last_activity":"x","download_path":123,"f_l_piece_prio":"yes","max_ratio":"x","popularity":false}])",
+                    "application/json");
+                break;
+            case 10:
+                // 增量 patch 只带一个新字段：其余新字段须保留 store 基线。
+                res.set_content(R"([{"hash":"aaa","last_activity":1700000200}])", "application/json");
+                break;
             default:
                 res.set_content("[]", "application/json");
                 break;
@@ -962,6 +981,98 @@ int main() {
     CHECK(merged_limits != nullptr);
     CHECK_EQ(merged_limits->ratio_limit, 2.5);
     CHECK_EQ(merged_limits->seeding_time_limit, static_cast<std::int64_t>(456));
+
+    // issue 1038 P1: qB sync 增量字段解析 + present_fields 键标记。
+    torrents_info_mode = 7;
+    const auto sync_fields = client.torrents_info();
+    CHECK_EQ(sync_fields.size(), static_cast<std::size_t>(1));
+    const auto& parsed_sync = sync_fields.front();
+    CHECK_EQ(parsed_sync.upload_speed, std::int64_t{4321});
+    CHECK_EQ(parsed_sync.num_leechs, 11);
+    CHECK_EQ(parsed_sync.num_incomplete, 12);
+    CHECK_EQ(parsed_sync.last_activity, std::int64_t{1700000101});
+    CHECK_EQ(parsed_sync.time_active, std::int64_t{3601});
+    CHECK_EQ(parsed_sync.seen_complete, std::int64_t{1700000102});
+    CHECK_EQ(parsed_sync.download_path, std::string("/data/dl"));
+    CHECK_EQ(parsed_sync.creation_date, std::int64_t{1700000001});
+    CHECK(parsed_sync.f_l_piece_prio);
+    CHECK_EQ(parsed_sync.max_ratio, 1.5);
+    CHECK_EQ(parsed_sync.max_seeding_time, std::int64_t{120});
+    CHECK_EQ(parsed_sync.max_inactive_seeding_time, std::int64_t{60});
+    CHECK_EQ(parsed_sync.reannounce, std::int64_t{5});
+    CHECK_EQ(parsed_sync.reannounce_in, std::int64_t{180});
+    CHECK(parsed_sync.has_other_announce_error);
+    CHECK_EQ(parsed_sync.popularity, 2.5);
+    CHECK_EQ(parsed_sync.downloaded_session, std::int64_t{900});
+    CHECK_EQ(parsed_sync.uploaded_session, std::int64_t{800});
+    for (const char* key : {"upspeed", "num_leechs", "num_incomplete", "last_activity",
+                            "time_active", "seen_complete", "download_path", "creation_date",
+                            "f_l_piece_prio", "max_ratio", "max_seeding_time",
+                            "max_inactive_seeding_time", "reannounce", "reannounce_in",
+                            "has_other_announce_error", "popularity", "downloaded_session",
+                            "uploaded_session"}) {
+        CHECK(parsed_sync.present_fields.contains(key));
+    }
+    // 缺键/错类型回落 DTO 默认值，且不得进 present_fields。
+    const auto check_new_field_defaults = [](const auto_qb::contracts::Torrent& t) {
+        CHECK_EQ(t.upload_speed, std::int64_t{0});
+        CHECK_EQ(t.num_leechs, 0);
+        CHECK_EQ(t.num_incomplete, 0);
+        CHECK_EQ(t.last_activity, std::int64_t{-1});
+        CHECK_EQ(t.time_active, std::int64_t{0});
+        CHECK_EQ(t.seen_complete, std::int64_t{-1});
+        CHECK_EQ(t.download_path, std::string());
+        CHECK_EQ(t.creation_date, std::int64_t{-1});
+        CHECK(!t.f_l_piece_prio);
+        CHECK_EQ(t.max_ratio, -1.0);
+        CHECK_EQ(t.max_seeding_time, std::int64_t{-1});
+        CHECK_EQ(t.max_inactive_seeding_time, std::int64_t{-1});
+        CHECK_EQ(t.reannounce, std::int64_t{0});
+        CHECK_EQ(t.reannounce_in, std::int64_t{0});
+        CHECK(!t.has_other_announce_error);
+        CHECK_EQ(t.popularity, 0.0);
+        CHECK_EQ(t.downloaded_session, std::int64_t{0});
+        CHECK_EQ(t.uploaded_session, std::int64_t{0});
+    };
+    for (const int mode : {8, 9}) {
+        torrents_info_mode = mode;
+        const auto rows = client.torrents_info();
+        CHECK_EQ(rows.size(), static_cast<std::size_t>(1));
+        check_new_field_defaults(rows.front());
+        for (const char* key : {"upspeed", "num_leechs", "num_incomplete", "last_activity",
+                                "time_active", "seen_complete", "download_path", "creation_date",
+                                "f_l_piece_prio", "max_ratio", "max_seeding_time",
+                                "max_inactive_seeding_time", "reannounce", "reannounce_in",
+                                "has_other_announce_error", "popularity", "downloaded_session",
+                                "uploaded_session"}) {
+            CHECK(!rows.front().present_fields.contains(key));
+        }
+    }
+    // 增量 patch 只带一个新字段：其余新字段保留 store 基线。
+    torrents_info_mode = 7;
+    const auto full_rows = client.torrents_info();
+    {
+        auto_qb::contracts::SyncResult full;
+        full.full_update = true;
+        full.torrents["aaa"] = full_rows.front().clone();
+        store.apply_sync(full);
+    }
+    torrents_info_mode = 10;
+    const auto patch_rows = client.torrents_info();
+    {
+        auto_qb::contracts::SyncResult patch;
+        patch.full_update = false;
+        patch.torrents["aaa"] = patch_rows.front().clone();
+        store.apply_sync(patch);
+    }
+    const auto merged_new_fields = store.snapshot()->at("aaa");
+    CHECK(merged_new_fields != nullptr);
+    CHECK_EQ(merged_new_fields->last_activity, std::int64_t{1700000200});
+    CHECK_EQ(merged_new_fields->upload_speed, std::int64_t{4321});
+    CHECK_EQ(merged_new_fields->num_leechs, 11);
+    CHECK_EQ(merged_new_fields->download_path, std::string("/data/dl"));
+    CHECK_EQ(merged_new_fields->max_ratio, 1.5);
+    CHECK(merged_new_fields->f_l_piece_prio);
     torrents_info_mode = 0;
 
     // Network failure (connection refused) must throw.

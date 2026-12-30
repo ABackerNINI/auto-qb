@@ -10,6 +10,11 @@ steps:
   state: open
   evidence: ''
   updated: 2026-12-30 10:38
-events: []
+events:
+- time: 2026-12-30 11:53
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: P1 实施+评审闭环：contracts::Torrent 扩 18 个 qB sync 字段（last_activity 默认 -1）、qb_client 解析与 present_fields、torrent_store 增量合并；/api/status 与 /api/state paused 固定布尔 false、totals 全量速度求和；补 r2 复评发现的暂停归一与缺键/错类型/部分增量测试，重采 webui 快照夹具，cpp.test 51/51 与 cpp.verify 通过
 hold: ''
-checksum: 20a781c34c918609961183e6df73f8cd92cff7dbc666c024a94310d27ecd7f0e
+checksum: f6fa166a042151c235d7ba0ff312f62d644831ef2120dca96dc9403151299e89

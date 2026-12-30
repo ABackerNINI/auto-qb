@@ -182,14 +182,14 @@ def build_scenarios() -> list[dict]:
             "torrents": {},
             "categories": {},
             "tags": [],
-            "expect": {"torrents": 0, "groups": 0, "paused": 0},
+            "expect": {"torrents": 0, "groups": 0, "paused": False},
         },
         {
             "name": "mixed",
             "torrents": mixed_torrents,
             "categories": mixed_categories,
             "tags": mixed_tags,
-            "expect": {"torrents": 6, "groups": 2, "paused": 3},
+            "expect": {"torrents": 6, "groups": 2, "paused": False},
             "delta": {
                 "rid": 2,
                 "full_update": False,

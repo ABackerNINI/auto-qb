@@ -4504,6 +4504,37 @@ void test_command_queue_cancel_race_and_bounded_receipts() {
     CHECK_EQ(queue.result_for(fresh).status, std::string("queued"));
 }
 
+// issue 1038 P1 r1-F3: build_state_status 必须把非布尔的 paused 残留（旧计数/字符串）
+// 归一成布尔 false，缺键也落布尔 false；正常布尔 true 原样保留。
+void test_state_status_paused_normalization() {
+    const auto snapshot_with_paused = [](auto value, bool present) {
+        WebJson status = WebJson::object();
+        status["connected"] = true;
+        status["torrents"] = 1;
+        status["groups"] = 0;
+        status["version"] = "0.2.0";
+        status["traffic"] = WebJson::object();
+        if (present) status["paused"] = std::move(value);
+        WebJson snap = WebJson::object();
+        snap["status"] = std::move(status);
+        return snap;
+    };
+    for (const WebJson& residual : {WebJson(3), WebJson("true"), WebJson(nullptr)}) {
+        const WebJson out = auto_qb::webui::build_state_status(
+            snapshot_with_paused(residual, true), kWriterVersion);
+        CHECK(out.at("paused").is_boolean());
+        CHECK_EQ(out.at("paused").get<bool>(), false);
+    }
+    const WebJson absent = auto_qb::webui::build_state_status(
+        snapshot_with_paused(WebJson(), false), kWriterVersion);
+    CHECK(absent.at("paused").is_boolean());
+    CHECK_EQ(absent.at("paused").get<bool>(), false);
+    const WebJson kept = auto_qb::webui::build_state_status(
+        snapshot_with_paused(WebJson(true), true), kWriterVersion);
+    CHECK(kept.at("paused").is_boolean());
+    CHECK_EQ(kept.at("paused").get<bool>(), true);
+}
+
 }  // namespace
 
 int main() {
@@ -4530,5 +4561,6 @@ int main() {
     test_parse_int64_sign_and_bounds();
     test_python_route_manifest_coverage();
     test_command_queue_cancel_race_and_bounded_receipts();
+    test_state_status_paused_normalization();
     return auto_qb::test::finish("webui");
 }

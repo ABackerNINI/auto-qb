@@ -66,6 +66,26 @@ struct Torrent {
     bool has_metadata = false;
     bool has_tracker_error = false;
     bool has_tracker_warning = false;
+    // issue 1038 P1: qB sync 增量字段（数据底座；视图行对齐在 P2）。默认值沿用既有
+    // 字段口径：计数/速度类 0，未知时间/限额类 -1，字符串空，布尔 false。
+    std::int64_t upload_speed = 0;  // qB "upspeed"
+    int num_leechs = 0;
+    int num_incomplete = 0;
+    std::int64_t last_activity = -1;  // -1 = 从未传输哨兵（对齐 Python TorrentRecord）
+    std::int64_t time_active = 0;
+    std::int64_t seen_complete = -1;
+    std::string download_path;
+    std::int64_t creation_date = -1;
+    bool f_l_piece_prio = false;
+    double max_ratio = -1.0;
+    std::int64_t max_seeding_time = -1;
+    std::int64_t max_inactive_seeding_time = -1;
+    std::int64_t reannounce = 0;
+    std::int64_t reannounce_in = 0;
+    bool has_other_announce_error = false;
+    double popularity = 0.0;
+    std::int64_t downloaded_session = 0;
+    std::int64_t uploaded_session = 0;
     // qB sync incremental payloads are partial objects. Non-empty means only these
     // JSON field keys were present and should be merged into an existing record.
     // Empty preserves the historical "complete record" convention used by fakes.

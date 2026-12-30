@@ -9,61 +9,61 @@
       "status": 200,
       "etag": null,
       "file": "empty/status.body",
-      "sha256": "d7a42181c2cadd39e1c2bcd1129d587c10c3b12f1901f9109b668f4d21dada60"
+      "sha256": "7bbdf0c447b913c38607490cc87f8fd7fd6066cdf9da9211d15d3f84f6708668"
     },
     {
       "scenario": "empty",
       "slug": "state_all",
       "path": "/api/state?rid=0",
       "status": 200,
-      "etag": "W/\"bff472cafef8be5d\"",
+      "etag": "W/\"b42f2548933c9462\"",
       "file": "empty/state_all.body",
-      "sha256": "25059507d35f10801ab49b2d79f6dd13b2a187fea354a9baa2f9451e23d62d43"
+      "sha256": "74a21fb362707c34dab4282effd47205d45c60c369b8ada4f3d0ca6e29ceab97"
     },
     {
       "scenario": "empty",
       "slug": "state_delta",
       "path": "/api/state?rid=1&view=torrent",
       "status": 200,
-      "etag": "W/\"e9a26d97309227de\"",
+      "etag": "W/\"00f09bdd1903b64b\"",
       "file": "empty/state_delta.body",
-      "sha256": "89d4da6390ee27efebd09a428cb091c74adfdee3213c7f7eb7f90caa2545c92d"
+      "sha256": "5342284725abd90b2604c8ed8386599972675b1969719e68d69385d5bd414a1d"
     },
     {
       "scenario": "empty",
       "slug": "state_view_group",
       "path": "/api/state?rid=0&view=group",
       "status": 200,
-      "etag": "W/\"ff1b77aa9b85ac58\"",
+      "etag": "W/\"8fc4d53e67ff68af\"",
       "file": "empty/state_view_group.body",
-      "sha256": "fd9258bade1aed4262eb756cc581c8cc5368b3a71f0e31e9c276c75cdc255bbf"
+      "sha256": "0103b62afe9818c69cc7f51aa69dd1364ed150d0e52c590e9e4c34464374d63b"
     },
     {
       "scenario": "empty",
       "slug": "state_view_torrent",
       "path": "/api/state?rid=0&view=torrent",
       "status": 200,
-      "etag": "W/\"380666316d149974\"",
+      "etag": "W/\"41a1f1906b7ba9f7\"",
       "file": "empty/state_view_torrent.body",
-      "sha256": "8527dc35dc5e05a07ba94495d9a1476c1c6836aa94e122e564b8d98ad5536a2c"
+      "sha256": "8fde881d2eeac0492eb48135c49c0889ae09fc038b6efaa68f9939fd63854e41"
     },
     {
       "scenario": "empty",
       "slug": "state_view_show",
       "path": "/api/state?rid=0&view=show",
       "status": 200,
-      "etag": "W/\"54c49d2b36b271e3\"",
+      "etag": "W/\"eb2d287e22bb84dc\"",
       "file": "empty/state_view_show.body",
-      "sha256": "c3399ee1e88ad79e39ec99a7379a20148536994573d6e588f14269ea4262a781"
+      "sha256": "6cf1390ae4eb045903df89886678762491b3b7e8f965e76151ba78bf3bdcc94f"
     },
     {
       "scenario": "empty",
       "slug": "state_unchanged",
       "path": "/api/state?rid=1",
       "status": 200,
-      "etag": "W/\"e9a26d97309227de\"",
+      "etag": "W/\"00f09bdd1903b64b\"",
       "file": "empty/state_unchanged.body",
-      "sha256": "89d4da6390ee27efebd09a428cb091c74adfdee3213c7f7eb7f90caa2545c92d"
+      "sha256": "5342284725abd90b2604c8ed8386599972675b1969719e68d69385d5bd414a1d"
     },
     {
       "scenario": "empty",
@@ -162,61 +162,61 @@
       "status": 200,
       "etag": null,
       "file": "mixed/status.body",
-      "sha256": "5d06c428ee47c0efc2cc2851b405b5aca3ae155a9d18ad4e9b439b455833dd6c"
+      "sha256": "bd64b4807a4caeb8841c4d799a1c4d1a452c0c32dab9400f8cfc947d851bc28e"
     },
     {
       "scenario": "mixed",
       "slug": "state_all",
       "path": "/api/state?rid=0",
       "status": 200,
-      "etag": "W/\"21065cfd95a65b07\"",
+      "etag": "W/\"75bf029d4b72b1f1\"",
       "file": "mixed/state_all.body",
-      "sha256": "634df6a6a5fde01332d43636f41a453f17bf074b0a87f346a5dae4e40e0d7329"
+      "sha256": "381fa8e32537e504bdeef63dab5a9a37e09bb19bcdccd13c6c1f2aab21cf39bb"
     },
     {
       "scenario": "mixed",
       "slug": "state_delta",
       "path": "/api/state?rid=1&view=torrent",
       "status": 200,
-      "etag": "W/\"fb5191a85769d7b5\"",
+      "etag": "W/\"0dbc2a015070c6a7\"",
       "file": "mixed/state_delta.body",
-      "sha256": "5808043156185d31306a9e2245ee974ed4b1a9a027d1829e20d64da32aadced2"
+      "sha256": "01a7460e77e632d6579dc04cf23142d4f46b86163afe4e2468b157c5ec730772"
     },
     {
       "scenario": "mixed",
       "slug": "state_view_group",
       "path": "/api/state?rid=0&view=group",
       "status": 200,
-      "etag": "W/\"c433c87fed2b7f9c\"",
+      "etag": "W/\"b326befc9f565356\"",
       "file": "mixed/state_view_group.body",
-      "sha256": "7284bdb3351f632eed657edab04752ad81dfc950c4169178c8e99062d794dff0"
+      "sha256": "1b76e6bcf034d4c47d586e4cd74f115f62205553e39eab934b2cd8aefca98a16"
     },
     {
       "scenario": "mixed",
       "slug": "state_view_torrent",
       "path": "/api/state?rid=0&view=torrent",
       "status": 200,
-      "etag": "W/\"0b6c75908f2cc31e\"",
+      "etag": "W/\"c95f5c2676707270\"",
       "file": "mixed/state_view_torrent.body",
-      "sha256": "e249fae0a0a1b40e415083966d628dae8f9cfa7d40a6f877d88e2f29e54825df"
+      "sha256": "9bb4b6efe9797566b3bb4bc62e7a894a3d2cf407d9a0b0c266d4b5fc8110700e"
     },
     {
       "scenario": "mixed",
       "slug": "state_view_show",
       "path": "/api/state?rid=0&view=show",
       "status": 200,
-      "etag": "W/\"4ffcf7fe33a43d7f\"",
+      "etag": "W/\"cdb5bc045f6067a1\"",
       "file": "mixed/state_view_show.body",
-      "sha256": "4f4ccff458a8eed17871a308e66d582b7fa52d4cebad005e196e3b671faffc2f"
+      "sha256": "bfdde42d15047efd4607793acac4f5b8d03efc5d7c2a1a10e9c36534870ee807"
     },
     {
       "scenario": "mixed",
       "slug": "state_unchanged",
       "path": "/api/state?rid=2",
       "status": 200,
-      "etag": "W/\"3713ecbd21b2f16d\"",
+      "etag": "W/\"5530069390888a8b\"",
       "file": "mixed/state_unchanged.body",
-      "sha256": "2024d06f4d9b538ff71b39da01438e18110aa696fd840a1a7a895f03d7654169"
+      "sha256": "1192b33a9c73dfa68d9bd24c6014d93f2afbf7216f4b78ba6057ef2835f69a84"
     },
     {
       "scenario": "mixed",
