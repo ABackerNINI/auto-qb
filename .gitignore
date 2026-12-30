@@ -33,6 +33,10 @@ tools/global-traffic-monitor/tool-id
 # 测试跳检备份残留(state_file 配在仓库根时的兜底)
 skip-check-backup/
 
+# pytest 运行缓存(沙箱/容器进程写入时 ACL 可能丢继承, git 进目录会报 Permission denied;
+# 根忽略让 git 直接跳过, 不再 descend)
+.pytest_cache/
+
 # pytest-cov覆盖率文件
 .coverage
 .coverage.*

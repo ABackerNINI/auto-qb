@@ -1,0 +1,15 @@
+key: dev-gitignore-pytest-cache
+topic: dev-gitignore-pytest-cache
+plan: ''
+issues: []
+status: Open
+steps_provisional: false
+steps: []
+events:
+- time: 2026-12-31 05:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 删 ACL 损坏的仓库根 .pytest_cache/，并在根 .gitignore 补 .pytest_cache/ 忽略条目防复发；评审 r1 零发现，随本批入库
+hold: ''
+checksum: 67bf16f2f6f510d6aabbbd756b4002c93de464b2f7f417b50528643f3366df3e
