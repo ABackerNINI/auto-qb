@@ -586,6 +586,72 @@ def test_capture_dev_env_normalizes_mixed_case_path(tmp_path, monkeypatch):
     assert dev_env["VSCMD_ARG_TGT_ARCH"] == "x64"
 
 
+def test_normalize_windows_path_keeps_order_dedupes_and_adds_system_dirs():
+    sys_root = r"C:\Windows"
+    raw = (r"C:\Program Files\Git\cmd;C:\Users\me\.local\bin;"
+           r"C:\WINDOWS\System32;;C:\Program Files\Git\cmd")
+    entries = doctor._normalize_windows_path(raw, sys_root).split(";")
+    # The mixed-case System32 variant already satisfies the System32 requirement
+    # (Windows lookup is case-insensitive); only Wbem and the system root are
+    # prepended, originals keep their order and verbatim spelling.
+    assert entries == [
+        r"C:\Windows\System32\Wbem",
+        sys_root,
+        r"C:\Program Files\Git\cmd",
+        r"C:\Users\me\.local\bin",
+        r"C:\WINDOWS\System32",
+    ]
+    # An empty PATH yields only the system dirs, in canonical order.
+    assert doctor._normalize_windows_path(";;", sys_root).split(";") == [
+        r"C:\Windows\System32", r"C:\Windows\System32\Wbem", sys_root,
+    ]
+
+
+def test_capture_dev_env_passes_normalized_env_without_mutating_global(tmp_path, monkeypatch):
+    vs = tmp_path / "VS"
+    (vs / "Common7" / "Tools").mkdir(parents=True)
+    (vs / "Common7" / "Tools" / "VsDevCmd.bat").touch()
+    original_path = r"C:\Program Files\Git\cmd;C:\Users\me\.local\bin"
+    monkeypatch.setenv("PATH", original_path)
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(
+        doctor, "run_text",
+        lambda *a, **kw: seen.update(kw) or (0, "PATH=x\r\n"))
+    dev_env = doctor.capture_dev_env(vs)
+    assert dev_env["PATH"] == "x"
+    if os.name == "nt":
+        child_env = seen["env"]
+        assert isinstance(child_env, dict)
+        sys_root = next((v for k, v in os.environ.items()
+                         if k.upper() == "SYSTEMROOT"), r"C:\Windows").rstrip("\\")
+        entries = child_env["PATH"].split(";")
+        assert entries[:3] == [
+            f"{sys_root}\\System32", f"{sys_root}\\System32\\Wbem", sys_root,
+        ]
+        assert entries[3:] == [r"C:\Program Files\Git\cmd", r"C:\Users\me\.local\bin"]
+        # The current process PATH is untouched; the child env is an independent copy.
+        assert os.environ["PATH"] == original_path
+        child_env["PATH"] = "mutated"
+        assert os.environ["PATH"] == original_path
+    else:
+        # Non-Windows: inherit the parent environment unchanged.
+        assert seen["env"] is None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="real VsDevCmd needs a Windows VS toolchain")
+def test_capture_dev_env_stripped_path_still_resolves_sdk(monkeypatch):
+    try:
+        vs_install = doctor._vswhere_install()
+    except doctor.DoctorError as exc:
+        pytest.skip(f"no VS install available: {exc}")
+    # Reproduce the stripped agent-shell PATH that originally broke SDK injection.
+    monkeypatch.setenv("PATH", r"C:\Program Files\Git\cmd;C:\Users\me\.local\bin")
+    dev_env = doctor.capture_dev_env(vs_install)
+    assert "WINDOWSSDKDIR" in dev_env or "WINDOWSSDKVERSION" in dev_env, (
+        f"SDK keys missing under stripped PATH: "
+        f"{sorted(k for k in dev_env if 'SDK' in k)}")
+
+
 def test_configure_online_clears_stale_offline_manifest_mode(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(configure.subprocess, "run",

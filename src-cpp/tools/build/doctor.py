@@ -21,7 +21,7 @@ import shutil
 import subprocess
 import sys
 import urllib.request
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 BUILD_TOOLS_DIR = Path(__file__).resolve().parent
 CPP_DIR = BUILD_TOOLS_DIR.parents[1]
@@ -187,12 +187,65 @@ def _vswhere_install() -> Path:
     raise DoctorError("vswhere 未找到含 VC x64 工具集的 Visual Studio 安装")
 
 
+# Core Windows system directories VsDevCmd.bat (and its reg/where probes) rely on.
+# A stripped-down agent shell PATH may drop System32; the child env below re-adds
+# them without mutating the current process environment.
+_WINDOWS_SYSTEM_SUBDIRS = ("System32", r"System32\Wbem")
+
+
+def _normalize_windows_path(path: str, system_root: str) -> str:
+    """Build a child PATH from the current one.
+
+    Original entries keep their relative order and are kept verbatim; duplicates
+    are dropped case-insensitively (Windows lookup is case-insensitive). Missing
+    core system directories are prepended so system tools resolve even when the
+    host shell PATH was stripped.
+    """
+    seen: set[str] = set()
+    entries: list[str] = []
+    for entry in path.split(";"):
+        entry = entry.strip()
+        if not entry:
+            continue
+        key = entry.rstrip("\\").lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        entries.append(entry)
+    system_root = system_root.rstrip("\\") or r"C:\Windows"
+    # PureWindowsPath keeps backslash separators on POSIX CI hosts (Path would
+    # produce forward slashes, breaking the Windows PATH being normalized).
+    required = [str(PureWindowsPath(system_root) / sub)
+                for sub in _WINDOWS_SYSTEM_SUBDIRS] + [system_root]
+    missing = [d for d in required if d.rstrip("\\").lower() not in seen]
+    return ";".join(missing + entries)
+
+
+def _dev_env_subprocess_env() -> dict[str, str] | None:
+    """Environment for the VsDevCmd child process.
+
+    Returns a copied, PATH-normalized env on Windows; None on other platforms so
+    the child inherits the parent environment unchanged. os.environ is never
+    mutated.
+    """
+    if os.name != "nt":
+        return None
+    env = os.environ.copy()
+    root_key = next((key for key in env if key.upper() == "SYSTEMROOT"), None)
+    system_root = env[root_key] if root_key else r"C:\Windows"
+    path_key = next((key for key in env if key.upper() == "PATH"), None)
+    current_path = env.pop(path_key) if path_key else ""
+    env["PATH"] = _normalize_windows_path(current_path, system_root)
+    return env
+
+
 def capture_dev_env(vs_install: Path) -> dict[str, str]:
     devcmd = vs_install / "Common7" / "Tools" / "VsDevCmd.bat"
     if not devcmd.is_file():
         raise DoctorError(f"找不到 {devcmd}")
     cmdline = f'call "{devcmd}" -arch=x64 -host_arch=x64 -no_logo && set'
-    rc, out = run_text(cmdline, shell=True, timeout=90)
+    env = _dev_env_subprocess_env()
+    rc, out = run_text(cmdline, shell=True, timeout=90, env=env)
     if rc != 0:
         raise DoctorError(f"加载 VsDevCmd.bat 失败 (rc={rc}): {out.strip()[-500:]}")
     delta: dict[str, str] = {}
