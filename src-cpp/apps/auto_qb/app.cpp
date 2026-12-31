@@ -2499,8 +2499,12 @@ contracts::WebJson traffic_reason(std::string code, std::string text) {
 
 // Projects the C++ traffic snapshot onto the Python `public_traffic_view`
 // shape for /api/status and every /api/state route.  C++ has no GTM anomaly or
-// caliber producer, so gtm_anomaly/caliber are always null; history and
-// caliber.series are intentionally omitted from poll payloads.
+// caliber producer.  gtm_anomaly mirrors the Python optional segment: omitted on
+// the stale/normal snapshot branches (Python only publishes it via
+// publish_anomaly; an absent key means "no anomaly"), while the off branch
+// keeps an explicit null to match publish_off.  caliber stays null (registered
+// data gap); history and caliber.series are intentionally omitted from poll
+// payloads.
 contracts::WebJson project_traffic_view(
     const std::optional<contracts::TrafficSnapshotView>& snapshot,
     const contracts::ConfigView& config) {
@@ -2529,6 +2533,8 @@ contracts::WebJson project_traffic_view(
         view["source"] = std::move(source);
         view["periods"] = std::move(periods);
         view["limit"] = std::move(limit);
+        // publish_off clears the anomaly segment explicitly (None); keep the
+        // null key to match that shape.
         view["gtm_anomaly"] = nullptr;
         view["caliber"] = nullptr;
         return view;
@@ -2554,7 +2560,9 @@ contracts::WebJson project_traffic_view(
         view["source"] = std::move(source);
         view["periods"] = std::move(periods);
         view["limit"] = std::move(limit);
-        view["gtm_anomaly"] = nullptr;
+        // gtm_anomaly is omitted here and on the normal snapshot branch:
+        // Python publishes it only via publish_anomaly, so an absent key
+        // means "no anomaly" (no GTM producer on the C++ side).
         view["caliber"] = nullptr;
         return view;
     }
@@ -2597,7 +2605,8 @@ contracts::WebJson project_traffic_view(
     view["source"] = std::move(source);
     view["periods"] = std::move(periods);
     view["limit"] = std::move(limit);
-    view["gtm_anomaly"] = nullptr;
+    // gtm_anomaly omitted on the normal snapshot branch (same rationale as the
+    // stale branch above); no C++ GTM anomaly producer exists yet.
     view["caliber"] = nullptr;
     return view;
 }

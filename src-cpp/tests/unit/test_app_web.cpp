@@ -3766,7 +3766,9 @@ void test_traffic_view_projection() {
     CHECK(stale["limit"]["target"]["up"].is_null());
     CHECK(stale["limit"]["actual"]["down"].is_null());
     CHECK_EQ(stale["limit"]["state"].get<std::string>(), "disabled");
-    CHECK(stale["gtm_anomaly"].is_null());
+    // gtm_anomaly is an optional segment: absent on the stale/normal branches
+    // (no C++ GTM producer), matching Python's "missing key = no anomaly".
+    CHECK(!stale.contains("gtm_anomaly"));
     CHECK(stale["caliber"].is_null());
     CHECK(!stale.contains("history"));
 
@@ -3785,6 +3787,10 @@ void test_traffic_view_projection() {
     CHECK(off["limit"]["target"]["up"].is_null());
     CHECK(off["limit"]["actual"]["down"].is_null());
     CHECK_EQ(off["limit"]["state"].get<std::string>(), "disabled");
+    // publish_off keeps the explicit null anomaly segment; only the
+    // stale/normal branches omit the key.
+    CHECK(off.contains("gtm_anomaly"));
+    CHECK(off["gtm_anomaly"].is_null());
 
     // F2: an existing snapshot with an internal initial/empty source state,
     // while the switch stays enabled, still maps to the stale source_missing
@@ -3802,6 +3808,9 @@ void test_traffic_view_projection() {
     CHECK(off_snap_view["limit"]["target"]["up"].is_null());
     CHECK(off_snap_view["limit"]["actual"]["down"].is_null());
     CHECK_EQ(off_snap_view["limit"]["state"].get<std::string>(), "disabled");
+    // Internal-off snapshot still projects the stale seed tree, so the anomaly
+    // segment is omitted too.
+    CHECK(!off_snap_view.contains("gtm_anomaly"));
 
     // ok snapshot: periods and limit map from the snapshot; no history row.
     auto_qb::contracts::TrafficSnapshotView snap;
@@ -3838,7 +3847,7 @@ void test_traffic_view_projection() {
     CHECK_EQ(mapped["limit"]["actual"]["down"].get<long long>(), 40LL);
     CHECK_EQ(mapped["limit"]["reasons"][0]["code"].get<std::string>(), "cap");
     CHECK(!mapped.contains("history"));
-    CHECK(mapped["gtm_anomaly"].is_null());
+    CHECK(!mapped.contains("gtm_anomaly"));
     CHECK(mapped["caliber"].is_null());
 }
 

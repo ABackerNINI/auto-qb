@@ -3,13 +3,37 @@ topic: webui-parity-caliber-gtm-anomaly-null
 plan: ''
 issues:
 - memory-bank/issues/26-12-31-0647-bug-webui-parity-caliber-gtm-anomaly-null.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-31 06:47
-events: []
+  state: done
+  evidence: strict 62→48，gtm_anomaly 14→0 且无新增；caliber 0 条随 traffic 首刊等待自然消除；cpp.test 53/53、相关 pytest 91+54 passed；allowlist 无需变更
+  updated: 2026-12-31 13:21
+- id: implement
+  state: done
+  evidence: route B：project_traffic_view stale/正常分支省略 gtm_anomaly，off 保留 null；更新 C++ 单测并重捕 14 个冻结夹具；cpp.test 53/53
+  updated: 2026-12-31 13:21
+events:
+- time: 2026-12-31 13:21
+  command: kb.step
+  step: implement
+  from: open
+  to: open
+- time: 2026-12-31 13:21
+  command: kb.step
+  step: implement
+  from: open
+  to: done
+- time: 2026-12-31 13:21
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 13:22
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 路线 B 修复 gtm_anomaly 投影（stale/正常快照省略键、off 保留 null），更新单测并重捕 14 夹具；strict 62→48，gtm 14→0；caliber 7 随 traffic 首刊等待自然消除；转 Done
 hold: ''
-checksum: 0e0b292b8bd9879adb8ce7898dff46343c01581ca698a0220d1e830f7b4a57ef
+checksum: c527ddc96f72caa235410228b5f349cb3013bf82db42b42bd2b0c65d2c8bcf84

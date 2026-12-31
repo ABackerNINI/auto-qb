@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-31-0647-webui-parity-caliber-gtm-anomaly-null.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1607-bug-webui-parity-status-stats-traffic-speed-mode-gaps.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="非严格 WebUI parity 残差：status.traffic.caliber(7)+gtm_anomaly(14) 恒 null 空形态 21 条">
 <meta name="issue-summary" content="C++ 无 caliber/gtm_anomaly 生产者，投影恒 null，Python 缺键/有值造成 extra-cpp 21 条未豁免；§3.2 与 1607 状态统计 issue 已记录为数据缺口，但无 Open 跟踪 issue">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-31-0647-bug-webui-parity-caliber-gtm-anomaly-null</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:47</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp-webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
@@ -146,18 +146,20 @@ view["caliber"] = nullptr;</code></pre>
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。两条路线：A 在 C++ 接线 GTM anomaly/caliber 数据源并按 Python 口径决定键的存在性；B 若短期无生产者，先在投影层对齐 Python「缺值不输出键」形状（需核对前端对缺键与 null 的消费差异）。修后 strict 21 条应归零或转为已登记 allowlist。</p>
+  <p>采用路线 B：短期无合规 GTM/caliber 生产者，先对齐 Python「缺值不输出键」形状，已核对前端对缺键与 null 等价（<code>dialogs.js:616-618</code> 对缺键/ null 都返回 null，不渲染横幅）。具体：<code>project_traffic_view</code> 的 stale 与正常快照分支省略 <code>gtm_anomaly</code> 键（Python 仅 <code>publish_anomaly</code> 发布，缺键即无异常）；off 分支保留显式 <code>null</code> 对齐 <code>publish_off</code>；<code>caliber</code> 维持 null 数据缺口不动。重捕 14 个冻结夹具并更新 C++ 单测；修后 strict <code>gtm_anomaly</code> 14 条归零（总 62→48）。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-31 06:47 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-31 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>新建 issue；下次认领时先复跑 parity strict 确认 caliber 7 / gtm_anomaly 14 条及 Python 键面。</p>
+  <p>2026-12-31 在 HEAD <code>d45ec367b</code> 复跑 strict parity（<code>baseline-strict.json</code>）：<code>caliber</code> 0 条（7 条随 traffic 首刊等待自然消除），<code>gtm_anomaly</code> 14 条仍在（7 路由 × empty/mixed，<code>extra-cpp py=&lt;absent&gt; cpp=null</code>）。</p>
   <h3>修复后补充</h3>
-  <p>未修；认领后补实际修法/验证/测试数字。</p>
+  <p>2026-12-31 路线 B 修复：<code>src-cpp/apps/auto_qb/app.cpp</code> 的 <code>project_traffic_view</code> 在 stale/正常快照分支省略 <code>gtm_anomaly</code> 键、off 分支保留 null；C++ 单测更新三态断言；14 个冻结夹具经 <code>--mode capture</code> 重捕（仅删 <code>"gtm_anomaly":null,</code>，contract gate 通过）。验证：strict 62→48（<code>gtm_anomaly</code> 14→0，remaining creation_date 28 / stats 18 / delta 2 不变、新增 0；报告 <code>post-gtm-strict.json</code>）；<code>cpp.test</code> 53/53 通过；<code>test.one</code> 相关 91 + 54 passed。allowlist 无需变更；GTM/caliber 真实生产者待后续。</p>
 </section>
 
 <footer>

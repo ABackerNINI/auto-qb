@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-31-0647-webui-parity-speed-mode-curve-timing.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1607-bug-webui-parity-status-stats-traffic-speed-mode-gaps.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="非严格 WebUI parity 残差：speed_mode.curve_enabled/curve_target 2 条值/类型差">
 <meta name="issue-summary" content="同轮 parity 中 /api/speed_mode curve_enabled Python False 对 C++ True、curve_target Python null 对 C++ object；由 traffic 初始态 disabled vs stale 派生，历史 B9 修复时以 tick 后 stale 验收">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-31-0647-bug-webui-parity-speed-mode-curve-timing</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:47</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp-webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
@@ -142,18 +142,19 @@ curve_enabled = view.get("state") not in (None, "", "disabled")</code></pre>
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。建议与 traffic 启动时序 issue 一并处理：若选择等待 Python 快照 tick 后采集，则本 2 条应自然消失；若修改 C++ 空快照初态，需同步核对 Python disabled 初态语义并补 speed_mode 单测。修后 strict 应只剩既有 66 条豁免差异。</p>
+  <p>已随 traffic 启动时序 issue 的修复自然消除，无需改代码或 allowlist：`webui_snapshot_fixtures.py` 的 `capture_python` 在采集前等待 Python traffic 快照完成首次发布（提交 `d45ec367b`）后，双端均落在 tick 后 stale 语义，`curve_enabled` 与 `curve_target` 形状一致；本次认领复跑 strict 验证 `speed_mode` finding 为 0。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-31 06:47 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>新建 issue；下次认领时先复跑 parity strict 确认这 2 条仍在及 Python/C++ traffic 初始态。</p>
+  <p>2026-12-31 在 HEAD <code>d45ec367b</code> 复跑 strict parity（报告 <code>tmp-analysis/parity-0647-followup/baseline-strict.json</code>）：总计 62 条，<code>speed_mode.curve_enabled/curve_target</code> 0 条、<code>caliber</code> 0 条、目标 2 条已自然消除；未新增任何 <code>speed_mode</code> finding。</p>
   <h3>修复后补充</h3>
-  <p>未修；认领后补实际修法/验证/测试数字。</p>
+  <p>2026-12-31 随 traffic 首刊等待修复自然消除，无需代码改动与 allowlist 改动；本次仅补复验证据并按规程转 Done。</p>
 </section>
 
 <footer>

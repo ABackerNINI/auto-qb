@@ -1166,8 +1166,11 @@ SEARCH_SEED_EXTENSION_KEYS = frozenset(
     }
 )
 # Core traffic projection tree; gtm_anomaly/caliber are optional because the
-# Python product's initial seed omits them until a snapshot is published
-# (registered data gap in ACCEPTANCE §3.2), while C++ always emits null.
+# Python product publishes gtm_anomaly only via publish_anomaly (explicit null
+# on publish_off, absent otherwise) and caliber is null on stale/off while an
+# object once source data is published.  C++ matches the Python optional key
+# shape on the stale/normal branches (gtm_anomaly omitted, caliber null; caliber
+# remains the registered data gap in ACCEPTANCE §3.2).
 TRAFFIC_KEYS = frozenset({"state", "ts", "date", "source", "periods", "limit"})
 TRAFFIC_OPTIONAL_KEYS = frozenset({"gtm_anomaly", "caliber"})
 TRAFFIC_SOURCE_KEYS = frozenset({"state", "reasons"})

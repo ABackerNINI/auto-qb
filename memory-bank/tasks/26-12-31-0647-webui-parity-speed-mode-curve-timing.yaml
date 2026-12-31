@@ -3,13 +3,23 @@ topic: webui-parity-speed-mode-curve-timing
 plan: ''
 issues:
 - memory-bank/issues/26-12-31-0647-bug-webui-parity-speed-mode-curve-timing.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-31 06:47
-events: []
+  state: done
+  evidence: HEAD d45ec367b 复跑 strict：总计 62 条，speed_mode 0 条、caliber 0 条，随 traffic 首刊等待修复自然消除；无需代码/allowlist 改动，按复验证据关闭
+  updated: 2026-12-31 13:21
+events:
+- time: 2026-12-31 13:21
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 13:22
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 复跑 strict（62 条）确认 speed_mode 0 条、caliber 0 条；2 条差随 traffic 首刊等待自然消除，无需代码/allowlist，按复验证据转 Done
 hold: ''
-checksum: a2a6df8447f0bb44fa09bdaf96f9ea0af53075de22a2dfcd021fe2d69563b435
+checksum: cb9316e9837deed2bf4d994de82cc17007ce81213ef9b26af9aba87bf5becc45
