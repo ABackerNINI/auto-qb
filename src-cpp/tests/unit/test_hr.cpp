@@ -614,6 +614,89 @@ void test_store_and_module() {
     }
 }
 
+// F1: site_views() 受 HR 全局总开关 hr_check.enabled 闸门: 全局关闭时即使站点残留数据,
+// 也不装配视图(全体回退本地判据); 全局开启且站点有数据时才出视图。
+void test_site_views_global_gate() {
+    TempDir tmp("siteviews");
+
+    // 先落一份站点 fixture(模拟上一会话抓取残留)。
+    {
+        HrSiteStore seed(tmp.path.string(), "btschool");
+        HrSiteData d;
+        d.wave.wave_ts = 100.0;
+        CHECK(seed.write(d, 10.0));
+    }
+
+    auto cfg = std::make_shared<contracts::ConfigView>();
+    contracts::TrackerConfigView tracker;
+    tracker.name = "btschool";
+    tracker.hr_check = contracts::HrSiteCheckConfigView{};
+    tracker.hr_check->enabled = true;
+    tracker.hr_check->listing = "list";
+    cfg->trackers.push_back(std::move(tracker));
+
+    auto make_module = [&]() {
+        return std::make_unique<HrModule>([cfg]() { return cfg; }, tmp.path.string(),
+                                          []() { return 500.0; });
+    };
+
+    // 全局关闭: 视图空, 判定侧拿不到站点证据。
+    cfg->hr_check.enabled = false;
+    auto views_off = make_module()->site_views();
+    CHECK(views_off != nullptr);
+    CHECK(views_off->empty());
+
+    // 全局开启: 站点 fixture 存在, 装配出 btschool 视图。
+    cfg->hr_check.enabled = true;
+    auto views_on = make_module()->site_views();
+    CHECK(views_on != nullptr);
+    CHECK(views_on->count("btschool") == 1U);
+}
+
+// F11: site_views() 两条兜底分支: config_ 回调返回 nullptr → 空 map; 站点文件缺失/损坏
+// 时 read() 回空数据, 装配空视图且不抛错(判定侧 NoEvidence 走本地兜底)。
+void test_site_views_null_config_and_missing_or_corrupt() {
+    TempDir tmp("siteviews2");
+
+    // 分支 A: config_ 回调返回 nullptr。
+    HrModule null_cfg([]() -> std::shared_ptr<const contracts::ConfigView> { return nullptr; },
+                      tmp.path.string(), []() { return 500.0; });
+    auto null_views = null_cfg.site_views();
+    CHECK(null_views != nullptr);
+    CHECK(null_views->empty());
+
+    auto cfg = std::make_shared<contracts::ConfigView>();
+    cfg->hr_check.enabled = true;
+    auto add_tracker = [&](const std::string& name) {
+        contracts::TrackerConfigView t;
+        t.name = name;
+        t.hr_check = contracts::HrSiteCheckConfigView{};
+        t.hr_check->enabled = true;
+        t.hr_check->listing = "list";
+        cfg->trackers.push_back(std::move(t));
+    };
+    add_tracker("ghost");   // 文件从未写过: 缺失
+    add_tracker("rotten");  // 落损坏内容
+
+    // 损坏文件: 直接写垃圾 JSON(只读保守回空, 不抛错)。
+    HrSiteStore rotten(tmp.path.string(), "rotten");
+    platform::ensure_directory(rotten.dir());
+    std::ofstream bad(rotten.path().string(), std::ios::binary);
+    bad << "{not-valid-json";
+    bad.close();
+
+    HrModule mod([cfg]() { return cfg; }, tmp.path.string(), []() { return 500.0; });
+    auto views = mod.site_views();  // 缺失/损坏均不抛错
+    CHECK(views != nullptr);
+    CHECK(views->count("ghost") == 1U);
+    CHECK(views->count("rotten") == 1U);
+    for (const char* name : {"ghost", "rotten"}) {
+        const HrSiteView& v = views->at(name);
+        CHECK(v.lane_a.empty());
+        CHECK(v.lane_terminal.empty());
+    }
+}
+
 void test_config_validation() {
     TempDir tmp("config");
     auto write_yaml = [&](const std::string& name, const std::string& text) {
@@ -624,6 +707,11 @@ void test_config_validation() {
     };
     std::string ok = write_yaml("ok.yml",
         "config:\n"
+        "  trackers:\n"
+        "    btschool:\n"
+        "      domains: [pt.btschool.club]\n"
+        "      hr:\n"
+        "        required_seeding_time: 30s\n"
         "  hr_check:\n"
         "    enabled: true\n"
         "    min_interval: 90\n"
@@ -643,14 +731,8 @@ void test_config_validation() {
         "      btschool:\n"
         "        enabled: true\n"
         "        tracker: btschool\n"
-        "        adapter: btschool\n"
-        "        hr_page_url: https://pt.example/myhr.php\n"
-        "        download_path: /download.php?id={id}\n"
-        "        page_param: page\n"
         "        refresh_interval: 43200\n"
-        "        idle_refresh_interval: 86400\n"
-        "        required_seeding_time: 30\n"
-        "        listing: list\n");
+        "        idle_refresh_interval: 86400\n");
     auto loaded = auto_qb::config_runtime::load_config_file(ok);
     CHECK(loaded.errors.empty());
     CHECK(loaded.config != nullptr && loaded.config->hr_check.enabled);
@@ -671,15 +753,19 @@ void test_config_validation() {
     const auto& site = hrc.sites.at("btschool");
     CHECK(site.enabled);
     CHECK_EQ(site.tracker, std::string("btschool"));
-    CHECK_EQ(site.adapter, std::string("btschool"));
-    CHECK_EQ(site.hr_page_url, std::string("https://pt.example/myhr.php"));
-    CHECK_EQ(site.download_path, std::string("/download.php?id={id}"));
-    CHECK_EQ(site.page_param, std::string("page"));
     CHECK_EQ(site.refresh_interval, 43200.0);
     CHECK_EQ(site.idle_refresh_interval, 86400.0);
-    CHECK_EQ(site.required_seeding_time, 30.0);
-    CHECK_EQ(site.listing, std::string("list"));
-    CHECK(site.fetchable());
+    // 页面事实由档案填充到绑定结果视图(派生 tracker.hr_check), 不来自站点条目。
+    CHECK(loaded.config->trackers.size() == 1U);
+    const auto& bound = loaded.config->trackers[0].hr_check;
+    CHECK(bound.has_value());
+    CHECK_EQ(bound->adapter, std::string("btschool"));
+    CHECK_EQ(bound->hr_page_url, std::string("https://pt.btschool.club/myhr.php"));
+    CHECK_EQ(bound->download_path, std::string("/download.php?id={id}"));
+    CHECK_EQ(bound->page_param, std::string("page"));
+    CHECK_EQ(bound->listing, std::string("list"));
+    CHECK_EQ(bound->required_seeding_time, 30.0);
+    CHECK(bound->fetchable());
 
     // F8: 单位字符串映射与显式默认值覆盖。
     std::string mapped = write_yaml("mapped.yml",
@@ -714,6 +800,11 @@ void test_config_validation() {
                       [](const std::string& e) { return e.find("enforced") != std::string::npos; }));
     std::string mapped_ok = write_yaml("mapped_ok.yml",
         "config:\n"
+        "  trackers:\n"
+        "    carpt:\n"
+        "      domains: [tracker.carpt.net]\n"
+        "      hr:\n"
+        "        required_seeding_time: 45m\n"
         "  hr_check:\n"
         "    min_interval: 90s\n"
         "    reuse_window: 2h\n"
@@ -729,14 +820,8 @@ void test_config_validation() {
         "      carpt:\n"
         "        enabled: true\n"
         "        tracker: carpt\n"
-        "        adapter: carpt\n"
-        "        hr_page_url: https://car.example/myhr.php\n"
-        "        download_path: /download.php?id={id}\n"
-        "        page_param: p\n"
         "        refresh_interval: 12h\n"
-        "        idle_refresh_interval: 1d\n"
-        "        required_seeding_time: 45m\n"
-        "        listing: list\n");
+        "        idle_refresh_interval: 1d\n");
     auto mok = auto_qb::config_runtime::load_config_file(mapped_ok);
     CHECK(mok.errors.empty());
     CHECK(mok.config != nullptr);
@@ -754,8 +839,11 @@ void test_config_validation() {
     const auto& ms = m.sites.at("carpt");
     CHECK_EQ(ms.refresh_interval, 43200.0);
     CHECK_EQ(ms.idle_refresh_interval, 86400.0);
-    CHECK_EQ(ms.required_seeding_time, 2700.0);
-    CHECK_EQ(ms.page_param, std::string("p"));
+    CHECK(mok.config->trackers.size() == 1U);
+    const auto& mbound = mok.config->trackers[0].hr_check;
+    CHECK(mbound.has_value());
+    CHECK_EQ(mbound->required_seeding_time, 2700.0);
+    CHECK_EQ(mbound->page_param, std::string("page"));
 
     std::string bad_window = write_yaml("bad_window.yml",
         "config:\n  hr_check:\n    allow_window: \"25:00-26:00\"\n");
@@ -785,12 +873,13 @@ void test_config_validation() {
                       [](const std::string& e) { return e.find("站点 ID 非法") != std::string::npos; }));
     CHECK(bsi.config == nullptr);  // 配置校验失败不产出运行配置
     std::string good_site_id = write_yaml("good_site_id.yml",
-        "config:\n  hr_check:\n    sites:\n"
-        "      good_site-1:\n        enabled: true\n        listing: list\n");
+        "config:\n  trackers:\n    bt:\n      domains: [pt.btschool.club]\n      hr:\n        required_seeding_time: 3D\n"
+        "  hr_check:\n    sites:\n"
+        "      btschool:\n        enabled: true\n");
     auto gsi = auto_qb::config_runtime::load_config_file(good_site_id);
     CHECK(gsi.errors.empty());
     CHECK(gsi.config != nullptr);
-    CHECK(gsi.config->hr_check.sites.count("good_site-1") == 1);
+    CHECK(gsi.config->hr_check.sites.count("btschool") == 1);
 }
 
 void test_wave_state_machine() {
@@ -1301,6 +1390,8 @@ int main() {
     test_parse_html();
     test_adapters();
     test_store_and_module();
+    test_site_views_global_gate();
+    test_site_views_null_config_and_missing_or_corrupt();
     test_config_validation();
     test_wave_state_machine();
     return auto_qb::test::finish("hr");

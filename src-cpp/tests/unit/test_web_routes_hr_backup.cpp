@@ -114,10 +114,10 @@ struct Fixture {
                "  max_tasks_per_tick: 20\n  data_dir: " + data.string() + "\n  state_file: " +
                (state_dir / "state.json").string() + "\n  qbittorrent:\n    host: 127.0.0.1\n    port: 56590\n"
                "    username: admin\n    password: secret_pw_123\n    api_key: secret_key_456\n"
+               "  trackers:\n    bt:\n      domains: [pt.btschool.club]\n      hr:\n        required_seeding_time: 3D\n"
                "  hr_check:\n    enabled: true\n    min_interval: 90S\n    reuse_window: 7200S\n"
                "    channel:\n      enabled: false\n      host: 127.0.0.1\n      port: 18788\n"
-               "    sites:\n      SiteA:\n        enabled: true\n        listing: list\n        tracker: SiteA\n"
-               "      SiteB:\n        enabled: false\n        listing: list\n";
+               "    sites:\n      btschool:\n        enabled: true\n";
     }
     std::shared_ptr<auto_qb::contracts::ConfigView> cfg() const {
         auto c = std::make_shared<auto_qb::contracts::ConfigView>();
@@ -613,9 +613,10 @@ void test_backup_import_hot_reload_and_readonly() {
         "  max_tasks_per_tick: 20\n  qbittorrent:\n    host: 127.0.0.1\n    port: 56590\n"
         "    username: admin\n    password: secret_pw_123\n    api_key: secret_key_456\n"
         "  web:\n    enabled: true\n    port: 18080\n"
+        "  trackers:\n    bt:\n      domains: [pt.btschool.club]\n      hr:\n        required_seeding_time: 3D\n"
         "  hr_check:\n    enabled: true\n    min_interval: 90S\n    reuse_window: 7200S\n"
         "    channel:\n      enabled: false\n      port: 18788\n"
-        "    sites:\n      SiteA:\n        enabled: true\n        listing: list\n        tracker: SiteA\n";
+        "    sites:\n      btschool:\n        enabled: true\n";
     const auto ok = f.send("POST", "/api/backup/import",
                            Json{{"sections", Json{{"config_yaml", changed}}}}.dump());
     CHECK_EQ(ok.status, 200);
@@ -814,6 +815,61 @@ void test_command_whitelist_and_degradation() {
     CHECK_EQ(f.body(no_bridge).value("error_code", std::string()), std::string("command_bridge_unavailable"));
 }
 
+// F12: 详情路由 handle_torrent_detail 经 deps.hr 注入带站点 fixture 的 HrModule, 详情载荷
+// torrent 的 hr_state/hr_state_text/hr_site_lane 来自站点判定(与成员行同一判定/投影口径)。
+void test_torrent_detail_site_judgment() {
+    Fixture f;
+    app::register_torrent_detail_routes(f.disp);
+
+    auto conf = std::make_shared<auto_qb::contracts::ConfigView>(*f.cfg());
+    auto_qb::contracts::TrackerConfigView tracker;
+    tracker.name = "SiteA";
+    tracker.domains = {"pt.btschool.club"};
+    tracker.hr.present = true;
+    tracker.hr.required_seeding_time = 3 * 86400;
+    tracker.hr_check = auto_qb::contracts::HrSiteCheckConfigView{};
+    tracker.hr_check->enabled = true;
+    tracker.hr_check->listing = "list";
+    conf->trackers.push_back(std::move(tracker));
+
+    // 站点 fixture: A 档命中种子 v1 hash。
+    auto_qb::hr::HrSiteData data;
+    auto_qb::hr::HrEntry e;
+    e.tid = 101;
+    e.lane = "A";
+    e.infohash_v1 = kHash;
+    e.active = true;
+    data.index[101] = e;
+    f.seed_hr_site("SiteA", data);
+
+    // 本地 HrModule 用同一配置 provider, 保证 site_views() 装配出 SiteA 视图。
+    auto_qb::hr::HrModule local_hr([conf]() { return conf; }, f.data.string(),
+                                  []() { return 1000.0; });
+    f.deps.hr = &local_hr;
+    f.deps.config = conf;
+    f.deps.live_config->store(conf);
+    f.disp.set_deps(f.deps);
+
+    auto_qb::contracts::SyncResult seed;
+    auto_qb::contracts::Torrent t;
+    t.id = kHash;
+    t.hash_v1 = kHash;
+    t.state = "uploading";
+    t.tracker = "https://pt.btschool.club/announce";
+    t.size = 1000;
+    t.downloaded = 900;
+    t.ratio = 0.5;
+    t.seeding_time = 0;
+    seed.torrents[kHash] = std::move(t);
+    f.store.apply_sync(seed);
+
+    const auto detail = f.body(f.send("GET", "/api/torrents/" + kHash));
+    const Json& torrent = detail.at("torrent");
+    CHECK_EQ(torrent.value("hr_state", std::string()), std::string("hr"));
+    CHECK_EQ(torrent.value("hr_state_text", std::string()), std::string("受管束"));
+    CHECK_EQ(torrent.value("hr_site_lane", std::string()), std::string("A"));
+}
+
 int reserve_free_port() {
 #if defined(_WIN32)
     WSADATA data; WSAStartup(MAKEWORD(2, 2), &data);
@@ -874,8 +930,9 @@ void test_run_app_wiring_smoke() {
             << "\n    username: u\n    password: p\n"
             << "  web:\n    enabled: true\n    host: 127.0.0.1\n    port: " << web_port
             << "\n    token: smoke_tok\n    skip_local_verify: true\n"
+            << "  trackers:\n    bt:\n      domains: [pt.btschool.club]\n      hr:\n        required_seeding_time: 3D\n"
             << "  hr_check:\n    enabled: true\n    min_interval: 90S\n    reuse_window: 7200S\n"
-            << "    sites:\n      SiteA:\n        enabled: true\n        listing: list\n        tracker: SiteA\n";
+            << "    sites:\n      btschool:\n        enabled: true\n";
     }
     std::vector<std::string> args = {"auto-qb", config_path.string(), "--once"};
     std::vector<char*> argv;
@@ -902,7 +959,7 @@ void test_run_app_wiring_smoke() {
         CHECK_EQ(backup->status, 200);
         CHECK_EQ(Json::parse(backup->body).value("format", std::string()), std::string("auto-qb-config-bundle")); }
     // --once mode has no command bridge: 503 proves route + whitelist wiring (not 400 unsupported).
-    const auto confirm = raw.Post("/api/hr/confirm-empty", raw_headers, R"({"site":"SiteA"})", "application/json");
+    const auto confirm = raw.Post("/api/hr/confirm-empty", raw_headers, R"({"site":"btschool"})", "application/json");
     CHECK(confirm);
     if (confirm) {
         CHECK_EQ(confirm->status, 503);
@@ -934,8 +991,9 @@ void test_run_app_wiring_smoke() {
             << "\n    username: u\n    password: p\n"
             << "  web:\n    enabled: true\n    host: 127.0.0.1\n    port: " << web_port2
             << "\n    token: smoke_tok\n    skip_local_verify: true\n"
+            << "  trackers:\n    bt:\n      domains: [pt.btschool.club]\n      hr:\n        required_seeding_time: 3D\n"
             << "  hr_check:\n    enabled: true\n    min_interval: 90S\n    reuse_window: 7200S\n"
-            << "    sites:\n      SiteA:\n        enabled: true\n        listing: list\n        tracker: SiteA\n";
+            << "    sites:\n      btschool:\n        enabled: true\n";
     }
     std::vector<std::string> args2 = {"auto-qb", config2.string(), "--ticks", "20"};
     std::vector<char*> argv2;
@@ -996,6 +1054,7 @@ int main() {
     test_backup_import_keys_guards_and_rollback();
     test_hr_write_failures_and_import_execution_errors();
     test_command_whitelist_and_degradation();
+    test_torrent_detail_site_judgment();
     test_run_app_wiring_smoke();
     return auto_qb::test::finish("web_routes_hr_backup");
 }

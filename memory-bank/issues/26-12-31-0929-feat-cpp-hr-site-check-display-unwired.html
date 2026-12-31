@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ HR 站点侧 hr_check 判定链/打标模板/展示字段未接 · feat · 计划外问题</title>
+<meta name="issue-slug" content="cpp-hr-site-check-display-unwired">
+<meta name="issue-stamp" content="26-12-31-0929">
+<meta name="issue-type" content="feat">
+<meta name="doc-topic" content="cpp-webui-parity-gaps">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-31-0929-cpp-hr-site-check-display-unwired.yaml">
+<meta name="doc-see" content="memory-bank/issues/26-12-31-0646-bug-cpp-shows-hr-counts-unwired.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Done">
+<meta name="issue-title" content="C++ HR 站点侧 hr_check 判定链/打标模板/展示字段未接">
+<meta name="issue-summary" content="0646 批次仅接通本地 HR 判定；站点侧 hr_check 判定链、hr_tag/hr_category 模板展开与 hr_state/hr_reason/hr_safety/hr_site_* 展示字段仍为空默认">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· feat</div>
+<h1>C++ HR 站点侧 hr_check 判定链/打标模板/展示字段未接</h1>
+<p class="lede">0646 批次仅接通本地 HR 判定；站点侧 hr_check 判定链、hr_tag/hr_category 模板展开与 hr_state/hr_reason/hr_safety/hr_site_* 展示字段仍为空默认</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-31-0929-feat-cpp-hr-site-check-display-unwired</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 09:29</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>0646 批次为 C++ 成员行接通本地 HR 判定后，独立验收确认：tracker 绑定的站点侧 <code>hr_check</code> 判定链、打标/分类模板展开与站点展示字段仍未接，行投影中 <code>hr_state</code>/<code>hr_reason</code>/<code>hr_safety*</code>/<code>hr_site_*</code>/<code>hr_tag*</code>/<code>hr_category*</code> 恒为空默认。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-31
+src-cpp/modules/contracts/include/auto_qb/contracts/config_views.hpp:84:
+  // 本轮仅落地本地闭环所需字段... 打标输出字段(add_tag/...) 与站点侧 hr_check 判定链仍未接
+src-cpp/apps/auto_qb/app.cpp:910:
+  // 站点侧 hr_judgement(hr_check 站点清单)本轮未接: 无 tracker.hr_check 映射/站点状态
+src/auto_qb/webui/views.py:344-467 hr_view_fields 输出 21 个 hr_* 字段（含站点侧/模板字段）</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>站点配置 hr_check 且种子命中考察中/终态/放行记录，或 tracker.hr 配了打标模板</td></tr>
+    <tr><td>影响范围</td><td>/api/state 成员行与详情路由的 HR 展示字段；分组/shows 计数已接本地口径</td></tr>
+    <tr><td>严重度</td><td>中</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>src-cpp/apps/auto_qb/app.cpp</code>（取证 2026-12-31）· <code>evaluate_local_hr</code> / <code>build_member_row</code> · grep 关键词 <code>hr_state</code>/<code>hr_safety</code>/<code>hr_tag</code></li>
+    <li><code>src-cpp/modules/contracts/include/auto_qb/contracts/config_views.hpp</code> · <code>HrRuleView</code> / <code>HrCheckConfigView</code> · grep 关键词 <code>add_tag</code>/<code>hr_check</code></li>
+    <li><code>src-cpp/modules/hr/include/auto_qb/hr/module.hpp</code> · <code>HrModule::site_status</code> · 对照 Python <code>src/auto_qb/hr/resolve.py</code> <code>judge_record</code>/<code>safety_display</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">根因：C++ HR 模块已有站点数据/状态视图，但未把 tracker 的 hr_check 绑定、逐成员站点判定（judge/安全档位）与打标模板展开接入行投影。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>按 Python 口径补齐：tracker 的 hr_check 绑定映射与 HrRuleView 的 add_tag/add_category/add_tag_for_satisfied/add_category_for_satisfied 模板字段；将 <code>resolve.py</code> 的 <code>judge_record</code>/<code>safety_display</code> 与 <code>views.py</code> 的 21 字段组装移植到 C++（读模型注入 HrPort/站点判定数据）；变量替换沿用现有模板能力；补 Python 镜像单测与快照/夹具。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-31 09:29 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2026-12-31 — 状态 Open → Done（kb.step）</li>
+    <li>2026-12-31 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-31 — 状态 In Progress → Done（kb.step）</li>
+</ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-31 仍复现（evaluate_local_hr 注释确认站点侧未接）；随后修复。</p>
+  <h3>修复后补充</h3>
+  <p>已修（2026-12-31）：新增 `modules/hr/resolve.hpp/.cpp` 移植 `resolve.py` 身份四行判定、双 hash 保守合并 rank/tie、anchor 漂移与 `safety_display` 全档位；`HrModule::site_views()` 提供每快照一次只读站点视图（受全局 `hr_check.enabled` 闸门，缺失/损坏回空走本地）；`HrRuleView` 与 config loader 补齐全局/站点打标输出字段回退、tracker↔`hr_check.sites` 显式优先/域唯一交集绑定与完整硬校验；`evaluate_member_hr`/`project_hr_fields` 在 `/api/state` 成员行、seed/group/shows 与详情路由输出 21 个 `hr_*` 字段及 `${required_seeding_time}` 模板替换；无规则/排除态保持全空。测试：`test_hr_resolve`（判定表/合并/安全档位/装配/漂移/身份缺位）、配置校验/错误矩阵、`test_hr` 站点视图全局/空配置/缺失/损坏、`test_app_web` 站点覆盖/模板/21 字段 state-detail 一致性、`test_web_routes_hr_backup` 详情站点判定；`cpp.test` 与 `test.full` 全绿（见 kb.baseline）；独立验收 PASS。遗留：`remain_seconds=0` 文案边角与 Python falsy 省略口径略差；`/api/search` 每记录读站点文件为 perf 取舍；`hr_*` 字段由 3 条路径同源（无 allowlist 变更）。</p>
+</section>
+
+<footer>
+  26-12-31-0929-feat-cpp-hr-site-check-display-unwired.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

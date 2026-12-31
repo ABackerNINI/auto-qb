@@ -140,6 +140,7 @@ auto_qb_module(hr
     modules/hr/src/model.cpp
     modules/hr/src/adapters.cpp
     modules/hr/src/wave.cpp
+    modules/hr/src/resolve.cpp
     modules/hr/src/module.cpp)
 target_link_libraries(auto_qb_hr PUBLIC auto_qb_contracts auto_qb_platform)
 target_link_libraries(auto_qb_relocate PUBLIC auto_qb_platform)

@@ -75,6 +75,8 @@ struct HrVerified {
     long long anchor_downloaded = 0;
     long long anchor_completion_on = -1;
     double anchor_progress = 0.0;
+    // 是否带锚点快照(全零 = 无快照可比, 判定侧不据此作废放行)。
+    bool has_anchor_snapshot() const;
     Json to_json() const;
     static HrVerified from_json(const Json& raw);
 };

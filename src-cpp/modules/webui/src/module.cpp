@@ -2674,6 +2674,14 @@ contracts::HttpResponse WebuiModule::handle_search(
 
             MatchedTorrent item;
             item.row = torrent_web_member_json_local(torrent);
+            if (options_.hr_fragment_projection) {
+                const contracts::WebJson hr_fragment = options_.hr_fragment_projection(torrent);
+                if (hr_fragment.is_object()) {
+                    for (const auto& [key, value] : hr_fragment.items()) {
+                        item.row[key] = value;
+                    }
+                }
+            }
             item.row["by"] = by;
             // Matching above deliberately uses the raw tracker/URL values.
             // Credential-bearing URLs are masked only in HTTP output.

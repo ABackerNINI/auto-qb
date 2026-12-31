@@ -12,6 +12,7 @@
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
 #include "auto_qb/hr/model.hpp"
+#include "auto_qb/hr/resolve.hpp"
 
 namespace auto_qb::hr {
 
@@ -46,6 +47,10 @@ public:
     contracts::HrSiteStatusView build_view(const std::string& site,
                                            const contracts::HrSiteCheckConfigView& site_conf,
                                            const HrSiteData& data, bool enabled, double now) const;
+
+    // 不可变判定视图快照(只读, 不写盘): 每个 enabled 绑定站点的文件只读一次,
+    // 按 tracker 条目名建索引; 供读模型/详情路径做站点侧 HR 判定。
+    std::shared_ptr<const std::map<std::string, HrSiteView>> site_views() const;
 
 private:
     std::shared_ptr<const contracts::HrCheckConfigView> hr_config() const;

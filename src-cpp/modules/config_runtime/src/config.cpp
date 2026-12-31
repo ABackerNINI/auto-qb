@@ -9,6 +9,7 @@
 #include <functional>
 #include <iomanip>
 #include <limits>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -83,8 +84,7 @@ const std::set<std::string> kKnownHrCheckKeys = {"allow_window", "channel", "ena
 const std::set<std::string> kKnownHrChannelKeys = {"discovery_port", "enabled", "extension_id", "host", "name",
                                                    "pairing", "port", "request_timeout", "token"};
 const std::set<std::string> kKnownHrSiteCheckKeys = {
-    "adapter", "download_path", "enabled", "hr_page_url", "idle_refresh_interval", "listing", "page_param",
-    "refresh_interval", "required_seeding_time", "tracker"};
+    "enabled", "tracker", "refresh_interval", "idle_refresh_interval"};
 
 bool is_valid_hr_site_id(const std::string& site) {
     if (site.empty() || site.size() > 64 || site == "." || site == "..") return false;
@@ -95,6 +95,38 @@ bool is_valid_hr_site_id(const std::string& site) {
     }
     return true;
 }
+
+// 内置 HR 站点档案(对齐 Python site_presets.SITE_PRESETS): 页面事实代码写死, 配置只点选启用。
+struct HrSitePreset {
+    std::string id;
+    std::string adapter;
+    std::string web_domain;
+    std::string tracker_domain;
+    std::string page_path;
+    std::string download_path;
+    std::string page_param;
+    std::string listing;
+};
+const std::vector<HrSitePreset> kHrSitePresets = {
+    {"btschool", "btschool", "pt.btschool.club", "pt.btschool.club", "/myhr.php",
+     "/download.php?id={id}", "page", "list"},
+    {"carpt", "carpt", "carpt.net", "tracker.carpt.net", "/myhr.php", "/download.php?id={id}", "page",
+     "list"},
+};
+
+std::string preset_page_url(const HrSitePreset& p) { return "https://" + p.web_domain + p.page_path; }
+
+std::optional<const HrSitePreset*> find_hr_preset(const std::string& preset_id) {
+    std::string key = rp::trim_copy(preset_id);
+    for (auto& ch : key) ch = static_cast<char>(std::tolower(ch));
+    for (const auto& p : kHrSitePresets) {
+        if (p.id == key) return &p;
+    }
+    return std::nullopt;
+}
+
+// announce 域双向子域容错匹配(对齐 match_trackers), 归一化后比较。
+// 定义在匿名命名空间之外(见文件末尾), 头文件导出以供测试直连双向子域用例。
 
 std::string py_str(const Json& value) {
     if (value.is_string()) return value.get<std::string>();
@@ -366,7 +398,7 @@ bool parse_hr_condition(const std::string& raw, std::string& type, double& value
 }
 
 void try_hr_time(const Json& value, const std::string& where, std::vector<std::string>& errors, bool positive = false,
-                 double min_s = -1.0) {
+                 double min_s = -1.0, double max_s = -1.0) {
     double seconds = 0.0;
     if (!parse_hr_time(value, seconds)) {
         add_error(errors, where, "无效时间格式: " + py_str(value));
@@ -374,6 +406,7 @@ void try_hr_time(const Json& value, const std::string& where, std::vector<std::s
     }
     if (positive && seconds <= 0.0) add_error(errors, where, "必须为正时间: " + py_str(value));
     if (min_s >= 0.0 && seconds < min_s) add_error(errors, where, "须 >= " + fmt_num(min_s) + "s");
+    if (max_s >= 0.0 && seconds > max_s) add_error(errors, where, "须 <= " + fmt_num(max_s) + "s");
 }
 
 void try_bool(const Json& value, const std::string& where, std::vector<std::string>& errors) {
@@ -1965,6 +1998,94 @@ void validate_trackers(const Json& spec, const Json& rules_config, std::vector<s
     }
 }
 
+// 站点绑定类校验(对齐 Python _validate_hr_site_bindings): 显式 tracker 直取 > 档案域
+// 默认交集; 未命中/多命中/重复绑定/绑定站点缺 hr 段全部聚合报错。读 YAML spec 独立判定,
+// 与加载器 _resolve_hr_site_bindings 同口径。
+void validate_hr_site_bindings(const Json& cfg, std::vector<std::string>& errors) {
+    Json trackers = cfg.contains("trackers") && cfg.at("trackers").is_object() ? cfg.at("trackers") : Json(nullptr);
+    if (!trackers.is_object()) return;
+    std::set<std::string> tracker_names;
+    std::map<std::string, std::vector<std::string>> domains_by;
+    std::set<std::string> hr_sections;
+    for (auto it = trackers.begin(); it != trackers.end(); ++it) {
+        tracker_names.insert(it.key());
+        const Json& td = it.value();
+        if (!td.is_object()) continue;
+        if (td.contains("domains") && td.at("domains").is_array()) {
+            for (const auto& d : td.at("domains")) {
+                if (d.is_string()) domains_by[it.key()].push_back(py_str(d));
+            }
+        }
+        if (td.contains("hr")) hr_sections.insert(it.key());
+    }
+    Json hr_check = cfg.contains("hr_check") && cfg.at("hr_check").is_object() ? cfg.at("hr_check") : Json(nullptr);
+    Json sites = hr_check.is_object() && hr_check.contains("sites") && hr_check.at("sites").is_object()
+                    ? hr_check.at("sites")
+                    : Json(nullptr);
+    if (!sites.is_object()) return;
+
+    std::map<std::string, std::string> claimed;  // tracker 条目名 -> 档案 id(唯一性)
+    for (auto it = sites.begin(); it != sites.end(); ++it) {
+        const std::string preset_id = it.key();
+        const auto preset = find_hr_preset(preset_id);
+        if (!preset.has_value() || !it.value().is_object()) continue;
+        const Json& entry = it.value();
+        bool enabled = false;
+        if (entry.contains("enabled")) {
+            if (!parse_bool(entry.at("enabled"), enabled)) continue;
+        }
+        if (!enabled) continue;
+        const std::string where = "config.hr_check.sites." + preset_id;
+
+        std::string explicit_name =
+            entry.contains("tracker") && entry.at("tracker").is_string() ? py_str(entry.at("tracker")) : "";
+        explicit_name = rp::trim_copy(explicit_name);
+        std::string bound;
+        if (!explicit_name.empty()) {
+            if (!tracker_names.count(explicit_name)) {
+                add_error(errors, where + ".tracker",
+                          "站点配置 '" + explicit_name + "' 不存在 —— 须为 trackers 下的条目名");
+                continue;
+            }
+            bound = explicit_name;
+        } else {
+            std::vector<std::string> matched;
+            for (const auto& [name, domains] : domains_by) {
+                for (const auto& d : domains) {
+                    if (domain_matches(d, (*preset)->tracker_domain)) {
+                        matched.push_back(name);
+                        break;
+                    }
+                }
+            }
+            if (matched.empty()) {
+                add_error(errors, where,
+                          "已启用但档案默认映射未命中 —— 档案已知该站 announce 域为 " +
+                              (*preset)->tracker_domain +
+                              ", 请确认目标站点的 domains 含该域(或其子域); 也可在该条目显式填 tracker 指定");
+                continue;
+            }
+            if (matched.size() > 1) {
+                std::string joined;
+                for (std::size_t i = 0; i < matched.size(); ++i) joined += (i ? "、" : "") + matched[i];
+                add_error(errors, where, "默认映射命中多个站点(" + joined + ") —— 请在该条目显式填 tracker 指定其一");
+                continue;
+            }
+            bound = matched.front();
+        }
+        if (claimed.count(bound)) {
+            add_error(errors, where, "站点配置 " + bound + " 已被条目 " + claimed[bound] +
+                                        " 绑定 —— 一个站点配置只能服务一个站点档案");
+            continue;
+        }
+        claimed[bound] = preset_id;
+        if (!hr_sections.count(bound)) {
+            add_error(errors, where,
+                      "已绑定站点 " + bound + ", 但该站点未配置 hr 段(要求做种时长等参数) —— 请在「站点」分区的 HR 规则里补齐, 否则该站保护会静默失效");
+        }
+    }
+}
+
 const std::set<std::string>& known_rule_action_names() {
     static const std::set<std::string> kActions = {
         "add_tags", "remove_tags", "add_category", "remove_category", "start", "stop",
@@ -2674,6 +2795,17 @@ Json find_rules_config(const Json& cfg) {
 
 }  // namespace
 
+// announce 域双向子域容错匹配(对齐 match_trackers), 归一化后比较。
+bool domain_matches(const std::string& domain, const std::string& preset_domain) {
+    std::string t = contracts::rule_parsing::trim_copy(domain);
+    std::string d = contracts::rule_parsing::trim_copy(preset_domain);
+    for (auto& ch : t) ch = static_cast<char>(std::tolower(ch));
+    for (auto& ch : d) ch = static_cast<char>(std::tolower(ch));
+    if (t.empty() || d.empty()) return false;
+    return t == d || t.size() > d.size() && t.substr(t.size() - d.size() - 1) == "." + d ||
+           d.size() > t.size() && d.substr(d.size() - t.size() - 1) == "." + t;
+}
+
 Json strip_none(const Json& value, std::vector<std::string> path) {
     return strip_none_impl(value, std::move(path));
 }
@@ -2856,6 +2988,12 @@ std::vector<std::string> validate_config(const Json& root) {
                             add_error(errors, where, "站点 ID 非法: 仅允许 [A-Za-z0-9_-]{1,64}");
                             continue;
                         }
+                        if (!find_hr_preset(it.key()).has_value()) {
+                            add_error(errors, where,
+                                      "未支持的站点档案 '" + it.key() + "'(已支持: btschool / carpt); "
+                                      "未入档案的站点不允许启用 HR 在线核实");
+                            continue;
+                        }
                         if (!it.value().is_object()) {
                             add_error(errors, where, "必须是字典");
                             continue;
@@ -2863,27 +3001,24 @@ std::vector<std::string> validate_config(const Json& root) {
                         const auto& sc = it.value();
                         check_unknown_keys(sc, kKnownHrSiteCheckKeys, where, errors);
                         if (sc.contains("enabled")) try_bool(sc.at("enabled"), where + ".enabled", errors);
-                        for (const char* key : {"tracker", "adapter", "hr_page_url", "download_path", "page_param", "listing"}) {
-                            if (sc.contains(key) && !sc.at(key).is_null() && !sc.at(key).is_string()) {
-                                add_error(errors, where + "." + key, "必须是字符串");
-                            }
+                        if (sc.contains("tracker") && !sc.at("tracker").is_null() &&
+                            !sc.at("tracker").is_string()) {
+                            add_error(errors, where + ".tracker",
+                                      "必须是字符串(trackers 下的条目名; 留空 = 用档案默认映射)");
                         }
                         double refresh = 43200.0, idle = 86400.0;
                         if (sc.contains("refresh_interval")) {
-                            try_hr_time(sc.at("refresh_interval"), where + ".refresh_interval", errors, true);
+                            try_hr_time(sc.at("refresh_interval"), where + ".refresh_interval", errors, true, 60.0, 30.0 * 86400.0);
                             double v = 0.0;
                             if (parse_hr_time(sc.at("refresh_interval"), v)) refresh = v;
                         }
                         if (sc.contains("idle_refresh_interval")) {
-                            try_hr_time(sc.at("idle_refresh_interval"), where + ".idle_refresh_interval", errors, true);
+                            try_hr_time(sc.at("idle_refresh_interval"), where + ".idle_refresh_interval", errors, true, 60.0, 30.0 * 86400.0);
                             double v = 0.0;
                             if (parse_hr_time(sc.at("idle_refresh_interval"), v)) idle = v;
                         }
                         if (idle < refresh) {
                             add_error(errors, where + ".idle_refresh_interval", "须 >= refresh_interval");
-                        }
-                        if (sc.contains("required_seeding_time")) {
-                            try_hr_time(sc.at("required_seeding_time"), where + ".required_seeding_time", errors, false, 0.0);
                         }
                     }
                 }
@@ -2893,6 +3028,7 @@ std::vector<std::string> validate_config(const Json& root) {
     validate_tags_lists(cfg, errors);
     const Json rules_config = find_rules_config(cfg);
     validate_trackers(cfg.contains("trackers") ? cfg.at("trackers") : Json(nullptr), rules_config, errors);
+    validate_hr_site_bindings(cfg, errors);
     validate_rules(root, errors);
     return errors;
 }
@@ -3084,9 +3220,10 @@ ConfigLoadResult load_config_file(const std::string& path) {
             out.bt_backup = rp::trim_copy(py_str(r.at("bt_backup")));
     }
 
-    // 全局 hr 段只贡献排除表(对齐 Python load_global_hr): 站点 hr 段在其上并集追加。
+    // 全局 hr 段: 排除表(对齐 Python load_global_hr, 站点段并集追加) + 输出字段兜底(站点段缺失时回退全局)。
     std::vector<std::string> global_hr_exclude_tags;
     std::vector<std::string> global_hr_exclude_categories;
+    contracts::HrRuleView global_hr_out;  // 仅取输出字段作为站点 hr 的回退中段
     if (cfg.contains("hr") && cfg.at("hr").is_object()) {
         const auto& g = cfg.at("hr");
         auto read_global_list = [](const Json& src, const char* key, std::vector<std::string>& out) {
@@ -3097,6 +3234,22 @@ ConfigLoadResult load_config_file(const std::string& path) {
         };
         read_global_list(g, "exclude_tags", global_hr_exclude_tags);
         read_global_list(g, "exclude_categories", global_hr_exclude_categories);
+        auto read_str_field = [](const Json& src, const char* key, std::string& out) {
+            if (src.contains(key) && src.at(key).is_string()) out = py_str(src.at(key));
+        };
+        read_str_field(g, "add_tag", global_hr_out.add_tag);
+        read_str_field(g, "add_category", global_hr_out.add_category);
+        read_str_field(g, "add_tag_for_satisfied", global_hr_out.add_tag_for_satisfied);
+        read_str_field(g, "add_category_for_satisfied", global_hr_out.add_category_for_satisfied);
+        for (const char* key : {"overwrite_category", "overwrite_category_for_satisfied"}) {
+            if (g.contains(key)) {
+                bool b = false;
+                if (parse_bool(g.at(key), b)) {
+                    if (std::string(key) == "overwrite_category") global_hr_out.overwrite_category = b;
+                    else global_hr_out.overwrite_category_for_satisfied = b;
+                }
+            }
+        }
     }
     // 排除表并集(去重保序, 剔除空项): 全局在前, 站点追加(Python _hr_exclude_union)。
     auto merge_exclude_list = [](const std::vector<std::string>& global, const Json& src,
@@ -3180,6 +3333,36 @@ ConfigLoadResult load_config_file(const std::string& path) {
                     cond_raw = py_str(h.at("condition"));
                 }
                 parse_hr_condition(cond_raw, hr.condition_type, hr.condition_value);
+                // 原始时间字符串(用于 ${required_seeding_time} 变量替换), 对齐 Python load_tracker_hr。
+                if (h.contains("required_seeding_time")) {
+                    hr.required_seeding_time_raw = rp::trim_copy(py_str(h.at("required_seeding_time")));
+                    for (auto& ch : hr.required_seeding_time_raw) ch = static_cast<char>(std::toupper(ch));
+                }
+                // 输出字段: 站点段 -> 全局兜底 -> 字段默认(按存在性取值, 空串即覆盖为空)。
+                auto resolve_str = [&](const Json& node, const char* key, const std::string& fallback,
+                                       std::string& out) {
+                    if (node.contains(key) && node.at(key).is_string()) out = py_str(node.at(key));
+                    else if (!fallback.empty()) out = fallback;
+                };
+                resolve_str(h, "add_tag", global_hr_out.add_tag, hr.add_tag);
+                resolve_str(h, "add_category", global_hr_out.add_category, hr.add_category);
+                resolve_str(h, "add_tag_for_satisfied", global_hr_out.add_tag_for_satisfied,
+                            hr.add_tag_for_satisfied);
+                resolve_str(h, "add_category_for_satisfied", global_hr_out.add_category_for_satisfied,
+                            hr.add_category_for_satisfied);
+                auto resolve_bool = [&](const Json& node, const char* key, bool fallback, bool& out) {
+                    if (node.contains(key)) {
+                        bool b = false;
+                        if (parse_bool(node.at(key), b)) out = b;
+                    } else {
+                        out = fallback;
+                    }
+                };
+                resolve_bool(h, "overwrite_category", global_hr_out.overwrite_category,
+                             hr.overwrite_category);
+                resolve_bool(h, "overwrite_category_for_satisfied",
+                             global_hr_out.overwrite_category_for_satisfied,
+                             hr.overwrite_category_for_satisfied);
                 merge_exclude_list(global_hr_exclude_tags, h, "exclude_tags", hr.exclude_tags);
                 merge_exclude_list(global_hr_exclude_categories, h, "exclude_categories",
                                    hr.exclude_categories);
@@ -3337,6 +3520,52 @@ ConfigLoadResult load_config_file(const std::string& path) {
                 read_time(sc, "required_seeding_time", site.required_seeding_time);
                 out.sites[it.key()] = std::move(site);
             }
+        }
+    }
+
+    // HR 站点绑定派生(对齐 _resolve_hr_site_bindings): 显式 tracker 直取 > announce 域唯一交集;
+    // 派生视图页面事实来自档案, required_seeding_time 来自绑定站点 hr 规则基准。
+    {
+        std::map<std::string, std::size_t> tracker_by_name;
+        for (std::size_t i = 0; i < config->trackers.size(); ++i) {
+            tracker_by_name[config->trackers[i].name] = i;
+        }
+        for (auto& [preset_id, site_conf] : config->hr_check.sites) {
+            if (!site_conf.enabled) continue;
+            const auto preset = find_hr_preset(preset_id);
+            if (!preset) continue;  // 未登记档案: 校验层报错(本层假定配置合法)
+            const HrSitePreset& p = **preset;
+            std::string explicit_name = rp::trim_copy(site_conf.tracker);
+            std::size_t target = static_cast<std::size_t>(-1);
+            if (!explicit_name.empty()) {
+                const auto it = tracker_by_name.find(explicit_name);
+                if (it == tracker_by_name.end()) continue;  // 显式键不存在: 校验层报错
+                target = it->second;
+            } else {
+                std::vector<std::string> matched;
+                for (std::size_t i = 0; i < config->trackers.size(); ++i) {
+                    const auto& domains = config->trackers[i].domains;
+                    const bool hit = std::any_of(domains.begin(), domains.end(),
+                        [&](const std::string& d) { return domain_matches(d, p.tracker_domain); });
+                    if (hit) matched.push_back(config->trackers[i].name);
+                }
+                if (matched.size() != 1) continue;  // 绑不上/绑多个: 校验层报错
+                target = tracker_by_name[matched[0]];
+            }
+            auto& tracker = config->trackers[target];
+            contracts::HrSiteCheckConfigView bound;
+            bound.enabled = true;
+            bound.tracker = tracker.name;
+            bound.refresh_interval = site_conf.refresh_interval;
+            bound.idle_refresh_interval = site_conf.idle_refresh_interval;
+            bound.adapter = p.adapter;
+            bound.hr_page_url = preset_page_url(p);
+            bound.download_path = p.download_path;
+            bound.page_param = p.page_param;
+            bound.listing = p.listing;
+            bound.required_seeding_time =
+                tracker.hr.present ? static_cast<double>(tracker.hr.required_total_seeding_time()) : 0.0;
+            tracker.hr_check = std::move(bound);
         }
     }
 

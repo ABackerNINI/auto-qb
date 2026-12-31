@@ -1,8 +1,11 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -12,6 +15,7 @@
 #include "auto_qb/contracts/http_types.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
+#include "auto_qb/hr/resolve.hpp"
 
 namespace auto_qb::state_ledger {
 class StateLedger;
@@ -99,6 +103,89 @@ std::pair<bool, contracts::WebJson> speed_mode_curve(
     const contracts::WebJson& traffic_view,
     const contracts::ConfigView& config);
 
+// Shows 文件清单兜底的内部结果(不进对外 HTTP 形状; Python shows 响应仅
+// {list, unrecognized}, 无 pending 字段)。对齐 Python views_episodes._parse_show_member:
+//  - pending=true : 数据源未覆盖该 hash(拉取失败)或清单为空 —— 保持名称侧分类,
+//                    负缓存 TTL 后可重试, 不写成永久成功;
+//  - pending=false : 数据源已覆盖且给出非空文件清单, 投影可 refine_with_files 展开。
+struct ShowsFilesResult {
+    bool pending = true;
+    std::vector<std::string> files;
+};
+
+// 追剧文件清单兜底缓存(run_app provider 内部使用; 单测可直接实例化并注入时钟)。
+// 成功条目与 pending 条目(未覆盖/空清单/拉取失败)都有明确 TTL, 过期后按需重拉,
+// 不再进程内永久驻留; 负缓存窗口内抑制对同一 hash 的重复串行 HTTP 拉取。
+// 线程安全: 所有公共方法内部加锁; kMaxEntries 容量上限, 溢出按保存时间淘汰最旧。
+struct ShowsFilesCache {
+    struct Entry {
+        bool pending = true;
+        std::vector<std::string> files;
+        std::chrono::steady_clock::time_point saved_at{};
+    };
+
+    // 容量上限(与原实现一致): 超出后淘汰保存时间最旧的条目。
+    static constexpr std::size_t kMaxEntries = 4096;
+    // TTL 同窗 60s: 成功(非空清单)与 pending(未覆盖/空清单/失败)同一窗口,
+    // 过期即重拉; 负缓存窗口内抑制重复拉取, 窗口外放开重试。
+    static constexpr auto kSuccessTtl = std::chrono::seconds(60);
+    static constexpr auto kPendingTtl = std::chrono::seconds(60);
+
+    mutable std::mutex mtx;
+    std::map<std::string, Entry> entries;
+    // 可注入时钟: 单测推进假时钟断言过期重拉/重试; 生产默认 steady_clock::now()。
+    std::function<std::chrono::steady_clock::time_point()> now =
+        [] { return std::chrono::steady_clock::now(); };
+
+    // 命中且未过期: 返回结果(pending=true 负缓存, pending=false 成功清单);
+    // 未命中/已过期: 返回 nullopt, 调用方去拉取后经 store 回写。
+    std::optional<ShowsFilesResult> lookup(const std::string& hash) {
+        std::lock_guard<std::mutex> lock(mtx);
+        const auto it = entries.find(hash);
+        if (it == entries.end()) return std::nullopt;
+        const auto ttl = it->second.pending ? kPendingTtl : kSuccessTtl;
+        if (now() - it->second.saved_at >= ttl) {
+            entries.erase(it);
+            return std::nullopt;
+        }
+        return ShowsFilesResult{it->second.pending, it->second.files};
+    }
+
+    // 回写一条缓存: pending=true 记负缓存, pending=false 记非空成功清单。
+    // 入参按值拷贝(回缓存留一份, 调用方结果可继续使用)。
+    void store(const std::string& hash, ShowsFilesResult result) {
+        std::lock_guard<std::mutex> lock(mtx);
+        Entry& entry = entries[hash];
+        entry.pending = result.pending;
+        entry.files = result.files;
+        entry.saved_at = now();
+        evict_oldest_locked();
+    }
+
+    // 测试观察面: 当前条目数 / 是否存在(锁内)。
+    std::size_t size() const {
+        std::lock_guard<std::mutex> lock(mtx);
+        return entries.size();
+    }
+    bool contains(const std::string& hash) const {
+        std::lock_guard<std::mutex> lock(mtx);
+        return entries.count(hash) != 0;
+    }
+
+private:
+    void evict_oldest_locked() {
+        if (entries.size() <= kMaxEntries) return;
+        auto oldest = entries.end();
+        for (auto it = entries.begin(); it != entries.end(); ++it) {
+            if (oldest == entries.end() ||
+                it->second.saved_at < oldest->second.saved_at) {
+                oldest = it;
+            }
+        }
+        entries.erase(oldest);
+    }
+};
+
 struct AppWebReadModelDeps {
     std::function<std::size_t()> torrent_count;
     std::function<std::int64_t()> search_revision;
@@ -122,13 +209,19 @@ struct AppWebReadModelDeps {
     // typed rows and /api/state takes the DOM path.
     std::function<std::shared_ptr<const contracts::Snapshot>()> store_snapshot;
     // Optional per-torrent file-list provider for the shows file-list fallback
-    // (tvshows.refine_with_files).  Given a torrent hash, returns its relative
-    // file names; nullopt means the data source does not cover this hash (the
-    // name-side result is kept).  An empty vector is "covered but no files",
-    // also treated as uncovered, mirroring views_episodes._parse_show_member.
-    // Left empty for tests / DOM-only deps: shows then keep the name-side parse.
-    std::function<std::optional<std::vector<std::string>>(const std::string& hash)>
-        files_for_hash;
+    // (tvshows.refine_with_files).  Given a torrent hash, returns a
+    // ShowsFilesResult: pending=false with non-empty files refines the name-side
+    // parse; pending=true (data source uncovered / empty list / fetch failure)
+    // keeps the name-side result and is retried after the negative-cache TTL,
+    // mirroring views_episodes._parse_show_member.  Left empty for tests /
+    // DOM-only deps: shows then keep the name-side parse with no pending record.
+    std::function<ShowsFilesResult(const std::string& hash)> files_for_hash;
+    // Optional immutable HR site judgement views, keyed by tracker entry name,
+    // built once per snapshot (each bound site file read exactly once through
+    // the HR module).  Left empty / null for read-model-only tests: HR rows
+    // then fall back to the local judgement with no site evidence.
+    std::function<std::shared_ptr<const std::map<std::string, hr::HrSiteView>>()>
+        hr_site_views;
 };
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
@@ -150,25 +243,103 @@ struct WebCommandProcessResult {
     std::string error_code;
 };
 
-contracts::WebJson torrent_to_web_json(const contracts::Torrent& torrent);
+contracts::WebJson torrent_to_web_json(
+    const contracts::Torrent& torrent,
+    const std::vector<contracts::TrackerConfigView>* confs = nullptr,
+    const std::map<std::string, hr::HrSiteView>* views = nullptr);
 
-// 单条记录的本地 HR 判定结果(对齐 Python record.py 本地口径)。站点侧 hr_check
-// 判定链本轮未接(无 tracker.hr_check 映射/站点状态), 只出本地布尔; 未来接入站点
-// 判定时在此叠加 site verdict。
+// 单条记录的 HR 判定结果(对齐 Python record.py 本地口径 + 站点侧 hr_check 判定链)。
 struct HrMemberVerdict {
     bool has_rule = false;      // 匹配站点且配了 hr 段
     bool excluded = false;      // 命中排除表(tag/category)
     std::string excluded_by;    // "" / "tag" / "category" / "tag+category"
     bool triggered = false;     // 本地触发条件达成
-    bool satisfied = false;     // 本地达标线达成
+    bool satisfied = false;     // 本地达标线达成(站点结论优先)
     std::int64_t req_total_time = 0;
     double req_ratio = 0.0;
+    // 站点侧判定结果; nullopt = 站点未接入/无证据(回退本地口径)。
+    std::optional<hr::HrJudgement> judged;
+    // 模板展开后的打标/分类文本(对齐 views.py hr_tag/hr_tag_done/...)。
+    std::string hr_tag;
+    std::string hr_tag_done;
+    std::string hr_category;
+    std::string hr_category_done;
 };
 
-// 对单条记录按匹配站点配置计算本地 HR 判定; 无匹配站点/未配 hr 段时全 false。
+// 对单条记录按匹配站点配置计算 HR 判定; 无匹配站点/未配 hr 段时全 false。
+// views 为空指针时站点证据缺席, 判定回退本地口径。
 HrMemberVerdict evaluate_member_hr(
     const contracts::Torrent& torrent,
-    const std::vector<contracts::TrackerConfigView>& confs);
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::map<std::string, hr::HrSiteView>* views = nullptr);
+
+// 把 HR 判定结果展开到行/详情的 21 个 hr_* 字段(成员行与详情路径共用同一口径)。
+inline void project_hr_fields(contracts::WebJson& item, const HrMemberVerdict& v) {
+    item["hr_tag"] = v.hr_tag;
+    item["hr_tag_done"] = v.hr_tag_done;
+    item["hr_category"] = v.hr_category;
+    item["hr_category_done"] = v.hr_category_done;
+    item["hr_triggered"] = v.triggered;
+    item["hr_satisfied"] = v.satisfied;
+    item["hr_excluded"] = v.excluded;
+    item["hr_excluded_by"] = v.excluded_by;
+    item["hr_req_time"] = v.req_total_time;
+    item["hr_req_ratio"] = v.req_ratio;
+
+    if (v.judged.has_value()) {
+        const auto& j = *v.judged;
+        item["hr_state"] = hr::hr_identity_value(j.identity);
+        item["hr_state_text"] = j.state_text();
+        item["hr_reason"] = j.reason;
+    } else {
+        item["hr_state"] = "";
+        item["hr_state_text"] = "";
+        item["hr_reason"] = "";
+    }
+
+    const auto put_long = [](contracts::WebJson& it, const char* key,
+                             const std::optional<long long>& val) {
+        if (val.has_value()) it[key] = *val;
+        else it[key] = "";
+    };
+    const auto put_ratio = [](contracts::WebJson& it, const char* key,
+                              const std::optional<double>& val) {
+        if (val.has_value()) it[key] = *val;
+        else it[key] = "";
+    };
+
+    if (!v.has_rule || v.excluded) {
+        // 无 HR 规则(对齐 views.py hr is None 全空)或排除态: safety 与站点字段短路为空。
+        item["hr_safety"] = "";
+        item["hr_safety_text"] = "";
+        item["hr_safety_src"] = "";
+        item["hr_site_lane"] = "";
+        item["hr_site_need"] = "";
+        item["hr_site_remain"] = "";
+        item["hr_site_ratio"] = "";
+        item["hr_site_dl"] = "";
+    } else {
+        const auto safety = hr::safety_display(
+            v.judged.has_value() ? &*v.judged : nullptr, v.triggered, v.satisfied);
+        item["hr_safety"] = safety.safety;
+        item["hr_safety_text"] = safety.text;
+        item["hr_safety_src"] = safety.src;
+        if (v.judged.has_value() && v.judged->facts.has_value()) {
+            const auto& f = *v.judged->facts;
+            item["hr_site_lane"] = f.lane;
+            put_long(item, "hr_site_need", f.need_seed_seconds);
+            put_long(item, "hr_site_remain", f.remain_seconds);
+            put_ratio(item, "hr_site_ratio", f.ratio);
+            put_long(item, "hr_site_dl", f.downloaded_bytes);
+        } else {
+            item["hr_site_lane"] = "";
+            item["hr_site_need"] = "";
+            item["hr_site_remain"] = "";
+            item["hr_site_ratio"] = "";
+            item["hr_site_dl"] = "";
+        }
+    }
+}
 
 // 测试/参考实现复用：从存储快照派生 groups/singles/torrents 行（与 /api/state
 // DOM 投影同一路径）。返回对象键：groups / singles / torrents。
@@ -179,11 +350,13 @@ contracts::WebJson project_web_rows(
 // 测试/参考实现复用：从存储快照派生追剧视图（与 build_snapshot 同一聚合路径）。
 // 返回 {"list": [剧行], "unrecognized": [hash...]}；files_for_hash 可选，注入后
 // 季包/无标记成员经 tvshows.refine_with_files 做文件清单兜底；缺省保持名称侧解析。
+// pending_hashes 可选出参：记录被文件兜底判定为 pending（未覆盖/空清单）的 hash，
+// 仅内部观察用，不写进对外 HTTP 形状。
 contracts::WebJson project_shows_view(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs,
-    std::function<std::optional<std::vector<std::string>>(const std::string& hash)>
-        files_for_hash = {});
+    const std::function<ShowsFilesResult(const std::string& hash)>& files_for_hash = {},
+    std::vector<std::string>* pending_hashes = nullptr);
 
 using ConfigUpdatedCallback =
     std::function<void(const std::shared_ptr<const contracts::ConfigView>&)>;

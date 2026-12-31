@@ -1,0 +1,39 @@
+key: cpp-shows-files-cache-test-gap
+topic: cpp-shows-files-cache-test-gap
+plan: ''
+issues:
+- memory-bank/issues/26-12-31-0929-test-cpp-shows-files-cache-test-gap.html
+status: Done
+steps_provisional: true
+steps:
+- id: verify
+  state: done
+  evidence: 评审 r2 收批（blocker 0）；独立验收 PASS；issue 回写完成
+  updated: 2026-12-31 11:53
+- id: implement
+  state: done
+  evidence: ShowsFilesCache TTL/容量淘汰/并发单测缺口已覆盖；cpp.test 与 test.full 全绿（见 kb.baseline）；独立验收 PASS
+  updated: 2026-12-31 11:53
+events:
+- time: 2026-12-31 09:30
+  command: kb.step
+  step: implement
+  from: open
+  to: open
+- time: 2026-12-31 11:53
+  command: kb.step
+  step: implement
+  from: open
+  to: done
+- time: 2026-12-31 11:53
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 11:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补齐 ShowsFilesCache TTL/容量/并发独立单测，经 r2 评审与独立验收收口
+hold: ''
+checksum: 7c99db272bfbd29b3560aa2119a73c9a32da584dfcd846f50de5b0cffef04503

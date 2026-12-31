@@ -8,6 +8,7 @@
 #include "auto_qb/config_runtime/config.hpp"
 #include "auto_qb/platform/fs.hpp"
 
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::cerr << "usage: test_config_validation <fixture.json>\n";
@@ -769,6 +770,190 @@ int main(int argc, char** argv) {
             validate_text(R"({"config":{"web":{"visual_markers":{"markers":[{"source":"tag","value":"x","name":"X","color":"1","bogus":1}]}}}})"),
             "未知键"));
     }
+
+    // ---- HR 站点绑定 / 校验 parity(issue cpp-hr-site-check-display-unwired) ----
+    // 合法: btschool 档案域 pt.btschool.club 与 tracker 唯一交集命中, 绑定派生成功。
+    {
+        const auto ok_yaml = base / "hr_binding_ok.yml";
+        std::ofstream out(ok_yaml, std::ios::binary);
+        out << "config:\n"
+            << "  trackers:\n"
+            << "    bt:\n"
+            << "      domains: [pt.btschool.club]\n"
+            << "      hr:\n"
+            << "        required_seeding_time: \"3D\"\n"
+            << "        add_tag: \"HR-${required_seeding_time}\"\n"
+            << "  hr_check:\n"
+            << "    sites:\n"
+            << "      btschool:\n"
+            << "        enabled: true\n";
+        out.close();
+        auto loaded = auto_qb::config_runtime::load_config_file(ok_yaml.string());
+        CHECK(loaded.errors.empty());
+        CHECK(loaded.config != nullptr);
+        if (loaded.config) {
+            CHECK_EQ(loaded.config->trackers.size(), 1U);
+            const auto& t = loaded.config->trackers[0];
+            CHECK(t.hr_check.has_value());
+            if (t.hr_check) {
+                CHECK_EQ(t.hr_check->tracker, std::string("bt"));
+                CHECK_EQ(t.hr_check->adapter, std::string("btschool"));
+                CHECK_EQ(t.hr_check->hr_page_url, std::string("https://pt.btschool.club/myhr.php"));
+                CHECK_EQ(t.hr_check->listing, std::string("list"));
+                CHECK_EQ(t.hr_check->required_seeding_time, 3.0 * 86400.0);
+            }
+        }
+    }
+
+    // 显式 tracker 优先于域交集: bt2 域不匹配档案, 但显式指定后绑定到 bt2。
+    {
+        const auto explicit_yaml = base / "hr_binding_explicit.yml";
+        std::ofstream out(explicit_yaml, std::ios::binary);
+        out << "config:\n"
+            << "  trackers:\n"
+            << "    bt:\n"
+            << "      domains: [pt.btschool.club]\n"
+            << "      hr:\n"
+            << "        required_seeding_time: \"3D\"\n"
+            << "    bt2:\n"
+            << "      domains: [other.example]\n"
+            << "      hr:\n"
+            << "        required_seeding_time: \"3D\"\n"
+            << "  hr_check:\n"
+            << "    sites:\n"
+            << "      btschool:\n"
+            << "        enabled: true\n"
+            << "        tracker: bt2\n";
+        out.close();
+        auto loaded = auto_qb::config_runtime::load_config_file(explicit_yaml.string());
+        CHECK(loaded.errors.empty());
+        CHECK(loaded.config != nullptr);
+        if (loaded.config) {
+            CHECK_EQ(loaded.config->trackers.size(), 2U);
+            CHECK(!loaded.config->trackers[0].hr_check.has_value());
+            CHECK(loaded.config->trackers[1].hr_check.has_value());
+            if (loaded.config->trackers[1].hr_check) {
+                CHECK_EQ(loaded.config->trackers[1].hr_check->tracker, std::string("bt2"));
+            }
+        }
+    }
+
+    // 全局输出字段回退 + raw 字符串 strip/upper: 站点缺 add_tag 回落全局; 站点显式覆盖。
+    {
+        const auto fallback_yaml = base / "hr_binding_fallback.yml";
+        std::ofstream out(fallback_yaml, std::ios::binary);
+        out << "config:\n"
+            << "  hr:\n"
+            << "    add_tag: \"G-${required_seeding_time}\"\n"
+            << "  trackers:\n"
+            << "    fall:\n"
+            << "      domains: [fall.example]\n"
+            << "      hr:\n"
+            << "        required_seeding_time: \" 3d \"\n"
+            << "    loc:\n"
+            << "      domains: [loc.example]\n"
+            << "      hr:\n"
+            << "        required_seeding_time: \"12H\"\n"
+            << "        add_tag: \"L-${required_seeding_time}\"\n";
+        out.close();
+        auto loaded = auto_qb::config_runtime::load_config_file(fallback_yaml.string());
+        CHECK(loaded.errors.empty());
+        CHECK(loaded.config != nullptr);
+        if (loaded.config) {
+            const auto& fall = loaded.config->trackers[0];
+            CHECK_EQ(fall.hr.required_seeding_time_raw, std::string("3D"));
+            CHECK_EQ(fall.hr.add_tag, std::string("G-${required_seeding_time}"));
+            const auto& loc = loaded.config->trackers[1];
+            CHECK_EQ(loc.hr.required_seeding_time_raw, std::string("12H"));
+            CHECK_EQ(loc.hr.add_tag, std::string("L-${required_seeding_time}"));
+        }
+    }
+
+    // 非法配置: 未登记档案 id。
+    CHECK(has_error(validate_text(R"({"config":{"hr_check":{"sites":{"foo":{"enabled":true}}}}})"),
+                    "未支持的站点档案"));
+    // 非法配置: 站点条目出现页面事实键(未知键)。
+    CHECK(has_error(validate_text(R"({"config":{"hr_check":{"sites":{"btschool":{"enabled":true,"adapter":"x"}}}}})"),
+                    "未知键"));
+    // 非法配置: 显式 tracker 不存在。
+    CHECK(has_error(
+        validate_text(R"({"config":{"trackers":{"bt":{"domains":["x"],"hr":{"required_seeding_time":"3D"}}},"hr_check":{"sites":{"btschool":{"enabled":true,"tracker":"nope"}}}}})"),
+        "站点配置 'nope' 不存在"));
+    // 非法配置: 默认域交集 0 命中。
+    CHECK(has_error(
+        validate_text(R"({"config":{"trackers":{"bt":{"domains":["other.example"],"hr":{"required_seeding_time":"3D"}}},"hr_check":{"sites":{"btschool":{"enabled":true}}}}})"),
+        "默认映射未命中"));
+    // 非法配置: 默认域交集多命中。
+    CHECK(has_error(
+        validate_text(R"({"config":{"trackers":{"bt1":{"domains":["pt.btschool.club"],"hr":{"required_seeding_time":"3D"}},"bt2":{"domains":["pt.btschool.club"],"hr":{"required_seeding_time":"3D"}}},"hr_check":{"sites":{"btschool":{"enabled":true}}}}})"),
+        "命中多个站点"));
+    // 非法配置: 已绑定站点缺 hr 段。
+    CHECK(has_error(
+        validate_text(R"({"config":{"trackers":{"bt":{"domains":["pt.btschool.club"]}},"hr_check":{"sites":{"btschool":{"enabled":true}}}}})"),
+        "未配置 hr 段"));
+    // 回归: 旧 trackers.<名>.hr_check 废除路径仍拒绝。
+    CHECK(has_error(
+        validate_text(R"({"config":{"trackers":{"bt":{"domains":["x"],"hr_check":{"enabled":true}}}}})"),
+        "废除"));
+    // 非法配置: idle 比 refresh 快。
+    CHECK(has_error(
+        validate_text(R"({"config":{"hr_check":{"sites":{"btschool":{"enabled":true,"refresh_interval":"24H","idle_refresh_interval":"1H"}}}}})"),
+        "须 >= refresh_interval"));
+    // 非法配置: refresh 低于 60s 下限。
+    CHECK(has_error(
+        validate_text(R"({"config":{"hr_check":{"sites":{"btschool":{"enabled":true,"refresh_interval":"30S"}}}}})"),
+        "须 >= 60s"));
+    // 非法配置: tracker 非字符串。
+    CHECK(has_error(
+        validate_text(R"({"config":{"hr_check":{"sites":{"btschool":{"enabled":true,"tracker":5}}}}})"),
+        "必须是字符串"));
+
+    // F7: 同一 tracker 被两个 enabled 站点档案重复绑定 → 报「已被条目…绑定」。
+    CHECK(has_error(
+        validate_text(R"({"config":{"trackers":{"bt":{"domains":["x.example"],"hr":{"required_seeding_time":"3D"}}},"hr_check":{"sites":{"btschool":{"enabled":true,"tracker":"bt"},"carpt":{"enabled":true,"tracker":"bt"}}}}})"),
+        "已被条目"));
+
+    // F8: refresh/idle 间隔超出 30 天上限(31D)报上界错误。
+    CHECK(has_error(
+        validate_text(R"({"config":{"hr_check":{"sites":{"btschool":{"enabled":true,"refresh_interval":"31D"}}}}})"),
+        "须 <= 2592000s"));
+    CHECK(has_error(
+        validate_text(R"({"config":{"hr_check":{"sites":{"btschool":{"enabled":true,"idle_refresh_interval":"31D"}}}}})"),
+        "须 <= 2592000s"));
+
+    // F9: 子域后缀匹配命中档案域(配置级接受, 不产生默认映射未命中); 无关域不命中。
+    {
+        const auto child_yaml = base / "hr_domain_child.yml";
+        std::ofstream out(child_yaml, std::ios::binary);
+        out << "config:\n"
+            << "  trackers:\n"
+            << "    bt:\n"
+            << "      domains: [a.pt.btschool.club]\n"
+            << "      hr:\n"
+            << "        required_seeding_time: \"3D\"\n"
+            << "  hr_check:\n"
+            << "    sites:\n"
+            << "      btschool:\n"
+            << "        enabled: true\n";
+        out.close();
+        auto child = auto_qb::config_runtime::load_config_file(child_yaml.string());
+        CHECK(child.errors.empty());
+        CHECK(child.config != nullptr);
+        if (child.config) {
+            CHECK_EQ(child.config->trackers.size(), 1U);
+            CHECK(child.config->trackers[0].hr_check.has_value());
+        }
+    }
+    CHECK(has_error(
+        validate_text(R"({"config":{"trackers":{"bt":{"domains":["other.club"],"hr":{"required_seeding_time":"3D"}}},"hr_check":{"sites":{"btschool":{"enabled":true}}}}})"),
+        "默认映射未命中"));
+
+    // F9: domain_matches 双向子域后缀直接用例(精确 / tracker 子域 / 反向 preset 子域 / 不命中 / 空)。
+    CHECK(auto_qb::config_runtime::domain_matches("pt.btschool.club", "pt.btschool.club"));
+    CHECK(auto_qb::config_runtime::domain_matches("a.pt.btschool.club", "pt.btschool.club"));
+    CHECK(auto_qb::config_runtime::domain_matches("btschool.club", "pt.btschool.club"));
+    CHECK(!auto_qb::config_runtime::domain_matches("other.club", "pt.btschool.club"));
+    CHECK(!auto_qb::config_runtime::domain_matches("", "pt.btschool.club"));
 
     return auto_qb::test::finish("config_validation");
 }

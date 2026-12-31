@@ -30,6 +30,9 @@ contracts::NotifyConfigView parse_notify_config(const Json& notify);
 // Mirrors auto_qb.config.validation.validate_config: aggregate all errors, fail-fast.
 std::vector<std::string> validate_config(const Json& root);
 
+// announce 域双向子域后缀匹配(归一化后比较); 供配置绑定校验与测试直连使用。
+bool domain_matches(const std::string& domain, const std::string& preset_domain);
+
 // Mirrors config.validation.core._strip_none, including tri_state site HR exceptions.
 Json strip_none(const Json& value, std::vector<std::string> path = {});
 

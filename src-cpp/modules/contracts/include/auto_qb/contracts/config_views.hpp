@@ -81,9 +81,8 @@ struct DownloadFuseConfigView {
 };
 
 // 本地 HR 规则(对齐 Python HRRule / record.py 本地判定口径)。
-// 本轮仅落地本地闭环所需字段: 触发条件、达标线、排除表; 打标输出字段(add_tag/...)
-// 与站点侧 hr_check 判定链仍未接, present=false 表示该站点未配 hr 段(与 Python
-// tracker_conf.hr is None 同构, 三个判定恒 false)。
+struct HrSiteCheckConfigView;  // 前向声明保留(下方 TrackerConfigView.hr_check 使用)
+
 struct HrRuleView {
     bool present = false;
     std::int64_t required_seeding_time = 0;    // 要求做种时长(秒)
@@ -95,10 +94,35 @@ struct HrRuleView {
     std::vector<std::string> exclude_tags;
     std::vector<std::string> exclude_categories;
 
+    // 原始时间字符串(如 "3D"/"12H"), 用于 ${required_seeding_time} 变量替换(Python HRRule.required_seeding_time_raw)。
+    std::string required_seeding_time_raw;
+    // 输出设置(站点覆盖全局后的最终值; 对齐 Python HRRule 输出字段)。空串 = 不打标/不设置。
+    std::string add_tag;
+    std::string add_category;
+    bool overwrite_category = false;
+    std::string add_tag_for_satisfied;
+    std::string add_category_for_satisfied;
+    bool overwrite_category_for_satisfied = false;
+
     // 要求做种基准(秒) = required + extra(Python HRRule.required_total_seeding_time)。
     [[nodiscard]] std::int64_t required_total_seeding_time() const {
         return required_seeding_time + extra_seeding_time;
     }
+};
+
+// HR 在线核实绑定结果视图(Python SiteHrCheckConfig): 由 hr_check.sites.<档案 id> 派生填充。
+struct HrSiteCheckConfigView {
+    bool enabled = false;
+    std::string tracker;
+    double refresh_interval = 43200.0;
+    double idle_refresh_interval = 86400.0;
+    std::string adapter;
+    std::string hr_page_url;
+    std::string download_path;
+    std::string page_param = "page";
+    std::string listing;
+    double required_seeding_time = 0.0;
+    bool fetchable() const { return enabled && listing == "list"; }
 };
 
 struct TrackerConfigView {
@@ -112,6 +136,9 @@ struct TrackerConfigView {
     int upload_speed_limit = 0;
     int download_speed_limit = 0;
     HrRuleView hr;
+    // HR 在线核实绑定结果视图(Python TrackerConfig.hr_check): 由 hr_check.sites.<档案 id>
+    // 经显式 tracker 直取 / 档案 announce 域交集派生填充; nullopt = 未绑定。
+    std::optional<HrSiteCheckConfigView> hr_check;
 };
 
 struct RuleConditionView {
@@ -190,20 +217,6 @@ struct HrChannelConfigView {
     int discovery_port = 18788;
     std::string pairing = "auto";
     double request_timeout = 180.0;
-};
-
-struct HrSiteCheckConfigView {
-    bool enabled = false;
-    std::string tracker;
-    double refresh_interval = 43200.0;
-    double idle_refresh_interval = 86400.0;
-    std::string adapter;
-    std::string hr_page_url;
-    std::string download_path;
-    std::string page_param = "page";
-    std::string listing;
-    double required_seeding_time = 0.0;
-    bool fetchable() const { return enabled && listing == "list"; }
 };
 
 struct HrCheckConfigView {

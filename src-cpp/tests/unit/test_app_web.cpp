@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <deque>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -35,6 +37,8 @@
 #include "auto_qb/webui/state_protocol.hpp"
 
 namespace {
+
+namespace hr = auto_qb::hr;
 
 namespace fs = std::filesystem;
 
@@ -4918,15 +4922,15 @@ void test_shows_file_list_fallback() {
     // Inject a per-hash files provider; mirrors views_episodes file-list
     // fallback: season packs / unknowns with usable video episodes are expanded,
     // uncovered / empty / multi-season results keep the name-side classification.
-    std::map<std::string, std::optional<std::vector<std::string>>> provider;
-    provider["alpha"] = std::vector<std::string>{
-        "Season 2/Alpha.S02E03.mkv", "Season 2/Alpha.S02E04.mkv"};
-    provider["beta"] = std::vector<std::string>{"Beta E07.mkv", "Beta E08.mkv"};
-    provider["gamma"] = std::nullopt;  // data source does not cover this hash
-    provider["delta"] = std::vector<std::string>{};  // covered, empty list
-    provider["epsilon"] = std::vector<std::string>{
-        "Show/S01/Show.S01E01.mkv", "Show/S02/Show.S02E13.mkv"};  // multi-season
-    provider["zeta"] = std::vector<std::string>{"other/xx.mkv"};
+    std::map<std::string, auto_qb::app::ShowsFilesResult> provider;
+    provider["alpha"] = {false, {
+        "Season 2/Alpha.S02E03.mkv", "Season 2/Alpha.S02E04.mkv"}};
+    provider["beta"] = {false, {"Beta E07.mkv", "Beta E08.mkv"}};
+    provider["gamma"] = {true, {}};   // data source does not cover this hash
+    provider["delta"] = {true, {}};  // covered, empty list -> pending
+    provider["epsilon"] = {false, {
+        "Show/S01/Show.S01E01.mkv", "Show/S02/Show.S02E13.mkv"}};  // multi-season
+    provider["zeta"] = {false, {"other/xx.mkv"}};
 
     std::vector<auto_qb::contracts::TorrentRef> refs;
     auto add = [&](const std::string& hash, const std::string& name) {
@@ -4951,13 +4955,28 @@ void test_shows_file_list_fallback() {
     const auto_qb::contracts::Snapshot snapshot(std::move(refs));
     std::vector<TrackerConfigView> confs;
     auto files_for_hash =
-        [&](const std::string& hash) -> std::optional<std::vector<std::string>> {
+        [&](const std::string& hash) -> auto_qb::app::ShowsFilesResult {
         const auto it = provider.find(hash);
-        if (it == provider.end()) return std::nullopt;
+        if (it == provider.end()) return {true, {}};
         return it->second;
     };
+    std::vector<std::string> pending;
     const WebJson view =
-        auto_qb::app::project_shows_view(snapshot, confs, files_for_hash);
+        auto_qb::app::project_shows_view(snapshot, confs, files_for_hash, &pending);
+
+    // pending 内部记录: gamma(未覆盖)与 delta(空清单)在列; 已覆盖非空的
+    // alpha/beta/epsilon 与名称侧已定性的 zeta 不在列。
+    const auto pending_contains = [&](const std::string& h) {
+        return std::any_of(pending.begin(), pending.end(),
+                           [&](const std::string& p) { return p == h; });
+    };
+    CHECK(pending_contains("gamma"));
+    CHECK(pending_contains("delta"));
+    CHECK(!pending_contains("alpha"));
+    CHECK(!pending_contains("beta"));
+    CHECK(!pending_contains("epsilon"));
+    CHECK(!pending_contains("zeta"));
+    CHECK_EQ(pending.size(), 2U);
 
     const WebJson& list = view.at("list");
     CHECK_EQ(list.size(), 3u);
@@ -4999,12 +5018,611 @@ void test_shows_file_list_fallback() {
     CHECK_EQ(zeta->at("seasons")[0].at("episodes")[0].at("key"),
              WebJson::array({"ep", 9}));
 
-    // gamma (nullopt), delta (empty), epsilon (multi-season) stay unrecognized.
+    // gamma (uncovered), delta (empty list), epsilon (multi-season) stay
+    // unrecognized.
     const WebJson& unrecognized = view.at("unrecognized");
     CHECK_EQ(unrecognized.size(), 3u);
     CHECK(json_array_contains(unrecognized, "gamma"));
     CHECK(json_array_contains(unrecognized, "delta"));
     CHECK(json_array_contains(unrecognized, "epsilon"));
+}
+
+// ---- issue cpp-shows-files-pending-cache-invalidation: pending/refine 语义 + 缓存 TTL ----
+
+void test_shows_files_cache_success_and_pending_ttl() {
+    using clock = std::chrono::steady_clock;
+    clock::time_point t = clock::time_point{};
+    auto_qb::app::ShowsFilesCache cache;
+    cache.now = [&] { return t; };
+
+    int alpha_calls = 0;
+    int gamma_calls = 0;
+    // 与 run_app provider 同形: 缓存命中直接返回, 未命中才拉取并 store 回写。
+    auto fetch = [&](const std::string& hash) -> auto_qb::app::ShowsFilesResult {
+        if (auto hit = cache.lookup(hash)) return *hit;
+        auto_qb::app::ShowsFilesResult result;
+        if (hash == "alpha") {
+            ++alpha_calls;
+            result.pending = false;
+            result.files = {"Alpha.S02E03.mkv"};
+        } else if (hash == "beta") {
+            result.pending = false;
+            result.files = {"Beta.S01E07.mkv"};
+        } else {
+            ++gamma_calls;  // 未覆盖/空清单: pending 负缓存
+        }
+        cache.store(hash, result);
+        return result;
+    };
+
+    // TTL 内: 成功与 pending 都不重复拉取。
+    auto a1 = fetch("alpha");
+    CHECK(!a1.pending);
+    CHECK_EQ(a1.files.size(), 1U);
+    auto g1 = fetch("gamma");
+    CHECK(g1.pending);
+    CHECK(fetch("alpha").pending == false);
+    CHECK(fetch("gamma").pending);
+    CHECK_EQ(alpha_calls, 1);
+    CHECK_EQ(gamma_calls, 1);
+
+    // 临近成功 TTL 边界(59s): 仍命中, 不重拉。
+    t += auto_qb::app::ShowsFilesCache::kSuccessTtl - std::chrono::seconds(1);
+    CHECK_EQ(fetch("alpha").files.size(), 1U);
+    CHECK(fetch("gamma").pending);
+    CHECK_EQ(alpha_calls, 1);
+    CHECK_EQ(gamma_calls, 1);
+
+    // 成功 TTL 过期: 重新拉取成功条目; pending 条目此刻也已过负缓存窗口。
+    t += std::chrono::seconds(2);
+    CHECK(!fetch("alpha").pending);
+    CHECK_EQ(alpha_calls, 2);
+
+    // 负缓存 TTL 过期后再试: pending 条目重新拉取(仍为 pending, 不写成成功)。
+    t += auto_qb::app::ShowsFilesCache::kPendingTtl;
+    CHECK(fetch("gamma").pending);
+    CHECK_EQ(gamma_calls, 2);
+
+    // 不同 hash 不串: 新 hash 首次拉取, 不复用旧条目。
+    const auto b = fetch("beta");
+    CHECK(!b.pending);
+    CHECK(cache.contains("alpha"));
+    CHECK(cache.contains("gamma"));
+}
+
+void test_shows_files_cache_empty_list_is_pending_not_success() {
+    using clock = std::chrono::steady_clock;
+    clock::time_point t = clock::time_point{};
+    auto_qb::app::ShowsFilesCache cache;
+    cache.now = [&] { return t; };
+
+    // 空清单按 pending 负缓存处理: 不进成功缓存, TTL 后可重试。
+    cache.store("empty", {true, {}});
+    const auto hit = cache.lookup("empty");
+    CHECK(hit.has_value());
+    CHECK(hit->pending);
+    CHECK(hit->files.empty());
+
+    // 成功条目不得把空清单当永久成功: 非空才 pending=false。
+    cache.store("pack", {false, {"Pack.S01E01.mkv"}});
+    const auto ok = cache.lookup("pack");
+    CHECK(ok.has_value());
+    CHECK(!ok->pending);
+}
+
+void test_shows_files_cache_capacity_evicts_oldest() {
+    using clock = std::chrono::steady_clock;
+    clock::time_point t = clock::time_point{};
+    auto_qb::app::ShowsFilesCache cache;
+    cache.now = [&] { return t; };
+
+    for (std::size_t i = 0; i < auto_qb::app::ShowsFilesCache::kMaxEntries + 1; ++i) {
+        cache.store("h" + std::to_string(i), {false, {"f"}});
+        t += std::chrono::seconds(1);
+    }
+    CHECK_EQ(cache.size(), auto_qb::app::ShowsFilesCache::kMaxEntries);
+    CHECK(!cache.contains("h0"));  // 最旧条目被淘汰
+    CHECK(cache.contains("h" + std::to_string(
+        auto_qb::app::ShowsFilesCache::kMaxEntries)));
+}
+
+void test_shows_files_cache_thread_safe() {
+    auto_qb::app::ShowsFilesCache cache;
+    constexpr int kThreads = 8;
+    constexpr int kPerThread = 200;
+    std::vector<std::thread> threads;
+    threads.reserve(kThreads);
+    for (int th = 0; th < kThreads; ++th) {
+        threads.emplace_back([&, th] {
+            for (int i = 0; i < kPerThread; ++i) {
+                const std::string hash =
+                    "t" + std::to_string(th) + "-" + std::to_string(i);
+                cache.store(hash, {false, {"x"}});
+                (void)cache.lookup(hash);
+                (void)cache.contains(hash);
+            }
+        });
+    }
+    for (auto& thread : threads) thread.join();
+    CHECK_EQ(cache.size(),
+             static_cast<std::size_t>(kThreads * kPerThread));
+}
+
+// ---- issue cpp-hr-site-check-display-unwired: HR 模板展开 / 站点回退 / 21 字段一致性 ----
+
+const std::array<const char*, 21>& hr_field_keys() {
+    static const std::array<const char*, 21> keys = {
+        "hr_tag", "hr_tag_done", "hr_category", "hr_category_done", "hr_triggered",
+        "hr_satisfied", "hr_excluded", "hr_excluded_by", "hr_req_time", "hr_req_ratio",
+        "hr_state", "hr_state_text", "hr_reason", "hr_safety", "hr_safety_text",
+        "hr_safety_src", "hr_site_lane", "hr_site_need", "hr_site_remain", "hr_site_ratio",
+        "hr_site_dl"};
+    return keys;
+}
+
+TrackerConfigView make_hr_conf(const std::string& name, const std::string& domain,
+                               const std::string& raw_time, bool with_templates) {
+    TrackerConfigView c;
+    c.name = name;
+    c.domains = {domain};
+    c.hr.present = true;
+    c.hr.required_seeding_time = 3 * 86400;
+    c.hr.extra_seeding_time = 0;
+    c.hr.required_share_ratio = 1.1;
+    c.hr.condition_type = "dlratio";
+    c.hr.condition_value = 0.8;
+    c.hr.required_seeding_time_raw = raw_time;
+    if (with_templates) {
+        c.hr.add_tag = "HR-${required_seeding_time}";
+        c.hr.add_category = "CAT-${required_seeding_time}";
+        c.hr.add_tag_for_satisfied = "OK-${required_seeding_time}";
+        c.hr.add_category_for_satisfied = "CATOK-${required_seeding_time}";
+    }
+    return c;
+}
+
+Torrent make_hr_torrent(const char* id, const std::string& tracker, std::int64_t total,
+                        std::int64_t downloaded, double ratio, std::int64_t seeding) {
+    Torrent t;
+    t.id = id;
+    t.hash_v1 = id;
+    t.hash_v2 = id;
+    t.name = id;
+    t.tracker = tracker;
+    t.total_size = total;
+    t.size = total;
+    t.downloaded = downloaded;
+    t.ratio = ratio;
+    t.seeding_time = seeding;
+    t.progress = 1.0;
+    t.state = "seeding";
+    return t;
+}
+
+// 模板展开: 进行态用普通模板, 完成态用 *_for_satisfied 模板; ${required_seeding_time}
+// 替换为 raw 字符串(已 strip+upper); 另一态的字段留空。
+void test_hr_template_substitution() {
+    const TrackerConfigView conf = make_hr_conf("A", "tracker-a.example", "3D", true);
+    const std::vector<TrackerConfigView> confs{conf};
+    const char* kA = "https://tracker-a.example/announce";
+
+    // 触发未达标: 进行态模板。
+    auto pending = make_hr_torrent("pend", kA, 1000, 900, 0.5, 0);
+    auto vp = auto_qb::app::evaluate_member_hr(pending, confs);
+    CHECK(vp.triggered);
+    CHECK(!vp.satisfied);
+    CHECK_EQ(vp.hr_tag, std::string("HR-3D"));
+    CHECK_EQ(vp.hr_category, std::string("CAT-3D"));
+    CHECK_EQ(vp.hr_tag_done, std::string(""));
+    CHECK_EQ(vp.hr_category_done, std::string(""));
+
+    // 做种时长达标: 完成态模板。
+    auto done = make_hr_torrent("done", kA, 1000, 900, 0.0, 3 * 86400);
+    auto vd = auto_qb::app::evaluate_member_hr(done, confs);
+    CHECK(vd.triggered);
+    CHECK(vd.satisfied);
+    CHECK_EQ(vd.hr_tag_done, std::string("OK-3D"));
+    CHECK_EQ(vd.hr_category_done, std::string("CATOK-3D"));
+    CHECK_EQ(vd.hr_tag, std::string(""));
+    CHECK_EQ(vd.hr_category, std::string(""));
+}
+
+// 站点缺失 / 未接入 / 关闭 / 损坏都回退本地口径: 站点证据缺席时本地判定不被改写。
+void test_hr_site_fallback_local() {
+    TrackerConfigView conf = make_hr_conf("A", "tracker-a.example", "3D", false);
+    conf.hr_check = auto_qb::contracts::HrSiteCheckConfigView{};
+    conf.hr_check->enabled = true;
+    const std::vector<TrackerConfigView> confs{conf};
+    const char* kA = "https://tracker-a.example/announce";
+    auto pending = make_hr_torrent("pend", kA, 1000, 900, 0.5, 0);
+
+    // 1) 无 hook 视图(空指针): 本地兜底。
+    auto v1 = auto_qb::app::evaluate_member_hr(pending, confs, nullptr);
+    CHECK(!v1.judged.has_value());
+    CHECK(v1.triggered);
+    CHECK(!v1.satisfied);
+
+    // 2) 空视图映射(本站名缺席): 本地兜底。
+    const std::map<std::string, auto_qb::hr::HrSiteView> empty_map;
+    auto v2 = auto_qb::app::evaluate_member_hr(pending, confs, &empty_map);
+    CHECK(!v2.judged.has_value());
+
+    // 3) 视图存在但 listing=none(全站型/关闭): judge_record 回 nullopt。
+    std::map<std::string, auto_qb::hr::HrSiteView> none_map;
+    auto_qb::hr::HrSiteView none_view;
+    none_view.listing = "none";
+    none_map["A"] = none_view;
+    auto v3 = auto_qb::app::evaluate_member_hr(pending, confs, &none_map);
+    CHECK(!v3.judged.has_value());
+
+    // 4) 视图存在但数据损坏(空证据表): 落 NoEvidence, 达标沿用本地结论。
+    std::map<std::string, auto_qb::hr::HrSiteView> corrupt_map;
+    auto_qb::hr::HrSiteView corrupt_view;  // 空 lane/terminal/verified
+    corrupt_map["A"] = corrupt_view;
+    auto v4 = auto_qb::app::evaluate_member_hr(pending, confs, &corrupt_map);
+    CHECK(v4.judged.has_value());
+    CHECK(v4.judged->identity == auto_qb::hr::HrIdentity::NoEvidence);
+    CHECK(!v4.satisfied);  // NoEvidence 分支: 本地达标结论保留
+}
+
+// 站点结论优先校正 satisfied: Hr 强制未达标; Released 取 site_satisfied(B=true/C=false/
+// D=nullopt 回落本地基线); 随 satisfied 切换进行态/完成态模板。
+void test_hr_site_satisfied_override() {
+    TrackerConfigView conf = make_hr_conf("A", "tracker-a.example", "3D", true);
+    conf.hr_check = auto_qb::contracts::HrSiteCheckConfigView{};
+    conf.hr_check->enabled = true;
+    const std::vector<TrackerConfigView> confs{conf};
+    const char* kA = "https://tracker-a.example/announce";
+
+    auto make_views = [](const std::map<std::string, hr::HrEntry>& lane_a,
+                         const std::map<std::string, hr::HrEntry>& terminal) {
+        auto views = std::make_shared<std::map<std::string, hr::HrSiteView>>();
+        hr::HrSiteView sv;
+        sv.site = "A";
+        sv.lane_a = lane_a;
+        sv.lane_terminal = terminal;
+        (*views)["A"] = std::move(sv);
+        return views;
+    };
+
+    // Hr(A 档命中): 本地虽达标(时长够), 站点管束强制 satisfied=false, 进行态模板。
+    {
+        hr::HrEntry e;
+        e.lane = "A";
+        e.infohash_v1 = "h1";
+        std::map<std::string, hr::HrEntry> a{{"h1", e}};
+        auto torrent = make_hr_torrent("h1", kA, 1000, 900, 0.0, 3 * 86400 + 12 * 3600);
+        auto v = auto_qb::app::evaluate_member_hr(torrent, confs, make_views(a, {}).get());
+        CHECK(v.judged.has_value());
+        CHECK(v.judged->identity == hr::HrIdentity::Hr);
+        CHECK(!v.satisfied);  // 站点结论覆盖本地达标
+        CHECK_EQ(v.hr_tag, std::string("HR-3D"));
+        CHECK_EQ(v.hr_tag_done, std::string(""));
+    }
+    // Released B(已达标): site_satisfied=true → 达标, 完成态模板。
+    {
+        hr::HrEntry e;
+        e.lane = "B";
+        e.infohash_v1 = "hB";
+        std::map<std::string, hr::HrEntry> term{{"hB", e}};
+        auto torrent = make_hr_torrent("hB", kA, 1000, 900, 0.5, 0);  // 本地未达标
+        auto v = auto_qb::app::evaluate_member_hr(torrent, confs, make_views({}, term).get());
+        CHECK(v.judged.has_value());
+        CHECK(v.judged->identity == hr::HrIdentity::Released);
+        CHECK_EQ(v.judged->site_satisfied.value(), true);
+        CHECK(v.satisfied);  // 站点明确达标覆盖本地未达标
+        CHECK_EQ(v.hr_tag_done, std::string("OK-3D"));
+        CHECK_EQ(v.hr_tag, std::string(""));
+    }
+    // Released C(未达标终态): site_satisfied=false → 未达标, 进行态模板。
+    {
+        hr::HrEntry e;
+        e.lane = "C";
+        e.infohash_v1 = "hC";
+        std::map<std::string, hr::HrEntry> term{{"hC", e}};
+        auto torrent = make_hr_torrent("hC", kA, 1000, 900, 0.5, 0);
+        auto v = auto_qb::app::evaluate_member_hr(torrent, confs, make_views({}, term).get());
+        CHECK(v.judged.has_value());
+        CHECK(v.judged->identity == hr::HrIdentity::Released);
+        CHECK_EQ(v.judged->site_satisfied.value(), false);
+        CHECK(!v.satisfied);
+        CHECK_EQ(v.hr_tag, std::string("HR-3D"));
+        CHECK_EQ(v.hr_tag_done, std::string(""));
+    }
+    // Released D(免罪): site_satisfied=nullopt → 回落本地基线; 本地达标则达标。
+    {
+        hr::HrEntry e;
+        e.lane = "D";
+        e.infohash_v1 = "hD";
+        std::map<std::string, hr::HrEntry> term{{"hD", e}};
+        auto torrent = make_hr_torrent("hD", kA, 1000, 900, 0.0, 3 * 86400 + 12 * 3600);
+        auto v = auto_qb::app::evaluate_member_hr(torrent, confs, make_views({}, term).get());
+        CHECK(v.judged.has_value());
+        CHECK(v.judged->identity == hr::HrIdentity::Released);
+        CHECK(!v.judged->site_satisfied.has_value());
+        CHECK(v.satisfied);  // 回落本地达标
+        CHECK_EQ(v.hr_tag_done, std::string("OK-3D"));
+        CHECK_EQ(v.hr_tag, std::string(""));
+    }
+}
+
+// 成员行 / 详情共用 project_hr_fields: 行投影与判定直接展开的 21 字段逐键一致。
+void test_hr_state_detail_field_consistency() {
+    const TrackerConfigView conf = make_hr_conf("A", "tracker-a.example", "3D", true);
+    const std::vector<TrackerConfigView> confs{conf};
+    const char* kA = "https://tracker-a.example/announce";
+    auto seed = make_hr_torrent("seed", kA, 1000, 900, 0.0, 3 * 86400);
+
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    refs.push_back(std::make_shared<const Torrent>(seed.clone()));
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+
+    const WebJson rows = auto_qb::app::project_web_rows(snapshot, confs);
+    const WebJson& torrents = rows.at("torrents");
+    CHECK_EQ(torrents.size(), 1U);
+    const WebJson& row = torrents[0];
+
+    const auto verdict = auto_qb::app::evaluate_member_hr(seed, confs);
+    WebJson detail;
+    auto_qb::app::project_hr_fields(detail, verdict);
+
+    for (const char* key : hr_field_keys()) {
+        CHECK(row.contains(key));
+        CHECK_EQ(row.at(key), detail.at(key));
+    }
+}
+
+// 无规则 / 排除态: 站点与 safety 字段短路为空, 不发射本地 warning safety。
+void test_hr_no_rule_and_excluded_empty() {
+    TrackerConfigView conf = make_hr_conf("A", "tracker-a.example", "3D", false);
+    conf.hr.exclude_tags = {"skip-tag"};
+    const std::vector<TrackerConfigView> confs{conf};
+    const char* kA = "https://tracker-a.example/announce";
+
+    // 无匹配站点: has_rule 全 false。
+    auto none = make_hr_torrent("none", "https://other.example/announce", 1000, 900, 1.2, 3 * 86400);
+    auto vn = auto_qb::app::evaluate_member_hr(none, confs);
+    CHECK(!vn.has_rule);
+    CHECK(!vn.triggered);
+    CHECK(!vn.satisfied);
+    CHECK(!vn.excluded);
+    WebJson n_row;
+    auto_qb::app::project_hr_fields(n_row, vn);
+    for (const char* key : {"hr_safety", "hr_safety_text", "hr_safety_src", "hr_site_lane",
+                            "hr_site_need", "hr_site_remain", "hr_site_ratio", "hr_site_dl"}) {
+        CHECK_EQ(n_row.at(key).get<std::string>(), std::string(""));
+    }
+
+    // 排除态: triggered/satisfied 恒 false, 站点与 safety 字段短路为空。
+    auto ex = make_hr_torrent("ex", kA, 1000, 900, 1.2, 3 * 86400);
+    ex.tags.insert("skip-tag");
+    auto ve = auto_qb::app::evaluate_member_hr(ex, confs);
+    CHECK(ve.excluded);
+    CHECK(!ve.triggered);
+    CHECK(!ve.satisfied);
+    WebJson e_row;
+    auto_qb::app::project_hr_fields(e_row, ve);
+    for (const char* key : {"hr_safety", "hr_safety_text", "hr_safety_src", "hr_site_lane",
+                            "hr_site_need", "hr_site_remain", "hr_site_ratio", "hr_site_dl"}) {
+        CHECK_EQ(e_row.at(key).get<std::string>(), std::string(""));
+    }
+}
+
+// ---- issue cpp-search-hr-counts-unwired: /api/search 行 HR 投影与 /api/state 同源 ----
+
+// /api/search typed 行经注入的 HR 片段回调投影, 与 /api/state 成员行的 21 个 hr_*
+// 字段逐键一致: 覆盖进行态(未达标, 普通模板)、完成态(达标, *_for_satisfied 模板)、
+// 无规则(其它站点, 全空)三种判定。回调与生产 run_app 同源: evaluate_member_hr +
+// project_hr_fields, webui 不复制第二套判定/投影语义。
+void test_search_hr_fields_match_state() {
+    const TrackerConfigView conf = make_hr_conf("A", "tracker-a.example", "3D", true);
+    const std::vector<TrackerConfigView> confs{conf};
+    const char* kA = "https://tracker-a.example/announce";
+    const char* kOther = "https://other.example/announce";
+
+    TorrentStore store;
+    SyncResult full;
+    full.full_update = true;
+    auto pend = make_hr_torrent("pend", kA, 1000, 900, 0.5, 0);
+    auto done = make_hr_torrent("done", kA, 1000, 900, 0.0, 3 * 86400);
+    auto none = make_hr_torrent("none", kOther, 1000, 900, 1.2, 3 * 86400);
+    full.torrents[pend.id] = pend.clone();
+    full.torrents[done.id] = done.clone();
+    full.torrents[none.id] = none.clone();
+    store.apply_sync(full);
+
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+    config->trackers = confs;
+
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.store_snapshot = [&store] { return store.snapshot(); };
+    auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+
+    WebRuntimeOptions options;
+    options.hr_fragment_projection = [config](const Torrent& torrent) -> WebJson {
+        const auto verdict =
+            auto_qb::app::evaluate_member_hr(torrent, config->trackers, nullptr);
+        WebJson fragment;
+        auto_qb::app::project_hr_fields(fragment, verdict);
+        return fragment;
+    };
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    web.set_config_view(config);
+    CHECK(web.start(false).ok);
+
+    const WebJson state = get_json_via_http(web, "/api/state?rid=-1");
+    std::map<std::string, WebJson> state_by_hash;
+    for (const WebJson& row : state["torrents"]) {
+        state_by_hash[row.at("hash").get<std::string>()] = row;
+    }
+
+    for (const auto& [hash, state_row] : state_by_hash) {
+        const std::string name = state_row.at("name").get<std::string>();
+        const WebJson search = get_json_via_http(web, "/api/search?q=" + name);
+        const WebJson* srow = nullptr;
+        for (const WebJson& row : search["results"]) {
+            if (row.at("hash").get<std::string>() == hash) {
+                srow = &row;
+                break;
+            }
+        }
+        CHECK(srow != nullptr);
+        for (const char* key : hr_field_keys()) {
+            CHECK(state_row.contains(key));
+            CHECK(srow->contains(key));
+            CHECK_EQ(state_row.at(key), srow->at(key));
+        }
+    }
+    web.stop();
+}
+
+// 空 hook(旧测试构造 / DOM-only 读模型): typed 行保留旧的全空默认, 不投射任何 HR 判定。
+void test_search_hr_empty_hook_legacy_default() {
+    TorrentStore store;
+    SyncResult full;
+    full.full_update = true;
+    auto legacy = make_hr_torrent("legacy", "https://other.example/announce",
+                                  1000, 900, 0.5, 0);
+    full.torrents[legacy.id] = legacy.clone();
+    store.apply_sync(full);
+
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.store_snapshot = [&store] { return store.snapshot(); };
+    auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+
+    WebRuntimeOptions options;  // 未注入 hr_fragment_projection
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    web.set_config_view(config);
+    CHECK(web.start(false).ok);
+
+    const WebJson search = get_json_via_http(web, "/api/search?q=legacy");
+    CHECK_EQ(search["results"].size(), 1U);
+    const WebJson& row = search["results"][0];
+    CHECK_EQ(row.at("hr_triggered").get<bool>(), false);
+    CHECK_EQ(row.at("hr_satisfied").get<bool>(), false);
+    CHECK_EQ(row.at("hr_excluded").get<bool>(), false);
+    CHECK_EQ(row.at("hr_tag").get<std::string>(), std::string(""));
+    CHECK_EQ(row.at("hr_tag_done").get<std::string>(), std::string(""));
+    CHECK_EQ(row.at("hr_category").get<std::string>(), std::string(""));
+    CHECK_EQ(row.at("hr_category_done").get<std::string>(), std::string(""));
+    CHECK_EQ(row.at("hr_req_time").get<std::int64_t>(), 0LL);
+    CHECK_EQ(row.at("hr_req_ratio").get<double>(), 0.0);
+    web.stop();
+}
+
+// F3: AppWebReadModel 经 deps.hr_site_views hook 取站点视图, 贯穿到 /api/state 成员行的
+// 站点判定字段(按 tracker 名命中, 端到端投影路径)。
+void test_hr_site_views_hook_end_to_end() {
+    TrackerConfigView conf = make_hr_conf("A", "tracker-a.example", "3D", true);
+    conf.hr_check = auto_qb::contracts::HrSiteCheckConfigView{};
+    conf.hr_check->enabled = true;
+
+    TorrentStore store;
+    SyncResult full;
+    full.full_update = true;
+    auto seed = make_hr_torrent("seed-hash", "https://tracker-a.example/announce",
+                                1000, 900, 0.0, 3 * 86400 + 12 * 3600);
+    full.torrents[seed.id] = seed.clone();
+    store.apply_sync(full);
+
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+    config->trackers = {conf};
+
+    auto views = std::make_shared<std::map<std::string, hr::HrSiteView>>();
+    hr::HrSiteView sv;
+    sv.site = "A";
+    hr::HrEntry e;
+    e.lane = "A";
+    e.infohash_v1 = "seed-hash";
+    sv.lane_a["seed-hash"] = e;
+    (*views)["A"] = sv;
+
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.store_snapshot = [&store] { return store.snapshot(); };
+    deps.hr_site_views = [views] { return views; };
+    auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+
+    WebRuntimeOptions options;
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    web.set_config_view(config);
+    CHECK(web.start(false).ok);
+
+    const WebJson state = get_json_via_http(web, "/api/state?rid=-1");
+    const WebJson* row = nullptr;
+    for (const WebJson& r : state["torrents"]) {
+        if (r.at("hash").get<std::string>() == "seed-hash") {
+            row = &r;
+            break;
+        }
+    }
+    CHECK(row != nullptr);
+    CHECK_EQ(row->at("hr_state").get<std::string>(), std::string("hr"));
+    CHECK_EQ(row->at("hr_state_text").get<std::string>(), std::string("受管束"));
+    CHECK_EQ(row->at("hr_site_lane").get<std::string>(), std::string("A"));
+    CHECK_EQ(row->at("hr_satisfied").get<bool>(), false);  // Hr 管束覆盖本地达标
+    web.stop();
+}
+
+// F10: /api/search 的 hr_fragment_projection 返回非 object(数组/ null)时跳过合并,
+// 行不被污染且不抛异常。
+void test_search_hr_fragment_non_object_skipped() {
+    TorrentStore store;
+    SyncResult full;
+    full.full_update = true;
+    auto frag = make_hr_torrent("frag", "https://tracker-a.example/announce", 1000, 900, 0.5, 0);
+    full.torrents[frag.id] = frag.clone();
+    store.apply_sync(full);
+
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.store_snapshot = [&store] { return store.snapshot(); };
+    auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+
+    WebRuntimeOptions options;
+    options.hr_fragment_projection = [](const Torrent&) -> WebJson { return WebJson::array(); };
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    web.set_config_view(config);
+    CHECK(web.start(false).ok);
+
+    const WebJson search = get_json_via_http(web, "/api/search?q=frag");
+    CHECK_EQ(search["results"].size(), 1U);
+    const WebJson& row = search["results"][0];
+    CHECK_EQ(row.at("hr_tag").get<std::string>(), std::string(""));
+    CHECK_EQ(row.at("hr_triggered").get<bool>(), false);
+    CHECK_EQ(row.at("hr_satisfied").get<bool>(), false);
+    CHECK(!row.contains("unexpected_key"));
+    web.stop();
 }
 
 }  // namespace
@@ -5041,5 +5659,18 @@ int main() {
     test_member_hr_local_verdicts();
     test_shows_and_group_hr_counts();
     test_shows_file_list_fallback();
+    test_shows_files_cache_success_and_pending_ttl();
+    test_shows_files_cache_empty_list_is_pending_not_success();
+    test_shows_files_cache_capacity_evicts_oldest();
+    test_shows_files_cache_thread_safe();
+    test_hr_template_substitution();
+    test_hr_site_fallback_local();
+    test_hr_site_satisfied_override();
+    test_hr_state_detail_field_consistency();
+    test_hr_no_rule_and_excluded_empty();
+    test_search_hr_fields_match_state();
+    test_search_hr_empty_hook_legacy_default();
+    test_hr_site_views_hook_end_to_end();
+    test_search_hr_fragment_non_object_skipped();
     return auto_qb::test::finish("app-web");
 }

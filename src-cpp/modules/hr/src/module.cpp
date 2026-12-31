@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <ctime>
 
+#include "auto_qb/hr/resolve.hpp"
 #include "auto_qb/hr/store.hpp"
 
 namespace auto_qb::hr {
@@ -202,6 +203,25 @@ std::vector<contracts::HrHistoryEventView> HrModule::history(const std::string& 
         v.rows = e.rows;
         v.by = e.by;
         out.push_back(std::move(v));
+    }
+    return out;
+}
+
+std::shared_ptr<const std::map<std::string, HrSiteView>> HrModule::site_views() const {
+    auto out = std::make_shared<std::map<std::string, HrSiteView>>();
+    auto cfg = config_ ? config_() : nullptr;
+    if (!cfg) return out;
+    // 全局总开关回落闸门(对齐 Python runtime.judge): hr_check.enabled=false 时全体回到
+    // 本地判据, 即使上一会话残留站点文件也不装配视图, 零静默变更。
+    if (!cfg->hr_check.enabled) return out;
+    const double ts = now();
+    for (const auto& tracker : cfg->trackers) {
+        if (!tracker.hr_check.has_value() || !tracker.hr_check->enabled) continue;
+        // 每个绑定站点文件在本快照只读一次; 损坏/缺失回空数据, 判定侧得 NoEvidence 走本地兜底。
+        HrSiteStore store(base_dir(), tracker.name);
+        HrReadResult read = store.read();
+        (*out)[tracker.name] =
+            build_site_view(tracker.name, tracker.hr_check->listing, read.data, "ok", ts);
     }
     return out;
 }

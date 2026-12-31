@@ -13,6 +13,7 @@
 
 #include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/hr/bencode.hpp"
+#include "auto_qb/hr/module.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 #include "auto_qb/webui/module.hpp"
@@ -159,28 +160,15 @@ Json mask_tracker_entry(Json entry) {
 Json detail_torrent_payload(
     const contracts::Torrent& record,
     const Json& row,
-    const std::vector<contracts::TrackerConfigView>& confs) {
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::map<std::string, hr::HrSiteView>* views) {
     Json torrent = row;
-    // Python injects site (tracker_name) + HR display fields + relocate
-    // projection. 站点侧 hr_check 判定链本轮未接; 本地 HR 布尔由 evaluate_member_hr
-    // 按匹配站点配置计算, 其余 HR 展示字段保持空默认, 不伪造判定。
+    // Python injects site (tracker_name) + HR display fields + relocate projection.
+    // HR 字段与成员行共用同一判定/投影口径(evaluate_member_hr + project_hr_fields)。
     torrent["site"] = "Unknown";
     torrent["relocate"] = nullptr;
-    for (const char* key : {"hr_tag", "hr_tag_done", "hr_category",
-                            "hr_category_done", "hr_state",
-                            "hr_state_text", "hr_reason", "hr_safety",
-                            "hr_safety_text", "hr_safety_src", "hr_site_lane",
-                            "hr_site_need", "hr_site_remain", "hr_site_ratio",
-                            "hr_site_dl"}) {
-        torrent[key] = "";
-    }
-    const HrMemberVerdict hr = evaluate_member_hr(record, confs);
-    torrent["hr_triggered"] = hr.triggered;
-    torrent["hr_satisfied"] = hr.satisfied;
-    torrent["hr_excluded"] = hr.excluded;
-    torrent["hr_excluded_by"] = hr.excluded_by;
-    torrent["hr_req_time"] = hr.req_total_time;
-    torrent["hr_req_ratio"] = hr.req_ratio;
+    const HrMemberVerdict hr = evaluate_member_hr(record, confs, views);
+    project_hr_fields(torrent, hr);
     torrent["infohash_v1"] = record.hash_v1;
     torrent["infohash_v2"] = record.hash_v2;
     return torrent;
@@ -194,8 +182,11 @@ contracts::HttpResponse handle_torrent_detail(
     if (!error.body.empty() || !record) return error;
     const auto& confs =
         deps.config ? deps.config->trackers : std::vector<contracts::TrackerConfigView>{};
+    auto views = deps.hr ? deps.hr->site_views() : nullptr;
     return route_json_response(
-        200, {{"torrent", detail_torrent_payload(*record, torrent_to_web_json(*record), confs)}});
+        200, {{"torrent", detail_torrent_payload(
+                  *record, torrent_to_web_json(*record, &confs, views.get()),
+                  confs, views.get())}});
 }
 
 contracts::HttpResponse handle_torrent_trackers(

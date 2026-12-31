@@ -198,10 +198,10 @@ void test_traffic_speed_and_hr_check() {
         {"hr channel discovery", R"({"config":{"hr_check":{"channel":{"discovery_port":0}}}})", "1-65535"},
         {"hr sites parent", R"({"config":{"hr_check":{"sites":[]}}})", "sites"},
         {"hr site id", R"({"config":{"hr_check":{"sites":{"bad id":{}}}}})", "站点 ID 非法"},
-        {"hr site item", R"({"config":{"hr_check":{"sites":{"abc":[]}}}})", "必须是字典"},
-        {"hr site string", R"({"config":{"hr_check":{"sites":{"abc":{"tracker":1}}}}})", "必须是字符串"},
-        {"hr site interval", R"({"config":{"hr_check":{"sites":{"abc":{"refresh_interval":"x"}}}}})", "refresh_interval"},
-        {"hr site ordering", R"({"config":{"hr_check":{"sites":{"abc":{"refresh_interval":"1h","idle_refresh_interval":"30m"}}}}})", "须 >= refresh"},
+        {"hr site item", R"({"config":{"hr_check":{"sites":{"btschool":[]}}}})", "必须是字典"},
+        {"hr site string", R"({"config":{"hr_check":{"sites":{"btschool":{"tracker":1}}}}})", "必须是字符串"},
+        {"hr site interval", R"({"config":{"hr_check":{"sites":{"btschool":{"refresh_interval":"x"}}}}})", "refresh_interval"},
+        {"hr site ordering", R"({"config":{"hr_check":{"sites":{"btschool":{"refresh_interval":"1h","idle_refresh_interval":"30m"}}}}})", "须 >= refresh"},
     };
     run_cases(cases);
 }

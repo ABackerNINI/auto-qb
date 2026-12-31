@@ -76,6 +76,12 @@ struct WebRuntimeOptions {
     // hook to act in that window, between the build and its mount.
     std::function<std::string(const std::string&)> gzip_builder = gzip_store;
 
+    // HR 行投影 seam(issue cpp-search-hr-counts-unwired): 应用层注入, 对单条 typed
+    // 记录返回 21 个 hr_* 字段片段, 复用 app 层 evaluate_member_hr + project_hr_fields
+    // 同一口径, webui 不复制第二套判定/投影语义。空 hook = 保留旧的全空默认(测试 /
+    // DOM-only 读模型)。片段只回写 hr_* 键, 其余成员段由 webui 自身构造。
+    std::function<contracts::WebJson(const contracts::Torrent&)> hr_fragment_projection;
+
     // Diagnostics and read-only configuration endpoints.  Production may
     // inject file/error sources; tests inject deterministic fixtures.
     std::string log_file_path;

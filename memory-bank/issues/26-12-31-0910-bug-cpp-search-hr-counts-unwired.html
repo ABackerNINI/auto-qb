@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-31-0910-cpp-search-hr-counts-unwired.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-31-0646-bug-cpp-shows-hr-counts-unwired.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="C++ /api/search 行投影未评估 HR 布尔">
 <meta name="issue-summary" content="0646 批次接通 /api/state 的本地 HR 判定后，webui module.cpp 次要行投影路径仍固定输出 hr_triggered/hr_satisfied=false，/api/search 结果与 state 行口径不一致">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-31-0910-bug-cpp-search-hr-counts-unwired</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 09:10</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -145,11 +145,14 @@ src-cpp/modules/webui/src/module.cpp:2001-2002 torrent_web_json_local / :2676 to
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-31 09:10 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.step）</li>
+    <li>2026-12-31 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-31 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-31 仍复现（module.cpp 行构造 HR 字段全空默认）；随后修复。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>已修（2026-12-31）：webui 模块 `WebRuntimeOptions` 增可空 `hr_fragment_projection` 回调，`handle_search` typed 行构造后合并返回的 HR 片段（非 object 跳过，空 hook 保持旧默认）；`run_app` 注入闭包复用 `evaluate_member_hr` + `project_hr_fields`，与 `/api/state`/详情同源。测试：`test_search_hr_fields_match_state`（state 与 search 21 字段逐键一致）、空 hook 旧默认、非 object 片段防御；`cpp.test` 与 `test.full` 全绿（见 kb.baseline）；独立验收 PASS。遗留：搜索生产闭包每条记录调用一次 `HrModule::site_views()` 的读盘放大为已记录 perf 取舍；搜索侧站点覆盖分支未单列 HTTP 用例（与 state 共用同一判定 helper）。</p>
 </section>
 
 <footer>

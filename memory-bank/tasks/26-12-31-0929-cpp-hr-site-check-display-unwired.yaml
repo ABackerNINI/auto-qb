@@ -1,0 +1,39 @@
+key: cpp-hr-site-check-display-unwired
+topic: cpp-hr-site-check-display-unwired
+plan: ''
+issues:
+- memory-bank/issues/26-12-31-0929-feat-cpp-hr-site-check-display-unwired.html
+status: Done
+steps_provisional: true
+steps:
+- id: verify
+  state: done
+  evidence: 评审 r2 收批（blocker 0）；独立验收 PASS；ACCEPTANCE 与 issue 回写完成
+  updated: 2026-12-31 11:53
+- id: implement
+  state: done
+  evidence: HR 站点判定链/配置绑定/21字段/模板与校验落地；cpp.test 与 test.full 全绿（见 kb.baseline）；评审 r2 收批、独立验收 PASS
+  updated: 2026-12-31 11:53
+events:
+- time: 2026-12-31 09:30
+  command: kb.step
+  step: implement
+  from: open
+  to: open
+- time: 2026-12-31 11:53
+  command: kb.step
+  step: implement
+  from: open
+  to: done
+- time: 2026-12-31 11:53
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 11:54
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补齐 C++ HR 站点侧判定链/21字段/模板与配置硬校验，经 r2 评审与独立验收收口
+hold: ''
+checksum: 7b42cb1400b2e3e77be140e1446abebc8dee916d42f6485cbc5f352984698747
