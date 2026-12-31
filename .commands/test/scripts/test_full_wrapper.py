@@ -58,6 +58,8 @@
 - test_main_full_systemexit_from_collector_loud_fails: collector 抛 SystemExit 也报红 rc=1 (D5)
 - test_main_full_auto_collect_skipped_when_pytest_fails: pytest 失败轮不刷新映射/前移 base (rc==0 守卫)
 - test_collector_auto_collect_map_pytest_gate: auto_collect_map/write_map_atomic 的 pytest 门面覆盖(base 前移/他平台保留/_guidance/原子写/空 cov fail-closed)
+- test_auto_collect_prunes_stale_entry_so_selective_recovers: 本轮聚合未命中的当前平台旧条目被剪除, 不再以陈旧 ts 把选择化升级 full; 未映射测试按 no-footprint-fail-closed 强制纳入 (issue 26-12-31-0801 回归)
+- test_run_auto_collect_prunes_only_on_unrestricted_round: 收窄 full 轮(pytest_rest 非空)传 prune_unrefreshed=False 不剪除未运行条目, 整轮才剪除
 - test_run_auto_collect_uses_clone_lane_dir: discover_cov 收到本仓 <base>/<slug>-<hash8>/<lane>(默认 pytest.full, 或生效 AQ_TEST_LANE / 显式 --aq-lane), 非共享 base (F1 回归 + 计划 26-12-29-0020 D10)
 - test_main_defaults_to_pytest_full_lane_env: 无 AQ_TEST_LANE 与显式 --aq-lane 时子进程 env 设 pytest.full, 已有 lane 值则保留
 - test_effective_full_lane_validates_lane: _effective_full_lane 对 env/CLI lane 做 rc=4 形态校验防 '../' 越界(评审 r2 F15)
@@ -649,6 +651,30 @@ def test_run_auto_collect_uses_clone_lane_dir(monkeypatch, tmp_path) -> None:
     assert seen[-1] == str(base / "pytest.dbg.one"), "显式 --aq-lane 优先于 env"
 
 
+def test_run_auto_collect_prunes_only_on_unrestricted_round(monkeypatch, tmp_path) -> None:
+    """F1 修复: 收窄 full 轮(pytest_rest 非空)传 prune_unrefreshed=False, 整轮才剪除。"""
+    fake_bootstrap = SimpleNamespace(
+        _pick_root=lambda: tmp_path / "base",
+        AQ_TEST_LANE_ENV="AQ_TEST_LANE",
+        _requested_lane=lambda argv: None,
+    )
+    monkeypatch.setitem(sys.modules, "_tmp_bootstrap", fake_bootstrap)
+    monkeypatch.delenv("AQ_TEST_LANE", raising=False)
+    seen: list[bool] = []
+
+    def fake_auto(db, repo, mp, **kw):
+        seen.append(kw["prune_unrefreshed"])
+        return {"test_files": {}}, {"base_commit": "head"}
+
+    monkeypatch.setattr(collector, "discover_cov", lambda root: "cov.db")
+    monkeypatch.setattr(collector, "auto_collect_map", fake_auto)
+    monkeypatch.setattr(collector, "write_map_atomic", lambda mp, data: None)
+    monkeypatch.setattr(w, "_git", lambda args: "head")
+    w.run_auto_collect([])
+    w.run_auto_collect(["-k", "foo"])
+    assert seen == [True, False], seen
+
+
 def test_main_defaults_to_pytest_full_lane_env(monkeypatch, tmp_path) -> None:
     """计划 26-12-29-0020 D10: 默认落 pytest.full; 已有 AQ_TEST_LANE / --aq-lane 时保留生效 lane。"""
     probe = _MainProbe(monkeypatch, tmp_path)
@@ -733,6 +759,62 @@ def test_collector_auto_collect_map_pytest_gate(tmp_path) -> None:
                                    platform="win32", base_commit="headnew2",
                                    min_agg_entries=1)
     assert amap.read_text(encoding="utf-8") == before, "map must stay intact on fail-closed"
+
+
+def test_auto_collect_prunes_stale_entry_so_selective_recovers(tmp_path) -> None:
+    """issue 26-12-31-0801 回归: full 轮未产出 per-test context 的旧条目被剪除,
+    不再以陈旧 win32 ts 把每轮选择化升级 full; 该测试按未映射 fail-closed 强制纳入。"""
+    import sqlite3
+    from datetime import datetime, timezone
+
+    repo = tmp_path
+    (repo / "src").mkdir()
+    (repo / "src" / "a.py").write_text("a = 1\n", encoding="utf-8")
+    (repo / "tests" / "unit").mkdir(parents=True)
+    fresh_tf = "tests/unit/test_a.py"
+    stale_tf = "tests/unit/test_stale.py"
+    (repo / fresh_tf).write_text("def test_x(): pass\n", encoding="utf-8")
+    stale_body = "def test_zero_arc(): pass\n"
+    (repo / stale_tf).write_text(stale_body, encoding="utf-8")
+
+    db = repo / "cov"
+    con = sqlite3.connect(str(db))
+    con.execute("CREATE TABLE context (id INTEGER PRIMARY KEY, context TEXT)")
+    con.execute("CREATE TABLE file (id INTEGER PRIMARY KEY, path TEXT)")
+    con.execute("CREATE TABLE arc (context_id INTEGER, file_id INTEGER, fromno INTEGER, tono INTEGER)")
+    con.execute("INSERT INTO context VALUES (1, ?)", (fresh_tf + "::test_x|run",))
+    con.execute("INSERT INTO file VALUES (1, ?)", (str(repo / "src" / "a.py"),))
+    con.execute("INSERT INTO arc VALUES (1, 1, 1, 2)")
+    con.commit()
+    con.close()
+
+    map_path = repo / "map.json"
+    prev = {"schema_version": collector.SCHEMA_VERSION, "test_files": {
+        stale_tf: {
+            "platform_footprints": {"win32": ["src/a.py"]},
+            "platform_ts": {"win32": "2026-12-01T00:00:00Z"},
+            "base_commit": "oldbase",
+            "test_file_hash": hashlib.sha256(stale_body.encode()).hexdigest(),
+        },
+    }}
+    map_path.write_text(json.dumps(prev), encoding="utf-8")
+    merged, stats = collector.auto_collect_map(
+        str(db), str(repo), str(map_path), platform="win32",
+        ts="2026-12-31T00:00:00Z", base_commit="headnew", min_agg_entries=1,
+    )
+    assert stats["pruned_unrefreshed"] == [stale_tf], stats
+    assert stale_tf not in merged["test_files"], merged["test_files"]
+
+    d = sel.decide(
+        merged, str(repo), enabled=True, platform="win32",
+        now=datetime(2026, 12, 31, 0, 1, tzinfo=timezone.utc),
+        changed_override=["src/a.py"], universe=[fresh_tf, stale_tf],
+        rate_threshold=1.01,
+    )
+    assert d["mode"] == "selective", d
+    assert d["reason"] == "footprint-window", d
+    assert d["reasons"].get(stale_tf) == ["no-footprint-fail-closed"], d["reasons"]
+    assert fresh_tf in d["selected"] and stale_tf in d["selected"], d["selected"]
 
 
 # --------------------------------------------------------------------------- #

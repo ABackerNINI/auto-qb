@@ -228,6 +228,46 @@ def _merge_entry(o: dict, n: dict) -> dict:
     }
 
 
+def prune_unrefreshed_platform(old: dict, refreshed: set[str], platform: str) -> tuple[dict, list[str]]:
+    """Drop stale CURRENT-platform data for entries absent from this round's agg.
+
+    ``auto_collect_map`` is an authoritative full-round refresh: an entry absent
+    from the aggregate produced zero per-test measured arcs this round (a test
+    that only touches scripts/, a deleted/deselected test, ...). Keeping its
+    previous platform ts would pin it stale past the 7-day clock and upgrade
+    every selective round to ``full/stale-collection`` forever (issue
+    26-12-31-0801). Dropping only the current platform's keys preserves every
+    other platform's data (D6); an entry with no platform left is removed so
+    the selector's unmapped/universe fail-closed path force-includes that test
+    file every selective round (never skipped, D10).
+    """
+    kept: dict = {"schema_version": SCHEMA_VERSION, "test_files": {}}
+    pruned: list[str] = []
+    old_entries = (old or {}).get("test_files") or {}
+    for tf in sorted(old_entries):
+        entry = old_entries[tf]
+        if tf in refreshed or not isinstance(entry, dict):
+            kept["test_files"][tf] = _clone_entry(entry) if isinstance(entry, dict) else entry
+            continue
+        fp = dict(entry.get("platform_footprints") or {})
+        pts = dict(entry.get("platform_ts") or {})
+        if platform not in fp and platform not in pts:
+            kept["test_files"][tf] = _clone_entry(entry)
+            continue
+        fp.pop(platform, None)
+        pts.pop(platform, None)
+        pruned.append(tf)
+        if not fp and not pts:
+            continue
+        kept["test_files"][tf] = {
+            "platform_footprints": fp,
+            "platform_ts": pts,
+            "base_commit": entry.get("base_commit", ""),
+            "test_file_hash": entry.get("test_file_hash", ""),
+        }
+    return kept, pruned
+
+
 def merge_maps(old: dict, new: dict) -> dict:
     """Standalone collision-merge (plan section 3.4); does not mutate inputs.
 
@@ -323,18 +363,26 @@ def collect_map(db_path: str, repo_root: str, map_path: str, platform: str | Non
 def auto_collect_map(db_path: str, repo_root: str, map_path: str,
                      platform: str | None = None, ts: str | None = None,
                      base_commit: str | None = None,
-                     min_agg_entries: int = MIN_MAP_ENTRIES) -> tuple[dict, dict]:
+                     min_agg_entries: int = MIN_MAP_ENTRIES,
+                     prune_unrefreshed: bool = True) -> tuple[dict, dict]:
     """26-12-22-0138 D2: authoritative fresh collection driven by a full round.
 
     Unlike ``collect_map`` (D7 collision merge: base takes OLDER), this path is
     the post-full-round authoritative refresh: base_commit is advanced to the
     collecting HEAD for the entries refreshed THIS round so the D9 change window
-    resets to zero. Per-platform footprints are still UNIONED from the previous
-    map (D6: never drop another platform's data); entries whose current-platform
-    ts was NOT refreshed this round keep their older base_commit (conservative
-    union window, never resets a platform whose footprints are stale). A corrupt
-    previous map is treated as empty (the full contexts run just produced
-    complete fresh data for this platform) rather than blocking the refresh.
+    resets to zero.     Per-platform footprints are still UNIONED from the previous
+    map (D6: never drop another platform's data). Entries refreshed this round
+    advance base_commit to HEAD. Unrefreshed current-platform entries have
+    their CURRENT-platform keys pruned (``prune_unrefreshed_platform``): a
+    mixed entry left with only other platforms keeps its older base_commit
+    (conservative union window), while an entry with no platform left is
+    removed entirely. An entry that stays stale after a full round would
+    otherwise pin every selective round to ``full/stale-collection`` forever.
+    ``prune_unrefreshed=False`` disables this pruning for narrow rounds
+    (``pytest_rest`` non-empty), whose partial aggregate must not drop
+    un-run entries. A corrupt previous map is treated as empty (the full
+    contexts run just produced complete fresh data for this platform) rather
+    than blocking the refresh.
 
     Fail-closed (D5): if the coverage DB yields too few per-test contexts or the
     merged map is structurally invalid, raise instead of writing a hollow map
@@ -359,6 +407,10 @@ def auto_collect_map(db_path: str, repo_root: str, map_path: str,
     old, warning = load_map(map_path)
     if warning:
         old = {"schema_version": SCHEMA_VERSION, "test_files": {}}
+    if prune_unrefreshed:
+        old, pruned = prune_unrefreshed_platform(old, set(new["test_files"]), platform)
+    else:
+        pruned = []
     merged = merge_maps(old, new)
     need = {"platform_footprints", "platform_ts", "base_commit", "test_file_hash"}
     for tf, entry in merged["test_files"].items():
@@ -385,6 +437,7 @@ def auto_collect_map(db_path: str, repo_root: str, map_path: str,
         "src_files": len({src for files in agg.values() for src in files}),
         "map": str(Path(map_path).resolve()),
         "previous_map_warning": warning,
+        "pruned_unrefreshed": pruned,
         "mode": "auto",
     }
     return merged, stats
@@ -726,16 +779,27 @@ def self_test() -> None:
         (Path(adir) / "tests" / "unit").mkdir(parents=True, exist_ok=True)
         (Path(adir) / "tests" / "unit" / "test_a.py").write_text("def test_x(): pass\n", encoding="utf-8")
         amap = str(Path(adir) / "map.json")
-        # seed a previous map with a linux-only entry at an older base
+        # seed a previous map with a linux-only entry at an older base plus a
+        # stale win32-only entry and a mixed entry absent from this round's agg
+        # (issue 26-12-31-0801: unrefreshed current-platform data must be pruned,
+        # never kept stale to pin every selective round to full).
         prev = {"schema_version": SCHEMA_VERSION, "test_files": {
             "tests/unit/test_z.py": mk({"linux": ["src/z.py"]},
                                        {"linux": "2026-01-01T00:00:00Z"}, "oldbase", "z"),
+            "tests/unit/test_stale.py": mk({"win32": ["src/old.py"]},
+                                           {"win32": "2026-01-01T00:00:00Z"}, "oldbase", "s"),
+            "tests/unit/test_mixed.py": mk({"win32": ["src/w.py"], "linux": ["src/l.py"]},
+                                           {"win32": "2026-01-01T00:00:00Z",
+                                            "linux": "2026-01-01T00:00:00Z"}, "oldbase", "m"),
         }}
         Path(amap).write_text(json.dumps(prev, indent=2), encoding="utf-8")
         merged, stats = auto_collect_map(adb, adir, amap, platform="win32",
                                          ts="2026-12-22T00:00:00Z", base_commit="headnew",
                                          min_agg_entries=1)
         assert stats["mode"] == "auto" and stats["base_commit"] == "headnew"
+        assert stats["pruned_unrefreshed"] == [
+            "tests/unit/test_mixed.py", "tests/unit/test_stale.py",
+        ], stats["pruned_unrefreshed"]
         assert merged[GUIDANCE_KEY] == GUIDANCE_TEXT, "auto map must carry _guidance"
         # refreshed platform entry advances base to HEAD; untouched other-platform
         # entry keeps its older base (D6: conservative window, never misses tests).
@@ -744,6 +808,13 @@ def self_test() -> None:
         z = merged["test_files"]["tests/unit/test_z.py"]
         assert z["platform_footprints"] == {"linux": ["src/z.py"]}, z
         assert z["base_commit"] == "oldbase", "untouched other-platform base must stay old"
+        # unrefreshed current-platform data is pruned: win32-only entry removed
+        # (selector unmapped fail-closed force-includes it), mixed entry keeps
+        # only the other platform.
+        assert "tests/unit/test_stale.py" not in merged["test_files"], merged["test_files"].keys()
+        mx = merged["test_files"]["tests/unit/test_mixed.py"]
+        assert mx["platform_footprints"] == {"linux": ["src/l.py"]}, mx
+        assert mx["platform_ts"] == {"linux": "2026-01-01T00:00:00Z"}, mx
         # atomic write leaves no temp, target is valid json
         write_map_atomic(amap, merged)
         assert [p for p in Path(adir).glob(".test-selection-map.*.tmp")] == []

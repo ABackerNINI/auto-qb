@@ -129,3 +129,4 @@
 {"query": "掩码 脱敏 tracker comment created_by", "class": "web-ui", "time": "2026-12-31T04:03:52+08:00"}
 {"query": "PermissionError WinError 32 auto-qb.log", "class": "testing", "time": "2026-12-31T04:05:10+08:00"}
 {"query": "webui parity tempdir cleanup", "class": "testing", "time": "2026-12-31T07:26:01+08:00"}
+{"query": "test-selection map 陈旧条目 stale 选择化升级全量", "class": "testing", "time": "2026-12-31T08:18:28+08:00"}

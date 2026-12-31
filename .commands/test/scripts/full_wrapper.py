@@ -318,6 +318,7 @@ def run_auto_collect(pytest_rest: list[str] | None = None) -> dict:
     db = collector.discover_cov(str(_full_lane_dir(pytest_rest)))
     merged, stats = collector.auto_collect_map(
         db, str(REPO_ROOT), str(MAP_PATH), base_commit=_git(["rev-parse", "HEAD"]),
+        prune_unrefreshed=not pytest_rest,
     )
     collector.write_map_atomic(str(MAP_PATH), merged)
     return stats

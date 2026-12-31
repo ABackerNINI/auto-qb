@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-31-0801-test-selection-stale-entry-pins-full.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="test-selection-map 陈旧条目无法刷新致选择化轮次次升级全量">
 <meta name="issue-summary" content="test_ui_harness_receipt_modes 条目 win32 时间戳停在 2026-12-22（full 轮未产出其 per-test context，旧条目保留），选择器每轮判 stale-collection 升级全量">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-31-0801-bug-test-selection-stale-entry-pins-full</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 08:01</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -157,8 +157,7 @@ all contexts: 6831</code></pre>
 
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
-  <div class="callout">待查（已排除：映射损坏 —— <code>load_map</code> 无告警；测试未执行 —— junit 4 条 testcase 全跑；hash 漂移 —— <code>test_file_hash</code> 与现文件一致；无 src 足迹 —— 条目已有 <code>src/auto_qb/config/models.py</code> 足迹且 <code>scripts/ui_harness.py</code> 模块级 import auto_qb.*）。读码可见的机制面：该测试经 <code>_load_script</code> 按路径加载 <code>scripts/ui_harness.py</code>，但以 <code>sys.modules</code> 去重；若同一 worker 中此前已有其它用例加载过 <code>ui_harness</code>，本测试不再执行模块级 import，就可能零 src arc、coverage 不落 per-test context。聚合缺该测试条目时 <code>merge_maps</code> 保留旧 ts，stale 检查再整轮升级 full。倾向此为执行序/模块缓存导致的上下文缺口，需认领时用单 worker 与并行两种顺序复验。</div>
+  <p>已定位：<code>tests/unit/test_ui_harness_receipt_modes.py</code> 只经 <code>_load_script</code> 按路径加载 <code>scripts/ui_harness.py</code> 并调用其桩函数，<code>scripts/</code> 不在足迹采集面（<code>src/</code> + <code>src-cpp/tools/</code>）内；它唯一的 src arc 来自 <code>ui_harness</code> 模块级 import <code>auto_qb.*</code>，而该 import 只在 worker 内首次加载时发生且归属当时的测试上下文。并行执行下该测试所在 worker 往往已由其它用例加载过 <code>ui_harness</code>（<code>sys.modules</code> 去重），于是本测试 4 条用例执行但零 src arc、不落 per-test context，本轮聚合缺该条目。旧版 <code>auto_collect_map</code> 经 <code>merge_maps</code> 原样保留旧侧独有条目及其旧时间戳，条目永远停在 2026-12-22，7 天 stale 检查每轮把选择化升级为全量。</p>
 </section>
 
 <section id="s6">
@@ -169,18 +168,21 @@ all contexts: 6831</code></pre>
     <li>候选 B：collector 清理旧侧独有条目（本轮聚合未命中即删除），使其回到 <code>no-footprint-fail-closed</code> 强制纳入路径，不再卡 stale。</li>
     <li>候选 C：先查清已执行但零 per-test context 的成因（模块缓存/执行序），由采集器结合 collect log 给这类测试补条目/足迹。</li>
   </ul>
-  <p>未定，需评估后走计划。</p>
+  <p>实际采用候选 B（<code>auto_collect_map</code> 权威刷新路径内剪除本轮未命中的当前平台键，保留其他平台数据，条目无平台则移除）；不改 selector 的 7 天 stale 兜底语义（候选 A 会弱化全局采集时钟），也不依赖执行序/模块缓存（候选 C 治标且不稳）。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-31 08:01 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.status）</li>
+    <li>2026-12-31 — 状态 Done → In Progress（kb.step）</li>
+    <li>2026-12-31 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
   <p>复验：2026-12-31 08:01 — 仍复现（<code>decide</code> 返回 <code>full stale-collection</code>，条目 ts 仍 <code>2026-12-22T20:29:47Z</code>；08:04 补证：最近 full 轮 junit 4 条用例执行但 cov DB 零归属上下文）。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：<code>scripts/collect_test_selection_map.py</code> 新增 <code>prune_unrefreshed_platform</code>，<code>auto_collect_map</code> 合并前对本轮聚合未命中的旧条目剪除当前平台键（其他平台保留，条目无平台则移除，<code>stats.pruned_unrefreshed</code> 记账）；收窄轮（<code>pytest_rest</code> 非空）传 <code>prune_unrefreshed=False</code> 不剪除。该测试回到未映射 <code>no-footprint-fail-closed</code> 强制纳入，selector stale 语义不动。采集器 <code>--self-test</code> 扩充零足迹剪除断言，<code>.commands/test/scripts/test_full_wrapper.py</code> 新增回归用例（剪除后 <code>decide</code> 返回 selective 且陈旧测试被强制纳入；收窄轮不剪除）；<code>test.full</code> 自动重采后 map 陈旧条目清除，全绿（见 kb.baseline）。</p>
 </section>
 
 <footer>

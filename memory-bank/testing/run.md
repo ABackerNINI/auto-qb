@@ -20,7 +20,7 @@
 
 - `--select`: 开启选择。`test.full` 由选择器判两态:
   - `selective`: 按变更窗口缩成文件清单, 追加 `--no-cov`, 响亮声明; **不判覆盖率闸、不当基线、不落基线切片**(也不触发裁剪)。
-  - `full`(**已并入 collect, full ⊇ collect**): 跑整个 `tests` + 覆盖率闸 + 落基线切片, 追加 `--cov-context=test`, pytest 成功后**自动调采集器**刷新 `memory-bank/testing/test-selection-map.json`、前移 `base_commit` 到本轮 HEAD、窗口归零 —— 无需手敲 collector。触发: fail-closed(映射损坏/缺失、base 无效、lastfailed 损坏、共享测试设施改动)、选择率退化(>60%, 7 天时钟兜底)、`--force`。
+  - `full`(**已并入 collect, full ⊇ collect**): 跑整个 `tests` + 覆盖率闸 + 落基线切片, 追加 `--cov-context=test`, pytest 成功后**自动调采集器**刷新 `memory-bank/testing/test-selection-map.json`、前移 `base_commit` 到本轮 HEAD、窗口归零 —— 无需手敲 collector。触发: fail-closed(映射损坏/缺失、base 无效、lastfailed 损坏、共享测试设施改动)、选择率退化(>60%, 7 天时钟兜底)、`--force`。**零足迹陈旧条目自愈**: 采集器对本轮聚合未命中的当前平台旧条目剪除当前平台键(其他平台数据保留, 条目无平台则移除), 不再让已零 src arc 的旧条目以陈旧 ts 每轮触发 `stale-collection`; 该测试回到未映射 fail-closed 强制纳入(issue 26-12-31-0801)。
 - `--no-select`: 关选择, 强制全量(poka-yoke, 纯全量不采集)。
 - `--force`: 绕过选择走全量(兜底之一); 可与 `--select` 同传。
 

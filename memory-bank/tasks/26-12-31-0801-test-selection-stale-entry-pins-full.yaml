@@ -3,18 +3,37 @@ topic: test-selection-stale-entry-pins-full
 plan: ''
 issues:
 - memory-bank/issues/26-12-31-0801-bug-test-selection-stale-entry-pins-full.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-31 08:01
+  state: done
+  evidence: collector/selector --self-test 通过；test_full_wrapper.py 定向 8 passed；test.full 全绿并自动重采 map（276 条全为 2026-12-31，陈旧条目已移除，见 kb.baseline）；评审 r2 检 3/3（minor 2 + nit 1）全修，自查 63 行闭合
+  updated: 2026-12-31 08:27
+- id: s1-prune
+  state: done
+  evidence: scripts/collect_test_selection_map.py 新增 prune_unrefreshed_platform 并在 auto_collect_map 剪除本轮未命中的当前平台键（收窄轮 prune_unrefreshed=False 不剪）；collector --self-test 与 test_full_wrapper.py 回归用例（剪除后 decide 返回 selective、收窄轮不剪）通过；test.full 全绿并自动重采 map 移除陈旧条目（见 kb.baseline）
+  updated: 2026-12-31 08:27
 events:
 - time: 2026-12-31 08:01
   command: kb.wrap
   step: ''
   from: ''
   to: 入池：test-selection-map 陈旧条目无法刷新致选择化轮次次升级全量；仅记录不修
+- time: 2026-12-31 08:27
+  command: kb.step
+  step: s1-prune
+  from: open
+  to: done
+- time: 2026-12-31 08:27
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 08:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复 test-selection-map 陈旧条目卡死选择化: auto_collect_map 新增 prune_unrefreshed_platform 剪除本轮未命中的当前平台旧条目(收窄轮不剪, 其他平台保留, 无平台条目移除), 陈旧测试回归未映射 fail-closed 强制纳入; 采集器自检与 test_full_wrapper 回归用例补齐; test.full 全绿并自动重采 map 清除陈旧条目(276 条当日, 见 kb.baseline); 评审 r2 检 3/3(minor2+nit1)全修: F1 收窄轮 prune_unrefreshed=False+回归用例, F2 issue 验证声明改为仅采集器 self-test, F3 docstring 补混合条目/整条移除说明; 发现×修复对照表引文全 PASS, 自查 65 行闭合'
 hold: ''
-checksum: cd84f27e7c4c227e19b988161ec072a000cb7d9ec3b07d9c4e790799d461e70a
+checksum: f73bcf03566e5b8c50181a340462542f27e7522f908e331c750e4f7abef88c60
