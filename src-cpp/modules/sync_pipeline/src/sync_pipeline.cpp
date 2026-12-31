@@ -6,14 +6,14 @@ namespace auto_qb::sync_pipeline {
 
 namespace {
 
+// No per-subscriber isolation (ARCHITECTURE.md section 1, invariant 3): a visitor
+// exception aborts the remaining callbacks of the current stage and propagates
+// unchanged. The runtime main loop catches and logs it, skips the rest of this
+// tick's teardown, and recovers on the next tick.
 template <typename Notify>
 void notify_each(const std::vector<contracts::StageVisitor*>& visitors, Notify&& notify) {
     for (auto* visitor : visitors) {
-        try {
-            notify(*visitor);
-        } catch (...) {
-            // Subscriber isolation: one module failure must not swallow later subscribers or rid advance.
-        }
+        notify(*visitor);
     }
 }
 

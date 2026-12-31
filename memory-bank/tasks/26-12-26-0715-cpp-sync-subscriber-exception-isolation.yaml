@@ -3,18 +3,33 @@ topic: cpp-sync-subscriber-exception-isolation
 plan: ''
 issues:
 - memory-bank/issues/26-12-26-0715-bug-cpp-sync-subscriber-exception-isolation.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-26 07:15
+  state: done
+  evidence: 候选 A 落地：notify_each 去掉逐订阅者 try/catch，pipeline 用例反转、runtime 新增主循环记日志+下一轮恢复用例；C++ 全量 CTest 与 cpp.verify 全绿(见 kb.baseline)；Python EventBus.emit 无逐订阅者隔离，与候选 A 一致
+  updated: 2026-12-31 15:54
 events:
 - time: 2026-12-26 07:36
   command: kb.wrap
   step: ''
   from: ''
   to: '入池(计划外, 未修): sync_pipeline 的 notify_each 逐订阅者吞异常, 与 ARCHITECTURE §1 不变量 3 相反; 来源 = 性能攻坚诊断走查(计划 memory-bank/plans/26-12-26-0713-plan-cpp-acceptance-perf.html); 根因待查, 建议修法与验证方向见 issue §06'
+- time: 2026-12-31 15:54
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 15:59
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 走候选 A：notify_each 去掉逐订阅者 try/catch，pipeline 用例反转、runtime 新增主循环记日志+下一轮恢复用例；C++ 与 Python 全量测试全绿(见 kb.baseline)；复验锚点仍复现、Python EventBus 对照一致，issue 复验/修复后补充已写入
+- time: 2026-12-31 16:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审收批: review.dispatch 开轮 r1 (正确性 1 面), 只读评审查完 4 个可评文件 0 findings; review.finalize PASS (收 0/通过 0/修 0/入池 0/检 0/0/轮 1); 复跑 dispatch 去向=可自查闭合 (增量 0 行); 发现×修复对照表为空 (零发现); trailer: Review: 代码配置 · 160 行 · blocker 0 · 修 0 · 入池 0 · 检 0/0 · 基 616bdd7b428c · 派发 1 · 轮 1 · 落后 0 · 自查 0 行'
 hold: ''
-checksum: 6b40d35661d8d24216f3a54bd6e26611b32d7f4fbf7d1bf3f1126caadb92b855
+checksum: 8782448552ccbdd08befc3cd3312f3fc02d3209b1473e91f6e78a15a17113a21

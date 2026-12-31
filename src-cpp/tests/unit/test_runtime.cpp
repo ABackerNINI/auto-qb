@@ -8,9 +8,12 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 
 #include "auto_qb/config_runtime/config.hpp"
+#include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/platform/fs.hpp"
+#include "auto_qb/platform/logging.hpp"
 #include "auto_qb/runtime/runtime.hpp"
 #include "auto_qb/state_ledger/state.hpp"
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
@@ -50,6 +53,56 @@ std::shared_ptr<auto_qb::contracts::ConfigView> make_config(double sync_interval
     config->runtime = runtime;
     return config;
 }
+
+// Returns one torrent so the TorrentAdded stage fires; used by the recovery test.
+class RecoveryQb : public auto_qb::contracts::QbReadPort {
+public:
+    auto_qb::contracts::SyncResult sync_maindata(std::int64_t rid, bool full_update) override {
+        ++calls;
+        auto_qb::contracts::SyncResult result;
+        result.rid = rid + 1;
+        result.full_update = full_update || calls == 1;
+        auto_qb::contracts::Torrent torrent;
+        torrent.id = "aaa";
+        torrent.name = "seed";
+        torrent.size = 4096;
+        result.torrents.emplace("aaa", std::move(torrent));
+        return result;
+    }
+    std::string webapi_version() override { return "2.11.4"; }
+    std::vector<auto_qb::contracts::TorrentFile> torrents_files(const auto_qb::contracts::TorrentId&) override {
+        return {};
+    }
+    std::vector<auto_qb::contracts::TrackerEntry> torrents_trackers(
+        const auto_qb::contracts::TorrentId&) override {
+        return {};
+    }
+    std::vector<auto_qb::contracts::Torrent> torrents_info() override { return {}; }
+    int calls = 0;
+};
+
+// Throws once on the first TorrentAdded event, then stays quiet, so the second
+// runtime tick can recover.
+class OneShotThrowingVisitor : public auto_qb::contracts::StageVisitor {
+public:
+    void on_torrent_added(const auto_qb::contracts::TorrentAdded&) override {
+        if (throw_once) {
+            throw_once = false;
+            throw std::runtime_error("subscriber boom");
+        }
+    }
+    bool throw_once = true;
+};
+
+class RecoveryRecorder : public auto_qb::contracts::StageVisitor {
+public:
+    void on_full_round(const auto_qb::contracts::FullRound&) override { ++full_rounds; }
+    void on_torrent_added(const auto_qb::contracts::TorrentAdded&) override { ++torrent_added; }
+    void on_post(const auto_qb::contracts::Post&) override { ++posts; }
+    int full_rounds = 0;
+    int torrent_added = 0;
+    int posts = 0;
+};
 
 }  // namespace
 
@@ -181,6 +234,46 @@ int main() {
         CHECK_EQ(runtime.ticks(), 6);  // max_ticks is absolute across calls
         CHECK(elapsed >= std::chrono::milliseconds(60));
         CHECK(elapsed < std::chrono::seconds(2));
+    }
+
+    // A throwing subscriber aborts the tick: the runtime main loop catches and logs
+    // the exception ("runtime tick failed"), then the next tick recovers and finishes
+    // the pipeline (rid advances, the Post stage runs).
+    {
+        auto config = make_config(0.001, 0.0, 0.01);
+        RecoveryQb qb;
+        auto_qb::torrent_store::TorrentStore store;
+        auto_qb::sync_pipeline::StageBoard board;
+        OneShotThrowingVisitor throwing;
+        RecoveryRecorder recorder;
+        board.subscribe(throwing);
+        board.subscribe(recorder);
+        auto_qb::sync_pipeline::SyncPipeline pipeline(qb, store, board);
+        const auto state_file = base / "recovery" / "state.json";
+        auto_qb::state_ledger::StateLedger state(state_file);
+        auto_qb::runtime::Runtime runtime(config, pipeline, state);
+
+        auto ring = std::make_shared<auto_qb::contracts::ErrorEventRing>(10);
+        auto_qb::platform::init_logging("error", ring);
+
+        runtime.run(2, false);
+
+        CHECK(ring->size() >= 1);
+        bool logged_tick_failure = false;
+        for (const auto& event : ring->latest(ring->size())) {
+            if (event.detail.find("runtime tick failed") != std::string::npos) logged_tick_failure = true;
+        }
+        CHECK(logged_tick_failure);
+
+        // Second tick recovered: the recorder receives TorrentAdded once, Post runs
+        // once, both syncs ran, and rid advances once the second tick completes.
+        CHECK_EQ(recorder.posts, 1);
+        CHECK_EQ(recorder.torrent_added, 1);
+        CHECK_EQ(qb.calls, 2);
+        CHECK_EQ(pipeline.rid(), static_cast<std::int64_t>(1));
+        CHECK_EQ(runtime.ticks(), 2);
+
+        auto_qb::platform::init_logging("info", nullptr);
     }
 
     // Runtime::post executes callbacks queued from other threads on the main

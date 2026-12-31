@@ -202,9 +202,12 @@ int main(int argc, char** argv) {
     CHECK(!store.snapshot()->find("bbb"));
     CHECK_EQ(store.snapshot()->at("ddd")->tags.contains("cpp-baseline-rule"), true);
 
-    // On-demand detail consumer: enabled maintenance requests files only for new torrents;
-    // detail failure is swallowed by maintenance, a throwing subscriber is isolated by StageBoard,
-    // and later subscribers / rid advancement still complete.
+    // On-demand detail consumer: maintenance requests files only for new torrents, and a
+    // detail failure is swallowed by maintenance itself. Per the stage contract
+    // (ARCHITECTURE.md section 1, invariant 3) a throwing subscriber is NOT isolated:
+    // the exception aborts the rest of the TorrentAdded stage and propagates unchanged
+    // out of run_once, later subscribers are not called, rid is not advanced, and no
+    // write is issued.
     auto episode_cfg = std::make_shared<auto_qb::contracts::ConfigView>(*loaded.config);
     episode_cfg->add_episode_tags.enabled = true;
     FakeQb detail_qb;
@@ -220,14 +223,30 @@ int main(int argc, char** argv) {
     detail_board.subscribe(throwing);
     detail_board.subscribe(detail_order);
     auto_qb::sync_pipeline::SyncPipeline detail_pipeline(detail_qb, detail_store, detail_board);
-    const auto detail_result = detail_pipeline.run_once(false);
-    CHECK_EQ(detail_result.rid, static_cast<std::int64_t>(1));
-    CHECK_EQ(detail_pipeline.rid(), static_cast<std::int64_t>(1));
+
+    bool detail_threw = false;
+    std::string detail_what;
+    try {
+        detail_pipeline.run_once(false);
+    } catch (const std::runtime_error& e) {
+        detail_threw = true;
+        detail_what = e.what();
+    }
+    CHECK(detail_threw);
+    CHECK(detail_what.find("subscriber boom") != std::string::npos);
+    // The exception escaped before rid advancement and before any write.
+    CHECK_EQ(detail_pipeline.rid(), static_cast<std::int64_t>(0));
+    CHECK_EQ(detail_writes.calls, 0);
+    // Maintenance runs before the throwing subscriber and still pulls files on demand;
+    // its own files-fetch failure is swallowed by maintenance (maintenance-layer semantics).
     CHECK(detail_qb.files_requested == std::vector<std::string>({"aaa"}));
     CHECK(detail_qb.trackers_requested.empty());
-    CHECK_EQ(detail_writes.calls, 0);
-    CHECK(detail_order.added == std::vector<std::string>({"aaa"}));
-    CHECK(detail_order.stages == expected);
+    // The later subscriber never receives TorrentAdded; stages stop at EventsAdded,
+    // while the earlier stages still ran.
+    CHECK(detail_order.added.empty());
+    const std::vector<std::string> before_throwing = {"FullRound", "Transitions", "EventsRemoved",
+                                                      "NewTorrentsObserved", "EventsAdded"};
+    CHECK(detail_order.stages == before_throwing);
 
     auto_qb::sync_pipeline::StageBoard dry_board;
     auto_qb::torrent_store::TorrentStore dry_store;

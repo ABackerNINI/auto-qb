@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-26-0715-cpp-sync-subscriber-exception-isolation.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="sync_pipeline 逐订阅者吞异常，与架构不变量「订阅者异常不逐订阅者隔离」相反">
 <meta name="issue-summary" content="StageBoard 对每个订阅者单独 try/catch 吞掉异常后继续执行后续回调，主循环对此不知情；ARCHITECTURE.md §1 不变量 3 要求异常中断当前阶段剩余回调并原样上抛。实现有注释与用例锁定，架构文档与实现必有一边要改，需要裁决。">
 <style>
@@ -85,14 +85,14 @@
 <body>
 <div class="sheet">
 
-<div class="kicker">计划外问题（未修）· bug</div>
+<div class="kicker">计划外问题（已修）· bug</div>
 <h1>sync_pipeline 逐订阅者吞异常，与架构不变量「订阅者异常不逐订阅者隔离」相反</h1>
-<p class="lede">StageBoard 对每个订阅者单独 try/catch 吞掉异常后继续执行后续回调，主循环对此不知情；ARCHITECTURE.md §1 不变量 3 要求异常中断当前阶段剩余回调并原样上抛。实现有注释与用例锁定，架构文档与实现必有一边要改，需要裁决。</p>
+<p class="lede">StageBoard 对每个订阅者单独 try/catch 吞掉异常后继续执行后续回调，主循环对此不知情；ARCHITECTURE.md §1 不变量 3 要求异常中断当前阶段剩余回调并原样上抛。裁决以架构文档为准（候选 A）：实现与用例已按「不逐订阅者隔离」修正，Python 侧 EventBus 同口径。</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-26-0715-bug-cpp-sync-subscriber-exception-isolation</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-26 07:15</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">sync_pipeline</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -155,7 +155,7 @@ void notify_each(const std::vector&lt;contracts::StageVisitor*&gt;&amp; visitors
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
   <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
-  <div class="callout">有意为之，不是疏漏。<code>sync_pipeline.cpp:15</code> 的注释写明「Subscriber isolation」，<code>src-cpp/tests/unit/test_pipeline.cpp:206-229</code> 的用例把一个会抛异常的订阅者排在前面，随后断言后续订阅者照常完成、rid 推进到 1。也就是说实现与用例一致，<code>ARCHITECTURE.md</code> §1 不变量 3 在 C++ 侧没有任何用例支持，唯一的用例钉的是它的反面。要裁决的是以哪边为准；Python 版在订阅者抛异常时是中断还是隔离，本报告没有核对。</div>
+  <div class="callout">有意为之，不是疏漏。<code>sync_pipeline.cpp:15</code> 的注释写明「Subscriber isolation」，<code>src-cpp/tests/unit/test_pipeline.cpp:206-229</code> 的用例把一个会抛异常的订阅者排在前面，随后断言后续订阅者照常完成、rid 推进到 1。也就是说实现与用例一致，<code>ARCHITECTURE.md</code> §1 不变量 3 在 C++ 侧没有任何用例支持，唯一的用例钉的是它的反面。裁决结论：以 <code>ARCHITECTURE.md</code> 为准（候选 A）。Python 对照已核对：<code>src/auto_qb/core/module.py:270-284</code> 的 <code>EventBus.emit</code> 无逐订阅者 try/except，docstring 明写「无逐订阅者隔离」（<code>memory-bank/conventions/modules.md:39</code>「订阅者异常约定」同口径）；主循环由 <code>src/auto_qb/core/qbmanager.py:733-734</code> <code>except Exception</code> 兜底记「主循环异常」。Python 语义与候选 A 一致，无冲突。</div>
 </section>
 
 <section id="s6">
@@ -168,17 +168,21 @@ void notify_each(const std::vector&lt;contracts::StageVisitor*&gt;&amp; visitors
     <li>代价（选 A 时）：<code>src-cpp/tests/unit/test_pipeline.cpp</code> 的 <code>ThrowingVisitor</code> 用例必须反转成「同阶段后续回调不再执行、主循环记录日志、下一轮恢复」——改完这条 CTest 变红是预期信号，不是回归。另需核对 <code>test_assembly</code> 等用例是否也依赖隔离行为；黄金回放与不变量用例回归。</li>
   </ul>
   <p>不在本报告里实施。</p>
+  <p>已采用候选 A（以架构文档为准），未改道；候选 B（改架构文档）未采纳。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-26 07:15 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.status）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-31 15:52 认领时重跑锚点（修复前 HEAD 50ef9e9c），<code>git show HEAD:src-cpp/modules/sync_pipeline/src/sync_pipeline.cpp</code> 的 <code>notify_each</code> 仍是逐订阅者 <code>try/catch</code>（注释 Subscriber isolation），<code>git show HEAD:src-cpp/tests/unit/test_pipeline.cpp</code> 的 ThrowingVisitor 用例仍钉旧语义（rid 推进到 1、后续订阅者收到 aaa）→ 仍复现；并核对 Python 版 <code>EventBus.emit</code> 无逐订阅者隔离，与候选 A 一致。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：去掉 <code>StageBoard::notify_each</code> 的逐订阅者 <code>try/catch</code>，新注释引用 ARCHITECTURE.md §1 不变量 3；<code>test_pipeline.cpp</code> 的 ThrowingVisitor 用例反转为新语义（异常原样上抛、同阶段后续订阅者不被调用、rid 未推进、未写）；<code>test_runtime.cpp</code> 新增「主循环记日志（runtime tick failed）+ 下一轮恢复」用例；<code>runtime.cpp</code> 未动。未改 Python 源码。</p>
+  <p>验证方式：<code>commands run cpp.build</code> / <code>cpp.test</code> / <code>cpp.verify</code>，并跑 <code>test.full</code>（Python 侧全量 + 覆盖率门）。</p>
+  <p>实测数字：CTest 53/53 通过、0 失败；<code>cpp.verify</code> 7 步全过（Golden 夹具 33 文件 / 30 哈希，依赖方向守卫 24 模块，<code>--version</code> 0.2.0）。<code>test.full</code> 全量轮（<code>--force</code> 绕过选择）：7576 passed、9 skipped、0 failed，156.66s，覆盖率 99.51%（34199 statements / 103 missed），覆盖率闸通过。首轮选择化轮（reason=footprint-window，窄面 <code>--no-cov</code> 不判覆盖率闸）：928 passed、1 skipped、0 failed，53.96s。本单未改 Python 源码，Python 全套结果与既有基线一致、无新增失败。</p>
 </section>
 
 <footer>
