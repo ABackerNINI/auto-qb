@@ -19,16 +19,16 @@ steps:
   updated: 2026-12-25 18:45
 - id: webui-parity
   state: blocked
-  evidence: 只读/配置/state/errlog/traffic/transfer 只读子集已实现并有 VM CTest；backup/fs/groups 写/hr/keys/relocate_chain/sites/torrent_cmds/torrent_detail/traffic_monitor 写与 SSE/transfer run/test 等 Python 路由仍未实现（统一显式 501，不伪造成功），搜索索引与部分数据源缺口仍在；见 src-cpp/ACCEPTANCE.md §3
-  updated: 2026-12-25 18:45
+  evidence: 路由面全接出（S2–S9，2026-12-29~30）：98 条金清单路由全部注册（原生 32 + 扩展 65 + SPA 1，无遗漏/无 404·405 遮蔽），torrent_detail/groups 写/relocate_chain·fs·keys·sites·expr_eval/hr/backup/traffic_monitor/SSE+transfer 等均已落地，S9 时 cpp.verify 7 步全绿（51 CTest）；e2e 接 C++ 后端已闭合（issue 26-12-30-1039，npm run test:e2e:cpp 11 passed）；并排差分入口 webui_snapshot_fixtures.py --mode parity 已落地（2026-12-31 复跑 strict 余 48 条：creation_date 28 / stats.* 18 / delta·removed 2，多为 allowlist 已登记良性差异）。仍 blocked：§3.1 显式降级项（open-path、traffic monitor 外部桥 5 条、claim/relaunch；条件性 501：批量 recheck/skip-check、relocate 执行、单种子 skip-check、relocate precheck/add/cancel/clear-history）、§3.2 数据缺口（tracker 健康消息分支、relocate 标注恒 null、site_provisional 恒 false、members 用记录 id、/api/stats paused 计数、搜索文件索引、qB server_state/实时上传速度、备用限速 alt、分类实时拉取、HR 自动标签执行链、GTM/caliber 真实生产者）、POSIX 浏览器面与 traffic/perf/非 fast/写操作链 e2e 未覆盖；见 src-cpp/ACCEPTANCE.md §3
+  updated: 2026-12-31 16:27
 - id: acceptance
   state: blocked
-  evidence: '构建/CI 摩擦已闭合(2026-12-26): Windows MSVC 2022 与 Linux GCC 13 在线 CTest 33/33、GitHub Actions run 51842035144/51843729725 全量 10 job success、coverage-gate PASS(core 90.16%/peripheral 88.19%)、三份 env.json artifact 均 online/github baseline 989f0631、14 个 develop 克隆 cpp.doctor 全绿、DLL 弹窗消除；仍未过门(旧构建 cb360782 真机实测, 新流程二进制未复测): 5000 种子 RSS 84.74MiB 超过 50MiB、/api/state p95 455.28ms 超过 200ms、稳态 CPU 4.28% 超过 1%、规则吞吐 14.8 tasks/s 低于 200; tests/real C++ 冒烟与真机 Golden 全量差分未完成, webui 写路由/data 缺口未闭合; 已回写 src-cpp/ACCEPTANCE.md 与 src-cpp/README.md'
-  updated: 2026-12-26 04:47
+  evidence: 2026-12-28 终测（cf0202c0，见 src-cpp/ACCEPTANCE.md §2.2）：5000 种子 RSS 中位 27.89 MiB、/api/state p95 88.53 ms、稳态 CPU 0.52 百分比、启动到可交互 0.709 s PASS；4 项 FAIL：10 种子空闲 RSS 15.37 MiB（超 15 MiB）、包络配置规则吞吐 124.52 任务/s（低于 200）、默认配置 10.23 任务/s（超 10 标称上限，下界 3.58 PASS）、稳态 tick 漂移 max 2018.24 ms（超 1000 ms）。性能攻坚计划 26-12-26-0713 批次 0-7 已完成且子计划标 Done，但 4 项 FAIL 尚无承接计划或入池 issue。tests/real 真机冒烟（无 C++ 二进制接线）与真机 Golden 全量差分未完成；webui 侧 strict 余 48 条与 §3.1/§3.2 未闭合（e2e 接 C++ 后端已闭合，2026-12-31，issue 26-12-30-1039）；构建/CI 摩擦已闭合（2026-12-26，Windows/Linux CTest、coverage-gate、env.json artifact、DLL 弹窗消除）。acceptance 仍 blocked
+  updated: 2026-12-31 16:27
 - id: rollout
   state: blocked
-  evidence: 依赖 acceptance 真机验收通过与 webui 剩余路由收口；README/ACCEPTANCE/CI 文档已更新，GitHub Release 双包、第三方许可清单与 Python 退场窗口尚未执行
-  updated: 2026-12-25 18:45
+  evidence: 依赖 acceptance 真机验收通过；双发布未执行：GitHub Release 双包（Python 包 + C++ zip 含 auto-qb.exe + webui/ + DLL）、THIRD-PARTY-NOTICES 第三方许可清单、Python 停止加功能一个版本周期的退场窗口均未做；README/ACCEPTANCE 已随 S9 与 2026-12-31 回写更新，memory-bank 文档回写与 doc 守卫全绿未验
+  updated: 2026-12-31 16:27
 - id: module-design
   state: done
   evidence: 'D2–D3 交付: 设计报告 memory-bank/reports/26-12-24-0909-report-cpp-core-rewrite-module-design.html + 实施基准 src-cpp/ARCHITECTURE.md; 2 个边界切法不同备选(推荐A 领域所有权+显式端口+静态组合根; 备选B 自治actor+强类型消息邮箱), 病灶P1-P4/S1与差异表条目全部关闭/明确不做, 调用方负担净减少, D3 11透镜回检通过+6条待验证假设; kb.check/kb.docmap 通过; Python 源码与前端未改, 未 commit/push'
@@ -618,5 +618,45 @@ events:
   step: ''
   from: ''
   to: 回写重写计划 §06 slice 5/6 与 R4：e2e 接 C++ 后端验收门闭合（issue 26-12-30-1039），acceptance 门仍被性能/数据缺口/真机项阻塞
+- time: 2026-12-31 16:26
+  command: kb.step
+  step: webui-parity
+  from: blocked
+  to: open
+- time: 2026-12-31 16:27
+  command: kb.step
+  step: webui-parity
+  from: open
+  to: blocked
+- time: 2026-12-31 16:27
+  command: kb.step
+  step: acceptance
+  from: blocked
+  to: open
+- time: 2026-12-31 16:27
+  command: kb.step
+  step: rollout
+  from: blocked
+  to: open
+- time: 2026-12-31 16:27
+  command: kb.step
+  step: rollout
+  from: open
+  to: blocked
+- time: 2026-12-31 16:27
+  command: kb.step
+  step: acceptance
+  from: open
+  to: blocked
+- time: 2026-12-31 16:27
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 文档同步（不改实现）：计划 HTML meta 与 R5、slice5/6 口径订正（98 金清单路由、4 项 FAIL 明细与承接缺口）；ACCEPTANCE.md 日期与过时段落回写（parse_int64 已修、0646 已完成、批次3-7 已完成、strict 48）；任务档案 webui-parity/acceptance/rollout 证据刷新
+- time: 2026-12-31 16:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 闭合：4 条全过检（2 minor 修、2 nit 一并修）。对照表：F1 计划§02 96→98 装饰器改 98 并核对实测 98；F2 ACCEPTANCE 56589 状态列改为 25 与 27 批次0未监听、复测一在监听；F3 计划 S2–S8b 改 S3–S8b 与 ACCEPTANCE §3 对齐；F4 R5 doc-updated 表述改为更新为 R5 时间。收批 trailer：Review: 代码配置 · 39 行 · blocker 0 · 修 2 · 入池 0 · 检 4/4 · 基 d6b3f8c762a6 · 派发 1 · 轮 1 · 自查 8 行 · 落后 0'
 hold: ''
-checksum: cd15381875523a799708f85f477051ccf46ce6753e5c7514112f52216e31753d
+checksum: 40a62e5f5ac0442b485fad6a9f15a42041f89065e85631af846cfddea5cca924
