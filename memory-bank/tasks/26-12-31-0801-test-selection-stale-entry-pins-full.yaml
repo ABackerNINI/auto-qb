@@ -1,0 +1,20 @@
+key: test-selection-stale-entry-pins-full
+topic: test-selection-stale-entry-pins-full
+plan: ''
+issues:
+- memory-bank/issues/26-12-31-0801-bug-test-selection-stale-entry-pins-full.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-31 08:01
+events:
+- time: 2026-12-31 08:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 入池：test-selection-map 陈旧条目无法刷新致选择化轮次次升级全量；仅记录不修
+hold: ''
+checksum: cd84f27e7c4c227e19b988161ec072a000cb7d9ec3b07d9c4e790799d461e70a

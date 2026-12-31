@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>test-selection-map 陈旧条目无法刷新致选择化轮次次升级全量 · bug · 计划外问题</title>
+<meta name="issue-slug" content="test-selection-stale-entry-pins-full">
+<meta name="issue-stamp" content="26-12-31-0801">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="test-selection-stale-entry-pins-full">
+<meta name="doc-refs" content="memory-bank/tasks/26-12-31-0801-test-selection-stale-entry-pins-full.yaml">
+<meta name="doc-see" content="">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="test-selection-map 陈旧条目无法刷新致选择化轮次次升级全量">
+<meta name="issue-summary" content="test_ui_harness_receipt_modes 条目 win32 时间戳停在 2026-12-22（full 轮未产出其 per-test context，旧条目保留），选择器每轮判 stale-collection 升级全量">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>test-selection-map 陈旧条目无法刷新致选择化轮次次升级全量</h1>
+<p class="lede">test_ui_harness_receipt_modes 条目 win32 时间戳停在 2026-12-22（full 轮未产出其 per-test context，旧条目保留），选择器每轮判 stale-collection 升级全量</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">26-12-31-0801-bug-test-selection-stale-entry-pins-full</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 08:01</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2026-12-31 07:47 修复 issue <code>26-12-30-1607-test-webui-parity-tool-selection-map-missing</code> 后验证选择器行为时发现：<code>scripts/test_selection.py::decide</code> 对任意 src 改动都返回 <code>mode=full reason=stale-collection</code>，而非 selective。映射 <code>memory-bank/testing/test-selection-map.json</code> 里 <code>tests/unit/test_ui_harness_receipt_modes.py</code> 的 <code>platform_ts.win32</code> 停在 <code>2026-12-22T20:29:47Z</code>（足迹 <code>["src/auto_qb/config/models.py"]</code>，<code>test_file_hash</code> 与现文件一致），是映射中唯一陈旧条目。最近一次 full 轮里该测试 4 条用例确已执行，但合并 cov DB 中没有任何归属该测试文件的 per-test context，聚合结果缺该测试条目；<code>auto_collect_map</code> 经 <code>merge_maps</code> 原样保留旧侧独有条目及其旧时间戳，于是超过 7 天的 stale 检查每轮把选择化升级为全量。与平台无关（当前平台条目陈旧即触发）。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">贴原文（报错 / 日志 / 命令输出），不转述；附取证时间，让读者自己判断新鲜度。</p>
+<pre><code># 取证 2026-12-31 08:01 / 08:04，HEAD 2d54dfd1e7d5 工作树
+# 1) 映射条目（唯一一条 ts 不是本轮重采 ts 的条目；hash 与现文件一致）
+$ sed -n 8596,8602p memory-bank/testing/test-selection-map.json
+"tests/unit/test_ui_harness_receipt_modes.py": {
+  "platform_footprints": {"win32": ["src/auto_qb/config/models.py"]},
+  "platform_ts": {"win32": "2026-12-22T20:29:47Z"},
+  "base_commit": "c220974f5f58883d082143ae80b7c2bd42724b65",
+  "test_file_hash": "ecc6ec0f111d26c4a9300c96ffe83136c4b18ddeb0175c9f6aa9babecf1f0378"
+}
+hash match: True
+
+# 2) 真实映射 + 改一个 src 文件，decide 结果
+now 2026-12-31T00:01:23.636040+00:00
+warn None entries 277
+entry ts {'win32': '2026-12-22T20:29:47Z'} base c220974f...
+decide: full stale-collection ['win32:&lt;current-platform&gt;']
+
+# 3) 最近 full 轮该测试 4 条用例执行，但 cov DB 零归属上下文
+$ grep -o '&lt;testcase[^&gt;]*receipt_modes[^&gt;]*&gt;' .test-reports/junit.xml
+&lt;testcase classname="tests.unit.test_ui_harness_receipt_modes" name="test_skip_precheck_receipt_three_way_shapes" time="0.002" /&gt;
+&lt;testcase classname="tests.unit.test_ui_harness_receipt_modes" name="test_skip_precheck_receipt_passthrough_and_empty" time="0.001" /&gt;
+&lt;testcase classname="tests.unit.test_ui_harness_receipt_modes" name="test_probe_terminal_late_receipt_shape" time="0.001" /&gt;
+&lt;testcase classname="tests.unit.test_ui_harness_receipt_modes" name="test_stub_mode_choices_wired_four_places" time="0.003" /&gt;
+$ python -c "..."  # R:/Temp/.../pytest.full/cov
+contexts matching '%ui_harness_receipt%': 0
+all contexts: 6831</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>映射中存在当前平台 ts 超过 7 天、且 full 轮聚合未产出该测试条目的条目；当前仓库即命中 1 条 <code>tests/unit/test_ui_harness_receipt_modes.py</code>。</td></tr>
+    <tr><td>影响范围</td><td>所有 <code>test.full --select</code> 选择化轮次在 stale 检查处被整轮升级为 <code>stale-collection</code> 全量轮，选择化形同关闭；与 issue 26-12-21-0427「未映射重文件地板」叠加。</td></tr>
+    <tr><td>严重度</td><td>中（选择化失效、全量耗时增加；不影响测试正确性）。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">写「符号名 + grep 关键词 + 当时的行号（标取证时间）」—— 代码会漂移，靠符号与 grep 重新定位，行号只是加速项。</p>
+  <ul>
+    <li><code>memory-bank/testing/test-selection-map.json:8596</code>（取证 2026-12-31 08:01）· 陈旧条目 · grep <code>test_ui_harness_receipt_modes</code></li>
+    <li><code>scripts/test_selection.py:559-567</code>（同上）· stale 检查整轮升级 full · grep <code>stale-collection</code> / <code>is_stale_ts</code></li>
+    <li><code>scripts/collect_test_selection_map.py:362</code>（同上）· <code>auto_collect_map</code> 经 <code>merge_maps</code> 保留旧侧独有条目 · grep <code>merged = merge_maps(old, new)</code></li>
+    <li><code>tests/unit/test_ui_harness_receipt_modes.py:35-43</code>（同上）· <code>_load_script</code> 以 <code>sys.modules</code> 缓存去重 · grep <code>spec_from_file_location</code></li>
+    <li><code>scripts/ui_harness.py:91-96</code>（取证 2026-12-31 08:04）· 模块级 import auto_qb.* · grep <code>from auto_qb.config import</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <p class="hint">默认「待查」—— 不为填单做分析。有结论才写；不确定就写已排除的假设，不要把猜测写成结论。</p>
+  <div class="callout">待查（已排除：映射损坏 —— <code>load_map</code> 无告警；测试未执行 —— junit 4 条 testcase 全跑；hash 漂移 —— <code>test_file_hash</code> 与现文件一致；无 src 足迹 —— 条目已有 <code>src/auto_qb/config/models.py</code> 足迹且 <code>scripts/ui_harness.py</code> 模块级 import auto_qb.*）。读码可见的机制面：该测试经 <code>_load_script</code> 按路径加载 <code>scripts/ui_harness.py</code>，但以 <code>sys.modules</code> 去重；若同一 worker 中此前已有其它用例加载过 <code>ui_harness</code>，本测试不再执行模块级 import，就可能零 src arc、coverage 不落 per-test context。聚合缺该测试条目时 <code>merge_maps</code> 保留旧 ts，stale 检查再整轮升级 full。倾向此为执行序/模块缓存导致的上下文缺口，需认领时用单 worker 与并行两种顺序复验。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <ul>
+    <li>候选 A：selector stale 检查改为逐文件 fail-closed（陈旧条目强制纳入该测试，而非整轮升级 full），保住「永不漏跑」。</li>
+    <li>候选 B：collector 清理旧侧独有条目（本轮聚合未命中即删除），使其回到 <code>no-footprint-fail-closed</code> 强制纳入路径，不再卡 stale。</li>
+    <li>候选 C：先查清已执行但零 per-test context 的成因（模块缓存/执行序），由采集器结合 collect log 给这类测试补条目/足迹。</li>
+  </ul>
+  <p>未定，需评估后走计划。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2026-12-31 08:01 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>复验：2026-12-31 08:01 — 仍复现（<code>decide</code> 返回 <code>full stale-collection</code>，条目 ts 仍 <code>2026-12-22T20:29:47Z</code>；08:04 补证：最近 full 轮 junit 4 条用例执行但 cov DB 零归属上下文）。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  26-12-31-0801-bug-test-selection-stale-entry-pins-full.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>
