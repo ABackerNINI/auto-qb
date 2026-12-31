@@ -74,6 +74,17 @@ bool ensure_secure_directory(const std::wstring& dir, std::wstring& error,
 bool apply_secure_file_dacl(const std::wstring& path, std::wstring& error,
                             const InstallSecurityOps& ops = {});
 
+// 构造启用专用服务 SID 的 SERVICE_SID_INFO(SERVICE_SID_TYPE_UNRESTRICTED), 供单测校验口径。
+[[nodiscard]] SERVICE_SID_INFO make_service_sid_info();
+
+// ChangeServiceConfig2W 的最小注入签名(为空则走真实 Win32), 供无提权单测覆盖服务 SID 配置。
+using ChangeServiceSidInfoFn =
+    std::function<BOOL(SC_HANDLE, DWORD, const SERVICE_SID_INFO&)>;
+
+// 以 SERVICE_CONFIG_SERVICE_SID_INFO 配置专用服务 SID; change_config2 为空走真实 Win32。
+bool configure_service_sid_with(SC_HANDLE service,
+                                const ChangeServiceSidInfoFn& change_config2 = {});
+
 // install() 等待服务进入 SERVICE_RUNNING 的超时上限(ms)。
 constexpr std::uint32_t kServiceStartWaitMs = 10000;
 
@@ -109,6 +120,10 @@ struct InstallOps : ServiceStartOps {
     std::function<bool(const std::wstring&, const std::wstring&, std::wstring&)> ensure_exe_security;
     std::function<SC_HANDLE()> create_service;
     std::function<BOOL()> change_service_config;
+    std::function<BOOL(SC_HANDLE)> delete_service;
+    std::function<BOOL(SC_HANDLE, DWORD, const SERVICE_SID_INFO&)> change_service_sid_info;
+    std::function<bool(SC_HANDLE)> configure_service_sid;
+    std::function<bool(std::wstring&)> setup_pipe_auth;
     std::function<void(SC_HANDLE)> set_failure_actions;
     std::function<int(const std::wstring&, bool&)> query_etw_session;
     std::uint32_t etw_query_timeout_ms = 0;   // 非 0 覆盖 kEtwQueryRetryMs, 便于单测快速耗尽重试

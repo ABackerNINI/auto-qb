@@ -119,12 +119,13 @@ add_library(gtm_collector_core STATIC
   src/collector/collector_cli.cpp
   src/collector/collector_service.cpp
   src/collector/etw_session.cpp
+  src/collector/pipe_auth.cpp
   src/collector/pipe_server.cpp
   src/collector/service_manager.cpp)
 target_include_directories(gtm_collector_core PUBLIC "${GTM_SOURCE_DIR}/src/collector")
 target_link_libraries(gtm_collector_core PUBLIC gtm_common gtm_vendor)
 target_link_libraries(gtm_collector_core PRIVATE
-  advapi32 ole32 iphlpapi ws2_32
+  advapi32 bcrypt ole32 iphlpapi ws2_32
   $<$<CONFIG:Debug>:comsuppwd> $<$<NOT:$<CONFIG:Debug>>:comsuppw>)
 
 add_executable(global-traffic-monitor-cpp-collector src/collector/main.cpp)
@@ -180,6 +181,7 @@ if(BUILD_TESTING)
     tests/test_lan_table.cpp
     tests/test_events.cpp
     tests/test_pipe_protocol.cpp
+    tests/test_pipe_auth.cpp
     tests/test_adapter_prefixes.cpp
     tests/test_collector.cpp
     tests/test_3a_config.cpp

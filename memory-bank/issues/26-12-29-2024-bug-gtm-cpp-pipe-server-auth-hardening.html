@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-29-2024-gtm-cpp-pipe-server-auth-hardening.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="采集管道服务端身份认证加固：专用服务 SID 与双向互认证">
 <meta name="issue-summary" content="生产路径移除未文档化 GetNamedPipeServerProcessId 硬拒后，缺少文档化的服务端身份确认；建议为采集服务设专用 SID 并增加挑战响应互认证">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-29-2024-bug-gtm-cpp-pipe-server-auth-hardening</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-29 20:24</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">未分类</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -153,11 +153,23 @@ error: snapshot request failed: pipe server identity verification failed (expect
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-29 20:24 — 入池，状态 <strong>Open</strong>（计划外，未修；安全面评审 F1，严重度高，范围守恒入池）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.step）</li>
+    <li>2026-12-31 — 状态 Done → In Progress（kb.state --hold）</li>
+    <li>2026-12-31 — 状态 In Progress → Done（kb.state --clear-hold）</li>
+</ul>
   <h3>复验</h3>
-  <p class="hint">认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2026-12-31 18:45 仍复现 —— <code>pipe_server.cpp</code> 的 <code>authorized_sddl</code> 仍向 SY/BA/LS/self 授予 <code>0x12019f</code>，<code>PipeClient::roundtrip</code> 仅在注入钩子时做 best-effort 诊断，不拒绝任何服务端。</p>
   <h3>修复后补充</h3>
-  <p class="hint">修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法</strong>（与 §06 两条建议一致，全部落地）：</p>
+  <ol>
+    <li>专用服务 SID：安装/重配时在 <code>ServiceManager::install_with_ops</code> 调用 <code>ChangeServiceConfig2W(SERVICE_CONFIG_SERVICE_SID_INFO, SERVICE_SID_TYPE_UNRESTRICTED)</code> 为服务启用 <code>NT SERVICE\&lt;kServiceName&gt;</code> SID；<code>authorized_sddl</code> 仅向 SY/BA/该服务 SID 授予 <code>0x12019f</code>，LS、当前进程身份与 orchestrator 仅授 <code>0x12008b</code>（不含 <code>0x4</code>）。</li>
+    <li>文档化挑战响应互认证：<code>kPipeProtocolVersion</code> 升 3，新增 <code>AuthHello</code>/<code>AuthChallenge</code>/<code>AuthProof</code> 帧与 <code>ErrorCode::AuthenticationFailed</code>。安装期 <code>ensure_pipe_auth_key_with_ops</code> 生成 32 字节随机密钥存入 <code>HKLM\SYSTEM\CurrentControlSet\Services\&lt;kServiceName&gt;\PipeAuth\Key</code>，先以句柄版 <code>SetSecurityInfo(SE_REGISTRY_KEY, PROTECTED_DACL_SECURITY_INFORMATION)</code> 收紧受保护 DACL（仅授 SY/BA 完全控制与专用服务 SID、可选 <code>GTM_PIPE_AUTHORIZED_SID</code> <code>KEY_READ</code>），再写入密钥；任何失败均回滚新建键。双方用 BCrypt HMAC-SHA256 与域分离字符串（<code>gtm-pipe-server-v3</code> / <code>gtm-pipe-client-v3</code>）对 <code>client_nonce || server_nonce</code> 互算 MAC，常量时间校验。客户端先验服务端 MAC 再发送 <code>SetLanTable</code>，服务端验客户端 MAC 后才调用 handler；密钥缺失或写帧跳握手一律 fail-closed。彻底移除客户端句柄上未文档化的 <code>GetNamedPipeServerProcessId</code> 与单测诊断钩子。</li>
+    <li>评审修复（r1）：消除 <code>SetNamedSecurityInfoW(SE_REGISTRY_KEY)</code> 的 <code>HKLM\</code> 字面量误用（改句柄版）；新建服务后 SID/密钥/启动/ETW 任一失败时 <code>DeleteService</code> 回滚；补齐可注入 HKLM 密钥 DACL、服务 SID 配置、客户端密钥缺失、畸形握手帧与真实 <code>NT SERVICE\&lt;...&gt;</code> SID 解析用例。</li>
+  </ol>
+  <p><strong>验证方式</strong>：<code>commands run gtm-cpp.test</code>（真实 Windows 命名管道 + DACL + BCrypt）、<code>commands run gtm-cpp.package</code>、<code>commands run gtm-cpp.check</code>；覆盖错密钥拒服务端、跳握手拒业务帧、错 proof MAC、客户端/服务端密钥不可用 fail-closed、畸形握手帧、受保护注册表 DACL 与幂等密钥、服务 SID DACL 掩码、HMAC 域分离及安装失败回滚。</p>
+  <p><strong>真机 UAC 安装验证</strong>（2026-12-31 19:33）：用户手动确认 UAC 弹窗，提权执行入库 <code>global-traffic-monitor-cpp-collector.exe --install</code>（指纹 <code>b1aa437e…</code>）。实测 <code>sc query</code> 服务 <code>global-traffic-monitor-cpp-collector</code> 为 <code>RUNNING</code> / <code>AUTO_START</code> / <code>NT AUTHORITY\LocalService</code>，镜像 <code>"C:\Program Files\global-traffic-monitor-cpp\global-traffic-monitor-cpp-collector.exe" --service</code>；<code>sc qsidtype</code> 返回 <code>SERVICE_SID_TYPE: UNRESTRICTED</code>；<code>HKLM\SYSTEM\CurrentControlSet\Services\&lt;kServiceName&gt;\PipeAuth</code> 键存在，但非提权 <code>reg query</code> 报「拒绝访问」、<code>Get-Acl</code> 因无 <code>READ_CONTROL</code> 不可读，表明受保护 DACL 生效；非提权 <code>--probe</code> 显示指纹 <code>b1aa437e…</code>、<code>service_installed=1</code>、<code>service_running=1</code>，ETW 会话查询返回 <code>5</code>（非提权被拒；安装期提权校验已通过，否则 <code>install_with_ops</code> 会 <code>DeleteService</code> 回滚）。本轮未以提权客户端读取 <code>PipeAuth\Key</code> 做端到端 v3 握手，非提权客户端按设计 fail-closed。</p>
+  <p><strong>测试数字</strong>：doctest 182/182 用例、3187/3187 断言通过；入库两 exe 与源码指纹 <code>b1aa437e…</code>、manifest 一致（<code>gtm-cpp.check</code> 一致）。</p>
+  <p class="hint">边界说明：SY/BA 提权进程可读密钥并改写服务配置，属 Windows 本机特权边界之外；本修法消除的是 LocalService/同账号非特权进程抢占固定管道名并伪造快照的风险。</p>
 </section>
 
 <footer>

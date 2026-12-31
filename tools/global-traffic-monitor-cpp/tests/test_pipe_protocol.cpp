@@ -217,3 +217,50 @@ TEST_CASE("lan table v2 payload carries on-link options and computed prefixes") 
     bad_prefix.back() = 'X';
     CHECK(gtm::decode_set_lan_table(bad_prefix).error == gtm::ErrorCode::InvalidCidr);
 }
+
+TEST_CASE("v3 auth handshake frames encode and decode with exact payload boundaries") {
+    CHECK(gtm::kPipeProtocolVersion == 3);
+    std::vector<std::uint8_t> client_nonce(gtm::kPipeAuthNonceBytes, 0x11);
+    std::vector<std::uint8_t> server_nonce(gtm::kPipeAuthNonceBytes, 0x22);
+    std::vector<std::uint8_t> server_mac(gtm::kPipeAuthMacBytes, 0x33);
+    std::vector<std::uint8_t> client_mac(gtm::kPipeAuthMacBytes, 0x44);
+
+    const auto hello = gtm::encode_frame(gtm::MessageType::AuthHello, 7,
+                                         gtm::encode_auth_hello(client_nonce));
+    const auto hello_decoded = gtm::decode_frame(hello);
+    REQUIRE(hello_decoded.ok);
+    CHECK(hello_decoded.frame.type == gtm::MessageType::AuthHello);
+    std::array<std::uint8_t, gtm::kPipeAuthNonceBytes> got_client_nonce{};
+    REQUIRE(gtm::decode_auth_hello(hello_decoded.frame.payload, got_client_nonce));
+    CHECK(std::vector<std::uint8_t>(got_client_nonce.begin(), got_client_nonce.end()) == client_nonce);
+    CHECK_FALSE(gtm::decode_auth_hello(std::vector<std::uint8_t>(gtm::kPipeAuthNonceBytes - 1, 0),
+                                       got_client_nonce));
+
+    const auto challenge = gtm::encode_frame(gtm::MessageType::AuthChallenge, 7,
+                                             gtm::encode_auth_challenge(server_nonce, server_mac));
+    const auto challenge_decoded = gtm::decode_frame(challenge);
+    REQUIRE(challenge_decoded.ok);
+    CHECK(challenge_decoded.frame.type == gtm::MessageType::AuthChallenge);
+    std::array<std::uint8_t, gtm::kPipeAuthNonceBytes> got_server_nonce{};
+    std::array<std::uint8_t, gtm::kPipeAuthMacBytes> got_server_mac{};
+    REQUIRE(gtm::decode_auth_challenge(challenge_decoded.frame.payload, got_server_nonce,
+                                       got_server_mac));
+    CHECK(std::vector<std::uint8_t>(got_server_nonce.begin(), got_server_nonce.end()) == server_nonce);
+    CHECK(std::vector<std::uint8_t>(got_server_mac.begin(), got_server_mac.end()) == server_mac);
+    auto short_challenge = challenge_decoded.frame.payload;
+    short_challenge.pop_back();
+    CHECK_FALSE(gtm::decode_auth_challenge(short_challenge, got_server_nonce, got_server_mac));
+
+    const auto proof = gtm::encode_frame(gtm::MessageType::AuthProof, 7,
+                                         gtm::encode_auth_proof(client_mac));
+    const auto proof_decoded = gtm::decode_frame(proof);
+    REQUIRE(proof_decoded.ok);
+    CHECK(proof_decoded.frame.type == gtm::MessageType::AuthProof);
+    std::array<std::uint8_t, gtm::kPipeAuthMacBytes> got_client_mac{};
+    REQUIRE(gtm::decode_auth_proof(proof_decoded.frame.payload, got_client_mac));
+    CHECK(std::vector<std::uint8_t>(got_client_mac.begin(), got_client_mac.end()) == client_mac);
+    CHECK_FALSE(gtm::decode_auth_proof(std::vector<std::uint8_t>(gtm::kPipeAuthMacBytes + 1, 0),
+                                       got_client_mac));
+    CHECK(std::string(gtm::error_code_name(gtm::ErrorCode::AuthenticationFailed)) ==
+          "authentication_failed");
+}

@@ -3,13 +3,43 @@ topic: gtm-cpp-pipe-server-auth-hardening
 plan: ''
 issues:
 - memory-bank/issues/26-12-29-2024-bug-gtm-cpp-pipe-server-auth-hardening.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-29 20:24
-events: []
+  state: done
+  evidence: 复验 2026-12-31 18:45：pipe_server.cpp 仍将 0x12019f 授予 SY/BA/LS/self，客户端仅 best-effort 诊断不拒绝，无服务 SID 与挑战响应
+  updated: 2026-12-31 18:42
+events:
+- time: 2026-12-31 18:42
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 18:43
+  command: kb.state --hold
+  step: ''
+  from: ''
+  to: verify 占位步骤已复验完成，实际修复实施中
+- time: 2026-12-31 18:51
+  command: kb.state --clear-hold
+  step: ''
+  from: verify 占位步骤已复验完成，实际修复实施中
+  to: ''
+- time: 2026-12-31 18:51
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 为采集管道启用专用服务 SID 收窄 DACL 与 v3 挑战响应互认证，移除未文档化 PID 查询并刷新入库二进制
+- time: 2026-12-31 19:22
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复 r1/r2/r3 评审发现：句柄版 SetSecurityInfo 受保护 DACL、先收紧后写密钥、新建服务失败回滚、补齐 8 项测试缺口；doctest 182/182、3187/3187，指纹 b1aa437e，收批 Review 检 10/10
+- time: 2026-12-31 19:34
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: UAC 提权安装真机验证：服务 Running/LocalService、SERVICE_SID_TYPE UNRESTRICTED、PipeAuth 受保护 DACL 拒绝非提权读取、指纹 b1aa437e 一致，回写 issue
 hold: ''
-checksum: d21424ebdc5b11909c205caaab566f5d001d8b1a92a86424e4577c1b6a7f6724
+checksum: 7758be69ec448eedd0f125ef72ee5390ffff0fedd299346c71aa92986aa51bdf

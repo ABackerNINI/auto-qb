@@ -1,5 +1,7 @@
 #include "gtm/service_manager.hpp"
 
+#include "gtm/pipe_auth.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
@@ -503,6 +505,28 @@ void WINAPI service_main(DWORD, LPWSTR*) {
 
 }  // namespace
 
+SERVICE_SID_INFO make_service_sid_info() {
+    SERVICE_SID_INFO info{};
+    info.dwServiceSidType = SERVICE_SID_TYPE_UNRESTRICTED;
+    return info;
+}
+
+// 为服务配置专用服务 SID(NT SERVICE\<name>), 使其进程令牌持有该 SID,
+// 从而仅该 SID 可获得管道 FILE_CREATE_PIPE_INSTANCE 权利。
+bool configure_service_sid_with(SC_HANDLE service,
+                                const ChangeServiceSidInfoFn& change_config2) {
+    const auto info = make_service_sid_info();
+    if (change_config2) {
+        return change_config2(service, SERVICE_CONFIG_SERVICE_SID_INFO, info) != FALSE;
+    }
+    return ::ChangeServiceConfig2W(service, SERVICE_CONFIG_SERVICE_SID_INFO,
+                                   const_cast<LPSERVICE_SID_INFO>(&info)) != FALSE;
+}
+
+bool configure_service_sid_real(SC_HANDLE service) {
+    return configure_service_sid_with(service);
+}
+
 std::wstring install_start_timeout_error(const std::uint32_t timeout_ms,
                                          const std::uint32_t last_error) {
     return L"service did not reach SERVICE_RUNNING within " + std::to_wstring(timeout_ms) +
@@ -741,6 +765,7 @@ bool ServiceManager::install_with_ops(const bool local_system, std::wstring& err
         return false;
     }
     const std::wstring command = L"\"" + destination + L"\" --service";
+    bool created_new = false;
 
     if (service != nullptr) {
         // 已安装: 统一收敛到目标账户与镜像路径, 再重启;
@@ -776,7 +801,42 @@ bool ServiceManager::install_with_ops(const bool local_system, std::wstring& err
             resolved.close_service_handle(manager);
             return false;
         }
+        created_new = true;
     }
+    // 新建服务后任一新增步骤失败时回滚服务项, 避免残留缺少 SID/密钥配置的半成品。
+    const auto cleanup = [&]() {
+        if (created_new) {
+            const auto delete_it = ops.delete_service
+                                       ? ops.delete_service
+                                       : std::function<BOOL(SC_HANDLE)>(::DeleteService);
+            (void)delete_it(service);
+        }
+        resolved.close_service_handle(service);
+        resolved.close_service_handle(manager);
+    };
+    const auto configure_sid =
+        ops.configure_service_sid
+            ? ops.configure_service_sid
+            : std::function<bool(SC_HANDLE)>([&](SC_HANDLE service) {
+                  return configure_service_sid_with(service, ops.change_service_sid_info);
+              });
+    if (!configure_sid(service)) {
+        error = error_text("ChangeServiceConfig2W(SERVICE_CONFIG_SERVICE_SID_INFO) failed",
+                           ::GetLastError());
+        cleanup();
+        return false;
+    }
+    const auto setup_auth = ops.setup_pipe_auth
+                                ? ops.setup_pipe_auth
+                                : std::function<bool(std::wstring&)>(ensure_pipe_auth_key);
+    if (!setup_auth(error)) {
+        if (error.empty()) {
+            error = L"pipe mutual authentication key setup failed";
+        }
+        cleanup();
+        return false;
+    }
+
     SC_ACTION failure_action{};
     failure_action.Type = SC_ACTION_RESTART;
     failure_action.Delay = 1000;
@@ -792,8 +852,7 @@ bool ServiceManager::install_with_ops(const bool local_system, std::wstring& err
 
     const DWORD wait_ms = ops.start_wait_ms != 0 ? ops.start_wait_ms : kServiceStartWaitMs;
     if (!start_service_and_wait(service, wait_ms, error, resolved)) {
-        resolved.close_service_handle(service);
-        resolved.close_service_handle(manager);
+        cleanup();
         return false;
     }
     bool etw_exists = false;
@@ -818,8 +877,7 @@ bool ServiceManager::install_with_ops(const bool local_system, std::wstring& err
         error = L"service started but ETW session is unavailable, ControlTraceW status=" +
                 std::to_wstring(query_status) +
                 (local_system ? L"" : L" (retry with LocalSystem)");
-        resolved.close_service_handle(service);
-        resolved.close_service_handle(manager);
+        cleanup();
         return false;
     }
     resolved.close_service_handle(service);

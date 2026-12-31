@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 
+#include "gtm/pipe_auth.hpp"
 #include "gtm/platform.hpp"
 
 namespace gtm::collector {
@@ -14,26 +16,29 @@ namespace gtm::collector {
 inline constexpr std::uint64_t kDefaultConnectionIoTimeoutMs = 10000;
 inline constexpr std::size_t kDefaultPipeBufferSize = kPipeHeaderSize + kMaxPipePayloadBytes;
 
-// 安全边界说明(F33/F34):
-// 主边界 = 受保护 DACL(D:P, 不向 AU 开放) + PIPE_REJECT_REMOTE_CLIENTS(拒绝远程 SMB)
-//          + FILE_FLAG_FIRST_PIPE_INSTANCE(拒绝接入已存在的同名管道);
-// 写操作边界 = 服务端 ImpersonateNamedPipeClient + verify_impersonated_token。
-// 客户端句柄上的 GetNamedPipeServerProcessId 属未文档化行为, 真机 LocalService 服务端
-// 会误判, 生产路径不调用, 也不作为拒绝连接的理由。
+// 安全边界说明(v3 互认证):
+// 1. 受保护 DACL(D:P): 仅 SY/BA/专用服务 SID(NT SERVICE\<kServiceName>)持 0x12019f
+//    (含 FILE_CREATE_PIPE_INSTANCE), 其余主体仅 0x12008b;
+// 2. PIPE_REJECT_REMOTE_CLIENTS + FILE_FLAG_FIRST_PIPE_INSTANCE 拒绝远程与抢占实例;
+// 3. 文档化挑战响应握手(AuthHello/AuthChallenge/AuthProof): 服务端以受专用服务 SID
+//    保护的注册表密钥证明身份, 客户端以 HMAC 与受保护令牌证明身份;
+// 4. 写操作边界 = 服务端 ImpersonateNamedPipeClient + verify_impersonated_token。
+// 客户端句柄上不调用未文档化的 GetNamedPipeServerProcessId。
 
-// 单测诊断钩子: 观察“服务端进程 pid”, 生产路径为空, 不影响连接判定。
-using ServerTokenPredicate = std::function<bool(std::uint32_t)>;
-// 单测诊断钩子: 观察服务端进程令牌(已复制为 impersonation token), 生产路径为空, 不影响连接判定。
-using ServerTokenCheck = std::function<bool(void*)>;
 // 单测注入点: 替换 SetLanTable 的客户端模拟令牌特权判定; 生产路径为空。
 using ClientTokenPredicate = std::function<bool()>;
+
+// 构造管道监听句柄的受保护 DACL(service_sid_override 非空时覆盖服务 SID 解析); 纯函数。
+[[nodiscard]] std::string pipe_server_authorized_sddl(std::wstring_view service_sid_override = {});
 
 class PipeServer final : public IPipeServer {
 public:
     explicit PipeServer(std::wstring name = std::wstring(kPipeName),
                         std::uint64_t connection_io_timeout_ms = kDefaultConnectionIoTimeoutMs,
                         std::size_t pipe_buffer_size = kDefaultPipeBufferSize,
-                        ClientTokenPredicate client_token_predicate = nullptr);
+                        ClientTokenPredicate client_token_predicate = nullptr,
+                        PipeAuthKeyProvider key_provider = nullptr,
+                        std::wstring service_sid_override = {});
     ~PipeServer() override;
 
     bool serve_one(FrameHandler handler, ErrorReporter on_error, StopPredicate should_stop) override;
@@ -44,18 +49,16 @@ private:
     std::uint64_t connection_io_timeout_ms_;
     std::size_t pipe_buffer_size_;
     ClientTokenPredicate client_token_predicate_;
+    PipeAuthKeyProvider key_provider_;
+    std::wstring service_sid_override_;
     void* stop_event_ = nullptr;  // HANDLE, 避免本头引入 Windows 头
 };
 
 class PipeClient final : public IPipeClient {
 public:
-    // verify_server_identity 仅控制单测注入钩子的 best-effort 诊断, 永不因服务端身份
-    // 校验拒绝连接; 生产路径保持默认空钩子, 完全不调用未文档化的客户端 PID API。
-    // server_token_predicate / server_token_check 仅供本地回环单测注入。
+    // key_provider 为空时走生产默认 load_pipe_auth_key(); 密钥不可用则握手 fail-closed。
     explicit PipeClient(std::wstring name = std::wstring(kPipeName),
-                        bool verify_server_identity = true,
-                        ServerTokenPredicate server_token_predicate = nullptr,
-                        ServerTokenCheck server_token_check = nullptr);
+                        PipeAuthKeyProvider key_provider = nullptr);
     bool request_snapshot(Snapshot& out, std::string& error) override;
     bool set_lan_table(const LanTablePayload& table, std::string& error) override;
 
@@ -65,9 +68,7 @@ private:
                    std::string& error);
 
     std::wstring name_;
-    bool verify_server_identity_ = true;
-    ServerTokenPredicate server_token_predicate_;
-    ServerTokenCheck server_token_check_;
+    PipeAuthKeyProvider key_provider_;
 };
 
 }  // namespace gtm::collector

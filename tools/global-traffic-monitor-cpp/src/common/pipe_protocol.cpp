@@ -304,6 +304,54 @@ bool decode_error(const std::span<const std::uint8_t> payload, ErrorCode& code, 
     return true;
 }
 
+std::vector<std::uint8_t> encode_auth_hello(const std::span<const std::uint8_t> client_nonce) {
+    return std::vector<std::uint8_t>(client_nonce.begin(), client_nonce.end());
+}
+
+bool decode_auth_hello(const std::span<const std::uint8_t> payload,
+                       std::array<std::uint8_t, kPipeAuthNonceBytes>& client_nonce) {
+    if (payload.size() != kPipeAuthNonceBytes) {
+        return false;
+    }
+    std::copy(payload.begin(), payload.end(), client_nonce.begin());
+    return true;
+}
+
+std::vector<std::uint8_t> encode_auth_challenge(const std::span<const std::uint8_t> server_nonce,
+                                                const std::span<const std::uint8_t> server_mac) {
+    std::vector<std::uint8_t> out;
+    out.reserve(kPipeAuthNonceBytes + kPipeAuthMacBytes);
+    out.insert(out.end(), server_nonce.begin(), server_nonce.end());
+    out.insert(out.end(), server_mac.begin(), server_mac.end());
+    return out;
+}
+
+bool decode_auth_challenge(const std::span<const std::uint8_t> payload,
+                           std::array<std::uint8_t, kPipeAuthNonceBytes>& server_nonce,
+                           std::array<std::uint8_t, kPipeAuthMacBytes>& server_mac) {
+    if (payload.size() != kPipeAuthNonceBytes + kPipeAuthMacBytes) {
+        return false;
+    }
+    std::copy(payload.begin(), payload.begin() + static_cast<std::ptrdiff_t>(kPipeAuthNonceBytes),
+              server_nonce.begin());
+    std::copy(payload.begin() + static_cast<std::ptrdiff_t>(kPipeAuthNonceBytes), payload.end(),
+              server_mac.begin());
+    return true;
+}
+
+std::vector<std::uint8_t> encode_auth_proof(const std::span<const std::uint8_t> client_mac) {
+    return std::vector<std::uint8_t>(client_mac.begin(), client_mac.end());
+}
+
+bool decode_auth_proof(const std::span<const std::uint8_t> payload,
+                       std::array<std::uint8_t, kPipeAuthMacBytes>& client_mac) {
+    if (payload.size() != kPipeAuthMacBytes) {
+        return false;
+    }
+    std::copy(payload.begin(), payload.end(), client_mac.begin());
+    return true;
+}
+
 const char* error_code_name(const ErrorCode code) noexcept {
     switch (code) {
     case ErrorCode::Ok:
@@ -320,6 +368,8 @@ const char* error_code_name(const ErrorCode code) noexcept {
         return "unexpected_type";
     case ErrorCode::InternalError:
         return "internal_error";
+    case ErrorCode::AuthenticationFailed:
+        return "authentication_failed";
     }
     return "unknown";
 }

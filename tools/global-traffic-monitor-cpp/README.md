@@ -54,9 +54,9 @@ coverage-threshold.json  src/common 行覆盖率的阈值(P1: 目前 pending, �
 launch.cmd               自启启动器(CRLF; 优先 exe, 其次 pythonw/python, 否则 uv)
 scripts/                 build_info.py 指纹 / build.py 构建 / package.py 打包 / check_binaries.py 核对 /
                          expected_binaries.py 固定期望哈希 / coverage_gate.py 覆盖率门 / functional_selfcheck.py 阶段5自检
-src/common/              公共静态库 gtm_common: 地址与 CIDR、内网表、8 个 ETW 事件、管道协议 v2、配置与复合单位、
+src/common/              公共静态库 gtm_common: 地址与 CIDR、内网表、8 个 ETW 事件、管道协议 v3(含挑战响应握手)、配置与复合单位、
                          原子写与私有 DACL、日序列、state、采样窗口、导入合并、通知事件
-src/collector/           collector: krabsetw ETW 会话、直连前缀、命名管道服务端、Windows 服务管理、CLI
+src/collector/           collector: krabsetw ETW 会话、直连前缀、命名管道服务端、互认证密钥与 HMAC、Windows 服务管理、CLI
 src/orchestrator/        orchestrator: GetIfTable2 网卡读数、管道客户端、HTTP 控制面、带外提权动作、
                          通知推送、HKCU Run 自启、单实例锁、token、启动器
 tests/                   doctest 单元测试(CTest)

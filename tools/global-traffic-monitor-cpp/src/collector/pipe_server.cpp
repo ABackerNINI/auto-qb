@@ -19,7 +19,6 @@ namespace gtm::collector {
 namespace {
 
 constexpr DWORD kWaitSliceMs = 200;
-constexpr wchar_t kOrchestratorSidVar[] = L"GTM_PIPE_AUTHORIZED_SID";
 // FILE_GENERIC_READ(0x120089) | FILE_WRITE_DATA(0x2): 客户端所需最小掩码, 不含 0x4(FILE_CREATE_PIPE_INSTANCE)。
 constexpr DWORD kClientPipeAccess = FILE_GENERIC_READ | FILE_WRITE_DATA;
 
@@ -42,7 +41,7 @@ std::string wide_to_utf8(std::wstring_view text) {
 }
 
 // 当前进程身份(服务运行时为 LocalService/LocalSystem, 单测时为本机用户):
-// 不向 AU 开放, 仅给系统主体与服务端自身运行身份(编排层专用账号另由环境变量显式指定)。
+// 仅授客户端掩码, 创建后续实例的权利只给专用服务 SID 与 SY/BA。
 std::wstring current_user_sid_string() {
     HANDLE token = nullptr;
     if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token)) {
@@ -64,60 +63,19 @@ std::wstring current_user_sid_string() {
     return sid_text;
 }
 
-// 可选: 由管理员在服务进程环境中配置的编排层专用账号 SID(SDDL 形式, 如 S-1-5-21-...)。
-std::wstring orchestrator_sid_string() {
-    const DWORD size = ::GetEnvironmentVariableW(kOrchestratorSidVar, nullptr, 0);
-    if (size == 0 || size > 256) {
-        return {};
-    }
-    std::wstring sid(size - 1, L'\0');
-    if (::GetEnvironmentVariableW(kOrchestratorSidVar, sid.data(), size) != size - 1) {
-        return {};
-    }
-    PSID psid = nullptr;
-    if (!::ConvertStringSidToSidW(sid.c_str(), &psid)) {
-        return {};  // 非法配置 fail-closed
-    }
-    LPWSTR canonical = nullptr;
-    std::wstring out;
-    if (::ConvertSidToStringSidW(psid, &canonical)) {
-        out = canonical;
-        ::LocalFree(canonical);
-    }
-    ::LocalFree(psid);
-    return out;
-}
-
 // 读写权限拆分: 受保护 DACL(D:P), 不向 AU 开放; 下发内网表另做调用者令牌校验。
 // 客户端 ACE 仅授具体掩码 0x12008b(FILE_GENERIC_READ | FILE_WRITE_DATA), 不含 0x4
 // (FILE_CREATE_PIPE_INSTANCE), 防止授权客户端创建同名管道实例抢占服务。
 constexpr const char* kClientPipeRights = "0x12008b";
-// 服务端主体保留创建后续管道实例所需权限(FILE_GENERIC_READ | FILE_GENERIC_WRITE = 0x12019f, 含 0x4);
-// 编排层专用账号只拿客户端掩码, 不得创建同名管道实例。
+// 仅 SY/BA 与专用服务 SID 保留 0x12019f(含 0x4), 其余主体(含 LS 与 orchestrator)不得建实例。
 constexpr const char* kServerPipeRights = "0x12019f";
 
-std::string authorized_sddl() {
-    std::string dacl = std::string("(A;;") + kServerPipeRights + ";;;SY)"
-                       "(A;;" + kServerPipeRights + ";;;BA)"
-                       "(A;;" + kServerPipeRights + ";;;LS)";
-    const std::wstring self = current_user_sid_string();
-    if (!self.empty()) {
-        dacl += std::string("(A;;") + kServerPipeRights + ";;;" + wide_to_utf8(self) + ")";
-    }
-    const std::wstring orchestrator = orchestrator_sid_string();
-    if (!orchestrator.empty()) {
-        dacl += std::string("(A;;") + kClientPipeRights + ";;;" + wide_to_utf8(orchestrator) + ")";
-    }
-    // 不在 SDDL 里指定 Owner(非 SeRestorePrivilege 进程指定 O:SY 会报 1307); 由系统设为调用者(BA/SY/LS)。
-    return "D:P" + dacl;
-}
-
-SECURITY_ATTRIBUTES make_security_attributes() {
+SECURITY_ATTRIBUTES make_security_attributes(const std::wstring& service_sid_override) {
     SECURITY_ATTRIBUTES sa{};
     sa.nLength = sizeof(sa);
     sa.bInheritHandle = FALSE;
     PSECURITY_DESCRIPTOR raw = nullptr;
-    const std::string sddl_utf8 = authorized_sddl();
+    const std::string sddl_utf8 = pipe_server_authorized_sddl(service_sid_override);
     const std::wstring sddl(sddl_utf8.begin(), sddl_utf8.end());
     if (::ConvertStringSecurityDescriptorToSecurityDescriptorW(
             sddl.c_str(), SDDL_REVISION_1, &raw, nullptr) == FALSE) {
@@ -166,43 +124,6 @@ bool verify_impersonated_token(HANDLE pipe, bool allow_orchestrator) {
         ::CloseHandle(impersonation);
     }
     ::RevertToSelf();
-    return authorized;
-}
-
-// 仅用于单测注入的 best-effort 诊断: 通过 GetNamedPipeServerProcessId 读取服务端进程令牌。
-// MSDN 要求该 API 的句柄必须由 CreateNamedPipe 创建(服务端句柄), 客户端句柄上的调用属
-// 未文档化行为, 真机 LocalService 服务端下会误判, 因此生产路径绝不调用它, 其结果也永不
-// 作为拒绝理由; 真正的防抢占边界是受保护 DACL + PIPE_REJECT_REMOTE_CLIENTS
-// + FILE_FLAG_FIRST_PIPE_INSTANCE, 写操作边界是服务端 verify_impersonated_token。
-// 主令牌需复制为 SecurityIdentification 级别的 impersonation token 才能交给 CheckTokenMembership。
-bool verify_server_process_token(HANDLE pipe, const ServerTokenPredicate& predicate,
-                                 const ServerTokenCheck& token_check) {
-    DWORD server_pid = 0;
-    if (::GetNamedPipeServerProcessId(pipe, &server_pid) == FALSE || server_pid == 0) {
-        return false;
-    }
-    HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, server_pid);
-    if (process == nullptr) {
-        return false;
-    }
-    bool authorized = false;
-    HANDLE token = nullptr;
-    // DuplicateTokenEx 需要 TOKEN_DUPLICATE, 同时保留 TOKEN_QUERY 供后续检查。
-    if (::OpenProcessToken(process, TOKEN_QUERY | TOKEN_DUPLICATE, &token)) {
-        if (predicate) {
-            authorized = predicate(static_cast<std::uint32_t>(server_pid));
-        } else {
-            HANDLE impersonation = nullptr;
-            if (::DuplicateTokenEx(token, TOKEN_QUERY, nullptr, SecurityIdentification,
-                                   TokenImpersonation, &impersonation)) {
-                authorized = token_check ? token_check(impersonation)
-                                         : token_is_privileged(impersonation, false);
-                ::CloseHandle(impersonation);
-            }
-        }
-        ::CloseHandle(token);
-    }
-    ::CloseHandle(process);
     return authorized;
 }
 
@@ -295,18 +216,123 @@ bool read_exact_sync(HANDLE handle, std::uint8_t* buffer, std::size_t length) {
     return true;
 }
 
-std::vector<std::uint8_t> error_frame(const ErrorCode code, const std::string& message) {
-    return encode_frame(MessageType::Error, 0, encode_error(code, message));
+std::vector<std::uint8_t> error_frame(const ErrorCode code, const std::string& message,
+                                      const std::uint32_t request_id = 1) {
+    return encode_frame(MessageType::Error, request_id, encode_error(code, message));
+}
+
+std::uint32_t frame_payload_length(const std::array<std::uint8_t, kPipeHeaderSize>& header) {
+    std::uint32_t length = 0;
+    for (int i = 0; i < 4; ++i) {
+        length |= static_cast<std::uint32_t>(header[12 + i]) << (8 * i);
+    }
+    return length;
+}
+
+std::uint16_t frame_version(const std::array<std::uint8_t, kPipeHeaderSize>& header) {
+    return static_cast<std::uint16_t>(header[4] | (header[5] << 8));
+}
+
+enum class FrameReadStatus { Ok, ProtocolError, Fatal };
+
+// 服务端读一整帧: 协议错误填 response(I/O 中止不填), 致命 I/O 错误单独区分。
+FrameReadStatus read_pipe_frame(HANDLE pipe, const StopPredicate& should_abort,
+                                std::vector<std::uint8_t>& full,
+                                std::vector<std::uint8_t>& response) {
+    std::array<std::uint8_t, kPipeHeaderSize> header{};
+    if (!read_exact(pipe, header.data(), header.size(), should_abort)) {
+        return FrameReadStatus::Fatal;
+    }
+    const std::uint32_t payload_length = frame_payload_length(header);
+    if (!std::equal(kPipeMagic.begin(), kPipeMagic.end(), header.begin())) {
+        response = error_frame(ErrorCode::InvalidFrame, "frame magic mismatch");
+        return FrameReadStatus::ProtocolError;
+    }
+    if (frame_version(header) != kPipeProtocolVersion) {
+        response = error_frame(ErrorCode::UnsupportedVersion, "unsupported pipe protocol version");
+        return FrameReadStatus::ProtocolError;
+    }
+    if (payload_length > kMaxPipePayloadBytes) {
+        response = error_frame(ErrorCode::InvalidFrame, "frame payload exceeds limit");
+        return FrameReadStatus::ProtocolError;
+    }
+    std::vector<std::uint8_t> payload(payload_length);
+    if (payload_length > 0 && !read_exact(pipe, payload.data(), payload.size(), should_abort)) {
+        return FrameReadStatus::Fatal;
+    }
+    full.assign(header.begin(), header.end());
+    full.insert(full.end(), payload.begin(), payload.end());
+    return FrameReadStatus::Ok;
+}
+
+// 客户端同步读一整帧: 协议错误填 error。
+bool read_pipe_frame_sync(HANDLE pipe, std::vector<std::uint8_t>& full, std::string& error) {
+    std::array<std::uint8_t, kPipeHeaderSize> header{};
+    if (!read_exact_sync(pipe, header.data(), header.size())) {
+        return false;
+    }
+    const std::uint32_t payload_length = frame_payload_length(header);
+    if (!std::equal(kPipeMagic.begin(), kPipeMagic.end(), header.begin())) {
+        error = "invalid response header: magic mismatch";
+        return false;
+    }
+    if (frame_version(header) != kPipeProtocolVersion) {
+        error = "invalid response header: unsupported version";
+        return false;
+    }
+    if (payload_length > kMaxPipePayloadBytes) {
+        error = "invalid response header: payload exceeds limit";
+        return false;
+    }
+    std::vector<std::uint8_t> body(payload_length);
+    if (payload_length > 0 && !read_exact_sync(pipe, body.data(), body.size())) {
+        return false;
+    }
+    full.assign(header.begin(), header.end());
+    full.insert(full.end(), body.begin(), body.end());
+    return true;
+}
+
+bool write_frame_sync(HANDLE pipe, const std::vector<std::uint8_t>& frame) {
+    DWORD written = 0;
+    return ::WriteFile(pipe, frame.data(), static_cast<DWORD>(frame.size()), &written, nullptr) != FALSE &&
+           written == frame.size();
 }
 
 }  // namespace
 
+std::string pipe_server_authorized_sddl(const std::wstring_view service_sid_override) {
+    std::string dacl = std::string("(A;;") + kServerPipeRights + ";;;SY)" +
+                       "(A;;" + kServerPipeRights + ";;;BA)";
+    const std::wstring service_sid = service_sid_override.empty()
+                                         ? collector_service_sid_string()
+                                         : std::wstring(service_sid_override);
+    if (!service_sid.empty()) {
+        dacl += std::string("(A;;") + kServerPipeRights + ";;;" + wide_to_utf8(service_sid) + ")";
+    }
+    const std::wstring self = current_user_sid_string();
+    if (!self.empty() && self != service_sid) {
+        dacl += std::string("(A;;") + kClientPipeRights + ";;;" + wide_to_utf8(self) + ")";
+    }
+    // LocalService 默认账户不再持有建实例权利, 仅可作为客户端连接。
+    dacl += std::string("(A;;") + kClientPipeRights + ";;;LS)";
+    const std::wstring orchestrator = orchestrator_sid_string();
+    if (!orchestrator.empty() && orchestrator != service_sid && orchestrator != self) {
+        dacl += std::string("(A;;") + kClientPipeRights + ";;;" + wide_to_utf8(orchestrator) + ")";
+    }
+    // 不在 SDDL 里指定 Owner(非 SeRestorePrivilege 进程指定 O:SY 会报 1307); 由系统设为调用者(BA/SY/LS)。
+    return "D:P" + dacl;
+}
+
 PipeServer::PipeServer(std::wstring name, const std::uint64_t connection_io_timeout_ms,
                        const std::size_t pipe_buffer_size,
-                       ClientTokenPredicate client_token_predicate)
+                       ClientTokenPredicate client_token_predicate,
+                       PipeAuthKeyProvider key_provider, std::wstring service_sid_override)
     : name_(std::move(name)), connection_io_timeout_ms_(connection_io_timeout_ms),
       pipe_buffer_size_(pipe_buffer_size),
-      client_token_predicate_(std::move(client_token_predicate)) {
+      client_token_predicate_(std::move(client_token_predicate)),
+      key_provider_(std::move(key_provider)),
+      service_sid_override_(std::move(service_sid_override)) {
     stop_event_ = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
 }
 
@@ -336,7 +362,7 @@ bool PipeServer::serve_one(FrameHandler handler, ErrorReporter on_error, StopPre
                (should_stop && should_stop());
     };
 
-    SECURITY_ATTRIBUTES sa = make_security_attributes();
+    SECURITY_ATTRIBUTES sa = make_security_attributes(service_sid_override_);
     if (sa.lpSecurityDescriptor == nullptr) {
         if (on_error) {
             on_error("ConvertStringSecurityDescriptorToSecurityDescriptorW failed");
@@ -416,45 +442,99 @@ bool PipeServer::serve_one(FrameHandler handler, ErrorReporter on_error, StopPre
     const auto should_abort = [&]() {
         return should_stop_service() || ::GetTickCount64() >= deadline;
     };
-    std::array<std::uint8_t, kPipeHeaderSize> header{};
     bool fatal = false;
+    bool authenticated = false;
     std::vector<std::uint8_t> response;
-    if (!read_exact(pipe, header.data(), header.size(), should_abort)) {
-        fatal = true;
-    } else {
-        std::uint32_t payload_length = 0;
-        for (int i = 0; i < 4; ++i) {
-            payload_length |= static_cast<std::uint32_t>(header[12 + i]) << (8 * i);
+    for (;;) {
+        std::vector<std::uint8_t> full;
+        std::vector<std::uint8_t> frame_error;
+        const FrameReadStatus status = read_pipe_frame(pipe, should_abort, full, frame_error);
+        if (status == FrameReadStatus::Fatal) {
+            fatal = true;
+            break;
         }
-        const std::uint16_t version = static_cast<std::uint16_t>(header[4] | (header[5] << 8));
-        if (!std::equal(kPipeMagic.begin(), kPipeMagic.end(), header.begin())) {
-            response = error_frame(ErrorCode::InvalidFrame, "frame magic mismatch");
-        } else if (version != kPipeProtocolVersion) {
-            response = error_frame(ErrorCode::UnsupportedVersion, "unsupported pipe protocol version");
-        } else if (payload_length > kMaxPipePayloadBytes) {
-            response = error_frame(ErrorCode::InvalidFrame, "frame payload exceeds limit");
-        } else {
-            std::vector<std::uint8_t> payload(payload_length);
-            if (payload_length > 0 && !read_exact(pipe, payload.data(), payload.size(), should_abort)) {
-                fatal = true;
-            } else {
-                std::vector<std::uint8_t> full(header.begin(), header.end());
-                full.insert(full.end(), payload.begin(), payload.end());
-                const auto decoded = decode_frame(full);
-                if (!decoded.ok) {
-                    response = error_frame(decoded.error, decoded.message);
-                } else if (decoded.frame.type == MessageType::SetLanTable &&
-                           !(client_token_predicate_
-                                 ? client_token_predicate_()
-                                 : verify_impersonated_token(pipe, true))) {
-                    // 下发内网表属于写操作: 校验调用者令牌属于授权主体。
-                    response = error_frame(ErrorCode::InternalError, "client token not authorized for lan table update");
-                } else {
-                    response = handler ? handler(decoded.frame)
-                                       : error_frame(ErrorCode::InternalError, "no handler");
-                }
+        if (status == FrameReadStatus::ProtocolError) {
+            response = std::move(frame_error);
+            break;
+        }
+        const auto decoded = decode_frame(full);
+        if (!decoded.ok) {
+            response = error_frame(decoded.error, decoded.message);
+            break;
+        }
+        if (!authenticated) {
+            if (decoded.frame.type != MessageType::AuthHello) {
+                response = error_frame(ErrorCode::AuthenticationFailed, "pipe handshake required");
+                break;
             }
+            std::array<std::uint8_t, kPipeAuthNonceBytes> client_nonce{};
+            if (!decode_auth_hello(decoded.frame.payload, client_nonce)) {
+                response = error_frame(ErrorCode::AuthenticationFailed, "invalid pipe auth hello frame");
+                break;
+            }
+            const auto key = key_provider_ ? key_provider_() : load_pipe_auth_key();
+            if (key.size() != kPipeAuthKeyBytes) {
+                response = error_frame(ErrorCode::AuthenticationFailed, "pipe auth key unavailable");
+                break;
+            }
+            std::array<std::uint8_t, kPipeAuthNonceBytes> server_nonce{};
+            if (!make_pipe_auth_nonce(server_nonce)) {
+                response = error_frame(ErrorCode::InternalError, "pipe auth nonce generation failed");
+                break;
+            }
+            const auto server_mac = pipe_auth_mac(key, kPipeAuthServerDomain, client_nonce, server_nonce);
+            if (server_mac.size() != kPipeAuthMacBytes) {
+                response = error_frame(ErrorCode::InternalError, "pipe auth server mac failed");
+                break;
+            }
+            const auto challenge = encode_frame(
+                MessageType::AuthChallenge, decoded.frame.request_id,
+                encode_auth_challenge(server_nonce, server_mac));
+            if (!write_all(pipe, challenge.data(), challenge.size(), should_abort)) {
+                fatal = true;
+                break;
+            }
+            std::vector<std::uint8_t> proof_frame;
+            std::vector<std::uint8_t> proof_error;
+            const FrameReadStatus proof_status =
+                read_pipe_frame(pipe, should_abort, proof_frame, proof_error);
+            if (proof_status == FrameReadStatus::Fatal) {
+                fatal = true;
+                break;
+            }
+            if (proof_status == FrameReadStatus::ProtocolError) {
+                response = std::move(proof_error);
+                break;
+            }
+            const auto proof_decoded = decode_frame(proof_frame);
+            std::array<std::uint8_t, kPipeAuthMacBytes> client_mac{};
+            if (!proof_decoded.ok || proof_decoded.frame.type != MessageType::AuthProof ||
+                proof_decoded.frame.request_id != decoded.frame.request_id ||
+                !decode_auth_proof(proof_decoded.frame.payload, client_mac)) {
+                response = error_frame(ErrorCode::AuthenticationFailed, "invalid pipe auth proof frame");
+                break;
+            }
+            const auto expected_mac =
+                pipe_auth_mac(key, kPipeAuthClientDomain, client_nonce, server_nonce);
+            if (expected_mac.size() != kPipeAuthMacBytes ||
+                !pipe_auth_equal(expected_mac, client_mac)) {
+                response = error_frame(ErrorCode::AuthenticationFailed, "pipe mutual authentication failed");
+                break;
+            }
+            authenticated = true;
+            continue;
         }
+        if (decoded.frame.type == MessageType::SetLanTable &&
+            !(client_token_predicate_
+                  ? client_token_predicate_()
+                  : verify_impersonated_token(pipe, true))) {
+            // 下发内网表属于写操作: 校验调用者令牌属于授权主体。
+            response = error_frame(ErrorCode::InternalError, "client token not authorized for lan table update");
+        } else {
+            response = handler ? handler(decoded.frame)
+                               : error_frame(ErrorCode::InternalError, "no handler");
+        }
+        break;
     }
     if (!fatal && !response.empty()) {
         if (!write_all(pipe, response.data(), response.size(), should_abort)) {
@@ -473,16 +553,22 @@ bool PipeServer::serve_one(FrameHandler handler, ErrorReporter on_error, StopPre
     return !should_stop_service();
 }
 
-PipeClient::PipeClient(std::wstring name, const bool verify_server_identity,
-                       ServerTokenPredicate server_token_predicate,
-                       ServerTokenCheck server_token_check)
-    : name_(std::move(name)), verify_server_identity_(verify_server_identity),
-      server_token_predicate_(std::move(server_token_predicate)),
-      server_token_check_(std::move(server_token_check)) {}
+PipeClient::PipeClient(std::wstring name, PipeAuthKeyProvider key_provider)
+    : name_(std::move(name)), key_provider_(std::move(key_provider)) {}
 
 bool PipeClient::roundtrip(const MessageType type, const std::vector<std::uint8_t>& payload,
                            const MessageType expected_response, std::vector<std::uint8_t>& response_payload,
                            std::string& error) {
+    const auto key = key_provider_ ? key_provider_() : load_pipe_auth_key();
+    if (key.size() != kPipeAuthKeyBytes) {
+        error = "pipe auth key unavailable";
+        return false;
+    }
+    std::array<std::uint8_t, kPipeAuthNonceBytes> client_nonce{};
+    if (!make_pipe_auth_nonce(client_nonce)) {
+        error = "pipe auth nonce generation failed";
+        return false;
+    }
     if (::WaitNamedPipeW(name_.c_str(), 2000) == FALSE) {
         error = last_error_text("WaitNamedPipeW failed");
         return false;
@@ -494,67 +580,81 @@ bool PipeClient::roundtrip(const MessageType type, const std::vector<std::uint8_
         error = last_error_text("CreateFileW failed");
         return false;
     }
-    // 生产路径不对客户端句柄调用未文档化的 GetNamedPipeServerProcessId:
-    // 主边界是受保护 DACL + PIPE_REJECT_REMOTE_CLIENTS + FILE_FLAG_FIRST_PIPE_INSTANCE。
-    // 仅在单测显式注入钩子时执行 best-effort 诊断, 且诊断结果永不作为拒绝理由。
-    if (verify_server_identity_ && (server_token_predicate_ || server_token_check_)) {
-        (void)verify_server_process_token(pipe, server_token_predicate_, server_token_check_);
+    bool ok = write_frame_sync(
+        pipe, encode_frame(MessageType::AuthHello, 1, encode_auth_hello(client_nonce)));
+    std::vector<std::uint8_t> challenge_frame;
+    std::array<std::uint8_t, kPipeAuthNonceBytes> server_nonce{};
+    std::array<std::uint8_t, kPipeAuthMacBytes> server_mac{};
+    if (ok && (!read_pipe_frame_sync(pipe, challenge_frame, error))) {
+        ok = false;
     }
-    const auto request = encode_frame(type, 1, payload);
-    DWORD written = 0;
-    bool ok = ::WriteFile(pipe, request.data(), static_cast<DWORD>(request.size()), &written, nullptr) != FALSE &&
-              written == request.size();
-    std::vector<std::uint8_t> frame;
     if (ok) {
-        std::array<std::uint8_t, kPipeHeaderSize> header{};
-        ok = read_exact_sync(pipe, header.data(), header.size());
-        frame.assign(header.begin(), header.end());
-        if (ok) {
-            const std::uint16_t version = static_cast<std::uint16_t>(header[4] | (header[5] << 8));
-            std::uint32_t payload_length = 0;
-            for (int i = 0; i < 4; ++i) {
-                payload_length |= static_cast<std::uint32_t>(header[12 + i]) << (8 * i);
+        const auto decoded = decode_frame(challenge_frame);
+        if (decoded.ok && decoded.frame.type == MessageType::Error) {
+            ErrorCode code = ErrorCode::Ok;
+            std::string message;
+            if (decode_error(decoded.frame.payload, code, message)) {
+                error = message;
             }
-            if (!std::equal(kPipeMagic.begin(), kPipeMagic.end(), header.begin())) {
-                ok = false;
-                error = "invalid response header: magic mismatch";
-            } else if (version != kPipeProtocolVersion) {
-                ok = false;
-                error = "invalid response header: unsupported version";
-            } else if (payload_length > kMaxPipePayloadBytes) {
-                ok = false;
-                error = "invalid response header: payload exceeds limit";
-            } else {
-                std::vector<std::uint8_t> body(payload_length);
-                ok = body.empty() || read_exact_sync(pipe, body.data(), body.size());
-                frame.insert(frame.end(), body.begin(), body.end());
-                if (ok) {
-                    // 整帧解码: decode_frame 要求 bytes.size() == kPipeHeaderSize + payload_length。
-                    const auto decoded = decode_frame(frame);
-                    if (!decoded.ok) {
-                        ok = false;
-                        error = "invalid response frame: " + decoded.message;
-                    } else if (decoded.frame.request_id != 1) {
-                        ok = false;
-                        error = "invalid response request_id";
-                    } else if (decoded.frame.type == MessageType::Error) {
-                        ok = false;
-                        ErrorCode code = ErrorCode::Ok;
-                        std::string message;
-                        if (decode_error(decoded.frame.payload, code, message)) {
-                            error = message;
-                        }
-                        if (error.empty()) {
-                            error = error_code_name(code);
-                        }
-                    } else if (decoded.frame.type != expected_response) {
-                        ok = false;
-                        error = "unexpected response message type";
-                    } else {
-                        response_payload = decoded.frame.payload;
-                    }
-                }
+            if (error.empty()) {
+                error = error_code_name(code);
             }
+            ok = false;
+        } else if (!decoded.ok || decoded.frame.type != MessageType::AuthChallenge ||
+                   decoded.frame.request_id != 1 ||
+                   !decode_auth_challenge(decoded.frame.payload, server_nonce, server_mac)) {
+            ok = false;
+            error = "invalid pipe auth challenge frame";
+        }
+    }
+    if (ok) {
+        const auto expected_mac =
+            pipe_auth_mac(key, kPipeAuthServerDomain, client_nonce, server_nonce);
+        if (expected_mac.size() != kPipeAuthMacBytes || !pipe_auth_equal(expected_mac, server_mac)) {
+            ok = false;
+            error = "pipe server authentication failed";
+        }
+    }
+    if (ok) {
+        const auto client_mac = pipe_auth_mac(key, kPipeAuthClientDomain, client_nonce, server_nonce);
+        if (client_mac.size() != kPipeAuthMacBytes) {
+            ok = false;
+            error = "pipe auth client mac failed";
+        } else {
+            ok = write_frame_sync(
+                pipe, encode_frame(MessageType::AuthProof, 1, encode_auth_proof(client_mac)));
+        }
+    }
+    if (ok) {
+        ok = write_frame_sync(pipe, encode_frame(type, 1, payload));
+    }
+    std::vector<std::uint8_t> response_frame;
+    if (ok && !read_pipe_frame_sync(pipe, response_frame, error)) {
+        ok = false;
+    }
+    if (ok) {
+        const auto decoded = decode_frame(response_frame);
+        if (!decoded.ok) {
+            ok = false;
+            error = "invalid response frame: " + decoded.message;
+        } else if (decoded.frame.request_id != 1) {
+            ok = false;
+            error = "invalid response request_id";
+        } else if (decoded.frame.type == MessageType::Error) {
+            ok = false;
+            ErrorCode code = ErrorCode::Ok;
+            std::string message;
+            if (decode_error(decoded.frame.payload, code, message)) {
+                error = message;
+            }
+            if (error.empty()) {
+                error = error_code_name(code);
+            }
+        } else if (decoded.frame.type != expected_response) {
+            ok = false;
+            error = "unexpected response message type";
+        } else {
+            response_payload = decoded.frame.payload;
         }
     }
     if (!ok && error.empty()) {

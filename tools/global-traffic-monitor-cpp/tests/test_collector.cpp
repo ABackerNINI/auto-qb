@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -29,6 +30,7 @@
 #include "gtm/collector_cli.hpp"
 #include "gtm/collector_service.hpp"
 #include "gtm/etw_session.hpp"
+#include "gtm/pipe_auth.hpp"
 #include "gtm/pipe_protocol.hpp"
 #include "gtm/pipe_server.hpp"
 #include "gtm/platform.hpp"
@@ -394,35 +396,88 @@ bool restrict_current_thread_token(ThreadImpersonationGuard& guard) {
     return true;
 }
 
-// 不经 PipeClient 直接收发一帧, 用于验证服务端 DACL 与 magic/version 错误回包。
+// 单测固定互认证密钥(生产密钥由安装期生成并受专用服务 SID DACL 保护)。
+const std::vector<std::uint8_t> kTestAuthKey(gtm::collector::kPipeAuthKeyBytes, 0x5A);
+PipeAuthKeyProvider test_key_provider() {
+    return [] { return kTestAuthKey; };
+}
+
+bool write_raw_frame(HANDLE pipe, const std::vector<std::uint8_t>& frame) {
+    DWORD written = 0;
+    return ::WriteFile(pipe, frame.data(), static_cast<DWORD>(frame.size()), &written, nullptr) != FALSE &&
+           written == frame.size();
+}
+
+bool read_raw_frame(HANDLE pipe, std::vector<std::uint8_t>& full) {
+    std::array<std::uint8_t, gtm::kPipeHeaderSize> header{};
+    DWORD got = 0;
+    if (::ReadFile(pipe, header.data(), static_cast<DWORD>(header.size()), &got, nullptr) == FALSE ||
+        got != header.size()) {
+        return false;
+    }
+    std::uint32_t payload_length = 0;
+    for (int i = 0; i < 4; ++i) {
+        payload_length |= static_cast<std::uint32_t>(header[12 + i]) << (8 * i);
+    }
+    if (payload_length > gtm::kMaxPipePayloadBytes) {
+        return false;
+    }
+    std::vector<std::uint8_t> payload(payload_length);
+    if (payload_length > 0) {
+        DWORD payload_got = 0;
+        if (::ReadFile(pipe, payload.data(), payload_length, &payload_got, nullptr) == FALSE ||
+            payload_got != payload_length) {
+            return false;
+        }
+    }
+    full.assign(header.begin(), header.end());
+    full.insert(full.end(), payload.begin(), payload.end());
+    return true;
+}
+
+bool raw_auth_handshake(HANDLE pipe, const std::vector<std::uint8_t>& key, std::string& error) {
+    std::array<std::uint8_t, gtm::collector::kPipeAuthNonceBytes> client_nonce{};
+    REQUIRE(make_pipe_auth_nonce(client_nonce));
+    REQUIRE(write_raw_frame(
+        pipe, gtm::encode_frame(gtm::MessageType::AuthHello, 1, gtm::encode_auth_hello(client_nonce))));
+    std::vector<std::uint8_t> challenge_frame;
+    if (!read_raw_frame(pipe, challenge_frame)) {
+        error = "challenge read failed";
+        return false;
+    }
+    const auto decoded = gtm::decode_frame(challenge_frame);
+    std::array<std::uint8_t, gtm::collector::kPipeAuthNonceBytes> server_nonce{};
+    std::array<std::uint8_t, gtm::collector::kPipeAuthMacBytes> server_mac{};
+    if (!decoded.ok || decoded.frame.type != gtm::MessageType::AuthChallenge ||
+        decoded.frame.request_id != 1 ||
+        !gtm::decode_auth_challenge(decoded.frame.payload, server_nonce, server_mac)) {
+        error = "invalid auth challenge frame";
+        return false;
+    }
+    const auto expected = pipe_auth_mac(key, kPipeAuthServerDomain, client_nonce, server_nonce);
+    if (expected.size() != gtm::collector::kPipeAuthMacBytes || !pipe_auth_equal(expected, server_mac)) {
+        error = "server mac mismatch";
+        return false;
+    }
+    const auto client_mac = pipe_auth_mac(key, kPipeAuthClientDomain, client_nonce, server_nonce);
+    REQUIRE(client_mac.size() == gtm::collector::kPipeAuthMacBytes);
+    REQUIRE(write_raw_frame(
+        pipe, gtm::encode_frame(gtm::MessageType::AuthProof, 1, gtm::encode_auth_proof(client_mac))));
+    return true;
+}
+
+// 不经 PipeClient 直接完成握手并收发一帧, 用于验证服务端 DACL、握手与 magic/version 错误回包。
 std::vector<std::uint8_t> raw_exchange(const std::wstring& name,
                                        const std::vector<std::uint8_t>& request) {
     REQUIRE(wait_for_pipe(name));
     HANDLE pipe = ::CreateFileW(name.c_str(), kTestClientPipeAccess, 0, nullptr,
                                 OPEN_EXISTING, 0, nullptr);
     REQUIRE(pipe != INVALID_HANDLE_VALUE);
-    DWORD written = 0;
-    REQUIRE(::WriteFile(pipe, request.data(), static_cast<DWORD>(request.size()), &written, nullptr) != FALSE);
-    REQUIRE(written == request.size());
-    std::array<std::uint8_t, gtm::kPipeHeaderSize> header{};
-    DWORD got = 0;
+    std::string auth_error;
+    REQUIRE_MESSAGE(raw_auth_handshake(pipe, kTestAuthKey, auth_error), auth_error);
+    REQUIRE(write_raw_frame(pipe, request));
     std::vector<std::uint8_t> response;
-    if (::ReadFile(pipe, header.data(), static_cast<DWORD>(header.size()), &got, nullptr) != FALSE &&
-        got == header.size()) {
-        response.assign(header.begin(), header.end());
-        std::uint32_t payload_length = 0;
-        for (int i = 0; i < 4; ++i) {
-            payload_length |= static_cast<std::uint32_t>(header[12 + i]) << (8 * i);
-        }
-        if (payload_length > 0 && payload_length <= gtm::kMaxPipePayloadBytes) {
-            std::vector<std::uint8_t> payload(payload_length);
-            DWORD payload_got = 0;
-            if (::ReadFile(pipe, payload.data(), payload_length, &payload_got, nullptr) != FALSE &&
-                payload_got == payload_length) {
-                response.insert(response.end(), payload.begin(), payload.end());
-            }
-        }
-    }
+    (void)read_raw_frame(pipe, response);
     ::CloseHandle(pipe);
     return response;
 }
@@ -911,111 +966,280 @@ TEST_CASE("collector CLI --install fallback surfaces SERVICE_STOPPED startup exi
     CHECK(fakes.service.install_accounts == std::vector<bool>{false, true});
 }
 
-TEST_CASE("real named pipe: default server identity, lan table auth, bad frames and stop cancellation") {
+TEST_CASE("real named pipe: mutual authentication, lan table auth, bad frames and stop cancellation") {
     const auto name = unique_pipe_name();
     EnvVarGuard orchestrator_guard(L"GTM_PIPE_AUTHORIZED_SID");
     REQUIRE(::SetEnvironmentVariableW(L"GTM_PIPE_AUTHORIZED_SID", nullptr) != FALSE);
 
-    // 1) 现场缺陷 4: 客户端未文档化 PID/令牌诊断返回 false 时不得硬拒合法服务端
-    //    (真机 LocalService 服务端会被 GetNamedPipeServerProcessId 误判)
+    // 1) 文档化挑战响应握手成功, 完整快照往返(校验整帧解码与请求 ID)
     {
-        PipeServer server(name);
-        std::atomic<int> token_checks{0};
-        PipeClient client(name, true, nullptr, [&](void*) {
-            token_checks.fetch_add(1);
-            return false;
-        });
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          test_key_provider());
+        PipeClient client(name, test_key_provider());
+        gtm::Snapshot expected;
+        expected.session_id = "real-pipe-session";
+        expected.service_start_epoch_s = 1700000123;
+        expected.wan_up_bytes = 9876;
+        expected.lan_down_bytes = 5432;
+        std::atomic<int> seen_type{0};
+        std::atomic<std::uint32_t> seen_request_id{0};
         std::atomic<int> handler_calls{0};
         std::atomic<bool> served{false};
         std::string server_error;
+        std::thread worker([&]() {
+            served.store(server.serve_one(
+                [&](const gtm::Frame& frame) {
+                    seen_type.store(static_cast<int>(frame.type));
+                    seen_request_id.store(frame.request_id);
+                    handler_calls.fetch_add(1);
+                    return gtm::encode_frame(gtm::MessageType::Snapshot, frame.request_id,
+                                             gtm::encode_snapshot(expected));
+                },
+                [&](const std::string& message) { server_error = message; },
+                []() { return false; }));
+        });
+        REQUIRE_MESSAGE(wait_for_pipe(name), "server error: " << server_error);
+        gtm::Snapshot actual;
+        std::string error;
+        CHECK(client.request_snapshot(actual, error));
+        CHECK(error.empty());
+        CHECK(actual.session_id == expected.session_id);
+        CHECK(actual.service_start_epoch_s == expected.service_start_epoch_s);
+        CHECK(actual.wan_up_bytes == expected.wan_up_bytes);
+        CHECK(actual.lan_down_bytes == expected.lan_down_bytes);
+        worker.join();
+        CHECK(served.load());
+        CHECK(handler_calls.load() == 1);
+        CHECK(seen_type.load() == static_cast<int>(gtm::MessageType::RequestSnapshot));
+        CHECK(seen_request_id.load() == 1);
+    }
+
+    // 1a) 客户端密钥与服务端不一致 -> 客户端在发送 SetLanTable 前就拒绝服务端身份
+    {
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          test_key_provider());
+        std::vector<std::uint8_t> wrong_key = kTestAuthKey;
+        wrong_key[0] ^= 0xFF;
+        PipeClient client(name, [wrong_key] { return wrong_key; });
+        std::atomic<int> handler_calls{0};
+        std::atomic<bool> served{false};
         std::thread worker([&]() {
             served.store(server.serve_one(
                 [&](const gtm::Frame&) {
                     handler_calls.fetch_add(1);
-                    return gtm::encode_frame(gtm::MessageType::Snapshot, 1, gtm::encode_snapshot({}));
+                    return gtm::encode_frame(gtm::MessageType::Ack, 1, gtm::encode_ack());
                 },
-                [&](const std::string& message) { server_error = message; },
-                []() { return false; }));
+                nullptr, []() { return false; }));
         });
-        REQUIRE_MESSAGE(wait_for_pipe(name), "server error: " << server_error);
-        gtm::Snapshot actual;
+        REQUIRE(wait_for_pipe(name));
         std::string error;
-        CHECK(client.request_snapshot(actual, error));
-        CHECK(error.empty());
+        CHECK_FALSE(client.set_lan_table(gtm::LanTablePayload{{"10.0.0.0/8"}, {}}, error));
+        CHECK(error == "pipe server authentication failed");
         worker.join();
         CHECK(served.load());
-        CHECK(token_checks.load() == 1);
-        CHECK(handler_calls.load() == 1);
+        CHECK(handler_calls.load() == 0);
     }
 
-    // 1a) 默认客户端构造(无任何注入钩子)能连受保护 DACL 服务端, 不因未文档化 PID 校验硬拒
+    // 1b) 服务端密钥不可用 -> fail-closed 返回 AuthenticationFailed
     {
-        PipeServer server(name);
-        PipeClient client(name);
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          [] { return std::vector<std::uint8_t>{}; });
+        PipeClient client(name, test_key_provider());
         std::atomic<int> handler_calls{0};
         std::atomic<bool> served{false};
-        std::string server_error;
         std::thread worker([&]() {
             served.store(server.serve_one(
-                [&](const gtm::Frame& frame) {
+                [&](const gtm::Frame&) {
                     handler_calls.fetch_add(1);
-                    return gtm::encode_frame(gtm::MessageType::Snapshot, frame.request_id,
-                                             gtm::encode_snapshot({}));
+                    return gtm::encode_frame(gtm::MessageType::Ack, 1, gtm::encode_ack());
                 },
-                [&](const std::string& message) { server_error = message; },
-                []() { return false; }));
+                nullptr, []() { return false; }));
         });
-        REQUIRE_MESSAGE(wait_for_pipe(name), "server error: " << server_error);
+        REQUIRE(wait_for_pipe(name));
         gtm::Snapshot actual;
         std::string error;
-        CHECK(client.request_snapshot(actual, error));
-        CHECK(error.empty());
+        CHECK_FALSE(client.request_snapshot(actual, error));
+        CHECK(error == "pipe auth key unavailable");
         worker.join();
         CHECK(served.load());
-        CHECK(handler_calls.load() == 1);
+        CHECK(handler_calls.load() == 0);
     }
 
-    // 1b) 单测注入诊断路径: 真实取服务端 PID/进程令牌并复制为
-    //     SecurityIdentification impersonation token, 注入判定观察令牌类型(仅诊断, 不影响连接)
+    // 1b2) 客户端密钥缺失 -> 在连接服务端前 fail-closed, 不发送任何业务帧
     {
-        PipeServer server(name);
-        std::atomic<int> token_checks{0};
-        PipeClient client(name, true, nullptr, [&](void* raw) {
-            token_checks.fetch_add(1);
-            HANDLE token = static_cast<HANDLE>(raw);
-            DWORD type = 0;
-            DWORD needed = 0;
-            return ::GetTokenInformation(token, TokenType, &type, sizeof(type), &needed) != FALSE &&
-                   type == TokenImpersonation;
-        });
+        PipeClient client(name, [] { return std::vector<std::uint8_t>{}; });
+        gtm::Snapshot actual;
+        std::string error;
+        CHECK_FALSE(client.request_snapshot(actual, error));
+        CHECK(error == "pipe auth key unavailable");
+        error.clear();
+        CHECK_FALSE(client.set_lan_table(gtm::LanTablePayload{{"10.0.0.0/8"}, {}}, error));
+        CHECK(error == "pipe auth key unavailable");
+    }
+
+    // 1c) 跳过握手直接发业务帧 -> Error(AuthenticationFailed, "pipe handshake required")
+    {
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          test_key_provider());
         std::atomic<int> handler_calls{0};
         std::atomic<bool> served{false};
-        std::string server_error;
         std::thread worker([&]() {
             served.store(server.serve_one(
-                [&](const gtm::Frame& frame) {
+                [&](const gtm::Frame&) {
                     handler_calls.fetch_add(1);
-                    return gtm::encode_frame(gtm::MessageType::Snapshot, frame.request_id,
-                                             gtm::encode_snapshot({}));
+                    return std::vector<std::uint8_t>{};
                 },
-                [&](const std::string& message) { server_error = message; },
-                []() { return false; }));
+                nullptr, []() { return false; }));
         });
-        REQUIRE_MESSAGE(wait_for_pipe(name), "server error: " << server_error);
-        gtm::Snapshot actual;
-        std::string error;
-        CHECK(client.request_snapshot(actual, error));
-        CHECK(error.empty());
+        REQUIRE(wait_for_pipe(name));
+        HANDLE pipe = ::CreateFileW(name.c_str(), kTestClientPipeAccess, 0, nullptr,
+                                    OPEN_EXISTING, 0, nullptr);
+        REQUIRE(pipe != INVALID_HANDLE_VALUE);
+        const auto request = make_frame(gtm::MessageType::RequestSnapshot, 1, {});
+        REQUIRE(write_raw_frame(pipe, request));
+        std::vector<std::uint8_t> response;
+        REQUIRE(read_raw_frame(pipe, response));
+        ::CloseHandle(pipe);
         worker.join();
         CHECK(served.load());
-        CHECK(token_checks.load() == 1);
-        CHECK(handler_calls.load() == 1);
+        CHECK(handler_calls.load() == 0);
+        const auto decoded = gtm::decode_frame(response);
+        REQUIRE(decoded.ok);
+        CHECK(decoded.frame.type == gtm::MessageType::Error);
+        gtm::ErrorCode code = gtm::ErrorCode::Ok;
+        std::string message;
+        REQUIRE(gtm::decode_error(decoded.frame.payload, code, message));
+        CHECK(code == gtm::ErrorCode::AuthenticationFailed);
+        CHECK(message == "pipe handshake required");
     }
 
-    // 1c) 若宿主本身含特权 SID, 再跑一次完全未注入的默认正向校验(覆盖真实 CheckTokenMembership)
+    // 1d) 客户端 proof MAC 错误 -> 服务端拒绝业务帧
+    {
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          test_key_provider());
+        std::atomic<int> handler_calls{0};
+        std::atomic<bool> served{false};
+        std::thread worker([&]() {
+            served.store(server.serve_one(
+                [&](const gtm::Frame&) {
+                    handler_calls.fetch_add(1);
+                    return std::vector<std::uint8_t>{};
+                },
+                nullptr, []() { return false; }));
+        });
+        REQUIRE(wait_for_pipe(name));
+        HANDLE pipe = ::CreateFileW(name.c_str(), kTestClientPipeAccess, 0, nullptr,
+                                    OPEN_EXISTING, 0, nullptr);
+        REQUIRE(pipe != INVALID_HANDLE_VALUE);
+        std::array<std::uint8_t, gtm::collector::kPipeAuthNonceBytes> client_nonce{};
+        REQUIRE(make_pipe_auth_nonce(client_nonce));
+        REQUIRE(write_raw_frame(
+            pipe, gtm::encode_frame(gtm::MessageType::AuthHello, 1,
+                                    gtm::encode_auth_hello(client_nonce))));
+        std::vector<std::uint8_t> challenge_frame;
+        REQUIRE(read_raw_frame(pipe, challenge_frame));
+        const auto decoded_challenge = gtm::decode_frame(challenge_frame);
+        REQUIRE(decoded_challenge.ok);
+        CHECK(decoded_challenge.frame.type == gtm::MessageType::AuthChallenge);
+        std::array<std::uint8_t, gtm::collector::kPipeAuthNonceBytes> server_nonce{};
+        std::array<std::uint8_t, gtm::collector::kPipeAuthMacBytes> server_mac{};
+        REQUIRE(gtm::decode_auth_challenge(decoded_challenge.frame.payload, server_nonce, server_mac));
+        REQUIRE(write_raw_frame(
+            pipe, gtm::encode_frame(gtm::MessageType::AuthProof, 1,
+                                    gtm::encode_auth_proof(std::vector<std::uint8_t>(
+                                        gtm::collector::kPipeAuthMacBytes, 0x00)))));
+        std::vector<std::uint8_t> response;
+        REQUIRE(read_raw_frame(pipe, response));
+        ::CloseHandle(pipe);
+        worker.join();
+        CHECK(served.load());
+        CHECK(handler_calls.load() == 0);
+        const auto decoded = gtm::decode_frame(response);
+        REQUIRE(decoded.ok);
+        CHECK(decoded.frame.type == gtm::MessageType::Error);
+        gtm::ErrorCode code = gtm::ErrorCode::Ok;
+        std::string message;
+        REQUIRE(gtm::decode_error(decoded.frame.payload, code, message));
+        CHECK(code == gtm::ErrorCode::AuthenticationFailed);
+        CHECK(message == "pipe mutual authentication failed");
+    }
+
+    // 1f) 畸形握手帧: 短 AuthHello / proof request_id 不匹配 / 超长 payload -> Error 且不调 handler
+    {
+        const auto expect_handshake_error = [&](const std::vector<std::uint8_t>& hello,
+                                                const std::function<bool(HANDLE)>& proof_step,
+                                                const gtm::ErrorCode expected_code,
+                                                const std::string& expected_message) {
+            PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                              test_key_provider());
+            std::atomic<int> handler_calls{0};
+            std::atomic<bool> served{false};
+            std::thread worker([&]() {
+                served.store(server.serve_one(
+                    [&](const gtm::Frame&) {
+                        handler_calls.fetch_add(1);
+                        return std::vector<std::uint8_t>{};
+                    },
+                    nullptr, []() { return false; }));
+            });
+            REQUIRE(wait_for_pipe(name));
+            HANDLE pipe = ::CreateFileW(name.c_str(), kTestClientPipeAccess, 0, nullptr,
+                                        OPEN_EXISTING, 0, nullptr);
+            REQUIRE(pipe != INVALID_HANDLE_VALUE);
+            REQUIRE(write_raw_frame(pipe, hello));
+            if (proof_step) {
+                std::vector<std::uint8_t> challenge_frame;
+                REQUIRE(read_raw_frame(pipe, challenge_frame));
+                REQUIRE(proof_step(pipe));
+            }
+            std::vector<std::uint8_t> response;
+            REQUIRE(read_raw_frame(pipe, response));
+            ::CloseHandle(pipe);
+            worker.join();
+            CHECK(served.load());
+            CHECK(handler_calls.load() == 0);
+            const auto decoded = gtm::decode_frame(response);
+            REQUIRE(decoded.ok);
+            CHECK(decoded.frame.type == gtm::MessageType::Error);
+            gtm::ErrorCode code = gtm::ErrorCode::Ok;
+            std::string message;
+            REQUIRE(gtm::decode_error(decoded.frame.payload, code, message));
+            CHECK(code == expected_code);
+            CHECK(message == expected_message);
+        };
+
+        // 短 AuthHello
+        expect_handshake_error(
+            gtm::encode_frame(gtm::MessageType::AuthHello, 1,
+                              std::vector<std::uint8_t>{0x01, 0x02}),
+            nullptr,
+            gtm::ErrorCode::AuthenticationFailed, "invalid pipe auth hello frame");
+
+        // AuthProof request_id 与 AuthHello 不匹配
+        std::array<std::uint8_t, gtm::collector::kPipeAuthNonceBytes> nonce{};
+        REQUIRE(make_pipe_auth_nonce(nonce));
+        expect_handshake_error(
+            gtm::encode_frame(gtm::MessageType::AuthHello, 1, gtm::encode_auth_hello(nonce)),
+            [](HANDLE pipe) {
+                return write_raw_frame(
+                    pipe, gtm::encode_frame(gtm::MessageType::AuthProof, 2,
+                                            gtm::encode_auth_proof(std::vector<std::uint8_t>(
+                                                gtm::collector::kPipeAuthMacBytes, 0x00))));
+            },
+            gtm::ErrorCode::AuthenticationFailed, "invalid pipe auth proof frame");
+
+        // 超长 payload 在帧头阶段即拒绝
+        const std::vector<std::uint8_t> oversized(gtm::kMaxPipePayloadBytes + 1, 0x00);
+        expect_handshake_error(
+            gtm::encode_frame(gtm::MessageType::AuthHello, 1, oversized), nullptr,
+            gtm::ErrorCode::InvalidFrame, "frame payload exceeds limit");
+    }
+
+    // 1e) 若宿主本身含特权 SID, 再跑一次正向校验(覆盖真实 CheckTokenMembership)
     if (current_token_has_privileged_sid()) {
-        PipeServer server(name);
-        PipeClient client(name);
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          test_key_provider());
+        PipeClient client(name, test_key_provider());
         std::atomic<bool> served{false};
         std::thread worker([&]() {
             served.store(server.serve_one(
@@ -1034,50 +1258,6 @@ TEST_CASE("real named pipe: default server identity, lan table auth, bad frames 
         CHECK(served.load());
     }
 
-    // 2) 诊断钩子真实读取服务端进程 pid, 完整快照往返(校验整帧解码)
-    {
-        PipeServer server(name);
-        std::atomic<std::uint32_t> checked_pid{0};
-        PipeClient client(name, true, [&](const std::uint32_t pid) {
-            checked_pid.store(pid);
-            return pid == static_cast<std::uint32_t>(::GetCurrentProcessId());
-        });
-        gtm::Snapshot expected;
-        expected.session_id = "real-pipe-session";
-        expected.service_start_epoch_s = 1700000123;
-        expected.wan_up_bytes = 9876;
-        expected.lan_down_bytes = 5432;
-        std::atomic<int> seen_type{0};
-        std::atomic<std::uint32_t> seen_request_id{0};
-        std::atomic<bool> served{false};
-        std::string server_error;
-        std::thread worker([&]() {
-            served.store(server.serve_one(
-                [&](const gtm::Frame& frame) {
-                    seen_type.store(static_cast<int>(frame.type));
-                    seen_request_id.store(frame.request_id);
-                    return gtm::encode_frame(gtm::MessageType::Snapshot, frame.request_id,
-                                             gtm::encode_snapshot(expected));
-                },
-                [&](const std::string& message) { server_error = message; },
-                []() { return false; }));
-        });
-        REQUIRE_MESSAGE(wait_for_pipe(name), "server error: " << server_error);
-        gtm::Snapshot actual;
-        std::string error;
-        CHECK(client.request_snapshot(actual, error));
-        CHECK(error.empty());
-        CHECK(actual.session_id == expected.session_id);
-        CHECK(actual.service_start_epoch_s == expected.service_start_epoch_s);
-        CHECK(actual.wan_up_bytes == expected.wan_up_bytes);
-        CHECK(actual.lan_down_bytes == expected.lan_down_bytes);
-        worker.join();
-        CHECK(served.load());
-        CHECK(checked_pid.load() == static_cast<std::uint32_t>(::GetCurrentProcessId()));
-        CHECK(seen_type.load() == static_cast<int>(gtm::MessageType::RequestSnapshot));
-        CHECK(seen_request_id.load() == 1);
-    }
-
     // 3) 非法 magic / 版本 -> Error 帧回包
     {
         auto bad_magic = make_frame(gtm::MessageType::RequestSnapshot, 1, {});
@@ -1089,7 +1269,8 @@ TEST_CASE("real named pipe: default server identity, lan table auth, bad frames 
             {bad_version, gtm::ErrorCode::UnsupportedVersion},
         };
         for (const auto& item : cases) {
-            PipeServer server(name);
+            PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                              test_key_provider());
             std::atomic<bool> served{false};
             std::thread worker([&]() {
                 served.store(server.serve_one(
@@ -1119,7 +1300,7 @@ TEST_CASE("real named pipe: default server identity, lan table auth, bad frames 
         ClientTokenPredicate client_predicate =
             (host_privileged && !restricted) ? ClientTokenPredicate([]() { return false; }) : nullptr;
         PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize,
-                          client_predicate);
+                          client_predicate, test_key_provider());
         std::atomic<int> handler_calls{0};
         std::atomic<bool> served{false};
         std::thread worker([&]() {
@@ -1152,7 +1333,8 @@ TEST_CASE("real named pipe: default server identity, lan table auth, bad frames 
         const std::wstring self_sid = current_user_sid_string();
         REQUIRE_FALSE(self_sid.empty());
         REQUIRE(::SetEnvironmentVariableW(L"GTM_PIPE_AUTHORIZED_SID", self_sid.c_str()) != FALSE);
-        PipeServer server(name);
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          test_key_provider());
         std::atomic<int> handler_calls{0};
         std::atomic<bool> served{false};
         std::thread worker([&]() {
@@ -1195,6 +1377,55 @@ TEST_CASE("real named pipe: default server identity, lan table auth, bad frames 
     }
 }
 
+TEST_CASE("real named pipe: client rejects malformed auth challenge frames") {
+    const auto name = unique_pipe_name();
+    const std::pair<std::vector<std::uint8_t>, std::string> cases[] = {
+        {gtm::encode_frame(gtm::MessageType::AuthProof, 1,
+                           gtm::encode_auth_proof(std::vector<std::uint8_t>(
+                               gtm::collector::kPipeAuthMacBytes, 0x00))),
+         "invalid pipe auth challenge frame"},
+        {gtm::encode_frame(gtm::MessageType::AuthChallenge, 2,
+                           gtm::encode_auth_challenge(std::array<std::uint8_t,
+                                                                 gtm::collector::kPipeAuthNonceBytes>{},
+                                                      std::array<std::uint8_t,
+                                                                 gtm::collector::kPipeAuthMacBytes>{})),
+         "invalid pipe auth challenge frame"},
+        {gtm::encode_frame(gtm::MessageType::AuthChallenge, 1,
+                           std::vector<std::uint8_t>{0x01, 0x02}),
+         "invalid pipe auth challenge frame"},
+    };
+    for (const auto& item : cases) {
+        std::atomic<bool> served{false};
+        std::thread worker([&]() {
+            HANDLE pipe = ::CreateNamedPipeW(
+                name.c_str(), PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, 1, 1024, 1024, 0, nullptr);
+            if (pipe == INVALID_HANDLE_VALUE) {
+                return;
+            }
+            if (::ConnectNamedPipe(pipe, nullptr) != FALSE ||
+                ::GetLastError() == ERROR_PIPE_CONNECTED) {
+                std::vector<std::uint8_t> hello;
+                if (read_raw_frame(pipe, hello)) {
+                    (void)write_raw_frame(pipe, item.first);
+                }
+            }
+            ::FlushFileBuffers(pipe);
+            ::DisconnectNamedPipe(pipe);
+            ::CloseHandle(pipe);
+            served.store(true);
+        });
+        REQUIRE(wait_for_pipe(name));
+        PipeClient client(name, test_key_provider());
+        gtm::Snapshot actual;
+        std::string error;
+        CHECK_FALSE(client.request_snapshot(actual, error));
+        CHECK(error == item.second);
+        worker.join();
+        CHECK(served.load());
+    }
+}
+
 TEST_CASE("real named pipe: protected DACL, rights split and first-instance guard") {
     const auto name = unique_pipe_name();
     EnvVarGuard orchestrator_guard(L"GTM_PIPE_AUTHORIZED_SID");
@@ -1220,11 +1451,14 @@ TEST_CASE("real named pipe: protected DACL, rights split and first-instance guar
         ::CloseHandle(squatter);
     }
 
-    // 2) 受保护 DACL(D:P): AU 被拒, 服务端主体有 0x4, 后续实例仍可创建
+    // 2) 受保护 DACL(D:P): 只有 SY/BA/专用服务 SID 持 0x12019f(含 0x4),
+    //    LS 与当前运行身份仅 0x12008b, 不能抢占建实例
     {
         const std::wstring self_sid = current_user_sid_string();
         REQUIRE_FALSE(self_sid.empty());
-        PipeServer server(name);
+        const std::wstring service_sid = L"S-1-5-80-1234567890-1234567890-1234567890-1234567890";
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          test_key_provider(), service_sid);
         std::atomic<bool> served{false};
         std::string server_error;
         std::thread worker([&]() {
@@ -1247,7 +1481,11 @@ TEST_CASE("real named pipe: protected DACL, rights split and first-instance guar
         REQUIRE(dacl != nullptr);
         bool au_present = false;
         bool self_present = false;
+        bool ls_present = false;
+        bool service_present = false;
         DWORD self_mask = 0;
+        DWORD ls_mask = 0;
+        DWORD service_mask = 0;
         for (WORD i = 0; i < dacl->AceCount; ++i) {
             PACE_HEADER ace = nullptr;
             REQUIRE(::GetAce(dacl, i, reinterpret_cast<LPVOID*>(&ace)) != FALSE);
@@ -1258,6 +1496,12 @@ TEST_CASE("real named pipe: protected DACL, rights split and first-instance guar
             const std::wstring sid_text = sid_to_text(reinterpret_cast<PSID>(&allowed->SidStart));
             if (sid_text == L"S-1-5-11") {
                 au_present = true;
+            } else if (sid_text == L"S-1-5-19") {
+                ls_present = true;
+                ls_mask = allowed->Mask;
+            } else if (sid_text == service_sid) {
+                service_present = true;
+                service_mask = allowed->Mask;
             } else if (sid_text == self_sid) {
                 self_present = true;
                 self_mask = allowed->Mask;
@@ -1265,23 +1509,30 @@ TEST_CASE("real named pipe: protected DACL, rights split and first-instance guar
         }
         REQUIRE_FALSE(au_present);
         REQUIRE(self_present);
-        CHECK(self_mask == (FILE_GENERIC_READ | FILE_GENERIC_WRITE));
-        CHECK(self_mask == 0x12019f);
+        REQUIRE(ls_present);
+        REQUIRE(service_present);
+        CHECK(self_mask == 0x12008b);
+        CHECK(ls_mask == 0x12008b);
+        CHECK((self_mask & 0x4) == 0);
+        CHECK((ls_mask & 0x4) == 0);
+        CHECK(service_mask == 0x12019f);
+        CHECK((service_mask & 0x4) != 0);
 
-        // 后续实例仍可创建(服务端主体持有 0x4 = FILE_CREATE_PIPE_INSTANCE)
+        // 提权宿主(SY/BA)仍可创建后续实例; 普通宿主仅持客户端掩码, 不应允许建实例
         HANDLE next = ::CreateNamedPipeW(
             name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
             8, 1024, 1024, 0, nullptr);
-        CHECK_MESSAGE(next != INVALID_HANDLE_VALUE, "Win32=" << ::GetLastError());
+        if (current_token_has_privileged_sid()) {
+            CHECK_MESSAGE(next != INVALID_HANDLE_VALUE, "Win32=" << ::GetLastError());
+        } else {
+            CHECK(next == INVALID_HANDLE_VALUE);
+        }
         if (next != INVALID_HANDLE_VALUE) {
             ::CloseHandle(next);
         }
         ::LocalFree(sd);
         ::CloseHandle(pipe);
-        if (next != INVALID_HANDLE_VALUE) {
-            ::CloseHandle(next);
-        }
         server.cancel();
         worker.join();
     }
@@ -1289,7 +1540,8 @@ TEST_CASE("real named pipe: protected DACL, rights split and first-instance guar
     // 3) 编排层专用账号 ACE 仅授客户端掩码 0x12008b(不含 0x4), 且客户端可用该掩码连通
     {
         REQUIRE(::SetEnvironmentVariableW(L"GTM_PIPE_AUTHORIZED_SID", L"S-1-5-11") != FALSE);
-        PipeServer server(name);
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          test_key_provider());
         std::atomic<bool> served{false};
         std::string server_error;
         std::thread worker([&]() {
@@ -1332,7 +1584,8 @@ TEST_CASE("real named pipe: protected DACL, rights split and first-instance guar
 
     // 4) 客户端仅用 0x12008b 掩码即可与服务端连通(与编排层 ACE 一致)
     {
-        PipeServer server(name);
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          test_key_provider());
         std::atomic<int> handler_calls{0};
         std::thread worker([&]() {
             server.serve_one(
@@ -1374,9 +1627,9 @@ TEST_CASE("real named pipe: connection I/O timeout aborts stalled clients while 
         ::CloseHandle(pipe);
     }
 
-    // 2) 已连接客户端发帧但不读响应 -> write_all 被 should_abort 中止, serve_one 仍返回 true
+    // 2) 已连接客户端完成握手并发帧但不读响应 -> write_all 被 should_abort 中止, serve_one 仍返回 true
     {
-        PipeServer server(name, 200, 64);
+        PipeServer server(name, 200, 64, nullptr, test_key_provider());
         std::atomic<bool> served{false};
         std::string server_error;
         std::atomic<int> handler_calls{0};
@@ -1394,11 +1647,10 @@ TEST_CASE("real named pipe: connection I/O timeout aborts stalled clients while 
         HANDLE pipe = ::CreateFileW(name.c_str(), kTestClientPipeAccess, 0, nullptr,
                                     OPEN_EXISTING, 0, nullptr);
         REQUIRE(pipe != INVALID_HANDLE_VALUE);
+        std::string auth_error;
+        REQUIRE_MESSAGE(raw_auth_handshake(pipe, kTestAuthKey, auth_error), auth_error);
         const auto request = make_frame(gtm::MessageType::RequestSnapshot, 1, {});
-        DWORD written = 0;
-        REQUIRE(::WriteFile(pipe, request.data(), static_cast<DWORD>(request.size()), &written,
-                            nullptr) != FALSE);
-        REQUIRE(written == request.size());
+        REQUIRE(write_raw_frame(pipe, request));
         // 故意不读响应
         worker.join();
         CHECK(served.load());
@@ -1438,7 +1690,8 @@ TEST_CASE("real named pipe: client disconnect keeps listening, stop signal exits
     // 1) 现场缺陷 5: 客户端在读请求前关闭管道 -> serve_one 告警并返回 true,
     //    服务继续监听并处理下一条请求, 不因单个客户端断开退出
     {
-        PipeServer server(name);
+        PipeServer server(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize, nullptr,
+                          test_key_provider());
         std::atomic<int> rounds{0};
         std::atomic<int> handler_calls{0};
         std::atomic<bool> stopped{false};
@@ -1476,7 +1729,7 @@ TEST_CASE("real named pipe: client disconnect keeps listening, stop signal exits
                                  server_error.find("pipe I/O aborted") != std::string::npos;
             CHECK(aborted);
         }
-        PipeClient client(name);
+        PipeClient client(name, test_key_provider());
         gtm::Snapshot actual;
         std::string error;
         CHECK(client.request_snapshot(actual, error));
@@ -1625,12 +1878,10 @@ TEST_CASE("real named pipe: PipeClient::set_lan_table Ack and Error/wrong-type/w
     REQUIRE(::SetEnvironmentVariableW(L"GTM_PIPE_AUTHORIZED_SID", nullptr) != FALSE);
     auto make_server = [&]() {
         return PipeServer(name, kDefaultConnectionIoTimeoutMs, kDefaultPipeBufferSize,
-                          []() { return true; });
+                          []() { return true; }, test_key_provider());
     };
     auto make_client = [&]() {
-        return PipeClient(name, true, [](const std::uint32_t pid) {
-            return pid == static_cast<std::uint32_t>(::GetCurrentProcessId());
-        });
+        return PipeClient(name, test_key_provider());
     };
     const gtm::LanTablePayload sent{{"10.0.0.0/8"}, {}, true, 8, 16, true, {"192.168.0.0/24"}};
 
@@ -2746,6 +2997,9 @@ struct FakeServiceInstall {
     bool start_ok = true;
     std::uint32_t timeout_ms = 100;
     int create_calls = 0;
+    int sid_calls = 0;
+    int auth_key_calls = 0;
+    int delete_calls = 0;
     int start_calls = 0;
     int query_calls = 0;
     int etw_calls = 0;
@@ -2775,6 +3029,20 @@ struct FakeServiceInstall {
         ops.create_service = [this]() {
             ++create_calls;
             return reinterpret_cast<SC_HANDLE>(kService);
+        };
+        ops.configure_service_sid = [this](SC_HANDLE service) {
+            CHECK(service == reinterpret_cast<SC_HANDLE>(kService));
+            ++sid_calls;
+            return true;
+        };
+        ops.setup_pipe_auth = [this](std::wstring&) {
+            ++auth_key_calls;
+            return true;
+        };
+        ops.delete_service = [this](SC_HANDLE service) {
+            CHECK(service == reinterpret_cast<SC_HANDLE>(kService));
+            ++delete_calls;
+            return TRUE;
         };
         ops.set_failure_actions = [](SC_HANDLE) {};
         ops.query_service_status = [this](SC_HANDLE service, LPSERVICE_STATUS status) {
@@ -2824,6 +3092,7 @@ TEST_CASE("install reports StartServiceW failure with Win32 code and closes SCM 
     CHECK(fake.start_calls == 1);
     CHECK(fake.query_calls == 0);
     CHECK(fake.etw_calls == 0);
+    CHECK(fake.delete_calls == 1);
     REQUIRE(fake.closed_handles.size() == 2);
     CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
     CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
@@ -2844,6 +3113,7 @@ TEST_CASE("install diagnoses SERVICE_RUNNING wait timeout and closes SCM and ser
     CHECK(fake.start_calls == 1);
     CHECK(fake.query_calls >= 2);
     CHECK(fake.etw_calls == 0);
+    CHECK(fake.delete_calls == 1);
     REQUIRE(fake.closed_handles.size() == 2);
     CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
     CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
@@ -2865,6 +3135,7 @@ TEST_CASE("install fails fast on SERVICE_STOPPED with exit code and closes SCM a
     CHECK(fake.start_calls == 1);
     CHECK(fake.query_calls == 1);
     CHECK(fake.etw_calls == 0);
+    CHECK(fake.delete_calls == 1);
     REQUIRE(fake.closed_handles.size() == 2);
     CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
     CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
@@ -2883,9 +3154,115 @@ TEST_CASE("install retries ETW query after transient ControlTraceW 4201 and succ
     CHECK(manager.install_with_ops(false, error, ops));
     CHECK(error.empty());
     CHECK(fake.etw_calls == 3);
+    CHECK(fake.sid_calls == 1);
+    CHECK(fake.auth_key_calls == 1);
+    CHECK(fake.delete_calls == 0);
     CHECK(fake.closed_handles.size() == 2);
     CHECK(kEtwQueryRetryMs == 3000);
     CHECK(kEtwQueryIntervalMs == 200);
+}
+
+TEST_CASE("install fails fast when service SID or pipe auth key setup fails") {
+    {
+        FakeServiceInstall fake;
+        fake.reported_state = SERVICE_RUNNING;
+        auto ops = fake.make_ops();
+        ops.configure_service_sid = [](SC_HANDLE) {
+            ::SetLastError(ERROR_ACCESS_DENIED);
+            return false;
+        };
+        ServiceManager manager;
+        std::wstring error;
+        CHECK_FALSE(manager.install_with_ops(false, error, ops));
+        CHECK(error ==
+              L"ChangeServiceConfig2W(SERVICE_CONFIG_SERVICE_SID_INFO) failed, Win32=5");
+        CHECK(fake.start_calls == 0);
+        CHECK(fake.delete_calls == 1);
+        REQUIRE(fake.closed_handles.size() == 2);
+        CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
+        CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
+    }
+    {
+        FakeServiceInstall fake;
+        fake.reported_state = SERVICE_RUNNING;
+        auto ops = fake.make_ops();
+        ops.setup_pipe_auth = [](std::wstring& err) {
+            err = L"pipe auth key unavailable";
+            return false;
+        };
+        ServiceManager manager;
+        std::wstring error;
+        CHECK_FALSE(manager.install_with_ops(false, error, ops));
+        CHECK(error == L"pipe auth key unavailable");
+        CHECK(fake.sid_calls == 1);
+        CHECK(fake.start_calls == 0);
+        CHECK(fake.delete_calls == 1);
+        REQUIRE(fake.closed_handles.size() == 2);
+        CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
+        CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
+    }
+    {
+        // 已存在服务失败路径: 只重配不删除服务项
+        FakeServiceInstall fake;
+        fake.reported_state = SERVICE_STOPPED;
+        auto ops = fake.make_ops();
+        ops.open_service = [](SC_HANDLE manager, const wchar_t*, DWORD access) {
+            CHECK(manager == reinterpret_cast<SC_HANDLE>(FakeServiceInstall::kManager));
+            CHECK(access == SERVICE_ALL_ACCESS);
+            return reinterpret_cast<SC_HANDLE>(FakeServiceInstall::kService);
+        };
+        ops.change_service_config = [] { return TRUE; };
+        ops.setup_pipe_auth = [](std::wstring& err) {
+            err = L"pipe auth key unavailable";
+            return false;
+        };
+        ServiceManager manager;
+        std::wstring error;
+        CHECK_FALSE(manager.install_with_ops(false, error, ops));
+        CHECK(error == L"pipe auth key unavailable");
+        CHECK(fake.create_calls == 0);
+        CHECK(fake.sid_calls == 1);
+        CHECK(fake.start_calls == 0);
+        CHECK(fake.delete_calls == 0);
+        REQUIRE(fake.closed_handles.size() == 2);
+        CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
+        CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
+    }
+}
+
+TEST_CASE("configure_service_sid_with passes SERVICE_SID_TYPE_UNRESTRICTED and propagates errors") {
+    const auto info = make_service_sid_info();
+    CHECK(info.dwServiceSidType == SERVICE_SID_TYPE_UNRESTRICTED);
+
+    int calls = 0;
+    const auto fake = configure_service_sid_with(
+        reinterpret_cast<SC_HANDLE>(0x5001),
+        [&](SC_HANDLE service, DWORD info_level, const SERVICE_SID_INFO& passed) {
+            ++calls;
+            CHECK(service == reinterpret_cast<SC_HANDLE>(0x5001));
+            CHECK(info_level == SERVICE_CONFIG_SERVICE_SID_INFO);
+            CHECK(passed.dwServiceSidType == SERVICE_SID_TYPE_UNRESTRICTED);
+            return TRUE;
+        });
+    CHECK(fake);
+    CHECK(calls == 1);
+
+    // 通过 install_with_ops 注入真实配置函数, 验证失败时 DeleteService 回滚
+    FakeServiceInstall install_fake;
+    install_fake.reported_state = SERVICE_RUNNING;
+    auto ops = install_fake.make_ops();
+    ops.configure_service_sid = nullptr;
+    ops.change_service_sid_info = [](SC_HANDLE, DWORD, const SERVICE_SID_INFO&) {
+        ::SetLastError(ERROR_ACCESS_DENIED);
+        return FALSE;
+    };
+    ServiceManager manager;
+    std::wstring error;
+    CHECK_FALSE(manager.install_with_ops(false, error, ops));
+    CHECK(error.find(L"Win32=5") != std::wstring::npos);
+    CHECK(install_fake.auth_key_calls == 0);
+    CHECK(install_fake.start_calls == 0);
+    CHECK(install_fake.delete_calls == 1);
 }
 
 TEST_CASE("install fails with last ControlTraceW status after ETW query retry exhaustion") {
@@ -2903,6 +3280,7 @@ TEST_CASE("install fails with last ControlTraceW status after ETW query retry ex
           L"service started but ETW session is unavailable, ControlTraceW status=4201 "
           L"(retry with LocalSystem)");
     CHECK(fake.etw_calls >= 2);
+    CHECK(fake.delete_calls == 1);
     REQUIRE(fake.closed_handles.size() == 2);
     CHECK(fake.closed_handles[0] == FakeServiceInstall::kService);
     CHECK(fake.closed_handles[1] == FakeServiceInstall::kManager);
@@ -2921,6 +3299,7 @@ TEST_CASE("install does not retry ETW query on non-4201 ControlTraceW error") {
     CHECK_FALSE(manager.install_with_ops(true, error, ops));
     CHECK(error == L"service started but ETW session is unavailable, ControlTraceW status=5");
     CHECK(fake.etw_calls == 1);
+    CHECK(fake.delete_calls == 1);
     CHECK(fake.closed_handles.size() == 2);
 }
 

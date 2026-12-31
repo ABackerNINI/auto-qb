@@ -14,8 +14,11 @@
 namespace gtm {
 
 inline constexpr std::array<std::uint8_t, 4> kPipeMagic{'G', 'T', 'M', 'C'};
-inline constexpr std::uint16_t kPipeProtocolVersion = 2;
+// v3: 文档化挑战响应双向认证握手(AuthHello/AuthChallenge/AuthProof), 取代未文档化 PID 查询。
+inline constexpr std::uint16_t kPipeProtocolVersion = 3;
 inline constexpr std::uint32_t kSetLanTablePayloadVersion = 2;
+inline constexpr std::size_t kPipeAuthNonceBytes = 32;
+inline constexpr std::size_t kPipeAuthMacBytes = 32;
 inline constexpr std::size_t kPipeHeaderSize = 16;
 inline constexpr std::size_t kMaxPipePayloadBytes = 64 * 1024;
 inline constexpr std::size_t kMaxCidrEntries = 256;
@@ -33,6 +36,9 @@ enum class MessageType : std::uint16_t {
     Snapshot = 3,
     Error = 4,
     Ack = 5,
+    AuthHello = 6,       // 客户端 -> 服务端, 载荷 = 32B client_nonce
+    AuthChallenge = 7,   // 服务端 -> 客户端, 载荷 = 32B server_nonce + 32B server_mac
+    AuthProof = 8,       // 客户端 -> 服务端, 载荷 = 32B client_mac
 };
 
 enum class ErrorCode : std::uint32_t {
@@ -43,6 +49,7 @@ enum class ErrorCode : std::uint32_t {
     TooManyCidrs = 4,
     UnexpectedType = 5,
     InternalError = 6,
+    AuthenticationFailed = 7,
 };
 
 struct Frame {
@@ -93,6 +100,19 @@ struct LanTableResult {
 
 [[nodiscard]] std::vector<std::uint8_t> encode_error(ErrorCode code, std::string_view message);
 [[nodiscard]] bool decode_error(std::span<const std::uint8_t> payload, ErrorCode& code, std::string& message);
+
+// 挑战响应握手帧: 固定长度载荷, 整帧由 encode_frame/decode_frame 承载。
+[[nodiscard]] std::vector<std::uint8_t> encode_auth_hello(std::span<const std::uint8_t> client_nonce);
+[[nodiscard]] bool decode_auth_hello(std::span<const std::uint8_t> payload,
+                                     std::array<std::uint8_t, kPipeAuthNonceBytes>& client_nonce);
+[[nodiscard]] std::vector<std::uint8_t> encode_auth_challenge(
+    std::span<const std::uint8_t> server_nonce, std::span<const std::uint8_t> server_mac);
+[[nodiscard]] bool decode_auth_challenge(std::span<const std::uint8_t> payload,
+                                         std::array<std::uint8_t, kPipeAuthNonceBytes>& server_nonce,
+                                         std::array<std::uint8_t, kPipeAuthMacBytes>& server_mac);
+[[nodiscard]] std::vector<std::uint8_t> encode_auth_proof(std::span<const std::uint8_t> client_mac);
+[[nodiscard]] bool decode_auth_proof(std::span<const std::uint8_t> payload,
+                                     std::array<std::uint8_t, kPipeAuthMacBytes>& client_mac);
 
 [[nodiscard]] const char* error_code_name(ErrorCode code) noexcept;
 
