@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
 #include "auto_qb/hr/resolve.hpp"
+#include "auto_qb/relocate/module.hpp"
 
 namespace auto_qb::state_ledger {
 class StateLedger;
@@ -326,6 +328,48 @@ private:
     }
 };
 
+// B4 全局分类/标签定义惰性缓存: 对齐 Python store.all_categories/all_tags + RoCache 语义 ——
+// 首取才调 provider, 之后读缓存; 2s TTL 兜底(对齐 Python RoCache.ttl=2.0s), 定义类写命令
+// 后经 invalidate() 即时重建。provider 抛异常时回退 fallback 且不落缓存(失败不污染定义列表),
+// 成功(含空列表)才缓存。
+template <class T>
+struct LazyDefinitionCache {
+    // 与 Python RoCache 同名短窗一致(秒); 定义写命令另走显式 invalidate 即时失效。
+    static constexpr double kTtlSeconds = 2.0;
+    mutable std::mutex mtx;
+    std::optional<T> cached;
+    std::chrono::steady_clock::time_point cached_at;
+
+    T resolve(const std::function<T()>& fetch, const T& fallback) {
+        std::lock_guard<std::mutex> lock(mtx);
+        if (cached) {
+            const auto age = std::chrono::duration<double>(
+                std::chrono::steady_clock::now() - cached_at).count();
+            if (age < kTtlSeconds) return *cached;
+            cached.reset();  // TTL 过期, 下一拍重取。
+        }
+        T result;
+        try {
+            result = fetch();
+        } catch (...) {
+            return fallback;
+        }
+        cached = std::move(result);
+        cached_at = std::chrono::steady_clock::now();
+        return *cached;
+    }
+
+    void invalidate() {
+        std::lock_guard<std::mutex> lock(mtx);
+        cached.reset();
+    }
+
+    bool has_cached() const {
+        std::lock_guard<std::mutex> lock(mtx);
+        return cached.has_value();
+    }
+};
+
 struct AppWebReadModelDeps {
     std::function<std::size_t()> torrent_count;
     std::function<std::int64_t()> search_revision;
@@ -334,6 +378,9 @@ struct AppWebReadModelDeps {
     std::function<contracts::WebJson()> torrents;
     std::function<contracts::WebJson()> category_definitions;
     std::function<contracts::WebJson()> tag_definitions;
+    // B4 分类/标签定义缓存写后失效: 定义类写命令成功后回调, 清空按需拉取的 qB 定义缓存;
+    // 空 hook = 无缓存可清。对齐 Python store.invalidate_categories/invalidate_tags。
+    std::function<void()> invalidate_definition_caches;
     std::function<contracts::WebJson()> speed_mode;
     std::function<contracts::WebJson()> server_state;
     // Projected traffic view (Python `public_traffic_view` shape) attached to
@@ -369,6 +416,11 @@ struct AppWebReadModelDeps {
     // alert, matching the pre-B1 behavior.
     std::function<TrackerHealth(const contracts::Torrent& torrent)>
         tracker_health;
+    // Optional per-torrent relocate 标注 provider (B3 relocate 读侧): 给定记录返回
+    // relocate 片段(无 job 返回 null WebJson)。空 hook = 成员行 relocate 全部 null。
+    // foreign 通知账/完整 Job 字段(alias/origin/resume 等)本片未实现, 缺省诚实落 null。
+    std::function<contracts::WebJson(const contracts::Torrent& torrent)>
+        relocate_annotation;
 };
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
@@ -411,6 +463,20 @@ contracts::WebJson project_tracker_health_fragment(
 // Tracker 健康扫描桶门控(B1): error 态(除 missingFiles) + seeding/downloading/checking;
 // 其余状态不触发 /trackers 拉取。对齐 Python refresh_tracker_health 扫描范围。
 bool should_observe_tracker_health(const contracts::Torrent& torrent);
+
+// B3 relocate 成员标注片段: 把 RelocateJob 已有字段投影到 Python member_relocate 形状;
+// 未实现字段(alias/armed_at/resume_*/finalize/foreign 账)诚实落空/0/[]/false; origin 缺省
+// 对齐 Python "unknown"。
+contracts::WebJson project_relocate_fragment(
+    const relocate::RelocateJob& job, const std::string& torrent_hash);
+
+// B4 定义合并纯函数(可测): store/maindata 派生为基底, qB 定义惰性补充。
+// 分类: 同名以 qB 非空 save_path 覆盖基底, qB 空路径保留基底; 标签: 并集去重, 空 tag 丢弃。
+contracts::WebJson merge_qb_categories(
+    contracts::WebJson store_categories,
+    const std::map<std::string, std::string>& qb_categories);
+contracts::WebJson merge_qb_tags(
+    std::set<std::string> store_tags, const std::vector<std::string>& qb_tags);
 
 // 单条记录的 HR 判定结果(对齐 Python record.py 本地口径 + 站点侧 hr_check 判定链)。
 struct HrMemberVerdict {
@@ -518,6 +584,13 @@ contracts::WebJson project_web_rows(
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::function<TrackerHealth(const contracts::Torrent& torrent)>&
         health_provider);
+
+// B3 provider 注入测试缝: 可选 relocate 标注 provider; 缺省(nullptr)成员行 relocate 落 null。
+contracts::WebJson project_web_rows(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::function<contracts::WebJson(const contracts::Torrent& torrent)>&
+        relocate_provider);
 
 // 测试/参考实现复用：从存储快照派生追剧视图（与 build_snapshot 同一聚合路径）。
 // 返回 {"list": [剧行], "unrecognized": [hash...]}；files_for_hash 可选，注入后

@@ -353,6 +353,7 @@ int main() {
     });
     // S2: qB WebUI API endpoints for the remaining 98-route contract.
     std::atomic<int> categories_mode{0};
+    std::atomic<int> tags_mode{0};
     std::atomic<int> speed_mode_value{0};
     std::atomic<int> preferences_mode{0};
     std::atomic<bool> force_preferences_500{false};
@@ -402,6 +403,27 @@ int main() {
             default:
                 res.set_content(R"({"Movies":{"save_path":"/movies"},"TV":{"savePath":"/tv"}})",
                                 "application/json");
+                return;
+        }
+    });
+    server.Get("/api/v2/torrents/tags", [&](const httplib::Request&, httplib::Response& res) {
+        if (reject_once(force_new_read_401, res)) return;
+        switch (tags_mode.load()) {
+            case 1:
+                res.set_content("{not-json", "application/json");
+                return;
+            case 2:
+                res.set_content("{}", "application/json");
+                return;
+            case 3:
+                res.set_content(R"(["x",42,"x","",null,"y"])","application/json");
+                return;
+            case 4:
+                res.status = 500;
+                res.set_content("", "application/json");
+                return;
+            default:
+                res.set_content(R"(["Tag A","Tag B",""])","application/json");
                 return;
         }
     });
@@ -1162,6 +1184,44 @@ int main() {
     CHECK_EQ(cats_mixed.at("Movies"), std::string("/movies"));
     CHECK_EQ(cats_mixed.at("TV"), std::string("/tv"));
     categories_mode = 0;
+
+    // B4: tags endpoint returns string array; empty tag dropped.
+    const auto tags = client.tags();
+    CHECK_EQ(tags.size(), static_cast<std::size_t>(2));
+    CHECK_EQ(tags.at(0), std::string("Tag A"));
+    CHECK_EQ(tags.at(1), std::string("Tag B"));
+    tags_mode = 1;
+    bool tags_parse_failed = false;
+    try {
+        (void)client.tags();
+    } catch (const std::exception&) {
+        tags_parse_failed = true;
+    }
+    CHECK(tags_parse_failed);
+    tags_mode = 2;
+    bool tags_shape_threw = false;
+    try {
+        (void)client.tags();
+    } catch (const std::runtime_error&) {
+        tags_shape_threw = true;
+    }
+    CHECK(tags_shape_threw);
+    tags_mode = 3;
+    // 混合类型: 数字/null/空串丢弃; 重复在解析层保留(去重属合并层)。
+    const auto tags_mixed = client.tags();
+    CHECK_EQ(tags_mixed.size(), static_cast<std::size_t>(3));
+    CHECK(tags_mixed.at(0) == std::string("x"));
+    CHECK(tags_mixed.at(1) == std::string("x"));
+    CHECK(tags_mixed.at(2) == std::string("y"));
+    tags_mode = 4;
+    bool tags_http_failed = false;
+    try {
+        (void)client.tags();
+    } catch (const std::runtime_error&) {
+        tags_http_failed = true;
+    }
+    CHECK(tags_http_failed);
+    tags_mode = 0;
 
     CHECK_EQ(client.speed_limits_mode().value_or(-1), 0);
     speed_mode_value = 1;

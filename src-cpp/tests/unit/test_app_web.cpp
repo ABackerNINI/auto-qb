@@ -29,6 +29,7 @@
 #include "auto_qb/notify/module.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
+#include "auto_qb/relocate/module.hpp"
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
 #include "auto_qb/transfer/module.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
@@ -39,6 +40,8 @@
 namespace {
 
 namespace hr = auto_qb::hr;
+
+namespace relocate = auto_qb::relocate;
 
 namespace fs = std::filesystem;
 
@@ -5607,6 +5610,302 @@ void test_torrent_row_hash_both_empty_fallback() {
     CHECK_EQ(rows.at("singles")[0].get<std::string>(), "");
 }
 
+// B3 relocate 读侧投影: 在途/终态 job 命中出片段, 无 job 行 relocate=null; 未实现字段落空。
+void test_relocate_member_projection() {
+    auto mk = [](const char* hash) {
+        Torrent t;
+        t.id = hash;
+        t.hash_v1 = hash;
+        t.name = hash;
+        t.state = "uploading";
+        return t;
+    };
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    refs.push_back(std::make_shared<const Torrent>(mk("v1a").clone()));
+    refs.push_back(std::make_shared<const Torrent>(mk("v1b").clone()));
+    refs.push_back(std::make_shared<const Torrent>(mk("v1c").clone()));
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+
+    relocate::RelocateModule module;
+    relocate::RelocateState state;
+    relocate::RelocateJob a;
+    a.job_id = "j1";
+    a.hashes = {"v1a"};
+    a.mover = "v1a";
+    a.source = "/src/a";
+    a.target = "/dst/a";
+    a.phase = relocate::RelocateJobPhase::Moving;
+    a.created_at = 100.0;
+    a.updated_at = 200.0;
+    state.jobs["j1"] = a;
+    relocate::RelocateJob b;
+    b.job_id = "j2";
+    b.hashes = {"v1b"};
+    b.source = "/src/b";
+    b.target = "/dst/b";
+    b.phase = relocate::RelocateJobPhase::Completed;
+    b.last_error = "boom";
+    state.jobs["j2"] = b;
+    module.apply_state(state);
+
+    auto provider = [&](const Torrent& t) -> WebJson {
+        const std::string hash = t.hash_v1;
+        if (const auto job = module.job_for_hash(hash)) {
+            return auto_qb::app::project_relocate_fragment(*job, hash);
+        }
+        return WebJson(nullptr);
+    };
+
+    static const std::vector<TrackerConfigView> empty_confs;
+    const WebJson rows = auto_qb::app::project_web_rows(snapshot, empty_confs, provider);
+    std::map<std::string, const WebJson*> by_hash;
+    for (const WebJson& row : rows.at("torrents")) {
+        by_hash[row.at("hash").get<std::string>()] = &row;
+    }
+
+    const WebJson& ra = by_hash.at("v1a")->at("relocate");
+    CHECK(ra.is_object());
+    CHECK_EQ(ra.at("state").get<std::string>(), "moving");
+    CHECK_EQ(ra.at("phase").get<std::string>(), "moving");
+    CHECK_EQ(ra.at("job_id").get<std::string>(), "j1");
+    CHECK(ra.at("mover").get<bool>());
+    CHECK_EQ(ra.at("src").get<std::string>(), "/src/a");
+    CHECK_EQ(ra.at("dst").get<std::string>(), "/dst/a");
+    CHECK_EQ(ra.at("alias_count").get<int>(), 0);
+    CHECK(ra.at("resume_pending_hashes").is_array());
+    CHECK_EQ(ra.at("resume_pending_hashes").size(), 0U);
+    CHECK_EQ(ra.at("finalize").get<std::string>(), "");
+
+    const WebJson& rb = by_hash.at("v1b")->at("relocate");
+    CHECK_EQ(rb.at("state").get<std::string>(), "done");
+    CHECK_EQ(rb.at("phase").get<std::string>(), "completed");
+    CHECK_EQ(rb.at("reason").get<std::string>(), "boom");
+    CHECK(!rb.at("mover").get<bool>());
+
+    CHECK(by_hash.at("v1c")->at("relocate").is_null());
+}
+
+// B3: 相位映射五支(state + phase 双字段)。
+void test_relocate_phase_mapping() {
+    struct Case {
+        relocate::RelocateJobPhase phase;
+        const char* state;
+        const char* phase_token;
+    };
+    const Case cases[] = {
+        {relocate::RelocateJobPhase::Pending, "moving", "pending"},
+        {relocate::RelocateJobPhase::Moving, "moving", "moving"},
+        {relocate::RelocateJobPhase::Completed, "done", "completed"},
+        {relocate::RelocateJobPhase::Failed, "failed", "failed"},
+        {relocate::RelocateJobPhase::Cancelled, "cancelled", "cancelled"},
+    };
+    for (const auto& c : cases) {
+        relocate::RelocateJob job;
+        job.job_id = "j";
+        job.phase = c.phase;
+        job.mover = "h";
+        const WebJson f = auto_qb::app::project_relocate_fragment(job, "h");
+        CHECK_EQ(f.at("state").get<std::string>(), std::string(c.state));
+        CHECK_EQ(f.at("phase").get<std::string>(), std::string(c.phase_token));
+    }
+}
+
+// B3: 片段字段透传/缺省/键集合存在性; origin 缺省对齐 Python "unknown"。
+void test_relocate_fragment_fields() {
+    relocate::RelocateJob job;
+    job.job_id = "j9";
+    job.hashes = {"h9"};
+    job.mover = "h9";
+    job.source = "/src";
+    job.target = "/dst";
+    job.last_error = "err";
+    job.created_at = 11.5;
+    job.updated_at = 22.5;
+    const WebJson f = auto_qb::app::project_relocate_fragment(job, "h9");
+    CHECK_EQ(f.at("created_at").get<double>(), 11.5);
+    CHECK_EQ(f.at("updated_at").get<double>(), 22.5);
+    CHECK_EQ(f.at("origin").get<std::string>(), std::string("unknown"));
+    CHECK_EQ(f.at("reason").get<std::string>(), std::string("err"));
+    static const char* keys[] = {
+        "state", "phase", "job_id", "mover", "src", "dst", "alias_kind", "alias_count",
+        "created_at", "armed_at", "updated_at", "origin", "reason", "resume_pending_count",
+        "resume_pending_hashes", "resume_retries", "resume_exhausted", "finalize"};
+    for (const char* k : keys) CHECK(f.contains(k));
+    CHECK(f.at("resume_pending_hashes").is_array());
+}
+
+// B3: 组级 relocate 恒 null; 组内成员行仍出片段。
+void test_relocate_group_row_null() {
+    auto make = [](const char* id, const char* hash) {
+        Torrent t;
+        t.id = id;
+        t.hash_v1 = hash;
+        t.name = "Common Movie";
+        t.save_path = "/data/common";
+        t.content_path = "/data/common/m.mkv";
+        t.root_path = "/data/common";
+        t.download_speed = 100;
+        t.upload_speed = 10;
+        t.uploaded = 10;
+        t.downloaded = 5;
+        t.size = 1000;
+        t.added_on = 1000;
+        t.last_activity = 100;
+        t.progress = 0.5;
+        t.availability = 1.5;
+        t.eta = 120;
+        t.seeding_time = 120;
+        t.state = "uploading";
+        return t;
+    };
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    refs.push_back(std::make_shared<const Torrent>(make("g-a", "hash-a").clone()));
+    refs.push_back(std::make_shared<const Torrent>(make("g-b", "hash-b").clone()));
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+
+    relocate::RelocateModule module;
+    relocate::RelocateState state;
+    relocate::RelocateJob j;
+    j.job_id = "jg";
+    j.hashes = {"hash-a", "hash-b"};
+    j.mover = "hash-a";
+    j.source = "/src";
+    j.target = "/dst";
+    j.phase = relocate::RelocateJobPhase::Moving;
+    state.jobs["jg"] = j;
+    module.apply_state(state);
+
+    auto provider = [&](const Torrent& t) -> WebJson {
+        if (const auto job = module.job_for_hash(t.hash_v1)) {
+            return auto_qb::app::project_relocate_fragment(*job, t.hash_v1);
+        }
+        return WebJson(nullptr);
+    };
+    static const std::vector<TrackerConfigView> empty_confs;
+    const WebJson rows = auto_qb::app::project_web_rows(snapshot, empty_confs, provider);
+
+    CHECK_EQ(rows.at("groups").size(), 1U);
+    CHECK(rows.at("groups")[0].at("relocate").is_null());  // 组级聚合不在本片
+
+    std::map<std::string, const WebJson*> by_hash;
+    for (const WebJson& row : rows.at("torrents")) {
+        by_hash[row.at("hash").get<std::string>()] = &row;
+    }
+    CHECK(by_hash.at("hash-a")->at("relocate").is_object());
+    CHECK(by_hash.at("hash-b")->at("relocate").is_object());
+}
+
+// B3: 模块直测 —— 空 hash / 未命中 nullopt; 命中按值拷贝快照, 不暴露内部引用。
+void test_relocate_module_lookup_direct() {
+    relocate::RelocateModule module;
+    relocate::RelocateState state;
+    relocate::RelocateJob j;
+    j.job_id = "j";
+    j.hashes = {"h1"};
+    j.mover = "h1";
+    state.jobs["j"] = j;
+    module.apply_state(state);
+
+    CHECK(!module.job_for_hash("").has_value());
+    CHECK(!module.job_for_hash("nope").has_value());
+
+    auto hit = module.job_for_hash("h1");
+    CHECK(hit.has_value());
+    CHECK_EQ(hit->job_id, std::string("j"));
+
+    state.jobs["j"].target = "/changed";
+    module.apply_state(state);
+    CHECK_EQ(hit->target, std::string(""));  // 旧拷贝未被改写
+    const auto again = module.job_for_hash("h1");
+    CHECK_EQ(again->target, std::string("/changed"));
+}
+
+// B4: 分类定义合并 —— 同名 qB 非空路径覆盖基底, 空路径保留基底, 缺失补充。
+void test_merge_qb_categories() {
+    WebJson base = WebJson::object();
+    base["Movies"] = {{"save_path", "/store/movies"}};
+    base["Keep"] = {{"save_path", "/store/keep"}};
+    const std::map<std::string, std::string> qb = {
+        {"Movies", "/qb/movies"}, {"Keep", ""}, {"New", "/qb/new"}};
+    const WebJson out = auto_qb::app::merge_qb_categories(std::move(base), qb);
+    CHECK_EQ(out.at("Movies").at("save_path").get<std::string>(), "/qb/movies");
+    CHECK_EQ(out.at("Keep").at("save_path").get<std::string>(), "/store/keep");
+    CHECK_EQ(out.at("New").at("save_path").get<std::string>(), "/qb/new");
+}
+
+// B4: 标签定义合并 —— 并集去重, 空 tag 丢弃。
+void test_merge_qb_tags() {
+    std::set<std::string> store_tags = {"store", "dup"};
+    const WebJson out = auto_qb::app::merge_qb_tags(store_tags, {"dup", "qb", ""});
+    CHECK_EQ(out.size(), static_cast<std::size_t>(3));
+    std::set<std::string> got;
+    for (const WebJson& tag : out) got.insert(tag.get<std::string>());
+    CHECK(got.count("store") != 0);
+    CHECK(got.count("dup") != 0);
+    CHECK(got.count("qb") != 0);
+}
+
+// B4 全局分类/标签惰性缓存: 首取才拉, 之后命中; 失效重建; 失败回退不落缓存; 空态也缓存。
+void test_lazy_definition_cache() {
+    auto_qb::app::LazyDefinitionCache<std::vector<std::string>> cache;
+    std::atomic<int> calls{0};
+    auto fetch = [&]() -> std::vector<std::string> {
+        ++calls;
+        return {"t1", "t2"};
+    };
+    const std::vector<std::string> fallback;
+    CHECK(cache.resolve(fetch, fallback) == std::vector<std::string>({"t1", "t2"}));
+    CHECK_EQ(calls.load(), 1);
+    CHECK(cache.resolve(fetch, fallback) == std::vector<std::string>({"t1", "t2"}));
+    CHECK_EQ(calls.load(), 1);  // 命中缓存, 不再拉取
+    cache.invalidate();
+    CHECK(!cache.has_cached());
+    CHECK(cache.resolve(fetch, fallback) == std::vector<std::string>({"t1", "t2"}));
+    CHECK_EQ(calls.load(), 2);  // 失效后重建
+
+    // 失败回退: 抛异常不落缓存, 下次重试。
+    auto_qb::app::LazyDefinitionCache<std::map<std::string, std::string>> c2;
+    std::atomic<int> boom{0};
+    auto bad = [&]() -> std::map<std::string, std::string> {
+        ++boom;
+        throw std::runtime_error("x");
+    };
+    const std::map<std::string, std::string> fb;
+    CHECK(c2.resolve(bad, fb).empty());
+    CHECK_EQ(boom.load(), 1);
+    CHECK(!c2.has_cached());  // 异常结果不落缓存
+    CHECK(c2.resolve(bad, fb).empty());
+    CHECK_EQ(boom.load(), 2);  // 未缓存, 重试
+    CHECK(!c2.has_cached());
+
+    // 空态结果同样缓存。
+    auto_qb::app::LazyDefinitionCache<std::vector<std::string>> c3;
+    std::atomic<int> empty_calls{0};
+    auto empty_fetch = [&]() -> std::vector<std::string> {
+        ++empty_calls;
+        return {};
+    };
+    CHECK(c3.resolve(empty_fetch, fallback).empty());
+    CHECK(c3.resolve(empty_fetch, fallback).empty());
+    CHECK_EQ(empty_calls.load(), 1);
+
+    // 并发首取: 单飞, provider 只被调一次。
+    auto_qb::app::LazyDefinitionCache<std::vector<std::string>> c4;
+    std::atomic<int> concurrent_calls{0};
+    auto concurrent_fetch = [&]() -> std::vector<std::string> {
+        ++concurrent_calls;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        return {"z"};
+    };
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 16; ++i) {
+        threads.emplace_back([&] { c4.resolve(concurrent_fetch, fallback); });
+    }
+    for (auto& th : threads) th.join();
+    CHECK_EQ(concurrent_calls.load(), 1);
+    CHECK(c4.has_cached());
+}
+
 // ---- issue cpp-hr-site-check-display-unwired: HR 模板展开 / 站点回退 / 21 字段一致性 ----
 
 const std::array<const char*, 21>& hr_field_keys() {
@@ -6177,6 +6476,14 @@ int main() {
     test_tracker_health_cache_ttl_boundaries();
     test_tracker_health_provider_gate_wiring();
     test_torrent_row_hash_both_empty_fallback();
+    test_relocate_member_projection();
+    test_relocate_phase_mapping();
+    test_relocate_fragment_fields();
+    test_relocate_group_row_null();
+    test_relocate_module_lookup_direct();
+    test_merge_qb_categories();
+    test_merge_qb_tags();
+    test_lazy_definition_cache();
     test_hr_template_substitution();
     test_hr_site_fallback_local();
     test_hr_site_satisfied_override();

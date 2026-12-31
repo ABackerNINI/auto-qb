@@ -645,18 +645,21 @@ contracts::WebJson build_member_row(
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::string* occ_key,
     const std::map<std::string, hr::HrSiteView>* views = nullptr,
-    const TrackerHealth* health = nullptr);
+    const TrackerHealth* health = nullptr,
+    const contracts::WebJson* relocate = nullptr);
 contracts::WebJson build_seed_row(
     const contracts::Torrent& torrent,
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::string* occ_key,
     const std::map<std::string, hr::HrSiteView>* views = nullptr,
-    const TrackerHealth* health = nullptr);
+    const TrackerHealth* health = nullptr,
+    const contracts::WebJson* relocate = nullptr);
 SnapshotProjection project_snapshot(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::map<std::string, hr::HrSiteView>* views = nullptr,
-    const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider = nullptr);
+    const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider = nullptr,
+    const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider = nullptr);
 contracts::WebJson build_shows_view(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs,
@@ -770,7 +773,8 @@ private:
         if (records) {
             const SnapshotProjection projection = project_snapshot(
                 *records, confs, views,
-                deps_.tracker_health ? &deps_.tracker_health : nullptr);
+                deps_.tracker_health ? &deps_.tracker_health : nullptr,
+                deps_.relocate_annotation ? &deps_.relocate_annotation : nullptr);
             groups = projection.groups;
             singles = projection.singles;
             if (include_torrent_rows) torrents = projection.torrents;
@@ -995,6 +999,56 @@ contracts::WebJson build_tracker_health_fragment(
     return fragment;
 }
 
+// B3 relocate 成员标注片段: 把 C++ RelocateJob 已有字段投影到 Python member_relocate 形状。
+// 未实现字段(alias_kind/alias_count/origin/armed_at/resume_*/finalize/foreign 账)诚实落
+// 空串/0/空数组/false; foreign 通知账与完整 Job 字段属 Phase C, 不在本片。
+std::string relocate_display_state(relocate::RelocateJobPhase phase) {
+    switch (phase) {
+    case relocate::RelocateJobPhase::Completed: return "done";
+    case relocate::RelocateJobPhase::Failed: return "failed";
+    case relocate::RelocateJobPhase::Cancelled: return "cancelled";
+    case relocate::RelocateJobPhase::Pending:
+    case relocate::RelocateJobPhase::Moving: return "moving";
+    }
+    return "moving";
+}
+
+std::string relocate_phase_token(relocate::RelocateJobPhase phase) {
+    switch (phase) {
+    case relocate::RelocateJobPhase::Pending: return "pending";
+    case relocate::RelocateJobPhase::Moving: return "moving";
+    case relocate::RelocateJobPhase::Completed: return "completed";
+    case relocate::RelocateJobPhase::Failed: return "failed";
+    case relocate::RelocateJobPhase::Cancelled: return "cancelled";
+    }
+    return "pending";
+}
+
+contracts::WebJson build_relocate_fragment(
+    const relocate::RelocateJob& job, const std::string& torrent_hash) {
+    contracts::WebJson fragment = contracts::WebJson::object();
+    fragment["state"] = relocate_display_state(job.phase);
+    fragment["phase"] = relocate_phase_token(job.phase);
+    fragment["job_id"] = job.job_id;
+    fragment["mover"] = job.mover == torrent_hash;
+    fragment["src"] = job.source;
+    fragment["dst"] = job.target;
+    fragment["alias_kind"] = "";
+    fragment["alias_count"] = 0;
+    fragment["created_at"] = job.created_at;
+    fragment["armed_at"] = 0.0;
+    fragment["updated_at"] = job.updated_at;
+    // origin 本片未实现, 对齐 Python views_relocate.py:110 `job.get("origin") or "unknown"`。
+    fragment["origin"] = "unknown";
+    fragment["reason"] = job.last_error;
+    fragment["resume_pending_count"] = 0;
+    fragment["resume_pending_hashes"] = contracts::WebJson::array();
+    fragment["resume_retries"] = 0;
+    fragment["resume_exhausted"] = false;
+    fragment["finalize"] = "";
+    return fragment;
+}
+
 // 模板变量替换(对齐 Python infra/utils_paths.replace_vars): 当前仅支持
 // ${required_seeding_time} → hr.required_seeding_time_raw; 无 HR 配置时留原文。
 std::string replace_vars(const std::string& text, const contracts::HrRuleView* hr) {
@@ -1138,7 +1192,8 @@ contracts::WebJson build_member_row(
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::string* occ_key,
     const std::map<std::string, hr::HrSiteView>* views,
-    const TrackerHealth* health) {
+    const TrackerHealth* health,
+    const contracts::WebJson* relocate) {
     contracts::WebJson item;
     const std::string hash = torrent_row_hash(torrent);
 
@@ -1170,8 +1225,9 @@ contracts::WebJson build_member_row(
     item["uploaded"] = torrent.uploaded;
     item["size"] = torrent.size;
     item["save_path"] = torrent.save_path;
-    // relocate 标注：C++ 读模型暂未投影 job/外部账，诚实落 null（字段恒在）。
-    item["relocate"] = contracts::WebJson(nullptr);
+    // relocate 标注: 由 project_snapshot 的 relocate_provider 派生; 无 job/无 provider
+    // 落 null。foreign 通知账与完整 Job 字段(alias/origin/resume 等)本片未实现, 缺省诚实 null。
+    item["relocate"] = relocate ? *relocate : contracts::WebJson(nullptr);
 
     contracts::WebJson tags = contracts::WebJson::array();
     for (const std::string& tag : torrent.tags) tags.push_back(tag);
@@ -1214,8 +1270,9 @@ contracts::WebJson build_seed_row(
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::string* occ_key,
     const std::map<std::string, hr::HrSiteView>* views,
-    const TrackerHealth* health) {
-    contracts::WebJson item = build_member_row(torrent, confs, occ_key, views, health);
+    const TrackerHealth* health,
+    const contracts::WebJson* relocate) {
+    contracts::WebJson item = build_member_row(torrent, confs, occ_key, views, health, relocate);
     item["total_size"] = torrent.total_size;
     item["max_ratio"] = torrent.max_ratio;
     item["max_seeding_time"] = torrent.max_seeding_time;
@@ -1257,7 +1314,8 @@ contracts::WebJson build_group_row(
     const std::vector<const contracts::Torrent*>& recs,
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::map<std::string, hr::HrSiteView>* views,
-    const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider) {
+    const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider,
+    const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider) {
     std::vector<contracts::WebJson> members_view;
     members_view.reserve(recs.size());
     for (const contracts::Torrent* rec : recs) {
@@ -1267,8 +1325,14 @@ contracts::WebJson build_group_row(
             health = (*health_provider)(*rec);
             health_ptr = &health;
         }
+        contracts::WebJson relocate;
+        const contracts::WebJson* relocate_ptr = nullptr;
+        if (relocate_provider) {
+            relocate = (*relocate_provider)(*rec);
+            relocate_ptr = &relocate;
+        }
         members_view.push_back(build_member_row(*rec, confs, nullptr, views,
-                                                health_ptr));
+                                                health_ptr, relocate_ptr));
     }
     const std::size_t n = members_view.size();
 
@@ -1336,6 +1400,8 @@ contracts::WebJson build_group_row(
         ? contracts::WebJson(availability)
         : contracts::WebJson(nullptr);
     item["cross_group_conflict"] = false;
+    // 组级 relocate 聚合(Python group_relocate: priority/mixed/pending/total...)本片未实现,
+    // 诚实落 null; 成员行 relocate 已由 provider 投影。
     item["relocate"] = contracts::WebJson(nullptr);
     contracts::WebJson members = contracts::WebJson::array();
     for (const contracts::Torrent* rec : recs) {
@@ -1349,7 +1415,8 @@ SnapshotProjection project_snapshot(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::map<std::string, hr::HrSiteView>* views,
-    const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider) {
+    const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider,
+    const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider) {
     // 内部归组/查找仍按记录主键 id; 对外投影值(members/singles/occ_key)用行 hash。
     std::map<grouping::GroupKey, std::vector<std::string>> members_by_id;
     for (const contracts::Torrent& torrent : records) {
@@ -1379,8 +1446,14 @@ SnapshotProjection project_snapshot(
             health = (*health_provider)(torrent);
             health_ptr = &health;
         }
+        contracts::WebJson relocate;
+        const contracts::WebJson* relocate_ptr = nullptr;
+        if (relocate_provider) {
+            relocate = (*relocate_provider)(torrent);
+            relocate_ptr = &relocate;
+        }
         out.torrents.push_back(
-            build_seed_row(torrent, confs, occ, views, health_ptr));
+            build_seed_row(torrent, confs, occ, views, health_ptr, relocate_ptr));
     }
 
     // singles = 未归组成员的行 hash 引用数组(前端 memberByHash 索引源 = singles ∪ torrents)。
@@ -1401,7 +1474,8 @@ SnapshotProjection project_snapshot(
         }
         if (recs.empty()) continue;
         out.groups.push_back(
-            build_group_row(key, recs, confs, views, health_provider));
+            build_group_row(key, recs, confs, views, health_provider,
+                             relocate_provider));
     }
     return out;
 }
@@ -1850,6 +1924,36 @@ bool should_observe_tracker_health(const contracts::Torrent& torrent) {
     return should_observe_tracker_health_impl(torrent);
 }
 
+contracts::WebJson project_relocate_fragment(
+    const relocate::RelocateJob& job, const std::string& torrent_hash) {
+    return build_relocate_fragment(job, torrent_hash);
+}
+
+contracts::WebJson merge_qb_categories(
+    contracts::WebJson store_categories,
+    const std::map<std::string, std::string>& qb_categories) {
+    for (const auto& [name, path] : qb_categories) {
+        if (!store_categories.contains(name)) {
+            store_categories[name] = {{"save_path",
+                path.empty() ? contracts::WebJson(nullptr) : contracts::WebJson(path)}};
+        } else if (!path.empty()) {
+            // 同名分类: qB 非空路径覆盖基底; qB 空路径保留基底不动。
+            store_categories[name]["save_path"] = contracts::WebJson(path);
+        }
+    }
+    return store_categories;
+}
+
+contracts::WebJson merge_qb_tags(
+    std::set<std::string> store_tags, const std::vector<std::string>& qb_tags) {
+    for (const std::string& tag : qb_tags) {
+        if (!tag.empty()) store_tags.insert(tag);
+    }
+    contracts::WebJson out = contracts::WebJson::array();
+    for (const std::string& tag : store_tags) out.push_back(tag);
+    return out;
+}
+
 contracts::WebJson torrent_to_web_json(
     const contracts::Torrent& torrent,
     const std::vector<contracts::TrackerConfigView>* confs,
@@ -1925,7 +2029,8 @@ HrMemberVerdict evaluate_member_hr(
 contracts::WebJson project_web_rows(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs) {
-    return project_web_rows(records, confs, nullptr);
+    const std::function<TrackerHealth(const contracts::Torrent&)> no_health;
+    return project_web_rows(records, confs, no_health);
 }
 
 contracts::WebJson project_web_rows(
@@ -1936,6 +2041,21 @@ contracts::WebJson project_web_rows(
     const SnapshotProjection projection =
         project_snapshot(records, confs, nullptr,
                          health_provider ? &health_provider : nullptr);
+    contracts::WebJson out;
+    out["groups"] = projection.groups;
+    out["singles"] = projection.singles;
+    out["torrents"] = projection.torrents;
+    return out;
+}
+
+contracts::WebJson project_web_rows(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::function<contracts::WebJson(const contracts::Torrent& torrent)>&
+        relocate_provider) {
+    const SnapshotProjection projection =
+        project_snapshot(records, confs, nullptr, nullptr,
+                         relocate_provider ? &relocate_provider : nullptr);
     contracts::WebJson out;
     out["groups"] = projection.groups;
     out["singles"] = projection.singles;
@@ -2997,7 +3117,7 @@ int run_app(int argc, char** argv) {
             [&store](const std::string& lhs, const std::string& rhs) {
                 return same_group_mapping(*store.snapshot(), lhs, rhs);
             });
-        [[maybe_unused]] relocate::RelocateModule relocate(
+        relocate::RelocateModule relocate(
             loaded.config, store, writes, &qb);
         [[maybe_unused]] hr::HrModule hr(
             config_provider, loaded.config->runtime->data_dir);
@@ -3031,6 +3151,40 @@ int run_app(int argc, char** argv) {
         // therefore trigger on-demand file fetches.
         auto shows_files = std::make_shared<ShowsFilesCache>();
         AppWebReadModelDeps web_deps = make_store_deps(store, sync);
+        // B4 分类/标签定义: store/maindata 派生为基底, qB 定义经惰性缓存按需补充;
+        // qB 拉取失败回落 store 基底, 异常不落缓存。定义类写命令后经
+        // invalidate_definition_caches 清空缓存, 对齐 Python store 惰性缓存语义。
+        auto cat_def_cache =
+            std::make_shared<LazyDefinitionCache<std::map<std::string, std::string>>>();
+        auto tag_def_cache =
+            std::make_shared<LazyDefinitionCache<std::vector<std::string>>>();
+        web_deps.category_definitions = [&store, cat_def_cache, &qb]() -> contracts::WebJson {
+            contracts::WebJson categories = contracts::WebJson::object();
+            const std::map<std::string, std::string> paths = store.category_paths();
+            for (const std::string& name : store.all_categories()) {
+                const auto path = paths.find(name);
+                categories[name] = {
+                    {"save_path",
+                     path == paths.end() ? contracts::WebJson(nullptr)
+                                         : contracts::WebJson(path->second)}};
+            }
+            const std::map<std::string, std::string> empty_cats;
+            const auto qb_cats = cat_def_cache->resolve(
+                [&qb] { return qb.categories(); }, empty_cats);
+            return merge_qb_categories(std::move(categories), qb_cats);
+        };
+        web_deps.tag_definitions = [&store, tag_def_cache, &qb]() -> contracts::WebJson {
+            // all_tags() 返回值是独立临时 set, 先落到局部再迭代, 禁止跨两次调用取 begin/end。
+            const std::set<std::string> store_tags = store.all_tags();
+            const std::vector<std::string> empty_tags;
+            const auto qb_tags = tag_def_cache->resolve(
+                [&qb] { return qb.tags(); }, empty_tags);
+            return merge_qb_tags(store_tags, qb_tags);
+        };
+        web_deps.invalidate_definition_caches = [cat_def_cache, tag_def_cache]() {
+            cat_def_cache->invalidate();
+            tag_def_cache->invalidate();
+        };
         // 站点判定视图快照: 读模型每份快照取一次, 每绑定站点文件只读一次(经 HR 模块)。
         web_deps.hr_site_views = [&hr]() { return hr.site_views(); };
         web_deps.files_for_hash = [&qb, shows_files](const std::string& hash)
@@ -3086,6 +3240,17 @@ int run_app(int argc, char** argv) {
             return outcome.health;
         };
         web_deps.tracker_health = resolve_health;
+        // B3 relocate 读侧标注: 只读查在途/终态 job 投影成员行; 未命中落 null。
+        // 生产态未挂 relocate stage 订阅, state_.jobs 为空, 标注恒 null; 组级聚合与
+        // foreign 通知账不在本片。
+        web_deps.relocate_annotation = [&relocate](
+            const contracts::Torrent& t) -> contracts::WebJson {
+            const std::string hash = torrent_row_hash(t);
+            if (const auto job = relocate.job_for_hash(hash)) {
+                return build_relocate_fragment(*job, hash);
+            }
+            return contracts::WebJson(nullptr);
+        };
         web_deps.speed_mode = std::move(speed_mode);
         web_deps.server_state = make_qb_server_state_reader(qb);
         web_deps.traffic_view = traffic_view_json;
@@ -3250,6 +3415,11 @@ int run_app(int argc, char** argv) {
         route_deps.hr = &hr;
         route_deps.transfer = &transfer;
         route_deps.processor = &command_processor;
+        route_deps.invalidate_definition_caches =
+            [cat_def_cache, tag_def_cache]() {
+                cat_def_cache->invalidate();
+                tag_def_cache->invalidate();
+            };
         route_deps.config_path = config_path;
         route_deps.backup_dir = loaded.config->runtime->data_dir;
         route_deps.config = loaded.config;

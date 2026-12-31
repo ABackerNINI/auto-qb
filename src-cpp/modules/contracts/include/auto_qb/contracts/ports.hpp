@@ -70,6 +70,11 @@ public:
     virtual std::vector<TorrentFile> torrents_files(const TorrentId& id) = 0;
     virtual std::vector<TrackerEntry> torrents_trackers(const TorrentId& id) = 0;
     virtual std::vector<Torrent> torrents_info() = 0;
+    // On-demand qB definition lists (B4). qB endpoint returns name -> save_path;
+    // failures throw, mirrors the Python store lazy cache seam. Default empty so
+    // stubs / DOM-only read models stay zero-change.
+    virtual std::map<std::string, std::string> categories() { return {}; }
+    virtual std::vector<std::string> tags() { return {}; }
     // Read-only .torrent export. Transport/auth failures are reported by
     // throwing; transfer classifies them as export_failed.
     virtual std::vector<std::uint8_t> export_torrent(const TorrentId& id) {

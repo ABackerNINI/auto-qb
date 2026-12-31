@@ -727,6 +727,7 @@ WebCommandProcessResult execute_webui_domain_command(
                 deps.store->apply_set_category_path(name, path);
                 outcome.result["edited"] = name;
             }
+            if (deps.invalidate_definition_caches) deps.invalidate_definition_caches();
             outcome.result["save_path"] = path;
         } else if (type == "remove_categories") {
             const auto names = validated_string_list(payload, "names", false);
@@ -736,6 +737,7 @@ WebCommandProcessResult execute_webui_domain_command(
             }
             deps.qb->remove_categories(*names);
             deps.store->apply_remove_categories(*names);
+            if (deps.invalidate_definition_caches) deps.invalidate_definition_caches();
             outcome.result["removed"] = json_string_array(*names);
         } else if (type == "create_tags" || type == "delete_tags") {
             const auto tags = validated_string_list(payload, "tags", true);
@@ -754,6 +756,7 @@ WebCommandProcessResult execute_webui_domain_command(
                 deps.store->apply_delete_tags(*tags);
                 outcome.result["deleted"] = json_string_array(*tags);
             }
+            if (deps.invalidate_definition_caches) deps.invalidate_definition_caches();
         } else if (type == "speed_override" || type == "speed_alt_set") {
             // Missing speed fields must never be treated as an explicit 0
             // (0 = unlimited): /api/commands requires both keys (F21).

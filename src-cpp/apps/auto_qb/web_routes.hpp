@@ -92,6 +92,8 @@ struct WebRouteDeps {
     std::shared_ptr<const contracts::ConfigView> config;
     std::shared_ptr<std::atomic<std::shared_ptr<const contracts::ConfigView>>> live_config;
     std::shared_ptr<WebRouteCache> cache = std::make_shared<WebRouteCache>();
+    // B4 分类/标签定义缓存写后失效回调; 空 = 无缓存可清。
+    std::function<void()> invalidate_definition_caches;
     std::function<double()> monotonic_now;
     std::chrono::milliseconds command_timeout{3000};
     // Optional bridge to the external gtm tool control plane; empty in C++-only

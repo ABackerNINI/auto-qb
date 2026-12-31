@@ -739,6 +739,37 @@ void test_domain_command_and_bridge_negative_cases() {
     CHECK_EQ(fixture.qb_stub.write_count(), before);
 }
 
+// B4: 分类/标签定义写命令成功后必须触发定义缓存失效(对齐 Python invalidate_categories/tags)。
+void test_definition_writes_invalidate_definition_cache() {
+    Fixture fixture;
+    std::atomic<int> invalidations{0};
+    fixture.deps.invalidate_definition_caches = [&] { ++invalidations; };
+
+    auto run = [&](const char* type, const Json& payload) {
+        auto_qb::contracts::WebCommand cmd;
+        cmd.type = type;
+        cmd.payload = payload;
+        return auto_qb::app::execute_webui_domain_command(cmd, fixture.deps);
+    };
+
+    CHECK_EQ(run("create_category", {{"name", "N1"}, {"save_path", "/d"}}).http_status, 200);
+    CHECK_EQ(invalidations.load(), 1);
+    CHECK_EQ(run("edit_category", {{"name", "N1"}, {"save_path", "/d2"}}).http_status, 200);
+    CHECK_EQ(invalidations.load(), 2);
+    CHECK_EQ(run("remove_categories", {{"names", Json::array({"N1"})}}).http_status, 200);
+    CHECK_EQ(invalidations.load(), 3);
+    CHECK_EQ(run("create_tags", {{"tags", Json::array({"x1"})}}).http_status, 200);
+    CHECK_EQ(invalidations.load(), 4);
+    CHECK_EQ(run("delete_tags", {{"tags", Json::array({"x1"})}}).http_status, 200);
+    CHECK_EQ(invalidations.load(), 5);
+
+    // 校验失败(400)在写链路之前返回, 不触发定义缓存失效。
+    CHECK_EQ(run("create_category", {{"name", ""}, {"save_path", "/d"}}).http_status, 400);
+    CHECK_EQ(run("create_tags", {{"tags", Json::array()}}).http_status, 400);
+    CHECK_EQ(run("delete_tags", {{"tags", Json::array()}}).http_status, 400);
+    CHECK_EQ(invalidations.load(), 5);
+}
+
 void test_torrent_to_web_json_contract() {
     struct Case {
         std::string hash_v1;
@@ -852,6 +883,7 @@ int main() {
     test_dispatcher_direct_get_and_empty_params();
     test_multi_category_and_tag_separator_contract();
     test_domain_command_and_bridge_negative_cases();
+    test_definition_writes_invalidate_definition_cache();
     test_torrent_to_web_json_contract();
     test_cache_capacity_eviction_and_dispatcher_exception_sanitization();
     test_inflight_timeout_reports_uncertain_and_invalidates_cache();

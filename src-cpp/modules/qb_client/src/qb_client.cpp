@@ -670,6 +670,26 @@ std::map<std::string, std::string> categories(std::string_view body) {
     return out;
 }
 
+std::vector<std::string> tags(std::string_view body) {
+    std::string text(body);
+    od::parser parser;
+    auto iter = parser.iterate(text);
+    if (iter.error() != simdjson::SUCCESS) throw ParseFailure("qB tags invalid payload");
+    od::document doc = std::move(iter.value());
+    auto arr_res = doc.get_array();
+    if (arr_res.error() != simdjson::SUCCESS) throw std::runtime_error("qB tags invalid payload");
+    std::vector<std::string> out;
+    for (auto el_res : arr_res.value()) {
+        if (el_res.error() != simdjson::SUCCESS) continue;
+        od::value tag = el_res.value();
+        if (v_is_string(tag)) {
+            const std::string raw = copy_string(tag);
+            if (!raw.empty()) out.push_back(raw);
+        }
+    }
+    return out;
+}
+
 AltSpeedLimits alt_speed_limits(std::string_view body) {
     std::string text(body);
     od::parser parser;
@@ -1273,6 +1293,12 @@ std::map<std::string, std::string> QbClient::categories() {
     auto response = get_with_reauth("/api/v2/torrents/categories");
     if (!response.ok()) throw http_request_error(response, "qB categories");
     return parse::categories(response.body);
+}
+
+std::vector<std::string> QbClient::tags() {
+    auto response = get_with_reauth("/api/v2/torrents/tags");
+    if (!response.ok()) throw http_request_error(response, "qB tags");
+    return parse::tags(response.body);
 }
 
 std::optional<int> QbClient::speed_limits_mode() {

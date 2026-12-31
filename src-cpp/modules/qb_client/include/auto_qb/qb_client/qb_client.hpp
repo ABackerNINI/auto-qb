@@ -64,7 +64,8 @@ public:
     contracts::WebJson torrents_trackers_json(const contracts::TorrentId& id);
     contracts::WebJson app_preferences_json();
     contracts::WebJson sync_torrent_peers(const contracts::TorrentId& id);
-    std::map<std::string, std::string> categories();
+    std::map<std::string, std::string> categories() override;
+    std::vector<std::string> tags() override;
     std::optional<int> speed_limits_mode();
     std::optional<AltSpeedLimits> alt_speed_limits();
     // Live qB main (global) limits from transfer uploadLimit/downloadLimit,

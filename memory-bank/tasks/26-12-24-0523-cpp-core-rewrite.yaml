@@ -668,5 +668,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity leftovers Phase B 批1(B1+B2): tracker 健康消息读侧接通(error_reason ERROR 原文/site_alert tracker_error/缓存+门控+单飞+/api/search 片段)与组/单例 members 改行 hash; 真实 file_map GroupKey 与 site_provisional 代际标志记边界待后续'
+- time: 2026-12-31 21:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase B 批2(B3+B4): relocate 读侧标注投影(job_for_hash 按值查找/相位映射/缺字段诚实落空/origin=unknown)与分类标签按需拉取+2s TTL 惰性缓存+定义写命令失效(修 /api/status std::set UB); 并补相位/组级null/合并闭包/并发缓存等单测'
 hold: ''
-checksum: bf496bdaee1b19ad1ae6f34466b076650a337105f18369c3716b7d0aab1efe15
+checksum: e0e463be80741c22342b23f031c462470e1d6ef518156f4951204f11bd8ea216

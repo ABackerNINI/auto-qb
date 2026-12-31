@@ -1248,6 +1248,16 @@ std::vector<RelocateJob> RelocateModule::active_jobs() const {
     return out;
 }
 
+std::optional<RelocateJob> RelocateModule::job_for_hash(const std::string& hash) const {
+    if (hash.empty()) return std::nullopt;
+    for (const auto& [id, job] : state_.jobs) {
+        if (std::find(job.hashes.begin(), job.hashes.end(), hash) != job.hashes.end()) {
+            return job;
+        }
+    }
+    return std::nullopt;
+}
+
 std::vector<std::string> RelocateModule::expand_delete_hashes(const std::vector<std::string>& requested) {
     std::vector<std::string> out;
     std::set<std::string> seen;

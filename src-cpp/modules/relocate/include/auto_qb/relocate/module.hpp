@@ -241,6 +241,9 @@ public:
     void clear_history();
     std::vector<RelocateHistoryEntry> history(std::size_t limit = 0) const;
     std::vector<RelocateJob> active_jobs() const;
+    // 只读: 按成员 hash 查在途/终态 job(命中 hashes 列表), 供 Web 读模型投影; 不改写链。
+    // 返回值按值拷贝快照(与 active_jobs()/history() 同约定), 不暴露内部 state_ 引用。
+    std::optional<RelocateJob> job_for_hash(const std::string& hash) const;
 
     // RelocatePort: rules `move_to` dispatch (Unsupported when relocate is disabled so
     // the rule engine retains its legacy WriteActions fallback).
