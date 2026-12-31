@@ -3,6 +3,7 @@
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -643,16 +644,19 @@ contracts::WebJson build_member_row(
     const contracts::Torrent& torrent,
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::string* occ_key,
-    const std::map<std::string, hr::HrSiteView>* views = nullptr);
+    const std::map<std::string, hr::HrSiteView>* views = nullptr,
+    const TrackerHealth* health = nullptr);
 contracts::WebJson build_seed_row(
     const contracts::Torrent& torrent,
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::string* occ_key,
-    const std::map<std::string, hr::HrSiteView>* views = nullptr);
+    const std::map<std::string, hr::HrSiteView>* views = nullptr,
+    const TrackerHealth* health = nullptr);
 SnapshotProjection project_snapshot(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs,
-    const std::map<std::string, hr::HrSiteView>* views = nullptr);
+    const std::map<std::string, hr::HrSiteView>* views = nullptr,
+    const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider = nullptr);
 contracts::WebJson build_shows_view(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs,
@@ -764,7 +768,9 @@ private:
         contracts::WebJson singles = contracts::WebJson::array();
         contracts::WebJson torrents = contracts::WebJson::array();
         if (records) {
-            const SnapshotProjection projection = project_snapshot(*records, confs, views);
+            const SnapshotProjection projection = project_snapshot(
+                *records, confs, views,
+                deps_.tracker_health ? &deps_.tracker_health : nullptr);
             groups = projection.groups;
             singles = projection.singles;
             if (include_torrent_rows) torrents = projection.torrents;
@@ -897,11 +903,61 @@ std::string derive_kind(const contracts::Torrent& torrent) {
     return "other";
 }
 
-std::string derive_error_reason(const contracts::Torrent& torrent) {
+// qB TrackerStatus 错误状态集(对齐 Python _TRACKER_ERROR_STATUSES):
+// 4=not working / 5=tracker error / 6=unreachable。
+constexpr std::array<int, 3> kTrackerErrorStatuses = {4, 5, 6};
+// site_alert_msg 截断长度(对齐 Python SITE_ALERT_MSG_MAX)。
+constexpr std::size_t kSiteAlertMsgMax = 200;
+
+// 仅按 ASCII 空白(空格/Tab/CR/LF)裁剪; Python str.strip 按 Unicode 空白集裁剪,
+// 本实现未引入 Unicode 空白表, 非 ASCII 空白(NBSP/全角空格等)会残留——边界已知, 暂不扩。
+std::string trim_tracker_msg(const std::string& msg) {
+    const auto first = msg.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return "";
+    const auto last = msg.find_last_not_of(" \t\r\n");
+    return msg.substr(first, last - first + 1);
+}
+
+bool tracker_status_is_error(int status) {
+    for (int code : kTrackerErrorStatuses) {
+        if (status == code) return true;
+    }
+    return false;
+}
+
+// 从 tracker 条目列表提取首条非空错误状态 msg(对齐 Python _fetch_tracker_error):
+// 虚拟条目(DHT/PeX/LSD)跳过; status 属错误集且 msg strip 非空即返回。取不到返回 ""。
+std::string derive_tracker_error_msg(
+    const std::vector<contracts::TrackerEntry>& entries) {
+    for (const contracts::TrackerEntry& entry : entries) {
+        if (is_virtual_tracker_url(entry.url)) continue;
+        if (!tracker_status_is_error(entry.status)) continue;
+        const std::string msg = trim_tracker_msg(entry.msg);
+        if (!msg.empty()) return msg;
+    }
+    return "";
+}
+
+// 对齐 Python refresh_tracker_health 扫描桶: error 态(除 missingFiles) + 活跃态
+// seeding/downloading/checking; paused/moving/other/missingFiles 不取数(暂停种子不汇报,
+// 搬迁期间 tracker 不可达, 报错文本无意义)。请求侧门控: 桶外记录不触发 /trackers 拉取。
+bool should_observe_tracker_health_impl(const contracts::Torrent& torrent) {
+    if (torrent.state == "missingFiles") return false;
+    const std::string kind = derive_kind(torrent);
+    if (kind == "error") return true;
+    return kind == "seeding" || kind == "downloading" || kind == "checking";
+}
+
+std::string derive_error_reason(const contracts::Torrent& torrent,
+                                const TrackerHealth* health) {
     if (torrent.state == "missingFiles") return "文件丢失";
-    // C++ 暂未接通 tracker_error_msg 预取链；ERROR 态回落固定文案「错误」，
-    // 与 Python `rec.tracker_error_msg or "错误"` 的兜底分支一致。
-    if (torrent.state == "error") return "错误";
+    // ERROR 态: 取预取/惰性解析出的 tracker 报错原文; 取不到(纯磁盘/IO 错误或
+    // provider 缺位)回退固定文案「错误」, 与 Python `rec.tracker_error_msg or "错误"`
+    // 的兜底分支一致。
+    if (torrent.state == "error") {
+        if (health && !health->error_msg.empty()) return health->error_msg;
+        return "错误";
+    }
     return "";
 }
 
@@ -912,6 +968,31 @@ std::optional<contracts::TrackerConfigView> match_tracker_conf(
     const auto matched = tracker::match_tracker_confs(confs, {url});
     if (matched.empty()) return std::nullopt;
     return matched.front();
+}
+
+// /api/search typed 行健康片段(B1): 与 build_member_row 同一口径派生 error_reason
+// 与 site_alert 三元组; webui 模块只回写片段, 不复制第二套判定语义。
+contracts::WebJson build_tracker_health_fragment(
+    const contracts::Torrent& torrent,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const TrackerHealth* health) {
+    contracts::WebJson fragment;
+    fragment["error_reason"] = derive_error_reason(torrent, health);
+    const auto matched = match_tracker_conf(confs, torrent.tracker);
+    std::string alert;
+    std::string alert_msg;
+    if (is_virtual_tracker_url(torrent.tracker)) {
+        // 纯 DHT/PeX/LSD/磁力无真实 tracker: 不算缺配置也不算报错, 空告警。
+    } else if (!matched) {
+        alert = "no_site_conf";
+        alert_msg = "站点未在配置中";
+    } else if (health && !health->health_msg.empty()) {
+        alert = "tracker_error";
+        alert_msg = health->health_msg.substr(0, kSiteAlertMsgMax);
+    }
+    fragment["site_alert"] = alert;
+    fragment["site_alert_msg"] = alert_msg;
+    return fragment;
 }
 
 // 模板变量替换(对齐 Python infra/utils_paths.replace_vars): 当前仅支持
@@ -1018,6 +1099,15 @@ double round_n(double value, int digits) {
     return std::round(value * scale) / scale;
 }
 
+// 行对外 hash 表达式(与成员行 `hash` 字段同源): v1 优先, 缺省落 v2。
+// Python 记录主键即 hash; C++ 记录主键 `id`(maindata map key)在 v2-only 等边界
+// 可能与行 hash 不同, 对外投影(members/singles)一律用本表达式, 内部 store 查找仍按 id。
+// 行 hash 对外口径: v1 优先, 缺省落 v2; v1/v2 双空时回落空串(真实 qB 记录不会双空,
+// 边界现状保留——空串仅作测试/异常记录兜底, 不据此做成员索引)。
+const std::string& torrent_row_hash(const contracts::Torrent& torrent) {
+    return torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
+}
+
 grouping::GroupKey record_group_key(const contracts::Torrent& torrent) {
     using grouping::GroupingModule;
     grouping::GroupKey key;
@@ -1047,18 +1137,23 @@ contracts::WebJson build_member_row(
     const contracts::Torrent& torrent,
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::string* occ_key,
-    const std::map<std::string, hr::HrSiteView>* views) {
+    const std::map<std::string, hr::HrSiteView>* views,
+    const TrackerHealth* health) {
     contracts::WebJson item;
-    const std::string hash =
-        torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
+    const std::string hash = torrent_row_hash(torrent);
 
     const auto matched = match_tracker_conf(confs, torrent.tracker);
     std::string site = tracker_site_label(confs, torrent.tracker);
     std::string alert;
     std::string alert_msg;
+    // 优先级对齐 Python _site_alert: no_site_conf > tracker_error。配置缺失时
+    // 连报错文本都不可信, 故优先; tracker_error 文案截断 kSiteAlertMsgMax。
     if (!matched && !is_virtual_tracker_url(torrent.tracker)) {
         alert = "no_site_conf";
         alert_msg = "站点未在配置中";
+    } else if (health && !health->health_msg.empty()) {
+        alert = "tracker_error";
+        alert_msg = health->health_msg.substr(0, kSiteAlertMsgMax);
     }
 
     item["hash"] = hash;
@@ -1066,7 +1161,7 @@ contracts::WebJson build_member_row(
     item["site"] = site;
     item["state"] = torrent.state;
     item["kind"] = derive_kind(torrent);
-    item["error_reason"] = derive_error_reason(torrent);
+    item["error_reason"] = derive_error_reason(torrent, health);
     item["site_alert"] = alert;
     item["site_alert_msg"] = alert_msg;
     item["site_provisional"] = false;
@@ -1118,8 +1213,9 @@ contracts::WebJson build_seed_row(
     const contracts::Torrent& torrent,
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::string* occ_key,
-    const std::map<std::string, hr::HrSiteView>* views) {
-    contracts::WebJson item = build_member_row(torrent, confs, occ_key, views);
+    const std::map<std::string, hr::HrSiteView>* views,
+    const TrackerHealth* health) {
+    contracts::WebJson item = build_member_row(torrent, confs, occ_key, views, health);
     item["total_size"] = torrent.total_size;
     item["max_ratio"] = torrent.max_ratio;
     item["max_seeding_time"] = torrent.max_seeding_time;
@@ -1160,11 +1256,19 @@ contracts::WebJson build_group_row(
     const grouping::GroupKey& key,
     const std::vector<const contracts::Torrent*>& recs,
     const std::vector<contracts::TrackerConfigView>& confs,
-    const std::map<std::string, hr::HrSiteView>* views) {
+    const std::map<std::string, hr::HrSiteView>* views,
+    const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider) {
     std::vector<contracts::WebJson> members_view;
     members_view.reserve(recs.size());
     for (const contracts::Torrent* rec : recs) {
-        members_view.push_back(build_member_row(*rec, confs, nullptr, views));
+        TrackerHealth health;
+        const TrackerHealth* health_ptr = nullptr;
+        if (health_provider) {
+            health = (*health_provider)(*rec);
+            health_ptr = &health;
+        }
+        members_view.push_back(build_member_row(*rec, confs, nullptr, views,
+                                                health_ptr));
     }
     const std::size_t n = members_view.size();
 
@@ -1234,7 +1338,9 @@ contracts::WebJson build_group_row(
     item["cross_group_conflict"] = false;
     item["relocate"] = contracts::WebJson(nullptr);
     contracts::WebJson members = contracts::WebJson::array();
-    for (const contracts::Torrent* rec : recs) members.push_back(rec->id);
+    for (const contracts::Torrent* rec : recs) {
+        members.push_back(torrent_row_hash(*rec));
+    }
     item["members"] = std::move(members);
     return item;
 }
@@ -1242,18 +1348,21 @@ contracts::WebJson build_group_row(
 SnapshotProjection project_snapshot(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs,
-    const std::map<std::string, hr::HrSiteView>* views) {
-    std::map<grouping::GroupKey, std::vector<std::string>> members_by_key;
+    const std::map<std::string, hr::HrSiteView>* views,
+    const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider) {
+    // 内部归组/查找仍按记录主键 id; 对外投影值(members/singles/occ_key)用行 hash。
+    std::map<grouping::GroupKey, std::vector<std::string>> members_by_id;
     for (const contracts::Torrent& torrent : records) {
-        members_by_key[record_group_key(torrent)].push_back(torrent.id);
+        members_by_id[record_group_key(torrent)].push_back(torrent.id);
     }
 
-    std::map<std::string, std::string> occ_key_by_hash;
-    for (const auto& [key, ids] : members_by_key) {
+    // occ_key 内部按 id 寻址(store 查找不变), 组键短指纹挂到成员行上。
+    std::map<std::string, std::string> occ_key_by_id;
+    for (const auto& [key, ids] : members_by_id) {
         if (ids.size() < 2) continue;
         const std::string short_key =
             grouping::GroupingModule::group_short_key(key);
-        for (const std::string& hash : ids) occ_key_by_hash[hash] = short_key;
+        for (const std::string& id : ids) occ_key_by_id[id] = short_key;
     }
 
     SnapshotProjection out;
@@ -1262,25 +1371,37 @@ SnapshotProjection project_snapshot(
     out.torrents = contracts::WebJson::array();
     for (const contracts::Torrent& torrent : records) {
         const std::string* occ =
-            occ_key_by_hash.count(torrent.id) ? &occ_key_by_hash[torrent.id]
-                                             : nullptr;
-        out.torrents.push_back(build_seed_row(torrent, confs, occ, views));
+            occ_key_by_id.count(torrent.id) ? &occ_key_by_id[torrent.id]
+                                           : nullptr;
+        TrackerHealth health;
+        const TrackerHealth* health_ptr = nullptr;
+        if (health_provider) {
+            health = (*health_provider)(torrent);
+            health_ptr = &health;
+        }
+        out.torrents.push_back(
+            build_seed_row(torrent, confs, occ, views, health_ptr));
     }
 
-    for (const auto& [key, ids] : members_by_key) {
-        if (ids.size() == 1) out.singles.push_back(ids.front());
+    // singles = 未归组成员的行 hash 引用数组(前端 memberByHash 索引源 = singles ∪ torrents)。
+    for (const auto& [key, ids] : members_by_id) {
+        if (ids.size() != 1) continue;
+        if (const contracts::TorrentRef ref = records.find(ids.front())) {
+            out.singles.push_back(torrent_row_hash(*ref));
+        }
     }
 
-    for (const auto& [key, ids] : members_by_key) {
+    for (const auto& [key, ids] : members_by_id) {
         if (ids.size() < 2) continue;
         std::vector<const contracts::Torrent*> recs;
-        for (const std::string& hash : ids) {
-            if (const contracts::TorrentRef ref = records.find(hash)) {
+        for (const std::string& id : ids) {
+            if (const contracts::TorrentRef ref = records.find(id)) {
                 recs.push_back(ref.get());
             }
         }
         if (recs.empty()) continue;
-        out.groups.push_back(build_group_row(key, recs, confs, views));
+        out.groups.push_back(
+            build_group_row(key, recs, confs, views, health_provider));
     }
     return out;
 }
@@ -1725,6 +1846,10 @@ void restore_restart_sections(
 
 }  // namespace
 
+bool should_observe_tracker_health(const contracts::Torrent& torrent) {
+    return should_observe_tracker_health_impl(torrent);
+}
+
 contracts::WebJson torrent_to_web_json(
     const contracts::Torrent& torrent,
     const std::vector<contracts::TrackerConfigView>* confs,
@@ -1733,6 +1858,18 @@ contracts::WebJson torrent_to_web_json(
     // occ_key 落 null; 行结构与快照 seed 行一致。
     static const std::vector<contracts::TrackerConfigView> empty_confs;
     return build_seed_row(torrent, confs ? *confs : empty_confs, nullptr, views);
+}
+
+std::string tracker_error_msg_from_entries(
+    const std::vector<contracts::TrackerEntry>& entries) {
+    return derive_tracker_error_msg(entries);
+}
+
+contracts::WebJson project_tracker_health_fragment(
+    const contracts::Torrent& torrent,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const TrackerHealth* health) {
+    return build_tracker_health_fragment(torrent, confs, health);
 }
 
 HrMemberVerdict evaluate_member_hr(
@@ -1788,7 +1925,17 @@ HrMemberVerdict evaluate_member_hr(
 contracts::WebJson project_web_rows(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs) {
-    const SnapshotProjection projection = project_snapshot(records, confs);
+    return project_web_rows(records, confs, nullptr);
+}
+
+contracts::WebJson project_web_rows(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::function<TrackerHealth(const contracts::Torrent& torrent)>&
+        health_provider) {
+    const SnapshotProjection projection =
+        project_snapshot(records, confs, nullptr,
+                         health_provider ? &health_provider : nullptr);
     contracts::WebJson out;
     out["groups"] = projection.groups;
     out["singles"] = projection.singles;
@@ -2912,6 +3059,33 @@ int run_app(int argc, char** argv) {
             shows_files->store(hash, result);
             return result;
         };
+        // Tracker 健康惰性缓存(B1): 投影按状态门控只对活跃/error 桶逐 hash 拉取
+        // /trackers, 派生首条错误状态条目原文, 同时供 error_reason 原文分支与
+        // site_alert tracker_error 分支; 同 hash 单飞合并, 断连/异常落负缓存 30s 重试。
+        // 两层缓存边界: qb_client.trackers_cache_ 为进程内按 id 的无 TTL 缓存, 仅在
+        // 种子删除/清理、tracker 增删、文件/重定位写操作后按 id 失效、重启清空; 本层在其上
+        // 再加 TTL/负缓存/单飞, 不在请求路径外扩 qb 侧失效策略。
+        auto tracker_health = std::make_shared<TrackerHealthCache>();
+        auto resolve_health =
+            [&qb, tracker_health](const contracts::Torrent& t) -> TrackerHealth {
+            if (t.id.empty() || !auto_qb::app::should_observe_tracker_health(t)) return {};
+            const auto outcome =
+                tracker_health->resolve(t.id, [&qb, &t]() -> TrackerHealthCache::Outcome {
+                    std::vector<contracts::TrackerEntry> entries;
+                    try {
+                        entries = qb.torrents_trackers(t.id);
+                    } catch (...) {
+                        return TrackerHealthCache::Outcome{{}, true};
+                    }
+                    const std::string msg = derive_tracker_error_msg(entries);
+                    TrackerHealth health;
+                    health.error_msg = msg;
+                    health.health_msg = msg;
+                    return TrackerHealthCache::Outcome{health, false};
+                });
+            return outcome.health;
+        };
+        web_deps.tracker_health = resolve_health;
         web_deps.speed_mode = std::move(speed_mode);
         web_deps.server_state = make_qb_server_state_reader(qb);
         web_deps.traffic_view = traffic_view_json;
@@ -2945,6 +3119,16 @@ int run_app(int argc, char** argv) {
                 contracts::WebJson fragment;
                 project_hr_fields(fragment, verdict);
                 return fragment;
+            };
+
+        // /api/search typed 行 tracker 健康片段(B1): 复用同一惰性缓存解析器, 派生
+        // error_reason 原文与 site_alert tracker_error / no_site_conf 三元组。
+        web_options.health_fragment_projection =
+            [config = loaded.config, resolve_health](
+                const contracts::Torrent& torrent) -> contracts::WebJson {
+                const TrackerHealth health = resolve_health(torrent);
+                return build_tracker_health_fragment(
+                    torrent, config->trackers, &health);
             };
 
         web_options.traffic_history_handler =

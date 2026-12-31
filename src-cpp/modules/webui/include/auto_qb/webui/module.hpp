@@ -82,6 +82,13 @@ struct WebRuntimeOptions {
     // DOM-only 读模型)。片段只回写 hr_* 键, 其余成员段由 webui 自身构造。
     std::function<contracts::WebJson(const contracts::Torrent&)> hr_fragment_projection;
 
+    // Tracker 健康行投影 seam(B1): 应用层注入, 对单条 typed 记录返回
+    // error_reason / site_alert / site_alert_msg 片段(含 tracker_error 分支), 复用
+    // app 层同一套 tracker 健康解析口径; webui 不复制第二套判定语义。空 hook = 保留
+    // 本地投影旧的固定回落(测试 / DOM-only 读模型)。片段整体回写这三个键。
+    std::function<contracts::WebJson(const contracts::Torrent&)>
+        health_fragment_projection;
+
     // Diagnostics and read-only configuration endpoints.  Production may
     // inject file/error sources; tests inject deterministic fixtures.
     std::string log_file_path;

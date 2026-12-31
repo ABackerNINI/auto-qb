@@ -2682,6 +2682,15 @@ contracts::HttpResponse WebuiModule::handle_search(
                     }
                 }
             }
+            if (options_.health_fragment_projection) {
+                const contracts::WebJson health_fragment =
+                    options_.health_fragment_projection(torrent);
+                if (health_fragment.is_object()) {
+                    for (const auto& [key, value] : health_fragment.items()) {
+                        item.row[key] = value;
+                    }
+                }
+            }
             item.row["by"] = by;
             // Matching above deliberately uses the raw tracker/URL values.
             // Credential-bearing URLs are masked only in HTTP output.

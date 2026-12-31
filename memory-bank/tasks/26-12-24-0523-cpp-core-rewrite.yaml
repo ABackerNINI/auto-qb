@@ -663,5 +663,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity leftovers Phase A: parity --strict 48 条归零(creation_date 哨兵对齐 0、/api/stats 聚合块改 ?detail=1 opt-in、state_delta 夹具 {prev_rid} 对称)、allowlist 清空、webui_parity_strict 进 CTest 默认面与 ci.yml cpp-skeleton、冻结夹具重捕、新增 CMake/CI 接线守阵'
+- time: 2026-12-31 19:49
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase B 批1(B1+B2): tracker 健康消息读侧接通(error_reason ERROR 原文/site_alert tracker_error/缓存+门控+单飞+/api/search 片段)与组/单例 members 改行 hash; 真实 file_map GroupKey 与 site_provisional 代际标志记边界待后续'
 hold: ''
-checksum: 74a4feecf80dab3747801b721413ac75cd2bd453aae84bb401ddfd5a3f683cec
+checksum: bf496bdaee1b19ad1ae6f34466b076650a337105f18369c3716b7d0aab1efe15

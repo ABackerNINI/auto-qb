@@ -100,6 +100,7 @@ using auto_qb::app::transfer_progress_json;
 using auto_qb::app::transfer_state_body;
 using auto_qb::app::WebCommandProcessor;
 using auto_qb::app::create_app_web_read_model;
+using auto_qb::app::TrackerHealth;
 using auto_qb::contracts::ConfigView;
 using auto_qb::contracts::HttpResponse;
 using auto_qb::contracts::WebConfigView;
@@ -107,6 +108,7 @@ using auto_qb::contracts::HttpRequest;
 using auto_qb::contracts::SyncResult;
 using auto_qb::contracts::Torrent;
 using auto_qb::contracts::TrackerConfigView;
+using auto_qb::contracts::TrackerEntry;
 using auto_qb::contracts::WebJson;
 using auto_qb::contracts::WebReadModelPort;
 using auto_qb::contracts::NotifyConfigView;
@@ -4268,6 +4270,144 @@ void test_web_row_derivation_table() {
     CHECK_EQ(rrow.at("availability").get<double>(), 2.35);
 }
 
+// B1 tracker 健康读侧: 条目错误 msg 派生(状态集/虚拟跳过/strip)与健康片段
+// (error_reason 原文、tracker_error 告警、回落口径、no_site_conf 优先、200 截断)。
+void test_tracker_health_projection() {
+    auto entry = [](const char* url, int status, const char* msg) {
+        TrackerEntry e;
+        e.url = url;
+        e.status = status;
+        e.msg = msg;
+        return e;
+    };
+
+    // 非错误状态(1=working)不取。
+    CHECK_EQ(auto_qb::app::tracker_error_msg_from_entries(
+                 {entry("https://a.example/announce", 1, "working")}),
+             "");
+    // 虚拟条目(DHT)跳过, 取后续真实 unreachable 条目并 strip。
+    CHECK_EQ(auto_qb::app::tracker_error_msg_from_entries(
+                 {entry("[DHT] swarm", 5, "virtual err"),
+                  entry("https://a.example/announce", 6, "  unreachable host  ")}),
+             "unreachable host");
+    // 空 msg 条目跳过, 取首条非空错误 msg。
+    CHECK_EQ(auto_qb::app::tracker_error_msg_from_entries(
+                 {entry("https://a.example/announce", 4, "   "),
+                  entry("https://a.example/announce", 5, "not registered")}),
+             "not registered");
+    // 无条目/无错误状态 -> 空串回落。
+    CHECK_EQ(auto_qb::app::tracker_error_msg_from_entries({}), "");
+    // status 0(未上报)跳过; status 4 非空 msg 原样返回。
+    CHECK_EQ(auto_qb::app::tracker_error_msg_from_entries(
+                 {entry("https://a.example/announce", 0, "status zero msg")}),
+             "");
+    CHECK_EQ(auto_qb::app::tracker_error_msg_from_entries(
+                 {entry("https://a.example/announce", 4, "not working")}),
+             "not working");
+
+    Torrent err;
+    err.id = "err";
+    err.hash_v1 = "err";
+    err.name = "err";
+    err.state = "error";
+    err.tracker = "https://tracker-a.example/announce";
+
+    TrackerConfigView conf;
+    conf.name = "A";
+    conf.domains = {"tracker-a.example"};
+    const std::vector<TrackerConfigView> confs{conf};
+
+    TrackerHealth health;
+    health.error_msg = "torrent not registered with this tracker";
+    health.health_msg = health.error_msg;
+
+    const WebJson frag =
+        auto_qb::app::project_tracker_health_fragment(err, confs, &health);
+    CHECK_EQ(frag.at("error_reason").get<std::string>(),
+             "torrent not registered with this tracker");
+    // 已匹配站点配置: 不置 no_site_conf, 走 tracker_error 分支。
+    CHECK_EQ(frag.at("site_alert").get<std::string>(), "tracker_error");
+    CHECK_EQ(frag.at("site_alert_msg").get<std::string>(),
+             "torrent not registered with this tracker");
+
+    // 无健康文本: ERROR 态回落固定「错误」; 无 tracker_error 告警。
+    const WebJson fallback =
+        auto_qb::app::project_tracker_health_fragment(err, confs, nullptr);
+    CHECK_EQ(fallback.at("error_reason").get<std::string>(), "错误");
+    CHECK(fallback.at("site_alert").get<std::string>().empty());
+
+    // missingFiles: 文案「文件丢失」, 不吃 health。片段层口径对齐 Python _site_alert:
+    // 匹配站点 + health 非空仍可带 tracker_error(观测门控本就不会为 missingFiles 取数)。
+    Torrent missing = err.clone();
+    missing.state = "missingFiles";
+    const WebJson mf =
+        auto_qb::app::project_tracker_health_fragment(missing, confs, &health);
+    CHECK_EQ(mf.at("error_reason").get<std::string>(), "文件丢失");
+    CHECK_EQ(mf.at("site_alert").get<std::string>(), "tracker_error");
+
+    // 离开 error 态: error_reason 空串; 匹配站点 + health 非空仍带 tracker_error
+    // (Python _site_alert 的 tracker_error 分支不按状态过滤)。
+    Torrent up = err.clone();
+    up.state = "uploading";
+    const WebJson upf =
+        auto_qb::app::project_tracker_health_fragment(up, confs, &health);
+    CHECK_EQ(upf.at("error_reason").get<std::string>(), "");
+    CHECK_EQ(upf.at("site_alert").get<std::string>(), "tracker_error");
+    CHECK_EQ(upf.at("site_alert_msg").get<std::string>(),
+             "torrent not registered with this tracker");
+
+    // 虚拟 tracker(DHT/PeX/LSD): 空告警, 不吃 health。
+    for (const char* vurl : {"[DHT] swarm", "[PeX] peer", "[LSD] local"}) {
+        Torrent virt = err.clone();
+        virt.tracker = vurl;
+        const WebJson vf =
+            auto_qb::app::project_tracker_health_fragment(virt, confs, &health);
+        CHECK(vf.at("site_alert").get<std::string>().empty());
+        CHECK(vf.at("site_alert_msg").get<std::string>().empty());
+    }
+
+    // 未匹配真实 tracker: no_site_conf 优先于 tracker_error。
+    Torrent plain = err.clone();
+    plain.tracker = "udp://plain.example/announce";
+    const WebJson noconf =
+        auto_qb::app::project_tracker_health_fragment(plain, confs, &health);
+    CHECK_EQ(noconf.at("site_alert").get<std::string>(), "no_site_conf");
+    CHECK_EQ(noconf.at("site_alert_msg").get<std::string>(), "站点未在配置中");
+
+    // 长文案截断 200 字符: 199/200 原样, 201 截到 200。
+    for (const std::size_t n : {199U, 200U, 201U}) {
+        TrackerHealth h;
+        h.health_msg = std::string(n, 'x');
+        h.error_msg = h.health_msg;
+        const WebJson f =
+            auto_qb::app::project_tracker_health_fragment(err, confs, &h);
+        CHECK_EQ(f.at("site_alert_msg").get<std::string>().size(),
+                 std::min(n, std::size_t{200}));
+    }
+}
+
+void test_tracker_health_observe_gate() {
+    auto mk = [](const char* state) {
+        Torrent t;
+        t.id = "x";
+        t.state = state;
+        return t;
+    };
+    // error 态(除 missingFiles)与活跃态 seeding/downloading/checking 才取数。
+    CHECK(auto_qb::app::should_observe_tracker_health(mk("error")));
+    CHECK(!auto_qb::app::should_observe_tracker_health(mk("missingFiles")));
+    CHECK(auto_qb::app::should_observe_tracker_health(mk("uploading")));
+    CHECK(auto_qb::app::should_observe_tracker_health(mk("stalledUP")));
+    CHECK(auto_qb::app::should_observe_tracker_health(mk("downloading")));
+    CHECK(auto_qb::app::should_observe_tracker_health(mk("stalledDL")));
+    CHECK(auto_qb::app::should_observe_tracker_health(mk("checkingDL")));
+    // paused / stopped / moving / other 不扫描。
+    CHECK(!auto_qb::app::should_observe_tracker_health(mk("pausedUP")));
+    CHECK(!auto_qb::app::should_observe_tracker_health(mk("stoppedDL")));
+    CHECK(!auto_qb::app::should_observe_tracker_health(mk("moving")));
+    CHECK(!auto_qb::app::should_observe_tracker_health(mk("unknown")));
+}
+
 // Review F3：多成员分组投影——分组聚合字段、members/occ_key、单例进 singles。
 void test_multi_member_group_projection() {
     auto make_member = [](const char* id, const char* hash, int dlspeed, int upspeed,
@@ -4337,13 +4477,14 @@ void test_multi_member_group_projection() {
         members.insert(member.get<std::string>());
     }
     CHECK_EQ(members.size(), 2U);
-    CHECK(members.count("g-a") != 0);
-    CHECK(members.count("g-b") != 0);
+    // members 为行 hash 引用(非记录主键 id): v1 优先, 缺省落 v2。
+    CHECK(members.count("hash-a") != 0);
+    CHECK(members.count("hash-b") != 0);
 
-    // 单例进 singles；两条组记录不进 singles。
+    // 单例进 singles(行 hash); 两条组记录不进 singles。
     const WebJson& singles = rows.at("singles");
     CHECK_EQ(singles.size(), 1U);
-    CHECK_EQ(singles[0].get<std::string>(), "single");
+    CHECK_EQ(singles[0].get<std::string>(), "hash-s");
 
     // 组内两条记录行带非空且相同的 occ_key；单例 occ_key 为 null。
     std::map<std::string, const WebJson*> by_hash;
@@ -4354,6 +4495,48 @@ void test_multi_member_group_projection() {
     CHECK(by_hash.at("hash-b")->at("occ_key").is_string());
     CHECK(by_hash.at("hash-a")->at("occ_key") == by_hash.at("hash-b")->at("occ_key"));
     CHECK(by_hash.at("hash-s")->at("occ_key").is_null());
+}
+
+// B2(d): v2-only 边界——记录主键 id 与行 hash 不同时, members/singles 对外用行 hash
+// (v1 优先, 缺省落 v2), 内部 store 查找仍按 id。
+void test_group_members_use_row_hash_v2_only() {
+    auto make = [](const char* id, const char* v1, const char* v2, const char* name,
+                   const char* dir) {
+        Torrent t;
+        t.id = id;
+        t.hash_v1 = v1;
+        t.hash_v2 = v2;
+        t.name = name;
+        t.save_path = dir;
+        t.content_path = std::string(dir) + "/m.mkv";
+        t.root_path = dir;
+        return t;
+    };
+    Torrent a = make("id-a", "v1-a", "", "Same Movie", "/data/shared");
+    Torrent b = make("id-b", "", "v2-b", "Same Movie", "/data/shared");
+    Torrent solo = make("id-s", "", "v2-s", "Alone", "/data/alone");
+
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    refs.push_back(std::make_shared<const Torrent>(a.clone()));
+    refs.push_back(std::make_shared<const Torrent>(b.clone()));
+    refs.push_back(std::make_shared<const Torrent>(solo.clone()));
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+
+    static const std::vector<auto_qb::contracts::TrackerConfigView> empty_confs;
+    const WebJson rows = auto_qb::app::project_web_rows(snapshot, empty_confs);
+
+    CHECK_EQ(rows.at("groups").size(), 1U);
+    std::set<std::string> members;
+    for (const WebJson& member : rows.at("groups")[0].at("members")) {
+        members.insert(member.get<std::string>());
+    }
+    CHECK_EQ(members.size(), 2U);
+    CHECK(members.count("v1-a") != 0);
+    CHECK(members.count("v2-b") != 0);
+    CHECK(members.count("id-b") == 0);
+
+    CHECK_EQ(rows.at("singles").size(), 1U);
+    CHECK_EQ(rows.at("singles")[0].get<std::string>(), "v2-s");
 }
 
 void test_shows_aggregation() {
@@ -5157,6 +5340,273 @@ void test_shows_files_cache_thread_safe() {
              static_cast<std::size_t>(kThreads * kPerThread));
 }
 
+void test_tracker_health_cache_success_and_pending_ttl() {
+    using clock = std::chrono::steady_clock;
+    clock::time_point t = clock::time_point{};
+    auto_qb::app::TrackerHealthCache cache;
+    cache.now = [&] { return t; };
+
+    int good_calls = 0, bad_calls = 0;
+    auto fetch_good = [&]() -> auto_qb::app::TrackerHealthCache::Outcome {
+        ++good_calls;
+        auto_qb::app::TrackerHealth h;
+        h.error_msg = h.health_msg = "not registered";
+        return {h, false};
+    };
+    auto fetch_bad = [&]() -> auto_qb::app::TrackerHealthCache::Outcome {
+        ++bad_calls;
+        return {{}, true};
+    };
+
+    const auto g1 = cache.resolve("good", fetch_good);
+    CHECK(!g1.pending);
+    CHECK_EQ(g1.health.health_msg, "not registered");
+    CHECK(cache.resolve("bad", fetch_bad).pending);
+
+    // TTL 内: 成功与负缓存都不重复取数。
+    CHECK(!cache.resolve("good", fetch_good).pending);
+    CHECK(cache.resolve("bad", fetch_bad).pending);
+    CHECK_EQ(good_calls, 1);
+    CHECK_EQ(bad_calls, 1);
+
+    // 临近成功 TTL 边界(299s): 成功条目仍命中, 不重拉。
+    t += auto_qb::app::TrackerHealthCache::kSuccessTtl - std::chrono::seconds(1);
+    CHECK(!cache.resolve("good", fetch_good).pending);
+    CHECK_EQ(good_calls, 1);
+
+    // 成功 TTL 过期: 重新拉取成功条目。
+    t += std::chrono::seconds(2);
+    CHECK(!cache.resolve("good", fetch_good).pending);
+    CHECK_EQ(good_calls, 2);
+}
+
+void test_tracker_health_cache_negative_cache_exception_and_capacity() {
+    using clock = std::chrono::steady_clock;
+    clock::time_point t = clock::time_point{};
+    auto_qb::app::TrackerHealthCache cache;
+    cache.now = [&] { return t; };
+
+    // 负缓存 30s 内命中, 过期后清除。
+    cache.store("bad", {}, true);
+    CHECK(cache.lookup("bad").has_value());
+    t += auto_qb::app::TrackerHealthCache::kPendingTtl - std::chrono::seconds(1);
+    CHECK(cache.lookup("bad").has_value());
+    t += std::chrono::seconds(2);
+    CHECK(!cache.lookup("bad").has_value());
+
+    // resolve 取数抛异常: 落负缓存且不外抛; 负缓存窗口内不再调 fetch。
+    int throws = 0;
+    const auto boom = [&]() -> auto_qb::app::TrackerHealthCache::Outcome {
+        ++throws;
+        throw std::runtime_error("qB down");
+    };
+    const auto outcome = cache.resolve("boom", boom);
+    CHECK(outcome.pending);
+    CHECK(outcome.health.health_msg.empty());
+    CHECK_EQ(throws, 1);
+    CHECK(cache.lookup("boom").has_value());
+    cache.resolve("boom", boom);
+    CHECK_EQ(throws, 1);
+
+    // 容量超 4096 淘汰最旧。
+    for (std::size_t i = 0; i < auto_qb::app::TrackerHealthCache::kMaxEntries + 1; ++i) {
+        cache.store("h" + std::to_string(i), {}, false);
+        t += std::chrono::seconds(1);
+    }
+    CHECK_EQ(cache.size(), auto_qb::app::TrackerHealthCache::kMaxEntries);
+    CHECK(!cache.lookup("h0").has_value());
+    CHECK(cache.lookup("h" + std::to_string(
+        auto_qb::app::TrackerHealthCache::kMaxEntries)).has_value());
+}
+
+void test_tracker_health_cache_single_flight() {
+    auto_qb::app::TrackerHealthCache cache;
+    constexpr int kThreads = 8;
+    std::atomic<int> calls{0};
+    std::atomic<bool> release{false};
+    auto fetch = [&]() -> auto_qb::app::TrackerHealthCache::Outcome {
+        ++calls;
+        while (!release.load()) std::this_thread::yield();
+        auto_qb::app::TrackerHealth h;
+        h.health_msg = "x";
+        return {h, false};
+    };
+
+    std::vector<std::thread> threads;
+    std::atomic<int> resolved{0};
+    for (int i = 0; i < kThreads; ++i) {
+        threads.emplace_back([&] {
+            const auto outcome = cache.resolve("same", fetch);
+            if (!outcome.pending) ++resolved;
+        });
+    }
+
+    // 等首个取数在飞, 确认其余等待者未触发第二次 qB 调用。
+    while (calls.load() < 1) std::this_thread::yield();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    CHECK_EQ(calls.load(), 1);
+    release.store(true);
+    for (auto& thread : threads) thread.join();
+    CHECK_EQ(resolved.load(), kThreads);
+    CHECK_EQ(calls.load(), 1);
+}
+
+// [major] 单飞异常并发: 8 线程同一 hash 抛异常 fetch, 全部落 pending、只取数一次、
+// 无异常外抛, 负缓存已落, 后续串行调用不再 fetch。
+void test_tracker_health_cache_single_flight_exception_concurrent() {
+    auto_qb::app::TrackerHealthCache cache;
+    constexpr int kThreads = 8;
+    std::atomic<int> throws{0};
+    std::atomic<bool> release{false};
+    auto fetch = [&]() -> auto_qb::app::TrackerHealthCache::Outcome {
+        ++throws;
+        while (!release.load()) std::this_thread::yield();
+        throw std::runtime_error("qB down");
+    };
+
+    std::vector<std::thread> threads;
+    std::atomic<int> pending{0};
+    std::atomic<int> healthy{0};
+    for (int i = 0; i < kThreads; ++i) {
+        threads.emplace_back([&] {
+            const auto outcome = cache.resolve("same", fetch);
+            if (outcome.pending) ++pending;
+            else ++healthy;
+        });
+    }
+
+    while (throws.load() < 1) std::this_thread::yield();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    CHECK_EQ(throws.load(), 1);
+    release.store(true);
+    for (auto& thread : threads) thread.join();
+
+    CHECK_EQ(pending.load(), kThreads);
+    CHECK_EQ(healthy.load(), 0);
+    CHECK_EQ(throws.load(), 1);
+
+    // 负缓存已落: 后续串行调用不再触发 fetch。
+    const auto again =
+        cache.resolve("same", [&]() -> auto_qb::app::TrackerHealthCache::Outcome {
+            ++throws;
+            return {{}, false};
+        });
+    CHECK(again.pending);
+    CHECK_EQ(throws.load(), 1);
+}
+
+// TTL 精确边界: 实现按 >= TTL 淘汰, 299s/29s 命中, 恰 300s/30s 淘汰。
+void test_tracker_health_cache_ttl_boundaries() {
+    using clock = std::chrono::steady_clock;
+    clock::time_point t = clock::time_point{};
+    auto_qb::app::TrackerHealthCache cache;
+    cache.now = [&] { return t; };
+
+    auto_qb::app::TrackerHealth healthy;
+    healthy.health_msg = "x";
+    cache.store("good", healthy, false);
+    t += auto_qb::app::TrackerHealthCache::kSuccessTtl - std::chrono::seconds(1);
+    CHECK(cache.lookup("good").has_value());
+    t += std::chrono::seconds(1);  // 恰 300s
+    CHECK(!cache.lookup("good").has_value());
+
+    cache.store("bad", {}, true);
+    t += auto_qb::app::TrackerHealthCache::kPendingTtl - std::chrono::seconds(1);
+    CHECK(cache.lookup("bad").has_value());
+    t += std::chrono::seconds(1);  // 恰 30s
+    CHECK(!cache.lookup("bad").has_value());
+}
+
+// [major] provider 主通路接线: project_snapshot 经注入 provider 出文本; 门控谓词
+// 组合——桶内(error/seeding/downloading/checking)各取一次, 桶外(paused/missingFiles/
+// moving/unknown)零取数。
+void test_tracker_health_provider_gate_wiring() {
+    auto mk = [](const char* id, const char* state) {
+        Torrent t;
+        t.id = id;
+        t.hash_v1 = id;
+        t.name = id;
+        t.state = state;
+        t.tracker = "https://tracker-a.example/announce";
+        return t;
+    };
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    refs.push_back(std::make_shared<const Torrent>(
+        mk("e-err", "error").clone()));
+    refs.push_back(std::make_shared<const Torrent>(
+        mk("e-up", "uploading").clone()));
+    refs.push_back(std::make_shared<const Torrent>(
+        mk("e-dl", "downloading").clone()));
+    refs.push_back(std::make_shared<const Torrent>(
+        mk("e-chk", "checkingDL").clone()));
+    refs.push_back(std::make_shared<const Torrent>(
+        mk("e-pause", "pausedUP").clone()));
+    refs.push_back(std::make_shared<const Torrent>(
+        mk("e-miss", "missingFiles").clone()));
+    refs.push_back(std::make_shared<const Torrent>(
+        mk("e-move", "moving").clone()));
+    refs.push_back(std::make_shared<const Torrent>(
+        mk("e-unk", "unknown").clone()));
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+
+    TrackerConfigView conf;
+    conf.name = "A";
+    conf.domains = {"tracker-a.example"};
+    const std::vector<TrackerConfigView> confs{conf};
+
+    std::atomic<int> calls{0};
+    auto provider = [&](const Torrent& t) -> TrackerHealth {
+        if (!auto_qb::app::should_observe_tracker_health(t)) return TrackerHealth{};
+        ++calls;
+        TrackerHealth h;
+        h.error_msg = "provider-err";
+        h.health_msg = "provider-err";
+        return h;
+    };
+    const WebJson rows = auto_qb::app::project_web_rows(snapshot, confs, provider);
+
+    CHECK_EQ(calls.load(), 4);
+
+    std::map<std::string, const WebJson*> by_hash;
+    for (const WebJson& row : rows.at("torrents")) {
+        by_hash[row.at("hash").get<std::string>()] = &row;
+    }
+    // error 行: error_reason 与 tracker_error 告警落到 provider 返回文本。
+    CHECK_EQ(by_hash.at("e-err")->at("error_reason").get<std::string>(),
+             "provider-err");
+    CHECK_EQ(by_hash.at("e-err")->at("site_alert").get<std::string>(),
+             "tracker_error");
+    CHECK_EQ(by_hash.at("e-err")->at("site_alert_msg").get<std::string>(),
+             "provider-err");
+    // 非 error 桶内: error_reason 空, 匹配站点 + health 非空仍带 tracker_error。
+    CHECK_EQ(by_hash.at("e-up")->at("error_reason").get<std::string>(), "");
+    CHECK_EQ(by_hash.at("e-up")->at("site_alert").get<std::string>(),
+             "tracker_error");
+    // 桶外: 无告警, 未取数。
+    CHECK(by_hash.at("e-pause")->at("site_alert").get<std::string>().empty());
+    CHECK(by_hash.at("e-miss")->at("site_alert").get<std::string>().empty());
+    CHECK(by_hash.at("e-move")->at("site_alert").get<std::string>().empty());
+    CHECK(by_hash.at("e-unk")->at("site_alert").get<std::string>().empty());
+}
+
+// v1/v2 双空 hash: 现状回落空串(边界兜底, 真实 qB 记录不会双空)。
+void test_torrent_row_hash_both_empty_fallback() {
+    Torrent t;
+    t.id = "x";
+    t.hash_v1 = "";
+    t.hash_v2 = "";
+    t.name = "x";
+    t.save_path = "/d";
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    refs.push_back(std::make_shared<const Torrent>(t.clone()));
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+
+    static const std::vector<TrackerConfigView> empty_confs;
+    const WebJson rows = auto_qb::app::project_web_rows(snapshot, empty_confs);
+    CHECK_EQ(rows.at("singles").size(), 1U);
+    CHECK_EQ(rows.at("singles")[0].get<std::string>(), "");
+}
+
 // ---- issue cpp-hr-site-check-display-unwired: HR 模板展开 / 站点回退 / 21 字段一致性 ----
 
 const std::array<const char*, 21>& hr_field_keys() {
@@ -5634,6 +6084,51 @@ void test_search_hr_fragment_non_object_skipped() {
     web.stop();
 }
 
+// /api/search 行经 health_fragment_projection 合并 error_reason/site_alert 三元组,
+// 与 /api/state 成员行同一 seam, webui 不复制第二套判定语义。
+void test_search_health_fragment_merged() {
+    TorrentStore store;
+    SyncResult full;
+    full.full_update = true;
+    auto frag = make_hr_torrent("hfr", "https://tracker-a.example/announce",
+                                1000, 900, 0.5, 0);
+    full.torrents[frag.id] = frag.clone();
+    store.apply_sync(full);
+
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.store_snapshot = [&store] { return store.snapshot(); };
+    auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+
+    WebRuntimeOptions options;
+    options.health_fragment_projection = [](const Torrent&) -> WebJson {
+        WebJson fragment = WebJson::object();
+        fragment["error_reason"] = "h-err";
+        fragment["site_alert"] = "tracker_error";
+        fragment["site_alert_msg"] = "h-msg";
+        return fragment;
+    };
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    web.set_config_view(config);
+    CHECK(web.start(false).ok);
+
+    const WebJson search = get_json_via_http(web, "/api/search?q=hfr");
+    CHECK_EQ(search["results"].size(), 1U);
+    const WebJson& row = search["results"][0];
+    CHECK_EQ(row.at("error_reason").get<std::string>(), "h-err");
+    CHECK_EQ(row.at("site_alert").get<std::string>(), "tracker_error");
+    CHECK_EQ(row.at("site_alert_msg").get<std::string>(), "h-msg");
+    web.stop();
+}
+
 }  // namespace
 
 int main() {
@@ -5662,7 +6157,10 @@ int main() {
     test_composition_root_qb_adapters();
     test_global_speed_limits_endpoint_mapping();
     test_web_row_derivation_table();
+    test_tracker_health_projection();
+    test_tracker_health_observe_gate();
     test_multi_member_group_projection();
+    test_group_members_use_row_hash_v2_only();
     test_shows_aggregation();
     test_hr_config_parsing();
     test_member_hr_local_verdicts();
@@ -5672,6 +6170,13 @@ int main() {
     test_shows_files_cache_empty_list_is_pending_not_success();
     test_shows_files_cache_capacity_evicts_oldest();
     test_shows_files_cache_thread_safe();
+    test_tracker_health_cache_success_and_pending_ttl();
+    test_tracker_health_cache_negative_cache_exception_and_capacity();
+    test_tracker_health_cache_single_flight();
+    test_tracker_health_cache_single_flight_exception_concurrent();
+    test_tracker_health_cache_ttl_boundaries();
+    test_tracker_health_provider_gate_wiring();
+    test_torrent_row_hash_both_empty_fallback();
     test_hr_template_substitution();
     test_hr_site_fallback_local();
     test_hr_site_satisfied_override();
@@ -5681,5 +6186,6 @@ int main() {
     test_search_hr_empty_hook_legacy_default();
     test_hr_site_views_hook_end_to_end();
     test_search_hr_fragment_non_object_skipped();
+    test_search_health_fragment_merged();
     return auto_qb::test::finish("app-web");
 }

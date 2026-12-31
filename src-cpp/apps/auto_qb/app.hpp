@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -113,6 +114,14 @@ struct ShowsFilesResult {
     std::vector<std::string> files;
 };
 
+// Tracker 健康派生结果(对齐 Python record 的 tracker_error_msg /
+// tracker_health_msg)。B1 最小读侧路径: 两者同取自当前 tracker 条目首条错误
+// msg; 去抖疑似/已亮 TTL 状态机与周期预取泵未在本片接入(见交付边界说明)。
+struct TrackerHealth {
+    std::string error_msg;   // error_reason 原文(ERROR 态回退前)
+    std::string health_msg;  // site_alert tracker_error 原文
+};
+
 // 追剧文件清单兜底缓存(run_app provider 内部使用; 单测可直接实例化并注入时钟)。
 // 成功条目与 pending 条目(未覆盖/空清单/拉取失败)都有明确 TTL, 过期后按需重拉,
 // 不再进程内永久驻留; 负缓存窗口内抑制对同一 hash 的重复串行 HTTP 拉取。
@@ -186,6 +195,137 @@ private:
     }
 };
 
+// Tracker 健康惰性缓存(B1 tracker 健康读侧): 读模型投影按需逐 hash 拉取 /trackers
+// 并派生首条错误 msg; 成功/负缓存分档 TTL, 容量上限, 可注入时钟(单测)。与
+// ShowsFilesCache 同口径。负缓存(拉取失败/空清单)窗口内抑制重复 HTTP 拉取, 窗口外重试。
+//
+// 线程安全与并发: 所有公共方法内部加锁; 同一 hash 的在飞请求经单飞合并(in-flight
+// flight), 并发首屏等待者复用首个取数结果, 不对同一 hash 重复打 qB。
+//
+// 边界(未在本片接入): 周期预取泵/去抖状态机未挂主循环; 取数仍发生在请求线程, 仅以
+// 状态门控(只扫描活跃/error 桶) + TTL/负缓存 + 单飞压低请求量。成功条目沿用
+// ERROR_REASON_TTL(300s), 健康态恢复后的亮灯清除可能滞后到 TTL 到期, 待状态机落地后对齐。
+struct TrackerHealthCache {
+    struct Entry {
+        bool pending = true;
+        TrackerHealth health;
+        std::chrono::steady_clock::time_point saved_at{};
+    };
+    // 单飞在飞条目: 取数完成前后来者挂条件变量等待, 复用同一结果。
+    struct Flight {
+        std::mutex mtx;
+        std::condition_variable cv;
+        bool ready = false;
+        TrackerHealth result;
+        bool pending = false;
+    };
+
+    struct Outcome {
+        TrackerHealth health;
+        bool pending = true;
+    };
+
+    static constexpr std::size_t kMaxEntries = 4096;
+    // 成功 TTL 对齐 Python ERROR_REASON_TTL(300s); 负缓存 30s 后重试。
+    static constexpr auto kSuccessTtl = std::chrono::seconds(300);
+    static constexpr auto kPendingTtl = std::chrono::seconds(30);
+
+    mutable std::mutex mtx;
+    std::map<std::string, Entry> entries;
+    std::map<std::string, std::shared_ptr<Flight>> inflight;
+    // 可注入时钟: 单测推进假时钟断言过期重拉/重试; 生产默认 steady_clock::now()。
+    std::function<std::chrono::steady_clock::time_point()> now =
+        [] { return std::chrono::steady_clock::now(); };
+
+    std::optional<TrackerHealth> lookup(const std::string& hash) {
+        std::lock_guard<std::mutex> lock(mtx);
+        const auto hit = lookup_locked(hash);
+        return hit ? std::optional<TrackerHealth>(hit->health) : std::nullopt;
+    }
+
+    void store(const std::string& hash, TrackerHealth health, bool pending) {
+        std::lock_guard<std::mutex> lock(mtx);
+        store_locked(hash, std::move(health), pending);
+    }
+
+    // 单飞取数: 缓存命中直接返回; 在飞则等待复用; 否则注册 flight 后调 fetch()。
+    // fetch 抛异常时落负缓存(pending), 异常不向外抛。
+    Outcome resolve(const std::string& hash, const std::function<Outcome()>& fetch) {
+        std::unique_lock<std::mutex> lock(mtx);
+        if (auto hit = lookup_locked(hash)) return Outcome{hit->health, hit->pending};
+        auto it = inflight.find(hash);
+        if (it != inflight.end()) {
+            auto flight = it->second;
+            lock.unlock();
+            std::unique_lock<std::mutex> flight_lock(flight->mtx);
+            flight->cv.wait(flight_lock, [&] { return flight->ready; });
+            return Outcome{flight->result, flight->pending};
+        }
+        auto flight = std::make_shared<Flight>();
+        inflight[hash] = flight;
+        lock.unlock();
+
+        Outcome outcome;
+        try {
+            outcome = fetch();
+        } catch (...) {
+            outcome = Outcome{{}, true};
+        }
+
+        std::lock_guard<std::mutex> finish_lock(mtx);
+        store_locked(hash, outcome.health, outcome.pending);
+        auto fi = inflight.find(hash);
+        if (fi != inflight.end()) {
+            {
+                std::lock_guard<std::mutex> flight_lock(fi->second->mtx);
+                fi->second->result = outcome.health;
+                fi->second->pending = outcome.pending;
+                fi->second->ready = true;
+            }
+            fi->second->cv.notify_all();
+            inflight.erase(fi);
+        }
+        return outcome;
+    }
+
+    std::size_t size() const {
+        std::lock_guard<std::mutex> lock(mtx);
+        return entries.size();
+    }
+
+private:
+    std::optional<Entry> lookup_locked(const std::string& hash) {
+        const auto it = entries.find(hash);
+        if (it == entries.end()) return std::nullopt;
+        const auto ttl = it->second.pending ? kPendingTtl : kSuccessTtl;
+        if (now() - it->second.saved_at >= ttl) {
+            entries.erase(it);
+            return std::nullopt;
+        }
+        return it->second;
+    }
+
+    void store_locked(const std::string& hash, TrackerHealth health, bool pending) {
+        Entry& entry = entries[hash];
+        entry.pending = pending;
+        entry.health = std::move(health);
+        entry.saved_at = now();
+        evict_oldest_locked();
+    }
+
+    void evict_oldest_locked() {
+        if (entries.size() <= kMaxEntries) return;
+        auto oldest = entries.end();
+        for (auto it = entries.begin(); it != entries.end(); ++it) {
+            if (oldest == entries.end() ||
+                it->second.saved_at < oldest->second.saved_at) {
+                oldest = it;
+            }
+        }
+        entries.erase(oldest);
+    }
+};
+
 struct AppWebReadModelDeps {
     std::function<std::size_t()> torrent_count;
     std::function<std::int64_t()> search_revision;
@@ -222,6 +362,13 @@ struct AppWebReadModelDeps {
     // then fall back to the local judgement with no site evidence.
     std::function<std::shared_ptr<const std::map<std::string, hr::HrSiteView>>()>
         hr_site_views;
+    // Optional per-torrent tracker health provider (B1 tracker 健康读侧接通):
+    // 对单条记录返回首条非空错误状态 tracker 条目原文, 供 error_reason 原文分支与
+    // site_alert 的 tracker_error 分支消费。Left empty for tests / DOM-only
+    // deps: rows then fall back to the fixed "错误" reason and no tracker_error
+    // alert, matching the pre-B1 behavior.
+    std::function<TrackerHealth(const contracts::Torrent& torrent)>
+        tracker_health;
 };
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
@@ -247,6 +394,23 @@ contracts::WebJson torrent_to_web_json(
     const contracts::Torrent& torrent,
     const std::vector<contracts::TrackerConfigView>* confs = nullptr,
     const std::map<std::string, hr::HrSiteView>* views = nullptr);
+
+// 从 tracker 条目列表派生首条非空错误状态 msg(对齐 Python _fetch_tracker_error):
+// 虚拟条目跳过, 错误状态集(4/5/6)且 msg strip 非空即返回; 取不到返回空串。供单测与
+// 读模型投影共用同一口径。
+std::string tracker_error_msg_from_entries(
+    const std::vector<contracts::TrackerEntry>& entries);
+
+// 单条记录的 tracker 健康行片段(B1): 与成员行同一口径派生 error_reason 与
+// site_alert/site_alert_msg 三元组; webui 模块经 health_fragment_projection 回写。
+contracts::WebJson project_tracker_health_fragment(
+    const contracts::Torrent& torrent,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const TrackerHealth* health);
+
+// Tracker 健康扫描桶门控(B1): error 态(除 missingFiles) + seeding/downloading/checking;
+// 其余状态不触发 /trackers 拉取。对齐 Python refresh_tracker_health 扫描范围。
+bool should_observe_tracker_health(const contracts::Torrent& torrent);
 
 // 单条记录的 HR 判定结果(对齐 Python record.py 本地口径 + 站点侧 hr_check 判定链)。
 struct HrMemberVerdict {
@@ -346,6 +510,14 @@ inline void project_hr_fields(contracts::WebJson& item, const HrMemberVerdict& v
 contracts::WebJson project_web_rows(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs);
+
+// provider 注入测试缝: 与 /api/state 读模型同一 project_snapshot 路径, 可选 tracker 健康
+// provider; 缺省(nullptr)保持固定回落。
+contracts::WebJson project_web_rows(
+    const contracts::Snapshot& records,
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::function<TrackerHealth(const contracts::Torrent& torrent)>&
+        health_provider);
 
 // 测试/参考实现复用：从存储快照派生追剧视图（与 build_snapshot 同一聚合路径）。
 // 返回 {"list": [剧行], "unrecognized": [hash...]}；files_for_hash 可选，注入后
