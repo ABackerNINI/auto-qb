@@ -613,5 +613,10 @@ events:
   step: ''
   from: ''
   to: '计划外 4 项入池(develop): ① /api/state 缺富化层且 /api/status paused 口径偏差 ② e2e harness 桩起 Python 产品未接 C++ 后端 ③ 缺 Python↔C++ 并排 HTTP 差分夹具 ④ traffic-stream e2e :128/:175 确定性失败; r1 评审 2 检 2/2 修 1 minor(playwright.config 锚点错) nit 留痕; 未修代码'
+- time: 2026-12-31 15:14
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 回写重写计划 §06 slice 5/6 与 R4：e2e 接 C++ 后端验收门闭合（issue 26-12-30-1039），acceptance 门仍被性能/数据缺口/真机项阻塞
 hold: ''
-checksum: 23ed9961946821fee589d45bc99d3b1132960df46ee84eec0d230d7ecceff8b6
+checksum: cd15381875523a799708f85f477051ccf46ce6753e5c7514112f52216e31753d

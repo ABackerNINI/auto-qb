@@ -1,6 +1,6 @@
 // @ts-check
 import { defineConfig, devices } from '@playwright/test';
-import { BOOT_FIRST, HARNESS_CMD, WAIT_STDOUT } from './tests/e2e/harness.mjs';
+import { BACKEND, BOOT_FIRST, HARNESS_CMD, WAIT_STDOUT } from './tests/e2e/harness.mjs';
 
 /**
  * S5 e2e 并行化(计划 26-11-05-0118 §04 S5 / §06 D14): 并行的正确形态是 **shard 多进程**
@@ -30,6 +30,14 @@ const CPU_SENSITIVE_SPECS = ['**/perf.spec.mjs', '**/drawer-content-perf.spec.mj
 const BOOT_FIRST_ISOLATED = BOOT_FIRST === 'on';
 const BOOT_FIRST_ONLY = ['**/boot-first-two-hop.spec.mjs'];
 
+/* C++ 后端隔离(issue 26-12-30-1039): E2E_BACKEND=cpp 时桩是原生二进制 + 成对归组夹具,
+ * 与全套件的 Python 桩形态结构性不兼容 —— 白名单只放 views.spec(@fast 子集)与 C++ 主流程 smoke
+ * 两条, 其余 spec 不进本轮; 默认 python 模式本分支不生效, spec 集逐字不变。cpp-backend.spec.mjs
+ * 只服务 cpp 档, python 模式下由 testIgnore 排除(与 shard/boot-first 排除清单合并)。 */
+const CPP_BACKEND = BACKEND === 'cpp';
+const CPP_SPECS = ['**/cpp-backend.spec.mjs'];
+const CPP_MATCH = ['**/views.spec.mjs', '**/cpp-backend.spec.mjs'];
+
 /**
  * WEB UI 真浏览器冒烟 —— 本仓库"静态守阵之外"的那一层门禁。
  *
@@ -49,9 +57,16 @@ export default defineConfig({
   testDir: './tests/e2e',
 
   /* 仅 shard 会话(tests/e2e/shard-run.mjs 置 E2E_SHARD_TOTAL)排除 CPU 敏感量具 spec —— 见文件头注释;
-   * boot-first 轮(E2E_BOOT_FIRST=on)白名单只剩冷启动两跳 spec(见上方注释)。 */
-  testIgnore: BOOT_FIRST_ISOLATED ? undefined : SHARDED ? CPU_SENSITIVE_SPECS : undefined,
-  testMatch: BOOT_FIRST_ISOLATED ? BOOT_FIRST_ONLY : undefined,
+   * boot-first 轮(E2E_BOOT_FIRST=on)白名单只剩冷启动两跳 spec; cpp 轮(E2E_BACKEND=cpp)白名单只剩
+   * views.spec + C++ smoke 且只跑 @fast(见上方注释)。python 默认模式: testMatch/testIgnore 逐字不变。 */
+  testIgnore: CPP_BACKEND
+    ? undefined
+    : BOOT_FIRST_ISOLATED ? undefined
+      : SHARDED ? [...CPU_SENSITIVE_SPECS, ...CPP_SPECS] : CPP_SPECS,
+  testMatch: CPP_BACKEND ? CPP_MATCH : BOOT_FIRST_ISOLATED ? BOOT_FIRST_ONLY : undefined,
+  /* cpp 档只跑 @fast: 白名单内 views.spec 的非 fast 用例也排除, 直接 E2E_BACKEND=cpp npx playwright
+   * test 同样只落安全子集(不依赖包装器传 --grep)。 */
+  grep: CPP_BACKEND ? /@fast/ : undefined,
 
   /* Windows 上给 webServer 收尾兜底 —— 不兜的话用例全 PASS 但命令永不退出(根因与实测见该文件
    * 顶部注释)。非 Windows 是 no-op, CI 不受影响。 */

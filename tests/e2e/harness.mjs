@@ -2,14 +2,18 @@
  * e2e 桩服务参数的**单点定义** —— playwright.config.mjs(负责起服务)、各 spec(负责断言)
  * 与 tests/e2e/lib/mode.mjs(负责模式门控)都从这里读, 免得端口/种子数/模式在两处各写一份然后悄悄漂移。
  *
- * 桩服务本体是 scripts/ui_harness.py: 真 `auto_qb.webui.create_app` + 真 QbManager + FakeClient
- * + 合成种子(端点/鉴权/静态挂载全是生产代码, 只有数据是人造的)。它是**长驻**进程
- * (uvicorn.run 阻塞), 正好交给 Playwright 的 webServer 托管 —— 不要指望它自己返回。
+ * 后端两档(env `E2E_BACKEND`, 默认 python):
+ *   · python(默认): 桩服务 scripts/ui_harness.py —— 真 `auto_qb.webui.create_app` + 真 QbManager
+ *     + FakeClient + 合成种子(端点/鉴权/静态挂载全是生产代码, 只有数据是人造的);
+ *   · cpp: 桩服务 scripts/cpp_ui_harness.py —— 拉起步编译的原生 `auto-qb` 二进制 + 进程内 FakeQb
+ *     + 确定性成对归组夹具, 前端 static 走生产目录(issue 26-12-30-1039)。
+ * 两档都是**长驻**进程(阻塞在服务循环), 正好交给 Playwright 的 webServer 托管 —— 不要指望它自己返回。
  *
  * 模式矩阵走 env 参数化(计划 26-10-06-0708 §3.2 D1): E2E_CMD_RESULT / E2E_SKIP_PRECHECK /
  * E2E_SKIP_CHECK / E2E_HR_SCENE / E2E_TORRENTS, 参数名与 ui_harness.py 的 CLI(--cmd-result /
  * --skip-precheck / --skip-check-menu / --hr-scene / --torrents)一一对应。默认档 = ok/ok/on/on/300(旧冒烟轨默认轮口径, 沿用不改);
  * 模式轮是**串行人跑**(env 组合决定桩形态, 每轮独立起桩), 不是并行实例。
+ * 注意: 这些桩专用模式档只服务 Python 桩; E2E_BACKEND=cpp 时若非默认值, assertModesValid fail fast。
  *
  * S7 终态(2026-10-06): 旧单页冒烟脚本已退役, tests/e2e/ 是 WEB UI 浏览器断言的**全量单点**;
  * 「每次改前端」门禁 = `npm run test:e2e:fast`(@fast 子集), 全量矩阵轮的六行命令见
@@ -79,16 +83,29 @@ export const HR_SCENE = process.env.E2E_HR_SCENE || 'on';
  */
 export const BOOT_FIRST = process.env.E2E_BOOT_FIRST || 'off';
 
-/** 合成种子总数 —— 与 ui_harness.py 的 `--torrents` 同值, 供数据契约/轮询分档断言使用。 */
+/** 合成种子总数 —— 与桩服务的 `--torrents` 同值, 供数据契约/轮询分档断言使用。 */
 export const TORRENTS = Number(process.env.E2E_TORRENTS || 300);
 
-/** 五个模式维度的合法取值(与 ui_harness.py 的 argparse choices 逐字对齐)。 */
+/** 后端档位: python = Python 产品桩(ui_harness.py); cpp = 原生 C++ 二进制(cpp_ui_harness.py)。 */
+export const BACKEND = process.env.E2E_BACKEND || 'python';
+
+/** 模式维度的合法取值(与 ui_harness.py 的 argparse choices 逐字对齐)。 */
 const MODE_CHOICES = {
+  BACKEND: ['python', 'cpp'],
   CMD_RESULT: ['ok', 'error', 'hang', 'reject', 'probe'],
   SKIP_PRECHECK: ['ok', 'need-force', 'forbidden', 'mixed'],
   SKIP_CHECK: ['on', 'off'],
   HR_SCENE: ['on', 'empty', 'off'],
   BOOT_FIRST: ['on', 'off'],
+};
+
+/** Python 桩专用模式档的默认值; cpp 后端不认识这些档, 带非默认值 fail fast。 */
+const PY_STUB_DEFAULTS = {
+  CMD_RESULT: 'ok',
+  SKIP_PRECHECK: 'ok',
+  SKIP_CHECK: 'on',
+  HR_SCENE: 'on',
+  BOOT_FIRST: 'off',
 };
 
 /**
@@ -97,6 +114,8 @@ const MODE_CHOICES = {
  */
 export function assertModesValid() {
   const bad = [];
+  if (!MODE_CHOICES.BACKEND.includes(BACKEND))
+    bad.push(`E2E_BACKEND=${BACKEND}(允许: ${MODE_CHOICES.BACKEND.join('|')})`);
   if (!MODE_CHOICES.CMD_RESULT.includes(CMD_RESULT))
     bad.push(`E2E_CMD_RESULT=${CMD_RESULT}(允许: ${MODE_CHOICES.CMD_RESULT.join('|')})`);
   if (!MODE_CHOICES.SKIP_PRECHECK.includes(SKIP_PRECHECK))
@@ -109,6 +128,14 @@ export function assertModesValid() {
     bad.push(`E2E_TORRENTS=${process.env.E2E_TORRENTS}(须为正整数)`);
   if (!MODE_CHOICES.BOOT_FIRST.includes(BOOT_FIRST))
     bad.push(`E2E_BOOT_FIRST=${BOOT_FIRST}(允许: ${MODE_CHOICES.BOOT_FIRST.join('|')})`);
+  // C++ 后端只吃默认桩形态: 这些档是 Python 桩专用的回执/预检/HR/冷启动分支, 带非默认值即不相容。
+  if (BACKEND === 'cpp') {
+    const current = { CMD_RESULT, SKIP_PRECHECK, SKIP_CHECK, HR_SCENE, BOOT_FIRST };
+    for (const [key, def] of Object.entries(PY_STUB_DEFAULTS)) {
+      if (current[key] !== def)
+        bad.push(`E2E_${key}=${current[key]}(C++ 后端不支持 Python 桩专用模式档, 须为默认 ${def})`);
+    }
+  }
   if (bad.length)
     throw new Error(`[e2e] 模式矩阵 env 非法:\n  - ${bad.join('\n  - ')}`);
 }
@@ -128,6 +155,7 @@ export const SKINS_ALL = ['prism', 'atlas', 'console', 'flux'];
  * 起桩服务的命令。用 `uv run` —— 与 .commands/dev/config.toml 的 dev.harness 保持**同一条口径**
  * (裸 `python` 会缺 qbittorrentapi, 别改成系统 python)。
  * 非默认参数才传: 命令首行即"本轮是什么模式"的可见证据(E2E_CMD_RESULT=error ⇒ 带 `--cmd-result error`)。
+ * cpp 后端只传种子数与 `--port 0`, 其余 Python 桩专用标志一律不传(相容校验见 assertModesValid)。
  *
  * WARN 收尾依赖(踩过, 见 kb.pit show playwright-teardown-dev-e2e-err-module-not-found-playwright-test):
  * Playwright 停 webServer 时等的是子进程的 `'close'` 事件, 而 Node 的 `'close'` 要求**所有
@@ -136,7 +164,13 @@ export const SKINS_ALL = ['prism', 'atlas', 'console', 'flux'];
  * 现由 `tests/e2e/global-teardown.mjs`(配置里的 `globalTeardown`)在 Playwright 动手之前用**异步**
  * taskkill 先杀掉进程树兜底; 非 Windows 走 `process.kill(-pid, SIGKILL)` 本来就没问题。
  */
-export const HARNESS_CMD = [
+const CPP_HARNESS_CMD = [
+  'uv run python scripts/cpp_ui_harness.py',
+  `--torrents ${TORRENTS}`,
+  '--port 0',
+].join(' ');
+
+const PY_HARNESS_CMD = [
   'uv run python scripts/ui_harness.py',
   `--torrents ${TORRENTS}`,
   '--port 0',
@@ -146,3 +180,5 @@ export const HARNESS_CMD = [
   HR_SCENE !== 'on' ? `--hr-scene ${HR_SCENE}` : '',
   BOOT_FIRST !== 'off' ? '--boot-first on' : '',
 ].filter(Boolean).join(' ');
+
+export const HARNESS_CMD = BACKEND === 'cpp' ? CPP_HARNESS_CMD : PY_HARNESS_CMD;

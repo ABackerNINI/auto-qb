@@ -3,13 +3,23 @@ topic: cpp-webui-e2e-cpp-backend-harness
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1039-test-cpp-webui-e2e-cpp-backend-harness.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 10:39
-events: []
+  state: done
+  evidence: C++ e2e harness 已接真实 auto-qb.exe + FakeQb 300 成对夹具；npm run test:e2e:cpp（views @fast + 3 条 C++ smoke）、默认 python views @fast、新增单测与端口守卫全绿；评审 r1+r2 blocker 0 闭环，独立验收 PASS；ACCEPTANCE/plan/issue 回写
+  updated: 2026-12-31 15:09
+events:
+- time: 2026-12-31 15:09
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 15:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 新增 E2E_BACKEND=cpp 档与 scripts/cpp_ui_harness.py（真 auto-qb.exe + FakeQb 300 成对夹具 + 生产 static + 脱敏/收尾），接线 harness/mode/playwright/cpp-run/package 与 cpp-backend smoke；review r1 10 条（修 7/nit 3）+ r2 7 条（修 3/nit 4）全部闭合（blocker 0），独立验收 PASS；ACCEPTANCE/plan 回写、issue 转 Done
 hold: ''
-checksum: 40baaa11c9753422eb4153e6a49825c15ac16544d4dec563c8e8da4c891c2606
+checksum: 2badc009a985426f493f4442836fbcde7ca14f1660c949228460021fcd6b8f8b

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1039-cpp-webui-e2e-cpp-backend-harness.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="前端 e2e 冒烟 harness 未接 C++ 后端（桩服务起的是 Python 产品）">
 <meta name="issue-summary" content="tests/e2e/harness.mjs 的桩服务 scripts/ui_harness.py 起的是真 auto_qb.webui.create_app + QbManager + FakeClient；计划 webui-parity 验收门「前端在真浏览器里主流程可用（跑 C++ 后端）」未落地，C++ WebUI 未经真浏览器端到端验证">
 <style>
@@ -85,14 +85,14 @@
 <body>
 <div class="sheet">
 
-<div class="kicker">计划外问题（未修）· test</div>
+<div class="kicker">计划外问题（已修）· test</div>
 <h1>前端 e2e 冒烟 harness 未接 C++ 后端（桩服务起的是 Python 产品）</h1>
 <p class="lede">tests/e2e/harness.mjs 的桩服务 scripts/ui_harness.py 起的是真 auto_qb.webui.create_app + QbManager + FakeClient；计划 webui-parity 验收门「前端在真浏览器里主流程可用（跑 C++ 后端）」未落地，C++ WebUI 未经真浏览器端到端验证</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1039-test-cpp-webui-e2e-cpp-backend-harness</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 10:39</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -138,23 +138,24 @@
 
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">待查（已排除：前端静态资源未挂载——桩服务挂载的就是生产 <code>static</code>，问题仅在桩服务起的是 Python 产品）</div>
+  <div class="callout">已定位：<code>tests/e2e/harness.mjs</code> 的 <code>HARNESS_CMD</code> 单点只拼 <code>scripts/ui_harness.py</code>（Python 产品桩），<code>playwright.config.mjs</code> 的 webServer 与 <code>mode.mjs</code> 也没有后端维度；C++ <code>auto-qb.exe</code> 与静态目录已可运行，但 e2e 从未拉起它，缺的是可切换后端档与 C++ 可控夹具（FakeQb + 成对归组合成种子）。</div>
 </section>
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。方向：harness 增加可切换 C++ 后端模式（拉起 <code>auto-qb.exe</code> + 测试夹具/合成状态），或新增独立 e2e 配置跑 C++ 后端主流程；代价是要为 C++ 后端准备可控数据夹具。</p>
+  <p>已实施（26-12-31）：<code>tests/e2e/harness.mjs</code> 新增 <code>E2E_BACKEND</code> 维度（默认 <code>python</code>，新增 <code>cpp</code>），<code>cpp</code> 档切到新增 <code>scripts/cpp_ui_harness.py</code>：复用 <code>src-cpp/tools/webui_snapshot_fixtures.py</code> 的 <code>FakeQb</code>/<code>make_torrent</code>/端口单点 <code>_test_ports.free_port()</code>，生成确定性 300 个成对归组种子（C++ 投影为 150 组），临时目录写 schema_version 8 配置（grouping=true、随机一次性本地 token、<code>skip_local_verify: true</code>、回环 host），拉起真实 <code>auto-qb.exe</code> 并将 <code>AQB_WEB_STATIC_DIR</code> 指向生产 <code>src/auto_qb/webui/static</code>；子进程 env 与未就绪日志尾脱敏、<code>finally</code> 定点 terminate/kill 并清理临时目录，就绪后打印既有 <code>[harness] http://127.0.0.1:&lt;port&gt;/</code> 契约行。配套：<code>mode.mjs</code> 接入 <code>backend</code> 维度；<code>playwright.config.mjs</code> 在 cpp 档只放 <code>views.spec.mjs</code> 的 @fast 子集与新增 <code>cpp-backend.spec.mjs</code>，默认 python 行为不变；<code>tests/e2e/cpp-run.mjs</code> 与 <code>package.json</code> 的 <code>test:e2e:cpp</code> 作为入口；<code>cpp-backend.spec.mjs</code> 覆盖分组展开→种子页→设置页主流程、<code>/api/status</code> 计数契约，以及 <code>GROUP1</code> C++ 专属夹具指纹（防止接线回退 Python 桩）。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 10:39 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p>尚未认领，待开工时先按 §04 锚点复验。</p>
+  <p>2026-12-31 复核：<code>harness.mjs</code>/<code>playwright.config.mjs</code>/<code>mode.mjs</code> 确无 C++ 后端分支，<code>ui_harness.py</code> 仍起 Python 产品；<code>auto-qb.exe</code> 与生产静态目录在位，FakeQb 可供给 C++ 读模型。</p>
   <h3>修复后补充</h3>
-  <p>尚未修复。</p>
+  <p>2026-12-31 修复：新增 C++ 后端 harness 与 <code>E2E_BACKEND=cpp</code> 档，复用 FakeQb 合成 300 个成对归组种子并拉起真实 <code>auto-qb.exe</code> 托管生产 static；新增 <code>cpp-backend.spec.mjs</code> 主流程/状态契约/C++ 专属指纹用例与配套单测；评审两轮（r1+r2，blocker 0）与独立验收 PASS，<code>npm run test:e2e:cpp</code> 与默认 python 回归全绿（数字见测试基线与验收报告）；<code>src-cpp/ACCEPTANCE.md</code> §3.2 与重写计划回写。遗留：POSIX 浏览器面未实测，cpp 档仅覆盖主流程 @fast 子集，写操作链未纳入。</p>
 </section>
 
 <footer>
