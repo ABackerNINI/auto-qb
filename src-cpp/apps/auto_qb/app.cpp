@@ -3190,29 +3190,31 @@ int run_app(int argc, char** argv) {
         web_deps.files_for_hash = [&qb, shows_files](const std::string& hash)
             -> ShowsFilesResult {
             if (hash.empty()) return {true, {}};
-            if (auto cached = shows_files->lookup(hash)) return *cached;
+            // 单飞合并: 同 hash 并发首取只拉一次, 等待者复用结果; 失败/空清单落负缓存。
+            return shows_files->resolve(hash, [&qb, hash]() -> ShowsFilesResult {
+                std::vector<contracts::TorrentFile> files;
+                bool failed = false;
+                try {
+                    files = qb.torrents_files(hash);
+                } catch (const std::exception&) {
+                    failed = true;
+                }
+                std::vector<std::string> names;
+                names.reserve(files.size());
+                for (const auto& file : files) names.push_back(file.name);
 
-            std::vector<contracts::TorrentFile> files;
-            bool failed = false;
-            try {
-                files = qb.torrents_files(hash);
-            } catch (const std::exception&) {
-                failed = true;
-            }
-            std::vector<std::string> names;
-            names.reserve(files.size());
-            for (const auto& file : files) names.push_back(file.name);
-
-            ShowsFilesResult result;
-            if (!failed && !names.empty()) {
-                // 非空清单: 成功缓存, 成功 TTL 后重拉。
-                result.pending = false;
-                result.files = std::move(names);
-            }
-            // 拉取失败 / 空清单: pending 负缓存, TTL 后重试, 不写成永久成功。
-            shows_files->store(hash, result);
-            return result;
+                ShowsFilesResult result;
+                if (!failed && !names.empty()) {
+                    // 非空清单: 成功缓存, 成功 TTL 后重拉。
+                    result.pending = false;
+                    result.files = std::move(names);
+                }
+                // 拉取失败 / 空清单: pending 负缓存, TTL 后重试, 不写成永久成功。
+                return result;
+            });
         };
+        // web_deps 随后被 move 进读模型, 先留一份 provider 副本给 web_options seam。
+        const auto files_for_hash_provider = web_deps.files_for_hash;
         // Tracker 健康惰性缓存(B1): 投影按状态门控只对活跃/error 桶逐 hash 拉取
         // /trackers, 派生首条错误状态条目原文, 同时供 error_reason 原文分支与
         // site_alert tracker_error 分支; 同 hash 单飞合并, 断连/异常落负缓存 30s 重试。
@@ -3294,6 +3296,18 @@ int run_app(int argc, char** argv) {
                 const TrackerHealth health = resolve_health(torrent);
                 return build_tracker_health_fragment(
                     torrent, config->trackers, &health);
+            };
+
+        // /api/search typed 行文件清单(B5): 复用 shows/grouping 侧既有 files_for_hash
+        // 60s TTL 缓存(含负缓存/单飞合并), 不在本模块另起同步 qB 链路; 归一化在 webui
+        // 匹配侧完成, 拉取失败/空清单回空清单。
+        // 边界: Python 在主循环按 SEARCH_INDEX_BUILD_BUDGET 增量建搜索索引; C++ 暂以
+        // 单飞 + 每请求取数预算(webui 侧常量)兜底, 主循环索引构建/预取泵留后续批次。
+        web_options.search_files_for_hash =
+            [files = files_for_hash_provider](const std::string& hash)
+            -> std::vector<std::string> {
+            if (!files) return {};
+            return files(hash).files;
             };
 
         web_options.traffic_history_handler =

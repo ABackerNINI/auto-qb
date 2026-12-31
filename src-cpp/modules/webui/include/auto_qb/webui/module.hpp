@@ -89,6 +89,13 @@ struct WebRuntimeOptions {
     std::function<contracts::WebJson(const contracts::Torrent&)>
         health_fragment_projection;
 
+    // /api/search typed 行文件清单 seam(B5): 应用层注入, 按 hash 返回归一化文件名
+    // 清单(复用 shows/grouping 侧既有 files_for_hash 60s TTL 缓存 + 负缓存/单飞);
+    // 缓存未命中仍由既有 provider 兜底拉取, 不在本模块另起同步 qB 链路。空 hook =
+    // 不做文件名匹配(DOM-only / 测试)。拉取失败/空清单回空 vector, 不编造文件名。
+    std::function<std::vector<std::string>(const std::string& hash)>
+        search_files_for_hash;
+
     // Diagnostics and read-only configuration endpoints.  Production may
     // inject file/error sources; tests inject deterministic fixtures.
     std::string log_file_path;

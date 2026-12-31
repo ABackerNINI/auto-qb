@@ -2464,7 +2464,7 @@ contracts::HttpResponse WebuiModule::handle_state(
             if (state.rows && state_body_direct_shape(snapshot)) {
                 const contracts::WebJson head = state_tracker_->apply(
                     cache_key.revision, snapshot, query.view, query.rid,
-                    /*include_full_arrays=*/false, nullptr);
+                    /*include_full_arrays=*/false);
                 body = write_state_body(StateBodyParts{
                     snapshot, build_state_status(snapshot, version_), head,
                     *state.rows, query.view});
@@ -2474,7 +2474,7 @@ contracts::HttpResponse WebuiModule::handle_state(
                 // fragment without ingesting the snapshot twice.
                 const contracts::WebJson group_state = state_tracker_->apply(
                     cache_key.revision, snapshot, query.view, query.rid,
-                    /*include_full_arrays=*/true, nullptr);
+                    /*include_full_arrays=*/true);
                 body = json_dump(
                     build_state_response(snapshot, group_state, version_));
             }
@@ -2631,9 +2631,25 @@ contracts::HttpResponse WebuiModule::handle_search(
     if (light.rows) {
         // Typed path (B4): match against the typed records; the 49-field row
         // JSON is built only for the matches below.
+        // 每请求文件清单取数预算: Python 在主循环增量建搜索索引(SEARCH_INDEX_BUILD_
+        // BUDGET); C++ 暂以单飞 + 本预算兜底, 超预算的记录按无文件清单处理, 不阻塞
+        // 本请求, instant 字段匹配不受影响。
+        constexpr std::size_t kSearchFilesFetchBudget = 16;
+        std::size_t files_fetched = 0;
         for (const contracts::Torrent& torrent : *light.rows) {
             const auto instant = torrent_instant_rows(torrent);
-            const std::vector<std::string> files;
+            const std::string hash =
+                torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
+            std::vector<std::string> files;
+            if (options_.search_files_for_hash &&
+                files_fetched < kSearchFilesFetchBudget) {
+                ++files_fetched;
+                for (const std::string& raw :
+                     options_.search_files_for_hash(hash)) {
+                    const std::string normalized = normalize_search_text(raw);
+                    if (!normalized.empty()) files.push_back(normalized);
+                }
+            }
 
             bool excluded = false;
             for (const std::string& term : negative) {
@@ -2654,7 +2670,7 @@ contracts::HttpResponse WebuiModule::handle_search(
             bool all_terms_instant = true;
             for (const std::string& term : positive) {
                 const bool in_instant = term_matches_any(term, instant);
-                const bool in_files = false;
+                const bool in_files = term_matches_files(term, files);
                 if (!in_instant && !in_files) {
                     all_terms_match = false;
                     break;

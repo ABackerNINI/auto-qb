@@ -6428,6 +6428,175 @@ void test_search_health_fragment_merged() {
     web.stop();
 }
 
+// ---- B5: /api/search typed 行文件索引接通(复用 files_for_hash 缓存 seam) ----
+void test_search_file_index_projection() {
+    TorrentStore store;
+    SyncResult full;
+    auto a = make_hr_torrent("film-a", "https://tracker.example/announce",
+                             1000, 900, 0.0, 0);
+    auto b = make_hr_torrent("film-b", "https://tracker.example/announce",
+                             1000, 900, 0.0, 0);
+    b.tags.insert("excludeme");
+    full.torrents[a.id] = a.clone();
+    full.torrents[b.id] = b.clone();
+    store.apply_sync(full);
+
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    std::map<std::string, std::vector<std::string>> files_by_hash;
+    files_by_hash["film-a"] = {"Special A.mkv"};
+    files_by_hash["film-b"] = {"Episode B.mkv"};
+    int fetch_calls = 0;
+    auto_qb::app::ShowsFilesCache cache;
+
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.store_snapshot = [&store] { return store.snapshot(); };
+    deps.files_for_hash = [&cache, &files_by_hash, &fetch_calls](
+                              const std::string& hash)
+        -> auto_qb::app::ShowsFilesResult {
+        if (hash.empty()) return {true, {}};
+        return cache.resolve(hash, [&]() -> auto_qb::app::ShowsFilesResult {
+            ++fetch_calls;
+            const auto it = files_by_hash.find(hash);
+            if (it == files_by_hash.end()) return {true, {}};
+            return {false, it->second};
+        });
+    };
+    auto files_provider = deps.files_for_hash;
+    auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+
+    WebRuntimeOptions options;
+    options.search_files_for_hash =
+        [files = files_provider](const std::string& hash)
+        -> std::vector<std::string> {
+        if (!files) return {};
+        return files(hash).files;
+    };
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    web.set_config_view(config);
+    CHECK(web.start(false).ok);
+
+    // 名字命中: 两条 instant 命中, by=name。首取两条缓存未命中, 各拉一次。
+    const WebJson name_hit = get_json_via_http(web, "/api/search?q=film");
+    CHECK_EQ(name_hit["results"].size(), 2U);
+    for (const WebJson& row : name_hit["results"]) {
+        CHECK_EQ(row.at("by").get<std::string>(), "name");
+    }
+    CHECK_EQ(fetch_calls, 2);
+
+    // 缓存命中: 重复查询不重复拉取。
+    const WebJson name_hit2 = get_json_via_http(web, "/api/search?q=film");
+    CHECK_EQ(name_hit2["results"].size(), 2U);
+    CHECK_EQ(fetch_calls, 2);
+
+    // 文件独有词: 仅 film-b 经文件兜底命中, by=file。
+    const WebJson file_hit = get_json_via_http(web, "/api/search?q=episode");
+    CHECK_EQ(file_hit["results"].size(), 1U);
+    const WebJson& frow = file_hit["results"][0];
+    CHECK_EQ(frow.at("hash").get<std::string>(), "film-b");
+    CHECK_EQ(frow.at("by").get<std::string>(), "file");
+
+    // 混合词: film 命中 instant、special 仅在文件 → 混合兜底 by=file; b 无 special 不命中。
+    const WebJson mixed = get_json_via_http(web, "/api/search?q=film%20special");
+    CHECK_EQ(mixed["results"].size(), 1U);
+    CHECK_EQ(mixed["results"][0].at("hash").get<std::string>(), "film-a");
+    CHECK_EQ(mixed["results"][0].at("by").get<std::string>(), "file");
+
+    // 负词出现在文件: b 被排除, a 保留。
+    const WebJson neg_file = get_json_via_http(web, "/api/search?q=film%20-episode");
+    CHECK_EQ(neg_file["results"].size(), 1U);
+    CHECK_EQ(neg_file["results"][0].at("hash").get<std::string>(), "film-a");
+
+    // 负词仅出现在 instant 标签: b 仍被排除, a 保留。
+    const WebJson neg_tag = get_json_via_http(web, "/api/search?q=film%20-excludeme");
+    CHECK_EQ(neg_tag["results"].size(), 1U);
+    CHECK_EQ(neg_tag["results"][0].at("hash").get<std::string>(), "film-a");
+
+    // 未挂清单 hash: 文件回空, 纯文件词不命中。
+    const WebJson miss = get_json_via_http(web, "/api/search?q=nonexistent");
+    CHECK_EQ(miss["results"].size(), 0U);
+    CHECK_EQ(fetch_calls, 2);
+
+    // 未注入 seam: 纯文件词零命中, instant 命中不受影响。
+    WebRuntimeOptions no_seam;
+    WebuiModule web_no_seam(config->web, model, nullptr, no_seam,
+                            [](const std::string& host, int port) {
+                                return std::make_unique<HttpServer>(host, port);
+                            });
+    web_no_seam.set_config_view(config);
+    CHECK(web_no_seam.start(false).ok);
+    const WebJson ns_file = get_json_via_http(web_no_seam, "/api/search?q=episode");
+    CHECK_EQ(ns_file["results"].size(), 0U);
+    const WebJson ns_name = get_json_via_http(web_no_seam, "/api/search?q=film");
+    CHECK_EQ(ns_name["results"].size(), 2U);
+    web_no_seam.stop();
+
+    web.stop();
+}
+
+// B5 每请求取数预算: 超预算的记录按无文件清单处理, 不再调用 provider。
+void test_search_file_index_fetch_budget() {
+    TorrentStore store;
+    SyncResult full;
+    constexpr std::size_t kSeeds = 20;
+    for (std::size_t i = 0; i < kSeeds; ++i) {
+        auto t = make_hr_torrent(("seed-" + std::to_string(i)).c_str(),
+                                 "https://tracker.example/announce",
+                                 1000, 900, 0.0, 0);
+        full.torrents[t.id] = t.clone();
+    }
+    store.apply_sync(full);
+
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    int fetch_calls = 0;
+    auto_qb::app::ShowsFilesCache cache;
+    auto_qb::app::AppWebReadModelDeps deps;
+    deps.store_snapshot = [&store] { return store.snapshot(); };
+    deps.files_for_hash = [&cache, &fetch_calls](const std::string& hash)
+        -> auto_qb::app::ShowsFilesResult {
+        if (hash.empty()) return {true, {}};
+        return cache.resolve(hash, [&]() -> auto_qb::app::ShowsFilesResult {
+            ++fetch_calls;
+            return {false, {"Payload " + hash + ".mkv"}};
+        });
+    };
+    auto files_provider = deps.files_for_hash;
+    auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+
+    WebRuntimeOptions options;
+    options.search_files_for_hash =
+        [files = files_provider](const std::string& hash)
+        -> std::vector<std::string> {
+        if (!files) return {};
+        return files(hash).files;
+    };
+    WebuiModule web(config->web, model, nullptr, options,
+                    [](const std::string& host, int port) {
+                        return std::make_unique<HttpServer>(host, port);
+                    });
+    web.set_config_view(config);
+    CHECK(web.start(false).ok);
+
+    // 文件独有词, 20 条本应全拉; 每请求预算 16, 超预算不再触达 provider。
+    const WebJson res = get_json_via_http(web, "/api/search?q=payload");
+    CHECK_EQ(fetch_calls, 16);
+    CHECK_EQ(res["results"].size(), 16U);
+
+    web.stop();
+}
+
 }  // namespace
 
 int main() {
@@ -6494,5 +6663,7 @@ int main() {
     test_hr_site_views_hook_end_to_end();
     test_search_hr_fragment_non_object_skipped();
     test_search_health_fragment_merged();
+    test_search_file_index_projection();
+    test_search_file_index_fetch_budget();
     return auto_qb::test::finish("app-web");
 }

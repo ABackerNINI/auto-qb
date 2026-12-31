@@ -496,293 +496,6 @@ WebJson StateDeltaTracker::changed_fields_of(const WebJson& old_row,
     return fields;
 }
 
-std::string StateDeltaTracker::torrent_hash(const contracts::Torrent& torrent) {
-    return torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
-}
-
-std::set<std::string> StateDeltaTracker::torrent_fields_all() {
-    // Key order mirrors torrent_to_web_json (app.cpp): 13 strings, 14 int64,
-    // 4 doubles, 9 ints, 8 bools, then tags.
-    return {
-        "id",          "hash",        "hash_v1",      "hash_v2",
-        "name",        "save_path",   "content_path", "root_path",
-        "category",    "comment",     "created_by",   "state",
-        "tracker",     "size",        "total_size",   "total_wasted",
-        "amount_left", "downloaded",  "uploaded",     "download_speed",
-        "dl_limit",    "up_limit",    "added_on",     "completion_on",
-        "seeding_time", "eta",        "progress",     "ratio",
-        "ratio_limit", "seeding_time_limit", "availability",
-        "priority",    "num_seeds",   "num_complete", "connections_count",
-        "connections_limit", "pieces_have", "pieces_num", "piece_size",
-        "trackers_count", "auto_tmm",  "seq_dl",       "super_seeding",
-        "force_start", "private",     "has_metadata", "has_tracker_error",
-        "has_tracker_warning", "tags"};
-}
-
-std::set<std::string> StateDeltaTracker::torrent_changed_fields(
-    const contracts::Torrent& old_row,
-    const contracts::Torrent& next_row) {
-    std::set<std::string> fields;
-    if (old_row.id != next_row.id) fields.insert("id");
-    if (torrent_hash(old_row) != torrent_hash(next_row)) fields.insert("hash");
-    if (old_row.hash_v1 != next_row.hash_v1) fields.insert("hash_v1");
-    if (old_row.hash_v2 != next_row.hash_v2) fields.insert("hash_v2");
-    if (old_row.name != next_row.name) fields.insert("name");
-    if (old_row.save_path != next_row.save_path) fields.insert("save_path");
-    if (old_row.content_path != next_row.content_path) fields.insert("content_path");
-    if (old_row.root_path != next_row.root_path) fields.insert("root_path");
-    if (old_row.category != next_row.category) fields.insert("category");
-    if (old_row.comment != next_row.comment) fields.insert("comment");
-    if (old_row.created_by != next_row.created_by) fields.insert("created_by");
-    if (old_row.state != next_row.state) fields.insert("state");
-    if (old_row.tracker != next_row.tracker) fields.insert("tracker");
-    if (old_row.size != next_row.size) fields.insert("size");
-    if (old_row.total_size != next_row.total_size) fields.insert("total_size");
-    if (old_row.total_wasted != next_row.total_wasted) fields.insert("total_wasted");
-    if (old_row.amount_left != next_row.amount_left) fields.insert("amount_left");
-    if (old_row.downloaded != next_row.downloaded) fields.insert("downloaded");
-    if (old_row.uploaded != next_row.uploaded) fields.insert("uploaded");
-    if (old_row.download_speed != next_row.download_speed)
-        fields.insert("download_speed");
-    if (old_row.dl_limit != next_row.dl_limit) fields.insert("dl_limit");
-    if (old_row.up_limit != next_row.up_limit) fields.insert("up_limit");
-    if (old_row.added_on != next_row.added_on) fields.insert("added_on");
-    if (old_row.completion_on != next_row.completion_on)
-        fields.insert("completion_on");
-    if (old_row.seeding_time != next_row.seeding_time)
-        fields.insert("seeding_time");
-    if (old_row.eta != next_row.eta) fields.insert("eta");
-    if (old_row.progress != next_row.progress) fields.insert("progress");
-    if (old_row.ratio != next_row.ratio) fields.insert("ratio");
-    if (old_row.ratio_limit != next_row.ratio_limit) fields.insert("ratio_limit");
-    if (old_row.seeding_time_limit != next_row.seeding_time_limit)
-        fields.insert("seeding_time_limit");
-    if (old_row.availability != next_row.availability)
-        fields.insert("availability");
-    if (old_row.priority != next_row.priority) fields.insert("priority");
-    if (old_row.num_seeds != next_row.num_seeds) fields.insert("num_seeds");
-    if (old_row.num_complete != next_row.num_complete)
-        fields.insert("num_complete");
-    if (old_row.connections_count != next_row.connections_count)
-        fields.insert("connections_count");
-    if (old_row.connections_limit != next_row.connections_limit)
-        fields.insert("connections_limit");
-    if (old_row.pieces_have != next_row.pieces_have) fields.insert("pieces_have");
-    if (old_row.pieces_num != next_row.pieces_num) fields.insert("pieces_num");
-    if (old_row.piece_size != next_row.piece_size) fields.insert("piece_size");
-    if (old_row.trackers_count != next_row.trackers_count)
-        fields.insert("trackers_count");
-    if (old_row.auto_tmm != next_row.auto_tmm) fields.insert("auto_tmm");
-    if (old_row.seq_dl != next_row.seq_dl) fields.insert("seq_dl");
-    if (old_row.super_seeding != next_row.super_seeding)
-        fields.insert("super_seeding");
-    if (old_row.force_start != next_row.force_start)
-        fields.insert("force_start");
-    if (old_row.is_private != next_row.is_private) fields.insert("private");
-    if (old_row.has_metadata != next_row.has_metadata)
-        fields.insert("has_metadata");
-    if (old_row.has_tracker_error != next_row.has_tracker_error)
-        fields.insert("has_tracker_error");
-    if (old_row.has_tracker_warning != next_row.has_tracker_warning)
-        fields.insert("has_tracker_warning");
-    if (old_row.tags != next_row.tags) fields.insert("tags");
-    return fields;
-}
-
-WebJson StateDeltaTracker::torrent_field_value(const contracts::Torrent& torrent,
-                                               const std::string& field) {
-    if (field == "id") return torrent.id;
-    if (field == "hash") return torrent_hash(torrent);
-    if (field == "hash_v1") return torrent.hash_v1;
-    if (field == "hash_v2") return torrent.hash_v2;
-    if (field == "name") return torrent.name;
-    if (field == "save_path") return torrent.save_path;
-    if (field == "content_path") return torrent.content_path;
-    if (field == "root_path") return torrent.root_path;
-    if (field == "category") return torrent.category;
-    if (field == "comment") return torrent.comment;
-    if (field == "created_by") return torrent.created_by;
-    if (field == "state") return torrent.state;
-    if (field == "tracker") return torrent.tracker;
-    if (field == "size") return torrent.size;
-    if (field == "total_size") return torrent.total_size;
-    if (field == "total_wasted") return torrent.total_wasted;
-    if (field == "amount_left") return torrent.amount_left;
-    if (field == "downloaded") return torrent.downloaded;
-    if (field == "uploaded") return torrent.uploaded;
-    if (field == "download_speed") return torrent.download_speed;
-    if (field == "dl_limit") return torrent.dl_limit;
-    if (field == "up_limit") return torrent.up_limit;
-    if (field == "added_on") return torrent.added_on;
-    if (field == "completion_on") return torrent.completion_on;
-    if (field == "seeding_time") return torrent.seeding_time;
-    if (field == "eta") return torrent.eta;
-    if (field == "progress") return torrent.progress;
-    if (field == "ratio") return torrent.ratio;
-    if (field == "ratio_limit") return torrent.ratio_limit;
-    if (field == "seeding_time_limit") return torrent.seeding_time_limit;
-    if (field == "availability") return torrent.availability;
-    if (field == "priority") return torrent.priority;
-    if (field == "num_seeds") return torrent.num_seeds;
-    if (field == "num_complete") return torrent.num_complete;
-    if (field == "connections_count") return torrent.connections_count;
-    if (field == "connections_limit") return torrent.connections_limit;
-    if (field == "pieces_have") return torrent.pieces_have;
-    if (field == "pieces_num") return torrent.pieces_num;
-    if (field == "piece_size") return torrent.piece_size;
-    if (field == "trackers_count") return torrent.trackers_count;
-    if (field == "auto_tmm") return torrent.auto_tmm;
-    if (field == "seq_dl") return torrent.seq_dl;
-    if (field == "super_seeding") return torrent.super_seeding;
-    if (field == "force_start") return torrent.force_start;
-    if (field == "private") return torrent.is_private;
-    if (field == "has_metadata") return torrent.has_metadata;
-    if (field == "has_tracker_error") return torrent.has_tracker_error;
-    if (field == "has_tracker_warning") return torrent.has_tracker_warning;
-    if (field == "tags") {
-        WebJson tags = WebJson::array();
-        for (const std::string& tag : torrent.tags) tags.push_back(tag);
-        return tags;
-    }
-    return nullptr;
-}
-
-WebJson StateDeltaTracker::torrent_patch(
-    const contracts::Torrent& torrent, const std::string& key,
-    const std::set<std::string>& fields) {
-    WebJson patch = WebJson::object();
-    patch["hash"] = key;
-    for (const std::string& field : fields) {
-        if (field == "hash") continue;
-        patch[field] = torrent_field_value(torrent, field);
-    }
-    return patch;
-}
-
-WebJson StateDeltaTracker::group_patch(
-    const TypedGroup& group, const std::string& key,
-    const std::set<std::string>& fields) {
-    WebJson patch = WebJson::object();
-    patch["key"] = key;
-    for (const std::string& field : fields) {
-        if (field == "key") continue;
-        if (field == "name" || field == "category") {
-            patch[field] = key;
-        } else if (field == "count" || field == "torrents") {
-            patch[field] = group.count;
-        } else if (field == "members") {
-            WebJson members = WebJson::array();
-            for (const std::string& id : group.members) members.push_back(id);
-            patch[field] = std::move(members);
-        }
-    }
-    return patch;
-}
-
-void StateDeltaTracker::ingest_typed(const contracts::Snapshot& rows) {
-    torrent_baseline_.clear();
-    group_baseline_.clear();
-    singles_baseline_.clear();
-    std::map<std::string, std::vector<std::string>> group_members;
-    for (auto it = rows.begin(); it != rows.end(); ++it) {
-        const contracts::TorrentRef& ref = it.ref();
-        const contracts::Torrent& torrent = *ref;
-        torrent_baseline_[torrent_hash(torrent)] = ref;
-        if (!torrent.category.empty()) {
-            group_members[torrent.category].push_back(torrent.id);
-        }
-    }
-    for (auto& [cat, ids] : group_members) {
-        TypedGroup group;
-        group.count = static_cast<std::int64_t>(ids.size());
-        group.members = std::move(ids);
-        group_baseline_[cat] = std::move(group);
-    }
-}
-
-void StateDeltaTracker::diff_typed(const contracts::Snapshot& rows,
-                                   Generation& generation) {
-    std::set<std::string> new_torrent_keys;
-    std::map<std::string, std::vector<std::string>> group_members;
-
-    for (auto it = rows.begin(); it != rows.end(); ++it) {
-        const contracts::TorrentRef& ref = it.ref();
-        const contracts::Torrent& torrent = *ref;
-        const std::string key = torrent_hash(torrent);
-        new_torrent_keys.insert(key);
-
-        const auto old_it = torrent_baseline_.find(key);
-        const bool is_new = old_it == torrent_baseline_.end();
-        std::set<std::string> fields;
-        if (is_new) {
-            fields = torrent_fields_all();
-        } else if (old_it->second.get() != ref.get()) {
-            fields = torrent_changed_fields(*old_it->second, torrent);
-        }
-        if (!fields.empty()) {
-            auto& target = generation.changed_fields["torrent"][key];
-            target.insert(fields.begin(), fields.end());
-        }
-        torrent_baseline_[key] = ref;
-
-        if (!torrent.category.empty()) {
-            group_members[torrent.category].push_back(torrent.id);
-        }
-    }
-
-    // Removed torrents: keys present in the old baseline but not the new set.
-    for (auto it = torrent_baseline_.begin(); it != torrent_baseline_.end();) {
-        if (!new_torrent_keys.count(it->first)) {
-            generation.removed["torrent"].insert(it->first);
-            it = torrent_baseline_.erase(it);
-        } else {
-            ++it;
-        }
-    }
-
-    std::map<std::string, TypedGroup> new_groups;
-    for (auto& [category, ids] : group_members) {
-        TypedGroup group;
-        group.count = static_cast<std::int64_t>(ids.size());
-        group.members = std::move(ids);
-        const auto old_it = group_baseline_.find(category);
-        std::set<std::string> fields;
-        if (old_it == group_baseline_.end()) {
-            fields = {"key", "name", "category", "count", "members", "torrents"};
-        } else {
-            // Match the DOM path's per-key changed-field collection: only put a
-            // field in the patch when it actually differs.  members alone
-            // changing (same count) does not carry count/torrents aliases.
-            if (old_it->second.members != group.members) {
-                fields.insert("members");
-            }
-            if (old_it->second.count != group.count) {
-                fields.insert("count");
-                fields.insert("torrents");
-            }
-        }
-        if (!fields.empty()) {
-            auto& target = generation.changed_fields["group"][category];
-            target.insert(fields.begin(), fields.end());
-        }
-        new_groups[category] = std::move(group);
-    }
-    for (auto it = group_baseline_.begin(); it != group_baseline_.end();) {
-        if (!new_groups.count(it->first)) {
-            generation.removed["group"].insert(it->first);
-            it = group_baseline_.erase(it);
-        } else {
-            ++it;
-        }
-    }
-    group_baseline_ = std::move(new_groups);
-
-    // The real read model publishes no singles array in the state snapshot
-    // (the direct writer derives them from the typed rows); the DOM tracker's
-    // singles bucket was therefore always empty on this path.  Keep it empty
-    // here too so the delta output stays byte-for-byte identical.
-}
-
 void StateDeltaTracker::diff_bucket(
     const std::string& bucket,
     const WebJson& new_array,
@@ -831,9 +544,6 @@ void StateDeltaTracker::reset(std::int64_t revision,
     current_revision_ = revision;
     timeline_.clear();
     current_rows_.clear();
-    torrent_baseline_.clear();
-    group_baseline_.clear();
-    singles_baseline_.clear();
     unrecognized_changed_ = false;
     current_shows_ = normalized_shows(snapshot);
 
@@ -897,39 +607,33 @@ WebJson StateDeltaTracker::apply(std::int64_t revision,
                                  const WebJson& snapshot,
                                  const std::string& view,
                                  std::int64_t requested_rid,
-                                 bool include_full_arrays,
-                                 const contracts::Snapshot* rows) {
+                                 bool include_full_arrays) {
     if (current_revision_ == -1 || revision < current_revision_) {
         reset(revision, snapshot);
-        if (rows) ingest_typed(*rows);
     } else if (revision > current_revision_) {
         Generation generation;
         generation.revision = revision;
 
-        if (rows) {
-            diff_typed(*rows, generation);
-        } else {
-            const WebJson groups =
-                snapshot.contains("groups") && snapshot.at("groups").is_array()
-                    ? snapshot.at("groups")
-                    : empty_array();
-            const WebJson torrents =
-                snapshot.contains("torrents") &&
-                        snapshot.at("torrents").is_array()
-                    ? snapshot.at("torrents")
-                    : empty_array();
-            const WebJson singles = normalize_singles(
-                snapshot.contains("singles") ? snapshot.at("singles")
-                                             : empty_array());
+        const WebJson groups =
+            snapshot.contains("groups") && snapshot.at("groups").is_array()
+                ? snapshot.at("groups")
+                : empty_array();
+        const WebJson torrents =
+            snapshot.contains("torrents") &&
+                    snapshot.at("torrents").is_array()
+                ? snapshot.at("torrents")
+                : empty_array();
+        const WebJson singles = normalize_singles(
+            snapshot.contains("singles") ? snapshot.at("singles")
+                                         : empty_array());
 
-            diff_bucket("group", groups, current_rows_["group"], generation);
-            diff_bucket("torrent", torrents, current_rows_["torrent"],
-                        generation);
-            diff_bucket("singles", singles, current_rows_["singles"],
-                        generation);
-            diff_bucket("show", shows_list(snapshot), current_rows_["show"],
-                        generation);
-        }
+        diff_bucket("group", groups, current_rows_["group"], generation);
+        diff_bucket("torrent", torrents, current_rows_["torrent"],
+                    generation);
+        diff_bucket("singles", singles, current_rows_["singles"],
+                    generation);
+        diff_bucket("show", shows_list(snapshot), current_rows_["show"],
+                    generation);
 
         const WebJson shows = normalized_shows(snapshot);
         const WebJson old_shows = current_shows_;
@@ -1015,28 +719,8 @@ WebJson StateDeltaTracker::apply(std::int64_t revision,
     WebJson delta = WebJson::object();
     WebJson removed_out = WebJson::object();
 
-    const bool typed = rows != nullptr;
-
     auto emit_patch = [&](const std::string& bucket, const std::string& key,
                           const std::set<std::string>& names) -> WebJson {
-        if (typed && bucket == "torrent") {
-            const auto old_it = torrent_baseline_.find(key);
-            if (old_it == torrent_baseline_.end()) {
-                WebJson missing;
-                missing["__missing__"] = true;
-                return missing;
-            }
-            return torrent_patch(*old_it->second, key, names);
-        }
-        if (typed && bucket == "group") {
-            const auto old_it = group_baseline_.find(key);
-            if (old_it == group_baseline_.end()) {
-                WebJson missing;
-                missing["__missing__"] = true;
-                return missing;
-            }
-            return group_patch(old_it->second, key, names);
-        }
         return patch_row(bucket, key, names, current_rows_[bucket]);
     };
 
@@ -1083,8 +767,7 @@ WebJson StateDeltaTracker::apply(std::int64_t revision,
         for (const auto& [key, names] : fields["singles"]) {
             (void)names;
             const bool present =
-                typed ? singles_baseline_.count(key) != 0
-                      : current_rows_["singles"].count(key) != 0;
+                current_rows_["singles"].count(key) != 0;
             if (present) {
                 singles.push_back(key);
             } else {

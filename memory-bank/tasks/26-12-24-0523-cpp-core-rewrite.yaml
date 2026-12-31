@@ -673,5 +673,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity leftovers Phase B 批2(B3+B4): relocate 读侧标注投影(job_for_hash 按值查找/相位映射/缺字段诚实落空/origin=unknown)与分类标签按需拉取+2s TTL 惰性缓存+定义写命令失效(修 /api/status std::set UB); 并补相位/组级null/合并闭包/并发缓存等单测'
+- time: 2026-12-31 21:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase B 批3(B5+B6): /api/search 文件索引接通(search_files_for_hash seam + ShowsFilesCache 单飞 + 每请求预算16)、拆除 typed 差分快路径死代码(state_protocol 去 ingest_typed/diff_typed/typed 字段表, apply 去 rows 参)、恢复被误摘的脱敏单测注册、修 web_deps move 后 seam 空挂 bug'
 hold: ''
-checksum: e0e463be80741c22342b23f031c462470e1d6ef518156f4951204f11bd8ea216
+checksum: 9b31fdd9c65a12f4805951d867b36366366c3af8331f55fe8bce45833df169e2

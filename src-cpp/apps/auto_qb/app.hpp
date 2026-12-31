@@ -144,6 +144,14 @@ struct ShowsFilesCache {
 
     mutable std::mutex mtx;
     std::map<std::string, Entry> entries;
+    // 单飞在飞条目: 取数完成前后来者挂条件变量等待, 复用同一结果。
+    struct Flight {
+        std::mutex mtx;
+        std::condition_variable cv;
+        bool ready = false;
+        ShowsFilesResult result;
+    };
+    std::map<std::string, std::shared_ptr<Flight>> inflight;
     // 可注入时钟: 单测推进假时钟断言过期重拉/重试; 生产默认 steady_clock::now()。
     std::function<std::chrono::steady_clock::time_point()> now =
         [] { return std::chrono::steady_clock::now(); };
@@ -152,25 +160,57 @@ struct ShowsFilesCache {
     // 未命中/已过期: 返回 nullopt, 调用方去拉取后经 store 回写。
     std::optional<ShowsFilesResult> lookup(const std::string& hash) {
         std::lock_guard<std::mutex> lock(mtx);
-        const auto it = entries.find(hash);
-        if (it == entries.end()) return std::nullopt;
-        const auto ttl = it->second.pending ? kPendingTtl : kSuccessTtl;
-        if (now() - it->second.saved_at >= ttl) {
-            entries.erase(it);
-            return std::nullopt;
-        }
-        return ShowsFilesResult{it->second.pending, it->second.files};
+        const auto hit = lookup_locked(hash);
+        return hit ? std::optional<ShowsFilesResult>(
+                         ShowsFilesResult{hit->pending, hit->files})
+                   : std::nullopt;
     }
 
     // 回写一条缓存: pending=true 记负缓存, pending=false 记非空成功清单。
     // 入参按值拷贝(回缓存留一份, 调用方结果可继续使用)。
     void store(const std::string& hash, ShowsFilesResult result) {
         std::lock_guard<std::mutex> lock(mtx);
-        Entry& entry = entries[hash];
-        entry.pending = result.pending;
-        entry.files = result.files;
-        entry.saved_at = now();
-        evict_oldest_locked();
+        store_locked(hash, std::move(result));
+    }
+
+    // 单飞取数: 缓存命中直接返回; 在飞则等待复用; 否则注册 flight 后调 fetch()。
+    // fetch 抛异常时落负缓存(pending), 异常不向外抛。
+    ShowsFilesResult resolve(const std::string& hash,
+                             const std::function<ShowsFilesResult()>& fetch) {
+        std::unique_lock<std::mutex> lock(mtx);
+        if (auto hit = lookup_locked(hash)) return ShowsFilesResult{hit->pending, hit->files};
+        auto it = inflight.find(hash);
+        if (it != inflight.end()) {
+            auto flight = it->second;
+            lock.unlock();
+            std::unique_lock<std::mutex> flight_lock(flight->mtx);
+            flight->cv.wait(flight_lock, [&] { return flight->ready; });
+            return flight->result;
+        }
+        auto flight = std::make_shared<Flight>();
+        inflight[hash] = flight;
+        lock.unlock();
+
+        ShowsFilesResult outcome;
+        try {
+            outcome = fetch();
+        } catch (...) {
+            outcome = {true, {}};
+        }
+
+        std::lock_guard<std::mutex> finish_lock(mtx);
+        store_locked(hash, outcome);
+        auto fi = inflight.find(hash);
+        if (fi != inflight.end()) {
+            {
+                std::lock_guard<std::mutex> flight_lock(fi->second->mtx);
+                fi->second->result = outcome;
+                fi->second->ready = true;
+            }
+            fi->second->cv.notify_all();
+            inflight.erase(fi);
+        }
+        return outcome;
     }
 
     // 测试观察面: 当前条目数 / 是否存在(锁内)。
@@ -184,6 +224,25 @@ struct ShowsFilesCache {
     }
 
 private:
+    std::optional<Entry> lookup_locked(const std::string& hash) {
+        const auto it = entries.find(hash);
+        if (it == entries.end()) return std::nullopt;
+        const auto ttl = it->second.pending ? kPendingTtl : kSuccessTtl;
+        if (now() - it->second.saved_at >= ttl) {
+            entries.erase(it);
+            return std::nullopt;
+        }
+        return it->second;
+    }
+
+    void store_locked(const std::string& hash, ShowsFilesResult result) {
+        Entry& entry = entries[hash];
+        entry.pending = result.pending;
+        entry.files = std::move(result.files);
+        entry.saved_at = now();
+        evict_oldest_locked();
+    }
+
     void evict_oldest_locked() {
         if (entries.size() <= kMaxEntries) return;
         auto oldest = entries.end();
