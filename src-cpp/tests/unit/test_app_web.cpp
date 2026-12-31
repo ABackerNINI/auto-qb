@@ -373,7 +373,7 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
     CHECK(json_array_contains(manual_tags["tags"], "tv"));
     CHECK(!json_array_contains(manual_tags["tags"], "zE01"));
 
-    const WebJson stats = get_json_via_http(web, "/api/stats");
+    const WebJson stats = get_json_via_http(web, "/api/stats?detail=1");
     CHECK_EQ(stats["torrents"], 2LL);
     CHECK_EQ(stats["paused"], 1LL);
     CHECK_EQ(stats["category_counts"]["Movies"], 1LL);

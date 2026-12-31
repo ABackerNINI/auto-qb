@@ -3414,7 +3414,18 @@ void test_readonly_parity_routes() {
     CHECK_EQ(max_limit.status, 200);
     CHECK(max_limit.json["results"].size() >= 1U);
 
-    const auto stats = request(*web, "GET", "/api/stats");
+    // 默认 /api/stats 对齐 Python 契约: 仅回 {server}, 不含聚合块(防回归)。
+    const auto stats_default = request(*web, "GET", "/api/stats");
+    CHECK_EQ(stats_default.status, 200);
+    CHECK_EQ(stats_default.json.size(), 1U);
+    CHECK(stats_default.json.contains("server"));
+    CHECK(!stats_default.json.contains("torrents"));
+    CHECK(!stats_default.json.contains("tag_counts"));
+    CHECK(!stats_default.json.contains("category_counts"));
+    CHECK(!stats_default.json.contains("traffic"));
+
+    // 聚合块是 C++ 内部观测扩展, 需显式 ?detail=1 才输出。
+    const auto stats = request(*web, "GET", "/api/stats?detail=1");
     CHECK_EQ(stats.status, 200);
     CHECK_EQ(stats.json["torrents"].get<long long>(), 4LL);
     CHECK_EQ(stats.json["paused"].get<long long>(), 1LL);

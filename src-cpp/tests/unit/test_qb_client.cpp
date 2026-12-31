@@ -1022,7 +1022,7 @@ int main() {
         CHECK_EQ(t.time_active, std::int64_t{0});
         CHECK_EQ(t.seen_complete, std::int64_t{-1});
         CHECK_EQ(t.download_path, std::string());
-        CHECK_EQ(t.creation_date, std::int64_t{-1});
+        CHECK_EQ(t.creation_date, std::int64_t{0});
         CHECK(!t.f_l_piece_prio);
         CHECK_EQ(t.max_ratio, -1.0);
         CHECK_EQ(t.max_seeding_time, std::int64_t{-1});

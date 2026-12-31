@@ -446,7 +446,7 @@ def test_acceptance_measure_tick_drift_uses_status_search_rev(monkeypatch):
             payload = seq[min(len(status_seen) - 1, len(seq) - 1)]
             status_payloads.append(payload)
             return payload
-        if url.endswith("/api/stats"):
+        if url.split("?")[0].endswith("/api/stats"):
             stats_seen.append((url, token))
             return {"tag_counts": {rule_tag: stat_count}}
         assert False, f"unexpected URL: {url}"
@@ -460,7 +460,8 @@ def test_acceptance_measure_tick_drift_uses_status_search_rev(monkeypatch):
     # 都必须被正确使用, stats 调用不能再打乱 status 的序号计数。
     assert status_seen and stats_seen
     assert all(url.endswith("/api/status") for url, _ in status_seen)
-    assert all(url.endswith("/api/stats") for url, _ in stats_seen)
+    assert all(url.split("?")[0].endswith("/api/stats") and "detail=1" in url
+               for url, _ in stats_seen)
     assert all(token == "tok" for _, token in status_seen)
     assert all(token == "tok" for _, token in stats_seen)
     assert [p["search_rev"] for p in status_payloads] == [p["search_rev"] for p in seq]
@@ -481,7 +482,7 @@ def test_acceptance_measure_tick_drift_uses_status_search_rev(monkeypatch):
         if url.endswith("/api/status"):
             status_seen.append((url, token))
             return {"search_rev": 1}
-        if url.endswith("/api/stats"):
+        if url.split("?")[0].endswith("/api/stats"):
             stats_seen.append((url, token))
             return {"tag_counts": {rule_tag: stat_count}}
         assert False, f"unexpected URL: {url}"
@@ -670,15 +671,22 @@ def test_capture_dev_env_passes_normalized_env_without_mutating_global(tmp_path,
         assert seen["env"] is None
 
 
-@pytest.mark.skipif(os.name != "nt", reason="real VsDevCmd needs a Windows VS toolchain")
-def test_capture_dev_env_stripped_path_still_resolves_sdk(monkeypatch):
-    try:
-        vs_install = doctor._vswhere_install()
-    except doctor.DoctorError as exc:
-        pytest.skip(f"no VS install available: {exc}")
-    # Reproduce the stripped agent-shell PATH that originally broke SDK injection.
+def test_capture_dev_env_stripped_path_still_resolves_sdk(tmp_path, monkeypatch):
+    # 不再真跑 vswhere / VsDevCmd.bat: 真实 VS 探测会在 sidefx 守卫记两条越界 POPEN。
+    # 仿同文件另两个 capture_dev_env 用例: 假 VS 目录 + monkeypatch run_text, 仍校验
+    # stripped PATH 下 SDK 键透传到子进程环境; 子进程 PATH 归一化由另两个用例断言。
+    vs = tmp_path / "VS"
+    (vs / "Common7" / "Tools").mkdir(parents=True)
+    (vs / "Common7" / "Tools" / "VsDevCmd.bat").touch()
     monkeypatch.setenv("PATH", r"C:\Program Files\Git\cmd;C:\Users\me\.local\bin")
-    dev_env = doctor.capture_dev_env(vs_install)
+    fake_env = {
+        "WINDOWSSDKDIR": r"C:\Program Files (x86)\Windows Kits\10",
+        "PATH": r"C:\Windows\System32;C:\Windows\System32\Wbem;C:\Windows",
+    }
+    monkeypatch.setattr(
+        doctor, "run_text",
+        lambda *a, **kw: (0, "\n".join(f"{k}={v}" for k, v in fake_env.items())))
+    dev_env = doctor.capture_dev_env(vs)
     assert "WINDOWSSDKDIR" in dev_env or "WINDOWSSDKVERSION" in dev_env, (
         f"SDK keys missing under stripped PATH: "
         f"{sorted(k for k in dev_env if 'SDK' in k)}")

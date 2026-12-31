@@ -230,13 +230,13 @@ def tag_count(qb, tag: str = b.RULE_TAG) -> int | None:
 def rule_tag_count(base: str, token: str = "", tag: str = b.RULE_TAG) -> tuple[int | None, float | None]:
     """Lightweight tagged-torrent count from the product /api/stats endpoint.
 
-    /api/stats reports `tag_counts` from the product's in-memory typed rows and
-    returns a small JSON object; unlike qB /torrents/info?tag= it never transfers
-    the full 5000 torrent list or contends on the same qB instance under test.
+    /api/stats 默认形状只回 `{server}`; `tag_counts` 聚合块是 C++ 内部观测扩展,
+    需显式 `?detail=1` 才输出。探针取 in-memory typed rows 的标签计数, 不像 qB
+    /torrents/info?tag 那样传输完整 5000 种子列表或争抢被测 qB 实例。
     Returns (count, round_trip_ms), or (None, None) on transient errors.
     """
     try:
-        j, ms = http_json_timed(base + "/api/stats", timeout=5, token=token)
+        j, ms = http_json_timed(base + "/api/stats?detail=1", timeout=5, token=token)
         counts = j.get("tag_counts", {}) if isinstance(j, dict) else {}
         value = counts.get(tag, 0) if isinstance(counts, dict) else 0
         return int(value), ms

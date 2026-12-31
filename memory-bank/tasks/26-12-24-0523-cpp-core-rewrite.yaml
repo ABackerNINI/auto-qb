@@ -658,5 +658,10 @@ events:
   step: ''
   from: ''
   to: '评审 r1 闭合：4 条全过检（2 minor 修、2 nit 一并修）。对照表：F1 计划§02 96→98 装饰器改 98 并核对实测 98；F2 ACCEPTANCE 56589 状态列改为 25 与 27 批次0未监听、复测一在监听；F3 计划 S2–S8b 改 S3–S8b 与 ACCEPTANCE §3 对齐；F4 R5 doc-updated 表述改为更新为 R5 时间。收批 trailer：Review: 代码配置 · 39 行 · blocker 0 · 修 2 · 入池 0 · 检 4/4 · 基 d6b3f8c762a6 · 派发 1 · 轮 1 · 自查 8 行 · 落后 0'
+- time: 2026-12-31 18:18
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase A: parity --strict 48 条归零(creation_date 哨兵对齐 0、/api/stats 聚合块改 ?detail=1 opt-in、state_delta 夹具 {prev_rid} 对称)、allowlist 清空、webui_parity_strict 进 CTest 默认面与 ci.yml cpp-skeleton、冻结夹具重捕、新增 CMake/CI 接线守阵'
 hold: ''
-checksum: 40a62e5f5ac0442b485fad6a9f15a42041f89065e85631af846cfddea5cca924
+checksum: 74a4feecf80dab3747801b721413ac75cd2bd453aae84bb401ddfd5a3f683cec

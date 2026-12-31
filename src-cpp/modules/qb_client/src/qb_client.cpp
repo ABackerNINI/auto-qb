@@ -354,7 +354,7 @@ contracts::Torrent parse_torrent(std::string id, od::object obj, bool build_pres
     torrent.time_active = obj_i64(obj, "time_active");
     torrent.seen_complete = obj_i64(obj, "seen_complete", -1);
     torrent.download_path = obj_str(obj, "download_path");
-    torrent.creation_date = obj_i64(obj, "creation_date", -1);
+    torrent.creation_date = obj_i64(obj, "creation_date", 0);
     torrent.f_l_piece_prio = obj_bool(obj, "f_l_piece_prio");
     torrent.max_ratio = obj_double(obj, "max_ratio", -1.0);
     torrent.max_seeding_time = obj_i64(obj, "max_seeding_time", -1);

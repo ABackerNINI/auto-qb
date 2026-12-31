@@ -26,8 +26,10 @@ issue 26-12-30-1949: `--mode check`(CTest 门禁)另对捕获响应做 B1/B3/B8/
 - test_allowlist_no_match_stays_red: 未登记差异保持 unexempted
 - test_missing_capture_on_one_side: 一侧缺 slug 记 missing-capture
 - test_status_mismatch_flagged: 两端状态码不同记 status
-- test_parity_route_path_rid_rules: rid=0 全量请求保留; rid=1 与 {rid} 占位按当前 rid 替换
-- test_load_allowlist_file: 缺文件回空表; 仓库 allowlist JSON 可解析且条目字段齐备
+- test_parity_route_path_rid_rules: rid=0 全量请求保留; {rid} 填当前 rid; {prev_rid} 填上一代(rid-1, 单代钳 0)
+- test_load_allowlist_file: 缺文件回空表; 仓库 allowlist JSON 可解析(空表合法)且条目字段齐备
+- test_ctest_registers_parity_strict_gate: CMakeLists 注册 strict parity CTest 条目且保留 check 条目
+- test_ci_cpp_skeleton_provisions_parity_python: ci.yml cpp-skeleton 跑 uv sync 并导出 AUTO_QB_PARITY_PYTHON
 - test_temp_workdir_retries_transient_lock: 清理首次撞 WinError 32 时按退避重试, 重试成功删净目录
 - test_temp_workdir_gives_up_without_raising: 始终被占用时重试耗尽后不抛错、目录留原地并告警
 - test_capture_paths_use_retry_cleanup: capture_scenario / capture_python 均走 temp_workdir, 不再裸用 TemporaryDirectory
@@ -53,6 +55,7 @@ import hashlib
 import importlib.util
 import inspect
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -63,6 +66,8 @@ ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "src-cpp" / "tools" / "webui_snapshot_fixtures.py"
 ALLOWLIST = ROOT / "src-cpp" / "tools" / "webui_parity_allowlist.json"
 FIXTURES = ROOT / "src-cpp" / "tests" / "fixtures" / "webui_snapshots"
+CMAKE = ROOT / "src-cpp" / "tests" / "CMakeLists.txt"
+CI_YML = ROOT / ".github" / "workflows" / "ci.yml"
 
 
 def _load_tool():
@@ -322,10 +327,16 @@ def test_parity_route_path_rid_rules():
     tool = _load_tool()
     # 全量请求 rid=0 保持 0, 不被当前 rid 替换
     assert tool.parity_route_path("/api/state?rid=0", 999) == "/api/state?rid=0"
-    # 增量路由 rid=1 与 {rid} 占位按当前 rid 替换
-    assert tool.parity_route_path("/api/state?rid=1&view=torrent", 999) == \
-        "/api/state?rid=999&view=torrent"
+    # 增量路由 {prev_rid} 落到上一代 (当前 rid-1), 两端都回窗内 delta/removed
+    assert tool.parity_route_path("/api/state?rid={prev_rid}&view=torrent", 999) == \
+        "/api/state?rid=998&view=torrent"
+    # {rid} 占位按当前 rid 替换 (未变化样本)
     assert tool.parity_route_path("/api/state?rid={rid}", 999) == "/api/state?rid=999"
+    # 只有一代时上一代钳到 0, 两侧都回全量
+    assert tool.parity_route_path("/api/state?rid={prev_rid}&view=torrent", 1) == \
+        "/api/state?rid=0&view=torrent"
+    # {rid} 填成 1 时不会被误改成上一代 (空场景未变化样本)
+    assert tool.parity_route_path("/api/state?rid={rid}", 1) == "/api/state?rid=1"
 
 
 def test_load_allowlist_file():
@@ -333,7 +344,6 @@ def test_load_allowlist_file():
     missing = tool.load_allowlist(ROOT / "src-cpp" / "tools" / "does-not-exist.json")
     assert missing == []
     entries = tool.load_allowlist(ALLOWLIST)
-    assert entries, "仓库 allowlist 不应为空"
     for entry in entries:
         assert entry.get("route"), entry
         assert entry.get("kind"), entry
@@ -955,3 +965,34 @@ def test_capture_python_waits_for_traffic_snapshot():
     assert "traffic_snapshot_published" in py_src, "采集前应经就绪判定等待 traffic 首刊"
     assert "TRAFFIC_SNAPSHOT_TIMEOUT" in py_src, "等待必须带明确超时上限"
     assert tool.TRAFFIC_SNAPSHOT_TIMEOUT > 0
+
+
+# ---- parity 门禁接线守阵(issue 26-12-30-1949): CTest + CI 纯文本断言, 不起双端 ----
+
+
+def test_ctest_registers_parity_strict_gate():
+    """CMake 必须注册 webui_parity_strict 双端 strict 条目, 既有 check 条目保留。"""
+    text = CMAKE.read_text(encoding="utf-8")
+    assert "webui_parity_strict" in text, "缺 webui_parity_strict CTest 条目"
+    assert "--mode parity --strict" in text
+    assert "$<TARGET_FILE:auto-qb>" in text
+    assert "--python" in text
+    assert "TIMEOUT 300" in text
+    # 既有冻结夹具 check 条目不得被新条目挤掉
+    assert "webui_snapshot_fixtures" in text
+    assert "--mode check" in text
+
+
+def _cpp_skeleton_block(ci: str) -> str:
+    match = re.search(r"^  cpp-skeleton:\n(?P<body>.*?)(?=^  [A-Za-z]|\Z)", ci, re.MULTILINE | re.DOTALL)
+    assert match, "ci.yml 未找到 cpp-skeleton job"
+    return match.group("body")
+
+
+def test_ci_cpp_skeleton_provisions_parity_python():
+    """cpp-skeleton 必须 uv sync 出根 .venv, 并把 parity 解释器指到该 .venv。"""
+    block = _cpp_skeleton_block(CI_YML.read_text(encoding="utf-8"))
+    assert "uv sync" in block, "cpp-skeleton 应先 uv sync 出根 .venv"
+    assert "AUTO_QB_PARITY_PYTHON" in block, "应把 parity 解释器写进 GITHUB_ENV"
+    assert ".venv/Scripts/python.exe" in block, "Windows parity 解释器路径"
+    assert ".venv/bin/python" in block, "POSIX parity 解释器路径"

@@ -1,38 +1,5 @@
 {
   "schema": 1,
-  "description": "Python↔C++ WebUI parity 已知契约差异登记表(issue 1039 / ACCEPTANCE §3.2)。parity 模式命中的差异在报告中单列为「allowlist 豁免」; --strict 时本表全部不生效。每条登记: id/route/kind/path(fnmatch)/reason/ref/security。security=true 为安全优先跟进项, 工具只做登记与提示, 不静默吞掉。",
-  "entries": [
-    {
-      "id": "B2",
-      "route": "stats",
-      "kind": "extra-cpp",
-      "path": "*",
-      "reason": "良性差异(C++ 内部扩展)：/api/stats Python 仅回 {server}，C++ 额外回种子状态计数/分类标签计数/流量小计聚合块，仅供 C++ 验收探针(tag_counts 漂移测量)与 C++ 单测消费，共享前端零消费；记录保留。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
-      "id": "B6",
-      "route": ["state_all", "state_view_group", "state_view_torrent", "state_view_show"],
-      "kind": "value",
-      "path": "torrents*.creation_date",
-      "reason": "良性差异：creation_date 缺字段哨兵 Python 0 ↔ C++ -1；前端 fmtTs 对 0/-1 同作空白哨兵，无消费者区分；记录保留。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
-      "id": "B10",
-      "route": "state_delta",
-      "kind": "extra-cpp",
-      "path": "delta",
-      "reason": "良性/夹具伪差异：设计契约(增量拍才带 delta/removed，全量/未变化省略)与双端实现、单测一致；parity 夹具两侧 rid 替换不对称，C++ 落窗内增量带 delta、Python 落未变化缺键，报伪 extra-cpp；产品不改，记录保留。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    },
-    {
-      "id": "B10",
-      "route": "state_delta",
-      "kind": "extra-cpp",
-      "path": "removed",
-      "reason": "良性/夹具伪差异：设计契约(增量拍才带 delta/removed，全量/未变化省略)与双端实现、单测一致；parity 夹具两侧 rid 替换不对称，C++ 落窗内增量带 removed、Python 落未变化缺键，报伪 extra-cpp；产品不改，记录保留。",
-      "ref": "issue 1039; ACCEPTANCE §3.2"
-    }
-  ]
+  "description": "Python↔C++ WebUI parity 已知契约差异登记表(issue 1039 / ACCEPTANCE §3.2)。parity 模式命中的差异在报告中单列为「allowlist 豁免」; --strict 时本表全部不生效。每条登记: id/route/kind/path(fnmatch)/reason/ref/security。security=true 为安全优先跟进项, 工具只做登记与提示, 不静默吞掉。当前无已知豁免差异。",
+  "entries": []
 }

@@ -75,7 +75,7 @@ struct Torrent {
     std::int64_t time_active = 0;
     std::int64_t seen_complete = -1;
     std::string download_path;
-    std::int64_t creation_date = -1;
+    std::int64_t creation_date = 0;  // 0 = 未记录创建时间哨兵（对齐 Python TorrentRecord）
     bool f_l_piece_prio = false;
     double max_ratio = -1.0;
     std::int64_t max_seeding_time = -1;

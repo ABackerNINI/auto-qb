@@ -223,6 +223,29 @@ jobs:
         with:
           python-version: "3.12"
 
+      # parity CTest 条目需要根 .venv 的产品解释器(带产品依赖); 与 test job 同款 uv 口径。
+      - name: Install uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        working-directory: ${{ github.workspace }}
+        run: uv sync
+
+      # 把 parity 产品侧解释器指到根 .venv, 供 CMake configure 读取
+      # (AUTO_QB_PARITY_PYTHON) 并被 webui_parity_strict 条目固化; 必须在 verify.py
+      # configure 之前写进 GITHUB_ENV。
+      - name: Export parity Python interpreter
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            echo "AUTO_QB_PARITY_PYTHON=${GITHUB_WORKSPACE}/.venv/Scripts/python.exe" >> "$GITHUB_ENV"
+          else
+            echo "AUTO_QB_PARITY_PYTHON=${GITHUB_WORKSPACE}/.venv/bin/python" >> "$GITHUB_ENV"
+          fi
+
       - name: Install Linux toolchain
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build g++-13 gcc-13 libssl-dev

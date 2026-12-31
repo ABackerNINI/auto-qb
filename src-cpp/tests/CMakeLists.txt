@@ -196,6 +196,35 @@ add_test(
 )
 set_tests_properties(webui_snapshot_fixtures PROPERTIES TIMEOUT 180)
 
+# Live Python<->C++ WebUI parity gate (issue 26-12-30-1949): boots both
+# backends and runs `--mode parity --strict` against the built binary, so any
+# regression of the already-fixed B1/B3/B6/B8/B9/B10/B2 shapes fails CTest.
+# The product-side interpreter must be the repo `.venv` (it carries the product
+# deps). Resolution order: env `AUTO_QB_PARITY_PYTHON` (set by CI before
+# configure) -> repo `.venv` fallback. If neither yields an executable, the test
+# is left unregistered (bare checkout without a venv) instead of failing
+# configure; enable by providing the venv interpreter or the env override.
+if(WIN32)
+    set(_PARITY_VENV_PYTHON "${CMAKE_SOURCE_DIR}/../.venv/Scripts/python.exe")
+else()
+    set(_PARITY_VENV_PYTHON "${CMAKE_SOURCE_DIR}/../.venv/bin/python")
+endif()
+set(_PARITY_PYTHON "$ENV{AUTO_QB_PARITY_PYTHON}")
+if(NOT _PARITY_PYTHON OR NOT EXISTS "${_PARITY_PYTHON}")
+    set(_PARITY_PYTHON "${_PARITY_VENV_PYTHON}")
+endif()
+if(EXISTS "${_PARITY_PYTHON}")
+    add_test(
+        NAME webui_parity_strict
+        COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${_PARITY_PYTHON}"
+                "${CMAKE_SOURCE_DIR}/tools/webui_snapshot_fixtures.py"
+                --mode parity --strict --exe "$<TARGET_FILE:auto-qb>"
+                --python "${_PARITY_PYTHON}"
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/.."
+    )
+    set_tests_properties(webui_parity_strict PROPERTIES TIMEOUT 300)
+endif()
+
 add_custom_target(coverage-gate
     COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/coverage_gate.py"

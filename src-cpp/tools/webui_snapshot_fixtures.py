@@ -49,7 +49,6 @@ import hashlib
 import importlib.util
 import json
 import os
-import re
 import secrets
 import shutil
 import subprocess
@@ -81,7 +80,7 @@ VOLATILE_KEYS = {"version", "rid", "updated", "search_rev", "rev", "ts", "date",
 ROUTES = [
     ("status", "/api/status"),
     ("state_all", "/api/state?rid=0"),
-    ("state_delta", "/api/state?rid=1&view=torrent"),
+    ("state_delta", "/api/state?rid={prev_rid}&view=torrent"),
     ("state_view_group", "/api/state?rid=0&view=group"),
     ("state_view_torrent", "/api/state?rid=0&view=torrent"),
     ("state_view_show", "/api/state?rid=0&view=show"),
@@ -550,7 +549,7 @@ def capture_scenario(exe: Path, scenario: dict) -> dict[str, dict]:
             _, _, all_body = http_get(base + "/api/state?rid=0", timeout=20, token=token)
             current_rid = json.loads(all_body).get("rid", 1)
             for slug, path in ROUTES:
-                path = path.format(rid=current_rid)
+                path = parity_route_path(path, current_rid)
                 status, headers, body = http_get(base + path, timeout=20, token=token)
                 if status is None:
                     raise RuntimeError(f"{scenario['name']} {path} request failed")
@@ -613,18 +612,24 @@ def resolve_python_cmd(explicit: str | None) -> list[str]:
 
 
 def parity_route_path(path: str, rid) -> str:
-    """Render rid-bearing routes against the current rid of this backend.
+    """Render rid-bearing routes against this backend's current revision.
 
-    ``{rid}`` placeholders and the fixed ``rid=1`` in the delta route are
-    substituted with the backend's current rid.  Routes that hardcode ``rid=0``
-    stay ``0`` (a full-fetch request): substituting that one would make the
-    backend see a matching rid and return a zero-array unchanged payload.
-    The Python backend uses a millisecond-timestamp view version while the
-    C++ backend uses an integer counter, so a hardcoded ``rid=1`` would
-    otherwise force a spurious full-response fallback on the Python side.
+    Both backends expose an integer revision counter, so the renderer is shared
+    by the C++ capture and the Python capture to keep the two sides on the same
+    rid cursor:
+
+    - ``{rid}`` placeholders (unchanged sample) are filled with the current rid.
+    - The ``{prev_rid}`` placeholder in the delta route is rendered against the
+      previous generation (``rid - 1``), so both backends replay the last patch
+      and return a windowed ``delta``/``removed`` body for shape comparison.
+      When the scenario has only one generation, ``rid - 1`` clamps to ``0``,
+      which is a full fetch on both sides.
+    - Routes that hardcode ``rid=0`` stay ``0`` (a full-fetch request):
+      substituting that one would make the backend see a matching rid and return
+      a zero-array unchanged payload.
     """
-    rendered = path.format(rid=rid)
-    return re.sub(r"rid=1\b", f"rid={rid}", rendered)
+    prev_rid = max(0, int(rid) - 1)
+    return path.format(rid=rid, prev_rid=prev_rid)
 
 
 def _safe_json(body: bytes):

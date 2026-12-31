@@ -2775,10 +2775,29 @@ contracts::HttpResponse WebuiModule::handle_search(
 }
 
 contracts::HttpResponse WebuiModule::handle_stats(
-    const contracts::HttpRequest&) {
+    const contracts::HttpRequest& request) {
     if (!read_model_) {
         return json_response(500, error_body("read model unavailable",
                                              "read_model_unavailable"));
+    }
+
+    // Python 契约: 默认 /api/stats 仅回 {server} (state.py api_stats)。下列聚合块
+    // (种子状态计数/分类标签计数/流量小计) 是 C++ 内部观测与验收探针扩展, 需显式
+    // `?detail=1` 才输出; 共享前端只消费 server, 不读聚合键。
+    bool detail = false;
+    if (request.query.count("detail")) {
+        if (!parse_bool_query(request.query.at("detail"), detail)) {
+            Json error = error_body(
+                "Input should be a valid boolean, unable to interpret input",
+                "bool_parsing");
+            error["detail"] = Json::array({{
+                {"loc", Json::array({"query", "detail"})},
+                {"msg",
+                 "Input should be a valid boolean, unable to interpret input"},
+                {"type", "bool_parsing"},
+            }});
+            return json_response(422, error);
+        }
     }
 
     const auto light = read_model_->state_light_view();
@@ -2964,6 +2983,9 @@ contracts::HttpResponse WebuiModule::handle_stats(
         snapshot.contains("server") && snapshot.at("server").is_object()
             ? snapshot.at("server")
             : nullptr;
+    if (!detail) {
+        return json_response(200, response);
+    }
     response["torrents"] = total;
     response["active"] = total - paused;
     response["paused"] = paused;
