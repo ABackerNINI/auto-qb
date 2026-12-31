@@ -115,7 +115,7 @@ target_link_libraries(auto_qb_sync_pipeline PUBLIC auto_qb_contracts auto_qb_qb_
 auto_qb_module(rules modules/rules/src/rule_engine.cpp)
 target_link_libraries(auto_qb_rules PUBLIC auto_qb_contracts auto_qb_task_scheduler)
 
-auto_qb_module(tvshows modules/tvshows/src/parser.cpp)
+auto_qb_module(tvshows modules/tvshows/src/parser.cpp modules/tvshows/src/nfkc.cpp)
 target_link_libraries(auto_qb_tvshows PUBLIC auto_qb_contracts)
 
 foreach(mod IN ITEMS tracker maintenance ops grouping relocate traffic_monitor speed_policy fuse transfer webui notify)

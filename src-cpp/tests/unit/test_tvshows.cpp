@@ -3,6 +3,7 @@
 #include <chrono>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "auto_qb/tvshows/parser.hpp"
 
@@ -12,9 +13,13 @@ using auto_qb::tvshows::KIND_DATE;
 using auto_qb::tvshows::KIND_EPISODE;
 using auto_qb::tvshows::KIND_SEASON_PACK;
 using auto_qb::tvshows::KIND_UNKNOWN;
+using auto_qb::tvshows::ParsedFiles;
 using auto_qb::tvshows::ParsedRelease;
 using auto_qb::tvshows::internal::normalize_key;
+using auto_qb::tvshows::internal::nfkc_normalize;
+using auto_qb::tvshows::parse_files;
 using auto_qb::tvshows::parse_release;
+using auto_qb::tvshows::refine_with_files;
 
 ParsedRelease parse(const std::string& name) { return parse_release(name); }
 
@@ -22,12 +27,43 @@ int ep_start(const ParsedRelease& r) { return r.ep_start.value_or(-1); }
 int ep_end(const ParsedRelease& r) { return r.ep_end.value_or(-1); }
 int season(const ParsedRelease& r) { return r.season.value_or(-1); }
 
+ParsedFiles parse_file_list(const std::vector<std::string>& names) {
+    return parse_files(names);
+}
+
 void check_episode(const std::string& name, int s, int start, int end) {
     const auto r = parse(name);
     CHECK_EQ(r.kind, std::string(KIND_EPISODE));
     CHECK_EQ(season(r), s);
     CHECK_EQ(ep_start(r), start);
     CHECK_EQ(ep_end(r), end);
+}
+
+// Compare a refined result against the expected fields of the source parse.
+void check_release_fields(const ParsedRelease& r, const std::string& kind,
+                          int s, int start, int end, bool inferred,
+                          const std::string& key, const std::string& title) {
+    CHECK_EQ(r.kind, kind);
+    CHECK_EQ(season(r), s);
+    CHECK_EQ(ep_start(r), start);
+    CHECK_EQ(ep_end(r), end);
+    CHECK_EQ(r.season_inferred, inferred);
+    CHECK_EQ(r.key, key);
+    CHECK_EQ(r.title, title);
+}
+
+bool same_release(const ParsedRelease& a, const ParsedRelease& b) {
+    return a.key == b.key && a.title == b.title && a.kind == b.kind &&
+           a.season == b.season && a.ep_start == b.ep_start &&
+           a.ep_end == b.ep_end && a.date == b.date &&
+           a.season_inferred == b.season_inferred;
+}
+
+void check_episodes(const std::vector<int>& actual,
+                    std::initializer_list<int> expected) {
+    CHECK_EQ(actual.size(), expected.size());
+    size_t i = 0;
+    for (const int e : expected) CHECK_EQ(actual[i++], e);
 }
 
 }  // namespace
@@ -231,6 +267,33 @@ int main() {
         CHECK_EQ(parse(long_bracket).kind, std::string(KIND_UNKNOWN));
     }
 
+    // Group prefix bracket classes are independent (Python [\[(] ... [\])]):
+    // mismatched forms `[foo)` / `(foo]` strip the same as paired brackets.
+    CHECK_EQ(parse("[foo) Show S01E01").title, "Show");
+    CHECK_EQ(parse("[foo) Show S01E01").key, "show");
+    CHECK_EQ(parse("(foo] Show S01E01").title, "Show");
+    CHECK_EQ(parse("(foo] Show S01E01").key, "show");
+    CHECK_EQ(parse("[foo] Show S01E01").title, "Show");
+    CHECK_EQ(parse("(foo) Show S01E01").title, "Show");
+    // No bracket: the whole segment survives.
+    CHECK_EQ(parse("Show Name S01E01").title, "Show Name");
+    CHECK_EQ(parse("Show Name S01E01").key, "show name");
+    // A bracket character inside the content blocks the match: the opener's
+    // own class appears mid-content, so the prefix is left intact.
+    CHECK_EQ(parse("[f(oo] Show S01E01").title, "f(oo] Show");
+    CHECK_EQ(parse("[f(oo] Show S01E01").key, "f oo show");
+    // A paired first prefix strips; the trailing unbalanced closer stays in the title.
+    CHECK_EQ(parse("[f]oo] Show S01E01").title, "oo] Show");
+    CHECK_EQ(parse("[f]oo] Show S01E01").key, "oo show");
+    // 64 codepoints of bare content strip; 65 do not.
+    {
+        const std::string fit = "[" + std::string(64, 'X') + "] Title";
+        CHECK_EQ(parse(fit).kind, std::string(KIND_UNKNOWN));
+        CHECK_EQ(parse(fit).title, "Title");
+        const std::string too_long = "[" + std::string(65, 'X') + "] Title";
+        CHECK_EQ(parse(too_long).kind, std::string(KIND_UNKNOWN));
+    }
+
     CHECK_EQ(parse("剧名 4K 中字 第1集").key, "剧名");
     CHECK_EQ(parse("Show.Name.WEB-DL.DDP5.1.HDR.x265.S01E05").key, "show name");
     CHECK_EQ(parse("Show Name 1080p 中字 E05").key, "show name");
@@ -249,6 +312,59 @@ int main() {
     // Traditional 話 episode marker and fullwidth title folding.
     CHECK_EQ(ep_start(parse("番名 第5話")), 5);
     CHECK_EQ(parse("Ｓｈｏｗ Ｎａｍｅ").key, "show name");
+
+    // --- Full NFKC parity (mirrors unicodedata.normalize("NFKC", title)) ----
+    // Compatibility folds beyond the old fullwidth-ASCII subset: circled
+    // digits, halfwidth katakana, ligatures, fractions, CJK compatibility
+    // forms, letterlike symbols, plus canonical composition of combining
+    // marks and Hangul jamo. Values cross-checked against CPython unicodedata.
+    {
+        const std::pair<std::string, std::string> nfkc_cases[] = {
+            {"①", "1"},            // circled digit
+            {"②⑩", "210"},
+            {"Ａ", "A"},           // fullwidth ASCII
+            {"ＡＢＣ１２３", "ABC123"},
+            {"　", " "},           // fullwidth space
+            {"ｱ", "ア"},           // halfwidth katakana -> fullwidth
+            {"ｶﾀｶﾅ", "カタカナ"},
+            {"ﾊ", "ハ"},
+            {"ﾊﾝ", "ハン"},
+            {"ﬁ", "fi"},           // ligature
+            {"½", "1⁄2"},          // vulgar fraction (U+2044 kept)
+            {"㈱", "(株)"},        // CJK compatibility square
+            {"㊀", "一"},
+            {"⁰", "0"},
+            {"ℌ", "H"},            // letterlike symbol
+            {"㐂", "㐂"},          // identity: CJK unified ideograph preserved
+            {"Ｓｈｏｗ Ｎａｍｅ", "Show Name"},
+            {"普通标题", "普通标题"},  // plain CJK identity
+            {"Show Name 2019", "Show Name 2019"},  // ASCII title unchanged
+            {"가", "가"},          // composed Hangul preserved
+            {"한", "한"},
+            {"가", "가"},         // Hangul jamo L+V compose
+            {"한", "한"},       // Hangul jamo L+V+T compose
+            {"e\u0301", "é"},      // base + acute composes
+            {"e\u0301\u0327", "\u0229\u0301"},  // cedilla (216) precedes acute (230)
+            {"o\u0308\u0301", "ö\u0301"},
+        };
+        for (const auto& [in, expected] : nfkc_cases) {
+            CHECK_EQ(nfkc_normalize(in), expected);
+        }
+    }
+
+    // normalize_key runs the full NFKC before punctuation strip / lowercase;
+    // non-ASCII survivors (katakana, CJK) are kept as-is.
+    CHECK_EQ(normalize_key("①"), "1");
+    CHECK_EQ(normalize_key("Ａ"), "a");
+    CHECK_EQ(normalize_key("ｱ"), "ア");
+    CHECK_EQ(normalize_key("ﬁ"), "fi");
+    CHECK_EQ(normalize_key("㈱"), "株");
+    CHECK_EQ(normalize_key("Ｓｈｏｗ Ｎａｍｅ"), "show name");
+    CHECK_EQ(normalize_key("Show Name 2019"), "show name 2019");
+    CHECK_EQ(normalize_key("普通标题"), "普通标题");
+    // Regular ASCII titles keep their prior keys (identity diffs preserved).
+    CHECK_EQ(parse("Show Name 2019 S01E05").key, "show name 2019");
+    CHECK_EQ(parse("Show.Name.(US).S01E05").key, "show name us");
 
     // Identity diffs (year / country / sequel number) stay in the key.
     {
@@ -366,6 +482,147 @@ int main() {
         const std::string giant = "Show Name S01E05" + std::string(4100, 'z');
         const auto r = parse(giant);
         CHECK_EQ(ep_start(r), 5);
+    }
+
+    // --- parse_files: directory seasons + video episode numbers --------------
+    {
+        const auto f = parse_file_list({
+            "Season 01/Show.S01E01.mkv",
+            "Season 01/Show.S01E02.mkv",
+            "Season 01/Show.S01E03.mkv",
+            "poster.jpg",
+        });
+        CHECK(f.season.has_value());
+        CHECK_EQ(*f.season, 1);
+        check_episodes(f.episodes, {1, 2, 3});
+    }
+    {
+        const auto f = parse_file_list({"S02/第05-06集.mkv"});
+        CHECK_EQ(*f.season, 2);
+        check_episodes(f.episodes, {5, 6});
+    }
+    {
+        // Bare numbers are not extracted; a marker-less video file still has no
+        // usable episode number.
+        const auto f = parse_file_list({"Show E05.mkv"});
+        CHECK(!f.season.has_value());
+        check_episodes(f.episodes, {5});
+    }
+    // Season marker + allowed release suffix directory names all resolve to 2.
+    for (const char* dir_name : {
+             "Season 2 (1080p)", "S02 Complete", "第2季(1080p)",
+             "Season 02 [1080p]", "2nd Season 1080p", "Show S02 Complete",
+             "Show.S02.Complete"}) {
+        const auto f = parse_file_list({std::string("Show/") + dir_name + "/E05.mkv"});
+        CHECK(f.season.has_value());
+        CHECK_EQ(*f.season, 2);
+        check_episodes(f.episodes, {5});
+    }
+    // Multi-season pack directories are unknown, even with a usable episode.
+    CHECK(!parse_file_list({"Show/S01-S04/E05.mkv"}).season.has_value());
+    CHECK(!parse_file_list({"Show/第1-4季/E05.mkv"}).season.has_value());
+    // A whitelist-external trailing word is not a release suffix.
+    CHECK(!parse_file_list({"Show/Season 2 of Show/E05.mkv"}).season.has_value());
+    // Cross-directory multi-season pack: do not collapse into one season.
+    {
+        const auto f = parse_file_list({
+            "Show/S01/Show.S01E01.mkv", "Show/S02/Show.S02E13.mkv"});
+        CHECK(!f.season.has_value());
+        check_episodes(f.episodes, {1, 13});
+    }
+    CHECK(!parse_file_list({"Season 1/a.mkv", "Season 2/b.mkv"}).season.has_value());
+    {
+        // Same season written two ways in different directories is one season.
+        const auto f = parse_file_list({"Show/Season 1/a.mkv", "Show/S01/b.mkv"});
+        CHECK_EQ(*f.season, 1);
+    }
+    {
+        const auto f = parse_file_list({"Show/Extras/a.mkv", "Season 02/b.mkv"});
+        CHECK_EQ(*f.season, 2);
+    }
+    // A 6+ digit glued run is not a resolution suffix; a 3/4-digit one is.
+    CHECK(!parse_file_list({"Show/S01 123456/E05.mkv"}).season.has_value());
+    CHECK_EQ(*parse_file_list({"Show/S01 1080p/E05.mkv"}).season, 1);
+    // Season in a later file is still collected (no early break on the first).
+    CHECK_EQ(*parse_file_list({"Show/file.mkv", "Season 02/E05.mkv"}).season, 2);
+    CHECK_EQ(*parse_file_list({"Season 02/E05.mkv", "Show/file.mkv"}).season, 2);
+    // Directory season 1..99 boundary: S99 accepted, 第百季 (100) rejected.
+    CHECK_EQ(*parse_file_list({"S99/E05.mkv"}).season, 99);
+    CHECK(!parse_file_list({"第百季/E05.mkv"}).season.has_value());
+
+    // --- refine_with_files --------------------------------------------------
+    {
+        // Season pack: expand to the collected episode range; name season kept.
+        const auto parsed = parse("Show.Name.S01.Complete.1080p");
+        const auto r = refine_with_files(
+            parsed, {"Season 1/Show.S01E01.mkv", "Season 1/Show.S01E02.mkv",
+                     "Season 1/Show.S01E03.mkv"});
+        CHECK_EQ(r.kind, std::string(KIND_EPISODE));
+        CHECK_EQ(season(r), 1);
+        CHECK_EQ(ep_start(r), 1);
+        CHECK_EQ(ep_end(r), 3);
+        CHECK(!r.season_inferred);
+        CHECK_EQ(r.key, "show name");
+    }
+    {
+        // Unknown rescued from file episode numbers: season defaults to 1.
+        const auto parsed = parse("Show.Name.Pack.1080p");
+        const auto r = refine_with_files(parsed, {"Show E05.mkv", "Show E06.mkv"});
+        CHECK_EQ(r.kind, std::string(KIND_EPISODE));
+        CHECK_EQ(season(r), 1);
+        CHECK_EQ(ep_start(r), 5);
+        CHECK_EQ(ep_end(r), 6);
+        CHECK(r.season_inferred);
+    }
+    {
+        // Unknown without a directory season takes the directory season.
+        const auto parsed = parse("Show.Name.Pack.1080p");
+        const auto r = refine_with_files(parsed, {"Season 3/Show.E05.mkv"});
+        CHECK_EQ(season(r), 3);
+        CHECK_EQ(ep_start(r), 5);
+        CHECK_EQ(ep_end(r), -1);
+        CHECK(r.season_inferred);
+    }
+    {
+        // Suffixed directory supplies the season; name/title/key preserved.
+        const auto parsed = parse("Show.1080p.Complete");
+        const auto r = refine_with_files(
+            parsed, {"Show/Season 2 (1080p)/E05.mkv"});
+        check_release_fields(r, KIND_EPISODE, 2, 5, -1, true, parsed.key, parsed.title);
+    }
+    {
+        // Name-side season marker: kept, inferred flag not set.
+        const auto r = refine_with_files(
+            parse("Show.Name.S01.Complete.1080p"), {"Season 1/Show.S01E01.mkv"});
+        CHECK_EQ(season(r), 1);
+        CHECK(!r.season_inferred);
+    }
+    {
+        // Explicit episode / date results are untouched by file inference.
+        const auto episode = parse("Show.Name.S01E05.1080p");
+        CHECK(same_release(refine_with_files(episode, {"Season 1/Show.S01E01.mkv"}), episode));
+        const auto dated = parse("Show.Name.2026.09.15.1080p");
+        CHECK(same_release(refine_with_files(dated, {"Season 1/Show.S01E01.mkv"}), dated));
+    }
+    {
+        // Non-video files yield no usable episodes: keep the name-side result.
+        const auto parsed = parse("Show.Name.S01.Complete.1080p");
+        CHECK(same_release(refine_with_files(parsed, {"poster.jpg"}), parsed));
+    }
+    {
+        // Cross-directory multi-season pack is not expanded: unknown kept as
+        // unknown; season pack keeps its name-side classification.
+        const auto files = std::vector<std::string>{
+            "Show/S01/Show.S01E01.mkv", "Show/S02/Show.S02E13.mkv"};
+        const auto unknown = parse("Show.Name.Complete.1080p");
+        CHECK(same_release(refine_with_files(unknown, files), unknown));
+        const auto pack = parse("Show.Name.S01.1080p");
+        CHECK(same_release(refine_with_files(pack, files), pack));
+    }
+    {
+        // Keyless release early-returns even with usable files.
+        const auto keyless = parse("1080p.WEB-DL.x264");
+        CHECK(same_release(refine_with_files(keyless, {"Season 1/Show.S01E01.mkv"}), keyless));
     }
 
     return auto_qb::test::finish("test_tvshows");

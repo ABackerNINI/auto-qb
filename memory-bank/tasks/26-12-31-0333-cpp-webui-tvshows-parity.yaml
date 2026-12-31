@@ -91,5 +91,10 @@ events:
   step: ''
   from: ''
   to: 修正 rebase 后旧提交号引用 84534038→f8f4b9aa4；遗留事项已入池 7 条新 issue
+- time: 2026-12-31 09:20
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 0646 批次闭环 tvshows 三项残留与 F14，回写 0333 §07 指针
 hold: ''
-checksum: d493fb647b2d00d3699030b563c9de627e916ce66f2e6b107cc60f41fdb603f8
+checksum: b9f717e0cd7fe08fe03acc95cdb56172631b142eff52c7a5cb8d33e22c185c94

@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/http_types.hpp"
@@ -120,6 +121,14 @@ struct AppWebReadModelDeps {
     // DOM.  Leave empty for DOM-only deps: the read model then publishes no
     // typed rows and /api/state takes the DOM path.
     std::function<std::shared_ptr<const contracts::Snapshot>()> store_snapshot;
+    // Optional per-torrent file-list provider for the shows file-list fallback
+    // (tvshows.refine_with_files).  Given a torrent hash, returns its relative
+    // file names; nullopt means the data source does not cover this hash (the
+    // name-side result is kept).  An empty vector is "covered but no files",
+    // also treated as uncovered, mirroring views_episodes._parse_show_member.
+    // Left empty for tests / DOM-only deps: shows then keep the name-side parse.
+    std::function<std::optional<std::vector<std::string>>(const std::string& hash)>
+        files_for_hash;
 };
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
@@ -143,6 +152,24 @@ struct WebCommandProcessResult {
 
 contracts::WebJson torrent_to_web_json(const contracts::Torrent& torrent);
 
+// 单条记录的本地 HR 判定结果(对齐 Python record.py 本地口径)。站点侧 hr_check
+// 判定链本轮未接(无 tracker.hr_check 映射/站点状态), 只出本地布尔; 未来接入站点
+// 判定时在此叠加 site verdict。
+struct HrMemberVerdict {
+    bool has_rule = false;      // 匹配站点且配了 hr 段
+    bool excluded = false;      // 命中排除表(tag/category)
+    std::string excluded_by;    // "" / "tag" / "category" / "tag+category"
+    bool triggered = false;     // 本地触发条件达成
+    bool satisfied = false;     // 本地达标线达成
+    std::int64_t req_total_time = 0;
+    double req_ratio = 0.0;
+};
+
+// 对单条记录按匹配站点配置计算本地 HR 判定; 无匹配站点/未配 hr 段时全 false。
+HrMemberVerdict evaluate_member_hr(
+    const contracts::Torrent& torrent,
+    const std::vector<contracts::TrackerConfigView>& confs);
+
 // 测试/参考实现复用：从存储快照派生 groups/singles/torrents 行（与 /api/state
 // DOM 投影同一路径）。返回对象键：groups / singles / torrents。
 contracts::WebJson project_web_rows(
@@ -150,11 +177,13 @@ contracts::WebJson project_web_rows(
     const std::vector<contracts::TrackerConfigView>& confs);
 
 // 测试/参考实现复用：从存储快照派生追剧视图（与 build_snapshot 同一聚合路径）。
-// 返回 {"list": [剧行], "unrecognized": [hash...]}；name-only 解析，文件兜底
-// （refine_with_files）在 C++ typed 路径暂无数据源，本期不移植。
+// 返回 {"list": [剧行], "unrecognized": [hash...]}；files_for_hash 可选，注入后
+// 季包/无标记成员经 tvshows.refine_with_files 做文件清单兜底；缺省保持名称侧解析。
 contracts::WebJson project_shows_view(
     const contracts::Snapshot& records,
-    const std::vector<contracts::TrackerConfigView>& confs);
+    const std::vector<contracts::TrackerConfigView>& confs,
+    std::function<std::optional<std::vector<std::string>>(const std::string& hash)>
+        files_for_hash = {});
 
 using ConfigUpdatedCallback =
     std::function<void(const std::shared_ptr<const contracts::ConfigView>&)>;

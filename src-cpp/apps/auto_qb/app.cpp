@@ -5,12 +5,15 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -649,7 +652,9 @@ SnapshotProjection project_snapshot(
     const std::vector<contracts::TrackerConfigView>& confs);
 contracts::WebJson build_shows_view(
     const contracts::Snapshot& records,
-    const std::vector<contracts::TrackerConfigView>& confs);
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::function<std::optional<std::vector<std::string>>(const std::string& hash)>&
+        files_for_hash = {});
 
 class AppWebReadModel final : public contracts::WebReadModelPort {
 public:
@@ -770,7 +775,7 @@ private:
         // no per-seed rows: publish the empty tree, no extra read-model hook.
         contracts::WebJson shows;
         if (records && include_torrent_rows) {
-            shows = build_shows_view(*records, confs);
+            shows = build_shows_view(*records, confs, deps_.files_for_hash);
         } else {
             shows = contracts::WebJson{
                 {"list", contracts::WebJson::array()},
@@ -900,6 +905,59 @@ std::optional<contracts::TrackerConfigView> match_tracker_conf(
     return matched.front();
 }
 
+// 本地 HR 判定(对齐 Python record.py: _local_hr_triggered / _local_satisfied /
+// hr_excluded / hr_excluded_by)。排除优先: 命中排除表则触发/达标恒 false, 与 Python
+// _hr_guard 一致。站点侧 hr_judgement(hr_check 站点清单)本轮未接: 无 tracker.hr_check
+// 映射/站点状态, 只出本地口径; 未来接入站点判定时在此叠加 site verdict。
+HrMemberVerdict evaluate_local_hr(
+    const contracts::TrackerConfigView* conf, const contracts::Torrent& torrent) {
+    HrMemberVerdict out;
+    if (conf == nullptr || !conf->hr.present) return out;
+    const auto& hr = conf->hr;
+    out.has_rule = true;
+    // 排除成员也回填配置基线(Python hr_view_fields 对排除记录无条件回填
+    // required_total_seeding_time / required_share_ratio), 与触发/达标解耦。
+    out.req_total_time = hr.required_total_seeding_time();
+    out.req_ratio = hr.required_share_ratio;
+
+    bool tag_hit = false;
+    for (const std::string& tag : torrent.tags) {
+        if (maintenance::match_tag_patterns(tag, hr.exclude_tags)) {
+            tag_hit = true;
+            break;
+        }
+    }
+    const bool cat_hit =
+        maintenance::match_tag_patterns(torrent.category, hr.exclude_categories);
+    out.excluded = tag_hit || cat_hit;
+    if (out.excluded) {
+        out.excluded_by = tag_hit && cat_hit ? "tag+category" : tag_hit ? "tag" : "category";
+        return out;
+    }
+
+    // 本地触发: 比例/下载量达线; 都不匹配(未知 condition)时以整份下完兜底。
+    // 分母用 total_size —— 对齐 Python record.total_size(快照字段), 而非 size。
+    const std::int64_t total = torrent.total_size;
+    if (hr.condition_type == "dlratio") {
+        if (total > 0 && torrent.downloaded >= 0 &&
+            torrent.downloaded / static_cast<double>(total) >= hr.condition_value) {
+            out.triggered = true;
+        }
+    } else if (hr.condition_type == "dlsize") {
+        if (torrent.downloaded >= static_cast<std::int64_t>(hr.condition_value)) {
+            out.triggered = true;
+        }
+    }
+    if (!out.triggered && total > 0 && torrent.downloaded >= total) out.triggered = true;
+
+    // 本地达标: 做种时长 >= req+extra, 或分享率达标(ratio 通道; ratio>0 才要求)。
+    const bool seeding_ok = torrent.seeding_time >= hr.required_total_seeding_time();
+    const bool ratio_ok =
+        hr.required_share_ratio > 0.0 && torrent.ratio >= hr.required_share_ratio;
+    out.satisfied = seeding_ok || ratio_ok;
+    return out;
+}
+
 // Site label for a torrent tracker URL, shared with build_member_row so the
 // shows `sites` bucket and member rows cannot drift: matched conf uses
 // tags[0] when present, else conf name; unmatched / virtual tracker -> "Unknown".
@@ -1008,18 +1066,19 @@ contracts::WebJson build_member_row(
     item["infohash_v2"] = torrent.hash_v2;
     item["seen_complete"] = torrent.seen_complete;
 
-    // HR 21 字段：C++ 暂未接通 tracker_conf.hr / 站点判定链，按 Python 缺 HR 配置
-    // 时的全空默认输出（布尔 false / 空串 / 0 / 0.0），不伪造判定。
+    // HR 21 字段：本轮接通本地 HR 判定(触发/达标/排除态), 打标输出字段与站点侧
+    // hr_check 判定链仍未接, 保持全空默认, 不伪造判定。
+    const HrMemberVerdict hr = evaluate_local_hr(matched ? &*matched : nullptr, torrent);
     item["hr_tag"] = "";
     item["hr_tag_done"] = "";
     item["hr_category"] = "";
     item["hr_category_done"] = "";
-    item["hr_triggered"] = false;
-    item["hr_satisfied"] = false;
-    item["hr_excluded"] = false;
-    item["hr_excluded_by"] = "";
-    item["hr_req_time"] = 0;
-    item["hr_req_ratio"] = 0.0;
+    item["hr_triggered"] = hr.triggered;
+    item["hr_satisfied"] = hr.satisfied;
+    item["hr_excluded"] = hr.excluded;
+    item["hr_excluded_by"] = hr.excluded_by;
+    item["hr_req_time"] = hr.req_total_time;
+    item["hr_req_ratio"] = hr.req_ratio;
     item["hr_state"] = "";
     item["hr_state_text"] = "";
     item["hr_reason"] = "";
@@ -1098,6 +1157,7 @@ contracts::WebJson build_group_row(
     std::int64_t added_on = 0, last_activity = 0;
     double progress = 0.0, availability = 0.0;
     std::int64_t eta = 0;
+    int hr_triggered = 0, hr_pending = 0;
     bool first = true;
     for (const contracts::WebJson& m : members_view) {
         dlspeed += m.at("dlspeed").get<std::int64_t>();
@@ -1117,6 +1177,10 @@ contracts::WebJson build_group_row(
         const std::int64_t member_eta = m.at("eta").get<std::int64_t>();
         if (member_eta > 0 && member_eta < 8640000) {
             eta = (eta == 0) ? member_eta : std::min(eta, member_eta);
+        }
+        if (m.at("hr_triggered").get<bool>()) {
+            ++hr_triggered;
+            if (!m.at("hr_satisfied").get<bool>()) ++hr_pending;
         }
         first = false;
     }
@@ -1139,8 +1203,8 @@ contracts::WebJson build_group_row(
     item["size"] = size;
     item["total_size"] = total_size;
     item["added_on"] = added_on;
-    item["hr_triggered"] = 0;
-    item["hr_pending"] = 0;
+    item["hr_triggered"] = hr_triggered;
+    item["hr_pending"] = hr_pending;
     item["progress"] = progress;
     item["eta"] = eta;
     item["downloaded"] = downloaded;
@@ -1205,9 +1269,9 @@ SnapshotProjection project_snapshot(
 }
 
 // ---------------------------------------------------------------------------
-// Shows (追剧) aggregation: name-side parse only; the file-list fallback
-// (refine_with_files) has no data source on the C++ typed path this round.
-// Mirrors views_episodes._build_show_row / _build_shows_view field-by-field.
+// Shows (追剧) aggregation: name-side parse, with an optional file-list fallback
+// (refine_with_files) supplied by a per-hash provider. Mirrors
+// views_episodes._build_show_row / _build_shows_view field-by-field.
 // ---------------------------------------------------------------------------
 
 // Episode key four forms, mirroring ParsedRelease::EpisodeKey and the Python
@@ -1273,6 +1337,8 @@ struct ShowsNode {
     double size_progress = -1.0;
     double progress = 1.0;
     std::int64_t added_on = 0;
+    int hr_triggered = 0;
+    int hr_pending = 0;
 };
 
 struct ShowsSeason {
@@ -1286,14 +1352,29 @@ struct ShowsShow {
 
 contracts::WebJson build_shows_view(
     const contracts::Snapshot& records,
-    const std::vector<contracts::TrackerConfigView>& confs) {
+    const std::vector<contracts::TrackerConfigView>& confs,
+    const std::function<std::optional<std::vector<std::string>>(const std::string& hash)>&
+        files_for_hash) {
     std::map<std::string, ShowsShow> by_show;
     std::vector<std::string> unrecognized;
 
     for (const contracts::Torrent& torrent : records) {
         const std::string hash =
             torrent.hash_v1.empty() ? torrent.hash_v2 : torrent.hash_v1;
-        const tvshows::ParsedRelease parsed = tvshows::parse_release(torrent.name);
+        tvshows::ParsedRelease parsed = tvshows::parse_release(torrent.name);
+        // File-list fallback, mirrors views_episodes._parse_show_member: only
+        // season packs / unknowns with a non-empty key may be refined. A
+        // missing (nullopt) or empty file list keeps the name-side result; the
+        // C++ typed path has no search-index pending mechanism, so uncovered
+        // members stay on the name-side classification without a pending flag.
+        if ((parsed.kind == tvshows::KIND_SEASON_PACK ||
+             parsed.kind == tvshows::KIND_UNKNOWN) &&
+            !parsed.key.empty() && files_for_hash) {
+            const auto files = files_for_hash(hash);
+            if (files.has_value() && !files->empty()) {
+                parsed = tvshows::refine_with_files(parsed, *files);
+            }
+        }
         if (parsed.kind == tvshows::KIND_UNKNOWN || parsed.key.empty()) {
             unrecognized.push_back(hash);
             continue;
@@ -1330,6 +1411,11 @@ contracts::WebJson build_shows_view(
         const std::string site = tracker_site_label(confs, torrent.tracker);
         if (!site.empty()) node.sites.insert(site);
         node.added_on = std::max(node.added_on, torrent.added_on);
+        const HrMemberVerdict hr = evaluate_member_hr(torrent, confs);
+        if (hr.triggered) {
+            ++node.hr_triggered;
+            if (!hr.satisfied) ++node.hr_pending;
+        }
     }
 
     contracts::WebJson rows = contracts::WebJson::array();
@@ -1384,9 +1470,8 @@ contracts::WebJson build_shows_view(
                 ep_out["uploaded"] = node.uploaded;
                 ep_out["size"] = node.size;
                 ep_out["progress"] = round_n(node.progress, 4);
-                // C++ HR bridge is not wired yet: counts stay 0, not fabricated.
-                ep_out["hr_triggered"] = 0;
-                ep_out["hr_pending"] = 0;
+                ep_out["hr_triggered"] = node.hr_triggered;
+                ep_out["hr_pending"] = node.hr_pending;
                 contracts::WebJson sites = contracts::WebJson::array();
                 for (const std::string& site : node.sites) sites.push_back(site);
                 contracts::WebJson members = contracts::WebJson::array();
@@ -1624,6 +1709,13 @@ contracts::WebJson torrent_to_web_json(const contracts::Torrent& torrent) {
     return build_seed_row(torrent, empty_confs, nullptr);
 }
 
+HrMemberVerdict evaluate_member_hr(
+    const contracts::Torrent& torrent,
+    const std::vector<contracts::TrackerConfigView>& confs) {
+    const auto matched = match_tracker_conf(confs, torrent.tracker);
+    return evaluate_local_hr(matched ? &*matched : nullptr, torrent);
+}
+
 contracts::WebJson project_web_rows(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs) {
@@ -1637,8 +1729,10 @@ contracts::WebJson project_web_rows(
 
 contracts::WebJson project_shows_view(
     const contracts::Snapshot& records,
-    const std::vector<contracts::TrackerConfigView>& confs) {
-    return build_shows_view(records, confs);
+    const std::vector<contracts::TrackerConfigView>& confs,
+    std::function<std::optional<std::vector<std::string>>(const std::string& hash)>
+        files_for_hash) {
+    return build_shows_view(records, confs, files_for_hash);
 }
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(
@@ -2544,6 +2638,39 @@ void wire_web_extension_routes(WebCommandProcessor& processor,
     }
 }
 
+// Shows file-list fallback cache backing the run_app provider. Successful
+// results (including an empty file list) are cached for the process lifetime;
+// failures are held in a short TTL negative cache so a persistently failing qB
+// does not re-trigger a serial HTTP fetch for every uncovered
+// season_pack/unknown on each /api/state read. Entries are capped; overflow
+// evicts the oldest entry by save time. Thread-safe: callers hold `mtx`.
+struct ShowsFilesCache {
+    struct Entry {
+        bool ok = false;
+        std::vector<std::string> files;
+        std::chrono::steady_clock::time_point saved_at{};
+    };
+    static constexpr size_t kMaxEntries = 4096;
+    static constexpr auto kFailureTtl = std::chrono::seconds(60);
+
+    std::mutex mtx;
+    std::map<std::string, Entry> entries;
+
+    // Caller holds mtx. One insert at a time; dropping the oldest entry brings
+    // the count back under the cap.
+    void evict_oldest_locked() {
+        if (entries.size() <= kMaxEntries) return;
+        auto oldest = entries.end();
+        for (auto it = entries.begin(); it != entries.end(); ++it) {
+            if (oldest == entries.end() ||
+                it->second.saved_at < oldest->second.saved_at) {
+                oldest = it;
+            }
+        }
+        entries.erase(oldest);
+    }
+};
+
 int run_app(int argc, char** argv) {
     if (has_version_flag(argc, argv)) {
         std::cout << "auto-qb " << kVersion << "\n";
@@ -2702,7 +2829,60 @@ int run_app(int argc, char** argv) {
             return apply_live_alt_speed(std::move(speed), *qb_speed_port);
         };
 
+        // Shows file-list fallback cache: lazily pulls each torrent's relative
+        // files from qB on first demand. See ShowsFilesCache for the
+        // success/negative-cache TTL and capacity policy. The provider is only
+        // consulted for season_pack / unknown members with a non-empty key
+        // (see build_shows_view), so network reads stay scoped to releases the
+        // name cannot classify; the first /api/state read after sync may
+        // therefore trigger on-demand file fetches.
+        auto shows_files = std::make_shared<ShowsFilesCache>();
         AppWebReadModelDeps web_deps = make_store_deps(store, sync);
+        web_deps.files_for_hash = [&qb, shows_files](const std::string& hash)
+            -> std::optional<std::vector<std::string>> {
+            if (hash.empty()) return std::nullopt;
+            const auto now = std::chrono::steady_clock::now();
+            {
+                std::lock_guard<std::mutex> lock(shows_files->mtx);
+                const auto it = shows_files->entries.find(hash);
+                if (it != shows_files->entries.end()) {
+                    if (it->second.ok) return it->second.files;
+                    // Negative cache: a recent failure is suppressed for the TTL
+                    // window; expired entries are retried against qB.
+                    if (now - it->second.saved_at < ShowsFilesCache::kFailureTtl) {
+                        return std::nullopt;
+                    }
+                    shows_files->entries.erase(it);
+                }
+            }
+            std::vector<contracts::TorrentFile> files;
+            bool failed = false;
+            try {
+                files = qb.torrents_files(hash);
+            } catch (const std::exception&) {
+                failed = true;
+            }
+            const auto saved_at = std::chrono::steady_clock::now();
+            std::vector<std::string> names;
+            if (!failed) {
+                names.reserve(files.size());
+                for (const auto& file : files) names.push_back(file.name);
+            }
+            {
+                std::lock_guard<std::mutex> lock(shows_files->mtx);
+                auto& entry = shows_files->entries[hash];
+                entry.ok = !failed;
+                // Copy (not move): `names` is returned below after the lock is
+                // released; moving here would leave the returned vector empty on
+                // the first successful read, and only a later cache hit would
+                // return the file list.
+                entry.files = names;
+                entry.saved_at = saved_at;
+                shows_files->evict_oldest_locked();
+            }
+            if (failed) return std::nullopt;
+            return names;
+        };
         web_deps.speed_mode = std::move(speed_mode);
         web_deps.server_state = make_qb_server_state_reader(qb);
         web_deps.traffic_view = traffic_view_json;

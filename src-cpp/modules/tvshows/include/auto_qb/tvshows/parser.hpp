@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace auto_qb::tvshows {
 
@@ -45,11 +46,42 @@ struct ParsedRelease {
 // ParsedRelease is an immutable value, so cached results cannot alias-mutate.
 ParsedRelease parse_release(const std::string& name);
 
+// Result of parsing a torrent's relative file list: the season collected from
+// directory segments (None = no season marker, or a cross-directory multi-season
+// conflict that must not be collapsed to one season) and the de-duplicated,
+// sorted episode numbers extracted from video file names.
+struct ParsedFiles {
+    std::optional<int> season;
+    std::vector<int> episodes;
+};
+
+// File-list fallback, mirrors auto_qb.core.tvshows.parse_files.
+// Season numbers are collected from directory segments only (Season 01 / S01 /
+// 第1季 / 第N期 / Nth Season, optional release suffix allowed); file basenames
+// do not participate. Two or more distinct seasons across directories yield a
+// None season. Episode numbers reuse the episodes family (video files only,
+// explicit markers; bare numbers are intentionally not extracted).
+ParsedFiles parse_files(const std::vector<std::string>& names);
+
+// File-list fallback, mirrors auto_qb.core.tvshows.refine_with_files.
+// Enriches a name-side parse from the file list: season packs / keyless
+// unknowns with episode files are expanded to an episode range. KIND_EPISODE /
+// KIND_DATE / empty-key results, and results with no usable episode files, are
+// returned unchanged. A name-side season marker is kept; without one the season
+// comes from the directory list or defaults to 1, with season_inferred set.
+// A cross-directory multi-season conflict is not expanded.
+ParsedRelease refine_with_files(const ParsedRelease& parsed,
+                                const std::vector<std::string>& files);
+
 // Test-facing only: mirrors Python `_normalize_key` (NFKC fold, punctuation
 // strip, lowercase, residual token / bigram noise removal). Not part of the
 // module's app-facing API.
 namespace internal {
 std::string normalize_key(const std::string& title);
+
+// Full NFKC normalization, mirrors Python `unicodedata.normalize("NFKC", title)`.
+// Test-facing; the module entry points go through normalize_key only.
+std::string nfkc_normalize(const std::string& title);
 }
 
 }  // namespace auto_qb::tvshows

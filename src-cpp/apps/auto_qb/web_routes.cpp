@@ -156,27 +156,31 @@ Json mask_tracker_entry(Json entry) {
     return entry;
 }
 
-Json detail_torrent_payload(const contracts::Torrent& record,
-                            const Json& row) {
+Json detail_torrent_payload(
+    const contracts::Torrent& record,
+    const Json& row,
+    const std::vector<contracts::TrackerConfigView>& confs) {
     Json torrent = row;
     // Python injects site (tracker_name) + HR display fields + relocate
-    // projection.  HR evaluation is owned by the HrModule batch; defaults here
-    // keep the Python key surface without fabricating HR verdicts.
+    // projection. 站点侧 hr_check 判定链本轮未接; 本地 HR 布尔由 evaluate_member_hr
+    // 按匹配站点配置计算, 其余 HR 展示字段保持空默认, 不伪造判定。
     torrent["site"] = "Unknown";
     torrent["relocate"] = nullptr;
     for (const char* key : {"hr_tag", "hr_tag_done", "hr_category",
-                            "hr_category_done", "hr_excluded_by", "hr_state",
+                            "hr_category_done", "hr_state",
                             "hr_state_text", "hr_reason", "hr_safety",
                             "hr_safety_text", "hr_safety_src", "hr_site_lane",
                             "hr_site_need", "hr_site_remain", "hr_site_ratio",
                             "hr_site_dl"}) {
         torrent[key] = "";
     }
-    torrent["hr_triggered"] = false;
-    torrent["hr_satisfied"] = false;
-    torrent["hr_excluded"] = false;
-    torrent["hr_req_time"] = 0;
-    torrent["hr_req_ratio"] = 0;
+    const HrMemberVerdict hr = evaluate_member_hr(record, confs);
+    torrent["hr_triggered"] = hr.triggered;
+    torrent["hr_satisfied"] = hr.satisfied;
+    torrent["hr_excluded"] = hr.excluded;
+    torrent["hr_excluded_by"] = hr.excluded_by;
+    torrent["hr_req_time"] = hr.req_total_time;
+    torrent["hr_req_ratio"] = hr.req_ratio;
     torrent["infohash_v1"] = record.hash_v1;
     torrent["infohash_v2"] = record.hash_v2;
     return torrent;
@@ -188,8 +192,10 @@ contracts::HttpResponse handle_torrent_detail(
     contracts::HttpResponse error;
     const auto record = require_torrent_param(request, deps, hash, error);
     if (!error.body.empty() || !record) return error;
+    const auto& confs =
+        deps.config ? deps.config->trackers : std::vector<contracts::TrackerConfigView>{};
     return route_json_response(
-        200, {{"torrent", detail_torrent_payload(*record, torrent_to_web_json(*record))}});
+        200, {{"torrent", detail_torrent_payload(*record, torrent_to_web_json(*record), confs)}});
 }
 
 contracts::HttpResponse handle_torrent_trackers(

@@ -63,6 +63,8 @@ const std::set<std::string> kKnownRuleKeys = {"actions", "conditions", "cooldown
 const std::set<std::string> kKnownHrKeys = {"add_category", "add_category_for_satisfied", "add_tag",
                                             "add_tag_for_satisfied", "exclude_categories", "exclude_tags",
                                             "overwrite_category", "overwrite_category_for_satisfied"};
+const std::set<std::string> kKnownTrackerHrKeys = {"condition", "extra_seeding_time", "required_seeding_time",
+                                                    "required_share_ratio"};
 const std::set<std::string> kKnownAddEpisodeKeys = {"enabled", "add_tag_single", "add_tag_multi"};
 const std::set<std::string> kKnownFsKeys = {"path_map"};
 const std::set<std::string> kKnownDownloadFuseKeys = {"confirm_ticks", "download_limit", "enabled", "fuse_tag"};
@@ -328,6 +330,39 @@ bool parse_hr_time(const Json& value, double& out) {
     } catch (...) {
     }
     return parse_time_value(s, out);
+}
+
+// 对齐 Python parse_hr_condition: "80%" -> ("dlratio", 0.8); "10MiB" -> ("dlsize", bytes);
+// 缺省/空串 -> ("dlratio", 0.8)。非法(非数字百分比、0%/>100%、0 下载量)返回 false。
+bool parse_hr_condition(const std::string& raw, std::string& type, double& value) {
+    std::string s = raw;
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.front()))) s.erase(s.begin());
+    while (!s.empty() && std::isspace(static_cast<unsigned char>(s.back()))) s.pop_back();
+    if (s.empty()) {
+        type = "dlratio";
+        value = 0.8;
+        return true;
+    }
+    if (s.back() == '%') {
+        double ratio = 0.0;
+        try {
+            std::size_t idx = 0;
+            ratio = std::stod(s.substr(0, s.size() - 1), &idx) / 100.0;
+            while (idx < s.size() - 1 && std::isspace(static_cast<unsigned char>(s[idx]))) ++idx;
+            if (idx != s.size() - 1) return false;
+        } catch (...) {
+            return false;
+        }
+        if (!std::isfinite(ratio) || ratio <= 0.0 || ratio > 1.0) return false;
+        type = "dlratio";
+        value = ratio;
+        return true;
+    }
+    double bytes = 0.0;
+    if (!parse_fsize(s, bytes) || bytes <= 0.0) return false;
+    type = "dlsize";
+    value = bytes;
+    return true;
 }
 
 void try_hr_time(const Json& value, const std::string& where, std::vector<std::string>& errors, bool positive = false,
@@ -1312,6 +1347,87 @@ void validate_hr(const Json& spec, std::vector<std::string>& errors) {
     }
 }
 
+// 对齐 Python _validate_tracker_hr: 站点 hr 段的键面/必填/时间/比例/条件校验。
+void validate_tracker_hr(const Json& spec, const std::string& where, std::vector<std::string>& errors) {
+    if (!spec.is_object()) {
+        add_error(errors, where, "必须是字典");
+        return;
+    }
+    std::set<std::string> allowed = kKnownTrackerHrKeys;
+    allowed.insert(kKnownHrKeys.begin(), kKnownHrKeys.end());
+    check_unknown_keys(spec, allowed, where, errors);
+
+    const bool has_req = spec.contains("required_seeding_time") &&
+                         !py_str(spec.at("required_seeding_time")).empty();
+    if (!has_req) {
+        add_error(errors, where, "缺少必填键 required_seeding_time(要求做种时间, 如 3D)");
+    } else {
+        try_time(spec.at("required_seeding_time"), where + ".required_seeding_time", errors);
+    }
+    if (spec.contains("extra_seeding_time")) {
+        try_time(spec.at("extra_seeding_time"), where + ".extra_seeding_time", errors);
+    }
+    if (spec.contains("required_share_ratio")) {
+        double ratio = 0.0;
+        bool ratio_ok = false;
+        if (spec.at("required_share_ratio").is_number()) {
+            ratio = spec.at("required_share_ratio").get<double>();
+            ratio_ok = true;
+        } else {
+            const std::string rtext = rp::trim_copy(py_str(spec.at("required_share_ratio")));
+            try {
+                std::size_t idx = 0;
+                const double parsed = std::stod(rtext, &idx);
+                if (idx == rtext.size() && std::isfinite(parsed)) {
+                    ratio = parsed;
+                    ratio_ok = true;
+                }
+            } catch (...) {
+                ratio_ok = false;
+            }
+        }
+        if (!ratio_ok) {
+            add_error(errors, where + ".required_share_ratio", "必须为数字");
+            ratio = -1.0;
+        } else if (ratio < 0.0 || ratio > 100.0) {
+            add_error(errors, where + ".required_share_ratio", "须为 [0, 100] 的数字");
+        }
+    }
+    if (spec.contains("condition")) {
+        std::string type;
+        double value = 0.0;
+        if (!parse_hr_condition(py_str(spec.at("condition")), type, value)) {
+            add_error(errors, where + ".condition", "无效条件(如 80% 或 10MiB): " + py_str(spec.at("condition")));
+        }
+    }
+    for (const auto& key : {"overwrite_category", "overwrite_category_for_satisfied"}) {
+        if (spec.contains(key)) try_bool(spec.at(key), where + "." + std::string(key), errors);
+    }
+    for (const auto& key : {"exclude_tags", "exclude_categories"}) {
+        if (!spec.contains(key)) continue;
+        check_str_list(spec.at(key), where + "." + std::string(key), errors);
+        const auto& list = spec.at(key);
+        if (list.is_array()) {
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                const std::string pat = py_str(list[i]);
+                if (pat.rfind("regex:", 0) != 0) continue;
+                try {
+                    std::string body = pat.substr(6);
+                    bool ignore_case = false;
+                    if (body.rfind("(?i)", 0) == 0) {
+                        ignore_case = true;
+                        body = body.substr(4);
+                    }
+                    (void)std::regex(body, ignore_case ? std::regex::icase : std::regex::ECMAScript);
+                } catch (const std::regex_error& e) {
+                    add_error(errors, where + "." + std::string(key) + "[" + std::to_string(i) + "]",
+                              std::string("非法正则: ") + e.what());
+                }
+            }
+        }
+    }
+}
+
 void validate_download_fuse(const Json& spec, std::vector<std::string>& errors) {
     if (spec.is_null()) return;
     if (!spec.is_object()) {
@@ -1837,6 +1953,9 @@ void validate_trackers(const Json& spec, const Json& rules_config, std::vector<s
         if (tdata.contains("rules")) {
             check_str_list(tdata.at("rules"), where + ".rules", errors);
             check_rule_refs(tdata.at("rules"), rules_config, where + ".rules", errors);
+        }
+        if (tdata.contains("hr")) {
+            validate_tracker_hr(tdata.at("hr"), where + ".hr", errors);
         }
         if (tdata.contains("hr_check")) {
             add_error(errors, where + ".hr_check",
@@ -2965,6 +3084,35 @@ ConfigLoadResult load_config_file(const std::string& path) {
             out.bt_backup = rp::trim_copy(py_str(r.at("bt_backup")));
     }
 
+    // 全局 hr 段只贡献排除表(对齐 Python load_global_hr): 站点 hr 段在其上并集追加。
+    std::vector<std::string> global_hr_exclude_tags;
+    std::vector<std::string> global_hr_exclude_categories;
+    if (cfg.contains("hr") && cfg.at("hr").is_object()) {
+        const auto& g = cfg.at("hr");
+        auto read_global_list = [](const Json& src, const char* key, std::vector<std::string>& out) {
+            if (!src.contains(key) || !src.at(key).is_array()) return;
+            for (const auto& item : src.at(key)) {
+                if (item.is_string()) out.push_back(py_str(item));
+            }
+        };
+        read_global_list(g, "exclude_tags", global_hr_exclude_tags);
+        read_global_list(g, "exclude_categories", global_hr_exclude_categories);
+    }
+    // 排除表并集(去重保序, 剔除空项): 全局在前, 站点追加(Python _hr_exclude_union)。
+    auto merge_exclude_list = [](const std::vector<std::string>& global, const Json& src,
+                                 const char* key, std::vector<std::string>& out) {
+        std::set<std::string> seen;
+        auto push = [&](const std::string& v) {
+            if (!v.empty() && seen.insert(v).second) out.push_back(v);
+        };
+        for (const auto& v : global) push(v);
+        if (src.contains(key) && src.at(key).is_array()) {
+            for (const auto& item : src.at(key)) {
+                if (item.is_string()) push(py_str(item));
+            }
+        }
+    };
+
     if (cfg.contains("trackers") && cfg.at("trackers").is_object()) {
         for (auto it = cfg.at("trackers").begin(); it != cfg.at("trackers").end(); ++it) {
             if (!it.value().is_object()) continue;
@@ -2995,6 +3143,48 @@ ConfigLoadResult load_config_file(const std::string& path) {
             };
             tracker.upload_speed_limit = read_speed("upload_speed_limit");
             tracker.download_speed_limit = read_speed("download_speed_limit");
+
+            // 站点 hr 段存在才生成 HRRule(Python tracker_conf.hr is None 守卫)。
+            if (t.contains("hr") && t.at("hr").is_object()) {
+                const auto& h = t.at("hr");
+                contracts::HrRuleView hr;
+                hr.present = true;
+                double req = 0.0;
+                if (h.contains("required_seeding_time")) {
+                    parse_time_value(py_str(h.at("required_seeding_time")), req);
+                }
+                double extra = 0.0;
+                if (h.contains("extra_seeding_time")) {
+                    parse_time_value(py_str(h.at("extra_seeding_time")), extra);
+                }
+                hr.required_seeding_time = static_cast<std::int64_t>(req);
+                hr.extra_seeding_time = static_cast<std::int64_t>(extra);
+                if (h.contains("required_share_ratio")) {
+                    double ratio_val = 0.0;
+                    if (h.at("required_share_ratio").is_number()) {
+                        ratio_val = h.at("required_share_ratio").get<double>();
+                    } else {
+                        const std::string rtext = rp::trim_copy(py_str(h.at("required_share_ratio")));
+                        try {
+                            std::size_t ridx = 0;
+                            const double parsed = std::stod(rtext, &ridx);
+                            if (ridx == rtext.size() && std::isfinite(parsed)) ratio_val = parsed;
+                        } catch (...) {
+                            ratio_val = 0.0;
+                        }
+                    }
+                    hr.required_share_ratio = ratio_val;
+                }
+                std::string cond_raw = "80%";
+                if (h.contains("condition") && h.at("condition").is_string()) {
+                    cond_raw = py_str(h.at("condition"));
+                }
+                parse_hr_condition(cond_raw, hr.condition_type, hr.condition_value);
+                merge_exclude_list(global_hr_exclude_tags, h, "exclude_tags", hr.exclude_tags);
+                merge_exclude_list(global_hr_exclude_categories, h, "exclude_categories",
+                                   hr.exclude_categories);
+                tracker.hr = std::move(hr);
+            }
             config->trackers.push_back(std::move(tracker));
         }
     }

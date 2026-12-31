@@ -80,6 +80,27 @@ struct DownloadFuseConfigView {
     std::string fuse_tag = "zFusePaused";
 };
 
+// 本地 HR 规则(对齐 Python HRRule / record.py 本地判定口径)。
+// 本轮仅落地本地闭环所需字段: 触发条件、达标线、排除表; 打标输出字段(add_tag/...)
+// 与站点侧 hr_check 判定链仍未接, present=false 表示该站点未配 hr 段(与 Python
+// tracker_conf.hr is None 同构, 三个判定恒 false)。
+struct HrRuleView {
+    bool present = false;
+    std::int64_t required_seeding_time = 0;    // 要求做种时长(秒)
+    std::int64_t extra_seeding_time = 0;       // 额外做种时间(秒)
+    double required_share_ratio = 0.0;         // 分享率要求, 0 = 不要求
+    // 触发条件: "dlratio" + 下载比例阈值(0,1]; "dlsize" + 下载量阈值(字节)。
+    std::string condition_type = "dlratio";
+    double condition_value = 0.8;
+    std::vector<std::string> exclude_tags;
+    std::vector<std::string> exclude_categories;
+
+    // 要求做种基准(秒) = required + extra(Python HRRule.required_total_seeding_time)。
+    [[nodiscard]] std::int64_t required_total_seeding_time() const {
+        return required_seeding_time + extra_seeding_time;
+    }
+};
+
 struct TrackerConfigView {
     std::string name;
     std::vector<std::string> domains;
@@ -90,6 +111,7 @@ struct TrackerConfigView {
     std::vector<std::string> rules;
     int upload_speed_limit = 0;
     int download_speed_limit = 0;
+    HrRuleView hr;
 };
 
 struct RuleConditionView {

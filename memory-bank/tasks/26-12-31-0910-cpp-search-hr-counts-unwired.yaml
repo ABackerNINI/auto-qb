@@ -1,0 +1,15 @@
+key: cpp-search-hr-counts-unwired
+topic: cpp-search-hr-counts-unwired
+plan: ''
+issues:
+- memory-bank/issues/26-12-31-0910-bug-cpp-search-hr-counts-unwired.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2026-12-31 09:10
+events: []
+hold: ''
+checksum: 5b6fcadb483a2fe886fb517a949aa6c031fa296595132b1fe471a5a63cc25d07

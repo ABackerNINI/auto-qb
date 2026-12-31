@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-31-0646-cpp-shows-hr-counts-unwired.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-31-0333-feat-cpp-webui-tvshows-parity.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="C++ shows HR 计数恒 0：hr_triggered/hr_pending 未接 HR 可用布尔">
 <meta name="issue-summary" content="shows 聚合已对齐 Python 但 hr_triggered/hr_pending 固定 0，C++ HR 结果尚未接线；HR 命中种子在追剧视图缺少 HR 标记/计数，属已声明残留">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-31-0646-bug-cpp-shows-hr-counts-unwired</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:46</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp-webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
@@ -160,11 +160,13 @@ if hr["hr_triggered"]:
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-31 06:46 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-31 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
   <p>新建 issue；下次认领时先确认 C++ 行投影是否已提供 HR 布尔与 shows 计数锚点。</p>
   <h3>修复后补充</h3>
-  <p>未修；认领后补实际修法/验证/测试数字。</p>
+  <p>已修（0646 批次，本地 HR 最小闭环）：<code>TrackerConfigView</code> 增 <code>HrRuleView</code>（required+extra 做种时长、分享率、dlratio/dlsize condition、全局∪站点排除表）并在 config loader 校验/解析；<code>evaluate_member_hr</code> 按 Python 本地口径计算触发（含整份下完兜底）、达标与排除态；成员行输出 HR 布尔/排除态/基线，shows 集节点与分组组行按成员累加 <code>hr_triggered</code>/<code>hr_pending</code>，详情路由同步。测试：配置解析/校验边界、本地判定与排除、shows/组聚合单测；cpp.test 全绿（见 kb.baseline），独立验收 PASS。遗留：站点侧 <code>hr_check</code> 判定链、打标模板与其余 HR 展示字段未接；<code>/api/search</code> 次要投影路径未评估 HR 布尔。</p>
 </section>
 
 <footer>

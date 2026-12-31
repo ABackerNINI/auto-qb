@@ -3,13 +3,37 @@ topic: cpp-tvshows-nfkc-fullwidth-only
 plan: ''
 issues:
 - memory-bank/issues/26-12-31-0646-bug-cpp-tvshows-nfkc-fullwidth-only.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-31 06:46
-events: []
+  state: done
+  evidence: 独立验收 PASS；cpp.test 全绿，webui_snapshot_fixtures 0 failure（见 kb.baseline）
+  updated: 2026-12-31 09:09
+- id: implement
+  state: done
+  evidence: 实现完整 NFKC（NFKD 分解+CCC 重排+规范组合+Hangul），新增 gen_nfkc_data.py/nfkc.cpp/nfkc_data.hpp；全码点+随机 fuzz 对 Python 零不一致，补对照单测；review r1/r2 闭合，独立验收 PASS
+  updated: 2026-12-31 09:09
+events:
+- time: 2026-12-31 07:40
+  command: kb.step
+  step: implement
+  from: open
+  to: open
+- time: 2026-12-31 09:09
+  command: kb.step
+  step: implement
+  from: open
+  to: done
+- time: 2026-12-31 09:09
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 09:10
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 全量 NFKC 实现与生成表落地并收口 0646 issue
 hold: ''
-checksum: 22ad975d987e569205c6397ec7b23d545c04c277ec17044694bb47e3c0e1ea1f
+checksum: 67aa89720a46298c5010285e145c10d0bec924abbc0713a659984f207b3d285e

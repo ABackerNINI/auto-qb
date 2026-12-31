@@ -49,6 +49,30 @@ int main(int argc, char** argv) {
     CHECK(validate_text(R"({"config":{"data_dir":"/tmp/x","state_save_interval":0}})").empty());
     CHECK(validate_text(R"({"config":{"hr":{"exclude_tags":[]}}})").empty());
     CHECK(has_error(validate_text(R"({"config":{"hr":{"exclude_tags":["regex:["]}}})"), "非法正则"));
+
+    // 站点 hr 段校验: 基线合法; 缺必填时长/非法 condition/非法 ratio 聚合报错。
+    CHECK(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D"}}}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{}}}}})"),
+                    "required_seeding_time"));
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","condition":"99XB"}}}}})"),
+                    "condition"));
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","required_share_ratio":"abc"}}}}})"),
+                    "required_share_ratio"));
+
+    // condition 边界: 空串回落默认 dlratio/0.8 合法; 0%/200%/-5%/0MiB 拒绝。
+    CHECK(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","condition":""}}}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","condition":"0%"}}}}})"), "condition"));
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","condition":"200%"}}}}})"), "condition"));
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","condition":"-5%"}}}}})"), "condition"));
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","condition":"0MiB"}}}}})"), "condition"));
+
+    // required_share_ratio 越界: 101 / -1 命中 [0,100] 范围报错。
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","required_share_ratio":"101"}}}}})"), "required_share_ratio"));
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","required_share_ratio":"-1"}}}}})"), "required_share_ratio"));
+
+    // tracker hr 排除表非法正则 / 额外做种时间非法格式。
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","exclude_tags":["regex:["]}}}}})"), "非法正则"));
+    CHECK(has_error(validate_text(R"({"config":{"trackers":{"t":{"domains":["a.example"],"hr":{"required_seeding_time":"3D","extra_seeding_time":"bogus"}}}}})"), "无效时间格式"));
     // gslc minimal structural validation: invalid period, non-increasing threshold, bad direction key.
     CHECK(has_error(validate_text(R"({"config":{"global_speed_limit_curve":{"curves":[{"curve":{"period":"week","upload_curve":[{"1KiB":{"upload_speed_limit":"1MiB/s"}}]}}]}}})"), "period"));
     CHECK(has_error(validate_text(R"({"config":{"global_speed_limit_curve":{"curves":[{"curve":{"period":"day","upload_curve":[{"2KiB":{"upload_speed_limit":"1MiB/s"}},{"1KiB":{"upload_speed_limit":"1MiB/s"}}]}}]}}})"), "严格递增"));

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-31-0646-cpp-tvshows-nfkc-fullwidth-only.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-31-0333-feat-cpp-webui-tvshows-parity.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="C++ tvshows 键归一 NFKC 仅实现全角子集">
 <meta name="issue-summary" content="CJK 兼容字/半角片假名/组合字符等非全角子集的 NFKC 变形下，剧 key/标题清洗与 Python 可能分叉，影响 shows 分桶与去重">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-31-0646-bug-cpp-tvshows-nfkc-fullwidth-only</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:46</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp-webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
@@ -149,11 +149,13 @@ NFKC 仅全角子集，非 Python 全量 NFKC 折叠。</code></pre>
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-31 06:46 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-31 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
   <p>新建 issue；下次认领时先用代表性 NFKC 样本对照 Python/C++ 键输出复验。</p>
   <h3>修复后补充</h3>
-  <p>未修；认领后补实际修法/验证/测试数字。</p>
+  <p>已修（0646 批次）：新增 <code>src-cpp/tools/gen_nfkc_data.py</code> 从 CPython <code>unicodedata</code> 生成只读表（<code>nfkc_data.hpp</code>），<code>nfkc.cpp</code> 实现 NFKD 分解 + canonical combining class 稳定重排 + 规范组合 + Hangul 算法；<code>normalize_key</code> 改用全量 NFKC。补半角片假名/带圈数字/CJK 兼容字/组合字符/Hangul 对照测试；离线全码点+随机 fuzz 对照 Python 零不一致；cpp.test 全绿（见 kb.baseline），独立验收 PASS。遗留：数据表绑定生成时的 Unicode 版本，升级 CPython 后需重跑生成脚本。</p>
 </section>
 
 <footer>

@@ -102,6 +102,7 @@ using auto_qb::contracts::WebConfigView;
 using auto_qb::contracts::HttpRequest;
 using auto_qb::contracts::SyncResult;
 using auto_qb::contracts::Torrent;
+using auto_qb::contracts::TrackerConfigView;
 using auto_qb::contracts::WebJson;
 using auto_qb::contracts::WebReadModelPort;
 using auto_qb::contracts::NotifyConfigView;
@@ -4619,6 +4620,393 @@ void test_shows_aggregation() {
     }
 }
 
+// HR 配置解析: req+extra、ratio、condition(dlratio/dlsize)、全局∪站点排除表并集去重保序。
+void test_hr_config_parsing() {
+    const std::string path = write_temp_config(
+        "hr_cfg.yml",
+        "config:\n"
+        "  hr:\n"
+        "    exclude_tags: [global-tag]\n"
+        "    exclude_categories: [global-cat]\n"
+        "  trackers:\n"
+        "    site-a:\n"
+        "      domains: [tracker-a.example]\n"
+        "      hr:\n"
+        "        required_seeding_time: \"3D\"\n"
+        "        extra_seeding_time: \"12H\"\n"
+        "        required_share_ratio: 1.1\n"
+        "        condition: \"80%\"\n"
+        "        exclude_tags: [site-a-tag, global-tag]\n"
+        "        exclude_categories: [site-a-cat]\n"
+        "    site-b:\n"
+        "      domains: [tracker-b.example]\n"
+        "      hr:\n"
+        "        required_seeding_time: \"1H\"\n"
+        "        condition: \"10MiB\"\n"
+        "    site-c:\n"
+        "      domains: [tracker-c.example]\n"
+        "      hr:\n"
+        "        required_seeding_time: \"1H\"\n");
+    auto loaded = auto_qb::config_runtime::load_config_file(path);
+    CHECK(loaded.errors.empty());
+    CHECK(loaded.config != nullptr);
+    if (!loaded.config) return;
+    CHECK_EQ(loaded.config->trackers.size(), 3U);
+
+    const auto& a = loaded.config->trackers[0];
+    CHECK(a.hr.present);
+    CHECK_EQ(a.hr.required_total_seeding_time(), 3 * 86400 + 12 * 3600);
+    CHECK_EQ(a.hr.required_share_ratio, 1.1);
+    CHECK_EQ(a.hr.condition_type, std::string("dlratio"));
+    CHECK_EQ(a.hr.condition_value, 0.8);
+    // 全局在前, 站点追加, 去重保序: global-tag 只保留首现。
+    auto expect_vec = [](const std::vector<std::string>& actual,
+                         std::initializer_list<const char*> expected) {
+        CHECK(actual.size() == expected.size());
+        std::size_t i = 0;
+        for (const char* e : expected) CHECK(actual[i++] == e);
+    };
+    expect_vec(a.hr.exclude_tags, {"global-tag", "site-a-tag"});
+    expect_vec(a.hr.exclude_categories, {"global-cat", "site-a-cat"});
+
+    const auto& b = loaded.config->trackers[1];
+    CHECK(b.hr.present);
+    CHECK_EQ(b.hr.required_total_seeding_time(), 3600);
+    CHECK_EQ(b.hr.required_share_ratio, 0.0);
+    CHECK_EQ(b.hr.condition_type, std::string("dlsize"));
+    CHECK_EQ(b.hr.condition_value, 10.0 * 1024 * 1024);
+
+    // 未配 condition: 回落默认 dlratio/0.8。
+    const auto& c = loaded.config->trackers[2];
+    CHECK(c.hr.present);
+    CHECK_EQ(c.hr.condition_type, std::string("dlratio"));
+    CHECK_EQ(c.hr.condition_value, 0.8);
+}
+
+// 单成员本地 HR 判定: 触发/达标/排除态/tag/category/tag+category/dlratio/dlsize/无规则。
+void test_member_hr_local_verdicts() {
+    auto make_conf = [] {
+        TrackerConfigView c;
+        c.domains = {"tracker-a.example"};
+        c.hr.present = true;
+        c.hr.required_seeding_time = 3 * 86400;
+        c.hr.extra_seeding_time = 12 * 3600;
+        c.hr.required_share_ratio = 1.1;
+        c.hr.condition_type = "dlratio";
+        c.hr.condition_value = 0.8;
+        return c;
+    };
+    auto make_t = [](const char* id, const char* tracker, std::int64_t total, std::int64_t downloaded,
+                     double ratio, std::int64_t seeding, std::initializer_list<const char*> tags,
+                     const char* category) {
+        Torrent t;
+        t.id = id;
+        t.hash_v1 = id;
+        t.name = id;
+        t.tracker = tracker;
+        t.total_size = total;
+        t.size = total;
+        t.downloaded = downloaded;
+        t.ratio = ratio;
+        t.seeding_time = seeding;
+        t.category = category;
+        for (const char* x : tags) t.tags.insert(x);
+        return t;
+    };
+    const std::vector<TrackerConfigView> confs{make_conf()};
+    const char* kA = "https://tracker-a.example/announce";
+
+    // 触发但未达标: 下载比例 0.9 达线, 做种时长/分享率都不够。
+    auto pend = make_t("pend", kA, 1000, 900, 0.5, 0, {}, "");
+    auto v = auto_qb::app::evaluate_member_hr(pend, confs);
+    CHECK(v.has_rule);
+    CHECK(v.triggered);
+    CHECK(!v.satisfied);
+    CHECK(!v.excluded);
+
+    // 做种时长达标(req+extra)。
+    auto time_ok = make_t("time", kA, 1000, 900, 0.0, 3 * 86400 + 12 * 3600, {}, "");
+    auto vt = auto_qb::app::evaluate_member_hr(time_ok, confs);
+    CHECK(vt.triggered);
+    CHECK(vt.satisfied);
+
+    // 分享率达标(时间不够)。
+    auto ratio_ok = make_t("ratio", kA, 1000, 900, 1.2, 0, {}, "");
+    auto vr = auto_qb::app::evaluate_member_hr(ratio_ok, confs);
+    CHECK(vr.triggered);
+    CHECK(vr.satisfied);
+
+    // 比例未达线, 不触发(即使做种时长够)。
+    auto low = make_t("low", kA, 1000, 500, 0.0, 3 * 86400, {}, "");
+    auto vl = auto_qb::app::evaluate_member_hr(low, confs);
+    CHECK(!vl.triggered);
+    CHECK(!vl.satisfied);
+
+    // 排除: tag。
+    TrackerConfigView tag_conf = make_conf();
+    tag_conf.hr.exclude_tags = {"site-a-tag"};
+    const std::vector<TrackerConfigView> tag_confs{tag_conf};
+    auto ex_tag = make_t("ext", kA, 1000, 900, 1.2, 3 * 86400, {"site-a-tag"}, "");
+    auto vet = auto_qb::app::evaluate_member_hr(ex_tag, tag_confs);
+    CHECK(vet.excluded);
+    CHECK_EQ(vet.excluded_by, std::string("tag"));
+    CHECK(!vet.triggered);
+    CHECK(!vet.satisfied);
+    // 排除成员仍回填配置基线(req+extra 时长 / 分享率要求)。
+    CHECK_EQ(vet.req_total_time, 3 * 86400 + 12 * 3600);
+    CHECK_EQ(vet.req_ratio, 1.1);
+
+    // 排除: category。
+    TrackerConfigView cat_conf = make_conf();
+    cat_conf.hr.exclude_categories = {"site-a-cat"};
+    const std::vector<TrackerConfigView> cat_confs{cat_conf};
+    auto ex_cat = make_t("exc", kA, 1000, 900, 1.2, 3 * 86400, {}, "site-a-cat");
+    auto vec = auto_qb::app::evaluate_member_hr(ex_cat, cat_confs);
+    CHECK(vec.excluded);
+    CHECK_EQ(vec.excluded_by, std::string("category"));
+    CHECK(!vec.triggered);
+
+    // 排除: tag+category。
+    TrackerConfigView both_conf = make_conf();
+    both_conf.hr.exclude_tags = {"site-a-tag"};
+    both_conf.hr.exclude_categories = {"site-a-cat"};
+    const std::vector<TrackerConfigView> both_confs{both_conf};
+    auto ex_both = make_t("exb", kA, 1000, 900, 1.2, 3 * 86400, {"site-a-tag"}, "site-a-cat");
+    auto veb = auto_qb::app::evaluate_member_hr(ex_both, both_confs);
+    CHECK(veb.excluded);
+    CHECK_EQ(veb.excluded_by, std::string("tag+category"));
+    CHECK_EQ(veb.req_total_time, 3 * 86400 + 12 * 3600);
+    CHECK_EQ(veb.req_ratio, 1.1);
+
+    // dlsize 条件: 下载量达线触发, 未达标。
+    TrackerConfigView size_conf = make_conf();
+    size_conf.hr.condition_type = "dlsize";
+    size_conf.hr.condition_value = 10 * 1024 * 1024;
+    const std::vector<TrackerConfigView> size_confs{size_conf};
+    auto dl_ok = make_t("dlok", kA, 20 * 1024 * 1024, 12 * 1024 * 1024, 0.0, 0, {}, "");
+    auto vd = auto_qb::app::evaluate_member_hr(dl_ok, size_confs);
+    CHECK(vd.triggered);
+    CHECK(!vd.satisfied);
+    auto dl_low = make_t("dlow", kA, 20 * 1024 * 1024, 5 * 1024 * 1024, 0.0, 0, {}, "");
+    auto vdl = auto_qb::app::evaluate_member_hr(dl_low, size_confs);
+    CHECK(!vdl.triggered);
+
+    // 无匹配站点: 全 false。
+    auto none = make_t("none", "https://other.example/announce", 1000, 900, 1.2, 3 * 86400, {}, "");
+    auto vn = auto_qb::app::evaluate_member_hr(none, confs);
+    CHECK(!vn.has_rule);
+    CHECK(!vn.triggered);
+    CHECK(!vn.satisfied);
+    CHECK(!vn.excluded);
+
+    // 匹配站点但未配 hr 段: 全 false。
+    TrackerConfigView nohr = make_conf();
+    nohr.hr.present = false;
+    const std::vector<TrackerConfigView> nohr_confs{nohr};
+    auto vh = auto_qb::app::evaluate_member_hr(pend, nohr_confs);
+    CHECK(!vh.has_rule);
+    CHECK(!vh.triggered);
+
+    // total_size==0: dlratio 守卫(total>0)与整份下完兜底都不触发。
+    auto zero = make_t("zero", kA, 0, 0, 0.0, 0, {}, "");
+    auto vz = auto_qb::app::evaluate_member_hr(zero, confs);
+    CHECK(!vz.triggered);
+    CHECK(!vz.satisfied);
+
+    // 未知 condition_type: 落整份下完兜底(downloaded>=total); 未下完不触发。
+    TrackerConfigView unk_conf = make_conf();
+    unk_conf.hr.condition_type = "bogus";
+    const std::vector<TrackerConfigView> unk_confs{unk_conf};
+    auto done = make_t("done", kA, 1000, 1000, 0.0, 0, {}, "");
+    auto vdone = auto_qb::app::evaluate_member_hr(done, unk_confs);
+    CHECK(vdone.triggered);
+    auto partial = make_t("part", kA, 1000, 400, 0.0, 0, {}, "");
+    auto vpart = auto_qb::app::evaluate_member_hr(partial, unk_confs);
+    CHECK(!vpart.triggered);
+
+    // dlratio 阈值>1: 比例通道不成立, 整份下完(downloaded==total)仍由兜底触发。
+    TrackerConfigView hi_conf = make_conf();
+    hi_conf.hr.condition_type = "dlratio";
+    hi_conf.hr.condition_value = 1.5;
+    const std::vector<TrackerConfigView> hi_confs{hi_conf};
+    auto full = make_t("full", kA, 1000, 1000, 0.0, 0, {}, "");
+    auto vfull = auto_qb::app::evaluate_member_hr(full, hi_confs);
+    CHECK(vfull.triggered);
+}
+
+// 组行 / 追剧集节点 HR 计数: 按成员 triggered/pending 累加(对照 views_group/views_episodes)。
+void test_shows_and_group_hr_counts() {
+    TrackerConfigView conf_a;
+    conf_a.name = "Tracker A";
+    conf_a.domains = {"tracker-a.example"};
+    conf_a.hr.present = true;
+    conf_a.hr.required_seeding_time = 3 * 86400;
+    conf_a.hr.extra_seeding_time = 0;
+    conf_a.hr.required_share_ratio = 0.0;
+    conf_a.hr.condition_type = "dlratio";
+    conf_a.hr.condition_value = 0.8;
+    TrackerConfigView conf_b;
+    conf_b.name = "Tracker B";
+    conf_b.domains = {"tracker-b.example"};
+    const std::vector<TrackerConfigView> confs{conf_a, conf_b};
+
+    auto make = [](const char* id, const char* name, const char* tracker, const char* save_path,
+                   std::int64_t total, std::int64_t downloaded, std::int64_t seeding) {
+        Torrent t;
+        t.id = id;
+        t.hash_v1 = id;
+        t.name = name;
+        t.tracker = tracker;
+        t.save_path = save_path;
+        t.content_path = save_path;
+        t.root_path = save_path;
+        t.total_size = total;
+        t.size = total;
+        t.downloaded = downloaded;
+        t.seeding_time = seeding;
+        t.ratio = 0.0;
+        t.progress = 1.0;
+        t.state = "seeding";
+        t.added_on = 1700000000;
+        return t;
+    };
+    const char* kA = "https://tracker-a.example/announce";
+    const char* kB = "https://tracker-b.example/announce";
+    std::vector<Torrent> seeds;
+    // ep1: 一条 pending, 一条 satisfied。
+    seeds.push_back(make("g1", "Show.Name.S01E01", kA, "/data/g1", 1000, 900, 0));
+    seeds.push_back(make("g2", "Show.Name.S01E01", kA, "/data/g1", 1000, 900, 3 * 86400));
+    // ep2: 一条未触发, 一条挂无 HR 站点。
+    seeds.push_back(make("g3", "Show.Name.S01E02", kA, "/data/g3", 1000, 500, 0));
+    seeds.push_back(make("g4", "Show.Name.S01E02", kB, "/data/g4", 1000, 900, 0));
+
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    for (const Torrent& t : seeds) refs.push_back(std::make_shared<const Torrent>(t.clone()));
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+
+    // 组视图: g1+g2 同路径成组, triggered=2 pending=1。
+    const WebJson rows = auto_qb::app::project_web_rows(snapshot, confs);
+    CHECK_EQ(rows.at("groups").size(), 1U);
+    const WebJson& group = rows.at("groups")[0];
+    CHECK_EQ(group.at("hr_triggered").get<int>(), 2);
+    CHECK_EQ(group.at("hr_pending").get<int>(), 1);
+
+    // 追剧视图: ep1 triggered=2 pending=1; ep2 triggered=0 pending=0。
+    const WebJson shows = auto_qb::app::project_shows_view(snapshot, confs);
+    const WebJson& list = shows.at("list");
+    CHECK_EQ(list.size(), 1U);
+    const WebJson& seasons = list[0].at("seasons");
+    const WebJson& eps = seasons[0].at("episodes");
+    CHECK_EQ(eps.size(), 2U);
+    auto ep_by_key = [&](int ep) -> const WebJson* {
+        for (const WebJson& e : eps) {
+            if (e.at("key") == WebJson::array({"ep", ep})) return &e;
+        }
+        return nullptr;
+    };
+    const WebJson* ep1 = ep_by_key(1);
+    CHECK(ep1 != nullptr);
+    CHECK_EQ(ep1->at("hr_triggered").get<int>(), 2);
+    CHECK_EQ(ep1->at("hr_pending").get<int>(), 1);
+    const WebJson* ep2 = ep_by_key(2);
+    CHECK(ep2 != nullptr);
+    CHECK_EQ(ep2->at("hr_triggered").get<int>(), 0);
+    CHECK_EQ(ep2->at("hr_pending").get<int>(), 0);
+}
+
+void test_shows_file_list_fallback() {
+    // Inject a per-hash files provider; mirrors views_episodes file-list
+    // fallback: season packs / unknowns with usable video episodes are expanded,
+    // uncovered / empty / multi-season results keep the name-side classification.
+    std::map<std::string, std::optional<std::vector<std::string>>> provider;
+    provider["alpha"] = std::vector<std::string>{
+        "Season 2/Alpha.S02E03.mkv", "Season 2/Alpha.S02E04.mkv"};
+    provider["beta"] = std::vector<std::string>{"Beta E07.mkv", "Beta E08.mkv"};
+    provider["gamma"] = std::nullopt;  // data source does not cover this hash
+    provider["delta"] = std::vector<std::string>{};  // covered, empty list
+    provider["epsilon"] = std::vector<std::string>{
+        "Show/S01/Show.S01E01.mkv", "Show/S02/Show.S02E13.mkv"};  // multi-season
+    provider["zeta"] = std::vector<std::string>{"other/xx.mkv"};
+
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    auto add = [&](const std::string& hash, const std::string& name) {
+        Torrent t;
+        t.id = hash;
+        t.hash_v1 = hash;
+        t.name = name;
+        t.state = "downloading";
+        t.size = 1024;
+        t.progress = 1.0;
+        t.added_on = 1700000000;
+        t.tracker = "tracker.example";
+        refs.push_back(std::make_shared<const Torrent>(t.clone()));
+    };
+    add("alpha", "Alpha.Show.S02.Complete.1080p");
+    add("beta", "Beta.Pack.1080p");
+    add("gamma", "Gamma.Pack.1080p");
+    add("delta", "Delta.Pack.1080p");
+    add("epsilon", "Epsilon.Pack.1080p");
+    add("zeta", "Zeta.S01E09.1080p");
+
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+    std::vector<TrackerConfigView> confs;
+    auto files_for_hash =
+        [&](const std::string& hash) -> std::optional<std::vector<std::string>> {
+        const auto it = provider.find(hash);
+        if (it == provider.end()) return std::nullopt;
+        return it->second;
+    };
+    const WebJson view =
+        auto_qb::app::project_shows_view(snapshot, confs, files_for_hash);
+
+    const WebJson& list = view.at("list");
+    CHECK_EQ(list.size(), 3u);
+
+    const WebJson* alpha = nullptr;
+    const WebJson* beta = nullptr;
+    const WebJson* zeta = nullptr;
+    for (const auto& row : list) {
+        const std::string key = row.at("key").get<std::string>();
+        if (key == "alpha show") alpha = &row;
+        else if (key == "beta") beta = &row;
+        else if (key == "zeta") zeta = &row;
+    }
+    CHECK(alpha != nullptr);
+    CHECK(beta != nullptr);
+    CHECK(zeta != nullptr);
+
+    // Alpha: name-side S02 season pack expanded to E03-E04 from files.
+    CHECK_EQ(alpha->at("member_count").get<int>(), 1);
+    CHECK_EQ(alpha->at("seasons").size(), 1u);
+    CHECK_EQ(alpha->at("seasons")[0].at("season").get<int>(), 2);
+    const auto& alpha_eps = alpha->at("seasons")[0].at("episodes");
+    CHECK_EQ(alpha_eps.size(), 1u);
+    CHECK_EQ(alpha_eps[0].at("key"), WebJson::array({"range", 3, 4}));
+    CHECK(json_array_contains(alpha_eps[0].at("members"), "alpha"));
+
+    // Beta: unknown rescued; no directory season -> defaults to 1, E07-E08
+    // aggregate into one range node, matching the name-side range semantics.
+    CHECK_EQ(beta->at("member_count").get<int>(), 1);
+    CHECK_EQ(beta->at("seasons").size(), 1u);
+    CHECK_EQ(beta->at("seasons")[0].at("season").get<int>(), 1);
+    const auto& beta_eps = beta->at("seasons")[0].at("episodes");
+    CHECK_EQ(beta_eps.size(), 1u);
+    CHECK_EQ(beta_eps[0].at("key"), WebJson::array({"range", 7, 8}));
+    CHECK(json_array_contains(beta_eps[0].at("members"), "beta"));
+
+    // Zeta: name-side episode untouched regardless of the provider.
+    CHECK_EQ(zeta->at("seasons")[0].at("season").get<int>(), 1);
+    CHECK_EQ(zeta->at("seasons")[0].at("episodes")[0].at("key"),
+             WebJson::array({"ep", 9}));
+
+    // gamma (nullopt), delta (empty), epsilon (multi-season) stay unrecognized.
+    const WebJson& unrecognized = view.at("unrecognized");
+    CHECK_EQ(unrecognized.size(), 3u);
+    CHECK(json_array_contains(unrecognized, "gamma"));
+    CHECK(json_array_contains(unrecognized, "delta"));
+    CHECK(json_array_contains(unrecognized, "epsilon"));
+}
+
 }  // namespace
 
 int main() {
@@ -4649,5 +5037,9 @@ int main() {
     test_web_row_derivation_table();
     test_multi_member_group_projection();
     test_shows_aggregation();
+    test_hr_config_parsing();
+    test_member_hr_local_verdicts();
+    test_shows_and_group_hr_counts();
+    test_shows_file_list_fallback();
     return auto_qb::test::finish("app-web");
 }

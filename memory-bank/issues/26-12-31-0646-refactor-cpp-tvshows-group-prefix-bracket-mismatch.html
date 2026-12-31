@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-31-0646-cpp-tvshows-group-prefix-bracket-mismatch.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-31-0333-feat-cpp-webui-tvshows-parity.html">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="C++ tvshows 组前缀括号仅按配对剥离，未复刻 Python 错配形态">
 <meta name="issue-summary" content="评审 r2 F14 nit 留痕：Python 允许 [foo)/(foo] 独立字符类剥离，C++ 要求 opener/closer 配对；极端命名下组前缀清洗/标题与 key 可能不同">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-31-0646-refactor-cpp-tvshows-group-prefix-bracket-mismatch</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:46</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">refactor</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
 
@@ -113,14 +113,16 @@
 
 <section id="s3">
   <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
-  <p>待定。优先级低（nit、极罕见命名）；若要对齐，按 Python 正则字符类语义处理错配括号并补边界测试，或维持配对口径并在测试/文档明确。</p>
+  <p>已修（0646 批次）：<code>strip_group_prefixes</code> 改为 opener/closer 独立字符类（内容按码点 1-64 且排除四类括号），与 Python <code>_LEADING_BRACKET_RE</code> 对齐，<code>[foo)</code>/<code>(foo]</code> 与正常配同等价剥离；补错配/正常配对/含括号阻断/超长边界单测；cpp.test 全绿（见 kb.baseline），独立验收 PASS。</p>
 </section>
 
 <section id="s4">
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-31 06:46 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → In Progress（kb.step）</li>
+    <li>2026-12-31 — 状态 In Progress → Done（kb.step）</li>
+</ul>
 </section>
 
 <footer>

@@ -3,13 +3,37 @@ topic: cpp-tvshows-group-prefix-bracket-mismatch
 plan: ''
 issues:
 - memory-bank/issues/26-12-31-0646-refactor-cpp-tvshows-group-prefix-bracket-mismatch.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-31 06:46
-events: []
+  state: done
+  evidence: 独立验收 PASS；cpp.test 全绿，webui_snapshot_fixtures 0 failure（见 kb.baseline）
+  updated: 2026-12-31 09:08
+- id: implement
+  state: done
+  evidence: 组前缀括号按 Python 独立字符类语义对齐（[foo)/(foo] 可剥），补边界单测；review r1/r2 无 blocker，独立验收 PASS，cpp.test 全绿（见 kb.baseline）
+  updated: 2026-12-31 09:08
+events:
+- time: 2026-12-31 07:17
+  command: kb.step
+  step: implement
+  from: open
+  to: open
+- time: 2026-12-31 09:08
+  command: kb.step
+  step: implement
+  from: open
+  to: done
+- time: 2026-12-31 09:08
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 09:09
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 组前缀错配括号对齐 Python 并收口 0646 issue
 hold: ''
-checksum: 286dbb26a4f35e4844af518c42786be983572e7bfb5ec5a9db850d73496a12b4
+checksum: 44027aeeff64868cee5673a7905fcd73001428e430cf6906bccbc460fe7bf72f

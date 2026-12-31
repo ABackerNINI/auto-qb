@@ -1,5 +1,6 @@
 #include "auto_qb/tvshows/parser.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <list>
 #include <mutex>
@@ -131,40 +132,6 @@ bool split_range(const std::string& middle, std::string& left, std::string& righ
 bool is_ascii_digit(char c) {
     const unsigned char u = static_cast<unsigned char>(c);
     return u >= '0' && u <= '9';
-}
-
-// NFKC subset: fullwidth ASCII / fullwidth space -> halfwidth. Other NFKC
-// compatibility folds (ligatures, fractions, etc.) are intentionally out of
-// scope; identity diffs (year / country / sequel number) are preserved.
-std::string nfkc_fold(const std::string& in) {
-    std::string out;
-    out.reserve(in.size());
-    size_t i = 0;
-    while (i < in.size()) {
-        const unsigned char b = static_cast<unsigned char>(in[i]);
-        int cp = 0;
-        size_t seq = 1;
-        if ((b & 0xE0) == 0xC0) seq = 2;
-        else if ((b & 0xF0) == 0xE0) seq = 3;
-        else if ((b & 0xF8) == 0xF0) seq = 4;
-        if (i + seq > in.size()) seq = in.size() - i;
-        cp = 0;
-        if (seq == 1) {
-            cp = b;
-        } else {
-            cp = b & (seq == 2 ? 0x1F : seq == 3 ? 0x0F : 0x07);
-            for (size_t k = i + 1; k < i + seq; ++k) cp = (cp << 6) | (static_cast<unsigned char>(in[k]) & 0x3F);
-        }
-        if (cp == 0x3000) {
-            out.push_back(' ');
-        } else if (cp >= 0xFF01 && cp <= 0xFF5E) {
-            out.push_back(static_cast<char>(cp - 0xFEE0));
-        } else {
-            for (size_t k = i; k < i + seq; ++k) out.push_back(in[k]);
-        }
-        i += seq;
-    }
-    return out;
 }
 
 // --------------------------------------------------------------------------
@@ -528,6 +495,155 @@ bool multi_season(const std::string& name) {
 }
 
 // --------------------------------------------------------------------------
+// File-list fallback (mirrors core.episodes / core.tvshows.parse_files)
+// --------------------------------------------------------------------------
+
+// Video file extensions, mirrors episodes._VIDEO_EXTENSIONS. Non-video files
+// (screenshots, subtitles, fonts) are skipped even when they carry markers.
+const std::set<std::string>& video_extensions() {
+    static const std::set<std::string> kExtensions = {
+        "mkv",  "mp4", "avi",  "mov",  "m4v",  "m4p", "wmv",  "flv", "webm",
+        "mpg",  "mpeg", "mpe", "m2v",  "m2ts", "mts", "ts",   "vob", "rm",
+        "rmvb", "3gp", "3g2",  "ogv",  "ogm",  "asf", "divx", "mpv", "f4v",
+        "mxf",  "wtv",
+    };
+    return kExtensions;
+}
+
+std::string lower_ascii(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return value;
+}
+
+// Episode markers of the episodes family (normalized file names): priority
+// 第x集/第x-y集 > S01E05 > EP05 > E05. Bare numbers are intentionally not
+// extracted (mirrors episodes._EPISODE_PATTERNS; this family accepts glued
+// forms the name-side parser rejects).
+std::vector<int> extract_episode_numbers(const std::vector<std::string>& names) {
+    static const std::regex zh_range(R"(第\s*(\d{1,4})\s*(?:[-~至]\s*(\d{1,4}))?\s*集)",
+                                     std::regex::ECMAScript | std::regex::icase);
+    static const std::regex sxe(R"([Ss]\d{1,4}[Ee](\d{1,4}))",
+                                std::regex::ECMAScript | std::regex::icase);
+    static const std::regex ep(R"([Ee][Pp](\d{1,4}))", std::regex::ECMAScript | std::regex::icase);
+    static const std::regex e(R"([Ee](\d{1,4}))", std::regex::ECMAScript | std::regex::icase);
+
+    std::set<int> episodes;
+    for (const std::string& raw : names) {
+        if (raw.empty()) continue;
+        std::string fname = raw;
+        std::replace(fname.begin(), fname.end(), '\\', '/');
+        const size_t slash = fname.rfind('/');
+        if (slash != std::string::npos) fname = fname.substr(slash + 1);
+        if (fname.empty()) continue;
+        const size_t dot = fname.rfind('.');
+        std::string ext;
+        if (dot != std::string::npos) ext = lower_ascii(fname.substr(dot + 1));
+        if (!video_extensions().count(ext)) continue;
+
+        std::smatch m;
+        if (std::regex_search(fname, m, zh_range)) {
+            const int start = std::stoi(m[1].str());
+            if (m[2].matched) {
+                const int end = std::min(std::stoi(m[2].str()), 9999);
+                for (int episode = start; episode <= end; ++episode) episodes.insert(episode);
+            } else {
+                episodes.insert(start);
+            }
+            continue;
+        }
+        if (std::regex_search(fname, m, sxe)) { episodes.insert(std::stoi(m[1].str())); continue; }
+        if (std::regex_search(fname, m, ep)) { episodes.insert(std::stoi(m[1].str())); continue; }
+        if (std::regex_search(fname, m, e)) { episodes.insert(std::stoi(m[1].str())); continue; }
+    }
+    return {episodes.begin(), episodes.end()};
+}
+
+// Release suffix whitelist allowed after a directory season marker, mirrors
+// _DIR_SEASON_SUFFIX_RE. std::regex_match anchors both ends. The digit token
+// carries a negative digit lookahead so a contiguous 6+ digit run cannot be
+// split into two 3/4-digit tokens (the Python atomic-group lock the source
+// relies on); MSVC regex has no atomic groups, so the lookahead is the
+// equivalent guard.
+const std::regex& dir_season_suffix_re() {
+    static const std::regex re{
+        R"([\s._()\[\]-]*(?:(?:\d{3,4}(?![0-9])[pPiI]?|Complete|全集|完结|全一季|中字|简繁|简体|繁体|"
+        R"双语|国语|粤语|国粤|内封|内嵌|x26[45]|H\.?26[45]|10bit|8bit|[56]0fps|"
+        R"HDR(?:10\+)?|DoVi|DV|SDR|BluRay|BDMV|Remux|WEB-?DL|WEBRip|WEB|HDTV|NF|AMZN|ATVP|"
+        R"DSNP|HMAX|PMTP|TrueHD|Atmos|DDP?|[257]\.[01]|FLAC|AAC|MP3)[\s._()\[\]-]*)*)",
+        std::regex::ECMAScript | std::regex::icase};
+    return re;
+}
+
+// Season marker in a directory segment, mirrors _dir_season: whole segment must
+// be a season marker plus an allowed release suffix; multi-season packs return
+// None. Returns the season number in 1..99.
+std::optional<int> dir_season(const std::string& part) {
+    if (multi_season(part)) return std::nullopt;
+
+    auto suffix_ok = [&](size_t end) {
+        return std::regex_match(part.substr(end), dir_season_suffix_re());
+    };
+    auto try_re = [&](const std::regex& re, int group, bool left_boundary) -> std::optional<int> {
+        std::smatch m;
+        if (!std::regex_search(part, m, re)) return std::nullopt;
+        if (left_boundary && !left_boundary_alnum(part, m.position())) return std::nullopt;
+        const auto num = cjk_int(m[group].str());
+        if (!num || *num < 1 || *num > 99) return std::nullopt;
+        if (!suffix_ok(m.position() + m[0].str().size())) return std::nullopt;
+        return *num;
+    };
+
+    if (auto s = try_re(re_season_s(), 1, true)) return s;
+    if (auto s = try_re(re_season_word(), 1, true)) return s;
+    if (auto s = try_re(re_season_period(), 1, false)) return s;
+    if (auto s = try_re(re_season_nth(), 1, true)) return s;
+
+    // Hand-written 第N季: MSVC regex CJK classes are byte-based, scan codepoints.
+    size_t p = 0;
+    while ((p = find_cp(part, 0x7B2C, p)) != std::string::npos) {
+        const size_t after = p + 3;
+        const size_t mk = next_cp_of(part, after, {0x5B63});  // 季
+        if (mk != std::string::npos) {
+            const auto num = cjk_int(part.substr(after, mk - after));
+            if (num && *num >= 1 && *num <= 99 && suffix_ok(mk + 3)) return *num;
+        }
+        p = after;
+    }
+    return std::nullopt;
+}
+
+// One scan over the file list: (directory-segment season set, episode list).
+// Directory segments are deduplicated across the list before the season regex
+// runs, matching _files_seasons_eps.
+std::pair<std::set<int>, std::vector<int>> collect_files(
+    const std::vector<std::string>& names) {
+    std::set<int> seasons;
+    std::set<std::string> parts_seen;
+    for (const std::string& raw : names) {
+        std::string p = raw;
+        std::replace(p.begin(), p.end(), '\\', '/');
+        std::vector<std::string> parts;
+        size_t start = 0;
+        while (true) {
+            const size_t slash = p.find('/', start);
+            if (slash == std::string::npos) { parts.push_back(p.substr(start)); break; }
+            parts.push_back(p.substr(start, slash - start));
+            start = slash + 1;
+        }
+        for (size_t i = 0; i + 1 < parts.size(); ++i) {
+            std::string part = parts[i];
+            while (!part.empty() && (part.front() == ' ' || part.front() == '\t')) part.erase(part.begin());
+            while (!part.empty() && (part.back() == ' ' || part.back() == '\t')) part.pop_back();
+            if (!part.empty() && parts_seen.insert(part).second) {
+                if (auto s = dir_season(part)) seasons.insert(*s);
+            }
+        }
+    }
+    return {seasons, extract_episode_numbers(names)};
+}
+
+// --------------------------------------------------------------------------
 // Title cleaning
 // --------------------------------------------------------------------------
 
@@ -612,23 +728,40 @@ std::string strip_group_prefixes(const std::string& seg) {
     std::vector<std::string> stripped;
     std::string rest = seg;
     while (!rest.empty()) {
-        const char op = rest[0];
-        if (op != '[' && op != '(') break;
-        const char cl = (op == '[') ? ']' : ')';
-        size_t close = rest.find(cl, 1);
-        if (close == std::string::npos) break;
-        // Python [^\[\]()]{1,64}: content must not nest brackets and must be
-        // 1..64 chars; otherwise the bracket pair is left intact.
-        std::string content = rest.substr(1, close - 1);
-        bool content_ok = content.size() >= 1 && content.size() <= 64;
-        if (content_ok) {
-            for (char c : content) {
-                if (c == '[' || c == ']' || c == '(' || c == ')') { content_ok = false; break; }
-            }
+        DecodedCp opener;
+        if (!decode_cp(rest, 0, opener)) break;
+        if (opener.cp != '[' && opener.cp != '(') break;
+        // Python `^[\[(]([^\[\]()]{1,64})[\])]\s*`: opener and closer are
+        // independent classes, so mismatched forms like `[foo)` / `(foo]`
+        // still strip; the content must be 1..64 codepoints free of any
+        // bracket, followed by a `]` or `)`, then optional whitespace.
+        size_t i = opener.len;
+        size_t close = std::string::npos;
+        size_t close_len = 1;
+        size_t content_cps = 0;
+        bool content_ok = true;
+        while (i < rest.size()) {
+            DecodedCp d;
+            if (!decode_cp(rest, i, d)) break;
+            if (d.cp == ']' || d.cp == ')') { close = i; close_len = d.len; break; }
+            if (d.cp == '[' || d.cp == '(') { content_ok = false; break; }
+            ++content_cps;
+            if (content_cps > 64) { content_ok = false; break; }
+            i += d.len;
         }
-        if (!content_ok) break;
+        if (!content_ok || close == std::string::npos || content_cps < 1) break;
+        std::string content = rest.substr(opener.len, close - opener.len);
         stripped.push_back(trim_right(content, kTrimChars));
-        rest = rest.substr(close + 1);
+        rest = rest.substr(close + close_len);
+        // Consume the regex's trailing \s* before the next prefix loop.
+        size_t ws = 0;
+        while (ws < rest.size()) {
+            DecodedCp w;
+            if (!decode_cp(rest, ws, w)) break;
+            if (w.cp == ' ' || w.cp == '\t' || w.cp == 0x3000) ws += w.len;
+            else break;
+        }
+        rest = rest.substr(ws);
     }
     if (!trim_right(rest, kTrimChars).empty()) return rest;
     std::vector<std::string> cands;
@@ -700,7 +833,7 @@ std::string collapse_spaces(const std::string& in) {
 }
 
 std::string normalize_key_impl(const std::string& title) {
-    std::string s = nfkc_fold(title);
+    std::string s = internal::nfkc_normalize(title);
     std::string kept;
     for (char c : s) {
         const unsigned char u = static_cast<unsigned char>(c);
@@ -969,6 +1102,43 @@ ParsedRelease parse_release(const std::string& name) {
     ParsedRelease result = compute(name);
     cache().put(name, result);
     return result;
+}
+
+ParsedFiles parse_files(const std::vector<std::string>& names) {
+    const auto [seasons, episodes] = collect_files(names);
+    ParsedFiles out;
+    out.episodes = episodes;
+    if (seasons.size() == 1) out.season = *seasons.begin();
+    return out;
+}
+
+ParsedRelease refine_with_files(const ParsedRelease& parsed,
+                                const std::vector<std::string>& files) {
+    // Name markers win over file inference: explicit episode / date results and
+    // keyless releases are never rewritten.
+    if (parsed.kind == KIND_EPISODE || parsed.kind == KIND_DATE || parsed.key.empty()) {
+        return parsed;
+    }
+    const auto [seasons, episodes] = collect_files(files);
+    if (episodes.empty()) return parsed;
+    // Cross-directory multi-season pack: do not collapse into one season.
+    if (seasons.size() > 1) return parsed;
+
+    ParsedRelease out = parsed;
+    out.kind = KIND_EPISODE;
+    const int start = episodes.front();
+    const int end = episodes.back();
+    out.ep_start = start;
+    out.ep_end = (end != start) ? std::optional<int>{end} : std::nullopt;
+    if (parsed.season.has_value()) {
+        // Name-side season marker is kept; inferred flag stays as the name-side
+        // parse set it.
+    } else {
+        out.season = seasons.empty() ? std::optional<int>{1}
+                                   : std::optional<int>{*seasons.begin()};
+        out.season_inferred = true;
+    }
+    return out;
 }
 
 }  // namespace auto_qb::tvshows
