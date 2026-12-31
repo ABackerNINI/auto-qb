@@ -3,13 +3,37 @@ topic: webui-parity-traffic-startup-timing
 plan: ''
 issues:
 - memory-bank/issues/26-12-31-0647-bug-webui-parity-traffic-startup-timing.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-31 06:47
-events: []
+  state: done
+  evidence: 独立验收 PASS；strict parity 99→62，目标 28 条全消失且新增 0，同源 caliber7/speed_mode2 一并消失；评审 r1 PASS（1 nit 留痕，blocker 0）；文档与 issue 已回写 Done
+  updated: 2026-12-31 12:42
+- id: implement
+  state: done
+  evidence: 修复 A：webui_snapshot_fixtures.py capture_python 等待 Python traffic 快照首刊（ts/date 就绪判定，20s 超时）；补 5 个单测；test.one 27 passed
+  updated: 2026-12-31 12:42
+events:
+- time: 2026-12-31 12:42
+  command: kb.step
+  step: implement
+  from: open
+  to: open
+- time: 2026-12-31 12:42
+  command: kb.step
+  step: implement
+  from: open
+  to: done
+- time: 2026-12-31 12:42
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 12:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复 A：parity 夹具 capture_python 等待 Python traffic 快照首刊；strict 99→62 目标 28 条消失；评审 r1 与独立验收 PASS；回写 ACCEPTANCE 与 issue Done
 hold: ''
-checksum: 9f2836d6071238a1586ec1073bdbac5af03cd2dc0cc18eebf0ad83fb20a99020
+checksum: 5e5d5e25d86a4b0a00eeaa83e82d826b023046dddc7dee4019c90591f5a5f167

@@ -634,6 +634,27 @@ def _safe_json(body: bytes):
         return None
 
 
+#: traffic 快照首次发布等待上限(秒)。新注册全局任务 next_run=now, 首轮主循环即跑
+#: (taskqueue 入队口径), 这里只留冷启动调度余量; 超时给明确报错, 不静默落到种子态。
+TRAFFIC_SNAPSHOT_TIMEOUT = 20.0
+
+
+def traffic_snapshot_published(traffic: object) -> bool:
+    """`/api/status` 的 traffic 段是否已过初始种子、完成首次快照发布。
+
+    初始种子(webui/runtime.py)是 state=disabled / source.state=ok / periods=[] /
+    ts=0.0 / date=""; traffic_snapshot 模块首次 refresh 经 `_publish` 一定打非零 ts、
+    填 date(stale / ok / off 分支都走同一点, 段值不同不影响判据)。就绪标记取 ts/date:
+    不能用 source.state(种子与 ok 发布都是 ok), 也不能用 periods(off 分支清空)。
+    """
+    if not isinstance(traffic, dict):
+        return False
+    ts = traffic.get("ts")
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)) or ts == 0:
+        return False
+    return bool(traffic.get("date"))
+
+
 def capture_python(scenario: dict, python_cmd: list[str], timeout: float = 60.0) -> dict[str, dict]:
     """Run the Python product once for one scenario and capture all route bodies."""
     payload = {
@@ -691,6 +712,32 @@ def capture_python(scenario: dict, python_cmd: list[str], timeout: float = 60.0)
                 raise RuntimeError(
                     f"python scenario {scenario['name']} not ready: {tail}\n"
                     f"qb requests: {qb.requests}"
+                )
+            # Wait for the traffic snapshot's first publication before capturing
+            # any route. The Python side starts from the initial seed
+            # (disabled/ok/periods=[]) and the traffic_snapshot task's first
+            # refresh publishes the steady-state view; the C++ side projects a
+            # stale/source_missing fallback in that startup window, so an early
+            # capture compares two different boot states (issue 26-12-31-0647).
+            traffic_deadline = time.monotonic() + TRAFFIC_SNAPSHOT_TIMEOUT
+            traffic_ready = False
+            last_traffic: object = None
+            while time.monotonic() < traffic_deadline:
+                if proc.poll() is not None:
+                    break
+                _, _, body = http_get(base + "/api/status", timeout=3, token=token)
+                data = _safe_json(body) or {}
+                last_traffic = data.get("traffic")
+                if traffic_snapshot_published(last_traffic):
+                    traffic_ready = True
+                    break
+                time.sleep(0.05)
+            if not traffic_ready:
+                log_file.close()
+                tail = log_path.read_text(encoding="utf-8", errors="replace")[-3000:]
+                raise RuntimeError(
+                    f"python scenario {scenario['name']} traffic snapshot not "
+                    f"published: traffic={last_traffic!r}\n{tail}"
                 )
             if scenario.get("delta"):
                 # Wait until the second maindata patch is visible in the full view.

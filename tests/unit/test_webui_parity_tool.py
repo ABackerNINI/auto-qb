@@ -42,6 +42,11 @@ issue 26-12-30-1949: `--mode check`(CTest 门禁)另对捕获响应做 B1/B3/B8/
 - test_speed_mode_nullable_fields_allowed: /api/speed/mode 三读失败整组 null 与曲线目标空口径合法
 - test_check_mode_enforces_contract_gate: check_mode 对 B1/B3/B5/B8/B9 实时捕获体回归判红、对干净捕获放行且 B5 不回显凭据
 - test_capture_mode_rejects_contract_regression: capture_mode 写盘前拦住契约回归, 不落坏夹具
+- test_traffic_snapshot_seed_not_published: 初始种子(disabled/ok/periods=[]/ts=0/date="")判未就绪
+- test_traffic_snapshot_stale_published: stale/source_missing 首刊(ts/date 已打)判就绪
+- test_traffic_snapshot_ok_published: ok 发布(periods 两行)判就绪
+- test_traffic_snapshot_missing_not_published: traffic 段缺失/空对象/ts 或 date 未落库判未就绪
+- test_capture_python_waits_for_traffic_snapshot: capture_python 采集前经 helper 等待 traffic 首刊, 带超时常量
 """
 import copy
 import hashlib
@@ -816,3 +821,137 @@ def test_capture_mode_rejects_contract_regression(monkeypatch, tmp_path, capsys)
     assert tool.capture_mode(TOOL, target) == 1
     assert "capture mixed/status contract B1:" in capsys.readouterr().err
     assert not target.exists(), "契约回归不得落盘为冻结夹具"
+
+
+# ---- traffic 快照首刊就绪判定(issue 26-12-31-0647) ----
+
+
+def _seed_traffic() -> dict:
+    """webui/runtime.py 的初始种子: disabled / ok / periods=[] / ts=0 / date 空。"""
+    return {
+        "state": "disabled",
+        "ts": 0.0,
+        "date": "",
+        "source": {
+            "state": "ok",
+            "reasons": []
+        },
+        "periods": [],
+        "history": [],
+        "limit":
+            {
+                "target": {
+                    "up": None,
+                    "down": None
+                },
+                "actual": {
+                    "up": None,
+                    "down": None
+                },
+                "reasons": [],
+                "state": "disabled",
+            },
+    }
+
+
+def _stale_traffic() -> dict:
+    """首刊 stale/source_missing: 无 traffic_source 配置时的稳态回退口径。"""
+    return {
+        "state": "stale",
+        "ts": 1735689600.0,
+        "date": "2026-12-31",
+        "source": {
+            "state": "stale",
+            "reasons": [{
+                "dir": "",
+                "code": "source_missing",
+                "text": "流量来源未配置"
+            }],
+        },
+        "periods":
+            [
+                {
+                    "period": "day",
+                    "label": "今日",
+                    "up": 0,
+                    "down": 0
+                },
+                {
+                    "period": "month",
+                    "label": "本月",
+                    "up": 0,
+                    "down": 0
+                },
+            ],
+        "limit":
+            {
+                "target": {
+                    "up": None,
+                    "down": None
+                },
+                "actual": {
+                    "up": None,
+                    "down": None
+                },
+                "reasons": [],
+                "state": "disabled",
+            },
+    }
+
+
+def _ok_traffic() -> dict:
+    """首刊 ok: 读到 dat 行, periods 两行带累计值。"""
+    view = _stale_traffic()
+    view["state"] = "ok"
+    view["source"] = {"state": "ok", "reasons": []}
+    view["periods"] = [
+        {
+            "period": "day",
+            "label": "今日",
+            "up": 11,
+            "down": 22
+        },
+        {
+            "period": "month",
+            "label": "本月",
+            "up": 111,
+            "down": 222
+        },
+    ]
+    return view
+
+
+def test_traffic_snapshot_seed_not_published():
+    tool = _load_tool()
+    assert tool.traffic_snapshot_published(_seed_traffic()) is False
+
+
+def test_traffic_snapshot_stale_published():
+    tool = _load_tool()
+    assert tool.traffic_snapshot_published(_stale_traffic()) is True
+
+
+def test_traffic_snapshot_ok_published():
+    tool = _load_tool()
+    assert tool.traffic_snapshot_published(_ok_traffic()) is True
+
+
+def test_traffic_snapshot_missing_not_published():
+    tool = _load_tool()
+    # 段缺失 / 非对象 / 空对象 / ts 或 date 未落库, 一律未就绪
+    assert tool.traffic_snapshot_published(None) is False
+    assert tool.traffic_snapshot_published({}) is False
+    seeded = _seed_traffic()
+    assert tool.traffic_snapshot_published({"ts": 1735689600.0, "date": ""}) is False
+    assert tool.traffic_snapshot_published({"ts": 0, "date": "2026-12-31"}) is False
+    # ts 是 bool / 字符串等异常形状, 不得误判就绪
+    assert tool.traffic_snapshot_published({"ts": True, "date": "2026-12-31"}) is False
+    assert tool.traffic_snapshot_published({"ts": "1735689600", "date": "2026-12-31"}) is False
+
+
+def test_capture_python_waits_for_traffic_snapshot():
+    tool = _load_tool()
+    py_src = inspect.getsource(tool.capture_python)
+    assert "traffic_snapshot_published" in py_src, "采集前应经就绪判定等待 traffic 首刊"
+    assert "TRAFFIC_SNAPSHOT_TIMEOUT" in py_src, "等待必须带明确超时上限"
+    assert tool.TRAFFIC_SNAPSHOT_TIMEOUT > 0

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-31-0647-webui-parity-traffic-startup-timing.yaml">
 <meta name="doc-see" content="memory-bank/issues/26-12-30-1607-bug-webui-parity-status-stats-traffic-speed-mode-gaps.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="非严格 WebUI parity 残差：traffic 启动时序差 28 条">
 <meta name="issue-summary" content="status/state 7 路由 x 4 路径(state/source.state/source.reasons/periods) 共 28 条未豁免：Python 初始种子 disabled/ok/periods=[]，C++ 无快照投影 stale/source_missing/periods=2；属既有启动时序差，非 shows 改动">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-31-0647-bug-webui-parity-traffic-startup-timing</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-31 06:47</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp-webui</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
@@ -143,18 +143,19 @@ C++:    state=stale, source.state=stale, periods=2, reasons=[source_missing]</co
 
 <section id="s6">
   <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
-  <p>待定。候选：A 让 parity 夹具等待或驱动 Python traffic 快照发布后再采集（确定性）；B 统一 C++ 空快照初态与 Python 初始种子（需确认产品契约，不能仅为 parity 转绿）。修后重跑 strict，确认 28 条消失且不新增。</p>
+  <p>采用候选 A（未采用 B，不改 C++ 产品语义）：`src-cpp/tools/webui_snapshot_fixtures.py` 的 `capture_python` 在 full sync 就绪后、采集路由前通过 `traffic_snapshot_published` 等待 `/api/status` 的 traffic 快照完成首次发布（以非零 `ts` 与非空 `date` 为就绪标记，20s 超时抛明确 `RuntimeError`）。Python 初始种子（`web.traffic_view` 的 `disabled/ok/periods=[]/ts=0/date=""`）是未读来源前的占位，首刊后 stale/source_missing 与 C++ 无快照投影一致；保留 C++ 回退语义。`tests/unit/test_webui_parity_tool.py` 补 5 个单测覆盖种子/首刊/缺失形状与 capture 等待接线。</p>
 </section>
 
 <section id="s7">
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2026-12-31 06:47 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.status；修复与独立验收见「修复后补充」）</li>
+</ul>
   <h3>复验</h3>
-  <p>新建 issue；下次认领时先复跑 parity strict 确认 traffic 差异仍有 28 条且类别不变。</p>
+  <p>2026-12-31 认领时复跑 strict 基线 99 条：28 条 traffic 启动时序差（<code>state</code>/<code>source.state</code>/<code>source.reasons</code>/<code>periods</code> 各 7）复现，形态与 §02 一致；修复后 strict 62 条，目标 28 条归零且新增 0。</p>
   <h3>修复后补充</h3>
-  <p>未修；认领后补实际修法/验证/测试数字。</p>
+  <p>2026-12-31 修复：<code>webui_snapshot_fixtures.py</code> 新增 <code>TRAFFIC_SNAPSHOT_TIMEOUT=20.0</code> 与 <code>traffic_snapshot_published</code>，<code>capture_python</code> 等待 Python traffic 首刊后再采集；C++ 产品代码与 allowlist JSON 未改。验证：定向单测 27 passed；strict parity 在当前 HEAD <code>0f960aff5</code> 基线 99 条 → 修复后 62 条（独立验收复采 62 条，finding 集合与 S1 两轮一致）；目标 28 条（<code>state</code>/<code>source.state</code>/<code>source.reasons</code>/<code>periods</code> 各 7）全部消失，无新增；同源 <code>traffic.caliber</code> 7 条、<code>speed_mode</code> 2 条一并消失；剩余 62 条为 <code>creation_date</code> 28、<code>stats.*</code> 18、<code>gtm_anomaly</code> 14、<code>delta/removed</code> 2（其它既有 issue/缺口）。评审 r1 PASS（1 nit 留痕，blocker 0），独立验收 PASS。</p>
 </section>
 
 <footer>
