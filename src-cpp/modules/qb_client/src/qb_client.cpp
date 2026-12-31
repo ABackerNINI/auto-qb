@@ -979,6 +979,22 @@ std::vector<contracts::Torrent> QbClient::torrents_info() {
     return parse::torrents_info(response.body);
 }
 
+std::optional<bool> QbClient::torrent_present(const contracts::TorrentId& id) {
+    if (id.empty()) return std::nullopt;
+    std::vector<contracts::Torrent> listed;
+    try {
+        auto response = get_with_reauth("/api/v2/torrents/info?hashes=" + url_query_encode(id));
+        if (!response.ok()) return std::nullopt;
+        listed = parse::torrents_info(response.body);
+    } catch (...) {
+        return std::nullopt;
+    }
+    for (const auto& t : listed) {
+        if (t.id == id || t.hash_v1 == id || t.hash_v2 == id) return true;
+    }
+    return false;
+}
+
 std::vector<std::uint8_t> QbClient::export_torrent(const contracts::TorrentId& id) {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
     const std::string path = "/api/v2/torrents/export?hashes=" + url_query_encode(id);

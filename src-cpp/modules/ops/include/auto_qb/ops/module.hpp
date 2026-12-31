@@ -58,6 +58,12 @@ struct SkipReaddOptions {
     bool is_skip_checking = true;
     bool is_stopped = true;
     bool auto_start = false;
+    // 分享限制回传(对齐 Python ops_common.skip_readd_kwargs); -1/空 = 跟随全局, 适配器不发该字段。
+    double ratio_limit = -1.0;
+    std::int64_t seeding_time_limit = -1;
+    std::int64_t inactive_seeding_time_limit = -1;
+    std::string share_limit_action;   // empty -> 省略; 边界: C++ Torrent 无源字段, 适配器留空不回传
+    std::string share_limits_mode;    // empty -> 省略; 边界: 同上, 源面缺失待投影层补字段
 };
 
 struct SkipCheckRequest {

@@ -30,6 +30,9 @@ public:
     std::vector<contracts::TorrentFile> torrents_files(const contracts::TorrentId& id) override;
     std::vector<contracts::TrackerEntry> torrents_trackers(const contracts::TorrentId& id) override;
     std::vector<contracts::Torrent> torrents_info() override;
+    // 按 hash 直查 qB 是否存在该种子(会话级事实, 不经本地快照)。查询失败返回 nullopt,
+    // 不假存在; 命中返回 true, 未命中 false。
+    std::optional<bool> torrent_present(const contracts::TorrentId& id);
     std::vector<std::uint8_t> export_torrent(const contracts::TorrentId& id) override;
     void add_torrent_file(const std::vector<std::uint8_t>& torrent_bytes,
                           const std::map<std::string, std::string>& fields,

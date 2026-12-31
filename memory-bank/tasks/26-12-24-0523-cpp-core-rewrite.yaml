@@ -678,5 +678,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity leftovers Phase B 批3(B5+B6): /api/search 文件索引接通(search_files_for_hash seam + ShowsFilesCache 单飞 + 每请求预算16)、拆除 typed 差分快路径死代码(state_protocol 去 ingest_typed/diff_typed/typed 字段表, apply 去 rows 参)、恢复被误摘的脱敏单测注册、修 web_deps move 后 seam 空挂 bug'
+- time: 2026-12-31 23:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase C 批1(S1): 真实 QbOpsPort 适配器(qb_ops_port.hpp)替换 no-op, 主循环 ops.advance_due 推进相位, 拆除批量 recheck/批量 skip-check/单发 skip-check 三处条件 501; RecordingWrites 装饰器(13 虚方法转发, OwnWritePending 10s TTL)+protection/filelist 闸门探针生产接线; QbClient::torrent_present 实时查询; 分享限制回传; partial 400 并入 missing_groups'
 hold: ''
-checksum: 9b31fdd9c65a12f4805951d867b36366366c3af8331f55fe8bce45833df169e2
+checksum: 67142c6419e8d1cde04e81d725c2c49a9d4a758da70b69c8d3fe0e265ca679d5

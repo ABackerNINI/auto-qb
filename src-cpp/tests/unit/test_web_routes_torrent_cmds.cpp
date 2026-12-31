@@ -292,8 +292,26 @@ void test_valid_routes_write_truth() {
     CHECK_EQ(truth.at("summary").at("force"), 1);
     CHECK_EQ(truth.at("summary").at("blocked"), 2);
     const auto skip = f.post("/api/torrents/HA/skip-check", R"({"force":true})");
-    CHECK_EQ(skip.status, 501);
-    CHECK_EQ(Json::parse(skip.body).value("error_code", ""), std::string("skip_check_execution_unwired"));
+    CHECK_EQ(skip.status, 200);
+    const auto skip_json = Json::parse(skip.body);
+    CHECK_EQ(skip_json.at("truth").value("queued", false), true);
+    CHECK_EQ(skip_json.at("truth").value("phase", ""), std::string("preparing"));
+    const auto skip_done = f.post("/api/torrents/HC/skip-check", R"({"force":true})");
+    CHECK_EQ(skip_done.status, 400);
+    const auto skip_done_json = Json::parse(skip_done.body);
+    CHECK_EQ(skip_done_json.value("error_code", ""), std::string("skip_check_refused"));
+    CHECK(skip_done_json.at("truth").contains("reasons"));
+    const auto& r0 = skip_done_json.at("truth").at("reasons").at(0);
+    CHECK(!r0.value("gate", "").empty());
+    CHECK(!r0.value("cls", "").empty());
+    CHECK(!r0.value("text", "").empty());
+    // 同一 hash 二次提交命中在途 → skip_check_skipped。
+    const auto again = f.post("/api/torrents/HA/skip-check", R"({"force":true})");
+    CHECK_EQ(again.status, 400);
+    CHECK_EQ(Json::parse(again.body).value("error_code", ""), std::string("skip_check_skipped"));
+    const auto force_skip = f.post("/api/torrents/HF/skip-check", R"({"force":true})");
+    CHECK_EQ(force_skip.status, 200);
+    CHECK_EQ(Json::parse(force_skip.body).at("truth").value("queued", false), true);
 }
 
 void test_validation_matrix() {
@@ -414,6 +432,9 @@ void test_delete_gate_and_dependency_degradation() {
     const auto no_ops = f.post("/api/torrents/skip-check/precheck", R"({"hashes":["HA"]})");
     CHECK_EQ(no_ops.status, 503);
     CHECK_EQ(Json::parse(no_ops.body).value("error_code", ""), std::string("ops_unavailable"));
+    const auto no_ops_skip = f.post("/api/torrents/HA/skip-check", R"({"force":true})");
+    CHECK_EQ(no_ops_skip.status, 503);
+    CHECK_EQ(Json::parse(no_ops_skip.body).value("error_code", ""), std::string("ops_unavailable"));
     f.deps.ops = &f.ops;
     f.deps.store = nullptr;
     f.dispatcher.set_deps(f.deps);

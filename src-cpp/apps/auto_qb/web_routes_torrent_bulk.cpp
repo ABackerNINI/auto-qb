@@ -6,6 +6,7 @@
 #include <tuple>
 #include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/grouping/module.hpp"
+#include "auto_qb/ops/module.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 
@@ -317,10 +318,6 @@ WebCommandProcessResult run_bulk(const Json& p, const WebRouteDeps& d) {
     auto dl = payload.contains("dl_limit") ? int_param(payload, "dl_limit") : std::nullopt;
     bool df = payload.value("delete_files", false), confirm = payload.value("confirm", false);
     std::string loc = payload.value("location", std::string());
-    if (action == "recheck" || action == "skip_check") {
-        set_error(o, 501, action == "recheck" ? "bulk_recheck_unwired" : "bulk_skip_check_unwired",
-                  "批量 " + action + " 的 ops 执行链路未接线"); return o;
-    }
     const auto snap = d.store->snapshot();
     std::vector<std::string> known; std::set<std::string> seen, covered;
     std::size_t missing = 0, missing_groups = 0;
@@ -333,6 +330,51 @@ WebCommandProcessResult run_bulk(const Json& p, const WebRouteDeps& d) {
         covered.insert(k); const auto members = expand_key(d, k);
         if (members.empty()) { ++missing_groups; continue; }
         for (const auto& x : members) if (seen.insert(x).second) known.push_back(x);
+    }
+    if (action == "recheck" || action == "skip_check") {
+        if (!d.ops) { set_error(o, 503, "ops_unavailable", "ops 跳检/校验模块未接线"); return o; }
+        Json truth; truth["missing"] = missing; truth["missing_groups"] = missing_groups;
+        if (action == "recheck") {
+            std::size_t ok = 0, skipped = 0, failed = 0;
+            Json fail_reasons = Json::array();
+            for (const auto& h : known) {
+                const auto rec = snap->find(h);
+                if (rec && (rec->state == "checkingDL" || rec->state == "checkingUP")) { ++skipped; continue; }
+                try { d.qb->recheck({h}); ++ok; }
+                catch (const std::exception& e) {
+                    ++failed;
+                    fail_reasons.push_back(contracts::ErrorEventRing::sanitize(e.what()));
+                }
+            }
+            truth["fail_reasons"] = std::move(fail_reasons);
+            truth["ok"] = ok; truth["skipped"] = skipped; truth["failed"] = failed;
+            if (failed || skipped || missing || missing_groups) {
+                set_error(o, 400, "bulk_recheck_partial",
+                          "批量 recheck: 成功 " + std::to_string(ok) + ", 跳过 " + std::to_string(skipped) +
+                          ", 失败 " + std::to_string(failed) + ", 缺失 " + std::to_string(missing));
+            }
+            o.result["truth"] = std::move(truth);
+            return o;
+        }
+        const bool force = payload.value("force", false);
+        std::size_t submitted = 0, skipped = 0, failed = 0;
+        for (const auto& h : known) {
+            ops::SkipCheckRequest req; req.source = "web"; req.force = force;
+            const auto out = d.ops->submit_skip(h, req);
+            if (out.ok) ++submitted;
+            else ++skipped;  // 提交时拒绝一律记拒绝桶; 相位终态失败由主循环推进后落 results_
+        }
+        // 本片只走到异步提交(前置 + 建 job, 毫秒级); 相位终态由主循环推进后落 results_。
+        // 故此处 failed 恒 0 = 提交时点无失败, 不代表终态结果; 终态聚合回执不在本片(对齐 Python on_done)。
+        truth["submit_phase_only"] = true;
+        truth["submitted"] = submitted; truth["skipped"] = skipped; truth["failed"] = failed;
+        if (failed || skipped || missing || missing_groups) {
+            set_error(o, 400, "bulk_skip_check_partial",
+                      "批量跳检: 受理 " + std::to_string(submitted) + ", 拒绝 " + std::to_string(skipped) +
+                      ", 失败 " + std::to_string(failed) + ", 缺失 " + std::to_string(missing));
+        }
+        o.result["truth"] = std::move(truth);
+        return o;
     }
     if (action == "location" && cfg && cfg->relocate.enabled) {
         set_error(o, 501, "relocate_execution_unwired", "整组迁移启用时的批量移动未接线"); return o;

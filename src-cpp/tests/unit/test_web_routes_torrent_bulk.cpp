@@ -13,6 +13,7 @@
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/http_types.hpp"
 #include "auto_qb/grouping/module.hpp"
+#include "auto_qb/ops/module.hpp"
 #include "auto_qb/platform/http_client.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
@@ -39,8 +40,9 @@ struct QbStub {
         for (const char* p : {"/api/v2/torrents/addTrackers", "/api/v2/torrents/removeTrackers", "/api/v2/torrents/filePrio",
                               "/api/v2/torrents/renameFile", "/api/v2/torrents/renameFolder", "/api/v2/torrents/add",
                               "/api/v2/torrents/stop", "/api/v2/torrents/start", "/api/v2/torrents/reannounce",
-                              "/api/v2/torrents/delete", "/api/v2/torrents/setUploadLimit", "/api/v2/torrents/setDownloadLimit",
-                              "/api/v2/torrents/setLocation", "/api/v2/torrents/addTags", "/api/v2/torrents/removeTags", "/api/v2/torrents/setCategory"}) {
+                              "/api/v2/torrents/delete", "/api/v2/torrents/recheck", "/api/v2/torrents/setUploadLimit",
+                              "/api/v2/torrents/setDownloadLimit", "/api/v2/torrents/setLocation", "/api/v2/torrents/addTags",
+                              "/api/v2/torrents/removeTags", "/api/v2/torrents/setCategory"}) {
             server.Post(p, [this, p](const httplib::Request& req, httplib::Response& res) {
                 std::lock_guard<std::mutex> l(mutex);
                 forms[p].clear();
@@ -65,16 +67,29 @@ auto_qb::contracts::Torrent rec(const char* id, const char* dir) {
     auto_qb::contracts::Torrent t; t.id = id; t.hash_v1 = id; t.state = "pausedDL"; t.save_path = dir; return t;
 }
 
+struct StubOpsPort : auto_qb::ops::OpsPort {
+    std::optional<std::string> export_torrent(const std::string&) override { return "data"; }
+    std::optional<std::string> save_backup(const std::string&, const std::string&) override { return "/tmp/x.torrent"; }
+    void remove_backup(const std::string&) override {}
+    bool delete_torrent(const std::string&) override { return true; }
+    std::optional<bool> torrent_exists(const std::string&) override { return true; }
+    bool add_torrent(const std::string&, const std::string&, const auto_qb::ops::SkipReaddOptions&) override { return true; }
+    bool add_tags(const std::string&, const std::vector<std::string>&) override { return true; }
+    bool start_torrent(const std::string&) override { return true; }
+};
+
 struct Fixture {
     auto_qb::test::ScopedTempDir temp{"auto-qb-web-routes-torrent-bulk"};
     QbStub stub; std::filesystem::path static_dir;
     auto_qb::qb_client::QbClient qb; auto_qb::torrent_store::TorrentStore store;
     auto_qb::write_actions::WriteActions writes; auto_qb::grouping::GroupingModule grouping;
+    StubOpsPort ops_port; auto_qb::ops::OpsModule ops;
     auto_qb::webui::WebuiModule web; auto_qb::app::WebCommandProcessor processor;
     auto_qb::app::WebRouteDeps deps; auto_qb::app::WebRouteDispatcher dispatcher;
     int bulk_dispatched = 0;
     Fixture()
         : static_dir(temp / "static"), qb(qb_cfg()), writes(qb, store), grouping(cfg(), store, writes, &qb),
+          ops_port(), ops([this] { return cfg(); }, store, ops_port),
           web(web_cfg(), read_model(), nullptr, web_opts(),
               [](const std::string& h, int p) { return std::make_unique<auto_qb::platform::HttpServer>(h, p); }),
           processor(cfg(), nullptr, &web, (temp / "config.yml").string(), (temp / "backups").string()),
@@ -86,6 +101,10 @@ struct Fixture {
         seed.torrents["HA"] = rec("HA", "/data/HA");
         seed.torrents["HB"] = rec("HB", "/data/HA");
         seed.torrents["HC"] = rec("HC", "/data/HC");
+        auto hd = rec("HD", "/data/HD"); hd.state = "pausedUP"; hd.progress = 1.0;
+        seed.torrents["HD"] = std::move(hd);
+        auto hg = rec("HG", "/data/HG"); hg.state = "checkingDL"; hg.progress = 0.5;
+        seed.torrents["HG"] = std::move(hg);
         store.apply_sync(seed);
         processor.set_domain_command_handler([this](const auto_qb::contracts::WebCommand& c) {
             if (auto_qb::app::torrent_cmds_command_names().count(c.type)) return auto_qb::app::execute_torrent_cmds_command(c, deps);
@@ -122,7 +141,7 @@ struct Fixture {
     }
     auto_qb::app::WebRouteDeps build_deps() {
         auto_qb::app::WebRouteDeps d;
-        d.qb = &qb; d.store = &store; d.writes = &writes; d.grouping = &grouping;
+        d.qb = &qb; d.store = &store; d.writes = &writes; d.grouping = &grouping; d.ops = &ops;
         d.web = &web; d.processor = &processor; d.config = cfg();
         d.live_config = std::make_shared<std::atomic<std::shared_ptr<const auto_qb::contracts::ConfigView>>>(d.config);
         d.monotonic_now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
@@ -182,8 +201,29 @@ void test_valid_routes() {
     CHECK(last_delete_files);
     CHECK_EQ(f.stub.form("/api/v2/torrents/setDownloadLimit").at("limit"), "0");
     CHECK_EQ(f.stub.form("/api/v2/torrents/setLocation").at("location"), "/data/move");
-    CHECK_EQ(Json::parse(f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"recheck"})").body).value("error_code", ""), std::string("bulk_recheck_unwired"));
-    CHECK_EQ(Json::parse(f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"skip_check"})").body).value("error_code", ""), std::string("bulk_skip_check_unwired"));
+    const auto recheck_resp = f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"recheck"})");
+    CHECK_EQ(recheck_resp.status, 200);
+    CHECK_EQ(Json::parse(recheck_resp.body).at("truth").value("ok", -1), 1);
+    CHECK_EQ(f.stub.form("/api/v2/torrents/recheck").at("hashes"), "HC");
+    const auto skip_resp = f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"skip_check"})");
+    CHECK_EQ(skip_resp.status, 200);
+    const auto skip_json = Json::parse(skip_resp.body);
+    CHECK_EQ(skip_json.at("truth").value("submitted", -1), 1);
+    CHECK_EQ(skip_json.at("truth").value("skipped", -1), 0);
+    CHECK_EQ(skip_json.at("truth").value("failed", -1), 0);  // 提交时点无失败, 终态聚合不在本片
+    CHECK_EQ(skip_json.at("truth").value("submit_phase_only", false), true);
+    const auto skip_done = f.post("/api/torrents/bulk", R"({"hashes":["HD"],"action":"skip_check"})");
+    CHECK_EQ(skip_done.status, 400);
+    const auto skip_done_json = Json::parse(skip_done.body);
+    CHECK_EQ(skip_done_json.value("error_code", ""), std::string("bulk_skip_check_partial"));
+    CHECK_EQ(skip_done_json.at("truth").value("skipped", -1), 1);
+    CHECK_EQ(skip_done_json.at("truth").value("submitted", -1), 0);
+    const auto miss_resp = f.post("/api/torrents/bulk", R"({"hashes":["NOPE"],"action":"recheck"})");
+    const auto miss = Json::parse(miss_resp.body);
+    CHECK_EQ(miss.at("truth").value("missing", -1), 1);
+    const auto checking = Json::parse(f.post("/api/torrents/bulk", R"({"hashes":["HG"],"action":"recheck"})").body);
+    CHECK_EQ(checking.at("truth").value("skipped", -1), 1);
+    CHECK_EQ(checking.at("truth").value("ok", -1), 0);
     const auto add_file = f.post("/api/torrents/add", R"({"files_b64":["ZDhjYW5uZWxkYXRh"],"tags":["T1"]})");
     CHECK_EQ(add_file.status, 200); CHECK_EQ(f.stub.last_file, "d8canneldata");
     CHECK_EQ(f.stub.form("/api/v2/torrents/add").at("tags"), "T1");
@@ -350,10 +390,42 @@ void test_validation_and_gates() {
     CHECK_EQ(Json::parse(f.dispatch("/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause"})").body).value("code", ""), std::string("command_bridge_unavailable"));
 }
 
+void test_recheck_partial_and_ops_gate() {
+    Fixture f;
+    // recheck 失败分支: 500 → failed++ + fail_reasons + 400 bulk_recheck_partial。
+    f.stub.fail_writes = true;
+    const auto rc = f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"recheck"})");
+    CHECK_EQ(rc.status, 400);
+    const auto rcj = Json::parse(rc.body);
+    CHECK_EQ(rcj.value("error_code", ""), std::string("bulk_recheck_partial"));
+    CHECK_EQ(rcj.at("truth").value("failed", -1), 1);
+    CHECK_EQ(rcj.at("truth").at("fail_reasons").size(), 1U);
+    f.stub.fail_writes = false;
+    // 缺失 + 在途(checkingDL) 混合: 400 + error_code + fail_reasons 字段。
+    const auto mix = f.post("/api/torrents/bulk", R"({"hashes":["HG","NOPE"],"action":"recheck"})");
+    CHECK_EQ(mix.status, 400);
+    const auto mj = Json::parse(mix.body);
+    CHECK_EQ(mj.value("error_code", ""), std::string("bulk_recheck_partial"));
+    CHECK_EQ(mj.at("truth").value("skipped", -1), 1);
+    CHECK_EQ(mj.at("truth").value("missing", -1), 1);
+    CHECK(mj.at("truth").contains("fail_reasons"));
+    // ops 未接线 503: recheck 与 skip_check 两动作。
+    auto no_ops = f.deps; no_ops.ops = nullptr;
+    const auto gate_rc = auto_qb::app::execute_torrent_bulk_command(
+        f.cmd("bulk_torrents", {{"action", "recheck"}, {"hashes", Json::array({"HC"})}}), no_ops);
+    CHECK_EQ(gate_rc.http_status, 503);
+    CHECK_EQ(gate_rc.error_code, std::string("ops_unavailable"));
+    const auto gate_sk = auto_qb::app::execute_torrent_bulk_command(
+        f.cmd("bulk_torrents", {{"action", "skip_check"}, {"hashes", Json::array({"HC"})}}), no_ops);
+    CHECK_EQ(gate_sk.http_status, 503);
+    CHECK_EQ(gate_sk.error_code, std::string("ops_unavailable"));
+}
+
 }  // namespace
 
 int main() {
     test_valid_routes();
     test_validation_and_gates();
+    test_recheck_partial_and_ops_gate();
     return auto_qb::test::finish("web_routes_torrent_bulk");
 }

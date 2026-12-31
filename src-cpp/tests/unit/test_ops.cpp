@@ -102,7 +102,8 @@ public:
 };
 
 void add_torrent(auto_qb::torrent_store::TorrentStore& store, const std::string& id, const std::string& state,
-                 double progress, std::set<std::string> tags = {}, std::string category = {}) {
+                 double progress, std::set<std::string> tags = {}, std::string category = {},
+                 double ratio_limit = -1.0, std::int64_t seeding = -1, std::int64_t inactive = -1) {
     auto_qb::contracts::SyncResult result;
     result.full_update = false;  // accumulate torrents across helper calls
     auto_qb::contracts::Torrent t;
@@ -113,6 +114,9 @@ void add_torrent(auto_qb::torrent_store::TorrentStore& store, const std::string&
     t.content_path = "/dl/Show";
     t.state = state;
     t.progress = progress;
+    t.ratio_limit = ratio_limit;
+    t.seeding_time_limit = seeding;
+    t.max_inactive_seeding_time = inactive;
     t.tags = std::move(tags);
     t.category = std::move(category);
     result.torrents[id] = t.clone();
@@ -249,7 +253,7 @@ int main() {
     CHECK_EQ(ops.counts.delete_calls, 0);
 
     // Full phase machine through submit + advance_due: at most one write and one existence read per step.
-    add_torrent(store, "FLOW", "stoppedUP", 0.0, {"keep"}, "Cat");
+    add_torrent(store, "FLOW", "stoppedUP", 0.0, {"keep"}, "Cat", 1.5, 120, 60);
     const auto pending = module.submit_skip("FLOW", SkipCheckRequest{"web", true, true, false, false});
     CHECK(pending.ok);
     CHECK(pending.phase == "preparing");
@@ -278,6 +282,9 @@ int main() {
     CHECK(ops.last_readd.category == "Cat");
     CHECK(ops.last_readd.tags == std::vector<std::string>({"keep"}));
     CHECK(ops.last_readd.content_layout == "Original");
+    CHECK_EQ(ops.last_readd.ratio_limit, 1.5);
+    CHECK_EQ(ops.last_readd.seeding_time_limit, 120);
+    CHECK_EQ(ops.last_readd.inactive_seeding_time_limit, 60);
     before = ops.counts;
     CHECK_EQ(module.advance_due(50, 1), static_cast<std::size_t>(1));  // appeared: exists read
     CHECK_EQ(ops.counts.exists_calls, before.exists_calls + 1);

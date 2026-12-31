@@ -36,6 +36,7 @@ int main() {
     std::atomic<int> download_limit_calls{0};
     std::atomic<int> torrent_limit_calls{0};
     std::atomic<int> torrents_info_mode{0};
+    std::atomic<bool> force_info_500{false};
     std::atomic<bool> force_upload_limit_500{false};
     std::atomic<bool> force_download_limit_500{false};
     std::atomic<bool> force_torrent_limit_500{false};
@@ -304,6 +305,7 @@ int main() {
                     if (force_torrent_limit_500.load()) res.status = 500;
                 });
     server.Get("/api/v2/torrents/info", [&](const httplib::Request&, httplib::Response& res) {
+        if (force_info_500.load()) { res.status = 500; return; }
         switch (torrents_info_mode.load()) {
             case 1:
                 res.set_content(R"([{"hash":"aaa","dlspeed":-5}])", "application/json");
@@ -345,6 +347,10 @@ int main() {
             case 10:
                 // 增量 patch 只带一个新字段：其余新字段须保留 store 基线。
                 res.set_content(R"([{"hash":"aaa","last_activity":1700000200}])", "application/json");
+                break;
+            case 11:
+                // v2-only 种子: 无 hash/infohash_v1, 仅 infohash_v2。
+                res.set_content(R"([{"infohash_v2":"v2only"}])", "application/json");
                 break;
             default:
                 res.set_content("[]", "application/json");
@@ -943,6 +949,22 @@ int main() {
     check_parsed_speed(3, 0, false);
     check_parsed_speed(4, 777, true);
     torrents_info_mode = 0;
+
+    // torrent_present: 按 hash 直查, 会话级事实; 查询失败返回 nullopt, 不假存在。
+    torrents_info_mode = 1;
+    CHECK_EQ(client.torrent_present("aaa"), std::optional<bool>(true));
+    CHECK_EQ(client.torrent_present("zzz"), std::optional<bool>(false));
+    // v2-only 种子: 命中须比对 infohash_v2, 不误判 false。
+    torrents_info_mode = 11;
+    CHECK_EQ(client.torrent_present("v2only"), std::optional<bool>(true));
+    CHECK_EQ(client.torrent_present("aaa"), std::optional<bool>(false));
+    torrents_info_mode = 0;
+    CHECK_EQ(client.torrent_present("aaa"), std::optional<bool>(false));
+    force_info_500 = true;
+    CHECK(!client.torrent_present("aaa").has_value());
+    force_info_500 = false;
+    // 空串入参直接返回 nullopt, 不发查询。
+    CHECK(!client.torrent_present("").has_value());
 
     auto apply_speed_delta = [&](std::int64_t speed, bool include_speed, bool include_state) {
         auto_qb::contracts::SyncResult delta;

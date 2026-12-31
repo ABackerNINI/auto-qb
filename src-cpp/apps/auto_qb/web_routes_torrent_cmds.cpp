@@ -290,8 +290,21 @@ WebCommandProcessResult execute_torrent_cmds_command(
             outcome.result["delete_files"] = delete_files;
         } else if (type == "skip_check_torrent") {
             if (!skip_check_enabled_cmd(deps, outcome)) return outcome;
-            // OpsPort phase machine is not wired: refuse honestly, never fake success.
-            set_error(outcome, 501, "skip_check_execution_unwired", "右键跳检执行链路未接线(ops OpsPort 未装配)");
+            if (!deps.ops) { set_error(outcome, 503, "ops_unavailable", "跳检模块未接线"); return outcome; }
+            bool force = false;
+            if (!get_bool("force", force)) return outcome;
+            ops::SkipCheckRequest req; req.source = "web"; req.force = force;
+            const auto out = deps.ops->submit_skip(hash, req);
+            if (out.ok) {
+                outcome.result["truth"] = {{"hash", hash}, {"queued", true}, {"phase", out.phase}};
+                return outcome;
+            }
+            Json reasons = Json::array();
+            for (const auto& r : out.reasons)
+                reasons.push_back({{"gate", r.gate}, {"cls", r.cls}, {"text", r.text}});
+            set_error(outcome, 400, out.skipped ? "skip_check_skipped" : "skip_check_refused",
+                      out.error.empty() ? "跳检被闸门拒绝" : out.error);
+            outcome.result["truth"] = {{"hash", hash}, {"reasons", std::move(reasons)}};
             return outcome;
         } else if (type == "super_seeding" || type == "force_start" || type == "set_auto_tmm") {
             bool enable = false;

@@ -92,6 +92,14 @@ auto_qb_add_test(test_fuse unit/test_fuse.cpp)
 target_link_libraries(test_fuse PRIVATE auto_qb_app)
 add_test(NAME fuse COMMAND test_fuse)
 
+auto_qb_add_test(test_write_actions_decorator unit/test_write_actions_decorator.cpp)
+target_link_libraries(test_write_actions_decorator PRIVATE auto_qb_app)
+add_test(NAME write_actions_decorator COMMAND test_write_actions_decorator)
+
+auto_qb_add_test(test_qb_ops_port unit/test_qb_ops_port.cpp)
+target_link_libraries(test_qb_ops_port PRIVATE auto_qb_app)
+add_test(NAME qb_ops_port COMMAND test_qb_ops_port)
+
 auto_qb_add_test(test_transfer unit/test_transfer.cpp)
 target_link_libraries(test_transfer PRIVATE auto_qb_app)
 add_test(NAME transfer COMMAND test_transfer)

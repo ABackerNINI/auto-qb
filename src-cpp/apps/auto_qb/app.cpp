@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -31,6 +32,7 @@
 #include "auto_qb/ops/module.hpp"
 #include "auto_qb/relocate/module.hpp"
 #include "auto_qb/contracts/error_event_ring.hpp"
+#include "auto_qb/platform/fs.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/platform/logging.hpp"
 #include "auto_qb/platform/tray.hpp"
@@ -50,6 +52,8 @@
 #include "auto_qb/version.hpp"
 #include "auto_qb/webui/module.hpp"
 #include "auto_qb/write_actions/write_actions.hpp"
+#include "qb_ops_port.hpp"
+#include "recording_writes.hpp"
 #include "web_routes.hpp"
 
 namespace auto_qb::app {
@@ -3038,6 +3042,10 @@ int run_app(int argc, char** argv) {
     std::unique_ptr<webui::WebuiModule> web;
     std::unique_ptr<platform::TrayService> tray;
 
+    // 自有写待回流登记表 + 写动作转发装饰器(类型定义见 recording_writes.hpp);
+    // TTL 10s 惰性逐出, 不做快照回流确认; 装饰器转发 WriteActionsPort 全部虚方法。
+    OwnWritePending own_writes;
+
     try {
         warn_insecure_remote_http(*loaded.config->qb);
         qb_client::QbClient qb(*loaded.config->qb);
@@ -3047,20 +3055,21 @@ int run_app(int argc, char** argv) {
         sync_pipeline::StageBoard board;
         sync_pipeline::SyncPipeline sync(qb, store, board);
         write_actions::WriteActions writes(qb, store);
-        rules::RuleEngine rule_engine(loaded.config, store, writes);
+        RecordingWrites recording_writes(writes, own_writes);
+        rules::RuleEngine rule_engine(loaded.config, store, recording_writes);
         board.subscribe(rule_engine);
 
         traffic_monitor::TrafficMonitorModule traffic(
             loaded.config, loaded.config->runtime->data_dir);
         LedgerSpeedCurveSlice speed_state(state);
         speed_policy::SpeedPolicyModule speed_policy(
-            loaded.config, traffic, writes, &qb);
+            loaded.config, traffic, recording_writes, &qb);
         speed_policy.set_state_slice(speed_state);
         speed_policy.set_dry_run(dry_run);
         speed_policy.start();
 
         LedgerFuseStateSlice fuse_state(state);
-        fuse::FuseModule fuse(loaded.config, store, writes);
+        fuse::FuseModule fuse(loaded.config, store, recording_writes);
         fuse.set_state_slice(fuse_state);
         fuse.set_dry_run(dry_run);
         fuse.start();
@@ -3084,20 +3093,9 @@ int run_app(int argc, char** argv) {
         // root).  No stage subscriptions are added here: tick order,
         // performance and golden fixtures stay identical to this slice.
         auto config_provider = [&loaded]() { return loaded.config; };
-        // Precheck-only OpsPort: skip_check execution is explicitly refused by
-        // S4 until the full backup/readd phase machine is wired; precheck never
-        // invokes any OpsPort method.
-        struct PrecheckOnlyOpsPort : ops::OpsPort {
-            std::optional<std::string> export_torrent(const std::string&) override { return std::nullopt; }
-            std::optional<std::string> save_backup(const std::string&, const std::string&) override { return std::nullopt; }
-            void remove_backup(const std::string&) override {}
-            bool delete_torrent(const std::string&) override { return false; }
-            std::optional<bool> torrent_exists(const std::string&) override { return std::nullopt; }
-            bool add_torrent(const std::string&, const std::string&, const ops::SkipReaddOptions&) override { return false; }
-            bool add_tags(const std::string&, const std::vector<std::string>&) override { return false; }
-            bool start_torrent(const std::string&) override { return false; }
-        } precheck_port;
-        ops::OpsModule ops(config_provider, store, precheck_port);
+        // OpsPort 适配器(定义见 qb_ops_port.hpp): 失败一律映射为 false/nullopt, 不外抛。
+        QbOpsPort ops_port(qb, loaded.config->runtime->data_dir);
+        ops::OpsModule ops(config_provider, store, ops_port);
         [[maybe_unused]] maintenance::MaintenanceModule maintenance(
             config_provider, qb, store, writes);
         grouping::GroupingModule grouping(
@@ -3119,6 +3117,27 @@ int run_app(int argc, char** argv) {
             });
         relocate::RelocateModule relocate(
             loaded.config, store, writes, &qb);
+        // 保护态探针: 自有写待回流(app 层 TTL 登记表) + relocate 在途 job; 均为只读派生查询。
+        ops.set_protection_providers(
+            [&own_writes](const std::string& hash) { return own_writes.is_pending(hash); },
+            [&relocate](const std::string& hash) { return relocate.job_for_hash(hash).has_value(); });
+        // 前置文件检查: qB 拉清单 -> 逐文件核对本地存在与大小; 拉取/比对异常返回错误描述, 不静默放行。
+        ops.set_filelist_checker([&qb](const contracts::Torrent& t) -> std::optional<std::string> {
+            try {
+                const auto files = qb.torrents_files(t.id);
+                for (const auto& f : files) {
+                    const auto full = std::filesystem::path(t.save_path) / f.name;
+                    if (!platform::file_exists(full)) return "文件缺失: " + f.name;
+                    std::error_code ec;
+                    const auto size = std::filesystem::file_size(full, ec);
+                    if (ec) return "无法读取文件: " + f.name;
+                    if (size != f.size) return "文件大小不一致: " + f.name;
+                }
+                return std::nullopt;
+            } catch (const std::exception& e) {
+                return std::string("获取文件列表失败: ") + e.what();
+            }
+        });
         [[maybe_unused]] hr::HrModule hr(
             config_provider, loaded.config->runtime->data_dir);
 
@@ -3408,10 +3427,13 @@ int run_app(int argc, char** argv) {
         // options_.extension_handler is read unlocked by HTTP workers, so
         // publishing it after start() would race and leave a 501 window.
         runtime::Runtime runtime(loaded.config, sync, state);
-        runtime.hooks().task_line = [&speed_policy, &rule_engine, dry_run]() {
+        runtime.hooks().task_line = [&speed_policy, &rule_engine, &ops, dry_run]() {
             speed_policy.run(0.0, dry_run);
             // interval 规则任务在 main_tick 任务线按预算驱动（对齐 Python task_line -> run_due）。
             rule_engine.run_interval_tasks(dry_run);
+            // 跳检相位机微步推进挂主循环任务线: 命令提交只做前置与建 job, 相位阶段由
+            // 主循环按预算调度, 不在命令/请求线程内阻塞等待整段相位完成。
+            ops.advance_due(50.0, 20);
         };
 
         WebCommandProcessor command_processor(

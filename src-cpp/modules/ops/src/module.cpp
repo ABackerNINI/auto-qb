@@ -283,6 +283,9 @@ SkipReaddOptions OpsModule::build_readd_options(const contracts::Torrent& torren
     options.up_limit = torrent.up_limit;
     options.dl_limit = torrent.dl_limit;
     options.seq_dl = torrent.seq_dl;
+    options.ratio_limit = torrent.ratio_limit;
+    options.seeding_time_limit = torrent.seeding_time_limit;
+    options.inactive_seeding_time_limit = torrent.max_inactive_seeding_time;
     const std::string save = normalize_path(torrent.save_path);
     const std::string content = normalize_path(torrent.content_path);
     if (!content.empty()) {
