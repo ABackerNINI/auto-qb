@@ -3,13 +3,28 @@ topic: webui-parity-gate-not-in-ci
 plan: ''
 issues:
 - memory-bank/issues/26-12-30-1949-test-webui-parity-gate-not-in-ci.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2026-12-30 19:49
-events: []
+  state: done
+  evidence: B1/B3/B8/B9 跨端契约形状断言已接入 webui_snapshot_fixtures.py --mode check(CTest) 与 tests/unit/test_webui_parity_tool.py(pytest)，双端捕获均零违背，全量验证绿(见 kb.baseline)
+  updated: 2026-12-31 09:28
+events:
+- time: 2026-12-31 09:28
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2026-12-31 09:28
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 以契约形状门禁闭合 issue：CTest check 与 pytest 双门禁守 B1/B3/B8/B9，回写 ACCEPTANCE §3.2
+- time: 2026-12-31 12:19
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '复评后收批对照表(检17/18, F6幻觉引文弃, blocker0, 修17, 入池0, 引文全过): F1 capture前置B5门禁→写盘前check_contract(capture_mode测试绿); F2 limit.reasons逐项键集/str(_B8_MUTATIONS绿); F3 connected/version bool/str、F4 search rev数值(state/invalid_body测试绿); F5 issue§01/§03回写(kb.check绿); F7 钉34条全量(scenario,slug)、F8 check_mode四类实时体注入(86单测绿); F9 search results[].tracker、F14 delta/groups/shows递归→权威脱敏判定; F10/F11/F12/F15 复用src/auto_qb/webui/redaction.py消除部分掩码/编码/嵌套URL绕过; F13 差异输出仅打印偏移与sha256不回显明文; F16 B5拆11条独立负例、F17 dir/code对称变异、F18搜索信封键集负例; 实测test.one 86 passed, cpp.test webui_snapshot_fixtures Passed, test.full 893 passed+1 skipped, 双端契约违背0; ACCEPTANCE §3.2回写'
 hold: ''
-checksum: 1e43796562babdd35c6dc39a8f92a78b825a4e0ad83cb9d8ddbe793480734b7a
+checksum: 124c182c6ebdff55dbc1c6f1847a964ce92e1be563c26e311c93e95fb6778ab4

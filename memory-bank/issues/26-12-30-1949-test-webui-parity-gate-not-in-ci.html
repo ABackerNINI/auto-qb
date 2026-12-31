@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/26-12-30-1949-webui-parity-gate-not-in-ci.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="WebUI parity/strict 比对未纳入自动化门禁">
 <meta name="issue-summary" content="WebUI parity 仅人工运行；ctest/收尾门禁只跑冻结夹具 check，已修复 B1/B3/B8/B9 复发缺少自动守卫（评审 F9 入池）">
 <style>
@@ -92,13 +92,14 @@
   <div class="item"><div class="k">编号</div><div class="v">26-12-30-1949-test-webui-parity-gate-not-in-ci</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2026-12-30 19:49</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">worktree</div></div>
 </div>
 
 <section id="s1">
   <h2><span class="no">§01</span>现象</h2>
   <p>WebUI parity/<code>--strict</code> 比对目前只人工运行；CTest/收尾门禁只跑 <code>--mode check</code> 冻结夹具，已修复的 B1/B3/B8/B9 若复发没有自动守卫拦截。</p>
+  <p class="hint">后续闭合：<code>--mode check</code> 已加 B1/B3/B8/B9 跨端契约形状断言并同步进 pytest，实时双端 parity 仍未进 CTest（详见 §03）。</p>
 </section>
 
 <section id="s2">
@@ -114,13 +115,15 @@
 <section id="s3">
   <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
   <p>方向待定：把 <code>--mode parity --strict</code> 纳入 CTest/收尾门禁，或在 C++ 侧补契约结构断言（搜索行成员键集、<code>/api/status</code>/<code>/api/stats</code>/<code>speed_mode</code> 形状、traffic 投影树）作为单测守卫；需先评估双端采集在 CI 的可行性与夹具稳定性。</p>
+  <p>已落地（2026-12-31）：采用第二条方向。<code>webui_snapshot_fixtures.py</code> 的 <code>check_contract</code> 钉住 Python 产品权威的 B1（<code>/api/status</code> 轻量键集与 <code>/api/state.status</code> 的 server/totals 段）、B3（搜索行成员键集、禁止种子扩展泄漏）、B8（traffic 投影树、禁 history/caliber.series）、B9（<code>/api/speed/mode</code> 形状与 null 语义）以及 B5 行内脱敏形态；<code>--mode check</code>（CTest）与 <code>capture</code> 写盘前均执行该门禁，<code>tests/unit/test_webui_parity_tool.py</code> 对冻结夹具、四类回归样本与 <code>check_mode</code> 接线做离线守阵。即使重捕夹具，契约回归也会被拦住。实时双端 <code>--mode parity --strict</code> 因启动时序差与既有数据缺口仍未进 CTest，留待差异归零后接入。</p>
 </section>
 
 <section id="s4">
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2026-12-30 19:49 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2026-12-31 — 状态 Open → Done（kb.step）</li>
+</ul>
 </section>
 
 <footer>

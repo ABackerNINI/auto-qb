@@ -1,9 +1,12 @@
-"""test_webui_parity_tool: webui_snapshot_fixtures.py parity 差分引擎离线守阵。
+"""test_webui_parity_tool: webui_snapshot_fixtures.py parity 差分引擎与契约门禁离线守阵。
 
 背景(issue 1039): `src-cpp/tools/webui_snapshot_fixtures.py` 的 `--mode parity`
 并排采集 Python 产品与 C++ 二进制, 离线结构化差分; 已知契约差异走 allowlist 登记,
 `--strict` 不豁免。本文件只覆盖纯内存差分/匹配/路由构造/退出码语义, 不起双端进程;
 双端实跑冒烟由 CLI(`--mode parity` 默认/strict)人工或 CTest 外任务执行, 不进本单测面。
+
+issue 26-12-30-1949: `--mode check`(CTest 门禁)另对捕获响应做 B1/B3/B8/B9 跨端
+契约形状断言; 本文件对冻结夹具、四类回归样本与 check_mode 接线做离线守阵。
 
 ## 测试计划(每个测试函数一条, 后续批次往里追加)
 - test_classify_strict_types: bool/number/string/null/array/object 严格分类, bool 不归 number
@@ -28,7 +31,20 @@
 - test_temp_workdir_retries_transient_lock: 清理首次撞 WinError 32 时按退避重试, 重试成功删净目录
 - test_temp_workdir_gives_up_without_raising: 始终被占用时重试耗尽后不抛错、目录留原地并告警
 - test_capture_paths_use_retry_cleanup: capture_scenario / capture_python 均走 temp_workdir, 不再裸用 TemporaryDirectory
+- test_frozen_fixtures_pass_contract_gate: 34 条 C++ 冻结夹具全部满足 B1/B3/B8/B9 跨端契约形状
+- test_contract_gate_catches_b1_status_leak: /api/status 顶层漏出 server/totals 判 B1 红
+- test_contract_gate_catches_b3_search_row_leak: 搜索行漏出种子扩展字段或缺 by 判 B3 红
+- test_contract_gate_catches_b8_traffic_projection: traffic 投影树漏 history/键集与类型漂移判红
+- test_contract_gate_catches_b9_speed_mode_shape: /api/speed/mode 顶层与限速对形状漂移判红
+- test_contract_gate_state_status_and_type_checks: /api/state status 段含 server/totals 且标量类型受检
+- test_contract_gate_catches_b5_unmasked_credentials: tracker/comment/created_by 的明文/编码/部分掩码/嵌套凭据按权威脱敏规则判 B5 红且不回显值
+- test_contract_gate_handles_invalid_body: 非 JSON/非对象/None 输入与搜索信封键集漂移不抛异常并报违背
+- test_speed_mode_nullable_fields_allowed: /api/speed/mode 三读失败整组 null 与曲线目标空口径合法
+- test_check_mode_enforces_contract_gate: check_mode 对 B1/B3/B5/B8/B9 实时捕获体回归判红、对干净捕获放行且 B5 不回显凭据
+- test_capture_mode_rejects_contract_regression: capture_mode 写盘前拦住契约回归, 不落坏夹具
 """
+import copy
+import hashlib
 import importlib.util
 import inspect
 import json
@@ -36,9 +52,12 @@ import shutil
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "src-cpp" / "tools" / "webui_snapshot_fixtures.py"
 ALLOWLIST = ROOT / "src-cpp" / "tools" / "webui_parity_allowlist.json"
+FIXTURES = ROOT / "src-cpp" / "tests" / "fixtures" / "webui_snapshots"
 
 
 def _load_tool():
@@ -374,3 +393,426 @@ def test_capture_paths_use_retry_cleanup():
     assert "TemporaryDirectory" not in src, "临时目录清理应统一走 temp_workdir 重试路径"
     for fn in (tool.capture_scenario, tool.capture_python):
         assert "temp_workdir(" in inspect.getsource(fn)
+
+
+def _frozen(scenario: str, slug: str) -> dict:
+    return json.loads((FIXTURES / scenario / f"{slug}.body").read_text(encoding="utf-8"))
+
+
+def test_frozen_fixtures_pass_contract_gate():
+    tool = _load_tool()
+    manifest = json.loads((FIXTURES / "manifest.json").read_text(encoding="utf-8"))
+    expected = {(sc["name"], slug) for sc in tool.build_scenarios() for slug, _ in tool.ROUTES}
+    actual = set()
+    for entry in manifest["captures"]:
+        body = (FIXTURES / entry["file"]).read_bytes()
+        assert tool.check_contract(entry["slug"], body) == [], entry
+        actual.add((entry["scenario"], entry["slug"]))
+    # 钉住 34 条全量夹具面, 防止缩面后契约门禁假绿
+    assert len(manifest["captures"]) == len(expected) == 34
+    assert actual == expected
+
+
+@pytest.mark.parametrize("leaked", [["server"], ["totals"], ["server", "totals"]])
+def test_contract_gate_catches_b1_status_leak(leaked):
+    tool = _load_tool()
+    body = _frozen("mixed", "status")
+    for key in leaked:
+        body[key] = {"connection_status": "connected"} if key == "server" else {"dlspeed": 0}
+    violations = tool.check_contract("status", body)
+    assert any(v.startswith("B1:") for v in violations), violations
+
+
+def test_contract_gate_catches_b3_search_row_leak():
+    tool = _load_tool()
+    body = _frozen("mixed", "search_q_seed")
+    body["results"][0]["comment"] = "leaked"
+    body["results"][0]["created_by"] = "leaked"
+    violations = tool.check_contract("search_q_seed", body)
+    assert any(v.startswith("B3:") and "comment" in v and "created_by" in v for v in violations)
+    del body["results"][0]["by"]
+    assert any("key set mismatch" in v for v in tool.check_contract("search_q_seed", body))
+
+
+# B8: traffic 投影树 mutation -> 契约违背信息片段
+_B8_MUTATIONS = [
+    ("history_leak", lambda b: b["traffic"].update({"history": []}), "history"),
+    ("missing_core", lambda b: b["traffic"].pop("periods"), "missing=['periods']"),
+    ("extra_key", lambda b: b["traffic"].update({"unexpected": 1}), "extra=['unexpected']"),
+    ("non_object", lambda b: b.update({"traffic": []}), "traffic: expected object"),
+    ("ts_type", lambda b: b["traffic"].update({"ts": "0"}), ".ts: expected number"),
+    ("date_type", lambda b: b["traffic"].update({"date": 0}), ".date: expected string"),
+    ("source_keys", lambda b: b["traffic"]["source"].update({"extra": 1}), ".source: key set mismatch"),
+    (
+        "source_reasons_type", lambda b: b["traffic"]["source"].update({"reasons": {}}),
+        ".source.reasons: expected array"
+    ),
+    (
+        "source_reason_keys", lambda b: b["traffic"]["source"]["reasons"][0].update({"extra": 1}),
+        ".source.reasons[0]: key set mismatch"
+    ),
+    ("periods_type", lambda b: b["traffic"].update({"periods": {}}), ".periods: expected array"),
+    ("period_keys", lambda b: b["traffic"]["periods"][0].update({"extra": 1}), ".periods[0]: key set mismatch"),
+    ("period_up_type", lambda b: b["traffic"]["periods"][0].update({"up": True}), ".periods[0].up: expected number"),
+    (
+        "period_down_type", lambda b: b["traffic"]["periods"][0].update({"down": "0"}),
+        ".periods[0].down: expected number"
+    ),
+    ("limit_keys", lambda b: b["traffic"]["limit"].update({"extra": 1}), ".limit: key set mismatch"),
+    (
+        "limit_target_keys", lambda b: b["traffic"]["limit"]["target"].update({"extra": 1}),
+        ".limit.target: key set mismatch"
+    ),
+    (
+        "limit_target_value", lambda b: b["traffic"]["limit"]["target"].update({"up": "100"}),
+        ".limit.target.up: expected number or null"
+    ),
+    (
+        "limit_target_down_value", lambda b: b["traffic"]["limit"]["target"].update({"down": []}),
+        ".limit.target.down: expected number or null"
+    ),
+    (
+        "limit_actual_keys", lambda b: b["traffic"]["limit"]["actual"].update({"extra": 1}),
+        ".limit.actual: key set mismatch"
+    ),
+    (
+        "limit_actual_value", lambda b: b["traffic"]["limit"]["actual"].update({"down": "50"}),
+        ".limit.actual.down: expected number or null"
+    ),
+    ("limit_reasons_type", lambda b: b["traffic"]["limit"].update({"reasons": {}}), ".limit.reasons: expected array"),
+    (
+        "limit_reason_keys", lambda b: b["traffic"]["limit"]["reasons"].append({"extra": 1}),
+        ".limit.reasons[0]: key set mismatch"
+    ),
+    (
+        "limit_reason_text_type",
+        lambda b: b["traffic"]["limit"]["reasons"].append({
+            "dir": "",
+            "code": "cap",
+            "text": 1
+        }), ".limit.reasons[0].text: expected string"
+    ),
+    ("limit_state_type", lambda b: b["traffic"]["limit"].update({"state": 1}), ".limit.state: expected string"),
+    ("caliber_type", lambda b: b["traffic"].update({"caliber": "x"}), ".caliber: expected object or null"),
+    ("caliber_series", lambda b: b["traffic"].update({"caliber": {
+        "series": [1]
+    }}), ".caliber: series must not appear"),
+    ("gtm_anomaly_type", lambda b: b["traffic"].update({"gtm_anomaly": 1}), ".gtm_anomaly: expected object or null"),
+]
+
+
+@pytest.mark.parametrize("name,mutate,expected", _B8_MUTATIONS, ids=[x[0] for x in _B8_MUTATIONS])
+def test_contract_gate_catches_b8_traffic_projection(name, mutate, expected):
+    tool = _load_tool()
+    body = _frozen("mixed", "status")
+    mutate(body)
+    violations = tool.check_contract("status", body)
+    assert any(expected in v for v in violations), (name, violations)
+
+
+# B9: /api/speed/mode mutation -> 契约违背信息片段
+_B9_MUTATIONS = [
+    ("missing_core", lambda b: b.pop("current"), "missing=['current']"),
+    ("extra_key", lambda b: b.update({"extra": 1}), "extra=['extra']"),
+    ("curve_enabled_type", lambda b: b.update({"curve_enabled": "true"}), "curve_enabled: expected bool"),
+    ("alt_on_type", lambda b: b.update({"alt_on": 1}), "alt_on: expected bool or null"),
+    ("curve_target_keys", lambda b: b["curve_target"].update({"extra": 1}), "curve_target: key set mismatch"),
+    (
+        "curve_target_value", lambda b: b["curve_target"].update({"upload_kib": "100"}),
+        "curve_target.upload_kib: expected number or null"
+    ),
+    (
+        "curve_target_download_value", lambda b: b["curve_target"].update({"download_kib": {}}),
+        "curve_target.download_kib: expected number or null"
+    ),
+    ("current_keys", lambda b: b["current"].update({"extra": 1}), "current: key set mismatch"),
+    ("current_value", lambda b: b["current"].update({"upload_limit": True}), "current.upload_limit: expected number"),
+    (
+        "current_download_value", lambda b: b["current"].update({"download_limit": "40"}),
+        "current.download_limit: expected number"
+    ),
+    ("alt_current_type", lambda b: b.update({"alt_current": 0}), "alt_current: expected object"),
+    ("alt_current_keys", lambda b: b["alt_current"].update({"extra": 1}), "alt_current: key set mismatch"),
+    (
+        "alt_current_download_value", lambda b: b["alt_current"].update({"download_limit": False}),
+        "alt_current.download_limit: expected number"
+    ),
+]
+
+
+@pytest.mark.parametrize("name,mutate,expected", _B9_MUTATIONS, ids=[x[0] for x in _B9_MUTATIONS])
+def test_contract_gate_catches_b9_speed_mode_shape(name, mutate, expected):
+    tool = _load_tool()
+    body = _frozen("mixed", "speed_mode")
+    mutate(body)
+    violations = tool.check_contract("speed_mode", body)
+    assert any(expected in v for v in violations), (name, violations)
+
+
+def test_contract_gate_state_status_and_type_checks():
+    tool = _load_tool()
+    body = _frozen("mixed", "state_all")
+    # 正常 /api/state status 段含 server/totals, 与 /api/status 轻量视图相反
+    assert tool.check_contract("state_all", body) == []
+    status = body["status"]
+    status["paused"] = 1
+    status["connected"] = 1
+    status["version"] = 2
+    status["torrents"] = "7"
+    status["groups"] = None
+    status["search_rev"] = "2"
+    status["server"] = "not-an-object"
+    status["totals"]["dlspeed"] = "0"
+    status["totals"]["upspeed"] = False
+    violations = tool.check_contract("state_all", body)
+    for expected in (
+        "paused: expected bool",
+        "connected: expected bool",
+        "version: expected string",
+        "torrents: expected number",
+        "groups: expected number",
+        "search_rev: expected number",
+        "server: expected object or null",
+        "totals.dlspeed: expected number",
+        "totals.upspeed: expected number",
+    ):
+        assert any(expected in v for v in violations), (expected, violations)
+    del status["totals"]
+    assert any("missing=['totals']" in v for v in tool.check_contract("state_all", body))
+
+
+_B5_LEAKS = [
+    (
+        "state_userinfo",
+        "state_all",
+        "state_all.torrents[0].tracker",
+        "alice:secret",
+        lambda b: b["torrents"][0].update({"tracker": "https://alice:secret@tracker.example/announce?passkey=***"}),
+    ),
+    (
+        "state_passkey",
+        "state_all",
+        "state_all.torrents[0].comment",
+        "LEAKSECRET",
+        lambda b: b["torrents"][0].update({"comment": "https://host.example/page?passkey=LEAKSECRET"}),
+    ),
+    (
+        "state_created_by_encoded",
+        "state_all",
+        "state_all.torrents[0].created_by",
+        "LEAKSECRET",
+        lambda b: b["torrents"][0].update({"created_by": "https://host.example/?passkey%3DLEAKSECRET"}),
+    ),
+    (
+        "state_singles_userinfo",
+        "state_all",
+        "state_all.singles[0].comment",
+        "u:p@host",
+        lambda b: b.update({"singles": [{
+            "comment": "https://u:p@host/x?PASSKEY=leak"
+        }]}),
+    ),
+    (
+        "state_delta_comment",
+        "state_delta",
+        "state_delta.delta.torrents[0].comment",
+        "LEAKSECRET",
+        lambda b: b["delta"]["torrents"][0].update({"comment": "https://host.example/?passkey=LEAKSECRET"}),
+    ),
+    (
+        "state_partial_mask",
+        "state_all",
+        "state_all.torrents[0].tracker",
+        "***LEAK",
+        lambda b: b["torrents"][0].update({"tracker": "https://***LEAK@tracker.example/announce?passkey=***"}),
+    ),
+    (
+        "state_nested_url",
+        "state_all",
+        "state_all.torrents[0].comment",
+        "alice:secret",
+        lambda b: b["torrents"][0].update({"comment": "https://***@safe.example/?u=https://alice:secret@evil.example"}),
+    ),
+    (
+        "state_encoded_userinfo",
+        "state_all",
+        "state_all.torrents[0].tracker",
+        "alice%3Asecret%40",
+        lambda b: b["torrents"][0].update({"tracker": "https://alice%3Asecret%40tracker.example/announce?passkey=***"}),
+    ),
+    (
+        "state_auth_query",
+        "state_all",
+        "state_all.torrents[0].comment",
+        "LEAKSECRET",
+        lambda b: b["torrents"][0].update({"comment": "https://host.example/?apikey=LEAKSECRET"}),
+    ),
+    (
+        "search_tracker_userinfo",
+        "search_q_seed",
+        "search_q_seed.results[0].tracker",
+        "alice:secret",
+        lambda b: b["results"][0].update({"tracker": "https://alice:secret@tracker.example/announce?passkey=***"}),
+    ),
+    (
+        "search_tracker_passkey",
+        "search_q_seed",
+        "search_q_seed.results[0].tracker",
+        "LEAKSECRET",
+        lambda b: b["results"][0].update({"tracker": "https://tracker.example/announce?passkey=LEAKSECRET"}),
+    ),
+]
+
+
+@pytest.mark.parametrize("name,slug,label,secret,mutate", _B5_LEAKS, ids=[x[0] for x in _B5_LEAKS])
+def test_contract_gate_catches_b5_unmasked_credentials(name, slug, label, secret, mutate):
+    tool = _load_tool()
+    body = _frozen("mixed", slug)
+    mutate(body)
+    violations = tool.check_contract(slug, body)
+    expected = f"B5: {label} contains unmasked credentials"
+    assert expected in violations, (name, violations)
+    assert all(secret not in v for v in violations), (name, violations)
+
+
+def test_speed_mode_nullable_fields_allowed():
+    tool = _load_tool()
+    body = _frozen("mixed", "speed_mode")
+    body.update(
+        {
+            "alt_on": None,
+            "current": None,
+            "alt_current": None,
+            "curve_target": {
+                "upload_kib": None,
+                "download_kib": None
+            }
+        }
+    )
+    assert tool.check_contract("speed_mode", body) == []
+
+
+def test_contract_gate_handles_invalid_body():
+    tool = _load_tool()
+    assert any("invalid JSON" in v for v in tool.check_contract("status", b"not-json"))
+    assert any("expected JSON object" in v for v in tool.check_contract("status", b"[]"))
+    assert any("expected JSON object" in v for v in tool.check_contract("status", None))
+    assert any("expected JSON object" in v for v in tool.check_contract("status", []))
+    # 搜索信封类型错误与数值 rev
+    search = _frozen("mixed", "search_q_seed")
+    search["building"] = "false"
+    search["negative_only"] = 0
+    search["rev"] = "2"
+    violations = tool.check_contract("search_q_seed", search)
+    assert any("building: expected bool" in v for v in violations)
+    assert any("negative_only: expected bool" in v for v in violations)
+    assert any("rev: expected number" in v for v in violations)
+    search = _frozen("mixed", "search_q_seed")
+    search["results"] = {}
+    assert any("results: expected array" in v for v in tool.check_contract("search_q_seed", search))
+    for mutate, expected in (
+        (lambda b: b.pop("building"), "missing=['building']"),
+        (lambda b: b.pop("rev"), "missing=['rev']"),
+        (lambda b: b.update({"extra": 1}), "extra=['extra']"),
+    ):
+        search = _frozen("mixed", "search_q_seed")
+        mutate(search)
+        violations = tool.check_contract("search_q_seed", search)
+        assert any(v.startswith("B3:") and expected in v for v in violations), (expected, violations)
+
+
+def _live_contract_regressions():
+    def b1(body):
+        body["server"] = {"connection_status": "connected"}
+        return "B1:"
+
+    def b3(body):
+        body["results"][0]["comment"] = "leaked"
+        return "B3:"
+
+    def b8(body):
+        body["traffic"]["history"] = []
+        return "history"
+
+    def b5(body):
+        body["torrents"][0]["tracker"] = "https://alice:SECRETLEAK@tracker.example/announce?passkey=***"
+        return "B5: state_all.torrents[0].tracker contains unmasked credentials"
+
+    def b9(body):
+        body["curve_enabled"] = "yes"
+        return "curve_enabled: expected bool"
+
+    return [
+        ("B1", "status", b1),
+        ("B3", "search_q_seed", b3),
+        ("B5", "state_all", b5),
+        ("B8", "status", b8),
+        ("B9", "speed_mode", b9),
+    ]
+
+
+@pytest.mark.parametrize(
+    "name,slug,mutate", _live_contract_regressions(), ids=[x[0] for x in _live_contract_regressions()]
+)
+def test_check_mode_enforces_contract_gate(monkeypatch, tmp_path, capsys, name, slug, mutate):
+    tool = _load_tool()
+    fixtures = tmp_path / "fixtures"
+    shutil.copytree(FIXTURES, fixtures)
+    manifest = json.loads((fixtures / "manifest.json").read_text(encoding="utf-8"))
+    frozen_body = _frozen("mixed", slug)
+    broken_body = copy.deepcopy(frozen_body)
+    tag = mutate(broken_body)
+    clean = json.dumps(frozen_body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    broken = json.dumps(broken_body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    def run_case(live_payload: bytes):
+        captured = {}
+        for entry in manifest["captures"]:
+            live = (
+                live_payload if (entry["scenario"] == "mixed" and entry["slug"] == slug) else
+                (fixtures / entry["file"]).read_bytes()
+            )
+            captured.setdefault(entry["scenario"], {})[entry["slug"]] = {
+                "path": entry["path"],
+                "status": entry["status"],
+                "etag": entry["etag"],
+                "body": live,
+            }
+        # 冻结文件保持干净: 契约报错只能来自 run_all 返回的实时捕获体
+        monkeypatch.setattr(tool, "run_all", lambda _exe: captured)
+        return tool.check_mode(TOOL, fixtures)
+
+    capsys.readouterr()
+    assert run_case(clean) == 0
+    assert run_case(broken) == 1
+    err = capsys.readouterr().err
+    assert "contract " in err and tag in err, (name, err)
+    if name == "B5":
+        assert "SECRETLEAK" not in err, "契约门禁与差异输出不得把明文凭据回显到 CI 日志"
+
+
+def test_capture_mode_rejects_contract_regression(monkeypatch, tmp_path, capsys):
+    tool = _load_tool()
+    clean = {
+        sc["name"]:
+            {
+                slug:
+                    {
+                        "path": "/api/x",
+                        "status": 200,
+                        "etag": None,
+                        "body": (FIXTURES / sc["name"] / f"{slug}.body").read_bytes(),
+                    }
+                for slug, _ in tool.ROUTES
+            }
+        for sc in tool.build_scenarios()
+    }
+    broken = copy.deepcopy(clean)
+    body = _frozen("mixed", "status")
+    body["server"] = {"connection_status": "connected"}
+    broken["mixed"]["status"]["body"] = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    monkeypatch.setattr(tool, "run_all", lambda _exe: broken)
+    target = tmp_path / "fixtures"
+    assert tool.capture_mode(TOOL, target) == 1
+    assert "capture mixed/status contract B1:" in capsys.readouterr().err
+    assert not target.exists(), "契约回归不得落盘为冻结夹具"
