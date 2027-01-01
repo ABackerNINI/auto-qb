@@ -20,6 +20,8 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr int kEndpointSchema = 1;
+constexpr const char* kPythonPointerDir = "global-traffic-monitor";
+constexpr const char* kCppPointerDir = "global-traffic-monitor-cpp";
 
 std::string trim(std::string s) {
     const auto not_space = [](unsigned char c) { return !std::isspace(c); };
@@ -89,6 +91,10 @@ std::string platform_data_home() {
     if (const char* up = std::getenv("USERPROFILE"); up && *up)
         return (fs::path(up) / "AppData" / "Local").string();
     return fs::temp_directory_path().string();
+#elif defined(__APPLE__)
+    if (const char* home = std::getenv("HOME"); home && *home)
+        return (fs::path(home) / "Library" / "Application Support").string();
+    return fs::temp_directory_path().string();
 #else
     if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) return xdg;
     if (const char* home = std::getenv("HOME"); home && *home)
@@ -112,19 +118,25 @@ bool token_confined(const fs::path& token_path, const fs::path& data_dir) {
     return true;
 }
 
-struct Endpoint {
-    std::string base_url;
-    std::string token;
-};
+// provider -> 指针目录名; 非工具 provider 返回 nullptr(不走工具桥)。
+const char* pointer_dir_for_provider(const std::string& provider) {
+    if (provider == "global_traffic_monitor") return kPythonPointerDir;
+    if (provider == "global_traffic_monitor_cpp") return kCppPointerDir;
+    return nullptr;
+}
+
+}  // namespace
 
 // 读指针 -> 端点; 任一闸失败返回 nullopt(不猜字段, 不发请求)。
-std::optional<Endpoint> discover_endpoint(const std::string& override_dir) {
+std::optional<BridgeEndpoint> discover_tool_endpoint(const std::string& provider,
+                                                     const std::string& override_dir) {
     std::vector<std::string> dirs;
     if (!override_dir.empty()) {
         dirs.emplace_back(override_dir);
+    } else if (const char* dir = pointer_dir_for_provider(provider)) {
+        dirs.emplace_back(dir);
     } else {
-        dirs.emplace_back("global-traffic-monitor-cpp");
-        dirs.emplace_back("global-traffic-monitor");
+        return std::nullopt;
     }
     for (const auto& dir : dirs) {
         const fs::path file = fs::path(platform_data_home()) / dir / "endpoint.json";
@@ -144,9 +156,9 @@ std::optional<Endpoint> discover_endpoint(const std::string& override_dir) {
             ? pointer.at("port").get<int>() : 0;
         if (!tool_bridge_is_loopback(host) || port <= 0 || port > 65535) continue;
         const auto token_path = pointer.contains("token_path") && pointer.at("token_path").is_string()
-            ? pointer.at("token_path").get<std::string>() : "";
+            ? trim(pointer.at("token_path").get<std::string>()) : "";
         const auto data_dir = pointer.contains("data_dir") && pointer.at("data_dir").is_string()
-            ? pointer.at("data_dir").get<std::string>() : "";
+            ? trim(pointer.at("data_dir").get<std::string>()) : "";
         if (token_path.empty() || data_dir.empty() || !fs::path(token_path).is_absolute()) continue;
         if (!token_confined(token_path, data_dir)) continue;
         std::ifstream tok_in(token_path, std::ios::binary);
@@ -154,17 +166,33 @@ std::optional<Endpoint> discover_endpoint(const std::string& override_dir) {
         const auto token = trim(std::string((std::istreambuf_iterator<char>(tok_in)),
                                             std::istreambuf_iterator<char>()));
         if (token.empty() || !token_is_safe(token)) continue;
-        return Endpoint{"http://" + host + ":" + std::to_string(port), token};
+
+        BridgeEndpoint ep;
+        ep.base_url = "http://" + host + ":" + std::to_string(port);
+        ep.token = token;
+        ep.token_path = token_path;
+        ep.data_dir = data_dir;
+        ep.version = pointer.contains("version") && pointer.at("version").is_string()
+            ? trim(pointer.at("version").get<std::string>()) : "";
+        if (pointer.contains("pid") && pointer.at("pid").is_number_integer())
+            ep.pid = pointer.at("pid").get<std::int64_t>();
+        ep.autostart_registered = pointer.contains("autostart_registered") &&
+                                  pointer.at("autostart_registered").is_boolean() &&
+                                  pointer.at("autostart_registered").get<bool>();
+        ep.autostart_error = pointer.contains("autostart_error") &&
+                                     pointer.at("autostart_error").is_string()
+            ? trim(pointer.at("autostart_error").get<std::string>()) : "";
+        return ep;
     }
     return std::nullopt;
 }
 
-}  // namespace
-
-ToolBridgeCall make_tool_bridge_call(std::string override_dir) {
-    return [override_dir = std::move(override_dir)](const std::string& method, const std::string& path, const contracts::WebJson& payload)
+ToolBridgeCall make_tool_bridge_call(std::function<std::string()> provider_of, std::string override_dir) {
+    return [provider_of = std::move(provider_of), override_dir = std::move(override_dir)](
+               const std::string& method, const std::string& path, const contracts::WebJson& payload)
         -> contracts::HttpResponse {
-        const auto ep = discover_endpoint(override_dir);
+        const std::string provider = provider_of ? provider_of() : std::string("traffic_monitor");
+        const auto ep = discover_tool_endpoint(provider, override_dir);
         if (!ep) return contracts::HttpResponse{0, {}, "工具控制面指针缺失或未就绪", {}, {}};
         platform::HttpClient client(ep->base_url);
         std::map<std::string, std::string> headers{

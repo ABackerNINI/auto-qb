@@ -794,5 +794,10 @@ events:
   step: ''
   from: ''
   to: 'round2 B8: 文档回写(ACCEPTANCE §3.1 降级表收窄/§3.2/§4、计划 §06 slice5/6 + 变更记录、任务档案事件、总账 issue 逐条更新 Done/残留、docker 边界更正; Round2 B1-B8 全部提交)'
+- time: 2027-01-02 01:36
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: G1 GTM 底座：C++ traffic_source 配置补 caliber/global_traffic_monitor_cpp 子段与三值 provider 白名单；工具桥按 provider 选指针目录、补 macOS 数据根、Endpoint 留全字段；config/speed_policy webui legacy 闸同步；cpp.test 56/56
 hold: ''
-checksum: 5174b461e1077e7f548cd4df8a4c5c518c3261f61ad97e4a758721ad9acb581b
+checksum: 74128d7f922fb2e8ec11b489e5692b900f99cdbda3cf9fc7c2ee10a21aec4835

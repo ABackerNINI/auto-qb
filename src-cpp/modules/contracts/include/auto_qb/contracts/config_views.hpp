@@ -47,12 +47,22 @@ struct GlobalTrafficMonitorSourceConfigView {
     double notify_cooldown_s = 600.0;
 };
 
+// gtm-c++ 来源参数(对齐 Python GlobalTrafficMonitorCppSourceConfig): 无 data_dir,
+// 数据目录由工具发现指针 endpoint.json 报出, 配置里不存副本。
+struct GlobalTrafficMonitorCppSourceConfigView {
+    std::string tool_dir;
+    std::string tool_exe;
+};
+
 struct TrafficSourceConfigView {
     bool enabled = true;
     std::string provider = "traffic_monitor";
+    // 自动化口径: wan(默认) / total(对齐 Python TrafficSourceConfig.caliber)。
+    std::string caliber = "wan";
     double refresh_interval = 600.0;
     TrafficMonitorSourceConfigView traffic_monitor;
     GlobalTrafficMonitorSourceConfigView global_traffic_monitor;
+    GlobalTrafficMonitorCppSourceConfigView global_traffic_monitor_cpp;
 };
 
 struct SpeedCurvePointView {

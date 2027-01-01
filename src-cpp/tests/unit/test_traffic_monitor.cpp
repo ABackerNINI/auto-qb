@@ -649,6 +649,42 @@ void test_snapshot_views_and_config() {
     CHECK(!validate_config(Json::parse(
               R"({"config":{"traffic_source":{"provider":"traffic_monitor","traffic_monitor":{"dat_path":"/tmp/t.dat"},"global_traffic_monitor":{"tool_exe":true}}}})"))
               .empty());
+    // provider 三值白名单: cpp provider 放行, 其余拒。
+    CHECK(validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"provider":"global_traffic_monitor_cpp"}}})"))
+              .empty());
+    CHECK(!validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"provider":"global_traffic_monitor_x"}}})"))
+              .empty());
+    // caliber 白名单: total 放行, 其余拒。
+    CHECK(validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"caliber":"total"}}})")).empty());
+    CHECK(!validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"caliber":"lan"}}})")).empty());
+    // caliber falsey 兜底 wan: null/false/0/空串 放行(对齐 Python `spec.get("caliber") or "wan"`)。
+    CHECK(validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"caliber":null}}})")).empty());
+    CHECK(validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"caliber":false}}})")).empty());
+    CHECK(validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"caliber":0}}})")).empty());
+    CHECK(validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"caliber":""}}})")).empty());
+    CHECK(validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"caliber":"wan"}}})")).empty());
+    // cpp 子段: 仅认 tool_dir/tool_exe, 未知键/非字符串拒。
+    {
+        const Json probe = Json::parse(
+            R"({"config":{"traffic_source":{"enabled":false,"global_traffic_monitor_cpp":{"tool_dir":"/opt/g","tool_exe":"g.exe"}}}})");
+        CHECK(validate_config(probe).empty());
+    }
+    // cpp 子段: 未知键 / 非字符串值 拒。
+    CHECK(!validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"global_traffic_monitor_cpp":{"data_dir":"/x"}}}})"))
+              .empty());
+    CHECK(!validate_config(Json::parse(
+              R"({"config":{"traffic_source":{"enabled":false,"global_traffic_monitor_cpp":{"tool_dir":123}}}})"))
+              .empty());
 
     const auto cfg_dir = fresh_dir("config_file");
     std::filesystem::create_directories(cfg_dir);
@@ -686,11 +722,35 @@ void test_snapshot_views_and_config() {
         }
         CHECK_EQ(loaded_cfg.config->traffic_source.provider, std::string("traffic_monitor"));
         CHECK_EQ(loaded_cfg.config->traffic_source.refresh_interval, 600.0);
+        CHECK_EQ(loaded_cfg.config->traffic_source.caliber, std::string("wan"));
         CHECK_EQ(loaded_cfg.config->traffic_source.traffic_monitor.dat_path, std::string("/tmp/traffic.dat"));
         CHECK_EQ(loaded_cfg.config->traffic_source.global_traffic_monitor.tool_dir,
                  std::string("/opt/qb-tool/bin"));
         CHECK_EQ(loaded_cfg.config->traffic_source.global_traffic_monitor.tool_exe,
                  std::string("qb-speed-limit"));
+    }
+    const auto cpp_yaml = cfg_dir / "cpp.yml";
+    {
+        std::ofstream out(cpp_yaml, std::ios::binary);
+        out << "config:\n"
+               "  traffic_source:\n"
+               "    provider: global_traffic_monitor_cpp\n"
+               "    caliber: total\n"
+               "    global_traffic_monitor_cpp:\n"
+               "      tool_dir: /opt/g-cpp\n"
+               "      tool_exe: gtm-cpp.exe\n";
+    }
+    const auto cpp_cfg = auto_qb::config_runtime::load_config_file(cpp_yaml.string());
+    CHECK(cpp_cfg.errors.empty());
+    CHECK(cpp_cfg.config != nullptr);
+    if (cpp_cfg.config) {
+        CHECK_EQ(cpp_cfg.config->traffic_source.provider, std::string("global_traffic_monitor_cpp"));
+        CHECK_EQ(cpp_cfg.config->traffic_source.caliber, std::string("total"));
+        CHECK_EQ(cpp_cfg.config->traffic_source.global_traffic_monitor_cpp.tool_dir,
+                 std::string("/opt/g-cpp"));
+        CHECK_EQ(cpp_cfg.config->traffic_source.global_traffic_monitor_cpp.tool_exe,
+                 std::string("gtm-cpp.exe"));
+        CHECK_EQ(cpp_cfg.config->traffic_source.global_traffic_monitor.tool_dir, std::string(""));
     }
 }
 

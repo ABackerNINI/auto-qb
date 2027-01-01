@@ -3614,8 +3614,6 @@ int run_app(int argc, char** argv) {
         route_deps.claim_launcher = &claim_launcher;
         route_deps.skip_bulk_tracker = &skip_bulk_tracker;
         route_deps.traffic_agent = &traffic_agent;
-        // gtm 工具桥: 现读发现指针转发, 指针未就绪时闭包回空响应(路由收口 502)。
-        route_deps.tool_call = make_tool_bridge_call();
         route_deps.maintenance_pump_status = [&maintenance_pump] {
             const auto s = maintenance_pump.status();
             return contracts::WebJson{{"last_run_at", s.last_run_at},
@@ -3638,6 +3636,12 @@ int run_app(int argc, char** argv) {
         route_deps.backup_dir = loaded.config->runtime->data_dir;
         route_deps.config = loaded.config;
         route_deps.live_config = live_config;
+        // gtm 工具桥: 现读发现指针、按 provider 选目录转发, 指针未就绪时闭包回空响应(路由收口 502)。
+        route_deps.tool_call = make_tool_bridge_call(
+            [live_config = route_deps.live_config, config = route_deps.config]() -> std::string {
+                const auto current = live_config ? live_config->load() : config;
+                return current ? current->traffic_source.provider : std::string("traffic_monitor");
+            });
         route_deps.monotonic_now = [] {
             return std::chrono::duration<double>(
                        std::chrono::steady_clock::now().time_since_epoch())

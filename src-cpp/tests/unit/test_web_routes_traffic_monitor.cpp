@@ -41,6 +41,39 @@ struct TestClaimLauncher final : public app::ClaimLauncherPort {
     std::string resolve_claim(const std::string&, const std::string&) const override { return resolved_path; }
     app::ClaimLaunchResult run(const std::string& path) override { last_run = path; return fixed; }
 };
+// 环境变量 RAII: 测试期临时改写数据根 env, 退出时还原(含新增键的清除)。
+struct EnvGuard {
+    std::vector<std::pair<std::string, std::string>> saved;
+    std::vector<std::string> added;
+    void set(const char* k, const std::string& v) {
+#ifdef _WIN32
+        char* old = nullptr;
+        size_t n = 0;
+        if (_dupenv_s(&old, &n, k) == 0 && old) { saved.emplace_back(k, old); free(old); } else added.emplace_back(k);
+        _putenv_s(k, v.c_str());
+#else
+        const char* old = std::getenv(k);
+        if (old) saved.emplace_back(k, old); else added.emplace_back(k);
+        setenv(k, v.c_str(), 1);
+#endif
+    }
+    ~EnvGuard() {
+        for (const auto& [k, v] : saved) {
+#ifdef _WIN32
+            _putenv_s(k.c_str(), v.c_str());
+#else
+            setenv(k.c_str(), v.c_str(), 1);
+#endif
+        }
+        for (const auto& k : added) {
+#ifdef _WIN32
+            _putenv_s(k.c_str(), "");
+#else
+            unsetenv(k.c_str());
+#endif
+        }
+    }
+};
 std::string today() {
     const std::time_t t = std::time(nullptr);
     struct tm tm {};
@@ -624,7 +657,8 @@ void test_tool_bridge_adapter() {
     };
     write_pointer("127.0.0.1");
 
-    auto call = app::make_tool_bridge_call(pointer.string());
+    auto call = app::make_tool_bridge_call([] { return std::string("global_traffic_monitor_cpp"); },
+                                           pointer.string());
     const auto resp = call("PUT", "/config", Json{{"sample_interval", 3}});
     CHECK_EQ(resp.status, 200);
     CHECK(got_auth.find("Bearer secret-123") != std::string::npos);
@@ -809,7 +843,8 @@ void test_tool_bridge_response_cap() {
         {"schema", 1}, {"host", "127.0.0.1"}, {"port", port},
         {"data_dir", data.string()}, {"token_path", (data / "monitor.token").string()}}.dump();
 
-    auto call = app::make_tool_bridge_call(pointer.string());
+    auto call = app::make_tool_bridge_call([] { return std::string("global_traffic_monitor_cpp"); },
+                                           pointer.string());
     const auto over = call("PUT", "/config", Json::object());
     // 超限拒绝转发, 不静默截断。
     CHECK_EQ(over.status, 502);
@@ -822,6 +857,74 @@ void test_tool_bridge_response_cap() {
 
     stub.stop();
     stub_thread.join();
+}
+
+// 发现按 provider 选指针目录: python provider 只读 global-traffic-monitor, cpp provider 只读
+// global-traffic-monitor-cpp; traffic_monitor/其余 provider 不走工具桥。
+void test_tool_bridge_discover_by_provider() {
+    EnvGuard env;
+    auto_qb::test::ScopedTempDir temp{"auto-qb-tool-bridge-home"};
+    const fs::path home = temp.path();
+#ifdef _WIN32
+    env.set("LOCALAPPDATA", home.string());
+#else
+    env.set("XDG_DATA_HOME", home.string());
+    env.set("HOME", home.string());
+#endif
+    auto write_pointer = [&](const fs::path& dir, int port, const std::string& secret) {
+        const fs::path data = dir / "data";
+        fs::create_directories(data);
+        std::ofstream(data / "monitor.token") << secret;
+        std::ofstream(dir / "endpoint.json") << Json{
+            {"schema", 1}, {"host", "127.0.0.1"}, {"port", port},
+            {"data_dir", data.string()}, {"token_path", (data / "monitor.token").string()}}.dump();
+    };
+    const fs::path py_dir = home / "global-traffic-monitor";
+    const fs::path cpp_dir = home / "global-traffic-monitor-cpp";
+    write_pointer(py_dir, 18081, "secret-py");
+    write_pointer(cpp_dir, 18082, "secret-cpp");
+
+    const auto py = app::discover_tool_endpoint("global_traffic_monitor", "");
+    CHECK(py.has_value());
+    if (py) {
+        CHECK_EQ(py->base_url, std::string("http://127.0.0.1:18081"));
+        CHECK_EQ(py->token, std::string("secret-py"));
+    }
+    const auto cpp = app::discover_tool_endpoint("global_traffic_monitor_cpp", "");
+    CHECK(cpp.has_value());
+    if (cpp) {
+        CHECK_EQ(cpp->base_url, std::string("http://127.0.0.1:18082"));
+        CHECK_EQ(cpp->token, std::string("secret-cpp"));
+    }
+    CHECK(!app::discover_tool_endpoint("traffic_monitor", "").has_value());
+    CHECK(!app::discover_tool_endpoint("", "").has_value());
+}
+
+// 指针全字段(version/pid/autostart_registered/autostart_error/data_dir/token_path)原样保留。
+void test_tool_bridge_endpoint_full_fields() {
+    auto_qb::test::ScopedTempDir temp{"auto-qb-tool-bridge-fields"};
+    const fs::path pointer = temp.path() / "pointer";
+    const fs::path data = pointer / "data";
+    fs::create_directories(data);
+    std::ofstream(data / "monitor.token") << "secret-123";
+    std::ofstream(pointer / "endpoint.json") << Json{
+        {"schema", 1}, {"host", "127.0.0.1"}, {"port", 18090},
+        {"data_dir", data.string()}, {"token_path", (data / "monitor.token").string()},
+        {"version", "1.2.3"}, {"pid", 4321},
+        {"autostart_registered", true}, {"autostart_error", "launch failed: boom"}}.dump();
+
+    const auto ep = app::discover_tool_endpoint("global_traffic_monitor", pointer.string());
+    CHECK(ep.has_value());
+    if (ep) {
+        CHECK_EQ(ep->base_url, std::string("http://127.0.0.1:18090"));
+        CHECK_EQ(ep->token, std::string("secret-123"));
+        CHECK_EQ(ep->token_path, (data / "monitor.token").string());
+        CHECK_EQ(ep->data_dir, data.string());
+        CHECK_EQ(ep->version, std::string("1.2.3"));
+        CHECK_EQ(ep->pid, std::int64_t(4321));
+        CHECK(ep->autostart_registered);
+        CHECK_EQ(ep->autostart_error, std::string("launch failed: boom"));
+    }
 }
 
 int main() {
@@ -848,5 +951,7 @@ int main() {
     test_local_traffic_agent();
     test_traffic_desired_pure();
     test_tool_bridge_response_cap();
+    test_tool_bridge_discover_by_provider();
+    test_tool_bridge_endpoint_full_fields();
     return auto_qb::test::finish("web_routes_traffic_monitor");
 }

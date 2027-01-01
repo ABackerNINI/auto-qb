@@ -349,7 +349,7 @@
       }
     },
     "errors": [
-      "config.traffic_source.provider: 取值非法: 'nope', 可选: traffic_monitor/global_traffic_monitor"
+      "config.traffic_source.provider: 取值非法: 'nope', 可选: traffic_monitor/global_traffic_monitor/global_traffic_monitor_cpp"
     ]
   },
   {

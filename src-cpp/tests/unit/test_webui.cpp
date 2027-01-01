@@ -3785,6 +3785,28 @@ void test_traffic_transfer_errlog_routes() {
     CHECK(status.json.contains("data_source"));
     CHECK(status.json["status"].is_null());
 
+    // cpp 工具 provider 同样命中兜底闸(与 web_routes 层 is_tool_provider 同族);
+    // traffic_monitor 等非工具 provider 仍判 disabled。
+    {
+        WebRuntimeOptions cpp_options;
+        cpp_options.traffic_source_enabled = true;
+        cpp_options.traffic_source_provider = "global_traffic_monitor_cpp";
+        auto cpp_web = make_module(0, "secret-token", true, model, cpp_options, commands);
+        auto cpp_status = request(*cpp_web, "GET", "/api/traffic/monitor/status", "", auth);
+        CHECK_EQ(cpp_status.status, 200);
+        CHECK_EQ(cpp_status.json["enabled"].get<bool>(), true);
+        CHECK_EQ(cpp_status.json["state"].get<std::string>(), std::string("not_running"));
+    }
+    {
+        WebRuntimeOptions tm_options;
+        tm_options.traffic_source_enabled = true;
+        tm_options.traffic_source_provider = "traffic_monitor";
+        auto tm_web = make_module(0, "secret-token", true, model, tm_options, commands);
+        auto tm_status = request(*tm_web, "GET", "/api/traffic/monitor/status", "", auth);
+        CHECK_EQ(tm_status.status, 200);
+        CHECK_EQ(tm_status.json["enabled"].get<bool>(), false);
+    }
+
     auto history = request(*web, "GET", "/api/traffic/history", "", auth);
     CHECK_EQ(history.status, 200);
     CHECK_EQ(history.json["state"].get<std::string>(), "stale");

@@ -336,9 +336,10 @@ ConfigApplyResult validate_traffic_source_config(const contracts::TrafficSourceC
     if (config.refresh_interval < 10.0 || config.refresh_interval > 3600.0) {
         result.errors.push_back("config.traffic_source.refresh_interval 须在 10s-3600s 之间");
     }
-    if (config.provider != "traffic_monitor" && config.provider != "global_traffic_monitor") {
+    if (config.provider != "traffic_monitor" && config.provider != "global_traffic_monitor" &&
+        config.provider != "global_traffic_monitor_cpp") {
         result.errors.push_back("config.traffic_source.provider 仅支持 "
-                                "traffic_monitor/global_traffic_monitor");
+                                "traffic_monitor/global_traffic_monitor/global_traffic_monitor_cpp");
     }
     if (config.enabled && config.provider == "traffic_monitor" &&
         trim_copy(config.traffic_monitor.dat_path).empty()) {

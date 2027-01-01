@@ -3794,7 +3794,8 @@ contracts::HttpResponse WebuiModule::handle_traffic_status(
     const contracts::HttpRequest& request) {
     if (options_.extension_handler) return options_.extension_handler(request);
     const bool global_provider =
-        options_.traffic_source_provider == "global_traffic_monitor";
+        options_.traffic_source_provider == "global_traffic_monitor" ||
+        options_.traffic_source_provider == "global_traffic_monitor_cpp";
     const bool enabled = options_.traffic_source_enabled && global_provider;
 
     contracts::WebJson body;
