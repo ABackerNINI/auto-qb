@@ -3,13 +3,28 @@ topic: cpp-rules-engine-ports-unwired
 plan: ''
 issues:
 - memory-bank/issues/27-01-01-1750-bug-cpp-rules-engine-ports-unwired.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2027-01-01 17:50
-events: []
+  state: done
+  evidence: cpp.build ok; cpp.test 56/56; test.full 834 passed 1 skipped; expr parity 21 cases
+  updated: 2027-01-01 21:39
+events:
+- time: 2027-01-01 21:39
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2027-01-01 21:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复 C++ 规则引擎生产端口接线、expr 条件校验求值、hr 条件站点配置对拍
+- time: 2027-01-02 00:01
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修复 C++ 规则引擎生产端口接线、expr 条件校验求值、hr 条件站点配置对拍；评审 r1-r6 22 条发现全闭合
 hold: ''
-checksum: a9c8f4110bbf34eafa0fd011e554d3334922d98b807d32206d03983d6a7931bc
+checksum: 23b112a3f9fee92d5693abd78a1b6ba4a9bc8a882dce81b1e503bf364bb3119d

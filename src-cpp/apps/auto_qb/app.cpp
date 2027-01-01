@@ -59,6 +59,7 @@
 #include "skip_bulk_tracker.hpp"
 #include "claim_launcher_port.hpp"
 #include "traffic_agent_port.hpp"
+#include "rule_ports.hpp"
 #include "web_routes.hpp"
 #include "web_tool_bridge.hpp"
 
@@ -1204,7 +1205,7 @@ HrMemberVerdict evaluate_local_hr(
             out.triggered = true;
         }
     } else if (hr.condition_type == "dlsize") {
-        if (torrent.downloaded >= static_cast<std::int64_t>(hr.condition_value)) {
+        if (static_cast<double>(torrent.downloaded) >= hr.condition_value) {
             out.triggered = true;
         }
     }
@@ -3226,6 +3227,10 @@ int run_app(int argc, char** argv) {
         LocalTrafficAgentPort traffic_agent(
             [&loaded]() { return traffic_desired(*loaded.config); },
             [] { return false; });
+        // 生产组合根接线 RuleEngine 端口：checking 走 OpsModule 跳检/全检，
+        // move_to / 分组等走已装配的 RelocateModule / GroupingModule。
+        RuleCheckingOpsPort rule_ops(qb, ops, store);
+        rule_engine.set_ports(make_production_rule_ports(rule_ops, grouping, relocate));
         relocate.set_group_members_provider(
             [&store](const std::string& hash) {
                 return snapshot_group_members(*store.snapshot(), hash);

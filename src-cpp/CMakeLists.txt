@@ -50,7 +50,7 @@ function(auto_qb_module name)
     target_link_libraries(auto_qb_${name} PRIVATE auto_qb_compile_options)
 endfunction()
 
-auto_qb_module(contracts modules/contracts/src/contracts.cpp)
+auto_qb_module(contracts modules/contracts/src/contracts.cpp modules/contracts/src/expr.cpp)
 target_link_libraries(auto_qb_contracts PUBLIC nlohmann_json::nlohmann_json)
 
 auto_qb_module(platform
@@ -180,7 +180,8 @@ add_library(auto_qb_app STATIC
     apps/auto_qb/web_tool_bridge.cpp
     apps/auto_qb/open_path_port.cpp
     apps/auto_qb/claim_launcher_port.cpp
-    apps/auto_qb/traffic_agent_port.cpp)
+    apps/auto_qb/traffic_agent_port.cpp
+    apps/auto_qb/rule_ports.hpp)
 target_include_directories(auto_qb_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/apps/auto_qb" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(auto_qb_app PUBLIC auto_qb_core CLI11::CLI11)
 

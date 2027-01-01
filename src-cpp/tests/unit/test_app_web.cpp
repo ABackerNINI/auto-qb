@@ -4989,6 +4989,14 @@ void test_member_hr_local_verdicts() {
     auto dl_low = make_t("dlow", kA, 20 * 1024 * 1024, 5 * 1024 * 1024, 0.0, 0, {}, "");
     auto vdl = auto_qb::app::evaluate_member_hr(dl_low, size_confs);
     CHECK(!vdl.triggered);
+    // 小数阈值不得截断为整数(F14 回归防护): 0.5 字节阈值, downloaded=0 不触发。
+    TrackerConfigView frac_conf = make_conf();
+    frac_conf.hr.condition_type = "dlsize";
+    frac_conf.hr.condition_value = 0.5;
+    const std::vector<TrackerConfigView> frac_confs{frac_conf};
+    auto dl_zero = make_t("dlzero", kA, 1000, 0, 0.0, 0, {}, "");
+    auto vf = auto_qb::app::evaluate_member_hr(dl_zero, frac_confs);
+    CHECK(!vf.triggered);
 
     // 无匹配站点: 全 false。
     auto none = make_t("none", "https://other.example/announce", 1000, 900, 1.2, 3 * 86400, {}, "");

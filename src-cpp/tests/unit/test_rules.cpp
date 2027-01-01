@@ -3,11 +3,16 @@
 #include <chrono>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
+#include <iostream>
 #include <map>
 #include <memory>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/ports.hpp"
@@ -250,7 +255,7 @@ void sync_store(auto_qb::torrent_store::TorrentStore& store,
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     using auto_qb::rules::MemoryRuleStateSlice;
     using auto_qb::rules::RuleEngine;
 
@@ -1342,6 +1347,93 @@ int main() {
         }
     }
 
+    // ---------- M2. hr 条件使用 TrackerConfigView.hr 站点配置(对齐 Python HrCondition) ----------
+    {
+        auto cfg = std::make_shared<ConfigView>();
+        TrackerConfigView tracker;
+        tracker.name = "siteA";
+        tracker.domains = {"site.example"};
+        tracker.rules = {"@site_rules"};
+        tracker.hr.present = true;
+        tracker.hr.required_seeding_time = 7200;
+        tracker.hr.required_share_ratio = 1.2;
+        tracker.hr.exclude_tags = {"excluded"};
+        tracker.hr.exclude_categories = {"excludeCat"};
+        cfg->trackers.push_back(tracker);
+        auto hr_rule = [&](const std::string& name, const std::string& mode) {
+            RuleView r = rule_with_tag(name, "on_torrent_added", name + "-hit");
+            r.group = "site_rules";
+            r.conditions = leaf("hr", mode);
+            r.has_conditions = true;
+            return r;
+        };
+        cfg->rules.push_back(hr_rule("hr_met", "condition-met"));
+        cfg->rules.push_back(hr_rule("hr_not", "condition-not-met"));
+        cfg->rules.push_back(hr_rule("hr_sat", "satisfied"));
+        auto pending = make_torrent("pending");
+        pending.seeding_time = 3600;
+        pending.ratio = 0.5;
+        auto done = make_torrent("done");
+        done.seeding_time = 7200;
+        done.ratio = 0.5;
+        auto excluded = make_torrent("excluded");
+        excluded.seeding_time = 3600;
+        excluded.ratio = 0.5;
+        excluded.tags.insert("excluded");
+        auto cat_excluded = make_torrent("cat_excluded");
+        cat_excluded.seeding_time = 3600;
+        cat_excluded.ratio = 0.5;
+        cat_excluded.category = "excludeCat";
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"pending", pending.clone()},
+                           {"done", done.clone()},
+                           {"excluded", excluded.clone()},
+                           {"cat_excluded", cat_excluded.clone()}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1000.0; });
+        for (const auto* hash : {"pending", "done", "excluded", "cat_excluded"}) {
+            engine.on_torrent_added({hash, false});
+        }
+        // 未达标: 需管束(condition-met), 未满足(satisfied=false)
+        CHECK(store.snapshot()->at("pending")->tags.contains("hr_met-hit"));
+        CHECK(!store.snapshot()->at("pending")->tags.contains("hr_not-hit"));
+        CHECK(!store.snapshot()->at("pending")->tags.contains("hr_sat-hit"));
+        // 已达标(做种时长达标): 不管束, 已满足
+        CHECK(!store.snapshot()->at("done")->tags.contains("hr_met-hit"));
+        CHECK(store.snapshot()->at("done")->tags.contains("hr_not-hit"));
+        CHECK(store.snapshot()->at("done")->tags.contains("hr_sat-hit"));
+        // 排除表命中(标签 / 分类): _hr_guard 短路 => hr_managed=false, satisfied=false
+        for (const auto* hash : {"excluded", "cat_excluded"}) {
+            CHECK(!store.snapshot()->at(hash)->tags.contains("hr_met-hit"));
+            CHECK(store.snapshot()->at(hash)->tags.contains("hr_not-hit"));
+            CHECK(!store.snapshot()->at(hash)->tags.contains("hr_sat-hit"));
+        }
+        // dlsize 条件 + 分享率达标路径（浮点 condition_value 不截断）
+        auto cfg2 = std::make_shared<ConfigView>(*cfg);
+        cfg2->trackers.front().hr.condition_type = "dlsize";
+        cfg2->trackers.front().hr.condition_value = 100.5;
+        cfg2->trackers.front().hr.required_share_ratio = 2.0;
+        auto small_dl = make_torrent("small_dl");
+        small_dl.downloaded = 100;
+        small_dl.seeding_time = 100;
+        small_dl.ratio = 0.1;
+        auto ratio_ok = make_torrent("ratio_ok");
+        ratio_ok.downloaded = 100;
+        ratio_ok.seeding_time = 100;
+        ratio_ok.ratio = 2.0;
+        auto_qb::torrent_store::TorrentStore store2;
+        sync_store(store2, {{"small_dl", small_dl.clone()}, {"ratio_ok", ratio_ok.clone()}});
+        FakeWrites writes2(store2);
+        RuleEngine engine2(cfg2, store2, writes2);
+        engine2.set_wall_clock([] { return 1000.0; });
+        for (const auto* hash : {"small_dl", "ratio_ok"}) engine2.on_torrent_added({hash, false});
+        CHECK(store2.snapshot()->at("small_dl")->tags.contains("hr_met-hit"));
+        CHECK(!store2.snapshot()->at("small_dl")->tags.contains("hr_sat-hit"));
+        CHECK(!store2.snapshot()->at("ratio_ok")->tags.contains("hr_met-hit"));
+        CHECK(store2.snapshot()->at("ratio_ok")->tags.contains("hr_sat-hit"));
+    }
+
     // ---------- N. F11 checking action via OpsPort: missing/Unsupported/Failed/Ok ----------
     {
         for (int mode = 0; mode < 4; ++mode) {
@@ -2429,6 +2521,189 @@ int main() {
             }
         }
         CHECK_EQ(rebuilt_total, static_cast<std::size_t>(400));
+    }
+
+    // ---------- expr 路径函数经 fs.path_map 映射（miss 判不可判定, 不降级假值） ----------
+    {
+        const auto tmp_root = auto_qb::test::make_temp_dir("auto_qb_expr_path_guard").generic_string();
+        std::filesystem::create_directories(tmp_root + "/Movie");
+
+        // Local(空映射): 存在路径恒可探测
+        {
+            auto cfg = config_with({});
+            RuleView r = rule_with_tag("expr_local", "on_torrent_added", "expr_local-hit");
+            r.conditions = leaf("expr", "exists(\"" + tmp_root + "\")");
+            r.has_conditions = true;
+            cfg->rules.push_back(r);
+            auto_qb::torrent_store::TorrentStore store;
+            sync_store(store, {{"aaa", make_torrent("aaa")}});
+            FakeWrites writes(store);
+            RuleEngine engine(cfg, store, writes);
+            engine.set_wall_clock([] { return 1700000500.0; });
+            engine.on_torrent_added({"aaa", false});
+            CHECK(store.snapshot()->at("aaa")->tags.contains("expr_local-hit"));
+            const auto* tr = last_trace(engine, "g.expr_local", "aaa");
+            CHECK(tr != nullptr && !tr->conditions.empty() && !tr->conditions[0].error);
+        }
+
+        // Mapped 命中: 逻辑前缀(大小写不敏感, D:\\ 折叠成 D:/)译成挂载根
+        {
+            auto cfg = config_with({});
+            cfg->fs.path_map.push_back({"D:/Download", tmp_root});
+            RuleView hit = rule_with_tag("expr_mapped_hit", "on_torrent_added", "expr_mapped_hit-hit");
+            hit.conditions = leaf("expr", "exists(tor.save_path)");  // -> <tmp>/Movie 存在
+            hit.has_conditions = true;
+            RuleView miss_dir = rule_with_tag("expr_mapped_absent", "on_torrent_added", "expr_mapped_absent-hit");
+            miss_dir.conditions = leaf("expr", "exists(\"D:/Download/Missing\")");  // -> 挂载根下不存在
+            miss_dir.has_conditions = true;
+            RuleView miss_map = rule_with_tag("expr_mapped_escape", "on_torrent_added", "expr_mapped_escape-hit");
+            miss_map.conditions = leaf("expr", "exists(\"E:/Elsewhere/x\")");  // 映射 miss
+            miss_map.has_conditions = true;
+            RuleView disk_miss = rule_with_tag("expr_disk_miss", "on_torrent_added", "expr_disk_miss-hit");
+            disk_miss.conditions = leaf("expr", "freespace(\"E:/Elsewhere\") > 0");  // 取值 miss -> 报错
+            disk_miss.has_conditions = true;
+            cfg->rules.push_back(hit);
+            cfg->rules.push_back(miss_dir);
+            cfg->rules.push_back(miss_map);
+            cfg->rules.push_back(disk_miss);
+            auto_qb::torrent_store::TorrentStore store;
+            sync_store(store, {{"aaa", make_torrent("aaa")}});
+            FakeWrites writes(store);
+            RuleEngine engine(cfg, store, writes);
+            engine.set_wall_clock([] { return 1700000500.0; });
+            engine.on_torrent_added({"aaa", false});
+            CHECK(store.snapshot()->at("aaa")->tags.contains("expr_mapped_hit-hit"));
+            // 命中映射但目录不存在: 判 false, 不是错误
+            CHECK(!store.snapshot()->at("aaa")->tags.contains("expr_mapped_absent-hit"));
+            const auto* absent = last_trace(engine, "g.expr_mapped_absent", "aaa");
+            CHECK(absent != nullptr && !absent->conditions.empty() && !absent->conditions[0].error);
+            // 映射 miss: 存在性与取值都显式报「不可判定」, 不静默假值
+            CHECK(!store.snapshot()->at("aaa")->tags.contains("expr_mapped_escape-hit"));
+            const auto* escape = last_trace(engine, "g.expr_mapped_escape", "aaa");
+            CHECK(escape != nullptr && !escape->conditions.empty() && escape->conditions[0].error);
+            CHECK(!store.snapshot()->at("aaa")->tags.contains("expr_disk_miss-hit"));
+            const auto* disk = last_trace(engine, "g.expr_disk_miss", "aaa");
+            CHECK(disk != nullptr && !disk->conditions.empty() && disk->conditions[0].error);
+        }
+
+        std::filesystem::remove_all(tmp_root);
+    }
+
+    // ---------- expr len() 非法参数: 数值/布尔不可计长, 报显式求值错误(F12 回归防护) ----------
+    {
+        auto cfg = config_with({});
+        RuleView r = rule_with_tag("expr_len_err", "on_torrent_added", "expr_len_err-hit");
+        r.conditions = leaf("expr", "len(1) == 0");
+        r.has_conditions = true;
+        cfg->rules.push_back(r);
+        auto_qb::torrent_store::TorrentStore store;
+        sync_store(store, {{"aaa", make_torrent("aaa")}});
+        FakeWrites writes(store);
+        RuleEngine engine(cfg, store, writes);
+        engine.set_wall_clock([] { return 1700000500.0; });
+        engine.on_torrent_added({"aaa", false});
+        CHECK(!store.snapshot()->at("aaa")->tags.contains("expr_len_err-hit"));
+        const auto* tr = last_trace(engine, "g.expr_len_err", "aaa");
+        CHECK(tr != nullptr && !tr->conditions.empty() && tr->conditions[0].error);
+    }
+
+    // ---------- expr 条件 Python 对拍夹具（与 tests/unit/test_expr_parity_fixture.py 共用） ----------
+    if (argc <= 1) {
+        // 缺夹具参数即失败(CMake 注册恒传参): 不带参数直跑不得静默跳过全部对拍用例。
+        CHECK(false);
+        return auto_qb::test::finish("rules");
+    }
+    const auto fixture = nlohmann::json::parse(std::ifstream(argv[1]));
+    auto make_fixture_torrent = [](const nlohmann::json& raw) {
+        Torrent tor;
+        tor.id = raw.at("hash").get<std::string>();
+        tor.name = raw.at("name").get<std::string>();
+        tor.size = raw.at("size").get<std::int64_t>();
+        tor.total_size = raw.at("total_size").get<std::int64_t>();
+        tor.category = raw.at("category").get<std::string>();
+        tor.state = raw.at("state").get<std::string>();
+        tor.tracker = raw.at("tracker").get<std::string>();
+        tor.downloaded = raw.at("downloaded").get<std::int64_t>();
+        tor.uploaded = raw.at("uploaded").get<std::int64_t>();
+        tor.download_speed = raw.at("dlspeed").get<std::int64_t>();
+        tor.upload_speed = raw.at("upspeed").get<std::int64_t>();
+        tor.seeding_time = raw.at("seeding_time").get<std::int64_t>();
+        tor.ratio = raw.at("ratio").get<double>();
+        tor.progress = raw.at("progress").get<double>();
+        tor.added_on = raw.at("added_on").get<std::int64_t>();
+        tor.last_activity = raw.at("last_activity").get<std::int64_t>();
+        tor.num_seeds = raw.at("num_seeds").get<int>();
+        std::stringstream ss(raw.at("tags").get<std::string>());
+        std::string tag;
+        while (std::getline(ss, tag, ',')) {
+            const auto begin = tag.find_first_not_of(" \t");
+            const auto end = tag.find_last_not_of(" \t");
+            if (begin != std::string::npos) tor.tags.insert(tag.substr(begin, end - begin + 1));
+        }
+        return tor;
+    };
+    auto cfg = std::make_shared<ConfigView>();
+    TrackerConfigView tracker;
+    const auto& t = fixture.at("tracker");
+    const auto& hr = t.at("hr");
+    tracker.name = t.at("name").get<std::string>();
+    tracker.domains = t.at("domains").get<std::vector<std::string>>();
+    tracker.groups = t.at("groups").get<std::vector<std::string>>();
+    tracker.hr.present = true;
+    tracker.hr.required_seeding_time = hr.at("required_seeding_time").get<std::int64_t>();
+    tracker.hr.required_share_ratio = hr.at("required_share_ratio").get<double>();
+    tracker.hr.condition_type = hr.at("condition").at(0).get<std::string>();
+    tracker.hr.condition_value = hr.at("condition").at(1).get<double>();
+    if (hr.contains("exclude_tags")) {
+        tracker.hr.exclude_tags = hr.at("exclude_tags").get<std::vector<std::string>>();
+    }
+    if (hr.contains("exclude_categories")) {
+        tracker.hr.exclude_categories = hr.at("exclude_categories").get<std::vector<std::string>>();
+    }
+    cfg->trackers.push_back(tracker);
+
+    // 逐条用独立 store 执行，避免前面规则写入的标签污染 tor.tags / tor.tags_count
+    //（与 Python 侧每条用例构造独立 TorrentRecord 的口径一致）。
+    auto run_parity_cases = [&](const Torrent& base, const nlohmann::json& cases,
+                                const std::string& prefix) {
+        CHECK(!cases.empty());
+        for (std::size_t i = 0; i < cases.size(); ++i) {
+            auto case_cfg = std::make_shared<ConfigView>(*cfg);
+            const std::string tag = prefix + "_hit_" + std::to_string(i);
+            const std::string rule_name = prefix + "_" + std::to_string(i);
+            RuleView r = rule_with_tag(rule_name, "on_torrent_added", tag);
+            r.conditions = leaf("expr", cases[i].at("expr").get<std::string>());
+            r.has_conditions = true;
+            case_cfg->rules.push_back(r);
+            auto_qb::torrent_store::TorrentStore store;
+            sync_store(store, {{"aaa", base.clone()}});
+            FakeWrites writes(store);
+            RuleEngine engine(case_cfg, store, writes);
+            engine.set_wall_clock([] { return 1700000500.0; });
+            engine.on_torrent_added({"aaa", false});
+            const std::string expr = cases[i].at("expr").get<std::string>();
+            const bool expected = cases[i].at("expected").get<bool>();
+            const bool actual = store.snapshot()->at("aaa")->tags.contains(tag);
+            if (actual != expected) {
+                std::cerr << "expr parity mismatch [" << expr << "]: actual=" << actual
+                          << " expected=" << expected << "\n";
+            }
+            CHECK_EQ(actual, expected);
+            const auto* tr = last_trace(engine, "g." + rule_name, "aaa");
+            CHECK(tr != nullptr);
+            if (tr) {
+                CHECK(!tr->conditions.empty());
+                if (!tr->conditions.empty() && tr->conditions[0].error) {
+                    std::cerr << "expr parity error [" << expr << "]: " << tr->conditions[0].message << "\n";
+                }
+                if (!tr->conditions.empty()) CHECK(!tr->conditions[0].error);
+            }
+        }
+    };
+    run_parity_cases(make_fixture_torrent(fixture.at("torrent")), fixture.at("cases"), "expr");
+    if (fixture.contains("excluded_torrent") && fixture.contains("excluded_cases")) {
+        run_parity_cases(make_fixture_torrent(fixture.at("excluded_torrent")),
+                         fixture.at("excluded_cases"), "expr_excl");
     }
 
     return auto_qb::test::finish("rules");

@@ -242,7 +242,7 @@ void test_rules() {
         {"multi condition", R"({"config":{"default_rules":{"r":{"conditions":{"all":[],"any":[]}}}}})", "单键字典"},
         {"all list", R"({"config":{"default_rules":{"r":{"conditions":{"all":"x"}}}}})", "必须是列表"},
         {"expr type", R"({"config":{"default_rules":{"r":{"conditions":{"expr":1}}}}})", "expr 条件必须是字符串"},
-        {"expr unsupported", R"({"config":{"default_rules":{"r":{"conditions":{"expr":"x==1"}}}}})", "尚未在 C++"},
+        {"expr unknown name", R"({"config":{"default_rules":{"r":{"conditions":{"expr":"tor.bogus == 1"}}}}})", "未知取值"},
         {"unknown condition", R"({"config":{"default_rules":{"r":{"conditions":{"bogus":1}}}}})", "未知条件"},
         {"date type", R"({"config":{"default_rules":{"r":{"conditions":{"date_time":1}}}}})", "date_time"},
         {"freespace missing", R"({"config":{"default_rules":{"r":{"conditions":{"freespace":{}}}}}})", "freespace"},

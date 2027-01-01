@@ -1,0 +1,175 @@
+{
+  "description": "C++ / Python 规则表达式对拍夹具：同一份种子与站点配置，两侧逐条求值比对",
+  "torrent": {
+    "hash": "aabbccdd00112233445566778899aabbccddeeff",
+    "name": "Example.Movie.2026.1080p",
+    "size": 2147483648,
+    "total_size": 2147483648,
+    "tags": "HR,keep,zE1",
+    "category": "电影",
+    "state": "uploading",
+    "tracker": "https://site.example/announce",
+    "downloaded": 2147483648,
+    "uploaded": 3221225472,
+    "dlspeed": 0,
+    "upspeed": 1048576,
+    "seeding_time": 90000,
+    "ratio": 1.5,
+    "progress": 1.0,
+    "added_on": 1700000000,
+    "last_activity": 1700000100,
+    "num_seeds": 3
+  },
+  "tracker": {
+    "name": "siteA",
+    "domains": [
+      "site.example"
+    ],
+    "groups": [
+      "groupA",
+      "movie"
+    ],
+    "hr": {
+      "required_seeding_time": 86400,
+      "required_share_ratio": 1.2,
+      "condition": [
+        "dlratio",
+        0.8
+      ],
+      "exclude_tags": [
+        "excluded"
+      ],
+      "exclude_categories": [
+        "excludeCat"
+      ]
+    }
+  },
+  "cases": [
+    {
+      "expr": "(tor.ratio > 1.0) and (tor.size >= 1GiB)",
+      "expected": true
+    },
+    {
+      "expr": "(tor.seeding_time >= 1D) and (tor.ratio >= 1.2)",
+      "expected": true
+    },
+    {
+      "expr": "(tor.ratio < 1.0) or (tor.seeding_time >= 24H)",
+      "expected": true
+    },
+    {
+      "expr": "not (tor.state ~ \"paused*\")",
+      "expected": true
+    },
+    {
+      "expr": "\"HR\" in tor.tags",
+      "expected": true
+    },
+    {
+      "expr": "\"NONE\" in tor.tags",
+      "expected": false
+    },
+    {
+      "expr": "tor.name ~ \"regex:1080p$\"",
+      "expected": true
+    },
+    {
+      "expr": "tracker.name == \"siteA\"",
+      "expected": true
+    },
+    {
+      "expr": "\"movie\" in tracker.groups",
+      "expected": true
+    },
+    {
+      "expr": "tor.category == \"电影\"",
+      "expected": true
+    },
+    {
+      "expr": "(tor.progress_pct >= 99) and (tor.is_complete)",
+      "expected": true
+    },
+    {
+      "expr": "(abs(-5) == 5) and (min(3, 7) == 3)",
+      "expected": true
+    },
+    {
+      "expr": "days(1) == 24H",
+      "expected": true
+    },
+    {
+      "expr": "(tor.uploaded / tor.downloaded) == 1.5",
+      "expected": true
+    },
+    {
+      "expr": "(tor.uploaded % 1GiB) == 0",
+      "expected": true
+    },
+    {
+      "expr": "tracker.name == \"Unknown\"",
+      "expected": false
+    },
+    {
+      "expr": "(tor.ratio > 2.0) and (tor.size >= 1GiB)",
+      "expected": false
+    },
+    {
+      "expr": "tor.tags_count == 3",
+      "expected": true
+    },
+    {
+      "expr": "tor.hr_satisfied",
+      "expected": true
+    },
+    {
+      "expr": "tor.hr_condition_met",
+      "expected": false
+    },
+    {
+      "expr": "sys.torrent_count == 1",
+      "expected": true
+    },
+    {
+      "expr": "tor.hr_local_triggered",
+      "expected": true
+    },
+    {
+      "expr": "(1 in [1, 2]) and (\"HR\" in [\"HR\", \"keep\"])",
+      "expected": true
+    },
+    {
+      "expr": "((1:00 == 60) and (1KiB == 1024)) and (1B == 1)",
+      "expected": true
+    },
+    {
+      "expr": "len(\"电影\") == 2",
+      "expected": true
+    }
+  ],
+  "excluded_torrent": {
+    "hash": "aabbccdd00112233445566778899aabbccddeeff",
+    "name": "Example.Movie.2026.1080p",
+    "size": 2147483648,
+    "total_size": 2147483648,
+    "tags": "HR,excluded",
+    "category": "电影",
+    "state": "uploading",
+    "tracker": "https://site.example/announce",
+    "downloaded": 2147483648,
+    "uploaded": 3221225472,
+    "dlspeed": 0,
+    "upspeed": 1048576,
+    "seeding_time": 100,
+    "ratio": 0.1,
+    "progress": 1.0,
+    "added_on": 1700000000,
+    "last_activity": 1700000100,
+    "num_seeds": 3
+  },
+  "excluded_cases": [
+    {
+      "expr": "(tor.hr_satisfied or tor.hr_condition_met) or tor.hr_local_triggered",
+      "expected": false
+    }
+  ]
+}

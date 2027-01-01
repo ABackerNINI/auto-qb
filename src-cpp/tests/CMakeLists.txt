@@ -54,8 +54,11 @@ set_tests_properties(golden_replay PROPERTIES TIMEOUT 30)
 auto_qb_add_test(test_pipeline unit/test_pipeline.cpp)
 add_test(NAME pipeline COMMAND test_pipeline "${AUTO_QB_TEST_FIXTURES}/minimal.yml")
 
+auto_qb_add_test(test_expr unit/test_expr.cpp)
+add_test(NAME expr COMMAND test_expr)
+
 auto_qb_add_test(test_rules unit/test_rules.cpp)
-add_test(NAME rules COMMAND test_rules)
+add_test(NAME rules COMMAND test_rules "${AUTO_QB_TEST_FIXTURES}/expr_parity/cases.json")
 
 auto_qb_add_test(test_maintenance unit/test_maintenance.cpp)
 add_test(NAME maintenance COMMAND test_maintenance)

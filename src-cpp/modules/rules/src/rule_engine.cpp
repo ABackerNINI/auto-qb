@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <ctime>
 #include <filesystem>
+#include <limits>
 #include <regex>
 #include <sstream>
 #include <stdexcept>
@@ -182,6 +183,55 @@ const char* status_name(contracts::RuleActionStatus status) {
         case contracts::RuleActionStatus::Unsupported: return "failed";
     }
     return "failed";
+}
+
+// 本地 HR 判定共用口径（对齐 Python record._hr_guard / _local_satisfied / _local_hr_triggered
+// 与 app.cpp evaluate_local_hr），供 hr 条件与表达式 tor.hr_* 名字共用。
+struct HrLocalVerdict {
+    bool excluded = false;
+    bool local_satisfied = false;
+    bool local_triggered = false;
+};
+
+bool hr_pattern_matches(const std::string& value, const std::vector<std::string>& patterns) {
+    for (const auto& raw : patterns) {
+        if (raw.empty()) continue;
+        std::string core;
+        bool ignore_case = false;
+        bool is_regex = false;
+        rp::split_pattern(raw, core, ignore_case, is_regex);
+        if (is_regex) {
+            if (rp::regex_search_cached(core, ignore_case, value)) return true;
+        } else if (ignore_case ? lower_ascii(value) == lower_ascii(core) : value == core) {
+            return true;
+        }
+    }
+    return false;
+}
+
+HrLocalVerdict evaluate_local_hr(const contracts::Torrent& torrent, const contracts::HrRuleView& hr) {
+    HrLocalVerdict out;
+    for (const auto& tag : torrent.tags) {
+        if (hr_pattern_matches(tag, hr.exclude_tags)) {
+            out.excluded = true;
+            break;
+        }
+    }
+    if (!out.excluded) out.excluded = hr_pattern_matches(torrent.category, hr.exclude_categories);
+    if (out.excluded) return out;
+    const std::int64_t total = torrent.total_size;
+    if (hr.condition_type == "dlratio") {
+        if (total > 0 && torrent.downloaded >= 0 &&
+            torrent.downloaded / static_cast<double>(total) >= hr.condition_value) {
+            out.local_triggered = true;
+        }
+    } else if (hr.condition_type == "dlsize") {
+        if (static_cast<double>(torrent.downloaded) >= hr.condition_value) out.local_triggered = true;
+    }
+    if (!out.local_triggered && total > 0 && torrent.downloaded >= total) out.local_triggered = true;
+    out.local_satisfied = torrent.seeding_time >= hr.required_total_seeding_time() ||
+                          (hr.required_share_ratio > 0.0 && torrent.ratio >= hr.required_share_ratio);
+    return out;
 }
 
 }  // namespace
@@ -540,9 +590,26 @@ bool RuleEngine::condition_matches(const contracts::RuleConditionView& node, con
                 record("hr", matched, false, "未匹配站点配置");
                 return matched;
             }
-            // C++ TrackerConfigView 尚未携带站点 HR 配置：站点已匹配但无 HR 要求 => 未管束且已满足。
-            const bool matched = mode != "condition-met";
-            record("hr", matched, false, "站点未配置 HR");
+            if (!conf->hr.present) {
+                // 站点已匹配但无 HR 要求 => 未管束且已满足(对齐 Python HrCondition)。
+                const bool matched = mode != "condition-met";
+                record("hr", matched, false, "站点未配置 HR");
+                return matched;
+            }
+            const auto verdict = evaluate_local_hr(torrent, conf->hr);
+            // 排除优先(Python record._hr_guard): hr_managed / check_hr_condition /
+            // check_hr_satisfied 全部短路为 false。
+            if (verdict.excluded) {
+                const bool matched = mode == "condition-not-met";
+                record("hr", matched, false, "HR 排除表命中");
+                return matched;
+            }
+            // 无站点在线视图接入时按本地判据兜底(Python record.hr_managed 行 4 / _local_satisfied)。
+            const bool managed = !verdict.local_satisfied;
+            const bool matched = mode == "condition-met" ? managed
+                               : mode == "condition-not-met" ? !managed
+                               : verdict.local_satisfied;
+            record("hr", matched, false, verdict.local_satisfied ? "HR 已达标" : "HR 未达标");
             return matched;
         }
         if (kind == "date_time") {
@@ -585,8 +652,40 @@ bool RuleEngine::condition_matches(const contracts::RuleConditionView& node, con
             return valid && matched;
         }
         if (kind == "expr") {
-            record("expr", false, true, "expr 条件尚未在 C++ 规则引擎实现");
-            return false;
+            const auto it = expr_programs_.find(node.scalar);
+            const contracts::expr::ExprProgram* program = nullptr;
+            if (it != expr_programs_.end()) {
+                program = &it->second;
+            } else {
+                std::string compile_error;
+                auto compiled = contracts::expr::compile_expr(node.scalar, compile_error);
+                if (!compiled) {
+                    record("expr", false, true, "expr 表达式非法: " + compile_error);
+                    return false;
+                }
+                program = &expr_programs_.emplace(node.scalar, std::move(*compiled)).first->second;
+            }
+            contracts::expr::ExprValue value;
+            std::string eval_error;
+            const auto name_resolver = [&](const std::string& name, contracts::expr::ExprValue& out,
+                                           std::string& err) {
+                return resolve_expr_name(name, torrent, out, err);
+            };
+            const auto call_resolver = [&](const std::string& name,
+                                           const std::vector<contracts::expr::ExprValue>& args,
+                                           contracts::expr::ExprValue& out, std::string& err) {
+                return resolve_expr_call(name, args, out, err);
+            };
+            if (!contracts::expr::evaluate_expr(*program, name_resolver, call_resolver, value, eval_error)) {
+                record("expr", false, true, "expr 求值失败: " + eval_error);
+                return false;
+            }
+            if (value.kind != contracts::expr::ExprValue::Kind::Bool) {
+                record("expr", false, true, "expr 结果必须是布尔");
+                return false;
+            }
+            record("expr", value.boolean, false, contracts::expr::sanitize_text(node.scalar));
+            return value.boolean;
         }
         record(kind, false, true, "未知条件: " + kind);
         return false;
@@ -1646,6 +1745,405 @@ void RuleEngine::on_post(const contracts::Post& /*stage*/) {
     sync_interval_registry(*snapshot, now);
     bootstrap_pending_ = false;
     commit_state();
+}
+
+// ---------- expr 条件取值面（对齐 Python rules/expr/env.py） ----------
+
+using ExprValue = contracts::expr::ExprValue;
+
+const std::map<std::string, std::function<ExprValue(const contracts::Torrent&)>>& expr_tor_fields() {
+    static const std::map<std::string, std::function<ExprValue(const contracts::Torrent&)>> kTable = {
+        {"tor.hash", [](const auto& t) { return ExprValue::make_str(t.id); }},
+        {"tor.name", [](const auto& t) { return ExprValue::make_str(t.name); }},
+        {"tor.save_path", [](const auto& t) { return ExprValue::make_str(t.save_path); }},
+        {"tor.content_path", [](const auto& t) { return ExprValue::make_str(t.content_path); }},
+        {"tor.size", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.size)); }},
+        {"tor.total_size", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.total_size)); }},
+        {"tor.tags_raw", [](const auto& t) {
+            std::string raw;
+            for (const auto& tag : t.tags) raw += (raw.empty() ? "" : ",") + tag;
+            return ExprValue::make_str(raw);
+        }},
+        {"tor.tags", [](const auto& t) {
+            return ExprValue::make_string_list(std::vector<std::string>(t.tags.begin(), t.tags.end()));
+        }},
+        {"tor.category", [](const auto& t) { return ExprValue::make_str(t.category); }},
+        {"tor.state", [](const auto& t) { return ExprValue::make_str(t.state); }},
+        {"tor.downloaded", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.downloaded)); }},
+        {"tor.uploaded", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.uploaded)); }},
+        {"tor.dlspeed", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.download_speed)); }},
+        {"tor.upspeed", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.upload_speed)); }},
+        {"tor.seeding_time", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.seeding_time)); }},
+        {"tor.ratio", [](const auto& t) { return ExprValue::make_num(t.ratio); }},
+        {"tor.amount_left", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.amount_left)); }},
+        {"tor.completed", [](const auto&) { return ExprValue::make_num(0.0); }},
+        {"tor.progress", [](const auto& t) { return ExprValue::make_num(t.progress); }},
+        {"tor.dl_limit", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.dl_limit)); }},
+        {"tor.up_limit", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.up_limit)); }},
+        {"tor.added_on", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.added_on)); }},
+        {"tor.seq_dl", [](const auto& t) { return ExprValue::make_bool(t.seq_dl); }},
+        {"tor.f_l_piece_prio", [](const auto& t) { return ExprValue::make_bool(t.f_l_piece_prio); }},
+        {"tor.ratio_limit", [](const auto& t) { return ExprValue::make_num(t.ratio_limit); }},
+        {"tor.seeding_time_limit", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.seeding_time_limit));
+        }},
+        {"tor.inactive_seeding_time_limit", [](const auto&) { return ExprValue::make_num(-2.0); }},
+        {"tor.share_limit_action", [](const auto&) { return ExprValue::make_str("Default"); }},
+        {"tor.downloaded_session", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.downloaded_session));
+        }},
+        {"tor.uploaded_session", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.uploaded_session));
+        }},
+        {"tor.eta", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.eta)); }},
+        {"tor.time_active", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.time_active)); }},
+        {"tor.last_activity", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.last_activity));
+        }},
+        {"tor.availability", [](const auto& t) { return ExprValue::make_num(t.availability); }},
+        {"tor.num_seeds", [](const auto& t) { return ExprValue::make_num(t.num_seeds); }},
+        {"tor.num_leechs", [](const auto& t) { return ExprValue::make_num(t.num_leechs); }},
+        {"tor.num_complete", [](const auto& t) { return ExprValue::make_num(t.num_complete); }},
+        {"tor.num_incomplete", [](const auto& t) { return ExprValue::make_num(t.num_incomplete); }},
+        {"tor.tracker", [](const auto& t) { return ExprValue::make_str(t.tracker); }},
+        {"tor.trackers_count", [](const auto& t) { return ExprValue::make_num(t.trackers_count); }},
+        {"tor.connections_count", [](const auto& t) { return ExprValue::make_num(t.connections_count); }},
+        {"tor.connections_limit", [](const auto& t) { return ExprValue::make_num(t.connections_limit); }},
+        {"tor.reannounce_in", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.reannounce_in));
+        }},
+        {"tor.reannounce", [](const auto& t) { return ExprValue::make_num(static_cast<double>(t.reannounce)); }},
+        {"tor.max_ratio", [](const auto& t) { return ExprValue::make_num(t.max_ratio); }},
+        {"tor.max_seeding_time", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.max_seeding_time));
+        }},
+        {"tor.max_inactive_seeding_time", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.max_inactive_seeding_time));
+        }},
+        {"tor.magnet_uri", [](const auto&) { return ExprValue::make_str(""); }},
+        {"tor.infohash_v1", [](const auto& t) { return ExprValue::make_str(t.hash_v1); }},
+        {"tor.infohash_v2", [](const auto& t) { return ExprValue::make_str(t.hash_v2); }},
+        {"tor.private", [](const auto& t) { return ExprValue::make_bool(t.is_private); }},
+        {"tor.comment", [](const auto& t) { return ExprValue::make_str(t.comment); }},
+        {"tor.created_by", [](const auto& t) { return ExprValue::make_str(t.created_by); }},
+        {"tor.creation_date", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.creation_date));
+        }},
+        {"tor.has_metadata", [](const auto& t) { return ExprValue::make_bool(t.has_metadata); }},
+        {"tor.piece_size", [](const auto& t) { return ExprValue::make_num(t.piece_size); }},
+        {"tor.pieces_have", [](const auto& t) { return ExprValue::make_num(t.pieces_have); }},
+        {"tor.pieces_num", [](const auto& t) { return ExprValue::make_num(t.pieces_num); }},
+        {"tor.auto_tmm", [](const auto& t) { return ExprValue::make_bool(t.auto_tmm); }},
+        {"tor.download_path", [](const auto& t) { return ExprValue::make_str(t.download_path); }},
+        {"tor.root_path", [](const auto& t) { return ExprValue::make_str(t.root_path); }},
+        {"tor.force_start", [](const auto& t) { return ExprValue::make_bool(t.force_start); }},
+        {"tor.super_seeding", [](const auto& t) { return ExprValue::make_bool(t.super_seeding); }},
+        {"tor.priority", [](const auto& t) { return ExprValue::make_num(t.priority); }},
+        {"tor.completion_on", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.completion_on));
+        }},
+        {"tor.seen_complete", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.seen_complete));
+        }},
+        {"tor.total_wasted", [](const auto& t) {
+            return ExprValue::make_num(static_cast<double>(t.total_wasted));
+        }},
+        {"tor.popularity", [](const auto& t) { return ExprValue::make_num(t.popularity); }},
+        {"tor.has_tracker_error", [](const auto& t) { return ExprValue::make_bool(t.has_tracker_error); }},
+        {"tor.has_tracker_warning", [](const auto& t) { return ExprValue::make_bool(t.has_tracker_warning); }},
+        {"tor.has_other_announce_error", [](const auto& t) {
+            return ExprValue::make_bool(t.has_other_announce_error);
+        }},
+    };
+    return kTable;
+}
+
+bool RuleEngine::resolve_expr_name(const std::string& name, const contracts::Torrent& torrent,
+                                   ExprValue& out, std::string& error) const {
+    if (name.rfind("tor.", 0) == 0) {
+        const auto& fields = expr_tor_fields();
+        const auto it = fields.find(name);
+        if (it != fields.end()) {
+            out = it->second(torrent);
+            return true;
+        }
+        const double now = now_seconds();
+        if (name.rfind("tor.is_", 0) == 0) {
+            const auto attr = name.substr(4);
+            for (const auto& known : rp::state_attrs()) {
+                if (attr == known) {
+                    out = ExprValue::make_bool(state_flag(torrent.state, attr));
+                    return true;
+                }
+            }
+        }
+        if (name == "tor.progress_pct") {
+            out = ExprValue::make_num(torrent.progress * 100.0);
+            return true;
+        }
+        if (name == "tor.tags_count") {
+            out = ExprValue::make_num(static_cast<double>(torrent.tags.size()));
+            return true;
+        }
+        if (name == "tor.age") {
+            out = ExprValue::make_num(now - static_cast<double>(torrent.added_on));
+            return true;
+        }
+        if (name == "tor.idle") {
+            out = ExprValue::make_num(torrent.last_activity < 0
+                                          ? std::numeric_limits<double>::infinity()
+                                          : now - static_cast<double>(torrent.last_activity));
+            return true;
+        }
+        if (name == "tor.hr_condition_met" || name == "tor.hr_local_triggered" ||
+            name == "tor.hr_satisfied") {
+            // Python env._hr：无 tracker_conf 或未配 HR 时恒 false（达标语义单点）。
+            const auto conf = match_tracker(torrent.tracker);
+            if (!conf || !conf->hr.present) {
+                out = ExprValue::make_bool(false);
+                return true;
+            }
+            const auto verdict = evaluate_local_hr(torrent, conf->hr);
+            // Python record._hr_guard：排除表命中时三个 HR 取值入口全部短路为 false。
+            if (verdict.excluded) {
+                out = ExprValue::make_bool(false);
+                return true;
+            }
+            const bool value = name == "tor.hr_condition_met" ? !verdict.local_satisfied
+                             : name == "tor.hr_local_triggered" ? verdict.local_triggered
+                                                                : verdict.local_satisfied;
+            out = ExprValue::make_bool(value);
+            return true;
+        }
+        error = "未知取值 '" + name + "'";
+        return false;
+    }
+    if (name.rfind("tracker.", 0) == 0) {
+        const auto conf = match_tracker(torrent.tracker);
+        if (name == "tracker.name") {
+            out = ExprValue::make_str(conf ? conf->name : std::string("Unknown"));
+            return true;
+        }
+        if (name == "tracker.groups") {
+            out = ExprValue::make_string_list(conf ? conf->groups : std::vector<std::string>{});
+            return true;
+        }
+        if (name == "tracker.url") {
+            out = ExprValue::make_str(torrent.tracker);
+            return true;
+        }
+        if (name == "tracker.names") {
+            std::vector<std::string> names;
+            if (config_) {
+                const std::string host = host_of(torrent.tracker);
+                for (const auto& c : config_->trackers) {
+                    for (const auto& raw_domain : c.domains) {
+                        std::string domain = lower_ascii(trim(raw_domain));
+                        if (domain.size() >= 2 && domain.front() == '[' && domain.back() == ']') {
+                            domain = domain.substr(1, domain.size() - 2);
+                        }
+                        if (!host.empty() && !domain.empty() &&
+                            (host == domain || ends_with(host, "." + domain))) {
+                            names.push_back(c.name);
+                            break;
+                        }
+                    }
+                }
+            }
+            out = ExprValue::make_string_list(names);
+            return true;
+        }
+        error = "未知取值 '" + name + "'";
+        return false;
+    }
+    if (name.rfind("sys.", 0) == 0) {
+        const std::tm tm = local_tm(now_seconds());
+        if (name == "sys.now") {
+            out = ExprValue::make_num(now_seconds());
+            return true;
+        }
+        if (name == "sys.hour") { out = ExprValue::make_num(tm.tm_hour); return true; }
+        if (name == "sys.minute") { out = ExprValue::make_num(tm.tm_min); return true; }
+        if (name == "sys.time_of_day") {
+            out = ExprValue::make_num(tm.tm_hour * 60 + tm.tm_min);
+            return true;
+        }
+        if (name == "sys.dow") { out = ExprValue::make_num(tm.tm_wday == 0 ? 7 : tm.tm_wday); return true; }
+        if (name == "sys.dom") { out = ExprValue::make_num(tm.tm_mday); return true; }
+        if (name == "sys.torrent_count" || name == "sys.downloading_count" ||
+            name == "sys.seeding_count") {
+            const auto snap = store_.snapshot();
+            std::size_t count = 0;
+            if (snap) {
+                for (const auto& rec : *snap) {
+                    if (name == "sys.torrent_count" ||
+                        (name == "sys.downloading_count" && state_flag(rec.state, "is_downloading")) ||
+                        (name == "sys.seeding_count" && state_flag(rec.state, "is_uploading"))) {
+                        ++count;
+                    }
+                }
+            }
+            out = ExprValue::make_num(static_cast<double>(count));
+            return true;
+        }
+        error = "数据源不可用: '" + name + "' 需要流量数据源或 qB server_state, 当前 C++ 规则引擎未接入";
+        return false;
+    }
+    error = "未知取值 '" + name + "'";
+    return false;
+}
+
+bool RuleEngine::resolve_expr_call(const std::string& name, const std::vector<ExprValue>& args,
+                                   ExprValue& out, std::string& error) const {
+    auto require_num = [&](const ExprValue& v) -> bool {
+        if (v.kind == ExprValue::Kind::Num) return true;
+        error = "该函数的参数必须是数值";
+        return false;
+    };
+    // fs.path_map 映射单点(对齐 Python infra/file_access.MappedFileAccess):
+    // 空表 = Local 语义(原样直探, 恒可探测); 非空 = Mapped 语义, casefold 前缀 +
+    // '/' 边界匹配 + realpath 逃逸校验, miss/逃逸返回 nullopt —— 存在性与取值
+    // 调用方都报「不可判定」, 绝不降级成假值(SEC-1 口径)。
+    auto map_expr_path = [this, &error](const std::string& path,
+                                        std::optional<std::string>& mapped) -> bool {
+        if (!config_) {  // apply_config 可置空 config_, 与同文件其它入口的空指针防御对齐
+            error = "配置不可用, 路径不可判定";
+            return false;
+        }
+        const auto& table = config_->fs.path_map;
+        if (table.empty()) {
+            mapped = path;
+            return true;
+        }
+        auto norm = [](std::string p) {
+            std::replace(p.begin(), p.end(), '\\', '/');
+            while (p.size() > 1 && p.back() == '/') p.pop_back();
+            return p;
+        };
+        const std::string lp = norm(path);
+        for (const auto& entry : table) {
+            const std::string src = norm(entry.from);
+            std::string src_folded;
+            src_folded.reserve(src.size());
+            for (const char c : src) src_folded.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+            if (lp.size() < src_folded.size()) continue;
+            bool prefix_hit = true;
+            for (std::size_t i = 0; i < src_folded.size(); ++i) {
+                if (std::tolower(static_cast<unsigned char>(lp[i])) !=
+                    static_cast<unsigned char>(src_folded[i])) {
+                    prefix_hit = false;
+                    break;
+                }
+            }
+            if (!prefix_hit) continue;
+            if (lp.size() == src_folded.size()) {
+                mapped = entry.to;  // 根本身命中(目录浏览首屏允许根 = save_path 本身)
+                return true;
+            }
+            if (lp[src_folded.size()] != '/') continue;  // D:/Downloads 不得命中 D:/Downloads2
+            const std::string cp = entry.to + lp.substr(src_folded.size());
+            // 逃逸加固: 容器路径经 realpath 解析后必须仍落在挂载根真实路径内
+            std::error_code ec;
+            const auto cp_real = std::filesystem::weakly_canonical(std::filesystem::path(cp), ec);
+            if (ec) continue;
+            const auto root_real =
+                std::filesystem::weakly_canonical(std::filesystem::path(entry.to), ec);
+            if (ec) continue;
+            const auto rel = cp_real.lexically_relative(root_real);
+            if (rel.empty()) continue;
+            // 首分量为 .. 即逃逸(挂载根之外)
+            if (*rel.begin() == std::filesystem::path("..")) continue;
+            mapped = cp;
+            return true;
+        }
+        return false;  // miss(含逃逸)
+    };
+    auto require_mapped = [&](const std::string& path, std::string& probe) -> bool {
+        std::optional<std::string> mapped;
+        if (!map_expr_path(path, mapped)) {
+            error = "路径不可判定(未命中 fs.path_map 映射): '" + path + "'";
+            return false;
+        }
+        probe = *mapped;
+        return true;
+    };
+    if (name == "freespace" || name == "disk_total" || name == "disk_used") {
+        if (args[0].kind != ExprValue::Kind::Str) {
+            error = "函数 '" + name + "' 的参数类型应为字符串";
+            return false;
+        }
+        std::string probe;
+        if (!require_mapped(args[0].str, probe)) return false;
+        std::error_code ec;
+        const auto space = std::filesystem::space(std::filesystem::path(probe), ec);
+        if (ec) {
+            error = "磁盘不可用: '" + args[0].str + "': " + ec.message();
+            return false;
+        }
+        const double value = name == "freespace"   ? static_cast<double>(space.available)
+                           : name == "disk_total" ? static_cast<double>(space.capacity)
+                                                  : static_cast<double>(space.capacity - space.available);
+        out = ExprValue::make_num(value);
+        return true;
+    }
+    if (name == "exists") {
+        if (args[0].kind != ExprValue::Kind::Str) {
+            error = "函数 'exists' 的参数类型应为字符串";
+            return false;
+        }
+        // 错误码重载：权限拒绝/非法路径返回显式求值错误，不让 filesystem_error 外泄中断整轮。
+        std::string probe;
+        if (!require_mapped(args[0].str, probe)) return false;
+        std::error_code ec;
+        const bool exists = std::filesystem::exists(std::filesystem::path(probe), ec);
+        if (ec) {
+            error = "路径不可判定: '" + args[0].str + "': " + ec.message();
+            return false;
+        }
+        out = ExprValue::make_bool(exists);
+        return true;
+    }
+    if (name == "len") {
+        if (args[0].kind != ExprValue::Kind::Str && args[0].kind != ExprValue::Kind::List) {
+            error = "'len' 的参数不可计长: " + std::string(args[0].type_name());
+            return false;
+        }
+        std::size_t n = args[0].list.size();
+        if (args[0].kind == ExprValue::Kind::Str) {
+            // Python len(str) 按 Unicode 码点计数，而非 UTF-8 字节数。
+            const auto& s = args[0].str;
+            for (std::size_t i = 0; i < s.size(); ++i) {
+                const auto c = static_cast<unsigned char>(s[i]);
+                if ((c & 0xC0) != 0x80) ++n;
+            }
+        }
+        out = ExprValue::make_num(static_cast<double>(n));
+        return true;
+    }
+    if (name == "abs") {
+        if (!require_num(args[0])) return false;
+        out = ExprValue::make_num(std::abs(args[0].num));
+        return true;
+    }
+    if (name == "round") {
+        if (!require_num(args[0])) return false;
+        out = ExprValue::make_num(std::nearbyint(args[0].num));
+        return true;
+    }
+    if (name == "min" || name == "max") {
+        if (!require_num(args[0]) || !require_num(args[1])) return false;
+        out = ExprValue::make_num(name == "min" ? std::min(args[0].num, args[1].num)
+                                                : std::max(args[0].num, args[1].num));
+        return true;
+    }
+    if (name == "days" || name == "hours") {
+        if (!require_num(args[0])) return false;
+        out = ExprValue::make_num(args[0].num * (name == "days" ? 86400.0 : 3600.0));
+        return true;
+    }
+    // file_count 需 qB torrents/files API；raw 需动态字段（C++ Torrent 为固定结构）。
+    error = "数据源不可用: 函数 '" + name + "' 当前 C++ 规则引擎未接入";
+    return false;
 }
 
 }  // namespace auto_qb::rules

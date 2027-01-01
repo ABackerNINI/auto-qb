@@ -13,6 +13,7 @@
 #include <set>
 #include <sstream>
 
+#include "auto_qb/contracts/expr.hpp"
 #include "auto_qb/contracts/rule_parsing.hpp"
 #include "auto_qb/platform/fs.hpp"
 
@@ -2451,7 +2452,7 @@ void validate_rule_actions(const Json& actions, const std::string& where, std::v
 constexpr int kRuleConditionMaxDepth = 16;
 
 void validate_rule_condition_node(const Json& node, const std::string& where, std::vector<std::string>& errors,
-                                  int depth = 1) {
+                                  bool expr_traffic_configured, int depth = 1) {
     if (depth > kRuleConditionMaxDepth) {
         add_error(errors, where, "组合树嵌套超过上限 " + std::to_string(kRuleConditionMaxDepth) + " 层");
         return;
@@ -2472,12 +2473,13 @@ void validate_rule_condition_node(const Json& node, const std::string& where, st
             return;
         }
         for (std::size_t i = 0; i < value.size(); ++i) {
-            validate_rule_condition_node(value[i], where + "." + key + "[" + std::to_string(i) + "]", errors, depth + 1);
+            validate_rule_condition_node(value[i], where + "." + key + "[" + std::to_string(i) + "]", errors,
+                                         expr_traffic_configured, depth + 1);
         }
         return;
     }
     if (key == "not") {
-        validate_rule_condition_node(value, where + ".not", errors, depth + 1);
+        validate_rule_condition_node(value, where + ".not", errors, expr_traffic_configured, depth + 1);
         return;
     }
     static const std::set<std::string> kStringConds = {"size", "seedtime", "upload_ratio", "hr", "expr"};
@@ -2490,11 +2492,24 @@ void validate_rule_condition_node(const Json& node, const std::string& where, st
     } else if (key == "expr") {
         if (!value.is_string()) {
             add_error(errors, leaf_where, "expr 条件必须是字符串");
-        } else if (rp::trim_copy(value.get<std::string>()).empty()) {
-            add_error(errors, leaf_where, "expr 条件需要一个非空字符串表达式");
         } else {
-            add_error(errors, leaf_where,
-                      "expr 条件尚未在 C++ 规则引擎实现，当前版本拒绝加载，请改用内置条件组合");
+            const std::string text = value.get<std::string>();
+            if (rp::trim_copy(text).empty()) {
+                add_error(errors, leaf_where, "expr 条件需要一个非空字符串表达式");
+            } else {
+                std::string expr_error;
+                const auto program = contracts::expr::compile_expr(text, expr_error);
+                if (!program) {
+                    add_error(errors, leaf_where, "expr 条件非法: " + expr_error);
+                } else if (!expr_traffic_configured) {
+                    const auto gated = contracts::expr::gated_names(*program);
+                    if (!gated.empty()) {
+                        add_error(errors, leaf_where,
+                                  "expr 取值当前无数据源，名字不可用: " + gated.front() +
+                                      " (请先配置 traffic_source.dat_path)");
+                    }
+                }
+            }
         }
     } else if (key == "hr") {
         if (!value.is_string() && !value.is_number()) {
@@ -2527,7 +2542,36 @@ void validate_rule_condition_node(const Json& node, const std::string& where, st
     }
 }
 
+// 与 Python config/validation/rules.py::_expr_gate 同口径：数据源是否可用的配置期判定。
+// enabled=false 表示关来源是合法使用态（恒 true）；global_traffic_monitor 的路径是运行期事实（恒 true）。
+bool expr_traffic_configured(const Json& root) {
+    // Python validate_config 把 data["config"] 传给 _validate_rules/_expr_gate，
+    // 因此 traffic_source 位于 config 段内（而非 JSON 顶层）。
+    const Json* target = &root;
+    if (root.is_object() && root.contains("config") && root.at("config").is_object()) {
+        target = &root.at("config");
+    }
+    if (!target->is_object() || !target->contains("traffic_source") ||
+        !target->at("traffic_source").is_object()) {
+        return false;
+    }
+    const auto& ts = target->at("traffic_source");
+    if (ts.contains("enabled")) {
+        bool enabled = true;
+        if (rp::parse_bool_text(py_str(ts.at("enabled")), enabled) && !enabled) return true;
+    }
+    const std::string provider =
+        ts.contains("provider") ? rp::trim_copy(py_str(ts.at("provider"))) : std::string("traffic_monitor");
+    if (provider == "global_traffic_monitor") return true;
+    if (ts.contains("traffic_monitor") && ts.at("traffic_monitor").is_object()) {
+        const auto& tm = ts.at("traffic_monitor");
+        return tm.contains("dat_path") && !rp::trim_copy(py_str(tm.at("dat_path"))).empty();
+    }
+    return false;
+}
+
 void validate_rules(const Json& root, std::vector<std::string>& errors) {
+    const bool traffic_gate = expr_traffic_configured(root);
     const auto& cfg = root.at("config");
     for (auto group_it = cfg.begin(); group_it != cfg.end(); ++group_it) {
         if (group_it.key().size() < 6 || group_it.key().compare(group_it.key().size() - 6, 6, "_rules") != 0) continue;
@@ -2609,7 +2653,7 @@ void validate_rules(const Json& root, std::vector<std::string>& errors) {
                 if (!conds.is_object()) {
                     add_error(errors, where + ".conditions", "必须是字典(组合键 all/any/not 或单键条件)");
                 } else {
-                    validate_rule_condition_node(conds, where + ".conditions", errors);
+                    validate_rule_condition_node(conds, where + ".conditions", errors, traffic_gate);
                 }
             }
             if (spec.contains("actions")) validate_rule_actions(spec.at("actions"), where + ".actions", errors);
@@ -3123,6 +3167,18 @@ ConfigLoadResult load_config_file(const std::string& path) {
         std::string dir = runtime->data_dir;
         while (!dir.empty() && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();
         runtime->state_file = dir + "/state.json";
+    }
+
+    if (cfg.contains("fs") && cfg.at("fs").is_object() && cfg.at("fs").contains("path_map") &&
+        cfg.at("fs").at("path_map").is_array()) {
+        for (const auto& entry : cfg.at("fs").at("path_map")) {
+            if (!entry.is_object()) continue;
+            if (entry.contains("from") && entry.at("from").is_string() && entry.contains("to") &&
+                entry.at("to").is_string()) {
+                config->fs.path_map.push_back(
+                    {py_str(entry.at("from")), py_str(entry.at("to"))});
+            }
+        }
     }
 
     if (cfg.contains("qbittorrent") && cfg.at("qbittorrent").is_object()) {

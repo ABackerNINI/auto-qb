@@ -294,9 +294,16 @@ struct WebConfigView {
     TransferConfigView transfer;
 };
 
+struct FsView {
+    // config.fs.path_map: 逻辑空间前缀 -> 容器挂载点(from/to, 对齐 Python FsConfig)。
+    // 空表 = 宿主直跑现状(Local 语义, 恒可探测); 非空 = Mapped 语义, 映射 miss 即「不可判定」。
+    std::vector<TransferPathMapView> path_map;
+};
+
 struct ConfigView {
     std::shared_ptr<const QbConfigView> qb;
     std::shared_ptr<const RuntimeConfigView> runtime;
+    FsView fs;
     std::vector<TrackerConfigView> trackers;
     std::vector<RuleView> rules;
     EpisodeTagsConfigView add_episode_tags;

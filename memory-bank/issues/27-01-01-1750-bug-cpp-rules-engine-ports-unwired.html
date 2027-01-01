@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/27-01-01-1750-cpp-rules-engine-ports-unwired.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="C++ 规则引擎生产未接线：RuleEngine.set_ports 从未调用，expr 条件加载期拒绝、hr 条件退化">
 <meta name="issue-summary" content="生产组合根 app.cpp 从未对 RuleEngine 调用 set_ports，RuleAction checking 必失败、move_to 回退 set_location；expr 条件在配置校验期被直接拒绝加载；hr 条件因 TrackerConfigView 未携带站点 HR 配置恒按未管束处理；单测把降级行为固化为期望。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">27-01-01-1750-bug-cpp-rules-engine-ports-unwired</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2027-01-01 17:50</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -148,11 +148,15 @@ src-cpp/modules/rules/src/rule_engine.cpp:541-546    hr 条件: TrackerConfigVie
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2027-01-01 17:50 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2027-01-01 21:38 — 复验：三处锚点仍复现（app.cpp 无 set_ports 调用、config.cpp 加载期拒绝 expr、hr 恒按未管束返回）</li>
+    <li>2027-01-01 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>2027-01-01 21:38 复验：仍复现。基线 HEAD 上 <code>app.cpp:3070</code> 构造 <code>rule_engine</code> 后无 <code>set_ports</code>；<code>config.cpp:2497</code> 直接拒绝 <code>expr</code>；<code>rule_engine.cpp:541-546</code> 忽略站点 HR 配置。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法：① 新增 <code>apps/auto_qb/rule_ports.hpp</code>，实现 <code>RuleCheckingOpsPort</code>（对齐 Python <code>rules/actions/checking.py</code> 前置闸门，接 <code>QbClient::recheck</code> / <code>OpsModule::skip_check</code>）与 <code>make_production_rule_ports</code>，<code>app.cpp</code> 在组合根调用 <code>set_ports</code>；保留 <code>maintenance</code>/<code>transfer</code> 不注入（前者保 interval 批量写路径，后者模块无规则动作面）。② 新增 <code>contracts/expr.hpp</code> + <code>expr.cpp</code>，按 Python <code>rules/expr</code> 实现词法（含单位）、一层一运算符语法、静态类型校验、数据源门控与短路求值；<code>config.cpp</code> 与 <code>rule_engine.cpp</code> 接入编译缓存和求值，未接入数据源显式报错而非返回假值。③ <code>hr</code> 条件改用 <code>TrackerConfigView::hr</code> 与共享本地判据 <code>evaluate_local_hr</code>，覆盖排除表、达标/未达标与三种 mode；一并修正 <code>tor.hr_*</code> 表达式取值。</p>
+  <p>与建议修法差异：保留建议的装配断言方向（已加 <code>test_assembly.cpp</code>），但未空挂 TransferPort；用公共 <code>make_production_rule_ports</code> 让组合根与装配测试共享同一装配函数。评审加固（r1-r6 六轮，22 条发现全部闭合）：expr 单位白名单逐字对齐 Python parse_speed/parse_fsize/parse_time、hh:mm 一位小时、带类型列表与 value_key 归一化（bool 折算 num、-0.0 归一、%.17g 防碰撞）、~ 字面量正则编译期校验 + 目标长度上限、错误串入口清空、fs.path_map 映射 + realpath 逃逸校验（exists/freespace 走映射，miss 判不可判定不降级假值）、checking 分段决策链重写（self_recheck_failed_today mode-scoped、full-checking 过 check_recheck_allowed）、tor.hr_* 排除表短路、dlsize 浮点阈值；测试侧新增 test_expr 直接覆盖公开 API、对拍夹具排除表/边界用例、test_assembly 决策链正向（CountingOpsBackend/RecheckStub 可数桩）与组合根接线静态守卫。</p>
+  <p>验证方式：新增 C++/Python 共享对拍夹具 <code>src-cpp/tests/fixtures/expr_parity/cases.json</code>（26 条含排除表/边界）与 Python 侧守阵 <code>tests/unit/test_expr_parity_fixture.py</code>；<code>commands run cpp.build</code> 与 <code>commands run cpp.test</code> 57/57 通过；<code>commands run test.full</code> 834 passed, 1 skipped。</p>
 </section>
 
 <footer>

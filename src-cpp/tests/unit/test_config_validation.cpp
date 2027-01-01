@@ -333,8 +333,22 @@ int main(int argc, char** argv) {
     CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"tags":["regex:(?<=a)b"]}}}}})"),
                     "Python re 不兼容"));
     CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"expr":"   "}}}}})"), "expr"));
-    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"expr":"saved > 1"}}}}})"),
-                    "尚未在 C++ 规则引擎实现"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"expr":"tor.saved > 1"}}}}})"),
+                    "未知取值 'tor.saved'"));
+    CHECK(validate_text(R"JSON({"config":{"r_rules":{"r":{"conditions":{"expr":"(tor.ratio > 1.0) and (tor.size >= 1GiB)"}}}}})JSON")
+              .empty());
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"expr":"tor.ratio + 1.0"}}}}})"),
+                    "结果必须是布尔"));
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"expr":"sys.upload_today > 1GiB"}}}}})"),
+                    "名字不可用"));
+    // 数据源门控放行三态（对齐 Python config/validation/rules.py::_expr_gate）与嵌套传递
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"expr":"sys.upload_today > 1GiB"}}},"traffic_source":{"provider":"traffic_monitor","traffic_monitor":{"dat_path":"/tmp/dat"}}}})").empty());
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"expr":"sys.upload_today > 1GiB"}}},"traffic_source":{"enabled":false}}})").empty());
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"expr":"sys.upload_today > 1GiB"}}},"traffic_source":{"provider":"global_traffic_monitor"}}})").empty());
+    CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"all":[{"not":{"expr":"sys.upload_today > 1GiB"}}]}}}}})"),
+                    "名字不可用"));
+    // 嵌套传递正向: 门控已配置时 all/not 嵌套内的 gated 名应放行(递归不得重置门控状态)
+    CHECK(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"all":[{"not":{"expr":"sys.upload_today > 1GiB"}}]}}},"traffic_source":{"provider":"traffic_monitor","traffic_monitor":{"dat_path":"/tmp/dat"}}}})").empty());
     CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"conditions":{"size":">=1KiB","tags":["a"]}}}}})"), "单键"));
     CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"remove_tags":["regex:["]}]}}}})"), "非法正则"));
     CHECK(has_error(validate_text(R"({"config":{"r_rules":{"r":{"actions":[{"checking":true}]}}}})"), "只接受 dict"));

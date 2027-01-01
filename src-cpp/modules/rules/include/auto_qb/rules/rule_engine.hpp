@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "auto_qb/contracts/config_views.hpp"
+#include "auto_qb/contracts/expr.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
 #include "auto_qb/task_scheduler/task_queue.hpp"
@@ -187,6 +188,10 @@ private:
     void schedule_interval(const std::string& rule_key, const std::string& hash, double due);
     [[nodiscard]] std::optional<contracts::TrackerConfigView> match_tracker(const std::string& tracker_url) const;
     [[nodiscard]] bool date_time_match(const contracts::RuleConditionView& node, double now, std::string& error) const;
+    bool resolve_expr_name(const std::string& name, const contracts::Torrent& torrent,
+                           contracts::expr::ExprValue& out, std::string& error) const;
+    bool resolve_expr_call(const std::string& name, const std::vector<contracts::expr::ExprValue>& args,
+                           contracts::expr::ExprValue& out, std::string& error) const;
     [[nodiscard]] const contracts::RuleView* resolve_rule(const std::string& rule_key) const;
     // 按当前快照把 interval 规则任务补登进队列（已存在的不重置排期）。
     void sync_interval_registry(const contracts::Snapshot& snapshot, double now);
@@ -235,6 +240,8 @@ private:
     void drop_batch_for_hash(const std::string& hash);
 
     std::shared_ptr<const contracts::ConfigView> config_;
+    // expr 条件文本 -> 编译后的 AST（懒编译缓存，避免 interval 规则每次求值重解析）。
+    mutable std::map<std::string, contracts::expr::ExprProgram> expr_programs_;
     contracts::TorrentReadModel& store_;
     contracts::WriteActionsPort& writes_;
     RulePorts ports_;

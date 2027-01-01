@@ -1,11 +1,18 @@
 #include "test_framework.hpp"
 
+#include <httplib.h>
+
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "app.hpp"
@@ -24,6 +31,10 @@
 #include "auto_qb/transfer/module.hpp"
 #include "auto_qb/webui/module.hpp"
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
+#include "auto_qb/qb_client/qb_client.hpp"
+#include "auto_qb/torrent_store/torrent_store.hpp"
+#include "auto_qb/rules/rule_engine.hpp"
+#include "rule_ports.hpp"
 
 namespace {
 
@@ -45,6 +56,111 @@ public:
     void on_removed_scan(const auto_qb::contracts::RemovedScan&) override { stages.push_back("RemovedScan"); }
     void on_post(const auto_qb::contracts::Post&) override { stages.push_back("Post"); }
     std::vector<std::string> stages;
+};
+
+class CheckingTorrents final : public auto_qb::contracts::TorrentReadModel {
+public:
+    explicit CheckingTorrents(std::shared_ptr<const auto_qb::contracts::Torrent> tor)
+        : tor_(std::move(tor)) {}
+    std::shared_ptr<const auto_qb::contracts::Snapshot> snapshot() const override {
+        return std::make_shared<const auto_qb::contracts::Snapshot>();
+    }
+    auto_qb::contracts::TorrentRef find(const auto_qb::contracts::TorrentId& id) const override {
+        return tor_ && id == tor_->id ? tor_ : nullptr;
+    }
+private:
+    std::shared_ptr<const auto_qb::contracts::Torrent> tor_;
+};
+
+// RuleCheckingOpsPort 决策链后端桩：可计数, 全默认成功, 记录 readd 选项。
+class CountingOpsBackend final : public auto_qb::ops::OpsPort {
+public:
+    std::optional<std::string> export_torrent(const std::string& hash) override {
+        ++counts.export_calls;
+        return "data:" + hash;
+    }
+    std::optional<std::string> save_backup(const std::string& hash, const std::string&) override {
+        ++counts.backup_calls;
+        return "/backup/" + hash + ".torrent";
+    }
+    void remove_backup(const std::string&) override { ++counts.remove_backup_calls; }
+    bool delete_torrent(const std::string& hash) override {
+        ++counts.delete_calls;
+        exists_[hash] = false;  // 状态机仿真: 删除后客户端里消失
+        return true;
+    }
+    std::optional<bool> torrent_exists(const std::string& hash) override {
+        ++counts.exists_calls;
+        const auto it = exists_.find(hash);
+        return it == exists_.end() ? std::optional<bool>(true) : std::optional<bool>(it->second);
+    }
+    bool add_torrent(const std::string& hash, const std::string&,
+                     const auto_qb::ops::SkipReaddOptions& opts) override {
+        ++counts.add_calls;
+        exists_[hash] = true;  // 重加后客户端里重现
+        last_readd = opts;
+        return true;
+    }
+    bool add_tags(const std::string&, const std::vector<std::string>&) override {
+        ++counts.add_tags_calls;
+        return true;
+    }
+    bool start_torrent(const std::string&) override {
+        ++counts.start_calls;
+        return true;
+    }
+    struct {
+        int export_calls = 0;
+        int backup_calls = 0;
+        int remove_backup_calls = 0;
+        int delete_calls = 0;
+        int exists_calls = 0;
+        int add_calls = 0;
+        int add_tags_calls = 0;
+        int start_calls = 0;
+    } counts;
+    auto_qb::ops::SkipReaddOptions last_readd;
+    std::map<std::string, bool> exists_;  // 状态机仿真: delete -> false, add -> true
+};
+
+// 本地 qb 桩：只记录 /torrents/recheck 提交次数与 hashes 表单(其余 404)。
+class RecheckStub {
+public:
+    RecheckStub() {
+        server_.Post("/api/v2/torrents/recheck", [&](const httplib::Request& req,
+                                                     httplib::Response& res) {
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                ++recheck_calls_;
+                last_hashes_ = req.body;  // urlencoded 表单原文, 断言含 hash
+            }
+            res.set_content("", "application/json");
+        });
+        port_ = server_.bind_to_any_port("127.0.0.1");
+        thread_ = std::thread([this] { server_.listen_after_bind(); });
+        server_.wait_until_ready();
+    }
+    ~RecheckStub() {
+        server_.stop();
+        if (thread_.joinable()) thread_.join();
+    }
+    int port() const { return port_; }
+    int recheck_calls() {
+        std::lock_guard<std::mutex> lock(mu_);
+        return recheck_calls_;
+    }
+    std::string last_hashes() {
+        std::lock_guard<std::mutex> lock(mu_);
+        return last_hashes_;
+    }
+
+private:
+    httplib::Server server_;
+    std::thread thread_;
+    int port_ = 0;
+    int recheck_calls_ = 0;
+    std::string last_hashes_;
+    std::mutex mu_;
 };
 
 class FuseAssemblyTorrents final : public auto_qb::contracts::TorrentReadModel {
@@ -233,6 +349,209 @@ int main() {
             CHECK(ledger->data()["other"]["enabled"].get<bool>());
         }
 
+    }
+
+    // 生产装配断言：RuleEngine 的 Ops/Grouping/Relocate 端口在组合根接线，
+    // checking 不再因 OpsPort 未接入而恒 Failed（issue cpp-rules-engine-ports-unwired）。
+    {
+        struct TagPort final : auto_qb::contracts::OpsPort {
+            std::string seen;
+            auto_qb::contracts::RuleActionOutcome run_action(
+                const auto_qb::contracts::RuleActionRequest& req) override {
+                seen = req.action;
+                return {auto_qb::contracts::RuleActionStatus::Ok, "ops"};
+            }
+        };
+        struct TagGrouping final : auto_qb::contracts::GroupingPort {
+            std::string seen;
+            auto_qb::contracts::RuleActionOutcome run_action(
+                const auto_qb::contracts::RuleActionRequest& req) override {
+                seen = req.action;
+                return {auto_qb::contracts::RuleActionStatus::Ok, "grouping"};
+            }
+        };
+        struct TagRelocate final : auto_qb::contracts::RelocatePort {
+            std::string seen;
+            auto_qb::contracts::RuleActionOutcome run_action(
+                const auto_qb::contracts::RuleActionRequest& req) override {
+                seen = req.action;
+                return {auto_qb::contracts::RuleActionStatus::Ok, "relocate"};
+            }
+        };
+        TagPort tag_ops;
+        TagGrouping tag_grouping;
+        TagRelocate tag_relocate;
+        const auto ports =
+            auto_qb::app::make_production_rule_ports(tag_ops, tag_grouping, tag_relocate);
+        CHECK(ports.ops != nullptr);
+        CHECK(ports.grouping != nullptr);
+        CHECK(ports.relocate != nullptr);
+        CHECK(ports.maintenance == nullptr);  // 保留 interval 批量写路径
+        CHECK(ports.transfer == nullptr);     // TransferModule 无规则动作面
+
+        auto_qb::contracts::RuleActionRequest req;
+        req.action = "checking";
+        req.hash = "aaa";
+        CHECK_EQ(ports.ops->run_action(req).message, std::string("ops"));
+        CHECK_EQ(tag_ops.seen, std::string("checking"));
+        req.action = "move_to";
+        CHECK_EQ(ports.relocate->run_action(req).message, std::string("relocate"));
+        CHECK_EQ(tag_relocate.seen, std::string("move_to"));
+        req.action = "group";
+        CHECK_EQ(ports.grouping->run_action(req).message, std::string("grouping"));
+        CHECK_EQ(tag_grouping.seen, std::string("group"));
+
+        // RuleCheckingOpsPort 的真实分派：dry_run/未知动作/缺失种子，零网络访问。
+        auto_qb::qb_client::QbClient qb(auto_qb::contracts::QbConfigView{});
+        FuseAssemblyTorrents store;
+        auto_qb::ops::OpsModule real_ops;
+        auto_qb::app::RuleCheckingOpsPort rule_ops(qb, real_ops, store);
+        req.action = "checking";
+        req.dry_run = true;
+        CHECK(rule_ops.run_action(req).status == auto_qb::contracts::RuleActionStatus::Ok);
+        req.dry_run = false;
+        CHECK(rule_ops.run_action(req).status == auto_qb::contracts::RuleActionStatus::Skipped);
+        req.action = "bogus";
+        CHECK(rule_ops.run_action(req).status == auto_qb::contracts::RuleActionStatus::Unsupported);
+
+        // 真实决策链分支：状态闸门 / 去重 / 分段 enabled / mode / 冷却 / 今日失败上限。
+        auto candidate = std::make_shared<auto_qb::contracts::Torrent>();
+        candidate->id = "cand";
+        candidate->state = "pausedDL";
+        candidate->progress = 0.5;
+        CheckingTorrents checking_store(candidate);
+        auto_qb::ops::OpsModule checking_ops;
+        checking_ops.set_date_provider([] { return "2026-01-01"; });
+        auto_qb::app::RuleCheckingOpsPort checking_port(qb, checking_ops, checking_store);
+        req.action = "checking";
+        req.hash = "cand";
+        req.dry_run = false;
+        req.params.clear();
+        // 无分段配置 -> without_reference 段未启用
+        CHECK(checking_port.run_action(req).status == auto_qb::contracts::RuleActionStatus::Skipped);
+        req.params["has_reference"] = "true";
+        req.params["with_reference.enabled"] = "true";
+        req.params["with_reference.mode"] = "bogus";
+        CHECK(checking_port.run_action(req).status == auto_qb::contracts::RuleActionStatus::Failed);
+        req.params["with_reference.mode"] = "full-checking";
+        // 今日失败 3 次 -> 全检额度耗尽，不会发 qb.recheck（零网络访问）
+        auto_qb::ops::OpsState ops_state;
+        ops_state.recheck_fails["cand"] = {"2026-01-01", 3};
+        checking_ops.set_state(ops_state);
+        CHECK(checking_port.run_action(req).status == auto_qb::contracts::RuleActionStatus::Skipped);
+        // 跨规则同日去重排最前
+        ops_state.recheck_fails.clear();
+        ops_state.skip_check_day["cand"] = "2026-01-01";
+        checking_ops.set_state(ops_state);
+        CHECK(checking_port.run_action(req).status == auto_qb::contracts::RuleActionStatus::Skipped);
+        ops_state.skip_check_day.clear();
+        checking_ops.set_state(ops_state);
+        // skip-checking 分支的 mode-scoped 闸门: 今日校验失败 -> 不再跳检(full-checking 不受此闸约束)
+        req.params.clear();
+        req.params["without_reference.enabled"] = "true";
+        req.params["without_reference.mode"] = "skip-checking";
+        ops_state.recheck_fails["cand"] = {"2026-01-01", 1};
+        checking_ops.set_state(ops_state);
+        CHECK(checking_port.run_action(req).status == auto_qb::contracts::RuleActionStatus::Skipped);
+        // 决策链 0.5 失败冷却窗口: 窗口内不重复校验(checking_ops 真实时钟与端口 system_clock 对齐)
+        ops_state.recheck_fails.clear();
+        ops_state.recheck_cooldowns["cand"] =
+            std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch())
+                .count();
+        checking_ops.set_state(ops_state);
+        CHECK(checking_port.run_action(req).status == auto_qb::contracts::RuleActionStatus::Skipped);
+        ops_state.recheck_cooldowns.clear();
+        checking_ops.set_state(ops_state);
+        // 非暂停未完成闸门
+        auto active = std::make_shared<auto_qb::contracts::Torrent>();
+        active->id = "cand";
+        active->state = "uploading";
+        active->progress = 0.5;
+        CheckingTorrents active_store(active);
+        auto_qb::app::RuleCheckingOpsPort active_port(qb, checking_ops, active_store);
+        CHECK(active_port.run_action(req).status == auto_qb::contracts::RuleActionStatus::Skipped);
+
+        // skip-checking 正向: 段配置 -> SkipCheckRequest 传递 -> 状态机完成 -> 去重写入。
+        auto_qb::torrent_store::TorrentStore rule_store;
+        {
+            auto_qb::contracts::SyncResult result;
+            result.full_update = false;
+            auto_qb::contracts::Torrent t;
+            t.id = "cand";
+            t.hash_v1 = "cand";
+            t.name = "cand";
+            t.save_path = "/dl";
+            t.content_path = "/dl/cand";
+            t.state = "pausedDL";
+            t.progress = 0.0;  // 部分下载禁止跳检, 全新未校验种子(progress=0)是跳检正例
+            result.torrents["cand"] = t.clone();
+            rule_store.apply_sync(result);
+        }
+        CountingOpsBackend backend;
+        auto wired_cfg = std::make_shared<auto_qb::contracts::ConfigView>();
+        auto_qb::ops::OpsModule wired_ops([&] { return wired_cfg; }, rule_store, backend);
+        double fake_now = 1000.0;
+        wired_ops.set_clock([&] { return fake_now; });
+        wired_ops.set_date_provider([] { return "2026-01-01"; });
+        wired_ops.set_sleep([&](double seconds) { fake_now += seconds; });
+        wired_ops.set_group_providers([](const std::string&) { return false; },
+                                      [](const std::string&) { return std::vector<std::string>{}; },
+                                      [](const std::string&, const std::string&) { return true; });
+        wired_ops.set_protection_providers([](const std::string&) { return false; },
+                                           [](const std::string&) { return false; });
+        wired_ops.set_filelist_checker({});
+        auto_qb::app::RuleCheckingOpsPort wired_port(qb, wired_ops, checking_store);
+        req.params.clear();
+        req.params["without_reference.enabled"] = "true";
+        req.params["without_reference.mode"] = "skip-checking";
+        const auto skip_out = wired_port.run_action(req);
+        CHECK(skip_out.status == auto_qb::contracts::RuleActionStatus::Ok);
+        // 跳检状态机真实走完: export(备份) -> delete -> add, 并写入当日去重。
+        CHECK_EQ(backend.counts.export_calls, 1);
+        CHECK_EQ(backend.counts.delete_calls, 1);
+        CHECK_EQ(backend.counts.add_calls, 1);
+        CHECK(wired_ops.state().skip_check_day.count("cand") == 1);
+        // rule 源无参考 -> 高风险告警透传进结果 message。
+        CHECK(skip_out.message.find("高风险") != std::string::npos);
+        // has_reference=true -> 无高风险告警; 段 auto_start=true -> start_torrent 恰一次。
+        req.params["has_reference"] = "true";
+        req.params["with_reference.enabled"] = "true";
+        req.params["with_reference.mode"] = "skip-checking";
+        req.params["with_reference.auto_start"] = "true";
+        wired_ops.set_state(auto_qb::ops::OpsState{});
+        const auto skip_out2 = wired_port.run_action(req);
+        CHECK(skip_out2.status == auto_qb::contracts::RuleActionStatus::Ok);
+        CHECK(skip_out2.message.find("高风险") == std::string::npos);
+        CHECK_EQ(backend.counts.start_calls, 1);
+        CHECK(backend.last_readd.auto_start);
+
+        // full-checking 正向: 决策链 0.5 放行 -> qb.recheck 恰好提交一次。
+        RecheckStub stub;
+        auto_qb::contracts::QbConfigView stub_cfg;
+        stub_cfg.base_url = "http://127.0.0.1:" + std::to_string(stub.port());
+        stub_cfg.port = stub.port();
+        stub_cfg.api_key = "k";  // 跳过登录, 本地 stub 占位
+        auto_qb::qb_client::QbClient stub_qb(stub_cfg);
+        wired_ops.set_state(auto_qb::ops::OpsState{});
+        auto_qb::app::RuleCheckingOpsPort full_port(stub_qb, wired_ops, checking_store);
+        req.params.clear();
+        req.params["without_reference.enabled"] = "true";
+        req.params["without_reference.mode"] = "full-checking";
+        CHECK(full_port.run_action(req).status == auto_qb::contracts::RuleActionStatus::Ok);
+        CHECK_EQ(stub.recheck_calls(), 1);
+        CHECK(stub.last_hashes().find("cand") != std::string::npos);
+
+        // 组合根接线静态守卫：app.cpp 必须调用 rule_engine.set_ports(...)，否则「未接线」回归。
+        const auto app_cpp = std::filesystem::path(__FILE__)
+                                 .parent_path()
+                                 .parent_path()
+                                 .parent_path() /
+                             "apps" / "auto_qb" / "app.cpp";
+        std::ifstream in(app_cpp);
+        CHECK(in.is_open());
+        std::stringstream buf;
+        buf << in.rdbuf();
+        CHECK(buf.str().find("rule_engine.set_ports(") != std::string::npos);
     }
 
     return auto_qb::test::finish("assembly");
