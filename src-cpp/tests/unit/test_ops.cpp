@@ -66,6 +66,7 @@ public:
     bool add_torrent(const std::string& hash, const std::string&, const auto_qb::ops::SkipReaddOptions& opts) override {
         ++counts.add_calls;
         last_readd = opts;
+        if (fail_hashes.count(hash)) return false;
         if (fail_add) return false;
         exists[hash] = true;
         return true;
@@ -96,6 +97,7 @@ public:
     int exists_throws_left = 0;
     std::optional<bool> force_exists;
     std::map<std::string, bool> exists;
+    std::set<std::string> fail_hashes;
     std::map<std::string, std::set<std::string>> added_tags;
     std::set<std::string> removed_backups;
     auto_qb::ops::SkipReaddOptions last_readd;
@@ -555,6 +557,37 @@ int main() {
     fake_date = "2026-12-25";
     CHECK_EQ(module.recheck_fail_count("R"), 0);  // natural-day reset
     CHECK(module.check_recheck_allowed("rule", "R", 300.0, fake_now).allowed);
+
+    // B2b: 终态回调 + 批量跳检聚合: 终态到达归桶 ok/failed, 全部落定 settled=true。
+    {
+        auto_qb::torrent_store::TorrentStore bstore;
+        add_torrent(bstore, "BOK1", "stoppedUP", 0.0);
+        add_torrent(bstore, "BFAIL", "stoppedUP", 0.0);
+        FakeOps bops;
+        bops.fail_hashes.insert("BFAIL");
+        OpsModule bmodule([&] { return config; }, bstore, bops);
+        double b_now = 5000.0;
+        bmodule.set_clock([&] { return b_now; });
+        bmodule.set_date_provider([&] { return fake_date; });
+        bmodule.set_sleep([&](double s) { b_now += s; });
+
+        CHECK(bmodule.submit_skip("BOK1", SkipCheckRequest{"web", true, true, false, false}).ok);
+        CHECK(bmodule.submit_skip("BFAIL", SkipCheckRequest{"web", true, true, false, false}).ok);
+        const std::string bulk_id = bmodule.register_skip_bulk({"BOK1", "BFAIL"});
+        CHECK(!bulk_id.empty());
+        const auto early = bmodule.skip_bulk(bulk_id);
+        CHECK(early.has_value() && !early->settled && early->pending == 2u);
+
+        for (int i = 0; i < 20; ++i) {
+            bmodule.advance_due(50, 20);
+            if (bmodule.result_for("BOK1").has_value() && bmodule.result_for("BFAIL").has_value()) break;
+        }
+        const auto summary = bmodule.skip_bulk(bulk_id);
+        CHECK(summary.has_value() && summary->settled);
+        CHECK_EQ(summary->ok, 1u);
+        CHECK_EQ(summary->failed, 1u);
+        CHECK_EQ(summary->pending, 0u);
+    }
 
     return auto_qb::test::finish("ops");
 }

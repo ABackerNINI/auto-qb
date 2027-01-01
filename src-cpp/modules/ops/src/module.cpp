@@ -115,6 +115,52 @@ void OpsModule::set_protection_providers(std::function<bool(const std::string&)>
     relocating_ = std::move(relocating);
 }
 
+namespace {
+// 批量聚合回执最长驻留: 落定后再保留 TTL 供前端轮询, 超时淘汰防长驻。
+constexpr auto kBulkTtl = std::chrono::minutes(30);
+}  // namespace
+
+std::string OpsModule::register_skip_bulk(std::vector<std::string> hashes) {
+    const std::string id = "bulk-" + std::to_string(next_bulk_id_++);
+    SkipBulkSummary summary;
+    {
+        std::lock_guard<std::mutex> lk(bulk_mutex_);
+        for (const auto& h : hashes) {
+            if (h.empty()) continue;
+            if (!bulk_by_hash_.emplace(h, id).second) continue;  // 已属另一批, 不重复计数
+            summary.results[h] = SkipOutcome{};
+            ++summary.pending;
+        }
+        prune_bulks_locked();
+        bulks_[id] = std::move(summary);
+    }
+    return id;
+}
+
+std::optional<OpsModule::SkipBulkSummary> OpsModule::skip_bulk(const std::string& id) const {
+    std::lock_guard<std::mutex> lk(bulk_mutex_);
+    const auto it = bulks_.find(id);
+    if (it == bulks_.end()) return std::nullopt;
+    return it->second;
+}
+
+void OpsModule::prune_bulks() {
+    std::lock_guard<std::mutex> lk(bulk_mutex_);
+    prune_bulks_locked();
+}
+
+void OpsModule::prune_bulks_locked() {
+    const auto now = std::chrono::steady_clock::now();
+    for (auto it = bulks_.begin(); it != bulks_.end();) {
+        if (it->second.settled && now - it->second.created_at > kBulkTtl) {
+            for (const auto& [h, _] : it->second.results) bulk_by_hash_.erase(h);
+            it = bulks_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
 double OpsModule::now() const {
     if (clock_) return clock_();
     const auto tp = std::chrono::system_clock::now();
@@ -371,6 +417,24 @@ void OpsModule::settle_job(SkipJob job) {
     if (results_.size() >= kResultCacheLimit) results_.erase(results_.begin());
     results_[job.hash] = outcome;
     jobs_.erase(job.hash);
+
+    // 批量聚合归桶(对齐 Python on_done): 终态只分 ok / failed, 门禁拒绝不建 job、不在本片。
+    {
+        std::lock_guard<std::mutex> lk(bulk_mutex_);
+        const auto bulk_it = bulk_by_hash_.find(job.hash);
+        if (bulk_it != bulk_by_hash_.end()) {
+            const auto bulk = bulks_.find(bulk_it->second);
+            if (bulk != bulks_.end()) {
+                auto& summary = bulk->second;
+                if (outcome.ok) ++summary.ok;
+                else ++summary.failed;
+                summary.results[job.hash] = outcome;
+                if (summary.pending > 0) --summary.pending;
+                if (summary.pending == 0) summary.settled = true;
+            }
+            bulk_by_hash_.erase(bulk_it);
+        }
+    }
 }
 
 void OpsModule::step_job(const std::string& hash, double now_seconds) {

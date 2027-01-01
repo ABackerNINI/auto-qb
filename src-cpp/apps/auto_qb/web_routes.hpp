@@ -50,6 +50,9 @@ class TransferModule;
 namespace auto_qb::relocate {
 class RelocateModule;
 }
+namespace auto_qb::app {
+class SkipBulkTracker;
+}
 
 namespace auto_qb::app {
 
@@ -133,6 +136,8 @@ struct WebRouteDeps {
     OpenPathPort* open_path = nullptr;
     ClaimLauncherPort* claim_launcher = nullptr;
     TrafficAgentPort* traffic_agent = nullptr;
+    // 批量跳检终态聚合映射(bulk_id ↔ cmd_id); 空 = 未装配。
+    SkipBulkTracker* skip_bulk_tracker = nullptr;
     WebCommandProcessor* processor = nullptr;
     std::string config_path;
     std::string backup_dir;

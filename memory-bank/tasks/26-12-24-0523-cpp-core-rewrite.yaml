@@ -774,5 +774,10 @@ events:
   step: ''
   from: ''
   to: 'round2 B6: 自动维护周期泵 MaintenancePump(task_line 节流 tick/id 游标分批/全局清理任务到期触发/dry-run 零写与门禁沿用//api/hr/status pump 段)'
+- time: 2027-01-01 23:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'round2 B2b: bulk skip 终态聚合端到端(bulk↔cmd tracker→/api/cmd 聚合回执)、五动作接 WriteActionsPort 502、ops bulks_ mutex/TTL'
 hold: ''
-checksum: 879fe919f4e0425c72d56b7f27b313009a9da9967f0c7469da5eb94abae94952
+checksum: e9b4ebde9063681653b50e0a32b42e3f6cde2cb8caabb2c7d3e8a50ab5759ead

@@ -56,6 +56,7 @@
 #include "qb_ops_port.hpp"
 #include "recording_writes.hpp"
 #include "open_path_port.hpp"
+#include "skip_bulk_tracker.hpp"
 #include "claim_launcher_port.hpp"
 #include "traffic_agent_port.hpp"
 #include "web_routes.hpp"
@@ -3214,6 +3215,8 @@ int run_app(int argc, char** argv) {
         LocalOpenPathPort open_path_port(once ? std::optional<bool>(false) : std::nullopt);
         // claim 启动器: resolve tool_exe 同目录/tool_dir 下的平台启动器, 30s 有界前台执行。
         LocalClaimLauncherPort claim_launcher;
+        // 批量跳检终态聚合映射: bulk_id ↔ cmd_id, 主循环钩子回写命令注册表。
+        SkipBulkTracker skip_bulk_tracker;
         // relaunch 端口: 守卫对齐 Python _desired(来源开启 + global_traffic_monitor* +
         // web.enabled + 凭证非空); alive 恒 false——本构建无 gtm 订阅线程, 探活/拉起/
         // 心跳/注销在 Python agent, 不伪造可促拉起。
@@ -3565,6 +3568,7 @@ int run_app(int argc, char** argv) {
             // 跳检相位机微步推进挂主循环任务线: 命令提交只做前置与建 job, 相位阶段由
             // 主循环按预算调度, 不在命令/请求线程内阻塞等待整段相位完成。
             ops.advance_due(50.0, 20);
+            ops.prune_bulks();
         };
 
         WebCommandProcessor command_processor(
@@ -3584,6 +3588,7 @@ int run_app(int argc, char** argv) {
         route_deps.relocate = &relocate;
         route_deps.open_path = &open_path_port;
         route_deps.claim_launcher = &claim_launcher;
+        route_deps.skip_bulk_tracker = &skip_bulk_tracker;
         route_deps.traffic_agent = &traffic_agent;
         // gtm 工具桥: 现读发现指针转发, 指针未就绪时闭包回空响应(路由收口 502)。
         route_deps.tool_call = make_tool_bridge_call();
@@ -3709,6 +3714,14 @@ int run_app(int argc, char** argv) {
             if (route_deps.open_path) {
                 route_deps.open_path->drain_open_results(
                     [&](const std::string& id, const contracts::WebJson& result, const std::string& error) {
+                        if (web) web->commands().complete(id, result, error);
+                    });
+            }
+            // 批量跳检终态聚合: 落定的 bulk 聚合回执回写对应命令, 映射随回收。
+            if (route_deps.skip_bulk_tracker) {
+                route_deps.skip_bulk_tracker->poll_and_complete(
+                    ops, [&](const std::string& id, const contracts::WebJson& result,
+                             const std::string& error) {
                         if (web) web->commands().complete(id, result, error);
                     });
             }

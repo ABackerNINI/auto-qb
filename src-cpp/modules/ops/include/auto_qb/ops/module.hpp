@@ -1,7 +1,9 @@
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <string>
@@ -201,6 +203,23 @@ public:
     void set_protection_providers(std::function<bool(const std::string&)> write_pending,
                                   std::function<bool(const std::string&)> relocating);
 
+    // 批量跳检终态聚合: 登记一批已提交 hash, 各 job 终态到达后自动归桶; 全部落定 settled=true。
+    // 终态只分 ok / failed 两桶: 相位机不存在 skipped 终态(门禁拒绝在提交时点同步归类, 不建 job)。
+    struct SkipBulkSummary {
+        std::size_t ok = 0;
+        std::size_t failed = 0;
+        std::size_t pending = 0;
+        bool settled = false;
+        std::map<std::string, SkipOutcome> results;
+        std::chrono::steady_clock::time_point created_at =
+            std::chrono::steady_clock::now();
+    };
+    std::string register_skip_bulk(std::vector<std::string> hashes);
+    // 批量聚合快照(值拷贝): HTTP/主循环跨线程读取, 不返回内部指针。
+    [[nodiscard]] std::optional<SkipBulkSummary> skip_bulk(const std::string& id) const;
+    // 淘汰超过 TTL 的已落定批量(主循环周期调用, 防长驻)。
+    void prune_bulks();
+
     // Read-only gates (zero state mutation, zero qB writes).
     std::vector<GateVerdict> skip_gates_detail(const std::string& hash, const contracts::Torrent& torrent);
     SkipPrecheck skip_check_precheck(const std::string& hash);
@@ -247,6 +266,7 @@ private:
     SkipReaddOptions build_readd_options(const contracts::Torrent& torrent) const;
     SkipOutcome blocked_outcome(const std::vector<GateVerdict>& verdicts, bool force, bool dry_run) const;
     void persist_state_();
+    void prune_bulks_locked();
 
     std::function<std::shared_ptr<const contracts::ConfigView>()> config_;
     contracts::TorrentReadModel* torrents_ = nullptr;
@@ -267,6 +287,11 @@ private:
     std::map<std::string, SkipJob> jobs_;
     std::map<std::string, SkipOutcome> results_;
     std::set<std::string> active_rechecks_;
+
+    mutable std::mutex bulk_mutex_;
+    std::map<std::string, SkipBulkSummary> bulks_;
+    std::map<std::string, std::string> bulk_by_hash_;
+    std::uint64_t next_bulk_id_ = 1;
 };
 
 }  // namespace auto_qb::ops

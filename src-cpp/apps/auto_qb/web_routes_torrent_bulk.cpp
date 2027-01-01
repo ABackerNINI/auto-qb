@@ -1,4 +1,5 @@
 #include "web_routes.hpp"
+#include "skip_bulk_tracker.hpp"
 #include <algorithm>
 #include <cctype>
 #include <limits>
@@ -508,16 +509,21 @@ WebCommandProcessResult run_bulk(const Json& p, const WebRouteDeps& d) {
         }
         const bool force = payload.value("force", false);
         std::size_t submitted = 0, skipped = 0, failed = 0;
+        std::vector<std::string> submitted_hashes;
         for (const auto& h : known) {
             ops::SkipCheckRequest req; req.source = "web"; req.force = force;
             const auto out = d.ops->submit_skip(h, req);
-            if (out.ok) ++submitted;
-            else ++skipped;  // 提交时拒绝一律记拒绝桶; 相位终态失败由主循环推进后落 results_
+            if (out.ok) { ++submitted; submitted_hashes.push_back(h); }
+            else if (out.skipped) ++skipped;   // 在途/忙/已移除: 拒绝桶
+            else ++failed;                     // 闸门拒绝/提交错误: 失败桶
         }
-        // 本片只走到异步提交(前置 + 建 job, 毫秒级); 相位终态由主循环推进后落 results_。
-        // 故此处 failed 恒 0 = 提交时点无失败, 不代表终态结果; 终态聚合回执不在本片(对齐 Python on_done)。
+        // 登记批量聚合: 各 job 终态由主循环推进后在 ops 侧归桶(对齐 Python on_done)。
+        std::string bulk_id;
+        if (!submitted_hashes.empty()) bulk_id = d.ops->register_skip_bulk(submitted_hashes);
+        // 本片只走到异步提交(前置 + 建 job, 毫秒级); 相位终态由主循环推进后落 results_/bulk 聚合。
         truth["submit_phase_only"] = true;
         truth["submitted"] = submitted; truth["skipped"] = skipped; truth["failed"] = failed;
+        if (!bulk_id.empty()) truth["bulk_id"] = bulk_id;
         if (failed || skipped || missing || missing_groups) {
             set_error(o, 400, "bulk_skip_check_partial",
                       "批量跳检: 受理 " + std::to_string(submitted) + ", 拒绝 " + std::to_string(skipped) +
@@ -559,7 +565,8 @@ WebCommandProcessResult run_bulk(const Json& p, const WebRouteDeps& d) {
     }
     if (!known.empty()) {
         // 停/起是自有写待回流登记表关注的状态轴: 经写动作端口(生产根挂 RecordingWrites
-        // 装饰器)下发, 登记进 own-write 表; 其余写动作维持直连 qB, 快照由下一次真实同步校正。
+        // 装饰器)下发, 登记进 own-write 表; 其余批量写动作同样走写动作装饰层, 仅 receipt.ok()
+        // 才落库/登记, 失败按 502 qb_command_failed 收口, 不误报成功。
         if (action == "pause" || action == "resume") {
             if (d.writes) {
                 const auto receipt = action == "pause"
@@ -575,6 +582,44 @@ WebCommandProcessResult run_bulk(const Json& p, const WebRouteDeps& d) {
             } else {
                 if (action == "pause") d.qb->pause_torrents(known);
                 else d.qb->resume_torrents(known);
+            }
+        } else if (d.writes && (action == "add_tags" || action == "remove_tags" ||
+                                action == "set_category" || action == "limits" ||
+                                action == "location")) {
+            contracts::WriteReceipt receipt;
+            if (action == "add_tags") {
+                receipt = d.writes->add_tags(known, tags, false);
+            } else if (action == "remove_tags") {
+                receipt = d.writes->remove_tags(known, tags, false);
+            } else if (action == "set_category") {
+                receipt = d.writes->set_category(known, payload.value("category", std::string()), false);
+            } else if (action == "limits") {
+                const bool have_up = up && *up >= 0;
+                const bool have_dl = dl && *dl >= 0;
+                contracts::WriteReceipt up_receipt, dl_receipt;
+                if (have_up) up_receipt = d.writes->set_upload_limit(known, *up, false);
+                if (have_dl) dl_receipt = d.writes->set_download_limit(known, *dl, false);
+                if (have_up && have_dl) {
+                    receipt = up_receipt.ok() ? dl_receipt : up_receipt;
+                    // 双限都失败: detail 合并两侧原因, 不只留下行侧。
+                    if (!up_receipt.ok() && !dl_receipt.ok()) {
+                        receipt.status = "error";
+                        receipt.detail = up_receipt.detail + " | " + dl_receipt.detail;
+                    }
+                } else if (have_up) {
+                    receipt = up_receipt;
+                } else if (have_dl) {
+                    receipt = dl_receipt;
+                } else {
+                    receipt.status = "ok";  // 两限都未给值: noop
+                }
+            } else if (action == "location") {
+                receipt = d.writes->set_location(known, loc, false);
+            }
+            if (!receipt.ok()) {
+                set_error(o, 502, "qb_command_failed",
+                          contracts::ErrorEventRing::sanitize(receipt.detail));
+                return o;
             }
         } else if (action == "delete") {
             d.qb->delete_torrents(known, df);
@@ -664,7 +709,17 @@ WebCommandProcessResult execute_torrent_bulk_command(const contracts::WebCommand
     }
     if (!d.qb || !d.store) { set_error(o, 503, "qb_unavailable", "qB 未连接"); return o; }
     try {
-        if (type == "bulk_torrents") return run_bulk(p, d);
+        if (type == "bulk_torrents") {
+            auto outcome = run_bulk(p, d);
+            // 登记 bulk_id ↔ cmd_id 映射: 主循环钩子轮询 ops 批量聚合, 落定后回写本命令回执。
+            if (d.skip_bulk_tracker) {
+                const auto& truth = outcome.result.value("truth", Json::object());
+                if (truth.is_object() && truth.contains("bulk_id")) {
+                    d.skip_bulk_tracker->attach(truth.at("bulk_id").get<std::string>(), cmd.id);
+                }
+            }
+            return outcome;
+        }
         if (type == "add_torrents") return run_add(p, d);
         if (type.find("_group") != std::string::npos) {
             std::string k; if (!string_field(p, "key", k)) return domain_validation_error("参数类型非法", "invalid_payload");
