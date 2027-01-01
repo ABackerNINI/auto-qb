@@ -140,7 +140,7 @@ int main() {
     struct stat st {};
     CHECK_EQ(::stat(path.c_str(), &st), 0);
     CHECK_EQ(static_cast<int>(st.st_mode & 0777), 0600);
-    CHECK_EQ(::stat(base.c_str(), &st), 0);
+    CHECK_EQ(::stat(base.path().c_str(), &st), 0);
     CHECK_EQ(static_cast<int>(st.st_mode & 0777), 0700);
 
     // F22: existing directories passed by atomic_write_file must not be chmod-ed.
@@ -166,7 +166,7 @@ int main() {
     }
     CHECK(threw);
     std::size_t leftovers = 0;
-    for (const auto& entry : std::filesystem::directory_iterator(base)) {
+    for (const auto& entry : std::filesystem::directory_iterator(base.path())) {
         if (entry.path().filename().string().find(".tmp.") != std::string::npos) ++leftovers;
     }
     CHECK_EQ(leftovers, static_cast<std::size_t>(0));

@@ -114,11 +114,17 @@ def test_excludes_match_plan_d4_list() -> None:
 def test_tar_cmd_streams_whole_tree_with_git() -> None:
     root = Path("repo-root")
     cmd = linux_ci.tar_cmd(root)
-    assert cmd[:2] == ["tar", "-C"] and cmd[2] == str(root), "打包基准 = 仓库根"
+    assert cmd[1] == "-C" and cmd[2] == str(root), "打包基准 = 仓库根"
+    assert Path(cmd[0]).name.lower().startswith("tar"), "打包二进制 = tar(GNU/bsdtar)"
     for pat in linux_ci.EXCLUDES:
         assert pat in cmd, f"排除清单项漏传: {pat}"
     assert "-cf" in cmd and cmd[-2:] == ["-", "."], "输出走 stdin 流, 打包整棵树"
     assert ".git" not in linux_ci.EXCLUDES, ".git 必须随拷(find_root 坑)"
+
+
+def test_tar_exe_resolves_existing_binary() -> None:
+    exe = linux_ci.tar_exe()
+    assert os.name != "nt" or Path(exe).is_absolute() or shutil.which(exe) is not None
 
 
 def test_extract_script_unpacks_to_work_code() -> None:

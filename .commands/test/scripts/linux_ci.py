@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -88,6 +89,11 @@ EXCLUDES = (
     ".ruff_cache",
     "auto-qb-data",
     "tmp-analysis",
+)
+#: GNU tar 在 Git for Windows 安装树内的候选位置(打包二进制偏好; 其余平台/未装 Git 回退 PATH)
+GNU_TAR_CANDIDATES = (
+    r"C:\Program Files\Git\usr\bin\tar.exe",
+    r"C:\Program Files (x86)\Git\usr\bin\tar.exe",
 )
 #: R6 分层超时: 内层(pytest)先到, 引擎包装 1800s(.commands/test/config.toml)兜外层
 INNER_PYTEST_TIMEOUT = 1500
@@ -166,9 +172,23 @@ def sanitize_name(name: str) -> str:
     return slug
 
 
+def tar_exe() -> str:
+    """宿主侧 tar 二进制路径: 优先 Git for Windows 自带的 GNU tar。
+
+    Windows PATH 默认解析到的 `tar` 是 bsdtar(System32); bsdtar 对排除清单内、但 ACL 不可读的
+    目录(坑档 py313-mkdir-0700-protected-dacl: 提权会话残留的受保护 DACL 目录)在 lstat 阶段
+    就 fatal, --exclude 也拦不住。GNU tar 先按排除名匹配再 stat, 跳过读不进去的排除子树, 不因
+    这类陈旧缓存目录失败。候选不存在(非 Windows / 未装 Git)时回退 PATH 上的 `tar`。
+    """
+    for cand in GNU_TAR_CANDIDATES:
+        if Path(cand).is_file():
+            return cand
+    return shutil.which("tar") or "tar"
+
+
 def tar_cmd(root: Path) -> list[str]:
     """宿主侧 tar 打包命令(D4 推模式): stdin 流, 排除清单逐项, 工作树整棵含 .git 与 WIP。"""
-    cmd = ["tar", "-C", str(root)]
+    cmd = [tar_exe(), "-C", str(root)]
     for pat in EXCLUDES:
         cmd += ["--exclude", pat]
     return cmd + ["-cf", "-", "."]

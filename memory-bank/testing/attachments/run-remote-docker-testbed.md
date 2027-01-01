@@ -66,3 +66,22 @@
   `cmake --build build/linux-release --target coverage-gate`。
 - **口径与边界**: 容器内改动只用于探明问题, **交付修复必须落主仓**; 该容器可在提交前
   预验 Linux 端, 但不替代 GitHub Actions 上传的 `env.json` artifact 对账与真实 CI 放行。
+
+## cpp e2e ELF 预置(2027-01-01)
+
+> 用途: `test.linux-e2e --backend cpp` 在 `auto-qb-testbed` 容器内跑原生 C++ 二进制 e2e;
+> ELF 不烘焙进 testbed 镜像, 需先在 verify 容器构建后拷入 testbed 固定路径。
+> 触发: test.linux-e2e --backend cpp, E2E_CPP_EXE, /opt/auto-qb-linux/auto-qb, cpp_ui_harness
+
+- **产物来源**: verify 容器 `auto-qb-cpp-linux-verify` 内 `src-cpp/build/linux-release/auto-qb`
+  (随 `cpp.verify` / `verify.py --preset linux-release` 构建); 动态依赖仅 libssl/libcrypto/
+  libstdc++/libgcc/libc, testbed 镜像齐备, 无需另拷 vcpkg 产物。
+- **拷入固定路径**: 宿主经 docker CLI 两跳 tar 流(无宿主 tar/python 入 PATH 时可走 tarfile 流式):
+  `docker exec auto-qb-cpp-linux-verify tar -cf - -C <build-dir> auto-qb | docker exec -i
+  auto-qb-testbed tar -xf - -C /opt/auto-qb-linux && chmod +x /opt/auto-qb-linux/auto-qb`。
+  固定路径 = `.commands/test/scripts/linux_e2e.py::CPP_EXE_DEFAULT`, 经 `E2E_CPP_EXE` 传给
+  `scripts/cpp_ui_harness.py`; 该路径缺失/不可执行时 task 以 rc 27 在推代码前响亮失败。
+- **复跑**: `commands run test.linux-e2e --backend cpp`(默认 `--backend python`, 桩档不变);
+  代码快照/venv/node_modules 接挂与 Python 桩档同一套, 差异仅后端选择 env 与 ELF 前置校验。
+- **边界**: ELF 是 Linux release 产物, 换架构/ glibc 后须重新构建拷入; 镜像重建(test.linux-env)
+  会清空 `/opt/auto-qb-linux`, 需按上述重拷。

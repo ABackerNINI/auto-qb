@@ -36,6 +36,12 @@ UV_PYTHON_DOWNLOADS=never 下任何意外重建路径都会直接死(不许偷�
 桩服务与浏览器断言都不读它 —— 导出是死重量, 还会误导人把容器 e2e 耗时往 testbed 档上解读
 (e2e 数字本就不进基线, 见上)。
 
+**cpp 档(`--backend cpp`, 默认仍是 python)**: 后端选择经 `E2E_BACKEND=cpp` 透传给
+tests/e2e/harness.mjs(桩命令切到 scripts/cpp_ui_harness.py 拉起原生 ELF), `E2E_CPP_EXE` 指到
+容器内固定路径 `CPP_EXE_DEFAULT`。ELF 不烘焙进 testbed 镜像, 须先在 verify 容器构建后拷入该路径
+(配方见 memory-bank/testing/attachments/run-remote-docker-testbed.md); 缺失在推代码前以 rc 27
+响亮失败, 不把问题甩给 playwright。python 档不追加任何 cpp 变量, 既有桩档环境面零变化。
+
 **代理不透传(取舍留痕, 对照 linux_ci.container_env)**: e2e 的稳定面全程容器内回环 —— 桩
 127.0.0.1 与 chromium 同容器, playwright 二进制/chromium/npm 接挂面**零外呼**(三者都烘在镜像
 里, npm 依赖走 symlink); **venv delta 段仍可能外呼 PyPI 索引**(uv pip install), 失败走 R9 换源
@@ -90,8 +96,16 @@ ENGINE_TIMEOUT_MARGIN = 600  # 引擎 - 内层最小余量(付 tar 推送 + venv
 #: fast 子集默认 grep(与 Windows 侧 npm run test:e2e:fast 同口径); --full 才去掉
 FAST_GREP = "@fast"
 
-#: 容器 -e 面(e2e 口径): 只有 LANG; 代理不透传(取舍见 docstring), 其余靠镜像 ENV 与 run_script
+#: 容器 -e 面(e2e 口径): 基础面只有 LANG; 代理不透传(取舍见 docstring), 其余靠镜像 ENV 与 run_script
 E2E_ENV_BASE = (("LANG", "C.UTF-8"), )
+#: cpp 档后端: python = Python 桩(既有默认形态); cpp = 原生 C++ 二进制(经 E2E_BACKEND 被
+#: tests/e2e/harness.mjs 识别, 桩命令切到 scripts/cpp_ui_harness.py)
+BACKEND_CHOICES = ("python", "cpp")
+#: cpp 档容器内 ELF 固定路径(ELF 不烘焙进 testbed 镜像, 由 verify 容器构建后拷入; 预置配方见
+#: memory-bank/testing/attachments/run-remote-docker-testbed.md「cpp e2e ELF 预置」)
+CPP_EXE_DEFAULT = "/opt/auto-qb-linux/auto-qb"
+#: cpp 档 ELF 缺失/不可执行的准备段退出码(接续 20-24 venv / 26 node_modules, 不与既有号冲突)
+CPP_EXE_MISSING_RC = 27
 
 
 def e2e_playwright_args(full: bool, extra: list[str]) -> list[str]:
@@ -103,6 +117,19 @@ def e2e_playwright_args(full: bool, extra: list[str]) -> list[str]:
     """
     args = [] if full else ["--grep", FAST_GREP]
     return args + extra
+
+
+def e2e_env(backend: str) -> list[tuple[str, str]]:
+    """容器 -e 面: 基础面只有 LANG(既有取舍); cpp 档追加 E2E_BACKEND / E2E_CPP_EXE。
+
+    E2E_BACKEND 被 tests/e2e/harness.mjs 读作后端选择(桩命令随之切 cpp_ui_harness.py);
+    E2E_CPP_EXE 被 scripts/cpp_ui_harness.py 读作 ELF 显式路径(覆盖其平台默认解析)。
+    python 档不追加任何 cpp 变量, 既有桩档环境面零变化。
+    """
+    pairs = list(E2E_ENV_BASE)
+    if backend == "cpp":
+        pairs += [("E2E_BACKEND", "cpp"), ("E2E_CPP_EXE", CPP_EXE_DEFAULT)]
+    return pairs
 
 
 def run_script() -> str:
@@ -140,8 +167,8 @@ timeout -k {TIMEOUT_KILL_GRACE} {INNER_E2E_TIMEOUT} node_modules/.bin/playwright
 """
 
 
-def _parse_args(argv: list[str]) -> tuple[str, str, bool, list[str]]:
-    """argv -> (python 版本, slug, full, 透传参数); `--` 之后原样透传 playwright。
+def _parse_args(argv: list[str]) -> tuple[str, str, bool, str, list[str]]:
+    """argv -> (python 版本, slug, full, backend, 透传参数); `--` 之后原样透传 playwright。
 
     未知旗标响亮拒绝(rc 2 由 main 落); 透传参数不再校验 —— playwright 自己对非法参数报错。
     """
@@ -150,7 +177,7 @@ def _parse_args(argv: list[str]) -> tuple[str, str, bool, list[str]]:
         left, extra = argv[:sep], argv[sep + 1:]
     else:
         left, extra = list(argv), []
-    py_ver, name, full = linux_ci.DEFAULT_PYTHON, "", False
+    py_ver, name, full, backend = linux_ci.DEFAULT_PYTHON, "", False, "python"
     i = 0
     while i < len(left):
         arg = left[i]
@@ -163,12 +190,17 @@ def _parse_args(argv: list[str]) -> tuple[str, str, bool, list[str]]:
         elif arg == "--full":
             full = True
             i += 1
+        elif arg == "--backend" and i + 1 < len(left):
+            backend = left[i + 1]
+            i += 2
         else:
             raise ValueError(
-                f"未知参数: {arg}(本 task 只认 --python <3.12|3.13> / --name <slug> / --full / "
-                "-- <playwright 参数透传>)"
+                f"未知参数: {arg}(本 task 只认 --python <3.12|3.13> / --name <slug> / "
+                f"--backend <{'|'.join(BACKEND_CHOICES)}> / --full / -- <playwright 参数透传>)"
             )
-    return py_ver, name, full, extra
+    if backend not in BACKEND_CHOICES:
+        raise ValueError(f"未知后端: {backend!r}(只认 {'|'.join(BACKEND_CHOICES)})")
+    return py_ver, name, full, backend, extra
 
 
 def main(argv: list[str]) -> int:
@@ -179,7 +211,7 @@ def main(argv: list[str]) -> int:
         print("action-without-args")
         return 0
     try:
-        py_ver, name, full, extra = _parse_args(argv)
+        py_ver, name, full, backend, extra = _parse_args(argv)
         venv = linux_ci.pick_venv_template(py_ver)
         slug = linux_ci.sanitize_name(name) if name else linux_ci.auto_slug()
     except ValueError as exc:
@@ -198,7 +230,22 @@ def main(argv: list[str]) -> int:
     root = Path(__file__).resolve().parents[3]  # <root>/.commands/test/scripts/linux_e2e.py
     work = f"{linux_ci.TESTS_ROOT}/{slug}"
     subset = "全量(--full)" if full else f"@fast 子集(默认 --grep {FAST_GREP})"
-    print(f"[linux-e2e] 会话 {slug}(python {py_ver}, {subset}) -> {CONTAINER}:{work}")
+    print(f"[linux-e2e] 会话 {slug}(python {py_ver}, backend={backend}, {subset}) -> {CONTAINER}:{work}")
+
+    # cpp 档前置: ELF 必须已在容器内预置(ELF 不烘焙进镜像; 缺失在推代码/起 playwright 前响亮失败)。
+    if backend == "cpp":
+        elf_proc = subprocess.run(
+            ["docker", "exec", CONTAINER, "test", "-x", CPP_EXE_DEFAULT], check=False
+        )
+        if elf_proc.returncode != 0:
+            print(
+                f"[FAIL] cpp 档 ELF 缺失或不可执行: {CPP_EXE_DEFAULT}"
+                f"(docker test -x rc={elf_proc.returncode})。NEXT: 先在 auto-qb-cpp-linux-verify "
+                "容器构建 Linux release ELF, 拷入 testbed 该路径(配方见 "
+                "memory-bank/testing/attachments/run-remote-docker-testbed.md「cpp e2e ELF 预置」); "
+                "Python 桩档(--backend python)不需要此文件。"
+            )
+            return CPP_EXE_MISSING_RC
 
     # R6 兜底清扫(开跑前, 复用 linux_ci 同一份脚本): 双条件回收旧残留, 失败不挡本轮
     subprocess.run(
@@ -246,7 +293,7 @@ def main(argv: list[str]) -> int:
     pw_args = e2e_playwright_args(full, extra)
     rc = subprocess.run(
         [
-            "docker", "exec", *linux_ci._exec_env(list(E2E_ENV_BASE), work, venv), CONTAINER, "bash", "-c",
+            "docker", "exec", *linux_ci._exec_env(e2e_env(backend), work, venv), CONTAINER, "bash", "-c",
             run_script(), "bash", *pw_args
         ],
         check=False,
@@ -265,6 +312,8 @@ def main(argv: list[str]) -> int:
         )
     elif rc == 26:
         print(f"[FAIL] node_modules 接挂失败(rc=26) —— playwright 未启动, 上方 [FAIL] 行已带 NEXT。")
+    elif rc == CPP_EXE_MISSING_RC:
+        print(f"[FAIL] cpp 档 ELF 缺失/不可执行(rc={CPP_EXE_MISSING_RC}) —— playwright 未启动, 上方 [FAIL] 行已带 NEXT。")
     elif rc >= 125:
         print(
             f"[FAIL] docker exec 自身失败(rc={rc}; 125=exec 启动失败/126=命令不可执行/127=找不到"

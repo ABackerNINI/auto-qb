@@ -20,7 +20,10 @@ fast 子集默认 / 动态端口 / UV_NO_SYNC / 内层 timeout / pid 标记)对�
 - test_venv_prep_same_route_as_linux_ci         venv 四步与 linux_ci 同款: cp 模板 + export --no-hashes + delta, 失败 rc 20-24
 - test_inner_timeout_layering                   timeout 与 playwright test "$@" 单条钉紧耦合(消费端 $@ 同钉), 值 == INNER_E2E_TIMEOUT 字面 10800 且引擎 - 内层 >= 余量
 - test_engine_timeout_pinned_in_config          config.toml 的 test.linux-e2e 引擎 timeout == ENGINE_TIMEOUT 字面 11400(防漂移)
-- test_parse_args_flags_and_ddash               --python/--name/--full 解析; 未知旗标响亮拒绝; -- 分隔透传
+- test_parse_args_flags_and_ddash               --python/--name/--full/--backend 解析; 未知旗标响亮拒绝; -- 分隔透传
+- test_backend_flag_and_default                 --backend python|cpp 解析与默认 python; 缺值/枚举外响亮拒绝
+- test_python_env_has_no_cpp_vars              python 档 -e 面零 cpp 变量(既有桩档环境面零变化)
+- test_cpp_env_pairs_and_exe_path              cpp 档追加 E2E_BACKEND=cpp/E2E_CPP_EXE, ELF 固定路径与 rc 27 钉面
 - test_safety_probe_admits_action_without_args  `--safety` 自认 action-without-args(闸门别白跑小时级 e2e)
 - test_no_component_duplication_from_linux_ci   不复制 linux_ci 组件: EXCLUDES/tar_cmd/extract_script/sweep_script/sanitize_name/auto_slug/pick_venv_template 无第二份
 """
@@ -65,7 +68,7 @@ def test_fast_subset_is_default() -> None:
 def test_extra_args_passthrough_after_ddash() -> None:
     args = linux_e2e.e2e_playwright_args(full=False, extra=["--reporter=line"])
     assert args == ["--grep", "@fast", "--reporter=line"]
-    _, _, full, extra = linux_e2e._parse_args(["--full", "--", "-k", "抽屉"])
+    _, _, full, _, extra = linux_e2e._parse_args(["--full", "--", "-k", "抽屉"])
     assert full and extra == ["-k", "抽屉"]
 
 
@@ -94,11 +97,11 @@ def test_auto_qb_testbed_not_exported() -> None:
 
 def test_env_base_lang_only_no_proxy() -> None:
     assert linux_e2e.E2E_ENV_BASE == (("LANG", "C.UTF-8"),
-                                     ), ("e2e 容器 -e 面只有 LANG: 代理不透传(桩/chromium/npm 接挂面零外呼, 取舍见模块 docstring)")
-    # 常量钉住还不够(评审): 换回 container_env() 全量 env 常量仍绿 —— 消费点必须真用 E2E_ENV_BASE
+                                     ), ("e2e 基础 -e 面只有 LANG: 代理不透传(桩/chromium/npm 接挂面零外呼, 取舍见模块 docstring)")
+    # 常量钉住还不够(评审): 换回 container_env() 全量 env 常量仍绿 —— 消费点必须真用 e2e_env()
     src = Path(linux_e2e.__file__).read_text(encoding="utf-8")
-    assert "_exec_env(list(E2E_ENV_BASE)" in src, (
-        "main 的 docker exec -e 面必须从 E2E_ENV_BASE 取值, 不许改回 linux_ci.container_env()"
+    assert "_exec_env(e2e_env(backend)" in src, (
+        "main 的 docker exec -e 面必须从 e2e_env(backend) 取值, 不许改回 linux_ci.container_env()"
         "(那会把宿主代理透传给 chromium, e2e 不需要)"
     )
 
@@ -141,9 +144,9 @@ def test_engine_timeout_pinned_in_config() -> None:
 
 
 def test_parse_args_flags_and_ddash() -> None:
-    py, name, full, extra = linux_e2e._parse_args(["--python", "3.12", "--name", "s3-x"])
-    assert (py, name, full, extra) == ("3.12", "s3-x", False, [])
-    assert linux_e2e._parse_args([]) == (linux_ci.DEFAULT_PYTHON, "", False, [])
+    py, name, full, backend, extra = linux_e2e._parse_args(["--python", "3.12", "--name", "s3-x"])
+    assert (py, name, full, backend, extra) == ("3.12", "s3-x", False, "python", [])
+    assert linux_e2e._parse_args([]) == (linux_ci.DEFAULT_PYTHON, "", False, "python", [])
     for bad in (["--bogus"], ["--python"]):  # 未知旗标 / 缺值
         try:
             linux_e2e._parse_args(bad)
@@ -151,6 +154,38 @@ def test_parse_args_flags_and_ddash() -> None:
             pass
         else:
             raise AssertionError(f"{bad} 应响亮拒绝")
+
+
+def test_backend_flag_and_default() -> None:
+    _, _, _, backend, _ = linux_e2e._parse_args(["--backend", "cpp"])
+    assert backend == "cpp"
+    _, _, _, backend, _ = linux_e2e._parse_args(["--backend", "python"])
+    assert backend == "python"
+    for bad in (["--backend"], ["--backend", "qt"]):  # 缺值 / 不在枚举
+        try:
+            linux_e2e._parse_args(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"{bad} 应响亮拒绝")
+
+
+def test_python_env_has_no_cpp_vars() -> None:
+    assert linux_e2e.e2e_env("python") == list(linux_e2e.E2E_ENV_BASE)
+    for key in ("E2E_BACKEND", "E2E_CPP_EXE"):
+        assert all(k != key for k, _ in linux_e2e.e2e_env("python"))
+
+
+def test_cpp_env_pairs_and_exe_path() -> None:
+    assert linux_e2e.CPP_EXE_DEFAULT == "/opt/auto-qb-linux/auto-qb"
+    pairs = dict(linux_e2e.e2e_env("cpp"))
+    assert pairs["E2E_BACKEND"] == "cpp"
+    assert pairs["E2E_CPP_EXE"] == linux_e2e.CPP_EXE_DEFAULT
+    # 基础面 LANG 仍在, 不丢既有取舍
+    assert linux_e2e.e2e_env("cpp")[0] == ("LANG", "C.UTF-8")
+    # 缺失退出码接续既有 20-26 段, 不与 playwright 透传/timeout 号冲突
+    assert linux_e2e.CPP_EXE_MISSING_RC == 27
+    assert linux_e2e.CPP_EXE_MISSING_RC not in (20, 21, 22, 23, 24, 26, 124)
 
 
 def test_safety_probe_admits_action_without_args() -> None:

@@ -729,5 +729,10 @@ events:
   from: ''
   to: 'review: r1 (正确性+测试缺口) 15 发现(11 fix + 4 nit)引文全过, 修 15 入池 0 检 15/15 轮 1, 基 c9d33d622d57→cf2f8139d658, 自查闭合 46 行; 发现×修复对照表: F1(minor ACCEPTANCE 同前缀 6 条 issue)→改 5 条·PASS; F2(minor 吞吐条引用悬空哈希 cf0202c0 与 92 提交数)→改「2026-12-28 终测之后 82 个提交(--since=2026-12-28 12:00 至 20888f50f)」, rss 条同步·PASS; F3(minor 吞吐条 run.py 关键词 0 命中)→改 run_acceptance.py:71,737 + max_tasks_per_tick·PASS; F4(minor rss 条 run.py measure_tick_drift 无命中)→改 run_acceptance.py:535,721·PASS; F5(nit idle_rss 关键词 0 命中)→改 rule_pump_idle/--probe·PASS; F6(minor web_routes 6 文件误记)→8 文件·PASS; F7(minor tracker 96 行误记)→76 行(含头文件 96), summary/lede/§04 同步·PASS; F8(minor HR 条 grep 截断)→补 20 处 :909–:1358·PASS; F9(nit app.cpp 3136-3143 偏移)→3132-3138·PASS; F10(nit relocate 1342 行误作 2 文件合计)→1635 行(1342+293), summary/lede 同步·PASS; F11(nit app.py:331 偏移)→324,329·PASS; F12(minor expr 拒绝期望不在 test_rules.cpp)→改列 test_config_error_matrix.cpp:245 与 test_config_validation.cpp:335-336·PASS; F13(minor 缺生产装配断言门)→rules issue §06 写入验收补条·PASS; F14(minor 四域无夹具)→test-real
     issue §06 写入域级夹具验收项·PASS; F15(minor 真机 perf 无自动门)→rss issue §06 写入自动门与复测回写要求·PASS; 中途 4 条 nit 转 fix 改处置; trailer: Review: 代码配置 · 1292 行 · blocker 0 · 修 15 · 入池 0 · 检 15/15 · 基 cf2f8139d658 · 派发 2 · 轮 1 · 自查 46 行 · 落后 0'
+- time: 2027-01-01 23:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'round2 B1: POSIX 面补跑(修 safe_dat_path POSIX 绝对路径误杀与 ScopedTempDir .path(); linux_e2e 新增 --backend cpp; linux_ci tar 优先 GNU tar; 容器 Linux ctest 54/55 + cpp e2e 39 passed)'
 hold: ''
-checksum: 499fe6cab680be7b0a42c62931835cdf01b8c50b0496791b7843dd7bc9a10fa6
+checksum: 4b93699347d4c744d452f2a86441ed1cc7c2cd5853bb266f670883de0e8347ab

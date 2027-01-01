@@ -172,12 +172,17 @@ bool bad_dat_component(const std::string& c) {
     if (!c.empty() && (c.back() == '.' || c.back() == ' ')) return true;
     return false;
 }
-// Reject absolute/UNC/drive-relative paths, '..' (both separators and C:..),
-// control chars and anything escaping the configured data directory.
+// Reject UNC/drive-relative markers, '..' (both separators and C:..), control
+// chars and anything escaping the configured data directory; a POSIX absolute
+// path is allowed only when it stays inside the data directory (containment below).
 bool safe_dat_path(const std::string& raw, const std::string& data_dir) {
     if (raw.empty() || raw.size() > 4096) return false;
     for (unsigned char c : raw) if (c <= 0x1f || c == 0x7f) return false;
-    if (raw.front() == '/' || raw.front() == '\\' || raw.front() == ':') return false;
+    // Reject UNC separators and drive-relative markers. A POSIX absolute path
+    // ('/...') is kept only when a non-empty root will contain it (checked below);
+    // without a data directory an absolute path cannot be contained against.
+    if (raw.front() == '\\' || raw.front() == ':') return false;
+    if (raw.front() == '/' && data_dir.empty()) return false;
     if (raw.size() >= 2 && std::isalpha(static_cast<unsigned char>(raw.front())) &&
         raw[1] == ':') {
         const bool drive_relative = raw.size() < 3 || (raw[2] != '/' && raw[2] != '\\');
