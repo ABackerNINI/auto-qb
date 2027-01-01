@@ -25,6 +25,18 @@ struct DirEntry {
     std::int64_t size = 0;
 };
 
+// Live link facts for a path (symlink / junction / hardlink alias detection).
+// Recognition scope: Windows = symlink + junction (reparse-point tag); POSIX = symlink +
+// same-volume hardlink (st_nlink >= 2, directory hardlinks are impossible). Target is the
+// resolved logical path; empty for hardlink / unreadable target.
+struct LinkInfo {
+    bool is_link = false;
+    // symlink / junction / hardlink; empty when not a link.
+    std::string kind;
+    // Resolved link target (normalized logical path); empty for hardlink/non-link.
+    std::string target;
+};
+
 // Narrow filesystem facts/operations used by relocate. Implementations own real-IO
 // concerns; tests inject a fake to model local/UNC/case/cross-drive paths and failures.
 class RelocateFsPort {
@@ -33,6 +45,8 @@ public:
     virtual PathKind probe(const std::string& path) = 0;
     virtual std::vector<DirEntry> list(const std::string& path) = 0;
     virtual std::optional<std::int64_t> free_space(const std::string& path) = 0;
+    // Live link inspection; default reports "not a link" so legacy fakes stay source-compatible.
+    virtual LinkInfo link_info(const std::string& path) const { (void)path; return {}; }
     // Move a file or directory tree. Must not silently overwrite an existing destination.
     virtual bool move_tree(const std::string& source, const std::string& target, std::string& error) = 0;
     // Remove empty directories strictly below root; root itself is preserved.
@@ -45,6 +59,7 @@ public:
     PathKind probe(const std::string& path) override;
     std::vector<DirEntry> list(const std::string& path) override;
     std::optional<std::int64_t> free_space(const std::string& path) override;
+    LinkInfo link_info(const std::string& path) const override;
     bool move_tree(const std::string& source, const std::string& target, std::string& error) override;
     bool remove_empty_dirs(const std::string& root) override;
 };
@@ -211,6 +226,25 @@ struct RelocateOutcome {
     RelocatePlan plan;
 };
 
+// Read-only add-dialog precheck result (§3.6.1), aligned to Python
+// `precheck_add` receipt: {cls, requested_path, actual_path, volume_free, reasons, notes}.
+struct PrecheckAddReason {
+    std::string gate;
+    std::string cls;
+    std::string text;
+};
+
+struct PrecheckAddResult {
+    std::string save_path;
+    std::string name;
+    std::string requested_path;
+    std::optional<std::string> actual_path;
+    std::optional<std::int64_t> volume_free;
+    std::string cls = "ok";  // ok / confirm / blocked
+    std::vector<PrecheckAddReason> reasons;
+    std::vector<std::string> notes;
+};
+
 using GroupMembersProvider = std::function<std::vector<std::string>(const std::string& hash)>;
 
 // C++ relocate boundary: precheck/build-plan and execute/cancel/history go through narrow
@@ -249,6 +283,8 @@ public:
     static std::string content_root_rel(const std::vector<std::string>& files);
     static std::string job_id_for(const std::string& mover, const std::string& source, const std::string& target);
     static std::string form_name(RelocateForm form);
+    // Plan form -> alias kind ("dir" / "file" / "direct"), aligned to Python alias_kind.
+    static std::string alias_kind_of_form(const std::string& form);
 
     // ---- Wiring / state slice ----
     void set_clock(std::function<double()> clock);
@@ -259,6 +295,8 @@ public:
 
     // ---- Read-only precheck + execution ----
     RelocatePlan precheck(const RelocateRequest& request) const;
+    // Add-dialog landing precheck (read-only): scope/link/volume facts, no state writes.
+    PrecheckAddResult precheck_add(const std::string& save_path, const std::string& name) const;
     RelocateOutcome execute(const RelocateRequest& request);
     RelocateOutcome retry_job(const std::string& job_id, bool confirm = false);
     RelocateOutcome cancel_job(const std::string& job_id, bool confirm = false);

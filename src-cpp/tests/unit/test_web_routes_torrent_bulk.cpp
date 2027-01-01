@@ -356,7 +356,7 @@ void test_relocate_bulk_location_move_failed_502() {
     CHECK_EQ(Json::parse(r.body).value("error_code", ""), std::string("move_failed"));
 }
 
-void test_relocate_precheck_add_blocked_is_200() {
+void test_relocate_precheck_add_dir_scope_confirm() {
     Fixture f;
     auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
     rel->relocate.enabled = true; f.deps.live_config->store(rel);
@@ -364,16 +364,18 @@ void test_relocate_precheck_add_blocked_is_200() {
     auto_qb::relocate::RelocateJob job;
     job.job_id = "J1"; job.hashes = {"HA"}; job.mover = "HA";
     job.source = "/scope"; job.target = "/dst";
+    job.content_source = "/scope/Show"; job.content_target = "/dst/Show";
+    job.form = "dir_alias";
     job.phase = auto_qb::relocate::RelocateJobPhase::Pending;
     state.jobs["J1"] = job;
     f.relocate.apply_state(state);
-    // blocked(在途作用域冲突)走 200 + truth.reasons, 路由层不再回 400。
-    const auto r = f.post("/api/relocate/precheck-add", R"({"save_path":"/scope/sub","name":"n"})");
+    // 目录别名作用域命中 -> confirm, actual_path 为 dst 侧镜像; 200 + truth.reasons。
+    const auto r = f.post("/api/relocate/precheck-add", R"({"save_path":"/scope","name":"Show/sub"})");
     CHECK_EQ(r.status, 200);
     const auto truth = Json::parse(r.body).at("truth");
-    CHECK_EQ(truth.value("cls", ""), std::string("blocked"));
-    CHECK_EQ(truth.at("reasons").size(), 1U);
-    CHECK_EQ(truth.at("reasons").at(0).value("gate", ""), std::string("active_scope"));
+    CHECK_EQ(truth.value("cls", ""), std::string("confirm"));
+    CHECK_EQ(truth.value("actual_path", ""), std::string("/dst/Show/sub"));
+    CHECK_EQ(truth.at("reasons").at(0).value("gate", ""), std::string("alias_scope"));
 }
 
 void test_validation_and_gates() {
@@ -556,7 +558,7 @@ int main() {
     test_relocate_cancel_terminal_guard();
     test_relocate_bulk_location_missing_targets();
     test_relocate_bulk_location_move_failed_502();
-    test_relocate_precheck_add_blocked_is_200();
+    test_relocate_precheck_add_dir_scope_confirm();
     test_recheck_partial_and_ops_gate();
     return auto_qb::test::finish("web_routes_torrent_bulk");
 }

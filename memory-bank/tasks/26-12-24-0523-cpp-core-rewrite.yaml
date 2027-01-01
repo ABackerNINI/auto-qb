@@ -744,5 +744,10 @@ events:
   step: ''
   from: ''
   to: 'round2 B3a: relocate 状态接 ledger(relocate_state 分片/序列化/逐型守卫 parse/切片 save 回滚)、Transfer/OpsPort 无 producer 保 fs 回退、move_failed 路由 502 注入'
+- time: 2027-01-01 23:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'round2 B3b-1: relocate precheck-add 改为真实落点探测(作用域命中/alias 链接识别含 Win junction 与 POSIX 硬链/actual_path 镜像/volume_free 真实卷空间/回执同形 Python)'
 hold: ''
-checksum: 564c5f3f63fc58604da82cab5eb6543108c9b1e2cd0ca6ea5cf0d8a7ceea4116
+checksum: 20e7783586aedbf1091454677ceca0265c4cdfebe8235573eff2454047fc84ea

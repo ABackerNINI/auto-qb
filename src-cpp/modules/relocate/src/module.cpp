@@ -9,6 +9,12 @@
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace auto_qb::relocate {
 
@@ -74,6 +80,16 @@ std::string first_3_join(const std::vector<std::string>& items) {
     }
     if (items.size() > 3) out += " 等共 " + std::to_string(items.size()) + " 个";
     return out;
+}
+
+// Resolve a raw link target against the link's own directory, then weakly canonicalize.
+std::string normalize_link_target(const std::string& link_path, const std::string& raw_target) {
+    if (raw_target.empty()) return {};
+    std::filesystem::path raw(raw_target);
+    if (raw.is_relative()) raw = std::filesystem::path(link_path).parent_path() / raw;
+    std::error_code ec;
+    const auto canon = std::filesystem::weakly_canonical(raw, ec);
+    return ec ? raw.lexically_normal().string() : canon.string();
 }
 
 }  // namespace
@@ -230,6 +246,12 @@ std::string RelocateModule::form_name(RelocateForm form) {
     return "unknown";
 }
 
+std::string RelocateModule::alias_kind_of_form(const std::string& form) {
+    if (form == "dir_alias") return "dir";
+    if (form == "file_links") return "file";
+    return "direct";
+}
+
 std::string RelocateModule::verdict_name(RelocateVerdict verdict) {
     switch (verdict) {
         case RelocateVerdict::Ok: return "ok";
@@ -293,6 +315,52 @@ std::optional<std::int64_t> LocalRelocateFs::free_space(const std::string& path)
     const auto info = std::filesystem::space(current, ec);
     if (ec) return std::nullopt;
     return static_cast<std::int64_t>(info.available);
+}
+
+LinkInfo LocalRelocateFs::link_info(const std::string& path) const {
+    LinkInfo out;
+    if (path.empty()) return out;
+#ifdef _WIN32
+    constexpr DWORD kMountPoint = 0xA0000003UL;  // IO_REPARSE_TAG_MOUNT_POINT (junction)
+    constexpr DWORD kSymlink = 0xA000000CUL;     // IO_REPARSE_TAG_SYMLINK
+    const int wlen = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+    if (wlen <= 0) return out;
+    std::wstring wpath(static_cast<std::size_t>(wlen), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wpath.data(), wlen);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW(wpath.c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return out;
+    CloseHandle(h);
+    if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) return out;
+    const DWORD tag = fd.dwReserved0;
+    if (tag == kMountPoint) out.kind = "junction";
+    else if (tag == kSymlink) out.kind = "symlink";
+    else return out;  // 其它重解析点(非别名)不视为链接。
+    out.is_link = true;
+#else
+    struct stat st;
+    if (lstat(path.c_str(), &st) != 0) return out;
+    if (S_ISLNK(st.st_mode)) {
+        out.kind = "symlink";
+        char buf[4096];
+        const ssize_t n = readlink(path.c_str(), buf, sizeof(buf) - 1);
+        if (n > 0) {
+            buf[n] = '\0';
+            out.target = normalize_link_target(path, buf);
+        }
+        return out;
+    }
+    if (!S_ISDIR(st.st_mode) && st.st_nlink >= 2) {
+        out.is_link = true;
+        out.kind = "hardlink";  // 硬链接无独立链接对象, 目标留空。
+    }
+    return out;
+#endif
+    // 目标解析: symlink/junction 走 read_symlink; 失败则目标留空。
+    std::error_code target_ec;
+    const auto target = std::filesystem::read_symlink(path, target_ec);
+    if (!target_ec) out.target = normalize_link_target(path, target.string());
+    return out;
 }
 
 bool LocalRelocateFs::move_tree(const std::string& source, const std::string& target, std::string& error) {
@@ -819,6 +887,104 @@ RelocatePlan RelocateModule::build_plan(const RelocateRequest& request, bool& fi
 RelocatePlan RelocateModule::precheck(const RelocateRequest& request) const {
     bool files_ok = false;
     return build_plan(request, files_ok);
+}
+
+namespace {
+
+// Tail of `path` relative to `scope` (empty when equal); nullopt when outside.
+std::optional<std::string> rel_under(const std::string& scope, const std::string& path) {
+    const std::string s = RelocateModule::normalize_for_compare(scope);
+    const std::string p = RelocateModule::normalize_for_compare(path);
+    if (s.empty() || p.empty()) return std::nullopt;
+    if (s == p) return "";
+    if (p.rfind(s + "/", 0) == 0) return p.substr(s.size() + 1);
+    return std::nullopt;
+}
+
+}  // namespace
+
+PrecheckAddResult RelocateModule::precheck_add(const std::string& save_path_in,
+                                               const std::string& name_in) const {
+    PrecheckAddResult out;
+    const std::string sp = trim_copy(save_path_in);
+    const std::string nm = trim_copy(name_in);
+    out.save_path = sp;
+    out.name = nm;
+    if (sp.empty() || nm.empty()) {
+        out.cls = "blocked";
+        out.reasons.push_back({"param", "blocked", "save_path 与 name 均不能为空"});
+        return out;
+    }
+    const std::string landing = normalize_path(join_path(sp, nm), false);
+    out.requested_path = landing;
+
+    LinkInfo link;
+    if (fs_) link = fs_->link_info(landing);
+
+    // Active non-terminal job whose alias scope covers the landing (mirrors Python
+    // scope_hit / evaluate_add sections 2-3; direct form has no alias, never hits).
+    const RelocateJob* scope_job = nullptr;
+    std::string scope_kind;
+    for (const auto& [id, job] : state_.jobs) {
+        if (job.phase != RelocateJobPhase::Pending && job.phase != RelocateJobPhase::Moving) continue;
+        const std::string kind = alias_kind_of_form(job.form);
+        if (kind == "direct") continue;
+        if (!paths_equal(sp, job.source)) continue;
+        const std::string scope_root = job.content_source.empty() ? job.source : job.content_source;
+        if (!within(scope_root, landing)) continue;
+        scope_job = &job;
+        scope_kind = kind;
+        break;
+    }
+
+    std::optional<std::int64_t> target_free;
+    if (scope_job) {
+        const std::string dst =
+            scope_job->content_target.empty() ? scope_job->target : scope_job->content_target;
+        target_free = free_space_of(dst);
+    }
+
+    if (scope_job && scope_kind == "dir") {
+        const std::string scope_root =
+            scope_job->content_source.empty() ? scope_job->source : scope_job->content_source;
+        const std::string dst_root =
+            scope_job->content_target.empty() ? scope_job->target : scope_job->content_target;
+        const auto rel = rel_under(scope_root, landing);
+        std::string actual = dst_root;
+        if (rel && !rel->empty()) actual = join_path(dst_root, *rel);
+        out.actual_path = actual;
+        out.volume_free = target_free;
+        out.cls = "confirm";
+        out.reasons.push_back({"alias_scope", "confirm",
+            "该目录已迁移到 " + dst_root + "(目录别名): 新种子将落到 " + actual +
+                " 而非请求路径 —— 如这是有意的请确认继续; 取消则不改动落点"});
+        out.notes.push_back(target_free.has_value() ? "目标卷剩余 " + std::to_string(*target_free) + " 字节"
+                                                    : "目标卷剩余不可判定");
+        return out;
+    }
+    if (scope_job && scope_kind == "file") {
+        if (link.is_link) {
+            if (!link.target.empty()) out.actual_path = link.target;
+            out.volume_free = target_free;
+            out.cls = "confirm";
+            out.reasons.push_back({"alias_file", "confirm",
+                "该路径当前是迁移别名链接: 写入将直接覆盖已迁到新位置的数据(同名不同内容会损坏原组数据) "
+                "—— 确认是同内容辅种再继续"});
+            return out;
+        }
+        out.notes.push_back("落在原盘真实目录, 与别名作用域无交叉");
+        return out;
+    }
+    if (link.is_link) {
+        if (!link.target.empty()) out.actual_path = link.target;
+        out.cls = "confirm";
+        out.reasons.push_back({"alias_path", "confirm",
+            "该路径当前是一条链接(" + link.kind + " -> " + link.target +
+                "): 添加将写入链接目标而非请求路径"});
+        return out;
+    }
+    out.cls = "ok";
+    return out;
 }
 
 // ---------------------------------------------------------------- execution ports

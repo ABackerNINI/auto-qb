@@ -26,6 +26,7 @@ using auto_qb::contracts::TorrentFile;
 using auto_qb::contracts::TorrentId;
 using auto_qb::contracts::WriteReceipt;
 using auto_qb::relocate::DirEntry;
+using auto_qb::relocate::LinkInfo;
 using auto_qb::relocate::LocalRelocateFs;
 using auto_qb::relocate::MemoryRelocateStateSlice;
 using auto_qb::relocate::PathKind;
@@ -73,6 +74,11 @@ public:
         if (auto it = free_by_path.find(key); it != free_by_path.end()) return it->second;
         return default_free;
     }
+    LinkInfo link_info(const std::string& path) const override {
+        const std::string key = RelocateModule::normalize_for_compare(path);
+        auto it = links.find(key);
+        return it == links.end() ? LinkInfo{} : it->second;
+    }
     bool move_tree(const std::string& source, const std::string& target, std::string& error) override {
         move_calls.push_back({source, target});
         if (fail_move) {
@@ -92,10 +98,14 @@ public:
     void entries(const std::string& path, std::vector<DirEntry> value) {
         dirs[RelocateModule::normalize_for_compare(path)] = std::move(value);
     }
+    void link(const std::string& path, LinkInfo info) {
+        links[RelocateModule::normalize_for_compare(path)] = std::move(info);
+    }
 
     std::map<std::string, PathKind> kinds;
     std::map<std::string, std::vector<DirEntry>> dirs;
     std::map<std::string, std::optional<std::int64_t>> free_by_path;
+    std::map<std::string, LinkInfo> links;
     std::optional<std::int64_t> default_free = static_cast<std::int64_t>(1024LL * 1024 * 1024);
     std::vector<std::pair<std::string, std::string>> move_calls;
     std::size_t remove_calls = 0;
@@ -1597,6 +1607,107 @@ void test_relocate_state_slice_restart_restore() {
     CHECK_EQ(mod2.state().history.size(), static_cast<std::size_t>(1));
 }
 
+// ---------- precheck-add(添加落点预检) ----------
+
+RelocateJob active_add_job(const std::string& id, const std::string& source,
+                           const std::string& content_source, const std::string& content_target,
+                           const std::string& form) {
+    RelocateJob j;
+    j.job_id = id;
+    j.hashes = {"T1"};
+    j.mover = "T1";
+    j.source = source;
+    j.target = content_target;
+    j.content_source = content_source;
+    j.content_target = content_target;
+    j.form = form;
+    j.phase = RelocateJobPhase::Pending;
+    j.attempts = 1;
+    return j;
+}
+
+void test_precheck_add_blocked_param() {
+    Harness h;
+    auto mod = h.make_module();
+    const auto r = mod.precheck_add("", "");
+    CHECK_EQ(r.cls, "blocked");
+    CHECK_EQ(r.reasons.at(0).gate, std::string("param"));
+}
+
+void test_precheck_add_ok_clean() {
+    Harness h;
+    auto mod = h.make_module();
+    const auto r = mod.precheck_add("/data", "Show");
+    CHECK_EQ(r.cls, "ok");
+    CHECK(!r.actual_path.has_value());
+    CHECK(!r.volume_free.has_value());
+    CHECK(r.reasons.empty());
+    CHECK_EQ(r.requested_path, std::string("/data/Show"));
+}
+
+void test_precheck_add_dir_scope_confirm() {
+    Harness h;
+    RelocateState state;
+    state.jobs["jr-1"] = active_add_job("jr-1", "/scope", "/scope/Show", "/dst/Show", "dir_alias");
+    auto mod = h.make_module();
+    mod.apply_state(state);
+    h.fs.free_by_path[RelocateModule::normalize_for_compare("/dst/Show")] =
+        static_cast<std::int64_t>(2LL << 30);
+    const auto r = mod.precheck_add("/scope", "Show/sub");
+    CHECK_EQ(r.cls, "confirm");
+    CHECK(r.actual_path.has_value());
+    CHECK_EQ(*r.actual_path, std::string("/dst/Show/sub"));
+    CHECK(r.volume_free.has_value());
+    CHECK_EQ(*r.volume_free, static_cast<std::int64_t>(2LL << 30));
+    CHECK_EQ(r.reasons.at(0).gate, std::string("alias_scope"));
+}
+
+void test_precheck_add_third_party_link() {
+    Harness h;
+    auto mod = h.make_module();
+    LinkInfo link;
+    link.is_link = true;
+    link.kind = "symlink";
+    link.target = "/real/dst";
+    h.fs.link("/data/Show", link);
+    const auto r = mod.precheck_add("/data", "Show");
+    CHECK_EQ(r.cls, "confirm");
+    CHECK(r.actual_path.has_value());
+    CHECK_EQ(*r.actual_path, std::string("/real/dst"));
+    CHECK_EQ(r.reasons.at(0).gate, std::string("alias_path"));
+}
+
+void test_precheck_add_file_scope_non_link_ok() {
+    Harness h;
+    RelocateState state;
+    state.jobs["jr-2"] = active_add_job("jr-2", "/scope", "/scope/Show", "/dst/Show", "file_links");
+    auto mod = h.make_module();
+    mod.apply_state(state);
+    const auto r = mod.precheck_add("/scope", "Show/ep1.mkv");
+    CHECK_EQ(r.cls, "ok");
+    CHECK(!r.actual_path.has_value());
+    CHECK(!r.volume_free.has_value());
+    CHECK(!r.notes.empty());
+}
+
+void test_precheck_add_file_scope_link_confirm() {
+    Harness h;
+    RelocateState state;
+    state.jobs["jr-3"] = active_add_job("jr-3", "/scope", "/scope/Show", "/dst/Show", "file_links");
+    auto mod = h.make_module();
+    mod.apply_state(state);
+    LinkInfo link;
+    link.is_link = true;
+    link.kind = "symlink";
+    link.target = "/dst/Show/ep1.mkv";
+    h.fs.link("/scope/Show/ep1.mkv", link);
+    const auto r = mod.precheck_add("/scope", "Show/ep1.mkv");
+    CHECK_EQ(r.cls, "confirm");
+    CHECK(r.actual_path.has_value());
+    CHECK_EQ(*r.actual_path, std::string("/dst/Show/ep1.mkv"));
+    CHECK_EQ(r.reasons.at(0).gate, std::string("alias_file"));
+}
+
 }  // namespace
 
 int main() {
@@ -1618,5 +1729,11 @@ int main() {
     test_relocate_state_parse_broken_json();
     test_relocate_state_parse_wrong_type_tolerant();
     test_relocate_state_slice_restart_restore();
+    test_precheck_add_blocked_param();
+    test_precheck_add_ok_clean();
+    test_precheck_add_dir_scope_confirm();
+    test_precheck_add_third_party_link();
+    test_precheck_add_file_scope_non_link_ok();
+    test_precheck_add_file_scope_link_confirm();
     return auto_qb::test::finish("relocate");
 }

@@ -411,27 +411,24 @@ WebCommandProcessResult relocate_precheck_add_cmd(const Json& p, const WebRouteD
     Json reasons = Json::array();
     Json notes = Json::array();
     std::string cls = "ok";
+    std::string requested = sp;
+    Json actual = nullptr;
+    Json volume_free = nullptr;
     if (!d.relocate) {
         cls = "blocked";
         reasons.push_back({{"gate", "unavailable"}, {"cls", "blocked"}, {"text", "迁移模块未接线"}});
     } else {
-        // 作用域冲突: 落点落在任一在途 job 的源/目标目录下即阻断(只读探测)。
-        for (const auto& job : d.relocate->active_jobs()) {
-            const auto within = [](const std::string& scope, const std::string& path) {
-                return !scope.empty() && !path.empty() &&
-                       (relocate::RelocateModule::within(scope, path) || relocate::RelocateModule::within(path, scope));
-            };
-            if (within(job.source, sp) || within(job.target, sp)) {
-                cls = "blocked";
-                reasons.push_back({{"gate", "active_scope"}, {"cls", "blocked"},
-                    {"text", "落点落在在途迁移作业作用域内: " + job.job_id}});
-            }
-        }
+        const auto result = d.relocate->precheck_add(sp, name);
+        cls = result.cls;
+        requested = result.requested_path;
+        for (const auto& r : result.reasons)
+            reasons.push_back({{"gate", r.gate}, {"cls", r.cls}, {"text", r.text}});
+        for (const auto& n : result.notes) notes.push_back(n);
+        if (result.actual_path) actual = Json(*result.actual_path);
+        if (result.volume_free) volume_free = Json(*result.volume_free);
     }
-    // 边界: 别名/链接实况探测与卷剩余容量未在本片建模, actual_path 取请求路径, volume_free 留空。
-    notes.push_back("别名探测与卷剩余容量未在本片建模, 见 S2b。");
-    o.result["truth"] = {{"cls", cls}, {"requested_path", sp}, {"actual_path", sp},
-        {"volume_free", nullptr}, {"reasons", reasons}, {"notes", notes}};
+    o.result["truth"] = {{"cls", cls}, {"requested_path", requested}, {"actual_path", actual},
+        {"volume_free", volume_free}, {"reasons", reasons}, {"notes", notes}};
     // blocked 也走 200 + truth.reasons(对齐 Python precheck_add 与 skip_check_precheck), 不在路由层回 400。
     return o;
 }
