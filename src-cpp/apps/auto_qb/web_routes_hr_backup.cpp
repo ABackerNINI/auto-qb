@@ -470,8 +470,10 @@ SiteRead read_site(const WebRouteDeps& d, const std::string& site) {
 
 HttpResponse handle_status(const contracts::HttpRequest&, const WebRouteDeps& d) {
     auto cfg = current_config(d); const double now = wall_now();
+    Json pump = d.maintenance_pump_status ? d.maintenance_pump_status() : Json::object();
     if (!cfg || !cfg->hr_check.enabled || !d.hr) return route_json_response(200,
         {{"enabled", false}, {"sites", Json::array()}, {"channel", Json::object()},
+         {"pump", pump},
          {"note", !cfg || !cfg->hr_check.enabled ? "HR 在线核实未启用(config.hr_check.enabled=false)" : "取数线程未启动"},
          {"now", now}});
     Json sites = Json::array();
@@ -480,6 +482,7 @@ HttpResponse handle_status(const contracts::HttpRequest&, const WebRouteDeps& d)
         sites.push_back(status_json(name, r.data, r.error, d, now)); }
     const auto& ch = cfg->hr_check.channel;
     return route_json_response(200, {{"enabled", true}, {"sites", std::move(sites)}, {"note", ""},
+        {"pump", std::move(pump)},
         {"now", now}, {"fetch_enabled", true}, {"worker_running", true},
         {"poll_interval", cfg->hr_check.min_interval}, {"sites_dir", d.hr->hr_data_dir().string()},
         {"shared_dir", cfg->hr_check.shared_dir}, {"writer", ""}, {"view_revision", 0},

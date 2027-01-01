@@ -769,5 +769,10 @@ events:
   step: ''
   from: ''
   to: 'round2 Linux 验证: GCC13 容器 133/133 构建、ctest 54/55(唯一红 perf_snapshot_publish 既存性能面); 修 link_info POSIX 分支 is_link'
+- time: 2027-01-01 23:40
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'round2 B6: 自动维护周期泵 MaintenancePump(task_line 节流 tick/id 游标分批/全局清理任务到期触发/dry-run 零写与门禁沿用//api/hr/status pump 段)'
 hold: ''
-checksum: 66c670057dd52872ff0f18eb4dfcda32744af4585f72d86c0f7accbb637714ab
+checksum: 879fe919f4e0425c72d56b7f27b313009a9da9967f0c7469da5eb94abae94952

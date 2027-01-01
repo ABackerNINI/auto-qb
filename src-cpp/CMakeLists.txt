@@ -122,6 +122,7 @@ foreach(mod IN ITEMS tracker maintenance ops grouping relocate traffic_monitor s
     auto_qb_module(${mod} modules/${mod}/src/module.cpp)
     target_link_libraries(auto_qb_${mod} PUBLIC auto_qb_contracts)
 endforeach()
+target_sources(auto_qb_maintenance PRIVATE modules/maintenance/src/pump.cpp)
 target_sources(auto_qb_webui PRIVATE
     modules/webui/src/state_protocol.cpp
     # /api/state direct writer: the only translation unit that includes the

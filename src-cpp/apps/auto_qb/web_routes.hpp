@@ -152,6 +152,8 @@ struct WebRouteDeps {
     std::function<contracts::HttpResponse(const std::string& method,
                                           const std::string& path,
                                           const contracts::WebJson& payload)> tool_call;
+    // B6 维护定时泵状态投影(上次运行时间/结果/跳过原因); 空 = 未装配。
+    std::function<contracts::WebJson()> maintenance_pump_status;
 };
 
 using WebRouteHandler = std::function<contracts::HttpResponse(

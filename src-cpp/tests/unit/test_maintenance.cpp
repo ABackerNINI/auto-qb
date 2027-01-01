@@ -10,6 +10,7 @@
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/maintenance/module.hpp"
+#include "auto_qb/maintenance/pump.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 
 namespace {
@@ -621,6 +622,229 @@ int main() {
         MaintenanceModule nohr_module([&] { return nohr_config; }, hr_qb, hr_store, hr_writes);
         verdict(true, false, false);
         CHECK(!nohr_module.handle_maintenance("HR6", false));
+    }
+
+    // ---- B6 maintenance pump: throttle / budget / counters / dry-run zero-write ----
+    {
+        auto pump_cfg = std::make_shared<auto_qb::contracts::ConfigView>();
+        auto pump_rt = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+        pump_rt->interval = 60.0;
+        pump_rt->max_tasks_per_tick = 20;
+        pump_cfg->runtime = pump_rt;
+
+        auto_qb::torrent_store::TorrentStore pump_store;
+        auto_qb::contracts::SyncResult p_sync;
+        p_sync.full_update = true;
+        for (const std::string& id : {"P1", "P2", "P3", "P4", "P5"}) {
+            auto_qb::contracts::Torrent t;
+            t.id = id;
+            t.hash_v1 = id;
+            t.name = id;
+            p_sync.torrents[id] = std::move(t);
+        }
+        pump_store.apply_sync(p_sync);
+
+        FakeQb pump_qb;
+        FakeWrites pump_writes;
+        MaintenanceModule pump_module([&] { return pump_cfg; }, pump_qb, pump_store, pump_writes);
+
+        double clock = 1000.0;
+        MaintenancePump pump([&] { return pump_cfg; }, pump_store, pump_module,
+                             [&clock] { return clock; });
+
+        // First tick is due (never ran): no tracker rule -> every row gated/skipped, zero writes.
+        pump.tick(false);
+        CHECK(pump.status().last_reason == "ok");
+        CHECK(pump.status().evaluated == 5u);
+        CHECK(pump.status().acted == 0u);
+        CHECK(pump.status().skipped == 5u);
+        CHECK(pump_writes.records.empty());
+
+        // Inside interval: not triggered; counters reflect an empty pass.
+        clock += 10.0;
+        pump.tick(false);
+        CHECK(pump.status().last_reason == "interval_not_elapsed");
+        CHECK(pump.status().evaluated == 0u);
+
+        // Past interval: due again, full pass.
+        clock += 60.0;
+        pump.tick(false);
+        CHECK(pump.status().last_reason == "ok");
+        CHECK(pump.status().evaluated == 5u);
+
+        // trigger_once bypasses throttle.
+        pump.trigger_once(false);
+        CHECK(pump.status().last_reason == "ok");
+        CHECK(pump.status().evaluated == 5u);
+    }
+
+    // Budget: per-tick cap walks the cursor across passes and wraps around.
+    {
+        auto b_cfg = std::make_shared<auto_qb::contracts::ConfigView>();
+        auto b_rt = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+        b_rt->interval = 60.0;
+        b_rt->max_tasks_per_tick = 2;
+        b_cfg->runtime = b_rt;
+
+        auto_qb::torrent_store::TorrentStore b_store;
+        auto_qb::contracts::SyncResult b_sync;
+        b_sync.full_update = true;
+        for (const std::string& id : {"B1", "B2", "B3", "B4", "B5"}) {
+            auto_qb::contracts::Torrent t;
+            t.id = id;
+            t.hash_v1 = id;
+            t.name = id;
+            b_sync.torrents[id] = std::move(t);
+        }
+        b_store.apply_sync(b_sync);
+
+        FakeQb b_qb;
+        FakeWrites b_writes;
+        MaintenanceModule b_module([&] { return b_cfg; }, b_qb, b_store, b_writes);
+        MaintenancePump b_pump([&] { return b_cfg; }, b_store, b_module, [] { return 0.0; });
+
+        b_pump.tick(false);
+        CHECK(b_pump.status().evaluated == 2u);
+        b_pump.trigger_once(false);
+        CHECK(b_pump.status().evaluated == 2u);
+        b_pump.trigger_once(false);
+        CHECK(b_pump.status().evaluated == 1u);
+        b_pump.trigger_once(false);  // cursor wrapped
+        CHECK(b_pump.status().evaluated == 2u);
+    }
+
+    // Empty snapshot: honest no_snapshot pass, no writes.
+    {
+        auto e_cfg = std::make_shared<auto_qb::contracts::ConfigView>();
+        e_cfg->runtime = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+        auto_qb::torrent_store::TorrentStore e_empty;
+        FakeQb e_qb;
+        FakeWrites e_writes;
+        MaintenanceModule e_module([&] { return e_cfg; }, e_qb, e_empty, e_writes);
+        MaintenancePump e_pump([&] { return e_cfg; }, e_empty, e_module, [] { return 0.0; });
+        e_pump.tick(false);
+        CHECK(e_pump.status().last_reason == "no_snapshot");
+        CHECK(e_pump.status().evaluated == 0u);
+        CHECK(e_writes.records.empty());
+    }
+
+    // Global cleanup: delete_tags / delete_tags_if_has_no_torrents fire once per due round,
+    // dry-run forwards and writes no store state; counters record tasks and matched tags.
+    {
+        auto g_cfg = std::make_shared<auto_qb::contracts::ConfigView>();
+        auto g_rt = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+        g_rt->interval = 60.0;
+        g_rt->max_tasks_per_tick = 20;
+        g_cfg->runtime = g_rt;
+        g_cfg->delete_tags = {"OldA"};
+        g_cfg->delete_tags_if_has_no_torrents = {"GhostTag"};
+
+        auto_qb::torrent_store::TorrentStore g_store;
+        auto_qb::contracts::SyncResult g_sync;
+        g_sync.full_update = true;
+        auto_qb::contracts::Torrent g1;
+        g1.id = "G1";
+        g1.hash_v1 = "G1";
+        g1.name = "G1";
+        g1.tags = {"OldA", "Keep"};
+        auto_qb::contracts::Torrent g2;
+        g2.id = "G2";
+        g2.hash_v1 = "G2";
+        g2.name = "G2";
+        g2.tags = {"OldB"};
+        g_sync.torrents["G1"] = std::move(g1);
+        g_sync.torrents["G2"] = std::move(g2);
+        g_store.apply_sync(g_sync);
+
+        FakeQb g_qb;
+        FakeWrites g_writes(&g_store);
+        MaintenanceModule g_module([&] { return g_cfg; }, g_qb, g_store, g_writes);
+        MaintenancePump g_pump([&] { return g_cfg; }, g_store, g_module, [] { return 0.0; });
+
+        // Dry-run first: handler counted, record marked dry_run, store tags intact.
+        g_pump.tick(true);
+        CHECK(g_pump.status().global_tasks == 2u);
+        CHECK(g_pump.status().cleaned == 1u);  // OldA matched; GhostTag unmatched
+        CHECK(!g_writes.records.empty());
+        CHECK(g_writes.records.back().dry_run);
+        CHECK(g_store.find("G1")->tags.contains("OldA"));
+
+        // Real run: non-dry record, OldA removed from store.
+        g_writes.records.clear();
+        g_pump.trigger_once(false);
+        CHECK(g_pump.status().global_tasks == 2u);
+        CHECK(g_writes.records.back().action == "delete_tags");
+        CHECK(!g_writes.records.back().dry_run);
+        CHECK(!g_store.find("G1")->tags.contains("OldA"));
+    }
+
+    // Budget clamp: negative / zero / over-cap values fall back to the default 20.
+    {
+        for (const int raw_budget : {-1, 0, 999}) {
+            auto c_cfg = std::make_shared<auto_qb::contracts::ConfigView>();
+            auto c_rt = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+            c_rt->interval = 60.0;
+            c_rt->max_tasks_per_tick = raw_budget;
+            c_cfg->runtime = c_rt;
+
+            auto_qb::torrent_store::TorrentStore c_store;
+            auto_qb::contracts::SyncResult c_sync;
+            c_sync.full_update = true;
+            for (int i = 1; i <= 22; ++i) {
+                auto_qb::contracts::Torrent t;
+                t.id = "C" + std::to_string(i);
+                t.hash_v1 = t.id;
+                t.name = t.id;
+                c_sync.torrents[t.id] = std::move(t);
+            }
+            c_store.apply_sync(c_sync);
+
+            FakeQb c_qb;
+            FakeWrites c_writes;
+            MaintenanceModule c_module([&] { return c_cfg; }, c_qb, c_store, c_writes);
+            MaintenancePump c_pump([&] { return c_cfg; }, c_store, c_module, [] { return 0.0; });
+            c_pump.tick(false);
+            CHECK(c_pump.status().evaluated == 20u);
+        }
+    }
+
+    // Cursor locates by seed id: replacing the snapshot (rows deleted/added) relocates the
+    // cursor instead of drifting by row index.
+    {
+        auto r_cfg = std::make_shared<auto_qb::contracts::ConfigView>();
+        auto r_rt = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+        r_rt->interval = 60.0;
+        r_rt->max_tasks_per_tick = 2;
+        r_cfg->runtime = r_rt;
+
+        auto_qb::torrent_store::TorrentStore r_store;
+        auto fill = [&](const std::vector<std::string>& ids) {
+            auto_qb::contracts::SyncResult sync;
+            sync.full_update = true;
+            for (const auto& id : ids) {
+                auto_qb::contracts::Torrent t;
+                t.id = id;
+                t.hash_v1 = id;
+                t.name = id;
+                sync.torrents[id] = std::move(t);
+            }
+            r_store.apply_sync(sync);
+        };
+        fill({"R1", "R2", "R3", "R4", "R5"});
+
+        FakeQb r_qb;
+        FakeWrites r_writes;
+        MaintenanceModule r_module([&] { return r_cfg; }, r_qb, r_store, r_writes);
+        MaintenancePump r_pump([&] { return r_cfg; }, r_store, r_module, [] { return 0.0; });
+
+        r_pump.tick(false);
+        CHECK(r_pump.status().evaluated == 2u);
+
+        // Replace the whole snapshot: old cursor id R3 is gone; relocate to begin, no crash.
+        fill({"N1", "N2", "N3"});
+        r_pump.trigger_once(false);
+        CHECK(r_pump.status().last_reason == "ok");
+        CHECK(r_pump.status().evaluated == 2u);
     }
 
     return auto_qb::test::finish("maintenance");

@@ -28,6 +28,7 @@
 #include "auto_qb/grouping/module.hpp"
 #include "auto_qb/hr/module.hpp"
 #include "auto_qb/maintenance/module.hpp"
+#include "auto_qb/maintenance/pump.hpp"
 #include "auto_qb/notify/module.hpp"
 #include "auto_qb/ops/module.hpp"
 #include "auto_qb/relocate/module.hpp"
@@ -3182,8 +3183,8 @@ int run_app(int argc, char** argv) {
         ops::OpsModule ops(config_provider, store, ops_port);
         LedgerOpsStateSlice ops_state(state);
         ops.set_state_slice(ops_state);
-        [[maybe_unused]] maintenance::MaintenanceModule maintenance(
-            config_provider, qb, store, writes);
+        maintenance::MaintenanceModule maintenance(
+            config_provider, qb, store, recording_writes);
         grouping::GroupingModule grouping(
             loaded.config, store, writes, &qb);
         ops.set_group_providers(
@@ -3263,6 +3264,11 @@ int run_app(int argc, char** argv) {
                 out.judged_is_hr = verdict.judged.has_value() && verdict.judged->is_hr();
                 return out;
             });
+        // HR/标签自动维护定时泵: 主循环 task_line 按 runtime.interval 节流触发, 分批预算,
+        // dry-run 零写与四段门禁沿用既有维护链; 泵不新增写路径。
+        maintenance::MaintenancePump maintenance_pump(config_provider, store, maintenance);
+        // StageBoard 订阅对齐 Python: 新种/移除扫描事件进既有维护链(默认保守零写, 门禁在链内)。
+        board.subscribe(maintenance);
 
         auto traffic_view_json = [&]() -> contracts::WebJson {
             return project_traffic_view(traffic.snapshot(), *loaded.config);
@@ -3550,10 +3556,12 @@ int run_app(int argc, char** argv) {
         // options_.extension_handler is read unlocked by HTTP workers, so
         // publishing it after start() would race and leave a 501 window.
         runtime::Runtime runtime(loaded.config, sync, state);
-        runtime.hooks().task_line = [&speed_policy, &rule_engine, &ops, dry_run]() {
+        runtime.hooks().task_line = [&speed_policy, &rule_engine, &ops, &maintenance_pump, dry_run]() {
             speed_policy.run(0.0, dry_run);
             // interval 规则任务在 main_tick 任务线按预算驱动（对齐 Python task_line -> run_due）。
             rule_engine.run_interval_tasks(dry_run);
+            // HR/标签维护定时泵: 自带 interval 节流与分批预算, 未到点直接返回。
+            maintenance_pump.tick(dry_run);
             // 跳检相位机微步推进挂主循环任务线: 命令提交只做前置与建 job, 相位阶段由
             // 主循环按预算调度, 不在命令/请求线程内阻塞等待整段相位完成。
             ops.advance_due(50.0, 20);
@@ -3579,6 +3587,18 @@ int run_app(int argc, char** argv) {
         route_deps.traffic_agent = &traffic_agent;
         // gtm 工具桥: 现读发现指针转发, 指针未就绪时闭包回空响应(路由收口 502)。
         route_deps.tool_call = make_tool_bridge_call();
+        route_deps.maintenance_pump_status = [&maintenance_pump] {
+            const auto s = maintenance_pump.status();
+            return contracts::WebJson{{"last_run_at", s.last_run_at},
+                                      {"last_duration_ms", s.last_duration_ms},
+                                      {"evaluated", static_cast<std::int64_t>(s.evaluated)},
+                                      {"acted", static_cast<std::int64_t>(s.acted)},
+                                      {"skipped", static_cast<std::int64_t>(s.skipped)},
+                                      {"global_tasks", static_cast<std::int64_t>(s.global_tasks)},
+                                      {"cleaned", static_cast<std::int64_t>(s.cleaned)},
+                                      {"last_reason", s.last_reason},
+                                      {"running", s.running}};
+        };
         route_deps.processor = &command_processor;
         route_deps.invalidate_definition_caches =
             [cat_def_cache, tag_def_cache]() {
