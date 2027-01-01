@@ -82,6 +82,26 @@ HttpResponse HttpClient::get(const std::string& path, const std::map<std::string
     return HttpResponse{result->status, result->body, {}, {}, collect_response_headers(result)};
 }
 
+HttpResponse HttpClient::request(const std::string& method, const std::string& path, const std::string& body,
+                                 const std::map<std::string, std::string>& headers,
+                                 int connect_timeout_s, int read_timeout_s, int write_timeout_s) {
+    auto client = cached_client();
+    client->set_connection_timeout(connect_timeout_s, 0);
+    client->set_read_timeout(read_timeout_s, 0);
+    client->set_write_timeout(write_timeout_s, 0);
+    httplib::Headers hdrs;
+    for (const auto& [k, v] : headers) hdrs.emplace(k, v);
+    httplib::Result result;
+    const std::string ct = "application/json";
+    if (method == "GET") result = client->Get(path, hdrs);
+    else if (method == "POST") result = body.empty() ? client->Post(path, hdrs) : client->Post(path, hdrs, body, ct);
+    else if (method == "PUT") result = body.empty() ? client->Put(path, hdrs) : client->Put(path, hdrs, body, ct);
+    else if (method == "DELETE") result = client->Delete(path, hdrs);
+    else return HttpResponse{0, {}, "unsupported method: " + method, {}, {}};
+    if (!result) return HttpResponse{0, {}, httplib::to_string(result.error()), {}, {}};
+    return HttpResponse{result->status, result->body, {}, {}, collect_response_headers(result)};
+}
+
 HttpResponse HttpClient::post_form(const std::string& path, const std::map<std::string, std::string>& form,
                                    const std::map<std::string, std::string>& headers) {
     auto client = cached_client();

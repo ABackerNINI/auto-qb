@@ -693,5 +693,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity leftovers Phase C 批3(S3): open-path 能力接缝 OpenPathPort(can_open_path/enqueue_open/drain_open_results), WebRouteDeps.open_path, /api/open-path 在既有快照派生/白名单/存在性校验后按能力分派(501 open_path_unsupported 或 200 queued+cmd_id 入队不等 Shell), app 注入恒 false StubOpenPathPort 桩; 真实 Shell 隔离执行留边界'
+- time: 2027-01-01 11:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase C 批4(S4+S4b): gtm 工具桥 HTTP 适配器(web_tool_bridge, 指针发现+回环字面量解析+token 控制字符闸+5s 超时+Bearer 转发 5 端点映射), claim/relaunch 接缝(ClaimLauncherPort 502/409/200, TrafficAgentPort::request_relaunch 409/200), app 装配 tool_call; HttpClient 通用 request+按次超时; 真实 claim spawn 与订阅线程留边界'
 hold: ''
-checksum: 6910feed8b8def0f061bed597b5d09dfb5f79b4873b7d31e2aa3a0e72406293c
+checksum: 67946da988ad82e411d78d62b2319a9aca9e1443056d799c7fd4ead3fa94ed29

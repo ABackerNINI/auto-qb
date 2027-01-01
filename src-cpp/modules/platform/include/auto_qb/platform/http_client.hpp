@@ -22,6 +22,12 @@ public:
     explicit HttpClient(std::string base_url);
 
     HttpResponse get(const std::string& path, const std::map<std::string, std::string>& headers = {});
+
+    // 通用 JSON 请求: method ∈ GET/POST/PUT/DELETE; body 为空时不带请求体。
+    // 超时按次可设: 连接 3s 保持, 读写默认收紧到 5s(对齐 Python 工具桥 _TOOL_TIMEOUT_S)。
+    HttpResponse request(const std::string& method, const std::string& path, const std::string& body,
+                         const std::map<std::string, std::string>& headers = {},
+                         int connect_timeout_s = 3, int read_timeout_s = 5, int write_timeout_s = 5);
     HttpResponse post_form(const std::string& path, const std::map<std::string, std::string>& form,
                            const std::map<std::string, std::string>& headers = {});
     HttpResponse post_multipart(

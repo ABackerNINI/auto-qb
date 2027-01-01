@@ -317,11 +317,33 @@ WebCommandProcessResult execute_traffic_monitor_command(
                       {"reason", ""}, {"http_status", 200}};
         return out;
     }
-    if (type == "traffic_monitor_relaunch")
-        return cmd_fail(409, "当前来源不是工具或 WEB 未就绪, 无订阅线程可促拉起", "relaunch_conflict");
-    if (type == "traffic_monitor_claim")
-        return cmd_fail(502, "未找到 claim 启动器(claim.cmd/claim.sh): 当前工具安装缺人工易主入口, 请升级工具后重试",
-                        "claim_launcher_missing");
+    if (type == "traffic_monitor_relaunch") {
+        // 经 TrafficAgentPort 促订阅线程重跑一轮; 无接缝 / 无订阅线程 -> 诚实 409 降级, 不伪造 accepted。
+        if (!deps.traffic_agent || !deps.traffic_agent->request_relaunch())
+            return cmd_fail(409, "当前来源不是工具或 WEB 未就绪, 无订阅线程可促拉起", "relaunch_conflict");
+        WebCommandProcessResult out;
+        out.result = {{"ok", true}, {"accepted", true}, {"http_status", 200}};
+        return out;
+    }
+    if (type == "traffic_monitor_claim") {
+        // 经 ClaimLauncherPort 定位 + 有界前台执行; 不经工具 HTTP 控制面(对齐 Python D4/D5)。
+        const char* kMissing = "未找到 claim 启动器(claim.cmd/claim.sh): 当前工具安装缺人工易主入口, 请升级工具后重试";
+        if (!deps.claim_launcher) return cmd_fail(502, kMissing, "claim_launcher_missing");
+        const auto cfg = current_config(deps);
+        const auto& gtm = cfg ? cfg->traffic_source.global_traffic_monitor
+                              : contracts::GlobalTrafficMonitorSourceConfigView{};
+        const std::string launcher = deps.claim_launcher->resolve_claim(gtm.tool_exe, gtm.tool_dir);
+        if (launcher.empty()) return cmd_fail(502, kMissing, "claim_launcher_missing");
+        const ClaimLaunchResult result = deps.claim_launcher->run(launcher);
+        if (!result.ok) {
+            const std::string detail = result.output.empty()
+                ? "重登记被拒绝(退出码 " + std::to_string(result.exit_code) + ")" : result.output;
+            return cmd_fail(409, detail, "claim_rejected");
+        }
+        WebCommandProcessResult out;
+        out.result = {{"ok", true}, {"exit_code", result.exit_code}, {"output", result.output}, {"http_status", 200}};
+        return out;
+    }
     if (!deps.tool_call) return cmd_fail(501, kToolDisabled, "traffic_monitor_tool_unavailable");
     std::string method = "POST", path;
     Json tool_payload = Json::object();

@@ -1,0 +1,177 @@
+#include "web_tool_bridge.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <optional>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#include "auto_qb/platform/http_client.hpp"
+
+namespace auto_qb::app {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr int kEndpointSchema = 1;
+
+std::string trim(std::string s) {
+    const auto not_space = [](unsigned char c) { return !std::isspace(c); };
+    s.erase(s.begin(), std::find_if(s.begin(), s.end(), not_space));
+    s.erase(std::find_if(s.rbegin(), s.rend(), not_space).base(), s.end());
+    return s;
+}
+
+// IPv4 四段十进制 0-255 严格校验, 首段必须 127; 拒前导零与杂质。
+bool ipv4_is_loopback(const std::string& s) {
+    int parts = 0;
+    int first = -1;
+    size_t start = 0;
+    while (true) {
+        size_t dot = s.find('.', start);
+        const std::string part = dot == std::string::npos ? s.substr(start) : s.substr(start, dot - start);
+        if (part.empty() || part.size() > 3) return false;
+        for (const char c : part) if (!std::isdigit(static_cast<unsigned char>(c))) return false;
+        if (part.size() > 1 && part[0] == '0') return false;
+        int value = 0;
+        for (const char c : part) { value = value * 10 + (c - '0'); }
+        if (value > 255) return false;
+        if (parts == 0) first = value;
+        ++parts;
+        if (dot == std::string::npos) break;
+        start = dot + 1;
+    }
+    return parts == 4 && first == 127;
+}
+
+bool has_only_host_chars(const std::string& s) {
+    for (const char c : s) {
+        const auto u = static_cast<unsigned char>(c);
+        if (std::isalnum(u) || c == '.' || c == ':' || c == '-' || c == '[' || c == ']') continue;
+        return false;  // 拒 @ \ / % 空格 CR LF 及其它控制字符
+    }
+    return true;
+}
+
+}  // namespace
+
+// 严格回环 host 校验: localhost / 127.0.0.0/8 / ::1 / ::ffff:127.x.x.x, 支持方括号包裹。
+bool tool_bridge_is_loopback(const std::string& host_in) {
+    std::string host = trim(host_in);
+    if (!has_only_host_chars(host)) return false;
+    std::transform(host.begin(), host.end(), host.begin(), [](unsigned char c) { return std::tolower(c); });
+    if (host.size() >= 2 && host.front() == '[' && host.back() == ']')
+        host = host.substr(1, host.size() - 2);
+    if (host == "localhost" || host == "::1") return true;
+    if (host.rfind("::ffff:", 0) == 0) return ipv4_is_loopback(host.substr(7));
+    return ipv4_is_loopback(host);
+}
+
+namespace {
+
+// token 不含 CR/LF 及其它 ASCII 控制字符(命中即视为指针不可用)。
+bool token_is_safe(const std::string& token) {
+    for (const unsigned char c : token) {
+        if (c < 0x20 || c == 0x7f) return false;
+    }
+    return true;
+}
+
+std::string platform_data_home() {
+#ifdef _WIN32
+    if (const char* la = std::getenv("LOCALAPPDATA"); la && *la) return la;
+    if (const char* up = std::getenv("USERPROFILE"); up && *up)
+        return (fs::path(up) / "AppData" / "Local").string();
+    return fs::temp_directory_path().string();
+#else
+    if (const char* xdg = std::getenv("XDG_DATA_HOME"); xdg && *xdg) return xdg;
+    if (const char* home = std::getenv("HOME"); home && *home)
+        return (fs::path(home) / ".local" / "share").string();
+    return fs::temp_directory_path().string();
+#endif
+}
+
+// token_path 必须钉在指针自报 data_dir 内(对齐 Python agent._token_path_confined):
+// 真实路径前缀相等且密钥不是目录本身; 异盘 / 解析失败一律判失败。
+bool token_confined(const fs::path& token_path, const fs::path& data_dir) {
+    std::error_code ec;
+    const auto tok = fs::weakly_canonical(token_path, ec);
+    if (ec || tok.empty()) return false;
+    const auto base = fs::weakly_canonical(data_dir, ec);
+    if (ec || base.empty()) return false;
+    const auto tok_s = tok.generic_string();
+    const auto base_s = base.generic_string();
+    if (tok_s == base_s || tok_s.size() <= base_s.size()) return false;
+    if (tok_s.compare(0, base_s.size(), base_s) != 0 || tok_s[base_s.size()] != '/') return false;
+    return true;
+}
+
+struct Endpoint {
+    std::string base_url;
+    std::string token;
+};
+
+// 读指针 -> 端点; 任一闸失败返回 nullopt(不猜字段, 不发请求)。
+std::optional<Endpoint> discover_endpoint() {
+    // 测试指针目录覆盖(不进生产配置)。
+    // 边界(挂账, 本批未改): 该环境变量在生产进程同样生效, 后续应收口为仅测试构建/测试夹具注入。
+    const char* env_dir = std::getenv("AUTO_QB_GTM_CPP_POINTER_DIR");
+    std::vector<std::string> dirs;
+    if (env_dir && *env_dir) dirs.emplace_back(env_dir);
+    else { dirs.emplace_back("global-traffic-monitor-cpp"); dirs.emplace_back("global-traffic-monitor"); }
+    for (const auto& dir : dirs) {
+        const fs::path file = fs::path(platform_data_home()) / dir / "endpoint.json";
+        std::ifstream in(file, std::ios::binary);
+        if (!in) continue;
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        contracts::WebJson pointer;
+        try {
+            pointer = contracts::WebJson::parse(text);
+        } catch (...) { continue; }
+        if (!pointer.is_object()) continue;
+        if (!pointer.contains("schema") || !pointer.at("schema").is_number_integer() ||
+            pointer.at("schema").get<int>() != kEndpointSchema) continue;
+        const auto host = pointer.contains("host") && pointer.at("host").is_string()
+            ? trim(pointer.at("host").get<std::string>()) : "";
+        const auto port = pointer.contains("port") && pointer.at("port").is_number_integer()
+            ? pointer.at("port").get<int>() : 0;
+        if (!tool_bridge_is_loopback(host) || port <= 0 || port > 65535) continue;
+        const auto token_path = pointer.contains("token_path") && pointer.at("token_path").is_string()
+            ? pointer.at("token_path").get<std::string>() : "";
+        const auto data_dir = pointer.contains("data_dir") && pointer.at("data_dir").is_string()
+            ? pointer.at("data_dir").get<std::string>() : "";
+        if (token_path.empty() || data_dir.empty() || !fs::path(token_path).is_absolute()) continue;
+        if (!token_confined(token_path, data_dir)) continue;
+        std::ifstream tok_in(token_path, std::ios::binary);
+        if (!tok_in) continue;
+        const auto token = trim(std::string((std::istreambuf_iterator<char>(tok_in)),
+                                            std::istreambuf_iterator<char>()));
+        if (token.empty() || !token_is_safe(token)) continue;
+        return Endpoint{"http://" + host + ":" + std::to_string(port), token};
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+ToolBridgeCall make_tool_bridge_call() {
+    return [](const std::string& method, const std::string& path, const contracts::WebJson& payload)
+        -> contracts::HttpResponse {
+        const auto ep = discover_endpoint();
+        if (!ep) return contracts::HttpResponse{0, {}, "工具控制面指针缺失或未就绪", {}, {}};
+        platform::HttpClient client(ep->base_url);
+        std::map<std::string, std::string> headers{
+            {"Authorization", "Bearer " + ep->token},
+            {"Content-Type", "application/json"}};
+        const std::string body = payload.is_null() ? std::string() : payload.dump();
+        return client.request(method, path, body, headers);
+    };
+}
+
+}  // namespace auto_qb::app

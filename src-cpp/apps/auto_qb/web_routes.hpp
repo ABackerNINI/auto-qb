@@ -73,6 +73,34 @@ public:
         const std::function<void(const std::string& cmd_id, const contracts::WebJson& result)>& sink) = 0;
 };
 
+// S4b claim 执行接缝: 安装内第二启动器(claim.cmd/claim.sh)的定位 + 有界前台执行。
+// 真实子进程 spawn 属外部宿主桌面会话, 本片只落接缝; 执行纪律(30s 有界前台, 合并
+// stdout/stderr, 超时原样转述)与 Python agent.run_claim 对齐。
+struct ClaimLaunchResult {
+    bool ok = false;
+    int exit_code = -1;
+    std::string output;
+    bool timed_out = false;
+};
+
+class ClaimLauncherPort {
+public:
+    virtual ~ClaimLauncherPort() = default;
+    // 候选路径解析: tool_exe 同目录 -> tool_dir; 都找不到启动器返回空串。
+    // 仓库内默认目录兜底与真实文件存在性探测在实现面, 路由层不拼路径。
+    virtual std::string resolve_claim(const std::string& tool_exe, const std::string& tool_dir) const = 0;
+    // 有界前台执行(30s 语义); 退出码 + 合并输出原样转述, 调用方不解释。
+    virtual ClaimLaunchResult run(const std::string& launcher_path) = 0;
+};
+
+// S4b relaunch 接缝: 促订阅线程立刻重跑一轮并忽略失败退避。false = 无订阅线程可促,
+// 路由层诚实 409 降级, 不伪造 accepted。
+class TrafficAgentPort {
+public:
+    virtual ~TrafficAgentPort() = default;
+    virtual bool request_relaunch() = 0;
+};
+
 // Shared dependencies for every extension route batch (S3-S8).  HTTP threads
 // only read pointers / immutable config; all domain writes are submitted via
 // WebuiModule::commands() and executed on the main loop by WebCommandProcessor.
@@ -105,6 +133,8 @@ struct WebRouteDeps {
     transfer::TransferModule* transfer = nullptr;
     relocate::RelocateModule* relocate = nullptr;
     OpenPathPort* open_path = nullptr;
+    ClaimLauncherPort* claim_launcher = nullptr;
+    TrafficAgentPort* traffic_agent = nullptr;
     WebCommandProcessor* processor = nullptr;
     std::string config_path;
     std::string backup_dir;

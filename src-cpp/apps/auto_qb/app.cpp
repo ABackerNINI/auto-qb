@@ -55,6 +55,7 @@
 #include "qb_ops_port.hpp"
 #include "recording_writes.hpp"
 #include "web_routes.hpp"
+#include "web_tool_bridge.hpp"
 
 namespace auto_qb::app {
 
@@ -3475,6 +3476,8 @@ int run_app(int argc, char** argv) {
         route_deps.transfer = &transfer;
         route_deps.relocate = &relocate;
         route_deps.open_path = &open_path_port;
+        // gtm 工具桥: 现读发现指针转发, 指针未就绪时闭包回空响应(路由收口 502)。
+        route_deps.tool_call = make_tool_bridge_call();
         route_deps.processor = &command_processor;
         route_deps.invalidate_definition_caches =
             [cat_def_cache, tag_def_cache]() {

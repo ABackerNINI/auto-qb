@@ -13,17 +13,32 @@
 #include <thread>
 #include <utility>
 #include <vector>
+#include <cstdlib>
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/http_types.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/webui/module.hpp"
 #include "web_routes.hpp"
+#include "web_tool_bridge.hpp"
 
 namespace {
 using Json = auto_qb::contracts::WebJson;
 using HttpResponse = auto_qb::contracts::HttpResponse;
 namespace fs = std::filesystem;
 namespace app = auto_qb::app;
+
+struct TestTrafficAgent final : public app::TrafficAgentPort {
+    std::atomic<bool> called{false};
+    bool return_value = false;
+    bool request_relaunch() override { called.store(true); return return_value; }
+};
+struct TestClaimLauncher final : public app::ClaimLauncherPort {
+    std::string resolved_path;
+    app::ClaimLaunchResult fixed;
+    std::string last_run;
+    std::string resolve_claim(const std::string&, const std::string&) const override { return resolved_path; }
+    app::ClaimLaunchResult run(const std::string& path) override { last_run = path; return fixed; }
+};
 std::string today() {
     const std::time_t t = std::time(nullptr);
     struct tm tm {};
@@ -545,6 +560,114 @@ void test_app_wiring_integration() {
 }
 }  // namespace
 
+void test_relaunch_seam() {
+    Fixture f;
+    TestTrafficAgent agent;
+    f.deps.traffic_agent = &agent; f.disp.set_deps(f.deps);
+    agent.return_value = false;
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/relaunch").status, 409);
+    CHECK(agent.called.load());
+    agent.return_value = true;
+    const auto r = f.send("POST", "/api/traffic/monitor/relaunch");
+    CHECK_EQ(r.status, 200);
+    const auto j = Json::parse(r.body);
+    CHECK_EQ(j.value("accepted", false), true);
+}
+
+void test_claim_seam() {
+    Fixture f;
+    TestClaimLauncher claim;
+    f.deps.claim_launcher = &claim; f.disp.set_deps(f.deps);
+    // 启动器缺失 -> 502(对齐 Python D4)。
+    claim.resolved_path = "";
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/claim").status, 502);
+    // 执行被拒 -> 409, 工具侧人话输出原样转述。
+    claim.resolved_path = "/tools/claim.cmd";
+    claim.fixed = {false, 3, "工具在跑", false};
+    const auto rejected = f.send("POST", "/api/traffic/monitor/claim");
+    CHECK_EQ(rejected.status, 409);
+    CHECK(Json::parse(rejected.body).value("detail", "").find("工具在跑") != std::string::npos);
+    // 成功 -> 200, 退出码 + 输出原样回传。
+    claim.fixed = {true, 0, "已重登记", false};
+    const auto ok = f.send("POST", "/api/traffic/monitor/claim");
+    CHECK_EQ(ok.status, 200);
+    const auto j = Json::parse(ok.body);
+    CHECK_EQ(j.value("exit_code", -1), 0);
+    CHECK_EQ(j.value("output", ""), std::string("已重登记"));
+    CHECK_EQ(claim.last_run, std::string("/tools/claim.cmd"));
+}
+
+void set_test_pointer_dir(const std::string& value) {
+#ifdef _WIN32
+    _putenv(("AUTO_QB_GTM_CPP_POINTER_DIR=" + value).c_str());
+#else
+    setenv("AUTO_QB_GTM_CPP_POINTER_DIR", value.c_str(), 1);
+#endif
+}
+
+void test_tool_bridge_adapter() {
+    httplib::Server stub;
+    std::string got_auth, got_body;
+    stub.Put("/config", [&](const httplib::Request& req, httplib::Response& res) {
+        got_auth = req.get_header_value("Authorization");
+        got_body = req.body;
+        res.status = 200;
+        res.set_content(R"({"ok":true})", "application/json");
+    });
+    const int port = stub.bind_to_any_port("127.0.0.1");
+    CHECK(port > 0);
+    std::thread stub_thread([&] { stub.listen_after_bind(); });
+
+    auto_qb::test::ScopedTempDir temp{"auto-qb-tool-bridge"};
+    const fs::path pointer = temp.path() / "pointer";
+    const fs::path data = pointer / "data";
+    fs::create_directories(data);
+    std::ofstream(data / "monitor.token") << "secret-123";
+    auto write_pointer = [&](const std::string& host) {
+        std::ofstream(pointer / "endpoint.json") << Json{
+            {"schema", 1}, {"host", host}, {"port", port},
+            {"data_dir", data.string()}, {"token_path", (data / "monitor.token").string()}}.dump();
+    };
+    write_pointer("127.0.0.1");
+    set_test_pointer_dir(pointer.string());
+
+    auto call = app::make_tool_bridge_call();
+    const auto resp = call("PUT", "/config", Json{{"sample_interval", 3}});
+    CHECK_EQ(resp.status, 200);
+    CHECK(got_auth.find("Bearer secret-123") != std::string::npos);
+    CHECK(got_body.find("sample_interval") != std::string::npos);
+
+    // 非回环 host: 指针被闸拦下, 不发请求 -> 空响应(路由收口 502 tool_unreachable)。
+    write_pointer("10.0.0.1");
+    const auto denied = call("PUT", "/config", Json::object());
+    CHECK_EQ(denied.status, 0);
+
+    // CRLF token: 控制字符闸拦下, 指针视为不可用, 不发请求。
+    write_pointer("127.0.0.1");
+    std::ofstream(data / "monitor.token") << "bad\r\ntoken";
+    const auto bad_token = call("PUT", "/config", Json::object());
+    CHECK_EQ(bad_token.status, 0);
+
+    stub.stop();
+    stub_thread.join();
+    set_test_pointer_dir("");
+}
+
+void test_tool_bridge_loopback_validator() {
+    CHECK(app::tool_bridge_is_loopback("localhost"));
+    CHECK(app::tool_bridge_is_loopback("127.0.0.1"));
+    CHECK(app::tool_bridge_is_loopback("[127.0.0.1]"));
+    CHECK(app::tool_bridge_is_loopback("::1"));
+    CHECK(app::tool_bridge_is_loopback("::ffff:127.0.0.1"));
+    CHECK(!app::tool_bridge_is_loopback("127.evil.com"));
+    CHECK(!app::tool_bridge_is_loopback("127.0.0.1.evil.com"));
+    CHECK(!app::tool_bridge_is_loopback("127.0.0.1@evil"));
+    CHECK(!app::tool_bridge_is_loopback("127.0.0.1\\evil"));
+    CHECK(!app::tool_bridge_is_loopback("127.0.0.1\r\nevil"));
+    CHECK(!app::tool_bridge_is_loopback("10.0.0.1"));
+    CHECK(!app::tool_bridge_is_loopback(""));
+}
+
 int main() {
     test_status_python_parity();
     test_validation_table();
@@ -558,5 +681,9 @@ int main() {
     test_dat_path_and_size_bounds();
     test_notify_monotonic_concurrent_and_bridge();
     test_app_wiring_integration();
+    test_relaunch_seam();
+    test_claim_seam();
+    test_tool_bridge_adapter();
+    test_tool_bridge_loopback_validator();
     return auto_qb::test::finish("web_routes_traffic_monitor");
 }
