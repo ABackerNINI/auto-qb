@@ -90,6 +90,26 @@ struct Stub {
     ~Stub() { srv.stop(); if (th.joinable()) th.join(); }
 };
 
+// S3 open-path 接缝替身: 能力可拨; 记录入队项; 内存结果队列可被 drain。
+struct TestOpenPathPort final : public auto_qb::app::OpenPathPort {
+    std::atomic<bool> capable{false};
+    std::mutex mu;
+    std::vector<std::pair<std::string, bool>> submitted;
+    std::vector<std::pair<std::string, Json>> results;
+    bool can_open_path() const override { return capable.load(); }
+    Json enqueue_open(const std::string& path, bool select) override {
+        { std::lock_guard<std::mutex> lk(mu);
+          submitted.emplace_back(path, select);
+          results.emplace_back("cmd-1", Json{{"ok", true}}); }
+        return Json{{"queued", true}, {"cmd_id", "cmd-1"}};
+    }
+    void drain_open_results(const std::function<void(const std::string& id, const Json& res)>& sink) override {
+        std::lock_guard<std::mutex> lk(mu);
+        for (auto& [id, res] : results) sink(id, res);
+        results.clear();
+    }
+};
+
 struct Fixture {
     auto_qb::test::ScopedTempDir temp{"auto-qb-web-routes-misc"};
     fs::path root = temp / "root", outside = temp / "outside", static_dir = temp / "static", data_dir = temp / "data";
@@ -490,10 +510,37 @@ void test_r2_regressions() {
     CHECK_EQ(Json::parse(bakfail.body).value("error_code", std::string()), std::string("keys_write_failed"));
     CHECK_EQ(Json::parse(f.send("GET", "/api/keys").body).value("template", std::string()), std::string("via"));
 }
+
+void test_open_path_seam() {
+    Fixture f;
+    TestOpenPathPort port;
+    f.deps.open_path = &port; f.disp.set_deps(f.deps);
+    // 能力 false: 即时 501, 文案对齐 Python file_access.py:357, 不投递命令。
+    const auto off = f.send("POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kHash + "\"}");
+    CHECK_EQ(off.status, 501);
+    CHECK_EQ(Json::parse(off.body).value("error_code", ""), std::string("open_path_unsupported"));
+    // 能力 true: 路由层由快照派生路径后入队 {queued, cmd_id}, 请求线程不同步等 Shell。
+    port.capable.store(true);
+    const auto on = f.send("POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kHash + "\"}");
+    CHECK_EQ(on.status, 200);
+    const auto oj = Json::parse(on.body);
+    CHECK_EQ(oj.value("queued", false), true);
+    CHECK_EQ(oj.value("cmd_id", ""), std::string("cmd-1"));
+    { std::lock_guard<std::mutex> lk(port.mu);
+      CHECK_EQ(port.submitted.size(), 1U);
+      CHECK_EQ(port.submitted[0].first, (f.root / "file.txt").generic_string());
+      CHECK_EQ(port.submitted[0].second, true); }
+    // 延迟回执经结果队列 drain 交给 sink(单写者口径在 S3b/S4 主循环落地)。
+    Json drained; std::string drained_id;
+    port.drain_open_results([&](const std::string& id, const Json& res) { drained_id = id; drained = res; });
+    CHECK_EQ(drained_id, std::string("cmd-1"));
+    CHECK_EQ(drained.value("ok", false), true);
+}
 }  // namespace
 
 int main() {
     test_matrix(); test_expr_branches(); test_chain_symlinks();
     test_probe_verdicts(); test_sites_grouping(); test_gates_and_finalize(); test_r2_regressions();
+    test_open_path_seam();
     return auto_qb::test::finish("web_routes_misc");
 }

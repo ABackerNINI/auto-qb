@@ -28,7 +28,7 @@ using Json = contracts::WebJson;
 namespace fs = std::filesystem;
 constexpr const char* kRelGate = "整组迁移未启用(配置键 relocate.enabled)";
 constexpr const char* kFinalNote = "将向 qB 下达关闭指令: qB 退出后, 回收 daemon 会在下线窗口改写成员 fastresume 指向新位置; 改写完成后需要你手动重启 qB。期间该组不可用。";
-constexpr const char* kOpen501 = "容器环境不支持打开文件夹, 请使用「复制路径」";
+constexpr const char* kOpen501 = "容器环境不支持打开文件夹(无桌面会话与文件管理器), 请使用「复制路径」";
 constexpr const char* kKeysShape = "快捷键配置结构不符: 需要 {schema_version: 1, template: 非空串, overrides: {action_id: 归一化串或空串}}";
 const std::regex kHashRe("[0-9a-fA-F]{40}|[0-9a-fA-F]{64}"), kKeyRe("^(Ctrl\\+)?(Alt\\+)?(Shift\\+)?(Meta\\+)?[A-Z][A-Za-z0-9]*$"),
     kFastRe("^([0-9a-fA-F]{40})\\.fastresume$"), kShortRe("^[0-9a-f]{32}$"), kV2Re("[0-9a-fA-F]{64}");
@@ -588,7 +588,11 @@ contracts::HttpResponse handle_open(const contracts::HttpRequest& q, const WebRo
         return route_error_response(403, "路径不在允许的保存路径范围内", "path_outside_roots");
     if (sel ? !fs::is_regular_file(fs::path(target), ec) : (target.empty() || !fs::is_directory(fs::path(target), ec)))
         return route_error_response(404, sel ? "目标文件不存在或不可访问" : "目标目录不存在或不可访问", "open_target_not_found");
-    return route_error_response(501, kOpen501, "open_path_unsupported"); }
+    // 能力判定在路径解析/白名单之后(对齐 Python fs.py): 容器/无头恒 false 即时 501,
+    // 不投递命令; 能力 true 只入队(快照派生路径), 隔离线程执行, 回执走结果队列 drain。
+    if (!d.open_path || !d.open_path->can_open_path())
+        return route_error_response(501, kOpen501, "open_path_unsupported");
+    return route_json_response(200, d.open_path->enqueue_open(target, sel)); }
 std::string tracker_host(const std::string& u) {
     const auto p = u.find("://"); if (p == std::string::npos) return {};
     std::string h = trim(u.substr(p + 3)); const auto end = h.find_first_of("/?#"); if (end != std::string::npos) h = h.substr(0, end);
@@ -685,7 +689,12 @@ WebCommandProcessResult execute_misc_command(const contracts::WebCommand& c, con
         catch (...) { o.result = {{"cls", "degraded"}, {"note", "关闭指令未送达(unknown), 请手动重启 qB 完成收尾"}}; return o; }
         o.result = {{"cls", "ok"}, {"note", "已向 qB 下达关闭指令, 待收尾改写完成后请手动重启 qB"}}; return o; }
     if (type == "put_keys") return write_keys(p, d);
-    if (type == "open_path") { cmd_err(o, 501, "open_path_unsupported", kOpen501); return o; }
+    if (type == "open_path") {
+        // 路径在路由层由快照派生; 命令层仅做能力兜底。真实隔离执行 + 终态回执 drain
+        // 随 S3b/S4 的 ProcessLaunchPort 落地, 本片不在处理器线程同步等 Shell。
+        if (!d.open_path || !d.open_path->can_open_path()) { cmd_err(o, 501, "open_path_unsupported", kOpen501); return o; }
+        cmd_err(o, 501, "open_path_unsupported", kOpen501); return o;
+    }
     if (!p.contains("name") || !p.at("name").is_string() || !p.contains("path") || !p.at("path").is_string()) {
         cmd_err(o, 400, "invalid_payload", "name/path 必须是字符串"); return o; }
     std::string name = trim(p.at("name").get<std::string>()), parent = norm(trim(p.at("path").get<std::string>()));

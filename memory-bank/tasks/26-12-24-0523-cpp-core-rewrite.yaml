@@ -688,5 +688,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity leftovers Phase C 批2(S2): relocate 链装配——WebRouteDeps 补 relocate 指针, app 全参构造 RelocateModule 并接入 route_deps; 拆除 precheck/precheck-add/cancel/clear 及 bulk/单种子 location 旧 501, 接真实模块路由与结论文案; 补缺失 400/confirm 透传/502 映射/precheck-add blocked 200, cancel 终态守卫补 Failed'
+- time: 2027-01-01 11:12
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase C 批3(S3): open-path 能力接缝 OpenPathPort(can_open_path/enqueue_open/drain_open_results), WebRouteDeps.open_path, /api/open-path 在既有快照派生/白名单/存在性校验后按能力分派(501 open_path_unsupported 或 200 queued+cmd_id 入队不等 Shell), app 注入恒 false StubOpenPathPort 桩; 真实 Shell 隔离执行留边界'
 hold: ''
-checksum: ed6c5318bf42f3eba458b4982905f835c5fd5bb3c16cc2d7c66d14efaf68e500
+checksum: 6910feed8b8def0f061bed597b5d09dfb5f79b4873b7d31e2aa3a0e72406293c

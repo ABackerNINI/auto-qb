@@ -2716,6 +2716,16 @@ private:
     qb_client::QbClient& qb_;
 };
 
+// S3: 真实 explorer/Shell spawn 属外部桌面会话, 本片只接能力接缝; 默认桩恒不支持,
+// 容器/无头/--once 构建同样落到 false 能力桩。真实 ProcessLaunchPort 留 S3b/S4。
+class StubOpenPathPort final : public OpenPathPort {
+public:
+    bool can_open_path() const override { return false; }
+    contracts::WebJson enqueue_open(const std::string&, bool) override { return contracts::WebJson::object(); }
+    void drain_open_results(
+        const std::function<void(const std::string& cmd_id, const contracts::WebJson&)>&) override {}
+};
+
 }  // namespace
 
 std::unique_ptr<AppWebSpeedReadPort> make_qb_app_web_speed_port(
@@ -3124,6 +3134,8 @@ int run_app(int argc, char** argv) {
         relocate::RelocateModule relocate(
             loaded.config, store, writes, &qb, nullptr, nullptr, nullptr, &grouping);
         relocate.set_state_slice(relocate_state);
+        // S3 open-path 能力桩: 恒 false(无桌面会话); 真实隔离进程接缝留 S3b/S4。
+        StubOpenPathPort open_path_port;
         relocate.set_group_members_provider(
             [&store](const std::string& hash) {
                 return snapshot_group_members(*store.snapshot(), hash);
@@ -3462,6 +3474,7 @@ int run_app(int argc, char** argv) {
         route_deps.hr = &hr;
         route_deps.transfer = &transfer;
         route_deps.relocate = &relocate;
+        route_deps.open_path = &open_path_port;
         route_deps.processor = &command_processor;
         route_deps.invalidate_definition_caches =
             [cat_def_cache, tag_def_cache]() {

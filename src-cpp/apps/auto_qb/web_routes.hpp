@@ -55,6 +55,24 @@ class RelocateModule;
 
 namespace auto_qb::app {
 
+// S3 open-path seam.  The real shell/explorer spawn runs in the external desktop
+// session; this slice fixes only the capability-query + deferred-enqueue face.
+// A nullptr deps.open_path is equivalent to capability=false.
+class OpenPathPort {
+public:
+    virtual ~OpenPathPort() = default;
+    // Pure capability check: false in container / headless / --once builds.
+    virtual bool can_open_path() const = 0;
+    // Submit a snapshot-derived absolute path for isolated execution.  Must
+    // return immediately without blocking the request thread on the shell;
+    // returns a deferred receipt (cmd_id) for the result-queue drain.
+    virtual contracts::WebJson enqueue_open(const std::string& path, bool select) = 0;
+    // Main-loop drain: pop completed receipts and hand each to sink.  A no-op
+    // for the in-memory test double / disabled stub.
+    virtual void drain_open_results(
+        const std::function<void(const std::string& cmd_id, const contracts::WebJson& result)>& sink) = 0;
+};
+
 // Shared dependencies for every extension route batch (S3-S8).  HTTP threads
 // only read pointers / immutable config; all domain writes are submitted via
 // WebuiModule::commands() and executed on the main loop by WebCommandProcessor.
@@ -86,6 +104,7 @@ struct WebRouteDeps {
     hr::HrModule* hr = nullptr;
     transfer::TransferModule* transfer = nullptr;
     relocate::RelocateModule* relocate = nullptr;
+    OpenPathPort* open_path = nullptr;
     WebCommandProcessor* processor = nullptr;
     std::string config_path;
     std::string backup_dir;
