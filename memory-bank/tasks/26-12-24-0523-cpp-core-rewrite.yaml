@@ -703,5 +703,15 @@ events:
   step: ''
   from: ''
   to: 'webui-parity leftovers Phase C 批5(B7): maintenance 新增 add_hr_tag_or_category HR 自动标签写链(四段门禁对齐 Python maintenance_mod, 基准回落, satisfied/HR 两臂走 add_tags/set_category, 模板展开, dry-run 零写, 幂等), app 层 set_hr_verdict_provider 喂 evaluate_member_hr 现读配置; 单测覆盖门禁/写序列/失败/跳过; 周期泵与 StageBoard 订阅留边界'
+- time: 2027-01-01 13:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase D: e2e cpp 后端覆盖扩展——CPP_MATCH 纳入 traffic-fx-panel(26 例, 前端桩面须标注边界), cpp-backend 新增单行/整组暂停 2 条真实 UI 写链断言, 白名单单测计数同步; 全量 test:e2e:cpp 39 passed; POSIX 容器面因无 docker/无 Linux 二进制留边界'
+- time: 2027-01-01 13:15
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase D(含阻塞修复): e2e cpp 后端覆盖扩展(CPP_MATCH 纳入 traffic-fx-panel 26 例, cpp-backend 新增单行/整组暂停写链 2 条, 白名单单测同步, test:e2e:cpp 39 passed); 顺带按 scope-guard 阻塞例外修 3 条 gtm_cpp_integration_backend date-bomb 单测(今天 2027-01-01 月初月窗不含昨天, 冻结 date 到 2026-12-27, 断言不变)'
 hold: ''
-checksum: 5c2fbd430421536a5eba28b64c887f98a5a56ffbfb716ccaff227c6034d60558
+checksum: df001d62c02916766c8bec12ea502902291af96e82c6567a17da698b6ae2e5ba

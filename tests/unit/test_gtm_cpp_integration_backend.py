@@ -61,6 +61,22 @@ def _cfg(tmp_path, ts_spec):
     return load_config(str(p))
 
 
+def _freeze_date(module, frozen, monkeypatch):
+    """把模块命名空间内的 `date.today()` 冻结到 frozen; date 构造/其余方法仍委托真实 date。
+
+    月初当天跑测试时, "昨天" 落入上一自然月, 依赖 month 窗口的用例会被日期炸弹误伤(与产品
+    口径无关)。冻结到月中固定日后, today/yesterday 恒在同一自然月, 断言期望值不变。
+    """
+    real_date = module.date
+
+    class _FrozenDate(real_date):
+        @classmethod
+        def today(cls):
+            return cls(frozen.year, frozen.month, frozen.day)
+
+    monkeypatch.setattr(module, "date", _FrozenDate)
+
+
 # ---------- H1 配置同步链 ----------
 
 
@@ -215,8 +231,8 @@ def test_gtm_cpp_gated_names_and_traffic_expr():
 
 
 def test_gtm_cpp_rule_expr_caliber_and_missing_family(tmp_path, monkeypatch):
-    today = date.today()
-    yesterday = date.fromordinal(today.toordinal() - 1)
+    today = date(2026, 12, 27)
+    yesterday = date(2026, 12, 26)
     text = _tsv(
         [
             f"{today.isoformat()}\t100\t200\t60\t120\t40\t80\t1\t0\t",
@@ -228,6 +244,8 @@ def test_gtm_cpp_rule_expr_caliber_and_missing_family(tmp_path, monkeypatch):
     p.write_text(text, encoding="utf-8")
     monkeypatch.setattr(paths, "dat_path", lambda _c: str(p))
     monkeypatch.setattr(env, "read_source_series", reader.read_source_series)
+    # 冻结 curves 内部 date.today(): month 窗口按冻结当日所在自然月取, 月初不再把昨天划到上月
+    _freeze_date(curves, today, monkeypatch)
 
     class Ctx:
         config = cfg
@@ -731,13 +749,15 @@ def test_speed_curve_dayrow_caliber_and_fallback_warn_once(tmp_path, monkeypatch
     assert len(warns) == 1, f"2D 与 month 两曲线回落, 告警应只响一次: {warns}"
 
 
-def test_publish_source_dayrow_caliber_and_public_traffic_view(tmp_path):
+def test_publish_source_dayrow_caliber_and_public_traffic_view(tmp_path, monkeypatch):
     """F9: DayRow 输入下 publish_source(total/wan)、事件补丁与 public_traffic_view 摘 caliber.series(F3)"""
     from helpers import make_manager
+    from auto_qb.core.modules import traffic_snapshot_mod as snap_mod
     from auto_qb.webui.runtime_common import public_traffic_view
 
-    today = date.today()
-    yest = date.fromordinal(today.toordinal() - 1)
+    today = date(2026, 12, 27)
+    yest = date(2026, 12, 26)
+    _freeze_date(snap_mod, today, monkeypatch)
     rows = [
         curves.DayRow(
             date=yest,
@@ -910,14 +930,17 @@ def test_status_route_reports_cpp_provider_and_collector(tmp_path, monkeypatch):
     assert body["status"] == payload and body["status"]["collector"] == collector
 
 
-def test_notify_end_to_end_cpp_keys_patch_caliber_today(tmp_path):
+def test_notify_end_to_end_cpp_keys_patch_caliber_today(tmp_path, monkeypatch):
     """F12: 新四键+wan_available 入队命令完整, 消费后 caliber.today 三量段补丁且 _hw 记 wan 值(F2)"""
     from fastapi.testclient import TestClient
+    from auto_qb.core.modules import traffic_snapshot_mod as snap_mod
     from auto_qb.webui import create_app, ensure_web_token
     from helpers import make_manager
 
-    today = date.today()
-    yest = date.fromordinal(today.toordinal() - 1)
+    today = date(2026, 12, 27)
+    yest = date(2026, 12, 26)
+    _freeze_date(snap_mod, today, monkeypatch)
+    _freeze_date(tm_routes, today, monkeypatch)
     cfg = _cfg(tmp_path, {"provider": "global_traffic_monitor_cpp", "caliber": "wan"})
     mgr = make_manager(str(tmp_path / "state.json"), cfg=cfg)
     mod = mgr.host.get("traffic_snapshot")

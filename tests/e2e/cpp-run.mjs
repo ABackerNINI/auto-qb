@@ -3,8 +3,8 @@
  * C++ 后端 e2e 包装器(issue 26-12-30-1039) —— 置 `E2E_BACKEND=cpp` 后直调 Playwright CLI。
  *
  * 与 shard-run.mjs 同一条口径(少一层 npx cmd 包装, 避开 Windows spawnSync stdio/进程树坑):
- *  1. 置 `E2E_BACKEND=cpp` —— playwright.config.mjs 据此切 C++ 白名单(views.spec + cpp-backend.spec,
- *     只跑 @fast), harness.mjs 据此把桩命令换成 scripts/cpp_ui_harness.py;
+ *  1. 置 `E2E_BACKEND=cpp` —— playwright.config.mjs 据此切 C++ 白名单(views.spec + cpp-backend.spec +
+ *     traffic-fx-panel.spec, 只跑 @fast), harness.mjs 据此把桩命令换成 scripts/cpp_ui_harness.py;
  *  2. 直接调 `node node_modules/playwright/cli.js test`, 其余参数原样透传;
  *  3. CLI 缺席明确报错(不静默走 npx 自作主张装错包)。
  *
