@@ -15,6 +15,7 @@ pid 标记 / workdir 内带标记 TMPDIR / 双条件清扫 / delta 路线)对应
 - test_safety_probe_admits_action_without_args    `--safety` 自认 action-without-args(闸门别白跑全量)
 - test_excludes_match_plan_d4_list                tar 排除清单逐项对齐计划 D4(不多不少)
 - test_tar_cmd_streams_whole_tree_with_git        打包整棵工作树进 stdin 流, .git 不在排除面
+- test_tar_exe_resolves_existing_binary           tar_exe 返回可用 tar: Windows 下为绝对路径或 PATH 可解析, 非 Windows 回落 PATH 上的 tar
 - test_extract_script_unpacks_to_work_code        解包前同 slug 存活守卫(exit 30), 解包段先写标记再快照 rm, 落 $AQB_WORK/code
 - test_pick_venv_template_d3_both_baked           3.12/3.13 双模板路径, 其余版本响亮拒绝
 - test_auto_slug_shape                            自动 slug = aqb-<pid>-<时刻>

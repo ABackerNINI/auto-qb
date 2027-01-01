@@ -1,0 +1,24 @@
+key: test-post-rebase-guard-drift
+topic: test-post-rebase-guard-drift
+plan: ''
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: verify
+  state: done
+  evidence: 两条守卫测试与 cpp.test 全绿(见 kb.baseline); 评审 r1 零发现
+  updated: 2027-01-02 01:05
+events:
+- time: 2027-01-02 01:05
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '清理 rebase 后遗留的两条守卫漂移: test_relocate.cpp junction 用例改用 ScopedTempDir, test_linux_ci.py 测试计划补登记 test_tar_exe_resolves_existing_binary; r1 评审零发现'
+- time: 2027-01-02 01:05
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+hold: ''
+checksum: ca384e72514ede71145d016f48879231e1d778efd8ce6d6186a22ca1c95a343a

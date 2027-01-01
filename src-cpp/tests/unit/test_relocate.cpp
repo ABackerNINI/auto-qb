@@ -1913,9 +1913,9 @@ void test_rollback_link_failure_recorded_in_error() {
 void test_local_fs_junction_create_and_remove() {
     LocalRelocateFs fs;
     namespace fs_std = std::filesystem;
-    const auto tmp = fs_std::temp_directory_path() / "qb_relocate_junction_test";
+    const auto_qb::test::ScopedTempDir tmp_base("qb_relocate_junction_test");
+    const auto tmp = tmp_base.path();
     std::error_code ec;
-    fs_std::remove_all(tmp, ec);
     const auto target_dir = tmp / "target" / "Show";
     const auto link_dir = tmp / "src" / "Show";
     fs_std::create_directories(target_dir, ec);
@@ -1942,7 +1942,6 @@ void test_local_fs_junction_create_and_remove() {
     CHECK(fs.remove_link(link_dir.string(), error));
     CHECK(!fs_std::exists(link_dir, ec));
     CHECK(fs_std::exists(target_dir, ec));
-    fs_std::remove_all(tmp, ec);  // 清理临时目录, 不留残留。
 }
 
 // ---------- B3c fastresume 改写 ----------
