@@ -1123,7 +1123,9 @@ contracts::WebJson build_relocate_fragment(
     fragment["src"] = job.source;
     fragment["dst"] = job.target;
     fragment["alias_kind"] = "";
-    fragment["alias_count"] = 0;
+    // alias_count 对齐 Python views_relocate: 别名链接位数量 = job.alias_paths 长度,
+    // 不从常量造; alias_kind/origin/resume_*/armed_at/finalize 本片仍无 job 字段, 留诚实缺省。
+    fragment["alias_count"] = static_cast<int>(job.alias_paths.size());
     fragment["created_at"] = job.created_at;
     fragment["armed_at"] = 0.0;
     fragment["updated_at"] = job.updated_at;

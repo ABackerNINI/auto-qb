@@ -5721,9 +5721,12 @@ void test_relocate_fragment_fields() {
     job.last_error = "err";
     job.created_at = 11.5;
     job.updated_at = 22.5;
+    job.alias_paths = {"C:/src/Show", "C:/src/ep1.mkv"};
     const WebJson f = auto_qb::app::project_relocate_fragment(job, "h9");
     CHECK_EQ(f.at("created_at").get<double>(), 11.5);
     CHECK_EQ(f.at("updated_at").get<double>(), 22.5);
+    // alias_count 对齐 Python: 别名链接位 = alias_paths 长度, 非常量。
+    CHECK_EQ(f.at("alias_count").get<int>(), 2);
     CHECK_EQ(f.at("origin").get<std::string>(), std::string("unknown"));
     CHECK_EQ(f.at("reason").get<std::string>(), std::string("err"));
     static const char* keys[] = {

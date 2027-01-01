@@ -779,5 +779,10 @@ events:
   step: ''
   from: ''
   to: 'round2 B2b: bulk skip 终态聚合端到端(bulk↔cmd tracker→/api/cmd 聚合回执)、五动作接 WriteActionsPort 502、ops bulks_ mutex/TTL'
+- time: 2027-01-01 23:41
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'round2 B7: §3.2 读侧复核(server_state/上下行速度/alt 已真实; relocate alias_count 改真实值; 其余记边界)'
 hold: ''
-checksum: e9b4ebde9063681653b50e0a32b42e3f6cde2cb8caabb2c7d3e8a50ab5759ead
+checksum: ff7134d60099854a81f957f308d8165f3544e6a11658ad2bb9a4520139c24b89
