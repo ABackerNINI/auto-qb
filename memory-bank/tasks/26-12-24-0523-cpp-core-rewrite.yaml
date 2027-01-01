@@ -764,5 +764,10 @@ events:
   step: ''
   from: ''
   to: 'round2 B5: claim 重登记启动器端口(30s 重叠读等待/超时杀进程/cwd/~/cmd 引号)、traffic agent relaunch 守卫、gtm 桥删 env 指针目录分支 + 1MiB 响应体上限'
+- time: 2027-01-01 23:40
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'round2 Linux 验证: GCC13 容器 133/133 构建、ctest 54/55(唯一红 perf_snapshot_publish 既存性能面); 修 link_info POSIX 分支 is_link'
 hold: ''
-checksum: b813faf4381201a0e8518ff355fc8deddf5ab08b39b2c90b10e2163183a96351
+checksum: 66c670057dd52872ff0f18eb4dfcda32744af4585f72d86c0f7accbb637714ab

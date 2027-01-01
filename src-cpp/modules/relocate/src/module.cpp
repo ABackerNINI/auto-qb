@@ -346,6 +346,7 @@ LinkInfo LocalRelocateFs::link_info(const std::string& path) const {
     if (lstat(path.c_str(), &st) != 0) return out;
     if (S_ISLNK(st.st_mode)) {
         out.kind = "symlink";
+        out.is_link = true;
         char buf[4096];
         const ssize_t n = readlink(path.c_str(), buf, sizeof(buf) - 1);
         if (n > 0) {
