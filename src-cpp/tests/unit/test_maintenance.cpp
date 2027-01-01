@@ -444,5 +444,184 @@ int main() {
     CHECK(global_writes.records.back().tags == std::vector<std::string>({"unusedOld"}));
     CHECK_EQ(global_module.handle_delete_tags_if_has_no_torrents(false), static_cast<std::size_t>(0));
 
+    // B7: HR automatic tag/category write chain (mirrors maintenance_mod.add_hr_tag_or_category).
+    {
+        auto_qb::torrent_store::TorrentStore hr_store;
+        auto_qb::contracts::SyncResult hr_sync;
+        hr_sync.full_update = true;
+        auto mk = [](const std::string& id, const std::set<std::string>& tags,
+                     const std::string& category, std::int64_t seeding, double ratio) {
+            auto_qb::contracts::Torrent t;
+            t.id = id;
+            t.hash_v1 = id;
+            t.tracker = "https://tracker.example.com/announce";
+            t.tags = tags;
+            t.category = category;
+            t.seeding_time = seeding;
+            t.ratio = ratio;
+            t.total_size = 1000;
+            t.downloaded = 1000;
+            return t;
+        };
+        hr_sync.torrents["HR1"] = mk("HR1", {}, "", 10, 0.0);
+        hr_sync.torrents["HR2"] = mk("HR2", {"old-excl"}, "", 10, 0.0);
+        hr_sync.torrents["HR3"] = mk("HR3", {}, "ManualExcl", 10, 0.0);
+        hr_sync.torrents["HR4"] = mk("HR4", {}, "", 900, 0.0);  // exempt old seed
+        hr_sync.torrents["HR5"] = mk("HR5", {}, "", 900, 0.0);  // exempt but passive HR hit
+        hr_sync.torrents["HR6"] = mk("HR6", {}, "", 10, 2.0);   // satisfied
+        hr_sync.torrents["HR7"] = mk("HR7", {}, "", 10, 0.0);  // non-satisfied
+        hr_sync.torrents["HR8"] = mk("HR8", {"HR"}, "", 10, 0.0);  // idempotent tag
+        hr_store.apply_sync(hr_sync);
+
+        auto hr_config = std::make_shared<auto_qb::contracts::ConfigView>();
+        auto_qb::contracts::TrackerConfigView hr_site;
+        hr_site.name = "site";
+        hr_site.domains = {"example.com"};
+        hr_site.hr.present = true;
+        hr_site.hr.required_seeding_time = 100;
+        hr_site.hr.extra_seeding_time = 100;  // req_total = 200; 3x baseline = 600
+        hr_site.hr.required_seeding_time_raw = "100S";
+        hr_site.hr.exclude_tags = {"old-excl"};
+        hr_site.hr.exclude_categories = {"ManualExcl"};
+        hr_site.hr.add_tag = "HR";
+        hr_site.hr.add_category = "HRCat";
+        hr_site.hr.overwrite_category = false;
+        hr_site.hr.add_tag_for_satisfied = "HR-Done";
+        hr_site.hr.add_category_for_satisfied = "HRCatDone";
+        hr_site.hr.overwrite_category_for_satisfied = true;
+        hr_config->trackers.push_back(hr_site);
+
+        FakeQb hr_qb;
+        FakeWrites hr_writes(&hr_store);
+        MaintenanceModule hr_module([&] { return hr_config; }, hr_qb, hr_store, hr_writes);
+
+        // Default: no verdict provider -> chain conservatively skips.
+        CHECK(!hr_module.handle_maintenance("HR1", false));
+        CHECK(hr_writes.records.empty());
+
+        auto verdict = [&](bool satisfied, bool released, bool is_hr) {
+            hr_module.set_hr_verdict_provider(
+                [satisfied, released, is_hr](const auto&) -> std::optional<HrWriteVerdict> {
+                    HrWriteVerdict v;
+                    v.satisfied = satisfied;
+                    v.has_judgement = released || is_hr;
+                    v.judged_released = released;
+                    v.judged_is_hr = is_hr;
+                    return v;
+                });
+        };
+
+        // Provider returns nullopt -> skip.
+        hr_module.set_hr_verdict_provider(
+            [](const auto&) -> std::optional<HrWriteVerdict> { return std::nullopt; });
+        CHECK(!hr_module.handle_maintenance("HR1", false));
+        CHECK(hr_writes.records.empty());
+
+        // Gate 2: excluded by tag / category -> skip, no withdrawal.
+        verdict(false, false, false);
+        CHECK(!hr_module.handle_maintenance("HR2", false));
+        CHECK(!hr_module.handle_maintenance("HR3", false));
+        CHECK(hr_writes.records.empty());
+
+        // Gate 3: released/terminal record -> skip.
+        verdict(false, true, false);
+        CHECK(!hr_module.handle_maintenance("HR1", false));
+        CHECK(hr_writes.records.empty());
+
+        auto find_rec = [&](const std::string& act) -> const RecordedWrite* {
+            for (const auto& r : hr_writes.records) {
+                if (r.action == act) return &r;
+            }
+            return nullptr;
+        };
+
+        // Gate 4: exempt old seed past 3x baseline -> skip; passive HR hit bypasses.
+        verdict(false, false, false);
+        CHECK(!hr_module.handle_maintenance("HR4", false));
+        CHECK(hr_writes.records.empty());
+        verdict(false, false, true);
+        CHECK(hr_module.handle_maintenance("HR5", false));
+        const RecordedWrite* hr5_tag = find_rec("add_tags");
+        CHECK(hr5_tag != nullptr);
+        CHECK(hr5_tag->tags == std::vector<std::string>({"HR"}));
+
+        // Satisfied branch: satisfied tag + category with satisfied overwrite flag.
+        hr_writes.records.clear();
+        verdict(true, false, false);
+        CHECK(hr_module.handle_maintenance("HR6", false));
+        const RecordedWrite* hr6_tag = find_rec("add_tags");
+        const RecordedWrite* hr6_cat = find_rec("set_category");
+        CHECK(hr6_tag != nullptr);
+        CHECK(hr6_tag->tags == std::vector<std::string>({"HR-Done"}));
+        CHECK(hr6_cat != nullptr);
+        CHECK(hr6_cat->tags == std::vector<std::string>({"HRCatDone"}));
+
+        // Non-satisfied branch: HR tag + HR category with local overwrite flag.
+        hr_writes.records.clear();
+        verdict(false, false, false);
+        CHECK(hr_module.handle_maintenance("HR7", false));
+        const RecordedWrite* hr7_tag = find_rec("add_tags");
+        const RecordedWrite* hr7_cat = find_rec("set_category");
+        CHECK(hr7_tag != nullptr);
+        CHECK(hr7_tag->tags == std::vector<std::string>({"HR"}));
+        CHECK(hr7_cat != nullptr);
+        CHECK(hr7_cat->tags == std::vector<std::string>({"HRCat"}));
+
+        // Idempotent: tag already present -> no duplicate add_tags write.
+        hr_writes.records.clear();
+        verdict(false, false, false);
+        CHECK(hr_module.handle_maintenance("HR8", false));
+        CHECK(find_rec("add_tags") == nullptr);  // HR tag already in torrent
+        CHECK(find_rec("set_category") != nullptr);
+
+        // Dry-run forwards to writes and mutates no store state.
+        hr_writes.records.clear();
+        verdict(true, false, false);
+        CHECK(hr_module.handle_maintenance("HR1", true));
+        CHECK(!hr_writes.records.empty());
+        CHECK(hr_writes.records.back().dry_run);
+        CHECK(hr_store.find("HR1")->tags.empty());
+        CHECK(hr_store.find("HR1")->category.empty());
+
+        // Write failure path: category write receipt error -> no auto-category state
+        // is recorded (mirrors existing F16 semantics), tag side still deduped.
+        auto_qb::contracts::Torrent fail_t;
+        fail_t.id = "HR9";
+        fail_t.hash_v1 = "HR9";
+        fail_t.tracker = "https://tracker.example.com/announce";
+        fail_t.seeding_time = 10;
+        auto_qb::contracts::SyncResult fail_sync;
+        fail_sync.full_update = true;
+        fail_sync.torrents["HR9"] = std::move(fail_t);
+        auto_qb::torrent_store::TorrentStore fail_store;
+        fail_store.apply_sync(fail_sync);
+        FakeWrites fail_writes(&fail_store);
+        fail_writes.set_category_fail = true;
+        MaintenanceModule fail_module([&] { return hr_config; }, hr_qb, fail_store, fail_writes);
+        fail_module.set_hr_verdict_provider(
+            [](const auto&) -> std::optional<HrWriteVerdict> {
+                HrWriteVerdict v;
+                return v;
+            });
+        (void)fail_module.handle_maintenance("HR9", false);
+        CHECK(!fail_writes.records.empty());
+        CHECK(fail_writes.records.back().action == "set_category");
+        CHECK(fail_module.state().auto_categories.empty());
+        CHECK(fail_store.find("HR9")->category.empty());
+
+        // Gate 1: tracker matched but no HR rule -> no writes, provider ignored.
+        auto_qb::contracts::TrackerConfigView nohr_site = hr_site;
+        nohr_site.hr.present = false;
+        nohr_site.hr.add_tag = "";
+        nohr_site.hr.add_category = "";
+        nohr_site.hr.add_tag_for_satisfied = "";
+        nohr_site.hr.add_category_for_satisfied = "";
+        auto nohr_config = std::make_shared<auto_qb::contracts::ConfigView>();
+        nohr_config->trackers.push_back(nohr_site);
+        MaintenanceModule nohr_module([&] { return nohr_config; }, hr_qb, hr_store, hr_writes);
+        verdict(true, false, false);
+        CHECK(!nohr_module.handle_maintenance("HR6", false));
+    }
+
     return auto_qb::test::finish("maintenance");
 }

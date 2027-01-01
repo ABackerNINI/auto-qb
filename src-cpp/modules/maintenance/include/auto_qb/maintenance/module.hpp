@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -35,6 +36,19 @@ struct MaintenanceUpdate {
     bool acted = false;
 };
 
+// HR write-chain gate verdict supplied by the app-layer verdict provider
+// (evaluate_member_hr mirrors Python TorrentRecord judgement). The provider
+// returns nullopt when no verdict is available; the chain then conservatively
+// skips writing. Excluded status is computed inside the module from the rule's
+// exclude tables, so it is not part of this verdict.
+struct HrWriteVerdict {
+    bool satisfied = false;       // final satisfied flag (site conclusion prioritized)
+    bool has_judgement = false;   // site judgement present
+    bool judged_released = false;  // released/terminal/exempt record: leave as-is
+    bool judged_is_hr = false;      // passive HR hit under site authority: still tag
+};
+using HrVerdictProvider = std::function<std::optional<HrWriteVerdict>(const contracts::Torrent&)>;
+
 class MaintenanceModule : public contracts::StageVisitor {
 public:
     MaintenanceModule() = default;
@@ -51,6 +65,13 @@ public:
     // Maintenance tag/category pipeline (mirrors maintenance_mod.py). High-risk writes are
     // additive only; dry_run forwards to WriteActionsPort and changes no local state.
     bool handle_maintenance(const contracts::TorrentId& id, bool dry_run, bool force_tags = false);
+    // Mirrors maintenance_mod.add_hr_tag_or_category: gates (hr config present ->
+    // excluded table -> released/terminal -> exempt old seed), then writes the
+    // satisfied tag/category or the HR tag/category through the existing write paths.
+    bool add_hr_tag_or_category(const contracts::TorrentId& id, bool dry_run);
+    // App-layer seam: supplies the per-torrent site judgement and final satisfied
+    // flag. Empty by default: HR write chain then skips conservatively.
+    void set_hr_verdict_provider(HrVerdictProvider provider) { hr_verdict_ = std::move(provider); }
     bool add_tags(const contracts::Torrent& torrent, const std::vector<std::string>& tags, bool dry_run);
     bool remove_tags(const contracts::Torrent& torrent, const std::vector<std::string>& patterns, bool dry_run);
     bool remove_similar_tags(const contracts::Torrent& torrent, const std::vector<std::string>& tags, bool dry_run);
@@ -69,6 +90,7 @@ private:
     contracts::WriteActionsPort* writes_ = nullptr;
     MaintenanceState state_;
     std::set<contracts::TorrentId> external_tag_changes_;
+    HrVerdictProvider hr_verdict_;
 };
 
 }  // namespace auto_qb::maintenance

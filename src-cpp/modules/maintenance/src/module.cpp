@@ -105,6 +105,22 @@ std::string replace_all(std::string text, const std::string& needle, const std::
     return text;
 }
 
+// Aligns hr/service_common.SEED_EXEMPT_RATIO: an old seed past 3x its baseline
+// is exempt from tagging unless the site still marks it under HR scrutiny.
+constexpr double kSeedExemptRatio = 3.0;
+
+// Aligns infra/utils_paths.replace_vars: the only HR template variable so far.
+std::string replace_hr_vars(const std::string& text, const contracts::HrRuleView& hr) {
+    static const std::string token = "${required_seeding_time}";
+    std::string out = text;
+    std::size_t pos = 0;
+    while ((pos = out.find(token, pos)) != std::string::npos) {
+        out.replace(pos, token.size(), hr.required_seeding_time_raw);
+        pos += hr.required_seeding_time_raw.size();
+    }
+    return out;
+}
+
 }  // namespace
 
 bool name_has_episode_marker(const std::string& name) {
@@ -254,6 +270,69 @@ bool MaintenanceModule::set_category(const contracts::TorrentId& id, const std::
     return true;
 }
 
+bool MaintenanceModule::add_hr_tag_or_category(const contracts::TorrentId& id, bool dry_run) {
+    if (!config_ || torrents_ == nullptr || writes_ == nullptr) return false;
+    const auto cfg = config_();
+    if (!cfg) return false;
+    const auto torrent = torrents_->find(id);
+    if (!torrent) return false;
+    const auto tracker_conf = match_tracker(*cfg, torrent->tracker);
+    // Gate 1: tracker has no HR rule configured (Python `hr is None`).
+    if (!tracker_conf.has_value() || !tracker_conf->hr.present) return false;
+    const contracts::HrRuleView& hr = tracker_conf->hr;
+
+    // Gate 2: excluded table early exit; existing local marks are not withdrawn.
+    bool tag_hit = false;
+    for (const std::string& tag : torrent->tags) {
+        if (match_tag_patterns(tag, hr.exclude_tags)) {
+            tag_hit = true;
+            break;
+        }
+    }
+    const bool cat_hit = match_tag_patterns(torrent->category, hr.exclude_categories);
+    if (tag_hit || cat_hit) return false;
+
+    // Site judgement and final satisfied flag arrive through the app-layer seam.
+    // Without the seam there is no site evidence to gate on: skip conservatively.
+    if (!hr_verdict_) return false;
+    const auto verdict = hr_verdict_(*torrent);
+    if (!verdict.has_value()) return false;
+
+    // Gate 3: released / terminal / exempt / released record: leave as-is.
+    if (verdict->has_judgement && verdict->judged_released) return false;
+
+    // Gate 4: exempt old seed. Baseline prefers the bound site preset, falls back
+    // to the local req+extra; passive HR hits (site authority) are still tagged.
+    double baseline = 0.0;
+    if (tracker_conf->hr_check.has_value() && tracker_conf->hr_check->enabled) {
+        baseline = tracker_conf->hr_check->required_seeding_time;
+    } else {
+        baseline = static_cast<double>(hr.required_total_seeding_time());
+    }
+    if (baseline > 0 && torrent->seeding_time >= kSeedExemptRatio * baseline && !verdict->judged_is_hr) {
+        return false;
+    }
+
+    bool added = false;
+    if (verdict->satisfied) {
+        if (!hr.add_tag_for_satisfied.empty()) {
+            added |= add_tags(*torrent, {replace_hr_vars(hr.add_tag_for_satisfied, hr)}, dry_run);
+        }
+        if (!hr.add_category_for_satisfied.empty()) {
+            added |= set_category(id, replace_hr_vars(hr.add_category_for_satisfied, hr),
+                                   hr.overwrite_category_for_satisfied, dry_run);
+        }
+    } else {
+        if (!hr.add_tag.empty()) {
+            added |= add_tags(*torrent, {replace_hr_vars(hr.add_tag, hr)}, dry_run);
+        }
+        if (!hr.add_category.empty()) {
+            added |= set_category(id, replace_hr_vars(hr.add_category, hr), hr.overwrite_category, dry_run);
+        }
+    }
+    return added;
+}
+
 bool MaintenanceModule::handle_maintenance(const contracts::TorrentId& id, bool dry_run, bool force_tags) {
     if (!config_ || torrents_ == nullptr || writes_ == nullptr) return false;
     const auto cfg = config_();
@@ -280,6 +359,9 @@ bool MaintenanceModule::handle_maintenance(const contracts::TorrentId& id, bool 
             }
         }
     }
+    // HR write chain runs independent of the site-tag on_change gating (Python:
+    // HR portion stays on the interval cadence).
+    acted |= add_hr_tag_or_category(id, dry_run);
     return acted;
 }
 

@@ -3164,6 +3164,23 @@ int run_app(int argc, char** argv) {
         });
         [[maybe_unused]] hr::HrModule hr(
             config_provider, loaded.config->runtime->data_dir);
+        // B7: HR write-chain seam. The app-layer verdict (evaluate_member_hr,
+        // site judgement prioritized) feeds the maintenance gate; excluded status
+        // is recomputed inside the module from the rule exclude tables.
+        maintenance.set_hr_verdict_provider(
+            [&loaded, &hr](const contracts::Torrent& torrent)
+                -> std::optional<maintenance::HrWriteVerdict> {
+                auto views = hr.site_views();
+                const HrMemberVerdict verdict =
+                    evaluate_member_hr(torrent, loaded.config->trackers, views.get());
+                maintenance::HrWriteVerdict out;
+                out.satisfied = verdict.satisfied;
+                out.has_judgement = verdict.judged.has_value();
+                out.judged_released =
+                    out.has_judgement && verdict.judged->identity == hr::HrIdentity::Released;
+                out.judged_is_hr = verdict.judged.has_value() && verdict.judged->is_hr();
+                return out;
+            });
 
         auto traffic_view_json = [&]() -> contracts::WebJson {
             return project_traffic_view(traffic.snapshot(), *loaded.config);
