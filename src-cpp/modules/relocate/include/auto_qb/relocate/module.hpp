@@ -47,6 +47,17 @@ public:
     virtual std::optional<std::int64_t> free_space(const std::string& path) = 0;
     // Live link inspection; default reports "not a link" so legacy fakes stay source-compatible.
     virtual LinkInfo link_info(const std::string& path) const { (void)path; return {}; }
+    // Build primitives. Defaults report unsupported so legacy fakes stay source-compatible.
+    virtual bool create_dir_alias(const std::string& link, const std::string& target, std::string& error) {
+        (void)link; (void)target; error = "fs 不支持建目录别名"; return false;
+    }
+    virtual bool create_file_alias(const std::string& link, const std::string& target,
+                                   const std::string& kind, std::string& error) {
+        (void)link; (void)target; (void)kind; error = "fs 不支持建文件别名"; return false;
+    }
+    virtual bool remove_link(const std::string& link, std::string& error) {
+        (void)link; error = "fs 不支持删链接"; return false;
+    }
     // Move a file or directory tree. Must not silently overwrite an existing destination.
     virtual bool move_tree(const std::string& source, const std::string& target, std::string& error) = 0;
     // Remove empty directories strictly below root; root itself is preserved.
@@ -60,6 +71,10 @@ public:
     std::vector<DirEntry> list(const std::string& path) override;
     std::optional<std::int64_t> free_space(const std::string& path) override;
     LinkInfo link_info(const std::string& path) const override;
+    bool create_dir_alias(const std::string& link, const std::string& target, std::string& error) override;
+    bool create_file_alias(const std::string& link, const std::string& target,
+                           const std::string& kind, std::string& error) override;
+    bool remove_link(const std::string& link, std::string& error) override;
     bool move_tree(const std::string& source, const std::string& target, std::string& error) override;
     bool remove_empty_dirs(const std::string& root) override;
 };
@@ -146,6 +161,7 @@ struct RelocateJob {
     bool save_path_updated = false;
     bool cleanup_done = false;
     bool regrouped = false;
+    std::vector<std::string> alias_paths;
     std::string last_error;
     double created_at = 0.0;
     double updated_at = 0.0;
@@ -253,8 +269,9 @@ using GroupMembersProvider = std::function<std::vector<std::string>(const std::s
 // empty-dir cleanup prefers OpsPort (`relocate_cleanup_empty_dirs`) then RelocateFsPort;
 // post-move regrouping goes through GroupingPort (`regroup`).
 //
-// Legacy/not in this slice: alias link building/retargeting, fastresume rewriting,
-// foreign old-path torrent detection, and qB move stall watcher/finalize phases.
+// Remaining/not in this slice: hardlink/same-volume alias and junction retarget,
+// fastresume rewriting, foreign old-path torrent detection, and qB move stall
+// watcher/finalize phases. Symbolic alias build/rollback is wired into execute.
 class RelocateModule : public contracts::StageVisitor,
                        public contracts::RelocatePort,
                        public contracts::RelocateDeleteGuard {
@@ -329,6 +346,8 @@ private:
     std::optional<std::int64_t> free_space_of(const std::string& path) const;
     bool transfer_move(const RelocatePlan& plan, const std::string& job_id, bool rollback,
                        bool dry_run, std::string& error) const;
+    bool build_alias_links(const RelocatePlan& plan, std::vector<std::string>& built, std::string& error);
+    void rollback_links(const std::vector<std::string>& built, std::string& rollback_error);
     bool cleanup_empty_dirs(const RelocatePlan& plan);
     std::size_t regroup_members(const std::vector<std::string>& hashes);
     bool active_job_conflict(const RelocatePlan& plan) const;

@@ -92,6 +92,23 @@ public:
         ++remove_calls;
         return cleanup_ok;
     }
+    bool create_dir_alias(const std::string& link, const std::string& target, std::string& error) override {
+        dir_alias_calls.push_back({link, target});
+        if (fail_create_dir) { error = "dir alias failed"; return false; }
+        return true;
+    }
+    bool create_file_alias(const std::string& link, const std::string& target,
+                          const std::string&, std::string& error) override {
+        ++file_alias_n;
+        file_alias_calls.push_back({link, target});
+        if (fail_create_file && file_alias_n >= 2) { error = "file alias failed"; return false; }
+        return true;
+    }
+    bool remove_link(const std::string& link, std::string& error) override {
+        removed_links.push_back(link);
+        if (fail_remove_link) { error = "remove_link denied"; return false; }
+        return true;
+    }
     void file(const std::string& path, std::int64_t = 0) { kinds[RelocateModule::normalize_for_compare(path)] = PathKind::File; }
     void dir(const std::string& path) { kinds[RelocateModule::normalize_for_compare(path)] = PathKind::Directory; }
     void kind(const std::string& path, PathKind k) { kinds[RelocateModule::normalize_for_compare(path)] = k; }
@@ -108,9 +125,16 @@ public:
     std::map<std::string, LinkInfo> links;
     std::optional<std::int64_t> default_free = static_cast<std::int64_t>(1024LL * 1024 * 1024);
     std::vector<std::pair<std::string, std::string>> move_calls;
+    std::vector<std::pair<std::string, std::string>> dir_alias_calls;
+    std::vector<std::pair<std::string, std::string>> file_alias_calls;
+    std::size_t file_alias_n = 0;
+    std::vector<std::string> removed_links;
     std::size_t remove_calls = 0;
     bool fail_move = false;
     bool cleanup_ok = true;
+    bool fail_create_dir = false;
+    bool fail_create_file = false;
+    bool fail_remove_link = false;
 };
 
 class FakeWrites : public auto_qb::contracts::WriteActionsPort {
@@ -1532,6 +1556,7 @@ void test_relocate_state_serialize_roundtrip() {
     job.save_path_updated = true;
     job.cleanup_done = true;
     job.regrouped = true;
+    job.alias_paths = {"C:/src/Show", "C:/src/ep1.mkv"};
     job.last_error = "ep1 missing";
     job.created_at = 100.5;
     job.updated_at = 101.5;
@@ -1552,6 +1577,8 @@ void test_relocate_state_serialize_roundtrip() {
 
     const auto out = parse_relocate_state(serialize_relocate_state(in));
     CHECK(in == out);
+    CHECK_EQ(out.jobs.at("job1").alias_paths.size(), static_cast<std::size_t>(2));
+    CHECK_EQ(out.jobs.at("job1").alias_paths.at(1), std::string("C:/src/ep1.mkv"));
 }
 
 void test_relocate_state_parse_broken_json() {
@@ -1708,6 +1735,205 @@ void test_precheck_add_file_scope_link_confirm() {
     CHECK_EQ(r.reasons.at(0).gate, std::string("alias_file"));
 }
 
+// ---------- 别名建链 / 失败回滚 ----------
+
+void test_alias_links_file_links_success() {
+    Harness h;
+    h.add_torrent(make_torrent("T1", "C:/src"));
+    h.add_torrent(make_torrent("T2", "C:/src"));
+    h.qb.files["T1"] = files({{"ep1.mkv", 100}, {"ep2.mkv", 100}});
+    h.fs.dir("C:/src");
+    h.fs.file("C:/src/ep1.mkv");
+    h.fs.file("C:/src/ep2.mkv");
+    auto mod = h.make_module();
+    RelocateRequest req;
+    req.hashes = {"T1", "T2"};
+    req.target = "C:/dst";
+    req.confirm = true;
+    const auto out = mod.execute(req);
+    CHECK(out.ok);
+    CHECK_EQ(h.fs.file_alias_calls.size(), 2U);
+    CHECK_EQ(h.fs.file_alias_calls.at(0).first, std::string("C:/src/ep1.mkv"));
+    CHECK_EQ(h.fs.file_alias_calls.at(0).second, std::string("C:/dst/ep1.mkv"));
+    CHECK_EQ(mod.state().jobs.at(out.job_id).alias_paths.size(), 2U);
+}
+
+void test_alias_links_dir_alias_success() {
+    auto cfg = enabled_config();
+    cfg.alias_file_threshold = 1;
+    Harness h(cfg);
+    h.add_torrent(make_torrent("T1", "C:/src"));
+    h.add_torrent(make_torrent("T2", "C:/src"));
+    h.qb.files["T1"] = files({{"Show/ep1.mkv", 100}, {"Show/ep2.mkv", 100}});
+    setup_nested_source(h.fs);
+    auto mod = h.make_module();
+    RelocateRequest req;
+    req.hashes = {"T1", "T2"};
+    req.target = "C:/dst";
+    req.confirm = true;
+    const auto out = mod.execute(req);
+    CHECK(out.ok);
+    CHECK_EQ(h.fs.dir_alias_calls.size(), 1U);
+    CHECK_EQ(h.fs.dir_alias_calls.at(0).first, std::string("C:/src/Show"));
+    CHECK_EQ(h.fs.dir_alias_calls.at(0).second, std::string("C:/dst/Show"));
+}
+
+void test_alias_link_failure_rollback() {
+    Harness h;
+    h.add_torrent(make_torrent("T1", "C:/src"));
+    h.add_torrent(make_torrent("T2", "C:/src"));
+    h.qb.files["T1"] = files({{"ep1.mkv", 100}, {"ep2.mkv", 100}});
+    h.fs.dir("C:/src");
+    h.fs.file("C:/src/ep1.mkv");
+    h.fs.file("C:/src/ep2.mkv");
+    h.fs.fail_create_file = true;
+    auto mod = h.make_module();
+    RelocateRequest req;
+    req.hashes = {"T1", "T2"};
+    req.target = "C:/dst";
+    req.confirm = true;
+    const auto out = mod.execute(req);
+    CHECK(!out.ok);
+    CHECK_EQ(out.code, std::string("link_failed"));
+    // 第一条已建链接被回滚删除; 第二条建链失败; 不下发 setLocation。
+    CHECK_EQ(h.fs.removed_links.size(), 1U);
+    CHECK(h.writes.location_calls.empty());
+}
+
+void test_set_location_failure_clears_alias_paths() {
+    Harness h;
+    h.add_torrent(make_torrent("T1", "C:/src"));
+    h.add_torrent(make_torrent("T2", "C:/src"));
+    h.qb.files["T1"] = files({{"ep1.mkv", 100}, {"ep2.mkv", 100}});
+    h.fs.dir("C:/src");
+    h.fs.file("C:/src/ep1.mkv");
+    h.fs.file("C:/src/ep2.mkv");
+    h.writes.fail_location = true;
+    auto mod = h.make_module();
+    RelocateRequest req;
+    req.hashes = {"T1", "T2"};
+    req.target = "C:/dst";
+    req.confirm = true;
+    const auto out = mod.execute(req);
+    CHECK(!out.ok);
+    CHECK_EQ(out.code, std::string("set_location_failed"));
+    const auto& job = mod.state().jobs.at(out.job_id);
+    CHECK(job.alias_paths.empty());
+    CHECK(!h.fs.removed_links.empty());
+}
+
+void test_orphan_dir_alias_recorded_in_alias_paths() {
+    auto cfg = enabled_config();
+    cfg.alias_file_threshold = 1;
+    Harness h(cfg);
+    h.add_torrent(make_torrent("T1", "C:/src"));
+    h.add_torrent(make_torrent("T2", "C:/src"));
+    h.qb.files["T1"] = files({{"Show/ep1.mkv", 100}, {"Show/ep2.mkv", 100}});
+    setup_nested_source(h.fs);
+    // 盘上孤儿别名已指向目标: 不应重建, 但要入账。
+    LinkInfo orphan;
+    orphan.is_link = true;
+    orphan.kind = "symlink";
+    orphan.target = "C:/dst/Show";
+    h.fs.link("C:/src/Show", orphan);
+    auto mod = h.make_module();
+    RelocateRequest req;
+    req.hashes = {"T1", "T2"};
+    req.target = "C:/dst";
+    req.confirm = true;
+    const auto out = mod.execute(req);
+    CHECK(out.ok);
+    CHECK(h.fs.dir_alias_calls.empty());
+    const auto& job = mod.state().jobs.at(out.job_id);
+    CHECK_EQ(job.alias_paths.size(), 1U);
+    CHECK_EQ(job.alias_paths.at(0), std::string("C:/src/Show"));
+}
+
+void test_orphan_file_alias_recorded_in_alias_paths() {
+    Harness h;
+    h.add_torrent(make_torrent("T1", "C:/src"));
+    h.add_torrent(make_torrent("T2", "C:/src"));
+    h.qb.files["T1"] = files({{"ep1.mkv", 100}, {"ep2.mkv", 100}});
+    h.fs.dir("C:/src");
+    h.fs.file("C:/src/ep1.mkv");
+    h.fs.file("C:/src/ep2.mkv");
+    LinkInfo orphan;
+    orphan.is_link = true;
+    orphan.kind = "symlink";
+    orphan.target = "C:/dst/ep1.mkv";
+    h.fs.link("C:/src/ep1.mkv", orphan);
+    auto mod = h.make_module();
+    RelocateRequest req;
+    req.hashes = {"T1", "T2"};
+    req.target = "C:/dst";
+    req.confirm = true;
+    const auto out = mod.execute(req);
+    CHECK(out.ok);
+    // 孤儿别名不重建, 只新建 ep2; 两条别名都入账。
+    CHECK_EQ(h.fs.file_alias_calls.size(), 1U);
+    CHECK_EQ(h.fs.file_alias_calls.at(0).first, std::string("C:/src/ep2.mkv"));
+    const auto& job = mod.state().jobs.at(out.job_id);
+    CHECK_EQ(job.alias_paths.size(), 2U);
+    CHECK(std::find(job.alias_paths.begin(), job.alias_paths.end(),
+                    std::string("C:/src/ep1.mkv")) != job.alias_paths.end());
+}
+
+void test_rollback_link_failure_recorded_in_error() {
+    Harness h;
+    h.add_torrent(make_torrent("T1", "C:/src"));
+    h.add_torrent(make_torrent("T2", "C:/src"));
+    h.qb.files["T1"] = files({{"ep1.mkv", 100}, {"ep2.mkv", 100}});
+    h.fs.dir("C:/src");
+    h.fs.file("C:/src/ep1.mkv");
+    h.fs.file("C:/src/ep2.mkv");
+    h.fs.fail_create_file = true;
+    h.fs.fail_remove_link = true;
+    auto mod = h.make_module();
+    RelocateRequest req;
+    req.hashes = {"T1", "T2"};
+    req.target = "C:/dst";
+    req.confirm = true;
+    const auto out = mod.execute(req);
+    CHECK(!out.ok);
+    CHECK_EQ(out.code, std::string("link_failed"));
+    CHECK(out.message.find("回滚删链") != std::string::npos);
+}
+
+void test_local_fs_junction_create_and_remove() {
+    LocalRelocateFs fs;
+    namespace fs_std = std::filesystem;
+    const auto tmp = fs_std::temp_directory_path() / "qb_relocate_junction_test";
+    std::error_code ec;
+    fs_std::remove_all(tmp, ec);
+    const auto target_dir = tmp / "target" / "Show";
+    const auto link_dir = tmp / "src" / "Show";
+    fs_std::create_directories(target_dir, ec);
+    CHECK(!ec);
+    {
+        std::ofstream marker(target_dir / "ep1.mkv");
+        marker << "x";
+    }
+    std::string error;
+    CHECK(fs.create_dir_alias(link_dir.string(), target_dir.string(), error));
+    const auto info = fs.link_info(link_dir.string());
+    CHECK(info.is_link);
+#ifdef _WIN32
+    CHECK_EQ(info.kind, std::string("junction"));
+#endif
+    // 穿透: 经别名路径枚举到目标侧内容; 删链接后目标目录完好。
+    const auto entries = fs.list(link_dir.string());
+    bool found_marker = false;
+    for (const auto& e : entries) {
+        if (e.name == "ep1.mkv") found_marker = true;
+    }
+    CHECK(found_marker);
+    CHECK(fs.probe(target_dir.string()) == PathKind::Directory);
+    CHECK(fs.remove_link(link_dir.string(), error));
+    CHECK(!fs_std::exists(link_dir, ec));
+    CHECK(fs_std::exists(target_dir, ec));
+    fs_std::remove_all(tmp, ec);  // 清理临时目录, 不留残留。
+}
+
 }  // namespace
 
 int main() {
@@ -1735,5 +1961,13 @@ int main() {
     test_precheck_add_third_party_link();
     test_precheck_add_file_scope_non_link_ok();
     test_precheck_add_file_scope_link_confirm();
+    test_alias_links_file_links_success();
+    test_alias_links_dir_alias_success();
+    test_alias_link_failure_rollback();
+    test_set_location_failure_clears_alias_paths();
+    test_orphan_dir_alias_recorded_in_alias_paths();
+    test_orphan_file_alias_recorded_in_alias_paths();
+    test_rollback_link_failure_recorded_in_error();
+    test_local_fs_junction_create_and_remove();
     return auto_qb::test::finish("relocate");
 }

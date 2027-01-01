@@ -3,14 +3,18 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cstddef>
+#include <cwchar>
 #include <filesystem>
 #include <iomanip>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
+#include <vector>
 #ifdef _WIN32
 #include <windows.h>
+#include <winioctl.h>
 #else
 #include <sys/stat.h>
 #include <unistd.h>
@@ -436,6 +440,182 @@ bool LocalRelocateFs::remove_empty_dirs(const std::string& root) {
         }
     }
     return ok;
+}
+
+#ifdef _WIN32
+namespace {
+
+#ifndef IO_REPARSE_TAG_MOUNT_POINT
+#define IO_REPARSE_TAG_MOUNT_POINT 0xA0000003UL
+#endif
+
+// MountPoint reparse data buffer(SDK ntifs 结构的本地等价布局, 避免内核头依赖)。
+// 注意: MountPoint 形态没有 Flags 字段(那是 SymbolicLink 形态才有的), PathBuffer 从偏移 16 起。
+struct JunctionReparseBuffer {
+    ULONG ReparseTag;
+    USHORT ReparseDataLength;
+    USHORT Reserved;
+    USHORT SubstituteNameOffset;
+    USHORT SubstituteNameLength;
+    USHORT PrintNameOffset;
+    USHORT PrintNameLength;
+    WCHAR PathBuffer[1];
+};
+
+// 给已打开的空目录挂 MountPoint reparse point(目录 junction); 目标用 \??\ 绝对路径前缀。
+bool set_junction_reparse(HANDLE h, const std::wstring& target_abs, std::string& error) {
+    const std::wstring sub = L"\\??\\" + target_abs;
+    const std::wstring print = target_abs;
+    const USHORT sub_bytes = static_cast<USHORT>(sub.size() * sizeof(wchar_t));
+    const USHORT print_bytes = static_cast<USHORT>(print.size() * sizeof(wchar_t));
+    const USHORT null_bytes = static_cast<USHORT>(sizeof(wchar_t));
+    // PathBuffer: substitute + NUL + printable + NUL; 头部四字段 8 字节。
+    const ULONG path_bytes = sub_bytes + null_bytes + print_bytes + null_bytes;
+    const ULONG data_len = 8 + path_bytes;
+    const std::size_t buf_size = offsetof(JunctionReparseBuffer, PathBuffer) + path_bytes;
+    std::vector<unsigned char> buf(buf_size, 0);
+    auto* rdb = reinterpret_cast<JunctionReparseBuffer*>(buf.data());
+    rdb->ReparseTag = IO_REPARSE_TAG_MOUNT_POINT;
+    rdb->ReparseDataLength = data_len;
+    rdb->Reserved = 0;
+    rdb->SubstituteNameOffset = 0;
+    rdb->SubstituteNameLength = sub_bytes;
+    rdb->PrintNameOffset = sub_bytes + null_bytes;
+    rdb->PrintNameLength = print_bytes;
+    wmemcpy(rdb->PathBuffer, sub.c_str(), sub.size());
+    wmemcpy(rdb->PathBuffer + sub.size() + 1, print.c_str(), print.size());
+    DWORD bytes_ret = 0;
+    const BOOL ok = DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, rdb, static_cast<DWORD>(buf_size),
+                                     nullptr, 0, &bytes_ret, nullptr);
+    if (!ok) {
+        error = "FSCTL_SET_REPARSE_POINT 失败, err=" + std::to_string(GetLastError());
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+#endif
+
+bool LocalRelocateFs::create_dir_alias(const std::string& link, const std::string& target,
+                                       std::string& error) {
+    const std::filesystem::path l(link);
+    std::error_code ec;
+    if (std::filesystem::exists(l, ec)) {
+        // qB 搬走文件后留下的空真目录: 清空后让位给链接; 非空/已占链接位保守报错。
+        if (std::filesystem::is_directory(l, ec) && !std::filesystem::is_symlink(l, ec)) {
+            if (!std::filesystem::is_empty(l, ec)) {
+                error = "内容根目录非空: " + link;
+                return false;
+            }
+            std::filesystem::remove(l, ec);
+        } else {
+            error = "链接位已存在: " + link;
+            return false;
+        }
+    }
+    std::filesystem::create_directories(l.parent_path(), ec);
+    if (ec) {
+        error = "创建父目录失败: " + ec.message();
+        return false;
+    }
+#ifdef _WIN32
+    // junction: 先建空目录, 再挂 reparse point; 挂不上回落目录符号链接。
+    std::filesystem::create_directory(l, ec);
+    if (ec) {
+        error = "创建目录失败: " + ec.message();
+        return false;
+    }
+    const int wlen = MultiByteToWideChar(CP_UTF8, 0, link.c_str(), -1, nullptr, 0);
+    if (wlen <= 0) {
+        std::filesystem::remove(l, ec);
+        error = "路径编码失败";
+        return false;
+    }
+    std::wstring wlink(static_cast<std::size_t>(wlen), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, link.c_str(), -1, wlink.data(), wlen);
+    HANDLE h = CreateFileW(wlink.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        std::filesystem::remove(l, ec);
+        error = "打开目录失败, err=" + std::to_string(GetLastError());
+        return false;
+    }
+    std::filesystem::path target_path(target);
+    std::error_code abs_ec;
+    std::wstring wtarget = std::filesystem::absolute(target_path, abs_ec).wstring();
+    if (abs_ec) wtarget = target_path.wstring();
+    std::replace(wtarget.begin(), wtarget.end(), L'/', L'\\');
+    std::string junction_err;
+    if (!set_junction_reparse(h, wtarget, junction_err)) {
+        CloseHandle(h);
+        std::filesystem::remove(l, ec);
+        std::filesystem::create_directory_symlink(target, l, ec);
+        if (ec) {
+            error = "junction 与 symlink 均失败: " + junction_err + "; " + ec.message();
+            return false;
+        }
+        return true;
+    }
+    CloseHandle(h);
+    return true;
+#else
+    std::filesystem::create_directory_symlink(target, l, ec);
+    if (ec) {
+        error = ec.message();
+        return false;
+    }
+    return true;
+#endif
+}
+
+bool LocalRelocateFs::create_file_alias(const std::string& link, const std::string& target,
+                                        const std::string& kind, std::string& error) {
+    const std::filesystem::path l(link);
+    std::error_code ec;
+    std::filesystem::create_directories(l.parent_path(), ec);
+    if (ec) {
+        error = "创建父目录失败: " + ec.message();
+        return false;
+    }
+    // 硬链接同卷约束在 C++ 侧未建模; 别名统一建符号链接(可跨卷), hardlink 形态留待后续切片。
+    (void)kind;
+    std::filesystem::create_symlink(target, l, ec);
+    if (ec) {
+        error = ec.message();
+        return false;
+    }
+    return true;
+}
+
+bool LocalRelocateFs::remove_link(const std::string& link, std::string& error) {
+#ifdef _WIN32
+    const int wlen = MultiByteToWideChar(CP_UTF8, 0, link.c_str(), -1, nullptr, 0);
+    if (wlen <= 0) {
+        error = "路径编码失败";
+        return false;
+    }
+    std::wstring wlink(static_cast<std::size_t>(wlen), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, link.c_str(), -1, wlink.data(), wlen);
+    const DWORD attr = GetFileAttributesW(wlink.c_str());
+    if (attr == INVALID_FILE_ATTRIBUTES) return true;  // 已不存在, 幂等。
+    // 目录 junction/目录符号链接用 RemoveDirectoryW(只删链接名, 不穿透目标); 文件链接用 DeleteFileW。
+    const BOOL ok = (attr & FILE_ATTRIBUTE_DIRECTORY) ? RemoveDirectoryW(wlink.c_str())
+                                                      : DeleteFileW(wlink.c_str());
+    if (!ok) {
+        error = "删除链接失败, err=" + std::to_string(GetLastError());
+        return false;
+    }
+    return true;
+#else
+    std::error_code ec;
+    std::filesystem::remove(link, ec);  // 只删链接名, 不穿透目标内容。
+    if (ec) {
+        error = ec.message();
+        return false;
+    }
+    return true;
+#endif
 }
 
 // ---------------------------------------------------------------- module wiring
@@ -1076,6 +1256,76 @@ std::size_t RelocateModule::regroup_members(const std::vector<std::string>& hash
     return count;
 }
 
+bool RelocateModule::build_alias_links(const RelocatePlan& plan, std::vector<std::string>& built,
+                                      std::string& error) {
+    if (!fs_) {
+        error = "RelocateFsPort 未接入";
+        return false;
+    }
+    auto already_points = [&](const std::string& link, const std::string& target) {
+        const LinkInfo info = fs_->link_info(link);
+        return info.is_link && paths_equal(info.target, target);
+    };
+    if (plan.form == RelocateForm::DirAlias) {
+        const std::string& link = plan.content_source;
+        const std::string& target = plan.content_target;
+        if (link.empty() || target.empty()) {
+            error = "目录别名缺少内容根路径";
+            return false;
+        }
+        if (paths_equal(link, target)) {
+            error = "拒绝自链接: " + link;
+            return false;
+        }
+        if (already_points(link, target)) {
+            // 孤儿别名(盘上已指向目标, 账上没落): 入账去重, 幂等跳过重建。
+            if (std::find(built.begin(), built.end(), link) == built.end()) built.push_back(link);
+            return true;
+        }
+        std::string one_error;
+        if (!fs_->create_dir_alias(link, target, one_error)) {
+            error = one_error;
+            return false;
+        }
+        built.push_back(link);
+        return true;
+    }
+    if (plan.form == RelocateForm::FileLinks) {
+        for (const auto& file : plan.files) {
+            const std::string link = join_path(plan.source, file);
+            const std::string target = join_path(plan.target, file);
+            if (paths_equal(link, target)) {
+                error = "拒绝自链接: " + link;
+                return false;
+            }
+            if (already_points(link, target)) {
+                // 孤儿别名(盘上已指向目标, 账上没落): 入账去重, 幂等跳过重建。
+                if (std::find(built.begin(), built.end(), link) == built.end()) built.push_back(link);
+                continue;
+            }
+            std::string one_error;
+            if (!fs_->create_file_alias(link, target, "symlink", one_error)) {
+                error = one_error;
+                return false;
+            }
+            built.push_back(link);
+        }
+        return true;
+    }
+    return true;  // direct / reject: 无别名可建。
+}
+
+void RelocateModule::rollback_links(const std::vector<std::string>& built, std::string& rollback_error) {
+    if (!fs_) return;
+    for (const auto& link : built) {
+        std::string one_error;
+        if (!fs_->remove_link(link, one_error)) {
+            if (!rollback_error.empty()) rollback_error += "; ";
+            rollback_error += "删链失败 " + link + ": " + one_error;
+        }
+    }
+}
+
 void RelocateModule::append_history(RelocateHistoryEntry entry) {
     state_.history.push_back(std::move(entry));
     if (state_.history.size() > kHistoryLimit) {
@@ -1186,6 +1436,7 @@ RelocateOutcome RelocateModule::execute(const RelocateRequest& request) {
     job.save_path_updated = false;
     job.cleanup_done = false;
     job.regrouped = false;
+    job.alias_paths.clear();
     job.last_error.clear();
     job.created_at = existing != state_.jobs.end() && existing->second.created_at > 0 ? existing->second.created_at : started;
     job.updated_at = started;
@@ -1230,15 +1481,53 @@ RelocateOutcome RelocateModule::execute(const RelocateRequest& request) {
     state_.jobs[job_id] = job;
     commit_state();
 
+    // 别名建链: 数据已落到 dst, 在 src 侧建目录/逐文件别名指向 dst; 失败零成本回滚(删已建链接, 不搬回数据)。
+    std::vector<std::string> built_links;
+    std::string link_error;
+    if (!build_alias_links(plan, built_links, link_error)) {
+        std::string link_rollback_err;
+        rollback_links(built_links, link_rollback_err);
+        job.phase = RelocateJobPhase::Failed;
+        job.rolled_back = false;
+        job.last_error = "建链失败: " + link_error;
+        if (!link_rollback_err.empty()) job.last_error += "; 回滚删链: " + link_rollback_err;
+        job.updated_at = now();
+        state_.jobs[job_id] = job;
+        RelocateHistoryEntry hist;
+        hist.job_id = job_id;
+        hist.hashes = plan.hashes;
+        hist.source = plan.source;
+        hist.target = plan.target;
+        hist.form = job.form;
+        hist.attempt = attempt;
+        hist.status = "failed";
+        hist.rolled_back = false;
+        hist.error = job.last_error;
+        hist.created_at = started;
+        hist.finished_at = job.updated_at;
+        append_history(std::move(hist));
+        commit_state();
+        out.ok = false;
+        out.status = "error";
+        out.code = "link_failed";
+        out.message = job.last_error;
+        return out;
+    }
+    job.alias_paths = built_links;
+
     const auto receipt = writes_->set_location(plan.hashes, plan.target, false);
     if (!receipt.ok()) {
         std::string rollback_error;
         const bool rolled_back = transfer_move(plan, job_id, true, false, rollback_error);
+        std::string link_rollback_err;
+        rollback_links(built_links, link_rollback_err);
+        job.alias_paths.clear();
         job.phase = RelocateJobPhase::Failed;
         job.rolled_back = rolled_back;
         job.last_error = "更新保存路径失败: " + receipt.detail;
         if (receipt.status.empty()) job.last_error = "更新保存路径失败";
         if (!rolled_back && !rollback_error.empty()) job.last_error += "; 回滚失败: " + rollback_error;
+        if (!link_rollback_err.empty()) job.last_error += "; 回滚删链: " + link_rollback_err;
         job.updated_at = now();
         state_.jobs[job_id] = job;
         RelocateHistoryEntry hist;
@@ -1586,6 +1875,7 @@ std::string serialize_relocate_state(const RelocateState& state) {
         item["save_path_updated"] = job.save_path_updated;
         item["cleanup_done"] = job.cleanup_done;
         item["regrouped"] = job.regrouped;
+        item["alias_paths"] = str_array(job.alias_paths);
         item["last_error"] = job.last_error;
         item["created_at"] = job.created_at;
         item["updated_at"] = job.updated_at;
@@ -1650,6 +1940,7 @@ RelocateState parse_relocate_state(const std::string& json_text) {
             job.save_path_updated = bool_field(v, "save_path_updated");
             job.cleanup_done = bool_field(v, "cleanup_done");
             job.regrouped = bool_field(v, "regrouped");
+            if (v.contains("alias_paths")) job.alias_paths = str_array(v.at("alias_paths"));
             job.last_error = str_field(v, "last_error");
             job.created_at = num_field(v, "created_at");
             job.updated_at = num_field(v, "updated_at");
