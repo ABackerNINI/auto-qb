@@ -3115,8 +3115,19 @@ int run_app(int argc, char** argv) {
             [&store](const std::string& lhs, const std::string& rhs) {
                 return same_group_mapping(*store.snapshot(), lhs, rhs);
             });
+        // RelocateModule 全参装配: fs 缺省由模块持有的 LocalRelocateFs; transfer/ops 端口
+        // 在本构建无可注入的 run_action 实现(TransferModule/OpsModule 不派生对应 port),
+        // 模块回退本地 fs 搬移与 fs 清理; grouping 指针用于迁后 regroup。
+        // 边界: 状态切片当前为内存态(MemoryRelocateStateSlice), 重启后 jobs/history 不恢复;
+        // 接 ledger 持久化与重启恢复列入 S2b(对齐 transfer 的 serialize/parse 样板)。
+        relocate::MemoryRelocateStateSlice relocate_state;
         relocate::RelocateModule relocate(
-            loaded.config, store, writes, &qb);
+            loaded.config, store, writes, &qb, nullptr, nullptr, nullptr, &grouping);
+        relocate.set_state_slice(relocate_state);
+        relocate.set_group_members_provider(
+            [&store](const std::string& hash) {
+                return snapshot_group_members(*store.snapshot(), hash);
+            });
         // 保护态探针: 自有写待回流(app 层 TTL 登记表) + relocate 在途 job; 均为只读派生查询。
         ops.set_protection_providers(
             [&own_writes](const std::string& hash) { return own_writes.is_pending(hash); },
@@ -3450,6 +3461,7 @@ int run_app(int argc, char** argv) {
         route_deps.web = web.get();
         route_deps.hr = &hr;
         route_deps.transfer = &transfer;
+        route_deps.relocate = &relocate;
         route_deps.processor = &command_processor;
         route_deps.invalidate_definition_caches =
             [cat_def_cache, tag_def_cache]() {

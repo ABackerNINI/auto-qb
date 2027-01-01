@@ -49,6 +49,9 @@ class HrModule;
 namespace auto_qb::transfer {
 class TransferModule;
 }
+namespace auto_qb::relocate {
+class RelocateModule;
+}
 
 namespace auto_qb::app {
 
@@ -82,6 +85,7 @@ struct WebRouteDeps {
     webui::WebuiModule* web = nullptr;
     hr::HrModule* hr = nullptr;
     transfer::TransferModule* transfer = nullptr;
+    relocate::RelocateModule* relocate = nullptr;
     WebCommandProcessor* processor = nullptr;
     std::string config_path;
     std::string backup_dir;

@@ -10,6 +10,7 @@
 #include "auto_qb/grouping/module.hpp"
 #include "auto_qb/ops/module.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
+#include "auto_qb/relocate/module.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 
 namespace auto_qb::app {
@@ -344,7 +345,25 @@ WebCommandProcessResult execute_torrent_cmds_command(
                 return domain_validation_error(std::string(field) == "name" ? "重命名名称不能为空" : field, "missing_field");
             auto cfg = current_config(deps);
             if (type == "set_torrent_location" && cfg && cfg->relocate.enabled) {
-                set_error(outcome, 501, "relocate_execution_unwired", "整组迁移启用时的单种子 location 需走迁移执行体(未接线)");
+                if (!deps.relocate) {
+                    set_error(outcome, 503, "relocate_unavailable", "迁移模块未接线");
+                    return outcome;
+                }
+                bool confirm = false;
+                if (!bool_field(payload, "confirm", confirm)) {
+                    set_error(outcome, 400, "invalid_payload", "confirm 必须是布尔值");
+                    return outcome;
+                }
+                relocate::RelocateRequest req;
+                req.hashes = {hash}; req.target = value; req.confirm = confirm;
+                const auto moved = deps.relocate->execute(req);
+                if (moved.ok) {
+                    outcome.result["truth"] = {{"job_id", moved.job_id}, {"status", moved.status}, {"message", moved.message}};
+                    return outcome;
+                }
+                int status = moved.code == "port_missing" ? 503
+                    : moved.code == "move_failed" || moved.code == "set_location_failed" ? 502 : 400;
+                set_error(outcome, status, moved.code, moved.message);
                 return outcome;
             }
             if (type == "queue_torrent" && value != "top" && value != "up" && value != "down" && value != "bottom")

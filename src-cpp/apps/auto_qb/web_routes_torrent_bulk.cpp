@@ -8,6 +8,7 @@
 #include "auto_qb/grouping/module.hpp"
 #include "auto_qb/ops/module.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
+#include "auto_qb/relocate/module.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 
 namespace auto_qb::app {
@@ -297,6 +298,144 @@ contracts::HttpResponse h_rel_clear(const contracts::HttpRequest& r, const WebRo
     if (!confirm) return route_json_response(200, {{"cls", "confirm"}, {"note", kNote}});
     return dispatch_web_write(d, "relocate_clear_history", {{"confirm", true}});
 }
+// ---- Relocate chain executors (S2) ----
+const char* relocate_cls(relocate::RelocateVerdict v) {
+    switch (v) {
+        case relocate::RelocateVerdict::Ok: return "ok";
+        case relocate::RelocateVerdict::Confirm: return "confirm";
+        case relocate::RelocateVerdict::Blocked: return "blocked";
+    }
+    return "blocked";
+}
+Json relocate_reasons_json(const std::vector<relocate::RelocateReason>& reasons) {
+    Json out = Json::array();
+    for (const auto& r : reasons)
+        out.push_back({{"gate", r.gate}, {"cls", relocate_cls(r.cls)}, {"text", r.text}});
+    return out;
+}
+WebCommandProcessResult relocate_precheck_cmd(const Json& p, const WebRouteDeps& d) {
+    WebCommandProcessResult o;
+    try {
+    if (!d.relocate) { set_error(o, 503, "relocate_unavailable", "迁移模块未接线"); return o; }
+    auto hashes = str_of(p, "hashes");
+    std::string loc;
+    if (!string_field(p, "location", loc)) return domain_validation_error("location 必须是字符串", "invalid_payload");
+    loc = trim(loc);
+    if (hashes.empty()) return domain_validation_error("未提供任何 hash(预检目标不能为空)", "missing_hashes");
+    if (loc.empty()) return domain_validation_error("未提供目标位置(location 不能为空)", "missing_location");
+    const auto snap = d.store ? d.store->snapshot() : nullptr;
+    Json results = Json::array();
+    Json summary = Json{{"ok", 0}, {"confirm", 0}, {"blocked", 0}};
+    for (const auto& h : hashes) {
+        if (!snap || !snap->find(h)) {
+            Json reasons = Json::array();
+            reasons.push_back({{"gate", "gone"}, {"cls", "blocked"}, {"text", "种子已不在客户端: " + h}});
+            results.push_back({{"hash", h}, {"cls", "blocked"}, {"reasons", reasons}, {"notes", Json::array()}});
+            summary["blocked"] = summary["blocked"].get<int>() + 1;
+            continue;
+        }
+        relocate::RelocateRequest req;
+        req.hashes = {h}; req.target = loc; req.dry_run = true;
+        const auto plan = d.relocate->precheck(req);
+        Json item = Json::object();
+        item["hash"] = h;
+        const std::string cls = relocate_cls(plan.verdict);
+        item["cls"] = cls;
+        item["reasons"] = relocate_reasons_json(plan.reasons);
+        Json notes = Json::array();
+        for (const auto& n : plan.notes) notes.push_back(n);
+        item["notes"] = notes;
+        item["needs_confirm"] = plan.needs_confirm;
+        item["already_at_target"] = plan.already_at_target;
+        item["partial_group"] = plan.partial_group;
+        item["source"] = plan.source;
+        item["target"] = plan.target;
+        // 计划面可得的定位字段: hashes/mover/save_path(=source)/form; 种子名称不在 plan 内, 本片不带出。
+        item["hashes"] = plan.hashes;
+        item["mover"] = plan.mover;
+        item["save_path"] = plan.source;
+        item["form"] = relocate::RelocateModule::form_name(plan.form);
+        results.push_back(std::move(item));
+        summary[cls] = summary[cls].get<int>() + 1;
+    }
+    o.result["truth"] = Json{{"results", results}, {"summary", summary}};
+    return o;
+    } catch (const std::exception& e) {
+        set_error(o, 500, "relocate_precheck_failed", contracts::ErrorEventRing::sanitize(e.what()));
+        return o;
+    }
+}
+WebCommandProcessResult relocate_cancel_cmd(const Json& p, const WebRouteDeps& d) {
+    WebCommandProcessResult o;
+    std::string job; bool confirm = false;
+    if (!string_field(p, "job_id", job) || !bool_field(p, "confirm", confirm))
+        return domain_validation_error("job_id 必须是字符串且 confirm 必须是布尔值", "invalid_payload");
+    job = trim(job);
+    if (job.empty()) return domain_validation_error("未提供 job_id(撤销目标不能为空)", "missing_job_id");
+    if (!confirm) {
+        o.result["truth"] = {{"cls", "confirm"}, {"job_id", job}, {"phase", ""},
+            {"guide", "撤销迁移将停止迁移、清理任务账并删除已建链接; 数据与下载器路径一律不动(零 setLocation 不搬回), 半途缺件由下载器补下。"}};
+        return o;
+    }
+    if (!d.relocate) { set_error(o, 503, "relocate_unavailable", "迁移模块未接线"); return o; }
+    const auto out = d.relocate->cancel_job(job, true);
+    if (out.ok) {
+        o.result["truth"] = {{"cls", out.code}, {"job_id", out.job_id}, {"phase", ""}, {"guide", out.message}};
+        return o;
+    }
+    int status = out.code == "job_not_found" ? 404 : 400;
+    set_error(o, status, out.code, out.message.empty() ? "撤销迁移失败" : out.message);
+    o.result["truth"] = {{"cls", "blocked"}, {"job_id", job}};
+    return o;
+}
+WebCommandProcessResult relocate_clear_cmd(const Json& p, const WebRouteDeps& d) {
+    WebCommandProcessResult o;
+    bool confirm = false;
+    if (!bool_field(p, "confirm", confirm)) return domain_validation_error("confirm 必须是布尔值", "invalid_payload");
+    if (!confirm) { o.result["truth"] = {{"cls", "confirm"}, {"note", kNote}}; return o; }
+    if (!d.relocate) { set_error(o, 503, "relocate_unavailable", "迁移模块未接线"); return o; }
+    const std::size_t cleared = d.relocate->history().size();
+    const std::size_t remaining = d.relocate->active_jobs().size();
+    d.relocate->clear_history();
+    o.result["truth"] = {{"cls", "cleared"}, {"cleared", static_cast<int>(cleared)},
+        {"remaining", static_cast<int>(remaining)}, {"note", kNote}};
+    return o;
+}
+WebCommandProcessResult relocate_precheck_add_cmd(const Json& p, const WebRouteDeps& d) {
+    WebCommandProcessResult o;
+    std::string sp, name;
+    if (!string_field(p, "save_path", sp) || !string_field(p, "name", name))
+        return domain_validation_error("save_path 与 name 必须是字符串", "invalid_payload");
+    sp = trim(sp); name = trim(name);
+    if (sp.empty() || name.empty()) return domain_validation_error("save_path 与 name 均不能为空", "missing_field");
+    Json reasons = Json::array();
+    Json notes = Json::array();
+    std::string cls = "ok";
+    if (!d.relocate) {
+        cls = "blocked";
+        reasons.push_back({{"gate", "unavailable"}, {"cls", "blocked"}, {"text", "迁移模块未接线"}});
+    } else {
+        // 作用域冲突: 落点落在任一在途 job 的源/目标目录下即阻断(只读探测)。
+        for (const auto& job : d.relocate->active_jobs()) {
+            const auto within = [](const std::string& scope, const std::string& path) {
+                return !scope.empty() && !path.empty() &&
+                       (relocate::RelocateModule::within(scope, path) || relocate::RelocateModule::within(path, scope));
+            };
+            if (within(job.source, sp) || within(job.target, sp)) {
+                cls = "blocked";
+                reasons.push_back({{"gate", "active_scope"}, {"cls", "blocked"},
+                    {"text", "落点落在在途迁移作业作用域内: " + job.job_id}});
+            }
+        }
+    }
+    // 边界: 别名/链接实况探测与卷剩余容量未在本片建模, actual_path 取请求路径, volume_free 留空。
+    notes.push_back("别名探测与卷剩余容量未在本片建模, 见 S2b。");
+    o.result["truth"] = {{"cls", cls}, {"requested_path", sp}, {"actual_path", sp},
+        {"volume_free", nullptr}, {"reasons", reasons}, {"notes", notes}};
+    // blocked 也走 200 + truth.reasons(对齐 Python precheck_add 与 skip_check_precheck), 不在路由层回 400。
+    return o;
+}
+
 // ---- Domain command executors ----
 WebCommandProcessResult run_bulk(const Json& p, const WebRouteDeps& d) {
     WebCommandProcessResult o; std::string detail, code = "invalid_payload";
@@ -377,7 +516,30 @@ WebCommandProcessResult run_bulk(const Json& p, const WebRouteDeps& d) {
         return o;
     }
     if (action == "location" && cfg && cfg->relocate.enabled) {
-        set_error(o, 501, "relocate_execution_unwired", "整组迁移启用时的批量移动未接线"); return o;
+        if (!d.relocate) { set_error(o, 503, "relocate_unavailable", "迁移模块未接线"); return o; }
+        // 缺失种子/组按与其它 bulk 动作同一契约回 400, 不静默过滤。
+        if (missing || missing_groups) {
+            std::string msg;
+            if (missing) msg = std::to_string(missing) + "/" + std::to_string(hashes.size()) + " 个种子不存在或已被删除";
+            if (missing_groups) { if (!msg.empty()) msg += "; "; msg += std::to_string(missing_groups) + "/" + std::to_string(keys.size()) + " 个组不存在或成员为空"; }
+            set_error(o, 400, "missing_targets", msg);
+            o.result["truth"] = {{"missing", missing}, {"missing_groups", missing_groups}};
+            return o;
+        }
+        relocate::RelocateRequest req;
+        req.hashes = known; req.target = loc; req.confirm = confirm;
+        const auto out = d.relocate->execute(req);
+        if (out.ok) {
+            o.result["truth"] = {{"job_id", out.job_id}, {"status", out.status}, {"message", out.message}};
+            return o;
+        }
+        // 执行期失败(move_failed/set_location_failed)归 502; 前置闸门拒绝码维持 400; 端口缺接 503。
+        int status = 400;
+        if (out.code == "port_missing") status = 503;
+        else if (out.code == "move_failed" || out.code == "set_location_failed") status = 502;
+        set_error(o, status, out.code, out.message);
+        o.result["truth"] = {{"status", out.status}};
+        return o;
     }
     if ((action == "delete" && df) || action == "location") {
         std::string gate = partial_group(d, known, covered, action == "delete" ? "删除文件" : "移动");
@@ -462,23 +624,10 @@ WebCommandProcessResult execute_torrent_bulk_command(const contracts::WebCommand
     if (!p.is_object()) return domain_validation_error("payload 必须是 JSON 对象", "invalid_payload");
     if (kRel.count(type)) {
         if (!rel_cmd(d, o)) return o;
-        if (type == "relocate_cancel") {
-            std::string job; bool confirm = false;
-            if (!string_field(p, "job_id", job) || !bool_field(p, "confirm", confirm) || trim(job).empty()) return domain_validation_error("未提供 job_id(撤销目标不能为空)", "missing_job_id");
-            if (!confirm) {
-                o.result["truth"] = {{"cls", "confirm"}, {"job_id", job}, {"phase", ""},
-                    {"guide", "撤销迁移将停止迁移、清理任务账并删除已建链接; 数据与下载器路径一律不动(零 setLocation 不搬回), 半途缺件由下载器补下。"}};
-                return o;
-            }
-        }
-        if (type == "relocate_clear_history") {
-            bool confirm = false;
-            if (!bool_field(p, "confirm", confirm)) return domain_validation_error("confirm 必须是布尔值", "invalid_payload");
-            if (!confirm) { o.result["truth"] = {{"cls", "confirm"}, {"note", kNote}}; return o; }
-        }
-        const char* c = type == "relocate_precheck" ? "relocate_precheck_unwired" : type == "relocate_precheck_add" ? "relocate_precheck_add_unwired"
-            : type == "relocate_cancel" ? "relocate_cancel_unwired" : "relocate_clear_history_unwired";
-        set_error(o, 501, c, "整组迁移模块(relocate)未接线到 Web 命令执行器"); return o;
+        if (type == "relocate_precheck") return relocate_precheck_cmd(p, d);
+        if (type == "relocate_cancel") return relocate_cancel_cmd(p, d);
+        if (type == "relocate_clear_history") return relocate_clear_cmd(p, d);
+        if (type == "relocate_precheck_add") return relocate_precheck_add_cmd(p, d);
     }
     if (!d.qb || !d.store) { set_error(o, 503, "qb_unavailable", "qB 未连接"); return o; }
     try {

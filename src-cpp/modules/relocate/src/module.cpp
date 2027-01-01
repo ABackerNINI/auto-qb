@@ -1185,11 +1185,12 @@ RelocateOutcome RelocateModule::cancel_job(const std::string& job_id, bool confi
         return out;
     }
     RelocateJob& job = it->second;
-    if (job.phase == RelocateJobPhase::Completed) {
+    // 终态守卫: Completed/Failed 与 Python DONE/FAILED/CANCELLED 口径一致, 终态作业不可再撤销。
+    if (job.phase == RelocateJobPhase::Completed || job.phase == RelocateJobPhase::Failed) {
         out.ok = false;
         out.status = "error";
         out.code = "job_not_retryable";
-        out.message = "迁移作业已完成, 不可取消";
+        out.message = job.phase == RelocateJobPhase::Failed ? "迁移作业已失败, 不可取消" : "迁移作业已完成, 不可取消";
         return out;
     }
     if (job.phase == RelocateJobPhase::Cancelled) {

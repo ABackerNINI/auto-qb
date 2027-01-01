@@ -17,6 +17,7 @@
 #include "auto_qb/platform/http_client.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
+#include "auto_qb/relocate/module.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 #include "auto_qb/webui/module.hpp"
 #include "auto_qb/write_actions/write_actions.hpp"
@@ -84,12 +85,14 @@ struct Fixture {
     auto_qb::qb_client::QbClient qb; auto_qb::torrent_store::TorrentStore store;
     auto_qb::write_actions::WriteActions writes; auto_qb::grouping::GroupingModule grouping;
     StubOpsPort ops_port; auto_qb::ops::OpsModule ops;
+    auto_qb::relocate::RelocateModule relocate;
     auto_qb::webui::WebuiModule web; auto_qb::app::WebCommandProcessor processor;
     auto_qb::app::WebRouteDeps deps; auto_qb::app::WebRouteDispatcher dispatcher;
     int bulk_dispatched = 0;
     Fixture()
         : static_dir(temp / "static"), qb(qb_cfg()), writes(qb, store), grouping(cfg(), store, writes, &qb),
           ops_port(), ops([this] { return cfg(); }, store, ops_port),
+          relocate(rel_cfg(), store, writes, &qb, nullptr, nullptr, nullptr, &grouping),
           web(web_cfg(), read_model(), nullptr, web_opts(),
               [](const std::string& h, int p) { return std::make_unique<auto_qb::platform::HttpServer>(h, p); }),
           processor(cfg(), nullptr, &web, (temp / "config.yml").string(), (temp / "backups").string()),
@@ -106,6 +109,7 @@ struct Fixture {
         auto hg = rec("HG", "/data/HG"); hg.state = "checkingDL"; hg.progress = 0.5;
         seed.torrents["HG"] = std::move(hg);
         store.apply_sync(seed);
+        relocate.set_group_members_provider([](const std::string&) { return std::vector<std::string>{}; });
         processor.set_domain_command_handler([this](const auto_qb::contracts::WebCommand& c) {
             if (auto_qb::app::torrent_cmds_command_names().count(c.type)) return auto_qb::app::execute_torrent_cmds_command(c, deps);
             if (auto_qb::app::torrent_bulk_command_names().count(c.type)) {
@@ -130,6 +134,9 @@ struct Fixture {
     static std::shared_ptr<const auto_qb::contracts::ConfigView> cfg() {
         auto c = std::make_shared<auto_qb::contracts::ConfigView>(); c->web.skip_check_menu = true; return c;
     }
+    static std::shared_ptr<const auto_qb::contracts::ConfigView> rel_cfg() {
+        auto c = std::make_shared<auto_qb::contracts::ConfigView>(); c->relocate.enabled = true; return c;
+    }
     static auto_qb::contracts::WebConfigView web_cfg() {
         auto_qb::contracts::WebConfigView c; c.enabled = true; c.host = "127.0.0.1"; c.port = 0; c.skip_local_verify = true; return c;
     }
@@ -142,6 +149,7 @@ struct Fixture {
     auto_qb::app::WebRouteDeps build_deps() {
         auto_qb::app::WebRouteDeps d;
         d.qb = &qb; d.store = &store; d.writes = &writes; d.grouping = &grouping; d.ops = &ops;
+        d.relocate = &relocate;
         d.web = &web; d.processor = &processor; d.config = cfg();
         d.live_config = std::make_shared<std::atomic<std::shared_ptr<const auto_qb::contracts::ConfigView>>>(d.config);
         d.monotonic_now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
@@ -242,17 +250,89 @@ void test_valid_routes() {
     auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
     rel->web.skip_check_menu = true; rel->relocate.enabled = true; f.deps.live_config->store(rel);
     const auto armed_loc = f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"location","location":"/armed"})");
-    CHECK_EQ(armed_loc.status, 501); CHECK_EQ(Json::parse(armed_loc.body).value("error_code", ""), std::string("relocate_execution_unwired"));
-    CHECK_EQ(f.stub.form("/api/v2/torrents/setLocation").at("location"), "/data/move");
+    CHECK_EQ(armed_loc.status, 400); CHECK_EQ(Json::parse(armed_loc.body).value("error_code", ""), std::string("incomplete"));
     const auto clear = f.post("/api/relocate/history/clear", R"({})");
     CHECK_EQ(clear.status, 200); CHECK_EQ(Json::parse(clear.body).value("cls", ""), std::string("confirm"));
     const auto cancel = f.post("/api/relocate/cancel", R"({"job_id":"J1"})");
     CHECK_EQ(cancel.status, 200); CHECK_EQ(Json::parse(cancel.body).at("truth").value("cls", ""), std::string("confirm"));
-    const auto pre = f.post("/api/torrents/relocate/precheck", R"({"hashes":["HA"],"location":"/new"})");
-    CHECK_EQ(pre.status, 501); CHECK_EQ(Json::parse(pre.body).value("error_code", ""), std::string("relocate_precheck_unwired"));
-    CHECK_EQ(f.post("/api/relocate/precheck-add", R"({"save_path":"/a","name":"n"})").status, 501);
-    CHECK_EQ(f.post("/api/relocate/cancel", R"({"job_id":"J1","confirm":true})").status, 501);
-    CHECK_EQ(f.post("/api/relocate/history/clear", R"({"confirm":true})").status, 501);
+    const auto pre = f.post("/api/torrents/relocate/precheck", R"({"hashes":["HA","NOPE"],"location":"/new"})");
+    CHECK_EQ(pre.status, 200);
+    const auto prej = Json::parse(pre.body);
+    CHECK_EQ(prej.at("truth").at("results").size(), 2U);
+    CHECK_EQ(prej.at("truth").at("summary").at("blocked"), 2);
+    Json gone_item;
+    for (const auto& it : prej.at("truth").at("results")) {
+        if (it.value("hash", "") == "NOPE") gone_item = it;
+    }
+    CHECK_EQ(gone_item.value("cls", ""), std::string("blocked"));
+    CHECK_EQ(gone_item.at("reasons").at(0).value("gate", ""), std::string("gone"));
+    const auto pre_add = f.post("/api/relocate/precheck-add", R"({"save_path":"/a","name":"n"})");
+    CHECK_EQ(pre_add.status, 200); CHECK_EQ(Json::parse(pre_add.body).at("truth").value("cls", ""), std::string("ok"));
+    CHECK_EQ(f.post("/api/relocate/cancel", R"({"job_id":"J1","confirm":true})").status, 404);
+    const auto clear_done = f.post("/api/relocate/history/clear", R"({"confirm":true})");
+    CHECK_EQ(clear_done.status, 200);
+    const auto clrj = Json::parse(clear_done.body).at("truth");
+    CHECK_EQ(clrj.value("cls", ""), std::string("cleared"));
+    CHECK(clrj.contains("remaining"));
+}
+
+void test_relocate_cancel_terminal_guard() {
+    Fixture f;
+    auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
+    rel->relocate.enabled = true;
+    f.deps.live_config->store(rel);
+    auto_qb::relocate::RelocateState state;
+    auto_qb::relocate::RelocateJob done;
+    done.job_id = "done"; done.hashes = {"HA"}; done.mover = "HA";
+    done.source = "/data/HA"; done.target = "/data/dst";
+    done.phase = auto_qb::relocate::RelocateJobPhase::Completed; done.attempts = 1;
+    auto_qb::relocate::RelocateJob failed;
+    failed.job_id = "failed"; failed.hashes = {"HB"}; failed.mover = "HB";
+    failed.source = "/data/HB"; failed.target = "/data/dst";
+    failed.phase = auto_qb::relocate::RelocateJobPhase::Failed; failed.attempts = 1;
+    state.jobs["done"] = done; state.jobs["failed"] = failed;
+    f.relocate.apply_state(state);
+    const auto r_done = auto_qb::app::execute_torrent_bulk_command(
+        f.cmd("relocate_cancel", {{"job_id", "done"}, {"confirm", true}}), f.deps);
+    CHECK_EQ(r_done.http_status, 400);
+    CHECK_EQ(r_done.error_code, std::string("job_not_retryable"));
+    const auto r_failed = auto_qb::app::execute_torrent_bulk_command(
+        f.cmd("relocate_cancel", {{"job_id", "failed"}, {"confirm", true}}), f.deps);
+    CHECK_EQ(r_failed.http_status, 400);
+    CHECK_EQ(r_failed.error_code, std::string("job_not_retryable"));
+}
+
+void test_relocate_bulk_location_missing_targets() {
+    Fixture f;
+    auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
+    rel->relocate.enabled = true; f.deps.live_config->store(rel);
+    // 缺失 hash 不静默过滤: 与其它 bulk 动作同契约回 400 missing_targets, truth 带出缺失数。
+    const auto r = f.post("/api/torrents/bulk", R"({"hashes":["NOPE"],"action":"location","location":"/armed"})");
+    CHECK_EQ(r.status, 400);
+    const auto j = Json::parse(r.body);
+    CHECK_EQ(j.value("error_code", ""), std::string("missing_targets"));
+    CHECK_EQ(j.at("truth").at("missing").get<int>(), 1);
+    CHECK_EQ(j.at("truth").at("missing_groups").get<int>(), 0);
+}
+
+void test_relocate_precheck_add_blocked_is_200() {
+    Fixture f;
+    auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
+    rel->relocate.enabled = true; f.deps.live_config->store(rel);
+    auto_qb::relocate::RelocateState state;
+    auto_qb::relocate::RelocateJob job;
+    job.job_id = "J1"; job.hashes = {"HA"}; job.mover = "HA";
+    job.source = "/scope"; job.target = "/dst";
+    job.phase = auto_qb::relocate::RelocateJobPhase::Pending;
+    state.jobs["J1"] = job;
+    f.relocate.apply_state(state);
+    // blocked(在途作用域冲突)走 200 + truth.reasons, 路由层不再回 400。
+    const auto r = f.post("/api/relocate/precheck-add", R"({"save_path":"/scope/sub","name":"n"})");
+    CHECK_EQ(r.status, 200);
+    const auto truth = Json::parse(r.body).at("truth");
+    CHECK_EQ(truth.value("cls", ""), std::string("blocked"));
+    CHECK_EQ(truth.at("reasons").size(), 1U);
+    CHECK_EQ(truth.at("reasons").at(0).value("gate", ""), std::string("active_scope"));
 }
 
 void test_validation_and_gates() {
@@ -352,7 +432,8 @@ void test_validation_and_gates() {
     CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("add_trackers", {{"hash", "NOPE"}}), f.deps).http_status, 404);
     const auto c_confirm = auto_qb::app::execute_torrent_bulk_command(f.cmd("relocate_clear_history", {{"confirm", false}}), f.deps);
     CHECK_EQ(c_confirm.http_status, 200); CHECK_EQ(c_confirm.result.at("truth").value("cls", ""), std::string("confirm"));
-    CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("relocate_clear_history", {{"confirm", true}}), f.deps).http_status, 501);
+    const auto c_done = auto_qb::app::execute_torrent_bulk_command(f.cmd("relocate_clear_history", {{"confirm", true}}), f.deps);
+    CHECK_EQ(c_done.http_status, 200); CHECK_EQ(c_done.result.at("truth").value("cls", ""), std::string("cleared"));
     Json many_files = Json::array(); for (int i = 0; i < 51; ++i) many_files.push_back("AA==");
     const std::vector<auto_qb::contracts::WebCommand> bad_add = {
         f.cmd("add_torrents", {{"files", "AA=="}}),
@@ -364,7 +445,8 @@ void test_validation_and_gates() {
     for (const auto& c : bad_add) CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(c, f.deps).http_status, 400);
     auto no_qb = f.deps; no_qb.qb = nullptr;
     CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("pause_group", {{"key", kGroupKey}}), no_qb).http_status, 503);
-    CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("relocate_precheck", {{"hashes", Json::array({"HA"})}}), no_qb).http_status, 501);
+    CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(
+                 f.cmd("relocate_precheck", {{"hashes", Json::array({"HA"})}, {"location", "/x"}}), no_qb).http_status, 200);
     CHECK_EQ(auto_qb::app::execute_torrent_bulk_command(f.cmd("remove_tracker", {{"hash", "HA"}, {"url", "nope"}}), f.deps).http_status, 400);
     f.deps.live_config->store(rel);
     const auto& names = auto_qb::app::torrent_bulk_command_names();
@@ -426,6 +508,9 @@ void test_recheck_partial_and_ops_gate() {
 int main() {
     test_valid_routes();
     test_validation_and_gates();
+    test_relocate_cancel_terminal_guard();
+    test_relocate_bulk_location_missing_targets();
+    test_relocate_precheck_add_blocked_is_200();
     test_recheck_partial_and_ops_gate();
     return auto_qb::test::finish("web_routes_torrent_bulk");
 }

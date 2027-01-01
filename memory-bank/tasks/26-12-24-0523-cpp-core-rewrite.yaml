@@ -683,5 +683,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity leftovers Phase C 批1(S1): 真实 QbOpsPort 适配器(qb_ops_port.hpp)替换 no-op, 主循环 ops.advance_due 推进相位, 拆除批量 recheck/批量 skip-check/单发 skip-check 三处条件 501; RecordingWrites 装饰器(13 虚方法转发, OwnWritePending 10s TTL)+protection/filelist 闸门探针生产接线; QbClient::torrent_present 实时查询; 分享限制回传; partial 400 并入 missing_groups'
+- time: 2027-01-01 11:03
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase C 批2(S2): relocate 链装配——WebRouteDeps 补 relocate 指针, app 全参构造 RelocateModule 并接入 route_deps; 拆除 precheck/precheck-add/cancel/clear 及 bulk/单种子 location 旧 501, 接真实模块路由与结论文案; 补缺失 400/confirm 透传/502 映射/precheck-add blocked 200, cancel 终态守卫补 Failed'
 hold: ''
-checksum: 67142c6419e8d1cde04e81d725c2c49a9d4a758da70b69c8d3fe0e265ca679d5
+checksum: ed6c5318bf42f3eba458b4982905f835c5fd5bb3c16cc2d7c66d14efaf68e500

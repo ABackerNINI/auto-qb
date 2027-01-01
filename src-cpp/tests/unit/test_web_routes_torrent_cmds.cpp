@@ -474,10 +474,10 @@ void test_whitelist_live_config_and_relocate() {
     rel->relocate.enabled = true;
     f.deps.live_config->store(rel);
     const auto loc = f.post("/api/torrents/HA/location", R"({"location":"/data/new"})");
-    CHECK_EQ(loc.status, 501);
-    CHECK_EQ(Json::parse(loc.body).value("error_code", ""), std::string("relocate_execution_unwired"));
+    CHECK_EQ(loc.status, 503);
+    CHECK_EQ(Json::parse(loc.body).value("error_code", ""), std::string("relocate_unavailable"));
     CHECK_EQ(f.processor.process(
-                 make_cmd("set_torrent_location", {{"hash", "HA"}, {"location", "/data/new"}})).http_status, 501);
+                 make_cmd("set_torrent_location", {{"hash", "HA"}, {"location", "/data/new"}})).http_status, 503);
     CHECK_EQ(f.qb_stub.form("/api/v2/torrents/setLocation").count("location"), 0U);
 }
 
@@ -508,8 +508,8 @@ void test_group_gates_and_route_coexistence() {
                  "save_config", {{"config", {{"web", on}, {"relocate", {{"enabled", true}}}}}})).http_status, 200);
     CHECK_EQ(f.deps.live_config->load()->relocate.enabled, true);
     const auto loc = f.post("/api/torrents/HA/location", R"({"location":"/data/new"})");
-    CHECK_EQ(loc.status, 501);
-    CHECK_EQ(Json::parse(loc.body).value("error_code", ""), std::string("relocate_execution_unwired"));
+    CHECK_EQ(loc.status, 503);
+    CHECK_EQ(Json::parse(loc.body).value("error_code", ""), std::string("relocate_unavailable"));
 }
 
 void test_pure_group_helpers() {

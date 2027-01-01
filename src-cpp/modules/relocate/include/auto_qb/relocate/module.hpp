@@ -225,6 +225,7 @@ public:
     static bool within(const std::string& scope, const std::string& path);
     static std::string content_root_rel(const std::vector<std::string>& files);
     static std::string job_id_for(const std::string& mover, const std::string& source, const std::string& target);
+    static std::string form_name(RelocateForm form);
 
     // ---- Wiring / state slice ----
     void set_clock(std::function<double()> clock);
@@ -271,7 +272,6 @@ private:
     std::size_t regroup_members(const std::vector<std::string>& hashes);
     bool active_job_conflict(const RelocatePlan& plan) const;
     static std::string phase_name(RelocateJobPhase phase);
-    static std::string form_name(RelocateForm form);
     static std::string verdict_name(RelocateVerdict verdict);
     void append_history(RelocateHistoryEntry entry);
 
