@@ -20,6 +20,8 @@
 #include "auto_qb/webui/module.hpp"
 #include "web_routes.hpp"
 #include "web_tool_bridge.hpp"
+#include "claim_launcher_port.hpp"
+#include "traffic_agent_port.hpp"
 
 namespace {
 using Json = auto_qb::contracts::WebJson;
@@ -597,14 +599,6 @@ void test_claim_seam() {
     CHECK_EQ(claim.last_run, std::string("/tools/claim.cmd"));
 }
 
-void set_test_pointer_dir(const std::string& value) {
-#ifdef _WIN32
-    _putenv(("AUTO_QB_GTM_CPP_POINTER_DIR=" + value).c_str());
-#else
-    setenv("AUTO_QB_GTM_CPP_POINTER_DIR", value.c_str(), 1);
-#endif
-}
-
 void test_tool_bridge_adapter() {
     httplib::Server stub;
     std::string got_auth, got_body;
@@ -629,9 +623,8 @@ void test_tool_bridge_adapter() {
             {"data_dir", data.string()}, {"token_path", (data / "monitor.token").string()}}.dump();
     };
     write_pointer("127.0.0.1");
-    set_test_pointer_dir(pointer.string());
 
-    auto call = app::make_tool_bridge_call();
+    auto call = app::make_tool_bridge_call(pointer.string());
     const auto resp = call("PUT", "/config", Json{{"sample_interval", 3}});
     CHECK_EQ(resp.status, 200);
     CHECK(got_auth.find("Bearer secret-123") != std::string::npos);
@@ -650,7 +643,6 @@ void test_tool_bridge_adapter() {
 
     stub.stop();
     stub_thread.join();
-    set_test_pointer_dir("");
 }
 
 void test_tool_bridge_loopback_validator() {
@@ -666,6 +658,170 @@ void test_tool_bridge_loopback_validator() {
     CHECK(!app::tool_bridge_is_loopback("127.0.0.1\r\nevil"));
     CHECK(!app::tool_bridge_is_loopback("10.0.0.1"));
     CHECK(!app::tool_bridge_is_loopback(""));
+}
+
+void test_local_claim_launcher() {
+    Fixture f;
+#ifdef _WIN32
+    const char* launcher = "claim.cmd";
+#else
+    const char* launcher = "claim.sh";
+#endif
+    const fs::path tool_dir = f.temp / "tools";
+    fs::create_directories(tool_dir);
+    std::ofstream(tool_dir / launcher) << "#!/bin/sh\n";
+
+    app::LocalClaimLauncherPort port;
+    // tool_dir 候选命中平台启动器。
+    CHECK_EQ(port.resolve_claim("", tool_dir.string()), (tool_dir / launcher).string());
+
+    // tool_exe 同目录优先于 tool_dir(同目录存在启动器时)。
+    const fs::path exe_dir = f.temp / "exe";
+    fs::create_directories(exe_dir);
+    const fs::path exe = exe_dir / "tool.exe";
+    std::ofstream(exe) << "x";
+    std::ofstream(exe_dir / launcher) << "#!/bin/sh\n";
+    CHECK_EQ(port.resolve_claim(exe.string(), tool_dir.string()), (exe_dir / launcher).string());
+    // 同目录无启动器 -> 回落 tool_dir。
+    fs::remove(exe_dir / launcher);
+    CHECK_EQ(port.resolve_claim(exe.string(), tool_dir.string()), (tool_dir / launcher).string());
+
+    // 无候选 / 无启动器 -> 空串(旧安装缺 claim 入口)。
+    CHECK(port.resolve_claim("", "").empty());
+    CHECK(port.resolve_claim(exe.string(), f.temp.string() + "/nope").empty());
+
+    // tool_exe 本身是目录(不是规则文件) -> 该候选跳过。
+    const fs::path dir_exe = f.temp / "dir_exe.exe";
+    fs::create_directories(dir_exe);
+    CHECK(port.resolve_claim(dir_exe.string(), tool_dir.string()) == (tool_dir / launcher).string());
+    // 候选目录里 launcher 同名条目是目录(不是规则文件) -> 空串。
+    const fs::path launcher_as_dir = f.temp / "dir_launcher" / launcher;
+    fs::create_directories(launcher_as_dir);
+    CHECK(port.resolve_claim("", launcher_as_dir.parent_path().string()).empty());
+
+    // 注入 spawner: 透传路径, 成功/被拒/超时结果字段原样回传, 不真起进程。
+    std::string last;
+    app::LocalClaimLauncherPort spawn([&](const std::string& p) {
+        last = p;
+        return app::ClaimLaunchResult{true, 0, "已重登记", false};
+    });
+    const auto r = spawn.run("/x/claim.sh");
+    CHECK_EQ(last, std::string("/x/claim.sh"));
+    CHECK(r.ok && r.exit_code == 0 && r.output == "已重登记" && !r.timed_out);
+
+    // 非 0 退出: ok=false, 退出码与人读输出透传。
+    app::LocalClaimLauncherPort rejected([](const std::string&) {
+        return app::ClaimLaunchResult{false, 3, "工具在跑", false};
+    });
+    const auto rj = rejected.run("/x/claim.sh");
+    CHECK(!rj.ok && rj.exit_code == 3 && rj.output == "工具在跑" && !rj.timed_out);
+
+    // 超时: ok=false, timed_out=true, 超时文案透传。
+    app::LocalClaimLauncherPort timedout([](const std::string&) {
+        return app::ClaimLaunchResult{false, -1, "重登记超时(30s 未结束)", true};
+    });
+    const auto rt = timedout.run("/x/claim.sh");
+    CHECK(!rt.ok && rt.exit_code == -1 && rt.timed_out);
+    CHECK(rt.output.find("超时") != std::string::npos);
+}
+
+#ifndef _WIN32
+// POSIX 真实起进程用例: 成功退出 0 / 非 0 退出码与人读输出(含 stderr 合并)透传。
+void test_real_claim_process_posix() {
+    Fixture f;
+    const fs::path dir = f.temp / "real_claim";
+    fs::create_directories(dir);
+    const fs::path ok = dir / "claim.sh";
+    std::ofstream(ok) << "#!/bin/sh\necho 已重登记\n";
+    const auto r = app::run_claim_process(ok.string());
+    CHECK(r.ok);
+    CHECK_EQ(r.exit_code, 0);
+    CHECK(r.output.find("已重登记") != std::string::npos);
+
+    const fs::path bad = dir / "fail.sh";
+    std::ofstream(bad) << "#!/bin/sh\necho 工具在跑 >&2\nexit 3\n";
+    const auto rj = app::run_claim_process(bad.string());
+    CHECK(!rj.ok);
+    CHECK_EQ(rj.exit_code, 3);
+    CHECK(rj.output.find("工具在跑") != std::string::npos);
+}
+#endif
+
+void test_local_traffic_agent() {
+    bool desired = true, alive = true;
+    app::LocalTrafficAgentPort agent([&] { return desired; }, [&] { return alive; });
+    CHECK(agent.request_relaunch());
+    desired = false;
+    CHECK(!agent.request_relaunch());
+    desired = true;
+    alive = false;
+    CHECK(!agent.request_relaunch());
+
+    // 默认构造: 两个谓词缺省视为 true, 不伪造 false。
+    app::LocalTrafficAgentPort default_agent;
+    CHECK(default_agent.request_relaunch());
+}
+
+// desired 纯函数四条件真假组合: 全真才 true, 任一不满足 false。
+void test_traffic_desired_pure() {
+    auto make = [] {
+        auto c = std::make_shared<auto_qb::contracts::ConfigView>();
+        c->traffic_source.enabled = true;
+        c->traffic_source.provider = "global_traffic_monitor";
+        c->web.enabled = true;
+        c->web.token = "secret";
+        return c;
+    };
+    CHECK(app::traffic_desired(*make()));
+
+    auto off_source = make(); off_source->traffic_source.enabled = false;
+    CHECK(!app::traffic_desired(*off_source));
+    auto bad_provider = make(); bad_provider->traffic_source.provider = "traffic_monitor";
+    CHECK(!app::traffic_desired(*bad_provider));
+    auto cpp_provider = make(); cpp_provider->traffic_source.provider = "global_traffic_monitor_cpp";
+    CHECK(app::traffic_desired(*cpp_provider));
+    auto off_web = make(); off_web->web.enabled = false;
+    CHECK(!app::traffic_desired(*off_web));
+    auto no_token = make(); no_token->web.token = "";
+    CHECK(!app::traffic_desired(*no_token));
+}
+
+void test_tool_bridge_response_cap() {
+    std::atomic<int> calls{0};
+    httplib::Server stub;
+    stub.Put("/config", [&](const httplib::Request&, httplib::Response& res) {
+        ++calls;
+        // 第 1 次超限; 第 2 次恰好等于上限, 应放行。
+        const std::size_t n = calls == 1 ? app::kMaxBridgeResponseBytes + 1 : app::kMaxBridgeResponseBytes;
+        res.status = 200;
+        res.set_content(std::string(n, 'x'), "application/json");
+    });
+    const int port = stub.bind_to_any_port("127.0.0.1");
+    CHECK(port > 0);
+    std::thread stub_thread([&] { stub.listen_after_bind(); });
+
+    auto_qb::test::ScopedTempDir temp{"auto-qb-tool-bridge-cap"};
+    const fs::path pointer = temp.path() / "pointer";
+    const fs::path data = pointer / "data";
+    fs::create_directories(data);
+    std::ofstream(data / "monitor.token") << "secret-123";
+    std::ofstream(pointer / "endpoint.json") << Json{
+        {"schema", 1}, {"host", "127.0.0.1"}, {"port", port},
+        {"data_dir", data.string()}, {"token_path", (data / "monitor.token").string()}}.dump();
+
+    auto call = app::make_tool_bridge_call(pointer.string());
+    const auto over = call("PUT", "/config", Json::object());
+    // 超限拒绝转发, 不静默截断。
+    CHECK_EQ(over.status, 502);
+    CHECK(over.body.find("超限") != std::string::npos);
+
+    const auto within = call("PUT", "/config", Json::object());
+    // 恰好等于上限: 放行透传 200。
+    CHECK_EQ(within.status, 200);
+    CHECK_EQ(within.body.size(), app::kMaxBridgeResponseBytes);
+
+    stub.stop();
+    stub_thread.join();
 }
 
 int main() {
@@ -685,5 +841,12 @@ int main() {
     test_claim_seam();
     test_tool_bridge_adapter();
     test_tool_bridge_loopback_validator();
+    test_local_claim_launcher();
+#ifndef _WIN32
+    test_real_claim_process_posix();
+#endif
+    test_local_traffic_agent();
+    test_traffic_desired_pure();
+    test_tool_bridge_response_cap();
     return auto_qb::test::finish("web_routes_traffic_monitor");
 }

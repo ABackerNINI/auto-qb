@@ -118,13 +118,14 @@ struct Endpoint {
 };
 
 // 读指针 -> 端点; 任一闸失败返回 nullopt(不猜字段, 不发请求)。
-std::optional<Endpoint> discover_endpoint() {
-    // 测试指针目录覆盖(不进生产配置)。
-    // 边界(挂账, 本批未改): 该环境变量在生产进程同样生效, 后续应收口为仅测试构建/测试夹具注入。
-    const char* env_dir = std::getenv("AUTO_QB_GTM_CPP_POINTER_DIR");
+std::optional<Endpoint> discover_endpoint(const std::string& override_dir) {
     std::vector<std::string> dirs;
-    if (env_dir && *env_dir) dirs.emplace_back(env_dir);
-    else { dirs.emplace_back("global-traffic-monitor-cpp"); dirs.emplace_back("global-traffic-monitor"); }
+    if (!override_dir.empty()) {
+        dirs.emplace_back(override_dir);
+    } else {
+        dirs.emplace_back("global-traffic-monitor-cpp");
+        dirs.emplace_back("global-traffic-monitor");
+    }
     for (const auto& dir : dirs) {
         const fs::path file = fs::path(platform_data_home()) / dir / "endpoint.json";
         std::ifstream in(file, std::ios::binary);
@@ -160,17 +161,22 @@ std::optional<Endpoint> discover_endpoint() {
 
 }  // namespace
 
-ToolBridgeCall make_tool_bridge_call() {
-    return [](const std::string& method, const std::string& path, const contracts::WebJson& payload)
+ToolBridgeCall make_tool_bridge_call(std::string override_dir) {
+    return [override_dir = std::move(override_dir)](const std::string& method, const std::string& path, const contracts::WebJson& payload)
         -> contracts::HttpResponse {
-        const auto ep = discover_endpoint();
+        const auto ep = discover_endpoint(override_dir);
         if (!ep) return contracts::HttpResponse{0, {}, "工具控制面指针缺失或未就绪", {}, {}};
         platform::HttpClient client(ep->base_url);
         std::map<std::string, std::string> headers{
             {"Authorization", "Bearer " + ep->token},
             {"Content-Type", "application/json"}};
         const std::string body = payload.is_null() ? std::string() : payload.dump();
-        return client.request(method, path, body, headers);
+        auto response = client.request(method, path, body, headers);
+        if (response.body.size() > kMaxBridgeResponseBytes) {
+            return contracts::HttpResponse{
+                502, R"({"error":"工具响应体超限, 已拒绝转发"})", "工具响应体超限", {}, {}};
+        }
+        return response;
     };
 }
 

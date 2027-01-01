@@ -55,6 +55,8 @@
 #include "qb_ops_port.hpp"
 #include "recording_writes.hpp"
 #include "open_path_port.hpp"
+#include "claim_launcher_port.hpp"
+#include "traffic_agent_port.hpp"
 #include "web_routes.hpp"
 #include "web_tool_bridge.hpp"
 
@@ -3209,6 +3211,14 @@ int run_app(int argc, char** argv) {
         relocate.set_state_slice(relocate_state);
         // open-path 真实执行端口: 平台探测能力; --once 无事件循环/桌面会话, 显式 false。
         LocalOpenPathPort open_path_port(once ? std::optional<bool>(false) : std::nullopt);
+        // claim 启动器: resolve tool_exe 同目录/tool_dir 下的平台启动器, 30s 有界前台执行。
+        LocalClaimLauncherPort claim_launcher;
+        // relaunch 端口: 守卫对齐 Python _desired(来源开启 + global_traffic_monitor* +
+        // web.enabled + 凭证非空); alive 恒 false——本构建无 gtm 订阅线程, 探活/拉起/
+        // 心跳/注销在 Python agent, 不伪造可促拉起。
+        LocalTrafficAgentPort traffic_agent(
+            [&loaded]() { return traffic_desired(*loaded.config); },
+            [] { return false; });
         relocate.set_group_members_provider(
             [&store](const std::string& hash) {
                 return snapshot_group_members(*store.snapshot(), hash);
@@ -3565,6 +3575,8 @@ int run_app(int argc, char** argv) {
         route_deps.transfer = &transfer;
         route_deps.relocate = &relocate;
         route_deps.open_path = &open_path_port;
+        route_deps.claim_launcher = &claim_launcher;
+        route_deps.traffic_agent = &traffic_agent;
         // gtm 工具桥: 现读发现指针转发, 指针未就绪时闭包回空响应(路由收口 502)。
         route_deps.tool_call = make_tool_bridge_call();
         route_deps.processor = &command_processor;
