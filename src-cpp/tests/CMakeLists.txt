@@ -148,6 +148,10 @@ auto_qb_add_test(test_web_routes_traffic_monitor unit/test_web_routes_traffic_mo
 target_link_libraries(test_web_routes_traffic_monitor PRIVATE auto_qb_app)
 add_test(NAME web_routes_traffic_monitor COMMAND test_web_routes_traffic_monitor)
 
+auto_qb_add_test(test_traffic_source_agent unit/test_traffic_source_agent.cpp)
+target_link_libraries(test_traffic_source_agent PRIVATE auto_qb_app)
+add_test(NAME traffic_source_agent COMMAND test_traffic_source_agent)
+
 auto_qb_add_test(test_web_routes_transfer unit/test_web_routes_transfer.cpp)
 target_link_libraries(test_web_routes_transfer PRIVATE auto_qb_app)
 add_test(NAME web_routes_transfer COMMAND test_web_routes_transfer)

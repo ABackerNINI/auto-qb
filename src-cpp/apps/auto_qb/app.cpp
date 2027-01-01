@@ -3224,12 +3224,9 @@ int run_app(int argc, char** argv) {
         LocalClaimLauncherPort claim_launcher;
         // 批量跳检终态聚合映射: bulk_id ↔ cmd_id, 主循环钩子回写命令注册表。
         SkipBulkTracker skip_bulk_tracker;
-        // relaunch 端口: 守卫对齐 Python _desired(来源开启 + global_traffic_monitor* +
-        // web.enabled + 凭证非空); alive 恒 false——本构建无 gtm 订阅线程, 探活/拉起/
-        // 心跳/注销在 Python agent, 不伪造可促拉起。
-        LocalTrafficAgentPort traffic_agent(
-            [&loaded]() { return traffic_desired(*loaded.config); },
-            [] { return false; });
+        // gtm 来源 agent 真实端口: 状态机(探活/拉起/窗口/退避/五态)由主循环任务线保活;
+        // HTTP 线程 request_relaunch 只置 atomic 意图标志, 状态迁移只在任务线线程发生。
+        RealTrafficAgentPort traffic_agent([&loaded]() { return *loaded.config; });
         // 生产组合根接线 RuleEngine 端口：checking 走 OpsModule 跳检/全检，
         // move_to / 分组等走已装配的 RelocateModule / GroupingModule。
         RuleCheckingOpsPort rule_ops(qb, ops, store);
@@ -3580,7 +3577,11 @@ int run_app(int argc, char** argv) {
         // options_.extension_handler is read unlocked by HTTP workers, so
         // publishing it after start() would race and leave a 501 window.
         runtime::Runtime runtime(loaded.config, sync, state);
-        runtime.hooks().task_line = [&speed_policy, &rule_engine, &ops, &maintenance_pump, &relocate, dry_run]() {
+        // gtm agent 保活节拍: 未就绪 ~3s 一轮(对齐 tool_client._NOT_READY_POLL_S),
+        // 自带节流不每 tick 打 HTTP; --once 无事件循环不投递异步拉起。
+        std::chrono::steady_clock::time_point agent_last_tick{};
+        runtime.hooks().task_line = [&speed_policy, &rule_engine, &ops, &maintenance_pump, &relocate,
+                                     &traffic_agent, &agent_last_tick, loaded, once, dry_run]() {
             speed_policy.run(0.0, dry_run);
             // interval 规则任务在 main_tick 任务线按预算驱动（对齐 Python task_line -> run_due）。
             rule_engine.run_interval_tasks(dry_run);
@@ -3592,6 +3593,9 @@ int run_app(int argc, char** argv) {
             ops.prune_bulks();
             // relocate 停滞收尾: 主循环每拍推进超窗在途 job 到终态(缝合同 Python daemon watcher)。
             relocate.finalize_pending();
+            if (agent_tick_due(once, std::chrono::steady_clock::now(), agent_last_tick, 3.0)) {
+                traffic_agent.ensure_running(*loaded.config);
+            }
         };
 
         WebCommandProcessor command_processor(

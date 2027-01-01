@@ -335,9 +335,18 @@ WebCommandProcessResult execute_traffic_monitor_command(
         const char* kMissing = "未找到 claim 启动器(claim.cmd/claim.sh): 当前工具安装缺人工易主入口, 请升级工具后重试";
         if (!deps.claim_launcher) return cmd_fail(502, kMissing, "claim_launcher_missing");
         const auto cfg = current_config(deps);
-        const auto& gtm = cfg ? cfg->traffic_source.global_traffic_monitor
-                              : contracts::GlobalTrafficMonitorSourceConfigView{};
-        const std::string launcher = deps.claim_launcher->resolve_claim(gtm.tool_exe, gtm.tool_dir);
+        const bool cpp = provider_of(deps) == "global_traffic_monitor_cpp";
+        std::string tool_exe, tool_dir;
+        if (cfg) {
+            if (cpp) {
+                tool_exe = cfg->traffic_source.global_traffic_monitor_cpp.tool_exe;
+                tool_dir = cfg->traffic_source.global_traffic_monitor_cpp.tool_dir;
+            } else {
+                tool_exe = cfg->traffic_source.global_traffic_monitor.tool_exe;
+                tool_dir = cfg->traffic_source.global_traffic_monitor.tool_dir;
+            }
+        }
+        const std::string launcher = deps.claim_launcher->resolve_claim(tool_exe, tool_dir, cpp);
         if (launcher.empty()) return cmd_fail(502, kMissing, "claim_launcher_missing");
         const ClaimLaunchResult result = deps.claim_launcher->run(launcher);
         if (!result.ok) {

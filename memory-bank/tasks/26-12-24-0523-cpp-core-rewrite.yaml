@@ -799,5 +799,10 @@ events:
   step: ''
   from: ''
   to: G1 GTM 底座：C++ traffic_source 配置补 caliber/global_traffic_monitor_cpp 子段与三值 provider 白名单；工具桥按 provider 选指针目录、补 macOS 数据根、Endpoint 留全字段；config/speed_policy webui legacy 闸同步；cpp.test 56/56
+- time: 2027-01-02 02:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: G2 GTM agent 运行时：新增 traffic_agent_runtime（resolve_launch_target/default_tool_dir 祖先链/平台 detached 拉起/探活/ fetch_last_spike/五态状态机含 120s/10s 窗口+30s 退避），RealTrafficAgentPort 替换恒 false alive，app task_line 3s 节流保活、--once 不投递；relaunch 真实 200/409、claim 按 provider 选段；cpp.test 57/57
 hold: ''
-checksum: 74128d7f922fb2e8ec11b489e5692b900f99cdbda3cf9fc7c2ee10a21aec4835
+checksum: 8f36b1d075b1d45c4fc011a56e2670548f907221bb853d7c82f5d439d84816a3

@@ -38,8 +38,16 @@ struct TestClaimLauncher final : public app::ClaimLauncherPort {
     std::string resolved_path;
     app::ClaimLaunchResult fixed;
     std::string last_run;
-    std::string resolve_claim(const std::string&, const std::string&) const override { return resolved_path; }
+    std::string resolve_claim(const std::string&, const std::string&, bool) const override { return resolved_path; }
     app::ClaimLaunchResult run(const std::string& path) override { last_run = path; return fixed; }
+};
+// 记录被选中的 tool_exe/tool_dir, 用于按 provider 选段断言。
+struct RecordingClaim final : public app::ClaimLauncherPort {
+    mutable std::string last_exe, last_dir;
+    std::string resolve_claim(const std::string& exe, const std::string& dir, bool) const override {
+        last_exe = exe; last_dir = dir; return "/tools/claim.cmd";
+    }
+    app::ClaimLaunchResult run(const std::string&) override { return {true, 0, "ok", false}; }
 };
 // 环境变量 RAII: 测试期临时改写数据根 env, 退出时还原(含新增键的清除)。
 struct EnvGuard {
@@ -632,6 +640,32 @@ void test_claim_seam() {
     CHECK_EQ(claim.last_run, std::string("/tools/claim.cmd"));
 }
 
+void test_claim_provider_segment() {
+    Fixture f;
+    RecordingClaim claim;
+    f.deps.claim_launcher = &claim; f.disp.set_deps(f.deps);
+
+    // python provider -> 选 global_traffic_monitor 子段。
+    auto py = f.cfg();
+    py->traffic_source.provider = "global_traffic_monitor";
+    py->traffic_source.global_traffic_monitor.tool_exe = "py-exe";
+    py->traffic_source.global_traffic_monitor.tool_dir = "py-dir";
+    f.reload(py);
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/claim").status, 200);
+    CHECK_EQ(claim.last_exe, std::string("py-exe"));
+    CHECK_EQ(claim.last_dir, std::string("py-dir"));
+
+    // cpp provider -> 选 global_traffic_monitor_cpp 子段。
+    auto cpp = f.cfg();
+    cpp->traffic_source.provider = "global_traffic_monitor_cpp";
+    cpp->traffic_source.global_traffic_monitor_cpp.tool_exe = "cpp-exe";
+    cpp->traffic_source.global_traffic_monitor_cpp.tool_dir = "cpp-dir";
+    f.reload(cpp);
+    CHECK_EQ(f.send("POST", "/api/traffic/monitor/claim").status, 200);
+    CHECK_EQ(claim.last_exe, std::string("cpp-exe"));
+    CHECK_EQ(claim.last_dir, std::string("cpp-dir"));
+}
+
 void test_tool_bridge_adapter() {
     httplib::Server stub;
     std::string got_auth, got_body;
@@ -706,6 +740,8 @@ void test_local_claim_launcher() {
     std::ofstream(tool_dir / launcher) << "#!/bin/sh\n";
 
     app::LocalClaimLauncherPort port;
+    // 隔离真实仓库的 tools 默认目录兜底: 种子钉在临时目录, 祖先链找不到仓库根。
+    port.set_exe_seed(f.temp.string());
     // tool_dir 候选命中平台启动器。
     CHECK_EQ(port.resolve_claim("", tool_dir.string()), (tool_dir / launcher).string());
 
@@ -942,6 +978,7 @@ int main() {
     test_app_wiring_integration();
     test_relaunch_seam();
     test_claim_seam();
+    test_claim_provider_segment();
     test_tool_bridge_adapter();
     test_tool_bridge_loopback_validator();
     test_local_claim_launcher();

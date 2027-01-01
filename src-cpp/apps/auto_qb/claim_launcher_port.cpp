@@ -1,4 +1,5 @@
 #include "claim_launcher_port.hpp"
+#include "traffic_agent_runtime.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -42,29 +43,8 @@ std::string trim(std::string s) {
     return s;
 }
 
-const char* launcher_name() {
-#ifdef _WIN32
-    return "claim.cmd";
-#else
-    return "claim.sh";
-#endif
-}
-
 void append_truncation(std::string& out) {
     out.append("\n...[输出超限已截断]");
-}
-
-// 展开首段 ~ 到 HOME / USERPROFILE; 其余原样返回。
-fs::path expand_home(const fs::path& in) {
-    const std::string s = in.string();
-    if (s.empty() || s[0] != '~') return in;
-    const char* home = std::getenv("HOME");
-#ifdef _WIN32
-    if ((!home || !*home)) home = std::getenv("USERPROFILE");
-#endif
-    if (!home || !*home) return in;
-    if (s.size() == 1 || s[1] == '/' || s[1] == '\\') return fs::path(home) / fs::path(s.substr(1));
-    return in;
 }
 
 #ifdef _WIN32
@@ -82,24 +62,11 @@ std::wstring to_wide(const std::string& utf8) {
 
 LocalClaimLauncherPort::LocalClaimLauncherPort(Spawner spawner) : spawner_(std::move(spawner)) {}
 
-std::string LocalClaimLauncherPort::resolve_claim(const std::string& tool_exe, const std::string& tool_dir) const {
-    std::vector<fs::path> candidates;
-    std::error_code ec;
-    const std::string exe = trim(tool_exe);
-    if (!exe.empty()) {
-        const fs::path exe_abs = fs::absolute(expand_home(fs::path(exe)), ec);
-        if (!ec && fs::is_regular_file(exe_abs, ec)) candidates.push_back(exe_abs.parent_path());
-    }
-    const std::string dir = trim(tool_dir);
-    if (!dir.empty()) candidates.emplace_back(expand_home(fs::path(dir)));
-    // Python 另有仓库内默认工具目录兜底; C++ 构建不绑定源码 cwd, 不臆造相对目录。
-    const fs::path name = launcher_name();
-    for (const auto& base : candidates) {
-        const fs::path launcher = base / name;
-        // 同名目录 / 符号链接破损等都不是规则文件, 跳过(空候选回 空串)。
-        if (fs::is_regular_file(launcher, ec)) return launcher.string();
-    }
-    return {};
+std::string LocalClaimLauncherPort::resolve_claim(const std::string& tool_exe, const std::string& tool_dir,
+                                                  bool cpp) const {
+    const fs::path seed = exe_seed_.empty() ? current_exe_path() : exe_seed_;
+    const auto target = resolve_claim_target(tool_exe, tool_dir, cpp, seed);
+    return target ? target->path : std::string();
 }
 
 ClaimLaunchResult LocalClaimLauncherPort::run(const std::string& launcher_path) {
@@ -119,17 +86,25 @@ ClaimLaunchResult run_claim_process(const std::string& launcher_path) {
     if (!CreatePipe(&hRead, &hWrite, &sa, 0)) return {false, -1, "claim 启动器管道创建失败", false};
     SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0);
 
+    // stdin 接 NUL(不继承调用方终端输入); stdout/stderr 并入捕获管道。
+    HANDLE hIn = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                             OPEN_EXISTING, 0, nullptr);
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdInput = nullptr;
+    si.hStdInput = hIn;
     si.hStdOutput = hWrite;
     si.hStdError = hWrite;  // stderr 并入 stdout(对齐 Python stderr=STDOUT)
 
-    // /d 关注册表 AutoRun; /s 启用标准引号规则: /c 后整条命令被一对双引号包裹,
-    // 启动器自身路径再包一层, 避免 /c 外层引号被剥离导致路径含空格/特殊字符时起不来。
-    const std::wstring wide = to_wide(launcher_path);
-    std::wstring cmd = L"cmd.exe /d /s /c \"\"" + wide + L"\"\"";
+    // 与 launch_detached 共用同一命令行拼装: /d 跳 AutoRun, /s 标准引号规则, 双层引号抵御
+    // 外层引号被剥离导致路径含空格/特殊字符时起不来。
+    const auto line = win_launcher_cmdline(launcher_path);
+    if (!line) {
+        CloseHandle(hRead); CloseHandle(hWrite);
+        if (hIn) CloseHandle(hIn);
+        return {false, -1, "claim 启动器路径含非法字符(%)", false};
+    }
+    std::wstring cmd = to_wide(*line);
     const std::wstring work_wide = to_wide(work_abs.string());
 
     PROCESS_INFORMATION pi{};
@@ -137,6 +112,7 @@ ClaimLaunchResult run_claim_process(const std::string& launcher_path) {
         nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
         nullptr, work_wide.empty() ? nullptr : work_wide.c_str(), &si, &pi);
     CloseHandle(hWrite);
+    if (hIn) CloseHandle(hIn);
     if (!created) {
         CloseHandle(hRead);
         return {false, -1, "claim 启动器进程起不来: " + std::to_string(GetLastError()), false};
@@ -211,6 +187,10 @@ ClaimLaunchResult run_claim_process(const std::string& launcher_path) {
         ::dup2(fds[1], STDOUT_FILENO);
         ::dup2(fds[1], STDERR_FILENO);
         ::close(fds[1]);
+        // stdin 接 /dev/null, 不继承调用方终端输入。
+        const int devnull = ::open("/dev/null", O_RDWR);
+        if (devnull >= 0) { ::dup2(devnull, STDIN_FILENO); ::close(devnull); }
+        close_inherited_fds();
         // 子进程工作目录 = 启动器所在目录(对齐 Windows cwd 口径); chdir 失败直接退出 127。
         if (::chdir(work_abs.string().c_str()) != 0) ::_exit(127);
         ::execl("/bin/sh", "/bin/sh", launcher_path.c_str(), nullptr);

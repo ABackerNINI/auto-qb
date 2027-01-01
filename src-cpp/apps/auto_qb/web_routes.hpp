@@ -90,7 +90,8 @@ public:
     virtual ~ClaimLauncherPort() = default;
     // 候选路径解析: tool_exe 同目录 -> tool_dir; 都找不到启动器返回空串。
     // 仓库内默认目录兜底与真实文件存在性探测在实现面, 路由层不拼路径。
-    virtual std::string resolve_claim(const std::string& tool_exe, const std::string& tool_dir) const = 0;
+    virtual std::string resolve_claim(const std::string& tool_exe, const std::string& tool_dir,
+                                      bool cpp = false) const = 0;
     // 有界前台执行(30s 语义); 退出码 + 合并输出原样转述, 调用方不解释。
     virtual ClaimLaunchResult run(const std::string& launcher_path) = 0;
 };
@@ -101,6 +102,12 @@ class TrafficAgentPort {
 public:
     virtual ~TrafficAgentPort() = default;
     virtual bool request_relaunch() = 0;
+    // G2: 主循环任务线保活一轮(单写者线程); 默认空实现, 测试接缝可不接。
+    virtual void ensure_running(const contracts::ConfigView&) {}
+    // G2: 五态状态(只读, 可由 UI 线程调用); 默认空对象。
+    virtual contracts::WebJson status(const contracts::ConfigView&) const { return {}; }
+    // G2: 最近一轮越界记录(纯读); 不可达 -> nullopt。
+    virtual std::optional<contracts::WebJson> fetch_last_spike() { return std::nullopt; }
 };
 
 // Shared dependencies for every extension route batch (S3-S8).  HTTP threads
