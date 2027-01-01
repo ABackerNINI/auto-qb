@@ -134,6 +134,8 @@ struct RelocateJob {
     std::string last_error;
     double created_at = 0.0;
     double updated_at = 0.0;
+
+    bool operator==(const RelocateJob&) const = default;
 };
 
 struct RelocateHistoryEntry {
@@ -150,29 +152,50 @@ struct RelocateHistoryEntry {
     std::string error;
     double created_at = 0.0;
     double finished_at = 0.0;
+
+    bool operator==(const RelocateHistoryEntry&) const = default;
 };
 
 struct RelocateState {
     std::map<std::string, RelocateJob> jobs;
     std::vector<RelocateHistoryEntry> history;
+
+    bool operator==(const RelocateState&) const = default;
 };
 
-class RelocateStatePort {
+// ledger 切片持久化键(与 ops_state/transfer 同族; 分片归 relocate 片)。
+inline constexpr const char* kStateKey = "relocate_state";
+
+// 状态切片(对齐 transfer/ops 样板): get 读回, set 写回; ledger 后端可覆写 save 做原子落盘。
+class RelocateStateSlice : public contracts::StateSlice<RelocateState> {
 public:
-    virtual ~RelocateStatePort() = default;
-    virtual RelocateState get() const = 0;
-    virtual void set(const RelocateState& state) = 0;
+    RelocateState get() const override = 0;
+    void set(const RelocateState& value) override = 0;
+
+    virtual bool save(const RelocateState& value, std::string* error = nullptr) {
+        set(value);
+        if (error) error->clear();
+        return true;
+    }
 };
 
-class MemoryRelocateStateSlice : public RelocateStatePort {
+// 旧名兼容: 现切片接口沿用 RelocateStateSlice 约定。
+using RelocateStatePort = RelocateStateSlice;
+
+class MemoryRelocateStateSlice final : public RelocateStateSlice {
 public:
     RelocateState get() const override { return state_; }
     void set(const RelocateState& state) override { state_ = state; }
+    bool save(const RelocateState& value, std::string* error = nullptr) override {
+        state_ = value;
+        if (error) error->clear();
+        return true;
+    }
     RelocateState state_;
-
-private:
-    // Public `state_` is intentionally readable for assertions; `get/set` carry the port contract.
 };
+
+std::string serialize_relocate_state(const RelocateState& state);
+RelocateState parse_relocate_state(const std::string& json_text);
 
 struct RelocateOutcome {
     bool ok = false;

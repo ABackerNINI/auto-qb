@@ -739,5 +739,10 @@ events:
   step: ''
   from: ''
   to: 'round2 B2: 分享限制源字段(inactive_seeding_time_limit/share_limit_action/share_limits_mode)、writes 端口化失败 502、request_recheck/release_recheck、OpsState 落 ledger、snapshot 预算 1400'
+- time: 2027-01-01 23:38
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'round2 B3a: relocate 状态接 ledger(relocate_state 分片/序列化/逐型守卫 parse/切片 save 回滚)、Transfer/OpsPort 无 producer 保 fs 回退、move_failed 路由 502 注入'
 hold: ''
-checksum: 309b2cba98baea80e5d288d36c6fc50a495c2ab3f003b64f602855ad02449b2c
+checksum: 564c5f3f63fc58604da82cab5eb6543108c9b1e2cd0ca6ea5cf0d8a7ceea4116

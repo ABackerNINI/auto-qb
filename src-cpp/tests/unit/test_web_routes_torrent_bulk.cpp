@@ -315,6 +315,47 @@ void test_relocate_bulk_location_missing_targets() {
     CHECK_EQ(j.at("truth").at("missing_groups").get<int>(), 0);
 }
 
+void test_relocate_bulk_location_move_failed_502() {
+    Fixture f;
+    auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
+    rel->relocate.enabled = true; f.deps.live_config->store(rel);
+    // 可注入失败的替身: qb 文件表报单文件, fs 报源目录/文件在, 搬移返回失败 -> move_failed。
+    struct FakeQbRead : auto_qb::contracts::QbReadPort {
+        auto_qb::contracts::SyncResult sync_maindata(std::int64_t, bool) override { return {}; }
+        std::string webapi_version() override { return "2.11.4"; }
+        std::vector<auto_qb::contracts::TorrentFile> torrents_files(const auto_qb::contracts::TorrentId&) override {
+            return {{0, "Show/ep1.mkv", 100, 1.0, 0, false}};
+        }
+        std::vector<auto_qb::contracts::TrackerEntry> torrents_trackers(const auto_qb::contracts::TorrentId&) override { return {}; }
+        std::vector<auto_qb::contracts::Torrent> torrents_info() override { return {}; }
+    } fake_qb;
+    struct FakeFs : auto_qb::relocate::RelocateFsPort {
+        auto_qb::relocate::PathKind probe(const std::string& path) override {
+            if (path.find("/data/dst") != std::string::npos) return auto_qb::relocate::PathKind::Missing;
+            return path.find(".mkv") != std::string::npos ? auto_qb::relocate::PathKind::File
+                                                           : auto_qb::relocate::PathKind::Directory;
+        }
+        std::vector<auto_qb::relocate::DirEntry> list(const std::string&) override { return {}; }
+        std::optional<std::int64_t> free_space(const std::string&) override {
+            return static_cast<std::int64_t>(1) << 30;
+        }
+        bool move_tree(const std::string&, const std::string&, std::string& error) override {
+            error = "fs move failed";
+            return false;
+        }
+        bool remove_empty_dirs(const std::string&) override { return true; }
+    } fs;
+    auto_qb::relocate::RelocateModule local_relocate(
+        rel, f.store, f.writes, &fake_qb, &fs, nullptr, nullptr, &f.grouping);
+    f.deps.relocate = &local_relocate;
+    f.dispatcher.set_deps(f.deps);
+    const auto r = f.post(
+        "/api/torrents/bulk",
+        R"({"hashes":["HD"],"action":"location","location":"/data/dst","confirm":true})");
+    CHECK_EQ(r.status, 502);
+    CHECK_EQ(Json::parse(r.body).value("error_code", ""), std::string("move_failed"));
+}
+
 void test_relocate_precheck_add_blocked_is_200() {
     Fixture f;
     auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
@@ -514,6 +555,7 @@ int main() {
     test_validation_and_gates();
     test_relocate_cancel_terminal_guard();
     test_relocate_bulk_location_missing_targets();
+    test_relocate_bulk_location_move_failed_502();
     test_relocate_precheck_add_blocked_is_200();
     test_recheck_partial_and_ops_gate();
     return auto_qb::test::finish("web_routes_torrent_bulk");

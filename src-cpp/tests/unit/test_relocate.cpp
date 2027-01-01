@@ -30,11 +30,16 @@ using auto_qb::relocate::LocalRelocateFs;
 using auto_qb::relocate::MemoryRelocateStateSlice;
 using auto_qb::relocate::PathKind;
 using auto_qb::relocate::RelocateForm;
+using auto_qb::relocate::RelocateHistoryEntry;
+using auto_qb::relocate::RelocateJob;
 using auto_qb::relocate::RelocateJobPhase;
 using auto_qb::relocate::RelocateModule;
 using auto_qb::relocate::RelocatePlan;
 using auto_qb::relocate::RelocateRequest;
+using auto_qb::relocate::RelocateState;
 using auto_qb::relocate::RelocateVerdict;
+using auto_qb::relocate::parse_relocate_state;
+using auto_qb::relocate::serialize_relocate_state;
 
 class FakeQb : public auto_qb::contracts::QbReadPort {
 public:
@@ -1496,6 +1501,102 @@ void test_local_fs_names_and_early_guards() {
     }
 }
 
+// ---------- State ledger 持久化: 序列化往返 / 损坏容错 / 切片重启恢复 ----------
+void test_relocate_state_serialize_roundtrip() {
+    RelocateState in;
+    RelocateJob job;
+    job.job_id = "job1";
+    job.hashes = {"T1", "T2"};
+    job.mover = "T1";
+    job.source = "C:/src";
+    job.target = "C:/dst";
+    job.content_source = "Show";
+    job.content_target = "Show";
+    job.form = "direct";
+    job.files = {"Show/ep1.mkv"};
+    job.file_sizes = {{"Show/ep1.mkv", 100}};
+    job.overwrite = true;
+    job.phase = RelocateJobPhase::Moving;
+    job.attempts = 2;
+    job.rolled_back = true;
+    job.save_path_updated = true;
+    job.cleanup_done = true;
+    job.regrouped = true;
+    job.last_error = "ep1 missing";
+    job.created_at = 100.5;
+    job.updated_at = 101.5;
+    in.jobs["job1"] = std::move(job);
+    RelocateHistoryEntry hist;
+    hist.job_id = "job1";
+    hist.hashes = {"T1"};
+    hist.source = "C:/src";
+    hist.target = "C:/dst";
+    hist.form = "direct";
+    hist.attempt = 1;
+    hist.status = "completed";
+    hist.save_path_updated = true;
+    hist.cleanup_done = true;
+    hist.created_at = 100.0;
+    hist.finished_at = 102.0;
+    in.history.push_back(std::move(hist));
+
+    const auto out = parse_relocate_state(serialize_relocate_state(in));
+    CHECK(in == out);
+}
+
+void test_relocate_state_parse_broken_json() {
+    CHECK(parse_relocate_state("{not json").jobs.empty());
+    CHECK(parse_relocate_state("[]").jobs.empty());
+    CHECK(parse_relocate_state("").jobs.empty());
+    const auto ok = parse_relocate_state(
+        R"({"jobs":{"j1":{"phase":"failed","hashes":["T1"]}},"history":[{"status":"failed"}]})");
+    CHECK_EQ(ok.jobs.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(ok.history.size(), static_cast<std::size_t>(1));
+}
+
+void test_relocate_state_parse_wrong_type_tolerant() {
+    // 字段值类型错乱(手改/旧版 ledger): 逐型守卫回落默认, 不抛 type_error 冒泡到启动恢复。
+    const auto out = parse_relocate_state(
+        R"({"jobs":{"j1":{
+            "job_id": 123, "mover": ["T1"], "source": 42, "target": null,
+            "content_source": {"a": 1}, "content_target": ["x"], "form": 7,
+            "files": "not-array", "file_sizes": [1], "overwrite": "yes",
+            "phase": 5, "attempts": "2", "rolled_back": "yes", "save_path_updated": 1,
+            "cleanup_done": "nope", "regrouped": 3, "last_error": ["x"],
+            "created_at": "100.5", "updated_at": [1]
+        }},"history":[{"attempt":"1","rolled_back":"x","created_at":null}]})");
+    CHECK_EQ(out.jobs.size(), static_cast<std::size_t>(1));
+    const auto& j = out.jobs.at("j1");
+    CHECK_EQ(j.attempts, 0);
+    CHECK(!j.rolled_back);
+    CHECK(!j.regrouped);
+    CHECK_EQ(j.created_at, 0.0);
+    CHECK_EQ(j.updated_at, 0.0);
+    CHECK_EQ(out.history.size(), static_cast<std::size_t>(1));
+    CHECK(!out.history.at(0).rolled_back);
+}
+
+void test_relocate_state_slice_restart_restore() {
+    Harness h;
+    h.add_torrent(make_torrent("T1", "C:/src"));
+    h.qb.files["T1"] = files({{"Show/ep1.mkv", 100}});
+    h.fs.dir("C:/src");
+    h.fs.dir("C:/src/Show");
+    h.fs.file("C:/src/Show/ep1.mkv");
+    auto mod = h.make_module();
+    RelocateRequest req;
+    req.hashes = {"T1"};
+    req.target = "C:/dst";
+    CHECK(mod.execute(req).ok);
+    CHECK_EQ(h.slice.get().jobs.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(h.slice.get().history.size(), static_cast<std::size_t>(1));
+
+    // 重启: 新模块从同一切片读回, jobs/history 不丢。
+    auto mod2 = h.make_module();
+    CHECK_EQ(mod2.state().jobs.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(mod2.state().history.size(), static_cast<std::size_t>(1));
+}
+
 }  // namespace
 
 int main() {
@@ -1513,5 +1614,9 @@ int main() {
     test_cleanup_and_regroup_failure_paths();
     test_run_action_parameter_mapping();
     test_retry_cancel_guards();
+    test_relocate_state_serialize_roundtrip();
+    test_relocate_state_parse_broken_json();
+    test_relocate_state_parse_wrong_type_tolerant();
+    test_relocate_state_slice_restart_restore();
     return auto_qb::test::finish("relocate");
 }

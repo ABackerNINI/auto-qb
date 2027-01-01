@@ -5,11 +5,14 @@
 #include <chrono>
 #include <filesystem>
 #include <iomanip>
+#include <nlohmann/json.hpp>
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
 
 namespace auto_qb::relocate {
+
+using Json = nlohmann::ordered_json;
 
 namespace {
 
@@ -422,7 +425,7 @@ void RelocateModule::set_group_members_provider(GroupMembersProvider provider) {
 void RelocateModule::apply_state(const RelocateState& state) { state_ = state; }
 
 void RelocateModule::commit_state() {
-    if (slice_) slice_->set(state_);
+    if (slice_) slice_->save(state_);
 }
 
 PathKind RelocateModule::probe_kind(const std::string& path) const {
@@ -1338,6 +1341,176 @@ contracts::RuleActionOutcome RelocateModule::run_action(const contracts::RuleAct
     out.status = contracts::RuleActionStatus::Failed;
     out.message = result.message.empty() ? result.code : result.message;
     return out;
+}
+
+namespace {
+
+Json str_array(const std::vector<std::string>& items) {
+    Json arr = Json::array();
+    for (const auto& s : items) arr.push_back(s);
+    return arr;
+}
+
+RelocateJobPhase phase_from_name(const std::string& name) {
+    if (name == "moving") return RelocateJobPhase::Moving;
+    if (name == "completed") return RelocateJobPhase::Completed;
+    if (name == "failed") return RelocateJobPhase::Failed;
+    if (name == "cancelled") return RelocateJobPhase::Cancelled;
+    return RelocateJobPhase::Pending;
+}
+
+std::string phase_label(RelocateJobPhase phase) {
+    switch (phase) {
+        case RelocateJobPhase::Pending: return "pending";
+        case RelocateJobPhase::Moving: return "moving";
+        case RelocateJobPhase::Completed: return "completed";
+        case RelocateJobPhase::Failed: return "failed";
+        case RelocateJobPhase::Cancelled: return "cancelled";
+    }
+    return "unknown";
+}
+
+std::vector<std::string> str_array(const Json& v) {
+    std::vector<std::string> out;
+    if (!v.is_array()) return out;
+    for (const auto& item : v) if (item.is_string()) out.push_back(item.get<std::string>());
+    return out;
+}
+
+// 逐型守卫: 坏类型(手改/旧版 ledger)回落默认, 不抛 nlohmann type_error 冒泡到启动恢复。
+std::string str_field(const Json& v, const char* key, const std::string& def = "") {
+    if (v.contains(key) && v.at(key).is_string()) return v.at(key).get<std::string>();
+    return def;
+}
+int int_field(const Json& v, const char* key, int def = 0) {
+    if (v.contains(key) && v.at(key).is_number_integer()) return v.at(key).get<int>();
+    return def;
+}
+double num_field(const Json& v, const char* key, double def = 0.0) {
+    if (v.contains(key) && v.at(key).is_number()) return v.at(key).get<double>();
+    return def;
+}
+bool bool_field(const Json& v, const char* key, bool def = false) {
+    if (v.contains(key) && v.at(key).is_boolean()) return v.at(key).get<bool>();
+    return def;
+}
+
+}  // namespace
+
+std::string serialize_relocate_state(const RelocateState& state) {
+    Json jobs = Json::object();
+    for (const auto& [id, job] : state.jobs) {
+        Json item;
+        item["job_id"] = job.job_id;
+        item["hashes"] = str_array(job.hashes);
+        item["mover"] = job.mover;
+        item["source"] = job.source;
+        item["target"] = job.target;
+        item["content_source"] = job.content_source;
+        item["content_target"] = job.content_target;
+        item["form"] = job.form;
+        item["files"] = str_array(job.files);
+        Json sizes = Json::object();
+        for (const auto& [f, sz] : job.file_sizes) sizes[f] = sz;
+        item["file_sizes"] = std::move(sizes);
+        item["overwrite"] = job.overwrite;
+        item["phase"] = phase_label(job.phase);
+        item["attempts"] = job.attempts;
+        item["rolled_back"] = job.rolled_back;
+        item["save_path_updated"] = job.save_path_updated;
+        item["cleanup_done"] = job.cleanup_done;
+        item["regrouped"] = job.regrouped;
+        item["last_error"] = job.last_error;
+        item["created_at"] = job.created_at;
+        item["updated_at"] = job.updated_at;
+        jobs[id] = std::move(item);
+    }
+    Json history = Json::array();
+    for (const auto& e : state.history) {
+        Json item;
+        item["job_id"] = e.job_id;
+        item["hashes"] = str_array(e.hashes);
+        item["source"] = e.source;
+        item["target"] = e.target;
+        item["form"] = e.form;
+        item["attempt"] = e.attempt;
+        item["status"] = e.status;
+        item["rolled_back"] = e.rolled_back;
+        item["save_path_updated"] = e.save_path_updated;
+        item["cleanup_done"] = e.cleanup_done;
+        item["error"] = e.error;
+        item["created_at"] = e.created_at;
+        item["finished_at"] = e.finished_at;
+        history.push_back(std::move(item));
+    }
+    Json root{{"version", 1}, {"jobs", std::move(jobs)}, {"history", std::move(history)}};
+    return root.dump();
+}
+
+RelocateState parse_relocate_state(const std::string& json_text) {
+    RelocateState state;
+    Json root = Json::object();
+    if (!json_text.empty()) {
+        try {
+            root = Json::parse(json_text);
+        } catch (const Json::exception&) {
+            return state;  // 损坏状态回退空态, 不阻断启动(对齐其它模块容错)。
+        }
+    }
+    if (!root.is_object()) return state;
+
+    if (root.contains("jobs") && root.at("jobs").is_object()) {
+        for (const auto& [id, v] : root.at("jobs").items()) {
+            if (!v.is_object()) continue;
+            RelocateJob job;
+            job.job_id = str_field(v, "job_id", id);
+            if (v.contains("hashes")) job.hashes = str_array(v.at("hashes"));
+            job.mover = str_field(v, "mover");
+            job.source = str_field(v, "source");
+            job.target = str_field(v, "target");
+            job.content_source = str_field(v, "content_source");
+            job.content_target = str_field(v, "content_target");
+            job.form = str_field(v, "form");
+            if (v.contains("files")) job.files = str_array(v.at("files"));
+            if (v.contains("file_sizes") && v.at("file_sizes").is_object()) {
+                for (const auto& [f, sz] : v.at("file_sizes").items()) {
+                    if (sz.is_number_integer()) job.file_sizes[f] = sz.get<std::int64_t>();
+                }
+            }
+            job.overwrite = bool_field(v, "overwrite");
+            job.phase = phase_from_name(str_field(v, "phase", "pending"));
+            job.attempts = int_field(v, "attempts");
+            job.rolled_back = bool_field(v, "rolled_back");
+            job.save_path_updated = bool_field(v, "save_path_updated");
+            job.cleanup_done = bool_field(v, "cleanup_done");
+            job.regrouped = bool_field(v, "regrouped");
+            job.last_error = str_field(v, "last_error");
+            job.created_at = num_field(v, "created_at");
+            job.updated_at = num_field(v, "updated_at");
+            state.jobs[id] = std::move(job);
+        }
+    }
+    if (root.contains("history") && root.at("history").is_array()) {
+        for (const auto& v : root.at("history")) {
+            if (!v.is_object()) continue;
+            RelocateHistoryEntry e;
+            e.job_id = str_field(v, "job_id");
+            if (v.contains("hashes")) e.hashes = str_array(v.at("hashes"));
+            e.source = str_field(v, "source");
+            e.target = str_field(v, "target");
+            e.form = str_field(v, "form");
+            e.attempt = int_field(v, "attempt");
+            e.status = str_field(v, "status");
+            e.rolled_back = bool_field(v, "rolled_back");
+            e.save_path_updated = bool_field(v, "save_path_updated");
+            e.cleanup_done = bool_field(v, "cleanup_done");
+            e.error = str_field(v, "error");
+            e.created_at = num_field(v, "created_at");
+            e.finished_at = num_field(v, "finished_at");
+            state.history.push_back(std::move(e));
+        }
+    }
+    return state;
 }
 
 }  // namespace auto_qb::relocate

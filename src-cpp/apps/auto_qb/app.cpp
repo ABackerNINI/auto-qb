@@ -476,6 +476,45 @@ private:
     state_ledger::StateLedger& ledger_;
 };
 
+class LedgerRelocateStateSlice final : public relocate::RelocateStateSlice {
+public:
+    explicit LedgerRelocateStateSlice(state_ledger::StateLedger& ledger) : ledger_(ledger) {}
+
+    relocate::RelocateState get() const override {
+        const auto& data = ledger_.data();
+        if (!data.contains(relocate::kStateKey) || !data.at(relocate::kStateKey).is_object()) return {};
+        return relocate::parse_relocate_state(data.at(relocate::kStateKey).dump());
+    }
+
+    void set(const relocate::RelocateState& value) override {
+        ledger_.data()[relocate::kStateKey] =
+            nlohmann::ordered_json::parse(relocate::serialize_relocate_state(value));
+    }
+
+    bool save(const relocate::RelocateState& value, std::string* error) override {
+        const bool had_previous = ledger_.data().contains(relocate::kStateKey);
+        nlohmann::ordered_json previous;
+        if (had_previous) previous = ledger_.data().at(relocate::kStateKey);
+        try {
+            set(value);
+            ledger_.save();
+            if (error) error->clear();
+            return true;
+        } catch (const std::exception& e) {
+            if (had_previous) {
+                ledger_.data()[relocate::kStateKey] = std::move(previous);
+            } else {
+                ledger_.data().erase(relocate::kStateKey);
+            }
+            if (error) *error = e.what();
+            return false;
+        }
+    }
+
+private:
+    state_ledger::StateLedger& ledger_;
+};
+
 class UnsupportedTransferTargetAdapter final : public transfer::TransferDownloaderPort {
 public:
     explicit UnsupportedTransferTargetAdapter(std::string type) : type_(std::move(type)) {}
@@ -3171,9 +3210,8 @@ int run_app(int argc, char** argv) {
         // RelocateModule 全参装配: fs 缺省由模块持有的 LocalRelocateFs; transfer/ops 端口
         // 在本构建无可注入的 run_action 实现(TransferModule/OpsModule 不派生对应 port),
         // 模块回退本地 fs 搬移与 fs 清理; grouping 指针用于迁后 regroup。
-        // 边界: 状态切片当前为内存态(MemoryRelocateStateSlice), 重启后 jobs/history 不恢复;
-        // 接 ledger 持久化与重启恢复列入 S2b(对齐 transfer 的 serialize/parse 样板)。
-        relocate::MemoryRelocateStateSlice relocate_state;
+        // 状态切片接 ledger 持久化(key relocate_state): 变更点 save 落盘, 重启从切片读回。
+        LedgerRelocateStateSlice relocate_state(state);
         relocate::RelocateModule relocate(
             loaded.config, store, writes, &qb, nullptr, nullptr, nullptr, &grouping);
         relocate.set_state_slice(relocate_state);
