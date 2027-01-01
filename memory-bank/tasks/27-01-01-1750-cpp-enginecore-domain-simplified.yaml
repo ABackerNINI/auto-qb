@@ -1,0 +1,15 @@
+key: cpp-enginecore-domain-simplified
+topic: cpp-enginecore-domain-simplified
+plan: ''
+issues:
+- memory-bank/issues/27-01-01-1750-feat-cpp-enginecore-domain-simplified.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-01 17:50
+events: []
+hold: ''
+checksum: 2d0c7b802062c9757b0c357f020210799b7b5104b97bbdac718980b13e94063c

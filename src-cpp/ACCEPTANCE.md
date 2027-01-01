@@ -80,7 +80,7 @@
 
 截至复测一：5000 种子 RSS 中位、`/api/state` p95、稳态 CPU 三项达到门槛；规则吞吐（包络 ≥200 与默认配置上界 ≤10）未达；tick 漂移未测到。`acceptance` 仍为 blocked。
 
-阻塞/未通过结论（2026-12-31 更新；批次 2 复测一当时的历史数字见本节上表与 §2.1）：2026-12-28 终测（§2.2）中 5000 种子 RSS 中位 27.89 MiB、`/api/state` p95 88.53 ms、稳态 CPU 0.52%、启动到可交互 0.709 s 已达门槛；仍未达标 4 项——10 种子空闲 RSS 15.37 MiB（> 15 MiB）、包络配置规则吞吐 124.52 任务/s（< 200）、默认配置 10.23 任务/s（> 10 标称上限，下界 ≥3.58 PASS）、稳态 tick 漂移 max 2018.24 ms（> 1000 ms）。性能攻坚计划 `26-12-26-0713` 的批次 0–7 已全部完成且子计划标 Done（批次 1/2 见 §2.1；批次 3 rule-queue、4 batch-write、5 state-slim、6 simdjson、7 终测均已落地），但这 4 项 FAIL 尚无承接计划或入池 issue 负责修复与复测。`tests/real` 真机冒烟（无 C++ 二进制接线）与真机 Golden 全量差分仍未完成；webui 路由面已按金清单全部接出（见 §3），剩余 §3.1 显式降级项与 §3.2 数据缺口未闭合。因此 `acceptance` 仍为 blocked，`rollout` 不能启动。
+阻塞/未通过结论（2026-12-31 更新；批次 2 复测一当时的历史数字见本节上表与 §2.1）：2026-12-28 终测（§2.2）中 5000 种子 RSS 中位 27.89 MiB、`/api/state` p95 88.53 ms、稳态 CPU 0.52%、启动到可交互 0.709 s 已达门槛；仍未达标 4 项——10 种子空闲 RSS 15.37 MiB（> 15 MiB）、包络配置规则吞吐 124.52 任务/s（< 200）、默认配置 10.23 任务/s（> 10 标称上限，下界 ≥3.58 PASS）、稳态 tick 漂移 max 2018.24 ms（> 1000 ms）。性能攻坚计划 `26-12-26-0713` 的批次 0–7 已全部完成且子计划标 Done（批次 1/2 见 §2.1；批次 3 rule-queue、4 batch-write、5 state-slim、6 simdjson、7 终测均已落地），但这 4 项 FAIL 尚无承接计划或入池 issue 负责修复与复测（2027-01-01 偏差审计补记：4 项 FAIL 已入池 `memory-bank/issues/27-01-01-1750-perf-cpp-acceptance-perf-throughput-unmet.html` 与 `27-01-01-1750-perf-cpp-acceptance-perf-rss-tick-drift-unmet.html`；tests/real 接线与真机 Golden 差分入池 `27-01-01-1750-test-cpp-acceptance-real-smoke-golden-diff-missing.html`；engine-core 域级缺口与架构守卫另见同前缀 5 条 issue）。`tests/real` 真机冒烟（无 C++ 二进制接线）与真机 Golden 全量差分仍未完成；webui 路由面已按金清单全部接出（见 §3），剩余 §3.1 显式降级项与 §3.2 数据缺口未闭合。因此 `acceptance` 仍为 blocked，`rollout` 不能启动。
 
 ### 2.2 终测（批次 7，2026-12-28）
 

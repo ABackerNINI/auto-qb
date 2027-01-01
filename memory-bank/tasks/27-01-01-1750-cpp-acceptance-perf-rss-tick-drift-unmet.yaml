@@ -1,0 +1,15 @@
+key: cpp-acceptance-perf-rss-tick-drift-unmet
+topic: cpp-acceptance-perf-rss-tick-drift-unmet
+plan: ''
+issues:
+- memory-bank/issues/27-01-01-1750-perf-cpp-acceptance-perf-rss-tick-drift-unmet.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-01 17:50
+events: []
+hold: ''
+checksum: 5f574789cfca369b8af9f570435a7b48612904d00fc8ad98730490b3c9d4b5a3

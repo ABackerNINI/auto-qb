@@ -1,0 +1,15 @@
+key: cpp-acceptance-real-smoke-golden-diff-missing
+topic: cpp-acceptance-real-smoke-golden-diff-missing
+plan: ''
+issues:
+- memory-bank/issues/27-01-01-1750-test-cpp-acceptance-real-smoke-golden-diff-missing.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-01 17:50
+events: []
+hold: ''
+checksum: 51ba6d6ae310fc39cf6a9f07f7fa07302196beb1232bba00bb3a5b1fcaca847d

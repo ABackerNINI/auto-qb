@@ -718,5 +718,16 @@ events:
   step: ''
   from: ''
   to: 'webui-parity leftovers Phase E 文档回写(不改 src/产品代码): ACCEPTANCE.md §3.1/§3.2/末段按 Phase A-D 真实状态回写(已装配闭合 vs 显式边界/待拍板), e2e 段记 39 passed/0 failed 与边界; 主计划 §06 slice5/6 与 R6 变更记录补各 commit 短哈希与边界; 入池 2 条 issue: gtm_cpp_integration_backend speed_curve month 月初 date-bomb 覆盖退化(test)、C++ webui-parity leftovers 未挂端口/桥接缝与 S2b 待拍板边界总账(feat); 既有 gate issue 26-12-30-1949 复核仍 Done; 未做 git 写操作'
+- time: 2027-01-01 17:52
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '2027-01-01 偏差审计: 主计划 R7 回写(engine-core 逐片黄金差分未发生/性能4项FAIL无承接/真机门未做/特性冻结被b2921fe0d打破/长分支/R6哈希失效/未重估/依赖守卫越位), 非webui-parity的7条偏差入池 27-01-01-1750 issue 组(2 perf + 1 bug + 4 feat/test/refactor), ACCEPTANCE.md §2 与切片6注记补记 issue 指针; webui-parity 部分由用户另修不另入池'
+- time: 2027-01-01 18:00
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: r1 (正确性+测试缺口) 15 发现(11 fix + 4 nit)引文全过, 修 15 入池 0 检 15/15 轮 1, 基 c9d33d622d57→cf2f8139d658, 自查闭合 46 行; 发现×修复对照表: F1(minor ACCEPTANCE 同前缀 6 条 issue)→改 5 条·PASS; F2(minor 吞吐条引用悬空哈希 cf0202c0 与 92 提交数)→改「2026-12-28 终测之后 82 个提交(--since=2026-12-28 12:00 至 20888f50f)」, rss 条同步·PASS; F3(minor 吞吐条 run.py 关键词 0 命中)→改 run_acceptance.py:71,737 + max_tasks_per_tick·PASS; F4(minor rss 条 run.py measure_tick_drift 无命中)→改 run_acceptance.py:535,721·PASS; F5(nit idle_rss 关键词 0 命中)→改 rule_pump_idle/--probe·PASS; F6(minor web_routes 6 文件误记)→8 文件·PASS; F7(minor tracker 96 行误记)→76 行(含头文件 96), summary/lede/§04 同步·PASS; F8(minor HR 条 grep 截断)→补 20 处 :909–:1358·PASS; F9(nit app.cpp 3136-3143 偏移)→3132-3138·PASS; F10(nit relocate 1342 行误作 2 文件合计)→1635 行(1342+293), summary/lede 同步·PASS; F11(nit app.py:331 偏移)→324,329·PASS; F12(minor expr 拒绝期望不在 test_rules.cpp)→改列 test_config_error_matrix.cpp:245 与 test_config_validation.cpp:335-336·PASS; F13(minor 缺生产装配断言门)→rules issue §06 写入验收补条·PASS; F14(minor 四域无夹具)→test-real
+    issue §06 写入域级夹具验收项·PASS; F15(minor 真机 perf 无自动门)→rss issue §06 写入自动门与复测回写要求·PASS; 中途 4 条 nit 转 fix 改处置; trailer: Review: 代码配置 · 1292 行 · blocker 0 · 修 15 · 入池 0 · 检 15/15 · 基 cf2f8139d658 · 派发 2 · 轮 1 · 自查 46 行 · 落后 0'
 hold: ''
-checksum: b26e644c6ac2d5a8ae6c43ee9f72ef90f5eae9d710f8744223c53f052e0ad038
+checksum: 499fe6cab680be7b0a42c62931835cdf01b8c50b0496791b7843dd7bc9a10fa6

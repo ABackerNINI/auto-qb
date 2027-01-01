@@ -1,0 +1,15 @@
+key: cpp-rules-engine-ports-unwired
+topic: cpp-rules-engine-ports-unwired
+plan: ''
+issues:
+- memory-bank/issues/27-01-01-1750-bug-cpp-rules-engine-ports-unwired.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-01 17:50
+events: []
+hold: ''
+checksum: a9c8f4110bbf34eafa0fd011e554d3334922d98b807d32206d03983d6a7931bc

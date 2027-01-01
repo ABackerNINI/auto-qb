@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ 验收吞吐两项 FAIL 无承接：包络 124.52&lt;200 任务/s、默认 10.23&gt;10 上界 · perf · 计划外问题</title>
+<meta name="issue-slug" content="cpp-acceptance-perf-throughput-unmet">
+<meta name="issue-stamp" content="27-01-01-1750">
+<meta name="issue-type" content="perf">
+<meta name="doc-topic" content="cpp-core-rewrite-deviations">
+<meta name="doc-refs" content="memory-bank/tasks/27-01-01-1750-cpp-acceptance-perf-throughput-unmet.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ 验收吞吐两项 FAIL 无承接：包络 124.52&lt;200 任务/s、默认 10.23&gt;10 上界">
+<meta name="issue-summary" content="2026-12-28 终测 4 项性能 FAIL 中的吞吐两项：包络配置 124.52 任务/s 低于 200 门槛、默认配置 10.23 任务/s 超出 10 标称上限（下界 3.58 PASS）；性能攻坚子计划已标 Done、无代码改动、无 issue 承接、无真机复测。">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· perf</div>
+<h1>C++ 验收吞吐两项 FAIL 无承接：包络 124.52&lt;200 任务/s、默认 10.23&gt;10 上界</h1>
+<p class="lede">2026-12-28 终测 4 项性能 FAIL 中的吞吐两项：包络配置 124.52 任务/s 低于 200 门槛、默认配置 10.23 任务/s 超出 10 标称上限（下界 3.58 PASS）；性能攻坚子计划已标 Done、无代码改动、无 issue 承接、无真机复测。</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">27-01-01-1750-perf-cpp-acceptance-perf-throughput-unmet</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2027-01-01 17:50</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2027-01-01 对主计划验收门做偏差审计时发现：2026-12-28 真机终测（批次 7，<code>src-cpp/ACCEPTANCE.md</code> §2.2）有两项规则吞吐门槛未达标，而性能攻坚计划 26-12-26-0713 已标 Done、主计划 slice 6 acceptance / rollout 仍为 blocked；2026-12-28 终测之后的 82 个提交（<code>--since=2026-12-28 12:00</code> 至 <code>20888f50f</code>）中无针对吞吐的修复或复测，<code>memory-bank/issues</code> 无承接条目。</p>
+  <p>场景：验收机 4 核 / 8 GB / Win10 x64 + 测试 qB 56590（v5.2.3）+ 5000 metadata-only 合成种子；命令 <code>src-cpp/tools/acceptance/run.py --env src-cpp/build/windows-msvc/env.json --seeds 5000 --port 56590</code>（windows-msvc Release，auto-qb 0.2.0）。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>终测原文数字（取证 2027-01-01，读 <code>src-cpp/ACCEPTANCE.md</code> §2.2 与 26-12-26-0713 计划 R11）：</p>
+<pre><code>规则吞吐（包络配置，D1）  门槛 ≥200 任务/s
+  main_tick=1S、sync_interval=1S、max_tasks_per_tick=500
+  40.156 s 完成 5000 个标签，保守 124.52 任务/s；活跃窗口 38.777 s，活跃 128.94 任务/s → FAIL
+
+规则吞吐（默认配置，D1 双阈值）  门槛 ≥3.58 且 ≤10 任务/s
+  main_tick=2S、sync_interval=2S、max_tasks_per_tick=20
+  60.583 s 窗口完成 620 个标签，保守 10.23 任务/s；活跃窗口 59.613 s，活跃 10.40 任务/s → 下界 PASS / 上界 FAIL
+
+（历史：批次 0 14.33 / 14.43；复测一 38.72 / 38.85；终测 124.52 / 10.23）</code></pre>
+  <p>无承接证据：主计划 R6、任务档案 acceptance 步与 ACCEPTANCE.md 阻塞段均自述「4 项 FAIL 尚无承接计划或入池 issue」；检索全库无吞吐修复提交。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>5000 种子真机验收（默认配置与包络配置两档）</td></tr>
+    <tr><td>影响范围</td><td>acceptance 门 blocked，rollout 不能启动；5000 种子规则打标耗时</td></tr>
+    <tr><td>严重度</td><td>高（硬指标）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>src-cpp/ACCEPTANCE.md</code> §2.2「规则吞吐（包络配置，D1）」「规则吞吐（默认配置，D1 双阈值）」两行（取证 2027-01-01）· grep 关键词 <code>124.52</code> / <code>10.23</code></li>
+    <li><code>src-cpp/tools/acceptance/run_acceptance.py:71,737</code>（取证 2027-01-01）· grep 关键词 <code>max_tasks_per_tick</code>（吞吐档与 D1 双阈值口径；<code>run.py</code> 为入口包装）</li>
+    <li><code>src-cpp/modules/rules/src/rule_engine.cpp</code>（取证 2027-01-01）· grep 关键词 <code>run_interval_tasks</code>（规则泵）</li>
+    <li><code>src-cpp/modules/task_scheduler/src/task_queue.cpp</code>（取证 2027-01-01）· 任务预算与重排</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查（已排除：门槛口径不明——D1 双口径已在 26-12-26-0713 R2 冻结；已排除：无复测入口——run.py 可用且批次 7 有实测记录）</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待定（先立承接计划或指派承接人，再针对两项吞吐做优化与真机复测；本单不预判方案）。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2027-01-01 17:50 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  27-01-01-1750-perf-cpp-acceptance-perf-throughput-unmet.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

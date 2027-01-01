@@ -1,0 +1,15 @@
+key: cpp-hr-wave-execution-unwired
+topic: cpp-hr-wave-execution-unwired
+plan: ''
+issues:
+- memory-bank/issues/27-01-01-1750-feat-cpp-hr-wave-execution-unwired.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-01 17:50
+events: []
+hold: ''
+checksum: 65d0d1f204ef31f810696fdecc7a3c268c52465d9490584d09ec7b8165b3a0b5

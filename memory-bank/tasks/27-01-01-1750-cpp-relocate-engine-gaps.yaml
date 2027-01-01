@@ -1,0 +1,15 @@
+key: cpp-relocate-engine-gaps
+topic: cpp-relocate-engine-gaps
+plan: ''
+issues:
+- memory-bank/issues/27-01-01-1750-feat-cpp-relocate-engine-gaps.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-01 17:50
+events: []
+hold: ''
+checksum: 4b9bd98ac4b3e0b2f58ad3677b15f62c136800d4ee63bc79253951cdff1a63e8

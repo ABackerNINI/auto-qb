@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ 验收内存与调度两项 FAIL 无承接：10 种子空闲 RSS 15.37&gt;15 MiB、tick 漂移 2018.24&gt;1000 ms · perf · 计划外问题</title>
+<meta name="issue-slug" content="cpp-acceptance-perf-rss-tick-drift-unmet">
+<meta name="issue-stamp" content="27-01-01-1750">
+<meta name="issue-type" content="perf">
+<meta name="doc-topic" content="cpp-core-rewrite-deviations">
+<meta name="doc-refs" content="memory-bank/tasks/27-01-01-1750-cpp-acceptance-perf-rss-tick-drift-unmet.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ 验收内存与调度两项 FAIL 无承接：10 种子空闲 RSS 15.37&gt;15 MiB、tick 漂移 2018.24&gt;1000 ms">
+<meta name="issue-summary" content="2026-12-28 终测 4 项性能 FAIL 中的内存与调度两项：10 种子空闲 RSS 中位 15.37 MiB 超 15 MiB 门槛（峰值 18.42，轮询后 15.63）；稳态 tick 漂移 max 2018.24 ms 超 1000 ms（intervals=7，median 648.36 ms）；性能攻坚子计划已标 Done、无代码改动、无 issue 承接、无真机复测。">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· perf</div>
+<h1>C++ 验收内存与调度两项 FAIL 无承接：10 种子空闲 RSS 15.37&gt;15 MiB、tick 漂移 2018.24&gt;1000 ms</h1>
+<p class="lede">2026-12-28 终测 4 项性能 FAIL 中的内存与调度两项：10 种子空闲 RSS 中位 15.37 MiB 超 15 MiB 门槛（峰值 18.42，轮询后 15.63）；稳态 tick 漂移 max 2018.24 ms 超 1000 ms（intervals=7，median 648.36 ms）；性能攻坚子计划已标 Done、无代码改动、无 issue 承接、无真机复测。</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">27-01-01-1750-perf-cpp-acceptance-perf-rss-tick-drift-unmet</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2027-01-01 17:50</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">perf</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>2027-01-01 对主计划验收门做偏差审计时发现：2026-12-28 真机终测（批次 7，<code>src-cpp/ACCEPTANCE.md</code> §2.2）中 10 种子空闲 RSS 与稳态 tick 漂移两项未达门槛；性能攻坚计划 26-12-26-0713 已标 Done，终测之后的 82 个提交无针对这两项的修复或复测，<code>memory-bank/issues</code> 无承接条目。</p>
+  <p>场景：验收机 4 核 / 8 GB / Win10 x64 + 测试 qB 56590（v5.2.3）；10 种子档（空载最小负载）与 5000 种子档（稳态 tick）。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p>终测原文数字（取证 2027-01-01，读 <code>src-cpp/ACCEPTANCE.md</code> §2.2 与 26-12-26-0713 计划 R11）：</p>
+<pre><code>10 种子空闲 RSS  门槛 ≤15 MiB
+  中位 15.37 MiB，峰值 18.42 MiB；20 次 /api/state 轮询前 15.37、轮询后 15.63 MiB（50 次采样）→ FAIL
+  （批次 0：12.70 MiB PASS；复测一：12.04 MiB PASS；终测回归）
+
+稳态 tick 漂移  门槛 ≤1 s
+  period 2000.0 ms，intervals 7，max_drift 2018.24 ms，median 648.36 ms
+  tail intervals [1351.64, 4018.24, 2120.09, 1876.06, 4014.01, 4008.01, 1851.01] ms → FAIL
+  （批次 0 与复测一为 intervals=0 NOT_MEASURED）</code></pre>
+  <p>无承接证据：主计划 R6、任务档案 acceptance 步、ACCEPTANCE.md 阻塞段一致自述「4 项 FAIL 尚无承接计划或入池 issue」。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>10 种子最小负载（RSS）；5000 种子稳态（tick 漂移）</td></tr>
+    <tr><td>影响范围</td><td>低配机器常驻内存门槛、主循环定时精度；acceptance 门 blocked</td></tr>
+    <tr><td>严重度</td><td>高（硬指标）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <ul>
+    <li><code>src-cpp/ACCEPTANCE.md</code> §2.2「10 种子空闲 RSS」「稳态 tick 漂移」两行（取证 2027-01-01）· grep 关键词 <code>15.37</code> / <code>2018.24</code></li>
+    <li><code>src-cpp/tools/acceptance/run_acceptance.py:535</code>（取证 2027-01-01）· grep 关键词 <code>measure_tick_drift</code>（真机 tick 漂移测量，调用点 :721）</li>
+    <li><code>src-cpp/tests/unit/test_tick_drift.cpp</code>（取证 2027-01-01）· grep 关键词 <code>tick_drift</code>（假 qB 回放探针，预算 1000 ms，不能替代真机 2018.24 ms 结论）</li>
+    <li><code>src-cpp/tests/unit/test_perf_probes.cpp</code>（取证 2027-01-01）· grep 关键词 <code>rule_pump_idle</code> / <code>--probe</code>（探针面不含 10 种子真机 RSS）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查（已排除：门槛或测量口径变化——终测与批次 0 / 复测一同口径；已排除：tick 漂移纯属测量噪声——7 个 interval 中多个落在 1.85–4.02 s）</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>待定（10 种子 RSS 介于 15.37 / 15 MiB 边缘，tick 漂移需先拆分主 tick 延迟与规则泵占用；先立承接计划/指派）。验收补一条：10 种子 RSS、稳态 tick 漂移与规则吞吐三项须接入可重复的验收机自动门（或合并前固定跑 <code>run.py</code> 并存基线），修复后必须真机复测并把新数字写回 <code>src-cpp/ACCEPTANCE.md</code> §2.2。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2027-01-01 17:50 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  27-01-01-1750-perf-cpp-acceptance-perf-rss-tick-drift-unmet.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

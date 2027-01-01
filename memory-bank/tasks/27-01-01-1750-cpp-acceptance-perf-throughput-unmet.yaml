@@ -1,0 +1,15 @@
+key: cpp-acceptance-perf-throughput-unmet
+topic: cpp-acceptance-perf-throughput-unmet
+plan: ''
+issues:
+- memory-bank/issues/27-01-01-1750-perf-cpp-acceptance-perf-throughput-unmet.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-01 17:50
+events: []
+hold: ''
+checksum: 25bcb406b2bf8f2d119f7784a5e1603887e2dbc691d134c2f57cc4b7ea3f5053
