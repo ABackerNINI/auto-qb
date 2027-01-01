@@ -33,6 +33,7 @@
 #include "auto_qb/contracts/http_types.hpp"
 #include "auto_qb/hr/model.hpp"
 #include "auto_qb/hr/module.hpp"
+#include "auto_qb/hr/runtime.hpp"
 #include "auto_qb/hr/store.hpp"
 #include "auto_qb/platform/fs.hpp"
 #include "auto_qb/platform/http_server.hpp"
@@ -1039,6 +1040,58 @@ void test_run_app_wiring_smoke() {
     qb_thread.join();
 }
 
+// 运行时接线后的 /api/hr/status 与 hr_refresh 走 HrRuntime，不再只测只读回退。
+void test_hr_runtime_backed_status_and_refresh() {
+    Fixture f;
+    const auto cmd = [](const std::string& t, Json p = Json::object()) {
+        auto_qb::contracts::WebCommand c; c.type = t; c.payload = std::move(p); return c;
+    };
+    auto cfg = f.cfg();
+    auto live = std::make_shared<std::atomic<std::shared_ptr<const auto_qb::contracts::ConfigView>>>(cfg);
+    auto_qb::hr::HrRuntime runtime([live]() { return live->load(); }, f.data.string());
+    std::string error;
+    CHECK(runtime.start(error));
+    CHECK(runtime.running());
+    f.deps.hr_runtime = &runtime;
+    f.disp.set_deps(f.deps);
+
+    const auto st = f.body(f.send("GET", "/api/hr/status"));
+    CHECK_EQ(st.at("worker_running"), true);
+    CHECK_EQ(st.at("fetch_enabled"), false);
+    CHECK_EQ(st.at("rounds"), 0);
+    CHECK(st.at("channel").contains("silent_for"));
+    CHECK_EQ(st.at("channel").at("token_source"), std::string("none"));
+
+    const auto refresh = f.proc.process(cmd("hr_refresh", Json{{"site", "SiteA"}}));
+    CHECK_EQ(refresh.http_status, 200);
+    CHECK_EQ(refresh.result.at("ok"), true);
+    CHECK_EQ(refresh.result.at("requested").size(), 1U);
+    CHECK_EQ(refresh.result.at("requested")[0], std::string("SiteA"));
+
+    // 站点文件由运行时独占写，路由只读；等待取数线程消费 force 旗标后状态反映一轮结果。
+    for (int i = 0; i < 100 && f.body(f.send("GET", "/api/hr/status")).at("rounds").get<int>() < 1; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    const auto st2 = f.body(f.send("GET", "/api/hr/status"));
+    CHECK(st2.at("rounds").get<int>() >= 1);
+    CHECK_EQ(st2.at("last_results").size(), 1U);
+    CHECK_EQ(st2.at("last_results")[0].at("action"), std::string("no-channel"));
+
+    // 配置侧 HR 关闭时运行时受理为空 → 409 无可取数站点。
+    auto disabled = std::make_shared<auto_qb::contracts::ConfigView>(*cfg);
+    disabled->hr_check.enabled = false;
+    live->store(disabled);
+    const auto none = f.proc.process(cmd("hr_refresh", Json{{"site", "SiteA"}}));
+    CHECK_EQ(none.http_status, 409);
+    CHECK_EQ(none.error_code, std::string("hr_runtime_unavailable"));
+    live->store(cfg);
+
+    runtime.stop();
+    const auto stopped = f.proc.process(cmd("hr_refresh", Json::object()));
+    CHECK_EQ(stopped.http_status, 409);
+    CHECK_EQ(stopped.error_code, std::string("hr_runtime_unavailable"));
+}
+
 }  // namespace
 
 int main() {
@@ -1055,6 +1108,7 @@ int main() {
     test_hr_write_failures_and_import_execution_errors();
     test_command_whitelist_and_degradation();
     test_torrent_detail_site_judgment();
+    test_hr_runtime_backed_status_and_refresh();
     test_run_app_wiring_smoke();
     return auto_qb::test::finish("web_routes_hr_backup");
 }

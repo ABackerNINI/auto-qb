@@ -143,8 +143,13 @@ auto_qb_module(hr
     modules/hr/src/adapters.cpp
     modules/hr/src/wave.cpp
     modules/hr/src/resolve.cpp
-    modules/hr/src/module.cpp)
+    modules/hr/src/module.cpp
+    modules/hr/src/channel.cpp
+    modules/hr/src/runtime.cpp)
 target_link_libraries(auto_qb_hr PUBLIC auto_qb_contracts auto_qb_platform)
+if(WIN32)
+    target_link_libraries(auto_qb_hr PRIVATE bcrypt)
+endif()
 target_link_libraries(auto_qb_relocate PUBLIC auto_qb_platform auto_qb_hr)
 target_link_libraries(auto_qb_traffic_monitor PUBLIC auto_qb_platform)
 target_sources(auto_qb_traffic_monitor PRIVATE modules/traffic_monitor/src/traffic_core.cpp)

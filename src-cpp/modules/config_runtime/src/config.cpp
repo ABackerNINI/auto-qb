@@ -3550,6 +3550,8 @@ ConfigLoadResult load_config_file(const std::string& path) {
             if (ch.contains("name") && ch.at("name").is_string()) c.name = py_str(ch.at("name"));
             if (ch.contains("host") && ch.at("host").is_string()) c.host = py_str(ch.at("host"));
             if (ch.contains("pairing") && ch.at("pairing").is_string()) c.pairing = py_str(ch.at("pairing"));
+            if (ch.contains("token") && ch.at("token").is_string()) c.token = py_str(ch.at("token"));
+            if (ch.contains("extension_id") && ch.at("extension_id").is_string()) c.extension_id = py_str(ch.at("extension_id"));
             read_int(ch, "port", c.port);
             read_int(ch, "discovery_port", c.discovery_port);
             read_time(ch, "request_timeout", c.request_timeout);

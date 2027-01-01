@@ -35,6 +35,8 @@ public:
     // 原子写盘；自动创建目录；若已有不同版本数据/锁被占用/revision 冲突则拒绝并返回 false。
     // 锁目录 <site>.lock 内含 owner.json(pid/instance/ts)；超时陈旧锁会被回收。
     bool write(HrSiteData& data, double now, const std::string& writer_instance = "");
+    // 波前探测锁是否被其它实例持有（陈旧锁按 kHrLockStaleSeconds 回收）；持锁则本轮直接让位。
+    bool locked_by_other(double now) const;
     // 最近一次 write/读失败/只读退化诊断（成功写入后清空）。
     const std::string& last_error() const { return last_error_; }
 

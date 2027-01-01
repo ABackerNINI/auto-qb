@@ -135,6 +135,18 @@ HrWaveResult HrWaveRunner::run_wave(HrSiteData& data, const std::vector<std::str
     bool retry_aborted = false;
     int pages_fetched = 0;
 
+    // 登录失效/停机让位：只有人工动作或进程停止才会改变局面 —— 不推档位失败计数、
+    // 不覆盖既有波证据(与 Python HrLoginExpired/停机语义一致)。
+    auto yield_result = [&](const std::string& action, const std::string& why) {
+        HrWaveResult out;
+        out.action = action;
+        out.reason = why;
+        out.alerted = action == "error";
+        out.pages_fetched = pages_fetched;
+        out.elapsed_s = std::max(0.0, now_fn() - start_ts);
+        return out;
+    };
+
     auto any_active = [&]() {
         for (const auto& [_, rt] : runtime) if (rt.active) return true;
         return false;
@@ -149,6 +161,27 @@ HrWaveResult HrWaveRunner::run_wave(HrSiteData& data, const std::vector<std::str
             std::string url = adapter_.page_url(lane, rt.page_no);
             HrFetchResponse resp = fetcher_.fetch_text(url);
             if (!resp.ok) {
+                if (resp.login_expired) {
+                    return yield_result("error", resp.error.empty()
+                                                     ? "命中登录页, 登录态失效, 需人工处理" : resp.error);
+                }
+                if (resp.stopped) {
+                    // 停机/热更新打断在途任务：让位而非档位失败。
+                    return yield_result("waiting", resp.error.empty() ? "取数已停止, 本轮让位" : resp.error);
+                }
+                if (resp.budget_limited) {
+                    budget_limited = true;
+                    retry_aborted = true;
+                    notes.push_back(resp.error.empty() ? "本波请求预算受限, 全档让位" : resp.error);
+                    for (const auto& l2 : order) {
+                        auto& r2 = runtime[l2];
+                        if (!r2.active) continue;
+                        settle_lane(r2.state, "预算受限", "预算受限(截断)", false);
+                        r2.active = false;
+                        r2.settled = true;
+                    }
+                    break;
+                }
                 if (resp.retry_after > 0) {
                     const double now = now_fn();
                     data.retry_after_until = now + std::min(resp.retry_after, 86400.0);
@@ -191,16 +224,9 @@ HrWaveResult HrWaveRunner::run_wave(HrSiteData& data, const std::vector<std::str
             progressed = true;
             const std::string& html = resp.text;
             if (adapter_.looks_like_login(html)) {
-                had_error = true;
-                notes.push_back("命中登录页(档位 " + lane + " 第 " + std::to_string(rt.page_no) + " 页): 登录态失效");
-                for (const auto& l2 : order) {
-                    auto& r2 = runtime[l2];
-                    if (!r2.active) continue;
-                    settle_lane(r2.state, "登录已失效", "登录已失效(失效点之前数据有效)", true);
-                    r2.active = false;
-                    r2.settled = true;
-                }
-                break;
+                // 内容命中登录页与扩展声明 login-page 同口径：本轮让位，不推档位失败、不覆盖波证据。
+                return yield_result("error", "命中登录页(档位 " + lane + " 第 " +
+                                                 std::to_string(rt.page_no) + " 页): 登录态失效, 需人工处理");
             }
             if (adapter_.looks_like_challenge(html)) {
                 had_error = true;

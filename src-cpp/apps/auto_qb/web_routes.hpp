@@ -43,6 +43,7 @@ class WebuiModule;
 }
 namespace auto_qb::hr {
 class HrModule;
+class HrRuntime;
 }
 namespace auto_qb::transfer {
 class TransferModule;
@@ -131,6 +132,7 @@ struct WebRouteDeps {
     grouping::GroupingModule* grouping = nullptr;
     webui::WebuiModule* web = nullptr;
     hr::HrModule* hr = nullptr;
+    hr::HrRuntime* hr_runtime = nullptr;
     transfer::TransferModule* transfer = nullptr;
     relocate::RelocateModule* relocate = nullptr;
     OpenPathPort* open_path = nullptr;

@@ -27,6 +27,7 @@
 #include "auto_qb/fuse/module.hpp"
 #include "auto_qb/grouping/module.hpp"
 #include "auto_qb/hr/module.hpp"
+#include "auto_qb/hr/runtime.hpp"
 #include "auto_qb/maintenance/module.hpp"
 #include "auto_qb/maintenance/pump.hpp"
 #include "auto_qb/notify/module.hpp"
@@ -3181,7 +3182,9 @@ int run_app(int argc, char** argv) {
         // webui-parity route delegation (ARCHITECTURE.md static composition
         // root).  No stage subscriptions are added here: tick order,
         // performance and golden fixtures stay identical to this slice.
-        auto config_provider = [&loaded]() { return loaded.config; };
+        auto live_config = std::make_shared<
+            std::atomic<std::shared_ptr<const contracts::ConfigView>>>(loaded.config);
+        auto config_provider = [live_config]() { return live_config->load(); };
         // OpsPort 适配器(定义见 qb_ops_port.hpp): 失败一律映射为 false/nullopt, 不外抛。
         QbOpsPort ops_port(qb, loaded.config->runtime->data_dir);
         ops::OpsModule ops(config_provider, store, ops_port);
@@ -3256,8 +3259,18 @@ int run_app(int argc, char** argv) {
                 return std::string("获取文件列表失败: ") + e.what();
             }
         });
-        [[maybe_unused]] hr::HrModule hr(
-            config_provider, loaded.config->runtime->data_dir);
+        hr::HrModule hr(config_provider, loaded.config->runtime->data_dir);
+        // HR 取数运行时: 端点 + 发现 + 取数线程 + 状态报告；只写 hr/ 站点目录，
+        // 不触碰 state_file / 主循环任务队列（单一写线程假设不变）。
+        hr::HrRuntime hr_runtime(config_provider, loaded.config->runtime->data_dir);
+        std::string hr_start_error;
+        if (!hr_runtime.start(hr_start_error)) {
+            throw std::runtime_error("HR 取数通道启动失败: " + hr_start_error);
+        }
+        struct HrRuntimeStopGuard {
+            hr::HrRuntime& runtime;
+            ~HrRuntimeStopGuard() { runtime.stop(); }
+        } hr_runtime_stop_guard{hr_runtime};
         // B7: HR write-chain seam. The app-layer verdict (evaluate_member_hr,
         // site judgement prioritized) feeds the maintenance gate; excluded status
         // is recomputed inside the module from the rule exclude tables.
@@ -3594,6 +3607,7 @@ int run_app(int argc, char** argv) {
         route_deps.grouping = &grouping;
         route_deps.web = web.get();
         route_deps.hr = &hr;
+        route_deps.hr_runtime = &hr_runtime;
         route_deps.transfer = &transfer;
         route_deps.relocate = &relocate;
         route_deps.open_path = &open_path_port;
@@ -3623,8 +3637,7 @@ int run_app(int argc, char** argv) {
         route_deps.config_path = config_path;
         route_deps.backup_dir = loaded.config->runtime->data_dir;
         route_deps.config = loaded.config;
-        route_deps.live_config = std::make_shared<
-            std::atomic<std::shared_ptr<const contracts::ConfigView>>>(loaded.config);
+        route_deps.live_config = live_config;
         route_deps.monotonic_now = [] {
             return std::chrono::duration<double>(
                        std::chrono::steady_clock::now().time_since_epoch())
@@ -3643,10 +3656,14 @@ int run_app(int argc, char** argv) {
         WebRouteDispatcher route_dispatcher(route_deps);
         wire_web_extension_routes(command_processor, route_dispatcher, route_deps);
         command_processor.set_config_updated_callback(
-            [&web, &loaded, &web_read_model, &route_deps](
+            [&web, &loaded, &web_read_model, &route_deps, &hr_runtime](
                 const std::shared_ptr<const contracts::ConfigView>& updated) {
                 loaded.config = updated;
                 if (route_deps.live_config) route_deps.live_config->store(updated);
+                std::string hr_apply_error;
+                if (!hr_runtime.apply(hr_apply_error)) {
+                    platform::log_error("HR 取数通道热更新失败: " + hr_apply_error);
+                }
                 if (web) {
                     web->set_config_view(updated);
                     web->invalidate_read_model();

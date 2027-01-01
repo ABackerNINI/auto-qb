@@ -216,6 +216,8 @@ struct HrChannelConfigView {
     int port = 0;
     int discovery_port = 18788;
     std::string pairing = "auto";
+    std::string token;
+    std::string extension_id;
     double request_timeout = 180.0;
 };
 

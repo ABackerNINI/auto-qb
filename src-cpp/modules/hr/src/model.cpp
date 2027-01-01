@@ -504,6 +504,32 @@ HrReadResult HrSiteStore::read() const {
     return result;
 }
 
+bool HrSiteStore::locked_by_other(double now) const {
+    if (!valid_site_) return false;
+    std::error_code ec;
+    const auto lock_dir = lock_path();
+    if (!std::filesystem::exists(lock_dir, ec)) return false;
+    const auto owner_file = lock_dir / "owner.json";
+    double owner_ts = 0.0;
+    bool has_owner = false;
+    if (platform::file_exists(owner_file)) {
+        try {
+            const Json owner = Json::parse(platform::read_text_file(owner_file));
+            if (owner.is_object()) {
+                has_owner = true;
+                if (owner.contains("ts") && owner.at("ts").is_number()) owner_ts = owner.at("ts").get<double>();
+            }
+        } catch (...) {
+            has_owner = false;
+        }
+    }
+    if (has_owner && owner_ts > 0.0 && now - owner_ts > kHrLockStaleSeconds) {
+        std::filesystem::remove_all(lock_dir, ec);
+        return false;
+    }
+    return true;
+}
+
 bool HrSiteStore::write(HrSiteData& data, double now, const std::string& writer_instance) {
     last_error_.clear();
     if (!valid_site_) {

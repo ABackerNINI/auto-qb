@@ -1133,16 +1133,13 @@ void test_wave_state_machine() {
         old.active = true;
         data.index[901] = old;
         HrWaveResult res = runner.run_wave(data, {"A", "B", "C"});
-        CHECK_EQ(res.action, std::string("error"));
-        CHECK(res.had_error);
-        CHECK_EQ(res.reason_kind, std::string(""));
-        for (const auto& lane : {"A", "B", "C"}) {
-            CHECK_EQ(data.wave.lanes.at(lane).status, std::string("failed"));
-            CHECK_EQ(data.wave.lanes.at(lane).fail_streak, 1);
-            CHECK_EQ(data.wave.lanes.at(lane).detail, std::string("stopped by operator"));
-        }
+        // 停机/热更新打断在途任务 = 让位：不推档位失败计数、不覆盖既有波证据。
+        CHECK_EQ(res.action, std::string("waiting"));
+        CHECK(!res.had_error);
+        CHECK(data.wave.lanes.empty());
+        CHECK(data.wave.notes.empty());
         CHECK(data.index.count(901) == 1 && data.index.at(901).active);
-        CHECK(data.wave.notes.find("波级取数失败: stopped by operator") != std::string::npos);
+        CHECK(data.wave.notes.find("波级取数失败: stopped by operator") == std::string::npos);
     }
 
     // F10: 登录页 / 挑战页 / 高缺失率 HTML 的三类解析/会话中止路径。
@@ -1155,17 +1152,16 @@ void test_wave_state_machine() {
         HrWaveRunner runner(adapter, fetcher, wc, []() { return 8200.0; });
         HrSiteData data;
         HrWaveResult res = runner.run_wave(data, {"A"});
-        CHECK_EQ(res.action, std::string("partial"));
-        CHECK(res.had_error);
+        // 内容命中登录页 = 让位：不推档位失败、不覆盖既有波证据（与扩展声明 login-page 同口径）。
+        CHECK_EQ(res.action, std::string("error"));
+        CHECK(res.alerted);
         CHECK(!res.parse_problem);
-        CHECK_EQ(res.reason_kind, std::string("parse"));
-        CHECK_EQ(data.wave.lanes.at("A").status, std::string("ok"));
-        CHECK_EQ(data.wave.lanes.at("A").pages, 1);
-        CHECK_EQ(data.wave.lanes.at("A").rows, 1);
-        CHECK(!data.wave.lanes.at("A").full_depth);
-        CHECK(data.wave.lanes.at("A").detail.find("登录已失效") != std::string::npos);
-        CHECK(data.index.count(101) == 1);
-        CHECK(data.wave.notes.find("命中登录页") != std::string::npos);
+        CHECK_EQ(res.reason_kind, std::string(""));
+        CHECK(data.wave.lanes.empty());
+        CHECK(data.wave.notes.empty());
+        CHECK_EQ(data.fetched_at, 0.0);
+        CHECK(data.index.count(101) == 1);  // 失效点之前已合并行保留
+        CHECK(res.reason.find("命中登录页") != std::string::npos);
     }
     {
         FakeFetcher fetcher;
@@ -1177,14 +1173,11 @@ void test_wave_state_machine() {
         HrSiteData data;
         HrWaveResult res = runner.run_wave(data, {"A", "B", "C"});
         CHECK_EQ(res.action, std::string("error"));
-        CHECK(res.had_error);
+        CHECK(res.alerted);
         CHECK(!res.parse_problem);
         CHECK_EQ(res.reason_kind, std::string(""));
-        for (const auto& lane : {"A", "B", "C"}) {
-            CHECK_EQ(data.wave.lanes.at(lane).status, std::string("failed"));
-            CHECK_EQ(data.wave.lanes.at(lane).detail, std::string("登录已失效"));
-            CHECK_EQ(data.wave.lanes.at(lane).fail_streak, 1);
-        }
+        CHECK(data.wave.lanes.empty());
+        CHECK_EQ(data.fetched_at, 0.0);
         CHECK(data.index.empty());
     }
     {

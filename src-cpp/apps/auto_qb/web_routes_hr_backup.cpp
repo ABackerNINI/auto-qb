@@ -18,6 +18,7 @@
 #include "auto_qb/hr/bencode.hpp"
 #include "auto_qb/hr/model.hpp"
 #include "auto_qb/hr/module.hpp"
+#include "auto_qb/hr/runtime.hpp"
 #include "auto_qb/hr/store.hpp"
 #include "auto_qb/platform/fs.hpp"
 #include "auto_qb/platform/yaml.hpp"
@@ -480,15 +481,28 @@ HttpResponse handle_status(const contracts::HttpRequest&, const WebRouteDeps& d)
     for (const auto& name : enabled_sites(d)) {
         auto r = read_site(d, name);
         sites.push_back(status_json(name, r.data, r.error, d, now)); }
-    const auto& ch = cfg->hr_check.channel;
-    return route_json_response(200, {{"enabled", true}, {"sites", std::move(sites)}, {"note", ""},
+    Json results = Json::array();
+    if (!d.hr_runtime) {
+        // 无运行时接线（单测夹具）时维持既有读侧展示口径。
+        const auto& ch = cfg->hr_check.channel;
+        return route_json_response(200, {{"enabled", true}, {"sites", std::move(sites)}, {"note", ""},
+            {"pump", std::move(pump)},
+            {"now", now}, {"fetch_enabled", true}, {"worker_running", true},
+            {"poll_interval", cfg->hr_check.min_interval}, {"sites_dir", d.hr->hr_data_dir().string()},
+            {"shared_dir", cfg->hr_check.shared_dir}, {"writer", ""}, {"view_revision", 0},
+            {"channel", {{"enabled", ch.enabled}, {"listening", false}, {"port", ch.port}, {"endpoint", ""},
+                         {"token_source", ""}, {"last_contact_ts", 0}, {"silent_for", 0},
+                         {"pending", 0}, {"extensions_seen", Json::array()}, {"note", ""}}}}); }
+    const auto rt = d.hr_runtime->status();
+    for (const auto& r : rt.last_results) results.push_back(r.to_json());
+    return route_json_response(200, {{"enabled", true}, {"sites", std::move(sites)}, {"note", rt.note},
         {"pump", std::move(pump)},
-        {"now", now}, {"fetch_enabled", true}, {"worker_running", true},
-        {"poll_interval", cfg->hr_check.min_interval}, {"sites_dir", d.hr->hr_data_dir().string()},
-        {"shared_dir", cfg->hr_check.shared_dir}, {"writer", ""}, {"view_revision", 0},
-        {"channel", {{"enabled", ch.enabled}, {"listening", false}, {"port", ch.port}, {"endpoint", ""},
-                     {"token_source", ""}, {"last_contact_ts", 0}, {"silent_for", 0},
-                     {"pending", 0}, {"extensions_seen", Json::array()}, {"note", ""}}}}); }
+        {"now", now}, {"fetch_enabled", rt.fetch_enabled}, {"worker_running", rt.worker_running},
+        {"poll_interval", rt.poll_interval > 0 ? rt.poll_interval : cfg->hr_check.min_interval},
+        {"sites_dir", d.hr->hr_data_dir().string()},
+        {"shared_dir", cfg->hr_check.shared_dir}, {"writer", ""}, {"view_revision", rt.rounds},
+        {"rounds", rt.rounds}, {"last_run_ts", rt.last_run_ts}, {"last_results", std::move(results)},
+        {"channel", rt.channel.to_json()}}); }
 HttpResponse handle_entries(const contracts::HttpRequest& q, const WebRouteDeps& d) {
     HttpResponse err; if (!require_hr_enabled(d, err)) return err;
     const std::string site = q.path_params.empty() ? "" : q.path_params.front();
@@ -564,6 +578,13 @@ WebCommandProcessResult execute_hr_backup_command(
                 if (!site.empty()) { if (!check_site(d, site, 400, err))
                     return import_error(err.status, "hr_site_disabled", err_detail(err)); targets.push_back(site); } }
             if (targets.empty()) targets = enabled_sites(d);
+            if (d.hr_runtime) {
+                if (!d.hr_runtime->running()) return import_error(409, "hr_runtime_unavailable", "取数线程未启动");
+                const auto requested = d.hr_runtime->request_refresh(targets);
+                if (requested.empty()) return import_error(409, "hr_runtime_unavailable", "无可取数站点");
+                out.result = {{"ok", true}, {"requested", arr(requested)},
+                              {"note", "已受理, 取数由取数线程执行"}};
+                return out; }
             if (!d.hr->refresh(targets) || targets.empty()) return import_error(409, "hr_runtime_unavailable", "取数线程未启动");
             out.result = {{"ok", true}, {"requested", arr(targets)}, {"note", ""}}; return out; }
         Json config_doc, keys_clean; std::vector<std::string> errors, warnings; std::vector<Json> skipped;

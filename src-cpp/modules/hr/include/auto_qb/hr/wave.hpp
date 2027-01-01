@@ -20,6 +20,8 @@ struct HrFetchResponse {
     double retry_after = 0.0;
     bool channel_unavailable = false;
     bool stopped = false;
+    bool budget_limited = false;  // 波内预算(间隔/日额/Retry-After/时间窗)截断
+    bool login_expired = false;   // 扩展取到登录页：本轮让位，不推进档位失败计数
 };
 
 class HrFetcherPort {

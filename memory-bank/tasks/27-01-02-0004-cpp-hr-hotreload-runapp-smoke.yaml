@@ -1,0 +1,15 @@
+key: cpp-hr-hotreload-runapp-smoke
+topic: cpp-hr-hotreload-runapp-smoke
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-0004-test-cpp-hr-hotreload-runapp-smoke.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 00:04
+events: []
+hold: ''
+checksum: a06d80339574bdbe8219a5b07e3f126a96adf7ad6fd05b0119f129140d28f198

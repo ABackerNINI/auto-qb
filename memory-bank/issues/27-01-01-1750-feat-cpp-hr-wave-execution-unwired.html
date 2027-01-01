@@ -9,10 +9,10 @@
 <meta name="issue-stamp" content="27-01-01-1750">
 <meta name="issue-type" content="feat">
 <meta name="doc-topic" content="cpp-core-rewrite-deviations">
-<meta name="doc-refs" content="memory-bank/tasks/27-01-01-1750-cpp-hr-wave-execution-unwired.yaml">
+<meta name="doc-refs" content="memory-bank/tasks/27-01-01-1750-cpp-hr-wave-execution-unwired.yaml, memory-bank/issues/27-01-02-0004-test-cpp-hr-hotreload-runapp-smoke.html">
 <meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="C++ HR 波次执行未接线：HrWaveRunner 仅单测引用，生产无 fetcher/波次调度/报告">
 <meta name="issue-summary" content="hr 模块仅有适配器、解析、波次纯逻辑与只读视图；HrWaveRunner 只在 tests/unit/test_hr.cpp 引用；app.cpp 只创建 [[maybe_unused]] HrModule 读文件视图，无 fetcher、线程/调度、发现与报告；与 27-01-01-1324 的 HR 自动标签无定时泵条目相邻但范围更大。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">27-01-01-1750-feat-cpp-hr-wave-execution-unwired</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2027-01-01 17:50</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -146,11 +146,35 @@ $ ls src-cpp/modules/hr/*  → 14 文件约 3206 行（适配器/解析/波次�
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2027-01-01 17:50 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2027-01-01 — 状态 Open → In Progress（kb.step）</li>
+    <li>2027-01-01 — 状态 In Progress → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验 2027-01-01 21:07：<code>HrWaveRunner</code> 仍仅 <code>wave.hpp</code> / <code>wave.cpp</code> 定义与 <code>test_hr.cpp</code> 20 处引用，<code>app.cpp:3165</code> 仍为 <code>[[maybe_unused]] hr::HrModule</code>，现象仍复现。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法：</strong>按 Python HR 零 cookie 通道语义补齐 C++ 生产链路，保留「后端不直连 HR 站点」边界。</p>
+  <ul>
+    <li>新增 <code>channel.hpp</code> / <code>channel.cpp</code>：<code>HrTaskQueue</code>（去重、派发、回填校验、取消唤醒）、<code>HrUrlPolicy</code>（站点白名单，防 SSRF）、<code>HrChannelFetcher</code>（实现 <code>HrFetcherPort</code>）、<code>HrChannelServer</code>（<code>/api/hr/tasks</code> / <code>result</code> / <code>sites</code> / <code>refresh</code>，Origin 白名单 + token 常量时间比对）、<code>HrDiscoveryServer</code>（<code>/api/hr/discover</code>，配对码 + 平台 app-data 注册表心跳，TTL 120s，<code>entry_id = sha1(data_dir)[:12]</code>）。</li>
+    <li>新增 <code>runtime.hpp</code> / <code>runtime.cpp</code>：<code>HrRuntime</code> 生产门面，负责 worker 线程、非阻塞一次性强制刷新、复用窗口/刷新间隔/Retry-After/日配额/min_interval 抖动/allow_window 闸门、<code>HrWaveRunner::run_wave</code> 调用与 <code>HrSiteStore::write</code> 持久化，并输出 <code>HrRuntimeStatus</code> / <code>HrSiteRunReport</code>。</li>
+    <li>组合根 <code>app.cpp</code> 以原子 live config provider 创建 <code>HrRuntime</code>（RAII 停止守卫），替换只读 <code>HrModule</code>；<code>web_routes.hpp</code> / <code>web_routes_hr_backup.cpp</code> 将 <code>/api/hr/status</code> 接真运行状态、<code>hr_refresh</code> 转 <code>request_refresh</code>（保留无 runtime 单测夹具的只读回退）；<code>config_views.hpp</code> / <code>config.cpp</code> 补 <code>token</code> / <code>extension_id</code> 解析；<code>CMakeLists.txt</code> 纳入新源文件与 <code>test_hr_runtime</code>。</li>
+    <li>新增 <code>tests/unit/test_hr_runtime.cpp</code>：任务队列与 URL 白名单、端点鉴权与配对发现、模拟浏览器扩展跑通完整波次并校验 <code>HrSiteStore</code>/历史/限速台账、channel 关闭时只读降级；评审后补强 CSPRNG 凭据、独占绑定、非本机护栏、限流拒绝日志、热更新 <code>HrRuntime::apply</code>、波内每请求预算闸、登录页让位、错类型回传容错、发现注册表 TTL/坏条目、异步强制刷新与停机唤醒等测试。</li>
+  </ul>
+  <p><strong>验证方式与测试数字：</strong><code>commands run cpp.configure</code> / <code>cpp.build</code> 通过；<code>commands run cpp.test</code> 57/57 通过（含新增 <code>hr_runtime</code> 与既有 <code>hr</code>、<code>config_views</code>、<code>web_routes_hr_backup</code>）；<code>commands run test.full</code> 833 passed, 1 skipped, 8 warnings。建议修法原文为「待定」，无改道冲突。</p>
+  <h3>评审收批（r1 + r2 对照表）</h3>
+  <p><strong>r1（32 条：修 32 / 入池 0 / 引文校验 32/32）</strong>——对照上方「实际修法」清单：F1-F5 安全（mt19937→OS CSPRNG、SO_EXCLUSIVEADDRUSE 独占绑定、非本机 pairing+token 护栏、拒绝日志节流 + 配对失败按源限速、alive_instances 坏条目容忍）、F6-F16 正确性（波内每请求预算闸、配置回调接 <code>HrRuntime::apply</code>、login-page 让位、result 端点逐字段校验 + 路由兜底 500、force 标志数据竞争、data_dir 身份/每进程 writer id、run_once 串行化、站点锁开波前探测、token_source 三态、silent_for、站点 scheme 同源）、F17-F32 测试缺口（runtime 路由夹具、限速闸门、异步强制刷新、停机打断、各取数结果种类、CORS/extension_id 钉死、发现 TTL/坏条目、配对分支、队列 TTL、result 负例、token 来源、状态契约、start fail-fast、live provider 热更新）。</p>
+  <p><strong>r2（14 条：修 12 / 入池 1 / 弃 1（修复致引文消失）；引文校验 44/46 全轮累计）</strong>：</p>
+  <table>
+    <tr><th>发现</th><th>位置</th><th>修法</th><th>引文校验</th><th>测试行为</th></tr>
+    <tr><td>F33 安全 minor</td><td>channel.cpp:1157（实际 1189）</td><td>配对按源 60s 滑窗 5 次限速 + 一次性 pairing-flood 告警</td><td>过（行漂移 32）</td><td>test_discovery_ttl_and_origin_pin 第 6 次尝试 401 pairing_rate_limited，有效码同限</td></tr>
+    <tr><td>F34 正确性 minor</td><td>wave.cpp:222</td><td>内容命中登录页改走 login_expired 让位路径，替换 count_failure=true 收尾</td><td>弃——修复删除了引文本体</td><td>test_wave_login_and_stopped_yield 三变体：error/waiting，不推 fail_streak、不覆盖 fetched_at/history</td></tr>
+    <tr><td>F35 正确性 minor</td><td>wave.cpp:190（实际 200）</td><td>resp.stopped 单独让位路径，channel_unavailable 保持真实失败结算</td><td>过（行漂移 10）</td><td>同上 stopped 变体；test_hr.cpp stopped 断言 waiting 且无波级失败注记</td></tr>
+    <tr><td>F36/F37 测试 major</td><td>test_hr_runtime.cpp:446/475（实际 463/492）</td><td>补 wave 级 login_expired 与 budget_limited 让位/截断测试</td><td>过</td><td>test_wave_login_and_stopped_yield / test_wave_budget_truncation</td></tr>
+    <tr><td>F38 测试 minor</td><td>app.cpp:3545</td><td><strong>入池</strong> 27-01-02-0004-test-cpp-hr-hotreload-runapp-smoke（轻档）</td><td>过</td><td>—</td></tr>
+    <tr><td>F39-F44 测试 minor</td><td>test_hr_runtime.cpp 六处</td><td>补状态契约字段、发现真实 HTTP+端口顺延、result 端点畸形/缺 id 负例、fetcher 超时/空体/503/retry_after、队列 wait 超时退役与 results TTL、发现 off/auto + extension_id 钉死</td><td>过（行漂移 10-70）</td><td>对应各新增断言，cpp.test 57/57 全绿</td></tr>
+    <tr><td>F40 测试 minor</td><td>test_hr_runtime.cpp:714（实际 974）</td><td>已修：预占 19945→顺延 19946 + 真实 GET /api/hr/discover；发现心跳停止断言留待后续</td><td>弃——行漂移 260 超窗（100），引文经核实在 974</td><td>test_runtime_discovery_and_start_failfast 断言 registry 端点串 + 真实发现响应</td></tr>
+    <tr><td>F45/F46 测试 minor</td><td>web_routes_hr_backup.cpp:580 / test_hr_runtime.cpp:153（实际 154）</td><td>补 hr_refresh 空 requested 409 分支、401/403 CORS 头断言</td><td>过</td><td>test_hr_runtime_backed_status_and_refresh / CORS 负例</td></tr>
+  </table>
+  <p><strong>收批 trailer：</strong><code>Review: 代码配置 · 3752 行 · blocker 0 · 修 43 · 入池 1 · 检 44/46 · 基 7d8209c31c1b · 派发 3 · 轮 2 · 复评后修 1523 行 · 落后 不可核实</code>（去向：复评后收批，未再修 blocker；F34/F40 两条入账时（修复前树）引文校验通过，修复后复验因引文被修复替换/行漂移超窗未过，修法本体见上表与代码）。</p>
 </section>
 
 <footer>

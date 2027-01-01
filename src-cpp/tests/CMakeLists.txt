@@ -73,6 +73,10 @@ auto_qb_add_test(test_hr_resolve unit/test_hr_resolve.cpp)
 target_link_libraries(test_hr_resolve PRIVATE auto_qb_hr)
 add_test(NAME hr_resolve COMMAND test_hr_resolve)
 
+auto_qb_add_test(test_hr_runtime unit/test_hr_runtime.cpp)
+target_link_libraries(test_hr_runtime PRIVATE auto_qb_hr)
+add_test(NAME hr_runtime COMMAND test_hr_runtime)
+
 auto_qb_add_test(test_tracker unit/test_tracker.cpp)
 add_test(NAME tracker COMMAND test_tracker)
 

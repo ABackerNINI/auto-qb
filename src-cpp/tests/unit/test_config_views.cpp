@@ -1,10 +1,55 @@
 #include "test_framework.hpp"
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 #include "auto_qb/config_runtime/config.hpp"
 
+void test_hr_channel_config_view() {
+    namespace fs = std::filesystem;
+    const fs::path dir = auto_qb::test::make_temp_dir("auto_qb_hr_channel_cfg");
+    const fs::path file = dir / "config.yml";
+    auto text = [&](const std::string& token, const std::string& ext_id) {
+        return "config:\n  schema_version: 8\n  main_tick: 2S\n  sync_interval: 2S\n  state_save_interval: 30S\n"
+               "  max_tasks_per_tick: 20\n  data_dir: " + (dir / "data").string() + "\n  state_file: " +
+               (dir / "state.json").string() + "\n  qbittorrent:\n    host: 127.0.0.1\n    port: 56590\n"
+               "    username: admin\n    password: secret_pw_123\n    api_key: secret_key_456\n"
+               "  trackers:\n    bt:\n      domains: [pt.btschool.club]\n      hr:\n        required_seeding_time: 3D\n"
+               "  hr_check:\n    enabled: true\n    min_interval: 90S\n    reuse_window: 7200S\n"
+               "    channel:\n      enabled: true\n      host: 127.0.0.1\n      port: 18788\n"
+               "      token: \"" + token + "\"\n      extension_id: \"" + ext_id + "\"\n"
+               "    sites:\n      btschool:\n        enabled: true\n";
+    };
+    {
+        std::ofstream out(file);
+        out << text("cfg-token-123", "abcdefghijklmnopabcdefghijklmnop");
+    }
+    const auto loaded = auto_qb::config_runtime::load_config_file(file.string());
+    CHECK(loaded.errors.empty());
+    CHECK(loaded.config != nullptr);
+    if (loaded.config) {
+        CHECK_EQ(loaded.config->hr_check.channel.token, std::string("cfg-token-123"));
+        CHECK_EQ(loaded.config->hr_check.channel.extension_id,
+                 std::string("abcdefghijklmnopabcdefghijklmnop"));
+    }
+    {
+        std::ofstream out(file);
+        out << text("cfg-token-456", "0123456789abcdef0123456789abcdef");
+    }
+    const auto reloaded = auto_qb::config_runtime::load_config_file(file.string());
+    CHECK(reloaded.errors.empty());
+    if (reloaded.config) {
+        CHECK_EQ(reloaded.config->hr_check.channel.token, std::string("cfg-token-456"));
+        CHECK_EQ(reloaded.config->hr_check.channel.extension_id,
+                 std::string("0123456789abcdef0123456789abcdef"));
+    }
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
 int main() {
+    test_hr_channel_config_view();
     using auto_qb::config_runtime::parse_notify_config;
     using auto_qb::config_runtime::parse_transfer_config;
     using auto_qb::config_runtime::parse_web_config;
