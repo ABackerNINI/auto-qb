@@ -54,6 +54,7 @@
 #include "auto_qb/write_actions/write_actions.hpp"
 #include "qb_ops_port.hpp"
 #include "recording_writes.hpp"
+#include "open_path_port.hpp"
 #include "web_routes.hpp"
 #include "web_tool_bridge.hpp"
 
@@ -2796,15 +2797,6 @@ private:
     qb_client::QbClient& qb_;
 };
 
-// S3: 真实 explorer/Shell spawn 属外部桌面会话, 本片只接能力接缝; 默认桩恒不支持,
-// 容器/无头/--once 构建同样落到 false 能力桩。真实 ProcessLaunchPort 留 S3b/S4。
-class StubOpenPathPort final : public OpenPathPort {
-public:
-    bool can_open_path() const override { return false; }
-    contracts::WebJson enqueue_open(const std::string&, bool) override { return contracts::WebJson::object(); }
-    void drain_open_results(
-        const std::function<void(const std::string& cmd_id, const contracts::WebJson&)>&) override {}
-};
 
 }  // namespace
 
@@ -3215,8 +3207,8 @@ int run_app(int argc, char** argv) {
         relocate::RelocateModule relocate(
             loaded.config, store, writes, &qb, nullptr, nullptr, nullptr, &grouping);
         relocate.set_state_slice(relocate_state);
-        // S3 open-path 能力桩: 恒 false(无桌面会话); 真实隔离进程接缝留 S3b/S4。
-        StubOpenPathPort open_path_port;
+        // open-path 真实执行端口: 平台探测能力; --once 无事件循环/桌面会话, 显式 false。
+        LocalOpenPathPort open_path_port(once ? std::optional<bool>(false) : std::nullopt);
         relocate.set_group_members_provider(
             [&store](const std::string& hash) {
                 return snapshot_group_members(*store.snapshot(), hash);
@@ -3680,6 +3672,14 @@ int run_app(int argc, char** argv) {
 
         runtime.hooks().command_line = [&]() {
             drain_web_commands(*web, command_processor);
+            // open_path 遗留终态排空: 逐条投影进命令注册表(对齐 Python open_path_results
+            // drain -> set_result), 注册表缺该 id 时 complete 直接落终态。
+            if (route_deps.open_path) {
+                route_deps.open_path->drain_open_results(
+                    [&](const std::string& id, const contracts::WebJson& result, const std::string& error) {
+                        if (web) web->commands().complete(id, result, error);
+                    });
+            }
             if (!tray) return;
             platform::TrayEventActions actions;
             actions.set_notifications_enabled =

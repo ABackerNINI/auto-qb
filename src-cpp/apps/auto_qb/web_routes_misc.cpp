@@ -21,6 +21,7 @@
 #include "auto_qb/grouping/module.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
+#include "auto_qb/webui/module.hpp"
 
 namespace auto_qb::app {
 namespace {
@@ -592,7 +593,16 @@ contracts::HttpResponse handle_open(const contracts::HttpRequest& q, const WebRo
     // 不投递命令; 能力 true 只入队(快照派生路径), 隔离线程执行, 回执走结果队列 drain。
     if (!d.open_path || !d.open_path->can_open_path())
         return route_error_response(501, kOpen501, "open_path_unsupported");
-    return route_json_response(200, d.open_path->enqueue_open(target, sel)); }
+    const auto receipt = d.open_path->enqueue_open(target, sel);
+    const std::string id = receipt.value("cmd_id", "");
+    // 终态投影进命令注册表: 用返回给前端的同一个 id complete, 使 /api/cmd/{id} 立即查得
+    // completed/failed, 不挂在 pending 等到轮询超时误报失败。
+    if (d.web && !id.empty()) {
+        const Json result = receipt.contains("result") ? receipt.at("result") : Json{{"ok", true}};
+        const std::string error = receipt.value("error", "");
+        d.web->commands().complete(id, result, error);
+    }
+    return route_json_response(200, Json{{"queued", true}, {"cmd_id", id}}); }
 std::string tracker_host(const std::string& u) {
     const auto p = u.find("://"); if (p == std::string::npos) return {};
     std::string h = trim(u.substr(p + 3)); const auto end = h.find_first_of("/?#"); if (end != std::string::npos) h = h.substr(0, end);
@@ -690,10 +700,24 @@ WebCommandProcessResult execute_misc_command(const contracts::WebCommand& c, con
         o.result = {{"cls", "ok"}, {"note", "已向 qB 下达关闭指令, 待收尾改写完成后请手动重启 qB"}}; return o; }
     if (type == "put_keys") return write_keys(p, d);
     if (type == "open_path") {
-        // 路径在路由层由快照派生; 命令层仅做能力兜底。真实隔离执行 + 终态回执 drain
-        // 随 S3b/S4 的 ProcessLaunchPort 落地, 本片不在处理器线程同步等 Shell。
+        // 路径在路由层由快照派生 + 白名单/存在性校验; 命令层只做能力兜底与参数形态校验。
         if (!d.open_path || !d.open_path->can_open_path()) { cmd_err(o, 501, "open_path_unsupported", kOpen501); return o; }
-        cmd_err(o, 501, "open_path_unsupported", kOpen501); return o;
+        if (!p.contains("path") || !p.at("path").is_string()) {
+            cmd_err(o, 400, "invalid_payload", "path 必须是字符串"); return o; }
+        const std::string target = trim(p.at("path").get<std::string>());
+        const bool select = p.contains("select") && p.at("select").is_boolean() && p.at("select").get<bool>();
+        const auto receipt = d.open_path->enqueue_open(target, select);
+        const Json result = receipt.contains("result") ? receipt.at("result") : Json::object();
+        // 失败如实回错误, 不伪造 ok(对齐 Python 失败回执 ok:false)。
+        if (!result.value("ok", false)) {
+            const std::string error = receipt.value("error", result.value("error", "打开目标文件夹失败"));
+            cmd_err(o, 502, "open_path_failed", error);
+            return o;
+        }
+        o.result = result;
+        o.result["queued"] = true;
+        o.result["cmd_id"] = receipt.value("cmd_id", "");
+        return o;
     }
     if (!p.contains("name") || !p.at("name").is_string() || !p.contains("path") || !p.at("path").is_string()) {
         cmd_err(o, 400, "invalid_payload", "name/path 必须是字符串"); return o; }

@@ -754,5 +754,10 @@ events:
   step: ''
   from: ''
   to: 'round2 B3b-2: relocate 执行链 dir_alias/file_links 建链(Win 真 junction)、幂等孤儿入账、失败零成本回滚、setLocation 失败清 alias_paths、alias_paths 落 ledger'
+- time: 2027-01-01 23:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'round2 B4: open-path 真实执行(LocalOpenPathPort Win ShellExecuteW/POSIX fork+execvp)、去恒 false Stub 与 501、终态投影 CommandQueue、失败不伪造成功'
 hold: ''
-checksum: abdf51371031d53b1c6d9106ce793a8a83517cc7bb2f6a855fd62f1a4b83a9bf
+checksum: 4810d174c2b6c77e68ca71dc805f851bdc5123415c2686b9dfb8350617542bce

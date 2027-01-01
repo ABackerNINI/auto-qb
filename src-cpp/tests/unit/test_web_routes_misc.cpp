@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/http_types.hpp"
@@ -20,6 +21,7 @@
 #include "auto_qb/qb_client/qb_client.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 #include "auto_qb/webui/module.hpp"
+#include "open_path_port.hpp"
 #include "web_routes.hpp"
 
 namespace {
@@ -90,23 +92,33 @@ struct Stub {
     ~Stub() { srv.stop(); if (th.joinable()) th.join(); }
 };
 
-// S3 open-path 接缝替身: 能力可拨; 记录入队项; 内存结果队列可被 drain。
+// open-path 接缝替身: 能力可拨; 记录入队项; 内存结果队列可被 drain。
 struct TestOpenPathPort final : public auto_qb::app::OpenPathPort {
     std::atomic<bool> capable{false};
     std::mutex mu;
     std::vector<std::pair<std::string, bool>> submitted;
-    std::vector<std::pair<std::string, Json>> results;
+    std::vector<std::tuple<std::string, Json, std::string>> results;
     bool can_open_path() const override { return capable.load(); }
     Json enqueue_open(const std::string& path, bool select) override {
         { std::lock_guard<std::mutex> lk(mu);
           submitted.emplace_back(path, select);
-          results.emplace_back("cmd-1", Json{{"ok", true}}); }
-        return Json{{"queued", true}, {"cmd_id", "cmd-1"}};
+          results.emplace_back("cmd-1", Json{{"ok", true}}, ""); }
+        return Json{{"queued", true}, {"cmd_id", "cmd-1"}, {"result", Json{{"ok", true}}}, {"error", ""}};
     }
-    void drain_open_results(const std::function<void(const std::string& id, const Json& res)>& sink) override {
+    void drain_open_results(const std::function<void(const std::string& id, const Json& res, const std::string& error)>& sink) override {
         std::lock_guard<std::mutex> lk(mu);
-        for (auto& [id, res] : results) sink(id, res);
+        for (auto& [id, res, err] : results) sink(id, res, err);
         results.clear();
+    }
+};
+
+// LocalOpenPathPort 替身打开器: 记录入参, 可拨成功/失败, 不在单测里真弹窗。
+struct FakeOpenOpener {
+    std::mutex mu;
+    std::vector<std::pair<std::string, bool>> calls;
+    auto_qb::app::OpenPathAttempt result{true, ""};
+    auto_qb::app::OpenPathAttempt operator()(const std::string& path, bool select) {
+        std::lock_guard<std::mutex> lk(mu); calls.emplace_back(path, select); return result;
     }
 };
 
@@ -531,10 +543,117 @@ void test_open_path_seam() {
       CHECK_EQ(port.submitted[0].first, (f.root / "file.txt").generic_string());
       CHECK_EQ(port.submitted[0].second, true); }
     // 延迟回执经结果队列 drain 交给 sink(单写者口径在 S3b/S4 主循环落地)。
-    Json drained; std::string drained_id;
-    port.drain_open_results([&](const std::string& id, const Json& res) { drained_id = id; drained = res; });
+    Json drained; std::string drained_id; std::string drained_err;
+    port.drain_open_results([&](const std::string& id, const Json& res, const std::string& err) {
+        drained_id = id; drained = res; drained_err = err; });
     CHECK_EQ(drained_id, std::string("cmd-1"));
     CHECK_EQ(drained.value("ok", false), true);
+    CHECK_EQ(drained_err, std::string());
+}
+
+void test_local_open_port() {
+    Fixture f;
+    FakeOpenOpener opener;
+    auto_qb::app::LocalOpenPathPort port(
+        std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
+    CHECK_EQ(port.can_open_path(), true);
+    // 已存在文件 + select: 替身记录参数, 成功回执 truth 携 opened/select。
+    const auto receipt = port.enqueue_open((f.root / "file.txt").string(), true);
+    CHECK_EQ(receipt.value("queued", false), true);
+    const std::string cmd_id = receipt.value("cmd_id", "");
+    CHECK(!cmd_id.empty());
+    { std::lock_guard<std::mutex> lk(opener.mu);
+      CHECK_EQ(opener.calls.size(), 1U);
+      CHECK_EQ(opener.calls[0].first, (f.root / "file.txt").string());
+      CHECK_EQ(opener.calls[0].second, true); }
+    Json drained; std::string drained_id; std::string drained_err;
+    port.drain_open_results([&](const std::string& id, const Json& res, const std::string& err) {
+        drained_id = id; drained = res; drained_err = err; });
+    CHECK_EQ(drained_id, cmd_id);
+    CHECK_EQ(drained.value("ok", false), true);
+    CHECK_EQ(drained_err, std::string());
+    CHECK_EQ(drained.at("truth").at("opened"), (f.root / "file.txt").string());
+    CHECK_EQ(drained.at("truth").at("select"), true);
+    // 不存在路径: 失败回执, 替身不被调用(路由层 404 之外的端口防御)。
+    const auto missing = port.enqueue_open((f.root / "nope.txt").string(), false);
+    Json d2; std::string id2, e2;
+    port.drain_open_results([&](const std::string& id, const Json& res, const std::string& err) { id2 = id; d2 = res; e2 = err; });
+    CHECK_EQ(missing.value("cmd_id", ""), id2);
+    CHECK_EQ(d2.value("ok", true), false);
+    CHECK(!d2.value("error", "").empty());
+    CHECK(!e2.empty());
+    { std::lock_guard<std::mutex> lk(opener.mu); CHECK_EQ(opener.calls.size(), 1U); }
+    // 打开器失败: 错误原样进回执。
+    opener.result = {false, "boom"};
+    const auto failed = port.enqueue_open(f.root.string(), false);
+    Json d3; std::string id3, e3;
+    port.drain_open_results([&](const std::string& id, const Json& res, const std::string& err) { id3 = id; d3 = res; e3 = err; });
+    CHECK_EQ(failed.value("cmd_id", ""), id3);
+    CHECK_EQ(d3.value("ok", true), false);
+    CHECK_EQ(d3.value("error", ""), std::string("boom"));
+    CHECK_EQ(e3, std::string("boom"));
+    // 显式能力 false(once/无头构建)。
+    auto_qb::app::LocalOpenPathPort off(std::optional<bool>(false));
+    CHECK_EQ(off.can_open_path(), false);
+}
+
+void test_open_path_command_channel() {
+    Fixture f;
+    FakeOpenOpener opener;
+    auto_qb::app::LocalOpenPathPort port(
+        std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
+    f.deps.open_path = &port;
+    // 能力 true: 命令层解析 {path, select} 后入队, 替身收到路径。
+    const auto out = auto_qb::app::execute_misc_command(
+        f.cmd("open_path", {{"path", f.root.string()}, {"select", false}}), f.deps);
+    CHECK_EQ(out.error_code.empty(), true);
+    CHECK_EQ(out.result.value("queued", false), true);
+    { std::lock_guard<std::mutex> lk(opener.mu);
+      CHECK_EQ(opener.calls.size(), 1U);
+      CHECK_EQ(opener.calls[0].second, false); }
+    // 缺 path: 400 invalid_payload。
+    const auto bad = auto_qb::app::execute_misc_command(f.cmd("open_path", Json{{"select", true}}), f.deps);
+    CHECK_EQ(bad.error_code, std::string("invalid_payload"));
+    // 打开器失败: 如实回 open_path_failed/502, 不伪造 ok。
+    opener.result = {false, "boom"};
+    const auto failed = auto_qb::app::execute_misc_command(
+        f.cmd("open_path", {{"path", f.root.string()}, {"select", false}}), f.deps);
+    CHECK_EQ(failed.http_status, 502);
+    CHECK_EQ(failed.error_code, std::string("open_path_failed"));
+    CHECK(!failed.error.empty());
+    // 无端口(能力 false): 即时 501, 不入队。
+    f.deps.open_path = nullptr;
+    const auto off = auto_qb::app::execute_misc_command(
+        f.cmd("open_path", {{"path", f.root.string()}}), f.deps);
+    CHECK_EQ(off.error_code, std::string("open_path_unsupported"));
+}
+// 端到端: 直连路由返回的 cmd_id 终态已投影进命令注册表, /api/cmd/{id} 对应的
+// result_for 立即查得 completed/failed, 不挂 pending 等轮询超时。
+void test_open_path_registry_projection() {
+    Fixture f;
+    FakeOpenOpener opener;
+    auto_qb::app::LocalOpenPathPort port(
+        std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
+    f.deps.open_path = &port; f.disp.set_deps(f.deps);
+    // 成功: 注册表内 completed, 携 truth.opened/select。
+    const auto on = f.send("POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kHash + "\"}");
+    CHECK_EQ(on.status, 200);
+    const std::string id = Json::parse(on.body).value("cmd_id", "");
+    CHECK(!id.empty());
+    const auto rec = f.web.commands().result_for(id);
+    CHECK_EQ(rec.status, std::string("completed"));
+    CHECK_EQ(rec.result.at("truth").at("opened"), (f.root / "file.txt").generic_string());
+    CHECK_EQ(rec.result.at("truth").at("select"), true);
+    // 失败: 注册表内 failed, error 透传, 不记成 completed。
+    opener.result = {false, "boom"};
+    const auto on2 = f.send("POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kHash + "\"}");
+    CHECK_EQ(on2.status, 200);
+    const std::string id2 = Json::parse(on2.body).value("cmd_id", "");
+    CHECK(!id2.empty());
+    const auto rec2 = f.web.commands().result_for(id2);
+    CHECK_EQ(rec2.status, std::string("failed"));
+    CHECK_EQ(rec2.result.value("error", ""), std::string("boom"));
+    CHECK_EQ(rec2.error, std::string("boom"));
 }
 }  // namespace
 
@@ -542,5 +661,8 @@ int main() {
     test_matrix(); test_expr_branches(); test_chain_symlinks();
     test_probe_verdicts(); test_sites_grouping(); test_gates_and_finalize(); test_r2_regressions();
     test_open_path_seam();
+    test_local_open_port();
+    test_open_path_command_channel();
+    test_open_path_registry_projection();
     return auto_qb::test::finish("web_routes_misc");
 }

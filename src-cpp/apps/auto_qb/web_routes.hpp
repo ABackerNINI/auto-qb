@@ -62,13 +62,13 @@ public:
     // Pure capability check: false in container / headless / --once builds.
     virtual bool can_open_path() const = 0;
     // Submit a snapshot-derived absolute path for isolated execution.  Must
-    // return immediately without blocking the request thread on the shell;
-    // returns a deferred receipt (cmd_id) for the result-queue drain.
+    // return immediately without blocking the request thread on the shell.
+    // 回执含 cmd_id; result 为终态报文, error 非空即失败(对齐 Python open_path 回执)。
     virtual contracts::WebJson enqueue_open(const std::string& path, bool select) = 0;
-    // Main-loop drain: pop completed receipts and hand each to sink.  A no-op
-    // for the in-memory test double / disabled stub.
+    // Main-loop drain: pop terminal receipts and hand each to sink.  sink 收到
+    // (cmd_id, result, error), error 非空 = failed.  Test double 可为空实现。
     virtual void drain_open_results(
-        const std::function<void(const std::string& cmd_id, const contracts::WebJson& result)>& sink) = 0;
+        const std::function<void(const std::string& cmd_id, const contracts::WebJson& result, const std::string& error)>& sink) = 0;
 };
 
 // S4b claim 执行接缝: 安装内第二启动器(claim.cmd/claim.sh)的定位 + 有界前台执行。
