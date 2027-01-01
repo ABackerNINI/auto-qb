@@ -19,6 +19,7 @@
 #include "app.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/http_types.hpp"
+#include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/web_http_port.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
 
@@ -30,9 +31,6 @@ class TorrentStore;
 }
 namespace auto_qb::sync_pipeline {
 class SyncPipeline;
-}
-namespace auto_qb::write_actions {
-class WriteActions;
 }
 namespace auto_qb::ops {
 class OpsModule;
@@ -125,7 +123,7 @@ struct WebRouteDeps {
     qb_client::QbClient* qb = nullptr;
     torrent_store::TorrentStore* store = nullptr;
     sync_pipeline::SyncPipeline* sync = nullptr;
-    write_actions::WriteActions* writes = nullptr;
+    contracts::WriteActionsPort* writes = nullptr;
     ops::OpsModule* ops = nullptr;
     grouping::GroupingModule* grouping = nullptr;
     webui::WebuiModule* web = nullptr;

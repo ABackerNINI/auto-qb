@@ -455,6 +455,10 @@ void test_validation_and_gates() {
     CHECK_EQ(f.bulk_dispatched - before, static_cast<int>(names.size()));
     f.stub.fail_writes = true;
     CHECK_EQ(f.post("/api/torrents/HA/trackers/add", R"({"urls":["u"]})").status, 502);
+    // 批量停/起经写动作端口: receipt.error 不外抛, 路由按 502 qb_command_failed 收口, 不误报成功。
+    const auto bp = f.post("/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause"})");
+    CHECK_EQ(bp.status, 502);
+    CHECK_EQ(Json::parse(bp.body).value("error_code", ""), std::string("qb_command_failed"));
     f.stub.fail_writes = false;
     f.deps.live_config->store(off);
     const auto grp_count = f.stub.count;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <ctime>
+#include <nlohmann/json.hpp>
 #include <thread>
 
 namespace auto_qb::ops {
@@ -14,6 +15,8 @@ constexpr int kSkipMaxAttempts = 5;
 constexpr double kSkipBackoff[] = {0.01, 0.02, 0.05, 0.05, 0.05};
 constexpr std::size_t kResultCacheLimit = 64;
 
+using Json = nlohmann::ordered_json;
+
 std::string lower_ascii(std::string value) {
     std::transform(value.begin(), value.end(), value.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -22,6 +25,12 @@ std::string lower_ascii(std::string value) {
 
 bool is_piece_checking(const std::string& state) {
     return state == "checkingDL" || state == "checkingUP";
+}
+
+// state_enum.is_checking 口径(含 qB 启动期 checkingResumeData 简历校验): 用于 recheck
+// 快照互斥闸; 跳检生效证据闩仍用 is_piece_checking(排除 resume data 伪证据)。
+bool is_state_checking(const std::string& state) {
+    return state == "checkingDL" || state == "checkingUP" || state == "checkingResumeData";
 }
 
 bool is_stopped_state(const std::string& state) {
@@ -285,7 +294,9 @@ SkipReaddOptions OpsModule::build_readd_options(const contracts::Torrent& torren
     options.seq_dl = torrent.seq_dl;
     options.ratio_limit = torrent.ratio_limit;
     options.seeding_time_limit = torrent.seeding_time_limit;
-    options.inactive_seeding_time_limit = torrent.max_inactive_seeding_time;
+    options.inactive_seeding_time_limit = torrent.inactive_seeding_time_limit;
+    options.share_limit_action = torrent.share_limit_action;
+    options.share_limits_mode = torrent.share_limits_mode;
     const std::string save = normalize_path(torrent.save_path);
     const std::string content = normalize_path(torrent.content_path);
     if (!content.empty()) {
@@ -303,6 +314,7 @@ void OpsModule::clear_backup(const std::string& hash) {
     if (it == state_.skip_check_backup.end()) return;
     const std::string path = it->second;
     state_.skip_check_backup.erase(it);
+    persist_state_();
     if (ops_ != nullptr && !path.empty()) {
         try {
             ops_->remove_backup(path);
@@ -390,6 +402,7 @@ void OpsModule::step_job(const std::string& hash, double now_seconds) {
             }
             job.backup = *backup;
             state_.skip_check_backup[hash] = *backup;
+            persist_state_();
             job.phase = SkipPhase::Deleting;
             job.attempts = 0;
             job.next_run = now_seconds;
@@ -505,6 +518,7 @@ void OpsModule::step_job(const std::string& hash, double now_seconds) {
             state_.skip_check_day[hash] = today();
             clear_backup(hash);
             job.backup.clear();
+            persist_state_();
             job.result = job.auto_start ? "skip-checking 跳检完成并自动开始" : "skip-checking 跳检完成";
             job.phase = SkipPhase::Done;
             job.settled = true;
@@ -583,13 +597,16 @@ SkipOutcome OpsModule::skip_check(const std::string& hash, const SkipCheckReques
     // Execution-only side effect: prune non-today skip_check_day records (read-only precheck
     // never reaches this path).
     const std::string today_value = today();
+    bool pruned = false;
     for (auto it = state_.skip_check_day.begin(); it != state_.skip_check_day.end();) {
         if (it->second != today_value) {
             it = state_.skip_check_day.erase(it);
+            pruned = true;
         } else {
             ++it;
         }
     }
+    if (pruned) persist_state_();
 
     SkipJob job;
     job.hash = hash;
@@ -681,13 +698,16 @@ SkipOutcome OpsModule::submit_skip(const std::string& hash, const SkipCheckReque
     auto blocked = blocked_outcome(verdicts, request.force, false);
     if (!blocked.ok) return blocked;
     const std::string today_value = today();
+    bool pruned = false;
     for (auto it = state_.skip_check_day.begin(); it != state_.skip_check_day.end();) {
         if (it->second != today_value) {
             it = state_.skip_check_day.erase(it);
+            pruned = true;
         } else {
             ++it;
         }
     }
+    if (pruned) persist_state_();
     SkipJob job;
     job.hash = hash;
     job.source = request.source;
@@ -747,6 +767,7 @@ int OpsModule::bump_recheck_fail(const std::string& hash) {
         rec.count = 0;
     }
     ++rec.count;
+    persist_state_();
     return rec.count;
 }
 
@@ -763,9 +784,13 @@ double OpsModule::recheck_cooldown_remaining(const std::string& hash, double win
 
 void OpsModule::record_recheck_cooldown(const std::string& hash, double now_seconds) {
     state_.recheck_cooldowns[hash] = now_seconds;
+    persist_state_();
 }
 
-void OpsModule::clear_recheck_cooldown(const std::string& hash) { state_.recheck_cooldowns.erase(hash); }
+void OpsModule::clear_recheck_cooldown(const std::string& hash) {
+    state_.recheck_cooldowns.erase(hash);
+    persist_state_();
+}
 
 RecheckPermission OpsModule::check_recheck_allowed(const std::string& source, const std::string& hash,
                                                    double cooldown_window, double now_seconds,
@@ -781,6 +806,92 @@ RecheckPermission OpsModule::check_recheck_allowed(const std::string& source, co
         return {false, "今日校验失败次数已达上限(" + std::to_string(max_daily_fails) + ")"};
     }
     return {true, ""};
+}
+
+RecheckRequest OpsModule::request_recheck(const std::string& source, const std::string& hash,
+                                          double cooldown_window, int max_daily_fails) {
+    if (hash.empty()) return {RecheckDecision::Blocked, "空 hash"};
+    if (active_rechecks_.count(hash)) {
+        return {RecheckDecision::SkippedInFlight, "校验已在途, 避免重复提交"};
+    }
+    const auto torrent = torrents_ ? torrents_->find(hash) : nullptr;
+    if (torrent && is_state_checking(torrent->state)) {
+        return {RecheckDecision::SkippedChecking, "校验中(checking), 跳过重复 recheck"};
+    }
+    const auto permit = check_recheck_allowed(source, hash, cooldown_window, now(), max_daily_fails);
+    if (!permit.allowed) return {RecheckDecision::Blocked, permit.reason};
+    active_rechecks_.insert(hash);
+    return {RecheckDecision::Allowed, ""};
+}
+
+void OpsModule::release_recheck(const std::string& hash) { active_rechecks_.erase(hash); }
+
+bool OpsModule::recheck_in_flight(const std::string& hash) const {
+    return active_rechecks_.count(hash) > 0;
+}
+
+void OpsModule::set_state_slice(OpsStateSlice& state_slice) {
+    state_slice_ = &state_slice;
+    state_ = state_slice.get();  // 重启恢复: 从 ledger/内存切片读回上次落盘状态。
+}
+
+void OpsModule::persist_state_() {
+    if (state_slice_) state_slice_->save(state_);
+}
+
+std::string serialize_ops_state(const OpsState& state) {
+    Json day = Json::object();
+    for (const auto& [hash, date] : state.skip_check_day) day[hash] = date;
+    Json backup = Json::object();
+    for (const auto& [hash, path] : state.skip_check_backup) backup[hash] = path;
+    Json fails = Json::object();
+    for (const auto& [hash, rec] : state.recheck_fails) {
+        fails[hash] = Json{{"date", rec.date}, {"count", rec.count}};
+    }
+    Json cooldowns = Json::object();
+    for (const auto& [hash, ts] : state.recheck_cooldowns) cooldowns[hash] = ts;
+    Json root{{"skip_check_day", std::move(day)}, {"skip_check_backup", std::move(backup)},
+              {"recheck_fails", std::move(fails)}, {"recheck_cooldowns", std::move(cooldowns)}};
+    return root.dump();
+}
+
+OpsState parse_ops_state(const std::string& json_text) {
+    OpsState state;
+    Json root = Json::object();
+    if (!json_text.empty()) {
+        try {
+            root = Json::parse(json_text);
+        } catch (const Json::exception&) {
+            return state;  // 损坏状态回退空态, 不阻断启动(对齐其它模块容错)。
+        }
+    }
+    if (root.contains("skip_check_day") && root.at("skip_check_day").is_object()) {
+        for (const auto& [hash, v] : root.at("skip_check_day").items()) {
+            if (v.is_string()) state.skip_check_day[hash] = v.get<std::string>();
+        }
+    }
+    if (root.contains("skip_check_backup") && root.at("skip_check_backup").is_object()) {
+        for (const auto& [hash, v] : root.at("skip_check_backup").items()) {
+            if (v.is_string()) state.skip_check_backup[hash] = v.get<std::string>();
+        }
+    }
+    if (root.contains("recheck_fails") && root.at("recheck_fails").is_object()) {
+        for (const auto& [hash, v] : root.at("recheck_fails").items()) {
+            if (!v.is_object()) continue;
+            RecheckFailRecord rec;
+            if (v.contains("date") && v.at("date").is_string())
+                rec.date = v.at("date").get<std::string>();
+            if (v.contains("count") && v.at("count").is_number())
+                rec.count = v.at("count").get<int>();
+            state.recheck_fails[hash] = std::move(rec);
+        }
+    }
+    if (root.contains("recheck_cooldowns") && root.at("recheck_cooldowns").is_object()) {
+        for (const auto& [hash, v] : root.at("recheck_cooldowns").items()) {
+            if (v.is_number()) state.recheck_cooldowns[hash] = v.get<double>();
+        }
+    }
+    return state;
 }
 
 }  // namespace auto_qb::ops

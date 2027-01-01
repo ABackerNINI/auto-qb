@@ -241,7 +241,7 @@ FieldType expected_type(std::string_view key) {
     static const std::set<std::string> strings = {
         "name", "hash", "infohash_v1", "infohash_v2", "save_path", "content_path",
         "root_path", "category", "comment", "created_by", "state", "tracker",
-        "download_path"};
+        "download_path", "share_limit_action", "share_limits_mode"};
     static const std::set<std::string> bools = {
         "auto_tmm", "seq_dl", "super_seeding", "force_start", "private",
         "has_metadata", "has_tracker_error", "has_tracker_warning",
@@ -280,7 +280,8 @@ contracts::Torrent parse_torrent(std::string id, od::object obj, bool build_pres
         "time_active", "seen_complete", "download_path", "creation_date", "f_l_piece_prio",
         "max_ratio", "max_seeding_time", "max_inactive_seeding_time", "reannounce",
         "reannounce_in", "has_other_announce_error", "popularity", "downloaded_session",
-        "uploaded_session"};
+        "uploaded_session", "inactive_seeding_time_limit", "share_limit_action",
+        "share_limits_mode"};
     // issue 1038 P1 新增字段：present_fields 按类型合法性记入；旧字段沿用
     // 「键存在即记入」的历史口径（错类型回落默认值但仍算 present）。
     static const std::set<std::string> kTypeGatedKeys = {
@@ -289,7 +290,7 @@ contracts::Torrent parse_torrent(std::string id, od::object obj, bool build_pres
         "f_l_piece_prio", "max_ratio", "max_seeding_time",
         "max_inactive_seeding_time", "reannounce", "reannounce_in",
         "has_other_announce_error", "popularity", "downloaded_session",
-        "uploaded_session"};
+        "uploaded_session", "inactive_seeding_time_limit"};
     for (const char* key : kPresentKeys) {
         od::value probe;
         if (!lookup_field(obj, key, probe) || !build_present_fields) continue;
@@ -359,6 +360,9 @@ contracts::Torrent parse_torrent(std::string id, od::object obj, bool build_pres
     torrent.max_ratio = obj_double(obj, "max_ratio", -1.0);
     torrent.max_seeding_time = obj_i64(obj, "max_seeding_time", -1);
     torrent.max_inactive_seeding_time = obj_i64(obj, "max_inactive_seeding_time", -1);
+    torrent.inactive_seeding_time_limit = obj_i64(obj, "inactive_seeding_time_limit", -2);
+    torrent.share_limit_action = obj_str(obj, "share_limit_action", "Default");
+    torrent.share_limits_mode = obj_str(obj, "share_limits_mode");
     torrent.reannounce = obj_i64(obj, "reannounce");
     torrent.reannounce_in = obj_i64(obj, "reannounce_in");
     torrent.has_other_announce_error = obj_bool(obj, "has_other_announce_error");

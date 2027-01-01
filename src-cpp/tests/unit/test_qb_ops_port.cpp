@@ -47,7 +47,8 @@ struct QbStub {
             {
                 std::lock_guard<std::mutex> lock(mu);
                 add_form.clear();
-                for (const auto& k : {"ratioLimit", "seedingTimeLimit", "inactiveSeedingTimeLimit"}) {
+                for (const auto& k : {"ratioLimit", "seedingTimeLimit", "inactiveSeedingTimeLimit",
+                                       "shareLimitAction", "shareLimitsMode"}) {
                     if (req.form.has_field(k)) add_form[k] = req.form.get_field(k);
                 }
             }
@@ -103,12 +104,16 @@ void test_ops_port_failure_mapping() {
     opts.ratio_limit = 1.5;
     opts.seeding_time_limit = 120;
     opts.inactive_seeding_time_limit = 60;
+    opts.share_limit_action = "Stop";
+    opts.share_limits_mode = "MatchAny";
     CHECK(port.add_torrent("h", "data", opts));
     const auto form = stub.form();
     CHECK(form.count("ratioLimit") == 1);
     CHECK(std::abs(std::stod(form.at("ratioLimit")) - 1.5) < 0.001);
     CHECK_EQ(form.at("seedingTimeLimit"), std::string("120"));
     CHECK_EQ(form.at("inactiveSeedingTimeLimit"), std::string("60"));
+    CHECK_EQ(form.at("shareLimitAction"), std::string("Stop"));
+    CHECK_EQ(form.at("shareLimitsMode"), std::string("MatchAny"));
 
     SkipReaddOptions def;
     CHECK(port.add_torrent("h", "data", def));
@@ -116,6 +121,8 @@ void test_ops_port_failure_mapping() {
     CHECK(def_form.count("ratioLimit") == 0);
     CHECK(def_form.count("seedingTimeLimit") == 0);
     CHECK(def_form.count("inactiveSeedingTimeLimit") == 0);
+    CHECK(def_form.count("shareLimitAction") == 0);
+    CHECK(def_form.count("shareLimitsMode") == 0);
 
     stub.add_fail = true;
     CHECK(!port.add_torrent("h", "data", def));

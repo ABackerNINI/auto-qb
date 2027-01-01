@@ -58,12 +58,12 @@ struct SkipReaddOptions {
     bool is_skip_checking = true;
     bool is_stopped = true;
     bool auto_start = false;
-    // 分享限制回传(对齐 Python ops_common.skip_readd_kwargs); -1/空 = 跟随全局, 适配器不发该字段。
+    // 分享限制回传(对齐 Python ops_common.skip_readd_kwargs); -2/空 = 跟随全局, 适配器不发该字段。
     double ratio_limit = -1.0;
     std::int64_t seeding_time_limit = -1;
-    std::int64_t inactive_seeding_time_limit = -1;
-    std::string share_limit_action;   // empty -> 省略; 边界: C++ Torrent 无源字段, 适配器留空不回传
-    std::string share_limits_mode;    // empty -> 省略; 边界: 同上, 源面缺失待投影层补字段
+    std::int64_t inactive_seeding_time_limit = -2;
+    std::string share_limit_action;   // empty -> 省略; 源面来自 Torrent.share_limit_action
+    std::string share_limits_mode;    // empty -> 省略; 源面来自 Torrent.share_limits_mode(Optional None)
 };
 
 struct SkipCheckRequest {
@@ -90,6 +90,8 @@ struct SkipOutcome {
 struct RecheckFailRecord {
     std::string date;
     int count = 0;
+
+    bool operator==(const RecheckFailRecord&) const = default;
 };
 
 // Schema5 keys owned by ops: skip_check_day / skip_check_backup / recheck_fails /
@@ -99,7 +101,39 @@ struct OpsState {
     std::map<std::string, std::string> skip_check_backup;  // hash -> backup file path
     std::map<std::string, RecheckFailRecord> recheck_fails;
     std::map<std::string, double> recheck_cooldowns;
+
+    bool operator==(const OpsState&) const = default;
 };
+
+// 状态切片(对齐 transfer/fuse 样板): get 读回, set 写回; ledger 后端可覆写 save 做原子落盘。
+class OpsStateSlice : public contracts::StateSlice<OpsState> {
+public:
+    OpsState get() const override = 0;
+    void set(const OpsState& value) override = 0;
+
+    virtual bool save(const OpsState& value, std::string* error = nullptr) {
+        set(value);
+        if (error) error->clear();
+        return true;
+    }
+};
+
+class MemoryOpsStateSlice final : public OpsStateSlice {
+public:
+    OpsState get() const override { return state_; }
+    void set(const OpsState& value) override { state_ = value; }
+    bool save(const OpsState& value, std::string* error = nullptr) override {
+        state_ = value;
+        if (error) error->clear();
+        return true;
+    }
+
+private:
+    OpsState state_;
+};
+
+std::string serialize_ops_state(const OpsState& state);
+OpsState parse_ops_state(const std::string& json_text);
 
 struct SkipJob {
     std::string hash;
@@ -122,6 +156,14 @@ struct SkipJob {
 
 struct RecheckPermission {
     bool allowed = true;
+    std::string reason;
+};
+
+// recheck 提交门禁判定结果: 在途去重 / 快照 checking 互斥 / 规则源冷却失败闸。
+enum class RecheckDecision { Allowed, SkippedInFlight, SkippedChecking, Blocked };
+
+struct RecheckRequest {
+    RecheckDecision decision = RecheckDecision::Allowed;
     std::string reason;
 };
 
@@ -180,8 +222,17 @@ public:
     RecheckPermission check_recheck_allowed(const std::string& source, const std::string& hash,
                                             double cooldown_window, double now, int max_daily_fails = 3) const;
 
+    // recheck 提交门禁(对齐 Python task_queue.active_check_hashes + 快照 checking + 规则源冷却/失败闸):
+    // Allowed 时把 hash 记入运行时在途集合, 调用方在 qB 调用落定后必须 release_recheck() 释放。
+    // web 源豁免冷却/失败上限; 在途与快照 checking 对所有源生效。
+    RecheckRequest request_recheck(const std::string& source, const std::string& hash,
+                                   double cooldown_window, int max_daily_fails = 3);
+    void release_recheck(const std::string& hash);
+    bool recheck_in_flight(const std::string& hash) const;
+
     [[nodiscard]] const OpsState& state() const { return state_; }
     void set_state(OpsState state) { state_ = std::move(state); }
+    void set_state_slice(OpsStateSlice& state_slice);
     [[nodiscard]] const std::map<std::string, SkipOutcome>& results() const { return results_; }
     [[nodiscard]] std::optional<SkipOutcome> result_for(const std::string& hash) const;
 
@@ -195,6 +246,7 @@ private:
     void clear_backup(const std::string& hash);
     SkipReaddOptions build_readd_options(const contracts::Torrent& torrent) const;
     SkipOutcome blocked_outcome(const std::vector<GateVerdict>& verdicts, bool force, bool dry_run) const;
+    void persist_state_();
 
     std::function<std::shared_ptr<const contracts::ConfigView>()> config_;
     contracts::TorrentReadModel* torrents_ = nullptr;
@@ -211,8 +263,10 @@ private:
     std::function<bool(const std::string&)> relocating_;
 
     OpsState state_;
+    OpsStateSlice* state_slice_ = nullptr;
     std::map<std::string, SkipJob> jobs_;
     std::map<std::string, SkipOutcome> results_;
+    std::set<std::string> active_rechecks_;
 };
 
 }  // namespace auto_qb::ops

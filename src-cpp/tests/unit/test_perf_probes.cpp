@@ -517,8 +517,9 @@ int probe_record_snapshot_size() {
         static_cast<double>(g_alloc_bytes.load(std::memory_order_relaxed)) / kSeeds;
     // Batch 1 tightened budget: measured 11 allocs / 1136 B per seed
     // (MSVC std::set head nodes add 2x64 B per Torrent construction/move).
+    // B2 新增分享限制源字段(i64 + 2 字符串对象)后实测 11 allocs / 1368 B 每种子。
     constexpr double kBudgetAllocs = 16.0;
-    constexpr double kBudgetBytes = 1360.0;
+    constexpr double kBudgetBytes = 1400.0;
     const bool ok = allocs_per_seed <= kBudgetAllocs && bytes_per_seed <= kBudgetBytes;
     std::cout << "probe=record_snapshot_size allocs_per_seed=" << allocs_per_seed
               << " bytes_per_seed=" << bytes_per_seed

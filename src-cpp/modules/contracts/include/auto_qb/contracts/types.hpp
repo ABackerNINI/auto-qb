@@ -86,6 +86,11 @@ struct Torrent {
     double popularity = 0.0;
     std::int64_t downloaded_session = 0;
     std::int64_t uploaded_session = 0;
+    // 分享限制回传源字段(对齐 Python TorrentRecord; -2 = 使用全局默认, -1 = 不限;
+    // share_limits_mode 空串 = Optional None, 重加时省略不发该键)。置于尾部, 不扰动既有结构顺序。
+    std::int64_t inactive_seeding_time_limit = -2;
+    std::string share_limit_action = "Default";
+    std::string share_limits_mode;
     // qB sync incremental payloads are partial objects. Non-empty means only these
     // JSON field keys were present and should be merged into an existing record.
     // Empty preserves the historical "complete record" convention used by fakes.

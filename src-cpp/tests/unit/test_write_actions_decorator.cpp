@@ -21,6 +21,7 @@ using auto_qb::contracts::WriteReceipt;
 class RecordingBase final : public WriteActionsPort {
 public:
     std::set<std::string> calls;
+    bool fail_pause_resume = false;
 
     WriteReceipt add_tags(const std::vector<TorrentId>& h, const std::vector<std::string>&,
                           bool) override {
@@ -41,10 +42,14 @@ public:
         calls.insert("set_category"); return {"ok", "set_category", ""};
     }
     WriteReceipt pause_torrents(const std::vector<TorrentId>&, bool) override {
-        calls.insert("pause_torrents"); return {"ok", "pause_torrents", ""};
+        calls.insert("pause_torrents");
+        return fail_pause_resume ? WriteReceipt{"error", "pause_torrents", "qb 500"}
+                                 : WriteReceipt{"ok", "pause_torrents", ""};
     }
     WriteReceipt resume_torrents(const std::vector<TorrentId>&, bool) override {
-        calls.insert("resume_torrents"); return {"ok", "resume_torrents", ""};
+        calls.insert("resume_torrents");
+        return fail_pause_resume ? WriteReceipt{"error", "resume_torrents", "qb 500"}
+                                 : WriteReceipt{"ok", "resume_torrents", ""};
     }
     WriteReceipt set_location(const std::vector<TorrentId>&, const std::string&,
                               bool) override {
@@ -140,9 +145,24 @@ void test_decorator_forwards_all_port_methods() {
     CHECK(!ttl.is_pending("h9"));
 }
 
+// 失败回执: base 返回 error 时装饰器不得登记 own-write, 避免失败写留下陈旧待回流条目。
+void test_decorator_skip_note_on_error() {
+    RecordingBase base;
+    base.fail_pause_resume = true;
+    auto_qb::app::OwnWritePending pending;
+    auto_qb::app::RecordingWrites decorator(base, pending);
+
+    const auto rp = decorator.pause_torrents({"h1"}, false);
+    const auto rr = decorator.resume_torrents({"h1"}, false);
+    CHECK_EQ(rp.status, std::string("error"));
+    CHECK_EQ(rr.status, std::string("error"));
+    CHECK(!pending.is_pending("h1"));
+}
+
 }  // namespace
 
 int main() {
     test_decorator_forwards_all_port_methods();
+    test_decorator_skip_note_on_error();
     return auto_qb::test::failures() == 0 ? 0 : 1;
 }

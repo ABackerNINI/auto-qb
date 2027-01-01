@@ -68,12 +68,14 @@ public:
         return base_.set_category(h, category, dry);
     }
     contracts::WriteReceipt pause_torrents(const std::vector<contracts::TorrentId>& h, bool dry) override {
-        pending_.note(h);
-        return base_.pause_torrents(h, dry);
+        auto receipt = base_.pause_torrents(h, dry);
+        if (receipt.ok()) pending_.note(h);  // 失败回执不留陈旧 own-write 待回流条目
+        return receipt;
     }
     contracts::WriteReceipt resume_torrents(const std::vector<contracts::TorrentId>& h, bool dry) override {
-        pending_.note(h);
-        return base_.resume_torrents(h, dry);
+        auto receipt = base_.resume_torrents(h, dry);
+        if (receipt.ok()) pending_.note(h);
+        return receipt;
     }
     contracts::WriteReceipt set_location(const std::vector<contracts::TorrentId>& h,
                                          const std::string& location, bool dry) override {

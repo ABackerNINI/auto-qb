@@ -337,6 +337,9 @@ bool same_record(const auto_qb::contracts::Torrent& a, const auto_qb::contracts:
            a.f_l_piece_prio == b.f_l_piece_prio && a.max_ratio == b.max_ratio &&
            a.max_seeding_time == b.max_seeding_time &&
            a.max_inactive_seeding_time == b.max_inactive_seeding_time &&
+           a.inactive_seeding_time_limit == b.inactive_seeding_time_limit &&
+           a.share_limit_action == b.share_limit_action &&
+           a.share_limits_mode == b.share_limits_mode &&
            a.reannounce == b.reannounce && a.reannounce_in == b.reannounce_in &&
            a.has_other_announce_error == b.has_other_announce_error &&
            a.popularity == b.popularity && a.downloaded_session == b.downloaded_session &&
@@ -407,6 +410,9 @@ auto_qb::contracts::Torrent make_sentinel_torrent() {
     t.max_ratio = 3.5;
     t.max_seeding_time = 205;
     t.max_inactive_seeding_time = 206;
+    t.inactive_seeding_time_limit = 211;
+    t.share_limit_action = "Stop";
+    t.share_limits_mode = "MatchAny";
     t.reannounce = 207;
     t.reannounce_in = 208;
     t.has_other_announce_error = true;
@@ -433,7 +439,8 @@ void test_torrent_clone_copies_every_field() {
                  has_tracker_warning, upload_speed, num_leechs, num_incomplete, last_activity, time_active,
                  seen_complete, download_path, creation_date, f_l_piece_prio, max_ratio, max_seeding_time,
                  max_inactive_seeding_time, reannounce, reannounce_in, has_other_announce_error, popularity,
-                 downloaded_session, uploaded_session, present_fields] = original;
+                 downloaded_session, uploaded_session, inactive_seeding_time_limit, share_limit_action,
+                 share_limits_mode, present_fields] = original;
     CHECK(id != fallback.id);
     CHECK(name != fallback.name);
     CHECK(hash_v1 != fallback.hash_v1);
@@ -500,6 +507,9 @@ void test_torrent_clone_copies_every_field() {
     CHECK(popularity != fallback.popularity);
     CHECK(downloaded_session != fallback.downloaded_session);
     CHECK(uploaded_session != fallback.uploaded_session);
+    CHECK(inactive_seeding_time_limit != fallback.inactive_seeding_time_limit);
+    CHECK(share_limit_action != fallback.share_limit_action);
+    CHECK(share_limits_mode != fallback.share_limits_mode);
     CHECK(present_fields != fallback.present_fields);
 
     Torrent copy = original.clone();

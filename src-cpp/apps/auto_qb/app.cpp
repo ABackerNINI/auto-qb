@@ -436,6 +436,46 @@ private:
     state_ledger::StateLedger& ledger_;
 };
 
+class LedgerOpsStateSlice final : public ops::OpsStateSlice {
+public:
+    explicit LedgerOpsStateSlice(state_ledger::StateLedger& ledger) : ledger_(ledger) {}
+
+    ops::OpsState get() const override {
+        const auto& data = ledger_.data();
+        if (!data.contains(kStateKey) || !data.at(kStateKey).is_object()) return {};
+        return ops::parse_ops_state(data.at(kStateKey).dump());
+    }
+
+    void set(const ops::OpsState& value) override {
+        ledger_.data()[kStateKey] =
+            nlohmann::ordered_json::parse(ops::serialize_ops_state(value));
+    }
+
+    bool save(const ops::OpsState& value, std::string* error) override {
+        const bool had_previous = ledger_.data().contains(kStateKey);
+        nlohmann::ordered_json previous;
+        if (had_previous) previous = ledger_.data().at(kStateKey);
+        try {
+            set(value);
+            ledger_.save();
+            if (error) error->clear();
+            return true;
+        } catch (const std::exception& e) {
+            if (had_previous) {
+                ledger_.data()[kStateKey] = std::move(previous);
+            } else {
+                ledger_.data().erase(kStateKey);
+            }
+            if (error) *error = e.what();
+            return false;
+        }
+    }
+
+private:
+    static constexpr const char* kStateKey = "ops_state";
+    state_ledger::StateLedger& ledger_;
+};
+
 class UnsupportedTransferTargetAdapter final : public transfer::TransferDownloaderPort {
 public:
     explicit UnsupportedTransferTargetAdapter(std::string type) : type_(std::move(type)) {}
@@ -3107,6 +3147,8 @@ int run_app(int argc, char** argv) {
         // OpsPort 适配器(定义见 qb_ops_port.hpp): 失败一律映射为 false/nullopt, 不外抛。
         QbOpsPort ops_port(qb, loaded.config->runtime->data_dir);
         ops::OpsModule ops(config_provider, store, ops_port);
+        LedgerOpsStateSlice ops_state(state);
+        ops.set_state_slice(ops_state);
         [[maybe_unused]] maintenance::MaintenanceModule maintenance(
             config_provider, qb, store, writes);
         grouping::GroupingModule grouping(
@@ -3485,7 +3527,7 @@ int run_app(int argc, char** argv) {
         route_deps.qb = &qb;
         route_deps.store = &store;
         route_deps.sync = &sync;
-        route_deps.writes = &writes;
+        route_deps.writes = &recording_writes;
         route_deps.ops = &ops;
         route_deps.grouping = &grouping;
         route_deps.web = web.get();

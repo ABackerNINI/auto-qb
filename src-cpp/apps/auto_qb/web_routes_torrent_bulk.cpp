@@ -478,12 +478,26 @@ WebCommandProcessResult run_bulk(const Json& p, const WebRouteDeps& d) {
             Json fail_reasons = Json::array();
             for (const auto& h : known) {
                 const auto rec = snap->find(h);
-                if (rec && (rec->state == "checkingDL" || rec->state == "checkingUP")) { ++skipped; continue; }
+                if (!rec) continue;  // 缺失已计入 missing
+                const auto permit = d.ops->request_recheck("web", h, 300.0);
+                switch (permit.decision) {
+                    case ops::RecheckDecision::SkippedInFlight:
+                    case ops::RecheckDecision::SkippedChecking:
+                        ++skipped;
+                        continue;
+                    case ops::RecheckDecision::Blocked:
+                        ++failed;
+                        fail_reasons.push_back(permit.reason);
+                        continue;
+                    case ops::RecheckDecision::Allowed:
+                        break;
+                }
                 try { d.qb->recheck({h}); ++ok; }
                 catch (const std::exception& e) {
                     ++failed;
                     fail_reasons.push_back(contracts::ErrorEventRing::sanitize(e.what()));
                 }
+                d.ops->release_recheck(h);
             }
             truth["fail_reasons"] = std::move(fail_reasons);
             truth["ok"] = ok; truth["skipped"] = skipped; truth["failed"] = failed;
@@ -547,16 +561,38 @@ WebCommandProcessResult run_bulk(const Json& p, const WebRouteDeps& d) {
         if (!gate.empty() && !(action == "location" && confirm)) { set_error(o, 400, "partial_group", gate); return o; }
     }
     if (!known.empty()) {
-        if (action == "pause") d.qb->pause_torrents(known);
-        else if (action == "resume") d.qb->resume_torrents(known);
-        else if (action == "delete") d.qb->delete_torrents(known, df);
-        else if (action == "add_tags") d.qb->add_tags(known, tags);
-        else if (action == "remove_tags") d.qb->remove_tags(known, tags);
-        else if (action == "set_category") d.qb->set_category(known, payload.value("category", std::string()));
-        else if (action == "limits") {
+        // 停/起是自有写待回流登记表关注的状态轴: 经写动作端口(生产根挂 RecordingWrites
+        // 装饰器)下发, 登记进 own-write 表; 其余写动作维持直连 qB, 快照由下一次真实同步校正。
+        if (action == "pause" || action == "resume") {
+            if (d.writes) {
+                const auto receipt = action == "pause"
+                    ? d.writes->pause_torrents(known, false)
+                    : d.writes->resume_torrents(known, false);
+                if (!receipt.ok()) {
+                    // WriteActions 内部把 qB 错误收成 receipt.error 不外抛: 此处按直连抛错路径
+                    // 同一语义回 502 qb_command_failed, 避免停/起失败仍误报成功。
+                    set_error(o, 502, "qb_command_failed",
+                              contracts::ErrorEventRing::sanitize(receipt.detail));
+                    return o;
+                }
+            } else {
+                if (action == "pause") d.qb->pause_torrents(known);
+                else d.qb->resume_torrents(known);
+            }
+        } else if (action == "delete") {
+            d.qb->delete_torrents(known, df);
+        } else if (action == "add_tags") {
+            d.qb->add_tags(known, tags);
+        } else if (action == "remove_tags") {
+            d.qb->remove_tags(known, tags);
+        } else if (action == "set_category") {
+            d.qb->set_category(known, payload.value("category", std::string()));
+        } else if (action == "limits") {
             if (up && *up >= 0) d.qb->set_upload_limit(known, *up);
             if (dl && *dl >= 0) d.qb->set_download_limit(known, *dl);
-        } else if (action == "location") d.qb->set_location(known, loc);
+        } else if (action == "location") {
+            d.qb->set_location(known, loc);
+        }
     }
     if (missing || missing_groups) {
         std::string msg;

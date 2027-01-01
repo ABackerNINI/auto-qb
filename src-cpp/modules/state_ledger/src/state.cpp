@@ -16,7 +16,8 @@ constexpr std::array<const char*, 5> kShards = {"rules", "relocate", "torrents",
 std::string shard_for_key(const std::string& key) {
     if (key == "exec_history" || key == "rule_traces") return "rules";
     if (key == "relocate") return "relocate";
-    if (key == "field_snapshots" || key == "recheck_fails" || key == "auto_categories" || key == "reannounce_ts") {
+    if (key == "field_snapshots" || key == "recheck_fails" || key == "auto_categories" || key == "reannounce_ts" ||
+        key == "ops_state") {
         return "torrents";
     }
     if (key == "speed_limit_curve") return "curve";

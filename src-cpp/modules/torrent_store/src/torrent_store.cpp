@@ -73,6 +73,12 @@ void merge_torrent(contracts::Torrent& target, const contracts::Torrent& patch) 
     if (has(patch, "max_seeding_time")) target.max_seeding_time = patch.max_seeding_time;
     if (has(patch, "max_inactive_seeding_time"))
         target.max_inactive_seeding_time = patch.max_inactive_seeding_time;
+    if (has(patch, "inactive_seeding_time_limit"))
+        target.inactive_seeding_time_limit = patch.inactive_seeding_time_limit;
+    if (has(patch, "share_limit_action"))
+        target.share_limit_action = patch.share_limit_action;
+    if (has(patch, "share_limits_mode"))
+        target.share_limits_mode = patch.share_limits_mode;
     if (has(patch, "reannounce")) target.reannounce = patch.reannounce;
     if (has(patch, "reannounce_in")) target.reannounce_in = patch.reannounce_in;
     if (has(patch, "has_other_announce_error"))

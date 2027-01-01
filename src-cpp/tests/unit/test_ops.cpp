@@ -116,7 +116,7 @@ void add_torrent(auto_qb::torrent_store::TorrentStore& store, const std::string&
     t.progress = progress;
     t.ratio_limit = ratio_limit;
     t.seeding_time_limit = seeding;
-    t.max_inactive_seeding_time = inactive;
+    t.inactive_seeding_time_limit = inactive;
     t.tags = std::move(tags);
     t.category = std::move(category);
     result.torrents[id] = t.clone();
@@ -517,6 +517,40 @@ int main() {
     CHECK(std::fabs(module.recheck_cooldown_remaining("C", 300.0, fake_now + 300.0)) < 1e-9);
     module.clear_recheck_cooldown("C");  // idempotent, never creates keys
     CHECK(!module.state().recheck_cooldowns.contains("C"));
+
+    // recheck 提交门禁: 在途去重 / 快照 checking 互斥 / 规则源失败上限闸(web 源豁免)。
+    add_torrent(store, "CHK2", "checkingDL", 0.0);
+    add_torrent(store, "NORM", "stoppedUP", 0.0);
+    const auto first_go = module.request_recheck("web", "NORM", 300.0);
+    CHECK(first_go.decision == RecheckDecision::Allowed);
+    CHECK(module.recheck_in_flight("NORM"));
+    const auto dup = module.request_recheck("web", "NORM", 300.0);
+    CHECK(dup.decision == RecheckDecision::SkippedInFlight);
+    module.release_recheck("NORM");
+    CHECK(!module.recheck_in_flight("NORM"));
+    CHECK(module.request_recheck("web", "NORM", 300.0).decision == RecheckDecision::Allowed);
+    module.release_recheck("NORM");
+    CHECK(module.request_recheck("web", "CHK2", 300.0).decision == RecheckDecision::SkippedChecking);
+    add_torrent(store, "RESUME", "checkingResumeData", 0.0);
+    CHECK(module.request_recheck("web", "RESUME", 300.0).decision == RecheckDecision::SkippedChecking);
+    module.bump_recheck_fail("BLOCK"); module.bump_recheck_fail("BLOCK"); module.bump_recheck_fail("BLOCK");
+    CHECK(module.request_recheck("rule", "BLOCK", 300.0).decision == RecheckDecision::Blocked);
+    CHECK(module.request_recheck("web", "BLOCK", 300.0).decision == RecheckDecision::Allowed);
+    module.release_recheck("BLOCK");
+
+    // OpsState 序列化/解析往返 + 切片重启恢复(对齐 transfer/fuse 持久化样板)。
+    OpsState seed;
+    seed.skip_check_day["H1"] = "2026-12-24";
+    seed.skip_check_backup["H1"] = "/data/b.torrent";
+    seed.recheck_fails["H2"] = {"2026-12-24", 2};
+    seed.recheck_cooldowns["H3"] = 1000.0;
+    CHECK(parse_ops_state(serialize_ops_state(seed)) == seed);
+    CHECK(parse_ops_state("{broken").skip_check_day.empty());  // 损坏 JSON 容错回退空态
+    MemoryOpsStateSlice mem;
+    mem.set(seed);
+    OpsModule restored([&] { return config; }, store, ops);
+    restored.set_state_slice(mem);  // 从切片读回上次落盘状态
+    CHECK(restored.state() == seed);
 
     fake_date = "2026-12-25";
     CHECK_EQ(module.recheck_fail_count("R"), 0);  // natural-day reset
