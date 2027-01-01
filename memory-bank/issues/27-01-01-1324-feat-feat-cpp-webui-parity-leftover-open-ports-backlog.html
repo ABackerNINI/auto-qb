@@ -87,7 +87,7 @@
 
 <div class="kicker">计划外问题（未修）· feat</div>
 <h1>C++ webui-parity leftovers 未挂端口/桥接缝与 S2b 待拍板边界总账</h1>
-<p class="lede">汇集 Phase A-D 未闭合边界(对应 ACCEPTANCE §3.1/§3.2): ① S2b relocate 待拍板: ledger 持久化、precheck-add 别名探测/volume_free、TransferPort/OpsPort 注入、alias/fastresume/foreign/finalize; ② open-path 命令通道与真实 Shell 隔离执行(生产仍恒 false StubOpenPathPort); ③ claim spawn 与 agent 订阅线程生产端口未挂(ClaimLauncherPort/TrafficAgentPort 空); ④ HR 自动标签无定时泵/StageBoard 订阅; ⑤ gtm 工具桥 env 覆盖生产可见性待收口、出站响应体无上限、指针数据根仅 Windows; ⑥ 502 路由级失败注入单测缺缝; ⑦ §3.2 数据缺口(file_map GroupKey 透传/site_provisional/relocate 标注字段与 foreign 账/server_state/实时上传速度/备用限速 alt/caliber 真实生产者)。</p>
+<p class="lede">汇集 Phase A–D 与 Round2（分支 <code>impl/cpp-webui-parity-leftovers-2</code> HEAD <code>6afd1d9c</code>）边界对照 <code>src-cpp/ACCEPTANCE.md</code> §3.1/§3.2。2027-01-01 复验：① S2b relocate 大部分闭合（ledger/别名探测/volume_free/端口注入/alias/fastresume/finalize/502 注入），残留 foreign 旧种探测；② open-path 真实执行闭合，残留 select 高亮与 POSIX 退出码；③ claim 生产端口闭合，agent 订阅线程仍在 Python；④ HR 定时泵闭合，StageBoard 订阅未做；⑤ gtm 桥 env 分支收口 + 1MiB 上限闭合，指针数据根仅 Windows；⑥ 502 路由级失败注入闭合；⑦ §3.2 server_state/速度/alt 已真实，残留 file_map GroupKey、site_provisional、GTM/caliber 生产者、foreign notified 账。总账仍 Open。</p>
 <div class="meta-row">
   <div class="item"><div class="k">编号</div><div class="v">27-01-01-1324-feat-feat-cpp-webui-parity-leftover-open-ports-backlog</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2027-01-01 13:24</div></div>
@@ -100,14 +100,51 @@
 <section id="s1">
   <h2><span class="no">§01</span>现象与发现场景</h2>
   <p>cpp-core-rewrite 专题 Phase A–D（基线 HEAD <code>0a2da165</code>，分支 <code>impl/cpp-webui-parity-leftovers</code>）把 C++ 后端已接通的读侧/写侧链路装配到位，但以下端口、桥接缝与数据缺口仍未挂生产或未闭合。本 issue 作总账，逐条对照 <code>src-cpp/ACCEPTANCE.md</code> §3.1/§3.2；不在本期一并修。</p>
-  <ul>
-    <li><strong>S2b relocate（待拍板）</strong>：relocate ledger 持久化；precheck-add 别名探测 / volume_free；TransferPort / OpsPort 注入；alias / fastresume / foreign / finalize 分支；502 路由级失败注入单测缺缝。</li>
-    <li><strong>open-path</strong>：命令通道仍 501，生产恒 false 的 <code>StubOpenPathPort</code>；真实 Shell 隔离执行未落地。</li>
-    <li><strong>claim / traffic agent</strong>：真实 claim spawn 与 agent 订阅线程仍在 Python；<code>ClaimLauncherPort</code> / <code>TrafficAgentPort</code> 生产根未赋值（接缝已落，端口空）。</li>
-    <li><strong>HR 自动标签</strong>：无定时泵 / StageBoard 订阅，仅单次门禁写链接通。</li>
-    <li><strong>gtm 工具桥</strong>：env 覆盖生产可见性待收口；出站响应体无上限；指针数据根仅 Windows。</li>
-    <li><strong>§3.2 数据缺口</strong>：<code>files[].file_map</code> 真实 GroupKey 透传；<code>site_provisional</code> 恒 false；relocate 标注字段不全、无 foreign notified 账；qB <code>server_state</code> / 实时上传速度；备用限速 <code>alt_on</code>/<code>alt_current</code>；caliber 真实生产者（gtm_anomaly 可选键形状已对齐）。</li>
-  </ul>
+  <table>
+    <tr><th>#</th><th>条目</th><th>状态</th><th>证据 / 残留边界</th></tr>
+    <tr>
+      <td>①</td>
+      <td><strong>S2b relocate</strong>：ledger 持久化；precheck-add 别名探测 / volume_free；TransferPort / OpsPort 注入；alias / fastresume / foreign / finalize；502 路由级失败注入。</td>
+      <td><span class="good">大部分 Done</span> / <span class="wr">残留 foreign</span></td>
+      <td>ledger 分片持久化 + 逐型守卫 parse + 切片回滚（B3a <code>959b3941</code>）；precheck-add 落点探测（作用域命中 / alias 链接识别含 Win junction 与 POSIX 硬链 / actual_path 镜像 / volume_free 真实卷空间，B3b-1 <code>4bcd98e9</code>）；TransferPort·OpsPort 无 producer 保 fs 回退；dir_alias/file_links 建链（Win 真 junction，幂等孤儿入账，失败零成本回滚，setLocation 失败清 alias_paths，B3b-2 <code>20beace5</code>）；bencode 编码器 + fastresume retarget 接 execute（B3c <code>6afd1d9c</code>）；finalize_pending 保守停滞判据（同 B3c）；move_failed 502 注入（B3a）。<br><strong>残留</strong>：relocate foreign 旧种（目标目录已有同名在播种子）探测未做；fastresume 相对形态键解析、混合/v2 infohash 兜底未做。</td>
+    </tr>
+    <tr>
+      <td>②</td>
+      <td><strong>open-path</strong>：命令通道与真实 Shell 隔离执行（原生产恒 false <code>StubOpenPathPort</code>、命令通道 501）。</td>
+      <td><span class="good">Done</span> / <span class="wr">两条小边界</span></td>
+      <td>LocalOpenPathPort 生产实现（Win <code>ShellExecuteW</code> / POSIX <code>xdg-open</code>·<code>open</code>），命令通道去 501，终态投影 <code>CommandQueue</code>，失败不伪造成功（B4 <code>f655e9e9</code>）。<br><strong>残留</strong>：Windows 文件管理器「在资源管理器中选中」高亮未复刻；POSIX 打开器退出码不入回执。</td>
+    </tr>
+    <tr>
+      <td>③</td>
+      <td><strong>claim / traffic agent</strong>：真实 claim spawn 与 agent 订阅线程生产端口（原 <code>ClaimLauncherPort</code> / <code>TrafficAgentPort</code> 接缝已落、端口空）。</td>
+      <td><span class="good">claim Done</span> / <span class="wr">agent 残留</span></td>
+      <td>LocalClaimLauncherPort（30s 重叠读等待 / 超时杀进程 / cwd / ~ / cmd 引号，B5 <code>cacc9342</code>）。LocalTrafficAgentPort 已挂，但 C++ 无 gtm 订阅线程，<code>alive</code> 诚实 false，冲突守卫回 409 <code>relaunch_conflict</code>（诚实降级，不伪造拉起）。<br><strong>残留</strong>：agent 订阅线程/生产者进程仍在 Python。</td>
+    </tr>
+    <tr>
+      <td>④</td>
+      <td><strong>HR 自动标签</strong>：定时泵 / StageBoard 订阅（原仅单次门禁写链接通）。</td>
+      <td><span class="good">定时泵 Done</span> / <span class="wr">StageBoard 残留</span></td>
+      <td>MaintenancePump 挂 task_line 节流 tick + id 游标分批 + 全局清理 delete_tags(n) 到期触发 + dry-run/门禁沿用 + <code>/api/hr/status</code> pump 段（B6 <code>06fc88b8</code>）。<br><strong>残留</strong>：StageBoard 订阅未接。</td>
+    </tr>
+    <tr>
+      <td>⑤</td>
+      <td><strong>gtm 工具桥</strong>：env 覆盖生产可见性收口；出站响应体上限；指针数据根。</td>
+      <td><span class="good">env/上限 Done</span> / <span class="wr">指针根残留</span></td>
+      <td>删除 <code>AUTO_QB_GTM_CPP_POINTER_DIR</code> env 覆盖生产分支；出站响应体 1 MiB 上限，超限回 502（B5 <code>cacc9342</code>）。<br><strong>残留</strong>：指针数据根仅 Windows。</td>
+    </tr>
+    <tr>
+      <td>⑥</td>
+      <td><strong>502 路由级失败注入</strong>：单测缺缝（原无注入缝）。</td>
+      <td><span class="good">Done</span></td>
+      <td>move_failed 路由 502 注入（B3a <code>959b3941</code>）；bulk 写动作经 <code>WriteActionsPort</code> 失败回 502（B2b <code>b2cdc055</code>）；bulk skip 部分失败 502 <code>skip_partial_failed</code>（同 B2b）。</td>
+    </tr>
+    <tr>
+      <td>⑦</td>
+      <td><strong>§3.2 数据缺口</strong>：<code>files[].file_map</code> GroupKey；<code>site_provisional</code>；relocate 标注字段与 foreign notified 账；qB <code>server_state</code> / 实时上传速度；备用限速 <code>alt_on</code>/<code>alt_current</code>；caliber/GTM 真实生产者。</td>
+      <td><span class="good">部分 Done</span> / <span class="wr">四项残留</span></td>
+      <td>server_state / 上下行速度 / alt_on / alt_current 已取 qB API 真实字段；relocate <code>alias_count</code> 真实（B7 <code>d7972bf3</code>，旧文档恒空为过期记录）。<br><strong>残留</strong>：<code>files[].file_map</code> 真实 GroupKey 未透传；<code>site_provisional</code> 代际标志恒 false；foreign notified 账未记；GTM/caliber 真实生产者未接（<code>gtm_anomaly</code> 可选键形状已对齐）。</td>
+    </tr>
+  </table>
 </section>
 
 <section id="s2">
@@ -120,6 +157,18 @@
 8e1877df S4 gtm 工具桥 + ClaimLauncherPort/TrafficAgentPort 接缝
 83626044 B7 maintenance HR 自动标签写链
 0a2da165 Phase D e2e cpp 39 passed / 0 failed
+
+# Round2 闭合 commit（分支 impl/cpp-webui-parity-leftovers-2 HEAD 6afd1d9c）
+eac4917f B2  Torrent 源字段 / writes 端口化+502 / request·release_recheck / OpsState 落 ledger
+b2cdc055 B2b bulk skip 聚合端到端 502 skip_partial_failed / bulk 写动作 WriteActionsPort 502
+959b3941 B3a relocate 接 ledger / Transfer·OpsPort fs 回退 / move_failed 502
+4bcd98e9 B3b-1 precheck-add 落点探测 / alias 识别 / actual_path / volume_free
+20beace5 B3b-2 建链 junction / 幂等孤儿 / 失败回滚 / alias_paths 落 ledger
+6afd1d9c B3c bencode 编码器 + fastresume retarget + finalize 保守停滞判据
+f655e9e9 B4  LocalOpenPathPort 真实执行 / CommandQueue 投影
+cacc9342 B5  ClaimLauncherPort / TrafficAgentPort / gtm 桥删 env 分支 + 1MiB 上限
+06fc88b8 B6  MaintenancePump 节流 tick + 游标分批 + delete_tags(n)
+d7972bf3 B7  server_state/速度/alt/alias_count 复核真实
 
 # ACCEPTANCE 边界条目见 src-cpp/ACCEPTANCE.md §3.1（未挂端口/501/502）、§3.2（数据缺口）</code></pre>
 </section>
@@ -159,11 +208,12 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2027-01-01 13:24 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2027-01-01 23:28 — 复验（Round2 分支 <code>impl/cpp-webui-parity-leftovers-2</code> HEAD <code>6afd1d9c</code>）：① relocate ledger/别名/volume_free/端口注入/alias/fastresume/finalize/502 注入、② open-path、③ claim 端口、④ HR 定时泵、⑤ gtm env 收口+1MiB 上限、⑥ 502 注入、⑦ server_state/速度/alt/alias_count 已闭合（证据 commit 见 §02）；仍复现：relocate foreign 旧种探测、open-path select 高亮/POSIX 退出码、agent 订阅线程在 Python、StageBoard 订阅、指针数据根仅 Windows、file_map GroupKey、site_provisional、foreign notified 账、GTM/caliber 生产者。总账保持 <strong>Open</strong>，残留边界见 §01 各行「残留」列。</li>
   </ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p class="hint">2027-01-01 23:28 已复验：闭合项见 §01 Done 标注，残留项见各行「残留」列；未修完，总账 Open。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p class="todo">TODO: 修完残留项时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
 </section>
 
 <footer>

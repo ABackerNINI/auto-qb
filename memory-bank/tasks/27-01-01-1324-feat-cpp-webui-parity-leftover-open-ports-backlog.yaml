@@ -10,6 +10,11 @@ steps:
   state: open
   evidence: ''
   updated: 2027-01-01 13:24
-events: []
+events:
+- time: 2027-01-01 23:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'round2 B1-B8 总账逐条更新: 范围内欠项(POSIX 面/relocate 持久化+建链+fastresume+finalize/open-path 真实执行/claim+traffic agent/gtm 桥硬化/HR 维护泵/bulk 回执+写装饰层)落地, 文档回写 ACCEPTANCE §3.1/§3.2/§4'
 hold: ''
-checksum: eb0f6e5840cdf06a0576e6247d105cc004e6ae1c5f7fe4003cacebd33fc74610
+checksum: e7fccd45217c9902aa7ec35eebd70611f91dd9b0ddf1f30b1853c3c02698d7b2

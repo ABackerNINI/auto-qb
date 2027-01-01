@@ -789,5 +789,10 @@ events:
   step: ''
   from: ''
   to: 'round2 B3c: hr bencode 编码器 + relocate fastresume 改写接 execute、finalize_pending 保守停滞判据(dry_run 闸/体积双采样节流/失败回滚)'
+- time: 2027-01-01 23:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'round2 B8: 文档回写(ACCEPTANCE §3.1 降级表收窄/§3.2/§4、计划 §06 slice5/6 + 变更记录、任务档案事件、总账 issue 逐条更新 Done/残留、docker 边界更正; Round2 B1-B8 全部提交)'
 hold: ''
-checksum: ad58cc277706f510042d7c93ab526f82d5ad38c8cb7ef1ce78d503e23456d263
+checksum: 5174b461e1077e7f548cd4df8a4c5c518c3261f61ad97e4a758721ad9acb581b
