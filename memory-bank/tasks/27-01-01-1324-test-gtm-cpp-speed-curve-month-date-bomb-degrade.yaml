@@ -3,13 +3,23 @@ topic: test-gtm-cpp-speed-curve-month-date-bomb-degrade
 plan: ''
 issues:
 - memory-bank/issues/27-01-01-1324-test-test-gtm-cpp-speed-curve-month-date-bomb-degrade.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2027-01-01 13:24
-events: []
+  state: done
+  evidence: 'tests/unit/test_gtm_cpp_integration_backend.py test_speed_curve_dayrow_caliber_and_fallback_warn_once: today/yest 固定为 2026-12-27/26, _freeze_date(scm) 冻结 speed_curve_mod 内部 date.today(:213); curves.aggregate_series today 为显式参数无需另冻。test.one 本文件 26 passed。'
+  updated: 2027-01-01 16:58
+events:
+- time: 2027-01-01 16:58
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2027-01-01 17:02
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '修复 issue 27-01-01-1324: test_speed_curve_dayrow_caliber_and_fallback_warn_once 的 today/yest 固定为 2026-12-27/26 并 _freeze_date(scm) 冻结 speed_curve_mod 内部 date.today, 消除月初 month 窗口覆盖退化; test.one 本文件 26 passed, 评审 r1 零发现收批'
 hold: ''
-checksum: dd97b29ebdbcdbb9300c0699b0834ea087992015918cfe38183fa1960a0c3bbf
+checksum: 6a2a54f148ff6a7b6dd15879da15dee67aa4990ab14fd815e991c9a338f3b478

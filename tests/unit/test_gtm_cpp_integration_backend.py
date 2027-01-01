@@ -711,8 +711,13 @@ def test_speed_curve_dayrow_caliber_and_fallback_warn_once(tmp_path, monkeypatch
     from helpers import capture_logs, make_manager
     from speed_curve_support import _fake_client
 
-    today = date.today()
-    yest = date.fromordinal(today.toordinal() - 1)
+    # 固定日期并冻结 speed_curve_mod 内部 date.today(): 月初当天跑测试时"昨天"落入上一
+    # 自然月, month 窗口把昨天排除, 2D/month 聚合口径退化(与产品口径无关的日期炸弹)。
+    # 冻结到月中固定日后 today/yesterday 恒在同一自然月, 断言期望值不变; 冻结日与
+    # 本文件其余冻结用例(_freeze_date 系列)一致取 2026-12-27/26。
+    today = date(2026, 12, 27)
+    yest = date(2026, 12, 26)
+    _freeze_date(scm, today, monkeypatch)
     up_pts = [CurvePoint(threshold_bytes=t, speed_bytes_per_s=s * 1024) for t, s in ((201, 5), (501, 10), (1001, 20))]
     down_pts = [CurvePoint(threshold_bytes=t, speed_bytes_per_s=s * 1024) for t, s in ((401, 6), (901, 12), (1601, 24))]
     cur = GlobalSpeedLimitCurve(

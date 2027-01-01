@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/27-01-01-1324-test-gtm-cpp-speed-curve-month-date-bomb-degrade.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="gtm_cpp_integration_backend speed_curve month 用例月初 date-bomb 覆盖退化">
 <meta name="issue-summary" content="2027-01-01 月初阻塞例外只冻结了 3 条 gtm_cpp_integration_backend 用例(冻结 date 到 2026-12-27/26,断言不变); 同源仍用 date.today()/date.fromordinal 的 speed_curve month 聚合用例在月初第 1 天昨天落入上月自然月时 month 窗口退化, 未注入固定时钟/显式 today; 需统一时钟注入或显式 today 参数, 消除月初覆盖退化。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">27-01-01-1324-test-test-gtm-cpp-speed-curve-month-date-bomb-degrade</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2027-01-01 13:24</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -120,7 +120,8 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2027-01-01 13:24 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2027-01-01 — 状态 Open → Done（kb.step）</li>
+</ul>
 </section>
 
 <footer>
