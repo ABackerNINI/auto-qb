@@ -713,5 +713,10 @@ events:
   step: ''
   from: ''
   to: 'webui-parity leftovers Phase D(含阻塞修复): e2e cpp 后端覆盖扩展(CPP_MATCH 纳入 traffic-fx-panel 26 例, cpp-backend 新增单行/整组暂停写链 2 条, 白名单单测同步, test:e2e:cpp 39 passed); 顺带按 scope-guard 阻塞例外修 3 条 gtm_cpp_integration_backend date-bomb 单测(今天 2027-01-01 月初月窗不含昨天, 冻结 date 到 2026-12-27, 断言不变)'
+- time: 2027-01-01 13:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'webui-parity leftovers Phase E 文档回写(不改 src/产品代码): ACCEPTANCE.md §3.1/§3.2/末段按 Phase A-D 真实状态回写(已装配闭合 vs 显式边界/待拍板), e2e 段记 39 passed/0 failed 与边界; 主计划 §06 slice5/6 与 R6 变更记录补各 commit 短哈希与边界; 入池 2 条 issue: gtm_cpp_integration_backend speed_curve month 月初 date-bomb 覆盖退化(test)、C++ webui-parity leftovers 未挂端口/桥接缝与 S2b 待拍板边界总账(feat); 既有 gate issue 26-12-30-1949 复核仍 Done; 未做 git 写操作'
 hold: ''
-checksum: df001d62c02916766c8bec12ea502902291af96e82c6567a17da698b6ae2e5ba
+checksum: b26e644c6ac2d5a8ae6c43ee9f72ef90f5eae9d710f8744223c53f052e0ad038

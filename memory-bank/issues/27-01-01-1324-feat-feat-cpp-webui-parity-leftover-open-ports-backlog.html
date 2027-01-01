@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ webui-parity leftovers 未挂端口/桥接缝与 S2b 待拍板边界总账 · feat · 计划外问题</title>
+<meta name="issue-slug" content="feat-cpp-webui-parity-leftover-open-ports-backlog">
+<meta name="issue-stamp" content="27-01-01-1324">
+<meta name="issue-type" content="feat">
+<meta name="doc-topic" content="cpp-webui-parity-gaps">
+<meta name="doc-refs" content="memory-bank/tasks/27-01-01-1324-feat-cpp-webui-parity-leftover-open-ports-backlog.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ webui-parity leftovers 未挂端口/桥接缝与 S2b 待拍板边界总账">
+<meta name="issue-summary" content="汇集 Phase A-D 未闭合边界(对应 ACCEPTANCE §3.1/§3.2): ① S2b relocate 待拍板: ledger 持久化、precheck-add 别名探测/volume_free、TransferPort/OpsPort 注入、alias/fastresume/foreign/finalize; ② open-path 命令通道与真实 Shell 隔离执行(生产仍恒 false StubOpenPathPort); ③ claim spawn 与 agent 订阅线程生产端口未挂(ClaimLauncherPort/TrafficAgentPort 空); ④ HR 自动标签无定时泵/StageBoard 订阅; ⑤ gtm 工具桥 env 覆盖生产可见性待收口、出站响应体无上限、指针数据根仅 Windows; ⑥ 502 路由级失败注入单测缺缝; ⑦ §3.2 数据缺口(file_map GroupKey 透传/site_provisional/relocate 标注字段与 foreign 账/server_state/实时上传速度/备用限速 alt/caliber 真实生产者)。">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· feat</div>
+<h1>C++ webui-parity leftovers 未挂端口/桥接缝与 S2b 待拍板边界总账</h1>
+<p class="lede">汇集 Phase A-D 未闭合边界(对应 ACCEPTANCE §3.1/§3.2): ① S2b relocate 待拍板: ledger 持久化、precheck-add 别名探测/volume_free、TransferPort/OpsPort 注入、alias/fastresume/foreign/finalize; ② open-path 命令通道与真实 Shell 隔离执行(生产仍恒 false StubOpenPathPort); ③ claim spawn 与 agent 订阅线程生产端口未挂(ClaimLauncherPort/TrafficAgentPort 空); ④ HR 自动标签无定时泵/StageBoard 订阅; ⑤ gtm 工具桥 env 覆盖生产可见性待收口、出站响应体无上限、指针数据根仅 Windows; ⑥ 502 路由级失败注入单测缺缝; ⑦ §3.2 数据缺口(file_map GroupKey 透传/site_provisional/relocate 标注字段与 foreign 账/server_state/实时上传速度/备用限速 alt/caliber 真实生产者)。</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">27-01-01-1324-feat-feat-cpp-webui-parity-leftover-open-ports-backlog</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2027-01-01 13:24</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">src-cpp</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>cpp-core-rewrite 专题 Phase A–D（基线 HEAD <code>0a2da165</code>，分支 <code>impl/cpp-webui-parity-leftovers</code>）把 C++ 后端已接通的读侧/写侧链路装配到位，但以下端口、桥接缝与数据缺口仍未挂生产或未闭合。本 issue 作总账，逐条对照 <code>src-cpp/ACCEPTANCE.md</code> §3.1/§3.2；不在本期一并修。</p>
+  <ul>
+    <li><strong>S2b relocate（待拍板）</strong>：relocate ledger 持久化；precheck-add 别名探测 / volume_free；TransferPort / OpsPort 注入；alias / fastresume / foreign / finalize 分支；502 路由级失败注入单测缺缝。</li>
+    <li><strong>open-path</strong>：命令通道仍 501，生产恒 false 的 <code>StubOpenPathPort</code>；真实 Shell 隔离执行未落地。</li>
+    <li><strong>claim / traffic agent</strong>：真实 claim spawn 与 agent 订阅线程仍在 Python；<code>ClaimLauncherPort</code> / <code>TrafficAgentPort</code> 生产根未赋值（接缝已落，端口空）。</li>
+    <li><strong>HR 自动标签</strong>：无定时泵 / StageBoard 订阅，仅单次门禁写链接通。</li>
+    <li><strong>gtm 工具桥</strong>：env 覆盖生产可见性待收口；出站响应体无上限；指针数据根仅 Windows。</li>
+    <li><strong>§3.2 数据缺口</strong>：<code>files[].file_map</code> 真实 GroupKey 透传；<code>site_provisional</code> 恒 false；relocate 标注字段不全、无 foreign notified 账；qB <code>server_state</code> / 实时上传速度；备用限速 <code>alt_on</code>/<code>alt_current</code>；caliber 真实生产者（gtm_anomaly 可选键形状已对齐）。</li>
+  </ul>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+  <p class="hint">取证 2027-01-01 13:24；对照 ACCEPTANCE §3.1/§3.2 与下列 commit 短哈希。</p>
+<pre><code># 相关 commit（本地未 push，分支 impl/cpp-webui-parity-leftovers）
+700a9d58 S1 真实 QbOpsPort + RecordingWrites + torrent_present
+92768425 S2 relocate 链装配（S2b 边界待拍板）
+55f9ca6d S3 OpenPathPort 接缝（生产恒 false 桩）
+8e1877df S4 gtm 工具桥 + ClaimLauncherPort/TrafficAgentPort 接缝
+83626044 B7 maintenance HR 自动标签写链
+0a2da165 Phase D e2e cpp 39 passed / 0 failed
+
+# ACCEPTANCE 边界条目见 src-cpp/ACCEPTANCE.md §3.1（未挂端口/501/502）、§3.2（数据缺口）</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>对应动作在 C++ 生产后端触发：打开本地路径、启动/绑定 traffic agent、claim 一键启动、relocate 别名/foreign/finalize 路径、HR 定时复检；相关视图取未透传字段时回落桩/空值。</td></tr>
+    <tr><td>影响范围</td><td>relocate、open-path、claim/agent、HR 标签、gtm 桥及上述读侧视图；不影响已接通的读侧投影与 S1/S2 基础写链。</td></tr>
+    <tr><td>严重度</td><td>中（接缝已落、调用面明确；生产行为回落桩/501/502 或空值，未误写）。</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号名 + grep 关键词；行号取证 2027-01-01 13:24。</p>
+  <ul>
+    <li><code>src-cpp/app.cpp</code> · <code>StubOpenPathPort</code> · <code>claim_launcher</code> / <code>traffic_agent</code> 生产根赋值点 · <code>route_deps.tool_call</code> 工具桥。</li>
+    <li><code>src-cpp/ACCEPTANCE.md</code> §3.1 表内 501/502 降级行、§3.2 数据缺口清单。</li>
+    <li>relocate 链：<code>RelocateModule</code> / <code>RelocatePrecheck</code> / 别名探测 / <code>volume_free</code>。</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">待查：本期聚焦接缝落地与已接通链路装配，生产端口挂接、持久化与跨端线程迁移按 S2b 及后续切片拍板后再做。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p class="hint">方向 + 候选方案 + 各自代价；没有想法就留「待定」，只写方案，不在本报告里实施。</p>
+  <p>按上表逐项拍板：先定 S2b relocate ledger 与端口注入方案，再挂 open-path 真实执行、claim/agent 生产端口与 HR 周期泵；数据缺口随对应生产者接通补透传。本件只记账，不在本期实施。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2027-01-01 13:24 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  27-01-01-1324-feat-feat-cpp-webui-parity-leftover-open-ports-backlog.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

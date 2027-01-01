@@ -1,0 +1,15 @@
+key: test-gtm-cpp-speed-curve-month-date-bomb-degrade
+topic: test-gtm-cpp-speed-curve-month-date-bomb-degrade
+plan: ''
+issues:
+- memory-bank/issues/27-01-01-1324-test-test-gtm-cpp-speed-curve-month-date-bomb-degrade.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-01 13:24
+events: []
+hold: ''
+checksum: dd97b29ebdbcdbb9300c0699b0834ea087992015918cfe38183fa1960a0c3bbf

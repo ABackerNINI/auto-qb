@@ -1,0 +1,15 @@
+key: feat-cpp-webui-parity-leftover-open-ports-backlog
+topic: feat-cpp-webui-parity-leftover-open-ports-backlog
+plan: ''
+issues:
+- memory-bank/issues/27-01-01-1324-feat-feat-cpp-webui-parity-leftover-open-ports-backlog.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-01 13:24
+events: []
+hold: ''
+checksum: eb0f6e5840cdf06a0576e6247d105cc004e6ae1c5f7fe4003cacebd33fc74610
