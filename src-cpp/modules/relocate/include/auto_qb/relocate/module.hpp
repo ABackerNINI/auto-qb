@@ -16,6 +16,8 @@
 
 namespace auto_qb::relocate {
 
+namespace fr { class FastresumeFsPort; }
+
 enum class PathKind { Missing, File, Directory, Unknown };
 
 struct DirEntry {
@@ -62,6 +64,12 @@ public:
     virtual bool move_tree(const std::string& source, const std::string& target, std::string& error) = 0;
     // Remove empty directories strictly below root; root itself is preserved.
     virtual bool remove_empty_dirs(const std::string& root) = 0;
+    // Recursive byte size of a directory tree; nullopt when the port cannot sample
+    // (legacy fakes / IO failure). finalize 停滞判定只在可采样时启用。
+    virtual std::optional<std::int64_t> dir_size(const std::string& path) const {
+        (void)path;
+        return std::nullopt;
+    }
 };
 
 // Local std::filesystem implementation. Suitable for same-host local/UNC paths.
@@ -77,6 +85,7 @@ public:
     bool remove_link(const std::string& link, std::string& error) override;
     bool move_tree(const std::string& source, const std::string& target, std::string& error) override;
     bool remove_empty_dirs(const std::string& root) override;
+    std::optional<std::int64_t> dir_size(const std::string& path) const override;
 };
 
 enum class RelocateForm { Direct, FileLinks, DirAlias, Reject };
@@ -162,6 +171,8 @@ struct RelocateJob {
     bool cleanup_done = false;
     bool regrouped = false;
     std::vector<std::string> alias_paths;
+    // fastresume 收尾回执摘要(written/already/not_found/error 计数或最近错误); 纯记账, 不影响搬移成败。
+    std::string fastresume;
     std::string last_error;
     double created_at = 0.0;
     double updated_at = 0.0;
@@ -307,6 +318,10 @@ public:
     void set_clock(std::function<double()> clock);
     void set_state_slice(RelocateStatePort& slice);
     void set_group_members_provider(GroupMembersProvider provider);
+    // dry-run 闸: 收尾泵不写终态/不删链接/不落账, 与其它模块 tick(dry_run) 同口径。
+    void set_dry_run(bool dry_run) { dry_run_ = dry_run; }
+    // 测试接缝: 注入 fastresume FS 端口; 空 = 生产 LocalFastresumeFs(std::filesystem)。
+    void set_fastresume_fs(fr::FastresumeFsPort* fs) { fr_fs_ = fs; }
     const RelocateState& state() const { return state_; }
     void apply_state(const RelocateState& state);
 
@@ -320,6 +335,9 @@ public:
     void clear_history();
     std::vector<RelocateHistoryEntry> history(std::size_t limit = 0) const;
     std::vector<RelocateJob> active_jobs() const;
+    // 主循环 task_line 每拍调用: 把卡在 Pending/Moving 超过 move_stall_timeout 的在途 job 推进到
+    // Failed 终态(停滞收尾), 落 state_ + history 切片; 未超时保持在途。返回本次终态推进数。
+    std::size_t finalize_pending();
     // 只读: 按成员 hash 查在途/终态 job(命中 hashes 列表), 供 Web 读模型投影; 不改写链。
     // 返回值按值拷贝快照(与 active_jobs()/history() 同约定), 不暴露内部 state_ 引用。
     std::optional<RelocateJob> job_for_hash(const std::string& hash) const;
@@ -351,6 +369,10 @@ private:
     bool cleanup_empty_dirs(const RelocatePlan& plan);
     std::size_t regroup_members(const std::vector<std::string>& hashes);
     bool active_job_conflict(const RelocatePlan& plan) const;
+    // 收尾链 setLocation 成功后按成员 v1/v2 改写 .fastresume; 失败只记 job 账, 不使搬移失败。
+    void retarget_fastresume(const RelocatePlan& plan, RelocateJob& job);
+    // dst 目录体积采样; 端口不可采样返回 nullopt。
+    std::optional<std::int64_t> sample_dst_size(const std::string& path) const;
     static std::string phase_name(RelocateJobPhase phase);
     static std::string verdict_name(RelocateVerdict verdict);
     void append_history(RelocateHistoryEntry entry);
@@ -367,7 +389,11 @@ private:
     RelocateStatePort* slice_ = nullptr;
     std::function<double()> clock_;
     GroupMembersProvider group_members_;
+    fr::FastresumeFsPort* fr_fs_ = nullptr;
+    bool dry_run_ = false;
 
+    // 停滞判定的两次体积采样记录(内存态, 不落盘): job_id -> (采样时刻, dst 字节数)。
+    std::map<std::string, std::pair<double, std::int64_t>> size_samples_;
     RelocateState state_;
 };
 

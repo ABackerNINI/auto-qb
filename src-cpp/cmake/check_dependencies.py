@@ -31,7 +31,7 @@ ALLOWED = {
     "grouping": {"contracts"},
     "rules": {"contracts", "task_scheduler"},
     "hr": {"contracts", "platform"},
-    "relocate": {"contracts", "platform"},
+    "relocate": {"contracts", "platform", "hr"},
     "traffic_monitor": {"contracts", "platform"},
     "speed_policy": {"contracts"},
     "fuse": {"contracts"},

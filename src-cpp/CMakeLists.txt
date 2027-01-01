@@ -123,6 +123,7 @@ foreach(mod IN ITEMS tracker maintenance ops grouping relocate traffic_monitor s
     target_link_libraries(auto_qb_${mod} PUBLIC auto_qb_contracts)
 endforeach()
 target_sources(auto_qb_maintenance PRIVATE modules/maintenance/src/pump.cpp)
+target_sources(auto_qb_relocate PRIVATE modules/relocate/src/fastresume.cpp)
 target_sources(auto_qb_webui PRIVATE
     modules/webui/src/state_protocol.cpp
     # /api/state direct writer: the only translation unit that includes the
@@ -144,7 +145,7 @@ auto_qb_module(hr
     modules/hr/src/resolve.cpp
     modules/hr/src/module.cpp)
 target_link_libraries(auto_qb_hr PUBLIC auto_qb_contracts auto_qb_platform)
-target_link_libraries(auto_qb_relocate PUBLIC auto_qb_platform)
+target_link_libraries(auto_qb_relocate PUBLIC auto_qb_platform auto_qb_hr)
 target_link_libraries(auto_qb_traffic_monitor PUBLIC auto_qb_platform)
 target_sources(auto_qb_traffic_monitor PRIVATE modules/traffic_monitor/src/traffic_core.cpp)
 target_link_libraries(auto_qb_transfer PUBLIC auto_qb_platform)

@@ -3213,6 +3213,7 @@ int run_app(int argc, char** argv) {
         relocate::RelocateModule relocate(
             loaded.config, store, writes, &qb, nullptr, nullptr, nullptr, &grouping);
         relocate.set_state_slice(relocate_state);
+        relocate.set_dry_run(dry_run);
         // open-path 真实执行端口: 平台探测能力; --once 无事件循环/桌面会话, 显式 false。
         LocalOpenPathPort open_path_port(once ? std::optional<bool>(false) : std::nullopt);
         // claim 启动器: resolve tool_exe 同目录/tool_dir 下的平台启动器, 30s 有界前台执行。
@@ -3561,7 +3562,7 @@ int run_app(int argc, char** argv) {
         // options_.extension_handler is read unlocked by HTTP workers, so
         // publishing it after start() would race and leave a 501 window.
         runtime::Runtime runtime(loaded.config, sync, state);
-        runtime.hooks().task_line = [&speed_policy, &rule_engine, &ops, &maintenance_pump, dry_run]() {
+        runtime.hooks().task_line = [&speed_policy, &rule_engine, &ops, &maintenance_pump, &relocate, dry_run]() {
             speed_policy.run(0.0, dry_run);
             // interval 规则任务在 main_tick 任务线按预算驱动（对齐 Python task_line -> run_due）。
             rule_engine.run_interval_tasks(dry_run);
@@ -3571,6 +3572,8 @@ int run_app(int argc, char** argv) {
             // 主循环按预算调度, 不在命令/请求线程内阻塞等待整段相位完成。
             ops.advance_due(50.0, 20);
             ops.prune_bulks();
+            // relocate 停滞收尾: 主循环每拍推进超窗在途 job 到终态(缝合同 Python daemon watcher)。
+            relocate.finalize_pending();
         };
 
         WebCommandProcessor command_processor(

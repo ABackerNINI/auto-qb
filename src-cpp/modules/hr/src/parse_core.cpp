@@ -395,6 +395,44 @@ std::size_t bdecode_skip(const std::string& data, std::size_t pos, int depth) {
     return p;
 }
 
+namespace {
+
+void encode_value(const BValue& value, std::string& out) {
+    if (value.is_bytes()) {
+        out += std::to_string(value.as_bytes().size());
+        out.push_back(':');
+        out += value.as_bytes();
+    } else if (value.is_int()) {
+        out.push_back('i');
+        out += std::to_string(value.as_int());
+        out.push_back('e');
+    } else if (value.is_list()) {
+        out.push_back('l');
+        for (const auto& element : value.as_list()) encode_value(element, out);
+        out.push_back('e');
+    } else if (value.is_dict()) {
+        out.push_back('d');
+        // std::map 按键字节序升序, 与解码域对称; 键恒为 bytes(解码字典键)。
+        for (const auto& [key, element] : value.as_dict()) {
+            out += std::to_string(key.size());
+            out.push_back(':');
+            out += key;
+            encode_value(element, out);
+        }
+        out.push_back('e');
+    } else {
+        throw BencodeError("bencode 不支持的类型");
+    }
+}
+
+}  // namespace
+
+std::string bencode(const BValue& value) {
+    std::string out;
+    encode_value(value, out);
+    return out;
+}
+
 std::pair<std::size_t, std::size_t> info_span(const std::string& data) {
     if (data.empty() || data[0] != 'd') throw BencodeError("顶层不是字典");
     std::size_t pos = 1;

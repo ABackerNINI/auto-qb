@@ -1,4 +1,5 @@
 #include "auto_qb/relocate/module.hpp"
+#include "auto_qb/relocate/fastresume.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -443,6 +444,34 @@ bool LocalRelocateFs::remove_empty_dirs(const std::string& root) {
     return ok;
 }
 
+std::optional<std::int64_t> LocalRelocateFs::dir_size(const std::string& path) const {
+    if (path.empty()) return std::nullopt;
+    std::error_code ec;
+    const std::filesystem::path root_path(path);
+    const auto root_st = std::filesystem::symlink_status(root_path, ec);
+    if (ec) return std::nullopt;
+    if (root_st.type() == std::filesystem::file_type::not_found) return std::int64_t{0};
+    // 根路径本身是 symlink/junction => 不跟随, 返回 nullopt(避免别名重复计盘/跨根误判)。
+    if (std::filesystem::is_symlink(root_st)) return std::nullopt;
+    std::int64_t total = 0;
+    for (std::filesystem::recursive_directory_iterator it(
+             root_path, std::filesystem::directory_options::skip_permission_denied, ec),
+         end;
+         !ec && it != end; it.increment(ec)) {
+        std::error_code st_ec;
+        const auto st = it->symlink_status(st_ec);
+        if (st_ec) continue;
+        if (std::filesystem::is_symlink(st)) continue;  // 不跟随别名/链接, 避免重复计盘。
+        if (std::filesystem::is_regular_file(st)) {
+            std::error_code size_ec;
+            const auto sz = it->file_size(size_ec);
+            if (!size_ec) total += static_cast<std::int64_t>(sz);
+        }
+    }
+    if (ec) return std::nullopt;
+    return total;
+}
+
 #ifdef _WIN32
 namespace {
 
@@ -671,7 +700,10 @@ void RelocateModule::set_group_members_provider(GroupMembersProvider provider) {
     group_members_ = std::move(provider);
 }
 
-void RelocateModule::apply_state(const RelocateState& state) { state_ = state; }
+void RelocateModule::apply_state(const RelocateState& state) {
+    state_ = state;
+    size_samples_.clear();  // 内存态采样基线不落盘, 重启后首拍重建。
+}
 
 void RelocateModule::commit_state() {
     if (slice_) slice_->save(state_);
@@ -690,6 +722,60 @@ std::vector<DirEntry> RelocateModule::list_dir(const std::string& path) const {
 std::optional<std::int64_t> RelocateModule::free_space_of(const std::string& path) const {
     if (!fs_) return std::nullopt;
     return fs_->free_space(path);
+}
+
+std::optional<std::int64_t> RelocateModule::sample_dst_size(const std::string& path) const {
+    if (!fs_ || path.empty()) return std::nullopt;
+    return fs_->dir_size(path);
+}
+
+namespace {
+
+bool state_moving(const std::string& state) {
+    return state.rfind("moving", 0) == 0 || state == "allocating";
+}
+
+}  // namespace
+
+void RelocateModule::retarget_fastresume(const RelocatePlan& plan, RelocateJob& job) {
+    const std::string backup = trim_copy(config().bt_backup);
+    if (backup.empty()) {
+        job.fastresume = "disabled";
+        return;
+    }
+    const std::string old_root = plan.content_source.empty() ? plan.source : plan.content_source;
+    const std::string new_root = plan.content_target.empty() ? plan.target : plan.content_target;
+    if (old_root.empty() || new_root.empty()) {
+        job.fastresume = "skipped: 旧根/新根缺失";
+        return;
+    }
+
+    fr::LocalFastresumeFs local_fs;
+    fr::FastresumeFsPort& fs_port = fr_fs_ ? *fr_fs_ : local_fs;
+    std::size_t written = 0, unchanged = 0, not_found = 0, error = 0;
+    std::string last_error;
+    for (const auto& h : plan.hashes) {
+        std::string v1, v2;
+        const auto rep = torrents_ ? torrents_->find(h) : nullptr;
+        if (rep) {
+            v1 = rep->hash_v1;
+            v2 = rep->hash_v2;
+        }
+        // 身份兜底: 读模型只带 id 时用 id 尝试(白名单在 fr::retarget 内过滤, 非法 hash 直拒)。
+        if (v1.empty() && v2.empty()) v1 = h;
+        const auto report = fr::retarget(backup, v1, v2, old_root, new_root, fs_port);
+        if (report.status == "written") ++written;
+        else if (report.status == "unchanged") ++unchanged;
+        else if (report.status == "not_found") ++not_found;
+        else {
+            ++error;
+            last_error = report.error;
+        }
+    }
+    std::string summary = "written=" + std::to_string(written) + " unchanged=" + std::to_string(unchanged) +
+                          " not_found=" + std::to_string(not_found) + " error=" + std::to_string(error);
+    if (error > 0 && !last_error.empty()) summary += " last=" + last_error;
+    job.fastresume = summary;
 }
 
 // ---------------------------------------------------------------- precheck / plan
@@ -1554,6 +1640,11 @@ RelocateOutcome RelocateModule::execute(const RelocateRequest& request) {
     }
     job.save_path_updated = true;
 
+    // fastresume 收尾: setLocation 成功后按成员双 hash 改写 BT_backup 下的 .fastresume。
+    // 对齐 Python 口径(改写在 qB 下线窗口/收尾; C++ 无离线窗口 daemon, 此处收尾链同步记账,
+    // 失败只记 job 账, 不使搬移失败)。
+    retarget_fastresume(plan, job);
+
     const bool cleanup_ok = cleanup_empty_dirs(plan);
     job.cleanup_done = cleanup_ok;
     const std::size_t regrouped = regroup_members(plan.hashes);
@@ -1706,6 +1797,80 @@ std::vector<RelocateJob> RelocateModule::active_jobs() const {
         }
     }
     return out;
+}
+
+std::size_t RelocateModule::finalize_pending() {
+    if (!config().enabled || dry_run_) return 0;
+    const double deadline = std::max(0.0, config().move_stall_timeout);
+    // 采样节流: 非 moving 成员 5s 一拍; moving 成员放宽 30s(在途下载不频繁重扫目录)。
+    constexpr double kSampleIntervalSec = 5.0;
+    constexpr double kSampleIntervalMovingSec = 30.0;
+    const double t = now();
+    std::size_t advanced = 0;
+    for (auto& [id, job] : state_.jobs) {
+        if (job.phase != RelocateJobPhase::Pending && job.phase != RelocateJobPhase::Moving) continue;
+
+        // 判据对齐 Python: dst 体积不增 且 qB 非 moving 连续 move_stall_timeout 才判失败; 任一条件不满足保守留活。
+        // 1) moving 豁免: 任一成员仍在 moving/allocating => 在途, 清停滞基线继续等。
+        bool any_moving = false;
+        for (const auto& h : job.hashes) {
+            const auto rep = torrents_ ? torrents_->find(h) : nullptr;
+            if (rep && state_moving(rep->state)) { any_moving = true; break; }
+        }
+        if (any_moving) {
+            size_samples_.erase(id);
+            continue;
+        }
+
+        // 2) dst 体积采样: 端口不可采样(legacy fake / IO 失败) => 不杀, 保守留活。
+        const auto sample = sample_dst_size(job.target);
+        if (!sample) continue;
+
+        const auto prev = size_samples_.find(id);
+        const double interval = any_moving ? kSampleIntervalMovingSec : kSampleIntervalSec;
+        if (prev != size_samples_.end() && t - prev->second.first < interval) {
+            continue;  // 节流: 距上次采样不足间隔, 本拍跳过重扫, 不动基线。
+        }
+        if (prev == size_samples_.end()) {
+            size_samples_[id] = {t, *sample};  // 首拍以当前时刻建基线, 不判终态。
+            continue;
+        }
+        if (*sample > prev->second.second) {
+            prev->second = {t, *sample};  // 体积增长 => 在途, 基线重置。
+            continue;
+        }
+        // 3) 体积不增 + 非 moving, 累计停滞超窗才 Failed。
+        if (t - prev->second.first <= deadline) continue;
+
+        size_samples_.erase(id);
+        // 对齐其它失败路径: 回滚已建别名链接, 清别名账与回滚标记(本路径未执行数据回滚)。
+        std::string rb_err;
+        rollback_links(job.alias_paths, rb_err);
+        job.alias_paths.clear();
+        job.rolled_back = false;
+        job.phase = RelocateJobPhase::Failed;
+        job.last_error = "迁移停滞超过收尾窗口(dst 体积无增长且 qB 非 moving), 自动收尾为失败";
+        if (!rb_err.empty()) job.last_error += "; 回滚删链: " + rb_err;
+        job.updated_at = t;
+        RelocateHistoryEntry hist;
+        hist.job_id = job.job_id;
+        hist.hashes = job.hashes;
+        hist.source = job.source;
+        hist.target = job.target;
+        hist.form = job.form;
+        hist.attempt = job.attempts;
+        hist.status = "failed";
+        hist.rolled_back = job.rolled_back;
+        hist.save_path_updated = job.save_path_updated;
+        hist.cleanup_done = job.cleanup_done;
+        hist.error = job.last_error;
+        hist.created_at = job.created_at;
+        hist.finished_at = t;
+        append_history(std::move(hist));
+        ++advanced;
+    }
+    if (advanced > 0) commit_state();
+    return advanced;
 }
 
 std::optional<RelocateJob> RelocateModule::job_for_hash(const std::string& hash) const {
@@ -1877,6 +2042,7 @@ std::string serialize_relocate_state(const RelocateState& state) {
         item["cleanup_done"] = job.cleanup_done;
         item["regrouped"] = job.regrouped;
         item["alias_paths"] = str_array(job.alias_paths);
+        item["fastresume"] = job.fastresume;
         item["last_error"] = job.last_error;
         item["created_at"] = job.created_at;
         item["updated_at"] = job.updated_at;
@@ -1942,6 +2108,7 @@ RelocateState parse_relocate_state(const std::string& json_text) {
             job.cleanup_done = bool_field(v, "cleanup_done");
             job.regrouped = bool_field(v, "regrouped");
             if (v.contains("alias_paths")) job.alias_paths = str_array(v.at("alias_paths"));
+            job.fastresume = str_field(v, "fastresume");
             job.last_error = str_field(v, "last_error");
             job.created_at = num_field(v, "created_at");
             job.updated_at = num_field(v, "updated_at");

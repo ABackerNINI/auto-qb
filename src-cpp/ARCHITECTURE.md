@@ -42,7 +42,7 @@ C++ 后端采用**领域所有权 + 显式窄端口 + 静态组合根**：每个
 | `grouping` | 辅种分组、缺文件扫描、下载冲突闸门、组空解散与过渡态容忍计数 | 分组键、归组/裂组规则、缺文件与冲突判定 | `contracts`；端口 `WriteActionsPort`、`MaintenancePort` | `grouping` | `transitional_missing_skips` 切片、轮内扫描去重集合 |
 | `rules` | 规则引擎：事件分派、触发/条件/动作、去重冷却、执行历史、L2/全量重建；interval 规则任务经 `task_scheduler` 队列在任务线按预算驱动 | 规则语义、动作装配、执行历史/冷却、interval 任务调度 | `contracts`、`task_scheduler`；端口：`OpsPort`、`MaintenancePort`、`GroupingPort`、`RelocatePort`、`TransferPort`、`WriteActionsPort` 等 | `rules_config`、`interval` | `exec_history`、`rule_traces`、`reannounce_ts` 切片；interval 任务队列（内存） |
 | `hr` | HR 在线核实子系统：站点适配、bencode/解析、波次队列、状态/报告 | 站点协议差异、波次状态机、限速与线程生命周期 | `contracts`、`platform` | `hr_check`（并消费 `trackers` 的 HR 派生部分） | HR 自有存储/运行态（兼容现有数据目录） |
-| `relocate` | 整组迁移：别名单元、只读预检、作业账本、相位机执行与 mover/anchor 语义 | 路径/别名几何、作业状态机、删除锚点扩展 | `contracts`、`platform`；端口 `WriteActionsPort`、`GroupingPort` | `relocate` | `relocate` 作业账本切片、迁移日志/状态 |
+| `relocate` | 整组迁移：别名单元、只读预检、作业账本、相位机执行与 mover/anchor 语义 | 路径/别名几何、作业状态机、删除锚点扩展 | `contracts`、`platform`、`hr`（bencode 编解码, fastresume 改写）；端口 `WriteActionsPort`、`GroupingPort` | `relocate` | `relocate` 作业账本切片、迁移日志/状态 |
 | `traffic_monitor` | 流量传感器与历史：v4 `.dat` 块采样、序列/聚合、来源快照所有者 | 采样格式、块基线/回合、来源/周期/历史视图 | `contracts`、`platform` | `traffic_source`、`qb_traffic` | 流量快照（source/periods/history）；`qb-traffic-v4/` 数据文件 |
 | `speed_policy` | 全局限速曲线策略：由曲线与流量快照计算限速并经 `write_actions` 写 qB | 曲线分档/最严规则、手动保护、节流 | `contracts`；`TrafficSnapshotPort`、`WriteActionsPort` | `global_speed_limit_curve`、`traffic_source` | `speed_limit_curve` 切片；快照 `limit` 段经端口发布 |
 | `fuse` | 已完成种子下载保险丝状态机（armed/triggered/released）与标签 | 熔断阈值、确认拍数、放行语义、自愈 | `contracts`；`WriteActionsPort` | `download_fuse` | `download_fuse` 切片 |

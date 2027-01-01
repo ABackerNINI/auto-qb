@@ -12,6 +12,8 @@
 #include <vector>
 
 #include "auto_qb/relocate/module.hpp"
+#include "auto_qb/relocate/fastresume.hpp"
+#include "auto_qb/hr/bencode.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 
 namespace {
@@ -41,6 +43,8 @@ using auto_qb::relocate::RelocateState;
 using auto_qb::relocate::RelocateVerdict;
 using auto_qb::relocate::parse_relocate_state;
 using auto_qb::relocate::serialize_relocate_state;
+namespace fr = auto_qb::relocate::fr;
+namespace hr = auto_qb::hr;
 
 class FakeQb : public auto_qb::contracts::QbReadPort {
 public:
@@ -73,6 +77,11 @@ public:
         const std::string key = RelocateModule::normalize_for_compare(path);
         if (auto it = free_by_path.find(key); it != free_by_path.end()) return it->second;
         return default_free;
+    }
+    std::optional<std::int64_t> dir_size(const std::string& path) const override {
+        const std::string key = RelocateModule::normalize_for_compare(path);
+        if (auto it = sizes_by_path.find(key); it != sizes_by_path.end()) return it->second;
+        return default_size;
     }
     LinkInfo link_info(const std::string& path) const override {
         const std::string key = RelocateModule::normalize_for_compare(path);
@@ -122,6 +131,8 @@ public:
     std::map<std::string, PathKind> kinds;
     std::map<std::string, std::vector<DirEntry>> dirs;
     std::map<std::string, std::optional<std::int64_t>> free_by_path;
+    std::map<std::string, std::int64_t> sizes_by_path;
+    std::optional<std::int64_t> default_size;
     std::map<std::string, LinkInfo> links;
     std::optional<std::int64_t> default_free = static_cast<std::int64_t>(1024LL * 1024 * 1024);
     std::vector<std::pair<std::string, std::string>> move_calls;
@@ -1934,6 +1945,427 @@ void test_local_fs_junction_create_and_remove() {
     fs_std::remove_all(tmp, ec);  // 清理临时目录, 不留残留。
 }
 
+// ---------- B3c fastresume 改写 ----------
+class FakeFrFs : public fr::FastresumeFsPort {
+public:
+    std::map<std::string, std::string> files;
+    std::vector<std::string> list_dir;
+    bool write_fail = false;
+    bool exists(const std::string& p) const override { return files.find(p) != files.end(); }
+    std::optional<std::string> read(const std::string& p) const override {
+        const auto it = files.find(p);
+        if (it == files.end()) return std::nullopt;
+        return it->second;
+    }
+    bool write_atomic(const std::string& p, const std::string& bytes, std::string& error) override {
+        if (write_fail) { error = "注入写失败"; return false; }
+        files[p] = bytes;
+        return true;
+    }
+    std::vector<std::string> list_names(const std::string&) const override { return list_dir; }
+};
+
+hr::BValue make_fastresume(const std::string& save_path, const std::string& qbt_save,
+                           const std::string& qbt_dl) {
+    hr::BValue::Dict d;
+    d["save_path"] = hr::BValue(save_path);
+    d["qBt-savePath"] = hr::BValue(qbt_save);
+    d["qBt-downloadPath"] = hr::BValue(qbt_dl);
+    hr::BValue::List peers;
+    peers.push_back(hr::BValue(7));
+    d["peers"] = hr::BValue(std::move(peers));
+    return hr::BValue(std::move(d));
+}
+
+void test_fastresume_encoder_roundtrip() {
+    const hr::BValue val = make_fastresume("C:/old/Show", "C:\\old\\Show", "C:\\old\\Show");
+    const std::string payload = hr::bencode(val);
+    const auto [back, pos] = hr::bdecode(payload);
+    CHECK_EQ(pos, payload.size());
+    CHECK(back.is_dict());
+    const auto& bd = back.as_dict();
+    CHECK_EQ(bd.at("save_path").as_bytes(), std::string("C:/old/Show"));
+    CHECK_EQ(bd.at("peers").as_list().at(0).as_int(), 7);
+}
+
+// 字典键按原始字节序升序编码(与解码域对称); 嵌套字典/空容器往返无损。
+void test_fastresume_encoder_order_and_containers() {
+    hr::BValue::Dict d;
+    d["zeta"] = hr::BValue("1");
+    d["alpha"] = hr::BValue("2");
+    hr::BValue::Dict nested;
+    nested["inner"] = hr::BValue(42);
+    d["nested"] = hr::BValue(std::move(nested));
+    d["empty_list"] = hr::BValue(hr::BValue::List{});
+    d["empty_dict"] = hr::BValue(hr::BValue::Dict{});
+    const std::string payload = hr::bencode(hr::BValue(std::move(d)));
+
+    // 键顺序: alpha(97) < empty_dict(101) < empty_list(101) < nested(110) < zeta(122);
+    // empty_dict < empty_list: 字典前缀 'd' vs 列表前缀 'l'。
+    const std::string order = payload;
+    const auto ia = order.find("5:alpha");
+    const auto ie_d = order.find("10:empty_dict");
+    const auto ie_l = order.find("10:empty_list");
+    const auto in = order.find("6:nested");
+    const auto iz = order.find("4:zeta");
+    CHECK(ia < ie_d);
+    CHECK(ie_d < ie_l);
+    CHECK(ie_l < in);
+    CHECK(in < iz);
+
+    const auto [back, pos] = hr::bdecode(payload);
+    CHECK_EQ(pos, payload.size());
+    const auto& bd = back.as_dict();
+    CHECK_EQ(bd.at("nested").as_dict().at("inner").as_int(), 42);
+    CHECK(bd.at("empty_list").as_list().empty());
+    CHECK(bd.at("empty_dict").as_dict().empty());
+}
+
+// 写路径失败注入: 原文件字节保留, 不破坏现场。
+void test_fastresume_write_failure_keeps_original() {
+    FakeFrFs fs;
+    const std::string hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const hr::BValue val = make_fastresume("C:/old/Show", "C:\\old\\Show", "C:\\old\\Show");
+    const std::string original = hr::bencode(val);
+    fs.files["C:/BT_backup/" + hash + ".fastresume"] = original;
+    fs.write_fail = true;
+
+    const auto report = fr::retarget("C:/BT_backup", hash, "", "C:/old", "C:/new", fs);
+    CHECK_EQ(report.status, std::string("error"));
+    // 写失败: 原文件字节保留。
+    CHECK_EQ(fs.files.at("C:/BT_backup/" + hash + ".fastresume"), original);
+}
+
+void test_fastresume_retarget_written() {
+    FakeFrFs fs;
+    const hr::BValue val = make_fastresume("C:/old/Show", "C:\\old\\Show", "C:\\old\\Show");
+    const std::string original = hr::bencode(val);
+    const std::string hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    fs.files["C:/BT_backup/" + hash + ".fastresume"] = original;
+
+    const auto report = fr::retarget("C:/BT_backup", hash, "", "C:/old", "C:/new", fs);
+    CHECK_EQ(report.status, std::string("written"));
+    CHECK(std::find(report.outcome.rewritten.begin(), report.outcome.rewritten.end(),
+                    "save_path") != report.outcome.rewritten.end());
+
+    const auto [back, pos] = hr::bdecode(fs.files.at("C:/BT_backup/" + hash + ".fastresume"));
+    CHECK_EQ(pos, fs.files.at("C:/BT_backup/" + hash + ".fastresume").size());
+    CHECK_EQ(back.as_dict().at("save_path").as_bytes(), std::string("C:/new/Show"));
+    CHECK_EQ(back.as_dict().at("qBt-savePath").as_bytes(), std::string("C:\\new\\Show"));
+
+    // .bak 保留改写前原始字节, 供回滚。
+    CHECK(fs.files.count("C:/BT_backup/" + hash + ".fastresume.bak") > 0);
+    CHECK_EQ(fs.files.at("C:/BT_backup/" + hash + ".fastresume.bak"), original);
+}
+
+void test_fastresume_retarget_unchanged_no_write() {
+    FakeFrFs fs;
+    const hr::BValue val = make_fastresume("C:/new/Show", "C:\\new\\Show", "C:\\new\\Show");
+    const std::string hash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    fs.files["C:/BT_backup/" + hash + ".fastresume"] = hr::bencode(val);
+
+    const auto report = fr::retarget("C:/BT_backup", hash, "", "C:/old", "C:/new", fs);
+    CHECK_EQ(report.status, std::string("unchanged"));
+    // 幂等: 无键改写 => 不落盘、不建 .bak。
+    CHECK(fs.files.count("C:/BT_backup/" + hash + ".fastresume.bak") == 0);
+}
+
+void test_fastresume_bad_file_kept() {
+    FakeFrFs fs;
+    const std::string hash = "cccccccccccccccccccccccccccccccccccccccc";
+    fs.files["C:/BT_backup/" + hash + ".fastresume"] = "not-a-bencode";
+
+    const auto report = fr::retarget("C:/BT_backup", hash, "", "C:/old", "C:/new", fs);
+    CHECK_EQ(report.status, std::string("error"));
+    // 坏样本磁盘零触碰: 原字节保留, 不建 .bak。
+    CHECK_EQ(fs.files.at("C:/BT_backup/" + hash + ".fastresume"), std::string("not-a-bencode"));
+    CHECK(fs.files.count("C:/BT_backup/" + hash + ".fastresume.bak") == 0);
+}
+
+void test_fastresume_not_found() {
+    FakeFrFs fs;
+    const std::string hash = "dddddddddddddddddddddddddddddddddddddddd";
+    const auto report = fr::retarget("C:/BT_backup", hash, "", "C:/old", "C:/new", fs);
+    CHECK_EQ(report.status, std::string("not_found"));
+}
+
+// 白名单: 非 hex / 越长度 hash 不拼文件名, 防路径穿越。
+void test_fastresume_hash_whitelist_rejects() {
+    FakeFrFs fs;
+    const auto report = fr::retarget("C:/BT_backup", "../etc/passwd", "", "C:/old", "C:/new", fs);
+    CHECK_EQ(report.status, std::string("not_found"));
+    CHECK(report.error.find("白名单") != std::string::npos);
+}
+
+// 兜底扫描: 直查存在性探测未中时, 按目录清单 stem 与白名单 hash 直接匹配定位。
+void test_fastresume_list_names_fallback() {
+    class FsFallback : public FakeFrFs {
+    public:
+        bool exists(const std::string&) const override { return false; }
+    };
+    FsFallback fs;
+    const std::string hash = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+    const hr::BValue val = make_fastresume("C:/old/Show", "C:\\old\\Show", "C:\\old\\Show");
+    const std::string name = hash + ".fastresume";
+    fs.files["C:/BT_backup/" + name] = hr::bencode(val);
+    fs.list_dir = {"other.torrent", name};
+
+    const auto report = fr::retarget("C:/BT_backup", hash, "", "C:/old", "C:/new", fs);
+    CHECK_EQ(report.status, std::string("written"));
+    CHECK_EQ(report.path, std::string("C:/BT_backup/" + name));
+}
+
+// 二次 retarget 幂等: 已指向新根 => unchanged, 不重复落盘/不覆盖首份 .bak。
+void test_fastresume_retarget_idempotent_unchanged() {
+    FakeFrFs fs;
+    const std::string hash = "ffffffffffffffffffffffffffffffffffffffff";
+    const hr::BValue val = make_fastresume("C:/old/Show", "C:\\old\\Show", "C:\\old\\Show");
+    fs.files["C:/BT_backup/" + hash + ".fastresume"] = hr::bencode(val);
+
+    const auto first = fr::retarget("C:/BT_backup", hash, "", "C:/old", "C:/new", fs);
+    CHECK_EQ(first.status, std::string("written"));
+    const std::string after_first = fs.files.at("C:/BT_backup/" + hash + ".fastresume");
+
+    const auto second = fr::retarget("C:/BT_backup", hash, "", "C:/old", "C:/new", fs);
+    CHECK_EQ(second.status, std::string("unchanged"));
+    CHECK_EQ(fs.files.at("C:/BT_backup/" + hash + ".fastresume"), after_first);
+}
+
+// ---------- B3c fastresume 生产挂钩: execute 成功链收尾改写并落 job 账 ----------
+void test_execute_hooks_fastresume_retarget() {
+    RelocateConfigView cfg = enabled_config();
+    cfg.bt_backup = "C:/BT_backup";
+    Harness h(cfg);
+    const std::string hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    Torrent t = make_torrent("T1", "C:/src");
+    t.hash_v1 = hash;
+    h.add_torrent(t);
+    h.qb.files["T1"] = files({{"Show/ep1.mkv", 100}, {"Show/ep2.mkv", 200}});
+    setup_nested_source(h.fs);
+
+    FakeFrFs frfs;
+    const hr::BValue val = make_fastresume("C:/src/Show", "C:\\src\\Show", "C:\\src\\Show");
+    frfs.files["C:/BT_backup/" + hash + ".fastresume"] = hr::bencode(val);
+
+    auto mod = h.make_module();
+    mod.set_fastresume_fs(&frfs);
+
+    RelocateRequest req;
+    req.hashes = {"T1"};
+    req.target = "C:/dst";
+    const auto out = mod.execute(req);
+    CHECK(out.ok);
+    const auto& job = mod.state().jobs.at(out.job_id);
+    CHECK(job.fastresume.find("written=1") != std::string::npos);
+    const auto [back, pos] = hr::bdecode(frfs.files.at("C:/BT_backup/" + hash + ".fastresume"));
+    CHECK_EQ(pos, frfs.files.at("C:/BT_backup/" + hash + ".fastresume").size());
+    CHECK_EQ(back.as_dict().at("save_path").as_bytes(), std::string("C:/dst/Show"));
+}
+
+// ---------- B3c finalize 停滞收尾(保守判据: 体积不增 + 非 moving + 超窗) ----------
+
+RelocateJob make_stuck_job(const std::string& id, const std::vector<std::string>& hashes) {
+    RelocateJob job;
+    job.job_id = id;
+    job.hashes = hashes;
+    job.source = "C:/src";
+    job.target = "C:/dst";
+    job.form = "direct";
+    job.phase = RelocateJobPhase::Pending;
+    job.alias_paths = {"C:/src/Show"};
+    job.created_at = 0.0;
+    job.updated_at = 900.0;
+    return job;
+}
+
+// 体积两次采样无增长 + 非 moving + 超窗 => Failed, 清别名账。
+void test_finalize_stall_kills_after_two_stable_samples() {
+    RelocateConfigView cfg = enabled_config();
+    cfg.move_stall_timeout = 60.0;
+    Harness h(cfg);
+    h.fs.sizes_by_path[RelocateModule::normalize_for_compare("C:/dst")] = 1000;
+    auto mod = h.make_module();
+    double clock_now = 1000.0;
+    mod.set_clock([&clock_now] { return clock_now; });
+
+    RelocateState st;
+    st.jobs["jr-stuck"] = make_stuck_job("jr-stuck", {"T1"});
+    mod.apply_state(st);
+
+    CHECK_EQ(mod.finalize_pending(), 0u);  // 首拍建基线, 不判终态。
+    clock_now = 1061.0;  // 超 60s 窗, 体积仍无增长。
+    CHECK_EQ(mod.finalize_pending(), 1u);
+
+    const auto failed = mod.job_for_hash("T1");
+    CHECK(failed.has_value());
+    CHECK(failed->phase == RelocateJobPhase::Failed);
+    CHECK(failed->alias_paths.empty());  // 别名账已清。
+    CHECK(!failed->last_error.empty());
+    CHECK_EQ(mod.history().size(), 1u);
+    CHECK_EQ(mod.history().at(0).status, std::string("failed"));
+}
+
+// dst 体积增长 => 在途, 基线重置, 不杀。
+void test_finalize_growth_keeps_active() {
+    RelocateConfigView cfg = enabled_config();
+    cfg.move_stall_timeout = 60.0;
+    Harness h(cfg);
+    h.fs.sizes_by_path[RelocateModule::normalize_for_compare("C:/dst")] = 1000;
+    auto mod = h.make_module();
+    double clock_now = 1000.0;
+    mod.set_clock([&clock_now] { return clock_now; });
+
+    RelocateState st;
+    st.jobs["jr-grow"] = make_stuck_job("jr-grow", {"T1"});
+    mod.apply_state(st);
+
+    CHECK_EQ(mod.finalize_pending(), 0u);
+    clock_now = 1030.0;
+    h.fs.sizes_by_path[RelocateModule::normalize_for_compare("C:/dst")] = 1200;  // 体积增长。
+    CHECK_EQ(mod.finalize_pending(), 0u);
+
+    const auto active = mod.job_for_hash("T1");
+    CHECK(active.has_value());
+    CHECK(active->phase == RelocateJobPhase::Pending);
+}
+
+// 端口不可采样(nullopt) => 保守留活, 不杀。
+void test_finalize_unsampled_keeps_active() {
+    RelocateConfigView cfg = enabled_config();
+    cfg.move_stall_timeout = 60.0;
+    Harness h(cfg);  // default_size = nullopt。
+    auto mod = h.make_module();
+    double clock_now = 1000.0;
+    mod.set_clock([&clock_now] { return clock_now; });
+
+    RelocateState st;
+    st.jobs["jr-no-sample"] = make_stuck_job("jr-no-sample", {"T1"});
+    mod.apply_state(st);
+
+    CHECK_EQ(mod.finalize_pending(), 0u);
+    clock_now = 2000.0;
+    CHECK_EQ(mod.finalize_pending(), 0u);
+
+    const auto active = mod.job_for_hash("T1");
+    CHECK(active.has_value());
+    CHECK(active->phase == RelocateJobPhase::Pending);
+}
+
+// 成员处于 moving/allocating => 豁免, 清停滞基线继续等。
+void test_finalize_moving_exempt() {
+    RelocateConfigView cfg = enabled_config();
+    cfg.move_stall_timeout = 60.0;
+    Harness h(cfg);
+    h.fs.sizes_by_path[RelocateModule::normalize_for_compare("C:/dst")] = 1000;
+    Torrent t = make_torrent("T1", "C:/dst");
+    t.state = "moving";
+    h.add_torrent(t);
+    auto mod = h.make_module();
+    double clock_now = 1000.0;
+    mod.set_clock([&clock_now] { return clock_now; });
+
+    RelocateState st;
+    st.jobs["jr-moving"] = make_stuck_job("jr-moving", {"T1"});
+    mod.apply_state(st);
+
+    CHECK_EQ(mod.finalize_pending(), 0u);
+    clock_now = 2000.0;
+    CHECK_EQ(mod.finalize_pending(), 0u);
+
+    const auto active = mod.job_for_hash("T1");
+    CHECK(active.has_value());
+    CHECK(active->phase == RelocateJobPhase::Pending);
+}
+
+// 模块 disabled => 零推进。
+void test_finalize_disabled_zero() {
+    RelocateConfigView cfg;
+    cfg.enabled = false;
+    cfg.move_stall_timeout = 60.0;
+    Harness h(cfg);
+    h.fs.sizes_by_path[RelocateModule::normalize_for_compare("C:/dst")] = 1000;
+    auto mod = h.make_module();
+
+    RelocateState st;
+    st.jobs["jr-off"] = make_stuck_job("jr-off", {"T1"});
+    mod.apply_state(st);
+
+    CHECK_EQ(mod.finalize_pending(), 0u);
+}
+
+// dry-run => 收尾泵零写: 不推进终态、不删链接、不落 history。
+void test_finalize_dry_run_no_advance() {
+    RelocateConfigView cfg = enabled_config();
+    cfg.move_stall_timeout = 60.0;
+    Harness h(cfg);
+    h.fs.sizes_by_path[RelocateModule::normalize_for_compare("C:/dst")] = 1000;
+    auto mod = h.make_module();
+    mod.set_dry_run(true);
+    double clock_now = 1000.0;
+    mod.set_clock([&clock_now] { return clock_now; });
+
+    RelocateState st;
+    st.jobs["jr-dry"] = make_stuck_job("jr-dry", {"T1"});
+    mod.apply_state(st);
+
+    CHECK_EQ(mod.finalize_pending(), 0u);
+    clock_now = 2000.0;  // 远超窗, dry-run 仍不推进。
+    CHECK_EQ(mod.finalize_pending(), 0u);
+
+    const auto active = mod.job_for_hash("T1");
+    CHECK(active.has_value());
+    CHECK(active->phase == RelocateJobPhase::Pending);
+    CHECK(active->alias_paths.size() == 1);  // 别名链接未回滚删除。
+    CHECK_EQ(mod.history().size(), 0u);
+    CHECK(h.fs.removed_links.empty());
+}
+
+// 首拍建基线后, 窗口内第二拍(体积不增) => 仍在途, 不杀。
+void test_finalize_within_window_keeps_active() {
+    RelocateConfigView cfg = enabled_config();
+    cfg.move_stall_timeout = 60.0;
+    Harness h(cfg);
+    h.fs.sizes_by_path[RelocateModule::normalize_for_compare("C:/dst")] = 1000;
+    auto mod = h.make_module();
+    double clock_now = 1000.0;
+    mod.set_clock([&clock_now] { return clock_now; });
+
+    RelocateState st;
+    st.jobs["jr-window"] = make_stuck_job("jr-window", {"T1"});
+    mod.apply_state(st);
+
+    CHECK_EQ(mod.finalize_pending(), 0u);  // 首拍基线 = 1000。
+    clock_now = 1030.0;  // 30s < 60s 窗, 体积不增。
+    CHECK_EQ(mod.finalize_pending(), 0u);
+
+    const auto active = mod.job_for_hash("T1");
+    CHECK(active.has_value());
+    CHECK(active->phase == RelocateJobPhase::Pending);
+}
+
+// 采样节流: 距首拍不足 5s 的第二拍跳过重扫, 不动基线、不判终态。
+void test_finalize_sample_throttle_skips_recent() {
+    RelocateConfigView cfg = enabled_config();
+    cfg.move_stall_timeout = 60.0;
+    Harness h(cfg);
+    h.fs.sizes_by_path[RelocateModule::normalize_for_compare("C:/dst")] = 1000;
+    auto mod = h.make_module();
+    double clock_now = 1000.0;
+    mod.set_clock([&clock_now] { return clock_now; });
+
+    RelocateState st;
+    st.jobs["jr-throttle"] = make_stuck_job("jr-throttle", {"T1"});
+    mod.apply_state(st);
+
+    CHECK_EQ(mod.finalize_pending(), 0u);  // 首拍基线 = 1000。
+    clock_now = 1002.0;  // 2s < 5s 节流间隔, 跳过。
+    CHECK_EQ(mod.finalize_pending(), 0u);
+
+    const auto active = mod.job_for_hash("T1");
+    CHECK(active.has_value());
+    CHECK(active->phase == RelocateJobPhase::Pending);
+}
+
 }  // namespace
 
 int main() {
@@ -1968,6 +2400,25 @@ int main() {
     test_orphan_dir_alias_recorded_in_alias_paths();
     test_orphan_file_alias_recorded_in_alias_paths();
     test_rollback_link_failure_recorded_in_error();
+    test_fastresume_encoder_roundtrip();
+    test_fastresume_encoder_order_and_containers();
+    test_fastresume_retarget_written();
+    test_fastresume_retarget_unchanged_no_write();
+    test_fastresume_bad_file_kept();
+    test_fastresume_not_found();
+    test_fastresume_hash_whitelist_rejects();
+    test_fastresume_list_names_fallback();
+    test_fastresume_retarget_idempotent_unchanged();
+    test_fastresume_write_failure_keeps_original();
+    test_execute_hooks_fastresume_retarget();
+    test_finalize_stall_kills_after_two_stable_samples();
+    test_finalize_growth_keeps_active();
+    test_finalize_unsampled_keeps_active();
+    test_finalize_moving_exempt();
+    test_finalize_disabled_zero();
+    test_finalize_dry_run_no_advance();
+    test_finalize_within_window_keeps_active();
+    test_finalize_sample_throttle_skips_recent();
     test_local_fs_junction_create_and_remove();
     return auto_qb::test::finish("relocate");
 }
