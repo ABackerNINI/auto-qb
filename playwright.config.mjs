@@ -31,13 +31,18 @@ const BOOT_FIRST_ISOLATED = BOOT_FIRST === 'on';
 const BOOT_FIRST_ONLY = ['**/boot-first-two-hop.spec.mjs'];
 
 /* C++ 后端隔离(issue 26-12-30-1039): E2E_BACKEND=cpp 时桩是原生二进制 + 成对归组夹具,
- * 与全套件的 Python 桩形态结构性不兼容 —— 白名单只放 views.spec(@fast 子集)、C++ 主流程 smoke
- * 与 traffic-fx-panel.spec(全 @fast), 其余 spec 不进本轮; 默认 python 模式本分支不生效, spec 集
- * 逐字不变。cpp-backend.spec.mjs 只服务 cpp 档, python 模式下由 testIgnore 排除(与 shard/boot-first
- * 排除清单合并)。 */
+ * 与全套件的 Python 桩形态结构性不兼容 —— 白名单只放 views.spec(@fast 子集 + 实测绿的 @cpp
+ * 打标子集)、C++ 主流程 smoke、traffic-fx-panel.spec(全 @fast) 与 traffic-source-switch.spec,
+ * 其余 spec 不进本轮; 默认 python 模式本分支不生效, spec 集逐字不变。cpp-backend.spec.mjs 只服务
+ * cpp 档, python 模式下由 testIgnore 排除(与 shard/boot-first 排除清单合并)。 */
 const CPP_BACKEND = BACKEND === 'cpp';
 const CPP_SPECS = ['**/cpp-backend.spec.mjs'];
-const CPP_MATCH = ['**/views.spec.mjs', '**/cpp-backend.spec.mjs', '**/traffic-fx-panel.spec.mjs'];
+const CPP_MATCH = [
+  '**/views.spec.mjs',
+  '**/cpp-backend.spec.mjs',
+  '**/traffic-fx-panel.spec.mjs',
+  '**/traffic-source-switch.spec.mjs',
+];
 
 /**
  * WEB UI 真浏览器冒烟 —— 本仓库"静态守阵之外"的那一层门禁。
@@ -59,15 +64,16 @@ export default defineConfig({
 
   /* 仅 shard 会话(tests/e2e/shard-run.mjs 置 E2E_SHARD_TOTAL)排除 CPU 敏感量具 spec —— 见文件头注释;
    * boot-first 轮(E2E_BOOT_FIRST=on)白名单只剩冷启动两跳 spec; cpp 轮(E2E_BACKEND=cpp)白名单只剩
-   * views.spec + C++ smoke + traffic-fx-panel 且只跑 @fast(见上方注释)。python 默认模式: testMatch/testIgnore 逐字不变。 */
+   * views.spec + C++ smoke + traffic-fx-panel + traffic-source-switch, 且跑 @fast 与实测绿的
+   * @cpp 打标用例(见上方注释)。python 默认模式: testMatch/testIgnore 逐字不变。 */
   testIgnore: CPP_BACKEND
     ? undefined
     : BOOT_FIRST_ISOLATED ? undefined
       : SHARDED ? [...CPU_SENSITIVE_SPECS, ...CPP_SPECS] : CPP_SPECS,
   testMatch: CPP_BACKEND ? CPP_MATCH : BOOT_FIRST_ISOLATED ? BOOT_FIRST_ONLY : undefined,
-  /* cpp 档只跑 @fast: 白名单内 views.spec 的非 fast 用例也排除, 直接 E2E_BACKEND=cpp npx playwright
-   * test 同样只落安全子集(不依赖包装器传 --grep)。 */
-  grep: CPP_BACKEND ? /@fast/ : undefined,
+  /* cpp 档只跑 @fast 或打了 @cpp 的用例: 白名单内 views.spec 未打标的非 fast 用例也排除, 直接
+   * E2E_BACKEND=cpp npx playwright test 同样只落安全子集(不依赖包装器传 --grep)。 */
+  grep: CPP_BACKEND ? /@fast|@cpp/ : undefined,
 
   /* Windows 上给 webServer 收尾兜底 —— 不兜的话用例全 PASS 但命令永不退出(根因与实测见该文件
    * 顶部注释)。非 Windows 是 no-op, CI 不受影响。 */

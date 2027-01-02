@@ -864,5 +864,10 @@ events:
   step: ''
   from: ''
   to: 'E1: C++ env 门控 /__harness__/traffic_stream 泵探针（Hub per-connection 扇出 + SSE 订阅接线；修 16；cpp.test 61/61）'
+- time: 2027-01-02 19:50
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'E4: e2e cpp 档 admission（views 非 fast 14 条 @cpp + traffic-source-switch 入白名单；真浏览器 75/75 绿；修 1）'
 hold: ''
-checksum: 74275d2d91a6620b9021f7abc2ed852978d03f66d33646064a85733ed1481308
+checksum: 6ac72c738b2171d521337140bc43ada78cf792de04581830bf8543cdf7d8c0c4

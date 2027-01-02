@@ -575,8 +575,13 @@ def test_playwright_config_via_node():
         " grep: c.grep ? String(c.grep) : null}));"
     )
     cpp = json.loads(_node_eval(js, {"E2E_BACKEND": "cpp"}).stdout)
-    assert cpp["match"] == ["**/views.spec.mjs", "**/cpp-backend.spec.mjs", "**/traffic-fx-panel.spec.mjs"]
-    assert cpp["grep"] == "/@fast/"
+    assert cpp["match"] == [
+        "**/views.spec.mjs",
+        "**/cpp-backend.spec.mjs",
+        "**/traffic-fx-panel.spec.mjs",
+        "**/traffic-source-switch.spec.mjs",
+    ]
+    assert cpp["grep"] == "/@fast|@cpp/"
     assert cpp["ignore"] is None
 
     py = json.loads(_node_eval(js, {}).stdout)

@@ -94,7 +94,7 @@ for (const skin of SKINS) {
       expect(errors, `运行期错误:\n${errors.join('\n')}`).toEqual([]);
     });
 
-    test('展开态跨视图记忆: 展开分组后切种子页再切回, 展开的组还在', async ({ page }) => {
+    test('展开态跨视图记忆: 展开分组后切种子页再切回, 展开的组还在 @cpp', async ({ page }) => {
       collectRuntimeErrors(page);
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
 
@@ -123,7 +123,7 @@ for (const skin of SKINS) {
       expect(await readInst(page, 'vm.expandedKey'), '切回辅种视图: 展开的组还在(跨视图记忆)').toBe(gKey);
     });
 
-    test('导航焦点: 键盘切页后旧页签不残留焦点框', async ({ page }) => {
+    test('导航焦点: 键盘切页后旧页签不残留焦点框 @cpp', async ({ page }) => {
       collectRuntimeErrors(page);
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await expect(tab(page, 'shows')).toBeVisible({ timeout: 15_000 });
@@ -230,7 +230,7 @@ for (const skin of SKINS) {
       await expect.poll(() => readInst(page, 'vm.viewMode'), 'Esc 退焦后列表键位复活').toBe('torrents');
     });
 
-    test('种子视图: 切换有数据、总数与桩一致、renderMs 埋点可读', async ({ page }) => {
+    test('种子视图: 切换有数据、总数与桩一致、renderMs 埋点可读 @cpp', async ({ page }) => {
       collectRuntimeErrors(page);
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('.group-row').first()).toBeVisible({ timeout: 30_000 });
@@ -250,7 +250,7 @@ for (const skin of SKINS) {
       expect(renderMs, `单轮 renderMs 埋点可读(${renderMs}ms)`).toEqual(expect.any(Number));
     });
 
-    test('状态栏速度 = 服务端 totals(种子页不回 groups 也要对)', async ({ page }) => {
+    test('状态栏速度 = 服务端 totals(种子页不回 groups 也要对) @cpp', async ({ page }) => {
       collectRuntimeErrors(page);
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('.group-row').first()).toBeVisible({ timeout: 30_000 });
@@ -306,7 +306,7 @@ for (const skin of SKINS) {
       await expect(page.locator('.pop-menu')).toHaveCount(0);
     });
 
-    test('设置页刷新保持位置(顶层页 + 分区 + 配置已加载)', async ({ page }) => {
+    test('设置页刷新保持位置(顶层页 + 分区 + 配置已加载) @cpp', async ({ page }) => {
       collectRuntimeErrors(page);
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('.group-row').first()).toBeVisible({ timeout: 30_000 });
@@ -351,7 +351,7 @@ for (const skin of SKINS) {
      * 派发 input。原实现 @input=set() 把自动填充的值写进配置树 ⇒ 脏标记凭空变真, 而框里是掩码,
      * 用户看不出改了什么。本用例按浏览器真实行为复现(未聚焦赋值 + 派发 input), 钉住「不写树 +
      * 显示回填」, 并对照「聚焦后键入照旧写树」防止守卫把正常编辑一起挡掉。 */
-    test('设置-常规: 密码框被自动填充不得造脏(未聚焦 input 不写树)', async ({ page }) => {
+    test('设置-常规: 密码框被自动填充不得造脏(未聚焦 input 不写树) @cpp', async ({ page }) => {
       collectRuntimeErrors(page);
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('.group-row').first()).toBeVisible({ timeout: 30_000 });
@@ -388,7 +388,7 @@ for (const skin of SKINS) {
      * 桩配置里没有 hr_check 段(整块默认关闭, 行不渲染), 故按仓库既有手法(page.route 注入桩态)
      * 现补一份带 channel.token 的配置树 —— 钉住「同一守卫对 HR 页也生效」; 以后若给 HR 换专用
      * 控件/专用写回, 这条会直接红。 */
-    test('设置-H&R 在线核实: 端点密钥同样不被自动填充写脏', async ({ page, request }) => {
+    test('设置-H&R 在线核实: 端点密钥同样不被自动填充写脏 @cpp', async ({ page, request }) => {
       collectRuntimeErrors(page);
       const conf = await (await request.get(`${baseUrl()}/api/config`)).json();
       const tree = conf.tree;
@@ -421,7 +421,7 @@ for (const skin of SKINS) {
       await expect(actbar.locator('.hb-btn.primary')).toBeDisabled();
     });
 
-    test('轮询间隔按种子量分档(≤1000→1500 / 1000~3000→2000 / >3000→3000)', async ({ page }) => {
+    test('轮询间隔按种子量分档(≤1000→1500 / 1000~3000→2000 / >3000→3000) @cpp', async ({ page }) => {
       collectRuntimeErrors(page);
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       /* 等首屏数据到位再断言: basePollMs 在 status.torrents 未知时取中间档 2000,
@@ -466,7 +466,7 @@ test.describe('数据契约(桩供数 @fast)', () => {
  * 数据行有 1px 侧边框 ⇒ 允许 ±1px。详见 kb.pit show header-cell-gutter。 */
 test.describe('几何守卫(右对齐列表头)', () => {
   for (const skin of SKINS) {
-    test(`[${skin}] 几何: 右对齐列表头与值右缘对齐(±1px), 且值格不居中`, async ({ page }) => {
+    test(`[${skin}] 几何: 右对齐列表头与值右缘对齐(±1px), 且值格不居中 @cpp`, async ({ page }) => {
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('.group-row', { timeout: 30_000 });
 
@@ -515,7 +515,7 @@ test.describe('几何守卫(做种时长单元格行高恒定)', () => {
   // 四皮肤同口径(CSS 规则四份逐条同源, 只测两套会漏掉 console/flux 的漂移): 走 SKINS_ALL,
   // 四条用例由同一份断言体数据驱动, 不复制用例体; 其余 spec 仍吃双皮肤 SKINS 口径。
   for (const skin of SKINS_ALL) {
-    test(`[${skin}] 几何: 做种时间有文案/无文案行高相等, 且单元格无 padding`, async ({ page }) => {
+    test(`[${skin}] 几何: 做种时间有文案/无文案行高相等, 且单元格无 padding @cpp`, async ({ page }) => {
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('.group-row', { timeout: 30_000 });
       await page.locator('nav.tabs [data-view="torrents"]').click();
@@ -568,7 +568,7 @@ test.describe('几何守卫(做种时长单元格行高恒定)', () => {
  * hb-row hb-ro 的「标签 | 值」一致, 壳与样式表仍是页面真货。 */
 test.describe('几何守卫(只读状态行同缘)', () => {
   for (const skin of SKINS) {
-    test(`[${skin}] 几何: 只读状态行标签与值同缘(±2px), 且标签不吃上边距`, async ({ page }) => {
+    test(`[${skin}] 几何: 只读状态行标签与值同缘(±2px), 且标签不吃上边距 @cpp`, async ({ page }) => {
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('.group-row', { timeout: 30_000 });
 
@@ -617,7 +617,7 @@ test.describe('几何守卫(只读状态行同缘)', () => {
 test.describe('设置页 · 流量与限速 → 数据来源(S6)', () => {
   installRuntimeErrorGuard(test);
   for (const skin of SKINS) {
-    test(`[${skin}] 来源=文件时工具块不出现, 切到工具后出现`, async ({ page }) => {
+    test(`[${skin}] 来源=文件时工具块不出现, 切到工具后出现 @cpp`, async ({ page }) => {
       collectRuntimeErrors(page);
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('.group-row').first()).toBeVisible({ timeout: 30_000 });
@@ -648,7 +648,7 @@ test.describe('设置页 · 流量与限速 → 数据来源(S6)', () => {
 test.describe('设置页 · 工具参数的单位控件(S7)', () => {
   installRuntimeErrorGuard(test);
   for (const skin of SKINS) {
-    test(`[${skin}] 时间/大小参数是数值+单位下拉+?, 保存回传复合串`, async ({ page }) => {
+    test(`[${skin}] 时间/大小参数是数值+单位下拉+?, 保存回传复合串 @cpp`, async ({ page }) => {
       collectRuntimeErrors(page);
       const toolConfig = {
         sample_interval: '5S',
@@ -760,7 +760,7 @@ test.describe('设置页 · 工具参数的单位控件(S7)', () => {
 test.describe('设置页 · 流量与限速合并卡(B4)', () => {
   installRuntimeErrorGuard(test);
   for (const skin of SKINS) {
-    test(`[${skin}] 三区同屏 + 区可折叠 + 历史图入口可用`, async ({ page }) => {
+    test(`[${skin}] 三区同屏 + 区可折叠 + 历史图入口可用 @cpp`, async ({ page }) => {
       collectRuntimeErrors(page);
       await page.goto(`${baseUrl()}/${skin}/`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('.group-row').first()).toBeVisible({ timeout: 30_000 });
