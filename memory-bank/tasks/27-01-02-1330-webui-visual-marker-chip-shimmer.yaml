@@ -1,0 +1,49 @@
+key: webui-visual-marker-chip-shimmer
+topic: webui-visual-marker-chip-shimmer
+plan: memory-bank/plans/27-01-02-1330-plan-webui-visual-marker-chip-shimmer.html
+issues: []
+status: In Progress
+steps_provisional: false
+steps:
+- id: grilling
+  state: done
+  evidence: 计划 27-01-02-1330-plan-webui-visual-marker-chip-shimmer.html 锁定 D1-D7
+  updated: 2027-01-02 13:30
+- id: remove-tooltip
+  state: open
+  evidence: ''
+  updated: 2027-01-02 13:30
+- id: chip-highlight
+  state: open
+  evidence: ''
+  updated: 2027-01-02 13:30
+- id: tests-sync
+  state: open
+  evidence: ''
+  updated: 2027-01-02 13:30
+- id: docs-sync
+  state: open
+  evidence: ''
+  updated: 2027-01-02 13:30
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 13:30
+events:
+- time: 2027-01-02 13:30
+  command: kb.step
+  step: grilling
+  from: open
+  to: done
+- time: 2027-01-02 13:31
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: grilling 三轮锁定 D1-D7，建计划并填完 10 处 SLOT，伴随 task 六步建档
+- time: 2027-01-02 13:33
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 计划 R1 内嵌 Q2/Q3 交互式样板与 D7 组合态验证，kb.check 通过
+hold: ''
+checksum: a955da94510baa5ec6a1e33772f178891dfa9c88f7137065fed26a802fdf0f0b

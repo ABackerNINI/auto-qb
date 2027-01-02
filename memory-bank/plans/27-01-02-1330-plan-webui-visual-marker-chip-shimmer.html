@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>WEBUI 视觉标识:移除行 tooltip 改为标签流光高亮</title>
+<meta name="doc-type" content="plan">
+<meta name="doc-topic" content="webui-visual-marker-chip-shimmer">
+<meta name="doc-status" content="In Progress">
+<meta name="doc-added" content="27-01-02-1330">
+<meta name="doc-updated" content="27-01-02-1400">
+<meta name="doc-refs" content="memory-bank/tasks/27-01-02-1330-webui-visual-marker-chip-shimmer.yaml">
+<meta name="doc-see" content="">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 版面自适应: sheet 随视口流动 (封顶 1280px), 侧距 clamp(18~44px) 随宽度伸缩;
+     正文与表格同宽 —— 右缘不再参差 (2026-10-17 用户反馈「宽度不统一不协调」) */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+  .meta { font-family: var(--mono); font-size: 11.5px; color: var(--faint); line-height: 1.9; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta b { color: var(--dim); font-weight: 400; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  h4 { font-family: var(--display); font-size: 14.5px; font-weight: 600; margin: 20px 0 4px; color: var(--dim); }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+  .cm { color: var(--faint); }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .aside { border-left: 2px solid var(--hair); padding: 2px 0 2px 14px; color: var(--dim); margin: 14px 0; }
+  .tag { font-family: var(--mono); font-size: 11px; color: var(--accent-ink); letter-spacing: 0.06em; }
+
+  #vmk-demo { --demo-bg: #0e1218; --demo-card: #151b24; --demo-row: #111722; --demo-fg: #e7ebf1;
+    --demo-muted: #96a2b5; --demo-dim: #6c7a8e; --demo-accent: #3b82f6; --demo-border: #253045;
+    --demo-surface-2: rgba(255,255,255,.06); --demo-slot-1: #f25f5c; --demo-slot-2: #ff8b1f;
+    --demo-slot-3: #146cff; --demo-slot-4: #f0c94a; --demo-slot-5: #9759c6; --demo-slot-6: #5fb59a;
+    --demo-tint-w: 20%; --demo-tint-w-part: 10%;
+    background: var(--demo-bg); color: var(--demo-fg); border: 1px solid var(--demo-border);
+    border-radius: 10px; padding: 18px 20px 22px; font-size: 13px; line-height: 1.6; }
+  #vmk-demo h3 { font-size: 14px; margin: 22px 0 8px; color: var(--demo-fg); }
+  #vmk-demo p.demo-note { color: var(--demo-dim); font-size: 12px; margin: 2px 0 12px; }
+  #vmk-demo .demo-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  #vmk-demo button { background: var(--demo-surface-2); color: var(--demo-fg); border: 1px solid var(--demo-border);
+    border-radius: 6px; padding: 5px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+  #vmk-demo button:hover { border-color: var(--demo-accent); }
+  #vmk-demo .demo-card { background: var(--demo-card); border: 1px solid var(--demo-border);
+    border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  #vmk-demo .demo-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
+  #vmk-demo .demo-opt { color: var(--demo-fg); }
+  #vmk-demo .demo-desc { color: var(--demo-muted); font-size: 12px; }
+  #vmk-demo .demo-row { display: flex; align-items: center; gap: 14px; padding: 9px 12px; border-radius: 6px;
+    background: var(--demo-row); border: 1px solid rgba(255,255,255,.04); }
+  #vmk-demo .demo-row[data-slot="1"] { background: color-mix(in srgb, var(--demo-slot-1) 20%, var(--demo-bg)); }
+  #vmk-demo .demo-row[data-slot="2"] { background: color-mix(in srgb, var(--demo-slot-2) 20%, var(--demo-bg)); }
+  #vmk-demo .demo-name { width: 168px; flex: 0 0 168px; color: var(--demo-fg); font-size: 12px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #vmk-demo .demo-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  #vmk-demo .tag-chip { position: relative; display: inline-flex; align-items: center; padding: 2px 8px;
+    border-radius: 999px; background: var(--demo-surface-2); color: var(--demo-muted);
+    font-size: 11px; white-space: nowrap; overflow: hidden; }
+  #vmk-demo .tag-chip.s1 { --vmk-chip-c: var(--demo-slot-1); }
+  #vmk-demo .tag-chip.s2 { --vmk-chip-c: var(--demo-slot-2); }
+  #vmk-demo .tag-chip.s3 { --vmk-chip-c: var(--demo-slot-3); }
+  #vmk-demo .tag-chip.accent { --vmk-chip-c: var(--demo-accent); }
+  #vmk-demo .tag-chip.plain { opacity: .78; }
+  #vmk-demo .q2a .tag-chip.mark, #vmk-demo .q3 .tag-chip.mark { background: color-mix(in srgb, var(--vmk-chip-c) 13%, var(--demo-surface-2));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vmk-chip-c) 34%, transparent); color: var(--demo-fg); }
+  #vmk-demo .q2a .tag-chip.mark.f-on, #vmk-demo .q3 .tag-chip.mark.f-on {
+    box-shadow: inset 0 -2px 0 currentColor, inset 0 0 0 1px color-mix(in srgb, var(--vmk-chip-c) 34%, transparent); }
+  #vmk-demo .q2a .tag-chip.mark::after, #vmk-demo .q3 .tag-chip.mark::after { content: ""; position: absolute;
+    top: -20%; bottom: -20%; left: 0; width: 55%; pointer-events: none;
+    background: linear-gradient(105deg, transparent, color-mix(in srgb, var(--vmk-chip-c) 55%, transparent), transparent);
+    animation: demo-sweep 3.6s ease-in-out infinite; }
+  @keyframes demo-sweep { 0% { transform: translateX(-160%); opacity: .35; }
+    55% { opacity: .7; } 100% { transform: translateX(320%); opacity: .35; } }
+  #vmk-demo .q2b .tag-chip.mark { animation: demo-breathe 3.2s ease-in-out infinite; }
+  @keyframes demo-breathe {
+    0%, 100% { background: color-mix(in srgb, var(--vmk-chip-c) 12%, var(--demo-surface-2));
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vmk-chip-c) 24%, transparent); color: var(--demo-fg); }
+    50% { background: color-mix(in srgb, var(--vmk-chip-c) 24%, var(--demo-surface-2));
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vmk-chip-c) 52%, transparent); color: #fff; } }
+  #vmk-demo .q2c .tag-chip.mark { background: color-mix(in srgb, var(--vmk-chip-c) 13%, var(--demo-surface-2));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vmk-chip-c) 34%, transparent); color: var(--demo-fg); }
+  #vmk-demo .q2c .tag-chip.mark::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 36%;
+    background: linear-gradient(105deg, transparent, color-mix(in srgb, var(--vmk-chip-c) 62%, transparent), transparent);
+    opacity: 0; transform: translateX(-140%); pointer-events: none; }
+  #vmk-demo .q2c.replay .tag-chip.mark::after { animation: demo-oneshot .9s ease-out 1; }
+  @keyframes demo-oneshot { from { opacity: .75; transform: translateX(-140%); }
+    to { opacity: 0; transform: translateX(460%); } }
+  #vmk-demo .q2d .tag-chip.mark { background: color-mix(in srgb, var(--vmk-chip-c) 10%, var(--demo-surface-2)); color: var(--demo-fg); }
+  #vmk-demo .q2d .tag-chip.mark::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--vmk-chip-c), transparent); background-size: 60% 100%;
+    background-repeat: no-repeat; animation: demo-edge 3.2s linear infinite; opacity: .75; }
+  @keyframes demo-edge { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+  #vmk-demo .hr-excl { background: transparent !important; color: var(--demo-dim) !important;
+    box-shadow: none !important; border: 1px dashed var(--demo-dim); padding: 1px 7px; }
+  #vmk-demo .hr-excl::after { display: none !important; }
+  #vmk-demo .hr-pending { background: rgba(255,138,61,.16) !important; color: #ffb27a !important;
+    box-shadow: inset 2px 0 0 rgba(255,138,61,.5) !important; }
+  #vmk-demo.reduced .tag-chip.mark::after { display: none; }
+  #vmk-demo.reduced .tag-chip.mark { animation: none !important;
+    background: color-mix(in srgb, var(--vmk-chip-c) 14%, var(--demo-surface-2));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vmk-chip-c) 38%, transparent); color: var(--demo-fg); }
+  #vmk-demo.reduced .tag-chip.mark.f-on { box-shadow: inset 0 -2px 0 currentColor,
+    inset 0 0 0 1px color-mix(in srgb, var(--vmk-chip-c) 38%, transparent); }
+  #vmk-demo.reduced .tag-chip.mark.hr-pending { box-shadow: inset 2px 0 0 rgba(255,138,61,.5) !important; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">PLAN · memory-bank · doc-topic: webui-visual-marker-chip-shimmer</div>
+<h1>WEBUI 视觉标识:移除行 tooltip 改为标签流光高亮</h1>
+<p class="lede">本篇只回答: 如何把 WEBUI 视觉标识的行级悬浮浮层移除，改为「标签列中命中映射的 chip 轻微流光高亮」，并同步判定、样式与测试契约。</p>
+<div class="meta">
+  <b>doc-added</b> 27-01-02-1330 · <b>doc-updated</b> 27-01-02-1400 · <b>doc-status</b> In Progress · <b>载体</b> 单文件 HTML(dark)<br>
+  <b>来源</b> 会话指令「同步，然后修改：WEBUI visual marker 的 tooltip 移除，改为标签中的视觉标识标签轻微流光高亮，grilling 确保对齐我的想法」；三轮 grilling 拍板 D1–D7 与 atlas 真实令牌样板对比
+</div>
+
+<h2><span class="no">§01</span>目标与设计原则</h2>
+<p>把视觉标识的辨识信息从「悬浮行看浮层」迁到「标签本身常驻轻微流光」：行底色回答「哪一行有标识」，标签流光回答「具体哪枚标签是标识」。</p>
+<ul>
+  <li><b>不变量</b>：行底色 <code>--vmk-fill</code>、<code>.vmk-on</code>/<code>.vmk-part</code> 弱化、单色/色带偏好、配置语义与映射编辑器、chip 点击筛选、HR 语义色与排除态、通用 <code>.aq-tip</code> 机制（站点/HR 提示等）全部不动。</li>
+  <li><b>成事判据</b>：7 处视觉标识 tooltip 绑定与 <code>vmkTip</code>/<code>tipText</code> 清零；命中映射的 <code>.tag-chip</code>/<code>.cat-chip</code> 在四皮肤 + prism 五主题有槽位色流光；<code>@media (prefers-reduced-motion: reduce)</code> 降级为静态淡高亮（与 <code>AQB_FX.reduced()</code> 同判据）；单测/e2e 断言同步且全绿。</li>
+  <li><b>范围守恒</b>：计划外缺陷不入本次改动，入池 issue。</li>
+</ul>
+
+<h2><span class="no">§02</span>现状与痛点</h2>
+<ul>
+  <li>行级浮层绑定共 7 处：<code>tpl/groups.html</code>:29,43；<code>tpl/torrents.html</code>:15；<code>tpl/shows.html</code>:12,31,45,68，均为 <code>:data-aq-tip="vmkTip(...)"</code>。</li>
+  <li>判定与文案在 <code>shared/visual_markers_render.js</code>：<code>VMR_ENGINE.tipText</code>(194–201) 与 mixin <code>vmkTip</code>(327–331)；映射编译 <code>VMR_ENGINE.compile</code> 产出 <code>{source, value, name, slot, icon}</code>，系统预置 6 项 <code>source=tag</code> 且 <code>value==name</code>（<code>src/auto_qb/config/visual_markers.py</code>）。</li>
+  <li>标签列 chip 落点：<code>xtpl-cells.html</code>:82,92（组行）、:189,196（种子行），<code>xtpl.html</code>:268,275（成员行）；剧行/集行单元格无标签/分类列。</li>
+  <li>痛点：标识名要在悬浮浮层里读，与标签列上那枚「视觉标识标签」割裂；行底色与浮层承担了重复的行级提示，而 chip 本身毫无区分。</li>
+</ul>
+
+<h2><span class="no">§03</span>方案总览</h2>
+<p>主线按「判定 → 样式 → 模板 → 测试 → 文档」五层落，拍板编号见 §06。</p>
+<table>
+  <thead><tr><th>层</th><th>落点</th><th>做法</th></tr></thead>
+  <tbody>
+    <tr><td>判定</td><td><code>shared/visual_markers_render.js</code></td><td>新增纯函数 <code>VMR_ENGINE.chipSlot(compiled, source, value)</code>：按 <code>source</code> + <code>value</code> 在编译映射中精确匹配，返回色号槽位 <code>"1".."6"</code>，未命中 <code>null</code>；mixin 新增 <code>vmkChipCls(source, value)</code> 返回 <code>"vmk-mark vmk-slot-N"</code> 或空串。删 <code>tipText</code> / <code>vmkTip</code>，模板绑定三件套收敛为两件套。</td></tr>
+    <tr><td>样式</td><td><code>shared/visual_markers.css</code></td><td>在 <code>.rl-scope</code> 内新增 <code>.tag-chip.vmk-mark</code> / <code>.cat-chip.vmk-mark</code> 规则：<code>position:relative; overflow:hidden</code>，<code>--vmk-chip-c: var(--vmk-slot-N)</code>；本体极淡槽位色底 + 1px 内描边（仅 <code>:not(.hr-pending):not(.hr-done)</code>），<code>::after</code> 3.6s ease-in-out infinite 斜向低透明渐变扫光；<code>::before</code> 刻意留空给 flux 皮肤 <code>fx-mount.css:545-550</code> 的 HR 左竖线。<code>.vmk-mark.f-on</code> 的 2px 底线改由本体 <code>box-shadow: inset 0 -2px 0 currentColor</code> 承担，把 <code>::after</code> 让给扫光（D7）。<code>.hr-excl</code> 不加流光；<code>.hr-pending</code>/<code>.hr-done</code> 保留自身左竖线（基础皮肤 <code>box-shadow</code>、flux <code>::before</code>），仅叠加扫光（D7）。动效只在 <code>@media (prefers-reduced-motion: reduce)</code> 下关停并留静态淡高亮（不引入 <code>data-fx-preset="off"</code>，现有注册表仅 neon/glass/crisp）。零色值，四皮肤 + prism 五主题共用一份规则。</td></tr>
+    <tr><td>模板</td><td>3 个行模板 + 3 处 chip 模板</td><td>行模板摘除 7 处 <code>:data-aq-tip</code> 及注释；<code>xtpl-cells.html</code> 4 处、<code>xtpl.html</code> 2 处 chip 追加 <code>$root.vmkChipCls('tag', t)</code> / <code>('category', ...)</code>，与既有 <code>hrExclClass</code> 一处判让位。</td></tr>
+    <tr><td>测试</td><td><code>tests/unit/test_visual_markers_render.py</code> · <code>tests/e2e/visual-markers.spec.mjs</code></td><td>单测去 <code>vmkTip</code>/<code>tipText</code> 断言，补 <code>vmkChipCls</code> / <code>chipSlot</code> 匹配、未命中、映射优先级与两类源断言；e2e 去 <code>.aq-tip</code> / <code>tip</code> 字段断言，补无 tooltip 绑定、流光类名/槽位、组合态（<code>.f-on</code>/<code>.hr-excl</code>/<code>.hr-pending</code>）与降级态断言。</td></tr>
+    <tr><td>文档</td><td><code>memory-bank/architecture/attachments/webui-visual-markers-details.md</code> 等</td><td>回写「无行浮层、chip 流光」的新契约与判定入口，清理 <code>vmkTip</code> 触发词与旧表述。</td></tr>
+  </tbody>
+</table>
+<p class="aside">聚合行（组行）标签列只显示共同标签 <code>g.commonTags.list</code>；<code>vmkChipCls</code> 只看 chip 自身值是否命中映射，因此天然满足「只给实际出现且命中映射的 chip 加流光」（D6），不为部分命中补造 chip，剧行/集行不受影响。</p>
+
+<h2><span class="no">§04</span>实施步骤</h2>
+<table>
+  <thead><tr><th>Step</th><th>内容</th><th>验收判据</th></tr></thead>
+  <tbody>
+    <tr><td><code>grilling</code></td><td>三轮对齐设计树并产出样板对比</td><td>D1–D7 全部拍板并记入 §06（本计划即证据）</td></tr>
+    <tr><td><code>remove-tooltip</code></td><td>摘 7 处 <code>:data-aq-tip</code>；删 <code>tipText</code>/<code>vmkTip</code></td><td>全库视觉标识 tooltip 引用清零，<code>.aq-tip</code> 其它功能不受影响</td></tr>
+    <tr><td><code>chip-highlight</code></td><td>补 <code>chipSlot</code>/<code>vmkChipCls</code>、6 处 chip 绑定、<code>visual_markers.css</code> 流光与降级</td><td>命中 chip 有对应槽位流光；未命中/<code>.hr-excl</code> 无流光；<code>.f-on</code> 底线与 HR 左竖线（含 flux <code>::before</code>）共存；逐主题抽检</td></tr>
+    <tr><td><code>tests-sync</code></td><td>同步单测与 e2e 断言；按测试计划清单登记新增项</td><td>单测与相关 e2e 全绿，测试面无 <code>vmkTip</code> 残留</td></tr>
+    <tr><td><code>docs-sync</code></td><td>回写架构附件与相关文档；<code>kb.wrap</code> 记账</td><td>文档表述与代码一致，<code>kb.check</code> 通过</td></tr>
+    <tr><td><code>verify</code></td><td><code>test.full</code> 收尾闸门；按真机自检口径验收观感交互</td><td>闸门全绿；布局/流光/降级在浏览器里确认</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§05</span>待拍板清单</h2>
+<p>无。全部设计分支已在 grilling 中收敛（见 §06）。</p>
+
+<h2><span class="no">§06</span>拍板记录</h2>
+<table>
+  <thead><tr><th>编号</th><th>日期</th><th>结论</th><th>取舍 / 理由</th></tr></thead>
+  <tbody>
+    <tr><td>D1</td><td>27-01-02</td><td>载体 = 现有命中映射的 <code>.tag-chip</code> / <code>.cat-chip</code> 本身</td><td>不新增 chip、不改标签文本与点击筛选；信息精确落到对应标签</td></tr>
+    <tr><td>D2</td><td>27-01-02</td><td>形态 = 慢速斜向扫光带（约 3.6s 常驻、低透明）+ 极淡槽位色底/描边</td><td>样板对比选定；<code>prefers-reduced-motion: reduce</code> 降级为静态淡高亮</td></tr>
+    <tr><td>D3</td><td>27-01-02</td><td>色源 = 命中映射的 <code>--vmk-slot-1..6</code></td><td>与行底色同源、逐主题适配，标识彼此可辨；不统一用 accent</td></tr>
+    <tr><td>D4</td><td>27-01-02</td><td>移除 7 处行浮层绑定及 <code>tipText</code>/<code>vmkTip</code> 与对应断言；行底色体系不动</td><td>不留死代码；通用 <code>.aq-tip</code> 保留给其它功能</td></tr>
+    <tr><td>D5</td><td>27-01-02</td><td>多命中 = 每枚命中 chip 各自按槽位流光</td><td>接住原浮层「列全命中标识」的信息表达</td></tr>
+    <tr><td>D6</td><td>27-01-02</td><td>聚合行 = 只给实际出现且命中映射的 chip 流光，不补 chip</td><td>共同标签 ≠ 标识命中，避免制造假语义；部分命中由 <code>.vmk-part</code> 表达</td></tr>
+    <tr><td>D7</td><td>27-01-02</td><td>状态优先级 = 叠加但让位：<code>.hr-excl</code> 无流光，其余共存，<code>.f-on</code> 底线保留</td><td>排除态虚线灰是强语义，不被扫光稀释</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§07</span>风险与对策</h2>
+<ul>
+  <li><b>伪元素/描边争位</b>：基础皮肤 <code>.f-on::after</code> 有 2px 底线、<code>.hr-pending</code>/<code>.hr-done</code> 有 <code>box-shadow: inset 2px 0 0</code> 左竖线（<code>components.css:346</code>）；flux 的 <code>fx-mount.css:545-550</code> 又把 HR 左竖线迁到 <code>::before</code>（<code>html[data-fx-preset]</code> 下特异性更高且加载在后）。对策：流光走 <code>::after</code>，<code>::before</code> 留空给 flux HR 竖线；<code>.vmk-mark.f-on</code> 的底线改由本体 <code>box-shadow: inset 0 -2px 0 currentColor</code> 承担；本体 1px 槽位描边规则排除 <code>.hr-pending</code>/<code>.hr-done</code>；e2e 覆盖 <code>.vmk-mark.f-on</code>、<code>.vmk-mark.hr-pending</code> 与 flux 预设组合态。</li>
+  <li><b>常驻动画的渲染开销</b>：主表窗口化后视口内仅数十行，但 chip 数量可能上百。对策：只用 <code>transform</code>/<code>opacity</code> 合成属性、单条共享规则、无逐行 JS 定时器；<code>@media (prefers-reduced-motion: reduce)</code> 全关并留静态淡高亮（与 <code>AQB_FX.reduced()</code> 同源；<code>data-fx-preset</code> 仅 neon/glass/crisp，不新增 off 预设以免 <code>AQB_FX.audit</code> 报 unknownPreset）。</li>
+  <li><b>跨主题色彩漂移</b>：四皮肤 + prism 五主题（含 frost/golden 亮主题）槽位原值不同。对策：样式零硬编码色值，全部经 <code>--vmk-slot-N</code> 与 <code>--surface-2</code> 现算，逐主题抽检对比度。</li>
+  <li><b>tooltip 移除后聚合部分命中信息变弱</b>：原浮层带「(部分成员)」标注。对策：按 D6 保留 <code>.vmk-part</code> 弱化行底色，不为聚合补造标签语义；若后续确需回归，另开 issue 评估。</li>
+</ul>
+
+<h2><span class="no">§08</span>内嵌样板（grilling 对比实物）</h2>
+<p>以下样板按 atlas 真实令牌（<code>--vmk-slot-1..6</code>、<code>--vmk-tint-w</code>、<code>--surface-2</code>）渲染，可直接对比形态与色源。拍板结果：<b>D2 = Q2-A</b>、<b>D3 = Q3-A</b>；样板已同步评审修正后的伪元素分工（流光走 <code>::after</code>，<code>::before</code> 留给 flux HR 竖线，<code>.f-on</code> 底线走本体 <code>box-shadow</code>），并附真实 HR 左竖线组合态验证。</p>
+<div id="vmk-demo">
+  <div class="demo-bar">
+    <button type="button" id="demo-replay">重播 Q2-C 一次性扫光</button>
+    <button type="button" id="demo-toggle">切换「prefers-reduced-motion」降级态</button>
+  </div>
+
+  <h3>Q2 · 流光形态（D2 选 A）</h3>
+  <div class="demo-card q2a">
+    <div class="demo-head"><span class="demo-opt">Q2-A 慢速斜向扫光带 · 选定</span><span class="demo-desc">3.6s 常驻低透明扫光 + 极淡槽位色底/描边</span></div>
+    <div class="demo-row" data-slot="2">
+      <span class="demo-name">[组] 某剧集 · 共 4 个版本</span>
+      <div class="demo-tags"><span class="tag-chip mark s2">特殊</span><span class="tag-chip plain">4K</span><span class="tag-chip plain">中字</span></div>
+    </div>
+  </div>
+  <div class="demo-card q2b">
+    <div class="demo-head"><span class="demo-opt">Q2-B 柔和呼吸脉动</span><span class="demo-desc">3.2s 底/描边亮度缓变，无横向扫光</span></div>
+    <div class="demo-row" data-slot="2">
+      <span class="demo-name">[组] 某剧集 · 共 4 个版本</span>
+      <div class="demo-tags"><span class="tag-chip mark s2">特殊</span><span class="tag-chip plain">4K</span><span class="tag-chip plain">中字</span></div>
+    </div>
+  </div>
+  <div class="demo-card q2c" id="demo-q2c">
+    <div class="demo-head"><span class="demo-opt">Q2-C 一次性扫光</span><span class="demo-desc">复用 fx-sheen 语义，仅变化时播一次，静底常驻</span></div>
+    <div class="demo-row" data-slot="2">
+      <span class="demo-name">[组] 某剧集 · 共 4 个版本</span>
+      <div class="demo-tags"><span class="tag-chip mark s2">特殊</span><span class="tag-chip plain">4K</span><span class="tag-chip plain">中字</span></div>
+    </div>
+  </div>
+  <div class="demo-card q2d">
+    <div class="demo-head"><span class="demo-opt">Q2-D 底边细流光条</span><span class="demo-desc">2px 底边横扫，最克制</span></div>
+    <div class="demo-row" data-slot="2">
+      <span class="demo-name">[组] 某剧集 · 共 4 个版本</span>
+      <div class="demo-tags"><span class="tag-chip mark s2">特殊</span><span class="tag-chip plain">4K</span><span class="tag-chip plain">中字</span></div>
+    </div>
+  </div>
+
+  <h3>Q3 · 色源（D3 选 A，以 Q2-A 形态为底）</h3>
+  <p class="demo-note">同一行三枚标识同时命中：待删(槽1) / 特殊(槽2) / 在追(槽3)。</p>
+  <div class="demo-card q3">
+    <div class="demo-head"><span class="demo-opt">Q3-A 槽位色 --vmk-slot-N · 选定</span><span class="demo-desc">与行底色同源，逐主题适配，标识彼此可辨</span></div>
+    <div class="demo-row" data-slot="1">
+      <span class="demo-name">[组] 某剧集 · 共 4 个版本</span>
+      <div class="demo-tags"><span class="tag-chip mark s1">待删</span><span class="tag-chip mark s2">特殊</span><span class="tag-chip mark s3">在追</span><span class="tag-chip plain">4K</span></div>
+    </div>
+  </div>
+  <div class="demo-card q3">
+    <div class="demo-head"><span class="demo-opt">Q3-B 统一 --accent</span><span class="demo-desc">所有标识同一抹品牌蓝，不区分槽位</span></div>
+    <div class="demo-row" data-slot="1">
+      <span class="demo-name">[组] 某剧集 · 共 4 个版本</span>
+      <div class="demo-tags"><span class="tag-chip mark accent">待删</span><span class="tag-chip mark accent">特殊</span><span class="tag-chip mark accent">在追</span><span class="tag-chip plain">4K</span></div>
+    </div>
+  </div>
+
+  <h3>D7 · 组合态让位验证</h3>
+  <div class="demo-card q3">
+    <div class="demo-head"><span class="demo-opt">.f-on 底线 / .hr-pending / .hr-excl</span><span class="demo-desc">流光走 ::after，::before 留 flux HR 竖线，底线走本体 box-shadow；排除态无流光</span></div>
+    <div class="demo-row" data-slot="2">
+      <span class="demo-name">[组] 某剧集 · 共 4 个版本</span>
+      <div class="demo-tags"><span class="tag-chip mark f-on s2">特殊</span><span class="tag-chip mark hr-pending s1">待删</span><span class="tag-chip hr-excl s3">在追</span><span class="tag-chip plain">4K</span></div>
+    </div>
+  </div>
+</div>
+<script>
+  document.getElementById('demo-replay').addEventListener('click', function () {
+    var el = document.getElementById('demo-q2c');
+    el.classList.remove('replay');
+    void el.offsetWidth;
+    el.classList.add('replay');
+  });
+  document.getElementById('demo-toggle').addEventListener('click', function () {
+    document.getElementById('vmk-demo').classList.toggle('reduced');
+  });
+</script>
+
+<h2><span class="no">§09</span>评审对照表（r1 自查闭合）</h2>
+<p class="aside">review: r1 单面只读评审，检 4/4、blocker 0、修 3、入池 0；修复后自查闭合，trailer 逐字随提交信息（行数/基哈希/自查行数以提交时闸门实算为准）。</p>
+<table>
+  <thead><tr><th>发现</th><th>位置 / 引文校验</th><th>修法</th><th>测试行为</th></tr></thead>
+  <tbody>
+    <tr><td>F1 [major]</td><td>§03/§07/§08 伪元素分工 · 引文通过</td><td>流光改走 <code>::after</code>，<code>::before</code> 留 flux <code>fx-mount.css:545-550</code> 的 HR 左竖线，<code>.f-on</code> 底线改本体 <code>box-shadow</code>；样板同步</td><td>逐主题 + flux 预设组合态 e2e 覆盖</td></tr>
+    <tr><td>F2 [major]</td><td>§01/§03/§06/§07 降级判据 · 引文通过</td><td>删 <code>data-fx-preset="off"</code>，仅用 <code>@media (prefers-reduced-motion: reduce)</code>（与 <code>AQB_FX.reduced()</code> 同判据）</td><td>不引入未注册预设，<code>AQB_FX.audit</code> 不报 unknownPreset</td></tr>
+    <tr><td>F3 [minor]</td><td>§08 样板 <code>.hr-pending</code> · 引文通过</td><td>样板由整圈描边改回真实 <code>inset 2px 0 0</code> 左竖线，组合态直现 <code>::before</code> 争位场景</td><td>样板与 <code>components.css:346</code> 一致</td></tr>
+    <tr><td>F4 [nit]</td><td><code>_misses.jsonl</code>:138 · 引文通过</td><td>3 行追加 CRLF 统一转 LF，全文件 140 行行尾一致</td><td>git diff 不再报 CRLF 替换警告</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="no">§10</span>变更记录</h2>
+<ul>
+  <li><span class="tag">R0 · 27-01-02-1330</span> 初版：来自会话指令与三轮 grilling 拍板，附 atlas 真实令牌样板对比，锁定 D1–D7 与六步实施路径。</li>
+  <li><span class="tag">R1 · 27-01-02-1333</span> 按用户要求内嵌 Q2/Q3 交互式样板对比</li>
+  <li><span class="tag">R2 · 27-01-02-1400</span> 按评审修正伪元素分配与动效降级判据，样板对齐真实 HR 左竖线</li>
+</ul>
+
+</div>
+</body>
+</html>
