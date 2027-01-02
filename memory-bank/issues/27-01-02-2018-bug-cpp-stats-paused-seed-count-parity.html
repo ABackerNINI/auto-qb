@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/27-01-02-2018-cpp-stats-paused-seed-count-parity.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="/api/stats paused 口径与 Python 不一致：C++ 仍为种子计数（范围外）">
 <meta name="issue-summary" content="ACCEPTANCE §3.2 残留：/api/stats 的 paused 在 C++ 仍为种子计数，Python 口径未对齐（范围外未修）">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">27-01-02-2018-bug-cpp-stats-paused-seed-count-parity</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2027-01-02 20:18</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">src-cpp</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -129,7 +129,7 @@
 
 <section id="s5">
   <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
-  <div class="callout">待查（对照 Python 该字段真值口径后再定产品语义）</div>
+  <div class="callout">C++ <code>handle_stats</code> 在 <code>?detail=1</code> 内部观测扩展里把暂停种子计数直接命名为 <code>paused</code>；Python 产品契约里 <code>/api/stats</code> 只回 <code>{"server": ...}</code>（无 <code>paused</code> 键），Python 唯一的 <code>paused</code> 字段是全局暂停开关布尔（<code>/api/status</code> 与 <code>/api/state.status</code>，<code>qbmanager.py::status_snapshot</code> 的 <code>_pause_event.is_set()</code>），属同名异义。C++ 默认 <code>/api/stats</code> 已只回 <code>{server}</code>，残留仅在 <code>?detail=1</code> 扩展的 <code>paused</code> 字段。</div>
 </section>
 
 <section id="s6">
@@ -141,11 +141,13 @@
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2027-01-02 20:18 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2027-01-02 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2027-01-02 23:49 仍复现 —— <code>src-cpp/modules/webui/src/module.cpp</code> <code>handle_stats</code> 的 <code>?detail=1</code> 扩展里 <code>response["paused"] = paused</code> 为暂停种子计数（<code>long long</code>），与 Python 全局暂停开关布尔同名异义；Python <code>state.py::api_stats</code> 仅回 <code>{"server": manager.store.server_state}</code>，其 <code>paused</code> 口径来自 <code>qbmanager.py::status_snapshot</code> 的全局暂停开关布尔。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法</strong>：<code>src-cpp/modules/webui/src/module.cpp</code> <code>handle_stats</code> 的 <code>?detail=1</code> 扩展中，暂停种子计数改名 <code>paused_torrents</code>（<code>active = total - paused_torrents</code> 不变），<code>paused</code> 改为与 <code>/api/status</code> 同源投影 <code>build_status_payload(snapshot, version_).at("paused")</code> 的布尔值（C++ 无全局暂停开关时恒 <code>false</code>，与 Python 全局暂停开关布尔同口径）；默认 <code>/api/stats</code> 仍只回 <code>{server}</code>。与建议修法一致（改 C++ 投影 + 补 parity 测试），未改 Python 产品。</p>
+  <p><strong>验证方式</strong>：<code>test_webui</code> 断言默认 <code>/api/stats</code> 不含 <code>paused</code>/<code>paused_torrents</code> 等聚合键、<code>?detail=1</code> 的 <code>paused</code> 为布尔 false 且 <code>paused_torrents</code> 为暂停种子计数；<code>test_app_web</code> 断言 <code>paused</code> 布尔与 <code>active</code>/<code>paused_torrents</code>；<code>src-cpp/tools/webui_snapshot_fixtures.py::check_contract</code> 新增 <code>stats</code> 契约门（默认响应键集仅 <code>{server}</code>，泄漏聚合键判 B2），<code>tests/unit/test_webui_parity_tool.py</code> 补 B2 泄漏用例。C++ CTest 全绿（含 <code>webui_snapshot_fixtures</code> 与 <code>webui_parity_strict</code>，见 kb.baseline）。</p>
 </section>
 
 <footer>

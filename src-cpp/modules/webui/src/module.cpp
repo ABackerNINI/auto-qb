@@ -2837,6 +2837,9 @@ contracts::HttpResponse WebuiModule::handle_stats(
     // Python 契约: 默认 /api/stats 仅回 {server} (state.py api_stats)。下列聚合块
     // (种子状态计数/分类标签计数/流量小计) 是 C++ 内部观测与验收探针扩展, 需显式
     // `?detail=1` 才输出; 共享前端只消费 server, 不读聚合键。
+    // `paused` 语义与 Python 契约一致 (= 全局暂停开关布尔, 同 /api/status 投影);
+    // 暂停种子计数用 `paused_torrents`, 不再占用 Python 契约键名 (issue
+    // cpp-stats-paused-seed-count-parity)。
     bool detail = false;
     if (request.query.count("detail")) {
         if (!parse_bool_query(request.query.at("detail"), detail)) {
@@ -2871,7 +2874,7 @@ contracts::HttpResponse WebuiModule::handle_stats(
     }
 
     long long total = 0;
-    long long paused = 0;
+    long long paused_torrents = 0;
     long long downloading = 0;
     long long uploading = 0;
     long long errors = 0;
@@ -2894,7 +2897,7 @@ contracts::HttpResponse WebuiModule::handle_stats(
 
             const std::string state = lower_ascii(torrent.state);
             const bool is_paused = state.find("pause") != std::string::npos;
-            if (is_paused) ++paused;
+            if (is_paused) ++paused_torrents;
             if (state.find("download") != std::string::npos) ++downloading;
             if (state.find("upload") != std::string::npos ||
                 state.find("seeding") != std::string::npos) {
@@ -2941,7 +2944,7 @@ contracts::HttpResponse WebuiModule::handle_stats(
                 const std::string state =
                     lower_ascii(json_string_field(torrent, "state"));
                 const bool is_paused = state.find("pause") != std::string::npos;
-                if (is_paused) ++paused;
+                if (is_paused) ++paused_torrents;
                 if (state.find("download") != std::string::npos) ++downloading;
                 if (state.find("upload") != std::string::npos ||
                     state.find("seeding") != std::string::npos) {
@@ -3040,8 +3043,12 @@ contracts::HttpResponse WebuiModule::handle_stats(
         return json_response(200, response);
     }
     response["torrents"] = total;
-    response["active"] = total - paused;
-    response["paused"] = paused;
+    response["active"] = total - paused_torrents;
+    // 与 /api/status 同源投影 (build_status_payload 归一为布尔); C++ 无全局暂停
+    // 开关时恒 false, 与 Python 的全局暂停开关布尔同口径。
+    response["paused"] =
+        build_status_payload(snapshot, version_).at("paused").get<bool>();
+    response["paused_torrents"] = paused_torrents;
     response["downloading"] = downloading;
     response["uploading"] = uploading;
     response["errors"] = errors;

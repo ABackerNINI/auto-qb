@@ -3398,6 +3398,8 @@ void test_readonly_parity_routes() {
     CHECK_EQ(stats_default.json.size(), 1U);
     CHECK(stats_default.json.contains("server"));
     CHECK(!stats_default.json.contains("torrents"));
+    CHECK(!stats_default.json.contains("paused"));
+    CHECK(!stats_default.json.contains("paused_torrents"));
     CHECK(!stats_default.json.contains("tag_counts"));
     CHECK(!stats_default.json.contains("category_counts"));
     CHECK(!stats_default.json.contains("traffic"));
@@ -3406,7 +3408,11 @@ void test_readonly_parity_routes() {
     const auto stats = request(*web, "GET", "/api/stats?detail=1");
     CHECK_EQ(stats.status, 200);
     CHECK_EQ(stats.json["torrents"].get<long long>(), 4LL);
-    CHECK_EQ(stats.json["paused"].get<long long>(), 1LL);
+    // paused 与 Python 契约同口径: 全局暂停开关布尔 (与 /api/status 同源投影),
+    // 暂停种子计数走 paused_torrents, 不得再占用契约键名。
+    CHECK(stats.json["paused"].is_boolean());
+    CHECK_EQ(stats.json["paused"].get<bool>(), false);
+    CHECK_EQ(stats.json["paused_torrents"].get<long long>(), 1LL);
     CHECK_EQ(stats.json["active"].get<long long>(), 3LL);
     CHECK_EQ(stats.json["downloading"].get<long long>(), 1LL);
     // A torrent whose qB state is "downloading" remains in the download state

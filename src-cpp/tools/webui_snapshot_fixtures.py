@@ -1091,6 +1091,7 @@ STATUS_KEYS = frozenset({
 })
 STATE_STATUS_KEYS = STATUS_KEYS | frozenset({"server", "totals"})
 SPEED_TOTALS_KEYS = frozenset({"dlspeed", "upspeed"})
+STATS_KEYS = frozenset({"server"})
 SEARCH_ENVELOPE_KEYS = frozenset({"building", "negative_only", "results", "rev"})
 # _member_view() 61 keys + "by"; the seed extension segment must not leak in.
 SEARCH_RESULT_KEYS = frozenset(
@@ -1399,6 +1400,22 @@ def _check_search_contract(obj, label: str, errors: list[str]) -> None:
             )
 
 
+def _check_stats_contract(obj, errors: list[str]) -> None:
+    """B2: /api/stats 默认形状只回 {"server": server_state|null} (state.py api_stats).
+
+    C++ 聚合块需 ?detail=1 才输出; 其中 `paused` 与 Python 契约同义(全局暂停开关
+    布尔, 见 /api/status), 暂停种子计数改名 `paused_torrents`, 不得在默认响应里出现。
+    """
+    label = "stats"
+    if not _keys_match(label, obj, STATS_KEYS, errors):
+        if isinstance(obj, dict) and "paused" in obj:
+            errors.append(f"B2: {label}.paused must not leak into default /api/stats")
+        return
+    server = obj["server"]
+    if server is not None and not isinstance(server, dict):
+        errors.append(f"{label}.server: expected object or null")
+
+
 def _check_speed_mode_contract(obj, errors: list[str]) -> None:
     label = "speed_mode"
     if not _keys_match(label, obj, SPEED_MODE_KEYS, errors):
@@ -1438,6 +1455,8 @@ def check_contract(slug: str, body: bytes | dict | None) -> list[str]:
         _check_state_status_contract(obj, slug, errors)
     elif slug in SEARCH_SLUGS:
         _check_search_contract(obj, slug, errors)
+    elif slug == "stats":
+        _check_stats_contract(obj, errors)
     elif slug == "speed_mode":
         _check_speed_mode_contract(obj, errors)
     return errors

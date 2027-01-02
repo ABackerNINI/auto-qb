@@ -35,6 +35,7 @@ issue 26-12-30-1949: `--mode check`(CTest 门禁)另对捕获响应做 B1/B3/B8/
 - test_capture_paths_use_retry_cleanup: capture_scenario / capture_python 均走 temp_workdir, 不再裸用 TemporaryDirectory
 - test_frozen_fixtures_pass_contract_gate: 34 条 C++ 冻结夹具全部满足 B1/B3/B8/B9 跨端契约形状
 - test_contract_gate_catches_b1_status_leak: /api/status 顶层漏出 server/totals 判 B1 红
+- test_contract_gate_pins_stats_default_shape: /api/stats 默认只回 {server}, 聚合块(含旧 paused 种子计数)泄漏判 B2 红
 - test_contract_gate_catches_b3_search_row_leak: 搜索行漏出种子扩展字段或缺 by 判 B3 红
 - test_contract_gate_catches_b8_traffic_projection: traffic 投影树漏 history/键集与类型漂移判红
 - test_contract_gate_catches_b9_speed_mode_shape: /api/speed/mode 顶层与限速对形状漂移判红
@@ -436,6 +437,21 @@ def test_contract_gate_catches_b1_status_leak(leaked):
         body[key] = {"connection_status": "connected"} if key == "server" else {"dlspeed": 0}
     violations = tool.check_contract("status", body)
     assert any(v.startswith("B1:") for v in violations), violations
+
+
+def test_contract_gate_pins_stats_default_shape():
+    """B2: /api/stats 默认只回 {server}; C++ 聚合块(含旧 paused 种子计数)不得泄漏。"""
+    tool = _load_tool()
+    body = _frozen("mixed", "stats")
+    assert tool.check_contract("stats", body) == []
+    # 旧版 C++ 聚合块泄漏(含 paused 为种子计数)必须被拦, 且给出显式 B2 提示。
+    leaked = dict(body, paused=1, torrents=2)
+    violations = tool.check_contract("stats", leaked)
+    assert any("B2: stats.paused must not leak" in v for v in violations), violations
+    assert any("key set mismatch" in v for v in violations), violations
+    assert any("server: expected object or null" in v for v in tool.check_contract("stats", {"server": []}))
+    assert tool.check_contract("stats", {"server": None}) == []
+    assert tool.check_contract("stats", {"server": {"connection_status": "connected"}}) == []
 
 
 def test_contract_gate_catches_b3_search_row_leak():

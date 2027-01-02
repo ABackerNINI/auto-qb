@@ -384,7 +384,11 @@ void test_real_read_model_snapshot_masking_and_bad_yaml() {
 
     const WebJson stats = get_json_via_http(web, "/api/stats?detail=1");
     CHECK_EQ(stats["torrents"], 2LL);
-    CHECK_EQ(stats["paused"], 1LL);
+    // paused = 全局暂停开关布尔（与 /api/status 同口径），种子计数为 paused_torrents。
+    CHECK(stats["paused"].is_boolean());
+    CHECK_EQ(stats["paused"].get<bool>(), false);
+    CHECK_EQ(stats["paused_torrents"], 1LL);
+    CHECK_EQ(stats["active"], 1LL);
     CHECK_EQ(stats["category_counts"]["Movies"], 1LL);
     CHECK_EQ(stats["tag_counts"]["site-x"], 1LL);
     CHECK_EQ(stats["traffic"]["upload_speed"], 0LL);
