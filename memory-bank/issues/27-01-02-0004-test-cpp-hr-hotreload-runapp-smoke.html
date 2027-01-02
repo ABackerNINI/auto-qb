@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/issues/27-01-01-1750-feat-cpp-hr-wave-execution-unwired.html, memory-bank/tasks/27-01-02-0004-cpp-hr-hotreload-runapp-smoke.yaml">
 <meta name="doc-see" content="">
 <meta name="issue-tier" content="light">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="run_app 冒烟测试未断言 HR 取数通道热更新生效">
 <meta name="issue-summary" content="test_run_app_wiring_smoke 的 import 热更新只校验 quota.min_interval，未断言 HrRuntime::apply 后 /api/hr/status 的 worker_running、fetch_enabled、channel 与 rounds 随新配置生效；删掉 app.cpp 配置回调里的 hr_runtime.apply() 现有测试仍全绿。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">27-01-02-0004-test-cpp-hr-hotreload-runapp-smoke</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2027-01-02 00:04</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
 
@@ -119,7 +119,15 @@
   <h2><span class="no">§04</span>状态变更日志</h2>
   <ul>
     <li>2027-01-02 00:04 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+    <li>2027-01-02 — 状态 Open → Done（kb.step）</li>
   </ul>
+  <h3>修复后补充</h3>
+  <p><strong>实际修法：</strong>在 <code>src-cpp/tests/unit/test_web_routes_hr_backup.cpp</code> 两处补断言：</p>
+  <ul>
+    <li><code>test_run_app_wiring_smoke</code>：真实 run_app 热导入同时把 <code>hr_check.channel</code> 从关闭改为启用（含 token/端口/发现端口）；导入前断言 <code>worker_running=true / fetch_enabled=false / token_source=none / rounds=0</code>，导入后断言 <code>worker_running=true / fetch_enabled=true</code> 且 <code>channel.enabled/listening=true / token_source=config / port</code> 为新配置端口；导出树改为 JSON 解析后改 <code>min_interval</code> 与 <code>channel</code>。</li>
+    <li><code>test_hr_runtime_backed_status_and_refresh</code>：复用既有 atomic ConfigView + runtime + 路由夹具，<code>runtime.apply</code> 热启用通道后校验 <code>worker_running/fetch_enabled/channel.token_source/listening/port</code>，触发 <code>hr_refresh</code> 断言 <code>rounds</code> 在新配置下继续推进；再热关闭通道断言 <code>fetch_enabled=false / token_source=none</code> 且 <code>rounds</code> 保持。</li>
+  </ul>
+  <p><strong>验证：</strong>临时删除 <code>app.cpp</code> 回调里的 <code>hr_runtime.apply()</code> 后 <code>test_run_app_wiring_smoke</code> 4 条断言变红（<code>fetch_enabled</code>/<code>listening</code>/<code>token_source</code>/<code>port</code>）；恢复后 <code>commands run cpp.build</code> + <code>commands run cpp.test</code> 全绿（58/58）。</p>
 </section>
 
 <footer>

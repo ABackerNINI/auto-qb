@@ -1013,11 +1013,31 @@ void test_run_app_wiring_smoke() {
         CHECK(exported2);
         if (exported2) {
             CHECK_EQ(exported2->status, 200);
+            const auto initial2 = Json::parse(ready2->body);
+            CHECK_EQ(initial2.value("worker_running", false), true);
+            CHECK_EQ(initial2.value("fetch_enabled", true), false);
+            CHECK_EQ(initial2.at("channel").value("token_source", std::string()), std::string("none"));
+            CHECK_EQ(initial2.value("rounds", -1), 0);
             const auto bundle = Json::parse(exported2->body);
-            std::string edited = bundle.at("config_yaml").get<std::string>();
-            const auto pos = edited.find("\"90S\"");
+            const std::string raw_yaml = bundle.at("config_yaml").get<std::string>();
+            const auto pos = raw_yaml.find("\"90S\"");
             CHECK(pos != std::string::npos);
-            if (pos != std::string::npos) edited.replace(pos, 5, "\"77S\"");
+            // 导入同时启用 HR 取数通道：/api/hr/status 的 fetch_enabled / channel 反映必须
+            // 经过 app.cpp 配置回调里的 hr_runtime.apply()，删除该调用应使下面的断言变红。
+            int hr_port = reserve_free_port();
+            int hr_disc_port = reserve_free_port();
+            for (int i = 0; i < 5 && (hr_port <= 0 || hr_disc_port <= 0 || hr_port == hr_disc_port); ++i) {
+                hr_port = reserve_free_port();
+                hr_disc_port = reserve_free_port();
+            }
+            CHECK(hr_port > 0 && hr_disc_port > 0 && hr_port != hr_disc_port);
+            Json tree = Json::parse(raw_yaml);
+            Json& hr_cfg = tree.at("config").at("hr_check");
+            hr_cfg["min_interval"] = "77S";
+            hr_cfg["channel"] = Json{{"enabled", true}, {"host", "127.0.0.1"},
+                                     {"port", hr_port}, {"discovery_port", hr_disc_port},
+                                     {"pairing", "off"}, {"token", "smoke_hr_token"}};
+            const std::string edited = tree.dump();
             const auto imported2 = raw2.Post("/api/backup/import", raw_headers,
                 Json{{"sections", Json{{"config_yaml", edited}}}}.dump(), "application/json");
             CHECK(imported2);
@@ -1028,7 +1048,16 @@ void test_run_app_wiring_smoke() {
             CHECK(status2);
             if (status2) {
                 CHECK_EQ(status2->status, 200);
-                CHECK_EQ(Json::parse(status2->body).at("sites")[0].at("quota").value("min_interval", 0.0), 77.0); }
+                const auto st = Json::parse(status2->body);
+                CHECK_EQ(st.at("sites")[0].at("quota").value("min_interval", 0.0), 77.0);
+                CHECK_EQ(st.value("worker_running", false), true);
+                CHECK_EQ(st.value("fetch_enabled", false), true);
+                const auto& ch = st.at("channel");
+                CHECK_EQ(ch.value("enabled", false), true);
+                CHECK_EQ(ch.value("listening", false), true);
+                CHECK_EQ(ch.value("token_source", std::string()), std::string("config"));
+                CHECK_EQ(ch.value("port", 0), hr_port);
+                CHECK(st.contains("rounds")); }
             const auto export3 = raw2.Get("/api/backup/export", raw_headers);
             CHECK(export3);
             if (export3) CHECK(export3->body.find("77S") != std::string::npos);
@@ -1085,6 +1114,60 @@ void test_hr_runtime_backed_status_and_refresh() {
     CHECK_EQ(none.http_status, 409);
     CHECK_EQ(none.error_code, std::string("hr_runtime_unavailable"));
     live->store(cfg);
+
+    // 配置热更新启用取数通道：runtime.apply 重启后 /api/hr/status 立即反映新配置，
+    // rounds 在新配置下继续推进；关闭通道再 apply 回到只读共享。
+    int hr_port = reserve_free_port();
+    CHECK(hr_port > 0);
+    auto enabled = std::make_shared<auto_qb::contracts::ConfigView>(*cfg);
+    enabled->hr_check.channel.enabled = true;
+    enabled->hr_check.channel.host = "127.0.0.1";
+    enabled->hr_check.channel.port = hr_port;
+    enabled->hr_check.channel.discovery_port = 0;
+    enabled->hr_check.channel.pairing = "off";
+    enabled->hr_check.channel.token = "smoke_cfg_token";
+    enabled->hr_check.channel.request_timeout = 0.2;
+    live->store(enabled);
+    if (f.deps.live_config) f.deps.live_config->store(enabled);
+    std::string apply_error;
+    CHECK(runtime.apply(apply_error));
+    auto st3 = f.body(f.send("GET", "/api/hr/status"));
+    // 取端口到 runtime.apply() 绑定之间有窗口，端口被抢时 listening 起不来，重取端口再 apply 一次。
+    for (int retry = 0; retry < 2 && !st3.at("channel").value("listening", false); ++retry) {
+        hr_port = reserve_free_port();
+        enabled->hr_check.channel.port = hr_port;
+        live->store(enabled);
+        if (f.deps.live_config) f.deps.live_config->store(enabled);
+        CHECK(runtime.apply(apply_error));
+        st3 = f.body(f.send("GET", "/api/hr/status"));
+    }
+    CHECK_EQ(st3.at("worker_running"), true);
+    CHECK_EQ(st3.at("fetch_enabled"), true);
+    CHECK_EQ(st3.at("channel").at("enabled"), true);
+    CHECK_EQ(st3.at("channel").at("listening"), true);
+    CHECK_EQ(st3.at("channel").at("token_source"), std::string("config"));
+    CHECK_EQ(st3.at("channel").at("port").get<int>(), hr_port);
+    const int rounds_before = st3.at("rounds").get<int>();
+    CHECK(rounds_before >= 1);
+    const auto refresh2 = f.proc.process(cmd("hr_refresh", Json{{"site", "SiteA"}}));
+    CHECK_EQ(refresh2.http_status, 200);
+    CHECK_EQ(refresh2.result.at("requested").size(), 1U);
+    for (int i = 0; i < 300 && f.body(f.send("GET", "/api/hr/status")).at("rounds").get<int>() <= rounds_before; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    const auto st4 = f.body(f.send("GET", "/api/hr/status"));
+    CHECK(st4.at("rounds").get<int>() > rounds_before);
+
+    auto channel_off = std::make_shared<auto_qb::contracts::ConfigView>(*enabled);
+    channel_off->hr_check.channel.enabled = false;
+    live->store(channel_off);
+    if (f.deps.live_config) f.deps.live_config->store(channel_off);
+    CHECK(runtime.apply(apply_error));
+    const auto st5 = f.body(f.send("GET", "/api/hr/status"));
+    CHECK_EQ(st5.at("worker_running"), true);
+    CHECK_EQ(st5.at("fetch_enabled"), false);
+    CHECK_EQ(st5.at("channel").at("token_source"), std::string("none"));
+    CHECK_EQ(st5.at("rounds").get<int>(), st4.at("rounds").get<int>());
 
     runtime.stop();
     const auto stopped = f.proc.process(cmd("hr_refresh", Json::object()));

@@ -3,13 +3,28 @@ topic: cpp-hr-hotreload-runapp-smoke
 plan: ''
 issues:
 - memory-bank/issues/27-01-02-0004-test-cpp-hr-hotreload-runapp-smoke.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2027-01-02 00:04
-events: []
+  state: done
+  evidence: test_run_app_wiring_smoke 热更新启用 HR 通道断言 fetch_enabled/listening/token_source/port；临时删 app.cpp 回调 hr_runtime.apply 后 4 断言变红，恢复后 cpp.test 58/58 通过
+  updated: 2027-01-02 01:37
+events:
+- time: 2027-01-02 01:37
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2027-01-02 01:37
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 补 run_app 冒烟与 runtime 路由测试覆盖 HR 热更新 apply（通道字段/rounds），验证删 apply 变红后恢复全绿
+- time: 2027-01-02 09:48
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'review: 分面(正确性/安全) r1 2 条(F1 nit issue HTML §04 嵌套不合法, F2 minor 通道端口先取后放 TOCTOU 致偶发假红), 引文校验 2/2 通过; 发现×修复对照表: F1(nit,issue html 行123,§04 ul 内嵌 h3/p/ul)→补闭合外层 ul 并把修复后补充块提到 ul 外·引文 PASS; F2(minor,cpp 行1029,reserve 端口撞同值/窗口被抢)→smoke 循环重取端口直到 hr_port≠hr_disc_port, runtime 测试 listening 未起时重取端口再 apply 一次; 自查闭合(累计修复 22 行≤100/无 blocker 修复/未触红线); 全轮 修 1/入池 0/检 2/2/轮 1, 基 413158b4b89b, 派发 2, 自查 22 行'
 hold: ''
-checksum: a06d80339574bdbe8219a5b07e3f126a96adf7ad6fd05b0119f129140d28f198
+checksum: c1d09195649cd1cd7e3e0a05bc1208cb9b336279247461173055b3c36dac55ea
