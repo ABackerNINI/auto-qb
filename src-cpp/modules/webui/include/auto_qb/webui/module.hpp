@@ -89,6 +89,13 @@ struct WebRuntimeOptions {
     std::function<contracts::WebJson(const contracts::Torrent&)>
         health_fragment_projection;
 
+    // relocate 行投影 seam(R6b): 应用层注入, 对单条 typed 记录返回 relocate 标注片段
+    // (job 成员优先, 未命中回落 foreign notified 账 B/mismatch); 复用 app 层同一
+    // project_relocate_projection 口径。空 hook / 非对象 = 行基底 relocate 落 null
+    // (测试 / DOM-only 读模型)。片段整体回写 relocate 键。
+    std::function<contracts::WebJson(const contracts::Torrent&)>
+        relocate_fragment_projection;
+
     // /api/search typed 行文件清单 seam(B5): 应用层注入, 按 hash 返回归一化文件名
     // 清单(复用 shows/grouping 侧既有 files_for_hash 60s TTL 缓存 + 负缓存/单飞);
     // 缓存未命中仍由既有 provider 兜底拉取, 不在本模块另起同步 qB 链路。空 hook =

@@ -161,12 +161,13 @@ Json detail_torrent_payload(
     const contracts::Torrent& record,
     const Json& row,
     const std::vector<contracts::TrackerConfigView>& confs,
-    const std::map<std::string, hr::HrSiteView>* views) {
+    const std::map<std::string, hr::HrSiteView>* views,
+    const Json& relocate) {
     Json torrent = row;
     // Python injects site (tracker_name) + HR display fields + relocate projection.
     // HR 字段与成员行共用同一判定/投影口径(evaluate_member_hr + project_hr_fields)。
     torrent["site"] = "Unknown";
-    torrent["relocate"] = nullptr;
+    torrent["relocate"] = relocate;
     const HrMemberVerdict hr = evaluate_member_hr(record, confs, views);
     project_hr_fields(torrent, hr);
     torrent["infohash_v1"] = record.hash_v1;
@@ -183,10 +184,17 @@ contracts::HttpResponse handle_torrent_detail(
     const auto& confs =
         deps.config ? deps.config->trackers : std::vector<contracts::TrackerConfigView>{};
     auto views = deps.hr ? deps.hr->site_views() : nullptr;
+    // 详情段 relocate 与列表成员视图同一投影口径(对齐 Python torrent_detail.py:68):
+    // job 成员优先, 未命中回落 foreign notified 账; 闸逐拍实时(relocate.enabled,
+    // current_config 取 live_config 热重载值, 回落静态 config)。
+    const auto live_cfg = current_config(deps);
+    const bool rel_enabled = live_cfg && live_cfg->relocate.enabled;
+    const Json relocate = project_relocate_projection(
+        deps.relocate, *record, rel_enabled);
     return route_json_response(
         200, {{"torrent", detail_torrent_payload(
                   *record, torrent_to_web_json(*record, &confs, views.get()),
-                  confs, views.get())}});
+                  confs, views.get(), relocate)}});
 }
 
 contracts::HttpResponse handle_torrent_trackers(

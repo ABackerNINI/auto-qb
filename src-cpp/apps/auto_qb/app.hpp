@@ -561,6 +561,14 @@ bool should_observe_tracker_health(const contracts::Torrent& torrent);
 contracts::WebJson project_relocate_fragment(
     const relocate::RelocateJob& job, const std::string& torrent_hash);
 
+// R6b relocate 行级标注统一解析口径(对齐 Python views.py::_relocate_member):
+// job 成员命中优先(成员标注面); 未命中回落 foreign notified 账 —— 仅配置闸开启且
+// kind ∈ {B, mismatch} 出 foreign_member 同形片段(A 由 job 面接管, null 模块/无条目/
+// 闸关闭/类别不呈现一律 null)。foreign_enabled 对齐 Python `relocate.enabled` 闸。
+contracts::WebJson project_relocate_projection(
+    relocate::RelocateModule* relocate, const contracts::Torrent& torrent,
+    bool foreign_enabled);
+
 // B4 定义合并纯函数(可测): store/maindata 派生为基底, qB 定义惰性补充。
 // 分类: 同名以 qB 非空 save_path 覆盖基底, qB 空路径保留基底; 标签: 并集去重, 空 tag 丢弃。
 contracts::WebJson merge_qb_categories(

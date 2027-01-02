@@ -1162,6 +1162,37 @@ contracts::WebJson build_relocate_fragment(
     return fragment;
 }
 
+// R6b foreign 通知态标注片段: 对齐 Python views_relocate.foreign_member(:186-209) 字段
+// 契约。通知态专属位: first_seen(账面首见, 同时占 updated_at 槽)、expired(location 置空
+// = 映射已过期)、kind 透传(B/mismatch); 其余与 member_relocate 同形缺省。
+contracts::WebJson build_relocate_foreign_fragment(
+    const relocate::ForeignNotifiedEntry& entry) {
+    contracts::WebJson fragment = contracts::WebJson::object();
+    const std::string location = entry.location;
+    fragment["state"] = "foreign";
+    fragment["phase"] = entry.phase;
+    fragment["job_id"] = entry.job_id;
+    fragment["mover"] = false;
+    fragment["src"] = entry.root;
+    fragment["dst"] = location;
+    fragment["alias_kind"] = "";
+    fragment["alias_count"] = 0;
+    fragment["created_at"] = 0.0;
+    fragment["armed_at"] = 0.0;
+    fragment["updated_at"] = entry.first_seen;
+    fragment["origin"] = "";
+    fragment["reason"] = "";
+    fragment["resume_pending_count"] = 0;
+    fragment["resume_pending_hashes"] = contracts::WebJson::array();
+    fragment["resume_retries"] = 0;
+    fragment["resume_exhausted"] = false;
+    fragment["finalize"] = "";
+    fragment["first_seen"] = entry.first_seen;
+    fragment["expired"] = location.empty();
+    fragment["kind"] = entry.kind;
+    return fragment;
+}
+
 // 模板变量替换(对齐 Python infra/utils_paths.replace_vars): 当前仅支持
 // ${required_seeding_time} → hr.required_seeding_time_raw; 无 HR 配置时留原文。
 std::string replace_vars(const std::string& text, const contracts::HrRuleView* hr) {
@@ -1339,8 +1370,9 @@ contracts::WebJson build_member_row(
     item["uploaded"] = torrent.uploaded;
     item["size"] = torrent.size;
     item["save_path"] = torrent.save_path;
-    // relocate 标注: 由 project_snapshot 的 relocate_provider 派生; 无 job/无 provider
-    // 落 null。foreign 通知账与完整 Job 字段(alias/origin/resume 等)本片未实现, 缺省诚实 null。
+    // relocate 标注: 由 project_snapshot 的 relocate_provider 派生; 无 job/无 provider/
+    // 闸关/类别不呈现落 null。foreign 通知账已由 provider 投影(kind B/mismatch);
+    // 完整 Job 扩展字段(alias/origin/resume 等)尚未实现, 缺省诚实 null/0/[]/false。
     item["relocate"] = relocate ? *relocate : contracts::WebJson(nullptr);
 
     contracts::WebJson tags = contracts::WebJson::array();
@@ -2051,6 +2083,25 @@ bool should_observe_tracker_health(const contracts::Torrent& torrent) {
 contracts::WebJson project_relocate_fragment(
     const relocate::RelocateJob& job, const std::string& torrent_hash) {
     return build_relocate_fragment(job, torrent_hash);
+}
+
+contracts::WebJson project_relocate_projection(
+    relocate::RelocateModule* relocate, const contracts::Torrent& torrent,
+    bool foreign_enabled) {
+    if (!relocate) return contracts::WebJson(nullptr);
+    const std::string hash = torrent_row_hash(torrent);
+    // job 成员命中优先: 与 Python snap.job_for 先行一致; 闸只作用于 foreign 回落分支。
+    if (const auto job = relocate->job_for_hash(hash)) {
+        return build_relocate_fragment(*job, hash);
+    }
+    if (!foreign_enabled) return contracts::WebJson(nullptr);
+    const auto entry = relocate->foreign_entry(hash);
+    if (!entry) return contracts::WebJson(nullptr);
+    // 呈现分流单点: 仅 B(终态账旧根命中)/mismatch(清单不一致)出块; A 已由 job 面接管。
+    if (entry->kind != "B" && entry->kind != "mismatch") {
+        return contracts::WebJson(nullptr);
+    }
+    return build_relocate_foreign_fragment(*entry);
 }
 
 contracts::WebJson merge_qb_categories(
@@ -3566,25 +3617,27 @@ int run_app(int argc, char** argv) {
             return outcome.health;
         };
         web_deps.tracker_health = resolve_health;
-        // B3 relocate 读侧标注: 只读查在途/终态 job 投影成员行; 未命中落 null。
-        // 生产态未挂 relocate stage 订阅, state_.jobs 为空, 标注恒 null; 组级聚合与
-        // foreign 通知账不在本片。
-        web_deps.relocate_annotation = [&relocate](
+        // Route deps are filled below; the SSE/relocate closures capture this reference
+        // and only read it at request time, after the fields are populated.
+        WebRouteDeps route_deps;
+        // R6b relocate 读侧标注: job 成员命中优先, 未命中回落 foreign notified 账
+        // (kind B/mismatch)。闸逐拍实时 —— 热重载经 apply_config_updated_commit 换
+        // live_config 与 loaded.config, 不在装配时按值截 enabled; 对齐 Python
+        // views.py::_foreign_entry 每次取实时 conf。组级聚合仍为既有 null 遗留。
+        const auto relocate_enabled_live = [&route_deps, &loaded]() -> bool {
+            const auto cfg =
+                route_deps.live_config ? route_deps.live_config->load() : loaded.config;
+            return cfg && cfg->relocate.enabled;
+        };
+        web_deps.relocate_annotation = [&relocate, &relocate_enabled_live](
             const contracts::Torrent& t) -> contracts::WebJson {
-            const std::string hash = torrent_row_hash(t);
-            if (const auto job = relocate.job_for_hash(hash)) {
-                return build_relocate_fragment(*job, hash);
-            }
-            return contracts::WebJson(nullptr);
+            return project_relocate_projection(&relocate, t, relocate_enabled_live());
         };
         web_deps.speed_mode = std::move(speed_mode);
         web_deps.server_state = make_qb_server_state_reader(qb);
         web_deps.traffic_view = traffic_view_json;
         auto web_read_model = create_app_web_read_model(
             config_path, loaded.config, std::move(web_deps));
-        // Route deps are filled below; the SSE closures capture this reference
-        // and only read it at request time, after the fields are populated.
-        WebRouteDeps route_deps;
         webui::WebRuntimeOptions web_options;
         web_options.error_events = error_ring;
         web_options.traffic_stream_scope_guard =
@@ -3621,6 +3674,15 @@ int run_app(int argc, char** argv) {
                 return build_tracker_health_fragment(
                     torrent, config->trackers, &health);
             };
+
+        // /api/search typed 行 relocate 标注(R6b): 与 /api/state 成员行/详情同一解析口径
+        // (job 优先 → foreign 回落), webui 模块只回写 relocate 键, 不复制判定/投影语义;
+        // 闸同源逐拍实时(relocate_enabled_live)。
+        web_options.relocate_fragment_projection =
+            [&relocate, &relocate_enabled_live](
+                const contracts::Torrent& torrent) -> contracts::WebJson {
+            return project_relocate_projection(&relocate, torrent, relocate_enabled_live());
+        };
 
         // /api/search typed 行文件清单(B5): 复用 shows/grouping 侧既有 files_for_hash
         // 60s TTL 缓存(含负缓存/单飞合并), 不在本模块另起同步 qB 链路; 归一化在 webui

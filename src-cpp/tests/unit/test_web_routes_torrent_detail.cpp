@@ -21,6 +21,7 @@
 #include "auto_qb/platform/http_client.hpp"
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/qb_client/qb_client.hpp"
+#include "auto_qb/relocate/module.hpp"
 #include "auto_qb/runtime/runtime.hpp"
 #include "auto_qb/state_ledger/state.hpp"
 #include "auto_qb/sync_pipeline/sync_pipeline.hpp"
@@ -352,6 +353,55 @@ void test_torrent_detail_reads() {
         CHECK_EQ(unavailable.status, 503);
         CHECK_EQ(Json::parse(unavailable.body).value("detail", ""), std::string("qB 未连接"));
     }
+}
+
+// R6b: 详情段 relocate 与列表成员视图同一投影口径: foreign B 条目出 foreign_member 片段;
+// 闸逐拍实时(live_config 热切换), 闸关回落 null。
+void test_torrent_detail_relocate_projection() {
+    Fixture fixture;
+    auto_qb::relocate::RelocateModule module;
+    auto_qb::relocate::RelocateState st;
+    auto_qb::relocate::ForeignNotifiedEntry entry;
+    entry.root = "C:/old";
+    entry.kind = "B";
+    entry.job_id = "jB";
+    entry.phase = "moving";
+    entry.location = "C:/old";
+    entry.first_seen = 12.5;
+    st.foreign_notified["HA"] = entry;
+    module.apply_state(st);
+
+    fixture.deps.relocate = &module;
+    fixture.deps.live_config = std::make_shared<
+        std::atomic<std::shared_ptr<const auto_qb::contracts::ConfigView>>>(
+        fixture.deps.config);
+    fixture.dispatcher.set_deps(fixture.deps);
+
+    // 闸开(live_config 热值): 详情段出 foreign 片段。
+    auto on = std::const_pointer_cast<auto_qb::contracts::ConfigView>(
+        fixture.deps.config);
+    on->relocate.enabled = true;
+    fixture.deps.live_config->store(on);
+
+    const auto detail = fixture.call("GET", "/api/torrents/HA");
+    CHECK_EQ(detail.status, 200);
+    const auto torrent = Json::parse(detail.body).at("torrent");
+    const auto rel = torrent.at("relocate");
+    CHECK(rel.is_object());
+    CHECK_EQ(rel.at("state").get<std::string>(), "foreign");
+    CHECK_EQ(rel.at("kind").get<std::string>(), "B");
+    CHECK_EQ(rel.at("src").get<std::string>(), "C:/old");
+    CHECK_EQ(rel.at("dst").get<std::string>(), "C:/old");
+    CHECK_EQ(rel.at("first_seen").get<double>(), 12.5);
+    CHECK(!rel.at("expired").get<bool>());
+
+    // 闸关(live_config 换值, 不重建 dispatcher): foreign 回落 null。
+    auto off = std::const_pointer_cast<auto_qb::contracts::ConfigView>(
+        fixture.deps.config);
+    off->relocate.enabled = false;
+    fixture.deps.live_config->store(off);
+    const auto gated = fixture.call("GET", "/api/torrents/HA");
+    CHECK(Json::parse(gated.body).at("torrent").at("relocate").is_null());
 }
 
 void test_content_disposition_and_mask_helpers() {
@@ -874,6 +924,7 @@ void test_inflight_timeout_reports_uncertain_and_invalidates_cache() {
 int main() {
     test_dispatcher_501_fallback();
     test_torrent_detail_reads();
+    test_torrent_detail_relocate_projection();
     test_content_disposition_and_mask_helpers();
     test_torrent_detail_write_validation();
     test_sync_bridge_write_truth_and_degradation();

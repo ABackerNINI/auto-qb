@@ -2709,6 +2709,13 @@ contracts::HttpResponse WebuiModule::handle_search(
                     }
                 }
             }
+            if (options_.relocate_fragment_projection) {
+                const contracts::WebJson relocate_fragment =
+                    options_.relocate_fragment_projection(torrent);
+                if (relocate_fragment.is_object()) {
+                    item.row["relocate"] = relocate_fragment;
+                }
+            }
             if (options_.site_provisional_provider) {
                 item.row["site_provisional"] = options_.site_provisional_provider();
             }

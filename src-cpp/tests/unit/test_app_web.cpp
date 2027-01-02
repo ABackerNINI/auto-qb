@@ -5835,6 +5835,221 @@ void test_relocate_module_lookup_direct() {
     CHECK_EQ(again->target, std::string("/changed"));
 }
 
+// R6b: foreign notified 账回落投影 —— B/mismatch 出 foreign_member 同形片段; A/无条目/
+// 闸关闭/空模块落 null; job 成员命中优先于 foreign 账。字段契约对齐 Python foreign_member。
+void test_relocate_foreign_projection() {
+    auto mk = [](const char* hash) {
+        Torrent t;
+        t.id = hash;
+        t.hash_v1 = hash;
+        t.name = hash;
+        t.state = "uploading";
+        return t;
+    };
+
+    relocate::RelocateModule module;
+    relocate::RelocateState state;
+    relocate::ForeignNotifiedEntry b;
+    b.root = "C:/old";
+    b.kind = "B";
+    b.job_id = "jB";
+    b.phase = "moving";
+    b.location = "C:/old";
+    b.first_seen = 12.5;
+    state.foreign_notified["FB"] = b;
+
+    relocate::ForeignNotifiedEntry m;
+    m.root = "C:/old2";
+    m.kind = "mismatch";
+    m.job_id = "";
+    m.phase = "pending";
+    m.location = "";
+    m.first_seen = 7.0;
+    state.foreign_notified["FM"] = m;
+
+    relocate::ForeignNotifiedEntry a;
+    a.root = "C:/old";
+    a.kind = "A";
+    a.job_id = "jA";
+    a.phase = "moving";
+    a.location = "C:/old";
+    a.first_seen = 3.0;
+    state.foreign_notified["FA"] = a;
+    module.apply_state(state);
+
+    // B 条目: 全字段 foreign_member 同形; location 非空 => expired=false。
+    WebJson fb = auto_qb::app::project_relocate_projection(&module, mk("FB"), true);
+    CHECK(fb.is_object());
+    CHECK_EQ(fb.at("state").get<std::string>(), "foreign");
+    CHECK_EQ(fb.at("phase").get<std::string>(), "moving");
+    CHECK_EQ(fb.at("job_id").get<std::string>(), "jB");
+    CHECK(!fb.at("mover").get<bool>());
+    CHECK_EQ(fb.at("src").get<std::string>(), "C:/old");
+    CHECK_EQ(fb.at("dst").get<std::string>(), "C:/old");
+    CHECK_EQ(fb.at("alias_kind").get<std::string>(), "");
+    CHECK_EQ(fb.at("alias_count").get<int>(), 0);
+    CHECK_EQ(fb.at("created_at").get<double>(), 0.0);
+    CHECK_EQ(fb.at("armed_at").get<double>(), 0.0);
+    CHECK_EQ(fb.at("updated_at").get<double>(), 12.5);
+    CHECK_EQ(fb.at("origin").get<std::string>(), "");
+    CHECK_EQ(fb.at("reason").get<std::string>(), "");
+    CHECK_EQ(fb.at("resume_pending_count").get<int>(), 0);
+    CHECK(fb.at("resume_pending_hashes").is_array());
+    CHECK_EQ(fb.at("resume_pending_hashes").size(), 0U);
+    CHECK_EQ(fb.at("resume_retries").get<int>(), 0);
+    CHECK(!fb.at("resume_exhausted").get<bool>());
+    CHECK_EQ(fb.at("finalize").get<std::string>(), "");
+    CHECK_EQ(fb.at("first_seen").get<double>(), 12.5);
+    CHECK(!fb.at("expired").get<bool>());
+    CHECK_EQ(fb.at("kind").get<std::string>(), "B");
+
+    // mismatch: location 空 => expired=true, dst=""; 其余同形。
+    WebJson fm = auto_qb::app::project_relocate_projection(&module, mk("FM"), true);
+    CHECK(fm.is_object());
+    CHECK_EQ(fm.at("state").get<std::string>(), "foreign");
+    CHECK_EQ(fm.at("src").get<std::string>(), "C:/old2");
+    CHECK_EQ(fm.at("dst").get<std::string>(), "");
+    CHECK_EQ(fm.at("updated_at").get<double>(), 7.0);
+    CHECK_EQ(fm.at("first_seen").get<double>(), 7.0);
+    CHECK(fm.at("expired").get<bool>());
+    CHECK_EQ(fm.at("kind").get<std::string>(), "mismatch");
+
+    // A 类不出块(由 job 面接管); 无条目 null。
+    CHECK(auto_qb::app::project_relocate_projection(&module, mk("FA"), true).is_null());
+    CHECK(auto_qb::app::project_relocate_projection(&module, mk("FN"), true).is_null());
+
+    // 闸关闭: foreign 回落 null(job 分支不受闸影响, 见下条)。
+    CHECK(auto_qb::app::project_relocate_projection(&module, mk("FB"), false).is_null());
+
+    // 空模块: 回落 null 不崩。
+    CHECK(auto_qb::app::project_relocate_projection(nullptr, mk("FB"), true).is_null());
+
+    // job 成员同时挂 foreign 账: job 分支优先(片段 state=job 相位, 非 foreign)。
+    relocate::RelocateJob job;
+    job.job_id = "j1";
+    job.hashes = {"FB"};
+    job.mover = "FB";
+    job.source = "/src/j1";
+    job.target = "/dst/j1";
+    job.phase = relocate::RelocateJobPhase::Completed;
+    relocate::RelocateState st2;
+    st2.jobs["j1"] = job;
+    module.apply_state(st2);
+    WebJson win = auto_qb::app::project_relocate_projection(&module, mk("FB"), true);
+    CHECK(win.is_object());
+    CHECK_EQ(win.at("state").get<std::string>(), "done");
+    CHECK_EQ(win.at("job_id").get<std::string>(), "j1");
+}
+
+// R6b nit: 闸配置源逐拍实时 —— 投影 provider 每次调用读实时 enabled, 不在装配时按值截。
+// 生产接线读 route_deps.live_config->load()(回落 loaded.config); 此处以等价 atomic 槽
+// 钉住同一模式: 热切换槽内配置后投影随之翻转。
+void test_relocate_gate_live_switch() {
+    auto mk = [](const char* hash) {
+        Torrent t;
+        t.id = hash;
+        t.hash_v1 = hash;
+        t.name = hash;
+        t.state = "uploading";
+        return t;
+    };
+
+    relocate::RelocateModule module;
+    relocate::RelocateState state;
+    relocate::ForeignNotifiedEntry b;
+    b.root = "C:/old";
+    b.kind = "B";
+    b.job_id = "jB";
+    b.phase = "moving";
+    b.location = "C:/old";
+    b.first_seen = 12.5;
+    state.foreign_notified["FB"] = b;
+    module.apply_state(state);
+
+    auto slot = std::make_shared<
+        std::atomic<std::shared_ptr<const ConfigView>>>();
+    auto off = std::make_shared<ConfigView>();
+    off->relocate.enabled = false;
+    slot->store(off);
+    auto provider = [&module, &slot](const Torrent& t) -> WebJson {
+        const auto cfg = slot->load();
+        return auto_qb::app::project_relocate_projection(&module, t,
+                                           cfg && cfg->relocate.enabled);
+    };
+    // 闸关: foreign 回落 null。
+    CHECK(provider(mk("FB")).is_null());
+
+    // 热切换闸开: 同一 provider 闭包下次调用即出块(未按值截旧闸值)。
+    auto on = std::make_shared<ConfigView>();
+    on->relocate.enabled = true;
+    slot->store(on);
+    const auto rel = provider(mk("FB"));
+    CHECK(rel.is_object());
+    CHECK_EQ(rel.at("kind").get<std::string>(), "B");
+}
+
+// R6b: 经 project_web_rows provider 注入统一解析口径, 行级 relocate 落位。
+void test_relocate_foreign_row_wiring() {
+    auto mk = [](const char* hash) {
+        Torrent t;
+        t.id = hash;
+        t.hash_v1 = hash;
+        t.name = hash;
+        t.state = "uploading";
+        return t;
+    };
+    std::vector<auto_qb::contracts::TorrentRef> refs;
+    refs.push_back(std::make_shared<const Torrent>(mk("FB").clone()));
+    refs.push_back(std::make_shared<const Torrent>(mk("FM").clone()));
+    refs.push_back(std::make_shared<const Torrent>(mk("FA").clone()));
+    refs.push_back(std::make_shared<const Torrent>(mk("FN").clone()));
+    const auto_qb::contracts::Snapshot snapshot(std::move(refs));
+
+    relocate::RelocateModule module;
+    relocate::RelocateState state;
+    relocate::ForeignNotifiedEntry b;
+    b.root = "C:/old";
+    b.kind = "B";
+    b.job_id = "jB";
+    b.phase = "moving";
+    b.location = "C:/old";
+    b.first_seen = 12.5;
+    state.foreign_notified["FB"] = b;
+    relocate::ForeignNotifiedEntry m;
+    m.root = "C:/old2";
+    m.kind = "mismatch";
+    m.job_id = "";
+    m.phase = "pending";
+    m.location = "";
+    m.first_seen = 7.0;
+    state.foreign_notified["FM"] = m;
+    relocate::ForeignNotifiedEntry a;
+    a.root = "C:/old";
+    a.kind = "A";
+    a.job_id = "jA";
+    a.phase = "moving";
+    a.location = "C:/old";
+    a.first_seen = 3.0;
+    state.foreign_notified["FA"] = a;
+    module.apply_state(state);
+
+    auto provider = [&module](const Torrent& t) -> WebJson {
+        return auto_qb::app::project_relocate_projection(&module, t, true);
+    };
+    static const std::vector<TrackerConfigView> empty_confs;
+    const WebJson rows = auto_qb::app::project_web_rows(snapshot, empty_confs, provider);
+    std::map<std::string, const WebJson*> by_hash;
+    for (const WebJson& row : rows.at("torrents")) {
+        by_hash[row.at("hash").get<std::string>()] = &row;
+    }
+    CHECK(by_hash.at("FB")->at("relocate").is_object());
+    CHECK_EQ(by_hash.at("FB")->at("relocate").at("kind").get<std::string>(), "B");
+    CHECK(by_hash.at("FM")->at("relocate").is_object());
+    CHECK_EQ(by_hash.at("FM")->at("relocate").at("kind").get<std::string>(), "mismatch");
+    CHECK(by_hash.at("FA")->at("relocate").is_null());
+    CHECK(by_hash.at("FN")->at("relocate").is_null());
+}
+
 // B4: 分类定义合并 —— 同名 qB 非空路径覆盖基底, 空路径保留基底, 缺失补充。
 void test_merge_qb_categories() {
     WebJson base = WebJson::object();
@@ -7089,6 +7304,9 @@ int main() {
     test_relocate_fragment_fields();
     test_relocate_group_row_null();
     test_relocate_module_lookup_direct();
+    test_relocate_foreign_projection();
+    test_relocate_gate_live_switch();
+    test_relocate_foreign_row_wiring();
     test_merge_qb_categories();
     test_merge_qb_tags();
     test_lazy_definition_cache();
