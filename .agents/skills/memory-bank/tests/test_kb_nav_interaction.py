@@ -51,9 +51,10 @@ gen_doc_map.collect() 本体的键集合 —— 它是闸门/守阵消费单点 
 - test_batch_actions_idempotent: 批量 pin/hide 幂等 (every 动态方向 / 过滤已达态 / 落盘链不绕开) + 批量隐藏剪出选区
 - test_multiselect_chrome_and_escapes: 顶栏已选N chip ([hidden] 兜底/点击清空) + Esc 退栈末档清多选 (序在 drawer 后 sel 前) + setView 清空 + Ctrl+A 台账非输入态全选
 - test_batch_copy_paths_and_open_links: copyText 双链路降级 + 批量复制每行一个按可见序 + 打开 >5 confirm 走 MB 路由
-- test_pin_zone_collapse_toggle: 置顶区标题行的折叠按钮 (原生 button / aria-expanded + aria-controls / 折叠箭头方向) 切换置顶区主体可见性并持久化 (node 回放真实 JS)
+- test_pin_zone_collapse_toggle: 置顶区标题**整行**即折叠按钮 (原生 button 占满整行 / aria-expanded + aria-controls / 折叠箭头方向 / 图钉实心图标在「置顶 · PINNED」前) 切换主体可见性并持久化 (node 回放真实 JS)
 - test_pin_row_click_opens_drawer_via_shared_path: 置顶区条目单击与主表共用同一 openRowDetail 单点 (同 renderDrawer / 同 sel 高亮), 不再单开原文
-- test_working_zone_collapse_toggle: 工作专区折叠按钮 (原生 button / aria-expanded + aria-controls / 折叠箭头) 切换主体可见性并持久化 (mb-nav-working-collapsed), 折叠不重建 innerHTML 保焦点 (node 回放真实 JS)
+- test_working_zone_collapse_toggle: 工作专区标题**整行**即折叠按钮 (原生 button 占满整行 / aria-expanded + aria-controls / 折叠箭头) 切换主体可见性并持久化 (mb-nav-working-collapsed), 折叠不重建 innerHTML 保焦点 (node 回放真实 JS)
+- test_zone_head_whole_row_click_reaches_toggle: 置顶 / 处理中标题行整行可点 (点内层任意元素经 closest('.pzhead'|'.wzhead') 命中切换并早退, 不动选区抽屉) + 行点击仍走 openRowDetail (node 回放真实点击委托体)
 - test_ctx_menu_working_batch: 右键「加入/移出正在处理」data-act=working + 冻结 links 快照 + 批量文案带 N + toggleWorkingBatch 幂等 + saveWorking 落盘 + 移出按钮早退不误开抽屉 (node 回放真实 JS)
 - test_ctx_working_add_copies_paths: 右键「加入正在处理」顺带复制仓库路径 —— 仅加入方向复制 (全达态「移出」不复制), 复用 copyPaths 快照全量, 其他动作零副作用 (node 回放真实分发体)
 - test_copy_path_toast: 复制仓库路径给非模态 toast 反馈 —— 成功/剪贴板拒绝双态真实文案, 低层 copyText 返 Promise<boolean> 不谎报, 连发清旧 timer + 2s 自动收 (node 回放真实三函数体)
@@ -609,7 +610,8 @@ def test_batch_copy_paths_and_open_links() -> None:
 
 
 def test_pin_zone_collapse_toggle(tmp_path) -> None:
-    """2026-11-03 用户要求: 置顶区标题旁加折叠 / 展开控件 —— 收起后标题行与展开入口仍可见
+    """2026-11-03 用户要求 + 2027-01-02 改: 置顶区标题**整行**即折叠按钮 (原生 <button> 占满整行,
+    不再只认小箭头; 箭头/图钉/标题/计数/右侧提示点哪都切换) —— 收起后标题行与展开入口仍可见
     (箭头方向随 .collapsed 旋转), 且折叠只动置顶区**主体**, 不重渲染整表 (重建 innerHTML 会把
     键盘焦点从按钮丢回 body)。状态按仓库既有做法落 localStorage (同 PINS_KEY 口径, try/catch
     兜底; boot 唯一装载点, derive 不碰 —— 否则 30s 轮询会把用户收起的区又展开)。
@@ -621,21 +623,33 @@ def test_pin_zone_collapse_toggle(tmp_path) -> None:
     assert "function loadPinCollapsed" in text and "function savePinCollapsed" in text, "缺折叠态存 / 读函数"
     assert "function applyPinCollapse" in text and "function togglePinCollapsed" in text, "缺折叠应用 / 切换单点"
 
-    btn = re.search(r'<button class="pztoggle" id="pzToggle".*?>', text, re.S)
-    assert btn, "置顶区标题行缺折叠按钮 #pzToggle"
+    btn = re.search(r'<button class="pzhead" id="pzToggle".*?>', text, re.S)
+    assert btn, "置顶区标题行整行必须是折叠按钮 #pzToggle (.pzhead)"
     markup = btn.group(0)
     assert 'type="button"' in markup, "折叠控件必须是原生 button (可聚焦, 回车 / 空格可触发)"
     assert 'aria-expanded="' in markup and 'aria-controls="pzBody"' in markup, "缺无障碍展开态 / 受控区属性"
-    assert "aria-label=" in markup, "图标按钮缺无障碍名称"
+    assert "aria-label=" in markup, "整行按钮缺无障碍名称"
     css = _shell_css()
-    assert ".pinzone.collapsed .pztoggle svg" in css, "收起态缺箭头方向变化 (状态须可见)"
-    assert ".pztoggle:focus-visible" in css, "折叠按钮缺键盘焦点可见样式"
+    assert ".pinzone.collapsed .pzhead .pzchev svg" in css, "收起态缺箭头方向变化 (状态须可见)"
+    assert ".pzhead:focus-visible" in css, "整行按钮缺键盘焦点可见样式"
+    assert re.search(r"\.pzhead\s*\{[^}]*cursor:\s*pointer", css, re.S), "整行按钮缺手型光标 (可点提示)"
+    assert re.search(r"\.pzhead:hover\s*\{", css), "整行按钮缺悬停反馈"
+    pzmark_rule = re.search(r"\.pzhead \.pzmark svg \{[^}]*\}", css, re.S)
+    assert pzmark_rule and "fill: currentColor" in pzmark_rule.group(0), "置顶标题图钉缺实心样式 (对齐闪电)"
 
     zone = re.search(r"function renderPinZone\(\) \{(.*?)\n\}", text, re.S)
     assert zone and "applyPinCollapse()" in zone.group(1), "渲染末尾必须应用折叠态 (轮询重画后仍收起)"
     assert 'id="pzBody"' in zone.group(1), "置顶区主体缺受控容器 #pzBody (aria-controls 目标)"
+    head = re.search(r'<button class="pzhead" id="pzToggle".*?</button>', zone.group(1), re.S)
+    assert head, "标题行按钮必须包住整行内容 (箭头 / 图钉 / 标题 / 计数 / 右侧提示)"
+    h = head.group(0)
+    assert h.count("<button") == 1, "标题行内不得嵌套第二个 button (整行即唯一开关)"
+    for part in ('<span class="pzchev">', "CHEV_SVG", '<span class="pzmark"', "PIN_SVG", "置顶 · PINNED <b>(", '<span class="pzhint">'):
+        assert part in h, f"标题行按钮内缺 {part} (整行可点 + 置顶图标对齐)"
+    assert h.index("PIN_SVG") < h.index("置顶 · PINNED"), "图钉图标须在「置顶 · PINNED」之前 (对齐处理中闪电)"
     click = re.search(r'\$\("pinZone"\)\.addEventListener\("click", e => \{(.*?)\n  \}\);', text, re.S)
-    assert click and "togglePinCollapsed()" in click.group(1), "折叠按钮点击未接切换单点 (委托里缺早退分支)"
+    assert click and "togglePinCollapsed()" in click.group(1), "折叠切换未接切换单点"
+    assert 'closest(".pzhead")' in click.group(1), "标题行整行点击未接切换 (委托仍只认旧小箭头)"
 
     boot = re.search(r"function boot\(\) \{(.*?)\n\}", text, re.S)
     assert boot and boot.group(1).count("S.pinCollapsed = loadPinCollapsed()") == 1, (
@@ -752,9 +766,10 @@ def test_pin_row_click_opens_drawer_via_shared_path(tmp_path) -> None:
 
 
 def test_working_zone_collapse_toggle(tmp_path) -> None:
-    """工作专区折叠 (计划 D8): 照置顶区 applyPinCollapse 模式另写 applyWorkCollapse —— 只切
-    collapsed 类 / aria-expanded / [hidden], **不整表重渲染** (重建 innerHTML 会把键盘焦点从按钮
-    丢回 body)。状态落 WORKING_COLLAPSE_KEY, boot 唯一装载点, derive 不碰 (否则 30s 轮询把收起
+    """工作专区折叠 (计划 D8, 2027-01-02 改): 照置顶区 applyPinCollapse 模式另写 applyWorkCollapse
+    —— 只切 collapsed 类 / aria-expanded / [hidden], **不整表重渲染** (重建 innerHTML 会把键盘焦点
+    从按钮丢回 body)。标题**整行**即折叠按钮 (原生 <button> 占满整行, 箭头/闪电/标题/计数/提示点哪
+    都切换)。状态落 WORKING_COLLAPSE_KEY, boot 唯一装载点, derive 不碰 (否则 30s 轮询把收起
     的区又展开)。按钮为原生 <button> + aria-controls=wzBody, 回车/空格原生触发。node 回放真实
     函数体 (applyWorkCollapse / toggleWorkingCollapsed / saveWorkingCollapsed)。"""
     text = SHELL.read_text(encoding="utf-8")
@@ -763,21 +778,31 @@ def test_working_zone_collapse_toggle(tmp_path) -> None:
     assert "function loadWorkingCollapsed" in text and "function saveWorkingCollapsed" in text, "缺折叠态存/读函数"
     assert "function applyWorkCollapse" in text and "function toggleWorkingCollapsed" in text, "缺折叠应用/切换单点"
 
-    btn = re.search(r'<button class="wztoggle" id="wzToggle".*?>', text, re.S)
-    assert btn, "工作专区标题行缺折叠按钮 #wzToggle"
+    btn = re.search(r'<button class="wzhead" id="wzToggle".*?>', text, re.S)
+    assert btn, "工作专区标题行整行必须是折叠按钮 #wzToggle (.wzhead)"
     markup = btn.group(0)
     assert 'type="button"' in markup, "折叠控件必须是原生 button (可聚焦, 回车/空格可触发)"
     assert 'aria-expanded="' in markup and 'aria-controls="wzBody"' in markup, "缺无障碍展开态/受控区属性"
-    assert "aria-label=" in markup, "图标按钮缺无障碍名称"
+    assert "aria-label=" in markup, "整行按钮缺无障碍名称"
     css = _shell_css()
-    assert ".workzone.collapsed .wztoggle svg" in css, "收起态缺箭头方向变化 (状态须可见)"
-    assert ".wztoggle:focus-visible" in css, "折叠按钮缺键盘焦点可见样式"
+    assert ".workzone.collapsed .wzhead .wzchev svg" in css, "收起态缺箭头方向变化 (状态须可见)"
+    assert ".wzhead:focus-visible" in css, "整行按钮缺键盘焦点可见样式"
+    assert re.search(r"\.wzhead\s*\{[^}]*cursor:\s*pointer", css, re.S), "整行按钮缺手型光标 (可点提示)"
+    assert re.search(r"\.wzhead:hover\s*\{", css), "整行按钮缺悬停反馈"
 
     zone = re.search(r"function renderWorkingZone\(\) \{(.*?)\n\}", text, re.S)
     assert zone and "applyWorkCollapse()" in zone.group(1), "渲染末尾必须应用折叠态 (轮询重画后仍收起)"
     assert 'id="wzBody"' in zone.group(1), "工作专区主体缺受控容器 #wzBody (aria-controls 目标)"
+    head = re.search(r'<button class="wzhead" id="wzToggle".*?</button>', zone.group(1), re.S)
+    assert head, "标题行按钮必须包住整行内容 (箭头 / 闪电 / 标题 / 计数 / 右侧提示)"
+    h = head.group(0)
+    assert h.count("<button") == 1, "标题行内不得嵌套第二个 button (整行即唯一开关)"
+    for part in ('<span class="wzchev">', "CHEV_SVG", '<span class="wzmark"', "WORKING_SVG", "处理中 · WORKING <b>(", '<span class="wzhint">'):
+        assert part in h, f"标题行按钮内缺 {part} (整行可点 + 闪电图标在位)"
+    assert h.index("WORKING_SVG") < h.index("处理中 · WORKING"), "闪电图标须在「处理中 · WORKING」之前"
     click = re.search(r'\$\("workZone"\)\.addEventListener\("click", e => \{(.*?)\n  \}\);', text, re.S)
-    assert click and "toggleWorkingCollapsed()" in click.group(1), "折叠按钮点击未接切换单点 (委托里缺早退分支)"
+    assert click and "toggleWorkingCollapsed()" in click.group(1), "折叠切换未接切换单点"
+    assert 'closest(".wzhead")' in click.group(1), "标题行整行点击未接切换 (委托仍只认旧小箭头)"
 
     boot = re.search(r"function boot\(\) \{(.*?)\n\}", text, re.S)
     assert boot and boot.group(1).count("S.workingCollapsed = loadWorkingCollapsed()") == 1, (
@@ -832,6 +857,70 @@ def test_working_zone_collapse_toggle(tmp_path) -> None:
     assert got.get("init") == "false,true,false,undefined", f"初始应为展开态: {got}"
     assert got.get("after1") == "true,false,true,1", f"首次点击应收起且落盘: {got}"
     assert got.get("after2") == "false,true,false,0", f"再次点击应展开且落盘: {got}"
+
+
+def test_zone_head_whole_row_click_reaches_toggle(tmp_path) -> None:
+    """置顶 / 处理中标题行整行可点 (2027-01-02 用户要求: 不再只能点小箭头)。node 回放真实点击委托体:
+    内层任意元素 (箭头 / 图钉 / 闪电 / 标题 / 计数 / 右侧提示) 的 closest 命中 .pzhead / .wzhead →
+    只调 toggle*Collapsed 并早退 (不动选区 / 抽屉); 点在数据行上仍走 openRowDetail 不开折叠。
+    同时守两区标题图标对齐: 置顶 .pzmark (PIN_SVG) 与处理中 .wzmark (WORKING_SVG) 同构在位。"""
+    text = SHELL.read_text(encoding="utf-8")
+    css = _shell_css()
+    assert ".pzhead .pzmark" in css and ".wzhead .wzmark" in css, "置顶 / 处理中标题图标须同构在位"
+    for needle in ('<span class="pzmark" title="已置顶">', '<span class="wzmark" title="正在处理">'):
+        assert needle in text, f"标题图标 span 缺失: {needle}"
+    assert '<span class="pzchev">' in text and '<span class="wzchev">' in text, "箭头装饰 span 缺失"
+    assert "pztoggle" not in text and "wztoggle" not in text, "旧小箭头按钮类名残留 (整行已改原生 button)"
+    assert "wzchev" in text and "pzchev" in text
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node 不在 PATH (与仓库其余 JS 守阵同口径)")
+    pin_body = re.search(r'\$\("pinZone"\)\.addEventListener\("click", e => \{(.*?)\n  \}\);', text, re.S)
+    work_body = re.search(r'\$\("workZone"\)\.addEventListener\("click", e => \{(.*?)\n  \}\);', text, re.S)
+    assert pin_body and work_body, "点击委托结构搬家要同步本守阵"
+    probe = tmp_path / "zone_head_click_probe.js"
+    probe.write_text(
+        "const calls = { pin: 0, work: 0, open: 0, pinBtn: 0, multi: 0 };\n"
+        "const S = {};\n"
+        "let pinClick = null, workClick = null;\n"
+        "function $(id) { return { addEventListener: (t, fn) => { if (t !== 'click') return; "
+        "if (id === 'pinZone') pinClick = fn; if (id === 'workZone') workClick = fn; } }; }\n"
+        "function togglePinCollapsed() { calls.pin++; }\n"
+        "function toggleWorkingCollapsed() { calls.work++; }\n"
+        "function togglePin() { calls.pinBtn++; }\n"
+        "function toggleWorking() { calls.pinBtn++; }\n"
+        "function toggleMulti() { calls.multi++; }\n"
+        "function shiftMulti() { calls.multi++; }\n"
+        "function openRowDetail() { calls.open++; }\n"
+        '$("pinZone").addEventListener("click", e => {' + pin_body.group(1) + "\n});\n"
+        '$("workZone").addEventListener("click", e => {' + work_body.group(1) + "\n});\n"
+        "const inHead = sel => ({ closest: s => (s === sel ? { tagName: 'BUTTON' } : null) });\n"
+        "const ev = target => ({ target, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault() {} });\n"
+        "const snap = () => [calls.pin, calls.work, calls.open, calls.pinBtn, calls.multi].join(',');\n"
+        "pinClick(ev(inHead('.pzhead')));\n"
+        "workClick(ev(inHead('.wzhead')));\n"
+        "console.log('afterHead=' + snap());\n"
+        "const row = { dataset: { link: 'a.md' } };\n"
+        "pinClick(ev({ closest: s => (s === 'tr.pin-row' ? row : null) }));\n"
+        "workClick(ev({ closest: s => (s === 'tr.wip-row' ? row : null) }));\n"
+        "console.log('afterRow=' + snap());\n"
+        "console.log('anchor=' + S.multiAnchor);\n",
+        encoding="utf-8",
+    )
+    out = subprocess.run(
+        [node, str(probe)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=NODE_PROBE_TIMEOUT,
+    )
+    assert out.returncode == 0, out.stderr
+    got = dict(line.split("=", 1) for line in out.stdout.strip().splitlines())
+    assert got.get("afterHead") == "1,1,0,0,0", f"点标题行应只切换折叠并早退, 不得开抽屉 / 动选区: {got}"
+    assert got.get("afterRow") == "1,1,2,0,0", f"点数据行仍应走 openRowDetail: {got}"
+    assert got.get("anchor") == "a.md", f"行单击锚点未更新: {got}"
 
 
 def test_ctx_menu_working_batch(tmp_path) -> None:

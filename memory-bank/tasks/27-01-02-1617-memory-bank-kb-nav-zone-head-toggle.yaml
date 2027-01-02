@@ -1,0 +1,24 @@
+key: memory-bank-kb-nav-zone-head-toggle
+topic: memory-bank-kb-nav-zone-head-toggle
+plan: ''
+issues: []
+status: Done
+steps_provisional: false
+steps:
+- id: impl
+  state: done
+  evidence: 'nav_page.html: .pzhead/.wzhead 改原生 button 占满整行 (aria-expanded/aria-controls 挂整行), 箭头/图标/标题/计数/提示全在按钮内; 点击委托 closest 改 .pzhead/.wzhead; 悬停用不透明合成底防 sticky 透出; 置顶标题加 .pzmark 实心 PIN_SVG 对齐闪电'
+  updated: 2027-01-02 16:18
+events:
+- time: 2027-01-02 16:18
+  command: kb.step
+  step: impl
+  from: open
+  to: done
+- time: 2027-01-02 16:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'grilling 一轮 Q1-Q5 全按推荐拍板 (整条标题行可点/对称切换/标题行本身原生 button/实心图钉对齐闪电/隐藏区不动); 实施: nav_page.html 置顶与处理中两区 .pzhead/.wzhead 改整行原生 button 并加 .pzmark 实心 PIN_SVG, 点击委托 closest 改新类名, 悬停用不透明合成底防 sticky 透出; test_kb_nav_interaction 同步两条折叠守阵并新增整行点击 node 回放守阵 + 头部测试计划清单同步; 评审 r1 收 2 条 (minor 1 修: pzmark 实心断言改按规则体; nit 1 留痕: 整行 title 提示未恢复); kb-nav 四文件全绿, test.full 全绿 (见 kb.baseline)'
+hold: ''
+checksum: d787b2584779c930465b2e07536ec6670ec659681c3905fad60735bbb288ac7c
