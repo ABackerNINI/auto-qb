@@ -3749,6 +3749,9 @@ int run_app(int argc, char** argv) {
             ops.prune_bulks();
             // relocate 停滞收尾: 主循环每拍推进超窗在途 job 到终态(缝合同 Python daemon watcher)。
             relocate.finalize_pending();
+            // relocate foreign 外部种子探测: 主循环线程记账(场景 A 纳入 / B 告警呈现后置);
+            // 配置闸关 / dry_run 零动作零账。
+            relocate.scan_foreign();
             // G3 订阅泵一轮: 自带节拍节流(未就绪 3s / 心跳周期); --once 无事件循环不投递。
             traffic_pump.tick(*loaded.config, once);
             // GTM 源刷新一轮: 自带 refresh_interval 节流; --once 不跑定时刷新。

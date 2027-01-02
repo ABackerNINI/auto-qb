@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -198,9 +199,32 @@ struct RelocateHistoryEntry {
     bool operator==(const RelocateHistoryEntry&) const = default;
 };
 
+// Foreign 外部种子 notified 账条目(对齐 Python relocate_foreign.state["relocate.foreign.notified"]
+// 条目形状): root=来源旧根归一形; kind=A/B/mismatch; job_id/phase/location=命中 job 事实;
+// first_seen=首见挂钟时刻。本片只探测/记账/序列化, 场景 A 纳入与 B 告警呈现后置。
+struct ForeignNotifiedEntry {
+    std::string root;
+    std::string kind;
+    std::string job_id;
+    std::string phase;
+    std::string location;
+    double first_seen = 0.0;
+
+    bool operator==(const ForeignNotifiedEntry&) const = default;
+};
+
+// Foreign 分类命中事实(纯路径判定, 零 qB 请求; 对齐 Python ForeignHit)。
+struct ForeignHit {
+    const RelocateJob* job = nullptr;
+    std::string kind;  // A / B
+    std::string old_root;
+};
+
 struct RelocateState {
     std::map<std::string, RelocateJob> jobs;
     std::vector<RelocateHistoryEntry> history;
+    // hash -> notified 账(旧根外部种子探测结果); 旧档缺段 -> 空 map, 反序列化兼容。
+    std::map<std::string, ForeignNotifiedEntry> foreign_notified;
 
     bool operator==(const RelocateState&) const = default;
 };
@@ -342,6 +366,18 @@ public:
     // 返回值按值拷贝快照(与 active_jobs()/history() 同约定), 不暴露内部 state_ 引用。
     std::optional<RelocateJob> job_for_hash(const std::string& hash) const;
 
+    // ---- Foreign 外部种子探测(本片只探测/记账/序列化; 场景 A 纳入 / B 告警呈现后置) ----
+    // 主循环每拍调用: 配置闸 relocate.foreign_torrent 关 / dry_run / 未接读模型 => 零动作零账。
+    // 全量兜底扫只在时机位触发(激活首轮 / job arm 进窗; 翻闸由激活边沿覆盖, qB 重连在 C++ 无
+    // 事件源后置); 候选入内存 FIFO 池, 每拍预算 10 次文件表比对, 记录级惰性文件表缓存。
+    // 命中归一后恰等 job 旧根: 活跃 job => A, done 终态边(Completed + target 非空 + 建链) => B,
+    // 清单不一致 => mismatch; 成员并集 / 已在账幂等跳过; B 留到种子消失, A/mismatch job 不在账
+    // 或终态边沿摘账。返回本次新入账条数。
+    std::size_t scan_foreign();
+    // 只读视图: 整表按值拷贝(对齐 Python foreign_notified_view, 内容不变不换代语义)。
+    std::vector<ForeignNotifiedEntry> foreign_notified_view() const;
+    std::optional<ForeignNotifiedEntry> foreign_entry(const std::string& hash) const;
+
     // RelocatePort: rules `move_to` dispatch (Unsupported when relocate is disabled so
     // the rule engine retains its legacy WriteActions fallback).
     contracts::RuleActionOutcome run_action(const contracts::RuleActionRequest& request) override;
@@ -376,7 +412,20 @@ private:
     std::optional<std::int64_t> sample_dst_size(const std::string& path) const;
     static std::string phase_name(RelocateJobPhase phase);
     static std::string verdict_name(RelocateVerdict verdict);
+    // 闸门身份锚(对齐 Python linked_job_of): job 是否建过链(file/dir 别名形态或 alias_paths
+    // 非空); 从未建链的 direct job 旧根不入 foreign 探测闸。
+    static bool job_linked(const RelocateJob& job);
     void append_history(RelocateHistoryEntry entry);
+    // 候选分类(纯路径, 零 qB 请求): 活跃 job 旧根等值命中 => A; done 终态边(Completed + target
+    // 非空 + 建链)等值命中 => B; Failed/Cancelled 不产边; 未命中返回 nullopt(对齐 Python
+    // _foreign_classify)。
+    std::optional<ForeignHit> classify_foreign(const contracts::Torrent& torrent) const;
+    // 全部 job 已知成员 hash 并集(对齐 Python known_member_hashes_of; C++ job 无 resume_hashes /
+    // plan.extra_members / deferred 派生面, 偏差见切片说明)。
+    std::set<std::string> known_member_hashes() const;
+    // Foreign 清单比对: 返回 true=一致, false=不一致, nullopt=不可判定(qb 未接 / 账面或
+    // 种子文件表读空而另一侧非空), 调用方不记账(对齐 Python _foreign_files_match)。
+    std::optional<bool> foreign_files_match(const RelocateJob& job, const contracts::Torrent& torrent) const;
 
     std::shared_ptr<const contracts::ConfigView> config_;
     contracts::TorrentReadModel* torrents_ = nullptr;
@@ -395,6 +444,17 @@ private:
 
     // 停滞判定的两次体积采样记录(内存态, 不落盘): job_id -> (采样时刻, dst 字节数)。
     std::map<std::string, std::pair<double, std::int64_t>> size_samples_;
+    // Foreign 探测面内存态(不落盘; 对齐 Python _foreign_* 时机观测位/候选池/记录级缓存)。
+    bool foreign_seen_active_ = false;
+    bool foreign_need_first_scan_ = false;
+    std::set<std::string> foreign_window_;
+    std::deque<std::string> foreign_pending_;
+    mutable std::map<std::string, std::map<std::string, std::int64_t>> foreign_file_cache_;
+    // 每拍文件表比对预算(对齐 Python _FOREIGN_TICK_BUDGET=10; 一次比对 = 一次 qB files API 拉取)。
+    static constexpr std::size_t kForeignTickBudget = 10;
+    // 候选池内存上限(对齐 Python _FOREIGN_PENDING_MAX=1000): 超限丢最老(FIFO 队首), 极端突发
+    // 接受漏消费边界, 下次时机全量扫自愈。
+    static constexpr std::size_t kForeignPendingMax = 1000;
     RelocateState state_;
 };
 

@@ -266,6 +266,12 @@ std::string RelocateModule::verdict_name(RelocateVerdict verdict) {
     return "unknown";
 }
 
+bool RelocateModule::job_linked(const RelocateJob& job) {
+    if (job.form == "file_links" || job.form == "dir_alias") return true;
+    return std::any_of(job.alias_paths.begin(), job.alias_paths.end(),
+                       [](const std::string& p) { return !p.empty(); });
+}
+
 // ---------------------------------------------------------------- local filesystem port
 
 PathKind LocalRelocateFs::probe(const std::string& path) {
@@ -703,6 +709,9 @@ void RelocateModule::set_group_members_provider(GroupMembersProvider provider) {
 void RelocateModule::apply_state(const RelocateState& state) {
     state_ = state;
     size_samples_.clear();  // 内存态采样基线不落盘, 重启后首拍重建。
+    // 账重载: 候选池与记录级文件表缓存一并失效(对齐 Python 重启清空候选池; 缓存随快照代际重建)。
+    foreign_pending_.clear();
+    foreign_file_cache_.clear();
 }
 
 void RelocateModule::commit_state() {
@@ -1883,6 +1892,186 @@ std::optional<RelocateJob> RelocateModule::job_for_hash(const std::string& hash)
     return std::nullopt;
 }
 
+std::optional<bool> RelocateModule::foreign_files_match(const RelocateJob& job,
+                                                        const contracts::Torrent& torrent) const {
+    if (!qb_) return std::nullopt;
+    // 账面清单恒需带大小(对齐 Python _plan_files): 缺 file_sizes 即不可判定, 不以文件名清单
+    // 回退、不把大小记 -1 跳校验(评审 minor: 不误判一致)。
+    if (job.file_sizes.empty()) return std::nullopt;
+    std::map<std::string, std::int64_t> want;
+    for (const auto& [name, sz] : job.file_sizes) want[normalize_path(name, false)] = sz;
+    if (want.empty()) return std::nullopt;
+
+    // 记录级惰性文件表缓存(对齐 Python TorrentRecord.files): 同种子重复时机零 qB 请求;
+    // 拉取失败 / 读空不记负缓存, 下次时机兜底重扫。
+    std::map<std::string, std::int64_t> got;
+    if (const auto cache_it = foreign_file_cache_.find(torrent.id);
+        cache_it != foreign_file_cache_.end()) {
+        got = cache_it->second;
+    } else {
+        std::vector<contracts::TorrentFile> remote;
+        try {
+            remote = qb_->torrents_files(torrent.id);
+        } catch (...) {
+            return std::nullopt;  // qB 文件表拉取失败 -> 时机兜底重扫
+        }
+        if (remote.empty()) return std::nullopt;  // 种子文件表读空而账面非空 -> 不误判不一致
+        for (const auto& f : remote) got[normalize_path(f.name, false)] = f.size;
+        foreign_file_cache_.emplace(torrent.id, got);
+    }
+    if (got.size() != want.size()) return false;
+    for (const auto& [name, sz] : want) {
+        const auto it = got.find(name);
+        if (it == got.end()) return false;
+        if (it->second != sz) return false;  // got==want 含大小全等(Python D4 口径)
+    }
+    return true;
+}
+
+std::optional<ForeignHit> RelocateModule::classify_foreign(const contracts::Torrent& torrent) const {
+    if (torrent.save_path.empty()) return std::nullopt;
+    // 场景 A: 活跃(非终态) job 旧根; 建链锚 + 归一后恰等(对齐 Python :268)。
+    for (const auto& [jid, job] : state_.jobs) {
+        if (job.phase != RelocateJobPhase::Pending && job.phase != RelocateJobPhase::Moving) continue;
+        if (!job_linked(job)) continue;
+        if (paths_equal(job.source, torrent.save_path)) return ForeignHit{&job, "A", job.source};
+    }
+    // 场景 B: 终态边只由 Completed(done) 且 target 非空 + 建链 job 产出(对齐 Python :380);
+    // Failed/Cancelled 不产边直接 skip。
+    for (const auto& [jid, job] : state_.jobs) {
+        if (job.phase != RelocateJobPhase::Completed) continue;
+        if (job.target.empty()) continue;
+        if (!job_linked(job)) continue;
+        if (paths_equal(job.source, torrent.save_path)) return ForeignHit{&job, "B", job.source};
+    }
+    return std::nullopt;
+}
+
+std::set<std::string> RelocateModule::known_member_hashes() const {
+    std::set<std::string> out;
+    for (const auto& [jid, job] : state_.jobs) {
+        for (const auto& h : job.hashes) if (!h.empty()) out.insert(h);
+    }
+    // C++ RelocateJob 无 resume_hashes / plan.extra_members / deferred 字段, 对应并集面后置。
+    return out;
+}
+
+std::size_t RelocateModule::scan_foreign() {
+    const bool active = config().enabled && config().foreign_torrent;
+    // 闸口翻转观测(对齐 Python _foreign_seen_active / _foreign_need_first_scan): 激活边沿置待扫,
+    // 关->开不漏首轮; 闸门关时只做内存记账早退。
+    if (!foreign_seen_active_ && active) foreign_need_first_scan_ = true;
+    foreign_seen_active_ = active;
+    if (!active || dry_run_ || !torrents_) return 0;
+    const auto snap = torrents_->snapshot();
+    if (!snap) return 0;
+
+    std::set<std::string> live_hashes;
+    std::set<std::string> live_ids;
+    for (const auto& ref : snap->rows()) {
+        const std::string h = !ref->hash_v1.empty() ? ref->hash_v1 : ref->hash_v2;
+        if (!h.empty()) live_hashes.insert(h);
+        live_ids.insert(ref->id);
+    }
+
+    // 时机观测: 时机 1(启动/闸口激活首轮, 基线快照在位才扫); 时机 3(job arm 进窗, 新非终态
+    // job 入窗 => 全量兜底)。时机 2(翻闸)由 active 边沿覆盖; 时机 4(qB 重连)在 C++ 读模型
+    // 无 sync_epoch 事件源, 本片不可观测, 后置。
+    bool full_scan = foreign_need_first_scan_;
+    foreign_need_first_scan_ = false;
+    // 时机 3(job arm 进窗)。口径偏差: Python FINALIZE_WINDOW_PHASES=armed/rewritten, C++ 相位模型
+    // 无这两态, 现以非终态集合 {Pending,Moving} 等价近似; 待 C++ 相位模型补齐 armed/rewritten 后
+    // 再对齐(依据: 收尾窗成员即尚未收官的在途 job, 与非终态集合同外延)。
+    std::set<std::string> window;
+    for (const auto& [jid, job] : state_.jobs) {
+        if (job.phase == RelocateJobPhase::Pending || job.phase == RelocateJobPhase::Moving)
+            window.insert(jid);
+    }
+    if (!foreign_window_.empty() &&
+        !std::includes(foreign_window_.begin(), foreign_window_.end(), window.begin(), window.end())) {
+        full_scan = true;
+    }
+    foreign_window_ = window;
+
+    // 全量兜底扫: 纯路径判定入候选池(零 qB 请求); 已在账 / 已知成员不入池。
+    if (full_scan) {
+        const std::set<std::string> members = known_member_hashes();
+        for (const auto& h : live_hashes) {
+            if (state_.foreign_notified.count(h) || members.count(h)) continue;
+            if (std::find(foreign_pending_.begin(), foreign_pending_.end(), h) == foreign_pending_.end())
+                foreign_pending_.push_back(h);
+            // 超上限丢最老(队首); 漏消费边界由下次时机全量扫自愈。
+            while (foreign_pending_.size() > kForeignPendingMax) foreign_pending_.pop_front();
+        }
+    }
+
+    const std::set<std::string> members = known_member_hashes();
+    std::size_t budget = kForeignTickBudget;
+    std::size_t recorded = 0;
+    for (auto it = foreign_pending_.begin(); it != foreign_pending_.end(); ) {
+        if (budget == 0) break;  // 预算尽: 余量按 FIFO 序留池下拍续。
+        const std::string h = *it;
+        it = foreign_pending_.erase(it);  // 处理成功 / 不可判定均出队; 异常留池面本片无异常源。
+        if (!live_hashes.count(h)) continue;  // 排队期间消失: 出队。
+        const contracts::Torrent* t = nullptr;
+        for (const auto& ref : snap->rows()) {
+            const std::string th = !ref->hash_v1.empty() ? ref->hash_v1 : ref->hash_v2;
+            if (th == h) { t = &*ref; break; }
+        }
+        if (!t) continue;
+        if (members.count(h) || state_.foreign_notified.count(h)) continue;
+        const auto hit = classify_foreign(*t);
+        if (!hit) continue;
+        --budget;  // 预算只定界真文件表比对(qB files API); 纯路径判定不出预算。
+        const auto match = foreign_files_match(*hit->job, *t);
+        if (!match) continue;  // 不可判定不记账, 重试靠时机兜底扫。
+        ForeignNotifiedEntry entry;
+        entry.root = normalize_path(hit->old_root, false);
+        entry.kind = *match ? hit->kind : "mismatch";
+        entry.job_id = hit->job->job_id;
+        entry.phase = phase_name(hit->job->phase);
+        entry.location = hit->job->target;
+        entry.first_seen = now();
+        state_.foreign_notified[h] = std::move(entry);
+        ++recorded;
+    }
+
+    // 清理分流(对齐 Python): 种子消失 => 摘任意 kind; A/mismatch 的 job 不在账或已终态 => 摘;
+    // kind=B 一律保留到种子消失(_foreign_cleanup_stale_notified / _cleanup_job_terminal)。
+    std::vector<std::string> stale;
+    for (const auto& [h, entry] : state_.foreign_notified) {
+        if (!live_hashes.count(h)) { stale.push_back(h); continue; }
+        if (entry.kind == "B") continue;
+        const auto jit = state_.jobs.find(entry.job_id);
+        if (jit == state_.jobs.end() ||
+            (jit->second.phase != RelocateJobPhase::Pending && jit->second.phase != RelocateJobPhase::Moving)) {
+            stale.push_back(h);
+        }
+    }
+    for (const auto& h : stale) state_.foreign_notified.erase(h);
+    // 种子离开快照: 同步清记录级缓存条目(防删除后重加且清单变更复用陈旧缓存误记 A/B)。
+    for (auto cit = foreign_file_cache_.begin(); cit != foreign_file_cache_.end(); ) {
+        if (!live_ids.count(cit->first)) cit = foreign_file_cache_.erase(cit);
+        else ++cit;
+    }
+
+    if (recorded > 0 || !stale.empty()) commit_state();
+    return recorded;
+}
+
+std::vector<ForeignNotifiedEntry> RelocateModule::foreign_notified_view() const {
+    std::vector<ForeignNotifiedEntry> out;
+    out.reserve(state_.foreign_notified.size());
+    for (const auto& [h, e] : state_.foreign_notified) out.push_back(e);
+    return out;
+}
+
+std::optional<ForeignNotifiedEntry> RelocateModule::foreign_entry(const std::string& hash) const {
+    const auto it = state_.foreign_notified.find(hash);
+    if (it == state_.foreign_notified.end()) return std::nullopt;
+    return it->second;
+}
+
 std::vector<std::string> RelocateModule::expand_delete_hashes(const std::vector<std::string>& requested,
                                                              bool delete_files) {
     std::vector<std::string> out;
@@ -2073,7 +2262,19 @@ std::string serialize_relocate_state(const RelocateState& state) {
         item["finished_at"] = e.finished_at;
         history.push_back(std::move(item));
     }
-    Json root{{"version", 1}, {"jobs", std::move(jobs)}, {"history", std::move(history)}};
+    Json foreign = Json::object();
+    for (const auto& [h, e] : state.foreign_notified) {
+        Json item;
+        item["root"] = e.root;
+        item["kind"] = e.kind;
+        item["job_id"] = e.job_id;
+        item["phase"] = e.phase;
+        item["location"] = e.location;
+        item["first_seen"] = e.first_seen;
+        foreign[h] = std::move(item);
+    }
+    Json root{{"version", 1}, {"jobs", std::move(jobs)}, {"history", std::move(history)},
+              {"foreign", std::move(foreign)}};
     return root.dump();
 }
 
@@ -2140,6 +2341,19 @@ RelocateState parse_relocate_state(const std::string& json_text) {
             e.created_at = num_field(v, "created_at");
             e.finished_at = num_field(v, "finished_at");
             state.history.push_back(std::move(e));
+        }
+    }
+    if (root.contains("foreign") && root.at("foreign").is_object()) {
+        for (const auto& [id, v] : root.at("foreign").items()) {
+            if (!v.is_object()) continue;
+            ForeignNotifiedEntry e;
+            e.root = str_field(v, "root");
+            e.kind = str_field(v, "kind");
+            e.job_id = str_field(v, "job_id");
+            e.phase = str_field(v, "phase");
+            e.location = str_field(v, "location");
+            e.first_seen = num_field(v, "first_seen");
+            state.foreign_notified[id] = std::move(e);
         }
     }
     return state;

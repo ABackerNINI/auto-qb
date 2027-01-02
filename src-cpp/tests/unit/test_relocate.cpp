@@ -37,6 +37,8 @@ using auto_qb::relocate::RelocateHistoryEntry;
 using auto_qb::relocate::RelocateJob;
 using auto_qb::relocate::RelocateJobPhase;
 using auto_qb::relocate::RelocateModule;
+using auto_qb::relocate::RelocateState;
+using auto_qb::relocate::ForeignNotifiedEntry;
 using auto_qb::relocate::RelocatePlan;
 using auto_qb::relocate::RelocateRequest;
 using auto_qb::relocate::RelocateState;
@@ -2481,6 +2483,490 @@ void test_finalize_sample_throttle_skips_recent() {
     CHECK(active->phase == RelocateJobPhase::Pending);
 }
 
+// ---------- Foreign 外部种子探测(本片只探测/记账/序列化; A 纳入 / B 告警后置) ----------
+
+RelocateJob make_foreign_job(const std::string& id, const std::string& src, const std::string& dst,
+                             RelocateJobPhase phase) {
+    RelocateJob job;
+    job.job_id = id;
+    job.hashes = {"M1"};
+    job.mover = "M1";
+    job.source = src;
+    job.target = dst;
+    job.files = {"Show/ep1.mkv"};
+    job.file_sizes = {{"Show/ep1.mkv", 100}};
+    job.form = "dir_alias";  // 建过链(闸门身份锚)
+    job.phase = phase;
+    return job;
+}
+
+Torrent foreign_torrent(const std::string& hash, const std::string& save_path) {
+    Torrent t = make_torrent(hash, save_path);
+    t.hash_v1 = hash;
+    return t;
+}
+
+void load_job(RelocateModule& mod, const RelocateJob& job) {
+    RelocateState st;
+    st.jobs[job.job_id] = job;
+    mod.apply_state(st);
+}
+
+// 活跃 job 旧根 + 清单一致 => 场景 A。
+void test_foreign_active_hit_kind_a() {
+    Harness h;
+    h.qb.files["FX1"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FX1", "C:/src"));
+    h.add_torrent(foreign_torrent("M1", "C:/src"));  // 在册成员不算外部种子
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr1", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    const auto e = mod.foreign_entry("FX1");
+    CHECK(e.has_value());
+    CHECK_EQ(e->kind, std::string("A"));
+    CHECK_EQ(e->job_id, std::string("jr1"));
+    CHECK_EQ(e->location, std::string("C:/dst"));
+    CHECK_EQ(e->phase, std::string("moving"));
+    CHECK(!mod.foreign_entry("M1").has_value());
+}
+
+// 终态 job 旧根 + 清单一致 => 场景 B。
+void test_foreign_terminal_hit_kind_b() {
+    Harness h;
+    h.qb.files["FX2"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FX2", "C:/old"));
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr2", "C:/old", "C:/new", RelocateJobPhase::Completed));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    const auto e = mod.foreign_entry("FX2");
+    CHECK(e.has_value());
+    CHECK_EQ(e->kind, std::string("B"));
+    CHECK_EQ(e->phase, std::string("completed"));
+}
+
+// 清单不一致 => mismatch, 只记账不处置。
+void test_foreign_mismatch_list_differs() {
+    Harness h;
+    h.qb.files["FX3"] = files({{"Show/ep1.mkv", 999}});
+    h.add_torrent(foreign_torrent("FX3", "C:/src"));
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr3", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    CHECK_EQ(mod.foreign_entry("FX3")->kind, std::string("mismatch"));
+}
+
+// 已在账幂等: 重复扫不重复入账。
+void test_foreign_idempotent_repeat() {
+    Harness h;
+    h.qb.files["FX4"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FX4", "C:/src"));
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr4", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK_EQ(mod.foreign_notified_view().size(), static_cast<std::size_t>(1));
+}
+
+// 种子消失 => 下一拍摘账。
+void test_foreign_disappeared_seed_pruned() {
+    Harness h;
+    h.qb.files["FX5"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FX5", "C:/src"));
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr5", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    auto_qb::contracts::SyncResult sync;
+    sync.full_update = true;
+    h.store.apply_sync(sync);  // 清空快照
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK(!mod.foreign_entry("FX5").has_value());
+}
+
+// dry_run 零动作零账。
+void test_foreign_dry_run_zero_account() {
+    Harness h;
+    h.qb.files["FX6"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FX6", "C:/src"));
+    auto mod = h.make_module();
+    mod.set_dry_run(true);
+    load_job(mod, make_foreign_job("jr6", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK(mod.foreign_notified_view().empty());
+}
+
+// 配置闸 relocate.foreign_torrent 关 => 零动作零账。
+void test_foreign_config_gate_off() {
+    RelocateConfigView cfg;
+    cfg.enabled = true;
+    cfg.foreign_torrent = false;
+    Harness h(cfg);
+    h.qb.files["FX7"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FX7", "C:/src"));
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr7", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+}
+
+// 从未建链的 direct job 旧根不入 foreign 探测闸(对齐 Python linked_job_of)。
+void test_foreign_direct_job_not_gated() {
+    Harness h;
+    h.qb.files["FX9"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FX9", "C:/src"));
+    auto mod = h.make_module();
+    RelocateJob job = make_foreign_job("jr9", "C:/src", "C:/dst", RelocateJobPhase::Moving);
+    job.form = "direct";
+    load_job(mod, job);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK(!mod.foreign_entry("FX9").has_value());
+}
+
+// 账面有清单但种子文件表读空 => 不可判定, 不记账(不误报不一致)。
+void test_foreign_unverifiable_not_recorded() {
+    Harness h;
+    h.add_torrent(foreign_torrent("FX8", "C:/src"));  // qb.files 缺 FX8 => 空表
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr8", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK_EQ(h.qb.files_calls["FX8"], 1);  // 空表不可判定: qb 已调用一次, 不记账
+}
+
+// notified 账持久化 roundtrip; 旧档缺 foreign 段反序列化兼容。
+void test_foreign_state_roundtrip() {
+    RelocateState in;
+    ForeignNotifiedEntry e;
+    e.root = "c:/src";
+    e.kind = "A";
+    e.job_id = "jr1";
+    e.phase = "moving";
+    e.location = "C:/dst";
+    e.first_seen = 123.5;
+    in.foreign_notified["FX1"] = e;
+    const auto out = parse_relocate_state(serialize_relocate_state(in));
+    CHECK(in == out);
+    const auto legacy = parse_relocate_state(R"({"version":1,"jobs":{},"history":[]})");
+    CHECK(legacy.foreign_notified.empty());
+}
+
+// 等值命中: 归一后恰等; 子目录/兄弟目录种子不命中(前缀包含已移除, B1 内容根预筛后置)。
+void test_foreign_exact_match_subdir_not_hit() {
+    Harness h;
+    h.qb.files["S1"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("S1", "C:/src/Show"));  // 子目录落点
+    h.add_torrent(foreign_torrent("S2", "C:/other"));        // 兄弟目录
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr1", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK(mod.foreign_notified_view().empty());
+}
+
+// Failed/Cancelled 终态不产边(即使 target 非空 + 建链锚), 不记 B 条目。
+void test_foreign_failed_cancelled_no_edge() {
+    Harness h;
+    h.qb.files["FXF"] = files({{"Show/ep1.mkv", 100}});
+    h.qb.files["FXC"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FXF", "C:/src"));
+    h.add_torrent(foreign_torrent("FXC", "C:/src"));
+    auto mod = h.make_module();
+    RelocateState st;
+    RelocateJob failed = make_foreign_job("jf", "C:/src", "C:/dst", RelocateJobPhase::Failed);
+    failed.hashes = {"MFAIL"};
+    RelocateJob cancelled = make_foreign_job("jc", "C:/src", "C:/dst", RelocateJobPhase::Cancelled);
+    cancelled.hashes = {"MCANC"};
+    st.jobs[failed.job_id] = failed;
+    st.jobs[cancelled.job_id] = cancelled;
+    mod.apply_state(st);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK(mod.foreign_notified_view().empty());
+}
+
+// 跨 job 成员豁免: 另一 job(含终态)在册成员即使落在命中旧根也不入账。
+void test_foreign_member_exempt_other_job() {
+    Harness h;
+    h.qb.files["M9"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("M9", "C:/src"));  // 另一终态 job 的成员
+    auto mod = h.make_module();
+    RelocateState st;
+    RelocateJob active = make_foreign_job("ja", "C:/src", "C:/dst", RelocateJobPhase::Moving);
+    active.hashes = {"M1"};
+    RelocateJob done = make_foreign_job("jd", "C:/old", "C:/new", RelocateJobPhase::Completed);
+    done.hashes = {"M9"};
+    st.jobs[active.job_id] = active;
+    st.jobs[done.job_id] = done;
+    mod.apply_state(st);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK(!mod.foreign_entry("M9").has_value());
+}
+
+// 清理分流: A/mismatch 的 job 不在账或已终态即摘; kind=B 种子仍在则保留。
+void test_foreign_stale_cleanup_b_retained() {
+    Harness h;
+    h.add_torrent(foreign_torrent("A1", "C:/src"));   // job 已不在账
+    h.add_torrent(foreign_torrent("A2", "C:/src2"));  // job 已终态
+    h.add_torrent(foreign_torrent("B1", "C:/old"));   // B 条目保留
+    auto mod = h.make_module();
+    RelocateState st;
+    RelocateJob jb = make_foreign_job("jb", "C:/old", "C:/new", RelocateJobPhase::Completed);
+    st.jobs[jb.job_id] = jb;
+    ForeignNotifiedEntry a1; a1.kind = "A"; a1.job_id = "gone"; a1.root = "c:/src";
+    ForeignNotifiedEntry a2; a2.kind = "mismatch"; a2.job_id = "jb"; a2.root = "c:/src2";
+    ForeignNotifiedEntry b; b.kind = "B"; b.job_id = "jb"; b.root = "c:/old";
+    st.foreign_notified["A1"] = a1;
+    st.foreign_notified["A2"] = a2;
+    st.foreign_notified["B1"] = b;
+    mod.apply_state(st);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK(!mod.foreign_entry("A1").has_value());
+    CHECK(!mod.foreign_entry("A2").has_value());
+    CHECK(mod.foreign_entry("B1").has_value());
+}
+
+// 账面清单缺 file_sizes => 不可判定不记账, 且前置零 qB 请求。
+void test_foreign_missing_sizes_unverifiable() {
+    Harness h;
+    h.qb.files["FXS"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FXS", "C:/src"));
+    auto mod = h.make_module();
+    RelocateJob job = make_foreign_job("js", "C:/src", "C:/dst", RelocateJobPhase::Moving);
+    job.file_sizes.clear();
+    load_job(mod, job);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK_EQ(h.qb.files_calls.count("FXS"), 0);
+}
+
+// 每拍预算 10 + 记录级缓存: 11 条分两拍消化; 每 id 文件表至多拉一次, 重复拍零新请求。
+void test_foreign_budget_and_record_cache() {
+    Harness h;
+    constexpr int kSeeds = 11;
+    for (int i = 1; i <= kSeeds; ++i) {
+        const std::string id = "FB" + std::to_string(i);
+        h.qb.files[id] = files({{"Show/ep1.mkv", 100}});
+        h.add_torrent(foreign_torrent(id, "C:/src"));
+    }
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(10));  // 预算 10/拍
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));   // 余量按 FIFO 序下拍续
+    CHECK_EQ(mod.foreign_notified_view().size(), static_cast<std::size_t>(11));
+    for (const auto& [id, n] : h.qb.files_calls) CHECK_EQ(n, 1);
+    const auto calls_before = h.qb.files_calls.size();
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK_EQ(h.qb.files_calls.size(), calls_before);
+}
+
+// B 拒绝分支: Completed+target 空 => 零边; Completed+direct(未建链) => 零边; Pending 命中 => A。
+void test_foreign_b_reject_branches_and_pending_a() {
+    Harness h;
+    h.qb.files["TGT"] = files({{"Show/ep1.mkv", 100}});
+    h.qb.files["DIR"] = files({{"Show/ep1.mkv", 100}});
+    h.qb.files["PND"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("TGT", "C:/old"));
+    h.add_torrent(foreign_torrent("DIR", "C:/old2"));
+    h.add_torrent(foreign_torrent("PND", "C:/pend"));
+    auto mod = h.make_module();
+    RelocateState st;
+    RelocateJob no_dst = make_foreign_job("j1", "C:/old", "", RelocateJobPhase::Completed);
+    no_dst.hashes = {"M1"};
+    RelocateJob direct = make_foreign_job("j2", "C:/old2", "C:/new", RelocateJobPhase::Completed);
+    direct.form = "direct";
+    direct.hashes = {"M2"};
+    RelocateJob pending = make_foreign_job("j3", "C:/pend", "C:/dst", RelocateJobPhase::Pending);
+    pending.hashes = {"M3"};
+    st.jobs[no_dst.job_id] = no_dst;
+    st.jobs[direct.job_id] = direct;
+    st.jobs[pending.job_id] = pending;
+    mod.apply_state(st);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    CHECK(!mod.foreign_entry("TGT").has_value());
+    CHECK(!mod.foreign_entry("DIR").has_value());
+    const auto e = mod.foreign_entry("PND");
+    CHECK(e.has_value());
+    CHECK_EQ(e->kind, std::string("A"));
+}
+
+// 清理矩阵: A 挂 Completed job => 摘; mismatch 挂已移除 job => 摘; B 挂已移除 job => 保留。
+void test_foreign_cleanup_matrix() {
+    Harness h;
+    h.add_torrent(foreign_torrent("A1", "C:/src"));
+    h.add_torrent(foreign_torrent("M1", "C:/src"));
+    h.add_torrent(foreign_torrent("B1", "C:/old"));
+    auto mod = h.make_module();
+    RelocateState st;
+    RelocateJob jb = make_foreign_job("jb", "C:/old", "C:/new", RelocateJobPhase::Completed);
+    st.jobs[jb.job_id] = jb;
+    ForeignNotifiedEntry a; a.kind = "A"; a.job_id = "jb"; a.root = "c:/src";
+    ForeignNotifiedEntry m; m.kind = "mismatch"; m.job_id = "gone"; m.root = "c:/src";
+    ForeignNotifiedEntry b; b.kind = "B"; b.job_id = "gone"; b.root = "c:/old";
+    st.foreign_notified["A1"] = a;
+    st.foreign_notified["M1"] = m;
+    st.foreign_notified["B1"] = b;
+    mod.apply_state(st);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK(!mod.foreign_entry("A1").has_value());
+    CHECK(!mod.foreign_entry("M1").has_value());
+    CHECK(mod.foreign_entry("B1").has_value());
+}
+
+// 清单文件名缺失 => mismatch。
+void test_foreign_mismatch_missing_filename() {
+    Harness h;
+    h.qb.files["FXM"] = files({{"Show/ep1.mkv", 100}});  // 缺 ep2
+    h.add_torrent(foreign_torrent("FXM", "C:/src"));
+    auto mod = h.make_module();
+    RelocateJob job = make_foreign_job("jm", "C:/src", "C:/dst", RelocateJobPhase::Moving);
+    job.file_sizes = {{"Show/ep1.mkv", 100}, {"Show/ep2.mkv", 200}};
+    load_job(mod, job);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    CHECK_EQ(mod.foreign_entry("FXM")->kind, std::string("mismatch"));
+}
+
+// 条数相等但文件名不同 => mismatch(条数相等分支下的文件名缺失/异名判定)。
+void test_foreign_mismatch_name_differs() {
+    Harness h;
+    h.qb.files["FXN"] = files({{"Show/ep1.mkv", 100}, {"Show/ep3.mkv", 200}});
+    h.add_torrent(foreign_torrent("FXN", "C:/src"));
+    auto mod = h.make_module();
+    RelocateJob job = make_foreign_job("jn", "C:/src", "C:/dst", RelocateJobPhase::Moving);
+    job.file_sizes = {{"Show/ep1.mkv", 100}, {"Show/ep2.mkv", 200}};
+    load_job(mod, job);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    CHECK_EQ(mod.foreign_entry("FXN")->kind, std::string("mismatch"));
+}
+
+// qb 抛异常 => 零入账、不记负缓存; 时机边沿重扫重拉(files_calls 累加)。
+// 两次扫描之间不经 apply_state(避免缓存被重载清空混淆归因): 重拉只能来自负结果未缓存。
+void test_foreign_qb_throw_no_negative_cache() {
+    Harness h;
+    h.qb.throw_files.insert("FXT");
+    h.add_torrent(foreign_torrent("FXT", "C:/src"));
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jf", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK_EQ(h.qb.files_calls["FXT"], 1);
+    // 闸口 off->on 边沿触发全量重扫(不清缓存/池)。
+    std::const_pointer_cast<ConfigView>(h.config)->relocate.foreign_torrent = false;
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    std::const_pointer_cast<ConfigView>(h.config)->relocate.foreign_torrent = true;
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK_EQ(h.qb.files_calls["FXT"], 2);
+}
+
+// 种子文件表读空 => 不可判定不记账(qb 已调用一次)。
+void test_foreign_empty_file_table_unverifiable() {
+    Harness h;
+    h.add_torrent(foreign_torrent("FXE", "C:/src"));  // files 缺省 => 空表
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("je", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK_EQ(h.qb.files_calls["FXE"], 1);
+    CHECK(!mod.foreign_entry("FXE").has_value());
+}
+
+// 闸口 off->on 边沿触发全量扫。
+void test_foreign_gate_flip_triggers_full_scan() {
+    RelocateConfigView off = enabled_config();
+    off.foreign_torrent = false;
+    Harness h(off);
+    h.qb.files["FXG"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FXG", "C:/src"));
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jg", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));  // 闸关零账
+    std::const_pointer_cast<ConfigView>(h.config)->relocate.foreign_torrent = true;
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));  // 翻 true 边沿全量扫
+    CHECK(mod.foreign_entry("FXG").has_value());
+}
+
+// 新 job 进窗(window 差集)触发重扫。
+void test_foreign_arm_window_triggers_rescan() {
+    Harness h;
+    h.qb.files["FXA"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FXA", "C:/other"));
+    auto mod = h.make_module();
+    RelocateState st;
+    st.jobs["j1"] = make_foreign_job("j1", "C:/src", "C:/dst", RelocateJobPhase::Moving);
+    mod.apply_state(st);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    st.jobs["j2"] = make_foreign_job("j2", "C:/other", "C:/dst2", RelocateJobPhase::Moving);
+    mod.apply_state(st);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    CHECK(mod.foreign_entry("FXA").has_value());
+}
+
+// 快照为空 => 返回 0 不崩。
+void test_foreign_empty_snapshot_zero() {
+    Harness h;
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jz", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK(mod.foreign_notified_view().empty());
+}
+
+// 候选池上限 1000: 超限丢最老; 充分消化后入账数封顶 1000。
+void test_foreign_pending_cap_evicts_oldest() {
+    Harness h;
+    constexpr int kSeeds = 1005;
+    for (int i = 1; i <= kSeeds; ++i) {
+        const std::string id = "FP" + std::to_string(i + 10000).substr(1);  // 零填充: 字典序=数值序
+        h.qb.files[id] = files({{"Show/ep1.mkv", 100}});
+        h.add_torrent(foreign_torrent(id, "C:/src"));
+    }
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    for (int tick = 0; tick < 200; ++tick) mod.scan_foreign();
+    CHECK_EQ(mod.foreign_notified_view().size(), static_cast<std::size_t>(1000));
+    // ID 级钉驱逐最老: 队首 FP0001..FP0005 缺席, 尾部 FP1001..FP1005 在列(防 pop_back 误实现)。
+    CHECK(!mod.foreign_entry("FP0001").has_value());
+    CHECK(!mod.foreign_entry("FP0005").has_value());
+    CHECK(mod.foreign_entry("FP1001").has_value());
+    CHECK(mod.foreign_entry("FP1005").has_value());
+}
+
+// 种子消失 => 摘条目并清记录级缓存; 同 hash 重加且清单变更后按新表重判(重拉, 未复用旧缓存)。
+void test_foreign_cache_invalidated_on_seed_removed() {
+    Harness h;
+    h.qb.files["FXR"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FXR", "C:/src"));
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    CHECK_EQ(h.qb.files_calls["FXR"], 1);
+    // 清空快照: 消失清理摘条目 + 缓存条目逐出。
+    auto_qb::contracts::SyncResult sync;
+    sync.full_update = true;
+    h.store.apply_sync(sync);
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    CHECK(!mod.foreign_entry("FXR").has_value());
+    // 闸口 off->on 边沿重扫; 同 hash 重加, 清单改为不一致。
+    std::const_pointer_cast<ConfigView>(h.config)->relocate.foreign_torrent = false;
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    h.qb.files["FXR"] = files({{"Show/ep1.mkv", 999}});
+    h.add_torrent(foreign_torrent("FXR", "C:/src"));
+    std::const_pointer_cast<ConfigView>(h.config)->relocate.foreign_torrent = true;
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    CHECK_EQ(mod.foreign_entry("FXR")->kind, std::string("mismatch"));
+    CHECK_EQ(h.qb.files_calls["FXR"], 2);  // 重拉一次, 未复用旧缓存
+}
+
+// apply_state 账重载清空候选池与文件表缓存: 下拍分类须重拉(files_calls 增加侧证)。
+void test_foreign_apply_state_clears_pool_and_cache() {
+    Harness h;
+    h.qb.files["FXC"] = files({{"Show/ep1.mkv", 100}});
+    h.add_torrent(foreign_torrent("FXC", "C:/src"));
+    auto mod = h.make_module();
+    load_job(mod, make_foreign_job("jr", "C:/src", "C:/dst", RelocateJobPhase::Moving));
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    CHECK_EQ(h.qb.files_calls["FXC"], 1);
+    RelocateState st;
+    st.jobs["jr"] = make_foreign_job("jr", "C:/src", "C:/dst", RelocateJobPhase::Moving);
+    mod.apply_state(st);
+    // 闸口 off->on 边沿触发全量扫; 若缓存未清, 复用缓存则 calls 保持 1。
+    std::const_pointer_cast<ConfigView>(h.config)->relocate.foreign_torrent = false;
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(0));
+    std::const_pointer_cast<ConfigView>(h.config)->relocate.foreign_torrent = true;
+    CHECK_EQ(mod.scan_foreign(), static_cast<std::size_t>(1));
+    CHECK_EQ(h.qb.files_calls["FXC"], 2);
+}
+
 }  // namespace
 
 int main() {
@@ -2539,5 +3025,33 @@ int main() {
     test_finalize_within_window_keeps_active();
     test_finalize_sample_throttle_skips_recent();
     test_local_fs_junction_create_and_remove();
+    test_foreign_active_hit_kind_a();
+    test_foreign_terminal_hit_kind_b();
+    test_foreign_mismatch_list_differs();
+    test_foreign_idempotent_repeat();
+    test_foreign_disappeared_seed_pruned();
+    test_foreign_dry_run_zero_account();
+    test_foreign_config_gate_off();
+    test_foreign_direct_job_not_gated();
+    test_foreign_unverifiable_not_recorded();
+    test_foreign_state_roundtrip();
+    test_foreign_exact_match_subdir_not_hit();
+    test_foreign_failed_cancelled_no_edge();
+    test_foreign_member_exempt_other_job();
+    test_foreign_stale_cleanup_b_retained();
+    test_foreign_missing_sizes_unverifiable();
+    test_foreign_budget_and_record_cache();
+    test_foreign_b_reject_branches_and_pending_a();
+    test_foreign_cleanup_matrix();
+    test_foreign_mismatch_missing_filename();
+    test_foreign_qb_throw_no_negative_cache();
+    test_foreign_empty_file_table_unverifiable();
+    test_foreign_gate_flip_triggers_full_scan();
+    test_foreign_arm_window_triggers_rescan();
+    test_foreign_empty_snapshot_zero();
+    test_foreign_pending_cap_evicts_oldest();
+    test_foreign_mismatch_name_differs();
+    test_foreign_cache_invalidated_on_seed_removed();
+    test_foreign_apply_state_clears_pool_and_cache();
     return auto_qb::test::finish("relocate");
 }

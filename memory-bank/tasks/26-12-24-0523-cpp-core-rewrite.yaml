@@ -844,5 +844,10 @@ events:
   step: ''
   from: ''
   to: 'R5 round3: fastresume 相对形态键解析 profile_base_of/resolve_relative + .torrent 现算 infohash 兜底定位（Win 后缀大小写不敏感）；评审 1 面 1 轮 修2/入池0 增量45行自查闭合，cpp.test 60/60；提交 8cfe5d3a 之后'
+- time: 2027-01-02 15:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R6a round3: relocate foreign 探测/分类 A/B/mismatch/notified 账/序列化（scan_foreign 接入 task_line，预算10+池上限1000+记录缓存，已知偏差注释）；评审 2 面 3 轮 修18/入池0，cpp.test 60/60；提交 eddc44ff 之后'
 hold: ''
-checksum: c456f9123f8f0229abbdce658085584c2b5a1fdf59ca91d08f3aed04cdd69075
+checksum: 2e242d9268b58a4dde870261c017bcbb78a289f2345bf4ebebb186cf4f268b8f
