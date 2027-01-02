@@ -93,9 +93,67 @@ std::vector<std::pair<std::string, std::string>> rewrite_pairs(const std::string
     return pairs;
 }
 
-bool is_absolute(const std::string& v) {
-    if (v.size() >= 2 && v[1] == ':' && std::isalpha(static_cast<unsigned char>(v[0]))) return true;
-    return !v.empty() && (v[0] == '/' || v[0] == '\\');
+// 绝对路径根形态拆解(对齐 Python _split_absolute): 盘符 / UNC / POSIX 根; 非绝对 -> none。
+struct AbsParts {
+    std::string root;   // 不含尾分隔符(盘符 "C:"、UNC "\\host\share"、POSIX "")
+    std::string sep;    // 根分隔符(盘符/UNC "\\"、POSIX "/")
+    std::vector<std::string> segs;
+};
+
+std::optional<AbsParts> split_absolute(const std::string& p) {
+    if (p.empty()) return std::nullopt;
+    auto split_both = [](const std::string& s) {
+        std::vector<std::string> out;
+        std::string cur;
+        for (const char c : s) {
+            if (c == '\\' || c == '/') {
+                if (!cur.empty()) { out.push_back(cur); cur.clear(); }
+            } else {
+                cur.push_back(c);
+            }
+        }
+        if (!cur.empty()) out.push_back(cur);
+        return out;
+    };
+    if (p.size() >= 2 && p[0] == '\\' && p[1] == '\\') {  // UNC: \\host\share\...
+        const std::vector<std::string> segs = split_both(p.substr(2));
+        if (segs.size() < 2) return std::nullopt;
+        const std::string unc_root = std::string(2, '\\') + segs[0] + "\\" + segs[1];
+        return AbsParts{unc_root, "\\", std::vector<std::string>(segs.begin() + 2, segs.end())};
+    }
+    if (p.size() >= 2 && p[1] == ':' && std::isalpha(static_cast<unsigned char>(p[0]))) {
+        return AbsParts{p.substr(0, 2), "\\", split_both(p.substr(2))};
+    }
+    if (p[0] == '/') {  // POSIX 绝对: 反斜杠是合法文件名字符, 只按 / 切
+        std::vector<std::string> segs;
+        std::string cur;
+        for (const char c : p.substr(1)) {
+            if (c == '/') {
+                if (!cur.empty()) { segs.push_back(cur); cur.clear(); }
+            } else {
+                cur.push_back(c);
+            }
+        }
+        if (!cur.empty()) segs.push_back(cur);
+        return AbsParts{"", "/", std::move(segs)};
+    }
+    return std::nullopt;
+}
+
+// 相对形态判定(对齐 Python _relative_form): 无盘符头且不以分隔符开头。
+bool is_relative_form(const std::string& v) {
+    if (v.empty()) return false;
+    if (v.size() >= 2 && v[1] == ':' && std::isalpha(static_cast<unsigned char>(v[0]))) return false;
+    return v[0] != '\\' && v[0] != '/';
+}
+
+std::string join_with(const std::string& sep, const std::vector<std::string>& segs) {
+    std::string out;
+    for (std::size_t i = 0; i < segs.size(); ++i) {
+        if (i) out += sep;
+        out += segs[i];
+    }
+    return out;
 }
 
 bool equal_value(const hr::BValue& a, const hr::BValue& b) {
@@ -130,10 +188,65 @@ std::string join_path(const std::string& dir, const std::string& name) {
     return dir + "/" + name;
 }
 
+std::string to_lower(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (const char c : s) out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+// 后缀匹配: Windows 对齐 Python glob normcase(大小写不敏感); POSIX 保持大小写敏感。
+bool ends_with_suffix(const std::string& name, const std::string& suffix) {
+    if (name.size() <= suffix.size()) return false;
+    const std::string tail = name.substr(name.size() - suffix.size());
+#ifdef _WIN32
+    return to_lower(tail) == to_lower(suffix);
+#else
+    return tail == suffix;
+#endif
+}
+
 }  // namespace
 
+std::string resolve_relative(const std::string& rel, const std::string& base) {
+    const auto parts = split_absolute(base);
+    if (!parts) return "";
+    std::vector<std::string> out = parts->segs;
+    // rel 两种分隔符统一收进切段; "." / 空段丢弃, ".." 上弹, 越根 -> ""。
+    std::string rel_norm;
+    rel_norm.reserve(rel.size());
+    for (const char c : rel) rel_norm += (c == '\\') ? '/' : c;
+    std::string cur;
+    for (std::size_t i = 0; i <= rel_norm.size(); ++i) {
+        if (i == rel_norm.size() || rel_norm[i] == '/') {
+            const std::string seg = cur;
+            cur.clear();
+            if (seg.empty() || seg == ".") continue;
+            if (seg == "..") {
+                if (out.empty()) return "";  // 越出根: 保守无法解析
+                out.pop_back();
+                continue;
+            }
+            out.push_back(seg);
+        } else {
+            cur.push_back(rel_norm[i]);
+        }
+    }
+    if (out.empty()) return parts->root + parts->sep;
+    return parts->root + parts->sep + join_with(parts->sep, out);
+}
+
+std::string profile_base_of(const std::string& backup_dir) {
+    const auto parts = split_absolute(backup_dir);
+    if (!parts || parts->segs.size() < 2) return "";
+    const std::string sep = parts->root.empty() ? "/" : "\\";
+    std::vector<std::string> base_segs(parts->segs.begin(), parts->segs.end() - 2);
+    if (base_segs.empty()) return parts->root;
+    return parts->root + sep + join_with(sep, base_segs);
+}
+
 RewriteOutcome rewrite_save_paths(hr::BValue& dict, const std::string& old_root,
-                                  const std::string& new_root) {
+                                  const std::string& new_root, const std::string& profile_base) {
     if (old_root.empty() || new_root.empty()) throw hr::BencodeError("old_root/new_root 不能为空");
     if (old_root == new_root) throw hr::BencodeError("old_root == new_root, 无改写差异");
     if (!dict.is_dict()) throw hr::BencodeError("fastresume 顶层不是字典");
@@ -148,30 +261,41 @@ RewriteOutcome rewrite_save_paths(hr::BValue& dict, const std::string& old_root,
         const auto it = d.find(key);
         if (it == d.end() || !it->second.is_bytes()) continue;
         const std::string v = it->second.as_bytes();
-        // 相对形态(便携 profile 同盘相对化)在无 profile base 口径下照旧跳过(N10 保守纪律)。
-        if (!is_absolute(v)) {
-            outcome.unmatched.emplace_back(key);
-            continue;
+        std::string work = v;
+        // 相对形态(便携 profile 同盘相对化): 闸口对齐 Python _relative_form(空串不算相对);
+        // profile_base 在场时先解析成绝对形态再进管道; 越根/解析失败保守落 unmatched,
+        // 不猜路径; profile_base 空 = 相对键照旧跳过(N10)。
+        if (is_relative_form(work)) {
+            if (profile_base.empty()) {
+                outcome.unmatched.emplace_back(key);
+                continue;
+            }
+            const std::string resolved = resolve_relative(work, profile_base);
+            if (resolved.empty()) {
+                outcome.unmatched.emplace_back(key);
+                continue;
+            }
+            work = resolved;
         }
         bool new_hit = false;
         for (const auto& np : new_prefixes) {
-            if (prefix_match(v, np)) {
+            if (prefix_match(work, np)) {
                 new_hit = true;
                 break;
             }
         }
         std::optional<std::pair<std::string, std::string>> old_hit;
         for (const auto& pair : pairs) {
-            if (prefix_match(v, pair.first)) {
+            if (prefix_match(work, pair.first)) {
                 old_hit = pair;
                 break;
             }
         }
         if (old_hit) {
             const auto& [ov, nv] = *old_hit;
-            const std::string product = nv + v.substr(ov.size());
+            const std::string product = nv + work.substr(ov.size());
             // 产物==原值, 或嵌套 old<new(旧根是新根前缀, 值已在新根内) => already 幂等跳过。
-            if (product == v || (new_hit && prefix_match(nv, ov))) {
+            if (product == work || (new_hit && prefix_match(nv, ov))) {
                 outcome.already.emplace_back(key);
                 continue;
             }
@@ -216,8 +340,7 @@ RetargetReport retarget(const std::string& backup_dir, const std::string& hash_v
             break;
         }
     }
-    // 兜底: 扫目录 *.fastresume, 文件名 stem 与白名单 hash 直接匹配(等价直查口径)。
-    // 混合/v2 按 .torrent 现算 infohash 匹配本片未实现, 列边界。
+    // 兜底一: 扫目录 *.fastresume, 文件名 stem 与白名单 hash 直接匹配(等价直查口径)。
     if (found.empty()) {
         const std::set<std::string> wanted(hashes.begin(), hashes.end());
         for (const std::string& name : fs.list_names(backup_dir)) {
@@ -227,6 +350,36 @@ RetargetReport retarget(const std::string& backup_dir, const std::string& hash_v
             const std::string stem = name.substr(0, name.size() - suffix.size());
             if (wanted.count(stem)) {
                 found = join_path(backup_dir, name);
+                break;
+            }
+        }
+    }
+    // 兜底二: 混合/v2 命名不定, 扫 *.torrent 现算 infohash 比对白名单(对齐 Python
+    // locate_fastresume): 坏 .torrent/读失败跳过不挡匹配; 命中取同名 .fastresume,
+    // .fastresume 缺位则继续扫(不猜命名)。
+    if (found.empty()) {
+        const std::string want1 = to_lower(hash_v1);
+        const std::string want2 = to_lower(hash_v2);
+        for (const std::string& name : fs.list_names(backup_dir)) {
+            const std::string suffix = ".torrent";
+            if (!ends_with_suffix(name, suffix)) continue;
+            const auto bytes = fs.read(join_path(backup_dir, name));
+            if (!bytes) continue;
+            std::string v1, v2;
+            try {
+                const auto ih = hr::compute_infohashes(*bytes);
+                v1 = ih.v1;
+                v2 = ih.v2;
+            } catch (const std::exception&) {
+                continue;  // 坏 .torrent 不属于目标种子, 跳过
+            }
+            const bool hit = (!want1.empty() && to_lower(v1) == want1) ||
+                             (!want2.empty() && to_lower(v2) == want2);
+            if (!hit) continue;
+            const std::string stem = name.substr(0, name.size() - suffix.size());
+            const std::string cand = join_path(backup_dir, stem + ".fastresume");
+            if (fs.exists(cand)) {
+                found = cand;
                 break;
             }
         }
@@ -269,7 +422,7 @@ RetargetReport retarget(const std::string& backup_dir, const std::string& hash_v
 
     RewriteOutcome outcome;
     try {
-        outcome = rewrite_save_paths(val, old_root, new_root);
+        outcome = rewrite_save_paths(val, old_root, new_root, profile_base_of(backup_dir));
     } catch (const std::exception& e) {
         report.status = "error";
         report.path = found;

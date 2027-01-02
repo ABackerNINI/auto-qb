@@ -839,5 +839,10 @@ events:
   step: ''
   from: ''
   to: 'R4 round3: open-path——Windows PIDL SHOpenFolderAndSelectItems + explorer /select 上溯兜底、macOS open -R、Linux 退化、POSIX argv 父进程构建 + waitpid 退出码回收（回执形状对齐 Python 不带 exit_code）；评审 1 面 2 轮 修3/入池1（同步线程偏差），cpp.test 60/60；提交 7ffeeb45 之后'
+- time: 2027-01-02 14:58
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R5 round3: fastresume 相对形态键解析 profile_base_of/resolve_relative + .torrent 现算 infohash 兜底定位（Win 后缀大小写不敏感）；评审 1 面 1 轮 修2/入池0 增量45行自查闭合，cpp.test 60/60；提交 8cfe5d3a 之后'
 hold: ''
-checksum: 4322a5f8bb57be59360047eb19cb63d79b341cf803016fe236d1c9c128d76353
+checksum: c456f9123f8f0229abbdce658085584c2b5a1fdf59ca91d08f3aed04cdd69075

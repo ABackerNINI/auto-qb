@@ -2117,6 +2117,119 @@ void test_fastresume_list_names_fallback() {
     CHECK_EQ(report.path, std::string("C:/BT_backup/" + name));
 }
 
+// 纯函数: profile_base_of 取 BT_backup 上两级; resolve_relative 按 base 根形态解析, 越根返回 ""。
+void test_fastresume_profile_base_and_resolve() {
+    const std::string win_base = "C:\\Users\\me\\qBittorrent";
+    CHECK_EQ(fr::profile_base_of("C:/Users/me/qBittorrent/data/BT_backup"), win_base);
+    CHECK_EQ(fr::resolve_relative("./Show", win_base), std::string("C:\\Users\\me\\qBittorrent\\Show"));
+    CHECK_EQ(fr::resolve_relative("../Other", win_base), std::string("C:\\Users\\me\\Other"));
+    // 上弹越过盘符根 -> ""(保守不猜)。
+    CHECK_EQ(fr::resolve_relative("../../../..", win_base), std::string(""));
+
+    // POSIX 根: 分隔符随 base 根为 '/'。
+    const std::string posix_base = "/home/me/qB";
+    CHECK_EQ(fr::profile_base_of("/home/me/qB/data/BT_backup"), posix_base);
+    CHECK_EQ(fr::resolve_relative("./Show", posix_base), std::string("/home/me/qB/Show"));
+    CHECK_EQ(fr::resolve_relative("../x", posix_base), std::string("/home/me/x"));
+}
+
+// 相对键改写: profile_base 在场解析成功进前缀管道; 解析越根/不命中旧新根原样保留。
+void test_fastresume_relative_rewrite() {
+    const std::string base = "C:\\Users\\me\\qBittorrent";
+    hr::BValue::Dict d;
+    d["save_path"] = hr::BValue("./Show");
+    d["qBt-savePath"] = hr::BValue("../Outside");
+    d["qBt-downloadPath"] = hr::BValue("../../../..");
+    hr::BValue val(std::move(d));
+
+    const auto outcome = fr::rewrite_save_paths(val, "C:/Users/me/qBittorrent", "D:/new", base);
+    CHECK(std::find(outcome.rewritten.begin(), outcome.rewritten.end(), "save_path") != outcome.rewritten.end());
+    CHECK(std::find(outcome.unmatched.begin(), outcome.unmatched.end(), "qBt-savePath") != outcome.unmatched.end());
+    CHECK(std::find(outcome.unmatched.begin(), outcome.unmatched.end(), "qBt-downloadPath") != outcome.unmatched.end());
+    auto& bd = val.as_dict();
+    CHECK_EQ(bd.at("save_path").as_bytes(), std::string("D:\\new\\Show"));
+    CHECK_EQ(bd.at("qBt-savePath").as_bytes(), std::string("../Outside"));
+    CHECK_EQ(bd.at("qBt-downloadPath").as_bytes(), std::string("../../../.."));
+
+    // profile_base 空: 相对键一律跳过(N10 原口径)。
+    hr::BValue::Dict d2;
+    d2["save_path"] = hr::BValue("./Show");
+    hr::BValue v2(std::move(d2));
+    const auto o2 = fr::rewrite_save_paths(v2, "C:/Users/me/qBittorrent", "D:/new", "");
+    CHECK(o2.rewritten.empty());
+    CHECK_EQ(v2.as_dict().at("save_path").as_bytes(), std::string("./Show"));
+
+    // 空串键不算相对形态(对齐 Python _relative_form("")=False): 原样保留, 不进解析。
+    hr::BValue::Dict d3;
+    d3["save_path"] = hr::BValue("");
+    hr::BValue v3(std::move(d3));
+    const auto o3 = fr::rewrite_save_paths(v3, "C:/Users/me/qBittorrent", "D:/new", base);
+    CHECK(o3.rewritten.empty());
+    CHECK_EQ(v3.as_dict().at("save_path").as_bytes(), std::string(""));
+}
+
+// 兜底扫描: 直查未中 -> .torrent 现算 v1/v2 命中取同名 .fastresume; 坏 .torrent 跳过继续扫。
+void test_fastresume_torrent_infohash_fallback() {
+    hr::BValue::Dict info;
+    info["name"] = hr::BValue("Show");
+    info["piece length"] = hr::BValue(16384LL);
+    info["pieces"] = hr::BValue("deadbeef");
+    hr::BValue::Dict top;
+    top["info"] = hr::BValue(std::move(info));
+    const std::string torrent = hr::bencode(hr::BValue(std::move(top)));
+    const auto ih = hr::compute_infohashes(torrent);
+
+    FakeFrFs fs;
+    const hr::BValue val = make_fastresume("C:/old/Show", "C:\\old\\Show", "C:\\old\\Show");
+    fs.files["C:/BT_backup/abc.torrent"] = torrent;
+    fs.files["C:/BT_backup/abc.fastresume"] = hr::bencode(val);
+    fs.files["C:/BT_backup/bad.torrent"] = "garbage-not-bencode";
+    fs.list_dir = {"bad.torrent", "abc.torrent", "abc.fastresume"};
+
+    const auto report = fr::retarget("C:/BT_backup", ih.v1, "", "C:/old", "C:/new", fs);
+    CHECK_EQ(report.status, std::string("written"));
+    CHECK_EQ(report.path, std::string("C:/BT_backup/abc.fastresume"));
+
+    // v2 身份: 白名单只给 v2, 同样由 .torrent 现算命中。
+    FakeFrFs fs2;
+    fs2.files["C:/BT_backup/abc.torrent"] = torrent;
+    fs2.files["C:/BT_backup/abc.fastresume"] = hr::bencode(val);
+    fs2.list_dir = {"abc.torrent", "abc.fastresume"};
+    const auto rep2 = fr::retarget("C:/BT_backup", "", ih.v2, "C:/old", "C:/new", fs2);
+    CHECK_EQ(rep2.status, std::string("written"));
+    CHECK_EQ(rep2.path, std::string("C:/BT_backup/abc.fastresume"));
+
+#ifdef _WIN32
+    // Windows: 后缀大小写不敏感(对齐 Python glob normcase), .TORRENT 大写也被扫中。
+    FakeFrFs fs3;
+    fs3.files["C:/BT_backup/abc.TORRENT"] = torrent;
+    fs3.files["C:/BT_backup/abc.fastresume"] = hr::bencode(val);
+    fs3.list_dir = {"abc.TORRENT", "abc.fastresume"};
+    const auto rep3 = fr::retarget("C:/BT_backup", ih.v1, "", "C:/old", "C:/new", fs3);
+    CHECK_EQ(rep3.status, std::string("written"));
+    CHECK_EQ(rep3.path, std::string("C:/BT_backup/abc.fastresume"));
+#endif
+}
+
+// .torrent 命中但同名 .fastresume 缺位: 不猜命名, 继续扫 -> not_found。
+void test_fastresume_torrent_missing_fastresume() {
+    hr::BValue::Dict info;
+    info["name"] = hr::BValue("OnlyTorrent");
+    info["piece length"] = hr::BValue(16384LL);
+    info["pieces"] = hr::BValue("cafe");
+    hr::BValue::Dict top;
+    top["info"] = hr::BValue(std::move(info));
+    const std::string torrent = hr::bencode(hr::BValue(std::move(top)));
+    const auto ih = hr::compute_infohashes(torrent);
+
+    FakeFrFs fs;
+    fs.files["C:/BT_backup/only.torrent"] = torrent;  // 无 only.fastresume
+    fs.list_dir = {"only.torrent"};
+
+    const auto report = fr::retarget("C:/BT_backup", ih.v1, "", "C:/old", "C:/new", fs);
+    CHECK_EQ(report.status, std::string("not_found"));
+}
+
 // 二次 retarget 幂等: 已指向新根 => unchanged, 不重复落盘/不覆盖首份 .bak。
 void test_fastresume_retarget_idempotent_unchanged() {
     FakeFrFs fs;
@@ -2410,6 +2523,10 @@ int main() {
     test_fastresume_not_found();
     test_fastresume_hash_whitelist_rejects();
     test_fastresume_list_names_fallback();
+    test_fastresume_profile_base_and_resolve();
+    test_fastresume_relative_rewrite();
+    test_fastresume_torrent_infohash_fallback();
+    test_fastresume_torrent_missing_fastresume();
     test_fastresume_retarget_idempotent_unchanged();
     test_fastresume_write_failure_keeps_original();
     test_execute_hooks_fastresume_retarget();
