@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 #include <system_error>
+#include <tuple>
 #include <vector>
 
 #ifdef _WIN32
@@ -223,40 +224,70 @@ LocalOpenPathPort::LocalOpenPathPort(
     std::function<OpenPathAttempt(const std::string&, bool)> opener)
     : force_capable_(force_capable),
       opener_(std::move(opener)),
-      capable_(force_capable.value_or(detect_capable())) {}
+      capable_(force_capable.value_or(detect_capable())) {
+    // Python open_path_isolated 起 daemon 工作线程后立即返回; C++ 对应为单条隔离
+    // worker + 队列, 请求线程只入队, spawn/COM/ShellExecuteW 一律在此线程执行。
+    worker_ = std::thread([this] { worker_loop(); });
+}
 
-bool LocalOpenPathPort::can_open_path() const { return capable_; }
+LocalOpenPathPort::~LocalOpenPathPort() { stop(); }
+
+void LocalOpenPathPort::stop() {
+    std::lock_guard<std::mutex> stop_lk(stop_mu_);
+    if (stopped_) return;
+    stopped_ = true;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        closing_.store(true);
+        // 排队项不在关机阶段弹新窗口; 直接落失败终态, 不留悬挂 cmd_id。
+        const std::string msg = "打开器已停止, 队列未执行";
+        for (const auto& req : queue_) {
+            terminal_[req.id] = Terminal{
+                {{"ok", false}, {"error", msg}}, msg, -1};
+        }
+        queue_.clear();
+    }
+    cv_.notify_all();
+    if (worker_.joinable()) worker_.join();
+}
+
+bool LocalOpenPathPort::can_open_path() const {
+    return capable_ && !closing_.load();
+}
 
 contracts::WebJson LocalOpenPathPort::enqueue_open(const std::string& path, bool select) {
     const std::string target = trim_copy(path);
     const std::string id = "open-" + std::to_string(next_id_.fetch_add(1));
-
-    auto store = [&](const contracts::WebJson& result, const std::string& error, int exit_code) {
+    {
         std::lock_guard<std::mutex> lk(mu_);
-        terminal_[id] = Terminal{result, error, exit_code};
-    };
+        if (closing_.load()) {
+            const std::string msg = "打开器已停止, 无法入队";
+            return contracts::WebJson{{"queued", false}, {"cmd_id", id}, {"error", msg}};
+        }
+        queue_.push_back(Request{id, target, select});
+    }
+    cv_.notify_one();
+    // 对齐 Python dispatch: 只回受理态, 终态由 worker 落 terminal_ 经 drain 交付。
+    return contracts::WebJson{{"queued", true}, {"cmd_id", id}};
+}
 
+void LocalOpenPathPort::execute_request(const Request& req) {
+    const std::string& target = req.path;
+    const bool select = req.select;
+    OpenPathAttempt attempt{false, "", -1};
     if (target.empty()) {
-        const contracts::WebJson result = {{"ok", false}, {"error", "路径为空, 无法打开"}};
-        store(result, "路径为空, 无法打开", -1);
-        return contracts::WebJson{{"queued", true}, {"cmd_id", id}, {"result", result}, {"error", "路径为空, 无法打开"}};
+        attempt.detail = "路径为空, 无法打开";
+    } else {
+        std::error_code ec;
+        const fs::path fs_path(target);
+        if (!fs::exists(fs_path, ec)) {
+            attempt.detail = "目标不存在或不可访问: " + target;
+        } else if (!fs::is_regular_file(fs_path, ec) && !fs::is_directory(fs_path, ec)) {
+            attempt.detail = "目标既不是文件也不是目录: " + target;
+        } else {
+            attempt = opener_ ? opener_(target, select) : real_open(target, select);
+        }
     }
-    std::error_code ec;
-    const fs::path fs_path(target);
-    if (!fs::exists(fs_path, ec)) {
-        const std::string msg = "目标不存在或不可访问: " + target;
-        const contracts::WebJson result = {{"ok", false}, {"error", msg}};
-        store(result, msg, -1);
-        return contracts::WebJson{{"queued", true}, {"cmd_id", id}, {"result", result}, {"error", msg}};
-    }
-    if (!fs::is_regular_file(fs_path, ec) && !fs::is_directory(fs_path, ec)) {
-        const std::string msg = "目标既不是文件也不是目录: " + target;
-        const contracts::WebJson result = {{"ok", false}, {"error", msg}};
-        store(result, msg, -1);
-        return contracts::WebJson{{"queued", true}, {"cmd_id", id}, {"result", result}, {"error", msg}};
-    }
-
-    const OpenPathAttempt attempt = opener_ ? opener_(target, select) : real_open(target, select);
     contracts::WebJson result;
     std::string error;
     if (attempt.ok) {
@@ -265,21 +296,56 @@ contracts::WebJson LocalOpenPathPort::enqueue_open(const std::string& path, bool
         error = attempt.detail.empty() ? "打开目标文件夹失败" : attempt.detail;
         result = {{"ok", false}, {"error", error}};
     }
+    std::lock_guard<std::mutex> lk(mu_);
 #ifndef _WIN32
     if (attempt.child_pid >= 0) {
-        std::lock_guard<std::mutex> lk(mu_);
         children_.insert(attempt.child_pid);
-        child_cmd_[attempt.child_pid] = id;
+        child_cmd_[attempt.child_pid] = req.id;
     }
 #endif
-    store(result, error, attempt.exit_code);
-    return contracts::WebJson{{"queued", true}, {"cmd_id", id}, {"result", result}, {"error", error}};
+    terminal_[req.id] = Terminal{result, error, attempt.exit_code};
+}
+
+void LocalOpenPathPort::worker_loop() {
+    while (true) {
+        Request req;
+        {
+            std::unique_lock<std::mutex> lk(mu_);
+            cv_.wait(lk, [this] { return closing_.load() || !queue_.empty(); });
+            if (closing_.load()) break;  // 排队项已在 stop() 落失败终态, 关机只等当前 spawn
+            req = std::move(queue_.front());
+            queue_.pop_front();
+            in_flight_ = true;
+        }
+        try {
+            execute_request(req);
+        } catch (const std::exception& e) {
+            const std::string msg = std::string("打开目标文件夹失败: ") + e.what();
+            std::lock_guard<std::mutex> lk(mu_);
+            terminal_[req.id] = Terminal{
+                {{"ok", false}, {"error", msg}}, msg, -1};
+        } catch (...) {
+            const std::string msg = "打开目标文件夹失败: 未知异常";
+            std::lock_guard<std::mutex> lk(mu_);
+            terminal_[req.id] = Terminal{
+                {{"ok", false}, {"error", msg}}, msg, -1};
+        }
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            in_flight_ = false;
+        }
+    }
 }
 
 int LocalOpenPathPort::exit_code_for(const std::string& cmd_id) {
     std::lock_guard<std::mutex> lk(mu_);
     const auto it = terminal_.find(cmd_id);
     return it == terminal_.end() ? -1 : it->second.exit_code;
+}
+
+std::size_t LocalOpenPathPort::pending_work_count() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return queue_.size() + (in_flight_ ? 1U : 0U);
 }
 
 #ifndef _WIN32
@@ -316,13 +382,21 @@ void LocalOpenPathPort::drain_open_results(
     reap_children();
 #endif
     if (!sink) return;
-    std::lock_guard<std::mutex> lk(mu_);
-    for (const auto& [id, entry] : terminal_) sink(id, entry.result, entry.error);
-    terminal_.clear();
+    std::vector<std::tuple<std::string, contracts::WebJson, std::string>> batch;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        batch.reserve(terminal_.size());
+        for (const auto& [id, entry] : terminal_) {
+            batch.emplace_back(id, entry.result, entry.error);
+        }
+        terminal_.clear();
 #ifndef _WIN32
-    // 终态已投递: 残留的 pid→cmd 映射(子进程尚未回收但回执已出)一并清痕。
-    child_cmd_.clear();
+        // 终态已投递: 残留的 pid→cmd 映射(子进程尚未回收但回执已出)一并清痕。
+        child_cmd_.clear();
 #endif
+    }
+    // 在锁外回调 sink(主循环写命令注册表), 避免与请求线程入队互锁。
+    for (const auto& [id, result, error] : batch) sink(id, result, error);
 }
 
 }  // namespace auto_qb::app

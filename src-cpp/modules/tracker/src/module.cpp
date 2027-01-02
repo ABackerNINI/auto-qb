@@ -72,6 +72,68 @@ std::vector<contracts::TrackerConfigView> match_tracker_confs(
     return matched;
 }
 
+bool is_manual_speed_limit(std::int64_t value_bytes) {
+    return value_bytes > 0 && (value_bytes / 1024) % 2 == 1;
+}
+
+TrackerModule::TrackerModule(std::shared_ptr<const contracts::ConfigView> config,
+                             contracts::TorrentReadModel& store,
+                             contracts::WriteActionsPort& writes,
+                             TrackerUrlsProvider urls_provider,
+                             LogInfo log_info)
+    : config_(std::move(config)),
+      store_(&store),
+      writes_(&writes),
+      urls_provider_(std::move(urls_provider)),
+      log_info_(std::move(log_info)) {}
+
 const char* TrackerModule::module_name() { return "tracker"; }
+
+void TrackerModule::set_config(std::shared_ptr<const contracts::ConfigView> config) {
+    config_ = std::move(config);
+}
+
+void TrackerModule::on_torrent_added(const contracts::TorrentAdded& event) {
+    if (!store_ || !writes_) return;
+    const auto snap = store_->snapshot();
+    if (!snap) return;
+    const auto ref = snap->find(event.id);
+    if (!ref) return;
+    std::vector<std::string> urls;
+    if (urls_provider_) {
+        urls = urls_provider_(event.id);
+    } else {
+        urls.push_back(ref->tracker);
+    }
+    const std::vector<contracts::TrackerConfigView> empty;
+    const auto matched = match_tracker_confs(config_ ? config_->trackers : empty, urls);
+    if (matched.empty()) return;
+    // Python TrackerModule.match returns the first match and warns on ambiguity.
+    apply_speed_limit(*ref, matched.front(), event.dry_run);
+}
+
+void TrackerModule::apply_speed_limit(const contracts::Torrent& torrent,
+                                      const contracts::TrackerConfigView& conf,
+                                      bool dry_run) {
+    apply_single_speed_limit(torrent, true, conf.upload_speed_limit, dry_run);
+    apply_single_speed_limit(torrent, false, conf.download_speed_limit, dry_run);
+}
+
+void TrackerModule::apply_single_speed_limit(const contracts::Torrent& torrent,
+                                             bool upload, int value, bool dry_run) {
+    const std::int64_t current_limit = upload ? torrent.up_limit : torrent.dl_limit;
+    if (current_limit == value) return;
+    // Do not overwrite a user-set manual limit (odd KiB/s).
+    if (is_manual_speed_limit(current_limit)) return;
+    if (!dry_run) {
+        const auto receipt = upload ? writes_->set_upload_limit({torrent.id}, value, false)
+                                    : writes_->set_download_limit({torrent.id}, value, false);
+        if (!receipt.ok()) return;
+    }
+    if (log_info_) {
+        log_info_("维护 " + torrent.name + " | 设置" + (upload ? "上传" : "下载") +
+                  "限速: " + std::to_string(value) + " B/s");
+    }
+}
 
 }  // namespace auto_qb::tracker

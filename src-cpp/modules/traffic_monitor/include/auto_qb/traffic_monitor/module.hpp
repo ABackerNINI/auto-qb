@@ -13,6 +13,7 @@
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
+#include "auto_qb/contracts/web_ports.hpp"
 #include "auto_qb/platform/yaml.hpp"
 
 namespace auto_qb::traffic_monitor {
@@ -51,6 +52,10 @@ struct TrafficServerState {
     std::optional<std::int64_t> up_rate_limit;
     std::optional<std::int64_t> dl_rate_limit;
 };
+
+// Maps qB sync server_state JSON onto the sampler's observed fields; absent or
+// malformed values stay nullopt rather than guessing counters.
+TrafficServerState parse_server_state(const contracts::WebJson& server_state);
 
 struct TrafficSamplePoint {
     double ts = 0.0;

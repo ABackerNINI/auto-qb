@@ -598,19 +598,19 @@ contracts::HttpResponse handle_open(const contracts::HttpRequest& q, const WebRo
     if (sel ? !fs::is_regular_file(fs::path(target), ec) : (target.empty() || !fs::is_directory(fs::path(target), ec)))
         return route_error_response(404, sel ? "目标文件不存在或不可访问" : "目标目录不存在或不可访问", "open_target_not_found");
     // 能力判定在路径解析/白名单之后(对齐 Python fs.py): 容器/无头恒 false 即时 501,
-    // 不投递命令; 能力 true 只入队(快照派生路径)。线程口径: 当前在请求线程内同步触发
-    // shell 派生(spawn 非阻塞, 终态回执立即落注册表), 尚未像 Python open_path_isolated
-    // 那样另起 daemon 隔离线程 —— 异步隔离为已知偏差, 待后续改造; 回执走结果队列 drain。
+    // 不投递命令; 能力 true 只入队(快照派生路径)。LocalOpenPathPort 起独立 worker
+    // 线程异步执行 spawn/COM(对齐 Python open_path_isolated daemon), 回执走结果队列 drain。
     if (!d.open_path || !d.open_path->can_open_path())
         return route_error_response(501, kOpen501, "open_path_unsupported");
     const auto receipt = d.open_path->enqueue_open(target, sel);
     const std::string id = receipt.value("cmd_id", "");
-    // 终态投影进命令注册表: 用返回给前端的同一个 id complete, 使 /api/cmd/{id} 立即查得
-    // completed/failed, 不挂在 pending 等到轮询超时误报失败。
-    if (d.web && !id.empty()) {
-        const Json result = receipt.contains("result") ? receipt.at("result") : Json{{"ok", true}};
-        const std::string error = receipt.value("error", "");
-        d.web->commands().complete(id, result, error);
+    if (!receipt.value("queued", true)) {
+        return route_error_response(503, receipt.value("error", "打开器已停止"), "open_path_unavailable");
+    }
+    // 同步替身端口仍带 result, 立即投影进注册表; 真实异步端口不带 result,
+    // 终态由主循环 drain_open_results 用同一 cmd_id complete。
+    if (d.web && !id.empty() && receipt.contains("result")) {
+        d.web->commands().complete(id, receipt.at("result"), receipt.value("error", ""));
     }
     return route_json_response(200, Json{{"queued", true}, {"cmd_id", id}}); }
 std::string tracker_host(const std::string& u) {
@@ -717,8 +717,18 @@ WebCommandProcessResult execute_misc_command(const contracts::WebCommand& c, con
         const std::string target = trim(p.at("path").get<std::string>());
         const bool select = p.contains("select") && p.at("select").is_boolean() && p.at("select").get<bool>();
         const auto receipt = d.open_path->enqueue_open(target, select);
-        const Json result = receipt.contains("result") ? receipt.at("result") : Json::object();
-        // 失败如实回错误, 不伪造 ok(对齐 Python 失败回执 ok:false)。
+        const std::string id = receipt.value("cmd_id", "");
+        if (!receipt.contains("result")) {
+            // 隔离 worker 异步执行: 请求线程只入队, 终态由主循环 drain 投递到 cmd_id。
+            if (!receipt.value("queued", false)) {
+                cmd_err(o, 503, "open_path_unavailable", receipt.value("error", "打开器已停止"));
+                return o;
+            }
+            o.result = {{"queued", true}, {"cmd_id", id}};
+            return o;
+        }
+        const Json result = receipt.at("result");
+        // 同步替身端口: 失败如实回错误, 不伪造 ok(对齐 Python 失败回执 ok:false)。
         if (!result.value("ok", false)) {
             const std::string error = receipt.value("error", result.value("error", "打开目标文件夹失败"));
             cmd_err(o, 502, "open_path_failed", error);
@@ -726,7 +736,7 @@ WebCommandProcessResult execute_misc_command(const contracts::WebCommand& c, con
         }
         o.result = result;
         o.result["queued"] = true;
-        o.result["cmd_id"] = receipt.value("cmd_id", "");
+        o.result["cmd_id"] = id;
         return o;
     }
     if (!p.contains("name") || !p.at("name").is_string() || !p.contains("path") || !p.at("path").is_string()) {

@@ -1,13 +1,16 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <mutex>
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "auto_qb/contracts/web_ports.hpp"
@@ -30,6 +33,12 @@ std::wstring open_path_pidl_target(const std::wstring& wide);
 //
 // 能力判定: Windows 桌面会话恒有 Shell; POSIX 按平台取对应打开器探测(Linux xdg-open /
 // macOS open); 容器/无头探测不到打开器即能力 false, 路由层即时 501。
+// 线程口径: 对齐 Python open_path_isolated daemon 隔离线程 —— 端口构造即起单条 worker
+// 线程, enqueue_open 在请求线程只做入队立即返回 {queued, cmd_id}, 绝不在请求线程
+// 触发 spawn / COM / ShellExecuteW; worker 串行执行真实打开(单条 COM STA 线程,
+// 避免跨线程 COM 初始化竞争), 终态回执落 terminal_ 供主循环 drain 投影进命令注册表。
+// 析构 stop() 置关闭位并 join worker(不 detach, 避免注入 opener 的局部引用悬垂);
+// 与 Python daemon 线程「进程退出即终止」的差异仅在关机等待当前 spawn 收尾。
 // 执行体: Windows select=true 走 Shell PIDL(SHOpenFolderAndSelectItems), 失败回退
 // explorer.exe /select; select=false 走 ShellExecuteW open; POSIX fork+execvp 打开器,
 // 固定可执行名 + 参数, 不经 shell 拼接。spawn 本身立即返回, 不等子进程退出。
@@ -54,34 +63,53 @@ public:
     explicit LocalOpenPathPort(
         std::optional<bool> force_capable = std::nullopt,
         std::function<OpenPathAttempt(const std::string& path, bool select)> opener = {});
+    ~LocalOpenPathPort() override;
 
     bool can_open_path() const override;
-    // 线程口径(已知偏差): 与 Python open_path_isolated 另起 daemon 隔离线程不同,
-    // 当前实现在调用线程(HTTP 线程)内同步触发 shell 派生; spawn 本身非阻塞
-    // (ShellExecuteW/fork 即返回), 终态回执立即落 terminal_ 供 drain 取。
-    // 异步隔离线程改造待后续; 回执模型(enqueue 即终态)未变。
+    // 请求线程仅入队(detached deferred receipt): 立即返回 {queued, cmd_id}, 终态由
+    // 隔离 worker 落入 terminal_ 并经 drain_open_results 交付, 对齐 Python deferred receipt。
     contracts::WebJson enqueue_open(const std::string& path, bool select) override;
     void drain_open_results(
         const std::function<void(const std::string& cmd_id, const contracts::WebJson& result, const std::string& error)>& sink) override;
 
-    // 终态回执 id 查询(测试用): 未入队/未回收返回 -1; 不进 web JSON。
+    // 幂等停机: 置关闭位、唤醒并 join worker; 析构自动调用。
+    void stop();
+
+    // 终态回执 id 查询(测试用): 未入队/未执行完返回 -1; 不进 web JSON。
     int exit_code_for(const std::string& cmd_id);
+    // 待执行工作量(排队 + 在途, 测试用): 用于确定性等待 worker 排空。
+    std::size_t pending_work_count() const;
 #ifndef _WIN32
     // 测试用: 仍待回收的子进程数(防止回收表无限增长)。
     std::size_t pending_children_count() const;
 #endif
 
 private:
+    struct Request {
+        std::string id;
+        std::string path;
+        bool select = false;
+    };
     struct Terminal {
         contracts::WebJson result;
         std::string error;
         int exit_code = -1;
     };
 
+    void worker_loop();
+    void execute_request(const Request& req);
+
     std::optional<bool> force_capable_;
     std::function<OpenPathAttempt(const std::string&, bool)> opener_;
     bool capable_;
-    std::mutex mu_;
+    mutable std::mutex mu_;
+    std::condition_variable cv_;
+    std::deque<Request> queue_;
+    std::mutex stop_mu_;
+    bool stopped_ = false;
+    std::atomic<bool> closing_{false};
+    bool in_flight_ = false;
+    std::thread worker_;
     std::map<std::string, Terminal> terminal_;
 #ifndef _WIN32
     std::set<int> children_;

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/27-01-01-1750-cpp-enginecore-domain-simplified.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="In Progress">
 <meta name="issue-title" content="C++ engine-core 域级简化：traffic_monitor 无 .dat/单种采样、notify dispatch_log 无调用方、tracker 无限速落地">
 <meta name="issue-summary" content="traffic_monitor 只把全局 server_state 采样到单个 traffic_state.json（无 Python v4 .dat 块/单种采样/外部来源），app 未调用 sample/restore/flush；notify 的 dispatch_log 全仓无调用方；tracker 只实现域名匹配（module.cpp 76 行，含头文件 96 行），单种限速不落地。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">27-01-01-1750-feat-cpp-enginecore-domain-simplified</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2027-01-01 17:50</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">feat</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -146,11 +146,19 @@ tracker: src-cpp/modules/tracker/src/module.cpp 76 行（含头文件 96 行）�
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2027-01-01 17:50 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2027-01-01 — 状态 Open → In Progress（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2027-01-01 21:26（HEAD 1e128447）仍复现 —— <code>traffic_core.cpp:861</code> <code>traffic_state_file</code> 仍在且 <code>app.cpp</code> 零 <code>sample/restore/flush</code> 调用；<code>dispatch_log</code> 仅定义/声明与 <code>test_notify.cpp:241</code> 一处；<code>tracker/module.cpp</code> 76 行无单种限速落地。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p>实际修法（用户裁定本轮先修可落地三件，v4 .dat 全量等价另行单开专题计划）：</p>
+  <ol>
+    <li>notify：新增 <code>NotifyLogBridge</code>（spdlog sink）挂到 <code>auto_qb</code> logger，组合根在 <code>notify-&gt;start</code> 后安装、<code>stop</code> 前卸载，复用 <code>dispatch_log</code> 的防自环与 quiet_hours/throttle 过滤。</li>
+    <li>tracker：<code>TrackerModule</code> 订阅 <code>StageBoard::on_torrent_added</code>，按现读 qB tracker URLs 匹配配置落地单种上传/下载限速，奇数 KiB/s 手动限速不覆盖，dry_run 零写，热重载同步配置。</li>
+    <li>traffic_monitor：组合根接入 <code>JsonTrafficStateSlice</code>（<code>traffic_state.json</code>）+ 启动 <code>restore</code>，任务线钩按生效间隔自持到期判定调用 <code>observe_limit</code>/<code>sample</code>，首样与 flush 时发布快照，退出全量 flush；新增 <code>parse_server_state</code> 纯函数。</li>
+  </ol>
+  <p>验证方式：新增/扩展 <code>test_notify.cpp</code>、<code>test_tracker.cpp</code>、<code>test_traffic_monitor.cpp</code> 单测；<code>commands run cpp.verify</code> 七步全绿（doctor/configure/build/ctest/verify_golden/dependency_guard/version_smoke，C++ 全量 ctest 56/56 通过，含 Golden 与依赖方向守卫）。本轮零 Python 改动，未跑 Python 全量。</p>
+  <p>改道原因：原建议修法待定；Python v4 <code>.dat</code> 块编码/单种采样/agg/外部来源约 3000 行且 C++ 现为 JSON 状态模型，不以简化实现冒充等价，保留 blocked 步骤 <code>traffic-v4-dat-parity</code> 待单开专题计划。</p>
 </section>
 
 <footer>

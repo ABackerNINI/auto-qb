@@ -15,6 +15,9 @@
 #include <thread>
 #include <vector>
 
+#include <spdlog/sinks/base_sink.h>
+#include <spdlog/spdlog.h>
+
 #include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/stages.hpp"
@@ -198,5 +201,37 @@ private:
 };
 
 NotifyChannelFactory default_notify_channel_factory();
+
+// Bridges the "auto_qb" spdlog logger to NotifyModule::dispatch_log, mirroring
+// Python infra.notify.NotifyHandler(logging.Handler) attached to the "auto_qb"
+// logger.  Install at the composition root and destroy before NotifyModule::stop()
+// so no sink can reference a destroyed module.
+class NotifyLogBridge final {
+public:
+    explicit NotifyLogBridge(NotifyModule& module);
+    ~NotifyLogBridge();
+    NotifyLogBridge(const NotifyLogBridge&) = delete;
+    NotifyLogBridge& operator=(const NotifyLogBridge&) = delete;
+
+private:
+    class Sink final : public spdlog::sinks::base_sink<std::mutex> {
+    public:
+        explicit Sink(NotifyModule& module) : module_(module) {
+            // NotifyHandler performs its own min_level/quiet_hours/throttle
+            // filtering, so let every logger record reach dispatch_log.
+            set_level(spdlog::level::trace);
+        }
+
+    protected:
+        void sink_it_(const spdlog::details::log_msg& msg) override;
+        void flush_() override {}
+
+    private:
+        NotifyModule& module_;
+    };
+
+    std::shared_ptr<Sink> sink_;
+    std::weak_ptr<spdlog::logger> logger_;
+};
 
 }  // namespace auto_qb::notify

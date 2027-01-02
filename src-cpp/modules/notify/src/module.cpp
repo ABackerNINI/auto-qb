@@ -324,6 +324,34 @@ NotifyChannelFactory default_notify_channel_factory() {
     };
 }
 
+void NotifyLogBridge::Sink::sink_it_(const spdlog::details::log_msg& msg) {
+    const std::string logger(msg.logger_name.data(), msg.logger_name.size());
+    const auto level_view = spdlog::level::to_string_view(msg.level);
+    std::string level(level_view.data(), level_view.size());
+    std::transform(level.begin(), level.end(), level.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    const std::string message(msg.payload.data(), msg.payload.size());
+    try {
+        module_.dispatch_log(logger, level, message);
+    } catch (...) {
+        // A notification failure must never break the logging path.
+    }
+}
+
+NotifyLogBridge::NotifyLogBridge(NotifyModule& module)
+    : sink_(std::make_shared<Sink>(module)) {
+    logger_ = spdlog::default_logger();
+    // This spdlog build exposes sinks() directly (same seam as platform::init_logging).
+    if (auto logger = logger_.lock()) logger->sinks().push_back(sink_);
+}
+
+NotifyLogBridge::~NotifyLogBridge() {
+    auto logger = logger_.lock();
+    if (!logger) return;
+    auto& sinks = logger->sinks();
+    sinks.erase(std::remove(sinks.begin(), sinks.end(), sink_), sinks.end());
+}
+
 NotifyModule::NotifyModule(contracts::NotifyConfigView config,
                            NotifyChannelFactory channel_factory)
     : config_(std::move(config)),

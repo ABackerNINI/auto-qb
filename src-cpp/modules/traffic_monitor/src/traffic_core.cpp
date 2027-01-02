@@ -856,6 +856,21 @@ TrafficLoadResult deserialize_traffic_state_text(const std::string& text) {
     return result;
 }
 
+TrafficServerState parse_server_state(const contracts::WebJson& server_state) {
+    TrafficServerState out;
+    if (!server_state.is_object()) return out;
+    bool malformed = false;
+    read_optional_i64(server_state, "dl_info_speed", out.dl_info_speed, malformed);
+    read_optional_i64(server_state, "up_info_speed", out.up_info_speed, malformed);
+    read_optional_i64(server_state, "alltime_dl", out.alltime_dl, malformed);
+    read_optional_i64(server_state, "alltime_ul", out.alltime_ul, malformed);
+    read_optional_i64(server_state, "dl_info_data", out.dl_info_data, malformed);
+    read_optional_i64(server_state, "up_info_data", out.up_info_data, malformed);
+    read_optional_i64(server_state, "up_rate_limit", out.up_rate_limit, malformed);
+    read_optional_i64(server_state, "dl_rate_limit", out.dl_rate_limit, malformed);
+    return out;
+}
+
 std::string traffic_state_file(const std::string& data_dir) {
     if (data_dir.empty()) return {};
     return data_dir + "/qb-traffic-v4/traffic_state.json";

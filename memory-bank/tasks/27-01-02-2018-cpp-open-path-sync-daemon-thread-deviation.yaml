@@ -3,13 +3,23 @@ topic: cpp-open-path-sync-daemon-thread-deviation
 plan: ''
 issues:
 - memory-bank/issues/27-01-02-2018-bug-cpp-open-path-sync-daemon-thread-deviation.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2027-01-02 20:18
-events: []
+  state: done
+  evidence: 单 worker 隔离线程+队列落地，web_routes_misc 定向与全量 CTest 验证（见 kb.baseline）；issue 复验已消失并翻 Done
+  updated: 2027-01-02 23:30
+events:
+- time: 2027-01-02 23:30
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2027-01-02 23:30
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 修 C++ open-path 请求线程同步 spawn/COM 偏差：LocalOpenPathPort 增加单 worker 隔离线程+deferred 回执，复用 POSIX drain 回收，补并发/退出单测并回写 issue Done
 hold: ''
-checksum: d461adbdeeabb47bb588c006479dc1685fb666218d7f9770a1e1799a0f7ce693
+checksum: 609c23c71fca338e4118140220a3218c27124153cdba3d6e97f6658f59467a5a

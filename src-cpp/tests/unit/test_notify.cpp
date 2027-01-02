@@ -11,6 +11,7 @@
 #include "auto_qb/config_runtime/config.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/notify/module.hpp"
+#include "auto_qb/platform/logging.hpp"
 
 using namespace std::chrono_literals;
 
@@ -435,6 +436,38 @@ void test_native_command_escaping_and_utf8_boundary() {
     CHECK(truncated.find(utf8_full) == std::string::npos);
 }
 
+void test_log_bridge_dispatches_and_uninstalls() {
+    auto counters = std::make_shared<ChannelCounters>();
+    NotifyConfigView config = enabled_config();
+    config.dedup_window_seconds = 0.0;
+    NotifyModule module(config, [counters](const NotifyConfigView&) {
+        return std::make_unique<FakeChannel>(false, counters);
+    });
+    module.set_enabled(true);
+
+    auto_qb::platform::init_logging("info", nullptr);
+    {
+        auto_qb::notify::NotifyLogBridge bridge(module);
+        auto_qb::platform::log_error("disk full");
+        wait_for_calls(counters, 1);
+        CHECK_EQ(counters->calls.load(), 1);
+        CHECK_EQ(counters->last_title, std::string("auto-qb ERROR"));
+        CHECK_EQ(counters->last_body, std::string("disk full"));
+        CHECK(counters->last_urgent);
+
+        // Self-loop prevention: notify's own logger records are ignored.
+        spdlog::logger self_logger("auto_qb.notify.handler",
+                                   spdlog::default_logger()->sinks().back());
+        self_logger.error("loop");
+        std::this_thread::sleep_for(30ms);
+        CHECK_EQ(counters->calls.load(), 1);
+    }
+    // Destroying the bridge removes the sink before the module stops.
+    auto_qb::platform::log_error("after bridge removed");
+    std::this_thread::sleep_for(30ms);
+    CHECK_EQ(counters->calls.load(), 1);
+}
+
 }  // namespace
 
 int main() {
@@ -446,5 +479,6 @@ int main() {
     test_quiet_hours_boundaries_and_invalid_runtime_window();
     test_failed_count_close_drain_and_post_close_drop();
     test_native_command_escaping_and_utf8_boundary();
+    test_log_bridge_dispatches_and_uninstalls();
     return auto_qb::test::finish("notify");
 }

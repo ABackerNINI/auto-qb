@@ -3326,6 +3326,7 @@ int run_app(int argc, char** argv) {
     }
 
     std::unique_ptr<notify::NotifyModule> notify;
+    std::unique_ptr<notify::NotifyLogBridge> notify_log_bridge;
     std::unique_ptr<webui::WebuiModule> web;
     std::unique_ptr<platform::TrayService> tray;
 
@@ -3345,9 +3346,36 @@ int run_app(int argc, char** argv) {
         RecordingWrites recording_writes(writes, own_writes);
         rules::RuleEngine rule_engine(loaded.config, store, recording_writes);
         board.subscribe(rule_engine);
+        // Python TrackerModule: torrents_added 阶段按匹配到的 tracker 配置落地单种限速。
+        // tracker URLs 现读 qB(对齐 TorrentRecord.tracker_urls 惰性拉取); 瞬时失败
+        // 回落主循环已同步的 tracker 字段, 不阻断主循环。
+        tracker::TrackerModule tracker(
+            loaded.config, store, recording_writes,
+            [&qb, &store](const contracts::TorrentId& id) -> std::vector<std::string> {
+                try {
+                    std::vector<std::string> urls;
+                    for (const auto& entry : qb.torrents_trackers(id)) {
+                        if (!entry.url.empty()) urls.push_back(entry.url);
+                    }
+                    if (!urls.empty()) return urls;
+                } catch (const std::exception&) {
+                }
+                const auto snap = store.snapshot();
+                const auto ref = snap ? snap->find(id) : nullptr;
+                return ref && !ref->tracker.empty()
+                           ? std::vector<std::string>{ref->tracker}
+                           : std::vector<std::string>{};
+            },
+            platform::log_info);
+        board.subscribe(tracker);
 
         traffic_monitor::TrafficMonitorModule traffic(
             loaded.config, loaded.config->runtime->data_dir);
+        // Python traffic_sample_mod: 持久状态切片 + 启动恢复; 默认内存切片不落盘。
+        traffic_monitor::JsonTrafficStateSlice traffic_json_slice(
+            traffic_monitor::traffic_state_file(loaded.config->runtime->data_dir));
+        traffic.set_state_slice(&traffic_json_slice);
+        if (traffic.enabled()) traffic.restore();
         LedgerSpeedCurveSlice speed_state(state);
         speed_policy::SpeedPolicyModule speed_policy(
             loaded.config, traffic, recording_writes, &qb);
@@ -3817,6 +3845,10 @@ int run_app(int argc, char** argv) {
             platform::log_warn(std::string("通知模块启动失败，已降级为不发送通知: ") +
                                error.what());
         }
+        // Python parity: NotifyHandler is a logging.Handler on the "auto_qb"
+        // logger, so WARN/ERROR logs reach desktop notifications through
+        // dispatch_log.  Destroy the bridge before notify->stop().
+        notify_log_bridge = std::make_unique<notify::NotifyLogBridge>(*notify);
 
         // Wire the extension route bridge BEFORE starting the HTTP thread:
         // options_.extension_handler is read unlocked by HTTP workers, so
@@ -3825,7 +3857,23 @@ int run_app(int argc, char** argv) {
         // gtm agent 保活节拍: 未就绪 ~3s 一轮(对齐 tool_client._NOT_READY_POLL_S),
         // 自带节流不每 tick 打 HTTP; --once 无事件循环不投递异步拉起。
         runtime.hooks().task_line = [&speed_policy, &rule_engine, &ops, &maintenance_pump, &relocate,
-                                     &traffic_pump, &traffic_source_refresh, loaded, once, dry_run]() {
+                                     &traffic_pump, &traffic_source_refresh, &traffic, &qb,
+                                     loaded, once, dry_run]() {
+            // Python traffic_sample_mod: 时钟线钩子按生效间隔自持到期判定, 只读内存
+            // server_state, 零新增 qB 请求; 未启用时 due() 恒 false。
+            const double traffic_now =
+                std::chrono::duration<double>(
+                    std::chrono::system_clock::now().time_since_epoch())
+                    .count();
+            if (traffic.due(traffic_now)) {
+                const auto observed = traffic_monitor::parse_server_state(qb.server_state());
+                traffic.observe_limit(observed, traffic_now, dry_run);
+                const auto sampled = traffic.sample(traffic_now, observed, dry_run);
+                // build_snapshot 遍历全部样本: 仅首样与 flush 时发布, 避免每 tick O(N)。
+                if (sampled.accepted() && (sampled.persisted || !traffic.snapshot().has_value())) {
+                    traffic.publish_source(traffic.build_snapshot(traffic_now));
+                }
+            }
             speed_policy.run(0.0, dry_run);
             // interval 规则任务在 main_tick 任务线按预算驱动（对齐 Python task_line -> run_due）。
             rule_engine.run_interval_tasks(dry_run);
@@ -3916,12 +3964,13 @@ int run_app(int argc, char** argv) {
         WebRouteDispatcher route_dispatcher(route_deps);
         wire_web_extension_routes(command_processor, route_dispatcher, route_deps);
         command_processor.set_config_updated_callback(
-            [&loaded, &web, &web_read_model, &route_deps, &runtime, &board, &hr_runtime](
+            [&loaded, &web, &web_read_model, &route_deps, &runtime, &board, &hr_runtime, &tracker](
                 const std::shared_ptr<const contracts::ConfigView>& updated) {
                 apply_config_updated_commit(
                     loaded.config, updated, route_deps.live_config.get(), web.get(),
                     web_read_model.get(), board,
                     [&runtime](std::function<void()> fn) { runtime.post(std::move(fn)); });
+                tracker.set_config(updated);
                 std::string hr_apply_error;
                 if (!hr_runtime.apply(hr_apply_error)) {
                     platform::log_error("HR 取数通道热更新失败: " + hr_apply_error);
@@ -4050,8 +4099,18 @@ int run_app(int argc, char** argv) {
         };
 
         runtime.run(once ? 1 : max_ticks, dry_run);
+        if (traffic.enabled()) {
+            // Python traffic_sample_mod.stop(): 优雅退出全量 flush + 快照发布。
+            const double traffic_now =
+                std::chrono::duration<double>(
+                    std::chrono::system_clock::now().time_since_epoch())
+                    .count();
+            traffic.flush(traffic_now, dry_run);
+            traffic.publish_source(traffic.build_snapshot(traffic_now));
+        }
         if (tray) tray->stop();
         web->stop();
+        notify_log_bridge.reset();
         notify->stop();
         state.data()["last_rid"] = sync.rid();
         state.data()["skeleton_ticks"] = runtime.ticks();
@@ -4061,6 +4120,7 @@ int run_app(int argc, char** argv) {
     } catch (const std::exception& e) {
         if (tray) tray->stop();
         if (web) web->stop();
+        notify_log_bridge.reset();
         if (notify) notify->stop();
         platform::log_error(std::string("运行失败: ") + e.what());
         std::cerr << "运行失败: " << e.what() << "\n";

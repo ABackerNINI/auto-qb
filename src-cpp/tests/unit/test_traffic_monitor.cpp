@@ -982,9 +982,35 @@ void test_anomaly_segment_isolation() {
     CHECK(after_clear->anomaly.has_value() && after_clear->anomaly->is_null());
 }
 
+void test_parse_server_state() {
+    const Json state = Json::parse(R"({
+        "dl_info_speed": 1024, "up_info_speed": 2048,
+        "alltime_dl": 100000, "alltime_ul": 200000,
+        "dl_info_data": 300, "up_info_data": 400,
+        "up_rate_limit": 0, "dl_rate_limit": -1,
+        "dht_nodes": 42
+    })");
+    const auto parsed = parse_server_state(state);
+    CHECK_EQ(parsed.dl_info_speed.value_or(-1), 1024);
+    CHECK_EQ(parsed.up_info_speed.value_or(-1), 2048);
+    CHECK_EQ(parsed.alltime_dl.value_or(-1), 100000);
+    CHECK_EQ(parsed.alltime_ul.value_or(-1), 200000);
+    CHECK_EQ(parsed.dl_info_data.value_or(-1), 300);
+    CHECK_EQ(parsed.up_info_data.value_or(-1), 400);
+    CHECK_EQ(parsed.up_rate_limit.value_or(-1), 0);
+    CHECK_EQ(parsed.dl_rate_limit.value_or(-1), -1);
+
+    const auto partial = parse_server_state(Json::parse(R"({"dl_info_speed":null,"alltime_dl":"bad"})"));
+    CHECK(!partial.dl_info_speed.has_value());
+    CHECK(!partial.alltime_dl.has_value());
+    CHECK(!partial.up_info_speed.has_value());
+    CHECK(parse_server_state(Json::array()).dl_info_speed.has_value() == false);
+}
+
 }  // namespace
 
 int main() {
+    test_parse_server_state();
     test_grid_and_aggregation();
     test_sliding_and_limits();
     test_sampling_and_persistence();

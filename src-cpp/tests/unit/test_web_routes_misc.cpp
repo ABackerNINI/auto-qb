@@ -2,12 +2,15 @@
 #include <httplib.h>
 #include <atomic>
 #include <cctype>
+#include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -95,15 +98,18 @@ struct Stub {
 // open-path 接缝替身: 能力可拨; 记录入队项; 内存结果队列可被 drain。
 struct TestOpenPathPort final : public auto_qb::app::OpenPathPort {
     std::atomic<bool> capable{false};
+    std::atomic<bool> ok{true};
     std::mutex mu;
     std::vector<std::pair<std::string, bool>> submitted;
     std::vector<std::tuple<std::string, Json, std::string>> results;
     bool can_open_path() const override { return capable.load(); }
     Json enqueue_open(const std::string& path, bool select) override {
+        const Json result = ok.load() ? Json{{"ok", true}} : Json{{"ok", false}, {"error", "boom"}};
+        const std::string error = ok.load() ? std::string() : std::string("boom");
         { std::lock_guard<std::mutex> lk(mu);
           submitted.emplace_back(path, select);
-          results.emplace_back("cmd-1", Json{{"ok", true}}, ""); }
-        return Json{{"queued", true}, {"cmd_id", "cmd-1"}, {"result", Json{{"ok", true}}}, {"error", ""}};
+          results.emplace_back("cmd-1", result, error); }
+        return Json{{"queued", true}, {"cmd_id", "cmd-1"}, {"result", result}, {"error", error}};
     }
     void drain_open_results(const std::function<void(const std::string& id, const Json& res, const std::string& error)>& sink) override {
         std::lock_guard<std::mutex> lk(mu);
@@ -119,6 +125,44 @@ struct FakeOpenOpener {
     auto_qb::app::OpenPathAttempt result{true, ""};
     auto_qb::app::OpenPathAttempt operator()(const std::string& path, bool select) {
         std::lock_guard<std::mutex> lk(mu); calls.emplace_back(path, select); return result;
+    }
+};
+
+void wait_port_idle(const auto_qb::app::LocalOpenPathPort& port) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (port.pending_work_count() != 0 && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    CHECK_EQ(port.pending_work_count(), static_cast<std::size_t>(0));
+}
+
+// 可控阻塞替身: 验证请求线程不在 opener 内执行, 且并发入队不被阻塞。
+struct GatedOpenOpener {
+    std::mutex mu;
+    std::condition_variable cv;
+    bool entered = false;
+    bool release = false;
+    std::size_t entered_count = 0;
+    std::vector<std::thread::id> worker_ids;
+    std::vector<std::pair<std::string, bool>> calls;
+
+    auto_qb::app::OpenPathAttempt operator()(const std::string& path, bool select) {
+        std::unique_lock<std::mutex> lk(mu);
+        ++entered_count;
+        entered = true;
+        worker_ids.push_back(std::this_thread::get_id());
+        calls.emplace_back(path, select);
+        cv.notify_all();
+        cv.wait(lk, [this] { return release; });
+        return {true, "", -1};
+    }
+    void wait_entered() {
+        std::unique_lock<std::mutex> lk(mu);
+        CHECK(cv.wait_for(lk, std::chrono::seconds(5), [this] { return entered; }));
+    }
+    void open_gate() {
+        { std::lock_guard<std::mutex> lk(mu); release = true; }
+        cv.notify_all();
     }
 };
 
@@ -549,6 +593,7 @@ void test_open_path_seam() {
     CHECK_EQ(drained_id, std::string("cmd-1"));
     CHECK_EQ(drained.value("ok", false), true);
     CHECK_EQ(drained_err, std::string());
+    CHECK_EQ(f.web.commands().result_for("cmd-1").status, std::string("completed"));
 }
 
 void test_local_open_port() {
@@ -557,11 +602,13 @@ void test_local_open_port() {
     auto_qb::app::LocalOpenPathPort port(
         std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
     CHECK_EQ(port.can_open_path(), true);
-    // 已存在文件 + select: 替身记录参数, 成功回执 truth 携 opened/select。
+    // 已存在文件 + select: 受理只回 queued/cmd_id, worker 异步执行后成功回执 truth 携 opened/select。
     const auto receipt = port.enqueue_open((f.root / "file.txt").string(), true);
     CHECK_EQ(receipt.value("queued", false), true);
+    CHECK(!receipt.contains("result"));
     const std::string cmd_id = receipt.value("cmd_id", "");
     CHECK(!cmd_id.empty());
+    wait_port_idle(port);
     { std::lock_guard<std::mutex> lk(opener.mu);
       CHECK_EQ(opener.calls.size(), 1U);
       CHECK_EQ(opener.calls[0].first, (f.root / "file.txt").string());
@@ -576,6 +623,7 @@ void test_local_open_port() {
     CHECK_EQ(drained.at("truth").at("select"), true);
     // 不存在路径: 失败回执, 替身不被调用(路由层 404 之外的端口防御)。
     const auto missing = port.enqueue_open((f.root / "nope.txt").string(), false);
+    wait_port_idle(port);
     Json d2; std::string id2, e2;
     port.drain_open_results([&](const std::string& id, const Json& res, const std::string& err) { id2 = id; d2 = res; e2 = err; });
     CHECK_EQ(missing.value("cmd_id", ""), id2);
@@ -586,6 +634,7 @@ void test_local_open_port() {
     // 打开器失败: 错误原样进回执。
     opener.result = {false, "boom"};
     const auto failed = port.enqueue_open(f.root.string(), false);
+    wait_port_idle(port);
     Json d3; std::string id3, e3;
     port.drain_open_results([&](const std::string& id, const Json& res, const std::string& err) { id3 = id; d3 = res; e3 = err; });
     CHECK_EQ(failed.value("cmd_id", ""), id3);
@@ -603,43 +652,72 @@ void test_open_path_command_channel() {
     auto_qb::app::LocalOpenPathPort port(
         std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
     f.deps.open_path = &port;
-    // 能力 true: 命令层解析 {path, select} 后入队, 替身收到路径。
+    // 能力 true: 命令层解析 {path, select} 后入队, 受理即回 queued/cmd_id; worker 异步执行。
     const auto out = auto_qb::app::execute_misc_command(
         f.cmd("open_path", {{"path", f.root.string()}, {"select", false}}), f.deps);
     CHECK_EQ(out.error_code.empty(), true);
     CHECK_EQ(out.result.value("queued", false), true);
+    CHECK(!out.result.value("cmd_id", "").empty());
+    wait_port_idle(port);
     { std::lock_guard<std::mutex> lk(opener.mu);
       CHECK_EQ(opener.calls.size(), 1U);
       CHECK_EQ(opener.calls[0].second, false); }
+    Json drained_ok; std::string drained_id;
+    port.drain_open_results([&](const std::string& id, const Json& res, const std::string&) {
+        drained_id = id; drained_ok = res; });
+    CHECK_EQ(drained_id, out.result.value("cmd_id", ""));
+    CHECK_EQ(drained_ok.value("ok", false), true);
     // 缺 path: 400 invalid_payload。
     const auto bad = auto_qb::app::execute_misc_command(f.cmd("open_path", Json{{"select", true}}), f.deps);
     CHECK_EQ(bad.error_code, std::string("invalid_payload"));
-    // 打开器失败: 如实回 open_path_failed/502, 不伪造 ok。
+    // 打开器失败(异步): 入队受理成功, 失败终态由 drain 如实投递, 不伪造 ok。
     opener.result = {false, "boom"};
     const auto failed = auto_qb::app::execute_misc_command(
         f.cmd("open_path", {{"path", f.root.string()}, {"select", false}}), f.deps);
-    CHECK_EQ(failed.http_status, 502);
-    CHECK_EQ(failed.error_code, std::string("open_path_failed"));
-    CHECK(!failed.error.empty());
+    CHECK_EQ(failed.error_code.empty(), true);
+    wait_port_idle(port);
+    Json drained_fail; std::string fail_err;
+    port.drain_open_results([&](const std::string&, const Json& res, const std::string& err) {
+        drained_fail = res; fail_err = err; });
+    CHECK_EQ(drained_fail.value("ok", true), false);
+    CHECK_EQ(drained_fail.value("error", ""), std::string("boom"));
+    CHECK_EQ(fail_err, std::string("boom"));
+    // 同步替身端口返回失败 result 时: 如实回 open_path_failed/502, 不伪造 ok。
+    TestOpenPathPort sync_port;
+    sync_port.capable.store(true);
+    sync_port.ok.store(false);
+    f.deps.open_path = &sync_port;
+    const auto sync_failed = auto_qb::app::execute_misc_command(
+        f.cmd("open_path", {{"path", f.root.string()}, {"select", false}}), f.deps);
+    CHECK_EQ(sync_failed.http_status, 502);
+    CHECK_EQ(sync_failed.error_code, std::string("open_path_failed"));
+    CHECK(!sync_failed.error.empty());
     // 无端口(能力 false): 即时 501, 不入队。
     f.deps.open_path = nullptr;
     const auto off = auto_qb::app::execute_misc_command(
         f.cmd("open_path", {{"path", f.root.string()}}), f.deps);
     CHECK_EQ(off.error_code, std::string("open_path_unsupported"));
 }
-// 端到端: 直连路由返回的 cmd_id 终态已投影进命令注册表, /api/cmd/{id} 对应的
-// result_for 立即查得 completed/failed, 不挂 pending 等轮询超时。
+// 端到端: 直连路由返回 queued/cmd_id; worker 落终态后主循环 drain 把同一 cmd_id
+// 投影进命令注册表, /api/cmd/{id} 查得 completed/failed, 不挂 pending 等轮询超时。
 void test_open_path_registry_projection() {
     Fixture f;
     FakeOpenOpener opener;
     auto_qb::app::LocalOpenPathPort port(
         std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
     f.deps.open_path = &port; f.disp.set_deps(f.deps);
-    // 成功: 注册表内 completed, 携 truth.opened/select。
+    auto drain_to_registry = [&] {
+        port.drain_open_results([&](const std::string& id, const Json& res, const std::string& err) {
+            f.web.commands().complete(id, res, err);
+        });
+    };
+    // 成功: 终态经 drain 后注册表 completed, 携 truth.opened/select。
     const auto on = f.send("POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kHash + "\"}");
     CHECK_EQ(on.status, 200);
     const std::string id = Json::parse(on.body).value("cmd_id", "");
     CHECK(!id.empty());
+    wait_port_idle(port);
+    drain_to_registry();
     const auto rec = f.web.commands().result_for(id);
     CHECK_EQ(rec.status, std::string("completed"));
     CHECK_EQ(rec.result.at("truth").at("opened"), (f.root / "file.txt").generic_string());
@@ -650,6 +728,8 @@ void test_open_path_registry_projection() {
     CHECK_EQ(on2.status, 200);
     const std::string id2 = Json::parse(on2.body).value("cmd_id", "");
     CHECK(!id2.empty());
+    wait_port_idle(port);
+    drain_to_registry();
     const auto rec2 = f.web.commands().result_for(id2);
     CHECK_EQ(rec2.status, std::string("failed"));
     CHECK_EQ(rec2.result.value("error", ""), std::string("boom"));
@@ -663,24 +743,271 @@ void test_open_path_exit_codes() {
     auto_qb::app::LocalOpenPathPort port(
         std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
 
+    auto drain_one = [&] {
+        Json out;
+        port.drain_open_results([&](const std::string&, const Json& res, const std::string&) { out = res; });
+        return out;
+    };
+
     opener.result = {true, "", 0};
     const auto r0 = port.enqueue_open((f.root / "file.txt").string(), true);
+    wait_port_idle(port);
     CHECK_EQ(port.exit_code_for(r0.value("cmd_id", "")), 0);
-    CHECK_EQ(Json::parse(r0.at("result").dump()).value("ok", false), true);
+    CHECK_EQ(drain_one().value("ok", false), true);
 
     opener.result = {true, "", 7};  // 非零退出码: 仍记成功, 退出码内部记录
     const auto r7 = port.enqueue_open((f.root / "file.txt").string(), false);
+    wait_port_idle(port);
     CHECK_EQ(port.exit_code_for(r7.value("cmd_id", "")), 7);
-    CHECK_EQ(Json::parse(r7.at("result").dump()).value("ok", false), true);
+    CHECK_EQ(drain_one().value("ok", false), true);
 
     opener.result = {true, "", -1};  // 未回收/未知
     const auto rn = port.enqueue_open(f.root.string(), false);
+    wait_port_idle(port);
     CHECK_EQ(port.exit_code_for(rn.value("cmd_id", "")), -1);
+    drain_one();
 
     opener.result = {false, "boom", -1};
     const auto rf = port.enqueue_open(f.root.string(), false);
+    wait_port_idle(port);
     CHECK_EQ(port.exit_code_for(rf.value("cmd_id", "")), -1);
-    CHECK_EQ(Json::parse(rf.at("result").dump()).value("ok", true), false);
+    CHECK_EQ(drain_one().value("ok", true), false);
+}
+
+// 隔离线程 + 队列: 请求线程只入队; opener 阻塞期间多线程并发入队立即返回,
+// 所有 spawn 在同一条 worker 线程串行执行, 终态经 drain 逐条恰好交付一次。
+void test_open_path_worker_isolation_and_concurrency() {
+    Fixture f;
+    GatedOpenOpener opener;
+    auto_qb::app::LocalOpenPathPort port(
+        std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
+    const auto caller_id = std::this_thread::get_id();
+
+    // 第一条入队: worker 进 opener 后被门闩挡住, 此时入队早已返回。
+    const auto first = port.enqueue_open((f.root / "file.txt").string(), true);
+    CHECK_EQ(first.value("queued", false), true);
+    opener.wait_entered();
+
+    constexpr int kThreads = 6;
+    constexpr int kPerThread = 4;
+    std::vector<std::vector<std::string>> ids(kThreads);
+    std::vector<std::thread> callers;
+    for (int t = 0; t < kThreads; ++t) {
+        callers.emplace_back([&, t] {
+            for (int i = 0; i < kPerThread; ++i) {
+                const auto r = port.enqueue_open(f.root.string(), false);
+                CHECK_EQ(r.value("queued", false), true);
+                ids[t].push_back(r.value("cmd_id", ""));
+            }
+        });
+    }
+    for (auto& th : callers) th.join();
+    // 门闩仍关闭: 队列已收满全部请求, 请求线程零阻塞且未触发 spawn。
+    { std::lock_guard<std::mutex> lk(opener.mu);
+      CHECK_EQ(opener.entered_count, 1U);
+      CHECK(opener.worker_ids[0] != caller_id); }
+    CHECK_EQ(port.pending_work_count(), static_cast<std::size_t>(1 + kThreads * kPerThread));
+
+    opener.open_gate();
+    wait_port_idle(port);
+    { std::lock_guard<std::mutex> lk(opener.mu);
+      CHECK_EQ(opener.entered_count, static_cast<std::size_t>(1 + kThreads * kPerThread));
+      CHECK_EQ(opener.calls.size(), opener.entered_count);
+      for (const auto wid : opener.worker_ids) {
+          CHECK(wid != caller_id);
+          CHECK(wid == opener.worker_ids[0]);  // 单 worker 串行(COM STA 同线程)
+      } }
+
+    std::set<std::string> seen;
+    int drained = 0;
+    port.drain_open_results([&](const std::string& id, const Json& res, const std::string& err) {
+        CHECK(seen.insert(id).second);  // 每条终态恰好一次
+        CHECK_EQ(res.value("ok", false), true);
+        CHECK_EQ(err, std::string());
+        ++drained;
+    });
+    CHECK_EQ(drained, 1 + kThreads * kPerThread);
+    CHECK(seen.count(first.value("cmd_id", "")) == 1U);
+    for (const auto& row : ids) for (const auto& id : row) CHECK(seen.count(id) == 1U);
+    // 二次 drain 为空(终态不重复投递)。
+    int again = 0;
+    port.drain_open_results([&](const std::string&, const Json&, const std::string&) { ++again; });
+    CHECK_EQ(again, 0);
+}
+
+// 异常路径: worker 捕获 opener 的 std::exception / 非 std 异常后落失败终态且继续存活。
+// 停机竞态: enqueue_open 回 queued:false 时, 路由与命令通道都如实回 503
+// open_path_unavailable, 不伪造 queued:true 让 /api/cmd/{id} 挂 pending 超时。
+struct RejectingOpenPathPort final : public auto_qb::app::OpenPathPort {
+    bool can_open_path() const override { return true; }
+    Json enqueue_open(const std::string&, bool) override {
+        return Json{{"queued", false}, {"cmd_id", "cmd-rejected"}, {"error", "打开器已停止, 无法入队"}};
+    }
+    void drain_open_results(const std::function<void(const std::string&, const Json&, const std::string&)>&) override {}
+};
+
+void test_open_path_reject_receipt() {
+    Fixture f;
+    RejectingOpenPathPort rejecting;
+    f.deps.open_path = &rejecting;
+    f.disp.set_deps(f.deps);
+    const auto route = f.send("POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kHash + "\"}");
+    CHECK_EQ(route.status, 503);
+    CHECK_EQ(Json::parse(route.body).value("error_code", ""), std::string("open_path_unavailable"));
+    const auto cmd = auto_qb::app::execute_misc_command(
+        f.cmd("open_path", {{"path", f.root.string()}, {"select", false}}), f.deps);
+    CHECK_EQ(cmd.http_status, 503);
+    CHECK_EQ(cmd.error_code, std::string("open_path_unavailable"));
+    CHECK_EQ(f.web.commands().result_for("cmd-rejected").status, std::string("pending"));  // 未伪造终态
+
+    FakeOpenOpener opener;
+    auto_qb::app::LocalOpenPathPort stopped(std::optional<bool>(true),
+        [&](const std::string& p, bool s) { return opener(p, s); });
+    stopped.stop();
+    CHECK_EQ(stopped.can_open_path(), false);
+    f.deps.open_path = &stopped;
+    f.disp.set_deps(f.deps);
+    const auto off = f.send("POST", "/api/open-path", R"({"kind":"torrent","hash":")" + kHash + "\"}");
+    CHECK_EQ(off.status, 501);
+    CHECK_EQ(Json::parse(off.body).value("error_code", ""), std::string("open_path_unsupported"));
+}
+
+void test_open_path_worker_exception_handling() {
+    Fixture f;
+    std::atomic<int> calls{0};
+    auto_qb::app::LocalOpenPathPort port(
+        std::optional<bool>(true), [&](const std::string&, bool) -> auto_qb::app::OpenPathAttempt {
+            const int n = ++calls;
+            if (n == 1) throw std::runtime_error("std-boom");
+            if (n == 2) throw 42;
+            return {true, "", -1};
+        });
+    std::set<std::string> accepted;
+    for (int i = 0; i < 3; ++i) {
+        const auto r = port.enqueue_open((f.root / "file.txt").string(), false);
+        CHECK_EQ(r.value("queued", false), true);
+        accepted.insert(r.value("cmd_id", ""));
+    }
+    wait_port_idle(port);
+    std::map<std::string, std::string> errors;
+    port.drain_open_results([&](const std::string& id, const Json& res, const std::string& err) {
+        CHECK_EQ(accepted.count(id), 1U);
+        errors[id] = res.value("error", "");
+        CHECK_EQ(err, res.value("error", ""));
+    });
+    CHECK_EQ(errors.size(), static_cast<std::size_t>(3));
+    const auto it = accepted.begin();
+    CHECK(errors[*std::next(it, 0)].find("std-boom") != std::string::npos);
+    CHECK(errors[*std::next(it, 1)].find("未知异常") != std::string::npos);
+    CHECK(errors[*std::next(it, 2)].empty());  // worker 存活, 后续请求成功
+}
+
+// 并发 drain: worker 持续落终态与主线程 drain 交错时, cmd_id 集合不重不漏、不死锁。
+void test_open_path_concurrent_drain() {
+    Fixture f;
+    FakeOpenOpener opener;
+    auto_qb::app::LocalOpenPathPort port(
+        std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
+    constexpr int kTotal = 60;
+    std::set<std::string> accepted;
+    std::mutex mu;
+    std::thread producer([&] {
+        for (int i = 0; i < kTotal; ++i) {
+            const auto r = port.enqueue_open((f.root / "file.txt").string(), false);
+            CHECK_EQ(r.value("queued", false), true);
+            std::lock_guard<std::mutex> lk(mu);
+            accepted.insert(r.value("cmd_id", ""));
+        }
+    });
+    std::set<std::string> drained;
+    std::atomic<bool> stop_drain{false};
+    std::thread drainer([&] {
+        while (!stop_drain.load() || port.pending_work_count() != 0) {
+            port.drain_open_results([&](const std::string& id, const Json&, const std::string&) {
+                std::lock_guard<std::mutex> lk(mu);
+                CHECK(drained.insert(id).second);
+            });
+            std::this_thread::yield();
+        }
+    });
+    producer.join();
+    wait_port_idle(port);
+    stop_drain.store(true);
+    drainer.join();
+    port.drain_open_results([&](const std::string& id, const Json&, const std::string&) {
+        std::lock_guard<std::mutex> lk(mu);
+        CHECK(drained.insert(id).second);
+    });
+    CHECK_EQ(drained.size(), static_cast<std::size_t>(kTotal));
+    CHECK(drained == accepted);
+}
+
+// 退出纪律: 在途 + 排队积压 + stop/enqueue 并发交错时, 每个 queued:true 都有唯一终态;
+// 排队项不在关机阶段弹出新窗口; stop 幂等; can_open_path 停机即 false; 析构 join 不挂起。
+void test_open_path_worker_shutdown() {
+    Fixture f;
+    GatedOpenOpener opener;
+    auto_qb::app::LocalOpenPathPort port(
+        std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
+    CHECK_EQ(port.can_open_path(), true);
+    const auto first = port.enqueue_open((f.root / "file.txt").string(), true);
+    opener.wait_entered();
+    constexpr int kBacklog = 8;
+    std::set<std::string> accepted{first.value("cmd_id", "")};
+    std::set<std::string> rejected;
+    std::mutex mu;
+    std::vector<std::thread> racers;
+    for (int t = 0; t < 4; ++t) {
+        racers.emplace_back([&, t] {
+            for (int i = 0; i < kBacklog; ++i) {
+                const auto r = port.enqueue_open(f.root.string(), false);
+                std::lock_guard<std::mutex> lk(mu);
+                if (r.value("queued", false)) accepted.insert(r.value("cmd_id", ""));
+                else { CHECK(!r.value("error", "").empty()); rejected.insert(r.value("cmd_id", "")); }
+                if (t == 0 && i == 2) port.stop();  // 与入队交错
+            }
+        });
+    }
+    std::thread releaser([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        opener.open_gate();
+    });
+    for (auto& th : racers) th.join();
+    port.stop();  // 幂等, 等当前 spawn 收尾
+    releaser.join();
+    CHECK_EQ(port.can_open_path(), false);
+    CHECK_EQ(port.pending_work_count(), static_cast<std::size_t>(0));
+    { std::lock_guard<std::mutex> lk(opener.mu);
+      CHECK_EQ(opener.entered_count, 1U); }  // 排队项未触发新 spawn
+
+    std::set<std::string> drained;
+    int stopped_queue_failures = 0;
+    port.drain_open_results([&](const std::string& id, const Json& res, const std::string& err) {
+        CHECK(drained.insert(id).second);
+        CHECK_EQ(err, res.value("error", ""));
+        if (res.value("ok", false)) CHECK_EQ(id, first.value("cmd_id", ""));
+        else {
+            CHECK(res.value("error", "").find("已停止") != std::string::npos);
+            ++stopped_queue_failures;
+        }
+    });
+    CHECK(drained == accepted);  // 所有 queued:true 恰好一次终态, 无悬挂
+    CHECK_EQ(stopped_queue_failures, static_cast<std::size_t>(accepted.size() - 1));
+    const auto rejected_after = port.enqueue_open(f.root.string(), false);
+    CHECK_EQ(rejected_after.value("queued", true), false);
+
+    // 直接析构路径(不显式 stop): 门闩放行后 join 正常返回, 排队项不挂起。
+    GatedOpenOpener dtor_opener;
+    {
+        auto_qb::app::LocalOpenPathPort scoped(
+            std::optional<bool>(true),
+            [&](const std::string& p, bool s) { return dtor_opener(p, s); });
+        scoped.enqueue_open((f.root / "file.txt").string(), true);
+        dtor_opener.wait_entered();
+        for (int i = 0; i < 4; ++i) scoped.enqueue_open(f.root.string(), false);
+        dtor_opener.open_gate();
+    }
+    CHECK_EQ(dtor_opener.entered_count, 1U);
 }
 
 #ifndef _WIN32
@@ -708,6 +1035,7 @@ void test_open_path_reap_cleanup() {
     // 伪造未回收子进程 pid(不真 fork): 入队后计入待回收表。
     opener.result = {true, "", -1, 999999};
     const auto r = port.enqueue_open((f.root / "file.txt").string(), true);
+    wait_port_idle(port);
     CHECK_EQ(port.pending_children_count(), static_cast<std::size_t>(1));
     // drain 触发 reap: 假 pid waitpid 返回 -1 → 回收清痕; 终态投递后残留映射一并清。
     port.drain_open_results(
@@ -750,6 +1078,11 @@ int main() {
     test_open_path_command_channel();
     test_open_path_registry_projection();
     test_open_path_exit_codes();
+    test_open_path_reject_receipt();
+    test_open_path_worker_isolation_and_concurrency();
+    test_open_path_worker_exception_handling();
+    test_open_path_concurrent_drain();
+    test_open_path_worker_shutdown();
 #ifndef _WIN32
     test_open_path_posix_args_and_reap();
     test_open_path_reap_cleanup();
