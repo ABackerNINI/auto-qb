@@ -194,6 +194,10 @@ add_library(auto_qb_app STATIC
     apps/auto_qb/traffic_subscription_pump.cpp)
 target_include_directories(auto_qb_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/apps/auto_qb" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(auto_qb_app PUBLIC auto_qb_core CLI11::CLI11)
+if(WIN32)
+    # CoInitializeEx/CoUninitialize(open_path_port.cpp PIDL 路线)在 ole32。
+    target_link_libraries(auto_qb_app PUBLIC ole32)
+endif()
 
 # Windows 运行期 DLL 就近拷贝: 主程序与测试可执行文件不依赖手工 PATH 即可启动,
 # 消除 "找不到 spdlog.dll / brotlidec.dll" 系统弹窗。DLL 来源由 doctor/configure 注入

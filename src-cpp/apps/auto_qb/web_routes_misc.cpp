@@ -598,7 +598,9 @@ contracts::HttpResponse handle_open(const contracts::HttpRequest& q, const WebRo
     if (sel ? !fs::is_regular_file(fs::path(target), ec) : (target.empty() || !fs::is_directory(fs::path(target), ec)))
         return route_error_response(404, sel ? "目标文件不存在或不可访问" : "目标目录不存在或不可访问", "open_target_not_found");
     // 能力判定在路径解析/白名单之后(对齐 Python fs.py): 容器/无头恒 false 即时 501,
-    // 不投递命令; 能力 true 只入队(快照派生路径), 隔离线程执行, 回执走结果队列 drain。
+    // 不投递命令; 能力 true 只入队(快照派生路径)。线程口径: 当前在请求线程内同步触发
+    // shell 派生(spawn 非阻塞, 终态回执立即落注册表), 尚未像 Python open_path_isolated
+    // 那样另起 daemon 隔离线程 —— 异步隔离为已知偏差, 待后续改造; 回执走结果队列 drain。
     if (!d.open_path || !d.open_path->can_open_path())
         return route_error_response(501, kOpen501, "open_path_unsupported");
     const auto receipt = d.open_path->enqueue_open(target, sel);

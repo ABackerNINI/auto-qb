@@ -655,6 +655,91 @@ void test_open_path_registry_projection() {
     CHECK_EQ(rec2.result.value("error", ""), std::string("boom"));
     CHECK_EQ(rec2.error, std::string("boom"));
 }
+// 退出码记录: 成功 spawn 回执仍 ok=true; 非零退出码只记内部 exit_code, 不进 web JSON
+// (对齐 Python subprocess.run(check=False), 不按非零判失败; 未回收记 -1)。
+void test_open_path_exit_codes() {
+    Fixture f;
+    FakeOpenOpener opener;
+    auto_qb::app::LocalOpenPathPort port(
+        std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
+
+    opener.result = {true, "", 0};
+    const auto r0 = port.enqueue_open((f.root / "file.txt").string(), true);
+    CHECK_EQ(port.exit_code_for(r0.value("cmd_id", "")), 0);
+    CHECK_EQ(Json::parse(r0.at("result").dump()).value("ok", false), true);
+
+    opener.result = {true, "", 7};  // 非零退出码: 仍记成功, 退出码内部记录
+    const auto r7 = port.enqueue_open((f.root / "file.txt").string(), false);
+    CHECK_EQ(port.exit_code_for(r7.value("cmd_id", "")), 7);
+    CHECK_EQ(Json::parse(r7.at("result").dump()).value("ok", false), true);
+
+    opener.result = {true, "", -1};  // 未回收/未知
+    const auto rn = port.enqueue_open(f.root.string(), false);
+    CHECK_EQ(port.exit_code_for(rn.value("cmd_id", "")), -1);
+
+    opener.result = {false, "boom", -1};
+    const auto rf = port.enqueue_open(f.root.string(), false);
+    CHECK_EQ(port.exit_code_for(rf.value("cmd_id", "")), -1);
+    CHECK_EQ(Json::parse(rf.at("result").dump()).value("ok", true), false);
+}
+
+#ifndef _WIN32
+void test_open_path_posix_args_and_reap() {
+    // Linux 分支(CI 容器): select 退化为父目录; 非 select 打开原路径。
+    const auto sel = auto_qb::app::open_path_posix_args("/dl/Show/file.mkv", true);
+    CHECK_EQ(sel.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(sel[0], std::string("/dl/Show"));
+    const auto plain = auto_qb::app::open_path_posix_args("/dl/Show", false);
+    CHECK_EQ(plain.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(plain[0], std::string("/dl/Show"));
+
+    // waitpid 状态解码: 正常退出 0 / 非零 7; 被信号终止记 -1。
+    CHECK_EQ(auto_qb::app::open_path_posix_exit_code(0 << 8), 0);
+    CHECK_EQ(auto_qb::app::open_path_posix_exit_code(7 << 8), 7);
+    CHECK_EQ(auto_qb::app::open_path_posix_exit_code(9), -1);  // killed by signal 9
+}
+
+// 回收表不留痕: 子进程 reap 后 pid→cmd 映射与待回收集合一并清, 多轮回收不堆积。
+void test_open_path_reap_cleanup() {
+    Fixture f;
+    FakeOpenOpener opener;
+    auto_qb::app::LocalOpenPathPort port(
+        std::optional<bool>(true), [&](const std::string& p, bool s) { return opener(p, s); });
+    // 伪造未回收子进程 pid(不真 fork): 入队后计入待回收表。
+    opener.result = {true, "", -1, 999999};
+    const auto r = port.enqueue_open((f.root / "file.txt").string(), true);
+    CHECK_EQ(port.pending_children_count(), static_cast<std::size_t>(1));
+    // drain 触发 reap: 假 pid waitpid 返回 -1 → 回收清痕; 终态投递后残留映射一并清。
+    port.drain_open_results(
+        [](const std::string&, const auto&, const std::string&) {});
+    CHECK_EQ(port.pending_children_count(), static_cast<std::size_t>(0));
+    CHECK_EQ(port.exit_code_for(r.value("cmd_id", "")), -1);
+}
+#else
+void test_open_path_win_select_args() {
+    // 正斜杠归一为反斜杠; \\\\?\\ 前缀剥除(PIDL 路线互斥)。
+    const std::wstring target = auto_qb::app::open_path_pidl_target(L"D:/Downloads/Show/a b/文件.mkv");
+    CHECK(target == L"D:\\Downloads\\Show\\a b\\文件.mkv");
+    const std::wstring prefixed = auto_qb::app::open_path_pidl_target(L"\\\\?\\D:\\Downloads\\x");
+    CHECK(prefixed == L"D:\\Downloads\\x");
+    // explorer /select 参数拼装; 宽字符/空格/中文原样保留(ShellExecuteW 负责引号)。
+    const std::wstring param = auto_qb::app::open_path_explorer_select_param(L"D:\\Downloads\\Show\\a b\\文件.mkv");
+    CHECK(param == L"/select,D:\\Downloads\\Show\\a b\\文件.mkv");
+
+    // 超长路径兜底上溯: 短路径原样; \\\\?\\ 前缀剥除; ≥260 逐级取祖先直到 <260。
+    const std::wstring shortCand = auto_qb::app::open_path_win_fallback_candidate(L"C:\\Projects\\videos\\show.mp4");
+    CHECK(shortCand == L"C:\\Projects\\videos\\show.mp4");
+    const std::wstring stripCand = auto_qb::app::open_path_win_fallback_candidate(L"\\\\?\\C:\\Downloads\\x");
+    CHECK(stripCand == L"C:\\Downloads\\x");
+    std::wstring longPath = L"D:\\";
+    for (int i = 0; i < 12; ++i) longPath += L"abcdefghijklmnopqrstuvwxyz0123456789\\";
+    longPath += L"file.mkv";
+    const std::wstring longCand = auto_qb::app::open_path_win_fallback_candidate(longPath);
+    CHECK(longCand.size() < 260);
+    CHECK(longCand != longPath);
+    CHECK(longCand.find(L"file.mkv") == std::wstring::npos);  // 末段已上溯掉
+}
+#endif
 }  // namespace
 
 int main() {
@@ -664,5 +749,12 @@ int main() {
     test_local_open_port();
     test_open_path_command_channel();
     test_open_path_registry_projection();
+    test_open_path_exit_codes();
+#ifndef _WIN32
+    test_open_path_posix_args_and_reap();
+    test_open_path_reap_cleanup();
+#else
+    test_open_path_win_select_args();
+#endif
     return auto_qb::test::finish("web_routes_misc");
 }

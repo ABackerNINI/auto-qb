@@ -8,9 +8,12 @@
 #include <cstring>
 #include <filesystem>
 #include <system_error>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
+#include <shlobj.h>
+#include <shobjidl.h>
 #else
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -25,6 +28,9 @@ namespace auto_qb::app {
 namespace {
 
 #ifdef _WIN32
+constexpr long kRpcEChangedMode = 0x80010106L;
+constexpr std::size_t kWinMaxPath = 260;
+
 std::wstring to_wide(const std::string& utf8) {
     const int len = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0);
     if (len <= 0) return {};
@@ -32,6 +38,69 @@ std::wstring to_wide(const std::string& utf8) {
     MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), -1, out.data(), len);
     if (!out.empty() && out.back() == L'\0') out.pop_back();
     return out;
+}
+
+// PIDL 路线只认反斜杠, 且 \\\\?\\ 前缀与 PIDL 互斥(对齐 Python _win_shell_with_pidl)。
+std::wstring pidl_target(const std::wstring& wide) {
+    std::wstring t = wide;
+    for (auto& ch : t) if (ch == L'/') ch = L'\\';
+    const std::wstring prefix = L"\\\\?\\";
+    if (t.size() >= prefix.size() && t.compare(0, prefix.size(), prefix) == 0) t.erase(0, prefix.size());
+    return t;
+}
+
+// explorer /select,<path> 参数拼装(ShellExecuteW 自行处理宽字符/空格, 不需手工引号)。
+std::wstring explorer_select_param(const std::wstring& wide) {
+    return L"/select," + wide;
+}
+
+// 字符串兜底路径归一(对齐 Python _win_string_open): 剥 \\\\?\\ 前缀, 反斜杠归一;
+// 长度 ≥ MAX_PATH 时逐级上溯到祖先, 直到宽字符长度 < 260 —— 否则 explorer /select
+// 会静默打开"桌面"(误导性失败)。
+std::wstring shell_fallback_candidate(const std::wstring& wide) {
+    std::wstring t = wide;
+    for (auto& ch : t) if (ch == L'/') ch = L'\\';
+    const std::wstring prefix = L"\\\\?\\";
+    if (t.size() >= prefix.size() && t.compare(0, prefix.size(), prefix) == 0) t.erase(0, prefix.size());
+    while (t.size() >= kWinMaxPath) {
+        const auto pos = t.find_last_of(L'\\');
+        if (pos == std::wstring::npos || pos == 0) break;
+        t.erase(pos);
+    }
+    return t;
+}
+
+// Shell PIDL: 在父目录中定位选中该条目。COM 初始化配对严格对齐 Python:
+// S_OK/S_FALSE 配对 CoUninitialize; RPC_E_CHANGED_MODE 表示已被别处以 MTA 初始化,
+// 不配对卸载; 未初始化成功时绝不调 SHParse。返回 false = 本路线不可用, 调用方降级。
+bool win_pidl_reveal(const std::wstring& wide) {
+    const std::wstring target = pidl_target(wide);
+    HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(hr) && hr != kRpcEChangedMode) return false;
+    LPITEMIDLIST pidl = nullptr;
+    bool ok = false;
+    try {
+        SFGAOF sfgao = 0;
+        if (SHParseDisplayName(target.c_str(), nullptr, &pidl, 0, &sfgao) != S_OK) {
+            return false;
+        }
+        ok = SHOpenFolderAndSelectItems(pidl, 0, nullptr, 0) == S_OK;
+    } catch (...) {
+        ok = false;
+    }
+    if (pidl) ILFree(pidl);
+    if (hr == S_OK || hr == S_FALSE) CoUninitialize();
+    return ok;
+}
+
+// PIDL 不可用时的字符串兜底: explorer.exe /select,<上溯后的候选路径>; explorer 收到
+// 请求后常转发已运行实例并立即退出, 不按其存活/退出码判成功(对齐 Python _win_string_open)。
+bool win_explorer_select(const std::wstring& wide) {
+    const std::wstring candidate = shell_fallback_candidate(wide);
+    const std::wstring params = explorer_select_param(candidate);
+    HINSTANCE handle = ShellExecuteW(nullptr, L"open", L"explorer.exe", params.c_str(),
+                                    nullptr, SW_SHOWNORMAL);
+    return reinterpret_cast<std::intptr_t>(handle) > 32;
 }
 #endif
 
@@ -60,35 +129,46 @@ bool is_macos() {
 
 const char* posix_opener_name() { return is_macos() ? "open" : "xdg-open"; }
 
-OpenPathAttempt posix_real_open(const std::string& path, bool /*select*/) {
+OpenPathAttempt posix_real_open(const std::string& path, bool select) {
     const char* bin = posix_opener_name();
     if (find_in_path(bin).empty()) {
         return {false, "未找到系统打开器(" + std::string(bin) + "), 无法打开目标", -1};
     }
+    // 父进程先拼好定长 argv 向量(子进程 fork 后不得做任何堆分配 —— 非 async-signal-safe,
+    // 父进程可能正持分配器锁导致死锁); 子进程只 execvp + _exit。
+    const std::vector<std::string> args = open_path_posix_args(path, select);
+    std::vector<const char*> argv;
+    argv.reserve(args.size() + 2);
+    argv.push_back(bin);
+    for (const auto& a : args) argv.push_back(a.c_str());
+    argv.push_back(nullptr);
+
     pid_t pid = ::fork();
     if (pid < 0) return {false, std::string("fork 失败: ") + std::strerror(errno), -1};
     if (pid == 0) {
-        // 子进程: 固定可执行名 + 单参数路径, 不经 shell; 失败直接退出。
-        const char* argv[] = {bin, path.c_str(), nullptr};
-        ::execvp(bin, const_cast<char* const*>(argv));
+        ::execvp(bin, const_cast<char* const*>(argv.data()));
         ::_exit(127);
     }
     // 父进程不等待子进程(对齐 Python Popen 不阻塞); 子进程记入 children_, drain 回收。
-    return {true, "", static_cast<int>(pid)};
+    return {true, "", -1, static_cast<int>(pid)};
 }
 #endif
 
 OpenPathAttempt real_open(const std::string& path, bool select) {
 #ifdef _WIN32
     const std::wstring wide = to_wide(path);
-    if (wide.empty()) return {false, "路径编码无法转换为 Unicode"};
-    // select=true 的"父目录高亮选中"属 Shell PIDL 语义(对齐 Python _win_shell_open);
-    // C++ 本片用 ShellExecuteW open 默认动作打开条目本身, 选中交互列为边界。
+    if (wide.empty()) return {false, "路径编码无法转换为 Unicode", -1};
+    if (select) {
+        // PIDL 路线优先(对齐 Python); 失败回退 explorer /select, 不伪造成功。
+        if (win_pidl_reveal(wide)) return {true, "", -1};
+        if (win_explorer_select(wide)) return {true, "", -1};
+        return {false, "Shell 选中目标失败", -1};
+    }
     HINSTANCE handle = ShellExecuteW(
         nullptr, L"open", wide.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     const auto code = reinterpret_cast<std::intptr_t>(handle);
-    if (code > 32) return {true, ""};
-    return {false, "ShellExecuteW 失败(code=" + std::to_string(code) + ")"};
+    if (code > 32) return {true, "", -1};
+    return {false, "ShellExecuteW 失败(code=" + std::to_string(code) + ")", -1};
 #else
     return posix_real_open(path, select);
 #endif
@@ -115,6 +195,29 @@ std::string trim_copy(const std::string& s) {
 
 }  // namespace
 
+#ifdef _WIN32
+std::wstring open_path_pidl_target(const std::wstring& wide) { return pidl_target(wide); }
+std::wstring open_path_explorer_select_param(const std::wstring& wide) { return explorer_select_param(wide); }
+std::wstring open_path_win_fallback_candidate(const std::wstring& wide) { return shell_fallback_candidate(wide); }
+#else
+std::vector<std::string> open_path_posix_args(const std::string& path, bool select) {
+    if (is_macos()) {
+        if (select) return {"-R", path};
+        return {path};
+    }
+    if (select) {
+        const std::string parent = fs::path(path).parent_path().string();
+        return {parent.empty() ? path : parent};
+    }
+    return {path};
+}
+
+int open_path_posix_exit_code(int status) {
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    return -1;
+}
+#endif
+
 LocalOpenPathPort::LocalOpenPathPort(
     std::optional<bool> force_capable,
     std::function<OpenPathAttempt(const std::string&, bool)> opener)
@@ -128,14 +231,14 @@ contracts::WebJson LocalOpenPathPort::enqueue_open(const std::string& path, bool
     const std::string target = trim_copy(path);
     const std::string id = "open-" + std::to_string(next_id_.fetch_add(1));
 
-    auto store = [&](const contracts::WebJson& result, const std::string& error) {
+    auto store = [&](const contracts::WebJson& result, const std::string& error, int exit_code) {
         std::lock_guard<std::mutex> lk(mu_);
-        terminal_[id] = Terminal{result, error};
+        terminal_[id] = Terminal{result, error, exit_code};
     };
 
     if (target.empty()) {
         const contracts::WebJson result = {{"ok", false}, {"error", "路径为空, 无法打开"}};
-        store(result, "路径为空, 无法打开");
+        store(result, "路径为空, 无法打开", -1);
         return contracts::WebJson{{"queued", true}, {"cmd_id", id}, {"result", result}, {"error", "路径为空, 无法打开"}};
     }
     std::error_code ec;
@@ -143,13 +246,13 @@ contracts::WebJson LocalOpenPathPort::enqueue_open(const std::string& path, bool
     if (!fs::exists(fs_path, ec)) {
         const std::string msg = "目标不存在或不可访问: " + target;
         const contracts::WebJson result = {{"ok", false}, {"error", msg}};
-        store(result, msg);
+        store(result, msg, -1);
         return contracts::WebJson{{"queued", true}, {"cmd_id", id}, {"result", result}, {"error", msg}};
     }
     if (!fs::is_regular_file(fs_path, ec) && !fs::is_directory(fs_path, ec)) {
         const std::string msg = "目标既不是文件也不是目录: " + target;
         const contracts::WebJson result = {{"ok", false}, {"error", msg}};
-        store(result, msg);
+        store(result, msg, -1);
         return contracts::WebJson{{"queued", true}, {"cmd_id", id}, {"result", result}, {"error", msg}};
     }
 
@@ -166,10 +269,17 @@ contracts::WebJson LocalOpenPathPort::enqueue_open(const std::string& path, bool
     if (attempt.child_pid >= 0) {
         std::lock_guard<std::mutex> lk(mu_);
         children_.insert(attempt.child_pid);
+        child_cmd_[attempt.child_pid] = id;
     }
 #endif
-    store(result, error);
+    store(result, error, attempt.exit_code);
     return contracts::WebJson{{"queued", true}, {"cmd_id", id}, {"result", result}, {"error", error}};
+}
+
+int LocalOpenPathPort::exit_code_for(const std::string& cmd_id) {
+    std::lock_guard<std::mutex> lk(mu_);
+    const auto it = terminal_.find(cmd_id);
+    return it == terminal_.end() ? -1 : it->second.exit_code;
 }
 
 #ifndef _WIN32
@@ -178,9 +288,25 @@ void LocalOpenPathPort::reap_children() {
     for (auto it = children_.begin(); it != children_.end();) {
         int status = 0;
         const pid_t rc = ::waitpid(*it, &status, WNOHANG);
-        if (rc == *it || rc < 0) it = children_.erase(it);
-        else ++it;
+        if (rc == 0) { ++it; continue; }
+        const int pid = *it;
+        it = children_.erase(it);
+        // 回收后即清痕: 退出码回填到对应回执(若仍在表内), pid→cmd 映射一并 erase,
+        // 防止多轮回收后表项无限堆积; 被信号终止记 -1。
+        auto cmd = child_cmd_.find(pid);
+        if (cmd != child_cmd_.end()) {
+            const auto term = terminal_.find(cmd->second);
+            if (term != terminal_.end()) {
+                term->second.exit_code = (rc < 0) ? -1 : open_path_posix_exit_code(status);
+            }
+            child_cmd_.erase(cmd);
+        }
     }
+}
+
+std::size_t LocalOpenPathPort::pending_children_count() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return children_.size();
 }
 #endif
 
@@ -193,6 +319,10 @@ void LocalOpenPathPort::drain_open_results(
     std::lock_guard<std::mutex> lk(mu_);
     for (const auto& [id, entry] : terminal_) sink(id, entry.result, entry.error);
     terminal_.clear();
+#ifndef _WIN32
+    // 终态已投递: 残留的 pid→cmd 映射(子进程尚未回收但回执已出)一并清痕。
+    child_cmd_.clear();
+#endif
 }
 
 }  // namespace auto_qb::app
