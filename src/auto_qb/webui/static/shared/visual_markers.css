@@ -13,6 +13,12 @@
  *   linear-gradient(90deg, 各段同样色混 绝对 px 分段)                         (可选档: 分段色带)
  * 这里只管层序与状态叠加。
  *
+ * §5 标签/分类 chip 流光(27-01-02 计划 webui-visual-marker-chip-shimmer):
+ *   命中映射的 .tag-chip/.cat-chip 挂 vmk-mark vmk-slot-N, 本体极淡槽位色底 + 1px 描边,
+ *   ::after 3.6s 低透明斜向扫光; ::before 刻意留空给 flux fx-mount.css:545-550 的 HR 左竖线,
+ *   .vmk-mark.f-on 的 2px 底线改由本体 box-shadow 承担(让出 ::after); .hr-excl 无流光,
+ *   @media (prefers-reduced-motion: reduce) 关停扫光留静态淡高亮。零色值, 逐主题现读令牌。
+ *
  * 层序(D16 拍板, 取代 26-12-16-0230 §03② 替换式口径):
  *   --vmk-fill 常驻在行底色栈底(行板与吸左首格同填, 与 hover/选中/部分/展开/搜索命中并存);
  *   hover / selected / partial / expanded / search-hit 统一以**半透明层叠加**在 --vmk-fill 之上
@@ -136,4 +142,73 @@ html[data-theme="golden"] .rl-scope .group-row.vmk-on.partial > :first-child {
 .rl-scope .member-row.vmk-on.selected,
 .rl-scope .member-row.vmk-on.partial {
   background: linear-gradient(var(--rl-sel-overlay), var(--rl-sel-overlay)), var(--vmk-fill, var(--bg));
+}
+
+/* ---- 5. 标签/分类 chip 流光高亮(命中映射的 chip 本身, 四皮肤 + prism 五主题共用一份规则) ----
+ * 槽位色源 = --vmk-slot-1..6(与行底色 --vmk-fill 同源), 本文件零字面色值。
+ * ::before 刻意留空给 flux fx-mount.css 的 HR 左竖线; 扫光走 ::after, .f-on 底线让给本体 box-shadow。 */
+.rl-scope .tag-chip.vmk-slot-1, .rl-scope .cat-chip.vmk-slot-1 { --vmk-chip-c: var(--vmk-slot-1); }
+.rl-scope .tag-chip.vmk-slot-2, .rl-scope .cat-chip.vmk-slot-2 { --vmk-chip-c: var(--vmk-slot-2); }
+.rl-scope .tag-chip.vmk-slot-3, .rl-scope .cat-chip.vmk-slot-3 { --vmk-chip-c: var(--vmk-slot-3); }
+.rl-scope .tag-chip.vmk-slot-4, .rl-scope .cat-chip.vmk-slot-4 { --vmk-chip-c: var(--vmk-slot-4); }
+.rl-scope .tag-chip.vmk-slot-5, .rl-scope .cat-chip.vmk-slot-5 { --vmk-chip-c: var(--vmk-slot-5); }
+.rl-scope .tag-chip.vmk-slot-6, .rl-scope .cat-chip.vmk-slot-6 { --vmk-chip-c: var(--vmk-slot-6); }
+
+/* 所有命中 chip(含 HR 态)都建立 ::after 扫光的定位包含块(基线 .tag-chip 无 position) */
+.rl-scope .tag-chip.vmk-mark,
+.rl-scope .cat-chip.vmk-mark { position: relative; overflow: hidden; }
+
+/* 非 HR 态: 特异性压过 components.css 行状态色(组/成员行 7 > 6), 槽位淡底 + 1px 内描边;
+ * 平铺种子行(.torrent-row)同款承接, 三类挂 chip 的行面一致 */
+.rl-scope .group-row .tag-chip.vmk-mark:not(.hr-pending):not(.hr-done):not(.hr-excl),
+.rl-scope .group-row .cat-chip.vmk-mark:not(.hr-pending):not(.hr-done):not(.hr-excl),
+.rl-scope .member-row .tag-chip.vmk-mark:not(.hr-pending):not(.hr-done):not(.hr-excl),
+.rl-scope .member-row .cat-chip.vmk-mark:not(.hr-pending):not(.hr-done):not(.hr-excl),
+.rl-scope .torrent-row .tag-chip.vmk-mark:not(.hr-pending):not(.hr-done):not(.hr-excl),
+.rl-scope .torrent-row .cat-chip.vmk-mark:not(.hr-pending):not(.hr-done):not(.hr-excl) {
+  background: color-mix(in srgb, var(--vmk-chip-c) 13%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vmk-chip-c) 34%, transparent);
+  color: var(--fg);
+}
+/* .f-on 底线改本体 box-shadow, 把 ::after 完整让给扫光(与 slot 描边并存) */
+.rl-scope .group-row .tag-chip.vmk-mark.f-on:not(.hr-pending):not(.hr-done):not(.hr-excl),
+.rl-scope .group-row .cat-chip.vmk-mark.f-on:not(.hr-pending):not(.hr-done):not(.hr-excl),
+.rl-scope .member-row .tag-chip.vmk-mark.f-on:not(.hr-pending):not(.hr-done):not(.hr-excl),
+.rl-scope .member-row .cat-chip.vmk-mark.f-on:not(.hr-pending):not(.hr-done):not(.hr-excl),
+.rl-scope .torrent-row .tag-chip.vmk-mark.f-on:not(.hr-pending):not(.hr-done):not(.hr-excl),
+.rl-scope .torrent-row .cat-chip.vmk-mark.f-on:not(.hr-pending):not(.hr-done):not(.hr-excl) {
+  box-shadow: inset 0 -2px 0 currentColor, inset 0 0 0 1px color-mix(in srgb, var(--vmk-chip-c) 34%, transparent);
+}
+/* HR 态与 f-on 同现: 底线改由本体 background-image 2px 直线承担, 不覆盖 box-shadow ——
+ * 各皮肤 HR 线形原样保留(console 2px 本体左竖线 / flux ::before 左竖线 / atlas+prism 1px 全描边) */
+.rl-scope .tag-chip.vmk-mark.f-on.hr-pending,
+.rl-scope .cat-chip.vmk-mark.f-on.hr-pending,
+.rl-scope .tag-chip.vmk-mark.f-on.hr-done,
+.rl-scope .cat-chip.vmk-mark.f-on.hr-done {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 100% 2px;
+  background-position: bottom;
+  background-repeat: no-repeat;
+}
+
+@keyframes vmk-chip-sweep {
+  0%   { transform: translateX(-160%); opacity: .35; }
+  55%  { opacity: .7; }
+  100% { transform: translateX(320%); opacity: .35; }
+}
+/* HR 态只叠扫光, 不改自身底色与左竖线; 仅用 transform/opacity 合成属性, 无逐行 JS 定时器 */
+.rl-scope .tag-chip.vmk-mark::after,
+.rl-scope .cat-chip.vmk-mark::after {
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 55%;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent, color-mix(in srgb, var(--vmk-chip-c) 55%, transparent), transparent);
+  animation: vmk-chip-sweep 3.6s ease-in-out infinite;
+}
+/* .hr-excl 排除态强语义让位: 无流光(CSS 兜底, 模板亦不落 vmk-mark 类) */
+.rl-scope .tag-chip.vmk-mark.hr-excl::after,
+.rl-scope .cat-chip.vmk-mark.hr-excl::after { display: none; }
+/* 与 AQB_FX.reduced() 同判据: 关停扫光保留静态淡高亮 */
+@media (prefers-reduced-motion: reduce) {
+  .rl-scope .tag-chip.vmk-mark::after,
+  .rl-scope .cat-chip.vmk-mark::after { display: none; }
 }

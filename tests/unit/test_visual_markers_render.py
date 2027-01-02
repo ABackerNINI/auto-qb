@@ -3,44 +3,51 @@
 ## 背景
 S2 主表先行(组行 + 种子行): 行判定纯函数 `VMR_ENGINE`(shared/visual_markers_render.js 顶部单点) ->
 行底色表达式 `--vmk-fill`(color-mix(in srgb, var(--vmk-slot-N) 权重, var(--bg)) 单色档 / 可选分段色带) ->
-mixin `AQB_VMK_RENDER` 的模板绑定三件套(vmkCls / vmkStyle / vmkTip) + 读侧缓存 vmkMapReload。
-层序/状态让位在 shared/visual_markers.css(零色值, 只消费 --vmk-fill); 色号槽位令牌在四皮肤主题 CSS
+mixin `AQB_VMK_RENDER` 的行模板绑定两件套(vmkCls / vmkStyle) + chip 流光绑定(vmkChipCls) + 读侧缓存 vmkMapReload。
+行级 tooltip 已移除(27-01-02 计划 webui-visual-marker-chip-shimmer), 标识名由命中映射的
+.tag-chip/.cat-chip 流光承载(VMR_ENGINE.chipSlot -> vmk-mark vmk-slot-N)。
+层序/状态让位/流光在 shared/visual_markers.css(零色值, 只消费 --vmk-* 令牌); 色号槽位令牌在四皮肤主题 CSS
 (atlas/console/flux style.css + prism 五主题 themes/*.css, 8 个 --vmk-* 名集相等)。
 
 本文件守阵两层:
   1. node 电池真跑(不经字符串锚): 判定纯函数全形态(compile 归一/丢弃/matchRow 映射序与去重/
-     matchGroup 全命中-部分命中两态/fill 单色-色带-几何 px 停靠/classOf/tipText) + mixin 语义
-     (vmkMapReload 显式/缺键回落预置/清空/失败保持; vmkHits memo 命中与失效; band 档偏好写入);
-     以及呈现偏好 boot 读值(localStorage 单键 -> html[data-vmk-render], 默认 single 保守档)。
+     matchGroup 全命中-部分命中两态/fill 单色-色带-几何 px 停靠/classOf/chipSlot) + mixin 语义
+     (vmkMapReload 显式/缺键回落预置/清空/失败保持; vmkHits memo 命中与失效; vmkChipCls 命中与让位;
+     band 档偏好写入); 以及呈现偏好 boot 读值(localStorage 单键 -> html[data-vmk-render], 默认 single 保守档)。
   2. 静态守阵: app.js mixin 注入与次序; 四皮肤 manifest 装载序(visual_markers.js < render < state.js <
-     app.js) 与 index.html CSS link(row_lang.css 之后恰一次); 模板绑定三件套(主表组行/种子行 + S6 次级
-     面辅种明细行/剧行/集行/集明细成员行/未识别行); 刷新点接线(auth/lifecycle/config_editor); state.js
-     新键; ui_prefs.js 偏好键登记; visual-markers.html 呈现档 select; visual_markers.css 层序关键形态 +
-     零字面色值; 四皮肤 8 个 --vmk-* 令牌名集相等, 槽位为逐主题色号原值表(S4/D11: 显式 hex 原值且六枚
-     互异、prism 五主题原值两两不同、亮主题权重 14-16%)。
+     app.js) 与 index.html CSS link(row_lang.css 之后恰一次); 行模板两件套(主表组行/种子行 + S6 次级
+     面辅种明细行/剧行/集行/集明细成员行/未识别行)与 7 处视觉标识 tooltip 清零 + 6 处 chip 流光绑定;
+     刷新点接线(auth/lifecycle/config_editor); state.js 新键; ui_prefs.js 偏好键登记; visual-markers.html
+     呈现档 select; visual_markers.css 层序与 chip 流光关键形态 + 零字面色值; 四皮肤 8 个 --vmk-* 令牌
+     名集相等, 槽位为逐主题色号原值表(S4/D11: 显式 hex 原值且六枚互异、prism 五主题原值两两不同、
+     亮主题权重 14-16%)。
 
 ## 测试计划(每个测试函数一条)
 - test_vmr_engine_node_battery: node 电池真跑 VMR_ENGINE 判定纯函数 —— compile 归一(trim/name 缺省/
   slot 归一/icon 白名单与槽位回落/非法条目丢弃/列表序 sig); matchRow(tag 交集/category 相等/映射序优先/去重/区分大小写/
   空输入); matchGroup(全命中 partial:false / 部分命中 partial:true / 单成员组=行语义 / 空成员 / 无命中);
   fill(空 ""/single/partial 权重/band 单命中=single/band 2-3 段绝对 px 停靠/BAND_PX); classOf(空/
-  vmk-on/vmk-on vmk-part 只看主标识); tipText(单行/组部分命中标「(部分成员)」/组全命中不标);
-  mixin(vmkMapReload 显式 markers/缺键回落 schema 预置/显式空列表清空/失败保持旧缓存; vmkHits 行/组
-  两套 WeakMap memo 命中与输入变更失效、映射 sig 变更重算; vmkStyle/vmkCls/vmkTip 无命中 null/空串;
+  vmk-on/vmk-on vmk-part 只看主标识); chipSlot(source+value 精确匹配/tag 与 category 两类源/列表序最高优先/
+  大小写敏感/空白不 trim(与行命中精确同口径)/未命中 null/非法 source); mixin(vmkMapReload 显式 markers/缺键回落 schema 预置/
+  显式空列表清空/失败保持旧缓存; vmkHits 行/组两套 WeakMap memo 命中与输入变更失效、映射 sig 变更重算;
+  vmkStyle/vmkCls 无命中 null/空串; vmkChipCls 命中产 vmk-mark vmk-slot-N/未命中空串;
   band 档 vmkSetRenderMode 写 state+localStorage+html 属性、非法值回落 single; S6 membersOf 剧行
-  seasons/episodes 展平去重 + 剧行走 matchGroup/三件套同口径)
+  seasons/episodes 展平去重 + 剧行走 matchGroup/两件套同口径)
 - test_vmr_pref_boot_node_battery: node 电池真跑呈现偏好 boot 读取 —— 空存储/非法值回落 single、
   band 读回 band 并同步 html[data-vmk-render]、键名与 MODES 单点
 - test_vmr_render_wiring_static: 静态接线守阵 —— app.js mixin 注入与 AQB_VISUAL_MARKERS 次序; 四皮肤
   manifest 装载序 visual_markers.js < visual_markers_render.js < state.js < app.js; 四皮肤 index.html
   visual_markers.css link 恰一次且位于 row_lang.css 之后; groups.html/torrents.html/shows.html 主表与
-  S6 次级面(辅种明细行/剧行/集行/集明细成员行/未识别行)模板三件套绑定与无平行判定守阵;
+  S6 次级面(辅种明细行/剧行/集行/集明细成员行/未识别行)行模板两件套绑定 + 无 vmkTip/data-aq-tip 视觉标识
+  残留 + xtpl-cells.html/xtpl.html 6 处 chip vmkChipCls 绑定(含 hrExclClass 判让位)与无平行判定守阵;
   auth.js/lifecycle.js/config_editor.js 刷新点; state.js vmkMap/vmkRender; ui_prefs.js 偏好键登记;
   visual-markers.html 呈现档 select 接 vmkRenderMode/vmkSetRenderMode
 - test_vmr_css_layer_and_token_static: 静态守阵 —— visual_markers.css 三段层序(flat/wave/亮主题)关键
   形态(.rl-scope .group-row.vmk-on / .rl-scope .member-row.vmk-on / > :first-child 镜像 / .rl-zebra 让位 / :not(:hover/.selected/
-  .partial/.expanded/.search-hit) 让位 / var(--vmk-fill, var(--bg))) + 零字面色值 + 花括号配平;
-  四皮肤+prism 五主题 8 个 --vmk-* 令牌名集相等、各恰一次、槽位为逐主题色号原值表(显式 hex、六枚
+  .partial/.expanded/.search-hit) 让位 / var(--vmk-fill, var(--bg))) + chip 流光形态(vmk-slot-1..6 槽位映射/
+  vmk-chip-sweep 3.6s ::after 扫光/::before 留空/.f-on 本体底线/HR+f-on 组合态底线走 background-image 不碰 HR box-shadow/
+  .hr-excl 无流光/prefers-reduced-motion 降级)
+  + 零字面色值 + 花括号配平; 四皮肤+prism 五主题 8 个 --vmk-* 令牌名集相等、各恰一次、槽位为逐主题色号原值表(显式 hex、六枚
   互异、prism 五主题两两不同, S4/D11 定稿)、亮主题权重 14-16%、权重为百分比且 0 < part < full
 """
 import json
@@ -64,6 +71,8 @@ _UI_PREFS_JS = os.path.join(_SHARED, "ui_prefs.js")
 _GROUPS_TPL = os.path.join(_SHARED, "tpl", "groups.html")
 _TORRENTS_TPL = os.path.join(_SHARED, "tpl", "torrents.html")
 _SHOWS_TPL = os.path.join(_SHARED, "tpl", "shows.html")
+_XTPL_CELLS_TPL = os.path.join(_SHARED, "tpl", "xtpl-cells.html")
+_XTPL_TPL = os.path.join(_SHARED, "tpl", "xtpl.html")
 _VM_TPL = os.path.join(_SHARED, "tpl", "visual-markers.html")
 
 _SLOT_NAMES = [
@@ -201,7 +210,7 @@ const showFiltered = { seasons: [{ episodes: [{ members: [hA] }] }], fullMembers
 out.showFullMembersLen = E.membersOf(showFiltered).length;
 out.showFullMembersHashes = E.membersOf(showFiltered).map((m) => m.hash);
 
-// ---- 4. primary / mixExpr / fill / classOf / tipText
+// ---- 4. primary / mixExpr / fill / classOf / chipSlot
 const h1 = E.matchRow(C, { tags: ["HHan"], category: "TV" });
 const h3 = E.matchRow(C, { tags: ["HHan", "hr-e2e"], category: "Movies" });
 out.primaryEmpty = E.primary([]);
@@ -221,11 +230,19 @@ out.clsEmpty = E.classOf([]);
 out.clsFull = E.classOf(h1);
 out.clsPart = E.classOf(gPart);
 out.clsPartNotPrimary = E.classOf(gMixed);
-out.tipEmpty = E.tipText([], false);
-out.tipRow = E.tipText(h3, false);
-out.tipGroupPartial = E.tipText(gPart, true);
-out.tipGroupAllFull = E.tipText(E.matchGroup(C, [{ tags: ["HHan"], category: "Movies" }, { tags: ["HHan"], category: "Movies" }]), true);
-out.tipRowSameHitsNoSuffix = E.tipText(gPart, false);
+out.chipSlotEmpty = E.chipSlot(E.compile([]), "tag", "HHan");
+out.chipSlotTag = E.chipSlot(C, "tag", "HHan");
+out.chipSlotCat = E.chipSlot(C, "category", "Movies");
+out.chipSlotCase = E.chipSlot(C, "tag", "hhan");
+out.chipSlotBadSource = E.chipSlot(C, "bogus", "HHan");
+out.chipSlotCatAsTag = E.chipSlot(C, "tag", "Movies");
+out.chipSlotNull = E.chipSlot(C, "tag", null);
+out.chipSlotTrim = E.chipSlot(C, " tag ", " HHan ");
+// 同 source+value 重复映射时列表序最高者(优先级序)取色
+out.chipSlotFirstWins = E.chipSlot(E.compile([
+  { source: "tag", value: "dup", color: "2" },
+  { source: "tag", value: "dup", color: "5" },
+]), "tag", "dup");
 
 // ---- 5. mixin: vmkMapReload / memo / 三件套 / 偏好写入
 const treeExplicit = { tree: { config: { web: { visual_markers: { markers: [
@@ -252,10 +269,10 @@ const ctx = {
 for (const k of Object.keys(M.methods)) ctx[k] = M.methods[k];
 
 (async () => {
-  // 空映射守阵: 零命中 = 空串 / null / null
+  // 空映射守阵: 零命中 = 空串 / null / 空串
   out.zeroCls = ctx.vmkCls({ tags: ["HHan"], category: "Movies" });
   out.zeroStyle = ctx.vmkStyle({ tags: ["HHan"], category: "Movies" });
-  out.zeroTip = ctx.vmkTip({ tags: ["HHan"], category: "Movies" });
+  out.zeroChipCls = ctx.vmkChipCls("tag", "HHan");
   out.defaultMode = ctx.vmkRenderMode();
 
   // 显式 markers
@@ -264,7 +281,7 @@ for (const k of Object.keys(M.methods)) ctx[k] = M.methods[k];
   out.reloadNames = ctx.vmkCompiled().items.map((i) => i.name);
   out.reloadSig = ctx.vmkCompiled().sig;
 
-  // S6 次级面: 剧行走 matchGroup 聚合(特殊全命中), cls/style/tip 与主表同口径;
+  // S6 次级面: 剧行走 matchGroup 聚合(特殊全命中), cls/style 与主表同口径;
   // 剧集成员标签变更 -> 聚合 memo 失效且转部分命中。
   const showRow = { seasons: [{ episodes: [{ members: [
     { hash: "hA", tags: ["HHan"], category: "TV" },
@@ -274,13 +291,12 @@ for (const k of Object.keys(M.methods)) ctx[k] = M.methods[k];
   out.showHits = sh1;
   out.showCls = ctx.vmkCls(showRow);
   out.showStyle = ctx.vmkStyle(showRow);
-  out.showTip = ctx.vmkTip(showRow);
+  out.showChipCls = ctx.vmkChipCls("tag", "HHan");
   out.showMemoSame = ctx.vmkHits(showRow) === sh1;
   showRow.seasons[0].episodes[0].members[1].tags = [];
   const sh2 = ctx.vmkHits(showRow);
   out.showMemoInvalidated = sh2 !== sh1 && sh2[0].partial === true;
   out.showPartialCls = ctx.vmkCls(showRow);
-  out.showPartialTip = ctx.vmkTip(showRow);
   // 搜索/筛选把可见 seasons 裁到仅 hA 时: 剧行仍按 fullMembers(hA+hB) 聚合 = 部分命中, 不跳成满强度
   const showFilteredRow = {
     fullMembers: [
@@ -291,7 +307,6 @@ for (const k of Object.keys(M.methods)) ctx[k] = M.methods[k];
   };
   out.showFilteredHits = ctx.vmkHits(showFilteredRow);
   out.showFilteredCls = ctx.vmkCls(showFilteredRow);
-  out.showFilteredTip = ctx.vmkTip(showFilteredRow);
 
   // memo: 行对象 WeakMap 命中 / 同内容数组同键 / 内容变更失效 / category 变更失效
   const row = { tags: ["HHan"], category: "TV" };
@@ -312,15 +327,19 @@ for (const k of Object.keys(M.methods)) ctx[k] = M.methods[k];
   const g3 = ctx.vmkHits(grp);
   out.groupMemoInvalidated = g3 !== g1 && g3[0].partial === true;
   out.groupStyle = ctx.vmkStyle(grp);
-  out.groupTip = ctx.vmkTip(grp);
+  out.groupChipCls = ctx.vmkChipCls("category", "Movies");
+  out.groupChipClsTag = ctx.vmkChipCls("tag", "HHan");
   out.rowStyle = ctx.vmkStyle(row);
-  out.rowTip = ctx.vmkTip(row);
+  out.rowChipCls = ctx.vmkChipCls("tag", "HHan");
+  out.rowChipClsCat = ctx.vmkChipCls("category", "Movies");
+  out.rowChipClsMiss = ctx.vmkChipCls("tag", "x");
   out.rowCls = ctx.vmkCls(row);
 
   // 缺键回落 schema 预置(且 sig 变更让同一 row 对象重算)
   confResp = treeMissing;
   await ctx.vmkMapReload();
   out.fallbackNames = ctx.vmkCompiled().items.map((i) => i.name);
+  out.fallbackChipCls = ctx.vmkChipCls("tag", "特殊");
   out.fallbackPresetEq = JSON.stringify(ctx.vmkCompiled().sig) === JSON.stringify(pre.sig);
   out.sigChangedRecompute = ctx.vmkHits(row).map((h) => h.name);
 
@@ -329,6 +348,7 @@ for (const k of Object.keys(M.methods)) ctx[k] = M.methods[k];
   await ctx.vmkMapReload();
   out.clearedItems = ctx.vmkCompiled().items.length;
   out.clearedCls = ctx.vmkCls({ tags: ["HHan"], category: "Movies" });
+  out.clearedChipCls = ctx.vmkChipCls("tag", "特殊");
 
   // 失败保持上次缓存
   confResp = treeExplicit;
@@ -337,6 +357,7 @@ for (const k of Object.keys(M.methods)) ctx[k] = M.methods[k];
   mode = "fail";
   await ctx.vmkMapReload();
   out.afterFailNames = ctx.vmkCompiled().items.map((i) => i.name);
+  out.afterFailChipCls = ctx.vmkChipCls("tag", "HHan");
   mode = "ok";
 
   // band 档偏好写入: state + localStorage + html 属性; 非法值回落 single
@@ -356,7 +377,7 @@ for (const k of Object.keys(M.methods)) ctx[k] = M.methods[k];
   ctx.vmkRender = "weird";
   out.weirdMode = ctx.vmkRenderMode();
   out.nullRowCls = ctx.vmkCls(null);
-  out.nullRowTip = ctx.vmkTip(undefined);
+  out.nullChipCls = ctx.vmkChipCls(null, undefined);
 
   console.log(JSON.stringify(out));
 })();
@@ -570,7 +591,7 @@ def test_vmr_engine_node_battery():
     assert rep["showFullMembersLen"] == 2, "剧行应优先取 fullMembers(过滤前全集), 不从裁剪 seasons 聚合"
     assert rep["showFullMembersHashes"] == ["hA", "hB"], rep["showFullMembersHashes"]
 
-    # ---- 4. primary / fill / classOf / tipText
+    # ---- 4. primary / fill / classOf / chipSlot
     assert rep["primaryEmpty"] is None and rep["primaryName"] == "特殊", rep
     assert rep["mixFull"] == "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w), var(--bg))", rep["mixFull"]
     assert rep["mixPart"] == "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w-part), var(--bg))", rep["mixPart"]
@@ -591,15 +612,17 @@ def test_vmr_engine_node_battery():
     assert rep["fillBandPart"] == f"linear-gradient(90deg, {m2} 0px 96px, {mp3} 96px)", rep["fillBandPart"]
     assert rep["clsEmpty"] == "" and rep["clsFull"] == "vmk-on" and rep["clsPart"] == "vmk-on vmk-part", rep
     assert rep["clsPartNotPrimary"] == "vmk-on", "partial 类只看主标识(非主标识部分命中不影响类)"
-    assert rep["tipEmpty"] == "", rep["tipEmpty"]
-    assert rep["tipRow"] == "视觉标识: 特殊、待删、在追", rep["tipRow"]
-    assert rep["tipGroupPartial"] == "视觉标识: 特殊(部分成员)、在追", rep["tipGroupPartial"]
-    assert rep["tipGroupAllFull"] == "视觉标识: 特殊、待删", rep["tipGroupAllFull"]
-    assert rep["tipRowSameHitsNoSuffix"] == "视觉标识: 特殊、在追", "非组行不得带「(部分成员)」后缀"
+    assert rep["chipSlotEmpty"] is None and rep["chipSlotTag"] == "2" and rep["chipSlotCat"] == "1", rep
+    assert rep["chipSlotCase"] is None, "chip 值匹配区分大小写"
+    assert rep["chipSlotBadSource"] is None and rep["chipSlotCatAsTag"] is None, "source 必须精确匹配 tag|category"
+    assert rep["chipSlotNull"] is None and rep["chipSlotTrim"] is None, (
+        "chipSlot 与 hit 同口径原值精确比较, 含首尾空白不得命中(否则 chip 流光与行命中分叉)"
+    )
+    assert rep["chipSlotFirstWins"] == "2", "同 source+value 重复映射应取列表序最高者(优先级序)"
 
     # ---- 5. mixin 语义
-    assert rep["zeroCls"] == "" and rep["zeroStyle"] is None and rep["zeroTip"] is None, (
-        f"空映射下三件套必须零属性(零配置零视觉): {rep['zeroCls']}/{rep['zeroStyle']}/{rep['zeroTip']}"
+    assert rep["zeroCls"] == "" and rep["zeroStyle"] is None and rep["zeroChipCls"] == "", (
+        f"空映射下两件套与 chip 绑定必须零属性(零配置零视觉): {rep['zeroCls']}/{rep['zeroStyle']}/{rep['zeroChipCls']}"
     )
     assert rep["defaultMode"] == "single", rep["defaultMode"]
     assert rep["reloadCalls"] == ["/api/config", "/api/config/schema"], rep["reloadCalls"]
@@ -613,18 +636,18 @@ def test_vmr_engine_node_battery():
     assert rep["groupStyle"] == {
         "--vmk-fill": "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w-part), var(--bg))"
     }, f"组行部分命中应走弱化权重: {rep['groupStyle']}"
-    assert rep["groupTip"] == "视觉标识: 特殊(部分成员)", rep["groupTip"]
-    # S6 次级面: 剧行(seasons/episodes 聚合)与主表同一 matchGroup/classOf/tipText 管线
+    assert rep["groupChipCls"] == "vmk-mark vmk-slot-1", rep["groupChipCls"]
+    assert rep["groupChipClsTag"] == "vmk-mark vmk-slot-2", rep["groupChipClsTag"]
+    # S6 次级面: 剧行(seasons/episodes 聚合)与主表同一 matchGroup/classOf 管线
     assert rep["showHits"] == [{"idx": 0, "name": "特殊", "slot": "2", "partial": False}], rep["showHits"]
     assert rep["showCls"] == "vmk-on", rep["showCls"]
     assert rep["showStyle"] == {
         "--vmk-fill": "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w), var(--bg))"
     }, rep["showStyle"]
-    assert rep["showTip"] == "视觉标识: 特殊", rep["showTip"]
+    assert rep["showChipCls"] == "vmk-mark vmk-slot-2", rep["showChipCls"]
     assert rep["showMemoSame"] is True, "剧行聚合 memo 应对同对象同成员复用"
     assert rep["showMemoInvalidated"] is True, "剧集成员标签变更后剧行聚合 memo 必须失效且转部分命中"
     assert rep["showPartialCls"] == "vmk-on vmk-part", rep["showPartialCls"]
-    assert rep["showPartialTip"] == "视觉标识: 特殊(部分成员)", rep["showPartialTip"]
     assert rep["showFilteredHits"] == [{
         "idx": 0,
         "name": "特殊",
@@ -632,18 +655,23 @@ def test_vmr_engine_node_battery():
         "partial": True
     }], (f"剧行搜索/筛选裁剪可见集后仍应按 fullMembers 全集聚合(不跳成满命中): {rep['showFilteredHits']}")
     assert rep["showFilteredCls"] == "vmk-on vmk-part", rep["showFilteredCls"]
-    assert rep["showFilteredTip"] == "视觉标识: 特殊(部分成员)", rep["showFilteredTip"]
     assert rep["rowStyle"] == {
         "--vmk-fill": "color-mix(in srgb, var(--vmk-slot-1) var(--vmk-tint-w), var(--bg))"
     }, rep["rowStyle"]
-    assert rep["rowTip"] == "视觉标识: 待删", rep["rowTip"]
+    assert rep["rowChipCls"] == "vmk-mark vmk-slot-2", rep["rowChipCls"]
+    assert rep["rowChipClsCat"] == "vmk-mark vmk-slot-1", rep["rowChipClsCat"]
+    assert rep["rowChipClsMiss"] == "", "未命中标签不得挂 vmk-mark"
     assert rep["rowCls"] == "vmk-on", rep["rowCls"]
     assert rep["fallbackNames"] == [p["name"]
                                     for p in presets], (f"缺 web.visual_markers 应回落 schema 预置: {rep['fallbackNames']}")
     assert rep["fallbackPresetEq"] is True, "缺键回落编译结果应与预置同 sig"
+    assert rep["fallbackChipCls"] == "vmk-mark vmk-slot-2", "缺键回落预置后 chip 流光应走预置槽位"
     assert rep["sigChangedRecompute"] == [], f"映射 sig 变更后同一行对象必须重算: {rep['sigChangedRecompute']}"
-    assert rep["clearedItems"] == 0 and rep["clearedCls"] == "", "显式 markers: [] 应清空 = 零视觉"
+    assert rep["clearedItems"] == 0 and rep["clearedCls"] == "" and rep["clearedChipCls"] == "", (
+        "显式 markers: [] 应清空 = 行与 chip 零视觉"
+    )
     assert rep["beforeFailNames"] == ["特殊", "待删"] and rep["afterFailNames"] == ["特殊", "待删"], ("拉取失败应保持上次缓存")
+    assert rep["afterFailChipCls"] == "vmk-mark vmk-slot-2", "拉取失败后旧缓存 chip 流光槽位应保持"
     assert rep["singleStyle"] == {
         "--vmk-fill": "color-mix(in srgb, var(--vmk-slot-2) var(--vmk-tint-w), var(--bg))"
     }, rep["singleStyle"]
@@ -663,7 +691,7 @@ def test_vmr_engine_node_battery():
     assert rep["badStored"] == "single" and rep["badAttr"] == "single", rep
     assert rep["prefAfterSet"] == "single", rep["prefAfterSet"]
     assert rep["weirdMode"] == "single", "state 脏值(非 band)一律读作 single"
-    assert rep["nullRowCls"] == "" and rep["nullRowTip"] is None, "空行对象三件套不抛且零属性"
+    assert rep["nullRowCls"] == "" and rep["nullChipCls"] == "", "空行/空 chip 入参不抛且零属性"
 
 
 def test_vmr_pref_boot_node_battery():
@@ -711,27 +739,43 @@ def test_vmr_render_wiring_static():
         )
 
     groups = open(_GROUPS_TPL, encoding="utf-8").read()
-    for needle in ("vmkCls(g)", "vmkStyle(g)", "vmkTip(g)"):
+    for needle in ("vmkCls(g)", "vmkStyle(g)"):
         assert needle in groups, f"groups.html 组行缺绑定 {needle}"
-    # S6 次级面: 辅种明细成员行(.member-row)同三件套绑定, 与主表同判定单点(无平行实现)
-    for needle in ("vmkCls(m)", "vmkStyle(m)", "vmkTip(m)"):
+    # S6 次级面: 辅种明细成员行(.member-row)同两件套绑定, 与主表同判定单点(无平行实现)
+    for needle in ("vmkCls(m)", "vmkStyle(m)"):
         assert needle in groups, f"groups.html 辅种明细成员行缺绑定 {needle}"
     torrents = open(_TORRENTS_TPL, encoding="utf-8").read()
-    for needle in ("vmkCls(m)", "vmkStyle(m)", "vmkTip(m)"):
+    for needle in ("vmkCls(m)", "vmkStyle(m)"):
         assert needle in torrents, f"torrents.html 种子行缺绑定 {needle}"
-    # S6 次级面: shows 视图剧行(s)/集行(e)/集明细成员行(m)/未识别成员行(m)四行面同三件套;
-    # 剧行/集行/明细成员行都复用 vmkCls/vmkStyle/vmkTip, 判定/聚合都在 VMR_ENGINE 单点。
+    # S6 次级面: shows 视图剧行(s)/集行(e)/集明细成员行(m)/未识别成员行(m)四行面同两件套;
+    # 剧行/集行/明细成员行都复用 vmkCls/vmkStyle, 判定/聚合都在 VMR_ENGINE 单点。
     shows = open(_SHOWS_TPL, encoding="utf-8").read()
     for key in ("s", "e"):
-        for fn in ("vmkCls", "vmkStyle", "vmkTip"):
+        for fn in ("vmkCls", "vmkStyle"):
             assert f"{fn}({key})" in shows, f"shows.html 剧/集行缺绑定 {fn}({key})"
-    for fn in ("vmkCls", "vmkStyle", "vmkTip"):
+    for fn in ("vmkCls", "vmkStyle"):
         assert shows.count(f"{fn}(m)") >= 2, f"shows.html 集明细/未识别成员行应至少两处绑定 {fn}(m)"
+    # 27-01-02 计划: 7 处行级视觉标识 tooltip 全部摘除, 判定/文案入口 tipText/vmkTip 清零
     for p in (_GROUPS_TPL, _TORRENTS_TPL, _SHOWS_TPL):
-        assert "data-aq-tip" in open(p, encoding="utf-8").read(), f"{os.path.basename(p)} 缺悬浮浮层 data-aq-tip 绑定"
+        assert "data-aq-tip" not in open(p, encoding="utf-8").read(), f"{os.path.basename(p)} 残留视觉标识行浮层绑定"
+    # 6 处 chip 流光绑定(组行/种子行/成员行各 tag+category)与 .hr-excl 判让位
+    cells_tpl = open(_XTPL_CELLS_TPL, encoding="utf-8").read()
+    member_tpl = open(_XTPL_TPL, encoding="utf-8").read()
+    assert cells_tpl.count("$root.vmkChipCls(") == 4, "xtpl-cells.html 应有 4 处 chip 流光绑定(组行/种子行各 tag+category)"
+    assert member_tpl.count("$root.vmkChipCls(") == 2, "xtpl.html 应有 2 处成员行 chip 流光绑定(tag+category)"
+    for needle in ("$root.vmkChipCls('tag', t)", "$root.vmkChipCls('category', g.commonCategory.value)"):
+        assert needle in cells_tpl, f"组行 chip 流光绑定传参错误: 缺 {needle}"
+    guard = "$root.hrExclClass('{}', m) ? '' : $root.vmkChipCls("
+    for face, arg in (("tag", "'tag', t"), ("category", "'category', m.category")):
+        needle = guard.format(face) + arg + ")"
+        assert cells_tpl.count(needle) + member_tpl.count(needle) == 2, (f"成员/种子行 {face} chip 须恰 2 处经 hrExclClass 判让位")
     # 同判定单点守阵: 判定/聚合函数只在 visual_markers_render.js 单点, 其它实存共享脚本不得复制
     # matchRow/matchGroup 实现(清单只列真实存在的脚本并断言存在, 不留 isfile 静默跳过口)。
     render_js = open(_RENDER_JS, encoding="utf-8").read()
+    assert "tipText(" not in render_js and "vmkTip" not in render_js, "visual_markers_render.js 残留视觉标识 tooltip 逻辑"
+    assert "chipSlot(compiled, source, value)" in render_js and "vmkChipCls(source, value)" in render_js, (
+        "visual_markers_render.js 缺 chip 流光判定单点"
+    )
     assert "membersOf(x)" in render_js and "matchGroup(comp, ms)" in render_js, "VMR_ENGINE 缺 S6 聚合成员单点"
     assert "if (Array.isArray(x.fullMembers)) return x.fullMembers;" in render_js, (
         "VMR_ENGINE.membersOf 缺剧行 fullMembers 全集优先分支(过滤前聚合口径)"
@@ -795,6 +839,24 @@ def test_vmr_css_layer_and_token_static():
     assert code.count(".vmk-on:not(") == 1 and ":hover > :first-child" in code, (
         "D16: 仅允许 flat hover 首格为对齐 row_lang.css 特异性排除其它状态层, 不得用 :not 撤回 --vmk-fill"
     )
+    # chip 流光形态(27-01-02 计划): 槽位色源 / ::after 扫光 / ::before 留给 flux HR 竖线 /
+    # .f-on 本体底线 / .hr-excl 无流光 / reduced-motion 降级
+    for needle in (
+        ".rl-scope .tag-chip.vmk-slot-1, .rl-scope .cat-chip.vmk-slot-1 { --vmk-chip-c: var(--vmk-slot-1); }",
+        ".rl-scope .tag-chip.vmk-mark,",
+        "@keyframes vmk-chip-sweep",
+        "animation: vmk-chip-sweep 3.6s ease-in-out infinite;",
+        ".rl-scope .tag-chip.vmk-mark::after,",
+        ".rl-scope .tag-chip.vmk-mark.hr-excl::after,",
+        ".rl-scope .torrent-row .tag-chip.vmk-mark.f-on:not(.hr-pending):not(.hr-done):not(.hr-excl),",
+        "box-shadow: inset 0 -2px 0 currentColor,",
+        ".rl-scope .tag-chip.vmk-mark.f-on.hr-pending,",
+        "background-image: linear-gradient(currentColor, currentColor);",
+        "background-size: 100% 2px;",
+        "@media (prefers-reduced-motion: reduce)",
+    ):
+        assert needle in code, f"visual_markers.css 缺 chip 流光规则形态「{needle}」"
+    assert 'data-fx-preset="off"' not in code, "不引入未注册的 fx-off 预设(AQB_FX.audit 会报 unknownPreset)"
     # 零字面色值(色源只走皮肤令牌)
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", code), "visual_markers.css 不得写字面 hex 色值(色源 = 皮肤令牌)"
     assert not re.search(r"\b(?:rgba?|hsla?)\(", code), "visual_markers.css 不得写字面 rgb()/hsl() 色值"

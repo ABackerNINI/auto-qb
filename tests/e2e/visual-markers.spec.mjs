@@ -10,17 +10,19 @@ import { readInst, withVm } from './lib/vm.mjs';
  * 视觉标识渲染引擎 e2e(计划 26-12-16-0230 §04 S2, 步骤 id: render-engine) —— S2 主表先行的
  * 真浏览器验收层(组行 + 种子行; 次级面占位 S6 另做)。
  *
- * 分工: 判定纯函数(映射序优先级 / 组行全命中-部分命中聚合 / fill 单色-色带-绝对 px 停靠)、mixin
- * 语义(vmkMapReload 三态 / memo / 偏好写入)、四皮肤 8 个 --vmk-* 令牌名集与层序规则形态由
+ * 分工: 判定纯函数(映射序优先级 / 组行全命中-部分命中聚合 / fill 单色-色带-绝对 px 停靠 / chipSlot)、mixin
+ * 语义(vmkMapReload 三态 / memo / 偏好写入 / vmkChipCls)、四皮肤 8 个 --vmk-* 令牌名集与层序规则形态由
  * tests/unit/test_visual_markers_render.py(node 电池 + 静态守卫)承担; 本文件只证**只有真浏览器
  * 才看得见**的四件:
  *   1) 命中行底色真的落到像素 = color-mix(in srgb, var(--vmk-slot-N) 权重, var(--bg)) —— 期望值从
  *      页面现读的 CSS 变量真值经探针元素现算, **不写死任何色值**(四皮肤同口径; prism 五主题逐一切);
- *   2) 悬浮浮层(.aq-tip, data-aq-tip 委托单点 ui_feedback.js)列**全命中**标识(默认单色档只染主标识,
- *      但浮层不丢其它命中);
+ *   2) 27-01-02 计划: 行级 tooltip 已移除, 标识名由命中映射的 .tag-chip/.cat-chip 流光承载 ——
+ *      每行无 data-aq-tip / 悬停不弹标识浮层, 命中 chip 挂 vmk-mark vmk-slot-N 与 ::after 3.6s 扫光,
+ *      未命中 chip 保持原样; D7 组合态(.f-on 底线 / .hr-excl 无流光 / .hr-pending 左竖线)与
+ *      prefers-reduced-motion 降级态另由专章覆盖;
  *   3) D4 层序: 标识 tint 铺栈底(静止态接管) -> hover / 选中压其上 -> wave 行语言斑马让位、扫光悬停
  *      保 tint; 行板与吸左首格(:first-child)同表达式 --vmk-fill(不同源横滚会露异色竖带);
- *   4) 零配置(缺键回落预置)/ 清空映射(显式空列表) = 零视觉变化(无 vmk-on 类/无 --vmk-fill/无浮层)、
+ *   4) 零配置(缺键回落预置)/ 清空映射(显式空列表) = 零视觉变化(无 vmk-on 类/无 --vmk-fill/无 vmk-mark)、
  *      零行为变化(普通点击光标照常); 可选档 band(分段色带)单命中不变 / 多命中出 linear-gradient。
  *
  * 注入纪律(D4 evaluate 两类):
@@ -339,6 +341,61 @@ async function ctrlClickRow(/** @type {import('@playwright/test').Page} */ page,
 /** 读单行当前态(expect.poll 常用)。 */
 const pollRow = (/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ hash) => readRow(page, hash);
 
+/** 读某行内 .tag-chip/.cat-chip 的流光契约(槽位色源 / ::after 扫光 / 组合态伪元素)。 */
+const readRowChips = (/** @type {import('@playwright/test').Page} */ page, /** @type {string} */ rowSel) => page.evaluate((sel) => {
+  return Array.from(document.querySelectorAll(`${sel} .tag-chip, ${sel} .cat-chip`)).map((el) => {
+    const cs = getComputedStyle(el);
+    const as = getComputedStyle(el, '::after');
+    return {
+      text: (el.textContent || '').trim(),
+      cls: Array.from(el.classList),
+      chipC: cs.getPropertyValue('--vmk-chip-c').trim(),
+      afterAnim: as.animationName,
+      afterDisplay: as.display,
+      afterDur: as.animationDuration,
+      shadow: cs.boxShadow,
+    };
+  });
+}, rowSel);
+
+/**
+ * 断言行内 chip 流光契约(零写死色值): 命中 chip 挂 vmk-mark vmk-slot-N,
+ * --vmk-chip-c 指向 --vmk-slot-N, ::after 3.6s vmk-chip-sweep 扫光; 未命中 chip 无 vmk-mark。
+ * @param {Record<string, string | null>} want 文本 -> 槽位号/null(未命中)
+ */
+async function expectRowChipMarks(
+  /** @type {import('@playwright/test').Page} */ page,
+  /** @type {string} */ rowSel,
+  /** @type {Record<string, string | null>} */ want
+) {
+  // --vmk-chip-c 保留 var() 解析后的令牌原文本(hex), 与页面现读 --vmk-slot-N 逐字比对(零写死色值)
+  const tokens = await readTokenText(page);
+  const expectMap = Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v === null ? null : ({
+    slot: v,
+    chipC: tokens[`--vmk-slot-${v}`],
+    afterAnim: 'vmk-chip-sweep',
+    afterDisplay: 'block',
+    afterDur: '3.6s',
+  })]));
+  await expect.poll(async () => {
+    const chips = await readRowChips(page, rowSel);
+    if (!chips.length) return null;
+    /** @type {Record<string, any>} */
+    const out = {};
+    for (const c of chips) {
+      const slot = c.cls.find((k) => k.startsWith('vmk-slot-'));
+      out[c.text] = c.cls.includes('vmk-mark') ? {
+        slot: slot ? slot.slice(9) : null,
+        chipC: c.chipC,
+        afterAnim: c.afterAnim,
+        afterDisplay: c.afterDisplay,
+        afterDur: c.afterDur,
+      } : null;
+    }
+    return out;
+  }, { message: `行 chip 流光未达期望态: ${rowSel}`, timeout: 10_000 }).toEqual(expectMap);
+}
+
 /* ---------------- 组页组行(D4 同款: 组 key 含 Windows 路径反斜杠, 一律按 data-key 等值查找, 不拼 CSS 属性选择器) ---------------- */
 
 /** 读一行组行的计算背景/类/浮层/内联填充(行板 + 吸左首格两件)。 */
@@ -614,7 +671,7 @@ function showEpRowId(/** @type {string} */ showKey, /** @type {number | null} */
  * §1. 四皮肤主表种子行: 命中底色(现读令牌 color-mix) + 全命中浮层 + 未命中零属性
  * ========================================================================== */
 for (const skin of SKINS_ALL) {
-  test(`[${skin}] 种子行底色 = color-mix(现读槽位令牌) + 悬浮浮层列全命中 + 未命中零属性`, async ({ page }) => {
+  test(`[${skin}] 种子行底色 = color-mix(现读槽位令牌) + 命中 chip 槽位流光(无行浮层) + 未命中零属性`, async ({ page }) => {
     collectRuntimeErrors(page);
     /* prism 默认主题随系统 prefers-color-scheme(无头恒 light -> frost); 本用例固定深色主题 ocean
      * 让「深色 flat 静止态接管」与另三皮肤同口径; 亮主题 + 五主题通道由 §5 单独覆盖。 */
@@ -672,16 +729,20 @@ for (const skin of SKINS_ALL) {
     expect(rSingle.firstBg, '吸左首格必须与行板同填 --vmk-fill(异源横滚露异色竖带)').toBe(tint2);
     expect(rSingle.img).toBe('none');
     expect(rSingle.firstImg).toBe('none');
-    expect(rSingle.tip).toBe('视觉标识: 特殊');
+    expect(rSingle.tip, '视觉标识行 tooltip 应已移除').toBeNull();
+    // HHan 与站点名一致, 被 mTags 过滤不渲染 chip(D6: 命中行判定但标签列无对应 chip, 不补造)
+    await expectRowChipMarks(page, `.torrent-row[data-hash="${hSingle}"]`, { TV: null });
 
-    // ---- 三命中行: 默认单色档只染主标识(映射列表序最高者: HHan 特殊 槽 2), 浮层列全部命中
+    // ---- 三命中行: 默认单色档只染主标识(映射列表序最高者: HHan 特殊 槽 2), 三枚命中 chip 各自流光
     const rMulti = await awaitRowStable(page, hMulti);
     expect(rMulti.cls.split(/\s+/)).toContain('vmk-on');
     expect(rMulti.fill).toBe(TINT_EXPR('2'));
     expect(rMulti.bg, '默认单色档应染主标识(列表序最高者), 不随命中数改色').toBe(tint2);
     expect(rMulti.firstBg).toBe(tint2);
-    expect(rMulti.tip, '浮层必须列全命中标识(映射列表序)').toBe('视觉标识: 特殊、待删、在追');
-    expect(rMulti.tip).toContain('在追');
+    expect(rMulti.tip, '视觉标识行 tooltip 应已移除').toBeNull();
+    await expectRowChipMarks(page, `.torrent-row[data-hash="${hMulti}"]`, {
+      'hr-e2e': '3', Movies: '1',
+    });
 
     // ---- 分类单命中行(仅 category Movies -> 槽 1 待删): 证明 category 精确相等命中真出炉
     const rCat = await awaitRowStable(page, hCat);
@@ -689,9 +750,10 @@ for (const skin of SKINS_ALL) {
     expect(rCat.fill).toBe(TINT_EXPR('1'));
     expect(rCat.bg).toBe(tint1);
     expect(rCat.firstBg).toBe(tint1);
-    expect(rCat.tip).toBe('视觉标识: 待删');
+    expect(rCat.tip, '视觉标识行 tooltip 应已移除').toBeNull();
+    await expectRowChipMarks(page, `.torrent-row[data-hash="${hCat}"]`, { Movies: '1' });
 
-    // ---- 未命中行: 零类/零内联 --vmk-fill/零浮层/底色 = 原行底(零视觉变化)
+    // ---- 未命中行: 零类/零内联 --vmk-fill/零浮层/零流光 chip/底色 = 原行底(零视觉变化)
     for (const h of [hZero, hZero2]) {
       const r = await awaitRowStable(page, h);
       expect(r.cls.split(/\s+/)).not.toContain('vmk-on');
@@ -699,11 +761,13 @@ for (const skin of SKINS_ALL) {
       expect(r.tip, '未命中行不得落 data-aq-tip').toBeNull();
       expect(r.bg, '未命中行底色应保持原基础行底').toBe(base);
       expect(r.img).toBe('none');
+      const chips = await readRowChips(page, `.torrent-row[data-hash="${h}"]`);
+      expect(chips.some((c) => c.cls.includes('vmk-mark')), '未命中行不得有 chip 流光').toBe(false);
     }
 
-    // ---- 悬浮浮层真弹出(ui_feedback 既有 [data-aq-tip] 委托, 350ms 迟滞): 悬停三命中行 -> .aq-tip 列全命中
+    // ---- 悬停三命中行不再弹视觉标识浮层(ui_feedback 通用 .aq-tip 仍保留给其它功能)
     expect(await hoverRow(page, hMulti), '指针未能落在三命中行内(遮挡?)').toBe(true);
-    await expect(page.locator('.aq-tip'), '悬浮浮层未弹出/文案未列全命中标识').toContainText('视觉标识: 特殊、待删、在追', { timeout: 5_000 });
+    await expect(page.locator('.aq-tip'), '视觉标识行悬停不应弹出标识浮层').toHaveCount(0, { timeout: 1_000 });
     await page.mouse.move(5, 5);
   });
 
@@ -947,6 +1011,7 @@ for (const skin of SKINS_ALL) {
     const domProbe = () => page.evaluate(() => ({
       on: document.querySelectorAll('.group-row.vmk-on').length,
       tips: document.querySelectorAll('.group-row[data-aq-tip]').length,
+      marks: document.querySelectorAll('.group-row .tag-chip.vmk-mark, .group-row .cat-chip.vmk-mark').length,
       fills: Array.from(document.querySelectorAll('.group-row')).filter((el) => el.style.getPropertyValue('--vmk-fill')).length,
       rows: document.querySelectorAll('.torrent-row').length,
     }));
@@ -960,9 +1025,9 @@ for (const skin of SKINS_ALL) {
     // 轮询只断言三项零值(行数随虚拟窗口波动, 不能在 poll 期望对象里 await 冻结); 行数样本另断言
     await expect.poll(async () => {
       const d = await domProbe();
-      return { on: d.on, tips: d.tips, fills: d.fills };
+      return { on: d.on, tips: d.tips, marks: d.marks, fills: d.fills };
     }, { message: '预置映射不该命中合成种子(样本自证前提破了)', timeout: 10_000 })
-      .toEqual({ on: 0, tips: 0, fills: 0 });
+      .toEqual({ on: 0, tips: 0, marks: 0, fills: 0 });
     const dflt = await domProbe();
     expect(dflt.rows, '种子行应有可见样本').toBeGreaterThan(0);
     expect(dflt.rows, '轮询通过后行数应与当前渲染种子行数一致').toBe(await page.locator('.torrent-row').count());
@@ -985,6 +1050,7 @@ for (const skin of SKINS_ALL) {
     const cleared = await domProbe();
     expect(cleared.on, '清空映射后不应有任何标识行').toBe(0);
     expect(cleared.tips).toBe(0);
+    expect(cleared.marks, '清空映射后不应有任何 chip 流光').toBe(0);
     expect(cleared.fills).toBe(0);
     expect(cleared.rows, '种子行应有可见样本').toBeGreaterThan(0);
     // 清空后点击行为照常
@@ -998,7 +1064,7 @@ for (const skin of SKINS_ALL) {
    * §4b. 组页组行(主表先行的另一半): 成员聚合 -> 部分命中弱化 / 全命中满强度 /「(部分成员)」浮层
    *      + hover/选中让位(组行同口径)
    * ======================================================================== */
-  test(`[${skin}] 组页组行: 成员聚合(部分命中弱化/全命中)底色 + 「(部分成员)」浮层 + hover/选中半透明叠加`, async ({ page }) => {
+  test(`[${skin}] 组页组行: 成员聚合(部分命中弱化/全命中)底色 + 共同 chip 流光 + hover/选中半透明叠加`, async ({ page }) => {
     collectRuntimeErrors(page);
     if (skin === 'prism') await presetLocal(page, 'autoqb.ui.theme', 'ocean');
     await stubMarkers(page, MARKERS);
@@ -1026,28 +1092,33 @@ for (const skin of SKINS_ALL) {
     expect(rPart.bg, '部分命中组行底色 != 弱化权重现算 color-mix').toBe(tint2Part);
     expect(rPart.firstBg, '组行吸左首格应与行板同填 --vmk-fill').toBe(tint2Part);
     expect(rPart.img).toBe('none');
-    expect(rPart.tip, '组行浮层应列全命中标识且部分命中标「(部分成员)」').toBe('视觉标识: 特殊(部分成员)、待删');
+    expect(rPart.tip, '视觉标识行 tooltip 应已移除').toBeNull();
+    // D6: kPart 共同标签为空(部分命中由 .vmk-part 表达), 共同分类 Movies 命中 -> 槽 1 流光
+    const groupKeyAttr = (/** @type {string} */ k) => `.group-row[data-table="group"]${attrSel('data-key', k)}`;
+    await expectRowChipMarks(page, groupKeyAttr(kPart), { Movies: '1' });
 
-    // 浮层真弹出(ui_feedback 350ms 迟滞): 悬停部分命中组行 -> .aq-tip 带 (部分成员)
+    // 悬停部分命中组行不再弹视觉标识浮层
     expect(await hoverGroupRow(page, kPart), '指针未能落在部分命中组行内').toBe(true);
-    await expect(page.locator('.aq-tip'), '组行悬浮浮层未带 (部分成员) 标注').toContainText('视觉标识: 特殊(部分成员)、待删', { timeout: 5_000 });
+    await expect(page.locator('.aq-tip'), '视觉标识组行悬停不应弹出标识浮层').toHaveCount(0, { timeout: 1_000 });
     await page.mouse.move(5, 5);
 
-    // ---- 全命中组(kFull: 全员 HHan): vmk-on 不带 vmk-part, 满强度权重
+    // ---- 全命中组(kFull: 全员 HHan): vmk-on 不带 vmk-part, 满强度权重, 共同标签 HHan 流光
     const rFull = await awaitGroupRowStable(page, kFull);
     expect(rFull.cls.split(/\s+/)).toContain('vmk-on');
     expect(rFull.cls.split(/\s+/)).not.toContain('vmk-part');
     expect(rFull.fill).toBe(TINT_EXPR('2'));
     expect(rFull.bg).toBe(tint2Full);
     expect(rFull.firstBg).toBe(tint2Full);
-    expect(rFull.tip).toBe('视觉标识: 特殊');
+    expect(rFull.tip, '视觉标识行 tooltip 应已移除').toBeNull();
+    await expectRowChipMarks(page, groupKeyAttr(kFull), { TV: null });
 
-    // ---- 零命中组(kZero): 零类/零填充/零浮层/原行底
+    // ---- 零命中组(kZero): 零类/零填充/零浮层/零流光/原行底
     const rZero = await awaitGroupRowStable(page, kZero);
     expect(rZero.cls.split(/\s+/)).not.toContain('vmk-on');
     expect(rZero.fill).toBe('');
     expect(rZero.tip).toBeNull();
     expect(rZero.bg).toBe(base);
+    expect((await readRowChips(page, groupKeyAttr(kZero))).some((c) => c.cls.includes('vmk-mark'))).toBe(false);
 
     // ---- D16 叠加态(组行同口径): --vmk-fill 常驻, hover / 选中以半透明层叠加而非替换
     const hoverOverlay = await probeBg(page, 'var(--rl-hover-overlay)');
@@ -1126,7 +1197,7 @@ for (const skin of SKINS_ALL) {
 
 /* ==========================================================================
  * §4c. S6 次级行面(prism 深色主题真实渲染): 辅种明细 .member-row、追剧剧行/集行
- *      (部分命中弱化) 与集明细成员行/未识别成员行的 .vmk-on 底色 + data-aq-tip 浮层
+ *      (部分命中弱化) 与集明细成员行/未识别成员行的 .vmk-on 底色 + 无行浮层
  * ========================================================================== */
 test('[prism] 次级行面 · 辅种明细成员行: .member-row.vmk-on 底色/浮层 + 未命中零属性', async ({ page }) => {
   collectRuntimeErrors(page);
@@ -1150,15 +1221,16 @@ test('[prism] 次级行面 · 辅种明细成员行: .member-row.vmk-on 底色/�
   const tint2 = (await probeBg(page, TINT_EXPR('2'))).bg;
 
   await expectSubRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit), {
-    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: '视觉标识: 特殊',
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: null,
   });
+  await expectRowChipMarks(page, `.detail .member-row${attrSel('data-hash', /** @type {string} */ (hHit))}`, { TV: null });
   await expectSubRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hZero), {
     on: false, part: false, fill: '', tip: null,
   });
 
-  // 悬浮浮层(ui_feedback 既有 [data-aq-tip] 委托): 悬停命中成员行 -> .aq-tip 带文案
+  // 悬停命中成员行不再弹视觉标识浮层
   expect(await hoverAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit)), '指针未能落在命中成员行内').toBe(true);
-  await expect(page.locator('.aq-tip'), '辅种明细成员行悬浮浮层未带标识文案').toContainText('视觉标识: 特殊', { timeout: 5_000 });
+  await expect(page.locator('.aq-tip'), '辅种明细成员行悬停不应弹出标识浮层').toHaveCount(0, { timeout: 1_000 });
 
   // D16 叠加态: 成员行 hover 保留 --vmk-fill, 半透明叠加层在上, 移开后恢复 none
   const hoverOverlay = await probeBg(page, 'var(--rl-hover-overlay)');
@@ -1168,7 +1240,7 @@ test('[prism] 次级行面 · 辅种明细成员行: .member-row.vmk-on 底色/�
   expect(hitHover.img, '成员行 hover 应为半透明叠加层').toContain(hoverOverlay.bg);
   await page.mouse.move(5, 5);
   await expectSubRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit), {
-    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: '视觉标识: 特殊',
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: null,
   });
 
   // D16 选中/半选叠加: 成员行 Ctrl+click 选中后 --vmk-fill 常驻, --rl-sel-overlay 叠层在上; 反选恢复 none
@@ -1183,7 +1255,7 @@ test('[prism] 次级行面 · 辅种明细成员行: .member-row.vmk-on 底色/�
   await expect.poll(async () => (await readAnyRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit)))?.selected, { timeout: 5_000 }).toBe(false);
   await page.mouse.move(5, 5);
   await expectSubRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit), {
-    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: '视觉标识: 特殊',
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: null,
   });
 
   // D16 search-hit 叠加: --accent-soft 渐层叠在 --vmk-fill 之上, 移除类后恢复 none
@@ -1203,7 +1275,7 @@ test('[prism] 次级行面 · 辅种明细成员行: .member-row.vmk-on 底色/�
     if (el) el.classList.remove('search-hit');
   }, /** @type {string} */ (hHit));
   await expectSubRow(page, '.detail .member-row', 'data-hash', /** @type {string} */ (hHit), {
-    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: '视觉标识: 特殊',
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2, img: 'none', tip: null,
   });
 });
 
@@ -1254,13 +1326,12 @@ test('[prism] 次级行面 · 追剧剧行/集行部分命中弱化 + 集明细/
   const tint1 = (await probeBg(page, TINT_EXPR('1'))).bg;
   expect(tint2Part, '弱化权重 tint 应区别于满强度 tint').not.toBe(tint2Full);
 
-  // 1) 剧行: 成员聚合部分命中(特殊 + 待删均部分) -> vmk-on + vmk-part + 弱化底色 + 浮层标 (部分成员)
+  // 1) 剧行: 成员聚合部分命中(特殊 + 待删均部分) -> vmk-on + vmk-part + 弱化底色, 无行浮层
   await expectSubRow(page, '.show-row', 'data-key', /** @type {string} */ (showKey), {
-    on: true, part: true, fill: TINT_EXPR('2', true), bg: tint2Part, img: 'none', firstBg: tint2Part,
-    tip: '视觉标识: 特殊(部分成员)、待删(部分成员)',
+    on: true, part: true, fill: TINT_EXPR('2', true), bg: tint2Part, img: 'none', firstBg: tint2Part, tip: null,
   });
   expect(await hoverAnyRow(page, '.show-row', 'data-key', /** @type {string} */ (showKey)), '指针未能落在剧行内').toBe(true);
-  await expect(page.locator('.aq-tip'), '剧行悬浮浮层未带 (部分成员) 标注').toContainText('视觉标识: 特殊(部分成员)、待删(部分成员)', { timeout: 5_000 });
+  await expect(page.locator('.aq-tip'), '视觉标识剧行悬停不应弹出标识浮层').toHaveCount(0, { timeout: 1_000 });
   await page.mouse.move(5, 5);
 
   // 展开剧行 -> 集行(.ep-row): epPart 部分命中弱化 / epFull 全命中满强度
@@ -1269,35 +1340,34 @@ test('[prism] 次级行面 · 追剧剧行/集行部分命中弱化 + 集明细/
   const partId = showEpRowId(/** @type {string} */ (showKey), epPart.season, epPart.epKeyStr);
   const fullId = showEpRowId(/** @type {string} */ (showKey), epFull.season, epFull.epKeyStr);
   await expectSubRow(page, '.ep-row', 'data-key', partId, {
-    on: true, part: true, fill: TINT_EXPR('2', true), bg: tint2Part, img: 'none', firstBg: tint2Part,
-    tip: '视觉标识: 特殊(部分成员)',
+    on: true, part: true, fill: TINT_EXPR('2', true), bg: tint2Part, img: 'none', firstBg: tint2Part, tip: null,
   });
   await expectSubRow(page, '.ep-row', 'data-key', fullId, {
-    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2Full, img: 'none', firstBg: tint2Full,
-    tip: '视觉标识: 特殊',
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2Full, img: 'none', firstBg: tint2Full, tip: null,
   });
 
-  // 2) 集明细: 展开 epPart -> 命中成员行(vmk-on 满强度) + 未命中成员行(零属性)
+  // 2) 集明细: 展开 epPart -> 命中成员行(vmk-on 满强度 + HHan 槽 2 流光) + 未命中成员行(零属性)
   await page.locator(`.ep-row${attrSel('data-key', partId)}`).locator('.ep-name').click({ force: true });
   await expect(page.locator('.detail .member-row').first()).toBeVisible({ timeout: 10_000 });
   await expectSubRow(page, '.detail .member-row', 'data-hash', epPart.members[0], {
-    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2Full, img: 'none', tip: '视觉标识: 特殊',
+    on: true, part: false, fill: TINT_EXPR('2'), bg: tint2Full, img: 'none', tip: null,
   });
+  await expectRowChipMarks(page, `.detail .member-row${attrSel('data-hash', epPart.members[0])}`, { TV: null });
   await expectSubRow(page, '.detail .member-row', 'data-hash', epPart.members[1], {
     on: false, part: false, fill: '', tip: null,
   });
 
-  // 3) 未识别成员行(.unrecognized-row): 展开后命中分类 Movies -> 待删(槽 1)满强度 + 浮层
+  // 3) 未识别成员行(.unrecognized-row): 展开后命中分类 Movies -> 待删(槽 1)满强度, 无行浮层
   await expect(page.locator('.unrecognized-head')).toHaveCount(1, { timeout: 10_000 });
   if (!(await readInst(page, 'vm.unrecognizedOpen'))) await page.locator('.unrecognized-head').click();
   await expectSubRow(page, '.unrecognized-row', '', '', {
-    on: true, part: false, fill: TINT_EXPR('1'), bg: tint1, img: 'none', tip: '视觉标识: 待删',
+    on: true, part: false, fill: TINT_EXPR('1'), bg: tint1, img: 'none', tip: null,
   });
   // 落点走行左内边距(子节点 .m-site/.m-name 自带 title 浮层, 中心落点会命中内层 title 提示)
   const uBox = await page.locator('.unrecognized-row').first().boundingBox();
   expect(uBox, '未识别成员行取不到行盒').not.toBeNull();
   await page.mouse.move(/** @type {any} */ (uBox).x + 2, Math.min(Math.max(/** @type {any} */ (uBox).y + /** @type {any} */ (uBox).height / 2, 8), 880));
-  await expect(page.locator('.aq-tip'), '未识别成员行悬浮浮层未带标识文案').toContainText('视觉标识: 待删', { timeout: 5_000 });
+  await expect(page.locator('.aq-tip'), '视觉标识未识别成员行悬停不应弹出标识浮层').toHaveCount(0, { timeout: 1_000 });
   await page.mouse.move(5, 5);
 });
 
@@ -1385,6 +1455,24 @@ test.describe('prism 五主题逐主题取色通道', () => {
       expect(r.firstBg, `[${theme}] 首格应与行板同主题 tint`).toBe(tint2);
       expect(r.fill, `[${theme}] --vmk-fill 表达式应走槽位令牌(不写死色值)`).toBe(TINT_EXPR('2'));
       rowBgs.push(r.bg);
+
+      // chip 流光色源逐主题现读: hr-e2e 命中槽 3, ::after 扫光在跑
+      const chip = await page.evaluate((h) => {
+        const el = document.querySelector(`.torrent-row[data-hash="${h}"] .tag-chip.vmk-mark`);
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        const d = document.createElement('div');
+        d.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;pointer-events:none';
+        d.style.background = cs.getPropertyValue('--vmk-chip-c');
+        document.body.appendChild(d);
+        const chipColor = getComputedStyle(d).backgroundColor;
+        d.remove();
+        return { chipC: cs.getPropertyValue('--vmk-chip-c').trim(), chipColor, anim: getComputedStyle(el, '::after').animationName };
+      }, hs[1]);
+      // --vmk-chip-c 保留令牌原文本, 与页面现读 --vmk-slot-3 逐字比对; chipColor 走现算 rgb 比对
+      expect(chip?.chipC, `[${theme}] chip 流光色源应解出 --vmk-slot-3 真值`).toBe((await readTokenText(page))['--vmk-slot-3']);
+      expect(chip?.chipColor, `[${theme}] chip 流光色应解出该主题 --vmk-slot-3 真值`).toBe((await probeBg(page, 'var(--vmk-slot-3)')).bg);
+      expect(chip?.anim, `[${theme}] chip 流光 ::after 应是 vmk-chip-sweep`).toBe('vmk-chip-sweep');
     }
 
     // 逐主题取色通道的硬证据: 五主题槽位签名两两不同 + 行底色五主题两两不同
@@ -1467,5 +1555,139 @@ for (const skin of SKINS) {
     const sel = page.locator('.hb-blk.vmk select.hb-select').first();
     await expect(sel, '冷启动后设置页呈现档 select 应读回 band').toHaveValue('band', { timeout: 15_000 });
     expect(await page.evaluate(() => document.documentElement.getAttribute('data-vmk-render'))).toBe('band');
+  });
+}
+
+/* ==========================================================================
+ * §8. chip 流光契约(27-01-02 计划): 槽位色源现读 / 伪元素分工 / D7 组合态让位 /
+ *     prefers-reduced-motion 降级态(四皮肤 + flux HR 左竖线共存)
+ * ========================================================================== */
+for (const skin of SKINS_ALL) {
+  test(`[${skin}] chip 流光: 槽位色源现读 + ::before 留空 + D7 组合态让位 + reduced-motion 降级`, async ({ page }) => {
+    collectRuntimeErrors(page);
+    if (skin === 'prism') await presetLocal(page, 'autoqb.ui.theme', 'ocean');
+    await stubMarkers(page, MARKERS);
+    await openTorrents(page, skin);
+    const hs = await injectRoles(page);
+    const hMulti = hs[1];
+    const rowSel = `.torrent-row[data-hash="${hMulti}"]`;
+    await expect.poll(async () => (await pollRow(page, hMulti))?.cls.includes('vmk-on'), { timeout: 15_000 }).toBe(true);
+    await expectRowChipMarks(page, rowSel, { 'hr-e2e': '3', Movies: '1' });
+
+    // ---- 槽位色源现读: 命中 chip 的 --vmk-chip-c 分别解出该主题 --vmk-slot-N 真值(零写死色值)
+    const chipColors = await page.evaluate((sel) => {
+      /** @type {Record<string, string>} */
+      const out = {};
+      for (const el of document.querySelectorAll(`${sel} .tag-chip.vmk-mark, ${sel} .cat-chip.vmk-mark`)) {
+        const d = document.createElement('div');
+        d.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;pointer-events:none';
+        d.style.background = getComputedStyle(el).getPropertyValue('--vmk-chip-c');
+        document.body.appendChild(d);
+        out[(el.textContent || '').trim()] = getComputedStyle(d).backgroundColor;
+        d.remove();
+      }
+      return out;
+    }, rowSel);
+    for (const [text, slot] of Object.entries({ 'hr-e2e': '3', Movies: '1' })) {
+      expect(chipColors[text], `[${skin}] ${text} 流光色源应解出 --vmk-slot-${slot} 真值`).toBe(
+        (await probeBg(page, `var(--vmk-slot-${slot})`)).bg
+      );
+    }
+    const pseudo = await page.evaluate((sel) => {
+      const el = document.querySelector(`${sel} .tag-chip.vmk-mark`);
+      const before = getComputedStyle(el, '::before');
+      const after = getComputedStyle(el, '::after');
+      return { beforeContent: before.content, beforeAnim: before.animationName, afterAnim: after.animationName, afterDur: after.animationDuration };
+    }, rowSel);
+    // flux 的 HR 左竖线占用 ::before(content: ""), 其余皮肤 ::before 为 none; 扫光一律不占 ::before
+    expect(['none', '""'], `[${skin}] ::before 须留空给 flux HR 左竖线`).toContain(pseudo.beforeContent);
+    expect(pseudo.beforeAnim, `[${skin}] ::before 不得承载扫光动画`).toBe('none');
+    expect(pseudo.afterAnim, `[${skin}] 扫光走 ::after`).toBe('vmk-chip-sweep');
+    expect(pseudo.afterDur, `[${skin}] 扫光周期应 3.6s`).toBe('3.6s');
+
+    // ---- D7 组合态让位(同步快照, 免 Vue 重绘复原): .f-on 底线 / .hr-pending 左竖线 / .hr-excl 无流光
+    const combos = await page.evaluate((sel) => {
+      const el = document.querySelector(`${sel} .tag-chip.vmk-mark`);
+      /** @type {Record<string, any>} */
+      const out = {};
+      // components.css .tag-chip 对 box-shadow 有 transition, 同步快照须关过渡取最终态而非插值首帧;
+      // 该 chip 原本自带 hr-done, 先清 HR 态再逐个叠加, 免 hr-done 与 hr-pending 同现时级联互相覆盖
+      const prevTransition = el.style.transition;
+      const origClasses = el.className;
+      el.style.transition = 'none';
+      el.classList.remove('hr-pending', 'hr-done', 'hr-excl');
+      const snap = () => {
+        const cs = getComputedStyle(el);
+        const as = getComputedStyle(el, '::after');
+        const bs = getComputedStyle(el, '::before');
+        return {
+          shadow: cs.boxShadow, bgImage: cs.backgroundImage, bgSize: cs.backgroundSize, bgPos: cs.backgroundPosition,
+          afterAnim: as.animationName, afterDisplay: as.display, beforeShadow: bs.boxShadow,
+        };
+      };
+      out.base = snap();
+      el.classList.add('f-on'); out.fon = snap(); el.classList.remove('f-on');
+      el.classList.add('hr-pending'); out.pending = snap(); el.classList.remove('hr-pending');
+      el.classList.add('hr-done'); out.done = snap(); el.classList.remove('hr-done');
+      el.classList.add('f-on', 'hr-pending'); out.fonPending = snap(); el.classList.remove('f-on', 'hr-pending');
+      el.classList.add('f-on', 'hr-done'); out.fonDone = snap(); el.classList.remove('f-on', 'hr-done');
+      el.classList.add('hr-excl'); out.excl = snap(); el.classList.remove('hr-excl');
+      el.className = origClasses;
+      el.style.transition = prevTransition;
+      return out;
+    }, rowSel);
+    expect(combos.fon.shadow, `[${skin}] .f-on 底线改本体 box-shadow 承担`).toMatch(/-2px/);
+    expect(combos.fon.shadow).toContain('inset');
+    expect(combos.fon.afterAnim, `[${skin}] .f-on 下 ::after 仍为扫光`).toBe('vmk-chip-sweep');
+    // prism/atlas 的 HR 态是 1px 全描边, console/flux 才是 2px 左竖线(本体/flux ::before)
+    const pendingShadow = combos.pending.shadow + combos.pending.beforeShadow;
+    const hrShadowRe = (skin === 'prism' || skin === 'atlas') ? /0px 0px 0px 1px/ : /2px 0px 0px/;
+    expect(pendingShadow, `[${skin}] .hr-pending 自身 HR 描边/左竖线须保留`).toMatch(hrShadowRe);
+    expect(pendingShadow, `[${skin}] .hr-pending 须改变 chip 自身 HR 描边/左竖线`).not.toBe(combos.base.shadow + combos.base.beforeShadow);
+    expect(combos.pending.afterAnim, `[${skin}] .hr-pending 仅叠加扫光`).toBe('vmk-chip-sweep');
+    expect(combos.excl.afterDisplay, `[${skin}] .hr-excl 排除态无流光`).toBe('none');
+    // HR + f-on 组合态: 底线走本体 background-image 2px, 不覆盖各皮肤 HR box-shadow / flux ::before 左竖线
+    for (const [key, hrKey] of [['fonPending', 'pending'], ['fonDone', 'done']]) {
+      const c = combos[key];
+      expect(c.bgImage, `[${skin}] ${key} 底线应走本体 background-image 直线`).toContain('linear-gradient');
+      expect(c.bgSize, `[${skin}] ${key} 底线厚度应 2px`).toContain('2px');
+      expect(c.bgPos, `[${skin}] ${key} 底线应贴底(计算值归一为 50% 100%)`).toContain('100%');
+      expect(c.shadow + c.beforeShadow, `[${skin}] ${key} 不得抹掉 ${hrKey} 的 HR 线形`).toBe(
+        combos[hrKey].shadow + combos[hrKey].beforeShadow
+      );
+      expect(c.afterAnim, `[${skin}] ${key} 下 ::after 仍为扫光`).toBe('vmk-chip-sweep');
+    }
+
+    // ---- prefers-reduced-motion 降级: 关停扫光, 保留静态淡高亮(槽位色源与淡底)
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const reduced = await page.evaluate((sel) => {
+      // Movies 分类 chip 为槽 1 且无 HR 态, 专门验证非 HR 态静态槽位淡底(不受 HR 语义底色干扰)
+      const el = document.querySelector(`${sel} .cat-chip.vmk-mark`);
+      const prevTransition = el.style.transition;
+      el.style.transition = 'none'; // 关过渡, 取最终态而非插值首帧
+      const cs = getComputedStyle(el);
+      const reduced = {
+        afterDisplay: getComputedStyle(el, '::after').display,
+        chipC: cs.getPropertyValue('--vmk-chip-c').trim(),
+        bg: cs.backgroundColor,
+        desc: `${(el.textContent || '').trim()} [${Array.from(el.classList).join(' ')}] bg=${cs.backgroundColor} shadow=${cs.boxShadow}`,
+      };
+      el.style.transition = prevTransition;
+      return reduced;
+    }, rowSel);
+    expect(reduced.afterDisplay, `[${skin}] reduce 下扫光应关停`).toBe('none');
+    expect(reduced.chipC, `[${skin}] 降级后仍保留槽位色源`).toBe((await readTokenText(page))['--vmk-slot-1']);
+    expect(reduced.bg, `[${skin}] 降级后仍保留静态淡高亮底色: ${reduced.desc}`).not.toBe('rgba(0, 0, 0, 0)');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // ---- 命中 chip 真实点击: ::after pointer-events:none + position/overflow 不破坏筛选与行点击
+    await page.locator(`${rowSel} .cat-chip.vmk-mark`).click();
+    await expect.poll(async () => page.locator('.cat-chip.vmk-mark.f-on').count(), { timeout: 5_000 }).toBeGreaterThan(0);
+    await page.locator('.cat-chip.vmk-mark.f-on').first().click();
+    await expect.poll(async () => page.locator('.cat-chip.vmk-mark.f-on').count(), { timeout: 5_000 }).toBe(0);
+    await ctrlClickRow(page, hMulti);
+    await expect.poll(async () => (await pollRow(page, hMulti))?.selected, { timeout: 5_000 }).toBe(true);
+    await ctrlClickRow(page, hMulti);
+    await expect.poll(async () => (await pollRow(page, hMulti))?.selected, { timeout: 5_000 }).toBe(false);
   });
 }

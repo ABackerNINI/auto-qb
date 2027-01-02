@@ -4,7 +4,7 @@
  *   1. 判定纯函数(单点, 零 DOM/零 Vue 依赖, 顶部 VMR_ENGINE):
  *        行:   行 tags ∩ 映射 tag 值 ∪ 分类命中 -> 有序标识集(映射列表序 = 优先级序, 列表序最高者 = 主标识)
  *        组行: 成员标识集聚合(逐条映射统计命中成员数: 全员命中 = 满强度 / 部分命中 = 弱化呈现)
- *      悬浮浮层(列全命中标识)与行底色都只消费这里的判定结果, 模板/CSS 不另算命中。
+ *      行底色与标签/分类 chip 的流光高亮都只消费这里的判定结果, 模板/CSS 不另算命中。
  *   2. 行底色表达式单点(VMR_ENGINE.fill): color-mix(in srgb, var(--vmk-slot-N) 权重, var(--bg)) ——
  *      色源 = 皮肤主题令牌(--vmk-slot-1..6 / 权重 --vmk-tint-w / --vmk-tint-w-part, 逐主题适配),
  *      本文件零色值; 层序/状态让位/斑马让位全在 shared/visual_markers.css。
@@ -191,13 +191,18 @@ const VMR_ENGINE = {
     return hits[0].partial ? "vmk-on vmk-part" : "vmk-on";
   },
 
-  /* 悬浮浮层文案(列全命中标识, 映射列表序): 单行 = 名称; 组行部分命中的标识标「(部分成员)」。 */
-  tipText(hits, isGroup) {
-    if (!hits || !hits.length) return "";
-    const names = hits.map(function (h) {
-      return isGroup && h.partial ? h.name + "(部分成员)" : h.name;
-    });
-    return "视觉标识: " + names.join("、");
+  /* 单枚 chip 的标识槽位(source + value 精确匹配编译映射, 列表序最高者优先); 未命中 null。
+   * 只做 chip 自身值判定, 不依赖所在行 —— 聚合行只给实际出现且命中的 chip 流光, 不补造标签。 */
+  chipSlot(compiled, source, value) {
+    const items = compiled && Array.isArray(compiled.items) ? compiled.items : [];
+    const s = String(source == null ? "" : source).trim();
+    // value 与 hit() 同口径: 原值精确比较, 不 trim(否则 chip 流光与行命中判定会分叉)
+    const v = value == null ? "" : String(value);
+    if (!v || (s !== "tag" && s !== "category")) return null;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].source === s && items[i].value === v) return items[i].slot;
+    }
+    return null;
   },
 };
 
@@ -264,7 +269,7 @@ function vmrGroupKey(ms, sig) {
   return parts.join("\u0001");
 }
 
-/* ------------------------------------------------------------------ Vue mixin(渲染接线: 主表行绑定三件套) */
+/* ------------------------------------------------------------------ Vue mixin(渲染接线: 行绑定两件套 + chip 流光) */
 window.AQB_VMK_RENDER = {
   methods: {
     /* 读侧缓存重载: GET /api/config + /api/config/schema -> 编译 -> this.vmkMap 整份替换。
@@ -310,7 +315,7 @@ window.AQB_VMK_RENDER = {
       memo.set(x, { key: key, hits: hits });
       return hits;
     },
-    /* 模板绑定三件套: 类名 / 底色自定义属性(--vmk-fill, 无命中 = null 不落 style) / 悬浮浮层文案(无命中 = null) */
+    /* 行模板绑定两件套: 类名 / 底色自定义属性(--vmk-fill, 无命中 = null 不落 style) */
     vmkCls(x) {
       return VMR_ENGINE.classOf(this.vmkHits(x));
     },
@@ -324,10 +329,11 @@ window.AQB_VMK_RENDER = {
     vmkFillExpr(slot) {
       return VMR_ENGINE.mixExpr(slot, false);
     },
-    vmkTip(x) {
-      const hits = this.vmkHits(x);
-      if (!hits.length) return null;
-      return VMR_ENGINE.tipText(hits, VMR_ENGINE.membersOf(x) !== null);
+    /* chip 模板绑定: 命中映射的标签/分类 chip 加流光类(vmk-mark vmk-slot-N), 未命中 = 空串。
+     * 排除态(.hr-excl)由模板结合 hrExclClass 判让位, 不在此读行对象。 */
+    vmkChipCls(source, value) {
+      const slot = VMR_ENGINE.chipSlot(this.vmkCompiled(), source, value);
+      return slot ? "vmk-mark vmk-slot-" + slot : "";
     },
     /* 多标识呈现偏好(single|band): 读方给模板/样式用, 写方落 localStorage + html 属性 */
     vmkRenderMode() {

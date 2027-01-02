@@ -9,7 +9,6 @@
               <!-- data-key: 键盘光标定位锚点(计划 26-09-28-0354 W2; 剧/集单元与 _kbRows 链同 id) -->
               <div class="group-row show-row" data-table="show" :data-key="s.key" :class="[vmkCls(s), { expanded: isShowExpanded(s.key), 'search-hit': s.hit, selected: showSelState(s).selected, partial: showSelState(s).partial, 'is-pending': isShowPending(s), 'kb-cursor': isKbCursor('show', s.key) }]"
                    :style="[gridStyle('show'), vmkStyle(s)]"
-                   :data-aq-tip="vmkTip(s)"
                    @click="onShowClick(s, $event)"
                    @contextmenu.prevent="openShowMenu($event, s)">
                 <aq-show-cells :cols="visibleShowCols" :s="s"></aq-show-cells>
@@ -28,7 +27,6 @@
                   <template v-for="e in sn.episodes" :key="s.key + '~' + sn.season + '~' + e.epKeyStr">
                     <div class="group-row ep-row" data-table="show" :data-key="showEpRowId(s.key, sn.season, e.epKeyStr)" :class="['s-' + epState(e), vmkCls(e), { expanded: expandedShowEp === showEpRowId(s.key, sn.season, e.epKeyStr), selected: epSelState(e).selected, partial: epSelState(e).partial, 'is-pending': isEpPending(e), 'kb-cursor': isKbCursor('ep', showEpRowId(s.key, sn.season, e.epKeyStr)) }]"
                          :style="[gridStyle('show'), vmkStyle(e)]"
-                         :data-aq-tip="vmkTip(e)"
                          @click="onShowEpClick(s, sn, e, $event)"
                          @contextmenu.prevent="openShowEpMenu($event, s, e)">
                       <aq-ep-cells :cols="visibleShowCols" :e="e"></aq-ep-cells>
@@ -42,7 +40,6 @@
                       <div v-for="m in winMembers(e.members)" :key="m.hash" class="member-row" data-table="detail" :data-hash="m.hash"
                            :class="[m.kind, vmkCls(m), { 'search-hit': m.hit, selected: isMemberSelected(m), 'is-pending': isPending(m.hash), 'kb-cursor': isKbCursor('torrent', m.hash) }]"
                            :style="[gridStyle('detail'), vmkStyle(m)]"
-                           :data-aq-tip="vmkTip(m)"
                            @click="onMemberClick(m, $event)"
                            @dblclick="openTorrentDrawer(m.hash)"
                            @contextmenu.prevent="openMemberMenu($event, m)">
@@ -65,7 +62,6 @@
                 <div v-for="m in unrecognizedTorrents" :key="m.hash" class="member-row unrecognized-row"
                      :class="[m.kind, vmkCls(m)]"
                      :style="vmkStyle(m)"
-                     :data-aq-tip="vmkTip(m)"
                      @contextmenu.prevent="openMemberMenu($event, m)">
                   <!-- 站点问题(计划 26-10-19-2206 D9): 与辅种明细同口径 —— 只染文字色 + 同款 tooltip -->
                   <span class="m-site" :class="siteAlertClass(m)"

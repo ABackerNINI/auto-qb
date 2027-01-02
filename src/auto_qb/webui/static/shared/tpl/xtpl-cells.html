@@ -80,7 +80,7 @@
              吃聚合口径 g.commonTags.list + 首个成员算 tagClass; torrent 行(本文件)与 member 行
              (xtpl.html)吃 $root.mTags(m), 那两处彼此逐字同 -->
         <span v-for="t in g.commonTags.list" :key="t" class="tag-chip"
-              :class="[$root.tagClass(t, g.members[0]), { 'f-on': $root.isFilterOn('tagFilter', t) }]"
+              :class="[$root.tagClass(t, g.members[0]), $root.vmkChipCls('tag', t), { 'f-on': $root.isFilterOn('tagFilter', t) }]"
               @click.stop="$root.filterFromChip('tag', t)">{{ t }}</span>
         <span v-if="!g.commonTags.list.length" class="zero"></span>
         <span v-if="g.commonTags.diff" class="diff-mark" title="组内标签不一致(此处仅显示共同标签)">±</span>
@@ -90,7 +90,7 @@
              有 commonCategory.diff 三态(多分类); torrent 行(本文件)与 member 行(xtpl.html)
              只有有/无两态, 那两处彼此逐字同 -->
         <span v-if="g.commonCategory.value" class="cat-chip"
-              :class="[$root.catClass(g.commonCategory.value, g.members[0]), { 'f-on': $root.isFilterOn('categoryFilter', g.commonCategory.value) }]"
+              :class="[$root.catClass(g.commonCategory.value, g.members[0]), $root.vmkChipCls('category', g.commonCategory.value), { 'f-on': $root.isFilterOn('categoryFilter', g.commonCategory.value) }]"
               @click.stop="$root.filterFromChip('category', g.commonCategory.value)">{{ g.commonCategory.value }}</span>
         <span v-else-if="g.commonCategory.diff" class="diff-mark" title="组内分类不一致">多分类</span>
         <span v-else class="zero"></span>
@@ -187,14 +187,14 @@
       <div v-else-if="col.key === 'size'" class="g-stat" :class="{ zero: !m.size }"><template v-if="m.size"><span class="cs-v">{{ $root.fmtSizeParts(m.size).v }}</span><span class="cs-u" :class="$root.fmtSizeParts(m.size).c">{{ $root.fmtSizeParts(m.size).u }}</span></template></div>
       <div v-else-if="col.key === 'category'" class="g-cat">
         <span v-if="m.category" class="cat-chip"
-              :class="[$root.catClass(m.category, m), $root.hrExclClass('category', m), { 'f-on': $root.isFilterOn('categoryFilter', m.category) }]"
+              :class="[$root.catClass(m.category, m), $root.hrExclClass('category', m), $root.hrExclClass('category', m) ? '' : $root.vmkChipCls('category', m.category), { 'f-on': $root.isFilterOn('categoryFilter', m.category) }]"
               :title="$root.hrExclTip('category', m)"
               @click.stop="$root.filterFromChip('category', m.category)">{{ m.category }}</span>
         <span v-else class="zero"></span>
       </div>
       <div v-else-if="col.key === 'tags'" class="g-tags">
         <span v-for="t in $root.mTags(m)" :key="t" class="tag-chip"
-              :class="[$root.tagClass(t, m), $root.hrExclClass('tag', m), { 'f-on': $root.isFilterOn('tagFilter', t) }]"
+              :class="[$root.tagClass(t, m), $root.hrExclClass('tag', m), $root.hrExclClass('tag', m) ? '' : $root.vmkChipCls('tag', t), { 'f-on': $root.isFilterOn('tagFilter', t) }]"
               :title="$root.hrExclTip('tag', m)"
               @click.stop="$root.filterFromChip('tag', t)">{{ t }}</span>
         <span v-if="!$root.mTags(m).length" class="zero"></span>
