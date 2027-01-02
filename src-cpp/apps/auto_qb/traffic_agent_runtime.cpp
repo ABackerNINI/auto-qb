@@ -528,6 +528,11 @@ std::optional<contracts::WebJson> TrafficSourceAgent::fetch_last_spike() {
     return spike;
 }
 
+std::pair<bool, std::optional<contracts::WebJson>> TrafficSourceAgent::fetch_last_spike_reachable() {
+    if (!fetch_) return {false, std::nullopt};
+    return fetch_();
+}
+
 bool agent_tick_due(bool once, std::chrono::steady_clock::time_point now,
                     std::chrono::steady_clock::time_point& last, double interval_s) {
     if (once) return false;

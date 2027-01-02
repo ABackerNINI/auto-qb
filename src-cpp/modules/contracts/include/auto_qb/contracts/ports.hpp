@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "auto_qb/contracts/types.hpp"
+#include "auto_qb/contracts/web_ports.hpp"
 
 namespace auto_qb::contracts {
 
@@ -348,9 +349,18 @@ struct TrafficSnapshotView {
     std::size_t sample_count = 0;
     std::size_t persisted_sample_count = 0;
     std::string diagnostic;
+    // 来源段不可用原因(stale): code 对齐 reader fail.code / source_missing; text 对齐 fail.text。
+    // ok/off 分支留空; 投影 source.reasons 据此取码与文案。
+    std::string reason_code;
+    std::string reason_text;
     std::vector<TrafficHistoryRowView> history;
     std::vector<TrafficLimitSegmentView> limits;
     SpeedCurveLimitView speed_curve;
+    // caliber 束(完整含 series; 轮询投影摘 series)。nullopt = 尚未发布(投影省略);
+    // 显式 null = stale/off 清空。ok 分支由来源刷新生产者产出。
+    std::optional<WebJson> caliber;
+    // gtm_anomaly 段: 发布过才在; 对象或 null(可达但无异常)。不参与 derive_state。
+    std::optional<WebJson> anomaly;
 };
 
 class TrafficSnapshotPort {
@@ -365,6 +375,9 @@ public:
         (void)limits;
         (void)state;
     }
+    // Segment-scoped anomaly publisher: writes only the gtm_anomaly section.
+    // nullopt = 未发布(保留旧段/省略); 显式 null = 清空段(可达无异常 / off)。
+    virtual void publish_anomaly(std::optional<WebJson> anomaly) { (void)anomaly; }
     // Current global speed-curve conclusion. Speed policy owns this nested
     // segment; traffic_monitor must not derive or overwrite its targets.
     virtual void publish_speed_curve(const SpeedCurveLimitView& view) {

@@ -942,6 +942,46 @@ void test_auto_flush_and_invalid_time() {
     CHECK(guarded.sample(2004.0, s2).status == SampleStatus::Accepted);
 }
 
+void test_anomaly_segment_isolation() {
+    auto cfg = make_config(true);
+    TrafficMonitorModule module(cfg, fresh_dir("anomaly-isolation").string());
+
+    auto_qb::contracts::TrafficSnapshotView source;
+    source.source_state = "ok";
+    source.state = "ok";
+    source.day_up = 111;
+    source.day_down = 222;
+    auto_qb::contracts::TrafficHistoryRowView h;
+    h.date = "2026-01-01";
+    h.up = 111;
+    h.down = 222;
+    source.history.push_back(h);
+
+    // 先发布旧异常段, 再整份替换来源段: anomaly 不得被擦除(C1 段隔离)。
+    module.publish_anomaly(auto_qb::contracts::WebJson{{"up_bytes", 42}});
+    module.publish_source(source);
+    const auto after_source = module.snapshot();
+    CHECK(after_source.has_value());
+    CHECK(after_source->anomaly.has_value());
+    CHECK_EQ(after_source->anomaly->value("up_bytes", 0), 42);
+    // source/history 段由来源发布持有, 不被异常段发布反擦。
+    CHECK_EQ(after_source->history.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(after_source->day_up, static_cast<std::int64_t>(111));
+
+    // publish_anomaly 不动 source/history/limit。
+    module.publish_anomaly(auto_qb::contracts::WebJson{{"up_bytes", 55}});
+    const auto after_anomaly = module.snapshot();
+    CHECK_EQ(after_anomaly->history.size(), static_cast<std::size_t>(1));
+    CHECK_EQ(after_anomaly->day_up, static_cast<std::int64_t>(111));
+    CHECK_EQ(after_anomaly->anomaly->value("up_bytes", 0), 55);
+
+    // 显式发布 null 清空异常段。
+    module.publish_anomaly(std::optional<auto_qb::contracts::WebJson>(
+        auto_qb::contracts::WebJson(nullptr)));
+    const auto after_clear = module.snapshot();
+    CHECK(after_clear->anomaly.has_value() && after_clear->anomaly->is_null());
+}
+
 }  // namespace
 
 int main() {
@@ -952,5 +992,6 @@ int main() {
     test_snapshot_views_and_config();
     test_all_window_and_irregular_buckets();
     test_auto_flush_and_invalid_time();
+    test_anomaly_segment_isolation();
     return auto_qb::test::finish("traffic_monitor");
 }

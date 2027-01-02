@@ -88,4 +88,9 @@ std::optional<contracts::WebJson> RealTrafficAgentPort::fetch_last_spike() {
     return agent_->fetch_last_spike();
 }
 
+std::pair<bool, std::optional<contracts::WebJson>>
+RealTrafficAgentPort::fetch_last_spike_reachable() {
+    return agent_->fetch_last_spike_reachable();
+}
+
 }  // namespace auto_qb::app

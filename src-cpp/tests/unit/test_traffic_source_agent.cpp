@@ -274,6 +274,40 @@ void test_fetch_last_spike_matrix() {
     CHECK(!spike3.has_value());
 }
 
+// 端口 fetch_last_spike_reachable 三例钉住首参透传: 不可达 {false,nullopt} / 可达无键 {true,nullopt} /
+// 可达有键 {true,spike}。
+void test_port_fetch_last_spike_reachable_matrix() {
+    const auto cfg = make_cfg("global_traffic_monitor");
+    auto load = [cfg] { return cfg; };
+    auto mk = [&](app::AgentFetch f) {
+        return app::RealTrafficAgentPort(
+            load, [] { return 0.0; }, [](const auto&) { return std::optional<app::BridgeEndpoint>{}; },
+            [](const auto&, bool) { return std::optional<app::LaunchTarget>{}; },
+            [](const auto&) {}, std::move(f));
+    };
+
+    {
+        auto r = mk([] { return std::pair<bool, std::optional<Json>>{false, std::nullopt}; })
+                     .fetch_last_spike_reachable();
+        CHECK(!r.first);
+        CHECK(!r.second.has_value());
+    }
+    {
+        auto r = mk([] { return std::pair<bool, std::optional<Json>>{true, std::nullopt}; })
+                     .fetch_last_spike_reachable();
+        CHECK(r.first);
+        CHECK(!r.second.has_value());
+    }
+    {
+        Json spike{{"up_bytes", 3}};
+        auto r = mk([spike] { return std::pair<bool, std::optional<Json>>{true, spike}; })
+                     .fetch_last_spike_reachable();
+        CHECK(r.first);
+        CHECK(r.second.has_value());
+        CHECK_EQ(r.second->value("up_bytes", 0), static_cast<std::int64_t>(3));
+    }
+}
+
 void test_resolve_launch_target_filesystem() {
     auto_qb::contracts::TrafficSourceConfigView view;
     // 显式 tool_exe 存在 -> 直接执行目标。
@@ -859,6 +893,7 @@ int main() {
     test_status_five_states();
     test_request_relaunch_clears_backoff();
     test_fetch_last_spike_matrix();
+    test_port_fetch_last_spike_reachable_matrix();
     test_resolve_launch_target_filesystem();
     test_default_tool_dir_ancestor();
     test_resolve_launch_default_dir();

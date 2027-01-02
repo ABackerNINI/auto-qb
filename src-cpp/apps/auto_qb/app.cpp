@@ -61,6 +61,8 @@
 #include "claim_launcher_port.hpp"
 #include "traffic_agent_port.hpp"
 #include "rule_ports.hpp"
+#include "traffic_history_curves.hpp"
+#include "traffic_source_refresh.hpp"
 #include "traffic_subscription_pump.hpp"
 #include "web_routes.hpp"
 #include "web_tool_bridge.hpp"
@@ -212,6 +214,8 @@ contracts::WebJson traffic_history_json(
     body["state"] = snapshot ? snapshot->state : "off";
     body["date"] = snapshot ? snapshot->date : "";
     body["history"] = contracts::WebJson::array();
+    body["caliber"] = "wan";
+    body["series"] = contracts::WebJson::array();
     if (snapshot) {
         for (const auto& row : snapshot->history) {
             body["history"].push_back({
@@ -220,6 +224,15 @@ contracts::WebJson traffic_history_json(
                 {"down", row.down}});
         }
         body["data_source"] = "traffic_monitor_snapshot";
+        if (snapshot->caliber.has_value() && snapshot->caliber->is_object()) {
+            const auto& bundle = *snapshot->caliber;
+            if (bundle.contains("caliber") && bundle["caliber"].is_string()) {
+                body["caliber"] = bundle["caliber"].get<std::string>();
+            }
+            if (bundle.contains("series") && bundle["series"].is_array()) {
+                body["series"] = bundle["series"];
+            }
+        }
     } else {
         body["data_source"] = "traffic_history_unavailable";
     }
@@ -2922,17 +2935,29 @@ contracts::WebJson project_traffic_view(
         view["source"] = std::move(source);
         view["periods"] = std::move(periods);
         view["limit"] = std::move(limit);
-        // gtm_anomaly is omitted here and on the normal snapshot branch:
-        // Python publishes it only via publish_anomaly, so an absent key
-        // means "no anomaly" (no GTM producer on the C++ side).
+        // stale: caliber 清空; gtm_anomaly 保留快照已发布的旧段(显式 null 或对象), 未发布则省略。
         view["caliber"] = nullptr;
+        if (snapshot.has_value() && snapshot->anomaly.has_value()) {
+            view["gtm_anomaly"] = *snapshot->anomaly;
+        }
         return view;
     }
 
     const auto& snap = *snapshot;
     contracts::WebJson source;
     source["state"] = snap.source_state;
-    source["reasons"] = contracts::WebJson::array();
+    // 段已发布但来源不可用/关闭时, reasons 按快照带来的原因码/文案(对齐 Python publish_source(stale)
+    // 直接落 reader fail.code/text); 缺省回落 source_missing / source_off 种子文案。
+    if (snap.source_state == "stale") {
+        const std::string code = snap.reason_code.empty() ? "source_missing" : snap.reason_code;
+        const std::string text = snap.reason_text.empty() ? kTrafficMissingReason : snap.reason_text;
+        source["reasons"] = contracts::WebJson::array({traffic_reason(code, text)});
+    } else if (snap.source_state == "off") {
+        source["reasons"] = contracts::WebJson::array(
+            {traffic_reason("source_off", kTrafficClosedReason)});
+    } else {
+        source["reasons"] = contracts::WebJson::array();
+    }
     contracts::WebJson periods = contracts::WebJson::array({
         traffic_period("day", "今日", snap.day_up, snap.day_down),
         traffic_period("month", "本月", snap.month_up, snap.month_down)});
@@ -2967,9 +2992,16 @@ contracts::WebJson project_traffic_view(
     view["source"] = std::move(source);
     view["periods"] = std::move(periods);
     view["limit"] = std::move(limit);
-    // gtm_anomaly omitted on the normal snapshot branch (same rationale as the
-    // stale branch above); no C++ GTM anomaly producer exists yet.
-    view["caliber"] = nullptr;
+    // caliber: ok 段持有完整束(含 series); 轮询投影摘 series(对齐 public_traffic_view)。
+    if (snap.caliber.has_value()) {
+        view["caliber"] = project_poll_caliber(*snap.caliber);
+    } else {
+        view["caliber"] = nullptr;
+    }
+    // gtm_anomaly: 已发布才在(对象或 null); 未发布省略, 不伪造。
+    if (snap.anomaly.has_value()) {
+        view["gtm_anomaly"] = *snap.anomaly;
+    }
     return view;
 }
 
@@ -3241,6 +3273,20 @@ int run_app(int argc, char** argv) {
             [&traffic_agent]() { return traffic_agent.consume_relaunch(); },
             TrafficSubscriptionPump::default_call(),
             [](const std::string& p) { return read_token_file(p); });
+        // GTM 源刷新生产者: 按 traffic_source.refresh_interval 节流读盘, 发布
+        // source/periods/history/caliber 段; 告警段经 agent 可达性感知取 last_spike。
+        TrafficSourceRefresh traffic_source_refresh(
+            [&loaded]() { return *loaded.config; },
+            [](const std::string& provider) -> std::string {
+                const auto ep = discover_tool_endpoint(provider, "");
+                return ep ? ep->data_dir : std::string();
+            },
+            &traffic, &traffic_agent,
+            []() {
+                return std::chrono::duration<double>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                    .count();
+            });
         relocate.set_group_members_provider(
             [&store](const std::string& hash) {
                 return snapshot_group_members(*store.snapshot(), hash);
@@ -3590,7 +3636,7 @@ int run_app(int argc, char** argv) {
         // gtm agent 保活节拍: 未就绪 ~3s 一轮(对齐 tool_client._NOT_READY_POLL_S),
         // 自带节流不每 tick 打 HTTP; --once 无事件循环不投递异步拉起。
         runtime.hooks().task_line = [&speed_policy, &rule_engine, &ops, &maintenance_pump, &relocate,
-                                     &traffic_pump, loaded, once, dry_run]() {
+                                     &traffic_pump, &traffic_source_refresh, loaded, once, dry_run]() {
             speed_policy.run(0.0, dry_run);
             // interval 规则任务在 main_tick 任务线按预算驱动（对齐 Python task_line -> run_due）。
             rule_engine.run_interval_tasks(dry_run);
@@ -3604,6 +3650,12 @@ int run_app(int argc, char** argv) {
             relocate.finalize_pending();
             // G3 订阅泵一轮: 自带节拍节流(未就绪 3s / 心跳周期); --once 无事件循环不投递。
             traffic_pump.tick(*loaded.config, once);
+            // GTM 源刷新一轮: 自带 refresh_interval 节流; --once 不跑定时刷新。
+            traffic_source_refresh.tick(
+                std::chrono::duration<double>(
+                    std::chrono::steady_clock::now().time_since_epoch())
+                    .count(),
+                once);
         };
 
         WebCommandProcessor command_processor(

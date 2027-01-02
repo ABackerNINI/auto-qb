@@ -156,6 +156,10 @@ auto_qb_add_test(test_traffic_history_curves unit/test_traffic_history_curves.cp
 target_link_libraries(test_traffic_history_curves PRIVATE auto_qb_app)
 add_test(NAME traffic_history_curves COMMAND test_traffic_history_curves)
 
+auto_qb_add_test(test_traffic_source_refresh unit/test_traffic_source_refresh.cpp)
+target_link_libraries(test_traffic_source_refresh PRIVATE auto_qb_app)
+add_test(NAME traffic_source_refresh COMMAND test_traffic_source_refresh)
+
 auto_qb_add_test(test_traffic_subscription_pump unit/test_traffic_subscription_pump.cpp)
 target_link_libraries(test_traffic_subscription_pump PRIVATE auto_qb_app)
 add_test(NAME traffic_subscription_pump COMMAND test_traffic_subscription_pump)

@@ -814,5 +814,10 @@ events:
   step: ''
   from: ''
   to: GTM 历史曲线纯逻辑移植(G4a)：新增 traffic_history_curves(dat/tsv 解析、aggregate_series day/month/Nd、caliber_bundle、project_poll_caliber)+traffic_source_reader(read_source_series 三原因码)+单测；cpp.test 59/59
+- time: 2027-01-02 12:06
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: GTM 源快照刷新接线+anomaly 生产者+投影(G4b)：TrafficSourceRefresh(dat_path→rows→ok/stale/off、高水位钳制、wall 日期源、source_signature 越变即刷)、publish_anomaly 段隔离、project_traffic_view 三分支 caliber/anomaly/reasons、history 出口 series；cpp.test 60/60
 hold: ''
-checksum: 513dc01efde35760f9d2b7820e3a043fc790a24a4de3f6f037a8856ee39d621e
+checksum: 9bc8da4eacd6a8c78beeab0a2604165b34f8779062d5a31f19eb4a7279ccc5f5

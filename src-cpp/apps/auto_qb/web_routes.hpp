@@ -114,6 +114,10 @@ public:
     virtual contracts::WebJson status(const contracts::ConfigView&) const { return {}; }
     // G2: 最近一轮越界记录(纯读); 不可达 -> nullopt。
     virtual std::optional<contracts::WebJson> fetch_last_spike() { return std::nullopt; }
+    // 可达性感知版本: 首参 false = 不可达(保留旧段); 可达且无键 -> (true, nullopt) 清空段。
+    virtual std::pair<bool, std::optional<contracts::WebJson>> fetch_last_spike_reachable() {
+        return {false, std::nullopt};
+    }
 };
 
 // Shared dependencies for every extension route batch (S3-S8).  HTTP threads

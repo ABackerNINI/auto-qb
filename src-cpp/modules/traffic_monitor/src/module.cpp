@@ -406,7 +406,11 @@ void TrafficMonitorModule::publish_source(const contracts::TrafficSnapshotView& 
     // Segment isolation: limit state/limits are owned by publish_limit, never by source publishes.
     merged.limit_state = limit_state_;
     merged.speed_curve = speed_curve_;
-    if (snapshot_.has_value()) merged.limits = snapshot_->limits;
+    if (snapshot_.has_value()) {
+        merged.limits = snapshot_->limits;
+        // anomaly 段由 publish_anomaly 单独持有: 来源整份替换不擦除旧告警段(不可达保留旧段)。
+        merged.anomaly = snapshot_->anomaly;
+    }
     merged.state = derive_state(merged.source_state, limit_state_);
     snapshot_ = std::move(merged);
     record({snapshot_->ts, "publish_source", snapshot_->state, false, false, 0, ""});
@@ -432,6 +436,18 @@ void TrafficMonitorModule::publish_limit(const std::vector<contracts::TrafficLim
     snapshot_->speed_curve = speed_curve_;
     snapshot_->state = derive_state(snapshot_->source_state, limit_state_);
     record({snapshot_->ts, "publish_limit", limit_state_, false, false, 0, ""});
+}
+
+void TrafficMonitorModule::publish_anomaly(std::optional<contracts::WebJson> anomaly) {
+    std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    if (!snapshot_.has_value()) {
+        contracts::TrafficSnapshotView initial;
+        initial.source_state = enabled_ ? "ok" : "off";
+        initial.date = "";
+        snapshot_ = std::move(initial);
+    }
+    snapshot_->anomaly = std::move(anomaly);
+    record({snapshot_->ts, "publish_anomaly", snapshot_->state, false, false, 0, ""});
 }
 
 void TrafficMonitorModule::publish_speed_curve(const contracts::SpeedCurveLimitView& view) {

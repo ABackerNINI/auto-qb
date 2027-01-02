@@ -76,6 +76,8 @@ public:
 
     // 最近一轮越界记录(纯读): 不可达 -> nullopt; 可达无键 -> (true, nullopt)。
     std::optional<contracts::WebJson> fetch_last_spike();
+    // 可达性感知版本: 首参 = 是否可达; 不可达时第二参为 nullopt(保留旧段)。
+    std::pair<bool, std::optional<contracts::WebJson>> fetch_last_spike_reachable();
 
 private:
     const AgentClock clock_;

@@ -302,6 +302,7 @@ public:
     std::optional<contracts::TrafficSnapshotView> snapshot() const override;
     void publish_limit(const std::vector<contracts::TrafficLimitSegmentView>& limits,
                        const std::string& state) override;
+    void publish_anomaly(std::optional<contracts::WebJson> anomaly) override;
     void publish_speed_curve(const contracts::SpeedCurveLimitView& view) override;
 
     // Read-only views (const, zero writes).

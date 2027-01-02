@@ -45,6 +45,7 @@ public:
     bool relaunch_pending() const override;
     contracts::WebJson status(const contracts::ConfigView& cfg) const override;
     std::optional<contracts::WebJson> fetch_last_spike() override;
+    std::pair<bool, std::optional<contracts::WebJson>> fetch_last_spike_reachable() override;
 
     // 任务线消费待促意图标志(取出并清位); 泵节拍绕过节流用。
     bool consume_relaunch();
