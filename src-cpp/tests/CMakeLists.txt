@@ -152,6 +152,10 @@ auto_qb_add_test(test_traffic_source_agent unit/test_traffic_source_agent.cpp)
 target_link_libraries(test_traffic_source_agent PRIVATE auto_qb_app)
 add_test(NAME traffic_source_agent COMMAND test_traffic_source_agent)
 
+auto_qb_add_test(test_traffic_history_curves unit/test_traffic_history_curves.cpp)
+target_link_libraries(test_traffic_history_curves PRIVATE auto_qb_app)
+add_test(NAME traffic_history_curves COMMAND test_traffic_history_curves)
+
 auto_qb_add_test(test_traffic_subscription_pump unit/test_traffic_subscription_pump.cpp)
 target_link_libraries(test_traffic_subscription_pump PRIVATE auto_qb_app)
 add_test(NAME traffic_subscription_pump COMMAND test_traffic_subscription_pump)
