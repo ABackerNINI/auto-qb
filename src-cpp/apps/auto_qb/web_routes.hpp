@@ -22,6 +22,7 @@
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/web_http_port.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
+#include "web_tool_bridge.hpp"
 
 namespace auto_qb::qb_client {
 class QbClient;
@@ -102,8 +103,13 @@ class TrafficAgentPort {
 public:
     virtual ~TrafficAgentPort() = default;
     virtual bool request_relaunch() = 0;
-    // G2: 主循环任务线保活一轮(单写者线程); 默认空实现, 测试接缝可不接。
-    virtual void ensure_running(const contracts::ConfigView&) {}
+    // G2: 主循环任务线保活一轮(单写者线程); 返回可达端点或 nullopt(非期望态/未就绪)。
+    // force = 泵唯一消费并传下的待促意图; 默认空实现, 测试接缝可不接。
+    virtual std::optional<BridgeEndpoint> ensure_running(const contracts::ConfigView&, bool /*force*/ = false) {
+        return std::nullopt;
+    }
+    // G3: 是否有待促的 relaunch 意图(HTTP 线程置位, 任务线消费); 默认 false。
+    virtual bool relaunch_pending() const { return false; }
     // G2: 五态状态(只读, 可由 UI 线程调用); 默认空对象。
     virtual contracts::WebJson status(const contracts::ConfigView&) const { return {}; }
     // G2: 最近一轮越界记录(纯读); 不可达 -> nullopt。
@@ -157,6 +163,8 @@ struct WebRouteDeps {
     std::shared_ptr<const contracts::ConfigView> config;
     std::shared_ptr<std::atomic<std::shared_ptr<const contracts::ConfigView>>> live_config;
     std::shared_ptr<WebRouteCache> cache = std::make_shared<WebRouteCache>();
+    // 测试/装配覆盖: 让位注记(deferred.json)所在指针目录; 空 = 平台默认用户目录。
+    std::string deferred_override_dir;
     // B4 分类/标签定义缓存写后失效回调; 空 = 无缓存可清。
     std::function<void()> invalidate_definition_caches;
     std::function<double()> monotonic_now;

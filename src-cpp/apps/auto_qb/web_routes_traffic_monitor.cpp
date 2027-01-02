@@ -1,4 +1,5 @@
 #include "web_routes.hpp"
+#include "web_tool_bridge.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -86,24 +87,122 @@ std::string provider_of(const WebRouteDeps& deps) {
     const auto cfg = current_config(deps);
     return cfg ? cfg->traffic_source.provider : "traffic_monitor";
 }
-// GET /status: Python's 15-key envelope; no agent in C++ means reachable=false + explicit reason.
-Json status_payload(const WebRouteDeps& deps) {
+// GET /status: 对齐 Python _source_status 载荷。agent 状态机给真值; 接缝缺失/空态回退既有静态
+// 探测(诚实空态, 不伪造可达)。可达才附工具 /status 回显; 不可达/未就绪保持 200 + 结构化空态。
+Json status_payload(const WebRouteDeps& deps, bool echo = true) {
     const auto cfg = current_config(deps);
     const std::string provider = provider_of(deps);
-    bool have_target = false;
-    if (cfg) {
-        const auto& g = cfg->traffic_source.global_traffic_monitor;
-        std::error_code ec;
-        if ((!g.tool_exe.empty() && fs::exists(g.tool_exe, ec)) ||
-            (!g.tool_dir.empty() && fs::exists(g.tool_dir, ec))) have_target = true;
+    const bool enabled = is_tool_provider(provider);
+
+    Json agent = Json::object();
+    if (deps.traffic_agent) agent = deps.traffic_agent->status(cfg ? *cfg : contracts::ConfigView{});
+    const bool have_agent = agent.is_object() && agent.contains("state");
+
+    // 让位/被拒注记(只读, D7): 缺/坏/非对象/schema≠1 -> null, 不落空串占位。
+    Json claim_note = nullptr;
+    if (const auto note = read_deferred_note(provider, deps.deferred_override_dir)) claim_note = *note;
+
+    Json out = Json::object();
+    out["enabled"] = enabled;
+    out["provider"] = provider;
+
+    if (!have_agent) {
+        bool have_target = false;
+        if (cfg) {
+            const auto& g = cfg->traffic_source.global_traffic_monitor;
+            std::error_code ec;
+            if ((!g.tool_exe.empty() && fs::exists(g.tool_exe, ec)) ||
+                (!g.tool_dir.empty() && fs::exists(g.tool_dir, ec))) have_target = true;
+        }
+        out["state"] = have_target ? "not_running" : "not_installed";
+        out["reachable"] = false;
+        out["tool_url"] = "";
+        out["token_path"] = "";
+        out["version"] = nullptr;
+        out["pid"] = nullptr;
+        out["data_dir"] = "";
+        out["autostart_registered"] = false;
+        out["autostart_error"] = "global_traffic_monitor 安装/自启控制面未接入 C++ 构建";
+        out["error"] = "global_traffic_monitor agent 控制面未接入；当前仅暴露已有流量快照";
+        out["retry_s"] = nullptr;
+        out["claim_note"] = claim_note;
+        out["status"] = nullptr;
+        return out;
     }
-    return {{"enabled", is_tool_provider(provider)}, {"provider", provider},
-            {"state", have_target ? "not_running" : "not_installed"}, {"reachable", false},
-            {"tool_url", ""}, {"token_path", ""}, {"version", nullptr}, {"pid", nullptr},
-            {"data_dir", ""}, {"autostart_registered", false},
-            {"autostart_error", "global_traffic_monitor 安装/自启控制面未接入 C++ 构建"},
-            {"error", "global_traffic_monitor agent 控制面未接入；当前仅暴露已有流量快照"},
-            {"retry_s", nullptr}, {"claim_note", nullptr}, {"status", nullptr}};
+
+    Json ep = agent.contains("endpoint") && agent.at("endpoint").is_object()
+                  ? agent.at("endpoint") : Json::object();
+    out["tool_url"] = ep.value("base_url", std::string());
+    out["token_path"] = ep.value("token_path", std::string());
+    out["version"] = agent.contains("version") ? agent.at("version") : nullptr;
+    out["pid"] = agent.contains("pid") ? agent.at("pid") : nullptr;
+    out["data_dir"] = agent.contains("data_dir") ? agent.at("data_dir") : "";
+    out["autostart_registered"] = agent.value("autostart_registered", false);
+    out["autostart_error"] = agent.contains("autostart_error") ? agent.at("autostart_error") : nullptr;
+    out["error"] = agent.contains("error") ? agent.at("error") : "";
+    out["retry_s"] = agent.contains("retry_s") ? agent.at("retry_s") : nullptr;
+    out["claim_note"] = claim_note;
+    out["state"] = agent.at("state");
+    const bool reachable = agent.at("state") == "ready";
+    out["reachable"] = reachable;
+    out["status"] = nullptr;
+    if (!reachable) return out;
+
+    // 就绪先核密钥: 缺失/空 -> 降级 not_running(展示端点不抛 5xx), 不打 /status(对齐 _source_status)。
+    const std::string tool_key = read_token_file(out["token_path"].get<std::string>());
+    if (tool_key.empty()) {
+        out["reachable"] = false;
+        out["state"] = "not_running";
+        out["error"] = "工具密钥文件不存在或为空: " + out["token_path"].get<std::string>() + "(工具未启动过?)";
+        return out;
+    }
+
+    // 就绪: 附工具 /status 回显。控制面未接入 -> 保留 ready 空态(回显留 null), 不降级误报未运行。
+    if (!echo) return out;
+    if (!deps.tool_call) return out;
+    HttpResponse resp;
+    try {
+        resp = deps.tool_call("GET", "/status", Json::object());
+    } catch (const std::exception& e) {
+        out["reachable"] = false; out["state"] = "not_running";
+        out["error"] = std::string("工具控制面不可达: ") + e.what();
+        return out;
+    } catch (...) {
+        out["reachable"] = false; out["state"] = "not_running";
+        out["error"] = "工具控制面不可达";
+        return out;
+    }
+    if (resp.status == 0 || !resp.error.empty()) {
+        out["reachable"] = false; out["state"] = "not_running";
+        out["error"] = "工具控制面不可达";
+        return out;
+    }
+    if (resp.status == 200) {
+        try { out["status"] = Json::parse(resp.body); } catch (const std::exception&) { out["status"] = nullptr; }
+    } else {
+        Json body;
+        try { body = resp.body.empty() ? Json::object() : Json::parse(resp.body); } catch (const std::exception&) { body = Json::object(); }
+        out["error"] = "工具 /status 返回 " + std::to_string(resp.status) + ": " + error_text(body, resp.status);
+    }
+    return out;
+}
+
+// 对齐 Python _ready_endpoint: 写端点前置闸。非 ready -> 502(附 state/原因); ready 返 true。
+bool ready_endpoint(const WebRouteDeps& deps, HttpResponse& error) {
+    const Json st = status_payload(deps, false);
+    if (!st.value("reachable", false)) {
+        const std::string state = st.value("state", std::string());
+        std::string reason = st.value("error", std::string());
+        if (reason.empty()) reason = "先在卡片点「立即拉起」";
+        error = fail(502, "工具未在运行(" + state + "): " + reason, "tool_not_ready");
+        return false;
+    }
+    const std::string token_path = st.value("token_path", std::string());
+    if (read_token_file(token_path).empty()) {
+        error = fail(502, "工具密钥文件不存在或为空: " + token_path, "tool_token_missing");
+        return false;
+    }
+    return true;
 }
 // Per-app-instance monotonic event-id dedup, no cooldown (Python NotifyGate).
 // Mirrors the Python contract: only <= last_ is dropped as a duplicate; a
@@ -359,6 +458,14 @@ WebCommandProcessResult execute_traffic_monitor_command(
         return out;
     }
     if (!deps.tool_call) return cmd_fail(501, kToolDisabled, "traffic_monitor_tool_unavailable");
+    // 写端点前置闸(对齐 Python _ready_endpoint): 工具未就绪 -> 502 附 state/原因, 不进工具代理。
+    {
+        HttpResponse gate_error;
+        if (!ready_endpoint(deps, gate_error)) {
+            const Json body = parse_body(gate_error.body);
+            return cmd_fail(gate_error.status, body.value("detail", std::string()), "tool_not_ready");
+        }
+    }
     std::string method = "POST", path;
     Json tool_payload = Json::object();
     if (type == "traffic_monitor_config") { method = "PUT"; path = "/config"; tool_payload = payload.at("config"); }

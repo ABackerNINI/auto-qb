@@ -3792,6 +3792,9 @@ contracts::HttpResponse WebuiModule::handle_errlog(
 
 contracts::HttpResponse WebuiModule::handle_traffic_status(
     const contracts::HttpRequest& request) {
+    // 生产装配恒设 extension_handler(app.cpp: register_traffic_monitor_routes + dispatcher),
+    // 故下方静态降级 body 只在「未接入扩展路由的降级构建」可达; 真值口径以 web_routes_traffic_monitor
+    // 的 status_payload 为准, 这里不改 body 以免撞 webui 快照 fixture。
     if (options_.extension_handler) return options_.extension_handler(request);
     const bool global_provider =
         options_.traffic_source_provider == "global_traffic_monitor" ||

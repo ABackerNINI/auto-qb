@@ -804,5 +804,10 @@ events:
   step: ''
   from: ''
   to: G2 GTM agent 运行时：新增 traffic_agent_runtime（resolve_launch_target/default_tool_dir 祖先链/平台 detached 拉起/探活/ fetch_last_spike/五态状态机含 120s/10s 窗口+30s 退避），RealTrafficAgentPort 替换恒 false alive，app task_line 3s 节流保活、--once 不投递；relaunch 真实 200/409、claim 按 provider 选段；cpp.test 57/57
+- time: 2027-01-02 10:40
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: GTM 订阅泵+状态区真值+写端点 ready 前置闸+claim_note deferred.json：新增 TrafficSubscriptionPump(对齐 tool_client.TrafficMonitorSubscriber)、ensure_running(cfg,force) 单点消费 relaunch、status_payload 五态真值、read_deferred_note、五写端点 502 闸；cpp.test 58/58
 hold: ''
-checksum: 8f36b1d075b1d45c4fc011a56e2670548f907221bb853d7c82f5d439d84816a3
+checksum: dc72172e57d304cbf6912e36ecca665aa92dc551ae881c44446c8693d7663c23

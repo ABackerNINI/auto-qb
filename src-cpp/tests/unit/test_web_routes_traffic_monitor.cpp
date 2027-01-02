@@ -32,7 +32,11 @@ namespace app = auto_qb::app;
 struct TestTrafficAgent final : public app::TrafficAgentPort {
     std::atomic<bool> called{false};
     bool return_value = false;
+    Json status_override = Json::object();
     bool request_relaunch() override { called.store(true); return return_value; }
+    auto_qb::contracts::WebJson status(const auto_qb::contracts::ConfigView&) const override {
+        return status_override;
+    }
 };
 struct TestClaimLauncher final : public app::ClaimLauncherPort {
     std::string resolved_path;
@@ -135,6 +139,7 @@ struct Fixture {
     app::WebRouteDeps build_deps() {
         app::WebRouteDeps d;
         d.web = &web; d.processor = &proc; d.config = cfg(); d.backup_dir = temp.string();
+        d.deferred_override_dir = temp.string();
         d.live_config = std::make_shared<std::atomic<std::shared_ptr<const auto_qb::contracts::ConfigView>>>(d.config);
         d.monotonic_now = [] {
             return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -167,6 +172,17 @@ struct Fixture {
     }
     HttpResponse via_web(const std::string& path) { return via_http("GET", path); }
     static Json body(const HttpResponse& r) { return Json::parse(r.body); }
+    // 就绪态 agent 接缝: 在夹具临时目录落一个可读 token 文件, token_path 指到它,
+    // 避免 ready 态被新的密钥存在性检查打成 not_running。
+    Json ready_status() {
+        const fs::path tok = temp / "monitor.token";
+        std::ofstream(tok) << "ready-token";
+        return Json{{"state", "ready"},
+                    {"endpoint", Json{{"base_url", "http://127.0.0.1:18081"}, {"token_path", tok.string()}}},
+                    {"version", "1.0.0"}, {"pid", 123}, {"data_dir", "/x"},
+                    {"autostart_registered", false}, {"autostart_error", nullptr},
+                    {"error", ""}, {"retry_s", 0.0}};
+    }
 };
 struct Case { std::string method, path, body; int status; std::string detail_part; };
 std::string valid_event(std::int64_t id = 1, const std::string& day = "") {
@@ -278,6 +294,9 @@ void test_honest_degradation_and_503() {
 
 void test_tool_proxy_table_and_202() {
     Fixture f;
+    TestTrafficAgent agent;
+    agent.status_override = f.ready_status();
+    f.deps.traffic_agent = &agent;
     struct ToolCase { std::string method, path, body, call_method, call_path; int status; Json response; };
     const std::vector<ToolCase> cases = {
         {"PUT", "/api/traffic/monitor/config", R"({"config":{"sample_interval":2.5}})", "PUT", "/config", 200, Json{{"ok", true}}},
@@ -344,6 +363,9 @@ void test_tool_proxy_table_and_202() {
 
 void test_dat_and_rows_import() {
     Fixture f;
+    TestTrafficAgent agent;
+    agent.status_override = f.ready_status();
+    f.deps.traffic_agent = &agent;
     std::ofstream(f.dat_path) << "lines: \"3\"\n2026/12/26 10/20\n2026/12/27 30/40\n"
                               << "2026/12/27 50/60\nbad line\n2026/13/40 1/1\n";
     Json forwarded;
@@ -453,6 +475,9 @@ void test_http_entry_parity() {
 // F11: dat_path confinement, size cap and overflowing numeric boundaries.
 void test_dat_path_and_size_bounds() {
     Fixture f;
+    TestTrafficAgent agent;
+    agent.status_override = f.ready_status();
+    f.deps.traffic_agent = &agent;
     const std::vector<std::string> bad = {
         (f.temp / ".." / "escape.dat").string(),
         (f.temp / "..\\escape.dat").string(),
@@ -558,6 +583,9 @@ void test_notify_monotonic_concurrent_and_bridge() {
 // F9: production app.cpp wiring (command whitelist, domain dispatch, route registration).
 void test_app_wiring_integration() {
     Fixture f;
+    TestTrafficAgent agent;
+    agent.status_override = f.ready_status();
+    f.deps.traffic_agent = &agent;
     std::vector<std::string> seen_paths;
     f.deps.tool_call = [&](const std::string& m, const std::string& p, const Json&) {
         seen_paths.push_back(m + " " + p);
@@ -600,6 +628,238 @@ void test_app_wiring_integration() {
         if (!c.detail_part.empty())
             CHECK(f.body(r).value("detail", std::string()).find(c.detail_part) != std::string::npos);
     }
+}
+void test_status_truth_and_ready_gate() {
+    Fixture f;
+    // 就绪态: 状态区真值镜像 agent 状态。
+    const Json ready = f.ready_status();
+    TestTrafficAgent ready_agent;
+    ready_agent.status_override = ready;
+    f.deps.traffic_agent = &ready_agent; f.disp.set_deps(f.deps);
+    const Json st = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK_EQ(st.value("reachable", false), true);
+    CHECK_EQ(st.value("tool_url", std::string()), "http://127.0.0.1:18081");
+    CHECK_EQ(st.value("token_path", std::string()),
+             ready["endpoint"]["token_path"].get<std::string>());
+    CHECK_EQ(st.value("pid", 0), 123);
+    CHECK_EQ(st.value("version", std::string()), "1.0.0");
+
+    // 未就绪: 写端点 502 tool_not_ready, 不进工具代理。
+    TestTrafficAgent down;
+    Json down_status = ready;
+    down_status["state"] = "launching";
+    down_status["error"] = "拉起中";
+    down_status["retry_s"] = 8.0;
+    down.status_override = down_status;
+    f.deps.traffic_agent = &down; f.disp.set_deps(f.deps);
+    bool tool_called = false;
+    f.deps.tool_call = [&](const std::string&, const std::string&, const Json&) {
+        tool_called = true; HttpResponse r; r.status = 200; r.body = "{}"; return r;
+    };
+    const auto r = f.send("POST", "/api/traffic/monitor/shutdown");
+    CHECK_EQ(r.status, 502);
+    CHECK_EQ(f.body(r).value("code", std::string()), std::string("tool_not_ready"));
+    CHECK(!tool_called);
+    CHECK(f.body(r).value("detail", std::string()).find("launching") != std::string::npos);
+}
+
+// 状态区五态真值矩阵: ready(含密钥缺失降级 / /status 非 200 / 不可达)、launching、
+// launch_failed、not_running, 逐态断言全集字段形状。
+void test_status_state_matrix() {
+    Fixture f;
+    TestTrafficAgent agent;
+    f.deps.traffic_agent = &agent;
+    auto set_tool = [&](decltype(f.deps.tool_call) t) {
+        f.deps.tool_call = std::move(t);
+        f.disp.set_deps(f.deps);
+    };
+    f.disp.set_deps(f.deps);
+    const fs::path tok = f.temp / "monitor.token";
+    std::ofstream(tok) << "ready-token";
+
+    Json ready;
+    ready["state"] = "ready";
+    Json ep;
+    ep["base_url"] = "http://127.0.0.1:18081";
+    ep["token_path"] = tok.string();
+    ready["endpoint"] = ep;
+    ready["version"] = "1.0.0"; ready["pid"] = 123; ready["data_dir"] = "/x";
+    ready["autostart_registered"] = false; ready["autostart_error"] = nullptr;
+    ready["error"] = ""; ready["retry_s"] = 0.0;
+
+    // ready + 密钥可读 + /status 200: 状态区镜像 agent, 附工具回显。
+    set_tool([](const std::string&, const std::string&, const Json&) {
+        HttpResponse r; r.status = 200; r.body = R"({"uptime":5})"; return r;
+    });
+    agent.status_override = ready;
+    Json st = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK_EQ(st.value("reachable", false), true);
+    CHECK_EQ(st.value("state", std::string()), std::string("ready"));
+    CHECK_EQ(st.value("tool_url", std::string()), std::string("http://127.0.0.1:18081"));
+    CHECK_EQ(st.value("token_path", std::string()), tok.string());
+    CHECK_EQ(st.value("pid", 0), 123);
+    CHECK_EQ(st.value("version", std::string()), "1.0.0");
+    CHECK_EQ(st.value("data_dir", std::string()), std::string("/x"));
+    CHECK(st["autostart_registered"].is_boolean());
+    CHECK(st["status"].is_object());
+    CHECK_EQ(st["status"].value("uptime", 0), 5);
+    CHECK(st["claim_note"].is_null());
+
+    // ready 但密钥文件缺失: 降级 not_running, 不打 /status。
+    bool status_call = false;
+    set_tool([&](const std::string&, const std::string&, const Json&) {
+        status_call = true; HttpResponse r; r.status = 200; r.body = "{}"; return r;
+    });
+    Json ready_no_tok = ready;
+    ready_no_tok["endpoint"]["token_path"] = (f.temp / "ghost.token").string();
+    agent.status_override = ready_no_tok;
+    st = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK_EQ(st.value("reachable", false), false);
+    CHECK_EQ(st.value("state", std::string()), std::string("not_running"));
+    CHECK(st.value("error", std::string()).find("工具密钥文件不存在或为空") != std::string::npos);
+    CHECK(st.value("error", std::string()).find("(工具未启动过?)") != std::string::npos);
+    CHECK(!status_call);
+
+    // ready + /status 非 200: 保留 reachable=true, error 带 code, status=null。
+    agent.status_override = ready;
+    set_tool([](const std::string&, const std::string&, const Json&) {
+        HttpResponse r; r.status = 500; r.body = R"({"errors":["boom"]})"; return r;
+    });
+    st = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK_EQ(st.value("reachable", false), true);
+    CHECK_EQ(st.value("state", std::string()), std::string("ready"));
+    CHECK(st.value("error", std::string()).find("工具 /status 返回 500") != std::string::npos);
+    CHECK(st.value("error", std::string()).find("boom") != std::string::npos);
+    CHECK(st["status"].is_null());
+
+    // ready + /status 不可达: 降级 not_running。
+    set_tool([](const std::string&, const std::string&, const Json&) {
+        HttpResponse r; r.status = 0; r.error = "connection refused"; return r;
+    });
+    st = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK_EQ(st.value("reachable", false), false);
+    CHECK_EQ(st.value("state", std::string()), std::string("not_running"));
+    CHECK(st.value("error", std::string()).find("不可达") != std::string::npos);
+
+    // launching: retry_s>0, 未就绪。
+    Json launching;
+    launching["state"] = "launching"; launching["error"] = "拉起中"; launching["retry_s"] = 8.0;
+    agent.status_override = launching;
+    st = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK_EQ(st.value("reachable", false), false);
+    CHECK_EQ(st.value("state", std::string()), std::string("launching"));
+    CHECK_EQ(st["retry_s"].get<double>(), 8.0);
+    CHECK_EQ(st.value("error", std::string()), std::string("拉起中"));
+    CHECK(st["status"].is_null());
+
+    // launch_failed: error + retry_s。
+    Json failed;
+    failed["state"] = "launch_failed"; failed["error"] = "拉起失败"; failed["retry_s"] = 3.0;
+    agent.status_override = failed;
+    st = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK_EQ(st.value("reachable", false), false);
+    CHECK_EQ(st.value("state", std::string()), std::string("launch_failed"));
+    CHECK_EQ(st["retry_s"].get<double>(), 3.0);
+    CHECK_EQ(st.value("error", std::string()), std::string("拉起失败"));
+
+    // not_running: 未就绪诚实空态。
+    Json down;
+    down["state"] = "not_running"; down["error"] = "未运行";
+    agent.status_override = down;
+    st = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK_EQ(st.value("reachable", false), false);
+    CHECK_EQ(st.value("state", std::string()), std::string("not_running"));
+    CHECK_EQ(st.value("error", std::string()), std::string("未运行"));
+}
+
+// ready 闸: reachable 但密钥文件缺失 -> 502 tool_token_missing, 不进工具代理。
+void test_ready_gate_token_missing() {
+    Fixture f;
+    TestTrafficAgent agent;
+    Json ready = f.ready_status();
+    ready["endpoint"]["token_path"] = (f.temp / "ghost.token").string();
+    agent.status_override = ready;
+    f.deps.traffic_agent = &agent;
+    f.disp.set_deps(f.deps);
+    bool tool_called = false;
+    f.deps.tool_call = [&](const std::string&, const std::string&, const Json&) {
+        tool_called = true; HttpResponse r; r.status = 200; r.body = "{}"; return r;
+    };
+    f.disp.set_deps(f.deps);
+    const auto r = f.send("POST", "/api/traffic/monitor/shutdown");
+    CHECK_EQ(r.status, 502);
+    CHECK(!tool_called);
+    CHECK(f.body(r).value("detail", std::string()).find("工具密钥文件不存在或为空") != std::string::npos);
+}
+
+// F8: 五条写端点在 agent 非 ready 时各自 502 tool_not_ready, 不进工具代理。
+void test_write_endpoints_gated_when_not_ready() {
+    Fixture f;
+    TestTrafficAgent agent;
+    Json launching = f.ready_status();
+    launching["state"] = "launching";
+    launching["error"] = "拉起中";
+    launching["retry_s"] = 8.0;
+    agent.status_override = launching;
+    f.deps.traffic_agent = &agent;
+    f.disp.set_deps(f.deps);
+    bool tool_called = false;
+    f.deps.tool_call = [&](const std::string&, const std::string&, const Json&) {
+        tool_called = true;
+        HttpResponse r; r.status = 200; r.body = "{}"; return r;
+    };
+    f.disp.set_deps(f.deps);
+    struct Endpoint { std::string method, path, body; };
+    const std::vector<Endpoint> cases = {
+        {"PUT", "/api/traffic/monitor/config", R"({"config":{}})"},
+        {"POST", "/api/traffic/monitor/autostart", R"({"action":"install"})"},
+        {"POST", "/api/traffic/monitor/shutdown", ""},
+        {"POST", "/api/traffic/monitor/collector", R"({"action":"install"})"},
+        {"POST", "/api/traffic/monitor/import", R"({"rows":[]})"},
+    };
+    for (const auto& e : cases) {
+        tool_called = false;
+        const auto r = f.send(e.method, e.path, e.body);
+        CHECK_EQ(r.status, 502);
+        CHECK_EQ(f.body(r).value("code", std::string()), std::string("tool_not_ready"));
+        CHECK(!tool_called);
+    }
+}
+
+// F12: ready 态 autostart_error 原样透传; /status 200 但响应体非 JSON -> status=null, reachable 仍 true。
+void test_ready_autostart_passthrough_and_nonjson_status() {
+    Fixture f;
+    TestTrafficAgent agent;
+    Json ready = f.ready_status();
+    ready["autostart_error"] = "自启未注册";
+    agent.status_override = ready;
+    f.deps.traffic_agent = &agent;
+    f.deps.tool_call = [](const std::string&, const std::string&, const Json&) {
+        HttpResponse r; r.status = 200; r.body = "not-json{"; return r;
+    };
+    f.disp.set_deps(f.deps);
+    const Json st = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK_EQ(st.value("reachable", false), true);
+    CHECK_EQ(st.value("autostart_error", std::string()), std::string("自启未注册"));
+    CHECK(st["status"].is_null());
+}
+
+void test_deferred_note() {
+    Fixture f;
+    const auto note_path = f.temp / "deferred.json";
+    auto write = [&](const std::string& body) { std::ofstream(note_path) << body; };
+    // 正常注记(schema=1, 对象) -> claim_note 透传, 不落空串。
+    write(R"({"schema":1,"reason":"relayed","detail":"x"})");
+    Json st = f.body(f.send("GET", "/api/traffic/monitor/status"));
+    CHECK(st["claim_note"].is_object());
+    CHECK_EQ(st["claim_note"].value("reason", std::string()), std::string("relayed"));
+    // 坏 JSON / 顶层非对象 / schema≠1 -> null。
+    write("{bad");
+    CHECK(f.body(f.send("GET", "/api/traffic/monitor/status"))["claim_note"].is_null());
+    write("[1,2]");
+    CHECK(f.body(f.send("GET", "/api/traffic/monitor/status"))["claim_note"].is_null());
+    write(R"({"schema":2})");
+    CHECK(f.body(f.send("GET", "/api/traffic/monitor/status"))["claim_note"].is_null());
 }
 }  // namespace
 
@@ -976,6 +1236,12 @@ int main() {
     test_dat_path_and_size_bounds();
     test_notify_monotonic_concurrent_and_bridge();
     test_app_wiring_integration();
+    test_status_truth_and_ready_gate();
+    test_status_state_matrix();
+    test_ready_gate_token_missing();
+    test_write_endpoints_gated_when_not_ready();
+    test_ready_autostart_passthrough_and_nonjson_status();
+    test_deferred_note();
     test_relaunch_seam();
     test_claim_seam();
     test_claim_provider_segment();

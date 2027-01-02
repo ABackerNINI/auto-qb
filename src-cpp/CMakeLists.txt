@@ -187,7 +187,8 @@ add_library(auto_qb_app STATIC
     apps/auto_qb/claim_launcher_port.cpp
     apps/auto_qb/traffic_agent_port.cpp
     apps/auto_qb/rule_ports.hpp
-    apps/auto_qb/traffic_agent_runtime.cpp)
+    apps/auto_qb/traffic_agent_runtime.cpp
+    apps/auto_qb/traffic_subscription_pump.cpp)
 target_include_directories(auto_qb_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/apps/auto_qb" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(auto_qb_app PUBLIC auto_qb_core CLI11::CLI11)
 

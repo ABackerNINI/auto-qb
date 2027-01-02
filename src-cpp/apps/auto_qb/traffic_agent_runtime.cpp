@@ -104,6 +104,7 @@ contracts::WebJson endpoint_json(const std::optional<BridgeEndpoint>& ep) {
     if (!ep) return nullptr;
     contracts::WebJson j;
     j["base_url"] = ep->base_url;
+    j["token_path"] = ep->token_path;
     j["data_dir"] = ep->data_dir;
     j["version"] = ep->version;
     j["pid"] = ep->pid;

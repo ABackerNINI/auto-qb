@@ -61,11 +61,23 @@ bool RealTrafficAgentPort::request_relaunch() {
     return true;
 }
 
-void RealTrafficAgentPort::ensure_running(const contracts::ConfigView& cfg) {
-    // 与 request_relaunch 同闸门: 非期望态直接返回, 不探活/不解析/不拉起。
-    if (!traffic_desired(cfg)) return;
-    if (relaunch_requested_.exchange(false)) agent_->request_relaunch();  // 单写者线程清退避
-    agent_->ensure_running(cfg, cfg.traffic_source.enabled);
+bool RealTrafficAgentPort::relaunch_pending() const {
+    return relaunch_requested_.load();
+}
+
+bool RealTrafficAgentPort::consume_relaunch() {
+    return relaunch_requested_.exchange(false);
+}
+
+std::optional<BridgeEndpoint> RealTrafficAgentPort::ensure_running(const contracts::ConfigView& cfg, bool force) {
+    // 与 request_relaunch 同闸门: 非期望态直接返回, 不探活/不解析/不拉起, 并清待促意图。
+    if (!traffic_desired(cfg)) {
+        relaunch_requested_.store(false);
+        return std::nullopt;
+    }
+    // 单点消费: 泵 tick 已经 take_relaunch 取出标志并把 force 传下来; 这里不再二次 exchange。
+    if (force || relaunch_requested_.exchange(false)) agent_->request_relaunch();
+    return agent_->ensure_running(cfg, cfg.traffic_source.enabled);
 }
 
 contracts::WebJson RealTrafficAgentPort::status(const contracts::ConfigView& cfg) const {

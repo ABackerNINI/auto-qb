@@ -52,4 +52,12 @@ constexpr std::size_t kMaxBridgeResponseBytes = 1 * 1024 * 1024;
 // 其余 DNS 名、含 @ \ / % 空格控制字符或杂质尾缀一律拒。
 bool tool_bridge_is_loopback(const std::string& host);
 
+// 读工具密钥文件(去空白); 缺失/读失败 -> 空串(对齐 tool_client.read_token, 调用方决定报错口径)。
+std::string read_token_file(const std::string& path);
+
+// 让位/被拒注记(只读, D7): 读 gtm 指针目录/deferred.json。缺失/损坏/顶层非对象/schema≠1
+// -> nullopt(不猜字段, 不落空串); 注记整体随 schema 键一并返回。override_dir 仅测试注入。
+std::optional<contracts::WebJson> read_deferred_note(const std::string& provider,
+                                                     const std::string& override_dir = {});
+
 }  // namespace auto_qb::app

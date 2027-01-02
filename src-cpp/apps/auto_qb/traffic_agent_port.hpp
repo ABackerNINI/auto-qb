@@ -41,9 +41,13 @@ public:
                          AgentLauncher launcher = {}, AgentFetch fetch = {});
 
     bool request_relaunch() override;
-    void ensure_running(const contracts::ConfigView& cfg) override;
+    std::optional<BridgeEndpoint> ensure_running(const contracts::ConfigView& cfg, bool force = false) override;
+    bool relaunch_pending() const override;
     contracts::WebJson status(const contracts::ConfigView& cfg) const override;
     std::optional<contracts::WebJson> fetch_last_spike() override;
+
+    // 任务线消费待促意图标志(取出并清位); 泵节拍绕过节流用。
+    bool consume_relaunch();
 
 private:
     std::function<contracts::ConfigView()> load_config_;

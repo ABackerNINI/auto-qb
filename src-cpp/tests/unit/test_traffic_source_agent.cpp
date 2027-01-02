@@ -16,6 +16,7 @@
 #include "auto_qb/contracts/config_views.hpp"
 #include "traffic_agent_port.hpp"
 #include "traffic_agent_runtime.hpp"
+#include "traffic_subscription_pump.hpp"
 #include "web_tool_bridge.hpp"
 
 namespace {
@@ -479,6 +480,68 @@ void test_port_relaunch_clears_backoff() {
     CHECK_EQ(resolve, 2);
 }
 
+// F1: 泵 × RealTrafficAgentPort 真实绑定链: 泵唯一消费待促标志并传 force, 真正落到 agent.request_relaunch。
+void test_pump_port_chain_relaunch_single_consume() {
+    auto cur = std::make_shared<auto_qb::contracts::ConfigView>(make_cfg("global_traffic_monitor"));
+    auto load = [cur] { return *cur; };
+    int probe = 0, resolve = 0, launch = 0;
+    auto probe_f = [&](const std::string&) -> std::optional<app::BridgeEndpoint> { ++probe; return std::nullopt; };
+    auto resolver = [&](const auto&, bool) -> std::optional<app::LaunchTarget> { ++resolve; return std::nullopt; };
+    auto launcher = [&](const app::LaunchTarget&) { ++launch; };
+    app::RealTrafficAgentPort port(load, [] { return 0.0; }, probe_f, resolver, launcher);
+
+    auto pump_call = [&](const std::string&, const std::string&, const std::string&, const std::string&,
+                         const Json&) -> app::PumpCallResult {
+        app::PumpCallResult r;
+        r.reachable = true; r.status = 200;
+        Json b; b["id"] = "sub-1"; r.body = b;
+        return r;
+    };
+    auto pump = app::TrafficSubscriptionPump(
+        [&port](const auto& c, bool force) { return port.ensure_running(c, force); },
+        [&port] { return port.consume_relaunch(); },
+        pump_call,
+        [](const std::string&) { return "tool-secret"; },
+        [] { return 0.0; });
+
+    pump.tick(*cur, false);  // 第一轮 ensure: 解析不到进退避, resolve=1。
+    CHECK_EQ(resolve, 1);
+    pump.tick(*cur, false);  // 退避节流挡住, 不重复解析。
+    CHECK_EQ(resolve, 1);
+
+    CHECK(port.request_relaunch());  // HTTP 线程置待促意图。
+    pump.tick(*cur, false);  // 泵唯一消费标志并传 force 下去, 绕过节流 -> agent 真正重拉清退避。
+    CHECK_EQ(resolve, 2);
+    CHECK(!port.relaunch_pending());
+}
+
+// F11: desired 假时 ensure_running 清待促标志并返 nullopt; 转真后旧标志不重复触达。
+void test_port_desired_false_clears_relaunch_flag() {
+    auto cur = std::make_shared<auto_qb::contracts::ConfigView>(make_cfg("global_traffic_monitor"));
+    auto load = [cur] { return *cur; };
+    int probe = 0, resolve = 0, launch = 0;
+    auto probe_f = [&](const std::string&) -> std::optional<app::BridgeEndpoint> { ++probe; return std::nullopt; };
+    auto resolver = [&](const auto&, bool) -> std::optional<app::LaunchTarget> { ++resolve; return std::nullopt; };
+    auto launcher = [&](const app::LaunchTarget&) { ++launch; };
+    app::RealTrafficAgentPort port(load, [] { return 0.0; }, probe_f, resolver, launcher);
+
+    CHECK(port.request_relaunch());  // HTTP 线程置位。
+    auto off = make_cfg("global_traffic_monitor");
+    off.traffic_source.enabled = false;
+    const auto ep = port.ensure_running(off, false);
+    CHECK(!ep.has_value());
+    CHECK(!port.relaunch_pending());  // desired 假: 标志已清。
+    CHECK_EQ(probe, 0);
+    CHECK_EQ(resolve, 0);
+    CHECK_EQ(launch, 0);
+
+    // 转真: 旧标志已清, 正常走一轮探活/解析, 不被旧标志重复触达。
+    const auto ep2 = port.ensure_running(*cur, false);
+    CHECK(ep2.has_value() || resolve == 1);
+    CHECK_EQ(resolve, 1);
+    CHECK(!port.relaunch_pending());
+}
+
 void test_steady_window_ten_seconds() {
     AgentHarness h;
     h.probe_ep.reset();
@@ -802,6 +865,8 @@ int main() {
     test_resolve_claim_priority_default();
     test_real_port_relaunch_guard();
     test_port_relaunch_clears_backoff();
+    test_pump_port_chain_relaunch_single_consume();
+    test_port_desired_false_clears_relaunch_flag();
     test_steady_window_ten_seconds();
     test_assemble_launch();
     test_recovery_clears_failure();

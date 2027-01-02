@@ -61,6 +61,19 @@ bool has_only_host_chars(const std::string& s) {
     return true;
 }
 
+// 密钥/注记等小文件读取预算: 64 KiB; 超出按坏文件处理(不整包读入)。
+constexpr std::size_t kSmallFileBytes = 64 * 1024;
+bool read_small_file(const std::string& path, std::string& out) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    char buf[kSmallFileBytes + 1];
+    in.read(buf, static_cast<std::streamsize>(sizeof(buf)));
+    const auto got = static_cast<std::size_t>(in.gcount());
+    if (got > kSmallFileBytes) return false;
+    out.assign(buf, got);
+    return true;
+}
+
 }  // namespace
 
 // 严格回环 host 校验: localhost / 127.0.0.0/8 / ::1 / ::ffff:127.x.x.x, 支持方括号包裹。
@@ -73,6 +86,13 @@ bool tool_bridge_is_loopback(const std::string& host_in) {
     if (host == "localhost" || host == "::1") return true;
     if (host.rfind("::ffff:", 0) == 0) return ipv4_is_loopback(host.substr(7));
     return ipv4_is_loopback(host);
+}
+
+std::string read_token_file(const std::string& path) {
+    if (path.empty()) return "";
+    std::string raw;
+    if (!read_small_file(path, raw)) return "";
+    return trim(raw);
 }
 
 namespace {
@@ -185,6 +205,28 @@ std::optional<BridgeEndpoint> discover_tool_endpoint(const std::string& provider
         return ep;
     }
     return std::nullopt;
+}
+
+// provider 参数不参与寻址: 对齐 Python deferred_note_path(), 注记恒取本工具指针目录;
+// 形参保留仅为接口对称, 不被读取。
+std::optional<contracts::WebJson> read_deferred_note(const std::string&, const std::string& override_dir) {
+    // 对齐 Python agent.read_deferred_note: 注记钉在 gtm 指针目录(非 cpp)下; 缺/坏/非对象/
+    // schema≠1 一律 nullopt, 不猜字段。
+    const fs::path dir = !override_dir.empty() ? fs::path(override_dir)
+                                              : fs::path(platform_data_home()) / kPythonPointerDir;
+    const fs::path file = dir / "deferred.json";
+    std::string text;
+    if (!read_small_file(file.string(), text)) return std::nullopt;
+    contracts::WebJson payload;
+    try {
+        payload = contracts::WebJson::parse(text);
+    } catch (...) {
+        return std::nullopt;
+    }
+    if (!payload.is_object()) return std::nullopt;
+    if (!payload.contains("schema") || !payload.at("schema").is_number_integer() ||
+        payload.at("schema").get<int>() != 1) return std::nullopt;
+    return payload;
 }
 
 ToolBridgeCall make_tool_bridge_call(std::function<std::string()> provider_of, std::string override_dir) {

@@ -61,6 +61,7 @@
 #include "claim_launcher_port.hpp"
 #include "traffic_agent_port.hpp"
 #include "rule_ports.hpp"
+#include "traffic_subscription_pump.hpp"
 #include "web_routes.hpp"
 #include "web_tool_bridge.hpp"
 
@@ -3231,6 +3232,15 @@ int run_app(int argc, char** argv) {
         // move_to / 分组等走已装配的 RelocateModule / GroupingModule。
         RuleCheckingOpsPort rule_ops(qb, ops, store);
         rule_engine.set_ports(make_production_rule_ports(rule_ops, grouping, relocate));
+        // G3 订阅泵: 状态机(注册/心跳/注销/重注册/租约兜底)由主循环任务线单写者驱动;
+        // HTTP 线程只经 traffic_agent 置 relaunch 意图, 泵节拍消费并转 agent 保活。
+        TrafficSubscriptionPump traffic_pump(
+            [&traffic_agent](const contracts::ConfigView& c, bool force) {
+                return traffic_agent.ensure_running(c, force);
+            },
+            [&traffic_agent]() { return traffic_agent.consume_relaunch(); },
+            TrafficSubscriptionPump::default_call(),
+            [](const std::string& p) { return read_token_file(p); });
         relocate.set_group_members_provider(
             [&store](const std::string& hash) {
                 return snapshot_group_members(*store.snapshot(), hash);
@@ -3579,9 +3589,8 @@ int run_app(int argc, char** argv) {
         runtime::Runtime runtime(loaded.config, sync, state);
         // gtm agent 保活节拍: 未就绪 ~3s 一轮(对齐 tool_client._NOT_READY_POLL_S),
         // 自带节流不每 tick 打 HTTP; --once 无事件循环不投递异步拉起。
-        std::chrono::steady_clock::time_point agent_last_tick{};
         runtime.hooks().task_line = [&speed_policy, &rule_engine, &ops, &maintenance_pump, &relocate,
-                                     &traffic_agent, &agent_last_tick, loaded, once, dry_run]() {
+                                     &traffic_pump, loaded, once, dry_run]() {
             speed_policy.run(0.0, dry_run);
             // interval 规则任务在 main_tick 任务线按预算驱动（对齐 Python task_line -> run_due）。
             rule_engine.run_interval_tasks(dry_run);
@@ -3593,9 +3602,8 @@ int run_app(int argc, char** argv) {
             ops.prune_bulks();
             // relocate 停滞收尾: 主循环每拍推进超窗在途 job 到终态(缝合同 Python daemon watcher)。
             relocate.finalize_pending();
-            if (agent_tick_due(once, std::chrono::steady_clock::now(), agent_last_tick, 3.0)) {
-                traffic_agent.ensure_running(*loaded.config);
-            }
+            // G3 订阅泵一轮: 自带节拍节流(未就绪 3s / 心跳周期); --once 无事件循环不投递。
+            traffic_pump.tick(*loaded.config, once);
         };
 
         WebCommandProcessor command_processor(
