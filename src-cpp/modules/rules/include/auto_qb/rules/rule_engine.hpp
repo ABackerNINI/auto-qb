@@ -12,6 +12,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/expr.hpp"
 #include "auto_qb/contracts/ports.hpp"
@@ -94,6 +95,10 @@ struct RulePorts {
 class RuleEngine : public contracts::StageVisitor {
 public:
     using Clock = std::chrono::steady_clock;
+
+    static contracts::ConfigClaim config_claim() {
+        return {"rules", {"rules_config", "interval"}};
+    }
 
     RuleEngine(std::shared_ptr<const contracts::ConfigView> config, contracts::TorrentReadModel& store,
                contracts::WriteActionsPort& writes);

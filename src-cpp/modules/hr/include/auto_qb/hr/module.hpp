@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
@@ -25,6 +26,11 @@ public:
     HrModule(ConfigProvider config, std::string data_dir = "", Clock clock = {});
 
     static const char* module_name();
+    static contracts::ConfigClaim config_claim() {
+        // hr_check 为站点核实配置; trackers 的 X.hr_check 绑定派生也由本模块消费
+        // （对齐 Python hr 模块 sections() == ("hr_check", "trackers")）。
+        return {module_name(), {"hr_check", "trackers"}};
+    }
 
     // 兼容现有 auto-qb-data 布局：shared_dir 非空优先，否则 data_dir + /hr
     std::filesystem::path hr_data_dir() const;

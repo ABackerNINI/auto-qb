@@ -98,6 +98,11 @@ std::function<contracts::WebJson()> make_qb_server_state_reader(
 [[nodiscard]] bool config_structural_rebuild_needed(const contracts::ConfigView& old_cfg,
                                                    const contracts::ConfigView& next_cfg);
 
+// /api/config/schema levels.claimed_sections 的生产认领表: 按装配序聚合各模块 config_claim()
+// 为 section -> [模块名] 数组（单一来源在模块侧声明）。模块名用 C++ 模块名
+// （platform/speed_policy/traffic_monitor 对应 Python 的 logging/speed_curve/traffic_snapshot+qb_traffic）。
+contracts::WebJson production_claimed_config_sections();
+
 // 配置提交落点(从 run_app 闭包抽出, 供真链路单测): 截 old → 换 loaded.config → 刷新
 // live_config 原子位/web 视图/读模型失效 → 结构级谓词为真则经 post 投递器在任务线发
 // queue_rebuilt(先换配置后 emit, 对齐 Python 先重建后 emit)。post 为空(--once 无投递器):

@@ -41,7 +41,7 @@ C++ 后端采用**领域所有权 + 显式窄端口 + 静态组合根**：每个
 | `ops` | 危险操作独立层：recheck、跳检相位机、filelist 校验、保护策略与冷却；微步线认领者 | 高危动作门禁、提交点检查、冷却/去重策略 | `contracts`；端口 `WriteActionsPort` | `skip_checking_tag` | `skip_check_day`、`skip_check_backup`、`recheck_fails`、`recheck_cooldowns` 切片 |
 | `grouping` | 辅种分组、缺文件扫描、下载冲突闸门、组空解散与过渡态容忍计数 | 分组键、归组/裂组规则、缺文件与冲突判定 | `contracts`；端口 `WriteActionsPort`、`MaintenancePort` | `grouping` | `transitional_missing_skips` 切片、轮内扫描去重集合 |
 | `rules` | 规则引擎：事件分派、触发/条件/动作、去重冷却、执行历史、L2/全量重建；interval 规则任务经 `task_scheduler` 队列在任务线按预算驱动 | 规则语义、动作装配、执行历史/冷却、interval 任务调度 | `contracts`、`task_scheduler`；端口：`OpsPort`、`MaintenancePort`、`GroupingPort`、`RelocatePort`、`TransferPort`、`WriteActionsPort` 等 | `rules_config`、`interval` | `exec_history`、`rule_traces`、`reannounce_ts` 切片；interval 任务队列（内存） |
-| `hr` | HR 在线核实子系统：站点适配、bencode/解析、波次队列、状态/报告 | 站点协议差异、波次状态机、限速与线程生命周期 | `contracts`、`platform` | `hr_check`（并消费 `trackers` 的 HR 派生部分） | HR 自有存储/运行态（兼容现有数据目录） |
+| `hr` | HR 在线核实子系统：站点适配、bencode/解析、波次队列、状态/报告 | 站点协议差异、波次状态机、限速与线程生命周期 | `contracts`、`platform` | `hr_check`、`trackers`（HR 派生部分） | HR 自有存储/运行态（兼容现有数据目录） |
 | `relocate` | 整组迁移：别名单元、只读预检、作业账本、相位机执行与 mover/anchor 语义 | 路径/别名几何、作业状态机、删除锚点扩展 | `contracts`、`platform`、`hr`（bencode 编解码, fastresume 改写）；端口 `WriteActionsPort`、`GroupingPort` | `relocate` | `relocate` 作业账本切片、迁移日志/状态 |
 | `traffic_monitor` | 流量传感器与历史：v4 `.dat` 块采样、序列/聚合、来源快照所有者 | 采样格式、块基线/回合、来源/周期/历史视图 | `contracts`、`platform` | `traffic_source`、`qb_traffic` | 流量快照（source/periods/history）；`qb-traffic-v4/` 数据文件 |
 | `speed_policy` | 全局限速曲线策略：由曲线与流量快照计算限速并经 `write_actions` 写 qB | 曲线分档/最严规则、手动保护、节流 | `contracts`；`TrafficSnapshotPort`、`WriteActionsPort` | `global_speed_limit_curve`、`traffic_source` | `speed_limit_curve` 切片；快照 `limit` 段经端口发布 |
@@ -119,6 +119,7 @@ struct Post { bool dry_run; };
 - 生命周期由 `app` 的静态装配表交给 `runtime`：构造顺序为依赖偏序，启动按表正序、停止逆序；`start`/`stop` 必须幂等，`stop` 先叫停后 join。
 - `Configurable::apply_config(const ConfigSnapshot& old, const ConfigSnapshot& next) -> ApplyOutcome`：每次热重载无条件调用；模块只比较自己认领段（值相等即短路返回 `none`）；返回 `{module, action, detail}` 供汇总。禁止重建中央 L0/L1/L2 分派表。
 - `config_runtime` 维护段认领注册表（模块名 -> 段集合），启动/CI 校验「配置 schema 全部顶层段至少有一个认领者，且不出现幽灵段」；变更段无人认领 -> WARN + 触发 `RuntimeRebuilt` 一次。
+- 模块以 `contracts/config_claims.hpp` 的 `ConfigClaim`（静态 `config_claim()`，只读）声明模块名与认领段；`app` 的 `production_claimed_config_sections()` 按装配序聚合为 section -> [模块名] 数组，供 `/api/config/schema` 的 `levels.claimed_sections` 排障对照（认领名用 C++ 模块名：`platform` / `speed_policy` / `traffic_monitor`）。
 - 配置对象为不可变 `std::shared_ptr<const ConfigSnapshot>`；模块每轮现读当前快照，不跨轮缓存旧对象；热重载提交只发生在主循环线程。
 
 ### 4.3 能力接口（替代 getattr loop hooks）

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
@@ -57,6 +58,11 @@ public:
                       contracts::WriteActionsPort& writes);
 
     static const char* module_name();
+    static contracts::ConfigClaim config_claim() {
+        return {module_name(),
+                {"delete_tags", "delete_tags_if_has_no_torrents", "add_episode_tags",
+                 "maintenance_tag_mode", "remove_similar_tags", "hr"}};
+    }
 
     // New-torrent path: parse files once and add a contiguous episode tag (conservative:
     // non-contiguous/missing files skip tagging). Existing refresh stages never tag.

@@ -38,6 +38,7 @@
 #endif
 
 #include "auto_qb/config_runtime/config.hpp"
+#include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/types.hpp"
 #include "auto_qb/contracts/web_ports.hpp"
@@ -2770,8 +2771,12 @@ void test_log_err_schema_preview_and_static_files() {
     schema_model->set_config_tree(WebJson::object());
 
     WebRuntimeOptions schema_options;
-    schema_options.claimed_config_sections = {
-        {"webui", WebJson::array({"webui"})}};
+    schema_options.claimed_config_sections =
+        auto_qb::contracts::aggregate_config_claims({
+            {"hr", {"hr_check", "trackers"}},
+            {"tracker", {"trackers"}},
+            {"webui", {"web"}},
+        });
     auto schema_web =
         make_module(0, "secret-token", true, schema_model, schema_options);
     const auto schema = request(*schema_web, "GET", "/api/config/schema");
@@ -2855,12 +2860,21 @@ void test_log_err_schema_preview_and_static_files() {
     CHECK(rules_group->at("fields")[0].at("ui_only").get<bool>());
 
     // Claimed sections survive the schema merge; the value keeps its
-    // string-array shape.
-    CHECK(payload["levels"].at("claimed_sections").contains("webui"));
+    // string-array shape and multi-module claims on one section are appended
+    // in claim order (same contract as Python routes/config.py).
     const auto& claimed = payload["levels"].at("claimed_sections");
     CHECK(claimed.is_object());
-    CHECK(claimed.at("webui").is_array());
-    CHECK_EQ(claimed.at("webui")[0].get<std::string>(), "webui");
+    CHECK_EQ(claimed.size(), 3U);
+    CHECK(claimed.contains("web"));
+    CHECK(claimed.at("web").is_array());
+    CHECK_EQ(claimed.at("web")[0].get<std::string>(), "webui");
+    CHECK(claimed.contains("hr_check"));
+    CHECK_EQ(claimed.at("hr_check")[0].get<std::string>(), "hr");
+    CHECK(claimed.contains("trackers"));
+    CHECK(claimed.at("trackers").is_array());
+    CHECK_EQ(claimed.at("trackers").size(), 2U);
+    CHECK_EQ(claimed.at("trackers")[0].get<std::string>(), "hr");
+    CHECK_EQ(claimed.at("trackers")[1].get<std::string>(), "tracker");
 
     // Deep equality against the embedded golden. The only runtime-side merge
     // is levels.claimed_sections; every other top-level value mirrors the golden.
@@ -2891,9 +2905,8 @@ void test_log_err_schema_preview_and_static_files() {
         CHECK(fallback_res.json["levels"].at("claimed_sections").is_object());
         CHECK_EQ(fallback_res.json["levels"].at("claimed_sections").size(), 0U);
     }
-    // Production wiring leaves claimed_config_sections at its default (null):
-    // the C++ module model has no per-module section claim surface yet, so the
-    // endpoint serves an empty claim map. Pin that shape here.
+    // Unset options (module constructed without claim wiring) keep the
+    // defensive empty-object shape instead of null/500.
     {
         auto default_module = make_module(0, "secret-token", true, schema_model,
                                           WebRuntimeOptions{});

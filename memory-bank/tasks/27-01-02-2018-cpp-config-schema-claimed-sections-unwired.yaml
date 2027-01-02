@@ -3,13 +3,23 @@ topic: cpp-config-schema-claimed-sections-unwired
 plan: ''
 issues:
 - memory-bank/issues/27-01-02-2018-bug-cpp-config-schema-claimed-sections-unwired.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2027-01-02 20:18
-events: []
+  state: done
+  evidence: contracts/config_claims.hpp 认领声明 + 各模块 config_claim()；app.cpp production_claimed_config_sections() 接线 web_options.claimed_config_sections；路由级多模块同段合并用例与 assembly 全量映射断言通过；C++ CTest 63/63
+  updated: 2027-01-02 23:25
+events:
+- time: 2027-01-02 23:25
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2027-01-02 23:26
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'C++ config schema 段认领表接线: contracts/config_claims.hpp 声明面 + 各模块 config_claim() + app.cpp production_claimed_config_sections() 聚合, webui 多模块同段合并与 assembly 生产映射测试补齐'
 hold: ''
-checksum: e18ff27b27b0e1c1a7005927f526be928ffa5817f626b7fc9aedf8db752c35f7
+checksum: a2d5e17ca887ffe24d0f69d190437fe905571dfde2bd5df6e6b0a9f6b3e915bc

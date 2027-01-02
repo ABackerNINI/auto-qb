@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
@@ -178,6 +179,9 @@ public:
                    contracts::QbReadPort* qb = nullptr,
                    contracts::MaintenancePort* maintenance = nullptr);
     static const char* module_name() { return "grouping"; }
+    static contracts::ConfigClaim config_claim() {
+        return {module_name(), {"grouping"}};
+    }
 
     // ---- StageVisitor ----
     void on_transitions(const contracts::Transitions& ev) override;

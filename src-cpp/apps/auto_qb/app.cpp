@@ -33,6 +33,7 @@
 #include "auto_qb/notify/module.hpp"
 #include "auto_qb/ops/module.hpp"
 #include "auto_qb/relocate/module.hpp"
+#include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/platform/fs.hpp"
 #include "auto_qb/platform/http_server.hpp"
@@ -2933,6 +2934,28 @@ void auto_qb::app::apply_config_updated_commit(
     }
 }
 
+contracts::WebJson auto_qb::app::production_claimed_config_sections() {
+    // 聚合顺序对齐 Python qbmanager 装配清单（logging -> notify -> webui -> hr -> tracker ->
+    // traffic_snapshot/speed_curve -> maintenance -> grouping -> ops -> rules -> relocate -> fuse）。
+    // C++ 模块边界与 Python 不同: platform 认领 logging; traffic_monitor 同时认领
+    // traffic_source / qb_traffic; speed_policy 认领曲线与来源段（认领名用 C++ 模块名）。
+    return contracts::aggregate_config_claims({
+        platform::config_claim(),
+        notify::NotifyModule::config_claim(),
+        webui::WebuiModule::config_claim(),
+        hr::HrModule::config_claim(),
+        tracker::TrackerModule::config_claim(),
+        traffic_monitor::TrafficMonitorModule::config_claim(),
+        speed_policy::SpeedPolicyModule::config_claim(),
+        maintenance::MaintenanceModule::config_claim(),
+        grouping::GroupingModule::config_claim(),
+        ops::OpsModule::config_claim(),
+        rules::RuleEngine::config_claim(),
+        relocate::RelocateModule::config_claim(),
+        fuse::FuseModule::config_claim(),
+    });
+}
+
 namespace {
 
 class QbAppWebSpeedPort final : public AppWebSpeedReadPort {
@@ -3639,12 +3662,9 @@ int run_app(int argc, char** argv) {
         auto web_read_model = create_app_web_read_model(
             config_path, loaded.config, std::move(web_deps));
         webui::WebRuntimeOptions web_options;
-        // claimed_config_sections 遗留: Python /api/config/schema 按
-        // manager.host.modules() 聚合每模块 sections() -> [模块名] 的段认领表
-        // (routes/config.py::api_config_schema)。C++ contracts 侧没有等价的模块
-        // sections()/name() 注册表(restart_managed_sections 只是重启作用域硬编码
-        // 集合, 不是认领登记), 故生产装配留空 {}; 段认领聚合待 C++ 模块认领声明
-        // 面落地后再接线, 本批不硬造模块契约。
+        // 模块配置段认领表: 与 Python /api/config/schema levels.claimed_sections 同源,
+        // 按装配序聚合各模块 config_claim()（声明单点在模块侧, 本处只接线）。
+        web_options.claimed_config_sections = production_claimed_config_sections();
         web_options.error_events = error_ring;
         web_options.traffic_stream_scope_guard =
             make_traffic_stream_scope_guard(route_deps);

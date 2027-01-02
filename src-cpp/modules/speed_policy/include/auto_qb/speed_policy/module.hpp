@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/ports.hpp"
 
@@ -154,6 +155,10 @@ public:
                       SpeedLimitReadPort* speed_reader = nullptr);
 
     static constexpr const char* module_name() { return "speed_policy"; }
+    static contracts::ConfigClaim config_claim() {
+        // 曲线本体 + 来源段（dat 路径取自 traffic_source）; 对齐 Python speed_curve 模块。
+        return {module_name(), {"global_speed_limit_curve", "traffic_source"}};
+    }
 
     void configure(std::shared_ptr<const contracts::ConfigView> config);
     // Atomically replaces configuration only when the complete speed/traffic

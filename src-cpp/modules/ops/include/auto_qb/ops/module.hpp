@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
@@ -192,6 +193,9 @@ public:
               contracts::TorrentReadModel& torrents, OpsPort& ops);
 
     static const char* module_name();
+    static contracts::ConfigClaim config_claim() {
+        return {module_name(), {"skip_checking_tag"}};
+    }
 
     void set_clock(std::function<double()> clock);
     void set_date_provider(std::function<std::string()> date_provider);

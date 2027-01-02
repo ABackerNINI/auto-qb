@@ -19,6 +19,7 @@
 #include <thread>
 #include <vector>
 
+#include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/stages.hpp"
 #include "auto_qb/contracts/web_http_port.hpp"
@@ -262,6 +263,9 @@ public:
     ~WebuiModule();
 
     static const char* module_name();
+    static contracts::ConfigClaim config_claim() {
+        return {module_name(), {"web"}};
+    }
 
     WebStartResult start(bool dry_run = false);
     void stop();

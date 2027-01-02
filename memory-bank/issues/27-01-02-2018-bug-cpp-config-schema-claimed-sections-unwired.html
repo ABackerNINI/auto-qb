@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/27-01-02-2018-cpp-config-schema-claimed-sections-unwired.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="Done">
 <meta name="issue-title" content="levels.claimed_sections 生产恒 {}：C++ 模块认领声明面缺失">
 <meta name="issue-summary" content="C++ contracts 无模块 sections()/name() 认领面，app.cpp 装配 web_options.claimed_config_sections 留空，/api/config/schema 的 levels.claimed_sections 恒为空对象；Python 按 manager.host.modules() 聚合 section-&gt;[模块名]">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">27-01-02-2018-bug-cpp-config-schema-claimed-sections-unwired</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2027-01-02 20:18</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Done</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">src-cpp</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -144,11 +144,14 @@ src-cpp/modules/webui/src/module.cpp:3432-3434 取 claimed_config_sections → �
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2027-01-02 20:18 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2027-01-02 — 状态 Open → Done（kb.step）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2027-01-02 23:12 仍复现 —— <code>src-cpp/apps/auto_qb/app.cpp</code> 装配 <code>web_options</code> 未赋值 <code>claimed_config_sections</code>（<code>grep claimed_config_sections</code> 仅测试与 webui 读取处命中），生产实例 <code>levels.claimed_sections</code> 恒 <code>{}</code>。修复后由 <code>production_claimed_config_sections()</code> 聚合 20 段、同段多模块按装配序成数组。</p>
   <h3>修复后补充</h3>
-  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+  <p><strong>实际修法</strong>：<code>contracts/config_claims.hpp</code> 新增只读认领声明 <code>ConfigClaim{name, sections}</code> 与 <code>append_config_claims/aggregate_config_claims</code>（section -&gt; [模块名]，同段多模块按认领序追加）；各模块以静态 <code>config_claim()</code> 声明：platform→logging、notify→notify、webui→web、hr→hr_check/trackers、tracker→trackers、traffic_monitor→traffic_source/qb_traffic、speed_policy→global_speed_limit_curve/traffic_source、maintenance→6 段、grouping→grouping、ops→skip_checking_tag、rules→rules_config/interval、relocate→relocate、fuse→download_fuse（共 20 段，键集与 Python 一致）。<code>app.cpp</code> 新增 <code>production_claimed_config_sections()</code> 按 Python 模块注册序聚合，并接线 <code>web_options.claimed_config_sections = production_claimed_config_sections()</code>。C++ 模块边界与 Python 文件不同，认领名用 C++ 模块名（<code>platform</code>/<code>speed_policy</code>/<code>traffic_monitor</code> 对应 Python 的 logging/speed_curve/traffic_snapshot+qb_traffic），已在 ARCHITECTURE.md 记明。</p>
+  <p><strong>验证方式</strong>：<code>test_webui</code> 路由级用例改为用 <code>aggregate_config_claims</code> 注入 <code>hr</code>/<code>tracker</code>/<code>webui</code> 三模块并断言 <code>/api/config/schema</code> 的 <code>levels.claimed_sections</code> 含 <code>trackers -&gt; ["hr","tracker"]</code> 多模块同段合并；<code>test_assembly</code> 断言 <code>production_claimed_config_sections()</code> 20 键全量映射与 <code>app.cpp</code> 接线静态守卫。</p>
+  <p><strong>测试数字</strong>：C++ CTest 63/63 通过（含 webui、assembly）。</p>
 </section>
 
 <footer>

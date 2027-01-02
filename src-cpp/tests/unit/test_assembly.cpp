@@ -240,6 +240,33 @@ int main() {
     };
     CHECK_EQ(names.size(), static_cast<std::size_t>(11));
 
+    // 造段认领生产聚合: 与 Python /api/config/schema levels.claimed_sections 同键集(20 段),
+    // 同段多模块按装配序追加为数组; C++ 模块边界命名(platform/speed_policy/traffic_monitor)。
+    {
+        const auto claimed = auto_qb::app::production_claimed_config_sections();
+        CHECK(claimed.is_object());
+        CHECK_EQ(claimed.size(), static_cast<std::size_t>(20));
+        const std::vector<std::string> claim_keys = {
+            "logging", "notify", "web", "hr_check", "trackers", "traffic_source",
+            "global_speed_limit_curve", "delete_tags", "delete_tags_if_has_no_torrents",
+            "add_episode_tags", "maintenance_tag_mode", "remove_similar_tags", "hr",
+            "grouping", "skip_checking_tag", "rules_config", "interval", "qb_traffic",
+            "relocate", "download_fuse"};
+        for (const auto& key : claim_keys) CHECK(claimed.contains(key));
+        CHECK_EQ(claimed.at("trackers").size(), static_cast<std::size_t>(2));
+        CHECK_EQ(claimed.at("trackers")[0].get<std::string>(), "hr");
+        CHECK_EQ(claimed.at("trackers")[1].get<std::string>(), "tracker");
+        CHECK_EQ(claimed.at("traffic_source").size(), static_cast<std::size_t>(2));
+        CHECK_EQ(claimed.at("traffic_source")[0].get<std::string>(), "traffic_monitor");
+        CHECK_EQ(claimed.at("traffic_source")[1].get<std::string>(), "speed_policy");
+        CHECK_EQ(claimed.at("web")[0].get<std::string>(), "webui");
+        CHECK_EQ(claimed.at("logging")[0].get<std::string>(), "platform");
+        CHECK_EQ(claimed.at("global_speed_limit_curve")[0].get<std::string>(), "speed_policy");
+        CHECK_EQ(claimed.at("qb_traffic")[0].get<std::string>(), "traffic_monitor");
+        CHECK_EQ(claimed.at("interval")[0].get<std::string>(), "rules");
+        CHECK_EQ(claimed.at("download_fuse")[0].get<std::string>(), "fuse");
+    }
+
     // Construction and subscription smoke: all sync-stage modules construct, have unique names,
     // and can be wired onto the same stage board without interference.
     auto_qb::sync_pipeline::StageBoard board;
@@ -552,6 +579,10 @@ int main() {
         std::stringstream buf;
         buf << in.rdbuf();
         CHECK(buf.str().find("rule_engine.set_ports(") != std::string::npos);
+        // 组合根接线静态守卫：/api/config/schema 的段认领表必须来自生产聚合而非留空。
+        CHECK(buf.str().find(
+                  "web_options.claimed_config_sections = production_claimed_config_sections()") !=
+              std::string::npos);
     }
 
     return auto_qb::test::finish("assembly");

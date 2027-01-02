@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "auto_qb/contracts/config_claims.hpp"
 #include "auto_qb/contracts/config_views.hpp"
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/contracts/stages.hpp"
@@ -280,6 +281,10 @@ public:
     TrafficMonitorModule();
     TrafficMonitorModule(std::shared_ptr<const contracts::ConfigView> config, std::string data_dir);
     static const char* module_name() { return "traffic_monitor"; }
+    static contracts::ConfigClaim config_claim() {
+        // 合并承接 Python traffic_snapshot(traffic_source) 与 qb_traffic(qb_traffic) 两角色。
+        return {module_name(), {"traffic_source", "qb_traffic"}};
+    }
 
     void configure(std::shared_ptr<const contracts::ConfigView> config);
     void set_data_dir(std::string data_dir);

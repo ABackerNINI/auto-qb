@@ -45,6 +45,10 @@ private:
 
 }  // namespace
 
+contracts::ConfigClaim config_claim() {
+    return {"platform", {"logging"}};
+}
+
 void init_logging(
     const std::string& level,
     std::shared_ptr<contracts::ErrorEventRing> error_ring) {
