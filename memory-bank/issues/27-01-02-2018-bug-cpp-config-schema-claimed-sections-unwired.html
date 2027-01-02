@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>levels.claimed_sections 生产恒 {}：C++ 模块认领声明面缺失 · bug · 计划外问题</title>
+<meta name="issue-slug" content="cpp-config-schema-claimed-sections-unwired">
+<meta name="issue-stamp" content="27-01-02-2018">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="cpp-webui-parity-gaps">
+<meta name="doc-refs" content="memory-bank/tasks/27-01-02-2018-cpp-config-schema-claimed-sections-unwired.yaml">
+<meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="levels.claimed_sections 生产恒 {}：C++ 模块认领声明面缺失">
+<meta name="issue-summary" content="C++ contracts 无模块 sections()/name() 认领面，app.cpp 装配 web_options.claimed_config_sections 留空，/api/config/schema 的 levels.claimed_sections 恒为空对象；Python 按 manager.host.modules() 聚合 section-&gt;[模块名]">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>levels.claimed_sections 生产恒 {}：C++ 模块认领声明面缺失</h1>
+<p class="lede">C++ contracts 无模块 sections()/name() 认领面，app.cpp 装配 web_options.claimed_config_sections 留空，/api/config/schema 的 levels.claimed_sections 恒为空对象；Python 按 manager.host.modules() 聚合 section-&gt;[模块名]</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">27-01-02-2018-bug-cpp-config-schema-claimed-sections-unwired</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2027-01-02 20:18</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">src-cpp</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>E2 后 C++ <code>GET /api/config/schema</code> 的 <code>levels.claimed_sections</code> 在生产恒为 <code>{}</code>：<code>app.cpp</code> 装配 <code>web_options</code> 时未填 <code>claimed_config_sections</code>（全仓仅测试赋值）。Python 路由 <code>config.py:139-146</code> 按 <code>manager.host.modules()</code> 的 <code>sections()</code> 聚合 section → [模块名数组]。C++ contracts 无模块 <code>sections()/name()</code> 认领声明面，本批按约定不硬造契约、只留注释。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+<pre><code># 取证 2027-01-02（E2 评审 r1 正确性 minor，已修其余条）
+src-cpp/apps/auto_qb/app.cpp:3624-3629  生产留空 {}（注释写明 Python 聚合源与 C++ 缺口）
+src-cpp/modules/webui/src/module.cpp:3432-3434 取 claimed_config_sections → 非对象回落空对象 → levels.claimed_sections
+对比 Python: src/auto_qb/webui/server/routes/config.py:139-146</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+<table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>任何 C++ 生产实例 GET /api/config/schema</td></tr>
+    <tr><td>影响范围</td><td>前端/排障对照「段→认领模块」恒空（不阻塞设置页卡片渲染）</td></tr>
+    <tr><td>严重度</td><td>低-中</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号名 + grep 关键词；行号取证 2027-01-02（E4/round3 收尾入池时）。</p>
+  <ul>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:3624-3629</code> web_options 装配点 · grep <code>claimed_config_sections</code></li>
+    <li><code>src-cpp/modules/webui/src/module.cpp</code> build_config_schema · levels.claimed_sections 合并</li>
+    <li>C++ contracts 模块接口（当前无 sections()/name() 认领面）</li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">根因：C++ 模块契约无「认领配置段」声明面，webui 只能暴露调用方传入的 map</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>在 contracts 模块接口加只读认领声明（claimed_sections()/name()，各模块实现），app.cpp 装配时按 Python 口径聚合为数组；补路由级测试覆盖多模块同段合并。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2027-01-02 20:18 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  27-01-02-2018-bug-cpp-config-schema-claimed-sections-unwired.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

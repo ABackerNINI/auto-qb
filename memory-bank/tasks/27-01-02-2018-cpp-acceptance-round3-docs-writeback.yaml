@@ -1,0 +1,15 @@
+key: cpp-acceptance-round3-docs-writeback
+topic: cpp-acceptance-round3-docs-writeback
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2018-docs-cpp-acceptance-round3-docs-writeback.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:18
+events: []
+hold: ''
+checksum: a62b7b46a4c9c0324fd485bf882d106eebc64b75cc197767e4205939c0c75e9c

@@ -1,0 +1,15 @@
+key: transfer-traffic-error-degrade-http
+topic: transfer-traffic-error-degrade-http
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2017-test-transfer-traffic-error-degrade-http.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:17
+events: []
+hold: ''
+checksum: 3b189d2fb06316ae67d552563c779f4e4d1d9988987bcc6111fa987cd3cafa78

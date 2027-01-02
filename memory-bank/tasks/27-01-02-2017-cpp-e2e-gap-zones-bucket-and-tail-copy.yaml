@@ -1,0 +1,15 @@
+key: cpp-e2e-gap-zones-bucket-and-tail-copy
+topic: cpp-e2e-gap-zones-bucket-and-tail-copy
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2017-bug-cpp-e2e-gap-zones-bucket-and-tail-copy.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:17
+events: []
+hold: ''
+checksum: 4d2e6690854367a171cf11822d440edf886277d486382244a682079b1a6f724e

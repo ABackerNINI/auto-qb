@@ -1,0 +1,15 @@
+key: cpp-relocate-group-aggregate-null
+topic: cpp-relocate-group-aggregate-null
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2018-bug-cpp-relocate-group-aggregate-null.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:18
+events: []
+hold: ''
+checksum: 1398beb2489a209e25da5a9542ebdab072d11e2eb85a96d65155b8b46733012d

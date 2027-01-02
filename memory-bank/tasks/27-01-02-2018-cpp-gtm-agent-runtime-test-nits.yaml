@@ -1,0 +1,15 @@
+key: cpp-gtm-agent-runtime-test-nits
+topic: cpp-gtm-agent-runtime-test-nits
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2018-test-cpp-gtm-agent-runtime-test-nits.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:18
+events: []
+hold: ''
+checksum: dc4efc07cadb7859a5c9684813b077eaf45a09b7c3d083612c8cde73ccbf765f

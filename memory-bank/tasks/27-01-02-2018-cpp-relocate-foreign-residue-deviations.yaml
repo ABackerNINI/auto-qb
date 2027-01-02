@@ -1,0 +1,15 @@
+key: cpp-relocate-foreign-residue-deviations
+topic: cpp-relocate-foreign-residue-deviations
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2018-bug-cpp-relocate-foreign-residue-deviations.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:18
+events: []
+hold: ''
+checksum: 6b3bb2aaa0e85535be3c806ec7a12afeef1891b8c77358bd8071b0204be822b7

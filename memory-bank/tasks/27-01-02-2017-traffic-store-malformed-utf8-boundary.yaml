@@ -1,0 +1,15 @@
+key: traffic-store-malformed-utf8-boundary
+topic: traffic-store-malformed-utf8-boundary
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2017-test-traffic-store-malformed-utf8-boundary.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:17
+events: []
+hold: ''
+checksum: 4e1ed509ddba501b8e6b18f5f93f5ff3f82289f04c41384a95fa4e7e77bab1c3

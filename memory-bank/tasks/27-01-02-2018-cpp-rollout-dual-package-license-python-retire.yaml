@@ -1,0 +1,15 @@
+key: cpp-rollout-dual-package-license-python-retire
+topic: cpp-rollout-dual-package-license-python-retire
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2018-feat-cpp-rollout-dual-package-license-python-retire.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:18
+events: []
+hold: ''
+checksum: 8263211c1e33e803e7d40a0af16a4a5df2cf32168052b13489c4d543c5d5b4da

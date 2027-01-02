@@ -869,5 +869,10 @@ events:
   step: ''
   from: ''
   to: 'E4: e2e cpp 档 admission（views 非 fast 14 条 @cpp + traffic-source-switch 入白名单；真浏览器 75/75 绿；修 1）'
+- time: 2027-01-02 20:23
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: D 批入池：round3 及前序全部未解决遗留逐项入池为 25 条独立 issue（doc-topic cpp-webui-parity-gaps，E3 真浏览器红 4 / E5 Python 测试缺口 5 / E5 C++ 测试 nit 5 / 实现边界偏差 5 / D 批文档-容器验证-rebase 3 / 范围外 rollout·stats paused·perf_snapshot_publish 3），总账 27-01-01-1324 ①–⑦ 复验标 Done 并指向新 issue；handoff 写入 round3 15 提交证据与入池清单
 hold: ''
-checksum: 6ac72c738b2171d521337140bc43ada78cf792de04581830bf8543cdf7d8c0c4
+checksum: 69bac7bf420d4efcbf3a55d0d390841876f7f7e44b19b87fc161b07886463d01

@@ -1,0 +1,15 @@
+key: cpp-e2e-fx-anchor-skin-rebuild-offset
+topic: cpp-e2e-fx-anchor-skin-rebuild-offset
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2017-bug-cpp-e2e-fx-anchor-skin-rebuild-offset.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:17
+events: []
+hold: ''
+checksum: b94fb8b7002b6c735d8c2f863eda5b369465f110af03101d11620ec914338a40

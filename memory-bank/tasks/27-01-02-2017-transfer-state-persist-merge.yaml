@@ -1,0 +1,15 @@
+key: transfer-state-persist-merge
+topic: transfer-state-persist-merge
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2017-test-transfer-state-persist-merge.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:17
+events: []
+hold: ''
+checksum: 539f9b31b448123fa035d91541284fa3ae03745fce41cc345f4dba6cb485d784

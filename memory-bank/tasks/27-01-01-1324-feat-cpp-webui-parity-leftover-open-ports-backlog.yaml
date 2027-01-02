@@ -3,18 +3,23 @@ topic: feat-cpp-webui-parity-leftover-open-ports-backlog
 plan: ''
 issues:
 - memory-bank/issues/27-01-01-1324-feat-feat-cpp-webui-parity-leftover-open-ports-backlog.html
-status: Open
+status: Done
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2027-01-01 13:24
+  state: done
+  evidence: round3 复验 2027-01-02：①-S2b relocate（959b3941/4bcd98e9/20beace5/6afd1d9c + R5 eddc44ff / R6a 5b08dd70 / R6b 811f68db / R1 9b693a20）、②-open-path（f655e9e9 + R4 8cfe5d3a）、③-claim/agent（cacc9342 + G1 3af0a2fe / G2 b92bcd4b / G3 ee953cef）、④-HR 定时泵+StageBoard 订阅（06fc88b8 + R2 7e2e2b81）、⑤-gtm 桥（cacc9342 + G1 3af0a2fe）、⑥-502 注入（959b3941/b2cdc055）、⑦-§3.2 数据缺口（d7972bf3 + R2 7e2e2b81 / R3 7ffeeb45 / R6a 5b08dd70 / R6b 811f68db / G4a d5c00c64 / G4b dd205c6b）全部闭合；残余偏差/测试缺口/e2e 红/文档/范围外项已转 25 条独立 issue（doc-topic cpp-webui-parity-gaps）
+  updated: 2027-01-02 20:21
 events:
 - time: 2027-01-01 23:33
   command: kb.wrap
   step: ''
   from: ''
   to: 'round2 B1-B8 总账逐条更新: 范围内欠项(POSIX 面/relocate 持久化+建链+fastresume+finalize/open-path 真实执行/claim+traffic agent/gtm 桥硬化/HR 维护泵/bulk 回执+写装饰层)落地, 文档回写 ACCEPTANCE §3.1/§3.2/§4'
+- time: 2027-01-02 20:21
+  command: kb.step
+  step: verify
+  from: open
+  to: done
 hold: ''
-checksum: e7fccd45217c9902aa7ec35eebd70611f91dd9b0ddf1f30b1853c3c02698d7b2
+checksum: 2efea7a5fa4d886675709065571176b9fa766587c25c1d2433268b04be49be29

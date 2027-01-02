@@ -1,0 +1,15 @@
+key: webui-errlog-unicode-whitespace-matrix
+topic: webui-errlog-unicode-whitespace-matrix
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-2017-test-webui-errlog-unicode-whitespace-matrix.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 20:17
+events: []
+hold: ''
+checksum: b86ad2136d21b0170d1f2057dc71f8fcbe66fcb890c9c011b0a49520f0991d73
