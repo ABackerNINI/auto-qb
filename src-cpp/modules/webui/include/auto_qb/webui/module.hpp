@@ -369,6 +369,7 @@ private:
     contracts::WebJson build_config_schema() const;
     void record_http_failure(const contracts::HttpRequest& request,
                              const contracts::HttpResponse& response) const;
+    void record_schema_warn(const std::string& detail) const;
     contracts::HttpResponse write_route_not_implemented(
         const std::string& command,
         const std::string& detail) const;

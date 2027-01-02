@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <mutex>
 #include <random>
 #include <regex>
 #include <set>
@@ -18,6 +19,7 @@
 
 #include "auto_qb/contracts/error_event_ring.hpp"
 #include "auto_qb/version.hpp"
+#include "config_schema_data.hpp"
 #include "url_credential_redaction.hpp"
 
 namespace auto_qb::webui {
@@ -3387,245 +3389,41 @@ contracts::HttpResponse WebuiModule::handle_config_reload(
 }
 
 contracts::WebJson WebuiModule::build_config_schema() const {
-    contracts::WebJson tree = read_model_->config_tree();
-    if (!tree.is_object()) tree = contracts::WebJson::object();
-    contracts::WebJson config =
-        tree.contains("config") && tree.at("config").is_object()
-            ? tree.at("config")
-            : tree;
-
-    static const std::set<std::string> kSensitiveParts = {
-        "password", "passwd", "passkey", "secret", "token", "api_key"};
-    static const std::set<std::string> kReadonlyPaths = {
-        "data_dir", "state_file", "schema_version", "fs", "fs.path_map"};
-    static const std::vector<std::string> kLogLevels = {
-        "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"};
-    static const std::vector<std::string> kNotifyLevels = {
-        "INFO", "WARNING", "ERROR"};
-    // The remaining notification channels are not implemented by the
-    // runtime/parser yet.  Keep this enum aligned with NOTIFY_CHANNELS.
-    static const std::vector<std::string> kNotifyChannels = {"platform"};
-
-    contracts::WebJson defaults = contracts::WebJson::object();
-    contracts::WebJson default_values = contracts::WebJson::object();
-    defaults["web"] = {
-        {"enabled", false},
-        {"host", "127.0.0.1"},
-        {"port", 8080},
-        {"token", ""},
-        {"skip_local_verify", false},
-        {"skip_check_menu", false},
-        {"ctx_menu_json", ""},
-    };
-    defaults["notify"] = {
-        {"enabled", false},
-        {"min_level", "ERROR"},
-        {"quiet_hours", ""},
-    };
-    std::function<void(const contracts::WebJson&, const std::string&)>
-        flatten_defaults = [&](const contracts::WebJson& value,
-                              const std::string& prefix) {
-            if (!value.is_object()) {
-                default_values[prefix] = value;
+    // The embedded declaration is immutable metadata; parse it once behind a
+    // one-time init (thread-safe), then hand out a per-request copy so a
+    // caller mutating the served payload cannot pollute the cached golden.
+    static contracts::WebJson cached_payload;
+    static std::once_flag cache_once;
+    std::call_once(cache_once, [this]() {
+        try {
+            contracts::WebJson parsed =
+                contracts::WebJson::parse(kConfigSchemaPayloadJson);
+            if (parsed.is_object()) {
+                cached_payload = std::move(parsed);
                 return;
             }
-            for (auto it = value.begin(); it != value.end(); ++it) {
-                const std::string path =
-                    prefix.empty() ? it.key() : prefix + "." + it.key();
-                flatten_defaults(it.value(), path);
-            }
-        };
-    flatten_defaults(defaults, "");
-
-    auto type_name = [](const contracts::WebJson& value) -> std::string {
-        if (value.is_null()) return "null";
-        if (value.is_boolean()) return "boolean";
-        if (value.is_number_integer()) return "integer";
-        if (value.is_number_float()) return "number";
-        if (value.is_string()) return "string";
-        if (value.is_array()) return "array";
-        if (value.is_object()) return "object";
-        return "unknown";
-    };
-
-    std::function<contracts::WebJson(const std::string&,
-                                     const std::string&,
-                                     const contracts::WebJson&)>
-        build_field = [&](const std::string& key,
-                          const std::string& path,
-                          const contracts::WebJson& value) {
-            contracts::WebJson field;
-            field["key"] = key;
-            field["path"] = path;
-            field["type"] = type_name(value);
-
-            bool sensitive = false;
-            for (const std::string& part : kSensitiveParts) {
-                if (key == part || path.find(part) != std::string::npos) {
-                    sensitive = true;
-                    break;
-                }
-            }
-            if (sensitive) {
-                field["sensitive"] = true;
-                field["default"] = "";
-            } else if (default_values.contains(path)) {
-                field["default"] = default_values.at(path);
-            } else if (value.is_object()) {
-                field["default"] = contracts::WebJson::object();
-            } else if (value.is_array()) {
-                field["default"] = contracts::WebJson::array();
-            } else if (value.is_boolean()) {
-                field["default"] = false;
-            } else if (value.is_number_integer()) {
-                field["default"] = 0;
-            } else if (value.is_number_float()) {
-                field["default"] = 0.0;
-            } else if (value.is_string()) {
-                field["default"] = "";
-            } else {
-                field["default"] = nullptr;
-            }
-
-            if (kReadonlyPaths.count(path)) field["readonly"] = true;
-
-            if (path == "logging.level") {
-                field["enum"] = contracts::WebJson::array();
-                for (const auto& level : kLogLevels) {
-                    field["enum"].push_back(level);
-                }
-            } else if (path == "notify.min_level") {
-                field["enum"] = contracts::WebJson::array();
-                for (const auto& level : kNotifyLevels) {
-                    field["enum"].push_back(level);
-                }
-            }
-            if (key == "type" && path.find("channels") != std::string::npos) {
-                field["enum"] = contracts::WebJson::array();
-                for (const auto& channel : kNotifyChannels) {
-                    field["enum"].push_back(channel);
-                }
-            }
-
-            if (value.is_object()) {
-                field["fields"] = contracts::WebJson::array();
-                for (auto it = value.begin(); it != value.end(); ++it) {
-                    const std::string child_path =
-                        path.empty() ? it.key() : path + "." + it.key();
-                    field["fields"].push_back(
-                        build_field(it.key(), child_path, it.value()));
-                }
-            } else if (value.is_array()) {
-                if (!value.empty()) {
-                    field["items_type"] = type_name(value.front());
-                    if (value.front().is_object()) {
-                        field["fields"] = contracts::WebJson::array();
-                        for (auto it = value.front().begin();
-                             it != value.front().end(); ++it) {
-                            field["fields"].push_back(
-                                build_field(it.key(),
-                                             path + "[]." + it.key(),
-                                             it.value()));
-                        }
-                    }
-                } else {
-                    field["items_type"] = "unknown";
-                }
-            }
-            return field;
-        };
-
-    contracts::WebJson groups = contracts::WebJson::array();
-    contracts::WebJson flat_fields = contracts::WebJson::array();
-
-    // build_field() recursively emits nested fields for each object.  The
-    // flat list is a second read-only walk so array item schemas are covered
-    // without mutating the grouped tree twice.
-    auto append_flat_field = [&](const contracts::WebJson& value,
-                                 const std::string& key,
-                                 const std::string& path) {
-        const contracts::WebJson field = build_field(key, path, value);
-        contracts::WebJson flat_field = {
-            {"key", key},
-            {"path", path},
-            {"type", field["type"]},
-            {"sensitive", field.value("sensitive", false)},
-            {"readonly", field.value("readonly", false)},
-        };
-        for (const char* optional_key :
-             {"enum", "items_type", "default"}) {
-            if (field.contains(optional_key)) {
-                flat_field[optional_key] = field.at(optional_key);
-            }
+            record_schema_warn("config schema payload is not a JSON object");
+        } catch (const std::exception& error) {
+            record_schema_warn(
+                std::string("config schema payload parse failed: ") + error.what());
         }
-        flat_fields.push_back(std::move(flat_field));
-    };
+        cached_payload = contracts::WebJson::object();
+    });
 
-    std::function<void(const contracts::WebJson&, const std::string&)>
-        collect_flat = [&](const contracts::WebJson& value,
-                          const std::string& path) {
-            if (value.is_object()) {
-                for (auto it = value.begin(); it != value.end(); ++it) {
-                    const std::string child_path =
-                        path.empty() ? it.key() : path + "." + it.key();
-                    append_flat_field(it.value(), it.key(), child_path);
-                    collect_flat(it.value(), child_path);
-                }
-            } else if (value.is_array() && !value.empty() &&
-                       value.front().is_object()) {
-                collect_flat(value.front(), path + "[]");
-            }
-        };
+    contracts::WebJson payload = cached_payload;
 
-    for (auto it = config.begin(); it != config.end(); ++it) {
-        contracts::WebJson group;
-        group["key"] = it.key();
-        group["label"] = it.key();
-        group["fields"] = contracts::WebJson::array();
-        if (it.value().is_object()) {
-            for (auto child = it.value().begin();
-                 child != it.value().end(); ++child) {
-                const std::string child_path =
-                    it.key() + "." + child.key();
-                group["fields"].push_back(
-                    build_field(child.key(), child_path, child.value()));
-            }
-        } else {
-            group["fields"].push_back(
-                build_field(it.key(), it.key(), it.value()));
-        }
-        groups.push_back(std::move(group));
-        if (!it.value().is_object()) {
-            append_flat_field(it.value(), it.key(), it.key());
-        }
-        collect_flat(it.value(), it.key());
-    }
-
-    contracts::WebJson payload;
-    payload["schema_version"] = 1;
-    payload["groups"] = std::move(groups);
-    payload["fields"] = std::move(flat_fields);
-    contracts::WebJson log_levels_json = contracts::WebJson::array();
-    for (const auto& level : kLogLevels) log_levels_json.push_back(level);
-    contracts::WebJson notify_levels_json = contracts::WebJson::array();
-    for (const auto& level : kNotifyLevels) {
-        notify_levels_json.push_back(level);
-    }
-    contracts::WebJson notify_channels_json = contracts::WebJson::array();
-    for (const auto& channel : kNotifyChannels) {
-        notify_channels_json.push_back(channel);
-    }
-    payload["constants"] = {
-        {"log_levels", std::move(log_levels_json)},
-        {"notify_levels", std::move(notify_levels_json)},
-        {"notify_channels", std::move(notify_channels_json)},
-    };
-    payload["levels"] = {
-        {"claimed_sections",
-         options_.claimed_config_sections.is_object()
-             ? options_.claimed_config_sections
-             : contracts::WebJson::object()}};
+    // Section -> owning-module claim is the only runtime-side merge (the
+    // Python route config.py performs the same merge after schema_payload()).
+    // Non-object claimed values (defensive default) collapse to an empty map.
+    contracts::WebJson claimed = options_.claimed_config_sections;
+    if (!claimed.is_object()) claimed = contracts::WebJson::object();
+    payload["levels"] = {{"claimed_sections", std::move(claimed)}};
     return payload;
+}
+
+void WebuiModule::record_schema_warn(const std::string& detail) const {
+    if (!options_.error_events) return;
+    options_.error_events->append("WARN", "config schema", detail, "webui");
 }
 
 contracts::HttpResponse WebuiModule::handle_config_schema(

@@ -3639,6 +3639,12 @@ int run_app(int argc, char** argv) {
         auto web_read_model = create_app_web_read_model(
             config_path, loaded.config, std::move(web_deps));
         webui::WebRuntimeOptions web_options;
+        // claimed_config_sections 遗留: Python /api/config/schema 按
+        // manager.host.modules() 聚合每模块 sections() -> [模块名] 的段认领表
+        // (routes/config.py::api_config_schema)。C++ contracts 侧没有等价的模块
+        // sections()/name() 注册表(restart_managed_sections 只是重启作用域硬编码
+        // 集合, 不是认领登记), 故生产装配留空 {}; 段认领聚合待 C++ 模块认领声明
+        // 面落地后再接线, 本批不硬造模块契约。
         web_options.error_events = error_ring;
         web_options.traffic_stream_scope_guard =
             make_traffic_stream_scope_guard(route_deps);
