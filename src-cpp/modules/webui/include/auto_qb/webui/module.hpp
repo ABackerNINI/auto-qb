@@ -25,6 +25,7 @@
 #include "auto_qb/contracts/web_ports.hpp"
 #include "auto_qb/webui/state_body.hpp"
 #include "auto_qb/webui/state_protocol.hpp"
+#include "auto_qb/webui/traffic_stream_hub.hpp"
 
 namespace auto_qb::contracts {
 class ErrorEventRing;
@@ -281,6 +282,9 @@ public:
     void set_static_dir(std::string directory);
     std::string static_fingerprint() const { return static_version_; }
     void invalidate_read_model();
+    // E2E traffic probe subscription registry; shared with the app-layer SSE
+    // stream handler so pump frames fan out onto the real /api/traffic SSE line.
+    std::shared_ptr<TrafficStreamHub> traffic_hub() const { return traffic_hub_; }
     const contracts::WebConfigView& config() const { return config_; }
     const contracts::WebJson& ctx_menu() const { return options_.ctx_menu; }
     std::size_t event_subscriber_count() const {
@@ -344,6 +348,8 @@ private:
         const contracts::HttpRequest& request);
     contracts::HttpResponse handle_traffic_stream(
         const contracts::HttpRequest& request);
+    contracts::HttpResponse handle_probe_traffic_stream(
+        const contracts::HttpRequest& request);
     contracts::HttpResponse handle_transfer_targets(
         const contracts::HttpRequest& request);
     contracts::HttpResponse handle_transfer_state(
@@ -367,6 +373,11 @@ private:
     static contracts::WebJson error_body(const std::string& error,
                                          const std::string& code);
     contracts::WebJson build_config_schema() const;
+    static bool probe_enabled();
+    static std::optional<double> parse_query_double(
+        const std::map<std::string, std::string>& query,
+        const std::string& key,
+        double fallback);
     void record_http_failure(const contracts::HttpRequest& request,
                              const contracts::HttpResponse& response) const;
     void record_schema_warn(const std::string& detail) const;
@@ -398,6 +409,8 @@ private:
     std::atomic<bool> stopping_{false};
     std::string version_;
     std::string static_version_;
+    std::shared_ptr<TrafficStreamHub> traffic_hub_;
+    std::unique_ptr<TrafficStreamProbe> probe_;
 
     struct StateCacheKey {
         std::int64_t revision = 0;

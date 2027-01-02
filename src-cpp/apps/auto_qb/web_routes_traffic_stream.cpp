@@ -8,6 +8,8 @@
 #include <string>
 
 #include "auto_qb/torrent_store/torrent_store.hpp"
+#include "auto_qb/webui/module.hpp"
+#include "auto_qb/webui/traffic_stream_hub.hpp"
 
 namespace auto_qb::app {
 namespace {
@@ -129,12 +131,30 @@ contracts::WebSseHandler make_traffic_stream_sse_handler(const WebRouteDeps& dep
             return;
         }
 
+        // Hold the per-scope subscription for the whole connection lifetime so
+        // the probe registry counts this SSE client and pump frames fan out to
+        // this queue; released when the connection closes.
+        auto hub = deps.web ? deps.web->traffic_hub() : nullptr;
+        std::shared_ptr<webui::TrafficStreamHub::Subscription> subscription;
+        std::shared_ptr<webui::TrafficStreamHub::Channel> channel;
+        if (hub) {
+            subscription = hub->subscribe(scope->raw);
+            channel = subscription->channel();
+        }
+
         std::uint64_t seq = 0;
         try {
             while (!stream.closing()) {
                 // Poll the existing snapshot; an empty sample yields a keepalive
                 // comment instead of a fabricated data point.
                 if (!stream.wait_for_event(kPollIntervalSeconds)) break;
+
+                if (channel) {
+                    if (auto frame = channel->pop()) {
+                        if (!stream.write_event("traffic", frame->dump())) break;
+                        continue;
+                    }
+                }
 
                 const double now = static_cast<double>(std::time(nullptr));
                 Json point = snapshot_point(deps, *scope, now);

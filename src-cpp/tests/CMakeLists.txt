@@ -164,6 +164,9 @@ auto_qb_add_test(test_traffic_subscription_pump unit/test_traffic_subscription_p
 target_link_libraries(test_traffic_subscription_pump PRIVATE auto_qb_app)
 add_test(NAME traffic_subscription_pump COMMAND test_traffic_subscription_pump)
 
+auto_qb_add_test(test_traffic_stream_probe unit/test_traffic_stream_probe.cpp)
+add_test(NAME traffic_stream_probe COMMAND test_traffic_stream_probe)
+
 auto_qb_add_test(test_web_routes_transfer unit/test_web_routes_transfer.cpp)
 target_link_libraries(test_web_routes_transfer PRIVATE auto_qb_app)
 add_test(NAME web_routes_transfer COMMAND test_web_routes_transfer)

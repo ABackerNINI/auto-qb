@@ -128,7 +128,8 @@ target_sources(auto_qb_webui PRIVATE
     modules/webui/src/state_protocol.cpp
     # /api/state direct writer: the only translation unit that includes the
     # amalgamated simdjson header (plan cpp-acceptance-perf, batch 2).
-    modules/webui/src/state_body_writer.cpp)
+    modules/webui/src/state_body_writer.cpp
+    modules/webui/src/traffic_stream_hub.cpp)
 # simdjson::simdjson carries the amalgamated header and the Windows dll-import switch;
 # runtime DLLs next to the exe come from auto_qb_copy_runtime_dlls below.
 target_link_libraries(auto_qb_webui PUBLIC simdjson::simdjson)

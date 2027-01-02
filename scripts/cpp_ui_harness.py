@@ -255,6 +255,9 @@ def main(argv: list[str] | None = None) -> int:
             env = _sanitized_env()
             env["PATH"] = str(exe.parent) + os.pathsep + env.get("PATH", "")
             env["AQB_WEB_STATIC_DIR"] = str(STATIC_DIR)
+            # Enable the E2E-only traffic pump probe route in the C++ binary,
+            # mirroring the Python ui_harness /__harness__/traffic_stream probe.
+            env["AQB_E2E_PROBE"] = "1"
             proc = subprocess.Popen(
                 [str(exe), str(cfg_path)],
                 cwd=str(work),

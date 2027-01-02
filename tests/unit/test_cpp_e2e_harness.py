@@ -40,6 +40,8 @@ import 期只插 sys.path + import, 不起服务)。行为化用例经 node 子�
 - test_cpp_run_wrapper_and_package_script: cpp-run.mjs 置 E2E_BACKEND=cpp 直调 cli.js; package.json 指向包装器
 - test_no_custom_free_port_and_default_zero: scripts 不另写 free_port 实现; --port 默认 0
 - test_python_default_harness_command_unchanged: python 默认档 HARNESS_CMD 仍是 ui_harness.py 逐字口径
+- test_probe_env_injected_by_cpp_harness: cpp 子进程 env 注入 AQB_E2E_PROBE=1 开探针路由
+- test_probe_route_gated_off_by_default: 探针路由仅在 AQB_E2E_PROBE=1 门控分支注册, 产品默认不挂
 """
 from __future__ import annotations
 
@@ -610,3 +612,19 @@ def test_python_default_harness_command_unchanged():
     assert "'uv run python scripts/ui_harness.py'" in text
     assert "--port 0" in text
     assert "cmd-result" in text and "skip-precheck" in text
+
+
+def test_probe_env_injected_by_cpp_harness():
+    text = _read("scripts/cpp_ui_harness.py")
+    assert 'env["AQB_E2E_PROBE"] = "1"' in text
+
+
+def test_probe_route_gated_off_by_default():
+    source = _read("src-cpp/modules/webui/src/module.cpp")
+    # 门控读取点: probe_enabled() 读 getenv AQB_E2E_PROBE, 非 "1" 即关。
+    assert 'std::getenv("AQB_E2E_PROBE")' in source
+    lines = source.splitlines()
+    gate_line = next(i for i, ln in enumerate(lines) if "if (probe_enabled())" in ln)
+    route_line = next(i for i, ln in enumerate(lines) if 'add_api_route("POST", "/__harness__/traffic_stream"' in ln)
+    # 路由注册处在 probe_enabled() 分支内, 产品默认不挂探针路径。
+    assert gate_line < route_line

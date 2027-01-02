@@ -3,10 +3,13 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -19,6 +22,7 @@
 #include "auto_qb/platform/http_server.hpp"
 #include "auto_qb/transfer/module.hpp"
 #include "auto_qb/webui/module.hpp"
+#include "auto_qb/webui/traffic_stream_hub.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 
 namespace {
@@ -159,6 +163,41 @@ struct FakeSse final : auto_qb::contracts::WebSseConnection {
         return true;
     }
     bool wait_for_event(double) override {
+        if (wait_calls < wait_results.size()) return wait_results[wait_calls++];
+        closed = true;
+        return false;
+    }
+    bool closing() const override { return closed; }
+};
+
+// Recording SSE connection with a hook fired on the first wait_for_event call,
+// so a hub frame can be published after the handler has subscribed.
+struct HookedSse final : auto_qb::contracts::WebSseConnection {
+    std::vector<std::pair<std::string, std::string>> events;
+    std::vector<std::string> comments;
+    std::vector<bool> wait_results;
+    std::size_t wait_calls = 0;
+    std::size_t write_count = 0;
+    bool closed = false;
+    std::function<void()> on_first_wait;
+    // When > 0, write_event throws std::runtime_error after this many accepted
+    // writes (to exercise the handler's catch(...) disconnect path).
+    int throw_after_writes = 0;
+
+    bool write_event(const std::string& event, const std::string& data) override {
+        ++write_count;
+        if (throw_after_writes > 0 && write_count > throw_after_writes) {
+            throw std::runtime_error("boom");
+        }
+        events.emplace_back(event, data);
+        return true;
+    }
+    bool write_comment(const std::string& comment) override {
+        comments.push_back(comment);
+        return true;
+    }
+    bool wait_for_event(double) override {
+        if (wait_calls == 0 && on_first_wait) on_first_wait();
         if (wait_calls < wait_results.size()) return wait_results[wait_calls++];
         closed = true;
         return false;
@@ -546,6 +585,107 @@ void test_sse_handler_reads_deps_after_construction() {
     CHECK_EQ(point.value("dl", 0LL), 128);
 }
 
+// Round3 E1: the SSE handler subscribes the real hub for the connection
+// lifetime; hub frames reach the per-connection queue, and unsubscribe clears
+// the registry when the handler returns. Two connections to the same scope
+// each keep their own full copy (no stealing between queues).
+void test_sse_handler_hub_fanout_and_cleanup() {
+    Fixture f;
+    auto hub = f.web.traffic_hub();
+    CHECK(hub != nullptr);
+
+    auto make_request = [](const std::string& scope) {
+        auto_qb::contracts::HttpRequest r;
+        r.method = "GET";
+        r.path = "/api/traffic/qb/stream";
+        r.query["scope"] = scope;
+        return r;
+    };
+
+    // One connection: the hub frame travels through the real handler queue.
+    {
+        HookedSse stream;
+        stream.wait_results = {true, false};
+        stream.on_first_wait = [&] {
+            Json point = Json::object({{"t", 1.0}, {"dl", 2000}, {"up", 1000}});
+            hub->publish(Json::object({{"global", Json::array({point})}}));
+        };
+        auto handler = auto_qb::app::make_traffic_stream_sse_handler(f.deps);
+        handler(make_request("global"), stream);
+
+        CHECK_EQ(stream.events.size(), std::size_t(2));
+        CHECK_EQ(stream.events[1].first, std::string("traffic"));
+        const Json traffic = Json::parse(stream.events[1].second);
+        CHECK_EQ(traffic.at("scope").get<std::string>(), std::string("global"));
+        CHECK(traffic.contains("seq"));
+        const Json point = traffic.at("points")[0];
+        CHECK_EQ(point.at("dl").get<int>(), 2000);
+        CHECK_EQ(point.at("up").get<int>(), 1000);
+
+        CHECK_EQ(hub->scope_subs("global"), std::size_t(0));
+        CHECK_EQ(hub->total_subs(), std::size_t(0));
+    }
+
+    // Two connections to the same scope: each queue receives its own copy.
+    {
+        HookedSse a, b;
+        a.wait_results = {true, false};
+        b.wait_results = {true, false};
+        auto publish = [&] {
+            Json point = Json::object({{"t", 1.0}, {"dl", 2000}, {"up", 1000}});
+            hub->publish(Json::object({{"global", Json::array({point})}}));
+        };
+        a.on_first_wait = publish;
+        b.on_first_wait = publish;
+        auto handler = auto_qb::app::make_traffic_stream_sse_handler(f.deps);
+        std::thread ta([&] { handler(make_request("global"), a); });
+        std::thread tb([&] { handler(make_request("global"), b); });
+        ta.join();
+        tb.join();
+
+        CHECK_EQ(a.events.size(), std::size_t(2));
+        CHECK_EQ(b.events.size(), std::size_t(2));
+        CHECK_EQ(a.events[1].first, std::string("traffic"));
+        CHECK_EQ(b.events[1].first, std::string("traffic"));
+        CHECK_EQ(Json::parse(a.events[1].second).at("scope").get<std::string>(),
+                 std::string("global"));
+        CHECK_EQ(Json::parse(b.events[1].second).at("scope").get<std::string>(),
+                 std::string("global"));
+
+        CHECK_EQ(hub->scope_subs("global"), std::size_t(0));
+        CHECK_EQ(hub->total_subs(), std::size_t(0));
+    }
+}
+
+// Round3 E1 r2: a write_event failure mid-stream is swallowed by the handler's
+// catch(...); the exception must not propagate to the route layer, and the
+// subscription is still released on return.
+void test_sse_handler_write_error_is_swallowed() {
+    Fixture f;
+    auto hub = f.web.traffic_hub();
+    CHECK(hub != nullptr);
+
+    auto_qb::contracts::HttpRequest req;
+    req.method = "GET";
+    req.path = "/api/traffic/qb/stream";
+    req.query["scope"] = "global";
+
+    HookedSse stream;
+    stream.wait_results = {true, false};
+    stream.throw_after_writes = 1;  // hello accepted; traffic write throws.
+    stream.on_first_wait = [&] {
+        Json point = Json::object({{"t", 1.0}, {"dl", 2000}, {"up", 100}});
+        hub->publish(Json::object({{"global", Json::array({point})}}));
+    };
+
+    auto handler = auto_qb::app::make_traffic_stream_sse_handler(f.deps);
+    // Must return without rethrowing the runtime_error.
+    handler(req, stream);
+
+    CHECK_EQ(hub->scope_subs("global"), std::size_t(0));
+    CHECK_EQ(hub->total_subs(), std::size_t(0));
+}
+
 int main() {
     test_transfer_test_validation();
     test_transfer_test_probe();
@@ -560,5 +700,7 @@ int main() {
     test_sse_scope_guard();
     test_sse_handler_frames();
     test_sse_handler_reads_deps_after_construction();
+    test_sse_handler_hub_fanout_and_cleanup();
+    test_sse_handler_write_error_is_swallowed();
     return auto_qb::test::finish("web_routes_transfer");
 }

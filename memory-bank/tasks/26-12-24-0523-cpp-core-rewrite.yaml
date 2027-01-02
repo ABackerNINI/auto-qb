@@ -859,5 +859,10 @@ events:
   step: ''
   from: ''
   to: 'E2: C++ /api/config/schema 对齐 Python schema_payload()（内嵌声明表+卡片分组+Python 对账守卫；修 9 入池 2；cpp.test 60/60）'
+- time: 2027-01-02 18:47
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'E1: C++ env 门控 /__harness__/traffic_stream 泵探针（Hub per-connection 扇出 + SSE 订阅接线；修 16；cpp.test 61/61）'
 hold: ''
-checksum: 5b3167b6bb2860bdc2d9790c543a93ab0417f6ac78c2c4cf69629aa3f80105f6
+checksum: 74275d2d91a6620b9021f7abc2ed852978d03f66d33646064a85733ed1481308

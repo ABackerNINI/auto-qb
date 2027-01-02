@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cctype>
 #include <cstdint>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -685,6 +686,8 @@ WebuiModule::WebuiModule(contracts::WebConfigView config,
     if (!options_.static_dir.empty()) {
         static_version_ = compute_static_fingerprint(options_.static_dir);
     }
+    traffic_hub_ = std::make_shared<TrafficStreamHub>();
+    probe_ = std::make_unique<TrafficStreamProbe>(traffic_hub_);
 }
 
 WebuiModule::~WebuiModule() { stop(); }
@@ -723,6 +726,7 @@ WebStartResult WebuiModule::start(bool dry_run) {
 
 void WebuiModule::stop() {
     stopping_.store(true);
+    if (probe_) probe_->stop();
     events_.close();
     if (server_) server_->stop();
     server_.reset();
@@ -1194,6 +1198,16 @@ void WebuiModule::register_routes() {
                        [this](const contracts::HttpRequest& request) {
                            return handle_traffic_stream(request);
                        });
+    }
+
+    // Harness-only pump probe. Registered solely behind the AQB_E2E_PROBE=1
+    // gate; production builds never expose the POST /__harness__/traffic_stream
+    // route (Python ui_harness probe parity).
+    if (probe_enabled()) {
+        add_api_route("POST", "/__harness__/traffic_stream",
+                      [this](const contracts::HttpRequest& request) {
+                          return handle_probe_traffic_stream(request);
+                      });
     }
 
     add_api_route("PUT", "/api/traffic/monitor/config",
@@ -3710,6 +3724,102 @@ contracts::HttpResponse WebuiModule::handle_traffic_stream(
     body["command"] = "traffic_qb_stream";
     body["enqueued"] = false;
     return json_response(501, body);
+}
+
+bool WebuiModule::probe_enabled() {
+    const char* flag = std::getenv("AQB_E2E_PROBE");
+    return flag != nullptr && std::string(flag) == "1";
+}
+
+std::optional<double> WebuiModule::parse_query_double(
+    const std::map<std::string, std::string>& query,
+    const std::string& key, double fallback) {
+    auto it = query.find(key);
+    if (it == query.end()) return fallback;
+    try {
+        std::size_t used = 0;
+        const double value = std::stod(it->second, &used);
+        if (used != it->second.size()) return std::nullopt;
+        return value;
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+contracts::HttpResponse WebuiModule::handle_probe_traffic_stream(
+    const contracts::HttpRequest& request) {
+    const auto& q = request.query;
+    // Mirrors the Python probe defaults: mode defaults to "status".
+    const std::string mode = q.count("mode") ? q.at("mode") : "status";
+
+    if (mode == "stop") {
+        probe_->stop();
+        return json_response(
+            200, contracts::WebJson::object({{"running", false}}));
+    }
+    if (mode == "status") {
+        return json_response(200, probe_->status());
+    }
+    if (mode != "start") {
+        return json_response(
+            200,
+            contracts::WebJson::object(
+                {{"ok", false},
+                 {"error", "mode must be start|stop|status"}}));
+    }
+
+    const auto reject_scope = [this] {
+        return json_response(
+            200,
+            contracts::WebJson::object(
+                {{"ok", false},
+                 {"error", "scope must be global|torrent:<hash>"}}));
+    };
+    // Empty / missing scope is rejected (Python default scope="" fails
+    // valid_scope); do not silently fall back to global.
+    const std::string scope = q.count("scope") ? q.at("scope") : "";
+    if (scope.empty()) return reject_scope();
+
+    PumpConfig cfg;
+    cfg.scope = scope;
+    const auto si = parse_query_double(q, "si", cfg.si);
+    const auto t0 = parse_query_double(q, "t0", cfg.t0);
+    const auto ttl = parse_query_double(q, "ttl_s", cfg.ttl_s);
+    if (!si || !t0 || !ttl) {
+        return json_response(
+            200,
+            contracts::WebJson::object(
+                {{"ok", false},
+                 {"error", "si must be in [0.1, 600] and ttl_s > 0"}}));
+    }
+    cfg.si = *si;
+    cfg.t0 = *t0;
+    cfg.ttl_s = *ttl;
+
+    const auto reject_numeric = [this] {
+        return json_response(
+            200,
+            contracts::WebJson::object(
+                {{"ok", false},
+                 {"error", "si must be in [0.1, 600] and ttl_s > 0"}}));
+    };
+    if (auto it = q.find("steps"); it != q.end()) {
+        const auto steps = parse_integer(it->second);
+        if (!steps) return reject_numeric();
+        cfg.steps = *steps;
+    }
+    if (auto it = q.find("up"); it != q.end()) {
+        const auto up = parse_integer(it->second);
+        if (!up) return reject_numeric();
+        cfg.up = *up;
+    }
+    if (auto it = q.find("dl"); it != q.end()) {
+        const auto dl = parse_integer(it->second);
+        if (!dl) return reject_numeric();
+        cfg.dl = *dl;
+    }
+
+    return json_response(200, probe_->start(cfg));
 }
 
 contracts::HttpResponse WebuiModule::handle_transfer_targets(

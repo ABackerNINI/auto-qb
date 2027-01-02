@@ -4657,6 +4657,122 @@ void test_url_credential_redaction_search_paths() {
     CHECK(!search_url_needs_masking("https://host/x?keep=1", false));
 }
 
+// Round3 E1: probe route gate + validation parity with the Python harness
+// probe. The POST /__harness__/traffic_stream route is registered solely when
+// AQB_E2E_PROBE=1 is read at module construction; without the gate it must
+// 404, and with it the validation body mirrors the Python stub.
+struct ProbeEnvGuard {
+    explicit ProbeEnvGuard(bool on) {
+        const char* original = std::getenv("AQB_E2E_PROBE");
+        was_present_ = original != nullptr;
+        original_ = original ? original : "";
+        apply(on);
+    }
+    ~ProbeEnvGuard() { restore(); }
+    ProbeEnvGuard(const ProbeEnvGuard&) = delete;
+    ProbeEnvGuard& operator=(const ProbeEnvGuard&) = delete;
+
+private:
+    bool was_present_ = false;
+    std::string original_;
+
+    static void apply(bool on) {
+#if defined(_WIN32)
+        _putenv_s("AQB_E2E_PROBE", on ? "1" : "");
+#else
+        if (on) {
+            setenv("AQB_E2E_PROBE", "1", 1);
+        } else {
+            unsetenv("AQB_E2E_PROBE");
+        }
+#endif
+    }
+    void restore() const {
+#if defined(_WIN32)
+        if (was_present_) {
+            _putenv_s("AQB_E2E_PROBE", original_.c_str());
+        } else {
+            _putenv_s("AQB_E2E_PROBE", "");
+        }
+#else
+        if (was_present_) {
+            setenv("AQB_E2E_PROBE", original_.c_str(), 1);
+        } else {
+            unsetenv("AQB_E2E_PROBE");
+        }
+#endif
+    }
+};
+
+void test_probe_traffic_stream_route_gate() {
+    // Gate off at construction: the route is absent. An unmatched non-API POST
+    // degrades to the static catch-all, which only allows GET/HEAD (405); the
+    // important gate assertion is that the probe handler is never reached.
+    ProbeEnvGuard env_off(false);
+    auto gated_off = make_module();
+    CHECK_EQ(request(*gated_off, "POST", "/__harness__/traffic_stream").status, 405);
+    gated_off.reset();
+
+    ProbeEnvGuard env_on(true);
+    auto gated_on = make_module();
+
+    // Default mode is status; explicit status also returns {running:false}.
+    ApiResponse resp = request(*gated_on, "POST", "/__harness__/traffic_stream");
+    CHECK_EQ(resp.status, 200);
+    CHECK(resp.parsed);
+    CHECK_EQ(resp.json.at("running").get<bool>(), false);
+
+    resp = request(*gated_on, "POST", "/__harness__/traffic_stream?mode=status");
+    CHECK_EQ(resp.json.at("running").get<bool>(), false);
+
+    // stop is idempotent and collapses to {running:false}.
+    resp = request(*gated_on, "POST", "/__harness__/traffic_stream?mode=stop");
+    CHECK_EQ(resp.status, 200);
+    CHECK_EQ(resp.json.at("running").get<bool>(), false);
+
+    // Unknown mode rejected with ok:false + error.
+    resp = request(*gated_on, "POST", "/__harness__/traffic_stream?mode=explode");
+    CHECK_EQ(resp.json.at("ok").get<bool>(), false);
+    CHECK(resp.json.at("error").get<std::string>().find("mode") !=
+          std::string::npos);
+
+    auto expect_reject = [&](const std::string& query) {
+        const ApiResponse r =
+            request(*gated_on, "POST", "/__harness__/traffic_stream" + query);
+        CHECK(r.parsed);
+        CHECK_EQ(r.json.at("ok").get<bool>(), false);
+    };
+    expect_reject("?mode=start&si=abc&scope=global");
+    expect_reject("?mode=start&ttl_s=0&scope=global");
+    expect_reject("?mode=start&ttl_s=-1&scope=global");
+    expect_reject("?mode=start&steps=x&scope=global");
+    expect_reject("?mode=start");                 // scope missing entirely
+    expect_reject("?mode=start&scope=");           // empty scope
+    expect_reject("?mode=start&scope=group:x");    // illegal scope shape
+
+    // Valid start: ack carries ok/running/scope/si/steps.
+    resp = request(*gated_on, "POST",
+                   "/__harness__/traffic_stream?mode=start&scope=global&steps=1&si=0.1");
+    CHECK_EQ(resp.status, 200);
+    CHECK_EQ(resp.json.at("ok").get<bool>(), true);
+    CHECK_EQ(resp.json.at("running").get<bool>(), true);
+    CHECK_EQ(resp.json.at("scope").get<std::string>(), std::string("global"));
+    CHECK_EQ(resp.json.at("steps").get<int>(), 1);
+    request(*gated_on, "POST", "/__harness__/traffic_stream?mode=stop");
+
+    // Valid torrent scope (40 lower-case hex) echoes back verbatim.
+    const std::string torrent_scope = "torrent:" + std::string(40, 'a');
+    resp = request(*gated_on, "POST",
+                   "/__harness__/traffic_stream?mode=start&scope=" + torrent_scope +
+                       "&steps=1&si=0.1");
+    CHECK_EQ(resp.status, 200);
+    CHECK_EQ(resp.json.at("ok").get<bool>(), true);
+    CHECK_EQ(resp.json.at("running").get<bool>(), true);
+    CHECK_EQ(resp.json.at("scope").get<std::string>(), torrent_scope);
+    CHECK_EQ(resp.json.at("steps").get<int>(), 1);
+    request(*gated_on, "POST", "/__harness__/traffic_stream?mode=stop");
+}
+
 }  // namespace
 
 int main() {
@@ -4686,5 +4802,6 @@ int main() {
     test_command_queue_cancel_race_and_bounded_receipts();
     test_state_status_paused_normalization();
     test_typed_torrent_row_derivation();
+    test_probe_traffic_stream_route_gate();
     return auto_qb::test::finish("webui");
 }
