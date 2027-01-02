@@ -24,6 +24,28 @@
 
 namespace {
 using Json = auto_qb::contracts::WebJson;
+
+// 写动作端口记录桩: 只记删除调用, 不触达 qB; 可注入回执失败。
+struct RecordingWrites : auto_qb::contracts::WriteActionsPort {
+    struct DeleteCall { std::vector<std::string> hashes; bool delete_files; };
+    std::vector<DeleteCall> deletes;
+    bool fail = false;
+    auto_qb::torrent_store::TorrentStore* store = nullptr;
+    auto_qb::contracts::WriteReceipt add_tags(const std::vector<std::string>&, const std::vector<std::string>&, bool) override { return {"ok", "add_tags", ""}; }
+    auto_qb::contracts::WriteReceipt remove_tags(const std::vector<std::string>&, const std::vector<std::string>&, bool) override { return {"ok", "remove_tags", ""}; }
+    auto_qb::contracts::WriteReceipt delete_tags(const std::vector<std::string>&, bool) override { return {"ok", "delete_tags", ""}; }
+    auto_qb::contracts::WriteReceipt create_category(const std::string&, bool) override { return {"ok", "create_category", ""}; }
+    auto_qb::contracts::WriteReceipt set_category(const std::vector<std::string>&, const std::string&, bool) override { return {"ok", "set_category", ""}; }
+    auto_qb::contracts::WriteReceipt pause_torrents(const std::vector<std::string>&, bool) override { return {"ok", "pause", ""}; }
+    auto_qb::contracts::WriteReceipt resume_torrents(const std::vector<std::string>&, bool) override { return {"ok", "resume", ""}; }
+    auto_qb::contracts::WriteReceipt set_location(const std::vector<std::string>&, const std::string&, bool) override { return {"ok", "set_location", ""}; }
+    auto_qb::contracts::WriteReceipt delete_torrents(const std::vector<std::string>& h, bool df, bool) override {
+        deletes.push_back({h, df});
+        if (fail) return {"error", "delete", "boom"};
+        if (store) store->apply_remove(h);
+        return {"ok", "delete", ""};
+    }
+};
 using HttpResponse = auto_qb::contracts::HttpResponse;
 
 constexpr const char* kQbWrites[] = {
@@ -132,6 +154,8 @@ struct Fixture {
         seed.torrents["HA"] = make_rec("HA", "pausedDL", 0.0, "/data/HA");
         seed.torrents["HC"] = make_rec("HC", "pausedUP", 1.0, "/data/HC");
         seed.torrents["HF"] = make_rec("HF", "pausedDL", 0.0, "/data/HF");
+        seed.torrents["HD"] = make_rec("HD", "pausedDL", 0.0, "/data/HD");
+        seed.torrents["HE"] = make_rec("HE", "pausedDL", 0.0, "/data/HE");
         store.apply_sync(seed);
         ops.set_group_providers(
             [this](const std::string& hash) {
@@ -238,7 +262,7 @@ void test_valid_routes_write_truth() {
         {"/api/torrents/HA/pause", "", "/api/v2/torrents/stop", "hashes", "HA"},
         {"/api/torrents/HA/resume", "", "/api/v2/torrents/start", "hashes", "HA"},
         {"/api/torrents/HA/reannounce", "", "/api/v2/torrents/reannounce", "hashes", "HA"},
-        {"/api/torrents/HA/delete", R"({"delete_files":true})", "/api/v2/torrents/delete", "deleteFiles", "True"},
+        {"/api/torrents/HD/delete", R"({"delete_files":true})", "/api/v2/torrents/delete", "deleteFiles", "True"},
         {"/api/torrents/HA/recheck", "", "/api/v2/torrents/recheck", "hashes", "HA"},
         {"/api/torrents/HA/super-seeding", R"({"enable":true})", "/api/v2/torrents/setSuperSeeding", "value", "true"},
         {"/api/torrents/HA/super-seeding", R"({"enable":false})", "/api/v2/torrents/setSuperSeeding", "value", "false"},
@@ -276,7 +300,7 @@ void test_valid_routes_write_truth() {
     const auto str_ratio = f.post("/api/torrents/HA/share-limits", R"({"ratio_limit":"2.5"})");
     CHECK_EQ(str_ratio.status, 200);
     CHECK_EQ(f.qb_stub.form("/api/v2/torrents/setShareLimits").at("ratioLimit"), "2.5");
-    const auto del = Json::parse(f.post("/api/torrents/HA/delete", R"({"delete_files":false})").body);
+    const auto del = Json::parse(f.post("/api/torrents/HE/delete", R"({"delete_files":false})").body);
     CHECK_EQ(del.value("delete_files", true), false);
     f.ops.bump_recheck_fail("HF");  // G9 force verdict
     const auto pre = f.post("/api/torrents/skip-check/precheck",
@@ -512,6 +536,27 @@ void test_group_gates_and_route_coexistence() {
     CHECK_EQ(Json::parse(loc.body).value("error_code", ""), std::string("relocate_unavailable"));
 }
 
+void test_single_delete_routed_through_writes() {
+    Fixture f;
+    RecordingWrites rw;
+    rw.store = &f.store;
+    f.deps.writes = &rw;
+    f.dispatcher.set_deps(f.deps);
+
+    const auto res = f.post("/api/torrents/HD/delete", R"({"delete_files":false})");
+    CHECK_EQ(res.status, 200);
+    CHECK_EQ(rw.deletes.size(), 1U);
+    CHECK(rw.deletes[0].hashes == std::vector<std::string>{"HD"});
+    CHECK_EQ(rw.deletes[0].delete_files, false);
+    CHECK(!f.store.snapshot()->find("HD"));
+
+    // 回执失败 -> 502。
+    rw.fail = true;
+    const auto res2 = f.post("/api/torrents/HE/delete", R"({"delete_files":true})");
+    CHECK_EQ(res2.status, 502);
+    CHECK_EQ(Json::parse(res2.body).value("error_code", ""), std::string("qb_command_failed"));
+}
+
 void test_pure_group_helpers() {
     for (const char* s : {"downloading", "metaDL", "forcedMetaDL", "stalledDL", "queuedDL", "forcedDL"})
         CHECK(auto_qb::app::is_active_download_state(s));
@@ -543,6 +588,7 @@ int main() {
     test_delete_gate_and_dependency_degradation();
     test_whitelist_live_config_and_relocate();
     test_group_gates_and_route_coexistence();
+    test_single_delete_routed_through_writes();
     test_pure_group_helpers();
     return auto_qb::test::finish("web_routes_torrent_cmds");
 }

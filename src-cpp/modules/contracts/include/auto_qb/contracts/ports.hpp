@@ -180,7 +180,8 @@ public:
 class RelocateDeleteGuard {
 public:
     virtual ~RelocateDeleteGuard() = default;
-    virtual std::vector<TorrentId> expand_delete_hashes(const std::vector<TorrentId>& requested) = 0;
+    virtual std::vector<TorrentId> expand_delete_hashes(const std::vector<TorrentId>& requested,
+                                                       bool delete_files) = 0;
 };
 
 class OpsPort {

@@ -346,9 +346,10 @@ public:
     // the rule engine retains its legacy WriteActions fallback).
     contracts::RuleActionOutcome run_action(const contracts::RuleActionRequest& request) override;
 
-    // RelocateDeleteGuard: deleting a member of an active relocation job expands to the
-    // whole mover set so the in-flight move never loses half its group.
-    std::vector<std::string> expand_delete_hashes(const std::vector<std::string>& requested) override;
+    // RelocateDeleteGuard: 命中活动迁移 job 成员时, 仅在 delete_files=true 且 mover 仍在册时追加该
+    // job 的 mover hash(对齐 Python torrents_delete anchor 补删); 其它 job 成员不随删除集下发。
+    std::vector<std::string> expand_delete_hashes(const std::vector<std::string>& requested,
+                                                  bool delete_files) override;
 
 private:
     const contracts::RelocateConfigView& config() const;

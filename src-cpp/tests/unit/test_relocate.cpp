@@ -811,8 +811,11 @@ void test_state_slice_dedup_and_run_action() {
     auto unfinished = false;
     for (const auto& r : blocked_plan.reasons) unfinished = unfinished || r.gate == "unfinished";
     CHECK(unfinished);
-    CHECK(mod2.expand_delete_hashes({"A"}) == std::vector<std::string>({"A", "B"}));
-    CHECK(mod2.expand_delete_hashes({"C"}) == std::vector<std::string>({"C"}));
+    // df=true 仅追加在册 mover(A); 同 job 其它成员 B 不入集; mover 已在请求集不重复; df=false 不展开。
+    CHECK(mod2.expand_delete_hashes({"B"}, true) == std::vector<std::string>({"B", "A"}));
+    CHECK(mod2.expand_delete_hashes({"A"}, true) == std::vector<std::string>({"A"}));
+    CHECK(mod2.expand_delete_hashes({"B"}, false) == std::vector<std::string>({"B"}));
+    CHECK(mod2.expand_delete_hashes({"C"}, true) == std::vector<std::string>({"C"}));
 
     // Cancel requires confirm; confirm cancels active job and records history.
     auto cancelled = mod2.cancel_job("jr-active", false);

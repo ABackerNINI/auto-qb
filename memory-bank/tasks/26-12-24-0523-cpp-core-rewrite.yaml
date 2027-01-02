@@ -819,5 +819,10 @@ events:
   step: ''
   from: ''
   to: GTM 源快照刷新接线+anomaly 生产者+投影(G4b)：TrafficSourceRefresh(dat_path→rows→ok/stale/off、高水位钳制、wall 日期源、source_signature 越变即刷)、publish_anomaly 段隔离、project_traffic_view 三分支 caliber/anomaly/reasons、history 出口 series；cpp.test 60/60
+- time: 2027-01-02 12:44
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R1 round3: bulk/整组/单种子删除改走 WriteActionsPort（receipt 非 ok 502），relocate 删除守卫 expand_delete_hashes 加 delete_files 门控、仅追加在册 mover（对齐 qbapi.py）；评审 1 面 2 轮 修4/入池0，cpp.test 60/60；提交 dd205c6b 之后'
 hold: ''
-checksum: 9bc8da4eacd6a8c78beeab0a2604165b34f8779062d5a31f19eb4a7279ccc5f5
+checksum: a1c4cb704052e72e0b63d5ce021749af856a4d938bded1f3c37a0f6a19b103c1

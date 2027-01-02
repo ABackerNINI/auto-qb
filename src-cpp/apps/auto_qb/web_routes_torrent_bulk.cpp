@@ -622,7 +622,21 @@ WebCommandProcessResult run_bulk(const Json& p, const WebRouteDeps& d) {
                 return o;
             }
         } else if (action == "delete") {
-            d.qb->delete_torrents(known, df);
+            // 删除先经迁移守卫展开在途 job 成员(对齐 Python anchor 补删), 再走写动作端口;
+            // receipt 非 ok 按 502 收口; writes 未接线回退直连 qB(fail-open, 同停/起兜底)。
+            std::vector<std::string> targets = known;
+            if (d.relocate) targets = d.relocate->expand_delete_hashes(targets, df);
+            contracts::WriteReceipt receipt;
+            if (d.writes) receipt = d.writes->delete_torrents(targets, df, false);
+            else {
+                d.qb->delete_torrents(targets, df);
+                receipt.status = "ok";
+            }
+            if (!receipt.ok()) {
+                set_error(o, 502, "qb_command_failed",
+                          contracts::ErrorEventRing::sanitize(receipt.detail));
+                return o;
+            }
         } else if (action == "add_tags") {
             d.qb->add_tags(known, tags);
         } else if (action == "remove_tags") {
@@ -731,7 +745,22 @@ WebCommandProcessResult execute_torrent_bulk_command(const contracts::WebCommand
             if (type == "pause_group") d.qb->pause_torrents(members);
             else if (type == "resume_group") d.qb->resume_torrents(members);
             else if (type == "reannounce_group") d.qb->reannounce(members);
-            else d.qb->delete_torrents(members, df);
+            else {
+                // 整组删除: 守卫展开在途成员后走写动作端口; receipt 失败 502。
+                std::vector<std::string> targets = members;
+                if (d.relocate) targets = d.relocate->expand_delete_hashes(targets, df);
+                contracts::WriteReceipt receipt;
+                if (d.writes) receipt = d.writes->delete_torrents(targets, df, false);
+                else {
+                    d.qb->delete_torrents(targets, df);
+                    receipt.status = "ok";
+                }
+                if (!receipt.ok()) {
+                    set_error(o, 502, "qb_command_failed",
+                              contracts::ErrorEventRing::sanitize(receipt.detail));
+                    return o;
+                }
+            }
             if (type == "delete_group") o.result["delete_files"] = df;
             return o;
         }

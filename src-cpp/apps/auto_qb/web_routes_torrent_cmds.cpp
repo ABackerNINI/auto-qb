@@ -287,7 +287,20 @@ WebCommandProcessResult execute_torrent_cmds_command(
                     return outcome;
                 }
             }
-            deps.qb->delete_torrents({hash}, delete_files);
+            // 单发删除: 守卫展开在途成员后走写动作端口; receipt 非 ok 502; writes 未接线回退直连 qB。
+            std::vector<std::string> targets = {hash};
+            if (deps.relocate) targets = deps.relocate->expand_delete_hashes(targets, delete_files);
+            contracts::WriteReceipt receipt;
+            if (deps.writes) receipt = deps.writes->delete_torrents(targets, delete_files, false);
+            else {
+                deps.qb->delete_torrents(targets, delete_files);
+                receipt.status = "ok";
+            }
+            if (!receipt.ok()) {
+                set_error(outcome, 502, "qb_command_failed",
+                          contracts::ErrorEventRing::sanitize(receipt.detail));
+                return outcome;
+            }
             outcome.result["delete_files"] = delete_files;
         } else if (type == "skip_check_torrent") {
             if (!skip_check_enabled_cmd(deps, outcome)) return outcome;

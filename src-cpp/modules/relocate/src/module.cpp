@@ -1883,12 +1883,16 @@ std::optional<RelocateJob> RelocateModule::job_for_hash(const std::string& hash)
     return std::nullopt;
 }
 
-std::vector<std::string> RelocateModule::expand_delete_hashes(const std::vector<std::string>& requested) {
+std::vector<std::string> RelocateModule::expand_delete_hashes(const std::vector<std::string>& requested,
+                                                             bool delete_files) {
     std::vector<std::string> out;
     std::set<std::string> seen;
     for (const auto& h : requested) {
         if (!h.empty() && seen.insert(h).second) out.push_back(h);
     }
+    // anchor 补删仅在带文件删(delete_files=true)时进行(对齐 Python torrents_delete:241);
+    // 不带文件删保持原请求集, 零追加。
+    if (!delete_files) return out;
     for (const auto& [id, job] : state_.jobs) {
         if (job.phase != RelocateJobPhase::Pending && job.phase != RelocateJobPhase::Moving) continue;
         bool touches = false;
@@ -1899,9 +1903,12 @@ std::vector<std::string> RelocateModule::expand_delete_hashes(const std::vector<
             }
         }
         if (!touches) continue;
-        for (const auto& h : job.hashes) {
-            if (!h.empty() && seen.insert(h).second) out.push_back(h);
-        }
+        // 仅追加该 job 的 mover(非空、未入集、仍在册); 同 job 其它成员不随删除集下发。
+        const std::string& mover = job.mover;
+        if (mover.empty() || seen.count(mover)) continue;
+        if (!torrents_ || !torrents_->find(mover)) continue;
+        seen.insert(mover);
+        out.push_back(mover);
     }
     return out;
 }

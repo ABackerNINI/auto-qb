@@ -143,7 +143,7 @@ struct Post { bool dry_run; };
 | `TorrentMutations` | `torrent_store` | 仅 `sync_pipeline` 的 sync 合并与 `write_actions` 的写后期望账；主循环线程调用 |
 | `QbReadPort` | `qb_client` | `sync_maindata`、`files`、`trackers` 等读；返回领域 DTO；缓存失效由写路径/同步路径显式通知 |
 | `WriteActionsPort` | `write_actions` | 所有 qB 写意图：标签/分类（含创建/删除标签与分类）、`pause`/`resume`/`start`/`stop`、`delete`、`set_location`、单种与全局限速（`set_upload_limit`/`set_download_limit`/`set_global_speed_limits`）、`add`/`recheck`/`reannounce` 及 qB 关闭等；输入业务值，不含 HTTP/JSON 细节 |
-| `RelocateDeleteGuard` | `relocate` | `expand_delete_hashes(requested)`：删除时追加活跃迁移 mover hash；无活跃作业无额外动作（原 `anchor_mover_hashes` 语义） |
+| `RelocateDeleteGuard` | `relocate` | `expand_delete_hashes(requested, delete_files)`：带文件删(delete_files=true)且命中活跃迁移 job 成员时，仅追加在册 mover hash；不带文件删或 mover 不在册则零追加（对齐 `anchor_mover_hashes` / Python `torrents_delete`） |
 | `OpsPort` | `ops` | 规则/Web 调用的危险动作入口与检查查询（recheck/跳检/校验失败冷却）；保护策略只在 `ops` 内 |
 | `MaintenancePort` | `maintenance` | 标签/分类/集数动作入口，供规则/分组/维护调用 |
 | `GroupingPort` | `grouping` | 整组重归组/查询接口；供规则与 relocate 调用 |

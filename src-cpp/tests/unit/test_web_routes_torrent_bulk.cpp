@@ -31,6 +31,28 @@ using auto_qb::grouping::GroupingModule;
 const std::string kGroupKey = GroupingModule::group_short_key({"/data/HA", {}});
 const std::string kStaleKey = "00000000000000000000000000000000";
 
+// 写动作端口记录桩: 只记删除调用, 不触达 qB; 可注入回执失败。
+struct RecordingWrites : auto_qb::contracts::WriteActionsPort {
+    struct DeleteCall { std::vector<std::string> hashes; bool delete_files; };
+    std::vector<DeleteCall> deletes;
+    bool fail = false;
+    auto_qb::torrent_store::TorrentStore* store = nullptr;
+    auto_qb::contracts::WriteReceipt add_tags(const std::vector<std::string>&, const std::vector<std::string>&, bool) override { return {"ok", "add_tags", ""}; }
+    auto_qb::contracts::WriteReceipt remove_tags(const std::vector<std::string>&, const std::vector<std::string>&, bool) override { return {"ok", "remove_tags", ""}; }
+    auto_qb::contracts::WriteReceipt delete_tags(const std::vector<std::string>&, bool) override { return {"ok", "delete_tags", ""}; }
+    auto_qb::contracts::WriteReceipt create_category(const std::string&, bool) override { return {"ok", "create_category", ""}; }
+    auto_qb::contracts::WriteReceipt set_category(const std::vector<std::string>&, const std::string&, bool) override { return {"ok", "set_category", ""}; }
+    auto_qb::contracts::WriteReceipt pause_torrents(const std::vector<std::string>&, bool) override { return {"ok", "pause", ""}; }
+    auto_qb::contracts::WriteReceipt resume_torrents(const std::vector<std::string>&, bool) override { return {"ok", "resume", ""}; }
+    auto_qb::contracts::WriteReceipt set_location(const std::vector<std::string>&, const std::string&, bool) override { return {"ok", "set_location", ""}; }
+    auto_qb::contracts::WriteReceipt delete_torrents(const std::vector<std::string>& h, bool df, bool) override {
+        deletes.push_back({h, df});
+        if (fail) return {"error", "delete", "boom"};
+        if (store) store->apply_remove(h);
+        return {"ok", "delete", ""};
+    }
+};
+
 struct QbStub {
     httplib::Server server; std::thread thread; int port = 0;
     std::atomic<bool> fail_writes{false}; std::mutex mutex;
@@ -126,6 +148,13 @@ struct Fixture {
         seed.torrents["HX"] = rec("HX", "/data/HX");
         // 终态失败归桶专用: add 阶段失败, 其余种子走成功终态。
         seed.torrents["HF"] = rec("HF", "/data/HF");
+        // 删除专用种子: 走写动作端口后会被摘快照记录, 不复用于后续断言。
+        seed.torrents["HDEL"] = rec("HDEL", "/data/HDEL");
+        seed.torrents["HM"] = rec("HM", "/data/HM");
+        seed.torrents["GA"] = rec("GA", "/data/GA");
+        seed.torrents["GB"] = rec("GB", "/data/GA");
+        seed.torrents["GC"] = rec("GC", "/data/GC");
+        seed.torrents["GD"] = rec("GD", "/data/GC");
         store.apply_sync(seed);
         relocate.set_group_members_provider([](const std::string&) { return std::vector<std::string>{}; });
         processor.set_domain_command_handler([this](const auto_qb::contracts::WebCommand& c) {
@@ -193,6 +222,9 @@ struct Case { std::string path, body, qb_path, field, value; };
 void test_valid_routes() {
     Fixture f;
     const std::string key_url = "/api/groups/" + kGroupKey;
+    const std::string ga_key = GroupingModule::group_short_key({"/data/GA", {}});
+    const std::string ga_url = "/api/groups/" + ga_key;
+    const std::string gc_key = GroupingModule::group_short_key({"/data/GC", {}});
     const std::vector<Case> cases = {
         {"/api/torrents/HA/trackers/add", R"({"urls":["http://t/new"]})", "/api/v2/torrents/addTrackers", "urls", "http://t/new"},
         {"/api/torrents/HA/trackers/remove", R"({"url":"http://t/announce"})", "/api/v2/torrents/removeTrackers", "urls", "http://t/announce"},
@@ -201,7 +233,7 @@ void test_valid_routes() {
         {"/api/torrents/HC/rename-fs", R"({"old_path":"d","new_path":"e","is_folder":true})", "/api/v2/torrents/renameFolder", "oldPath", "d"},
         {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"pause"})", "/api/v2/torrents/stop", "hashes", "HC"},
         {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"resume"})", "/api/v2/torrents/start", "hashes", "HC"},
-        {"/api/torrents/bulk", R"({"hashes":["HC"],"action":"delete","delete_files":false})", "/api/v2/torrents/delete", "deleteFiles", "False"},
+        {"/api/torrents/bulk", R"({"hashes":["HDEL"],"action":"delete","delete_files":false})", "/api/v2/torrents/delete", "deleteFiles", "False"},
         {"/api/torrents/bulk", R"({"hashes":["HT"],"action":"add_tags","tags":[" T1 "]})", "/api/v2/torrents/addTags", "tags", "T1"},
         {"/api/torrents/bulk", R"({"hashes":["HT"],"action":"remove_tags","tags":["T1"]})", "/api/v2/torrents/removeTags", "tags", "T1"},
         {"/api/torrents/bulk", R"({"hashes":["HU"],"action":"set_category","category":"cat"})", "/api/v2/torrents/setCategory", "category", "cat"},
@@ -213,8 +245,8 @@ void test_valid_routes() {
         {key_url + "/pause", "", "/api/v2/torrents/stop", "hashes", "HA|HB"},
         {key_url + "/resume", "", "/api/v2/torrents/start", "hashes", "HA|HB"},
         {key_url + "/reannounce", "", "/api/v2/torrents/reannounce", "hashes", "HA|HB"},
-        {key_url + "/delete", R"({"delete_files":false})", "/api/v2/torrents/delete", "hashes", "HA|HB"},
-        {key_url + "/delete", R"({"delete_files":true})", "/api/v2/torrents/delete", "deleteFiles", "True"},
+        {ga_url + "/delete", R"({"delete_files":false})", "/api/v2/torrents/delete", "hashes", "GA|GB"},
+        {"/api/groups/" + gc_key + "/delete", R"({"delete_files":true})", "/api/v2/torrents/delete", "deleteFiles", "True"},
     };
     bool last_delete_files = false;
     for (const auto& c : cases) {
@@ -223,7 +255,7 @@ void test_valid_routes() {
         const auto j = Json::parse(r.body);
         CHECK_EQ(j.value("ok", false), true); CHECK(j.contains("cmd_id"));
         CHECK_EQ(f.stub.form(c.qb_path).at(c.field), std::string(c.value));
-        if (c.path == key_url + "/delete" && c.body.find("true") != std::string::npos) last_delete_files = j.value("delete_files", false);
+        if (c.path == "/api/groups/" + gc_key + "/delete" && c.body.find("true") != std::string::npos) last_delete_files = j.value("delete_files", false);
     }
     CHECK(last_delete_files);
     CHECK_EQ(f.stub.form("/api/v2/torrents/setDownloadLimit").at("limit"), "0");
@@ -464,10 +496,11 @@ void test_validation_and_gates() {
     CHECK_EQ(f.stub.form("/api/v2/torrents/stop").at("hashes"), "HC");
     CHECK_EQ(f.post("/api/torrents/bulk", std::string(R"({"hashes":["HA","HB"],"action":"pause","keys":[")") + kGroupKey + "\"]}").status, 200);
     CHECK_EQ(f.stub.form("/api/v2/torrents/stop").at("hashes"), "HA|HB");
-    const Json group_mix = {{"hashes", Json::array({"HA"})}, {"keys", Json::array({kGroupKey})}};
-    Json del = group_mix; del["action"] = "delete"; del["delete_files"] = true;
+    const std::string gc_key = GroupingModule::group_short_key({"/data/GC", {}});
+    const Json group_mix_del = {{"hashes", Json::array({"GC"})}, {"keys", Json::array({gc_key})}};
+    Json del = group_mix_del; del["action"] = "delete"; del["delete_files"] = true;
     CHECK_EQ(f.post("/api/torrents/bulk", del.dump()).status, 200);
-    CHECK_EQ(f.stub.form("/api/v2/torrents/delete").at("hashes"), "HA|HB");
+    CHECK_EQ(f.stub.form("/api/v2/torrents/delete").at("hashes"), "GC|GD");
     const auto mix = f.post("/api/torrents/bulk", R"({"hashes":["HC","NOPE"],"action":"pause"})");
     CHECK_EQ(mix.status, 400); const auto mj = Json::parse(mix.body);
     CHECK_EQ(mj.value("error_code", ""), std::string("missing_targets"));
@@ -476,7 +509,8 @@ void test_validation_and_gates() {
     f.deps.live_config->store(off);
     CHECK_EQ(Json::parse(f.post("/api/torrents/bulk", R"({"hashes":["HA"],"action":"location","location":"/x"})").body).value("error_code", ""), std::string("partial_group"));
     CHECK_EQ(f.post("/api/torrents/bulk", R"({"hashes":["HA"],"action":"location","location":"/x","confirm":true})").status, 200);
-    Json loc = group_mix; loc["action"] = "location"; loc["location"] = "/x";
+    Json loc = Json{{"hashes", Json::array({"HA"})}, {"keys", Json::array({kGroupKey})}};
+    loc["action"] = "location"; loc["location"] = "/x";
     CHECK_EQ(f.post("/api/torrents/bulk", loc.dump()).status, 200);
     CHECK_EQ(f.stub.form("/api/v2/torrents/setLocation").at("hashes"), "HA|HB");
     // 403 relocate gate (live hot reload) + 403 skip_check gate in bulk.
@@ -625,6 +659,146 @@ void test_skip_bulk_terminal_feedback() {
     CHECK_EQ(res2.result.at("truth").at("summary").value("failed", -1), 0);
 }
 
+bool contains_hash(const std::vector<std::string>& v, const std::string& h) {
+    return std::find(v.begin(), v.end(), h) != v.end();
+}
+
+// 删除走写动作端口: 记录 hashes/delete_files, 不直连 qB; 回执失败 -> 502。
+void test_delete_routed_through_writes() {
+    Fixture f;
+    RecordingWrites rw;
+    rw.store = &f.store;
+    f.deps.writes = &rw;
+
+    const auto res = f.post("/api/torrents/bulk",
+                            R"({"hashes":["HDEL"],"action":"delete","delete_files":false})");
+    CHECK_EQ(res.status, 200);
+    CHECK_EQ(rw.deletes.size(), 1U);
+    CHECK(rw.deletes[0].hashes == std::vector<std::string>{"HDEL"});
+    CHECK_EQ(rw.deletes[0].delete_files, false);
+    // 路由未直连 qB 删除口, store 已摘除命中记录。
+    CHECK(!f.stub.form("/api/v2/torrents/delete").count("hashes"));
+    CHECK(!f.store.snapshot()->find("HDEL"));
+
+    // 回执失败 -> 502。
+    rw.fail = true;
+    const auto res2 = f.post("/api/torrents/bulk",
+                             R"({"hashes":["HM"],"action":"delete","delete_files":true})");
+    CHECK_EQ(res2.status, 502);
+    CHECK_EQ(Json::parse(res2.body).value("error_code", ""), std::string("qb_command_failed"));
+}
+
+// 缺失种子不进删除集(400 missing_targets 路径仍只删命中记录)。
+void test_delete_missing_excluded() {
+    Fixture f;
+    RecordingWrites rw;
+    rw.store = &f.store;
+    f.deps.writes = &rw;
+    const auto res = f.post("/api/torrents/bulk",
+                            R"({"hashes":["HDEL","NOPE"],"action":"delete","delete_files":false})");
+    CHECK_EQ(res.status, 400);
+    CHECK_EQ(rw.deletes.size(), 1U);
+    CHECK(rw.deletes[0].hashes == std::vector<std::string>{"HDEL"});
+    const auto j = Json::parse(res.body);
+    CHECK_EQ(j.at("truth").at("deleted"), 1);
+    CHECK_EQ(j.at("truth").at("missing"), 1);
+    CHECK_EQ(j.at("truth").at("missing_groups"), 0);
+}
+
+// df=true: 命中活动 job 时仅追加在册 mover, 同 job 其它成员不入集。
+void test_delete_anchor_appends_mover_only() {
+    Fixture f;
+    RecordingWrites rw;
+    rw.store = &f.store;
+    f.deps.writes = &rw;
+    auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
+    rel->relocate.enabled = true;
+    f.deps.live_config->store(rel);
+    auto_qb::contracts::SyncResult extra;
+    extra.full_update = false;
+    extra.torrents["HJ"] = rec("HJ", "/data/HJ");
+    f.store.apply_sync(extra);
+
+    auto_qb::relocate::RelocateState state;
+    auto_qb::relocate::RelocateJob job;
+    job.job_id = "j1";
+    job.hashes = {"HDEL", "HM", "HJ"};
+    job.mover = "HM";
+    job.source = "/data/HM";
+    job.target = "/data/dst";
+    job.phase = auto_qb::relocate::RelocateJobPhase::Pending;
+    job.attempts = 0;
+    state.jobs["j1"] = job;
+    f.relocate.apply_state(state);
+
+    const auto res = f.post("/api/torrents/bulk",
+                            R"({"hashes":["HDEL"],"action":"delete","delete_files":true})");
+    CHECK_EQ(res.status, 200);
+    CHECK_EQ(rw.deletes.size(), 1U);
+    CHECK(contains_hash(rw.deletes[0].hashes, "HDEL"));
+    CHECK(contains_hash(rw.deletes[0].hashes, "HM"));       // 在册 mover 追加
+    CHECK(!contains_hash(rw.deletes[0].hashes, "HJ"));      // 同 job 其它成员不入集
+}
+
+// df=false: 守卫不展开, targets 保持原请求集。
+void test_delete_no_anchor_when_keep_files() {
+    Fixture f;
+    RecordingWrites rw;
+    rw.store = &f.store;
+    f.deps.writes = &rw;
+    auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
+    rel->relocate.enabled = true;
+    f.deps.live_config->store(rel);
+
+    auto_qb::relocate::RelocateState state;
+    auto_qb::relocate::RelocateJob job;
+    job.job_id = "j1";
+    job.hashes = {"HDEL", "HM"};
+    job.mover = "HM";
+    job.source = "/data/HM";
+    job.target = "/data/dst";
+    job.phase = auto_qb::relocate::RelocateJobPhase::Pending;
+    job.attempts = 0;
+    state.jobs["j1"] = job;
+    f.relocate.apply_state(state);
+
+    const auto res = f.post("/api/torrents/bulk",
+                            R"({"hashes":["HDEL"],"action":"delete","delete_files":false})");
+    CHECK_EQ(res.status, 200);
+    CHECK_EQ(rw.deletes.size(), 1U);
+    CHECK(rw.deletes[0].hashes == std::vector<std::string>{"HDEL"});
+    CHECK(!contains_hash(rw.deletes[0].hashes, "HM"));
+}
+
+// mover 已不在册(被摘)时不下发。
+void test_delete_anchor_skips_mover_not_in_store() {
+    Fixture f;
+    RecordingWrites rw;
+    rw.store = &f.store;
+    f.deps.writes = &rw;
+    auto rel = std::make_shared<auto_qb::contracts::ConfigView>();
+    rel->relocate.enabled = true;
+    f.deps.live_config->store(rel);
+
+    auto_qb::relocate::RelocateState state;
+    auto_qb::relocate::RelocateJob job;
+    job.job_id = "j1";
+    job.hashes = {"HDEL"};
+    job.mover = "MISSING";
+    job.source = "/data/HDEL";
+    job.target = "/data/dst";
+    job.phase = auto_qb::relocate::RelocateJobPhase::Pending;
+    job.attempts = 0;
+    state.jobs["j1"] = job;
+    f.relocate.apply_state(state);
+
+    const auto res = f.post("/api/torrents/bulk",
+                            R"({"hashes":["HDEL"],"action":"delete","delete_files":true})");
+    CHECK_EQ(res.status, 200);
+    CHECK_EQ(rw.deletes.size(), 1U);
+    CHECK(rw.deletes[0].hashes == std::vector<std::string>{"HDEL"});
+}
+
 }  // namespace
 
 int main() {
@@ -636,5 +810,10 @@ int main() {
     test_relocate_precheck_add_dir_scope_confirm();
     test_recheck_partial_and_ops_gate();
     test_skip_bulk_terminal_feedback();
+    test_delete_routed_through_writes();
+    test_delete_missing_excluded();
+    test_delete_anchor_appends_mover_only();
+    test_delete_no_anchor_when_keep_files();
+    test_delete_anchor_skips_mover_not_in_store();
     return auto_qb::test::finish("web_routes_torrent_bulk");
 }
