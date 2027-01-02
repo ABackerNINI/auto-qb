@@ -1,0 +1,15 @@
+key: cpp-tracker-urls-provider-blocks-main-loop
+topic: cpp-tracker-urls-provider-blocks-main-loop
+plan: ''
+issues:
+- memory-bank/issues/27-01-03-0015-bug-cpp-tracker-urls-provider-blocks-main-loop.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-03 00:15
+events: []
+hold: ''
+checksum: 499fa8d55b763af88ee290d3f3a1a408b3ab3515a712fc119fe3f3dce6b441b4

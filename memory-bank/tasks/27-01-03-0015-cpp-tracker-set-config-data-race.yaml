@@ -1,0 +1,15 @@
+key: cpp-tracker-set-config-data-race
+topic: cpp-tracker-set-config-data-race
+plan: ''
+issues:
+- memory-bank/issues/27-01-03-0015-bug-cpp-tracker-set-config-data-race.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-03 00:15
+events: []
+hold: ''
+checksum: 6cec1617dfd7e9676e678eab42fc105cfd7ca5a7e1e19befda487ee544d45c1d

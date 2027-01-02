@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ TrackerModule::set_config 无锁改写 config_ shared_ptr：当前仅主循环调用，改线程即数据竞争 · bug · 计划外问题</title>
+<meta name="issue-slug" content="cpp-tracker-set-config-data-race">
+<meta name="issue-stamp" content="27-01-03-0015">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="cpp-core-rewrite-deviations">
+<meta name="doc-refs" content="memory-bank/tasks/27-01-03-0015-cpp-tracker-set-config-data-race.yaml">
+<meta name="doc-see" content="memory-bank/issues/27-01-01-1750-feat-cpp-enginecore-domain-simplified.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ TrackerModule::set_config 无锁改写 config_ shared_ptr：当前仅主循环调用，改线程即数据竞争">
+<meta name="issue-summary" content="TrackerModule::set_config 无锁写裸 shared_ptr；现调用链（backup_import→命令→主循环）与 emit_torrent_added 同线程暂无竞争，但无同步保护，若回调改到 HTTP 线程即数据竞争">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>C++ TrackerModule::set_config 无锁改写 config_ shared_ptr：当前仅主循环调用，改线程即数据竞争</h1>
+<p class="lede">TrackerModule::set_config 无锁写裸 shared_ptr；现调用链（backup_import→命令→主循环）与 emit_torrent_added 同线程暂无竞争，但无同步保护，若回调改到 HTTP 线程即数据竞争</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">27-01-03-0015-bug-cpp-tracker-set-config-data-race</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2027-01-03 00:15</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">src-cpp</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>代码评审（2027-01-02，open-path 修复 <code>6bfb06c5</code> 的 r1 正确性面，发现 F2）初判：<code>config_updated_callback</code> 可由 HTTP 线程经 <code>/api/hr/backup/import</code> → <code>notify_config_updated</code> 触发，回调内 <code>tracker.set_config(updated)</code> 无锁写 <code>TrackerModule::config_</code>（裸 <code>std::shared_ptr&lt;const contracts::ConfigView&gt;</code>），与主循环 <code>StageBoard::emit_torrent_added</code> 读 <code>config_</code> 构成数据竞争。</p>
+  <p><strong>2027-01-03 复核更正</strong>：<code>/api/hr/backup/import</code> 路由经 <code>dispatch_web_write</code> 投递命令，<code>backup_import</code> 由 <code>execute_hr_backup_command</code> 在主循环执行（<code>app.cpp:3256</code> → <code>web_routes_hr_backup.cpp:678</code> → <code>notify_config_updated</code> → <code>config_updated_</code>），<code>set_config</code> 与 <code>on_torrent_added</code> 实际同在主循环线程，<strong>当前不构成数据竞争</strong>。仍保留本条为潜在偏差：<code>TrackerModule::config_</code> 为裸 <code>std::shared_ptr</code>、<code>set_config</code> 无锁无同步，且调用线程约定未在代码/注释中固定，若将来回调改为 HTTP 线程直调即构成 UB。属 enginecore 域接线专题（<code>27-01-01-1750</code>）范围，open-path 修复未改。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+<pre><code># 取证 2027-01-03 00:15，HEAD bad886b0a
+# 调用链（同在主循环线程）
+# src-cpp/apps/auto_qb/web_routes_hr_backup.cpp:551
+return dispatch_web_write(d, "backup_import", {{"sections", body.at("sections")}, ...});
+# src-cpp/apps/auto_qb/app.cpp:3256
+if (hr_backup_command_names().count(command.type))
+    return execute_hr_backup_command(command, deps);
+# src-cpp/apps/auto_qb/web_routes_hr_backup.cpp:678
+if (d.processor) d.processor-&gt;notify_config_updated(reloaded_config);
+# src-cpp/apps/auto_qb/app.cpp:2307
+if (config_updated_) config_updated_(updated);
+
+# 回调体（src-cpp/apps/auto_qb/app.cpp:3966-3975）
+command_processor.set_config_updated_callback(
+    [&amp;loaded, &amp;web, &amp;web_read_model, &amp;route_deps, &amp;runtime, &amp;board, &amp;hr_runtime, &amp;tracker](
+        const std::shared_ptr&lt;const contracts::ConfigView&gt;&amp; updated) {
+        apply_config_updated_commit(...);
+        tracker.set_config(updated);
+        ...
+    });
+
+# src-cpp/modules/tracker/src/module.cpp:92-94（无锁赋值）
+void TrackerModule::set_config(std::shared_ptr&lt;const contracts::ConfigView&gt; config) {
+    config_ = std::move(config);
+}
+# src-cpp/modules/tracker/src/module.cpp:104-113（on_torrent_added 读 config_）
+const auto matched = match_tracker_confs(config_ ? config_-&gt;trackers : empty, urls);</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>当前调用链在主循环执行，不触发；仅当配置热更新回调改到 HTTP 线程直调时触发（潜在缺陷）</td></tr>
+    <tr><td>影响范围</td><td>tracker 单种限速匹配；配置对象生命周期；若改线程则崩溃/撕裂读</td></tr>
+    <tr><td>严重度</td><td>低-中（潜在；原评审 major 已复核降级）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号名 + grep 关键词；行号取证 2027-01-03 00:15（评审时为 3953）。</p>
+  <ul>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:3973</code> · <code>tracker.set_config(updated);</code> · grep <code>set_config_updated_callback</code> / <code>tracker.set_config</code>（取证 2027-01-03）</li>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:2288-2307</code> · <code>WebCommandProcessor::notify_config_updated</code> 调 <code>config_updated_</code> · grep <code>notify_config_updated</code></li>
+    <li><code>src-cpp/apps/auto_qb/web_routes_hr_backup.cpp:551</code> / <code>:678</code> · <code>backup_import</code> 经 <code>dispatch_web_write</code> 投递命令、主循环 <code>execute_hr_backup_command</code> 执行 · grep <code>dispatch_web_write</code></li>
+    <li><code>src-cpp/modules/tracker/src/module.cpp:92-94</code> · <code>TrackerModule::set_config</code> 无锁赋值 · grep <code>config_ = std::move(config)</code></li>
+    <li><code>src-cpp/modules/tracker/src/module.cpp:104-113</code> · <code>on_torrent_added</code> 读 <code>config_-&gt;trackers</code> · grep <code>match_tracker_confs</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout"><code>TrackerModule::config_</code> 是裸 <code>std::shared_ptr</code>，<code>set_config</code> 无锁写且未固定调用线程；当前 <code>backup_import</code> 走命令队列在主循环执行，恰好与 <code>emit_torrent_added</code> 同线程，所以暂无竞争，但无任何机制阻止回调被改到 HTTP 线程直调。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>将 <code>TrackerModule::config_</code> 改为 <code>std::atomic&lt;std::shared_ptr&lt;const contracts::ConfigView&gt;&gt;</code>（与 live_config 同口径）或加互斥锁，消除潜在竞争；若维持主循环调用约定，至少在 <code>set_config</code> 注释与 <code>config_updated_callback</code> 处写明「只在主循环线程调用」并加守卫测试。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2027-01-03 00:15 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>复验：2027-01-03 00:15 复核 —— <code>backup_import</code> 经 <code>dispatch_web_write</code> 投递命令后由主循环 <code>execute_hr_backup_command</code> 执行，<code>tracker.set_config</code> 与 <code>on_torrent_added</code> 同线程，当前无数据竞争；<code>tracker/src/module.cpp:92-94</code> 仍无锁赋值 <code>config_</code>（潜在偏差仍在）。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  27-01-03-0015-bug-cpp-tracker-set-config-data-race.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

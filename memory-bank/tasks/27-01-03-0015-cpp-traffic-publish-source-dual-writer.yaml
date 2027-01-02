@@ -1,0 +1,15 @@
+key: cpp-traffic-publish-source-dual-writer
+topic: cpp-traffic-publish-source-dual-writer
+plan: ''
+issues:
+- memory-bank/issues/27-01-03-0015-bug-cpp-traffic-publish-source-dual-writer.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-03 00:15
+events: []
+hold: ''
+checksum: 074dd4f70eb6ff79d89615a47e1310cb1b9af08703f79659fb8dab8ffd1ab370

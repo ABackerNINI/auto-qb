@@ -1,0 +1,15 @@
+key: cpp-notify-log-bridge-sink-erase-race
+topic: cpp-notify-log-bridge-sink-erase-race
+plan: ''
+issues:
+- memory-bank/issues/27-01-03-0015-bug-cpp-notify-log-bridge-sink-erase-race.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-03 00:15
+events: []
+hold: ''
+checksum: 25c8dbecb24afc4b8ed8233911f7a5f06f067e939eb35f2dd1252f82d1c054b9

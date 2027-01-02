@@ -1,0 +1,15 @@
+key: cpp-notify-log-bridge-concurrent-dtor-untested
+topic: cpp-notify-log-bridge-concurrent-dtor-untested
+plan: ''
+issues:
+- memory-bank/issues/27-01-03-0015-test-cpp-notify-log-bridge-concurrent-dtor-untested.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-03 00:15
+events: []
+hold: ''
+checksum: 80897d1758888270cfa724ce34298759682c5a0334b23538189b51fb453c1c9c

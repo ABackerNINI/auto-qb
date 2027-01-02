@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ task_line 采样编排与退出 flush 无测试覆盖 · test · 计划外问题（便签）</title>
+<meta name="issue-slug" content="cpp-task-line-sampling-orchestration-untested">
+<meta name="issue-stamp" content="27-01-03-0015">
+<meta name="issue-type" content="test">
+<meta name="doc-topic" content="cpp-core-rewrite-deviations">
+<meta name="doc-refs" content="memory-bank/tasks/27-01-03-0015-cpp-task-line-sampling-orchestration-untested.yaml">
+<meta name="doc-see" content="memory-bank/issues/27-01-01-1750-feat-cpp-enginecore-domain-simplified.html">
+<meta name="issue-tier" content="light">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ task_line 采样编排与退出 flush 无测试覆盖">
+<meta name="issue-summary" content="parse_server_state→observe_limit→sample→publish_source 的首样/持久化条件与退出 flush+publish_source 编排无单测，test_traffic_monitor 只覆盖原语">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（便签）· test</div>
+<h1>C++ task_line 采样编排与退出 flush 无测试覆盖</h1>
+<p class="lede">parse_server_state→observe_limit→sample→publish_source 的首样/持久化条件与退出 flush+publish_source 编排无单测，test_traffic_monitor 只覆盖原语</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">27-01-03-0015-test-cpp-task-line-sampling-orchestration-untested</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2027-01-03 00:15</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象</h2>
+  <p>代码评审（2027-01-02，open-path 修复 <code>6bfb06c5</code> 的 r1 测试缺口面，发现 F16）：<code>test_traffic_monitor.cpp</code> 已覆盖 <code>TrafficMonitorModule</code> 自身的 <code>sample</code>/<code>observe_limit</code>/<code>publish_source</code>/<code>flush</code>/<code>build_snapshot</code>/<code>view</code>/<code>restore</code> 编排与段隔离；真正缺的是 <code>app.cpp:3868-3876</code> 任务线钩子的首样/持久化发布条件与 <code>app.cpp:4102-4110</code> 退出 <code>flush</code>+<code>publish_source</code> 顺序的覆盖。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>位置</h2>
+  <p class="hint">文件 + grep 关键词；行号取证 2027-01-03 00:15。</p>
+  <ul>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:3868-3876</code> · task_line 钩子采样编排（<code>parse_server_state</code>→<code>observe_limit</code>→<code>sample</code>→按首样/持久化条件 <code>publish_source</code>） · grep <code>traffic.due(traffic_now)</code>（取证 2027-01-03）</li>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:4102-4110</code> · 退出 <code>traffic.flush</code> + <code>publish_source</code> · grep <code>traffic.flush</code></li>
+    <li><code>src-cpp/tests/unit/test_traffic_monitor.cpp</code> · 仅覆盖 <code>TrafficMonitorModule</code> 自身方法（<code>test_sampling_and_persistence</code>/<code>test_auto_flush_and_invalid_time</code>/<code>test_snapshot_views_and_config</code> 等）</li>
+  </ul>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>建议<span class="opt">（可选）</span></h2>
+  <p>聚焦补钩子级集成用例（断言首样发布、持久化发布、dry_run 零写与退出快照发布），不必再抽原语辅助函数。落地路径：钩子与退出 flush 均内联在 <code>run_app</code> 主函数内无独立接缝，可复用 <code>test_web_routes_hr_backup.cpp:898 test_run_app_wiring_smoke</code> 的 run_app 冒烟夹具（假 qB 服务）驱动，或先把采样编排/退出发布抽成可测函数再单测。</p>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>状态变更日志</h2>
+  <ul>
+    <li>2027-01-03 00:15 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+</section>
+
+<footer>
+  27-01-03-0015-test-cpp-task-line-sampling-orchestration-untested.html · 便签档（light）· 由 create-issue skill 入池；入池不等于已修，改动状态在上面的「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

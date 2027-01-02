@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ qB 采样器与 GTM TrafficSourceRefresh 争抢 traffic source 段（双写者） · bug · 计划外问题</title>
+<meta name="issue-slug" content="cpp-traffic-publish-source-dual-writer">
+<meta name="issue-stamp" content="27-01-03-0015">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="cpp-core-rewrite-deviations">
+<meta name="doc-refs" content="memory-bank/tasks/27-01-03-0015-cpp-traffic-publish-source-dual-writer.yaml">
+<meta name="doc-see" content="memory-bank/issues/27-01-01-1750-feat-cpp-enginecore-domain-simplified.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ qB 采样器与 GTM TrafficSourceRefresh 争抢 traffic source 段（双写者）">
+<meta name="issue-summary" content="task_line 采样把 build_snapshot 发布到 traffic source 段，与既有 GTM 源 TrafficSourceRefresh 模型不同且互覆盖，/api/status traffic 口径错乱">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>C++ qB 采样器与 GTM TrafficSourceRefresh 争抢 traffic source 段（双写者）</h1>
+<p class="lede">task_line 采样把 build_snapshot 发布到 traffic source 段，与既有 GTM 源 TrafficSourceRefresh 模型不同且互覆盖，/api/status traffic 口径错乱</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">27-01-03-0015-bug-cpp-traffic-publish-source-dual-writer</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2027-01-03 00:15</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">src-cpp</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>代码评审（2027-01-02，open-path 修复 <code>6bfb06c5</code> 的 r1 正确性面，发现 F3）发现：新增的 qB 采样器把 <code>traffic.build_snapshot(traffic_now)</code> 发布到 traffic 快照的 <code>source</code> 段，与既有 GTM 源 <code>TrafficSourceRefresh</code> 争抢同一 <code>source</code> 段；两者模型不同（<code>build_snapshot</code> 无 <code>caliber</code>/<code>reason_code</code>，<code>source_state</code> 来自 qB 样本），flush 与退出时会覆盖 GTM 源视图，导致 <code>/api/status</code> 的 traffic 数据口径错乱。属 enginecore 域接线专题（<code>27-01-01-1750</code>）范围。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+<pre><code># 取证 2027-01-03 00:15，HEAD bad886b0a
+# src-cpp/apps/auto_qb/app.cpp:3868-3876（task_line 钩子）
+if (traffic.due(traffic_now)) {
+    const auto observed = traffic_monitor::parse_server_state(qb.server_state());
+    traffic.observe_limit(observed, traffic_now, dry_run);
+    const auto sampled = traffic.sample(traffic_now, observed, dry_run);
+    if (sampled.accepted() &amp;&amp; (sampled.persisted || !traffic.snapshot().has_value())) {
+        traffic.publish_source(traffic.build_snapshot(traffic_now));
+    }
+}
+# src-cpp/apps/auto_qb/app.cpp:4103-4110（退出 flush）
+if (traffic.enabled()) {
+    ...
+    traffic.flush(traffic_now, dry_run);
+    traffic.publish_source(traffic.build_snapshot(traffic_now));
+}
+# src-cpp/apps/auto_qb/traffic_source_refresh.cpp:155 / 220（GTM 源写同一 source 段）
+snapshot_port_-&gt;publish_source(off);
+snapshot_port_-&gt;publish_source(view);</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>traffic 启用且 GTM 源刷新与 qB 采样/退出 flush 交替执行</td></tr>
+    <tr><td>影响范围</td><td><code>/api/status</code> 的 traffic <code>source</code> 段（caliber/reason_code/source_state 被覆盖或丢失）</td></tr>
+    <tr><td>严重度</td><td>高（评审 major）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号名 + grep 关键词；行号取证 2027-01-03 00:15（评审时 task_line 处为 4089）。</p>
+  <ul>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:3874</code> 与 <code>:4109</code> · <code>traffic.publish_source(traffic.build_snapshot(traffic_now));</code> · grep <code>publish_source</code></li>
+    <li><code>src-cpp/apps/auto_qb/traffic_source_refresh.cpp:155</code> / <code>:220</code> · <code>snapshot_port_-&gt;publish_source(...)</code> · grep <code>TrafficSourceRefresh</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">traffic 快照的 <code>source</code> 段出现两个写者（qB 采样器 <code>build_snapshot</code> 与 GTM <code>TrafficSourceRefresh</code>），无单一写者约定，模型与字段口径不同且互相覆盖。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>让采样器快照走独立的发布面/命令命名空间；或在 <code>config.traffic_source.enabled</code> 为真时不调用 <code>publish_source</code>，保持 <code>source</code> 段单一写者。修完需补回归测试：采样发布与 GTM 刷新交替执行后 <code>source</code> 段保持单写者且口径（caliber/reason_code/source_state）完整。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2027-01-03 00:15 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>复验：2027-01-03 00:15 仍存在 —— HEAD bad886b0a <code>app.cpp:3874</code> 与 <code>:4109</code> 仍调 <code>traffic.publish_source(traffic.build_snapshot(...))</code>，<code>traffic_source_refresh.cpp:155/220</code> 仍向同一 <code>snapshot_port_</code> 发布。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  27-01-03-0015-bug-cpp-traffic-publish-source-dual-writer.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

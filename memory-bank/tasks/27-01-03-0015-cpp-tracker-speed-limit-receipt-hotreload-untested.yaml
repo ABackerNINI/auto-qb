@@ -1,0 +1,15 @@
+key: cpp-tracker-speed-limit-receipt-hotreload-untested
+topic: cpp-tracker-speed-limit-receipt-hotreload-untested
+plan: ''
+issues:
+- memory-bank/issues/27-01-03-0015-test-cpp-tracker-speed-limit-receipt-hotreload-untested.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-03 00:15
+events: []
+hold: ''
+checksum: 30650bad10f655a08276fc194207fdc94c7ab8ad02a9b37f4fb6abd90d24c21a

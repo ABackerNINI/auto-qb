@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>C++ NotifyLogBridge 析构直接 erase spdlog sinks() 向量，存在并发风险 · bug · 计划外问题</title>
+<meta name="issue-slug" content="cpp-notify-log-bridge-sink-erase-race">
+<meta name="issue-stamp" content="27-01-03-0015">
+<meta name="issue-type" content="bug">
+<meta name="doc-topic" content="cpp-core-rewrite-deviations">
+<meta name="doc-refs" content="memory-bank/tasks/27-01-03-0015-cpp-notify-log-bridge-sink-erase-race.yaml">
+<meta name="doc-see" content="memory-bank/issues/27-01-01-1750-feat-cpp-enginecore-domain-simplified.html">
+<meta name="issue-tier" content="standard">
+<meta name="issue-status" content="Open">
+<meta name="issue-title" content="C++ NotifyLogBridge 析构直接 erase spdlog sinks() 向量，存在并发风险">
+<meta name="issue-summary" content="析构移除 logger sink 时 hr_runtime 等后台线程仍在写日志（notify 工作线程不写日志），spdlog 遍历 sinks() 不加锁，存在并发写/悬垂风险">
+<style>
+  :root {
+    --bg: #10151a;
+    --ink: #e4eaef;
+    --dim: #a2b0bd;
+    --faint: #6f7d8a;
+    --hair: #26313a;
+    --hair-soft: #1c252d;
+    --accent: #6db3c9;
+    --accent-ink: #8fd0e0;
+    --warn: #e2a86e;
+    --ok: #8fc98f;
+    --no: #d98a8a;
+    --code-bg: #151d25;
+    --mark: #161e26;     /* issue 特有: callout 底色 (plan.html 不用) */
+    --warn-bg: #2a2119;  /* issue 特有: 状态徽标底色 */
+    --sans: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --display: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--ink); color-scheme: dark; font-family: var(--sans); font-size: 15px; line-height: 1.65; margin: 0; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: #2c3944; border-radius: 5px; }
+  /* 单栏流式版面: 与 plan.html 同一套 .sheet (封顶 1280px, 侧距 clamp(18~44px)); 旧双栏+粘性目录已删 */
+  .sheet { max-width: 1280px; margin: 0 auto; padding: 48px clamp(18px, 3.2vw, 44px) 80px; }
+
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+  h1 { font-family: var(--display); font-size: 33px; line-height: 1.18; letter-spacing: -0.01em; font-weight: 600; margin: 10px 0 6px; }
+  .lede { color: var(--dim); font-size: 16px; margin: 0 0 22px; }
+
+  /* 封面 meta 行: issue 特有, DOM 形态别改 —— 状态徽标 <span class="badge"> 被
+     flip_status (W4) 与 check_status_drift 的 BADGE_RE 机读 (k/v div 结构在判据里) */
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 28px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); padding: 10px 0; margin-bottom: 40px; }
+  .meta-row .item .k { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+  .meta-row .item .v { font-size: 13.5px; color: var(--dim); }
+  .badge { display: inline-block; padding: 1px 9px; border-radius: 2px; font-family: var(--display); font-size: 11px; letter-spacing: 0.06em; background: var(--warn-bg); color: var(--warn); border: 1px solid #4a3a2c; }
+  .badge.type { background: #16232a; color: var(--accent-ink); border-color: #2b4048; }
+
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; letter-spacing: -0.005em; margin: 52px 0 4px; padding-top: 18px; border-top: 1px solid var(--hair); }
+  h2 .no { font-family: var(--mono); font-size: 12px; color: var(--accent-ink); letter-spacing: 0.08em; display: block; margin-bottom: 6px; font-weight: 400; }
+  h2 .opt { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: 0; margin-left: 8px; }
+  h3 { font-family: var(--display); font-size: 16.5px; font-weight: 600; margin: 28px 0 6px; }
+  p { margin: 10px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); padding: 1px 5px; border-radius: 3px; color: var(--accent-ink); }
+  pre { background: var(--code-bg); border: 1px solid var(--hair-soft); padding: 13px 16px; overflow-x: auto; margin: 12px 0; }
+  pre code { background: none; padding: 0; color: var(--ink); font-size: 12.5px; line-height: 1.6; }
+
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13.5px; }
+  th { text-align: left; font-weight: 600; color: var(--dim); font-size: 11.5px; letter-spacing: 0.08em; padding: 6px 10px; border-bottom: 1px solid var(--hair); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--hair-soft); vertical-align: top; }
+  td code, th code { white-space: nowrap; }
+  /* 窄视口 (<=1180px): 表格单元格内的长路径允许断行, 换取表格不溢出页面; 宽屏不受影响 */
+  @media (max-width: 1180px) { td code, th code { white-space: normal; overflow-wrap: anywhere; } }
+
+  .good { color: var(--ok); }
+  .bad { color: var(--no); }
+  .wr { color: var(--warn); }
+  .todo { color: var(--warn); font-family: var(--mono); font-size: 13px; }
+  .hint { color: var(--faint); font-size: 13px; }
+  .callout { background: var(--mark); border-left: 3px solid var(--accent); padding: 12px 16px; margin: 14px 0; font-size: 14px; }
+  footer { margin-top: 44px; padding-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-family: var(--mono); font-size: 12px; }
+  a { color: var(--accent-ink); }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+<div class="kicker">计划外问题（未修）· bug</div>
+<h1>C++ NotifyLogBridge 析构直接 erase spdlog sinks() 向量，存在并发风险</h1>
+<p class="lede">析构移除 logger sink 时 hr_runtime 等后台线程仍在写日志（notify 工作线程不写日志），spdlog 遍历 sinks() 不加锁，存在并发写/悬垂风险</p>
+<div class="meta-row">
+  <div class="item"><div class="k">编号</div><div class="v">27-01-03-0015-bug-cpp-notify-log-bridge-sink-erase-race</div></div>
+  <div class="item"><div class="k">报告时间</div><div class="v">2027-01-03 00:15</div></div>
+  <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">bug</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">涉及模块</div><div class="v">src-cpp</div></div>
+  <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
+</div>
+
+<section id="s1">
+  <h2><span class="no">§01</span>现象与发现场景</h2>
+  <p>代码评审（2027-01-02，open-path 修复 <code>6bfb06c5</code> 的 r1 正确性面，发现 F4）发现：<code>NotifyLogBridge</code> 析构直接改 spdlog logger 的 <code>sinks()</code> 向量（<code>sinks.erase(std::remove(...))</code>），而 spdlog 日志调用遍历该向量不加锁。</p>
+  <p><strong>2027-01-03 复核更正</strong>：初判触发者写为 notify 工作线程不成立 —— <code>NotifyHandler::worker_loop</code> 只调 <code>channel_-&gt;send()</code>，notify 模块无任何 <code>platform::log_*</code> 调用。关机时真正仍可能并发写日志的是 <code>hr_runtime</code> 等后台线程：<code>HrRuntimeStopGuard</code> 在 <code>main</code> 作用域末尾才 <code>runtime.stop()</code>（<code>app.cpp:3518-3521</code>），而 <code>notify_log_bridge.reset()</code> 在 <code>app.cpp:4113</code>（<code>web-&gt;stop()</code> 之后、<code>notify-&gt;stop()</code> 之前）执行，此时 HR runtime 线程仍在跑且 <code>runtime.cpp</code> 中调用 <code>platform::log_*</code>。属 enginecore 域接线专题（<code>27-01-01-1750</code>）范围。</p>
+</section>
+
+<section id="s2">
+  <h2><span class="no">§02</span>证据</h2>
+<pre><code># 取证 2027-01-03 00:15，HEAD bad886b0a
+# src-cpp/modules/notify/src/module.cpp:348-353
+NotifyLogBridge::~NotifyLogBridge() {
+    auto logger = logger_.lock();
+    if (!logger) return;
+    auto&amp; sinks = logger-&gt;sinks();
+    sinks.erase(std::remove(sinks.begin(), sinks.end(), sink_), sinks.end());
+}
+# src-cpp/apps/auto_qb/app.cpp:4111-4114（关机序列）
+if (tray) tray-&gt;stop();
+web-&gt;stop();
+notify_log_bridge.reset();
+notify-&gt;stop();
+# src-cpp/apps/auto_qb/app.cpp:3518-3521（HR runtime 在 main 作用域末尾才停）
+struct HrRuntimeStopGuard {
+    hr::HrRuntime&amp; runtime;
+    ~HrRuntimeStopGuard() { runtime.stop(); }
+} hr_runtime_stop_guard{hr_runtime};</code></pre>
+</section>
+
+<section id="s3">
+  <h2><span class="no">§03</span>影响面</h2>
+  <table>
+    <tr><th>维度</th><th>结论</th></tr>
+    <tr><td>触发条件</td><td>关机阶段 hr_runtime 等后台线程仍在写日志（platform::log_*）时 bridge 析构 erase sinks</td></tr>
+    <tr><td>影响范围</td><td>关机偶发崩溃/UB；日志系统 sink 向量损坏</td></tr>
+    <tr><td>严重度</td><td>中（评审 minor，属并发 UB）</td></tr>
+  </table>
+</section>
+
+<section id="s4">
+  <h2><span class="no">§04</span>定位锚点</h2>
+  <p class="hint">符号名 + grep 关键词；行号取证 2027-01-03 00:15。</p>
+  <ul>
+    <li><code>src-cpp/modules/notify/src/module.cpp:348</code> / <code>:352</code> · <code>NotifyLogBridge::~NotifyLogBridge</code> 与 <code>sinks.erase</code> · grep <code>NotifyLogBridge</code></li>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:4113</code> · <code>notify_log_bridge.reset();</code>（关机序列 4111-4114：tray stop / web stop / reset / notify stop） · grep <code>notify_log_bridge.reset</code></li>
+    <li><code>src-cpp/apps/auto_qb/app.cpp:3518-3521</code> · <code>HrRuntimeStopGuard</code> 作用域末尾才停 HR 线程 · grep <code>HrRuntimeStopGuard</code></li>
+  </ul>
+</section>
+
+<section id="s5">
+  <h2><span class="no">§05</span>根因<span class="opt">（可选）</span></h2>
+  <div class="callout">析构直接改 logger 的 <code>sinks()</code> 向量，无并发保护；而销毁时仍有后台线程（hr_runtime 等）在调用 <code>platform::log_*</code>。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">§06</span>建议修法<span class="opt">（可选）</span></h2>
+  <p>析构时不要从 <code>sinks()</code> 移除（或仅在确认无并发日志时移除），改为在 <code>Sink</code> 内置 <code>std::atomic&lt;bool&gt; active_</code> 开关：析构先关开关，让 logger 继续持有空转 sink。</p>
+</section>
+
+<section id="s7">
+  <h2><span class="no">§07</span>状态变更日志</h2>
+  <ul>
+    <li>2027-01-03 00:15 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
+  </ul>
+  <h3>复验</h3>
+  <p>复验：2027-01-03 00:15 仍存在 —— HEAD bad886b0a <code>notify/src/module.cpp:352</code> 仍直接 <code>sinks.erase(...)</code>；<code>app.cpp:4113</code> 在 HR runtime 线程存活期间执行 <code>notify_log_bridge.reset()</code>（<code>HrRuntimeStopGuard</code> 在 3518-3521 作用域末尾才停）。</p>
+  <h3>修复后补充</h3>
+  <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
+</section>
+
+<footer>
+  27-01-03-0015-bug-cpp-notify-log-bridge-sink-erase-race.html · 由 create-issue skill 入池；入池不等于已修，状态随修复推进在上面「状态变更日志」里留痕
+</footer>
+
+</div>
+</body>
+</html>

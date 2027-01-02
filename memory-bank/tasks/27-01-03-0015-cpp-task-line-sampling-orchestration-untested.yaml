@@ -1,0 +1,15 @@
+key: cpp-task-line-sampling-orchestration-untested
+topic: cpp-task-line-sampling-orchestration-untested
+plan: ''
+issues:
+- memory-bank/issues/27-01-03-0015-test-cpp-task-line-sampling-orchestration-untested.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-03 00:15
+events: []
+hold: ''
+checksum: 7a3088694348cadec34de5c5b66477f9211b9ad4ebf45823701301347303131d
