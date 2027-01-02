@@ -115,6 +115,10 @@ using auto_qb::contracts::TrackerEntry;
 using auto_qb::contracts::WebJson;
 using auto_qb::contracts::WebReadModelPort;
 using auto_qb::contracts::NotifyConfigView;
+using auto_qb::contracts::RuntimeConfigView;
+using auto_qb::contracts::SpeedPolicyConfigView;
+using auto_qb::contracts::SpeedCurvePointView;
+using auto_qb::contracts::SpeedPeriodCurveView;
 using auto_qb::notify::NotifyChannel;
 using auto_qb::notify::NotifyModule;
 using auto_qb::platform::HttpServer;
@@ -6355,6 +6359,430 @@ void test_hr_site_views_hook_end_to_end() {
     web.stop();
 }
 
+// queue_rebuilt 触发判据: 结构级字段(rules/interval/delete_tags/delete_tags_if_has_no_torrents/
+// speed_policy/tracker 绑定)变化 → true; 非结构级(web/notify/traffic_source)变化 → false; 无变更 → false。
+void test_config_structural_rebuild_needed_classification() {
+    ConfigView base;
+    base.runtime = std::make_shared<RuntimeConfigView>();
+
+    CHECK(!auto_qb::app::config_structural_rebuild_needed(base, base));
+
+    // 结构级: interval
+    {
+        ConfigView c = base;
+        auto rt = std::make_shared<RuntimeConfigView>();
+        rt->interval = 120.0;
+        c.runtime = rt;
+        CHECK(auto_qb::app::config_structural_rebuild_needed(base, c));
+    }
+    // 结构级: delete_tags
+    {
+        ConfigView c = base;
+        c.delete_tags = {"OldA"};
+        CHECK(auto_qb::app::config_structural_rebuild_needed(base, c));
+    }
+    // 结构级: delete_tags_if_has_no_torrents
+    {
+        ConfigView c = base;
+        c.delete_tags_if_has_no_torrents = {"X"};
+        CHECK(auto_qb::app::config_structural_rebuild_needed(base, c));
+    }
+    // 结构级: speed_policy 由缺省变挂载
+    {
+        ConfigView c = base;
+        c.speed_policy = SpeedPolicyConfigView{};
+        CHECK(auto_qb::app::config_structural_rebuild_needed(base, c));
+    }
+    // 结构级: speed_policy 已挂载, 仅 interval_seconds 变化
+    {
+        SpeedPolicyConfigView sp;
+        sp.interval_seconds = 0.0;
+        ConfigView a = base;
+        a.speed_policy = sp;
+        sp.interval_seconds = 30.0;
+        ConfigView b = base;
+        b.speed_policy = sp;
+        CHECK(auto_qb::app::config_structural_rebuild_needed(a, b));
+    }
+    // 结构级: speed_policy 已挂载, 某上传曲线点阈值/速率变化
+    {
+        SpeedCurvePointView pt;
+        pt.threshold_bytes = 100;
+        pt.speed_bytes_per_second = 1000;
+        SpeedPeriodCurveView curve;
+        curve.period = "day";
+        curve.upload_points = std::vector<SpeedCurvePointView>{pt};
+        SpeedPolicyConfigView sp;
+        sp.curves = {curve};
+        ConfigView a = base;
+        a.speed_policy = sp;
+
+        pt.threshold_bytes = 200;
+        curve.upload_points = std::vector<SpeedCurvePointView>{pt};
+        sp.curves = {curve};
+        ConfigView b = base;
+        b.speed_policy = sp;
+        CHECK(auto_qb::app::config_structural_rebuild_needed(a, b));
+    }
+    // 结构级: speed_policy 已挂载, 曲线 period 变化
+    {
+        SpeedPeriodCurveView c0;
+        c0.period = "day";
+        SpeedPolicyConfigView sp0;
+        sp0.curves = {c0};
+        SpeedPeriodCurveView c1;
+        c1.period = "night";
+        SpeedPolicyConfigView sp1;
+        sp1.curves = {c1};
+        ConfigView a = base;
+        a.speed_policy = sp0;
+        ConfigView b = base;
+        b.speed_policy = sp1;
+        CHECK(auto_qb::app::config_structural_rebuild_needed(a, b));
+    }
+    // 结构级: speed_policy 已挂载, 曲线条数变化
+    {
+        SpeedPeriodCurveView c0;
+        c0.period = "day";
+        SpeedPolicyConfigView sp0;
+        sp0.curves = {c0};
+        SpeedPolicyConfigView sp1;
+        sp1.curves = {c0, c0};
+        ConfigView a = base;
+        a.speed_policy = sp0;
+        ConfigView b = base;
+        b.speed_policy = sp1;
+        CHECK(auto_qb::app::config_structural_rebuild_needed(a, b));
+    }
+    // 结构级: speed_policy 已挂载, 下载曲线点阈值/速率变化
+    {
+        SpeedCurvePointView p0;
+        p0.threshold_bytes = 100;
+        p0.speed_bytes_per_second = 1000;
+        SpeedPeriodCurveView c0;
+        c0.period = "day";
+        c0.download_points = std::vector<SpeedCurvePointView>{p0};
+        SpeedPolicyConfigView sp0;
+        sp0.curves = {c0};
+        SpeedCurvePointView p1;
+        p1.threshold_bytes = 100;
+        p1.speed_bytes_per_second = 2000;
+        SpeedPeriodCurveView c1;
+        c1.period = "day";
+        c1.download_points = std::vector<SpeedCurvePointView>{p1};
+        SpeedPolicyConfigView sp1;
+        sp1.curves = {c1};
+        ConfigView a = base;
+        a.speed_policy = sp0;
+        ConfigView b = base;
+        b.speed_policy = sp1;
+        CHECK(auto_qb::app::config_structural_rebuild_needed(a, b));
+    }
+    // runtime 一侧缺省(null)一侧 60.0 默认: 视为相等 → false。
+    {
+        ConfigView c = base;
+        c.runtime = nullptr;
+        CHECK(!auto_qb::app::config_structural_rebuild_needed(base, c));
+    }
+    // 结构级: runtime 一侧缺省(null)一侧非默认 120.0 → true。
+    {
+        ConfigView a = base;
+        a.runtime = nullptr;
+        auto rt = std::make_shared<RuntimeConfigView>();
+        rt->interval = 120.0;
+        ConfigView b = base;
+        b.runtime = rt;
+        CHECK(auto_qb::app::config_structural_rebuild_needed(a, b));
+    }
+    // 结构级: tracker 增删(绑定三元组)
+    {
+        ConfigView c = base;
+        TrackerConfigView t;
+        t.name = "A";
+        t.domains = {"d.example"};
+        c.trackers = {t};
+        CHECK(auto_qb::app::config_structural_rebuild_needed(base, c));
+    }
+
+    // 非结构级: web 端口
+    {
+        ConfigView c = base;
+        c.web.port = 9999;
+        CHECK(!auto_qb::app::config_structural_rebuild_needed(base, c));
+    }
+    // 非结构级: notify 级别
+    {
+        ConfigView c = base;
+        c.notify.min_level = "INFO";
+        CHECK(!auto_qb::app::config_structural_rebuild_needed(base, c));
+    }
+    // 非结构级: traffic_source provider
+    {
+        ConfigView c = base;
+        c.traffic_source.provider = "total";
+        CHECK(!auto_qb::app::config_structural_rebuild_needed(base, c));
+    }
+}
+
+// 记录 queue_rebuilt 相位次数的探针(挂载到 StageBoard, 验证配置提交链是否发事件)。
+class RebuildProbeVisitor : public auto_qb::contracts::StageVisitor {
+public:
+    std::size_t queue_rebuilt = 0;
+    void on_queue_rebuilt(const auto_qb::contracts::QueueRebuilt&) override { ++queue_rebuilt; }
+};
+
+// 统计读模型失效次数, 验证配置提交落点是否刷新读模型。
+class CountingReadModel final : public WebReadModelPort {
+public:
+    std::size_t invalidations = 0;
+    std::shared_ptr<const ConfigView> last_config;
+    WebJson state_snapshot() override { return WebJson::object(); }
+    WebJson public_config() override { return WebJson::object(); }
+    WebJson config_tree() override { return WebJson::object(); }
+    WebJson system_info() override { return WebJson::object(); }
+    void invalidate_state() override { ++invalidations; }
+    void set_config(std::shared_ptr<const ConfigView> c) override { last_config = std::move(c); }
+};
+
+// 配置提交链: 生产落点 apply_config_updated_commit 经真实 processor.notify_config_updated 驱动。
+// 记录式 post 投递器复刻 runtime.post 语义: 先入队, 排空时在任务线执行; 断言配置/live 指针在
+// emit 之前已换, 结构级投递一次、非结构/同参零次, --once 空投递器不崩不发。maintenance/泵
+// 重入队由 test_maintenance 直连 board 覆盖。
+void test_config_submit_emits_queue_rebuilt() {
+    auto base = std::make_shared<ConfigView>();
+    base->runtime = std::make_shared<RuntimeConfigView>();
+
+    StageBoard board;
+    RebuildProbeVisitor probe;
+    board.subscribe(probe);
+
+    std::shared_ptr<const ConfigView> loaded = base;
+    std::atomic<std::shared_ptr<const ConfigView>> live{base};
+    CountingReadModel read_model;
+
+    std::vector<std::function<void()>> posted;
+    auto post = [&](std::function<void()> fn) { posted.push_back(std::move(fn)); };
+    auto drain = [&] {
+        for (auto& fn : posted) fn();
+        posted.clear();
+    };
+
+    auto commit = [&](const std::shared_ptr<const ConfigView>& updated) {
+        auto_qb::app::apply_config_updated_commit(loaded, updated, &live, nullptr, &read_model,
+                                                  board, post);
+    };
+
+    // 结构级: delete_tags 变化 → post 投递一次; 排空前探针未收到, 排空后计数 1, 配置/live/读模型已换。
+    auto structural = std::make_shared<ConfigView>(*base);
+    structural->delete_tags = {"OldA"};
+    commit(structural);
+    CHECK_EQ(posted.size(), static_cast<std::size_t>(1));
+    CHECK(loaded == structural);
+    CHECK(live.load() == structural);
+    CHECK_EQ(read_model.invalidations, static_cast<std::size_t>(1));
+    CHECK_EQ(probe.queue_rebuilt, static_cast<std::size_t>(0));
+    drain();
+    CHECK_EQ(probe.queue_rebuilt, static_cast<std::size_t>(1));
+
+    // 非结构级: web 端口变化 → 零 post, 不二次 emit。
+    auto web_change = std::make_shared<ConfigView>(*structural);
+    web_change->web.port = 9999;
+    commit(web_change);
+    CHECK_EQ(posted.size(), static_cast<std::size_t>(0));
+    CHECK_EQ(probe.queue_rebuilt, static_cast<std::size_t>(1));
+    drain();
+    CHECK_EQ(probe.queue_rebuilt, static_cast<std::size_t>(1));
+
+    // 同参重复提交 → 零 post。
+    commit(web_change);
+    CHECK_EQ(posted.size(), static_cast<std::size_t>(0));
+    CHECK_EQ(probe.queue_rebuilt, static_cast<std::size_t>(1));
+
+    // --once 态: 无 post 投递器(空) → 结构级变更不崩、不发。
+    std::shared_ptr<const ConfigView> once_loaded = structural;
+    CountingReadModel once_rm;
+    auto once_change = std::make_shared<ConfigView>(*structural);
+    once_change->delete_tags = {"OnceX"};
+    auto_qb::app::apply_config_updated_commit(once_loaded, once_change, nullptr, nullptr,
+                                              nullptr, board, nullptr);
+    CHECK_EQ(probe.queue_rebuilt, static_cast<std::size_t>(1));
+
+    // 经真实 processor: 成功 apply 后才回调; 回调内走同一生产落点。
+    WebCommandProcessor processor(base, nullptr, nullptr, {}, {});
+    std::size_t processor_calls = 0;
+    std::shared_ptr<const ConfigView> proc_loaded = base;
+    processor.set_config_updated_callback([&](const std::shared_ptr<const ConfigView>& updated) {
+        ++processor_calls;
+        auto_qb::app::apply_config_updated_commit(proc_loaded, updated, nullptr, nullptr, nullptr,
+                                                 board, post);
+    });
+    auto proc_struct = std::make_shared<ConfigView>(*base);
+    proc_struct->delete_tags = {"ProcTag"};
+    processor.notify_config_updated(proc_struct);
+    CHECK_EQ(processor_calls, static_cast<std::size_t>(1));
+    CHECK(proc_loaded == proc_struct);
+    drain();
+    CHECK_EQ(probe.queue_rebuilt, static_cast<std::size_t>(2));
+
+    // updated 为空: processor 入口 early return, 回调不触发、不发。
+    processor.notify_config_updated(nullptr);
+    CHECK_EQ(processor_calls, static_cast<std::size_t>(1));
+    CHECK_EQ(probe.queue_rebuilt, static_cast<std::size_t>(2));
+}
+
+// /api/search typed 行 site_provisional_provider: true 回写 true, false/空 hook 回落 false。
+void test_search_site_provisional_provider() {
+    auto seed_store = [](TorrentStore& store) {
+        SyncResult full;
+        full.full_update = true;
+        auto seed = make_hr_torrent("sprov", "https://tracker-a.example/announce", 1000, 900, 0.0, 0);
+        full.torrents[seed.id] = seed.clone();
+        store.apply_sync(full);
+    };
+
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    // provider=true → 命中行 true。
+    {
+        TorrentStore store;
+        seed_store(store);
+        auto_qb::app::AppWebReadModelDeps deps;
+        deps.store_snapshot = [&store] { return store.snapshot(); };
+        auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+        WebRuntimeOptions options;
+        options.site_provisional_provider = [] { return true; };
+        WebuiModule web(config->web, model, nullptr, options,
+                        [](const std::string& host, int port) {
+                            return std::make_unique<HttpServer>(host, port);
+                        });
+        web.set_config_view(config);
+        CHECK(web.start(false).ok);
+        const WebJson search = get_json_via_http(web, "/api/search?q=sprov");
+        CHECK_EQ(search["results"].size(), 1U);
+        CHECK_EQ(search["results"][0].at("site_provisional").get<bool>(), true);
+        web.stop();
+    }
+    // provider=false → 回落 false。
+    {
+        TorrentStore store;
+        seed_store(store);
+        auto_qb::app::AppWebReadModelDeps deps;
+        deps.store_snapshot = [&store] { return store.snapshot(); };
+        auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+        WebRuntimeOptions options;
+        options.site_provisional_provider = [] { return false; };
+        WebuiModule web(config->web, model, nullptr, options,
+                        [](const std::string& host, int port) {
+                            return std::make_unique<HttpServer>(host, port);
+                        });
+        web.set_config_view(config);
+        CHECK(web.start(false).ok);
+        const WebJson search = get_json_via_http(web, "/api/search?q=sprov");
+        CHECK_EQ(search["results"].size(), 1U);
+        CHECK_EQ(search["results"][0].at("site_provisional").get<bool>(), false);
+        web.stop();
+    }
+    // 空 hook → 回落 false。
+    {
+        TorrentStore store;
+        seed_store(store);
+        auto_qb::app::AppWebReadModelDeps deps;
+        deps.store_snapshot = [&store] { return store.snapshot(); };
+        auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+        WebRuntimeOptions options;  // 不挂 provider
+        WebuiModule web(config->web, model, nullptr, options,
+                        [](const std::string& host, int port) {
+                            return std::make_unique<HttpServer>(host, port);
+                        });
+        web.set_config_view(config);
+        CHECK(web.start(false).ok);
+        const WebJson search = get_json_via_http(web, "/api/search?q=sprov");
+        CHECK_EQ(search["results"].size(), 1U);
+        CHECK_EQ(search["results"][0].at("site_provisional").get<bool>(), false);
+        web.stop();
+    }
+}
+
+// site_provisional 代际标志经 deps.site_provisional hook 贯穿到 /api/state 成员行:
+// 首轮 provisional=true, 后代翻 false; 空 hook 缺省 false 不崩(既有空 hook 用例覆盖)。
+void test_site_provisional_hook_end_to_end() {
+    auto config = std::make_shared<ConfigView>();
+    config->web.enabled = true;
+    config->web.host = "127.0.0.1";
+    config->web.port = 0;
+    config->web.skip_local_verify = true;
+
+    // 首轮: provisional=true。
+    {
+        TorrentStore store;
+        SyncResult full;
+        full.full_update = true;
+        auto seed = make_hr_torrent("prov-hash", "https://tracker-a.example/announce",
+                                    1000, 900, 0.0, 0);
+        full.torrents[seed.id] = seed.clone();
+        store.apply_sync(full);
+
+        auto_qb::app::AppWebReadModelDeps deps;
+        deps.store_snapshot = [&store] { return store.snapshot(); };
+        deps.site_provisional = [] { return true; };
+        auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+
+        WebRuntimeOptions options;
+        WebuiModule web(config->web, model, nullptr, options,
+                        [](const std::string& host, int port) {
+                            return std::make_unique<HttpServer>(host, port);
+                        });
+        web.set_config_view(config);
+        CHECK(web.start(false).ok);
+
+        const WebJson state = get_json_via_http(web, "/api/state?rid=-1");
+        const WebJson* row = nullptr;
+        for (const WebJson& r : state["torrents"]) {
+            if (r.at("hash").get<std::string>() == "prov-hash") { row = &r; break; }
+        }
+        CHECK(row != nullptr);
+        CHECK_EQ(row->at("site_provisional").get<bool>(), true);
+        web.stop();
+    }
+
+    // 后代: 同一投影链路翻 false。
+    {
+        TorrentStore store;
+        SyncResult full;
+        full.full_update = true;
+        auto seed = make_hr_torrent("prov-hash", "https://tracker-a.example/announce",
+                                    1000, 900, 0.0, 0);
+        full.torrents[seed.id] = seed.clone();
+        store.apply_sync(full);
+
+        auto_qb::app::AppWebReadModelDeps deps;
+        deps.store_snapshot = [&store] { return store.snapshot(); };
+        deps.site_provisional = [] { return false; };
+        auto model = create_app_web_read_model("unused.yml", config, std::move(deps));
+
+        WebRuntimeOptions options;
+        WebuiModule web(config->web, model, nullptr, options,
+                        [](const std::string& host, int port) {
+                            return std::make_unique<HttpServer>(host, port);
+                        });
+        web.set_config_view(config);
+        CHECK(web.start(false).ok);
+
+        const WebJson state = get_json_via_http(web, "/api/state?rid=-1");
+        const WebJson* row = nullptr;
+        for (const WebJson& r : state["torrents"]) {
+            if (r.at("hash").get<std::string>() == "prov-hash") { row = &r; break; }
+        }
+        CHECK(row != nullptr);
+        CHECK_EQ(row->at("site_provisional").get<bool>(), false);
+        web.stop();
+    }
+}
+
 // F10: /api/search 的 hr_fragment_projection 返回非 object(数组/ null)时跳过合并,
 // 行不被污染且不抛异常。
 void test_search_hr_fragment_non_object_skipped() {
@@ -6672,6 +7100,10 @@ int main() {
     test_search_hr_fields_match_state();
     test_search_hr_empty_hook_legacy_default();
     test_hr_site_views_hook_end_to_end();
+    test_config_structural_rebuild_needed_classification();
+    test_config_submit_emits_queue_rebuilt();
+    test_search_site_provisional_provider();
+    test_site_provisional_hook_end_to_end();
     test_search_hr_fragment_non_object_skipped();
     test_search_health_fragment_merged();
     test_search_file_index_projection();

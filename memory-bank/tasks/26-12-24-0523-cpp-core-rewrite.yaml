@@ -824,5 +824,10 @@ events:
   step: ''
   from: ''
   to: 'R1 round3: bulk/整组/单种子删除改走 WriteActionsPort（receipt 非 ok 502），relocate 删除守卫 expand_delete_hashes 加 delete_files 门控、仅追加在册 mover（对齐 qbapi.py）；评审 1 面 2 轮 修4/入池0，cpp.test 60/60；提交 dd205c6b 之后'
+- time: 2027-01-02 13:39
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R2 round3: site_provisional 代际标志生产透传（SyncPipeline 首轮窗口原子位+app/webui provider）、queue_rebuilt 相位接缝（StageVisitor/StageBoard/maintenance pump.note_queue_rebuilt）与 config 提交点按结构重建谓词 runtime.post emit；评审 2 面 3 轮 修8/入池2，cpp.test 60/60；提交 9b693a20 之后'
 hold: ''
-checksum: a1c4cb704052e72e0b63d5ce021749af856a4d938bded1f3c37a0f6a19b103c1
+checksum: dbe7d88105e7f175971046bc242d184d3b0ea6e4c156efdc748c0996d184da0e

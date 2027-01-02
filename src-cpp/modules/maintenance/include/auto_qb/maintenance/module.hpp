@@ -62,6 +62,15 @@ public:
     // non-contiguous/missing files skip tagging). Existing refresh stages never tag.
     void on_torrent_added(const contracts::TorrentAdded& event) override;
 
+    // L2 配置重建(queue_rebuilt 相位): 重新登记全局清理任务的模块侧等价物。C++ 无独立任务队列,
+    // 全局清理由 MaintenancePump 按 interval 节流调度; 本回调记录重建事件并经 rebuild_hook_
+    // 通知泵重置节流/游标, 使下一拍按新配置重跑全局清理(对齐 Python _on_queue_rebuilt ->
+    // _register_global_tasks, 幂等; dry-run 门禁仍在各写动作链内)。
+    void on_queue_rebuilt(const contracts::QueueRebuilt& event) override;
+    using RebuildHook = std::function<void()>;
+    void set_rebuild_hook(RebuildHook hook) { rebuild_hook_ = std::move(hook); }
+    [[nodiscard]] std::size_t queue_rebuilt_count() const { return queue_rebuilt_; }
+
     // Maintenance tag/category pipeline (mirrors maintenance_mod.py). High-risk writes are
     // additive only; dry_run forwards to WriteActionsPort and changes no local state.
     bool handle_maintenance(const contracts::TorrentId& id, bool dry_run, bool force_tags = false);
@@ -91,6 +100,8 @@ private:
     MaintenanceState state_;
     std::set<contracts::TorrentId> external_tag_changes_;
     HrVerdictProvider hr_verdict_;
+    std::size_t queue_rebuilt_ = 0;
+    RebuildHook rebuild_hook_;
 };
 
 }  // namespace auto_qb::maintenance

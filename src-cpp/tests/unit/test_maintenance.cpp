@@ -11,6 +11,7 @@
 #include "auto_qb/contracts/ports.hpp"
 #include "auto_qb/maintenance/module.hpp"
 #include "auto_qb/maintenance/pump.hpp"
+#include "auto_qb/sync_pipeline/sync_pipeline.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 
 namespace {
@@ -845,6 +846,79 @@ int main() {
         r_pump.trigger_once(false);
         CHECK(r_pump.status().last_reason == "ok");
         CHECK(r_pump.status().evaluated == 2u);
+    }
+
+    // queue_rebuilt 相位: 模块回调计数 + 经 hook 通知泵重置节流/游标(全局清理按新配置重入队);
+    // 事件本身零写; dry-run 门禁仍在各写动作链内。
+    {
+        auto q_cfg = std::make_shared<auto_qb::contracts::ConfigView>();
+        auto q_rt = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+        q_rt->interval = 60.0;
+        q_rt->max_tasks_per_tick = 20;
+        q_cfg->runtime = q_rt;
+        q_cfg->delete_tags = {"OldA"};
+
+        auto_qb::torrent_store::TorrentStore q_store;
+        auto_qb::contracts::SyncResult q_sync;
+        q_sync.full_update = true;
+        auto_qb::contracts::Torrent q1;
+        q1.id = "Q1";
+        q1.hash_v1 = "Q1";
+        q1.name = "Q1";
+        q1.tags = {"OldA"};
+        q_sync.torrents["Q1"] = std::move(q1);
+        q_store.apply_sync(q_sync);
+
+        FakeQb q_qb;
+        FakeWrites q_writes(&q_store);
+        MaintenanceModule q_module([&] { return q_cfg; }, q_qb, q_store, q_writes);
+        double q_clock = 1000.0;
+        MaintenancePump q_pump([&] { return q_cfg; }, q_store, q_module,
+                               [&q_clock] { return q_clock; });
+        q_module.set_rebuild_hook([&q_pump] { q_pump.note_queue_rebuilt(); });
+
+        auto_qb::sync_pipeline::StageBoard q_board;
+        q_board.subscribe(q_module);
+
+        // 首拍到到期跑一轮; interval 内再 tick 被节流挡住。
+        q_pump.tick(false);
+        CHECK(q_pump.status().last_reason == "ok");
+        q_clock += 10.0;
+        q_pump.tick(false);
+        CHECK(q_pump.status().last_reason == "interval_not_elapsed");
+
+        // queue_rebuilt: 模块计数 +1, hook 重置泵节流/游标; 事件本身零写动作。
+        q_writes.records.clear();
+        q_board.emit_queue_rebuilt();
+        CHECK_EQ(q_module.queue_rebuilt_count(), static_cast<std::size_t>(1));
+        CHECK_EQ(q_pump.status().rebuilt, static_cast<std::size_t>(1));
+        CHECK(q_writes.records.empty());
+
+        // 节流解除: 下一拍到期重跑一轮(游标回起点), 不被 interval 挡住。
+        q_clock += 10.0;
+        q_pump.tick(false);
+        CHECK(q_pump.status().last_reason == "ok");
+
+        // dry-run tick: 重入队/事件本身零写, 门禁在各写动作链内。
+        q_writes.records.clear();
+        q_pump.tick(true);
+        CHECK(q_writes.records.empty());
+    }
+
+    // rebuild_hook_ 未设: emit 不崩, 模块计数照常 +1, 不触达任何泵。
+    {
+        auto h_cfg = std::make_shared<auto_qb::contracts::ConfigView>();
+        auto h_rt = std::make_shared<auto_qb::contracts::RuntimeConfigView>();
+        h_rt->interval = 60.0;
+        h_cfg->runtime = h_rt;
+        auto_qb::torrent_store::TorrentStore h_store;
+        FakeQb h_qb;
+        FakeWrites h_writes(&h_store);
+        MaintenanceModule h_module([&] { return h_cfg; }, h_qb, h_store, h_writes);        auto_qb::sync_pipeline::StageBoard h_board;
+        h_board.subscribe(h_module);
+        h_board.emit_queue_rebuilt();  // 无 hook: 不得空指针崩
+        CHECK_EQ(h_module.queue_rebuilt_count(), static_cast<std::size_t>(1));
+        CHECK(h_writes.records.empty());
     }
 
     return auto_qb::test::finish("maintenance");

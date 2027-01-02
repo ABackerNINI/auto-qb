@@ -50,6 +50,7 @@ public:
     virtual void on_events_added(const EventsAdded&) {}
     virtual void on_torrent_added(const TorrentAdded&) {}
     virtual void on_removed_scan(const RemovedScan&) {}
+    virtual void on_queue_rebuilt(const QueueRebuilt&) {}
     virtual void on_post(const Post&) {}
 };
 

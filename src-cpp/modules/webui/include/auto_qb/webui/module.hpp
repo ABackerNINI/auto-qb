@@ -96,6 +96,10 @@ struct WebRuntimeOptions {
     std::function<std::vector<std::string>(const std::string& hash)>
         search_files_for_hash;
 
+    // site_provisional 代际标志 seam: 应用层注入(同源 sync 首代位), /api/search typed 行
+    // 投影读取回写; 空 hook = false(后代正常发布口径, DOM-only / 测试)。
+    std::function<bool()> site_provisional_provider;
+
     // Diagnostics and read-only configuration endpoints.  Production may
     // inject file/error sources; tests inject deterministic fixtures.
     std::string log_file_path;

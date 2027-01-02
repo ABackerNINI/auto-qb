@@ -1962,6 +1962,8 @@ Json torrent_web_member_json_local(const contracts::Torrent& torrent) {
     item["error_reason"] = row_error_reason(torrent);
     item["site_alert"] = alert;
     item["site_alert_msg"] = alert_msg;
+    // typed 行基底落 false; 代际标志由 /api/search 投影经 site_provisional_provider 回写
+    // (空 hook = false, 后代口径)。基底函数本身不带代际上下文, 不读站点/告警 conf。
     item["site_provisional"] = false;
     item["dlspeed"] = torrent.download_speed;
     item["upspeed"] = torrent.upload_speed;
@@ -2706,6 +2708,9 @@ contracts::HttpResponse WebuiModule::handle_search(
                         item.row[key] = value;
                     }
                 }
+            }
+            if (options_.site_provisional_provider) {
+                item.row["site_provisional"] = options_.site_provisional_provider();
             }
             item.row["by"] = by;
             // Matching above deliberately uses the raw tracker/URL values.

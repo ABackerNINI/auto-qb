@@ -448,4 +448,9 @@ void MaintenanceModule::on_torrent_added(const contracts::TorrentAdded& event) {
     (void)writes_->add_tags({event.id}, {tag}, event.dry_run);
 }
 
+void MaintenanceModule::on_queue_rebuilt(const contracts::QueueRebuilt&) {
+    ++queue_rebuilt_;
+    if (rebuild_hook_) rebuild_hook_();
+}
+
 }  // namespace auto_qb::maintenance

@@ -751,20 +751,23 @@ contracts::WebJson build_member_row(
     const std::string* occ_key,
     const std::map<std::string, hr::HrSiteView>* views = nullptr,
     const TrackerHealth* health = nullptr,
-    const contracts::WebJson* relocate = nullptr);
+    const contracts::WebJson* relocate = nullptr,
+    bool site_provisional = false);
 contracts::WebJson build_seed_row(
     const contracts::Torrent& torrent,
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::string* occ_key,
     const std::map<std::string, hr::HrSiteView>* views = nullptr,
     const TrackerHealth* health = nullptr,
-    const contracts::WebJson* relocate = nullptr);
+    const contracts::WebJson* relocate = nullptr,
+    bool site_provisional = false);
 SnapshotProjection project_snapshot(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::map<std::string, hr::HrSiteView>* views = nullptr,
     const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider = nullptr,
-    const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider = nullptr);
+    const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider = nullptr,
+    bool site_provisional = false);
 contracts::WebJson build_shows_view(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs,
@@ -876,10 +879,12 @@ private:
         contracts::WebJson singles = contracts::WebJson::array();
         contracts::WebJson torrents = contracts::WebJson::array();
         if (records) {
+            const bool provisional = deps_.site_provisional ? deps_.site_provisional() : false;
             const SnapshotProjection projection = project_snapshot(
                 *records, confs, views,
                 deps_.tracker_health ? &deps_.tracker_health : nullptr,
-                deps_.relocate_annotation ? &deps_.relocate_annotation : nullptr);
+                deps_.relocate_annotation ? &deps_.relocate_annotation : nullptr,
+                provisional);
             groups = projection.groups;
             singles = projection.singles;
             if (include_torrent_rows) torrents = projection.torrents;
@@ -1300,7 +1305,8 @@ contracts::WebJson build_member_row(
     const std::string* occ_key,
     const std::map<std::string, hr::HrSiteView>* views,
     const TrackerHealth* health,
-    const contracts::WebJson* relocate) {
+    const contracts::WebJson* relocate,
+    bool site_provisional) {
     contracts::WebJson item;
     const std::string hash = torrent_row_hash(torrent);
 
@@ -1326,7 +1332,7 @@ contracts::WebJson build_member_row(
     item["error_reason"] = derive_error_reason(torrent, health);
     item["site_alert"] = alert;
     item["site_alert_msg"] = alert_msg;
-    item["site_provisional"] = false;
+    item["site_provisional"] = site_provisional;
     item["dlspeed"] = torrent.download_speed;
     item["upspeed"] = torrent.upload_speed;
     item["uploaded"] = torrent.uploaded;
@@ -1378,8 +1384,10 @@ contracts::WebJson build_seed_row(
     const std::string* occ_key,
     const std::map<std::string, hr::HrSiteView>* views,
     const TrackerHealth* health,
-    const contracts::WebJson* relocate) {
-    contracts::WebJson item = build_member_row(torrent, confs, occ_key, views, health, relocate);
+    const contracts::WebJson* relocate,
+    bool site_provisional) {
+    contracts::WebJson item = build_member_row(torrent, confs, occ_key, views, health, relocate,
+                                               site_provisional);
     item["total_size"] = torrent.total_size;
     item["max_ratio"] = torrent.max_ratio;
     item["max_seeding_time"] = torrent.max_seeding_time;
@@ -1422,7 +1430,8 @@ contracts::WebJson build_group_row(
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::map<std::string, hr::HrSiteView>* views,
     const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider,
-    const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider) {
+    const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider,
+    bool site_provisional) {
     std::vector<contracts::WebJson> members_view;
     members_view.reserve(recs.size());
     for (const contracts::Torrent* rec : recs) {
@@ -1439,7 +1448,7 @@ contracts::WebJson build_group_row(
             relocate_ptr = &relocate;
         }
         members_view.push_back(build_member_row(*rec, confs, nullptr, views,
-                                                health_ptr, relocate_ptr));
+                                                health_ptr, relocate_ptr, site_provisional));
     }
     const std::size_t n = members_view.size();
 
@@ -1523,7 +1532,8 @@ SnapshotProjection project_snapshot(
     const std::vector<contracts::TrackerConfigView>& confs,
     const std::map<std::string, hr::HrSiteView>* views,
     const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider,
-    const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider) {
+    const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider,
+    bool site_provisional) {
     // 内部归组/查找仍按记录主键 id; 对外投影值(members/singles/occ_key)用行 hash。
     std::map<grouping::GroupKey, std::vector<std::string>> members_by_id;
     for (const contracts::Torrent& torrent : records) {
@@ -1560,7 +1570,7 @@ SnapshotProjection project_snapshot(
             relocate_ptr = &relocate;
         }
         out.torrents.push_back(
-            build_seed_row(torrent, confs, occ, views, health_ptr, relocate_ptr));
+            build_seed_row(torrent, confs, occ, views, health_ptr, relocate_ptr, site_provisional));
     }
 
     // singles = 未归组成员的行 hash 引用数组(前端 memberByHash 索引源 = singles ∪ torrents)。
@@ -1582,7 +1592,7 @@ SnapshotProjection project_snapshot(
         if (recs.empty()) continue;
         out.groups.push_back(
             build_group_row(key, recs, confs, views, health_provider,
-                             relocate_provider));
+                             relocate_provider, site_provisional));
     }
     return out;
 }
@@ -2794,6 +2804,79 @@ std::unique_ptr<transfer::TransferStateSlice> make_transfer_state_slice(
 
 namespace {
 
+// L2 结构级变更判据(对齐 Python rules_mod._rebuild_needed): rules 段 + tracker 绑定三元组
+// (domains/rules/groups, 增删视同) + runtime.interval + delete_tags +
+// delete_tags_if_has_no_torrents + global_speed_limit_curve(speed_policy)。其余段(web/notify/
+// traffic/relocate/...)运行时现读, 不触发 queue_rebuilt。rules/tracker 部分复用 RuleEngine
+// 既有 rebuild_needed, 不改动其语义。
+bool speed_policy_equal(const contracts::SpeedPolicyConfigView& a,
+                        const contracts::SpeedPolicyConfigView& b) {
+    if (a.enabled != b.enabled || a.interval_seconds != b.interval_seconds) return false;
+    if (a.curves.size() != b.curves.size()) return false;
+    for (std::size_t i = 0; i < a.curves.size(); ++i) {
+        const auto& ca = a.curves[i];
+        const auto& cb = b.curves[i];
+        if (ca.period != cb.period) return false;
+        const auto eq_points = [](const std::optional<std::vector<contracts::SpeedCurvePointView>>& x,
+                                  const std::optional<std::vector<contracts::SpeedCurvePointView>>& y) {
+            if (x.has_value() != y.has_value()) return false;
+            if (!x) return true;
+            if (x->size() != y->size()) return false;
+            for (std::size_t k = 0; k < x->size(); ++k) {
+                if ((*x)[k].threshold_bytes != (*y)[k].threshold_bytes ||
+                    (*x)[k].speed_bytes_per_second != (*y)[k].speed_bytes_per_second) return false;
+            }
+            return true;
+        };
+        if (!eq_points(ca.upload_points, cb.upload_points) ||
+            !eq_points(ca.download_points, cb.download_points)) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+bool auto_qb::app::config_structural_rebuild_needed(const contracts::ConfigView& old_cfg,
+                                                     const contracts::ConfigView& next_cfg) {
+    if (rules::RuleEngine::rebuild_needed(old_cfg, next_cfg)) return true;
+    const double old_interval = old_cfg.runtime ? old_cfg.runtime->interval : 60.0;
+    const double next_interval = next_cfg.runtime ? next_cfg.runtime->interval : 60.0;
+    if (old_interval != next_interval) return true;
+    if (old_cfg.delete_tags != next_cfg.delete_tags) return true;
+    if (old_cfg.delete_tags_if_has_no_torrents != next_cfg.delete_tags_if_has_no_torrents) return true;
+    if (old_cfg.speed_policy.has_value() != next_cfg.speed_policy.has_value()) return true;
+    if (old_cfg.speed_policy && next_cfg.speed_policy &&
+        !speed_policy_equal(*old_cfg.speed_policy, *next_cfg.speed_policy)) return true;
+    return false;
+}
+
+void auto_qb::app::apply_config_updated_commit(
+    std::shared_ptr<const contracts::ConfigView>& loaded_config,
+    std::shared_ptr<const contracts::ConfigView> updated,
+    std::atomic<std::shared_ptr<const contracts::ConfigView>>* live_config,
+    webui::WebuiModule* web,
+    contracts::WebReadModelPort* web_read_model,
+    sync_pipeline::StageBoard& board,
+    const std::function<void(std::function<void()>)>& post) {
+    // 1) 先截旧值; 2) 换 loaded.config; 3) 刷新 live_config/web 视图与读模型失效。事件必须在
+    // 配置换完之后才投递, 与 run_app 生产闭包同序。
+    const auto old = loaded_config;
+    loaded_config = updated;
+    if (live_config) live_config->store(updated);
+    if (web) {
+        web->set_config_view(updated);
+        web->invalidate_read_model();
+    }
+    if (web_read_model) web_read_model->invalidate_state();
+    // L2 结构级变更: 经 post 投递器统一在任务线发 queue_rebuilt; 不在 Web/请求线程直改领域状态。
+    // post 为空(--once 无事件循环/投递器): 不崩、不发。
+    if (old && updated && config_structural_rebuild_needed(*old, *updated) && post) {
+        post([&board] { board.emit_queue_rebuilt(); });
+    }
+}
+
+namespace {
+
 class QbAppWebSpeedPort final : public AppWebSpeedReadPort {
 public:
     explicit QbAppWebSpeedPort(qb_client::QbClient& qb) : qb_(qb) {}
@@ -3344,6 +3427,8 @@ int run_app(int argc, char** argv) {
         // HR/标签自动维护定时泵: 主循环 task_line 按 runtime.interval 节流触发, 分批预算,
         // dry-run 零写与四段门禁沿用既有维护链; 泵不新增写路径。
         maintenance::MaintenancePump maintenance_pump(config_provider, store, maintenance);
+        // queue_rebuilt 相位 -> 泵节流/游标重置(全局清理按新配置重入队), 对齐 Python 泵重入队。
+        maintenance.set_rebuild_hook([&maintenance_pump] { maintenance_pump.note_queue_rebuilt(); });
         // StageBoard 订阅对齐 Python: 新种/移除扫描事件进既有维护链(默认保守零写, 门禁在链内)。
         board.subscribe(maintenance);
 
@@ -3412,6 +3497,8 @@ int run_app(int argc, char** argv) {
         };
         // 站点判定视图快照: 读模型每份快照取一次, 每绑定站点文件只读一次(经 HR 模块)。
         web_deps.hr_site_views = [&hr]() { return hr.site_views(); };
+        // site_provisional 代际标志同源: 首代 sync 窗口内为 true, 后代恒 false。
+        web_deps.site_provisional = [&sync]() { return sync.site_provisional(); };
         web_deps.files_for_hash = [&qb, shows_files](const std::string& hash)
             -> ShowsFilesResult {
             if (hash.empty()) return {true, {}};
@@ -3534,6 +3621,8 @@ int run_app(int argc, char** argv) {
             if (!files) return {};
             return files(hash).files;
             };
+        // /api/search typed 行 site_provisional 同源 sync 首代位。
+        web_options.site_provisional_provider = [&sync]() { return sync.site_provisional(); };
 
         web_options.traffic_history_handler =
             [&traffic](const contracts::HttpRequest&)
@@ -3724,19 +3813,16 @@ int run_app(int argc, char** argv) {
         WebRouteDispatcher route_dispatcher(route_deps);
         wire_web_extension_routes(command_processor, route_dispatcher, route_deps);
         command_processor.set_config_updated_callback(
-            [&web, &loaded, &web_read_model, &route_deps, &hr_runtime](
+            [&loaded, &web, &web_read_model, &route_deps, &runtime, &board, &hr_runtime](
                 const std::shared_ptr<const contracts::ConfigView>& updated) {
-                loaded.config = updated;
-                if (route_deps.live_config) route_deps.live_config->store(updated);
+                apply_config_updated_commit(
+                    loaded.config, updated, route_deps.live_config.get(), web.get(),
+                    web_read_model.get(), board,
+                    [&runtime](std::function<void()> fn) { runtime.post(std::move(fn)); });
                 std::string hr_apply_error;
                 if (!hr_runtime.apply(hr_apply_error)) {
                     platform::log_error("HR 取数通道热更新失败: " + hr_apply_error);
                 }
-                if (web) {
-                    web->set_config_view(updated);
-                    web->invalidate_read_model();
-                }
-                if (web_read_model) web_read_model->invalidate_state();
             });
         web->set_config_preview_handler(
             [&command_processor](

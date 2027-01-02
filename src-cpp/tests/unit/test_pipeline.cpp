@@ -25,6 +25,7 @@ auto_qb::contracts::Torrent make_torrent(const std::string& id, std::int64_t siz
 class FakeQb : public auto_qb::contracts::QbReadPort {
 public:
     auto_qb::contracts::SyncResult sync_maindata(std::int64_t rid, bool full_update) override {
+        if (mode == 3) throw std::runtime_error("maindata boom");
         auto_qb::contracts::SyncResult result;
         result.rid = rid + 1;
         result.full_update = full_update || mode == 0;
@@ -139,6 +140,20 @@ public:
     std::vector<std::string> removed;
 };
 
+// 探针: 在相位期间读 pipeline.site_provisional(), 验证首代窗口内为 true、后代翻假。
+class ProbeVisitor : public auto_qb::contracts::StageVisitor {
+public:
+    const auto_qb::sync_pipeline::SyncPipeline* pipeline = nullptr;
+    bool transitions_provisional = false;
+    bool post_provisional = false;
+    void on_transitions(const auto_qb::contracts::Transitions&) override {
+        if (pipeline) transitions_provisional = pipeline->site_provisional();
+    }
+    void on_post(const auto_qb::contracts::Post&) override {
+        if (pipeline) post_provisional = pipeline->site_provisional();
+    }
+};
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -247,6 +262,113 @@ int main(int argc, char** argv) {
     const std::vector<std::string> before_throwing = {"FullRound", "Transitions", "EventsRemoved",
                                                       "NewTorrentsObserved", "EventsAdded"};
     CHECK(detail_order.stages == before_throwing);
+
+    // site_provisional 首代位: 首轮相位窗口内 true, run_once 返回后 false; 第二轮全程 false。
+    {
+        auto_qb::torrent_store::TorrentStore prov_store;
+        auto_qb::sync_pipeline::StageBoard prov_board;
+        ProbeVisitor probe;
+        prov_board.subscribe(probe);
+        auto_qb::sync_pipeline::SyncPipeline prov_pipeline(qb, prov_store, prov_board);
+        probe.pipeline = &prov_pipeline;
+        CHECK_EQ(prov_pipeline.site_provisional(), false);
+
+        qb.mode = 0;
+        prov_pipeline.run_once(false);
+        CHECK_EQ(probe.transitions_provisional, true);  // 首轮中段可见
+        CHECK_EQ(probe.post_provisional, true);         // emit_post 之前仍可见
+        CHECK_EQ(prov_pipeline.site_provisional(), false);  // 返回后翻假
+
+        qb.mode = 1;
+        probe.transitions_provisional = false;
+        probe.post_provisional = false;
+        prov_pipeline.run_once(false);
+        CHECK_EQ(probe.transitions_provisional, false);  // 第二轮全程 false
+        CHECK_EQ(probe.post_provisional, false);
+        CHECK_EQ(prov_pipeline.site_provisional(), false);
+    }
+
+    // apply 失败: 不计成功轮、不残留 true; 随后成功轮仍按首代 provisional=true。
+    {
+        FakeQb fail_qb;
+        auto_qb::torrent_store::TorrentStore fail_store;
+        auto_qb::sync_pipeline::StageBoard fail_board;
+        ProbeVisitor fail_probe;
+        fail_board.subscribe(fail_probe);
+        auto_qb::sync_pipeline::SyncPipeline fail_pipeline(fail_qb, fail_store, fail_board);
+        fail_probe.pipeline = &fail_pipeline;
+
+        fail_qb.mode = 3;
+        bool threw = false;
+        try {
+            fail_pipeline.run_once(false);
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        CHECK(threw);
+        CHECK_EQ(fail_pipeline.site_provisional(), false);
+
+        fail_qb.mode = 0;
+        fail_pipeline.run_once(false);  // 失败未占轮次, 此轮仍是首代
+        CHECK_EQ(fail_probe.transitions_provisional, true);
+        CHECK_EQ(fail_pipeline.site_provisional(), false);
+    }
+
+    // 相位 visitor 抛异常: 异常原样传播, 但首代位翻回 false 不 sticky; rounds_ 已计轮, 下一轮非首代。
+    {
+        auto_qb::torrent_store::TorrentStore ex_store;
+        auto_qb::sync_pipeline::StageBoard ex_board;
+        ThrowingVisitor ex_thrower;
+        ProbeVisitor ex_probe;
+        ex_board.subscribe(ex_thrower);
+        ex_board.subscribe(ex_probe);
+        auto_qb::sync_pipeline::SyncPipeline ex_pipeline(qb, ex_store, ex_board);
+        ex_probe.pipeline = &ex_pipeline;
+
+        qb.mode = 0;
+        bool threw = false;
+        try {
+            ex_pipeline.run_once(false);
+        } catch (const std::runtime_error&) {
+            threw = true;
+        }
+        CHECK(threw);
+        CHECK_EQ(ex_pipeline.site_provisional(), false);  // 不残留 true
+
+        qb.mode = 1;
+        ex_probe.transitions_provisional = false;
+        bool second_threw = false;
+        try {
+            ex_pipeline.run_once(false);  // 已计轮, 下一轮非首代; 抛者仍订阅会再抛, 不影响探针
+        } catch (const std::runtime_error&) {
+            second_threw = true;
+        }
+        CHECK(second_threw);
+        CHECK_EQ(ex_probe.transitions_provisional, false);
+        CHECK_EQ(ex_pipeline.site_provisional(), false);
+    }
+
+    // dry_run 首轮同样计为成功应用轮(对齐 Python apply_sync 无条件 rounds_applied += 1, dry_run
+    // 只是写门禁): 首轮相位窗口 provisional=true, 第二轮全程 false。
+    {
+        auto_qb::torrent_store::TorrentStore dr_store;
+        auto_qb::sync_pipeline::StageBoard dr_board;
+        ProbeVisitor dr_probe;
+        dr_board.subscribe(dr_probe);
+        auto_qb::sync_pipeline::SyncPipeline dr_pipeline(qb, dr_store, dr_board);
+        dr_probe.pipeline = &dr_pipeline;
+
+        qb.mode = 0;
+        dr_pipeline.run_once(true);
+        CHECK_EQ(dr_probe.transitions_provisional, true);
+        CHECK_EQ(dr_pipeline.site_provisional(), false);
+
+        qb.mode = 1;
+        dr_probe.transitions_provisional = false;
+        dr_pipeline.run_once(true);
+        CHECK_EQ(dr_probe.transitions_provisional, false);
+        CHECK_EQ(dr_pipeline.site_provisional(), false);
+    }
 
     auto_qb::sync_pipeline::StageBoard dry_board;
     auto_qb::torrent_store::TorrentStore dry_store;

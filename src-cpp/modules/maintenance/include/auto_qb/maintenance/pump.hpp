@@ -22,6 +22,7 @@ struct MaintenancePumpStatus {
     std::size_t skipped = 0;        // 最近一轮被门禁/去重跳过的种子数
     std::size_t global_tasks = 0;   // 最近一轮触发的全局清理 handler 数
     std::size_t cleaned = 0;         // 最近一轮全局清理移除/命中的标签数
+    std::size_t rebuilt = 0;         // queue_rebuilt 通知次数(泵节流/游标被重置)
     std::string last_reason;        // 最近一次 tick 的结论: ok / interval_not_elapsed / no_snapshot
     bool running = false;           // 当前是否在一轮处理中(单写线程内恒 false, 留作观测位)
 };
@@ -47,6 +48,10 @@ public:
     void tick(bool dry_run);
     // 订阅/手动触发: 忽略节流立即推进一轮(对齐 Python on_change / 显式重检)。
     void trigger_once(bool dry_run);
+
+    // queue_rebuilt 通知: 配置 L2 重建后重置节流与种子游标, 使下一拍按新配置重跑全局清理
+    // (对齐 Python 泵任务重入队); 不改写任何种子状态, dry-run 门禁仍在写动作链内。
+    void note_queue_rebuilt();
 
     // 线程安全: 返回状态快照拷贝, 调用方不持有跨线程引用。
     [[nodiscard]] MaintenancePumpStatus status() const;

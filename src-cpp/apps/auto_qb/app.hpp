@@ -3,6 +3,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -49,6 +50,7 @@ class TorrentStore;
 
 namespace auto_qb::sync_pipeline {
 class SyncPipeline;
+class StageBoard;
 }
 
 namespace auto_qb::notify {
@@ -85,6 +87,25 @@ std::unique_ptr<AppWebSpeedReadPort> make_qb_app_web_speed_port(
     qb_client::QbClient& qb);
 std::function<contracts::WebJson()> make_qb_server_state_reader(
     qb_client::QbClient& qb);
+
+// L2 结构级变更判据(对齐 Python rules_mod._rebuild_needed): rules 段 + tracker 绑定三元组 +
+// runtime.interval + delete_tags + delete_tags_if_has_no_torrents + global_speed_limit_curve。
+// 其余段(web/notify/traffic/...)运行时现读, 返回 false。供配置提交点决定是否发 queue_rebuilt。
+[[nodiscard]] bool config_structural_rebuild_needed(const contracts::ConfigView& old_cfg,
+                                                   const contracts::ConfigView& next_cfg);
+
+// 配置提交落点(从 run_app 闭包抽出, 供真链路单测): 截 old → 换 loaded.config → 刷新
+// live_config 原子位/web 视图/读模型失效 → 结构级谓词为真则经 post 投递器在任务线发
+// queue_rebuilt(先换配置后 emit, 对齐 Python 先重建后 emit)。post 为空(--once 无投递器):
+// 不崩、不发。updated 为空属回滚/失败, processor 在回调前已 early return, 本函数不被调用。
+void apply_config_updated_commit(
+    std::shared_ptr<const contracts::ConfigView>& loaded_config,
+    std::shared_ptr<const contracts::ConfigView> updated,
+    std::atomic<std::shared_ptr<const contracts::ConfigView>>* live_config,
+    webui::WebuiModule* web,
+    contracts::WebReadModelPort* web_read_model,
+    sync_pipeline::StageBoard& board,
+    const std::function<void(std::function<void()>)>& post);
 
 // Fills alt_on / alt_current on a /api/speed/mode payload from live qB reads.
 // Any failure or missing value leaves both fields null (never fabricated).
@@ -480,6 +501,10 @@ struct AppWebReadModelDeps {
     // foreign 通知账/完整 Job 字段(alias/origin/resume 等)本片未实现, 缺省诚实落 null。
     std::function<contracts::WebJson(const contracts::Torrent& torrent)>
         relocate_annotation;
+    // Optional generation flag: 本快照是否为启动首轮提前发布的 provisional 基础代(对齐 Python
+    // site_provisional)。空 hook = false(后代正常发布口径)。标志仅如实透传, 站点名推断/告警清空/
+    // full rebuild 触发链路不在此缝。
+    std::function<bool()> site_provisional;
 };
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(

@@ -119,4 +119,11 @@ void MaintenancePump::trigger_once(bool dry_run) {
     run_round(dry_run, true);
 }
 
+void MaintenancePump::note_queue_rebuilt() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    ++status_.rebuilt;
+    last_run_at_ = 0.0;   // 解除 interval 节流: 下一拍立即到期重跑全局清理
+    cursor_id_.clear();   // 游标回到起点, 按新配置重扫
+}
+
 }  // namespace auto_qb::maintenance
