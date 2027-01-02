@@ -133,3 +133,5 @@
 {"query": "管道服务端身份认证", "class": "ops", "time": "2026-12-31T18:40:43+08:00"}
 {"query": "GetNamedPipeServerProcessId", "class": "backend", "time": "2026-12-31T18:40:44+08:00"}
 {"query": "HR 波次执行", "class": "backend", "time": "2027-01-01T21:07:41+08:00"}
+{"query": "tests/real 真机冒烟 C++ 二进制接线", "class": "testing", "time": "2027-01-02T01:27:55+08:00"}
+{"query": "golden capture 真机录制", "class": "ops", "time": "2027-01-02T01:27:56+08:00"}

@@ -12,7 +12,7 @@
 <meta name="doc-refs" content="memory-bank/tasks/27-01-01-1750-cpp-acceptance-real-smoke-golden-diff-missing.yaml">
 <meta name="doc-see" content="memory-bank/plans/26-12-24-0523-plan-cpp-core-rewrite.html">
 <meta name="issue-tier" content="standard">
-<meta name="issue-status" content="Open">
+<meta name="issue-status" content="In Progress">
 <meta name="issue-title" content="acceptance 真机门未做：tests/real 无 C++ 二进制接线、真机黄金全量差分未执行">
 <meta name="issue-summary" content="主计划 slice 6 验收门要求 tests/real 真机冒烟对 C++ 二进制跑一轮、黄金夹具真机全量差分；实际 tests/real/lib/app.py 只起 python -m auto_qb，全目录无 C++ 二进制接线，真机 Golden 全量差分未做（ACCEPTANCE.md 已如实记为未完成）。">
 <style>
@@ -92,7 +92,7 @@
   <div class="item"><div class="k">编号</div><div class="v">27-01-01-1750-test-cpp-acceptance-real-smoke-golden-diff-missing</div></div>
   <div class="item"><div class="k">报告时间</div><div class="v">2027-01-01 17:50</div></div>
   <div class="item"><div class="k">类型</div><div class="v"><span class="badge type">test</span></div></div>
-  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">Open</span></div></div>
+  <div class="item"><div class="k">状态</div><div class="v"><span class="badge">In Progress</span></div></div>
   <div class="item"><div class="k">涉及模块</div><div class="v">cpp</div></div>
   <div class="item"><div class="k">发现者</div><div class="v">未署名</div></div>
 </div>
@@ -144,9 +144,11 @@ src-cpp/ACCEPTANCE.md §1/§2：tests/real 真机冒烟「未跑…尚无 C++ �
   <h2><span class="no">§07</span>状态变更日志</h2>
   <ul>
     <li>2027-01-01 17:50 — 入池，状态 <strong>Open</strong>（计划外，未修）</li>
-  </ul>
+    <li>2027-01-02 — 状态 Open → Done（kb.step）</li>
+    <li>2027-01-02 — 状态 Done → In Progress（kb.state --hold）</li>
+</ul>
   <h3>复验</h3>
-  <p class="todo">TODO: 认领后先重跑锚点，补一行「复验：&lt;时间&gt; 仍复现 / 已消失」。</p>
+  <p>复验：2027-01-02 01:2x（HEAD 3b060a64）仍复现——app.py:324 仍 <code>[PY,-m,auto_qb,cfg]</code>、grep <code>auto-qb.exe|E2E_BACKEND</code> 零命中、ACCEPTANCE §2 两行未变。接线已做（REAL_BACKEND=cpp），冒烟轮已跑（RM01 全片 + RM02-01/03/04），产品缺口入池 <code>27-01-02-0219</code>；golden-diff/domain-goldens 两步 blocked，见 task 档案。</p>
   <h3>修复后补充</h3>
   <p class="todo">TODO: 修完时写「实际修法 / 验证方式 / 测试数字」；与建议修法不同则保留建议原文并说明改道原因。</p>
 </section>

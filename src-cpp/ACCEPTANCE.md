@@ -34,8 +34,8 @@
 | 规则吞吐（包络配置） | ≥200 任务/s | `main_tick=1S`、`sync_interval=1S`、`max_tasks_per_tick=500`：60.97s 完成 874 个新标签，按总时长 14.33 任务/s、活跃窗口 60.10s 约 14.54 任务/s；60s 窗口内未完成 5000 | FAIL |
 | 规则吞吐（默认配置，D1 双阈值） | ≥3.58 且 ≤10 任务/s | `main_tick=2S`、`sync_interval=2S`、`max_tasks_per_tick=20`：60.93s 完成 879 个新标签，按总时长 14.43 任务/s、活跃窗口 14.64 任务/s（下界 PASS、上界 FAIL：预算未被消费，超出标称上限 10） | FAIL |
 | 稳态 tick 漂移 | ≤1s | 验收脚本已接入真机测量：本轮 `report_5000.json` 的 intervals=0 由批次 0 当时的 `/api/state?rid=-1` rid 轮询测得（评审 r2 后改为「吞吐窗口之后 20s、轮询 `/api/status` 的 `search_rev`」，尚未真机复测）；max_drift_ms=null → **NOT_MEASURED**。`search_rev`=sync.rid 是「主 tick 采到 qB 数据变化」的代理指标，不是主循环 tick 计数；归因「规则泵内联处理占满主循环、窗口内 rid 未前进」为推断，待 C1 后验证。CTest `tick_drift` 5000 种子内存回放 3 tick 通过（max_drift 1.83ms，旧记录）。待批次 3（C1）后复测 | 未测到（部分验证） |
-| `tests/real` 真机冒烟 | 对 C++ 二进制跑一轮 | 未跑；`tests/real/` 尚无 C++ 二进制接线，本轮为自定义验收脚本直连真机 qB | 未完成 |
-| 黄金夹具全量差分（C++ 产品对静态夹具） | 全量差分 | 静态校验通过 + `golden_replay` 假 qB 回放通过；未跑真机产品差分 | 部分验证 |
+| `tests/real` 真机冒烟 | 对 C++ 二进制跑一轮 | 2027-01-01 接线完成：`REAL_BACKEND=cpp`（`tests/real/lib/app.py`，缺省 python 零变化）。2027-01-02 冒烟轮（环境2，`auto-qb.exe` 5,771,776 字节，mtime 2027-01-02 01:01，HEAD `3b060a64`）：RM01 全片 —— RM01-01 PASS；RM01-02/03/04/05/06/07 FAIL（全是产品侧缺口：单实例锁缺失 / 无优雅退出通路 / 无 `--export-yaml` / 日志措辞差异 / 托盘无 `ui.port` 对应 RM01-09 的 SKIP）；RM01-08 假绿（用例进程内直调 Python autostart 模块，对 cpp 记 N/A）。RM02-01/03/04 首轮"全绿"是 Python 证据（rm02 本地 start 副本硬编码 python，评审 r1 major 抓出）；接线修复（薄壳 `check_target=False` 复用 `app.start`）后 cpp 复跑：RM02-01/03 FAIL 于日志锚（「启动 qB 管理器」等启动行 C++ 无对应输出），RM02-04 FAIL 于**同步线节拍 2.0s ≠ 配置 sync_interval 1.5S**（C++ 同步线跟随 main_tick=2S，子 tick 间隔未生效 —— 新产品发现；web 就绪与经代理连 qB 均正常）。以上产品缺口入池 `27-01-02-0219`。判绿条件 = 0219 闭合后重跑 RM01 全片 + RM02-01/03/04 | 已跑（产品缺口阻塞判绿） |
+| 黄金夹具全量差分（C++ 产品对静态夹具） | 全量差分 | 静态校验通过 + `golden_replay` 假 qB 回放通过；真机产品差分未跑：`golden_capture.py` 的 `state/` 终态分片夹具依赖 graceful stop 后 `state.save()` 落盘，而 C++ 无优雅退出通路（`27-01-02-0219`），capture 的 C++ 启动路径与停机通道接线被此前置阻塞 | 部分验证（blocked，前置 0219） |
 
 口径说明：
 
@@ -108,7 +108,7 @@
 - 轮询后 RSS：30 次 `/api/state` 后 61.06 MiB，是稳态中位 27.89 MiB 的约 2.19 倍（批次 0 为 2.14 倍、复测一为 3.37 倍）；Windows 工作集被全量响应轮询推高，未逐项归因。
 - tick 漂移：本轮已测到（intervals=7，复测一与批次 0 均为 intervals=0、NOT_MEASURED），但最大漂移 2018.24 ms 超过 1 s 门槛；tail 多个 interval 落在 1.85–4.02 s，未拆出是主 tick 延迟还是规则泵占用。
 - 偏离记录（D20）：性能计划要求批次 2 后、批次 4 后、批次 7 终测三次真机复测；复测二（批次 4 后）未单独执行，批次 4（C2 批量写）、5（状态瘦身）、6（simdjson 解析）的效果由本次终测一并覆盖，未拆出各批独立贡献。
-- 仍未闭合：`state_protocol.cpp` 的 `parse_int64` 丢符号位已在 issue `26-12-29-0022` 修复（Done）；`tests/real` 真机冒烟（缺 C++ 二进制接线）与真机 Golden 全量差分仍未做；webui-parity 路由面已全部接出，剩余 §3.1 显式降级项与 §3.2 数据缺口（见 §3）。本次仅为 5000 种子性能项终测，4 项性能未达标且上述阻塞未闭合，`acceptance` 与 `rollout` 仍为 blocked，不构成整体验收通过。
+- 仍未闭合：`state_protocol.cpp` 的 `parse_int64` 丢符号位已在 issue `26-12-29-0022` 修复（Done）；`tests/real` 真机冒烟（缺 C++ 二进制接线）与真机 Golden 全量差分仍未做（截至批次 7 终测 2026-12-28；此后接线与首轮冒烟已完成，见 §2 与 §4，待 0219 闭合后判绿）；webui-parity 路由面已全部接出，剩余 §3.1 显式降级项与 §3.2 数据缺口（见 §3）。本次仅为 5000 种子性能项终测，4 项性能未达标且上述阻塞未闭合，`acceptance` 与 `rollout` 仍为 blocked，不构成整体验收通过。
 
 ## 3. webui-parity 路由表面核验（S9，2026-12-30，HEAD `867da0d69`）
 
@@ -154,7 +154,7 @@
    - 批次 3（C1/C3 任务队列与长连接）、4（C2 跨种子批量写）、5（B3/B4 增量跟踪器去 DOM 与其他路由去整行 DOM）、6（E1 qb_client simdjson）已完成；批次 7（终测与主计划/ARCHITECTURE/README 回写）已完成，终测见 §2.2；
    - 未达标项（截至批次 7 终测，2026-12-28）：包络吞吐 124.52 < 200 任务/s FAIL；默认配置 10.23 任务/s 超 10 标称上限 FAIL（下界 ≥3.58 PASS）；10 种子空闲 RSS 15.37 MiB > 15 MiB FAIL；tick 漂移 max 2018.24 ms > 1000 ms FAIL。5000 种子 RSS 中位 27.89 MiB、`/api/state` p95 88.53 ms、稳态 CPU 0.52% 达门槛。复测二（批次 4 后）未单独执行，批次 4/5/6 效果由本次终测一并覆盖（见 §2.2 偏离记录）。
    - 计划外缺陷已闭合：`state_protocol.cpp` 的 `parse_int64` 丢符号位导致 `rid=-1` 被当作 `rid=1`（revision==1 时返回 `updated:false` 小响应），已在 issue `26-12-29-0022` 修复（Done）。
-2. 补跑 `tests/real` 真机冒烟（需先补 C++ 二进制接线）、黄金夹具真机全量差分；真机稳态 tick 漂移已在批次 7 终测测到（max 2018.24 ms，FAIL，见 §2.2），后续需定位主 tick 延迟与规则泵占用再复测；56589 在 2026-12-25 实测与 2026-12-27 批次 0 复测时均未启动（两次都用 56590），2026-12-27 复测一时两个实例均在监听（复测一用 56590）。在线 HTTP-only 构建打包需显式 `--allow-insecure-http` 或启用 `https` feature 提供 HTTPS。
+2. 补跑 `tests/real` 真机冒烟（接线与首轮冒烟已完成，待 `27-01-02-0219` 闭合后重跑 RM01 全片 + RM02-01/03/04 判绿）、黄金夹具真机全量差分（blocked，前置 0219 的优雅退出通路）；真机稳态 tick 漂移已在批次 7 终测测到（max 2018.24 ms，FAIL，见 §2.2），后续需定位主 tick 延迟与规则泵占用再复测；56589 在 2026-12-25 实测与 2026-12-27 批次 0 复测时均未启动（两次都用 56590），2026-12-27 复测一时两个实例均在监听（复测一用 56590）。在线 HTTP-only 构建打包需显式 `--allow-insecure-http` 或启用 `https` feature 提供 HTTPS。
 3. 路由表面已按金清单接出（见 §3）；后续按可测闭环补齐 §3.2 残留数据缺口（file_map GroupKey、site_provisional、GTM/caliber 生产者）与 §3.1 残留边界（GTM 生产者进程、agent 订阅线程在 Python），逐批评审；不得将诚实降级的 501/502/409 计为完成。Python↔C++ 并排 HTTP 差分入口已由 issue 1039 落地（`webui_snapshot_fixtures.py --mode parity`，已知差异登记 `src-cpp/tools/webui_parity_allowlist.json`，当前为空，strict 0 条）。
 4. 真实 qB 验收通过后再制作 C++ release zip、更新 Release 说明并启动 Python 退场周期。
 5. 上批评审新入池 4 条 minor（错误环 Unicode 空白集合、畸形 UTF-8 边界测试、transfer/traffic 异常降级测试、transfer 持久化 state 合并测试）待后续补齐；接缝终审 1 条重复错误环写入也待补。

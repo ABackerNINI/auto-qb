@@ -14,11 +14,9 @@ state_save_interval 形参(指向代理端口或空端口时不能走 app.start 
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import statistics
-import subprocess
 import sys
 import time
 import urllib.request
@@ -134,25 +132,21 @@ def start(
     graceful_after: float | None = None,
     extra_args: list[str] | None = None
 ) -> app.AppProc:
-    """起产品进程(复用 lib/app.py 的跑壳与 AppProc, 只绕过 副实例 断言 —— 配置已自查)"""
-    if graceful_after is not None:
-        cmd = [str(app.PY), str(app._graceful_runner(case)), str(cfg), str(graceful_after)]
-    else:
-        cmd = [str(app.PY), "-m", "auto_qb", str(cfg)]
-    if dry_run:
-        cmd.append("--dry-run")
-    if extra_args:
-        cmd.extend(extra_args)
-    popen = subprocess.Popen(
-        cmd,
-        cwd=str(app.ROOT),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        env={
-            **os.environ, "PYTHONIOENCODING": "utf-8"
-        },
+    """起产品进程(复用 lib/app.py 的跑壳与 AppProc, 只绕过 副实例 断言 —— 配置已自查)。
+
+    2027-01-02 改薄壳直调 app.start(check_target=False): 原先这里复制了一份硬编码
+    python 的启动路径, REAL_BACKEND=cpp 时静默跑 Python 产品(评审 r1 major: RM02
+    冒烟绿是 Python 证据不是 cpp 证据); 薄壳后后端选择/日志重定向/graceful_after
+    拒跑全部回到 lib/app.py 单点。
+    """
+    return app.start(
+        cfg,
+        case,
+        dry_run=dry_run,
+        graceful_after=graceful_after,
+        extra_args=extra_args,
+        check_target=False,
     )
-    return app.AppProc(popen, case, cfg)
 
 
 _TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) \[(\w+)\]", re.M)

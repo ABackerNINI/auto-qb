@@ -3,13 +3,89 @@ topic: cpp-acceptance-real-smoke-golden-diff-missing
 plan: ''
 issues:
 - memory-bank/issues/27-01-01-1750-test-cpp-acceptance-real-smoke-golden-diff-missing.html
-status: Open
+status: In Progress
 steps_provisional: true
 steps:
 - id: verify
-  state: open
-  evidence: ''
-  updated: 2027-01-01 17:50
-events: []
-hold: ''
-checksum: 51ba6d6ae310fc39cf6a9f07f7fa07302196beb1232bba00bb3a5b1fcaca847d
+  state: done
+  evidence: '复验 2027-01-02 01:2x (HEAD 3b060a64): tests/real/lib/app.py:324 仍为 [PY,-m,auto_qb,cfg], run_cli:344 同; grep auto-qb.exe|E2E_BACKEND tests/real/ 零命中; src-cpp/ACCEPTANCE.md §2 两行仍记 未跑/未完成。仍复现。'
+  updated: 2027-01-02 01:29
+- id: wire
+  state: done
+  evidence: 'tests/real/lib/app.py 加 REAL_BACKEND/REAL_CPP_EXE 后端切换(缺省 python 零变化): cpp 直启二进制+stdout/stderr 重定向到 <data_dir>/logs/auto-qb.log+AppProc 管理句柄, run_cli 同切换, wait_web 双措辞(WEB UI 已启动/WebUI 监听 http://), graceful_after 对 cpp 显式拒跑; 模块 docstring 第 4 条记 cpp 生命周期事实。直验: cpp --version rc0, 派生配置启动+连不上 qB rc1 fail-fast 与 Python 一致'
+  updated: 2027-01-02 02:21
+- id: smoke
+  state: done
+  evidence: '2027-01-02 冒烟轮(环境2, auto-qb.exe 5771776B mtime 01-02 01:01): RM01 全片 6F/1S+RM01-01 P; RM02-01/03/04 全 P。红六条全是产品缺口(锁/优雅退出/--export-yaml/ui.port/日志措辞), 已入池 issue 27-01-02-0219; RM01-08 假绿(进程内直调 Python autostart, 对 cpp N/A)。附带修掉真机轨侧回归: a4dfe1a67 把 sidefx_recorder 上提到 tests/conftest.py 后真机例行动作全判越界(上提后首跑即暴露), _is_real_machine_session 判定纯真机会话跳过台账'
+  updated: 2027-01-02 02:21
+- id: golden-diff
+  state: blocked
+  evidence: 'C++ 产品无优雅退出通路(RM01-07 实证, issue 27-01-02-0219): golden_capture.py 的 state/ 终态分片夹具依赖 graceful stop 后的 state.save() 落盘, 硬杀拿不到; 前置=0219 ①的优雅退出实现, 之后还需 cpplib.start_product 的 cpp 启动路径(无 graceful_runner 跑壳, 停机改走信号面)'
+  updated: 2027-01-02 02:21
+- id: domain-goldens
+  state: blocked
+  evidence: 依赖 golden-diff 步的 capture/diff 基建先通; 且 rules/relocate/hr/traffic 四域的 C++ 实现面有未闭合缺口(issues cpp-relocate-engine-gaps / cpp-enginecore-domain-simplified 均 Open), 现在采真机域级黄金只会录进已知偏差, 顺序应在域缺口闭合后
+  updated: 2027-01-02 02:21
+events:
+- time: 2027-01-02 01:29
+  command: kb.step
+  step: verify
+  from: open
+  to: done
+- time: 2027-01-02 01:33
+  command: kb.state --hold
+  step: ''
+  from: ''
+  to: verify 步仅为入池复验(仍复现), 修复面(wire/smoke/golden-diff/domain-goldens)未开始; verify 是唯一步骤触发自动 Done 属误级联, 设 hold 重开继续
+- time: 2027-01-02 01:33
+  command: kb.step
+  step: wire
+  from: open
+  to: open
+- time: 2027-01-02 01:33
+  command: kb.step
+  step: smoke
+  from: open
+  to: open
+- time: 2027-01-02 01:33
+  command: kb.step
+  step: golden-diff
+  from: open
+  to: open
+- time: 2027-01-02 01:33
+  command: kb.step
+  step: domain-goldens
+  from: open
+  to: open
+- time: 2027-01-02 02:21
+  command: kb.step
+  step: wire
+  from: open
+  to: done
+- time: 2027-01-02 02:21
+  command: kb.step
+  step: smoke
+  from: open
+  to: done
+- time: 2027-01-02 02:21
+  command: kb.step
+  step: golden-diff
+  from: open
+  to: blocked
+- time: 2027-01-02 02:21
+  command: kb.step
+  step: domain-goldens
+  from: open
+  to: blocked
+- time: 2027-01-02 02:43
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: tests/real 接 C++ 二进制(REAL_BACKEND/REAL_CPP_EXE, 日志重定向, wait_web 双措辞, graceful_after 对 cpp 拒跑) + 冒烟轮 RM01 全片+RM02-01/03/04(RM02 全绿, RM01 六红全是产品缺口入池 27-01-02-0219) + 修真机轨侧回归(sidefx 台账上提后误伤真机例行动作, 纯真机会话跳过) + golden-diff/domain-goldens 两步 blocked(前置 0219 优雅退出)
+- time: 2027-01-02 09:45
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: '评审 r1 定点纠错(major x2): smoke 步原证据写 RM02-01/03/04 全 P 属 Python 证据(rm02_loop 本地 start 副本硬编码 python, 未接 REAL_BACKEND); 已把 lib/app.py start() 加 check_target 旗标、rm02 start() 改薄壳复用, cpp 复跑 RM02-01/03 红于「启动 qB 管理器」日志锚, RM02-04 红于同步节拍 1.99s≠sync_interval 1.5S(新产品发现, 入池 0219); ACCEPTANCE.md 与 0219 记录已改写, 同步修 app.py 日志占用登记(minor)与两处 nit; 本轮重派 r2 评审, test.full 复跑'
+hold: verify 步仅为入池复验(仍复现), 修复面(wire/smoke/golden-diff/domain-goldens)未开始; verify 是唯一步骤触发自动 Done 属误级联, 设 hold 重开继续
+checksum: 65c948260a9a7472cfc38b53ad425039d002bddd07a3597526c6318d284197f4

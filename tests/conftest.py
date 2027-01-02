@@ -240,12 +240,36 @@ def pytest_terminal_summary(terminalreporter):
         terminalreporter.write_line(line)
 
 
+def _is_real_machine_session(session) -> bool:
+    """真机轨会话判定: 收集到的 items **全部**带 real_machine 标。
+
+    依据: real.run/real.suite 固定 `-m real_machine` 反选(771ee69c0 防误收集四件套③), 主套件
+    addopts 固定 `-m "not real_machine"` ⇒ 两类会话天然不相交; items 取不到或为空按 unit 会话
+    处理(fail-closed 朝记账器安装侧倾斜)。
+    """
+    items = getattr(session, "items", None) or []
+    return bool(items) and all(item.get_closest_marker("real_machine") is not None for item in items)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def sidefx_recorder(request):
     """会话级: 全程记录真实系统副作用; 收尾时如有越界项**让本次运行失败**(详见 tests/unit/conftest.py docstring 3.)
 
     测试可请求本夹具取用记账器(如断言"某个操作没有产生副作用")。
+
+    **真机轨会话不装记账器**(2027-01-02, issue 27-01-01-1750 首次真机跑实测): a4dfe1a67
+    (2026-12-24)把本夹具从 tests/unit/conftest.py 上提到 tests 根后, 覆盖面随之扩到 tests/real,
+    而真机轨的例行动作 —— guard 探针 netstat/powershell、产品进程拉起(`-m auto_qb` 与 cpp
+    二进制)、`.work` 用例目录 rmtree —— 全部本来就是**真实系统副作用**, 是该轨的存在目的;
+    台账的「越界」判据是 unit 轨密闭性语义, 套到真机轨上等于每条用例收尾必红(2026-12-05
+    之后的首次 real.run 才暴露, 上提到首跑之间真机轨零运行, 回归潜伏一个月)。真机轨自有一套
+    守卫: real.guard 白名单/看门狗/种子红线, 规程单点 memory-bank/testing/real-machine.md §01。
     """
+    if _is_real_machine_session(request.session):
+        sidefx.SESSION = None
+        yield None
+        sidefx.LAST_REPORT = ""
+        return
     recorder = sidefx.SideFxRecorder()
     sidefx.SESSION = recorder
     recorder.install()

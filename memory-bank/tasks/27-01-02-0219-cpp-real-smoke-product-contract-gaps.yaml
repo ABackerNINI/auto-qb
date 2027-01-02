@@ -1,0 +1,15 @@
+key: cpp-real-smoke-product-contract-gaps
+topic: cpp-real-smoke-product-contract-gaps
+plan: ''
+issues:
+- memory-bank/issues/27-01-02-0219-bug-cpp-real-smoke-product-contract-gaps.html
+status: Open
+steps_provisional: true
+steps:
+- id: verify
+  state: open
+  evidence: ''
+  updated: 2027-01-02 02:19
+events: []
+hold: ''
+checksum: 22cda11f0cf3cf2480b9fb1ef714d3d7e0fcee61b084dfdaaa919e62b7a8e6ba
