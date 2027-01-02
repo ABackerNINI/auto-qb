@@ -767,7 +767,8 @@ SnapshotProjection project_snapshot(
     const std::map<std::string, hr::HrSiteView>* views = nullptr,
     const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider = nullptr,
     const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider = nullptr,
-    bool site_provisional = false);
+    bool site_provisional = false,
+    grouping::GroupingModule* grouping = nullptr);
 contracts::WebJson build_shows_view(
     const contracts::Snapshot& records,
     const std::vector<contracts::TrackerConfigView>& confs,
@@ -884,7 +885,7 @@ private:
                 *records, confs, views,
                 deps_.tracker_health ? &deps_.tracker_health : nullptr,
                 deps_.relocate_annotation ? &deps_.relocate_annotation : nullptr,
-                provisional);
+                provisional, deps_.grouping);
             groups = projection.groups;
             singles = projection.singles;
             if (include_torrent_rows) torrents = projection.torrents;
@@ -1533,11 +1534,17 @@ SnapshotProjection project_snapshot(
     const std::map<std::string, hr::HrSiteView>* views,
     const std::function<TrackerHealth(const contracts::Torrent&)>* health_provider,
     const std::function<contracts::WebJson(const contracts::Torrent&)>* relocate_provider,
-    bool site_provisional) {
+    bool site_provisional,
+    grouping::GroupingModule* grouping) {
     // 内部归组/查找仍按记录主键 id; 对外投影值(members/singles/occ_key)用行 hash。
     std::map<grouping::GroupKey, std::vector<std::string>> members_by_id;
     for (const contracts::Torrent& torrent : records) {
-        members_by_id[record_group_key(torrent)].push_back(torrent.id);
+        grouping::GroupKey key = record_group_key(torrent);
+        // 模块事实源: 已登记到模块索引的记录以真实 file_map 分组键为准; 未命中回落近似键。
+        if (grouping) {
+            if (const auto mk = grouping->key_of_member(torrent.id)) key = *mk;
+        }
+        members_by_id[key].push_back(torrent.id);
     }
 
     // occ_key 内部按 id 寻址(store 查找不变), 组键短指纹挂到成员行上。
@@ -3310,20 +3317,23 @@ int run_app(int argc, char** argv) {
             config_provider, qb, store, recording_writes);
         grouping::GroupingModule grouping(
             loaded.config, store, writes, &qb);
+        // StageBoard 订阅对齐 Python grouping_mod: transitions(改组)/torrents_added(新种赋组)/
+        // removed_scan/post; 模块由主循环相位驱动, Web 线程只读其 const 索引。
+        board.subscribe(grouping);
         ops.set_group_providers(
-            [&store](const std::string& hash) {
+            [&store, &grouping](const std::string& hash) {
                 const auto snap = store.snapshot();
-                for (const auto& m : snapshot_group_members(*snap, hash)) {
+                for (const auto& m : snapshot_group_members(*snap, hash, &grouping)) {
                     const auto rec = snap->find(m);
                     if (rec && is_active_download_state(rec->state)) return true;
                 }
                 return false;
             },
-            [&store](const std::string& hash) {
-                return snapshot_group_members(*store.snapshot(), hash);
+            [&store, &grouping](const std::string& hash) {
+                return snapshot_group_members(*store.snapshot(), hash, &grouping);
             },
-            [&store](const std::string& lhs, const std::string& rhs) {
-                return same_group_mapping(*store.snapshot(), lhs, rhs);
+            [&store, &grouping](const std::string& lhs, const std::string& rhs) {
+                return same_group_mapping(*store.snapshot(), lhs, rhs, &grouping);
             });
         // RelocateModule 全参装配: fs 缺省由模块持有的 LocalRelocateFs; transfer/ops 端口
         // 在本构建无可注入的 run_action 实现(TransferModule/OpsModule 不派生对应 port),
@@ -3371,8 +3381,8 @@ int run_app(int argc, char** argv) {
                     .count();
             });
         relocate.set_group_members_provider(
-            [&store](const std::string& hash) {
-                return snapshot_group_members(*store.snapshot(), hash);
+            [&store, &grouping](const std::string& hash) {
+                return snapshot_group_members(*store.snapshot(), hash, &grouping);
             });
         // 保护态探针: 自有写待回流(app 层 TTL 登记表) + relocate 在途 job; 均为只读派生查询。
         ops.set_protection_providers(
@@ -3499,6 +3509,8 @@ int run_app(int argc, char** argv) {
         web_deps.hr_site_views = [&hr]() { return hr.site_views(); };
         // site_provisional 代际标志同源: 首代 sync 窗口内为 true, 后代恒 false。
         web_deps.site_provisional = [&sync]() { return sync.site_provisional(); };
+        // 分组模块索引作为投影组键事实源; 缺位/未分配回落快照近似键。
+        web_deps.grouping = &grouping;
         web_deps.files_for_hash = [&qb, shows_files](const std::string& hash)
             -> ShowsFilesResult {
             if (hash.empty()) return {true, {}};

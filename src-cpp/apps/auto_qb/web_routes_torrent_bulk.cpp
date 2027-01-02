@@ -85,11 +85,18 @@ Key group_key_of(const contracts::Torrent& t) {
     if (!t.name.empty()) rels.insert(GroupingModule::path_normalize(t.name));
     Key key; key.save_path = dir; key.files.assign(rels.begin(), rels.end()); return key;
 }
+// 模块事实源: 该记录已登记到模块索引时短键取模块 GroupKey; 缺位/未分配回落快照近似键。
+std::string short_key_of(const WebRouteDeps& d, const contracts::Torrent& t) {
+    if (d.grouping) {
+        if (const auto k = d.grouping->key_of_member(t.id)) return GroupingModule::group_short_key(*k);
+    }
+    return GroupingModule::group_short_key(group_key_of(t));
+}
 std::string short_key_of(const contracts::Torrent& t) { return GroupingModule::group_short_key(group_key_of(t)); }
 bool resolve_key(const WebRouteDeps& d, const std::string& k, std::string& code, std::string& msg) {
     if (!is_short_key(k)) { code = "invalid_group_key"; msg = "分组标识无效"; return false; }
     if (!d.store || !d.grouping) { code = "grouping_unavailable"; msg = "分组模块未接线"; return false; }
-    for (const auto& r : *d.store->snapshot()) if (short_key_of(r) == k) return true;
+    for (const auto& r : *d.store->snapshot()) if (short_key_of(d, r) == k) return true;
     code = "group_not_found"; msg = "分组已变更, 请刷新页面"; return false;
 }
 int err_status(const std::string& c) {
@@ -99,7 +106,7 @@ int err_status(const std::string& c) {
 contracts::HttpResponse key_error(const std::string& c, const std::string& m) { return route_error_response(err_status(c), m, c); }
 std::vector<std::string> expand_key(const WebRouteDeps& d, const std::string& k) {
     const auto snap = d.store->snapshot();
-    for (const auto& r : *snap) if (short_key_of(r) == k) return snapshot_group_members(*snap, r.id);
+    for (const auto& r : *snap) if (short_key_of(d, r) == k) return snapshot_group_members(*snap, r.id, d.grouping);
     return {};
 }
 // Python _partial_groups_of D2 predicate: real group, some selected, group key not selected.
@@ -110,14 +117,15 @@ std::string partial_group(const WebRouteDeps& d, const std::vector<std::string>&
     std::set<std::string> sel(known.begin(), known.end()), seen;
     std::vector<grouping::PartialGroupInfo> partials;
     for (const auto& r : *snap) {
-        const std::string sk = short_key_of(r);
+        const std::string sk = short_key_of(d, r);
         if (covered.count(sk) || !seen.insert(sk).second) continue;
-        const auto members = snapshot_group_members(*snap, r.id);
+        const auto members = snapshot_group_members(*snap, r.id, d.grouping);
         if (members.size() <= 1) continue;
         std::size_t n = 0; for (const auto& m : members) n += sel.count(m) ? 1 : 0;
         if (n > 0 && n < members.size()) {
             grouping::PartialGroupInfo info;
-            info.key = group_key_of(r);
+            if (const auto mk = d.grouping->key_of_member(r.id)) info.key = *mk;
+            else info.key = group_key_of(r);
             info.name = r.name.empty() ? info.key.save_path : r.name;
             info.gap = members.size() - n;
             partials.push_back(std::move(info));
@@ -805,7 +813,7 @@ WebCommandProcessResult execute_torrent_bulk_command(const contracts::WebCommand
             if (oldp.empty() || newp.empty()) return domain_validation_error("old_path/new_path 均不能为空", "missing_field");
             if (!safe_text(oldp) || !safe_text(newp)) return domain_validation_error("old_path/new_path 含换行符", "invalid_separator");
             if (!d.grouping) { set_error(o, 503, "write_gate_unavailable", "部分组重命名闸门未接线"); return o; }
-            if (snapshot_group_members(*d.store->snapshot(), h).size() > 1) return domain_validation_error("辅种组共享文件/文件夹不支持重命名(不可逆)", "partial_group");
+            if (snapshot_group_members(*d.store->snapshot(), h, d.grouping).size() > 1) return domain_validation_error("辅种组共享文件/文件夹不支持重命名(不可逆)", "partial_group");
             if (folder) d.qb->rename_folder(h, oldp, newp); else d.qb->rename_file(h, oldp, newp);
         }
     } catch (const std::exception& e) {

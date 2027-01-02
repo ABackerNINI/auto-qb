@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -224,10 +225,24 @@ public:
     void set_state_slice(GroupingStatePort& slice);
     const GroupingState& state() const { return state_; }
     GroupingView view() const;
-    const std::map<GroupKey, std::vector<contracts::TorrentId>>& groups() const { return groups_; }
+    // 返回已登记分组的快照副本(不可变索引的一份拷贝); 读侧路由/投影可跨线程安全调用。
+    std::map<GroupKey, std::vector<contracts::TorrentId>> groups() const;
     std::optional<GroupKey> key_of_member(const contracts::TorrentId& hash) const;
+    // 按已登记 GroupKey 取成员 hash 列表; 键未登记返回空向量。读侧路由/投影的模块事实源。
+    std::vector<contracts::TorrentId> members_of_key(const GroupKey& key) const;
 
 private:
+    // 不可变读侧索引快照: 每次可变成员变更(相位结束/assign/explicit_group/leave/删除等)后由
+    // publish_index() 整体发布; 读接口一次请求内只加载一份, 保证同一请求内看到同一代, 不撕裂。
+    struct Index {
+        std::map<GroupKey, std::vector<contracts::TorrentId>> groups;
+        std::map<contracts::TorrentId, GroupKey> member_to_key;
+        std::set<contracts::TorrentId> explicit_members;
+    };
+
+    std::shared_ptr<const Index> load_index() const;
+    void publish_index();
+
     struct MemberData {
         std::map<std::string, std::int64_t> file_map;
         std::string save_path;
@@ -267,6 +282,8 @@ private:
     std::map<contracts::TorrentId, GroupKey> member_to_key_;
     std::map<contracts::TorrentId, MemberData> member_data_;
     std::set<contracts::TorrentId> explicit_members_;
+    // 发布出去的不可变索引快照(读侧事实源); 可变 maps 仅主循环相位/命令线程写, 读侧走此快照。
+    std::atomic<std::shared_ptr<const Index>> index_{};
 
     std::set<GroupKey> missing_scanned_keys_;
     std::set<contracts::TorrentId> pending_assign_;

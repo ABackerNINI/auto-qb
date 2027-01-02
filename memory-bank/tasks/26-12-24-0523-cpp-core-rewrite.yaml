@@ -829,5 +829,10 @@ events:
   step: ''
   from: ''
   to: 'R2 round3: site_provisional 代际标志生产透传（SyncPipeline 首轮窗口原子位+app/webui provider）、queue_rebuilt 相位接缝（StageVisitor/StageBoard/maintenance pump.note_queue_rebuilt）与 config 提交点按结构重建谓词 runtime.post emit；评审 2 面 3 轮 修8/入池2，cpp.test 60/60；提交 9b693a20 之后'
+- time: 2027-01-02 14:11
+  command: kb.wrap
+  step: ''
+  from: ''
+  to: 'R3 round3: grouping 模块订阅 board 相位、读侧改读真实 GroupKey 索引（缺位回落近似键）、索引发布不可变快照修跨线程竞态；评审 1 面 2 轮 修2/入池0，cpp.test 60/60；提交 7e2e2b81 之后'
 hold: ''
-checksum: dbe7d88105e7f175971046bc242d184d3b0ea6e4c156efdc748c0996d184da0e
+checksum: bfa4d2cc115d02bc5704def69a8a3be3ab719f65fc15745eac8348d0d37af4a7

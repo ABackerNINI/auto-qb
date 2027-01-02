@@ -85,16 +85,18 @@ std::string group_key_of_record(const contracts::Torrent& t) {
     return key;
 }
 
-// Partial-group delete_files write gate: group membership is derived from the
-// store snapshot (grouping.groups_ is not driven in this composition), so it
-// works in production and never touches non-thread-safe grouping state.
+// Partial-group delete_files write gate: membership comes from the module index when
+// the hash is registered (grouping publishes an immutable index snapshot after every
+// main-loop mutation, so this is safe to read on the HTTP worker thread); when the
+// module is absent or the hash is not yet assigned (new-torrent pre-assign window) it
+// falls back to the store snapshot approximate-key grouping, preserving prior behavior.
 bool delete_files_allowed(const WebRouteDeps& deps, const std::string& hash,
                           std::string& code, std::string& detail) {
     if (!deps.grouping) {
         code = "write_gate_unavailable"; detail = "部分组文件删除闸门未接线"; return false;
     }
     const auto snap = deps.store->snapshot();
-    const auto members = snapshot_group_members(*snap, hash);
+    const auto members = snapshot_group_members(*snap, hash, deps.grouping);
     if (members.size() > 1) {
         code = "partial_group";
         detail = "删除文件会破坏同组其它成员共享的文件(不可逆), 请改选整组后重试";
@@ -221,7 +223,15 @@ bool is_active_download_state(const std::string& state) {
 }
 
 std::vector<std::string> snapshot_group_members(
-    const contracts::Snapshot& snapshot, const std::string& hash) {
+    const contracts::Snapshot& snapshot, const std::string& hash,
+    grouping::GroupingModule* grouping) {
+    // 模块事实源: 该 hash 已登记到模块索引时, 成员以模块 groups_ 为准(真实 file_map 分组)。
+    if (grouping) {
+        if (const auto key = grouping->key_of_member(hash)) {
+            return grouping->members_of_key(*key);
+        }
+    }
+    // 回退: 模块缺位/未分配到该 hash(新种子到 assign 之间窗口) → 快照近似键分组, 保留既有行为。
     const auto record = snapshot.find(hash);
     if (!record) return {};
     const std::string key = group_key_of_record(*record);
@@ -233,7 +243,15 @@ std::vector<std::string> snapshot_group_members(
 }
 
 bool same_group_mapping(const contracts::Snapshot& snapshot,
-                        const std::string& lhs, const std::string& rhs) {
+                        const std::string& lhs, const std::string& rhs,
+                        grouping::GroupingModule* grouping) {
+    // 模块事实源: 两侧都已登记且同键 → 同组; 一侧未登记回落快照近似比较。
+    if (grouping) {
+        const auto lk = grouping->key_of_member(lhs);
+        const auto rk = grouping->key_of_member(rhs);
+        if (lk && rk) return *lk == *rk;
+        if (lk || rk) return false;  // 仅一侧在模块: 非同一模块组
+    }
     const auto a = snapshot.find(lhs), b = snapshot.find(rhs);
     if (!a || !b) return false;
     return group_key_of_record(*a) == group_key_of_record(*b);

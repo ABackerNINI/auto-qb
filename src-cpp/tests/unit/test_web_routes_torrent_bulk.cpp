@@ -799,6 +799,32 @@ void test_delete_anchor_skips_mover_not_in_store() {
     CHECK(rw.deletes[0].hashes == std::vector<std::string>{"HDEL"});
 }
 
+// 组键/成员解析以模块索引为事实源; 模块缺位回落快照近似键不崩。
+void test_group_index_is_module_source() {
+    Fixture f;
+    const auto snap = f.store.snapshot();
+    // 把 HA 与 HC 登记到同一模块键; 快照近似分组按路径: HA/HB 同 /data/HA, HC 单独 /data/HC。
+    auto_qb::grouping::GroupKey mk;
+    mk.save_path = "/data/HA";
+    mk.files = {"same.mkv"};
+    f.grouping.explicit_group("HA", mk, {{"same.mkv", 1}}, false);
+    f.grouping.explicit_group("HC", mk, {{"same.mkv", 1}}, false);
+
+    const auto members_mod = auto_qb::app::snapshot_group_members(*snap, "HA", &f.grouping);
+    const std::set<std::string> mod_set(members_mod.begin(), members_mod.end());
+    const std::set<std::string> expect_mod{"HA", "HC"};
+    CHECK(mod_set == expect_mod);
+    CHECK(auto_qb::app::same_group_mapping(*snap, "HA", "HC", &f.grouping));
+    CHECK(!auto_qb::app::same_group_mapping(*snap, "HA", "HB", &f.grouping));
+
+    // 模块缺位回退快照近似: 按路径近似, 不崩。
+    const auto members_fb = auto_qb::app::snapshot_group_members(*snap, "HA", nullptr);
+    const std::set<std::string> fb_set(members_fb.begin(), members_fb.end());
+    const std::set<std::string> expect_fb{"HA", "HB"};
+    CHECK(fb_set == expect_fb);
+    CHECK(auto_qb::app::same_group_mapping(*snap, "HA", "HB", nullptr));
+}
+
 }  // namespace
 
 int main() {
@@ -815,5 +841,6 @@ int main() {
     test_delete_anchor_appends_mover_only();
     test_delete_no_anchor_when_keep_files();
     test_delete_anchor_skips_mover_not_in_store();
+    test_group_index_is_module_source();
     return auto_qb::test::finish("web_routes_torrent_bulk");
 }

@@ -44,6 +44,10 @@ struct TransferTargetView;
 struct TrafficSnapshotView;
 }
 
+namespace auto_qb::grouping {
+class GroupingModule;
+}
+
 namespace auto_qb::torrent_store {
 class TorrentStore;
 }
@@ -505,6 +509,9 @@ struct AppWebReadModelDeps {
     // site_provisional)。空 hook = false(后代正常发布口径)。标志仅如实透传, 站点名推断/告警清空/
     // full rebuild 触发链路不在此缝。
     std::function<bool()> site_provisional;
+    // Optional grouping module index (real file_map 分组事实源). 非空时投影组键/成员优先读模块
+    // key_of_member; 缺位/未分配回落快照近似键。空 = 纯快照投影(测试/DOM 路径)。
+    grouping::GroupingModule* grouping = nullptr;
 };
 
 std::shared_ptr<contracts::WebReadModelPort> create_app_web_read_model(

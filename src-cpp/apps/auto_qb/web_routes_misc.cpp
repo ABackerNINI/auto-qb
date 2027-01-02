@@ -525,6 +525,14 @@ std::string short_key_of(const contracts::Torrent& t) { using auto_qb::grouping:
         if (np.size() > prefix.size() && np.compare(0, prefix.size(), prefix) == 0) rels.insert(np.substr(prefix.size())); }
     if (!t.name.empty()) rels.insert(GroupingModule::path_normalize(t.name));
     return GroupingModule::group_short_key({dir, {rels.begin(), rels.end()}}); }
+// 模块事实源: 记录已登记到模块索引时短键取模块 GroupKey; 缺位回落快照近似键。
+std::string short_key_of(const WebRouteDeps& d, const contracts::Torrent& t) {
+    using auto_qb::grouping::GroupingModule;
+    if (d.grouping) {
+        if (const auto k = d.grouping->key_of_member(t.id)) return GroupingModule::group_short_key(*k);
+    }
+    return short_key_of(t);
+}
 contracts::HttpResponse handle_chain(const contracts::HttpRequest& q, const WebRouteDeps& d) {
     contracts::HttpResponse e; if (!rel_gate(d, e)) return e;
     const std::string h = trim(q.query.count("hash") ? q.query.at("hash") : "");
@@ -573,7 +581,7 @@ contracts::HttpResponse handle_open(const contracts::HttpRequest& q, const WebRo
     if (kind == "torrent") { rep = by_hash(d, trim(hash)); if (!rep) return route_error_response(404, "辅种不存在", "torrent_not_found"); }
     else { key = trim(key); if (!std::regex_match(key, kShortRe)) return route_error_response(400, "分组标识无效", "invalid_group_key");
         std::vector<contracts::TorrentRef> mem;
-        for (const auto& r : snap->rows()) if (short_key_of(*r) == key) { if (!rep) rep = r; mem.push_back(r); }
+        for (const auto& r : snap->rows()) if (short_key_of(d, *r) == key) { if (!rep) rep = r; mem.push_back(r); }
         if (!rep) return route_error_response(404, "分组已变更, 请刷新页面", "group_not_found");
         same = mem.size() <= 1;
         for (const char* attr : {"content_path", "root_path"}) { std::set<std::string> vs;

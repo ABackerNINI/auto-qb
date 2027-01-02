@@ -250,6 +250,19 @@ GroupingModule::GroupingModule(std::shared_ptr<const contracts::ConfigView> conf
                                contracts::QbReadPort* qb, contracts::MaintenancePort* maintenance)
     : config_(std::move(config)), torrents_(torrents), writes_(writes), qb_(qb), maintenance_(maintenance) {
     if (!config_) config_ = std::make_shared<contracts::ConfigView>();
+    index_.store(std::make_shared<const Index>());
+}
+
+std::shared_ptr<const GroupingModule::Index> GroupingModule::load_index() const {
+    return index_.load(std::memory_order_acquire);
+}
+
+void GroupingModule::publish_index() {
+    auto idx = std::make_shared<Index>();
+    idx->groups = groups_;
+    idx->member_to_key = member_to_key_;
+    idx->explicit_members = explicit_members_;
+    index_.store(std::shared_ptr<const Index>(std::move(idx)), std::memory_order_release);
 }
 
 const contracts::GroupingConfigView& GroupingModule::config() const {
@@ -339,6 +352,17 @@ std::vector<contracts::TorrentRef> GroupingModule::members_of(const GroupKey& ke
     return out;
 }
 
+std::map<GroupKey, std::vector<contracts::TorrentId>> GroupingModule::groups() const {
+    return load_index()->groups;
+}
+
+std::vector<contracts::TorrentId> GroupingModule::members_of_key(const GroupKey& key) const {
+    const auto idx = load_index();
+    auto it = idx->groups.find(key);
+    if (it == idx->groups.end()) return {};
+    return it->second;
+}
+
 bool GroupingModule::size_mismatch(const GroupKey& key) const {
     auto it = groups_.find(key);
     if (it == groups_.end() || it->second.size() <= 1) return false;
@@ -367,8 +391,9 @@ bool GroupingModule::size_mismatch(const GroupKey& key) const {
 void GroupingModule::mark_dirty(const GroupKey& key) { dirty_groups_.insert(key); }
 
 std::optional<GroupKey> GroupingModule::key_of_member(const contracts::TorrentId& hash) const {
-    auto it = member_to_key_.find(hash);
-    if (it == member_to_key_.end()) return std::nullopt;
+    const auto idx = load_index();
+    auto it = idx->member_to_key.find(hash);
+    if (it == idx->member_to_key.end()) return std::nullopt;
     return it->second;
 }
 
@@ -428,6 +453,7 @@ bool GroupingModule::assign_torrent(const contracts::TorrentId& hash,
         std::vector<contracts::TorrentId> members = groups_[key];
         writes_.pause_torrents(members, false);
     }
+    publish_index();
     return true;
 }
 
@@ -459,6 +485,7 @@ bool GroupingModule::explicit_group(const contracts::TorrentId& hash, const Grou
     mark_dirty(key);
     stats_.explicit_groups++;
     commit_state();
+    publish_index();
     return true;
 }
 
@@ -483,6 +510,7 @@ bool GroupingModule::explicit_leave(const contracts::TorrentId& hash, bool dry_r
         }
     }
     stats_.explicit_leaves++;
+    publish_index();
     return true;
 }
 
@@ -498,6 +526,7 @@ void GroupingModule::commit_state() {
 GroupExpansion GroupingModule::expand_group_keys(const std::vector<GroupKey>& keys,
                                                  const std::vector<contracts::TorrentId>& explicit_hashes) const {
     GroupExpansion out;
+    const auto idx = load_index();
     auto snap = torrents_.snapshot();
     std::set<contracts::TorrentId> seen;
     auto push_hash = [&](const contracts::TorrentId& h) {
@@ -509,8 +538,8 @@ GroupExpansion GroupingModule::expand_group_keys(const std::vector<GroupKey>& ke
         if (seen.insert(h).second) out.hashes.push_back(h);
     };
     for (const auto& key : keys) {
-        auto it = groups_.find(key);
-        if (it == groups_.end() || it->second.empty()) {
+        auto it = idx->groups.find(key);
+        if (it == idx->groups.end() || it->second.empty()) {
             out.missing_groups.push_back(key);
             continue;
         }
@@ -523,8 +552,8 @@ GroupExpansion GroupingModule::expand_group_keys(const std::vector<GroupKey>& ke
         if (!explicit_seen.insert(h).second) continue;
         bool covered = false;
         for (const auto& key : keys) {
-            auto it = groups_.find(key);
-            if (it != groups_.end() && std::find(it->second.begin(), it->second.end(), h) != it->second.end()) {
+            auto it = idx->groups.find(key);
+            if (it != idx->groups.end() && std::find(it->second.begin(), it->second.end(), h) != it->second.end()) {
                 covered = true;
                 break;
             }
@@ -539,8 +568,9 @@ std::vector<PartialGroupInfo> GroupingModule::partial_groups_of(
     const std::vector<contracts::TorrentId>& selected) const {
     const std::set<contracts::TorrentId> selected_set(selected.begin(), selected.end());
     std::vector<PartialGroupInfo> out;
+    const auto idx = load_index();
     auto snap = torrents_.snapshot();
-    for (const auto& [key, members] : groups_) {
+    for (const auto& [key, members] : idx->groups) {
         std::vector<contracts::TorrentId> active;
         for (const auto& h : members) {
             if (snap && snap->contains(h)) active.push_back(h);
@@ -873,6 +903,7 @@ void GroupingModule::handle_removed_torrents(const std::vector<contracts::Torren
         }
     }
     for (const auto& key : triggered) (void)scan_group_missing(key, dry_run);
+    publish_index();
 }
 
 void GroupingModule::on_transitions(const contracts::Transitions& ev) {
@@ -925,8 +956,9 @@ void GroupingModule::handle_save_path_changes(bool dry_run) {
             if (ng != groups_.end() && ng->second.size() > 1) triggered.insert(*new_key);
         }
     }
-    if (!config().check_missing_files) return;
+    if (!config().check_missing_files) { publish_index(); return; }
     for (const auto& key : triggered) (void)scan_group_missing(key, false);
+    publish_index();
 }
 
 void GroupingModule::check_download_conflicts(bool dry_run) {
@@ -1122,8 +1154,9 @@ contracts::RuleActionOutcome GroupingModule::run_action(const contracts::RuleAct
 
 GroupingView GroupingModule::view() const {
     GroupingView out;
+    const auto idx = load_index();
     auto snap = torrents_.snapshot();
-    for (const auto& [key, members] : groups_) {
+    for (const auto& [key, members] : idx->groups) {
         GroupView gv;
         gv.key = key;
         gv.short_key = group_short_key(key);
@@ -1131,7 +1164,7 @@ GroupingView GroupingModule::view() const {
         gv.members = members;
         gv.explicit_only = !members.empty();
         for (const auto& h : members) {
-            if (!explicit_members_.contains(h)) gv.explicit_only = false;
+            if (!idx->explicit_members.contains(h)) gv.explicit_only = false;
             if (snap) {
                 auto it = snap->find(h);
                 if (it) {
@@ -1143,9 +1176,9 @@ GroupingView GroupingModule::view() const {
         out.groups.push_back(std::move(gv));
     }
     out.stats = stats_;
-    out.stats.groups = groups_.size();
+    out.stats.groups = idx->groups.size();
     std::size_t member_count = 0;
-    for (const auto& [_, members] : groups_) member_count += members.size();
+    for (const auto& [_, members] : idx->groups) member_count += members.size();
     out.stats.members = member_count;
     out.recent_actions = recent_actions_;
     if (out.recent_actions.size() > 32)

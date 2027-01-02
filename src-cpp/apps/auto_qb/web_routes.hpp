@@ -365,9 +365,11 @@ WebCommandProcessResult execute_torrent_cmds_command(
 const std::set<std::string>& torrent_cmds_command_names();
 bool is_active_download_state(const std::string& state);
 std::vector<std::string> snapshot_group_members(
-    const contracts::Snapshot& snapshot, const std::string& hash);
+    const contracts::Snapshot& snapshot, const std::string& hash,
+    grouping::GroupingModule* grouping = nullptr);
 bool same_group_mapping(const contracts::Snapshot& snapshot,
-                        const std::string& lhs, const std::string& rhs);
+                        const std::string& lhs, const std::string& rhs,
+                        grouping::GroupingModule* grouping = nullptr);
 
 // S5 torrent_cmds.py / relocate_chain.py / groups.py routes and command executor.
 void register_torrent_bulk_routes(WebRouteDispatcher& dispatcher);

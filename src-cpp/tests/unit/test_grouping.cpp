@@ -1,6 +1,7 @@
 #include "test_framework.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -9,11 +10,13 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "auto_qb/grouping/module.hpp"
 #include "auto_qb/platform/fs.hpp"
 #include "auto_qb/state_ledger/state.hpp"
+#include "auto_qb/sync_pipeline/sync_pipeline.hpp"
 #include "auto_qb/torrent_store/torrent_store.hpp"
 
 namespace {
@@ -30,7 +33,7 @@ using auto_qb::grouping::GroupingModule;
 using auto_qb::grouping::MemoryGroupingStateSlice;
 using auto_qb::grouping::MissingScanStatus;
 using auto_qb::grouping::PathState;
-
+using auto_qb::sync_pipeline::StageBoard;
 class FakeQb : public auto_qb::contracts::QbReadPort {
 public:
     auto_qb::contracts::SyncResult sync_maindata(std::int64_t, bool) override { return {}; }
@@ -243,6 +246,48 @@ int main() {
         const auto pause_calls = writes.count("pause", true);
         CHECK_EQ(pause_calls, static_cast<std::size_t>(1));
         CHECK_EQ(writes.records.back().hashes.size(), static_cast<std::size_t>(3));
+    }
+
+    // ---------- A2. Board 相位驱动: 模块索引与真实 file_map 一致 ----------
+    {
+        auto cfg = config_with();
+        auto_qb::torrent_store::TorrentStore store;
+        FakeWrites writes(&store);
+        FakeQb qb;
+        // 同目录同清单 → 并组; 同目录不同文件清单 → 不并组。
+        sync_torrents(store, {
+            make_torrent("A1", "R:/DL/Set", "stalledUP", 0, "Set"),
+            make_torrent("A2", "R:/DL/Set", "stalledUP", 0, "Set"),
+            make_torrent("B1", "R:/DL/Set", "stalledUP", 0, "Set"),
+            make_torrent("B2", "R:/DL/Set", "stalledUP", 0, "Set")});
+        qb.files["A1"] = fmap({{"a/ep01.mkv", 100}, {"a/ep02.mkv", 100}});
+        qb.files["A2"] = fmap({{"a/ep01.mkv", 100}, {"a/ep02.mkv", 100}});
+        qb.files["B1"] = fmap({{"b/ep01.mkv", 200}});
+        qb.files["B2"] = fmap({{"b/ep01.mkv", 200}});
+
+        StageBoard board;
+        GroupingModule mod(cfg, store, writes, &qb);
+        board.subscribe(mod);
+        board.emit_transitions({"A1", "A2", "B1", "B2"});
+        for (const auto& id : {"A1", "A2", "B1", "B2"}) board.emit_torrent_added(id, false);
+        board.emit_post();
+
+        const auto ka = mod.key_of_member("A1");
+        const auto ka2 = mod.key_of_member("A2");
+        const auto kb = mod.key_of_member("B1");
+        const auto kb2 = mod.key_of_member("B2");
+        CHECK(ka && ka2 && kb && kb2);
+        CHECK(*ka == *ka2);
+        CHECK(*kb == *kb2);
+        CHECK(*ka != *kb);
+        const std::set<TorrentId> expect_a{"A1", "A2"};
+        const std::set<TorrentId> expect_b{"B1", "B2"};
+        const auto amem = mod.members_of_key(*ka);
+        const std::set<TorrentId> amem_set(amem.begin(), amem.end());
+        CHECK(amem_set == expect_a);
+        const auto bmem = mod.members_of_key(*kb);
+        const std::set<TorrentId> bmem_set(bmem.begin(), bmem.end());
+        CHECK(bmem_set == expect_b);
     }
 
     // ---------- B. Explicit group/leave override and GroupingPort dispatch ----------
@@ -1094,6 +1139,63 @@ int main() {
         CHECK(save_mod.key_of_member("R1").has_value());
         if (save_mod.key_of_member("R1")) CHECK_EQ(save_mod.key_of_member("R1")->save_path, std::string("D:/old"));
         CHECK_EQ(save_writes.actual_writes(), static_cast<std::size_t>(0));
+    }
+
+    // ---------- Z. 并发读写 smoke: 不可变索引快照读后/写后发布不撕裂 ----------
+    {
+        auto cfg = config_with();
+        auto_qb::torrent_store::TorrentStore store;
+        FakeWrites writes;
+        sync_torrents(store, {make_torrent("W1", "D:/w1"), make_torrent("W2", "D:/w1"),
+                              make_torrent("W3", "D:/w2"), make_torrent("W4", "D:/w2"),
+                              make_torrent("W5", "D:/w3"), make_torrent("W6", "D:/w3")});
+        GroupingModule mod(cfg, store, writes, nullptr);
+
+        std::atomic<bool> stop{false};
+        auto reader = [&]() {
+            while (!stop.load(std::memory_order_relaxed)) {
+                for (const auto& h : {"W1", "W2", "W3", "W4", "W5", "W6"}) {
+                    const auto key = mod.key_of_member(h);
+                    if (key) {
+                        const auto members = mod.members_of_key(*key);
+                        for (const auto& m : members) (void)mod.key_of_member(m);
+                    }
+                }
+                (void)mod.groups();
+                (void)mod.expand_group_keys({}, {});
+                (void)mod.partial_groups_of({"W1", "W3"});
+                (void)mod.view();
+            }
+        };
+        std::vector<std::thread> readers;
+        for (int i = 0; i < 3; ++i) readers.emplace_back(reader);
+
+        for (int i = 0; i < 600; ++i) {
+            const auto hash = "W" + std::to_string((i % 6) + 1);
+            if (i % 3 == 2) {
+                mod.explicit_leave(hash, false);
+            } else if (i % 3 == 1) {
+                mod.assign_torrent(hash, files_map({{"f.mkv", 10}}), false);
+            } else {
+                GroupKey k{std::string("D:/g") + std::to_string(i % 3), {"f.mkv"}};
+                mod.explicit_group(hash, k, files_map({{"f.mkv", 10}}), false);
+            }
+            if (i % 7 == 0) {
+                mod.on_removed_scan(auto_qb::contracts::RemovedScan{std::vector<TorrentId>{hash}});
+            }
+        }
+        stop.store(true);
+        for (auto& t : readers) t.join();
+
+        // 终态一致性: 快照成员表反查必须回到同键; groups() 与 member_to_key_ 对齐。
+        const auto final_groups = mod.groups();
+        for (const auto& [key, members] : final_groups) {
+            for (const auto& m : members) {
+                const auto back = mod.key_of_member(m);
+                CHECK(back.has_value());
+                if (back) CHECK(*back == key);
+            }
+        }
     }
 
     return auto_qb::test::finish("grouping");
